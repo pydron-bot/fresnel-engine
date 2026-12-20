@@ -14,6 +14,7 @@
 //             braces the cannon while fighting and pumps when sprinting
 
 import { Quaternion, Vector3 } from 'three/webgpu';
+import type { Traversal } from '../sim/traversal.ts';
 import type { FrameModel } from './models.ts';
 
 /** What the animator needs to know about a frame's owner this render frame. */
@@ -27,6 +28,7 @@ export interface AnimInput {
   /** 0 standing .. 1 fully crouched. */
   crouch: number;
   sliding: boolean;
+  traversal?: Traversal | null;
   /** Arc Blade lunge in progress. */
   lunging: boolean;
 }
@@ -237,6 +239,15 @@ const shoulder = new Quaternion();
 const aim = new Quaternion();
 const xAxis = new Vector3(1, 0, 0);
 
+// Endpoints match the ordinary air / landing layers without a snap, even
+// when rendering at 30 Hz. The fingers lead the knee over a higher ledge.
+export function traversalWeight(motion?: Traversal | null): number {
+  if (!motion) return 0;
+  const t = clamp(motion.elapsed / motion.duration, 0, 1);
+  const k = Math.min(1, t * 4, (1 - t) * 3);
+  return k * k * (3 - 2 * k);
+}
+
 export function animateFrame(f: FrameModel, inp: AnimInput, dtIn: number): void {
   const s = f.anim;
   const dt = Math.min(dtIn, 0.05);
@@ -337,12 +348,23 @@ export function animateFrame(f: FrameModel, inp: AnimInput, dtIn: number): void 
     kneeR = lerp(kneeR, -0.75 + 0.35 * fall, s.air);
   }
 
+  const motion = inp.traversal;
+  const plant = traversalWeight(motion);
+  const vault = motion?.kind === 'vault';
+  const reachUp = motion ? clamp(1.1 - (motion.elapsed / motion.duration) * 1.75, 0, 1) : 0;
+  if (plant > 0) {
+    hipL = lerp(hipL, vault ? 1.43 : 1.3 - 0.5 * reachUp, plant);
+    kneeL = lerp(kneeL, vault ? -0.7 : -1.56, plant);
+    hipR = lerp(hipR, vault ? 0.58 : -0.35, plant);
+    kneeR = lerp(kneeR, vault ? -1.88 : -0.88, plant);
+  }
+
   // --- pelvis: drop until the supporting foot is on the floor
   const support = Math.max(reach(hipL, kneeL), reach(hipR, kneeR));
   const drop = (LEG - support) * grounded;
   const turn = s.legYaw + s.lag;
   const pelvisTwist = -Math.sin(ph) * 0.05 * run * gait * strideSign;
-  f.body.position.y = -drop;
+  f.body.position.y = -drop - plant * (vault ? 0.16 : 0.08);
   f.body.rotation.set(0, turn * 0.5 + pelvisTwist, -Math.sin(ph) * 0.03 * run * gait);
 
   f.hipL.rotation.set(hipL, turn * 0.5, 0);
@@ -369,9 +391,10 @@ export function animateFrame(f: FrameModel, inp: AnimInput, dtIn: number): void 
     0.32 * s.slide +
     s.air * (0.08 * clamp(s.rise, 0, 1) - 0.06 * clamp(-s.rise, 0, 1)) -
     0.22 * s.lunge;
+  lean -= plant * (vault ? 0.22 : 0.38);
   lean = clamp(lean, -0.75, 0.5);
   const roll = clamp(
-    s.stagger.x * 0.21 - ANIM.strafeLean * clamp(s.side / 9, -1, 1) - s.accS * ANIM.accelRoll + Math.sin(ph) * 0.03 * run * gait,
+    (vault ? -0.22 : 0.09) * plant + s.stagger.x * 0.21 - ANIM.strafeLean * clamp(s.side / 9, -1, 1) - s.accS * ANIM.accelRoll + Math.sin(ph) * 0.03 * run * gait,
     -0.3,
     0.3,
   );
@@ -415,6 +438,10 @@ export function animateFrame(f: FrameModel, inp: AnimInput, dtIn: number): void 
   lx = lerp(lx, 0.7, s.air * 0.5);
   lz += 0.4 * s.air + 0.3 * s.slide;
   lx = lerp(lx, 0.25, s.slide * 0.8);
+  // Reach, press the lip with the support arm, then free it for the landing.
+  lx = lerp(lx, (vault ? 0.12 : 0.43) + reachUp * 1.55 - chestPitch, plant);
+  lz = lerp(lz, vault ? 0.52 : 0.24, plant);
+  le = lerp(le, 0.24 + 0.52 * reachUp, plant);
   f.armL.rotation.order = 'YXZ';
   f.armL.rotation.set(lx - s.recoil.x * 0.02, -chestYawWorld * 0.5 * (1 - s.pump), lz);
   f.elbowL.rotation.x = le + s.recoil.x * 0.04;

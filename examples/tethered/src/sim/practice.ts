@@ -26,7 +26,7 @@ export const DRILLS: { id: DrillId; name: string; note: string }[] = [
   { id: 'lanes', name: 'Target lanes', note: 'Dummies at 10 to 100 m. Range, recoil, headshots, rail charge, mortar arcs.' },
   { id: 'cqb', name: 'Close quarters', note: 'Clear the kill house: blade, Scatter, SMG, grenades round corners. Set them facing away for spine cuts.' },
   { id: 'duel', name: 'Duel', note: 'Live bots that fight back, in the arena behind the backstop.' },
-  { id: 'course', name: 'Movement course', note: 'Slalom, crate climb, gap jump, jump pad, sprint. Beat your time.' },
+  { id: 'course', name: 'Movement course', note: 'Vault, slide, mantle and leap the gap. Beat your time.' },
   { id: 'free', name: 'Free roam', note: 'The whole range, no targets.' },
 ];
 
@@ -293,6 +293,10 @@ export class Practice extends Match {
       p.respawnAt = this.world.time;
       return;
     }
+    p.traversal = p.traversalHint = null;
+    p.slideT = p.slideCd = 0;
+    p.slideQueued = false;
+    p.jumpBufT = 0;
     p.pos = { ...s.pos };
     p.prevPos = { ...s.pos };
     p.vel = { x: 0, y: 0, z: 0 };

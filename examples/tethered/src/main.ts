@@ -188,6 +188,7 @@ function loadPractice(): Promise<PracticeBundle> {
     import('./client/practicemenu.ts'),
   ]).then(([prMod, hudMod, menuMod]) => {
     const prefs = menuMod.loadPrefs();
+    if (params.get('drill') === 'course') prefs.settings.drill = 'course';
     const pHud = new hudMod.PracticeHud(hud.root, renderer.scene, renderer.camera);
     pHud.damageNumbers = prefs.damageNumbers;
     const pMenu = new menuMod.PracticeMenu(
@@ -471,7 +472,9 @@ function startMatch(team: number, opts?: MatchOptions): void {
   devProxy.clock.acc = 0;
   setState('playing');
   syncPractice();
-  if (opts?.paired && !input.touchEnabled && !input.padActive) pause();
+  // Direct links have no mouse gesture for pointer lock. Resume on click.
+  const directCourse = opts?.map === 'range' && params.get('drill') === 'course';
+  if ((opts?.paired || directCourse) && !input.touchEnabled && !input.padActive) pause();
   else if (!devProxy.isOpen) input.lock();
 }
 
@@ -1076,6 +1079,7 @@ document.body.classList.toggle('touch', TOUCH);
 if (autoplay) startWatch('first');
 // ?watch: straight into watch mode (the map designer's "Watch bots").
 else if (params.has('watch')) startWatch();
+else if (params.get('drill') === 'course') startPractice();
 
 // Resize before applySettings so Post allocates its render targets once at the actual viewport size.
 resize();

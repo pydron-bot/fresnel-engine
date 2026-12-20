@@ -214,6 +214,14 @@ export class Collider {
     return null;
   }
 
+  /** Cheap broad phase for the forward ledge probe, including thin rails at contact. */
+  ledgeNear(pos: V3, dx: number, dz: number, reach: number): boolean {
+    return this.overlapsAABB(
+      pos.x + Math.min(0, dx * reach) - RADIUS, pos.y + STEP, pos.z + Math.min(0, dz * reach) - RADIUS,
+      pos.x + Math.max(0, dx * reach) + RADIUS, pos.y + STEP + 0.01, pos.z + Math.max(0, dz * reach) + RADIUS,
+    ) !== null;
+  }
+
   overlaps(b: Box): MapBox | null {
     return this.overlapsAABB(b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z);
   }

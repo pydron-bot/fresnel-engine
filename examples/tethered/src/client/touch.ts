@@ -6,7 +6,7 @@ import './touch.css';
 
 export type TouchPlayer = Pick<
   Player,
-  'alive' | 'weapon' | 'vehicle' | 'seat' | 'role' | 'abilityCd' | 'nade' | 'nades' | 'nextRole'
+  'alive' | 'weapon' | 'vehicle' | 'seat' | 'role' | 'abilityCd' | 'nade' | 'nades' | 'nextRole' | 'traversalHint' | 'traversal' | 'slideT'
 >;
 const glyphs = {
   board: 'M4 5h16v14H4zM4 10h16M10 10v9M6.5 7.5h1',
@@ -236,6 +236,10 @@ export class TouchControls {
     set('throw', foot && p.nades > 0);
     set('throwAlt', foot && p.nades > 0);
     set('ability', foot ? roles : p.alive && seated && !gunner && deployable);
+    const technique = p.traversal?.kind ?? p.traversalHint;
+    this.label('jump', technique === 'vault' ? 'Vault' : technique === 'mantle' ? 'Climb' : 'Jump');
+    c.jump.classList.toggle('tt-selected', !!technique);
+    c.crouch.classList.toggle('tt-selected', p.slideT > 0);
     this.label('use', seated ? 'Exit' : 'Enter');
     this.label('throw', p.nade === T.Mine ? 'Plant' : 'Throw');
     this.label('throwAlt', altThrow[p.nade] ?? 'Alt');

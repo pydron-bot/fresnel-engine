@@ -11,7 +11,7 @@ import { CROUCH_HEIGHT, HEIGHT } from '../sim/physics.ts';
 import type { GameEvent, Player, World } from '../sim/world.ts';
 import { dressMap } from '../kit/dress.ts';
 import { art, artReady, loadArt, mapKit, materialsNamed, type ArtName } from './assets.ts';
-import { animateFrame, animFire, animHit, animReset, ViewSway } from './frameanim.ts';
+import { traversalWeight, animateFrame, animFire, animHit, animReset, ViewSway } from './frameanim.ts';
 import { buildFrame, buildPickup, buildThrowable, buildViewWeapons, PICKUP_GLOW, TEAM_COLORS, type FrameModel, type ViewWeapon } from './models.ts';
 import { concrete, container, grating, ground, hazard, softDot, steelPanels } from './textures.ts';
 import { heightAt, terrainMax, type Terrain } from '../sim/terrain.ts';
@@ -170,6 +170,7 @@ export class Renderer {
   private bobPhase = 0;
   private shake = 0;
   private landDip = 0;
+  private slideLean = 0;
   private eyeH = HEIGHT - 0.2;
   private time = 0;
   private orbitA = 0;
@@ -1596,6 +1597,8 @@ export class Renderer {
       if (this.combatView !== me.id) this.resetCombat(me.id);
       this.combat.update(me, dt, this.combatMotion);
     } else this.combat.reset();
+    const sliding = !!me && me.alive && me.vehicle < 0 && me.slideT > 0;
+    this.slideLean += ((sliding ? 1 : 0) - this.slideLean) * (1 - Math.exp(-dt * 15));
 
     // Frames.
     for (const p of w.players) {
@@ -1626,6 +1629,7 @@ export class Renderer {
           onGround: ride ? true : p.onGround,
           crouch: ride ? 1 : (HEIGHT - p.height) / (HEIGHT - CROUCH_HEIGHT),
           sliding: p.slideT > 0,
+          traversal: p.traversal,
           lunging: p.lungeT > 0,
         },
         dt,
@@ -1751,11 +1755,13 @@ export class Renderer {
       const y = lerp(me.prevPos.y, me.pos.y, alpha);
       const z = lerp(me.prevPos.z, me.pos.z, alpha);
       if (me.alive) {
-        const target = me.height - 0.2;
+        const plant = traversalWeight(me.traversal);
+        const target = me.height - 0.2 - plant * 0.24;
         this.eyeH += (target - this.eyeH) * Math.min(1, dt * 14);
         this.landDip = Math.max(0, this.landDip - dt * 1.2);
         cam.position.set(x, y + this.eyeH - this.landDip, z);
         cam.rotation.set(view.pitch, view.yaw, this.combat.cameraRoll);
+        cam.rotation.z += this.slideLean * 0.037 - plant * (me.traversal?.kind === 'vault' ? 0.048 : 0.023);
       } else {
         // Link severed: the dead frame's last feed, drifting, looking at the killer.
         cam.position.y += dt * 0.15;
@@ -1916,6 +1922,9 @@ export class Renderer {
       lerp(-0.36, -0.3, ads) + action.z + sz,
     );
     this.vmRoot.rotation.set(action.pitch + rx, action.yaw, action.roll + rz);
+    const plant = traversalWeight(me.traversal);
+    this.vmRoot.position.y -= plant * 0.072 + this.slideLean * 0.012;
+    this.vmRoot.rotation.z += plant * 0.37 - this.slideLean * 0.21;
     if (vw.glow && me.weapon === W.Pistol) {
       vw.glow.forEach((r, i) => ((r.material as THREE.MeshStandardMaterial).emissiveIntensity = me.reloadT > 0 ? 0.15 : i < Math.ceil((me.ammo[W.Pistol] / PISTOL.mag) * 4) ? 1.4 : 0.15));
     } else if (vw.glow) {

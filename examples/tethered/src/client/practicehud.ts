@@ -321,6 +321,9 @@ export class PracticeHud {
     // Signs over each station.
     this.label('TARGET LANES', '#ffb347', { x: 0, y: 5, z: def.lanes.line.z - 2 }, 2);
     this.label('KILL HOUSE', '#ffb347', { x: -28, y: 5, z: 0 }, 2);
+    this.label('VAULT', '#69f5de', { x: 39, y: 2.4, z: 30.5 }, 0.8);
+    this.label('SLIDE', '#69f5de', { x: 39, y: 2.9, z: 15.6 }, 0.8);
+    this.label('MANTLE', '#69f5de', { x: 39, y: 2.2, z: -2.5 }, 0.8);
     this.label('MOVEMENT COURSE', '#52e08a', { x: 39, y: 5.5, z: 36 }, 2);
     this.label('DUEL ARENA', '#ff6a5a', { x: 0, y: 9.5, z: -72 }, 2.4);
   }

@@ -135,6 +135,7 @@ export function connectTetherRoom(options: TetherRoomOptions) {
           use: input.use || pending.use,
           ability: input.ability || pending.ability,
           jump: input.jump || pending.jump,
+          crouch: input.crouch || pending.crouch,
           reload: input.reload || pending.reload,
           fire: input.fire || pending.fire,
         };

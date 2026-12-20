@@ -1,10 +1,12 @@
-# TETHER 0.28.0 · Orbital deployment
+# TETHER 0.29.0 · Orbital deployment
 
 [Play Nightfall Array](https://deeek.org/fresnel-engine/tethered/index.html?map=nightfall) · [Standalone installation](https://deeek.org/fresnel-engine/tether/index.html) · [Map designer](https://deeek.org/fresnel-engine/tethered/editor.html)
 
 [0.27.0 · Nightfall dry dock](tether-dock.md)
 
 [0.28.0 · Weapons and impact](tether-combat.md)
+
+[0.29.0 · Movement course](tether-traversal.md)
 
 ## First sortie
 

@@ -7,6 +7,11 @@ that the top entry matches `package.json`.
 
 Entry format: `## x.y.z — YYYY-MM-DD — Title`, then `- ` bullet lines (plain text, `**bold**` allowed).
 
+## 0.29.0 — 2026-12-20 — Movement course
+
+- Sprint at low cover and tap Vault. Slide through a hatch and climb onto high ledges using the contextual jump button.
+- Try the timed movement course from the range on a phone, controller or keyboard.
+
 ## 0.28.0 — 2026-12-20 — Weapons and impact
 
 - Tune Combat motion and Volume under Options. Feel the difference between weapon kicks, reloads and aiming down sights.

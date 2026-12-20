@@ -1279,6 +1279,14 @@ export function firingRange(): GameMap {
   ];
 
   // ---- Movement course (east), run from z 36 north to z -64.
+  // A straight practice line: vault the rail, slide through the hatch, then
+  // mantle the stepped stacks. The outer slalom lanes remain open.
+  add(
+    mb('cover', -1, box(36, 0, 30, 42, 1.15, 31)),
+    mb('door', -1, box(36, 1.36, 15, 42, 2.15, 16.2)),
+    mb('pillar', -1, box(36, 0, 15, 36.5, 1.36, 16.2)),
+    mb('pillar', -1, box(41.5, 0, 15, 42, 1.36, 16.2)),
+  );
   // Slalom pillars.
   for (const [x, z] of [
     [33, 24],

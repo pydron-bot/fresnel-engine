@@ -33,7 +33,7 @@ export interface PracticePrefs {
 }
 
 /** Bump when movement speeds change, so an old course record doesn't stand forever. 2 = the 0.16 calmer pace. */
-const COURSE_PACE = 2;
+const COURSE_PACE = 3; // Added the hurdle and slide gate.
 
 export function loadPrefs(): PracticePrefs {
   const out: PracticePrefs = { settings: { ...DEFAULT_PRACTICE }, damageNumbers: true, courseBest: null, coursePace: COURSE_PACE };
@@ -233,7 +233,7 @@ export class PracticeMenu {
       });
       if (best !== null) row.append(clear);
       sec.append(row);
-      sec.append(el('div', 'pm-note', 'Leave the green start zone to start the clock, touch the gold checkpoints in order, then the finish. Dodge (double-tap), slide (C while running) and wall-dodge all help.'));
+      sec.append(el('div', 'pm-note', 'Run forward and tap Jump near the rail to vault. Slide under the hatch. Tap Jump at each crate to mantle. Take the gold checkpoints in order.'));
       b.append(sec);
     }
 

@@ -528,6 +528,16 @@ export class Hud {
             this.lastVPanelShow = true;
             this.vPanel.style.display = 'block';
           }
+        } else if (me.traversalHint && !me.bot && !document.body.classList.contains('touch-playing')) {
+          const vhtml = `<i>${this.pad ? 'A' : 'SPACE'}</i> ${me.traversalHint.toUpperCase()}`;
+          if (vhtml !== this.lastVPanel) {
+            this.lastVPanel = vhtml;
+            this.vPanel.innerHTML = vhtml;
+          }
+          if (!this.lastVPanelShow) {
+            this.lastVPanelShow = true;
+            this.vPanel.style.display = 'block';
+          }
         } else if (this.lastVPanelShow) {
           this.lastVPanelShow = false;
           this.vPanel.style.display = 'none';

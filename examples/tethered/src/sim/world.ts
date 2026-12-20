@@ -37,6 +37,7 @@ import {
   MOVE,
   STEP,
 } from './physics.ts';
+import { planTraversal, stepTraversal, type Technique, type Traversal } from './traversal.ts';
 import { MatchStats, type AnnounceKind, type FeatKind } from './feats.ts';
 import { forwardOf, hullDistXZ, muzzleOf, rayVehicle, rightOf, seatsOf, tuningOf, vehicleBox, VEHICLES, type Vehicle } from './vehicles.ts';
 import { Rng } from './rng.ts';
@@ -221,6 +222,9 @@ export interface Player {
   dodging: boolean;
   wallDodged: boolean;
   slideT: number;
+  slideCd: number;
+  traversal: Traversal | null;
+  traversalHint: Technique | null;
   scrambleT: number;
   kills: number;
   deaths: number;
@@ -541,6 +545,9 @@ export class World {
       dodging: false,
       wallDodged: false,
       slideT: 0,
+      slideCd: 0,
+      traversal: null,
+      traversalHint: null,
       scrambleT: 0,
       kills: 0,
       deaths: 0,
@@ -714,7 +721,8 @@ export class World {
     p.recoverT = 0;
     p.dodging = false;
     p.wallDodged = false;
-    p.slideT = 0;
+    p.slideT = p.slideCd = 0;
+    p.traversal = p.traversalHint = null;
     p.scrambleT = 0;
     p.lastAttacker = -1;
     p.spawnT = this.time;
@@ -734,6 +742,7 @@ export class World {
     if (p.cheat) {
       this.applyCheats(p);
       if (p.cheat.noclip) {
+        p.traversal = p.traversalHint = null;
         this.stepNoclip(p, inp, dt);
         return;
       }
@@ -753,20 +762,53 @@ export class World {
     p.blindT = Math.max(0, p.blindT - dt);
     if (p.shield > 0) p.shield = Math.max(0, p.shield - 2 * dt);
 
+    this.stepLocomotion(p, inp, dt);
+    if (applyPads(this.map, p)) {
+      p.dodging = false;
+      this.events.push({ type: 'pad', p: p.id });
+    }
+    p.prevJump = inp.jump;
+    p.prevCrouch = inp.crouch;
+
+    if (p.pos.y < this.map.killY) {
+      const recent = p.lastAttacker >= 0 && this.time - p.lastAttackT < 4;
+      this.kill(p, recent ? this.players[p.lastAttacker] : null, 'fall', false);
+      return;
+    }
+
+    this.stepWeapon(p, inp, dt);
+    this.stepThrow(p, inp, dt);
+    this.stepAbility(p, inp, dt);
+    p.prevAlt = inp.alt;
+    p.prevFire = inp.fire;
+  }
+
+  private stepLocomotion(p: Player, inp: Input, dt: number): void {
+    p.traversalHint = null;
+    p.slideCd = Math.max(0, p.slideCd - dt);
+    if (p.traversal) {
+      p.traversal = stepTraversal(this.col, p, p.traversal, dt);
+      if (p.onGround) this.events.push({ type: 'land', p: p.id, speed: 5 });
+      return;
+    }
+
     // Crouch and slide. Crouch pressed in the air slides on landing, keeping the fall's speed.
     const hs = Math.hypot(p.vel.x, p.vel.z);
     if (inp.crouch && !p.prevCrouch && !p.onGround) p.slideQueued = true;
     if (!inp.crouch) p.slideQueued = false;
-    if (inp.crouch && (!p.prevCrouch || p.slideQueued) && p.onGround && hs > MOVE.slideMinSpeed && p.lungeT <= 0) {
+    if (inp.crouch && (!p.prevCrouch || p.slideQueued) && p.onGround && hs > MOVE.slideMinSpeed && p.lungeT <= 0 && p.slideCd <= 0) {
       p.slideT = MOVE.slideTime;
+      p.slideCd = MOVE.slideTime + 0.15;
       p.slideQueued = false;
       const s = Math.max(hs, MOVE.slideSpeed) / hs;
       p.vel.x *= s;
       p.vel.z *= s;
     } else if (p.onGround) p.slideQueued = false;
-    if (!inp.crouch) p.slideT = 0;
-    if (p.slideT > 0) p.slideT -= dt;
-    const wantCrouch = inp.crouch;
+    // A tap (even one touch sample) carries through the first 0.32 s.
+    // Hold to extend, jump to cancel. A second tap cannot refresh the boost.
+    if (!inp.crouch && p.slideT <= MOVE.slideTime - 0.32) p.slideT = 0;
+    if (p.slideT > 0) p.slideT = Math.max(0, p.slideT - dt);
+    const wantCrouch = inp.crouch || p.slideT > 0;
     if (wantCrouch) p.height = CROUCH_HEIGHT;
     else if (p.height < HEIGHT && !this.col.overlaps(bodyBox(p.pos, HEIGHT))) p.height = HEIGHT;
     const crouched = p.height < HEIGHT;
@@ -789,6 +831,23 @@ export class World {
     // after running off a ledge (coyote time).
     p.airT = p.onGround ? 0 : p.airT + dt;
     p.jumpBufT = inp.jump && !p.prevJump ? MOVE.jumpBuffer : p.jumpBufT - dt;
+    // Keep plain jumps, dodge, coyote time and slide jumps independent.
+    // Only the moving player's Jump press commits to a checked cover path.
+    if (p.onGround && !crouched && p.recoverT <= 0 && p.lungeT <= 0 && !inp.dodge && mz >= 0.35 &&
+        (!p.bot || p.jumpBufT > 0)) {
+      const len = Math.hypot(wishX, wishZ);
+      if (len > 0) {
+        const motion = planTraversal(this.col, p.pos, wishX / len, wishZ / len);
+        if (motion && p.jumpBufT > 0) {
+          p.traversal = stepTraversal(this.col, p, motion, dt);
+          p.jumpBufT = 0;
+          p.airT = MOVE.coyoteTime;
+          this.events.push({ type: 'jump', p: p.id });
+          return;
+        }
+        p.traversalHint = motion?.kind ?? null;
+      }
+    }
     const canJump = p.onGround || (p.airT < MOVE.coyoteTime && p.vel.y <= 0);
     if (p.jumpBufT > 0 && canJump && p.recoverT <= 0) {
       p.vel.y = MOVE.jump;
@@ -847,24 +906,6 @@ export class World {
       p.wallDodged = false;
       if (vy < -6) this.events.push({ type: 'land', p: p.id, speed: -vy });
     }
-    if (applyPads(this.map, p)) {
-      p.dodging = false;
-      this.events.push({ type: 'pad', p: p.id });
-    }
-    p.prevJump = inp.jump;
-    p.prevCrouch = inp.crouch;
-
-    if (p.pos.y < this.map.killY) {
-      const recent = p.lastAttacker >= 0 && this.time - p.lastAttackT < 4;
-      this.kill(p, recent ? this.players[p.lastAttacker] : null, 'fall', false);
-      return;
-    }
-
-    this.stepWeapon(p, inp, dt);
-    this.stepThrow(p, inp, dt);
-    this.stepAbility(p, inp, dt);
-    p.prevAlt = inp.alt;
-    p.prevFire = inp.fire;
   }
 
   /** Dev cheats that act every tick (god mode is checked in damage()). */
@@ -936,7 +977,7 @@ export class World {
       p.railCharge = 0;
     }
     // Aim down sights: not with the blade, mid-switch, sliding or lunging. The Rail Rifle's alt is its optics.
-    const aiming = (inp.ads || (inp.alt && p.weapon === W.Rail)) && p.weapon !== W.Blade && p.switchT <= 0 && p.slideT <= 0 && p.lungeT <= 0;
+    const aiming = (inp.ads || (inp.alt && p.weapon === W.Rail)) && p.weapon !== W.Blade && p.switchT <= 0 && p.slideT <= 0 && p.lungeT <= 0 && !p.traversal;
     p.ads = aiming ? Math.min(1, p.ads + dt / ADS.inTime) : Math.max(0, p.ads - dt / ADS.outTime);
     if (p.switchT > 0) return;
 
@@ -987,7 +1028,7 @@ export class World {
     } else if (p.weapon === W.Blade) {
       if (p.lungeT > 0) {
         // Mid-lunge: the stab lands in stepSidearms.
-      } else if (inp.alt && !p.prevAlt && p.lungeCd <= 0 && p.refireT <= 0) {
+      } else if (!p.traversal && inp.alt && !p.prevAlt && p.lungeCd <= 0 && p.refireT <= 0) {
         p.lungeT = BLADE.lunge.time;
         p.lungeCd = BLADE.lunge.cooldown;
         p.refireT = Math.max(p.refireT, BLADE.lunge.time);
@@ -1538,6 +1579,7 @@ export class World {
     }
     if (victim) {
       if (knockback > 0) {
+        victim.traversal = null;
         victim.vel.x += dir.x * knockback;
         victim.vel.z += dir.z * knockback;
         victim.vel.y += Math.max(0, dir.y * knockback) + 3;
@@ -1616,6 +1658,7 @@ export class World {
 
   private kill(victim: Player, killer: Player | null, weapon: KillWeapon, head: boolean, scored = true): void {
     victim.alive = false;
+    victim.traversal = victim.traversalHint = null;
     victim.health = 0;
     victim.deaths++;
     const a = this.assault;
@@ -1981,6 +2024,7 @@ export class World {
     else v.gunner = p.id;
     v.team = p.team;
     p.vehicle = v.id;
+    p.traversal = p.traversalHint = null;
     p.duplexT = 0;
     p.seat = seat;
     // Hands on the controls: whatever was in progress stops (a cooking grenade is kept, not thrown).
@@ -2531,6 +2575,7 @@ export class World {
       } else if (!self && b.knockback > 0) {
         const away = norm(sub(this.center(q), pos));
         const k = b.knockback * f;
+        q.traversal = null;
         q.vel.x += away.x * k;
         q.vel.z += away.z * k;
         q.vel.y += Math.max(0, away.y) * k + k * 0.35;
