@@ -2,6 +2,12 @@
 
 Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.md) · [Editor instructions](tools/editor/README.md)
 
+## East Quay crossing · 8.19.0
+
+[Crossing](https://deeek.org/fresnel-engine/bay/index.html?stop=crowd)
+
+Open or close the shortcut to reroute pedestrians around planters and each other. A closing barrier waits for walkers to clear the gap. [Guide](docs/roadmap/crowd19.md)
+
 ## Walk, turn and reach · 8.18.0
 
 [Call station](https://deeek.org/fresnel-engine/bay/index.html?stop=reach)

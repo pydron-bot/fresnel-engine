@@ -405,3 +405,4 @@ body[data-actor='reach'] #calls {
 @media (max-height:420px) {
   body[data-actor='reach'] #calls { top: 6px; }
 }
+body[data-crossing] :is(#stick, #up, #down) { display: none; }

@@ -1,4 +1,4 @@
-# Fresnel Bay for 8.18
+# Fresnel Bay for 8.19
 
 [Explore the waterfront](https://deeek.org/fresnel-engine/bay/index.html) · [Edit the district](https://deeek.org/fresnel-engine/studio/index.html?sample=bay) · [Compare performance](https://deeek.org/fresnel-engine/bay/index.html?benchmark=1)
 
@@ -37,6 +37,7 @@ The [showcase](https://deeek.org/fresnel-engine/#milestones) links to each examp
 
 | Version | What to open | What to check |
 |---|---|---|
+| 8.19 | [East Quay crossing](crowd19.md) | Open or close the shortcut to reroute pedestrians around planters and each other. |
 | 8.18 | [Walk, turn and reach](reach18.md) | Blend a walking approach with a targeted hand press at three heights and inspect contact at half speed. |
 | 8.17 | [Recovery in eight directions](step17.md) | Try a protective side step at 32 N·s or change direction and replay in slow motion. |
 | 8.16 | [Wet handling](driving16.md) | Test load transfer, individual tyre grip, suspension travel, impact dents and repairs on the quay. |

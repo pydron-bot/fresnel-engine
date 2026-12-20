@@ -148,9 +148,21 @@ try {
   await page.tap('#slow');
   assert.equal((await state()).playbackRate, 0.5);
   await page.tap('#slow');
+  await launch('crowd');
+  assert.equal((await state()).crowd.agents, phone ? 4 : 6);
+  await page.tap('#shortcut');
+  await page.waitForFunction(() => !window.__fresnel.stats().crowd.pending);
+  assert.ok((await state()).crowd.closed);
+  await shot('crowd');
+  await page.tap('#shortcut');
+  assert.equal((await state()).crowd.closed, false);
   await launch('reach');
+  assert.equal((await state()).crowd, undefined);
   await page.tap('#highCall');
-  await page.waitForFunction(() => { const r = window.__fresnel.stats().reach; return r?.target === 2 && r.pressed; });
+  await page.waitForFunction(() => {
+    const r = window.__fresnel.stats().reach;
+    return r?.target === 2 && r.pressed;
+  });
   const contact = (await state()).reach;
   assert.ok(contact.target === 2 && contact.error < 0.01);
   await shot('reach');

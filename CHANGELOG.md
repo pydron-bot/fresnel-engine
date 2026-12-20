@@ -1,5 +1,10 @@
 # Changelog
 
+## 8.19.0
+
+### East Quay crossing
+- Open or close the shortcut to reroute pedestrians around planters and each other.
+
 ## 8.18.0
 
 ### Walk, turn and reach

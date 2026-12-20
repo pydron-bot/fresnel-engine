@@ -1,3 +1,4 @@
+import { createBayCrowd } from './crowd';
 import { createInteraction } from './interaction';
 import { cove } from './cove';
 import { views, waterfrontView } from './waterfront';
@@ -170,6 +171,26 @@ async function launch() {
     el('camera').textContent = active ? 'Chase' : 'Cockpit';
   }
   el('camera').onclick = () => setCockpit(!cockpit);
+  let crowd: ReturnType<typeof createBayCrowd> | undefined;
+  const shortcut = el('shortcut');
+  function showGate() {
+    const closed = crowd!.report().closed;
+    shortcut.textContent = closed ? 'Open shortcut' : 'Close shortcut';
+    shortcut.setAttribute('aria-pressed', String(closed));
+  }
+  el('crowd').onclick = () => {
+    options.close();
+    travel('fly');
+    crowd = createBayCrowd(scene, phone);
+    document.body.setAttribute('data-crossing', '');
+    shortcut.hidden = false;
+    showGate();
+  };
+  shortcut.onclick = () => {
+    if (!crowd) return;
+    crowd.setClosed(!crowd.report().closed);
+    showGate();
+  };
   let interaction: ReturnType<typeof createInteraction> | undefined;
   const buttons = ['lowCall', 'midCall', 'highCall'].map(el);
   buttons.forEach((button, i) => {
@@ -349,6 +370,10 @@ async function launch() {
     pitch = 0,
     mode = 'tour';
   function travel(next: string) {
+    crowd?.dispose();
+    crowd = undefined;
+    document.body.removeAttribute('data-crossing');
+    shortcut.hidden = true;
     interaction?.dispose();
     interaction = undefined;
     grove = false;
@@ -574,6 +599,7 @@ async function launch() {
     params.delete('resume');
     if (car.dynamics) params.set('stop', 'handling');
     else if (cockpit) params.set('stop', 'cockpit');
+    else if (crowd) params.set('stop', 'crowd');
     else if (interaction) params.set('stop', 'reach');
     else if (grove) params.set('stop', 'grove');
     else if (view) params.set('stop', view.id);
@@ -601,6 +627,7 @@ async function launch() {
       fall: people.fall(),
       focus: focus?.id,
       reach: interaction?.report(),
+      crowd: crowd?.report(),
       waterfront: view?.id,
       cockpit,
       dynamics: car.dynamics,
@@ -679,6 +706,14 @@ async function launch() {
   function update(dt: number) {
     const v = control.sample();
     car.update(dt, mode === 'drive', v.y, v.x || v.turn, Math.min(1, rain * 1.25), world);
+    if (crowd) {
+      crowd.update(dt);
+      const d = Math.max(7.4, 10.5 / camera.aspect);
+      eye.set(47, 0.4 + 0.73 * d, -5.2 + 0.68 * d);
+      camera.position.copy(eye);
+      camera.lookAt(47, 0.4, -5.2);
+      return;
+    }
     if (view) {
       view.orbit(v.dx * 0.005 + (v.turn + v.x) * dt * 1.9, -v.dy * 0.004 + v.y * dt);
       view.position(eye, camera.aspect);
@@ -819,7 +854,8 @@ async function launch() {
       sun.shadow.normalBias = (0.026 * extent) / 45;
       sun.shadow.bias = (-0.00018 * extent) / 45;
     }
-    if (view?.id === 'cove' || view?.id === 'moon') sun.target.position.copy(view.target);
+    if (crowd) sun.target.position.set(47, 0, -5.2);
+    else if (view?.id === 'cove' || view?.id === 'moon') sun.target.position.copy(view.target);
     else if (grove) sun.target.position.copy(eye);
     else if (focus) {
       const span = focus.id === 'trail' || focus.id === 'movement' ? 7 : 0;
@@ -865,6 +901,7 @@ async function launch() {
       'step',
       'recover',
       'reach',
+      'crowd',
       'fall',
       'trail',
       'portrait',
@@ -996,6 +1033,7 @@ async function launch() {
     pipeline.renderer.setAnimationLoop(null);
     room.leave();
     interaction?.dispose();
+    crowd?.dispose();
     car.dispose();
     people.dispose();
     gate.dispose();

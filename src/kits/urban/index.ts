@@ -491,3 +491,4 @@ export {
   type WorldMapMarker,
   type WorldMapRenderInput,
 } from '../../ui/worldMap';
+export * from '../../ai/crowdNavigation';
