@@ -543,10 +543,17 @@ export class WorldDocument {
   private savedHeader: string;
   /** Called by saveWorld after a commit. */
   markSaved(manifest: WorldManifest, texts: Map<TileKey, string>) {
-    this.manifest = manifest;
+    // Edits made while the save was in flight stay dirty, and tiles added meanwhile stay listed.
+    const committed = new Map(manifest.tiles.map((e) => [tileKey(e.x, e.z), e]));
+    for (const e of this.manifest.tiles) {
+      const c = committed.get(tileKey(e.x, e.z));
+      if (c) Object.assign(e, { rev: c.rev, bytes: c.bytes, nodes: c.nodes });
+    }
+    this.manifest.generation = manifest.generation;
     for (const [key, text] of texts) {
       this.saved.set(key, text);
-      this.touched.delete(key);
+      const t = this.tiles.get(key);
+      if (!t || encodeTile(t) === text) this.touched.delete(key);
     }
     for (const key of this.touched) if (!this.tiles.has(key)) this.touched.delete(key);
     this.savedHeader = header(manifest);

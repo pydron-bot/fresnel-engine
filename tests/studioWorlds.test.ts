@@ -295,6 +295,31 @@ describe('saving only changed tiles', () => {
     expect((await saveWorld(store, doc)).written).toEqual([]);
     expect(store.writes).toBe(2);
   });
+  it('keeps edits and new tiles made while a save is in flight', async () => {
+    const { store, doc } = await fresh();
+    doc.apply({ kind: 'stamp', mode: 'raise', x: 0, z: 0, radius: 3, target: 0 });
+    const put = store.put.bind(store);
+    let midway = false;
+    store.put = async (key, value) => {
+      if (!midway && key.startsWith('tile:')) {
+        midway = true;
+        doc.apply({ kind: 'stamp', mode: 'raise', x: 5, z: 5, radius: 3, target: 0 });
+        doc.apply({ kind: 'addTile', x: 0, z: 2 });
+      }
+      return put(key, value);
+    };
+    await saveWorld(store, doc);
+    expect(doc.dirtyKeys().sort()).toEqual(['0,0', '0,2']);
+    expect(doc.exists('0,2')).toBe(true);
+    expect(doc.headerDirty).toBe(true);
+    await saveWorld(store, doc);
+    expect(doc.dirtyKeys()).toEqual([]);
+    expect(doc.headerDirty).toBe(false);
+    const back = (await openWorld(store))!.doc;
+    expect(back.manifest.tiles).toHaveLength(10);
+    const t = (await loadTile(store, back, '0,0'))!;
+    expect(encodeTile(t)).toBe(encodeTile(doc.tiles.get('0,0')!));
+  });
   it('treats an edit that is undone back to the saved state as clean', async () => {
     const { doc } = await fresh();
     doc.apply({
