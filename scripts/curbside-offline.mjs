@@ -46,6 +46,7 @@ await verifyOffline({
       'canopy.glb',
       'facades.glb',
       'fracture.glb',
+      'landmarks.glb',
       'materials/grass-512.webp',
       'materials/soil-512.webp',
       'materials/shops-512.webp',

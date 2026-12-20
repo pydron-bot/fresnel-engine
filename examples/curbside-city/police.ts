@@ -33,6 +33,7 @@ import {
   type PursuitInput,
 } from './curbsidePhysics';
 import { VEHICLE_HEALTH } from './vehicles';
+import { pickSearchSpot } from './lifeReactions';
 import { driverDoorPosition, resetDamage } from '../../src/kits/vehicles/index';
 
 /** An officer thrown off a police bike lies on the road this long (the original's `knockDown(…, 2.5)`), s. */
@@ -2136,6 +2137,7 @@ export class CurbsidePoliceForce {
     dt: number,
     graph: RoadGraph,
     otherCars: readonly { x: number; z: number }[],
+    suspectBody?: PhysicsCarState['body'],
   ): PursuitInput {
     if (!s.inDuty || s.carLost) return PARKED_INPUT;
 
@@ -2173,10 +2175,18 @@ export class CurbsidePoliceForce {
       const outOfArea = Math.hypot(s.searchX - this.radioTarget.x, s.searchZ - this.radioTarget.z) > r;
       const reached = Math.hypot(s.phys.x - s.searchX, s.phys.z - s.searchZ) < 15;
       if (s.searchTimer <= 0 || outOfArea || reached) {
-        const ang = this.rand() * Math.PI * 2;
-        const rad = Math.sqrt(this.rand()) * r * 0.85;
-        s.searchX = this.radioTarget.x + Math.cos(ang) * rad;
-        s.searchZ = this.radioTarget.z + Math.sin(ang) * rad;
+        const spot = pickSearchSpot({
+          targetX: this.radioTarget.x,
+          targetZ: this.radioTarget.z,
+          heading: this.radioTarget.heading,
+          radius: r,
+          slotIndex: s.slotIndex,
+          slotCount: Math.max(1, this.slots.length),
+          r1: this.rand(),
+          r2: this.rand(),
+        });
+        s.searchX = spot.x;
+        s.searchZ = spot.z;
         s.searchTimer = 20;
       }
       return s.ai.step(
@@ -2209,6 +2219,7 @@ export class CurbsidePoliceForce {
         vz: this.radioTarget.vz,
         heading: this.radioTarget.heading,
         inCar: this.radioTarget.inCar,
+        body: suspectBody,
         seen: stars <= 2 ? s.seesPlayer : this.radioTarget.seen && s.direct,
         known: true,
       },

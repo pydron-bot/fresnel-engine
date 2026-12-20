@@ -23,6 +23,8 @@ import { HANDLING_DEFAULTS, HANDLING_SLIDERS, sanitizeHandling, type HandlingSet
 
 export interface CurbsideSettings {
   sound: boolean;
+  reduceMotion?: boolean;
+  batterySaver?: boolean;
   musicVol: number;
   sfxVol: number;
   dayCycle: boolean;
@@ -512,6 +514,8 @@ export class ParityModalController {
     wrap.appendChild(resetCard);
     wrap.appendChild(mkToggle('Classic Overhead Camera', 'Toggle Curbside classic angled-overhead view vs Chase cam.', s.cameraStyle === 'overhead', () => this.ctx.onUpdateSettings({ cameraStyle: s.cameraStyle === 'overhead' ? 'chase' : 'overhead' })));
 
+    wrap.appendChild(mkToggle("Reduce shake and flashes", "Limit camera impacts and explosion brightness.", !!s.reduceMotion, () => this.ctx.onUpdateSettings({ reduceMotion: !s.reduceMotion })));
+    wrap.appendChild(mkToggle("Battery saver", "Limit rendering to 30 FPS while the simulation stays at 60 Hz.", !!s.batterySaver, () => this.ctx.onUpdateSettings({ batterySaver: !s.batterySaver })));
     const expCard = document.createElement('div');
     expCard.className = 'pm-card';
     if (this.ctx.customDrive) expCard.textContent = 'Return to a campaign map to back up or restore progress.';

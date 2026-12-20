@@ -1,7 +1,7 @@
 /**
  * TSL shading for single-draw, vertex-tagged vehicle geometry (`VehicleGlbLibrary` archetypes, `TrafficSystem`):
  * every vertex carries `aPartKind` (paint, glass, head/tail light, tyre, trim, siren blue/red), `aPartColor`,
- * `aWheelPivot` (front-wheel steering pivot, `z = 1` on steered wheels) and `aDecalUv` (`vehicle_decals.png`, `-1`
+ * `aWheelPivot` (front-wheel steering pivot, `z = 1` on steered wheels, `-1` on rear axles) and `aDecalUv` (`vehicle_decals.png`, `-1`
  * when none). Ported 1:1 from the former GLSL `onBeforeCompile` patches.
  */
 import * as THREE from 'three/webgpu';
@@ -24,6 +24,21 @@ let partKindNode: N = null;
 /** `kind == id` for a part-kind node. */
 export function isPart(kind: N, id: number): N {
   return kind.greaterThan(id - 0.5).and(kind.lessThan(id + 0.5));
+}
+
+/**
+ * Roll around the local axle before steering. The per-car input holds cosine,
+ * sine and the hub height in metres. Grounded tyres use that height as their
+ * rolling radius. The front and rear pivot signs distinguish wheels from
+ * bodywork (e.g. a rubber wheelhouse, which also has the tyre material).
+ */
+export function rollWheels(v: N, roll: N, normal = false): N {
+  const pivot = attribute('aWheelPivot', 'vec3');
+  const up = normal ? v.y : v.y.sub(roll.z);
+  const forward = normal ? v.z : v.z.sub(pivot.y);
+  const y = roll.x.mul(up).sub(roll.y.mul(forward));
+  const z = roll.y.mul(up).add(roll.x.mul(forward));
+  return select(pivot.z.abs().greaterThan(0.5), vec3(v.x, normal ? y : y.add(roll.z), normal ? z : z.add(pivot.y)), v);
 }
 
 /** Front-wheel steering about `aWheelPivot.xy` (model x/z) by `steer` radians; other vertices pass through. */
@@ -92,6 +107,8 @@ export function perPartEmissive(terms: Partial<Record<number, N>>): N {
  */
 export class CarPartMaterial extends THREE.MeshStandardNodeMaterial {
   steerNode: N = null;
+  /** Cosine, sine and hub height for wheel roll, in model space. */
+  wheelRollNode: N = null;
   /**
    * Steering for the normals only, when the position is steered by `positionNode` (single-draw cars: so the shadow
    * pass steers the wheels too). `steerNode` turns both.
@@ -100,6 +117,11 @@ export class CarPartMaterial extends THREE.MeshStandardNodeMaterial {
 
   override setupPosition(builder: THREE.NodeBuilder): THREE.Node {
     const steer = this.steerNode ?? this.steerNormalNode;
+    if (this.wheelRollNode) {
+      normalLocal.assign(rollWheels(normalLocal, this.wheelRollNode, true));
+      // On single cars the positionNode rolls and steers the shadow pass too.
+      if (this.steerNode) positionLocal.assign(rollWheels(positionLocal, this.wheelRollNode));
+    }
     if (steer) normalLocal.assign(steerNormal(normalLocal, steer));
     if (this.steerNode) positionLocal.assign(steerWheels(positionLocal, this.steerNode));
     return super.setupPosition(builder);

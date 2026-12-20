@@ -11,3 +11,9 @@
 This page edits Curbside map format 1. It preserves story and activity data. Studio Worlds handles separate .fworld projects with imported GLB files. A model placed there will not appear in Curbside. The map editor uses the in-game prop catalog.
 
 After `npm run build:demo`, run `npm run test:curbside:studio` to exercise phone layout, four maps, draft restore and a drive. The document tests compare no-edit exports to the shipped source files and validate edited maps with the game reader.
+
+### Inspect a placement
+
+Open the inspector, select a streetlamp and drag its model to orbit. The viewer loads the prop pack on demand, shares one canvas and redraws on input. Its neutral studio lighting makes the shape easy to inspect. Paint and daylight should be checked in the game. A procedural prop without a standalone mesh uses the test drive for preview.
+
+The original map layouts are preserved. Test Lake has new placements in its JSON. Fresh City, Low Key and Northridge drafts include the additional vegetation from `districtPlanting.json`. An older local draft keeps its existing plants until you choose Original. Export the old draft first to keep a copy. Street landmarks depend on fixed road coordinates and stay off for custom layouts.

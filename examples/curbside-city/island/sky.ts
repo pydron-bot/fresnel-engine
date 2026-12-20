@@ -104,6 +104,7 @@ function gradeInverseLut(tuning: Partial<AgxGradeTuning>): THREE.Data3DTexture {
 export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; uniforms: AgxGradeUniforms } | null = null, harbour?: THREE.Texture, region?: CurbsideMapId): IslandSky {
   const lut = grade ? gradeInverseLut(grade.tuning) : null;
   const uRaw = uniform(0);
+  const uClarity = uniform(1);
   const uHorizon = uniform(new THREE.Color(0xaec4dd));
   const uSun = uniform(new THREE.Vector3(0.4, 0.8, 0.4).normalize());
   const night = worldLight.night;
@@ -165,6 +166,27 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
     cloudCol.assign(mix(cloudCol, vec3(1, 0.6, 0.3), low.mul(toward).mul(band).mul(1.2)));
     c.assign(mix(c, cloudCol, cloud.mul(0.8)));
     if (harbour) c.assign(harbourSky(d, cloud, c, harbour));
+    if (region === 'testlake' || region === 'northridge') {
+      // Two distant ridgelines on the existing sky dome. Project on the unit
+      // circle to close the azimuth seam, then fade to the exact waterline fog.
+      const alpine = region === 'northridge';
+      const az = normalize(d.xz).toVar();
+      const profile = (a: number, b: number) => sin(dot(az, vec2(a, b)));
+      const peaks = profile(9, 5).mul(0.034).add(profile(23, -31).mul(0.023))
+        .add(profile(-65, 44).abs().mul(0.012)).add(profile(132, 97).mul(0.005));
+      const ridge = peaks.add(0.097).mul(alpine ? 1.65 : 1).toVar();
+      const hills = profile(18, -6).mul(0.017).add(profile(59, 74).mul(0.005))
+        .add(profile(283, 320).mul(0.003)).add(alpine ? 0.079 : 0.051);
+      const near = smoothstep(-0.002, 0.002, hills.sub(up)).toVar();
+      const far = smoothstep(-0.002, 0.002, ridge.sub(up));
+      const shade = mix(vec3(0.48, 0.61, 0.77), vec3(0.22, 0.46, 0.48), near).toVar();
+      if (alpine) {
+        const snow = smoothstep(0.138, 0.19, up.add(profile(-25, 47).mul(0.015)));
+        shade.assign(mix(shade, vec3(1.21, 1.08, 1.04), snow));
+      }
+      const mask = max(near, far).mul(smoothstep(0.002, 0.032, up)).mul(uClarity);
+      c.assign(mix(c, uHorizon.mul(shade), mask));
+    }
     // Below the horizon: the fog colour (the sea's far edge).
     const sky = mix(uHorizon, c, smoothstep(-0.02, 0.01, d.y)).toVar();
     if (!lut || !grade) return vec4(sky, 1);
@@ -187,6 +209,7 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
       mesh.position.copy(camera.position);
       mesh.scale.setScalar(camera.far * DOME_AT);
       uHorizon.value.copy(fog.color);
+      uClarity.value = THREE.MathUtils.smoothstep(fog.far, 85, 235);
       uSun.value.set(lightDir[0], lightDir[1], lightDir[2]);
     },
     dispose() {

@@ -10,10 +10,11 @@ const args = process.argv.slice(2);
 if (args.length && (args.length !== 1 || args[0] !== '--check'))
   throw Error('Usage: npm run blender:curbside [-- --check]');
 const kits = {
-  vehicles: ['coachwork', 800],
+  vehicles: ['coachwork', 2298],
   foliage: ['canopy', 320],
   facades: ['facades', 80],
   fracture: ['fracture', 32],
+  landmarks: ['landmarks', 224],
 };
 const destination = 'examples/public/assets/curbside';
 const stage = mkdtempSync(join(tmpdir(), 'curbside-bake-'));
@@ -22,6 +23,7 @@ try {
   const out = join(stage, destination);
   cpSync(join(root, 'scripts/blender'), src, { recursive: true });
   mkdirSync(out, { recursive: true });
+  copyFileSync(join(root, destination, 'vehicles.glb'), join(out, 'vehicles.glb'));
   const files = [];
   for (const key of [...Object.keys(kits), 'materials', 'shops']) {
     const result = spawnSync(

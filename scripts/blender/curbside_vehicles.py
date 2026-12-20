@@ -16,6 +16,32 @@ from mathutils import Vector
 OUT = Path(__file__).resolve().parents[2] / 'examples/public/assets/curbside/coachwork.glb'
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
+
+# Preserve each specialist vehicle's bespoke equipment, seat anchors, flashing
+# lights and the original campaign liveries. Rebuild their cabs and running
+# gear below. A rebuild always starts with the unmodified reference GLB.
+CABINS = {
+    # Half width, belt, roof, back, front of the window frame.
+    'ambulance': (1.08, 1.70, 2.41, 1.10, 2.90),
+    'firetruck': (1.25, 1.85, 2.62, 2.00, 4.48),
+    'garbage_truck': (1.25, 1.80, 2.54, 2.00, 4.18),
+    'ice_cream_van': (1.05, 1.53, 2.16, 1.10, 2.58),
+    'snowplough': (1.25, 1.80, 2.54, 1.60, 3.68),
+    'tow_truck': (1.10, 1.75, 2.46, 1.05, 3.03),
+    'swat': (1.10, 1.67, 2.36, 1.30, 2.88),
+    'logging_truck': (1.25, 2.08, 3.10, 3.10, 5.00),
+    'rv': (1.05, 1.30, 2.20, 2.10, 3.20),
+    'bus': (1.27, 1.46, 3.00, -5.98, 6.00),
+}
+RIDES = ('atv', 'cop_bike', 'scooter', 'snowmobile')
+bpy.ops.import_scene.gltf(filepath=str(OUT.with_name('vehicles.glb')))
+for group in [obj for obj in scene.objects if obj.parent is None]:
+    if group.name not in CABINS and group.name not in RIDES:
+        for part in list(group.children):
+            bpy.data.objects.remove(part, do_unlink=True)
+        bpy.data.objects.remove(group, do_unlink=True)
+bpy.ops.object.select_all(action='DESELECT')
+
 palette = {
     'paint': '16ADAC', 'trim': '161A25', 'tyre': '12131A', 'glass': '192D47',
     'headlight': 'DAF8FF', 'taillight': 'FB1432', 'steel': '8894A5', 'rim': 'D0DAE4',
@@ -25,7 +51,7 @@ palette = {
 }
 mats = {}
 for name, color in palette.items():
-    mat = bpy.data.materials.new(name)
+    mat = bpy.data.materials.get(name) or bpy.data.materials.new(name)
     mat.diffuse_color = (*[pow(int(color[i:i + 2], 16) / 255, 2.2) for i in (0, 2, 4)], 1)
     mat.metallic = .6 if name in ('steel', 'glass', 'rim') else .2
     mat.roughness = .25 if name != 'tyre' else .9
@@ -40,6 +66,9 @@ for name, color in palette.items():
 # Side views in the existing vehicle_decals.png atlas. Each tuple is
 # (left centre U, right centre U, road-level V), in the original GLB's UV space.
 DECALS = {
+    'limo': (.532930, .750215, .224193),
+    'van': (.796113, .077852, .830391),
+    'compact': (.885957, .062227, .336641),
     'sports': (.516914, .659492, .168958),
     'sedan': (.138008, .280586, .278880),
     'muscle': (.077852, .232637, .170625),
@@ -166,7 +195,8 @@ def build_cabin(group, width, belt, roof, canopy):
     This costs no alpha pass, sorting or shader change in the traffic batch.
     """
     model = group.name
-    pickup = model == 'pickup'
+    service = model in CABINS
+    pickup = model in ('pickup', 'van') or service
     sport = model in ('sports', 'muscle')
     estate = model in ('police_suv', 'wagon')
     back, rear, front, hood = canopy
@@ -177,7 +207,7 @@ def build_cabin(group, width, belt, roof, canopy):
         normal = (s, 0, 0)
 
         def side(z, t):
-            return s * (width * .834 - t * .152), belt + h * t, z
+            return s * (width * .834 - t * (.069 if service else .152)), belt + h * t, z
 
         def side_row(t, rear_pad, front_pad):
             a = back + t * (rear - back)
@@ -195,8 +225,13 @@ def build_cabin(group, width, belt, roof, canopy):
             if paint != 'glass':
                 cabin.strip(paint, lo[1:3], hi[1:3], normal)
         cabin.face('glass', [side(back,0), side(rear,1), side(front,1), side(hood,0)], (-s, 0, 0))
-        if not pickup:
-            for z in ([-1.155, -.135] if estate else [-.40 if sport else -.13]):
+        if not pickup or model == 'bus':
+            posts = [-1.155, -.135] if estate else [-.40 if sport else -.13]
+            if model == 'limo':
+                posts = [-1.23, -.68, .395, .91]
+            if model == 'bus':
+                posts = [i*1.35 for i in range(-4, 5)]
+            for z in posts:
                 pillar = [side(z - .095 + .057*t + offset, t)
                           for t, offset in ((.15, 0), (.91, 0), (.91, .071), (.15, .071))]
                 cabin.face('trim', [(x + .005*s, y, a) for x, y, a in pillar], normal)
@@ -223,6 +258,20 @@ def build_cabin(group, width, belt, roof, canopy):
     # Keep everything above the existing beltline and clear of the windscreen.
     cabin.box('grille', 0, belt + .014, (back + hood)/2, width*1.56, .035, hood - back - .092)
     seat_z = .115 if pickup else (-.345 if sport else -.21)
+    if service:
+        seat_z = max(back+.19, hood-1.12)
+    elif model == 'van':
+        seat_z = .53
+    elif model == 'limo':
+        seat_z = .87
+        cabin.box('leather', 0, belt+.13, -1.4, 1.22, .25, .18)
+        for s in (-1,1):
+            cabin.box('leather', .39*s, belt+.285, -1.4, .24, .115, .15)
+    if model == 'bus':
+        for z in range(-5, 5):
+            for s in (-1,1):
+                cabin.box('leather', .72*s, belt+.234, z, .645, .46, .145)
+                cabin.box('plate', .41*s, belt+.61, z, .034, 1.22, .034)
     if estate:
         cabin.box('slate', 0, belt+.125, -1.22, 1.239, .239, .15)
         for s in (-1, 1):
@@ -245,6 +294,8 @@ def build_cabin(group, width, belt, roof, canopy):
         cabin.badge('stitch' if sport else 'slate', x, belt+h*.55, seat_z-.102, .22, .014, -1)
     # Raised dash, cluster cowl, navigation screen, steering rim and instrument needles.
     dash = .697 if pickup else .483
+    if service or model in ('van', 'limo'):
+        dash = hood - .341
     cabin.box('slate', 0, belt+h*.117, dash+.076, 1.36, h*.197, .248)
     cabin.box('grille', .382, belt+h*.233, dash, .382, h*.172, .16)
     cabin.box('dial', 0, belt+h*.188, dash-.055, .193, h*.127, .017)
@@ -313,7 +364,7 @@ def make_car(model, width, length, axle, tyre, belt, roof, canopy):
     gt, muscle = model == 'sports', model == 'muscle'
     shell = Form()
     livery = Form()
-    truck = model in ('police_suv', 'pickup')
+    truck = model in ('police_suv', 'pickup', 'van')
     low = .342 if truck else (.205 if gt else .25)
     flare = tyre + .056
     # Taper the nose and tail, bow the wings and let the waist draw in at the doors.
@@ -397,6 +448,24 @@ def make_car(model, width, length, axle, tyre, belt, roof, canopy):
     build_cabin(group, width, belt, roof, canopy)
     if model == 'pickup':
         add_pickup_bed(shell, length, belt)
+    if model == 'compact':
+        shell.box('paint', 0, roof+.025, rear-.066, 1.17, .056, .214)
+        shell.box('red', 0, roof+.023, rear-.176, .464, .029, .015)
+    if model == 'limo':
+        shell.box('glass', 0, roof+.021, -.22, 1.046, .042, 1.43)
+        for s in (-1, 1):
+            shell.box('steel', .944*s, belt-.098, 0, .019, .025, 3.942)
+            shell.box('steel', .943*s, low+.113, 0, .026, .041, 3.625)
+    if model == 'van':
+        shell.box('paint', 0, belt+.38, -1.04, 1.96, .78, 2.718)
+        shell.box('trim', 0, belt+.298, -2.403, .022, .908, .013)
+        for s in (-1,1):
+            shell.box('trim', s*.425, belt+.325, -2.408, .728, .53, .02)
+            shell.badge('glass', s*.425, belt+.325, -2.42, .674, .481, -1)
+            shell.box('steel', s*.984, belt+.15, -1.023, .033, .032, 2.545)
+            for z in (-1.92, -.39):
+                shell.box('trim', s*.886, roof+.054, z, .121, .135, .153)
+                if s > 0: shell.box('steel', 0, roof+.126, z, 1.984, .042, .084)
     if model == 'taxi':
         roof_sign(shell, roof)
     if model in ('wagon', 'police_suv'):
@@ -525,6 +594,154 @@ def make_car(model, width, length, axle, tyre, belt, roof, canopy):
         scene.collection.objects.link(rear)
 
 
+def rewheel(part, model):
+    """Keep every authored axle and steering pivot, including tandem axles."""
+    if model == 'snowmobile':
+        return  # steered skis and continuous track
+    radius = round(part.location.z, 3)
+    side = 0 if abs(part.location.x) < .01 else (1 if part.location.x > 0 else -1)
+    key = (side, radius, False)
+    if key not in wheel_meshes:
+        rim = wheel(side or 1, radius, False)
+        if not side:
+            # A centreline bike needs a hub on both sides. Mirror the shallow
+            # machined face and narrow the tread, leaving the axle at zero.
+            for k, f in enumerate(list(rim.faces)):
+                pts = list(rim.points)
+                if min(pts[j][0] for j in f) >= .124:
+                    rim.face(rim.colors[k], [(-pts[j][0], *pts[j][1:]) for j in f], (-1,0,0))
+        obj = rim.mesh('wheel_blank', part.parent)
+        if not side:
+            for vertex in obj.data.vertices:
+                vertex.co.x *= .58
+        wheel_meshes[key] = obj.data
+        bpy.data.objects.remove(obj, do_unlink=True)
+    part.data = wheel_meshes[key]
+
+
+def limits(ob):
+    points = [ob.matrix_local @ Vector(v) for v in ob.bound_box]
+    return [(min(p[i] for p in points), max(p[i] for p in points)) for i in range(3)]
+
+
+def instrument_ride(model, trim):
+    x, y, z = {
+        'atv': (.38, 1.06, .29), 'snowmobile': (.355, 1.02, .17),
+        'cop_bike': (.36, 1.145, .35), 'scooter': (.287, 1.04, .42),
+    }[model]
+    trim.box('slate', 0, y, z, .24, .119, .123)
+    trim.badge('dial', 0, y, z-.063, .126, .071, -1)
+    for side in (-1, 1):
+        trim.box('tyre', x*side, y, z, .128, .059, .059)
+        trim.box('steel', x*side, y+.014, z+.054, .108, .015, .023)
+        trim.badge('amber', .087*side, y, z-.063, .019, .018, -1)
+        if model != 'atv':
+            trim.box('trim', x*side, y+.104, z+.063, .016, .191, .022)
+            trim.box('paint', x*side, y+.21, z+.063, .122, .082, .033)
+            trim.badge('glass', x*side, y+.21, z+.045, .099, .057, -1)
+    if model == 'scooter':
+        # Small insulated delivery bag with twin clasps.
+        trim.box('leather', 0, .85, -.718, .489, .38, .265)
+        trim.box('trim', 0, 1.02, -.718, .505, .065, .29)
+        trim.badge('plate', 0, .88, -.852, .369, .087, -1)
+        for s in (-1,1):
+            trim.box('slate', s*.143, .85, -.855, .033, .36, .022)
+    if model == 'cop_bike':
+        for s in (-1,1):
+            trim.box('steel', s*.265, .634, -.76, .149, .043, .344)
+            trim.badge('amber', s*.265, .63, -.938, .086, .028, -1)
+    if model == 'snowmobile':
+        for i in range(4):
+            trim.box('trim', 0, .625-.047*i, 1.01+.061*i, .47, .025, .042)
+    if model == 'atv':
+        trim.box('slate', 0, .483, .91, .548, .13, .073)
+        trim.badge('steel', 0, .485, .948, .33, .084, 1)
+        for s in (-1,1):
+            trim.box('trim', .23*s, .563, .93, .033, .259, .049)
+
+
+def coach_special(group):
+    model = group.name
+    group.location = (0, 0, 0)
+    trim = Form()
+    parts = {p.name[len(model)+1:]: p for p in group.children}
+    for name, part in parts.items():
+        if name.startswith('wheel_'):
+            rewheel(part, model)
+    if model in RIDES:
+        instrument_ride(model, trim)
+        trim.mesh(model+'_controls', group)
+        return
+
+    width, belt, roof, rear, front = CABINS[model]
+    for part in ('cabtop', 'sidewin_L', 'sidewin_R', 'windscreen', 'windows_L', 'windows_R'):
+        if part in parts:
+            bpy.data.objects.remove(parts[part], do_unlink=True)
+    # Some older bodies run all the way to the roof. Trim at the sill
+    # before fitting the transparent cabin, while retaining the body UVs.
+    base = parts['body' if model == 'bus' else 'cab']
+    for v in base.data.vertices:
+        v.co.z = min(v.co.z, belt-base.location.z)
+    build_cabin(group, width/.834, belt, roof, (rear, rear+.04, front-.185, front))
+
+    # Projector surrounds, shoulder markers and a steel radiator grille.
+    (a,b), (neg_z,_), (y0,y1) = limits(parts['head_L'])
+    for s in (-1,1):
+        trim.box('trim', s*(a+b)*.5, (y0+y1)*.5, -neg_z-.024, b-a+.064, y1-y0+.084, .042)
+        trim.badge('amber', s*(b+.046), (y0+y1)*.5, -neg_z, .05, y1-y0, 1)
+        trim.box('trim', s*width, belt-.113, front-.968, .064, .052, .221)
+        trim.box('steel', s*(width-.078), roof+.024, front-.215, .135, .054, .087)
+        trim.badge('amber', s*(width-.078), roof+.024, front-.17, .092, .036, 1)
+    if 'grille' in parts:
+        (a,b), (neg_z,_), (y0,y1) = limits(parts['grille'])
+        for i in range(5):
+            trim.badge('steel', 0, y0+(i+.5)*(y1-y0)/5, -neg_z+.006, b-a-.02, .028, 1)
+        trim.badge('trim', 0, (y1+y0)/2, -neg_z+.012, .222, .156, 1)
+        trim.badge('rim', 0, (y1+y0)/2, -neg_z+.016, .159, .057, 1)
+    # Rear service plate, work lights and reflectors.
+    (a,b), (_,neg_z), (y0,y1) = limits(parts['tail_L'])
+    tail = -neg_z
+    trim.box('trim', 0, y0-.105, tail+.037, .443, .151, .105)
+    trim.badge('plate', 0, y0-.105, tail-.019, .359, .098, -1)
+    for i in range(-2,3):
+        trim.badge('trim', i*.048, y0-.105, tail-.024, .024, .048, -1)
+    for s in (-1,1):
+        trim.box('trim', s*(a+b)*.5, (y0+y1)*.5, tail+.024, b-a+.065, y1-y0+.081, .042)
+        trim.badge('amber', s*(a+b)*.5, y1+.066, tail, b-a, .055, -1)
+        if model in ('bus','ambulance','swat','ice_cream_van','rv'):
+            trim.box('trim', s*.138, 1.328, tail+.012, .063, .253, .064)
+            trim.box('steel', s*.138, 1.337, tail-.022, .038, .214, .039)
+        if model in ('ambulance','ice_cream_van','swat'):
+            trim.box('steel', s*.715, 1.496, tail+.02, .038, 2.068, .076)
+            for y in (.878,1.712,2.244):
+                trim.box('slate', s*.737, y, tail-.019, .112, .08, .049)
+        if model == 'firetruck':
+            for i in range(4):
+                trim.box('steel', s*.4, 1.204+i*.211, tail+.032, .495, .04, .061)
+        if model == 'garbage_truck':
+            for z in (-2.693,-1.62,-.545,.532,1.61):
+                trim.box('trim', s*1.259, 2.113, z, .04, 2.097, .049)
+        if model == 'bus':
+            trim.box('trim', s*1.253, 1.446, 0, .058, .087, 11.972)
+    if model == 'rv':
+        for x in (.612,.907):
+            trim.box('steel', x, 1.941, -4.367, .036, 2.72, .055)
+        for i in range(9):
+            trim.box('trim', .76, .713+i*.312, -4.368, .293, .043, .055)
+    if model == 'bus':
+        trim.box('slate', 0, 1.036, -6.025, 1.345, .404, .066)
+        for j in range(5):
+            trim.badge('grille', 0, .891+j*.073, -6.061, 1.233, .032, -1)
+    trim.mesh(model+'_coach', group)
+
+
+for model in (*CABINS, *RIDES):
+    coach_special(bpy.data.objects[model])
+
+
+make_car('compact',.875,1.9,1.20,.31,.908,1.52,(-1.79,-1.445,.26,.988))
+make_car('limo',.975,3.4,2.30,.34,.938,1.40,(-2.47,-1.815,1.387,2.098))
+make_car('van',1,2.40,1.50,.38,1.34,2.10,(.258,.338,1.163,1.836))
 make_car('sports',.975,2.20,1.30,.31,.826,1.213,(-1.64,-.79,.165,1.016))
 make_car('sedan',.95,2.25,1.35,.34,.938,1.415,(-1.36,-.85,.341,1.035))
 make_car('muscle',.975,2.40,1.425,.35,.917,1.34,(-1.63,-.861,.138,.847))

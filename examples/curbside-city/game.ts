@@ -96,6 +96,7 @@ import {
 } from './citizensAndGangs';
 import { ParityModalController, type CurbsideSettings } from './parityUi';
 import { handlingShaping, handlingTuning, sanitizeHandling } from './handlingSettings';
+import { plantedDistrict } from './districtPlanting';
 import { enhanceCurbsideVisualParity } from './curbsideWorld';
 import { CurbsideCameraRig, CURBSIDE_FOLLOW_RATE } from './curbsideCamera';
 import {
@@ -127,11 +128,12 @@ import { SportDrive, usesSportDrive, sportCars } from './sportDrive';
 import { attachSportWheels } from './sportWheels';
 import { CurbsideCarFx, applyBodyPose, type CarFxFrame } from './carFx';
 import { CurbsideFx, type CurbsideFxSink } from './curbsideFx';
+import { trafficYieldFactor } from './lifeReactions';
 import { PhonePacing } from './phonePacing';
 import { setParkTiles } from './island/cityGround';
 import { applyStreetMaterials, loadStreetTiles, parkSurfaces } from './streetMaterials';
 import { StreetFronts } from './facades';
-import { installCoachwork } from './coachwork';
+import { loadFleet } from './coachwork';
 import { CanopyWind } from '../../src/experimental/canopyWind';
 import { boulevardPlants, upgradeCanopy } from './canopy';
 import { CurbsideFracture } from './fracture';
@@ -510,7 +512,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   let escapeStart = Number(urlParams.get('escape'));
   if (escapeStart !== 1 && escapeStart !== 2) escapeStart = 0;
   const detail = blastPreview || collapse || impactPreview || urlParams.get('detail') === '1';
-  // The eight replacement bodies are shared by the player, traffic and the civic fleet.
+  // The replacement bodies are shared by the player, traffic and the civic fleet.
   // Keep the title screen, route selection, camera and handling independent of the art pack.
   const useCoachwork = urlParams.get('detail') !== '0';
   const windMode = urlParams.get('breeze');
@@ -744,6 +746,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     ...activeClutter.map((c) => ({ kind: c.kind, x: c.x, z: c.z, heading: c.heading, scale: c.scale, ...(c.tint !== undefined ? { tint: c.tint } : {}) })),
   ];
   if (detail && !custom && currentMapId === 'city') cityBuildData.props = [...cityBuildData.props, ...boulevardPlants(cityBuildData.props)];
+  if (!custom) cityBuildData.props = [...cityBuildData.props, ...plantedDistrict(currentMapId)];
   /**
    * 6.8.0: the City's buildings dressed as the original dresses them (`cityPlan.ts` → `cityNeon.ts`): its wall paint,
    * roofs, awnings, shop neon and rooftop neon, in place of the builder's own dressing on those lots.
@@ -784,7 +787,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   loadProgress.set('world', 0.35);
   await yieldToPaint();
   timer.lap('(paint)');
-  const visualParity = enhanceCurbsideVisualParity(scene, city, cityData, currentMapId, collision, cityNeon ? new Map(cityNeon.buildings.map((b, i) => [b.lot, { roof: cityNeon.looks[i].roof, colour: parseInt(roofColour(cityNeon.looks[i]).slice(1), 16) }])) : null, pipeline.tier, pipeline.isWebGPU ? 'webgpu' : 'webgl');
+  const visualParity = enhanceCurbsideVisualParity(scene, city, cityData, currentMapId, collision, cityNeon ? new Map(cityNeon.buildings.map((b, i) => [b.lot, { roof: cityNeon.looks[i].roof, colour: parseInt(roofColour(cityNeon.looks[i]).slice(1), 16) }])) : null, pipeline.tier, pipeline.isWebGPU ? 'webgpu' : 'webgl', !custom);
   /**
    * 6.10.1: past each map's edge what the original shows: the sea out to the fog (`island/islandGround.ts`, the City's
    * too), Northridge's mountains; over it the original's sky dome (`island/sky.ts`) in place of the engine's.
@@ -795,7 +798,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   if (nightCity) {
     scene.add(nightCity.group);
   }
-  const islandSky = createCurbsideSky(scene, sky.atmosphere.skyMesh, { tuning: CURBSIDE_GRADE_TUNING, uniforms: curbsideGrade }, nightCity?.sky, nightRun?.mapId);
+  const islandSky = createCurbsideSky(scene, sky.atmosphere.skyMesh, { tuning: CURBSIDE_GRADE_TUNING, uniforms: curbsideGrade }, nightCity?.sky, currentMapId);
   // v6.5.0 (1:1 original `LampField` + `ubStreetLight`): every street lamp's head into the lamp table, read by the
   // shaders of the ground, walls, props, cars and people at night (no lights, no draws; on from dusk to dawn).
   useLampField(buildLampField(lampHeads(city.props?.lampPositions ?? []), city.bounds.minX, city.bounds.minZ, city.bounds.maxX, city.bounds.maxZ));
@@ -895,6 +898,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const stampsSet = new Set<string>(save.data.stamps ?? []);
   const settings: CurbsideSettings = {
     sound: save.data.settings?.sound !== false,
+    reduceMotion: save.data.settings?.reduceMotion ?? window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    batterySaver: save.data.settings?.batterySaver === true,
     musicVol: save.data.settings?.musicVol ?? 0.42,
     sfxVol: save.data.settings?.sfxVol ?? 0.65,
     dayCycle: save.data.settings?.dayCycle ?? true,
@@ -907,6 +912,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     invertY: save.data.settings?.invertY,
     handling: sanitizeHandling(save.data.settings?.handling),
   };
+  let pacing = new PhonePacing(urlParams, settings.batterySaver);
   if (settings.crtFilter) document.body.classList.add('crt-on');
   let tierApplying = false;
   const sound = new CurbsideSound(audio, radioAudio, settings, () => paused || tierApplying);
@@ -1233,6 +1239,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       }
     },
   });
+  traffic.wreckApproach = trafficYieldFactor;
   traffic.crossingBusyPredicate = (edgeId) => crowd.isEdgeCrossingBusy(edgeId);
   const characterBodies = new CharacterBodies(scene, curbsideAssetBase, {
     ...CURBSIDE_CHARACTER_BODIES,
@@ -1458,7 +1465,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     const al = Math.hypot(ax, az) || 1;
     player.triggerRagdoll(new THREE.Vector3(ax / al, 0.45, az / al), DRAG_THROW);
     knockdown.knock(DRAG_STUN);
-    camRig.addShake(0.35);
+    shakeCamera(0.35);
     audio.playImpact(0.6);
     rageDoor.ended.yanked++;
     showToast(run.outcome === 'fight' ? '😡 DRAGGED OUT — and they want a fight!' : '😡 DRAGGED OUT!');
@@ -1529,7 +1536,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     player.triggerRagdoll(new THREE.Vector3(dx / d, 0.45, dz / d), throwPush(impact));
     knockdown.knock(BIKE_THROW_STUN);
     stunts.cancel();
-    camRig.addShake(0.5);
+    shakeCamera(0.5);
     audio.playImpact(Math.min(1, impact / 18));
     if (!autoDemo) hurtPlayer(impact * BIKE_THROW_HURT);
   }
@@ -1625,7 +1632,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     // 6.8.0: and on the screen (original fxDirector `onExplosion`: a blast out of sight doesn't flash it).
     const at = onFoot ? player.position : car.position;
     const close = Math.max(0, 1 - Math.hypot(at.x - x, at.z - z) / 55);
-    if (close > 0) exposureFlash = Math.max(exposureFlash, 0.12 + 0.75 * close);
+    if (!settings.reduceMotion && close > 0) exposureFlash = Math.max(exposureFlash, 0.12 + 0.75 * close);
     // v6.4.0: nearby bodies hop and tumble (1:1 original fxDirector `onExplosion`: `BLAST_RADIUS` + 3 m, the car that
     // blew up hardest).
     carFx.blast(x, z);
@@ -1647,7 +1654,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     const here = onFoot ? player.position : car.position;
     const d = Math.hypot(x - here.x, z - here.z);
     if (d < 90) audio.playWeaponSfx('explosion');
-    camRig.addShake(Math.max(0, 0.75 - d / 60));
+    shakeCamera(Math.max(0, 0.75 - d / 60));
     // Your own car going up isn't a crime (what it takes with it is: original `heat.ts`).
     weapons.blastPeople(x, z, 'car', byPlayer && !ownBlast);
     pedAi?.emit('explosion', x, z, { isPlayerSource: byPlayer && !ownBlast });
@@ -2169,7 +2176,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // Player GT Coupe & 17-Joint IK/Ragdoll Explorer at exact Curbside spawn (Glass Heights!)
   const startPos = cityData.places.spawn;
   const startNode = graph.nearestNode(startPos.x, startPos.z) ?? graph.nodes[0];
-  const car = new VehicleActor(scene, citySurfaceHeight, new THREE.Vector3(-4, 0, -14), -5);
+  const start = custom || currentMapId !== 'city'
+    ? startPos
+    : { x: -4, z: -14, heading: Math.PI };
+  const car = new VehicleActor(scene, citySurfaceHeight, new THREE.Vector3(start.x, 0, start.z), -5);
   car.setPaintColor(0x0b6b66, 0.88);
   const player = new CharacterActor(scene, citySurfaceHeight, new THREE.Vector3(startPos.x, 0, startPos.z));
   player.group.visible = false;
@@ -2304,7 +2314,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const policeUnits: PoliceUnit[] = policeForce.slots.map((_, idx) => createPoliceVisualSlot(idx));
   const officerVisuals: OfficerVisual[] = policeForce.officers.map(() => createOfficerVisualSlot());
   const curbsideBustMeter = new CurbsideBustMeter();
-  const playerPhys: PhysicsCarState = createPhysicsCar(currentCarArch, startNode.x, startNode.z, 0);
+  const playerPhys: PhysicsCarState = createPhysicsCar(currentCarArch, start.x, start.z, start.heading);
   /** PIT MANOEUVRE credit (original `systems/pit.ts`): pays once the victim has really slewed `>= 1.2 rad`. */
   const pitCredit = new PitCredit<object>();
   const pitSpun: object[] = [];
@@ -2391,7 +2401,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       syncScoreHud();
       showToast(`+$${bonus} ${reason}`);
     },
-    onCameraShake: (amt) => camRig.addShake(amt),
+    onCameraShake: (amt) => shakeCamera(amt),
     onToast: (msg) => showToast(msg),
     onPedHit: (ped, _stunSec, fatal, damage, knockPush, fromX, fromZ, isFire, cause, hitY) => {
       const cp = ped as SidewalkPed;
@@ -2542,7 +2552,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // curbsideAssetBase hoisted above for async map loading!
   const charAssets = new AssetLibrary();
   let vehLib: VehicleGlbLibrary | null = null;
-  const PLAYER_ARCHETYPES = [
+  const PLAYER_ARCHETYPES: { id: string; label: string; color: number }[] = [
     { id: 'sports', label: 'Sports', color: 0x0ea5a4 },
     { id: 'muscle', label: 'Muscle', color: 0xd9383a },
     { id: 'police', label: 'Police', color: POLICE_PAINT_HEX },
@@ -2555,9 +2565,13 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       { id: 'police_suv', label: 'Police SUV', color: POLICE_PAINT_HEX },
       { id: 'wagon', label: 'Wagon', color: 0x1c7055 },
     ] as const : []),
-  ] as const;
+  ];
   const requestedCar = useCoachwork ? urlParams.get('vehicle') : null;
-  let playerCarIdx = Math.max(0, PLAYER_ARCHETYPES.findIndex(({ id }) => id === requestedCar && sportCars.has(id)));
+  const preview = Object.values(VEHICLE_ARCHETYPE_SPECS).find(spec => spec.id === requestedCar);
+  if (preview && !PLAYER_ARCHETYPES.some(({ id }) => id === preview.id)) {
+    PLAYER_ARCHETYPES.push({ id: preview.id, label: preview.label, color: preview.defaultHex });
+  }
+  let playerCarIdx = Math.max(0, PLAYER_ARCHETYPES.findIndex(({ id }) => id === requestedCar));
   let playerAvatarIdx = 0; // 0 = player.glb, 1 = player_f.glb
   /** The player's vehicle model (vehicles.glb) and its rider's seat (`<arch>_seat`: a bike, quad or snowmobile), or null. */
   let playerCarRoot: THREE.Object3D | null = null;
@@ -2787,7 +2801,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const parkPack = currentMapId === 'city' && urlParams.get('materials') !== '0' && cityBuildData.surfaces.some(s => s.kind === 'park')
     ? timer.span('asset: park materials', loadStreetTiles(curbsideAssetBase, materialSize, CURBSIDE_VERSION, undefined, parkSurfaces))
     : Promise.resolve(null);
-  const tilePack = detail && urlParams.get('materials') !== '0'
+  // Use normal map lighting outside the staged previews as well. Mobile
+  // keeps the lighter original shader for dry runs unless explicitly enabled.
+  const roadFinish = detail || (useCoachwork && (!isPhoneTier || !!stormMode || urlParams.get('rain') === '1'));
+  const tilePack = roadFinish && urlParams.get('materials') !== '0'
     ? timer.span('asset: street materials', loadStreetTiles(curbsideAssetBase, materialSize, CURBSIDE_VERSION))
     : Promise.resolve(null);
   let finishes: ReturnType<typeof applyStreetMaterials> | null = null;
@@ -2803,15 +2820,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       }).catch(e => console.warn('[Curbside] optional storefronts unavailable', e))) : Promise.resolve(),
     fracture ? timer.span('asset: fracture', new GLTFLoader().loadAsync(`${curbsideAssetBase}fracture.glb?v=${CURBSIDE_VERSION}`)
       .then(g => fracture.setParts(g.scene)).catch(e => console.warn('[Curbside] optional fracture detail unavailable', e))) : Promise.resolve(),
-    timer.span('asset: vehicles.glb', VehicleGlbLibrary.load(
-      `${curbsideAssetBase}vehicles.glb?v=${CURBSIDE_VERSION}`,
-      `${curbsideAssetBase}vehicle_decals.png?v=${CURBSIDE_VERSION}`,
-      // 6.17.4: phones and Low get the decal atlas at 1024 px (4 MB of GPU memory, not 16), kept after a tier change.
-      { decalMaxSize: pipeline.tier === 'phone' || pipeline.tier === 'low' ? 1024 : undefined },
-    ).then(async (lib) => {
-      if (useCoachwork) coachwork = await installCoachwork(lib, `${curbsideAssetBase}coachwork.glb?v=${CURBSIDE_VERSION}`);
+    timer.span('asset: vehicles.glb', loadFleet(
+      useCoachwork, curbsideAssetBase, CURBSIDE_VERSION, pipeline.tier === 'phone' || pipeline.tier === 'low',
+    ).then(({ lib, coachwork: installed }) => {
+      coachwork = installed;
       vehLib = lib;
-      // 1. Upgrade all AI traffic vehicles to 8 real Blender archetypes (including white #f2f2f2 patrol cruisers)!
+      // All 25 models share their merged geometry between the garage and traffic.
       traffic.attachVehicleArchetypes(lib.instancedGeometries, lib.decals);
       if (isPhoneTier) traffic.setCastShadows(false);
       // Each model's lamps and size, for its headlight cones, tail lights and underglow.
@@ -2936,7 +2950,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         });
       }
     })),
-    timer.span('asset: props', (city.props ? upgradeCanopy(city.props, curbsideAssetBase, CURBSIDE_VERSION, currentMapId, detail) : undefined)
+    timer.span('asset: props', (city.props ? upgradeCanopy(city.props, curbsideAssetBase, CURBSIDE_VERSION, currentMapId, detail || (useCoachwork && (currentMapId !== 'city' || !isPhoneTier))) : undefined)
       ?.then(() => {
         // The ramp and kicker models replace the painted wedges (as in the original), once they're drawn.
         if (city.props?.hasGlbKind('ramp') || city.props?.hasGlbKind('kicker')) rampMesh.useGlbModels();
@@ -3062,7 +3076,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   if (currentMapId === 'northridge') flyovers.bombers = 0.4;
   carFxFrame.extraGlows = (g, view) => {
     phase6.glows(g, view);
-    drawSearchlights(g, GLOW, searchlights, simTime, sky.night);
+    drawSearchlights(g, GLOW, searchlights, simTime, sky.night, 1, weather.rainIntensity);
     fireworks.glows(g, GLOW, weather.wetness);
     const vSpan = pipeline.tier === 'phone' ? 95 : 160;
     islandSignalGlows.emit(
@@ -3391,11 +3405,14 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   pickNextObjective();
 
   const camRig = new GameCameraRig(camera, citySurfaceHeight);
-  camRig.yaw = Math.PI - 0.14;
+  function shakeCamera(amount: number) {
+    if (!settings.reduceMotion) camRig.addShake(amount);
+  }
+  camRig.yaw = start.heading + Math.PI;
   camRig.pitch = 0.24;
   camRig.distance = 10.2;
-  car.yaw = Math.PI;
-  playerPhys.heading = Math.PI;
+  car.yaw = start.heading;
+  playerPhys.heading = start.heading;
   const curbsideCam = new CurbsideCameraRig(camera);
   /**
    * v6.6.1: first-person look input (pointer-locked mouse, touch drags on the look half, the right stick). 6.7.2: the
@@ -4357,7 +4374,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       const al = Math.hypot(ax, az) || 1;
       player.triggerRagdoll(new THREE.Vector3(ax / al, 0.45, az / al), DRAG_THROW);
       knockdown.knock(ARREST_HAUL_SECONDS);
-      camRig.addShake(0.35);
+      shakeCamera(0.35);
       audio.playImpact(0.6);
       showToast('🚔 BUSTED — dragged out of the car!');
     } else showToast('🚔 BUSTED!');
@@ -5010,6 +5027,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   function applyCurbsideSettingsPatch(patch: Partial<CurbsideSettings>): void {
     Object.assign(settings, patch);
     if (patch.cameraStyle) setCameraMode(patch.cameraStyle);
+    if (patch.batterySaver !== undefined) {
+      pacing = new PhonePacing(urlParams, patch.batterySaver);
+      loop.setFrameCap(pacing.frameCap);
+    }
     save.save({ settings });
     sound.sync();
     if (patch.sound !== undefined) {
@@ -5107,6 +5128,19 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           ],
           get: () => settings.cameraStyle,
           set: (v: string) => applyCurbsideSettingsPatch({ cameraStyle: v === 'chase' ? 'chase' : 'overhead' }),
+        },
+        {
+          kind: 'toggle', id: 'reduceMotion', label: 'Reduce shake & flashes',
+          get: () => !!settings.reduceMotion,
+          set: (v) => applyCurbsideSettingsPatch({ reduceMotion: v }),
+        },
+        {
+          kind: 'toggle', id: 'batterySaver', label: 'Battery saver · 30 FPS',
+          get: () => pacing.frameCap === 30,
+          set: (v) => {
+            urlParams.delete('pace');
+            applyCurbsideSettingsPatch({ batterySaver: v });
+          },
         },
         {
           kind: 'toggle', id: 'crtFilter', label: 'Neon filter',
@@ -5498,7 +5532,6 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   }
   let renderedFrames = 0;
   const NO_MOVE = { x: 0, y: 0, sprint: false };
-  const pacing = new PhonePacing(urlParams);
   pipeline.setPhoneResolution(1);
   const loop = new EngineLoop({
     frameCap: pacing.frameCap,
@@ -5559,7 +5592,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         if (player.ragdoll) player.standUp();
         else {
           player.triggerRagdoll(new THREE.Vector3(-Math.sin(camRig.yaw), 0.4, -Math.cos(camRig.yaw)), 10);
-          camRig.addShake(0.45);
+          shakeCamera(0.45);
           audio.playImpact(0.8);
         }
       }
@@ -5683,8 +5716,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           // Original Curbside haptics: a crash scaled by the impact.
           haptics.pulse(Math.max(0, Math.min(1, (wallImpact - 3) / 18)), 40 + Math.min(160, wallImpact * 6));
           const imp = wallImpact;
-          curbsideCam.addTrauma(Math.min(0.55, imp * 0.035));
-          curbsideCam.kick(-Math.sin(playerPhys.heading), -Math.cos(playerPhys.heading), Math.min(0.9, imp * 0.045));
+          if (!settings.reduceMotion) curbsideCam.addTrauma(Math.min(0.55, imp * 0.035));
+          if (!settings.reduceMotion) curbsideCam.kick(-Math.sin(playerPhys.heading), -Math.cos(playerPhys.heading), Math.min(0.9, imp * 0.045));
           if (imp > 10) curbsideCam.punchFov(3.5);
         }
 
@@ -5845,7 +5878,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           if (closing > 8.5 && hitCooldown <= 0 && dc !== damageCars[0]) {
             hitCooldown = 0.8;
             player.triggerRagdoll(new THREE.Vector3(footNormal.x, 0.42, footNormal.z), Math.min(12, closing));
-            camRig.addShake(0.4);
+            shakeCamera(0.4);
             audio.playImpact(0.8);
           }
         }
@@ -6212,7 +6245,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           audio.playWeaponSfx('punch');
           // A hostile ped's punch (1:1 original `npcPunch`: on foot only, NPC_PUNCH_DAMAGE 9).
           if (onFoot && !autoDemo && !ended) {
-            camRig.addShake(0.16);
+            shakeCamera(0.16);
             hurtPlayer(NPC_PUNCH_DAMAGE);
           }
         } else if (ev.kind === 'shoot') {
@@ -6237,7 +6270,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           if (!autoDemo && !ended && Math.random() < 0.45) {
             if (!onFoot) applyDamage(NPC_SHOT_DAMAGE * NPC_VEHICLE_SHARE);
             else {
-              camRig.addShake(0.12);
+              shakeCamera(0.12);
               hurtPlayer(npcShotDamage(Math.hypot(activePos.x - ev.fromX, activePos.z - ev.fromZ)));
             }
           }
@@ -6349,7 +6382,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           if (hitCooldown <= 0 && impact > 3.0) {
             hitCooldown = 0.42;
             const impactSpd = impact;
-            camRig.addShake(0.5);
+            shakeCamera(0.5);
             audio.playImpact(0.85);
             particles.burst({ x: (car.position.x + a.x) * 0.5, y: 0.7, z: (car.position.z + a.z) * 0.5, count: 18, colorStart: 0xffd26a, colorEnd: 0xff4518, additive: true });
             // Ramming police is on the player only when they drove into it (not a cop ramming or PIT-ing them).
@@ -6372,7 +6405,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
       if (hitWall && hitCooldown <= 0 && Math.abs(car.speed) > 5) {
         hitCooldown = 0.35;
-        camRig.addShake(0.38);
+        shakeCamera(0.38);
         audio.playImpact(0.65);
         particles.burst({ x: car.position.x, y: 0.6, z: car.position.z, count: 14, colorStart: 0xffd26a, colorEnd: 0xff6210, additive: true });
       }
@@ -6597,7 +6630,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           slot.phys.spin = Math.max(slot.phys.spin, 0.78);
           copLanded = stepCurbsideCar(slot.phys, { throttle: 0, steer: 0, handbrake: true }, dt, slot.phys.damage, copGround);
         } else {
-          const ctrl = policeForce.driveSlot(slot, wantedDirector.stars, dt, graph, otherCarsForSwerve);
+          const ctrl = policeForce.driveSlot(slot, wantedDirector.stars, dt, graph, otherCarsForSwerve, onFoot ? undefined : playerPhys.body);
           copLanded = stepCurbsideCar(slot.phys, ctrl, dt, slot.phys.damage, copGround);
           pol.steerAngle += (ctrl.steer - pol.steerAngle) * Math.min(1, dt * 8);
         }
@@ -6658,7 +6691,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             }
             if (col.impact > 3.5 && hitCooldown <= 0) {
               hitCooldown = 0.35;
-              camRig.addShake(Math.min(0.65, col.impact * 0.04));
+              shakeCamera(Math.min(0.65, col.impact * 0.04));
               audio.playImpact(Math.min(1, col.impact / 18));
               particles.burst({ x: (playerPhys.x + slot.phys.x) * 0.5, y: 0.9, z: (playerPhys.z + slot.phys.z) * 0.5, count: 16, speedMax: 10, colorStart: 0xffd26a, colorEnd: 0xff6b35, additive: true });
               if (playerRammed(pitContact)) addHeat(0.6, true, 'Ramming Police Cruiser', 'ramCop');
@@ -6712,7 +6745,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         if (slot.tipped) pol.group.position.y += TIPPED_LIFT;
         pol.group.rotation.order = 'YXZ';
         pol.group.rotation.set(slot.tipped ? 0 : rampBodyPitch(slot.phys), pol.yaw, pol.roll);
-        for (const fw of pol.frontWheels) fw.rotation.y = -pol.steerAngle * 0.45;
+        for (const fw of pol.frontWheels) {
+          fw.rotation.y = -pol.steerAngle * 0.45;
+          const radius = fw.userData.wheelRadius;
+          if (radius && !slot.tipped) fw.rotation.x = (fw.rotation.x + pol.speed * dt / radius) % (Math.PI * 2);
+        }
         const sirensOn = !slot.dismissed && wantedDirector.stars > 0;
         pol.sirenOn = sirensOn;
         // The light bar's lenses (1:1 original car shader: blue on the second half of each 0.4 s cycle, red the first).
@@ -6742,8 +6779,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             carFx.land(playerPhys, imp);
             particles.burst({ x: playerPhys.x, y: 0.2, z: playerPhys.z, count: Math.round(5 + imp * 0.6), speedMin: 1, speedMax: 2 + imp * 0.25, upBias: 0.9, gravity: -1.5, lifeMin: 0.5, lifeMax: 1.1, sizeStart: 0.8, sizeEnd: 1.8, colorStart: 0xcbbfa8, colorEnd: 0x8a8273 });
             if (imp > 10) particles.burst({ x: playerPhys.x, y: 0.3, z: playerPhys.z, count: 8, speedMin: 3, speedMax: 9, upBias: 2, colorStart: 0xffd26a, colorEnd: 0xff6b1a, additive: true });
-            curbsideCam.addTrauma(Math.min(0.6, 0.1 + imp / 30));
-            curbsideCam.kick(0, -1, Math.min(0.8, imp * 0.05));
+            if (!settings.reduceMotion) curbsideCam.addTrauma(Math.min(0.6, 0.1 + imp / 30));
+            if (!settings.reduceMotion) curbsideCam.kick(0, -1, Math.min(0.8, imp * 0.05));
             audio.playImpact(Math.min(1, 0.25 + imp / 24));
             haptics.pulse(Math.min(1, imp / 20), 50 + Math.min(120, imp * 6));
           }
@@ -6878,7 +6915,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         if (!onFoot) {
           applyDamage(inCar);
         } else {
-          camRig.addShake(0.14);
+          shakeCamera(0.14);
           hurtPlayer(foot);
         }
       };
@@ -7157,7 +7194,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           if (frac >= 1 && !coldOpenCrashed) {
             coldOpenCrashed = true;
             audio.playImpact(0.7);
-            camRig.addShake(0.25);
+            shakeCamera(0.25);
           }
         }
         const enteredNow = coldOpenEntered || (coldOpen.phase === 'crashed' && !onFoot);
@@ -7346,7 +7383,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         onSharkBite: (sx, sz) => {
           townNews.note('shark', sx, sz);
           particles.burst({ x: sx, y: 0.2, z: sz, count: 28, speedMax: 7, colorStart: 0xef4444, colorEnd: 0x38bdf8, additive: true });
-          camRig.addShake(0.6);
+          shakeCamera(0.6);
           showToast('🦈 SHARK ATTACK OFFSHORE!');
           // 1:1 original: the bite is `player.hurt(1e6)`.
           if (!autoDemo) hurtPlayer(LETHAL);
@@ -7404,7 +7441,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           car.speed *= Math.max(0.35, 1 - animal.mass * 1.1);
           playerPhys.vx *= Math.max(0.35, 1 - animal.mass * 1.1);
           playerPhys.vz *= Math.max(0.35, 1 - animal.mass * 1.1);
-          camRig.addShake(0.25 + animal.mass * 0.6);
+          shakeCamera(0.25 + animal.mass * 0.6);
           audio.playImpact(0.55);
           if (impact > 8 && animal.mass >= 0.25) applyDamage(impact * animal.mass * 1.8);
         },
@@ -8301,6 +8338,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     } else if (urlParams.get('view') === 'chase' || detail || stormMode || urlParams.get('afterhours')==='1') {
       setCameraMode('chase');
       if (localStorm) camRig.pitch = 0.12;
+      else if (!inPreview() && !lookParam) {
+        camRig.yaw = car.yaw + Math.PI;
+        camRig.snap();
+      }
       if (detail) {
         camRig.yaw = car.yaw + Math.PI - 0.21;
         camRig.pitch = 0.165;
@@ -8830,7 +8871,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           loadProgress.begin('assets');
           await curbsideAssetsReady;
           const pack = await tilePack;
-          if (pack) finishes = applyStreetMaterials(scene, pack.tiles);
+          if (pack) finishes = applyStreetMaterials(scene, pack.tiles, { tier: pipeline.tier });
           untrackDownloads();
           timer.lap('wait for assets');
         }

@@ -369,6 +369,8 @@ export class VehicleActor {
     }
     for (const fw of this.customFrontWheels) {
       fw.rotation.y = this.steerAngle;
+      const r = fw.userData.wheelRadius;
+      if (r) fw.rotation.x = (fw.rotation.x + this.speed * safeDt / r) % (Math.PI * 2);
     }
 
     const headIntensity = THREE.MathUtils.lerp(2.4, 7.2, night);
@@ -403,7 +405,11 @@ export class VehicleActor {
       w.rotation.y = i < 2 ? steerAngle : 0;
       w.rotation.x = this.wheelSpin;
     }
-    for (const fw of this.customFrontWheels) fw.rotation.y = steerAngle;
+    for (const fw of this.customFrontWheels) {
+      fw.rotation.y = steerAngle;
+      const r = fw.userData.wheelRadius;
+      if (r) fw.rotation.x = (fw.rotation.x + this.speed * Math.max(0, dt) / r) % (Math.PI * 2);
+    }
     const headIntensity = THREE.MathUtils.lerp(2.4, 7.2, night) * lamps;
     const tailIntensity = 2.0 * lamps + 4.5 * brake + night * 2.5 * lamps;
     this.headMat.emissiveIntensity = headIntensity * 0.6;

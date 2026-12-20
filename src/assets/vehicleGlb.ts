@@ -12,7 +12,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createCarDetailPbrMaps, createUrbanMetalPbrMaps, type PbrTextureSet } from './carPbrMaps';
 import { fx } from '../webgpu/core/shaderfx';
-import { CarPartMaterial, carPartColor, PART, perPart, perPartEmissive, steerWheels } from './carShading';
+import { CarPartMaterial, carPartColor, PART, perPart, perPartEmissive, rollWheels, steerWheels } from './carShading';
 import { applyCarWear } from './carWear';
 
 /** Node materials created by the library (`createBatchMaterial`). */
@@ -151,13 +151,13 @@ function makeInstanceDisposer(root: THREE.Object3D, materials: Iterable<THREE.Ma
   };
 }
 
-function isFrontWheelNode(obj: THREE.Object3D): boolean {
-  return /_wheel_F[LR]$/.test(obj.name) || (!!obj.parent && /_wheel_F[LR]$/.test(obj.parent.name));
-}
+// A multi-material glTF mesh loads as a group of submeshes. Its group
+// carries the axle pivot. Trucks can have additional rear axles (RL2, RL3).
+const wheelName = /_wheel_[FR][LR]\d*$/;
 
 /**
  * Merge one vehicle archetype (a GLB root) into ONE vertex-tagged geometry: `aPartColor`, `aPartKind`,
- * `aWheelPivot` (front-wheel pivot, z = 1 on steered wheels) and `aDecalUv` (-1 = none), interleaved in one buffer.
+ * `aWheelPivot` (hub x/z, z = 1 on steered wheels, -1 on rear wheels) and `aDecalUv` (-1 = none), interleaved in one buffer.
  */
 export function buildTaggedArchetypeGeometry(root: THREE.Object3D): THREE.BufferGeometry | null {
   const savedPos = root.position.clone();
@@ -168,6 +168,8 @@ export function buildTaggedArchetypeGeometry(root: THREE.Object3D): THREE.Buffer
   const parts: THREE.BufferGeometry[] = [];
   const toRoot = new THREE.Matrix4();
   const pivot = new THREE.Vector3();
+  let wheelRadius = 0;
+  let fixedTrack = false;
 
   root.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
@@ -195,7 +197,15 @@ export function buildTaggedArchetypeGeometry(root: THREE.Object3D): THREE.Buffer
     const dArr = new Float32Array(n * 2).fill(-1);
 
     const col = mat.color ?? new THREE.Color(0xffffff);
-    const front = isFrontWheelNode(mesh) ? pivot.setFromMatrixPosition(toRoot) : null;
+    const owner = wheelName.test(mesh.name) ? mesh : mesh.parent;
+    const wheel = owner && wheelName.test(owner.name) ? owner : null;
+    const front = wheel && /_wheel_F/.test(wheel.name);
+    if (wheel) {
+      pivot.setFromMatrixPosition(wheel.matrixWorld).applyMatrix4(invRoot);
+      // A ski may steer but must never roll. The sled's rear track is fixed.
+      if (front) wheelRadius = pivot.y;
+      else if (pivot.y <= 0) fixedTrack = true;
+    }
     const uvAttr = keepUv ? (g.getAttribute('uv') as THREE.BufferAttribute) : null;
     if (uvAttr) g.deleteAttribute('uv');
 
@@ -203,10 +213,10 @@ export function buildTaggedArchetypeGeometry(root: THREE.Object3D): THREE.Buffer
       cArr[i * 3] = col.r;
       cArr[i * 3 + 1] = col.g;
       cArr[i * 3 + 2] = col.b;
-      if (front) {
-        wArr[i * 3] = front.x;
-        wArr[i * 3 + 1] = front.z;
-        wArr[i * 3 + 2] = 1;
+      if (wheel) {
+        wArr[i * 3] = pivot.x;
+        wArr[i * 3 + 1] = pivot.z;
+        wArr[i * 3 + 2] = front ? 1 : -1;
       }
       if (uvAttr) {
         dArr[i * 2] = uvAttr.getX(i);
@@ -224,7 +234,10 @@ export function buildTaggedArchetypeGeometry(root: THREE.Object3D): THREE.Buffer
   if (parts.length === 0) return null;
   const merged = mergeGeometries(parts);
   for (const p of parts) p.dispose();
-  if (merged) interleavePartAttributes(merged);
+  if (merged) {
+    interleavePartAttributes(merged);
+    if (wheelRadius > 0 && !fixedTrack) merged.userData.wheelRadius = wheelRadius;
+  }
   return merged;
 }
 
@@ -250,6 +263,7 @@ function makeSingleCarUniforms() {
   return {
     paint: uniform(new THREE.Color(0xffffff)),
     steer: uniform(0),
+    roll: uniform(new THREE.Vector3(1, 0, 0)),
     head: uniform(3.0),
     tail: uniform(2.2),
     blue: uniform(1.5),
@@ -362,7 +376,8 @@ export class VehicleGlbLibrary {
     const mat = new CarPartMaterial({ color: 0xffffff, roughness: 0.32, metalness: 0.22 });
     mat.name = `fe-single-car-${decalsTex ? 'dec' : 'plain'}`;
     // Not instanced: steering can live in positionNode (so the shadow pass steers the wheels too).
-    mat.positionNode = steerWheels(positionLocal, u.steer);
+    mat.positionNode = steerWheels(rollWheels(positionLocal, u.roll), u.steer);
+    mat.wheelRollNode = u.roll;
     mat.steerNormalNode = u.steer;
     mat.colorNode = carPartColor(u.paint, decalsTex);
     mat.roughnessNode = perPart({ [PART.paint]: 0.28, [PART.glass]: 0.08, [PART.tyre]: 0.88, [PART.trim]: 0.52 }, materialRoughness);
@@ -397,6 +412,8 @@ export class VehicleGlbLibrary {
     if (mergedGeo) {
       const root = new THREE.Group();
       const wheelProxy = new THREE.Object3D();
+      const radius = mergedGeo.userData.wheelRadius ?? 0;
+      wheelProxy.userData.wheelRadius = radius;
       // Proxies: never rendered, they hold the state games drive (`color`, `emissiveIntensity`, wheel yaw).
       const paintMatProxy = new THREE.MeshStandardMaterial({ color: paintHex ?? 0xffffff });
       const headMatProxy = new THREE.MeshStandardMaterial({ emissive: 0xffe8c2, emissiveIntensity: 3.0 });
@@ -417,6 +434,10 @@ export class VehicleGlbLibrary {
       mesh.onBeforeRender = () => {
         u.paint.value.copy(paintMatProxy.color);
         u.steer.value = wheelProxy.rotation.y;
+        // SportDrive runs per-corner suspension and wheel roll on its own
+        // deformed geometry. Do not apply the shared rigid-body roll twice.
+        const phase = radius && mesh.geometry === mergedGeo ? wheelProxy.rotation.x : 0;
+        u.roll.value.set(Math.cos(phase), Math.sin(phase), radius);
         u.head.value = headMatProxy.emissiveIntensity;
         u.tail.value = tailMatProxy.emissiveIntensity;
         u.blue.value = sirenBlueProxy.emissiveIntensity;

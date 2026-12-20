@@ -27,6 +27,7 @@ import {
 } from '../../src/kits/urban/index';
 import { ISLAND_ROOF_PALETTE } from './mapStyle';
 import { buildIslandShore } from './islandShore';
+import { buildDistrictLandmarks } from './districtLandmarks';
 import { buildLowKeyFidelity } from './lowKeyBuilder';
 import { buildMapLakeWater } from './mapWater';
 import { buildIslandLook } from './island/islandLook';
@@ -158,6 +159,7 @@ export function enhanceCurbsideVisualParity(
   cityRoofs: ReadonlyMap<number, { roof: string; colour: number }> | null = null,
   tier: QualityTier = 'high',
   backend?: 'webgpu' | 'webgl',
+  authoredMap = true,
 ): {
   /** Resolves once the map's models are in (await before the first frame). */
   ready: Promise<void>;
@@ -203,6 +205,8 @@ export function enhanceCurbsideVisualParity(
   });
   group.add(islandLook.group);
   disposables.push(islandLook);
+  const landmarks = authoredMap && typeof window !== 'undefined' ? buildDistrictLandmarks(group, mapId, tier, collision) : null;
+  if (landmarks) disposables.push(landmarks);
   // 6.10.1: the City's ground is the original's too (its yards, then the shore and the sea out to the fog): not the
   // builder's paved plane over the whole map and its bay ring.
   for (const name of ['city-sidewalk-base', 'city-bay-ring']) {
@@ -631,6 +635,7 @@ export function enhanceCurbsideVisualParity(
       shore?.update(simTime, env.sunDir, env.night, env.skyZenith, env.rain ?? 0);
       lakeWater?.update(simTime, env.sunDir, env.night, env.skyZenith, env.rain ?? 0);
       lowKeyFid?.update(simTime, env.night);
+      landmarks?.update(px, pz, env.night);
       if (env.snow !== undefined) mtnRelief?.setSnow(env.snow);
     }
     const safeDt = Math.min(0.05, Math.max(0.001, dt));
@@ -696,7 +701,7 @@ export function enhanceCurbsideVisualParity(
   const shoreAt = field ? (x: number, z: number) => coastDistance(field, x, z) : null;
 
   return {
-    ready: islandLook.ready,
+    ready: Promise.all([islandLook.ready, landmarks?.ready]).then(() => undefined),
     update,
     waterAt,
     shoreAt,

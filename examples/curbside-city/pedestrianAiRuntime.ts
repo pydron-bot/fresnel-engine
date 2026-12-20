@@ -19,6 +19,7 @@ import {
   type WeaponCarryState,
 } from '../../src/ai/pedestrianAI';
 import type { SidewalkCrowdSim, SidewalkPed } from '../../src/ai/sidewalks';
+import { crashBystanderReaction, crashReactionPause } from './lifeReactions';
 import {
   CURBSIDE_BRAVERY_BY_DISTRICT,
   CURBSIDE_SHOCK_EVENT_OVERRIDES,
@@ -154,12 +155,22 @@ export class CurbsidePedAiRuntime {
       }
 
       if (kind === 'crash') {
-        if (r.dist <= 12 && (profile.id === 'weak' || profile.id === 'calm')) {
+        const toward = Math.atan2(r.event.x - ped.x, r.event.z - ped.z);
+        const off = Math.atan2(Math.sin(toward - ped.yaw), Math.cos(toward - ped.yaw));
+        const reaction = crashBystanderReaction({
+          dist: r.dist,
+          impact: 14,
+          bravery: profile.id,
+          facingOffset: off,
+          roll: this.rand(),
+        });
+        if (reaction === 'flee') {
           this.crowd.scare(ped, r.event.x, r.event.z, 3.2);
-        } else if (r.dist <= 18) {
-          // Bystanders briefly turn toward the crash
-          ped.yaw = Math.atan2(r.event.x - ped.x, r.event.z - ped.z);
-          ped.pauseTimer = Math.max(ped.pauseTimer, 0.8 + this.rand() * 0.9);
+        } else if (reaction === 'flinch') {
+          this.crowd.scare(ped, r.event.x, r.event.z, 1.2);
+        } else if (reaction !== 'ignore') {
+          ped.yaw = toward;
+          ped.pauseTimer = Math.max(ped.pauseTimer, crashReactionPause(reaction, this.rand()));
         }
         continue;
       }

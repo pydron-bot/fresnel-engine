@@ -43,7 +43,7 @@ export class EngineLoop {
    */
   timeScale = 1;
 
-  private readonly periodMs: number;
+  private periodMs = 0;
   private rafId = 0;
   private running = false;
   /** NaN until the first frame: a manual `step()` before `start()` then counts as a zero-length frame. */
@@ -52,9 +52,7 @@ export class EngineLoop {
   private emaMs = 16.67;
 
   constructor(opts: EngineLoopOptions) {
-    const cap = opts.frameCap ?? 0;
-    if (!Number.isFinite(cap) || cap < 0) throw new RangeError('Invalid frame cap');
-    this.periodMs = cap ? 1000 / cap : 0;
+    this.setFrameCap(opts.frameCap ?? 0);
     this.fixedStep = opts.fixedStep ?? 1 / 60;
     this.maxFrameDt = opts.maxFrameDt ?? 0.1;
     this.maxSubSteps = opts.maxSubSteps ?? 5;
@@ -69,6 +67,12 @@ export class EngineLoop {
 
   get averageFrameMs(): number {
     return this.emaMs;
+  }
+
+  /** Update the render rate without interrupting simulation. Zero follows the display. */
+  setFrameCap(cap: number): void {
+    if (!Number.isFinite(cap) || cap < 0) throw new RangeError('Invalid frame cap');
+    this.periodMs = cap ? 1000 / cap : 0;
   }
 
   start(): void {

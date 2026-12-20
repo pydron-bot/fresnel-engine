@@ -1,25 +1,25 @@
 import { VehicleGlbLibrary } from '../../src/assets/vehicleGlb';
+import { ALL_VEHICLE_ARCHETYPES } from './vehicles';
 
-const models = ['sports', 'sedan', 'muscle', 'police', 'pickup', 'taxi', 'police_suv', 'wagon'] as const;
-
-/** Install a matched set before traffic or individual cars borrow the library's geometry. */
-export async function installCoachwork(base: VehicleGlbLibrary, url: string): Promise<boolean> {
-  if (base.isEmpty) return false;
-  const pack = await VehicleGlbLibrary.load(url);
-  try {
-    if (!models.every((id) => pack.roots.has(id) && pack.instancedGeometries.has(id))) return false;
-    for (const id of models) {
-      // The base GLB may share source materials across archetypes. Drop unused source
-      // objects without disposing their shared materials. Only merged batches are unique.
-      base.instancedGeometries.get(id)?.dispose();
-      base.roots.get(id)?.removeFromParent();
-      base.roots.set(id, pack.roots.get(id)!);
-      base.instancedGeometries.set(id, pack.instancedGeometries.get(id)!);
-      pack.roots.delete(id);
-      pack.instancedGeometries.delete(id);
+/**
+ * Fetch one complete fleet instead of loading both packs and replacing a subset.
+ * If an old cache returns an incomplete pack, the entire original fleet remains
+ * available as a fallback, including seat anchors for the four ridden vehicles.
+ */
+export async function loadFleet(useCoachwork: boolean, base: string, version: string, small: boolean) {
+  const read = (file: string) =>
+    VehicleGlbLibrary.load(`${base}${file}.glb?v=${version}`, `${base}vehicle_decals.png?v=${version}`, {
+      decalMaxSize: small ? 1024 : undefined,
+    });
+  if (useCoachwork) {
+    try {
+      const lib = await read('coachwork');
+      if (ALL_VEHICLE_ARCHETYPES.every((id) => lib.roots.has(id) && lib.instancedGeometries.has(id)))
+        return { lib, coachwork: true };
+      lib.dispose();
+    } catch (error) {
+      console.warn('[Curbside] Fleet unavailable, loading original models', error);
     }
-    return true;
-  } finally {
-    pack.dispose();
   }
+  return { lib: await read('vehicles'), coachwork: false };
 }

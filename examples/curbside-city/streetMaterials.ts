@@ -3,6 +3,8 @@ import * as T from 'three/webgpu';
 import {
   cameraPosition,
   clamp,
+  dFdx,
+  dFdy,
   dot,
   float,
   mix,
@@ -12,6 +14,7 @@ import {
   positionWorld,
   pow,
   select,
+  sin,
   smoothstep,
   texture,
   uv,
@@ -19,7 +22,9 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
+import type { QualityTier } from '../../src/index';
 import { CAR_SHADING_PART as PART, CarPartMaterial, isPart, partKind } from '../../src/kits/vehicles/index';
+import { worldFbm, worldLight, worldNoise } from '../../src/kits/urban/index';
 import { fx } from '../../src/webgpu/core/shaderfx';
 import { islandEnv, type N } from './island/ubTsl';
 
@@ -27,6 +32,11 @@ export const surfaces = ['asphalt', 'concrete', 'brick', 'metal'] as const;
 export const parkSurfaces = ['grass', 'soil'] as const;
 type Surface = (typeof surfaces)[number] | (typeof parkSurfaces)[number];
 type Tiles = Partial<Record<Surface, T.Texture>>;
+
+export interface StreetMaterialOptions {
+  /** Quality tier used to bound procedural wet-pool and normal-map ALU on mobile. */
+  tier?: QualityTier;
+}
 
 export async function loadStreetTiles(
   base: string,
@@ -59,64 +69,142 @@ function grain(map: T.Texture, coords: N, mean: number): N {
   return clamp(dot(texel.rgb, vec3(0.2126, 0.7152, 0.0722)).div(mean), 0.42, 1.75);
 }
 
-export function applyStreetMaterials(root: T.Object3D, tiles: Tiles) {
+// Native procedural aggregate fallback when a surface tile is unavailable.
+function proceduralGrain(coords: N, contrast: number): N {
+  const n: N = worldNoise(coords.mul(18)).mul(0.65).add(worldNoise(coords.mul(47)).mul(0.35));
+  return clamp(float(1).add(n.sub(0.5).mul(contrast)), 0.52, 1.5);
+}
+
+// Cheap ALU-only derivative normal perturbation: adds tactile relief without extra texture fetches.
+function perturbNormal(prev: N, height: N, strength: N): N {
+  const gx: N = dFdx(height);
+  const gy: N = dFdy(height);
+  const perturbed: N = vec3(prev.x.sub(gx.mul(strength)), prev.y.sub(gy.mul(strength)), prev.z);
+  return normalize(perturbed);
+}
+
+// Atmospheric sky/rain reflection tint driven by the live sky state and precipitation.
+function atmosphereReflectionTint(wet: N): N {
+  const night: N = worldLight.night;
+  const rain: N = islandEnv.rain;
+  const sky: N = mix(vec3(0.37, 0.55, 0.72), worldLight.skyTint, 0.45);
+  const nightCool: N = vec3(0.18, 0.26, 0.44);
+  const overcast: N = vec3(0.32, 0.36, 0.42);
+  const base: N = mix(sky, nightCool, night.mul(0.65));
+  return mix(base, overcast, rain.mul(0.45).add(wet.mul(0.12)));
+}
+
+export function applyStreetMaterials(root: T.Object3D, tiles: Tiles, options: StreetMaterialOptions = {}) {
   const seen = new Set<T.Material>();
   const counts = { paving: 0, masonry: 0, glazing: 0, alloy: 0, vehicles: 0 };
+  const tier = options.tier ?? 'high';
+  const isPhone = tier === 'phone';
   const view = normalize(cameraPosition.sub(positionWorld));
   const grazing: N = pow(float(1).sub(clamp(dot(view, normalWorldGeometry), 0, 1)), 4);
   const snowFree = float(1).sub(islandEnv.snow);
   const wet = islandEnv.wetness.mul(snowFree);
+  const rain = islandEnv.rain.mul(snowFree);
+  const atmosTint: N = atmosphereReflectionTint(wet);
+
+  // Low-frequency wet puddle variation so soaked streets show slick mirror patches beside damp aggregate.
+  // Phone tier uses a cheaper single-octave noise check to preserve mobile frame budget.
+  const wetNoise: N = isPhone
+    ? worldNoise(positionWorld.xz.mul(0.14).add(vec2(7.3, 19.1)))
+    : worldFbm(positionWorld.xz.mul(0.12).add(vec2(7.3, 19.1)));
+  const wetPool: N = smoothstep(0.34, 0.72, wetNoise).mul(wet);
+
   const apply = (m: T.Material) => {
     if (seen.has(m) || !(m instanceof T.MeshStandardNodeMaterial)) return;
     seen.add(m);
     const walks = m.name === 'curbside-paving-walks';
     if (walks || m.name === 'curbside-paving-streets' || m.name === 'curbside-paving-roads') {
       const map = walks ? tiles.concrete : tiles.asphalt;
-      if (!map) return;
-      const g = grain(map, positionWorld.xz.mul(walks ? 0.42 : 0.24), walks ? 0.445 : 0.084);
-      const strength = snowFree.mul(walks ? 0.67 : 0.52);
+      const coords: N = positionWorld.xz.mul(walks ? 0.42 : 0.24);
+      const g: N = map
+        ? grain(map, coords, walks ? 0.445 : 0.084)
+        : proceduralGrain(coords, walks ? 0.42 : 0.58);
+      const strength: N = snowFree.mul(walks ? 0.67 : 0.52);
+      // Standing water pools darken stone/asphalt, lower roughness toward slick sheen, and flatten micro-normals.
+      const poolStrength: N = walks ? wetPool.mul(0.45) : wetPool;
+      const wetDark: N = float(1).sub(wet.mul(walks ? 0.08 : 0.14)).sub(poolStrength.mul(walks ? 0.08 : 0.16));
+      const wetSheen: N = grazing
+        .mul(wet.mul(walks ? 0.12 : 0.22).add(poolStrength.mul(walks ? 0.16 : 0.34)))
+        .mul(float(isPhone ? 0.68 : 1));
+      const normalAmt: N = strength
+        .mul(float(walks ? 0.55 : 0.75))
+        .mul(float(1).sub(poolStrength.mul(0.78)))
+        .mul(float(isPhone ? 0.65 : 1));
+      // Subtle rain-ripple normal variation on standing water for non-phone tiers.
+      const ripple: N = isPhone
+        ? float(0)
+        : sin(positionWorld.x.mul(17).add(worldLight.time.mul(9.5)))
+            .mul(sin(positionWorld.z.mul(19).sub(worldLight.time.mul(8.2))))
+            .mul(rain)
+            .mul(poolStrength)
+            .mul(0.08);
       fx(m).add({
         id: 'street-aggregate',
         slots: {
-          color: (p: N) => vec4(p.rgb.mul(mix(float(1), g, strength)), p.a),
-          roughness: (p: N) =>
-            clamp(
-              p.mul(float(1).sub(wet.mul(walks ? 0.31 : 0.58))).add(g.sub(1).mul(strength).mul(0.19)),
-              0.31,
+          color: (p: N) => {
+            const grained: N = p.rgb.mul(mix(float(1), g, strength)).mul(wetDark);
+            return vec4(mix(grained, atmosTint, clamp(wetSheen, 0, 0.55)), p.a);
+          },
+          roughness: (p: N) => {
+            const wetDrop: N = wet.mul(walks ? 0.31 : 0.58).add(poolStrength.mul(walks ? 0.14 : 0.24));
+            const minRough: N = walks ? float(0.24) : mix(float(0.28), float(0.1), poolStrength);
+            return clamp(
+              p.mul(float(1).sub(clamp(wetDrop, 0, 0.82))).add(g.sub(1).mul(strength).mul(0.19)),
+              minRough,
               1,
-            ),
+            );
+          },
+          normal: (prev: N) => perturbNormal(prev, g.add(ripple), normalAmt),
         },
       });
       counts.paving++;
-    } else if (m.name === 'fe-city-brick-pbr-ao' && tiles.brick) {
+    } else if (m.name === 'fe-city-brick-pbr-ao') {
       // Facade UVs span 26 x 24 metres. Use the existing glossy pane mask to keep mortar off glass.
       const mask: N = m.roughnessMap ? smoothstep(0.34, 0.76, texture(m.roughnessMap).g) : float(1);
-      const texel: N = texture(tiles.brick, uv().mul(vec2(10, 22)));
-      const tint = clamp(texel.rgb.div(vec3(0.4, 0.235, 0.16)), 0.33, 2);
+      const brickUv: N = uv().mul(vec2(10, 22));
+      const hasBrick = Boolean(tiles.brick);
+      const tint: N = hasBrick
+        ? clamp(texture(tiles.brick!, brickUv).rgb.div(vec3(0.4, 0.235, 0.16)), 0.33, 2)
+        : vec3(proceduralGrain(brickUv.mul(0.35), 0.38));
+      const masonryHeight: N = dot(tint, vec3(0.2126, 0.7152, 0.0722));
+      const dampWall: N = wet.mul(0.14).mul(mask);
       fx(m).add({
         id: 'street-masonry',
         slots: {
-          color: (p: N) => vec4(p.rgb.mul(mix(vec3(1), tint, mask.mul(0.68))), p.a),
+          color: (p: N) => vec4(p.rgb.mul(mix(vec3(1), tint, mask.mul(hasBrick ? 0.68 : 0.32))).mul(float(1).sub(dampWall)), p.a),
+          roughness: (p: N) => clamp(p.mul(float(1).sub(wet.mul(0.2).mul(mask))), 0.35, 1),
+          normal: (prev: N) => perturbNormal(prev, masonryHeight, mask.mul(float(isPhone ? 0.25 : 0.42)).mul(snowFree)),
         },
       });
       counts.masonry++;
     } else if (m.name === 'fe-city-glass-pbr-ao' && m.roughnessMap) {
       const pane: N = float(1).sub(smoothstep(0.28, 0.66, texture(m.roughnessMap).g));
+      const glassTint: N = mix(atmosTint, vec3(0.42, 0.6, 0.78), float(1).sub(worldLight.night.mul(0.65)));
+      const glassSheen: N = grazing.mul(pane).mul(float(0.45).add(wet.mul(0.16)));
       fx(m).add({
         id: 'street-glazing',
         slots: {
-          color: (p: N) => vec4(mix(p.rgb, vec3(0.37, 0.55, 0.72), grazing.mul(pane).mul(0.45)), p.a),
+          color: (p: N) => vec4(mix(p.rgb, glassTint, clamp(glassSheen, 0, 0.68)), p.a),
+          roughness: (p: N) => clamp(p.mul(float(1).sub(wet.mul(0.22).mul(pane))), 0.06, 1),
         },
       });
       counts.glazing++;
-    } else if (m.name === 'street-enamel' && tiles.metal) {
-      const g = grain(tiles.metal, vec2(positionLocal.x.add(positionLocal.z), positionLocal.y).mul(1.8), 0.461);
+    } else if (m.name === 'street-enamel') {
+      const metalCoords: N = vec2(positionLocal.x.add(positionLocal.z), positionLocal.y).mul(1.8);
+      const g: N = tiles.metal
+        ? grain(tiles.metal, metalCoords, 0.461)
+        : proceduralGrain(vec2(metalCoords.x.mul(0.4), metalCoords.y.mul(2.4)), 0.32);
       fx(m).add({
         id: 'street-brushed-metal',
         slots: {
           color: (p: N) => vec4(p.rgb.mul(g), p.a),
-          roughness: () => clamp(g.mul(0.38), 0.24, 0.6),
+          roughness: () => clamp(g.mul(0.38).mul(float(1).sub(wet.mul(0.32))), 0.14, 0.6),
           metalness: () => float(0.42),
+          normal: (prev: N) => perturbNormal(prev, g, float(isPhone ? 0.18 : 0.3)),
         },
       });
       counts.alloy++;

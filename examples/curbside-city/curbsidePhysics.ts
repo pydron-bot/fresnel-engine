@@ -213,6 +213,7 @@ export function wrapAngle(a: number): number {
 
 /** Exact Curbside 4-Mode Pursuit AI Controller (`route | chase | ram | pit | box`)! */
 export interface PursuitQuarry {
+  body?: PhysicsCarState['body'];
   x: number;
   z: number;
   vx: number;
@@ -484,7 +485,16 @@ export class CurbsidePursuitAI {
     const along = relX * qfx + relZ * qfz;
     const acrossSigned = relX * qfz - relZ * qfx;
     const lateral = Math.abs(acrossSigned);
-    const alongside = sameWay && along > -5.5 && along < 1.5 && lateral > 1.3 && lateral < 5.2;
+    // Body offsets are collision circle centres relative to the actual vehicle origin.
+    // A bus touches a cruiser at 8.4 m centre separation, before the old ram cutoff.
+    const body = quarry.body ?? VEHICLE_BODIES.sedan;
+    const nose = car.body ?? VEHICLE_BODIES[car.archetype];
+    const rear = body.radius - body.offsets[0];
+    const contact = rear + nose.radius + nose.offsets[nose.offsets.length - 1];
+    const extraTail = Math.max(0, rear - VEHICLE_BODIES.sedan.reach);
+    const following = quarry.inCar && sameWay && along < 0 && lateral < body.halfWidth + nose.halfWidth;
+    const clearance = -along - contact;
+    const alongside = sameWay && along > -5.5 - extraTail && along < 1.5 && lateral > 1.3 && lateral < 5.2;
     const headOn = quarry.inCar && qSpeed > 5 && Math.cos(car.heading - quarry.heading) < -0.3;
 
     // 6.6.1: hysteresis on the box and ram ranges (the original re-picks every step: a quarry crawling at about 3 m/s,
@@ -533,18 +543,18 @@ export class CurbsidePursuitAI {
       // Stage 1: pull alongside rear quarter (`±2.7m` across, `-2.2m` aft).
       // Stage 2: once in pocket (`|along + 1.5| < 2.2` & `lateral < 3.4`), cut across rear fender (`∓1.2m` across)!
       const side = acrossSigned >= 0 ? 1 : -1;
-      const inPocket = Math.abs(along + 1.5) < 2.2 && lateral < 3.4;
+      const inPocket = Math.abs(along + extraTail + 1.5) < 2.2 && lateral < 3.4;
       const targetAcross = inPocket ? -side * 1.2 : side * 2.7;
-      const targetAlong = inPocket ? -1.4 : -2.2;
+      const targetAlong = (inPocket ? -1.4 : -2.2) - extraTail;
       aimX = quarry.x + qfx * targetAlong + qfz * targetAcross + quarry.vx * 0.14;
       aimZ = quarry.z + qfz * targetAlong - qfx * targetAcross + quarry.vz * 0.14;
       want = Math.min(car.maxSpeed, qSpeed + 6.0);
-      if (dist < 3.4 && inPocket) this.ramCooldown = 2.6;
+      if (dist < 3.4 + extraTail && inPocket) this.ramCooldown = 2.6;
     } else if (this.mode === 'ram') {
       aimX = quarry.x + quarry.vx * 0.35;
       aimZ = quarry.z + quarry.vz * 0.35;
       want = Math.min(car.maxSpeed * 1.12, quarry.inCar ? Math.max(top, qSpeed + 6.0) : 11);
-      if (dist < 4.6) this.ramCooldown = 2.6;
+      if (dist < 4.6 || (following && clearance < 0.45)) this.ramCooldown = 2.6;
     } else {
       // `chase`: velocity-lead intercept (`LEAD_TIME = 0.6s`, `MAX_LEAD = 18m`)
       const leadSec = Math.max(0, Math.min(0.6, dist / Math.max(cSpeed, 8)));
@@ -559,11 +569,19 @@ export class CurbsidePursuitAI {
       } else if (stars <= 2) {
         // Follow instead of driving through the rear bumper. Close on slower cars,
         // then match their pace. Stop in deployment range if the driver pulls over.
-        const gap = (stars === 1 ? 8 : 6) + qSpeed * 0.25;
+        const gap = Math.max(stars === 1 ? 8 : 6, contact + (stars === 1 ? 3.28 : 1.28)) + qSpeed * 0.25;
         want = Math.min(top, Math.max(0, qSpeed + (dist - gap) * 0.75));
       } else {
         want = Math.min(top, Math.max(qSpeed + 8, top * 0.92));
       }
+    }
+
+    // During cooldown release the bumper, even at high heat. A slow suspect
+    // should never be propelled forward continuously by the boxing controller.
+    if (following && quarry.seen && (stars <= 2 || this.ramCooldown > 0 || this.mode === 'box')) {
+      const speed = Math.max(0, quarry.vx * qfx + quarry.vz * qfz);
+      const space = (stars === 1 ? 3.28 : 1.28) + speed * 0.25;
+      want = Math.min(want, Math.max(0, speed + (clearance - space) * 0.75));
     }
 
     // 3. Obstacle swerve (non-box modes): shift aim 3.4 m around blocking vehicles. 6.6.1: round the nearest one

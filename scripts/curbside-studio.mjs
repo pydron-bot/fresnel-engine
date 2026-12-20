@@ -23,6 +23,8 @@ try {
   }
   await page.fill('#search', 'streetlamp');
   await page.locator('#catalog button').first().tap();
+  await page.locator('.preview canvas').waitFor();
+  if (process.env.ROADMAP_SHOTS) await page.screenshot({ path: process.env.ROADMAP_SHOTS + '/studio-prop.png' });
   await page.getByLabel('Model', { exact: true }).selectOption('bench');
   const draft = () =>
     page.evaluate(() => JSON.parse(localStorage.getItem('studio:curbside:1:testlake')).props[0].kind);
@@ -32,9 +34,9 @@ try {
   await page.tap('#redo');
   assert.equal(await draft(), 'bench');
   await page.reload();
-  await page.waitForFunction(()=> document.querySelector("#catalog button") !== null);
+  await page.waitForFunction(() => document.querySelector('#catalog button') !== null);
   assert.equal(await page.locator('#status').innerText(), 'Local draft restored');
-  assert.equal(await draft(),"bench");
+  assert.equal(await draft(), 'bench');
   await page.setViewportSize({ width: 852, height: 338 });
   await page.tap('#drive');
   await page.waitForURL('**/curbside-city/index.html?map=custom**');

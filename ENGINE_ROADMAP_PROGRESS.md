@@ -4,6 +4,38 @@ Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.m
 
 [Current status of all 14 projects](docs/roadmap/release9.md#roadmap-status-by-project) · [Compiled API examples](tests/docs/release9.ts) · [Qualification steps](docs/roadmap/release9.md#reproduce-the-release-checks)
 
+## Battery saver · 9.0.0-rc.29 · 0.94.0
+
+Switch to a 30 FPS display cap during play while retaining the fixed 60 Hz simulation. Turning it off restores the normal display rate.
+
+## Camera comfort · 9.0.0-rc.28 · 0.93.0
+
+Reduce shake and flashes in Display or Settings and Save. The game starts with the device preference for reduced motion and remembers your override.
+
+## Rain and reflections · 9.0.0-rc.27 · 0.92.0
+
+Wet asphalt catches the sky at grazing angles. Rain changes the reflected colour and roof lights. Phone shaders skip rain ripple calculations.
+
+## Traffic and pursuit · 9.0.0-rc.26 · 0.91.0
+
+Police follow the actual rear bumper, disengage after ramming and search in sectors. Traffic slows near wrecks. Pedestrians react based on distance, bravery and where they are looking.
+
+## Blender fleet · 9.0.0-rc.25 · 0.90.0
+
+All 25 vehicle types use one Blender pack. Traffic and police wheels turn with their signed travel. The smallest distant proxies omit wheels.
+
+## Regional scenery · 9.0.0-rc.24 · 0.89.0
+
+Low Key and Northridge now start at their authored locations. Look for locally planted vegetation and new landmark models. Custom test drives use your chosen spawn.
+
+## City districts · 9.0.0-rc.23 · 0.88.0
+
+Five districts have distinct gateway signs, lighting and new planting. The Curbside inspector can show an orbitable 3D preview of street props.
+
+## Test Lake · 9.0.0-rc.22 · 0.87.0
+
+Start on Main Street facing the new gateway. The Studio map includes lakeside planting, a wooded avenue and a mountain skyline.
+
 ## World authoring tools · 9.0.0-rc.21 · 0.86.1
 
 In Studio Worlds, select several objects, rotate or resize them, duplicate a group, snap to a grid and scatter a grove. The classic importer can now open multi-megabyte models.

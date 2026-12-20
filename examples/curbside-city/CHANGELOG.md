@@ -1,5 +1,37 @@
 # Curbside
 
+## [0.94.0] - 2026-12-20 — Battery saver
+
+Switch to a 30 FPS display cap during play while retaining the fixed 60 Hz simulation. Turning it off restores the normal display rate.
+
+## [0.93.0] - 2026-12-20 — Camera comfort
+
+Reduce shake and flashes in Display or Settings and Save. The game starts with the device preference for reduced motion and remembers your override.
+
+## [0.92.0] - 2026-12-20 — Rain and reflections
+
+Wet asphalt catches the sky at grazing angles. Rain changes the reflected colour and roof lights. Phone shaders skip rain ripple calculations.
+
+## [0.91.0] - 2026-12-20 — Traffic and pursuit
+
+Police follow the actual rear bumper, disengage after ramming and search in sectors. Traffic slows near wrecks. Pedestrians react based on distance, bravery and where they are looking.
+
+## [0.90.0] - 2026-12-20 — Blender fleet
+
+All 25 vehicle types use one Blender pack. Traffic and police wheels turn with their signed travel. The smallest distant proxies omit wheels.
+
+## [0.89.0] - 2026-12-20 — Regional scenery
+
+Low Key and Northridge now start at their authored locations. Look for locally planted vegetation and new landmark models. Custom test drives use your chosen spawn.
+
+## [0.88.0] - 2026-12-20 — City districts
+
+Five districts have distinct gateway signs, lighting and new planting. The Curbside inspector can show an orbitable 3D preview of street props.
+
+## [0.87.0] - 2026-12-20 — Test Lake
+
+Start on Main Street facing the new gateway. The Studio map includes lakeside planting, a wooded avenue and a mountain skyline.
+
 ## [0.86.1] - 2026-12-20 — World authoring tools
 
 In Studio Worlds, select several objects, rotate or resize them, duplicate a group, snap to a grid and scatter a grove. The classic importer can now open multi-megabyte models.

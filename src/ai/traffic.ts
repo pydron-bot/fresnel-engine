@@ -465,6 +465,9 @@ interface ArchetypeBatch {
   brakingAttr: THREE.InterleavedBufferAttribute;
   sirenAttr: THREE.InterleavedBufferAttribute;
   steerAttr: THREE.InterleavedBufferAttribute;
+  wheelRollAttr: THREE.InterleavedBufferAttribute;
+  wheelRadius: number;
+  wheelAngles: Float32Array;
   headlightAttr: THREE.InterleavedBufferAttribute;
   /** Per instance (wear, damage, seed, charred): the wear shader's input (`applyCarWear`). */
   wearAttr: THREE.InterleavedBufferAttribute;
@@ -608,6 +611,8 @@ export class TrafficSystem {
   private readonly contact: CarContact = { x: 0, z: 0, nx: 0, nz: 0, closingA: 0, closingB: 0 };
 
   /** Optional callback returning true when pedestrians are crossing at the far end of `edgeId` (so cars yield!). */
+  /** Optional driver response to a wreck ahead, before the ordinary hard stop. */
+  wreckApproach?: (distance: number, speed: number, caution: number) => number;
   crossingBusyPredicate: ((edgeId: number) => boolean) | null = null;
   /** External siren vehicles (e.g. active duty police cruisers) that AI traffic pulls over for within `40 m`! */
   sirenSources: SirenSource[] = [];
@@ -1020,9 +1025,9 @@ export class TrafficSystem {
       const count = agentIndices.length;
 
       // Per-instance car state interleaved in ONE instanced buffer: (brake, siren, steer, headlight) and the wear
-      // shader's (wear, damage, seed, charred), as two vec4 attributes: WebGPU allows only 8 vertex buffers and 16
-      // vertex attributes per pipeline.
-      const state = new THREE.InstancedInterleavedBuffer(new Float32Array(count * 8), 8, 1).setUsage(THREE.DynamicDrawUsage);
+      // shader's (wear, damage, seed, charred), plus wheel cosine/sine/hub height.
+      // Keeping all three attributes together stays within WebGPU's 8 vertex buffers.
+      const state = new THREE.InstancedInterleavedBuffer(new Float32Array(count * 11), 11, 1).setUsage(THREE.DynamicDrawUsage);
       const brakingAttr = new THREE.InterleavedBufferAttribute(state, 1, 0);
       const sirenAttr = new THREE.InterleavedBufferAttribute(state, 1, 1);
       const steerAttr = new THREE.InterleavedBufferAttribute(state, 1, 2);
@@ -1031,6 +1036,10 @@ export class TrafficSystem {
       for (let k = 0; k < count; k++) headlightAttr.setX(k, 1);
       geo.setAttribute('aCarState', new THREE.InterleavedBufferAttribute(state, 4, 0));
       geo.setAttribute('aWear', wearAttr);
+      const wheelRollAttr = new THREE.InterleavedBufferAttribute(state, 3, 8);
+      geo.setAttribute('aWheelRoll', wheelRollAttr);
+      const wheelRadius = baseGeo.userData.wheelRadius ?? 0;
+      const wheelAngles = new Float32Array(count);
 
       const mat = this.createArchetypeMaterial(decalsTex);
       const mesh = new THREE.InstancedMesh(geo, mat, count);
@@ -1045,7 +1054,7 @@ export class TrafficSystem {
       }
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       this.scene.add(mesh);
-      this.archetypeBatches.push({ archetype: arch, mesh, agentIndices, brakingAttr, sirenAttr, steerAttr, headlightAttr, wearAttr });
+      this.archetypeBatches.push({ archetype: arch, mesh, agentIndices, brakingAttr, sirenAttr, steerAttr, headlightAttr, wearAttr, wheelRollAttr, wheelRadius, wheelAngles });
     }
     this.syncMeshes(0);
   }
@@ -1059,6 +1068,7 @@ export class TrafficSystem {
     mat.name = `fe-glb-traffic-${decalsTex ? 'dec' : 'plain'}`;
     const carState = attribute('aCarState', 'vec4');
     mat.steerNode = carState.z;
+    mat.wheelRollNode = attribute('aWheelRoll', 'vec3');
     mat.colorNode = carPartColor(instancePaint(), decalsTex);
     mat.roughnessNode = perPart({ [PART.paint]: 0.24, [PART.glass]: 0.08, [PART.tyre]: 0.88, [PART.trim]: 0.55 }, materialRoughness);
     mat.metalnessNode = perPart({ [PART.paint]: 0.24, [PART.glass]: 0.85, [PART.tyre]: 0.04 }, materialMetalness);
@@ -1660,6 +1670,10 @@ export class TrafficSystem {
         }
         // Distance to it from our nose's side of things (a long vehicle's nose is further out).
         const fwdF = fwd - longerA;
+        if (this.wreckApproach && b.wrecked && !b.away && fwd > 0 && Math.abs(lat) < 2.15 + wideB) {
+          const scale = this.wreckApproach(fwdF, a.speed, Math.min(1, tune.gap * 0.5));
+          targetSpeed = Math.min(targetSpeed, a.maxSpeed * scale);
+        }
 
         if (dirDot < -0.3) {
           // Opposite-direction traffic is never a follow or overtake target.
@@ -2125,6 +2139,18 @@ export class TrafficSystem {
         a.hazards = false;
         a.stall = 0;
         this.pendingEvents.push({ kind: 'wrecked', agent: a, x: a.x, z: a.z });
+      }
+    }
+    // Integrate once per physics tick, including cars temporarily outside
+    // the draw radius. Index by the stable agent slot, never its packed GPU
+    // slot. Signed longitudinal speed lets reversing cars roll backwards.
+    for (const batch of this.archetypeBatches) {
+      if (!batch.wheelRadius || !(dt > 0)) continue;
+      const phasePerSpeed = safeDt / batch.wheelRadius;
+      for (let i = 0; i < batch.agentIndices.length; i++) {
+        const a = this.agents[batch.agentIndices[i]];
+        if (!a.away && !a.tipped && a.speed)
+          batch.wheelAngles[i] = (batch.wheelAngles[i] + a.speed * phasePerSpeed) % (2 * Math.PI);
       }
     }
     this.simTime = simTime;
@@ -2719,6 +2745,8 @@ export class TrafficSystem {
           const lamps = hooks?.lamps?.(a) ?? null;
           batch.brakingAttr.setX(k, lamps ? lamps.brake : a.braking ? 1 : 0);
           batch.steerAttr.setX(k, a.steerAngle);
+          const angle = batch.wheelAngles[i];
+          batch.wheelRollAttr.setXYZ(k, Math.cos(angle), Math.sin(angle), batch.wheelRadius);
           const sirenOn = !a.wrecked && !a.parked && (a.emergency || (a.isPolice && a.panicTimer > 0));
           batch.sirenAttr.setX(k, sirenOn ? 1 : 0);
           const headOn = a.wrecked

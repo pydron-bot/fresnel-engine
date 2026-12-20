@@ -63,3 +63,27 @@ it('keeps deliberate battery pacing stable and honours explicit opt-outs', () =>
     expect(p.stats.level).toBe(0);
   }
 });
+
+it('switches battery pacing in play without restarting physics', () => {
+  let frame: FrameRequestCallback = () => {};
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+    frame = cb;
+    return 1;
+  });
+  let draws = 0,
+    ticks = 0;
+  const loop = new EngineLoop({ onRender: () => draws++, onFixedUpdate: () => ticks++ });
+  const start = performance.now();
+  loop.start();
+  for (let i = 1; i <= 180; i++) {
+    if (i === 61) loop.setFrameCap(30);
+    if (i === 121) loop.setFrameCap(0);
+    frame(start + (i * 1000) / 60);
+  }
+  expect(ticks).toBeGreaterThanOrEqual(178);
+  expect(draws).toBeGreaterThanOrEqual(149);
+  expect(draws).toBeLessThanOrEqual(151);
+  expect(() => loop.setFrameCap(-10)).toThrow();
+  expect(new PhonePacing(new URLSearchParams(), true).frameCap).toBe(30);
+  expect(new PhonePacing(new URLSearchParams('bench=drive'), true).frameCap).toBe(0);
+});

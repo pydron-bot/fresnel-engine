@@ -213,3 +213,18 @@ i {
     border-top: 1px solid var(--line);
   }
 }
+.preview {
+  background: radial-gradient(ellipse, #294558, #132331);
+  border-radius: 10px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  color: #b8ccdb;
+  min-height: 42px;
+}
+.preview canvas {
+  width: 100%;
+  height: 150px;
+  cursor: grab;
+}

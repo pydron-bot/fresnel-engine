@@ -1,5 +1,53 @@
 # Changelog
 
+## 9.0.0-rc.29
+
+### Battery saver
+
+Switch to a 30 FPS display cap during play while retaining the fixed 60 Hz simulation. Turning it off restores the normal display rate.
+
+## 9.0.0-rc.28
+
+### Camera comfort
+
+Reduce shake and flashes in Display or Settings and Save. The game starts with the device preference for reduced motion and remembers your override.
+
+## 9.0.0-rc.27
+
+### Rain and reflections
+
+Wet asphalt catches the sky at grazing angles. Rain changes the reflected colour and roof lights. Phone shaders skip rain ripple calculations.
+
+## 9.0.0-rc.26
+
+### Traffic and pursuit
+
+Police follow the actual rear bumper, disengage after ramming and search in sectors. Traffic slows near wrecks. Pedestrians react based on distance, bravery and where they are looking.
+
+## 9.0.0-rc.25
+
+### Blender fleet
+
+All 25 vehicle types use one Blender pack. Traffic and police wheels turn with their signed travel. The smallest distant proxies omit wheels.
+
+## 9.0.0-rc.24
+
+### Regional scenery
+
+Low Key and Northridge now start at their authored locations. Look for locally planted vegetation and new landmark models. Custom test drives use your chosen spawn.
+
+## 9.0.0-rc.23
+
+### City districts
+
+Five districts have distinct gateway signs, lighting and new planting. The Curbside inspector can show an orbitable 3D preview of street props.
+
+## 9.0.0-rc.22
+
+### Test Lake
+
+Start on Main Street facing the new gateway. The Studio map includes lakeside planting, a wooded avenue and a mountain skyline.
+
 ## 9.0.0-rc.21
 
 ### World authoring tools

@@ -13,8 +13,8 @@ export class PhonePacing {
   private readonly automatic: boolean;
   private readonly monitor: MobileDetailBudget<(typeof levels)[number]>;
   private active = false;
-  constructor(params: URLSearchParams) {
-    const mode = params.get('pace');
+  constructor(params: URLSearchParams, battery = false) {
+    const mode = params.get('pace') ?? (battery && !params.has('bench') && !params.has('smoke') ? 'battery' : null);
     this.frameCap = mode === 'battery' ? 30 : 0;
     this.automatic =
       mode !== 'fixed' && params.get('weatherQuality') !== 'full' && !params.has('bench') && !params.has('smoke');

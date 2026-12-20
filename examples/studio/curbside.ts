@@ -1,3 +1,6 @@
+import { plantedDistrict } from '../curbside-city/districtPlanting';
+import type { CurbsideMapId } from '../curbside-city/livingCity';
+let viewer: ReturnType<typeof import('./propPreview').makeViewer> | undefined;
 import { CurbsideDocument } from './curbsideDocument';
 import { STREET_PROP_KINDS, mapExtent, type MapProp, type MapFile } from '../curbside-city/workshop/mapFile';
 import { CUSTOM_MAP_KEY, editRoad } from '../curbside-city/workshop/roads';
@@ -271,6 +274,15 @@ function inspect() {
   if (group === 'props') {
     const prop = m.props[i],
       kind = prop.kind;
+    const preview = line(inspector, 'Loading model…', 'div');
+    preview.className = 'preview';
+    void import('./propPreview')
+      .then(({ makeViewer }) => {
+        if (!preview.isConnected) return;
+        viewer ??= makeViewer();
+        return viewer(preview, kind);
+      })
+      .catch(() => (preview.textContent = 'Preview unavailable · Test drive to inspect'));
     const uses = m.props.flatMap((v, j) => (v.kind === kind ? [j] : [])),
       idx = uses.indexOf(i);
     const nav = row();
@@ -466,7 +478,13 @@ async function open() {
     }
     const res = await fetch('../assets/curbside/maps/' + id + '.json');
     if (!res.ok) throw Error('Map download failed');
-    const text = await res.text();
+    let text = await res.text();
+    const planting = plantedDistrict(id as CurbsideMapId);
+    if (planting.length) {
+      const raw = JSON.parse(text);
+      raw.props.push(...planting);
+      text = JSON.stringify(raw);
+    }
     if (n !== ticket) return;
     let saved: string | null = null;
     try {

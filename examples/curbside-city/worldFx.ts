@@ -56,15 +56,19 @@ export function planSearchlights(
 /**
  * The beams at night (`Look` glow source): each a long flat streak 16 m wide and 60 m long, centred half a reach out
  * along where the lamp points, 2 m above it, and the lamp's own glare. `k` is the original's SEARCHLIGHTS tuning (1).
+ * Optional `rain` (0..1) adds subtle atmospheric scatter to the beam haze on rainy nights (0 keeps exact 1:1 output).
  */
-export function drawSearchlights(g: FlatGlows, shapes: WorldFxShapes, lights: readonly SearchlightSpec[], time: number, night: number, k = 1): void {
+export function drawSearchlights(g: FlatGlows, shapes: WorldFxShapes, lights: readonly SearchlightSpec[], time: number, night: number, k = 1, rain = 0): void {
   if (night < 0.05) return;
+  const rClamped = rain > 0 ? Math.min(1, rain) : 0;
+  const beamW = 16 * (1 + 0.25 * rClamped);
+  const scatter = 1 + 0.35 * rClamped;
   for (const s of lights) {
     const h = searchlightHeading(s, time);
-    const b = 0.3 * night * k;
+    const b = 0.3 * night * k * scatter;
     const r = SEARCHLIGHT_REACH * 0.5;
-    g.addFlat(s.x + Math.sin(h) * r, s.y + 2, s.z + Math.cos(h) * r, h, 16, SEARCHLIGHT_REACH, 0.55 * b, 0.62 * b, 0.75 * b, shapes.search);
-    const f = night * k;
+    g.addFlat(s.x + Math.sin(h) * r, s.y + 2, s.z + Math.cos(h) * r, h, beamW, SEARCHLIGHT_REACH, 0.55 * b, 0.62 * b, 0.75 * b, shapes.search);
+    const f = night * k * (1 + 0.15 * rClamped);
     g.addFlat(s.x, s.y + 0.6, s.z, 0, 2.4, 2.4, 1.2 * f, 1.25 * f, 1.35 * f, shapes.disc);
   }
 }

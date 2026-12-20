@@ -13,8 +13,9 @@
  * crosses a 32 m cell to those within `range` of it, so a phone pays only for what is near.
  */
 import * as THREE from 'three/webgpu';
-import { abs, attribute, float, Fn, fract, floor, max, min, mix, mx_noise_float, positionLocal, positionWorld, select, sin, smoothstep, step, texture, uv, vec2, vec3, vec4, dot, length } from 'three/tsl';
+import { abs, attribute, clamp, float, Fn, fract, floor, max, min, mix, mx_noise_float, positionLocal, positionWorld, select, sin, smoothstep, step, texture, uv, vec2, vec3, vec4, dot, length } from 'three/tsl';
 import { getMapLotHeight, pixelGlyphRows, worldLight, type CityMapFile, type MapLotDef } from '../../src/kits/urban/index';
+import { islandEnv } from './island/ubTsl';
 import {
   AWNING_DEPTH,
   AWNING_HEIGHT,
@@ -316,7 +317,26 @@ function roofDetailMaterial(): THREE.MeshStandardNodeMaterial {
     const onLogoRing = abs(r.sub(0.52)).lessThan(0.08);
     c.assign(select(hasLogo.and(onLogoRing), mix(c, select(seed.greaterThan(0.5), vec3(0.12, 0.68, 0.82), vec3(0.45, 0.22, 0.85)), 0.55), c));
 
+    // Weather-dependent roof darkening and snow dusting (smooth roofs hold more visible damp sheen).
+    const snow = islandEnv.snow as N;
+    const wet = (islandEnv.wetness as N).mul(float(1).sub(snow));
+    const smoothRoof = select(abs(kind.sub(2)).lessThan(0.5), float(0.65), float(1.0));
+    c.mulAssign(float(1).sub(wet.mul(0.22).mul(smoothRoof)));
+    const snowTint = vec3(0.76, 0.8, 0.86);
+    c.assign(mix(c, snowTint, snow.mul(select(isFlat, float(0.68), float(0.42)))));
+
     return vec4(c, 1);
+  })();
+  m.roughnessNode = Fn(() => {
+    const info = attribute('aNeon', 'vec4') as N;
+    const kind = info.x;
+    const snow = islandEnv.snow as N;
+    const wet = (islandEnv.wetness as N).mul(float(1).sub(snow));
+    const isMetal = abs(kind.sub(3)).lessThan(0.5);
+    const isGravel = abs(kind.sub(2)).lessThan(0.5);
+    const baseRough = select(isMetal, float(0.62), select(isGravel, float(0.96), float(0.9)));
+    const wetDrop = select(isGravel, wet.mul(0.32), wet.mul(0.56));
+    return clamp(mix(baseRough.mul(float(1).sub(wetDrop)), float(0.92), snow), 0.28, 1);
   })();
   return m;
 }
@@ -413,7 +433,9 @@ function haloMaterial(): THREE.MeshBasicNodeMaterial {
   m.colorNode = Fn(() => {
     const d = length(uv().sub(0.5)).mul(2);
     const a = max(float(1).sub(d), 0);
-    return vec4((attribute('aTint', 'vec3') as N).mul(a.mul(a)).mul(worldLight.night as N), 1);
+    // Subtle atmospheric scatter boost on wet/rainy nights (dry nights stay 1:1).
+    const mistGain = float(1).add((islandEnv.wetness as N).mul(0.22)).add((islandEnv.rain as N).mul(0.18));
+    return vec4((attribute('aTint', 'vec3') as N).mul(a.mul(a)).mul(worldLight.night as N).mul(mistGain), 1);
   })();
   return m;
 }
