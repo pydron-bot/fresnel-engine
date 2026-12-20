@@ -20,7 +20,22 @@ export function propParts(n: SceneNode): { geometry: T.BufferGeometry; local: T.
       ]
     : [{ geometry: rock, local: rockLocal, surface: n.surface }];
 }
-export function createObject(n: SceneNode, catalog: ModelCatalog): T.Object3D {
+// Stand-ins for a model that is still loading (grey) or missing or damaged (magenta). Shared and
+// never disposed; the node keeps its model reference so nothing is lost.
+const standIn = new T.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+const standInEdges = new T.EdgesGeometry(standIn);
+const standInLook = {
+  loading: [new T.MeshBasicMaterial({ color: 0x9aa7b5, transparent: true, opacity: 0.18, depthWrite: false }), new T.LineBasicMaterial({ color: 0x9aa7b5 })],
+  failed: [new T.MeshBasicMaterial({ color: 0xff3fb4, transparent: true, opacity: 0.3, depthWrite: false }), new T.LineBasicMaterial({ color: 0xff3fb4 })],
+} as const;
+export function modelStandIn(state: 'loading' | 'failed') {
+  const [fill, line] = standInLook[state];
+  const g = new T.Group();
+  g.add(new T.Mesh(standIn, fill), new T.LineSegments(standInEdges, line));
+  g.userData.standIn = state;
+  return g;
+}
+export function createObject(n: SceneNode, catalog: ModelCatalog, missing?: (id: string) => 'loading' | 'failed'): T.Object3D {
   if (n.prop) {
     const g = new T.Group();
     for (const part of propParts(n)) {
@@ -32,7 +47,7 @@ export function createObject(n: SceneNode, catalog: ModelCatalog): T.Object3D {
     return g;
   }
   if (n.group) return new T.Group();
-  if (n.model) return catalog.instance(n.model);
+  if (n.model) return !missing || catalog.has(n.model) ? catalog.instance(n.model) : modelStandIn(missing(n.model));
   if (!n.light) return new T.Mesh(cube, createStudioMaterial(n.surface));
   const { kind, color, intensity } = n.light;
   const obj = new T.Group();

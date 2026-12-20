@@ -1,5 +1,7 @@
 import { flatPatch, segments, span, stride } from '../../src/experimental/landscape';
-import { box, type SceneNode } from '../../src/experimental/scene';
+import { box, type SceneNode, type Triple } from '../../src/experimental/scene';
+import { extractGlbMetadata } from '../../src/experimental/assetMetadata';
+import { encodeAsset, verifyAsset } from '../../src/experimental/worldAssets';
 import { tileSize, type StudioTile } from '../../src/experimental/worldTiles';
 
 /** Heights come from world coordinates, so neighboring tiles agree on every shared vertex. */
@@ -91,5 +93,53 @@ export function stressWorld(n = 16, propsPerTile = 40) {
     name: `Stress ${n} × ${n}`,
     tiles,
     spawn: [0, 6] as [number, number],
+  };
+}
+
+/** A static box collider fitted to a model's bounds, in the node's local space. */
+export function colliderFor(b: { empty: boolean; size: number[]; center: number[] } | undefined) {
+  if (!b || b.empty) return undefined;
+  const r = (v: number) => Math.round(v * 1000) / 1000;
+  return { size: b.size.map((v) => r(Math.max(v, 0.05))) as Triple, offset: b.center.map(r) as Triple };
+}
+export const fittedCollider = (glb: ArrayBuffer) => colliderFor(extractGlbMetadata(glb).bounds);
+
+/** The 3 × 3 trail valley with the Blender windmill sample: one model stored once and used by
+ * objects in several tiles, one of them half a meter from a border, turned and scaled ones,
+ * solid colliders and a looping clip for Play. */
+export async function modelWorld(glb: ArrayBuffer, name = 'trail-windmill.glb') {
+  const id = await verifyAsset(glb);
+  const collider = fittedCollider(glb);
+  const tiles: StudioTile[] = [];
+  for (let tz = -1; tz <= 1; tz++)
+    for (let tx = -1; tx <= 1; tx++) {
+      const t = terrainTile(tx, tz, true);
+      scatter(t, 6, 23 + tx * 31 + tz * 7);
+      tiles.push(t);
+    }
+  const place = (key: string, x: number, z: number, turn: number, scale: number) => {
+    const n = box('windmill-' + key);
+    n.name = 'Windmill ' + key;
+    n.model = id;
+    n.position = [x, hills(x, z), z];
+    n.rotation = [0, Math.sin(turn / 2), 0, Math.cos(turn / 2)];
+    n.scale = [scale, scale, scale];
+    if (collider) n.collider = structuredClone(collider);
+    const [tx, tz] = [Math.floor(x / tileSize + 0.5), Math.floor(z / tileSize + 0.5)];
+    // Keep sample objects clear of the trail and of nearby props.
+    const t = tiles.find((t) => t.x === tx && t.z === tz)!;
+    t.nodes = t.nodes.filter((p) => Math.hypot(p.position[0] - x, p.position[2] - z) > 3);
+    t.nodes.push(n);
+  };
+  place('east', 19.5, -6, 0, 1); // half a meter from the 0,0 | 1,0 border: drag it across
+  place('north', -8, -14, 0.9, 1.25);
+  place('ridge', 34, 12, -0.6, 0.9);
+  place('west', -30, -8, 2.2, 1.1);
+  place('south', 6, 30, 3.6, 1);
+  return {
+    name: 'Windmill ridge 3 × 3',
+    tiles,
+    spawn: [4, 6] as [number, number],
+    assets: [{ entry: { id, name, bytes: glb.byteLength }, data: encodeAsset(glb) }],
   };
 }

@@ -3,7 +3,14 @@ import * as T from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GamePipeline } from '../../src/webgpu/game/gamePipeline';
 import { box, type SceneNode } from '../../src/experimental/scene';
-import { importProject } from '../../src/experimental/project';
+import { exportProject, importProject, type ModelAsset } from '../../src/experimental/project';
+import {
+  ASSET_LIMITS,
+  AssetError,
+  contentAddressProject,
+  nodeAssets,
+  verifyAsset,
+} from '../../src/experimental/worldAssets';
 import type { Brush } from '../../src/experimental/landscape';
 import {
   copyWorld,
@@ -21,8 +28,10 @@ import {
   readStashes,
   stashSnapshot,
   writeStash,
+  loadAsset,
   loadTile,
   openWorld,
+  stageAsset,
   saveWorld,
   sceneFromTile,
   tileAt,
@@ -38,11 +47,13 @@ import {
 } from '../../src/experimental/worldTiles';
 import { WorldRuntime } from '../../src/experimental/worldRuntime';
 import { ModelCatalog } from './models';
+import { ModelResidency } from './worldModels';
 import { IndexedWorldStore, deleteWorld, holdSession, listWorlds, liveSessions, sweepAbandoned } from './worldStore';
 import { WorldView } from './worldView';
-import { sampleWorld, stressWorld } from './worldSamples';
+import { colliderFor, modelWorld, sampleWorld, stressWorld } from './worldSamples';
+import windmillUrl from '../../examples/public/studio-samples/trail-windmill.glb?url';
 
-type Tool = 'orbit' | Brush | 'move' | 'pine' | 'rock' | 'post' | 'erase' | 'spawn';
+type Tool = 'orbit' | Brush | 'move' | 'pine' | 'rock' | 'post' | 'model' | 'erase' | 'spawn';
 const el = <E extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as E;
 const heapBytes = () => (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize;
 const heapMiB = () => {
@@ -53,7 +64,7 @@ const mib = (b: number) => Math.round((b / 1048576) * 100) / 100;
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 /** World slots made by Import world or Save a copy. */
 const userSlot = (s: string) => /^w-[0-9a-z-]{4,40}$/.test(s);
-const BUILT_IN = ['sample', 'stress', 'imported'];
+const BUILT_IN = ['sample', 'models', 'stress', 'imported'];
 
 /** A bottom sheet with large buttons: progress, confirmations and the World menu. One at a time. */
 interface SheetAction {
@@ -155,6 +166,13 @@ export async function startWorlds() {
       el('msg').textContent = 'No imported scene yet. Choose Import scene.';
       const s = sampleWorld();
       await createWorld(store, 'Empty import', [s.tiles[4]], s.spawn);
+    } else if (which === 'models') {
+      const g0 = performance.now();
+      const glb = await (await fetch(windmillUrl)).arrayBuffer();
+      const s = await modelWorld(glb);
+      metrics.generateMs = Math.round(performance.now() - g0);
+      const created = await createWorld(store, s.name, s.tiles, s.spawn, s.assets);
+      metrics.initialSaveMs = Math.round(created.report.ms);
     } else {
       const g0 = performance.now();
       const s = which === 'stress' ? stressWorld(stressN) : sampleWorld();
@@ -197,8 +215,25 @@ export async function startWorlds() {
   camera.position.set(sx + 26, 30, sz + 34);
   orbit.update();
 
+  // One catalog and one residency for the editor and Play: a model used by several tiles, or by
+  // both views, is parsed and uploaded once, and released when no shown tile uses it.
   const models = new ModelCatalog();
-  const view = new WorldView(models);
+  const residency = new ModelResidency(models, async (id) => {
+    const data = await loadAsset(store, doc, id);
+    return { name: doc.asset(id)?.name ?? id, data };
+  });
+  const modelErrors = new Map<string, string>();
+  metrics.modelErrors = modelErrors.size;
+  residency.subscribe((id, state) => {
+    if (state === 'failed') {
+      const why = residency.failed.get(id)!;
+      modelErrors.set(id, why);
+      metrics.modelErrors = modelErrors.size;
+      notify(why + '. Its objects show a magenta box and keep their reference; import the same GLB again to repair it.');
+    }
+    status();
+  });
+  const view = new WorldView(models, { residency, user: 'edit' });
   scene.add(view.root);
   const spawnMarker = new T.ArrowHelper(new T.Vector3(0, 0, -1), new T.Vector3(), 1.4, 0x6bfadd, 0.5, 0.35);
   const ring = new T.Mesh(
@@ -403,11 +438,11 @@ export async function startWorlds() {
 
   // ---- tools ---------------------------------------------------------------------------
   let tool: Tool = 'orbit';
-  for (const b of document.querySelectorAll<HTMLButtonElement>('#tools button'))
+  for (const b of document.querySelectorAll<HTMLButtonElement>('#tools button[data-tool]'))
     b.onclick = () => setTool(b.dataset.tool as Tool);
   function setTool(t: Tool) {
     tool = t;
-    for (const b of document.querySelectorAll<HTMLButtonElement>('#tools button'))
+    for (const b of document.querySelectorAll<HTMLButtonElement>('#tools button[data-tool]'))
       b.setAttribute('aria-pressed', String(b.dataset.tool === t));
     orbit.enableRotate = t === 'orbit';
     ring.visible = false;
@@ -416,7 +451,11 @@ export async function startWorlds() {
         ? 'Drag to orbit · pinch or scroll to zoom · two fingers to pan'
         : t === 'move'
           ? 'Drag an object; it may cross into a neighboring tile'
-          : 'One finger edits · two fingers pan and zoom',
+          : t === 'model'
+            ? selectedModel
+              ? `Tap the ground to place ${doc.asset(selectedModel)?.name ?? 'the model'}`
+              : 'Import a GLB, or choose a model in the strip'
+            : 'One finger edits · two fingers pan and zoom',
     );
   }
   const radius = el<HTMLInputElement>('radius');
@@ -488,6 +527,102 @@ export async function startWorlds() {
     }
     edit(() => doc.apply({ kind: 'place', node: n }));
   }
+
+  // ---- models --------------------------------------------------------------------------
+  let selectedModel: string | undefined;
+  const solid = el<HTMLInputElement>('solid');
+  function selectModel(id: string | undefined) {
+    selectedModel = id;
+    // The strip's selection stays in memory so placing never waits for a load.
+    residency.use('palette', id ? [id] : []);
+    drawModels();
+  }
+  function drawModels() {
+    const strip = el('modelStrip');
+    strip.replaceChildren();
+    const used = new Set(doc.manifest.assets?.map((a) => a.id));
+    for (const t of doc.tiles.values()) for (const id of nodeAssets(t.nodes)) used.add(id);
+    if (selectedModel) used.add(selectedModel);
+    for (const a of doc.assetList()) {
+      if (!used.has(a.id)) continue;
+      const b = document.createElement('button');
+      const state = residency.state(a.id);
+      b.textContent = (state === 'failed' ? '⚠ ' : '◇ ') + a.name.replace(/\.glb$/i, '');
+      b.title = `${a.name} · ${Math.round(a.bytes / 1024)} KiB · ${state === 'failed' ? residency.failed.get(a.id) : state === 'ready' ? 'in memory' : 'not loaded'}`;
+      b.dataset.model = a.id;
+      b.setAttribute('aria-pressed', String(a.id === selectedModel));
+      if (state === 'failed') b.className = 'failed';
+      b.onclick = () => {
+        selectModel(a.id);
+        setTool('model');
+      };
+      strip.append(b);
+    }
+  }
+  function placeModel(p: T.Vector3) {
+    const id = selectedModel;
+    if (!id) return notify('Import a GLB first, or choose a model in the strip');
+    if (!models.has(id))
+      return notify(residency.state(id) === 'failed' ? residency.failed.get(id)! : 'The model is still loading');
+    const a = doc.asset(id)!;
+    const n: SceneNode = box(T.MathUtils.generateUUID());
+    n.model = id;
+    n.name = a.name.replace(/\.glb$/i, '').trim() || 'Model';
+    n.position = [p.x, p.y, p.z];
+    const collider = solid.checked ? colliderFor(models.metadata(id)?.bounds) : undefined;
+    if (collider) n.collider = collider;
+    edit(() => doc.apply({ kind: 'place', node: n }));
+  }
+  /**
+   * Bring a GLB into this world. The classic editor's importer parses and checks it first; only a
+   * model it accepts is written, once, under its content ID. A file this world already has is
+   * not stored again, and importing it repairs a missing or damaged stored copy.
+   */
+  async function importModel(data: ArrayBuffer, fileName: string) {
+    const t0 = performance.now();
+    if (data.byteLength > ASSET_LIMITS.assetBytes)
+      throw new AssetError(`${fileName} is larger than the ${ASSET_LIMITS.assetBytes >> 20} MiB model limit`);
+    notify('Checking ' + fileName + '…');
+    const id = await verifyAsset(data);
+    const added = !models.has(id);
+    if (added) await models.add(id, { name: fileName, data });
+    try {
+      const staged = await stageAsset(store, doc, fileName, data);
+      modelErrors.delete(id);
+      metrics.modelErrors = modelErrors.size;
+      selectModel(id);
+      // Objects that showed a stand-in because the stored copy was missing or damaged.
+      residency.retry(id);
+      view.reloadModel(id);
+      play?.view.reloadModel(id);
+      setTool('model');
+      const info = models.metadata(id);
+      metrics.lastModelImport = { id, bytes: data.byteLength, ms: Math.round(performance.now() - t0), duplicate: staged.duplicate };
+      notify(
+        staged.duplicate
+          ? `${staged.entry.name} is already in this world; it is stored once. Tap the ground to place it.`
+          : `Imported ${fileName}: ${info?.triangles ?? '?'} triangles, ${info?.animations.length ?? 0} clips. Tap the ground to place it.`,
+      );
+      return staged.entry;
+    } catch (e) {
+      // Nothing references it yet: let it go.
+      if (added && !residency.held.includes(id)) models.remove(id);
+      throw e;
+    }
+  }
+  const modelFile = el<HTMLInputElement>('modelFile');
+  el('importModel').onclick = () => modelFile.click();
+  modelFile.onchange = async () => {
+    const f = modelFile.files?.[0];
+    modelFile.value = '';
+    if (!f) return;
+    try {
+      await importModel(await f.arrayBuffer(), f.name);
+    } catch (e) {
+      metrics.modelImportError = (e as Error).message;
+      notify('Model not imported: ' + (e as Error).message + '. Nothing was changed.');
+    }
+  };
   canvas.addEventListener('pointerdown', (e) => {
     pointers.add(e.pointerId);
     if (play) return;
@@ -513,6 +648,7 @@ export async function startWorlds() {
     const p = groundHit();
     if (!p) return;
     if (tool === 'pine' || tool === 'rock' || tool === 'post') return place(tool, p);
+    if (tool === 'model') return placeModel(p);
     if (tool === 'spawn') return edit(() => doc.apply({ kind: 'spawn', x: p.x, z: p.z }));
     doc.begin();
     stroke = { pointer: e.pointerId, level: p.y, mode: tool };
@@ -527,7 +663,7 @@ export async function startWorlds() {
     ring.visible = !!p && tool !== 'move' && tool !== 'erase';
     if (p) {
       ring.position.set(p.x, p.y + 0.02, p.z);
-      ring.scale.setScalar(['pine', 'rock', 'post', 'spawn'].includes(tool) ? 0.35 : radius.valueAsNumber);
+      ring.scale.setScalar(['pine', 'rock', 'post', 'model', 'spawn'].includes(tool) ? 0.35 : radius.valueAsNumber);
     }
     if (stroke?.pointer === e.pointerId && p) dab(p);
     if (dragging?.pointer === e.pointerId && p) {
@@ -795,15 +931,16 @@ export async function startWorlds() {
     if (!f) return;
     try {
       const project = importProject(await f.text());
-      if (project.models.size) throw Error('Worlds do not carry imported GLB models yet. Remove models first.');
-      const w = worldFromScene(project.scene, f.name);
+      // Models are keyed by content in worlds; two imports of one file become one model.
+      const addressed = await contentAddressProject(project.scene, project.models);
+      const w = worldFromScene(addressed.scene, f.name);
       if (
         !confirm(
           `Replace the Imported scene world with ${f.name} (${w.tiles.length} tile${w.tiles.length > 1 ? 's' : ''})?`,
         )
       )
         return;
-      await createWorld(new IndexedWorldStore('imported'), w.name, w.tiles, w.spawn);
+      await createWorld(new IndexedWorldStore('imported'), w.name, w.tiles, w.spawn, addressed.assets);
       await save();
       go(worldUrl('imported'));
     } catch (e) {
@@ -815,7 +952,11 @@ export async function startWorlds() {
       await ensure(['0,0']);
       const t = doc.loaded('0,0');
       if (!t) throw Error('This world has no tile 0,0');
-      const blob = new Blob([JSON.stringify(sceneFromTile(t, doc.manifest.spawn))], { type: 'application/json' });
+      const scene = sceneFromTile(t, doc.manifest.spawn);
+      const used = new Map<string, ModelAsset>();
+      for (const id of nodeAssets(scene.nodes))
+        used.set(id, { name: doc.asset(id)?.name ?? id, data: await loadAsset(store, doc, id) });
+      const blob = new Blob([exportProject({ scene, models: used })], { type: 'application/json' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
       a.download = 'scene.json';
@@ -836,7 +977,14 @@ export async function startWorlds() {
 
   // ---- play ----------------------------------------------------------------------------
   let play:
-    | { sim: WorldRuntime; scene: T.Scene; camera: T.PerspectiveCamera; view: WorldView; acc: number; t0: number }
+    | {
+        sim: WorldRuntime;
+        scene: T.Scene;
+        camera: T.PerspectiveCamera;
+        view: WorldView;
+        acc: number;
+        t0: number;
+      }
     | undefined;
   function look(e: PointerEvent) {
     if (!play || !(e.buttons & 1) || e.target !== canvas) return;
@@ -851,7 +999,7 @@ export async function startWorlds() {
     playScene.background = scene.background;
     playScene.fog = new T.Fog(0x9fc2dc, 25, 58);
     playScene.add(sun.clone(), new T.HemisphereLight(0xeaf3ff, 0x6d7a5a, 1.5));
-    const playView = new WorldView(models);
+    const playView = new WorldView(models, { residency, user: 'play', animate: true });
     playScene.add(playView.root);
     const playCamera = new T.PerspectiveCamera(65, camera.aspect, 0.04, 400);
     const manifest = structuredClone(doc.manifest);
@@ -943,12 +1091,15 @@ export async function startWorlds() {
     const last = lastSave
       ? ` · gen ${lastSave.generation}: wrote ${lastSave.written.length} tile${lastSave.written.length === 1 ? '' : 's'} (${Math.round(lastSave.bytes / 1024)} KiB, ${Math.round(lastSave.ms)} ms)`
       : '';
+    const listed = doc.manifest.assets?.length ?? 0;
     el('status').textContent =
       `${doc.manifest.name} · ${doc.manifest.tiles.length} tiles · ${doc.tiles.size} in memory · ${view.size} shown` +
+      (listed || models.size ? ` · ${plural(listed, 'model')}, ${residency.resident} loaded` : '') +
       last +
       (saveError ? ' · last save failed' : '') +
       (conflict ? ' · not saving: another tab saved first' : '');
     drawMap();
+    drawModels();
   }
   if (report.recovery !== 'none')
     notify(
@@ -1022,10 +1173,11 @@ export async function startWorlds() {
       const p = play.sim.player;
       play.camera.position.set(p.x, p.y + 1.6, p.z);
       play.camera.rotation.set(p.pitch, p.yaw, 0, 'YXZ');
+      play.view.update(dt);
       if (frames % 10 === 0) {
         const s = play.sim.stats;
         el('msg').textContent = play.sim.ready
-          ? `Tile ${tileKey(...tileAt(p.x, p.z))} · ${p.x.toFixed(1)}, ${p.z.toFixed(1)} · resident ${play.sim.resident.size} · loaded ${s.mounted} · unloaded ${s.released}`
+          ? `Tile ${tileKey(...tileAt(p.x, p.z))} · ${p.x.toFixed(1)}, ${p.z.toFixed(1)} · resident ${play.sim.resident.size} · loaded ${s.mounted} · unloaded ${s.released} · models ${residency.resident}`
           : 'Loading the spawn tile…';
       }
     } else {
@@ -1052,6 +1204,31 @@ export async function startWorlds() {
       store,
       metrics,
       view,
+      models,
+      residency,
+      importModel,
+      selectModel,
+      /** Renderer memory and model residency, for leak checks. */
+      memory() {
+        const info = pipeline.renderer.info as unknown as { memory?: { geometries: number; textures: number } };
+        return {
+          geometries: info.memory?.geometries ?? null,
+          textures: info.memory?.textures ?? null,
+          catalog: models.size,
+          held: residency.held.length,
+          resident: residency.resident,
+          stats: { ...residency.stats },
+          standIns: view.standIns() + (play?.view.standIns() ?? 0),
+          mixers: play?.view.mixers.length ?? 0,
+          heapMiB: heapMiB(),
+          failed: Object.fromEntries(residency.failed),
+        };
+      },
+      get playView() {
+        return play?.view;
+      },
+      backend: () => pipeline.backendName,
+      gpuFailed: () => pipeline.failed,
       get play() {
         return play?.sim;
       },
@@ -1113,6 +1290,7 @@ export async function startWorlds() {
     stopPlay();
     resize.disconnect();
     view.dispose();
+    residency.dispose();
     orbit.dispose();
     pipeline.dispose();
     models.dispose();

@@ -13,11 +13,18 @@ import { AssetLibrary } from '../../src/assets/gltfLibrary';
 import { extractGlbMetadata, type GlbAssetMetadata } from '../../src/experimental/assetMetadata';
 import type { ModelAsset } from '../../src/experimental/project';
 
-/** Library owns shared resources. Detached instances own only cloned skeletons. */
+/** Each model's library owns its shared resources. Detached instances own only cloned skeletons.
+ * One library per model lets a world release a model when the last tile using it unloads. */
 export class ModelCatalog {
   readonly assets = new Map<string, ModelAsset>();
   private readonly meta = new Map<string, GlbAssetMetadata>();
-  private readonly library = new AssetLibrary();
+  private readonly libraries = new Map<string, AssetLibrary>();
+  has(id: string) {
+    return this.libraries.has(id);
+  }
+  get size() {
+    return this.libraries.size;
+  }
   async add(id: string, asset: ModelAsset) {
     if (typeof id !== 'string' || !id.trim()) throw Error('Invalid model ID');
     if (this.assets.has(id)) throw Error('Duplicate model ID');
@@ -34,7 +41,16 @@ export class ModelCatalog {
       rejected.dispose();
       throw Error('Model contains no visible geometry');
     }
-    this.library.register(id, gltf.scene, gltf.animations);
+    if (this.assets.has(id)) {
+      // Added twice concurrently: keep the first copy and free this one.
+      const extra = new AssetLibrary();
+      extra.register(id, gltf.scene);
+      extra.dispose();
+      throw Error('Duplicate model ID');
+    }
+    const library = new AssetLibrary();
+    library.register(id, gltf.scene, gltf.animations);
+    this.libraries.set(id, library);
     this.assets.set(id, asset);
     this.meta.set(id, metadata);
     return metadata.source;
@@ -59,10 +75,10 @@ export class ModelCatalog {
     return out;
   }
   clips(id: string) {
-    return this.library.getAnimations(id);
+    return this.libraries.get(id)?.getAnimations(id) ?? [];
   }
   instance(id: string) {
-    const model = this.library.cloneSkinned(id);
+    const model = this.libraries.get(id)?.cloneSkinned(id);
     if (!model) throw Error('Missing model ' + id);
     // Preserve the GLB root transform beneath the authored node.
     const group = new Group();
@@ -99,10 +115,19 @@ export class ModelCatalog {
       });
     }
   }
+  /** Free one model's geometry, materials, textures and bytes. Remove its instances first. */
+  remove(id: string) {
+    this.libraries.get(id)?.dispose();
+    this.libraries.delete(id);
+    this.assets.delete(id);
+    this.meta.delete(id);
+    this.thumbs.delete(id);
+  }
   dispose() {
     this.thumbs.clear();
     this.meta.clear();
-    this.library.dispose();
+    for (const library of this.libraries.values()) library.dispose();
+    this.libraries.clear();
     this.assets.clear();
   }
 }
