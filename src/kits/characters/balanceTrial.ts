@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
-import { ARTICULATED_BODY as B, ArticulatedHumanoid } from '../physics/articulatedBody';
-import { DmsSupervisor } from '../physics/dmsSupervisor';
+import { ARTICULATED_BODY as B, ArticulatedHumanoid } from '../../physics/articulatedBody';
+import { DmsSupervisor } from '../../physics/dmsSupervisor';
 
 export type BalanceTrialMode = 'learned' | 'baseline';
 export type BalanceTrialStatus = 'running' | 'held' | 'fell' | 'unstable' | 'assisted';

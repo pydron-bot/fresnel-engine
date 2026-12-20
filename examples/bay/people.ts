@@ -26,7 +26,7 @@ import {
   createBalanceTrial,
   type BalanceTrialMode,
   type BalanceTrialReport,
-} from '../../src/experimental/balanceTrial';
+} from '../../src/kits/characters/balanceTrial';
 import { locomotion } from '../../src/experimental/locomotion';
 
 /** Public handle returned by {@link createPeople}. */

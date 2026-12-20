@@ -370,3 +370,5 @@ export {
   type EnvironmentReactionTelemetry,
 } from '../../physics/environmentReaction';
 export * from '../../assets/humanoid/index';
+
+export * from './balanceTrial';

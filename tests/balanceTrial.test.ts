@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Scene, Vector3 } from 'three/webgpu';
-import { createBalanceTrial, type BalanceTrialMode } from '../src/experimental/balanceTrial';
+import { createBalanceTrial, type BalanceTrialMode } from '../src/kits/characters/balanceTrial';
 import { createPeople } from '../examples/bay/people';
 
 function run(mode: BalanceTrialMode, hz: number, push = 25, angle = Math.PI / 2) {

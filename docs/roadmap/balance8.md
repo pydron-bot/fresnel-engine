@@ -33,7 +33,7 @@ The showcased push illustrates a favorable case selected during tuning. A separa
 Run this example in a consumer of the built package. Angles start at +Z and increase toward +X. The sweep starts halfway between cardinal and adjacent test directions.
 
 ```ts
-import { createBalanceTrial } from 'fresnel-engine/experimental';
+import { createBalanceTrial } from 'fresnel-engine/characters';
 
 for (const mode of ['baseline', 'learned'] as const) {
   const counts = { held: 0, fell: 0, unstable: 0, assisted: 0 };
@@ -50,4 +50,4 @@ for (const mode of ['baseline', 'learned'] as const) {
 }
 ```
 
-See [trial source](../../src/experimental/balanceTrial.ts), [Bay integration](../../examples/bay/people.ts) and [Workbench evaluation](workbench.md).
+See [trial source](../../src/kits/characters/balanceTrial.ts), [Bay integration](../../examples/bay/people.ts) and [Workbench evaluation](workbench.md).

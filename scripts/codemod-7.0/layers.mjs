@@ -68,6 +68,7 @@ export const KIT_FILES = {
   ],
   characters: [
     'kits/characters/index.ts',
+    'kits/characters/balanceTrial.ts',
     'assets/characterBatch.ts',
     'assets/humanoid/avatar.ts',
     'assets/humanoid/body.ts',

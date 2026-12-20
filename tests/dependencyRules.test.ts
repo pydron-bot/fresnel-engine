@@ -86,6 +86,7 @@ const KIT_VEHICLES = new Set([
 
 const KIT_CHARACTERS = new Set([
   'kits/characters/index.ts',
+  'kits/characters/balanceTrial.ts',
   'assets/characterBatch.ts',
   'assets/humanoid/avatar.ts',
   'assets/humanoid/body.ts',
