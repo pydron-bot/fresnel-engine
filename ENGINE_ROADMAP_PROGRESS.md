@@ -2,6 +2,12 @@
 
 Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.md) · [Editor instructions](tools/editor/README.md)
 
+## Amber Reach · 8.21.0
+
+[Amber Reach](https://deeek.org/fresnel-engine/stream-lab/index.html)
+
+Fly over a streamed landscape, inspect the tile budget and jump 4,096 km to test relocation. The system budgets generated terrain using declared per-tile costs. [Guide](docs/roadmap/stream21.md)
+
 ## Studio signals · 8.20.0
 
 [Studio signals](https://deeek.org/fresnel-engine/studio/index.html?sample=signals)

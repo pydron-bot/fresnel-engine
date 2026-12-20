@@ -1,5 +1,10 @@
 # Changelog
 
+## 8.21.0
+
+### Amber Reach
+- Fly over a streamed landscape, inspect the tile budget and jump 4,096 km to test relocation.
+
 ## 8.20.0
 
 ### Studio signals
