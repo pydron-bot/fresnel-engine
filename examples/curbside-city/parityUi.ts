@@ -2,6 +2,7 @@
  * Curbside Pause, World Maps, Story/Jobs, Safehouse Shop, Hot-Car Exports, Garage (All 25 Vehicles),
  * Citizen Talk-To, Progress/100%, Settings & Custom Map JSON Import/Export (`examples/curbside-city/parityUi.ts`).
  */
+import { addRoadPanel, addProfilePanel } from './workshop/panel';
 import {
   ALL_PERKS,
   SHOP_ITEMS,
@@ -40,6 +41,9 @@ export type ParityTab = 'modes' | 'maps' | 'shop' | 'exports' | 'garage' | 'prog
 
 export interface ParityUiContext {
   currentMapId: CurbsideMapId;
+  currentMap: unknown;
+  customDrive: boolean;
+  onRestoreSave(text: string): void;
   getCash: () => number;
   getTotalCred: () => number;
   getPerks: () => Record<PerkId, number>;
@@ -264,7 +268,7 @@ export class ParityModalController {
     grid.className = 'pm-grid';
     for (const id of Object.keys(CURBSIDE_MAPS) as CurbsideMapId[]) {
       const m = CURBSIDE_MAPS[id];
-      const active = id === this.ctx.currentMapId;
+      const active = !this.ctx.customDrive && id === this.ctx.currentMapId;
       const c = document.createElement('div');
       c.className = 'pm-card';
       c.innerHTML = `<div><h3>${active ? '📍 ' : '🌉 '}${m.name}</h3><p>${m.tagline}</p></div>`;
@@ -278,23 +282,11 @@ export class ParityModalController {
     }
     this.bodyEl.appendChild(grid);
 
-    // Custom Map JSON Importer (Player-created maps!)
     const box = document.createElement('div');
     box.className = 'pm-card';
-    box.style.marginTop = '12px';
-    box.innerHTML = `<h3>🛠 Custom Map Loader (MY MAPS)</h3><p>Load any Curbside-format custom map <code>.json</code> file created in the Map Editor (shared cash, perks &amp; weapons carry over!).</p>`;
-    const inp = document.createElement('input');
-    inp.type = 'file';
-    inp.accept = '.json,application/json';
-    inp.style.color = '#cbd5e1';
-    inp.onchange = async () => {
-      const file = inp.files?.[0];
-      if (!file) return;
-      const text = await file.text();
-      this.ctx.onImportCustomMap(text);
-    };
-    box.appendChild(inp);
-    this.bodyEl.appendChild(box);
+    box.style.marginBottom = '12px';
+    addRoadPanel(box, this.ctx.currentMap, this.ctx.onImportCustomMap);
+    this.bodyEl.prepend(box);
   }
 
   private renderShop(): void {
@@ -520,15 +512,8 @@ export class ParityModalController {
 
     const expCard = document.createElement('div');
     expCard.className = 'pm-card';
-    expCard.innerHTML = `<div><h3>💾 Export Save JSON</h3><p>Copy your cross-map shared wallet, CRED, perks &amp; story progress.</p></div>`;
-    const eb = document.createElement('button');
-    eb.className = 'pm-btn sec';
-    eb.textContent = 'Copy Save JSON';
-    eb.onclick = () => {
-      navigator.clipboard?.writeText(this.ctx.onExportSaveJson()).catch(() => {});
-      eb.textContent = 'Copied!';
-    };
-    expCard.appendChild(eb);
+    if (this.ctx.customDrive) expCard.textContent = 'Return to a campaign map to back up or restore progress.';
+    else addProfilePanel(expCard, this.ctx.onExportSaveJson, this.ctx.onRestoreSave);
     wrap.appendChild(expCard);
 
     this.bodyEl.appendChild(wrap);

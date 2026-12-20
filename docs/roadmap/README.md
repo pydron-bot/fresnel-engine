@@ -1,4 +1,6 @@
-# Fresnel 9.0 RC2 developer guide
+# Fresnel 9.0 RC3 developer guide
+
+[9.0 RC3 · Curbside After Hours](curbside.md)
 
 [9.0 RC2 · TETHER orbital deployment](tether.md)
 

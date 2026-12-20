@@ -1,4 +1,6 @@
-# Fresnel 9.0 release candidate 2
+# Fresnel 9.0 release candidate 3
+
+[9.0 RC3 · Curbside After Hours](curbside.md)
 
 [9.0 RC2 · TETHER orbital deployment](tether.md)
 

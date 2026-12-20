@@ -42,11 +42,15 @@ export function isRoadmapEnabled(search: string): boolean {
   return new URLSearchParams(search).get('roadmap') === '1';
 }
 
-/** Keep small or low-DPI screens at the normal tier scale. Only the opt-in weather demo uses this cap. */
+/** Use the same opt-in for the phone drawing buffer and the low-camera budget. */
+export function usesPhoneWeatherBudget(params: URLSearchParams): boolean {
+  return params.get('weatherQuality') !== 'full' &&
+    (params.get('roadmap') === '1' || params.get('bay') === '1' || params.get('afterhours') === '1');
+}
+
+/** Keep small or low-DPI screens at the normal tier scale. */
 export function weatherPixelRatioCaps(search: string) {
-  const params = new URLSearchParams(search);
-  if ((!isRoadmapEnabled(search) && params.get('bay') !== '1') || params.get('weatherQuality') === 'full') return undefined;
-  return { phone: 1.2 };
+  return usesPhoneWeatherBudget(new URLSearchParams(search)) ? { phone: 1.2 } : undefined;
 }
 
 export function parseRoadmapWeatherOptions(search: string): Required<RoadmapWeatherOptions> {

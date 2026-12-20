@@ -24,6 +24,7 @@ import { evalAgxGradeCpu, packAgxGradeUniforms, type AgxGradeTuning, type AgxGra
 import { worldLight } from '../../../src/kits/urban/index';
 import { NO_DEPTH } from '../../../src/webgpu/core/world';
 import { ubFbm, ubHash, type N } from './ubTsl';
+import { harbourSky } from '../afterHoursSky';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const { clamp, dot, exp, float, floor, max, mix, normalize, pow, positionLocal, sin, smoothstep, step, texture3D, uniform, vec2, vec3, vec4 } = TSL as any;
@@ -99,7 +100,7 @@ function gradeInverseLut(tuning: Partial<AgxGradeTuning>): THREE.Data3DTexture {
 }
 
 /** `grade`: the frame's grade (its tuning and the exposure uniform), for the raw sky on the handheld tiers. */
-export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; uniforms: AgxGradeUniforms } | null = null): IslandSky {
+export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; uniforms: AgxGradeUniforms } | null = null, harbour?: THREE.Texture): IslandSky {
   const lut = grade ? gradeInverseLut(grade.tuning) : null;
   const uRaw = uniform(0);
   const uHorizon = uniform(new THREE.Color(0xaec4dd));
@@ -138,6 +139,7 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
     cloudCol.assign(mix(cloudCol, vec3(0.55, 0.3, 0.45), low.mul(0.8)));
     cloudCol.assign(mix(cloudCol, vec3(1, 0.6, 0.3), low.mul(toward).mul(band).mul(1.2)));
     c.assign(mix(c, cloudCol, cloud.mul(0.8)));
+    if (harbour) c.assign(harbourSky(d, cloud, c, harbour));
     // Below the horizon: the fog colour (the sea's far edge).
     const sky = mix(uHorizon, c, smoothstep(-0.02, 0.01, d.y)).toVar();
     if (!lut || !grade) return vec4(sky, 1);
@@ -175,9 +177,9 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
 const NEVER_DRAWN = 30;
 
 /** The original's sky in `scene`, in place of `engineSkyDome` (the engine `GameSky`'s `atmosphere.skyMesh`). */
-export function createCurbsideSky(scene: THREE.Scene, engineSkyDome: THREE.Object3D, grade: { tuning: Partial<AgxGradeTuning>; uniforms: AgxGradeUniforms } | null = null): IslandSky {
+export function createCurbsideSky(scene: THREE.Scene, engineSkyDome: THREE.Object3D, grade: { tuning: Partial<AgxGradeTuning>; uniforms: AgxGradeUniforms } | null = null, harbour?: THREE.Texture): IslandSky {
   engineSkyDome.layers.set(NEVER_DRAWN);
-  const sky = createIslandSky(grade);
+  const sky = createIslandSky(grade, harbour);
   scene.add(sky.mesh);
   return sky;
 }

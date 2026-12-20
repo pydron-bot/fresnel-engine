@@ -1,0 +1,63 @@
+# Curbside · Standalone edition
+
+[Installable game](https://deeek.org/fresnel-engine/curbside/) · [Standard engine example](https://deeek.org/fresnel-engine/curbside-city/index.html) · [Chase camera](https://deeek.org/fresnel-engine/curbside/?play=1&view=chase) · [After Hours](https://deeek.org/fresnel-engine/curbside/?afterhours=1)
+
+The standalone edition uses the same game implementation as the engine example. The standalone build has its own [release number](../../examples/curbside-city/release.json), [version history](../../examples/curbside-city/CHANGELOG.md), manifest, icons and scoped offline cache. The engine example keeps the engine version, changelog, shared asset directories and hub navigation.
+
+## Install and play
+
+1. Open the installable game online. Keep the page open while the browser downloads about 30 MiB of models, maps, game code, effects and install assets. In developer tools, check that `document.documentElement.dataset.offline` reads `ready`.
+2. Use **Install** on the title screen when the browser offers it. On iPhone use **Share → Add to Home Screen**. Open the installed app once online. If the browser keeps separate storage for installed apps, transfer your campaign using the backup controls below.
+3. Close the app, enable airplane mode and reopen it. Try **Play**, switch worlds, then open **My Maps**. The **More at deeek.org** link opens another site and requires connectivity.
+
+Storage eviction or clearing site data requires another online visit. A complete update downloads in the background. Close all windows for that installation and reopen it to use the new version. Existing windows keep the old release during play. An incomplete download leaves any previous working installation active.
+
+## Edit roads and share maps
+
+Choose **My Maps** on the title screen, then **Edit this world** or **Import map**. The editor accepts Curbside map format 1 JSON up to 2 MB. The reader checks required fields, graph references, content and map limits. A rejected file shows a reason and leaves the current world intact.
+
+| Tool | Action |
+| --- | --- |
+| Move | Drag a junction. Keep at least 8 metres between junctions. |
+| Extend | Drag from a junction to open ground or another junction. New streets need 12 metres of length. |
+| Control | Tap a junction to cycle through stop, signal and clear. |
+| Spawn | Tap a road to place the player. The gold dot marks the start. |
+| Undo | Reverse up to 12 recent edits. |
+
+Name the map and choose one of three save slots before leaving the editor. Use **Download map** to keep a separate file or share it. **Test drive** starts a session using the edited map. Go to **Worlds** and choose a built-in map to leave the test drive. Test drives with the same source map ID share a sandbox profile. They do not overwrite the campaign.
+
+This is a road editor. Buildings, terrain and mission content remain in the map data. Moving a road does not move nearby lots, redraw their entrances or guarantee that a route is drivable. Check your layout with a test drive.
+
+## Transfer progress
+
+From the title choose **My Maps → Settings & Save**, or open **Story & Modes → Settings & Save** from pause. **Download save** exports the campaign profile, including the per-map story records, shared wallet, CRED, upgrades, After Hours records and legacy game settings. **Copy Save JSON** uses the browser clipboard when available. Map files are exported separately.
+
+To transfer, close other game tabs, open the destination installation, download its existing backup first and select **Restore backup**. Choose a Curbside profile JSON file and confirm replacement. A successful restore reloads the game. Restoring replaces that installation's campaign, including maps with no progress in the selected backup. The backup format is `curbside-profile` version 1. Arbitrary JSON and unrelated game saves are rejected. Keep downloaded files private if you do not want to share your progress.
+
+The standard example keeps its previous origin-local save keys. Standalone campaigns use the installation path as a prefix. A new standalone installation starts a separate campaign until you restore a backup.
+
+## Build and verify
+
+Use Node 24 and npm from the Fresnel checkout.
+
+```sh
+npm ci
+npm run build:curbside
+npm run test:curbside:offline
+npm run preview:curbside
+```
+
+Preview listens on port 4179 by default. Publish all of `dist-curbside/` at a site root or a trailing-slash directory. To include both standalone games in an existing showcase build, run `npm run build:games`. The equivalent Curbside-only command is `npm run build:curbside -- --outDir ../../dist-demo/curbside`. Run it after building the showcase, since the showcase build empties its output.
+
+Use HTTPS or loopback, redirect bare directories to their trailing slash, serve `sw.js` as JavaScript with revalidation enabled and `manifest.webmanifest` as `application/manifest+json`. Keep missing paths as 404 responses. The [shared build plugin](../../scripts/standalone-pwa.ts) fingerprints all shipped files and the [worker](../../examples/standalone/sw.template.js). A changed file rotates the cache even if the version stays the same. Use separate installation directories for Curbside and TETHER.
+
+The [Chromium check](../../scripts/curbside-offline.mjs) validates installation metadata, the cache inventory, root and nested scopes, versioned asset requests and offline driving with the HTTP cache cleared and server refusing file requests. It also downloads a campaign backup and verifies editing, undo, slot persistence and an isolated test drive offline. Set `CURBSIDE_DIST` to test another directory. Use `CURBSIDE_GPU=1` with a Vulkan-capable display for GPU-assisted Chromium. Physical iPhone performance and the OS-level home-screen flow still need device testing.
+
+## C1 comparison with Curbside 0.74.1
+
+The reference checkout was at `e86476b`. This audit compared runtime assets and player-facing entry points. It does not establish complete simulation equivalence.
+
+- All four original map JSON files match byte for byte, including their roads and story content. The map tests load City, Low Key, Northridge and Test Lake.
+- All 20 original game asset filenames are present. Eleven match the original files byte for byte. The [nine character replacements](../../ASSETS_CREDITS.md) use Fresnel rigs. The original install icons are included. The developer listening samples and social preview image are outside the gameplay bundle.
+- The existing port includes races, jobs, frenzies, chaos runs, taxi work, police, garage, progression, wallet, radio and crossing features. See [parity coverage](../../tests/curbsideParity.test.ts) and [workshop coverage](../../tests/curbsideWorkshop.test.ts).
+- C1 adds a working title install action, independent package and version history, road editing, validated file exchange, offline test drives and campaign transfer. The original editor's full scenery, content and graph diagnostics, debug probes and save cheats remain outside this edition.

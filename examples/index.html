@@ -125,6 +125,15 @@
         .rel-heads { flex-basis: 100%; }
         .rel-body { padding: 0 14px 14px 22px; }
       }
+      .game-pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:20px 0 32px}
+      .game-pair article {min-width:0;background:#101e30;border:1px solid #32445c;border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
+      .game-pair img {width:100%;aspect-ratio:16/9;object-fit:cover;display:block}
+      .game-pair h2 {margin:15px 18px 3px;font-size:21px}
+      .game-pair h2 small {color:#66dec5;font-size:13px;white-space:nowrap}
+      .game-pair p {color:#bfcede;line-height:1.5;margin:4px 18px 16px;font-size:15px;flex:1}
+      .game-pair .actions {margin:0 18px 18px;flex-wrap:wrap}
+      .game-pair .btn {white-space:normal;text-align:center}
+      @media(max-width:685px){.game-pair{grid-template-columns:1fr}.game-pair h2{font-size:19px}}
     </style>
   </head>
   <body>
@@ -133,6 +142,7 @@
         <h1>Fresnel Engine</h1>
         <span class="ver">v%VITE_APP_VERSION%</span>
         <a class="btn" style="margin-left:auto" href="https://github.com/pydron-bot/fresnel-engine/blob/main/docs/GUIDE.md" target="_blank" rel="noopener">📖 Developer Guide</a>
+        <a class="btn" href="#games">Play games</a>
         <a class="btn" href="#changelog">What’s new</a>
       </header>
       <section class="field" id="field-guide" aria-label="Interactive engine showcase">
@@ -161,9 +171,24 @@
         <a class="btn" href="./bay/index.html?benchmark=1">Compare performance</a>
         <a class="btn" href="./studio/index.html?sample=bay">Edit district</a>
       </div>
+      <section class="game-pair" id="games" aria-label="Games built with Fresnel">
+        <article>
+          <a href="./tethered/index.html?map=nightfall"><img loading="lazy" src="./hub/field/nightfall.jpg" alt="The relay lights up inside Nightfall Array" /></a>
+          <h2>TETHER <small>0.26.0</small></h2>
+          <p>Claim the rotating uplink in a five-on-five battle. Try Support’s double burst and check your flight log after the match.</p>
+          <div class="actions"><a class="btn primary" href="./tethered/index.html?map=nightfall">Play Relay Control</a><a class="btn" href="./tether/index.html">Offline edition</a></div>
+        </article>
+        <article>
+          <a href="./curbside-city/index.html?afterhours=1"><img loading="lazy" src="./hub/field/afterhours.jpg" alt="Curbside’s first gate on a neon-lit city street" /></a>
+          <h2>Curbside <small>0.75.0</small></h2>
+          <p>Drive three midnight radio runs through Glass Heights. Beat the clock, light up the speed cameras and race your best run.</p>
+          <div class="actions"><a class="btn primary" href="./curbside-city/index.html?afterhours=1">Play After Hours</a><a class="btn" href="./curbside/index.html">Offline edition</a></div>
+        </article>
+      </section>
       <section class="milestones" id="milestones" aria-labelledby="milestone-title">
         <h2 id="milestone-title">Engine milestones</h2>
         <ul>
+          <li><span>9.0 RC3</span><a href="./curbside-city/index.html?afterhours=1">After Hours</a><a href="./curbside/index.html">Offline edition</a></li>
           <li><span>9.0 RC2</span><a href="./tethered/index.html?map=nightfall">Relay Control</a><a href="./tether/index.html">Offline edition</a></li>
           <li><span>9.0 RC1</span><a href="./index.html#field-guide">Scene gallery</a></li>
           <li><span>8.23</span><a href="./bay/index.html?benchmark=dry">Dry road</a><a href="./bay/index.html?benchmark=wet">Wet road</a></li>
@@ -314,8 +339,8 @@
         </div>
         <div class="card">
           <div>
-            <div class="tag">Full 1:1 Parity · WebGPU (WebGL 2 fallback) · 4 Maps, 25 Vehicles, 31 Jobs &amp; 7 Radio Stations</div>
-            <h2>Curbside (Full 1:1 Port)</h2>
+            <div class="tag">WebGPU (WebGL 2 fallback) · 4 Maps, 25 Vehicles, 31 Jobs &amp; 7 Radio Stations</div>
+            <h2>Curbside · After Hours 0.75.0</h2>
             <p>All 4 Curbside maps (<b>The City</b>, <b>Low Key Island</b>, <b>Northridge Valley</b>, <b>Test Lake</b> + Custom Map loader), all 25 GLB vehicles, all 12 weapons, 31 Story/Night Shift/Island/Valley jobs, 15 Frenzies, 2:00 Chaos Run, Taxi &amp; Borrowed Blues duty, 13-item Safehouse Shop, Hot-Car Exports, 7 procedural radio stations (28 tracks), 1–5★ Police Search Circle &amp; Roadblocks, and Talk-To Townsfolk.</p>
           </div>
           <div class="actions">

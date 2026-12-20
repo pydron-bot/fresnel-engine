@@ -10,10 +10,10 @@
  *  - NORTHRIDGE VALLEY: Replaces concrete slab with dark pine forest floor + green town lawns +
  *    3D snow-capped Mountain Relief perimeter ridges + 3,000+ instanced valley conifers + pitched timber roofs!
  */
+import { CURBSIDE_VERSION, curbsideAssetUrl } from './curbsideRelease';
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
-  ENGINE_VERSION,
   type CollisionWorld,
   type QualityTier,
 } from '../../src/index';
@@ -197,8 +197,8 @@ export function enhanceCurbsideVisualParity(
   const islandLook = buildIslandLook(data, {
     districtAt: (x, z) => city.areaMap.lookup(x, z).style,
     tier,
-    assetBase: typeof window === 'undefined' ? undefined : new URL('../assets/curbside/', window.location.href).href,
-    assetQuery: `?v=${ENGINE_VERSION}`,
+    assetBase: typeof window === 'undefined' ? undefined : curbsideAssetUrl('curbside/'),
+    assetQuery: `?v=${CURBSIDE_VERSION}`,
     backend,
   });
   group.add(islandLook.group);

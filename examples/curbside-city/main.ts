@@ -29,7 +29,7 @@ import { endMapAssets, keepVersionedDownloads } from './pageAssets';
 
 const MIST_ID = 'crossing-mist';
 /** URL settings for one map only (a debug look-at, a fixed hour or weather): not carried to the next. */
-const PER_MAP_PARAMS = ['look', 'hour', 'rain'];
+const PER_MAP_PARAMS = ['look', 'hour', 'rain', 'afterhours'];
 
 const scope = new PageScope();
 // The menus' shared touch listeners, once for the page: bound inside a session, they'd go with it.
@@ -115,7 +115,9 @@ async function switchMap(to: string, how: 'crossing' | 'switch'): Promise<void> 
   mist?.classList.add('cover');
   for (const n of [...document.body.childNodes]) if (n !== canvas && n !== mist && !(n instanceof HTMLScriptElement)) n.remove();
   for (const n of pristine) document.body.insertBefore(n.cloneNode(true), canvas);
-  restoreAttrs(document.documentElement, pristineAttrs.html);
+  // The service worker outlives the scene. Preserve its most recent state across crossings.
+  const workerState = attrsOf(document.documentElement).filter(([key]) => key === 'data-offline' || key === 'data-update');
+  restoreAttrs(document.documentElement, [...pristineAttrs.html, ...workerState]);
   restoreAttrs(document.body, pristineAttrs.body);
   const u = new URL(location.href);
   u.searchParams.set('map', to);

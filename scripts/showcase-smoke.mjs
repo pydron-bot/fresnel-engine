@@ -37,6 +37,13 @@ try {
     if (process.env.ROADMAP_SHOTS)
       await page.screenshot({ path: process.env.ROADMAP_SHOTS + '/gallery-' + width + '.png' });
   }
+  const games = page.locator('#games article');
+  assert.equal(await games.count(), 2);
+  for (const cover of await games.locator('img').all()) {
+    await cover.scrollIntoViewIfNeeded();
+    await cover.evaluate((img) => img.decode());
+  }
+  await page.locator('#field-guide').scrollIntoViewIfNeeded();
   const opened = new Set();
   for (let i = 0; i < 7; i++) {
     const current = await href();

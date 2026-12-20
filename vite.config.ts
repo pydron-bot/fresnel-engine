@@ -15,7 +15,7 @@ export default defineConfig({
       order: 'pre',
       handler(html, ctx) {
         if (ctx.server && ctx.filename === resolve(__dirname, 'examples/index.html')) {
-          return html.replaceAll('./tether/index.html', './tethered/index.html');
+          return html.replaceAll('./tether/index.html', './tethered/index.html').replaceAll('./curbside/index.html', './curbside-city/index.html');
         }
         return ctx.filename === resolve(__dirname, 'examples/studio/index.html')
           ? readFileSync(resolve(__dirname, 'tools/editor/index.html'), 'utf8')

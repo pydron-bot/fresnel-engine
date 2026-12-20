@@ -15,12 +15,14 @@
  * lies, out of the budget). With every ragdoll busy, the oldest resting one is handed back to the clips; if none is
  * resting, the newcomer falls with the clip, as before.
  */
+import { CrowdImpact } from './crowdImpact';
 import * as THREE from 'three/webgpu';
 import {
   type CollisionWorld,
   type QualityTier,
 } from '../../src/index';
 import {
+  ARTICULATED_BODY as B,
   CharacterActor,
   RAGDOLL_ACTIVE_LIMIT,
   RAGDOLL_JOINTS,
@@ -105,6 +107,9 @@ export class PedRagdolls {
   /** Peak of {@link lastStepMs} since the last {@link resetPeak}. */
   peakStepMs = 0;
   private tier: QualityTier;
+  private impact?: CrowdImpact;
+  private contact?: Slot;
+  get articulated(){return this.contact?.ped??null}
   private slots: Slot[] = [];
   /** A scene of their own: the simulators' procedural mannequins are never drawn. */
   private readonly simScene = new THREE.Scene();
@@ -148,7 +153,7 @@ export class PedRagdolls {
   modeOf(ped: RagdollPed): string | null {
     const s = this.slots.find((sl) => sl.ped === ped);
     if (!s) return null;
-    return s.resting ? 'resting' : s.actor.activeRagdoll.config.mode;
+    return s.resting ? 'resting' : this.contact===s?'dms':s.actor.activeRagdoll.config.mode;
   }
 
   /** A new tier: its budget (and ragdoll count). Every pedestrian is handed back to the clips. */
@@ -196,6 +201,23 @@ export class PedRagdolls {
     const dz = ped.z - fromZ;
     const d = Math.hypot(dx, dz) || 1;
     const dir = this.tmp.set(dx / d, 0, dz / d);
+    if(this.contact===slot){
+      this.impact!.hit(dir.x,dir.z,push);
+      return true;
+    }
+    // Keep the player first and reserve only one close contact on higher tiers.
+    // Explosions and very fast impacts use the ballistic pool as before.
+    if(fresh&&!this.contact&&(this.tier==='high'||this.tier==='ultra')&&
+      (cause==='car'||cause==='melee')&&push>=2&&push<=12&&a.activeRagdoll.config.mode!=='simple'){
+      const target=model.cloneRig();
+      this.impact??=new CrowdImpact(this.heightAt);
+      if(target&&this.impact.begin(target,ped.x,ped.z,ped.yaw,dir.x,dir.z,push)){
+        this.contact=slot;
+        this.budget.acquire(ped,a.activeRagdoll,1);
+        model.followRig(target);
+        return true;
+      }
+    }
     if (cause === 'shot') {
       // A bullet: a light shove, and the struck shoulder (the side facing the shooter) whipped back.
       dir.y = 0.15;
@@ -233,6 +255,14 @@ export class PedRagdolls {
       if (dt <= 0) continue;
       s.age += dt;
       if (s.resting) continue;
+      if(this.contact===s){
+        this.impact!.step(dt,collision);
+        // The crowd owns the get-up clip. Stop the solver once the body settles.
+        const body=this.impact!.rig.bodies[B.PELVIS];
+        if(s.age>.7&&body.vel.lengthSq()<.04)s.quiet+=dt;else s.quiet=0;
+        if(s.quiet>.35||s.age>2.4){s.resting=true;this.budget.release(ped)}
+        continue;
+      }
       s.actor.update(dt, time, null, collision);
       const v = s.actor.activeRagdoll.getPelvisVelocity(this.tmp);
       if (s.age > REST_AFTER && v.length() < REST_SPEED) {
@@ -261,8 +291,10 @@ export class PedRagdolls {
     if (!ped) return;
     // Where the ragdoll came to lie, facing from its head to its hips (as the lying and getting-up clips do).
     const a = s.actor;
-    const pelvis = a.getJointPosition(RAGDOLL_JOINTS.PELVIS, this.tmp);
-    const head = a.getJointPosition(RAGDOLL_JOINTS.HEAD, this.tmp2);
+    const bodies=this.contact===s?this.impact?.rig.bodies:undefined;
+    if(this.contact===s)this.contact=undefined;
+    const pelvis = bodies?.[B.PELVIS].pos??a.getJointPosition(RAGDOLL_JOINTS.PELVIS, this.tmp);
+    const head = bodies?.[B.HEAD].pos??a.getJointPosition(RAGDOLL_JOINTS.HEAD, this.tmp2);
     if (ped.mode === 'down') {
       ped.x = pelvis.x;
       ped.z = pelvis.z;

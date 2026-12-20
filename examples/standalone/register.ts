@@ -31,7 +31,7 @@ async function enableOffline() {
     });
   } catch (error) {
     setOfflineState('unavailable');
-    console.warn('TETHER offline installation unavailable', error);
+    console.warn('Game offline installation unavailable', error);
   }
 }
 

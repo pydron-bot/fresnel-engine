@@ -1,5 +1,10 @@
 # Changelog
 
+## 9.0.0-rc.3
+
+### Curbside After Hours
+- Drive three dusk contracts and chase a replay of your best run. Try sport handling and adaptive phone weather, or install the standalone game.
+
 ## 9.0.0-rc.2
 
 ### TETHER orbital deployment

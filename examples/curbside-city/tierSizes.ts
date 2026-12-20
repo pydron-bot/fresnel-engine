@@ -24,3 +24,33 @@ export const LOAD_SIZES = {
 
 /** The sizes for tier `t`. */
 export const loadSizesOf = (t: QualityTier): (typeof LOAD_SIZES)['phone'] | (typeof LOAD_SIZES)['full'] => (t === 'phone' ? LOAD_SIZES.phone : LOAD_SIZES.full);
+
+const WEATHER_CHASE = { traffic: 90, props: 75, density: 0.22, reflections: 95 } as const;
+const WEATHER_CHASE_LIGHT = { traffic: 78, props: 62, density: 0.15, reflections: 70 } as const;
+
+/**
+ * Only render ranges and precipitation change. Simulation counts, collision,
+ * fog and wet grip remain independent of frame rate. The loop already smooths
+ * frame time. Require sustained pressure and a longer recovery before restoring
+ * distant detail so a single hitch or a borderline frame rate won't toggle it.
+ */
+export class PhoneWeatherBudget {
+  private elapsed = 0;
+  private light = false;
+  current: typeof WEATHER_CHASE | typeof WEATHER_CHASE_LIGHT | null = null;
+
+  update(lowPhoneView: boolean, dt: number, emaMs: number) {
+    if (!lowPhoneView) {
+      this.light = false;
+      this.elapsed = 0;
+      return (this.current = null);
+    }
+    const change = this.light ? emaMs < 18 : emaMs > 24;
+    this.elapsed = change ? this.elapsed + Math.max(0, Math.min(0.06, dt)) : 0;
+    if (this.elapsed >= (this.light ? 3 : 0.75)) {
+      this.light = !this.light;
+      this.elapsed = 0;
+    }
+    return (this.current = this.light ? WEATHER_CHASE_LIGHT : WEATHER_CHASE);
+  }
+}

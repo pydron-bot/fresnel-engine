@@ -4,6 +4,12 @@ Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.m
 
 [Current status of all 14 projects](docs/roadmap/release9.md#roadmap-status-by-project) · [Compiled API examples](tests/docs/release9.ts) · [Qualification steps](docs/roadmap/release9.md#reproduce-the-release-checks)
 
+## Curbside After Hours · 9.0.0-rc.3
+
+[After Hours](https://deeek.org/fresnel-engine/curbside-city/index.html?afterhours=1) · [Offline edition](https://deeek.org/fresnel-engine/curbside/index.html)
+
+Drive three dusk contracts and chase a replay of your best run. Try sport handling and adaptive phone weather, or install the standalone game. The regular launch keeps its standard driving model. Phone checks used a desktop browser and emulated viewports. [Guide](docs/roadmap/curbside.md)
+
 ## TETHER orbital deployment · 9.0.0-rc.2
 
 [Relay Control](https://deeek.org/fresnel-engine/tethered/index.html?map=nightfall) · [Offline edition](https://deeek.org/fresnel-engine/tether/index.html)

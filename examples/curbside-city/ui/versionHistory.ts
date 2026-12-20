@@ -4,6 +4,7 @@
  * Engine's `src/ui/` kit (`MenuNav`, `overlay`).
  */
 import './tokens.css';
+import { CURBSIDE_STANDALONE } from '../curbsideRelease';
 import './menu.css';
 import { MenuNav, overlay, type Panel } from '../../../src/index';
 import { FRONT_DOOR_ICONS } from './icons';
@@ -153,7 +154,9 @@ export class VersionHistory implements Panel {
       const loader =
         this.opts.loadReleases ??
         (async () => {
-          const mod = await import('../../../CHANGELOG.md?raw');
+          const mod = CURBSIDE_STANDALONE
+            ? await import('../CHANGELOG.md?raw')
+            : await import('../../../CHANGELOG.md?raw');
           return parseChangelogHeadings(mod.default);
         });
       const res = loader();

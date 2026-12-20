@@ -6,6 +6,7 @@
 import './tokens.css';
 import './menu.css';
 import './title.css';
+import { installOnTitle, offerInstall } from '../install';
 import { MenuNav, menuButton, onTap, textSetter, type NavItem, type Panel } from '../../../src/index';
 import { FRONT_DOOR_ICONS, type FrontDoorIconName } from './icons';
 import { NOOP_FRONT_DOOR_AUDIO, type FrontDoorAudio, type InputDevice } from './types';
@@ -248,13 +249,13 @@ export class TitleScreen implements Panel {
     });
 
     this.installBtn = menuButton('INSTALL', { iconSvg: FRONT_DOOR_ICONS.plusSquare, className: 'small title-install' });
-    this.installBtn.hidden = true;
+    this.cleanups.push(installOnTitle(this.installBtn));
     row.append(this.installBtn);
     this.nav.add({
       el: this.installBtn,
       activate: () => {
         audio.ui('click');
-        opts.onInstall?.();
+        (opts.onInstall ?? offerInstall)();
       },
     });
 
