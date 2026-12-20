@@ -57,6 +57,14 @@ try {
   assert.equal(first.governor.enabled, phone);
   await shot('tour');
   await page.tap('#menu');
+  const counter = page.locator('#frameMeter');
+  assert.ok(await counter.isHidden());
+  await page.locator('#fps').check();
+  await page.waitForFunction(() => window.__fresnel.stats().frameMeter?.fps > 0);
+  assert.match(await counter.textContent(), /FPS · CPU [0-9.]+ ms · GPU ([0-9.]+ ms|N\/A)/);
+  await page.locator('#fps').uncheck();
+  assert.ok(await counter.isHidden());
+  assert.equal((await state()).frameMeter, null);
   await page.locator('#adaptive').setChecked(!phone);
   await advance();
   assert.equal((await state()).governor.enabled, !phone);

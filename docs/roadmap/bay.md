@@ -4,6 +4,33 @@
 
 Bay brings rendering, simulation and authoring together in one district. The [roadmap lab](https://deeek.org/fresnel-engine/features/roadmap/index.html) still exposes individual systems for debugging. The [milestone log](../../ENGINE_ROADMAP_PROGRESS.md) tracks the 14 projects and their remaining work.
 
+## Live frame timing
+
+Open **Options → FPS and CPU/GPU time** or [start in the cockpit with the counter](https://deeek.org/fresnel-engine/bay/index.html?stop=cockpit&fps=1). The counter is off by default. The switch saves your preference locally when storage is available. Use `fps=1` or `fps=0` to override the preference on a link. The display refreshes roughly every half second.
+
+- **FPS** counts frames per second of wall time, including waits between frames.
+- **CPU** measures average main-thread milliseconds from the start of the animation callback through render submission. It includes simulation, scene updates and any synchronous waits during submission.
+- **GPU** measures average milliseconds for completed render-pass timestamp results. Results arrive asynchronously and can cover fewer frames. **N/A** means no valid result arrived in this window. Some browsers and devices do not expose timing queries. CPU and GPU work can overlap, so adding the numbers will not give the frame interval.
+
+The exported Bay capture includes `frameMeter` when a reading is available. To reuse the meter, create the game pipeline with `renderer: { trackTimestamp: true }` and keep its timer enabled for adaptive quality. The pipeline already polls the timer after rendering.
+
+```ts
+import { FrameMeter } from 'fresnel-engine/experimental';
+
+const meter = new FrameMeter();
+const timer = pipeline.gpuTimer;
+if (timer) timer.onSample = (ms) => meter.recordGpu(ms);
+
+function frame(dt: number) {
+  const start = performance.now();
+  updateWorld(dt);
+  pipeline.render(dt);
+  if (meter.record(start, performance.now())) console.log(meter.reading);
+}
+```
+
+On visibility changes call `meter.reset()` to exclude time spent in the background. When removing the display, detach the callback by setting `timer.onSample = null` and call `timer.setEnabled(false)` only when no other consumer needs timestamps.
+
 ## Try the milestones
 
 The [showcase](https://deeek.org/fresnel-engine/#milestones) links to each example. The [compiled TypeScript sample](../../tests/docs/milestones8.ts) shows how to combine exported features in your own project.

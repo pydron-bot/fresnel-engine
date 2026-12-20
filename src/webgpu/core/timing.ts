@@ -20,6 +20,27 @@ export class GpuTimer {
   /** Smoothed milliseconds for the whole frame (every pass, inside a section or not). */
   total = 0;
   private busy = false;
+  private generation = 0;
+  /** Raw render milliseconds for each completed resolve, before governor smoothing. */
+  onSample: ((ms: number) => void) | null = null;
+
+  /** Pause or resume timestamp recording between frames. Requires trackTimestamp at creation.
+   * Leave enabled while an adaptive governor is using these samples. */
+  setEnabled(enabled: boolean): void {
+    const backend = this.renderer.backend as unknown as Backend;
+    if (!this.supported || backend.trackTimestamp === enabled) return;
+    backend.trackTimestamp = enabled;
+    this.generation++;
+    this.total = 0;
+    this.pending.clear();
+    this.ms.clear();
+    this.before.clear();
+    this.label = null;
+  }
+
+  get enabled(): boolean {
+    return this.supported && !!(this.renderer.backend as unknown as Backend).trackTimestamp;
+  }
   private label: string | null = null;
   /** Called after each resolve with every timed pass's GPU milliseconds, by timestamp id (diagnostics.ts). */
   onTimes: ((times: Map<string, number>) => void) | null = null;
@@ -40,13 +61,13 @@ export class GpuTimer {
 
   begin(label: string): void {
     this.label = label;
-    if (!this.supported) return;
+    if (!this.enabled) return;
     this.before = new Set(this.pool()?.queryOffsets.keys() ?? []);
   }
 
   end(): void {
     const pool = this.pool();
-    if (!this.supported || !this.label || !pool) { this.label = null; return; }
+    if (!this.enabled || !this.label || !pool) { this.label = null; return; }
     let ids = this.pending.get(this.label);
     if (!ids) this.pending.set(this.label, ids = []);
     for (const uid of pool.queryOffsets.keys()) if (!this.before.has(uid)) ids.push(uid);
@@ -55,15 +76,17 @@ export class GpuTimer {
 
   /** Call once a frame, after rendering: folds in the frames whose queries have finished. */
   poll(): void {
-    if (!this.supported || this.busy) return;
+    if (!this.enabled || this.busy) return;
+    const generation = this.generation;
     this.busy = true;
     // This resolve covers the passes recorded so far, so it takes the section lists as they stand.
     const sections = this.pending;
     this.pending = new Map();
     this.renderer.resolveTimestampsAsync(THREE.TimestampQuery.RENDER).then((ms) => {
       this.busy = false;
-      if (typeof ms !== 'number' || !isFinite(ms) || ms <= 0) return;
+      if (generation !== this.generation || typeof ms !== 'number' || !isFinite(ms) || ms <= 0) return;
       this.total = this.total ? this.total * 0.9 + ms * 0.1 : ms;
+      this.onSample?.(ms);
       const times = this.pool()?.timestamps;
       if (!times) return;
       this.onTimes?.(times);

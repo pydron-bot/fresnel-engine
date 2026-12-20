@@ -14,6 +14,7 @@ import { createCoast } from './coast';
 import * as T from 'three/webgpu';
 import { GamePipeline, tierFromUrlOrDevice } from '../../src/webgpu/game/gamePipeline';
 import { collisionScene } from '../../src/experimental/hierarchy';
+import { FrameMeter } from '../../src/experimental/frameMeter';
 import { ScopeCapture } from '../../src/experimental/capture';
 import { ENGINE_VERSION } from '../../src/version';
 import { district, onLand } from './district';
@@ -59,6 +60,7 @@ async function launch() {
       : tier === 'phone' || tier === 'low');
   const pipeline = await GamePipeline.create(scene, camera, {
     tier,
+    renderer: { trackTimestamp: true },
     governor: { enabled: adaptive, targetMs: 18, lowWatermark: 0.96, minScale: 0.52 },
     container: el('view'),
     settings: { lens: false, grade: 'vivid', dofFstop: 5.6 },
@@ -67,10 +69,44 @@ async function launch() {
   });
   const phone = ['phone', 'low'].includes(pipeline.tier);
   const canvas = pipeline.renderer.domElement;
+  const meter = new FrameMeter();
+  const overlay = el('frameMeter'),
+    preview = el('meterPreview'),
+    counter = input('fps');
+  const key = 'bay:fps:1';
+  let showMeter = false;
+  try {
+    showMeter = localStorage.getItem(key) === '1';
+  } catch {
+    /* Storage can be unavailable. */
+  }
+  if (params.has('fps')) showMeter = params.get('fps') === '1';
+  function refreshMeter() {
+    meter.reset();
+    counter.checked = showMeter;
+    overlay.hidden = preview.hidden = !showMeter;
+    overlay.textContent = preview.textContent = showMeter ? 'Measuring…' : '';
+    if (pipeline.gpuTimer) {
+      pipeline.gpuTimer.setEnabled(showMeter || pipeline.governor.enabled);
+      pipeline.gpuTimer.onSample = showMeter ? (ms) => meter.recordGpu(ms) : null;
+    }
+  }
+  refreshMeter();
+  counter.onchange = () => {
+    showMeter = counter.checked;
+    params.delete('fps');
+    try {
+      localStorage.setItem(key, showMeter ? '1' : '0');
+    } catch {
+      /* The switch still works for this visit. */
+    }
+    refreshMeter();
+  };
   input('adaptive').checked = adaptive;
   input('adaptive').onchange = () => {
     const active = input('adaptive').checked;
     pipeline.governor.enabled = active;
+    refreshMeter();
     pipeline.governor.reset();
     pipeline.resize();
     params.set('governor', active ? '1' : '0');
@@ -501,6 +537,7 @@ async function launch() {
   function stats() {
     return {
       comparison: completed,
+      frameMeter: meter.reading,
       wetGround: harbour.detailed,
       version: ENGINE_VERSION,
       peers: room.count,
@@ -782,6 +819,7 @@ async function launch() {
   }
   document.addEventListener('visibilitychange', () => {
     last = 0;
+    meter.reset();
     control.release();
   });
   pipeline.renderer.setAnimationLoop(() => {
@@ -823,6 +861,12 @@ async function launch() {
     }
     environment(options.open ? 0 : dt);
     pipeline.render(dt, direction);
+    if (showMeter && !document.hidden && meter.record(now, performance.now())) {
+      const { fps, cpuMs, gpuMs } = meter.reading!;
+      const gpu = gpuMs === null ? 'N/A' : gpuMs.toFixed(1) + ' ms';
+      overlay.textContent = preview.textContent =
+        Math.round(fps) + ' FPS · CPU ' + cpuMs.toFixed(1) + ' ms · GPU ' + gpu;
+    }
     frames++;
     if (comparing) {
       if (frames === 1) message('Preparing comparison…', 0);

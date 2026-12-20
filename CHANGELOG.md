@@ -1,5 +1,11 @@
 # Changelog
 
+## 8.13.1
+
+### Live performance counter
+- Open Options in Fresnel Bay and enable FPS and CPU/GPU time. The counter remembers your choice and stays clear of touch controls.
+- Read frame rate and main-thread work twice a second. GPU time uses completed render queries when available. A missing reading shows N/A.
+
 ## 8.13.0
 
 ### Inside the coupé and beyond the quay

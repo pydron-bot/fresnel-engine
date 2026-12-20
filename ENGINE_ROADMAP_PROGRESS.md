@@ -2,6 +2,10 @@
 
 Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.md) · [Editor instructions](tools/editor/README.md)
 
+## Frame timing · 8.13.1
+
+[Drive with the counter enabled](https://deeek.org/fresnel-engine/bay/index.html?stop=cockpit&fps=1). The [frame meter](docs/roadmap/bay.md#live-frame-timing) averages CPU work over completed frame intervals and GPU time over available render samples. The switch works independently of adaptive quality.
+
 ## Light and landscape · 8.13.0
 
 [Cockpit](https://deeek.org/fresnel-engine/bay/index.html?stop=cockpit) · [Changing light](https://deeek.org/fresnel-engine/bay/index.html?stop=gloss) · [Façades](https://deeek.org/fresnel-engine/bay/index.html?stop=facades) · [Grove](https://deeek.org/fresnel-engine/bay/index.html?stop=grove) · [Sundown](https://deeek.org/fresnel-engine/bay/index.html?stop=sundown)

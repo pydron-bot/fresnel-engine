@@ -361,3 +361,34 @@ body[data-cockpit] :is(#walk, #camera) {
   header {gap: 7px;}
   #menu {padding: 0 10px;}
 }
+
+#frameMeter, #meterPreview {
+  font: 600 12px/1.4 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: #ecfbfc;
+}
+#frameMeter {
+  position: fixed;
+  top: calc(max(14px, env(safe-area-inset-top)) + 52px);
+  left: var(--left);
+  border: var(--edge);
+  background: var(--glass);
+  padding: 5px 10px;
+  border-radius: 9px;
+  pointer-events: none;
+  white-space: nowrap;
+}
+#frameMeter:not([hidden]) ~ #notice {
+  top: calc(max(14px, env(safe-area-inset-top)) + 88px);
+}
+@media (min-width: 820px) {
+  #frameMeter {
+    left: 55%;
+    transform: translateX(-50%);
+    top: max(20px, env(safe-area-inset-top));
+  }
+  #frameMeter:not([hidden]) ~ #notice { top: max(65px, 12%); }
+}
+@media (max-width: 359px) {
+  #frameMeter { font-size: 11px; padding: 5px 7px; }
+}

@@ -15,6 +15,7 @@
       <div><strong>Fresnel Bay</strong><small id="location">NORTH QUAY</small></div>
       <button id="menu" aria-haspopup="dialog">Options ☰</button>
     </header>
+    <div id="frameMeter" hidden aria-label="Frame rate and processing times"></div>
     <div id="notice" role="status">Preparing the waterfront…</div>
     <nav aria-label="Travel">
       <button id="tour" aria-pressed="true">Tour</button>
@@ -38,6 +39,8 @@
     <dialog>
       <form method="dialog"><b>Fresnel Bay</b><button aria-label="Close">✕</button></form>
       <p id="info">Engine %VITE_APP_VERSION%</p>
+      <label>FPS and CPU/GPU time<input type="checkbox" id="fps" /></label>
+      <output id="meterPreview" hidden aria-live="off"></output>
       <label
         >Graphics<select id="tier">
           <option value="phone">Phone</option>
