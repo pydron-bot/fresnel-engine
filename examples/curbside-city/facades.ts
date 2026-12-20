@@ -1,6 +1,8 @@
 import * as T from 'three/webgpu';
 import { shopWindows, windowStyle } from './shopWindows';
 import type { PlanBuilding } from './cityPlan';
+import { bayDamage, breached } from './facadeDamage';
+export { breached } from './facadeDamage';
 import type { Breach } from '../../src/world/breaches';
 
 const styles = [
@@ -67,17 +69,6 @@ export function frontage(b: PlanBuilding): Bay[] {
   return bays;
 }
 
-/** Omit bays that would bridge an open crater. Reinstated when damage is reset or recycled. */
-export function breached(b: Bay, slots: readonly (Breach | null)[]) {
-  return slots.some(
-    (hit) =>
-      hit &&
-      Math.abs(hit.x - b.x) < hit.radius + b.w / 2 &&
-      Math.abs(hit.z - b.z) < hit.radius + b.w / 2 &&
-      Math.abs(Math.sin(b.yaw) * (hit.x - b.x) + Math.cos(b.yaw) * (hit.z - b.z)) < 0.2,
-  );
-}
-
 function lettering([word, color]: (typeof styles)[number]) {
   const c = document.createElement('canvas');
   c.width = 128;
@@ -101,6 +92,12 @@ function lettering([word, color]: (typeof styles)[number]) {
 }
 
 export class StreetFronts {
+  private hits = new Map<Bay, ReturnType<typeof bayDamage>>();
+  private stamp = 0;
+  private loose: { b: Bay; idx: number; y: number; age: number }[] = [];
+  private standing: number[] = [];
+  private tilt = new T.Matrix4();
+  private released = 0;
   private windows?: ReturnType<typeof shopWindows>;
   private cells = new Map<string, Bay[]>();
   private batches: T.InstancedMesh[] = [];
@@ -159,7 +156,7 @@ export class StreetFronts {
     let distance = Infinity;
     for (const list of this.cells.values())
       for (const b of list) {
-        if (b.counter || b.room !== room) continue;
+        if (room === -1 ? !b.balcony || b.sign < 0 || b.h > 16 : b.counter || b.room !== room) continue;
         const d = (b.x - p.x) ** 2 + (b.z - p.z) ** 2;
         if (d < distance) {
           nearest = b;
@@ -168,10 +165,85 @@ export class StreetFronts {
       }
     return nearest;
   }
+  get damage() {
+    return { breached: this.hits.size, falling: this.loose.length, detached: this.released };
+  }
+
+  private resolveDamage(slots: readonly (Breach | null)[], p: T.Vector3, small: boolean, serial: number) {
+    const prior = this.hits;
+    this.hits = new Map();
+    if (!serial) {
+      this.loose.length = this.released = 0;
+      return;
+    }
+    // Search the cell containing each live scar and its neighbours, independent of camera movement.
+    for (const hit of slots) {
+      if (!hit) continue;
+      const x = Math.floor(hit.x / cell),
+        z = Math.floor(hit.z / cell);
+      for (let i = x - 1; i <= x + 1; i++)
+        for (let j = z - 1; j <= z + 1; j++) {
+          const list = this.cells.get(i + ',' + j);
+          if (!list) continue;
+          for (const b of list) {
+            if (this.hits.has(b) || !breached(b, [hit])) continue;
+            const damage = bayDamage(b, slots);
+            this.hits.set(b, damage);
+            if (Math.hypot(p.x - b.x, p.z - b.z) > (small ? 58 : 100)) continue;
+            const old = prior.get(b);
+            const release = (idx: number, y: number) => {
+              if (this.loose.length >= (small ? 6 : 16)) return;
+              this.loose.push({ b, idx, y, age: 0 });
+              this.released++;
+            };
+            if (b.balcony && damage.balcony && !old?.balcony) release(1, 3.48);
+            if (b.sign >= 0 && damage.sign && !old?.sign) release(3, 3.85);
+            if (b.h >= 4.3 && damage.cornice && !old?.cornice) release(2, b.h - 0.73);
+          }
+        }
+    }
+    this.loose = this.loose.filter(({ b }) => this.hits.has(b));
+  }
+
+  // Append airborne pieces to the existing material batches. Only those batches change between cell updates.
+  private animate(dt: number) {
+    if (!this.loose.length) return;
+    for (let i = 1; i <= 3; i++) this.batches[i].count = this.standing[i];
+    for (let i = this.loose.length - 1; i >= 0; i--) {
+      const piece = this.loose[i];
+      const { b, idx, y } = piece;
+      const m = this.batches[idx];
+      const t = (piece.age += dt);
+      const impact = Math.sqrt(y / 4.905);
+      const rest = Math.max(0, t - impact);
+      if (rest > 1.25) {
+        this.loose.splice(i, 1);
+        continue;
+      }
+      if (m.count >= m.instanceMatrix.count) continue;
+      const shrink = Math.min(1, (1.25 - rest) * 2.5);
+      const out = 0.12 + (1.55 + idx * 0.38) * Math.min(t, impact) + Math.min(rest, 0.32);
+      const height = Math.max(0, y - 4.905 * t * t) + Math.max(0, rest * (1.26 - 4.905 * rest));
+      const turn = (Math.min(1, t / impact) * Math.PI) / 2;
+      this.matrix.makeRotationY(b.yaw).multiply(this.tilt.makeRotationX(turn));
+      this.matrix.scale(this.scale.set(idx === 3 ? 1 : b.w / 5.5, 1, 1).multiplyScalar(shrink));
+      this.matrix.setPosition(
+        b.x + Math.sin(b.yaw) * out,
+        height + 0.08 + Math.sin(turn) * shrink * (idx === 3 ? 1.68 : idx === 1 ? 1.14 : 0.6),
+        b.z + Math.cos(b.yaw) * out,
+      );
+      m.setColorAt(m.count, finishes[b.finish]);
+      m.setMatrixAt(m.count++, this.matrix);
+      m.instanceMatrix.needsUpdate = true;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+    }
+    for (let i = 1; i <= 3; i++) this.batches[i].visible = this.batches[i].count > 0;
+  }
+
   get counts() {
     return this.batches.map((m) => m.count);
   }
-  update(p: T.Vector3, night: number, small: boolean, slots: readonly (Breach | null)[]) {
+  update(p: T.Vector3, night: number, small: boolean, slots: readonly (Breach | null)[], dt = 0) {
     if (!this.batches.length) return;
     for (const sign of this.signs) sign.color.setScalar(1.25 + night * 1.6);
     if (this.windows) this.windows.night.value = night;
@@ -181,7 +253,11 @@ export class StreetFronts {
     let serial = 0;
     for (const hit of slots) if (hit) serial = Math.max(serial, hit.serial);
     const key = [x, z, high, small, serial].join('/');
-    if (key === this.key) return;
+    if (key === this.key) return this.animate(dt);
+    if (serial !== this.stamp) {
+      this.resolveDamage(slots, p, small, serial);
+      this.stamp = serial;
+    }
     this.key = key;
     const radius = small ? 58 : 100,
       near: Bay[] = [];
@@ -194,12 +270,7 @@ export class StreetFronts {
             const dx = x - b.x,
               dz = z - b.z;
             b.distance = dx * dx + dz * dz;
-            if (
-              b.distance > radius * radius ||
-              dx * Math.sin(b.yaw) + dz * Math.cos(b.yaw) < -5 ||
-              (serial && breached(b, slots))
-            )
-              continue;
+            if (b.distance > radius * radius || dx * Math.sin(b.yaw) + dz * Math.cos(b.yaw) < -5) continue;
             near.push(b);
           }
         }
@@ -218,19 +289,22 @@ export class StreetFronts {
     };
     for (const b of near.slice(0, small ? 64 : 192)) {
       const width = b.w / 5.5;
-      put(b.counter ? 4 : 0, b, 0.025, width);
-      if (!b.counter && this.windows) {
+      const damage = this.hits.get(b);
+      if (!damage) put(b.counter ? 4 : 0, b, 0.025, width);
+      if (!damage && !b.counter && this.windows) {
         const idx = parts.length + styles.length;
         this.windows.set(this.batches[idx].count, b.room);
         put(idx, b, 0.025, width);
       }
-      if (b.balcony) put(1, b, 3.48, width);
-      if (b.h >= 4.3) put(2, b, b.h - 0.73, width);
-      if (b.sign >= 0) {
+      if (b.balcony && !damage?.balcony) put(1, b, 3.48, width);
+      if (b.h >= 4.3 && !damage?.cornice) put(2, b, b.h - 0.73, width);
+      if (b.sign >= 0 && !damage?.sign) {
         put(3, b, 3.85);
         for (const side of [-1, 1]) put(parts.length + b.sign, b, 5.58, 1, 1.005, side);
       }
     }
+    this.standing = this.counts;
+    this.animate(dt);
     this.windows?.flush();
     for (const m of this.batches) {
       m.visible = m.count > 0;
@@ -249,6 +323,8 @@ export class StreetFronts {
     for (const material of new Set(this.batches.flatMap((m) => m.material))) material.dispose();
     for (const m of this.signs) m.map?.dispose();
     this.batches = [];
+    this.hits.clear();
+    this.loose.length = 0;
     this.cells.clear();
   }
 }

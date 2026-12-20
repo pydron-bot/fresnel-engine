@@ -361,3 +361,44 @@ describe('distance LODs', () => {
     batch.dispose();
   });
 });
+
+describe('Curbside player standing still after a blast', () => {
+  it.each(['stand', 'interrupted stand', 'respawn'])('plants both feet and can aim after %s', async (cause) => {
+    const { scene, animations } = await loadGlb('player');
+    keepHumanoidLod(scene, 0);
+    mergeRigidParts(scene);
+    const actor = new CharacterActor(new THREE.Scene(), () => 0, new THREE.Vector3());
+    actor.attachSkinnedModel(scene, animations);
+    const ctrl = { moveX: 0, moveY: 0, cameraYaw: Math.PI, sprint: false, jump: false };
+    let frame = 0;
+    const advance = (frames: number) => {
+      for (let i = 0; i < frames; i++) {
+        actor.update(1 / 60, frame++ / 60, ctrl);
+        actor.setAimClip(actor.ragdoll ? null : 'aim');
+      }
+    };
+    const knock = () => {
+      actor.triggerRagdoll(new THREE.Vector3(0, 0.3, 1), 9);
+      advance(120);
+      actor.standUp();
+    };
+    advance(100);
+    knock();
+    if (cause !== 'stand') {
+      advance(12);
+      if (cause === 'respawn') actor.resetPose();
+      else knock();
+    }
+    // Idle leg tracks stay constant while the upper-body clip keeps playing.
+    // A step forward would animate the legs and mask a stale recovery pose.
+    advance(120);
+    const w = (b: string) => scene.getObjectByName(b)!.getWorldPosition(new THREE.Vector3());
+    for (const side of ['L', 'R']) {
+      const foot = w('foot' + side);
+      expect(foot.y).toBeCloseTo(0.08, 1);
+      expect(Math.abs(foot.z - actor.position.z)).toBeLessThan(0.1);
+      expect(angleAt(w('thigh' + side), w('shin' + side), foot)).toBeGreaterThan(165);
+    }
+    expect(w('handR').z - w('upperArmR').z).toBeGreaterThan(0.35);
+  });
+});

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { Mesh } from 'three/webgpu';
 import { breached, frontage } from '../examples/curbside-city/facades';
+import { bayDamage } from '../examples/curbside-city/facadeDamage';
 import type { PlanBuilding } from '../examples/curbside-city/cityPlan';
 import type { Breach } from '../src/world/breaches';
 
@@ -37,6 +38,20 @@ describe('Street Detail', () => {
     const hit = { x: bays[1].x, z: bays[1].z, radius: 1.5 } as Breach;
     expect(bays.filter((b) => breached(b, [null, hit]))).toEqual([bays[1]]);
     expect(breached(bays[1], [null])).toBe(false);
+  });
+  it('holds the sign on either post, drops the balcony on one hit, and heals recycled slots', () => {
+    const b = frontage(lot)[1];
+    const left = { x: b.x + 1.45, z: b.z, nx: 0, nz: -1, radius: 0.75 } as Breach;
+    const right = { ...left, x: b.x - 1.45 };
+    const intact = { balcony: false, sign: false, cornice: false };
+    const fallen = { balcony: true, sign: true, cornice: true };
+    expect(bayDamage(b, [left])).toEqual({ ...intact, balcony: true });
+    expect(bayDamage(b, [right, left])).toEqual(fallen);
+    expect(bayDamage(b, [left, left])).toEqual({ ...intact, balcony: true });
+    expect(bayDamage(b, [{ ...left, x: b.x, radius: 1.8 }])).toEqual(fallen);
+    expect(bayDamage(b, [{ ...left, nz: 1 }])).toEqual(intact);
+    expect(bayDamage(b, [null])).toEqual(intact);
+    expect(breached(b, [{ ...left, nz: 1 }])).toBe(false);
   });
   it('ships one vertex-coloured mesh per module within the mobile budget', async () => {
     const bytes = readFileSync('examples/public/assets/curbside/facades.glb');

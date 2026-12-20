@@ -51,6 +51,8 @@ try {
       hour +
       '&backend=' +
       (webgl ? 'webgl' : 'webgpu') +
+      (process.argv.includes('--collapse') ? '&collapse=1' : '') +
+      (process.argv.includes('--park') ? '&park=1' : '') +
       (gust ? '&breeze=gust' : '') +
       (battery ? '&pace=battery' : '') +
       (rain ? '&rain=1' : '') +
@@ -75,7 +77,7 @@ try {
   assert.equal(data.pacing.frameCap, battery ? 30 : 0);
   assert(data.pacing.active);
   assert.equal(models.size, 4);
-  assert.equal(tiles.size, 5);
+  assert.equal(tiles.size, 7);
   assert([...tiles].some((path) => path.endsWith('/shops-512.webp')));
   assert([...tiles].every((path) => path.endsWith('-512.webp')));
   assert.equal(data.detail.materialSize, 512);
@@ -93,6 +95,23 @@ try {
   assert(bays > 0 && bays <= 64);
   assert(data.stats.draws > 0 && data.stats.triangles > 0);
   await shot('start');
+  if (process.argv.includes('--park')) {
+    const plants = await page.evaluate(() => window.curbsideDemo.scene.getObjectByName('park-flowers')?.visible);
+    assert(plants, 'Raised flower bed should be visible during the park shot');
+    await page.waitForTimeout(450);
+    await shot('garden');
+    await page.waitForFunction(() => !window.curbsideDemo.scene.getObjectByName('park-flowers')?.visible);
+  }
+  if (process.argv.includes('--collapse')) {
+    await page.waitForFunction(() => window.curbsideDemo.detail.damage.detached >= 2, undefined, { timeout: 25000 });
+    await shot('collapse');
+    const damage = await page.evaluate(() => window.curbsideDemo.detail.damage);
+    console.log('Broken supports', damage);
+    assert(damage.breached > 0 && damage.falling <= 6);
+    await page.waitForFunction(() => !window.curbsideDemo.detail.damage.falling);
+    await shot('settled');
+    await page.waitForFunction(() => window.curbsideDemo.camera.position.distanceTo(window.curbsideDemo.car.position) < 14);
+  }
   const impact = await page.evaluate(() => {
     const f = window.curbsideDemo;
     return [f.previewImpact(), f.detail.fragments];

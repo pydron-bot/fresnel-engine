@@ -1,5 +1,10 @@
 # Changelog
 
+## 9.0.0-rc.18
+
+### Park gardens and breakable storefronts
+- Curbside 0.84.0 adds planted flower beds, textured lawns and mulch, and visibly falling shop signs, balconies and trim. It also fixes folded legs after knockdowns, solid utility poles on Low Key, phone HUD overlaps and the three-cooler route in Shore Leave.
+
 ## 9.0.0-rc.17
 
 ### Street windows

@@ -4,6 +4,10 @@ Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.m
 
 [Current status of all 14 projects](docs/roadmap/release9.md#roadmap-status-by-project) · [Compiled API examples](tests/docs/release9.ts) · [Qualification steps](docs/roadmap/release9.md#reproduce-the-release-checks)
 
+## Park gardens and breakable storefronts · 9.0.0-rc.18 · 0.84.0
+
+Curbside 0.84.0 adds planted flower beds, textured lawns and mulch, and visibly falling shop signs, balconies and trim. It also fixes folded legs after knockdowns, solid utility poles on Low Key, phone HUD overlaps and the three-cooler route in Shore Leave. See the [developer notes](docs/roadmap/curbside.md).
+
 ## Street windows · 9.0.0-rc.17 · 0.83.0
 
 Curbside 0.83.0 adds four district-weighted shop interiors with view-dependent depth and night lighting, rebuilt Blender arcades and a single instanced window draw. See the [developer notes](docs/roadmap/curbside.md).

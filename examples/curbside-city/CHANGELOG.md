@@ -1,5 +1,9 @@
 # Curbside
 
+## [0.84.0] - 2026-12-20
+
+- This update adds planted flower beds, textured lawns and mulch, and visibly falling shop signs, balconies and trim. It also fixes folded legs after knockdowns, solid utility poles on Low Key, phone HUD overlaps and the three-cooler route in Shore Leave.
+
 ## [0.83.0] - 2026-12-20
 
 - This update adds four district-weighted shop interiors with view-dependent depth and night lighting, rebuilt Blender arcades and a single instanced window draw.

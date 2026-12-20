@@ -2,7 +2,12 @@ import { readFileSync } from 'node:fs';
 import { describe, it, expect, vi } from 'vitest';
 import * as T from 'three/webgpu';
 import { CarPartMaterial } from '../src/assets/carShading';
-import { loadStreetTiles, surfaces, applyStreetMaterials } from '../examples/curbside-city/streetMaterials';
+import {
+  loadStreetTiles,
+  parkSurfaces,
+  surfaces,
+  applyStreetMaterials,
+} from '../examples/curbside-city/streetMaterials';
 import { compileNodeMaterial } from './fixtures/nodeShaders';
 
 describe('Street Detail finishes', () => {
@@ -20,6 +25,22 @@ describe('Street Detail finishes', () => {
         total += data.byteLength;
       }
       expect(total).toBeLessThan((side === 512 ? 300 : 1024) * 1024);
+    }
+  });
+
+  it('keeps the park pair within a separate transfer budget on both tiers', () => {
+    const dir = 'examples/public/assets/curbside/materials/';
+    const { files } = JSON.parse(readFileSync(dir + 'manifest.json', 'utf8'));
+    for (const side of [512, 1024]) {
+      let total = 0;
+      for (const name of parkSurfaces) {
+        const key = name + '-' + side + '.webp';
+        const data = readFileSync(dir + key);
+        expect(data.toString('ascii', 8, 12)).toBe('WEBP');
+        expect(files[key].bytes).toBe(data.byteLength);
+        total += data.byteLength;
+      }
+      expect(total).toBeLessThan((side === 512 ? 150 : 640) * 1024);
     }
   });
 

@@ -42,7 +42,7 @@ try {
     if (result.status !== 0) throw Error('Blender failed on ' + key);
     if (key === 'materials') {
       files.push('materials/manifest.json');
-      for (const name of ['asphalt', 'concrete', 'brick', 'metal'])
+      for (const name of ['asphalt', 'concrete', 'brick', 'metal', 'grass', 'soil'])
         for (const side of [512, 1024]) files.push('materials/' + name + '-' + side + '.webp');
     } else if (key === 'shops') {
       files.push('materials/shops-512.webp', 'materials/shops-1024.webp');

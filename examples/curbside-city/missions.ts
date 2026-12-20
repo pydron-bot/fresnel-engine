@@ -14,6 +14,7 @@ export interface MapJobStep {
     | 'enter' | 'loseHeat' | 'mayhem' | 'knockOutAll' | 'pickup' | 'deliver'
     | 'destroy' | 'goto' | 'survive' | 'collect' | 'race' | 'knockOut';
   text?: string;
+  points?: [number, number][];
   at?: string | [number, number];
   x?: number;
   z?: number;
@@ -79,6 +80,7 @@ export interface ActiveMissionSnapshot {
   job: MapJobDef;
   stepIdx: number;
   stepText: string;
+  goalText: string;
   targetPos: { x: number; z: number } | null;
   progress: number;
   goal: number;
@@ -113,6 +115,7 @@ export class MissionEngine {
   stepProgress = 0;
   stepTimer = 0;
   readonly passedIds: Set<string>;
+  private pending: [number, number][] = [];
   private readonly content: MapContent;
   private readonly fallbackPos: { x: number; z: number };
 
@@ -140,17 +143,22 @@ export class MissionEngine {
 
   startJob(job: MapJobDef): ActiveMissionSnapshot {
     this.activeJob = job;
-    this.stepIdx = 0;
-    this.stepProgress = 0;
-    this.stepTimer = 0;
+    this.beginStep(0);
     return this.getSnapshot()!;
   }
 
   cancel(): void {
     this.activeJob = null;
-    this.stepIdx = 0;
+    this.beginStep(0);
+  }
+
+  private beginStep(index: number): void {
+    this.stepIdx = index;
     this.stepProgress = 0;
     this.stepTimer = 0;
+    const step = this.activeJob?.steps[index];
+    // Copy the authored route so replaying a job always restores every point.
+    this.pending = (step?.kind === 'collect' || step?.kind === 'race') && step.points ? step.points.slice() : [];
   }
 
   getSnapshot(): ActiveMissionSnapshot | null {
@@ -158,11 +166,13 @@ export class MissionEngine {
     const step = this.activeJob.steps[this.stepIdx];
     if (!step) return null;
     const targetPos = this.resolveStepPos(step);
-    const goal = step.target ?? (step.kind === 'mayhem' ? 2500 : step.kind === 'survive' ? (step.seconds ?? 25) : 1);
+    const stepText = step.text ?? step.kind.toUpperCase();
+    const goal = this.pending.length ? this.pending.length + this.stepProgress : step.target ?? (step.kind === 'mayhem' ? 2500 : step.kind === 'survive' ? (step.seconds ?? 25) : 1);
     return {
       job: this.activeJob,
       stepIdx: this.stepIdx,
-      stepText: step.text ?? step.kind.toUpperCase(),
+      stepText,
+      goalText: this.pending.length ? `${stepText} · ${this.stepProgress}/${goal}` : stepText,
       targetPos,
       progress: this.stepProgress,
       goal,
@@ -172,6 +182,7 @@ export class MissionEngine {
   }
 
   private resolveStepPos(step: MapJobStep): { x: number; z: number } | null {
+    if (this.pending.length) return { x: this.pending[0][0], z: this.pending[0][1] };
     if (typeof step.x === 'number' && typeof step.z === 'number') return { x: step.x, z: step.z };
     if (step.at) return resolveContentPlace(step.at, this.content, this.fallbackPos);
     if (step.kind === 'loseHeat' || step.kind === 'survive' || step.kind === 'mayhem') return null;
@@ -199,7 +210,7 @@ export class MissionEngine {
     inCar: boolean,
     carArchetype: string,
     stars: number,
-  ): { stepAdvanced: boolean; completed?: { job: MapJobDef; reward: number; firstClear: boolean } } {
+  ): { stepAdvanced: boolean; objectiveAdvanced?: boolean; completed?: { job: MapJobDef; reward: number; firstClear: boolean } } {
     if (!this.activeJob) return { stepAdvanced: false };
     const step = this.activeJob.steps[this.stepIdx];
     if (!step) return { stepAdvanced: false };
@@ -219,10 +230,29 @@ export class MissionEngine {
       case 'goto':
       case 'deliver':
       case 'pickup':
-      case 'collect':
-      case 'race':
         if (pos && Math.hypot(playerX - pos.x, playerZ - pos.z) < radius) done = true;
         break;
+      case 'collect':
+      case 'race': {
+        if (!this.pending.length) {
+          done = !!pos && Math.hypot(playerX - pos.x, playerZ - pos.z) < radius;
+          break;
+        }
+        // Collection order is free. Race gates must be crossed in order. Keep the
+        // pickup radius below half the spacing of the City's 8 m alarm targets.
+        const reach = step.r ?? (step.kind === 'collect' ? 3.5 : 10);
+        const count = step.kind === 'collect' ? this.pending.length : 1;
+        for (let i = 0; i < count; i++) {
+          const [x, z] = this.pending[i];
+          if (Math.hypot(playerX - x, playerZ - z) >= reach) continue;
+          this.pending.splice(i, 1);
+          this.stepProgress++;
+          if (this.pending.length) return { stepAdvanced: false, objectiveAdvanced: true };
+          done = true;
+          break;
+        }
+        break;
+      }
       case 'survive':
         this.stepProgress = this.stepTimer;
         if (this.stepTimer >= (step.seconds ?? 22)) done = true;
@@ -239,9 +269,7 @@ export class MissionEngine {
 
     if (!done) return { stepAdvanced: false };
 
-    this.stepIdx++;
-    this.stepProgress = 0;
-    this.stepTimer = 0;
+    this.beginStep(this.stepIdx + 1);
 
     if (this.stepIdx >= this.activeJob.steps.length) {
       const job = this.activeJob;

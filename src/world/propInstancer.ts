@@ -218,6 +218,12 @@ export class PropInstancer implements KnockProps {
         lamps.push(p);
         // v6.6.0, 1:1 original `finishIsland`: a lamp post is a POST_HALF box (it snaps under a fast car: `Poles`).
         collisionWorld?.addBox(`plamp-${i}`, p.x - POST_HALF, p.z - POST_HALF, p.x + POST_HALF, p.z + POST_HALF, 'prop', 6);
+      } else if (p.kind === 'power_pole' || p.kind === 'power_pole_transformer') {
+        // Wired posts stay upright. Match the island planner's 25 cm half-width at the trunk only.
+        const scale = this.modelPaints ? (p.scale ?? 1) : 1;
+        const h = 9.24 * scale;
+        collisionWorld?.addCircle(`ppower-${i}`, p.x, p.z, 0.25 * scale, 'prop', h);
+        cyls.push({ p, s: { rt: 0.16 * scale, rb: 0.16 * scale, h, y: h / 2, hex: 0x6d4832 } });
       } else if (p.kind === 'traffic_light') {
         collisionWorld?.addCircle(`ptlight-${i}`, p.x, p.z, 0.28, 'prop', 6);
       } else if (p.kind === 'bus_shelter') {

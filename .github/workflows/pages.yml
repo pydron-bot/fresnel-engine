@@ -77,7 +77,14 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-      - run: npx playwright install --with-deps chromium
+      - name: Install Chromium and check the runner's browser dependencies
+        run: |
+          npx playwright install chromium
+          probe() { node --input-type=module -e "import {chromium} from 'playwright'; await (await chromium.launch()).close()"; }
+          if ! probe; then
+            npx playwright install-deps chromium
+            probe
+          fi
       - if: matrix.backend == 'webgpu' && matrix.shard_idx == 1
         run: npm run test:showcase
       - name: GPU environment (headless WebGPU/WebGL backends)
@@ -120,7 +127,14 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-      - run: npx playwright install --with-deps chromium
+      - name: Install Chromium and check the runner's browser dependencies
+        run: |
+          npx playwright install chromium
+          probe() { node --input-type=module -e "import {chromium} from 'playwright'; await (await chromium.launch()).close()"; }
+          if ! probe; then
+            npx playwright install-deps chromium
+            probe
+          fi
       - name: Curbside benchmark (${{ matrix.name }})
         run: node scripts/bench.mjs --page=curbside-city ${{ matrix.args }}
 

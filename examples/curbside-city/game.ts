@@ -126,7 +126,8 @@ import { attachSportWheels } from './sportWheels';
 import { CurbsideCarFx, applyBodyPose, type CarFxFrame } from './carFx';
 import { CurbsideFx, type CurbsideFxSink } from './curbsideFx';
 import { PhonePacing } from './phonePacing';
-import { applyStreetMaterials, loadStreetTiles } from './streetMaterials';
+import { setParkTiles } from './island/cityGround';
+import { applyStreetMaterials, loadStreetTiles, parkSurfaces } from './streetMaterials';
 import { StreetFronts } from './facades';
 import { installCoachwork } from './coachwork';
 import { CanopyWind } from '../../src/experimental/canopyWind';
@@ -501,7 +502,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   document.body.toggleAttribute('data-engine-tools', engineTools);
   const stormMode = localStormMode(urlParams);
   const impactPreview = urlParams.get('impact') === '1';
-  const detail = impactPreview || urlParams.get('detail') === '1';
+  const collapse = urlParams.get('collapse') === '1';
+  const detail = collapse || impactPreview || urlParams.get('detail') === '1';
   const windMode = urlParams.get('breeze');
   const canopyWind = detail && windMode !== 'off' ? new CanopyWind() : null;
   const skipFrontDoor =
@@ -1951,8 +1953,13 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const fracture = detail ? new CurbsideFracture(scene, isPhoneTier || pipeline.tier === 'low', citySurfaceHeight) : null;
   const shopStyle = ['cafe', 'florist', 'records', 'garage'].indexOf(urlParams.get('shop') || '');
   let shopShot: ReturnType<StreetFronts['findShop']>;
+  const park = !custom && currentMapId === 'city' && urlParams.get('park') === '1'
+    ? cityBuildData.surfaces.find(s => s.id === 'park-4-5' && s.poly.length === 4) : undefined;
+  const garden = park ? { x: (park.poly[0][0] + park.poly[2][0]) / 2, z: (park.poly[0][1] + park.poly[2][1]) / 2 } : null;
   let shopSeconds = 0;
+  const inPreview = () => garden ? shopSeconds < 8 : !!fronts && (collapse || shopStyle >= 0) && shopSeconds < 6;
   let nextImpact = 2;
+  let shotBlasted = false;
   let coachwork = false;
   const carDamageDeps = { fracture, particles, flashes, decals, debris, carDebris, rand: Math.random, fxScale: loadSizesOf(pipeline.tier).fx, fx: curbsideFx as CurbsideFxSink | null };
   const carDamage = new CurbsideCarDamage(carDamageDeps);
@@ -2759,12 +2766,16 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   /** The parked civic fleets' batches (their sun shadows follow the tier). */
   const civicFleetMeshes: THREE.InstancedMesh[] = [];
   const materialSize = isPhoneTier || pipeline.tier === 'low' ? 512 : 1024;
+  const parkPack = currentMapId === 'city' && urlParams.get('materials') !== '0' && cityBuildData.surfaces.some(s => s.kind === 'park')
+    ? timer.span('asset: park materials', loadStreetTiles(curbsideAssetBase, materialSize, CURBSIDE_VERSION, undefined, parkSurfaces))
+    : Promise.resolve(null);
   const tilePack = detail && urlParams.get('materials') !== '0'
     ? timer.span('asset: street materials', loadStreetTiles(curbsideAssetBase, materialSize, CURBSIDE_VERSION))
     : Promise.resolve(null);
   let finishes: ReturnType<typeof applyStreetMaterials> | null = null;
   const curbsideAssetsReady = Promise.all([
     tilePack,
+    parkPack.then(pack => { if (pack) setParkTiles(scene, pack.tiles); }),
     fronts ? timer.span('asset: storefronts', new GLTFLoader().loadAsync(`${curbsideAssetBase}facades.glb?v=${CURBSIDE_VERSION}`)
       .then(async g => {
         const atlas = urlParams.get('materials') === '0' ? undefined :
@@ -3057,7 +3068,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     // The see-through (tilt and chase views), and Northridge's crowns between the overhead camera and the player.
     const lowView = firstPerson || hoodView;
     aimSeeThrough({
-      on: seeThroughOn({ angled: settings.cameraStyle === 'overhead' && curbsideCam.angled !== null, chase: settings.cameraStyle === 'chase', firstPerson: lowView }),
+      on: !inPreview() && seeThroughOn({ angled: settings.cameraStyle === 'overhead' && curbsideCam.angled !== null, chase: settings.cameraStyle === 'chase', firstPerson: lowView }),
       alive: !ended, x: focus.x, z: focus.z, y: focus.y, driving: !onFoot, speed: Math.abs(car.speed), eye: camera.position,
       forest: currentMapId === 'northridge' && settings.cameraStyle === 'overhead' && !lowView,
     });
@@ -3256,6 +3267,14 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   scene.add(beaconGroup);
 
   let objectivePos = new THREE.Vector3();
+  let routeTimer = 0;
+
+  function routeMission(target: { x: number; z: number } | null): void {
+    if (!target) return;
+    objectivePos.set(target.x, 0, target.z);
+    beaconGroup.position.copy(objectivePos);
+    routeTimer = 0;
+  }
   let cred = 0;
   let deliveries = 0;
   let heat = 0;
@@ -3596,6 +3615,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
   let bannerTimer = 0;
   function showDistrictBanner(name: string, accentHex: number): void {
+    if (inPreview()) return;
     districtBanner.textContent = name;
     districtBanner.style.color = `#${accentHex.toString(16).padStart(6, '0')}`;
     districtBanner.classList.add('show');
@@ -4115,8 +4135,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     const job = missionEngine.allJobs.find((j) => j.id === jobId);
     if (!job) return false;
     const snap = missionEngine.startJob(job);
-    if (snap?.targetPos) objectivePos.set(snap.targetPos.x, 0, snap.targetPos.z);
-    routeTimer = 0;
+    routeMission(snap.targetPos);
     return true;
   }
 
@@ -4145,8 +4164,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       () => {
         frontDoor.closePanel(dialogueCard);
         const snap = missionEngine.startJob(job);
-        if (snap?.targetPos) objectivePos.set(snap.targetPos.x, 0, snap.targetPos.z);
-        routeTimer = 0;
+        routeMission(snap.targetPos);
         phoneCooldown = 25;
         showToast(`☎️ ${job.title.toUpperCase()} — follow the GPS marker!`);
       },
@@ -4362,7 +4380,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     const at = collision.resolveCircle(pose.x, pose.z, 0.52);
     player.position.set(at.x, citySurfaceHeight(at.x, at.z), at.z);
     player.yaw = pose.heading;
-    player.speed = 0;
+    player.resetPose();
     player.resetInterpolation();
     camRig.yaw = pose.heading + Math.PI;
     camRig.snap();
@@ -4420,6 +4438,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       const safeExit = collision.resolveCircle(ex, ez, 0.52);
       player.position.set(safeExit.x, citySurfaceHeight(safeExit.x, safeExit.z), safeExit.z);
       player.yaw = car.yaw;
+      player.resetPose();
       player.resetInterpolation();
       camRig.mode = firstPerson ? 'firstPerson' : 'thirdPerson';
       modeBtn.textContent = '🏃 On Foot (E)';
@@ -4649,7 +4668,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     },
     onStartJob: (job: MapJobDef) => {
       const snap = missionEngine.startJob(job);
-      if (snap.targetPos) objectivePos.set(snap.targetPos.x, 0, snap.targetPos.z);
+      routeMission(snap.targetPos);
       if (snap.dialogue.length > 0) showDialogue(snap.dialogue[0].who, snap.dialogue[0].text, 6.0);
       radioAudio.playSting('go');
       showToast(`📞 JOB STARTED: ${job.title} — ${snap.stepText}`);
@@ -5356,7 +5375,6 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
   let lastSnap = input.poll();
   let routePoints: { x: number; z: number }[] = [];
-  let routeTimer = 0;
   let radarTimer = 0;
   let sprayRouteTimer = 0;
   let cachedSprayRoute: { x: number; z: number }[] = [];
@@ -6225,7 +6243,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         }
       }
 
-      visualParity.update(dt, simTime, activePos.x, activePos.z, {
+      const visualFocus = garden && shopSeconds < 8 ? garden : activePos;
+      visualParity.update(dt, simTime, visualFocus.x, visualFocus.z, {
         sunDir: sky.sunDir,
         night: sky.night,
         skyZenith: sky.skyZenith,
@@ -7013,7 +7032,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             showToast(`🏁 ${r.name}: Gate ${activeRaceStep}/${r.points.length} (${(simTime - raceStartTime).toFixed(1)}s)`);
           }
           routeTimer = 0;
-        } else {
+        } else if (!missionEngine.activeJob) {
           deliveries++;
           const earned = Math.round(((phoneCooldown > 0 ? 400 : 150) + Math.floor(heat) * 60) * credMultiplier());
           cred += earned;
@@ -7117,6 +7136,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
       const mRes = missionEngine.update(dt, pPos.x, pPos.z, !onFoot, currentCarArch, Math.floor(heat));
       if (mRes.completed) {
+        if (!nightRun?.active && activeRaceIdx < 0 && !sideJobs.taxiActive && sideJobs.serviceRole === 'none') {
+          pickNextObjective();
+          routeTimer = 0;
+        }
         const doneJob = mRes.completed.job;
         if (!storySave.missions.includes(doneJob.id)) storySave.missions.push(doneJob.id);
         else storySave.stats.jobsReplayed += 1;
@@ -7142,10 +7165,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             () => frontDoor.closePanel(dialogueCard),
           );
         }
-      } else if (mRes.stepAdvanced) {
+      } else if (mRes.stepAdvanced || mRes.objectiveAdvanced) {
         const snap = missionEngine.getSnapshot();
-        if (snap?.targetPos) objectivePos.set(snap.targetPos.x, 0, snap.targetPos.z);
-        if (snap?.dialogue?.[0]) showDialogue(snap.dialogue[0].who, snap.dialogue[0].text, 5.0);
+        routeMission(snap?.targetPos ?? null);
+        if (mRes.objectiveAdvanced) audio.playChime(snap?.progress ?? 1);
+        if (mRes.stepAdvanced && snap?.dialogue?.[0]) showDialogue(snap.dialogue[0].who, snap.dialogue[0].text, 5.0);
       }
 
       // 4. Frenzies, Chaos Run, Taxi Fares, Borrowed Blues & Hot-Car Exports Docks Bay
@@ -7553,17 +7577,33 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         }
       }
 
-      if (shopStyle >= 0 && fronts && shopSeconds < 6) {
+      if (garden && shopSeconds < 8) {
+        if (firstPerson || observeMode || onFoot || lastSnap.lookX || lastSnap.lookY || lastSnap.moveX || lastSnap.moveY || lastDriveThrottle) {
+          shopSeconds = 8;
+        } else {
+          const angle = shopSeconds * 0.13;
+          const dx = Math.sin(angle), dz = Math.cos(angle);
+          camera.position.set(garden.x + dx * 7.6, 1.15 + shopSeconds * 0.24, garden.z + dz * 7.6);
+          camera.lookAt(garden.x + dx * 3, 0.55, garden.z + dz * 3);
+          camera.updateMatrixWorld();
+          if (!paused) shopSeconds += dt;
+        }
+      } else if ((collapse || shopStyle >= 0) && fronts && shopSeconds < 6) {
         if (firstPerson || observeMode || onFoot || settings.cameraStyle === 'overhead' ||
             lastSnap.lookX || lastSnap.lookY || lastSnap.moveX || lastSnap.moveY || lastDriveThrottle) {
           shopSeconds = 6;
         } else {
-          const bay = shopShot ??= fronts.findShop(car.position, shopStyle);
+          const bay = shopShot ??= fronts.findShop(car.position, collapse ? -1 : shopStyle);
           if (bay) {
             const nx = Math.sin(bay.yaw), nz = Math.cos(bay.yaw);
             const slide = -2.6 + 0.73 * shopSeconds;
-            camera.position.set(bay.x + 3.3 * nx + nz * slide, 1.7, bay.z + 3.3 * nz - nx * slide);
-            camera.lookAt(bay.x - 0.55 * nz, 1.6, bay.z + 0.55 * nx);
+            const setback = collapse ? 9.5 : 3.3;
+            camera.position.set(bay.x + setback * nx + nz * slide, collapse ? 2.1 : 1.7, bay.z + setback * nz - nx * slide);
+            camera.lookAt(bay.x - 0.55 * nz, collapse ? 3.1 : 1.6, bay.z + 0.55 * nx);
+            if (collapse && !shotBlasted && shopSeconds >= 2 && !paused) {
+              streetDamage.blast('rocket', bay.x + nx * 0.06, bay.z + nz * 0.06);
+              shotBlasted = true;
+            }
             camera.updateMatrixWorld();
           }
           if (!paused) shopSeconds += dt;
@@ -7603,7 +7643,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
               : 250;
       const propShadows = pipeline.tier !== 'phone' && pipeline.tier !== 'low';
       // Phone's 240 m far plane never reaches the skyline / bay rings (~0.6–1.6 km out): don't draw them there either.
-      city.updatePerformance(active.position.x, active.position.z, propRadius, propShadows, isOverheadNow || pipeline.tier === 'phone');
+      city.updatePerformance(garden && shopSeconds < 8 ? garden.x : active.position.x, garden && shopSeconds < 8 ? garden.z : active.position.z, propRadius, propShadows, isOverheadNow || pipeline.tier === 'phone');
       lastSnap.lookX = 0;
       lastSnap.lookY = 0;
       lastSnap.zoomDelta = 0;
@@ -7661,7 +7701,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         if (mSnap) {
           progressHud?.activity(mSnap.job.arc === 'night' ? 'NIGHT SHIFT' : mSnap.job.title.toUpperCase());
           progressHud?.timer(null);
-          progressHud?.goal(`${mSnap.stepText} (${mSnap.stepIdx + 1}/${mSnap.job.steps.length})`);
+          progressHud?.goal(mSnap.goalText);
         } else if (frenzyEngine.active) {
           progressHud?.activity('RAMPAGE FRENZY');
           progressHud?.timer(frenzyEngine.timeLeft, frenzyEngine.timeLeft <= 10);
@@ -7961,7 +8001,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         streetDamage.previewWall(camera, car.position.x, car.position.z);
         nextImpact = 6;
       }
-      fronts?.update(camera.position, sky.night, isPhoneTier || pipeline.tier === 'low', streetDamage.breaches.slots);
+      fronts?.update(camera.position, sky.night, isPhoneTier || pipeline.tier === 'low', streetDamage.breaches.slots, paused ? 0 : dt);
       const ssrCarriesWet = (pipeline.tier === 'high' || pipeline.tier === 'ultra') && weather.wetness > 0.05;
       neonReflect.update(cityNeon?.sources ?? NO_NEON, camera.position, sky.night, ssrCarriesWet ? 0 : streetSheen, 1, { isOnRoad: onGridRoad, maxDist: budget?.reflections ?? 140 });
       {
@@ -7985,7 +8025,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       curbsideFx.frame(paused || ended ? 0 : dt, camera, sky.sunDir, sky.sunColor, sky.skyZenith, sky.night, (localStorm?.sample.windX ?? 2.2) * 0.5, (localStorm?.sample.windZ ?? 0.8) * 0.5, weather.rainIntensity);
       pipeline.render(dt, sky.sunDir);
       renderedFrames++;
-      speechOverlay.update(camera, barkSystem, crowd.pedestrians, citySurfaceHeight, !menuOpen && !parityModal.isOpen && !worldMap.open && !ended);
+      speechOverlay.update(camera, barkSystem, crowd.pedestrians, citySurfaceHeight, !inPreview() && !menuOpen && !parityModal.isOpen && !worldMap.open && !ended);
       threatScratch.length = 0;
       for (let i = 0; i < crowd.pedestrians.length; i++) {
         const cp = crowd.pedestrians[i];
@@ -8236,7 +8276,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       controls,
       // 6.10.1: per-step times of the last tier change, and the change itself (await it).
       tierStepMs, applyTier,
-      get detail() { return { enabled: detail, canopy: canopyWind?.stats ?? null, finishes, materialSize: finishes ? materialSize : 0, coachwork, fracture: fracture?.ready, fragments: fracture?.count, fronts: fronts?.counts }; },
+      get detail() { return { enabled: detail, canopy: canopyWind?.stats ?? null, finishes, materialSize: finishes ? materialSize : 0, coachwork, fracture: fracture?.ready, fragments: fracture?.count, damage: fronts?.damage, fronts: fronts?.counts }; },
       previewImpact: () => streetDamage.previewWall(camera, car.position.x, car.position.z),
       // Phase 6: the weather cycle and the world effects (steam, water bodies).
       curbsideWeather, phase6,
@@ -8785,5 +8825,5 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   });
   void curbsideBench.runFromUrl();
 
-  return { loop, scene, ready: prewarmCurbside(), disposeDetail: () => { resetSportCar(); fracture?.dispose(); fronts?.dispose(); void tilePack.then(pack => pack?.dispose()); worldLight.lampColor.value.copy(initialLampColor); }, disposeStorm: () => localStorm?.dispose() };
+  return { loop, scene, ready: prewarmCurbside(), disposeDetail: () => { resetSportCar(); fracture?.dispose(); fronts?.dispose(); void tilePack.then(pack => pack?.dispose()); void parkPack.then(pack => pack?.dispose()); worldLight.lampColor.value.copy(initialLampColor); }, disposeStorm: () => localStorm?.dispose() };
 }

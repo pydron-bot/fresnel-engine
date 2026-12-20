@@ -13,6 +13,7 @@ import { graphFromMap } from './islandMap';
 import { buildDecks, buildPavingGeometry, pavingMaterials, type PavingZones } from './islandPaving';
 import { ruralRoad, type RoadGraph } from './roadGraph';
 import { buildCityZones } from './cityGround';
+import { parkFlowers } from './parkFlowers';
 import { planIslandBuoys } from './islandBuoys';
 import { createIslandBuildings } from './islandBuildings';
 import { createIslandGround, islandBounds } from './islandGround';
@@ -116,6 +117,13 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
     }
   }
 
+  const flowers = city ? parkFlowers(map, opts.tier === 'phone' || opts.tier === 'low') : null;
+  if (flowers) {
+    group.add(flowers.mesh);
+    flowers.update(map.places.spawn.x, map.places.spawn.z);
+    disposables.push(flowers);
+  }
+
   // The original's dressing models (boats, lighthouse, firehouse, police sign, the channel buoys, closed-road barriers).
   const piers = (map.piers ?? []) as unknown as Parameters<typeof planIslandBuoys>[2];
   const buoyPlacements: LandmarkPlacement[] = planIslandBuoys(graph, ground.field, piers);
@@ -195,7 +203,10 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
     forestSolids: solids,
     update(env) {
       setIslandEnv(env.sunDir, env.rain ?? 0, env.snow ?? 0, env.wetness);
-      if (env.x !== undefined && env.z !== undefined) near?.update(env.x, env.z);
+      if (env.x !== undefined && env.z !== undefined) {
+        near?.update(env.x, env.z);
+        flowers?.update(env.x, env.z);
+      }
       if (buoyMesh && env.time !== undefined) updateBuoyInstances(buoyMesh, buoyPlacements, env.time);
     },
     dispose() {

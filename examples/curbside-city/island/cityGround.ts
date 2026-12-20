@@ -20,12 +20,27 @@ const KINDS: Record<string, number> = { paved: 0, park: 1, plaza: 2, carpark: 3,
 /** The buildings' contact shadows and their square (min x, min z, side). */
 export interface CityAo { tex: THREE.DataTexture; info: [number, number, number] }
 
+type ParkTiles = { grass?: THREE.Texture; soil?: THREE.Texture };
+const parkTiles = new WeakMap<THREE.Material, ParkTiles>();
+
+/** Attach before warm-up. Each world owns its textures, including when two previews coexist. */
+export function setParkTiles(scene: THREE.Object3D, tiles: ParkTiles) {
+  const mesh = scene.getObjectByName('city-zones') as THREE.Mesh | undefined;
+  if (Array.isArray(mesh?.material)) parkTiles.set(mesh.material[0], tiles);
+}
+
 /** `cityLot(w, lp, hl, kind, seed, fount, px)`: a zone's ground at w, lp from its middle, hl its half size. */
-function cityLotPark(w: N, lp0: N, hl: N, seed: N, px: N): N {
+function cityLotPark(w: N, lp0: N, hl: N, seed: N, px: N, maps?: ParkTiles): N {
   const q = abs(lp0);
   const edge = max(q.x.sub(hl.x), q.y.sub(hl.y)).toVar();
   const lp = lp0.toVar();
-  const c = cityLawn(w, lp.x, 1).toVar();
+  // World-space UVs keep blades and gravel at the same scale along both axes.
+  // Sample outside conditional branches so GPU derivatives are valid on the path edges.
+  const turf = maps?.grass ? texture(maps.grass, w.mul(0.25)).rgb : null;
+  const mulch = maps?.soil ? texture(maps.soil, w.mul(0.5)).rgb.toVar() : null;
+  const c = turf
+    ? turf.mul(vec3(0.76, 0.93, 0.81)).mul(ubNoise(w.mul(0.16)).mul(0.4).add(0.82)).toVar()
+    : cityLawn(w, lp.x, 0).toVar();
   const ring = ubBand(edge, -3.4, -1.8, px);
   const diag = ubLine(abs(lp.x).sub(abs(lp.y)), 1.1, px).mul(step(edge, -2));
   const bed = length(lp).toVar();
@@ -33,13 +48,14 @@ function cityLotPark(w: N, lp0: N, hl: N, seed: N, px: N): N {
   const bedEdge = ubBand(bed, 5, 5.6, px);
   const gravelMix = max(path, bedEdge).toVar();
   If(gravelMix.greaterThan(0.001), () => {
-    c.assign(mix(c, srgb(0.66, 0.6, 0.48).mul(ubNoise(w.mul(3)).mul(0.15).add(0.9)), gravelMix));
+    const stone = srgb(0.64, 0.55, 0.42).mul(ubNoise(w.mul(3)).mul(0.2).add(0.88));
+    const gravel = mulch ? stone.mul(mulch.g.mul(8).add(0.75).clamp(0.62, 1.34)) : stone;
+    c.assign(mix(c, gravel, gravelMix));
   });
   const bedFill = ubBand(bed, 2.2, 5, px).toVar();
   If(bedFill.greaterThan(0.001), () => {
-    const bloom0 = mix(srgb(0.85, 0.2, 0.3), srgb(0.95, 0.75, 0.2), step(0.5, ubHash(floor(w.mul(2)))));
-    const bloom = mix(srgb(0.25, 0.36, 0.14), bloom0, step(0.55, ubHash(floor(w.mul(2.6)).add(3))));
-    c.assign(mix(c, bloom, bedFill));
+    const soil = mulch ?? srgb(0.29, 0.2, 0.13).mul(ubNoise(w.mul(6)).mul(0.48).add(0.76));
+    c.assign(mix(c, soil, bedFill));
   });
   If(fract(seed.mul(7.13)).lessThan(0.22), () => {
     const cp = vec2(lp.x, lp.y.sub(select(fract(seed.mul(3.31)).lessThan(0.5), float(15), float(-15)))).toVar();
@@ -189,7 +205,7 @@ export function buildCityZones(map: CityMapFile, ao: CityAo | null, y = 0.058): 
       const dw = fwidth(w);
       const px = max(dw.x, dw.y).toVar();
       const c = park
-        ? cityLotPark(w, w.sub(aZone.xy), aZone.zw, aKind.y, px)
+        ? cityLotPark(w, w.sub(aZone.xy), aZone.zw, aKind.y, px, parkTiles.get(mat))
         : cityLotOther(w, w.sub(aZone.xy), aZone.zw, floor(aKind.x.add(0.5)), aKind.y, vec3(aKind.z, aKind.w, aFount.x), px);
       return vec4(wetDark(c.mul(mix(0.5, 1, aoAt(ao, w)))).mul(ubCloudShade(w)), 1);
     })();

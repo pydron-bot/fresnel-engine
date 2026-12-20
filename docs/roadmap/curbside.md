@@ -1,4 +1,31 @@
-# Curbside 0.83.0 · Street Detail
+# Curbside 0.84.0 · Street Detail
+
+### RC18 · Park gardens and breakable storefronts
+
+[Park garden](https://deeek.org/fresnel-engine/curbside-city/index.html?detail=1&sport=1&park=1&hour=16.5&seed=17) · [Shop collapse](https://deeek.org/fresnel-engine/curbside-city/index.html?detail=1&sport=1&collapse=1&hour=16.5&seed=17)
+
+The park link pans across the flower bed for eight seconds. Drive or look to resume immediately. Normal city play also uses the new landscaping. Antigravity supplied the original grass and mulch. Blender exports the WebP pair at 512 px for Phone and Low (131 KiB transfer, about 2.67 MiB including mips) and 1024 for larger tiers (562 KiB, about 10.67 MiB). A single draw adds nearby flowers within 31 m of a rectangular bed. Use `materials=0` to compare the procedural fallback. The new grass covers city parks. Other regions retain their own vegetation.
+
+The collapse link frames an actual bay and triggers one wall impact after two seconds. Up to six loose components on Phone and Low, or sixteen elsewhere, can fall at once. The opening and framing follow live crater slots, including resets and recycling. Buildings keep their original collision and structural shells. Check `window.curbsideDemo.detail.damage` for affected bays, falling parts and a running count of releases. For the browser checks use `npm run test:curbside:detail -- --park` and `npm run test:curbside:detail -- --collapse --webgl` after `npm run build:demo`.
+
+To use the same rule in another scene, declare anchored parts and list which parts they support. A beam with the default threshold can bridge a missing post. A balcony requiring both posts falls on the first loss.
+
+```ts
+import { SupportGraph } from 'fresnel-engine/experimental';
+
+const supports = ['left', 'right'];
+const graph = new SupportGraph([
+  { id: 'left', anchor: true, strength: 1 },
+  { id: 'right', anchor: true, strength: 1 },
+  { id: 'beam', supports, strength: 1 },
+  { id: 'balcony', supports, minSupports: 2, strength: 1 },
+]);
+graph.hit('left', 1); // ['left', 'balcony']
+graph.hit('right', 1); // ['right', 'beam']
+graph.reset();
+```
+
+To check the phone fixes, launch Shore Leave on Low Key. Visit the coolers in any order and check that GPS returns to the safehouse after three unique pickups. Try driving into a wooden power pole. The post stays attached to its wires. In the city, aim after a blast or a second knockdown during recovery and check both feet. Run `node scripts/curbside-hud.mjs` after the showcase build for 84 layout checks on snapshots of the game's driving and on-foot controls. The script supplies sample mission, dispatch and score messages, rotates the viewport and tests both handedness settings. It needs a display. On headless Linux use `xvfb-run -a`.
 
 ### RC17 · Street windows
 
@@ -54,7 +81,7 @@ Choose **Street Detail** on the title screen to start in chase view with sport h
 
 ### Build and verify the meshes
 
-From the repository root, run the following with Blender 5.2.3. The mesh scripts regenerate about 1.08 MiB of GLBs under `examples/public/assets/curbside/`. The texture cooker also rebuilds both tiers and their manifest. Set `BLENDER` if Blender is outside your path. `--check` compares all 15 outputs byte for byte in temporary storage. Omit it to update changed files after a successful bake.
+From the repository root, run the following with Blender 5.2.3. The mesh scripts regenerate about 1.08 MiB of GLBs under `examples/public/assets/curbside/`. The texture cooker also rebuilds both tiers and their manifest. Set `BLENDER` if Blender is outside your path. `--check` compares all 19 outputs byte for byte in temporary storage. Omit it to update changed files after a successful bake.
 
 ```sh
 npm run blender:curbside -- --check

@@ -24,7 +24,8 @@ import { fx } from '../../src/webgpu/core/shaderfx';
 import { islandEnv, type N } from './island/ubTsl';
 
 export const surfaces = ['asphalt', 'concrete', 'brick', 'metal'] as const;
-type Surface = (typeof surfaces)[number];
+export const parkSurfaces = ['grass', 'soil'] as const;
+type Surface = (typeof surfaces)[number] | (typeof parkSurfaces)[number];
 type Tiles = Partial<Record<Surface, T.Texture>>;
 
 export async function loadStreetTiles(
@@ -32,10 +33,11 @@ export async function loadStreetTiles(
   side: 512 | 1024,
   version: string,
   loader = new T.TextureLoader(),
+  names: readonly Surface[] = surfaces,
 ) {
   const tiles: Tiles = {};
   await Promise.all(
-    surfaces.map(async (key) => {
+    names.map(async (key) => {
       try {
         const map = await loader.loadAsync(`${base}materials/${key}-${side}.webp?v=${version}`);
         map.wrapS = map.wrapT = T.RepeatWrapping;

@@ -8,8 +8,8 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE.parents[1] / 'examples/public/assets/curbside/materials'
-NAMES = ('asphalt', 'concrete', 'brick', 'metal')
-BUDGET = {1024: 1024 * 1024, 512: 300 * 1024}
+NAMES = ('asphalt', 'concrete', 'brick', 'metal', 'grass', 'soil')
+BUDGET = {1024: 2048 * 1024, 512: 550 * 1024}
 QUALITY = 82
 
 
@@ -54,10 +54,12 @@ def bake():
             image = load_rgb(HERE / 'source' / f'{name}.png', 1024)
             if side != 1024:
                 image.scale(side, side)
+            settings.quality = 72 if name in ('grass', 'soil') else QUALITY
             path = OUT / f'{name}-{side}.webp'
             image.save_render(str(path), scene=scene)
             bpy.data.images.remove(image)
             files[path.name] = measure(path, side)
+            files[path.name]['quality'] = settings.quality
             total += files[path.name]['bytes']
         print(f'{side} px maps: {total} / {limit} bytes')
         if total >= limit:

@@ -189,6 +189,9 @@ export class CharacterActor {
   private humanoidHipY = 0.9;
   /** Bone rotations when the ragdoll ended: the stand-up blends from these to the clip. */
   private readonly ragdollLocal = new Map<HumanoidBone, THREE.Quaternion>();
+  /** Unmodified mixer pose under the current ragdoll or recovery overlay. */
+  private readonly clipRotations = new Map<THREE.Object3D, THREE.Quaternion>();
+  private overlayActive = false;
   /** Initial rest-pose local position & quaternion per bone (captured on attach for clean `resetPose()`). */
   private readonly humanoidRestPos = new Map<HumanoidBone, THREE.Vector3>();
   private readonly humanoidRestQuat = new Map<HumanoidBone, THREE.Quaternion>();
@@ -456,6 +459,11 @@ export class CharacterActor {
 
   /** Immediately exit ragdoll / get-up recovery and snap cleanly to an upright idle pose at `position` & `yaw`. */
   resetPose(): void {
+    this.restoreClipRotations();
+    this.activeAimClip = null;
+    this.aimWeight = 0;
+    this.oneShotAction = null;
+    this.oneShotTimer = 0;
     this.ragdoll = false;
     this.pinJoint = -1;
     this.activeRagdoll.reset();
@@ -526,7 +534,8 @@ export class CharacterActor {
     if (this.actions['getupfast']) {
       const act = this.actions['getupfast'];
       act.setLoop(THREE.LoopOnce, 1);
-      act.clampWhenFinished = false;
+      act.clampWhenFinished = true;
+      if (this.activeClip === 'getupfast') act.reset(); // Another hit interrupted the previous recovery.
       this.playClip('getupfast', 0.08, 1.15);
     }
   }
@@ -867,6 +876,8 @@ export class CharacterActor {
    * upright jumps (never reverts to the procedural mannequin or plays knockdown clips on jump).
    */
   attachSkinnedModel(root: THREE.Object3D | null, clips: readonly THREE.AnimationClip[] = []): void {
+    this.restoreClipRotations();
+    this.clipRotations.clear();
     if (this.skinnedRoot) {
       this.dismount();
       this.skinnedRoot.removeFromParent();
@@ -893,6 +904,7 @@ export class CharacterActor {
         if (o.name in HUMANOID_CLEARANCE || o.name === 'root') {
           const bn = o.name as HumanoidBone;
           map.set(bn, o);
+          this.clipRotations.set(o, o.quaternion.clone());
           this.humanoidRestPos.set(bn, o.position.clone());
           this.humanoidRestQuat.set(bn, o.quaternion.clone());
         }
@@ -968,6 +980,7 @@ export class CharacterActor {
           }
         });
       }
+      this.restoreClipRotations();
       parent.add(root);
       this.mountParent = parent;
       this.ragdoll = false;
@@ -1076,6 +1089,21 @@ export class CharacterActor {
     this.activeClip = key;
   }
 
+  // Three's mixer skips writes for tracks whose values haven't changed (e.g. idle knees).
+  // Restore its exact last output before advancing it, so manual edits cannot become the next
+  // blend target. Hold the same snapshot throughout a tumble because the mixer is paused.
+  private saveClipRotations(): void {
+    if (this.overlayActive) return;
+    for (const [bone, q] of this.clipRotations) q.copy(bone.quaternion);
+    this.overlayActive = true;
+  }
+
+  private restoreClipRotations(): void {
+    if (!this.overlayActive) return;
+    for (const [bone, q] of this.clipRotations) bone.quaternion.copy(q);
+    this.overlayActive = false;
+  }
+
   private syncVisuals(dt = 0): void {
     const hasSkinned = this.skinnedRoot !== null;
     // Never expose the procedural capsule/sphere mannequin when a GLB character is attached!
@@ -1108,6 +1136,7 @@ export class CharacterActor {
           // Every limb follows its particles: knees, elbows, spine and neck bend as the ragdoll does.
           this.skinnedRoot.position.copy(this.ragLastPos);
           this.skinnedRoot.quaternion.copy(this.ragLastQuat);
+          this.saveClipRotations();
           this.poseHumanoidFromRagdoll();
           return;
         }
@@ -1154,6 +1183,7 @@ export class CharacterActor {
         this.skinnedRoot.quaternion.copy(this.uprightQuat);
       }
 
+      this.restoreClipRotations();
       if (this.mixer && dt > 0) {
         if (this.recoveryT < 0.82 && this.actions['getupfast']) {
           // Let GetUpFast finish cleanly
@@ -1192,6 +1222,7 @@ export class CharacterActor {
         this.mixer.update(dt);
       }
       if (this.humanoid && this.recoveryT < 1 && this.ragdollLocal.size) {
+        this.saveClipRotations();
         // Stand-up: the limbs ease out of the pose they lay in into the clip's.
         const u = 1 - Math.pow(1 - this.recoveryT, 3);
         for (const [name, bone] of this.humanoid) {

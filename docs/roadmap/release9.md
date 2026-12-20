@@ -1,4 +1,6 @@
-# Fresnel 9.0 release candidate 17
+# Fresnel 9.0 release candidate 18
+
+[RC18 · Park gardens and breakable storefronts](curbside.md)
 
 [RC17 · Street windows](curbside.md)
 

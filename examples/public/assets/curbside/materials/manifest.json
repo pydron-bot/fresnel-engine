@@ -14,7 +14,8 @@
         0.085189,
         0.086029
       ],
-      "luminance": 0.084538
+      "luminance": 0.084538,
+      "quality": 82
     },
     "concrete-1024.webp": {
       "bytes": 194430,
@@ -28,7 +29,8 @@
         0.442359,
         0.379857
       ],
-      "luminance": 0.445024
+      "luminance": 0.445024,
+      "quality": 82
     },
     "brick-1024.webp": {
       "bytes": 232204,
@@ -42,7 +44,8 @@
         0.224538,
         0.138736
       ],
-      "luminance": 0.267602
+      "luminance": 0.267602,
+      "quality": 82
     },
     "metal-1024.webp": {
       "bytes": 96664,
@@ -56,7 +59,38 @@
         0.461812,
         0.460714
       ],
-      "luminance": 0.461293
+      "luminance": 0.461293,
+      "quality": 82
+    },
+    "grass-1024.webp": {
+      "bytes": 315112,
+      "meanSrgb": [
+        0.345513,
+        0.443411,
+        0.186758
+      ],
+      "meanLinear": [
+        0.107412,
+        0.175547,
+        0.03609
+      ],
+      "luminance": 0.150993,
+      "quality": 72
+    },
+    "soil-1024.webp": {
+      "bytes": 260746,
+      "meanSrgb": [
+        0.224071,
+        0.169751,
+        0.124966
+      ],
+      "meanLinear": [
+        0.04672,
+        0.029355,
+        0.018591
+      ],
+      "luminance": 0.03227,
+      "quality": 72
     },
     "asphalt-512.webp": {
       "bytes": 69134,
@@ -70,7 +104,8 @@
         0.083453,
         0.084575
       ],
-      "luminance": 0.082856
+      "luminance": 0.082856,
+      "quality": 82
     },
     "concrete-512.webp": {
       "bytes": 32824,
@@ -84,7 +119,8 @@
         0.441482,
         0.379094
       ],
-      "luminance": 0.44424
+      "luminance": 0.44424,
+      "quality": 82
     },
     "brick-512.webp": {
       "bytes": 49876,
@@ -98,7 +134,8 @@
         0.222887,
         0.137341
       ],
-      "luminance": 0.266051
+      "luminance": 0.266051,
+      "quality": 82
     },
     "metal-512.webp": {
       "bytes": 19982,
@@ -112,7 +149,38 @@
         0.460881,
         0.460712
       ],
-      "luminance": 0.460779
+      "luminance": 0.460779,
+      "quality": 82
+    },
+    "grass-512.webp": {
+      "bytes": 73408,
+      "meanSrgb": [
+        0.345494,
+        0.443277,
+        0.187181
+      ],
+      "meanLinear": [
+        0.103225,
+        0.170999,
+        0.033415
+      ],
+      "luminance": 0.146657,
+      "quality": 72
+    },
+    "soil-512.webp": {
+      "bytes": 60474,
+      "meanSrgb": [
+        0.22376,
+        0.169717,
+        0.124902
+      ],
+      "meanLinear": [
+        0.044291,
+        0.027403,
+        0.017001
+      ],
+      "luminance": 0.030243,
+      "quality": 72
     }
   }
 }

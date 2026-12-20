@@ -990,7 +990,7 @@ body[data-device='touch'] #weapon-hud {
   padding: 4px 8px;
 }
 
-@media (orientation: landscape) and (max-height: 430px) {
+@media (orientation: landscape) and (max-height: 570px) {
   /* EXIT fits above BRAKE, inside the otherwise empty corner of the pedal pad. */
   .touch-layer[data-mode='car'] .btn-door {
     z-index: 1;
@@ -1012,21 +1012,6 @@ body[data-device='touch'] #weapon-hud {
     right: auto;
     left: calc(var(--edge-l) + var(--pad-w) + 20px);
   }
-
-  body[data-device='touch'] .ui-score-hud {
-    top: max(10px, var(--safe-t));
-    right: calc(max(10px, var(--safe-r)) + 154px);
-  }
-
-  body[data-device='touch'][data-hand='left'] .ui-score-hud {
-    left: calc(max(10px, var(--safe-l)) + 154px);
-    right: auto;
-    align-items: flex-start;
-  }
-
-  body[data-device='touch'] .ui-score-feed {
-    max-width: clamp(80px, 50vw - 250px, 150px);
-  }
 }
 
 /* Original Curbside style.css: on foot with a mouse, aim with a crosshair cursor. */
@@ -1037,4 +1022,175 @@ body[data-scene='play'][data-device='keyboard'][data-aim='mouse'] canvas {
 /* On touch the demo's speech bubbles sit under the controls (Original Curbside: the HUD and thumbs come first). */
 body[data-device='touch'] #fe-speech-layer {
   z-index: 9;
+}
+
+/* The mission and scanner share one column. Both clear the radar and score
+   in portrait, and fit between those two stacks in landscape. */
+body[data-device='touch'] {
+  --hud-top: max(4px, var(--safe-t));
+  --mission-top: max(calc(var(--topbar-bottom, 54px) + 117px), calc(var(--hud-score-bottom, 196px) + 26px));
+  --mission-space: 0px;
+  --radar-side: 0px;
+  --score-side: 0px;
+  --stick-side: 0px;
+  --pedal-side: 76px;
+  --hud-left: calc(var(--edge-l) + var(--radar-side));
+  --hud-right: calc(var(--edge-r) + var(--score-side));
+  --toast-left: calc(var(--edge-l) + var(--stick-side));
+  --toast-right: calc(var(--edge-r) + var(--pedal-side));
+}
+
+body[data-device='touch'][data-hand='left'] {
+  --hud-left: calc(var(--edge-l) + var(--score-side));
+  --hud-right: calc(var(--edge-r) + var(--radar-side));
+  --toast-left: calc(var(--edge-l) + var(--pedal-side));
+  --toast-right: calc(var(--edge-r) + var(--stick-side));
+}
+
+body[data-device='touch'][data-activity] { --mission-space: 44px; }
+
+body[data-device='touch'] :is(#activity, #scanner-bar, #toast) {
+  left: var(--hud-left);
+  right: var(--hud-right);
+  width: fit-content;
+  max-width: min(430px, 100vw - var(--hud-left) - var(--hud-right));
+  margin-inline: auto;
+  transform: none;
+  transition-property: opacity;
+  padding: 3px 8px;
+  text-align: center;
+}
+
+body[data-device='touch'] #activity {
+  top: var(--mission-top);
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+
+body[data-device='touch'] .act-timer { font-size: 14px; }
+body[data-device='touch'] .act-goal { font-size: 11px; }
+body[data-device='touch'] .act-label { letter-spacing: 0.1em; }
+
+body[data-device='touch'] #scanner-bar {
+  top: calc(var(--mission-top) + var(--mission-space));
+  font-size: 10.5px;
+  line-height: 1.22;
+}
+
+body[data-device='touch'] #toast {
+  left: var(--toast-left);
+  right: var(--toast-right);
+  bottom: calc(var(--edge-b) + 183px);
+  max-width: calc(100vw - var(--toast-left) - var(--toast-right));
+  font-size: 11px;
+}
+
+body[data-device='touch'][data-scene='play'] .ui-wanted-hud {
+  left: var(--edge-l);
+  top: calc(var(--topbar-bottom, 54px) + 82px);
+  transform: none;
+  gap: 1px;
+}
+
+body[data-device='touch'][data-scene='play'][data-hand='left'] .ui-wanted-hud {
+  left: auto;
+  right: var(--edge-r);
+}
+
+/* Arrest progress is already shown immediately below the stars. */
+body[data-device='touch'] #bust-wrap,
+body[data-device='touch'] .ui-wanted-hud[hidden] { display: none; }
+body[data-device='touch'] .ui-wanted-stars { font-size: 16px; }
+body[data-device='touch'] .ui-wanted-bar { width: 98px; }
+body[data-device='touch'] .ui-wanted-pop { font-size: 10px; min-height: 10px; }
+body[data-device='touch'] .ui-score-feed { max-width: 44vw; }
+@media (max-width: 360px) {
+  body[data-device='touch'] #spd-unit { letter-spacing: -0.05em; white-space: nowrap; }
+  body[data-device='touch'] .ui-score-hud { gap: 0; }
+  body[data-device='touch'] .cash { margin-top: 0; }
+}
+body[data-device='touch'] .ui-score-meta { font-size: 10px; letter-spacing: 0.04em; }
+body[data-device='touch'] .cash-chip { font-size: 11px; padding: 1px 4px; }
+
+body[data-device='touch'][data-hand='left'] .ui-score-hud {
+  left: var(--edge-l);
+  right: auto;
+  align-items: flex-start;
+}
+
+body[data-device='touch'] #combo-chip {
+  top: calc(var(--hud-score-bottom, 196px) + 4px);
+  right: var(--edge-r);
+  font-size: 10px;
+  padding: 2px 6px;
+}
+
+body[data-device='touch'][data-hand='left'] #combo-chip {
+  right: auto;
+  left: var(--edge-l);
+}
+
+/* The radar canvas is sized once at startup, even when the phone rotates. */
+body[data-device='touch'] #radar-wrap canvas {
+  max-width: 114px;
+  max-height: 114px;
+  display: block;
+}
+
+body[data-device='touch'] #district-banner {
+  left: var(--edge-l);
+  top: calc(var(--topbar-bottom, 54px) + 59px);
+  max-width: 100px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transform: none;
+  padding: 3px 6px;
+  background: rgb(9 13 24 / 86%);
+  border-radius: 5px;
+  font-size: 10px;
+  letter-spacing: 1px;
+}
+
+body[data-device='touch'][data-hand='left'] #district-banner {
+  left: auto;
+  right: var(--edge-r);
+}
+
+@media (orientation: landscape) and (max-height: 570px) {
+  body[data-device='touch'] {
+    /* Radar with district name, 144px speedo, 140px score with gutters.
+       Leave space between both thumb zones for short notifications. */
+    --mission-top: calc(var(--hud-top) + 50px);
+    --radar-side: 104px;
+    --score-side: 300px;
+    --stick-side: 150px;
+    --pedal-side: 292px;
+  }
+
+  body[data-device='touch'][data-scene='play'] .ui-wanted-hud {
+    left: calc(var(--edge-l) + 152px);
+    top: calc(var(--hud-top) + 5px);
+  }
+
+  body[data-device='touch'][data-scene='play'][data-hand='left'] .ui-wanted-hud {
+    right: calc(var(--edge-r) + 152px);
+  }
+
+  body[data-device='touch'] .ui-score-hud {
+    top: max(10px, var(--safe-t));
+    right: calc(var(--edge-r) + 154px);
+  }
+
+  body[data-device='touch'][data-hand='left'] .ui-score-hud {
+    left: calc(var(--edge-l) + 154px);
+  }
+
+  body[data-device='touch'] .ui-score-feed {
+    max-width: clamp(80px, 50vw - 204px, 136px);
+  }
+
+  body[data-device='touch'] #combo-chip { right: calc(var(--edge-r) + 154px); }
+  body[data-device='touch'][data-hand='left'] #combo-chip { left: calc(var(--edge-l) + 154px); }
+  body[data-device='touch'] #toast { bottom: calc(var(--edge-b) + 12px); }
 }
