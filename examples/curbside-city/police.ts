@@ -1,17 +1,17 @@
 /**
- * Authentic 1:1 Port of Original Curbside's Complete Police & Wanted Architecture
+ * Curbside police and wanted system
  * (`examples/curbside-city/police.ts`) — `v4.4.0`:
  *  1. `WantedDirector`: Continuous `heat ∈ [0..5]`, 5-second `Allowance` crime windows, `3.999` Civilian Cap,
- *     droppable 3–5 s 911 Witness phone calls, sub-1★ cooling, 8 s `RESPONSE_GRACE`, `1.5 s` search transition,
- *     and star-by-star `[70, 90, 110, 140, 170] m` Search Circle evasion (`6 + 3*stars` s).
+ *     droppable 3–5 s 911 Witness phone calls, sub-1★ cooling, a short dispatch window and a last known position.
+ *     At 1–2★ hiding works too. Beyond that, leave the search area to drop a star.
  *  2. Per-unit Building Line-of-Sight (`u.direct` via `CollisionWorld.raycast` + smoke clouds) vs shared radio
  *     `PursuitTarget`, plus random search-area combing (`searchSpot`) when lost.
- *  3. Scaling roster (`UNITS_BY_STARS = [0,2,3,4,6,7]`, `SWAT_BY_STARS = [0,0,0,0,2,3]`, `cop_bike` at 1–2★,
+ *  3. Scaling roster (`UNITS_BY_STARS = [0,1,2,4,6,7]`, `SWAT_BY_STARS = [0,0,0,0,2,3]`, `cop_bike` at 1–2★,
  *     `police_suv` at 3★+), staggered rolling `16 m/s` off-screen lane spawns (`75–140 m`, 65% ahead bias),
  *     off-screen hopeless/far recycling, and seamless `backToPatrol` dismissal (no pop-in/pop-out!).
  *  4. Crew lifecycle: `2` officers aboard (`1` on bike); cruisers PARK when officers deploy; `18 m` stop deploy
- *     + `2.5 s` park/beach stall deploy; re-boarding when player drives off (`>14 m`); 1★ cuff-only, 2★ armed/running
- *     fire, 3★+ shoot-on-sight with Unarmed Stationary Surrender rule (`< 1.0 m/s`), 4★+ passenger drive-by shots.
+ *     + `2.5 s` park/beach stall deploy; re-boarding when player drives off (`>14 m`); 1–2★ cuff-only,
+ *     3★+ shoot-on-sight with Unarmed Stationary Surrender rule (`< 1.0 m/s`), 4★+ passenger drive-by shots.
  *  5. Physical `3★+` Multi-Car Roadblocks (`120–170 m` ahead off-screen, `2–3` angled cruisers + armed officers
  *     behind them, packing up into active pursuit once passed by `45 m`).
  *  6. `5★`-only Helicopter (`HELI_FROM = 5`, `27 m/s` outrunnable physics, `7.5 m` wandering spotlight,
@@ -61,8 +61,8 @@ export const SWAT_OUTFIT_HEX = {
 export const OFFICER_SKINS = [0xe0ac84, 0xc68e63, 0x8d5a3b, 0xf1c9a5, 0x5e3b26] as const;
 
 export const WANTED_TITLES = ['', 'WANTED', 'HOT PURSUIT', 'ROADBLOCKS', 'SWAT RESPONSE', 'CHOPPER'] as const;
-/** Exact Curbside `SEARCH_RADIUS = [0, 70, 90, 110, 140, 170]` m. */
-export const SEARCH_RADII = [0, 70, 90, 110, 140, 170] as const;
+/** Curbside `SEARCH_RADIUS = [0, 42, 60, 110, 140, 170]` m. */
+export const SEARCH_RADII = [0, 42, 60, 110, 140, 170] as const;
 
 export const SWAT_BY_STARS = [0, 0, 0, 0, 2, 3] as const;
 export const SPAWN_EVERY = [0, 5.0, 3.0, 2.0, 1.6, 1.2] as const;
@@ -188,9 +188,9 @@ const CRIME_SPECS: Readonly<Record<CrimeKind, CrimeSpec>> = {
   // An empty car off the kerb (nobody dragged out).
   carTheft:      { add: 0.18, againstPolice: false, witnessable: true, windowCap: 0.18, label: 'Grand Theft Auto' },
   gunfire:       { add: 0.05, againstPolice: false, windowCap: 0.50, label: 'Shots Fired' },
-  nuisance:      { add: 0.10, againstPolice: false, windowCap: 0.20, label: 'Reckless Disturbance' },
+  nuisance:      { add: 0.05, againstPolice: false, windowCap: 0.10, label: 'Reckless Disturbance' },
   explosion:     { add: 0.60, againstPolice: false, label: 'Explosion' },
-  ramCop:        { add: 0.60, againstPolice: true, windowCap: 0.90, label: 'Ramming Police Unit' },
+  ramCop:        { add: 0.40, againstPolice: true, windowCap: 0.60, label: 'Ramming Police Unit' },
   shootCop:      { add: 0.15, againstPolice: true, windowCap: 0.60, label: 'Firing on Officers' },
   copDown:       { add: 1.00, againstPolice: true, windowCap: 1.00, label: 'Officer Down' },
   copCarWrecked: { add: 1.00, againstPolice: true, label: 'Police Vehicle Destroyed' },
@@ -201,16 +201,16 @@ const CRIME_SPECS: Readonly<Record<CrimeKind, CrimeSpec>> = {
 const CIVILIAN_CAP = 3.999;
 const ALLOWANCE_WINDOW = 5.0;
 const COOL_AFTER = 10.0;
-const COOL_RATE = 0.03;
+const WARNING_COOL_AFTER = 4;
+const WARNING_COOL_RATE = 0.07;
 /**
  * At 1★ and up, heat gathered toward the next star (over the current star's floor) bleeds off at this rate (/s) once
  * the police haven't seen the player for `COOL_AFTER` s: small crimes spread out don't stack into the next star.
  */
 const PARTIAL_COOL_RATE = 0.04;
-const RESPONSE_GRACE = 8.0;
-const SEARCH_AFTER = 1.5;
-const EVADE_BASE = 6.0;
-const EVADE_PER_STAR = 3.0;
+const responseGrace = (stars: number) => stars === 1 ? 2 : stars === 2 ? 3 : 8;
+const evadeSeconds = (stars: number) => stars === 1 ? 4 : stars === 2 ? 6 : 6 + 3 * stars;
+const searchAfter = (stars: number) => stars <= 2 ? 0.75 : 1.5;
 const WITNESS_COP_RANGE = 60;
 const WITNESS_PED_RANGE = 26;
 const WITNESS_CALL_RANGE = 45;
@@ -275,7 +275,7 @@ export class WantedDirector {
 
   get evadeProgress(): number {
     if (this.stars <= 0) return 0;
-    const dur = EVADE_BASE + EVADE_PER_STAR * this.stars;
+    const dur = evadeSeconds(this.stars);
     return Math.min(1, this.evadeTimer / dur);
   }
 
@@ -307,7 +307,7 @@ export class WantedDirector {
 
   /**
    * Commit an exact Curbside `CrimeKind` (or legacy `reportCrime` payload) with 5-second allowances,
-   * `3.999` civilian cap, 911 passer-by witness phone calls, and `8 s` `RESPONSE_GRACE`!
+   * a civilian cap, and witness reports worth the same heat as a direct observation.
    */
   commitCrime(opts: {
     crime: CrimeKind;
@@ -315,13 +315,12 @@ export class WantedDirector {
     z: number;
     nearestCopDist: number;
     peds?: readonly PedestrianAgent[];
+    canWitness?: (x: number, z: number) => boolean;
     district: string;
     carLabel: string;
     reason?: string;
   }): { escalated: boolean; newStars: number; scannerLine?: string; witnessStarted?: boolean } {
     const spec = CRIME_SPECS[opts.crime];
-    this.quietTimer = 0;
-
     // Witness check: `assault` and `carjack` at 0★ with no cop within 60m require a passer-by to dial 911!
     if (spec.witnessable && !spec.againstPolice && this.stars === 0 && opts.nearestCopDist > WITNESS_COP_RANGE) {
       if (opts.peds && opts.peds.length > 0) {
@@ -329,13 +328,14 @@ export class WantedDirector {
         let bestD = WITNESS_PED_RANGE;
         for (let i = 0; i < opts.peds.length; i++) {
           const p = opts.peds[i];
+          if (p.mode === 'down') continue;
           const dx = opts.x - p.x;
           const dz = opts.z - p.z;
           const d = Math.hypot(dx, dz);
           if (d < 0.8 || d >= bestD) continue;
           const pfx = Math.sin(p.yaw), pfz = Math.cos(p.yaw);
           const inCone = d < 4.0 || (dx * pfx + dz * pfz) / d >= 0.2588; // cos(75°)
-          if (inCone) {
+          if (inCone && (!opts.canWitness || opts.canWitness(p.x, p.z))) {
             bestD = d;
             caller = p;
           }
@@ -351,7 +351,7 @@ export class WantedDirector {
             z: caller.z,
             timer: callDur,
             maxTimer: callDur,
-            starsToAdd: Math.max(1, spec.add),
+            starsToAdd: spec.add,
             crime: opts.crime,
             pedId: caller.id,
             reason: opts.reason ?? spec.label,
@@ -359,13 +359,13 @@ export class WantedDirector {
           return { escalated: false, newStars: this.stars, witnessStarted: true };
         }
         return { escalated: false, newStars: this.stars };
-      } else if (!this.witness) {
+      } else if (!opts.peds && !this.witness) {
         this.witness = {
           x: opts.x,
           z: opts.z,
           timer: 3.2,
           maxTimer: 3.2,
-          starsToAdd: Math.max(1, spec.add),
+          starsToAdd: spec.add,
           crime: opts.crime,
           reason: opts.reason ?? spec.label,
         };
@@ -403,7 +403,6 @@ export class WantedDirector {
         reason: opts.reason,
       });
     }
-    this.quietTimer = 0;
     const immediate = opts.againstPolice || opts.nearestCopDist <= WITNESS_COP_RANGE || this.stars >= 1;
     if (!immediate) {
       if (!this.witness) {
@@ -412,7 +411,7 @@ export class WantedDirector {
           z: opts.z,
           timer: 3.2,
           maxTimer: 3.2,
-          starsToAdd: Math.max(1, opts.deltaStars),
+          starsToAdd: opts.deltaStars,
           reason: opts.reason,
         };
         return { escalated: false, newStars: this.stars, witnessStarted: true };
@@ -434,13 +433,15 @@ export class WantedDirector {
   ): { escalated: boolean; newStars: number; scannerLine?: string } {
     const prevStars = this.stars;
     const cap = againstPolice ? 5.0 : Math.max(this.heat, CIVILIAN_CAP);
-    let next = Math.max(this.heat, floorHeat) + delta;
-    next = Math.min(5.0, Math.min(cap, next));
+    const next = Math.min(cap, Math.max(this.heat + delta, floorHeat));
+    if (next <= this.heat && !againstPolice) return { escalated: false, newStars: this.stars };
+    this.quietTimer = 0;
     this.heat = next;
     this.stars = Math.min(5, Math.floor(this.heat));
 
     if (this.stars > this.peakStars) this.peakStars = this.stars;
-    if (this.stars > 0) {
+    // Minor incidents below the next star don't tell a searching patrol exactly where to turn.
+    if (this.stars > prevStars || this.stars >= 3 || (againstPolice && this.stars > 0 && delta > 0)) {
       this.updateSearchCircle(x, z);
       this.evadeTimer = 0;
       this.evading = false;
@@ -450,8 +451,7 @@ export class WantedDirector {
 
     let scannerLine: string | undefined;
     if (this.stars > prevStars) {
-      // New star gained -> 8s dispatch live-track grace so evasion can't start before units arrive!
-      this.graceTimer = RESPONSE_GRACE;
+      this.graceTimer = responseGrace(this.stars);
       scannerLine = `DISPATCH: ${WANTED_TITLES[this.stars]} (${this.stars}★) — ${carLabel} in ${district} (${reason})`;
       this.lastScannerLine = scannerLine;
       this.scannerTimer = 5.5;
@@ -465,7 +465,7 @@ export class WantedDirector {
     if (this.stars > this.peakStars) this.peakStars = this.stars;
     if (this.stars > 0) {
       this.state = 'chasing';
-      this.graceTimer = RESPONSE_GRACE;
+      this.graceTimer = responseGrace(this.stars);
       this.unseenTimer = 0;
       this.evadeTimer = 0;
       this.evading = false;
@@ -498,8 +498,7 @@ export class WantedDirector {
   }
 
   /**
-   * Step witness 911 countdown, sub-1★ fractional cooling, `RESPONSE_GRACE`, `1.5 s` search blink,
-   * and star-by-star `[70..170] m` Search Circle evasion!
+   * Step the witness countdown, warnings, patrol response and star-by-star evasion.
    * Note: `nearestCopDistOrSeen` accepts either a boolean (`police.seen`) or legacy distance in meters.
    */
   step(
@@ -541,22 +540,21 @@ export class WantedDirector {
         if (this.witness.timer <= 0) {
           const w = this.witness;
           this.witness = null;
-          this.applyHeatDelta(Math.max(1.0 - this.heat, w.starsToAdd), 1.0, false, playerX, playerZ, w.reason, district, carLabel);
+          const delta = w.crime ? this.takeAllowance(w.crime, w.starsToAdd, CRIME_SPECS[w.crime].windowCap) : w.starsToAdd;
+          const report = this.applyHeatDelta(delta, 0, false, w.x, w.z, w.reason, district, carLabel);
           witnessTriggered = true;
-          scannerLine = `911 CALL: Witness reported ${w.reason} — ${carLabel} in ${district}!`;
-          this.lastScannerLine = scannerLine;
-          this.scannerTimer = 5.5;
+          scannerLine = report.scannerLine;
         }
       }
     }
 
-    // 2. Sub-1★ fractional heat cooling (`COOL_AFTER = 10s`, `COOL_RATE = 0.03/s`)
+    // 2. A warning cools quickly when the player stays out of trouble.
     if (this.stars === 0) {
       this.state = 'calm';
       if (this.heat > 0) {
         this.quietTimer += dt;
-        if (this.quietTimer >= COOL_AFTER) {
-          this.heat = Math.max(0, this.heat - COOL_RATE * dt);
+        if (this.quietTimer >= WARNING_COOL_AFTER) {
+          this.heat = Math.max(0, this.heat - WARNING_COOL_RATE * dt);
         }
       }
       return { witnessTriggered, starDropped, allEvaded, scannerLine };
@@ -576,17 +574,17 @@ export class WantedDirector {
       this.state = 'chasing';
       this.updateSearchCircle(playerX, playerZ);
     } else if (this.graceTimer > 0) {
-      // Dispatch response grace (up to 8s before first unit sees you): tracks live position!
+      // Low-star units get only the report location until they make visual contact.
       this.graceTimer = Math.max(0, this.graceTimer - dt);
       this.unseenTimer = 0;
       this.evadeTimer = 0;
       this.evading = false;
       this.state = 'chasing';
-      this.updateSearchCircle(playerX, playerZ);
+      if (this.stars >= 3) this.updateSearchCircle(playerX, playerZ);
     } else {
       this.unseenTimer += dt;
       if (this.unseenTimer >= COOL_AFTER && this.heat > this.stars) this.heat = Math.max(this.stars, this.heat - PARTIAL_COOL_RATE * dt);
-      if (this.unseenTimer >= SEARCH_AFTER) {
+      if (this.unseenTimer >= searchAfter(this.stars)) {
         this.state = 'searching';
         this.blinkPhase += dt * 6.5;
       }
@@ -596,12 +594,13 @@ export class WantedDirector {
       const sc = this.searchCircle!;
       const distFromLastKnown = Math.hypot(playerX - sc.x, playerZ - sc.z);
       const outsideCircle = distFromLastKnown > sc.radius;
-      this.evading = outsideCircle;
+      const hiding = this.stars <= 2 && this.state === 'searching';
+      this.evading = outsideCircle || hiding;
 
-      if (outsideCircle) {
+      if (this.evading) {
         const ghostMult = 1 + ghostRank * PER_RANK.ghost;
-        this.evadeTimer += dt * ghostMult;
-        const needed = EVADE_BASE + EVADE_PER_STAR * this.stars; // 9s, 12s, 15s, 18s, 21s
+        this.evadeTimer += dt * ghostMult * (outsideCircle ? 1 : 0.5);
+        const needed = evadeSeconds(this.stars);
         if (this.evadeTimer >= needed) {
           this.evadeTimer = 0;
           const nextStars = Math.max(0, this.stars - 1);
@@ -622,7 +621,7 @@ export class WantedDirector {
           }
         }
       } else {
-        // Re-entering the search circle resets evasion progress immediately (exact Curbside rule!)
+        // Roadblocks and stronger responses still require getting outside the cordon.
         this.evadeTimer = 0;
       }
     }
@@ -1085,6 +1084,8 @@ export interface PoliceStepContext {
   simTime: number;
   stars: number;
   tracked: boolean;
+  /** Last reported location. Low-star dispatch can route here without seeing through walls. */
+  lead?: { x: number; z: number } | null;
   suspectX: number;
   suspectZ: number;
   suspectVx: number;
@@ -1172,12 +1173,15 @@ export class CurbsidePoliceForce {
       s.paintHex = POLICE_PAINT_HEX;
       s.aboard = 2;
       s.maxCrew = 2;
+      s.officerIds.length = 0;
+      s.searchTimer = s.stallTimer = 0;
       s.phys = createPhysicsCar('police', sx, sz, heading);
       s.phys.vx = fx * 14;
       s.phys.vz = fz * 14;
       s.ai.reset();
       s.direct = true;
       s.seesPlayer = true;
+      s.sightTimer = 0;
       s.carLost = false;
       s.tipped = false;
       s.husk = false;
@@ -1325,6 +1329,8 @@ export class CurbsidePoliceForce {
 
   private configureSlotArchetype(s: PoliceVehicleSlot, kind: PoliceUnitKind, stars: number): void {
     s.kind = kind;
+    s.direct = s.seesPlayer = false;
+    s.sightTimer = 0;
     if (kind === 'swat') {
       s.archetype = 'swat';
       s.paintHex = SWAT_PAINT_HEX;
@@ -1355,10 +1361,15 @@ export class CurbsidePoliceForce {
     ctx: PoliceStepContext,
     freshCall: boolean,
   ): { x: number; z: number; heading: number; speed: number; edge: RoadEdge | null } | null {
-    // 1. Check if Police Station bay is within `75..150m` and off-screen!
+    // A dispatch without visual contact can only send a unit towards the report.
+    const target = ctx.stars <= 2 ? this.radioTarget : null;
+    const x = target?.x ?? ctx.suspectX;
+    const z = target?.z ?? ctx.suspectZ;
+    const vx = target?.vx ?? ctx.suspectVx;
+    const vz = target?.vz ?? ctx.suspectVz;
     if (ctx.stationBays && ctx.stationBays.length > 0 && this.rand() < 0.25) {
       const bay = ctx.stationBays[Math.floor(this.rand() * ctx.stationBays.length)];
-      const bd = Math.hypot(bay.x - ctx.suspectX, bay.z - ctx.suspectZ);
+      const bd = Math.hypot(bay.x - x, bay.z - z);
       if (bd >= 55 && bd <= 155 && !isInsideView(bay.x, bay.z, ctx.viewRect, VIEW_MARGIN)) {
         return { x: bay.x, z: bay.z, heading: bay.heading, speed: LEAVE_SPEED, edge: null };
       }
@@ -1366,21 +1377,24 @@ export class CurbsidePoliceForce {
 
     const edges = ctx.graph.edges;
     if (edges.length === 0) return null;
-    const sSpd = Math.hypot(ctx.suspectVx, ctx.suspectVz);
+    const sSpd = Math.hypot(vx, vz);
     const hasTravelDir = sSpd > 3.0;
-    const travelX = hasTravelDir ? ctx.suspectVx / sSpd : Math.sin(ctx.suspectHeading);
-    const travelZ = hasTravelDir ? ctx.suspectVz / sSpd : Math.cos(ctx.suspectHeading);
+    const travelX = hasTravelDir ? vx / sSpd : 0;
+    const travelZ = hasTravelDir ? vz / sSpd : 0;
     const wantAhead = hasTravelDir && this.rand() < (freshCall ? 0.65 : 0.30);
 
     let best: { x: number; z: number; heading: number; speed: number; edge: RoadEdge } | null = null;
     let bestScore = -Infinity;
 
-    for (let attempt = 0; attempt < 26; attempt++) {
+    // The first response has a short dispatch window on a big map. Sample
+    // more lanes once instead of spawning reinforcements throughout a search.
+    const attempts = freshCall && ctx.stars <= 2 ? 128 : 26;
+    for (let attempt = 0; attempt < attempts; attempt++) {
       const edge = edges[Math.floor(this.rand() * edges.length)];
       const t = 0.2 + this.rand() * 0.6;
       const lp = ctx.graph.lanePosition(edge, t, 2.6);
-      const dx = lp.x - ctx.suspectX;
-      const dz = lp.z - ctx.suspectZ;
+      const dx = lp.x - x;
+      const dz = lp.z - z;
       const d = Math.hypot(dx, dz);
       if (d < SPAWN_RANGE[0] || d > SPAWN_RANGE[1]) continue;
       if (isInsideView(lp.x, lp.z, ctx.viewRect, VIEW_MARGIN)) continue;
@@ -1414,13 +1428,13 @@ export class CurbsidePoliceForce {
     return best;
   }
 
-  private allocateSlot(): PoliceVehicleSlot | null {
+  private allocateSlot(view: GroundViewRect | null): PoliceVehicleSlot | null {
     // Prefer completely free slot first; otherwise reclaim a far dismissed slot
     for (const s of this.slots) {
       if (!s.inDuty && !s.husk) return s;
     }
     for (const s of this.slots) {
-      if (s.inDuty && s.dismissed && s.officerIds.length === 0) {
+      if (s.inDuty && s.dismissed && s.officerIds.length === 0 && !isInsideView(s.phys.x, s.phys.z, view)) {
         s.inDuty = false;
         s.dismissed = false;
         return s;
@@ -1459,7 +1473,9 @@ export class CurbsidePoliceForce {
     slot.knocked = 0;
     slot.coughTimer = 0;
     slot.shootCooldown = 0.45 + this.rand() * 0.5;
-    slot.seesPlayer = true;
+    // A recycled officer needs a fresh sight check from the new position.
+    slot.seesPlayer = false;
+    slot.sightTimer = 0;
     slot.mode = mode;
     if (unit) unit.officerIds.push(slot.id);
     return slot;
@@ -1568,7 +1584,7 @@ export class CurbsidePoliceForce {
 
     let placed = 0;
     for (let i = 0; i < carCount; i++) {
-      const slot = this.allocateSlot();
+      const slot = this.allocateSlot(ctx.viewRect);
       if (!slot) break;
       const useSwat = ctx.stars >= 4 && i === 1;
       this.configureSlotArchetype(slot, useSwat ? 'swat' : 'patrol', ctx.stars);
@@ -1630,9 +1646,18 @@ export class CurbsidePoliceForce {
       (suspectSpeed < SURRENDER_SPEED || ctx.suspectStunned);
 
     // ---- 1. Staggered 4 Hz Line-of-Sight from every active cruiser & officer ----
+    const localPatrol = ctx.stars === 1 || ctx.stars === 2;
+    const carRange = ctx.stars === 1 ? 38 : ctx.stars === 2 ? 48 : CAR_SIGHT;
+    const footRange = ctx.stars === 1 ? 24 : ctx.stars === 2 ? 30 : OFFICER_SIGHT;
     let anySeen = false;
     for (const s of this.slots) {
-      if (!s.inDuty || s.dismissed || s.carLost) {
+      // Retire a roadblock when the last roadblock star drops, even if there are no pursuit cars.
+      if (ctx.stars < ROADBLOCK_FROM && s.inDuty && s.role === 'roadblock') {
+        s.role = 'pursuit';
+        s.dismissed = true;
+        s.dismissWait = CREW_WAIT;
+      }
+      if (!s.inDuty || s.dismissed || s.carLost || s.tipped || !s.aboard) {
         s.direct = false;
         s.seesPlayer = false;
         continue;
@@ -1643,17 +1668,17 @@ export class CurbsidePoliceForce {
         s.sightTimer = 1 / SIGHT_HZ;
         const clear = d <= 72 && hasPoliceLineOfSight(ctx.collision, smoke, s.phys.x, s.phys.z, ctx.suspectX, ctx.suspectZ);
         s.direct = clear;
-        const hasObserver = s.aboard > 0;
-        s.seesPlayer =
-          hasObserver &&
-          !smoke.inCloud(ctx.suspectX, ctx.suspectZ) &&
-          ((d < CAR_PROXIMITY && clear) || (d <= CAR_SIGHT && clear));
+        // Beyond the immediate vicinity a low-star patrol watches the road ahead.
+        const ahead = !localPatrol || d < CAR_PROXIMITY ||
+          (ctx.suspectX - s.phys.x) * Math.sin(s.phys.heading) + (ctx.suspectZ - s.phys.z) * Math.cos(s.phys.heading) > 0;
+        s.seesPlayer = clear && d <= carRange && ahead && !smoke.inCloud(ctx.suspectX, ctx.suspectZ);
       }
       if (ctx.stars > 0 && s.seesPlayer) anySeen = true;
     }
 
     for (const o of this.officers) {
-      if (!o.active || o.mode === 'down') {
+      if (!o.active || o.mode === 'down' || o.stunTimer > 0 || o.knocked > 0 ||
+          (o.unitSlot >= 0 && this.slots[o.unitSlot].dismissed)) {
         o.seesPlayer = false;
         continue;
       }
@@ -1661,11 +1686,11 @@ export class CurbsidePoliceForce {
       o.sightTimer -= dt;
       if (o.sightTimer <= 0) {
         o.sightTimer = 1 / SIGHT_HZ;
-        const clear = d <= OFFICER_SIGHT + 4 && hasPoliceLineOfSight(ctx.collision, smoke, o.x, o.z, ctx.suspectX, ctx.suspectZ);
-        o.seesPlayer =
-          !smoke.inCloud(ctx.suspectX, ctx.suspectZ) &&
-          !smoke.inCloud(o.x, o.z) &&
-          ((d < OFFICER_PROXIMITY && clear) || (d <= OFFICER_SIGHT && clear));
+        const ahead = !localPatrol || d < OFFICER_PROXIMITY ||
+          (ctx.suspectX - o.x) * Math.sin(o.yaw) + (ctx.suspectZ - o.z) * Math.cos(o.yaw) > 0;
+        o.seesPlayer = d <= footRange && ahead &&
+          !smoke.inCloud(ctx.suspectX, ctx.suspectZ) && !smoke.inCloud(o.x, o.z) &&
+          hasPoliceLineOfSight(ctx.collision, smoke, o.x, o.z, ctx.suspectX, ctx.suspectZ);
       }
       if (ctx.stars > 0 && o.seesPlayer) anySeen = true;
     }
@@ -1688,7 +1713,11 @@ export class CurbsidePoliceForce {
 
     this.seen = ctx.stars > 0 && anySeen;
     const known = ctx.stars > 0 && (this.seen || ctx.tracked);
-    if (known) {
+    if (localPatrol && !this.seen && ctx.lead) {
+      this.radioTarget.x = ctx.lead.x;
+      this.radioTarget.z = ctx.lead.z;
+      this.radioTarget.vx = this.radioTarget.vz = 0;
+    } else if (known) {
       this.radioTarget.x = ctx.suspectX;
       this.radioTarget.z = ctx.suspectZ;
       this.radioTarget.vx = ctx.suspectVx;
@@ -1718,22 +1747,13 @@ export class CurbsidePoliceForce {
         s.dismissWait = CREW_WAIT;
         curPursuit--;
       }
-      if (ctx.stars === 0) {
-        // Also dismiss any leftover roadblocks when heat clears
-        for (const s of this.slots) {
-          if (s.inDuty && !s.dismissed) {
-            s.dismissed = true;
-            s.dismissWait = CREW_WAIT;
-            s.role = 'pursuit';
-          }
-        }
-      }
-    } else if (curPursuit < wantUnits && ctx.stars > 0) {
+    } else if (curPursuit < wantUnits && ctx.stars > 0 &&
+               (!localPatrol || this.seen || (ctx.tracked && curPursuit === 0))) {
       this.spawnTimer -= dt;
       if (this.spawnTimer <= 0) {
         const freshCall = curPursuit === 0;
         const spawn = this.pickOffscreenSpawn(ctx, freshCall);
-        const slot = spawn ? this.allocateSlot() : null;
+        const slot = spawn ? this.allocateSlot(ctx.viewRect) : null;
         if (spawn && slot) {
           const wantSwat = SWAT_BY_STARS[ctx.stars] ?? 0;
           let kind: PoliceUnitKind = 'patrol';
@@ -1746,7 +1766,7 @@ export class CurbsidePoliceForce {
           slot.inDuty = true;
           slot.dismissed = false;
           slot.carLost = false;
-      slot.tipped = false;
+          slot.tipped = false;
           slot.role = 'pursuit';
           slot.officerIds.length = 0;
           slot.stallTimer = 0;
@@ -1859,7 +1879,7 @@ export class CurbsidePoliceForce {
         }
 
         // Crew Deployment & Recall (`DEPLOY_RANGE = 18m`, `STALL_SECONDS = 2.5s`, `RECALL_RANGE = 14m`)
-        if (s.role === 'pursuit' && s.aboard > 0 && s.officerIds.length === 0) {
+        if (s.role === 'pursuit' && s.aboard > 0 && s.officerIds.length === 0 && (!localPatrol || s.seesPlayer)) {
           const suspectSlowOrFoot = !ctx.suspectInCar || suspectSpeed < 3.0;
           if (distToSuspect <= DEPLOY_RANGE && carSpeed < 2.8 && suspectSlowOrFoot) {
             const count = ctx.stars === 1 && s.kind !== 'swat' ? 1 : s.aboard;
@@ -1924,7 +1944,7 @@ export class CurbsidePoliceForce {
       }
     }
 
-    // ---- 6. Step All Active On-Foot Officers (Chase, Re-board, Cuff/Surrender, 2★+ Shooting, Smoke Cough) ----
+    // ---- 6. Step All Active On-Foot Officers (Chase, Re-board, Cuff/Surrender, 3★+ Shooting, Smoke Cough) ----
     for (const o of this.officers) {
       if (!o.active) continue;
 
@@ -2030,17 +2050,8 @@ export class CurbsidePoliceForce {
         continue;
       }
 
-      // Active pursuit officer orders (`police.ts` `orders`):
-      // - 1★: NEVER shoot — sprint in to grab/cuff!
-      // - 2★: Shoot (`> 7m`) ONLY if suspect is armed or running (`> 3.5 m/s` or in car)!
-      // - 3★+: Shoot on sight (`> 7m`) EXCEPT when suspect is surrendering unarmed (`surrendering`)!
-      const mayShoot =
-        ctx.stars >= 2 &&
-        o.seesPlayer &&
-        dist > SHOOT_FROM &&
-        dist <= OFFICER_SIGHT &&
-        !surrendering &&
-        (ctx.stars >= 3 || ctx.suspectArmed || ctx.suspectInCar || suspectSpeed > 3.5);
+      // Cuff only at one and two stars, even if the player has a weapon equipped.
+      const mayShoot = ctx.stars >= 3 && o.seesPlayer && dist > SHOOT_FROM && dist <= OFFICER_SIGHT && !surrendering;
 
       const goalX = this.radioTarget.known ? this.radioTarget.x : o.x;
       const goalZ = this.radioTarget.known ? this.radioTarget.z : o.z;
@@ -2082,7 +2093,7 @@ export class CurbsidePoliceForce {
           // Calm down once wanted level clears
           o.vx = o.vz = 0;
         } else if (gd > 0.95) {
-          const sprintSpd = o.isSwat ? 5.3 : 5.75;
+          const sprintSpd = ctx.stars === 1 ? 4.3 : ctx.stars === 2 ? 5 : o.isSwat ? 5.3 : 5.75;
           o.vx = (gdx / gd) * sprintSpd;
           o.vz = (gdz / gd) * sprintSpd;
           o.x += o.vx * dt;
@@ -2090,7 +2101,7 @@ export class CurbsidePoliceForce {
           o.yaw = Math.atan2(gdx, gdz);
         } else {
           o.vx = o.vz = 0;
-          o.yaw = Math.atan2(ctx.suspectX - o.x, ctx.suspectZ - o.z);
+          if (this.radioTarget.known) o.yaw = Math.atan2(gdx, gdz);
         }
       }
 
@@ -2198,7 +2209,7 @@ export class CurbsidePoliceForce {
         vz: this.radioTarget.vz,
         heading: this.radioTarget.heading,
         inCar: this.radioTarget.inCar,
-        seen: this.radioTarget.seen && s.direct,
+        seen: stars <= 2 ? s.seesPlayer : this.radioTarget.seen && s.direct,
         known: true,
       },
       stars,

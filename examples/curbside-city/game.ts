@@ -57,6 +57,7 @@ import {
   SWAT_OUTFIT_HEX,
   SWAT_PAINT_HEX,
   WantedDirector,
+  hasPoliceLineOfSight,
   type CrimeKind,
   type GroundViewRect,
 } from './police';
@@ -504,14 +505,18 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const stormMode = localStormMode(urlParams);
   const impactPreview = urlParams.get('impact') === '1';
   const collapse = urlParams.get('collapse') === '1';
-  const detail = collapse || impactPreview || urlParams.get('detail') === '1';
+  const mapParam = (urlParams.get('map') ?? 'city').toLowerCase();
+  const blastPreview = urlParams.get('blast') === '1' && mapParam === 'city';
+  let escapeStart = Number(urlParams.get('escape'));
+  if (escapeStart !== 1 && escapeStart !== 2) escapeStart = 0;
+  const detail = blastPreview || collapse || impactPreview || urlParams.get('detail') === '1';
   // The eight replacement bodies are shared by the player, traffic and the civic fleet.
   // Keep the title screen, route selection, camera and handling independent of the art pack.
   const useCoachwork = urlParams.get('detail') !== '0';
   const windMode = urlParams.get('breeze');
   const canopyWind = detail && windMode !== 'off' ? new CanopyWind() : null;
   const skipFrontDoor =
-    detail ||
+    detail || !!escapeStart ||
     !!stormMode ||
     urlParams.get('afterhours') === '1' ||
     urlParams.has('play') ||
@@ -520,7 +525,6 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     urlParams.get('demo') === 'auto' ||
     urlParams.has('look') ||
     host.skipTitle;
-  const mapParam = (urlParams.get('map') ?? 'city').toLowerCase();
   const custom = (() => {
     if (mapParam !== 'custom') return null;
     try { return readMap(sessionStorage.getItem(CUSTOM_MAP_KEY) ?? ''); }
@@ -883,6 +887,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   );
   let gunfireBarkTimer = 0;
   let streetBarkTick = 0;
+  let searchTipAt = -Infinity;
   let talkTargetPed: SidewalkPed | null = null;
   let exportList = generateExportList(save.data.exportSeed ?? 1);
   const ownedUpgrades = new Set<string>(save.data.ownedUpgrades ?? []);
@@ -1647,7 +1652,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     weapons.blastPeople(x, z, 'car', byPlayer && !ownBlast);
     pedAi?.emit('explosion', x, z, { isPlayerSource: byPlayer && !ownBlast });
     vehicleBlast('car', x, z, byPlayer, c);
-    if (!ownBlast && !ended && d < BOOM_SCORE_RANGE) {
+    if (trafficRef !== blastCar && !ownBlast && !ended && d < BOOM_SCORE_RANGE) {
       scoreKeeper.add('KABOOM', 500);
       syncScoreHud();
     }
@@ -1968,7 +1973,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     ? cityBuildData.surfaces.find(s => s.id === 'park-4-5' && s.poly.length === 4) : undefined;
   const garden = park ? { x: (park.poly[0][0] + park.poly[2][0]) / 2, z: (park.poly[0][1] + park.poly[2][1]) / 2 } : null;
   let shopSeconds = 0;
-  const inPreview = () => garden ? shopSeconds < 8 : !!fronts && (collapse || shopStyle >= 0) && shopSeconds < 6;
+  let blastCar: TrafficAgent | undefined;
+  let blastAt = -1;
+  const inPreview = () => blastPreview ? shopSeconds < 7 : garden ? shopSeconds < 8 : !!fronts && (collapse || shopStyle >= 0) && shopSeconds < 6;
   let nextImpact = 2;
   let shotBlasted = false;
   let coachwork = false;
@@ -2307,7 +2314,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
    * The player (contact's car A) drove into the other car: they brought most of the closing speed, and real speed.
    * A cop ramming or PIT-ing the player is not the player ramming police.
    */
-  const playerRammed = (c: CarContact) => c.closingA > 2.5 && c.closingA >= c.closingB;
+  const playerRammed = (c: CarContact) => c.closingA > 6 && c.closingA > c.closingB + 1;
 
   // ---- 5★ Police Searchlight Helicopter (`HELI_FROM = 5`, spinning `heli_rotor_main` & `heli_rotor_tail`, spotlight & gunner ring!)
   const heliGroup = new THREE.Group();
@@ -3931,20 +3938,23 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
   function nearestPoliceObserveDist(x: number, z: number): number {
     let best = 999;
-    for (const pol of policeUnits) {
-      if (!pol.active) continue;
-      const d = Math.hypot(x - pol.pos.x, z - pol.pos.z);
-      if (d < best) best = d;
+    const smoke = weapons.getSmokeView();
+    const observe = (px: number, pz: number) => {
+      const d = Math.hypot(x - px, z - pz);
+      if (d < best && d <= 60 && hasPoliceLineOfSight(collision, smoke, px, pz, x, z)) best = d;
+    };
+    for (const slot of policeForce.slots) {
+      if (!slot.inDuty || !slot.aboard || slot.tipped || slot.dismissed || slot.phys.damage.wrecked) continue;
+      observe(slot.phys.x, slot.phys.z);
     }
     for (const off of policeForce.officers) {
-      if (!off.active || off.mode === 'down') continue;
-      const d = Math.hypot(x - off.x, z - off.z);
-      if (d < best) best = d;
+      if (!off.active || off.mode === 'down' || off.stunTimer > 0 || off.knocked > 0) continue;
+      if (off.unitSlot >= 0 && policeForce.slots[off.unitSlot].dismissed) continue;
+      observe(off.x, off.z);
     }
     for (const ag of traffic.agents) {
-      if (!ag.isPolice) continue;
-      const d = Math.hypot(x - ag.x, z - ag.z);
-      if (d < best) best = d;
+      if (!ag.isPolice || ag.wrecked || !ag.occupied) continue;
+      observe(ag.x, ag.z);
     }
     return best;
   }
@@ -3952,7 +3962,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   function addHeat(amount: number, againstPolice = false, reason = 'Disturbance', crime?: CrimeKind): void {
     const prev = wantedDirector.stars;
     const pos = onFoot ? player.position : car.position;
-    const nearestCop = nearestPoliceObserveDist(pos.x, pos.z);
+    const needsWitness = !crime || crime === 'carTheft' || crime === 'carjack' || crime === 'assault';
+    const nearestCop = !prev && needsWitness ? nearestPoliceObserveDist(pos.x, pos.z) : 999;
     const district = city.areaMap.lookup(pos.x, pos.z).name || currentMapMeta.name;
     const carLabel = `${colourNameFromHex(currentCarHex)} ${VEHICLE_ARCHETYPE_SPECS[currentCarArch].label}`;
 
@@ -3963,6 +3974,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           z: pos.z,
           nearestCopDist: nearestCop,
           peds: crowd.pedestrians,
+          canWitness: (x, z) => hasPoliceLineOfSight(collision, weapons.getSmokeView(), x, z, pos.x, pos.z),
           district,
           carLabel,
           reason,
@@ -4009,7 +4021,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         const wp = crowd.pedestrians[wantedDirector.witness.pedId];
         if (wp && wp.citizenId >= 0) barkSystem.say(wp.id, wp.citizenId, 'snitch', sky.hour, nextCrowdRand, true);
       }
-      showToast('📞 WITNESS DIALING 911 — knock them down or flee >45m!');
+      showToast('📞 WITNESS CALLING · Move 45 m away');
       syncScoreHud();
       return;
     }
@@ -4079,6 +4091,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     stackHud();
   }
   const wantedHud = new WantedHudWidget(document.body);
+  const escapeMeter = document.createElement('div');
+  escapeMeter.className = 'escape-meter';
+  escapeMeter.hidden = true;
+  wantedHud.root.append(escapeMeter);
   areaCard = new AreaCardWidget(document.body);
   stampBanner = new StampBanner(document.body);
   progressHud = new CurbsideProgressHud(document.body, scoreHud.root, {
@@ -5601,6 +5617,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       // Steering). Point-to-steer reads the stick against the screen, so it applies in the overhead view (screen-up
       // is world −Z); the demo's chase / 1P cameras read the stick classic (left/right).
       controls.steering = classicOverhead ? settings.touchSteering : 'classic';
+      if (escapeStart && lastSnap.moveY && !onFoot && !frontDoor.inTitle && !autoDemo) {
+        wantedDirector.setHeatDirect(escapeStart, car.position.x, car.position.z);
+        escapeStart = 0;
+        syncScoreHud();
+      }
       let driveThrottle = lastSnap.moveY;
       let driveSteer = lastSnap.moveX;
       let driveBoost = lastSnap.boost;
@@ -6108,6 +6129,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         } else if (tev.kind === 'wrecked') {
           // v6.3.0: it burnt down and blew up (1:1 original `explode`): the blast, the chain, the wreck.
           const ag = tev.agent;
+          if (ag === blastCar) blastAt = simTime;
           const c = gatherDamageCars().find((dc) => dc.kind === 'traffic' && dc.index === traffic.agents.indexOf(ag));
           if (c) {
             const blamed = blamesPlayer(ag.damage, simTime);
@@ -6316,7 +6338,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             const hitOwn = crashDamage(impact, pitContact.closingA, pitContact.closingB, mp, mt) * PLAYER_CRASH_SHARE;
             const hitCar = crashDamage(impact, pitContact.closingB, pitContact.closingA, mt, mp);
             applyDamage(hitOwn);
-            traffic.damageAgent(a, hitCar, impact, true);
+            traffic.damageAgent(a, hitCar, impact, playerRammed(pitContact));
             if (hitOwn + hitCar > 0) markPlayerHit(ownCar, simTime);
             pitSims.set(a, a.sim);
             pitCredit.hit(a, a.sim, pitContact.spinB ?? 0, victimSpeed, vehicleSpeed(playerPhys), simTime);
@@ -6334,7 +6356,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             if (a.isPolice) {
               if (playerRammed(pitContact)) addHeat(0.6, true, 'Ramming Patrol Car', 'ramCop');
             }
-            else if (impactSpd > 7.5) addHeat(0.1, false, 'Hit & Run', 'nuisance');
+            else if (impactSpd > 10 && playerRammed(pitContact)) addHeat(0.05, false, 'Hit & Run', 'nuisance');
           }
         }
       }
@@ -6494,6 +6516,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         simTime,
         stars: wantedDirector.stars,
         tracked: wantedDirector.tracked,
+        lead: wantedDirector.searchCircle,
         suspectX: activePos.x,
         suspectZ: activePos.z,
         suspectVx,
@@ -6596,7 +6619,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
         // 1:1 car-vs-car against the player's car (+ PIT credit both ways) & roadblock smash.
         if (!onFoot) {
-          if (!slot.dismissed && !slot.tipped && carsTouching(playerPhys, slot.phys)) copCarTouching = true;
+          if (!slot.dismissed && !slot.tipped && slot.aboard > 0 && carsTouching(playerPhys, slot.phys)
+            && hasPoliceLineOfSight(collision, smokeView, slot.phys.x, slot.phys.z, activePos.x, activePos.z)) copCarTouching = true;
 
           const copSpeed = forwardSpeed(slot.phys);
           const playerSpinBefore = playerPhys.spin;
@@ -6630,7 +6654,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             applyCarDamage(slot.phys.damage, hitCop);
             if (hitOwn + hitCop > 0) {
               markPlayerHit(ownCar, simTime);
-              markPlayerHit(slot.phys.damage, simTime);
+              if (playerRammed(pitContact)) markPlayerHit(slot.phys.damage, simTime);
             }
             if (col.impact > 3.5 && hitCooldown <= 0) {
               hitCooldown = 0.35;
@@ -6839,7 +6863,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
         if (off.mode !== 'down') {
           const od = Math.hypot(activePos.x - off.x, activePos.z - off.z);
-          if (od < nearestOfficerDist) nearestOfficerDist = od;
+          if (od < nearestOfficerDist && od <= 1.6 && off.stunTimer <= 0 && off.knocked <= 0 &&
+              (off.unitSlot < 0 || !policeForce.slots[off.unitSlot].dismissed) &&
+              hasPoliceLineOfSight(collision, smokeView, off.x, off.z, activePos.x, activePos.z)) nearestOfficerDist = od;
           if (od < nearestCopDist) nearestCopDist = od;
         }
       }
@@ -7089,7 +7115,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       }
       if (wStep.witnessTriggered) {
         syncScoreHud();
-        showToast(`🚨 911 DISPATCHED (${wantedDirector.stars}★) — Police responding!`);
+        if (wStep.scannerLine) showToast(`🚨 911 DISPATCHED (${wantedDirector.stars}★) — Police responding!`);
+        else if (!wantedDirector.stars) showToast('Warning · Stay out of trouble');
       }
       if (wStep.starDropped) {
         heat = wantedDirector.heat;
@@ -7102,7 +7129,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           showToast(`🕶️ EVADED POLICE! +${bonus} CRED`);
         } else {
           audio.playChime(3);
-          showToast(`🕶️ Heat dropped to ${wantedDirector.stars}★ — keep clear of Search Circle!`);
+          showToast(wantedDirector.stars <= 2
+            ? `Down to ${wantedDirector.stars}★ · Stay hidden or leave the circle`
+            : `Down to ${wantedDirector.stars}★ · Keep clear of the search circle`);
         }
       } else if (wantedDirector.state !== prevWantedState || wantedDirector.state === 'searching' || wantedDirector.witness) {
         syncScoreHud();
@@ -7427,25 +7456,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           } else if (wantedDirector.stars > 0) {
             if ((mood === 'warm' || mood === 'fan') && wantedDirector.state === 'searching') {
               cue = 'wrongWay';
-              // Misdirect: radio a false last-known position away from the player
-              policeForce.radioTarget.x += 95;
-              policeForce.radioTarget.z -= 85;
-              if (wantedDirector.searchCircle) {
-                wantedDirector.searchCircle.x += 95;
-                wantedDirector.searchCircle.z -= 85;
-              }
             } else if ((mood === 'warm' || mood === 'fan') && nearestCopDist < 65) {
               cue = 'warnCops';
             } else if ((mood === 'cold' || mood === 'hostile') && wantedDirector.state === 'searching') {
               cue = 'pointOut';
               urgent = true;
-              policeForce.radioTarget.x = pPos.x;
-              policeForce.radioTarget.z = pPos.z;
-              wantedDirector.graceTimer = Math.max(wantedDirector.graceTimer, 3.5);
-              if (wantedDirector.searchCircle) {
-                wantedDirector.searchCircle.x = pPos.x;
-                wantedDirector.searchCircle.z = pPos.z;
-              }
             } else {
               cue = 'wanted';
             }
@@ -7467,7 +7482,20 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           } else {
             cue = d < 7.5 && nextCrowdRand() < 0.45 ? 'hello' : 'smalltalk';
           }
-          if (barkSystem.say(bp.id, bp.citizenId, cue, sky.hour, nextCrowdRand, urgent)) break;
+          const tip = cue === 'wrongWay' || cue === 'pointOut';
+          if (tip && (simTime - searchTipAt < 24 || !hasPoliceLineOfSight(collision, smokeView, bp.x, bp.z, pPos.x, pPos.z))) continue;
+          if (!barkSystem.say(bp.id, bp.citizenId, cue, sky.hour, nextCrowdRand, urgent)) continue;
+          // Apply one spoken tip, never a stream of silent position updates from behind a wall.
+          if (tip) {
+            searchTipAt = simTime;
+            const misdirect = cue === 'wrongWay';
+            const x = pPos.x + (misdirect ? 95 : 0), z = pPos.z - (misdirect ? 85 : 0);
+            policeForce.radioTarget.x = x;
+            policeForce.radioTarget.z = z;
+            wantedDirector.updateSearchCircle(x, z);
+            if (!misdirect && wantedDirector.stars >= 3) wantedDirector.graceTimer = 3.5;
+          }
+          break;
         }
       }
       if (currentDialogue) {
@@ -7600,7 +7628,31 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         }
       }
 
-      if (garden && shopSeconds < 8) {
+      if (blastPreview && shopSeconds < 7) {
+        // Frame a real parked car from the street. Its normal fuse, damage, debris and lighting run in play.
+        if (firstPerson || observeMode || onFoot || lastSnap.lookX || lastSnap.lookY || lastSnap.moveX || lastSnap.moveY || lastDriveThrottle) {
+          shopSeconds = 7;
+        } else if (glbModelsLoaded && simTime > 0) {
+          // Traffic moves into its initial street slots on the first fixed update.
+          if (!paused && !blastCar) {
+            const range = (a: TrafficAgent) => Math.hypot(car.position.x - a.x, car.position.z - a.z);
+            blastCar = traffic.agents.filter(a => !a.away && a.parked && !a.occupied && !a.wrecked && !a.isPolice && !a.sceneLocked && range(a) > 16)
+              .sort((a, b) => range(a) - range(b))[0];
+            if (blastCar) ignite(blastCar.damage, 2.2);
+            else shopSeconds = 7;
+          }
+          if (blastCar) {
+            const { x, z, yaw } = blastCar;
+            const dx = Math.cos(yaw), dz = -Math.sin(yaw);
+            const slide = -4.2 + shopSeconds * 0.85;
+            const y = citySurfaceHeight(x, z);
+            camera.position.set(x + 10 * dx - dz * slide, y + 1.9, z + 10 * dz + dx * slide);
+            camera.lookAt(x, y + 2.1, z);
+            camera.updateMatrixWorld();
+            if (!paused) shopSeconds += dt;
+          }
+        }
+      } else if (garden && shopSeconds < 8) {
         if (firstPerson || observeMode || onFoot || lastSnap.lookX || lastSnap.lookY || lastSnap.moveX || lastSnap.moveY || lastDriveThrottle) {
           shopSeconds = 8;
         } else {
@@ -7704,6 +7756,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         arrest: bustProgress,
         spray: 0,
       });
+      const losingPolice = wantedDirector.state === 'searching' && wantedDirector.evading && bustProgress <= 0;
+      escapeMeter.hidden = !losingPolice;
+      if (losingPolice) escapeMeter.style.setProperty('--escape', Math.round(wantedDirector.evadeProgress * 100) + '%');
       progressHud?.update(dt);
       if (talkPanel.shown) {
         const navCmd = !paused && !ended && !frontDoor.inTitle ? controls.consumeNav() : null;
@@ -8059,7 +8114,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       for (let i = 0; i < policeForce.officers.length; i++) {
         const off = policeForce.officers[i];
         if (off.active && off.mode !== 'down' && wantedDirector.stars > 0) {
-          threatScratch.push({ x: off.x, z: off.z, shooter: wantedDirector.stars >= 2 });
+          threatScratch.push({ x: off.x, z: off.z, shooter: wantedDirector.stars >= 3 });
         }
       }
       threatIndicators.update(
@@ -8300,6 +8355,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       // 6.10.1: per-step times of the last tier change, and the change itself (await it).
       tierStepMs, applyTier,
       get detail() { return { enabled: detail, canopy: canopyWind?.stats ?? null, finishes, materialSize: finishes ? materialSize : 0, coachwork, fracture: fracture?.ready, fragments: fracture?.count, damage: fronts?.damage, fronts: fronts?.counts }; },
+      get blastAge() { return blastAt < 0 ? -1 : simTime - blastAt; },
       previewImpact: () => streetDamage.previewWall(camera, car.position.x, car.position.z),
       // Phase 6: the weather cycle and the world effects (steam, water bodies).
       curbsideWeather, phase6,

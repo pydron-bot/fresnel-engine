@@ -1,5 +1,11 @@
 # Changelog
 
+## 9.0.0-rc.19
+
+### Curbside 0.85.0 · Patrols and explosions
+- A witness report now carries the same heat as a direct sighting. Minor collisions cool faster. Patrols search the last known position at one and two stars. Stay hidden to fill the turquoise bar, or leave the circle to fill it twice as fast.
+- Vehicle explosions now throw jets of flame and debris, push dust along the road and leave a wind-driven column of smoke. Chain reactions share the particle budget.
+
 ## 9.0.0-rc.18.2
 
 ### Curbside audio, settings and vehicles

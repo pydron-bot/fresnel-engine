@@ -1,4 +1,31 @@
-# Curbside 0.84.2 · Street Detail
+# Curbside 0.85.0 · Patrols and explosions
+
+### RC19 · Breaking contact
+
+[One star](https://deeek.org/fresnel-engine/curbside-city/index.html?escape=1&view=chase&seed=17) · [Two stars](https://deeek.org/fresnel-engine/curbside-city/index.html?escape=2&view=chase&seed=17)
+
+Press Gas to start. Turn a corner or duck behind a building. The stars blink while officers search, and the turquoise bar shows progress toward losing one star. Getting spotted resets it. While hidden, crossing the circle boundary changes how fast the bar fills and preserves progress.
+
+| Stars | Patrol limit | Search radius | Outside, per star | Hiding inside, per star |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 1 | 42 m | 4 s | 8 s |
+| 2 | 2 | 60 m | 6 s | 12 s |
+| 3–5 | 4 / 6 / 7 | 110 / 140 / 170 m | 15 / 18 / 21 s | Leave the circle |
+
+These are base times once evasion starts. A new one- or two-star report gives dispatch 2 or 3 seconds to respond. It points units at the report location until an officer spots you. Units at those levels attempt arrest without gunfire. A single report of an empty-car theft adds 0.18 heat. A bystander must see you and speak to give police a tip or send them the wrong way. Tips have a 24-second cooldown. Scripted missions may assign stars directly.
+
+### RC19 · Vehicle fire
+
+[Daylight](https://deeek.org/fresnel-engine/curbside-city/index.html?blast=1&view=chase&hour=16&seed=17) · [Night](https://deeek.org/fresnel-engine/curbside-city/index.html?blast=1&view=chase&hour=21&seed=17)
+
+Leave the controls alone to watch a parked car burn through a shortened fuse. It uses the same explosion, lighting, fracture and damage code as play. Move or turn the camera to take over. The blast combines one animated core with world-space particles, delayed ignition, ground dust and cooling soot. The shader reads extra noise channels from an existing texture sample. The phone preset keeps the fire and dust in the same particle batch and reduces emission for chained blasts.
+
+```sh
+npm run build:demo
+xvfb-run -a npm run test:curbside:response
+xvfb-run -a npm run test:curbside:response -- --webgl
+```
+
 
 ### RC18.2 · Sound and touch controls
 

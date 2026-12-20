@@ -241,7 +241,7 @@ const BOX_SLOTS: ReadonlyArray<readonly [across: number, along: number]> = [
   [4, 6],
 ];
 
-export const CRUISE_BY_STARS = [0, 20, 22, 25, 26, 27] as const;
+export const CRUISE_BY_STARS = [0, 13, 16, 25, 26, 27] as const;
 
 export class CurbsidePursuitAI {
   mode: PursuitMode = 'chase';
@@ -473,8 +473,8 @@ export class CurbsidePursuitAI {
     const known = quarry.known ?? true;
     const starTop = TOP_BY_STARS[Math.min(5, Math.max(1, stars))] ?? car.maxSpeed;
     const starCruise = CRUISE_BY_STARS[Math.min(5, Math.max(1, stars))] ?? 20;
-    // Original `police.ts`: `topSpeed = TOP_BY_STARS[stars] × (swat 0.85, bike BIKE_PACE 1.1)`; the spec caps the rest.
-    const kindPace = car.archetype === 'swat' ? 0.85 : car.archetype === 'cop_bike' ? 1.1 : 1;
+    // Bikes accelerate faster, but follow the same speed limit as cars below three stars.
+    const kindPace = car.archetype === 'swat' ? 0.85 : car.archetype === 'cop_bike' && stars >= 3 ? 1.1 : 1;
     const top = Math.min(car.maxSpeed, starTop * kindPace);
 
     // 1. Choose exact Curbside Pursuit Mode (`pursuit.ts` `chooseMode`)
@@ -493,7 +493,7 @@ export class CurbsidePursuitAI {
     const ramming = this.mode === 'ram' || this.mode === 'pit';
     if (!quarry.seen || dist > 70) {
       this.mode = 'route';
-    } else if (dist < (boxing ? 36 : 32) && (!quarry.inCar || qSpeed < (boxing ? 4.5 : 3.0) || (stars <= 2 && qSpeed < (boxing ? 9.5 : 8.0) && slotIndex > 0))) {
+    } else if (dist < (boxing ? 36 : 32) && (!quarry.inCar || (stars >= 3 && qSpeed < (boxing ? 4.5 : 3.0)))) {
       this.mode = 'box';
     } else if (stars >= 3 && this.ramCooldown <= 0 && dist < (ramming ? 19 : 16) && !headOn) {
       this.mode = quarry.inCar && qSpeed > 8 && alongside ? 'pit' : 'ram';
@@ -556,6 +556,11 @@ export class CurbsidePursuitAI {
         aimX += cfz * 4.5;
         aimZ -= cfx * 4.5;
         want = Math.min(qSpeed + 4, 15);
+      } else if (stars <= 2) {
+        // Follow instead of driving through the rear bumper. Close on slower cars,
+        // then match their pace. Stop in deployment range if the driver pulls over.
+        const gap = (stars === 1 ? 8 : 6) + qSpeed * 0.25;
+        want = Math.min(top, Math.max(0, qSpeed + (dist - gap) * 0.75));
       } else {
         want = Math.min(top, Math.max(qSpeed + 8, top * 0.92));
       }
@@ -722,5 +727,5 @@ export class CurbsideBustMeter {
   }
 }
 
-export const UNITS_BY_STARS = [0, 2, 3, 4, 6, 7] as const;
-export const TOP_BY_STARS = [0, 30, 32, 36, 38, 40] as const;
+export const UNITS_BY_STARS = [0, 1, 2, 4, 6, 7] as const;
+export const TOP_BY_STARS = [0, 21, 25, 36, 38, 40] as const;

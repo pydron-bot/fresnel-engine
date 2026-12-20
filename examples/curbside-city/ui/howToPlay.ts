@@ -80,7 +80,7 @@ export const HOW_TO_TIPS: ReadonlyArray<readonly [title: string, text: string]> 
   ['Chain it', 'Anything within 3 s of the last stunt builds a combo, up to ×10.'],
   ['Score', 'Drifts, near misses, smashes, hit & runs, knockouts, carjacks, explosions and ramp jumps.'],
   ['Bank it', 'When a chain ends its points bank as cash (more with stars on). WASTED or BUSTED first and the chain is lost.'],
-  ['Heat', "Crimes the police see earn stars. Get out of sight until they fade, or pay for a Pay 'n' Spray ('S' on the radar)."],
+  ['Heat', "At one or two stars, hide until the turquoise bar fills. Leaving the circle is twice as fast. At three or more, lose sight and leave the circle, or use Pay 'n' Spray (S on the radar)."],
   ['Busted', 'Caught by the police: a fine, your guns gone and the chain lost. Stand still with empty hands and they cuff you rather than shoot.'],
   ['Survive', 'Grab health and armour crates. WASTED costs the chain, your guns and a hospital bill; your best score is kept.'],
   ['CRED', 'Every life earns CRED: points, time, stars and cash. Fill a level and the WASTED or BUSTED screen offers three perks; pick one, it stays for good. Perks are off in the Chaos Run and races.'],

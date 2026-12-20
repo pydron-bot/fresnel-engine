@@ -214,7 +214,7 @@ describe('Fresnel Engine v4.0.0 — Full 1:1 Curbside Parity (All 4 Maps, 25 Veh
     expect(ai.mode).toBe('pit');
 
     // 5. Scaling police force & exact BustMeter (car boxed < 1.0 m/s for 2.0s; on-foot 1.3m for 1.0s)
-    expect(UNITS_BY_STARS).toEqual([0, 2, 3, 4, 6, 7]);
+    expect(UNITS_BY_STARS).toEqual([0, 1, 2, 4, 6, 7]);
     const bm = new CurbsideBustMeter();
     let busted = false;
     for (let i = 0; i < 45; i++) {
@@ -314,7 +314,7 @@ describe('Fresnel Engine v4.0.0 — Full 1:1 Curbside Parity (All 4 Maps, 25 Veh
     expect(VEHICLE_ARCHETYPE_SPECS.police_suv.defaultHex).toBe(0xf2f2f2);
     expect(VEHICLE_ARCHETYPE_SPECS.cop_bike.defaultHex).toBe(0xf2f2f2);
     expect(VEHICLE_ARCHETYPE_SPECS.swat.defaultHex).toBe(0x1b1f27);
-    expect(SEARCH_RADII).toEqual([0, 70, 90, 110, 140, 170]);
+    expect(SEARCH_RADII).toEqual([0, 42, 60, 110, 140, 170]);
 
     // 2. 5-second gunfire Allowance cap (20 SMG shots in 1s add at most +0.50 heat) & 3.999 Civilian Cap
     const wd = new WantedDirector();
@@ -330,17 +330,17 @@ describe('Fresnel Engine v4.0.0 — Full 1:1 Curbside Parity (All 4 Maps, 25 Veh
     wd.commitCrime({ crime: 'copCarWrecked', x: 0, z: 0, nearestCopDist: 10, district: 'Downtown', carLabel: 'RED SPORTS' });
     expect(wd.stars).toBe(4); // Attacking police unlocks 4★–5★!
 
-    // 3. RESPONSE_GRACE (8s) + star-by-star Search Circle evasion (resets on re-entry!)
+    // 3. Dispatch and star-by-star Search Circle evasion
     wd.setHeatDirect(2, 0, 0);
     expect(wd.tracked).toBe(true);
-    // Once seen once, grace clears; then going unseen outside 90m circle evades 2★ -> 1★ (NOT straight to 0★!)
+    // Once seen once, grace clears; then going unseen outside 60m circle evades 2★ -> 1★ (NOT straight to 0★!)
     wd.step(0.1, 0, 0, true, false, 0, 'Downtown', 'RED SPORTS');
     expect(wd.tracked).toBe(false);
-    // Inside 90m circle: evadeTimer stays 0
+    // Inside 60m, staying out of sight earns progress at half speed.
     wd.step(5.0, 40, 0, false, false, 0, 'Downtown', 'RED SPORTS');
-    expect(wd.evadeTimer).toBe(0);
-    // Outside 90m circle for 12.5s (`6 + 3*2 = 12s`): drops 1 star from 2★ -> 1★!
-    const ev = wd.step(12.5, 130, 0, false, false, 0, 'Downtown', 'RED SPORTS');
+    expect(wd.evadeTimer).toBe(2.5);
+    // Another 3.6 seconds outside completes the first escape.
+    const ev = wd.step(3.6, 130, 0, false, false, 0, 'Downtown', 'RED SPORTS');
     expect(ev.starDropped).toBe(true);
     expect(wd.stars).toBe(1);
 

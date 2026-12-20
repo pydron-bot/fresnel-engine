@@ -4,6 +4,13 @@ Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.m
 
 [Current status of all 14 projects](docs/roadmap/release9.md#roadmap-status-by-project) · [Compiled API examples](tests/docs/release9.ts) · [Qualification steps](docs/roadmap/release9.md#reproduce-the-release-checks)
 
+## Patrols and explosions · 9.0.0-rc.19 · 0.85.0
+
+- A witness report now carries the same heat as a direct sighting. Minor collisions cool faster. Patrols search the last known position at one and two stars. Stay hidden to fill the turquoise bar, or leave the circle to fill it twice as fast.
+- Vehicle explosions now throw jets of flame and debris, push dust along the road and leave a wind-driven column of smoke. Chain reactions share the particle budget.
+
+[Phone routes and verification](docs/roadmap/curbside.md)
+
 ## Sound, Settings and Blender cars · 9.0.0-rc.18.2 · 0.84.2
 
 Sound starts on the first tap or key press. Settings now has a saved Sound switch, a test chime and larger controls. Swipe to scroll while Done stays in reach.

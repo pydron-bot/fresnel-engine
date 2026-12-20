@@ -1,4 +1,6 @@
-# Fresnel 9.0 release candidate 18.2
+# Fresnel 9.0 release candidate 19
+
+[RC19 · Patrols and explosions](curbside.md)
 
 [RC18.2 · Sound, Settings and Blender cars](curbside.md)
 

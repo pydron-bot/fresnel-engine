@@ -287,7 +287,8 @@ export class FxParticleBatch {
         const g = 1 - (1 - t) * (1 - t);
         size = this.s0[i] + (this.s1[i] - this.s0[i]) * g;
         a = Math.min(1, t / 0.1) * (1 - t) * (1 - t * 0.4);
-        heat *= Math.max(0, 1 - t * 2.2);
+        // Radiant heat fades in seconds, independent of how long a soot puff drifts.
+        heat *= Math.max(0, 1 - t * 2.2) * Math.exp(-age * 2.6);
       } else if (k === FxKind.FIRE || k === FxKind.FLAME) {
         const g = 1 - (1 - t) * (1 - t) * (1 - t);
         size = this.s0[i] + (this.s1[i] - this.s0[i]) * g;
@@ -442,14 +443,17 @@ export class FxParticleBatch {
       const v4: N = vec4;
       // Two scrolled noise lookups (one on phone): the animated surface of smoke and fire.
       const nUv = uv().mul(0.62).add(vec2(seed.mul(0.71), seed.mul(0.37)));
-      const n1 = noise.sample(nUv.add(vec2(0, t.mul(0.35).add(uTime.mul(0.03))))).r.toVar();
-      const n2 = detail ? noise.sample(uv().mul(1.35).add(vec2(seed.mul(0.29), seed.mul(0.83))).add(vec2(uTime.mul(0.05), t.mul(-0.6)))).g.toVar() : float(0.5);
+      const field = noise.sample(nUv.add(vec2(0, t.mul(0.35).add(uTime.mul(0.03))))).toVar();
+      const n1 = field.r;
+      const n2 = detail ? noise.sample(uv().mul(1.35).add(vec2(seed.mul(0.29), seed.mul(0.83))).add(vec2(uTime.mul(0.05), t.mul(-0.6)))).g.toVar() : field.g;
       const nn = n1.mul(0.62).add(n2.mul(0.38)).toVar();
+      // Use the small eddies and cellular ridges already packed into the same fetch, even on phones.
+      const eddy = nn.sub(0.5).mul(1.15).add(field.a.sub(0.58).mul(0.52)).add(field.b.sub(0.5).mul(0.46)).toVar();
       const edge = fallOff(0.72, 1.0, r).toVar(); // every kind is 0 at the quad's edge: no hard borders
 
       If(kind.lessThan(0.5), () => {
         // SMOKE: billowing density, lit like a sphere by the sun / moon and the sky, glowing from the fire below.
-        const dens = fallOff(0.18, 1.0, r.add(nn.sub(0.5).mul(1.1))).mul(edge);
+        const dens = fallOff(0.24, 1.0, r.sub(eddy.mul(0.92))).mul(edge);
         const cR = cos(aPar.w), sR = sin(aPar.w);
         const qv = vec2(q.x.mul(cR).sub(q.y.mul(sR)), q.x.mul(sR).add(q.y.mul(cR)));
         const nz = sqrt(max(float(0), float(1).sub(r.mul(r)))).add(0.25);
@@ -465,14 +469,15 @@ export class FxParticleBatch {
         const isFlame = kind.greaterThan(6.5);
         const vert = select(isFlame, float(1).sub(uv().y).mul(0.55), float(0));
         const core = float(1).sub(r).sub(vert);
-        const m = smoothstep(t.mul(0.45).add(0.02), t.mul(0.45).add(0.4), core.mul(1.25).add(nn.sub(0.5).mul(1.15))).mul(edge);
-        const temp = clamp(heat.mul(nn.mul(0.9).add(core.mul(0.7)).add(0.15)), 0, 1);
+        const billow = select(isFlame, nn.sub(0.5).mul(1.15), eddy.mul(1.65));
+        const m = smoothstep(t.mul(0.45).add(0.02), t.mul(0.45).add(0.4), core.mul(1.25).add(billow)).mul(edge);
+        const temp = clamp(heat.mul(billow.mul(0.78).add(core.mul(0.7)).add(0.6)), 0, 1);
         const c1 = mix(vec3(0.32, 0.035, 0.0), vec3(1.0, 0.28, 0.035), smoothstep(0.0, 0.38, temp));
         const c2 = mix(c1, vec3(1.0, 0.68, 0.2), smoothstep(0.32, 0.68, temp));
         const c3 = mix(c2, vec3(1.0, 0.9, 0.7), smoothstep(0.82, 1.0, temp));
         const intensity = float(0.7).add(pow(temp, float(3)).mul(3.6));
         const soot = fallOff(0.12, 0.55, temp).mul(0.7).mul(m).mul(a0);
-        const emit = c3.mul(intensity).mul(m).mul(a0);
+        const emit = c3.mul(intensity).mul(m).mul(a0).mul(smoothstep(0.09, 0.46, temp));
         out.assign(v4(emit.add(vec3(0.02, 0.018, 0.016).mul(soot)), soot));
       });
       If(kind.greaterThan(1.5).and(kind.lessThan(2.5)), () => {

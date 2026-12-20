@@ -25,15 +25,15 @@ describe('wanted stars build up less easily', () => {
 
   it('heat gathered toward the next star bleeds off while unseen, never below the current star', () => {
     const wd = new WantedDirector();
-    wd.setHeatDirect(1.8, 0, 0);
+    wd.setHeatDirect(3.8, 0, 0);
     wd.step(0.1, 0, 0, true, false, 0, 'Downtown', 'RED SPORTS');
-    // Unseen, still inside the search circle (no evasion): the partial heat goes first.
+    // At three stars hiding inside the cordon only cools partial heat.
     // 10 s grace before cooling, then 10 s at 0.04/s.
     for (let i = 0; i < 200; i++) wd.step(0.1, 20, 0, false, false, 0, 'Downtown', 'RED SPORTS');
-    expect(wd.stars).toBe(1);
-    expect(wd.heat).toBeCloseTo(1.4, 1);
+    expect(wd.stars).toBe(3);
+    expect(wd.heat).toBeCloseTo(3.4, 1);
     for (let i = 0; i < 600; i++) wd.step(0.1, 20, 0, false, false, 0, 'Downtown', 'RED SPORTS');
-    expect(wd.heat).toBe(1);
+    expect(wd.heat).toBe(3);
   });
 
   it('seen by the police, partial heat stays', () => {

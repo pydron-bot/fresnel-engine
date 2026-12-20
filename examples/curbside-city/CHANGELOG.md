@@ -1,5 +1,10 @@
 # Curbside
 
+## [0.85.0] - 2026-12-20 — Patrols and explosions
+
+- A witness report now carries the same heat as a direct sighting. Minor collisions cool faster. Patrols search the last known position at one and two stars. Stay hidden to fill the turquoise bar, or leave the circle to fill it twice as fast.
+- Vehicle explosions now throw jets of flame and debris, push dust along the road and leave a wind-driven column of smoke. Chain reactions share the particle budget.
+
 ## [0.84.2] - 2026-12-20 — Sound, Settings and Blender cars
 
 - Sound starts on the first tap or key press. Settings now has a saved Sound switch, a test chime and larger controls. Swipe to scroll while Done stays in reach.

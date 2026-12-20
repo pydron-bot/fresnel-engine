@@ -138,11 +138,11 @@ describe('6.9.0 effects: every game event draws on the effects layer', () => {
     expect(w.calls.at.filter((o) => Math.hypot(o.x, o.z - 0.45) < 0.01 || Math.hypot(o.x, o.z - 10) < 0.01)).toEqual([]);
   });
 
-  it('the effects layer: a car explosion is three flipbooks and the procedural smoke; a burning car one flame that follows it', () => {
+  it('the effects layer: a car explosion is one flipbook and the procedural plume; a burning car one flame that follows it', () => {
     const fx = new CurbsideFx('phone');
     const fb = fx.system.flipbooks!;
-    // Curbside's five flipbooks; the smoke is the procedural, sky-lit one.
-    expect(CURBSIDE_FLIPBOOK_KINDS).toEqual(['explosion', 'burning', 'sparks', 'shockwave', 'muzzle']);
+    // Curbside's four flipbooks; the smoke is the procedural, sky-lit one.
+    expect(CURBSIDE_FLIPBOOK_KINDS).toEqual(['explosion', 'burning', 'sparks', 'muzzle']);
     expect(fb.cellSize).toBe(128);
     expect(new CurbsideFx('high').system.flipbooks!.cellSize).toBe(256);
     const cam = new THREE.PerspectiveCamera();
@@ -150,8 +150,8 @@ describe('6.9.0 effects: every game event draws on the effects layer', () => {
     cam.updateMatrixWorld();
     fx.carExplosion(0, 0, 0, 0xff0000, 1);
     fx.frame(DT, cam, new THREE.Vector3(0, 1, 0), new THREE.Color(1, 1, 1), new THREE.Color(0.4, 0.5, 0.7), 0, 1, 0, 0);
-    expect(fb.activeCount).toBe(3);
-    expect(fb.activeDrawCalls).toBe(3);
+    expect(fb.activeCount).toBe(1);
+    expect(fb.activeDrawCalls).toBe(1);
     expect(fx.system.particles.drawnCount).toBeGreaterThan(0);
     expect(fx.system.smoke.activeColumns).toBe(1);
     fx.clear();

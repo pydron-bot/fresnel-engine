@@ -4,8 +4,8 @@
  * nothing smears; before bloom and the AgX grade), with the SFX Lab baked flipbooks (`src/vfx/sfxFlipbook.ts`) for
  * the hot, bright parts and the engine's procedural, sky-lit smoke for everything that rises:
  *
- *  - a car going up: the `flashover` fireball, the `airburst` shockwave and a `spiral-flare` spark burst (flipbooks),
- *    plus the procedural soot, sparks, debris scraps, embers and a rising smoke column;
+ *  - a car going up: a flashover core with moving fire lobes, a delayed fuel plume, a ground-level dust wave,
+ *    soot, sparks, debris scraps, embers and a rising smoke column;
  *  - a grenade, rocket or charge: the same at the blast's size;
  *  - a burning car or wreck: the `inferno` flames (a flipbook that follows the car and burns up and down with the
  *    original's fire rate), the procedural embers and heat haze, and lit smoke puffed at the original's rates;
@@ -20,6 +20,7 @@
  * {@link RecordingFx} records it (tests).
  */
 import * as THREE from 'three/webgpu';
+import { BlastPlume } from './blastPlume';
 import {
   EffectsSystem,
   FxKind,
@@ -86,11 +87,11 @@ export const CURBSIDE_FLIPBOOK_LOOK: Readonly<Record<SfxFlipbookKind, number>> =
 };
 
 /**
- * How each flipbook plays: the muzzle flash is the `catalyst-flare` bake's burst (frames 10–30) in under 80 ms; the
- * shockwave is the `airburst` flash's first half, quick; the rest as baked.
+ * Start flashover on the ignition, then hand the cooling phase to the wind-driven soot.
+ * The muzzle flash is the catalyst-flare bake's burst (frames 10–30) in under 80 ms.
  */
 export const CURBSIDE_FLIPBOOK_PLAY: Readonly<Record<SfxFlipbookKind, { frameStart?: number; frameEnd?: number; fps?: number }>> = {
-  explosion: {},
+  explosion: { frameStart: 5, frameEnd: 50, fps: 46 },
   burning: {},
   smoke: {},
   sparks: { fps: 48 },
@@ -99,7 +100,7 @@ export const CURBSIDE_FLIPBOOK_PLAY: Readonly<Record<SfxFlipbookKind, { frameSta
 };
 
 /** The flipbooks Curbside plays (the smoke is the procedural, sky-lit one). */
-export const CURBSIDE_FLIPBOOK_KINDS: readonly SfxFlipbookKind[] = ['explosion', 'burning', 'sparks', 'shockwave', 'muzzle'];
+export const CURBSIDE_FLIPBOOK_KINDS: readonly SfxFlipbookKind[] = ['explosion', 'burning', 'sparks', 'muzzle'];
 
 /** Most burning-car fires drawn at once (the original lights at most 12; its smoke keeps puffing past these). */
 export const MAX_CAR_FIRES = 12;
@@ -124,6 +125,7 @@ interface PoolRec {
 export class CurbsideFx implements CurbsideFxSink {
   readonly system: EffectsSystem;
   readonly tier: QualityTier;
+  private readonly plume: BlastPlume;
   private readonly cars = new Map<object, CarFireRec>();
   private readonly pools = new Map<object, PoolRec>();
   private readonly e = fxEmit();
@@ -144,6 +146,7 @@ export class CurbsideFx implements CurbsideFxSink {
       flipbooks: { capacityPerKind: tier === 'phone' ? 16 : tier === 'low' ? 20 : 32, kinds: CURBSIDE_FLIPBOOK_KINDS },
     });
     this.system.fires.maxLights = 0;
+    this.plume = new BlastPlume(this.system.particles, this.system.settings.density);
   }
 
   /** Load the tier's atlases (KTX2 when a loader is given, else WebP): before the prewarm, behind the loading screen. */
@@ -157,11 +160,8 @@ export class CurbsideFx implements CurbsideFxSink {
   }
 
   carExplosion(x: number, y: number, z: number, paintHex: number, chain: number): void {
-    const k = 1 / Math.max(1, chain * 0.35);
-    const sizeK = 0.85 + 0.15 * k;
-    this.flip('explosion', x, y, z, 8.8 * sizeK, 1, (this.rand() - 0.5) * 0.3);
-    this.flip('shockwave', x, y + 0.1, z, 9.5 * sizeK, 0.75);
-    this.flip('sparks', x, y + 0.4, z, 5.5 * sizeK, 0.9 * k + 0.1, this.rand() * 6.28);
+    const gain = this.plume.burst('car', x, y, z, 1, chain);
+    this.flip('explosion', x, y + 0.25, z, 6.6, gain * 0.85, (this.rand() - 0.5) * 0.38);
     this.col.setHex(paintHex);
     this.system.explosions.spawn(x, y, z, {
       scale: 1, ground: y, core: false, scorch: false, smokeSeconds: 12,
@@ -172,9 +172,8 @@ export class CurbsideFx implements CurbsideFxSink {
   blast(kind: FxBlastKind, x: number, y: number, z: number, radius: number): void {
     const s = Math.max(0.4, radius / 9);
     const air = kind === 'heli';
-    this.flip('explosion', x, y - (air ? 2.5 : 0), z, 8.5 * s, 1, (this.rand() - 0.5) * 0.3);
-    if (!air) this.flip('shockwave', x, y + 0.1, z, 9.5 * s, 0.7);
-    this.flip('sparks', x, y + 0.4, z, 5 * s, 1, this.rand() * 6.28);
+    const gain = this.plume.burst(kind, x, y, z, s, 1);
+    this.flip('explosion', x, y + (air ? -2.25 : 0.15) * s, z, 6.25 * s, gain * 0.85, (this.rand() - 0.5) * 0.38);
     this.system.explosions.spawn(x, y, z, { scale: s, ground: air ? y - 6 : y, core: false, scorch: false, smokeSeconds: kind === 'rocket' || air ? 6 : 4 });
   }
 
@@ -318,6 +317,7 @@ export class CurbsideFx implements CurbsideFxSink {
   /** Per frame before `pipeline.render`: the sky's light on the smoke, the wind, the rain on the fires. */
   frame(dt: number, camera: THREE.Camera, sunDir: THREE.Vector3, sunColor: THREE.Color, skyColor: THREE.Color, night: number, windX: number, windZ: number, rain: number): void {
     camera.getWorldPosition(this.eye);
+    this.plume.step(dt, night);
     this.system.setLighting(sunDir, sunColor, skyColor, night);
     this.system.setWind(windX, windZ);
     this.system.setRain(rain);
@@ -326,6 +326,7 @@ export class CurbsideFx implements CurbsideFxSink {
 
   clear(): void {
     this.system.clear();
+    this.plume.clear();
     this.cars.clear();
     this.pools.clear();
   }
