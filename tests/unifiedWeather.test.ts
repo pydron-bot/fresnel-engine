@@ -24,10 +24,22 @@ describe('Weather on a moving front', () => {
     expect(b.lightingInterval).toBe(0);
     f.dispose();
   });
+  it('recovers in three steps even after a long overload at the detail floor', () => {
+    const b = new StormBudget();
+    for (let i = 0; i < 3600; i++) b.sample(55);
+    expect(b.scale).toBe(0.56);
+    for (const scale of [0.69, 0.83, 1]) {
+      for (let i = 0; i < 175; i++) b.sample(12);
+      expect(b.scale).toBe(scale);
+    }
+    for (let i = 0; i < 3600; i++) b.sample(12);
+    for (let i = 0; i < 33; i++) b.sample(55);
+    expect(b.scale).toBe(0.83);
+  });
   it('ignores hidden tabs and one-off stalls', () => {
     const b = new StormBudget();
-    for (let i = 0; i < 300; i++) b.sample(i % 3 === 0 ? 36 : 1000);
-    b.reset();
+    for (let i = 0; i < 300; i++) b.sample(1000);
+    expect(b.scale).toBe(1);
     for (let i = 0; i < 300; i++) b.sample(i % 3 === 0 ? 40 : i % 3 === 1 ? 16 : 1000);
     expect(b.scale).toBe(1);
   });

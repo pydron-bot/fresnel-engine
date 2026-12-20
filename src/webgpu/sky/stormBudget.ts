@@ -22,9 +22,11 @@ export class StormBudget {
     if (!(frameMs > 0 && frameMs < 250) || ++this.frames < 16) return;
     const gpu = !!gpuMs && gpuMs > 0 && gpuMs < 250;
     const load = (gpu ? gpuMs! : frameMs) / this.targetMs;
-    this.heavy = load > (gpu ? 1.04 : 1.19) ? this.heavy + 1 : Math.max(0, this.heavy - 2);
-    this.light = load < (gpu ? 0.76 : 1.04) ? this.light + 1 : Math.max(0, this.light - 6);
-    if ((this.heavy >= 18 && this.level < 3) || (this.light >= 160 && this.level > 0)) {
+    // Do not bank pressure at the floor or headroom at the ceiling. Otherwise
+    // a long-running game can step the wrong way when the other counter fires.
+    this.heavy = this.level === 3 ? 0 : load > (gpu ? 1.04 : 1.19) ? this.heavy + 1 : Math.max(0, this.heavy - 2);
+    this.light = this.level === 0 ? 0 : load < (gpu ? 0.76 : 1.04) ? this.light + 1 : Math.max(0, this.light - 6);
+    if (this.heavy >= 18 || this.light >= 160) {
       this.level += this.heavy >= 18 ? 1 : -1;
       this.frames = this.heavy = this.light = 0;
     }
