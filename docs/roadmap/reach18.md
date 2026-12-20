@@ -6,12 +6,12 @@ The automatic sequence starts in the middle, then goes high and low. Select a he
 
 ## Add a contact layer
 
-[The reusable layer](../../src/experimental/reach.ts) works with a unit-scale Fresnel humanoid. Sample the base animation between `restore` and `apply`. This preserves the base pose even when a clip has ended or the mixer skips an unchanged track. Supply a world-space target and a unit quaternion for the desired hand orientation.
+[The reusable layer](../../src/kits/characters/reach.ts) works with a unit-scale Fresnel humanoid. Sample the base animation between `restore` and `apply`. This preserves the base pose even when a clip has ended or the mixer skips an unchanged track. Supply a world-space target and a unit quaternion for the desired hand orientation.
 
 ```ts
 import { Quaternion, Vector3 } from 'three';
 import { buildHumanoidRig, humanoidDims } from 'fresnel-engine/characters';
-import { createReachLayer } from 'fresnel-engine/experimental';
+import { createReachLayer } from 'fresnel-engine/characters';
 
 const rig = buildHumanoidRig(humanoidDims());
 const reach = createReachLayer(rig, 'R', { x: 0.029, y: -0.168, z: 0.014 });

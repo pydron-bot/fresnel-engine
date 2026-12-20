@@ -1,6 +1,6 @@
 import * as T from 'three/webgpu';
 import { describe, it, expect } from 'vitest';
-import { createReachLayer } from '../src/experimental/reach';
+import { createReachLayer } from '../src/kits/characters/reach';
 import { buildHumanoidRig, humanoidDims } from '../src/assets/humanoid/rig';
 import { createInteraction } from '../examples/bay/interaction';
 

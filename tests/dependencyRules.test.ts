@@ -25,6 +25,7 @@ const ROOT_BARRELS = new Set(['index.ts', 'webgpu/index.ts']);
 const KIT_URBAN = new Set([
   'kits/urban/index.ts',
   'ai/roadGraph.ts',
+  'ai/crowdNavigation.ts',
   'ai/sidewalks.ts',
   'ai/pedestrianAI.ts',
   'ai/traffic.ts',
@@ -88,6 +89,7 @@ const KIT_CHARACTERS = new Set([
   'kits/characters/index.ts',
   'kits/characters/balanceTrial.ts',
   'kits/characters/routeLocomotion.ts',
+  'kits/characters/reach.ts',
   'kits/characters/fallRecovery.ts',
   'assets/characterBatch.ts',
   'assets/humanoid/avatar.ts',

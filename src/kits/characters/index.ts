@@ -375,3 +375,4 @@ export * from './balanceTrial';
 
 export * from './routeLocomotion';
 export * from './fallRecovery';
+export { createReachLayer } from './reach';

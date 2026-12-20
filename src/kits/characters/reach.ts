@@ -1,6 +1,6 @@
 import { MathUtils, Quaternion, Vector3, type Object3D, type Vector3Like } from 'three';
-import { setWorldQuat, solveTwoBone } from '../assets/humanoid/pose';
-import type { HumanoidRig } from '../assets/humanoid/rig';
+import { setWorldQuat, solveTwoBone } from '../../assets/humanoid/pose';
+import type { HumanoidRig } from '../../assets/humanoid/rig';
 
 /**
  * Layer a world-space hand contact over the sampled pose of a unit-scale humanoid.

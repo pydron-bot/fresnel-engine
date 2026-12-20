@@ -1,7 +1,7 @@
 import * as T from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildHumanoid, buildHumanoidRig, createRouteLocomotion } from '../../src/kits/characters/index';
-import { createReachLayer } from '../../src/experimental/reach';
+import { createReachLayer } from '../../src/kits/characters/reach';
 import { addCharacterDetail } from './characterDetail';
 import { footShadows } from './footShadows';
 
