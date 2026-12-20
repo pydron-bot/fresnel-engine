@@ -1,10 +1,10 @@
-# Fresnel 8.8 developer guide
+# Fresnel 8.9 developer guide
 
 [Explore Fresnel Bay](https://deeek.org/fresnel-engine/bay/index.html) · [Follow the Bay walkthrough](bay.md) · [Compare device performance](https://deeek.org/fresnel-engine/bay/index.html?benchmark=1)
 
 The [roadmap branch](https://github.com/pydron-bot/fresnel-engine/tree/codex/engine-roadmap) contains the editor, source files and tests referenced below. Use this guide alongside the [engine API guide](../GUIDE.md), [Studio handbook](../../tools/editor/README.md) and [release notes](../../CHANGELOG.md). It covers the integrated roadmap branch, including DMS through `9d89fbb`. The existing game packages and the default DMS weights stay compatible. The new `fresnel-engine/experimental` entry point is a preview. Pin the package revision when you depend on it.
 
-Use the [eight showcase walkthroughs](bay.md#try-the-eight-milestones) for changes since 8.0. The new [Studio checkpoint](studio8.md) covers portable prefabs and visual rules. See the [compiled example](../../tests/docs/milestones8.ts) for milestone exports.
+Use the [showcase walkthroughs](bay.md#try-the-milestones) for changes since 8.0. The [standing trials](balance8.md) compare unassisted DMS controllers. The [Studio checkpoint](studio8.md) covers portable prefabs and visual rules. See the [compiled example](../../tests/docs/milestones8.ts) for milestone exports.
 
 ## Start locally
 

@@ -12,9 +12,11 @@ function run(mode: BalanceTrialMode, hz: number, push = 25, angle = Math.PI / 2)
 }
 
 describe('unassisted DMS standing trials', () => {
-  it('holds the lateral fixture with damping and reproduces the stock fall at different frame rates', () => {
+  it('rejects the leaning 8.4 pose and reproduces the stock fall at different frame rates', () => {
     const damped = run('learned', 60);
-    expect(damped.status).toBe('held');
+    expect(damped.status).toBe('unstable');
+    expect(damped.balanceState).toBe('stumbling');
+    expect(damped.leanDegrees).toBeGreaterThan(20);
     expect(damped.stability).toMatchObject({ samples: 30, supported: 30 });
     expect(damped.stability!.maxOffset).toBeLessThan(0.15);
     expect(damped.minHeight).toBeGreaterThan(0.8);
@@ -27,16 +29,61 @@ describe('unassisted DMS standing trials', () => {
   });
   it('exposes directional limits and a quiet control', () => {
     for (const mode of ['learned', 'baseline'] as const) {
-      expect(run(mode, 60, 0).status).toBe('held');
-      expect(run(mode, 60, 25, -Math.PI / 2).status).toBe('held');
+      expect(run(mode, 60, 0).status).toBe('unstable');
+      expect(run(mode, 60, 25, -Math.PI / 2).status).toBe('unstable');
       expect(run(mode, 60, 25, 0).status).toBe('fell');
       expect(run(mode, 60, 25, Math.PI).status).toBe('unstable');
     }
   });
+  it('returns to double support from either side and can still fall outside its range', () => {
+    for (const angle of [Math.PI / 2, -Math.PI / 2]) {
+      const r = run('planted', 60, 25, angle);
+      expect(r).toMatchObject({
+        status: 'held',
+        balanceState: 'standing',
+        stability: { bothFeet: 30, standing: 30 },
+      });
+      expect(r.leanDegrees).toBeLessThan(5);
+      expect(run('planted', 30, 25, angle)).toEqual(r);
+      expect(run('planted', 144, 25, angle)).toEqual(r);
+    }
+    expect(run('planted', 60, 50).status).toBe('fell');
+    for (const angle of [0, Math.PI]) expect(run('planted', 60, 25, angle).status).toBe('fell');
+  });
+
+  it.each([0, 25, -25])(
+    'maintains upright stance over a minute for a %i N·s lateral impulse',
+    (push) => {
+      const trial = createBalanceTrial('planted', Math.abs(push), (Math.sign(push) * Math.PI) / 2, 60);
+      let maxLean = 0,
+        unsettled = 0;
+      for (let i = 1; i <= 3600; i++) {
+        trial.update(1 / 60);
+        if (push !== 0 && i < 180) continue;
+        const r = trial.report();
+        maxLean = Math.max(maxLean, r.leanDegrees);
+        if (r.balanceState !== 'standing') unsettled++;
+      }
+      expect(maxLean).toBeLessThan(5);
+      expect(unsettled).toBe(0);
+      expect(trial.report()).toMatchObject({
+        status: 'held',
+        elapsed: 60,
+        assistJ: 0,
+        assistLinearNs: 0,
+        assistAngularNms: 0,
+      });
+    },
+    20000,
+  );
+
   it('bounds stall catch-up and rejects invalid pushes', () => {
     expect(() => createBalanceTrial('baseline', NaN)).toThrow();
     expect(() => createBalanceTrial('baseline', -1)).toThrow();
     expect(() => createBalanceTrial('learned', 25, Infinity)).toThrow();
+    for (const time of [2, 60.5, Infinity, NaN]) {
+      expect(() => createBalanceTrial('planted', 0, 0, time)).toThrow();
+    }
     const trial = createBalanceTrial();
     for (const dt of [0, -1, NaN, Infinity]) trial.update(dt);
     expect(trial.report().elapsed).toBe(0);
@@ -57,9 +104,12 @@ describe('unassisted DMS standing trials', () => {
     expect(hips.getWorldPosition(new Vector3()).y).toBeLessThan(0.5);
     expect(people.trial()).toEqual(anchor);
     for (let i = 0; i < 60; i++) people.update(0.05, anchor.x, anchor.z);
-    expect(people.report()?.status).toBe('held');
+    expect(people.report()).toMatchObject({ status: 'held', mode: 'planted' });
+    expect(group.getObjectByName('BayPedestrian_coat')).toBeUndefined();
+    expect(group.getObjectByName('BayPedestrian_handL')).toBeDefined();
     expect(hips.getWorldPosition(new Vector3()).y).toBeGreaterThan(0.7);
     people.shove();
+    expect(group.parent).toBeNull();
     expect(people.report()).toBeNull();
     expect(people.reacting).toBe(1);
     people.dispose();

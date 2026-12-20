@@ -1,10 +1,10 @@
-# Fresnel Bay for 8.8
+# Fresnel Bay for 8.9
 
 [Explore the waterfront](https://deeek.org/fresnel-engine/bay/index.html) · [Edit the district](https://deeek.org/fresnel-engine/studio/index.html?sample=bay) · [Compare performance](https://deeek.org/fresnel-engine/bay/index.html?benchmark=1)
 
 Bay brings rendering, simulation and authoring together in one district. The [roadmap lab](https://deeek.org/fresnel-engine/features/roadmap/index.html) still exposes individual systems for debugging. The [milestone log](../../ENGINE_ROADMAP_PROGRESS.md) tracks the 14 projects and their remaining work.
 
-## Try the eight milestones
+## Try the milestones
 
 The [showcase](https://deeek.org/fresnel-engine/#milestones) links to each example. The [compiled TypeScript sample](../../tests/docs/milestones8.ts) shows how to combine exported features in your own project.
 
@@ -18,6 +18,7 @@ The [showcase](https://deeek.org/fresnel-engine/#milestones) links to each examp
 | 8.6 | [Adaptive quality](https://deeek.org/fresnel-engine/bay/index.html?stop=quality&governor=1) | Watch current buffer dimensions and [budget level](adaptive8.md). |
 | 8.7 | [Shared rooms](https://deeek.org/fresnel-engine/bay/index.html?stop=rooms) | Join from two tabs. For cross-device tests use the [trusted relay](bay-session.md). |
 | 8.8 | [Curbside](https://deeek.org/fresnel-engine/curbside-city/index.html?demo=auto&view=chase&bay=1&front=1&hour=17&rain=0.2) or [Tethered](https://deeek.org/fresnel-engine/tethered/index.html?autoplay=1&bay=1&front=1&hour=17&rain=0.2) | Let the [storm](stormFront.md) peak at 45 seconds and subside by 90. |
+| 8.9 | [Balance shove](https://deeek.org/fresnel-engine/bay/index.html?stop=planted) or [Stand for 60 s](https://deeek.org/fresnel-engine/bay/index.html?stop=idle) | Watch the lean angle and compare [standing profiles](balance8.md). |
 
 ## Take a tour
 

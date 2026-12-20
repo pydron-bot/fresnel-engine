@@ -1,5 +1,11 @@
 # Changelog
 
+## 8.9.0
+
+### Standing balance and stricter recovery checks
+- Try **Balance shove** or **Stand for 60 s** on the east jetty in Fresnel Bay. The new planted posture controller uses hip and ankle feedback with relaxed arms. The readout shows chest tilt and external assistance.
+- `createBalanceTrial()` now defaults to planted balance. Pass `'learned'` to replay the old damped controller. All profiles require both feet, a standing state and less than 5° tilt throughout the final half second to score held. Ordinary DMS and game defaults remain unchanged.
+
 ## 8.8.0
 
 ### A shared storm cycle for Curbside and Tethered

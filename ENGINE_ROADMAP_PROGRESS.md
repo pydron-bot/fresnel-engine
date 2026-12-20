@@ -2,9 +2,17 @@
 
 Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.md) · [Editor instructions](tools/editor/README.md)
 
+## DMS standing posture · 8.9.0
+
+[Compare standing profiles](docs/roadmap/balance8.md) · [Try a shove](https://deeek.org/fresnel-engine/bay/index.html?stop=planted) · [Check quiet standing](https://deeek.org/fresnel-engine/bay/index.html?stop=idle)
+
+- The planted controller uses relative joint motors in double support. Quiet standing stayed below 2.83° for 60 simulated seconds. Following 25 N·s shoves from either side it stayed below 5° from second 3 through second 60 with zero measured assistance.
+- The stricter score rejects the old damped lean. Of 128 pushes, 33 held, 12 remained unstable and 83 fell with planted balance. The original 8.4 figures below used a different definition of a hold.
+- Next work includes forward and backward disturbances, protective steps outside the support area, fall recovery and locomotion. The flat-ground trial leaves gameplay controllers unchanged.
+
 ## Eight follow-up milestones · 8.8.0
 
-[Open the showcase](https://deeek.org/fresnel-engine/#milestones) · [Interactive walkthrough and examples](docs/roadmap/bay.md#try-the-eight-milestones)
+[Open the showcase](https://deeek.org/fresnel-engine/#milestones) · [Interactive walkthrough and examples](docs/roadmap/bay.md#try-the-milestones)
 
 | Version | Revision | Working result | Remaining work |
 |---|---|---|---|

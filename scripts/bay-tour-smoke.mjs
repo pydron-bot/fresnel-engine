@@ -84,7 +84,8 @@ try {
   assert.ok((await state()).z < summit.z - 1);
   for (const [id, outcome] of [
     ['stock', 'fell'],
-    ['damped', 'held'],
+    ['damped', 'unstable'],
+    ['planted', 'held'],
   ]) {
     await launch(id);
     await page.waitForFunction(() => window.__fresnel.stats().trial?.elapsed === 3);
@@ -92,6 +93,11 @@ try {
     console.log(r.label);
     assert.equal(r.assistJ, 0);
     assert.equal(r.status, outcome);
+    if (id === 'planted') {
+      assert.ok(r.leanDegrees < 5);
+      assert.equal(r.balanceState, 'standing');
+      assert.equal(r.stability.bothFeet, 30);
+    }
     await shot(id);
   }
   await page.tap('#walk');

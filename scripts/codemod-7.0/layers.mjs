@@ -86,6 +86,7 @@ export const KIT_FILES = {
     'physics/dmsHybridTracking.ts',
     'physics/dmsLearnedPolicy.ts',
     'physics/dmsBalancePolicy.ts',
+    'physics/dmsPlantedBalance.ts',
     'physics/dmsGetUpPolicy.ts',
     'physics/dmsWalkPolicy.ts',
     'physics/dmsBvhDriver.ts',

@@ -56,6 +56,7 @@ import { DmsMotorBlender, NO_OWNER } from './dmsMotorBlend';
 import { StatusBehavior, type StatusMessage } from './dmsStatusBehavior';
 import { AnticipationBehavior, DEFAULT_ANTICIPATION_CONFIG, type ThreatMessage } from './dmsAnticipation';
 import { DmsCondition, conditionRegionForBody, type ConditionRegion } from './dmsCondition';
+import { PlantedBalance } from './dmsPlantedBalance';
 import { DmsLearnedBalanceController } from './dmsBalancePolicy';
 import { DmsLearnedGetUpController } from './dmsGetUpPolicy';
 import { DmsEventLog } from './dmsEvents';
@@ -211,6 +212,8 @@ export interface DmsSupervisorConfig {
    * Default `false`.
    */
   useLearnedBalance: boolean;
+  /** Flat-ground double support, without stepping or root assistance. Learned balance takes priority when enabled. */
+  usePlantedBalance?: boolean;
   /**
    * Use the learned neural get-up controller (`DmsLearnedGetUpController`, R3.2) inside `getUp`:
    * strictly zero external assist from squat/kneel (`pelvisHeight >= 0.42 m`) and at most a small
@@ -386,6 +389,7 @@ class BalanceBehavior implements DmsBehavior {
   mask: number = DMS_REGION.FULL;
   active = true;
   elapsed = 0;
+  private readonly planted = new PlantedBalance();
   private learnedRecoverTime = 0;
   private readonly vUp = new THREE.Vector3();
 
@@ -423,12 +427,16 @@ class BalanceBehavior implements DmsBehavior {
 
   step(ctx: DmsContext, dt: number): void {
     this.elapsed += dt;
-    if (this.config.useLearnedBalance) {
-      // Zero-assist learned motor core (R3.3): strictly internal joint torques, no external wrench.
-      const env = ctx.env;
-      const pelvisY = ctx.rig.bodies[B.PELVIS].pos.y;
-      const groundAt = env.boxes?.length ? (x: number, z: number) => dmsGroundHeightAt(env, x, z, pelvisY + 0.3) : env.heightAt;
-      this.learned.update(ctx.rig, ctx.balance.config.desiredYaw, groundAt);
+    if (this.config.useLearnedBalance || this.config.usePlantedBalance) {
+      // Both motor profiles share the same independent fall and recovery telemetry.
+      if (this.config.useLearnedBalance) {
+        const env = ctx.env;
+        const pelvisY = ctx.rig.bodies[B.PELVIS].pos.y;
+        const groundAt = env.boxes?.length ? (x: number, z: number) => dmsGroundHeightAt(env, x, z, pelvisY + 0.3) : env.heightAt;
+        this.learned.update(ctx.rig, ctx.balance.config.desiredYaw, groundAt);
+      } else {
+        this.planted.update(ctx.rig, ctx.sensors, ctx.balance.config.desiredYaw);
+      }
       const pelvis = ctx.rig.bodies[B.PELVIS];
       const chest = ctx.rig.bodies[B.CHEST];
       const pelvisUp = this.vUp.set(0, 1, 0).applyQuaternion(pelvis.quat).y;
@@ -444,10 +452,11 @@ class BalanceBehavior implements DmsBehavior {
         this.learnedRecoverTime = 0;
         ctx.balance.state = 'fallen';
         ctx.balance.performance = 'failed';
+        const profile = this.config.useLearnedBalance ? 'learned' : 'planted';
         ctx.balance.lastReason =
           pelvisH < 0.50
-            ? `learned balance fell: pelvis height ${pelvisH.toFixed(2)} m < 0.50 m`
-            : `learned balance fell: upright ${Math.min(pelvisUp, chestUp).toFixed(2)}`;
+            ? `${profile} balance fell: pelvis height ${pelvisH.toFixed(2)} m < 0.50 m`
+            : `${profile} balance fell: upright ${Math.min(pelvisUp, chestUp).toFixed(2)}`;
         ctx.balance.reasonStamp++;
       } else if (pelvisUp < LEARNED_STUMBLE_ENTER_UP || speedSq > LEARNED_STUMBLE_ENTER_SPEED_SQ) {
         this.learnedRecoverTime = 0;
@@ -2585,7 +2594,7 @@ export class DmsSupervisor {
           this.bGetUp.onEnter(this.ctx);
         } else if (b === this.bGetUp) {
           this.getUpAttempts = 0;
-          if (this.config.useLearnedBalance) {
+          if (this.config.useLearnedBalance || this.config.usePlantedBalance) {
             this.balance.config.desiredYaw = this.pelvisYaw();
           }
           if (this.config.useLearnedGetUp) this.blend.reset();

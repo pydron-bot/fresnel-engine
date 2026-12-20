@@ -49,6 +49,8 @@ export interface HumanoidBodySpec extends HumanoidProportions {
   backpack?: boolean;
   /** Knee-length coat / dress off the hips. */
   coat?: boolean;
+  /** Extend the forearm sleeve over the wrist seam on both detail levels. */
+  wristCuffs?: boolean;
   /** Ankle-length coat split onto the legs, with a raised collar (badge slot). */
   longCoat?: boolean;
   /** Bib and straps (pants slot). */
@@ -283,8 +285,9 @@ function bodyParts(name: string, spec: HumanoidBodySpec, d: HumanoidDims, q: Det
     { bottom: dome(upperR[0]), top: dome(upperR[2]) },
   );
   const lowerR = [0.031 * lw, 0.04 * lw, 0.042 * lw];
+  const cuffY = spec.wristCuffs && !spec.police ? Wr.y - 0.015 * h : Wr.y + 0.012;
   const lower = loft(
-    [armRing(Wr.y + 0.012, lowerR[0], E, Wr), armRing(E.y - 0.08 * h, lowerR[1], E, Wr), armRing(E.y, lowerR[2], E, Wr)],
+    [armRing(cuffY, lowerR[0], E, Wr), armRing(E.y - 0.08 * h, lowerR[1], E, Wr), armRing(E.y, lowerR[2], E, Wr)],
     q.limb,
     { bottom: 'flat', top: dome(lowerR[2]) },
   );

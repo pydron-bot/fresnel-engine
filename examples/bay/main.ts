@@ -100,15 +100,14 @@ async function launch() {
   const car = createTraffic(scene, phone);
   const people = createPeople(scene, phone);
   let watchTrial = false;
-  for (const id of ['stock', 'damped']) {
+  for (const id of ['stock', 'damped', 'planted', 'idle']) {
     el(id).onclick = () => {
       options.close();
-      const p = people.trial(id === 'stock' ? 'baseline' : 'learned');
       travel('fly');
-      // Keep the lens above passing vehicles when the target is on the inner sidewalk.
-      eye.set(p.x, 2.85, p.z + 2.7);
+      const p = people.trial(id === 'stock' ? 'baseline' : id === 'damped' ? 'learned' : 'planted', id === 'idle');
+      eye.set(p.x, 1.52, p.z + 2.95);
       yaw = 0;
-      pitch = -0.65;
+      pitch = -0.20;
       watchTrial = true;
     };
   }
@@ -219,6 +218,8 @@ async function launch() {
     mode = 'tour';
   function travel(next: string) {
     watchTrial = false;
+    people.stopTrial();
+    el('balance').textContent = '';
     control.release();
     if (frames) message('');
     if (next === 'walk') {
@@ -509,7 +510,7 @@ async function launch() {
     harbour.update(time, rain, day);
   }
   // Resolve the showcase links through the same controls as an interactive visit.
-  if (stop && ['promenade', 'summit', 'stock', 'damped', 'walk'].includes(stop)) el(stop).click();
+  if (stop && ['promenade', 'summit', 'stock', 'damped', 'idle', 'planted', 'walk'].includes(stop)) el(stop).click();
   if (stop === 'rooms' || stop === 'quality') {
     update(0);
     el('menu').click();

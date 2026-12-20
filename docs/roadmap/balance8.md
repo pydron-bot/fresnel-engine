@@ -1,41 +1,51 @@
-# DMS standing trials in 8.4
+# DMS standing trials in 8.9
 
-Open [Fresnel Bay](https://deeek.org/fresnel-engine/bay/index.html) and use the two motor trials in Options. Both start the same pedestrian standing on flat ground, facing the camera. At 0.6 seconds a 25 N·s impulse strikes the chest from the side. The trial runs for three simulated seconds and freezes the final pose. Run the other profile to compare. Starting a trial resets the pose before scoring. Choosing the regular assisted reaction leaves the trial.
+Try [Stand for 60 seconds](https://deeek.org/fresnel-engine/bay/index.html?stop=idle) to check the resting posture. Then choose **Options → Balance shove** or [open the lateral test](https://deeek.org/fresnel-engine/bay/index.html?stop=planted). Look at the angle between the chest and vertical. Repeat with [Damped](https://deeek.org/fresnel-engine/bay/index.html?stop=damped) to see why the old three-second result could look like a permanent lean.
 
-Both profiles use the shipped neural balance weights. The stock profile (`baseline`) uses the default joint damping. The damped profile (`learned`) increases internal damping by 20%. Extra damping resists rapid joint movement. It can also slow corrective steps. This setting is local to the trial. The game controller and policy weights stay unchanged.
+Trials use a dedicated actor on the east jetty. The floor is flat. The actor faces the camera and the short test applies a single 25 N·s lateral chest impulse after 0.6 seconds. The trial freezes the measured pose at the end. Select another travel mode to leave or choose the same trial to replay it. Regular game defaults and trained weights are unchanged.
 
-## How to interpret the result
+## Profiles
 
-- The simulation uses 180 fixed ticks at 60 Hz. After a stall, each update runs up to four ticks. The push is a single external disturbance. The character's response uses joint motors, gravity and ground contact. Root assistance and automatic get-up, grab and wall reactions are disabled.
-- Every tick checks accumulated assist work, linear impulse and angular impulse. A nonfinite, negative or above-tolerance reading (greater than 1e−9 in the corresponding unit) invalidates the result as **assisted**. The label shows rounded work. Use the report for all three measurements.
-- A pelvis below 0.50 m or a supervisor fall at any point latches **fell**. A trial can only score **held** if the pelvis stays above 0.60 m throughout. During the final half second, the center of mass must stay below 0.32 m/s, the chest up vector's vertical component must exceed 0.80, and the horizontal capture point must stay within 0.15 m of the support center. At least one foot must touch ground on 27 of 30 ticks. Other clean runs score **unstable**.
-- A character leaning with physical support can meet the hold criteria while DMS still reports `stumbling`. The two labels answer different questions. This test has no ground recovery, walking handoff or obstacle interaction.
+- **Planted** uses relative joint motors to counter sway. It projects center-of-mass displacement and velocity into the stance frame, adjusts hip roll and ankle pitch and roll, and keeps the knees slightly flexed. This controller has no corrective step or get-up behavior. It can fall.
+- **Damped** runs the shipped neural balance policy with 20% additional damping. Planted uses the same damping scale.
+- **Stock** runs the same neural policy as Damped at default damping.
+
+Use `createBalanceTrial()` for Planted. The old default can be selected explicitly with `createBalanceTrial('learned')`. For a character outside the trial, configure `DmsSupervisor` with `usePlantedBalance: true` and leave `useLearnedBalance` off. Enabling the learned controller takes priority. Use a 60 Hz fixed step and an articulated rig with `dampingScale: 1.2` to reproduce the trial. The supervisor may still enable other reactions in a game.
+
+## Scoring
+
+- The trial runs at 60 Hz and accepts whole durations from 3 to 60 seconds. Updates after a stall advance up to four ticks. It disables root assistance, get-up, grabbing, automatic collision and wall reactions.
+- Any invalid, negative or above-tolerance assist counter (work, linear impulse or angular impulse over 1e−9 in its unit) scores **assisted**. The HUD rounds work. The report exposes all three counters.
+- A pelvis below 0.50 m or a supervisor fall at any tick latches **fell**.
+- **Held** requires the pelvis to stay above 0.60 m throughout. For every tick of the final half second both feet must contact the ground, the supervisor must report standing, chest tilt must stay below 5°, center-of-mass speed below 0.10 m/s and horizontal capture point offset below 0.08 m. Other clean runs score **unstable**.
+- The 8.4 rule allowed a slow lean with a stumbling state. Its historical hold counts cannot be compared directly with 8.9.
 
 ## Reproduce the measurements
 
-From the repository root run `npm test -- tests/balanceTrial.test.ts tests/bayPeople.test.ts`. The lateral case repeats at different display rates. The tests also cover mirrored and fore-aft pushes, quiet standing, a stalled frame and the frozen pose in Bay.
+Run `npm test -- tests/balanceTrial.test.ts tests/bayPeople.test.ts`. The minute-long checks sample every physics tick while idle, or from second 3 onward after a shove. On Node 24, quiet lean peaked at 2.83° rounded. After either lateral shove, lean stayed below 5° from second 3 to 60 with no assistance. Small angle differences between runtimes are expected.
 
-| Chest impulse | Stock | Damped |
-|---|---|---|
-| None | Held | Held |
-| 25 N·s toward +X | Fell | Held |
-| 25 N·s toward −X | Held | Held |
-| 25 N·s toward +Z | Fell | Fell |
-| 25 N·s toward −Z | Unstable | Unstable |
+| Chest impulse | Stock | Damped | Planted |
+|---|---|---|---|
+| None | Unstable | Unstable | Held |
+| 25 N·s toward +X | Fell | Unstable | Held |
+| 25 N·s toward −X | Unstable | Unstable | Held |
+| 25 N·s toward +Z | Fell | Fell | Fell |
+| 25 N·s toward −Z | Unstable | Unstable | Fell |
 
-The showcased push illustrates a favorable case selected during tuning. A separate deterministic sweep of eight impulse sizes and 16 headings produced the following results on Node 24. All three assist counters stayed at zero. The modest difference is specific to this rig, floor and time window. It does not establish general recovery success.
+The lateral example is favorable. Here are results from a wider sweep with the same 8.9 rules applied to every profile. Planted held all 16 directions at 12 N·s and fell in every direction at 34 and 38 N·s. Its higher fall count makes it unsuitable as a general replacement for locomotion or protective stepping.
 
 | Profile | Held | Fell | Unstable | Assisted |
 |---|---:|---:|---:|---:|
-| Stock | 58 | 54 | 16 | 0 |
-| Damped | 62 | 51 | 15 | 0 |
+| Stock | 0 | 54 | 74 | 0 |
+| Damped | 0 | 51 | 77 | 0 |
+| Planted | 33 | 83 | 12 | 0 |
 
 Run this example in a consumer of the built package. Angles start at +Z and increase toward +X. The sweep starts halfway between cardinal and adjacent test directions.
 
 ```ts
 import { createBalanceTrial } from 'fresnel-engine/characters';
 
-for (const mode of ['baseline', 'learned'] as const) {
+for (const mode of ['baseline', 'learned', 'planted'] as const) {
   const counts = { held: 0, fell: 0, unstable: 0, assisted: 0 };
   for (const strength of [12, 16, 20, 24, 28, 30, 34, 38]) {
     for (let i = 0; i < 16; i++) {

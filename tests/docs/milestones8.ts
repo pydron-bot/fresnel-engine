@@ -19,7 +19,7 @@ export function trialScene() {
   const copy = instantiatePrefab(project, prefab, [4, 0, 0]);
   const front = new StormFrontController(createBayWeatherState({ hour: 17, rain: 0.2 }));
   const weather = front.advance(45);
-  const trial = createBalanceTrial('learned');
+  const trial = createBalanceTrial('planted');
   for (let i = 0; i < 180; i++) trial.update(1 / 60);
   return {
     gate: copy.rootId,
