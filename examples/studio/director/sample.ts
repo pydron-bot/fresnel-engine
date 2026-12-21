@@ -54,6 +54,42 @@ export function example(): DirectorProject {
           { ...goal(75, 6, 'Collect the broadcast deck'), kind: 'stop', hold: 2 },
         ],
       },
+      {
+        ...fresh('diner', 0, 0),
+        requires: ['deck'],
+        title: 'Neon Pickup',
+        reward: 400,
+        seconds: 150,
+        story: [
+          {
+            speaker: 'Maren',
+            line: 'Transmitter’s taped behind the jukebox. Hot tubes, cold coffee, fast exit.',
+            choices: [{ text: 'On it.', next: null }],
+          },
+        ],
+        goals: [
+          goal(0, -75, 'Find the diner road'),
+          { ...goal(-75, -150, 'Park for the transmitter'), kind: 'stop', hold: 2 },
+        ],
+      },
+      {
+        ...fresh('signal', 0, 0),
+        requires: ['diner', 'deck'],
+        title: 'First Frequency',
+        reward: 700,
+        seconds: 180,
+        story: [
+          {
+            speaker: 'Maren',
+            line: 'Plug it in. Test Lake’s about to get its voice back.',
+            choices: [{ text: 'Go live', next: null }],
+          },
+        ],
+        goals: [
+          { ...goal(-150, 0, 'Reach the relay'), kind: 'drive' },
+          { ...goal(-150, -75, 'Hold a clear signal'), kind: 'escape', hold: 5 },
+        ],
+      },
     ],
   };
 }

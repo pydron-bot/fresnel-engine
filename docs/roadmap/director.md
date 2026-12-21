@@ -30,3 +30,9 @@ Add a person or a vehicle under **Cinema**. Choose its track, scrub, create a ke
 Open **Sound → Open Music**, compose a track and save it. In Director, **Attach draft** copies the score into Opening, Drive or Pressure. Reattach after making changes. Pressure starts with wanted stars or in the last 15 seconds and falls back to Drive. Playback follows the game's sound and volume settings. The score restarts on resume.
 
 Use **+ Cue** to set a subtitle, effect and start time in the opening. Import up to 12 seconds of browser-decodable audio per cue. Each clip is stored as mono 16 kHz audio with its waveform. Locate the cue, then preview the take. Leaving the tab stops the audition. Shortening the opening can trim or silence cues. Limits are 48 cues and 1.5 MiB per mission soundtrack, and 3 million JSON characters across the entire Director project.
+
+## Build a campaign
+
+Open **Campaign**. Select a mission, arrange it earlier or later and toggle all missions it requires. Duplicate makes an independent copy. The editor refuses circular dependencies. Remove incoming dependencies before deleting a mission. Choose **Play campaign** to run the first available job, or **Play** in the header to rehearse only the selected mission.
+
+Progress lives on this browser, separate for each Director project revision and map slot. Campaign mode records the chosen starting objective, each completed objective, elapsed time at the checkpoint and completed missions. **Continue campaign → Resume checkpoint** restores the objective and timer on a fresh drive from the map spawn. It clears a partial hold. Traffic, player position, heat and damage restart. Reset progress clears this revision's checkpoints and completion list. It leaves workshop cash and ordinary Curbside saves alone.

@@ -1,3 +1,4 @@
+import { validateCampaign } from './directorCampaign';
 import { validateSound, type DirectorSound } from './directorSound';
 import { validateSequence, type DirectorSequence } from './directorSequence';
 import { validateStory, type DirectorLine } from './directorStory';
@@ -19,6 +20,7 @@ export interface DirectorMission {
   goals: DirectorGoal[];
   sound?: DirectorSound;
   sequence?: DirectorSequence;
+  requires?: string[];
   story?: DirectorLine[];
 }
 export interface DirectorProject {
@@ -67,6 +69,7 @@ export function readDirector(json: string): DirectorProject {
       range(g.hold, 120);
     }
   }
+  validateCampaign(p);
   return p;
 }
 export interface DirectorFrame {

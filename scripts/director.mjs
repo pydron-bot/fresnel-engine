@@ -80,7 +80,11 @@ try {
   await page.locator('.caption').getByText('Radio check').waitFor();
   await shot('audio');
   await page.setViewportSize({ width: 812, height: 390 });
-  await page.tap('#play');
+  if (process.env.CAMPAIGN) {
+    await tap('Campaign');
+    await shot('campaign');
+    await tap('Play campaign');
+  } else await page.tap('#play');
   await page.waitForURL('**/curbside-city/**');
   await page.waitForFunction(() => window.__fresnel?.stats().frames > 4);
   await tap('Start');
@@ -94,11 +98,24 @@ try {
   await page.locator('.directorHud').waitFor();
   await page.waitForFunction(() => document.querySelector('.directorHud').textContent.includes('2/2'));
   await shot('route');
+  if (process.env.CAMPAIGN) {
+    await page.reload();
+    await page.waitForFunction(() => window.__fresnel?.stats().frames > 4);
+    await tap('Resume checkpoint');
+    await page.waitForFunction(() => document.querySelector('.directorHud')?.textContent.includes('2/2'));
+  }
   await page.evaluate(() => window.curbsideDemo.warpTo(75, 6));
   await page.getByText('Mission complete', { exact: true }).waitFor();
   await shot('reward');
+  if (process.env.CAMPAIGN) {
+    await page.getByText('Next · Neon Pickup', { exact: true }).waitFor();
+    const data = await page.evaluate(() =>
+      JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => k.startsWith('director:progress:')))),
+    );
+    assert.deepEqual(data, { completed: ['deck'] });
+  }
   await tap('Studio');
-  await page.locator('#panel select').first().waitFor();
+  await page.locator('#panel button').first().waitFor();
   assert.deepEqual(errors, []);
   console.log('PASS · four worlds, touch edits, undo, restore, dialogue, Curbside route, parking, reward, return');
 } catch (e) {

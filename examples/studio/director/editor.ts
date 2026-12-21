@@ -1,3 +1,4 @@
+import { campaignPanel } from './campaign';
 import { cinemaPanel } from './cinema';
 import {
   readDirector,
@@ -189,7 +190,7 @@ function render() {
   el<HTMLButtonElement>('redo').disabled = !future.length;
   el('legend').textContent = project.title + '  /  ' + m.title;
   el('tabs').replaceChildren(
-    ...['Mission', 'Story', 'Cinema', 'Sound'].map((name) =>
+    ...['Mission', 'Story', 'Cinema', 'Sound', 'Campaign'].map((name) =>
       button(
         name,
         () => {
@@ -201,10 +202,25 @@ function render() {
       ),
     ),
   );
+  el('tabs').querySelector<HTMLElement>('.active')?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
   panel.replaceChildren();
   cinemaPanel(panel, m, map.map, tab, edit);
   if (tab === 'Cinema' || tab === 'Sound') return;
-  if (tab === 'Story') storyPanel(panel, m, edit, render);
+  if (tab === 'Campaign')
+    campaignPanel(
+      panel,
+      project,
+      m,
+      world.value,
+      edit,
+      (i) => {
+        selected = i;
+        index = 0;
+        render();
+      },
+      (i) => launch(i, true),
+    );
+  else if (tab === 'Story') storyPanel(panel, m, edit, render);
   else goals(m);
   redraw();
 }
@@ -230,15 +246,16 @@ el('zoom').onclick = () => {
 };
 el('undo').onclick = () => undo(false);
 el('redo').onclick = () => undo(true);
-el('play').onclick = () => {
+el('play').onclick = () => launch(selected, false);
+function launch(selected: number, campaign: boolean) {
   try {
     sessionStorage.setItem(CUSTOM_MAP_KEY, worldText);
-    sessionStorage.setItem('director:play', JSON.stringify({ project, selected, world: world.value }));
+    sessionStorage.setItem('director:play', JSON.stringify({ project, selected, campaign, world: world.value }));
     location.assign('../curbside-city/index.html?map=custom&play=1&view=chase&studio=1&director=1');
   } catch (e) {
     status(String(e));
   }
-};
+}
 async function open() {
   const id = world.value;
   const main = document.querySelector('main')!;
@@ -262,7 +279,11 @@ async function open() {
       : id === 'testlake'
         ? example()
         : { version: 1, title: 'Untitled', missions: [fresh('first', x + 30, z)] };
-    selected = index = past.length = future.length = 0;
+    index = past.length = future.length = 0;
+    selected = Math.max(
+      0,
+      project.missions.findIndex((m) => m.id === params.get('mission')),
+    );
     el<HTMLAnchorElement>('mapLink').href = './curbside.html?map=' + id;
     history.replaceState(null, '', '?map=' + id + (params.get('backend') === 'webgl' ? '&backend=webgl' : ''));
     el('zoom').textContent = 'Zoom in';

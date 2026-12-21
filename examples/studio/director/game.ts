@@ -1,3 +1,9 @@
+import {
+  directorProgressKey,
+  readDirectorProgress,
+  unlocked,
+  recordDirectorProgress,
+} from '../../../src/experimental/directorCampaign';
 import { DirectorAudio } from './sound';
 import { directorSubtitle } from '../../../src/experimental/directorSound';
 import { playTake } from './take';
@@ -29,10 +35,31 @@ export function startDirector(
     return audio.play(mission.sound, 'intro', t);
   }
   const run = new DirectorRun(mission);
+  const key = directorProgressKey(project, payload.world);
+  const campaign = payload.campaign === true;
+  let progress = readDirectorProgress(project, campaign ? localStorage.getItem(key) : null);
+  function save() {
+    if (!campaign) return true;
+    try {
+      const next = recordDirectorProgress(progress, run);
+      localStorage.setItem(key, JSON.stringify(next));
+      progress = next;
+      return true;
+    } catch {
+      return false;
+    }
+  }
   const root = tag('section');
   root.id = 'directorOverlay';
   document.body.append(root);
-  const back = () => location.assign('../studio/director.html?map=' + encodeURIComponent(payload.world));
+  const back = () =>
+    location.assign(
+      '../studio/director.html?map=' +
+        encodeURIComponent(payload.world) +
+        '&mission=' +
+        mission.id +
+        (campaign ? '&tab=Campaign' : ''),
+    );
   const exit = button('Studio', back);
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(0.95, 1, 64),
@@ -57,6 +84,7 @@ export function startDirector(
   }
   function drive() {
     if (mission.sound?.drive) radio(true);
+    save();
     blocked = false;
     root.className = '';
     hud.append(exit);
@@ -89,7 +117,24 @@ export function startDirector(
       say(0);
     });
   }
-  card(mission.title, mission.goals[0].label + ' · $' + mission.reward, button('Start', start));
+  const cp = progress.checkpoint;
+  const resume = () => {
+    if (!cp) return;
+    if (mission.sound) audio.unlock();
+    run.index = cp.index;
+    run.elapsed = cp.elapsed;
+    drive();
+  };
+  if (campaign && (!unlocked(mission, progress) || progress.completed.includes(mission.id)))
+    card('Campaign updated', 'Return to Studio to choose the next available mission.');
+  else if (cp?.id === mission.id)
+    card(
+      mission.title,
+      mission.goals[cp.index].label,
+      button('Resume checkpoint', resume),
+      button('Restart', start),
+    );
+  else card(mission.title, mission.goals[0].label + ' · $' + mission.reward, button('Start', start));
   return {
     frame(dt: number) {
       if (!dt) audio.stop();
@@ -110,7 +155,9 @@ export function startDirector(
       if (mission.sound)
         audio.levels(settings.sound ? settings.musicVol : 0, settings.sound ? settings.sfxVol : 0);
       if (blocked) return;
+      const before = run.index;
       run.step(dt, f);
+      if (run.index !== before && !run.complete) save();
       const g = run.goal;
       if (run.failure) {
         card(
@@ -121,7 +168,38 @@ export function startDirector(
         return;
       }
       if (!g) {
+        if (!save()) {
+          card(
+            'Could not save progress',
+            'Free some device storage and try again.',
+            button('Retry save', () => {
+              blocked = false;
+            }),
+          );
+          return;
+        }
         award(run.reward);
+        const next = project.missions.findIndex(
+          (m) => unlocked(m, progress) && !progress.completed.includes(m.id),
+        );
+        if (campaign) {
+          const actions =
+            next < 0
+              ? []
+              : [
+                  button('Next · ' + project.missions[next].title, () => {
+                    payload.selected = next;
+                    sessionStorage.setItem('director:play', JSON.stringify(payload));
+                    location.reload();
+                  }),
+                ];
+          card(
+            next < 0 ? 'Campaign complete' : 'Mission complete',
+            mission.title + ' · +$' + run.reward,
+            ...actions,
+          );
+          return;
+        }
         card(
           'Mission complete',
           mission.title + ' · +$' + run.reward,

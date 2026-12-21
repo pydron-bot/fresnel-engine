@@ -1,5 +1,9 @@
 # Curbside
 
+## [0.99.0] - 2026-12-20 — Director campaign progression
+
+Order missions, require earlier jobs and continue from the last completed objective. Test Lake’s three-part Dead Air campaign takes a pirate station back on air.
+
 ## [0.98.1] - 2026-12-20 — Director audio and subtitles
 
 Add timed voice clips, effects and captions. Attach Studio scores to the opening, driving and pursuit phases.

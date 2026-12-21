@@ -1,5 +1,11 @@
 # Changelog
 
+## 9.0.0-rc.38
+
+### Director campaign progression
+
+Order missions, require earlier jobs and continue from the last completed objective. Test Lake’s three-part Dead Air campaign takes a pirate station back on air.
+
 ## 9.0.0-rc.37
 
 ### Director audio and subtitles
