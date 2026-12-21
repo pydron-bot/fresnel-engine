@@ -120,6 +120,11 @@ export class Match {
 
   /** One fixed tick. */
   step(humanInput?: Input, remoteInput?: Input): void {
+    if (this.world.over) {
+      this.world.step([]); // clears last tick's events
+      this.radio.process(this.world); // the sign-off lines are still to come
+      return;
+    }
     const inputs: (Input | undefined)[] = [];
     // Dev "freeze bots": brains skipped, frames stand idle.
     if (!this.world.dev.freezeBots) for (const b of this.bots) inputs[b.id] = b.think(TICK);

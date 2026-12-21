@@ -18,12 +18,13 @@ export default defineConfig({
           return html.replaceAll('./tether/index.html', './tethered/index.html').replaceAll('./curbside/index.html', './curbside-city/index.html');
         }
         if (ctx.filename === resolve(__dirname, 'examples/studio/music.html'))
-          return readFileSync(resolve(__dirname, 'tools/editor/music.html'), 'utf8');
+          return readFileSync(resolve(__dirname, 'tools/editor/music.html'), 'utf8').replace('<a href="./index.html" title="Back to the scene editor">', '<a href="./home.html" title="Studio home">');
         if (ctx.filename === resolve(__dirname, 'examples/studio/world.html'))
-          return readFileSync(resolve(__dirname, 'tools/editor/world.html'), 'utf8');
+          return readFileSync(resolve(__dirname, 'tools/editor/world.html'), 'utf8').replace('<strong>◩ WORLDS</strong>', '<a class="home" href="./home.html" aria-label="Studio home">◩</a><strong>WORLDS</strong>');
         return ctx.filename === resolve(__dirname, 'examples/studio/index.html')
           ? readFileSync(resolve(__dirname, 'tools/editor/index.html'), 'utf8')
               .replace('https://deeek.org/fresnel-engine/studio/director.html', './director.html')
+              .replace('<strong><span>◩</span> FRESNEL</strong>', '<a class="home" href="./home.html" aria-label="Studio home">◩</a><strong>FRESNEL</strong>')
           : html;
       },
     },
@@ -70,6 +71,7 @@ export default defineConfig({
         directorStudio: resolve(__dirname, "examples/studio/director.html"),
         curbsideStudio: resolve(__dirname, "examples/studio/curbside.html"),
         musicStudio: resolve(__dirname, "examples/studio/music.html"),
+        studioHome: resolve(__dirname, 'examples/studio/home.html'),
         worlds: resolve(__dirname, 'examples/studio/world.html'),
         studio: resolve(__dirname, 'examples/studio/index.html'),
         roadmap: resolve(__dirname, 'examples/features/roadmap/index.html'),

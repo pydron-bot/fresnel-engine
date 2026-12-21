@@ -17,7 +17,7 @@ function standalone(): Plugin {
         // version stays within the installation, even under nested prefixes.
         const page = html
           .replaceAll('../assets/tethered/', '/')
-          .replace(/<a\b[^>]*href="\.\.\/index\.html"[^>]*>[\s\S]*?<\/a\s*>/g, '');
+          .replace(/<a\b[^>]*href="\.\.\/(?:index|studio\/home)\.html"[^>]*>[\s\S]*?<\/a\s*>/g, '');
         if (ctx.server) return page;
         return page.replace(
           '</head>',

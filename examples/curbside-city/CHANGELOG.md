@@ -1,5 +1,12 @@
 # Curbside
 
+## [0.99.2] - 2026-12-21 — Saves and side jobs
+
+- Money and progress are saved before crossing to another map, after shopping, and when the game goes to the background.
+- Dying ends the current job, race, fare or service call, and a new life starts from no score.
+- Race wins are recorded with your best time. Cash crates pay out. Taxi fares count once.
+- Service duty ends when you leave the vehicle, and the beacon follows your current fare or call.
+
 ## [0.99.1] - 2026-12-20 — Playtest and publish Director campaigns
 
 Review route and story checks, inspect live objectives and review a test log. Publish a portable .fdirector campaign with the street map, scores, cinematics and voice clips.

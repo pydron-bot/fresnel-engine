@@ -425,9 +425,24 @@ let deadT = 0;
 let overT = 0;
 let showBoard = false;
 const TOUCH = params.has('touch') || matchMedia('(any-pointer: coarse)').matches || navigator.maxTouchPoints > 0;
-input.touchEnabled = TOUCH;
+// A touchscreen laptop has both: follow the pointer in use. Until one is, a fine primary pointer means the mouse.
+input.touchEnabled = TOUCH && (params.has('touch') || !matchMedia('(pointer: fine)').matches);
+if (TOUCH && !params.has('touch')) {
+  const follow = (e: PointerEvent) => {
+    if (e.type === 'pointermove' && (e.pointerType !== 'mouse' || (!e.movementX && !e.movementY))) return;
+    const touch = e.pointerType !== 'mouse';
+    if (touch === input.touchEnabled) return;
+    input.touchEnabled = touch;
+    document.body.classList.toggle('touch', touch);
+    if (touch && document.pointerLockElement) document.exitPointerLock();
+  };
+  window.addEventListener('pointerdown', follow, true);
+  window.addEventListener('pointermove', follow, { capture: true, passive: true });
+}
+for (const type of ['pointerdown', 'keydown'] as const) window.addEventListener(type, () => audio.resume(), { capture: true, passive: true });
 input.onTouchPause = pause;
 document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) audio.resume();
   if (document.hidden && state === 'playing' && !match.world.over && !practiceMenuOpen()) pause();
 });
 let last = performance.now();
@@ -850,7 +865,7 @@ const showRole = () => {
   const r = ROLES[myRole()];
   roleNote.textContent = (myLoadout() && r.alt ? r.alt.blurb : r.blurb).replace(
     'F: ',
-    TOUCH ? 'Ability · ' : 'F · ',
+    input.touchEnabled ? 'Ability · ' : 'F · ',
   );
   // Loadout picker: only for roles with an alternative.
   loadLabel.style.display = r.alt ? '' : 'none';
@@ -1148,7 +1163,7 @@ function padFrame(dt: number): void {
 }
 
 // Touch and controller input are both available on phones.
-document.body.classList.toggle('touch', TOUCH);
+document.body.classList.toggle('touch', input.touchEnabled);
 if (autoplay) startWatch('first');
 // ?watch: straight into watch mode (the map designer's "Watch bots").
 else if (params.has('watch')) startWatch();
@@ -1158,6 +1173,20 @@ else if (params.get('online') === '1') openQuick();
 // Resize before applySettings so Post allocates its render targets once at the actual viewport size.
 resize();
 applySettings();
+/** The last owed room tick hadn't arrived: hold the newest state rather than replay the step before it. */
+let stalled = false;
+/** A paused solo match is a still: redraw it ten times a second (settings, resize), not every frame. */
+const PAUSED_MS = 100;
+let pausedDraw = { at: -PAUSED_MS, w: 0, h: 0 };
+function pausedStill(now: number): boolean {
+  if (state !== 'paused' || room?.active || devProxy.isOpen || roadmapCapture) {
+    pausedDraw.at = -PAUSED_MS;
+    return false;
+  }
+  if (now - pausedDraw.at < PAUSED_MS && pausedDraw.w === innerWidth && pausedDraw.h === innerHeight) return true;
+  pausedDraw = { at: now, w: innerWidth, h: innerHeight };
+  return false;
+}
 function frame(now: number): void {
   const frameMs = Math.max(0, now - last);
   const dt = Math.min(0.1, frameMs / 1000);
@@ -1217,8 +1246,12 @@ function frame(now: number): void {
       }
       const simT0 = overlays || roadmapCapture ? performance.now() : 0;
       if (room?.active && inp) {
-        if (!room.step(match, inp)) continue;
-      } else match.step(inp);
+        stalled = !room.step(match, inp);
+        if (stalled) continue;
+      } else {
+        stalled = false;
+        match.step(inp);
+      }
       if (overlays || roadmapCapture) {
         const simMs = performance.now() - simT0;
         overlays?.simTick(simMs);
@@ -1301,7 +1334,8 @@ function frame(now: number): void {
   }
   if (stormFront) renderer.setBayWeather(stormFront.advance(state === 'paused' ? 0 : gdt));
   const renderT0 = roadmapCapture ? performance.now() : 0;
-  renderer.render(clk.acc / TICK, view, gdt);
+  // Once the match is over (or a room tick is late) nothing moves on from the last step.
+  if (!pausedStill(now)) renderer.render(stalled || world.over ? 1 : clk.acc / TICK, view, gdt);
   startup?.afterFrame(now);
   if (roadmapCapture) {
     roadmapCapture.recordRender(performance.now() - renderT0);

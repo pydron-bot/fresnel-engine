@@ -6,6 +6,16 @@ The game shows these entries under **What's new**. The Fresnel library has its o
 
 Entry format: `## x.y.z — YYYY-MM-DD — Title`, then `- ` bullet lines (plain text, `**bold**` allowed).
 
+## 0.31.3 — 2026-12-21 — Controls and steadier endings
+
+- Aim with the mouse on touchscreen laptops. Controls follow whichever you used last, mouse or touch.
+- Quick clicks and key taps always register, and lag no longer drops a grenade or alt-fire tap online.
+- Fallen frames rest on the floor they fell on and fade where they lie.
+- The view holds still after the match, and both teams get their last words on the radio.
+- Sound comes back after a call or switching apps. The scoreboard no longer sticks open into a rematch.
+- A paused match uses less battery.
+- The map designer keeps terrain, and reopens maps that are not playable yet.
+
 ## 0.31.2 — 2026-12-20 — Phone startup
 
 - Refresh the iOS drawing buffer after entering a match and when returning to the game. Keep WebGPU first and offer WebGL 2 recovery.

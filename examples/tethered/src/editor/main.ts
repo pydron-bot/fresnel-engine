@@ -17,6 +17,7 @@ import type { PlaytestOptions, PlaytestResult } from './playtest.ts';
 import { Preview } from './preview.ts';
 import { EditorState, type Tool } from './state.ts';
 import { CUSTOM_PREFIX, deleteStoredMap, loadStoredMaps, storeMap } from './storage.ts';
+import { restoreAutosave } from './autosave.ts';
 import { checkSymmetry, wrapAngle } from './symmetry.ts';
 import { stageChecks, type Issue, type ValidationResult } from './validate.ts';
 
@@ -26,23 +27,22 @@ const AUTOSAVE = 'tethered.editor.autosave';
 // ---------------------------------------------------------------- boot
 
 function initialDoc(): { doc: EditorDoc; savedId: string | null; note: string; dirty?: boolean } {
-  const q = new URLSearchParams(location.search).get('map');
+  const params = new URLSearchParams(location.search);
+  const q = params.get('map');
+  if (params.has('new')) {
+    // Studio home's New: once, so a reload restores the work instead of starting over.
+    history.replaceState(null, '', location.pathname);
+    const taken = loadStoredMaps().maps;
+    let n = 1;
+    while (taken[`${CUSTOM_PREFIX}new-arena-${n}`]) n++;
+    return { doc: docFromMap(blankMap(`${CUSTOM_PREFIX}new-arena-${n}`, `New Arena ${n}`)), savedId: null, note: 'New arena: mirror x is on, so build the +x (Company) half' };
+  }
   if (q) {
     const r = openMapId(q);
     if (r) return r;
   }
-  try {
-    const raw = localStorage.getItem(AUTOSAVE);
-    if (raw) {
-      const a = JSON.parse(raw) as { doc: EditorDoc; savedId: string | null; dirty: boolean };
-      const doc = upgradeDoc(a.doc);
-      // Validate it by round-tripping the built map through the loader.
-      parseMap(buildMap(doc).map);
-      return { doc, savedId: a.savedId, dirty: a.dirty, note: 'Restored your last session' };
-    }
-  } catch {
-    // fall through
-  }
+  const last = restoreAutosave(AUTOSAVE);
+  if (last) return last;
   return openMapId('terminal')!;
 }
 

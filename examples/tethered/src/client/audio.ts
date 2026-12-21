@@ -31,6 +31,11 @@ export class Audio {
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
   }
 
+  /** Pick up again after the browser suspended it (a call, another app, a backgrounded tab). */
+  resume(): void {
+    if (this.ctx && this.ctx.state !== 'running') void this.ctx.resume().catch(() => {});
+  }
+
   setVolume(v: number): void {
     this.volume = v;
     if (this.ctx) this.master.gain.value = v;
@@ -39,7 +44,7 @@ export class Audio {
   /** Output node for a sound at a position (or the listener's head if none). */
   private out(pos: { x: number; y: number; z: number } | null, gain: number, world?: World): AudioNode | null {
     const ctx = this.ctx;
-    if (!ctx) return null;
+    if (!ctx || ctx.state !== 'running') return null; // a stopped clock would only pile sounds up
     let level = gain;
     let panVal = 0;
     let panned = false;
@@ -140,7 +145,7 @@ export class Audio {
   private gateT = -9;
 
   consume(events: GameEvent[], world: World, me: number): void {
-    if (!this.ctx || this.volume <= 0) return;
+    if (!this.ctx || this.ctx.state !== 'running' || this.volume <= 0) return;
     const now = this.ctx.currentTime;
     let localHit = false;
     let localHurt = false;

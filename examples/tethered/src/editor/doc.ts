@@ -122,7 +122,7 @@ export interface EditorDoc {
   stages: EStage[];
   gates: EGate[];
   /** Read-only authored data carried through geometry edits in full-map coordinates. */
-  authored?: Pick<GameMap, 'shutters' | 'relays' | 'vehicles'>;
+  authored?: Pick<GameMap, 'shutters' | 'relays' | 'vehicles' | 'terrain'>;
 }
 
 /** Selection / reference key: `${type}:${uid}`. */
@@ -233,6 +233,7 @@ export function buildMap(d: EditorDoc): Built {
       if (d.authored.shutters) map.shutters = d.authored.shutters;
     }
     if (d.authored.vehicles) map.vehicles = d.authored.vehicles;
+    if (d.authored.terrain) map.terrain = d.authored.terrain;
   }
   const gateRefs: GenRef[] = [];
   const stageRefs: GenRef[] = [];
@@ -427,8 +428,8 @@ export function docFromMap(map: GameMap, detect = true): EditorDoc {
     stages: [],
     gates: [],
   };
-  if (map.shutters || map.relays || map.vehicles)
-    doc.authored = { shutters: map.shutters, relays: map.relays, vehicles: map.vehicles };
+  if (map.shutters || map.relays || map.vehicles || map.terrain)
+    doc.authored = { shutters: map.shutters, relays: map.relays, vehicles: map.vehicles, terrain: map.terrain };
   if (map.assault) assaultIntoDoc(doc, map.assault);
   return doc;
 }

@@ -46,6 +46,8 @@ export class EngineLoop {
   private periodMs = 0;
   private rafId = 0;
   private running = false;
+  /** Bumped by `start()`: a callback that stops and restarts the loop must not leave the old chain running too. */
+  private run = 0;
   /** NaN until the first frame: a manual `step()` before `start()` then counts as a zero-length frame. */
   private lastMs = Number.NaN;
   private accumulator = 0;
@@ -78,11 +80,12 @@ export class EngineLoop {
   start(): void {
     if (this.running) return;
     this.running = true;
+    const run = ++this.run;
     this.lastMs = performance.now();
     this.accumulator = 0;
     let deadline = this.lastMs;
     const tick = (now: number) => {
-      if (!this.running) return;
+      if (!this.running || run !== this.run) return;
       if (this.periodMs) {
         // Carry fractional phase instead of accumulating timer drift. A background gap never
         // schedules a burst of catch-up renders. step() still receives all elapsed simulation time.
@@ -97,6 +100,7 @@ export class EngineLoop {
       this.probe?.beginFrame();
       this.step(now);
       this.probe?.endFrame();
+      if (!this.running || run !== this.run) return;
       this.rafId = requestAnimationFrame(tick);
     };
     this.rafId = requestAnimationFrame(tick);

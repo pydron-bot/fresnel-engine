@@ -165,6 +165,9 @@ export function connectTetherRoom(options: TetherRoomOptions) {
           crouch: input.crouch || pending.crouch,
           reload: input.reload || pending.reload,
           fire: input.fire || pending.fire,
+          alt: input.alt || pending.alt,
+          throw: input.throw || pending.throw,
+          throwAlt: input.throwAlt || pending.throwAlt,
         };
       }
       if (!settled && sent - tick < ROOM_LEAD && socket?.readyState === WebSocket.OPEN) {

@@ -1,4 +1,6 @@
-# Fresnel 9.0 RC39 developer guide
+# Fresnel 9.0 RC40 developer guide
+
+[9.0 RC40 · Studio home](studio.md)
 
 [9.0 RC33–39 · Studio Director](director.md)
 

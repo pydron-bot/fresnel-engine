@@ -206,14 +206,23 @@ function action(next: typeof mode, label: string) {
   mode = next;
   status(label + ' · Tap the map or Escape to cancel');
 }
+/** The last save failed: these edits exist only in this page. */
+let unsaved = false;
 function persist() {
   try {
     localStorage.setItem(key(), doc.export());
+    unsaved = false;
     return 'Draft saved on this device';
   } catch {
+    unsaved = true;
     return 'Storage full · Export before leaving';
   }
 }
+window.addEventListener('beforeunload', (e) => {
+  if (!unsaved) return;
+  e.preventDefault();
+  e.returnValue = true;
+});
 function showActivities() {
   mode = undefined;
   selected = undefined;
@@ -572,7 +581,14 @@ async function open() {
     }
   }
 }
-world.onchange = open;
+world.onchange = () => {
+  if (unsaved && !confirm('This draft could not be saved. Leave without exporting it?')) {
+    world.value = source;
+    return;
+  }
+  unsaved = false;
+  void open();
+};
 search.oninput = library;
 el('assets').onclick = () => {
   mode = undefined;
@@ -610,6 +626,7 @@ el('export').onclick = () => {
   a.href = URL.createObjectURL(new Blob([doc.export()], { type: 'application/json' }));
   a.download = doc.map.id + '.json';
   a.click();
+  unsaved = false;
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 };
 el('open').onclick = () => el('file').click();

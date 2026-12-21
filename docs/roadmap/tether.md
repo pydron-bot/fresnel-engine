@@ -1,4 +1,4 @@
-# TETHER 0.31.2 · Orbital deployment
+# TETHER 0.31.3 · Orbital deployment
 
 [Play Nightfall Array](https://deeek.org/fresnel-engine/tethered/index.html?map=nightfall) · [Standalone installation](https://deeek.org/fresnel-engine/tether/index.html) · [Map designer](https://deeek.org/fresnel-engine/tethered/editor.html)
 

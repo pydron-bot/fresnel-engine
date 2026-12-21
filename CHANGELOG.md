@@ -1,5 +1,15 @@
 # Changelog
 
+## 9.0.0-rc.40
+
+### Studio home, and uploads only when data changed
+
+Open every editor and every project in this browser from one page, with Curbside and TETHER first. Import and export maps for both games there.
+
+- Vertex and instance buffers are sent to the GPU only when their `version` changed or an update range is pending. three re-sends dynamic buffers on every render call. Set `needsUpdate` after writing to an attribute's array, or pass `skipUnchangedAttributes: false` to `createGpuRenderer`. `scripts/attribute-upload-probe.mjs` measures the uploads and lists buffers written without `needsUpdate`.
+- `EngineLoop` no longer runs twice a frame after a frame callback stops and restarts it.
+- Studio editors keep work they used to lose: TETHER maps that are not playable yet, terrain on TETHER maps, Curbside drafts when storage is full, restored scene drafts, and world edits when a save fails.
+
 ## 9.0.0-rc.39
 
 ### Playtest and publish Director campaigns

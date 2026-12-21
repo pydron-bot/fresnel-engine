@@ -115,6 +115,13 @@ export class ScoreKeeper {
     return { bankedCash: 0, bankedPts: 0 };
   }
 
+  /** A new life: its score starts at 0 (CRED is paid per life). */
+  resetLife(): void {
+    this.score = 0;
+    this.peakMult = 1;
+    this.dropChain();
+  }
+
   dropChain(): void {
     this.chainPoints = 0;
     this.chainMult = 1;

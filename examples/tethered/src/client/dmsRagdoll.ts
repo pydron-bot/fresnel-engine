@@ -50,7 +50,6 @@ interface RagdollSlot {
   readonly visorMat: THREE.MeshStandardMaterial;
   active: boolean;
   life: number;
-  floorY: number;
 }
 
 export class TetherDmsRagdollPool {
@@ -59,10 +58,11 @@ export class TetherDmsRagdollPool {
   private readonly unitBox = new THREE.BoxGeometry(1, 1, 1);
   private readonly darkMat = new THREE.MeshStandardMaterial({ color: 0x1b212a, roughness: 0.65, metalness: 0.45 });
   private readonly tmpImp = new THREE.Vector3();
-  private readonly tmpEnv = { heightAt: (_x: number, _z: number) => 0 };
+  private floorY = 0;
+  private readonly env = { heightAt: (_x: number, _z: number) => this.floorY };
   private nextSlot = 0;
 
-  constructor(scene: THREE.Scene, private readonly getHeight: (x: number, z: number) => number) {
+  constructor(scene: THREE.Scene, private readonly floorBelow: (x: number, y: number, z: number) => number) {
     this.scene = scene;
     for (let s = 0; s < MAX_RAGDOLLS; s++) {
       const rig = new ArticulatedHumanoid();
@@ -89,7 +89,7 @@ export class TetherDmsRagdollPool {
         meshes.push(m);
       }
       scene.add(group);
-      this.slots.push({ rig, dms, group, meshes, armorMat, visorMat, active: false, life: 0, floorY: 0 });
+      this.slots.push({ rig, dms, group, meshes, armorMat, visorMat, active: false, life: 0 });
     }
   }
 
@@ -103,10 +103,8 @@ export class TetherDmsRagdollPool {
     slot.visorMat.emissive.setHex(tc.light);
     slot.visorMat.emissiveIntensity = 1.6;
 
-    const gy = this.getHeight(victim.pos.x, victim.pos.z);
-    slot.floorY = Math.min(victim.pos.y, gy);
     slot.rig.clearAllPins();
-    slot.rig.resetStanding(victim.pos.x, Math.max(gy, victim.pos.y), victim.pos.z, victim.yaw);
+    slot.rig.resetStanding(victim.pos.x, victim.pos.y, victim.pos.z, victim.yaw);
     slot.dms.resetCharacterState();
     slot.dms.reset(0);
 
@@ -140,13 +138,11 @@ export class TetherDmsRagdollPool {
     slot.active = true;
     slot.life = RAGDOLL_LIFE;
     slot.group.visible = true;
-    slot.group.scale.setScalar(1);
-    this.syncSlot(slot);
+    this.syncSlot(slot, 1);
   }
 
   update(dt: number): void {
     const stepDt = Math.min(1 / 30, Math.max(0.001, dt));
-    this.tmpEnv.heightAt = this.getHeight;
     for (let s = 0; s < this.slots.length; s++) {
       const slot = this.slots[s];
       if (!slot.active) continue;
@@ -156,12 +152,12 @@ export class TetherDmsRagdollPool {
         slot.group.visible = false;
         continue;
       }
-      slot.dms.step(stepDt, this.tmpEnv);
+      // The floor under the body, looked up from just above it: catwalks hold it, and it falls off their edges.
+      const pelvis = slot.rig.bodies[B.PELVIS].pos;
+      this.floorY = this.floorBelow(pelvis.x, pelvis.y + 0.5, pelvis.z);
+      slot.dms.step(stepDt, this.env);
       slot.visorMat.emissiveIntensity = Math.max(0, 1.6 * (slot.life / RAGDOLL_LIFE));
-      if (slot.life < 1.0) {
-        slot.group.scale.setScalar(Math.max(0.02, slot.life));
-      }
-      this.syncSlot(slot);
+      this.syncSlot(slot, Math.min(1, Math.max(0.02, slot.life)));
     }
   }
 
@@ -182,11 +178,16 @@ export class TetherDmsRagdollPool {
     this.darkMat.dispose();
   }
 
-  private syncSlot(slot: RagdollSlot): void {
+  /** `shrink` scales every part towards the pelvis (the group sits at the world's origin, so it can't be scaled). */
+  private syncSlot(slot: RagdollSlot, shrink: number): void {
+    const centre = slot.rig.bodies[B.PELVIS].pos;
     for (let i = 0; i < B.COUNT; i++) {
       const b = slot.rig.bodies[i];
       const m = slot.meshes[i];
       m.position.copy(b.pos);
+      if (shrink !== 1) m.position.sub(centre).multiplyScalar(shrink).add(centre);
+      const [sx, sy, sz] = LIMB_DIMS[i];
+      m.scale.set(sx * shrink, sy * shrink, sz * shrink);
       m.quaternion.copy(b.quat);
     }
   }

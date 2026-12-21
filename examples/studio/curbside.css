@@ -192,7 +192,9 @@ i {
     font-size: 13px;
   }
   header a {
-    display: none;
+    display: grid;
+    place-items: center;
+    min-height: 44px;
   }
   main {
     grid-template-columns: minmax(0, 1fr) 245px;

@@ -443,6 +443,9 @@ export class ActivityProgress {
   }
 }
 
+/** The vehicle each Borrowed Blues duty is driven in; duty ends on leaving it. */
+export const SERVICE_VEHICLES = { fire: 'firetruck', tow: 'tow_truck', icecream: 'ice_cream_van', garbage: 'garbage_truck' } as const;
+
 /** Side Jobs (Taxi Fares, Borrowed Blues Fire/Tow/IceCream/Garbage, VIPERS Turf Respect). */
 export class SideJobsEngine {
   taxiActive = false;
@@ -456,6 +459,19 @@ export class SideJobsEngine {
   serviceCount = 0;
 
   vipersRespect = 0; // -100..+100 (hostile below -25)
+
+  /** Drop the fare (and the streak) without a payout. */
+  endTaxi(): void {
+    this.taxiActive = false;
+    this.taxiStreak = 0;
+    this.taxiDropPos = null;
+  }
+
+  endService(): void {
+    this.serviceRole = 'none';
+    this.serviceTarget = null;
+    this.serviceCount = 0;
+  }
 
   startTaxiFare(dropX: number, dropZ: number, dist: number): void {
     this.taxiActive = true;

@@ -248,6 +248,8 @@ function finish(room) {
 }
 
 server.on('upgrade', (req, socket, head) => {
+  // A raw socket: without a listener, a client that drops while being refused takes the server down.
+  socket.on('error', () => socket.destroy());
   const refuse = (status) => socket.end('HTTP/1.1 ' + status + '\r\nConnection: close\r\n\r\n');
   if (!allowed(req.headers.origin)) return refuse('403 Forbidden');
   let url;

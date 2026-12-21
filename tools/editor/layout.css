@@ -564,3 +564,4 @@ header > * {
   background: #67dcc4;
   color: #122327;
 }
+a.home{display:inline-grid;place-items:center;min-width:44px;min-height:44px;color:#6bfadd;text-decoration:none}

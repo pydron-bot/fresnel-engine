@@ -13,6 +13,7 @@
  *    callers can cap simultaneous point-light shadows on strict 16-unit GPUs.
  */
 import * as THREE from 'three/webgpu';
+import { installAttributeUploadSkip } from './attributeUploads';
 import { installUniformUploadMerge } from './uniformUploads';
 import { installGpuLeakWorkarounds } from './gpuLeaks';
 import { guardTimerQueries } from './timing';
@@ -38,6 +39,8 @@ export interface GpuRendererOptions {
   /** Apply the three r186 leak workarounds (`installGpuLeakWorkarounds`). Default true. */
   /** 6.17.1: merge uniform buffers' nearby dirty ranges into one upload (default true; `uniformUploads.ts`). */
   mergeUniformUploads?: boolean;
+  /** Send a vertex or instance buffer only when its `version` changed (default true; `attributeUploads.ts`). */
+  skipUnchangedAttributes?: boolean;
   leakWorkarounds?: boolean;
   /** Extra `WebGPURenderer` parameters. */
   rendererParams?: Record<string, unknown>;
@@ -168,6 +171,8 @@ export async function createGpuRenderer(opts: GpuRendererOptions = {}): Promise<
   const isWebGPU = isWebGpuBackend(renderer);
   // 6.17.1: uniform buffers' nearby dirty ranges uploaded in one call, not one per gap (`uniformUploads.ts`).
   if (opts.mergeUniformUploads !== false) installUniformUploadMerge(renderer.backend);
+  // Vertex and instance buffers: only those that changed (`attributeUploads.ts`).
+  if (opts.skipUnchangedAttributes !== false) installAttributeUploadSkip(renderer.backend);
   // WebGL 2: one GPU timer query at a time (three's render and compute pools each start their own; v6.6.2).
   if (!isWebGPU) guardTimerQueries(renderer.backend);
   // Surface GPU device loss or WebGL context loss immediately instead of leaving a silent black screen (not for a

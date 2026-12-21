@@ -389,8 +389,11 @@ async function boot() {
   function dirtyLabel() {
     el('save').textContent = history.dirty ? 'Export *' : 'Export';
   }
+  /** A restored draft has a fresh, clean history, but its next replacement would overwrite the only copy. */
+  let restoredDraft = false;
   function mayReplace() {
-    return !history.dirty || confirm('Discard changes since the last export?');
+    if (history.dirty) return confirm('Discard changes since the last export?');
+    return !restoredDraft || confirm('Replace the restored draft? Export it first to keep a copy.');
   }
   window.addEventListener('beforeunload', (e) => {
     if (history.dirty) {
@@ -409,6 +412,12 @@ async function boot() {
   void listDrafts(slot)
     .then(({ main, copies }) => {
       if (generation || !main) return;
+      if (query.has('continue')) {
+        // From Studio home: straight back into the draft.
+        return readDraft(slot).then((found) => {
+          if (found && !generation) return restore(found.project, found.info).then(() => undefined);
+        });
+      }
       draftStatus(
         'Local draft available · Restore to continue',
         copies.length ? 'Drafts · ' + copies.length + (copies.length === 1 ? ' copy' : ' copies') : 'Drafts',
@@ -461,6 +470,7 @@ async function boot() {
     const previous = models;
     targetCollider();
     history = new SceneHistory(project.scene);
+    restoredDraft = false;
     dirtyLabel();
     models = next;
     clearTimeout(timer);
@@ -573,6 +583,7 @@ async function boot() {
     await replaceProject(project);
     writer = new DraftWriter(slot, info.id === 'main' ? info.version : undefined);
     writer.last = info;
+    restoredDraft = true;
     const shared = info.id === 'main';
     draftStatus(shared ? 'Restored main draft' : 'Restored copy · Edits save separately');
     notify(shared ? 'Restored local autosave' : 'Restored recovery copy');
@@ -1048,6 +1059,7 @@ async function boot() {
   el('save').onclick = () => {
     download('scene.json', exportProject({ scene: history.read(), models: models.assets }));
     history.markExported();
+    restoredDraft = false;
     dirtyLabel();
   };
   function download(filename: string, data: string) {

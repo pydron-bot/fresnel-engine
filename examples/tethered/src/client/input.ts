@@ -20,6 +20,9 @@ export class InputState {
   aimScale = 1;
   private keys = new Set<string>();
   private buttons = 0;
+  /** Keys and buttons that went down since the last sample: a tap shorter than a tick still counts. */
+  private tapped = new Set<string>();
+  private tappedButtons = 0;
   private dodgeQueued = 0;
   private weaponQueued = -1;
   /** Role ability (F), pressed since the last sample. */
@@ -49,7 +52,9 @@ export class InputState {
   }
   set enabled(on: boolean) {
     this.live = on;
-    if (!on) this.touch?.hide();
+    if (on) return;
+    this.touch?.hide();
+    this.scoreboard = false; // its key-up goes unheard while input is off
   }
 
   /** Called after the game resolves the current seat and world interaction prompt. */
@@ -86,14 +91,12 @@ export class InputState {
   constructor(private target: HTMLElement) {
     window.addEventListener('keydown', (e) => this.onKey(e, true));
     window.addEventListener('keyup', (e) => this.onKey(e, false));
-    window.addEventListener('blur', () => {
-      this.keys.clear();
-      this.buttons = 0;
-    });
+    window.addEventListener('blur', () => this.release());
     target.addEventListener('mousedown', (e) => {
       if (!this.enabled || this.touchActive) return;
       this.padActive = false;
       this.buttons |= 1 << e.button;
+      if (this.locked) this.tappedButtons |= 1 << e.button; // not the click that locks the pointer
       e.preventDefault();
     });
     window.addEventListener('mouseup', (e) => {
@@ -239,8 +242,18 @@ export class InputState {
       }
     }
     if (!down && c === 'KeyE') this.eUse = false;
-    if (down) this.keys.add(c);
-    else this.keys.delete(c);
+    if (down) {
+      this.keys.add(c);
+      if (!e.repeat && !(c === 'KeyE' && this.eUse)) this.tapped.add(c);
+    } else this.keys.delete(c);
+  }
+
+  private release(): void {
+    this.keys.clear();
+    this.tapped.clear();
+    this.buttons = 0;
+    this.tappedButtons = 0;
+    this.scoreboard = false;
   }
 
   private dirOf(c: string): number {
@@ -264,19 +277,22 @@ export class InputState {
   sample(): Input {
     const inp = idleInput(this.yaw, this.pitch);
     if (!this.enabled) return inp;
-    const k = this.keys;
+    const k = { has: (c: string) => this.keys.has(c) || this.tapped.has(c) };
+    const buttons = this.buttons | this.tappedButtons;
     const P = this.pad;
     inp.mz = clamp((k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) + P.mz, -1, 1);
     inp.mx = clamp((k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0) + P.mx, -1, 1);
     inp.jump = k.has('Space') || P.jump;
     inp.crouch = k.has('KeyC') || P.crouch;
     // Button bits: 1 left, 2 middle, 4 right.
-    inp.fire = (this.buttons & 1) !== 0 || P.fire;
-    inp.alt = (this.buttons & 2) !== 0 || (k.has('KeyE') && !this.eUse) || P.alt;
-    inp.ads = (this.buttons & 4) !== 0 || P.ads;
+    inp.fire = (buttons & 1) !== 0 || P.fire;
+    inp.alt = (buttons & 2) !== 0 || (k.has('KeyE') && !this.eUse) || P.alt;
+    inp.ads = (buttons & 4) !== 0 || P.ads;
     inp.reload = k.has('KeyR') || P.reload;
     inp.throw = k.has('KeyG') || P.throw;
     inp.throwAlt = k.has('KeyB') || P.throwAlt;
+    this.tapped.clear();
+    this.tappedButtons = 0;
     inp.dodge = this.dodgeQueued;
     this.dodgeQueued = 0;
     inp.ability = this.abilityQueued;
@@ -296,8 +312,7 @@ export class InputState {
     this.touch?.clear();
     this.yaw = yaw;
     this.pitch = 0;
-    this.keys.clear();
-    this.buttons = 0;
+    this.release();
     this.dodgeQueued = 0;
     this.weaponQueued = -1;
     this.boostT = 0;

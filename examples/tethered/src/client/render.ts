@@ -123,12 +123,16 @@ export class Renderer {
   private padGlows: THREE.MeshStandardMaterial[] = [];
   private pickups: { item: THREE.Group; ring: THREE.Mesh; base: number }[] = [];
   private projMeshes = new Map<number, THREE.Object3D>();
+  /** Finished projectiles by kind, and mines, for the next one: the renderer keeps every object it has drawn. */
+  private freeProjectiles = new Map<string, THREE.Object3D[]>();
+  private freeMines: { root: THREE.Object3D; light: THREE.MeshStandardMaterial | null; laser: THREE.Mesh | null }[] = [];
   /** Planted Tripmines (laser = the wire's beam, or null in proximity mode). */
   private mineMeshes = new Map<number, { root: THREE.Object3D; light: THREE.MeshStandardMaterial | null; laser: THREE.Mesh | null }>();
   /** Haze clouds: a clump of soft sprites each. */
   private cloudMeshes = new Map<number, { group: THREE.Group; puffs: THREE.Sprite[] }>();
   /** First person: the grenade in hand while cooking (rebuilt when the kind changes). */
   private vmNade: { kind: number; root: THREE.Object3D; light: THREE.MeshStandardMaterial | null } | null = null;
+  private vmNades = new Map<number, { kind: number; root: THREE.Object3D; light: THREE.MeshStandardMaterial | null }>();
   private particles: Particle[] = [];
   private freeParticles: Particle[] = [];
   private particleGroup = new THREE.Group();
@@ -278,7 +282,7 @@ export class Renderer {
     this.waves = new Shockwaves(this.scene);
     this.roleFx = new RoleFx(this.scene);
     this.vehicleFx = new VehicleFx(this.scene);
-    this.ragdolls = new TetherDmsRagdollPool(this.scene, (x, z) => (this.world.map.terrain ? heightAt(this.world.map.terrain, x, z) : 0));
+    this.ragdolls = new TetherDmsRagdollPool(this.scene, (x, y, z) => this.world.col.groundBelow({ x, y, z }, 60) ?? this.world.map.killY - 5);
     this.scene.add(this.particleGroup);
     this.resetFlashLights();
     // The GLB art streams in after the first frames: swap it in when it lands.
@@ -316,6 +320,10 @@ export class Renderer {
     if (this.disposed || this.pipeline.failed) return; // a renderer that was thrown away (map designer preview)
     this.buildLevel();
     this.releaseFrames();
+    // Spares made before the art arrived are stand-ins.
+    this.freeProjectiles.clear();
+    this.freeMines.length = 0;
+    this.vmNades.clear();
     for (const p of this.world.players) this.addFrame(p);
     this.buildViewmodels();
   }
@@ -701,7 +709,7 @@ export class Renderer {
   setWorld(world: World): void {
     this.resetCombat();
     this.releaseFrames();
-    for (const m of this.projMeshes.values()) this.scene.remove(m);
+    for (const m of this.projMeshes.values()) this.freeProjectile(m);
     this.projMeshes.clear();
     for (const d of this.debris) this.scene.remove(d.mesh);
     this.debris = [];
@@ -1687,7 +1695,8 @@ export class Renderer {
       live.add(pr.id);
       let m = this.projMeshes.get(pr.id);
       if (!m) {
-        m = this.projectileMesh(pr.kind);
+        m = this.freeProjectiles.get(pr.kind)?.pop() ?? this.projectileMesh(pr.kind);
+        m.userData.kind = pr.kind;
         this.scene.add(m);
         this.projMeshes.set(pr.id, m);
       }
@@ -1714,8 +1723,7 @@ export class Renderer {
     }
     for (const [id, m] of this.projMeshes) {
       if (!live.has(id)) {
-        this.scene.remove(m);
-        if (m.userData.ownMat) (m.userData.light as THREE.Material | null)?.dispose();
+        this.freeProjectile(m);
         this.projMeshes.delete(id);
       }
     }
@@ -1991,6 +1999,14 @@ export class Renderer {
     this.flash(to, 0xb070ff, 12, 0.15);
   }
 
+  private freeProjectile(m: THREE.Object3D): void {
+    this.scene.remove(m);
+    const kind = m.userData.kind as string;
+    const spare = this.freeProjectiles.get(kind);
+    if (spare) spare.push(m);
+    else this.freeProjectiles.set(kind, [m]);
+  }
+
   private projectileMesh(kind: string): THREE.Object3D {
     if (kind === 'rocket') return this.rocketMesh();
     if (kind === 'emp') return this.empMesh();
@@ -2020,19 +2036,21 @@ export class Renderer {
       live.add(m.id);
       let v = this.mineMeshes.get(m.id);
       if (!v) {
-        const t = buildThrowable(T.Mine);
+        const t = this.freeMines.pop() ?? { ...buildThrowable(T.Mine), laser: null };
         t.root.position.set(m.pos.x, m.pos.y, m.pos.z);
         t.root.quaternion.setFromUnitVectors(tmpUp, tmpP1.set(m.normal.x, m.normal.y, m.normal.z));
         t.root.scale.setScalar(1.3);
         this.scene.add(t.root);
-        let laser: THREE.Mesh | null = null;
+        let laser = t.laser;
+        if (laser) laser.visible = m.wire;
         if (m.wire) {
           tmpP1.set(m.pos.x, m.pos.y, m.pos.z);
           tmpP2.set(m.end.x, m.end.y, m.end.z);
-          laser = new THREE.Mesh(
+          laser ??= new THREE.Mesh(
             this.unitBox,
-            new THREE.MeshBasicMaterial({ color: TEAM_COLORS[m.team].light, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }),
+            new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }),
           );
+          (laser.material as THREE.MeshBasicMaterial).color.setHex(TEAM_COLORS[m.team].light);
           laser.position.copy(tmpP1).add(tmpP2).multiplyScalar(0.5);
           laser.lookAt(tmpP2);
           laser.scale.set(0.012, 0.012, Math.max(0.01, tmpP1.distanceTo(tmpP2)));
@@ -2048,10 +2066,8 @@ export class Renderer {
     for (const [id, v] of this.mineMeshes) {
       if (live.has(id)) continue;
       this.scene.remove(v.root);
-      if (v.laser) {
-        this.scene.remove(v.laser);
-        (v.laser.material as THREE.Material).dispose();
-      }
+      if (v.laser) this.scene.remove(v.laser);
+      this.freeMines.push(v);
       this.mineMeshes.delete(id);
     }
   }
@@ -2111,10 +2127,14 @@ export class Renderer {
     const cooking = me.cookT >= 0 && me.nade >= 0;
     if (cooking && (!this.vmNade || this.vmNade.kind !== me.nade)) {
       if (this.vmNade) this.vmRoot.remove(this.vmNade.root);
-      const t = buildThrowable(me.nade);
-      t.root.scale.setScalar(me.nade === T.Mine ? 0.9 : 1.1);
-      this.vmNade = { kind: me.nade, root: t.root, light: t.light };
-      this.vmRoot.add(t.root);
+      let held = this.vmNades.get(me.nade);
+      if (!held) {
+        held = { kind: me.nade, ...buildThrowable(me.nade) };
+        held.root.scale.setScalar(me.nade === T.Mine ? 0.9 : 1.1);
+        this.vmNades.set(me.nade, held);
+      }
+      this.vmNade = held;
+      this.vmRoot.add(held.root);
     }
     if (!this.vmNade) return;
     this.vmNade.root.visible = cooking;

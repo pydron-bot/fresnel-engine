@@ -68,6 +68,7 @@ import {
   ChaosRunEngine,
   FrenzyEngine,
   MissionEngine,
+  SERVICE_VEHICLES,
   SideJobsEngine,
   type MapContent,
   type MapFrenzyDef,
@@ -2194,6 +2195,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   );
   raceRing.visible = false;
   scene.add(raceRing);
+
+  const countRacesWon = (): number => raceDefs.filter((r) => storySave.raceTimes[r.id] !== undefined).length;
 
   function startRace(idx: number): void {
     if(nightRun?.active)leaveNight();
@@ -4330,6 +4333,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   }
 
   window.addEventListener('pagehide', () => flushStorySave());
+  // Phones often end a backgrounded tab without a `pagehide`.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushStorySave();
+  });
 
   function openPerkOffer(): void {
     const c = storySave.cred;
@@ -4356,11 +4363,32 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     });
   }
 
+  /**
+   * WASTED or BUSTED ends what the player was doing. Clearing the heat used to pass a "lose the heat" step on
+   * respawn, and could pay the whole job out. The opening job goes on: no payphone offers it again.
+   */
+  function failActivities(): void {
+    const job = missionEngine.activeJob;
+    if (job && job.id !== CURBSIDE_OPENING_JOB_ID) {
+      missionEngine.cancel();
+      showToast(`❌ JOB FAILED: ${job.title} — answer a payphone to try again`);
+    }
+    if (activeRaceIdx >= 0) {
+      activeRaceIdx = -1;
+      raceRing.visible = false;
+    }
+    sideJobs.endTaxi();
+    sideJobs.endService();
+    if (!missionEngine.activeJob) pickNextObjective();
+    routeTimer = 0;
+  }
+
   function triggerEndRun(kind: 'WASTED' | 'BUSTED'): void {
     if (ended) return;
     ended = true;
     endKind = kind;
     if (kind === 'WASTED') life.died();
+    failActivities();
     scoreKeeper.dropChain();
     radioAudio.playSting('wasted');
     const fx = perkEffects(storySave.cred);
@@ -4455,6 +4483,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     lifeCash = 0;
     lifeKnockouts = 0;
     lifeWrecks = 0;
+    // CRED pays for one life: its points and its highest wanted level start over too.
+    scoreKeeper.resetLife();
+    wantedDirector.peakStars = 0;
     // 1:1 original `Player.respawn`: full max health (TOUGH SKIN, TOUGH), no armour but KEVLAR's.
     startPlayerLife();
     // A respawn: the starting tank; any jump in progress is void.
@@ -4745,11 +4776,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     getPassedFrenzies: () => frenzyEngine.passedIds,
     getFoundPackages: () => foundPkgSet.size,
     getTotalPackages: () => packageDefs.length,
-    getRacesWon: () => save.data.racesWon ?? 0,
+    getRacesWon: () => countRacesWon(),
     getTotalRaces: () => Math.max(1, mapContent.races?.length ?? 6),
     getExportsDone: () => exportsDoneSet,
     getExportList: () => exportList,
-    getTaxiCompleted: () => sideJobs.taxiCompleted + (save.data.taxiCompleted ?? 0),
+    getTaxiCompleted: () => save.data.taxiCompleted ?? 0,
     getChaosMedal: () => !!(save.data.chaosMedal),
     getStampsEarned: () => stampsSet,
     getAllJobs: () => missionEngine.allJobs,
@@ -4788,17 +4819,16 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       const n = realRoadNodes[Math.floor(Math.random() * realRoadNodes.length)];
       const dist = Math.hypot(n.x - car.position.x, n.z - car.position.z);
       sideJobs.startTaxiFare(n.x, n.z, dist);
-      objectivePos.set(n.x, 0, n.z);
+      routeMission(n);
       showToast('🚕 TAXI ON DUTY — Follow cyan GPS to drop off your fare!');
     },
     onStartService: (role) => {
-      const archMap = { fire: 'firetruck', tow: 'tow_truck', icecream: 'ice_cream_van', garbage: 'garbage_truck' } as const;
-      applyArchetypeVehicle(archMap[role]);
+      applyArchetypeVehicle(SERVICE_VEHICLES[role]);
       if (onFoot) toggleOnFoot();
       sideJobs.serviceRole = role;
       const n = realRoadNodes[Math.floor(Math.random() * realRoadNodes.length)];
       sideJobs.serviceTarget = { x: n.x, z: n.z };
-      objectivePos.set(n.x, 0, n.z);
+      routeMission(n);
       if (role === 'icecream') radioAudio.playIceCreamChime();
       awardStamp('van-nicked');
       showToast(`🚨 BORROWED BLUES (${role.toUpperCase()}) — Head to the marked callout!`);
@@ -4808,7 +4838,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       showToast(observeMode ? '👁 OBSERVE FREE CAM — Fly with WASD + Mouse drag!' : 'Exited Observe Mode');
     },
     onSwitchMap: (targetId) => {
-      save.save({ cash });
+      flushStorySave();
       // 6.18.0: in this page (the next map's built while this one's let go), no reload.
       host.switchMap(targetId, 'switch');
     },
@@ -4838,6 +4868,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         weapons.refillAll();
         save.save({ cash });
       }
+      flushStorySave();
       syncScoreHud();
       radioAudio.playSting('pass');
       showToast(`🛒 Purchased ${item.name}!`);
@@ -4954,9 +4985,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     const passedJobs = missionEngine.passedIds;
     const allFrenzies = mapContent.frenzies ?? [];
     const passedFrenzies = frenzyEngine.passedIds;
-    const racesWon = save.data.racesWon ?? 0;
+    const racesWon = countRacesWon();
     const totalRaces = Math.max(1, mapContent.races?.length ?? 6);
-    const taxiFares = sideJobs.taxiCompleted + (save.data.taxiCompleted ?? 0);
+    const taxiFares = save.data.taxiCompleted ?? 0;
     const pct =
       computeCompletionPct({
         jobsPassed: passedJobs.size,
@@ -5037,6 +5068,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             weapons.refillAll();
             save.save({ cash });
           }
+          flushStorySave();
           syncScoreHud();
           radioAudio.playSting('pass');
           return true;
@@ -5316,6 +5348,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     currentWorld: currentMapId,
     onSwitchWorld: (worldId) => {
       // 6.18.0: in this page, straight into play there.
+      flushStorySave();
       host.switchMap(worldId, 'switch');
     },
     onMyMaps: () => {
@@ -5669,9 +5702,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         }
       }
 
-      // Dynamic obstacle list for smart AutopilotDriver (only populated when Auto Demo or pursuit is active!)
+      // Dynamic obstacle list for smart AutopilotDriver (Auto Demo only: nothing else reads it)
       const dynObs: DynamicObstacle[] = [];
-      if (autoDemo || heat >= 1) {
+      if (autoDemo) {
         for (let i = 0; i < traffic.agents.length; i++) {
           const a = traffic.agents[i];
           dynObs.push({ x: a.x, z: a.z, radius: 1.9 });
@@ -6538,6 +6571,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           if (pk.kind === 'cash') {
             const val = Math.round(100 * credMultiplier());
             cred += val;
+            earnCash(val);
             showToast(`+$${val} Street Cash collected!`);
           } else if (pk.kind === 'nitro') {
             // Fresnel's ⚡ pickups stay: a full tank.
@@ -7146,6 +7180,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             const bonus = Math.round(250 * credMultiplier());
             cred += bonus;
             save.save({ bestCred: Math.max(save.data.bestCred, cred), foundPackages: [...foundPkgSet] });
+            flushStorySave();
             audio.playChime(6);
             particles.burst({ x: pk.x, y: 1.4, z: pk.z, count: 32, speedMax: 10, colorStart: 0xffd166, colorEnd: 0xffffff, additive: true });
             syncScoreHud();
@@ -7186,7 +7221,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             const elapsed = simTime - raceStartTime;
             const prize = Math.round(750 * credMultiplier());
             cred += prize;
+            // Best time per race (ms): what PROGRESS counts as won.
+            storySave.raceTimes[r.id] = Math.min(storySave.raceTimes[r.id] ?? Infinity, Math.round(elapsed * 1000));
             save.save({ bestCred: Math.max(save.data.bestCred, cred) });
+            flushStorySave();
             syncScoreHud();
             showToast(`🏆 ${r.name} FINISHED in ${elapsed.toFixed(1)}s! +${prize} CRED`);
             activeRaceIdx = -1;
@@ -7405,9 +7443,16 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         radioAudio.playSting('pass');
         const n = realRoadNodes[Math.floor(Math.random() * realRoadNodes.length)];
         sideJobs.startTaxiFare(n.x, n.z, Math.hypot(n.x - pPos.x, n.z - pPos.z));
-        objectivePos.set(n.x, 0, n.z);
+        routeMission(n);
       } else if (txStep.bailed) {
         showToast(`🚕 ${txStep.bailed}`);
+      }
+      // Duty lasts while driving that vehicle.
+      if (sideJobs.serviceRole !== 'none' && (onFoot || currentCarArch !== SERVICE_VEHICLES[sideJobs.serviceRole])) {
+        showToast(`🚨 ${sideJobs.serviceRole.toUpperCase()} DUTY OVER`);
+        sideJobs.endService();
+        if (!missionEngine.activeJob && activeRaceIdx < 0) pickNextObjective();
+        routeTimer = 0;
       }
       if (sideJobs.serviceRole !== 'none' && sideJobs.serviceTarget) {
         if (Math.hypot(pPos.x - sideJobs.serviceTarget.x, pPos.z - sideJobs.serviceTarget.z) < 10) {
@@ -7416,7 +7461,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           radioAudio.playSting('pass');
           const n = realRoadNodes[Math.floor(Math.random() * realRoadNodes.length)];
           sideJobs.serviceTarget = { x: n.x, z: n.z };
-          objectivePos.set(n.x, 0, n.z);
+          routeMission(n);
         }
       }
       // Hot-Car Exports Bay (City Docks x:272, z:224)
@@ -8901,7 +8946,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       }
     },
     leave: (to) => {
-      save.save({ cash });
+      // The next map reads `curbside.player` / `curbside.save*`: the wallet, unlocks and packages must be there first
+      // (no reload since 6.18.0, so `pagehide` doesn't write them).
+      flushStorySave();
       // 6.18.0: the next map boots in this page behind the mist's card (no reload, so no title screen; the renderer,
       // its GPU device and what's compiled carry over).
       host.switchMap(to, 'crossing');
@@ -8918,7 +8965,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   onGpuLost = (why) => recoverFromGpuLoss(why, {
     loop, pipeline, stores: crossingStores,
     snapshot: () => (arrivalDone ? crossing.snapshot() : arrival),
-    save: () => save.save({ cash }),
+    save: () => flushStorySave(),
     cover: () => (document.querySelectorAll('.curbside-fatal').forEach((e) => e.remove()), loader.show('renderer')),
     reload: () => location.reload(),
     giveUp: (w) => showGpuLost(document, w, () => location.reload()),

@@ -4,7 +4,7 @@
 // deterministic: it has its own seeded Rng and never touches the fight.
 
 import { Rng } from './rng.ts';
-import type { GameEvent, Player, World } from './world.ts';
+import { TICK, type GameEvent, type Player, type World } from './world.ts';
 
 export type Cue =
   | 'start'
@@ -263,6 +263,8 @@ export class Radio {
   private lowWarned = new Set<number>();
   private started = false;
   private ended = false;
+  /** Ticks since the match ended: the world's clock stops there, the radio's runs on for the last lines. */
+  private after = 0;
 
   constructor(seed: number) {
     this.rng = new Rng((seed * 104729 + 7) >>> 0);
@@ -277,6 +279,7 @@ export class Radio {
         if (p) this.push(w, p.id, 'start', -1, 0, 0.6 + t * 2.2 + this.rng.next());
       }
     }
+    if (w.over && this.ended) this.after++;
     for (const e of w.events) this.react(w, e);
     this.deliver(w);
   }
@@ -374,7 +377,7 @@ export class Radio {
 
   private deliver(w: World): void {
     if (!this.queue.length) return;
-    const now = w.time;
+    const now = w.time + this.after * TICK;
     this.queue = this.queue.filter((q) => now - q.at < STALE);
     for (let i = 0; i < this.queue.length; i++) {
       const q = this.queue[i];

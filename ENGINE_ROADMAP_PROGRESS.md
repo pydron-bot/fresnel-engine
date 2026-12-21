@@ -4,6 +4,10 @@ Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.m
 
 [Current status of all 14 projects](docs/roadmap/release9.md#roadmap-status-by-project) · [Compiled API examples](tests/docs/release9.ts) · [Qualification steps](docs/roadmap/release9.md#reproduce-the-release-checks)
 
+## Studio home and unchanged-buffer uploads · 9.0.0-rc.40 · Curbside 0.99.2 · TETHER 0.31.3
+
+One page opens every Studio editor and project, Curbside and TETHER first. Dynamic vertex and instance buffers upload only when they change.
+
 ## Playtest and publish Director campaigns · 9.0.0-rc.39 · 0.99.1
 
 Review route and story checks, inspect live objectives and review a test log. Publish a portable .fdirector campaign with the street map, scores, cinematics and voice clips.

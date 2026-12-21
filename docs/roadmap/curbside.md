@@ -1,4 +1,4 @@
-# Curbside 0.99.1 · Playtest and publish Director campaigns
+# Curbside 0.99.2 · Playtest and publish Director campaigns
 
 Review route and story checks, inspect live objectives and review a test log. Publish a portable .fdirector campaign with the street map, scores, cinematics and voice clips.
 

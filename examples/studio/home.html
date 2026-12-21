@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <link rel="icon" href="data:," />
+    <title>Fresnel Studio</title>
+    <link rel="stylesheet" href="./home.css" />
+  </head>
+  <body>
+    <header>
+      <a href="../index.html" aria-label="Showcase">◈</a>
+      <h1>Fresnel Studio</h1>
+      <button id="import">Import a map</button>
+      <input hidden type="file" id="file" accept=".json,application/json" />
+    </header>
+    <main>
+      <p id="status" role="status"></p>
+      <section class="game curbside" aria-labelledby="curbside-title">
+        <div class="lead">
+          <h2 id="curbside-title">Curbside</h2>
+          <p>Streets, props, activities and spawn points. Start from a world, then drive it.</p>
+          <div class="starts" id="curbside-new"></div>
+        </div>
+        <ul id="curbside-projects"></ul>
+      </section>
+      <section class="game tether" aria-labelledby="tether-title">
+        <div class="lead">
+          <h2 id="tether-title">TETHER</h2>
+          <p>Arenas for team deathmatch and attack / defend. Build one, watch bots play it, then join in.</p>
+          <div class="starts">
+            <a class="button" href="../tethered/editor.html?new=1" data-tether>New arena</a>
+            <a class="button" href="../tethered/editor.html?map=terminal" data-tether>Start from Terminal</a>
+          </div>
+        </div>
+        <ul id="tether-projects"></ul>
+      </section>
+      <section aria-labelledby="tools-title">
+        <h2 id="tools-title">More editors</h2>
+        <div class="tools">
+          <article>
+            <h3><a href="./director.html">Director</a></h3>
+            <p>Curbside missions, cinematics, dialogue and campaigns.</p>
+            <ul id="director-projects"></ul>
+          </article>
+          <article>
+            <h3><a href="./index.html">Scene</a></h3>
+            <p>Models, lights, materials and terrain in one scene.</p>
+            <ul id="scene-projects"></ul>
+          </article>
+          <article>
+            <h3><a href="./world.html?world=sample">Worlds</a></h3>
+            <p>Large tiled worlds that stream as you walk.</p>
+            <ul id="world-projects"></ul>
+          </article>
+          <article>
+            <h3><a href="./music.html">Music</a></h3>
+            <p>Scores for scenes and Curbside missions.</p>
+            <ul id="music-projects"></ul>
+          </article>
+        </div>
+      </section>
+      <p class="note">Projects are kept in this browser, on this device. Export the ones you want to keep safe.</p>
+    </main>
+    <script type="module" src="./home.ts"></script>
+  </body>
+</html>

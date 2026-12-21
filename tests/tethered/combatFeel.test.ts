@@ -138,6 +138,7 @@ describe('TETHER spatial audio', () => {
     let starts = 0,
       now = 0;
     class FakeContext {
+      state = 'running';
       sampleRate = 48000;
       destination = new Node();
       get currentTime() {

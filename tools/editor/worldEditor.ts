@@ -1158,8 +1158,7 @@ export async function startWorlds() {
       void refreshWorldList();
       if ((await next.done) === 'open') {
         next.close();
-        await save();
-        go(worldUrl(target));
+        await leaveFor(target);
       } else next.close();
     } catch (e) {
       busy--;
@@ -1259,8 +1258,9 @@ export async function startWorlds() {
       )
         return;
       await createWorld(new IndexedWorldStore('imported'), w.name, w.tiles, w.spawn, addressed.assets);
-      await save();
-      go(worldUrl('imported'));
+      // The world just replaced was this one: its old edits have nowhere to go.
+      if (which === 'imported') go(worldUrl('imported'));
+      else await leaveFor('imported');
     } catch (e) {
       notify(e);
     }
@@ -1284,14 +1284,18 @@ export async function startWorlds() {
       notify(e);
     }
   }
-  pick.onchange = async () => {
+  /** Open another world, unless this one still has edits a save could not store (`go` skips the unload warning). */
+  async function leaveFor(slot: string) {
     await save();
-    if (conflict && unsaved()) {
+    if (unsaved()) {
       pick.value = which;
-      return void showConflict();
+      if (conflict) void showConflict();
+      else notify('Not saved, so this world stays open. Export it from the menu, or free some space and Save.');
+      return;
     }
-    go(worldUrl(pick.value));
-  };
+    go(worldUrl(slot));
+  }
+  pick.onchange = () => void leaveFor(pick.value);
 
   // ---- play ----------------------------------------------------------------------------
   let play:
@@ -1310,9 +1314,16 @@ export async function startWorlds() {
     p.yaw -= e.movementX * 0.006;
     p.pitch = T.MathUtils.clamp(p.pitch - e.movementY * 0.006, -1.4, 1.4);
   }
+  let starting = false;
   async function startPlay() {
+    if (starting) return;
+    starting = true;
     cancelGesture();
-    await save();
+    try {
+      await save();
+    } finally {
+      starting = false;
+    }
     const playScene = new T.Scene();
     playScene.background = scene.background;
     playScene.fog = new T.Fog(0x9fc2dc, 25, 58);
