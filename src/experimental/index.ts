@@ -47,3 +47,4 @@ export * from './worldAssets';
 export * from './worldRuntime';
 export * from './director';
 export * from './directorStory';
+export * from './directorSequence';

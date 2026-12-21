@@ -267,3 +267,39 @@ footer a {
     margin-right: auto;
   }
 }
+#stage,
+.transport,
+.caption,
+.cinematic #route,
+.cinematic #maptools,
+.cinematic #legend {
+  display: none;
+}
+.cinematic #stage {
+  display: block;
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+}
+.cinematic .transport {
+  display: flex;
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  gap: 5px;
+}
+.cinematic .caption:not(:empty) {
+  display: block;
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #07121ddd;
+  color: white;
+  padding: 5px 10px;
+  max-width: 95%;
+  width: max-content;
+  text-align: center;
+  border-radius: 6px;
+}

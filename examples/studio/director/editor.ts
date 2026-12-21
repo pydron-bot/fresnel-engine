@@ -1,3 +1,4 @@
+import { cinemaPanel } from './cinema';
 import {
   readDirector,
   type DirectorMission,
@@ -23,7 +24,7 @@ let project: DirectorProject,
   selected = 0,
   index = 0,
   placing = false,
-  tab = params.get('tab') === 'Story' ? 'Story' : 'Mission';
+  tab = params.get('tab') || 'Mission';
 const key = () => 'studio:director:1:' + world.value;
 const past: string[] = [],
   future: string[] = [];
@@ -188,7 +189,7 @@ function render() {
   el<HTMLButtonElement>('redo').disabled = !future.length;
   el('legend').textContent = project.title + '  /  ' + m.title;
   el('tabs').replaceChildren(
-    ...['Mission', 'Story'].map((name) =>
+    ...['Mission', 'Story', 'Cinema'].map((name) =>
       button(
         name,
         () => {
@@ -201,6 +202,8 @@ function render() {
     ),
   );
   panel.replaceChildren();
+  cinemaPanel(panel, m, map.map, tab, edit);
+  if (tab === 'Cinema') return;
   if (tab === 'Story') storyPanel(panel, m, edit, render);
   else goals(m);
   redraw();
@@ -261,7 +264,7 @@ async function open() {
         : { version: 1, title: 'Untitled', missions: [fresh('first', x + 30, z)] };
     selected = index = past.length = future.length = 0;
     el<HTMLAnchorElement>('mapLink').href = './curbside.html?map=' + id;
-    history.replaceState(null, '', '?map=' + id);
+    history.replaceState(null, '', '?map=' + id + (params.get('backend') === 'webgl' ? '&backend=webgl' : ''));
     el('zoom').textContent = 'Zoom in';
     render();
     el<HTMLButtonElement>('play').disabled = main.inert = false;

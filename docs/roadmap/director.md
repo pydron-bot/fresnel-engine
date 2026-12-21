@@ -14,3 +14,7 @@ Engine code can call `readDirector(json)` and create a `DirectorRun` from a miss
 ## Write a branch
 
 Open **Story**. Add a line and set the speaker and text. **+ Linked line** creates a reply pointing to a new line. A reply may also jump to another existing line or skip directly to an objective. In Dead Air, asking for a shortcut skips the first marker. Dialogue happens before the timer starts. An unlinked line stays in the draft. A loop must have an exit. Deleting a line sends incoming replies to the first objective.
+
+## Direct the camera
+
+Select **Cinema → Create opening** or try Dead Air's six-second take. The stage uses simplified street and building shapes on level ground. Scrub to a time and tap **+ Key here**. Choose the new key and set the camera position, aim and field of view. **Frame at key** aims at an actor's position at that instant. A cut holds until the next key. Linear movement keeps a constant speed. Smooth movement eases into and out of the key. Shortening a take rescales all tracks. Extending one leaves room at the end. Each track supports 128 keys over up to 180 seconds.

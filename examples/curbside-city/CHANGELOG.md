@@ -1,5 +1,9 @@
 # Curbside
 
+## [0.97.1] - 2026-12-20 — Director camera timeline
+
+Preview camera tracks in Studio. Scrub between shots, frame an actor, change focal angle and move through cuts or eased transitions.
+
 ## [0.97.0] - 2026-12-20 — Branching conversations
 
 Write radio dialogue in Director, connect replies and let the player choose a route. Dead Air has a shortcut to the broadcast deck.

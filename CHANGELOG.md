@@ -1,5 +1,11 @@
 # Changelog
 
+## 9.0.0-rc.35
+
+### Director camera timeline
+
+Preview camera tracks in Studio. Scrub between shots, frame an actor, change focal angle and move through cuts or eased transitions.
+
 ## 9.0.0-rc.34
 
 ### Branching conversations

@@ -1,3 +1,4 @@
+import { sampleSequence } from '../../../src/experimental/directorSequence';
 import type { DirectorGoal, DirectorMission, DirectorProject } from '../../../src/experimental/director';
 export const goal = (x: number, z: number, label = 'Reach the marker'): DirectorGoal => ({
   x,
@@ -24,6 +25,7 @@ export function example(): DirectorProject {
         ...fresh('deck', 0, 0),
         title: 'Saltwater Hardware',
         seconds: 120,
+        sequence: sampleSequence(0, 6),
         story: [
           {
             speaker: 'Maren “Static” Cole',

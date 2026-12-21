@@ -1,0 +1,125 @@
+.seq-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.seq-panel h3 {
+  margin: 4px 0 0;
+  font-size: 14px;
+  color: #9cb2c9;
+}
+.seq-panel .row {
+  display: flex;
+  gap: 8px;
+  align-items: end;
+  flex-wrap: nowrap;
+  margin: 0;
+}
+.seq-panel .row > * {
+  flex: 1;
+  min-width: 0;
+}
+.seq-panel .row > label {
+  display: grid;
+  gap: 4px;
+}
+.seq-panel input,
+.seq-panel select {
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+.seq-panel input[type='color'] {
+  padding: 4px;
+  height: 44px;
+  flex: 0 0 56px;
+}
+.seq-panel button {
+  min-height: 44px;
+}
+.seq-transport {
+  background: #091726;
+  padding: 10px;
+  border-radius: 14px;
+  border: 1px solid #253c53;
+}
+.seq-transport output {
+  color: #68e8d8;
+  align-self: center;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.seq-strip {
+  position: relative;
+  display: flex;
+  overflow-x: auto;
+  gap: 5px;
+  padding-bottom: 3px;
+}
+.seq-strip button {
+  white-space: nowrap;
+}
+.seq-strip [aria-pressed='true'] {
+  background: #f3be70;
+  color: #192335;
+  border-color: transparent;
+}
+.seq-scrub {
+  position: relative;
+  height: 48px;
+  display: flex;
+  align-items: center;
+}
+.seq-panel .seq-scrub input {
+  position: relative;
+  margin: 0;
+  height: 44px;
+  background: none;
+  border: none;
+  padding: 0;
+  accent-color: #72f1dc;
+  opacity: 0.72;
+  touch-action: pan-y;
+}
+.seq-rail {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  height: 4px;
+  border-radius: 2px;
+  background: #2e475d;
+}
+.seq-rail i {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  top: 50%;
+  height: 18px;
+  width: 3px;
+  background: #87a5c2;
+  border-radius: 2px;
+}
+.seq-rail i.active {
+  background: #f3be70;
+  height: 26px;
+}
+.seq-position {
+  height: 100%;
+  background: #72f1dc;
+}
+.seq-error {
+  font-size: 14px;
+  color: #ffbb85;
+}
+.seq-error:empty {
+  display: none;
+}
+.seq-panel small {
+  color: #a8bacd;
+  line-height: 1.5;
+}
+.seq-panel small {
+  display: block;
+  font-size: 13px;
+  letter-spacing: normal;
+}
