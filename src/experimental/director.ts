@@ -1,3 +1,4 @@
+import { validateSound, type DirectorSound } from './directorSound';
 import { validateSequence, type DirectorSequence } from './directorSequence';
 import { validateStory, type DirectorLine } from './directorStory';
 /** Units are metres and seconds. The host supplies its own simulation clock. */
@@ -16,6 +17,7 @@ export interface DirectorMission {
   seconds: number;
   failOnWreck: boolean;
   goals: DirectorGoal[];
+  sound?: DirectorSound;
   sequence?: DirectorSequence;
   story?: DirectorLine[];
 }
@@ -53,6 +55,7 @@ export function readDirector(json: string): DirectorProject {
       m.goals.length > 48
     )
       throw Error('Use a whole reward and 1–48 objectives.');
+    if (m.sound !== undefined) validateSound(m.sound);
     if (m.sequence !== undefined) validateSequence(m.sequence);
     if (m.story !== undefined) validateStory(m.story, m.goals.length);
     for (const g of m.goals) {

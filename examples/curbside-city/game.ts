@@ -5585,8 +5585,13 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   let renderedFrames = 0;
   const NO_MOVE = { x: 0, y: 0, sprint: false };
   pipeline.setPhoneResolution(1);
+  let scoreActive=false
   const director = custom && urlParams.get('director') === '1'
-    ? (await import('../studio/director/game')).startDirector(scene, camera, citySurfaceHeight, earnCash)
+    ? (await import('../studio/director/game')).startDirector(scene, camera, citySurfaceHeight, earnCash,settings,active=>{
+        if(scoreActive===active&&(!active||radioAudio.musicVolume===0))return
+        scoreActive=active
+        radioAudio.setVolumes(active?0:settings.musicVol,settings.sfxVol)
+      })
     : undefined;
   const loop = new EngineLoop({
     frameCap: pacing.frameCap,
@@ -7795,7 +7800,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         }
       }
 
-      const restoreShot = director?.frame(paused || document.hidden ? 0 : dt);
+      const restoreShot = director?.frame(paused || worldMap.open || parityModal.isOpen || document.hidden ? 0 : dt);
       // Low views see more distant props. Adjust only rendering work using real frame intervals.
       const isOverheadNow = settings.cameraStyle === 'overhead' && !firstPerson && !observeMode;
       const fraction = pacing.update(

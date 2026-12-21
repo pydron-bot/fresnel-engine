@@ -4,6 +4,10 @@ Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.m
 
 [Current status of all 14 projects](docs/roadmap/release9.md#roadmap-status-by-project) · [Compiled API examples](tests/docs/release9.ts) · [Qualification steps](docs/roadmap/release9.md#reproduce-the-release-checks)
 
+## Director audio and subtitles · 9.0.0-rc.37 · 0.98.1
+
+Add timed voice clips, effects and captions. Attach Studio scores to the opening, driving and pursuit phases.
+
 ## Direct the cast in Curbside · 9.0.0-rc.36 · 0.98.0
 
 Stage characters and vehicles, choose animations and costumes, and play the opening on location before dialogue begins. Pause or skip a shot and return to the driving camera.

@@ -189,7 +189,7 @@ function render() {
   el<HTMLButtonElement>('redo').disabled = !future.length;
   el('legend').textContent = project.title + '  /  ' + m.title;
   el('tabs').replaceChildren(
-    ...['Mission', 'Story', 'Cinema'].map((name) =>
+    ...['Mission', 'Story', 'Cinema', 'Sound'].map((name) =>
       button(
         name,
         () => {
@@ -203,7 +203,7 @@ function render() {
   );
   panel.replaceChildren();
   cinemaPanel(panel, m, map.map, tab, edit);
-  if (tab === 'Cinema') return;
+  if (tab === 'Cinema' || tab === 'Sound') return;
   if (tab === 'Story') storyPanel(panel, m, edit, render);
   else goals(m);
   redraw();

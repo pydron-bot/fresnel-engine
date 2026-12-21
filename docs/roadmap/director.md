@@ -24,3 +24,9 @@ Select **Cinema → Create opening** or try Dead Air's six-second take. The stag
 Add a person or a vehicle under **Cinema**. Choose its track, scrub, create a key and edit its X, Z and heading. **Face next** points the actor at the next marker. Set a costume and animation on a person. The animation changes at the key. Motion drives footsteps and wheel rotation. The timeline allows twelve actors.
 
 **Play → Start** runs the opening in the game before the conversation. Pause, resume or skip it. Normal physics and the mission clock wait until control returns. Performers are temporary. They can pass through scenery or parked traffic. The coupe is a cinematic model and cannot be driven. Use Play to check terrain heights and obstructions.
+
+## Score a mission
+
+Open **Sound → Open Music**, compose a track and save it. In Director, **Attach draft** copies the score into Opening, Drive or Pressure. Reattach after making changes. Pressure starts with wanted stars or in the last 15 seconds and falls back to Drive. Playback follows the game's sound and volume settings. The score restarts on resume.
+
+Use **+ Cue** to set a subtitle, effect and start time in the opening. Import up to 12 seconds of browser-decodable audio per cue. Each clip is stored as mono 16 kHz audio with its waveform. Locate the cue, then preview the take. Leaving the tab stops the audition. Shortening the opening can trim or silence cues. Limits are 48 cues and 1.5 MiB per mission soundtrack, and 3 million JSON characters across the entire Director project.

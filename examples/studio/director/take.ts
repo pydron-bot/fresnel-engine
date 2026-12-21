@@ -9,6 +9,7 @@ export function playTake(
   camera: T.PerspectiveCamera,
   ground: (x: number, z: number) => number,
   sequence: DirectorSequence,
+  cue: (time: number, paused: boolean) => string,
   done: () => void,
 ) {
   const stage = new DirectorStage(scene, camera);
@@ -43,6 +44,7 @@ export function playTake(
       pose.quaternion.copy(camera.quaternion);
       pose.up.copy(camera.up);
       pose.fov = camera.fov;
+      caption.textContent = cue(time, paused || dt === 0);
       stage.show(sequence, time, ground);
       if (!paused) time += dt;
       return () => {

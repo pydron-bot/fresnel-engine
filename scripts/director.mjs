@@ -24,6 +24,22 @@ const shot = async (name) => {
   if (process.env.ROADMAP_SHOTS) await page.screenshot({ path: process.env.ROADMAP_SHOTS + '/' + name + '.png' });
 };
 try {
+  await page.addInitScript(() => {
+    const connect = AudioNode.prototype.connect;
+    window.peak = 0;
+    AudioNode.prototype.connect = function (dest, ...args) {
+      if (dest instanceof AudioDestinationNode) {
+        const a = this.context.createAnalyser();
+        connect.call(this, a);
+        const samples = new Float32Array(256);
+        setInterval(() => {
+          a.getFloatTimeDomainData(samples);
+          window.peak = Math.max(window.peak, ...samples);
+        }, 40);
+      }
+      return connect.call(this, dest, ...args);
+    };
+  });
   await page.goto(base + 'studio/director.html');
   await page.getByLabel('Title', { exact: true }).waitFor();
   for (const id of ['city', 'northridge', 'lowkey', 'testlake']) {
@@ -54,11 +70,21 @@ try {
   await tap('▶ Preview');
   await page.waitForTimeout(1100);
   await shot('stage');
+  await page.waitForFunction(() => window.peak > 0.0001);
+  await tap('Sound');
+  await tap('+ Cue');
+  await tap('Undo');
+  await page.getByLabel('Cue 1 subtitle').fill('Radio check');
+  await page.getByLabel('Cue 1 subtitle').blur();
+  await page.locator('.ds-mix button').filter({ hasText: 'Locate' }).first().tap();
+  await page.locator('.caption').getByText('Radio check').waitFor();
+  await shot('audio');
   await page.setViewportSize({ width: 812, height: 390 });
   await page.tap('#play');
   await page.waitForURL('**/curbside-city/**');
   await page.waitForFunction(() => window.__fresnel?.stats().frames > 4);
   await tap('Start');
+  await page.locator('.subtitle').getByText('Radio check').waitFor();
   await tap('Pause shot');
   await shot('cutscene');
   await tap('Resume shot');

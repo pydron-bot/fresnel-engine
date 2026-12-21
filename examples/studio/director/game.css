@@ -81,3 +81,16 @@ body.filming > :not(canvas, #directorOverlay) {
 #directorOverlay.directorTake button {
   background: #071320b8;
 }
+#directorOverlay .subtitle:not(:empty) {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 10vh;
+  background: #04101fda;
+  max-width: 82%;
+  width: max-content;
+  overflow-wrap: anywhere;
+  text-align: center;
+  border-radius: 6px;
+  padding: 6px 10px;
+}

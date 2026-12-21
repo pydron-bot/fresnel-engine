@@ -1,4 +1,6 @@
-# Curbside 0.98.0 · Direct the cast in Curbside
+# Curbside 0.98.1 · Director audio and subtitles
+
+Add timed voice clips, effects and captions. Attach Studio scores to the opening, driving and pursuit phases.
 
 Stage characters and vehicles, choose animations and costumes, and play the opening on location before dialogue begins. Pause or skip a shot and return to the driving camera.
 

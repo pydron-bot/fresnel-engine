@@ -1,5 +1,11 @@
 # Changelog
 
+## 9.0.0-rc.37
+
+### Director audio and subtitles
+
+Add timed voice clips, effects and captions. Attach Studio scores to the opening, driving and pursuit phases.
+
 ## 9.0.0-rc.36
 
 ### Direct the cast in Curbside

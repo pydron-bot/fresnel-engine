@@ -1,5 +1,9 @@
 # Curbside
 
+## [0.98.1] - 2026-12-20 — Director audio and subtitles
+
+Add timed voice clips, effects and captions. Attach Studio scores to the opening, driving and pursuit phases.
+
 ## [0.98.0] - 2026-12-20 — Direct the cast in Curbside
 
 Stage characters and vehicles, choose animations and costumes, and play the opening on location before dialogue begins. Pause or skip a shot and return to the driving camera.

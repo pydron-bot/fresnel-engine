@@ -1,0 +1,67 @@
+.ds-mix,
+.ds-mix .ds-strip {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.ds-mix .ds-strip {
+  background: linear-gradient(135deg, #13283c, #101d2e);
+  border: 1px solid #284257;
+  border-radius: 14px;
+  padding: 12px;
+  gap: 8px;
+}
+.ds-mix .ds-strip strong {
+  color: #86ecda;
+}
+.ds-mix small,
+.ds-mix p {
+  margin: 0;
+  color: #adc3d5;
+  line-height: 1.45;
+}
+.ds-mix .row {
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+}
+.ds-mix .row button {
+  flex: 1 1 auto;
+}
+.ds-mix .row label {
+  min-width: 0;
+  flex: 1 1 88px;
+}
+.ds-mix textarea {
+  width: 100%;
+  resize: vertical;
+  font-size: 16px;
+}
+.ds-mix .ds-warning {
+  color: #ffcd80;
+}
+.ds-mix :is(p, small):empty,
+.ds-mix input[hidden] {
+  display: none;
+}
+.ds-mix small,
+.ds-mix strong {
+  display: block;
+  font-size: inherit;
+  letter-spacing: normal;
+}
+.ds-mix small {
+  font-size: 12px;
+}
+.ds-mix canvas {
+  display: block;
+  width: 100%;
+  height: 38px;
+  margin-bottom: 4px;
+  background: #071726;
+  border-radius: 6px;
+}
+.ds-mix h3 {
+  margin: 0;
+}

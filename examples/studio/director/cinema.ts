@@ -3,6 +3,10 @@ import type { DirectorMission } from '../../../src/experimental/director';
 import type { MapFile } from '../../curbside-city/workshop/mapFile';
 import { sequencePanel } from './sequence';
 import { button, tag } from './ui';
+import { directorSubtitle } from '../../../src/experimental/directorSound';
+import { DirectorAudio, soundPanel, stopSoundPreview } from './sound';
+import './sound.css';
+const audio = new DirectorAudio();
 const view = document.getElementById('view')!;
 const canvas = tag('canvas');
 canvas.id = 'stage';
@@ -24,8 +28,10 @@ let preview: Awaited<ReturnType<typeof import('./preview').createPreview>> | und
 let pending = false;
 function draw() {
   if (!current?.sequence) return;
-  if (preview) preview(map, current.sequence, seconds);
-  else if (!pending) {
+  if (preview) {
+    caption.textContent = current.sound ? directorSubtitle(current.sound, seconds) : '';
+    preview(map, current.sequence, seconds);
+  } else if (!pending) {
     pending = true;
     caption.textContent = 'Preparing stage…';
     import('./preview')
@@ -42,6 +48,7 @@ function draw() {
 }
 new ResizeObserver(draw).observe(canvas);
 function pause() {
+  audio.stop();
   cancelAnimationFrame(playback);
   playback = 0;
   play.textContent = '▶ Preview';
@@ -51,6 +58,7 @@ function tick(now: number) {
   const duration = current.sequence.duration;
   seconds = Math.min(duration, seconds + Math.max(0, now - then) / 1000);
   then = now;
+  if (current.sound) audio.play(current.sound, 'intro', seconds);
   sync?.(seconds);
   draw();
   if (seconds >= duration) pause();
@@ -60,6 +68,8 @@ function toggle() {
   if (!current?.sequence) return;
   if (playback) return pause();
   if (seconds >= current.sequence.duration) seconds = 0;
+  stopSoundPreview();
+  audio.unlock();
   play.textContent = 'Ⅱ Pause';
   then = performance.now();
   playback = requestAnimationFrame(tick);
@@ -84,11 +94,22 @@ export function cinemaPanel(
   if (current?.id !== m.id || world !== map) seconds = 0;
   sync = undefined;
   map = world;
-  const active = tab === 'Cinema';
+  stopSoundPreview();
+  const active = tab === 'Cinema' || tab === 'Sound';
   current = active ? m : undefined;
   view.classList.toggle('cinematic', active && !!m.sequence);
   if (!active) return;
   const origin = m.goals[0];
+  if (tab === 'Sound') {
+    soundPanel(panel, m.sound ?? { cues: [] }, (s) => edit((d) => (d.sound = s)), seek, m.sequence?.duration ?? 0);
+    if (!m.sequence)
+      panel.prepend(tag('p', 'Add an opening in Cinema to play timed cues. Driving music works without one.'));
+    else {
+      seconds = Math.min(seconds, m.sequence.duration);
+      draw();
+    }
+    return;
+  }
   if (!m.sequence) {
     panel.append(
       tag('h2', 'Opening cinematic'),
