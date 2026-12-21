@@ -1,3 +1,5 @@
+import type { MusicDef } from '../audio/musicTypes';
+import { validateMusic } from './sceneMusic';
 import { validateVisualRule, type VisualRule } from './visual';
 import { validateLandscape, type Landscape } from './landscape';
 import { surfacesEqual, validateSurface, type TextureRef } from './materials';
@@ -34,6 +36,7 @@ export interface SceneNode {
 }
 export interface SceneDocument {
   version: 1;
+  music?: MusicDef;
   terrain?: Landscape;
   spawn?: [number, number];
   nodes: SceneNode[];
@@ -53,6 +56,7 @@ function tuple(a: unknown, n: number) {
 }
 export function encodeScene(doc: SceneDocument) {
   if (doc?.version !== 1 || !Array.isArray(doc.nodes)) throw Error('Expected scene version 1');
+  if (doc.music !== undefined) validateMusic(doc.music);
   if (doc.terrain !== undefined) validateLandscape(doc.terrain);
   if (doc.spawn !== undefined && (!tuple(doc.spawn, 2) || doc.spawn.some((v) => Math.abs(v) > 20)))
     throw Error('Invalid player spawn');

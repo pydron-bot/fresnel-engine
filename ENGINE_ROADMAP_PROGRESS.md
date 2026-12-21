@@ -4,6 +4,10 @@ Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.m
 
 [Current status of all 14 projects](docs/roadmap/release9.md#roadmap-status-by-project) · [Compiled API examples](tests/docs/release9.ts) · [Qualification steps](docs/roadmap/release9.md#reproduce-the-release-checks)
 
+## Studio music editor · 9.0.0-rc.32
+
+Compose with the Exo Genesis piano roll, section arranger and drum sequencer in Studio. Open Night Ferry, change the melody and attach a copy to a classic scene for playback. Music JSON imports and exports separately, and scene exports include the attached score.
+
 ## Campaign objectives · 9.0.0-rc.31 · 0.95.1
 
 Live driving and combat events advance job and frenzy counters. Named objectives reserve nearby actors from the existing pools, follow the remaining targets on GPS and reject unrelated events. Combo challenges use the highest chain. Chaos Run receives score awards once.

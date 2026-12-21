@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <link rel="icon" href="data:," />
+    <title>Music · Fresnel Studio</title>
+  </head>
+  <body>
+    <header>
+      <a href="./index.html" title="Back to the scene editor">◩ Fresnel Studio</a>
+      <h1>Music</h1>
+      <div class="actions">
+        <button id="undo" disabled>Undo</button><button id="redo" disabled>Redo</button>
+        <button id="import">Import</button><input type="file" accept=".json,application/json" hidden id="file" />
+        <button id="export">Export JSON</button>
+      </div>
+    </header>
+    <main>
+      <div id="project">
+        <input id="name" aria-label="Track name" maxlength="100" />
+        <label>Tempo <input id="tempo" type="number" min="20" max="300" /> BPM</label>
+        <select aria-label="Start from a preset" id="preset">
+          <option value="">Load preset…</option>
+        </select>
+        <output id="status" role="status"></output>
+      </div>
+      <div class="desk">
+        <section aria-label="Score" id="score"></section>
+        <aside>
+          <h2>Sound</h2>
+          <div id="mix"></div>
+          <details id="palette">
+            <summary>Chord palette</summary>
+            <div></div>
+          </details>
+          <details>
+            <summary>Use in a scene</summary>
+            <p>
+              Return to the scene editor and choose <b>Music → Attach draft</b>. Press Play to hear your score.
+              Attach again to update the scene after edits.
+            </p>
+            <p>This browser keeps one draft. Export JSON to keep another track or move it to another device.</p>
+          </details>
+        </aside>
+      </div>
+    </main>
+    <script type="module" src="./musicEntry.ts"></script>
+  </body>
+</html>

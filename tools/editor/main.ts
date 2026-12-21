@@ -30,6 +30,9 @@ import { ENGINE_VERSION } from '../../src/version';
 import { studioLayout } from './layout';
 import { inspectFrame } from './inspector';
 import { GamePipeline, tierFromUrlOrDevice } from '../../src/webgpu/game/gamePipeline';
+import { SceneMusic } from './music/playback';
+import { draftKey, downloadScore } from './music/files';
+import { readMusic } from '../../src/experimental/sceneMusic';
 import { PlaySession } from './play';
 import { brushTools } from './brush';
 async function boot() {
@@ -634,9 +637,23 @@ async function boot() {
     }
     refresh();
   }
+  el('useMusic').onclick = () => guard(() => {
+    const raw = localStorage.getItem(draftKey);
+    if (!raw) throw Error('Open the music editor to start a draft first');
+    const music = readMusic(raw);
+    edit((doc) => { doc.music = music; });
+    notify('Attached ' + music.name + ' · Press Play to listen');
+  });
+  el('clearMusic').onclick = () => guard(() => edit((doc) => { delete doc.music; }));
+  el('saveMusic').onclick = () => {
+    const music = history.read().music;
+    if (music) downloadScore(music);
+  };
   function refresh() {
     const doc = history.read();
     const { nodes } = doc;
+    el('track').textContent = doc.music?.name ?? 'No score attached';
+    for (const id of ['clearMusic', 'saveMusic']) (el(id) as HTMLButtonElement).disabled = !doc.music;
     brush.sync(doc);
     grid.visible = !doc.terrain && !brush.active();
     if (!nodes.some((n) => n.id === selected)) selected = nodes[0]?.id ?? '';
@@ -1289,10 +1306,18 @@ async function boot() {
     viewProbe(true);
     notify('60 ticks forward · Stop to edit · Run Walk test to compare');
   };
+  let soundtrack: SceneMusic | undefined;
   el('play').onclick = () => {
     if (preview) preview.sim.paused = !preview.sim.paused;
     else beginPlay();
     controls();
+    try {
+      if (!soundtrack) {
+        const track = history.read().music;
+        if (track) soundtrack = new SceneMusic(track);
+      }
+      void soundtrack?.pause(preview!.sim.paused).catch(notify);
+    } catch (e) { notify(e); }
     renderPose();
   };
   el('step').onclick = () => {
@@ -1306,6 +1331,8 @@ async function boot() {
     if (!preview) return;
     clearProbe();
     pipeline.setView(world, camera);
+    soundtrack?.dispose();
+    soundtrack = undefined;
     preview.dispose();
     preview = null;
     controls();

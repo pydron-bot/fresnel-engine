@@ -354,6 +354,38 @@ describe('ProceduralMusicEngine', () => {
     eng.dispose();
   });
 
+  it('tracks audible sixteenths and blank bars without advancing a score on skip', () => {
+    const fake = fakeAudioContext();
+    const m: MusicDef = { ...mood(), score: [{ name: 'A', bars: [{}, {}] }], pulseRate: 120, form: 'A', barSteps: 16 };
+    const eng = new ProceduralMusicEngine(fake.ctx, fake.ctx.destination as AudioNode, () => m, 1, 0.1, false);
+    expect(eng.stepAt(-1)).toBe(-1);
+    fake.raw.currentTime = 0.4;
+    eng.tick();
+    const first = eng.stepAt(0.4);
+    expect(first).toBeGreaterThanOrEqual(0);
+    expect(eng.stepAt(0.65)).toBe(first + 2);
+    expect(eng.played.chord).toBe(0);
+    const count = eng.played.chords;
+    eng.skipChord();
+    expect(eng.played.chords).toBe(count);
+    eng.dispose();
+  });
+
+  it('can advance a free mood during preview without double-counting a pending chord', () => {
+    const fake = fakeAudioContext();
+    const m: MusicDef = { ...mood(), order: 'cycle', chordMin: 5, chordMax: 5 };
+    const eng = new ProceduralMusicEngine(fake.ctx, fake.ctx.destination as AudioNode, () => m, 1, 0.1, false);
+    fake.raw.currentTime = 0.4;
+    eng.tick();
+    eng.skipChord();
+    eng.skipChord();
+    fake.raw.currentTime = 0.6;
+    eng.tick();
+    expect(eng.played.chords).toBe(2);
+    expect(eng.played.chord).toBe(1);
+    eng.dispose();
+  });
+
   it('caches parsed drum patterns and disposes idempotently', () => {
     const fake = fakeAudioContext();
     const m = mood();

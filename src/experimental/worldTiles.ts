@@ -48,6 +48,8 @@ export function tileAt(x: number, z: number): [number, number] {
 }
 
 export interface StudioTile {
+  /** Preserve classic scene scores through tile 0,0 import and export. */
+  music?: SceneDocument['music'];
   x: number;
   z: number;
   terrain: Landscape;
@@ -103,14 +105,14 @@ export function validateTile(t: StudioTile) {
     throw Error('Invalid tile coordinates');
   validateLandscape(t.terrain);
   if (!Array.isArray(t.nodes)) throw Error('Invalid tile nodes');
-  encodeScene({ version: 1, nodes: t.nodes });
+  encodeScene({ version: 1, nodes: t.nodes, music: t.music });
   for (const n of t.nodes)
     if (n.parent === null && !inTile(t, n.position[0], n.position[2]))
       throw Error(`Object ${n.id} lies outside tile ${tileKey(t.x, t.z)}`);
 }
 export function encodeTile(t: StudioTile) {
   validateTile(t);
-  return JSON.stringify({ x: t.x, z: t.z, terrain: t.terrain, nodes: t.nodes });
+  return JSON.stringify({ x: t.x, z: t.z, terrain: t.terrain, nodes: t.nodes, music: t.music });
 }
 export function decodeTile(text: string): StudioTile {
   const t = JSON.parse(text) as StudioTile;
@@ -1210,6 +1212,7 @@ export function worldFromScene(scene: SceneDocument, name = 'Imported scene') {
       {
         x: 0,
         z: 0,
+        ...(scene.music ? { music: structuredClone(scene.music) } : {}),
         terrain: structuredClone(scene.terrain ?? flatPatch()),
         nodes: [],
       },
@@ -1239,6 +1242,7 @@ export function sceneFromTile(tile: StudioTile, spawn?: [number, number]): Scene
   const local = spawn && Math.max(Math.abs(spawn[0] - ox), Math.abs(spawn[1] - oz)) <= span / 2;
   const doc: SceneDocument = {
     version: 1,
+    ...(tile.music ? { music: structuredClone(tile.music) } : {}),
     terrain: structuredClone(tile.terrain),
     ...(local ? { spawn: [spawn![0] - ox, spawn![1] - oz] as [number, number] } : {}),
     nodes: structuredClone(tile.nodes),

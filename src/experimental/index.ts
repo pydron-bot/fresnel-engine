@@ -15,6 +15,7 @@ export * from './replication';
 export * from './roadConditions';
 export * from './runtime';
 export * from './scene';
+export { readMusic, validateMusic } from './sceneMusic';
 export * from './spatial';
 export * from './streaming';
 export * from './timeline';

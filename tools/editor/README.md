@@ -2,6 +2,10 @@
 
 Run `npm run studio` for the standalone tool, or choose **Open Studio** on the showcase. For the walkthrough and sample project, see the [developer guide](../../docs/roadmap/README.md).
 
+## Music
+
+Open **Scene → Music → Open music editor** to write a score or edit an Exo Genesis mood. Use **Attach draft** to copy the current track into the scene, then **Play** to listen. The [music guide](../../docs/roadmap/studio-music.md) covers touch controls, JSON files and playback in a game.
+
 ## Multi-tile worlds
 
 Open `world.html` beside the classic editor (for example `http://localhost:5173/world.html?world=sample` under `npm run studio`), or follow **Classic Studio** back. The 3 × 3 sample shows painting across tile borders, dragging objects between tiles with stable IDs, undo across tiles, saving only changed tiles, recovery from an interrupted save and streamed Play. `?world=stress&n=16` opens a 256-tile world for load and memory measurements. Single-scene projects are unchanged; **World ⋯ → Import scene** turns one into tile 0,0 and **Export tile 0,0** turns it back. **World ⋯ → Export world** saves a whole world, unsaved edits and unloaded tiles included, as one `.fworld` file, and **Import world** reads it back as a new world. Two tabs never overwrite each other: the second to save is offered **Save a copy** or **Reload**. See the [worlds guide](../../docs/roadmap/studio-worlds.md).

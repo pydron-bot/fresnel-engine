@@ -9,6 +9,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         index: fileURLToPath(new URL('./index.html', import.meta.url)),
+        music: fileURLToPath(new URL('./music.html', import.meta.url)),
         world: fileURLToPath(new URL('./world.html', import.meta.url)),
       },
     },

@@ -53,7 +53,7 @@ const VOWELS: Record<'choir-ah' | 'choir-oo', [number, number, number][]> = {
 const STEPS_PER_BEAT = { '4ths': 1, '8ths': 2, triplets: 3, '16ths': 4 } as const;
 
 interface Chord { pad: number[]; bass: number; bells: number[] }
-interface Queued { t: number; c: Chord; i: number; on: Set<string> | null; section: number; gains: GainNode[] }
+interface Queued { t: number; c: Chord | null; i: number; on: Set<string> | null; section: number; gains: GainNode[] }
 export interface ScoreBar { chord: Chord | null; bells?: string; melody?: string; section: number; on: Set<string> | null }
 
 function chordOf(c: MusicChord): Chord | null {
@@ -219,6 +219,8 @@ export class ProceduralMusicEngine {
   private nextPulse = 0;
   private nextStep = 0;
   private step = 0;
+  // Ring of scheduled times so editors follow the audible beat, not the lookahead.
+  private readonly stepTimes = new Float64Array(48);
   private nextArp = 0;
   private arpN = 0;
   private arpOn: Queued | null = null;
@@ -404,6 +406,38 @@ export class ProceduralMusicEngine {
     } else {
       this.releaseNodes();
     }
+  }
+
+  /** Most recent sixteenth at the audio clock, or -1 outside the recent scheduling window. */
+  stepAt(time: number): number {
+    for (let n = this.step - 1; n >= Math.max(0, this.step - this.stepTimes.length); --n)
+      if (this.stepTimes[n % this.stepTimes.length] <= time) return n;
+    return -1;
+  }
+
+  /** Advance a free-running mood. Written scores stay on their bar clock. */
+  skipChord(): void {
+    if (this.stopped || scoreBars(this.mood())) return;
+    const now = this.c.currentTime;
+    const next = now + 0.05;
+    const current = this.at(now);
+    for (const q of this.queue) {
+      if (q.t > now) {
+        for (const g of q.gains) {
+          g.gain.cancelScheduledValues(now);
+          g.gain.setValueAtTime(0, now);
+        }
+        this.played.chords--;
+      }
+    }
+    this.queue = this.queue.filter(q => q.t <= now);
+    this.chord = current?.i ?? -1;
+    for (const g of current?.gains ?? []) {
+      holdParamAt(g.gain, now);
+      g.gain.setTargetAtTime(0, now, 0.12);
+    }
+    this.nextChord = next;
+    this.tick();
   }
 
   private releaseNodes(): void {
@@ -629,7 +663,7 @@ export class ProceduralMusicEngine {
       if (m.bass > 0 && on('bass')) gains.push(this.bass(midiHz(ch.bass), t, end, release, swell, m.bass));
       this.held = { c: ch, gains };
     }
-    if (ch) this.queue.push({ t, c: ch, i: k, on: b.on, section: b.section, gains });
+    this.queue.push({ t, c: ch, i: k, on: b.on, section: b.section, gains });
     this.played.chords++;
     if (b.bells && m.bells > 0 && on('bells')) this.scoreBells(b.bells, t, m);
     if (b.melody && fin(m.lead, 0) > 0 && on('melody')) this.phrase(b.melody, t + 0.02, m);
@@ -877,6 +911,7 @@ export class ProceduralMusicEngine {
   private drumStep(t: number): number {
     const m = this.mood(), dur = 60 / Math.max(20, fin(m.pulseRate, 70)) / 4;
     const n = this.step++;
+    this.stepTimes[n % this.stepTimes.length] = t;
     if (m.bassline && fin(m.basslineLevel, 0.7) > 0 && this.on('bassline', t)) this.basslineStep(t, n, dur, m);
     const level = fin(m.drums, 0);
     if (!(level > 0) || !m.drumTracks?.length || this.played.chords <= fin(m.drumsIn, 0) || !this.on('drums', t)) return dur;

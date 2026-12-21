@@ -1,4 +1,6 @@
-# Fresnel 9.0 RC4 developer guide
+# Fresnel 9.0 RC32 developer guide
+
+[9.0 RC32 · Music editor](studio-music.md)
 
 [9.0 RC4 · Shared playback, mobile detail and recovery](playback.md)
 

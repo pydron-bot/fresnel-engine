@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest';
+import { readMusic, validateMusic } from '../src/experimental/sceneMusic';
+import { SceneHistory, decodeScene, encodeScene } from '../src/experimental/scene';
+import { exportProject, importProject } from '../src/experimental/project';
+import { worldFromScene, sceneFromTile, encodeTile, decodeTile } from '../src/experimental/worldTiles';
+import { scoreBars } from '../src/audio/musicEngine';
+import { EXO_MUSIC_PRESETS } from '../examples/exogenesis/musicPresets';
+import { barSeconds, formSections, starterScore } from '../tools/editor/music/score-editor';
+import ferry from '../tools/editor/music/night-ferry.json';
+
+const music = readMusic(JSON.stringify(ferry));
+describe('Fresnel Studio music', () => {
+  it('keeps the score editor and scheduler in agreement', () => {
+    expect(formSections(music)).toEqual([0, 0, 1, 0]);
+    expect(scoreBars(music)?.map((b) => b.section)).toEqual([0, 0, 0, 0, 1, 1, 0, 0]);
+    expect(barSeconds(music)).toBe(2.5);
+  });
+  it.each(Object.keys(EXO_MUSIC_PRESETS))('round trips Exo Genesis %s', (id) => {
+    const track = EXO_MUSIC_PRESETS[id];
+    expect(readMusic(JSON.stringify(track))).toEqual(track);
+    if (!track.score) {
+      const score = starterScore(track);
+      expect(score[0].bars[0].chord).toBe(track.chords![0].notes);
+      validateMusic({ ...track, score, form: 'A' });
+    }
+  });
+  it('preserves music through scene history, project export and a world tile round trip', () => {
+    const h = new SceneHistory({ version: 1, nodes: [] });
+    h.edit((d) => {
+      d.music = music;
+    });
+    h.undo();
+    expect(h.read()).not.toHaveProperty('music');
+    h.redo();
+    const { scene } = importProject(exportProject({ scene: h.read(), models: new Map() }));
+    expect(scene.music).toEqual(music);
+    expect(sceneFromTile(decodeTile(encodeTile(worldFromScene(scene).tiles[0]))).music).toEqual(music);
+    expect(encodeScene({ version: 1, nodes: [] })).toBe('{"version":1,"nodes":[]}');
+  });
+  it.each([
+    { pulseRate: 1e30 },
+    { score: [null] },
+    { leadStep: 'unknown' },
+    { form: 'A Missing' },
+    { drumTracks: [{ sound: 'not-a-drum', steps: 'x', level: 1 }] },
+    { score: [{ name: 'A', bars: Array(65).fill({}) }] },
+    { score: [{ name: 'A', bars: [{ chord: 42 }] }] },
+    {
+      score: [
+        { name: 'A', bars: [{}] },
+        { name: 'a', bars: [{}] },
+      ],
+    },
+    { pad: [] },
+    { bassline: 'x'.repeat(300) },
+    { form: 'A '.repeat(129) },
+    { score: [], chords: [] },
+  ])('rejects malformed or oversized music in both entry points %#', (patch) => {
+    const bad = { ...music, ...patch };
+    expect(() => readMusic(JSON.stringify(bad))).toThrow(/Invalid music/);
+    expect(() => decodeScene(JSON.stringify({ version: 1, nodes: [], music: bad }))).toThrow(/Invalid music/);
+  });
+});

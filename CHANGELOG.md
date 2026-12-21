@@ -1,5 +1,11 @@
 # Changelog
 
+## 9.0.0-rc.32
+
+### Music in Fresnel Studio
+
+Compose with the Exo Genesis piano roll, section arranger and drum sequencer in Studio. Open Night Ferry, change the melody and attach a copy to a classic scene for playback. Music JSON imports and exports separately, and scene exports include the attached score.
+
 ## 9.0.0-rc.31
 
 ### Campaign objectives
