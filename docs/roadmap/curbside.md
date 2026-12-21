@@ -1,4 +1,6 @@
-# Curbside 0.96.0 · Studio Director missions
+# Curbside 0.97.0 · Branching conversations
+
+Write radio dialogue in Director, connect replies and let the player choose a route. Dead Air has a shortcut to the broadcast deck.
 
 Create missions on four Curbside street maps. Place, order and test objectives, set time limits and rewards, and require a stop, escape, arrival on foot or drive through a marker.
 

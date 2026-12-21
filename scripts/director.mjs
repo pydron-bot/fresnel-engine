@@ -1,0 +1,72 @@
+import { preview } from 'vite';
+import { chromium } from 'playwright';
+import assert from 'node:assert/strict';
+const server = process.env.GAME_BASE ? null : await preview({ preview: { host: '127.0.0.1', port: 0 } });
+const base = process.env.GAME_BASE || server.resolvedUrls.local[0];
+const browser = await chromium.launch({
+  headless: false,
+  args: ['--use-angle=vulkan', '--enable-features=Vulkan,VulkanFromANGLE', '--enable-unsafe-webgpu'],
+});
+const page = await browser.newPage({
+  viewport: { width: 390, height: 790 },
+  isMobile: true,
+  hasTouch: true,
+  serviceWorkers: 'block',
+});
+const errors = [];
+page.setDefaultTimeout(100000);
+page.on('pageerror', (e) => {
+  errors.push(e.message);
+  console.error(e);
+});
+const tap = async (name) => page.getByRole('button', { name, exact: true }).tap();
+const shot = async (name) => {
+  if (process.env.ROADMAP_SHOTS) await page.screenshot({ path: process.env.ROADMAP_SHOTS + '/' + name + '.png' });
+};
+try {
+  await page.goto(base + 'studio/director.html');
+  await page.getByLabel('Title', { exact: true }).waitFor();
+  for (const id of ['city', 'northridge', 'lowkey', 'testlake']) {
+    await page.selectOption('#world', id);
+    await page.waitForURL('**/director.html?map=' + id);
+  }
+  await shot('director');
+  await tap('+ New');
+  await tap('+ Objective');
+  await tap('Move target');
+  await page.tap('#route', { position: { x: 145, y: 100 } });
+  const v = await page.getByLabel('X', { exact: true }).inputValue();
+  await tap('Undo');
+  assert.notEqual(await page.getByLabel('X', { exact: true }).inputValue(), v);
+  await tap('Redo');
+  await page.reload();
+  await page.locator('#panel select').first().selectOption('deck');
+  await tap('Story');
+  await shot('story');
+  await tap('+ Linked line');
+  await tap('Undo');
+  await page.setViewportSize({ width: 812, height: 390 });
+  await page.tap('#play');
+  await page.waitForURL('**/curbside-city/**');
+  await page.waitForFunction(() => window.__fresnel?.stats().frames > 4);
+  await tap('Start');
+  await tap('Give me the shortcut.');
+  await tap('Skip the signal check');
+  await page.locator('.directorHud').waitFor();
+  await page.waitForFunction(() => document.querySelector('.directorHud').textContent.includes('2/2'));
+  await shot('route');
+  await page.evaluate(() => window.curbsideDemo.warpTo(75, 6));
+  await page.getByText('Mission complete', { exact: true }).waitFor();
+  await shot('reward');
+  await tap('Studio');
+  await page.locator('#panel select').first().waitFor();
+  assert.deepEqual(errors, []);
+  console.log('PASS · four worlds, touch edits, undo, restore, dialogue, Curbside route, parking, reward, return');
+} catch (e) {
+  console.error(page.url(), (await page.locator('body').innerText()).slice(0, 500));
+  await shot('error');
+  throw e;
+} finally {
+  await browser.close();
+  await server?.close();
+}

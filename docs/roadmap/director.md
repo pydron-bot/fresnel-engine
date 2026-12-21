@@ -10,3 +10,7 @@ Open [Director](https://deeek.org/fresnel-engine/studio/director.html) in the en
 4. Press **Play** and then **Start**. Curbside opens a custom drive in the same tab. Follow the distance and compass to the green rings. The reward goes to the workshop wallet. Use **Studio** to return.
 
 Engine code can call `readDirector(json)` and create a `DirectorRun` from a mission in `fresnel-engine/experimental`. Pass elapsed seconds and a `DirectorFrame` to `step` during gameplay, pausing the clock during menus. Pay the reward on the transition to completion only.
+
+## Write a branch
+
+Open **Story**. Add a line and set the speaker and text. **+ Linked line** creates a reply pointing to a new line. A reply may also jump to another existing line or skip directly to an objective. In Dead Air, asking for a shortcut skips the first marker. Dialogue happens before the timer starts. An unlinked line stays in the draft. A loop must have an exit. Deleting a line sends incoming replies to the first objective.

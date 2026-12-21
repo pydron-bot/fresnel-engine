@@ -9,6 +9,7 @@ import { plantedDistrict } from '../../curbside-city/districtPlanting';
 import type { CurbsideMapId } from '../../curbside-city/livingCity';
 import { button, tag, row, input, pick } from './ui';
 import { RouteMap } from './map';
+import { storyPanel } from './story';
 import { example, fresh, goal } from './sample';
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const status = (s: string) => (el('status').textContent = s);
@@ -22,7 +23,7 @@ let project: DirectorProject,
   selected = 0,
   index = 0,
   placing = false,
-  tab = 'Mission';
+  tab = params.get('tab') === 'Story' ? 'Story' : 'Mission';
 const key = () => 'studio:director:1:' + world.value;
 const past: string[] = [],
   future: string[] = [];
@@ -187,7 +188,7 @@ function render() {
   el<HTMLButtonElement>('redo').disabled = !future.length;
   el('legend').textContent = project.title + '  /  ' + m.title;
   el('tabs').replaceChildren(
-    ...['Mission'].map((name) =>
+    ...['Mission', 'Story'].map((name) =>
       button(
         name,
         () => {
@@ -200,7 +201,8 @@ function render() {
     ),
   );
   panel.replaceChildren();
-  goals(m);
+  if (tab === 'Story') storyPanel(panel, m, edit, render);
+  else goals(m);
   redraw();
 }
 canvas.onclick = (e) => {

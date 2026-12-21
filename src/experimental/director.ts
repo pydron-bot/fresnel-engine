@@ -1,3 +1,4 @@
+import { validateStory, type DirectorLine } from './directorStory';
 /** Units are metres and seconds. The host supplies its own simulation clock. */
 export interface DirectorGoal {
   label: string;
@@ -14,6 +15,7 @@ export interface DirectorMission {
   seconds: number;
   failOnWreck: boolean;
   goals: DirectorGoal[];
+  story?: DirectorLine[];
 }
 export interface DirectorProject {
   version: 1;
@@ -49,6 +51,7 @@ export function readDirector(json: string): DirectorProject {
       m.goals.length > 48
     )
       throw Error('Use a whole reward and 1–48 objectives.');
+    if (m.story !== undefined) validateStory(m.story, m.goals.length);
     for (const g of m.goals) {
       directorText(g.label, 140);
       if (!['reach', 'drive', 'walk', 'stop', 'escape'].includes(g.kind)) throw Error('Unknown objective.');

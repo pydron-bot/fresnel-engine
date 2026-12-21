@@ -1,5 +1,11 @@
 # Changelog
 
+## 9.0.0-rc.34
+
+### Branching conversations
+
+Write radio dialogue in Director, connect replies and let the player choose a route. Dead Air has a shortcut to the broadcast deck.
+
 ## 9.0.0-rc.33
 
 ### Studio Director missions

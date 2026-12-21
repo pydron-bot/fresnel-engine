@@ -45,8 +45,23 @@ export function startDirector(
     hud.append(exit);
     root.replaceChildren(hud);
   }
+  function say(i: number) {
+    const line = mission.story?.[i];
+    if (!line) return drive();
+    card(
+      line.speaker,
+      line.line,
+      ...line.choices.map((c) =>
+        button(c.text, () => {
+          if (c.next !== null) return say(c.next);
+          run.index = c.start ?? 0;
+          drive();
+        }),
+      ),
+    );
+  }
   function start() {
-    drive();
+    say(0);
   }
   card(mission.title, mission.goals[0].label + ' · $' + mission.reward, button('Start', start));
   return {

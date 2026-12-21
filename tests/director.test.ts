@@ -54,3 +54,23 @@ describe('Director objectives', () => {
     }
   });
 });
+
+import { validateStory, unusedLines } from '../src/experimental/directorStory';
+describe('Director dialogue', () => {
+  it('detects unused lines and rejects an inescapable branch', () => {
+    const lines = example().missions[0].story!;
+    expect(unusedLines(lines)).toEqual([]);
+    lines[0].choices.pop();
+    expect(unusedLines(lines)).toEqual([2]);
+    lines[1].choices[0].next = 0;
+    expect(() => validateStory(lines, 2)).toThrow(/path/);
+    lines[1].choices.push({ next: null, text: 'Go' });
+    validateStory(lines, 2);
+  });
+  it('checks destination indices and selected objective', () => {
+    const lines = example().missions[0].story!;
+    expect(() => validateStory(lines, 1)).toThrow(/objective/);
+    lines[0].choices[0].next = 99;
+    expect(() => validateStory(lines, 2)).toThrow(/destination/);
+  });
+});

@@ -24,6 +24,26 @@ export function example(): DirectorProject {
         ...fresh('deck', 0, 0),
         title: 'Saltwater Hardware',
         seconds: 120,
+        story: [
+          {
+            speaker: 'Maren “Static” Cole',
+            line: 'Dead air across Test Lake. Can you read me past the fog?',
+            choices: [
+              { text: 'Keep the mic hot.', next: 1 },
+              { text: 'Give me the shortcut.', next: 2 },
+            ],
+          },
+          {
+            speaker: 'Maren',
+            line: 'Good ears. Cross Main Street and pick up my deck by the lake.',
+            choices: [{ text: 'I’m rolling', next: null }],
+          },
+          {
+            speaker: 'Maren',
+            line: 'Straight to the deck, then. If it takes a swim, we’re back to whistling into cans.',
+            choices: [{ text: 'Skip the signal check', next: null, start: 1 }],
+          },
+        ],
         failOnWreck: true,
         goals: [
           { ...goal(0, 6, 'Cross Main Street'), kind: 'drive' },
