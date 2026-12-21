@@ -1,0 +1,12 @@
+# Fresnel Studio Director
+
+Open [Director](https://deeek.org/fresnel-engine/studio/director.html) in the engine showcase. Choose a world or open **Activities → Open Director** from Curbside Studio. Director uses the last saved street layout for that world, or the original layout. The mission draft is separate from the street layout and from the built-in jobs. The phone and desktop have independent local drafts.
+
+## Build a courier route
+
+1. Start with Test Lake. Tap **+ New**, name the mission and set a reward. Set a time limit in seconds or leave it at zero. A wreck can end the mission. Death always ends it.
+2. Choose **Move target** and tap a road. **S** is the street layout's spawn. The dashed line connects objectives in order and ignores street topology. Zoom in for precise placement.
+3. Set the first objective to **In a vehicle**. Add a second one, move it to another junction and choose **Park a vehicle** with a hold of 2 seconds. The player must stay below 0.8 m/s inside the ring. Leaving or rolling too fast restarts the hold.
+4. Press **Play** and then **Start**. Curbside opens a custom drive in the same tab. Follow the distance and compass to the green rings. The reward goes to the workshop wallet. Use **Studio** to return.
+
+Engine code can call `readDirector(json)` and create a `DirectorRun` from a mission in `fresnel-engine/experimental`. Pass elapsed seconds and a `DirectorFrame` to `step` during gameplay, pausing the clock during menus. Pay the reward on the transition to completion only.

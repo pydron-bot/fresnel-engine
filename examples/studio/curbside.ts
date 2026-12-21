@@ -154,6 +154,7 @@ function item(s: Selection) {
 }
 function tab(details: boolean) {
   el('activities').hidden = true;
+  el('director').hidden = true;
   el('jobs').setAttribute('aria-pressed', 'false');
   placement = undefined;
   el('library').hidden = details;
@@ -221,6 +222,7 @@ function showActivities() {
   for (const id of ['assets', 'details']) el(id).setAttribute('aria-pressed', 'false');
   el('jobs').setAttribute('aria-pressed', 'true');
   el('activities').hidden = false;
+  el('director').hidden = source === 'import';
   activities.render(el('activities'), doc.map.content, {
     edit: change,
     locate: (p) => {
@@ -652,3 +654,4 @@ try {
 const id = new URLSearchParams(location.search).get('map');
 if (id && Array.from(world.options).some((o) => o.value === id)) world.value = id;
 void open();
+el('director').onclick = () => location.assign('./director.html?map=' + source);

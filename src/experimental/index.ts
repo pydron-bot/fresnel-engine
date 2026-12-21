@@ -45,3 +45,4 @@ export * from './worldTiles';
 export * from './worldArchive';
 export * from './worldAssets';
 export * from './worldRuntime';
+export * from './director';

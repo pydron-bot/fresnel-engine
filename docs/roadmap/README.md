@@ -1,4 +1,6 @@
-# Fresnel 9.0 RC32 developer guide
+# Fresnel 9.0 RC33 developer guide
+
+[9.0 RC33 · Studio Director](director.md)
 
 [9.0 RC32 · Music editor](studio-music.md)
 

@@ -1,0 +1,66 @@
+#directorOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90000;
+  pointer-events: none;
+  color: #effaff;
+  font: 16px/1.4 system-ui;
+  display: grid;
+  place-items: center;
+}
+#directorOverlay.directorCover {
+  background: #040d1877;
+  pointer-events: auto;
+}
+#directorOverlay .directorSheet,
+#directorOverlay .directorHud {
+  background: #0b1c2af5;
+  border: 1px solid #4b687a;
+  border-radius: 16px;
+  padding: 18px;
+  max-width: min(420px, 84vw);
+  max-height: 75dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  box-sizing: border-box;
+}
+#directorOverlay .directorHud {
+  position: absolute;
+  top: 25%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  max-width: 61vw;
+  max-height: 25dvh;
+  padding: 5px 8px;
+  line-height: 1.2;
+}
+#directorOverlay h2 {
+  font: bold 24px system-ui;
+  margin: 6px 0;
+}
+#directorOverlay small {
+  color: #7ceecf;
+  font-weight: bold;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+#directorOverlay button {
+  position: static;
+  pointer-events: auto;
+  border: 0;
+  color: #effaff;
+  background: #243d52;
+  font: 600 15px system-ui;
+  min-height: 44px;
+  border-radius: 10px;
+  padding: 6px 12px;
+  cursor: pointer;
+  touch-action: manipulation;
+  margin: 3px;
+}
+#directorOverlay .directorSheet button:first-of-type {
+  color: #0c252d;
+  background: #7ceecf;
+}

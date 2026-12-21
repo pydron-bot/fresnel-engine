@@ -66,6 +66,7 @@ export default defineConfig({
         streamLab: resolve(__dirname, 'examples/stream-lab/index.html'),
         replayLab: resolve(__dirname, 'examples/replay/index.html'),
         syncLab: resolve(__dirname, 'examples/sync-lab/index.html'),
+        directorStudio: resolve(__dirname, "examples/studio/director.html"),
         curbsideStudio: resolve(__dirname, "examples/studio/curbside.html"),
         musicStudio: resolve(__dirname, "examples/studio/music.html"),
         worlds: resolve(__dirname, 'examples/studio/world.html'),

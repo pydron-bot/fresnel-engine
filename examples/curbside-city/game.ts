@@ -5585,6 +5585,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   let renderedFrames = 0;
   const NO_MOVE = { x: 0, y: 0, sprint: false };
   pipeline.setPhoneResolution(1);
+  const director = custom && urlParams.get('director') === '1'
+    ? (await import('../studio/director/game')).startDirector(scene, camera, citySurfaceHeight, earnCash)
+    : undefined;
   const loop = new EngineLoop({
     frameCap: pacing.frameCap,
     // Frame instrumentation: hitch reports split each long frame into JS time and waiting (`pipeline.perf`).
@@ -5594,7 +5597,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       car.capturePrevious();
       player.capturePrevious();
       if (ended && nightRun?.active)leaveNight();
-      if (ended || paused || broadcast?.open || tierApplying || pipeline.isApplying) return;
+      if (director?.blocked || ended || paused || broadcast?.open || tierApplying || pipeline.isApplying) return;
       simTime += dt;
       if (localStorm) {
         const pos = onFoot ? player.position : car.position;
@@ -7615,6 +7618,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       // While applying a tier/settings change, hold the last clean frame on canvas behind the notice
       // (matches original Curbside pausing sim + audio + rendering while in Settings).
       if (tierApplying || pipeline.isApplying) return;
+      if (director && !paused && !worldMap.open && !parityModal.isOpen) {
+        const pos = onFoot ? player.position : car.position;
+        director.step(dt, { x: pos.x, z: pos.z, driving: !onFoot, speed: car.speed, stars: Math.floor(heat),
+          wrecked: ownCar.wrecked, dead: ended || !playerHealth.alive });
+      }
       car.interpolate(alpha);
       syncCarWear();
       player.interpolate(alpha);

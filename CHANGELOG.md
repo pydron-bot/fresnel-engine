@@ -1,5 +1,11 @@
 # Changelog
 
+## 9.0.0-rc.33
+
+### Studio Director missions
+
+Create missions on four Curbside street maps. Place, order and test objectives, set time limits and rewards, and require a stop, escape, arrival on foot or drive through a marker.
+
 ## 9.0.0-rc.32
 
 ### Music in Fresnel Studio

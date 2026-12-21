@@ -1,4 +1,6 @@
-# Curbside 0.95.1 · Campaign objectives
+# Curbside 0.96.0 · Studio Director missions
+
+Create missions on four Curbside street maps. Place, order and test objectives, set time limits and rewards, and require a stop, escape, arrival on foot or drive through a marker.
 
 Live driving and combat events advance job and frenzy counters. Named objectives reserve nearby actors from the existing pools, follow the remaining targets on GPS and reject unrelated events. Combo challenges use the highest chain. Chaos Run receives score awards once.
 

@@ -4,6 +4,10 @@ Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.m
 
 [Current status of all 14 projects](docs/roadmap/release9.md#roadmap-status-by-project) · [Compiled API examples](tests/docs/release9.ts) · [Qualification steps](docs/roadmap/release9.md#reproduce-the-release-checks)
 
+## Studio Director missions · 9.0.0-rc.33 · 0.96.0
+
+Create missions on four Curbside street maps. Place, order and test objectives, set time limits and rewards, and require a stop, escape, arrival on foot or drive through a marker.
+
 ## Studio music editor · 9.0.0-rc.32
 
 Compose with the Exo Genesis piano roll, section arranger and drum sequencer in Studio. Open Night Ferry, change the melody and attach a copy to a classic scene for playback. Music JSON imports and exports separately, and scene exports include the attached score.
