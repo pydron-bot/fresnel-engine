@@ -1,3 +1,5 @@
+import { publishPanel, importKey } from './publish';
+import { moveDirectorGoal, publishBundle, readBundle } from './release';
 import { campaignPanel } from './campaign';
 import { cinemaPanel } from './cinema';
 import {
@@ -26,6 +28,10 @@ let project: DirectorProject,
   index = 0,
   placing = false,
   tab = params.get('tab') || 'Mission';
+let dirty = false;
+const backend = params.get('backend') === 'webgl' ? '&backend=webgl' : '';
+const tabs = ['Mission', 'Story', 'Cinema', 'Sound', 'Campaign', 'Publish'];
+if (!tabs.includes(tab)) tab = 'Mission';
 const key = () => 'studio:director:1:' + world.value;
 const past: string[] = [],
   future: string[] = [];
@@ -33,11 +39,16 @@ const mission = () => project.missions[selected];
 const redraw = () => map?.draw(mission(), index);
 function save() {
   try {
-    localStorage.setItem(key(), JSON.stringify(project));
+    localStorage.setItem(
+      key(),
+      world.value === 'import' ? publishBundle(project, worldText) : JSON.stringify(project),
+    );
+    dirty = false;
     status('Draft saved on this device');
     return true;
   } catch {
-    status('Storage full · Draft in memory only');
+    dirty = true;
+    status('Storage full · Publish a file before leaving');
     return false;
   }
 }
@@ -50,7 +61,7 @@ function edit(update: (m: DirectorMission, p: DirectorProject) => void) {
     if (next !== prev) {
       project = readDirector(next);
       past.push(prev);
-      if (past.length > 24) past.shift();
+      while (past.length > 24 || past.reduce((n, s) => n + s.length, 0) > 12000000) past.shift();
       future.length = 0;
       save();
     }
@@ -85,9 +96,8 @@ function goals(m: DirectorMission) {
   const change = (fn: (g: DirectorGoal) => void) => edit((d) => fn(d.goals[index]));
   const move = (dir: number) =>
     edit((d) => {
-      const a = d.goals.splice(index, 1);
+      moveDirectorGoal(d, index, index + dir);
       index += dir;
-      d.goals.splice(index, 0, ...a);
     });
   const start = map.map.places.spawn;
   panel.append(
@@ -135,7 +145,7 @@ function goals(m: DirectorMission) {
         'Remove',
         () =>
           edit((d) => {
-            d.goals.splice(index, 1);
+            moveDirectorGoal(d, index, null);
           }),
         'danger',
         m.goals.length < 2,
@@ -190,7 +200,7 @@ function render() {
   el<HTMLButtonElement>('redo').disabled = !future.length;
   el('legend').textContent = project.title + '  /  ' + m.title;
   el('tabs').replaceChildren(
-    ...['Mission', 'Story', 'Cinema', 'Sound', 'Campaign'].map((name) =>
+    ...tabs.map((name) =>
       button(
         name,
         () => {
@@ -206,7 +216,22 @@ function render() {
   panel.replaceChildren();
   cinemaPanel(panel, m, map.map, tab, edit);
   if (tab === 'Cinema' || tab === 'Sound') return;
-  if (tab === 'Campaign')
+  if (tab === 'Publish')
+    publishPanel(
+      panel,
+      project,
+      worldText,
+      map.map,
+      () => launch(selected, false, true),
+      (i, section) => {
+        selected = i;
+        index = 0;
+        tab = section;
+        render();
+      },
+      status,
+    );
+  else if (tab === 'Campaign')
     campaignPanel(
       panel,
       project,
@@ -247,11 +272,15 @@ el('zoom').onclick = () => {
 el('undo').onclick = () => undo(false);
 el('redo').onclick = () => undo(true);
 el('play').onclick = () => launch(selected, false);
-function launch(selected: number, campaign: boolean) {
+function launch(selected: number, campaign: boolean, debug = false) {
+  if (dirty && !confirm('This draft is not saved. Play now and leave the current editor?')) return;
   try {
     sessionStorage.setItem(CUSTOM_MAP_KEY, worldText);
-    sessionStorage.setItem('director:play', JSON.stringify({ project, selected, campaign, world: world.value }));
-    location.assign('../curbside-city/index.html?map=custom&play=1&view=chase&studio=1&director=1');
+    sessionStorage.setItem(
+      'director:play',
+      JSON.stringify({ project, selected, campaign, debug, world: world.value }),
+    );
+    location.assign('../curbside-city/index.html?map=custom&play=1&view=chase&studio=1&director=1' + backend);
   } catch (e) {
     status(String(e));
   }
@@ -262,7 +291,14 @@ async function open() {
   main.inert = true;
   el<HTMLButtonElement>('play').disabled = world.disabled = true;
   try {
-    const draft = localStorage.getItem('studio:curbside:1:' + id);
+    let imported;
+    if (id === 'import') imported = readBundle(localStorage.getItem(importKey) ?? '');
+    if (id === 'dead-air') {
+      const r = await fetch('../studio-samples/dead-air.fdirector');
+      if (!r.ok) throw Error('Dead Air is unavailable.');
+      imported = readBundle(await r.text());
+    }
+    const draft = imported?.streets ?? localStorage.getItem('studio:curbside:1:' + id);
     if (draft) worldText = draft;
     else {
       const r = await fetch('../assets/curbside/maps/' + id + '.json');
@@ -272,31 +308,59 @@ async function open() {
       worldText = JSON.stringify(raw);
     }
     map = new RouteMap(canvas, readMap(worldText));
-    const saved = localStorage.getItem(key());
+    const saved = id === 'import' ? JSON.stringify(imported!.project) : localStorage.getItem(key());
     const { x, z } = map.map.places.spawn;
     project = saved
       ? readDirector(saved)
-      : id === 'testlake'
-        ? example()
-        : { version: 1, title: 'Untitled', missions: [fresh('first', x + 30, z)] };
+      : imported
+        ? imported.project
+        : id === 'testlake'
+          ? example()
+          : { version: 1, title: 'Untitled', missions: [fresh('first', x + 30, z)] };
     index = past.length = future.length = 0;
     selected = Math.max(
       0,
       project.missions.findIndex((m) => m.id === params.get('mission')),
     );
+    dirty = false;
+    el('mapLink').hidden = !!imported;
     el<HTMLAnchorElement>('mapLink').href = './curbside.html?map=' + id;
     history.replaceState(null, '', '?map=' + id + (params.get('backend') === 'webgl' ? '&backend=webgl' : ''));
     el('zoom').textContent = 'Zoom in';
     render();
     el<HTMLButtonElement>('play').disabled = main.inert = false;
-    status((saved ? 'Draft restored' : project.title) + (draft ? ' · Edited map' : ' · Original map'));
+    status(
+      (saved ? 'Draft restored' : project.title) +
+        (imported ? ' · Bundled map' : draft ? ' · Edited map' : ' · Original map'),
+    );
   } catch (e) {
     status(String(e));
   }
   world.disabled = false;
 }
 new ResizeObserver(redraw).observe(canvas);
-world.onchange = open;
+let prior = world.value;
+world.onchange = () => {
+  if (dirty && !confirm('Leave without saving this draft?')) {
+    world.value = prior;
+    return;
+  }
+  prior = world.value;
+  void open();
+};
+window.addEventListener('beforeunload', (e) => {
+  if (dirty) {
+    e.preventDefault();
+    e.returnValue = true;
+  }
+});
+try {
+  if (localStorage.getItem(importKey)) world.add(new Option('Imported', 'import'));
+} catch {
+  status('Site storage is unavailable.');
+}
+
 world.value = params.get('map') || 'testlake';
 if (!world.value) world.value = 'testlake';
+prior = world.value;
 void open();

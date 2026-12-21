@@ -23,6 +23,7 @@ export default defineConfig({
           return readFileSync(resolve(__dirname, 'tools/editor/world.html'), 'utf8');
         return ctx.filename === resolve(__dirname, 'examples/studio/index.html')
           ? readFileSync(resolve(__dirname, 'tools/editor/index.html'), 'utf8')
+              .replace('https://deeek.org/fresnel-engine/studio/director.html', './director.html')
           : html;
       },
     },

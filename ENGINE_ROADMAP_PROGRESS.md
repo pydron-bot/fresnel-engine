@@ -4,6 +4,10 @@ Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.m
 
 [Current status of all 14 projects](docs/roadmap/release9.md#roadmap-status-by-project) · [Compiled API examples](tests/docs/release9.ts) · [Qualification steps](docs/roadmap/release9.md#reproduce-the-release-checks)
 
+## Playtest and publish Director campaigns · 9.0.0-rc.39 · 0.99.1
+
+Review route and story checks, inspect live objectives and review a test log. Publish a portable .fdirector campaign with the street map, scores, cinematics and voice clips.
+
 ## Director campaign progression · 9.0.0-rc.38 · 0.99.0
 
 Order missions, require earlier jobs and continue from the last completed objective. Test Lake’s three-part Dead Air campaign takes a pirate station back on air.

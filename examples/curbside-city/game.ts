@@ -5585,12 +5585,24 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   let renderedFrames = 0;
   const NO_MOVE = { x: 0, y: 0, sprint: false };
   pipeline.setPhoneResolution(1);
-  let scoreActive=false
+  function warpTo(x: number, z: number, foot = false) {
+    if (foot && !onFoot) toggleOnFoot();
+    else if (!foot && onFoot) toggleOnFoot();
+    resetCarMotion(playerPhys);
+    playerPhys.x = x;
+    playerPhys.z = z;
+    car.position.set(x, citySurfaceHeight(x, z), z);
+    car.resetInterpolation();
+    player.position.set(x, citySurfaceHeight(x, z), z);
+    player.resetInterpolation();
+    curbsideCam.snapTo(x, z);
+  }
+  let scoreActive = false;
   const director = custom && urlParams.get('director') === '1'
-    ? (await import('../studio/director/game')).startDirector(scene, camera, citySurfaceHeight, earnCash,settings,active=>{
-        if(scoreActive===active&&(!active||radioAudio.musicVolume===0))return
-        scoreActive=active
-        radioAudio.setVolumes(active?0:settings.musicVol,settings.sfxVol)
+    ? (await import('../studio/director/game')).startDirector(scene, camera, citySurfaceHeight, earnCash, settings, warpTo, (active) => {
+        if (scoreActive === active && (!active || radioAudio.musicVolume === 0)) return;
+        scoreActive = active;
+        radioAudio.setVolumes(active ? 0 : settings.musicVol, settings.sfxVol);
       })
     : undefined;
   const loop = new EngineLoop({
@@ -8720,18 +8732,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         carY: car.position.y,
         barriers: visualParity.barrierSolids.length,
       }),
-      warpTo: (x: number, z: number, foot = false) => {
-        if (foot && !onFoot) toggleOnFoot();
-        else if (!foot && onFoot) toggleOnFoot();
-        resetCarMotion(playerPhys);
-        playerPhys.x = x;
-        playerPhys.z = z;
-        car.position.set(x, citySurfaceHeight(x, z), z);
-        car.resetInterpolation();
-        player.position.set(x, citySurfaceHeight(x, z), z);
-        player.resetInterpolation();
-        curbsideCam.snapTo(x, z);
-      },
+      warpTo,
       simulateCrossingWanted: (stars = 2) => {
         const at = onFoot ? player.position : car.position;
         const hd = onFoot ? player.yaw : playerPhys.heading;

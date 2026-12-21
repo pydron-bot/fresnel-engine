@@ -1,4 +1,6 @@
-# Curbside 0.99.0 · Director campaign progression
+# Curbside 0.99.1 · Playtest and publish Director campaigns
+
+Review route and story checks, inspect live objectives and review a test log. Publish a portable .fdirector campaign with the street map, scores, cinematics and voice clips.
 
 Order missions, require earlier jobs and continue from the last completed objective. Test Lake’s three-part Dead Air campaign takes a pirate station back on air.
 

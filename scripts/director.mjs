@@ -40,11 +40,13 @@ try {
       return connect.call(this, dest, ...args);
     };
   });
-  await page.goto(base + 'studio/director.html');
+  const webgl = process.env.BACKEND === 'webgl' ? '&backend=webgl' : '';
+  await page.goto(base + 'studio/director.html?map=testlake' + webgl);
   await page.getByLabel('Title', { exact: true }).waitFor();
-  for (const id of ['city', 'northridge', 'lowkey', 'testlake']) {
+  for (const id of ['city', 'northridge', 'lowkey', 'dead-air', 'testlake']) {
     await page.selectOption('#world', id);
-    await page.waitForURL('**/director.html?map=' + id);
+    await page.waitForURL('**/director.html?map=' + id + webgl);
+    if (id === 'dead-air') assert.match(await page.locator('#legend').innerText(), /Dead Air/);
   }
   await shot('director');
   await tap('+ New');
@@ -56,6 +58,10 @@ try {
   assert.notEqual(await page.getByLabel('X', { exact: true }).inputValue(), v);
   await tap('Redo');
   await page.reload();
+  await page.locator('#panel select').first().selectOption('deck');
+  page.once('dialog', (d) => d.accept());
+  await page.locator('#panel select').first().selectOption({ index: 3 });
+  await tap('Delete mission');
   await page.locator('#panel select').first().selectOption('deck');
   await tap('Story');
   await shot('story');
@@ -79,12 +85,25 @@ try {
   await page.locator('.ds-mix button').filter({ hasText: 'Locate' }).first().tap();
   await page.locator('.caption').getByText('Radio check').waitFor();
   await shot('audio');
+  await tap('Publish');
+  await shot('publish');
+  const [file] = await Promise.all([page.waitForEvent('download'), tap('Publish file')]);
+  await page
+    .getByLabel('Campaign file')
+    .setInputFiles({ name: 'invalid.fdirector', mimeType: 'application/json', buffer: Buffer.from('{}') });
+  await page.getByText('Choose a version 1 .fdirector campaign.', { exact: false }).waitFor();
+  await page.getByLabel('Campaign file').setInputFiles(await file.path());
+  await page.waitForURL('**/director.html?map=import*');
+  assert.equal(await page.locator('#world').inputValue(), 'import');
   await page.setViewportSize({ width: 812, height: 390 });
   if (process.env.CAMPAIGN) {
     await tap('Campaign');
     await shot('campaign');
     await tap('Play campaign');
-  } else await page.tap('#play');
+  } else {
+    await tap('Publish');
+    await tap('Debug selected mission');
+  }
   await page.waitForURL('**/curbside-city/**');
   await page.waitForFunction(() => window.__fresnel?.stats().frames > 4);
   await tap('Start');
@@ -104,7 +123,12 @@ try {
     await tap('Resume checkpoint');
     await page.waitForFunction(() => document.querySelector('.directorHud')?.textContent.includes('2/2'));
   }
-  await page.evaluate(() => window.curbsideDemo.warpTo(75, 6));
+  if (process.env.CAMPAIGN) await page.evaluate(() => window.curbsideDemo.warpTo(75, 6));
+  else {
+    await tap('Inspect');
+    await shot('inspector');
+    await tap('Jump to target');
+  }
   await page.getByText('Mission complete', { exact: true }).waitFor();
   await shot('reward');
   if (process.env.CAMPAIGN) {
@@ -113,9 +137,25 @@ try {
       JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => k.startsWith('director:progress:')))),
     );
     assert.deepEqual(data, { completed: ['deck'] });
+    for (const job of [
+      { title: 'Neon Pickup', reply: 'On it.', from: [0, -75], to: [-75, -150] },
+      { title: 'First Frequency', reply: 'Go live', from: [-150, 0], to: [-150, -75] },
+    ]) {
+      console.log('Starting', job.title);
+      await Promise.all([page.waitForEvent('load'), tap('Next · ' + job.title)]);
+      await page.waitForFunction(() => window.__fresnel?.stats().frames > 4);
+      await tap('Start');
+      await tap(job.reply);
+      await page.evaluate(([x, z]) => window.curbsideDemo.warpTo(x, z), job.from);
+      await page.waitForFunction(() => document.querySelector('.directorHud')?.textContent.includes('2/2'));
+      await page.evaluate(([x, z]) => window.curbsideDemo.warpTo(x, z), job.to);
+    }
+    await page.getByText('Campaign complete', { exact: true }).waitFor();
+    await shot('finale');
   }
   await tap('Studio');
   await page.locator('#panel button').first().waitFor();
+  if (!process.env.CAMPAIGN) await page.getByText(/Would award/).waitFor();
   assert.deepEqual(errors, []);
   console.log('PASS · four worlds, touch edits, undo, restore, dialogue, Curbside route, parking, reward, return');
 } catch (e) {

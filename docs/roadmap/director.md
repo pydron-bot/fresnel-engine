@@ -36,3 +36,25 @@ Use **+ Cue** to set a subtitle, effect and start time in the opening. Import up
 Open **Campaign**. Select a mission, arrange it earlier or later and toggle all missions it requires. Duplicate makes an independent copy. The editor refuses circular dependencies. Remove incoming dependencies before deleting a mission. Choose **Play campaign** to run the first available job, or **Play** in the header to rehearse only the selected mission.
 
 Progress lives on this browser, separate for each Director project revision and map slot. Campaign mode records the chosen starting objective, each completed objective, elapsed time at the checkpoint and completed missions. **Continue campaign → Resume checkpoint** restores the objective and timer on a fresh drive from the map spawn. It clears a partial hold. Traffic, player position, heat and damage restart. Reset progress clears this revision's checkpoints and completion list. It leaves workshop cash and ordinary Curbside saves alone.
+
+## Test and publish
+
+1. Select a mission and open **Publish**. A warning jumps to the relevant workspace. Check dialogue links, cues past the end of the shot, out-of-bounds objectives and impossible hold times. A clean check cannot guarantee that a route is driveable.
+2. Choose **Debug selected mission**. During the drive, tap **Inspect** to pause and examine the target, radius, hold, speed, mode and police stars. **Jump to target** uses the test drive's relocation control. You still have to meet the objective conditions. The mission reward is simulated and campaign progress stays unchanged.
+3. Use **Studio** to review the last test in this tab. The log includes decisions, inspections, objective transitions and the result. A new drive replaces the log.
+4. Choose **Publish file** to download a versioned `.fdirector` project. It includes the street map, missions, camera and actor tracks, scores and any imported recordings. Review those recordings before sharing. Saves and debug logs stay on the device.
+5. A recipient can open [Publish](https://deeek.org/fresnel-engine/studio/director.html?tab=Publish), choose **Import file** and press **Play campaign**. Import validates both the gameplay map and the Director project before writing to a separate Imported slot. Export an earlier import before replacing it. One browser slot is available per world plus one import. Browser storage limits can be smaller than the 8 MiB file limit. Keep exported backups and avoid editing the same slot from two tabs.
+
+[Play Dead Air](https://deeek.org/fresnel-engine/studio/director.html?map=dead-air&tab=Campaign) opens the packaged sample in a dedicated slot. [Download the campaign](https://deeek.org/fresnel-engine/studio-samples/dead-air.fdirector) to try a clean import. The file runs in the Curbside showcase. Publishing creates a portable project, with no automatic public upload or standalone application.
+
+### Reproduce
+
+Run these from the repository root with Playwright Chromium available. The campaign test uses the game's positioning helper to reach markers, including a checkpoint reload. Check traffic, timing, playability and phone performance on hardware as well.
+
+```sh
+npx vite-node scripts/director-sample.ts
+npm test -- tests/director.test.ts tests/directorCampaign.test.ts tests/directorPublish.test.ts tests/directorSequence.test.ts tests/directorSound.test.ts
+npm run build:demo
+BACKEND=webgl xvfb-run -a npm run test:director
+CAMPAIGN=1 WATCH_TAKE=1 xvfb-run -a npm run test:director
+```

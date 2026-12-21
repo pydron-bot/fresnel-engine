@@ -2,6 +2,10 @@
 
 Run `npm run studio` for the standalone tool, or choose **Open Studio** on the showcase. For the walkthrough and sample project, see the [developer guide](../../docs/roadmap/README.md).
 
+## Director
+
+Open [Director](https://deeek.org/fresnel-engine/studio/director.html) from the showcase or run `npm run dev` and select **Direct a mission**. This workspace uses the showcase's four Curbside maps and game build. The [Director guide](../../docs/roadmap/director.md) walks through a playable campaign, branching dialogue, cinematics, sound, checkpoints and publishing.
+
 ## Music
 
 Open **Scene → Music → Open music editor** to write a score or edit an Exo Genesis mood. Use **Attach draft** to copy the current track into the scene, then **Play** to listen. The [music guide](../../docs/roadmap/studio-music.md) covers touch controls, JSON files and playback in a game.

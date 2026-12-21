@@ -18,6 +18,7 @@ export function startDirector(
   ground: (x: number, z: number) => number,
   award: (amount: number) => void,
   settings: { sound: boolean; musicVol: number; sfxVol: number },
+  warp: (x: number, z: number, foot?: boolean) => void,
   radio: (lower: boolean) => void,
 ) {
   const payload = JSON.parse(sessionStorage.getItem('director:play') ?? 'null');
@@ -37,15 +38,33 @@ export function startDirector(
   const run = new DirectorRun(mission);
   const key = directorProgressKey(project, payload.world);
   const campaign = payload.campaign === true;
+  const debug = !campaign && payload.debug === true;
+  const trace: string[] = [];
+  function note(text: string) {
+    trace.push(run.elapsed.toFixed(1) + 's · ' + text);
+    if (trace.length > 80) trace.shift();
+    try {
+      sessionStorage.setItem('director:trace', JSON.stringify(trace));
+    } catch {}
+  }
+  note(mission.title + (debug ? ' · Debug' : ''));
+  let unsaved = false;
   let progress = readDirectorProgress(project, campaign ? localStorage.getItem(key) : null);
   function save() {
     if (!campaign) return true;
     try {
+      const stored = readDirectorProgress(project, localStorage.getItem(key));
+      if (JSON.stringify(stored) !== JSON.stringify(progress)) {
+        unsaved = true;
+        return false;
+      }
       const next = recordDirectorProgress(progress, run);
       localStorage.setItem(key, JSON.stringify(next));
+      unsaved = false;
       progress = next;
       return true;
     } catch {
+      unsaved = true;
       return false;
     }
   }
@@ -58,7 +77,7 @@ export function startDirector(
         encodeURIComponent(payload.world) +
         '&mission=' +
         mission.id +
-        (campaign ? '&tab=Campaign' : ''),
+        (campaign ? '&tab=Campaign' : debug ? '&tab=Publish' : ''),
     );
   const exit = button('Studio', back);
   const ring = new THREE.Mesh(
@@ -72,6 +91,45 @@ export function startDirector(
   const hud = tag('div', '', 'directorHud');
   const label = tag('span');
   hud.append(label);
+  let last: DirectorFrame | undefined;
+  if (debug)
+    hud.append(
+      button('Inspect', () => {
+        const g = run.goal;
+        if (!g || !last) return;
+        const f = last;
+        const message =
+          'Target ' +
+          g.x +
+          ', ' +
+          g.z +
+          ' · radius ' +
+          g.radius +
+          ' m · ' +
+          g.kind +
+          ' · hold ' +
+          run.held.toFixed(1) +
+          '/' +
+          g.hold +
+          's · speed ' +
+          f.speed.toFixed(1) +
+          ' m/s · stars ' +
+          f.stars +
+          ' · ' +
+          (f.driving ? 'driving' : 'on foot');
+        note(message);
+        card(
+          'Objective ' + (run.index + 1),
+          message,
+          button('Continue', drive),
+          button('Jump to target', () => {
+            note('Jump to ' + g.label);
+            warp(g.x, g.z, g.kind === 'walk');
+            drive();
+          }),
+        );
+      }),
+    );
   function card(title: string, body: string, ...actions: HTMLElement[]) {
     audio.stop();
     radio(false);
@@ -84,6 +142,7 @@ export function startDirector(
   }
   function drive() {
     if (mission.sound?.drive) radio(true);
+    note('Objective ' + (run.index + 1) + ' · ' + run.goal?.label);
     save();
     blocked = false;
     root.className = '';
@@ -98,6 +157,7 @@ export function startDirector(
       line.line,
       ...line.choices.map((c) =>
         button(c.text, () => {
+          note(line.speaker + ' → ' + c.text);
           if (c.next !== null) return say(c.next);
           run.index = c.start ?? 0;
           drive();
@@ -155,11 +215,16 @@ export function startDirector(
       if (mission.sound)
         audio.levels(settings.sound ? settings.musicVol : 0, settings.sound ? settings.sfxVol : 0);
       if (blocked) return;
+      last = f;
       const before = run.index;
       run.step(dt, f);
-      if (run.index !== before && !run.complete) save();
+      if (run.index !== before) {
+        note('Completed ' + mission.goals[before].label);
+        if (!run.complete) save();
+      }
       const g = run.goal;
       if (run.failure) {
+        note(run.failure);
         card(
           run.failure,
           mission.title,
@@ -171,14 +236,15 @@ export function startDirector(
         if (!save()) {
           card(
             'Could not save progress',
-            'Free some device storage and try again.',
+            'Storage is full or the checkpoint changed in another tab. Reopen Campaign to check progress.',
             button('Retry save', () => {
               blocked = false;
             }),
           );
           return;
         }
-        award(run.reward);
+        note((debug ? 'Would award $' : 'Awarded $') + run.reward);
+        if (!debug) award(run.reward);
         const next = project.missions.findIndex(
           (m) => unlocked(m, progress) && !progress.completed.includes(m.id),
         );
@@ -202,7 +268,7 @@ export function startDirector(
         }
         card(
           'Mission complete',
-          mission.title + ' · +$' + run.reward,
+          mission.title + (debug ? ' · Test reward $' : ' · +$') + run.reward,
           button('Replay', () => location.reload()),
         );
         return;
@@ -222,20 +288,23 @@ export function startDirector(
       ];
       const rule = { reach: 'Arrive', drive: 'Drive', stop: 'Park', walk: 'On foot', escape: 'Lose heat' }[g.kind];
       label.textContent =
-        run.index +
-        1 +
-        '/' +
-        mission.goals.length +
-        ' · ' +
-        g.label +
-        ' · ' +
-        Math.ceil(Math.hypot(dx, dz)) +
-        ' m ' +
-        bearing +
-        ' · ' +
-        rule +
-        (g.hold ? ' ' + Math.ceil(g.hold - run.held) + 's' : '') +
-        (mission.seconds ? ' · ' + Math.ceil(run.remaining) + 's left' : '');
+        (unsaved ? 'Checkpoint unsaved · ' : '') +
+        String(
+          run.index +
+            1 +
+            '/' +
+            mission.goals.length +
+            ' · ' +
+            g.label +
+            ' · ' +
+            Math.ceil(Math.hypot(dx, dz)) +
+            ' m ' +
+            bearing +
+            ' · ' +
+            rule +
+            (g.hold ? ' ' + Math.ceil(g.hold - run.held) + 's' : '') +
+            (mission.seconds ? ' · ' + Math.ceil(run.remaining) + 's left' : ''),
+        );
     },
   };
 }

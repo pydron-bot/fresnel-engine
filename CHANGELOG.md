@@ -1,5 +1,11 @@
 # Changelog
 
+## 9.0.0-rc.39
+
+### Playtest and publish Director campaigns
+
+Review route and story checks, inspect live objectives and review a test log. Publish a portable .fdirector campaign with the street map, scores, cinematics and voice clips.
+
 ## 9.0.0-rc.38
 
 ### Director campaign progression
