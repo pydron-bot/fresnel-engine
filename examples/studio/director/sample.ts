@@ -25,7 +25,7 @@ export function example(): DirectorProject {
         ...fresh('deck', 0, 0),
         title: 'Saltwater Hardware',
         seconds: 120,
-        sequence: sampleSequence(0, 6),
+        sequence: sampleSequence(2, -22),
         story: [
           {
             speaker: 'Maren “Static” Cole',

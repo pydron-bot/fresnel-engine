@@ -7795,6 +7795,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         }
       }
 
+      const restoreShot = director?.frame(paused || document.hidden ? 0 : dt);
       // Low views see more distant props. Adjust only rendering work using real frame intervals.
       const isOverheadNow = settings.cameraStyle === 'overhead' && !firstPerson && !observeMode;
       const fraction = pacing.update(
@@ -8212,6 +8213,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       // 6.9.0: the effects layer this frame: the sky's light on its smoke, the wind the rain falls in, the rain on fires.
       curbsideFx.frame(paused || ended ? 0 : dt, camera, sky.sunDir, sky.sunColor, sky.skyZenith, sky.night, (localStorm?.sample.windX ?? 2.2) * 0.5, (localStorm?.sample.windZ ?? 0.8) * 0.5, weather.rainIntensity);
       pipeline.render(dt, sky.sunDir);
+      restoreShot?.();
       renderedFrames++;
       speechOverlay.update(camera, barkSystem, crowd.pedestrians, citySurfaceHeight, !inPreview() && !menuOpen && !parityModal.isOpen && !worldMap.open && !ended);
       threatScratch.length = 0;
@@ -9018,5 +9020,5 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   });
   void curbsideBench.runFromUrl();
 
-  return { loop, scene, ready: prewarmCurbside(), disposeDetail: () => { resetSportCar(); fracture?.dispose(); fronts?.dispose(); void tilePack.then(pack => pack?.dispose()); void parkPack.then(pack => pack?.dispose()); worldLight.lampColor.value.copy(initialLampColor); }, disposeStorm: () => localStorm?.dispose() };
+  return { loop, scene, ready: prewarmCurbside(), disposeDetail: () => { director?.dispose(); resetSportCar(); fracture?.dispose(); fronts?.dispose(); void tilePack.then(pack => pack?.dispose()); void parkPack.then(pack => pack?.dispose()); worldLight.lampColor.value.copy(initialLampColor); }, disposeStorm: () => localStorm?.dispose() };
 }

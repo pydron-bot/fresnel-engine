@@ -1,5 +1,11 @@
 # Changelog
 
+## 9.0.0-rc.36
+
+### Direct the cast in Curbside
+
+Stage characters and vehicles, choose animations and costumes, and play the opening on location before dialogue begins. Pause or skip a shot and return to the driving camera.
+
 ## 9.0.0-rc.35
 
 ### Director camera timeline

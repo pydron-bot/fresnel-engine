@@ -1,3 +1,4 @@
+import { playTake } from './take';
 import * as THREE from 'three/webgpu';
 import { DirectorRun, readDirector, type DirectorFrame } from '../../../src/experimental/director';
 import { button, tag } from './ui';
@@ -60,11 +61,26 @@ export function startDirector(
       ),
     );
   }
+  let take: ReturnType<typeof playTake> | undefined;
   function start() {
-    say(0);
+    if (!mission.sequence) return say(0);
+    take = playTake(root, scene, camera, ground, mission.sequence, () => {
+      take = undefined;
+      say(0);
+    });
   }
   card(mission.title, mission.goals[0].label + ' · $' + mission.reward, button('Start', start));
   return {
+    frame(dt: number) {
+      return take?.frame(dt);
+    },
+    dispose() {
+      take?.dispose();
+      scene.remove(ring);
+      ring.geometry.dispose();
+      ring.material.dispose();
+      root.remove();
+    },
     get blocked() {
       return blocked;
     },

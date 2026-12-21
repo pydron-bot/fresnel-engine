@@ -4,6 +4,10 @@ Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.m
 
 [Current status of all 14 projects](docs/roadmap/release9.md#roadmap-status-by-project) · [Compiled API examples](tests/docs/release9.ts) · [Qualification steps](docs/roadmap/release9.md#reproduce-the-release-checks)
 
+## Direct the cast in Curbside · 9.0.0-rc.36 · 0.98.0
+
+Stage characters and vehicles, choose animations and costumes, and play the opening on location before dialogue begins. Pause or skip a shot and return to the driving camera.
+
 ## Director camera timeline · 9.0.0-rc.35 · 0.97.1
 
 Preview camera tracks in Studio. Scrub between shots, frame an actor, change focal angle and move through cuts or eased transitions.

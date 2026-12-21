@@ -18,3 +18,9 @@ Open **Story**. Add a line and set the speaker and text. **+ Linked line** creat
 ## Direct the camera
 
 Select **Cinema → Create opening** or try Dead Air's six-second take. The stage uses simplified street and building shapes on level ground. Scrub to a time and tap **+ Key here**. Choose the new key and set the camera position, aim and field of view. **Frame at key** aims at an actor's position at that instant. A cut holds until the next key. Linear movement keeps a constant speed. Smooth movement eases into and out of the key. Shortening a take rescales all tracks. Extending one leaves room at the end. Each track supports 128 keys over up to 180 seconds.
+
+## Block an opening in Curbside
+
+Add a person or a vehicle under **Cinema**. Choose its track, scrub, create a key and edit its X, Z and heading. **Face next** points the actor at the next marker. Set a costume and animation on a person. The animation changes at the key. Motion drives footsteps and wheel rotation. The timeline allows twelve actors.
+
+**Play → Start** runs the opening in the game before the conversation. Pause, resume or skip it. Normal physics and the mission clock wait until control returns. Performers are temporary. They can pass through scenery or parked traffic. The coupe is a cinematic model and cannot be driven. Use Play to check terrain heights and obstructions.

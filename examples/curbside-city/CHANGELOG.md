@@ -1,5 +1,9 @@
 # Curbside
 
+## [0.98.0] - 2026-12-20 — Direct the cast in Curbside
+
+Stage characters and vehicles, choose animations and costumes, and play the opening on location before dialogue begins. Pause or skip a shot and return to the driving camera.
+
 ## [0.97.1] - 2026-12-20 — Director camera timeline
 
 Preview camera tracks in Studio. Scrub between shots, frame an actor, change focal angle and move through cuts or eased transitions.
