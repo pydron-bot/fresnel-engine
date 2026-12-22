@@ -1,0 +1,176 @@
+# Fresnel Engine production plan
+
+**Proposal · December 21, 2026 · Baseline [9.0.0 RC46](../../CHANGELOG.md) at `d44b4c7`**
+
+Fresnel should let someone create, play, debug and publish a 3D game in a browser, then open it on a phone and keep working. The first release decision is narrower. Can developers ship and maintain a web game on a documented set of devices using the public engine package?
+
+| Horizon | Outcome | Deciding test |
+|---|---|---|
+| 9.0 RC47–52 | Reliable web runtime and supported SDK | An independent project ships, updates and rolls back on physical devices. |
+| 10 · Creator | One Studio project for the entire game | A creator builds and publishes Storm Rescue without editing engine internals. |
+| 11 · Visual fidelity and simulation | Scalable environments, characters and effects | The same authored scene meets its budgets across quality tiers. |
+| 12 · Platform and ecosystem | Teams, extensions and distribution | An external team maintains a game and a plugin across engine upgrades. |
+
+These versions describe a proposed sequence. Confirm scope and supported platforms at each release review. Track verified work separately in the [developer guide](README.md) and [progress log](../../ENGINE_ROADMAP_PROGRESS.md).
+
+## Starting point
+
+Fresnel already has both WebGPU and WebGL 2 rendering, fixed-step simulation, streamed terrain, weather, vehicles, physical character reactions, procedural sound and two substantial games. RC40–46 added Studio Home and improved buildings, lighting, cars, character rigs, streets, cameras and effects. The next investment is connecting those systems so another developer can use them independently.
+
+| Existing capability | Gap to close |
+|---|---|
+| [Studio Home](studio.md) lists work from six editors. | A project needs shared assets, settings, references, history and an entry scene across editors. |
+| [Worlds](studio-worlds.md) streams tiles, imports GLBs and exports portable archives. | World Play needs the same behaviors, physics and animation choices as the exported game. |
+| [Director](director.md) authors campaigns for Curbside. [Music](studio-music.md) edits scores. | Let any project bind actors, objectives, dialogue, camera tracks, checkpoints and score cues. |
+| [Asset tooling](assets.md) validates content. Blender scripts reproduce game assets. | Reimport changed source files while preserving references, overrides and target-specific build settings. |
+| [Package checks](packaging9.md) exercise installed exports and declarations. | Build and run a complete browser game outside the engine repository. |
+| [TETHER Quick](tether-quick.md) exercises authoritative multiplayer. | Add reusable replication, reconnection, latency handling and operational tools. |
+| Automated browser checks exercise both renderers. | Measure sustained play on real hardware and catch failures where the HUD works over a blank scene. |
+
+The [RC19 release checklist](release9.md) predates several of these capabilities. Reconcile it against the current implementation in RC47, including the model support already present in Worlds.
+
+### Design references
+
+- **Godot** — Use [scene composition](https://docs.godotengine.org/en/stable/tutorials/best_practices/scene_organization.html) and [export presets](https://docs.godotengine.org/en/stable/tutorials/export/exporting_projects.html) as references for reusable content and a short path from Play to publication.
+- **Unity** — Study [profiling on target devices](https://docs.unity3d.com/6000.0/Documentation/Manual/profiler-profiling-applications.html) and [incremental content updates](https://docs.unity3d.com/Packages/com.unity.addressables@1.21/manual/ContentUpdateWorkflow.html) for diagnosing a phone build and delivering patches.
+- **Unreal Engine** — Study [World Partition](https://dev.epicgames.com/documentation/en-us/unreal-engine/world-partition-in-unreal-engine), [Animation Blueprints](https://dev.epicgames.com/documentation/en-us/unreal-engine/animation-blueprints-in-unreal-engine) and [asset packaging](https://dev.epicgames.com/documentation/en-us/unreal-engine/packaging-your-project) for large-world collaboration, animation authoring and platform builds.
+
+## 9.0 · Production foundation
+
+Keep the stable release focused on the supported web runtime, current file formats and an independent SDK build. Studio's unified project and visual authoring tools follow in 10.
+
+| Release | Work | Evidence required to close |
+|---|---|---|
+| RC47 · Audit | Inventory exported APIs, formats, editor capabilities and experimental features. Update the release checklist. Select supported browsers, devices, backends and budgets. | A versioned support matrix links each claim to a reproducible check, an owner and any known limits. Record baseline runs for the flagship scenes. |
+| RC48 · Diagnostics | Expose CPU frame time, GPU timing where supported, draw calls, triangles, shader compilation, resource counts and memory where available. Add a downloadable session report. | A phone report identifies the actual backend, resolution, quality tier and build. A recorded slow frame can be traced to a subsystem. Unavailable counters are labeled. |
+| RC49 · Mobile reliability | Exercise first launch, rotation, safe areas, simultaneous controls, audio unlock, backgrounding, context or device loss and low-memory recovery. | TETHER draws before rotation. Curbside accepts camera taps while driving. Audio resumes correctly. Recovery restores play or offers a safe restart without corrupting saves. |
+| RC50 · Compatibility | Classify supported and experimental APIs. Define versioning, deprecation and migration rules. Preserve original projects before conversion. | A clean consumer builds under both supported TypeScript resolution modes. Previous save and project fixtures open, migrate and round-trip. Unsupported future versions fail safely. |
+| RC51 · Regression tests | Add deterministic visual checks and Studio workflows to CI, including model streaming, archive recovery, Director playback and touch editing. | Deliberately blanking the 3D canvas fails the check even with a visible HUD. Device loss is reported separately. Repeated streaming runs release resources. |
+| RC52 · Independent publishing | Build a small game from a clean directory using installed public exports. Package assets, offline cache, version metadata and an update path. | Publish to a fresh URL. Complete a session, reopen offline, upgrade with a saved game and roll back safely. Rebuild from a clean checkout without engine source paths. |
+
+### Hardware and release checks
+
+Start with iPhone 15 Pro in Safari and Chrome, a midrange Android phone, an integrated-graphics laptop and a gaming laptop. Record exact hardware, OS, browser and selected renderer. Exercise WebGPU and WebGL 2 where available. Keep software-rendered CI results separate from device measurements.
+
+1. Measure cold load, first visible 3D frame, first accepted input and warm reload.
+2. Run a reproducible route for at least 15 minutes. Record median and p95 frame time, long stalls, quality changes and memory trends. Repeat after the device warms up.
+3. Rotate during loading and play, interrupt audio, background and resume, then simulate renderer loss where supported. Verify the game state and visible scene.
+4. Cross world boundaries repeatedly, reload a checkpoint and restart. Compare resource counts at the same location after each lap.
+5. Archive the commit, device report, screenshots, failures and reproduction steps with the release review.
+
+Initial frame-time targets are **33.3 ms at 30 FPS** and **16.7 ms at 60 FPS**. RC47 should establish acceptable percentile thresholds, startup time and memory budgets from hardware measurements. These targets have yet to be verified.
+
+### 9.0 stable decision
+
+- [ ] Supported public APIs have runnable examples, compatibility tests and documented limitations.
+- [ ] The hardware matrix passes its agreed budgets and recovery checks. Missing runs remain visible.
+- [ ] Existing worlds, campaigns, scores and game saves survive supported upgrades.
+- [ ] CI catches rendering, input, editor and packaging regressions.
+- [ ] An external project builds, runs independently and passes the update and rollback exercise.
+- [ ] Release notes identify known issues, experimental features and migration instructions.
+
+Keep the original Curbside available until the Fresnel edition passes its own profile migration, offline update and rollback tests on physical devices. Pilot Studio-based editing in one district before converting the remaining maps.
+
+## 10 · Creator
+
+A creator should be able to select a car, change its handling, attach a mission trigger, edit the music cue and test the result without an AI prompt. Studio should use one project across desktop panels and mobile drawers, with a scene tree, viewport, inspector, asset browser, console, timeline and profiler.
+
+### Proposed project layout
+
+```text
+MyGame/
+├── project.fresnel
+├── Assets/
+│   ├── Models/
+│   ├── Textures/
+│   ├── Materials/
+│   ├── Audio/
+│   └── Animations/
+├── Scenes/
+├── Worlds/
+├── Prefabs/
+├── Scripts/
+├── Characters/
+├── Missions/
+├── Cinematics/
+├── Music/
+├── UI/
+└── Settings/
+```
+
+The manifest records schema version, engine compatibility, entry scene, dependencies and build profiles. Use stable IDs across renames and moves. Keep authored data readable and diffable, with generated caches outside source control. Browser storage and portable files should preserve the same references. Support undo, crash recovery, conflict detection and migration from the existing editors.
+
+| Version | Capability | Creator acceptance test |
+|---|---|---|
+| 10.0 | Unified projects, inspector, asset browser, shared undo and Play | Import existing work, reopen on a second device and resolve every reference. |
+| 10.1 | Components, lifecycle events, nested scenes, prefab variants and overrides | Edit a shared vehicle prefab while keeping a police variant's equipment and paint. |
+| 10.2 | Fresnel Graph, typed events, variables, conditions, loops, timers, reusable functions, TypeScript extensions and breakpoints | Build a witnessed-offense rule, inspect severity, dispatch police and step through the search cooldown. |
+| 10.3 | Blender Bridge, dependency tracking, incremental reimport, collision and LOD generation, texture compression | Change a car in Blender. Preserve its wheel pivots, suspension points, damage parts, materials and game settings on reimport. |
+| 10.4 | Common physics interface, bodies, joints, continuous collision, layers, casts, buoyancy, character controllers and debug views | Compare a mature backend such as Rapier with existing simulation on vehicle, DMS and breakable-object tests before selecting a backend. |
+| 10.5 | Skeletal clips, state machines, blend trees, root motion, retargeting, IK, animation events and DMS recovery | Walk to a car, reach its handle, enter, exit, stumble and regain balance without snapping. |
+| 10.6 | Navigation across tiles, obstacle avoidance, perception, behavior trees, cover, traffic and crowds | Inspect an officer's target, route and decision, then evade pursuit across a tile boundary. |
+| 10.7 | Responsive UI designer, data binding, animation, localization, accessibility, touch and gamepad navigation | Build a HUD and settings menu. Preview portrait, landscape and safe areas. Flag overlapping touch targets. |
+| 10.8 | Shared actors, story branches, mission state, cameras, cinematics, spatial audio, mixer and adaptive music | Continue from a cutscene into play and restore actors, objectives and score state from a checkpoint. |
+| 10.9 | Studio export presets, CLI builds, extension SDK, templates and developer guides | Publish the same game from Studio and CI. Install a separately maintained extension through the documented API. |
+
+### Independent game test · Storm Rescue
+
+Build a five-to-ten-minute coastal rescue game in a separate repository. Start with the independent SDK build from RC52. Replace hand-authored setup with Studio tools as each 10.x milestone lands.
+
+1. Start from an empty project and import a Blender rescue vehicle or boat.
+2. Create an island spanning multiple tiles, a storm and an NPC needing help.
+3. Author an opening shot, dialogue choice, rescue objective and adaptive score.
+4. Cross a tile boundary, save, quit and resume. Finish the mission through both branches.
+5. Export a standalone web build, install it offline, publish a content update and preserve the checkpoint.
+6. Give another creator the project and guide. Have them change the objective, vehicle settings and soundtrack without editing engine code or using an AI prompt.
+
+Use only documented package exports and project assets. Record any dependency on engine internals, repository examples or game-specific hosts as a gap with a reproducible case. The game stays small enough to repeat the entire exercise on every release.
+
+## 11 · Visual fidelity and simulation
+
+Use repeatable scenes and side-by-side captures to judge quality, frame cost and memory. Continue shipping targeted improvements during 9 and 10.
+
+| Area | Work |
+|---|---|
+| Lighting and materials | Dynamic shadows, light baking, probes, stable indirect light, reflection fallbacks, visual PBR graphs and decals. |
+| Terrain and vegetation | Layer painting, triplanar materials, erosion, foliage tools, wind response and seasonal variation. |
+| Water and weather | Shorelines, wakes, underwater views, cloud shadows, temporal reconstruction, wetness, flooding and snow. |
+| Buildings and vehicles | Modular interiors, breakable assemblies, suspension, deformation and authored damage states. |
+| Characters | Skin, clothing, hair, facial animation, motion matching, procedural aiming and physical recovery. |
+| Effects and cameras | Visual particle authoring, cinematic rigs, exposure, lens controls and camera collision. |
+| Scale | Occlusion culling, hierarchical LOD, batching, streaming budgets and shader warm-up. |
+
+### Proposed quality profiles
+
+| Feature | Mobile Lite | Mobile High | Desktop | Ultra |
+|---|---|---|---|---|
+| Target FPS | 30 | 60 | 60 | 60+ |
+| Shadows | Simplified | Dynamic | Cascaded | High resolution |
+| Reflections | Probes | Hybrid | Screen space + probes | Enhanced |
+| Clouds | Lightweight | Temporal | Volumetric | Higher sample count |
+| Vegetation | Sparse | Moderate | Dense | Very dense |
+| Lighting | Mostly baked | Hybrid | Dynamic | Enhanced indirect light |
+| Geometry | Aggressive LOD | Balanced | Detailed | Maximum detail |
+
+The same project should scale automatically while preserving gameplay, visibility of objectives and collision behavior. Let users override the selected profile. Verify each tier on hardware before advertising a performance target.
+
+## 12 · Platform and ecosystem
+
+- **Multiplayer** — Extend TETHER trials into replicated components, prediction, reconciliation, lag compensation, reconnects, dedicated builds, matchmaking, load tests and server monitoring.
+- **Team workflows** — Support scene and entity diffs, merge tools, shared asset libraries, versioned packages and optional collaboration.
+- **Distribution** — Ship incremental content updates, rollback tools and crash diagnostics. Evaluate packaged desktop and native mobile targets against maintenance cost and measured demand.
+- **Extensions** — Publish plugin lifecycle rules, compatible versions, example importers, templates and an installation workflow. Verify a third-party plugin through an engine upgrade.
+- **Learning** — Maintain a searchable API reference, runnable examples, starter projects and a complete blank-project-to-release tutorial.
+
+## Execution and evidence
+
+| Project | What to verify repeatedly |
+|---|---|
+| [Curbside](curbside.md) | Wet-street driving, police pursuit, vehicle damage, NPCs, missions and mobile controls. |
+| [TETHER](tether.md) | First-frame visibility, combat, animation, traversal and multiplayer behavior under latency. |
+| [Fresnel Bay](bay.md) | Weather, streamed scenery, water, physical characters and rendering scalability. |
+| Storm Rescue | Independent creation, portability, publishing, content updates and documentation quality. |
+
+Suggested initial allocation of engineering effort is 30% Studio and creation tools, 20% architecture and reliability, 15% animation, physics and AI, 15% rendering, 10% flagship integration and 10% documentation, SDK and publishing. Review the split after RC49 using measured failures and creator feedback.
+
+For each milestone, record the owner, commit, test commands, device results, playable proof, known gaps and rollback instructions. Keep release changes under one owner while contributors work on separate branches. Close a milestone when someone else can reproduce its acceptance test.

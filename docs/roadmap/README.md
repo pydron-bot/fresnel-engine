@@ -1,5 +1,7 @@
 # Fresnel 9.0 RC46 developer guide
 
+[Production plan · RC47 through Fresnel 12](production-plan.md)
+
 [9.0 RC46 · motion and effects](curbside.md)
 
 [9.0 RC45 · streets](curbside.md)
