@@ -24,6 +24,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { convertToTexture, sRGBTransferEOTF, sRGBTransferOETF } from 'three/tsl';
+import { holdCanvas } from '../core/holdCanvas';
 import { bindViewportResize, computeSafePixelRatio, detectDevice, type QualityTier } from '../../core/quality';
 import { cappedPixelRatio, GpuBudgetGovernor, type GpuBudgetGovernorOptions } from '../../core/gpuGovernor';
 import { DEFAULTS, PRESETS, type Settings } from '../core/features';
@@ -1145,10 +1146,12 @@ export class GamePipeline {
     const own = Object.prototype.hasOwnProperty.call(r, '_renderObjectDirect');
     const previous = r._renderObjectDirect;
     r._renderObjectDirect = record;
+    const showAgain = holdCanvas(this.renderer);
     try {
       this.advanceNodeFrame();
       this.renderInternal(0);
     } finally {
+      showAgain();
       if (own) r._renderObjectDirect = previous;
       else delete r._renderObjectDirect;
     }

@@ -13,6 +13,7 @@ import { mkdirSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { launchGpuBrowser } from './headless-gpu.mjs';
+import { checkScene, watchScene } from './scene-check.mjs';
 
 const args = Object.fromEntries(
   process.argv.slice(2).map((a) => {
@@ -24,6 +25,7 @@ const backendArg = args.backend ?? 'both';
 const backends = backendArg === 'both' ? ['webgpu', 'webgl'] : [backendArg];
 const seconds = Number(args.seconds ?? 10);
 const shots = args.shots;
+const blank = args.blank === 'true';
 const explicitPort = args.port !== undefined;
 const requestedPort = Number(args.port ?? 4199);
 if (!Number.isInteger(requestedPort) || requestedPort < 1 || requestedPort > 65535) {
@@ -266,6 +268,7 @@ for (const backend of backends) {
     page.on('response', (r) => {
       if (r.status() >= 400 && !new URL(r.url()).pathname.endsWith('/favicon.ico')) errors.push(`http ${r.status()}: ${r.url()}`);
     });
+    await watchScene(page);
     const q = [pg.query, backend === 'webgl' ? 'backend=webgl' : ''].filter(Boolean).join('&');
     const url = `http://localhost:${port}/${pg.path}${q ? `?${q}` : ''}`;
     const t0 = Date.now();
@@ -296,6 +299,13 @@ for (const backend of backends) {
       if (pg.after) await pg.after(page, vp, errors);
       const info = await page.evaluate(() => (globalThis.__fresnel ? globalThis.__fresnel.stats?.() : null)).catch(() => null);
       if (shots) await page.screenshot({ path: `${shots}/${pg.name}-${backend}.png`, timeout: 240_000 });
+      // `--blank` puts the scene out, HUD and loop left running, to see this very check fail.
+      if (blank) await page.addStyleTag({ content: 'canvas{filter:brightness(0)!important}' });
+      const scene = await checkScene(page);
+      if (scene.state === 'lost') errors.push(`renderer lost: ${scene.why}`);
+      if (scene.state === 'blank') errors.push(`blank scene: ${scene.colours} colours, spread ${scene.spread.toFixed(1)}`);
+      if (scene.state === 'none' && pg.vulkan) errors.push('no 3D canvas on the page');
+      if (scene.state === 'drawn') console.log(`     scene: ${scene.colours} colours, spread ${scene.spread.toFixed(1)}`);
       const status = errors.length ? 'FAIL' : 'ok  ';
       console.log(`${status} [${backend}] ${pg.name} (${((Date.now() - t0) / 1000).toFixed(1)}s)${info ? ` ${JSON.stringify(info)}` : ''}`);
     } catch (e) {

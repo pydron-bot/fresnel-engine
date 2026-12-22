@@ -89,6 +89,9 @@ jobs:
         run: npm run test:showcase
       - name: GPU environment (headless WebGPU/WebGL backends)
         run: node scripts/gpu-info.mjs
+      - if: matrix.backend == 'webgl' && matrix.shard_idx == 1
+        name: The blank-scene check itself
+        run: npm run test:scene
       - run: npm run test:smoke -- --backend=${{ matrix.backend }} --shard=${{ matrix.shard_idx }}/2 --seconds=6 --viewport=640x360 --shots=smoke-shots
       - if: always()
         uses: actions/upload-artifact@v4

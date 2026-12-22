@@ -1,12 +1,12 @@
 # Fresnel Engine production plan
 
-**Proposal · December 21, 2026 · Baseline [9.0.0 RC46](../../CHANGELOG.md) at `d44b4c7`**
+**Proposed December 21, 2026 · revised December 22 after the RC48 audit · Baseline [9.0.0 RC47](../../CHANGELOG.md)**
 
 Fresnel should let someone create, play, debug and publish a 3D game in a browser, then open it on a phone and keep working. The first release decision is narrower. Can developers ship and maintain a web game on a documented set of devices using the public engine package?
 
 | Horizon | Outcome | Deciding test |
 |---|---|---|
-| 9.0 RC47–52 | Reliable web runtime and supported SDK | An independent project ships, updates and rolls back on physical devices. |
+| 9.0 RC48–54 | Reliable web runtime and supported SDK | An independent project ships, updates and rolls back on physical devices. |
 | 10 · Creator | One Studio project for the entire game | A creator builds and publishes Storm Rescue without editing engine internals. |
 | 11 · Visual fidelity and simulation | Scalable environments, characters and effects | The same authored scene meets its budgets across quality tiers. |
 | 12 · Platform and ecosystem | Teams, extensions and distribution | An external team maintains a game and a plugin across engine upgrades. |
@@ -15,7 +15,7 @@ These versions describe a proposed sequence. Confirm scope and supported platfor
 
 ## Starting point
 
-Fresnel already has both WebGPU and WebGL 2 rendering, fixed-step simulation, streamed terrain, weather, vehicles, physical character reactions, procedural sound and two substantial games. RC40–46 added Studio Home and improved buildings, lighting, cars, character rigs, streets, cameras and effects. The next investment is connecting those systems so another developer can use them independently.
+Fresnel already has both WebGPU and WebGL 2 rendering, fixed-step simulation, streamed terrain, weather, vehicles, physical character reactions, procedural and recorded sound and two substantial games. RC40–47 added Studio Home and improved buildings, lighting, cars, character rigs, streets, cameras, effects, sound and emergency driving. The next investment is connecting those systems so another developer can use them independently.
 
 | Existing capability | Gap to close |
 |---|---|
@@ -27,7 +27,18 @@ Fresnel already has both WebGPU and WebGL 2 rendering, fixed-step simulation, st
 | [TETHER Quick](tether-quick.md) exercises authoritative multiplayer. | Add reusable replication, reconnection, latency handling and operational tools. |
 | Automated browser checks exercise both renderers. | Measure sustained play on real hardware and catch failures where the HUD works over a blank scene. |
 
-The [RC19 release checklist](release9.md) predates several of these capabilities. Reconcile it against the current implementation in RC47, including the model support already present in Worlds.
+The [RC19 release checklist](release9.md) predates several of these capabilities. The [support matrix](support.md) replaces it as the record of what is claimed and what checks it.
+
+### What the audit changed in this plan
+
+- **RC47 was already taken** by Curbside's recorded sound, so every milestone moves up by one.
+- **The blank-scene check came forward** from the regression release. Every later milestone leans on CI, and until now CI passed with nothing on the 3D canvas.
+- **The check paid for itself at once.** Its first full run found that every game went black for a moment when a graphics setting changed, on both renderers. Fixed in RC48.
+- **Regression tests are split in two.** CI ran 7 of the 35 test commands. The ones that already exist and only need a runner go first (RC50, with mobile reliability, whose fixes they protect). New visual comparisons follow (RC52).
+- **Rollback was a bug, not only a test.** `SaveStore` replaced a save from a newer version with a new game. It is fixed in RC48.
+- **Physical devices need a person.** The session report (RC49) turns that into one task: play, press Save session, send the file. Measurements start there, so budgets are agreed after RC49 and not in the audit.
+- **Chrome on an iPhone runs Safari's engine.** It is a layout check, not a second renderer. An Android phone is the second mobile target.
+- **Studio 10 is ordered by what depends on what.** Stable IDs and the manifest come first and alone. Visual scripting waits until the typed events it draws exist and Storm Rescue shows that creators need it.
 
 ### Design references
 
@@ -41,16 +52,17 @@ Keep the stable release focused on the supported web runtime, current file forma
 
 | Release | Work | Evidence required to close |
 |---|---|---|
-| RC47 · Audit | Inventory exported APIs, formats, editor capabilities and experimental features. Update the release checklist. Select supported browsers, devices, backends and budgets. | A versioned support matrix links each claim to a reproducible check, an owner and any known limits. Record baseline runs for the flagship scenes. |
-| RC48 · Diagnostics | Expose CPU frame time, GPU timing where supported, draw calls, triangles, shader compilation, resource counts and memory where available. Add a downloadable session report. | A phone report identifies the actual backend, resolution, quality tier and build. A recorded slow frame can be traced to a subsystem. Unavailable counters are labeled. |
-| RC49 · Mobile reliability | Exercise first launch, rotation, safe areas, simultaneous controls, audio unlock, backgrounding, context or device loss and low-memory recovery. | TETHER draws before rotation. Curbside accepts camera taps while driving. Audio resumes correctly. Recovery restores play or offers a safe restart without corrupting saves. |
-| RC50 · Compatibility | Classify supported and experimental APIs. Define versioning, deprecation and migration rules. Preserve original projects before conversion. | A clean consumer builds under both supported TypeScript resolution modes. Previous save and project fixtures open, migrate and round-trip. Unsupported future versions fail safely. |
-| RC51 · Regression tests | Add deterministic visual checks and Studio workflows to CI, including model streaming, archive recovery, Director playback and touch editing. | Deliberately blanking the 3D canvas fails the check even with a visible HUD. Device loss is reported separately. Repeated streaming runs release resources. |
-| RC52 · Independent publishing | Build a small game from a clean directory using installed public exports. Package assets, offline cache, version metadata and an update path. | Publish to a fresh URL. Complete a session, reopen offline, upgrade with a saved game and roll back safely. Rebuild from a clean checkout without engine source paths. |
+| RC48 · Audit · **done** | [Support matrix](support.md) of targets, renderers, entry points, file formats and checks. Blank-scene check in the browser smoke test. Saves survive a rollback. | Every row names a check that exists, which a unit test enforces. Blanking Curbside's canvas fails CI with the HUD still up, and a lost renderer is reported as that. |
+| RC49 · Diagnostics · **built in RC48, awaiting devices** | [Session report](support.md#measure-a-device) from the debug panel: frame and main-thread time by half minute, GPU time where offered, draw calls, triangles, texture and script memory, quality changes, long frames by cause, sessions cut short. | A phone report identifies the actual backend, resolution, quality tier and build. A recorded slow frame can be traced to a subsystem. Unavailable counters are labeled. |
+| RC50 · Mobile reliability | Exercise first launch, rotation, safe areas, simultaneous controls, audio unlock, backgrounding, context or device loss and low-memory recovery. Run the existing touch, sound, offline and Studio checks in CI. Give TETHER the renderer recovery Curbside has. | TETHER draws before rotation. Curbside accepts camera taps while driving. Audio resumes correctly. Recovery restores play or offers a safe restart without corrupting saves. |
+| RC51 · Compatibility | Classify supported and experimental APIs. Define versioning, deprecation and migration rules. Preserve original projects before conversion. Keep a fixture of every format version. | A clean consumer builds under both supported TypeScript resolution modes. Previous save and project fixtures open, migrate and round-trip. Unsupported future versions fail safely. |
+| RC52 · Visual regression | Compare fixed scenes against approved pictures. Cover model streaming, archive recovery, Director playback and touch editing. | A changed material or missing model fails with the two pictures side by side. Repeated streaming runs release resources. |
+| RC53 · Independent publishing | Build a small game from a clean directory using installed public exports. Package assets, offline cache, version metadata and an update path. | Publish to a fresh URL. Complete a session, reopen offline, upgrade with a saved game and roll back safely. Rebuild from a clean checkout without engine source paths. |
+| RC54 · Stable review | Agree budgets from the reports gathered since RC49. Close or publish every gap in the matrix. | The checklist below. |
 
 ### Hardware and release checks
 
-Start with iPhone 15 Pro in Safari and Chrome, a midrange Android phone, an integrated-graphics laptop and a gaming laptop. Record exact hardware, OS, browser and selected renderer. Exercise WebGPU and WebGL 2 where available. Keep software-rendered CI results separate from device measurements.
+Start with iPhone 15 Pro in Safari, a midrange Android phone in Chrome, an integrated-graphics laptop and a gaming laptop. Record exact hardware, OS, browser and selected renderer. Exercise WebGPU and WebGL 2 where available. Keep software-rendered CI results separate from device measurements.
 
 1. Measure cold load, first visible 3D frame, first accepted input and warm reload.
 2. Run a reproducible route for at least 15 minutes. Record median and p95 frame time, long stalls, quality changes and memory trends. Repeat after the device warms up.
@@ -58,7 +70,7 @@ Start with iPhone 15 Pro in Safari and Chrome, a midrange Android phone, an inte
 4. Cross world boundaries repeatedly, reload a checkpoint and restart. Compare resource counts at the same location after each lap.
 5. Archive the commit, device report, screenshots, failures and reproduction steps with the release review.
 
-Initial frame-time targets are **33.3 ms at 30 FPS** and **16.7 ms at 60 FPS**. RC47 should establish acceptable percentile thresholds, startup time and memory budgets from hardware measurements. These targets have yet to be verified.
+Initial frame-time targets are **33.3 ms at 30 FPS** and **16.7 ms at 60 FPS**. `npm run session -- report.json --fps=30 --minutes=15` judges a report by them: the 95th-percentile frame must fit, over the session and still in its last five minutes. Startup time and memory budgets follow from the first hardware reports. These targets have yet to be verified on any device.
 
 ### 9.0 stable decision
 
@@ -102,9 +114,9 @@ The manifest records schema version, engine compatibility, entry scene, dependen
 
 | Version | Capability | Creator acceptance test |
 |---|---|---|
-| 10.0 | Unified projects, inspector, asset browser, shared undo and Play | Import existing work, reopen on a second device and resolve every reference. |
-| 10.1 | Components, lifecycle events, nested scenes, prefab variants and overrides | Edit a shared vehicle prefab while keeping a police variant's equipment and paint. |
-| 10.2 | Fresnel Graph, typed events, variables, conditions, loops, timers, reusable functions, TypeScript extensions and breakpoints | Build a witnessed-offense rule, inspect severity, dispatch police and step through the search cooldown. |
+| 10.0 | Project manifest, stable IDs, references across editors, migration of existing work, crash recovery | Import existing work, reopen on a second device and resolve every reference. The six editors still open their own files. |
+| 10.1 | One shell over them: scene tree, inspector, asset browser, shared undo and Play | Move a car, change its handling, undo both and play, without leaving the page. |
+| 10.2 | Components, lifecycle and typed events, TypeScript behaviors, nested scenes, prefab variants and overrides | Edit a shared vehicle prefab while keeping a police variant's equipment and paint. |
 | 10.3 | Blender Bridge, dependency tracking, incremental reimport, collision and LOD generation, texture compression | Change a car in Blender. Preserve its wheel pivots, suspension points, damage parts, materials and game settings on reimport. |
 | 10.4 | Common physics interface, bodies, joints, continuous collision, layers, casts, buoyancy, character controllers and debug views | Compare a mature backend such as Rapier with existing simulation on vehicle, DMS and breakable-object tests before selecting a backend. |
 | 10.5 | Skeletal clips, state machines, blend trees, root motion, retargeting, IK, animation events and DMS recovery | Walk to a car, reach its handle, enter, exit, stumble and regain balance without snapping. |
@@ -112,10 +124,11 @@ The manifest records schema version, engine compatibility, entry scene, dependen
 | 10.7 | Responsive UI designer, data binding, animation, localization, accessibility, touch and gamepad navigation | Build a HUD and settings menu. Preview portrait, landscape and safe areas. Flag overlapping touch targets. |
 | 10.8 | Shared actors, story branches, mission state, cameras, cinematics, spatial audio, mixer and adaptive music | Continue from a cutscene into play and restore actors, objectives and score state from a checkpoint. |
 | 10.9 | Studio export presets, CLI builds, extension SDK, templates and developer guides | Publish the same game from Studio and CI. Install a separately maintained extension through the documented API. |
+| Later 10.x | Fresnel Graph over the same typed events: variables, conditions, loops, timers, reusable functions and breakpoints | Decided after Storm Rescue shows which rules creators can't write. Build a witnessed-offense rule, inspect severity, dispatch police and step through the search cooldown. |
 
 ### Independent game test · Storm Rescue
 
-Build a five-to-ten-minute coastal rescue game in a separate repository. Start with the independent SDK build from RC52. Replace hand-authored setup with Studio tools as each 10.x milestone lands.
+Build a five-to-ten-minute coastal rescue game in a separate repository. Start with the independent SDK build from RC53. Replace hand-authored setup with Studio tools as each 10.x milestone lands.
 
 1. Start from an empty project and import a Blender rescue vehicle or boat.
 2. Create an island spanning multiple tiles, a storm and an NPC needing help.
@@ -171,6 +184,6 @@ The same project should scale automatically while preserving gameplay, visibilit
 | [Fresnel Bay](bay.md) | Weather, streamed scenery, water, physical characters and rendering scalability. |
 | Storm Rescue | Independent creation, portability, publishing, content updates and documentation quality. |
 
-Suggested initial allocation of engineering effort is 30% Studio and creation tools, 20% architecture and reliability, 15% animation, physics and AI, 15% rendering, 10% flagship integration and 10% documentation, SDK and publishing. Review the split after RC49 using measured failures and creator feedback.
+Suggested initial allocation of engineering effort is 30% Studio and creation tools, 20% architecture and reliability, 15% animation, physics and AI, 15% rendering, 10% flagship integration and 10% documentation, SDK and publishing. Review the split after RC50 using measured failures and creator feedback.
 
 For each milestone, record the owner, commit, test commands, device results, playable proof, known gaps and rollback instructions. Keep release changes under one owner while contributors work on separate branches. Close a milestone when someone else can reproduce its acceptance test.

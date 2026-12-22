@@ -10,7 +10,9 @@
  */
 import { describeHitch, summarizeFrames, type HitchRecord } from '../core/frameStats';
 import type { PerfProbe } from '../webgpu/core/perfProbe';
-import { copyText, downloadText } from './shareText';
+import { SessionRecorder } from '../core/sessionReport';
+import type { GpuTimer } from '../webgpu/core/timing';
+import { copyText, downloadText, shareFile } from './shareText';
 
 /**
  * What the diagnostics read from a renderer facade: the engine's
@@ -33,7 +35,10 @@ export interface DiagnosticsPipeline {
    * Frame instrumentation (`GamePipeline.perf`): when present, frame stats come from the raw frame intervals (not the
    * game's smoothed average) and the report shows hitches and pipeline compiles since start and after warm-up.
    */
-  readonly perf?: Pick<PerfProbe, 'totals' | 'sinceWarm' | 'warm' | 'hitches' | 'intervals'>;
+  readonly perf?: Pick<PerfProbe, 'totals' | 'sinceWarm' | 'warm' | 'hitches' | 'intervals'> &
+    Partial<Pick<PerfProbe, 'onFrame' | 'onHitch' | 'lastJsMs' | 'warmAtMs' | 'textureMemory'>>;
+  readonly backendName?: string;
+  readonly gpuTimer?: Pick<GpuTimer, 'enabled' | 'supported' | 'total'> | null;
 }
 
 export type DebugLogLevel = 'error' | 'warn' | 'info';
@@ -141,8 +146,10 @@ function queryGpuInfo(renderer: DiagnosticsPipeline['renderer']): { vendor: stri
       | { isWebGLBackend?: boolean; gl?: WebGL2RenderingContext; device?: { limits?: { maxTextureDimension2D?: number } } | null }
       | undefined;
     if (backend && !backend.isWebGLBackend) {
-      // WebGPU: the adapter string is only available asynchronously (`adapter.info`); report the backend and limits.
-      return { vendor: 'WebGPU', renderer: 'WebGPU', maxTex: backend.device?.limits?.maxTextureDimension2D ?? 0, maxAniso: 16 };
+      // WebGPU: the device names its adapter where the browser allows it.
+      const a = (backend.device as { adapterInfo?: { vendor?: string; architecture?: string; device?: string; description?: string } } | null)?.adapterInfo;
+      const name = a ? a.description || [a.vendor, a.architecture, a.device].filter(Boolean).join(' ') : '';
+      return { vendor: a?.vendor || 'WebGPU', renderer: name ? `WebGPU · ${name}` : 'WebGPU', maxTex: backend.device?.limits?.maxTextureDimension2D ?? 0, maxAniso: 16 };
     }
     const gl = (backend?.gl ?? renderer.getContext?.()) as WebGL2RenderingContext;
     const dbg = gl.getExtension('WEBGL_debug_renderer_info');
@@ -180,6 +187,8 @@ function formatArgs(args: unknown[]): string {
 
 export class DebugDiagnostics {
   readonly entries: DebugLogEntry[] = [];
+  /** The whole session, from the first frame on, for `Save session` (null without a full `pipeline.perf`). */
+  readonly session: SessionRecorder | null;
   private readonly maxEntries: number;
   private readonly frameSamples: number[] = [];
   private readonly gpuInfo: { vendor: string; renderer: string; maxTex: number; maxAniso: number };
@@ -199,6 +208,8 @@ export class DebugDiagnostics {
   constructor(private readonly opts: DebugDiagnosticsOptions) {
     this.maxEntries = opts.maxEntries ?? 80;
     this.gpuInfo = queryGpuInfo(opts.pipeline.renderer);
+    this.session = SessionRecorder.start(opts.appName, opts.version, opts.pipeline, this.gpuInfo);
+    if (this.session) this.cleanups.push(() => this.session?.dispose());
 
     this.installHooks();
 
@@ -212,6 +223,7 @@ export class DebugDiagnostics {
           <div class="fe-dbg-actions">
             <button type="button" class="fe-dbg-btn primary" data-act="copy">📋 Copy Report</button>
             <button type="button" class="fe-dbg-btn" data-act="dl">💾 Save .txt</button>
+            ${this.session ? '<button type="button" class="fe-dbg-btn" data-act="session">📈 Save session</button>' : ''}
             <button type="button" class="fe-dbg-btn" data-act="clear">🗑️ Clear</button>
             <button type="button" class="fe-dbg-btn" data-act="close">✕</button>
           </div>
@@ -230,6 +242,7 @@ export class DebugDiagnostics {
 
       panel.querySelector('[data-act="copy"]')?.addEventListener('click', () => void this.copyReport());
       panel.querySelector('[data-act="dl"]')?.addEventListener('click', () => this.downloadReport());
+      panel.querySelector('[data-act="session"]')?.addEventListener('click', () => this.saveSession());
       panel.querySelector('[data-act="clear"]')?.addEventListener('click', () => this.clear());
       panel.querySelector('[data-act="close"]')?.addEventListener('click', () => this.setOpen(false));
 
@@ -268,7 +281,10 @@ export class DebugDiagnostics {
     };
     this.entries.push(entry);
     if (this.entries.length > this.maxEntries) this.entries.shift();
-    if (level === 'error') this._errorCount++;
+    if (level === 'error') {
+      this._errorCount++;
+      this.session?.event('error', `${source}: ${message}`);
+    }
     else if (level === 'warn') this._warnCount++;
     this.logsDirty = true;
     this.opts.onErrorCountChange?.(this._errorCount, this._warnCount);
@@ -381,6 +397,11 @@ export class DebugDiagnostics {
 
   downloadReport(): void {
     downloadText(`fresnel-debug-${Date.now()}.txt`, this.buildReport());
+  }
+
+  /** Save the session as JSON: `node scripts/session-report.mjs <file>` reads it. */
+  saveSession(): void {
+    if (this.session) void shareFile(`fresnel-session-${Date.now()}.json`, JSON.stringify(this.session.report(), null, 1), 'application/json');
   }
 
   private perfGridHtml(): string {

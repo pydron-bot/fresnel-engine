@@ -1,4 +1,9 @@
-# Curbside 0.99.9 · Recorded sound, and emergency vehicles that keep to the road
+# Curbside 0.99.10 · Audit, blank-scene check and session reports
+
+- **Rolling back keeps your progress.** An older version that finds a newer save now sets it aside instead of starting over it, and the newer version picks it up again when it returns.
+- **No black flash when a graphics setting changes.** The last picture stays up while the new one is prepared.
+- **Session report.** With `?fresneldev=1`, the Debug panel saves the whole session as a file: frame times by half minute, what each long frame waited for, quality changes, memory where the browser gives it, and a session the phone cut short.
+- The debug panel lets go of the page when you travel to another map, and names the graphics chip on WebGPU where the browser allows it.
 
 - **Recorded sound.** Guns, explosions, crashes, glass, horns, doors, skids, footsteps, water, fire and the helicopter are now recordings, with several takes of the common ones, panned to where they happen and duller with distance.
 - **Engines.** The car you drive plays recorded engine layers that follow its revs and load; vans, buses, trucks and the fire engine have a diesel of their own. The nearest traffic can be heard passing.

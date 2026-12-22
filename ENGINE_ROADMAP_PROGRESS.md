@@ -4,6 +4,10 @@ Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.m
 
 [Current status of all 14 projects](docs/roadmap/release9.md#roadmap-status-by-project) · [Compiled API examples](tests/docs/release9.ts) · [Qualification steps](docs/roadmap/release9.md#reproduce-the-release-checks)
 
+## Audit, blank-scene check and session reports · 9.0.0-rc.48 · Curbside 0.99.10
+
+The [production plan](docs/roadmap/production-plan.md) is in, revised after an audit recorded in the [support matrix](docs/roadmap/support.md). CI now fails on a blank 3D scene, saves survive a rollback, and a play session on a device can be saved and judged. No device has been measured yet.
+
 ## Recorded sound, and emergency vehicles that keep to the road · 9.0.0-rc.47 · Curbside 0.99.9
 
 Curbside has recorded sound and voices through the engine's new `SoundKit`, emergency and service vehicles that answer calls by road, and a rebuilt fire engine.

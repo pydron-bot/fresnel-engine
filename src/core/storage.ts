@@ -7,6 +7,9 @@
  *    so a corrupted or hand-edited save degrades per-field instead of crashing the game.
  *  - Schema upgrades: pass `migrate(oldData, oldVersion)` to carry saves across version bumps;
  *    without it (or if it returns null) an old-version save resets to defaults as before.
+ *  - A save this build can't use as it is (another version's, or damaged) is copied to `<key>.v<version>` or
+ *    `<key>.corrupt` before anything is written over it, and a version's own copy is picked up again when that version
+ *    returns. So a rollback, and the update after it, costs nobody their progress.
  *  - Write failures (quota, private mode) are reported via `lastError` / the `save()` result
  *    instead of being swallowed.
  */
@@ -64,6 +67,8 @@ export class SaveStore<T extends Record<string, unknown>> {
   private readonly store: StorageLike;
   private readonly migrate?: SaveStoreOptions<T>['migrate'];
   private cached: T;
+  /** What is in storage that this build didn't write and mustn't destroy: kept under `name` before the next write. */
+  private displaced: { name: string; raw: string } | null = null;
   /** The last storage write/read error, or null. */
   lastError: unknown = null;
 
@@ -92,16 +97,27 @@ export class SaveStore<T extends Record<string, unknown>> {
   /** Re-read from storage (e.g. after another tab wrote) and return a copy of the data. */
   load(): T {
     let next: T = clone(this.defaults);
+    this.displaced = null;
     try {
       const raw = this.store.getItem(this.key);
       if (raw) {
+        // Until it proves to be this version's.
+        this.displaced = { name: `${this.key}.corrupt`, raw };
         const parsed = JSON.parse(raw) as { v?: unknown; data?: unknown };
         const data = parsed && typeof parsed.data === 'object' && parsed.data !== null && !Array.isArray(parsed.data)
           ? (parsed.data as Record<string, unknown>)
           : null;
         if (data) {
+          if (typeof parsed.v === 'number') this.displaced = { name: `${this.key}.v${parsed.v}`, raw };
+          const own = parsed.v === this.version ? null : this.ownCopy();
           if (parsed.v === this.version) {
+            this.displaced = null;
             next = this.sanitize(data);
+          } else if (own) {
+            next = this.sanitize(own);
+            this.cached = next;
+            this.write();
+            if (this.persisted) this.store.removeItem(`${this.key}.v${this.version}`);
           } else if (this.migrate && typeof parsed.v === 'number') {
             const migrated = this.migrate(clone(data), parsed.v);
             if (migrated) {
@@ -147,8 +163,25 @@ export class SaveStore<T extends Record<string, unknown>> {
     return clone(this.cached);
   }
 
+  /** This version's save, set aside while another version was in use. */
+  private ownCopy(): Record<string, unknown> | null {
+    const raw = this.store.getItem(`${this.key}.v${this.version}`);
+    if (!raw) return null;
+    try {
+      const { v, data } = JSON.parse(raw) as { v?: unknown; data?: unknown };
+      return v === this.version && data && typeof data === 'object' && !Array.isArray(data) ? (data as Record<string, unknown>) : null;
+    } catch {
+      return null;
+    }
+  }
+
   private write(): void {
     try {
+      if (this.displaced) {
+        // If there's no room to keep it, this throws and the original stays where it is.
+        this.store.setItem(this.displaced.name, this.displaced.raw);
+        this.displaced = null;
+      }
       this.store.setItem(this.key, JSON.stringify({ v: this.version, data: this.cached }));
       this.lastError = null;
     } catch (e) {

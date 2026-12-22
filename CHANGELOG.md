@@ -1,5 +1,15 @@
 # Changelog
 
+## 9.0.0-rc.48
+
+### Curbside: Audit, blank-scene check and session reports
+
+- The [production plan](docs/roadmap/production-plan.md) through Fresnel 12, revised after an audit, and a [support matrix](docs/roadmap/support.md) of what is claimed, what checks it and what nobody has measured. A unit test keeps the matrix to checks that exist.
+- `SessionRecorder` (`src/core/sessionReport.ts`): a play session as a file, from `DebugDiagnostics` (**Save session**). `npm run session -- report.json --fps=30 --minutes=15` reads one and fails when the frame rate wasn't held to the end.
+- `SaveStore` copies a save it can't use, from another version or damaged, before writing over it, and restores a version's own copy when that version returns. A save there is no room to copy is left alone.
+- The browser smoke test looks at the 3D canvas without the HUD and fails on a blank one (`scripts/scene-check.mjs`, checked by `npm run test:scene`). A lost renderer is reported separately. `--blank` puts the scene out to see it fail.
+- `GamePipeline` no longer clears the visible canvas while it recompiles for a changed setting or tier. The new check found it on its first full run: every game went black for that moment, on both renderers.
+
 ## 9.0.0-rc.47
 
 ### Curbside: Recorded sound, and emergency vehicles that keep to the road

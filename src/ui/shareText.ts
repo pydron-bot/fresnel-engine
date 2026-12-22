@@ -55,3 +55,25 @@ export function downloadText(filename: string, text: string, mime = 'text/plain;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+/**
+ * Hand over `text` as a file: the share sheet on a touch device that takes files (Save to Files, Mail …), where a
+ * download is easily lost, else {@link downloadText}.
+ */
+export async function shareFile(filename: string, text: string, mime: string): Promise<void> {
+  const nav = typeof navigator === 'undefined' ? null : navigator;
+  if (nav?.maxTouchPoints && typeof nav.canShare === 'function') {
+    // Not every share sheet takes JSON; a text file they all do.
+    for (const [name, type] of [[filename, mime], [`${filename}.txt`, 'text/plain']]) {
+      const files = [new File([text], name, { type })];
+      if (!nav.canShare({ files })) continue;
+      try {
+        await nav.share({ files });
+        return;
+      } catch (e) {
+        if ((e as Error)?.name === 'AbortError') return;
+      }
+    }
+  }
+  downloadText(filename, text, mime);
+}

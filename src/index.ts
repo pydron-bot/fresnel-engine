@@ -287,6 +287,15 @@ export {
   type DebugLogLevel,
 } from './ui/debugDiagnostics';
 export {
+  SessionRecorder,
+  SESSION_FORMAT,
+  type SessionReport,
+  type SessionSegment,
+  type SessionEvent,
+  type SessionSource,
+  type Reading,
+} from './core/sessionReport';
+export {
   BenchmarkRunner,
   computeBenchmarkStats,
   formatBenchmarkTable,

@@ -1,8 +1,10 @@
-# Fresnel 9.0 RC47 developer guide
+# Fresnel 9.0 RC48 developer guide
+
+[9.0 RC48 · Audit, blank-scene check and session reports](support.md)
 
 [9.0 RC47 · Recorded sound, and emergency vehicles that keep to the road](curbside.md)
 
-[Production plan · RC47 through Fresnel 12](production-plan.md)
+[Production plan · 9.0 through Fresnel 12](production-plan.md)
 
 [9.0 RC46 · motion and effects](curbside.md)
 
