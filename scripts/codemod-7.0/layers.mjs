@@ -28,6 +28,8 @@ export const KIT_FILES = {
     'world/cityMap.ts',
     'world/cityShading.ts',
     'world/facadeRooms.ts',
+    'world/kerbs.ts',
+    'world/streetWear.ts',
     'world/knockables.ts',
     'world/lampField.ts',
     'world/lampStreaks.ts',

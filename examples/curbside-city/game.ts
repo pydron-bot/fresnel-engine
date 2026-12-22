@@ -769,7 +769,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     ...mapPower.poles.map((p) => ({ kind: p.kind, x: p.x, z: p.z, heading: p.heading, scale: p.scale })),
     ...activeClutter.map((c) => ({ kind: c.kind, x: c.x, z: c.z, heading: c.heading, scale: c.scale, ...(c.tint !== undefined ? { tint: c.tint } : {}) })),
   ];
-  if (detail && !custom && currentMapId === 'city') cityBuildData.props = [...cityBuildData.props, ...boulevardPlants(cityBuildData.props)];
+  if (useCoachwork && !custom && currentMapId === 'city') cityBuildData.props = [...cityBuildData.props, ...boulevardPlants(cityBuildData.props)];
   if (!custom) cityBuildData.props = [...cityBuildData.props, ...plantedDistrict(currentMapId)];
   /**
    * 6.8.0: the City's buildings dressed as the original dresses them (`cityPlan.ts` → `cityNeon.ts`): its wall paint,

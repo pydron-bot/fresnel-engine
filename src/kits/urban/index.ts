@@ -180,6 +180,8 @@ export {
   type FacadeKind,
   type WallLayout,
 } from '../../world/facadeRooms';
+export { buildKerbGeometry, createKerbs, type KerbLine, type KerbOptions, type KerbPoint } from '../../world/kerbs';
+export { streetWear, type StreetWearInputs } from '../../world/streetWear';
 export { worldSkylight, WORLD_SKYLIGHT } from '../../world/skylight';
 export {
   UB_LAMP_H,

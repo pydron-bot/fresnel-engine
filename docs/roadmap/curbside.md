@@ -1,4 +1,10 @@
-# Curbside 0.99.6 · people
+# Curbside 0.99.7 · streets
+
+- Every street in town has raised kerb stones, with joints and tyre scuffs. They drop flush at crossings and driveways, curve round the corners, line the boulevards' medians, and are painted red beside fire hydrants.
+- Roads look used: stone chips up close, oil where cars wait, grime along the gutter, iron drain grates, and fallen leaves and paper against the kerb.
+- About twice as many cars are parked along the streets: 30 on phones and 54 on every other tier.
+- Puddles have soft edges and mirror the street: dark walls and lit shop windows at a distance, the sky underneath you. They were flat grey patches.
+- The palms and planters along the City's main avenue, once part of Street Detail only, are there for everyone.
 
 - Everyone in the city has a new body. Sleeves, trousers and shirts are whole garments that bend at the elbow, knee and waist, where people used to be made of separate stiff pieces.
 - People have real faces: a jaw, a nose, lips, eyes with whites and lids, and hair with a hairline. Hands have fingers and shoes have soles.

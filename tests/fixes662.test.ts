@@ -50,11 +50,11 @@ function cityGraph(): { graph: RoadGraph; spawn: { x: number; z: number } } {
 const inWorld = (t: TrafficSystem, parked: boolean) => t.agents.filter((a) => !a.away && !a.home && a.parked === parked).length;
 
 describe('tier switch resizes the load-sized pools (both ways)', () => {
-  it('Curbside sizes: phone 48 + 14 cars and 72 people, every other tier 96 + 26 and 120', () => {
+  it('Curbside sizes: phone 48 + 30 cars and 72 people, every other tier 96 + 54 and 120', () => {
     expect(loadSizesOf('phone')).toEqual(LOAD_SIZES.phone);
     for (const t of ['low', 'medium', 'high', 'ultra'] as const) expect(loadSizesOf(t)).toEqual(LOAD_SIZES.full);
-    expect(LOAD_SIZES.phone.moving + LOAD_SIZES.phone.parked).toBe(62);
-    expect(LOAD_SIZES.full.moving + LOAD_SIZES.full.parked).toBe(122);
+    expect(LOAD_SIZES.phone.moving + LOAD_SIZES.phone.parked).toBe(78);
+    expect(LOAD_SIZES.full.moving + LOAD_SIZES.full.parked).toBe(150);
   });
 
   it('traffic: High → Phone puts cars away, Phone → High brings them back, spread over the map', () => {
@@ -63,24 +63,24 @@ describe('tier switch resizes the load-sized pools (both ways)', () => {
     const player = new THREE.Vector3(spawn.x, 0, spawn.z);
     t.update(1 / 60, 0, player);
     expect(t.movingCapacity).toBe(96);
-    expect(t.parkedCapacity).toBe(26);
+    expect(t.parkedCapacity).toBe(54);
     const movingAtHigh = t.agents.filter((a) => !a.away && !a.parked).length;
 
-    t.setDensity(48, 14, spawn.x, spawn.z);
-    expect(t.density).toEqual({ moving: 48, parked: 14 });
-    expect(t.agents.filter((a) => !a.away).length).toBe(62 + t.agents.filter((a) => a.home).length);
-    expect(inWorld(t, true)).toBe(14);
+    t.setDensity(48, 30, spawn.x, spawn.z);
+    expect(t.density).toEqual({ moving: 48, parked: 30 });
+    expect(t.agents.filter((a) => !a.away).length).toBe(78 + t.agents.filter((a) => a.home).length);
+    expect(inWorld(t, true)).toBe(30);
     // Away cars are out of the world: far off, never simulated.
     for (const a of t.agents) if (a.away) expect(Math.abs(a.x)).toBeGreaterThan(1e5);
     for (let i = 0; i < 120; i++) t.update(1 / 60, i / 60, player);
-    expect(t.agents.filter((a) => !a.away).length).toBe(62);
+    expect(t.agents.filter((a) => !a.away).length).toBe(78);
     for (const a of t.agents) if (a.away) expect(a.x).toBe(1e6);
     // Every other slot: the kept cars span the whole pool, not its first half.
     const kept = t.agents.filter((a) => !a.away && a.id < 96).map((a) => a.id);
     expect(Math.max(...kept)).toBeGreaterThan(90);
 
-    t.setDensity(96, 26, spawn.x, spawn.z);
-    expect(t.agents.filter((a) => !a.away).length).toBe(122);
+    t.setDensity(96, 54, spawn.x, spawn.z);
+    expect(t.agents.filter((a) => !a.away).length).toBe(150);
     expect(t.agents.filter((a) => !a.away && !a.parked).length).toBe(movingAtHigh);
     // Brought back out of the way of the player (70–260 m), not at 1e6.
     for (const a of t.agents) expect(Math.abs(a.x)).toBeLessThan(1e5);

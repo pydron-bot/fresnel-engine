@@ -15,12 +15,12 @@ export const PHONE_PICKUP_DISTANCE = 60;
 /**
  * The load-sized pools (traffic, crowd, weather, blast effects) are built for the biggest tier and sized to the
  * current one (before 6.6.2 they were sized once, at load: High → Phone kept High's 122 cars). Phone: the sizes a
- * phone-tier load always had (48 + 14 cars, 72 people, about a third of the rain and snow, half the blast effects);
+ * phone-tier load always had (48 moving cars and 30 parked, 72 people, about a third of the rain and snow, half the blast effects);
  * every other tier: the full ones.
  */
 export const LOAD_SIZES = {
-  phone: { moving: 48, parked: 14, crowd: 72, weather: 0.32, fx: 0.5 },
-  full: { moving: 96, parked: 26, crowd: 120, weather: 1, fx: 1 },
+  phone: { moving: 48, parked: 30, crowd: 72, weather: 0.32, fx: 0.5 },
+  full: { moving: 96, parked: 54, crowd: 120, weather: 1, fx: 1 },
 } as const;
 
 /** The sizes for tier `t`. */

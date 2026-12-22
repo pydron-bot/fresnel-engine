@@ -10,7 +10,8 @@ import { addWorldLight, pixelGlyphRows, type CityMapFile } from '../../../src/ki
 import { FOREST_KINDS, UNDER_KINDS, dressMountainFoot, forestIsland, forestSolids, scatterForest, type ForestSolid } from './forest';
 import { bakeRelief } from './relief';
 import { graphFromMap } from './islandMap';
-import { buildDecks, buildPavingGeometry, pavingMaterials, type PavingZones } from './islandPaving';
+import { createKerbs } from '../../../src/kits/urban/index';
+import { buildDecks, buildPavingGeometry, pavingKerbs, pavingMaterials, type PavingZones } from './islandPaving';
 import { ruralRoad, type RoadGraph } from './roadGraph';
 import { buildCityZones } from './cityGround';
 import { parkFlowers } from './parkFlowers';
@@ -96,6 +97,14 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
   paving.renderOrder = 1;
   group.add(paving);
   disposables.push(geo, ...mats);
+  // Kerb stones over the paving, painted red where a hydrant must stay clear.
+  const hydrants = (map.props ?? []).filter((p) => p.kind === 'hydrant');
+  const noParking = (x: number, z: number) => hydrants.some((h) => Math.abs(h.x - x) < 4 && Math.abs(h.z - z) < 4);
+  const kerbs = createKerbs(pavingKerbs(graph, map.pads ?? [], city, noParking), {
+    paint: (x, z) => (noParking(x, z) ? 0xc2382f : null),
+  });
+  group.add(kerbs.group);
+  disposables.push(kerbs);
 
   // The island buildings (`islandBuildings.ts`): every unstyled lot's walls and roofs, the piers, the shop signs.
   const buildings = createIslandBuildings(map, country || map.surfaces.some((s) => ['woods', 'meadow', 'gravel', 'dirt', 'mountain', 'gorge'].includes(s.kind)));

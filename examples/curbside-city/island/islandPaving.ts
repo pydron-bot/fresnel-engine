@@ -34,11 +34,14 @@ import {
   lampGlints,
   sirenWash,
   streetLight,
+  streetWear,
   worldLight,
+  type KerbLine,
+  type KerbPoint,
 } from '../../../src/kits/urban/index';
 import { fx } from '../../../src/webgpu/core/shaderfx';
 import { laneOf, ruralRoad, type Pose, type RoadGraph, type RoadKind } from './roadGraph';
-import { CROSSWALK_HALF, crosswalkS, stopLineBack } from './crosswalks';
+import { CITY_CROSSWALK_HALF, CROSSWALK_HALF, crosswalkS, stopLineBack } from './crosswalks';
 import { armOf, junctionArms, kerbIn, outerCorner, roundPoint, walkFrom, type Arm } from './junctionShape';
 import { islandGrass } from './grassTsl';
 import { islandEnv, srgb, ubBand, ubCloudShade, ubFbm, ubHash, ubLine, ubMist, ubMistColour, ubNoise, type N } from './ubTsl';
@@ -349,6 +352,125 @@ export function buildPavingGeometry(g: RoadGraph, pads: readonly PavingPad[], ci
     b.idx.push(v0, v2, v1, v0, v3, v2);
   }
   return b;
+}
+
+/**
+ * The map's kerbs, for the engine's kerb stones (`createKerbs`): both sides of every street in town, round the City's
+ * corners and along the boulevards' medians, flush at crossings and driveways, broken where another road runs over.
+ */
+export function pavingKerbs(g: RoadGraph, pads: readonly PavingPad[], city: boolean, painted: (x: number, z: number) => boolean = () => false): KerbLine[] {
+  const lines: KerbLine[] = [];
+  const P: Pose = { x: 0, z: 0, tx: 0, tz: 1 };
+  const CELL = 16;
+  const roads = new Map<string, number[]>();
+  g.edges.forEach((E, e) => {
+    if (E.deck) return;
+    for (let s = 0; s <= E.length; s += 2) {
+      g.centre(e, s, P);
+      const key = Math.floor(P.x / CELL) + ',' + Math.floor(P.z / CELL);
+      const list = roads.get(key);
+      if (list) list.push(P.x, P.z, e);
+      else roads.set(key, [P.x, P.z, e]);
+    }
+  });
+  const onRoad = (x: number, z: number, own: number): boolean => {
+    const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL);
+    for (let i = cx - 1; i <= cx + 1; i++) {
+      for (let j = cz - 1; j <= cz + 1; j++) {
+        const list = roads.get(i + ',' + j);
+        if (!list) continue;
+        for (let k = 0; k < list.length; k += 3) {
+          if (list[k + 2] === own) continue;
+          const reach = g.edges[list[k + 2]].width / 2 - 0.15;
+          if ((list[k] - x) ** 2 + (list[k + 1] - z) ** 2 < reach * reach) return true;
+        }
+      }
+    }
+    return false;
+  };
+  const drives = pads.map((p) => ({ x: p.x, z: p.z, s: Math.sin(p.rot), c: Math.cos(p.rot), w: p.w / 2, d: p.d / 2 }));
+  const atDrive = (x: number, z: number): number => {
+    let drop = 0;
+    for (const p of drives) {
+      const dx = x - p.x, dz = z - p.z;
+      const out = Math.max(Math.abs(p.c * dx - p.s * dz) - p.w, Math.abs(p.s * dx + p.c * dz) - p.d);
+      drop = Math.max(drop, Math.min(1, 1 - (out - 0.2) / 0.7));
+    }
+    return drop;
+  };
+  const half = city ? CITY_CROSSWALK_HALF : CROSSWALK_HALF;
+
+  for (let e = 0; e < g.edges.length; e++) {
+    const E = g.edges[e];
+    if (E.deck || E.kind === 'causeway' || ruralRoad(E.kind)) continue;
+    const armA = city ? armOf(g, e, E.a) : null;
+    const armB = city ? armOf(g, e, E.b) : null;
+    const crossings = [crosswalkS(g, e, E.a), crosswalkS(g, e, E.b)].filter((s) => s > 0);
+    const lay = (side: 1 | -1, offset: number, inward: boolean, s0: number, s1: number, taperA: boolean, taperB: boolean) => {
+      let points: KerbPoint[] = [];
+      // The heading and paint where the last kept point was laid.
+      let hx = 0, hz = 0, paint = false;
+      const flush = () => {
+        if (points.length > 1) lines.push({ points, side: (inward ? -side : side) as 1 | -1 });
+        points = [];
+      };
+      const n = Math.max(1, Math.round((s1 - s0) / 0.5));
+      for (let i = 0; i <= n; i++) {
+        const s = s0 + ((s1 - s0) * i) / n;
+        g.centre(e, s, P);
+        const x = P.x - P.tz * offset * side, z = P.z + P.tx * offset * side;
+        if (onRoad(x, z, e)) {
+          flush();
+          continue;
+        }
+        let drop = atDrive(x, z);
+        for (const c of crossings) drop = Math.max(drop, Math.min(1, 1 - (Math.abs(s - c) - half) / 0.8));
+        if (taperA) drop = Math.max(drop, 1 - (s - s0) / 0.8);
+        if (taperB) drop = Math.max(drop, 1 - (s1 - s) / 0.8);
+        drop = Math.max(0, drop);
+        // A point only where the height, the heading or the paint turns.
+        const red = painted(x, z);
+        const last = points.length;
+        const bent = P.tx * hx + P.tz * hz < 0.9985 || red !== paint;
+        if (last > 1 && !bent && points[last - 1].drop === drop && points[last - 2].drop === drop) points[last - 1] = { x, z, drop };
+        else {
+          points.push({ x, z, drop });
+          if (bent) {
+            hx = P.tx;
+            hz = P.tz;
+            paint = red;
+          }
+        }
+      }
+      flush();
+    };
+    if (E.length < 3) continue;
+    for (const side of [-1, 1] as const) {
+      const s0 = armA ? walkFrom(armA, side > 0 ? 'right' : 'left') : Math.max(0, g.nodes[E.a].radius - 1);
+      const s1 = E.length - (armB ? walkFrom(armB, side > 0 ? 'left' : 'right') : Math.max(0, g.nodes[E.b].radius - 1));
+      if (s1 - s0 > 1) lay(side, E.width / 2, false, s0, s1, !armA, !armB);
+      if (E.median > 0.1 && E.oneway === 0 && s1 - s0 > 4) lay(side, E.median / 2, true, s0 + 1, s1 - 1, true, true);
+    }
+  }
+  if (!city) return lines;
+  const q = { x: 0, z: 0 };
+  junctionArms(g).forEach((arms, n) => {
+    if (!arms || g.nodes[n].edges.some((e) => g.edges[e].kind === 'causeway')) return;
+    for (const a of arms) {
+      const c = a.right;
+      if (!c || c.r <= 0) continue;
+      const points: KerbPoint[] = [];
+      for (let k = 0; k <= ROUND_STEPS; k++) {
+        roundPoint(c, k / ROUND_STEPS, q);
+        points.push({ x: q.x, z: q.z, drop: Math.max(0, atDrive(q.x, q.z)) });
+      }
+      const o = outerCorner(c, SIDEWALK_W, { x: 0, z: 0 });
+      const m = points[ROUND_STEPS / 2], f = points[0], l = points[ROUND_STEPS];
+      const right = -(l.z - f.z) * (o.x - m.x) + (l.x - f.x) * (o.z - m.z);
+      lines.push({ points, side: right > 0 ? 1 : -1 });
+    }
+  });
+  return lines;
 }
 
 /** A city junction: the box, the asphalt out to each corner's round, the sidewalk round it (`cityJunction`). */
@@ -921,6 +1043,7 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
     } else {
       c = asphalt(w, a, b, true, incoming, laneB, px, seg).toVar();
     }
+    c.assign(streetWear(c, { at: w, along: v, kerb: hw.sub(abs(b)), lane: abs(b).sub(laneB), seed: seg, pixel: px }));
     const white = srgb(0.86, 0.85, 0.8);
     const yellow = srgb(0.88, 0.66, 0.16);
     const edgeIn = hw.sub(0.4).toVar();
@@ -1132,6 +1255,10 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
           c.mulAssign(float(1)
             .sub(float(1).sub(smoothstep(0.08, 0.16, abs(inLane.sub(0.27)))).mul(0.06))
             .sub(float(1).sub(smoothstep(0.08, 0.16, abs(inLane.sub(0.73)))).mul(0.06)));
+          // Streets in town, not the causeways' decks or the country's highways.
+          If(flags.lessThan(7.5).and(causeway.lessThan(0.5)), () => {
+            c.assign(streetWear(c, { at: w, along: v, kerb: hw.sub(au), lane: inLane.sub(0.5).mul(laneW), seed: hw, pixel: wpx }));
+          });
           const paint = ubLine(au.sub(hw.sub(0.45)), 0.08, aa).toVar();
           const inkC = white.toVar();
           const medianDone = float(0).toVar();
@@ -1266,6 +1393,10 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
           c.mulAssign(float(1)
             .sub(float(1).sub(smoothstep(0.08, 0.16, abs(inLane.sub(0.27)))).mul(0.06))
             .sub(float(1).sub(smoothstep(0.08, 0.16, abs(inLane.sub(0.73)))).mul(0.06)));
+          // Streets in town, not the causeways' decks or the country's highways.
+          If(flags.lessThan(7.5).and(causeway.lessThan(0.5)), () => {
+            c.assign(streetWear(c, { at: w, along: v, kerb: hw.sub(au), lane: inLane.sub(0.5).mul(laneW), seed: hw, pixel: wpx }));
+          });
           const paint = ubLine(au.sub(hw.sub(0.45)), 0.08, aa).toVar();
           const inkC = white.toVar();
           const medianDone = float(0).toVar();

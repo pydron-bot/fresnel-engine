@@ -1,5 +1,15 @@
 # Changelog
 
+## 9.0.0-rc.45
+
+### Curbside: streets
+
+The new street parts are in the engine's urban kit, so any map can use them, and maps made in Fresnel Studio get them from their roads.
+
+- `createKerbs(lines, options)` lays kerb stones along any lines, merged per square of the map for culling. A point's `drop` lowers the stone, and `paint` colours it. `buildKerbGeometry` is the same without a material.
+- `streetWear(colour, inputs)` paints a road's wear into its own shader: aggregate, oil, gutter grime, litter and drain grates. No extra draws or textures.
+- `puddleOverlayNode` mirrors a street of walls, lit windows and sky, and its puddles have a softer shoreline. Its arguments are the same. `evalPuddleMaskCpu` follows the new shoreline.
+
 ## 9.0.0-rc.44
 
 ### Curbside: people

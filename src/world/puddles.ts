@@ -76,7 +76,7 @@ export function puddleFbmCpu(px: number, pz: number): number {
 export function evalPuddleMaskCpu(wx: number, wz: number, wetness: number, gutter = 1): number {
   if (wetness <= 0) return 0;
   const fbm = puddleFbmCpu(wx * 0.35 + 20, wz * 0.35 + 20);
-  return ss(0.74 - 0.12 * wetness, 0.82 - 0.12 * wetness, fbm) * wetness * gutter;
+  return ss(0.7 - 0.12 * wetness, 0.84 - 0.12 * wetness, fbm) * wetness * gutter;
 }
 
 /** Evaluate 1:1 Lagarde rain ripple ring intensity & normal slope at `(wx, wz, time, rain)`. */
@@ -165,14 +165,20 @@ const puddleRippleFn = Fn(([w, cell, h0, h7, h3, h11, time, rain]: [any, any, an
   ],
 });
 
-const puddleSpecFn = Fn(([ripSlope, viewDir, sunDir, skyTint, lampColor, night, rippleRing, puddle]: [any, any, any, any, any, any, any, any]) => {
+const puddleSpecFn = Fn(([ripSlope, viewDir, sunDir, skyTint, lampColor, night, rippleRing, puddle, street]: [any, any, any, any, any, any, any, any, any]) => {
   const pN = normalize(vec3(ripSlope.x, 1.0, ripSlope.y)).toVar();
   const pv = normalize(viewDir).toVar();
   const pFres = float(0.04).add(pow(float(1.0).sub(clamp(dot(pN, pv), 0.0, 1.0)), 4.0).mul(0.96)).toVar();
   const pHalf = normalize(pv.add(normalize(sunDir)));
   const pSunSpec = pow(max(dot(pN, pHalf), 0.0), 72.0).mul(float(1.0).sub(night)).mul(max(sunDir.y, 0.0));
-  const dayTerm = skyTint.mul(float(0.04).add(pFres.mul(0.22))).mul(float(1.0).sub(night));
-  const nightTerm = vec3(0.10, 0.13, 0.20).mul(float(0.08).add(pFres.mul(0.28))).add(lampColor.mul(pFres.mul(0.05))).mul(night);
+  // `street`: the share of open sky the puddle mirrors here, and the lit windows in the walls below it.
+  const wall = float(1.0).sub(street.x);
+  const dayTerm = mix(skyTint.mul(vec3(0.24, 0.27, 0.34)), skyTint, street.x).mul(float(0.05).add(pFres.mul(0.42))).mul(float(1.0).sub(night));
+  const glow = mix(lampColor, vec3(0.95, 0.35, 0.75), street.z).mul(street.y).mul(wall);
+  const nightTerm = mix(vec3(0.05, 0.05, 0.10), vec3(0.10, 0.13, 0.22), street.x)
+    .mul(float(0.08).add(pFres.mul(0.3)))
+    .add(glow.mul(pFres.mul(0.5).add(0.03)))
+    .mul(night);
   const sunTerm = vec3(1.0, 0.95, 0.85).mul(pSunSpec.mul(0.45));
   const rippleGlow = rippleRing.mul(
     skyTint.mul(0.08).mul(float(1.0).sub(night))
@@ -191,6 +197,7 @@ const puddleSpecFn = Fn(([ripSlope, viewDir, sunDir, skyTint, lampColor, night, 
     { name: 'night', type: 'float' },
     { name: 'rippleRing', type: 'float' },
     { name: 'puddle', type: 'float' },
+    { name: 'street', type: 'vec3' },
   ],
 });
 
@@ -220,8 +227,8 @@ export function puddleOverlayNode(worldPosXZ: any, viewDir: any, baseColor: any,
     noise2(p).mul(0.6).add(noise2(p.mul(2.13).add(17.0)).mul(0.28)).add(noise2(p.mul(4.37).add(41.0)).mul(0.12)));
 
   const puddle = smoothstep(
-    float(0.74).sub(u.uWetness.mul(0.12)),
-    float(0.82).sub(u.uWetness.mul(0.12)),
+    float(0.7).sub(u.uWetness.mul(0.12)),
+    float(0.84).sub(u.uWetness.mul(0.12)),
     fbm2(vec2(worldPosXZ).mul(0.35).add(20.0)),
   ).mul(u.uWetness).mul(gutterNode).toVar();
 
@@ -231,7 +238,21 @@ export function puddleOverlayNode(worldPosXZ: any, viewDir: any, baseColor: any,
     const w = vec2(worldPosXZ).toVar();
     const cell = floor(w.div(0.9)).toVar();
     const rip = puddleRippleFn(w, cell, hash2(cell), hash2(cell.add(7.0)), hash2(cell.add(3.0)), hash2(cell.add(11.0)), u.uTime, u.uRain).toVar();
-    return puddleSpecFn(rip.xy, vec3(viewDir), vec3(u.uSunDir), vec3(u.uSkyTint), vec3(u.uLampColor), float(u.uNight), rip.z, puddle);
+    // What stands across the street, without drawing it again: follow the mirrored view 14 m out and read how high it
+    // lands. Low is façade with its lit windows, over about 14 m is sky; the ripples' slope breaks both up.
+    const pv = normalize(vec3(viewDir)).toVar();
+    const flat = max(length(pv.xz), 0.05);
+    const out = pv.xz.negate().div(flat).add(rip.xy.mul(1.5)).toVar();
+    const high = pv.y.div(flat).mul(14.0).add(rip.x.add(rip.y).mul(6.0)).toVar();
+    const hit = w.add(out.mul(14.0));
+    const side = hit.x.mul(0.31).add(hit.y.mul(0.31)).toVar();
+    const lit = fbm2(vec2(side, high.mul(0.22).add(9.0))).toVar();
+    const street = vec3(
+      smoothstep(9.0, 19.0, high.add(lit.mul(4.0))),
+      smoothstep(0.46, 0.68, lit).add(float(1.0).sub(smoothstep(1.5, 5.0, high)).mul(0.28)),
+      smoothstep(0.55, 0.7, fbm2(vec2(side.mul(0.4).add(3.0), 5.0))),
+    );
+    return puddleSpecFn(rip.xy, vec3(viewDir), vec3(u.uSunDir), vec3(u.uSkyTint), vec3(u.uLampColor), float(u.uNight), rip.z, puddle, street);
   })();
 
   return { color: darkened, emissive, puddle };
