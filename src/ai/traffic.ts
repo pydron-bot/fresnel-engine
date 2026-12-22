@@ -1059,6 +1059,8 @@ export class TrafficSystem {
     this.headLightMesh.visible = false;
     this.tailLightMesh.visible = false;
 
+    // One for every model: what differs from car to car comes from its attributes. (One each: a shader build each.)
+    const mat = this.createArchetypeMaterial(decalsTex);
     for (const [arch, agentIndices] of buckets) {
       const baseGeo = geometries.get(arch)!;
       const geo = baseGeo.clone();
@@ -1081,7 +1083,6 @@ export class TrafficSystem {
       const wheelRadius = baseGeo.userData.wheelRadius ?? 0;
       const wheelAngles = new Float32Array(count);
 
-      const mat = this.createArchetypeMaterial(decalsTex);
       const mesh = new THREE.InstancedMesh(geo, mat, count);
       mesh.castShadow = this.castShadowsEnabled;
       mesh.receiveShadow = true;
@@ -1100,7 +1101,7 @@ export class TrafficSystem {
   }
 
   /**
-   * One node material per archetype batch: paint from the per-instance colour (+ decal atlas), per-part
+   * The node material of the archetype batches: paint from the per-instance colour (+ decal atlas), per-part
    * roughness / metalness, head/tail/brake/siren emission and front-wheel steering from per-instance attributes.
    */
   private createArchetypeMaterial(decalsTex: THREE.Texture | null): CarPartMaterial {

@@ -4,6 +4,10 @@ Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.m
 
 [Current status of all 14 projects](docs/roadmap/release9.md#roadmap-status-by-project) · [Compiled API examples](tests/docs/release9.ts) · [Qualification steps](docs/roadmap/release9.md#reproduce-the-release-checks)
 
+## Half the shader building while loading · 9.0.0-rc.50 · Curbside 0.99.12
+
+An iPhone loaded RC49 in 11.3 s and 22.5 s (RC48: 77.5 s, once), about half of it building shaders. Instanced meshes now share those builds. The first part of RC50; the rest of mobile reliability is still to come, and so is a report on this version.
+
 ## Loading steps in the session report, and less to compile · 9.0.0-rc.49 · Curbside 0.99.11
 
 First device report: an iPhone in Chrome (WebGPU, `phone` tier) held 57–60 FPS for 3.6 minutes with no frame over 250 ms, and took 77.5 s to load, about 70 s of it preparing shaders. The report now carries the loading steps, and there is less to compile. The 15-minute run and the new loading time are still to come.

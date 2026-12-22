@@ -47,7 +47,17 @@ let installed = false;
 
 const BUFFER_TYPES = new Set(['buffer', 'storageBuffer', 'indirectStorageBuffer']);
 /** Marks the attributes made storage here (and their clones: the motion vectors' copy). */
-const STABLE = '__stableStorage';
+export const STABLE = '__stableStorage';
+
+/** Read an instanced mesh's matrices from a storage buffer (3. above). Before its first build. */
+export function stabilizeInstances(o: THREE.Object3D | null): void {
+  const mesh = o as THREE.InstancedMesh | null;
+  const m = mesh?.isInstancedMesh ? (mesh.instanceMatrix as THREE.InstancedBufferAttribute & Record<string, unknown>) : null;
+  if (m && m.isInstancedBufferAttribute && m.isStorageInstancedBufferAttribute !== true) {
+    m.isStorageInstancedBufferAttribute = true;
+    m[STABLE] = true;
+  }
+}
 
 /** Install the patches (idempotent). Returns false where three's internals weren't found (nothing patched). */
 export function installStableShaderCode(): boolean {
@@ -84,14 +94,7 @@ export function installStableShaderCode(): boolean {
   };
 
   // 3. An instanced mesh's matrices as a storage buffer (no count in the code), set before its first build.
-  const storageMatrices = (b: BuilderLike): void => {
-    const o = b.object as THREE.InstancedMesh | null;
-    const m = o?.isInstancedMesh ? (o.instanceMatrix as THREE.InstancedBufferAttribute & Record<string, unknown>) : null;
-    if (m && m.isInstancedBufferAttribute && m.isStorageInstancedBufferAttribute !== true) {
-      m.isStorageInstancedBufferAttribute = true;
-      m[STABLE] = true;
-    }
-  };
+  const storageMatrices = (b: BuilderLike): void => stabilizeInstances(b.object);
   const build = proto.build;
   proto.build = function (...args) {
     storageMatrices(this);

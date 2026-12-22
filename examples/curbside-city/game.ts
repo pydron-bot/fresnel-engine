@@ -9197,6 +9197,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           timer.add('  prewarm: GPU finishing them', r.gpuWaitMs);
           timer.note('pipelines', r.pipelines);
           timer.note('shared', r.shared);
+          timer.note('builds reused', r.reusedBuilds);
           timer.note('compiled while building', r.compiledDuringBuild);
           timer.note('tier', pipeline.tier);
           timer.note('backend', pipeline.isWebGPU ? 'webgpu' : 'webgl');

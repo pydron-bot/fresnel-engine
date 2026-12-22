@@ -1,4 +1,6 @@
-# Fresnel 9.0 RC49 developer guide
+# Fresnel 9.0 RC50 developer guide
+
+[9.0 RC50 · Half the shader building while loading](curbside.md)
 
 [9.0 RC49 · Loading steps in the session report, and less to compile](curbside.md)
 

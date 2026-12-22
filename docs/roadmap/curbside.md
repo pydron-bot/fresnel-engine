@@ -1,5 +1,6 @@
-# Curbside 0.99.11 · Loading steps in the session report, and less to compile
+# Curbside 0.99.12 · Half the shader building while loading
 
+- **Faster loading.** Cars, props and street furniture of the same kind share the work of preparing their shaders, which was the longest part of loading on an iPhone.
 - **Less to do while loading.** The game compiles 20 fewer shaders on a phone, building shadows no longer work out every window, and the moon is drawn up faster. How much sooner a phone starts is still to be measured.
 - **Session report.** It now lists each step of loading, so a slow start can be traced.
 - **Offline edition.** A downloaded update starts the next time you open the game.

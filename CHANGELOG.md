@@ -1,5 +1,15 @@
 # Changelog
 
+## 9.0.0-rc.50
+
+### Curbside: Half the shader building while loading
+
+- Two reports from an iPhone on RC49 gave 11.3 s and 22.5 s to load, and showed where: 6.5 s and 11.2 s of it building shaders on the main thread, next to nothing waiting for them to compile.
+- Instanced meshes that draw one material alike share one shader build (`instanceTwins.ts`, WebGPU). three gives each a build of its own, for the same code. A mesh gets the first one's result with its own matrices and colours in it; one that holds more of its mesh (motion vectors, `range()`) is built as before.
+- `TrafficSystem`: one paint material for every car model, instead of an identical one each.
+- Curbside's phone tier reuses 175 builds. Building takes about half as long in the software renderer (13.8 s to 6.9 s); phones are still to be measured.
+- `?instanceTwins=0` turns the reuse off, and `=check` builds both ways and compares them; `npm run probe:load -- --query=instanceTwins=check` prints the result. The session report counts the builds reused.
+
 ## 9.0.0-rc.49
 
 ### Curbside: Loading steps in the session report, and less to compile

@@ -27,6 +27,7 @@ import { convertToTexture, sRGBTransferEOTF, sRGBTransferOETF } from 'three/tsl'
 import { holdCanvas } from '../core/holdCanvas';
 import { installShadowCuts } from '../core/shadowCut';
 import { sharePipelines } from '../core/sharedPipelines';
+import { shareInstanceBuilds, twinDifferences } from '../core/instanceTwins';
 import { bindViewportResize, computeSafePixelRatio, detectDevice, type QualityTier } from '../../core/quality';
 import { cappedPixelRatio, GpuBudgetGovernor, type GpuBudgetGovernorOptions } from '../../core/gpuGovernor';
 import { DEFAULTS, PRESETS, type Settings } from '../core/features';
@@ -82,6 +83,8 @@ export interface PrewarmResult {
   gpuWaitMs: number;
   /** Pipelines asked for again and not compiled again. */
   shared: number;
+  /** Shader builds saved because another instanced mesh with the same material had one (`instanceTwins.ts`). */
+  reusedBuilds: number;
   /** Pipelines that were ready by the time the shaders were built. */
   compiledDuringBuild: number;
 }
@@ -476,11 +479,18 @@ export class GamePipeline {
 
   private releasing: Promise<void> | null = null;
   private readonly sharedPipelines: () => number;
+  private readonly reusedBuilds: () => number;
 
   private constructor(info: GpuRendererInfo, scene: THREE.Scene, camera: THREE.PerspectiveCamera, opts: GamePipelineOptions, onFatal: (m: string) => void) {
     this.info = info;
     this.renderer = info.renderer;
     this.sharedPipelines = sharePipelines(info.renderer);
+    // `?instanceTwins=0`: every instanced mesh built by three; `=check`: also compared with what would be reused.
+    const twins = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('instanceTwins') : null;
+    this.reusedBuilds = twins === '0' ? () => 0 : shareInstanceBuilds(info.renderer, twins === 'check' ? (ours, built, mesh) => {
+      const differences = twinDifferences(ours, built);
+      console.log(`[instanceTwins] ${differences.length ? 'DIFFERENT' : 'same'} ${mesh.name || mesh.type}: ${differences.join('; ')}`);
+    } : undefined);
     installShadowCuts(info.renderer);
     this.perf = PerfProbe.attach(info.renderer);
     this.instanceCuller = new InstanceCuller(info.renderer);
@@ -907,7 +917,7 @@ export class GamePipeline {
      */
     settleFrames?: number;
   } = {}): Promise<PrewarmResult> {
-    if (this.disposed) return { ms: 0, pipelines: 0, postRebuilds: 0, buildMs: 0, compileWaitMs: 0, drawMs: 0, gpuWaitMs: 0, shared: 0, compiledDuringBuild: 0 };
+    if (this.disposed) return { ms: 0, pipelines: 0, postRebuilds: 0, buildMs: 0, compileWaitMs: 0, drawMs: 0, gpuWaitMs: 0, shared: 0, reusedBuilds: 0, compiledDuringBuild: 0 };
     // Explicit prewarm supersedes any automatic background apply transition.
     this.applyGen++;
     this.setApplyingUi(false);
@@ -928,6 +938,7 @@ export class GamePipeline {
       let compileWaitMs = 0;
       let compiledDuringBuild = 0;
       const sharedBefore = this.sharedPipelines();
+      const reusedBefore = this.reusedBuilds();
       if (opts.parallel !== false) {
         const batches = Math.max(1, Math.round(opts.batches ?? 6));
         const sliceMs = Math.max(1, opts.sliceMs ?? RECORD_SLICE_MS);
@@ -1006,6 +1017,7 @@ export class GamePipeline {
         drawMs,
         gpuWaitMs,
         shared: this.sharedPipelines() - sharedBefore,
+        reusedBuilds: this.reusedBuilds() - reusedBefore,
         compiledDuringBuild,
       };
     } finally {
