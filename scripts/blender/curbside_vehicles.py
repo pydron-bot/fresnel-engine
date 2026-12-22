@@ -660,6 +660,88 @@ def instrument_ride(model, trim):
             trim.box('trim', .23*s, .563, .93, .033, .259, .049)
 
 
+def fire_engine(parts, trim):
+    """Pump panel, roller-shutter lockers, hose bed, a stowed ladder and rear chevrons."""
+    for name in list(parts):
+        if name.startswith(('locker', 'ladder', 'bumper')):
+            bpy.data.objects.remove(parts.pop(name), do_unlink=True)
+
+    def flank(mat, s, x, y0, y1, z0, z1):
+        trim.face(mat, [(s*x, y0, z0), (s*x, y1, z0), (s*x, y1, z1), (s*x, y0, z1)], (s, 0, 0))
+
+    # The body is carried up to the cab's height round an open hose bed.
+    for s in (-1, 1):
+        trim.box('paint', s*1.03, 2.255, -1.36, .44, .45, 6.48)
+        flank('plate', s, 1.254, 2.36, 2.43, -4.58, 1.86)
+        trim.box('steel', s*1.03, 2.5, -1.36, .47, .04, 6.5)
+    trim.box('paint', 0, 2.255, 1.78, 1.62, .45, .2)
+    trim.face('grille', [(-.81, 2.05, -4.58), (.81, 2.05, -4.58), (.81, 2.05, 1.68), (-.81, 2.05, 1.68)], (0, 1, 0))
+    # Flaked hose, folded in rows.
+    for i, mat in enumerate(('plate', 'oak', 'plate')):
+        trim.box(mat, (i-1)*.52, 2.16, -1.9, .4, .22, 4.6)
+
+    # Lockers: a framed roller shutter each, its slats lapped, with a pull bar. The two over the axles stop short.
+    bays = ((-.98, .62, .66), (-2.62, -1.1, 1.24), (-4.46, -2.74, 1.24))
+    for s in (-1, 1):
+        for z0, z1, low in bays:
+            flank('trim', s, 1.254, low, 2.3, z0, z1)
+            slats = 7 if low < 1 else 5
+            h = (2.24-low-.06)/slats
+            for i in range(slats):
+                y = low+.06+i*h
+                trim.face('steel', [(s*1.258, y+h, z0+.05), (s*1.258, y+h, z1-.05), (s*1.282, y+.02, z1-.05), (s*1.282, y+.02, z0+.05)], (s, .2, 0))
+            trim.box('rim', s*1.29, low+.12, (z0+z1)/2, .03, .045, (z1-z0)*.5)
+        # Pump panel behind the cab: gauges over capped outlets.
+        flank('slate', s, 1.256, .66, 2.3, .7, 1.8)
+        flank('rim', s, 1.26, 1.72, 2.2, .78, 1.72)
+        for z, y, d in ((.98, 1.96, .13), (1.25, 1.96, .13), (1.52, 1.96, .13)):
+            for mat, k, x in (('trim', d, 1.264), ('dial', d*.74, 1.268)):
+                trim.face(mat, [(s*x, y+k*math.sin(a*math.pi/3), z+k*math.cos(a*math.pi/3)) for a in range(6)], (s, 0, 0))
+        for z, y, mat in ((.98, 1.42, 'red'), (1.52, 1.42, 'siren_blue'), (1.25, .98, 'plate')):
+            k = .13 if y > 1 else .19
+            ring = [(y+k*math.sin(a*math.pi/3), z+k*math.cos(a*math.pi/3)) for a in range(6)]
+            trim.face(mat, [(s*1.36, a, b) for a, b in ring], (s, 0, 0))
+            for (a, b), (c, d) in zip(ring, ring[1:]+ring[:1]):
+                trim.face('rim', [(s*1.256, a, b), (s*1.256, c, d), (s*1.36, c, d), (s*1.36, a, b)], (0, (a+c)/2-y, (b+d)/2-z))
+        # Running board, and a grab rail up the back of the cab door.
+        trim.box('steel', s*1.17, .47, .42, .26, .05, 2.8)
+        trim.box('rim', s*1.3, 1.5, 2.1, .035, .95, .04)
+        # Rear corner beacons.
+        trim.box('siren_red' if s < 0 else 'siren_blue', s*1.06, 2.58, -4.4, .28, .13, .24)
+
+    # Ladder on a turntable at the back, its head resting on a cradle behind the cab.
+    trim.box('slate', 0, 2.37, -3.75, .74, .3, .8)
+    trim.box('steel', 0, 2.5, 1.5, 1.2, .07, .1)
+    for s in (-1, 1):
+        trim.box('rim', s*.42, 2.56, -1.25, .07, .06, 6.3)
+        trim.box('rim', s*.42, 2.84, -1.25, .05, .05, 6.3)
+        for i in range(12):
+            a, b = -4.3+i*.51, -4.3+(i+1)*.51
+            lo, hi = (2.58, 2.83) if i % 2 else (2.83, 2.58)
+            x = s*.43
+            trim.face('steel', [(x, lo, a), (x, hi, b), (x, hi, b+.06), (x, lo, a+.06)], (s, 0, 0))
+    for i in range(12):
+        z = -4.2+i*.53
+        trim.face('rim', [(-.4, 2.6, z), (.4, 2.6, z), (.4, 2.6, z+.07), (-.4, 2.6, z+.07)], (0, 1, 0))
+    # Water cannon over the pump.
+    trim.box('slate', .66, 2.62, 1.2, .16, .2, .16)
+    trim.box('red', .66, 2.77, 1.38, .13, .13, .62)
+
+    # A deep polished bumper with a winch slot, and a light bar's plinth.
+    trim.box('rim', 0, .56, 4.66, 2.56, .3, .2)
+    trim.badge('grille', 0, .56, 4.762, .72, .13, 1)
+    for s in (-1, 1):
+        trim.badge('siren_red' if s < 0 else 'siren_blue', s*.82, 1.2, 4.612, .2, .1, 1)
+        trim.badge('plate', s*.96, .56, 4.762, .46, .09, 1)
+    trim.box('trim', 0, 2.63, 3.3, 1.7, .05, .34)
+    # Back: a shutter between the chevrons, and the step.
+    trim.badge('trim', 0, 1.62, -4.61, .78, 1.02, -1)
+    for i in range(6):
+        y = 1.14+i*.16
+        trim.face('steel', [(-.35, y+.16, -4.614), (.35, y+.16, -4.614), (.35, y+.015, -4.636), (-.35, y+.015, -4.636)], (0, .2, -1))
+    trim.box('steel', 0, .5, -4.66, 2.3, .06, .16)
+
+
 def coach_special(group):
     model = group.name
     group.location = (0, 0, 0)
@@ -717,7 +799,7 @@ def coach_special(group):
                 trim.box('slate', s*.737, y, tail-.019, .112, .08, .049)
         if model == 'firetruck':
             for i in range(4):
-                trim.box('steel', s*.4, 1.204+i*.211, tail+.032, .495, .04, .061)
+                trim.box('rim', s*.82, 1.24+i*.25, tail-.04, .4, .04, .06)
         if model == 'garbage_truck':
             for z in (-2.693,-1.62,-.545,.532,1.61):
                 trim.box('trim', s*1.259, 2.113, z, .04, 2.097, .049)
@@ -732,6 +814,8 @@ def coach_special(group):
         trim.box('slate', 0, 1.036, -6.025, 1.345, .404, .066)
         for j in range(5):
             trim.badge('grille', 0, .891+j*.073, -6.061, 1.233, .032, -1)
+    if model == 'firetruck':
+        fire_engine(parts, trim)
     trim.mesh(model+'_coach', group)
 
 
