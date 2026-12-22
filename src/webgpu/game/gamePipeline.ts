@@ -348,6 +348,11 @@ export class GamePipeline {
   private dirty = true;
   private readonly dirtyReasons: string[] = [];
   private resizeRebuildAt = 0;
+  /**
+   * The governor asked for another resolution. It decides after a frame is drawn, and resizing a canvas wipes it: done
+   * there, the player saw an empty frame. So the next frame resizes, just before it draws.
+   */
+  private resizeDue = false;
   private phoneFraction = 1;
 
   /** Temporary scale after the phone DPR cap, independent of saved presets and UI dimensions. */
@@ -492,7 +497,7 @@ export class GamePipeline {
       enabled: opts.governor?.enabled ?? urlGov,
       targetMs: Number.isFinite(urlBudget) && urlBudget >= 4 ? urlBudget : opts.governor?.targetMs,
       onChange: (budget, level, reason) => {
-        this.resize();
+        this.resizeDue = true;
         opts.governor?.onChange?.(budget, level, reason);
       },
     });
@@ -1309,6 +1314,10 @@ export class GamePipeline {
   private lastTriangles = 0;
 
   private renderFrame(dt: number, sunDir?: THREE.Vector3, extra?: Partial<PostFrame>): void {
+    if (this.resizeDue && !this.inInternalRender) {
+      this.resizeDue = false;
+      this.resize(this.sizeW || undefined, this.sizeH || undefined);
+    }
     if (this.resizeRebuildAt > 0 && performanceNow() >= this.resizeRebuildAt) {
       this.resizeRebuildAt = 0;
       this.markDirty('resize');

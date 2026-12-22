@@ -112,6 +112,24 @@ describe('GamePipeline: a lost or broken GPU (6.14.1)', () => {
 });
 
 describe('per-tier drawing-buffer limits', () => {
+  it('applies the resolution the governor asks for before drawing, never after', () => {
+    const done: string[] = [];
+    const fake: any = Object.assign(Object.create(gpu.GamePipeline.prototype), {
+      resizeDue: true, settings: {}, sizeW: 840, sizeH: 390, dirty: false, frame: {}, overrides: { apply() {}, restore() {} },
+      instanceCuller: { begin() {}, end() {} }, inInternalRender: true,
+      resize: (w: number, h: number) => done.push(`resize ${w}×${h}`),
+      post: { update() {}, render: () => done.push('draw') },
+      governor: { enabled: true, budget: { ssrScale: 1, motionBlurScale: 1, lodBias: 1, distantShadingBias: 0 }, sample() { fake.resizeDue = true; done.push('decide'); } },
+    });
+    const frame = () => fake.renderFrame(1 / 60);
+    frame();
+    expect(done).toEqual(['draw']);
+    fake.inInternalRender = false;
+    frame();
+    frame();
+    expect(done.slice(1)).toEqual(['resize 840×390', 'draw', 'decide', 'resize 840×390', 'draw', 'decide']);
+  });
+
   it('rejects invalid caps before allocating a renderer', async () => {
     for (const phone of [NaN, Infinity, 0, -1]) {
       await expect(

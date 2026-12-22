@@ -10,6 +10,7 @@
 - The sky's moon map bakes about eight times faster, to the same bytes.
 - `GamePipeline.prewarm` also returns `drawMs`, `gpuWaitMs`, `shared` and `compiledDuringBuild`. `compileWaitMs` no longer includes the wait for the GPU after the first frames, which is `gpuWaitMs`.
 - `npm run probe:load`: Curbside's loading steps from a built `dist-demo/`, with `--profile` for the functions behind them.
+- `GamePipeline`: when the governor changed the resolution, the frame just drawn was wiped and an empty one shown. The change now waits for the next frame, just before it draws. Fresnel Bay showed it on slow devices.
 - The offline editions start a downloaded release on the next launch, unless another window is still open.
 
 ## 9.0.0-rc.48
