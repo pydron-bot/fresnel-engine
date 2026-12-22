@@ -1,4 +1,6 @@
-# Fresnel 9.0 RC40 developer guide
+# Fresnel 9.0 RC41 developer guide
+
+[9.0 RC41 · Buildings with rooms in them](curbside.md)
 
 [9.0 RC40 · Studio home](studio.md)
 

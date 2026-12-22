@@ -4,6 +4,10 @@ Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.m
 
 [Current status of all 14 projects](docs/roadmap/release9.md#roadmap-status-by-project) · [Compiled API examples](tests/docs/release9.ts) · [Qualification steps](docs/roadmap/release9.md#reproduce-the-release-checks)
 
+## Buildings with rooms in them · 9.0.0-rc.41 · Curbside 0.99.3
+
+The first of six Curbside graphics releases. Set-back windows with rooms behind them on every City building, shopfronts in normal play, and roof coping, ledges and fins.
+
 ## Studio home and unchanged-buffer uploads · 9.0.0-rc.40 · Curbside 0.99.2 · TETHER 0.31.3
 
 One page opens every Studio editor and project, Curbside and TETHER first. Dynamic vertex and instance buffers upload only when they change.

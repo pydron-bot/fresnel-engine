@@ -1,5 +1,12 @@
 # Curbside
 
+## [0.99.3] - 2026-12-21 — Buildings with rooms in them
+
+- Every building in The City has set-back windows with furnished rooms behind the glass. By day the panes mirror the sky and the rooftops across the street. At night each room has its own lamp, or a television.
+- Shopfronts, balconies, cornices and lettered signs now line the streets in normal play, on phones too. They were only in the Street Detail preview.
+- Roofs have coping, shops have a ledge above them and the Glass Heights towers have metal fins between their windows.
+- Windows fit each wall, so none is cut off at a corner or a roof.
+
 ## [0.99.2] - 2026-12-21 — Saves and side jobs
 
 - Money and progress are saved before crossing to another map, after shopping, and when the game goes to the background.

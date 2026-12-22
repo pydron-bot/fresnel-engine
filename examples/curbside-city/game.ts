@@ -137,6 +137,7 @@ import { PhonePacing } from './phonePacing';
 import { setParkTiles } from './island/cityGround';
 import { applyStreetMaterials, loadStreetTiles, parkSurfaces } from './streetMaterials';
 import { StreetFronts } from './facades';
+import { finishBuildings } from './buildingFinish';
 import { loadFleet } from './coachwork';
 import { CanopyWind } from '../../src/experimental/canopyWind';
 import { boulevardPlants, upgradeCanopy } from './canopy';
@@ -787,6 +788,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     // The original's island buildings (`island/islandBuildings.ts`) draw every map's unstyled lots.
     skipLotBuildings: currentMapId !== 'city',
   });
+  // Set-back windows with rooms behind them (`buildingFinish.ts`); `?walls=0` keeps the tiled window texture.
+  if (cityNeon && urlParams.get('walls') !== '0') {
+    finishBuildings(city.group, cityNeon.buildings, pipeline.tier === 'phone' || pipeline.tier === 'low');
+  }
   if (cityNeon) scene.add(cityNeon.group);
   // Downtown's searchlights (`worldFx.ts`), on the roofs the port draws: the beams sweep in the glow batch at night.
   const searchlights = cityNeon
@@ -2016,7 +2021,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const carDebris = new CarPartDebris({ capacity: isPhoneTier ? 48 : 96, heightAt: citySurfaceHeight });
   scene.add(carDebris.mesh);
   /** v6.3.0: the original's vehicle damage pipeline (blasts, fires, stingers, smoke / fire / wreck effects). */
-  const fronts = detail && !custom && cityNeon && currentMapId === 'city'
+  const fronts = useCoachwork && !custom && cityNeon && currentMapId === 'city'
     ? new StreetFronts(scene, cityNeon.buildings.map(b => ({ ...b, height: getMapLotHeight(cityBuildData.lots[b.lot] as MapLotDef) }))) : null;
   const fracture = detail ? new CurbsideFracture(scene, isPhoneTier || pipeline.tier === 'low', citySurfaceHeight) : null;
   const shopStyle = ['cafe', 'florist', 'records', 'garage'].indexOf(urlParams.get('shop') || '');

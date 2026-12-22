@@ -164,7 +164,7 @@ export function applyStreetMaterials(root: T.Object3D, tiles: Tiles, options: St
       counts.paving++;
     } else if (m.name === 'fe-city-brick-pbr-ao') {
       // Facade UVs span 26 x 24 metres. Use the existing glossy pane mask to keep mortar off glass.
-      const mask: N = m.roughnessMap ? smoothstep(0.34, 0.76, texture(m.roughnessMap).g) : float(1);
+      const mask: N = m.userData.facadeWall ?? (m.roughnessMap ? smoothstep(0.34, 0.76, texture(m.roughnessMap).g) : float(1));
       const brickUv: N = uv().mul(vec2(10, 22));
       const hasBrick = Boolean(tiles.brick);
       const tint: N = hasBrick
@@ -181,6 +181,13 @@ export function applyStreetMaterials(root: T.Object3D, tiles: Tiles, options: St
         },
       });
       counts.masonry++;
+    } else if (m.name === 'fe-city-glass-pbr-ao' && m.userData.facadeWall) {
+      // The panes already mirror the sky (`buildingFinish.ts`): rain only slicks the metal between them.
+      fx(m).add({
+        id: 'street-glazing',
+        slots: { roughness: (p: N) => clamp(p.mul(float(1).sub(wet.mul(0.3).mul(m.userData.facadeWall as N))), 0.06, 1) },
+      });
+      counts.glazing++;
     } else if (m.name === 'fe-city-glass-pbr-ao' && m.roughnessMap) {
       const pane: N = float(1).sub(smoothstep(0.28, 0.66, texture(m.roughnessMap).g));
       const glassTint: N = mix(atmosTint, vec3(0.42, 0.6, 0.78), float(1).sub(worldLight.night.mul(0.65)));

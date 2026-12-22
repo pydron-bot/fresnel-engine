@@ -1,5 +1,14 @@
 # Changelog
 
+## 9.0.0-rc.41
+
+### Curbside: Buildings with rooms in them
+
+The City's walls no longer use the tiled window texture. `examples/curbside-city/buildingFinish.ts` lays out whole bays and floors for each wall and follows the view ray through the glass into a room, all in the wall's own shader: no texture reads, no extra draws and no extra triangles. It sits under the wall's existing features, so craters, mist, lamps and the see-through cut still work.
+
+- `?walls=0` keeps the old window texture, for comparison. `?detail=0` leaves the shopfronts out.
+- Coping, ledges and tower fins are one instanced draw, packed within 110 m of the camera on phones and 150 m elsewhere.
+
 ## 9.0.0-rc.40
 
 ### Studio home, and uploads only when data changed

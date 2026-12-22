@@ -15,6 +15,7 @@
 import * as THREE from 'three/webgpu';
 import { abs, attribute, clamp, float, Fn, fract, floor, max, min, mix, mx_noise_float, positionLocal, positionWorld, select, sin, smoothstep, step, texture, uv, vec2, vec3, vec4, dot, length } from 'three/tsl';
 import { getMapLotHeight, pixelGlyphRows, worldLight, type CityMapFile, type MapLotDef } from '../../src/kits/urban/index';
+import { GROUND_FLOOR, wallLayout } from './buildingFinish';
 import { islandEnv } from './island/ubTsl';
 import {
   AWNING_DEPTH,
@@ -474,6 +475,7 @@ export function buildCityNeon(map: CityMapFile): CityNeon | null {
   const tubes: Item[] = [];
   const awnings: Item[] = [];
   const halos: Item[] = [];
+  const trims: Item[] = [];
   const sources: number[] = [];
   const up = new THREE.Vector3(0, 1, 0);
   const xAxis = new THREE.Vector3(1, 0, 0);
@@ -514,6 +516,7 @@ export function buildCityNeon(map: CityMapFile): CityNeon | null {
         cz,
       });
     }
+    addTrim(b, h, look.roof === 'terracotta', trims);
     const face = (side: number) => (side === 0 ? b.minZ : side === 1 ? b.maxX : side === 2 ? b.maxZ : b.minX);
 
     // Shopfronts: awnings sloping down and out, a neon tube along some, its light on the pavement.
@@ -556,16 +559,18 @@ export function buildCityNeon(map: CityMapFile): CityNeon | null {
   const tubeMesh = new Packed(unit.clone(), tubeAndBillboardMaterial(), tubes, true, 'curbside-neon-tubes');
   const atlas = shopWordAtlas();
   const awningMesh = new Packed(unit.clone(), awningMaterial(atlas), awnings, true, 'curbside-awnings');
+  const trimMesh = new Packed(unit.clone(), trimMaterial(), trims, true, 'curbside-building-trim');
   const haloMesh = new Packed(quad.clone(), haloMaterial(), halos, false, 'curbside-neon-halos');
   unit.dispose();
   quad.dispose();
   roofMesh.mesh.receiveShadow = true;
   awningMesh.mesh.receiveShadow = true;
+  trimMesh.mesh.receiveShadow = true;
   haloMesh.mesh.renderOrder = 1;
   roofMesh.pack(0, 0, Infinity);
   const group = new THREE.Group();
   group.name = 'curbside-city-look';
-  group.add(roofMesh.mesh, tubeMesh.mesh, awningMesh.mesh, haloMesh.mesh);
+  group.add(roofMesh.mesh, tubeMesh.mesh, awningMesh.mesh, haloMesh.mesh, trimMesh.mesh);
 
   let lastKey = NaN;
   let lastRange = -1;
@@ -583,17 +588,68 @@ export function buildCityNeon(map: CityMapFile): CityNeon | null {
       tubeMesh.pack(x, z, range);
       awningMesh.pack(x, z, range);
       haloMesh.pack(x, z, range);
+      // Past this a ledge is thinner than a pixel.
+      trimMesh.pack(x, z, Math.min(range, 150));
     },
     dispose() {
       group.removeFromParent();
       atlas.dispose();
-      for (const p of [roofMesh, tubeMesh, awningMesh, haloMesh]) {
+      for (const p of [roofMesh, tubeMesh, awningMesh, haloMesh, trimMesh]) {
         p.mesh.geometry.dispose();
         (p.mesh.material as THREE.Material).dispose();
         p.mesh.dispose();
       }
     },
   };
+}
+
+/** Coping, the ledge over the shops and (towers) the fins between window bays: what gives a building its outline. */
+function addTrim(b: PlanBuilding, h: number, pitched: boolean, out: Item[]): void {
+  const wall = wallColour(b);
+  const cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2;
+  const w = b.maxX - b.minX, d = b.maxZ - b.minZ;
+  const pale = lin(wall, 0.7).map((c) => Math.min(0.8, c * 0.75 + 0.16)) as [number, number, number];
+  /** A course round the building: `reach` out from the wall, two long and two short pieces that don't overlap. */
+  const course = (y: number, tall: number, reach: number, sides: number, rgb: [number, number, number]) => {
+    for (let side = 0; side < 4; side++) {
+      if (!(sides & (1 << side))) continue;
+      const [ox, oz] = OUTWARD[side];
+      const alongX = side % 2 === 0;
+      const x = cx + ox * (w + reach) * 0.5, z = cz + oz * (d + reach) * 0.5;
+      out.push({ m: box(x, y, z, alongX ? w + 2 * reach : reach, tall, alongX ? reach : d), rgb, neon: [ox, oz, 0, 0], cx, cz });
+    }
+  };
+  if (!pitched) {
+    course(h - 0.14, 0.18, 0.2, 15, pale);
+    course(h - 0.3, 0.16, 0.1, 15, pale.map((c) => c * 0.8) as [number, number, number]);
+  }
+  if (!b.civic && h > GROUND_FLOOR + 1.5) course(GROUND_FLOOR, 0.14, 0.12, b.street, pale);
+  if (b.district !== 'downtown') return;
+  for (let side = 0; side < 4; side++) {
+    if (!(b.street & (1 << side))) continue;
+    const [ox, oz] = OUTWARD[side];
+    const alongX = side % 2 === 0;
+    const { bays, bay } = wallLayout(alongX ? w : d, h, 'glass');
+    for (let i = 0; i <= bays; i++) {
+      const at = i * bay - (alongX ? w : d) / 2;
+      const x = alongX ? cx + at : cx + ox * (w / 2 + 0.08);
+      const z = alongX ? cz + oz * (d / 2 + 0.08) : cz + at;
+      out.push({ m: box(x, GROUND_FLOOR + 0.14, z, alongX ? 0.12 : 0.16, h - GROUND_FLOOR - 0.44, alongX ? 0.16 : 0.12), rgb: pale, neon: [ox, oz, 0, 0], cx, cz });
+    }
+  }
+}
+
+function trimMaterial(): THREE.MeshStandardNodeMaterial {
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.8, metalness: 0 });
+  m.name = 'curbside-building-trim';
+  // Undersides are in the shade of the ledge itself.
+  m.colorNode = Fn(() => vec4((attribute('aTint', 'vec3') as N).mul(mix(float(0.62), float(1), smoothstep(0, 0.35, positionLocal.y as N))), 1))();
+  // A ledge straddles the edge of its own wall's shadow, a texel or two wide: look the shadow up clear of the wall on
+  // its sunny side and inside the building on its shaded side, or the edge shows as a row of dots.
+  const wall = attribute('aNeon', 'vec4') as N;
+  const out = vec3(wall.x, 0, wall.y);
+  m.receivedShadowPositionNode = (positionWorld as N).add(out.mul(select(dot(out, islandEnv.sunDir as N).greaterThan(0), float(0.3), float(-0.45)))) as N;
+  return m;
 }
 
 /** Rooftop neon (`cityMesh.ts` addRoofNeon): tubes on the street edges and corners, a leaning sign, halos. */

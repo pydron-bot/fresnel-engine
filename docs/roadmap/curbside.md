@@ -1,4 +1,9 @@
-# Curbside 0.99.2 · Playtest and publish Director campaigns
+# Curbside 0.99.3 · Buildings with rooms in them
+
+- Every building in The City has set-back windows with furnished rooms behind the glass. By day the panes mirror the sky and the rooftops across the street. At night each room has its own lamp, or a television.
+- Shopfronts, balconies, cornices and lettered signs now line the streets in normal play, on phones too. They were only in the Street Detail preview.
+- Roofs have coping, shops have a ledge above them and the Glass Heights towers have metal fins between their windows.
+- Windows fit each wall, so none is cut off at a corner or a roof.
 
 Review route and story checks, inspect live objectives and review a test log. Publish a portable .fdirector campaign with the street map, scores, cinematics and voice clips.
 
