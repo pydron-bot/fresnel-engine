@@ -32,6 +32,7 @@ The file holds the browser, GPU, screen size, page address, quality tier, timing
 | There is a picture on the 3D canvas, not only a HUD | Checked: `npm run test:smoke`, and the check itself by `npm run test:scene` | Finds a flat canvas. A wrong picture passes until RC52. |
 | Curbside on `phone` draws at most 165 calls and 310k triangles, and compiles nothing in play | Checked: `scripts/bench.mjs`, seven scenes on both renderers | |
 | Curbside comes back after losing the renderer | Checked: [unit tests](../../tests/curbsideGpuRecovery.test.ts) of the decision | TETHER and the other pages only show the error. RC50. |
+| An offline edition starts a downloaded release on its next launch, unless another window is still open | Checked: `npm run test:offline:update` | Two tiny releases around the real worker, in Chromium. Not on an iPhone. |
 | Curbside and TETHER play offline and update | By hand: `npm run test:curbside:offline`, `npm run test:tether:offline`, `npm run test:curbside:upgrade` | RC50 puts them in CI |
 | Sound starts on touch, and stops for pause and mute | By hand: `npm run test:curbside:sound` | Never heard on a phone by a check |
 

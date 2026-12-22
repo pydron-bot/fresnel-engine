@@ -92,6 +92,9 @@ jobs:
       - if: matrix.backend == 'webgl' && matrix.shard_idx == 1
         name: The blank-scene check itself
         run: npm run test:scene
+      - if: matrix.backend == 'webgl' && matrix.shard_idx == 1
+        name: Offline editions move to a new release
+        run: npm run test:offline:update
       - run: npm run test:smoke -- --backend=${{ matrix.backend }} --shard=${{ matrix.shard_idx }}/2 --seconds=6 --viewport=640x360 --shots=smoke-shots
       - if: always()
         uses: actions/upload-artifact@v4

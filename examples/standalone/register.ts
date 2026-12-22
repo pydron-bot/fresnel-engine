@@ -13,6 +13,12 @@ async function enableOffline() {
       scope: './',
       updateViaCache: 'none',
     });
+    // A release downloaded during an earlier visit is still waiting: a reload alone never lets it in.
+    // Switch now, before play starts. One that arrives later waits for the next launch.
+    if (registration.waiting && navigator.serviceWorker.controller) {
+      navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
+      registration.waiting.postMessage('activate-update');
+    }
     function refresh() {
       if (registration.active?.state === 'activated') setOfflineState('ready');
       else if (!registration.installing && !registration.waiting) setOfflineState('unavailable');

@@ -40,6 +40,19 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+// A page that is still loading asks for this release (register.ts). Taking over deletes the
+// previous release's files, so refuse while any other window may still be playing it.
+self.addEventListener('message', (event) => {
+  if (event.data !== 'activate-update') return;
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      const others = windows.filter((client) => client.id !== event.source?.id && client.url.startsWith(scope));
+      if (!others.length) await self.skipWaiting();
+    })(),
+  );
+});
+
 self.addEventListener('fetch', (event) => {
   const request = event.request;
   if (request.method !== 'GET') return;
