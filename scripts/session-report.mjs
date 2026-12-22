@@ -24,6 +24,13 @@ export function review(r, { fps = 30, minutes = 0 } = {}) {
     `played ${(t.seconds / 60).toFixed(1)} min (${t.frames} frames, paused ${t.paused} s) · median ${t.p50} ms · p95 ${t.p95} ms · p99 ${t.p99} ms`,
     `long frames: ${t.over50} over 50 ms · ${t.over250} over 250 ms · ${t.over1000} over 1 s`,
   ];
+  if (r.load.steps?.length) {
+    lines.push('', 'loading:');
+    for (const s of r.load.steps) if (s.ms >= 100) lines.push(`  ${(s.ms / 1000).toFixed(1).padStart(6)} s  ${s.parallel ? '| ' : ''}${s.step.trim()}`);
+    const notes = Object.entries(r.load.notes ?? {});
+    if (notes.length) lines.push(`  ${notes.map(([k, v]) => `${k} ${v}`).join(' · ')}`);
+    lines.push('');
+  }
   if (t.frames === 0) return { lines, misses: ['no play recorded'] };
   if (t.p95 > budget) misses.push(`p95 ${t.p95} ms is over the ${budget} ms of ${fps} fps`);
   if (t.seconds < minutes * 60) misses.push(`played ${(t.seconds / 60).toFixed(1)} of ${minutes} min`);

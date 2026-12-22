@@ -38,6 +38,16 @@ export interface SessionSegment {
   heapMB: Reading;
 }
 
+/** A step of loading. */
+export interface LoadStep {
+  step: string;
+  ms: number;
+  /** When it ended, ms from the start of loading. */
+  at: number;
+  /** It ran alongside the others, or is part of one: not in their sum. */
+  parallel?: boolean;
+}
+
 export interface SessionEvent {
   at: number;
   kind: string;
@@ -61,7 +71,7 @@ export interface SessionReport {
     touch: boolean;
   };
   /** ms from opening the page. */
-  load: { firstFrame: Reading; ready: Reading; firstInput: Reading };
+  load: { firstFrame: Reading; ready: Reading; firstInput: Reading; steps?: LoadStep[]; notes?: Record<string, number | string> };
   total: { seconds: number; paused: number; frames: number; p50: number; p95: number; p99: number; over50: number; over250: number; over1000: number };
   segments: SessionSegment[];
   /** Long frames by what they waited for. */
@@ -130,6 +140,9 @@ export class SessionRecorder {
   static start(app: string, version: string, source: SessionSource, gpu: { renderer: string }, kept: Kept | null = storage()): SessionRecorder | null {
     return source.perf?.onFrame ? new SessionRecorder(app, version, source, gpu.renderer, kept) : null;
   }
+
+  /** Where the time went until play could start, from a game that times it. */
+  loading: (() => { steps: readonly LoadStep[]; notes?: Record<string, number | string> }) | null = null;
 
   private constructor(private readonly app: string, private readonly version: string, private readonly source: SessionSource, private readonly gpu: string, private readonly kept: Kept | null) {
     this.key = `fresnel.session:${app}`;
@@ -263,7 +276,7 @@ export class SessionRecorder {
         pixelRatio: globalThis.devicePixelRatio ?? 1,
         touch: (nav?.maxTouchPoints ?? 0) > 0,
       },
-      load: { firstFrame: yet(this.firstFrame), ready: yet(warm), firstInput: yet(this.firstInput) },
+      load: { firstFrame: yet(this.firstFrame), ready: yet(warm), firstInput: yet(this.firstInput), ...this.loadSteps() },
       total: {
         seconds: round(this.playedMs / 1000),
         paused: round(this.pausedMs / 1000),
@@ -281,6 +294,12 @@ export class SessionRecorder {
       events: [...this.events],
       cutShort: this.cutShort,
     };
+  }
+
+  private loadSteps(): { steps?: LoadStep[]; notes?: Record<string, number | string> } {
+    const l = this.loading?.();
+    if (!l) return {};
+    return { steps: l.steps.map((s) => ({ step: s.step, ms: Math.round(s.ms), at: Math.round(s.at), ...(s.parallel ? { parallel: true } : {}) })), notes: { ...l.notes } };
   }
 
   /** Leave the session where the next page load finds it. `closed`: the page was left, not lost. */

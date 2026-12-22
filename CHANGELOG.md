@@ -1,5 +1,17 @@
 # Changelog
 
+## 9.0.0-rc.49
+
+### Curbside: Loading steps in the session report, and less to compile
+
+- `SessionRecorder.loading`: a game that times its own loading puts the steps in the session report. `npm run session` prints them. An iPhone took 77.5 s to load RC48, and its report couldn't say where.
+- `sharePipelines` (`src/webgpu/core/sharedPipelines.ts`): materials with the same shaders and state share one WebGPU pipeline. three compiled each one again when settings that change nothing differed. Curbside compiles 126 pipelines on the phone tier, from 146.
+- `addSeeThrough(…, { opaqueShadow: true })`: a material's shadow pass runs only the cut, not the whole colour for an alpha it doesn't use. Curbside's shadow shaders are 34 KB, from 173 KB.
+- The sky's moon map bakes about eight times faster, to the same bytes.
+- `GamePipeline.prewarm` also returns `drawMs`, `gpuWaitMs`, `shared` and `compiledDuringBuild`. `compileWaitMs` no longer includes the wait for the GPU after the first frames, which is `gpuWaitMs`.
+- `npm run probe:load`: Curbside's loading steps from a built `dist-demo/`, with `--profile` for the functions behind them.
+- The offline editions start a downloaded release on the next launch, unless another window is still open.
+
 ## 9.0.0-rc.48
 
 ### Curbside: Audit, blank-scene check and session reports

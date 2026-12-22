@@ -33,6 +33,19 @@ function device() {
 }
 
 describe('SessionRecorder', () => {
+  it('says where the loading time went, when the game times it', () => {
+    const d = device();
+    const rec = SessionRecorder.start('Test', '1.0', d.source, { renderer: 'Some GPU' }, new Memory())!;
+    expect(rec.report().load).not.toHaveProperty('steps');
+    rec.loading = () => ({ steps: [{ step: 'prewarm', ms: 61234.5, at: 70000.2 }, { step: '  compile wait', ms: 50000, at: 70000, parallel: true }], notes: { pipelines: 126 } });
+    const r = rec.report();
+    expect(r.load.steps).toEqual([{ step: 'prewarm', ms: 61235, at: 70000 }, { step: '  compile wait', ms: 50000, at: 70000, parallel: true }]);
+    const text = review(r).lines.join('\n');
+    expect(text).toContain('61.2 s  prewarm');
+    expect(text).toContain('50.0 s  | compile wait');
+    expect(text).toContain('pipelines 126');
+  });
+
   it('keeps loading and pauses apart from play, and says what it could not measure', () => {
     const d = device();
     const rec = SessionRecorder.start('Test', '1.0', d.source, { renderer: 'Some GPU' }, new Memory())!;

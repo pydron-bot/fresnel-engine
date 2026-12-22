@@ -1,4 +1,8 @@
-# Curbside 0.99.10 · Audit, blank-scene check and session reports
+# Curbside 0.99.11 · Loading steps in the session report, and less to compile
+
+- **Less to do while loading.** The game compiles 20 fewer shaders on a phone, building shadows no longer work out every window, and the moon is drawn up faster. How much sooner a phone starts is still to be measured.
+- **Session report.** It now lists each step of loading, so a slow start can be traced.
+- **Offline edition.** A downloaded update starts the next time you open the game.
 
 - **Rolling back keeps your progress.** An older version that finds a newer save now sets it aside instead of starting over it, and the newer version picks it up again when it returns.
 - **No black flash when a graphics setting changes.** The last picture stays up while the new one is prepared.

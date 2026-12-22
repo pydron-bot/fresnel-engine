@@ -188,10 +188,19 @@ function hash(n: number): number {
   const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
   return s - Math.floor(s);
 }
+/** `hash` at whole numbers, remembered: a bake asks for the same few thousand over and over. */
+const LATTICE = 1 << 16;
+let lattice: Float64Array | null = null;
+function latticeHash(n: number): number {
+  const i = n + LATTICE / 2;
+  if (i < 0 || i >= LATTICE) return hash(n);
+  lattice ??= new Float64Array(LATTICE).fill(-1);
+  return lattice[i] >= 0 ? lattice[i] : (lattice[i] = hash(n));
+}
 function vnoise(x: number, y: number): number {
   const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi;
   const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
-  const h = (i: number, j: number) => hash(i * 57 + j * 131);
+  const h = (i: number, j: number) => latticeHash(i * 57 + j * 131);
   const a = h(xi, yi), b = h(xi + 1, yi), c = h(xi, yi + 1), d = h(xi + 1, yi + 1);
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
@@ -210,6 +219,24 @@ function arc(lat1: number, lon1: number, lat2: number, lon2: number): [number, n
   return [d, brg];
 }
 
+/** `arc`'s distance from every texel of a map to fixed spots, its sines and cosines worked out once. */
+function distances(spots: readonly (readonly [number, number, number])[], reach: number, width: number, latOf: (j: number) => number, lonOf: (i: number) => number) {
+  const r = Math.PI / 180;
+  const s2 = spots.map(([lat]) => Math.sin(lat * r)), c2 = spots.map(([lat]) => Math.cos(lat * r));
+  const cosDl = spots.map(([, lon]) => Float64Array.from({ length: width }, (_, i) => Math.cos((lon - lonOf(i)) * r)));
+  // Too far to matter, with a margin, before the arc cosine.
+  const least = spots.map(([, , size]) => Math.cos(Math.min(180, size * reach) * r) - 1e-9);
+  let s1 = 0, c1 = 0;
+  return {
+    row(j: number): void { s1 = Math.sin(latOf(j) * r); c1 = Math.cos(latOf(j) * r); },
+    /** Degrees from column `i` of the row to spot `k`, or Infinity past its size × `reach`. */
+    to(k: number, i: number): number {
+      const c = s1 * s2[k] + c1 * c2[k] * cosDl[k][i];
+      return c < least[k] ? Infinity : Math.acos(Math.max(-1, Math.min(1, c))) / r;
+    },
+  };
+}
+
 /** Bake the lunar albedo / relief map (selenographic equirectangular, row 0 = south pole). Seconds on a slow CPU: baked once a page (`bakeOnce`), each call a texture of its own on those pixels. */
 export function bakeMoonTexture(width = 512, height = 256): THREE.DataTexture {
   return bakeOnce(`moon:${width}x${height}`, () => bakeMoonTextureUncached(width, height));
@@ -224,16 +251,24 @@ function bakeMoonTextureUncached(width = 512, height = 256): THREE.DataTexture {
     craters.push([lat, lon, 0.4 + Math.pow(hash(i * 11.9), 3) * 4.5]);
   }
   const rays = RAYED.map(([, , , , , n], ci) => Array.from({ length: n }, (_, k) => (k / n) * Math.PI * 2 + (hash(ci * 31 + k) - 0.5) * 0.7));
+  const latOf = (j: number): number => -90 + ((j + 0.5) / height) * 180;
+  const lonOf = (i: number): number => -180 + ((i + 0.5) / width) * 360;
+  const toMare = distances(MARIA, 1.6, width, latOf, lonOf);
+  const toCrater = distances(craters, 1.3, width, latOf, lonOf);
   for (let j = 0; j < height; j++) {
-    const lat = -90 + ((j + 0.5) / height) * 180;
+    const lat = latOf(j);
+    toMare.row(j);
+    toCrater.row(j);
+    const near = craters.flatMap(([clat, , cr], k) => (Math.abs(clat - lat) > cr * 1.3 ? [] : [k]));
     for (let i = 0; i < width; i++) {
-      const lon = -180 + ((i + 0.5) / width) * 360;
+      const lon = lonOf(i);
       const nx = lon / 9, ny = lat / 9;
       // Mare coverage, edges broken up by noise.
       const edgeN = fbm(nx * 1.7, ny * 1.7, 4) - 0.5;
       let mare = 0;
-      for (const [mlat, mlon, mr] of MARIA) {
-        const [d] = arc(lat, lon, mlat, mlon);
+      for (let k = 0; k < MARIA.length; k++) {
+        const mr = MARIA[k][2];
+        const d = toMare.to(k, i);
         if (d > mr * 1.6) continue;
         mare = Math.max(mare, 1 - THREE.MathUtils.smoothstep(d + edgeN * mr * 0.45, mr * 0.7, mr * 1.12));
       }
@@ -243,9 +278,9 @@ function bakeMoonTextureUncached(width = 512, height = 256): THREE.DataTexture {
       let albedo = hi + (mo - hi) * mare;
       let relief = 0.5 + (fbm(nx * 9, ny * 9, 3) - 0.5) * 0.6 * (1 - mare * 0.7);
       // Craters: darker floors, brighter rims (mostly in the highlands).
-      for (const [clat, clon, cr] of craters) {
-        if (Math.abs(clat - lat) > cr * 1.3) continue;
-        const [d] = arc(lat, lon, clat, clon);
+      for (const k of near) {
+        const cr = craters[k][2];
+        const d = toCrater.to(k, i);
         if (d > cr * 1.3) continue;
         const t = d / cr, w = 1 - mare * 0.75;
         albedo += (t < 0.8 ? -0.05 : 0.07 * (1 - Math.abs(t - 1) / 0.3)) * w;

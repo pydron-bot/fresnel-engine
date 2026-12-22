@@ -5,6 +5,7 @@
  * Cuts a soft-edged dithered cylinder between the player and the camera above `SEE_THROUGH_STUB`
  * (0.9 m) so building footprints stay visible while occluded players/cars remain readable.
  */
+import { setShadowCut } from '../webgpu/core/shadowCut';
 import * as THREE from 'three/webgpu';
 import {
   cameraPosition, Discard, distance, dot, float, floor, Fn, If, length, mod, normalize, positionGeometry, positionWorld,
@@ -138,21 +139,27 @@ export function seeThroughKNode(u: SeeThroughUniforms): N {
  * Cut `material` with the see-through (`ubSeeThroughCut`, first thing in the fragment shader): the fragment is
  * discarded where the 4×4 Bayer threshold is under its cut, so the surface stays opaque (no sorting, no blending).
  * Off (`w <= 0`) nothing is cut. A shader feature (`fx`, id 'see-through'); add before the material compiles.
+ *
+ * `opaqueShadow`: the cut is all the material's colour ever discards, so its shadow needs nothing else of it.
  */
-export function addSeeThrough(material: THREE.NodeMaterial, u: SeeThroughUniforms): void {
+export function addSeeThrough(material: THREE.NodeMaterial, u: SeeThroughUniforms, opts: { opaqueShadow?: boolean } = {}): void {
   const set = fx(material);
   if (set.has('see-through')) return;
+  const cut = (): void => {
+    If((u.uSeeThrough as N).w.greaterThan(0), () => {
+      Discard(seeThroughKNode(u).mul(16).greaterThan(bayer4x4Node().add(0.5)));
+    });
+  };
   set.add({
     id: 'see-through',
     slots: {
       color: (prev) => Fn(() => {
-        If((u.uSeeThrough as N).w.greaterThan(0), () => {
-          Discard(seeThroughKNode(u).mul(16).greaterThan(bayer4x4Node().add(0.5)));
-        });
+        cut();
         return prev;
       })() as N,
     },
   });
+  if (opts.opaqueShadow) setShadowCut(material, cut);
 }
 
 /**

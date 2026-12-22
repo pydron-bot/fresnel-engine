@@ -3755,6 +3755,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       debugBtn.textContent = errs > 0 ? `⚠️ Debug (${errs})` : '🐞 Debug';
     },
   });
+  if (debugDiag.session) debugDiag.session.loading = () => timer.record;
   onTap(debugBtn, () => {
     const open = debugDiag.toggle();
     debugBtn.classList.toggle('on', open);
@@ -9192,7 +9193,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           timer.lap('prewarm');
           timer.add('  prewarm: main-thread build', r.buildMs);
           timer.add('  prewarm: compile wait', r.compileWaitMs);
+          timer.add('  prewarm: first frames', r.drawMs);
+          timer.add('  prewarm: GPU finishing them', r.gpuWaitMs);
           timer.note('pipelines', r.pipelines);
+          timer.note('shared', r.shared);
+          timer.note('compiled while building', r.compiledDuringBuild);
           timer.note('tier', pipeline.tier);
           timer.note('backend', pipeline.isWebGPU ? 'webgpu' : 'webgl');
         }

@@ -25,6 +25,8 @@
 import * as THREE from 'three/webgpu';
 import { convertToTexture, sRGBTransferEOTF, sRGBTransferOETF } from 'three/tsl';
 import { holdCanvas } from '../core/holdCanvas';
+import { installShadowCuts } from '../core/shadowCut';
+import { sharePipelines } from '../core/sharedPipelines';
 import { bindViewportResize, computeSafePixelRatio, detectDevice, type QualityTier } from '../../core/quality';
 import { cappedPixelRatio, GpuBudgetGovernor, type GpuBudgetGovernorOptions } from '../../core/gpuGovernor';
 import { DEFAULTS, PRESETS, type Settings } from '../core/features';
@@ -63,6 +65,25 @@ export function runtimeEffectStep(o: { want: boolean; enabled: boolean; allowed:
   if (o.want && o.allowed && !o.enabled) return 'enable';
   if (!o.want && o.enabled && !o.faded && !o.forced) return 'disable';
   return 'none';
+}
+
+/** What {@link GamePipeline.prewarm} did, and where its time went (ms). */
+export interface PrewarmResult {
+  ms: number;
+  pipelines: number;
+  postRebuilds: number;
+  /** Building shaders on the main thread. The GPU process compiles meanwhile. */
+  buildMs: number;
+  /** Waiting for the compiles still running after that. */
+  compileWaitMs: number;
+  /** Drawing the first frames with everything in them. */
+  drawMs: number;
+  /** Waiting for the GPU to finish those. */
+  gpuWaitMs: number;
+  /** Pipelines asked for again and not compiled again. */
+  shared: number;
+  /** Pipelines that were ready by the time the shaders were built. */
+  compiledDuringBuild: number;
 }
 
 const performanceNow = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
@@ -449,10 +470,13 @@ export class GamePipeline {
   }
 
   private releasing: Promise<void> | null = null;
+  private readonly sharedPipelines: () => number;
 
   private constructor(info: GpuRendererInfo, scene: THREE.Scene, camera: THREE.PerspectiveCamera, opts: GamePipelineOptions, onFatal: (m: string) => void) {
     this.info = info;
     this.renderer = info.renderer;
+    this.sharedPipelines = sharePipelines(info.renderer);
+    installShadowCuts(info.renderer);
     this.perf = PerfProbe.attach(info.renderer);
     this.instanceCuller = new InstanceCuller(info.renderer);
     this.gpuTimer = new GpuTimer(info.renderer);
@@ -877,8 +901,8 @@ export class GamePipeline {
      * loading, not play. 0 marks once, at the end of the prewarm.
      */
     settleFrames?: number;
-  } = {}): Promise<{ ms: number; pipelines: number; postRebuilds: number; buildMs: number; compileWaitMs: number }> {
-    if (this.disposed) return { ms: 0, pipelines: 0, postRebuilds: 0, buildMs: 0, compileWaitMs: 0 };
+  } = {}): Promise<PrewarmResult> {
+    if (this.disposed) return { ms: 0, pipelines: 0, postRebuilds: 0, buildMs: 0, compileWaitMs: 0, drawMs: 0, gpuWaitMs: 0, shared: 0, compiledDuringBuild: 0 };
     // Explicit prewarm supersedes any automatic background apply transition.
     this.applyGen++;
     this.setApplyingUi(false);
@@ -897,10 +921,14 @@ export class GamePipeline {
       const yieldNow = () => new Promise<void>((r) => setTimeout(r, 0));
       let buildMs = 0;
       let compileWaitMs = 0;
+      let compiledDuringBuild = 0;
+      const sharedBefore = this.sharedPipelines();
       if (opts.parallel !== false) {
         const batches = Math.max(1, Math.round(opts.batches ?? 6));
         const sliceMs = Math.max(1, opts.sliceMs ?? RECORD_SLICE_MS);
         const promises: Promise<unknown>[] = [];
+        let counted = 0;
+        let finished = 0;
         for (let b = 0; b < batches && !this.disposed; b++) {
           // A batch records until a frame gets through within the slice budget, yielding between slices.
           for (let done = false; !done && !this.disposed; ) {
@@ -914,11 +942,13 @@ export class GamePipeline {
               restore();
             }
             buildMs += performanceNow() - tb;
+            for (; counted < promises.length; counted++) promises[counted].then(() => finished++, () => finished++);
             // Let the page repaint (loading bar) between the main-thread chunks; the GPU process keeps compiling.
             await yieldNow();
           }
           opts.onProgress?.(b + 1, batches, 'build');
         }
+        compiledDuringBuild = finished;
         const tw = performanceNow();
         let ready = 0;
         const total = promises.length;
@@ -930,6 +960,7 @@ export class GamePipeline {
         })));
         compileWaitMs = performanceNow() - tw;
       }
+      const td = performanceNow();
       const frames = Math.max(1, opts.frames ?? 2);
       for (let i = 0; i < frames && !this.disposed; i++) {
         // Force, render and restore within one task: the game's own frames may run between prewarm frames.
@@ -948,10 +979,12 @@ export class GamePipeline {
       }
       // Wait for the GPU to finish the warm-up frames (and any pipeline the driver compiles lazily on first use), so a
       // loading screen covers that wait too instead of the first game frame.
+      const drawMs = performanceNow() - td;
+      let gpuWaitMs = 0;
       if (opts.awaitGpu !== false) {
         const tg = performanceNow();
         await this.gpuIdle();
-        compileWaitMs += performanceNow() - tg;
+        gpuWaitMs = performanceNow() - tg;
       }
       this.hasPrewarmed = true;
       this.perf.markWarm();
@@ -965,6 +998,10 @@ export class GamePipeline {
         postRebuilds: d.postRebuilds - before.postRebuilds,
         buildMs,
         compileWaitMs,
+        drawMs,
+        gpuWaitMs,
+        shared: this.sharedPipelines() - sharedBefore,
+        compiledDuringBuild,
       };
     } finally {
       this.inPrewarm = false;

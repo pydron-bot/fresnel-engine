@@ -520,7 +520,7 @@ export function applySeeThrough(mapId: string, roots: readonly THREE.Object3D[])
           box.copy(m.geometry.boundingBox!).applyMatrix4(m.matrixWorld);
         }
         if (box.max.y < CUT_MIN_TOP) continue;
-        addSeeThrough(nm, seeThroughUniforms);
+        addSeeThrough(nm, seeThroughUniforms, { opaqueShadow: true });
         done.add(nm);
       }
     });
