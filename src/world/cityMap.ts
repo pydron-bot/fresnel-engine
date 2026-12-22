@@ -26,6 +26,7 @@ import {
   markPointSpritesDirty, MAP_ROAD_WET,
 } from './cityShading';
 import { getSoftGlowTexture, getSoftSmokeTexture } from '../vfx/particles';
+import { GLOW, type GlowSprites } from '../vfx/glowSprites';
 import {
   createAsphaltPbrMaps,
   createAwningCanvasPbrMaps,
@@ -234,6 +235,10 @@ export function pointInPolygon(poly: readonly Pt2[], x: number, z: number): bool
   return inside;
 }
 
+/** A hung traffic light's lenses, red, amber, green: heights (m) and light. */
+const SIGNAL_LENS_Y = [6.28, 5.95, 5.62] as const;
+const SIGNAL_LENS = [[2.6, 0.16, 0.12], [2.4, 1.3, 0.1], [0.12, 2.2, 0.8]] as const;
+
 /** O(1) baked spatial polygon district lookup table (`AreaMap`). */
 export class AreaMap {
   private readonly cols: number;
@@ -372,7 +377,8 @@ export class MapCityBuilder {
   private readonly windowTex: THREE.DataTexture;
   private readonly windowEmiTex: THREE.DataTexture;
   private readonly extraTextures: THREE.DataTexture[] = [];
-  private readonly signalHeads: { nodeId: number; dx: number; dz: number; idx: number }[] = [];
+  private readonly signalHeads: { nodeId: number; dx: number; dz: number; x: number; z: number; light: number }[] = [];
+  private readonly signalAt = new THREE.Matrix4();
   private readonly signalMesh: THREE.InstancedMesh | null = null;
   private readonly sigCol = new THREE.Color();
   private readonly searchlights: THREE.Mesh[] = [];
@@ -1332,29 +1338,20 @@ export class MapCityBuilder {
       this.group.add(hc1, hc2);
     }
 
-    // 5. Live Synchronized Traffic Signal Orbs at every `'signal'` intersection
-    const sigPos: THREE.Vector3[] = [];
-    const dummy = new THREE.Object3D();
+    // 5. Traffic lights: the lit lens on each face of the box hung over a signalled junction, in the phase its traffic obeys.
     for (const n of this.graph.nodes) {
       if (!n.hasSignal || n.shape) continue;
-      this.signalHeads.push({ nodeId: n.id, dx: 0, dz: 1, idx: sigPos.length });
-      sigPos.push(new THREE.Vector3(n.x + 8.6, 5.2, n.z - 8.6));
-      this.signalHeads.push({ nodeId: n.id, dx: 1, dz: 0, idx: sigPos.length });
-      sigPos.push(new THREE.Vector3(n.x - 8.6, 5.2, n.z + 8.6));
+      for (const [fx, fz] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
+        this.signalHeads.push({ nodeId: n.id, dx: Math.abs(fx), dz: Math.abs(fz), x: n.x + fx * 0.27, z: n.z + fz * 0.27, light: 0 });
+      }
     }
-    if (sigPos.length > 0) {
-      const sm = new THREE.InstancedMesh(
-        new THREE.SphereGeometry(0.40, 8, 6),
-        new THREE.MeshStandardNodeMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 3.8 }),
-        sigPos.length,
-      );
-      sigPos.forEach((p, i) => {
-        dummy.position.copy(p);
-        dummy.updateMatrix();
-        sm.setMatrixAt(i, dummy.matrix);
-      });
-      sm.instanceMatrix.needsUpdate = true;
+    if (this.signalHeads.length > 0) {
+      const lens = new THREE.CylinderGeometry(0.16, 0.16, 0.08, 10);
+      lens.rotateX(Math.PI / 2);
+      const sm = new THREE.InstancedMesh(lens, new THREE.MeshBasicNodeMaterial({ color: 0xffffff }), this.signalHeads.length);
+      sm.name = 'traffic-lights';
       this.signalMesh = sm;
+      this.stepSignals(0);
       this.group.add(sm);
     }
 
@@ -1567,13 +1564,42 @@ export class MapCityBuilder {
     const sigBucket = Math.floor(simTime * 4);
     if (this.signalMesh && sigBucket !== this.lastSignalBucket) {
       this.lastSignalBucket = sigBucket;
-      for (let i = 0; i < this.signalHeads.length; i++) {
-        const s = this.signalHeads[i];
-        const st = this.graph.getSignalState(s.nodeId, s.dx, s.dz, simTime);
-        this.sigCol.setHex(st === 'green' ? 0x22f582 : st === 'yellow' ? 0xffc428 : 0xff3b3b);
-        this.signalMesh.setColorAt(s.idx, this.sigCol);
-      }
-      if (this.signalMesh.instanceColor) this.signalMesh.instanceColor.needsUpdate = true;
+      this.stepSignals(simTime);
+    }
+  }
+
+  private stepSignals(simTime: number): void {
+    const mesh = this.signalMesh;
+    if (!mesh) return;
+    let changed = false;
+    for (let i = 0; i < this.signalHeads.length; i++) {
+      const s = this.signalHeads[i];
+      const st = this.graph.getSignalState(s.nodeId, s.dx, s.dz, simTime);
+      const light = st === 'green' ? 3 : st === 'yellow' ? 2 : 1;
+      if (light === s.light) continue;
+      s.light = light;
+      changed = true;
+      this.signalAt.makeRotationY(s.dx ? Math.PI / 2 : 0).setPosition(s.x, SIGNAL_LENS_Y[light - 1], s.z);
+      mesh.setMatrixAt(i, this.signalAt);
+      const c = SIGNAL_LENS[light - 1];
+      mesh.setColorAt(i, this.sigCol.setRGB(c[0], c[1], c[2]));
+    }
+    if (!changed) return;
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  }
+
+  /** The glow round each traffic light within `reach` m of (`x`, `z`), into the shared glow batch. */
+  signalGlows(glows: GlowSprites, x: number, z: number, reach: number, night: number): void {
+    const k = 0.35 + 0.4 * night;
+    for (const s of this.signalHeads) {
+      if (s.light === 0 || Math.abs(s.x - x) > reach || Math.abs(s.z - z) > reach) continue;
+      // Only the faces turned to the eye.
+      const node = this.graph.nodes[s.nodeId];
+      if ((s.x - node.x) * (x - s.x) + (s.z - node.z) * (z - s.z) <= 0) continue;
+      const c = SIGNAL_LENS[s.light - 1];
+      const size = 1.3 * (1 - 0.45 * glows.nearness(s.x, 5.95, s.z));
+      glows.addFacing(s.x, SIGNAL_LENS_Y[s.light - 1], s.z, 0, size, size, c[0] * k, c[1] * k, c[2] * k, GLOW.disc, 'both');
     }
   }
 

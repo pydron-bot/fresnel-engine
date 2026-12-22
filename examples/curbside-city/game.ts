@@ -423,7 +423,6 @@ import { graphFromMap } from './island/islandMap';
 import { bakeMapField } from './island/islandGround';
 import { createPowerLines, planMapPowerLines } from './island/powerLines';
 import { filterClutterForTier, planMapClutter } from './island/islandClutter';
-import { GraphSignals, createSignalGlows } from './island/signalGlows';
 
 /** The renderer options a session asks for (the rest are the host's). */
 export type CurbsidePipelineOptions = Pick<GamePipelineOptions, 'renderer' | 'bloomStrength' | 'bloomThreshold' | 'toneMapNode' | 'onFatal' | 'onLost'>;
@@ -3158,8 +3157,6 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // (The original's vents replace the map builder's own road steam.)
   city.group.getObjectByName('city-steam-vents')?.removeFromParent();
   const phase6 = new CurbsidePhase6World({ mapId: currentMapId, seed: cityData.seed || 1337, tier: pipeline.tier, particles, waterAt: visualParity.waterAt });
-  const islandSignals = new GraphSignals(leftoverGraph);
-  const islandSignalGlows = createSignalGlows(leftoverGraph, islandSignals);
   // The midnight fireworks over downtown (`worldFx.ts`): streaks in the effects particles, flashes in the glows.
   const fireworks = new Fireworks({ firework: (x, y, z, r, gr, b) => curbsideFx.firework(x, y, z, r, gr, b) });
   // Planes and blimps passing over by day, as shadows on the island's ground and buildings (`ubCloudShade`);
@@ -3170,20 +3167,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     phase6.glows(g, view);
     drawSearchlights(g, GLOW, searchlights, simTime, sky.night, 1, weather.rainIntensity);
     fireworks.glows(g, GLOW, weather.wetness);
-    const vSpan = pipeline.tier === 'phone' ? 95 : 160;
-    islandSignalGlows.emit(
-      g,
-      {
-        minX: camera.position.x - vSpan,
-        maxX: camera.position.x + vSpan,
-        minZ: camera.position.z - vSpan,
-        maxZ: camera.position.z + vSpan,
-      },
-      sky.night,
-    );
+    city.signalGlows(g, camera.position.x, camera.position.z, pipeline.tier === 'phone' ? 95 : 160, sky.night);
   };
   function stepPhase6(dt: number): void {
-    islandSignals.step(dt);
     phase6.beginBodies();
     if (onFoot) phase6.addBody('player', player.position.x, 0.35, player.position.z, 0.55, 1);
     phase6.addBody('car', playerPhys.x, 0.5, playerPhys.z, 1.45, 3);
@@ -4206,6 +4192,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     stackHud();
   }
   const wantedHud = new WantedHudWidget(document.body);
+  speechOverlay.hud = () => [document.getElementById('topbar'), document.getElementById('speedo'), document.getElementById('weapon-hud'), scoreHud?.root, wantedHud.root, scannerBarEl];
   const escapeMeter = document.createElement('div');
   escapeMeter.className = 'escape-meter';
   escapeMeter.hidden = true;

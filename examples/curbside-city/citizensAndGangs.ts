@@ -970,6 +970,10 @@ export class SpeechBubbleOverlay {
     shown: boolean;
   }[] = [];
   private readonly proj = new THREE.Vector3();
+  /** The HUD's boxes, which a bubble keeps below. Measured now and then: they move seldom. */
+  hud: () => readonly (Element | null | undefined)[] = () => [];
+  private boxes: { left: number; right: number; bottom: number }[] = [];
+  private measureIn = 0;
 
   constructor(parent: HTMLElement = document.body) {
     if (!document.getElementById('fe-speech-css')) {
@@ -1011,6 +1015,13 @@ export class SpeechBubbleOverlay {
   ): void {
     const w = window.innerWidth;
     const h = window.innerHeight;
+    if (active && barks.bubbles.length > 0 && --this.measureIn <= 0) {
+      this.measureIn = 20;
+      this.boxes = this.hud().flatMap((el) => {
+        const r = el?.getBoundingClientRect();
+        return r && r.height > 0 && r.top < h * 0.5 ? [{ left: r.left, right: r.right, bottom: r.bottom }] : [];
+      });
+    }
     for (let i = 0; i < MAX_BUBBLES; i++) {
       const s = this.slots[i];
       const b = active && i < barks.bubbles.length ? barks.bubbles[i] : null;
@@ -1051,6 +1062,17 @@ export class SpeechBubbleOverlay {
           sy = o.y - o.tall - 10;
         }
       }
+      // Under the score, the stars and the radio's line, never across them; one that would hang far below its speaker
+      // is left out.
+      let top = 6;
+      for (const b2 of this.boxes) if (b2.right > sx - s.halfW - 6 && b2.left < sx + s.halfW + 6) top = Math.max(top, b2.bottom + 6);
+      const below = top + s.tall - sy;
+      if (below > 70) {
+        s.el.style.display = 'none';
+        s.shown = false;
+        continue;
+      }
+      if (below > 0) sy += below;
       s.x = sx;
       s.y = sy;
       const fadeIn = Math.min(1, b.age / 0.16);

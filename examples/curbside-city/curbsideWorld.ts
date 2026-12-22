@@ -476,7 +476,7 @@ export function enhanceCurbsideVisualParity(
   }
   if (signalBoxPositions.length > 0) {
     const sbGeo = new THREE.BoxGeometry(0.48, 1.15, 0.48);
-    const sbMat = new THREE.MeshStandardNodeMaterial({ color: 0xfacc15, emissive: 0xf59e0b, emissiveIntensity: 0.35, roughness: 0.4 });
+    const sbMat = new THREE.MeshStandardNodeMaterial({ color: 0x2a2f3a, roughness: 0.5 });
     const sbInst = new THREE.InstancedMesh(sbGeo, sbMat, signalBoxPositions.length);
     const dm = new THREE.Object3D();
     for (let i = 0; i < signalBoxPositions.length; i++) {

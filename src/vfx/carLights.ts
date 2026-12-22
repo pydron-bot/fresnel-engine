@@ -398,7 +398,10 @@ export function drawIndicator(glows: GlowSprites, x: number, z: number, heading:
   const across = -side * (halfWidth - 0.1);
   for (let k = 0; k < 2; k++) {
     const along = k === 0 ? r : -r;
-    glows.addFacing(x + fx * along + fz * across, 0.9, z + fz * along - fx * across, heading, 0.7, 0.7, 1.6, 0.75, 0.1, GLOW.disc, 'both');
+    const px = x + fx * along + fz * across;
+    const pz = z + fz * along - fx * across;
+    const size = 0.7 * (1 - 0.5 * glows.nearness(px, 0.9, pz));
+    glows.addFacing(px, 0.9, pz, heading, size, size, 1.6, 0.75, 0.1, GLOW.disc, 'both');
   }
 }
 
@@ -411,7 +414,10 @@ export function drawHazards(glows: GlowSprites, x: number, z: number, heading: n
   for (let k = 0; k < 4; k++) {
     const along = k < 2 ? r : -r;
     const across = k % 2 ? half : -half;
-    glows.addFacing(x + fx * along + fz * across, 0.9, z + fz * along - fx * across, heading, 0.9, 0.9, 1.6, 0.75, 0.1, GLOW.disc, 'both');
+    const px = x + fx * along + fz * across;
+    const pz = z + fz * along - fx * across;
+    const size = 0.9 * (1 - 0.55 * glows.nearness(px, 0.9, pz));
+    glows.addFacing(px, 0.9, pz, heading, size, size, 1.6, 0.75, 0.1, GLOW.disc, 'both');
   }
 }
 
@@ -423,7 +429,10 @@ export function drawAlarm(glows: GlowSprites, x: number, z: number, heading: num
   const half = halfWidth * 0.85;
   for (let end = -1; end <= 1; end += 2) {
     for (let side = -1; side <= 1; side += 2) {
-      glows.addFacing(x + fx * end * r + fz * side * half, 0.85, z + fz * end * r - fx * side * half, heading, 1.4, 1.4, 2.6, 1.25, 0.12, GLOW.disc, 'both');
+      const px = x + fx * end * r + fz * side * half;
+      const pz = z + fz * end * r - fx * side * half;
+      const size = 1.4 * (1 - 0.6 * glows.nearness(px, 0.85, pz));
+      glows.addFacing(px, 0.85, pz, heading, size, size, 2.6, 1.25, 0.12, GLOW.disc, 'both');
     }
   }
   const wash = 0.18 + 0.25 * night;
