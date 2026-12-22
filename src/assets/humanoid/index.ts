@@ -1,18 +1,19 @@
 /**
  * Humanoid person model (`src/assets/humanoid/`): the standard skeleton (`rig.ts`), the stylised low-poly body with
- * near / far LODs and crowd variety parts (`body.ts`), IK posing (`pose.ts`), the 24 standard clips (`clips.ts`), a
+ * near / far LODs and crowd variety parts (`body.ts`), IK posing (`pose.ts`), the 26 standard clips (`clips.ts`), a
  * Node-safe GLB writer (`glb.ts`) and the player-model helpers (`avatar.ts`). `buildHumanoid` ties them together:
  * a game describes its bodies, a script writes the GLBs (Curbside: `npm run build:people`).
  */
 import * as THREE from 'three';
-import { buildHumanoidBody, type HumanoidBodySpec, type HumanoidPart, type HumanoidSlot } from './body';
+import { buildHumanoidBody, HUMANOID_BLEND, humanoidRestPositions, type HumanoidBodySpec, type HumanoidPart, type HumanoidSlot } from './body';
 import { buildHumanoidClips, type HumanoidClipOptions } from './clips';
 import { encodeHumanoidGlb } from './glb';
 import type { BodyPoint } from './pose';
-import { humanoidDims, type HumanoidDims } from './rig';
+import { HUMANOID_BONES, humanoidDims, type HumanoidDims } from './rig';
 
 export * from './rig';
 export * from './shapes';
+export * from './head';
 export * from './body';
 export * from './pose';
 export * from './clips';
@@ -36,13 +37,27 @@ export interface HumanoidAsset {
   readonly ground: BodyPoint[];
 }
 
-/** Surface points of the near LOD's own parts (variety parts excluded), every `step`-th vertex. */
-export function humanoidGroundPoints(parts: readonly HumanoidPart[], step = 1): BodyPoint[] {
+/**
+ * Surface points of the near LOD's own parts (variety parts excluded), every `step`-th vertex. With `dims`, a vertex
+ * that also follows a second bone ({@link HUMANOID_BLEND}) says so.
+ */
+export function humanoidGroundPoints(parts: readonly HumanoidPart[], step = 1, dims?: HumanoidDims): BodyPoint[] {
   const out: BodyPoint[] = [];
+  const rest = dims && humanoidRestPositions(dims);
   for (const p of parts) {
     if (p.lod !== 0 || p.variant !== undefined) continue;
     const pos = p.geometry.getAttribute('position');
-    for (let i = 0; i < pos.count; i += step) out.push({ bone: p.bone, p: new THREE.Vector3().fromBufferAttribute(pos, i) });
+    const blend = rest && p.geometry.getAttribute(HUMANOID_BLEND);
+    for (let i = 0; i < pos.count; i += step) {
+      const p0 = new THREE.Vector3().fromBufferAttribute(pos, i);
+      const weight = blend ? blend.getY(i) : 0;
+      if (!rest || !blend || !(weight > 0)) {
+        out.push({ bone: p.bone, p: p0 });
+        continue;
+      }
+      const bone = HUMANOID_BONES[blend.getX(i)];
+      out.push({ bone: p.bone, p: p0, blend: { bone, p: p0.clone().add(rest[p.bone]).sub(rest[bone]), weight } });
+    }
   }
   return out;
 }
@@ -51,7 +66,7 @@ export function humanoidGroundPoints(parts: readonly HumanoidPart[], step = 1): 
 export function buildHumanoid(name: string, spec: HumanoidAssetSpec): HumanoidAsset {
   const dims = humanoidDims(spec);
   const parts = buildHumanoidBody(name, spec, dims);
-  const ground = humanoidGroundPoints(parts);
+  const ground = humanoidGroundPoints(parts, 1, dims);
   const clips = buildHumanoidClips(dims, ground, spec);
   return { name, dims, parts, clips, ground };
 }

@@ -21,6 +21,7 @@ import {
   humanoidGlb,
   keepHumanoidLod,
   mergeRigidParts,
+  triangleCount,
   UPPER_BONES,
   type HumanoidBone,
 } from '../src/kits/characters/index';
@@ -36,9 +37,12 @@ async function loadGlb(name: string): Promise<{ scene: THREE.Group; animations: 
   return { scene: gltf.scene, animations: gltf.animations };
 }
 
-/** The original game's clip lengths (frames at 24 fps, blender/generators/characters.py). */
+/**
+ * The original game's clip lengths (frames at 24 fps, blender/generators/characters.py), but for standing about: a
+ * longer `Idle` (6 s, 2 in the original) and two more stances, hand on hip and arms folded.
+ */
 const ORIGINAL_SECONDS: Record<string, number> = {
-  Idle: 2, Walk: 1, Run: 0.625, Punch: 0.3333, Punch2: 0.3333, Uppercut: 0.4167, Aim: 0.2917, AimBoth: 0.2917,
+  Idle: 6, IdleHip: 8, IdleFold: 8, Walk: 1, Run: 0.625, Punch: 0.3333, Punch2: 0.3333, Uppercut: 0.4167, Aim: 0.2917, AimBoth: 0.2917,
   AimRocket: 0.2917, Shoot: 0.125, ShootBoth: 0.125, ShootRocket: 0.2083, Fall: 0.5, Down: 1, GetUp: 0.9167,
   GetUpFast: 0.5, EnterCar: 0.5, Arrested: 1, Throw: 0.4167, Stagger: 0.2917, Hail: 1, Cower: 1, Cheer: 1, Ride: 1,
 };
@@ -153,7 +157,7 @@ describe("Curbside's 9 people on the humanoid rig", () => {
     for (const p of ['coat', 'skirtL', 'skirtR', 'collar']) expect(pike).toContain(p);
   });
 
-  it('has all 24 clips with the original durations, every one keying every bone', async () => {
+  it('has the 24 original clips at their durations and two more stances, every one keying every bone', async () => {
     expect(Object.keys(HUMANOID_CLIP_DURATIONS).sort()).toEqual(Object.keys(ORIGINAL_SECONDS).sort());
     for (const name of BODY_KINDS) {
       const { animations } = await loadGlb(name);
@@ -218,6 +222,78 @@ describe("Curbside's 9 people on the humanoid rig", () => {
     const hand = sampleBone(scene, clip, 0, 'handR');
     expect(hand.distanceTo(head)).toBeLessThan(0.3);
     expect(hand.y).toBeGreaterThan(head.y);
+  });
+});
+
+describe('connected bodies', () => {
+  const asset = buildHumanoid('player', CURBSIDE_PEOPLE.player);
+  const own = asset.parts.filter((p) => p.lod === 0 && p.variant === undefined);
+
+  it('bends the trousers at the knee and the sleeves at the elbow as one surface, with no gap', () => {
+    const parts = new Set(own.map((p) => p.name.slice('player_'.length)));
+    for (const p of ['torso', 'sleeveL', 'sleeveR', 'legL', 'legR']) expect(parts, p).toContain(p);
+    const root = new THREE.Group();
+    const rig = buildHumanoidRig(asset.dims);
+    root.add(rig.root);
+    const pants = new THREE.MeshStandardMaterial({ name: 'pants' });
+    const leg = own.find((p) => p.name === 'player_legL')!;
+    rig.bones[leg.bone].add(new THREE.Mesh(leg.geometry, pants));
+    const [skinned] = mergeRigidParts(root);
+    expect(skinned.skeleton.bones.map((b) => b.name)).toEqual(expect.arrayContaining(['thighL', 'shinL', 'hips']));
+    const rest = skinned.geometry.getAttribute('position');
+    rig.bones.shinL.rotation.x = Math.PI / 2;
+    root.updateMatrixWorld(true);
+    skinned.skeleton.update();
+    // No edge along the leg stretches to a tear: the whole skin follows both bones.
+    const index = skinned.geometry.index!;
+    const at = (i: number, bent: boolean) => {
+      const p = new THREE.Vector3().fromBufferAttribute(rest, i);
+      return bent ? skinned.applyBoneTransform(i, p) : p;
+    };
+    for (let i = 0; i < index.count; i += 3) {
+      const [a, b] = [index.getX(i), index.getX(i + 1)];
+      expect(at(a, true).distanceTo(at(b, true))).toBeLessThan(at(a, false).distanceTo(at(b, false)) + 0.075);
+    }
+    // The hem went back with the shin, the hip end stayed.
+    const box = new THREE.Box3();
+    for (let i = 0; i < rest.count; i++) box.expandByPoint(at(i, true));
+    expect(box.min.z).toBeLessThan(-0.35);
+    expect(box.max.y).toBeGreaterThan(0.9);
+  });
+
+  it('gives every person a face, fingers and baked shade, in the crowd and merged alike', async () => {
+    const names = new Set(own.map((p) => p.name.slice('player_'.length)));
+    for (const p of ['head', 'whiteL', 'eyeL', 'lidL', 'browL', 'mouth', 'soleL', 'neckline']) expect(names, p).toContain(p);
+    const { scene, animations } = await loadGlb('player');
+    const batch = new CharacterBatch('', 'player');
+    batch.useModel(scene, animations);
+    const skin = batch.mesh.geometry.getAttribute('aBone');
+    expect(skin.itemSize).toBe(4);
+    let blended = 0;
+    let darkest = 1;
+    for (let i = 0; i < skin.count; i++) {
+      if (skin.getZ(i) > 0 && skin.getY(i) !== skin.getX(i)) blended++;
+      darkest = Math.min(darkest, skin.getW(i));
+      expect(skin.getW(i)).toBeLessThanOrEqual(1);
+    }
+    expect(blended).toBeGreaterThan(200);
+    expect(darkest).toBeLessThan(0.6);
+    batch.dispose();
+    const again = await loadGlb('player');
+    keepHumanoidLod(again.scene, 0);
+    for (const m of mergeRigidParts(again.scene)) {
+      if (!/_(skin|shirt|pants)$/.test(m.name)) continue;
+      expect(m.geometry.getAttribute('color').itemSize).toBe(3);
+      expect((m.material as THREE.Material).vertexColors).toBe(true);
+    }
+  });
+
+  it('stays inside the crowd budget: a near person under 3,600 triangles, a far one under 750', () => {
+    for (const [name, spec] of Object.entries(CURBSIDE_PEOPLE)) {
+      const count = (lod: 0 | 1) => buildHumanoid(name, spec).parts.filter((p) => p.lod === lod && p.variant === undefined).reduce((n, p) => n + triangleCount(p.geometry), 0);
+      expect(count(0), name).toBeLessThan(3600);
+      expect(count(1), name).toBeLessThan(750);
+    }
   });
 });
 

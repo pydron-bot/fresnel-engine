@@ -38,9 +38,11 @@ const COMMON: Pick<HumanoidAssetSpec, 'walkSpeed' | 'runSpeed' | 'rideHip' | 'ro
 
 const ACCENT = [200, 70, 50] as const;
 const LENS = [18, 18, 22] as const;
+/** The badge slot on people without one: the whites of the eyes, trainer soles and zips. */
+const WHITE = [232, 228, 220] as const;
 
 export const CURBSIDE_PEOPLE: Readonly<Record<string, HumanoidAssetSpec>> = {
-  player: { ...COMMON, rigName: 'Player', variants: true, palette: { ...PLAYER, accent: ACCENT, lens: LENS } },
+  player: { ...COMMON, rigName: 'Player', jacket: true, variants: true, palette: { ...PLAYER, accent: ACCENT, badge: WHITE, lens: LENS } },
   player_f: {
     ...COMMON,
     rigName: 'player_f',
@@ -51,8 +53,9 @@ export const CURBSIDE_PEOPLE: Readonly<Record<string, HumanoidAssetSpec>> = {
     waist: true,
     hips: 1.12,
     ponytail: true,
+    sleeves: 'short',
     variants: true,
-    palette: { ...PLAYER, accent: ACCENT, lens: LENS },
+    palette: { ...PLAYER, accent: ACCENT, badge: WHITE, lens: LENS },
   },
   ped_slim: {
     ...COMMON,
@@ -61,8 +64,9 @@ export const CURBSIDE_PEOPLE: Readonly<Record<string, HumanoidAssetSpec>> = {
     depth: 0.9,
     limbs: 0.85,
     backpack: true,
+    jacket: true,
     variants: true,
-    palette: { skin: [190, 140, 105], hair: [25, 20, 18], shirt: [70, 130, 170], pants: [60, 60, 64], shoes: [200, 60, 50], accent: ACCENT, lens: LENS },
+    palette: { skin: [190, 140, 105], hair: [25, 20, 18], shirt: [70, 130, 170], pants: [60, 60, 64], shoes: [200, 60, 50], accent: ACCENT, badge: WHITE, lens: LENS },
   },
   ped_stocky: {
     ...COMMON,
@@ -71,9 +75,10 @@ export const CURBSIDE_PEOPLE: Readonly<Record<string, HumanoidAssetSpec>> = {
     depth: 1.2,
     limbs: 1.2,
     belly: true,
+    sleeves: 'short',
     hair: 'cap',
     variants: true,
-    palette: { skin: [140, 95, 70], hair: [180, 40, 40], shirt: [90, 150, 80], pants: [120, 100, 70], shoes: [40, 34, 30], accent: ACCENT, lens: LENS },
+    palette: { skin: [140, 95, 70], hair: [180, 40, 40], shirt: [90, 150, 80], pants: [120, 100, 70], shoes: [40, 34, 30], accent: ACCENT, badge: WHITE, lens: LENS },
   },
   ped_coat: {
     ...COMMON,
@@ -83,8 +88,9 @@ export const CURBSIDE_PEOPLE: Readonly<Record<string, HumanoidAssetSpec>> = {
     limbs: 0.9,
     coat: true,
     longHair: true,
+    soles: 'dark',
     variants: true,
-    palette: { skin: [236, 190, 160], hair: [120, 70, 40], shirt: [150, 60, 90], pants: [40, 40, 48], shoes: [25, 25, 25], accent: ACCENT, lens: LENS },
+    palette: { skin: [236, 190, 160], hair: [120, 70, 40], shirt: [150, 60, 90], pants: [40, 40, 48], shoes: [25, 25, 25], accent: ACCENT, badge: WHITE, lens: LENS },
   },
   // Cap crown in the hair slot (the game sets it navy); brim, belt and holster in shoes; band and badge silver.
   cop: {
@@ -101,8 +107,10 @@ export const CURBSIDE_PEOPLE: Readonly<Record<string, HumanoidAssetSpec>> = {
     height: 0.98,
     hair: 'short',
     overalls: true,
+    sleeves: 'short',
+    soles: 'dark',
     toolbelt: true,
-    palette: { skin: [176, 120, 88], hair: [230, 120, 40], shirt: [220, 220, 210], pants: [60, 90, 140], shoes: [70, 50, 34], lens: LENS },
+    palette: { skin: [176, 120, 88], hair: [230, 120, 40], shirt: [220, 220, 210], pants: [60, 90, 140], shoes: [70, 50, 34], badge: WHITE, lens: LENS },
   },
   tuna: {
     ...COMMON,
@@ -114,7 +122,7 @@ export const CURBSIDE_PEOPLE: Readonly<Record<string, HumanoidAssetSpec>> = {
     hair: 'short',
     hood: true,
     headphones: true,
-    palette: { skin: [120, 84, 60], hair: [20, 18, 16], shirt: [240, 120, 160], pants: [50, 56, 70], shoes: [30, 200, 190], lens: LENS },
+    palette: { skin: [120, 84, 60], hair: [20, 18, 16], shirt: [240, 120, 160], pants: [50, 56, 70], shoes: [30, 200, 190], badge: WHITE, lens: LENS },
   },
   pike: {
     ...COMMON,
@@ -124,7 +132,8 @@ export const CURBSIDE_PEOPLE: Readonly<Record<string, HumanoidAssetSpec>> = {
     limbs: 0.95,
     hair: 'slick',
     longCoat: true,
+    soles: 'dark',
     roughness: { ...COMMON.roughness, badge: 0.6 },
-    palette: { skin: [226, 196, 176], hair: [30, 30, 34], shirt: [34, 34, 40], pants: [70, 26, 34], shoes: [16, 16, 18], badge: [178, 180, 188], lens: LENS },
+    palette: { skin: [226, 196, 176], hair: [30, 30, 34], shirt: [34, 34, 40], pants: [70, 26, 34], shoes: [16, 16, 18], badge: [188, 188, 192], lens: LENS },
   },
 };

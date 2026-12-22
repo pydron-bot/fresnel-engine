@@ -1,5 +1,19 @@
 # Changelog
 
+## 9.0.0-rc.44
+
+### Curbside: people
+
+The people are the engine's humanoid model (characters kit, `src/assets/humanoid`), so any game, and the Director in Fresnel Studio, gets the new bodies from `buildHumanoid`.
+
+- A part can bend with a second bone: `HUMANOID_BLEND` on its geometry, `_BLEND` in the GLB. `CharacterBatch` and `mergeRigidParts` both read it. GLBs without it work as before.
+- Parts carry baked shade as vertex colours (`COLOR_0`). `CharacterBatch` multiplies it into the outfit colours.
+- `HumanoidBodySpec` takes `sleeves`, `jacket` and `soles`. The `badge` slot also colours eyes, zips and light soles, so give a body's palette a `badge`.
+- Two new clips, `IdleHip` and `IdleFold`, and `Idle` is 6 s long. `CharacterBatch` gives each unarmed person one of them when the model has them.
+- `CharacterTemplate.bindInverse`: crowd meshes are now stored in model space. A template passed in without it keeps meshes in their bones' frames.
+- A near person is about 3,000 triangles (1,400 before), a far one about 600 (480 before).
+- Part names changed where parts were joined: `torso` is the whole shirt, `sleeve` and `leg` replace `arm`/`forearm` and `thigh`/`shin`, and `abdomen` is gone. A game that hung each part on its bone as a plain mesh must now call `mergeRigidParts` on the rig, or legs and sleeves will not bend. Fresnel Bay's walkers do, which also takes them from a draw per part to one per walker.
+
 ## 9.0.0-rc.43
 
 ### Curbside: cars

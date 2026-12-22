@@ -4,6 +4,10 @@ Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.m
 
 [Current status of all 14 projects](docs/roadmap/release9.md#roadmap-status-by-project) · [Compiled API examples](tests/docs/release9.ts) · [Qualification steps](docs/roadmap/release9.md#reproduce-the-release-checks)
 
+## people · 9.0.0-rc.44 · Curbside 0.99.6
+
+The fourth of six Curbside graphics releases. Connected bodies with modelled faces, hands and clothes, and three ways of standing about, all in the engine's humanoid model.
+
 ## cars · 9.0.0-rc.43 · Curbside 0.99.5
 
 The third of six Curbside graphics releases. A clear coat and glass that mirror the street, curved panels, soft headlight pools and shade under every car. The new finishes moved into the engine kits.

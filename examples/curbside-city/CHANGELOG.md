@@ -1,5 +1,12 @@
 # Curbside
 
+## [0.99.6] - 2026-12-22 — people
+
+- Everyone in the city has a new body. Sleeves, trousers and shirts are whole garments that bend at the elbow, knee and waist, where people used to be made of separate stiff pieces.
+- People have real faces: a jaw, a nose, lips, eyes with whites and lids, and hair with a hairline. Hands have fingers and shoes have soles.
+- Clothes have shape and shade: jackets with zips and collars, short sleeves, a belted coat that swings with the legs, soft backpacks, bags on a strap that lies across the chest.
+- People standing about put their weight on one leg, breathe and look around. Some fold their arms or put a hand on their hip.
+
 ## [0.99.5] - 2026-12-22 — cars
 
 - Every car has a clear coat that mirrors the street. By day it carries the sky and the skyline; at night, signs, lit windows and street lamps slide over the bodywork as you drive.

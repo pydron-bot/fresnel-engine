@@ -75,7 +75,7 @@ In **7.0**, the engine splits cleanly into three strict dependency layers:
 - **AI & Audio:** `ai/autopilot.ts` (raycast vehicle driver), `audio/carSound.ts` (procedural engine + tyre audio).
 
 ### 2.4 `kit:characters` (`fresnel-engine/characters`, 10 files)
-- `assets/humanoid/{avatar,body,clips,glb,index,pose,rig,shapes}.ts` — standard 18-bone humanoid rig, procedural low-poly body, IK poser, 24 clips, GLB exporter, LOD/merge utilities.
+- `assets/humanoid/{avatar,body,clips,glb,head,index,pose,rig,shapes}.ts` — standard 18-bone humanoid rig, procedural low-poly body, IK poser, 24 clips, GLB exporter, LOD/merge utilities.
 - `assets/characterBatch.ts` — GPU-instanced baked-clip crowd renderer.
 - `physics/character.ts` (and `physics/activeRagdoll.ts` once merged from `ext/active-ragdoll`) — 17-particle Verlet/active ragdoll + 2-bone leg IK + humanoid skeleton driver.
 

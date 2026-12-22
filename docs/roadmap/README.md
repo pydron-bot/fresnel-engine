@@ -1,4 +1,6 @@
-# Fresnel 9.0 RC43 developer guide
+# Fresnel 9.0 RC44 developer guide
+
+[9.0 RC44 · people](curbside.md)
 
 [9.0 RC43 · cars](curbside.md)
 

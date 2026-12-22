@@ -30,7 +30,8 @@ import {
 } from 'three/tsl';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { HUMANOID_GRIP_R, HUMANOID_UPPER_BONES } from './humanoid/rig';
+import { HUMANOID_BLEND } from './humanoid/body';
+import { HUMANOID_BONES, HUMANOID_GRIP_R, HUMANOID_UPPER_BONES } from './humanoid/rig';
 
 /** TSL node graphs mix many node types; typed loosely, checked by building them on both backends. */
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -593,6 +594,8 @@ const MISC_TEXEL = SLOTS.length;
 const INST_TEXEL = SLOTS.length + 1;
 
 const FLASH_SECONDS = 0.09;
+/** The ways a person stands about (a rig without a clip uses `Idle`). */
+const IDLE_CLIPS = ['Idle', 'IdleHip', 'Idle', 'IdleFold'] as const;
 const EXTRA_TEXELS = SLOTS.length + 1 + 4;
 const START_CAPACITY = 24;
 export const CHARACTER_CULL_MARGIN = 10;
@@ -600,6 +603,8 @@ export const CHARACTER_CULL_MARGIN = 10;
 export interface CharacterTemplate {
   rig: THREE.Object3D;
   boneNames: string[];
+  /** Each bone's rest transform in model space, inverted (left out: the meshes are in their bones' frames). */
+  bindInverse?: THREE.Matrix4[];
   bank: ClipBank;
   walkSpeed: number;
   runSpeed: number;
@@ -636,12 +641,15 @@ export const characterSharedUniforms = {
 function buildCrowdNodes(crowdTex: N, boneCount: N, rowOffset: N): { position: N; normal: N; color: N; emissive: N } {
   const row = int(instanceIndex).add(int(rowOffset));
   const texel = (col: N): N => crowdTex.load(ivec2(col, row));
-  const aBone = attribute('aBone', 'float');
+  // The vertex's bone, a second one it may blend toward (a bending joint), how much, and its baked shade.
+  const aBone = attribute('aBone', 'vec4');
   const aSlot = attribute('aSlot', 'float');
   const aVariant = attribute('aVariant', 'float');
   const extra = int(boneCount).mul(int(4));
-  const b = int(aBone.add(0.5)).mul(int(4));
-  const m0 = texel(b), m1 = texel(b.add(int(1))), m2 = texel(b.add(int(2))), m3 = texel(b.add(int(3)));
+  const b = int(aBone.x.add(0.5)).mul(int(4));
+  const b2 = int(aBone.y.add(0.5)).mul(int(4));
+  const column = (i: number): N => mix(texel(b.add(int(i))), texel(b2.add(int(i))), aBone.z);
+  const m0 = column(0), m1 = column(1), m2 = column(2), m3 = column(3);
   const i0 = texel(extra.add(int(INST_TEXEL)));
   const i1 = texel(extra.add(int(INST_TEXEL + 1)));
   const i2 = texel(extra.add(int(INST_TEXEL + 2)));
@@ -674,18 +682,18 @@ function buildCrowdNodes(crowdTex: N, boneCount: N, rowOffset: N): { position: N
   const s = int(aSlot.add(0.5));
   const arm = s.greaterThanEqual(int(16));
   const slot = select(arm, s.sub(int(16)), s);
-  const vPart = varying(texel(extra.add(slot)).rgb);
+  const vPart = varying(vec4(texel(extra.add(slot)).rgb, aBone.w));
   const vAccent = varying(texel(extra.add(int(ACCENT_SLOT))).rgb);
   const vFlash: N = varying(misc.r);
   const vPattern = varying(select(slot.equal(int(SHIRT_SLOT)), floor(misc.a.div(8.0).add(0.01)).add(select(arm, 8.0, 0.0)), float(0)));
   const vBody = varying(body);
 
-  const color = vec4(crowdPattern(vPart, vAccent, vPattern, vBody), 1);
+  const color = vec4(crowdPattern(vPart.rgb, vAccent, vPattern, vBody).mul(vPart.a), 1);
   const u = characterSharedUniforms;
   const crN = normalize(vWorldN);
   const crV = normalize(cameraPosition.sub(positionWorld));
   const rim = pow(max(float(1).sub(clamp(dot(crN, crV), 0, 1)), 1e-6), 2.8).mul(clamp(crN.y.mul(0.5).add(0.5), 0.25, 1.0));
-  const rimCol = mix(u.uSkyTint.mul(0.14), mix(u.uSkyTint, u.uLampColor, 0.45).mul(0.42), u.uNight);
+  const rimCol = mix(u.uSkyTint.mul(0.14), mix(u.uSkyTint, u.uLampColor, 0.45).mul(0.28), u.uNight);
   const emissive = vec3(vFlash).add(rimCol.mul(rim));
   return { position, normal, color, emissive };
 }
@@ -701,15 +709,32 @@ class CrowdLambertMaterial extends THREE.MeshLambertNodeMaterial {
   }
 }
 
+/** Skin matrix scratch (`CharacterModel.write`). */
+const skinM = new THREE.Matrix4();
+const KEPT_ATTRIBUTES = new Set(['position', 'normal', 'color', HUMANOID_BLEND]);
+
 function tagCharacterGeometry(
   geo: THREE.BufferGeometry,
   bone: number,
   slot: number,
   variant: number,
   arm: boolean,
+  boneOf?: (humanoidBone: number) => number,
 ): void {
   const n = geo.getAttribute('position').count;
-  geo.setAttribute('aBone', new THREE.BufferAttribute(new Float32Array(n).fill(bone), 1));
+  const shade = geo.getAttribute('color');
+  const blend = boneOf && geo.getAttribute(HUMANOID_BLEND);
+  const skin = new Float32Array(n * 4);
+  for (let i = 0; i < n; i++) {
+    const other = blend && blend.getY(i) > 0 ? boneOf(blend.getX(i)) : -1;
+    skin[i * 4] = bone;
+    skin[i * 4 + 1] = other < 0 ? bone : other;
+    skin[i * 4 + 2] = other < 0 ? 0 : blend!.getY(i);
+    skin[i * 4 + 3] = shade ? shade.getX(i) : 1;
+  }
+  geo.deleteAttribute('color');
+  geo.deleteAttribute(HUMANOID_BLEND);
+  geo.setAttribute('aBone', new THREE.BufferAttribute(skin, 4));
   geo.setAttribute('aSlot', new THREE.BufferAttribute(new Float32Array(n).fill(slot + (arm ? 16 : 0)), 1));
   geo.setAttribute('aVariant', new THREE.BufferAttribute(new Float32Array(n).fill(variant), 1));
 }
@@ -1012,11 +1037,18 @@ export class CharacterBatch {
     if (meshes.length === 0) return;
 
     const local = new THREE.Matrix4();
+    const boneAt = (bone: THREE.Object3D): number => {
+      const i = bones.indexOf(bone);
+      return i >= 0 ? i : bones.push(bone) - 1;
+    };
+    const humanoidBone = (i: number): number => {
+      const o = scene.getObjectByName(HUMANOID_BONES[i]);
+      return o ? boneAt(o) : -1;
+    };
     let hand: THREE.Vector3 | null = null;
     for (const mesh of meshes) {
       const bone = mesh.parent ?? scene;
-      let b = bones.indexOf(bone);
-      if (b < 0) b = bones.push(bone) - 1;
+      const b = boneAt(bone);
       const mat = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as THREE.MeshStandardMaterial;
       const slotName = (mat?.name ?? '').split('_').pop() as PaletteSlot;
       const slot = Math.max(0, SLOTS.indexOf(slotName));
@@ -1024,17 +1056,17 @@ export class CharacterBatch {
 
       const geo = (mesh.geometry as THREE.BufferGeometry).clone();
       for (const name of Object.keys(geo.attributes)) {
-        if (name !== 'position' && name !== 'normal') geo.deleteAttribute(name);
+        if (!KEPT_ATTRIBUTES.has(name)) geo.deleteAttribute(name);
       }
-      geo.applyMatrix4(local.copy(bone.matrixWorld).invert().multiply(mesh.matrixWorld));
+      geo.applyMatrix4(mesh.matrixWorld);
       if (!geo.getAttribute('normal')) geo.computeVertexNormals();
 
       if (/hand\.?R$/.test(mesh.name) && bone.name === 'armR') {
         geo.computeBoundingBox();
-        hand = geo.boundingBox!.getCenter(new THREE.Vector3());
+        hand = geo.boundingBox!.getCenter(new THREE.Vector3()).applyMatrix4(local.copy(bone.matrixWorld).invert());
       }
       const variant = typeof mesh.userData?.variant === 'number' ? mesh.userData.variant : -1;
-      tagCharacterGeometry(geo, b, slot, variant, /arm/i.test(bone.name));
+      tagCharacterGeometry(geo, b, slot, variant, /arm/i.test(bone.name), humanoidBone);
       const lod = mesh.userData?.lod;
       if (lod !== 1) nearParts.push(geo);
       if (lod !== 0) farParts.push(lod === 1 ? geo : geo.clone());
@@ -1059,6 +1091,7 @@ export class CharacterBatch {
     this.template = {
       rig: scene,
       boneNames: bones.map((b) => b.name),
+      bindInverse: bones.map((b) => b.matrixWorld.clone().invert()),
       bank: new ClipBank(scene, clips),
       walkSpeed,
       runSpeed,
@@ -1203,6 +1236,7 @@ export class CharacterModel {
   private actKind: 'none' | 'shoot' | 'punch' | 'throw' | 'hail' = 'none';
   private gait: number;
   private idleTime: number;
+  private readonly idleStyle: number;
   private walkSpeed = 1.6;
   private runSpeed = 5.5;
   private armR: THREE.Object3D | null = null;
@@ -1241,7 +1275,8 @@ export class CharacterModel {
     outfit: Outfit,
   ) {
     this.gait = batch.rng();
-    this.idleTime = batch.rng() * 2;
+    this.idleTime = batch.rng() * 20;
+    this.idleStyle = Math.floor(this.idleTime * 37) % IDLE_CLIPS.length;
     this.root.add(this.body);
     this.setOutfit(outfit);
   }
@@ -1404,7 +1439,8 @@ export class CharacterModel {
 
     const walk = bank.get('Walk');
     const run = bank.get('Run');
-    const idle = bank.get('Idle');
+    // Unarmed people each stand their own way (`idleStyle`); with something in hand they keep both hands free.
+    const idle = (this.weapon ? null : bank.get(IDLE_CLIPS[this.idleStyle])) ?? bank.get('Idle');
     const moving = clamp01((groundSpeed - 0.15) / 0.5);
     const runW = run ? clamp01((groundSpeed - RUN_FROM) / (RUN_TO - RUN_FROM)) : 0;
     const walkStride = this.walkSpeed * (walk?.duration ?? 1);
@@ -1623,7 +1659,11 @@ export class CharacterModel {
 
   write(data: Float32Array, at: number, boneCount: number): void {
     if (this.rig) {
-      for (let b = 0; b < boneCount; b++) data.set(this.bones[b].matrixWorld.elements, at + b * 16);
+      const bind = this.template?.bindInverse;
+      for (let b = 0; b < boneCount; b++) {
+        const world = this.bones[b].matrixWorld;
+        data.set((bind ? skinM.multiplyMatrices(world, bind[b]) : world).elements, at + b * 16);
+      }
     } else {
       data.set(this.placeholder.elements, at);
     }

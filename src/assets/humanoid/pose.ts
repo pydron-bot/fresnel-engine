@@ -48,6 +48,8 @@ export interface PoseResult {
 export interface BodyPoint {
   readonly bone: HumanoidBone;
   readonly p: THREE.Vector3;
+  /** A second bone the skin follows here (a bending joint): the same point in its frame, and its share. */
+  blend?: { bone: HumanoidBone; p: THREE.Vector3; weight: number };
 }
 
 const D2R = Math.PI / 180;
@@ -171,7 +173,9 @@ export class HumanoidPoser {
   lowest(): number {
     let min = Infinity;
     for (const gp of this.groundPoints) {
-      const y = _v1.copy(gp.p).applyMatrix4(this.bones[gp.bone].matrixWorld).y;
+      let y = _v1.copy(gp.p).applyMatrix4(this.bones[gp.bone].matrixWorld).y;
+      const b = gp.blend;
+      if (b) y += (_v1.copy(b.p).applyMatrix4(this.bones[b.bone].matrixWorld).y - y) * b.weight;
       if (y < min) min = y;
     }
     return min;

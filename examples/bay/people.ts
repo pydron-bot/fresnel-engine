@@ -19,6 +19,7 @@ import {
   DmsSupervisor,
   buildHumanoid,
   buildHumanoidRig,
+  mergeRigidParts,
   solveTwoBone,
   type HumanoidAsset,
   type HumanoidAssetSpec,
@@ -174,6 +175,7 @@ interface PedestrianState {
   readonly index: number;
   readonly group: T.Group;
   readonly rig: HumanoidRig;
+  skin: T.SkinnedMesh[];
   readonly loco: ReturnType<typeof locomotion>;
   readonly laneZ: number;
   readonly speed: number;
@@ -342,6 +344,7 @@ export function createPeople(scene: T.Scene, phone: boolean): PeopleController {
 
     const rig = buildHumanoidRig(asset.dims);
     attachRigMeshes(rig, activeParts, materials, castShadow);
+    const skin = mergeRigidParts(rig.root);
 
     const group = new T.Group();
     group.name = `bay-pedestrian-${i}`;
@@ -365,6 +368,7 @@ export function createPeople(scene: T.Scene, phone: boolean): PeopleController {
       index: i,
       group,
       rig,
+      skin,
       loco,
       laneZ: spawn.laneZ,
       speed: spawn.speed,
@@ -591,6 +595,10 @@ export function createPeople(scene: T.Scene, phone: boolean): PeopleController {
     for (let i = 0; i < pedestrians.length; i++) {
       const p = pedestrians[i];
       p.loco.dispose();
+      for (const mesh of p.skin) {
+        mesh.geometry.dispose();
+        mesh.skeleton.dispose();
+      }
       scene.remove(p.group);
     }
     pedestrians.length = 0;

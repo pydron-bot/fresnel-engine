@@ -1,11 +1,12 @@
 /**
  * The standard humanoid clips (`src/assets/humanoid/clips.ts`), authored on the rig with IK, per body (they follow
- * its proportions). 24 clips at 24 fps, every one keying every bone (any clip plays or crossfades alone):
+ * its proportions). 26 clips at 24 fps, every one keying every bone (any clip plays or crossfades alone):
  *
  * | clip | s | | clip | s |
  * |---|---|---|---|---|
- * | Idle | 2 (loop) | | Fall | 0.5 |
+ * | Idle | 6 (loop) | | Fall | 0.5 |
  * | Walk | 1 (loop, `walkSpeed` m/s) | | Down | 1 (loop, on the back) |
+ * | IdleHip / IdleFold | 8 (loops: hand on hip, arms folded) | | | |
  * | Run | 0.625 (loop, `runSpeed` m/s) | | GetUp / GetUpFast | 0.917 / 0.5 |
  * | Aim / AimBoth / AimRocket | 0.292 (hold) | | EnterCar | 0.5 |
  * | Shoot / ShootBoth | 0.125 | | Arrested | 1 (loop, kneeling, hands on head) |
@@ -35,7 +36,9 @@ export interface HumanoidClipOptions {
 
 /** Name → duration (s) of every standard clip. */
 export const HUMANOID_CLIP_DURATIONS: Readonly<Record<string, number>> = {
-  Idle: 48 / 24,
+  Idle: 6,
+  IdleHip: 8,
+  IdleFold: 8,
   Walk: 24 / 24,
   Run: 15 / 24,
   Aim: 7 / 24,
@@ -142,18 +145,74 @@ export function buildHumanoidClips(dims: HumanoidDims, ground: readonly BodyPoin
   );
 
   // ------------------------------------------------------------------ idle
-  const breathe: Rot = merge(STAND, {
-    spine: [-1, 0, 0],
-    chest: [-2, 0, 0],
-    head: [2, 0, 0],
-    upperArmL: [2, 0, 7],
-    upperArmR: [2, 0, -7],
+  /** A slow looping clip from a function of the loop's phase (0..1), keyed four times a second. */
+  const flowing = (name: string, seconds: number, pose: (u: number) => PoseKey) => {
+    const n = Math.round(seconds * 4);
+    const frames = Array.from({ length: n + 1 }, (_, i) => (i * fps) / 4);
+    clips.push(clipFromPoses(name, fps, frames, frames.map((_, i) => poser.pose(pose((i % n) / n)))));
+  };
+  const wave = (u: number, cycles = 1, at = 0) => Math.sin(2 * Math.PI * (cycles * u - at));
+  /** Looks one way, holds, and comes back: 0..1 while `u` is between `from` and `to`. */
+  const glance = (u: number, from: number, to: number) => {
+    const t = Math.min(1, Math.max(0, Math.min(u - from, to - u) / 0.09));
+    return t * t * (3 - 2 * t);
+  };
+  /** Weight on one leg (`side` -1: the right), the hip out, the other knee loose and its foot turned out. */
+  const lean = (side: 1 | -1, u: number, breaths: number): PoseKey & { rot: Rot } => {
+    const sway = 0.005 * wave(u);
+    const breath = wave(u, breaths);
+    const foot = (s: 1 | -1): LimbTarget => {
+      const free = s !== side;
+      return {
+        target: v(s * (rest.footL.x + (free ? 0.025 : -0.012)), ankle, rest.footL.z + (free ? 0.04 : -0.012) * h),
+        pole: v(s * (free ? 0.3 : 0.1), 0, 1),
+        end: [0, s * (free ? 20 : 8), 0],
+      };
+    };
+    return {
+      root: [side * 0.02 + sway, -0.004 * h, 0],
+      rot: {
+        hips: [0, side * -4, side * 3],
+        spine: [1, side * 2, side * -3.5],
+        chest: [-1.2 * breath, side * 2, side * -1.5],
+        neck: [3, 0, side * 1],
+        head: [-3 + 0.6 * breath, 0, side * 1.5],
+        upperArmL: [side < 0 ? 5 : -3, 0, 6 + 0.7 * breath],
+        upperArmR: [side < 0 ? -3 : 5, 0, -6 - 0.7 * breath],
+        lowerArmL: [side < 0 ? -20 : -12, 0, 0],
+        lowerArmR: [side < 0 ? -12 : -20, 0, 0],
+        handL: [0, 14, 0],
+        handR: [0, -14, 0],
+      },
+      ik: { legL: foot(1), legR: foot(-1) },
+    };
+  };
+  const look = (k: PoseKey & { rot: Rot }, yaw: number, pitch = 0): PoseKey => {
+    const neck = k.rot.neck ?? [0, 0, 0];
+    const hd = k.rot.head ?? [0, 0, 0];
+    return { ...k, rot: { ...k.rot, neck: [neck[0], neck[1] + yaw * 0.4, neck[2]], head: [hd[0] + pitch, hd[1] + yaw * 0.6, hd[2]] } };
+  };
+  flowing('Idle', 6, (u) => look(lean(-1, u, 2), 14 * glance(u, 0.3, 0.62) - 10 * glance(u, 0.72, 0.98), 2 * glance(u, 0.72, 0.98)));
+  flowing('IdleHip', 8, (u) => {
+    const k = lean(1, u, 2);
+    return look({ ...k, ik: { ...k.ik, armR: armR(-0.17 * dims.sw - 0.055, 1.02 * h, -0.02, [-64, 32, -3], [-1, 0.05, -0.55]) } }, 26 * glance(u, 0.12, 0.45) - 24 * glance(u, 0.55, 0.9));
   });
-  keyed('Idle', [
-    [0, { rot: STAND }],
-    [24, { rot: breathe }],
-    [48, { rot: STAND }],
-  ]);
+  flowing('IdleFold', 8, (u) => {
+    const k = lean(-1, u, 2);
+    const lift = 0.004 * wave(u, 2);
+    const out = 0.115 * dims.dp + (dims.sw > 1.15 ? 0.05 : 0.03);
+    return look(
+      {
+        ...k,
+        ik: {
+          ...k.ik,
+          armR: armR(0.07 * dims.sw, 1.205 * h + lift, out + 0.015, [93, 58, -169], [-0.6, -0.7, -0.1]),
+          armL: armL(-0.08 * dims.sw, 1.235 * h + lift, out + 0.075, [63, -66, -171], [0.6, -0.7, -0.1]),
+        },
+      },
+      -20 * glance(u, 0.2, 0.5) + 22 * glance(u, 0.62, 0.92),
+    );
+  });
 
   // ------------------------------------------------------------------ aiming & shooting
   const aimBase: Rot = { spine: [0, 6, 0], chest: [0, 12, 0], neck: [0, -8, 0], head: [0, -10, 0], upperArmL: [8, 0, 6], lowerArmL: [-22, 0, 0], handL: [0, 8, 0] };

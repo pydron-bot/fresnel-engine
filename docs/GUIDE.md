@@ -1459,7 +1459,7 @@ distance LOD):
   `bodies.flushAll(viewBounds, undefined, camera.position)` (the eye drives the LOD).
 - **Bodies.** Any GLB of rigid parts parented to bones works; the engine's own person is `src/assets/humanoid`: the
   18-bone `HUMANOID_BONES` rig (knees, elbows, spine, neck, hands, feet; held items on its `gripR` node), a low-poly
-  body with near / far LOD parts and crowd-variety parts, the 24 standard clips authored with IK, and a GLB writer.
+  body with near / far LOD parts and crowd-variety parts, the 26 standard clips authored with IK, and a GLB writer.
   `buildHumanoid(name, spec)` + `humanoidGlb(asset, spec)` make a file; Curbside's script is `npm run build:people`.
 - **LOD.** `opts.lod` / `setLod({ distance, split })`: near people draw the near model, far ones the far model;
   `split: false` keeps one draw per body (all near while anyone is within `distance`).

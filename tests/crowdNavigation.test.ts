@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Scene, InstancedMesh } from 'three/webgpu';
+import { Scene, SkinnedMesh } from 'three/webgpu';
 import { CrowdNavigation } from '../src/ai/crowdNavigation';
 import { createBayCrowd } from '../examples/bay/crowd';
 
@@ -98,11 +98,15 @@ describe('Bay crowd stop', () => {
     const crowd = createBayCrowd(scene, phone);
     const count = phone ? 4 : 6;
     expect(crowd.report()).toMatchObject({ closed: false, pending: false, agents: count, reroutes: 0 });
-    const meshes = scene.children[0].children.filter((m): m is InstancedMesh => m instanceof InstancedMesh);
-    expect(meshes.length).toBeGreaterThan(10);
-    const frame = meshes[3].instanceMatrix.array.slice();
+    // One skinned draw per walker, its bones carrying it along and swinging its legs.
+    const walkers: SkinnedMesh[] = [];
+    scene.traverse((o) => o instanceof SkinnedMesh && walkers.push(o));
+    expect(walkers).toHaveLength(count);
+    const pose = () => ['hips', 'shinL'].map((name) => walkers[0].skeleton.getBoneByName(name)!.matrixWorld.toArray());
+    const frame = pose();
     for (let i = 0; i < 50; i++) crowd.update(1 / 30);
-    expect(meshes[3].instanceMatrix.array).not.toEqual(frame);
+    const later = pose();
+    for (const k of [0, 1]) expect(later[k]).not.toEqual(frame[k]);
     crowd.setClosed(true);
     expect(crowd.report().pending).toBe(true);
     for (let i = 0; i < 390; i++) crowd.update(1 / 30);

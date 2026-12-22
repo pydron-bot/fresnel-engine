@@ -12,6 +12,10 @@ export interface Ring {
   rz: number;
   x?: number;
   z?: number;
+  /** Half-depth behind the centre (toward -Z), where it differs from `rz` in front. */
+  back?: number;
+  /** Squareness of the outline: 2 an ellipse (default), higher boxier. */
+  sq?: number;
 }
 
 /** End of a loft: open, closed flat, or a dome of height `dome` (over `rings` extra rings). */
@@ -31,9 +35,23 @@ function domeRings(end: Ring, dir: 1 | -1, cap: { dome: number; rings?: number }
   const out: Ring[] = [];
   for (let k = 1; k <= n; k++) {
     const t = (k / (n + 1)) * (Math.PI / 2);
-    out.push({ y: end.y + dir * cap.dome * Math.sin(t), rx: end.rx * Math.cos(t), rz: end.rz * Math.cos(t), x: end.x, z: end.z });
+    const c = Math.cos(t);
+    const back = end.back === undefined ? undefined : end.back * c;
+    out.push({ y: end.y + dir * cap.dome * Math.sin(t), rx: end.rx * c, rz: end.rz * c, x: end.x, z: end.z, back, sq: end.sq });
   }
   return out;
+}
+
+/** A point on a ring's outline at angle `a` (0: +X, π/2: +Z). */
+function outline(r: Ring, a: number): [number, number] {
+  let c = Math.cos(a);
+  let s = Math.sin(a);
+  if (r.sq !== undefined && r.sq !== 2) {
+    const e = 2 / r.sq;
+    c = Math.sign(c) * Math.abs(c) ** e;
+    s = Math.sign(s) * Math.abs(s) ** e;
+  }
+  return [(r.x ?? 0) + r.rx * c, (r.z ?? 0) + (s < 0 ? (r.back ?? r.rz) : r.rz) * s];
 }
 
 /** Loft of `rings` (in increasing `y`) with `sides` vertices per ring. */
@@ -62,7 +80,8 @@ export function loft(rings: readonly Ring[], sides: number, opts: LoftOptions = 
     ringStart.push(pos.length / 3);
     for (let j = 0; j < sides; j++) {
       const a = (2 * Math.PI * (j + phase)) / sides;
-      pos.push((r.x ?? 0) + r.rx * Math.cos(a), r.y, (r.z ?? 0) + r.rz * Math.sin(a));
+      const [x, z] = outline(r, a);
+      pos.push(x, r.y, z);
     }
   }
   for (let i = 0; i + 1 < all.length; i++) {
@@ -287,4 +306,50 @@ export function shell(
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setIndex(idx);
   return flat ? flatten(geo) : smooth(geo);
+}
+
+/** Join geometries (`position` + `normal`, and `color` where any has it; indexed). */
+export function joinShapes(...parts: readonly THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const count = parts.reduce((n, g) => n + g.getAttribute('position').count, 0);
+  const pos = new Float32Array(count * 3);
+  const nor = new Float32Array(count * 3);
+  const col = parts.some((g) => g.getAttribute('color')) ? new Float32Array(count * 3).fill(1) : null;
+  const idx: number[] = [];
+  let at = 0;
+  for (const g of parts) {
+    const p = g.getAttribute('position');
+    pos.set(p.array as Float32Array, at * 3);
+    nor.set(g.getAttribute('normal').array as Float32Array, at * 3);
+    const c = g.getAttribute('color');
+    if (col && c) col.set(c.array as Float32Array, at * 3);
+    if (g.index) for (let i = 0; i < g.index.count; i++) idx.push(g.index.getX(i) + at);
+    else for (let i = 0; i < p.count; i++) idx.push(i + at);
+    at += p.count;
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  if (col) out.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  out.setIndex(idx);
+  return out;
+}
+
+/** Frontmost (+Z) point of `geo`'s surface at (`x`, `y`), or null where nothing is there. */
+export function frontOf(geo: THREE.BufferGeometry, x: number, y: number): number | null {
+  const p = geo.getAttribute('position');
+  const n = geo.index ? geo.index.count : p.count;
+  const at = (i: number) => (geo.index ? geo.index.getX(i) : i);
+  let best: number | null = null;
+  for (let i = 0; i < n; i += 3) {
+    const [a, b, c] = [at(i), at(i + 1), at(i + 2)];
+    const [ax, ay, bx, by, cx, cy] = [p.getX(a), p.getY(a), p.getX(b), p.getY(b), p.getX(c), p.getY(c)];
+    const d = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
+    if (Math.abs(d) < 1e-12) continue;
+    const u = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / d;
+    const v = ((cy - ay) * (x - cx) + (ax - cx) * (y - cy)) / d;
+    if (u < -1e-6 || v < -1e-6 || u + v > 1 + 1e-6) continue;
+    const z = u * p.getZ(a) + v * p.getZ(b) + (1 - u - v) * p.getZ(c);
+    if (best === null || z > best) best = z;
+  }
+  return best;
 }

@@ -1,5 +1,5 @@
 /**
- * Humanoid GLB writer (`src/assets/humanoid/glb.ts`): packs a body (rig, rigid parts per bone, clips, colour slots)
+ * Humanoid GLB writer (`src/assets/humanoid/glb.ts`): packs a body (rig, parts per bone with baked shade and joint blends, clips, colour slots)
  * into a binary glTF 2.0 file with no browser APIs (runs in Node: `scripts/build-people.ts`).
  *
  * Layout, as `CharacterBatch` / `CharacterActor` read it: the scene's first node is the armature object (extras:
@@ -9,7 +9,7 @@
  * translation.
  */
 import * as THREE from 'three';
-import type { HumanoidPart, HumanoidSlot } from './body';
+import { HUMANOID_BLEND, type HumanoidPart, type HumanoidSlot } from './body';
 import { HUMANOID_BONES, HUMANOID_GRIP_L, HUMANOID_GRIP_R, HUMANOID_PARENT, type HumanoidBone, type HumanoidDims } from './rig';
 
 export interface HumanoidGlbInput {
@@ -56,8 +56,8 @@ export function encodeHumanoidGlb(input: HumanoidGlbInput): Uint8Array {
     byteLength += bytes.byteLength;
     return bufferViews.push(view) - 1;
   };
-  const floatAccessor = (data: Float32Array, type: 'SCALAR' | 'VEC3' | 'VEC4', minMax: boolean, target?: number): number => {
-    const comps = type === 'SCALAR' ? 1 : type === 'VEC3' ? 3 : 4;
+  const floatAccessor = (data: Float32Array, type: 'SCALAR' | 'VEC2' | 'VEC3' | 'VEC4', minMax: boolean, target?: number): number => {
+    const comps = type === 'SCALAR' ? 1 : type === 'VEC2' ? 2 : type === 'VEC3' ? 3 : 4;
     const acc: Record<string, unknown> = {
       bufferView: addView(new Uint8Array(data.buffer, data.byteOffset, data.byteLength), target),
       componentType: 5126,
@@ -76,6 +76,12 @@ export function encodeHumanoidGlb(input: HumanoidGlbInput): Uint8Array {
       acc.max = max;
     }
     return accessors.push(acc) - 1;
+  };
+  /** Baked shade as `COLOR_0`: RGBA bytes. */
+  const shadeAccessor = (color: THREE.BufferAttribute | THREE.InterleavedBufferAttribute): number => {
+    const bytes = new Uint8Array(color.count * 4).fill(255);
+    for (let i = 0; i < color.count; i++) for (let c = 0; c < 3; c++) bytes[i * 4 + c] = Math.round(Math.min(1, color.getComponent(i, c)) * 255);
+    return accessors.push({ bufferView: addView(bytes, 34962), componentType: 5121, normalized: true, count: color.count, type: 'VEC4' }) - 1;
   };
   const indexAccessor = (data: ArrayLike<number>, vertexCount: number): number => {
     const big = vertexCount > 65535;
@@ -132,10 +138,14 @@ export function encodeHumanoidGlb(input: HumanoidGlbInput): Uint8Array {
     const pos = geo.getAttribute('position');
     const nor = geo.getAttribute('normal');
     const index = geo.index ? Array.from(geo.index.array) : Array.from({ length: pos.count }, (_, i) => i);
+    const color = geo.getAttribute('color');
+    const blend = geo.getAttribute(HUMANOID_BLEND);
     const prim = {
       attributes: {
         POSITION: floatAccessor(Float32Array.from(pos.array as ArrayLike<number>), 'VEC3', true, 34962),
         NORMAL: floatAccessor(Float32Array.from(nor.array as ArrayLike<number>), 'VEC3', false, 34962),
+        ...(color ? { COLOR_0: shadeAccessor(color) } : {}),
+        ...(blend ? { [HUMANOID_BLEND.toUpperCase()]: floatAccessor(Float32Array.from(blend.array as ArrayLike<number>), 'VEC2', false, 34962) } : {}),
       },
       indices: indexAccessor(index, pos.count),
       material: usedSlots.indexOf(part.slot),

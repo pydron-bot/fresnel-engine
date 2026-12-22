@@ -1,6 +1,6 @@
 import * as T from 'three/webgpu';
 import { CrowdNavigation } from '../../src/ai/crowdNavigation';
-import { buildHumanoid, buildHumanoidRig, type HumanoidSlot } from '../../src/assets/humanoid';
+import { buildHumanoid, buildHumanoidRig, mergeRigidParts, type HumanoidSlot } from '../../src/assets/humanoid';
 import { locomotion } from '../../src/experimental/locomotion';
 
 const planters = [-1.18, 1.18].map((z) => ({ minX: -0.95, maxX: 0.95, minZ: z - 0.25, maxZ: z + 0.25 }));
@@ -88,6 +88,8 @@ export function createBayCrowd(scene: T.Scene, phone: boolean) {
   gate.mesh.visible = false;
   const asset = buildHumanoid('Quay walker', { palette: {}, walkSpeed: 1.2, hair: 'short', wristCuffs: true });
   const clips = ['Idle', 'Walk'].map((name) => asset.clips.find((c) => c.name === name)!);
+  const body = asset.parts.filter((part) => part.lod === (phone ? 1 : 0) && part.variant === undefined);
+  const clothes = new T.MeshStandardMaterial({ roughness: 0.84, vertexColors: true });
   const walkers = Array.from({ length: count }, (_, i) => {
     const direction = i % 2 ? -1 : 1;
     const z = direction * (i < 2 ? 0.22 : i < 4 ? -0.68 : 1.15);
@@ -99,23 +101,33 @@ export function createBayCrowd(scene: T.Scene, phone: boolean) {
     const rig = buildHumanoidRig(asset.dims);
     const root = new T.Group();
     root.add(rig.root);
+    // One skinned draw per walker, its slots' colours painted over the body's baked shade.
+    const painted = body.map((part) => {
+      const geometry = part.geometry.clone();
+      const shade = geometry.getAttribute('color');
+      const rgb = new Float32Array(geometry.getAttribute('position').count * 3);
+      tint.setHex(color(part.slot, i));
+      for (let v = 0; v < rgb.length; v += 3) {
+        const k = shade ? shade.getX(v / 3) : 1;
+        rgb.set([tint.r * k, tint.g * k, tint.b * k], v);
+      }
+      geometry.setAttribute('color', new T.BufferAttribute(rgb, 3));
+      rig.bones[part.bone].add(new T.Mesh(geometry, clothes));
+      return geometry;
+    });
+    const skin = mergeRigidParts(root);
+    for (const geometry of painted) geometry.dispose();
+    for (const mesh of skin) {
+      mesh.castShadow = !phone;
+      mesh.receiveShadow = true;
+    }
+    group.add(root);
     root.rotation.y = (direction * Math.PI) / 2;
     root.scale.setScalar(0.95 + 0.035 * (i % 3));
     const gait = locomotion(rig.root, clips, [0, 1.2], { blendDuration: 0.12 });
     gait.step(1.2, i * 0.18);
-    return { agent, root, rig, gait, direction, z };
+    return { agent, root, rig, gait, direction, z, skin };
   });
-  const parts = asset.parts
-    .filter((part) => part.lod === (phone ? 1 : 0) && part.variant === undefined)
-    .map((part) => {
-      const mesh = new T.InstancedMesh(part.geometry, material, count);
-      mesh.frustumCulled = false;
-      mesh.castShadow = !phone;
-      mesh.receiveShadow = true;
-      for (let i = 0; i < count; i++) mesh.setColorAt(i, tint.setHex(color(part.slot, i)));
-      group.add(mesh);
-      return { mesh, bone: part.bone };
-    });
   // Fade the contact patches at their edges without a texture lookup. All
   // foot shadows share one draw, including those on the mobile tier.
   const patch = new T.CircleGeometry(1, 18);
@@ -160,10 +172,11 @@ export function createBayCrowd(scene: T.Scene, phone: boolean) {
       }
       gait.step(speed, dt * Math.max(1, speed / 1.2));
       root.position.set(agent.x, 0, agent.z);
-      root.updateMatrixWorld(true);
+      root.updateMatrix();
+      root.updateWorldMatrix(true, true);
       for (let j = 0; j < 2; j++) {
         const foot = j ? w.rig.bones.footR : w.rig.bones.footL;
-        stamp.position.set(0, -0.075, 0.06).applyMatrix4(foot.matrixWorld);
+        group.worldToLocal(stamp.position.set(0, -0.075, 0.06).applyMatrix4(foot.matrixWorld));
         const size = 1 - T.MathUtils.smoothstep(stamp.position.y, 0, 0.28);
         stamp.position.y = 0.014;
         stamp.rotation.set(-Math.PI / 2, 0, root.rotation.y, 'YXZ');
@@ -171,10 +184,8 @@ export function createBayCrowd(scene: T.Scene, phone: boolean) {
         stamp.updateMatrix();
         shadow.setMatrixAt(i * 2 + j, stamp.matrix);
       }
-      for (const { mesh, bone } of parts) mesh.setMatrixAt(i, w.rig.bones[bone].matrixWorld);
     }
     shadow.instanceMatrix.needsUpdate = true;
-    for (const { mesh } of parts) mesh.instanceMatrix.needsUpdate = true;
   }
   update(0);
   return {
@@ -199,8 +210,14 @@ export function createBayCrowd(scene: T.Scene, phone: boolean) {
       if (disposed) return;
       disposed = true;
       scene.remove(group);
-      for (const w of walkers) w.gait.dispose();
-      for (const { mesh } of parts) mesh.dispose();
+      for (const w of walkers) {
+        w.gait.dispose();
+        for (const mesh of w.skin) {
+          mesh.geometry.dispose();
+          mesh.skeleton.dispose();
+        }
+      }
+      clothes.dispose();
       for (const { geometry } of asset.parts) geometry.dispose();
       shadow.dispose();
       shadow.material.dispose();
