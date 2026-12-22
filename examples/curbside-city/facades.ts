@@ -245,7 +245,7 @@ export class StreetFronts {
   }
   update(p: T.Vector3, night: number, small: boolean, slots: readonly (Breach | null)[], dt = 0) {
     if (!this.batches.length) return;
-    for (const sign of this.signs) sign.color.setScalar(1.25 + night * 1.6);
+    for (const sign of this.signs) sign.color.setScalar(1.25 - night * 0.45);
     if (this.windows) this.windows.night.value = night;
     const x = Math.round(p.x / 4) * 4,
       z = Math.round(p.z / 4) * 4,

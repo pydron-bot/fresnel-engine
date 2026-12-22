@@ -33,7 +33,7 @@ import type { StormWeather } from '../sky/stormWeather';
 import type { StormFront } from '../sky/stormFront';
 import { buildCloudSystem, CLOUD_TYPES, type CloudLayerLook, type CloudSystem } from '../sky/clouds';
 import type { GamePipeline, PipelineSkySource } from './gamePipeline';
-import { createSkyState, lateness, morningMist, sampleSky, skySunDirection, type SkyState } from '../../world/timeOfDay';
+import { createSkyState, lateness, morningMist, sampleSky, skySunDirection, type SkyKey, type SkyState } from '../../world/timeOfDay';
 import { applyShadowBox, createShadowBox, fitShadowBox, type GroundRect } from '../../world/sunShadow';
 import { computeSkyEphemeris, createSkyEphemeris, ephemerisDay, moonPhaseName, type SkyEphemeris } from '../../world/astronomy';
 import { SUN_DRAWN_RADIUS, type NightSkyComet, type NightSkyPlanet, type NightSkySolarEclipse, type NightSkyUpdate } from '../sky/nightSky';
@@ -108,6 +108,8 @@ export interface GameSkyOptions {
    * Curbside's 12 keyframes (`sampleSky`), continuous through the day (see the class comment).
    */
   timeOfDay?: 'physical' | 'keyframes';
+  /** 'keyframes' only: a game's own keyframes (ascending hours, wrapping at 24), in place of Original Curbside's. */
+  skyKeys?: readonly SkyKey[];
   /** 'keyframes' only: scene IBL strength at a key's `env` of 1 (day); it scales with the keys (0.25 at night). Default 0.5. */
   envFill?: number;
   /**
@@ -166,6 +168,7 @@ export class GameSky implements PipelineSkySource {
   hour: number;
   readonly sun: THREE.DirectionalLight;
   readonly hemi: THREE.HemisphereLight;
+  private readonly skyKeys: readonly SkyKey[] | undefined;
   readonly fog: THREE.FogExp2;
   readonly atmosphere: AtmosphereSystem;
   readonly cloudSystem: CloudSystem | null;
@@ -503,6 +506,7 @@ export class GameSky implements PipelineSkySource {
     }
     this.planetPositions = pp;
     this.lastHour = this.hour;
+    this.skyKeys = opts.skyKeys;
     this.setDate(opts.date ?? '2026-02-27T00:00:00Z');
     this.nightUpdate = {
       sunDir: this.sunDir, night: 0, time: 0, moonDir: this.moonDir, phaseAngle: 0, celestial: this.ephemeris.celestial,
@@ -585,7 +589,7 @@ export class GameSky implements PipelineSkySource {
     let elev: number;
     if (keyed) {
       // The keys light the scene; the dome's sun sets below the horizon (C¹) so the physical sky darkens at night.
-      const s = sampleSky(this.hour, this.skyState);
+      const s = sampleSky(this.hour, this.skyState, this.skyKeys);
       skySunDirection(this.hour, this.sunArr);
       this.sunDir.set(this.sunArr[0], this.sunArr[1], this.sunArr[2]);
       elev = this.sunDir.y;

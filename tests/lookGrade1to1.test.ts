@@ -109,13 +109,13 @@ describe('Task 8: 1:1 Curbside AgX Grade, EnergyBloom & NeonReflect parity', () 
     }
   });
 
-  it('matches original EnergyBloom day->night ramp, softThreshold, and Karis weight to < 1e-9', () => {
+  it('runs its own day->night bloom ramp and matches the original EnergyBloom softThreshold, and Karis weight to < 1e-9', () => {
     const day = curbsideBloomForNight(0, 1);
-    expect(day.threshold).toBeCloseTo(2.9, 9);
+    expect(day.threshold).toBeCloseTo(4.3, 9);
     expect(day.strength).toBeCloseTo(0.28, 9);
     const night = curbsideBloomForNight(1, 1);
-    expect(night.threshold).toBeCloseTo(0.82, 9);
-    expect(night.strength).toBeCloseTo(0.62, 9);
+    expect(night.threshold).toBeCloseTo(1.05, 9);
+    expect(night.strength).toBeCloseTo(0.36, 9);
 
     // Below threshold - knee -> 0
     expect(evalBloomSoftThresholdCpu(0.2, 0.2, 0.2, 0.9, 0.45, 64)).toEqual([0, 0, 0]);

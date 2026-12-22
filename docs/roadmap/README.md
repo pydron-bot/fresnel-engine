@@ -1,4 +1,6 @@
-# Fresnel 9.0 RC41 developer guide
+# Fresnel 9.0 RC42 developer guide
+
+[9.0 RC42 · light and shade](curbside.md)
 
 [9.0 RC41 · Buildings with rooms in them](curbside.md)
 

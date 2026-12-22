@@ -1,5 +1,14 @@
 # Changelog
 
+## 9.0.0-rc.42
+
+### Curbside: light and shade
+
+Curbside has a time of day and a grade of its own in `examples/curbside-city/curbsideLook.ts` (`CURBSIDE_SKY_KEYS`, `CURBSIDE_GRADE_TUNING`). The hours, the sun's path and the night are still the original's; by day the sun is about half as strong again over half the fill, with the exposure set to match. The world's materials take 16% of the sky's environment light (`worldSkylight`, which replaces `worldWithoutIbl`).
+
+- `GameSky` takes `skyKeys`: a game's own keyframes for `timeOfDay: 'keyframes'`. Without them it uses the original's, as before.
+- The shade at the foot of a building is one instanced draw. Screen-space contact shadows are off in Curbside, because they streaked walls lit at a grazing angle.
+
 ## 9.0.0-rc.41
 
 ### Curbside: Buildings with rooms in them

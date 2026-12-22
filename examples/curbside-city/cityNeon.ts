@@ -50,6 +50,8 @@ const SIGN_LEAN = 0.95;
 const BILLBOARD_HEIGHT = 2.4;
 /** The roof's painted rim, m (`roofSurface`: the parapet's edge in the wall's colour × 1.12). */
 const RIM = 0.34;
+/** How far a building's contact shade reaches over the pavement, m. */
+const CONTACT_REACH = 2.6;
 /** Packing cells, m. */
 const CELL = 32;
 
@@ -476,6 +478,7 @@ export function buildCityNeon(map: CityMapFile): CityNeon | null {
   const awnings: Item[] = [];
   const halos: Item[] = [];
   const trims: Item[] = [];
+  const contacts: Item[] = [];
   const sources: number[] = [];
   const up = new THREE.Vector3(0, 1, 0);
   const xAxis = new THREE.Vector3(1, 0, 0);
@@ -516,6 +519,7 @@ export function buildCityNeon(map: CityMapFile): CityNeon | null {
         cz,
       });
     }
+    contacts.push({ m: flat(cx, 0.035, cz, w + 2 * CONTACT_REACH, d + 2 * CONTACT_REACH), rgb: [w / 2, d / 2, Math.min(1, h / 9)], cx, cz });
     addTrim(b, h, look.roof === 'terracotta', trims);
     const face = (side: number) => (side === 0 ? b.minZ : side === 1 ? b.maxX : side === 2 ? b.maxZ : b.minX);
 
@@ -560,6 +564,8 @@ export function buildCityNeon(map: CityMapFile): CityNeon | null {
   const atlas = shopWordAtlas();
   const awningMesh = new Packed(unit.clone(), awningMaterial(atlas), awnings, true, 'curbside-awnings');
   const trimMesh = new Packed(unit.clone(), trimMaterial(), trims, true, 'curbside-building-trim');
+  const contactMesh = new Packed(quad.clone(), contactMaterial(), contacts, false, 'curbside-building-contact');
+  contactMesh.mesh.renderOrder = 0.5;
   const haloMesh = new Packed(quad.clone(), haloMaterial(), halos, false, 'curbside-neon-halos');
   unit.dispose();
   quad.dispose();
@@ -570,7 +576,7 @@ export function buildCityNeon(map: CityMapFile): CityNeon | null {
   roofMesh.pack(0, 0, Infinity);
   const group = new THREE.Group();
   group.name = 'curbside-city-look';
-  group.add(roofMesh.mesh, tubeMesh.mesh, awningMesh.mesh, haloMesh.mesh, trimMesh.mesh);
+  group.add(roofMesh.mesh, tubeMesh.mesh, awningMesh.mesh, haloMesh.mesh, trimMesh.mesh, contactMesh.mesh);
 
   let lastKey = NaN;
   let lastRange = -1;
@@ -588,13 +594,14 @@ export function buildCityNeon(map: CityMapFile): CityNeon | null {
       tubeMesh.pack(x, z, range);
       awningMesh.pack(x, z, range);
       haloMesh.pack(x, z, range);
+      contactMesh.pack(x, z, Math.min(range, 150));
       // Past this a ledge is thinner than a pixel.
       trimMesh.pack(x, z, Math.min(range, 150));
     },
     dispose() {
       group.removeFromParent();
       atlas.dispose();
-      for (const p of [roofMesh, tubeMesh, awningMesh, haloMesh, trimMesh]) {
+      for (const p of [roofMesh, tubeMesh, awningMesh, haloMesh, trimMesh, contactMesh]) {
         p.mesh.geometry.dispose();
         (p.mesh.material as THREE.Material).dispose();
         p.mesh.dispose();
@@ -637,6 +644,26 @@ function addTrim(b: PlanBuilding, h: number, pitched: boolean, out: Item[]): voi
       out.push({ m: box(x, GROUND_FLOOR + 0.14, z, alongX ? 0.12 : 0.16, h - GROUND_FLOOR - 0.44, alongX ? 0.16 : 0.12), rgb: pale, neon: [ox, oz, 0, 0], cx, cz });
     }
   }
+}
+
+/**
+ * The soft shade where a building meets the pavement (the sky its walls hide), on every tier: a quad under each
+ * building, fading out over `CONTACT_REACH`. `aTint` = the footprint's half size, m, and how tall it stands.
+ */
+function contactMaterial(): THREE.MeshBasicNodeMaterial {
+  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
+  m.name = 'curbside-building-contact';
+  m.userData.noWorldLight = true;
+  m.userData.keepSceneVelocity = true;
+  m.colorNode = vec3(0.012, 0.014, 0.04);
+  m.opacityNode = Fn(() => {
+    const size = attribute('aTint', 'vec3') as N;
+    const p = abs((uv() as N).sub(0.5)).mul(size.xy.add(CONTACT_REACH).mul(2));
+    const away = length(max(p.sub(size.xy), 0)).div(CONTACT_REACH);
+    const k = max(float(1).sub(away), 0);
+    return k.mul(k).mul(size.z.mul(0.2).add(0.42)).mul(mix(float(1), float(0.75), worldLight.night as N));
+  })();
+  return m;
 }
 
 function trimMaterial(): THREE.MeshStandardNodeMaterial {

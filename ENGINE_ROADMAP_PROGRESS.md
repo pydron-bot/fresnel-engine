@@ -4,6 +4,10 @@ Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.m
 
 [Current status of all 14 projects](docs/roadmap/release9.md#roadmap-status-by-project) · [Compiled API examples](tests/docs/release9.ts) · [Qualification steps](docs/roadmap/release9.md#reproduce-the-release-checks)
 
+## light and shade · 9.0.0-rc.42 · Curbside 0.99.4
+
+The second of six Curbside graphics releases. A warm, stronger sun over cool shade, sky light on the world, contact shade under buildings and calmer night bloom on High.
+
 ## Buildings with rooms in them · 9.0.0-rc.41 · Curbside 0.99.3
 
 The first of six Curbside graphics releases. Set-back windows with rooms behind them on every City building, shopfronts in normal play, and roof coping, ledges and fins.

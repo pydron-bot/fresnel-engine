@@ -1,4 +1,10 @@
-# Curbside 0.99.3 · Buildings with rooms in them
+# Curbside 0.99.4 · light and shade
+
+- Daylight has a warm sun and cool blue shade now, in place of one flat mauve wash. Sunlit walls, awnings and pavements stand clear of the shaded side of the street, and golden hour is richer.
+- The sky lights the streets and buildings as well as the cars, so walls take the colour of the sky they face.
+- Buildings sit on the pavement with a soft shade at their foot, on phones too.
+- Midday haze starts farther out, so the city reads for longer down a street.
+- On High and Ultra, night signs no longer burn out to white, and walls the sun only grazes have lost their streaks.
 
 - Every building in The City has set-back windows with furnished rooms behind the glass. By day the panes mirror the sky and the rooftops across the street. At night each room has its own lamp, or a television.
 - Shopfronts, balconies, cornices and lettered signs now line the streets in normal play, on phones too. They were only in the Street Detail preview.

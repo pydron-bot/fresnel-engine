@@ -4,7 +4,7 @@
  *  2. Buoy bob & swell rock (`buoyBobState`)
  *  3. Jersey barriers at Northridge's closed north road (`planClosedRoadBarriers`)
  *  4. Police following a wanted player across a crossing (`CurbsidePoliceForce.spawnCrossingPursuit`)
- *  5. World IBL stripping on both NodeMaterial & MeshStandardMaterial (`worldWithoutIbl`)
+ *  5. The world's sky light on both NodeMaterial & MeshStandardMaterial (`worldSkylight`)
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -24,7 +24,7 @@ import {
 import { buoyBobState, planClosedRoadBarriers } from '../examples/curbside-city/island/islandModels';
 import { graphFromMap } from '../examples/curbside-city/island/islandMap';
 import { CurbsidePoliceForce } from '../examples/curbside-city/police';
-import { worldWithoutIbl } from '../examples/curbside-city/curbsideLook';
+import { WORLD_SKYLIGHT, worldSkylight } from '../examples/curbside-city/curbsideLook';
 
 describe('Task 37: Map edges & night lighting polish', () => {
   it('computes 1:1 wading, swimming depth, and car sinking with bail-out at 0.6 s', () => {
@@ -95,19 +95,25 @@ describe('Task 37: Map edges & night lighting polish', () => {
     expect(force.seen).toBe(true);
   });
 
-  it('strips scene IBL from both MeshStandardNodeMaterial and MeshStandardMaterial world meshes', () => {
+  it('lights both MeshStandardNodeMaterial and MeshStandardMaterial world meshes from the sky, once, and leaves the cars alone', () => {
     const env = { id: 'env' };
     const nodeMat = { isMeshStandardNodeMaterial: true, envMap: null, envMapIntensity: 1, userData: {} };
     const stdMat = { isMeshStandardMaterial: true, envMap: null, envMapIntensity: 1, userData: {} };
+    const carMat = { isMeshStandardMaterial: true, envMap: null, envMapIntensity: 1, userData: { keepIbl: true } };
     const root = {
       traverse(fn: (o: { material?: unknown }) => void) {
         fn({ material: nodeMat });
         fn({ material: [stdMat] });
+        fn({ material: carMat });
       },
     };
-    const count = worldWithoutIbl(root, env);
+    const count = worldSkylight(root, env);
     expect(count).toBe(2);
-    expect(nodeMat.envMapIntensity).toBe(0);
-    expect(stdMat.envMapIntensity).toBe(0);
+    for (const m of [nodeMat, stdMat]) {
+      expect(m.envMap).toBe(env);
+      expect(m.envMapIntensity).toBe(WORLD_SKYLIGHT);
+    }
+    expect([carMat.envMap, carMat.envMapIntensity]).toEqual([null, 1]);
+    expect(worldSkylight(root, env)).toBe(0);
   });
 });

@@ -416,7 +416,7 @@ import { withFlameTrees } from './islandFlameTrees';
 import { planCity, roofColour, wallColour, type PlanMap } from './cityPlan';
 import { islandFlyer } from './island/ubTsl';
 import { Fireworks, Flyovers, ParkSpray, buildSearchlightHousings, drawSearchlights, planParkWater, planSearchlights, type ParkWaterMap } from './worldFx';
-import { CURBSIDE_AMBIENT, worldWithoutIbl, CURBSIDE_GRADE_TUNING, CURBSIDE_VIGNETTE_CSS, curbsideBloomForNight, curbsideGradeExposure, curbsideLookSettings } from './curbsideLook';
+import { CURBSIDE_AMBIENT, worldSkylight, CURBSIDE_SKY_KEYS, CURBSIDE_GRADE_TUNING, CURBSIDE_VIGNETTE_CSS, curbsideBloomForNight, curbsideGradeExposure, curbsideLookSettings } from './curbsideLook';
 import { graphFromMap } from './island/islandMap';
 import { bakeMapField } from './island/islandGround';
 import { createPowerLines, planMapPowerLines } from './island/powerLines';
@@ -719,8 +719,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     hour: currentMapMeta.defaultHour,
     shadowMapSize: pipeline.tier === 'high' || pipeline.tier === 'ultra' ? 2048 : 1024,
     shadowHalfSpan: 72,
-    // v6.5.0 Curbside Phase 4: the original's 12 keyframes light the scene (sun / moon, fill, shadows, IBL, exposure).
+    // Curbside's 12 keyframes light the scene (sun / moon, fill, shadows, IBL, exposure).
     timeOfDay: 'keyframes',
+    skyKeys: CURBSIDE_SKY_KEYS,
   });
   /**
    * v6.5.0: the original's game clock (`TimeOfDay`: a day in `CYCLE_SECONDS`), advanced on the render frame's dt (not
@@ -832,17 +833,16 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   addWorldLightTo(city.group, { sirens: true, blasts: true });
   for (const o of scene.children) if (o.name === 'curbside-visual-parity' || o.name === 'curbside-city-look') addWorldLightTo(o, { sirens: true, blasts: true });
   /**
-   * 6.8.0: the world lit as the original lights it: sun, sky fill and its faint ambient, no environment light (only the
-   * cars reflect the sky): `worldWithoutIbl` (again at the prewarm, for what loaded since).
+   * The sky lights the world as well as the cars: `worldSkylight` (again at the prewarm, for what loaded since).
    */
   scene.add(new THREE.AmbientLight(CURBSIDE_AMBIENT.colour, CURBSIDE_AMBIENT.intensity));
-  const unlightWorldIbl = () => {
+  const lightWorldFromSky = () => {
     // (The props' group too: the street furniture and forest.glb's farm and lodge lit as the rest of the world.)
     for (const o of [city.group, ...(city.props ? [city.props.group] : []), ...scene.children.filter((c) => c.name === 'curbside-visual-parity' || c.name === 'curbside-city-look')]) {
-      worldWithoutIbl(o as unknown as Parameters<typeof worldWithoutIbl>[0], scene.environment);
+      worldSkylight(o as unknown as Parameters<typeof worldSkylight>[0], scene.environment);
     }
   };
-  unlightWorldIbl();
+  lightWorldFromSky();
   // 6.17: the camera draws only the instances in its view of the city-wide batches (traffic, signal orbs, roofs, neon,
   // street props …); shadows and reflections still draw them whole (docs/OCCLUSION_STUDY.md: 0.2–0.47 ms overhead).
   // The pedestrians' far batches and the effects are left out: their shaders place them.
@@ -9016,7 +9016,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         addWorldLightTo(weaponsPrewarm);
         // Phase 6: the see-through cut in the City's buildings and Northridge's crowns, before they compile.
         applySeeThrough(currentMapId, [city.group, ...(cityNeon ? [cityNeon.group] : []), ...scene.children.filter((c) => c.name === 'curbside-visual-parity' || c.name === 'curbside-city-look')]);
-        unlightWorldIbl();
+        lightWorldFromSky();
         // 6.9.0: the effects layer's flipbook atlases, so the prewarm draws (and uploads) them.
         await loadFxAtlases();
         if (firstPrewarm) timer.lap('fx atlases, see-through, lights');

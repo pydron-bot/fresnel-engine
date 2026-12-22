@@ -1,24 +1,46 @@
 /**
- * Curbside's look on the engine's output pass (6.8.0, look parity): the original's tone curve and grade
- * (`post.ts` GRADE: `agxGradeNode`), its per-hour exposure, its bloom per quality and its day → night ramp, and the
- * post settings that keep the chain from fighting the grade. Pure data and arithmetic (no three.js): main.ts applies it.
+ * Curbside's look on the engine's output pass: the tone curve and grade (`agxGradeNode`), the time of day that lights
+ * the scene, its per-hour exposure, its bloom per tier and its day → night ramp, and the post settings that keep the
+ * chain from fighting the grade. Pure data and arithmetic (no three.js): game.ts applies it.
  *
- * What the original does, and so what this does:
- * - One grade everywhere: the shipped `look.json` is empty, so every slider sits at the code's 1; no map has its own
- *   grade or sky keys. Per hour only the exposure moves: the sky keys' `exposure` (1.0 day → 1.14 golden → 1.38 dusk
- *   and night, `timeOfDay.ts` KEYS, C¹ between keys) × the LOOK panel's OVERALL BRIGHTNESS (1) × `exposureBoost`:
- *   `(1 + flash) × (1 − 0.1 rain − 0.06 snow)` (fxDirector).
- * - Bloom only on its 'high' tier (desktops; phones' tiers have none and glow from additive halos): a soft threshold
- *   of `2.9 → 0.82` radiance from day to night and strength `0.28 → 0.62` (`PostEffects.setNight`), radius 1.15,
- *   knee 0.45, firefly cap 64, six levels.
- * - No other colour work after the scene: no night (Purkinje) shift, LUT, grade, local tone mapping, auto exposure,
- *   lens vignette, grain or fringes, white balance or working-space change; fog is three's linear `Fog` in the
- *   materials, from the sky keys (its colour, near and far), not a post fog. A CSS vignette sits over the view.
+ * Until 0.99.3 all of it was Original Curbside's, number for number (the engine still ships those: `SKY_KEYS`, the
+ * default grade). From 0.99.4 the game has a look of its own, over the same machinery:
+ * - A stronger, warmer sun over a weaker, bluer fill, so shade reads as shade: `CURBSIDE_SKY_KEYS`. The hours, and so
+ *   the sun's path, the lamps and the windows, are the original's.
+ * - The sky lights the world as well as the cars (`worldSkylight`).
+ * - Less pink in the mid-tones and more contrast: `CURBSIDE_GRADE_TUNING`.
+ * - Exposure by the hour × `exposureBoost`: `(1 + flash) × (1 − 0.1 rain − 0.06 snow)`.
+ * - Bloom on high and ultra only (phones glow from additive halos): a soft threshold of `4.3 → 1.05` radiance from day
+ *   to night and strength `0.28 → 0.36`, radius 1.15, knee 0.45, firefly cap 64, six levels.
+ * - No other colour work after the scene. Fog is three's linear `Fog` in the materials, from the sky keys.
  */
-import { DEFAULT_AGX_GRADE_TUNING, sampleSky, createSkyState, type AgxGradeTuning, type QualityTier, type SkyState } from '../../src/index';
+import { DEFAULT_AGX_GRADE_TUNING, sampleSky, createSkyState, SKY_KEYS, type AgxGradeTuning, type SkyKey, type QualityTier, type SkyState } from '../../src/index';
 
-/** The grade's sliders as Curbside ships them (`look.json` is `{}`: the code's values). */
-export const CURBSIDE_GRADE_TUNING: Readonly<AgxGradeTuning> = DEFAULT_AGX_GRADE_TUNING;
+/** The grade's sliders as Curbside ships them. */
+export const CURBSIDE_GRADE_TUNING: Readonly<AgxGradeTuning> = {
+  ...DEFAULT_AGX_GRADE_TUNING,
+  contrast: 1.13,
+  saturation: 1.08,
+  darkSaturation: 1.12,
+  pinkMids: 0.2,
+  roseHighlights: 0.45,
+  violetShadows: 0.75,
+};
+
+const rgb = (v: number): readonly [number, number, number] => [((v >> 16) & 255) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255];
+
+/** What Curbside changes at each of the original's hours: the key light, the fill either side of it and the air. */
+const RELIGHT: Readonly<Record<number, Partial<SkyKey>>> = {
+  6.4: { exposure: 0.72, light: 2.3, lightColor: rgb(0xffa260), sky: rgb(0x8d9cd0), hemi: 0.72 },
+  8: { exposure: 0.44, light: 3.7, lightColor: rgb(0xffdcae), sky: rgb(0x8fb4f0), ground: rgb(0x7a6146), hemi: 0.42, fog: rgb(0x9fbfe2), fogNear: 130, fogFar: 380 },
+  12.5: { exposure: 0.42, light: 4.1, lightColor: rgb(0xffecd0), sky: rgb(0x8db6f8), ground: rgb(0x7d684c), hemi: 0.42, fog: rgb(0xa2c4ea), fogNear: 140, fogFar: 390 },
+  16.5: { exposure: 0.44, light: 4.2, lightColor: rgb(0xffd9a6), sky: rgb(0x8cb0ee), ground: rgb(0x7f6446), hemi: 0.42, fog: rgb(0xaec0de), fogNear: 130, fogFar: 380 },
+  18.2: { exposure: 0.52, light: 5.4, lightColor: rgb(0xffb066), sky: rgb(0x8f9ae2), ground: rgb(0x7c5a40), hemi: 0.72, fog: rgb(0xeca27c), fogNear: 100, fogFar: 310 },
+  19: { exposure: 0.8, light: 4, lightColor: rgb(0xff8450), sky: rgb(0x8878cc), hemi: 0.82 },
+};
+
+/** The time of day that lights Curbside: the original's hours, relit. Night is the original's. */
+export const CURBSIDE_SKY_KEYS: readonly SkyKey[] = SKY_KEYS.map((k) => ({ ...k, ...RELIGHT[k.h] }));
 
 /** The original's energy bloom (`post.ts` PostEffects: `new EnergyBloomPass(size, 0.42, 1.15, 0.9, 64, 6)`). */
 export const CURBSIDE_BLOOM = { radius: 1.15, knee: 0.45, maxLuma: 64, levels: 6 } as const;
@@ -37,13 +59,13 @@ export const CURBSIDE_BLOOM_TIERS: Readonly<Record<QualityTier, boolean>> = {
 };
 
 /**
- * The bloom's day → night ramp (`PostEffects.setNight`): by day the threshold sits above sunlit white paint (~2.5)
+ * The bloom's day → night ramp (`PostEffects.setNight`): by day the threshold sits above sunlit white paint (~3.7)
  * so only real glows bleed; at night it drops so windows, neon, lamps and headlights glow. `lookBloom`: DESKTOP BLOOM.
  */
 export function curbsideBloomForNight(night: number, lookBloom = 1): { threshold: number; strength: number } {
   return {
-    threshold: 2.9 + (0.82 - 2.9) * night,
-    strength: (0.28 + 0.34 * night) * lookBloom,
+    threshold: 4.3 + (1.05 - 4.3) * night,
+    strength: (0.28 + 0.08 * night) * lookBloom,
   };
 }
 
@@ -67,7 +89,7 @@ const scratchSky: SkyState = createSkyState();
 
 /** The grade's exposure at `hour` (the sky keys' exposure × OVERALL BRIGHTNESS × the boost). */
 export function curbsideGradeExposure(hour: number, b: ExposureBoost = {}): number {
-  return sampleSky(hour, scratchSky).exposure * (b.look ?? 1) * curbsideExposureBoost(b);
+  return sampleSky(hour, scratchSky, CURBSIDE_SKY_KEYS).exposure * (b.look ?? 1) * curbsideExposureBoost(b);
 }
 
 /**
@@ -97,6 +119,8 @@ export function curbsideLookSettings(tier: QualityTier): Record<string, string |
     // 6.10.1: the original's sky draws its own clouds (`island/sky.ts`): no engine cloud layer over it.
     clouds: 'off',
     cloudShadows: false,
+    // On a wall the sun only grazes they find the wall itself and streak it; the ambient occlusion grounds things.
+    contactShadows: false,
   };
 }
 
@@ -112,28 +136,30 @@ interface EnvLit {
   userData: Record<string, unknown>;
 }
 
+/** How much of the sky's own light (its environment map) the world takes, beside the hemisphere fill. */
+export const WORLD_SKYLIGHT = 0.16;
+
 /**
- * The original lights its world (ground, buildings, props) with the sun, the sky fill and a faint ambient only: Lambert
- * materials, no environment light; only the cars' paint and glass reflect the sky. The engine's `GameSky` lights the
- * whole scene with its sky's environment, which fills the shade and washes out the noon look. This keeps the scene's
- * environment for the cars and turns it off on the world's standard materials under `root`: each takes the same
- * environment texture as its own map at intensity 0 (set before they first compile; a uniform afterwards). Idempotent.
+ * Light the world's standard materials under `root` from the sky's environment at `intensity`: walls take the colour
+ * of the sky they face, and wet or polished surfaces catch it. The cars take the scene's whole environment. Each
+ * material gets the environment as its own map (set before it first compiles; the sky re-bakes into the same texture
+ * through the day, and the strength is a uniform). A material is only ever set once.
  */
-export function worldWithoutIbl(root: { traverse(fn: (o: { material?: unknown }) => void): void }, env: unknown): number {
+export function worldSkylight(root: { traverse(fn: (o: { material?: unknown }) => void): void }, env: unknown, intensity = WORLD_SKYLIGHT): number {
   if (!env) return 0;
   let n = 0;
   root.traverse((o) => {
     const mats = o.material === undefined ? [] : Array.isArray(o.material) ? o.material : [o.material];
     for (const m of mats as EnvLit[]) {
-      if (!m || (!m.isMeshStandardNodeMaterial && !m.isMeshStandardMaterial) || m.userData.keepIbl || m.userData.noWorldIbl) continue;
+      if (!m || (!m.isMeshStandardNodeMaterial && !m.isMeshStandardMaterial) || m.userData.keepIbl || m.userData.worldSkylight) continue;
       m.envMap = env;
-      m.envMapIntensity = 0;
-      m.userData.noWorldIbl = true;
+      m.envMapIntensity = intensity;
+      m.userData.worldSkylight = true;
       n++;
     }
   });
   return n;
 }
 
-/** The original's faint ambient light (`SceneLighting`: `AmbientLight('#8090b0', 0.12)`). */
-export const CURBSIDE_AMBIENT = { colour: 0x8090b0, intensity: 0.12 } as const;
+/** A faint even light under everything, so no shade goes black. */
+export const CURBSIDE_AMBIENT = { colour: 0x7088b8, intensity: 0.1 } as const;
