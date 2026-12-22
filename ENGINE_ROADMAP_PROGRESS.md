@@ -4,6 +4,10 @@ Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.m
 
 [Current status of all 14 projects](docs/roadmap/release9.md#roadmap-status-by-project) · [Compiled API examples](tests/docs/release9.ts) · [Qualification steps](docs/roadmap/release9.md#reproduce-the-release-checks)
 
+## motion and effects · 9.0.0-rc.46 · Curbside 0.99.8
+
+The last of six Curbside graphics releases. A chase camera that answers to the drive (in the engine's camera rig), lit tyre smoke, crash and scrape sparks, and glass and rubble for everyone.
+
 ## streets · 9.0.0-rc.45 · Curbside 0.99.7
 
 The fifth of six Curbside graphics releases. Kerb stones, road wear and reflecting puddles in the engine's urban kit, more parked cars, and the avenue's planting for everyone.

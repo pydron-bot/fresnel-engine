@@ -224,6 +224,7 @@ import {
   EngineProfiler,
   EventBus,
   GameCameraRig,
+  type ChaseFeel,
   type CameraTargetState,
   InputManager,
   ParticleSystem,
@@ -2024,7 +2025,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   /** v6.3.0: the original's vehicle damage pipeline (blasts, fires, stingers, smoke / fire / wreck effects). */
   const fronts = useCoachwork && cityNeon && currentMapId === 'city'
     ? new StreetFronts(scene, cityNeon.buildings.map(b => ({ ...b, height: getMapLotHeight(cityBuildData.lots[b.lot] as MapLotDef) }))) : null;
-  const fracture = detail ? new CurbsideFracture(scene, isPhoneTier || pipeline.tier === 'low', citySurfaceHeight) : null;
+  const fracture = useCoachwork ? new CurbsideFracture(scene, isPhoneTier || pipeline.tier === 'low', citySurfaceHeight) : null;
   const shopStyle = ['cafe', 'florist', 'records', 'garage'].indexOf(urlParams.get('shop') || '');
   let shopShot: ReturnType<StreetFronts['findShop']>;
   const park = !custom && currentMapId === 'city' && urlParams.get('park') === '1'
@@ -2106,6 +2107,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const carSound = createCarSound();
   // Their two batches compile behind the loading screen (empty until the first car moves, skids or night falls).
   pipeline.registerPrewarm(...carFx.meshes);
+  // The tyres' smoke and the crashes' sparks go to whichever effects layer the tier has now.
+  carFx.smoke = (e) => curbsideFx.emit(e);
+  carFx.spark = (x, y, z, scale, dx, dz, burst) => curbsideFx.sparks(x, y, z, scale, dx, dz, burst);
   /** A crash under this closing speed raises no `crash` event (1:1 original `CRASH_EVENT_MIN`), m/s. */
   const CRASH_EVENT_MIN = 2.5;
   /** Where a car met a wall (`collideCurbsideStatic`'s contact). */
@@ -2877,7 +2881,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         fronts.install(g.scene, atlas);
       }).catch(e => console.warn('[Curbside] optional storefronts unavailable', e))) : Promise.resolve(),
     fracture ? timer.span('asset: fracture', new GLTFLoader().loadAsync(`${curbsideAssetBase}fracture.glb?v=${CURBSIDE_VERSION}`)
-      .then(g => fracture.setParts(g.scene)).catch(e => console.warn('[Curbside] optional fracture detail unavailable', e))) : Promise.resolve(),
+      .then(g => { if (fracture.setParts(g.scene)) pipeline.registerPrewarm(...fracture.meshes); }).catch(e => console.warn('[Curbside] optional fracture detail unavailable', e))) : Promise.resolve(),
     timer.span('asset: vehicles.glb', loadFleet(
       useCoachwork, curbsideAssetBase, CURBSIDE_VERSION, pipeline.tier === 'phone' || pipeline.tier === 'low',
     ).then(({ lib, coachwork: installed }) => {
@@ -3257,6 +3261,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     f.rain = weather.rainIntensity;
     f.snow = weather.snowCover;
     f.scale = loadSizesOf(pipeline.tier).fx;
+    carFx.smokeAll = pipeline.tier !== 'phone' && pipeline.tier !== 'low';
+    carFx.smokeRate = carFx.smokeAll ? 160 : 40;
     f.surfaceAt = surfaceUnder;
     f.sirens = sirenSlots;
     f.eye = camera.position;
@@ -3464,8 +3470,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
   const camRig = new GameCameraRig(camera, citySurfaceHeight);
   function shakeCamera(amount: number) {
-    if (!settings.reduceMotion) camRig.addShake(amount);
+    if (settings.reduceMotion) return;
+    camRig.addShake(amount);
+    curbsideCam.addTrauma(amount * 0.6);
   }
+  const chaseFeel: ChaseFeel = { surge: 1, speed: 1, lean: 1, shake: 1 };
   camRig.yaw = start.heading + Math.PI;
   camRig.pitch = 0.24;
   camRig.distance = 10.2;
@@ -5815,6 +5824,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         let wallImpact = collideCurbsideStatic(playerPhys, collision, fromX, fromZ, crashAt);
         if (!autoDemo && wallImpact > 7) sportWheels?.dent(playerPhys, crashAt, wallImpact);
         if (wallImpact > CRASH_EVENT_MIN) carFx.crash(crashAt.x, crashAt.z, wallImpact);
+        else if (wallImpact > 0.15) carFx.scrape(crashAt.x, crashAt.z, playerPhys.vx, playerPhys.vz);
         // A ramp's sides and back are solid to a car not riding up it.
         if (curbsideRamps.length > 0 && !playerPhys.airborne && playerPhys.y <= 0 && !enteringRamp(playerPhys, curbsideRamps)) {
           wallImpact = Math.max(wallImpact, collideCurbsideStatic(playerPhys, rampWorld, fromX, fromZ));
@@ -5829,6 +5839,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           const imp = wallImpact;
           if (!settings.reduceMotion) curbsideCam.addTrauma(Math.min(0.55, imp * 0.035));
           if (!settings.reduceMotion) curbsideCam.kick(-Math.sin(playerPhys.heading), -Math.cos(playerPhys.heading), Math.min(0.9, imp * 0.045));
+          // The view carries on into the wall for a moment, then springs back.
+          camRig.kick(Math.sin(playerPhys.heading), -0.25, Math.cos(playerPhys.heading), Math.min(0.8, imp * 0.045));
           if (imp > 10) curbsideCam.punchFov(3.5);
         }
 
@@ -6895,6 +6907,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             if (imp > 10) particles.burst({ x: playerPhys.x, y: 0.3, z: playerPhys.z, count: 8, speedMin: 3, speedMax: 9, upBias: 2, colorStart: 0xffd26a, colorEnd: 0xff6b1a, additive: true });
             if (!settings.reduceMotion) curbsideCam.addTrauma(Math.min(0.6, 0.1 + imp / 30));
             if (!settings.reduceMotion) curbsideCam.kick(0, -1, Math.min(0.8, imp * 0.05));
+            camRig.kick(0, -1, 0, Math.min(0.55, imp * 0.045));
             audio.playImpact(Math.min(1, 0.25 + imp / 24));
             haptics.pulse(Math.min(1, imp / 20), 50 + Math.min(120, imp * 6));
           }
@@ -7802,6 +7815,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           curbsideCam.update(dt, active.position.x, active.position.z, avx, avz);
         } else {
           camera.up.set(0, 1, 0);
+          camRig.feel = settings.reduceMotion ? null : chaseFeel;
           camRig.update(dt, active, lastSnap.lookX, lastSnap.lookY, lastSnap.zoomDelta);
         }
       }
@@ -8087,7 +8101,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       // Gate SSR strictly on real road wetness (> 0.05) so clear daytime pays zero SSR cost!
       const ssrStr = weather.wetness > 0.05 ? weather.wetness * 0.56 * (0.45 + sky.night * 0.55) : 0;
       pipeline.setSsr(ssrStr);
-      pipeline.setMotionBlur(!onFoot ? THREE.MathUtils.clamp((Math.abs(car.speed) - 18) / 28, 0, 0.55) : 0);
+      pipeline.setMotionBlur(!onFoot ? THREE.MathUtils.clamp((Math.abs(car.speed) - 14) / 28, 0, 0.7) : 0);
 
       // Sync 100% GPU-Skinned GLB Pedestrians, Officers, HeldWeapons, ContactShadows & Car Shadows BEFORE pipeline.render()!
       characterBodies.setCastShadows(pipeline.tier !== 'phone');

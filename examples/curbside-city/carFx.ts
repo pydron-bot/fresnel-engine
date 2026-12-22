@@ -15,8 +15,11 @@
  */
 import * as THREE from 'three/webgpu';
 import {
+  FxKind,
+  fxEmit,
   GlowSprites,
   GLOW,
+  type FxEmit,
   type ParticleSystem,
 } from '../../src/index';
 import {
@@ -214,6 +217,17 @@ export class CurbsideCarFx {
   readonly ribbons: GroundRibbons;
   /** The drift in progress (its points colour the player's smoke). */
   readonly drift = new DriftMeter();
+  /** Where the tyres' smoke, dust and spray go when set: soft smoke lit by the sky (`FxParticleBatch.emit`). */
+  smoke: ((e: FxEmit) => void) | null = null;
+  /** Lit smoke puffs a second at most, so that a blast never finds the pool full (the rest are the flat sprites). */
+  smokeRate = 160;
+  /** Dust and spray as lit smoke too (off on phones: a wet street would keep the smoke pass running). */
+  smokeAll = true;
+  /** A crash's sparks: where, how big, and which way they fly. */
+  spark: ((x: number, y: number, z: number, scale: number, dx: number, dz: number, burst: boolean) => void) | null = null;
+  private smokeLeft = 0;
+  private sparkWait = 0;
+  private readonly cloud = fxEmit();
   private readonly records = new Map<object, CarRecord>();
   private readonly pool: FxCar[] = [];
   private count = 0;
@@ -319,6 +333,8 @@ export class CurbsideCarFx {
     if (f.eye) glows.setEye(f.eye.x, f.eye.y, f.eye.z);
     this.ownView = f.ownView ?? null;
     this.dustLeft = DUST_PER_FRAME;
+    this.smokeLeft = Math.min(this.smokeRate * 0.25, this.smokeLeft + this.smokeRate * dt);
+    this.sparkWait -= dt;
     if (f.player === null) this.drift.reset();
     const time = f.time;
     const night = f.night;
@@ -424,6 +440,22 @@ export class CurbsideCarFx {
       while (rec.smokeDebt >= 1) {
         rec.smokeDebt -= 1;
         const side = Math.random() < 0.5;
+        if (this.smoke && this.smokeLeft >= 1) {
+          // Half as many as the flat sprites, twice as big: they billow, and hang behind the slide.
+          if (Math.random() < 0.45) continue;
+          this.smokeLeft--;
+          const c = this.cloud;
+          c.kind = FxKind.SMOKE;
+          c.x = (side ? lx : qx) + (Math.random() - 0.5) * 0.4; c.y = gy + 0.3; c.z = (side ? lz : qz) + (Math.random() - 0.5) * 0.4;
+          c.vx = s.vx * 0.3 + (Math.random() - 0.5) * 1.6; c.vy = 0.7 + Math.random() * 0.9; c.vz = s.vz * 0.3 + (Math.random() - 0.5) * 1.6;
+          c.life = 1.5 + a * 1.4 + Math.random() * 0.6; c.delay = 0;
+          c.size0 = 0.7; c.size1 = 3 + a * 2.8;
+          c.r = this.tint.r; c.g = this.tint.g; c.b = this.tint.b;
+          c.alpha = 0.34 + a * 0.4; c.drag = 1.7; c.lift = 0.5; c.wind = 0.8; c.heat = 0;
+          c.spin = (Math.random() - 0.5) * 1.4;
+          this.smoke(c);
+          continue;
+        }
         this.particles.emit({
           x: (side ? lx : qx) + (Math.random() - 0.5) * 0.4,
           y: gy + 0.35,
@@ -479,6 +511,20 @@ export class CurbsideCarFx {
 
   /** The original `Effects.puff` (soft, drag 2, a little sideways scatter) in a colour. */
   private puff(x: number, y: number, z: number, size0: number, size1: number, alpha: number, vx: number, vy: number, vz: number, life: number, rgb: { r: number; g: number; b: number }): void {
+    if (this.smoke && this.smokeAll && this.smokeLeft >= 1) {
+      this.smokeLeft--;
+      const c = this.cloud;
+      c.kind = FxKind.SMOKE;
+      c.x = x; c.y = y; c.z = z;
+      c.vx = vx + (Math.random() - 0.5) * 0.7; c.vy = vy; c.vz = vz + (Math.random() - 0.5) * 0.7;
+      c.life = life * (0.9 + Math.random() * 0.5); c.delay = 0;
+      c.size0 = size0; c.size1 = size1 * 1.25;
+      c.r = rgb.r; c.g = rgb.g; c.b = rgb.b;
+      c.alpha = alpha * 0.9; c.drag = 2; c.lift = 0.1; c.wind = 0.6; c.heat = 0;
+      c.spin = (Math.random() - 0.5) * 1.2;
+      this.smoke(c);
+      return;
+    }
     this.particles.emit({
       x, y, z,
       vx: vx + (Math.random() - 0.5) * 0.5, vy, vz: vz + (Math.random() - 0.5) * 0.5,
@@ -580,6 +626,15 @@ export class CurbsideCarFx {
       this.record(c).body.impact(c.sim, x, z, impact);
     }
     crashScuff(this.ribbons, x, z, impact, Math.random() * Math.PI);
+    if (impact > 5) this.spark?.(x, this.heightAt(x, z) + 0.65, z, Math.min(2.4, 0.5 + impact / 11), 0, 0, false);
+  }
+
+  /** Metal along a wall: a stream of sparks thrown back from (x, z) while a car grinds past at (vx, vz) m/s. */
+  scrape(x: number, z: number, vx: number, vz: number): void {
+    const speed = Math.hypot(vx, vz);
+    if (speed < 7 || this.sparkWait > 0) return;
+    this.sparkWait = 0.045;
+    this.spark?.(x, this.heightAt(x, z) + 0.5, z, 0.35 + Math.min(0.5, speed / 60), (-vx / speed) * 0.7, (-vz / speed) * 0.7, false);
   }
 
   /** A blast at (x, z) of radius r: nearby bodies hop and tumble (the source car hardest). */

@@ -171,6 +171,7 @@
       "CharacterPickerScreen": "fresnel-engine",
       "CharacterTemplate": "fresnel-engine/characters",
       "CharacterTemplateInput": "fresnel-engine/characters",
+      "ChaseFeel": "fresnel-engine",
       "ChunkPlan": "fresnel-engine/urban",
       "CircleCollider": "fresnel-engine",
       "CircleContact": "fresnel-engine",

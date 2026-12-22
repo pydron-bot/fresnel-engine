@@ -1,5 +1,13 @@
 # Changelog
 
+## 9.0.0-rc.46
+
+### Curbside: motion and effects
+
+- `GameCameraRig.feel` (`ChaseFeel`: `surge`, `speed`, `lean`, `shake`) makes the `chase` view answer to acceleration, speed and turns. It is null by default, which keeps the plain follow exactly as it was.
+- `GameCameraRig.kick(x, y, z, metres)` knocks the chase view along a direction and lets it spring back. It needs `feel`.
+- Curbside's tyre smoke, dust, spray and crash sparks now draw through the engine's `FxParticleBatch`, in the same single draw as its fires and explosions, with a limit per second so a blast always finds room.
+
 ## 9.0.0-rc.45
 
 ### Curbside: streets

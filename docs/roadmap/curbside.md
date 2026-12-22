@@ -1,4 +1,10 @@
-# Curbside 0.99.7 · streets
+# Curbside 0.99.8 · motion and effects
+
+- The chase camera answers to your driving. It falls back as you pull away and closes in as you brake, drops toward the road and widens at speed, leans into turns, and jolts when you hit something or land. "Reduce shake & flashes" turns all of that off.
+- Tyre smoke billows, hangs behind a slide and takes the colour of the light. On medium and up, dust and wet-road spray do the same.
+- Hard hits throw a spray of sparks, and grinding along a wall at speed leaves a stream of them.
+- Blown-up cars, snapped lamp posts and broken walls shed glass, torn panels and rubble. That was part of Street Detail only.
+- Explosions and gunfire now shake the overhead view too, and motion blur starts earlier and goes further.
 
 - Every street in town has raised kerb stones, with joints and tyre scuffs. They drop flush at crossings and driveways, curve round the corners, line the boulevards' medians, and are painted red beside fire hydrants.
 - Roads look used: stone chips up close, oil where cars wait, grime along the gutter, iron drain grates, and fallen leaves and paper against the kerb.

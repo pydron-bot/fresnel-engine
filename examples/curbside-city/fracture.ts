@@ -86,6 +86,10 @@ export class CurbsideFracture {
   get ready() {
     return this.pools.size === kinds.length;
   }
+  /** The pieces' meshes, to compile behind the loading screen. */
+  get meshes(): THREE.Object3D[] {
+    return [...this.pools.values()].map((p) => p.mesh);
+  }
   get count() {
     return this.live;
   }

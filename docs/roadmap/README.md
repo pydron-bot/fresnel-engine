@@ -1,4 +1,6 @@
-# Fresnel 9.0 RC45 developer guide
+# Fresnel 9.0 RC46 developer guide
+
+[9.0 RC46 · motion and effects](curbside.md)
 
 [9.0 RC45 · streets](curbside.md)
 

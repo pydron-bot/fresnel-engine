@@ -25,6 +25,7 @@ import {
   EffectsSystem,
   FxKind,
   fxEmit,
+  type FxEmit,
   type QualityTier,
   type SfxFlipbookKind,
 } from '../../src/index';
@@ -266,8 +267,9 @@ export class CurbsideFx implements CurbsideFxSink {
     this.flip('muzzle', x + dx * ahead, y + dy * ahead, z + dz * ahead, size, 1, this.rand() * 6.28);
   }
 
-  sparks(x: number, y: number, z: number, scale: number, bx = 0, bz = 0): void {
-    const n = Math.max(2, Math.round(7 * scale * this.system.settings.density + 0.5));
+  /** `burst` false: streaks only (metal on metal), and more of them, without the atlas's starburst. */
+  sparks(x: number, y: number, z: number, scale: number, bx = 0, bz = 0, burst = true): void {
+    const n = Math.max(2, Math.round((burst ? 7 : 12) * scale * this.system.settings.density + 0.5));
     const e = this.e;
     for (let i = 0; i < n; i++) {
       const a = this.rand() * Math.PI * 2;
@@ -280,7 +282,7 @@ export class CurbsideFx implements CurbsideFxSink {
       e.ground = y - 1.2; e.bounce = 0.35; e.heat = 0; e.spin = 0; e.trail = false;
       this.system.particles.emit(e);
     }
-    if (scale >= 1.5) this.flip('sparks', x, y - 0.3, z, 1.2 * scale, 0.8, this.rand() * 6.28);
+    if (burst && scale >= 1.5) this.flip('sparks', x, y - 0.3, z, 1.2 * scale, 0.8, this.rand() * 6.28);
   }
 
   /**
@@ -308,6 +310,11 @@ export class CurbsideFx implements CurbsideFxSink {
       e.ground = -Infinity; e.bounce = 0; e.heat = 0; e.spin = 0; e.trail = false;
       this.system.particles.emit(e);
     }
+  }
+
+  /** One particle of the game's own (the tyres' smoke, dust and spray): lit by the sky, soft where it meets things. */
+  emit(e: FxEmit): void {
+    this.system.particles.emit(e);
   }
 
   puff(x: number, y: number, z: number, size: number, darkness: number, life: number): void {

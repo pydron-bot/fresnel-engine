@@ -35,6 +35,39 @@ export interface CameraTargetState {
   eye?: THREE.Vector3;
 }
 
+/** How strongly a chase camera answers to the drive (each 1 as designed, 0 off). Set `GameCameraRig.feel`. */
+export interface ChaseFeel {
+  /** Falls back under power and closes in under braking. */
+  surge: number;
+  /** The view opens and sinks toward the road at speed. */
+  speed: number;
+  /** Rolls into a turn. */
+  lean: number;
+  /** Road buzz at speed, and the jolt of {@link GameCameraRig.kick}. Turn off for reduced motion. */
+  shake: number;
+}
+
+/** A spring at rest at 0, critically damped enough to settle in about half a second. */
+class Jolt {
+  value = 0;
+  private speed = 0;
+  kick(v: number): void {
+    this.speed += v;
+  }
+  step(dt: number): number {
+    // Two half steps keep it stable at 20 frames a second.
+    for (let i = 0; i < 2; i++) {
+      this.speed += (-190 * this.value - 15 * this.speed) * dt * 0.5;
+      this.value += this.speed * dt * 0.5;
+    }
+    return this.value;
+  }
+}
+
+/** Smooth noise about 0, for a shake that reads as mass and not static. */
+const waver = (t: number, seed: number): number =>
+  Math.sin(t * 27.3 + seed * 11.7) * 0.5 + Math.sin(t * 41.1 + seed * 23.3) * 0.3 + Math.cos(t * 63.9 + seed * 7.1) * 0.2;
+
 export class GameCameraRig {
   mode: CameraRigMode = 'chase';
   yaw = 0.45;
@@ -43,6 +76,17 @@ export class GameCameraRig {
   baseFov = 58;
   adsFov = 46;
   eyeHeight = 1.62;
+  /** `chase` answers to acceleration, speed, turns and knocks. Null (the default) keeps the plain follow. */
+  feel: ChaseFeel | null = null;
+  private lastSpeed = 0;
+  private lastYaw = 0;
+  private push = 0;
+  private lean = 0;
+  private clock = 0;
+  private readonly joltX = new Jolt();
+  private readonly joltY = new Jolt();
+  private readonly joltZ = new Jolt();
+  private readonly offset = new THREE.Vector3();
   private trauma = 0;
   private bobPhase = 0;
   private readonly desiredPos = new THREE.Vector3();
@@ -78,6 +122,16 @@ export class GameCameraRig {
     this.trauma = Math.min(1, this.trauma + amount);
   }
 
+  /** Knock the chase camera along (x, y, z) by about `metres`: it springs back (a crash, a landing). Needs `feel`. */
+  kick(x: number, y: number, z: number, metres: number): void {
+    const length = Math.hypot(x, y, z);
+    if (!this.feel || length < 1e-6 || !(metres > 0)) return;
+    const v = (metres * 24 * this.feel.shake) / length;
+    this.joltX.kick(x * v);
+    this.joltY.kick(y * v);
+    this.joltZ.kick(z * v);
+  }
+
   /** Forward unit vector on XZ plane matching the current camera look direction. */
   getForwardXZ(out = new THREE.Vector3()): THREE.Vector3 {
     out.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
@@ -93,6 +147,9 @@ export class GameCameraRig {
   ): void {
     const safeDt = Math.min(Math.max(dt, 0.001), 0.05);
     this.yaw += lookX;
+    // The last frame's shake comes off before the follow, or it would be followed.
+    this.camera.position.sub(this.offset);
+    this.offset.set(0, 0, 0);
 
     if (this.mode === 'firstPerson') {
       this.pitch = THREE.MathUtils.clamp(this.pitch + lookY, -1.35, 1.35);
@@ -171,8 +228,28 @@ export class GameCameraRig {
     const lookYOff = this.frameLookH;
     const aheadX = Math.sin(target.yaw) * this.frameAhead;
     const aheadZ = Math.cos(target.yaw) * this.frameAhead;
-    const horiz = Math.cos(this.pitch) * dist;
-    const vert = Math.sin(this.pitch) * dist;
+    const feel = chase ? this.feel : null;
+    let pace = 0;
+    let back = 0;
+    if (feel) {
+      const pull = this.initialized ? THREE.MathUtils.clamp((target.speed - this.lastSpeed) / safeDt, -22, 14) : 0;
+      this.push += (pull - this.push) * (1 - Math.exp(-safeDt * 4));
+      let turn = target.yaw - this.lastYaw;
+      turn = this.initialized ? Math.atan2(Math.sin(turn), Math.cos(turn)) / safeDt : 0;
+      const side = THREE.MathUtils.clamp((turn * target.speed) / 22, -1, 1);
+      this.lean += (side * 0.05 * feel.lean - this.lean) * (1 - Math.exp(-safeDt * 5));
+      this.clock += safeDt;
+      const p = THREE.MathUtils.clamp((Math.abs(target.speed) - 12) / 30, 0, 1);
+      pace = p * p * (3 - 2 * p) * feel.speed;
+      back = (this.push > 0 ? this.push * 0.06 : this.push * 0.05) * feel.surge * this.frameScale;
+      // The follow trails further the faster it goes, and the lens opens: come in by as much, so the car keeps its size.
+      back -= pace * dist * 0.3;
+    }
+    this.lastSpeed = target.speed;
+    this.lastYaw = target.yaw;
+    const pitch = this.pitch * (1 - 0.3 * pace);
+    const horiz = Math.cos(pitch) * (dist + back);
+    const vert = Math.sin(pitch) * (dist + back);
 
     this.desiredPos.set(
       target.position.x + aheadX + Math.sin(this.yaw) * horiz,
@@ -199,7 +276,7 @@ export class GameCameraRig {
 
     // Dynamic speed FOV (gives visceral acceleration feel in vehicles!)
     const speedFov = this.mode === 'chase' ? Math.min(14, Math.abs(target.speed) * 0.48) : 0;
-    const nextFov = this.baseFov + speedFov;
+    const nextFov = this.baseFov + speedFov + pace * 6;
     if (Math.abs(this.camera.fov - nextFov) > 0.05) {
       this.camera.fov += (nextFov - this.camera.fov) * Math.min(1, safeDt * 6);
       this.camera.updateProjectionMatrix();
@@ -213,6 +290,16 @@ export class GameCameraRig {
       this.trauma = Math.max(0, this.trauma - safeDt * 2.4);
     }
 
+    if (feel) {
+      const buzz = pace * pace * 0.022 * feel.shake;
+      this.offset.set(
+        this.joltX.step(safeDt) + waver(this.clock, 1) * buzz,
+        this.joltY.step(safeDt) + waver(this.clock, 2) * buzz,
+        this.joltZ.step(safeDt) + waver(this.clock, 3) * buzz,
+      );
+      this.camera.position.add(this.offset);
+    }
     this.camera.lookAt(this.currentLook);
+    if (feel && Math.abs(this.lean) > 1e-5) this.camera.rotateZ(this.lean);
   }
 }
