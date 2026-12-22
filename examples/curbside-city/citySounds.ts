@@ -1,0 +1,243 @@
+/**
+ * Curbside's recorded sounds over the engine's `SoundKit`: guns, crashes, horns, sirens, engines, the streets' own
+ * noise, and voices (made with ElevenLabs; the list is `scripts/audio/curbside-sound-list.mjs`). Until they are loaded,
+ * or if they can't be, every sound falls back to the synthesised one it replaces.
+ */
+import { AudioBus, SoundKit, playEngine, type EngineLayer, type PlayOptions, type SoundSpec } from '../../src/index';
+
+const SPECS: Readonly<Record<string, SoundSpec>> = {
+  pistol: { gain: 1.5, near: 10, far: 150, max: 6 },
+  smg: { gain: 1.4, near: 10, far: 150, max: 7, vary: 0.07 },
+  shotgun: { gain: 1.7, near: 12, far: 160 },
+  rocket: { gain: 1.4, near: 12, far: 150 },
+  explosion: { gain: 2.2, near: 22, far: 320, max: 4, vary: 0.1, every: 0.05 },
+  punch: { gain: 1.5, near: 6, far: 40, vary: 0.1 },
+  throw: { gain: 1.4 },
+  taser: { gain: 1.3, near: 6, far: 50 },
+  airhorn: { gain: 1.3, near: 14, far: 120 },
+  crash_light: { gain: 1.5, near: 8, far: 80, max: 3, vary: 0.12, every: 0.06 },
+  crash_mid: { gain: 1.6, near: 10, far: 110, max: 3, vary: 0.1, every: 0.08 },
+  crash_heavy: { gain: 1.8, near: 14, far: 160, max: 2, vary: 0.08, every: 0.12 },
+  glass: { gain: 1.2, near: 7, far: 60, max: 2, every: 0.15 },
+  knock: { gain: 1.4, near: 8, far: 70, max: 3, every: 0.1 },
+  splash: { gain: 1.4, near: 10, far: 90, max: 2, every: 0.3 },
+  horn: { gain: 1, near: 8, far: 75, max: 3, vary: 0.08, every: 0.12 },
+  horn_truck: { gain: 1.2, near: 12, far: 110, max: 2, vary: 0.05 },
+  alarm: { gain: 0.8, near: 6, far: 60 },
+  door: { gain: 1.3, near: 6, far: 35, max: 2 },
+  skid: { gain: 1.1, near: 8, far: 70 },
+  eng_idle: { near: 7, far: 60 },
+  eng_mid: { near: 7, far: 60 },
+  eng_high: { near: 7, far: 60 },
+  truck_idle: { near: 8, far: 70 },
+  truck_run: { near: 8, far: 70 },
+  traffic: { gain: 0.9, near: 5, far: 45 },
+  siren_police: { gain: 0.85, near: 14, far: 230 },
+  siren_yelp: { gain: 0.85, near: 14, far: 230 },
+  siren_ambulance: { gain: 0.8, near: 14, far: 230 },
+  siren_fire: { gain: 0.95, near: 16, far: 260 },
+  heli: { gain: 1.3, near: 20, far: 210 },
+  fire: { gain: 1.2, near: 5, far: 50 },
+  hose: { gain: 1.1, near: 6, far: 50 },
+  scream: { gain: 1.1, near: 7, far: 70, max: 3, vary: 0.1, every: 0.25 },
+  hurt: { gain: 1.1, near: 6, far: 40, max: 2, vary: 0.08, every: 0.3 },
+  step: { gain: 1.2, near: 5, far: 25, max: 3, vary: 0.1 },
+  dog: { near: 7, far: 60, max: 1 },
+  cash: { gain: 1.1, max: 2, vary: 0.02 },
+  pickup: { gain: 1.1, max: 2, vary: 0.02 },
+  thunder: { gain: 1.6, max: 2 },
+};
+/** Decoded before they are wanted: a gunshot can't wait. */
+const READY = ['pistol', 'smg', 'shotgun', 'explosion', 'punch', 'crash_light', 'crash_mid', 'crash_heavy', 'glass', 'knock', 'horn', 'horn_truck', 'door', 'hurt', 'cash', 'pickup', 'step', 'scream', 'eng_idle', 'eng_mid', 'eng_high', 'skid', 'siren_police'];
+
+type WeaponSfx = Parameters<AudioBus['playWeaponSfx']>[0];
+const WEAPON: Readonly<Record<WeaponSfx, string>> = {
+  pistol: 'pistol', smg: 'smg', shotgun: 'shotgun', rocket: 'rocket', explosion: 'explosion',
+  horn: 'airhorn', carHorn: 'horn', taser: 'taser', punch: 'punch', throw: 'throw',
+};
+
+/** The engine's bus, playing the recordings when it has them. `x`, `z`: where, when it isn't at the player's hands. */
+export class CurbsideAudioBus extends AudioBus {
+  readonly kit = new SoundKit(SPECS);
+  /** Set while the synth stands in for a recording: its gunshot is partly an impact of its own. */
+  private synth = false;
+
+  override playWeaponSfx(kind: WeaponSfx, x?: number, z?: number): void {
+    if (!this.isEnabled || this.kit.play(WEAPON[kind], { x, z })) return;
+    this.synth = true;
+    super.playWeaponSfx(kind);
+    this.synth = false;
+  }
+
+  /** Metal on metal, 0 (a nudge) … 1 (written off). */
+  override playImpact(strength = 0.8, x?: number, z?: number): void {
+    if (this.synth || !this.isEnabled) return super.playImpact(strength);
+    const name = strength < 0.35 ? 'crash_light' : strength < 0.72 ? 'crash_mid' : 'crash_heavy';
+    if (!this.kit.play(name, { x, z, gain: 0.55 + 0.45 * strength })) return super.playImpact(strength);
+    if (strength > 0.5) this.kit.play('glass', { x, z, gain: strength, delay: 0.04 });
+  }
+
+  /** Any other sound: the recording, or else a synth thump of `strength` (0: nothing). */
+  playSound(name: string, strength = 0, o: PlayOptions = {}): void {
+    if (this.isEnabled && !this.kit.play(name, o) && strength > 0) super.playImpact(strength);
+  }
+
+  override dispose(): void {
+    this.kit.dispose();
+    super.dispose();
+  }
+}
+
+/** Petrol engines by their firing rate, Hz, and the diesels' own. */
+const PETROL: readonly EngineLayer[] = [{ name: 'eng_idle', hz: 50 }, { name: 'eng_mid', hz: 170 }, { name: 'eng_high', hz: 280 }];
+const DIESEL: readonly EngineLayer[] = [{ name: 'truck_idle', hz: 54 }, { name: 'truck_run', hz: 110 }];
+const DIESELS: ReadonlySet<string> = new Set(['bus', 'firetruck', 'garbage_truck', 'tow_truck', 'snowplough', 'logging_truck', 'swat', 'rv', 'ambulance', 'van', 'ice_cream_van']);
+export const isDiesel = (archetype: string): boolean => DIESELS.has(archetype);
+
+const WOMEN: ReadonlySet<string> = new Set(
+  ('Abi Adele Aisha Amara Annie Asha Bea Bev Bonnie Bridget Carmen Chloe Connie Dawn Deb Dee Dilys Dot Effie Elsie Enid Erin Fatima Fern Fiona Freya Gemma Gina Grace Hannah Harpreet Hazel Imogen Isla Ivy ' +
+    'Jen Joan Karen Kezia Lily Linh Lorna Lucy Marge Maya Moira Nadia Naz Niamh Nisha Ola Patrice Pauline Precious Priya Reenie Ruth Sade Sally Shona Siobhan Sue Trish Una Val Viv Wanda Yasmin Zainab Zara Zoe').split(' '),
+);
+/** A line's key in the voice pack (`lineKey` in `scripts/audio/curbside-sound-list.mjs`). */
+export const lineKey = (text: string): string => text.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 40);
+
+export interface SirenSound {
+  id: string;
+  x: number;
+  z: number;
+  kind: 'police' | 'yelp' | 'ambulance' | 'fire';
+}
+export interface PassingCar {
+  id: number;
+  x: number;
+  z: number;
+  speed: number;
+  diesel: boolean;
+}
+
+export interface CityHeard {
+  dt: number;
+  x: number;
+  z: number;
+  dirX: number;
+  dirZ: number;
+  /** The run is going (not paused, not over). */
+  live: boolean;
+  night: number;
+  rain: number;
+  country: boolean;
+  /** 0 inland … 1 at the water's edge. */
+  shore: number;
+  /** The car being driven: its engine's firing rate (Hz) and load, and how hard its tyres are sliding (m/s). */
+  engine: { hz: number; load: number; diesel: boolean; slide: number; speed: number } | null;
+  /** Metres a second on foot, 0 when not on the ground. */
+  walking: number;
+  sirens: readonly SirenSound[];
+  cars: readonly PassingCar[];
+  alarms: readonly { id: number; x: number; z: number }[];
+  fires: readonly { id: number | string; x: number; z: number }[];
+  heli: { x: number; z: number } | null;
+}
+
+export class CitySounds {
+  private stepIn = 0;
+  private queue: { name: string; at: number }[] = [];
+  private clock = 0;
+  private asked = false;
+
+  constructor(private readonly bus: CurbsideAudioBus) {}
+
+  /** The recordings are playing: the synth sirens, rotor and most of the synth engine stand down. */
+  get recorded(): boolean {
+    return this.bus.isEnabled && this.bus.kit.has('siren_police');
+  }
+
+  /** Fetch them once the game is up and sound is on. Voices follow the effects. */
+  load(url: (file: string) => string): void {
+    if (this.asked || !this.bus.isEnabled) return;
+    this.asked = true;
+    void this.bus.kit.load(url('sfx.pack')).then(async (ok) => {
+      if (!ok) return;
+      await this.bus.kit.prepare(READY);
+      await this.bus.kit.load(url('voices.pack'));
+    });
+  }
+
+  /** Someone's line, if it was recorded: by their name's voice, each at their own pitch. In fear, half of them just scream. */
+  say(first: string, id: number, text: string, x: number, z: number, afraid = false): void {
+    const woman = WOMEN.has(first);
+    if (afraid && id % 2 === 1) return this.bus.playSound('scream', 0, { x, z, take: (woman ? 0 : 1) + (id % 4 === 1 ? 2 : 0) });
+    const voice = woman ? 'a_' : 'b_';
+    void this.speak(voice + lineKey(text), { x, z, gain: 1.7, rate: 0.93 + ((id * 7) % 16) / 100 });
+  }
+
+  /** What dispatch says for the radio's line of text. */
+  dispatch(line: string): void {
+    const stars = /\((\d)★\)/.exec(line);
+    const place = / in (.+?) \(/.exec(line);
+    const parts: string[] = [];
+    if (/lost in/i.test(line)) parts.push('dispatch_lost');
+    else if (/Visual lost/i.test(line)) parts.push('dispatch_visual');
+    else if (/roadblock ahead/i.test(line)) parts.push('dispatch_roadblock');
+    else if (stars) {
+      parts.push('dispatch_wanted' + stars[1]);
+      const at = place && 'dispatch_at_' + lineKey(place[1]);
+      if (at && this.bus.kit.has(at)) parts.push(at);
+    }
+    // A new call cuts off what is still waiting to be said.
+    this.queue = parts.map((name, i) => ({ name, at: this.clock + 0.25 + i * 3.1 }));
+  }
+
+  private async speak(name: string, o: PlayOptions): Promise<void> {
+    if (!this.bus.isEnabled || !this.bus.kit.has(name)) return;
+    await this.bus.kit.prepare([name]);
+    this.bus.kit.play(name, o);
+  }
+
+  frame(h: CityHeard): void {
+    const { kit } = this.bus;
+    kit.frame(this.bus.context, this.bus.output, h.x, h.z, h.dirX, h.dirZ);
+    if (!h.live) return;
+    this.clock += h.dt;
+    while (this.queue.length > 0 && this.queue[0].at <= this.clock) void this.speak(this.queue.shift()!.name, { gain: 1.2 });
+
+    // The place itself.
+    const dry = 1 - 0.6 * h.rain;
+    const day = 1 - h.night;
+    const bed = h.country ? 'country' : 'city';
+    if (day > 0.03) kit.loop('bed-day', bed + '_day', { gain: day * dry * 0.95 });
+    if (h.night > 0.03) kit.loop('bed-night', bed + '_night', { gain: h.night * dry * 0.95 });
+    if (h.shore > 0.03) kit.loop('sea', 'sea', { gain: h.shore * 1.1 });
+    if (h.rain > 0.03) kit.loop('rain', 'rain', { gain: 0.25 + 0.9 * h.rain });
+
+    if (h.engine) {
+      const e = h.engine;
+      playEngine(kit, 'own', e.diesel ? DIESEL : PETROL, e.hz, e.load, 1.15);
+      if (e.slide > 2.5 && e.speed > 4) kit.loop('skid', 'skid', { gain: Math.min(1, (e.slide - 2.5) / 7), rate: 0.9 + Math.min(0.25, e.speed / 120) });
+    }
+    if (h.walking > 0.6) {
+      this.stepIn -= h.dt * h.walking;
+      if (this.stepIn <= 0) {
+        // A stride grows with speed.
+        this.stepIn = 0.75 + Math.min(0.75, h.walking * 0.13);
+        kit.play('step', { gain: 0.5 + Math.min(0.6, h.walking / 9) });
+      }
+    } else this.stepIn = 0;
+
+    for (const s of h.sirens) kit.loop('siren-' + s.id, 'siren_' + s.kind, { x: s.x, z: s.z });
+    for (const c of h.cars) {
+      const pace = Math.min(1, c.speed / 12);
+      kit.loop('car-' + c.id, c.diesel ? 'truck_run' : 'traffic', { x: c.x, z: c.z, gain: 0.35 + 0.65 * pace, rate: 0.72 + 0.5 * pace });
+    }
+    for (const a of h.alarms) kit.loop('alarm-' + a.id, 'alarm', a);
+    for (const f of h.fires) kit.loop('fire-' + f.id, 'fire', { x: f.x, z: f.z });
+    if (h.heli) kit.loop('heli', 'heli', h.heli);
+  }
+}
+
+/** The `n` of `list` nearest (`x`, `z`), in place. */
+export function nearest<T extends { x: number; z: number }>(list: T[], x: number, z: number, n: number): T[] {
+  list.sort((a, b) => (a.x - x) ** 2 + (a.z - z) ** 2 - (b.x - x) ** 2 - (b.z - z) ** 2);
+  if (list.length > n) list.length = n;
+  return list;
+}

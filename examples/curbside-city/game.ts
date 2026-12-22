@@ -49,6 +49,7 @@ import {
 } from './economy';
 import { VEHICLE_ARCHETYPE_SPECS, VEHICLE_BODIES, VEHICLE_HEALTH, VEHICLE_SPECS, isBike, leanShare } from './vehicles';
 import { curbsideGroundFor, VehicleSurfaces, type GroundMapSource } from './looseGround';
+import { CitySounds, CurbsideAudioBus, isDiesel, nearest, type CityHeard, type PassingCar, type SirenSound } from './citySounds';
 import { CurbsideSound } from './sound';
 import { CurbsideAudioController } from './radioAudio';
 import {
@@ -215,7 +216,6 @@ import {
   ENGINE_VERSION,
   AssetLibrary,
   bakeInstancedModel,
-  AudioBus,
   CollisionWorld,
   DebugDiagnostics,
   DebrisSystem,
@@ -625,7 +625,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const controls = new CurbsideInput(window, touchTune.values);
   controls.attachMouse(pipeline.renderer.domElement);
   const haptics = new Haptics({ device: () => controls.lastDevice, pad: () => controls.pad });
-  const audio = new AudioBus();
+  const audio = new CurbsideAudioBus();
+  const citySounds = new CitySounds(audio);
   const radioAudio = new CurbsideAudioController();
   const bus = new EventBus<CityEvents>();
   // Custom test drives and independent installations must not overwrite campaign saves.
@@ -922,6 +923,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const townNews = new TownNews((wx, wz) => city.areaMap.lookup(wx, wz).name || currentMapMeta.name);
   const barkSystem = new BarkSystem(citizenRoster, townNews, currentMapId === 'northridge');
   const speechOverlay = new SpeechBubbleOverlay(document.body);
+  barkSystem.onSay = (b) => {
+    const p = crowd.pedestrians[b.pedId];
+    if (!p) return;
+    citySounds.say(b.speakerFirst, b.pedId, b.text, p.x, p.z, b.cue === 'gunfire' || b.cue === 'fleeing');
+  };
   const gangDirector = new GangDirector(
     scene,
     ((mapContent as unknown as { gangs?: MapGangJson[] }).gangs) ?? [],
@@ -1286,7 +1292,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     districtAt: (wx, wz) => classifyDistrictName(city.areaMap.lookup(wx, wz).name),
     onCarAlarm: (ax, az) => {
       if (Math.hypot(ax - (onFoot ? player.position.x : car.position.x), az - (onFoot ? player.position.z : car.position.z)) < 48) {
-        audio.playWeaponSfx('carHorn');
+        audio.playWeaponSfx('carHorn', ax, az);
       }
     },
   });
@@ -1517,7 +1523,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     player.triggerRagdoll(new THREE.Vector3(ax / al, 0.45, az / al), DRAG_THROW);
     knockdown.knock(DRAG_STUN);
     shakeCamera(0.35);
-    audio.playImpact(0.6);
+    audio.playSound('door', 0.6);
+    audio.playSound('hurt');
     rageDoor.ended.yanked++;
     showToast(run.outcome === 'fight' ? '😡 DRAGGED OUT — and they want a fight!' : '😡 DRAGGED OUT!');
     release(run.outcome === 'fight');
@@ -1704,7 +1711,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     carDamage.explosion(x, z, c.floor, c.paintHex);
     const here = onFoot ? player.position : car.position;
     const d = Math.hypot(x - here.x, z - here.z);
-    if (d < 90) audio.playWeaponSfx('explosion');
+    if (d < 320) audio.playWeaponSfx('explosion', x, z);
     shakeCamera(Math.max(0, 0.75 - d / 60));
     // Your own car going up isn't a crime (what it takes with it is: original `heat.ts`).
     weapons.blastPeople(x, z, 'car', byPlayer && !ownBlast);
@@ -1958,7 +1965,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     if (st.byPlayer && !own) markPlayerHit(c.damage, simTime);
     const here = onFoot ? player.position : car.position;
     if (Math.hypot(c.sim.x - here.x, c.sim.z - here.z) < 60) {
-      audio.playImpact(Math.min(1, 0.4 + speed / 30));
+      audio.playImpact(Math.min(1, 0.4 + speed / 30), c.sim.x, c.sim.z);
       particles.burst({ x: c.sim.x, y: 0.3, z: c.sim.z, count: 12, speedMax: 6, colorStart: 0x3a3a3a, colorEnd: 0x111111, additive: false });
     }
     if (own) showToast('💥 TYRES BLOWN — RUNNING ON THE RIMS!');
@@ -2089,7 +2096,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       if (mine && !autoDemo && !ended) activities.event('smash');
       if (impact > CRASH_EVENT_MIN) carFx.crash(x, z, impact);
       const here = onFoot ? player.position : car.position;
-      if (mine || Math.hypot(x - here.x, z - here.z) < 60) audio.playImpact(Math.min(1, impact / 18));
+      if (mine || Math.hypot(x - here.x, z - here.z) < 60) audio.playImpact(Math.min(1, impact / 18), x, z);
     },
   });
   /** The cars rubble feels (their sims): the player's, the police, the traffic. Reused. */
@@ -2620,7 +2627,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         // 6.9.0: the fireball and its smoke on the effects layer.
         curbsideFx.blast('heli', heliGroup.position.x, heliGroup.position.y, heliGroup.position.z, 10);
         pedAi?.emit('explosion', heliGroup.position.x, heliGroup.position.z, { isPlayerSource: true });
-        audio.playWeaponSfx('explosion');
+        audio.playWeaponSfx('explosion', heliGroup.position.x, heliGroup.position.z);
         const bonus = Math.round(500 * credMultiplier());
         cred += bonus;
         awardScore('CHOPPER DOWN', 1200);
@@ -3323,6 +3330,80 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     );
   }
 
+  // ---- What the street sounds like this frame (`citySounds.ts`) ----
+  const heardEngine = { hz: 0, load: 0, diesel: false, slide: 0, speed: 0 };
+  const heardCars: PassingCar[] = [];
+  const heardSirens: SirenSound[] = [];
+  const heardAlarms: { id: number; x: number; z: number }[] = [];
+  const heardFires: { id: number | string; x: number; z: number }[] = [];
+  const heardDir = new THREE.Vector3();
+  const heard: CityHeard = {
+    dt: 0, x: 0, z: 0, dirX: 0, dirZ: 1, live: true, night: 0, rain: 0, country: currentMapId === 'northridge', shore: 0,
+    engine: null, walking: 0, sirens: heardSirens, cars: heardCars, alarms: heardAlarms, fires: heardFires, heli: null,
+  };
+  let shoreIn = 0;
+  function stepCitySounds(dt: number, live: boolean): void {
+    if (!audio.isEnabled) return;
+    citySounds.load((file) => `${curbsideAssetBase}${file}?v=${CURBSIDE_VERSION}`);
+    carAudio.synthLevel = citySounds.recorded ? 0.3 : 1;
+    const at = onFoot ? player.position : car.position;
+    camera.getWorldDirection(heardDir);
+    // Looking straight down, "ahead" is the top of the screen.
+    if (Math.hypot(heardDir.x, heardDir.z) < 0.3) heardDir.set(0, 1, 0).applyQuaternion(camera.quaternion);
+    heard.dt = dt;
+    heard.live = live;
+    heard.x = at.x;
+    heard.z = at.z;
+    heard.dirX = heardDir.x;
+    heard.dirZ = heardDir.z;
+    heard.night = sky.night;
+    heard.rain = localStorm ? 0 : weather.rainIntensity;
+    const m = carAudio.model;
+    heard.engine = m && !m.cranking ? heardEngine : null;
+    if (m) {
+      heardEngine.hz = m.hz;
+      heardEngine.load = m.load;
+      heardEngine.diesel = isDiesel(currentCarArch);
+      heardEngine.slide = playerPhys.airborne ? 0 : Math.abs(lateralSpeed(playerPhys));
+      heardEngine.speed = vehicleSpeed(playerPhys);
+    }
+    heard.walking = onFoot && !player.ragdoll && !playerSwimming && player.position.y < citySurfaceHeight(at.x, at.z) + 0.15 ? Math.abs(player.speed) : 0;
+    if (waterQuery && (shoreIn -= dt) <= 0) {
+      shoreIn = 0.7;
+      let wet = 0;
+      for (let k = 0; k < 24; k++) {
+        const r = k % 3 === 0 ? 12 : k % 3 === 1 ? 32 : 60;
+        const a = (k / 24) * Math.PI * 2;
+        if (waterQuery.wet(at.x + Math.sin(a) * r, at.z + Math.cos(a) * r)) wet += r === 12 ? 0.16 : r === 32 ? 0.1 : 0.05;
+      }
+      heard.shore += (Math.min(1, wet) - heard.shore) * 0.5;
+    }
+    heardCars.length = heardSirens.length = heardAlarms.length = heardFires.length = 0;
+    for (const a of traffic.agents) {
+      if (a.away || Math.abs(a.x - at.x) > 260 || Math.abs(a.z - at.z) > 260) continue;
+      if (!a.wrecked && !a.parked && (a.emergency || (a.isPolice && a.panicTimer > 0))) {
+        heardSirens.push({ id: 't' + a.id, x: a.x, z: a.z, kind: a.archetype === 'firetruck' ? 'fire' : a.archetype === 'ambulance' ? 'ambulance' : 'police' });
+      }
+      if (Math.abs(a.x - at.x) > 70 || Math.abs(a.z - at.z) > 70) continue;
+      if (a.alarmTimer > 0 && !a.wrecked) heardAlarms.push({ id: a.id, x: a.x, z: a.z });
+      if (a.damage.burning) heardFires.push({ id: a.id, x: a.x, z: a.z });
+      if (!a.parked && !a.wrecked && a.occupied) heardCars.push({ id: a.id, x: a.x, z: a.z, speed: Math.abs(a.speed), diesel: isDiesel(a.archetype) });
+    }
+    for (const pol of policeUnits) {
+      if (pol.active && pol.sirenOn) heardSirens.push({ id: 'p' + pol.slotIndex, x: pol.pos.x, z: pol.pos.z, kind: wantedDirector.stars >= 3 && pol.slotIndex % 2 === 1 ? 'yelp' : 'police' });
+    }
+    if (ownCar.burning) heardFires.push({ id: 'own', x: car.position.x, z: car.position.z });
+    nearest(heardCars, at.x, at.z, pipeline.tier === 'phone' ? 3 : 5);
+    nearest(heardSirens, at.x, at.z, 3);
+    nearest(heardAlarms, at.x, at.z, 1);
+    nearest(heardFires, at.x, at.z, 2);
+    heard.heli = heliGroup.visible ? heliGroup.position : null;
+    citySounds.frame(heard);
+    for (const sc of livingCity.activeScenes) {
+      if (live && sc.kind === 'fire_call' && sc.phase === 'onsite') audio.kit.loop('hose', 'hose', sc);
+    }
+  }
+
   // ---- Realism Atmosphere Layer: Grounded Car Contact Shadows, Night Streetlamp Light Pools & Ambient Birds!
   interface AmbientBird { mesh: THREE.Object3D; cx: number; cz: number; radius: number; alt: number; speed: number; phase: number; }
   const ambientBirds: AmbientBird[] = [];
@@ -3772,7 +3853,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   }
 
   function honkCarHorn(): void {
-    audio.playWeaponSfx('carHorn');
+    if (isDiesel(currentCarArch) && audio.kit.play('horn_truck')) { /* the big ones' own */ } else audio.playWeaponSfx('carHorn');
     let scared = 0;
     for (const p of crowd.pedestrians) {
       const d = Math.hypot(p.x - car.position.x, p.z - car.position.z);
@@ -4133,6 +4214,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       scannerBarEl.textContent = res.scannerLine;
       scannerBarEl.style.display = 'block';
       radioAudio.playScannerPip();
+      citySounds.dispatch(res.scannerLine);
     }
     syncScoreHud();
     if (wantedDirector.stars !== prev) {
@@ -4485,7 +4567,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       player.triggerRagdoll(new THREE.Vector3(ax / al, 0.45, az / al), DRAG_THROW);
       knockdown.knock(ARREST_HAUL_SECONDS);
       shakeCamera(0.35);
-      audio.playImpact(0.6);
+      audio.playSound('door', 0.6);
       showToast('🚔 BUSTED — dragged out of the car!');
     } else showToast('🚔 BUSTED!');
     player.speed = 0;
@@ -5730,7 +5812,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         else {
           player.triggerRagdoll(new THREE.Vector3(-Math.sin(camRig.yaw), 0.4, -Math.cos(camRig.yaw)), 10);
           shakeCamera(0.45);
-          audio.playImpact(0.8);
+          audio.playSound('hurt', 0.8);
+          audio.playSound('punch');
         }
       }
 
@@ -5866,7 +5949,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           playerSinking.step([playerSinkBody], dt, {
             splash: () => {
               particles.burst({ x: playerPhys.x, y: 0.3, z: playerPhys.z, count: 22, speedMin: 1.5, speedMax: 5.5, upBias: 1.1, gravity: -6, lifeMin: 0.4, lifeMax: 0.9, sizeStart: 0.5, sizeEnd: 1.4, colorStart: 0xe0f7ff, colorEnd: 0x38bdf8 });
-              audio.playImpact(0.75);
+              audio.playSound('splash', 0.75);
             },
             bail: () => {
               if (!onFoot) {
@@ -5982,7 +6065,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       playerWading = Boolean(onFoot && waterQuery && wadesAt(waterQuery, player.position.x, player.position.z, 0));
       if (playerSwimming && !wasPlayerSwimming) {
         particles.burst({ x: player.position.x, y: 0.2, z: player.position.z, count: 16, speedMin: 1.2, speedMax: 4.0, upBias: 0.9, gravity: -5, lifeMin: 0.35, lifeMax: 0.75, sizeStart: 0.4, sizeEnd: 1.1, colorStart: 0xe0f7ff, colorEnd: 0x38bdf8 });
-        audio.playImpact(0.45);
+        audio.playSound('splash', 0.45, { gain: 0.5, rate: 1.25 });
       }
       wasPlayerSwimming = playerSwimming;
       const waterScale = playerSwimming ? SWIM.runSpeed / 6.8 : playerWading ? WADE.runSpeed / 6.8 : 1;
@@ -6019,7 +6102,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             hitCooldown = 0.8;
             player.triggerRagdoll(new THREE.Vector3(footNormal.x, 0.42, footNormal.z), Math.min(12, closing));
             shakeCamera(0.4);
-            audio.playImpact(0.8);
+            audio.playSound('punch', 0.8);
+            audio.playSound('hurt');
           }
         }
         // Re-clamp against static walls so a car never squeezes the player inside a building!
@@ -6283,15 +6367,17 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       for (const tev of traffic.consumeEvents()) {
         const d = Math.hypot(tev.agent.x - activePos.x, tev.agent.z - activePos.z);
         if (tev.kind === 'honk') {
-          if (d < 42) audio.playWeaponSfx('carHorn');
+          if (d < 75) {
+            if (!(isDiesel(tev.agent.archetype) && audio.kit.play('horn_truck', tev.agent))) audio.playWeaponSfx('carHorn', tev.agent.x, tev.agent.z);
+          }
         } else if (tev.kind === 'alarm') {
           if (d < 46) {
-            audio.playWeaponSfx('carHorn');
+            if (!citySounds.recorded) audio.playWeaponSfx('carHorn');
             showToast('🚨 CAR ALARM TRIGGERED!');
           }
         } else if (tev.kind === 'rageStart') {
           if (d < 48) {
-            audio.playWeaponSfx('carHorn');
+            audio.playWeaponSfx('carHorn', tev.agent.x, tev.agent.z);
             showToast('😡 ROAD RAGE — Angry driver chasing you!');
           }
         } else if (tev.kind === 'bailOut') {
@@ -6316,7 +6402,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       for (let ti = 0; ti < traffic.agents.length; ti++) {
         const ta = traffic.agents[ti];
         if (Math.abs(ta.x - activePos.x) > 55 || Math.abs(ta.z - activePos.z) > 55) continue;
-        if (ta.alarmTimer > 0 && Math.floor((ta.alarmTimer + dt) * 1.6) !== Math.floor(ta.alarmTimer * 1.6)) {
+        if (!citySounds.recorded && ta.alarmTimer > 0 && Math.floor((ta.alarmTimer + dt) * 1.6) !== Math.floor(ta.alarmTimer * 1.6)) {
           audio.playWeaponSfx('carHorn');
         }
       }
@@ -6382,7 +6468,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         const pm = pedModels[ev.ped.id];
         if (ev.kind === 'punch') {
           pm?.punch(ev.step);
-          audio.playWeaponSfx('punch');
+          audio.playWeaponSfx('punch', ev.ped.x, ev.ped.z);
           // A hostile ped's punch (1:1 original `npcPunch`: on foot only, NPC_PUNCH_DAMAGE 9).
           if (onFoot && !autoDemo && !ended) {
             shakeCamera(0.16);
@@ -6405,7 +6491,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           const d = Math.min(range, Math.hypot(tx - fx, tz - fz));
           weapons.fireEnemyTracer(fx, fy, fz, fx + ev.dirX * d, 1.15, fz + ev.dirZ * d, 0xffe49a, false);
           pedAi?.emit('gunshot', fx, fz, { isPlayerSource: false, sourceId: ev.ped.id });
-          audio.playWeaponSfx('pistol');
+          audio.playWeaponSfx('pistol', fx, fz);
           // 1:1 original `npcShoot`: a round into the player 8 (6 from beyond 14 m); into their car 8 × 0.45.
           if (!autoDemo && !ended && Math.random() < 0.45) {
             if (!onFoot) applyDamage(NPC_SHOT_DAMAGE * NPC_VEHICLE_SHARE);
@@ -6417,7 +6503,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         } else if (ev.kind === 'struckByCar') {
           pm?.flash();
           particles.burst({ x: ev.ped.x, y: 0.95, z: ev.ped.z, count: 10, speedMax: 6, colorStart: 0xffd26a, colorEnd: 0xff5c5c, additive: true });
-          audio.playImpact(0.55);
+          audio.playSound('punch', 0.55, ev.ped);
+          audio.playSound('hurt', 0, ev.ped);
           if (ev.carIndex === 0 && !onFoot) {
             activities.event('hitAndRun');
             if (ev.ko) activities.event('knockdown', 1, missionCast.tag(ev.ped));
@@ -6542,7 +6629,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             hitCooldown = 0.42;
             const impactSpd = impact;
             shakeCamera(0.5);
-            audio.playImpact(0.85);
+            audio.playImpact(Math.min(1, impactSpd / 16), a.x, a.z);
             particles.burst({ x: (car.position.x + a.x) * 0.5, y: 0.7, z: (car.position.z + a.z) * 0.5, count: 18, colorStart: 0xffd26a, colorEnd: 0xff4518, additive: true });
             // Ramming police is on the player only when they drove into it (not a cop ramming or PIT-ing them).
             if (a.isPolice) {
@@ -6565,7 +6652,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       if (hitWall && hitCooldown <= 0 && Math.abs(car.speed) > 5) {
         hitCooldown = 0.35;
         shakeCamera(0.38);
-        audio.playImpact(0.65);
+        audio.playImpact(Math.min(1, Math.abs(car.speed) / 22));
         particles.burst({ x: car.position.x, y: 0.6, z: car.position.z, count: 14, colorStart: 0xffd26a, colorEnd: 0xff6210, additive: true });
       }
 
@@ -6619,7 +6706,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         if (Math.hypot(activePos.x - pk.x, activePos.z - pk.z) < 2.8) {
           pk.respawn = 22;
           pk.group.visible = false;
-          audio.playChime(pk.kind === 'cash' ? 4 : 2);
+          if (!audio.kit.play(pk.kind === 'cash' ? 'cash' : 'pickup')) audio.playChime(pk.kind === 'cash' ? 4 : 2);
           if (pk.kind === 'cash') {
             const val = Math.round(100 * credMultiplier());
             cred += val;
@@ -6741,6 +6828,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         wantedDirector.lastScannerLine = policeRes.scannerLine;
         wantedDirector.scannerTimer = 4.5;
         radioAudio.playScannerPip();
+        citySounds.dispatch(policeRes.scannerLine);
       }
 
       let copCarTouching = false;
@@ -6852,7 +6940,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             if (col.impact > 3.5 && hitCooldown <= 0) {
               hitCooldown = 0.35;
               shakeCamera(Math.min(0.65, col.impact * 0.04));
-              audio.playImpact(Math.min(1, col.impact / 18));
+              audio.playImpact(Math.min(1, col.impact / 18), slot.phys.x, slot.phys.z);
               particles.burst({ x: (playerPhys.x + slot.phys.x) * 0.5, y: 0.9, z: (playerPhys.z + slot.phys.z) * 0.5, count: 16, speedMax: 10, colorStart: 0xffd26a, colorEnd: 0xff6b35, additive: true });
               if (playerRammed(pitContact)) addHeat(0.6, true, 'Ramming Police Cruiser', 'ramCop');
             }
@@ -7027,7 +7115,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
               ov.knockHint = { fromX: car.position.x, fromZ: car.position.z, cause: 'car', hitY: 0.9, at: simTime };
               ov.model.flash();
               particles.burst({ x: off.x, y: 1.0, z: off.z, count: 14, speedMax: 7, colorStart: 0xffd26a, colorEnd: 0xff4d4d, additive: true });
-              audio.playImpact(0.75);
+              audio.playSound('punch', 0.75, { x: off.x, z: off.z });
+              audio.playSound('hurt', 0, { x: off.x, z: off.z, take: 0 });
               addHeat(1.0, true, 'Officer Struck', 'copDown');
               activities.event('hitAndRun');
               activities.event('knockdown');
@@ -7111,7 +7200,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           }
         }
         weapons.fireEnemyTracer(fx, fy, fz, sh.toX, sh.toY, sh.toZ, sh.isSwat ? 0xffd166 : 0xffe49a, sh.isSwat);
-        audio.playWeaponSfx(sh.isSwat ? 'smg' : 'pistol');
+        audio.playWeaponSfx(sh.isSwat ? 'smg' : 'pistol', fx, fz);
         const hd = Math.hypot(activePos.x - sh.toX, activePos.z - sh.toZ);
         if (hd < (onFoot ? 1.15 : 2.2)) {
           applyIncomingGunDamage(npcShotDamage(Math.hypot(activePos.x - sh.fromX, activePos.z - sh.fromZ)), NPC_SHOT_DAMAGE * NPC_VEHICLE_SHARE);
@@ -7194,7 +7283,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
       for (const hb of policeRes.heliBursts) {
         weapons.fireEnemyTracer(heliGroup.position.x, heliGroup.position.y - 0.6, heliGroup.position.z, hb.x, 0.15, hb.z, 0xff5c33, true);
-        audio.playWeaponSfx('smg');
+        audio.playWeaponSfx('smg', heliGroup.position.x, heliGroup.position.z);
         particles.burst({ x: hb.x, y: 0.25, z: hb.z, count: 7, speedMax: 7, colorStart: 0xfde047, colorEnd: 0xef4444, additive: true });
         if (Math.hypot(activePos.x - hb.x, activePos.z - hb.z) < (onFoot ? 1.8 : 2.8)) {
           applyIncomingGunDamage(HELI_FOOT_DAMAGE, HELI_CAR_DAMAGE);
@@ -7730,6 +7819,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           if (dialogueBarEl) dialogueBarEl.style.display = 'none';
         }
       }
+      radioAudio.synthSirens = !citySounds.recorded;
       radioAudio.update(dt, Math.max(wantedDirector.stars, Math.floor(heat)), nearestCopDist, heliGroup.visible);
       // The player car's transform is written by Curbside's own physics after car.update(): record the final pose
       car.commitVisualPose();
@@ -8136,7 +8226,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       }
       decals.update(dt);
       // The wind bed only: the engine is the car's own (`carAudio`, 1:1 original `carSound`).
-      audio.update(localStorm ? 0 : 0.6 + weather.rainIntensity, 0, false);
+      audio.update(localStorm ? 0 : citySounds.recorded ? 0.15 : 0.6 + weather.rainIntensity, 0, false);
+      stepCitySounds(dt, !paused && !ended);
       // Gate SSR strictly on real road wetness (> 0.05) so clear daytime pays zero SSR cost!
       const ssrStr = weather.wetness > 0.05 ? weather.wetness * 0.56 * (0.45 + sky.night * 0.55) : 0;
       pipeline.setSsr(ssrStr);
@@ -8638,6 +8729,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       worldLight,
       blastFlashes,
       carAudio,
+      audio,
+      citySounds,
       // v6.1.0: the player's car's sim, the ramps, the nitro tank and the stunt tracker.
       playerPhys,
       ramps: curbsideRamps,

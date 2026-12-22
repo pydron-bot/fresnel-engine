@@ -306,6 +306,7 @@ export { noteMidi, parseNotes, midiHz } from './audio/notes';
 export { getNoiseBuffer } from './audio/noise';
 export { suspendWhenHidden, holdParamAt } from './audio/lifecycle';
 export { WeatherSound } from './audio/weatherSound';
+export { SoundKit, parseSoundPack, playEngine, engineMix, hear, type SoundClip, type SoundSpec, type PlayOptions, type EngineLayer, type Heard } from './audio/soundPack';
 export * from './world/contrails';
 export { DRUMS, DRUM_HITS, parseSteps, type Drum } from './audio/drums';
 export {

@@ -9,3 +9,4 @@ data/dms-workbench/
 dist-tether/
 dist-tether-host/
 dist-curbside/
+.takes/

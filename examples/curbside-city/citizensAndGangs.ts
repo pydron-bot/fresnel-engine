@@ -854,6 +854,8 @@ export function fillCitizenLine(text: string, c: CitizenRecord, hour: number): s
 
 export class BarkSystem {
   readonly bubbles: ActiveSpeechBubble[] = [];
+  /** Someone has just spoken. */
+  onSay: ((bubble: ActiveSpeechBubble) => void) | null = null;
   private readonly lastSpokeAt: Float64Array;
   private time = 0;
   private lastAnyAt = -999;
@@ -945,6 +947,7 @@ export class BarkSystem {
       life: 2.2 + text.length * 0.045,
     };
     this.bubbles.push(b);
+    this.onSay?.(b);
     this.lastSpokeAt[c.id] = this.time;
     this.lastAnyAt = this.time;
     this.saidCount++;

@@ -1,5 +1,15 @@
 # Changelog
 
+## 9.0.0-rc.47
+
+### Curbside: Recorded sound, and emergency vehicles that keep to the road
+
+- `SoundKit` (`src/audio/soundPack.ts`): recorded sounds from one packed file, placed around a listener, with a random take and pitch each time, limits on how many play at once, and loops that live as long as they are asked for each frame. `play` and `loop` return false until a sound is there, so a synthesised one can stand in.
+- `playEngine` and `engineMix`: an engine from steady recordings at known firing rates. `CarEngineAudio.synthLevel` turns the synthesised engine down under it.
+- `RoadGraph.nearestLane` and `roadsBetween`, and `TrafficSystem.dispatch`, `pursue` and `endCall`: send a car from traffic to a place by road, with priority at junctions and past queues.
+- `GlowSprites.nearness`: light flares shrink as the camera comes close.
+- `scripts/audio/curbside-sounds.mjs` generates Curbside's takes with ElevenLabs and packs them.
+
 ## 9.0.0-rc.46
 
 ### Curbside: motion and effects

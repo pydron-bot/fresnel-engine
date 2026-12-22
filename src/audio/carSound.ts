@@ -534,7 +534,7 @@ class EngineVoice {
   }
 
   /** Steer the synth from the model (stepped by the caller). */
-  push(c: CarSound, now: number): void {
+  push(c: CarSound, now: number, level: number): void {
     const m = this.model;
     const p = m.profile;
     if (m.cranking) {
@@ -560,7 +560,7 @@ class EngineVoice {
       to(this.lp.frequency, p.cutoff + load * p.loadOpen + rpm * p.rpmOpen, now);
       to(this.hissBp.frequency, clamp(hz * 8, 600, 5000), now);
       to(this.hiss.gain, p.noise * (0.3 + 0.7 * load), now);
-      to(this.body.gain, ENGINE_LEVEL * p.gain * (0.3 + 0.7 * load) * (0.65 + 0.35 * rpm), now, m.shifting ? 0.012 : SMOOTH);
+      to(this.body.gain, ENGINE_LEVEL * level * p.gain * (0.3 + 0.7 * load) * (0.65 + 0.35 * rpm), now, m.shifting ? 0.012 : SMOOTH);
     }
     to(this.roadLp.frequency, 120 + c.speed * 14, now, 0.08);
     to(this.road.gain, 0.12 * roadAmount(c.speed), now, 0.08);
@@ -670,6 +670,8 @@ export class CarEngineAudio {
   private readonly retired: { v: CarVoice; at: number }[] = [];
   /** The engine model of the car being driven (null on foot): gear, rpm, shifts. */
   model: EngineModel | null = null;
+  /** How loud the synthesised engine is, 0 … 1: down when a recorded one plays over it (`playEngine`). */
+  synthLevel = 1;
 
   /** @param engineFor the engine for an archetype (a game's profile table and the car's top speed). */
   constructor(
@@ -716,7 +718,7 @@ export class CarEngineAudio {
       m.step(dt, car.forwardSpeed, car.throttle, car.slip);
       const chance = backfireChance(m);
       if (chance > 0 && Math.random() < chance) this.backfire(ctx, dest, now);
-      if (push || m.shifted !== 0) this.engine.push(car, now);
+      if (push || m.shifted !== 0) this.engine.push(car, now, this.synthLevel);
       if (push) this.tyres.push(car, now);
       return;
     }

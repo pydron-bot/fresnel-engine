@@ -4,6 +4,10 @@ Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.m
 
 [Current status of all 14 projects](docs/roadmap/release9.md#roadmap-status-by-project) · [Compiled API examples](tests/docs/release9.ts) · [Qualification steps](docs/roadmap/release9.md#reproduce-the-release-checks)
 
+## Recorded sound, and emergency vehicles that keep to the road · 9.0.0-rc.47 · Curbside 0.99.9
+
+Curbside has recorded sound and voices through the engine's new `SoundKit`, emergency and service vehicles that answer calls by road, and a rebuilt fire engine.
+
 ## motion and effects · 9.0.0-rc.46 · Curbside 0.99.8
 
 The last of six Curbside graphics releases. A chase camera that answers to the drive (in the engine's camera rig), lit tyre smoke, crash and scrape sparks, and glass and rubble for everyone.

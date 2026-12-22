@@ -209,7 +209,7 @@ export interface CombatContext {
    * after TAA. Without it, the 6.8.0 look on the shared `ParticleSystem`.
    */
   fx?: CurbsideFxSink | null;
-  audio: AudioBus;
+  audio: Pick<AudioBus, 'playImpact'> & { playWeaponSfx(kind: Parameters<AudioBus['playWeaponSfx']>[0], x?: number, z?: number): void };
   traffic: readonly TrafficAgent[];
   peds: readonly PedestrianAgent[];
   police: readonly CombatPoliceTarget[];
@@ -1369,7 +1369,7 @@ export class CurbsideWeapons {
    */
   private explode(center: THREE.Vector3, kind: BlastKind, flashHex: number): void {
     const radius = BLASTS[kind].radius;
-    this.ctx.audio.playWeaponSfx('explosion');
+    this.ctx.audio.playWeaponSfx('explosion', center.x, center.z);
     this.ctx.onCameraShake(0.65);
     this.ctx.flashes.flash(center.x, center.y + 1.1, center.z, flashHex, 3.2, 22, 0.35, 'fire');
     if (this.ctx.fx) {
@@ -1588,7 +1588,7 @@ export class CurbsideWeapons {
         if (pr.kind === 'molotov') {
           pr.mesh.removeFromParent();
           this.projectiles.splice(i, 1);
-          this.ctx.audio.playWeaponSfx('explosion');
+          this.ctx.audio.playWeaponSfx('explosion', pr.pos.x, pr.pos.z);
           this.ctx.flashes.flash(pr.pos.x, 0.8, pr.pos.z, 0xff6b1a, 2.5, 14, 0.25, 'fire');
           this.ctx.decals.spawn({ kind: 'scorch', x: pr.pos.x, y: 0.045, z: pr.pos.z, width: 5.5, length: 5.5, life: 22 });
           this.firePatches.push({ x: pr.pos.x, z: pr.pos.z, life: FIRE_LIFE, age: 0, tick: 0, lightTimer: 0 });

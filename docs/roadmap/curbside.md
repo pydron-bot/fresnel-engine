@@ -1,4 +1,14 @@
-# Curbside 0.99.8 · motion and effects
+# Curbside 0.99.9 · Recorded sound, and emergency vehicles that keep to the road
+
+- **Recorded sound.** Guns, explosions, crashes, glass, horns, doors, skids, footsteps, water, fire and the helicopter are now recordings, with several takes of the common ones, panned to where they happen and duller with distance.
+- **Engines.** The car you drive plays recorded engine layers that follow its revs and load; vans, buses, trucks and the fire engine have a diesel of their own. The nearest traffic can be heard passing.
+- **Sirens you can place.** Police, ambulances and fire engines each have their own siren, coming from the vehicle itself.
+- **Streets with a sound.** City and country, day and night, the sea near the shore, and rain.
+- **Voices.** Passers-by say their speech bubbles aloud, and police dispatch reads out the call and the district.
+- **Emergency vehicles keep to the road.** Ambulances, fire engines, tow trucks and police answer calls along the streets, pass queues with their sirens on, and the tow truck hauls the wreck away. They no longer cut through buildings.
+- **A new fire engine** with roller-shutter lockers, a pump panel, a hose bed and a stowed ladder.
+- Headlights no longer grow into big yellow balls up close, traffic lights show red, amber and green on their own boxes instead of a floating white ball, and speech bubbles stay clear of the score panel.
+- The recordings add 2.9 MB, fetched after the game has started and kept for offline play. Until they arrive the earlier synthesised sounds play.
 
 - The chase camera answers to your driving. It falls back as you pull away and closes in as you brake, drops toward the road and widens at speed, leans into turns, and jolts when you hit something or land. "Reduce shake & flashes" turns all of that off.
 - Tyre smoke billows, hangs behind a slide and takes the colour of the light. On medium and up, dust and wet-road spray do the same.

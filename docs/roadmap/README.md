@@ -1,4 +1,6 @@
-# Fresnel 9.0 RC46 developer guide
+# Fresnel 9.0 RC47 developer guide
+
+[9.0 RC47 · Recorded sound, and emergency vehicles that keep to the road](curbside.md)
 
 [9.0 RC46 · motion and effects](curbside.md)
 

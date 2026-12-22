@@ -149,6 +149,8 @@ export class CurbsideAudioController {
   musicVolume = 0.42;
   sfxVolume = 0.65;
   muted = true;
+  /** False while recorded sirens and rotors play instead of these. */
+  synthSirens = true;
   private inChaseScore = false;
   private sirenPhase = 0;
 
@@ -260,7 +262,7 @@ export class CurbsideAudioController {
 
     const now = this.ctx.currentTime;
     if (this.sirenOsc && this.sirenGain) {
-      if (stars >= 1 && nearestCopDist < 120) {
+      if (this.synthSirens && stars >= 1 && nearestCopDist < 120) {
         this.sirenPhase += dt * (stars >= 3 ? 3.4 : 1.8);
         const wail = stars >= 3
           ? 640 + Math.abs(Math.sin(this.sirenPhase * Math.PI)) * 520
@@ -274,7 +276,7 @@ export class CurbsideAudioController {
     }
 
     if (this.rotorOsc && this.rotorGain) {
-      if (heliActive) {
+      if (this.synthSirens && heliActive) {
         const thump = 28 + Math.sin(now * 42) * 8;
         this.rotorOsc.frequency.setTargetAtTime(thump, now, 0.02);
         this.rotorGain.gain.setTargetAtTime(0.11, now, 0.12);

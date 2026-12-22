@@ -55,6 +55,8 @@ await verifyOffline({
       'materials/shops-1024.webp',
       'forest.glb',
       'island.glb',
+      'sfx.pack',
+      'voices.pack',
     ]) {
       const url = base + 'assets/curbside/' + file + '?v=' + version + '&offlineProbe=1';
       const response = page.waitForResponse(url);
