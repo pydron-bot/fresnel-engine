@@ -66,7 +66,7 @@ function recorder(): { glows: GlowSprites; quads: number[][] } {
   const glows = {
     addFlat: (...a: number[]) => quads.push(a.map(r9)),
     addFacing: (...a: (number | string)[]) => quads.push((a.slice(0, 10) as number[]).map(r9)),
-    faceAmount: () => 0, lampFacing: () => 1,
+    faceAmount: () => 0, lampFacing: () => 1, nearness: () => 0,
     addUpright: () => undefined,
   } as unknown as GlowSprites;
   return { glows, quads };

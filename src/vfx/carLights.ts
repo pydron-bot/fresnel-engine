@@ -293,8 +293,11 @@ export function drawCarLights(glows: GlowSprites, c: LitCar, time: number, night
       const lx = x + sin * along + cos * side * d.lampX;
       const lz = z + cos * along - sin * side * d.lampX;
       const f = glows.lampFacing(lx, up, lz, sin, cos) * lit * hl;
-      const size = at ? 0.85 : 1.1;
-      if (f > 0.01) glows.addFacing(lx, up, lz, heading, size, size, 0.9 * f, 0.8 * f, 0.6 * f, GLOW.disc, 'both');
+      // Up close the lamp itself is what you see: the flare draws in to its glass and pales, or it is a yellow ball.
+      const near = glows.nearness(lx, up, lz);
+      const size = (at ? 0.85 : 1.1) * (1 - 0.55 * near);
+      const k = f * (1 - 0.5 * near);
+      if (f > 0.01) glows.addFacing(lx, up, lz, heading, size, size, 0.9 * k, (0.8 + 0.06 * near) * k, (0.6 + 0.2 * near) * k, GLOW.disc, 'both');
     }
   }
   const tail = (real ? tailLevel(beams, c.brake, night) : 0.55 * beams + 1.5 * c.brake) * hl;
@@ -312,7 +315,8 @@ export function drawCarLights(glows: GlowSprites, c: LitCar, time: number, night
         const k = tail * up * 1.3 * glows.lampFacing(tx, ty, tz, -sin, -cos);
         const across = at ? at.tailX : d.halfWidth * 0.74;
         for (let side = -1; side <= 1; side += 2) {
-          glows.addFacing(tx + cos * side * across, ty, tz - sin * side * across, heading, 0.8, 0.8, k, 0.07 * k, 0.05 * k, GLOW.disc, 'both');
+          const size = 0.8 * (1 - 0.4 * glows.nearness(tx, ty, tz));
+          glows.addFacing(tx + cos * side * across, ty, tz - sin * side * across, heading, size, size, k, 0.07 * k, 0.05 * k, GLOW.disc, 'both');
         }
       }
     }

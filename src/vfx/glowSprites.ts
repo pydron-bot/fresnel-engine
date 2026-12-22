@@ -218,6 +218,13 @@ export class GlowSprites {
     return t * t * (3 - 2 * t);
   }
 
+  /** 0..1: how close a low camera is to a light at (x, y, z): 1 within 6 m, 0 past 26 m or looking down. */
+  nearness(x: number, y: number, z: number): number {
+    if (!this.eyeSet) return 0;
+    const t = Math.min(1, Math.max(0, (26 - Math.hypot(this.eye.x - x, this.eye.y - y, this.eye.z - z)) / 20));
+    return t * t * (3 - 2 * t) * this.faceAmount(x, y, z);
+  }
+
   /**
    * 0..1: how much of a lamp at (`x`, `y`, `z`) shining along (`dirX`, `dirZ`) the camera sees: all of it from in
    * front or from above, none from behind (a headlight's flare doesn't show through the car). 1 before an eye is set.

@@ -77,7 +77,7 @@ describe('Phase 5 (v4.9.0): Autonomous NPC City Life Scenes, Stray Dogs, Offshor
   it('dispatches physical Ambulance Medics for injured KO pedestrians & Mugging scenes with recoverable bags (zero wireframe markers)', () => {
     const scene = new THREE.Scene();
     const graph = RoadGraph.createGrid({ cols: 4, rows: 4, spacing: 48 });
-    const traffic = new TrafficSystem(scene, graph, 16, () => 0, { seed: 11, profile: CURBSIDE_CITY_TRAFFIC });
+    const traffic = new TrafficSystem(scene, graph, 16, () => 0, { always: ['ambulance'], seed: 11, profile: CURBSIDE_CITY_TRAFFIC });
     const crowd = new SidewalkCrowdSim(graph, 20, { seed: 11, profile: CURBSIDE_CROWD_PROFILE });
     const particles = new ParticleSystem(scene, 64, 64);
     const flashes = new DynamicFlashLights();

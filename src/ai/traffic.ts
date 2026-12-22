@@ -206,6 +206,41 @@ export type TrafficIncidentEvent =
   /** v6.3.0: its driver gets out of a burning car (the original's `ejectDriver` for any AI car on fire). */
   | { kind: 'fireBail'; agent: TrafficAgent; x: number; z: number; yaw: number };
 
+/** Somewhere a car has been sent (`TrafficSystem.dispatch`) or someone it follows (`TrafficSystem.pursue`). */
+export interface TrafficCall {
+  /** The roads there, the one it stops on last. Empty while pursuing. */
+  route: RoadEdge[];
+  /** Where on the last road it stops (0..1). */
+  stopT: number;
+  /** What it was sent to. */
+  readonly x: number;
+  readonly z: number;
+  /** It has pulled up. */
+  onScene: boolean;
+  /** Seconds since it was sent, and standing still near the end. */
+  age: number;
+  held: number;
+  /** Lane offset to pass what lies in the road at `t` of the last road, m, or null. */
+  pass: { t: number; offset: number } | null;
+  /** Seconds left of driving down the middle past a queue. */
+  squeeze: number;
+  follow: TrafficAgent | null;
+}
+
+export interface DispatchOptions {
+  /** Where it sets off from, m from (`fromX`, `fromZ`): out of the player's sight. Default 60 to 130. */
+  fromX: number;
+  fromZ: number;
+  minR?: number;
+  maxR?: number;
+  /** Metres before the target it stops (negative: past it, going round it). Default 0, alongside. */
+  short?: number;
+  /** It runs its siren: faster, through red lights, and others make way. */
+  emergency?: boolean;
+  /** Farthest the target may be from a road, m. Default 14. */
+  maxOff?: number;
+}
+
 export interface TrafficAgent {
   id: number;
   archetype: TrafficArchetype;
@@ -256,6 +291,8 @@ export interface TrafficAgent {
   rageTimer: number;
   alarmTimer: number;
   hazards: boolean;
+  /** On its way somewhere, by road (`dispatch`, `pursue`), or null. It drives in traffic like any other car. */
+  call: TrafficCall | null;
   /** Borrowed by a scripted game scene (e.g. a medic call-out or street race) so upkeep will not recycle it. */
   sceneLocked: boolean;
   braking: boolean;
@@ -664,6 +701,8 @@ export class TrafficSystem {
        * map's own `parkingSpots` are taken as they are.
        */
       parkingBlocked?: (x: number, z: number, heading: number) => boolean;
+      /** Archetypes there is always one of on the road (a town's ambulance, its fire engine), for {@link dispatch}. */
+      always?: readonly TrafficArchetype[];
       seed?: number;
       /** Injectable RNG (e.g. `() => seeded.next()`); defaults to the internal LCG seeded by `seed`. */
       rng?: () => number;
@@ -781,7 +820,7 @@ export class TrafficSystem {
         ? home.archetype!
         : isParkedSlot
         ? profile.parkable[Math.floor(this.rand() * profile.parkable.length)]
-        : pickTrafficArchetype(profile.mix, () => this.rand());
+        : opts.always?.[movingCount - 1 - i] ?? pickTrafficArchetype(profile.mix, () => this.rand());
       const def = profile.archetypes[archetype];
       const isPolice = def?.police === true;
       const emergencyShare = def?.emergencyShare ?? 0;
@@ -862,6 +901,7 @@ export class TrafficSystem {
         rageTimer: 0,
         alarmTimer: 0,
         hazards: false,
+        call: null,
         sceneLocked: false,
         braking: false,
         inTurn: false,
@@ -1143,7 +1183,7 @@ export class TrafficSystem {
             this.dormant[i] = 1;
             continue;
           }
-          if (a.sceneLocked || a.away) continue;
+          if (a.sceneLocked || a.call || a.away) continue;
           this.resetAgentClaims(a);
           if (a.loose) this.settle(a);
           a.away = true;
@@ -1205,7 +1245,149 @@ export class TrafficSystem {
     }
   }
 
+  /**
+   * Send one of the town's `archetype` cars to (x, z) by road. It sets off out of sight, keeps to its lane, passes
+   * queues down the middle when its siren is on (`emergency`), and pulls up (`call.onScene`). It is a car in traffic
+   * throughout: it can be hit, shoved or stolen. Null when there is none free or no way there. {@link endCall} lets it go.
+   */
+  dispatch(archetype: TrafficArchetype, x: number, z: number, o: DispatchOptions): TrafficAgent | null {
+    const lane = this.graph.nearestLane(x, z, o.maxOff ?? 14);
+    if (!lane) return null;
+    const { edge, side } = lane;
+    const short = o.short ?? 0;
+    const stopT = lane.t - short / edge.length;
+    // Going past it needs road beyond it to stop on, and before it to move over.
+    if (short < 0 && (stopT * edge.length > edge.length - 13 || lane.t * edge.length < 12)) return null;
+    const minR = o.minR ?? 60;
+    let car: TrafficAgent | null = null;
+    let far = -1;
+    for (let i = 0; i < this.agents.length; i++) {
+      const a = this.agents[i];
+      if (a.archetype !== archetype || a.parked || a.home || a.sceneLocked || a.call || a.wrecked || a.damage.burning) continue;
+      if (a.away && !this.dormant[i]) continue;
+      const d = a.away ? 1e5 : Math.hypot(a.x - o.fromX, a.z - o.fromZ);
+      if (d >= Math.min(minR, 50) && d > far) {
+        far = d;
+        car = a;
+      }
+    }
+    if (!car) return null;
+    const was = car.emergency;
+    car.emergency = o.emergency === true;
+    const minT = Math.min(0.5, 11 / edge.length);
+    const stop = THREE.MathUtils.clamp(stopT, minT, Math.max(0.5, 1 - 11 / edge.length));
+    const maxR = o.maxR ?? 130;
+    const { edges } = this.graph;
+    let best: { from: RoadEdge; t: number; route: RoadEdge[] } | null = null;
+    let bestLength = 3.5 * maxR;
+    // The nearest by road of a handful, taken from all round.
+    for (let k = 0, tried = 0; k < edges.length && tried < 14; k++) {
+      this.recycleCursor = (this.recycleCursor + 17) % edges.length;
+      // A stride of 17 misses roads when there are a multiple of 17 of them: step over by one each time round.
+      const from = edges[(this.recycleCursor + Math.floor((k * 17) / edges.length)) % edges.length];
+      const t = 0.3;
+      const p = this.graph.lanePosition(from, t, 2.6);
+      const d = Math.hypot(p.x - o.fromX, p.z - o.fromZ);
+      if (d < minR || d > maxR || (from.style === 'causeway' && this.runsIntoDeadEnd(from))) continue;
+      if (from === edge && t > stop - 0.1) continue;
+      if (this.agents.some((b) => b !== car && (b.x - p.x) ** 2 + (b.z - p.z) ** 2 < 81)) continue;
+      tried++;
+      const route = this.graph.roadsBetween(from, edge);
+      const length = route ? route.reduce((m, e) => m + e.length, 0) : Infinity;
+      if (!route || length >= bestLength) continue;
+      bestLength = length;
+      best = { from, t, route };
+    }
+    if (best) {
+      this.placeOnLane(car, best.from, best.t);
+      car.away = false;
+      const offset = THREE.MathUtils.clamp(side > 0.5 ? side - 2.75 : side + 2.75, -0.6, 3.4);
+      car.call = { route: best.route, stopT: stop, x, z, onScene: false, age: 0, held: 0, pass: short < 0 ? { t: lane.t, offset } : null, squeeze: 0, follow: null };
+      return car;
+    }
+    car.emergency = was;
+    return null;
+  }
+
+  /** Put `a` on `behind`'s road, `gap` m back, to follow it wherever it goes. */
+  pursue(a: TrafficAgent, target: TrafficAgent, gap = 10): void {
+    this.resetAgentClaims(a);
+    a.edge = target.edge;
+    a.t = Math.max(0, target.t - gap / Math.max(1, target.edge.length));
+    a.nextEdge = null;
+    a.inTurn = false;
+    a.laneOffset = target.laneOffset;
+    const p = this.graph.lanePosition(a.edge, a.t, a.laneOffset);
+    a.x = p.x;
+    a.z = p.z;
+    a.yaw = Math.atan2(a.edge.dx, a.edge.dz);
+    a.sceneLocked = false;
+    this.settle(a);
+    a.call = { route: [], stopT: 1, x: target.x, z: target.z, onScene: false, age: 0, held: 0, pass: null, squeeze: 0, follow: target };
+  }
+
+  /** The job is done: it drives on as ordinary traffic. */
+  endCall(a: TrafficAgent): void {
+    a.call = null;
+    a.emergency = false;
+    a.hazards = false;
+    a.maxSpeed = a.edge.speedLimit * 0.85;
+  }
+
+  /** The next road of a car on a call; null leaves it to the usual choice. */
+  private callEdge(a: TrafficAgent, call: TrafficCall): RoadEdge | null {
+    const f = call.follow;
+    if (f) {
+      if (f.edge === a.edge) return f.nextEdge;
+      if (f.edge.from === a.edge.to) return f.edge;
+      return this.graph.roadsBetween(a.edge, f.edge)?.[1] ?? null;
+    }
+    let k = call.route.indexOf(a.edge);
+    if (k < 0) {
+      // Knocked off its way: find another from here.
+      const again = this.graph.roadsBetween(a.edge, call.route[call.route.length - 1]);
+      if (!again) return null;
+      call.route = again;
+      k = 0;
+    }
+    return call.route[k + 1] ?? null;
+  }
+
+  /** A car on a call: the speed it may do now, pulling up at the end. */
+  private stepCall(a: TrafficAgent, call: TrafficCall, dt: number): number {
+    call.age += dt;
+    call.squeeze = Math.max(0, call.squeeze - dt);
+    if (call.follow || call.onScene) return call.onScene ? 0 : Infinity;
+    // Close enough, and nothing moving: this is as far as it gets (but what goes past it has to get past).
+    call.held = !call.pass && a.speed < 0.3 && Math.hypot(a.x - call.x, a.z - call.z) < 22 ? call.held + dt : 0;
+    if (call.held > 2) call.onScene = true;
+    const k = call.route.indexOf(a.edge);
+    if (k < 0) return Infinity;
+    // Metres of road left, over every road to go: it brakes in time however short the last one is.
+    let left = -a.t * a.edge.length;
+    for (let i = k; i < call.route.length - 1; i++) left += call.route[i].length;
+    left += call.stopT * call.route[call.route.length - 1].length;
+    if (a.inTurn && a.nextEdge) left -= a.turnU * a.turnLen;
+    if (left < 0.6) {
+      call.onScene = a.speed < 0.4;
+      return 0;
+    }
+    return Math.sqrt(2 * 4.5 * left);
+  }
+
+  /** The lane offset a car on a call wants now, or null for the usual. */
+  private callOffset(a: TrafficAgent, call: TrafficCall): number | null {
+    const p = call.pass;
+    if (p && a.edge === call.route[call.route.length - 1]) {
+      const to = (p.t - a.t) * a.edge.length;
+      if (to < 30 && to > -5.5) return p.offset;
+    }
+    return call.squeeze > 0 ? 0.1 : null;
+  }
+
   private pickNextEdge(a: TrafficAgent, simTime: number): RoadEdge | null {
+    const called = a.call ? this.callEdge(a, a.call) : null;
+    if (called) return called;
     const outs = this.graph.outgoing.get(a.edge.to) ?? [];
     if (outs.length === 0) return null;
     const nonUturn = outs.filter((e) => e.to !== a.edge.from);
@@ -1292,7 +1474,9 @@ export class TrafficSystem {
     if (this.waitingJunction[a.id] !== nodeId) {
       this.leaveQueue(a.id);
       this.waitingJunction[a.id] = nodeId;
-      j.queue.push(a.id);
+      // A siren or a tow truck on a call is let through first.
+      if (a.call && (a.emergency || a.call.pass)) j.queue.unshift(a.id);
+      else j.queue.push(a.id);
     }
     this.waitFrame[a.id] = this.frame;
     // Prune entries of cars that stopped requesting (recycled, turned away, scene-locked...).
@@ -1426,7 +1610,7 @@ export class TrafficSystem {
       this.seededAroundPlayer = true;
       for (let i = 0; i < this.agents.length; i++) {
         const ag = this.agents[i];
-        if (ag.away) continue;
+        if (ag.away || ag.call || ag.sceneLocked) continue;
         if (ag.parked) this.recycleParkedNear(ag, playerPos.x, playerPos.z, 18, 120);
         else this.recycleAgentNear(ag, playerPos.x, playerPos.z, 20, 118);
       }
@@ -1466,7 +1650,13 @@ export class TrafficSystem {
         const d2 = pdx * pdx + pdz * pdz;
         if (a.parked) {
           if (d2 > 148 * 148) this.recycleParkedNear(a, playerPos.x, playerPos.z, 46, 132);
-        } else if (d2 > 140 * 140 && this.farRespawnTokens >= 1) {
+        } else if (this.dormant[i] && !a.call && !a.away) {
+          // Out only for a call this tier has no room for: gone again once out of sight.
+          if (d2 > 90 * 90) {
+            this.putAway(a);
+            continue;
+          }
+        } else if (!a.call && d2 > 140 * 140 && this.farRespawnTokens >= 1) {
           if (this.recycleAgentNear(a, playerPos.x, playerPos.z, 54, 126)) this.farRespawnTokens--;
         }
       }
@@ -1528,6 +1718,8 @@ export class TrafficSystem {
       const tune = this.traitTune(a.trait);
       let targetSpeed = panicking ? a.maxSpeed * 1.35 : a.maxSpeed;
       const distToEnd = (1 - a.t) * a.edge.length;
+      if (a.call) targetSpeed = Math.min(targetSpeed, this.stepCall(a, a.call, safeDt));
+      const beside = a.call && !a.inTurn ? this.callOffset(a, a.call) : null;
 
       if (!a.inTurn && !a.nextEdge && distToEnd < JUNCTION_CLAIM_DIST) {
         a.nextEdge = this.pickNextEdge(a, simTime);
@@ -1636,6 +1828,8 @@ export class TrafficSystem {
         if (i === j) continue;
         const b = this.agents[j];
         if (b.parked) continue;
+        // Going round what it was sent to: that isn't a queue (the body check still keeps it off).
+        if (beside !== null && a.call!.pass && b.wrecked && Math.abs(b.x - a.call!.x) + Math.abs(b.z - a.call!.z) < 3) continue;
         const dx = b.x - a.x;
         if (dx > scan || dx < -scan) continue;
         const dz = b.z - a.z;
@@ -1740,7 +1934,9 @@ export class TrafficSystem {
           if (bLane > 0.8 && bLane < 4.6) {
             if (along > 0 && along < distToEnd) sameLaneAhead++;
             const alongF = along - longerA - longerB;
-            if (!a.overtaking && a.laneOffset < 2.0 && along > -3 && alongF < followDist && b.id !== ovTargetId) {
+            // Still beside the queue it is passing: stay out there.
+            if (a.call && a.call.squeeze > 0 && along > -8 - longerA && alongF < 14) a.call.squeeze = Math.max(a.call.squeeze, 0.8);
+            if (!a.overtaking && beside === null && a.laneOffset < 2.0 && along > -3 && alongF < followDist && b.id !== ovTargetId) {
               const bAlong = Math.max(0, b.speed * dirDot);
               targetSpeed = Math.min(targetSpeed, alongF < stopGap ? 0 : bAlong + Math.sqrt(2 * 7 * Math.max(0, alongF - stopGap)));
             }
@@ -1851,6 +2047,9 @@ export class TrafficSystem {
         }
       }
 
+      // A siren behind a queue: down the middle, while the others keep over to their side.
+      if (a.call && (a.emergency || a.call.pass) && blockedBySlowCar && oncomingAlong > 24) a.call.squeeze = 2.5;
+
       if (heldByPlayer || blockedBySlowCar) {
         a.heldTimer += safeDt;
         const threshold = heldByPlayer ? tune.honkPlayer : tune.honkSlow;
@@ -1864,7 +2063,9 @@ export class TrafficSystem {
       }
 
       const wander = tune.drift > 0 ? Math.sin(simTime * 1.65 + a.id * 2.3) * tune.drift : 0;
-      const wantOffset = a.overtaking
+      const wantOffset = beside !== null
+        ? beside
+        : a.overtaking
         ? OPPOSING_LANE_OFFSET
         : abortHold
           ? 0.35
@@ -1941,7 +2142,7 @@ export class TrafficSystem {
             this.blockTime[i] = 0;
             this.blockerOf[i] = -1;
             const unseen = playerPos !== undefined && Math.hypot(a.x - playerPos.x, a.z - playerPos.z) > UNSEEN_RANGE;
-            if (!(playerPos && unseen && this.recycleAgentNear(a, playerPos.x, playerPos.z, 54, 126))) {
+            if (!(playerPos && unseen && !a.call && this.recycleAgentNear(a, playerPos.x, playerPos.z, 54, 126))) {
               this.wake(a);
               a.recoverGear = -1;
               a.recoverLeg = 0;
@@ -2339,6 +2540,7 @@ export class TrafficSystem {
   private putAway(a: TrafficAgent): void {
     this.resetAgentClaims(a);
     if (a.loose) this.settle(a);
+    a.call = null;
     a.away = true;
     a.x = a.z = 1e6;
     a.speed = 0;
@@ -2644,6 +2846,7 @@ export class TrafficSystem {
 
   /** Respawn moving car `a` on a free lane spot `[minR, maxR]` m from `(cx, cz)`. Returns false if none was found. */
   recycleAgentNear(a: TrafficAgent, cx: number, cz: number, minR: number, maxR: number): boolean {
+    a.call = null;
     const edges = this.graph.edges;
     if (edges.length === 0) return false;
     const minR2 = minR * minR;
@@ -2675,41 +2878,47 @@ export class TrafficSystem {
       }
       if (!clear) continue;
 
-      this.resetAgentClaims(a);
-      a.edge = edge;
-      a.nextEdge = null;
-      a.inTurn = false;
-      a.t = t;
-      a.x = pos.x;
-      a.z = pos.z;
-      a.yaw = Math.atan2(edge.dx, edge.dz);
-      a.yawRate = 0;
-      a.steerAngle = 0;
-      a.roll = 0;
-      a.lean = 0;
-      a.tipped = false;
-      a.pitch = 0;
-      a.laneOffset = 2.6;
-      a.overtaking = false;
-      a.parked = false;
-      a.occupied = true;
-      const wasWreck = a.wrecked;
-      this.mend(a);
-      this.settle(a);
-      a.panicTimer = 0;
-      a.rageTimer = 0;
-      a.alarmTimer = 0;
-      a.hazards = false;
-      a.reactTimer = 0;
-      a.heldTimer = 0;
-      a.trait = a.isPolice || a.emergency ? this.profile.defaultTrait : rollDriverTrait(this.rand(), this.profile);
-      const tune = this.traitTune(a.trait);
-      a.maxSpeed = a.emergency ? this.profile.emergencySpeed : edge.speedLimit * (0.78 + (a.id % 4) * 0.06) * tune.cruise;
-      a.speed = a.maxSpeed * 0.72;
-      if (wasWreck) this.updateAgentPaint(a, trafficPaintHex(a.archetype, () => this.rand(), this.profile));
+      this.placeOnLane(a, edge, t);
       return true;
     }
     return false;
+  }
+
+  /** Put `a` on `edge` at `t`, whole and driving. */
+  private placeOnLane(a: TrafficAgent, edge: RoadEdge, t: number): void {
+    const pos = this.graph.lanePosition(edge, t, 2.6);
+    this.resetAgentClaims(a);
+    a.edge = edge;
+    a.nextEdge = null;
+    a.inTurn = false;
+    a.t = t;
+    a.x = pos.x;
+    a.z = pos.z;
+    a.yaw = Math.atan2(edge.dx, edge.dz);
+    a.yawRate = 0;
+    a.steerAngle = 0;
+    a.roll = 0;
+    a.lean = 0;
+    a.tipped = false;
+    a.pitch = 0;
+    a.laneOffset = 2.6;
+    a.overtaking = false;
+    a.parked = false;
+    a.occupied = true;
+    const wasWreck = a.wrecked;
+    this.mend(a);
+    this.settle(a);
+    a.panicTimer = 0;
+    a.rageTimer = 0;
+    a.alarmTimer = 0;
+    a.hazards = false;
+    a.reactTimer = 0;
+    a.heldTimer = 0;
+    a.trait = a.isPolice || a.emergency ? this.profile.defaultTrait : rollDriverTrait(this.rand(), this.profile);
+    const tune = this.traitTune(a.trait);
+    a.maxSpeed = a.emergency ? this.profile.emergencySpeed : edge.speedLimit * (0.78 + (a.id % 4) * 0.06) * tune.cruise;
+    a.speed = a.maxSpeed * 0.72;
+    if (wasWreck) this.updateAgentPaint(a, trafficPaintHex(a.archetype, () => this.rand(), this.profile));
   }
 
   private syncMeshes(simTime: number): void {

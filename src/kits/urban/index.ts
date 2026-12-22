@@ -366,6 +366,8 @@ export {
   trafficPaintHex,
   pickTrafficArchetype,
   type TrafficAgent,
+  type TrafficCall,
+  type DispatchOptions,
   type TrafficPhysicsTables,
   type TrafficArchetype,
   type DriverTrait,

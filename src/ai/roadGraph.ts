@@ -468,6 +468,44 @@ export class RoadGraph {
     return [];
   }
 
+  /**
+   * The point of the road nearest (x, z), on the carriageway whose side it lies on: the edge, how far along (0..1),
+   * and `side`, metres to the driving side of the centre line (a lane is at about 2.6). Null with nothing in `maxOff` m.
+   */
+  nearestLane(x: number, z: number, maxOff = 30): { edge: RoadEdge; t: number; side: number } | null {
+    let best: { edge: RoadEdge; t: number; side: number } | null = null;
+    let bestScore = maxOff;
+    for (const edge of this.edges) {
+      const a = this.nodes[edge.from];
+      const rx = x - a.x, rz = z - a.z;
+      const along = rx * edge.dx + rz * edge.dz;
+      const over = Math.max(0, -along, along - edge.length);
+      const side = -rx * edge.dz + rz * edge.dx;
+      // Of a road's two directions, the one on this side of it.
+      const score = Math.hypot(over, side) + (side < 0 ? 0.01 : 0);
+      if (score >= bestScore) continue;
+      bestScore = score;
+      best = { edge, t: Math.min(1, Math.max(0, along / Math.max(1e-6, edge.length))), side };
+    }
+    return best;
+  }
+
+  /** The roads to drive from the end of `from` to `to`, both included, or null (none, or only by turning round on the spot). */
+  roadsBetween(from: RoadEdge, to: RoadEdge): RoadEdge[] | null {
+    if (from === to) return [from];
+    const nodes = this.findPath(from.to, to.from);
+    if (nodes.length === 0 || nodes[1] === from.from || nodes[nodes.length - 2] === to.to) return null;
+    if (nodes.length === 1 && to.to === from.from) return null;
+    const roads = [from];
+    for (let i = 1; i < nodes.length; i++) {
+      const road = this.outgoing.get(nodes[i - 1])?.find((e) => e.to === nodes[i]);
+      if (!road) return null;
+      roads.push(road);
+    }
+    roads.push(to);
+    return roads;
+  }
+
   /** Route world points between arbitrary `(sx, sz)` and `(gx, gz)` coordinates. */
   findRoutePoints(sx: number, sz: number, gx: number, gz: number): { x: number; z: number }[] {
     const a = this.nearestNode(sx, sz);

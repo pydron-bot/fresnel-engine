@@ -147,3 +147,6 @@ export const CURBSIDE_CITY_TRAFFIC: TrafficProfile = {
 
 /** Curbside Northridge traffic (mountain-valley mix). */
 export const CURBSIDE_COUNTRY_TRAFFIC: TrafficProfile = { ...CURBSIDE_CITY_TRAFFIC, mix: COUNTRY_TRAFFIC_MIX };
+
+/** What the town always has one of on the road, to answer its call-outs (`TrafficSystem` option `always`). */
+export const TOWN_SERVICES: readonly CurbsideTrafficArchetype[] = ['ambulance', 'firetruck', 'tow_truck'];

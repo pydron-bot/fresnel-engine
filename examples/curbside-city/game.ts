@@ -117,7 +117,7 @@ import {
 } from './curbsidePhysics';
 import { CURBSIDE_CROWD_PROFILE, classifyDistrictName } from './crowdProfile';
 import { CurbsidePedAiRuntime } from './pedestrianAiRuntime';
-import { CURBSIDE_CITY_TRAFFIC, CURBSIDE_COUNTRY_TRAFFIC } from './trafficProfile';
+import { CURBSIDE_CITY_TRAFFIC, TOWN_SERVICES, CURBSIDE_COUNTRY_TRAFFIC } from './trafficProfile';
 import { NORTHRIDGE_SPECIES, WILDLIFE_GLB } from './wildlifeProfile';
 import { CURBSIDE_MAP_STYLE } from './mapStyle';
 import { CURBSIDE_CHARACTER_BODIES, curbsideCharacterLod, pickCrowdBody, randomCrowdOutfit } from './characterProfile';
@@ -1229,6 +1229,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const traffic = new TrafficSystem(scene, graph, LOAD_SIZES.full.moving, citySurfaceHeight, {
     profile: currentMapId === 'northridge' ? CURBSIDE_COUNTRY_TRAFFIC : CURBSIDE_CITY_TRAFFIC,
     parkedCount: LOAD_SIZES.full.parked,
+    always: TOWN_SERVICES,
     parkingSpots: mapParkingSpots,
     // v6.6.2: no kerbside spot over the map's props (a parked car's box, 2.6 × 1.05 m half-sizes, plus 0.45 m).
     parkingBlocked: (x, z, heading) => kerbsideBlocked(x, z, heading),
@@ -1820,6 +1821,31 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     car.speed = forwardSpeed(playerPhys);
   }
 
+  /** Is it open ground, straight from one point to the other, for someone on foot? */
+  function clearWalk(x0: number, z0: number, x1: number, z1: number): boolean {
+    const steps = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 0.7);
+    for (let k = 1; k < steps; k++) {
+      if (collision.queryRadius(x0 + ((x1 - x0) * k) / steps, z0 + ((z1 - z0) * k) / steps, 0.3).length > 0) return false;
+    }
+    return true;
+  }
+
+  const sceneCarWas = { x: 0, z: 0, heading: 0, vx: 0, vz: 0, yawRate: 0, spin: 0, slide: 0 };
+  /**
+   * `s` against a car a street scene holds (an ice-cream van at the kerb, a wreck on the hook): it stands like a wall,
+   * so the scene goes on. Returns the impact, m/s (0: only touching), or -1 if they are clear of each other.
+   */
+  function hitSceneCar(s: PhysicsCarState, a: TrafficAgent): number {
+    const t = a.sim;
+    const x = s.x, z = s.z;
+    for (const k of Object.keys(sceneCarWas) as (keyof typeof sceneCarWas)[]) sceneCarWas[k] = t[k];
+    const hit = collideCurbsideCars(s, t, carContact, (a.archetype in VEHICLE_SPECS ? a.archetype : 'sedan') as VehicleArchetype);
+    Object.assign(t, sceneCarWas);
+    if (hit <= 0 && s.x === x && s.z === z) return -1;
+    if (hit > CRASH_EVENT_MIN) carFx.crash(carContact.x, carContact.z, hit);
+    return hit;
+  }
+
   /**
    * 6.6.1 (1:1 original: every pair of vehicles collides): the pairs the per-unit passes don't cover. A burnt-out
    * police car against traffic and the other husks, and the player's car left standing (on foot) against the police.
@@ -1831,7 +1857,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       if (!pol.husk) continue;
       const s = policeForce.slots[u].phys;
       for (const ta of traffic.agents) {
-        if (ta.sceneLocked || ta.away) continue;
+        if (ta.away) continue;
+        if (ta.sceneLocked) {
+          hitSceneCar(s, ta);
+          continue;
+        }
         const tx = ta.sim.x, tz = ta.sim.z;
         const hit = collideCurbsideCars(s, ta.sim, carContact, ta.archetype as VehicleArchetype);
         if (hit > 0 || tx !== ta.sim.x || tz !== ta.sim.z) traffic.wake(ta);
@@ -6467,7 +6497,24 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       // 6.6.1: the car the player left standing (on foot) too: traffic shoves it (nobody's doing) instead of passing through.
       if (playerPhys.y <= 0.8 || !onFoot) {
         for (const a of traffic.agents) {
-          if (a.sceneLocked || a.away) continue;
+          if (a.away) continue;
+          if (a.sceneLocked) {
+            const hit = hitSceneCar(playerPhys, a);
+            if (hit < 0) continue;
+            car.position.x = playerPhys.x;
+            car.position.z = playerPhys.z;
+            if (!onFoot) {
+              car.speed = forwardSpeed(playerPhys);
+              applyDamage(impactDamage(hit) * PLAYER_CRASH_SHARE);
+              playerBikeCrash = Math.max(playerBikeCrash, hit);
+              if (hitCooldown <= 0 && hit > 3) {
+                hitCooldown = 0.42;
+                shakeCamera(0.4);
+                audio.playImpact(Math.min(1, hit / 16));
+              }
+            }
+            continue;
+          }
           const sx = a.sim.x, sz = a.sim.z;
           const victimSpeed = forwardSpeed(a.sim);
           const impact = collideCurbsideCars(playerPhys, a.sim, pitContact, a.archetype as VehicleArchetype);
@@ -6841,7 +6888,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         }
         // Police shove traffic about too (the original collides every pair); a touched car wakes onto physics.
         for (const ta of traffic.agents) {
-          if (ta.sceneLocked) continue;
+          if (ta.away) continue;
+          if (ta.sceneLocked) {
+            copBikeCrash = Math.max(copBikeCrash, hitSceneCar(slot.phys, ta));
+            continue;
+          }
           const tx = ta.sim.x, tz = ta.sim.z;
           const hit = collideCurbsideCars(slot.phys, ta.sim, carContact, ta.archetype as VehicleArchetype);
           if (hit > CRASH_EVENT_MIN) carFx.crash(carContact.x, carContact.z, hit);
@@ -7525,6 +7576,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         particles,
         flashes,
         surfaceY: citySurfaceHeight,
+        clearWalk,
         restorePedLook: refreshPedModelAppearance,
         onPlayChime: (n) => { if (settings.sfxVol > 0.05) audio.playChime(n); },
         swimmer: playerSwimming && playerHealth.alive ? { x: pPos.x, z: pPos.z } : null,

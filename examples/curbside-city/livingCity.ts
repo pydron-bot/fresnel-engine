@@ -167,6 +167,16 @@ export type CitySceneKind =
   | 'breakdown'
   | 'street_race';
 
+/** A call-out that hasn't arrived by now is given up, s. */
+const ENROUTE_SECONDS = 45;
+/** A tow truck has no siren: it waits at the lights. */
+const TOW_ENROUTE_SECONDS = 75;
+/** How far past a wreck a tow truck pulls up, m (middle to middle). */
+const TOW_AHEAD = 7;
+/** Its hook, behind its middle, and a towed car's middle behind the hook, m. */
+const HOOK_BACK = 3.2;
+const TOW_BAR = 2.5;
+
 export interface ActiveCityScene {
   id: string;
   kind: CitySceneKind;
@@ -180,6 +190,8 @@ export interface ActiveCityScene {
   pedIds: number[];
   targetWreckId?: number;
   targetPatientId?: number;
+  /** Seconds the medic has knelt by the patient. */
+  treat?: number;
 }
 
 interface TossedCoin {
@@ -216,6 +228,8 @@ export interface CityLifeStepDeps {
   particles: ParticleSystem;
   flashes: DynamicFlashLights;
   surfaceY: (x: number, z: number) => number;
+  /** Can someone on foot walk straight from one point to the other? */
+  clearWalk?: (x0: number, z0: number, x1: number, z1: number) => boolean;
   restorePedLook: (ped: SidewalkPed) => void;
   onPlayChime?: (note: number) => void;
   onSharkBite?: (x: number, z: number) => void;
@@ -341,7 +355,7 @@ export class LivingCityDirector {
     let bestScore = -1;
     for (const a of traffic.agents) {
       // v6.6.2: never a car the tier's traffic size put away (`away`, 1e6 m off: always the farthest).
-      if (a.sceneLocked || a.parked || a.wrecked || a.away) continue;
+      if (a.sceneLocked || a.call || a.parked || a.wrecked || a.away) continue;
       const d = Math.hypot(a.x - px, a.z - pz);
       if (d < 34) continue;
       const bonus = a.archetype === wantArch ? 500 : 0;
@@ -390,17 +404,38 @@ export class LivingCityDirector {
       const a = traffic.agents[cid];
       if (!a) continue;
       a.sceneLocked = false;
+      if (a.call) traffic.endCall(a);
       a.hazards = false;
       a.emergency = false;
       a.braking = false;
     }
+    const wreck = sc.targetWreckId !== undefined ? traffic.agents[sc.targetWreckId] : undefined;
+    if (wreck) wreck.sceneLocked = false;
     for (const pid of sc.pedIds) {
       const p = crowd.pedestrians[pid];
       if (!p) continue;
+      p.cower = 0;
       p.sceneLocked = false;
       p.suspect = false;
       restorePedLook(p);
+      // The medic left with the ambulance.
+      if (sc.kind === 'medics') crowd.recycleFarFrom(p, sc.x, sc.z, restorePedLook);
     }
+  }
+
+  /** Swing `car` toward its place on `truck`'s hook by share `k` (1: it is on it), trailing the way it is pulled. */
+  private trail(truck: TrafficAgent, car: TrafficAgent, k: number, dt: number): void {
+    const hx = truck.x - Math.sin(truck.yaw) * HOOK_BACK;
+    const hz = truck.z - Math.cos(truck.yaw) * HOOK_BACK;
+    const dx = hx - car.x, dz = hz - car.z;
+    const pull = Math.hypot(dx, dz) > 0.3 ? Math.atan2(dx, dz) : truck.yaw;
+    car.x += (hx - Math.sin(pull) * TOW_BAR - car.x) * k;
+    car.z += (hz - Math.cos(pull) * TOW_BAR - car.z) * k;
+    // Whichever end is nearer goes on the hook.
+    let turn = Math.atan2(Math.sin(pull - car.yaw), Math.cos(pull - car.yaw));
+    if (Math.abs(turn) > Math.PI / 2) turn -= Math.sign(turn) * Math.PI;
+    car.yaw += turn * Math.min(1, dt * 5);
+    car.speed = truck.speed;
   }
 
   /** Step all autonomous physical NPC City Life street scenes, ocean/shark, coins & phone zombies! */
@@ -444,14 +479,10 @@ export class LivingCityDirector {
           (p) => p.mode === 'down' && p.injured && !p.sceneLocked && !p.gangId && Math.hypot(p.x - playerX, p.z - playerZ) < 95,
         );
         if (patient) {
-          const amb = this.borrowFarCar(traffic, playerX, playerZ, 'ambulance', 0xf4f4f0);
           const medic = this.borrowFarPed(crowd, playerX, playerZ);
-          if (amb && medic) {
-            amb.emergency = true;
-            const ang = this.rand() * Math.PI * 2;
-            amb.x = patient.x + Math.cos(ang) * 28;
-            amb.z = patient.z + Math.sin(ang) * 28;
-            amb.yaw = Math.atan2(patient.x - amb.x, patient.z - amb.z);
+          const amb = medic && traffic.dispatch('ambulance', patient.x, patient.z, { fromX: playerX, fromZ: playerZ, emergency: true, maxOff: 20 });
+          const stop = amb?.call ? deps.graph.lanePosition(amb.call.route[amb.call.route.length - 1], amb.call.stopT) : null;
+          if (amb && medic && stop && (deps.clearWalk?.(stop.x, stop.z, patient.x, patient.z) ?? true)) {
             medic.x = amb.x;
             medic.z = amb.z;
             const pm = pedModels[medic.id];
@@ -459,22 +490,21 @@ export class LivingCityDirector {
               const cur: CharacterOutfit = { shirt: 0xeef2f4, pants: 0x1f3a6b, shoes: 0x111827, hair: 0x261c15, skin: 0xe0ac84, accent: 0xef4444, look: { hair: 0, hat: 0, back: 1, pattern: 0 } };
               pm.setOutfit(cur);
             }
-            const sc: ActiveCityScene = {
+            this.activeScenes.push({
               id: `medic-${Math.floor(simTime * 10)}`,
               kind: 'medics',
               title: 'AMBULANCE MEDIC CALLOUT',
               x: patient.x,
               z: patient.z,
-              timer: 26,
+              timer: ENROUTE_SECONDS,
               phase: 'enroute',
               reward: 0,
               carIds: [amb.id],
               pedIds: [medic.id],
               targetPatientId: patient.id,
-            };
-            this.activeScenes.push(sc);
+            });
           } else {
-            if (amb) amb.sceneLocked = false;
+            if (amb) traffic.endCall(amb);
             if (medic) medic.sceneLocked = false;
           }
         }
@@ -486,22 +516,26 @@ export class LivingCityDirector {
           (a) => a.wrecked && !a.sceneLocked && Math.hypot(a.x - playerX, a.z - playerZ) < 95,
         );
         if (wreck) {
-          const useFire = this.rand() < 0.65;
-          const srv = this.borrowFarCar(traffic, playerX, playerZ, useFire ? 'firetruck' : 'tow_truck', useFire ? 0xc3191c : 0xe8b923);
+          const from = { fromX: playerX, fromZ: playerZ };
+          // A tow truck goes round the wreck and stops ahead of it to hitch up; a fire engine stops short of it.
+          const tow = () => traffic.dispatch('tow_truck', wreck.x, wreck.z, { ...from, short: -TOW_AHEAD, maxOff: 5 });
+          const fire = () => traffic.dispatch('firetruck', wreck.x, wreck.z, { ...from, short: 10, maxOff: 14, emergency: true });
+          let useFire = this.rand() < 0.65;
+          let srv = useFire ? fire() : tow();
+          if (!srv) {
+            useFire = !useFire;
+            srv = useFire ? fire() : tow();
+          }
           if (srv) {
-            srv.emergency = useFire;
             srv.hazards = !useFire;
-            const ang = this.rand() * Math.PI * 2;
-            srv.x = wreck.x + Math.cos(ang) * 26;
-            srv.z = wreck.z + Math.sin(ang) * 26;
-            srv.yaw = Math.atan2(wreck.x - srv.x, wreck.z - srv.z);
+            wreck.sceneLocked = true;
             this.activeScenes.push({
               id: `${useFire ? 'fire' : 'tow'}-${Math.floor(simTime * 10)}`,
               kind: useFire ? 'fire_call' : 'tow',
               title: useFire ? 'FIRE CREW EXTINGUISHING WRECK' : 'TOW TRUCK RECOVERY',
               x: wreck.x,
               z: wreck.z,
-              timer: 22,
+              timer: useFire ? ENROUTE_SECONDS : TOW_ENROUTE_SECONDS,
               phase: 'enroute',
               reward: 0,
               carIds: [srv.id],
@@ -552,22 +586,17 @@ export class LivingCityDirector {
         if (!amb || !medic || !patient) { sc.timer = 0; continue; }
         patient.timer = Math.max(patient.timer, 3.0); // Hold patient until medic reaches them!
         if (sc.phase === 'enroute') {
-          const dx = patient.x - amb.x, dz = patient.z - amb.z;
-          const d = Math.hypot(dx, dz);
-          amb.yaw = Math.atan2(dx, dz);
-          if (d > 6.5) {
-            amb.speed = 13.5;
-            amb.x += (dx / d) * amb.speed * dt;
-            amb.z += (dz / d) * amb.speed * dt;
-            medic.x = amb.x;
-            medic.z = amb.z;
-          } else {
-            amb.speed = 0;
-            amb.braking = true;
-            medic.x = amb.x - Math.cos(amb.yaw) * 1.8;
-            medic.z = amb.z + Math.sin(amb.yaw) * 1.8;
+          // Taken, wrecked or sent off its call: nobody is coming.
+          if (!amb.call || amb.wrecked) { sc.timer = 0; continue; }
+          medic.x = amb.x;
+          medic.z = amb.z;
+          if (amb.call.onScene) {
+            // Out of the door on the patient's side.
+            const right = -Math.cos(amb.yaw) * (patient.x - amb.x) + Math.sin(amb.yaw) * (patient.z - amb.z) >= 0 ? 1 : -1;
+            medic.x -= Math.cos(amb.yaw) * 1.8 * right;
+            medic.z += Math.sin(amb.yaw) * 1.8 * right;
             sc.phase = 'onsite';
-            sc.timer = 9.0;
+            sc.timer = 16.0;
           }
         } else if (sc.phase === 'onsite') {
           const dx = patient.x - medic.x, dz = patient.z - medic.z;
@@ -580,7 +609,8 @@ export class LivingCityDirector {
           } else {
             medic.speed = 0;
             medic.cower = 0.6; // Kneel beside patient to treat!
-            if (sc.timer < 5.2) {
+            sc.treat = (sc.treat ?? 0) + dt;
+            if (sc.treat > 3.6) {
               // Revive & load patient into ambulance!
               patient.injured = false;
               patient.hp = 100;
@@ -588,34 +618,30 @@ export class LivingCityDirector {
               patient.timer = 0.2;
               crowd.recycleFarFrom(patient, playerX + 95, playerZ + 95, restorePedLook);
               sc.phase = 'depart';
-              sc.timer = 5.0;
+              sc.timer = 9.0;
             }
           }
         } else {
+          // Back aboard, and away into the traffic.
           medic.cower = 0;
-          medic.x = amb.x;
-          medic.z = amb.z;
-          amb.speed = 13.0;
-          amb.x += Math.sin(amb.yaw) * amb.speed * dt;
-          amb.z += Math.cos(amb.yaw) * amb.speed * dt;
+          const dx = amb.x - medic.x, dz = amb.z - medic.z;
+          const d = Math.hypot(dx, dz);
+          if (d > 2 && sc.timer > 1) {
+            medic.speed = 2.8;
+            medic.yaw = Math.atan2(dx, dz);
+            medic.x += (dx / d) * medic.speed * dt;
+            medic.z += (dz / d) * medic.speed * dt;
+          } else sc.timer = 0;
         }
       } else if (sc.kind === 'fire_call' || sc.kind === 'tow') {
         const srv = traffic.agents[sc.carIds[0]];
         const wreck = sc.targetWreckId !== undefined ? traffic.agents[sc.targetWreckId] : undefined;
         if (!srv || !wreck) { sc.timer = 0; continue; }
         if (sc.phase === 'enroute') {
-          const dx = wreck.x - srv.x, dz = wreck.z - srv.z;
-          const d = Math.hypot(dx, dz);
-          srv.yaw = Math.atan2(dx, dz);
-          if (d > 7.2) {
-            srv.speed = 13.0;
-            srv.x += (dx / d) * srv.speed * dt;
-            srv.z += (dz / d) * srv.speed * dt;
-          } else {
-            srv.speed = 0;
-            srv.braking = true;
+          if (!srv.call || srv.wrecked) { sc.timer = 0; continue; }
+          if (srv.call.onScene) {
             sc.phase = 'onsite';
-            sc.timer = 7.5;
+            sc.timer = sc.kind === 'tow' ? 4 : 7.5;
           }
         } else if (sc.phase === 'onsite') {
           if (sc.kind === 'fire_call') {
@@ -641,23 +667,38 @@ export class LivingCityDirector {
             if (sc.timer < 2.5) {
               wreck.wrecked = false;
               wreck.hp = 60;
+              wreck.sceneLocked = false;
               traffic.recycleAgentNear(wreck, playerX, playerZ, 78, 136);
               sc.phase = 'depart';
             }
           } else {
-            // Tow truck hitches and hauls the wreck behind it!
-            sc.phase = 'depart';
-            sc.timer = 6.5;
+            // Winched round behind the tow truck, tail first or nose first, whichever is nearer.
+            if (!srv.call || srv.wrecked) { sc.timer = 0; continue; }
+            this.trail(srv, wreck, 1 - Math.exp(-dt * 2.2), dt);
+            if (sc.timer < 1) {
+              traffic.endCall(srv);
+              srv.hazards = true;
+              srv.maxSpeed = 8.5;
+              sc.phase = 'depart';
+              sc.timer = 45;
+            }
           }
         } else {
-          srv.speed = 10.5;
-          srv.x += Math.sin(srv.yaw) * srv.speed * dt;
-          srv.z += Math.cos(srv.yaw) * srv.speed * dt;
-          if (sc.kind === 'tow' && wreck) {
-            wreck.x = srv.x - Math.sin(srv.yaw) * 5.4;
-            wreck.z = srv.z - Math.cos(srv.yaw) * 5.4;
-            wreck.yaw = srv.yaw;
-          }
+          if (sc.kind === 'tow') {
+            if (srv.wrecked || srv.loose || srv.parked) { sc.timer = 0; continue; }
+            this.trail(srv, wreck, 1, dt);
+            sc.x = srv.x;
+            sc.z = srv.z;
+            // Gone once it is well away: the wreck with it.
+            if (Math.hypot(srv.x - playerX, srv.z - playerZ) > 95 || sc.timer < 1) {
+              wreck.sceneLocked = false;
+              if (Math.hypot(srv.x - playerX, srv.z - playerZ) > 60) {
+                wreck.wrecked = false;
+                traffic.recycleAgentNear(wreck, playerX, playerZ, 78, 136);
+              }
+              sc.timer = 0;
+            }
+          } else sc.timer = 0;
         }
       } else if (sc.kind === 'mugging') {
         const mugger = crowd.pedestrians[sc.pedIds[0]];
@@ -703,16 +744,8 @@ export class LivingCityDirector {
           sc.timer = 0;
           continue;
         }
-        // Keep cop chasing behind suspect with sirens flashing!
-        cop.emergency = true;
-        const dx = suspect.x - cop.x, dz = suspect.z - cop.z;
-        const d = Math.hypot(dx, dz);
-        if (d > 7.5) {
-          cop.yaw = Math.atan2(dx, dz);
-          cop.speed = Math.min(18.5, suspect.speed + 2.2);
-          cop.x += (dx / d) * cop.speed * dt;
-          cop.z += (dz / d) * cop.speed * dt;
-        }
+        // It follows by road (`pursue`); taken, wrecked or shaken off, the chase is over.
+        if (!cop.call || cop.wrecked) { sc.timer = 0; continue; }
       } else if (sc.kind === 'busker') {
         const busker = crowd.pedestrians[sc.pedIds[0]];
         if (!busker) { sc.timer = 0; continue; }
@@ -748,8 +781,9 @@ export class LivingCityDirector {
         for (let q = 0; q < sc.pedIds.length; q++) {
           const qp = crowd.pedestrians[sc.pedIds[q]];
           if (!qp) continue;
-          const sideX = veh.x + Math.cos(veh.yaw) * (2.2 + q * 1.15);
-          const sideZ = veh.z - Math.sin(veh.yaw) * (2.2 + q * 1.15);
+          // On the kerb side, which is its right.
+          const sideX = veh.x - Math.cos(veh.yaw) * (2.6 + q * 1.15);
+          const sideZ = veh.z + Math.sin(veh.yaw) * (2.6 + q * 1.15);
           const dx = sideX - qp.x, dz = sideZ - qp.z;
           const d = Math.hypot(dx, dz);
           if (d > 0.35) {
@@ -953,9 +987,8 @@ export class LivingCityDirector {
     suspect.panicTimer = 28;
     cop.isPolice = true;
     cop.emergency = true;
-    cop.x = spot.x - Math.sin(spot.yaw) * 9.5;
-    cop.z = spot.z - Math.cos(spot.yaw) * 9.5;
-    cop.yaw = spot.yaw;
+    deps.traffic.pursue(cop, suspect, 11);
+    cop.maxSpeed = 24;
     cop.speed = 16.0;
     const sc: ActiveCityScene = {
       id: `chase-${Math.floor(deps.simTime * 10)}`,
@@ -1029,10 +1062,10 @@ export class LivingCityDirector {
     veh.yaw = spot.yaw;
     veh.speed = 0;
     veh.hazards = true;
-    p1.x = veh.x + Math.cos(veh.yaw) * 2.8;
-    p1.z = veh.z - Math.sin(veh.yaw) * 2.8;
-    p2.x = veh.x + Math.cos(veh.yaw) * 4.0;
-    p2.z = veh.z - Math.sin(veh.yaw) * 4.0;
+    p1.x = veh.x - Math.cos(veh.yaw) * 2.8;
+    p1.z = veh.z + Math.sin(veh.yaw) * 2.8;
+    p2.x = veh.x - Math.cos(veh.yaw) * 4.0;
+    p2.z = veh.z + Math.sin(veh.yaw) * 4.0;
     const sc: ActiveCityScene = {
       id: `${kind}-${Math.floor(deps.simTime * 10)}`,
       kind,
