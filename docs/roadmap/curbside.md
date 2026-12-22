@@ -1,4 +1,10 @@
-# Curbside 0.99.4 · light and shade
+# Curbside 0.99.5 · cars
+
+- Every car has a clear coat that mirrors the street. By day it carries the sky and the skyline; at night, signs, lit windows and street lamps slide over the bodywork as you drive.
+- Bodywork shades as curved panels instead of flat facets, and car windows reflect the sky instead of showing black.
+- Headlights throw soft pools on the road with no hard edges. Their flares sit on the lamps themselves and no longer show through the car from behind.
+- Cars sit on the road with a soft shade under them, and neon underglow stays off in daylight.
+- Maps test driven from Fresnel Studio get the City's shopfronts too.
 
 - Daylight has a warm sun and cool blue shade now, in place of one flat mauve wash. Sunlit walls, awnings and pavements stand clear of the shaded side of the street, and golden hour is richer.
 - The sky lights the streets and buildings as well as the cars, so walls take the colour of the sky they face.

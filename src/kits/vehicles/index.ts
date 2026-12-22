@@ -253,6 +253,7 @@ export {
   CarPartMaterial,
   instancePaint,
 } from '../../assets/carShading';
+export { BODY_ROUNDNESS, CAR_FINISH, CarShade, finishCar, finishCars, type CarSky } from '../../assets/carFinish';
 export {
   applyCarWear,
   carWearColor,
@@ -306,6 +307,8 @@ export {
   UNDERGLOW_COLOURS,
   PLOUGH_BAR,
   carDimsOf,
+  carLampsOf,
+  type CarLamps,
   createCarLightTrack,
   trackCarLights,
   untrackCarLights,

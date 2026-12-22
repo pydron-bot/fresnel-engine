@@ -127,39 +127,5 @@ export function curbsideLookSettings(tier: QualityTier): Record<string, string |
 /** The original's CSS vignette over the game view (`look.css` `.look-vignette`): free on the GPU. */
 export const CURBSIDE_VIGNETTE_CSS = 'radial-gradient(ellipse 72% 78% at 50% 50%, transparent 58%, rgba(6, 8, 18, 0.34) 100%)';
 
-/** A material with an environment intensity of its own (three's standard / physical node materials). */
-interface EnvLit {
-  envMap: unknown;
-  envMapIntensity: number;
-  isMeshStandardNodeMaterial?: boolean;
-  isMeshStandardMaterial?: boolean;
-  userData: Record<string, unknown>;
-}
-
-/** How much of the sky's own light (its environment map) the world takes, beside the hemisphere fill. */
-export const WORLD_SKYLIGHT = 0.16;
-
-/**
- * Light the world's standard materials under `root` from the sky's environment at `intensity`: walls take the colour
- * of the sky they face, and wet or polished surfaces catch it. The cars take the scene's whole environment. Each
- * material gets the environment as its own map (set before it first compiles; the sky re-bakes into the same texture
- * through the day, and the strength is a uniform). A material is only ever set once.
- */
-export function worldSkylight(root: { traverse(fn: (o: { material?: unknown }) => void): void }, env: unknown, intensity = WORLD_SKYLIGHT): number {
-  if (!env) return 0;
-  let n = 0;
-  root.traverse((o) => {
-    const mats = o.material === undefined ? [] : Array.isArray(o.material) ? o.material : [o.material];
-    for (const m of mats as EnvLit[]) {
-      if (!m || (!m.isMeshStandardNodeMaterial && !m.isMeshStandardMaterial) || m.userData.keepIbl || m.userData.worldSkylight) continue;
-      m.envMap = env;
-      m.envMapIntensity = intensity;
-      m.userData.worldSkylight = true;
-      n++;
-    }
-  });
-  return n;
-}
-
 /** A faint even light under everything, so no shade goes black. */
 export const CURBSIDE_AMBIENT = { colour: 0x7088b8, intensity: 0.1 } as const;

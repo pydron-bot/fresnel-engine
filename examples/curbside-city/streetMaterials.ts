@@ -23,7 +23,7 @@ import {
   vec4,
 } from 'three/tsl';
 import type { QualityTier } from '../../src/index';
-import { CAR_SHADING_PART as PART, CarPartMaterial, isPart, partKind } from '../../src/kits/vehicles/index';
+import { CarPartMaterial, finishCar } from '../../src/kits/vehicles/index';
 import { worldFbm, worldLight, worldNoise } from '../../src/kits/urban/index';
 import { fx } from '../../src/webgpu/core/shaderfx';
 import { islandEnv, type N } from './island/ubTsl';
@@ -182,7 +182,7 @@ export function applyStreetMaterials(root: T.Object3D, tiles: Tiles, options: St
       });
       counts.masonry++;
     } else if (m.name === 'fe-city-glass-pbr-ao' && m.userData.facadeWall) {
-      // The panes already mirror the sky (`buildingFinish.ts`): rain only slicks the metal between them.
+      // The panes already mirror the sky (`src/world/facadeRooms.ts`): rain only slicks the metal between them.
       fx(m).add({
         id: 'street-glazing',
         slots: { roughness: (p: N) => clamp(p.mul(float(1).sub(wet.mul(0.3).mul(m.userData.facadeWall as N))), 0.06, 1) },
@@ -216,22 +216,7 @@ export function applyStreetMaterials(root: T.Object3D, tiles: Tiles, options: St
       });
       counts.alloy++;
     } else if (m instanceof CarPartMaterial && /^fe-(single-car|glb-traffic|civic-batch)-/.test(m.name)) {
-      const kind = partKind();
-      const glass = isPart(kind, PART.glass);
-      const paint = isPart(kind, PART.paint);
-      // Preserve the underlying wear, decal and charred masks. Rough shells lose their edge highlights.
-      const intact = float(1).sub(
-        smoothstep(0.48, 0.8, (m.roughnessNode as T.Node<'float'> | null) ?? float(m.roughness)),
-      );
-      const sheen = grazing.mul(intact).mul(select(glass, float(0.42), select(paint, float(0.18), float(0))));
-      fx(m).add({
-        id: 'street-lacquer',
-        slots: {
-          color: (p: N) => vec4(mix(p.rgb, vec3(0.46, 0.62, 0.78), sheen), p.a),
-          roughness: (p: N) => p.mul(select(paint, float(1).sub(intact.mul(0.21)), float(1))),
-          metalness: (p: N) => select(glass, p.mul(0.17), p),
-        },
-      });
+      finishCar(m, worldLight);
       counts.vehicles++;
     }
   };

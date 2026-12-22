@@ -64,14 +64,14 @@ In **7.0**, the engine splits cleanly into three strict dependency layers:
 
 ### 2.2 `kit:urban` (`fresnel-engine/urban`, 23 files)
 - **AI:** `ai/roadGraph.ts` (street lanes/signals), `ai/sidewalks.ts` (sidewalks, crosswalks, kerbs, pedestrian tempers/combat), `ai/traffic.ts` (urban road traffic & crowd), `ai/wildlifeAndDogs.ts` (stray dogs, leashed walkers, gulls, coastal shark).
-- **World:** `world/city.ts`, `world/cityMap.ts`, `world/cityShading.ts`, `world/urbanTextures.ts`, `world/propInstancer.ts`, `world/lampField.ts`, `world/worldLight.ts`, `world/looseGround.ts`, `world/poles.ts`, `world/knockables.ts`, `world/breaches.ts`, `world/breachScars.ts` — city block/map builders, urban PBR textures, street lighting, knockable street furniture, and building wall breaches.
+- **World:** `world/city.ts`, `world/cityMap.ts`, `world/cityShading.ts`, `world/urbanTextures.ts`, `world/propInstancer.ts`, `world/lampField.ts`, `world/worldLight.ts`, `world/looseGround.ts`, `world/poles.ts`, `world/knockables.ts`, `world/breaches.ts`, `world/breachScars.ts`, `world/facadeRooms.ts` — city block/map builders, urban PBR textures, street lighting, knockable street furniture, and building wall breaches.
 - **VFX:** `vfx/destruction.ts`, `vfx/knockFx.ts`, `vfx/poleFx.ts`, `vfx/rubble.ts`, `vfx/streetEffects.ts` — street-furniture and wall-breach destruction visuals.
 - **UI:** `ui/radar.ts`, `ui/worldMap.ts` — city minimap radar and district world-map overlay.
 - **Look (6.8.0):** `webgpu/grade/neonReflect.ts` — neon streaks on wet city roads (one instanced draw).
 
 ### 2.3 `kit:vehicles` (`fresnel-engine/vehicles`, 22 files)
 - **Physics:** `physics/arcadeVehicle.ts`, `physics/vehicle.ts`, `physics/vehicleContacts.ts`, `physics/vehicleDamage.ts`, `physics/twoWheelers.ts`, `physics/handlingTuning.ts`, `physics/ramps.ts`, `physics/stunts.ts`, `physics/nitro.ts`, `physics/stinger.ts`, `physics/boat.ts` — arcade & 4-wheel suspension driving, PIT/spin contacts, damage/wear, bikes, ramps, stunts, nitro, police stingers, boats.
-- **Assets & VFX:** `assets/vehicleGlb.ts`, `assets/carShading.ts`, `assets/carWear.ts`, `vfx/carBody.ts`, `vfx/carDebris.ts`, `vfx/carLights.ts`, `vfx/drivingFx.ts`, `vfx/groundRibbons.ts` — vehicle GLB loader, wear/crumple shader, headlights/underglow/sirens, skid/drift ribbons, car part debris.
+- **Assets & VFX:** `assets/vehicleGlb.ts`, `assets/carShading.ts`, `assets/carWear.ts`, `assets/carFinish.ts`, `vfx/carBody.ts`, `vfx/carDebris.ts`, `vfx/carLights.ts`, `vfx/drivingFx.ts`, `vfx/groundRibbons.ts` — vehicle GLB loader, wear/crumple shader, headlights/underglow/sirens, skid/drift ribbons, car part debris.
 - **AI & Audio:** `ai/autopilot.ts` (raycast vehicle driver), `audio/carSound.ts` (procedural engine + tyre audio).
 
 ### 2.4 `kit:characters` (`fresnel-engine/characters`, 10 files)

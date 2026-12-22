@@ -1,5 +1,17 @@
 # Changelog
 
+## 9.0.0-rc.43
+
+### Curbside: cars
+
+The new car, window and sky-light finishes are part of the engine, for any game to use:
+
+- `finishCars(root, sky)` (vehicles kit, `src/assets/carFinish.ts`) coats the engine's own car materials, once, before they compile: a reflected sky, skyline and street lamps worked out in the shader, with no texture and no extra draw. `CarPartMaterial.roundness` is what curves the panels (0, the default, leaves them as modelled).
+- `CarShade` (vehicles kit) draws the shade under up to 96 cars in one instanced draw.
+- `finishBuildings` and `wallLayout` (urban kit, `src/world/facadeRooms.ts`) give `MapCityBuilder` walls windows with rooms behind them. They were Curbside's in rc.41.
+- `worldSkylight` (urban kit, `src/world/skylight.ts`) gives a world's materials their own share of the environment light. It was Curbside's in rc.42.
+- `drawCarLights`: headlight pools have a bell cross-section and fade out before their far edge. `carLampsOf` measures where a model's lamps are, for `CarDims.lamps`, and `GlowSprites.lampFacing` hides a lamp's flare from behind.
+
 ## 9.0.0-rc.42
 
 ### Curbside: light and shade

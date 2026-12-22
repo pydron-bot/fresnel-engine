@@ -167,6 +167,20 @@ export {
   setLampsOut,
   type WorldLightOptions,
 } from '../../world/worldLight';
+// Windows with rooms behind them, and the sky's light on a world's materials
+export {
+  FACADE_FEATURE,
+  FRIEZE,
+  GROUND_FLOOR,
+  finishBuildings,
+  finishFacadeMaterial,
+  layOutWalls,
+  wallLayout,
+  type BuildingBox,
+  type FacadeKind,
+  type WallLayout,
+} from '../../world/facadeRooms';
+export { worldSkylight, WORLD_SKYLIGHT } from '../../world/skylight';
 export {
   UB_LAMP_H,
   LAMP_COLOR_HEX,

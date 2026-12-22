@@ -1,5 +1,5 @@
 /**
- * The City's walls: real window openings, in place of the tiled window texture. Every window is set back in the
+ * Rooms behind a city's windows: real window openings on `MapCityBuilder`'s walls, in place of the tiled texture. Every window is set back in the
  * wall, so its reveal shows from the side; behind the glass is a room (walls, floor, ceiling, curtains) found by
  * following the view ray, and the glass mirrors the sky. All of it is arithmetic in the wall's own shader: no texture
  * reads, no extra draws and no extra triangles, on every tier. Windows are laid out per wall in whole bays and floors,
@@ -13,9 +13,8 @@ import {
   abs, attribute, cameraPosition, clamp, dot, float, floor, Fn, fract, fwidth, int, mat4, max, min, mix, mod,
   normalWorldGeometry, normalize, positionWorld, pow, round, select, sin, smoothstep, step, vec2, vec3, vec4, vertexColor,
 } from 'three/tsl';
-import { worldLight, worldNoise } from '../../src/kits/urban/index';
-import { fx, fxHash, type Feature } from '../../src/webgpu/core/shaderfx';
-import type { PlanBuilding } from './cityPlan';
+import { worldLight, worldNoise } from './worldLight';
+import { fx, fxHash, type Feature } from '../webgpu/core/shaderfx';
 
 /** TSL graphs mix node types; typed loosely, checked by building them on both backends. */
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -24,7 +23,19 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 export const GROUND_FLOOR = 3.3;
 /** Plain wall kept over the top floor's windows, m. */
 export const FRIEZE = 0.3;
-export const FACADE_FEATURE = 'curbside-rooms';
+export const FACADE_FEATURE = 'facade-rooms';
+
+/** A building's footprint, m: its walls stand on these lines. */
+export interface BuildingBox {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  /** Which faces front a street, a bit per side (0 −z, 1 +x, 2 +z, 3 −x): they leave the ground floor to its shops. */
+  street: number;
+  /** Seeds its rooms. */
+  lot: number;
+}
 
 export type FacadeKind = 'plaster' | 'glass' | 'brick';
 const KINDS: Readonly<Record<string, FacadeKind>> = {
@@ -59,7 +70,7 @@ const faceKey = (x: number, z: number, nx: number, nz: number) =>
  * along the wall in bays, a bay's width, the wall's height, and a packed code (seed 0–255, +256 on a street, +512 per
  * floor). Whole numbers survive interpolation when the shader rounds them.
  */
-export function layOutWalls(geometry: T.BufferGeometry, kind: FacadeKind, buildings: readonly PlanBuilding[]): number {
+export function layOutWalls(geometry: T.BufferGeometry, kind: FacadeKind, buildings: readonly BuildingBox[]): number {
   const streets = new Map<string, { street: boolean; seed: number }>();
   for (const b of buildings) {
     const cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2;
@@ -317,7 +328,7 @@ export function finishFacadeMaterial(m: T.MeshStandardNodeMaterial, kind: Facade
 }
 
 /** Every City wall under `root`; returns how many walls were laid out, by kind. */
-export function finishBuildings(root: T.Object3D, buildings: readonly PlanBuilding[], small: boolean): Record<FacadeKind, number> {
+export function finishBuildings(root: T.Object3D, buildings: readonly BuildingBox[], small: boolean): Record<FacadeKind, number> {
   const walls: Record<FacadeKind, number> = { plaster: 0, glass: 0, brick: 0 };
   root.traverse((o) => {
     const mesh = o as T.Mesh;

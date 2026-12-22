@@ -354,7 +354,7 @@ describe('headlights at dusk and at night (v6.6.2)', () => {
     const glows = {
       addFlat: (...a: number[]) => { if (a[9] === GLOW.cone && a[6] > 0) n++; },
       addFacing: () => undefined,
-      faceAmount: () => 0,
+      faceAmount: () => 0, lampFacing: () => 1,
       addUpright: () => undefined,
     } as unknown as GlowSprites;
     drawCarLights(glows, { dims, x: 0, z: 0, sin: 0, cos: 1, heading: 0, floor: 0, beams: night * on, brake: 0, speed: 0, siren: false }, 0, night);

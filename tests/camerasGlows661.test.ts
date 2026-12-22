@@ -146,13 +146,24 @@ describe('v6.6.1 car-light glows from any camera', () => {
         expect(n.y).toBeGreaterThan(0.999);
       }
     }
-    // Two tail-light glows and two lamp flares (the light trail, end-on from straight behind, fades out); the beam and
-    // the wet smear on the road.
-    expect(facing).toBeGreaterThanOrEqual(4);
+    // Two tail-light glows (the light trail, end-on from straight behind, fades out; the headlights' flares point the
+    // other way, so they don't show through the car); the beam and the wet smear on the road.
+    expect(facing).toBe(2);
     expect(flat).toBeGreaterThanOrEqual(2);
     // No full-width strip across the tail from down there.
     const bars = Array.from({ length: g.drawn }, (_, i) => g.lookAt(i)[3]).filter((s) => s === GLOW.bar);
     expect(bars.length).toBe(0);
+  });
+
+  it('a lamp shows from in front, from above, and not from behind', () => {
+    const g = new GlowSprites(8);
+    expect(g.lampFacing(0, 0.8, 2, 0, 1)).toBe(1);
+    g.setEye(0, 1.5, 12);
+    expect(g.lampFacing(0, 0.8, 2, 0, 1)).toBeCloseTo(1, 6);
+    g.setEye(0, 1.5, -12);
+    expect(g.lampFacing(0, 0.8, 2, 0, 1)).toBeCloseTo(0, 6);
+    g.setEye(0, 40, 1);
+    expect(g.lampFacing(0, 0.8, 2, 0, 1)).toBeCloseTo(1, 6);
   });
 
   it('seen from its own hood the car draws only its light on the road', () => {

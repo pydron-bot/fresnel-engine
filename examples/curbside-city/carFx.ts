@@ -40,6 +40,7 @@ import {
   drawIndicator,
   drawPloughBeacon,
   drawUnderglow,
+  CarShade,
   dustRate,
   dustTint,
   DUST_DRY,
@@ -64,6 +65,7 @@ import {
   tyreSmokeRate,
   untrackCarLights,
   carDimsOf,
+  carLampsOf,
   type CarBodyPose,
   type CarDims,
   type CarLightTrack,
@@ -235,7 +237,7 @@ export class CurbsideCarFx {
     this.glows = new GlowSprites(glowCapacity);
     this.ribbons = new GroundRibbons();
     this.ribbons.heightAt = heightAt;
-    scene.add(this.glows.mesh, this.ribbons.mesh);
+    scene.add(this.glows.mesh, this.ribbons.mesh, this.shade.mesh);
     for (let i = 0; i < STREAKS; i++) this.streaks.push({ x: 0, y: 0, z: 0, h: 0, len: 0, alpha: 0, age: 1, life: 0 });
   }
 
@@ -257,7 +259,9 @@ export class CurbsideCarFx {
         positions[i * 3 + 2] = pos.getZ(i);
         if (kinds && kind) kinds[i] = kind.getX(i);
       }
-      this.dims.set(arch, carDimsOf(positions, kinds));
+      const dims = carDimsOf(positions, kinds);
+      const lamps = kinds ? carLampsOf(positions, kinds) : null;
+      this.dims.set(arch, lamps ? { ...dims, lamps } : dims);
     }
   }
 
@@ -311,6 +315,7 @@ export class CurbsideCarFx {
     this.look.lamps = f.scale <= 0.5 ? 'phone' : 'desktop';
     this.look.wetness = f.wetness;
     glows.begin();
+    this.shade.begin();
     if (f.eye) glows.setEye(f.eye.x, f.eye.y, f.eye.z);
     this.ownView = f.ownView ?? null;
     this.dustLeft = DUST_PER_FRAME;
@@ -368,6 +373,7 @@ export class CurbsideCarFx {
     this.updateStreaks(dt);
     f.extraGlows?.(glows, f.view);
     glows.end();
+    this.shade.end();
     this.ribbons.night.value = night;
     this.ribbons.update(dt);
     // Forget cars gone for good (recycled into nothing, a new run).
@@ -537,6 +543,9 @@ export class CurbsideCarFx {
     headlights: 1, underglow: 0.54, wetness: 0,
   };
 
+  /** The shade each car keeps on the road under it. */
+  readonly shade = new CarShade();
+
   private drawLights(c: FxCar, rec: CarRecord, sin: number, cos: number, night: number, time: number): void {
     const s = c.sim;
     const glows = this.glows;
@@ -544,7 +553,9 @@ export class CurbsideCarFx {
     const lights = lampsOn(rec.lights, c.charred, c.driven || c.atWheel === true);
     const fy = c.ground + (s.floor ?? 0);
     drawCarLights(glows, { dims: d, x: s.x, z: s.z, sin, cos, heading: s.heading, floor: fy, beams: night * lights, brake: c.charred ? 0 : rec.lights.brake, speed: rec.lights.speed, siren: c.siren && !c.charred, ownView: c.key === this.ownView }, time, night, this.look);
-    if (rec.underglow >= 0 && !c.charred) drawUnderglow(glows, rec.underglow, d, s.x, s.z, sin, cos, s.heading, fy, night, time, this.look);
+    this.shade.add(s.x, fy, s.z, s.heading, d.halfWidth * 2, d.front + d.rear, s.y);
+    // A neon tube is lost in daylight.
+    if (rec.underglow >= 0 && !c.charred && night > 0.02) drawUnderglow(glows, rec.underglow, d, s.x, s.z, sin, cos, s.heading, fy, night, time, this.look);
     if (c.charred) return;
     const reach = s.body?.reach ?? 2.3;
     const half = s.body?.halfWidth ?? 0.95;
@@ -639,6 +650,7 @@ export class CurbsideCarFx {
   dispose(): void {
     this.glows.dispose();
     this.ribbons.dispose();
+    this.shade.dispose();
     this.records.clear();
   }
 }

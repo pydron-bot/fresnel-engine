@@ -5,7 +5,7 @@
  * when none). Ported 1:1 from the former GLSL `onBeforeCompile` patches.
  */
 import * as THREE from 'three/webgpu';
-import { attribute, cos, float, instanceColor, mix, normalLocal, positionLocal, select, sin, texture, varying, vec3, vec4 } from 'three/tsl';
+import { attribute, cos, dot, float, instanceColor, mix, normalize, normalLocal, positionGeometry, positionLocal, select, sin, smoothstep, step, texture, varying, vec3, vec4 } from 'three/tsl';
 
 /** TSL node graphs mix many node types; typed loosely, checked by building them on both backends. */
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -39,6 +39,15 @@ export function rollWheels(v: N, roll: N, normal = false): N {
   const y = roll.x.mul(up).sub(roll.y.mul(forward));
   const z = roll.y.mul(up).add(roll.x.mul(forward));
   return select(pivot.z.abs().greaterThan(0.5), vec3(v.x, normal ? y : y.add(roll.z), normal ? z : z.add(pivot.y)), v);
+}
+
+/** A panel's normal leant towards that of an ellipsoid the size of a car body, on paint and glass facing outwards. */
+export function roundPanels(n: N, amount: number): N {
+  const at: N = positionGeometry;
+  const round: N = normalize(vec3(at.x.mul(1.25), at.y.sub(0.55).mul(1.5), at.z.mul(0.24)));
+  const out: N = smoothstep(0, 0.35, dot(n, round));
+  const shell: N = step(attribute('aPartKind', 'float'), PART.glass + 0.5);
+  return normalize(n.add(round.mul(out.mul(shell).mul(amount))));
 }
 
 /** Front-wheel steering about `aWheelPivot.xy` (model x/z) by `steer` radians; other vertices pass through. */
@@ -115,7 +124,14 @@ export class CarPartMaterial extends THREE.MeshStandardNodeMaterial {
    */
   steerNormalNode: N = null;
 
+  /**
+   * 0..1: how much of a rounded body's curve the flat paint and glass panels shade with (0, the default: as modelled).
+   * Normals only, on outward faces. Set it before the material first compiles.
+   */
+  roundness = 0;
+
   override setupPosition(builder: THREE.NodeBuilder): THREE.Node {
+    if (this.roundness > 0) normalLocal.assign(roundPanels(normalLocal, this.roundness));
     const steer = this.steerNode ?? this.steerNormalNode;
     if (this.wheelRollNode) {
       normalLocal.assign(rollWheels(normalLocal, this.wheelRollNode, true));

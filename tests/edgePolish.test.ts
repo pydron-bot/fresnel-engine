@@ -24,7 +24,7 @@ import {
 import { buoyBobState, planClosedRoadBarriers } from '../examples/curbside-city/island/islandModels';
 import { graphFromMap } from '../examples/curbside-city/island/islandMap';
 import { CurbsidePoliceForce } from '../examples/curbside-city/police';
-import { WORLD_SKYLIGHT, worldSkylight } from '../examples/curbside-city/curbsideLook';
+import { WORLD_SKYLIGHT, worldSkylight } from '../src/kits/urban/index';
 
 describe('Task 37: Map edges & night lighting polish', () => {
   it('computes 1:1 wading, swimming depth, and car sinking with bail-out at 0.6 s', () => {

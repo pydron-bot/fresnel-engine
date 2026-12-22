@@ -14,8 +14,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { abs, attribute, clamp, float, Fn, fract, floor, max, min, mix, mx_noise_float, positionLocal, positionWorld, select, sin, smoothstep, step, texture, uv, vec2, vec3, vec4, dot, length } from 'three/tsl';
-import { getMapLotHeight, pixelGlyphRows, worldLight, type CityMapFile, type MapLotDef } from '../../src/kits/urban/index';
-import { GROUND_FLOOR, wallLayout } from './buildingFinish';
+import { GROUND_FLOOR, wallLayout, getMapLotHeight, pixelGlyphRows, worldLight, type CityMapFile, type MapLotDef } from '../../src/kits/urban/index';
 import { islandEnv } from './island/ubTsl';
 import {
   AWNING_DEPTH,

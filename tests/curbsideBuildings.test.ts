@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as T from 'three/webgpu';
-import { finishBuildings, finishFacadeMaterial, FACADE_FEATURE, FRIEZE, GROUND_FLOOR, layOutWalls, wallLayout } from '../examples/curbside-city/buildingFinish';
+import { finishBuildings, finishFacadeMaterial, FACADE_FEATURE, FRIEZE, GROUND_FLOOR, layOutWalls, wallLayout } from '../src/kits/urban/index';
 import { buildCityNeon } from '../examples/curbside-city/cityNeon';
 import type { PlanBuilding } from '../examples/curbside-city/cityPlan';
 import { applyStreetMaterials, surfaces } from '../examples/curbside-city/streetMaterials';

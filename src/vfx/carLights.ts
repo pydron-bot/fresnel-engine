@@ -37,6 +37,50 @@ export interface CarDims {
   height: number;
   /** How far the headlights sit from the centre line (their vertices' mean |x|), m: the beams start there. */
   lampX: number;
+  /** Where its lamps really are ({@link carLampsOf}); without it, at the original's height and set-back. */
+  lamps?: CarLamps;
+}
+
+/** A model's lamp clusters, m: height, how far along from its middle (nose +), and for the tail the distance off the centre line. */
+export interface CarLamps {
+  headY: number;
+  headZ: number;
+  tailX: number;
+  tailY: number;
+  tailZ: number;
+}
+
+/**
+ * Where a model's head and tail lamps are, from its positions and part kinds: the mean of each cluster's vertices (of
+ * the tail's, the top: low reflectors in the bumper don't light).
+ * Null when it has no tagged headlights or tail lights.
+ */
+export function carLampsOf(positions: ArrayLike<number>, kinds: ArrayLike<number>, headlightKind = 2, taillightKind = 3): CarLamps | null {
+  const sum = [0, 0, 0, 0, 0];
+  let heads = 0;
+  let tails = 0;
+  let lowest = Infinity;
+  let highest = -Infinity;
+  for (let i = 0; i * 3 + 2 < positions.length; i++) {
+    if (Math.round(kinds[i]) !== taillightKind) continue;
+    lowest = Math.min(lowest, positions[i * 3 + 1]);
+    highest = Math.max(highest, positions[i * 3 + 1]);
+  }
+  for (let i = 0; i * 3 + 2 < positions.length; i++) {
+    const kind = Math.round(kinds[i]);
+    if (kind === headlightKind) {
+      heads++;
+      sum[0] += positions[i * 3 + 1];
+      sum[1] += positions[i * 3 + 2];
+    } else if (kind === taillightKind && positions[i * 3 + 1] >= lowest + (highest - lowest) * 0.7) {
+      tails++;
+      sum[2] += Math.abs(positions[i * 3]);
+      sum[3] += positions[i * 3 + 1];
+      sum[4] += positions[i * 3 + 2];
+    }
+  }
+  if (heads === 0 || tails === 0) return null;
+  return { headY: sum[0] / heads, headZ: sum[1] / heads, tailX: sum[2] / tails, tailY: sum[3] / tails, tailZ: sum[4] / tails };
 }
 
 /** A placeholder sedan's size, until a model is in. */
@@ -242,10 +286,15 @@ export function drawCarLights(glows: GlowSprites, c: LitCar, time: number, night
     const start = real ? d.front + 0.45 : d.front - 0.3;
     const peak = real ? 0.8 : 1;
     glows.addFlat(x + sin * (start + reach / 2), fy + 0.07, z + cos * (start + reach / 2), heading, width, reach, 0.34 * peak * lit * hl * own, 0.29 * peak * lit * hl * own, 0.2 * peak * lit * hl * own, GLOW.cone);
+    const at = d.lamps;
+    const along = at ? at.headZ + 0.05 : d.front - 0.1;
+    const up = fy + (at ? at.headY : 0.8);
     for (let side = -1; side <= 1 && !c.ownView; side += 2) {
-      const lx = x + sin * (d.front - 0.1) + cos * side * d.lampX;
-      const lz = z + cos * (d.front - 0.1) - sin * side * d.lampX;
-      glows.addFacing(lx, fy + 0.8, lz, heading, 1.1, 1.1, 0.9 * lit * hl, 0.8 * lit * hl, 0.6 * lit * hl, GLOW.disc, 'both');
+      const lx = x + sin * along + cos * side * d.lampX;
+      const lz = z + cos * along - sin * side * d.lampX;
+      const f = glows.lampFacing(lx, up, lz, sin, cos) * lit * hl;
+      const size = at ? 0.85 : 1.1;
+      if (f > 0.01) glows.addFacing(lx, up, lz, heading, size, size, 0.9 * f, 0.8 * f, 0.6 * f, GLOW.disc, 'both');
     }
   }
   const tail = (real ? tailLevel(beams, c.brake, night) : 0.55 * beams + 1.5 * c.brake) * hl;
@@ -258,10 +307,12 @@ export function drawCarLights(glows: GlowSprites, c: LitCar, time: number, night
       const up = glows.faceAmount(tx, fy + 0.75, tz);
       if (up < 0.999) glows.addFlat(tx, fy + 0.75, tz, heading, d.halfWidth * 2.3, 0.9, tail * (1 - up), 0.06 * tail * (1 - up), 0.04 * tail * (1 - up), GLOW.bar);
       if (up > 0.001) {
-        const k = tail * up * 1.3;
-        const across = d.halfWidth * 0.74;
+        const at = d.lamps;
+        const ty = fy + (at ? at.tailY : 0.75);
+        const k = tail * up * 1.3 * glows.lampFacing(tx, ty, tz, -sin, -cos);
+        const across = at ? at.tailX : d.halfWidth * 0.74;
         for (let side = -1; side <= 1; side += 2) {
-          glows.addFacing(tx + cos * side * across, fy + 0.75, tz - sin * side * across, heading, 0.8, 0.8, k, 0.07 * k, 0.05 * k, GLOW.disc, 'both');
+          glows.addFacing(tx + cos * side * across, ty, tz - sin * side * across, heading, 0.8, 0.8, k, 0.07 * k, 0.05 * k, GLOW.disc, 'both');
         }
       }
     }

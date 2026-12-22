@@ -30,7 +30,7 @@ const draw = (over: Partial<LitCar>, look: CarLightLook, night = 1): number[][] 
   const add = (...a: unknown[]) => {
     quads.push(a.slice(0, 10) as number[]);
   };
-  const glows = { addFlat: add, addFacing: add, addUpright: add, faceAmount: () => 0 } as unknown as GlowSprites;
+  const glows = { addFlat: add, addFacing: add, addUpright: add, faceAmount: () => 0, lampFacing: () => 1 } as unknown as GlowSprites;
   const car: LitCar = {
     dims: DIMS,
     x: 0,

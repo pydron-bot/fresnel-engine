@@ -14,7 +14,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { keepSceneVelocity } from '../webgpu/post/velocity';
-import { abs, attribute, cameraPosition, float, Fn, If, length, max, mix, positionWorld, pow, smoothstep, step, uv, varying, vec2, vec4 } from 'three/tsl';
+import { abs, attribute, cameraPosition, exp, float, Fn, If, length, max, mix, positionWorld, pow, smoothstep, step, uv, varying, vec2, vec4 } from 'three/tsl';
 
 /** Where a headlight cone's two lamps sit, as a fraction of its half-width (callers size the cone to put them on the model's). */
 export const BEAM_LAMP = 0.16;
@@ -70,14 +70,14 @@ export function glowShapeAlpha(shape: N, uvNode: N): N {
         // Beam: one cone from each lamp at ±BEAM_LAMP, spreading and merging ahead, plus a hot spot at each lamp.
         const v = uvNode.y.clamp(0, 1);
         const ax = abs(p.x);
-        const cx = float(BEAM_LAMP).add(v.mul(0.12));
-        const w = float(0.05).add(v.mul(0.42));
-        const beam = float(1).sub(smoothstep(0.35, 1.0, abs(ax.sub(cx)).div(w))).toVar();
-        // The two cones overlap in the middle; don't let the overlap double up.
-        beam.assign(max(beam, float(0.8).mul(float(1).sub(smoothstep(0, cx.add(w.mul(0.6)), ax))).mul(smoothstep(0.14, 0.46, v))));
-        const hot = float(1).sub(smoothstep(0, 0.1, abs(ax.sub(BEAM_LAMP)).add(v.mul(0.9))));
-        // v6.6.1: the hot spots fade in from the quad's edge too (no hard line at the lamps from a low camera).
-        a.assign(beam.mul(pow(float(1).sub(v), 1.4)).mul(smoothstep(0, 0.12, v)).add(hot.mul(0.38).mul(smoothstep(0, 0.04, v))));
+        // Each lamp's pool has a bell cross-section that widens with distance, so there is no edge to see; the two
+        // merge into one a few metres out. It fades in off the bumper and out well before the quad's far edge.
+        const w = float(0.1).add(v.mul(0.3));
+        const cx = float(BEAM_LAMP).add(v.mul(0.06));
+        const near = ax.sub(cx).div(w), far = ax.add(cx).div(w);
+        const pool = exp(near.mul(near).mul(-1.6)).add(exp(far.mul(far).mul(-1.6))).min(1);
+        const along = smoothstep(0, 0.22, v).mul(pow(float(1).sub(v), 1.7));
+        a.assign(pool.mul(along).mul(1.35).mul(float(1).sub(smoothstep(0.7, 1, ax))));
       })
       .ElseIf(shape.lessThan(2.5), () => {
         a.assign(float(1).sub(smoothstep(0, 0.12, abs(length(p).sub(0.82)))));
@@ -216,6 +216,19 @@ export class GlowSprites {
     if (d < 1e-4) return 1;
     const t = Math.min(1, Math.max(0, (FACE_FLAT_FROM - dy / d) / (FACE_FLAT_FROM - FACE_FULL_BELOW)));
     return t * t * (3 - 2 * t);
+  }
+
+  /**
+   * 0..1: how much of a lamp at (`x`, `y`, `z`) shining along (`dirX`, `dirZ`) the camera sees: all of it from in
+   * front or from above, none from behind (a headlight's flare doesn't show through the car). 1 before an eye is set.
+   */
+  lampFacing(x: number, y: number, z: number, dirX: number, dirZ: number): number {
+    if (!this.eyeSet) return 1;
+    const dx = this.eye.x - x;
+    const dz = this.eye.z - z;
+    const c = (dx * dirX + dz * dirZ) / Math.max(1e-4, Math.hypot(dx, dz));
+    const t = Math.min(1, Math.max(0, (c + 0.1) / 0.45));
+    return 1 - this.faceAmount(x, y, z) * (1 - t * t * (3 - 2 * t));
   }
 
   /**
