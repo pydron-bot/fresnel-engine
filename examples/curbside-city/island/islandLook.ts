@@ -8,10 +8,11 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { type QualityTier } from '../../../src/index';
 import { addWorldLight, pixelGlyphRows, type CityMapFile } from '../../../src/kits/urban/index';
 import { FOREST_KINDS, UNDER_KINDS, dressMountainFoot, forestIsland, forestSolids, scatterForest, type ForestSolid } from './forest';
+import { createHighwayDressing, highwaySolids, liftForest, planHighway } from './highwayDressing';
 import { bakeRelief } from './relief';
 import { graphFromMap } from './islandMap';
 import { createKerbs } from '../../../src/kits/urban/index';
-import { buildDecks, buildPavingGeometry, pavingKerbs, pavingMaterials, type PavingZones } from './islandPaving';
+import { buildDecks, buildPavingGeometry, markHighwayJunctions, pavingKerbs, pavingMaterials, type PavingZones } from './islandPaving';
 import { ruralRoad, type RoadGraph } from './roadGraph';
 import { buildCityZones } from './cityGround';
 import { parkFlowers } from './parkFlowers';
@@ -54,7 +55,7 @@ export interface IslandLook {
   readonly field: IslandField;
   /** Solid collision boxes for closed-road jersey barriers (e.g. Northridge's north road). */
   readonly barrierSolids: readonly BarrierSolid[];
-  /** A country map's trees' trunks, rocks and logs, and its farm / mill / junkyard props, solid to cars and people. */
+  /** A country map's trees' trunks, rocks and logs, its farm / mill / junkyard props, and its highways' barriers and cuts, solid to cars and people. */
   readonly forestSolids: readonly ForestSolid[];
   /** Resolves once the dressing models are in (await before the first frame: no compiles mid-game). */
   readonly ready: Promise<void>;
@@ -86,6 +87,7 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
   disposables.push(ground);
   const b = buildPavingGeometry(graph, map.pads ?? [], city);
   buildDecks(b, graph);
+  if (country) markHighwayJunctions(b, graph);
   const geo = b.build();
   b.splitGroups(geo);
   const hasMedian = graph.edges.some((E) => E.median > 0.1);
@@ -175,7 +177,14 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
     const cut = (map.props ?? []).filter((p) => p.kind === 'tunnel_portal' || p.kind === 'mine_entrance');
     const items: ScaledPlacement[] = relief ? dressMountainFoot(relief, bounds, cut) : [];
     const forest = scatterForest(forestIsland(map, graph, bounds), ground.field, relief, map.seed);
-    solids = forestSolids(forest, map.props ?? []);
+    const highway = planHighway(map, graph, relief);
+    if (forest) liftForest(forest, highway, graph);
+    solids = [...forestSolids(forest, map.props ?? []), ...highwaySolids(highway, graph)];
+    if (highway.roads.length) {
+      const roadside = createHighwayDressing(graph, highway, opts.tier !== 'phone' && opts.tier !== 'low');
+      group.add(roadside.group);
+      disposables.push(roadside);
+    }
     if (forest) {
       for (let i = 0; i < forest.trees.count; i++) {
         const t = forest.trees;

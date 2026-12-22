@@ -44,6 +44,7 @@ import { laneOf, ruralRoad, type Pose, type RoadGraph, type RoadKind } from './r
 import { CITY_CROSSWALK_HALF, CROSSWALK_HALF, crosswalkS, stopLineBack } from './crosswalks';
 import { armOf, junctionArms, kerbIn, outerCorner, roundPoint, walkFrom, type Arm } from './junctionShape';
 import { islandGrass } from './grassTsl';
+import { concrete } from './highwayDressing';
 import { islandEnv, srgb, ubBand, ubCloudShade, ubFbm, ubHash, ubLine, ubMist, ubMistColour, ubNoise, type N } from './ubTsl';
 import { pavingNativeFns } from './pavingNative';
 
@@ -352,6 +353,25 @@ export function buildPavingGeometry(g: RoadGraph, pads: readonly PavingPad[], ci
     b.idx.push(v0, v2, v1, v0, v3, v2);
   }
   return b;
+}
+
+/**
+ * Mark the junction discs whose paved roads are all highways, so they are drawn in the highway's pavement and not the
+ * town's asphalt: `aStops.x` 1, which nothing else reads on a junction. After the geometry, which is the original's.
+ */
+export function markHighwayJunctions(b: Builder, g: RoadGraph): void {
+  const highway = new Map<string, boolean>();
+  for (const n of g.nodes) {
+    const paved = n.edges.map((e) => g.edges[e].kind).filter((k) => k !== 'gravel' && k !== 'dirt');
+    highway.set(Math.fround(n.x) + ',' + Math.fround(n.z), paved.length > 0 && paved.every((k) => k === 'highway'));
+  }
+  // Each disc is a fan: its middle (on the node), then its rim.
+  let on = false;
+  for (let i = 0; i < b.pos.length / 3; i++) {
+    if (b.a0[i * 4] !== K_JUNCTION) continue;
+    on = highway.get(Math.fround(b.pos[i * 3]) + ',' + Math.fround(b.pos[i * 3 + 2])) ?? on;
+    if (on) b.a2[i * 4] = 1;
+  }
 }
 
 /**
@@ -983,6 +1003,13 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
     return mix(c, srgb(0.27, 0.27, 0.29), patch.mul(0.4));
   };
 
+  /** The country highways' pavement: worn asphalt gone pale, its pinkish stone showing. */
+  const aggregate = (w: N, px: N): N => {
+    const near = float(1).sub(smoothstep(0.03, 0.1, px)).toVar();
+    const stone = ubHash(floor(w.mul(15))).sub(0.5).mul(0.2).mul(near).add(ubNoise(w.mul(5)).sub(0.5).mul(0.1));
+    return mix(srgb(0.5, 0.48, 0.47), srgb(0.57, 0.53, 0.51), ubNoise(w.mul(0.06))).mul(stone.add(ubNoise(w.mul(0.5)).mul(0.08)).add(0.96));
+  };
+
   /**
    * Night damp: a darker road with glossy patches, most along the gutters (kerb: m in from the kerb). The gloss
    * (`pSheen`) takes a share of the lamps' light and their heads' streaks in the emission (see the end).
@@ -1095,23 +1122,35 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
     const crownMix = float(0).toVar();
     const vergeMix = float(0).toVar();
     If(style.lessThan(1.5), () => {
-      c.assign(asphaltAt(w));
-      const shoulder = smoothstep(-0.05, 0.05, au.sub(hw.sub(1.1)).add(edgeWob.mul(0.25))).toVar();
-      If(shoulder.greaterThan(0.001), () => {
-        c.assign(mix(c, srgb(0.5, 0.47, 0.42).mul(ubNoise(w.mul(7)).mul(0.35).add(0.8)), shoulder));
-      });
-      const paint = ubLine(au.sub(hw.sub(1.45)), 0.08, aa).mul(float(1).sub(shoulder)).toVar();
-      const y = max(ubLine(u.sub(0.17), 0.065, aa), ubLine(u.add(0.17), 0.065, aa)).toVar();
-      If(y.greaterThan(0.001), () => {
-        const pass = step(0.6, ubNoise(vec2(v.mul(0.004), 3)));
-        y.assign(mix(y, max(ubLine(u.sub(0.17), 0.065, aa), ubLine(u.add(0.17), 0.065, aa).mul(step(0.5, fract(v.div(9))))), pass));
-        paint.assign(max(paint, y));
-      });
-      If(paint.greaterThan(0.001), () => {
-        const inkC = mix(srgb(0.9, 0.9, 0.86), srgb(0.93, 0.72, 0.2), y);
-        c.assign(mix(c, inkC, paint.mul(ubNoise(w.mul(1.3)).mul(0.3).add(0.7)).mul(0.9)));
-      });
-      vergeMix.assign(smoothstep(hw.sub(0.4), hw, au.add(edgeWob.mul(0.3))));
+      c.assign(aggregate(w, wpx));
+      const line = hw.sub(1.45).toVar();
+      const lane = au.sub(line.mul(0.5));
+      // The wheels' paths polished a shade darker, oil between them.
+      c.mulAssign(float(1).sub(ubLine(abs(lane).sub(0.85), 0.28, 0.3).mul(0.08)).sub(ubLine(lane, 0.2, 0.35).mul(0.06)));
+      // The joint between the two lanes' pours, sealed in long dark patches; a sealed crack across now and then.
+      const joint = u.sub(0.52).add(ubNoise(vec2(v.mul(0.4), 1)).sub(0.5).mul(0.05)).toVar();
+      c.mulAssign(float(1).sub(ubLine(joint, 0.02, aa).mul(0.4)));
+      const run = v.div(11).toVar();
+      const patch = ubLine(joint, 0.17, aa).mul(ubBand(fract(run), 0.1, ubHash(vec2(floor(run), 3)).mul(0.4).add(0.3), max(fwidth(run), 0.002)))
+        .mul(step(0.35, ubHash(vec2(floor(run), 7))));
+      const across = v.div(37).toVar();
+      const seal = ubLine(fract(across).sub(0.5).mul(37).add(ubNoise(vec2(u.mul(0.7), floor(across))).mul(0.9)), 0.035, max(fwidth(v), 0.01));
+      c.assign(mix(c, srgb(0.31, 0.33, 0.34), max(patch.mul(0.85), seal.mul(0.6))));
+      // Past the edge line: a strip of new asphalt, then the concrete shoulder.
+      c.assign(mix(c, srgb(0.33, 0.33, 0.34).mul(ubNoise(w.mul(6)).mul(0.14).add(0.92)), smoothstep(aa.negate(), aa, au.sub(line.add(0.22)))));
+      c.assign(mix(c, concrete(w, v, wpx), smoothstep(aa.negate(), aa, au.sub(line.add(0.85)))));
+      const fresh = ubNoise(w.mul(1.3)).mul(0.22).add(0.78).toVar();
+      c.assign(mix(c, srgb(0.9, 0.9, 0.87), ubLine(au.sub(line), 0.075, aa).mul(fresh)));
+      // The double yellow, one side of it broken where passing is allowed.
+      const pass = step(0.6, ubNoise(vec2(v.mul(0.004), 3)));
+      const y = max(ubLine(u.sub(0.17), 0.075, aa), ubLine(u.add(0.17), 0.075, aa).mul(mix(1, step(0.5, fract(v.div(9))), pass)));
+      c.assign(mix(c, srgb(0.94, 0.63, 0.13), y.mul(fresh)));
+      // Rumble strips milled through the yellow and along the edge line: a groove every 0.3 m, a flat shade far off.
+      const av = fwidth(v).div(0.3).toVar();
+      const groove = mix(smoothstep(0.25, 0.4, abs(fract(v.div(0.3)).sub(0.5))), 0.45, smoothstep(0.3, 0.8, av));
+      const milled = max(ubLine(u, 0.3, aa), ubLine(au.sub(line.add(0.1)), 0.17, aa));
+      c.mulAssign(float(1).sub(groove.mul(milled).mul(0.22)));
+      c.mulAssign(float(1).sub(islandEnv.wetness.mul(0.3)));
     }).Else(() => {
       const lane = hw.mul(0.5);
       const t1 = abs(au.sub(lane.sub(0.8)));
@@ -1326,6 +1365,8 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
           out.assign(asphalt(w, float(0), float(0), false, float(0), float(4), wpx, float(0)));
           pDampKerb.assign(4);
           pWetGutter.assign(0.45);
+        } else if (opts.country) {
+          out.assign(select(aStops.x.greaterThan(0.5), aggregate(w, wpx).mul(float(1).sub(islandEnv.wetness.mul(0.3))), asphaltAt(w)));
         } else out.assign(asphaltAt(w));
       }).Else(() => {
         const c = srgb(0.67, 0.66, 0.62).mul(float(0.9).add(ubNoise(vec2(v.mul(0.6), u.mul(1.7)).add(w.mul(0.05))).mul(0.08)).add(ubHash(floor(vec2(v, u).mul(6))).mul(0.03)));

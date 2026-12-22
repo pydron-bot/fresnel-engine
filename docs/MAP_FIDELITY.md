@@ -37,6 +37,9 @@ keeps clear of clutter it places at load). Plus one assertion per side-by-side s
 ground level; no decks). The yard clutter the original scatters at load (`islandClutter.ts`: shrubs, flamingos,
 bins) and its power lines are not ported. The forest is drawn near the player only (110 m on phone, 190 m above) and
 without the far LODs or crown sway. Signal heads stand on Low Key, Northridge and Test Lake but their lenses don't glow.
+Northridge's highways are deliberately not the original's: `countryRoad`'s highway branch paints pale aggregate, rumble
+strips, sealed joints and a concrete shoulder, and `island/highwayDressing.ts` adds the dry verge, guard rail, cable
+barrier and limestone cuts (`tests/highwayDressing.test.ts`). The road graph and paving geometry are still the original's.
 Lighting and the cameras of the two capture paths differ slightly (the port's overhead camera is a little lower).
 
 
