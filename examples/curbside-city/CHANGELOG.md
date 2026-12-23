@@ -5,6 +5,9 @@
 - Balanced steering gives you more room for small corrections at speed. Choose Arcade, Simulation or Classic in Settings → Driving.
 - The driving stick holds its centre until you lift your thumb. Switch on Horizontal steering to ignore up/down movement.
 - The chase camera follows corners sooner. Feel weight transfer under braking, correct a slide and test the wet lane change on the Proving Ground.
+- **Lights in the distance.** At night you can see lamps, windows, signs and traffic far beyond where the street fades out, and the City across the water from Low Key.
+- **Less chatter.** Passing remarks are silent bubbles, fewer and rarely repeated, with lines of their own for each map. People still shout when something happens to them.
+- **Each place sounds like itself.** Surf, palms and bars on Low Key, pines and owls on Northridge, people talking near by, cars rushing past, and tyres and footsteps that change with the ground.
 
 ## [0.99.12] - 2026-12-22 — Half the shader building while loading
 
