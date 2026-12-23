@@ -104,6 +104,8 @@ export class CurbsideAudioController {
   private menuMode: 'title' | 'pause' | null = null;
   private scene: MusicScene | null = null;
   private mood: ScoreMood = 'day';
+  /** The place `mood` was last read in. */
+  private place = '';
   private wanting: { mood: ScoreMood; since: number } = { mood: 'day', since: 0 };
   private stars = 0;
   /** In a car at the last update (the scene may be one object the game writes over each frame). */
@@ -209,7 +211,7 @@ export class CurbsideAudioController {
   getNowPlaying(): { station: string; title: string; artist: string } | null {
     const st = ALL_STATIONS[this.stationIndex];
     if (!st) return null;
-    const tr: StationTrack = this.radioOn && this.radio?.host ? st.tracks[this.radio.trackIndex] : onAir(st, Date.now() / 1000).track;
+    const tr: StationTrack = (this.radioOn && this.radio?.trackOn(st)) || onAir(st, Date.now() / 1000).track;
     return { station: st.name, title: tr.title, artist: tr.artist };
   }
 
@@ -218,6 +220,19 @@ export class CurbsideAudioController {
     this.stationIndex = (this.stationIndex + 1) % (ALL_STATIONS.length + 1);
     if (!this.muted) this.step();
     return this.getNowPlaying();
+  }
+
+  /** The dial, to keep with the player's settings: a station's id, or `off`; null while it follows the place. */
+  get dial(): string | null {
+    return this.tuned ? (this.station?.id ?? 'off') : null;
+  }
+
+  /** The dial as the player left it. */
+  restoreDial(dial: string | undefined): void {
+    const at = dial === 'off' ? ALL_STATIONS.length : ALL_STATIONS.findIndex((s) => s.id === dial);
+    if (at < 0) return;
+    this.tuned = true;
+    this.stationIndex = at;
   }
 
   /** The local station, until the player has turned the dial. */
@@ -274,7 +289,9 @@ export class CurbsideAudioController {
     if (s) {
       const mood = moodOf(s.hour, s.night, s.rain, this.mood);
       if (mood !== this.wanting.mood) this.wanting = { mood, since: t };
-      if (mood !== this.mood && t - this.wanting.since > 5) this.mood = mood;
+      // A few seconds to be sure of the sky, but not on arriving somewhere.
+      if (mood !== this.mood && (s.map !== this.place || t - this.wanting.since > 5)) this.mood = mood;
+      this.place = s.map;
       radio.setCabin({ outside: s.car ? 0 : 1, distance: s.parked?.distance ?? 0, pan: s.parked?.pan ?? 0, open: !!s.car?.open, speed: s.car?.speed ?? 0, signal: s.car?.signal ?? 1 });
     }
     radio.tune(radioOn ? this.station : null);
@@ -369,7 +386,8 @@ export class CurbsideAudioController {
   /** A sting over whatever is playing, in its key and on its beat. */
   playSting(kind: StingName): void {
     const { ctx, mixer, score } = this;
-    if (!ctx || !mixer || !score || this.muted || this.musicVolume === 0) return;
+    // (The town goes about its business behind the title too, and is not heard over it.)
+    if (!ctx || !mixer || !score || this.muted || this.musicVolume === 0 || this.menuMode === 'title') return;
     const host = this.radioOn ? this.radio!.host : null;
     let made: MusicDef | null = null;
     const at = score.sting((key, bpm) => levelled((made = sting(kind, key, bpm)), `sting-${kind}`), stingGrid(kind), host);
@@ -378,6 +396,9 @@ export class CurbsideAudioController {
     if (kind === 'wasted' || kind === 'busted') {
       this.overUntil = ctx.currentTime + 6;
       this.stirUntil = 0;
+      // The game stands still behind the card and sends no word of the tension until it is over.
+      score.release();
+      this.radio?.setTension(0);
     } else if (kind === 'event') this.stir(0.3, 14);
     else if (kind === 'nearmiss') this.stir(0.16, 5);
   }

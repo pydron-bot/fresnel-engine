@@ -211,10 +211,14 @@ describe('CurbsideAudioController', () => {
   });
 
   it('lets go of the chase when the run is over, without a word about the stars', () => {
-    const { radio, play } = setup();
+    const { ctx, radio, play } = setup();
     play(6, scene(), 4);
     expect(radio.playing.stage).toBeGreaterThanOrEqual(3);
     radio.playSting('wasted');
+    // The card is up and the game says nothing: the chase is over all the same.
+    ctx.currentTime += 0.06;
+    vi.advanceTimersByTime(60);
+    expect(radio.playing.stage).toBe(0);
     const kinds = vi.spyOn(radio, 'playSting');
     play(3, scene(), 4);
     play(2, scene(), 0);
@@ -223,6 +227,45 @@ describe('CurbsideAudioController', () => {
     expect(radio.playing.stage).toBe(0);
     play(1, scene(), 3);
     expect(kinds).toHaveBeenCalledWith('heat');
+  });
+
+  it('starts on the version for the hour it arrives at', () => {
+    const { radio, play } = setup();
+    play(1, scene({ night: 1, hour: 23 }));
+    expect(radio.playing.score).toBe('city-night');
+    // On the next bar in the new place: no stop by day there on the way.
+    play(4, scene({ map: 'northpass', rain: 0.8 }));
+    expect(radio.playing.score).toBe('northpass-rain');
+  });
+
+  it('names the song that is on, not the one readied to follow it', () => {
+    const { radio, play } = setup();
+    play(3, scene(driving));
+    const first = radio.getNowPlaying()!.title;
+    for (let t = 0; t < 400 && music[radio.playing.radio!].name === first; t += 1) {
+      expect(radio.getNowPlaying()!.title).toBe(first);
+      play(1, scene(driving));
+    }
+    expect(radio.getNowPlaying()!.title).not.toBe(first);
+    expect(music[radio.playing.radio!].name).toBe(radio.getNowPlaying()!.title);
+  });
+
+  it('keeps the dial where the player left it from one visit to the next', () => {
+    const { radio } = setup();
+    expect(radio.dial).toBeNull();
+    radio.cycleStation();
+    expect(radio.dial).toBe(ALL_STATIONS[1].id);
+    const next = new CurbsideAudioController();
+    next.restoreDial(radio.dial!);
+    next.localStation('palmera');
+    expect(next.getStationLabel()).toBe(ALL_STATIONS[1].name);
+    next.restoreDial('off');
+    expect([next.getStationLabel(), next.dial]).toEqual(['RADIO OFF', 'off']);
+    const fresh = new CurbsideAudioController();
+    fresh.restoreDial('a station long gone');
+    fresh.restoreDial(undefined);
+    fresh.localStation('palmera');
+    expect([fresh.getStationLabel(), fresh.dial]).toEqual(['CALOR 101.7', null]);
   });
 
   it('goes on after a pause where it stopped', () => {
@@ -243,6 +286,9 @@ describe('CurbsideAudioController', () => {
     radio.setMenu('title', ctx.context);
     play(3, scene(driving));
     expect(radio.playing).toMatchObject({ menu: 'title', score: null, radio: null });
+    const quiet = ctx.started.length;
+    radio.playSting('cash');
+    expect(ctx.started.length).toBe(quiet);
     radio.setMenu(null, ctx.context);
     play(3, scene());
     expect(radio.playing).toMatchObject({ menu: null, score: 'city-day' });

@@ -51,6 +51,7 @@ export class AdaptiveScore {
   private tension = 0;
   private level = 0;
   private lowerSince = -1;
+  private released = false;
   private readonly levels: readonly TensionLevel[];
   private ahead: number | undefined;
 
@@ -98,6 +99,12 @@ export class AdaptiveScore {
   /** How tense things are, 0 to 1. More is heard on the next bar; less once it has lasted. */
   setTension(tension: number): void {
     this.tension = Math.max(0, Math.min(1, tension));
+  }
+
+  /** It is over: no tension, and the layers go on the next bar without waiting for it to last. */
+  release(): void {
+    this.tension = 0;
+    this.released = true;
   }
 
   /**
@@ -149,7 +156,9 @@ export class AdaptiveScore {
     this.levels.forEach((l, i) => { if (this.tension >= l.from) level = i; });
     if (level >= this.level) this.lowerSince = -1;
     else if (this.lowerSince < 0) this.lowerSince = t;
-    if (level > this.level || (level < this.level && t - this.lowerSince >= (this.options.settle ?? 6))) {
+    const settled = this.released || t - this.lowerSince >= (this.options.settle ?? 6);
+    this.released = false;
+    if (level > this.level || (level < this.level && settled)) {
       const rise = level > this.level, was = this.levels[this.level].layers, is = this.levels[level].layers;
       this.level = level;
       this.lowerSince = -1;

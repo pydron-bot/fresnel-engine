@@ -100,9 +100,10 @@ export class CarRadio {
   get host(): ScoreHost | null {
     return this.song;
   }
-  /** Which of the station's songs is on; from the schedule while the set is off. */
-  get trackIndex(): number {
-    return this.next?.index ?? this.song?.index ?? 0;
+  /** The song on, or the one being readied on a station just tuned to; null with nothing on `station`. */
+  trackOn(station: CurbsideStation): StationTrack | null {
+    const index = this.song?.index ?? this.next?.index;
+    return station === this.station && index !== undefined ? station.tracks[index] : null;
   }
   get voices(): number {
     return this.song?.engine.voicesAt() ?? 0;

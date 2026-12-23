@@ -987,6 +987,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     radioVol: save.data.settings?.radioVol ?? 0.8,
     voiceVol: save.data.settings?.voiceVol ?? 0.8,
     pauseMusic: save.data.settings?.pauseMusic === true,
+    station: save.data.settings?.station,
     dayCycle: save.data.settings?.dayCycle ?? true,
     crtFilter: save.data.settings?.crtFilter ?? false,
     cameraStyle: save.data.settings?.cameraStyle ?? 'overhead',
@@ -3462,6 +3463,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
   // ---- What the music follows (`radioAudio.ts`) ----
   radioAudio.lite = pipeline.tier === 'phone' || pipeline.tier === 'low';
+  radioAudio.restoreDial(settings.station);
   radioAudio.localStation(currentMapId);
   /** No roof to keep the radio in. */
   const openTop: ReadonlySet<string> = new Set(['scooter', 'cop_bike', 'atv', 'snowmobile']);
@@ -5123,6 +5125,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
   function cycleRadio(): void {
     radioAudio.cycleStation();
+    settings.station = radioAudio.dial ?? undefined;
+    save.save({ settings });
     radioBtn.textContent = `📻 ${radioAudio.getStationLabel().split(' ')[0]}`;
     showRadioCard();
   }
@@ -8095,6 +8099,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         },
       });
       if (lcStep.started && (lcStep.started.reward > 0 || Math.hypot(lcStep.started.x - pPos.x, lcStep.started.z - pPos.z) < 52)) {
+        // Something to act on, and not a busker.
+        if (lcStep.started.reward > 0) radioAudio.playSting('event');
         showToast(`⚡ ${lcStep.started.title}${lcStep.started.reward > 0 ? ` (+$${lcStep.started.reward})` : ''}`);
       } else if (lcStep.resolved) {
         earnCash(lcStep.resolved.reward, lcStep.resolved.title);

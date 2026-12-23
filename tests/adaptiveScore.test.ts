@@ -42,6 +42,23 @@ describe('ProceduralMusicEngine on the bar', () => {
     expect(e.gridTime(4.6, 4)).toBeCloseTo(5, 5);
   });
 
+  it('goes on after a stop with the rest of the bar it was in, each part in its place', () => {
+    const ctx = new FakeAudio();
+    // A kick on the last beat of the bar only, so that where in the bar it is can be heard.
+    const m = { ...piece('p'), beats: { a: [{ sound: 'punch' as const, steps: '............x...', level: 0.9 }] } };
+    const e = keep(new ProceduralMusicEngine(ctx.context, ctx.destination as unknown as AudioNode, () => m, 1, 0, false, { frozen: true, startAt: 0.1 }));
+    run(ctx, () => e.tick(), 2);
+    // Nothing ticks for a while (a pause), with the first half of the second bar written.
+    ctx.currentTime = 9.13;
+    const before = ctx.started.length;
+    e.tick();
+    // The bar after it has been written by now too.
+    const line = e.nextMeasure().time - BAR;
+    const hits = ctx.started.slice(before).map((s) => s.at);
+    // The bass's last note of the bar is on the same beat as the kick, one beat before the bar line.
+    expect(hits.filter((t) => Math.abs(t - (line - 0.5)) < 0.01).length).toBe(2);
+  });
+
   it('plays a sting once and is done', () => {
     const ctx = new FakeAudio();
     const m = piece('p');
@@ -118,6 +135,23 @@ describe('AdaptiveScore', () => {
     run(ctx, step, 24);
     expect(score.stage).toBe(0);
     expect(calm).toBeGreaterThan(0);
+  });
+
+  it('drops the chase at the next bar once told it is over', () => {
+    const { ctx, score, step } = setup();
+    score.play(piece('p'));
+    score.setTension(1);
+    run(ctx, step, 5);
+    expect(score.stage).toBe(TENSION_LEVELS.length - 1);
+    score.release();
+    step();
+    expect(score.stage).toBe(0);
+    // Only for that once: a chase after it is let go of in its own time.
+    score.setTension(1);
+    run(ctx, step, 8);
+    score.setTension(0);
+    run(ctx, step, 9);
+    expect(score.stage).toBe(TENSION_LEVELS.length - 1);
   });
 
   it('lands stings on the beat in the key and tempo playing', () => {

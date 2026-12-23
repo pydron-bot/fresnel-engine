@@ -12,17 +12,17 @@ All of it is written out as notes and played by `ProceduralMusicEngine`. There a
 | After Hours | Its own piece |
 | Title | Its own piece. Pause is silent unless **Music when paused** is on |
 
-Two stations came with the new places: CALOR 101.7 (Latin house) in Palmera and HIGH PASS 90.3 (folk and ambient) in Northpass. The car starts on the local station until you turn the dial; after that your choice stays.
+Two stations came with the new places: CALOR 101.7 (Latin house) in Palmera and HIGH PASS 90.3 (folk and ambient) in Northpass. The car starts on the local station until you turn the dial; after that your choice stays, the next time you play too.
 
 Each of the six places has one theme in four versions: day, dusk, night and rain. The four share a key, a tempo and a length, so one hands over to another at the next bar line without starting again.
 
-Tension runs from 0 to 1. Stars, a close patrol car, races, the stages of a job and unexpected events raise it. The layers come in on the bar: first a pulse, then a figure in the strings, then drums as the tune drops out. They leave once the tension has stayed down for six seconds. The radio gets a string figure of its own during a chase.
+Tension runs from 0 to 1. Stars, a close patrol car, races, the stages of a job and unexpected events raise it. The layers come in on the bar: first a pulse, then a figure in the strings, then drums as the tune drops out. They leave once the tension has stayed down for six seconds, or at the next bar when you are wasted or busted. The radio gets a string figure of its own during a chase.
 
-Stings (passed, failed, wasted, busted, stamp, countdown, go, cash, heat, clear, near miss, event, crossing) start on the next beat in the key of whatever is playing.
+Stings (passed, failed, wasted, busted, stamp, countdown, go, cash, heat, clear, near miss, event) start on the next beat in the key of whatever is playing. A `crossing` sting and `brace()`, which writes music ahead of a loading stall, are there for travel between places; nothing calls them yet.
 
 The desk has channels for score, radio, stings, menu and effects. Voices, the scanner and explosions turn the music down while they last. **Settings → Audio** has volumes for the score, the car radio, effects and voices.
 
-Phones play a lighter version: at most 40 sounding voices, smaller halls, and ornaments left out first.
+Phones play a lighter version: about 40 sounding voices to a piece (the tune and the bass always play), smaller halls, and ornaments left out first.
 
 ## Writing a piece
 

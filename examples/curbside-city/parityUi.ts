@@ -33,6 +33,8 @@ export interface CurbsideSettings {
   scoreVol?: number;
   radioVol?: number;
   voiceVol?: number;
+  /** The station the player last tuned to, or `off`; unset, the radio starts on the local one. */
+  station?: string;
   /** Music behind the pause sheet. */
   pauseMusic?: boolean;
   dayCycle: boolean;

@@ -698,6 +698,8 @@ export class ProceduralMusicEngine {
     this.nextStep += shift;
     this.nextArp += shift;
     this.nextCall += shift;
+    // The bar under way moves too, or the rest of its steps would be read from the wrong place in it.
+    for (const q of this.queue) q.t += shift;
   }
 
   /** Manually advance lookahead scheduler (used by OfflineAudioContext & tests). */
