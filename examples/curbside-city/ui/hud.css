@@ -860,6 +860,8 @@ body[data-device='touch'][data-hand='left'] :is(.hs-score, .hs-car, .ui-score-hu
   text-align: left;
 }
 
+body[data-device='touch'][data-hand='left'] .cash { flex-direction: row-reverse; }
+
 body[data-device='touch'][data-hand='left'] .hs-nav {
   direction: rtl;
 }
@@ -925,8 +927,8 @@ body[data-device='touch'] :is(#toast, #scanner-bar, .act-goal) { font-size: var(
   body[data-device='touch'] #speedo { width: 5.6rem; }
   body[data-device='touch'] #spd-val { font-size: 2.5rem; }
   body[data-device='touch'] .ui-score-best { display: none; }
-  /* With larger text there is room for the job or the score, not both. */
-  html[data-text='larger'] body[data-device='touch'][data-activity='1'] .hs-score { display: none; }
+  /* With larger text there is room for the news or the score, not both. */
+  html[data-text='larger'] body[data-device='touch'] #hud-stage:has(#activity:not([hidden]), .ui-stamp-banner:not([hidden]), #dialogue-bar > *) .hs-score { display: none; }
 }
 
 /* A tablet has the room. */

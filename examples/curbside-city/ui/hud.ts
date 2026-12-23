@@ -120,7 +120,9 @@ export class CurbsideHud {
   /** Someone speaks: their name and their words, or null when they are done. */
   dialogue(speaker: string | null, text = ''): void {
     if (speaker === null) {
+      if (!this.dialogueEl.firstChild) return;
       this.dialogueEl.style.display = 'none';
+      this.dialogueEl.replaceChildren();
       return;
     }
     const name = document.createElement('b');
