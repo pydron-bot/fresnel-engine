@@ -6,7 +6,8 @@
   z-index: 6;
   color: #fff;
   pointer-events: none;
-  text-shadow: 0 1px 14px rgb(8 14 22 / 0.55), 0 0 2px rgb(8 14 22 / 0.5);
+  /* Read on pale fog as on the night: a soft shade of its own behind it. */
+  text-shadow: 0 1px 3px rgb(8 14 22 / 0.7), 0 1px 18px rgb(8 14 22 / 0.6), 0 0 44px rgb(8 14 22 / 0.45);
   opacity: 0;
 }
 

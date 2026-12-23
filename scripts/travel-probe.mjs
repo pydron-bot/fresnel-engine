@@ -32,7 +32,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { launchGpuBrowser } from './headless-gpu.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).map((a) => {
-  const [k, v] = a.replace(/^--/, '').split('=');
+  const [k, v] = a.replace(/^--/, '').split(/=(.*)/s);
   return [k, v ?? 'true'];
 }));
 const route = (args.route ?? 'city,lowkey,northridge,lowkey,city,sterling,city').split(',');

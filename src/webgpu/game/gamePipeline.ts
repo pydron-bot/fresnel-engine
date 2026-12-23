@@ -92,6 +92,8 @@ export interface PrewarmResult {
 }
 
 const performanceNow = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+/** Pipelines a paced prewarm has compiling at once, while another world is played. */
+const PACED_COMPILES = 2;
 /**
  * 6.10.1: the main-thread budget of one prewarm record slice, ms. A record frame past it skips the rest of its objects
  * and records again after a yield (`recordFrame`), so no single task builds more than about this much: the page keeps
@@ -1143,6 +1145,8 @@ export class GamePipeline {
             for (; counted < promises.length; counted++) promises[counted].then(() => finished++, () => finished++);
             // Let the page repaint (loading bar) between the main-thread chunks; the GPU process keeps compiling.
             await yieldNow();
+            // Its frames wait in line behind whatever the GPU process was given: a paced world gives it little at a time.
+            while (opts.pace && counted - finished > PACED_COMPILES && !this.disposed) await yieldNow();
           }
           opts.onProgress?.(b + 1, batches, 'build');
         }

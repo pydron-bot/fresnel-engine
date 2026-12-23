@@ -1287,9 +1287,14 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   controls.addResetHook(() => feedback.reset());
   let sportWheels: ReturnType<typeof attachSportWheels> = null;
   let surfaceFilm: ReturnType<typeof weatherPlayerCar> = null;
+  /** The last car's film, until the next change of car: let go before the new one is drawn, the pipeline both use goes. */
+  let spentFilm: typeof surfaceFilm = null;
   function resetSportCar() {
-    surfaceFilm?.dispose();
-    surfaceFilm = null;
+    if (surfaceFilm) {
+      spentFilm?.dispose();
+      spentFilm = surfaceFilm;
+      surfaceFilm = null;
+    }
     driver.reset();
     feedback.reset();
     sportWheels?.dispose();
@@ -9680,6 +9685,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     syncControlsUi();
     syncScoreHud();
     crossing.goOn(h.from);
+    // The place's name is news enough: not its first district's as well.
+    const district = city.getDistrictAt(c.x, c.z);
+    lastDistrictId = district.id;
+    districtLbl.textContent = district.name;
+    districtBanner.classList.remove('show');
     placeTitle.show(custom?.name ?? currentMapMeta.name, sky.hour);
   }
   if (host.rest) await host.rest();
@@ -9904,5 +9914,5 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   void curbsideBench.runFromUrl();
 
   throughBoot();
-  return { loop, scene, ready: prewarmCurbside(), gate: (from, d) => gateOf(crossing.roads, from, d), carry: carryTo, carryOn, hush: () => audio.fadeOut(0.35), disposeDetail: () => { roadSigns.dispose(); observeSandbox.dispose(); flourishes.dispose(); debugDiag.dispose(); director?.dispose(); resetSportCar(); fracture?.dispose(); fronts?.dispose(); void tilePack.then(pack => pack?.dispose()); void parkPack.then(pack => pack?.dispose()); worldLight.lampColor.value.copy(initialLampColor); }, disposeStorm: () => localStorm?.dispose() };
+  return { loop, scene, ready: prewarmCurbside(), gate: (from, d) => gateOf(crossing.roads, from, d), carry: carryTo, carryOn, hush: () => audio.fadeOut(0.35), disposeDetail: () => { roadSigns.dispose(); observeSandbox.dispose(); flourishes.dispose(); debugDiag.dispose(); director?.dispose(); resetSportCar(); spentFilm?.dispose(); fracture?.dispose(); fronts?.dispose(); void tilePack.then(pack => pack?.dispose()); void parkPack.then(pack => pack?.dispose()); worldLight.lampColor.value.copy(initialLampColor); }, disposeStorm: () => localStorm?.dispose() };
 }
