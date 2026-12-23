@@ -1,7 +1,8 @@
 import { computeWheelLoads, type WheelKey } from '../../src/experimental/roadConditions';
 import { createCarBodyPose, Spring, type CarBodyPose } from '../../src/vfx/carBody';
 import { stepCurbsideCar } from './curbsidePhysics';
-import { VEHICLE_SPECS } from './vehicles';
+import { VEHICLE_SPECS, isBike } from './vehicles';
+import { chassisFor, roadSteer, type DriveMode } from './driving';
 
 const keys: WheelKey[] = ['fl', 'fr', 'rl', 'rr'];
 const clamp = (v: number, max: number) => Math.max(-max, Math.min(max, v));
@@ -33,6 +34,13 @@ function corner() {
  * next fixed tick instead of advancing a second independent chassis.
  */
 export class SportDrive {
+  private chassis = VEHICLE_SPECS.sedan;
+  private lastMode?: DriveMode;
+  constructor(
+    public mode: DriveMode = 'classic',
+    readonly sportKit = true,
+  ) {}
+
   private readonly layout = { mass: 1260, wheelbase: 2.6, track: 1.71, cgHeight: 0.39, frontBias: 0.5 };
   readonly wheels = { fl: corner(), fr: corner(), rl: corner(), rr: corner() };
   private readonly controls = { throttle: 0, steer: 0, handbrake: false, boost: false };
@@ -97,13 +105,27 @@ export class SportDrive {
   }
 
   readonly step: typeof stepCurbsideCar = (s, c, dt, tyres, ground, handling) => {
-    if (!sportCars.has(s.archetype)) {
+    const classic = this.mode === 'classic';
+    const sport = this.sportKit && sportCars.has(s.archetype);
+    if (classic && !sport) {
       if (this.active) this.reset();
       return stepCurbsideCar(s, c, dt, tyres, ground, handling);
     }
     if (dt <= 0) return 0;
-    if (!this.active || s.archetype !== this.lastArch || Math.hypot(this.lastX - s.x, this.lastZ - s.z) > 5) {
-      this.layout.mass = 1400 * VEHICLE_SPECS[s.archetype].mass;
+    if (
+      !this.active ||
+      this.mode !== this.lastMode ||
+      s.archetype !== this.lastArch ||
+      Math.hypot(this.lastX - s.x, this.lastZ - s.z) > 5
+    ) {
+      this.chassis = chassisFor(s.archetype, this.mode);
+      this.lastMode = this.mode;
+      this.layout.mass = 1400 * this.chassis.mass;
+      this.layout.cgHeight = classic ? 0.39 : Math.min(0.85, 0.39 + Math.max(0, this.chassis.mass - 1) * 0.2);
+      if (!sport) {
+        this.layout.wheelbase = Math.max(1.35, (s.body?.reach ?? 2.2) * 1.2);
+        this.layout.track = Math.max(0.9, (s.body?.halfWidth ?? 1) * 1.7);
+      }
       // A relocation resets spring velocity, not the shape of this car.
       this.resetMotion();
       this.active = true;
@@ -118,20 +140,34 @@ export class SportDrive {
     // A lightly loaded inside tyre cannot use the extra grip of the outside tyre.
     const imbalance = (Math.abs(load.fl - load.fr) + Math.abs(load.rl - load.rr)) / weight;
     const front = (load.fl + load.fr) / weight;
-    this.damage = Math.max(0, Math.min(1, 1 - s.damage.health / s.damage.maxHealth));
-    this.grip = (ground?.grip ?? 1) * (1.11 - 0.19 * imbalance - 0.12 * this.damage);
+    this.damage = sport ? Math.max(0, Math.min(1, 1 - s.damage.health / s.damage.maxHealth)) : 0;
+    this.grip = (ground?.grip ?? 1) * ((sport ? 1.11 : 1) - (classic ? 0.19 : 0.1) * imbalance - 0.12 * this.damage);
     // Brake dive loads the steering axle. A hard launch unloads it. Keep
     // reverse and service braking available even with a damaged engine.
-    const target = clamp(c.steer * (1.07 + 0.38 * (front - 0.5)), 1);
-    this.steer += (target - this.steer) * (1 - Math.exp(-24 * dt));
+    const target = classic
+      ? clamp(c.steer * (1.07 + 0.38 * (front - 0.5)), 1)
+      : roadSteer(
+          this.chassis,
+          this.mode,
+          c.steer,
+          speed,
+          vx * cs - vz * sn,
+          this.grip * (handling?.grip ?? 1),
+          tyres?.flat ?? 0,
+          s.slide,
+          c.handbrake,
+          front,
+        );
+    // Let go or change direction immediately. The chassis already damps yaw.
+    this.steer = classic ? this.steer + (target - this.steer) * (1 - Math.exp(-24 * dt)) : target;
     const power = c.throttle > 0 && speed >= -0.5 ? 1 - this.damage * 0.39 : 1;
     this.controls.throttle = c.throttle * power;
     this.controls.steer = this.steer;
     this.controls.boost = !!c.boost;
     this.controls.handbrake = c.handbrake;
     this.surface.grip = this.grip;
-    this.surface.top = (ground?.top ?? 1) * (1.055 - 0.3 * this.damage);
-    const landed = stepCurbsideCar(s, this.controls, dt, tyres, this.surface, handling);
+    this.surface.top = (ground?.top ?? 1) * (sport ? 1.055 - 0.3 * this.damage : 1);
+    const landed = stepCurbsideCar(s, this.controls, dt, tyres, this.surface, handling, this.chassis);
     this.airborne = s.airborne;
     this.lastX = s.x;
     this.lastZ = s.z;
@@ -170,7 +206,7 @@ export class SportDrive {
       d = rl.strut.value,
       e = rr.strut.value;
     this.pitch = (a + b - d - e) / (2 * this.layout.wheelbase);
-    this.roll = (b + e - a - d) / (2 * this.layout.track);
+    this.roll = isBike(s.archetype) ? 0 : (b + e - a - d) / (2 * this.layout.track);
     // Jump height comes from the vehicle integrator. Extension in flight
     // lowers the wheels, it must not also raise the chassis above its arc.
     this.heave = this.airborne ? 0 : -(a + b + d + e) / 4;

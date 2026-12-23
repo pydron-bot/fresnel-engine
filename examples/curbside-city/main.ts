@@ -173,6 +173,13 @@ keepVersionedDownloads();
 
 scope.open();
 // Not a top-level await: the module's async frame would keep the first session (its result) for good.
-void bootCurbside(hostFor(false)).then((s) => {
-  session = s;
-});
+if (new URLSearchParams(location.search).get('course') === 'driving') {
+  void import('./practice').then(m => m.practice()).catch(error => {
+    console.error(error);
+    document.body.textContent = 'The course could not load. Go back to return to Curbside.';
+  });
+} else {
+  void bootCurbside(hostFor(false)).then((s) => {
+    session = s;
+  });
+}

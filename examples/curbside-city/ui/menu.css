@@ -994,3 +994,17 @@ kbd.pad.b {
   .ui-settings-sheet .ui-setting-row { min-height: 46px; font-size: 13px; }
   .ui-settings-sheet .ui-settings-section button { padding-inline: 9px; }
 }
+
+.ui-settings-sheet [data-section='driving'] h3 {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='M3 19a10 10 0 1 1 18 0H3ZM12 15l5-7M4 13h2m1-6 1 2m4-4v2'/%3E%3C/svg%3E");
+}
+.ui-settings-sheet [data-setting='driving'] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding-block: 10px;
+}
+.ui-settings-sheet [data-setting='driving'] .ui-choice-group {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
