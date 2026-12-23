@@ -1,5 +1,13 @@
 # Curbside
 
+## [0.99.25] - 2026-12-23 — Words in the street
+
+Drivers get out after a real crash and have it out: words, sometimes blows, until the police or a tow truck turn up. Hit somebody yourself and they may want a word with you. Road rage ends in an argument or a chase, and on bends the cars pull onto the verge so everyone else gets by.
+
+On foot there are street fights, officers on the beat, shoplifters with a guard behind them, pickpockets, people stopping to chat and people crossing where they shouldn't. Road crews cone off a lane by day (the cones fly if you hit them) and couriers double-park to run parcels in.
+
+Northridge gets a snowplough when it snows, hunters in the woods by day, campers round their fires and hands at the mill. Low Key has anglers and beachgoers, Port Sterling dockers and anglers, Test Lake both by the water, and the City's food carts have vendors and a queue.
+
 ## [0.99.24] - 2026-12-23 — Lights on the water
 
 Port Sterling now has cool maritime twilight, amber work lights, stencilled loading bays, fenders and mooring posts. Choose Freight yard for an eight-second opening view, or drive immediately to take control. Phones now skip traffic models outside the camera view across all maps, leaving simulation and wheel motion unchanged.
