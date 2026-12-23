@@ -9,12 +9,14 @@ import { CURBSIDE_CITY_TRAFFIC, CURBSIDE_COUNTRY_TRAFFIC, CURBSIDE_PORT_TRAFFIC,
 const DT = 1 / 30;
 
 /** Two minutes of a map's traffic about nine of its junctions: the share of car time spent stood over 20 s, and mean speed. */
-function jams(name: string, cars: number, metresPerCar: number): { stuck: number; speed: number } {
+async function jams(name: string, cars: number, metresPerCar: number): Promise<{ stuck: number; speed: number }> {
   const map = JSON.parse(readFileSync(`examples/public/assets/curbside/maps/${name}.json`, 'utf8'));
   const graph = RoadGraph.fromNetwork(map.roads.nodes, map.roads.edges);
   const junctions = graph.nodes.filter((n) => !n.shape && (graph.outgoing.get(n.id)?.length ?? 0) >= 3);
   let time = 0, stuck = 0, speed = 0;
   for (let k = 0; k < 9; k++) {
+    // Let the test runner hear from us: a minute without a word and it gives this file up.
+    await new Promise((done) => setTimeout(done, 0));
     const at = junctions[Math.floor(((k + 0.5) / 9) * junctions.length)];
     const traffic = new TrafficSystem(new THREE.Scene(), graph, cars, () => 0, {
       seed: 11 + k,
@@ -52,8 +54,8 @@ function jams(name: string, cars: number, metresPerCar: number): { stuck: number
 
 // Before 0.99.21 cars on Northridge stood over 20 s for some 40 % of the time, moving at about 1 m/s on average.
 describe('traffic keeps moving', () => {
-  it.each([['northridge', 96, 50], ['lowkey', 96, 50], ['sterling', 96, 50], ['city', 48, 0]] as const)('%s', (name, cars, metresPerCar) => {
-    const { stuck, speed } = jams(name, cars, metresPerCar);
+  it.each([['northridge', 96, 50], ['lowkey', 96, 50], ['sterling', 96, 50], ['city', 48, 0]] as const)('%s', async (name, cars, metresPerCar) => {
+    const { stuck, speed } = await jams(name, cars, metresPerCar);
     if (process.env.JAM_LOG) console.log('##', name, stuck.toFixed(3), speed.toFixed(2));
     expect(stuck).toBeLessThan(0.14);
     expect(speed).toBeGreaterThan(3.2);
