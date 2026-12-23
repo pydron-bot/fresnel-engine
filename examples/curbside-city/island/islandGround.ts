@@ -199,6 +199,13 @@ export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: str
       });
       return c;
     }
+    if (map.id === 'sterling') {
+      const wear = ubNoise(w.mul(0.21)).toVar();
+      const verge = smoothstep(104, 122, abs(w.y).add(wear.mul(9)));
+      const grit = ubNoise(w.mul(7.2)).sub(0.5).mul(float(1).sub(smoothstep(0.07, 0.25, wpx)));
+      const ballast = mix(srgb(0.38, 0.39, 0.4), srgb(0.52, 0.5, 0.45), wear).mul(grit.mul(0.32).add(1));
+      return mix(ballast, islandGrass(w, sand), verge);
+    }
     return islandGrass(w, sand);
   });
 
@@ -320,6 +327,14 @@ export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: str
       glow.addAssign(float(1).sub(seaK).mul(sheen).mul(skyTint.mul(0.05).mul(day).add(vec3(1, 0.95, 0.85).mul(ubGlint(vec3(w.x, 0, w.y), vec3(0, 1, 0), 60)).mul(0.5))));
       out.assign(mix(c, sea, seaK));
     });
+    if (map.id === 'sterling') {
+      // Keep the working channel deep grey-green, including the wake at the waterline.
+      out.mulAssign(mix(vec3(1), vec3(.57,.65,.74), water));
+      If(worldLight.mist.greaterThan(.01), () => {
+        const drift = ubMist(w, float(0), .74).mul(float(1).sub(smoothstep(10, 42, fd.x)));
+        out.assign(mix(out, ubMistColour(), drift.mul(.55)));
+      });
+    }
     out.mulAssign(mix(ubCloudShade(w), 1, water.mul(0.5)));
     return vec4(out, 1);
   });

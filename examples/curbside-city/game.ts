@@ -146,6 +146,8 @@ import { StreetFronts } from './facades';
 import { finishBuildings, worldSkylight } from '../../src/kits/urban/index';
 import { loadFleet, weatherPlayerCar } from './coachwork';
 import { groundMud } from './vehicleWeathering';
+import { StreetClouds } from './coastalSky';
+import { islandEnv } from './island/ubTsl';
 import { CanopyWind } from '../../src/experimental/canopyWind';
 import { boulevardPlants, upgradeCanopy } from './canopy';
 import { CurbsideFracture } from './fracture';
@@ -530,7 +532,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // Keep the title screen, route selection, camera and handling independent of the art pack.
   const useCoachwork = urlParams.get('detail') !== '0';
   const windMode = urlParams.get('breeze');
-  const canopyWind = detail && windMode !== 'off' ? new CanopyWind() : null;
+  const canopyWind = windMode !== 'off' ? new CanopyWind() : null;
   const skipFrontDoor =
     detail || !!escapeStart ||
     !!stormMode ||
@@ -549,6 +551,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const baseMap = custom?.id ?? mapParam;
   const currentMapId = (Object.hasOwn(CURBSIDE_MAPS, baseMap) ? baseMap : 'city') as CurbsideMapId;
   const currentMapMeta = CURBSIDE_MAPS[currentMapId];
+  const clouds = new StreetClouds(currentMapId);
   let cityData: CityMapFile;
   if (custom) {
     cityData = custom as unknown as CityMapFile;
@@ -8473,7 +8476,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       const windX = localStorm?.sample.windX ?? (windMode === 'gust' && canopyWind
         ? 8 + 5 * Math.sin(simTime * 0.68) : isOverheadNow ? 3.5 : 2.2) + (storm?.here.windX ?? 0);
       const windZ = (localStorm?.sample.windZ ?? (isOverheadNow ? 2 : 0.8)) + (storm?.here.windZ ?? 0);
-      canopyWind?.update(simTime, windX, windZ);
+      const still = settings.reduceMotion || windMode === 'off';
+      canopyWind?.update(simTime, still ? 0 : windX, still ? 0 : windZ);
+      clouds.update(still ? 0 : stormDt, sky.hour, Math.max(weather.rainIntensity, storm?.here.cloud ?? 0), windX, windZ);
+      islandEnv.cloudShape.value.copy(clouds.shape);
+      islandEnv.cloudPlane.value.copy(clouds.plane);
       const dropDt = localStorm ? stormDt : dt;
       if (isOverheadNow) weather.update(dropDt, camera.position, windX, windZ, { ground: carFxView, night: sky.night, heightPx: pipeline.renderer.domElement.height, fovDeg: camera.fov });
       else weather.update(dropDt, camera.position, windX, windZ, { night: sky.night });
@@ -8693,6 +8700,14 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           fog.color.multiplyScalar(1 - 0.22 * Math.max(rain, cloud * 0.8));
           stormSky.cloud = cloud;
           stormSky.flash = settings.reduceMotion ? 0 : storm.flash;
+        }
+        if (currentMapId === 'sterling') {
+          // Cold air over the channel warms up where the sun drops behind the freight yards.
+          const amber = Math.max(0, 1 - Math.abs(sky.hour - 18.3) / 1.5);
+          fog.color.r *= .72 + .38 * amber;
+          fog.color.g *= 1.04;
+          fog.color.b *= 1.16 - .27 * amber;
+          fog.near *= .87 - .32 * sky.mist;
         }
         islandSky.update(camera, fog, ks.lightDir, pipeline.tier, stormSky);
         nightCity?.update(camera, pipeline.tier, isOverheadNow);

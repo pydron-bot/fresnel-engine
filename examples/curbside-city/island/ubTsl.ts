@@ -20,6 +20,8 @@ export type N = any;
 
 /** The world uniforms the island shaders read beyond `worldLight` (`uSunDir`, `uWetness`, `uRain`, `uSnow`). */
 export const islandEnv = {
+  cloudShape: uniform(new THREE.Vector4(.54, 1.15, 1.35, .76)),
+  cloudPlane: uniform(new THREE.Vector4(0, 0, 135, .015)),
   sunDir: uniform(new THREE.Vector3(0.45, 0.78, 0.42).normalize()),
   wetness: uniform(0),
   rain: uniform(0),
@@ -152,14 +154,19 @@ function flyerShadow(xz: N): N {
   return select(f.w.greaterThan(0.5), m, float(0));
 }
 
+// The dome and daytime shadows sample the same moving sheet in world metres.
+export function cloudColumn(xz: N, direction: N): N {
+  const plane = islandEnv.cloudPlane;
+  const ray = direction.xz.div(max(.12, direction.y));
+  return ubFbm(xz.add(ray.mul(plane.z)).add(plane.xy).mul(plane.w));
+}
+
 /** `ubCloudShade`: drifting cloud shadows by day, and a flyover's, a multiplier for a surface's base colour. */
 export function ubCloudShade(xz: N): N {
   const day = float(1).sub(worldLight.night);
-  const t = worldLight.time;
-  const p = xz.add(t.mul(vec2(3.6, 1.3))).mul(0.026);
-  const cover = float(0.6 + 0.2 * 0).add(sin(t.mul(0.013)).mul(0.05));
-  const c = smoothstep(cover, cover.add(0.08), ubFbm(p));
-  const shade = float(1).sub(float(0.28).mul(c).mul(day).mul(float(1).sub(islandEnv.wetness.mul(0.8))));
+  const cover = islandEnv.cloudShape.x;
+  const c = smoothstep(cover, cover.add(0.135), cloudColumn(xz, islandEnv.sunDir));
+  const shade = float(1).sub(float(0.30).mul(c).mul(day).mul(float(1).sub(islandEnv.wetness.mul(0.8))));
   const flyer = float(1).sub(float(0.46).mul(flyerShadow(xz)).mul(day));
   return select(day.lessThan(0.02), float(1), shade.mul(flyer));
 }

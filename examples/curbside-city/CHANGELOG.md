@@ -1,5 +1,9 @@
 # Curbside
 
+## [0.99.17] - 2026-12-23 — Weather over the wharves
+
+Cloud Lab weather profiles drive a shared sky and cloud-shadow field. Port Sterling gets dawn mist, a distant industrial skyline with warning lights, muted dockside paint and gravel verges. Trees respond to wind across the maps. Street-level walls pick up warm reflected light.
+
 ## [0.99.16] - 2026-12-23 — Roads and weathering
 
 Look for asphalt repairs, worn edges and reflective lane studs after dark. Eleven player cars now pick up dust and mud around the wheel arches. Rain washes the bodywork and starts the wipers.
