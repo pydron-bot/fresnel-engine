@@ -6820,6 +6820,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         sunDir: sky.sunDir,
         night: sky.night,
         skyZenith: sky.skyZenith,
+        still: !!settings.reduceMotion,
         rain: weather.rainIntensity,
         wetness: weather.wetness,
         snow: weather.snowCover,

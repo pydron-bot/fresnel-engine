@@ -81,13 +81,14 @@ bake('Spreader')
 for idx, color in enumerate([rust,steel,'24887b','dc8431','b4bdb5']):
     box(0,1.39,0,12,2.65,2.55,color)
     box(0,.16,0,12.1,.26,2.61,ink)
+    bake('Box'+str(idx))
     for s in [-1,1]:
         for x in range(-5,6):
             box(x,1.51,s*1.3,.13,2.34,.09,color)
         box(-3,1.87,s*1.36,2.9,.54,.04,foam if idx!=4 else steel)
         for z in [-.83,.83]:
             box(s*6.04,1.42,z,.1,2.54,.1,'adb4ae')
-    bake('Box'+str(idx))
+    bake('Ribs'+str(idx))
 
 box(0,0,0,94,5,16,rust)
 box(0,3,0,94,4.2,16.2,ink)
@@ -117,6 +118,94 @@ for s in [-1,1]:
 box(0,25,0,19,2,3,steel)
 box(0,24,0,16,.3,3,gold)
 bake('Tower')
+# Street furniture in reusable modules. The front of each shop faces +Z.
+timber = 'ae7650'
+for s in (-1,1):
+    box(2.6*s,1.3,0,.13,2.6,1.55,steel)
+box(0,1.35,-.74,5.2,2.5,.12,glass)
+box(0,2.65,0,5.8,.23,2.1,gold)
+box(0,.48,-.32,4.9,.18,.55,timber)
+box(-2.1,1.54,-.64,.74,1.1,.08,foam)
+bake('BusStop')
+
+# Waiting stevedore with reflective jacket, hard hat and boots.
+for s in (-1,1):
+    box(s*.12,.44,0,.17,.84,.22,steel)
+    box(s*.12,.08,.04,.19,.16,.32,ink)
+    spar((s*.23,1.38,0),(s*.32,.89,.1),.14,.14,rust)
+box(0,1.11,0,.46,.6,.29,rust)
+box(0,1.12,0,.475,.11,.31,foam)
+box(0,1.56,0,.27,.31,.25,'ab6b4d')
+box(0,1.74,.03,.36,.13,.37,gold)
+bake('Dockhand')
+
+# Parasol over a two-seat table.
+box(0,1.2,0,.09,2.4,.09,steel)
+box(0,.79,0,1.32,.11,.85,timber)
+for s in (-1,1):
+    box(1.1*s,.24,0,.37,.48,.41,steel)
+    box(1.1*s,.51,0,.55,.09,.55,timber)
+    for i in range(-2,3):
+        spar((0,2.74,i*.51),(1.48*s,2.25,i*.51),.52,.1,rust if i%2 else foam)
+bake('Terrace')
+
+# A shop under repair, and a reusable traffic barrier.
+for s in (-1,1):
+    for z in (-.67,.67):
+        box(4*s,3.4,z,.1,6.8,.1,steel)
+    spar((-4*s,.1,.67),(4*s,6.6,.67),.11,.11,gold)
+for y in (2.2,4.4,6.6):
+    box(0,y,0,8.4,.16,1.52,timber)
+    box(0,y+.55,.67,8,.08,.09,steel)
+bake('Scaffold')
+for s in (-1,1):
+    box(1.1*s,.5,0,.1,1,.12,steel)
+    box(1.1*s,.07,0,.32,.14,.75,ink)
+for i in range(-3,4):
+    box(i*.4,.76,0,.4,.38,.12,foam if i%2 else rust)
+bake('Barrier')
+
+# Refrigerated delivery van with an open rear, ramp and boxes.
+box(0,.5,0,5.4,.38,2.1,ink)
+box(.84,1.62,0,3.8,2.18,2.13,foam)
+box(.86,1.32,0,3.8,.26,2.16,rust)
+box(-2,1,0,1.9,.83,2.03,steel)
+box(-1.87,1.8,0,1.6,.82,1.97,glass)
+box(-1.87,2.26,0,1.65,.12,2.09,steel)
+box(2.75,1.62,0,.04,1.88,1.86,ink)
+for s in (-1,1):
+    box(3.2,1.62,s*.98,.95,2,.08,foam)
+    for x in (-1.92,1.92):
+        box(x,.42,s*.98,.81,.82,.3,ink)
+        box(x,.42,s*1.14,.49,.48,.04,foam)
+spar((2.74,.65,0),(5.3,.04,0),.09,1.4,timber)
+for x,y in [(5.65,.35),(5.65,1.05)]:
+    box(x,y,0,.7,.7,.7,timber)
+    box(x,y,0,.16,.71,.71,gold)
+bake('Delivery')
+
+# Gravity roller and a strapped parcel at the unloading bay.
+box(0,0,0,.63,.63,.63,timber)
+box(0,0,0,.12,.64,.64,gold)
+bake('Parcel')
+
+# Compact municipal sweeper with two powered brooms.
+box(0,.75,0,2.7,.78,1.49,gold)
+box(-.72,1.6,0,1.13,1.04,1.46,glass)
+box(-.72,2.15,0,1.35,.14,1.58,ink)
+box(-.72,2.31,0,.42,.2,.31,gold)
+box(.66,1.42,0,1.38,.84,1.43,steel)
+for s in (-1,1):
+    for x in (-.89,.89):
+        box(x,.32,s*.68,.6,.64,.28,ink)
+    box(-1.36,.41,s*.66,1,.11,.14,steel)
+bake('Sweeper')
+for i in range(5):
+    a = i*pi/5
+    spar((-.39*cos(a),0,-.39*sin(a)),(.39*cos(a),0,.39*sin(a)),.17,.21,ink if i else gold)
+box(0,.17,0,.26,.27,.26,steel)
+bake('Broom')
+
 bpy.ops.export_scene.gltf(filepath=str(target), export_format='GLB', export_yup=True,
     export_materials='NONE', export_normals=True, export_vertex_color='ACTIVE',
     export_active_vertex_color_when_no_material=True)

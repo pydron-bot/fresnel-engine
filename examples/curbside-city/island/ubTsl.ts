@@ -157,7 +157,7 @@ function flyerShadow(xz: N): N {
 // The dome and daytime shadows sample the same moving sheet in world metres.
 export function cloudColumn(xz: N, direction: N): N {
   const plane = islandEnv.cloudPlane;
-  const ray = direction.xz.div(max(.12, direction.y));
+  const ray = direction.xz.div(max(0, direction.y).mul(0.93).add(0.07));
   return ubFbm(xz.add(ray.mul(plane.z)).add(plane.xy).mul(plane.w));
 }
 

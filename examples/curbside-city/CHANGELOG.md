@@ -1,5 +1,9 @@
 # Curbside
 
+## [0.99.18] - 2026-12-23 — Shift change
+
+Look for the morning ferry queue, café terraces, the NET WORKS renovation, sweeper brushes and unloading vans. Flags and shop cables move with the wind. Container ribbing and locks drop away at a distance while the painted shells stay in view.
+
 ## [0.99.17] - 2026-12-23 — Weather over the wharves
 
 Cloud Lab weather profiles drive a shared sky and cloud-shadow field. Port Sterling gets dawn mist, a distant industrial skyline with warning lights, muted dockside paint and gravel verges. Trees respond to wind across the maps. Street-level walls pick up warm reflected light.

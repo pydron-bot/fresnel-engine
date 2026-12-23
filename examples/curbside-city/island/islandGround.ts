@@ -201,7 +201,7 @@ export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: str
     }
     if (map.id === 'sterling') {
       const wear = ubNoise(w.mul(0.21)).toVar();
-      const verge = smoothstep(104, 122, abs(w.y).add(wear.mul(9)));
+      const verge = smoothstep(124, 143, abs(w.y).add(wear.mul(9)));
       const grit = ubNoise(w.mul(7.2)).sub(0.5).mul(float(1).sub(smoothstep(0.07, 0.25, wpx)));
       const ballast = mix(srgb(0.38, 0.39, 0.4), srgb(0.52, 0.5, 0.45), wear).mul(grit.mul(0.32).add(1));
       return mix(ballast, islandGrass(w, sand), verge);

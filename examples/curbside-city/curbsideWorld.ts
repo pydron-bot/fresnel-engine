@@ -171,7 +171,7 @@ export function enhanceCurbsideVisualParity(
     simTime: number,
     px: number,
     pz: number,
-    env?: { sunDir: THREE.Vector3; night: number; skyZenith?: THREE.Color; rain?: number; wetness?: number; snow?: number },
+    env?: { sunDir: THREE.Vector3; night: number; skyZenith?: THREE.Color; rain?: number; wetness?: number; snow?: number; still?: boolean },
   ) => void;
   /** Phase 6: is (x, z) on the island's sea or a lake (null: a map whose ground has none of its own)? */
   waterAt: ((x: number, z: number, y?: number) => boolean) | null;
@@ -645,7 +645,7 @@ export function enhanceCurbsideVisualParity(
     simTime: number,
     px: number,
     pz: number,
-    env?: { sunDir: THREE.Vector3; night: number; skyZenith?: THREE.Color; rain?: number; wetness?: number; snow?: number },
+    env?: { sunDir: THREE.Vector3; night: number; skyZenith?: THREE.Color; rain?: number; wetness?: number; snow?: number; still?: boolean },
   ) => {
     if (env) {
       islandLook.update({ sunDir: env.sunDir, rain: env.rain, wetness: env.wetness, snow: env.snow, x: px, z: pz, time: simTime });
@@ -653,7 +653,7 @@ export function enhanceCurbsideVisualParity(
       lakeWater?.update(simTime, env.sunDir, env.night, env.skyZenith, env.rain ?? 0);
       lowKeyFid?.update(simTime, env.night);
       landmarks?.update(px, pz, env.night);
-      harbor?.update(simTime, env.night);
+      harbor?.update(env.still ? 0 : simTime, env.night, px, pz);
       if (env.snow !== undefined) mtnRelief?.setSnow(env.snow);
     }
     uAwnTime.value = simTime;
