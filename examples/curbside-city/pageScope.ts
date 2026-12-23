@@ -93,7 +93,8 @@ export class PageScope {
     if (raf) {
       win.requestAnimationFrame = (fn) => {
         const next = self.nextPage;
-        return raf(next ? (t) => void next.run(() => fn(t)) : fn);
+        if (next) return raf((t) => void next.run(() => fn(t)));
+        return raf(self.away ? (t) => self.outside(() => fn(t)) : fn);
       };
     }
     this.page = {
@@ -140,6 +141,11 @@ export class PageScope {
   /** The next session's page while it gets ready, and the last one that did (its stand-in intervals). */
   private behind: StandbyPage | null = null;
   private stoodIn: StandbyPage | null = null;
+
+  /** The number of the session whose code runs now: the one on screen, or the one getting ready. */
+  get session(): number {
+    return this.nextPage?.id ?? this.stoodIn?.id ?? 0;
+  }
 
   /** The next session's page if its code is what runs now. */
   private get nextPage(): StandbyPage | null {

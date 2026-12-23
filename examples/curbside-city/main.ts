@@ -24,7 +24,7 @@ import { weatherPixelRatioCaps } from './roadmapWeather';
 import { PageScope } from './pageScope';
 import { StandbyPage } from './standbyPage';
 import { BootTimer } from './bootTimings';
-import { endMapAssets, keepVersionedDownloads } from './pageAssets';
+import { endMapAssets, keepVersionedDownloads, separateLoads } from './pageAssets';
 import { CurbsideAudioController } from './radioAudio';
 import type { Gate } from './crossingRuntime';
 import { HeldInput } from './travel/heldInput';
@@ -45,6 +45,7 @@ bindTapListeners();
 const held = new HeldInput();
 // The GLBs and map JSON every map asks for, kept by the page (`pageAssets.ts`): before any session wraps `fetch`.
 keepVersionedDownloads();
+separateLoads(THREE.DefaultLoadingManager, () => scope.session);
 /** The page's markup as index.html wrote it, before any session touched it: each next map starts from a copy. */
 const pristine = [...document.body.childNodes].filter((n) => !(n instanceof HTMLScriptElement) && (n as Element).id !== MIST_ID).map((n) => n.cloneNode(true));
 const attrsOf = (el: Element): [string, string][] => [...el.attributes].map((a) => [a.name, a.value]);
@@ -288,7 +289,10 @@ async function bootHere(map: string, from: GamePipeline | null, timer?: BootTime
     whenLive: (fn) => fn(),
     async pipeline(scene, camera, opts) {
       if (from) {
-        pipeline = from.fork(scene, camera, { bloomStrength: opts.bloomStrength, bloomThreshold: opts.bloomThreshold, toneMapNode: opts.toneMapNode, onFatal: opts.onFatal, onLost: opts.onLost });
+        // (Let go of after: the session keeps this function, and would keep every world before it.)
+        const last = from;
+        from = null;
+        pipeline = last.fork(scene, camera, { bloomStrength: opts.bloomStrength, bloomThreshold: opts.bloomThreshold, toneMapNode: opts.toneMapNode, onFatal: opts.onFatal, onLost: opts.onLost });
         pipeline.activate();
       } else {
         // Made outside the session's records: its device, its canvas and what listens on them stay.
@@ -331,6 +335,8 @@ function createPipeline(scene: THREE.Scene, camera: THREE.PerspectiveCamera, blo
     return replace(to, 'switch');
   },
   crossings,
+  /** Let the next place go, as when they turn round for good. */
+  letGo,
   get switching() {
     return switching;
   },

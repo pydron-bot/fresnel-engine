@@ -27,7 +27,11 @@ export interface PageFunctions {
   requestAnimationFrame(fn: FrameRequestCallback): number;
 }
 
+let made = 0;
+
 export class StandbyPage {
+  /** Its number among the page's sessions (the first, which had no wait, is 0). */
+  readonly id = ++made;
   /** The session's own `<html>` and `<body>`, out of the document until {@link goLive}. */
   readonly html: HTMLElement;
   readonly body: HTMLElement;

@@ -49,6 +49,9 @@ export class NextPlace {
     page.onEnter = () => this.pacer.begin();
     page.onLeave = () => this.pacer.pause();
     const timer = (this.timer = new BootTimer(map, 'ahead'));
+    // Let go of once it is forked: the session keeps this host, and with the last place's pipeline would keep that
+    // place, whose host kept the one before it, and so on for every place they have been to.
+    let source: GamePipeline | null = from;
     const host: CurbsideHost = {
       ...services,
       radio: this.whileLive(services.radio),
@@ -62,7 +65,8 @@ export class NextPlace {
       pace: () => this.pacer.next(),
       whenLive: (fn) => (this.live ? fn() : void this.atLive.push(fn)),
       pipeline: (scene, camera, opts) => {
-        const p = from.fork(scene, camera, { bloomStrength: opts.bloomStrength, bloomThreshold: opts.bloomThreshold, toneMapNode: opts.toneMapNode, onFatal: opts.onFatal, onLost: opts.onLost });
+        const p = source!.fork(scene, camera, { bloomStrength: opts.bloomStrength, bloomThreshold: opts.bloomThreshold, toneMapNode: opts.toneMapNode, onFatal: opts.onFatal, onLost: opts.onLost });
+        source = null;
         this.pipeline = p;
         page.world = () => p.enterWorld();
         return Promise.resolve(p);

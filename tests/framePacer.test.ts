@@ -80,6 +80,18 @@ describe('FramePacer: work between the frames of a running game', () => {
     expect(p.share).toBe(0.2);
   });
 
+  it('gives each of two that wait at the same time a step of its own', async () => {
+    const d = display();
+    const p = d.pacer();
+    const got: string[] = [];
+    void p.next().then(() => got.push('one'));
+    void p.next().then(() => got.push('two'));
+    await d.frame();
+    expect(got).toEqual(['one']);
+    await d.frame();
+    expect(got).toEqual(['one', 'two']);
+  });
+
   it('gives the work up where it stands once stopped', async () => {
     const d = display();
     const p = d.pacer();

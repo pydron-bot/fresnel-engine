@@ -3,7 +3,7 @@
  * Drives Curbside's roads from place to place and says what the player would have seen (run after `npm run build:demo`).
  *
  *   node scripts/travel-probe.mjs [--route=city,lowkey,city] [--backend=webgpu|webgl] [--tier=phone] [--shots=DIR]
- *     [--json=FILE] [--query='view=chase&…'] [--trace=FILE] [--profile=FILE] [--menu] [--old] [--laps=N] [--dir=dist-demo] [--page=/curbside-city/index.html]
+ *     [--json=FILE] [--query='view=chase&…'] [--trace=FILE] [--profile=FILE] [--menu] [--old] [--laps=N] [--heap=DIR] [--turnback=0.2,0.6] [--dir=dist-demo] [--page=/curbside-city/index.html]
  *     [--url=http://host:port/curbside-city/index.html]
  *
  * For each leg of the route (default: every road, both ways) it drives the player's car out of town along the link,
@@ -18,7 +18,9 @@
  *
  * and fails when a leg didn't arrive, went by the solid mist, lost the speed, the key held, the car, the wanted level
  * or the hour, or when a pipeline was compiled in play. `--laps=N` goes round the route N times and compares what
- * the page and the GPU hold after each lap. `--menu` travels by the menu instead, `--old` by the one-after-the-other
+ * the page and the GPU hold after each lap (`--heap=DIR`: with a heap snapshot after the first and the last).
+ * `--turnback=0.2,0.6`: before each leg the next place is let go once it is that far along, each time, and must still
+ * get ready afterwards. `--menu` travels by the menu instead, `--old` by the one-after-the-other
  * switch (what every crossing was before), for comparison.
  *
  * Headless Chromium draws in software (SwiftShader): the figures say whether it holds together and how the work is
@@ -154,14 +156,27 @@ const state = (page) => page.evaluate(() => {
   const mem = d.pipeline.renderer.info.memory;
   return {
     map: window.curbsidePage.map, x: v.x, z: v.z, speed: Math.hypot(v.vx, v.vz), heading: v.heading, car: v.archetype, health: Math.round(d.carHealth),
-    stars: d.wantedDirector.stars, hour: d.clock.hour, throttle: d.controls.throttle ?? null,
+    onFoot: d.onFoot, ended: d.ended, stars: d.wantedDirector.stars, hour: d.clock.hour, throttle: d.controls.throttle ?? null,
     police: d.policeForce.slots.filter((s) => s.inDuty).length, traffic: d.traffic.agents.filter((a) => !a.away && Math.hypot(a.x - v.x, a.z - v.z) < 170).length,
     inPlay: d.pipeline.perf.warm ? d.pipeline.perf.sinceWarm().pipelines : null,
     compiled: d.pipeline.perf.compileLog.filter((c) => c.kind === 'render' && !c.async).slice(-3).map((c) => c.label),
-    gpu: { geometries: mem.geometries, textures: mem.textures, mb: Math.round((mem.total ?? 0) / 1048576), pipelines: d.pipeline.renderer._pipelines?.caches?.size ?? null },
+    gpu: { geometries: mem.geometries, textures: mem.textures, mb: Math.round((mem.total ?? 0) / 1048576), kinds: Object.fromEntries(Object.entries(mem).filter(([k, v]) => k !== 'total' && v).map(([k, v]) => [k, k.endsWith('Size') ? +(v / 1048576).toFixed(1) : v])), pipelines: d.pipeline.renderer._pipelines?.caches?.size ?? null },
     nodes: document.getElementsByTagName('*').length,
   };
 });
+/** Runs in the page: how much of the road in is left before the car, m (Infinity: not on one). */
+const roadLeft = () => {
+  const d = window.curbsideDemo;
+  let left = Infinity;
+  let off = 12;
+  for (const r of d.crossing.roads) {
+    for (let k = 0; k < r.xs.length; k++) {
+      const o = Math.hypot(r.xs[k] - d.playerPhys.x, r.zs[k] - d.playerPhys.z);
+      if (o < off) [off, left] = [o, r.ds[r.ds.length - 1] - r.ds[k]];
+    }
+  }
+  return left;
+};
 const median = (a) => (a.length ? a.sort((x, y) => x - y)[a.length >> 1] : NaN);
 
 const browser = await launchGpuBrowser(backend === 'webgpu' ? 'vulkan' : 'swiftshader');
@@ -205,6 +220,15 @@ try {
     console.log(`  ${b.map} (${b.how}): ${JSON.stringify(b.notes)}`);
     for (const [step, ms, beside] of b.steps) if (ms > 30) console.log(`    ${beside ? '|' : ' '} ${step.padEnd(40)} ${ms} ms`);
   };
+  const snapshot = async (file) => {
+    const parts = [];
+    const take = ({ chunk }) => parts.push(chunk);
+    cdp.on('HeapProfiler.addHeapSnapshotChunk', take);
+    await cdp.send('HeapProfiler.takeHeapSnapshot', { reportProgress: false });
+    cdp.off('HeapProfiler.addHeapSnapshotChunk', take);
+    mkdirSync(args.heap, { recursive: true });
+    writeFileSync(`${args.heap}/${file}.heapsnapshot`, parts.join(''));
+  };
   let onRoute = 0;
   for (let lap = 0; lap < laps; lap++) {
     for (const to of route.slice(1)) {
@@ -219,6 +243,14 @@ try {
         await snap(`${from}-${to}-way`);
         was = null;
       } else {
+        const onFoot = await page.evaluate(() => window.curbsideDemo.onFoot);
+        if (onFoot) problems.push(`${leg}: set out on foot`);
+        for (const far of args.turnback ? args.turnback.split(',').map(Number) : []) {
+          await page.evaluate(driveTo, { to, from: 200 });
+          await page.waitForFunction(([m, p]) => window.curbsidePage.next?.map === m && window.curbsidePage.next.progress >= p, [to, far], { timeout: TIMEOUT, polling: 100 });
+          const at = await page.evaluate(() => [window.curbsidePage.next.progress, window.curbsidePage.letGo()][0]);
+          say(`${leg}: turned back at ${at.toFixed(2)}`);
+        }
         if (!(await page.evaluate(driveTo, { to, from: Number(args.from ?? 330) }))) {
           problems.push(`${leg}: no road there`);
           break;
@@ -232,24 +264,36 @@ try {
       let last = was;
       let boot = null;
       let ahead = null;
+      const history = [];
       for (;;) {
         await sleep(args.shots ? 900 : 300);
         const s = await page.evaluate(() => ({ map: window.curbsidePage.map, busy: window.curbsidePage.switching, next: window.curbsidePage.next })).catch(() => null);
         ahead = s?.next ?? ahead;
+        if (Date.now() - started > history.length * 15_000) history.push(s?.next ? `${s.next.map} ${s.next.state} ${s.next.progress.toFixed(2)} (${s.next.stats.steps} steps, ${Math.round(s.next.stats.totalMs)} ms)` : 'none');
         if (!boot && s?.next?.state === 'ready') printBoot((boot = await lastBoot()));
         if (s && s.map === to && !s.busy) break;
         if (!args.menu && !args.old && s?.map === from) last = await state(page);
         if (args.shots && shots++ % 6 === 5) await snap(`${from}-${to}-on-the-way`);
-        if (Date.now() - started > TIMEOUT) throw new Error(`${leg}: not there after ${TIMEOUT / 1000} s (${JSON.stringify(s)}, ${JSON.stringify(await state(page))})`);
+        if (Date.now() - started > TIMEOUT) throw new Error(`${leg}: not there after ${TIMEOUT / 1000} s (${JSON.stringify(s)}, ${JSON.stringify(await state(page))}); every 15 s: ${history.join(', ')}`);
       }
       if (args.profile) writeFileSync(args.profile, JSON.stringify((await cdp.send('Profiler.stop')).profile));
       await snap(`${from}-${to}-over`);
       await page.waitForFunction(() => window.curbsideDemo?.loop?.isRunning, null, { timeout: TIMEOUT });
       const now = await state(page);
-      await sleep(3500);
+      // On into the town, but not off the end of the road.
+      const onward = async (ms) => {
+        for (const until = Date.now() + ms; Date.now() < until && (args.menu || args.old || (await page.evaluate(roadLeft)) > 90); ) await sleep(150);
+      };
+      await onward(3500);
       await snap(`${from}-${to}-in`);
-      await sleep(args.shots ? 3500 : 1500);
+      await onward(args.shots ? 3500 : 1500);
       const later = await state(page);
+      if (!args.menu && !args.old) {
+        await page.evaluate(() => (window.__travel.drive = () => {
+          const p = window.curbsideDemo.playerPhys;
+          p.vx = p.vz = 0;
+        }));
+      }
       await snap(`${from}-${to}-later`);
       if (!args.menu && !args.old) await page.keyboard.up('KeyW');
       const { frames, crossing } = await page.evaluate((n) => ({ frames: window.__travel.frames.slice(), crossing: window.curbsidePage.crossings.slice(n)[0] ?? null }), before);
@@ -277,7 +321,9 @@ try {
       if (was) {
         if (!r.seamless) problems.push(`${leg}: went through the solid mist`);
         if (now.car !== was.car) problems.push(`${leg}: another car (${was.car}, ${now.car})`);
-        if (now.stars !== was.stars && was.stars > 0 && later.stars === 0) problems.push(`${leg}: the stars went`);
+        // (On the way they may cool down by themselves: what counts is the last frame here and the first there.)
+        if (now.stars < last.stars) problems.push(`${leg}: the stars went (${last.stars} to ${now.stars})`);
+        if (last.onFoot || now.onFoot || later.onFoot) problems.push(`${leg}: out of the car (${[last, now, later].map((s) => s.onFoot)})`);
         if (r.speedAfter < r.speedBefore * 0.6) problems.push(`${leg}: lost speed (${r.speedBefore} to ${r.speedAfter} m/s)`);
         if (later.speed < 4) problems.push(`${leg}: the held key was forgotten (${later.speed.toFixed(1)} m/s)`);
         if (Math.abs(now.hour - last.hour) > 0.5) problems.push(`${leg}: the hour jumped`);
@@ -286,11 +332,12 @@ try {
     }
     if (laps > 1) {
       // Not while the next place is on its way.
-      await page.evaluate(() => (window.__travel.drive = null, window.curbsideDemo.teleport(0, 0)));
+      await page.evaluate(() => (window.curbsideDemo.teleport(0, 0), window.curbsidePage.letGo()));
       await sleep(4000);
       const s = await state(page);
       held.push({ crossings: onRoute, heapMB: await heap(), ...s.gpu, nodes: s.nodes });
       say(`after ${onRoute} crossings:`, JSON.stringify(held.at(-1)));
+      if (args.heap && (lap === 0 || lap === laps - 1)) await snapshot(`after-${onRoute}`);
     }
   }
 } catch (e) {

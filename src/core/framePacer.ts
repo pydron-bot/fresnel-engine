@@ -54,7 +54,9 @@ export class FramePacer {
   private taken = 0;
   private since = NaN;
   private stopped = false;
-  private waiting: ((ms: number) => void) | null = null;
+  /** Who waits for a step, in turn, and whether a frame is being waited for on their behalf. */
+  private readonly waiting: ((ms: number) => void)[] = [];
+  private asking = false;
   /** Steps handed out, the last and the longest one and all of them together, ms. */
   readonly stats = { steps: 0, lastMs: 0, longestMs: 0, totalMs: 0 };
 
@@ -120,38 +122,50 @@ export class FramePacer {
     this.onStep?.(took);
   }
 
-  /** Resolves after a frame with room for work, with the ms it may take. Never resolves once {@link stop}ped. */
+  /**
+   * Resolves after a frame with room for work, with the ms it may take. Asked again before that, each gets a step of
+   * its own, in turn. Never resolves once {@link stop}ped.
+   */
   next(): Promise<number> {
     this.settle();
     return new Promise((resolve) => {
       if (this.stopped) return;
-      this.waiting = resolve;
-      const frame = (t: number): void => {
-        if (this.stopped) return;
-        if (!Number.isNaN(this.lastFrame) && t > this.lastFrame) {
-          const dt = t - this.lastFrame;
-          if (dt < LONGEST) this.interval += (dt - this.interval) * 0.2;
-          this.debt -= Math.min(dt, LONGEST) * this.share;
-        }
-        this.lastFrame = t;
-        // Up to one frame's worth can be saved up: a rest isn't an excuse for a long step.
-        const room = this.interval * this.share;
-        if (this.debt < -room) this.debt = -room;
-        if (this.debt > 0) return void this.requestFrame(frame);
-        this.afterFrame(() => {
-          if (this.stopped || this.waiting !== resolve) return;
-          this.waiting = null;
-          this.begin();
-          resolve(Math.max(this.minMs, Math.min(this.maxMs, room)));
-        });
-      };
-      this.requestFrame(frame);
+      this.waiting.push(resolve);
+      this.ask();
     });
   }
+
+  private ask(): void {
+    if (this.asking || !this.waiting.length) return;
+    this.asking = true;
+    this.requestFrame(this.frame);
+  }
+
+  private readonly frame = (t: number): void => {
+    if (this.stopped) return;
+    if (!Number.isNaN(this.lastFrame) && t > this.lastFrame) {
+      const dt = t - this.lastFrame;
+      if (dt < LONGEST) this.interval += (dt - this.interval) * 0.2;
+      this.debt -= Math.min(dt, LONGEST) * this.share;
+    }
+    this.lastFrame = t;
+    // Up to one frame's worth can be saved up: a rest isn't an excuse for a long step.
+    const room = this.interval * this.share;
+    if (this.debt < -room) this.debt = -room;
+    if (this.debt > 0) return void this.requestFrame(this.frame);
+    this.afterFrame(() => {
+      if (this.stopped) return;
+      this.asking = false;
+      const resolve = this.waiting.shift();
+      this.begin();
+      resolve?.(Math.max(this.minMs, Math.min(this.maxMs, room)));
+      this.ask();
+    });
+  };
 
   /** No more steps: a `next()` still waiting never resolves (the work is given up where it stands). */
   stop(): void {
     this.stopped = true;
-    this.waiting = null;
+    this.waiting.length = 0;
   }
 }

@@ -6,6 +6,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { PageScope } from '../examples/curbside-city/pageScope';
 import { StandbyPage } from '../examples/curbside-city/standbyPage';
+import { separateLoads } from '../examples/curbside-city/pageAssets';
+import { sharePipelines } from '../src/webgpu/core/sharedPipelines';
+import type * as THREE from 'three/webgpu';
 
 class Target {
   readonly on = new Map<string, Set<(e: unknown) => void>>();
@@ -182,6 +185,45 @@ describe('a page getting ready behind the one on screen', () => {
     expect(ran).toBe(0);
     expect(resumed).toBe(false);
     expect(p.win.curbsideDemo).toBe('first');
+  });
+
+  it('let go while a pipeline it asked for compiles, it doesn\'t keep the next one waiting for that pipeline', async () => {
+    let compiled!: (p: object) => void;
+    const device = {
+      createPipelineLayout: () => ({}),
+      createRenderPipeline: () => ({}),
+      createRenderPipelineAsync: () => new Promise<object>((r) => (compiled = r)),
+    };
+    sharePipelines({ backend: { device } } as unknown as THREE.WebGPURenderer);
+    const layout = (device.createPipelineLayout as (d: object) => object)({ bindGroupLayouts: [] });
+    const want = { layout, vertex: { module: {} } };
+    const ask = device.createRenderPipelineAsync as (d: object) => Promise<object>;
+    next.run(() => void ask(want));
+    scope.drop();
+    const pipeline = {};
+    let got: object | null = null;
+    const again = scope.prepare([], { html: [], body: [] }, StandbyPage.globalsOf(p.win));
+    again.run(() => void ask(want).then((x) => (got = x)));
+    compiled(pipeline);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(got).toBe(pipeline);
+    scope.drop();
+  });
+
+  it('asks for its files under its own name, so none waits on what a page let go had asked for', () => {
+    let name!: (url: string) => string;
+    separateLoads({ setURLModifier: (fn) => (name = fn) }, () => scope.session);
+    const here = name('/assets/car.glb?v=1');
+    const there = next.run(() => name('/assets/car.glb?v=1')) as string;
+    scope.drop();
+    const again = scope.prepare([], { html: [], body: [] }, StandbyPage.globalsOf(p.win));
+    const third = again.run(() => name('/assets/car.glb?v=1')) as string;
+    expect(new Set([here, there, third]).size).toBe(3);
+    // The server is asked for the same file each time.
+    for (const url of [here, there, third]) expect(new URL(url, 'http://x').search).toBe('?v=1');
+    expect(new Set([here, there, third].map((u) => u.split('#')[0])).size).toBe(1);
+    expect(name('blob:http://x/1')).toBe('blob:http://x/1');
+    scope.drop();
   });
 
   it('what the page keeps from session to session is nobody\'s to take off', () => {

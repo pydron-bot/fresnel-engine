@@ -31,6 +31,34 @@ function cacheable(url: URL, init?: RequestInit): boolean {
 }
 
 /**
+ * The page's own download, awaited and not `then`ed: the session that asked may be let go on the way, and its
+ * `then`s with it (`standbyPage.ts`); the next one to ask gets the same download.
+ */
+async function download(get: typeof fetch, input: RequestInfo | URL, init?: RequestInit): Promise<Kept | null> {
+  try {
+    const res = await get(input, init);
+    if (!res.ok) return null;
+    const headers: [string, string][] = [];
+    res.headers.forEach((v, k) => {
+      // The body is decoded: its encoding and compressed length no longer apply.
+      if (k !== 'content-encoding' && k !== 'content-length') headers.push([k, v]);
+    });
+    return { buf: await res.arrayBuffer(), status: res.status, statusText: res.statusText, headers };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Each session's loads are its own. three asks once for a file wanted twice at the same time, and tells both when it
+ * is there: one session waiting for a file that another, let go meanwhile, had asked for would wait for ever. So each
+ * session's addresses differ, by a fragment, which no server sees. `session`: whose code is running.
+ */
+export function separateLoads(manager: { setURLModifier(fn: (url: string) => string): unknown }, session: () => number): void {
+  manager.setURLModifier((url) => (/^(data|blob):/i.test(url) || url.includes('#') ? url : `${url}#${session()}`));
+}
+
+/**
  * Keep the page's versioned downloads (see above). Once for the page, before the first session (so the sessions'
  * own fetch wrappers, the loading screen's byte counter, sit on top of it).
  */
@@ -48,22 +76,11 @@ export function keepVersionedDownloads(): void {
     }
     if (typeof input !== 'string' && !(input instanceof URL) && input.method !== 'GET') return orig(input, init);
     if (!cacheable(url, init)) return orig(input, init);
+    url.hash = '';
     const key = url.href;
     let p = kept.get(key);
     if (!p) {
-      p = orig(input, init).then(
-        async (res): Promise<Kept | null> => {
-          if (!res.ok) return null;
-          const headers: [string, string][] = [];
-          res.headers.forEach((v, k) => {
-            // The body is decoded: its encoding and compressed length no longer apply.
-            if (k !== 'content-encoding' && k !== 'content-length') headers.push([k, v]);
-          });
-          return { buf: await res.arrayBuffer(), status: res.status, statusText: res.statusText, headers };
-        },
-        () => null,
-      );
-      kept.set(key, p);
+      kept.set(key, (p = download(orig, input, init)));
     }
     const k = await p;
     if (!k) {
