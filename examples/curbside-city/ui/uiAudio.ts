@@ -39,6 +39,8 @@ const ORDER: readonly UiSound[] = ['move', 'click', 'back', 'confirm', 'deny', '
 
 export class UiAudio implements FrontDoorAudio {
   private pending: UiSound | null = null;
+  /** One way out to the speakers, for as long as the page keeps the same audio context. */
+  private out: { ctx: AudioContext; node: GainNode } | null = null;
 
   constructor(
     private readonly context: () => AudioContext | null | undefined,
@@ -71,6 +73,10 @@ export class UiAudio implements FrontDoorAudio {
     const ctx = this.context();
     const volume = this.level();
     if (!ctx || ctx.state !== 'running' || volume <= 0) return;
+    if (this.out?.ctx !== ctx) {
+      this.out = { ctx, node: ctx.createGain() };
+      this.out.node.connect(ctx.destination);
+    }
     for (const n of UI_SOUNDS[sound]) {
       const t = ctx.currentTime + n.at;
       const gain = ctx.createGain();
@@ -82,7 +88,7 @@ export class UiAudio implements FrontDoorAudio {
       gain.gain.setValueAtTime(0.0001, t);
       gain.gain.exponentialRampToValueAtTime(n.level * volume, t + 0.004);
       gain.gain.exponentialRampToValueAtTime(0.0001, t + n.length);
-      osc.connect(gain).connect(ctx.destination);
+      osc.connect(gain).connect(this.out.node);
       osc.onended = () => gain.disconnect();
       osc.start(t);
       osc.stop(t + n.length + 0.01);

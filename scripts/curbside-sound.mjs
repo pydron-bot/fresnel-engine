@@ -100,8 +100,10 @@ try {
   await settings();
   await quiet();
   if (process.env.ROADMAP_SHOTS) await page.screenshot({ path: process.env.ROADMAP_SHOTS + '/settings.png' });
+  // Effects, radio and the menus' own sounds have an output each by now; the sound check brings one of its own.
+  const outputs = (await levels()).length;
   await test.tap();
-  await page.waitForFunction(() => window.levels()[2] > 0.001);
+  await page.waitForFunction((n) => window.levels()[n] > 0.001, outputs);
   console.log('Paused preview', await levels());
   const history = page.locator('[data-setting="versions"] button');
   assert.equal(await history.textContent(), 'v' + version);
