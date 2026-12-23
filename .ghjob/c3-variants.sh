@@ -1,0 +1,2 @@
+mkdir -p /tmp/scratch/ui/s4 /tmp/scratch/ui/s4l /tmp/scratch/ui/s4h; cd /tmp/scratch/ui
+cd /home/runner/work/fresnel-engine/fresnel-engine && timeout 200 node scripts/curbside-screens.mjs --shots /tmp/scratch/ui/s4l --cache /tmp/scratch/ui/vc2 --query 'text=larger&markers=safe&subtitles=large' --sizes phone,small,desk; timeout 150 node scripts/curbside-screens.mjs --shots /tmp/scratch/ui/s4h --cache /tmp/scratch/ui/vc2 --query 'hand=left&map=lowkey' --sizes phone,small --only town,hud-car,hud-foot,hud-busy,talk,hud-dialogue
