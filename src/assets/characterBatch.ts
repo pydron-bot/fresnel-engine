@@ -599,6 +599,9 @@ const IDLE_CLIPS = ['Idle', 'IdleHip', 'Idle', 'IdleFold'] as const;
 const EXTRA_TEXELS = SLOTS.length + 1 + 4;
 const START_CAPACITY = 24;
 export const CHARACTER_CULL_MARGIN = 10;
+/** A person for the frustum test, m: standing, lying or thrown about by a ragdoll, with their contact shadow. */
+export const CHARACTER_CULL_RADIUS = 3;
+const personSphere = new THREE.Sphere(new THREE.Vector3(), CHARACTER_CULL_RADIUS);
 
 export interface CharacterTemplate {
   rig: THREE.Object3D;
@@ -930,9 +933,11 @@ export class CharacterBatch {
 
   /**
    * Write every shown person's row (bones, outfit, transform) and contact shadow. `view` culls people off the map
-   * window; `eye` (the camera, world space) picks each person's LOD (see {@link lod}).
+   * window; `eye` (the camera, world space) picks each person's LOD (see {@link lod}). `frustum` (world space) also
+   * leaves out the people the camera can't see: only for a frame in which nobody casts a shadow map shadow, as theirs
+   * would go with them.
    */
-  flush(shadows?: ContactShadows, view?: CullBounds, eye?: THREE.Vector3Like): void {
+  flush(shadows?: ContactShadows, view?: CullBounds, eye?: THREE.Vector3Like, frustum?: THREE.Frustum): void {
     let live = 0;
     const shown = this.shown;
     shown.length = 0;
@@ -951,6 +956,14 @@ export class CharacterBatch {
           w[14] > view.maxZ + CHARACTER_CULL_MARGIN)
       ) {
         continue;
+      }
+      if (frustum) {
+        if (model.boundsCentre(personSphere.center) && !frustum.intersectsSphere(personSphere)) {
+          // Where they stand all the same: a shot from behind the camera still starts at the gun (`muzzleOf`).
+          model.body.updateMatrix();
+          model.instanceMatrix.multiplyMatrices(model.root.matrixWorld, model.body.matrix);
+          continue;
+        }
       }
       if (shown.length >= this.capacity && !this.grow()) {
         if (!this.warned) {
@@ -1328,6 +1341,17 @@ export class CharacterModel {
     }
     this.follow = rig;
     this.followBones = rig && this.template ? this.template.boneNames.map((n) => rig.getObjectByName(n) ?? rig) : [];
+  }
+
+  /**
+   * Where the body is, world space, 1 m up: at its feet's root, or where the rig it follows (a ragdoll thrown metres
+   * from it) lies. False while it eases from one to the other. Needs `root.matrixWorld` current.
+   */
+  boundsCentre(out: THREE.Vector3): boolean {
+    if (this.followBlend > 0) return false;
+    out.setFromMatrixPosition((this.follow ?? this.root).matrixWorld);
+    if (!this.follow) out.y += 1;
+    return true;
   }
 
   /** Following a rig (`followRig`) now. */
@@ -2030,15 +2054,16 @@ export class CharacterBodies {
 
   /**
    * Flush every character batch, held weapons, and optional extra vehicle contact shadows in one pass. `eye` (the
-   * camera's world position) drives the distance LOD.
+   * camera's world position) drives the distance LOD; `frustum`: see {@link CharacterBatch.flush}.
    */
   flushAll(
     view?: CullBounds,
     appendExtraShadows?: (shadows: ContactShadows) => void,
     eye?: THREE.Vector3Like,
+    frustum?: THREE.Frustum,
   ): void {
     this.contactShadows.begin();
-    for (const b of this.batchList) b.flush(this.contactShadows, view, eye);
+    for (const b of this.batchList) b.flush(this.contactShadows, view, eye, frustum);
     this.heldWeapons.flush(this.batchList);
     if (appendExtraShadows) appendExtraShadows(this.contactShadows);
     this.contactShadows.end();
