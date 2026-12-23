@@ -11,6 +11,7 @@ import * as THREE from 'three/webgpu';
 
 /** Per-car measurements (metres, local space). Defaults suit the standard saloon. */
 export interface WeatheringDims {
+  glassOnly?: boolean;
   halfWidth: number;
   /** Wheel centres: |x|, and z of the front (positive) and rear (negative) axles. */
   wheelX: number;
@@ -42,6 +43,9 @@ export const DEFAULT_DIMS: Readonly<WeatheringDims> = {
 };
 
 export interface WeatheringState {
+  /** Accumulated braking heat and normalized body damage, both 0..1. */
+  brakeHeat: number;
+  damage: number;
   /** 0..1 film of dust over the lower body. */
   dirt: number;
   /** 0..1 mud in the wheel arches and sills. */
@@ -50,7 +54,7 @@ export interface WeatheringState {
   glassWet: number;
   /** Wiper sweep phase (radians, 0 = parked). */
   wiper: number;
-  /** Seconds of accumulated animation, for streak drift. */
+  /** Seconds of accumulated animation. */
   time: number;
 }
 
@@ -63,13 +67,15 @@ export interface WeatheringInput {
   /** 0..1 wet ground (puddles, after rain). */
   wetness: number;
   reduceMotion: boolean;
+  braking?: number;
+  damage?: number;
   paused?: boolean;
   steer?: boolean;
   suspension?: boolean;
 }
 
 export function createWeatheringState(): WeatheringState {
-  return { dirt: 0, mud: 0, glassWet: 0, wiper: 0, time: 0 };
+  return { brakeHeat: 0, damage: 0, dirt: 0, mud: 0, glassWet: 0, wiper: 0, time: 0 };
 }
 
 /** SURFACE ids from `looseGround.ts`: 0 paved, 1 gravel, 2 dirt, 3 forest, 4 meadow, or null for no sampler. */
@@ -104,6 +110,9 @@ export function stepWeathering(s: WeatheringState, i: WeatheringInput): Weatheri
   if (dt === 0) return s;
   const moving = Math.min(1, Math.abs(i.speed) / 12);
   const rain = clamp01(i.rain);
+  s.damage = clamp01(i.damage ?? 0);
+  // Slow cooling between repeated braking events. Stationary cars cannot heat the rotors.
+  s.brakeHeat = clamp01(s.brakeHeat + dt * (clamp01(i.braking ?? 0) * moving * 0.4 - 0.064 - rain * 0.13));
   const wet = clamp01(Math.max(i.wetness, rain));
   const off = clamp01(i.offroad);
   // Mud: picked up offroad (wetter ground, more); sheds on pavement in the wet, barely when dry.
@@ -169,6 +178,7 @@ export class VehicleWeathering {
   private lastMud = -1;
   private lastWet = -1;
   private lastWiper = -1;
+  private lastDamage = -1;
 
   constructor(dims: Partial<WeatheringDims> = {}, accent = 0xe8b923) {
     this.dims = { ...DEFAULT_DIMS, ...dims };
@@ -184,6 +194,7 @@ export class VehicleWeathering {
     const idx: number[] = [];
     for (let q = 0; q < this.layout.count / 4; q++) idx.push(q * 4, q * 4 + 1, q * 4 + 2, q * 4, q * 4 + 2, q * 4 + 3);
     this.geometry.setIndex(idx);
+    this.geometry.setDrawRange(this.dims.glassOnly ? GLASS_START * 6 : 0, Infinity);
     this.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.6, 0), 4);
     this.material = new THREE.MeshBasicMaterial({
       vertexColors: true,
@@ -217,6 +228,7 @@ export class VehicleWeathering {
   /** New body dimensions (car swap): rewrites geometry in place. */
   rebuild(dims: Partial<WeatheringDims>): void {
     Object.assign(this.dims, dims);
+    this.geometry.setDrawRange(this.dims.glassOnly ? GLASS_START * 6 : 0, Infinity);
     const l = buildLayout(this.dims);
     this.layout.positions.set(l.positions);
     this.layout.colors.set(l.colors);
@@ -239,6 +251,7 @@ export class VehicleWeathering {
     this.mesh.visible = carVisible;
     if (!carVisible) return false;
     this.paint(false);
+    if (this.dims.glassOnly) return true;
     // The body is sprung independently of the sports wheels. Avoid detached rings
     // when the front wheels turn or the suspension travels.
     const rings = input.steer || input.suspension;
@@ -246,6 +259,12 @@ export class VehicleWeathering {
     const opacity = rings ? 0 : 0.24 * (1 - s.mud * 0.7);
     if (Math.abs(this.layout.colors[start * 4 + 3] - opacity) > 0.001) {
       for (let k = start; k < start + RINGS * 4; k++) this.layout.colors[k * 4 + 3] = opacity;
+      this.col.needsUpdate = true;
+    }
+    const discs = (SILLS + ARCHES + RINGS + LINES) * 4;
+    const glow = rings ? 0 : Math.max(0, s.brakeHeat - 0.24);
+    if (Math.abs(this.layout.colors[discs * 4 + 3] - glow) > 0.01) {
+      for (let k = discs; k < discs + RINGS * 4; k++) this.layout.colors[k * 4 + 3] = glow;
       this.col.needsUpdate = true;
     }
     return true;
@@ -267,9 +286,12 @@ export class VehicleWeathering {
       mud = q(s.mud),
       wet = q(s.glassWet);
     const wiperKey = Math.round(s.wiper * 40);
-    const colorsDirty = force || dirt !== this.lastDirt || mud !== this.lastMud || wet !== this.lastWet;
+    const damage = q(s.damage);
+    const colorsDirty =
+      force || damage !== this.lastDamage || dirt !== this.lastDirt || mud !== this.lastMud || wet !== this.lastWet;
     if (colorsDirty) {
-      writeColors(this.layout, this.accent, dirt, mud, wet);
+      writeColors(this.layout, this.accent, dirt, mud, wet, damage);
+      this.lastDamage = damage;
       this.col.needsUpdate = true;
       this.lastDirt = dirt;
       this.lastMud = mud;
@@ -284,11 +306,13 @@ export class VehicleWeathering {
 }
 
 // ---- Geometry layout -------------------------------------------------------------------------------------------
-// Quad groups in order: sill strips (2), arch pads (4), sidewall rings (4), panel lines (2), streaks, wipers.
+// Quad groups in order: sills, arches, sidewalls, panel lines, brake discs, cracks, streaks, wipers.
 const SILLS = 4,
   ARCHES = 4 * 8,
   RINGS = 4 * 16,
   LINES = 4;
+const GLASS_START = SILLS + ARCHES + RINGS * 2 + LINES;
+const CRACKS = 16;
 
 function quad(p: Float32Array, v: number, a: number[], b: number[], c: number[], d: number[]): void {
   p.set(a, v * 3);
@@ -298,7 +322,7 @@ function quad(p: Float32Array, v: number, a: number[], b: number[], c: number[],
 }
 
 function buildLayout(d: WeatheringDims): Layout {
-  const quads = SILLS + ARCHES + RINGS + LINES + STREAKS + WIPER_VERTS / 4;
+  const quads = GLASS_START + CRACKS + STREAKS + WIPER_VERTS / 4;
   const count = quads * 4;
   const positions = new Float32Array(count * 3);
   const colors = new Float32Array(count * 4);
@@ -354,6 +378,41 @@ function buildLayout(d: WeatheringDims): Layout {
       );
       v += 4;
     }
+  // Brake rotor band just inside the rim. Keep it behind the wheel face.
+  for (const hub of [d.frontZ, d.rearZ])
+    for (const side of [-1, 1]) {
+      const disc = (j: number, k: number) => {
+        const a = (j * Math.PI) / 8,
+          r = d.wheelRadius * k;
+        return [side * (d.wheelX + 0.092), d.wheelRadius + r * Math.sin(a), hub + r * Math.cos(a)];
+      };
+      for (let i = 0; i < 16; i++) {
+        quad(positions, v, disc(i, 0.38), disc(i + 1, 0.38), disc(i + 1, 0.55), disc(i, 0.55));
+        v += 4;
+      }
+    }
+  // A stone chip branches out from the passenger side, on the raked glass.
+  const chip = (x: number, t: number) => [
+    x * d.glassWidth,
+    d.glassY + t * d.glassHeight,
+    d.glassZ + t * d.glassRake + 0.003,
+  ];
+  for (let i = 0; i < 8; i++) {
+    const a = i * 2.4,
+      r = 0.12 + 0.04 * (i % 3);
+    const dx = 0.003 * Math.sin(a),
+      dy = -0.007 * Math.cos(a);
+    let x = 0.23,
+      y = 0.56;
+    for (let j = 1; j <= 2; j++) {
+      const xx = x + r * 0.39 * Math.cos(a + j * 0.23),
+        yy = y + r * 0.83 * Math.sin(a + j * 0.23);
+      quad(positions, v, chip(x - dx, y - dy), chip(xx - dx, yy - dy), chip(xx + dx, yy + dy), chip(x + dx, y + dy));
+      x = xx;
+      y = yy;
+      v += 4;
+    }
+  }
   const streakStart = v;
   // Rain streaks: thin verticals up the windshield plane.
   for (let k = 0; k < STREAKS; k++) {
@@ -378,7 +437,14 @@ function buildLayout(d: WeatheringDims): Layout {
   return { positions, colors, wiperStart, streakStart, count };
 }
 
-function writeColors(l: Layout, accent: [number, number, number], dirt: number, mud: number, wet: number): void {
+function writeColors(
+  l: Layout,
+  accent: [number, number, number],
+  dirt: number,
+  mud: number,
+  wet: number,
+  damage: number,
+): void {
   const c = l.colors;
   let v = 0;
   const put = (n: number, r: number, g: number, b: number, a: number) => {
@@ -401,6 +467,8 @@ function writeColors(l: Layout, accent: [number, number, number], dirt: number, 
   put(RINGS * 4, accent[0], accent[1], accent[2], 0.24 * (1 - mud * 0.7));
   // Panel lines: dark shut lines, lightly visible always.
   put(LINES * 4, 0.04, 0.04, 0.05, 0.32 * (1 - dirt * 0.5));
+  put(RINGS * 4, 1, 0.16, 0.023, 0);
+  for (let i = 0; i < CRACKS; i++) put(4, 0.83, 0.91, 1, 0.73 * clamp01((damage - 0.32 - i * 0.032) * 8));
   // Streaks: pale water lines on the glass.
   put(STREAKS * 4, 0.82, 0.9, 1, wet * 0.45);
   // Wipers: opaque matte black, parked at the base when dry.

@@ -81,6 +81,10 @@ export function quaySigns() {
   // Nameplate facing approaching traffic, ferry pennants, shop fronts.
   ribbon(-147.5, 25.8, -22.54, 15, 1.55, 0);
   ribbon(-147.5, 25.8, 22.54, 15, 1.55, 0);
+  // Broadside paint on the otherwise blank gables facing the approach.
+  ribbon(-212.56, 5.2, -135, 14, 2.1, 0, 0, 0, true);
+  ribbon(-177.56, 5.2, -135, 14, 2.1, 2, 0, 0, true);
+  ribbon(164.44, 4.5, -135, 14, 2.1, 1, 0, 0, true);
   ribbon(-172, 6.5, -115.9, 8, 1.2, 2);
   ribbon(-276, 2.8, -118.91, 8, 1.3, 4);
   ribbon(-115, 4.5, -118.93, 10, 1.5, 5);

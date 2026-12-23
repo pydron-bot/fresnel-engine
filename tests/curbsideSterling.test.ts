@@ -6,13 +6,30 @@ import type { CityMapFile } from '../src/world/cityMap';
 import { withCausewayShapeNodes } from '../examples/curbside-city/bridges';
 import { planIslandBuildings } from '../examples/curbside-city/island/islandBuildings';
 import { graphFromMap } from '../examples/curbside-city/island/islandMap';
-import { cranes, dockSites, stacks } from '../examples/curbside-city/sterling';
+import { cranes, dockShade, dockSites, stacks } from '../examples/curbside-city/sterling';
 import { readMap } from '../examples/curbside-city/workshop/roads';
 
 const base = 'examples/public/assets/curbside/';
 const port = readMap(readFileSync(base + 'maps/sterling.json', 'utf8'));
 const map = port as unknown as CityMapFile;
 describe('Port Sterling', () => {
+  it('batches finite fading footprints for the published lots and dock furniture', () => {
+    const batch = dockShade(map.lots);
+    const geo = batch.mesh.geometry;
+    expect(geo.attributes.position.count).toBe(
+      (map.lots.length + dockSites.length + stacks.length + 4 * cranes.length) * 8,
+    );
+    expect(geo.attributes.position.array.every(Number.isFinite)).toBe(true);
+    expect(geo.attributes.color.getW(0)).toBeGreaterThan(0);
+    expect(geo.attributes.color.getW(4)).toBe(0);
+    expect(batch.mesh.material.depthWrite).toBe(false);
+    batch.dispose();
+  });
+  it('reserves a drivable van near the second job phone', () => {
+    const shed = port.content!.payphones.find((spot) => spot.id === 'shed')!;
+    const van = port.parking.find((spot) => spot.archetype === 'van')!;
+    expect(Math.hypot(shed.x - van.x, shed.z - van.z)).toBeLessThan(35);
+  });
   it('ships the full baked kit with bounded bytes and vertex shading', async () => {
     const bytes = readFileSync(base + 'harbor.glb');
     expect(bytes.byteLength).toBeLessThan(320 * 1024);

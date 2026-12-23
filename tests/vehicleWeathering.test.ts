@@ -32,6 +32,16 @@ describe('vehicle weathering', () => {
       'wagon',
       'muscle',
       'taxi',
+      'ambulance',
+      'garbage_truck',
+      'snowplough',
+      'bus',
+      'ice_cream_van',
+      'tow_truck',
+      'firetruck',
+      'swat',
+      'rv',
+      'logging_truck',
     ]) {
       const kit = weatherPlayerCar(group, id)!;
       kit.update({ ...base, rain: 1 });
@@ -40,6 +50,35 @@ describe('vehicle weathering', () => {
       kit.dispose();
     }
     expect(group.children).toHaveLength(0);
+  });
+  it('keeps the truck film on the cab and repairs glass when body damage clears', () => {
+    const kit = weatherPlayerCar(new THREE.Group(), 'bus')!;
+    const geo = kit.mesh.geometry;
+    const start = geo.getIndex()!.getX(geo.drawRange.start);
+    const p = geo.getAttribute('position');
+    expect(start).toBeGreaterThan(0);
+    for (let i = start; i < p.count; i++) {
+      expect(p.getZ(i)).toBeGreaterThan(5.8);
+      expect(p.getZ(i)).toBeLessThan(6.04);
+    }
+    const a = geo.getAttribute('color');
+    expect(a.getW(start)).toBe(0);
+    kit.update({ ...base, damage: 0.8 });
+    expect(a.getW(start)).toBeGreaterThan(0.5);
+    kit.update({ ...base, damage: 0 });
+    expect(a.getW(start)).toBe(0);
+    kit.dispose();
+  });
+
+  it('warms brakes under load and cools them while stopped or in rain', () => {
+    const s = run(createWeatheringState(), { braking: 1, speed: 0 }, 4);
+    expect(s.brakeHeat).toBe(0);
+    run(s, { braking: 1, speed: 22 }, 4);
+    expect(s.brakeHeat).toBe(1);
+    const dry = run({ ...s }, { speed: 0 }, 2);
+    const wet = run({ ...s }, { speed: 0, rain: 1 }, 2);
+    expect(dry.brakeHeat).toBeLessThan(1);
+    expect(wet.brakeHeat).toBeLessThan(dry.brakeHeat);
   });
   it('accumulates mud faster offroad and wetter, and persists when stopped', () => {
     const dry = run(createWeatheringState(), { offroad: 1 }, 20);

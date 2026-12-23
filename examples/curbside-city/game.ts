@@ -15,7 +15,7 @@
  *
  * Rendering: WebGPU-native — `GamePipeline` (WebGPURenderer + TSL post chain; three's WebGL 2 backend with
  * `?backend=webgl`) and `GameSky` (physical atmosphere, sun/moon shadows, IBL, clouds); every engine module it uses
- * draws with node materials. URL: `?map=city|lowkey|northridge|testlake`, `?tier=phone|low|medium|high|ultra`,
+ * draws with node materials. URL: `?map=city|lowkey|northridge|testlake|sterling`, `?tier=phone|low|medium|high|ultra`,
  * `?view=tilt|overhead|chase`, `?hour=`, `?rain=0|1|storm|snow` (holds a weather mode; the cycle runs otherwise), `?look=x,z`,
  * `?demo=auto`.
  */
@@ -146,6 +146,7 @@ import { StreetFronts } from './facades';
 import { finishBuildings, worldSkylight } from '../../src/kits/urban/index';
 import { loadFleet, weatherPlayerCar } from './coachwork';
 import { groundMud } from './vehicleWeathering';
+import { phoneKiosk } from './payphone';
 import { StreetClouds } from './coastalSky';
 import { islandEnv } from './island/ubTsl';
 import { CanopyWind } from '../../src/experimental/canopyWind';
@@ -2228,21 +2229,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
   // ---- 4 Exact Ringing Payphones from city.json!
   const payphoneDefs = cityData.content?.payphones ?? [];
-  const phoneBoothMat = new THREE.MeshStandardMaterial({
-    color: 0x0ea5e9,
-    map: urbanMetalMaps.map,
-    roughnessMap: urbanMetalMaps.roughnessMap,
-    bumpMap: urbanMetalMaps.bumpMap,
-    bumpScale: 0.04,
-    emissive: 0x38e8ff,
-    emissiveIntensity: 1.6,
-    roughness: 0.85,
-    metalness: 0.45,
-  });
-  // v6.6.2: the booths and their rings as one instanced draw each (8 draws for 4 payphones).
+  // One instanced draw for the booths and one for their rings.
   {
     const n = Math.max(1, payphoneDefs.length);
-    const booths = new THREE.InstancedMesh(new THREE.BoxGeometry(1.1, 2.35, 1.1), phoneBoothMat, n);
+    const kiosk = phoneKiosk();
+    const booths = new THREE.InstancedMesh(kiosk.geometry, kiosk.material, n);
     const rings = new THREE.InstancedMesh(
       new THREE.RingGeometry(1.6, 2.2, 18).rotateX(-Math.PI * 0.5),
       new THREE.MeshBasicMaterial({ color: 0x38e8ff, side: THREE.DoubleSide, transparent: true, opacity: 0.65, forceSinglePass: true }),
@@ -3148,7 +3139,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     if (sportWheels && ownCar.health >= ownCar.maxHealth) sportWheels.repair();
     if (playerCarInst) {
       wearColour.setHex(currentCarHex);
-      playerCarInst.wear.set(ownWear, bodyworkDamage(ownCar), wearSeed(wearColour.r, wearColour.b, ownWear), ownCar.wrecked ? 1 : 0);
+      const grime = surfaceFilm?.state;
+      const wear = grime ? Math.min(1, ownWear + (1-ownWear)*(.21*grime.dirt+.32*grime.mud)) : ownWear;
+      playerCarInst.wear.set(wear, bodyworkDamage(ownCar), wearSeed(wearColour.r, wearColour.b, ownWear), ownCar.wrecked ? 1 : 0);
     }
     for (const pol of policeUnits) {
       if (!pol.inst || !pol.group.visible) continue;
@@ -3358,13 +3351,14 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     f.eye = camera.position;
     f.ownView = hoodView ? playerPhys : null;
     carFx.update(f);
+    const lamps = carFx.lamps(playerPhys, ownCar.wrecked, !onFoot);
     if (surfaceFilm) {
       const { x, z } = playerPhys;
       surfaceFilm.update({
         dt, rain: f.rain, wetness: f.wetness, speed: car.speed,
         offroad: groundMud(surfaceUnder?.(x, z), (visualParity.sandAt?.(x, z) ?? -1) > 0 && !leftoverGraph.onRoad(x, z)),
         reduceMotion: !!settings.reduceMotion, steer: Math.abs(lastDriveSteer) > .08,
-        suspension: !!sportDrive?.active,
+        suspension: !!sportDrive?.active, braking:lamps.brake, damage:bodyworkDamage(ownCar),
       }, car.group.visible && !hoodView && !ownCar.wrecked);
     }
 
@@ -3376,7 +3370,6 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       if (sportDrive?.active && !hoodView) sportWheels?.update(pose);
     }
     else car.group.scale.set(1, 1, 1);
-    const lamps = carFx.lamps(playerPhys, ownCar.wrecked, !onFoot);
     // Front wheels: the stick's steer (1:1 original `-steer × 0.5`, the player's car only), brake lights from its motion.
     car.syncLooks(dt, sky.lightDir, sky.sunColor, sky.night, onFoot ? 0 : -(driver.active ? driver.steer : lastDriveSteer) * 0.5, lamps.brake, lamps.on);
     for (const pol of policeUnits) {

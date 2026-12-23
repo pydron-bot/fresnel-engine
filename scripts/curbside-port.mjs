@@ -72,6 +72,7 @@ try {
   await page.evaluate(() => {
     const d = window.curbsideDemo;
     d.teleport(55, 92, 0);
+    d.applyArchetypeVehicle('firetruck');
     d.setTime(20);
     d.setWeather('rain');
   });

@@ -40,7 +40,7 @@ export const dockSites: [string, number, number, number, number, number][] = [
 ];
 
 // Fixed landmarks are tied to the published quay outlines, like district signs.
-export function buildHarbor(parent: T.Group, collision?: CollisionWorld) {
+export function buildHarbor(parent: T.Group, lots: Parameters<typeof dockShade>[0], collision?: CollisionWorld) {
   const group = new T.Group();
   group.name = 'port-sterling';
   const night = uniform(0);
@@ -166,6 +166,9 @@ export function buildHarbor(parent: T.Group, collision?: CollisionWorld) {
         }
       }
       for (const x of [-225, -224, -222]) place('Dockhand', x, 0, -113.4);
+      const shade = dockShade(lots);
+      resources.add(shade);
+      group.add(shade.mesh);
       const signs = quaySigns();
       resources.add(signs);
       group.add(signs.mesh);
@@ -197,6 +200,65 @@ export function buildHarbor(parent: T.Group, collision?: CollisionWorld) {
     dispose() {
       disposed = true;
       clear();
+    },
+  };
+}
+
+// One soft vertex-colour batch to seat structures on the ground. The outer
+// ring fades to zero and follows the lot axes, without a shadow-map pass.
+export function dockShade(lots: readonly { x: number; z: number; w: number; d: number; rot: number }[]) {
+  const pos: number[] = [],
+    tint: number[] = [],
+    ix: number[] = [];
+  function footprint(x: number, z: number, w: number, d: number, y: number, angle = 0) {
+    const c = Math.cos(angle),
+      s = Math.sin(angle),
+      start = pos.length / 3;
+    const spread = Math.min(1.6, Math.min(w, d) * 0.45 + 0.28);
+    for (const pad of [0, spread]) {
+      for (const [u, v] of [
+        [-1, -1],
+        [-1, 1],
+        [1, 1],
+        [1, -1],
+      ]) {
+        const a = (w * 0.48 + pad) * u,
+          b = (d * 0.48 + pad) * v;
+        pos.push(x + c * a + s * b, y, z - s * a + c * b);
+        tint.push(0.012, 0.016, 0.031, pad === 0 ? 0.39 : 0);
+      }
+    }
+    ix.push(start, start + 1, start + 2, start, start + 2, start + 3);
+    for (let i = 0; i < 4; i++) {
+      const p = start + i,
+        q = start + ((i + 1) % 4);
+      ix.push(p, p + 4, q + 4, p, q + 4, q);
+    }
+  }
+  for (const l of lots) footprint(l.x, l.z, l.w, l.d, 0.018, l.rot);
+  for (const [, x, z, w, d] of dockSites) footprint(x, z, w, d, 0.018);
+  for (const { x, z } of stacks) footprint(x, z, 12, 2.6, 0.089);
+  for (const [x, z] of cranes)
+    for (const dx of [-5, 5]) for (const dz of [-5, 5]) footprint(x + dx, z + dz, 2, 3, 0.089);
+  const geometry = new T.BufferGeometry();
+  geometry.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+  geometry.setAttribute('color', new T.Float32BufferAttribute(tint, 4));
+  geometry.setIndex(ix);
+  const material = new T.MeshBasicMaterial({
+    vertexColors: true,
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  const mesh = new T.Mesh(geometry, material);
+  mesh.name = 'quay-ground-shade';
+  return {
+    mesh,
+    dispose() {
+      geometry.dispose();
+      material.dispose();
     },
   };
 }

@@ -214,7 +214,7 @@ export function enhanceCurbsideVisualParity(
   disposables.push(islandLook);
   const landmarks = authoredMap && typeof window !== 'undefined' ? buildDistrictLandmarks(group, mapId, tier, collision) : null;
   if (landmarks) disposables.push(landmarks);
-  const harbor = authoredMap && mapId === 'sterling' && typeof window !== 'undefined' ? buildHarbor(group, collision) : null;
+  const harbor = authoredMap && mapId === 'sterling' && typeof window !== 'undefined' ? buildHarbor(group, data.lots, collision) : null;
   if (harbor) disposables.push(harbor);
   // 6.10.1: the City's ground is the original's too (its yards, then the shore and the sea out to the fog): not the
   // builder's paved plane over the whole map and its bay ring.

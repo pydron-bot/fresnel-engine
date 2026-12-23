@@ -1,5 +1,9 @@
 # Curbside
 
+## [0.99.19] - 2026-12-23 — Heavy weather
+
+Working wipers, rain and cracked glass now cover all 21 enclosed player vehicles. Dirt feeds the existing paint shader and hard braking heats the rotors on the smaller cars. Painted gables and soft ground shadows anchor the waterfront. Job phones have new two-sided kiosks. Look east of the second payphone for a parked delivery van.
+
 ## [0.99.18] - 2026-12-23 — Shift change
 
 Look for the morning ferry queue, café terraces, the NET WORKS renovation, sweeper brushes and unloading vans. Flags and shop cables move with the wind. Container ribbing and locks drop away at a distance while the painted shells stay in view.
