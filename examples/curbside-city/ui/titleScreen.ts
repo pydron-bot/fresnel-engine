@@ -1,7 +1,6 @@
 /**
- * `examples/curbside-city/ui/titleScreen.ts` — 1:1 port of Curbside's `src/ui/titleScreen.ts`
- * and `world/mapChoice.ts` `titleWorlds()`, built on Fresnel Engine's `src/ui/` kit
- * (`MenuNav`, `menuButton`, `onTap`, `setText`).
+ * The title: the game itself goes by behind it (`titleCamera.ts`), with the name, the place you are about to drive in
+ * and one yellow button. Everything else is a step quieter.
  */
 import './tokens.css';
 import './menu.css';
@@ -15,55 +14,10 @@ export interface TitleMode {
   id: string;
   label: string;
   sub?: string;
+  icon?: FrontDoorIconName;
   onSelect(): void;
   /** Optional visibility predicate checked by `refresh()` (e.g. CHAOS RUN gated by `titleOffer().sideModes`). */
   shown?: () => boolean;
-}
-
-export interface TitleWorldOffer {
-  id: string;
-  name: string;
-  sub: string;
-  icon: 'sun' | 'peak' | 'map';
-}
-
-export interface ShippedWorldEntry {
-  id: string;
-  name: string;
-  hidden?: boolean;
-  place: string;
-}
-
-/** 1:1 with original Curbside `src/world/mapChoice.ts` `WORLDS`. */
-export const SHIPPED_WORLDS: readonly ShippedWorldEntry[] = [
-  { id: 'city', name: 'THE CITY', place: 'the city' },
-  { id: 'lowkey', name: 'LOW KEY', place: 'the island' },
-  { id: 'testlake', name: 'TEST LAKE', hidden: true, place: 'the lake' },
-  { id: 'sterling', name: 'PORT STERLING', place: 'the docks' },
-  { id: 'northridge', name: 'NORTHRIDGE', place: 'the valley' },
-];
-
-/** 1:1 with original Curbside `src/world/mapChoice.ts` `titleWorlds(here)`. */
-export function titleWorlds(here: string): TitleWorldOffer[] {
-  const SUB: Record<string, string> = {
-    city: here === 'lowkey' ? 'To the mainland' : 'Back to the city',
-    lowkey: 'To the island',
-    sterling: 'To the docks',
-    northridge: 'To the mountains',
-  };
-  const ICON: Record<string, 'sun' | 'peak' | 'map'> = {
-    city: 'map',
-    lowkey: 'sun',
-    northridge: 'peak',
-  };
-  return SHIPPED_WORLDS
-    .filter((w) => !w.hidden && w.id !== here)
-    .map((w) => ({
-      id: w.id,
-      name: w.name,
-      sub: SUB[w.id] ?? 'Another map',
-      icon: ICON[w.id] ?? 'map',
-    }));
 }
 
 /** 1:1 with original Curbside `src/ui/scoreHud.ts` `fmt()`. */
@@ -121,6 +75,9 @@ export interface TitleScreenOptions {
   onSettings(): void;
   onHowTo(): void;
   onCharacter(): void;
+  /** The place on the plate, and what opens when it is pressed. Without it there is no plate. */
+  onWorldMap?(): void;
+  onVersions?(): void;
   onInstall?(): void;
   onHub?(): void;
   version?: string;
@@ -142,7 +99,9 @@ export class TitleScreen implements Panel {
   private readonly hubLink: HTMLAnchorElement;
   private readonly hints: HTMLElement;
   private readonly tip: HTMLElement;
-  private readonly main: HTMLElement;
+  private readonly placeBtn: HTMLButtonElement;
+  private readonly setPlaceName: (v: string) => void;
+  private readonly setPlaceNow: (v: string) => void;
   private readonly fadeEl: HTMLElement;
   private readonly captionEl: HTMLElement;
   private readonly playBtn: HTMLButtonElement;
@@ -153,7 +112,6 @@ export class TitleScreen implements Panel {
   private hintDevice: InputDevice | null = null;
   private fadeShown = 0;
   private readonly cleanups: Array<() => void> = [];
-  menuRight = 0;
 
   constructor(
     parent: HTMLElement,
@@ -169,15 +127,18 @@ export class TitleScreen implements Panel {
       <div class="title-fade"></div>
       <div class="title-scrim"></div>
       <div class="title-main">
-        <h1 class="wordmark" aria-label="Curbside"><span class="wm" data-text="CURBSIDE">CURBSIDE</span><i class="wm-drip"></i></h1>
-        <div class="tagline">STEAL <i></i> DRIFT <i></i> CAUSE CHAOS</div>
+        <h1 class="wordmark">Curbside</h1>
+        <div class="kerb title-kerb"></div>
+        <button type="button" tabindex="-1" class="title-place" hidden>
+          <span class="tp-shield"></span>
+          <span class="tp-text"><b></b><small></small></span>
+          <span class="tp-map">${FRONT_DOOR_ICONS.map}<span>World map</span></span>
+        </button>
         <div class="title-modes"></div>
-        <div class="title-row"></div>
-        <div class="title-best" hidden>BEST <b></b></div>
-        <a class="title-hub" href="${HUB_URL}" tabindex="-1">MORE AT DEEEK.ORG</a>
+        <div class="title-best" hidden>Best run <b></b></div>
       </div>
-      <div class="title-hints"></div>
-      <div class="title-version">v${version}</div>
+      <div class="title-row"></div>
+      <div class="title-foot"><span class="title-hints"></span><a class="title-hub" href="${HUB_URL}" tabindex="-1">deeek.org</a><button type="button" tabindex="-1" class="title-version">v${version}</button></div>
       <div class="title-caption" aria-hidden="true"><b></b><span></span></div>
       <div class="a2hs" hidden>
         <span class="a2hs-icon">${FRONT_DOOR_ICONS.share}</span>
@@ -194,81 +155,64 @@ export class TitleScreen implements Panel {
     this.hubLink = root.querySelector('.title-hub')!;
     this.hints = root.querySelector('.title-hints')!;
     this.tip = root.querySelector('.a2hs')!;
-    this.main = root.querySelector('.title-main')!;
     this.fadeEl = root.querySelector('.title-fade')!;
     this.captionEl = root.querySelector('.title-caption')!;
     this.setCapWhat = textSetter(this.captionEl.querySelector('b')!);
     this.setCapWhere = textSetter(this.captionEl.querySelector('span')!);
 
-    const measure = () => (this.menuRight = this.root.hidden ? 0 : this.main.getBoundingClientRect().right);
-    if (typeof ResizeObserver !== 'undefined') {
-      const ro = new ResizeObserver(measure);
-      ro.observe(root);
-      ro.observe(this.main);
-      this.cleanups.push(() => ro.disconnect());
-    }
-    if (typeof window !== 'undefined') {
-      window.addEventListener('resize', measure);
-      this.cleanups.push(() => window.removeEventListener('resize', measure));
-    }
-
-    this.playBtn = menuButton('PLAY', {
+    this.playBtn = menuButton('Drive', {
       iconSvg: FRONT_DOOR_ICONS.play,
       primary: true,
-      sub: 'Free roam — cause chaos',
       className: 'title-play',
     });
     this.modes.append(this.playBtn);
     this.nav.add({ el: this.playBtn, activate: () => this.select(opts.onPlay) });
 
+    this.placeBtn = root.querySelector('.title-place')!;
+    this.setPlaceName = textSetter(this.placeBtn.querySelector('.tp-text b')!);
+    this.setPlaceNow = textSetter(this.placeBtn.querySelector('.tp-text small')!);
+    if (opts.onWorldMap) {
+      this.nav.add({ el: this.placeBtn, activate: () => opts.onWorldMap!() });
+    }
+
     const row = root.querySelector('.title-row')!;
-    const character = menuButton('CHARACTER', { iconSvg: FRONT_DOOR_ICONS.person, className: 'small' });
-    const settings = menuButton('SETTINGS', { iconSvg: FRONT_DOOR_ICONS.gear, className: 'small' });
-    const howTo = menuButton('HOW TO PLAY', { iconSvg: FRONT_DOOR_ICONS.help, className: 'small' });
+    const character = menuButton('Character', { iconSvg: FRONT_DOOR_ICONS.person, className: 'small' });
+    const settings = menuButton('Settings', { iconSvg: FRONT_DOOR_ICONS.gear, className: 'small' });
+    const howTo = menuButton('How to play', { iconSvg: FRONT_DOOR_ICONS.help, className: 'small' });
     row.append(character, settings, howTo);
     this.extras = [character, howTo];
 
     this.nav.add({
       el: character,
-      activate: () => {
-        audio.ui('click');
-        opts.onCharacter();
-      },
+      activate: () => opts.onCharacter(),
     });
     this.nav.add({
       el: settings,
-      activate: () => {
-        audio.ui('click');
-        opts.onSettings();
-      },
+      activate: () => opts.onSettings(),
     });
     this.nav.add({
       el: howTo,
-      activate: () => {
-        audio.ui('click');
-        opts.onHowTo();
-      },
+      activate: () => opts.onHowTo(),
     });
 
-    this.installBtn = menuButton('INSTALL', { iconSvg: FRONT_DOOR_ICONS.plusSquare, className: 'small title-install' });
+    this.installBtn = menuButton('Install', { iconSvg: FRONT_DOOR_ICONS.plusSquare, className: 'small title-install' });
     this.cleanups.push(installOnTitle(this.installBtn));
     row.append(this.installBtn);
     this.nav.add({
       el: this.installBtn,
-      activate: () => {
-        audio.ui('click');
-        (opts.onInstall ?? offerInstall)();
-      },
+      activate: () => (opts.onInstall ?? offerInstall)(),
     });
 
     this.nav.add({
       el: this.hubLink,
       activate: () => {
-        audio.ui('click');
         if (opts.onHub) opts.onHub();
         else if (typeof location !== 'undefined') location.assign(HUB_URL);
       },
     });
+
+    const versionBtn = root.querySelector<HTMLElement>('.title-version')!;
+    if (opts.onVersions) this.nav.add({ el: versionBtn, activate: () => opts.onVersions!() });
 
     root.addEventListener('pointerdown', () => audio.unlock(), { capture: true });
     this.cleanups.push(onTap(root.querySelector<HTMLElement>('.a2hs-close')!, () => this.dismissTip()));
@@ -296,7 +240,7 @@ export class TitleScreen implements Panel {
 
   addMode(mode: TitleMode): void {
     this.removeMode(mode.id);
-    const el = menuButton(mode.label, { sub: mode.sub ?? '', className: 'title-mode' });
+    const el = menuButton(mode.label, { sub: mode.sub ?? '', className: 'title-mode', iconSvg: mode.icon && FRONT_DOOR_ICONS[mode.icon] });
     el.dataset.mode = mode.id;
     this.modes.append(el);
     const item = this.nav.add({ el, activate: () => this.select(() => this.opts.onMode?.(mode)) });
@@ -327,20 +271,24 @@ export class TitleScreen implements Panel {
     return b;
   }
 
-  /** Populate the shipped world entries (LOW KEY, NORTHRIDGE, etc.) and MY MAPS in original order. */
+  /** The workshop and the sandbox: the same on every map. */
   addStandardEntries(opts: {
-    currentWorld: string;
-    onSwitchWorld(worldId: string): void;
     onMyMaps(): void;
     onObserve?: { sub: string; activate(): void; shown(): boolean };
   }): void {
-    for (const w of titleWorlds(opts.currentWorld)) {
-      this.addEntry(w.name, w.sub, w.icon, 'title-world', () => opts.onSwitchWorld(w.id));
-    }
-    this.addEntry('MY MAPS', 'Play & share', 'map', 'title-my-maps', () => opts.onMyMaps());
     if (opts.onObserve) {
-      this.addEntry('OBSERVE', opts.onObserve.sub, 'eye', 'title-observe', opts.onObserve.activate, opts.onObserve.shown);
+      this.addEntry('Observe', opts.onObserve.sub, 'eye', 'title-observe', opts.onObserve.activate, opts.onObserve.shown);
     }
+    this.addEntry('My maps', 'Build, play and share', 'wrench', 'title-my-maps', () => opts.onMyMaps());
+  }
+
+  /** The place on the plate over the button: its road number, its name, and how it is there. */
+  setPlace(shield: string, name: string, now: string): void {
+    this.placeBtn.hidden = !this.opts.onWorldMap;
+    const el = this.placeBtn.querySelector('.tp-shield')!;
+    if (el.innerHTML === '') el.innerHTML = shield;
+    this.setPlaceName(name);
+    this.setPlaceNow(now);
   }
 
   /** CHARACTER and HOW TO PLAY show only while `shown()` (hidden on a fresh save's title). */
@@ -364,10 +312,6 @@ export class TitleScreen implements Panel {
     for (let i = 0; i < entries.length; i++) {
       entries[i].classList.toggle('title-wide', i === wideIdx);
     }
-  }
-
-  addInfo(el: HTMLElement): void {
-    this.hubLink.before(el);
   }
 
   removeMode(id: string): void {
@@ -425,9 +369,9 @@ export class TitleScreen implements Panel {
     this.hintDevice = device;
     this.hints.innerHTML =
       device === 'gamepad'
-        ? '<kbd class="pad">A</kbd> SELECT <kbd class="pad b">B</kbd> BACK'
+        ? '<kbd class="pad">A</kbd> Select <kbd class="pad">B</kbd> Back'
         : device === 'keyboard'
-          ? '<kbd>↑</kbd><kbd>↓</kbd> CHOOSE <kbd>ENTER</kbd> SELECT'
+          ? '<kbd>↑</kbd> <kbd>↓</kbd> Choose <kbd>Enter</kbd> Select'
           : '';
   }
 
@@ -438,7 +382,7 @@ export class TitleScreen implements Panel {
   /** Ordered labels of currently visible buttons (modes + row + hub). */
   visibleButtonLabels(): string[] {
     const out: string[] = [];
-    for (const el of this.root.querySelectorAll<HTMLElement>('.title-modes .mbtn, .title-row .mbtn, .title-hub')) {
+    for (const el of this.root.querySelectorAll<HTMLElement>('.title-place, .title-modes .mbtn, .title-row .mbtn, .title-hub')) {
       if (el.hidden) continue;
       const b = el.querySelector('b');
       out.push((b?.textContent ?? el.textContent ?? '').trim());

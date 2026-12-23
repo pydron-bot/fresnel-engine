@@ -8,11 +8,11 @@ import { LoadProgress, type LoadProgressState } from '../../src/index';
 
 export const CURBSIDE_LOAD_STAGES = [
   { id: 'map', label: 'Loading the map', weight: 0.5 },
-  { id: 'renderer', label: 'Starting the renderer', weight: 0.5 },
+  { id: 'renderer', label: 'Starting the graphics', weight: 0.5 },
   { id: 'world', label: 'Building the city', weight: 2 },
-  { id: 'assets', label: 'Downloading assets', weight: 3 },
-  { id: 'shaders', label: 'Building shaders', weight: 3 },
-  { id: 'compile', label: 'Compiling pipelines', weight: 4 },
+  { id: 'assets', label: 'Downloading the game', weight: 3 },
+  { id: 'shaders', label: 'Preparing the graphics', weight: 3 },
+  { id: 'compile', label: 'Preparing the graphics', weight: 4 },
   { id: 'warm', label: 'Warming up', weight: 1 },
 ] as const;
 
@@ -25,12 +25,15 @@ export interface CurbsideLoader {
   readonly visible: boolean;
 }
 
-export function createCurbsideLoader(doc: Document = document): CurbsideLoader {
+/** `place`: where the player is going, on the screen while it loads. */
+export function createCurbsideLoader(place = '', doc: Document = document): CurbsideLoader {
   const progress = new LoadProgress(CURBSIDE_LOAD_STAGES);
   const root = doc.getElementById('cs-loader');
   const fill = doc.getElementById('cs-loader-fill');
   const label = doc.getElementById('cs-loader-label');
   const pct = doc.getElementById('cs-loader-pct');
+  const placeEl = doc.getElementById('cs-loader-place');
+  if (placeEl) placeEl.textContent = place;
   let visible = !!root && !root.classList.contains('done');
   let shownText = '';
   let shownPct = -1;
@@ -39,8 +42,9 @@ export function createCurbsideLoader(doc: Document = document): CurbsideLoader {
     const p = Math.round(s.fraction * 100);
     if (p !== shownPct) {
       shownPct = p;
-      if (fill) fill.style.width = `${Math.max(2, p)}%`;
+      if (fill) fill.style.transform = `translateX(${Math.max(2, p) - 100}%)`;
       if (pct) pct.textContent = `${p}%`;
+      root?.setAttribute('aria-valuenow', String(p));
     }
     if (s.text && s.text !== shownText) {
       shownText = s.text;

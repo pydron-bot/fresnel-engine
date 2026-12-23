@@ -5,355 +5,139 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>Curbside City — Powered by Fresnel Engine</title>
+    <link rel="stylesheet" href="./ui/tokens.css" />
+    <link rel="stylesheet" href="./ui/hud.css" />
     <style>
       * { box-sizing: border-box; margin: 0; padding: 0; }
       html, body {
         width: 100%; height: 100%; overflow: hidden;
-        background: #070a12; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-        color: #eef4fc; touch-action: none; user-select: none;
+        background: #090c0e; color: #f3efe4; touch-action: none; user-select: none;
       }
-      #topbar {
-        position: fixed;
-        top: max(10px, env(safe-area-inset-top, 10px));
-        left: max(10px, env(safe-area-inset-left, 10px));
-        z-index: 20; pointer-events: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
-        /* The left half only: the ❚❚ pause button (#cs-hud .hud-pause, 44px) owns the top centre on every device. */
-        max-width: calc(50vw - 34px - max(10px, env(safe-area-inset-left, 10px)));
-      }
-      #topbar button { pointer-events: auto; touch-action: manipulation; }
-      body:not([data-engine-tools]) .engine-tool,
-      body:not([data-engine-tools]) #auto-btn:not(.auto-on) { display: none; }
-      #topbar .action svg { width: 22px; height: 22px; pointer-events: none; }
-      #topbar #view-btn { background: #104e91; border-color: #81ddff; }
-      #topbar .action:active { filter: brightness(1.3); }
-      body[data-device="touch"] #topbar .action {
-        width: 44px; height: 44px; flex: none; justify-content: center;
-        padding: 0; border-width: 2px; backdrop-filter: none;
-      }
-      body[data-device="touch"] #topbar .action span { display: none; }
-      body[data-device="touch"] #auto-btn { min-height: 44px; }
-      .pill {
-        background: rgba(9, 13, 24, 0.80); backdrop-filter: blur(10px);
-        border: 1px solid rgba(56, 232, 255, 0.28); color: #eef4fc;
-        border-radius: 999px; padding: 6px 10px; font-size: 11px; font-weight: 600;
-        cursor: pointer; display: inline-flex; align-items: center; gap: 4px;
-      }
-      .pill:hover { background: rgba(56,232,255,0.22); }
-      .pill.on { background: #1d6fe2; border-color: #79beff; }
-      .pill.auto-on { background: #0f9d78; border-color: #5ef2c8; }
-      .pill.err { background: #dc2626; border-color: #fca5a5; color: #fff; }
-      #mini-fps { color: #38e8ff; font-variant-numeric: tabular-nums; cursor: default; }
-      #mini-heat { color: #ff5c7c; font-variant-numeric: tabular-nums; cursor: default; letter-spacing: 1px; }
-      #hud {
-        position: fixed;
-        /* Under the pill bar, however many rows it wraps to (game.ts measures it into --topbar-bottom). */
-        top: calc(var(--topbar-bottom, calc(max(10px, env(safe-area-inset-top, 10px)) + 30px)) + 8px);
-        left: max(10px, env(safe-area-inset-left, 10px));
-        z-index: 18; max-width: min(450px, calc(100vw - 20px));
-        /* A short landscape phone: scroll inside the panel rather than run off the bottom (pan-y + data-scroll opt
-           back in to touch scrolling, as .pm-box does). */
-        max-height: calc(100dvh - var(--topbar-bottom, 48px) - 18px); overflow-y: auto;
-        touch-action: pan-y; overscroll-behavior: contain;
-        background: rgba(9, 13, 24, 0.86); backdrop-filter: blur(10px);
-        border: 1px solid rgba(56, 232, 255, 0.24); border-radius: 12px; padding: 12px 14px;
-        transition: opacity 0.18s, transform 0.18s;
-      }
-      #hud.hidden { opacity: 0; pointer-events: none; transform: translateY(-8px); }
-      #hud h1 {
-        font-size: 14px; color: #38e8ff; display: flex; justify-content: space-between;
-        align-items: center; margin-bottom: 4px; letter-spacing: 0.3px;
-      }
-      #hud .badge { font-size: 10.5px; padding: 2px 7px; border-radius: 999px; background: rgba(255, 79, 216, 0.22); color: #ffb3ef; }
-      #stats { font-size: 11px; color: #cbd8ea; font-variant-numeric: tabular-nums; margin-bottom: 5px; }
-      #scorebar { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; font-weight: 700; margin-bottom: 6px; font-variant-numeric: tabular-nums; }
-      #cred { color: #3ef0a0; }
-      #heat { color: #ff5c7c; }
-      #best { color: #ffd166; font-weight: 500; }
-      #district-lbl { color: #7fd8ff; font-weight: 600; }
-      #hint { font-size: 10.5px; color: #9eb0c8; line-height: 1.4; margin-bottom: 7px; }
-      .row { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 5px; }
-      .row:last-child { margin-bottom: 0; }
-      button, a.btn {
-        background: rgba(255,255,255,0.1); color: #eef4fc; border: 1px solid rgba(255,255,255,0.16);
-        border-radius: 7px; padding: 4px 8px; font-size: 11px; cursor: pointer; text-decoration: none;
-      }
-      button:hover, a.btn:hover { background: rgba(56,232,255,0.22); }
-      button.on { background: #1d6fe2; border-color: #6ab5ff; }
-      #speedo {
-        position: fixed;
-        right: max(10px, env(safe-area-inset-right, 10px));
-        top: max(10px, env(safe-area-inset-top, 10px));
-        z-index: 16; text-align: right; min-width: 114px;
-        background: rgba(9, 13, 24, 0.80); border: 1px solid rgba(255,255,255,0.14);
-        border-radius: 12px; padding: 8px 12px; backdrop-filter: blur(8px);
-      }
-      #spd-val { font-size: 24px; font-weight: 800; color: #38e8ff; line-height: 1; font-variant-numeric: tabular-nums; }
-      #spd-unit { font-size: 9.5px; color: #9ab0cc; letter-spacing: 0.9px; text-transform: uppercase; margin-bottom: 5px; }
-      .meter { width: 100%; height: 5px; border-radius: 99px; background: rgba(255,255,255,0.12); overflow: hidden; margin-top: 4px; }
-      .meter > div { height: 100%; transition: width 0.1s; }
-      #nitro-fill { background: linear-gradient(90deg, #38e8ff, #ff4fd8); width: 100%; }
-      #car-fill { background: linear-gradient(90deg, #f59e0b, #fde68a); width: 100%; }
-      #hp-fill { background: linear-gradient(90deg, #22c55e, #86efac); width: 100%; }
-      #hp-fill.critical { background: linear-gradient(90deg, #ef4444, #fca5a5); animation: hp-critical 0.8s ease-in-out infinite alternate; }
-      @keyframes hp-critical { to { filter: brightness(1.7); } }
-      #armor-fill { background: linear-gradient(90deg, #29c6ff, #b8f4ff); box-shadow: 0 0 6px rgb(41 198 255 / 0.8); width: 0%; }
-      .meter[hidden] { display: none; }
-      #radar-wrap {
-        position: fixed;
-        right: max(12px, env(safe-area-inset-right, 12px));
-        bottom: max(14px, env(safe-area-inset-bottom, 14px));
-        z-index: 10;
-      }
-      body.pad-open #radar-wrap {
-        bottom: auto;
-        top: calc(max(10px, env(safe-area-inset-top, 10px)) + 132px);
-      }
-      body[data-scene="title"] #topbar,
-      body[data-scene="title"] #hud,
-      body[data-scene="title"] #speedo,
-      body[data-scene="title"] #radar-wrap,
-      body[data-scene="title"] #weapon-hud,
-      body[data-scene="title"] #cs-hud,
-      body[data-scene="title"] #radio {
-        display: none !important;
-      }
-      #weapon-hud {
-        position: fixed;
-        right: max(10px, env(safe-area-inset-right, 10px));
-        /* Under #speedo, whatever its height (game.ts measures it into --speedo-bottom). */
-        top: calc(var(--speedo-bottom, calc(max(10px, env(safe-area-inset-top, 10px)) + 78px)) + 6px);
-        z-index: 16; display: flex; align-items: center; gap: 7px;
-        background: rgba(9, 13, 24, 0.84); border: 1px solid rgba(56, 232, 255, 0.34);
-        border-radius: 10px; padding: 6px 11px; backdrop-filter: blur(8px);
-        cursor: pointer; pointer-events: auto;
-      }
-      #weapon-hud:hover { background: rgba(24, 42, 74, 0.9); }
-      #weap-icon { font-size: 16px; line-height: 1; }
-      #weap-name { font-size: 11px; font-weight: 800; color: #eef4fc; letter-spacing: 0.6px; }
-      #weap-ammo { font-size: 11px; font-weight: 700; color: #38e8ff; font-variant-numeric: tabular-nums; }
-      #weap-c4 {
-        display: none; font-size: 10px; font-weight: 800; color: #fff;
-        background: #ef4444; border-radius: 999px; padding: 1px 6px;
-      }
-      #weap-c4.show { display: inline-block; }
-      #crosshair {
-        position: fixed; left: 50%; top: 50%; width: 22px; height: 22px;
-        margin: -11px 0 0 -11px; z-index: 14; pointer-events: none;
-        display: none; align-items: center; justify-content: center;
-      }
-      #crosshair.show { display: flex; }
-      #crosshair::before, #crosshair::after {
-        content: ''; position: absolute; background: rgba(56, 232, 255, 0.85);
-        box-shadow: 0 0 4px rgba(0, 0, 0, 0.85);
-      }
-      #crosshair::before { width: 16px; height: 2px; }
-      #crosshair::after { width: 2px; height: 16px; }
-      @media (max-width: 760px) {
-        #weapon-hud {
-          padding: 4px 8px;
-        }
-        #radar-wrap {
-          bottom: auto;
-          /* Under the right-hand stack (speedo, weapon pill, score HUD), measured by game.ts. */
-          top: calc(var(--hud-score-bottom, calc(max(10px, env(safe-area-inset-top, 10px)) + 196px)) + 8px);
-        }
-      }
-      #district-banner {
-        position: fixed; top: 64px; left: 50%; transform: translateX(-50%); z-index: 14;
-        background: linear-gradient(90deg, rgba(9,13,24,0), rgba(9,13,24,0.88) 18%, rgba(9,13,24,0.88) 82%, rgba(9,13,24,0));
-        padding: 6px 34px; font-size: 13px; font-weight: 800; letter-spacing: 2.2px; text-transform: uppercase;
-        color: #7fd8ff; opacity: 0; pointer-events: none; transition: opacity 0.35s;
-      }
-      #district-banner.show { opacity: 1; }
-      #bust-wrap {
-        position: fixed; top: 104px; left: 50%; transform: translateX(-50%); z-index: 15;
-        width: 210px; text-align: center; opacity: 0; pointer-events: none; transition: opacity 0.15s;
-      }
-      #bust-wrap.show { opacity: 1; }
-      #bust-lbl { font-size: 11px; font-weight: 800; letter-spacing: 1.2px; color: #ff5c7c; margin-bottom: 3px; }
-      #bust-bar { width: 100%; height: 7px; border-radius: 99px; background: rgba(0,0,0,0.65); border: 1px solid rgba(255,92,124,0.6); overflow: hidden; }
-      #bust-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #ff9f43, #ff385c); }
-      #toast {
-        position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 15;
-        background: rgba(9, 13, 24, 0.92); border: 1px solid rgba(56,232,255,0.45);
-        padding: 8px 16px; border-radius: 999px; font-size: 12.5px; color: #dff8ff;
-        opacity: 0; pointer-events: none; transition: opacity 0.22s; white-space: nowrap;
-        max-width: calc(100vw - 24px); overflow: hidden; text-overflow: ellipsis;
-      }
-      #toast.show { opacity: 1; }
-      #end-screen {
-        position: fixed; inset: 0; z-index: 30;
-        background: rgba(5, 8, 16, 0.86); backdrop-filter: blur(10px);
-        display: none; flex-direction: column; align-items: center; justify-content: center;
-        padding: 20px; text-align: center;
-      }
-      #end-screen.show { display: flex; }
-      #end-title { font-size: 46px; font-weight: 900; letter-spacing: 4px; margin-bottom: 8px; }
-      #end-sub { font-size: 14px; color: #c8d6e8; margin-bottom: 20px; }
-      #perk-cards { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; max-width: 720px; }
-      .perk-card {
-        width: 205px; background: rgba(18, 27, 44, 0.92); border: 1px solid rgba(56,232,255,0.35);
-        border-radius: 12px; padding: 14px; cursor: pointer; text-align: left;
-        transition: transform 0.14s, border-color 0.14s;
-      }
-      .perk-card:hover { transform: translateY(-3px); border-color: #ff4fd8; }
-      .perk-grp { font-size: 10px; letter-spacing: 1px; color: #f6c478; margin-bottom: 4px; }
-      .perk-name { font-size: 15px; font-weight: 800; color: #eef4fc; margin-bottom: 4px; }
-      .perk-desc { font-size: 11.5px; color: #a7bad0; }
-      #scanner-bar {
-        position: fixed; top: 56px; left: 50%; transform: translateX(-50%); z-index: 16;
-        max-width: min(560px, calc(100vw - 24px)); padding: 6px 14px; border-radius: 10px;
-        background: rgba(8, 13, 24, 0.90); border: 1px solid rgba(59, 130, 246, 0.55);
-        color: #bfdbfe; font: 700 11.5px/1.35 ui-monospace, SFMono-Regular, Menlo, monospace;
-        display: none; text-align: center; pointer-events: none;
-      }
-      #activity-card {
-        position: fixed; top: 94px; right: 12px; z-index: 16; width: 256px; max-width: calc(100vw - 24px);
-        background: rgba(10, 16, 28, 0.88); border: 1px solid rgba(250, 204, 21, 0.45);
-        border-radius: 10px; padding: 9px 11px; display: none; font-size: 11.5px; pointer-events: none;
-      }
-      #activity-card .act-k { font-size: 10px; letter-spacing: 0.8px; color: #fde047; font-weight: 800; }
-      #activity-card .act-t { font-size: 13px; font-weight: 800; color: #fff; margin: 2px 0; }
-      #activity-card .act-s { color: #cbd5e1; font-size: 11px; }
-      #combo-chip {
-        position: fixed; top: 152px; right: 12px; z-index: 15; display: none;
-        background: rgba(16, 22, 36, 0.86); border: 1px solid rgba(56, 232, 255, 0.45);
-        border-radius: 9px; padding: 5px 10px; font-size: 11.5px; font-weight: 800; color: #67e8f9;
-        pointer-events: none;
-      }
-      #dialogue-bar {
-        position: fixed; bottom: 72px; left: 50%; transform: translateX(-50%); z-index: 19;
-        max-width: min(600px, calc(100vw - 24px)); padding: 9px 14px; border-radius: 12px;
-        background: rgba(8, 12, 22, 0.92); border: 1px solid rgba(250, 204, 21, 0.5);
-        color: #f8fafc; font-size: 13px; line-height: 1.4; display: none; pointer-events: none;
-      }
-      #dialogue-bar b { color: #fde047; margin-right: 6px; }
-      #parity-modal {
-        position: fixed; inset: 0; z-index: 60; display: none; align-items: center; justify-content: center;
-        background: rgba(5, 9, 18, 0.78); backdrop-filter: blur(10px); padding: 14px;
-      }
-      #parity-modal.open { display: flex; }
-      .pm-box {
-        width: min(760px, 100%); max-height: min(86vh, 720px); max-height: min(86dvh, 720px); overflow-y: auto;
-        /* 6.7.2: the page blocks touch panning (touch-action: none) and the gesture guard cancels one-finger drags
-           outside [data-scroll], so this panel must opt back in to vertical panning or it can't scroll on a phone. */
-        touch-action: pan-y; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
-        background: rgba(11, 17, 30, 0.96); border: 1px solid rgba(127, 216, 255, 0.35);
-        border-radius: 16px; padding: 16px 18px; color: #eef4fc;
-        box-shadow: 0 20px 60px rgba(0, 0, 0, 0.65);
-      }
-      .pm-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
-      .pm-head h2 { font-size: 18px; color: #7fd8ff; letter-spacing: 0.4px; }
-      .pm-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
-      .pm-tab {
-        background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16); color: #dce8f8;
-        padding: 5px 10px; border-radius: 8px; font-size: 11.5px; font-weight: 700; cursor: pointer;
-      }
-      .pm-tab.on { background: #2563eb; border-color: #7dd3fc; color: #fff; }
-      .pm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 9px; }
-      .pm-card {
-        background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.12);
-        border-radius: 10px; padding: 10px; display: flex; flex-direction: column; justify-content: space-between; gap: 6px;
-      }
-      .pm-card h3 { font-size: 13px; color: #f8fafc; }
-      .pm-card p { font-size: 11px; color: #9fb3c8; line-height: 1.35; }
-      .pm-btn {
-        background: #1d6fe2; border: 1px solid #7dd3fc; color: #fff; padding: 5px 9px;
-        border-radius: 7px; font-size: 11.5px; font-weight: 700; cursor: pointer;
-      }
-      .pm-btn.sec { background: rgba(255,255,255,0.09); border-color: rgba(255,255,255,0.2); }
-      .pm-btn:disabled { opacity: 0.45; cursor: not-allowed; }
       .crt-on canvas { filter: contrast(1.08) saturate(1.14); }
-      /* Loading overlay: in the HTML so it shows before the game's JS runs (never a black screen); the game drives
-         the bar (`loader.ts`) and removes it once the shaders are compiled. */
+      /* The loading screen: in the page itself so it shows before the game's script runs (never a black screen). The
+         game drives the bar (`loader.ts`) and takes it away once the shaders are compiled. */
       #cs-loader {
-        position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center;
-        background: radial-gradient(ellipse at 50% 38%, #142038 0%, #070a12 70%);
-        transition: opacity 0.35s; pointer-events: auto;
+        position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; justify-content: flex-end;
+        padding: max(20px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+        font: 500 1rem/1.35 'Barlow', system-ui, sans-serif; background: #090c0e; pointer-events: auto;
+        transition: opacity 0.42s, visibility 0.42s; overflow: hidden;
       }
-      #cs-loader.done { opacity: 0; pointer-events: none; }
-      #cs-loader .ld-box {
-        width: min(420px, calc(100vw - 40px)); padding: 20px 22px 18px;
-        background: rgba(9, 13, 24, 0.86); backdrop-filter: blur(10px);
-        border: 1px solid rgba(56, 232, 255, 0.28); border-radius: 14px;
+      #cs-loader.done { opacity: 0; visibility: hidden; pointer-events: none; }
+      /* The road going by: three dashes and their gaps, moved one gap at a time. */
+      .ld-road { position: absolute; inset: 0; perspective: 60vh; overflow: hidden; }
+      .ld-road i {
+        position: absolute; left: 50%; bottom: -10%; width: 26vh; height: 230vh; margin-left: -13vh; opacity: 0.5;
+        transform: rotateX(72deg); transform-origin: 50% 100%;
+        -webkit-mask: linear-gradient(transparent, #000 60%); mask: linear-gradient(transparent, #000 60%); overflow: hidden;
       }
-      #cs-loader h2 { font-size: 15px; letter-spacing: 1.4px; color: #38e8ff; margin-bottom: 2px; }
-      #cs-loader .ld-sub { font-size: 10.5px; color: #9eb0c8; margin-bottom: 14px; }
-      #cs-loader .ld-bar { height: 8px; border-radius: 99px; background: rgba(255,255,255,0.12); overflow: hidden; }
+      .ld-road i::before {
+        content: ''; position: absolute; inset: -60vh 44% 0;
+        background: repeating-linear-gradient(#f3efe4 0 26vh, transparent 26vh 60vh);
+        animation: ld-road 0.9s linear infinite;
+      }
+      @keyframes ld-road { to { transform: translateY(60vh); } }
+      .ld-foot { position: relative; display: grid; gap: 0.5rem; }
+      .ld-row { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; }
+      #cs-loader h2 { font: italic 800 clamp(3rem, 15vh, 7.5rem)/0.8 'Barlow Condensed', 'Arial Narrow', sans-serif; letter-spacing: -0.01em; }
+      #cs-loader-place { font: 600 1.7rem/1.1 'Barlow Condensed', 'Arial Narrow', sans-serif; color: #ffc629; min-height: 1.1em; }
+      #cs-loader-pct { font: italic 800 clamp(2.2rem, 9vh, 4.5rem)/0.8 'Barlow Condensed', 'Arial Narrow', sans-serif; font-variant-numeric: tabular-nums; }
+      /* A kerb, painted from the left as the game loads. */
+      .ld-bar { position: relative; height: 0.9rem; background: #1a2226; overflow: hidden; }
       #cs-loader-fill {
-        height: 100%; width: 2%; border-radius: 99px;
-        background: linear-gradient(90deg, #38e8ff, #ff4fd8); transition: width 0.2s;
+        height: 100%; transform: translateX(-98%); transition: transform 0.25s;
+        background:
+          repeating-linear-gradient(90deg, transparent 0 calc(4% - 2px), #090c0e calc(4% - 2px) 4%),
+          repeating-linear-gradient(90deg, #ffc629 0 4%, #f3efe4 4% 8%);
       }
-      #cs-loader .ld-row { display: flex; justify-content: space-between; gap: 10px; margin-top: 8px; font-size: 11px; font-variant-numeric: tabular-nums; }
-      #cs-loader-label { color: #cbd8ea; }
-      #cs-loader-pct { color: #38e8ff; font-weight: 700; }
-      #cs-loader .ld-spin {
-        display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%;
-        border: 2px solid rgba(56,232,255,0.25); border-top-color: #38e8ff; animation: ld-spin 0.8s linear infinite; vertical-align: -1px;
-      }
-      @keyframes ld-spin { to { transform: rotate(360deg); } }
+      #cs-loader-label { color: #a9b1ae; font-variant-numeric: tabular-nums; }
+      @media (prefers-reduced-motion: reduce) { .ld-road i::before { animation: none; } }
     </style>
   </head>
   <body>
-    <div id="cs-loader" role="progressbar" aria-label="Loading Curbside City">
-      <div class="ld-box">
-        <h2>CURBSIDE CITY</h2>
-        <div class="ld-sub">Fresnel Engine v%VITE_APP_VERSION%</div>
+    <div id="cs-loader" role="progressbar" aria-label="Loading Curbside">
+      <div class="ld-road" aria-hidden="true"><i></i></div>
+      <div class="ld-foot">
+        <div class="ld-row">
+          <div><div id="cs-loader-place"></div><h2>CURBSIDE</h2></div>
+          <span id="cs-loader-pct">0%</span>
+        </div>
         <div class="ld-bar"><div id="cs-loader-fill"></div></div>
-        <div class="ld-row"><span><span class="ld-spin"></span><span id="cs-loader-label">Loading the game…</span></span><span id="cs-loader-pct">0%</span></div>
+        <div class="ld-row"><span id="cs-loader-label">Loading the game…</span><span class="ld-sub">Fresnel Engine v%VITE_APP_VERSION%</span></div>
       </div>
     </div>
-    <div id="topbar">
-      <button id="view-btn" class="pill action" type="button" aria-label="Switch camera" aria-keyshortcuts="V">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
-          <path d="M3 6.5h4L9 3.5h6l2 3h4a1 1 0 0 1 1 1V19a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7.5a1 1 0 0 1 1-1Z"/>
-          <circle cx="12" cy="13" r="4"/>
-        </svg>
-        <span>Camera (V)</span>
-      </button>
-      <button id="map-btn" class="pill action" type="button" aria-label="Map" aria-keyshortcuts="M"><span>Map (M)</span></button>
-      <button id="talk-btn" class="pill action" type="button" aria-label="Talk" aria-keyshortcuts="T">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
-          <path d="M5 18a8 8 0 0 1-3-6C2 7 6 3 12 3s10 4 10 9-5 9-13 8l-6 2Z"/>
-          <path d="M7 10h10M7 14h7"/>
-        </svg>
-        <span>Talk (T)</span>
-      </button>
-      <button id="menu-btn" class="pill engine-tool" type="button">☰ HUD</button>
-      <button id="auto-btn" class="pill" type="button">▶ Auto</button>
-      <button id="pad-btn" class="pill engine-tool" type="button">🕹️ Pad</button>
-      <button id="debug-btn" class="pill engine-tool" type="button">🐞 Debug</button>
+    <div id="hud-stage">
+      <div class="hs hs-nav">
+        <div id="radar-wrap"></div>
+        <div id="topbar">
+          <button id="view-btn" class="action" type="button" aria-label="Switch camera" aria-keyshortcuts="V">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 6.5h4L9 3.5h6l2 3h4a1 1 0 0 1 1 1V19a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7.5a1 1 0 0 1 1-1Z"/>
+              <circle cx="12" cy="13" r="4"/>
+            </svg>
+            <kbd>V</kbd>
+          </button>
+          <button id="map-btn" class="action" type="button" aria-label="Map" aria-keyshortcuts="M"><kbd>M</kbd></button>
+          <button id="talk-btn" class="action" type="button" aria-label="Talk" aria-keyshortcuts="T">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
+              <path d="M5 18a8 8 0 0 1-3-6C2 7 6 3 12 3s10 4 10 9-5 9-13 8l-6 2Z"/>
+              <path d="M7 10h10M7 14h7"/>
+            </svg>
+            <kbd>T</kbd>
+          </button>
+        </div>
+        <div id="vitals">
+          <div class="vital hp" title="Health">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z" fill="currentColor"/></svg>
+            <div class="meter"><div id="hp-fill"></div></div>
+          </div>
+          <div class="vital armour" title="Armour" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 20 5v6.5c0 5-3.4 8.4-8 10-4.6-1.6-8-5-8-10V5z" fill="currentColor"/></svg>
+            <div class="meter"><div id="armor-fill"></div></div>
+          </div>
+        </div>
+      </div>
+      <div class="hs hs-mid"></div>
+      <div class="hs hs-obj">
+        <div id="toast" role="status"></div>
+        <div id="scanner-bar"></div>
+      </div>
+      <div class="hs hs-score">
+        <div id="combo-chip"></div>
+      </div>
+      <div class="hs hs-car">
+        <button id="weapon-hud" type="button" aria-label="Next weapon">
+          <span id="weap-icon"></span>
+          <span id="weap-name">PISTOL</span>
+          <span id="weap-ammo">48</span>
+          <span id="weap-c4">C4×0</span>
+        </button>
+        <div id="speedo">
+          <div class="spd"><span id="spd-val">0</span><span id="spd-unit">km/h</span></div>
+          <div class="meter nitro" title="Nitro"><div id="nitro-fill"></div></div>
+          <div class="meter car" title="Car health"><div id="car-fill"></div></div>
+        </div>
+      </div>
+      <div class="hs hs-msg">
+        <div id="dialogue-bar"></div>
+      </div>
+    </div>
+    <div id="crosshair"></div>
+    <div id="engine-bar">
+      <button id="auto-btn" class="pill" type="button">Auto</button>
+      <button id="menu-btn" class="pill engine-tool" type="button">HUD</button>
+      <button id="pad-btn" class="pill engine-tool" type="button">Pad</button>
+      <button id="debug-btn" class="pill engine-tool" type="button">Debug</button>
       <span id="mini-fps" class="pill engine-tool">60 fps</span>
       <span id="mini-heat" class="pill engine-tool">☆☆☆☆☆</span>
     </div>
-    <div id="scanner-bar"></div>
-    <div id="activity-card">
-      <div class="act-k" id="act-kind">MISSION</div>
-      <div class="act-t" id="act-title">—</div>
-      <div class="act-s" id="act-step">—</div>
-    </div>
-    <div id="combo-chip"></div>
-    <div id="dialogue-bar"></div>
-    <div id="parity-modal">
-      <div class="pm-box" data-scroll>
-        <div class="pm-head">
-          <h2 id="pm-title">CURBSIDE · PAUSE &amp; WORLD HUB</h2>
-          <div style="display:flex;gap:6px">
-            <button id="pm-resume" class="pm-btn" type="button">▶ Resume Game</button>
-          </div>
-        </div>
-        <div class="pm-tabs" id="pm-tabs"></div>
-        <div id="pm-body"></div>
-      </div>
-    </div>
     <div id="hud" class="engine-tool" data-scroll>
-      <h1><span id="map-title-lbl">CURBSIDE · 1:1 Parity</span><span class="badge">v%VITE_APP_VERSION%</span></h1>
-      <div id="stats">Initializing city…</div>
+      <h1><span id="map-title-lbl">CURBSIDE</span><span class="badge">v%VITE_APP_VERSION%</span></h1>
+      <div id="stats">Starting…</div>
       <div id="scorebar">
-        <span id="cash" style="color:#4ade80">CASH: $500</span>
+        <span id="cash">CASH: $500</span>
         <span id="cred">CRED: 0</span>
         <span id="heat">HEAT: ☆☆☆☆☆</span>
-        <span id="pkgs" style="color:#ffd166">PKGS: 0/40</span>
+        <span id="pkgs">PKGS: 0/40</span>
         <span id="best">BEST: 0</span>
         <span id="district-lbl">GLASS HEIGHTS</span>
       </div>
@@ -365,32 +149,16 @@
         <a class="btn" href="../index.html">← Hub</a>
       </div>
     </div>
-    <div id="speedo">
-      <div id="spd-val">0</div>
-      <div id="spd-unit">km/h · NITRO / CAR / HP / ARM</div>
-      <div class="meter" title="Nitro"><div id="nitro-fill"></div></div>
-      <div class="meter" title="Car health"><div id="car-fill"></div></div>
-      <div class="meter" title="Health"><div id="hp-fill"></div></div>
-      <div class="meter" title="Armour" hidden><div id="armor-fill"></div></div>
-    </div>
-    <button id="weapon-hud" type="button" title="Click, or wheel / right click / Q / Tab / 1-9 to switch weapon">
-      <span id="weap-icon">🔫</span>
-      <span id="weap-name">PISTOL</span>
-      <span id="weap-ammo">48</span>
-      <span id="weap-c4">C4×0</span>
-    </button>
-    <div id="crosshair"></div>
-    <div id="district-banner">DOWNTOWN CORE</div>
-    <div id="bust-wrap">
-      <div id="bust-lbl">BUSTING…</div>
-      <div id="bust-bar"><div id="bust-fill"></div></div>
-    </div>
-    <div id="radar-wrap"></div>
-    <div id="toast"></div>
-    <div id="end-screen">
-      <div id="end-title">WASTED</div>
-      <div id="end-sub">Pick a permanent CRED perk for your next run:</div>
-      <div id="perk-cards"></div>
+    <div id="parity-modal">
+      <div class="pm-box" data-scroll>
+        <header class="sheet-head">
+          <h2 id="pm-title">Story &amp; Modes</h2>
+          <b id="pm-cash" class="sheet-cash"></b>
+          <button id="pm-resume" class="mbtn" type="button"><b>Resume</b></button>
+        </header>
+        <div id="pm-tabs" class="pm-tabs"></div>
+        <div id="pm-body"></div>
+      </div>
     </div>
     <!-- Over the bridge from the other map (crossing.ts, 1:1 the original's index.html): the mist and its card stay
          up over the loading screen while this page loads; crossingMist.ts takes it over on the first frame. -->

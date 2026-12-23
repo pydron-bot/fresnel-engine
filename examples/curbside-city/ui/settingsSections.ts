@@ -1,0 +1,206 @@
+/** What the settings sheet offers, on the title and in the pause menu alike. */
+import type { SettingsSectionSpec } from '../../../src/index';
+import type { SteeringMode } from '../../curbside-ui/curbsideSettings';
+import { DRIVE_MODES, driveMode, type DriveMode } from '../driving';
+import type { CurbsideSettings } from '../parityUi';
+
+/** The game's side of the settings: what they are now, and what changing one does. */
+export interface SettingsPort {
+  readonly settings: Readonly<CurbsideSettings>;
+  apply(patch: Partial<CurbsideSettings>): void;
+  vibration(): boolean;
+  setVibration(on: boolean): void;
+  handling(): DriveMode;
+  batterySaver(): boolean;
+  setBatterySaver(on: boolean): void;
+  testSound(): void;
+  practice(): void;
+  replayOpening(): void;
+  version: string;
+  openVersions(): void;
+}
+
+export function settingsSections(port: SettingsPort): SettingsSectionSpec[] {
+  return [
+    {
+      id: 'audio',
+      title: 'Audio',
+      column: 0,
+      controls: [
+        {
+          kind: 'toggle', id: 'sound', label: 'Sound',
+          get: () => port.settings.sound,
+          set: (v) => port.apply({ sound: v }),
+        },
+        {
+          kind: 'action', id: 'testSound', label: 'Sound check', buttonText: 'Test sound',
+          onAction: () => port.testSound(),
+        },
+        {
+          kind: 'slider', id: 'musicVol', label: 'Music', min: 0, max: 1, step: 0.05,
+          get: () => port.settings.musicVol,
+          set: (v) => port.apply({ musicVol: v }),
+          format: (v) => `${Math.round(v * 100)}%`,
+        },
+        {
+          kind: 'slider', id: 'sfxVol', label: 'Effects', min: 0, max: 1, step: 0.05,
+          get: () => port.settings.sfxVol,
+          set: (v) => port.apply({ sfxVol: v }),
+          format: (v) => `${Math.round(v * 100)}%`,
+        },
+      ],
+    },
+    {
+      id: 'controls',
+      title: 'Controls',
+      column: 0,
+      controls: [
+        {
+          kind: 'choice', id: 'steering', label: 'Top-down steering',
+          options: [
+            { value: 'directional' as SteeringMode, label: 'Point' },
+            { value: 'classic' as SteeringMode, label: 'Classic' },
+          ],
+          get: () => (port.settings.touchSteering === 'classic' ? 'classic' : 'directional'),
+          set: (v: SteeringMode) => port.apply({ touchSteering: v === 'classic' ? 'classic' : 'point' }),
+        },
+        {
+          kind: 'slider', id: 'lookSensitivity', label: 'Look speed', min: 0.2, max: 2.5, step: 0.1,
+          get: () => port.settings.lookSensitivity ?? 1,
+          set: (v) => port.apply({ lookSensitivity: v }),
+          format: (v) => `${v.toFixed(1)}×`,
+        },
+        {
+          kind: 'toggle', id: 'invertY', label: 'Invert up and down', note: 'Pushing up looks down.',
+          get: () => port.settings.invertY === true,
+          set: (v) => port.apply({ invertY: v }),
+        },
+        {
+          kind: 'toggle', id: 'leftHanded', label: 'Left-handed', note: 'Mirrors the touch controls and the display.',
+          get: () => port.settings.leftHanded,
+          set: (v) => port.apply({ leftHanded: v }),
+        },
+        {
+          kind: 'toggle', id: 'haptics', label: 'Vibration',
+          get: () => port.vibration(),
+          set: (v) => port.setVibration(v),
+        },
+      ],
+    },
+    {
+      id: 'driving',
+      title: 'Driving',
+      column: 1,
+      controls: [
+        {
+          kind: 'choice', id: 'driving', label: 'Handling',
+          options: DRIVE_MODES,
+          get: () => port.handling(),
+          set: (v) => port.apply({ driving: driveMode(v) }),
+        },
+        {
+          kind: 'toggle', id: 'horizontalStick', label: 'Horizontal steering', note: 'Only left and right on the stick steer.',
+          get: () => !!port.settings.horizontalStick,
+          set: (v) => port.apply({ horizontalStick: v }),
+        },
+        {
+          kind: 'action', id: 'course', label: 'Test course', buttonText: 'Practise',
+          onAction: () => port.practice(),
+        },
+      ],
+    },
+    {
+      id: 'display',
+      title: 'Display',
+      column: 1,
+      controls: [
+        {
+          kind: 'choice', id: 'cameraStyle', label: 'Camera',
+          options: [
+            { value: 'overhead', label: 'Top-down' },
+            { value: 'chase', label: 'Chase' },
+          ],
+          get: () => port.settings.cameraStyle,
+          set: (v: string) => port.apply({ cameraStyle: v === 'chase' ? 'chase' : 'overhead' }),
+        },
+        {
+          kind: 'toggle', id: 'reduceMotion', label: 'Reduce motion', note: 'Less shake and flashing, a still title, and menus that cut instead of slide.',
+          get: () => !!port.settings.reduceMotion,
+          set: (v) => port.apply({ reduceMotion: v }),
+        },
+        {
+          kind: 'toggle', id: 'batterySaver', label: 'Battery saver', note: '30 frames a second.',
+          get: () => port.batterySaver(),
+          set: (v) => port.setBatterySaver(v),
+        },
+        {
+          kind: 'toggle', id: 'crtFilter', label: 'Neon filter', note: 'More contrast and colour.',
+          get: () => port.settings.crtFilter,
+          set: (v) => port.apply({ crtFilter: v }),
+        },
+        {
+          kind: 'toggle', id: 'dayCycle', label: 'Day and night', note: 'Off keeps the hour where it is.',
+          get: () => port.settings.dayCycle,
+          set: (v) => port.apply({ dayCycle: v }),
+        },
+      ],
+    },
+    {
+      id: 'reading',
+      title: 'Reading and colour',
+      column: 0,
+      controls: [
+        {
+          kind: 'choice', id: 'textSize', label: 'Text size',
+          options: [
+            { value: 'normal', label: 'Normal' },
+            { value: 'large', label: 'Large' },
+            { value: 'larger', label: 'Larger' },
+          ],
+          get: () => port.settings.textSize ?? 'normal',
+          set: (v: string) => port.apply({ textSize: v as CurbsideSettings['textSize'] }),
+        },
+        {
+          kind: 'choice', id: 'subtitles', label: 'Subtitles',
+          options: [
+            { value: 'off', label: 'Off' },
+            { value: 'on', label: 'On' },
+            { value: 'large', label: 'Large' },
+          ],
+          get: () => port.settings.subtitles ?? 'on',
+          set: (v: string) => port.apply({ subtitles: v as CurbsideSettings['subtitles'] }),
+        },
+        {
+          kind: 'choice', id: 'hud', label: 'Driving display', note: 'Smart shows each part when it matters. Minimal keeps only warnings.',
+          options: [
+            { value: 'smart', label: 'Smart' },
+            { value: 'always', label: 'Always' },
+            { value: 'minimal', label: 'Minimal' },
+          ],
+          get: () => port.settings.hud ?? 'smart',
+          set: (v: string) => port.apply({ hud: v as CurbsideSettings['hud'] }),
+        },
+        {
+          kind: 'toggle', id: 'safeColours', label: 'Colour-blind safe', note: 'Orange and blue in place of red and green. Markers keep their shapes and letters.',
+          get: () => port.settings.safeColours === true,
+          set: (v) => port.apply({ safeColours: v }),
+        },
+      ],
+    },
+    {
+      id: 'about',
+      title: 'About',
+      column: 1,
+      controls: [
+        {
+          kind: 'action', id: 'replayOpening', label: 'Opening', buttonText: 'Play it again',
+          onAction: () => port.replayOpening(),
+        },
+        {
+          kind: 'action', id: 'versions', label: 'Version history', buttonText: `v${port.version}`,
+          onAction: () => port.openVersions(),
+        },
+      ],
+    },
+  ];
+}
