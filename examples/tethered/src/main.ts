@@ -59,6 +59,7 @@ interface Settings {
   sens: number;
   fov: number;
   volume: number;
+  musicVolume?: number;
   invertY: boolean;
   /** Controller right-stick look speed. */
   stickSens: number;
@@ -87,6 +88,7 @@ const settings: Settings = {
   sens: 1,
   fov: 90,
   volume: 0.7,
+  musicVolume: 0.4,
   combatMotion: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1,
   invertY: false,
   stickSens: 1,
@@ -459,6 +461,7 @@ function applySettings(): void {
   renderer.fov = vFov(settings.fov);
   renderer.combatMotion = settings.combatMotion;
   audio.setVolume(settings.volume);
+  audio.setMusicVolume(settings.musicVolume ?? 0.4);
   awake.enabled = settings.keepAwake;
   if (!useLaunchTier) renderer.setQuality(QUALITIES.includes(settings.graphics) ? settings.graphics : 'high');
   renderer.setMotionBlur(Number(settings.motionBlur) || 0);
@@ -914,6 +917,7 @@ const fov = $('set-fov') as HTMLInputElement;
 const combatMotion = $('set-combat-motion') as HTMLInputElement;
 combatMotion.value = String(settings.combatMotion);
 const vol = $('set-vol') as HTMLInputElement;
+const musicVol = $('set-music') as HTMLInputElement;
 const left = $('set-left') as HTMLInputElement;
 left.checked = !!settings.leftHanded;
 $('left-label').classList.toggle('hidden', !TOUCH);
@@ -928,6 +932,7 @@ pace.value = settings.pace === 'classicUt' ? 'classicUt' : 'standard';
 sens.value = String(settings.sens);
 fov.value = String(settings.fov);
 vol.value = String(settings.volume);
+musicVol.value = String(settings.musicVolume ?? 0.4);
 inv.checked = settings.invertY;
 stick.value = String(settings.stickSens);
 keepAwake.checked = settings.keepAwake;
@@ -956,6 +961,7 @@ const onSet = (event: Event) => {
   settings.fov = Number(fov.value);
   settings.combatMotion = Number(combatMotion.value);
   settings.volume = Number(vol.value);
+  settings.musicVolume = Number(musicVol.value);
   settings.leftHanded = left.checked;
   settings.invertY = inv.checked;
   settings.stickSens = Number(stick.value);
@@ -969,12 +975,24 @@ const onSet = (event: Event) => {
   applySettings();
   save();
 };
-for (const el of [diff, pace, sens, fov, vol, inv, stick, keepAwake, gfx, blur, left, combatMotion])
+for (const el of [diff, pace, sens, fov, vol, musicVol, inv, stick, keepAwake, gfx, blur, left, combatMotion])
   el.addEventListener('input', onSet);
-$('btn-resume').addEventListener('click', resume);
-$('btn-quit').addEventListener('click', toMenu);
-$('btn-watch').addEventListener('click', () => startWatch());
-$('btn-range').addEventListener('click', startPractice);
+$('btn-resume').addEventListener('click', () => {
+  audio.uiClick();
+  resume();
+});
+$('btn-quit').addEventListener('click', () => {
+  audio.uiClick();
+  toMenu();
+});
+$('btn-watch').addEventListener('click', () => {
+  audio.uiDeploy();
+  startWatch();
+});
+$('btn-range').addEventListener('click', () => {
+  audio.uiDeploy();
+  startPractice();
+});
 $('btn-practice-menu').addEventListener('click', () => setPracticeMenu(true));
 $('spec-prev').addEventListener('click', () => cycleWatch(-1));
 $('spec-next').addEventListener('click', () => cycleWatch(1));
@@ -1361,10 +1379,7 @@ function frame(now: number): void {
   input.aimScale = renderer.aimScale;
   overlays?.end(renderer.camera, match, dt);
   const cam = renderer.camera;
-  audio.listener.x = cam.position.x;
-  audio.listener.y = cam.position.y;
-  audio.listener.z = cam.position.z;
-  audio.listener.yaw = cam.rotation.y;
+  audio.setListener(cam.position.x, cam.position.y, cam.position.z, cam.rotation.y, cam.rotation.x);
   const active = state === 'playing' || state === 'watch';
   if (state !== 'menu') {
     hud.update(
@@ -1381,7 +1396,13 @@ function frame(now: number): void {
       practiceMod.menu.update(dt);
     }
   }
-  audio.setTension(active ? tension(world) : 0);
+  const tens = active ? tension(world) : 0;
+  audio.setTension(tens);
+  audio.setAmbience(world, active);
+  audio.stepFootsteps(world, viewId, active ? gdt : 0);
+  const viewPlayer = active && viewId >= 0 ? world.players[viewId] : null;
+  audio.updateRailCharge(viewPlayer && viewPlayer.alive && viewPlayer.vehicle < 0 && viewPlayer.weapon === 6 ? viewPlayer.railCharge : 0);
+  audio.updateMusic(world.time, active, tens, world.map.id);
   audio.setEngines(world, viewId, active);
   if (state === 'watch' && Math.floor(now / 500) !== Math.floor((now - dt * 1000) / 500)) updateSpecBar();
   requestAnimationFrame(frame);
