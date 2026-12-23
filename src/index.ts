@@ -303,6 +303,21 @@ export {
   type BenchmarkRow,
   type BenchmarkReport,
 } from './ui/benchmark';
+export {
+  RendererRecovery,
+  RECOVERY_WINDOW,
+  recoveryStores,
+  releaseGpu,
+  releaseThenGo,
+  showRendererLost,
+  type GpuReleasable,
+  type RecoveryOutcome,
+  type RecoveryStores,
+  type RendererLostCard,
+  type RendererRecoveryOptions,
+} from './core/rendererRecovery';
+export { FirstPicture, looksFlat, type FirstPictureOptions } from './core/firstPicture';
+export { eventTime } from './core/eventTime';
 export { copyText, shareText, downloadText } from './ui/shareText';
 export {
   FirstPersonViewModelRig,
@@ -401,6 +416,7 @@ export {
   TapTracker,
   onTap,
   bindTapListeners,
+  delegateTaps,
   TAP_SLOP,
   TAP_EDGE,
   TAP_MAX_MS,
