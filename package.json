@@ -91,6 +91,7 @@
     "preview:curbside": "vite preview --config vite.curbside.config.ts",
     "blender:curbside": "node scripts/blender/build-curbside.mjs",
     "test:curbside:detail": "node scripts/curbside-detail.mjs",
+    "test:curbside:screens": "node scripts/curbside-screens.mjs",
     "test:curbside:regions": "node scripts/curbside-regions.mjs",
     "test:curbside:response": "node scripts/curbside-response.mjs",
     "test:curbside:sound": "node scripts/curbside-sound.mjs",
