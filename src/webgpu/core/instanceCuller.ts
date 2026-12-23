@@ -77,6 +77,12 @@ export interface InstanceCullStats {
   cpuMs: number;
 }
 
+/** Something else that draws only what the camera sees ({@link InstanceCuller.follow}), e.g. an `IndexBatch`. */
+export interface ViewFollower {
+  /** The frame's view, world space (one shared instance), or null when culling is off: draw everything. */
+  view(frustum: THREE.Frustum | null, eye: THREE.Vector3): void;
+}
+
 type Role = 'orig' | 'twin';
 
 /** One per-instance stream to compact: source array, twin array, values per instance, what to flag for upload. */
@@ -550,6 +556,7 @@ export class InstanceCuller {
   };
   private readonly batches = new Map<THREE.InstancedMesh, { batch: CullBatch | null; opts: InstanceCullOptions; failed: boolean; watch: Watch | null }>();
   private readonly watches: Watch[] = [];
+  private readonly followers = new Set<ViewFollower>();
   private frames = 0;
   private readonly roles = new WeakMap<THREE.Object3D, { role: Role; batch: () => CullBatch | null }>();
   private camera: THREE.Camera | null = null;
@@ -635,6 +642,12 @@ export class InstanceCuller {
     for (const [mesh, e] of [...this.batches]) if (e.watch === w && !seen.has(mesh)) this.unregister(mesh);
   }
 
+  /** Tell `follower` what the camera sees each frame, right before it is drawn. Returns how to stop. */
+  follow(follower: ViewFollower): () => void {
+    this.followers.add(follower);
+    return () => { this.followers.delete(follower); };
+  }
+
   /** Registered batches (for tools and tests). */
   get registered(): THREE.InstancedMesh[] {
     return [...this.batches.keys()];
@@ -662,16 +675,22 @@ export class InstanceCuller {
    */
   begin(camera: THREE.Camera): void {
     this.active = false;
-    if (!this.enabled || this.prewarming) return;
+    if (this.prewarming) return;
+    if (!this.enabled) {
+      if (this.followers.size > 0) _camPos.setFromMatrixPosition(camera.matrixWorld);
+      for (const f of this.followers) f.view(null, _camPos);
+      return;
+    }
     const t0 = performance.now();
     this.frames++;
     for (const w of this.watches) if (this.frames % w.every === 0) this.scan(w);
-    if (this.batches.size === 0) return;
+    if (this.batches.size === 0 && this.followers.size === 0) return;
     camera.updateMatrixWorld();
     _vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     const cam = camera as unknown as { coordinateSystem?: number; reversedDepth?: boolean };
     (_frustum.setFromProjectionMatrix as (m: THREE.Matrix4, cs?: number, rev?: boolean) => THREE.Frustum)(_vp, cam.coordinateSystem ?? THREE.WebGLCoordinateSystem, !!cam.reversedDepth);
     _camPos.setFromMatrixPosition(camera.matrixWorld);
+    for (const f of this.followers) f.view(_frustum, _camPos);
     let vpH = 720;
     if (typeof this.renderer.getDrawingBufferSize === 'function') {
       this.renderer.getDrawingBufferSize(_drawSize);
@@ -723,6 +742,7 @@ export class InstanceCuller {
 
   dispose(): void {
     this.watches.length = 0;
+    this.followers.clear();
     for (const mesh of [...this.batches.keys()]) this.unregister(mesh);
     this.active = false;
   }

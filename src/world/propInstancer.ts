@@ -13,6 +13,7 @@ import type { MapPropDef } from './mapTypes';
 import { createBarkPbrMaps, createFoliagePbrMaps, createUrbanMetalPbrMaps } from './urbanTextures';
 import { POST_HALF } from './poles';
 import type { KnockProps } from '../vfx/knockFx';
+import { IndexBatch } from './indexBatch';
 
 const FOLIAGE_PROP_KINDS = new Set([
   'tree_tall', 'tree_round', 'palm', 'flame_tree', 'shrub', 'shrub_flower', 'hedge', 'potted_plant',
@@ -92,6 +93,9 @@ interface BoxSpec { w: number; h: number; d: number; y: number; hex: number; glo
 
 /** Spare instances per GLB batch for this frame's flying / toppled copies (`beginDynamic` … `endDynamic`). */
 export const DYNAMIC_SPARE = 48;
+
+/** The largest model {@link PropInstancer.setMerged} merges, vertices: a big one is worth its own draw and its coarser model. */
+const MERGE_VERTICES = 900;
 
 export interface PropInstancerOptions {
   /**
@@ -186,6 +190,15 @@ export class PropInstancer implements KnockProps {
   private lastCullR = -1;
   private allowPropShadows = true;
   private readonly modelPaints: boolean;
+  /** The street furniture's shared material: the kinds {@link setMerged} draws together. */
+  private furnitureMat: THREE.MeshStandardNodeMaterial | null = null;
+  private mergedOn = false;
+  private merged: IndexBatch | null = null;
+  private mergedSpheres = new Float32Array(0);
+  private mergedRanges = new Uint32Array(0);
+  private mergedReach = 0;
+  /** The radius {@link merged} has room for. */
+  private mergedRadius = 0;
 
   constructor(
     scene: THREE.Scene,
@@ -521,6 +534,7 @@ export class PropInstancer implements KnockProps {
       roughness: 1.0,
       metalness: 0.22,
     });
+    this.furnitureMat = propMat;
     const foliagePropMat = this.modelPaints ? propMat : new THREE.MeshStandardNodeMaterial({
       color: 0xffffff,
       vertexColors: true,
@@ -601,11 +615,7 @@ export class PropInstancer implements KnockProps {
       this.fallbackGroup.visible = false;
       this.glbKindsLoaded = loadedKinds;
       // Immediately apply any active cull center/radius once GLBs finish loading!
-      if (Number.isFinite(this.lastCullX) && this.lastCullR > 0) {
-        const cx = this.lastCullX, cz = this.lastCullZ, r = this.lastCullR;
-        this.lastCullR = -1;
-        this.updateCulling(cx, cz, r);
-      }
+      this.recull();
     }
     return loadedKinds;
   }
@@ -613,6 +623,144 @@ export class PropInstancer implements KnockProps {
   /** Was this prop kind upgraded to its GLB model (`upgradeFromGlb`)? */
   hasGlbKind(kind: string): boolean {
     return this.glbBatches.some((b) => b.kind === kind);
+  }
+
+  /**
+   * Draw every kind of street furniture as one mesh instead of a batch each: a street corner has twenty kinds in view
+   * and hardly five of any, a draw per kind for fifty triangles. Follow the instancer with
+   * `pipeline.instanceCuller.follow(props)` so that only those in view are drawn. For tiers whose props cast no
+   * shadow: the mesh casts none. `reach` is the largest radius it will be culled to, m, so that the mesh is made once:
+   * call this with the models loaded, before the prewarm that compiles it. Plants, large models and whatever flies or lies toppled keep their own batches.
+   */
+  setMerged(on: boolean, reach = 0): void {
+    this.mergedReach = reach;
+    if (on) this.mergedFor(reach);
+    if (on === this.mergedOn) return;
+    this.mergedOn = on;
+    if (this.merged && !on) this.merged.mesh.visible = false;
+    this.recull();
+  }
+
+  /** What the camera sees of the merged street furniture ({@link setMerged}). */
+  view(frustum: THREE.Frustum | null, eye: THREE.Vector3): void {
+    if (this.mergedOn) this.merged?.view(frustum, eye);
+  }
+
+  /** Cull again now, round the same centre. */
+  private recull(): void {
+    if (!Number.isFinite(this.lastCullX) || this.lastCullR <= 0) return;
+    const r = this.lastCullR;
+    this.lastCullR = -1;
+    this.updateCulling(this.lastCullX, this.lastCullZ, r);
+  }
+
+  /** Not the plants (a planter's too): they sway in the wind, by a material of their own. */
+  private mergeable(b: GlbBatch): boolean {
+    return b.mesh.material === this.furnitureMat && !FOLIAGE_PROP_KINDS.has(b.kind) && b.kind !== 'planter' && b.mesh.geometry.getAttribute('position').count <= MERGE_VERTICES;
+  }
+
+  /** The merged mesh, with room for the furniture within `radius` of anywhere (made again only for a larger radius). */
+  private mergedFor(within: number): IndexBatch | null {
+    const radius = Math.max(within, this.mergedReach);
+    if (this.merged && radius <= this.mergedRadius) return this.merged;
+    const CELL = 32;
+    const cells = new Map<string, [cx: number, cz: number, vertices: number, items: number]>();
+    for (const b of this.glbBatches) {
+      if (!this.mergeable(b)) continue;
+      const vertices = b.mesh.geometry.getAttribute('position').count;
+      for (let i = 0; i < b.total; i++) {
+        const cx = Math.floor(b.data[i * 5] / CELL);
+        const cz = Math.floor(b.data[i * 5 + 2] / CELL);
+        const cell = cells.get(`${cx},${cz}`);
+        if (cell) {
+          cell[2] += vertices;
+          cell[3]++;
+        } else cells.set(`${cx},${cz}`, [cx, cz, vertices, 1]);
+      }
+    }
+    // The most there can be round any centre: whole cells, a cell's diagonal further than the radius.
+    const reach = radius / CELL + Math.SQRT2;
+    let vertices = 0;
+    let items = 0;
+    for (const [ax, az] of cells.values()) {
+      let v = 0;
+      let n = 0;
+      for (const [cx, cz, cv, cn] of cells.values()) {
+        if (Math.hypot(cx - ax, cz - az) > reach) continue;
+        v += cv;
+        n += cn;
+      }
+      vertices = Math.max(vertices, v);
+      items = Math.max(items, n);
+    }
+    if (vertices === 0) return null;
+    this.merged?.dispose();
+    const g = new THREE.BufferGeometry();
+    for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2], ['color', 3]] as const) {
+      g.setAttribute(name, new THREE.BufferAttribute(new Float32Array(vertices * size), size).setUsage(THREE.DynamicDrawUsage));
+    }
+    this.merged = new IndexBatch(g, this.furnitureMat!, vertices);
+    this.merged.mesh.name = 'street-furniture';
+    this.merged.mesh.receiveShadow = true;
+    this.mergedSpheres = new Float32Array(items * 4);
+    this.mergedRanges = new Uint32Array(items * 4);
+    this.mergedRadius = radius;
+    this.glbGroup.add(this.merged.mesh);
+    return this.merged;
+  }
+
+  /** Stand the furniture of every mergeable kind within the radius in the merged mesh, where its batch would. */
+  private fillMerged(into: IndexBatch, cx: number, cz: number, r2: number): void {
+    const geometry = into.mesh.geometry;
+    const [pos, nrm, tex, col] = ['position', 'normal', 'uv', 'color'].map((n) => geometry.getAttribute(n).array as Float32Array);
+    const spheres = this.mergedSpheres;
+    const ranges = this.mergedRanges;
+    let v = 0;
+    let n = 0;
+    for (const b of this.glbBatches) {
+      if (!this.mergeable(b)) continue;
+      const src = b.mesh.geometry;
+      if (!src.boundingSphere) src.computeBoundingSphere();
+      const { center, radius } = src.boundingSphere!;
+      const count = src.getAttribute('position').count;
+      const [sPos, sNrm, sTex, sCol] = ['position', 'normal', 'uv', 'color'].map((a) => src.getAttribute(a).array as Float32Array);
+      const d = b.data;
+      for (let i = 0; i < b.total; i++) {
+        const o = i * 5;
+        const x = d[o], z = d[o + 2];
+        if (b.hidden[i] || (x - cx) ** 2 + (z - cz) ** 2 > r2) continue;
+        if (n * 4 >= spheres.length || (v + count) * 3 > pos.length) break;
+        const y = d[o + 1], s = d[o + 4];
+        const cos = Math.cos(d[o + 3]), sin = Math.sin(d[o + 3]);
+        for (let k = 0; k < count; k++) {
+          const a = k * 3, t = (v + k) * 3;
+          pos[t] = x + s * (cos * sPos[a] + sin * sPos[a + 2]);
+          pos[t + 1] = y + s * sPos[a + 1];
+          pos[t + 2] = z + s * (cos * sPos[a + 2] - sin * sPos[a]);
+          nrm[t] = cos * sNrm[a] + sin * sNrm[a + 2];
+          nrm[t + 1] = sNrm[a + 1];
+          nrm[t + 2] = cos * sNrm[a + 2] - sin * sNrm[a];
+        }
+        tex.set(sTex, v * 2);
+        col.set(sCol, v * 3);
+        const q = n * 4;
+        spheres[q] = x + s * (cos * center.x + sin * center.z);
+        spheres[q + 1] = y + s * center.y;
+        spheres[q + 2] = z + s * (cos * center.z - sin * center.x);
+        spheres[q + 3] = s * radius;
+        ranges[q] = v;
+        ranges[q + 1] = count;
+        v += count;
+        n++;
+      }
+    }
+    for (const name of ['position', 'normal', 'uv', 'color']) {
+      const attr = geometry.getAttribute(name) as THREE.BufferAttribute;
+      attr.clearUpdateRanges();
+      if (v > 0) attr.addUpdateRange(0, v * attr.itemSize);
+      attr.needsUpdate = v > 0;
+    }
+    into.setItems(n, spheres, ranges);
   }
 
   /** Toggle shadow casting on GLB props (disable on `phone` tier to cut shadow-pass draws & tris in half!). */
@@ -643,12 +791,15 @@ export class PropInstancer implements KnockProps {
 
     const r2 = radius * radius;
     const dm = this.cullDummy;
+    const merged = this.mergedOn ? this.mergedFor(radius) : null;
+    if (merged) this.fillMerged(merged, cx, cz, r2);
     for (let b = 0; b < this.glbBatches.length; b++) {
       const batch = this.glbBatches[b];
       const d = batch.data;
       let vis = 0;
       const hidden = batch.hidden;
-      for (let i = 0; i < batch.total; i++) {
+      const own = !merged || !this.mergeable(batch);
+      for (let i = 0; own && i < batch.total; i++) {
         if (hidden[i]) continue;
         const px = d[i * 5];
         const pz = d[i * 5 + 2];
@@ -701,12 +852,8 @@ export class PropInstancer implements KnockProps {
       const v = hide ? 1 : 0;
       if (b.hidden[this.propLocal[id]] === v) return;
       b.hidden[this.propLocal[id]] = v;
-      // Re-cull now with the same centre (a knock is an event, not a frame).
-      if (Number.isFinite(this.lastCullX) && this.lastCullR > 0) {
-        const cx = this.lastCullX, cz = this.lastCullZ, r = this.lastCullR;
-        this.lastCullR = -1;
-        this.updateCulling(cx, cz, r);
-      }
+      // A knock is an event, not a frame.
+      this.recull();
     }
     const bulb = this.lampBulbIndex[id];
     if (bulb >= 0 && this.lampBulbMesh) {

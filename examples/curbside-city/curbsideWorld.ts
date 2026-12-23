@@ -728,6 +728,7 @@ export function enhanceCurbsideVisualParity(
     barrierSolids: islandLook.barrierSolids,
     forestSolids: islandLook.forestSolids,
     relief: islandLook.relief,
+    kerbs: islandLook.kerbs,
     dispose: () => {
       group.removeFromParent();
       for (const d of disposables) d.dispose();

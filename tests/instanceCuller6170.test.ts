@@ -114,6 +114,19 @@ describe('InstanceCuller', () => {
     expect(drawn(51)).toMatchObject({ twins: [[0, 3, 6, 9, 12], []], stats: { drawn: 5, lodSwapped: 0, lodTrianglesSaved: 0 } });
   });
 
+  it('tells its followers what the camera sees each frame, and everything while culling is off', () => {
+    const { cull, cam } = setup();
+    const seen: (boolean | null)[] = [];
+    const stop = cull.follow({ view: (f, eye) => { seen.push(f && f.containsPoint(new THREE.Vector3(eye.x, eye.y, eye.z - 5))); } });
+    cam.position.set(100, 0, 0);
+    cull.begin(cam);
+    cull.enabled = false;
+    cull.begin(cam);
+    stop();
+    cull.begin(cam);
+    expect(seen).toEqual([true, null]);
+  });
+
   it('disabled: the originals everywhere', () => {
     const { f, cull, m, cam } = setup();
     cull.register(m);

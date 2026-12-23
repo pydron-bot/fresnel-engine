@@ -194,7 +194,11 @@ export class StreetFronts {
       this.batches.push(m);
       this.scene.add(m);
     };
-    for (const m of sources) add(m.geometry, enamel, 192);
+    for (const m of sources) {
+      add(m.geometry, enamel, 192);
+      // The paint is there from the start, though no such part may stand near the first view: its shader reads it.
+      this.batches.at(-1)!.setColorAt(0, finishes[0]);
+    }
     const panel = new T.PlaneGeometry(1.06, 3.02);
     this.signs = lettering(panel, 384);
     add(panel, this.signs.material, 384);

@@ -44,6 +44,14 @@ function walkVertex(net: SidewalkNetwork, wp: WalkPlace): { x: number; z: number
   return { x: wk.xs[idx], z: wk.zs[idx] };
 }
 
+/**
+ * Give a batch its coat colours from the start. `setColorAt` makes them on first use, and an instanced mesh that gains
+ * colours needs another shader: the first animal to trot into view would compile it.
+ */
+function ownColours(mesh: THREE.InstancedMesh): void {
+  mesh.setColorAt(0, new THREE.Color(1, 1, 1));
+}
+
 function prepSimpleGeo(src: THREE.BufferGeometry): THREE.BufferGeometry {
   const g = src.index ? src.toNonIndexed() : src.clone();
   if (!g.attributes.normal) g.computeVertexNormals();
@@ -182,6 +190,8 @@ export class DogPackSystem {
     this.strideMesh.frustumCulled = false;
     this.standMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.strideMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    ownColours(this.standMesh);
+    ownColours(this.strideMesh);
     scene.add(this.standMesh, this.strideMesh);
 
     this.leashPositions = new Float32Array(Math.max(1, leashedCount) * 6);
@@ -859,6 +869,7 @@ export class WildlifeHerdSystem {
       new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82 }),
       cap,
     );
+    ownColours(this.fallbackMesh);
     this.fallbackMesh.frustumCulled = false;
     this.fallbackMesh.visible = false;
     this.fallbackMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -967,6 +978,7 @@ export class WildlifeHerdSystem {
         if (!geo) continue;
         const inst = new THREE.InstancedMesh(geo, sharedMat, this.animals.length);
         inst.name = `wildlife-${name}`;
+        ownColours(inst);
         inst.frustumCulled = false;
         inst.visible = false;
         inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);

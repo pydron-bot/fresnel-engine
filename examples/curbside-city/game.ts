@@ -223,7 +223,7 @@ import { SIGNS } from './island/islandBuildings';
 import { withCausewayShapeNodes } from './bridges';
 import { createCrossing, handoffStores, waitingHandoff } from './crossingRuntime';
 import { recoverFromGpuLoss, showGpuLost } from './gpuRecovery';
-import { LOAD_SIZES, PHONE_DRAW_DISTANCE, PHONE_PICKUP_DISTANCE, PHONE_PROP_DISTANCE, PhoneWeatherBudget, loadSizesOf } from './tierSizes';
+import { LOAD_SIZES, PHONE_DRAW_DISTANCE, PHONE_PICKUP_DISTANCE, PHONE_PROP_DISTANCE, PHONE_PROP_REACH, PhoneWeatherBudget, loadSizesOf } from './tierSizes';
 import { CurbsideRampMesh } from './rampMesh';
 import { CurbsideStreetDamage, KNOCKABLE, type CarKnockContext } from './streetDamage';
 import {
@@ -879,7 +879,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   {
     const cull = pipeline.instanceCuller;
     for (const root of [city.group, ...scene.children.filter((c) => c.name === 'curbside-visual-parity' || c.name === 'curbside-city-look')]) cull.watch(root);
+    cull.follow(visualParity.kerbs);
     if (city.props) {
+      cull.follow(city.props);
       cull.watch(city.props.group, (m) => {
         const tris = m.geometry.index ? m.geometry.index.count / 3 : (m.geometry.attributes.position?.count ?? 0) / 3;
         return tris >= 80
@@ -2088,6 +2090,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const parkSpray = sprayParticles ? new ParkSpray(parkWaterPlan.fountains, parkWaterPlan.sprinklers, sprayParticles) : null;
   const decals = new DecalSystem(scene, isPhoneTier ? 160 : 360, { nightUniform: worldLight.night });
   const debris = new DebrisSystem(scene, { maxChunks: isPhoneTier ? 60 : 140, heightAt: citySurfaceHeight });
+  /** Flying chunks and the searchlights' housings, up on their roofs, cast no sun shadow on phones: two draws each. */
+  const smallShadows = () => {
+    for (const o of [debris.mesh, ...(searchlightHousings?.children ?? [])]) o.castShadow = pipeline.tier !== 'phone';
+  };
+  smallShadows();
   const flashes = new DynamicFlashLights();
   /**
    * 6.9.0: explosions, fire, smoke, sparks and muzzle flashes on the engine's effects layer (`./curbsideFx.ts`:
@@ -5792,6 +5799,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     carDamageDeps.fxScale = z.fx;
     traffic.setCastShadows(!isPhoneTier);
     characterBodies.setCastShadows(!isPhoneTier);
+    smallShadows();
     for (const m of civicFleetMeshes) m.castShadow = !isPhoneTier;
     // A police model's own shadow casters are its model's (`syncPoliceUnitVisualModel`); the phone tier turns them off.
     if (isPhoneTier) {
@@ -8386,7 +8394,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       traffic.setDrawRange(camera.position.x, camera.position.z, trafficRange);
       packNear(camera.position.x, camera.position.z, trafficRange);
       const propRadius =
-        pipeline.tier === 'phone' ? Math.min(isOverheadNow ? 105 : budget?.props ?? PHONE_PROP_DISTANCE, pacing.props)
+        pipeline.tier === 'phone' ? Math.min(isOverheadNow ? PHONE_PROP_REACH : budget?.props ?? PHONE_PROP_DISTANCE, pacing.props)
           : pipeline.tier === 'low' ? 135
             : pipeline.tier === 'medium' ? 175
               : 250;
@@ -9586,6 +9594,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           untrackDownloads();
           timer.lap('wait for assets');
         }
+        // The phone's props cast no shadows, so its street furniture can be one draw for all the kinds in view.
+        city.props?.setMerged(pipeline.tier === 'phone', PHONE_PROP_REACH);
         // Combat FX and weapon models are created on first use: register one of each (never shown).
         if (!weaponsPrewarm) pipeline.registerPrewarm((weaponsPrewarm = weapons.prewarmGroup()));
         // v6.5.0: the street lamps light the cars, people and props too (1:1 original: every lit material takes
