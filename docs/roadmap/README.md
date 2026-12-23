@@ -10,6 +10,8 @@
 
 [Production plan · 9.0 through Fresnel 12](production-plan.md)
 
+[Exo Genesis port plan · EX01–16](exogenesis-port-plan.md)
+
 [9.0 RC46 · motion and effects](curbside.md)
 
 [9.0 RC45 · streets](curbside.md)
