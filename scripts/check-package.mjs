@@ -1,9 +1,11 @@
 // Exercise exactly what ships to consumers. The fixture has no path aliases,
 // build-tree symlinks, ambient test types or access to this repo's node_modules.
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { build } from 'vite';
+import { readApi } from './api/surface.mjs';
 
 const root = process.cwd();
 const manifest = JSON.parse(readFileSync('package.json', 'utf8'));
@@ -68,6 +70,45 @@ if (!(crowd.agents[0].x > -2)) throw Error('Packaged navigation failed');
 console.log('Fresnel', ENGINE_VERSION, 'all eight ESM entry points loaded');
 `,
   );
+  // Every name in scripts/api/api.json, from every entry point: the runtime has the values and nothing else, and the
+  // declarations have them all, also for somebody who only wants the types.
+  const entries = Object.entries(readApi().entries).map(([entry, names]) => ({
+    entry,
+    names: Object.entries({ ...names.supported, ...names.experimental }).sort(([a], [b]) => (a < b ? -1 : 1)),
+  }));
+  const packaged = Object.keys(manifest.exports).map((path) => join(manifest.name, path)).sort();
+  if (packaged.join() !== entries.map((e) => e.entry).sort().join()) throw Error('api.json and package.json name different entry points');
+  const total = entries.reduce((n, e) => n + e.names.length, 0);
+  writeFileSync(
+    join(consumer, 'every.mts'),
+    entries.map((e, i) => `import * as e${i} from '${e.entry}';`).join('\n') +
+      `
+const entries: [string, object, string[]][] = [
+${entries.map((e, i) => `  ['${e.entry}', e${i}, ${JSON.stringify(e.names.filter(([, kind]) => kind !== 'type').map(([name]) => name))}],`).join('\n')}
+];
+for (const [entry, module, names] of entries) {
+  const missing = names.filter((name) => !(name in module));
+  const extra = Object.keys(module).filter((name) => !names.includes(name));
+  if (missing.length || extra.length) throw Error(entry + ' is missing [' + missing + '] and has unlisted [' + extra + ']');
+}
+console.log('Every listed value is there, from', entries.length, 'entry points');
+`,
+  );
+  writeFileSync(
+    join(consumer, 'types.mts'),
+    entries
+      .map((e, i) => `export type {\n${e.names.map(([name]) => `  ${name} as E${i}_${name},`).join('\n')}\n} from '${e.entry}';`)
+      .join('\n') +
+      `
+import type { Deprecation, SaveStore } from 'fresnel-engine';
+import type { WorldManifest } from 'fresnel-engine/experimental';
+import type { GamePipeline } from 'fresnel-engine/webgpu';
+export const deprecation: Deprecation = { since: '1.0.0', removal: '2.0.0', use: 'the other one' };
+export const best = (store: SaveStore<{ best: number }>): number => store.data.best;
+export const tiles = (world: WorldManifest) => world.tiles.length;
+export type Pipeline = InstanceType<typeof GamePipeline>;
+`,
+  );
   for (const [module, moduleResolution] of [
     ['NodeNext', 'NodeNext'],
     ['ESNext', 'Bundler'],
@@ -80,13 +121,39 @@ console.log('Fresnel', ENGINE_VERSION, 'all eight ESM entry points loaded');
       strict: true,
       skipLibCheck: false,
       noEmitOnError: true,
+      isolatedModules: true,
+      verbatimModuleSyntax: true,
       outDir: moduleResolution,
     };
-    writeFileSync(join(consumer, 'tsconfig.json'), JSON.stringify({ compilerOptions, files: ['consumer.mts'] }));
+    writeFileSync(join(consumer, 'tsconfig.json'), JSON.stringify({ compilerOptions, files: ['consumer.mts', 'every.mts', 'types.mts'] }));
     node('node_modules/typescript/bin/tsc', '--project', 'tsconfig.json');
     console.log('Strict type check passed with', moduleResolution);
     node(moduleResolution + '/consumer.mjs');
+    node(moduleResolution + '/every.mjs');
+    if (/fresnel-engine/.test(readFileSync(join(consumer, moduleResolution, 'types.mjs'), 'utf8')))
+      throw Error('Type-only imports reached the JavaScript');
+    console.log('All', total, 'names import as types, and leave nothing in the JavaScript');
   }
+  // A game's production build, by a bundler that knows only the package. It has to run too.
+  await build({
+    root: consumer,
+    configFile: false,
+    logLevel: 'error',
+    build: {
+      outDir: 'bundle',
+      minify: false,
+      modulePreload: false,
+      chunkSizeWarningLimit: Infinity,
+      rollupOptions: { input: ['consumer', 'every'].map((name) => join(consumer, 'Bundler', name + '.mjs')), output: { entryFileNames: '[name].mjs' } },
+    },
+  });
+  const leftovers = readdirSync(join(consumer, 'bundle'), { recursive: true })
+    .filter((f) => /\.m?js$/.test(f))
+    .filter((f) => /\bfrom\s*["'](?![./])/.test(readFileSync(join(consumer, 'bundle', f), 'utf8')));
+  if (leftovers.length) throw Error('The bundle still imports packages: ' + leftovers);
+  node('bundle/consumer.mjs');
+  node('bundle/every.mjs');
+  console.log('A production bundle of every entry point runs on its own');
 } finally {
   rmSync(consumer, { recursive: true, force: true });
 }
