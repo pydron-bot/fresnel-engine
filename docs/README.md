@@ -12,7 +12,7 @@
 | Add a feature | [Examples by subsystem](roadmap/README.md#integrate-by-feature) · [Character simulation](DMS.md) · [Cloud formations](cloud-formations.md) |
 | Work on a game | [Curbside, TETHER and Bay](roadmap/README.md#games-and-showcases) · [Porting guidelines](PORTING_1TO1_GUIDELINES.md) · [Exo Genesis proposal](roadmap/exogenesis-port-plan.md) |
 | Measure a device | [Session capture](roadmap/support.md#measure-a-device) · [Hardware and profiling](roadmap/README.md#hardware-and-profiling) · [WebGPU comparison](WEBGPU_PERF_INVESTIGATION.md) · [Occlusion measurements](OCCLUSION_STUDY.md) |
-| Ship or upgrade | [Release checks](roadmap/README.md#verify-a-release) · [Package checks](roadmap/packaging9.md) · [6.x to 7.x migration](MIGRATION_7_0.md) · [Supported formats](roadmap/support.md#saved-files) |
+| Ship or upgrade | [Release checks](roadmap/README.md#verify-a-release) · [Package checks](roadmap/packaging9.md) · [A whole game on the package](roadmap/external-game.md) · [6.x to 7.x migration](MIGRATION_7_0.md) · [Supported formats](roadmap/support.md#saved-files) |
 
 ## Planning and reference
 

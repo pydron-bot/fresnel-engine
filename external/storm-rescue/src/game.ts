@@ -69,7 +69,7 @@ export class Game {
     });
     this.world.sky.lightning.onStrike = (s) => this.sound.thunder(s.distance);
     this.world.jump(this.story.mood);
-    this.boat.place(L.START, Math.PI + 0.35);
+    this.boat.place(L.START, 0.5);
     this.boat.present(0, 1, null);
     this.actors.arrange(this.story);
     this.rig.set('title');
@@ -104,7 +104,7 @@ export class Game {
     this.world.lampOn = true;
     this.world.setWreck(false);
     this.world.jump(this.story.mood);
-    this.boat.place(L.START, Math.PI + 0.35);
+    this.boat.place(L.START, 0.5);
     this.actors.arrange(this.story);
     this.rig.set('title');
     this.sound.score('title', 2);

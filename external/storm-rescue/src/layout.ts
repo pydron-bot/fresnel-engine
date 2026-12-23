@@ -61,6 +61,10 @@ export const ISLES: readonly Isle[] = [
   { x: 352, z: 318, rx: 58, rz: 44, height: 15, bank: 22 },
 ];
 
+/** The harbour front: a granite wall along z, and how high the breakwaters' paving lies. */
+export const QUAY = { x0: -90, x1: 90, z: 146.6, y: 2.55 };
+export const PIER_TOP = 2.8;
+
 function segmentDistance(x: number, z: number, a: Spot, b: Spot): number {
   const dx = b.x - a.x, dz = b.z - a.z;
   const t = Math.min(1, Math.max(0, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz)));
@@ -91,6 +95,8 @@ export function heightAt(x: number, z: number): number {
     h = lerp(h, 2.5 + smooth(136, 92, z) * 3.2, level * 0.92);
     best = Math.max(best, h);
   }
+  // Level ground behind the quay wall, right to its edge.
+  if (z > 118 && z < 146.4 && Math.abs(x) < 90) best = Math.max(best, lerp(best, QUAY.y - 0.05, smooth(118, 128, z)));
   // Basin floor.
   if (z > 146 && z < 262 && Math.abs(x) < 96) best = Math.min(best, Math.max(-6.5, -(z - 146) * 0.8));
 
@@ -111,6 +117,26 @@ export function heightAt(x: number, z: number): number {
   return best;
 }
 
+/** What people stand on: the ground, the jetty, the walk down to it, the paving on the breakwaters. */
+export function footing(x: number, z: number): number {
+  if (Math.abs(x - JETTY.x) < 2.4 && z > GANGWAY.z0 && z < JETTY.z1 + 2) return lerp(QUAY.y, JETTY.deck, Math.min(1, (z - GANGWAY.z0) / (GANGWAY.z1 - GANGWAY.z0)));
+  if (Math.abs(x - LIGHT_LANDING.x - 2) < 2 && z > -178.5 && z < -165) return 1.5;
+  const h = heightAt(x, z);
+  for (const arm of BREAKWATERS) for (let i = 0; i < arm.length - 1; i++) if (segmentDistance(x, z, arm[i], arm[i + 1]) < 3) return Math.max(h, PIER_TOP);
+  return h;
+}
+
+/** Where the ground is bare rock: the breakwaters, the skerries, the edges of the smaller islands. */
+export function rockAt(x: number, z: number): number {
+  let r = 0;
+  for (const arm of BREAKWATERS) for (let i = 0; i < arm.length - 1; i++) r = Math.max(r, smooth(17, 13, segmentDistance(x, z, arm[i], arm[i + 1])));
+  for (const isle of ISLES) {
+    const e = inside(x, z, isle.x, isle.z, isle.rx, isle.rz);
+    if (e > -20) r = Math.max(r, smooth(isle.bank * (isle.height < 5 ? 1.7 : 0.8), isle.bank * 0.2, e + fbm(x / 9, z / 9) * 9));
+  }
+  return r;
+}
+
 export const depthAt = (x: number, z: number): number => -heightAt(x, z);
 
 /** 1 on the open sea, nearly 0 behind the breakwaters; the island's own lee is a little calmer. */
@@ -124,6 +150,8 @@ export function shelterAt(x: number, z: number): number {
 export const START: Placed = { x: 20, z: 178, yaw: 0 };
 /** Where survivors step ashore: alongside the end of the jetty. */
 export const JETTY = { x: 30, z0: 140, z1: 200, deck: 1.55 };
+/** The walk down from the quay to the jetty. */
+export const GANGWAY = { x: 30, z0: 145.6, z1: 152.2 };
 export const DROP_OFF: Spot = { x: 23, z: 190 };
 export const STATION: Placed = { x: -30, z: 128, yaw: 0, y: 1.6 };
 export const LIGHTHOUSE: Placed = { x: 474, z: -122, yaw: 2.5 };

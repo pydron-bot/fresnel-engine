@@ -96,6 +96,18 @@ export class Kit {
     return out;
   }
 
+  /** The same, in squares of `size` metres: what is out of view isn't drawn. */
+  patches(spots: readonly { name: string; matrix: THREE.Matrix4 }[], size: number): Parts[] {
+    const squares = new Map<string, { name: string; matrix: THREE.Matrix4 }[]>();
+    for (const spot of spots) {
+      const e = spot.matrix.elements, key = `${Math.floor(e[12] / size)},${Math.floor(e[14] / size)}`;
+      const list = squares.get(key);
+      if (list) list.push(spot);
+      else squares.set(key, [spot]);
+    }
+    return [...squares.values()].map((list) => this.merge(list));
+  }
+
   dispose(): void {
     for (const p of this.parts.values()) for (const g of Object.values(p)) g.dispose();
     this.library.dispose();

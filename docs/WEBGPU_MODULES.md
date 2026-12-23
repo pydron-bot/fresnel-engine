@@ -158,6 +158,7 @@ Engine modules added on top of the Render Lab port:
 | Module | Main exports | Notes |
 | --- | --- | --- |
 | `water/ocean.ts` | `CrestOcean`, `DEFAULT_OCEAN_CASCADES` | Open sea for games: the former WebGL `CrestWaveField` (same CPU `sample()` for boats / sharks / physics) with a TSL surface (one draw, no samplers). The lake water above stays `buildCrestWater`. |
+| `sky/cloudSheet.ts` | `CloudSheet`, `cloudSheetTexture` | Clouds for a phone: one dome, three texture reads, coloured by the sky's own light; `coverage` runs from broken cloud to a dark deck. Use it where `GameSky` runs with `clouds: false`. |
 | `water/stormSea.ts` | `StormSea`, `SeaWave`, `SeaSample`, `SeaLighting`, `SeaSpot`, `SeaLamp`, `ringGrid` | Open sea for boat games with a `state` from calm to storm, a coast (depth, shelter, surf), searchlights and lamps on the water. One draw. CPU `sample()` / `heightAt()` match the surface. [Guide](GUIDE.md#an-open-sea-and-a-boat). |
 | `water/foamField.ts` | `FoamField`, `WakeInput` | Wakes and churned water round a focus point, drawn by `StormSea`. |
 | `foliage/hyperBiomes.ts` | `buildBiomeSystem`, `buildBiomeTextureLibrary`, `BiomeLayout`, `BiomeSystem` | Pines, snags, palms, undergrowth and boulders with four levels of detail and impostors. See below. |

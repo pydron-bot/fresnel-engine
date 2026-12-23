@@ -413,8 +413,8 @@ pipeline. It consists of:
   uses it, so ground under a thick cloud is greyer and sunlit gaps brighter. `sky.cloudSystem.quality.skyProbes =
   false` turns them off; `sky.cloudSystem.skyAmbientAt(positionWorld)` gives the factor to custom node materials.
 - **Clouds** (optional, `clouds: true` by default). Nubis-style volumetric clouds are ray-marched by the post chain
-  when the `clouds` setting is `'volumetric'`. The Medium and higher presets use that; Phone uses `'flat'` and Low
-  `'off'`. Drifting cloud shadows reach any node material that you pass to `sky.clouds?.injectCloudShadows(material)`.
+  when the `clouds` setting is `'volumetric'`. The Medium and higher presets use that; Phone (`'flat'`) and Low
+  (`'off'`) draw none in a game: add a `CloudSheet` there, one dome lit with `sky.skyHorizon` and `sky.skyZenith`. Drifting cloud shadows reach any node material that you pass to `sky.clouds?.injectCloudShadows(material)`.
   Their look beyond coverage is `sky.cloudLook` (type, density, silver, cirrus, altitude, phase, noise; 6.12; 6.13
   adds the low deck's depth / shape scale / detail, cumulonimbus `towering` + `towerTop`, a `mid` (alto) deck and the
   high layer's `cirrocumulus` / `cirrostratus`). `sky.setCloudType('Cumulonimbus')` applies one of `CLOUD_TYPES`
@@ -1163,8 +1163,9 @@ on the GPU from per-instance roots. It exposes `treeColliders` (`[x, z, r][]`) f
 `snowIntensity`, `wetness`, `snowCover` and `lightningFlash` for the other systems.
 
 **Colours and extent.** `TerrainSystem` takes a `palette` (`bed`, `shore`, `grass`, `meadow`, `rock`, `snow`), a
-`snowLine` (`[from, to]` metres above the water, or `null`) and a `floor`: cells wholly below that height are left out,
-so a seabed nobody sees costs no triangles.
+`snowLine` (`[from, to]` metres above the water, or `null`), `rockAt(x, z)` (0–1 bare rock where slope alone gives none:
+a breakwater, a skerry) and a `floor`: cells wholly below that height are left out, so a seabed nobody sees costs no
+triangles.
 
 For an open sea, use `CrestOcean` (§2.9), or `StormSea` when the weather should change during play and a boat sails on
 it (below). For woods on a bigger scale than `FoliageSystem`, use `buildBiomeSystem`

@@ -62,6 +62,7 @@ export { decodeStarCatalog, STAR_COUNT, type StarCatalog } from './sky/starCatal
 // ---- Water: Crest lake, open sea, storm sea and wakes, stream, ripples, mud, 3D fluid
 export * from './water/water';
 export * from './water/ocean';
+export * from './sky/cloudSheet';
 export * from './water/stormSea';
 export * from './water/foamField';
 export * from './water/waterMesh';

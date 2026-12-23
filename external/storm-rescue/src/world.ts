@@ -3,11 +3,12 @@ import * as THREE from 'three/webgpu';
 import { uniform } from 'three/tsl';
 import { TerrainSystem } from 'fresnel-engine';
 import {
-  buildBiomeSystem, buildBiomeTextureLibrary, buildWind, FoamField, GameSky, StormSea, type BiomeLayout, type BiomeSystem, type GamePipeline, type SeaLamp,
+  buildBiomeSystem, buildBiomeTextureLibrary, buildWind, CloudSheet, FoamField, GameSky, StormSea, type BiomeLayout, type BiomeSystem, type GamePipeline, type SeaLamp,
 } from 'fresnel-engine/webgpu';
 import { assemble, glassMaterial, glowMaterial, instanced, paintMaterial, placeMatrix, uTime, uWet, type Kit, type Skins } from './kit';
 import * as L from './layout';
 import { lightCone } from './lights';
+import { grade } from './look';
 import type { Tier } from './tiers';
 import { WIND, WIND_ANGLE } from './wind';
 
@@ -40,6 +41,8 @@ export interface Lamp {
 
 export class World {
   readonly sky: GameSky;
+  /** A phone's clouds. */
+  private readonly sheet: CloudSheet | null = null;
   readonly sea: StormSea;
   readonly foam: FoamField;
   readonly terrain: TerrainSystem;
@@ -93,9 +96,14 @@ export class World {
       lightning: { rate: 0, groundAt: (x, z) => Math.max(0, L.heightAt(x, z)), seed: 5 },
     });
     this.sky.nightLightFloor = 0.9;
+    if (!tier.clouds) {
+      this.sheet = new CloudSheet();
+      scene.add(this.sheet.mesh);
+      pipeline.hideFromPrePass(this.sheet.mesh);
+    }
 
     this.terrain = new TerrainSystem(scene, {
-      size: L.MAP_SIZE, segments: tier.terrainSegments, waterLevel: 0, heightAt: L.heightAt, floor: -5, snowLine: null,
+      size: L.MAP_SIZE, segments: tier.terrainSegments, waterLevel: 0, heightAt: L.heightAt, rockAt: L.rockAt, floor: -5, snowLine: null,
       palette: { bed: 0x3c4640, shore: 0x6e685c, grass: 0x4c5a33, meadow: 0x6a6a3c, rock: 0x57554f },
     });
 
@@ -117,17 +125,33 @@ export class World {
     pipeline.hideFromPrePass(this.beam);
   }
 
-  /** The harbour, the houses and the walls: scenery in three draws, plus the rocks. */
+  /** The harbour, the houses and the walls, then the rocks: merged, in patches the camera can leave out. */
   private buildVillage(kit: Kit, paint: THREE.Material, glass: THREE.Material): void {
     const spots: { name: string; matrix: THREE.Matrix4 }[] = [];
     for (const c of L.COTTAGES) spots.push({ name: c.kind, matrix: placeMatrix(c.x, L.heightAt(c.x, c.z) + 0.1, c.z, c.yaw) });
     spots.push({ name: 'station', matrix: placeMatrix(L.STATION.x, L.STATION.y ?? 0, L.STATION.z, L.STATION.yaw) });
-    for (let z = L.JETTY.z0 + 3; z < L.JETTY.z1; z += 6) spots.push({ name: 'jetty', matrix: placeMatrix(L.JETTY.x, L.JETTY.deck, z) });
+    for (let z = L.JETTY.z0 + 9; z < L.JETTY.z1; z += 6) spots.push({ name: 'jetty', matrix: placeMatrix(L.JETTY.x, L.JETTY.deck, z) });
+    spots.push({ name: 'gangway', matrix: placeMatrix(L.GANGWAY.x, L.QUAY.y, (L.GANGWAY.z0 + L.GANGWAY.z1) / 2) });
+    for (let x = L.QUAY.x0 + 3; x < L.QUAY.x1; x += 6) spots.push({ name: 'quay', matrix: placeMatrix(x, L.QUAY.y, L.QUAY.z) });
+    for (const arm of L.BREAKWATERS) {
+      const out = Math.sign(arm[0].x);
+      for (let i = 0; i < arm.length - 1; i++) {
+        const a = arm[i], b = arm[i + 1], dx = b.x - a.x, dz = b.z - a.z;
+        const n = Math.ceil(Math.hypot(dx, dz) / 6);
+        // The parapet is on the model's +x side; the sea is outside.
+        const yaw = Math.atan2(dx, dz) + (out > 0 ? 0 : Math.PI);
+        for (let k = 0; k < n; k++) spots.push({ name: 'pier', matrix: placeMatrix(a.x + (dx * (k + 0.5)) / n, L.PIER_TOP, a.z + (dz * (k + 0.5)) / n, yaw) });
+        if (i) spots.push({ name: 'pier_turn', matrix: placeMatrix(a.x, L.PIER_TOP, a.z) });
+      }
+    }
     for (const [x, z, yaw] of [[31, 194, 0.3], [6, 134, 1.2], [58, 134, 2.7], [-54, 133, 0.4]]) {
       const y = z > 146 ? L.JETTY.deck + 0.05 : L.heightAt(x, z);
       spots.push({ name: 'harbour_clutter', matrix: placeMatrix(x, y, z, yaw, x === 31 ? 0.62 : 1) });
     }
-    this.scene.add(assemble(kit.merge(spots), { paint, glass, glow: this.skins.glow }, 'village'));
+    // Walls and paving throw no shadow worth drawing them twice for.
+    const flat = (s: { name: string }): boolean => /^(quay|pier|pier_turn|gangway)$/.test(s.name);
+    for (const patch of kit.patches(spots.filter((s) => !flat(s)), 130)) this.scene.add(assemble(patch, this.skins, 'village'));
+    for (const patch of kit.patches(spots.filter(flat), 130)) this.scene.add(assemble(patch, this.skins, 'harbour-walls', false));
 
     // Street lamps and the harbour lights keep burning when a house goes to bed; the lanterns come out for one night.
     const lampSpots = L.LAMPS.map((l) => ({ name: 'lamp_post', matrix: placeMatrix(l.x, l.y ?? L.heightAt(l.x, l.z), l.z, l.yaw) }));
@@ -138,11 +162,12 @@ export class World {
       this.lampSpots.push({ position: new THREE.Vector3(l.x + Math.sin(l.yaw) * 0.5, y, l.z + Math.cos(l.yaw) * 0.5), color: warm, level: () => 1.1 });
     }
     for (const p of L.PIERHEADS) {
-      this.lampSpots.push({ position: new THREE.Vector3(p.x, 6.6, p.z), color: p.red ? new THREE.Color(1, 0.08, 0.04) : new THREE.Color(0.06, 1, 0.25), level: () => (Math.sin(uTime.value * 1.9) > -0.2 ? 2.2 : 0.15) });
+      this.lampSpots.push({ position: new THREE.Vector3(p.x, L.PIER_TOP + 3.86, p.z), color: p.red ? new THREE.Color(1, 0.08, 0.04) : new THREE.Color(0.06, 1, 0.25), level: () => (Math.sin(uTime.value * 1.9) > -0.2 ? 2.2 : 0.15) });
     }
+    this.scene.add(assemble(kit.merge(L.PIERHEADS.map((p) => ({ name: 'pier_head', matrix: placeMatrix(p.x, L.PIER_TOP, p.z) }))), { paint, glass, glow: glowMaterial(this.buoyLevel) }, 'pierheads'));
     const pier: { name: string; matrix: THREE.Matrix4 }[] = [];
     // The breakwaters' armour stone.
-    const rnd = random(12);
+    const rnd = random(12), stone = this.tier.name === 'phone' ? 'stone' : 'rock';
     for (const arm of L.BREAKWATERS) {
       for (let i = 0; i < arm.length - 1; i++) {
         const a = arm[i], b = arm[i + 1];
@@ -154,7 +179,7 @@ export class World {
             const o = side * (3.4 + rnd() * 5.2);
             const x = a.x + ((b.x - a.x) * d) / len + nx * o + (rnd() - 0.5) * 2;
             const z = a.z + ((b.z - a.z) * d) / len + nz * o + (rnd() - 0.5) * 2;
-            pier.push({ name: `rock_${'abc'[Math.floor(rnd() * 3)]}`, matrix: placeMatrix(x, Math.max(-0.5, L.heightAt(x, z) * 0.75) + rnd() * 0.5, z, rnd() * 6.3, 0.95 + rnd() * 1.0) });
+            pier.push({ name: `${stone}_${'abc'[Math.floor(rnd() * 3)]}`, matrix: placeMatrix(x, Math.max(-0.5, L.heightAt(x, z) * 0.75) + rnd() * 0.5, z, rnd() * 6.3, 0.95 + rnd() * 1.0) });
           }
         }
       }
@@ -165,11 +190,11 @@ export class World {
       const x = (rnd() - 0.5) * 1120, z = (rnd() - 0.5) * 1080;
       const h = L.heightAt(x, z);
       if (h < -1.2 || h > 2.4 || (Math.abs(x) < 104 && z > 128 && z < 275)) continue;
-      pier.push({ name: `rock_${'abc'[Math.floor(rnd() * 3)]}`, matrix: placeMatrix(x, h - 0.2, z, rnd() * 6.3, 1.2 + rnd() * 2.4) });
+      pier.push({ name: `${stone}_${'abc'[Math.floor(rnd() * 3)]}`, matrix: placeMatrix(x, h - 0.2, z, rnd() * 6.3, 1.2 + rnd() * 2.4) });
       placed++;
     }
-    this.scene.add(assemble(kit.merge(pier), this.skins, 'shore-rock'));
-    this.scene.add(assemble(kit.merge(L.STACKS.map((s) => ({ name: s.kind, matrix: placeMatrix(s.x, 0, s.z, s.yaw, s.scale) }))), this.skins, 'stacks'));
+    for (const patch of kit.patches(pier, 240)) this.scene.add(assemble(patch, this.skins, 'shore-rock'));
+    for (const patch of kit.patches(L.STACKS.map((s) => ({ name: s.kind, matrix: placeMatrix(s.x, 0, s.z, s.yaw, s.scale) })), 300)) this.scene.add(assemble(patch, this.skins, 'stacks'));
   }
 
   private buildLighthouse(kit: Kit, paint: THREE.Material, glass: THREE.Material): THREE.Vector3 {
@@ -307,10 +332,19 @@ export class World {
     s.lightning.auto = false;
     s.lightning.rate = n.lightning;
     s.update(camera.position, dt);
+    // The eye opens up as the evening goes.
+    grade.setExposure(0.43 + dusk * 0.5);
     this.village.value = dusk;
     this.buoyLevel.value = 0.25 + 0.75 * dusk;
 
-    this.sea.setLighting({ sunDir: s.lightDir, sunColor: this.keyLight(), horizon: s.skyHorizon, zenith: s.skyZenith });
+    const light = { sunDir: s.lightDir, sunColor: this.keyLight(), horizon: s.skyHorizon, zenith: s.skyZenith };
+    this.sea.setLighting(light);
+    if (this.sheet) {
+      this.sheet.coverage = s.cloudCoverage * 1.08;
+      this.sheet.setLighting(light);
+      const blow = 5 + n.sea * 16;
+      this.sheet.update(dt, camera.position, WIND.x * blow, WIND.z * blow, s.lightning.flash);
+    }
     this.sea.setRain(n.rain);
     this.sea.update(0, camera.position);
     this.foam.update(dt, camera.position.x, camera.position.z);
@@ -331,7 +365,7 @@ export class World {
     this.wind.update(dt, uTime.value, 0.7 + n.sea * 1.6, camera, NO_BOAT);
     if (this.treesWait <= 0) {
       this.treesWait = 0.12;
-      this.trees.update(camera, { season: 'Autumn', sunDir: s.lightDir, sunColor: s.sunColor, windAnim: true, snow: 0, wetness: uWet.value, sssStrength: 0.7, gameBudget: true, lodBias: this.tier.name === 'phone' ? 0.8 : 1.3 });
+      this.trees.update(camera, { season: 'Autumn', sunDir: s.lightDir, sunColor: s.sunColor, windAnim: true, snow: 0, wetness: uWet.value, sssStrength: 0.7, gameBudget: true, lodBias: this.tier.name === 'phone' ? 0.7 : 1.3 });
     }
   }
 

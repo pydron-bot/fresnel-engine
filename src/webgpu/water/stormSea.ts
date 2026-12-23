@@ -527,12 +527,12 @@ export class StormSea {
       if (field) {
         const inField: N = smoothstep(field.span * 0.5, field.span * 0.42, length(world.xz.sub(field.centre)));
         const wake: N = texture(field.texture, world.xz.div(field.span)).level(float(0)).toVar();
-        amount.addAssign(wake.r.mul(1.35).mul(inField));
+        amount.addAssign(wake.r.mul(1.12).mul(inField));
         churn.assign(wake.g.mul(inField));
       }
       const holes: N = detail
         ? max(lace.r.mul(0.62).add(foamTex.sample(world.xz.mul(1 / 4.1)).g.mul(0.38)), 0)
-        : lace.r;
+        : foamTex.sample(world.xz.mul(1 / 5.6)).r;
       const cover: N = clamp(amount, 0, 1.25).toVar();
       const foam: N = smoothstep(float(1.02).sub(cover), float(1.36).sub(cover), holes).mul(smoothstep(0.02, 0.16, cover)).toVar();
       // Too far to see the lace: its average.
@@ -541,7 +541,9 @@ export class StormSea {
 
       const Nn: N = normalize(vec3(slope.x.negate(), 1, slope.y.negate())).toVar();
       const ndv: N = clamp(dot(Nn, V), 0.02, 1).toVar();
-      const fresnel: N = pow(float(1).sub(ndv), 5).mul(0.96).add(0.022).mul(mix(float(1), float(0.72), smoothstep(80, 600, eyeDist).mul(uState))).toVar();
+      // Far off, only the near faces of the waves show: they mirror less, and higher sky, than flat water would.
+      const faces: N = smoothstep(30, 420, eyeDist).mul(mix(float(0.42), float(0.62), uState)).mul(open.mul(0.6).add(0.4)).toVar();
+      const fresnel: N = pow(float(1).sub(ndv), 5).mul(0.96).add(0.022).mul(float(1).sub(faces)).toVar();
 
       const L: N = this.uSunDir;
       const horizon: N = this.uHorizon, zenith: N = this.uZenith;
@@ -550,7 +552,7 @@ export class StormSea {
 
       // Sky in the water. Steep waves can point the mirror below the horizon: that light has bounced off more water.
       const R: N = reflect(V.negate(), Nn).toVar();
-      const up: N = clamp(R.y, 0, 1);
+      const up: N = clamp(R.y.add(faces.mul(0.45)), 0, 1);
       const sky: N = mix(horizon, zenith, pow(up, 0.55)).mul(mix(float(1), float(0.45), smoothstep(0, -0.35, R.y)));
 
       // Water body: dark from above, green where a crest is thin and the light is behind it, sandy in the shallows.

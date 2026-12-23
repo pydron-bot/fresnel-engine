@@ -25,6 +25,8 @@ export interface TerrainOptions {
   palette?: Partial<TerrainPalette>;
   /** Height above the water where snow begins and is complete, m (default [16, 28]; `null` for none). */
   snowLine?: readonly [number, number] | null;
+  /** Bare rock where slope and height wouldn't give any (a breakwater, a skerry): 0 none … 1 all, at a place. */
+  rockAt?: (x: number, z: number) => number;
   /** Leave out every cell that lies wholly below this height, m: seabed nobody sees costs no triangles. */
   floor?: number;
 }
@@ -140,7 +142,7 @@ export class TerrainSystem {
       c.lerp(cSand, shore * 0.85);
       if (relH < 0.0) c.lerp(cBed, THREE.MathUtils.clamp(-relH / 2.8, 0, 0.85));
       // Steep granite cliffs
-      const cliff = THREE.MathUtils.smoothstep(0.88 - up, 0.0, 0.22);
+      const cliff = Math.max(THREE.MathUtils.smoothstep(0.88 - up, 0.0, 0.22), relH > -1 && opts.rockAt ? THREE.MathUtils.clamp(opts.rockAt(x, z), 0, 1) : 0);
       c.lerp(cRock, cliff);
       // High alpine snow caps
       const snow = snowLine ? THREE.MathUtils.smoothstep(relH, snowLine[0], snowLine[1]) * THREE.MathUtils.smoothstep(up, 0.65, 0.88) : 0;

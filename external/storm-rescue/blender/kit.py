@@ -156,7 +156,8 @@ class Model:
             self.faces(v[-seg:], [tuple(reversed(range(seg)))], color, rough, mat, False)
 
     def loft(self, sections, color, rough=0.6, mat=PAINT, closed=False, smooth=True, close_ends=False):
-        """Skin between rings of points; `color` one value, or one per strip along the ring."""
+        """Skin between rings of points; `color` one value, or one per strip along the ring. It faces outward when each
+        ring runs counterclockwise, seen looking along the way the sections go."""
         n = len(sections[0])
         v = [p for s in sections for p in s]
         f, c = [], []
@@ -164,12 +165,12 @@ class Model:
         for i in range(len(sections) - 1):
             for k in range(strips):
                 l = (k + 1) % n
-                f.append((i * n + k, i * n + l, (i + 1) * n + l, (i + 1) * n + k))
+                f.append((i * n + k, (i + 1) * n + k, (i + 1) * n + l, i * n + l))
                 c.append(color[k] if isinstance(color, list) else color)
         self.faces(v, f, c, rough, mat, smooth)
         if close_ends:
-            self.faces(list(sections[0]), [tuple(reversed(range(n)))], c[0], rough, mat, False)
-            self.faces(list(sections[-1]), [tuple(range(n))], c[0], rough, mat, False)
+            self.faces(list(sections[0]), [tuple(range(n))], c[0], rough, mat, False)
+            self.faces(list(sections[-1]), [tuple(reversed(range(n)))], c[0], rough, mat, False)
 
     def sphere(self, r, at=(0, 0, 0), color=0xFFFFFF, seg=10, rings=6, rough=0.7, mat=PAINT, half=False):
         s = r if isinstance(r, (tuple, list)) else (r, r, r)

@@ -22,7 +22,7 @@ export interface Tier {
 
 export const TIERS: Record<Tier['name'], Tier> = {
   phone: {
-    name: 'phone', engine: 'phone', pixelRatio: 1.6, terrainSegments: 232, sea: { around: 144, rings: 72, detail: false, lamps: 4 }, foam: 112, trees: 190, boulders: 0,
+    name: 'phone', engine: 'phone', pixelRatio: 1.6, terrainSegments: 232, sea: { around: 144, rings: 72, detail: false, lamps: 4 }, foam: 112, trees: 165, boulders: 0,
     bark: 128, leaf: 192, rain: 420, spray: 260, shadowMap: 1024, shadowSpan: 34, clouds: false,
   },
   medium: {

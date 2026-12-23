@@ -50,6 +50,7 @@ def boat():
         rings.append([(dw, dy, z), (cw, cy, z), (cw * 0.5, (cy + ky) * 0.5 - 0.02, z), (0, ky, z), (-cw * 0.5, (cy + ky) * 0.5 - 0.02, z), (-cw, cy, z), (-dw, dy, z)])
     m.loft(rings, [ORANGE, NAVY, NAVY, NAVY, NAVY, ORANGE], 0.35, smooth=True)
     m.faces(rings[0], [(0, 1, 2, 3, 4, 5, 6)], NAVY, 0.4, smooth=False)
+    m.faces(rings[-1], [(6, 5, 4, 3, 2, 1, 0)], ORANGE, 0.4, smooth=False)
     # Spray rails
     for s in (1, -1):
         m.tube([(s * (cw * 0.98 + 0.02), cy - 0.03, z) for z, ky, cw, cy, dw, dy in st[:7]], 0.045, 0x0D1726, 4, 0.4)
@@ -64,13 +65,26 @@ def boat():
     full = port + [(0, 1.03, 4.8)] + [(-x, y, z) for x, y, z in reversed(port)]
     rad = [0.12, 0.27, 0.28, 0.28, 0.28, 0.27, 0.25, 0.22, 0.2]
     m.tube(full, rad + [0.2] + list(reversed(rad)), 0xF0641E, 10, 0.62)
+
+    def collar(z):
+        """The tube's middle and radius at z."""
+        i = max(1, min(len(port) - 2, next((k for k, p in enumerate(port) if p[2] >= z), len(port) - 2)))
+        a, b = port[i - 1], port[i]
+        t = (z - a[2]) / (b[2] - a[2])
+        return a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, rad[i - 1] + (rad[i] - rad[i - 1]) * t
     for z0, w, y in ((-3.6, 1.38, 0.51), (-2.2, 1.4, 0.52), (-0.6, 1.42, 0.54), (0.9, 1.37, 0.59), (2.2, 1.21, 0.7)):
         for s in (1, -1):
             m.push((s * w, y, z0), (0, 0, 0))
             m.tube([(math.cos(a) * 0.292, math.sin(a) * 0.292, 0) for a in [i / 10 * math.tau for i in range(10)]], 0.022, 0x1D232B, 4, 0.7, closed=True)
             m.pop()
-            # Grab line loops between the bands
-            m.tube([(s * (w + 0.27), y + 0.08, z0 + 0.06), (s * (w + 0.31), y - 0.1, z0 + 0.6), (s * (w + 0.24), y + 0.09, z0 + 1.2)], 0.014, 0xE8E3D0, 3, 0.9)
+            # Grab line, hanging in a loop to the next band
+            loop = []
+            for i in range(7):
+                t = i / 6
+                x, y1, r = collar(z0 + 0.03 + t * (1.3 if z0 < 2 else 1.0))
+                a = 0.55 - 1.05 * math.sin(t * math.pi)
+                loop.append((s * (x + math.cos(a) * (r + 0.02)), y1 + math.sin(a) * (r + 0.02), z0 + 0.03 + t * (1.3 if z0 < 2 else 1.0)))
+            m.tube(loop, 0.016, 0xE8E3D0, 4, 0.9)
     # Wheelhouse
     y0 = 0.46
     roof = 2.42
@@ -84,9 +98,9 @@ def boat():
         from mathutils import Vector
         q = [Vector(p) for p in (a, b, c, d)]
         ce = sum(q, Vector()) / 4
-        n = (q[1] - q[0]).cross(q[3] - q[0]).normalized()
+        n = (q[3] - q[0]).cross(q[1] - q[0]).normalized()
         v = [tuple(p + (ce - p).normalized() * inset * 1.6 + n * 0.014) for p in q]
-        m.faces(v, [(0, 1, 2, 3)], 0x0A1720, 0.06, GLASS, False)
+        m.faces(v, [(3, 2, 1, 0)], 0x0A1720, 0.06, GLASS, False)
         fr = [tuple(p + (ce - p).normalized() * inset * 1.35 + n * 0.012) for p in q]
         m.tube(fr, 0.018, 0x0B1119, 3, 0.6, closed=True)
     for i in range(1, 6):
@@ -113,7 +127,7 @@ def boat():
     m.cyl(0.19, 0.19, 0.78, (-0.39, roof + 0.29, -0.35), WHITE, (0, 0, -math.pi / 2), 10, 0.5, bands=[(0, WHITE), (0.3, 0xB9BDBE), (0.36, WHITE), (0.64, 0xB9BDBE), (0.7, WHITE)])
     # Names and stripes
     for s in (1, -1):
-        m.text("RESCUE", 0.36, (s * 0.962, 0.99, 0.42), (0, s * math.pi / 2, 0), WHITE)
+        m.text("RESCUE", 0.33, (s * 0.962, 0.99, 0.66), (0, s * math.pi / 2, 0), WHITE)
         m.box((0.012, 0.05, 1.85), (s * 0.958, 1.27, 0.42), WHITE, rough=0.5)
         m.text("SR 07", 0.24, (s * 1.255, 0.16, -2.6), (0.0, s * math.pi / 2, s * 0.0), WHITE)
     # A-frame over the aft deck: radar platform, aerials, deck lamps, towing post
@@ -393,6 +407,67 @@ def harbour():
             m.pop()
     m.finish(ao=0.65, reach=1.6, rays=32)
 
+    # Quay wall, 6 m along x: its face at z = 0 looks at +z, y = 0 is the top.
+    q = Model("quay", 38)
+    q.box((6.0, 5.4, 0.7), (0, -2.92, -0.42), 0x5E5C56, rough=0.95)
+    for row in range(5):  # Courses of granite, darker and weedy toward the water
+        y = -0.53 - row * 0.66
+        x = -3.0 - (0.42 if row % 2 else 0.0)
+        while x < 3.0:
+            w = rnd.uniform(1.0, 1.6)
+            a, b = max(x + 0.02, -3.0), min(x + w - 0.02, 3.0)
+            if b - a > 0.15:
+                col = rnd.choice((0x7A776E, 0x6E6B64, 0x827E74, 0x757068)) if y > -1.9 else (0x4A4F3C if y > -2.7 else 0x2B3322)
+                q.box((b - a, 0.62, 0.14 + rnd.uniform(0, 0.05)), ((a + b) / 2, y, -0.03), col, rough=0.95)
+            x += w
+    for i in range(4):  # Coping stones
+        q.box((1.47, 0.24, 1.15), (-2.25 + i * 1.5, -0.1 + rnd.uniform(-0.012, 0.012), -0.4), rnd.choice((0x8B887E, 0x938F84, 0x86827A)), rough=0.9, bevel=0.035)
+    q.push((1.6, -1.1, 0.16))  # A tyre, a ring and a ladder down
+    q.tube([(math.cos(a / 9 * math.tau) * 0.36, math.sin(a / 9 * math.tau) * 0.36, 0) for a in range(9)], 0.12, RUBBER, 5, 0.95, closed=True)
+    q.pop()
+    q.tube([(1.6, -0.02, -0.1), (1.6, -0.3, 0.2), (1.6, -0.74, 0.18)], 0.02, 0x3C4246, 4)
+    for x in (-1.75, -1.3):
+        q.tube([(x, 0.35, -0.2), (x, 0.42, 0.1), (x, 0.0, 0.24), (x, -3.6, 0.22)], 0.028, 0x6A4A38, 5)
+    for i in range(9):
+        q.box((0.45, 0.035, 0.035), (-1.525, -0.2 - i * 0.38, 0.225), 0x6A4A38, rough=0.7)
+    q.cyl(0.13, 0.11, 0.34, (0.1, 0.0, -0.55), 0x2B3034, seg=8, rough=0.5)
+    q.cyl(0.18, 0.18, 0.07, (0.1, 0.32, -0.55), 0x2B3034, seg=8, rough=0.5)
+    q.finish(ao=0.7, reach=1.0, rays=32)
+
+    # The top of a breakwater, 6 m along z: a paved walk with a parapet on its +x (sea) side. y = 0 is the paving.
+    b = Model("pier", 38)
+    for i in range(4):
+        for k in range(3):
+            b.box((1.62, 0.3, 1.47), (-1.75 + k * 1.66, -0.13 + rnd.uniform(-0.012, 0.012), -2.25 + i * 1.5), rnd.choice((0x7C7970, 0x858177, 0x74716A)), rough=0.95)
+    for i in range(3):
+        b.box((0.62, 0.92, 1.97), (2.62, 0.4, -2.0 + i * 2.0), rnd.choice((0x6E6B64, 0x77736A)), rough=0.95, bevel=0.05)
+    b.box((0.74, 0.14, 6.0), (2.62, 0.9, 0), 0x8B877D, rough=0.9, bevel=0.03)
+    b.finish(ao=0.6, reach=1.0, rays=32)
+    # Where two stretches meet, and the end that carries the harbour light.
+    b = Model("pier_turn", 38)
+    b.cyl(3.1, 3.05, 0.3, (0, -0.29, 0), 0x7C7970, seg=14, rough=0.95)
+    b.finish(ao=0.4, reach=0.8)
+    b = Model("pier_head", 38)
+    b.cyl(4.4, 4.2, 1.2, (0, -1.0, 0), 0x74716A, seg=16, rough=0.95)
+    b.cyl(1.05, 0.95, 0.7, (0, 0.2, 0), 0x8B877D, seg=12, rough=0.9)
+    b.cyl(0.42, 0.3, 2.7, (0, 0.9, 0), 0xE6E2D6, seg=12, rough=0.5)
+    b.cyl(0.62, 0.62, 0.1, (0, 3.55, 0), 0x2B3034, seg=12, rough=0.5)
+    rail(b, [(math.sin(a / 8 * math.tau) * 0.56, 3.62, math.cos(a / 8 * math.tau) * 0.56) for a in range(8)], 0.34, 0x2B3034, 0.018, mid=False, closed=True)
+    b.cyl(0.2, 0.2, 0.42, (0, 3.65, 0), 0xFFE9C4, seg=8, mat=GLOW)
+    b.cyl(0.3, 0.05, 0.26, (0, 4.07, 0), 0x2B3034, seg=10, rough=0.5)
+    b.finish(ao=0.6, reach=1.2, ground=0.2, rays=32)
+
+    # From the quay down to the jetty: 6.6 m along z, falling 0.95 m toward +z. y = 0 is the top.
+    g = Model("gangway", 38)
+    g.push((0, -0.475, 0), (0.1429, 0, 0))
+    for i in range(14):
+        g.box((2.5, 0.07, 0.42), (0, 0, -3.1 + i * 0.477), 0x8C7A62, rough=0.92, jitter=0.15)
+    for x in (-1.1, 1.1):
+        g.box((0.14, 0.24, 6.7), (x, -0.14, 0), WOOD_DARK, rough=0.95)
+        rail(g, [(x * 1.12, 0.03, z) for z in (-3.1, -1.0, 1.0, 3.1)], 0.95, 0xC9CED0, 0.026)
+    g.pop()
+    g.finish(ao=0.55, reach=1.0, rays=32)
+
     p = Model("lamp_post")
     p.cyl(0.1, 0.07, 3.6, (0, 0, 0), 0x23292E, seg=8, rough=0.5)
     p.cyl(0.17, 0.12, 0.3, (0, 0, 0), 0x23292E, seg=8, rough=0.5)
@@ -438,6 +513,7 @@ def hull(m, stations, colors, rough=0.55):
         rings.append([(b, g, z), (b * 0.98, g * 0.45 + ky * 0.1, z), (b * k, ky * 0.62, z), (0, ky, z), (-b * k, ky * 0.62, z), (-b * 0.98, g * 0.45 + ky * 0.1, z), (-b, g, z)])
     m.loft(rings, colors, rough)
     m.faces(rings[0], [(0, 1, 2, 3, 4, 5, 6)], colors[0], rough, smooth=False)
+    m.faces(rings[-1], [(6, 5, 4, 3, 2, 1, 0)], colors[1], rough, smooth=False)
     return rings
 
 
@@ -481,7 +557,7 @@ def trawler():
     m.tube([(b, g, z) for z, b, g, k, ky in st] + [(-b, g, z) for z, b, g, k, ky in reversed(st)], 0.09, 0x3B332A, 6, 0.8)
     for s in (1, -1):
         m.tube([(s * (b + 0.02), g * 0.42, z) for z, b, g, k, ky in st[:-1]], 0.06, 0x20382F, 4, 0.8)
-        m.text("SOLVEIG", 0.62, (s * 2.02, 1.85, 6.05), (0, s * (math.pi / 2 - 0.36), 0), W)
+        m.text("SOLVEIG", 0.62, (s * 2.49, 1.62, 4.25), (0, s * (math.pi / 2 - 0.2), 0), W)
         for i in range(5):  # Rust running from the scuppers
             m.box((0.012, 0.8, 0.12), (s * 2.86, 0.75, -4 + i * 1.7), 0x7A4526, rough=0.95)
     m.text("SOLVEIG", 0.5, (0, 1.2, -8.63), (0, math.pi, 0), W)
@@ -543,8 +619,8 @@ def sea():
     rows = []
     for t in (0.0, 0.35, 0.7, 1.05, 1.4, math.pi / 2):
         rows.append([(math.cos(a) * 1.4 * math.cos(t), 0.62 + math.sin(t) * 1.1, math.sin(a) * 1.4 * math.cos(t)) for a in [math.pi * 0.72 + k / 8 * math.pi * 1.56 for k in range(9)]])
-    r.loft([list(reversed(x)) for x in rows], [0xF06A24, 0xF06A24, 0xF4F0E4, 0xF06A24, 0xF06A24, 0xF4F0E4, 0xF06A24, 0xF06A24], 0.75)
-    r.loft(rows, 0x9C3C14, 0.85)
+    r.loft(rows, [0xF06A24, 0xF06A24, 0xF4F0E4, 0xF06A24, 0xF06A24, 0xF4F0E4, 0xF06A24, 0xF06A24], 0.75)
+    r.loft([list(reversed(x)) for x in rows], 0x9C3C14, 0.85)
     r.sphere(0.07, (0, 1.82, 0), 0xFFF4DC, 6, 5, mat=GLOW)
     r.finish(ao=0.6, reach=0.9)
 
@@ -592,9 +668,10 @@ def sea():
 
 def rocks():
     for i, (size, seed) in enumerate((((1.0, 0.72, 1.15), 3), ((0.85, 1.25, 0.9), 8), ((1.25, 0.6, 0.95), 14))):
-        m = Model(f"rock_{'abc'[i]}", 28)  # Boulders about 2 m across, for breakwaters and shores
-        m.rock(size, seed=seed, sub=3, color=0x686560, weed=None)
-        m.finish(ao=0.5, reach=1.0, rays=24, fade=(-0.8, 0.5, 0.55))
+        for name, sub in (("rock", 3), ("stone", 2)):  # Boulders about 2 m across, for breakwaters and shores; stones for phones
+            m = Model(f"{name}_{'abc'[i]}", 28)
+            m.rock(size, seed=seed, sub=sub, color=0x686560, weed=None)
+            m.finish(ao=0.5, reach=1.0, rays=24, fade=(-0.8, 0.5, 0.55))
     # Skerries and stacks, y = 0 at the waterline: weed at the foot, gull white on the ledges
     m = Model("stack_a", 26)
     m.rock((5.2, 15, 4.6), (0, 0, 0), 21, 0x55534E, 4, weed=1.4, white=9)
@@ -621,7 +698,7 @@ def animals():
         rings.append([(math.cos(a / seg * math.tau) * w, (t if math.sin(a / seg * math.tau) > 0 else -b) * math.sin(a / seg * math.tau), z) for a in range(seg)])
     cols = [0x5C6B78 if k < 5 else 0xC4CCD0 for k in range(seg)]
     d.loft(rings, cols, 0.25, closed=True, close_ends=True)
-    d.loft([[(0, 0.22, 0.2), (0.025, 0.22, 0.02), (0, 0.22, -0.22)], [(0, 0.5, -0.2), (0.008, 0.48, -0.24), (0, 0.44, -0.3)]], 0x4A5764, 0.3, closed=True)
+    d.loft([[(0, 0.22, -0.22), (0.025, 0.22, 0.02), (0, 0.22, 0.2)], [(0, 0.47, -0.34), (0.004, 0.485, -0.32), (0, 0.49, -0.3)]], 0x4A5764, 0.3, closed=True)
     for s in (1, -1):
         d.faces([(s * 0.16, -0.08, 0.52), (s * 0.17, -0.1, 0.26), (s * 0.46, -0.22, 0.12)], [(0, 1, 2), (2, 1, 0)], 0x4A5764, 0.3)
         d.faces([(0, 0.02, -1.1), (s * 0.36, 0.02, -1.42), (0, 0.0, -1.28)], [(0, 1, 2), (2, 1, 0)], 0x4A5764, 0.3)

@@ -96,6 +96,7 @@ h1 { font-size: clamp(44px, 9vw, 104px); line-height: 0.95; } h2 { font-size: cl
 .brand p { margin-top: 14px; max-width: 30ch; font-size: clamp(16px, 1.7vw, 20px); color: rgb(244 239 226 / 0.86); text-wrap: pretty; }
 .load { width: min(420px, 70vw); height: 4px; border-radius: 2px; background: rgb(244 239 226 / 0.18); overflow: hidden; } .load i { display: block; height: 100%; background: var(--oil); transform: scaleX(0); transform-origin: left; transition: transform 0.25s; }
 #load-text { color: var(--dim); font-size: 14px; }
+.panel footer span:empty { display: none; }
 .panel footer { display: flex; gap: 18px; font-size: 13px; color: var(--dim); min-height: 18px; }
 .keys { display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 13px; color: var(--dim); } kbd { display: inline-block; min-width: 24px; padding: 2px 6px; margin-right: 4px; border: 1px solid rgb(244 239 226 / 0.4); border-radius: 6px; font: 650 11px/1.4 var(--ui), sans-serif; text-align: center; }
 body[data-device='touch'] .keys { display: none; }

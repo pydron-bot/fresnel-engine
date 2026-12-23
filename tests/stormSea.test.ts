@@ -6,7 +6,7 @@ import * as THREE from 'three/webgpu';
 import { TerrainSystem } from 'fresnel-engine';
 import { offlineApp } from 'fresnel-engine/vite';
 import { BuoyantHull, LIFEBOAT_HULL } from 'fresnel-engine/vehicles';
-import { FoamField, ringGrid, StormSea } from 'fresnel-engine/webgpu';
+import { CloudSheet, cloudSheetTexture, FoamField, ringGrid, StormSea } from 'fresnel-engine/webgpu';
 import { compileNodeMaterial } from './fixtures/nodeShaders';
 
 const DT = 1 / 60;
@@ -279,5 +279,39 @@ describe('offlineApp (fresnel-engine/vite)', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('CloudSheet', () => {
+  it('has banks to cover the sky with at any coverage, and tiles without a seam', () => {
+    const { data, width } = cloudSheetTexture().image as { data: Uint8Array; width: number };
+    const bank = (x: number, y: number) => data[(y * width + x) * 4];
+    let min = 255, max = 0, inside = 0, seam = 0;
+    for (let y = 0; y < width; y++) {
+      for (let x = 0; x < width; x++) {
+        min = Math.min(min, bank(x, y));
+        max = Math.max(max, bank(x, y));
+        if (x) inside = Math.max(inside, Math.abs(bank(x, y) - bank(x - 1, y)));
+      }
+      seam = Math.max(seam, Math.abs(bank(0, y) - bank(width - 1, y)));
+    }
+    expect(min).toBeLessThan(90);
+    expect(max).toBeGreaterThan(165);
+    expect(seam).toBeLessThanOrEqual(inside);
+  });
+
+  it('stays over the camera, inside its far plane, and compiles', () => {
+    const sheet = new CloudSheet({ radius: 2000, coverage: 0.6 });
+    const eye = new THREE.Vector3(300, 6, -40);
+    sheet.update(0.1, eye, 12, 0);
+    expect(sheet.mesh.position).toEqual(eye);
+    const p = sheet.mesh.geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) expect(Math.hypot(p.getX(i), p.getY(i), p.getZ(i))).toBeLessThan(2001);
+    const scene = new THREE.Scene();
+    for (const backend of ['wgsl', 'glsl'] as const) {
+      const { fragment } = compileNodeMaterial(sheet.mesh, scene, new THREE.PerspectiveCamera(), backend);
+      expect(fragment.match(backend === 'wgsl' ? /textureSample/g : /texture\(/g)!.length).toBe(3);
+    }
+    sheet.dispose();
   });
 });

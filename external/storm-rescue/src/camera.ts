@@ -20,6 +20,7 @@ export class Rig {
   private trauma = 0;
   private clock = 0;
   private near = 0;
+  private side = 1;
   private cut = true;
   private readonly at = new THREE.Vector3();
   private readonly look = new THREE.Vector3();
@@ -72,13 +73,17 @@ export class Rig {
       let want = h.renderYaw;
       if (target && this.near > 0.02) {
         const to = Math.atan2(target.x - h.renderPosition.x, target.z - h.renderPosition.z);
-        want += THREE.MathUtils.clamp(wrap(to - h.renderYaw), -1.25, 1.25) * 0.62 * this.near;
+        const off = wrap(to - h.renderYaw);
+        if (Math.abs(off) > 0.2) this.side = Math.sign(off);
+        // Somebody dead ahead would be hidden by the cabin: look past one side of it.
+        const past = this.side * 0.6 * Math.max(0, 1 - Math.abs(off) / 0.8);
+        want += (THREE.MathUtils.clamp(off, -1.25, 1.25) * 0.62 + past) * this.near;
       }
       if (this.cut) this.yaw = want;
       this.yaw += wrap(want - this.yaw) * (1 - Math.exp(-dt * (1.7 + pace * 1.6)));
       const yaw = this.yaw + this.lookYaw;
       const distance = (13.2 + pace * 2.6 + tall * 3.5) * (1 - this.near * 0.2);
-      const rise = 4.7 + tall * 1.6 - this.near * 0.9 + this.lookPitch * 9;
+      const rise = 4.7 + tall * 1.6 + this.near * 0.3 + this.lookPitch * 9;
       this.to.set(h.renderPosition.x - Math.sin(yaw) * distance, 0, h.renderPosition.z - Math.cos(yaw) * distance);
       // Ride over the waves, never through them.
       const floor = Math.max(world.sea.heightAt(this.to.x, this.to.z), world.sea.heightAt((this.to.x + h.renderPosition.x) / 2, (this.to.z + h.renderPosition.z) / 2) * 0.8) + 2;
@@ -96,6 +101,8 @@ export class Rig {
       this.blend = Math.min(1, this.blend + dt / this.glide);
       const k = this.blend * this.blend * (3 - 2 * this.blend);
       this.at.lerpVectors(this.prev, this.to, k);
+      // Up and over what lies between, as on a crane.
+      this.at.y += Math.sin(k * Math.PI) * Math.min(5, this.prev.distanceTo(this.to) * 0.16);
       this.look.lerpVectors(this.prevLook, this.toLook, k);
     } else {
       this.at.copy(this.to);
@@ -126,9 +133,10 @@ export class Rig {
     const t = this.clock;
     switch (this.shot) {
       case 'title': {
-        const a = 0.42 + Math.sin(t * 0.035) * 0.3;
-        this.to.set(8 + Math.sin(a) * 92, 7.5 + Math.sin(t * 0.09) * 0.9, 168 + Math.cos(a) * 92);
-        this.toLook.set(22, 10, 128);
+        // Low over the water, the boat close by and the village behind her.
+        const a = -0.16 + Math.sin(t * 0.045) * 0.13;
+        this.to.set(20 + Math.sin(a) * 19, 2.9 + Math.sin(t * 0.1) * 0.25, 178 + Math.cos(a) * 19);
+        this.toLook.set(8, 6.4, 140);
         break;
       }
       case 'ashore':

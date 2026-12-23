@@ -29,7 +29,8 @@ Each of these stopped Storm Rescue from being built on the package as it was. Al
 | No sea that changes from calm to storm, knows a coast, or takes light at night | `StormSea` |
 | No wake for an open sea | `FoamField` |
 | Boats were bound to one sample boat on a flat lake | `BuoyantHull`: any size, any water with a height, contacts from any collision system |
-| Terrain colours, snow and the seabed were fixed | `palette`, `snowLine` and `floor` on `TerrainSystem` |
+| A phone had an empty sky without the volumetric clouds | `CloudSheet`: one dome lit by the sky's own colours |
+| Terrain colours, snow and the seabed were fixed | `palette`, `snowLine`, `rockAt` and `floor` on `TerrainSystem` |
 | The new foliage was exported but not described anywhere | [Biomes](../WEBGPU_MODULES.md#biomes-hyper-foliage) |
 | A music layer could only be flipped, so game state couldn't drive it | `MusicDirector.setLayer` |
 | Any cast of characters asked for `weapons.glb`, and logged a missing file | Fetched only for a cast that can hold something |

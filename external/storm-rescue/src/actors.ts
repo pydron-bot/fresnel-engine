@@ -139,7 +139,7 @@ export class Actors {
       v.yaw = Math.atan2(-s.x * 0.6, 420 - s.z);
       v.pose = 'standing';
       this.villagers.push(v);
-      this.world.lampSpots.push({ position: new THREE.Vector3(s.x, this.groundAt(s.x, s.z) + 1.35, s.z), color: v.lantern!, level: () => v.glow * 1.5 });
+      this.world.lampSpots.push({ position: new THREE.Vector3(s.x, L.footing(s.x, s.z) + 1.35, s.z), color: v.lantern!, level: () => v.glow * 1.5 });
     }
   }
   private lowerLanterns(): void {
@@ -153,12 +153,6 @@ export class Actors {
       this.villagers.splice(i, 1);
       this.world.lampSpots.pop();
     }
-  }
-
-  private groundAt(x: number, z: number): number {
-    if (Math.abs(x - L.JETTY.x) < 2.4 && z > 143 && z < L.JETTY.z1 + 2) return L.JETTY.deck;
-    if (Math.abs(x - L.LIGHT_LANDING.x - 2) < 2 && z > -178.5 && z < -165) return 1.5;
-    return L.heightAt(x, z);
   }
 
   /** Put everyone where the story says they are: a new stage, or a checkpoint taken up again. */
@@ -191,7 +185,7 @@ export class Actors {
           const spot = story.stage === 'edda' ? { x: L.LIGHT_LANDING.x + 1.4, z: L.LIGHT_LANDING.z + 8.4 } : this.shoreNear(h, L.ISLES[1], i);
           f.x = spot.x;
           f.z = spot.z;
-          f.y = this.groundAt(f.x, f.z);
+          f.y = L.footing(f.x, f.z);
           f.yaw = Math.atan2(h.x - f.x, h.z - f.z);
         }
       });
@@ -254,7 +248,7 @@ export class Actors {
       f.z = this.v.z;
       f.hop = -i * 0.8;
       f.hopTo = 'jetty';
-      f.path = [{ x: 29.4, z: 186 - i }, { x: 29.6, z: 146 }, { x: 10, z: 140 }, { x: -28, z: 139 }];
+      f.path = [{ x: 29.4, z: 186 - i }, { x: 29.6, z: 145 }, { x: 10, z: 140 }, { x: -28, z: 139 }];
     });
   }
 
@@ -370,7 +364,7 @@ export class Actors {
       const yaw = Math.atan2(dx, dz);
       f.yaw += Math.atan2(Math.sin(yaw - f.yaw), Math.cos(yaw - f.yaw)) * Math.min(1, dt * 6);
     }
-    f.y = this.groundAt(f.x, f.z);
+    f.y = L.footing(f.x, f.z);
     return false;
   }
 
@@ -380,7 +374,7 @@ export class Actors {
       v.glow += ((this.lanternClock > v.glowAt ? 0.9 + Math.sin(uTime.value * 7 + v.glowAt * 9) * 0.06 : 0) - v.glow) * Math.min(1, dt * 2.2);
       if (v.glow < 0.02) v.model.root.visible = false;
       if (Math.sin(uTime.value * 0.4 + v.glowAt * 3) > 0.75) v.model.hail(0.3);
-      v.y = this.groundAt(v.x, v.z);
+      v.y = L.footing(v.x, v.z);
     } else if (v.home.length > 1) {
       v.wait -= dt;
       if (v.wait <= 0) {
@@ -388,9 +382,9 @@ export class Actors {
         this.walk(v, dt, 1.15);
         if (!v.path.length) v.wait = 4 + ((v.leg + v.home[0].x) % 5 + 5) % 5;
       }
-    } else v.y = this.groundAt(v.x, v.z);
+    } else v.y = L.footing(v.x, v.z);
     if (!v.model.root.visible) return;
-    v.model.root.position.set(v.x, v.y || this.groundAt(v.x, v.z), v.z);
+    v.model.root.position.set(v.x, v.y || L.footing(v.x, v.z), v.z);
     v.model.root.rotation.set(0, v.yaw, 0);
     v.model.update(dt, v.home.length > 1 && v.wait <= 0 && v.path.length ? v.speed : 0);
   }

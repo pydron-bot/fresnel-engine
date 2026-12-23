@@ -1,6 +1,6 @@
 /** Starts the game: files, renderer, world, first frame, title. */
 import * as THREE from 'three/webgpu';
-import { bindViewportResize, EngineLoop, LoadProgress, trackFetchProgress, yieldToPaint } from 'fresnel-engine';
+import { agxGradeNode, bindViewportResize, EngineLoop, LoadProgress, trackFetchProgress, yieldToPaint } from 'fresnel-engine';
 import { installOffline } from 'fresnel-engine/offline';
 import { backendFromUrl, GamePipeline } from 'fresnel-engine/webgpu';
 import { Controls } from './input';
@@ -8,6 +8,7 @@ import { Game, STEP } from './game';
 import { Kit } from './kit';
 import { Saves } from './save';
 import { GameSound } from './sound';
+import { grade } from './look';
 import { pickTier } from './tiers';
 import { Ui } from './ui';
 
@@ -42,7 +43,8 @@ async function boot(): Promise<void> {
   const kit = new Kit();
   const files = kit.load(`${import.meta.env.BASE_URL}models`, ['boat', 'coast', 'sea'], __VERSION__);
   const pipeline = await GamePipeline.create(scene, camera, {
-    tier: tier.engine, backend: backendFromUrl(), container, maxPixelRatioByTier: { [tier.engine]: tier.pixelRatio }, bloomStrength: 0.32, onFatal: stopped, onLost: stopped,
+    tier: tier.engine, backend: backendFromUrl(), container, maxPixelRatioByTier: { [tier.engine]: tier.pixelRatio }, bloomStrength: 0.32,
+    toneMapNode: (hdr) => agxGradeNode(hdr, grade), settings: { lens: false }, onFatal: stopped, onLost: stopped,
   });
   await files;
   untrack();

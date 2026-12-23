@@ -59,6 +59,8 @@ export class Ui {
   private lineRate = 40;
   private noteLeft = 0;
   private chartWait = 0;
+  private boxes: readonly DOMRect[] = [];
+  private boxWait = 0;
   private touch = false;
 
   constructor(private readonly act: UiActions) {
@@ -308,7 +310,19 @@ export class Ui {
     const t = f.target;
     m.classList.toggle('on', !!t && !!f.marker && !f.active);
     if (!t || !f.marker) return;
-    m.style.transform = `translate(${f.marker.x.toFixed(1)}px, ${f.marker.y.toFixed(1)}px)`;
+    let { x, y } = f.marker;
+    // Never on top of the instruments: beside those at the edge, under those along the top.
+    if ((this.boxWait -= 1) <= 0) {
+      this.boxWait = 20;
+      this.boxes = ['instruments', 'chart', 'cold', 'objective', 'notice'].map((id) => el(id).getBoundingClientRect()).filter((b) => b.width > 0);
+    }
+    for (const b of this.boxes) {
+      if (x + 50 < b.left || x - 50 > b.right || y < b.top || y - 62 > b.bottom) continue;
+      if (b.left < innerWidth * 0.2) x = b.right + 56;
+      else if (b.right > innerWidth * 0.8) x = b.left - 56;
+      else y = b.bottom + 68;
+    }
+    m.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
     m.dataset.edge = String(!f.marker.onScreen);
     m.dataset.urgent = String(t.cold !== undefined);
     this.set('marker-name', t.label);
