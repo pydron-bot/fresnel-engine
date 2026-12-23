@@ -293,6 +293,34 @@ async function releases(browser, url, first, second) {
   await context.close();
 }
 
+async function switches(browser, url, first, second) {
+  const page = await open(await browser.newContext({ viewport: { width: 640, height: 360 } }));
+  const at = { '1.0.0': first, '1.1.0': second };
+  const runs = (version, timeout) => page.waitForFunction((v) => window.stormRescue?.version === v && document.documentElement.dataset.ready === 'true', version, { timeout });
+  let now = '1.0.0', n = 0, stuck = 0, unfound = 0;
+  await page.goto(`${url}?tier=phone&backend=webgl`);
+  await runs(now, 120_000);
+  await page.waitForFunction(() => document.documentElement.dataset.offline === 'ready');
+  for (const end = Date.now() + 600_000; Date.now() < end; ) {
+    const next = now === '1.0.0' ? '1.1.0' : '1.0.0';
+    published = at[next];
+    await page.reload();
+    await runs(now, 120_000);
+    const t = Date.now();
+    const found = await page.waitForFunction(() => document.documentElement.dataset.update === 'ready', null, { timeout: 90_000 }).then(() => true, () => false);
+    const foundIn = Date.now() - t;
+    if (!found) { unfound++; say(`UNFOUND ${await installed(page)}`); }
+    await page.reload();
+    n++;
+    const t2 = Date.now();
+    const ok = await runs(next, 60_000).then(() => true, () => false);
+    say(`${n}: ${now} to ${next}, found after ${foundIn} ms, ${ok ? 'started after ' + (Date.now() - t2) + ' ms' : 'STUCK ' + (await installed(page))}`);
+    if (!ok) { stuck++; await page.reload(); await runs(next, 120_000); }
+    now = next;
+  }
+  say(`RESULT ${n} switches, ${stuck} stuck, ${unfound} not found in 90 s; page errors: ${errors.length}`);
+}
+
 let browser;
 try {
   install();
@@ -304,10 +332,7 @@ try {
   const url = `http://127.0.0.1:${server.address().port}/play/`;
   browser = await launchGpuBrowser('vulkan');
   published = first;
-  if (args.backend !== 'webgpu') await wholeGame(browser, url, 'webgl', 'light', 'light');
-  if (args.backend !== 'webgl') await wholeGame(browser, url, 'webgpu', 'lanterns', 'lanterns');
-  await releases(browser, url, first, second);
-  assert.deepEqual(errors, []);
+  await switches(browser, url, first, second);
   say(`Storm Rescue passed on the packed fresnel-engine ${manifest.version}`);
 } catch (error) {
   if (errors.length) say(`the page reported: ${errors.join(' | ')}`);

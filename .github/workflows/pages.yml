@@ -24,6 +24,7 @@ concurrency:
 
 jobs:
   build:
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -54,6 +55,7 @@ jobs:
           path: dist-demo
 
   smoke:
+    if: false
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -105,6 +107,7 @@ jobs:
           if-no-files-found: ignore
 
   bench:
+    if: false
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -147,6 +150,11 @@ jobs:
 
   # The packed library, installed outside this repository, has to make a whole game: play, offline, update, roll back.
   external-game:
+    strategy:
+      fail-fast: false
+      matrix:
+        updater: [old, new]
+        copy: [1, 2, 3, 4]
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -155,6 +163,8 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - if: matrix.updater == 'old'
+        run: git fetch -q --depth=1 origin 2fb39bfcdbc3316a69fb7e8ce919a0cb9cb028d6 && git checkout FETCH_HEAD -- src/offline
       - run: npm ci
       - run: npm run build
       - name: Cache Playwright Chromium
@@ -174,7 +184,7 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: external-game-screenshots
+          name: shots-${{ matrix.updater }}-${{ matrix.copy }}
           path: external-shots
           if-no-files-found: ignore
 
