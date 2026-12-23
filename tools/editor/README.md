@@ -80,7 +80,7 @@ Open [the wall in Studio](https://deeek.org/fresnel-engine/studio/index.html?sam
 
 Choose a tool under World. The terrain covers a centered 40 × 40 m patch with 64 subdivisions per axis. Raise, lower, smooth, flatten or paint by dragging. Flatten samples the first point of each stroke. The radius slider is measured in meters. Paint sets vertex color. Release to record one undoable stroke. Escape or Finish returns to object editing. The default terrain height is −0.5 m.
 
-Click with Pine or Rock to plant a selectable prop. Set the arrival point with Player spawn. The arrow faces toward negative Z. Props keep their authored positions if you sculpt beneath them later. Add colliders separately to make them block movement.
+Click or tap with Pine or Rock to plant a selectable prop. On a touch screen one finger sculpts and two move the camera; a second finger cancels what the first began. Set the arrival point with Player spawn. The arrow faces toward negative Z. Props keep their authored positions if you sculpt beneath them later. Add colliders separately to make them block movement.
 
 ## Play
 

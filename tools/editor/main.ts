@@ -136,6 +136,38 @@ async function boot() {
   gizmo.addEventListener('dragging-changed', (e) => {
     orbit.enabled = !e.value;
   });
+  /** Put the object back where the drag found it. */
+  function cancelDrag() {
+    if (!gizmo.dragging) return;
+    cancelled = true;
+    gizmo.reset();
+  }
+  // The gizmo only hears a finger lifting. A call or a system gesture takes the touch away instead, and left the
+  // drag running: the camera locked, every edit refused. A second finger ends the drag too, as in Worlds.
+  const letGo = () => {
+    cancelDrag();
+    gizmo.pointerUp(null);
+  };
+  const fingers = new Set<number>();
+  let gizmoWas = true;
+  canvas.addEventListener(
+    'pointerdown',
+    (e) => {
+      fingers.add(e.pointerId);
+      if (fingers.size !== 2) return;
+      letGo();
+      // Nor may the second finger take hold of it, wherever it lands.
+      gizmoWas = gizmo.enabled;
+      gizmo.enabled = false;
+    },
+    true,
+  );
+  for (const type of ['pointerup', 'pointercancel'] as const)
+    window.addEventListener(type, (e) => {
+      if (type === 'pointercancel') letGo();
+      const pinching = fingers.size > 1;
+      if (fingers.delete(e.pointerId) && pinching && fingers.size < 2) gizmo.enabled = gizmoWas;
+    });
   gizmo.addEventListener('mouseDown', () => {
     manipulating = true;
     cancelled = false;
@@ -192,11 +224,7 @@ async function boot() {
   }
   el('focus').onclick = frame;
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && gizmo.dragging) {
-      cancelled = true;
-      gizmo.reset();
-      return;
-    }
+    if (e.key === 'Escape' && gizmo.dragging) return cancelDrag();
     if (
       busy ||
       preview ||
@@ -1115,12 +1143,13 @@ async function boot() {
     blocked: () => busy || !!preview,
     commit: (fn) => guard(() => edit(fn)),
     mode: (on) => {
-      orbit.enabled = !on;
+      // One finger draws, two still move the camera.
+      orbit.enableRotate = !on;
       gizmo.enabled = !on;
       if (on) gizmo.detach();
       else if (selected) gizmo.attach(colliderTarget ? colliderProxy : meshes.get(selected)!);
       grid.visible = !on && !history.read().terrain;
-      notify(on ? 'Drag to sculpt or click to place · Esc to finish' : 'Select and orbit');
+      notify(on ? 'Drag to sculpt or tap to place · two fingers move the camera · Esc to finish' : 'Select and orbit');
     },
   });
   const ray = new T.Raycaster();
