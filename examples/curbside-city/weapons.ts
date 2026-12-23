@@ -10,6 +10,7 @@
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { CurbsideFxSink } from './curbsideFx';
+import { onePart, onePartMaterial } from './onePart';
 
 const fpMuzzleAt = new THREE.Vector3();
 const fpTracerAt = new THREE.Vector3();
@@ -543,12 +544,15 @@ export class CurbsideWeapons {
     const loader = new GLTFLoader();
     const gltf = await loader.loadAsync(url);
     const metalMaps = createUrbanMetalPbrMaps(128);
-    for (const child of gltf.scene.children) {
+    // Every part takes the same gunmetal finish, so a weapon is one mesh and they all share one material.
+    const finish = onePartMaterial('weapons', {
+      map: metalMaps.map, roughnessMap: metalMaps.roughnessMap, bumpMap: metalMaps.bumpMap, bumpScale: 0.025,
+      metalness: 0.42, side: THREE.DoubleSide,
+    });
+    for (const child of [...gltf.scene.children]) {
       child.traverse((o) => {
         const m = o as THREE.Mesh;
         if (m.isMesh) {
-          m.castShadow = true;
-          m.receiveShadow = false;
           if (!m.geometry.getAttribute('uv')) {
             const pos = m.geometry.getAttribute('position') as THREE.BufferAttribute | undefined;
             if (pos) {
@@ -566,18 +570,13 @@ export class CurbsideWeapons {
             }
           }
           const mat = m.material as THREE.MeshStandardMaterial;
-          if (mat && mat.isMeshStandardMaterial) {
-            mat.map = metalMaps.map;
-            mat.roughnessMap = metalMaps.roughnessMap;
-            mat.bumpMap = metalMaps.bumpMap;
-            mat.bumpScale = 0.025;
-            mat.roughness = 0.9;
-            mat.metalness = Math.max(mat.metalness ?? 0.3, 0.42);
-            mat.needsUpdate = true;
-          }
+          if (mat && mat.isMeshStandardMaterial) mat.roughness = 0.9;
         }
       });
-      this.templates.set(child.name, child);
+      const weapon = onePart(child, finish);
+      if (!weapon) continue;
+      weapon.castShadow = true;
+      this.templates.set(child.name, weapon);
     }
     this.loaded = true;
     this.rebuildHeldMesh();
