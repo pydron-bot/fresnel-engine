@@ -142,7 +142,7 @@ import { trafficYieldFactor } from './lifeReactions';
 import { PhonePacing } from './phonePacing';
 import { setParkTiles } from './island/cityGround';
 import { applyStreetMaterials, loadStreetTiles, parkSurfaces } from './streetMaterials';
-import { StreetFronts } from './facades';
+import { portFronts, StreetFronts } from './facades';
 import { finishBuildings, worldSkylight } from '../../src/kits/urban/index';
 import { loadFleet, weatherPlayerCar } from './coachwork';
 import { groundMud } from './vehicleWeathering';
@@ -2099,7 +2099,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const carDebris = new CarPartDebris({ capacity: isPhoneTier ? 48 : 96, heightAt: citySurfaceHeight });
   scene.add(carDebris.mesh);
   /** v6.3.0: the original's vehicle damage pipeline (blasts, fires, stingers, smoke / fire / wreck effects). */
-  const fronts = useCoachwork && cityNeon && currentMapId === 'city'
+  const portDetail = useCoachwork && !custom && currentMapId === 'sterling';
+  const fronts = portDetail ? new StreetFronts(scene, portFronts(cityData.lots)) :
+    useCoachwork && cityNeon && currentMapId === 'city'
     ? new StreetFronts(scene, cityNeon.buildings.map(b => ({ ...b, height: getMapLotHeight(cityBuildData.lots[b.lot] as MapLotDef) }))) : null;
   const fracture = useCoachwork ? new CurbsideFracture(scene, isPhoneTier || pipeline.tier === 'low', citySurfaceHeight) : null;
   const shopStyle = ['cafe', 'florist', 'records', 'garage'].indexOf(urlParams.get('shop') || '');
@@ -2932,7 +2934,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     : Promise.resolve(null);
   // Use normal map lighting outside the staged previews as well. Mobile
   // keeps the lighter original shader for dry runs unless explicitly enabled.
-  const roadFinish = detail || (useCoachwork && (!isPhoneTier || !!stormMode || urlParams.get('rain') === '1'));
+  const roadFinish = portDetail || detail || (useCoachwork && (!isPhoneTier || !!stormMode || urlParams.get('rain') === '1'));
   const tilePack = roadFinish && urlParams.get('materials') !== '0'
     ? timer.span('asset: street materials', loadStreetTiles(curbsideAssetBase, materialSize, CURBSIDE_VERSION))
     : Promise.resolve(null);

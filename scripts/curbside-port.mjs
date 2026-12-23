@@ -61,6 +61,10 @@ try {
       await page.screenshot({ path: process.env.ROADMAP_SHOTS + '/' + backend + '-' + label + '.png' });
   };
   await shot('quay');
+  const street = await page.evaluate(() => window.curbsideDemo.detail);
+  console.log('materials', street.finishes, 'fronts', street.fronts);
+  assert.ok(street.finishes?.masonry && street.finishes?.paving && street.finishes?.alloy);
+  assert.ok(street.fronts?.[8] > 0, 'no shop interiors in view at spawn');
   await page.evaluate(() => {
     const d = window.curbsideDemo;
     d.teleport(-137, -11, 0);

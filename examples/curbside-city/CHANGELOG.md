@@ -1,5 +1,9 @@
 # Curbside
 
+## [0.99.22] - 2026-12-23 — Waterfront streets
+
+Walk past the working shops on both banks to see recessed interiors, counters and awnings. The port now uses brick, worn concrete, brushed metal and asphalt materials on phones as well as desktops. Upper floors have divided windows, damp plinths and a warmer night shift.
+
 ## [0.99.21] - 2026-12-23 — Traffic that moves, and a town that answers
 
 - **Fewer jams.** Northridge's queues for no reason are mostly gone, and Low Key flows better too. Cars keep out of a junction they can't clear, leave each other room to turn on narrow roads, and there are only as many as the roads can hold.

@@ -260,9 +260,11 @@ function snowed(c: N, world: N): N {
 }
 
 /** The walls' material (`wallMaterial` + `FACADE_GLSL`). */
-function wallMaterial(country: boolean): THREE.MeshStandardNodeMaterial {
+function wallMaterial(country: boolean, port: boolean): THREE.MeshStandardNodeMaterial {
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: 0 });
   mat.name = 'curbside-island-walls';
+  const masonry = (TSL.property as N)('float', 'portMasonry');
+  if (port) mat.userData.portMasonry = masonry;
   const I = boxInputs();
   const night = worldLight.night;
   const late = worldLight.late;
@@ -284,6 +286,7 @@ function wallMaterial(country: boolean): THREE.MeshStandardNodeMaterial {
       ? select(hsh.lessThan(0.22), vec3(0.5, 0.14, 0.1), select(hsh.lessThan(0.42), vec3(0.14, 0.26, 0.17), select(hsh.lessThan(0.58), vec3(0.13, 0.17, 0.28), select(hsh.lessThan(0.7), vec3(0.7, 0.52, 0.18), roofC.mul(0.85)))))
       : select(hsh.lessThan(0.18), vec3(0.1, 0.42, 0.45), select(hsh.lessThan(0.34), vec3(0.14, 0.2, 0.36), select(hsh.lessThan(0.5), vec3(0.17, 0.33, 0.22), select(hsh.lessThan(0.64), vec3(0.85, 0.42, 0.35), select(hsh.lessThan(0.74), vec3(0.95, 0.78, 0.3), roofC.mul(0.85))))));
     glowOut.assign(vec3(0));
+    if (port) masonry.assign(0);
 
     If(kind.greaterThan(12.5), () => {
       // Stone (a chimney): rough courses, a dark flue on top.
@@ -534,6 +537,26 @@ function wallMaterial(country: boolean): THREE.MeshStandardNodeMaterial {
             addWindow(u, v, float(0), 1.55, 0.6, 0.4, 0, float(0));
           });
         });
+        if (port) {
+          // Upper floors on the port's tall lots. Building-local coordinates
+          // keep window spacing and mullions stable across camera movement.
+          const start = select(kind.equal(2), float(6.6), float(3.46));
+          const row = floor(v.sub(start).div(3.08));
+          const rowBase = start.add(row.mul(3.08));
+          const columns = max(1, floor(width.div(3.15)));
+          const bay = u.div(width).add(0.5).mul(columns);
+          const local = fract(bay).sub(0.5).mul(width.div(columns));
+          If(v.greaterThan(start).and(rowBase.add(2.44).lessThan(vSize.y)), () => {
+            const tall = v.sub(rowBase);
+            addWindow(local, tall, float(0), 1.42, 0.98, 0.77, 1, float(0));
+            idx.assign(floor(bay).add(row.mul(41)).add(n.x.mul(15)));
+            c.mulAssign(mix(0.68, 1, smoothstep(0, 0.23, tall)));
+          });
+          // Soot under the coping and damp rising out of the plinth.
+          c.mulAssign(smoothstep(0, 1.28, v).mul(.34).add(.66));
+          c.mulAssign(smoothstep(0, .66, vSize.y.sub(v)).mul(.29).add(.71));
+          masonry.assign(float(1).sub(max(max(gGlass, glass), max(gFrame, door))));
+        }
         If(kind.greaterThan(0.5), () => {
           c.mulAssign(float(1).sub(float(1).sub(smoothstep(0.25, 0.35, v)).mul(0.18)));
         });
@@ -552,8 +575,8 @@ function wallMaterial(country: boolean): THREE.MeshStandardNodeMaterial {
         c.assign(mix(c, slats.mul(mix(1, 0.25, night)), blind));
         const lamp = select(winHash(vec2(idx, kind.add(7))).greaterThan(0.82), vec3(0.45, 0.62, 1), mix(vec3(1, 0.68, 0.34), vec3(1, 0.85, 0.6), winHash(vec2(idx, 11))));
         const curtain = step(winHash(vec2(idx, 13)), 0.6).mul(step(0.55, abs(gLocal.x)));
-        glowOut.addAssign(gGlass.mul(lit).mul(lamp).mul(night).mul(0.9).mul(float(1).sub(curtain.mul(0.6))).mul(mix(1, step(0.5, fract(v.div(0.06))).mul(0.45).add(0.55), blind)));
-        glowOut.addAssign(glass.mul(vec3(0.9, 0.95, 1)).mul(night.mul(0.85).add(0.15)).mul(0.5).mul(winHash(vec2(floor(u.div(3.2)), 9)).mul(0.4).add(0.6)));
+        glowOut.addAssign(gGlass.mul(lit).mul(lamp).mul(night).mul(port ? 0.42 : 0.9).mul(float(1).sub(curtain.mul(0.6))).mul(mix(1, step(0.5, fract(v.div(0.06))).mul(0.45).add(0.55), blind)));
+        glowOut.addAssign(glass.mul(port ? vec3(0.34, 0.21, 0.12) : vec3(0.9, 0.95, 1)).mul(night.mul(0.85).add(0.15)).mul(0.5).mul(winHash(vec2(floor(u.div(3.2)), 9)).mul(0.4).add(0.6)));
         out.assign(c);
       });
     });
@@ -703,7 +726,7 @@ export function createIslandBuildings(map: Pick<CityMapFile, 'lots' | 'piers'> &
   root.name = 'island-buildings';
   const { boxes, gables, signs } = planIslandBuildings(map, country);
   if (boxes.length > 0) {
-    const walls = new THREE.Mesh(mergeBoxes(boxes, unitBox(), false), wallMaterial(country));
+    const walls = new THREE.Mesh(mergeBoxes(boxes, unitBox(), false), wallMaterial(country, map.id === 'sterling'));
     walls.name = 'island-walls';
     walls.castShadow = walls.receiveShadow = true;
     root.add(walls);

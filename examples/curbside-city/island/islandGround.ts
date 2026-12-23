@@ -176,6 +176,7 @@ export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: str
 
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: 0 });
   mat.name = 'curbside-island-ground';
+  if (map.id === 'sterling') mat.userData.quaySurface = true;
   const glow = property('vec3', 'islGroundGlow');
   const night = worldLight.night;
   const time = worldLight.time;

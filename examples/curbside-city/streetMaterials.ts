@@ -162,6 +162,35 @@ export function applyStreetMaterials(root: T.Object3D, tiles: Tiles, options: St
         },
       });
       counts.paving++;
+    } else if (m.userData.portMasonry && tiles.brick) {
+      // In metres on both wall axes. Use a single brick sample for colour,
+      // relief and wet roughness, keeping panes and metal frames clean.
+      const wall: N = m.userData.portMasonry;
+      const brick = vec2(positionWorld.x.add(positionWorld.z), positionWorld.y).mul(vec2(.37, .78));
+      const rgb: N = clamp(texture(tiles.brick, brick).rgb.div(vec3(.4, .235, .16)), .24, 1.94);
+      const relief = dot(rgb, vec3(.2126,.7152,.0722));
+      fx(m).add({
+        id: 'port-masonry',
+        slots: {
+          color: (p: N) => vec4(p.rgb.mul(mix(vec3(1), rgb, wall.mul(.78))).mul(float(1).sub(wall.mul(wet).mul(.18))), p.a),
+          roughness: (p: N) => mix(p, clamp(relief.mul(.22).add(.62).sub(wet.mul(.25)), .34, 1), wall),
+          normal: (p: N) => perturbNormal(p, relief, wall.mul(isPhone ? .24 : .4)),
+        },
+      });
+      counts.masonry++;
+    } else if (m.userData.quaySurface && tiles.concrete) {
+      const coords = positionWorld.xz;
+      const mask = smoothstep(50, 55, coords.y.abs()).mul(float(1).sub(smoothstep(120, 127, coords.y.abs())))
+        .mul(float(1).sub(smoothstep(308, 322, coords.x.abs())));
+      const grit = grain(tiles.concrete, coords.mul(.28), .445);
+      fx(m).add({
+        id: 'port-ballast',
+        slots: {
+          color: (p:N) => vec4(p.rgb.mul(mix(float(1),grit,mask.mul(.82))).mul(float(1).sub(mask.mul(wet).mul(.19))),p.a),
+          roughness: (p:N) => mix(p, float(.93).sub(wet.mul(.45)), mask),
+          normal: (p:N) => perturbNormal(p, grit, mask.mul(.18)),
+        },
+      });
     } else if (m.name === 'fe-city-brick-pbr-ao') {
       // Facade UVs span 26 x 24 metres. Use the existing glossy pane mask to keep mortar off glass.
       const mask: N = m.userData.facadeWall ?? (m.roughnessMap ? smoothstep(0.34, 0.76, texture(m.roughnessMap).g) : float(1));
