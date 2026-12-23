@@ -104,6 +104,8 @@ export interface PropInstancerOptions {
    * Curbside original does (default false: the engine's textured look, unit scale).
    */
   modelPaints?: boolean;
+  /** Kinds something else draws (a foliage system): their colliders and places in the list stay, their models don't. */
+  drawnElsewhere?: (kind: string) => boolean;
 }
 
 interface GlbBatch {
@@ -186,6 +188,7 @@ export class PropInstancer implements KnockProps {
   private lastCullR = -1;
   private allowPropShadows = true;
   private readonly modelPaints: boolean;
+  private readonly elsewhere: (kind: string) => boolean;
 
   constructor(
     scene: THREE.Scene,
@@ -196,6 +199,7 @@ export class PropInstancer implements KnockProps {
   ) {
     this.sourceProps = props;
     this.modelPaints = opts.modelPaints ?? false;
+    const elsewhere = (this.elsewhere = opts.drawnElsewhere ?? (() => false));
     this.lampBulbIndex = new Int32Array(props.length).fill(-1);
     const knockable = opts.knockable ?? (() => false);
     /** A knockable's collider: solid to people only (cars knock it flying). */
@@ -229,21 +233,21 @@ export class PropInstancer implements KnockProps {
       } else if (p.kind === 'bus_shelter') {
         collisionWorld?.addOrientedBox(`pbus-${i}`, p.x, p.z, 3.2, 1.4, p.heading ?? 0, 'prop', 2.8);
       } else if (p.kind === 'tree_tall') {
-        tallTrees.push(p);
+        if (!elsewhere(p.kind)) tallTrees.push(p);
         collisionWorld?.addCircle(`ptree-${i}`, p.x, p.z, 0.48, 'tree', 7);
       } else if (p.kind === 'tree_round' || p.kind === 'flame_tree') {
         // 6.8.0: a flame tree (Low Key's poinciana: props.glb `flame_tree`) stands in for a round tree until the models load.
-        roundTrees.push(p);
+        if (!elsewhere(p.kind)) roundTrees.push(p);
         collisionWorld?.addCircle(`ptree-${i}`, p.x, p.z, 0.48, 'tree', 6);
       } else if (p.kind === 'palm') {
-        palms.push(p);
+        if (!elsewhere(p.kind)) palms.push(p);
         collisionWorld?.addCircle(`ptree-${i}`, p.x, p.z, 0.44, 'tree', 8);
       } else if (p.kind === 'shrub' || p.kind === 'shrub_flower' || p.kind === 'hedge' || p.kind === 'potted_plant') {
         const hex = p.kind === 'shrub_flower' ? 0xd946ef : p.kind === 'hedge' ? 0x2d6a3e : 0x3b7a48;
         const sx = p.kind === 'hedge' ? 1.8 : p.kind === 'potted_plant' ? 0.52 : 0.95;
         const sy = p.kind === 'hedge' ? 0.95 : p.kind === 'potted_plant' ? 0.85 : 0.78;
         const sz = p.kind === 'hedge' ? 0.85 : sx;
-        shrubs.push({ p, hex, sx, sy, sz });
+        if (!elsewhere(p.kind)) shrubs.push({ p, hex, sx, sy, sz });
         if (p.kind === 'hedge') {
           collisionWorld?.addOrientedBox(`phedge-${i}`, p.x, p.z, sx, sz, p.heading ?? 0, 'prop', sy);
         } else if (p.kind === 'potted_plant') {
@@ -502,6 +506,7 @@ export class PropInstancer implements KnockProps {
     const byKind = new Map<string, number[]>();
     for (let i = 0; i < this.sourceProps.length; i++) {
       const p = this.sourceProps[i];
+      if (this.elsewhere(p.kind)) continue;
       let arr = byKind.get(p.kind);
       if (!arr) { arr = []; byKind.set(p.kind, arr); }
       arr.push(i);
