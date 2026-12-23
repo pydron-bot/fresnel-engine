@@ -12,6 +12,13 @@ const frames = (page, n) => page.evaluate(() => window.__fresnel.stats().frames)
 const lose = (page) => page.evaluate(`(${loseGpu})(window.curbsideDemo.pipeline.renderer)`);
 const view = (page) => page.getAttribute('#view-btn', 'data-mode');
 
+/** Is the picture the shape of the screen, and is the player still asked to turn the phone? */
+const sized = (page) => page.evaluate((c) => {
+  const el = document.querySelector(c);
+  const window_ = innerWidth / innerHeight, buffer = el.width / el.height, aspect = window.curbsideDemo.camera.aspect;
+  return { window: window_, buffer, aspect, fits: Math.abs(buffer - window_) < 0.02 && Math.abs(aspect - window_) < 0.02, asking: !document.getElementById('rotate').hidden };
+}, CANVAS);
+
 async function resume({ page }) {
   if (await paused(page)) await page.tap('#paused .pause-resume');
   await pausedIs(page, false);
@@ -21,11 +28,20 @@ await runChecks({
   dist: 'dist-curbside',
   size: TURNED,
   async open({ page, base, backend, turn }) {
-    await turn(TURNED.width, TURNED.height);
+    // Opened upright, and turned while it loads.
+    await turn(390, 844);
     await page.goto(url(base, backend));
+    await page.waitForFunction((c) => document.querySelector(c), CANVAS);
+    await turn(TURNED.width, TURNED.height);
     await up(page);
   },
   checks: {
+    async 'turned-while-loading'(phone) {
+      const { page } = phone;
+      const s = await sized(page);
+      assert(s.fits && !s.asking, JSON.stringify(s));
+      assert((await phone.contrast(CANVAS)) > 40, 'a picture');
+    },
     async thumbs(phone) {
       const { page } = phone;
       const holds = { 'the accelerator': await phone.centre('.pedal-gas'), 'the stick': { x: 90, y: 310 } };
@@ -65,11 +81,8 @@ await runChecks({
       // Back by itself, after the countdown.
       await pausedIs(page, false);
       await frames(page, 3);
-      const s = await page.evaluate((c) => {
-        const el = document.querySelector(c);
-        return { buffer: el.width / el.height, aspect: window.curbsideDemo.camera.aspect };
-      }, CANVAS);
-      assert(Math.abs(s.buffer - 844 / 390) < 0.02 && Math.abs(s.aspect - 844 / 390) < 0.02, JSON.stringify(s));
+      const s = await sized(page);
+      assert(s.fits, JSON.stringify(s));
       assert((await phone.contrast(CANVAS)) > 40, 'a picture after turning');
     },
     async background(phone) {
@@ -84,21 +97,6 @@ await runChecks({
       await page.waitForFunction(() => window.__phone.contexts.every((c) => c.state === 'running' || c.state === 'closed'));
       await resume(phone);
       await frames(page, 3);
-    },
-    /** The boot again, upright, turned while it loads. */
-    async 'rotate-loading'(phone) {
-      const { page } = phone;
-      await phone.turn(390, 844);
-      await page.goto(url(phone.base, phone.backend));
-      await page.waitForFunction(() => document.querySelector('body > canvas'));
-      await phone.turn(TURNED.width, TURNED.height);
-      await up(page);
-      const s = await page.evaluate((c) => {
-        const el = document.querySelector(c);
-        return { buffer: el.width / el.height, aspect: window.curbsideDemo.camera.aspect, rotate: !document.getElementById('rotate').hidden };
-      }, CANVAS);
-      assert(Math.abs(s.buffer - 844 / 390) < 0.02 && Math.abs(s.aspect - 844 / 390) < 0.02 && !s.rotate, JSON.stringify(s));
-      assert((await phone.contrast(CANVAS)) > 40, 'a picture');
     },
     /** The GPU taken in the background; play picked up where it was; taken again, no loop. */
     async loss(phone) {
@@ -123,7 +121,13 @@ await runChecks({
       assert((await phone.contrast(CANVAS)) > 40, 'a picture after the reload');
       await phone.shot('curbside-recovered');
       // Again straight after: no loop. The player chooses.
-      await page.evaluate(() => (window.__samePage = true));
+      // (Opening a map on the CPU can outlast the two and a half minutes that count as "straight after".)
+      const last = await page.evaluate(() => sessionStorage.getItem('curbside.gpuRecovered'));
+      assert(Number(last) > 0, 'the recovery is remembered');
+      await page.evaluate(() => {
+        window.__samePage = true;
+        sessionStorage.setItem('curbside.gpuRecovered', String(Date.now() - 30_000));
+      });
       await lose(page);
       await page.waitForSelector('#curbside-gpu-lost');
       await page.waitForTimeout(1500);

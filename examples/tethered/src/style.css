@@ -230,7 +230,7 @@ body.touch .watch-btn { font-size: 22px; padding: 16px; }
 .spec-name .t0 { color: var(--union); font-weight: 800; }
 .spec-name .t1 { color: var(--company); font-weight: 800; }
 .spec-btns { display: flex; gap: 6px; }
-.spec-btns button { background: rgba(20, 22, 26, 0.85); min-width: 48px; min-height: 44px; font-size: 15px; touch-action: manipulation; }
+.spec-btns button { background: rgba(20, 22, 26, 0.85); min-width: 48px; min-height: 44px; font-size: 15px; touch-action: none; }
 .spec-btns button.on { border-color: var(--amber); color: var(--amber); }
 body.watching .weapon .slots, body.watching .hint { display: none; }
 body.watching .vitals { bottom: 110px; }
