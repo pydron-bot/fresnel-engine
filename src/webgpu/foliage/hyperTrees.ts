@@ -20,7 +20,7 @@
 import * as THREE from 'three/webgpu';
 import {
   abs, attribute, cameraPosition, cameraViewMatrix, clamp, cos, cross, Discard, dot, float, Fn,
-  length, log2, max, mix, normalLocal, normalWorldGeometry, normalize, positionGeometry, positionWorld,
+  fract, length, log2, max, mix, normalLocal, normalWorldGeometry, normalize, positionGeometry, positionWorld,
   pow, screenCoordinate, select, sin, smoothstep, texture, uniform, uv, varyingProperty, vec2, vec3, vec4,
 } from 'three/tsl';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -38,6 +38,14 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 export const HYPER_SPECIES: readonly HyperSpecies[] = ['oak', 'birch', 'spruce', 'maple'] as const;
 
 export type HyperDebugMode = 'off' | 'lod' | 'normals' | 'ao';
+export type HyperCrossFadeMode = 'ign' | 'bayer4' | 'cut';
+
+/**
+ * Ultra-fine Interleaved Gradient Noise (Jimenez 2014).
+ * Replaces visible 4×4 Bayer checkerboard dots during LOD cross-fades with near-invisible stipple.
+ */
+export const ignDither = (px: N): N =>
+  fract(float(52.9829189).mul(fract(dot(px, vec2(0.06711056, 0.00583715)))));
 
 export interface HyperTreeLodWeights {
   /** Active tier weights (signed: positive = fading in / full, negative = fading out; paired Bayer complement). */
@@ -482,8 +490,10 @@ function placeCrownLobe(
   }
 }
 
-export function buildHyperSpeciesGeometry(species: HyperSpecies): HyperSpeciesGeometry {
-  const rngSeed = species === 'oak' ? 104729 : species === 'birch' ? 210481 : species === 'spruce' ? 319993 : 428621;
+export function buildHyperSpeciesGeometry(species: HyperSpecies, variant: 0 | 1 = 0): HyperSpeciesGeometry {
+  const baseSeed = species === 'oak' ? 104729 : species === 'birch' ? 210481 : species === 'spruce' ? 319993 : 428621;
+  const rngSeed = variant === 1 ? baseSeed + 7919 * 13 : baseSeed;
+  const isVar = variant === 1;
 
   const buildLod = (lodIdx: 0 | 1 | 2): THREE.BufferGeometry => {
     const rng = makeRng(rngSeed);
@@ -492,15 +502,26 @@ export function buildHyperSpeciesGeometry(species: HyperSpecies): HyperSpeciesGe
     const boughSegs = lodIdx === 0 ? 5 : lodIdx === 1 ? 4 : 3;
 
     if (species === 'oak') {
-      const H = 11.4, crownCenterY = 7.2, crownRad = 5.6;
-      const trunkPts = [
-        new THREE.Vector3(0, -0.35, 0),
-        new THREE.Vector3(0.08, 1.0, -0.05),
-        new THREE.Vector3(-0.14, 2.3, 0.12),
-        new THREE.Vector3(0.06, 3.6, -0.04),
-        new THREE.Vector3(-0.10, 4.9, 0.14),
-        new THREE.Vector3(0.06, 6.2, -0.06),
-      ];
+      const H = isVar ? 10.6 : 11.4;
+      const crownCenterY = isVar ? 6.6 : 7.2;
+      const crownRad = isVar ? 6.1 : 5.6;
+      const trunkPts = isVar
+        ? [
+            new THREE.Vector3(0, -0.35, 0),
+            new THREE.Vector3(-0.18, 0.9, 0.14),
+            new THREE.Vector3(-0.34, 2.1, 0.22),
+            new THREE.Vector3(-0.12, 3.3, 0.08),
+            new THREE.Vector3(0.18, 4.4, -0.14),
+            new THREE.Vector3(0.32, 5.5, -0.08),
+          ]
+        : [
+            new THREE.Vector3(0, -0.35, 0),
+            new THREE.Vector3(0.08, 1.0, -0.05),
+            new THREE.Vector3(-0.14, 2.3, 0.12),
+            new THREE.Vector3(0.06, 3.6, -0.04),
+            new THREE.Vector3(-0.10, 4.9, 0.14),
+            new THREE.Vector3(0.06, 6.2, -0.06),
+          ];
       const trunkRad = [0.74, 0.56, 0.47, 0.41, 0.33, 0.22];
       const tGeo = buildBranchTube(trunkPts, trunkRad, trunkSegs, { buttress: 0.62, barkTwist: 0.65, uTile: 2.0, vTile: 1.0 });
       parts.push(tagBotanicalPart(tGeo, 0, H, crownCenterY, crownRad, 0, { vary: 0.10 }));
@@ -557,12 +578,12 @@ export function buildHyperSpeciesGeometry(species: HyperSpecies): HyperSpeciesGe
     }
 
     if (species === 'birch') {
-      const H = 12.2, crownCenterY = 8.0, crownRad = 3.6;
-      const stems = lodIdx === 2 ? 1 : 2;
+      const H = isVar ? 11.2 : 12.2, crownCenterY = isVar ? 7.4 : 8.0, crownRad = isVar ? 4.1 : 3.6;
+      const stems = lodIdx === 2 ? 1 : isVar ? 3 : 2;
       for (let st = 0; st < stems; st++) {
-        const leanX = st === 0 ? 0.38 : -0.68;
-        const leanZ = st === 0 ? 0.14 : -0.26;
-        const sH = st === 0 ? H : H * 0.84;
+        const leanX = st === 0 ? (isVar ? -0.45 : 0.38) : st === 1 ? -0.68 : 0.72;
+        const leanZ = st === 0 ? (isVar ? 0.25 : 0.14) : st === 1 ? -0.26 : 0.34;
+        const sH = st === 0 ? H : H * (st === 1 ? 0.84 : 0.72);
         const trunkPts: THREE.Vector3[] = [];
         const trunkRad: number[] = [];
         const segs = lodIdx === 0 ? 7 : 5;
@@ -608,13 +629,13 @@ export function buildHyperSpeciesGeometry(species: HyperSpecies): HyperSpeciesGe
     }
 
     if (species === 'spruce') {
-      const H = 14.5, crownCenterY = 7.4, crownRad = 4.3;
+      const H = isVar ? 15.8 : 14.5, crownCenterY = isVar ? 8.2 : 7.4, crownRad = isVar ? 3.8 : 4.3;
       const trunkPts: THREE.Vector3[] = [];
       const trunkRad: number[] = [];
       const segs = lodIdx === 0 ? 8 : 5;
       for (let i = 0; i <= segs; i++) {
         const t = i / segs;
-        trunkPts.push(new THREE.Vector3(Math.sin(t * 2.2) * 0.08, -0.35 + t * (H * 0.98), Math.cos(t * 1.8) * 0.06));
+        trunkPts.push(new THREE.Vector3(Math.sin(t * (isVar ? 3.1 : 2.2)) * (isVar ? 0.18 : 0.08), -0.35 + t * (H * 0.98), Math.cos(t * 1.8) * 0.06));
         trunkRad.push(0.40 * Math.pow(1 - t * 0.93, 0.85));
       }
       const tGeo = buildBranchTube(trunkPts, trunkRad, lodIdx === 0 ? 7 : 5, { buttress: 0.42, uTile: 1.8, vTile: 1.0 });
@@ -686,12 +707,18 @@ export function buildHyperSpeciesGeometry(species: HyperSpecies): HyperSpeciesGe
 
     // ---- Maple: sculptural low-forking vase canopy with dense billowing tiered lobes ----
     {
-      const H = 9.8, crownCenterY = 6.2, crownRad = 5.2;
-      const basePts = [
-        new THREE.Vector3(0, -0.3, 0),
-        new THREE.Vector3(0.06, 0.9, -0.04),
-        new THREE.Vector3(-0.08, 2.0, 0.08),
-      ];
+      const H = isVar ? 10.6 : 9.8, crownCenterY = isVar ? 6.6 : 6.2, crownRad = isVar ? 5.6 : 5.2;
+      const basePts = isVar
+        ? [
+            new THREE.Vector3(0, -0.3, 0),
+            new THREE.Vector3(-0.18, 1.0, 0.14),
+            new THREE.Vector3(0.14, 2.35, -0.10),
+          ]
+        : [
+            new THREE.Vector3(0, -0.3, 0),
+            new THREE.Vector3(0.06, 0.9, -0.04),
+            new THREE.Vector3(-0.08, 2.0, 0.08),
+          ];
       const baseGeo = buildBranchTube(basePts, [0.52, 0.37, 0.32], trunkSegs, { buttress: 0.48, uTile: 1.6, vTile: 1.0 });
       parts.push(tagBotanicalPart(baseGeo, 0, H, crownCenterY, crownRad, 0, { vary: 0.10 }));
       baseGeo.dispose();
@@ -733,10 +760,10 @@ export function buildHyperSpeciesGeometry(species: HyperSpecies): HyperSpeciesGe
   const lod2 = buildLod(2);
   const triCount = (g: THREE.BufferGeometry) => (g.index ? g.index.count : g.attributes.position.count) / 3;
   const spec = {
-    oak: { radius: 6.2, height: 11.4, centerY: 5.9, deciduous: true, bleedColor: 0x2d4f1c },
-    birch: { radius: 6.0, height: 12.2, centerY: 6.4, deciduous: true, bleedColor: 0x3f6321 },
-    spruce: { radius: 7.2, height: 14.5, centerY: 7.3, deciduous: false, bleedColor: 0x1d3b1e },
-    maple: { radius: 5.5, height: 9.8, centerY: 5.2, deciduous: true, bleedColor: 0x3d5c1e },
+    oak: { radius: isVar ? 6.5 : 6.2, height: isVar ? 10.6 : 11.4, centerY: isVar ? 5.5 : 5.9, deciduous: true, bleedColor: 0x2d4f1c },
+    birch: { radius: isVar ? 6.3 : 6.0, height: isVar ? 11.2 : 12.2, centerY: isVar ? 6.0 : 6.4, deciduous: true, bleedColor: 0x3f6321 },
+    spruce: { radius: isVar ? 6.8 : 7.2, height: isVar ? 15.8 : 14.5, centerY: isVar ? 8.0 : 7.3, deciduous: false, bleedColor: 0x1d3b1e },
+    maple: { radius: isVar ? 5.9 : 5.5, height: isVar ? 10.6 : 9.8, centerY: isVar ? 5.6 : 5.2, deciduous: true, bleedColor: 0x3d5c1e },
   }[species];
 
   return {
@@ -782,6 +809,8 @@ function buildHyperImpostor(
     uAutumn: N;
     uLeafPresence: N;
     uDebugMode: N;
+    uCrossFadeMode: N;
+    uVarOn: N;
   },
 ): HyperImpostor {
   const atlasSize = IMP_GRID * impCell;
@@ -978,7 +1007,7 @@ function buildHyperImpostor(
   mat.colorNode = Fn(() => {
     const col = sampleTri(albNode, vQUv).toVar();
     const nd = sampleTri(ndNode, vQUv).toVar();
-    const thr = bayer4(screenCoordinate.xy);
+    const thr = select(shared.uCrossFadeMode.lessThan(0.5), ignDither(screenCoordinate.xy), bayer4(screenCoordinate.xy));
     const fadeAbs = abs(vFade);
     const dropLod = select(vFade.greaterThanEqual(0), fadeAbs.lessThanEqual(thr), fadeAbs.greaterThan(thr));
     const isLeaf = nd.a.greaterThan(0.45);
@@ -1000,7 +1029,8 @@ function buildHyperImpostor(
           : vec3(0.76, 0.82, 0.72);
     const summerCol = mix(col.rgb, vec3(dot(col.rgb, vec3(0.3, 0.59, 0.11))).mul(vec3(0.92, 0.96, 0.78)), float(0.28)).mul(shared.uSeasonTint.rgb);
     const autumnLeaf = autCol.mul(luma);
-    const leafRgb = mix(summerCol, autumnLeaf, spec.deciduous ? shared.uAutumn : float(0));
+    const varShift = mix(float(1.0), mix(float(0.84), float(1.16), vSeed), shared.uVarOn);
+    const leafRgb = mix(summerCol, autumnLeaf, spec.deciduous ? shared.uAutumn : float(0)).mul(varShift);
     const barkMul = spec.species === 'birch' ? float(0.98) : float(1.24);
     const rgb: N = select(isLeaf, leafRgb, col.rgb.mul(barkMul)).toVar();
 
@@ -1099,6 +1129,10 @@ export interface HyperForestOptions {
   gameBudget?: boolean;
   /** Allow LOD1 mid-distance trees to cast shadows too (default false = LOD0 only for budget!). */
   shadowLod1?: boolean;
+  /** High-quality cross-fade dither: 'ign' (default), 'bayer4', or 'cut'. */
+  crossFadeMode?: HyperCrossFadeMode;
+  /** Enable multi-variant skeletons, GPU posture bow/lean & grove tint variability (default true). */
+  variability?: boolean;
 }
 
 export interface HyperForestStats {
@@ -1165,7 +1199,8 @@ export function buildHyperForest(
   cfg: { impostorCell?: number } = {},
 ): HyperForest {
   const impCell = cfg.impostorCell ?? 64;
-  const speciesGeos = HYPER_SPECIES.map((sp) => buildHyperSpeciesGeometry(sp));
+  const speciesGeos = HYPER_SPECIES.map((sp) => buildHyperSpeciesGeometry(sp, 0));
+  const speciesVar1Lod0 = HYPER_SPECIES.map((sp) => buildHyperSpeciesGeometry(sp, 1));
   const speciesTris: Record<HyperSpecies, [number, number, number]> = {
     oak: speciesGeos[0].tris,
     birch: speciesGeos[1].tris,
@@ -1181,6 +1216,8 @@ export function buildHyperForest(
   const uAutumn = uniform(0);
   const uLeafPresence = uniform(1);
   const uDebugMode = uniform(0);
+  const uCrossFadeMode = uniform(0);
+  const uVarOn = uniform(1);
   const uSnow = uniform(0);
   const uWetness = uniform(0);
   const uSssStrength = uniform(0.75);
@@ -1190,7 +1227,7 @@ export function buildHyperForest(
   const leafNrm = texture(texLib.foliageAtlas.normal);
   const leafDat = texture(texLib.foliageAtlas.data);
 
-  const shared = { uSunDir, uSunCol, uSssStrength, uWindOn, uSnow, uSeasonTint, uAutumn, uLeafPresence, uDebugMode };
+  const shared = { uSunDir, uSunCol, uSssStrength, uWindOn, uSnow, uSeasonTint, uAutumn, uLeafPresence, uDebugMode, uCrossFadeMode, uVarOn };
 
   const internalSpots: InternalSpot[] = spots.map((s) => {
     const spIdx = HYPER_SPECIES.indexOf(s.species);
@@ -1238,6 +1275,11 @@ export function buildHyperForest(
         position: (p) => Fn(() => {
           const wv = wind.windAt(vec2(aMeta.y, aMeta.z)).toVar();
           const t = wind.uTime;
+          // Per-instance organic trunk bow & asymmetric posture so zero trees look stamped!
+          const bowAmt = aFol.y.mul(float(1.0).sub(aFol.y.mul(0.3))).mul(uVarOn);
+          const bowX = sin(aMeta.w.mul(19.7).add(aMeta.y.mul(0.13))).mul(0.42).mul(bowAmt);
+          const bowZ = cos(aMeta.w.mul(23.3).add(aMeta.z.mul(0.17))).mul(0.42).mul(bowAmt);
+          const crownSkew = aFol.y.mul(aFol.y).mul(0.09).mul(sin(aMeta.w.mul(31.1))).mul(uVarOn);
           const trunk = aFol.y.mul(aFol.y).mul(0.42);
           const bough = aFol.z.mul(sin(t.mul(1.8).add(aMeta.w.mul(17.0)).add(p.y.mul(0.65))).mul(0.5).add(0.5)).mul(0.14);
           const twig = aFol.z.mul(aFol.z).mul(sin(t.mul(3.8).add(p.x.mul(1.7)).add(p.z.mul(1.5)).add(aMeta.w.mul(29.0)))).mul(0.055);
@@ -1249,7 +1291,7 @@ export function buildHyperForest(
             flutter.mul(0.28).add(bough.mul(0.12)),
             wv.y.mul(amp).add(flutter.mul(0.72).mul(gustAmp)),
           ).mul(uWindOn);
-          return p.add(sway);
+          return p.add(vec3(bowX.add(p.y.mul(crownSkew)), float(0), bowZ)).add(sway);
         })(),
       },
     });
@@ -1265,7 +1307,7 @@ export function buildHyperForest(
           const bRgb = barkAlb.sample(u).level(mip).rgb;
           const lSmp = leafAlb.sample(u).level(mip);
 
-          const thr = bayer4(screenCoordinate.xy);
+          const thr = select(uCrossFadeMode.lessThan(0.5), ignDither(screenCoordinate.xy), bayer4(screenCoordinate.xy));
           const fade = aMeta.x;
           const fadeAbs = abs(fade);
           const dropLod = select(fade.greaterThanEqual(0), fadeAbs.lessThanEqual(thr), fadeAbs.greaterThan(thr));
@@ -1285,9 +1327,13 @@ export function buildHyperForest(
                 ? mix(vec3(0.46, 0.24, 0.08), vec3(0.64, 0.36, 0.11), aMeta.w)
                 : vec3(0.76, 0.82, 0.72);
           const sage = mix(lSmp.rgb, vec3(dot(lSmp.rgb, vec3(0.30, 0.59, 0.11))).mul(vec3(0.92, 0.96, 0.78)), float(0.28));
+          // Per-instance + world-space macro grove color drift breaks uniform copy-paste!
           const wetLeaf = mix(float(1.0), float(0.72), uWetness);
-          const summerCol = prev.rgb.mul(sage).mul(shared.uSeasonTint.rgb).mul(1.16).mul(wetLeaf);
-          const autumnLeaf = prev.rgb.mul(autCol).mul(luma).mul(0.94).mul(wetLeaf);
+          const groveDrift = sin(aMeta.y.mul(0.045)).mul(cos(aMeta.z.mul(0.041))).mul(0.5).add(0.5);
+          const instMul = mix(float(1.0), mix(float(0.84), float(1.16), aMeta.w), uVarOn);
+          const microClimate = mix(vec3(1.0), mix(vec3(0.92, 0.96, 1.04), vec3(1.08, 1.01, 0.88), groveDrift), uVarOn);
+          const summerCol = prev.rgb.mul(sage).mul(shared.uSeasonTint.rgb).mul(1.16).mul(wetLeaf).mul(instMul).mul(microClimate);
+          const autumnLeaf = prev.rgb.mul(autCol).mul(luma).mul(0.94).mul(wetLeaf).mul(instMul).mul(microClimate);
           const leafCol = mix(summerCol, autumnLeaf, sg.deciduous ? uAutumn : float(0));
 
           // Authentic deep bark (silver birch never clips white, dark oak shows crisp furrows!)
@@ -1371,9 +1417,24 @@ export function buildHyperForest(
       group.add(mesh);
       return { mesh, geo, mat, metaAttr, metaArr };
     });
+    const lod0Var1Geo = speciesVar1Lod0[spIdx].lod[0].clone();
+    const var1MetaArr = new Float32Array(cap * 4);
+    const var1MetaAttr = new THREE.InstancedBufferAttribute(var1MetaArr, 4);
+    var1MetaAttr.setUsage(THREE.DynamicDrawUsage);
+    lod0Var1Geo.setAttribute('aTreeMeta', var1MetaAttr);
+    const var1Mat = tiers[0].mat;
+    const var1Mesh = new THREE.InstancedMesh(lod0Var1Geo, var1Mat, cap);
+    var1Mesh.castShadow = true;
+    var1Mesh.receiveShadow = true;
+    var1Mesh.frustumCulled = false;
+    var1Mesh.count = 0;
+    var1Mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    var1Mesh.name = `hyper:${sg.species}:LOD0v1`;
+    group.add(var1Mesh);
+    const lod0v1 = { mesh: var1Mesh, geo: lod0Var1Geo, metaAttr: var1MetaAttr, metaArr: var1MetaArr };
     const imp = buildHyperImpostor(sg, texLib, wind, cap, impCell, shared);
     group.add(imp.mesh);
-    return { sg, tiers, imp };
+    return { sg, tiers, lod0v1, imp };
   });
 
   const impostorVramBytes = buckets.reduce((s, b) => s + b.imp.vramBytes, 0);
@@ -1487,18 +1548,31 @@ export function buildHyperForest(
       const thresholds: HyperLodThresholds = opts.gameBudget
         ? { t01: 0.090 / bias, t12: 0.022 / bias, t23: 0.0085 / bias }
         : { t01: 0.052 / bias, t12: 0.013 / bias, t23: 0.0046 / bias };
-      const smoothBand = opts.smoothLod ? 0.14 : 0;
+      const cfMode = opts.crossFadeMode ?? 'ign';
+      uCrossFadeMode.value = cfMode === 'bayer4' ? 1 : 0;
+      const varOn = opts.variability ?? true;
+      uVarOn.value = varOn ? 1 : 0;
+      // Narrower IGN cross-fade band looks silky smooth with zero checkerboard holes!
+      const smoothBand = !opts.smoothLod || cfMode === 'cut' ? 0 : cfMode === 'ign' ? 0.08 : 0.14;
 
       const cTier = [
-        [0, 0, 0, 0],
-        [0, 0, 0, 0],
-        [0, 0, 0, 0],
-        [0, 0, 0, 0],
+        [0, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0],
       ];
       let culled = 0;
       let tLod0 = 0, tLod1 = 0, tLod2 = 0, tImp = 0;
 
       const pushMesh = (spIdx: number, tier: 0 | 1 | 2, s: InternalSpot, fade: number) => {
+        if (tier === 0 && varOn && s.seed >= 0.5) {
+          const idx = cTier[spIdx][4]++;
+          const v1 = buckets[spIdx].lod0v1;
+          v1.mesh.setMatrixAt(idx, s.matrix);
+          const o = idx * 4;
+          v1.metaArr[o] = fade; v1.metaArr[o + 1] = s.x; v1.metaArr[o + 2] = s.z; v1.metaArr[o + 3] = s.seed;
+          return;
+        }
         const idx = cTier[spIdx][tier]++;
         const b = buckets[spIdx].tiers[tier];
         b.mesh.setMatrixAt(idx, s.matrix);
@@ -1557,6 +1631,11 @@ export function buildHyperForest(
           b.mesh.instanceMatrix.needsUpdate = true;
           b.metaAttr.needsUpdate = true;
         }
+        const v1 = buckets[sp].lod0v1;
+        v1.mesh.count = cTier[sp][4];
+        v1.mesh.visible = cTier[sp][4] > 0;
+        v1.mesh.instanceMatrix.needsUpdate = true;
+        v1.metaAttr.needsUpdate = true;
         const imp = buckets[sp].imp;
         imp.geometry.instanceCount = cTier[sp][3];
         imp.mesh.visible = cTier[sp][3] > 0;
@@ -1568,8 +1647,10 @@ export function buildHyperForest(
     },
     dispose() {
       for (const sg of speciesGeos) sg.lod.forEach((g) => g.dispose());
+      for (const sg of speciesVar1Lod0) sg.lod.forEach((g) => g.dispose());
       for (const b of buckets) {
         for (const t of b.tiers) { t.geo.dispose(); t.mat.dispose(); }
+        b.lod0v1.geo.dispose();
         b.imp.dispose();
       }
       fernGeo.dispose();

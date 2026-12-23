@@ -19,6 +19,7 @@ import {
   BIOME_TREE_SPECIES,
   buildBiomeSpeciesGeometry,
   buildBiomeTextureLibrary,
+  buildBoulderVariant,
 } from '../src/webgpu/foliage/hyperBiomes';
 
 describe('hyper-foliage botanical geometry & LOD', () => {
@@ -199,5 +200,26 @@ describe('hyper-foliage botanical geometry & LOD', () => {
       expect(opaque, `${name} atlas quadrant has opaque foliage pixels`).toBeGreaterThan(150);
     }
     bt.dispose();
+  });
+
+  it('produces genuinely distinct variant 0 vs variant 1 skeletons and 3 distinct rock archetypes', () => {
+    for (const sp of HYPER_SPECIES) {
+      const a = buildHyperSpeciesGeometry(sp, 0);
+      const b = buildHyperSpeciesGeometry(sp, 1);
+      expect(a.height !== b.height || a.tris[0] !== b.tris[0] || a.radius !== b.radius, `${sp} variants differ`).toBe(true);
+      a.lod.forEach((g) => g.dispose());
+      b.lod.forEach((g) => g.dispose());
+    }
+    for (const sp of BIOME_TREE_SPECIES) {
+      const a = buildBiomeSpeciesGeometry(sp, 0);
+      const b = buildBiomeSpeciesGeometry(sp, 1);
+      expect(a.height !== b.height || a.tris[0] !== b.tris[0], `${sp} biome variants differ`).toBe(true);
+      a.lod.forEach((g) => g.dispose());
+      b.lod.forEach((g) => g.dispose());
+    }
+    const rocks = ([0, 1, 2] as const).map((v) => buildBoulderVariant(v));
+    const maxY = rocks.map((r) => { r.computeBoundingBox(); return r.boundingBox!.max.y; });
+    expect(Math.max(...maxY) - Math.min(...maxY)).toBeGreaterThan(0.25);
+    rocks.forEach((r) => r.dispose());
   });
 });

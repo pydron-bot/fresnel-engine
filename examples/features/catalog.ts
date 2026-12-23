@@ -310,7 +310,8 @@ wind.triggerGust(x, z);`,
     cost: [
       ['Biomes', 'Mountain (pines/snags/sage/boulders), Tropical (palms/monstera/agave), Forest & Curbside Park'],
       ['Shading', 'Matte Lambert + normal maps + capped directional SSS (zero white Fresnel glare, phone-friendly)'],
-      ['Impostors', '8×8 views packed into 2 RTs (~8 MB desktop / ~4.5 MB phone, -92% vs v1)'],
+      ['LOD & Variety', 'IGN stipple cross-fade, 2 skeletons per species, 3 rock archetypes, bow/lean & grove tinting'],
+      ['Impostors', '8×8 2-RT impostors for oak/birch/spruce/maple + pine/palm/fanPalm (~30 MB total VRAM)'],
       ['Backends', 'WebGPU and WebGL 2 from the same TSL node materials'],
     ],
     snippet: `const texLib = gpu.buildHyperTextureLibrary(256, 256);

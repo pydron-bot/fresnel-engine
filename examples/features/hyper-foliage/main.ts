@@ -448,7 +448,7 @@ if (SCENE_MODE === 'mountain') {
 const wind = gpu.buildWind();
 const forest = gpu.buildHyperForest(spots, [], renderer, wind, texLib, { impostorCell: phone ? 48 : 64 });
 const undergrowth = gpu.buildHyperUndergrowth(under, wind, texLib);
-const biomeSys = gpu.buildBiomeSystem(biome, wind, biomeTex);
+const biomeSys = gpu.buildBiomeSystem(biome, wind, biomeTex, renderer);
 scene.add(forest.group, undergrowth.group, biomeSys.group);
 
 // ---- Live state & RDR2 atmosphere presets
@@ -463,6 +463,8 @@ let forceLod = -1;
 let smoothLod = true;
 let impostors = true;
 let debugMode: gpu.HyperDebugMode = 'off';
+let crossFadeMode: gpu.HyperCrossFadeMode = 'ign';
+let variability = true;
 let snow = 0.0;
 let wetness = 0.0;
 let sssStrength = 0.75;
@@ -614,7 +616,16 @@ const lab = createLab('hyper-foliage', [
   },
   { kind: 'slider', id: 'lodbias', label: 'LOD distance bias', min: 0.35, max: 2.5, step: 0.05, value: lodBias, unit: '×', onInput: (v) => { lodBias = v; } },
   { kind: 'toggle', id: 'imp', label: '8×8 Impostors', value: true, onChange: (v) => { impostors = v; } },
-  { kind: 'toggle', id: 'smooth', label: 'Bayer cross-fade', value: true, onChange: (v) => { smoothLod = v; } },
+  {
+    kind: 'select', id: 'cfade', label: 'LOD cross-fade', value: 'ign',
+    options: [
+      { value: 'ign', label: 'IGN stipple (high quality)' },
+      { value: 'bayer4', label: 'Bayer 4×4 checkerboard' },
+      { value: 'cut', label: 'Hard cut (hysteresis only)' },
+    ],
+    onChange: (v) => { crossFadeMode = v as gpu.HyperCrossFadeMode; smoothLod = v !== 'cut'; },
+  },
+  { kind: 'toggle', id: 'vary', label: 'Multi-variant & grove variety', value: true, onChange: (v) => { variability = v; } },
   { kind: 'section', label: 'Layers & Environment' },
   { kind: 'toggle', id: 'grass', label: 'Grass & tall sedge', value: true, onChange: (v) => { showGrass = v; } },
   { kind: 'toggle', id: 'shrubs', label: 'Shrubs & hedges', value: true, onChange: (v) => { showShrubs = v; } },
@@ -663,9 +674,9 @@ function placeCamera(dt: number): void {
 }
 
 const NO_BOAT = new THREE.Vector4(0, 0, 0, 0);
-const forestOpts = (): gpu.HyperForestOptions => ({ season, sunDir, sunColor, windAnim, lodBias, forceLod, smoothLod, impostors, culling: true, debugMode, snow, wetness, sssStrength, gameBudget, shadowLod1: false });
+const forestOpts = (): gpu.HyperForestOptions => ({ season, sunDir, sunColor, windAnim, lodBias, forceLod, smoothLod, impostors, culling: true, debugMode, snow, wetness, sssStrength, gameBudget, shadowLod1: false, crossFadeMode, variability });
 const underOpts = (): gpu.HyperUndergrowthOptions => ({ season, sunDir, sunColor, windAnim, snow, wetness, sssStrength, showGrass, showShrubs, showDetails, grassFadeStart: gameBudget ? 22 : 28, grassFadeEnd: gameBudget ? 44 : 56 });
-const biomeOpts = (): gpu.BiomeOptions => ({ season, sunDir, sunColor, windAnim, snow, wetness, sssStrength, lodBias, gameBudget });
+const biomeOpts = (): gpu.BiomeOptions => ({ season, sunDir, sunColor, windAnim, snow, wetness, sssStrength, lodBias, gameBudget, forceLod, smoothLod, impostors, debugMode, crossFadeMode, variability });
 
 placeCamera(0);
 wind.update(0, 0, windStrength, camera, NO_BOAT);
@@ -683,7 +694,7 @@ bindViewportResize(renderer.domElement, (w, h) => {
   renderer.setSize(w, h, false);
 });
 
-const totalVramMb = () => (texLib.vramBytes + biomeTex.vramBytes + forest.stats().impostorVramBytes) / (1024 * 1024);
+const totalVramMb = () => (texLib.vramBytes + biomeTex.vramBytes + forest.stats().impostorVramBytes + biomeSys.stats().impostorVramBytes) / (1024 * 1024);
 
 let frames = 0, elapsed = 0, last = performance.now(), fpsEma = 60;
 function frame(now: number): void {
@@ -702,7 +713,7 @@ function frame(now: number): void {
     const s = forest.stats(), b = biomeSys.stats();
     lab.setStats(
       `${fpsEma.toFixed(0)} fps · ${renderer.info.render.drawCalls} draws · ${Math.round(renderer.info.render.triangles / 1000)}k tris · ${totalVramMb().toFixed(1)} MB VRAM · ` +
-      `T:${s.total + b.trees} L0:${s.lod0} IMP:${s.impostors}`,
+      `T:${s.total + b.trees} L0:${s.lod0 + b.lod0} L1:${s.lod1 + b.lod1} L2:${s.lod2 + b.lod2} IMP:${s.impostors + b.impostors}`,
     );
   }
 }
