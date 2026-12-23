@@ -29,7 +29,7 @@ Use this table to pick up the original workstreams. Each row identifies the next
 | Project | Next work | Implementation and evidence |
 |---|---|---|
 | 01 · Serialization | Exercise migrations and stable references across scenes, world archives and editor projects. | [Project and asset formats](docs/roadmap/assets.md) · [World files](docs/roadmap/studio-worlds.md#whole-world-files) |
-| 02 · Profiling | Measure sustained hardware performance, loading, memory and profiler overhead. | [Frame pacing](docs/roadmap/frame23.md) · [Phone budgets](docs/roadmap/mobile-budget.md) |
+| 02 · Profiling | Measure sustained hardware performance, loading, memory and profiler overhead. | [Frame pacing](docs/roadmap/frame23.md) · [Phone budgets](docs/roadmap/mobile-budget.md) · [Simulation cost](docs/roadmap/simulation-cost.md) |
 | 03 · Assets | Generate target-specific LODs, collision and compressed textures. Preserve overrides on Blender reimport. | [Import pipeline](docs/roadmap/assets.md) · [Blender sources](scripts/blender/source/README.md) |
 | 04 · Studio | Bring rules and dynamic physics to tiled Play. Exercise model transforms, cross-tab recovery and edits across tiles. | [World limits](docs/roadmap/studio-worlds.md#limits) · [Recovery](docs/roadmap/studio-recovery.md) |
 | 05 · Physics tools | Inspect dynamic contacts and edit rounded colliders. Verify recorded contacts after replay. | [Wall walkthrough](docs/roadmap/physics.md) |

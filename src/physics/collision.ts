@@ -302,6 +302,8 @@ export class CollisionWorld {
   private readonly colliderCells = new Map<string, number[]>();
   private queryStamp = 0;
   private readonly scratchCandidates: InternalCollider[] = [];
+  /** How many `collectRange` found: `scratchCandidates` is not emptied between queries (it would give its memory back). */
+  private candidateCount = 0;
   private readonly sweepScratch: ResolveResult = {
     x: 0, z: 0, hit: false, normalX: 0, normalZ: 0, penetration: 0, hitId: null, hitTag: null,
   };
@@ -463,6 +465,7 @@ export class CollisionWorld {
     return this.colliders.size;
   }
 
+  /** The colliders whose cells the range touches: the first `candidateCount` of what it returns. */
   private collectRange(minX: number, minZ: number, maxX: number, maxZ: number, tagFilter?: readonly string[]): InternalCollider[] {
     const x0 = Math.floor(minX * this.invCell);
     const z0 = Math.floor(minZ * this.invCell);
@@ -470,7 +473,7 @@ export class CollisionWorld {
     const z1 = Math.floor(maxZ * this.invCell);
     const stamp = ++this.queryStamp;
     const out = this.scratchCandidates;
-    out.length = 0;
+    let n = 0;
     for (let cx = x0; cx <= x1; cx++) {
       for (let cz = z0; cz <= z1; cz++) {
         const bucket = this.cells.get(this.cellKey(cx, cz));
@@ -484,10 +487,11 @@ export class CollisionWorld {
               if (c.tag === PED_ONLY_TAG) continue;
             } else if (tagFilter.indexOf(c.tag) < 0) continue;
           }
-          out.push(c);
+          out[n++] = c;
         }
       }
     }
+    this.candidateCount = n;
     return out;
   }
 
@@ -496,7 +500,8 @@ export class CollisionWorld {
     const candidates = this.collectRange(x - radius, z - radius, x + radius, z + radius, tags);
     const hits: Collider[] = out ?? [];
     hits.length = 0;
-    for (const c of candidates) {
+    for (let k = 0; k < this.candidateCount; k++) {
+      const c = candidates[k];
       if (c.kind === 'circle') {
         const d = c.radius + radius;
         const dx = x - c.x, dz = z - c.z;
@@ -544,7 +549,8 @@ export class CollisionWorld {
     for (let pass = 0; pass < 5; pass++) {
       const candidates = this.collectRange(rx - radius, rz - radius, rx + radius, rz + radius, filter);
       let moved = false;
-      for (const c of candidates) {
+      for (let k = 0; k < this.candidateCount; k++) {
+        const c = candidates[k];
         if (c.kind === 'circle') {
           const dx = rx - c.x;
           const dz = rz - c.z;
@@ -772,7 +778,7 @@ export class CollisionWorld {
     let best: Collider | null = null;
     let bnx = 0;
     let bnz = 0;
-    for (let i = 0; i < candidates.length; i++) {
+    for (let i = 0; i < this.candidateCount; i++) {
       const c = candidates[i];
       if (!rayVsCollider2D(c, ox, oz, ux, uz, iv)) continue;
       if (iv.tExit < 0) continue; // entirely behind the origin
@@ -834,7 +840,7 @@ export class CollisionWorld {
     let bnx = 0;
     let bny = 0;
     let bnz = 0;
-    for (let i = 0; i < candidates.length; i++) {
+    for (let i = 0; i < this.candidateCount; i++) {
       const c = candidates[i];
       // (ux, uz) is the horizontal part of the 3D unit vector, so footprint t values are 3D distances.
       if (!rayVsCollider2D(c, ox, oz, ux, uz, iv)) continue;
