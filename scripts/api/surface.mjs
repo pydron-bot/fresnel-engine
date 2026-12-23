@@ -29,9 +29,11 @@ const sorted = (names) => Object.fromEntries(Object.entries(names).sort(([a], [b
 /**
  * A name's kind: `class`, `function`, `enum`, `namespace`, `value` or `type`, joined by `+` when it is several
  * (`value+type`: a const and an interface of one name). A const that can be called is a `function`, and an interface
- * and an alias are both a `type`: swapping those changes nothing for whoever imports them.
+ * and an alias are both a `type`: swapping those changes nothing for whoever imports them. So is a class that is only
+ * exported as a type: nobody can construct it.
  */
-function kindOf(checker, symbol) {
+function kindOf(checker, symbol, typeOnly) {
+  if (typeOnly) return 'type';
   const kinds = [];
   const f = symbol.flags;
   if (f & ts.SymbolFlags.Class) kinds.push('class');
@@ -55,8 +57,8 @@ export function readSurface(repoRoot) {
   for (const [entry, file] of Object.entries(files)) {
     const supported = {};
     const experimental = {};
-    for (const { name, target } of reader.exportsOf(file)) {
-      const kind = kindOf(reader.checker, target);
+    for (const { name, target, typeOnly } of reader.exportsOf(file)) {
+      const kind = kindOf(reader.checker, target, typeOnly);
       if (!kind) throw new Error(`${entry}: cannot tell what ${name} is`);
       const early =
         entry === EXPERIMENTAL_ENTRY ||

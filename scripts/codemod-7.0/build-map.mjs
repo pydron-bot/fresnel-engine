@@ -47,7 +47,8 @@ export function createExportReader(repoRoot, files) {
   return {
     checker,
     /**
-     * Every export of `file`, with the symbol it resolves to (`export *` chains and renames followed).
+     * Every export of `file`, with the symbol it resolves to (`export *` chains and renames followed). `typeOnly` when
+     * an `export type` or `import type` on the way leaves nothing of it in the JavaScript.
      * @param {string} file
      */
     exportsOf(file) {
@@ -58,6 +59,7 @@ export function createExportReader(repoRoot, files) {
       return checker.getExportsOfModule(moduleSymbol).map((exported) => ({
         name: exported.getName(),
         target: exported.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(exported) : exported,
+        typeOnly: !!checker.getTypeOnlyAliasDeclaration(exported),
       }));
     },
   };

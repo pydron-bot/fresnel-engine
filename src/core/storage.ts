@@ -134,7 +134,7 @@ export class SaveStore<T extends Record<string, unknown>> {
             next = this.sanitize(own);
             this.cached = next;
             this.write();
-            if (this.persisted) this.store.removeItem(`${this.key}.v${this.version}`);
+            if (this.persisted && this.fits(own)) this.store.removeItem(`${this.key}.v${this.version}`);
           } else if (this.migrate && typeof parsed.v === 'number') {
             const migrated = this.migrate(clone(data), parsed.v);
             if (migrated) {

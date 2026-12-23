@@ -1,5 +1,6 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { brokenPromises, compareVersions, entryPoints, readApi, readChanges, readSurface, serializeApi, type Api, type ApiChange } from '../scripts/api/surface.mjs';
 import { EXPERIMENTAL_FILES } from '../scripts/api/standing.mjs';
@@ -29,6 +30,20 @@ describe('what the package exports', () => {
     }
     for (const file of Object.keys(EXPERIMENTAL_FILES)) expect(existsSync(resolve(root, 'src', file)), file).toBe(true);
     expect(api.entries['fresnel-engine/webgpu'].experimental).toHaveProperty('buildHyperForest', 'function');
+  });
+
+  it('counts a class that only its type is exported of as a type', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'fresnel-api-'));
+    try {
+      const write = (name: string, text: string) => writeFileSync(join(dir, name), text);
+      write('lamp.ts', 'export class Lamp {}\nexport class Torch {}\nexport class Glow {}\nexport class Beam {}');
+      write('types.ts', "import type { Beam } from './lamp';\nexport { Beam };\nexport type * from './lamp';");
+      write('index.ts', "export { Lamp, type Torch } from './lamp';\nexport { Glow, Beam } from './types';");
+      write('package.json', JSON.stringify({ name: 'demo', exports: { '.': { import: './index.js' } } }));
+      expect(readSurface(dir).api.entries.demo.supported).toEqual({ Beam: 'type', Glow: 'type', Lamp: 'class', Torch: 'type' });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('still has everything the 7.0 codemod moves people to', () => {

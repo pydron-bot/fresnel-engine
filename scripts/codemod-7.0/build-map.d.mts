@@ -12,6 +12,6 @@ export declare function createExportReader(
   files: readonly string[],
 ): {
   checker: import('typescript').TypeChecker;
-  /** Every export of `file`, with the symbol it resolves to. */
-  exportsOf(file: string): { name: string; target: import('typescript').Symbol }[];
+  /** Every export of `file`, with the symbol it resolves to, and whether only its type is exported. */
+  exportsOf(file: string): { name: string; target: import('typescript').Symbol; typeOnly: boolean }[];
 };

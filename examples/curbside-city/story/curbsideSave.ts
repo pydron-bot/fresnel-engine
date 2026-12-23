@@ -276,7 +276,9 @@ export function loadCurbsideSave(store: CurbsideSaveStorage | null, worldId = 'c
     save = migrateCurbsideSave(null, legacy());
   } else {
     try {
-      save = migrateCurbsideSave(JSON.parse(text));
+      const raw: unknown = JSON.parse(text);
+      if (!isObj(raw)) throw Error('Not a save');
+      save = migrateCurbsideSave(raw);
     } catch {
       try { keepOriginal(store, key, text, 'corrupt'); } catch { /* ignore */ }
       save = migrateCurbsideSave(null, legacy());

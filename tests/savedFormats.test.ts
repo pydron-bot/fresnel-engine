@@ -354,6 +354,13 @@ describe('Curbside progress and wallet', () => {
     expect([s.getItem(SHARED_KEY + '.corrupt'), s.getItem(SHARED_KEY + '.corrupt.2')]).toEqual(['{"v":1,"ca', '"gone"']);
   });
 
+  it.each(['{"v":1,', '[{"v":3}]', '"gone"'])('keeps progress it can’t read (%s) before starting another', (bad) => {
+    const s = new Memory({ ...json('curbside-saves-v1.json'), 'curbside.save': bad });
+    storeCurbsideSave(loadCurbsideSave(s, 'city'), s, 'city');
+    expect(s.getItem('curbside.save.corrupt')).toBe(bad);
+    expect(loadCurbsideSave(s, 'city')).toMatchObject({ cash: 4703, packages: [] });
+  });
+
   it('keeps After Hours records from a version with more routes, before the next win replaces them', () => {
     const rows = JSON.parse(json('curbside-saves-v1.json')[nightSaveKey]);
     const known = new Memory({ [nightSaveKey]: JSON.stringify(rows) });
@@ -405,6 +412,12 @@ describe('SaveStore', () => {
     const next = new SaveStore(key, 6, { wallet: 0 }, { storage: s, migrate: (d, from) => (from === 5 ? { wallet: d.cash as number } : null) });
     expect(next.data).toEqual({ wallet: 4703 });
     expect(s.getItem(key + '.v5')).toBe(old);
+  });
+  it('goes on keeping a copy it could pick up only in part', () => {
+    const own = JSON.stringify({ v: 5, data: { cash: { usd: 40 }, stamps: ['pier'] } });
+    const s = new Memory({ [key]: JSON.stringify({ v: 6, data: {} }), [key + '.v5']: own });
+    expect(new SaveStore(key, 5, defaults, s).data).toEqual({ cash: 0, stamps: ['pier'] });
+    expect(s.getItem(key + '.v5')).toBe(own);
   });
   it('sets a newer save aside even when the player starts over', () => {
     const newer = JSON.stringify({ v: 6, data: { wallet: 1 } });
@@ -502,6 +515,15 @@ describe('TETHER saves', () => {
     const s = new Memory({ session: saves['tethered.editor.autosave'] });
     expect(restoreAutosave('session', s)).toMatchObject({ savedId: 'custom:relay-yard', dirty: true, doc: { name: 'Relay Yard' } });
     expect(s.data.size).toBe(1);
+  });
+  it('keeps every session the designer can’t open', () => {
+    const s = new Memory();
+    for (const bad of ['{"doc":', '{"doc":3}', '{"doc":3}']) {
+      s.setItem('session', bad);
+      expect(restoreAutosave('session', s)).toBeNull();
+    }
+    expect(s.all).toEqual({ session: '{"doc":3}', 'session.unreadable': '{"doc":', 'session.unreadable.2': '{"doc":3}' });
+    expect(keptCopies(s, 'session', 'x')).toHaveLength(2);
   });
 
   it('reads tuning and presets, and keeps presets it can’t read', () => {
