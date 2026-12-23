@@ -1979,6 +1979,7 @@
       "VT_WORLD_SPAN": "fresnel-engine/webgpu",
       "VariableRateShadingNode": "fresnel-engine/webgpu",
       "VariableRateShadingOptions": "fresnel-engine/webgpu",
+      "ViewFollower": "fresnel-engine/webgpu",
       "VirtualShadowMap": "fresnel-engine/webgpu",
       "VolShadow": "fresnel-engine/webgpu",
       "VolUniforms": "fresnel-engine/webgpu",
