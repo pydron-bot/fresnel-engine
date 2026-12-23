@@ -677,7 +677,7 @@ export class FoliageField {
     const right: N = normalize(cross(vec3(0, 1, 0), toEye));
     // Upright until the camera is well above it, so a trunk stays on its spot.
     const up: N = normalize(mix(vec3(0, 1, 0), cross(toEye, right), smoothstep(0.12, 0.45, toEye.y)));
-    const size = max(form.x, form.y).mul(frame.y).mul(2);
+    const size: N = max(form.x, form.y).mul(frame.y).mul(2);
 
     const vFade: N = varying(this.fade(far, 3), 'vPictureFade');
     const vTint: N = varying(tint, 'vPictureTint');
@@ -804,11 +804,11 @@ class Atlas {
     const aSkin: N = attribute('aSkin', 'vec4'), aLeaf: N = attribute('aLeaf', 'vec4');
     const code: N = varying(aSkin.w.mul(127), 'vSitterTile'), v: N = varying(aLeaf, 'vSitterLeaf');
     const n: N = varying(modelWorldMatrix.mul(vec4(aSkin.xyz, 0)).xyz, 'vSitterNormal');
-    const leaf = step(0, code);
+    const leaf: N = step(0, code);
     const raw: N = (texture(tiles.color, uv()) as N).depth(abs(code).sub(1).add(0.5).toInt());
     m.colorNode = Fn(() => {
       Discard(leaf.greaterThan(0.5).and(raw.a.lessThan(0.4)));
-      if (!facts) return vec4(sqrt(raw.rgb), 1);
+      if (!facts) return vec4(sqrt(raw.rgb) as N, 1);
       const seen: N = (normalize(n) as N).toVar();
       // A leaf bent away from the camera still shows it a face.
       seen.z.assign(abs(seen.z));
