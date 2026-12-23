@@ -133,6 +133,9 @@ export class VirtualController<H extends string = string, P extends string = str
   private _mode: string;
   private leftHanded: boolean;
   private steering: TouchSteering;
+  private driveStick: 'floating' | 'anchored' | 'horizontal' = 'floating';
+  private readonly contact = { x: 0, y: 0 };
+
   private readonly cleanups: Array<() => void> = [];
   // stick
   private readonly stickZone: HTMLElement;
@@ -274,6 +277,14 @@ export class VirtualController<H extends string = string, P extends string = str
     this.applySettings();
   }
 
+  /** Anchored styles measure travel from touch-down, even when the visible base must move for a safe inset. */
+  setDriveStick(style: 'floating' | 'anchored' | 'horizontal'): void {
+    if (this.driveStick === style) return;
+    this.driveStick = style;
+    this.layer.dataset.driveStick = style;
+    if (this.o.stick.roles[this._mode] === 'drive') this.parkStick();
+  }
+
   /** Touch steering mode (CSS shows the point-to-steer wedge only in `'point'`). */
   setSteering(s: TouchSteering): void {
     this.steering = s;
@@ -304,7 +315,14 @@ export class VirtualController<H extends string = string, P extends string = str
       if (st.pointers.size && st.def.modes && !st.def.modes.includes(m)) this.releaseButton(st);
     }
     if (this.aimPointer !== null) this.releaseAim({ pointerId: this.aimPointer });
-    if (this.stickPointer !== null) this.writeStick(this.thumb.x - this.origin.x, this.thumb.y - this.origin.y);
+    if (this.stickPointer !== null) {
+      if (this.o.stick.roles[m] === 'drive' && this.driveStick !== 'floating') {
+        // A walking thumb may have dragged the base for several metres. Start the car from neutral.
+        this.contact.x = this.origin.x = this.thumb.x;
+        this.contact.y = this.origin.y = this.thumb.y;
+        this.updateStick();
+      } else this.writeStick(this.thumb.x - this.origin.x, this.thumb.y - this.origin.y);
+    }
     this.restAim();
   }
 
@@ -389,8 +407,8 @@ export class VirtualController<H extends string = string, P extends string = str
       this.stickPointer = e.pointerId;
       this.stickParked = false;
       capture(zone, e.pointerId);
-      this.origin.x = this.thumb.x = e.clientX;
-      this.origin.y = this.thumb.y = e.clientY;
+      this.contact.x = this.origin.x = this.thumb.x = e.clientX;
+      this.contact.y = this.origin.y = this.thumb.y = e.clientY;
       this.clampOrigin(this.origin, !this.leftHanded, this.t.stickR);
       this.stickBase.classList.add('active');
       this.updateStick();
@@ -434,10 +452,12 @@ export class VirtualController<H extends string = string, P extends string = str
 
   private updateStick(): void {
     const r = this.t.stickR;
-    followThumb(this.origin, this.thumb.x, this.thumb.y, r);
+    const anchored = this.driveStick !== 'floating' && this.o.stick.roles[this._mode] === 'drive';
+    if (!anchored) followThumb(this.origin, this.thumb.x, this.thumb.y, r);
     this.clampOrigin(this.origin, !this.leftHanded, r);
-    const dx = this.thumb.x - this.origin.x;
-    const dy = this.thumb.y - this.origin.y;
+    const centre = anchored ? this.contact : this.origin;
+    const dx = this.thumb.x - centre.x;
+    const dy = anchored && this.driveStick === 'horizontal' ? 0 : this.thumb.y - centre.y;
     placeBase(this.stickBase, this.origin.x, this.origin.y);
     const len = len2(dx, dy);
     const k = len > r ? r / len : 1;
