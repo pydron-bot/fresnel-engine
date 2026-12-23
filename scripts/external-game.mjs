@@ -214,13 +214,29 @@ async function wholeGame(browser, url, backend, call, ending) {
   await context.close();
 }
 
+/** What the page runs and what the browser has stored, for a release that doesn't start. */
+const installed = (page) =>
+  page.evaluate(async () => {
+    const r = await navigator.serviceWorker.getRegistration();
+    const loading = document.getElementById('load-text')?.textContent;
+    const failed = performance.getEntriesByType('resource').filter((e) => e.responseStatus >= 400).map((e) => e.name);
+    const workers = { installing: r?.installing?.state, waiting: r?.waiting?.state, active: r?.active?.state, controlled: !!navigator.serviceWorker.controller };
+    return JSON.stringify({ version: window.stormRescue?.version, html: { ...document.documentElement.dataset }, loading, failed, workers, caches: await caches.keys() });
+  });
+
 async function releases(browser, url, first, second) {
   const context = await browser.newContext({ viewport: { width: 640, height: 360 } });
   const page = await open(context);
   const address = `${url}?tier=phone&backend=webgl`;
   const launch = () => page.reload();
   const runs = async (version) => {
-    await page.waitForFunction((version) => window.stormRescue?.version === version && document.documentElement.dataset.ready === 'true', version);
+    try {
+      await page.waitForFunction((version) => window.stormRescue?.version === version && document.documentElement.dataset.ready === 'true', version, { timeout: 120_000 });
+    } catch (error) {
+      say(`${version} didn't start: ${await installed(page)}`);
+      if (args.out) await page.screenshot({ path: join(args.out, `stuck-before-${version}.png`) });
+      throw error;
+    }
   };
   const update = () => page.waitForFunction(() => document.documentElement.dataset.update === 'ready');
   const carryOn = async (stage) => {
@@ -292,6 +308,9 @@ try {
   await releases(browser, url, first, second);
   assert.deepEqual(errors, []);
   say(`Storm Rescue passed on the packed fresnel-engine ${manifest.version}`);
+} catch (error) {
+  if (errors.length) say(`the page reported: ${errors.join(' | ')}`);
+  throw error;
 } finally {
   await browser?.close();
   server.closeAllConnections();

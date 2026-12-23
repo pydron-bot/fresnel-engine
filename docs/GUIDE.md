@@ -181,7 +181,8 @@ if (import.meta.env.PROD) void installOffline({ onChange: ({ state, updateReady 
 - **First visit.** Every file is stored in the background. `state` goes from `installing` to `ready`, also on the page
   as `<html data-offline="ready">`. After that the game starts without a network.
 - **A new release.** Publish the new build over the old one. It is downloaded while the player plays on
-  (`updateReady`), and starts on the next launch, never in the middle of a session or under another open window.
+  (`updateReady`), and starts on the next launch, a reload included. A window that is already open keeps the files of
+  the release it was opened with, so two windows can run two releases for a while.
 - **A roll back** is a release like any other: publish the old build again.
 - **Saves.** Keep them in `SaveStore` (§3.4). It carries an old save forward through `migrate`, and an older build sets
   a newer save aside instead of overwriting it.

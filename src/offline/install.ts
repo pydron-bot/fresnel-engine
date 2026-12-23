@@ -16,9 +16,9 @@ export interface OfflineOptions {
 }
 
 /**
- * Register the game's offline worker and follow its state. Call it once, as early as possible: a release downloaded
- * on an earlier visit starts here, before play, with one reload. A release that arrives later waits for the next
- * launch. The state is also on the page as `<html data-offline="…" data-update="ready">`.
+ * Register the game's offline worker and follow its state. Call it once. The worker opens every launch with the newest
+ * release it has stored whole; one that arrives during play waits for the next launch, and this page keeps its own
+ * files. The state is also on the page as `<html data-offline="…" data-update="ready">`.
  */
 export async function installOffline(opts: OfflineOptions = {}): Promise<OfflineStatus> {
   const root = document.documentElement;
@@ -29,6 +29,7 @@ export async function installOffline(opts: OfflineOptions = {}): Promise<Offline
     status.updateReady = updateReady;
     root.dataset.offline = state;
     if (updateReady) root.dataset.update = 'ready';
+    else delete root.dataset.update;
     opts.onChange?.(status);
   };
   if (!('serviceWorker' in navigator) || !window.isSecureContext) {
@@ -36,20 +37,21 @@ export async function installOffline(opts: OfflineOptions = {}): Promise<Offline
     return status;
   }
   report('installing');
+  const workers = navigator.serviceWorker;
+  // Only the worker knows which release opened this page: the browser may go on running an older release's worker.
+  const askForUpdate = (): void => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = (event) => report(status.state, event.data === true);
+    workers.controller?.postMessage('update-ready?', [port2]);
+  };
   try {
-    const registration = await navigator.serviceWorker.register(opts.worker ?? './sw.js', {
+    const registration = await workers.register(opts.worker ?? './sw.js', {
       scope: opts.scope ?? './',
       updateViaCache: 'none',
     });
-    // A release downloaded during an earlier visit is still waiting: a reload alone never lets it in.
-    // Switch now, before play starts. One that arrives later waits for the next launch.
-    if (registration.waiting && navigator.serviceWorker.controller) {
-      navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
-      registration.waiting.postMessage('activate-update');
-    }
     const refresh = (): void => {
-      const update = !!(registration.waiting && registration.active);
-      if (registration.active?.state === 'activated') report('ready', status.updateReady || update);
+      if (registration.waiting) askForUpdate();
+      if (registration.active?.state === 'activated') report('ready');
       else if (!registration.installing && !registration.waiting) report('unavailable');
     };
     const watch = (): void => {
@@ -58,8 +60,8 @@ export async function installOffline(opts: OfflineOptions = {}): Promise<Offline
     };
     registration.addEventListener('updatefound', watch);
     watch();
-    navigator.serviceWorker.addEventListener('controllerchange', refresh);
-    void navigator.serviceWorker.ready.then(refresh);
+    workers.addEventListener('controllerchange', refresh);
+    void workers.ready.then(refresh);
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible' && navigator.onLine) void registration.update().catch(() => {});
     });

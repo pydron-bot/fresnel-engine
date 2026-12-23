@@ -9,8 +9,9 @@ export interface OfflineWorkerOptions {
 }
 
 /**
- * The source of an offline worker for one release of a game. It stores every shipped file before it takes over, serves
- * exactly those files from that release, and leaves a previous release in control until its windows close.
+ * The source of an offline worker for one release of a game. It stores every shipped file, then names itself the
+ * release that the next launch gets. Whichever release's worker is running opens it, so a new release never waits for
+ * the browser to swap workers. Every window keeps the files of the release it was opened with.
  * `fresnel-engine/vite` writes it into a build; call this only for another build tool.
  */
 export function offlineWorkerSource(opts: OfflineWorkerOptions): string {
@@ -18,19 +19,51 @@ export function offlineWorkerSource(opts: OfflineWorkerOptions): string {
 const scope = self.registration.scope;
 const prefix = 'fresnel-' + ${JSON.stringify(opts.id)} + ':' + encodeURIComponent(scope) + ':';
 const name = prefix + ${JSON.stringify(opts.revision)};
-const files = new Set(${JSON.stringify(opts.files)}.map((file) => new URL(file, scope).href));
+const files = ${JSON.stringify(opts.files)}.map((file) => new URL(file, scope).href);
+
+// What every release's worker knows, whichever of them runs: the release the next launch gets ('next'), and the one
+// each window was opened with ('client/<id>'). A release is named by its cache. Later releases read this too.
+const notes = 'fresnel-launches:' + ${JSON.stringify(opts.id)} + ':' + encodeURIComponent(scope);
+const noteUrl = (key) => new URL('__launches/' + key, scope).href;
+const read = async (key) => (await (await caches.open(notes)).match(noteUrl(key)))?.text();
+const write = async (key, value) => (await caches.open(notes)).put(noteUrl(key), new Response(value));
+const stored = async () => (await caches.keys()).filter((key) => key.startsWith(prefix));
+
+const opened = new Map();
+async function openedWith(id) {
+  if (id && !opened.has(id)) {
+    const release = await read('client/' + id);
+    if (release) opened.set(id, release);
+  }
+  return opened.get(id);
+}
+async function nextLaunch() {
+  const next = await read('next');
+  return next && (await caches.has(next)) ? next : name;
+}
+
+// Delete the releases that nothing can ask for any more. A window nobody took note of may need any of them.
+async function tidy(...keep) {
+  for (const client of await self.clients.matchAll({ type: 'all', includeUncontrolled: true })) {
+    if (!client.url.startsWith(scope)) continue;
+    const release = await openedWith(client.id);
+    if (!release) return;
+    keep.push(release);
+  }
+  for (const key of await stored()) if (!keep.includes(key)) await caches.delete(key);
+}
 
 self.addEventListener('install', (event) => {
-  // addAll commits only after every response succeeds. Leave a previous working
-  // installation in control until all of its windows close.
   event.waitUntil(
-    caches.open(name).then(async (cache) => {
+    (async () => {
+      // A release that comes back may still be open in a window: a failed download must not take its files away.
+      const had = await caches.has(name);
+      const cache = await caches.open(name);
       try {
-        // Reuse hashed chunks from the initial page load. Refresh the stable
-        // metadata, HTML and model names for every new build.
+        // addAll commits only after every response succeeds. Reuse hashed chunks from the initial page load. Refresh
+        // the stable metadata, HTML and model names for every new build.
         await cache.addAll(
-          Array.from(
-            files,
+          files.map(
             (url) =>
               new Request(url, {
                 cache: /^assets\\/[^/]+-[\\w-]{8}\\./.test(url.slice(scope.length)) ? 'default' : 'reload',
@@ -38,35 +71,50 @@ self.addEventListener('install', (event) => {
           ),
         );
       } catch (error) {
-        await caches.delete(name);
+        if (!had) await caches.delete(name);
         throw error;
       }
-    }),
+      const before = await nextLaunch(); // a window may be opening with it right now
+      await write('next', name);
+      await tidy(name, before);
+    })(),
   );
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
-      for (const key of await caches.keys()) {
-        if (key.startsWith(prefix) && key !== name) await caches.delete(key);
-      }
+      const all = await self.clients.matchAll({ type: 'all', includeUncontrolled: true });
+      // The first visit's page came from the network, with this release.
+      if ((await stored()).length === 1)
+        for (const client of all) if (!(await openedWith(client.id))) await write('client/' + client.id, name);
+      const cache = await caches.open(notes);
+      const open = new Set(all.map((client) => noteUrl('client/' + client.id)));
+      for (const { url } of await cache.keys())
+        if (url.startsWith(noteUrl('client/')) && !open.has(url)) await cache.delete(url);
+      await tidy(name, await nextLaunch());
       await self.clients.claim();
     })(),
   );
 });
 
-// A page that is still loading asks for this release (installOffline). Taking over deletes the
-// previous release's files, so refuse while any other window may still be playing it.
 self.addEventListener('message', (event) => {
-  if (event.data !== 'activate-update') return;
-  event.waitUntil(
-    (async () => {
-      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-      const others = windows.filter((client) => client.id !== event.source?.id && client.url.startsWith(scope));
-      if (!others.length) await self.skipWaiting();
-    })(),
-  );
+  if (event.data === 'update-ready?')
+    event.waitUntil(
+      (async () => {
+        const release = await openedWith(event.source?.id);
+        event.ports[0]?.postMessage(!!release && release !== (await nextLaunch()));
+      })(),
+    );
+  // Pages of games built with an older engine ask a waiting worker to take over, and reload when it has.
+  if (event.data === 'activate-update')
+    event.waitUntil(
+      (async () => {
+        const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+        const others = windows.filter((client) => client.id !== event.source?.id && client.url.startsWith(scope));
+        if (!others.length) await self.skipWaiting();
+      })(),
+    );
 });
 
 self.addEventListener('fetch', (event) => {
@@ -75,14 +123,22 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   url.search = '';
   url.hash = '';
+  if (!url.href.startsWith(scope)) return;
   const key = url.href === scope ? new URL('index.html', scope).href : url.href;
-  // Only handle exact release files. This also excludes neighboring apps,
-  // unknown paths, and cross-origin requests made by a controlled window.
-  if (!files.has(key)) return;
   event.respondWith(
     (async () => {
-      const cache = await caches.open(name);
-      return (await cache.match(key, { ignoreVary: true })) ?? fetch(request);
+      // A page opens with the newest release and stays with it, and so does a worker that it starts.
+      const release = request.mode === 'navigate' ? await nextLaunch() : await openedWith(event.clientId);
+      if (release && event.resultingClientId) {
+        opened.set(event.resultingClientId, release);
+        event.waitUntil(write('client/' + event.resultingClientId, release));
+      }
+      // The other releases last: a file that only they have beats none.
+      for (const from of [release ?? (await nextLaunch()), ...(await stored())]) {
+        const found = await (await caches.open(from)).match(key, { ignoreVary: true });
+        if (found) return found;
+      }
+      return fetch(request);
     })(),
   );
 });
