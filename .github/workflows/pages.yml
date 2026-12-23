@@ -153,7 +153,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        updater: [trace, stop]
+        updater: [nudge1500, nudge500]
         copy: [1, 2, 3, 4]
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -163,8 +163,8 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - if: matrix.updater == 'stop'
-        run: cp scripts/install.stop.txt src/offline/install.ts
+      - if: matrix.updater == 'nudge500'
+        run: sed -i 's/NUDGE_MS = 1500/NUDGE_MS = 500/' src/offline/install.ts && grep -q 'NUDGE_MS = 500' src/offline/install.ts
       - run: npm ci
       - run: npm run build
       - name: Cache Playwright Chromium

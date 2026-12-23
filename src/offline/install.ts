@@ -47,7 +47,10 @@ export async function installOffline(opts: OfflineOptions = {}): Promise<Offline
     });
     // A release downloaded during an earlier visit is still waiting: a reload alone never lets it in.
     // Switch now, before play starts. One that arrives later waits for the next launch.
-    if (navigator.serviceWorker.controller) registration.waiting?.postMessage('activate-update');
+    if (registration.waiting && navigator.serviceWorker.controller) {
+      registration.waiting.postMessage('activate-update');
+      nudgeUntilSwitched(registration);
+    }
     const refresh = (): void => {
       const update = !!(registration.waiting && registration.active);
       if (registration.active?.state === 'activated') report('ready', status.updateReady || update);
@@ -69,4 +72,21 @@ export async function installOffline(opts: OfflineOptions = {}): Promise<Offline
     console.warn('Game offline installation unavailable', error);
   }
   return status;
+}
+
+/** How often, and for how long, the release that is leaving is given something to finish. */
+const NUDGE_MS = 1500;
+const NUDGES = 20;
+
+/**
+ * The browser switches releases when the old worker has nothing left to do. Chromium looks when the worker finishes
+ * something, and can miss that moment while a page is loading: the new release then waits until the old one is next
+ * asked for a file, which may be never. A message it ignores is something to finish.
+ */
+function nudgeUntilSwitched(registration: ServiceWorkerRegistration): void {
+  let left = NUDGES;
+  const timer = setInterval(() => {
+    if (!registration.waiting || left-- === 0) clearInterval(timer);
+    else navigator.serviceWorker.controller?.postMessage('nudge');
+  }, NUDGE_MS);
 }
