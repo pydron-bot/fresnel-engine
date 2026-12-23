@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { RoadGraph, TrafficSystem } from '../src/kits/urban';
 import { VEHICLE_BODIES, VEHICLE_HEALTH, VEHICLE_SPECS } from '../examples/curbside-city/vehicles';
 import type { VehicleArchetype } from '../examples/curbside-city/economy';
-import { CURBSIDE_CITY_TRAFFIC, CURBSIDE_COUNTRY_TRAFFIC, TOWN_SERVICES } from '../examples/curbside-city/trafficProfile';
+import { CURBSIDE_CITY_TRAFFIC, CURBSIDE_COUNTRY_TRAFFIC, CURBSIDE_PORT_TRAFFIC, TOWN_SERVICES } from '../examples/curbside-city/trafficProfile';
 
 const DT = 1 / 30;
 
@@ -20,7 +20,7 @@ function jams(name: string, cars: number, metresPerCar: number): { stuck: number
       seed: 11 + k,
       always: TOWN_SERVICES,
       metresPerCar,
-      profile: name === 'northridge' ? CURBSIDE_COUNTRY_TRAFFIC : CURBSIDE_CITY_TRAFFIC,
+      profile: name === 'northridge' ? CURBSIDE_COUNTRY_TRAFFIC : name === 'sterling' ? CURBSIDE_PORT_TRAFFIC : CURBSIDE_CITY_TRAFFIC,
       physics: {
         specFor: (a) => VEHICLE_SPECS[a as VehicleArchetype],
         bodyFor: (a) => VEHICLE_BODIES[a as VehicleArchetype],
@@ -50,7 +50,7 @@ function jams(name: string, cars: number, metresPerCar: number): { stuck: number
   return { stuck: stuck / time, speed: speed / time };
 }
 
-// Before 0.99.20 cars on Northridge stood over 20 s for some 40 % of the time, moving at about 1 m/s on average.
+// Before 0.99.21 cars on Northridge stood over 20 s for some 40 % of the time, moving at about 1 m/s on average.
 describe('traffic keeps moving', () => {
   it.each([['northridge', 96, 50], ['lowkey', 96, 50], ['sterling', 96, 50], ['city', 48, 0]] as const)('%s', (name, cars, metresPerCar) => {
     const { stuck, speed } = jams(name, cars, metresPerCar);

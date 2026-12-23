@@ -26,7 +26,10 @@ try {
       errors.push(message.text().slice(0, 350));
     }
   });
-  await page.goto(base + '&map=sterling&play=1&view=chase&seed=1234&pace=fixed');
+  const impact = process.argv.includes('--impact');
+  await page.goto(
+    base + '&map=sterling&play=1&view=chase&seed=1234&pace=fixed' + (impact ? '&sport=1&vehicle=sports' : ''),
+  );
   await page.waitForFunction(() => window.curbsideDemo && window.__fresnel?.stats?.().frames > 5);
   await page.evaluate(() => window.curbsideDemo.curbsideAssetsReady);
   const shot = async (label) => {
@@ -78,6 +81,27 @@ try {
   });
   await shot('rain');
   assert.ok(await page.evaluate(() => window.curbsideDemo.weathering?.glassWet > 0));
+  if (impact) {
+    const result = await page.evaluate(async () => {
+      const d = window.curbsideDemo;
+      d.applyArchetypeVehicle('sports');
+      d.setTime(12);
+      d.setWeather('clear');
+      d.teleport(-196, -75.4, 0);
+      d.playerPhys.vz = 33;
+      for (let j = 0; j < 14 && !d.scene.getObjectByName('exposed-frame'); j++)
+        await new Promise(requestAnimationFrame);
+      return {
+        state: d.sportDrive?.dent,
+        visible: d.scene.getObjectByName('exposed-frame')?.visible,
+        x: d.playerPhys.x,
+        z: d.playerPhys.z,
+      };
+    });
+    console.log('container impact', result);
+    assert.equal(result.visible, true);
+    await shot('crush');
+  }
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

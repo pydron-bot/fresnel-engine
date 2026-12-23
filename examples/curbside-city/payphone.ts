@@ -1,3 +1,4 @@
+import { paintedBoxes } from './paintedBoxes';
 import * as T from 'three/webgpu';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { attribute, smoothstep } from 'three/tsl';
@@ -5,19 +6,11 @@ import { attribute, smoothstep } from 'three/tsl';
 // Keep the mission ring and booth silhouette recognizable at street speed.
 // Both faces have a handset so callers can approach from either side.
 export function phoneKiosk() {
-  const parts: T.BoxGeometry[] = [];
+  const { parts, box } = paintedBoxes(1.175);
   const navy = 0x173248,
     enamel = 0x107eb6,
     chrome = 0x99b5bb,
     lamp = 0x49fcff;
-  function box(x: number, y: number, z: number, w: number, h: number, d: number, hex: number) {
-    const part = new T.BoxGeometry(w, h, d).translate(x, y - 1.175, z);
-    const tint = new T.Color(hex);
-    const colors = new T.BufferAttribute(new Float32Array(part.getAttribute('position').count * 3), 3);
-    for (let i = 0; i < colors.count; i++) colors.setXYZ(i, tint.r, tint.g, tint.b);
-    part.setAttribute('color', colors);
-    parts.push(part);
-  }
   box(0, 0.09, 0, 1.1, 0.18, 1.1, navy);
   box(0, 0.53, 0, 1, 0.7, 0.96, enamel);
   box(0, 1.52, 0, 0.9, 1.34, 0.15, navy);

@@ -7,6 +7,7 @@ import { withCausewayShapeNodes } from '../examples/curbside-city/bridges';
 import { planIslandBuildings } from '../examples/curbside-city/island/islandBuildings';
 import { graphFromMap } from '../examples/curbside-city/island/islandMap';
 import { cranes, dockShade, dockSites, stacks } from '../examples/curbside-city/sterling';
+import { CURBSIDE_CITY_TRAFFIC, CURBSIDE_PORT_TRAFFIC } from '../examples/curbside-city/trafficProfile';
 import { readMap } from '../examples/curbside-city/workshop/roads';
 
 const base = 'examples/public/assets/curbside/';
@@ -29,6 +30,13 @@ describe('Port Sterling', () => {
     const shed = port.content!.payphones.find((spot) => spot.id === 'shed')!;
     const van = port.parking.find((spot) => spot.archetype === 'van')!;
     expect(Math.hypot(shed.x - van.x, shed.z - van.z)).toBeLessThan(35);
+  });
+  it('uses more commercial vehicles without increasing emergency or police traffic', () => {
+    const port = new Map(CURBSIDE_PORT_TRAFFIC.mix);
+    const city = new Map(CURBSIDE_CITY_TRAFFIC.mix);
+    expect([...port.values()].reduce((a, b) => a + b, 0)).toBeCloseTo(1);
+    for (const id of ['van', 'pickup']) expect(port.get(id)).toBeGreaterThan(city.get(id)!);
+    for (const id of ['police', 'ambulance', 'firetruck']) expect(port.get(id)).toBe(city.get(id));
   });
   it('ships the full baked kit with bounded bytes and vertex shading', async () => {
     const bytes = readFileSync(base + 'harbor.glb');

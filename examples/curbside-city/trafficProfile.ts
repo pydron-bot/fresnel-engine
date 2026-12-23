@@ -150,3 +150,23 @@ export const CURBSIDE_COUNTRY_TRAFFIC: TrafficProfile = { ...CURBSIDE_CITY_TRAFF
 
 /** What the town always has one of on the road, to answer its call-outs (`TrafficSystem` option `always`). */
 export const TOWN_SERVICES: readonly CurbsideTrafficArchetype[] = ['ambulance', 'firetruck', 'tow_truck', 'police'];
+
+/** Port Sterling. More fleet vans, pickups and estates at shift change. Keep
+ * emergency and police shares identical to the City's. */
+export const CURBSIDE_PORT_TRAFFIC: TrafficProfile = {
+  ...CURBSIDE_CITY_TRAFFIC,
+  mix: [
+    ['sedan', 0.18], ['compact', 0.15], ['taxi', 0.07], ['pickup', 0.14],
+    ['van', 0.16], ['wagon', 0.03], ...CITY_TRAFFIC_MIX.filter(
+      ([id]) => !['sedan', 'compact', 'taxi', 'pickup', 'van'].includes(id),
+    ),
+  ],
+  streetPaints: [0x325463, 0xe5dcc6, 0x628789, 0x862c23, 0x1d2934, 0xb78b5c, 0x7f8c95, 0x375543, 0xb9cbd1],
+  archetypes: {
+    ...TRAFFIC_ARCHETYPES,
+    van: { paint: [0xf2efdc, 0xcb7533, 0x395368, 0x568881, 0xa9b2b5] },
+    pickup: { paint: [0x9e3e30, 0x467880, 0xd5c4a2, 0x353e49, 0xf0b03f] },
+    bus: { paint: [0x258884, 0xce5a32, 0xf1b843] },
+    garbage_truck: { paint: [0x306257, 0xbb6932] },
+  },
+};

@@ -64,6 +64,27 @@ describe('Curbside sport suspension and crumple zones', () => {
     expect(mesh.geometry).toBe(original);
   });
 
+  it('exposes only the crushed end, hides it on repair and releases it on swap', async () => {
+    const { car, wheels, mesh } = await fixture();
+    const root = mesh.parent!;
+    expect(root.getObjectByName('exposed-frame')).toBeUndefined();
+    for (let i = 0; i < 3; i++) wheels.dent(car, { x: 0, z: 2.15 }, 30);
+    const frame = root.getObjectByName('exposed-frame') as THREE.Mesh;
+    expect(frame.visible).toBe(true);
+    const { drawRange, index } = frame.geometry;
+    expect(drawRange.start).toBe(0);
+    expect(drawRange.count).toBeLessThan(index!.count);
+    for (let i = 0; i < 3; i++) wheels.dent(car, { x: 0, z: -2.15 }, 30);
+    expect(drawRange.count).toBe(index!.count);
+    wheels.repair();
+    expect(frame.visible).toBe(false);
+    for (let i = 0; i < 3; i++) wheels.dent(car, { x: 0, z: -2.15 }, 30);
+    expect(frame.visible).toBe(true);
+    expect(drawRange.start).toBeGreaterThan(0);
+    wheels.dispose();
+    expect(frame.parent).toBeNull();
+  });
+
   it('skips parked wheel uploads and retains a pending full repair across wheel-only updates', async () => {
     const { car, drive, wheels, pos, norm } = await fixture();
     drive.wheels.fl.angle = 1.1;

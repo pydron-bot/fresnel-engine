@@ -1,3 +1,4 @@
+import { crashFrame } from './crashFrame';
 import * as THREE from 'three/webgpu';
 import type { WheelKey } from '../../src/experimental/roadConditions';
 import type { CarBodyPose } from '../../src/vfx/carBody';
@@ -83,6 +84,7 @@ export function attachSportWheels(root: THREE.Object3D, source: THREE.Object3D |
   const before = new THREE.Vector3(),
     after = new THREE.Vector3();
   const rotate = new THREE.Quaternion();
+  let frame: ReturnType<typeof crashFrame> | undefined;
   let impacts = 0,
     maxCrush = 0;
 
@@ -117,6 +119,7 @@ export function attachSportWheels(root: THREE.Object3D, source: THREE.Object3D |
       const side = Math.abs(x) * Math.abs(wheelbase) > Math.abs(z) * Math.abs(track);
       const dx = side ? Math.sign(x) : 0,
         dz = side ? 0 : Math.sign(z);
+      let buckled = false;
       let hit = false,
         part = 0;
       for (let i = 0; i < positions.count; i += 3) {
@@ -142,6 +145,7 @@ export function attachSportWheels(root: THREE.Object3D, source: THREE.Object3D |
           const ridge = Math.max(0, crush - creaseAt) * 0.28;
           const fold = Math.max(0, crush - buckleAt) * 0.38 * Math.sin(11 * px + 9 * pz + 4 * py);
           pos.setXYZ(j, ox - dx * delta, py + crush * 0.09 + ridge + fold, oz - dz * delta);
+          if (dz && Math.abs(px) < .64 && py < .8 && crush >= buckleAt) buckled = true;
           maxCrush = Math.max(maxCrush, crush);
           changed = hit = true;
         }
@@ -159,6 +163,10 @@ export function attachSportWheels(root: THREE.Object3D, source: THREE.Object3D |
       }
       if (!hit) return;
       impacts++;
+      if (buckled) {
+        frame ??= crashFrame(root, positions);
+        frame.reveal(dz);
+      }
       // The closest strut takes a transient kick. Repeated hard corner
       // impacts also shorten its resting length and impart negative camber.
       for (const { key, hub } of parts) {
@@ -173,6 +181,7 @@ export function attachSportWheels(root: THREE.Object3D, source: THREE.Object3D |
     },
     repair() {
       if (!impacts) return;
+      frame?.repair();
       pos.copyArray(positions.array);
       norm.copyArray(normals.array);
       for (const part of parts) part.angle = NaN;
@@ -182,6 +191,7 @@ export function attachSportWheels(root: THREE.Object3D, source: THREE.Object3D |
       upload(norm, true);
     },
     dispose() {
+      frame?.dispose();
       mesh.geometry = original;
       geometry.dispose();
       drive.fitAxles();
