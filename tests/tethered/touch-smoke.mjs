@@ -11,9 +11,9 @@ const bundle = await build({
     contents: `
     import './examples/tethered/src/style.css';
     import { InputState } from './examples/tethered/src/client/input.ts';
-    const canvas=document.querySelector('#view');
+    const view=document.querySelector('#view');
     window.pauses=0;
-    const input=window.input=new InputState(canvas);
+    const input=window.input=new InputState(view);
     input.touchEnabled=true;
     input.enabled=true;
     input.onTouchPause=()=>window.pauses++;
@@ -29,7 +29,7 @@ const text = (suffix) => bundle.outputFiles.find((file) => file.path.endsWith(su
 const html =
   '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/><style>' +
   text('.css') +
-  '</style><canvas id="view"></canvas><script>' +
+  '</style><div id="view"></div><script>' +
   text('.js') +
   '</script>';
 const browser = await chromium.launch({ headless: true });

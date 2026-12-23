@@ -93,6 +93,9 @@ const TOUCH = typeof matchMedia !== 'undefined' && !matchMedia('(pointer: fine)'
 
 export type Quality = 'low' | 'medium' | 'high';
 
+/** Wait at most this long for the art before preparing the arena with its stand-ins, ms. */
+const ART_WAIT = 6000;
+
 export class Renderer {
   readonly pipeline: GamePipeline;
   readonly sky: GameSky;
@@ -316,8 +319,9 @@ export class Renderer {
     this.unprepared = false;
     return (this.preparing = (async () => {
       try {
-        // Its models replace the stand-ins, with other materials: prepare once, with them in.
-        await loadArt();
+        // Its models replace the stand-ins, with other materials: prepare once, with them in. A slow connection doesn't
+        // hold the match: it starts with the stand-ins, and is prepared again when the art arrives.
+        await Promise.race([loadArt(), new Promise((r) => setTimeout(r, ART_WAIT))]);
         this.unprepared = false;
         if (this.disposed || this.pipeline.failed) return;
         await this.pipeline.prewarm({ includeHidden: true, frames: 1 });

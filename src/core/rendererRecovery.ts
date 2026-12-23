@@ -13,6 +13,8 @@
  *  - progress is kept first, before anything that can fail.
  */
 
+import { onTap } from '../ui/tap';
+
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 /** Where the last recovery's time is kept: sessionStorage, or localStorage where that's blocked. */
@@ -230,7 +232,8 @@ export function showRendererLost(doc: Document, card: RendererLostCard): void {
     btn.style.cssText =
       'font:800 16px system-ui,sans-serif;min-height:48px;padding:12px 24px;border-radius:10px;cursor:pointer;' +
       (i === 0 ? `border:0;background:${card.accent ?? '#f6c343'};color:#111` : 'border:1px solid #8aa0b4;background:transparent;color:#e8eef2');
-    btn.addEventListener('click', () => {
+    // The player may still hold the stick the picture stopped under.
+    onTap(btn, () => {
       el.remove();
       a.run();
     });
