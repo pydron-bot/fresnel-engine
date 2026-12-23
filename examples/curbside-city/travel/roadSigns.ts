@@ -35,6 +35,8 @@ const FOOT = 3;
 /** Texture rows. */
 const SHEET_W = 512;
 const ROW_H = 192;
+/** A white strip under the rows: posts and backs take their grey from it. */
+const PLAIN_H = 32;
 
 /** The boards of `roads` (this map's linked ones), `here` its own name. */
 export function signSpots(roads: readonly CrossingRoad[], here: string, name: (world: string) => string): SignSpot[] {
@@ -56,8 +58,10 @@ export function signSpots(roads: readonly CrossingRoad[], here: string, name: (w
 function sheet(spots: readonly SignSpot[]): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = SHEET_W;
-  canvas.height = ROW_H * spots.length;
+  canvas.height = ROW_H * spots.length + PLAIN_H;
   const c = canvas.getContext('2d')!;
+  c.fillStyle = '#fff';
+  c.fillRect(0, ROW_H * spots.length, SHEET_W, PLAIN_H);
   spots.forEach((s, i) => {
     const y = i * ROW_H;
     const ahead = s.kind === 'ahead';
@@ -118,7 +122,8 @@ export class RoadSigns {
     }
     const pos: number[] = [], nor: number[] = [], uv: number[] = [], col: number[] = [], idx: number[] = [];
     const m = new THREE.Matrix4(), p = new THREE.Vector3(), n = new THREE.Vector3();
-    /** A box of `w`×`h`×`d` standing in `at`; its front takes row `row` of the sheet, the rest a grey dot of it. */
+    /** A box of `w`×`h`×`d` standing in `at`; its front takes row `row` of the sheet, the rest is bare metal. */
+    const sheetH = ROW_H * spots.length + PLAIN_H;
     const box = (at: THREE.Matrix4, w: number, h: number, d: number, row: number, grey: number): void => {
       const g = new THREE.BoxGeometry(w, h, d);
       const base = pos.length / 3;
@@ -130,7 +135,7 @@ export class RoadSigns {
         nor.push(n.x, n.y, n.z);
         // (Box faces: +x −x +y −y +z −z, four corners each; the front is +z.)
         const front = row >= 0 && i >= 16 && i < 20;
-        uv.push(front ? gu.getX(i) : 0.5, front ? 1 - (row + 1 - gu.getY(i)) / spots.length : 1 - (0.5 * 0.031) / spots.length);
+        uv.push(front ? gu.getX(i) : 0.5, front ? 1 - ((row + 1 - gu.getY(i)) * ROW_H) / sheetH : PLAIN_H / 2 / sheetH);
         const shade = front ? 1 : grey;
         col.push(shade, shade, shade);
       }
