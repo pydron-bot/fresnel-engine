@@ -220,7 +220,7 @@ import { DistantLights, distantMap } from './distantLights';
 import { SIGNS } from './island/islandBuildings';
 import { withCausewayShapeNodes } from './bridges';
 import { createCrossing, handoffStores, waitingHandoff } from './crossingRuntime';
-import { recoverFromGpuLoss, showGpuLost } from './gpuRecovery';
+import { keepPlay, recoverFromGpuLoss, showGpuLost } from './gpuRecovery';
 import { LOAD_SIZES, PHONE_DRAW_DISTANCE, PHONE_PICKUP_DISTANCE, PHONE_PROP_DISTANCE, PhoneWeatherBudget, loadSizesOf } from './tierSizes';
 import { CurbsideRampMesh } from './rampMesh';
 import { CurbsideStreetDamage, KNOCKABLE, type CarKnockContext } from './streetDamage';
@@ -9539,15 +9539,38 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   let arrivalDone = !arrival;
   if (arrival) void curbsideAssetsReady.then(() => ((arrivalDone = true), crossing.arrive(arrival)));
   // 6.14.1: the GPU lost (or a frame threw): stop, and reload once into this map with play kept (`gpuRecovery.ts`).
-  onGpuLost = (why) => recoverFromGpuLoss(why, {
-    loop, pipeline, stores: crossingStores,
+  const kept = {
+    stores: crossingStores,
     snapshot: () => (arrivalDone ? crossing.snapshot() : arrival),
     save: () => flushStorySave(),
+  };
+  onGpuLost = (why) => recoverFromGpuLoss(why, {
+    loop, pipeline, ...kept,
     cover: () => (document.querySelectorAll('.curbside-fatal').forEach((e) => e.remove()), loader.show('renderer')),
     reload: () => location.reload(),
-    giveUp: (w) => showGpuLost(document, w, () => location.reload()),
+    giveUp: (w) => {
+      document.querySelectorAll('.curbside-fatal').forEach((e) => e.remove());
+      flushStorySave();
+      showGpuLost(document, w, () => {
+        keepPlay(kept, Date.now());
+        location.reload();
+      }, () => {
+        keepPlay(kept, Date.now());
+        const url = new URL(location.href);
+        url.searchParams.set('tier', 'phone');
+        url.searchParams.set('backend', 'webgl');
+        location.replace(url);
+      });
+    },
   });
   if (pipeline.failed) onGpuLost(pipeline.failed);
+  // To the background in play (a call, another app, the lock screen): play waits at the pause menu, where coming back
+  // used to drop the player straight into moving traffic. A card already open waits by itself.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'hidden' || document.body.dataset.scene !== 'play' || autoDemo || ended) return;
+    if (urlParams.has('smoke') || urlParams.has('bench') || dialogueCard.isOpen || crossing.busy) return;
+    frontDoor.openPause();
+  });
   // A page restored from the back/forward cache after it let its GPU go (a crossing, then Back) starts afresh.
   window.addEventListener('pageshow', (e) => e.persisted && !pipeline.renderer.domElement.isConnected && location.reload());
 
@@ -9638,6 +9661,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           } else {
             document.body.dataset.scene = 'play';
           }
+          // Opened (or reloaded, or back from a lost GPU) with the phone upright: no change event follows to say so.
+          frontDoor.rotate.check();
         }
         if (nightRun?.phase==='brief'&&!broadcast?.open)broadcast?.show();
         loop.start();
