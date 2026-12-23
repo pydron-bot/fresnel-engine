@@ -149,7 +149,7 @@ jobs:
           - name: regions 2
             run: REGIONS=northridge,sterling npm run test:curbside:regions
           - name: tour
-            run: npm run test:tour
+            run: npm run test:tour -- --phone
           - name: offline
             run: |
               TETHER_DIST=dist-demo/tether npm run test:tether:offline

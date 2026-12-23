@@ -166,9 +166,14 @@ try {
   const modes = [await view()];
   for (let i = 0; i < 3; i++) {
     await input('touchStart', first);
-    await input('touchStart', first, button);
-    await input('touchMove', first, { ...button, x: button.x + 5 });
-    await input('touchEnd');
+    // At a finger's pace, not the page's: a call returns once the page has handled the touch, and waiting for that on a
+    // slow frame would hold the thumb down for longer than a tap.
+    const tap = [input('touchStart', first, button)];
+    await page.waitForTimeout(40);
+    tap.push(input('touchMove', first, { ...button, x: button.x + 5 }));
+    await page.waitForTimeout(40);
+    tap.push(input('touchEnd'));
+    await Promise.all(tap);
     await page.waitForTimeout(80);
     modes.push(await view());
     if (i === 1) {

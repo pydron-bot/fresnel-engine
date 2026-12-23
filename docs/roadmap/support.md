@@ -14,7 +14,7 @@ No row here is verified on hardware. Software-rendered runs in CI say whether a 
 | Midrange Android phone, Chrome | 30 fps on `phone`, held for 15 minutes | Not measured |
 | Integrated-graphics laptop | 60 fps on `medium` | Not measured |
 | Gaming laptop | 60 fps on `high` | Not measured |
-| Any phone, layout and touch | Nothing hidden or overlapping, two thumbs | Checked: `npm run test:curbside:detail`, `npm run test:tour`, by touch at a phone's size in Chromium. On a phone: not measured. |
+| Any phone, layout and touch | Nothing hidden or overlapping, two thumbs | Checked: `npm run test:curbside:detail`, `npm run test:tour -- --phone`, by touch at a phone's size in Chromium. On a phone: not measured. |
 
 ### Measure a device
 
@@ -70,6 +70,7 @@ CI draws in software and listens to nothing. These need a device, or ears:
 - Speed, heat and battery over 15 minutes: [measure a device](#measure-a-device).
 - Installing to the home screen, and starting offline from there, on an iPhone and on Android.
 - Safari on anything. Every browser check here is Chromium.
+- Bay's tour on `high`, which is too slow to draw in software: `FRESNEL_GPU=1 npm run test:tour`. CI runs it on `phone`.
 
 ## Saved files
 
