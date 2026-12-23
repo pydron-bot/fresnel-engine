@@ -113,6 +113,19 @@ describe('tier switch resizes the load-sized pools (both ways)', () => {
         expect(c.getHex()).toBe(new THREE.Color(a.paintHex).getHex());
       }
     }
+    // Turning the camera repacks GLBs immediately, without changing the simulation.
+    const before = t.agents.map(a => [a.x, a.z, a.away]);
+    t.visualHooks = { visible: a => a.x > spawn.x };
+    t.refreshVisuals();
+    const ahead = t.agents.filter(a => a.x > spawn.x && Math.hypot(a.x - spawn.x, a.z - spawn.z) <= 120);
+    expect(batches.reduce((n,b) => n+b.mesh.count,0)).toBe(ahead.length);
+    t.visualHooks = { visible: () => false };
+    t.refreshVisuals();
+    expect(batches.every(b => !b.mesh.visible && b.mesh.count === 0)).toBe(true);
+    t.visualHooks = null;
+    t.refreshVisuals();
+    expect(batches.reduce((n,b) => n+b.mesh.count,0)).toBe(near);
+    expect(t.agents.map(a => [a.x, a.z, a.away])).toEqual(before);
     // Put away cars take no slot.
     t.setDrawRange(0, 0, 0);
     t.setDensity(20, 3);

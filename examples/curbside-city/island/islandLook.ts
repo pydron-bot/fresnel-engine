@@ -93,7 +93,7 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
   const geo = b.build();
   b.splitGroups(geo);
   const hasMedian = graph.edges.some((E) => E.median > 0.1);
-  const mats = pavingMaterials({ city, country, zones, glyph: pixelGlyphRows, backend: opts.backend, hasMedian });
+  const mats = pavingMaterials({ city, country, quay: map.id === 'sterling', zones, glyph: pixelGlyphRows, backend: opts.backend, hasMedian });
   const paving = new THREE.Mesh(geo, mats);
   paving.name = 'island-paving';
   paving.receiveShadow = true;

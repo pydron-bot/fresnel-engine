@@ -1193,6 +1193,8 @@ export class TrafficSystem {
    * (ridden vehicles keep their lean, every car its ramp pitch).
    */
   visualHooks: {
+    /** Optional view test for GLB instances after range culling. Has no effect on simulation or wheel phase. */
+    visible?(a: TrafficAgent, worldY: number): boolean;
     pose?(a: TrafficAgent, o: THREE.Object3D): void;
     lamps?(a: TrafficAgent): { brake: number; head: number } | null;
   } | null = null;
@@ -3237,10 +3239,11 @@ export class TrafficSystem {
             const dz = a.z - fz;
             if (dx * dx + dz * dz > r2) continue;
           }
+          const y = (a.loose && a.sim.y > 0 ? a.sim.y : this.heightAt(a.x, a.z)) + (a.tipped ? TIPPED_LIFT : 0);
+          if (hooks?.visible && !hooks.visible(a, y)) continue;
           const k = j++;
           this.col.setHex(a.paintHex);
           batch.mesh.setColorAt(k, this.col);
-          const y = (a.loose && a.sim.y > 0 ? a.sim.y : this.heightAt(a.x, a.z)) + (a.tipped ? TIPPED_LIFT : 0);
           this.dummy.position.set(a.x, y, a.z);
           this.dummy.rotation.order = 'YXZ';
           this.dummy.rotation.set(a.pitch, a.yaw, a.roll);

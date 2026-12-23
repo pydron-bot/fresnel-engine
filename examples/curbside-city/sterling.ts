@@ -1,3 +1,4 @@
+import { quayFinish, quayHardware } from './quayFinish';
 import { islandEnv } from './island/ubTsl';
 import { worldNoise } from '../../src/kits/urban/index';
 import { quaySigns } from './quaySigns';
@@ -98,6 +99,7 @@ export function buildHarbor(parent: T.Group, lots: Parameters<typeof dockShade>[
   const resources = new Set<{ dispose(): void }>([steel]);
   const keys: string[] = [];
   const matrix = new T.Object3D();
+  let finish: ReturnType<typeof quayFinish> | undefined;
   let hooks: T.InstancedMesh | undefined;
   const details: T.Mesh[] = [];
   const deliveries = dockSites.filter(([name]) => name === 'Delivery');
@@ -111,6 +113,7 @@ export function buildHarbor(parent: T.Group, lots: Parameters<typeof dockShade>[
   }
   function update(t: number, dark: number, px: number, pz: number) {
     night.value = dark;
+    finish?.update(dark);
     for (const mesh of details) {
       const box = mesh.geometry.boundingBox!;
       const dx = Math.max(0, box.min.x - px, px - box.max.x);
@@ -179,7 +182,12 @@ export function buildHarbor(parent: T.Group, lots: Parameters<typeof dockShade>[
         models.set(mesh.name, mesh.geometry);
       });
       if (disposed) return clear();
-      const parts: T.BufferGeometry[] = [];
+      const wall = quayHardware();
+      projectDockPaint('Quay', wall);
+      const parts: T.BufferGeometry[] = [wall];
+      finish = quayFinish(stacks, cranes, lots);
+      resources.add(finish);
+      group.add(finish.group);
       function place(name: string, x: number, y: number, z: number, rotate = false) {
         const geo = models.get(name)!.clone();
         if (rotate) geo.rotateY(Math.PI);

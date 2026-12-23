@@ -42,6 +42,32 @@ const RELIGHT: Readonly<Record<number, Partial<SkyKey>>> = {
 /** The time of day that lights Curbside: the original's hours, relit. Night is the original's. */
 export const CURBSIDE_SKY_KEYS: readonly SkyKey[] = SKY_KEYS.map((k) => ({ ...k, ...RELIGHT[k.h] }));
 
+// Port Sterling retains the common sun path, window schedule and lightning.
+// Cool skylight over the water separates the cargo silhouettes from the warm work lights.
+export const STERLING_GRADE: Readonly<AgxGradeTuning> = {
+  ...CURBSIDE_GRADE_TUNING,
+  saturation: 1.01, pinkMids: 0, violetShadows: 0.08, roseHighlights: 0.1,
+};
+export const STERLING_SKY_KEYS: readonly SkyKey[] = CURBSIDE_SKY_KEYS.map((k) => {
+  if (k.band === 'night') return {
+    ...k, lightColor: rgb(0xa3c8eb), sky: rgb(0x466686), ground: rgb(0x262c36),
+    hemi: 1.03, fog: rgb(0x122c42), fogNear: 64, fogFar: 210, exposure: 1.12,
+  };
+  if (k.band === 'dusk' || (k.band === 'dawn' && !k.light)) return {
+    ...k, sky: rgb(0x57799b), ground: rgb(0x353a46), hemi: 1.36,
+    fog: rgb(0x345674), fogNear: 70, fogFar: 235, exposure: 1.04,
+  };
+  if (k.band === 'sunset' || k.band === 'dawn') return {
+    ...k, sky: rgb(0x829fbb), ground: rgb(0x5b5050), lightColor: rgb(0xffac6c),
+    fog: rgb(0xc69378), fogNear: 86, fogFar: 270, exposure: .67,
+  };
+  if (k.band === 'golden') return {
+    ...k, sky: rgb(0x81adcb), lightColor: rgb(0xffc07e), light: 4.8,
+    fog: rgb(0xe5ac80), fogNear: 120, fogFar: 340, exposure: .47,
+  };
+  return { ...k, sky: rgb(0x83accd), ground: rgb(0x756754) };
+});
+
 /** The original's energy bloom (`post.ts` PostEffects: `new EnergyBloomPass(size, 0.42, 1.15, 0.9, 64, 6)`). */
 export const CURBSIDE_BLOOM = { radius: 1.15, knee: 0.45, maxLuma: 64, levels: 6 } as const;
 
@@ -88,8 +114,8 @@ export function curbsideExposureBoost(b: ExposureBoost = {}): number {
 const scratchSky: SkyState = createSkyState();
 
 /** The grade's exposure at `hour` (the sky keys' exposure × OVERALL BRIGHTNESS × the boost). */
-export function curbsideGradeExposure(hour: number, b: ExposureBoost = {}): number {
-  return sampleSky(hour, scratchSky, CURBSIDE_SKY_KEYS).exposure * (b.look ?? 1) * curbsideExposureBoost(b);
+export function curbsideGradeExposure(hour: number, b: ExposureBoost = {}, keys = CURBSIDE_SKY_KEYS): number {
+  return sampleSky(hour, scratchSky, keys).exposure * (b.look ?? 1) * curbsideExposureBoost(b);
 }
 
 /**

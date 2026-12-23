@@ -1,5 +1,9 @@
 # Curbside
 
+## [0.99.24] - 2026-12-23 — Lights on the water
+
+Port Sterling now has cool maritime twilight, amber work lights, stencilled loading bays, fenders and mooring posts. Choose Freight yard for an eight-second opening view, or drive immediately to take control. Phones now skip traffic models outside the camera view across all maps, leaving simulation and wheel motion unchanged.
+
 ## [0.99.23] - 2026-12-23 — Steel and salt
 
 Five weathered shipping lines now cover both sides of the yard stacks and deck cargo. Look for the gantry catwalks and cab, bridge ladders, ship railings, refrigerated deliveries and navigation lights after dark. Wet paint catches the light and only the lamp lenses glow.
