@@ -547,7 +547,7 @@ document.addEventListener('visibilitychange', () => {
 /** When the arena behind the menu last changed. */
 let menuChanged = 0;
 const statusLine = $('view-status');
-/** Says why the screen is empty, while it is. The menu covers it, and a pause screen says enough by itself. */
+/** Says why the screen is empty, while it is. The menu covers it. */
 function viewStatus(): void {
   const text = state === 'menu' || recovery.gaveUp ? '' : recovery.active ? 'Restoring the picture…' : renderer.busy ? 'Preparing the arena…' : '';
   if (statusLine.hidden === !text) return;

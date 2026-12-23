@@ -56,14 +56,14 @@ async function survived(phone, label) {
 await runChecks({
   dist: 'dist-tether',
   size: UPRIGHT,
-  async open({ page, base, backend }) {
+  async open({ page, base, backend, turn }) {
+    await turn(UPRIGHT.width, UPRIGHT.height);
     await page.goto(`${base}index.html?seed=1&tier=phone&backend=${backend}`);
     await page.waitForFunction(() => window.__tether);
   },
   checks: {
     async portrait(phone) {
       const { page } = phone;
-      await phone.turn(UPRIGHT.width, UPRIGHT.height);
       await play(phone);
       const s = await state(page);
       assert(Math.abs(s.buffer - s.window) < 0.02 && Math.abs(s.aspect - s.window) < 0.01, `sized for the screen: ${JSON.stringify(s)}`);
@@ -116,7 +116,7 @@ await runChecks({
       await play(phone);
       await phone.visible(false);
       const { tick } = await state(page);
-      await page.waitForFunction(() => window.__phone.contexts.every((c) => c.state !== 'running'));
+      await page.waitForFunction(() => window.__phone.contexts.every((c) => c.state !== 'running'), null, { polling: 100 });
       await page.waitForTimeout(500);
       await phone.visible(true);
       await page.waitForFunction(() => window.__phone.contexts.length && window.__phone.contexts.every((c) => c.state === 'running'));
@@ -165,10 +165,12 @@ await runChecks({
       });
       await phone.visible(false);
       await lose(page);
-      await page.waitForFunction(() => window.__tether.recovery.active);
+      // (By the clock: a hidden page gets no frames to look on.)
+      await page.waitForFunction(() => window.__tether.recovery.active, null, { polling: 100 });
       await page.waitForTimeout(2000);
       assert(await page.evaluate(() => window.__old === window.__tether.renderer), 'nothing is rebuilt in the background');
       await phone.visible(true);
+      await phone.shot('tether-restoring');
       await survived(phone, 'tether-recovered-hidden');
     },
   },

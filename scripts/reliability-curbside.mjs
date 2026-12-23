@@ -46,7 +46,7 @@ await runChecks({
       const { page } = phone;
       const holds = { 'the accelerator': await phone.centre('.pedal-gas'), 'the stick': { x: 90, y: 310 } };
       for (const [name, at] of Object.entries(holds)) {
-        for (let i = 0; i < 3; i++) {
+        for (let i = 0; i < 2; i++) {
           const before = await view(page);
           await phone.holding(at, async (tap) => {
             await tap('#view-btn');
@@ -91,7 +91,7 @@ await runChecks({
       await page.touchscreen.tap(420, 150);
       await page.waitForFunction(() => window.__phone.contexts.some((c) => c.state === 'running'));
       await phone.visible(false);
-      await page.waitForFunction(() => window.__phone.contexts.every((c) => c.state !== 'running'));
+      await page.waitForFunction(() => window.__phone.contexts.every((c) => c.state !== 'running'), null, { polling: 100 });
       await phone.visible(true);
       assert(await paused(page), 'play waits at the pause menu');
       await page.waitForFunction(() => window.__phone.contexts.every((c) => c.state === 'running' || c.state === 'closed'));

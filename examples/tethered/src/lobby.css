@@ -773,6 +773,11 @@ body:is([data-screen='paused'], .round-end) #relay {
   font-size: 15px;
   letter-spacing: 0.04em;
 }
+/* Between the score and the pause panel. */
+body[data-screen='paused'] #view-status {
+  inset: calc(max(6px, env(safe-area-inset-top, 0px)) + 46px) 0 auto;
+  padding: 8px 16px;
+}
 #view-status i {
   width: 16px;
   height: 16px;
