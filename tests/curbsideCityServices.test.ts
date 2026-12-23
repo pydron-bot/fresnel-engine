@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { ParticleSystem } from '../src/index';
@@ -7,6 +7,9 @@ import { RoadGraph, SidewalkCrowdSim, TrafficSystem } from '../src/kits/urban';
 import { LivingCityDirector, type ActiveCityScene, type CityLifeStepDeps } from '../examples/curbside-city/livingCity';
 import { CURBSIDE_CROWD_PROFILE } from '../examples/curbside-city/crowdProfile';
 import { CURBSIDE_CITY_TRAFFIC, TOWN_SERVICES } from '../examples/curbside-city/trafficProfile';
+
+// Let the test runner hear from us between tests: a minute without a word and it gives this file up.
+afterEach(() => new Promise<void>((done) => setTimeout(done, 0)));
 
 const DT = 1 / 30;
 type Kind = ActiveCityScene['kind'];
@@ -130,7 +133,10 @@ describe('the town’s services', () => {
     t.run(150, () => t.director.activeScenes.length === 0);
     expect(t.director.activeScenes.map((s) => s.kind)).toEqual([]);
     expect(t.traffic.agents.filter((a) => a.sceneLocked).length).toBe(0);
-    expect(t.crowd.pedestrians.filter((p) => p.sceneLocked).length).toBe(0);
+    // People stopped for a chat, or crossing, are nobody's leftovers.
+    const { chats, jaywalkers } = t.director.footLife;
+    const about = new Set([...chats.flatMap((c) => [c.a.id, c.b.id]), ...jaywalkers.map((j) => j.p.id)]);
+    expect(t.crowd.pedestrians.filter((p) => p.sceneLocked && !about.has(p.id)).length).toBe(0);
   }, 60000);
 
   it('has no buskers, buses or bin lorries in a mountain valley', () => {

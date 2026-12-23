@@ -295,6 +295,10 @@ export interface TrafficAgent {
   call: TrafficCall | null;
   /** Borrowed by a scripted game scene (e.g. a medic call-out or street race) so upkeep will not recycle it. */
   sceneLocked: boolean;
+  /** Road closed in front of it while it stands there, m (road works): whoever goes round goes round that too. */
+  siteAhead?: number;
+  /** Stood on the verge, clear of the lane: whoever drives past need not wait for it. */
+  offRoad?: boolean;
   braking: boolean;
   inTurn: boolean;
   turnU: number;
@@ -362,8 +366,8 @@ export interface TrafficPhysicsTables {
   collideExtra?: (agent: TrafficAgent, from: { readonly x: number; readonly z: number }) => void;
   /** The ground under a woken car (`stepVehicle`'s `ground`: loose ground, snow), or undefined for tarmac. */
   groundFor?: (agent: TrafficAgent) => { readonly grip: number; readonly top: number } | undefined;
-  /** A woken car hit a wall or another car at `impact` m/s (a game throws a bike's rider off: `tipOver`). */
-  onCrash?: (agent: TrafficAgent, impact: number) => void;
+  /** A woken car hit a wall or another car (`other`) at `impact` m/s (a game throws a bike's rider off: `tipOver`). */
+  onCrash?: (agent: TrafficAgent, impact: number, other?: TrafficAgent) => void;
   /** Archetypes rolled clean (fleets; `carWear`'s `keptClean`), default `KEPT_CLEAN`. */
   keptClean?: readonly string[];
 }
@@ -385,6 +389,8 @@ const SPAWN_JUNCTION_GAP = 13;
 const HAIRPIN = -0.77;
 /** Stood in a junction this long, s, a car is put elsewhere if nobody can see it, else backs out of it. */
 const BOX_GIVE_UP = 9;
+/** Stood this far from the middle of the road, a car is off it, m. */
+export const OFF_ROAD = 4.6;
 /** Is `b` stood in the road for good, as far as whoever is behind it can tell? */
 function standsInRoad(b: TrafficAgent): boolean {
   return b.speed < 0.3 && !b.parked && (b.wrecked || !b.occupied || b.hazards || b.sceneLocked || b.recoverGaveUp || b.call?.onScene === true);
@@ -676,7 +682,7 @@ export class TrafficSystem {
   private readonly beforeWalls: ((agent: TrafficAgent) => void) | null;
   private readonly collideExtra: ((agent: TrafficAgent, from: { readonly x: number; readonly z: number }) => void) | null;
   private readonly groundFor: ((agent: TrafficAgent) => { readonly grip: number; readonly top: number } | undefined) | null;
-  private readonly onCrash: ((agent: TrafficAgent, impact: number) => void) | null;
+  private readonly onCrash: ((agent: TrafficAgent, impact: number, other?: TrafficAgent) => void) | null;
   private readonly keptClean: readonly string[];
   /** Cars' looks rolled so far (the original's `wearRolls`: a hashed counter, the same cars each run). */
   private wearRolls = 0;
@@ -1328,11 +1334,25 @@ export class TrafficSystem {
         car = a;
       }
     }
-    if (!car) return null;
-    const was = car.emergency;
-    car.emergency = o.emergency === true;
     const minT = Math.min(0.5, 11 / edge.length);
     const stop = THREE.MathUtils.clamp(stopT, minT, Math.max(0.5, 1 - 11 / edge.length));
+    const offset = THREE.MathUtils.clamp(side > 0.5 ? side - 2.75 : side + 2.75, -0.6, 3.4);
+    const pass = short < 0 ? { t: lane.t, offset } : null;
+    if (!car) {
+      // The only one is about already: from where it is, if it is on the right side of the road for it.
+      for (const a of this.agents) {
+        if (a.archetype !== archetype || a.parked || a.home || a.away || a.sceneLocked || a.call || a.wrecked || a.damage.burning || a.loose || a.inTurn || this.heldJunction[a.id] >= 0) continue;
+        const route = this.graph.roadsBetween(a.edge, edge);
+        if (!route || (a.edge === edge && a.t > stop - 0.1) || route.reduce((m, e) => m + e.length, 0) > 3.5 * (o.maxR ?? 130)) continue;
+        a.nextEdge = null;
+        a.emergency = o.emergency === true;
+        a.call = { route, stopT: stop, x, z, onScene: false, age: 0, held: 0, pass, squeeze: 0, follow: null };
+        return a;
+      }
+      return null;
+    }
+    const was = car.emergency;
+    car.emergency = o.emergency === true;
     const maxR = o.maxR ?? 130;
     const { edges } = this.graph;
     let best: { from: RoadEdge; t: number; route: RoadEdge[] } | null = null;
@@ -1358,8 +1378,7 @@ export class TrafficSystem {
     if (best) {
       this.placeOnLane(car, best.from, best.t);
       car.away = false;
-      const offset = THREE.MathUtils.clamp(side > 0.5 ? side - 2.75 : side + 2.75, -0.6, 3.4);
-      car.call = { route: best.route, stopT: stop, x, z, onScene: false, age: 0, held: 0, pass: short < 0 ? { t: lane.t, offset } : null, squeeze: 0, follow: null };
+      car.call = { route: best.route, stopT: stop, x, z, onScene: false, age: 0, held: 0, pass, squeeze: 0, follow: null };
       return car;
     }
     car.emergency = was;
@@ -1413,6 +1432,7 @@ export class TrafficSystem {
    */
   standOnLane(a: TrafficAgent, edge: RoadEdge, t: number, offset = 2.6): void {
     this.placeOnLane(a, edge, t);
+    a.offRoad = offset > OFF_ROAD;
     const p = this.graph.lanePosition(edge, t, offset);
     a.x = p.x;
     a.z = p.z;
@@ -1498,7 +1518,7 @@ export class TrafficSystem {
     const b = this.agents[w];
     this.roundWait[i] += dt;
     const along = (b.x - a.x) * a.edge.dx + (b.z - a.z) * a.edge.dz;
-    if (b.away || !standsInRoad(b) || this.roundWait[i] > ROUND_GIVE_UP || along > 16 + reachOf(b) || along < -reachOf(a) - reachOf(b) - 0.5) {
+    if (b.away || !standsInRoad(b) || this.roundWait[i] > ROUND_GIVE_UP || along > 16 + reachOf(b) || along < -reachOf(a) - reachOf(b) - (b.siteAhead ?? 0) - 0.5) {
       this.roundWhat[i] = -1;
       this.roundWait[i] = 0;
       return null;
@@ -2062,12 +2082,19 @@ export class TrafficSystem {
       let oncomingAlong = Infinity;
       let slowLeader: TrafficAgent | null = null;
       let slowLeaderFwd = Infinity;
+      let vergeTaken = false;
       let yieldingToCross = false;
       let sameLaneAhead = 0;
       const committed = a.inTurn || this.heldJunction[i] >= 0;
       for (let j = 0; j < this.agents.length; j++) {
         if (i === j) continue;
         const b = this.agents[j];
+        if (b.offRoad) {
+          // Stood on the verge: driven past, but not pulled over into.
+          const f = (b.x - a.x) * hdx + (b.z - a.z) * hdz;
+          if (f > -12 && f < 26 && Math.abs((b.x - a.x) * hdz - (b.z - a.z) * hdx) < 7) vergeTaken = true;
+          continue;
+        }
         if (b.parked) continue;
         // Going round what it was sent to: that isn't a queue (the body check still keeps it off).
         if (b.id === goingRound && beside !== null) continue;
@@ -2263,7 +2290,7 @@ export class TrafficSystem {
         if (held && this.roundWait[i] > ROUND_AFTER && oncomingAlong > ROUND_CLEAR && !yieldingToCross) {
           const along = (standing!.x - a.x) * ex + (standing!.z - a.z) * ez;
           // Road enough to get past it and back in before the junction.
-          if (distToEnd > along + (standing!.sim.body ?? CAR_BODY).reach + reachOf(a) + 9) {
+          if (distToEnd > along + (standing!.sim.body ?? CAR_BODY).reach + (standing!.siteAhead ?? 0) + reachOf(a) + 9) {
             this.roundWhat[i] = standing!.id;
             this.roundWait[i] = 0;
           }
@@ -2345,7 +2372,7 @@ export class TrafficSystem {
         ? OPPOSING_LANE_OFFSET
         : abortHold
           ? 0.35
-          : yieldingToSiren
+          : yieldingToSiren && !vergeTaken
           ? Math.min(a.edge.roadWidth * 0.5 - 1.15, 4.1)
           : 2.6;
       const prevOffset = a.laneOffset;
@@ -2579,8 +2606,8 @@ export class TrafficSystem {
           this.damageAgent(a, crashDamage(impact, c.closingA, c.closingB, ma, mb), impact, false);
           this.damageAgent(b, crashDamage(impact, c.closingB, c.closingA, mb, ma), impact, false);
           if (this.onCrash) {
-            this.onCrash(a, impact);
-            this.onCrash(b, impact);
+            this.onCrash(a, impact, b);
+            this.onCrash(b, impact, a);
           }
         }
       }
@@ -3183,6 +3210,8 @@ export class TrafficSystem {
 
   /** Put `a` on `edge` at `t`, whole and driving. */
   private placeOnLane(a: TrafficAgent, edge: RoadEdge, t: number): void {
+    a.offRoad = false;
+    a.siteAhead = 0;
     const pos = this.graph.lanePosition(edge, t, 2.6);
     this.resetAgentClaims(a);
     a.edge = edge;

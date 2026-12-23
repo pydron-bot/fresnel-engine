@@ -989,6 +989,22 @@ export class WildlifeHerdSystem {
     return moving && a.stride < 0.5 && p.stride ? p.stride : base;
   }
 
+  /** A shot at (`sx`, `sz`): whatever is within `range` m bolts away from it, and birds go up. */
+  scareFromGunshot(sx: number, sz: number, range = 75): void {
+    if (!this.enabled) return;
+    for (const a of this.animals) {
+      const dx = a.x - sx;
+      const dz = a.z - sz;
+      const d = Math.hypot(dx, dz);
+      if (d > range || a.mode === 'down' || a.mode === 'fly') continue;
+      const flier = this.speciesOf(a).flier;
+      a.mode = flier ? 'fly' : 'flee';
+      a.timer = 4.2;
+      a.awayX = d > 0.1 ? dx / d : 1;
+      a.awayZ = d > 0.1 ? dz / d : 0;
+    }
+  }
+
   update(
     dt: number,
     hour: number,

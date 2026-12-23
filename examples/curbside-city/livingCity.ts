@@ -34,6 +34,10 @@ import {
 } from '../../src/kits/stylized/index';
 import { CrestOcean, type OceanUniforms } from '../../src/webgpu/water/ocean';
 import { CityServices, walkTo } from './cityServices';
+import { FootLife, runOff } from './footLife';
+import { ROOM_TO_PASS, VERGE } from './laneTrack';
+import { PlaceLife, type LifePlace } from './placeLife';
+import { StreetRows, type StreetRow } from './streetRows';
 import { SHARK_GLB, SHARK_NODE, SHARK_WATERS } from './wildlifeProfile';
 
 export type CurbsideMapId = 'city' | 'lowkey' | 'northridge' | 'testlake' | 'sterling';
@@ -170,19 +174,41 @@ export type CitySceneKind =
   | 'bus_stop'
   | 'bin_day'
   | 'breakdown'
+  | 'crash'
+  | 'road_rage'
+  | 'street_fight'
+  | 'foot_patrol'
+  | 'shoplifter'
+  | 'pickpocket'
+  | 'road_works'
+  | 'delivery'
+  | 'plough'
+  | 'hunters'
   | 'street_race';
 
 /** How often each street scene may come round, s, and whether a mountain valley (Northridge) has it at all. */
-const AMBIENT: ReadonlyArray<{ kind: CitySceneKind; every: number; weight: number; mountain: boolean; when?: (hour: number) => boolean }> = [
+const AMBIENT: ReadonlyArray<{ kind: CitySceneKind; every: number; weight: number; mountain: boolean; only?: CurbsideMapId; snow?: boolean; when?: (hour: number) => boolean }> = [
   { kind: 'mugging', every: 95, weight: 1, mountain: false },
   { kind: 'chase', every: 110, weight: 1, mountain: true },
   { kind: 'breakdown', every: 80, weight: 1, mountain: true },
+  { kind: 'crash', every: 100, weight: 1.2, mountain: true },
+  { kind: 'road_rage', every: 140, weight: 1.2, mountain: true },
+  { kind: 'street_fight', every: 130, weight: 1, mountain: true },
+  { kind: 'foot_patrol', every: 150, weight: 1, mountain: false },
+  { kind: 'shoplifter', every: 170, weight: 0.8, mountain: false, when: (h) => h > 9 && h < 21 },
+  { kind: 'pickpocket', every: 240, weight: 0.7, mountain: false },
+  { kind: 'road_works', every: 200, weight: 0.9, mountain: true, when: (h) => h > 7 && h < 18 },
+  { kind: 'delivery', every: 90, weight: 1, mountain: true, when: (h) => h > 7 && h < 21 },
+  { kind: 'plough', every: 45, weight: 3, mountain: true, only: 'northridge', snow: true },
+  { kind: 'hunters', every: 200, weight: 1.2, mountain: true, only: 'northridge', when: (h) => h > 6.5 && h < 17.5 },
   { kind: 'busker', every: 75, weight: 0.9, mountain: false, when: (h) => h > 8 && h < 23 },
   { kind: 'ice_cream', every: 100, weight: 0.6, mountain: false, when: (h) => h > 10 && h < 21.5 },
   { kind: 'bus_stop', every: 60, weight: 0.8, mountain: false },
   { kind: 'bin_day', every: 120, weight: 0.5, mountain: false, when: (h) => h > 5 && h < 14 },
   { kind: 'street_race', every: 150, weight: 1, mountain: true, when: (h) => h >= 20 || h < 5 },
 ];
+/** These go on in the background: they don't keep anything else from happening. */
+const BACKGROUND: ReadonlySet<CitySceneKind> = new Set(['foot_patrol', 'pickpocket', 'plough', 'hunters', 'road_works']);
 /** A chased driver gives up after this long, s: pulls over, and is arrested. */
 const CHASE_SECONDS = 17;
 /** Of the crowd's walking pace: a jogger, and somebody reading their phone. */
@@ -204,6 +230,9 @@ export interface ActiveCityScene {
   pedIds: number[];
   targetWreckId?: number;
   targetPatientId?: number;
+  /** A door, for a delivery. */
+  targetX?: number;
+  targetZ?: number;
   /** Where the job has got to, and seconds at it (`cityServices.ts`). */
   stage?: number;
   clock?: number;
@@ -212,6 +241,8 @@ export interface ActiveCityScene {
   attended?: boolean;
   /** When the player last hit the car being chased, as the chase began. */
   hitBefore?: number;
+  /** Two people having it out, or their cars on the way to it (`streetRows.ts`). */
+  row?: StreetRow;
 }
 
 interface TossedCoin {
@@ -256,7 +287,31 @@ export interface CityLifeStepDeps {
   wanted?: number;
   /** A valley of country roads, not a town. */
   mountain?: boolean;
+  mapId?: CurbsideMapId;
+  /** Places on this map for people to be at (`placesOf`). */
+  places?: readonly LifePlace[];
+  /** How far inland (x, z) is, m (below 0: in the water). */
+  shore?: (x: number, z: number) => number;
+  /** Is (x, z) among trees? */
+  woods?: (x: number, z: number) => boolean;
+  /** Can the player see (x, z), as far as the camera's direction goes? */
+  inView?: (x: number, z: number) => boolean;
+  /** Snow falling or lying, 0..1; and raining hard enough to clear a beach. */
+  snow?: number;
+  wet?: boolean;
+  /** A hunter's shot, a long way off. */
+  onFarShot?: (x: number, z: number) => void;
   restorePedLook: (ped: SidewalkPed) => void;
+  /** Someone in a scene says something about it. */
+  say?: (ped: SidewalkPed, cue: 'crashed' | 'roadRage' | 'row' | 'pickpocketed') => void;
+  /** Two cars of a scene run into each other; a driver leans on the horn; somebody lands a punch. */
+  onBump?: (a: TrafficAgent, b: TrafficAgent, impact: number) => void;
+  onHorn?: (a: TrafficAgent) => void;
+  onPunch?: (ped: SidewalkPed) => void;
+  /** Police on foot can see the player, who is wanted. */
+  onSpotted?: () => void;
+  /** A hand in the player's pocket: what it came out with, $. */
+  lift?: () => number;
   onPlayChime?: (note: number) => void;
   onSharkBite?: (x: number, z: number) => void;
   /** The player while swimming and alive, else null (1:1 original `main.ts`: only a swimmer draws the shark). */
@@ -272,6 +327,10 @@ export class LivingCityDirector {
   private readonly lastOf = new Map<CitySceneKind, number>();
   /** Ambulances, fire engines, tow trucks and patrol cars, and what they are out on. */
   readonly services = new CityServices(this.activeScenes, (crowd, x, z) => this.borrowFarPed(crowd, x, z), () => this.rand());
+  /** Crashes, road rage and scuffles; and what goes on along the pavement. */
+  readonly rows = new StreetRows(this.activeScenes, this.services, () => this.rand());
+  readonly footLife = new FootLife(this.activeScenes, (crowd, x, z) => this.borrowFarPed(crowd, x, z), () => this.rand());
+  readonly placeLife: PlaceLife;
   private photoCooldown = 6;
   private rng = 0xc1711fe5;
 
@@ -293,6 +352,8 @@ export class LivingCityDirector {
   private boatMeshes: { mesh: THREE.Object3D; cx: number; cz: number; r: number; speed: number; phase: number }[] = [];
 
   constructor(private readonly scene: THREE.Scene) {
+    this.placeLife = new PlaceLife(scene, this.activeScenes, this.services, (crowd, x, z) => this.borrowFarPed(crowd, x, z),
+      (traffic, x, z, archetype) => this.borrowFarCar(traffic, x, z, archetype, true), () => this.rand());
     this.suspectRing = new THREE.Mesh(
       new THREE.RingGeometry(0.55, 0.78, 24).rotateX(-Math.PI * 0.5),
       new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false }),
@@ -436,6 +497,8 @@ export class LivingCityDirector {
       a.hazards = false;
       a.emergency = false;
       a.braking = false;
+      a.siteAhead = 0;
+      if (a.occupied) a.offRoad = false;
       if (sc.kind === 'chase' || sc.kind === 'street_race') a.maxSpeed = a.edge.speedLimit * 0.85;
     }
     const wreck = sc.targetWreckId !== undefined ? traffic.agents[sc.targetWreckId] : undefined;
@@ -484,18 +547,25 @@ export class LivingCityDirector {
 
     // 1. The town's services, for whatever has happened (each has its own slot).
     this.services.scan(deps);
+    this.rows.scan(deps);
+    this.footLife.stepPassersBy(deps);
+    this.placeLife.props.begin();
+    this.placeLife.stepPlaces(deps);
 
     // 2. Street life: each kind on a clock of its own, up to two at once.
     this.nextAmbientTimer -= dt;
     if (this.nextAmbientTimer <= 0 && deps.graph.edges.length > 0) {
-      const on = this.activeScenes.filter((s) => AMBIENT.some((k) => k.kind === s.kind));
+      const on = this.activeScenes.filter((s) => !BACKGROUND.has(s.kind) && AMBIENT.some((k) => k.kind === s.kind));
       const due = on.length >= 2 ? [] : AMBIENT.filter((k) =>
-        (k.mountain || !deps.mountain) && (k.when?.(hour) ?? true) && !on.some((s) => s.kind === k.kind) &&
+        (k.mountain || !deps.mountain) && (!k.only || k.only === deps.mapId) && (!k.snow || (deps.snow ?? 0) > 0.15) && (k.when?.(hour) ?? true) && !this.activeScenes.some((s) => s.kind === k.kind) &&
         !(k.kind === 'chase' && ((deps.wanted ?? 0) > 0 || this.services.has('patrol'))) &&
         simTime - (this.lastOf.get(k.kind) ?? -Infinity) > k.every);
-      let pick = this.rand() * due.reduce((w, k) => w + k.weight, 0);
-      const next = due.find((k) => (pick -= k.weight) <= 0);
-      started = next ? this.startAmbient(next.kind, deps) ?? undefined : undefined;
+      // One of them, by weight; if there is nobody about for it just now, another.
+      while (!started && due.length > 0) {
+        let pick = this.rand() * due.reduce((w, k) => w + k.weight, 0);
+        const next = Math.max(0, due.findIndex((k) => (pick -= k.weight) <= 0));
+        started = this.startAmbient(due.splice(next, 1)[0].kind, deps) ?? undefined;
+      }
       if (started) this.lastOf.set(started.kind, simTime);
       this.nextAmbientTimer = started ? 14 + this.rand() * 12 : 4;
     }
@@ -514,6 +584,27 @@ export class LivingCityDirector {
 
       if (sc.kind === 'medics' || sc.kind === 'fire_call' || sc.kind === 'tow' || sc.kind === 'patrol') {
         this.services.step(sc, deps);
+      } else if (sc.row) {
+        this.rows.step(sc, deps);
+      } else if (sc.kind === 'road_works') {
+        this.placeLife.stepWorks(sc, deps);
+      } else if (sc.kind === 'delivery') {
+        this.placeLife.stepDelivery(sc, deps);
+      } else if (sc.kind === 'plough') {
+        this.placeLife.stepPlough(sc, deps);
+      } else if (sc.kind === 'hunters') {
+        this.placeLife.stepHunters(sc, deps);
+      } else if (sc.kind === 'foot_patrol') {
+        this.footLife.stepBeat(sc, deps);
+      } else if (sc.kind === 'shoplifter') {
+        this.footLife.stepShoplifter(sc, deps);
+        const thief = crowd.pedestrians[sc.pedIds[0]];
+        if (thief?.suspect) this.markSuspect(thief, deps);
+      } else if (sc.kind === 'pickpocket') {
+        const back = this.footLife.stepPickpocket(sc, deps);
+        if (back > 0) resolved = { title: 'YOUR MONEY BACK', reward: back };
+        const thief = crowd.pedestrians[sc.pedIds[0]];
+        if (thief?.suspect) this.markSuspect(thief, deps);
       } else if (sc.kind === 'mugging') {
         const mugger = crowd.pedestrians[sc.pedIds[0]];
         const victim = crowd.pedestrians[sc.pedIds[1]];
@@ -539,17 +630,11 @@ export class LivingCityDirector {
         if (mugger.mode !== 'fight' && mugger.mode !== 'shoot') {
           // Away along the pavement, round a corner when something is in the way, and out of breath after a while.
           sc.clock = (sc.clock ?? 0) + dt;
-          const pace = sc.clock < 8 ? 4.6 : sc.clock < 16 ? 3.2 : 2;
-          const way = mugger.yaw;
-          walkTo(mugger, mugger.x + Math.sin(way) * 4, mugger.z + Math.cos(way) * 4, pace, deps);
-          mugger.yaw = way;
-          if (mugger.speed < pace * 0.35) mugger.yaw = way + (this.rand() < 0.5 ? 1 : -1) * (0.9 + this.rand() * 0.8);
+          runOff(mugger, sc.clock, deps, () => this.rand());
         }
         sc.x = mugger.x;
         sc.z = mugger.z;
-        this.suspectRing.visible = true;
-        this.suspectRing.position.set(mugger.x, surfaceY(mugger.x, mugger.z) + 0.08, mugger.z);
-        this.suspectRing.scale.setScalar(0.95 + Math.sin(simTime * 12) * 0.14);
+        this.markSuspect(mugger, deps);
       } else if (sc.kind === 'chase') {
         const suspect = traffic.agents[sc.carIds[0]];
         const cop = traffic.agents[sc.carIds[1]];
@@ -688,7 +773,9 @@ export class LivingCityDirector {
       }
     }
 
-    this.activeIncident = this.activeScenes.find((s) => s.kind === 'chase' || s.kind === 'mugging' || s.kind === 'street_race') ?? this.activeScenes[0] ?? null;
+    this.placeLife.props.end();
+
+    this.activeIncident = this.activeScenes.find((s) => s.kind === 'chase' || s.kind === 'mugging' || s.kind === 'shoplifter' || s.kind === 'street_race') ?? this.activeScenes.find((s) => !BACKGROUND.has(s.kind)) ?? null;
 
     // 4. Step Recoverable Dropped Mugger Bag (`Have-a-Go Hero!`)
     if (this.droppedBag.active) {
@@ -775,10 +862,27 @@ export class LivingCityDirector {
     return { started, resolved, photographerFlashed };
   }
 
+  /** The red ring round whoever is running. */
+  private markSuspect(p: SidewalkPed, deps: CityLifeStepDeps): void {
+    this.suspectRing.visible = true;
+    this.suspectRing.position.set(p.x, deps.surfaceY(p.x, p.z) + 0.08, p.z);
+    this.suspectRing.scale.setScalar(0.95 + Math.sin(deps.simTime * 12) * 0.14);
+  }
+
   private startAmbient(kind: CitySceneKind, deps: CityLifeStepDeps): ActiveCityScene | null {
     switch (kind) {
       case 'mugging': return this.startMuggingScene(deps);
       case 'chase': return this.startNpcPoliceChaseScene(deps);
+      case 'road_works': return this.placeLife.startWorks(deps);
+      case 'delivery': return this.placeLife.startDelivery(deps);
+      case 'plough': return this.placeLife.startPlough(deps);
+      case 'hunters': return this.placeLife.startHunters(deps);
+      case 'crash': return this.rows.startCrash(deps);
+      case 'road_rage': return this.rows.startRage(deps);
+      case 'street_fight': return this.rows.startFight(deps);
+      case 'foot_patrol': return this.footLife.startBeat(deps);
+      case 'shoplifter': return this.footLife.startShoplifter(deps);
+      case 'pickpocket': return this.footLife.startPickpocket(deps);
       case 'busker': return this.startBuskerScene(deps);
       case 'breakdown': return this.startBreakdownScene(deps);
       case 'street_race': return this.startStreetRaceScene(deps);
@@ -924,7 +1028,7 @@ export class LivingCityDirector {
       if (p2) p2.sceneLocked = false;
       return null;
     }
-    deps.traffic.standOnLane(veh, spot.edge, 0.5, 4);
+    deps.traffic.standOnLane(veh, spot.edge, 0.5, spot.edge.length < ROOM_TO_PASS ? VERGE : 4);
     veh.hazards = true;
     p1.x = veh.x - Math.cos(veh.yaw) * 2.8;
     p1.z = veh.z + Math.sin(veh.yaw) * 2.8;
@@ -960,8 +1064,12 @@ export class LivingCityDirector {
       if (d2) d2.sceneLocked = false;
       return null;
     }
-    deps.traffic.standOnLane(c1, spot.edge, 0.5);
-    deps.traffic.standOnLane(c2, spot.edge, 0.5 - 4.9 / spot.edge.length);
+    // On a bend nobody could get round them: off the road there.
+    const off = spot.edge.length < ROOM_TO_PASS ? VERGE : 2.6;
+    deps.traffic.standOnLane(c1, spot.edge, 0.5, off);
+    deps.traffic.standOnLane(c2, spot.edge, 0.5 - 4.9 / spot.edge.length, off);
+    spot.x = c1.x;
+    spot.z = c1.z;
     c1.hazards = c2.hazards = true;
     d1.x = spot.x - Math.cos(spot.yaw) * 1.9 - Math.sin(spot.yaw) * 1.4;
     d1.z = spot.z + Math.sin(spot.yaw) * 1.9 - Math.cos(spot.yaw) * 1.4;
@@ -970,7 +1078,7 @@ export class LivingCityDirector {
     const sc: ActiveCityScene = {
       id: `fender-${Math.floor(deps.simTime * 10)}`,
       kind: 'breakdown',
-      title: 'FENDER-BENDER ARGUMENT',
+      title: 'BREAKDOWN — SOMEBODY HAS STOPPED TO HELP',
       x: spot.x,
       z: spot.z,
       timer: 32,

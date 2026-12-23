@@ -120,7 +120,8 @@ import {
 } from './curbsidePhysics';
 import { CURBSIDE_CROWD_PROFILE, classifyDistrictName } from './crowdProfile';
 import { CurbsidePedAiRuntime } from './pedestrianAiRuntime';
-import { CURBSIDE_CITY_TRAFFIC, TOWN_SERVICES, CURBSIDE_COUNTRY_TRAFFIC, CURBSIDE_PORT_TRAFFIC } from './trafficProfile';
+import { placesOf } from './placeLife';
+import { CURBSIDE_CITY_TRAFFIC, TOWN_SERVICES, VALLEY_SERVICES, CURBSIDE_COUNTRY_TRAFFIC, CURBSIDE_PORT_TRAFFIC } from './trafficProfile';
 import { NORTHRIDGE_SPECIES, WILDLIFE_GLB } from './wildlifeProfile';
 import { CURBSIDE_MAP_STYLE } from './mapStyle';
 import { CURBSIDE_CHARACTER_BODIES, curbsideCharacterLod, pickCrowdBody, randomCrowdOutfit } from './characterProfile';
@@ -934,6 +935,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   let driftSeconds = 0;
   const sideJobs = new SideJobsEngine();
   const livingCity = new LivingCityDirector(scene);
+  pipeline.registerPrewarm(livingCity.placeLife.props.boxes, livingCity.placeLife.props.cones);
   livingCity.setupMapBiome(currentMapMeta, curbsideAssetBase);
   const citizenRoster = new CitizenRoster(
     cityData.seed || 1337,
@@ -1274,7 +1276,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     parkedCount: LOAD_SIZES.full.parked,
     // The islands' few roads can't take a city's worth of cars.
     metresPerCar: currentMapId === 'city' ? 0 : 50,
-    always: TOWN_SERVICES,
+    always: currentMapId === 'northridge' ? VALLEY_SERVICES : TOWN_SERVICES,
     parkingSpots: mapParkingSpots,
     // v6.6.2: no kerbside spot over the map's props (a parked car's box, 2.6 × 1.05 m half-sizes, plus 0.45 m).
     parkingBlocked: (x, z, heading) => kerbsideBlocked(x, z, heading),
@@ -1308,7 +1310,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       },
       // v6.2.0: woken cars on the loose ground too, and a hard crash throws a bike's rider off.
       groundFor: (a) => groundUnder(a.sim, a.archetype),
-      onCrash: (a, impact) => {
+      onCrash: (a, impact, other) => {
+        if (other) livingCity?.rows.collided(a, other, impact);
         // v6.4.0: the body jolts (1:1 original `crash` event's `DrivingFx.crash`, at the car: no contact point here).
         if (impact > CRASH_EVENT_MIN) {
           carFx.crash(a.sim.x, a.sim.z, impact);
@@ -1875,6 +1878,24 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     }
     return true;
   }
+
+  // Where the town's people can be (`placeLife.ts`): this map's places, its waterside and woods, and out of the camera.
+  const lifePlaces = placesOf(cityData as unknown as Parameters<typeof placesOf>[0], currentMapId);
+  const lifeShore = (x: number, z: number) => visualParity.shoreAt?.(x, z) ?? 99;
+  const lifeWoods = (x: number, z: number) => {
+    let trees = 0;
+    for (const f of visualParity.forestSolids) if (f.shape === 'circle' && Math.abs(f.x - x) < 11 && Math.abs(f.z - z) < 11 && ++trees >= 3) return true;
+    return false;
+  };
+  const lifeLook = new THREE.Vector3();
+  const lifeInView = (x: number, z: number) => {
+    camera.getWorldDirection(lifeLook);
+    const dx = x - camera.position.x, dz = z - camera.position.z;
+    const d = Math.hypot(dx, dz), flat = Math.hypot(lifeLook.x, lifeLook.z);
+    // Looking down on the street, what is near is in the picture, whichever way it lies.
+    if (flat < 0.5) return Math.hypot(x - camera.position.x, z - camera.position.z) < 48;
+    return dx * lifeLook.x + dz * lifeLook.z > d * flat * 0.45;
+  };
 
   const sceneCarWas = { x: 0, z: 0, heading: 0, vx: 0, vz: 0, yawRate: 0, spin: 0, slide: 0 };
   /**
@@ -6642,7 +6663,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             showToast('😡 ROAD RAGE — Angry driver chasing you!');
           }
         } else if (tev.kind === 'bailOut') {
-          ejectTrafficDriver(tev.agent, false, false);
+          // They want a word with the player (`streetRows.ts`), or, with police about already, they run.
+          if (!livingCity.rows.adopt(tev.agent, wantedDirector.stars)) ejectTrafficDriver(tev.agent, false, false);
         } else if (tev.kind === 'fireBail') {
           // v6.3.0: out of a burning car (1:1 original `ejectDriver`), running from it.
           ejectTrafficDriver(tev.agent, false, false);
@@ -7918,7 +7940,38 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         collide: (x, z) => collision.resolveCircle(x, z, 0.3),
         wanted: wantedDirector.stars,
         mountain: currentMapId === 'northridge',
+        mapId: currentMapId,
+        places: lifePlaces,
+        shore: lifeShore,
+        woods: lifeWoods,
+        inView: lifeInView,
+        snow: Math.max(weather.snowIntensity, weather.snowCover),
+        wet: weather.rainIntensity > 0.3,
+        onFarShot: (x, z) => {
+          audio.playWeaponSfx('shotgun', x, z);
+          wildlife.scareFromGunshot(x, z);
+        },
         restorePedLook: refreshPedModelAppearance,
+        say: (p, cue) => { if (p.citizenId >= 0) barkSystem.say(p.id, p.citizenId, cue, sky.hour, nextCrowdRand, true); },
+        onBump: (a, b, impact) => {
+          carFx.crash((a.x + b.x) / 2, (a.z + b.z) / 2, impact);
+          audio.playImpact(Math.min(1, impact / 14), b.x, b.z);
+          pedAi?.emit('crash', a.x, a.z, { isPlayerSource: false });
+        },
+        onHorn: (a) => audio.playWeaponSfx('carHorn', a.x, a.z),
+        onPunch: (p) => audio.playWeaponSfx('punch', p.x, p.z),
+        onSpotted: () => {
+          policeForce.radioTarget.x = pPos.x;
+          policeForce.radioTarget.z = pPos.z;
+          wantedDirector.updateSearchCircle(pPos.x, pPos.z);
+        },
+        lift: () => {
+          if (autoDemo || ended || cash < 40) return 0;
+          const taken = Math.min(80, Math.max(10, Math.round(cash * 0.08)));
+          earnCash(-taken);
+          showToast(`👛 PICKPOCKET! −$${taken} — catch them to get it back`);
+          return taken;
+        },
         onPlayChime: (n) => { if (settings.sfxVol > 0.05) audio.playChime(n); },
         swimmer: playerSwimming && playerHealth.alive ? { x: pPos.x, z: pPos.z } : null,
         offshore: playerSwimming && waterQuery ? -waterQuery.shore(pPos.x, pPos.z) : 0,

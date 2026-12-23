@@ -659,14 +659,14 @@ export type BarkCue =
   | 'hurt' | 'fleeing' | 'rain' | 'admire' | 'grudge' | 'fond' | 'robbedBy' | 'hospitalBy'
   | 'dragOut' | 'joinFight' | 'helpUp' | 'warnCops' | 'snitch' | 'vandal' | 'pickpocketed'
   | 'wave' | 'cheer' | 'tut' | 'gift' | 'towCall' | 'payback' | 'liftAsk' | 'liftThanks'
-  | 'pointOut' | 'wrongWay' | 'discharged';
+  | 'pointOut' | 'wrongWay' | 'discharged' | 'crashed' | 'roadRage' | 'row';
 
 export const BARK_CUES: readonly BarkCue[] = [
   'hello', 'smalltalk', 'speeding', 'nearMiss', 'bumped', 'wanted', 'gunfire', 'carjack',
   'hurt', 'fleeing', 'rain', 'admire', 'grudge', 'fond', 'robbedBy', 'hospitalBy',
   'dragOut', 'joinFight', 'helpUp', 'warnCops', 'snitch', 'vandal', 'pickpocketed',
   'wave', 'cheer', 'tut', 'gift', 'towCall', 'payback', 'liftAsk', 'liftThanks',
-  'pointOut', 'wrongWay', 'discharged',
+  'pointOut', 'wrongWay', 'discharged', 'crashed', 'roadRage', 'row',
 ];
 
 export interface BarkLine {
@@ -881,6 +881,32 @@ export const CITY_BARK_BANK: Readonly<Record<BarkCue, readonly BarkLine[]>> = {
   ],
   discharged: [
     { text: 'Fresh out of hospital. Taking the pavement very carefully today.' },
+  ],
+  crashed: [
+    { text: 'Look at my bumper! Look at it!' },
+    { text: 'What were you looking at? Not the road!' },
+    { text: 'That was a red light. Red!' },
+    { text: 'I’ve had this car nine days.' },
+    { text: 'You’ll be hearing from my insurance.' },
+    { text: 'It was fine until you got here.' },
+    { text: 'Don’t tell me it’ll buff out.' },
+    { text: 'My brother’s a panel beater. Even he’d cry.' },
+  ],
+  roadRage: [
+    { text: 'Get off my bumper, then!' },
+    { text: 'You braked for nothing! Nothing!' },
+    { text: 'Learn to drive!' },
+    { text: 'Who taught you? A goat?' },
+    { text: 'Go on, honk again. I dare you.' },
+    { text: 'There’s a pedal on the right. Use it!' },
+  ],
+  row: [
+    { text: 'Say that again!' },
+    { text: 'You owe me twenty. Since March.' },
+    { text: 'Mind who you’re shoving!' },
+    { text: 'That was my seat and you know it.' },
+    { text: 'I’m not the one shouting!' },
+    { text: 'Tell your cousin I want my ladder back.' },
   ],
 };
 

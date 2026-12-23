@@ -10,6 +10,7 @@ import type { ParticleSystem } from '../../src/index';
 import type { RoadGraph, SidewalkCrowdSim, SidewalkPed, TrafficAgent, TrafficSystem } from '../../src/kits/urban/index';
 import type { Outfit as CharacterOutfit } from '../../src/kits/characters/index';
 import type { ActiveCityScene, CityLifeStepDeps } from './livingCity';
+import { ROOM_TO_PASS, pointAhead } from './laneTrack';
 import { COP_OUTFIT_HEX } from './police';
 
 /** A call-out that hasn't arrived by now is given up, s. A tow truck has no siren: it waits at the lights. */
@@ -37,7 +38,10 @@ type Look = NonNullable<CharacterOutfit['look']>;
 const LOOK: Look = { hair: 0, hat: 0, back: 0, pattern: 0 };
 const MEDIC: CharacterOutfit = { shirt: 0xeef2f4, pants: 0x1f3a6b, shoes: 0x111827, hair: 0x261c15, skin: 0xe0ac84, accent: 0xef4444, look: { ...LOOK, back: 1 } };
 const FIREFIGHTER: CharacterOutfit = { shirt: 0xc9a227, pants: 0x2a2a2c, shoes: 0x111111, hair: 0xb3161b, skin: 0xc98f66, accent: 0xf4f45a, look: { ...LOOK, hat: 1 } };
-const OFFICER: CharacterOutfit = { shirt: COP_OUTFIT_HEX.shirt, pants: COP_OUTFIT_HEX.pants, shoes: COP_OUTFIT_HEX.shoes, hair: COP_OUTFIT_HEX.hair, skin: 0xd9a074 };
+export const OFFICER: CharacterOutfit = { shirt: COP_OUTFIT_HEX.shirt, pants: COP_OUTFIT_HEX.pants, shoes: COP_OUTFIT_HEX.shoes, hair: COP_OUTFIT_HEX.hair, skin: 0xd9a074 };
+
+/** A shop's security guard. */
+export const GUARD: CharacterOutfit = { shirt: 0x15161a, pants: 0x15161a, shoes: 0x0b0b0d, hair: 0x15100d, skin: 0xa8714a };
 
 /** Someone on foot in a scene heads for (x, z); returns how far off they still are, m. */
 export function walkTo(p: SidewalkPed, x: number, z: number, speed: number, deps: CityLifeStepDeps, near = 0.4): number {
@@ -158,7 +162,11 @@ export class CityServices {
       (a.wrecked ? this.doused.has(a.id) || a.wreckAge > 12 : (this.emptyFor.get(a.id) ?? 0) > ABANDONED_AFTER);
     for (const car of deps.traffic.agents) {
       if (!wanted(car)) continue;
-      const truck = deps.traffic.dispatch('tow_truck', car.x, car.z, { fromX: deps.playerX, fromZ: deps.playerZ, short: -TOW_AHEAD, maxOff: 5 });
+      // In past it. One off the road, or on a bend, is no bother to get past: straight to the place in front of it.
+      const lane = deps.graph.nearestLane(car.x, car.z, 9);
+      const past = lane && (lane.edge.length < ROOM_TO_PASS || Math.abs(lane.side) > 4.4) ? pointAhead(deps.graph, lane.edge, lane.t, TOW_AHEAD) ?? pointAhead(deps.graph, lane.edge, lane.t, 0) : null;
+      const from = { fromX: deps.playerX, fromZ: deps.playerZ, maxOff: 5 };
+      const truck = past ? deps.traffic.dispatch('tow_truck', past.x, past.z, from) : deps.traffic.dispatch('tow_truck', car.x, car.z, { ...from, short: -TOW_AHEAD });
       if (!truck) continue;
       truck.hazards = true;
       car.sceneLocked = true;
@@ -168,7 +176,7 @@ export class CityServices {
   }
 
   private sendPatrol(deps: CityLifeStepDeps, near: (o: { x: number; z: number }) => boolean): void {
-    const about = this.scenes.find((s) => (s.kind === 'mugging' || s.kind === 'breakdown') && !s.attended && near(s));
+    const about = this.scenes.find((s) => (s.kind === 'mugging' || s.kind === 'shoplifter' || s.kind === 'breakdown' || s.row?.stage === 'words' || s.row?.stage === 'blows') && !s.attended && near(s));
     const at = about ?? (this.call && near(this.call) ? this.call : null);
     if (!at) return;
     const car = deps.traffic.dispatch('police', at.x, at.z, { fromX: deps.playerX, fromZ: deps.playerZ, short: 8, maxOff: 18, minR: 45, emergency: true });
@@ -178,7 +186,7 @@ export class CityServices {
   }
 
   /** Someone of the crew out of `car`, on the side of `to`; null when nobody is free. */
-  private getOut(sc: ActiveCityScene, car: TrafficAgent, to: { x: number; z: number }, outfit: CharacterOutfit | null, deps: CityLifeStepDeps, back = 0): SidewalkPed | null {
+  getOut(sc: ActiveCityScene, car: TrafficAgent, to: { x: number; z: number }, outfit: CharacterOutfit | null, deps: CityLifeStepDeps, back = 0): SidewalkPed | null {
     const p = this.borrowPed(deps.crowd, deps.playerX, deps.playerZ);
     if (!p) return null;
     const door = doorOf(car, to, (car.sim.body?.halfWidth ?? 1) + 0.7, back);
@@ -191,7 +199,7 @@ export class CityServices {
   }
 
   /** `p` is aboard: off the street, back somewhere out of sight as whoever they were. */
-  private aboard(sc: ActiveCityScene, p: SidewalkPed, deps: CityLifeStepDeps): void {
+  aboard(sc: ActiveCityScene, p: SidewalkPed, deps: CityLifeStepDeps): void {
     sc.pedIds = sc.pedIds.filter((id) => id !== p.id);
     deps.crowd.recycleFarFrom(p, deps.playerX + 95, deps.playerZ + 95, deps.restorePedLook);
   }
@@ -379,6 +387,7 @@ export class CityServices {
       const off = Math.hypot(truck.x - playerX, truck.z - playerZ);
       if (off <= HEARD_WITHIN && sc.timer >= 1) return;
       car.sceneLocked = false;
+      car.offRoad = false;
       if (off > 60) {
         car.wrecked = false;
         traffic.recycleAgentNear(car, playerX, playerZ, 78, 136);
@@ -400,6 +409,7 @@ export class CityServices {
     if (Math.abs(turn) > Math.PI / 2) turn -= Math.sign(turn) * Math.PI;
     car.yaw += turn * Math.min(1, dt * 5);
     car.speed = truck.speed;
+    car.offRoad = false;
   }
 
   private stepPatrol(sc: ActiveCityScene, car: TrafficAgent, deps: CityLifeStepDeps): void {
@@ -432,7 +442,7 @@ export class CityServices {
       return;
     }
     // Somebody to arrest: the mugger they came for, run down on foot.
-    if (sc.stage === 0 && about?.kind === 'mugging') {
+    if (sc.stage === 0 && (about?.kind === 'mugging' || about?.kind === 'shoplifter')) {
       const mugger = deps.crowd.pedestrians[about.pedIds[0]];
       sc.x = mugger.x;
       sc.z = mugger.z;
@@ -459,7 +469,7 @@ export class CityServices {
         else officer.yaw += Math.sin(deps.simTime * 0.9) * deps.dt * 1.1;
       }
       if ((sc.clock ?? 0) > 8 || sc.timer < 15) {
-        if (about) about.timer = 0;
+        if (about && !about.row) about.timer = 0;
         sc.phase = 'depart';
         sc.timer = 14;
       }

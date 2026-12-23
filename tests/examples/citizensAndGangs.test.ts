@@ -22,7 +22,7 @@ import {
   gangStandingOf,
 } from '../../examples/curbside-city/citizensAndGangs';
 
-describe('Phase 4 (v4.8.0): ~3,000 Named Citizens, 34 Bark Cues, 7-Choice Talk-To & Street Gangs', () => {
+describe('Phase 4 (v4.8.0): ~3,000 Named Citizens, 37 Bark Cues, 7-Choice Talk-To & Street Gangs', () => {
   const sampleLots = Array.from({ length: 120 }, (_, i) => ({
     x: (i % 12) * 32 - 160,
     z: Math.floor(i / 12) * 32 - 160,
@@ -47,8 +47,8 @@ describe('Phase 4 (v4.8.0): ~3,000 Named Citizens, 34 Bark Cues, 7-Choice Talk-T
     expect(roster.people.some((p) => p.uniformHex === HI_VIS_HEX)).toBe(true);
   });
 
-  it('supports all 34 bark cues, TownNews gossip, CitizenMemory circle spread & 7-choice Talk-To', () => {
-    expect(BARK_CUES.length).toBe(34);
+  it('supports all 37 bark cues, TownNews gossip, CitizenMemory circle spread & 7-choice Talk-To', () => {
+    expect(BARK_CUES.length).toBe(37);
     expect(CURBSIDE_TALK_CHOICES.length).toBe(7);
 
     const roster = new CitizenRoster(1337, sampleLots, { hospital: { x: 0, z: 0 } }, () => 'GLASS HEIGHTS');

@@ -132,7 +132,7 @@ describe('call-outs go by road', () => {
       seen.add(`${sc.kind} ${sc.phase}`);
       const car = traffic.agents[sc.carIds[0]];
       worst = Math.max(worst, offRoad(graph, car));
-      if (sc.kind === 'tow' && sc.phase === 'depart') {
+      if (sc.kind === 'tow' && sc.phase === 'depart' && sc.timer > 0) {
         hauled = Math.max(hauled, Math.hypot(wreck.x - at.x, wreck.z - at.z));
         expect(Math.hypot(wreck.x - car.x, wreck.z - car.z)).toBeLessThan(7);
       }

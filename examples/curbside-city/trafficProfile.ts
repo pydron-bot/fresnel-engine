@@ -150,6 +150,8 @@ export const CURBSIDE_COUNTRY_TRAFFIC: TrafficProfile = { ...CURBSIDE_CITY_TRAFF
 
 /** What the town always has one of on the road, to answer its call-outs (`TrafficSystem` option `always`). */
 export const TOWN_SERVICES: readonly CurbsideTrafficArchetype[] = ['ambulance', 'firetruck', 'tow_truck', 'police'];
+/** Northridge has a snowplough as well. */
+export const VALLEY_SERVICES: readonly CurbsideTrafficArchetype[] = [...TOWN_SERVICES, 'snowplough'];
 
 /** Port Sterling. More fleet vans, pickups and estates at shift change. Keep
  * emergency and police shares identical to the City's. */
