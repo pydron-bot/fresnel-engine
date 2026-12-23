@@ -31,6 +31,7 @@ import {
   type ScaledPlacement,
 } from './islandModels';
 import { setIslandEnv } from './ubTsl';
+import { placeFor } from '../places/index';
 
 /** The original's DISTRICTS order (and its PAVINGS: one per district, in the same order). */
 const DISTRICTS = ['downtown', 'oldtown', 'arts', 'industrial', 'residential'] as const;
@@ -93,7 +94,7 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
   const geo = b.build();
   b.splitGroups(geo);
   const hasMedian = graph.edges.some((E) => E.median > 0.1);
-  const mats = pavingMaterials({ city, country, quay: map.id === 'sterling', zones, glyph: pixelGlyphRows, backend: opts.backend, hasMedian });
+  const mats = pavingMaterials({ city, country, quay: placeFor(map.id).ground.quay, zones, glyph: pixelGlyphRows, backend: opts.backend, hasMedian });
   const paving = new THREE.Mesh(geo, mats);
   paving.name = 'island-paving';
   paving.receiveShadow = true;

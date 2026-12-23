@@ -4,6 +4,7 @@
  */
 import type { WeatherState } from '../../../src/index';
 import { defaultCred, sanitiseCred, type CredSave } from './curbsideProgression';
+import { PLACE_IDS } from '../places/ids';
 import { CURBSIDE_SIDE_MODES_UNLOCK } from './curbsideJobs';
 
 export const SAVE_VERSION = 1;
@@ -282,7 +283,7 @@ export function loadCurbsideSave(store: CurbsideSaveStorage | null, worldId = 'c
     if (st) shared = sanitiseShared(JSON.parse(st));
   } catch { /* ignore */ }
   if (!shared) {
-    const allKeys = ['curbside.save', 'curbside.save.lowkey', 'curbside.save.northridge', 'curbside.save.testlake', 'curbside.save.sterling'];
+    const allKeys = PLACE_IDS.map(worldSaveKey);
     const rawSaves: unknown[] = [];
     for (const k of allKeys) {
       try {

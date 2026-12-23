@@ -6,6 +6,7 @@ import type { CityMapFile } from '../../src/kits/urban/index';
 import { SURFACE, type Surface } from '../../src/kits/urban/index';
 import type { CityHeard, Footing, Place } from './citySounds';
 import type { RoadGraph, RoadHit } from './island/roadGraph';
+import { placeFor } from './places/index';
 
 export interface GroundLookups {
   /** A country map's ground. */
@@ -36,6 +37,8 @@ export const barsOpen = (hour: number): boolean => hour >= 16.5 || hour < 3;
 
 export class SoundsAround {
   readonly place: Place;
+  /** Lawns between the lots, not paving. */
+  private readonly yards: boolean;
   private readonly trees = new Map<string, { x: number; z: number }[]>();
   private readonly bars: { x: number; z: number }[];
   private readonly parks: readonly (readonly (readonly [number, number])[])[];
@@ -44,8 +47,10 @@ export class SoundsAround {
   private readonly crowd = { x: 0, z: 0, n: 0 };
   private lookIn = 0;
 
-  constructor(private readonly mapId: string, map: CityMapFile, private readonly graph: RoadGraph, private readonly ground: GroundLookups) {
-    this.place = mapId === 'northridge' ? 'country' : mapId === 'lowkey' || mapId === 'testlake' ? 'island' : 'city';
+  constructor(mapId: string, map: CityMapFile, private readonly graph: RoadGraph, private readonly ground: GroundLookups) {
+    const here = placeFor(mapId);
+    this.place = here.air.sound;
+    this.yards = here.ground.biome !== null;
     for (const t of [...(map.props ?? []).filter((p) => TREES.test(p.kind)), ...ground.forest.filter((f) => f.shape === 'circle')]) {
       const k = Math.floor(t.x / CELL) + ',' + Math.floor(t.z / CELL);
       const cell = this.trees.get(k);
@@ -66,7 +71,7 @@ export class SoundsAround {
       if (s !== SURFACE.paved) return this.onPad(x, z) ? 'paved' : 'grass';
       return 'paved';
     }
-    if (this.mapId === 'city') return this.parks.some((p) => inside(p, x, z)) ? 'grass' : 'paved';
+    if (!this.yards) return this.parks.some((p) => inside(p, x, z)) ? 'grass' : 'paved';
     // A road and its pavement, a drive or a car park; the rest is lawn.
     if (this.graph.nearest(x, z, 30, this.hit) && this.hit.dist < this.width() / 2 + 3) return 'paved';
     return this.onPad(x, z) ? 'paved' : 'grass';

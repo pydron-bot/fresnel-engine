@@ -29,6 +29,7 @@ import { planSteamVents, SteamVentRenderer } from '../../src/kits/urban/index';
 import type { QualityTier } from '../../src/core/quality';
 import type { FlatGlows } from './curbsidePhase6';
 import type { CurbsideFxSink } from './curbsideFx';
+import { placeFor } from './places/index';
 
 export interface ShellCasingState {
   active: boolean;
@@ -296,7 +297,7 @@ export class CurbsideFlourishes {
     this.disposables.push(casingGeo, casingMat);
 
     // ---- 6. Dusk / rain-reactive manhole steam vents (downtown grates)
-    if (opts.mapId === 'city' || opts.mapId === 'lowkey') {
+    if (placeFor(opts.mapId).air.steam) {
       const vents = planSteamVents(opts.citySeed || 1337).slice(0, isPhone ? 10 : 22);
       if (vents.length > 0) {
         this.steamVents = new SteamVentRenderer(vents, isPhone ? 64 : 140);
@@ -387,7 +388,7 @@ export class CurbsideFlourishes {
     this.disposables.push(psGeo, psMat, this.pedShadowTex);
 
     // ---- 11. Bonus: Park / plaza `hyperTrees` grove (4-tier LOD + 12×12 impostors, non-phone)
-    if (!isPhone && opts.parkCenters && opts.parkCenters.length > 0 && opts.mapId !== 'lowkey') {
+    if (!isPhone && opts.parkCenters && opts.parkCenters.length > 0) {
       const spots: HyperTreeSpot[] = [];
       const ferns: { x: number; y: number; z: number; scale: number; rotY: number }[] = [];
       for (let pi = 0; pi < opts.parkCenters.length; pi++) {

@@ -10,7 +10,8 @@ import {
 } from '../../../src/experimental/director';
 import { readMap, CUSTOM_MAP_KEY } from '../../curbside-city/workshop/roads';
 import { plantedDistrict } from '../../curbside-city/districtPlanting';
-import type { CurbsideMapId } from '../../curbside-city/livingCity';
+import type { CurbsideMapId } from '../../curbside-city/places/ids';
+import { listWorlds } from '../projects';
 import { button, tag, row, input, pick } from './ui';
 import { RouteMap } from './map';
 import { storyPanel } from './story';
@@ -21,6 +22,7 @@ const world = el<HTMLSelectElement>('world'),
   panel = el('panel'),
   canvas = el<HTMLCanvasElement>('route'),
   params = new URLSearchParams(location.search);
+listWorlds(world);
 let project: DirectorProject,
   map: RouteMap,
   worldText = '',

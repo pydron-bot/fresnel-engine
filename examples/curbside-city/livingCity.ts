@@ -37,82 +37,12 @@ import { CityServices, walkTo } from './cityServices';
 import { FootLife, runOff } from './footLife';
 import { ROOM_TO_PASS, VERGE } from './laneTrack';
 import { PlaceLife, type LifePlace } from './placeLife';
+import { eachPlace, placeFor, type CurbsideMapId, type CurbsideMapMeta } from './places/index';
 import { StreetRows, type StreetRow } from './streetRows';
 import { SHARK_GLB, SHARK_NODE, SHARK_WATERS } from './wildlifeProfile';
 
-export type CurbsideMapId = 'city' | 'lowkey' | 'northridge' | 'testlake' | 'sterling';
-
-export interface CurbsideMapMeta {
-  id: CurbsideMapId;
-  name: string;
-  tagline: string;
-  defaultHour: number;
-  hasWater: boolean;
-  waterLevel: number;
-  hasSnow: boolean;
-  hasShark: boolean;
-  crossingTo?: { targetMap: CurbsideMapId; label: string; x: number; z: number }[];
-}
-
-export const CURBSIDE_MAPS: Readonly<Record<CurbsideMapId, CurbsideMapMeta>> = {
-  city: {
-    id: 'city',
-    name: 'THE CITY',
-    tagline: '5 districts · 1,405 buildings · KEEP IT LOUD (12) + Night Shift (13)',
-    defaultHour: 15.2,
-    hasWater: false,
-    waterLevel: -2.2,
-    hasSnow: false,
-    hasShark: false,
-    crossingTo: [
-      { targetMap: 'lowkey', label: 'Causeway to LOW KEY ISLAND', x: 460, z: 224 },
-      { targetMap: 'northridge', label: 'Highway to NORTHRIDGE VALLEY', x: -450, z: -220 },
-    ],
-  },
-  lowkey: {
-    id: 'lowkey',
-    name: 'LOW KEY',
-    tagline: 'Sunlit tropical island · marina, lighthouse, shark & RICO’s 3 jobs',
-    defaultHour: 15.8,
-    hasWater: true,
-    waterLevel: -0.35,
-    hasSnow: false,
-    hasShark: true,
-    crossingTo: [
-      { targetMap: 'city', label: 'Causeway back to THE CITY', x: -240, z: 0 },
-    ],
-  },
-  northridge: {
-    id: 'northridge',
-    name: 'NORTHRIDGE',
-    tagline: 'Alpine mountain valley · ski lodge, quarry, wildlife & MAVIS’s 3 jobs',
-    defaultHour: 13.5,
-    hasWater: true,
-    waterLevel: -1.4,
-    hasSnow: true,
-    hasShark: false,
-    crossingTo: [
-      { targetMap: 'city', label: 'Tunnel back to THE CITY', x: 240, z: 0 },
-    ],
-  },
-  sterling: {
-    id: 'sterling', name: 'PORT STERLING', tagline: 'Twin spans · the container port & Nell’s 2 jobs',
-    defaultHour: 17.9, hasWater: true, waterLevel: -0.35, hasSnow: false, hasShark: false,
-  },
-  testlake: {
-    id: 'testlake',
-    name: 'TEST LAKE',
-    tagline: 'Lakeside bridge, overpass deck & driving sandbox',
-    defaultHour: 16.4,
-    hasWater: true,
-    waterLevel: -0.25,
-    hasSnow: false,
-    hasShark: false,
-    crossingTo: [
-      { targetMap: 'city', label: 'Return to THE CITY', x: 0, z: -120 },
-    ],
-  },
-};
+export type { CurbsideMapId, CurbsideMapMeta };
+export const CURBSIDE_MAPS: Readonly<Record<CurbsideMapId, CurbsideMapMeta>> = eachPlace((p) => ({ id: p.id, ...p.meta }));
 
 export interface CitizenProfile {
   id: number;
@@ -186,8 +116,8 @@ export type CitySceneKind =
   | 'hunters'
   | 'street_race';
 
-/** How often each street scene may come round, s, and whether a mountain valley (Northridge) has it at all. */
-const AMBIENT: ReadonlyArray<{ kind: CitySceneKind; every: number; weight: number; mountain: boolean; only?: CurbsideMapId; snow?: boolean; when?: (hour: number) => boolean }> = [
+/** How often each street scene may come round, s, whether mountain country has it at all, and whether only some places do (`own`). */
+const AMBIENT: ReadonlyArray<{ kind: CitySceneKind; every: number; weight: number; mountain: boolean; own?: 'plough' | 'hunters'; snow?: boolean; when?: (hour: number) => boolean }> = [
   { kind: 'mugging', every: 95, weight: 1, mountain: false },
   { kind: 'chase', every: 110, weight: 1, mountain: true },
   { kind: 'breakdown', every: 80, weight: 1, mountain: true },
@@ -199,8 +129,8 @@ const AMBIENT: ReadonlyArray<{ kind: CitySceneKind; every: number; weight: numbe
   { kind: 'pickpocket', every: 240, weight: 0.7, mountain: false },
   { kind: 'road_works', every: 200, weight: 0.9, mountain: true, when: (h) => h > 7 && h < 18 },
   { kind: 'delivery', every: 90, weight: 1, mountain: true, when: (h) => h > 7 && h < 21 },
-  { kind: 'plough', every: 45, weight: 3, mountain: true, only: 'northridge', snow: true },
-  { kind: 'hunters', every: 200, weight: 1.2, mountain: true, only: 'northridge', when: (h) => h > 6.5 && h < 17.5 },
+  { kind: 'plough', every: 45, weight: 3, mountain: true, own: 'plough', snow: true },
+  { kind: 'hunters', every: 200, weight: 1.2, mountain: true, own: 'hunters', when: (h) => h > 6.5 && h < 17.5 },
   { kind: 'busker', every: 75, weight: 0.9, mountain: false, when: (h) => h > 8 && h < 23 },
   { kind: 'ice_cream', every: 100, weight: 0.6, mountain: false, when: (h) => h > 10 && h < 21.5 },
   { kind: 'bus_stop', every: 60, weight: 0.8, mountain: false },
@@ -398,12 +328,13 @@ export class LivingCityDirector {
   setupMapBiome(meta: CurbsideMapMeta, assetBaseUrl?: string): void {
     this.waterLevel = meta.waterLevel;
     if (!meta.hasWater) return;
-    this.waveField = new CrestOcean({ waterLevel: meta.waterLevel, chopScale: meta.id === 'lowkey' ? 0.95 : 0.45 });
+    const { sea } = placeFor(meta.id).ground;
+    this.waveField = new CrestOcean({ waterLevel: meta.waterLevel, chopScale: sea.chop });
     const { mesh, uniforms } = this.waveField.createMesh({
       size: 1600,
       segments: 72,
-      deepColor: meta.id === 'lowkey' ? 0x053a54 : 0x0b2938,
-      shallowColor: meta.id === 'lowkey' ? 0x16a3a8 : 0x265d6e,
+      deepColor: sea.deep,
+      shallowColor: sea.shallow,
     });
     mesh.position.set(0, meta.waterLevel, 0);
     this.waterUniforms = uniforms;
@@ -557,7 +488,7 @@ export class LivingCityDirector {
     if (this.nextAmbientTimer <= 0 && deps.graph.edges.length > 0) {
       const on = this.activeScenes.filter((s) => !BACKGROUND.has(s.kind) && AMBIENT.some((k) => k.kind === s.kind));
       const due = on.length >= 2 ? [] : AMBIENT.filter((k) =>
-        (k.mountain || !deps.mountain) && (!k.only || k.only === deps.mapId) && (!k.snow || (deps.snow ?? 0) > 0.15) && (k.when?.(hour) ?? true) && !this.activeScenes.some((s) => s.kind === k.kind) &&
+        (k.mountain || !deps.mountain) && (!k.own || !!placeFor(deps.mapId).life.scenes?.includes(k.own)) && (!k.snow || (deps.snow ?? 0) > 0.15) && (k.when?.(hour) ?? true) && !this.activeScenes.some((s) => s.kind === k.kind) &&
         !(k.kind === 'chase' && ((deps.wanted ?? 0) > 0 || this.services.has('patrol'))) &&
         simTime - (this.lastOf.get(k.kind) ?? -Infinity) > k.every);
       // One of them, by weight; if there is nobody about for it just now, another.
