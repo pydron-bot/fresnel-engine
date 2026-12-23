@@ -1,0 +1,3 @@
+# one.sh name cmd...
+O=/tmp/scratch/ci-review; n=$1; shift; s=$(date +%s)
+CHECK_RESULTS=$O/checks/$n timeout 580 "$@" > $O/$n.log 2>&1; echo "$n exit $? $(( $(date +%s)-s ))s load $(cut -d' ' -f1 /proc/loadavg)" >> $O/results.txt
