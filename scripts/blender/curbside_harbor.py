@@ -14,7 +14,11 @@ steel, rust, gold, foam, ink, glass = '255068', 'bc432b', 'ffa329', 'ffeac4', '1
 def spar(a, b, w, d, paint):
     a, b = Vector(a), Vector(b)
     t = (b-a).normalized()
-    u = t.cross(Vector((0, 0, 1))).normalized()
+    # Z is the reference axis; a spar running (almost) along Z would collapse the
+    # cross product, so fall back to Y. (u, v, t) stays right-handed either way,
+    # so the face winding is unchanged. Spars with |t.z| < .98 are unaffected.
+    ref = Vector((0, 0, 1)) if abs(t.z) < .98 else Vector((0, 1, 0))
+    u = t.cross(ref).normalized()
     v = t.cross(u)
     start = len(verts)
     for p in [a, b]:
@@ -30,12 +34,53 @@ def box(x,y,z,w,h,d,c):
     spar((x,y-h/2,z),(x,y+h/2,z),w,d,c)
 
 
+# Emissive paints: only real bulbs and light strips use these two.
+warm, red, chrome = 'fff291', 'ff1946', 'adb4ae'
+
+
+def bar(a, b, t, paint):
+    spar(a, b, t, t, paint)
+
+
+def handrail(a, b, h=1.05, gap=3, t=.07, paint=gold, mid=True):
+    """Posts every ~gap metres plus a top (and optional mid) rail, standing on a->b."""
+    a, b = Vector(a), Vector(b)
+    lift = Vector((0, h, 0))
+    n = max(1, round((b-a).length/gap))
+    for i in range(n+1):
+        p = a.lerp(b, i/n)
+        box(p.x, p.y+h/2, p.z, t, h, t, paint)
+    bar(a+lift, b+lift, t, paint)
+    if mid:
+        bar(a+lift*.5, b+lift*.5, t*.8, paint)
+
+
+def ladder(foot, head, lat, width, rung, paint=gold):
+    """Rails along foot->head, rungs spread along it; lat is the horizontal side axis."""
+    foot, head, lat = Vector(foot), Vector(head), Vector(lat).normalized()*width/2
+    for s in (-1, 1):
+        bar(foot+lat*s, head+lat*s, .07, paint)
+    n = max(1, round((head-foot).length/rung))
+    for i in range(n):
+        p = foot.lerp(head, (i+.5)/n)
+        bar(p-lat, p+lat, .05, chrome)
+
+
+def wheel(x, y, z, r, width, side, tyre, hub):
+    """Octagonal tyre (axis along z, apothem r, resting at y-r) with a hub plate on the `side` face."""
+    for k in range(4):
+        c, s = cos(k*pi/4)*r, sin(k*pi/4)*r
+        spar((x-c, y-s, z), (x+c, y+s, z), r*.8284, width, tyre)
+    box(x, y, z+side*width/2, r*.7, r*.7, .05, hub)
+
+
 def bake(name):
     mesh = bpy.data.meshes.new(name)
     mesh.from_pydata(verts, [], faces)
     mesh.update()
     tree = BVHTree.FromPolygons(verts, faces)
     attr = mesh.color_attributes.new(name='Paint', type='BYTE_COLOR', domain='CORNER')
+    lamps = {tuple(int(c[i:i+2], 16)/255 for i in (0,2,4)) for c in (warm,red)}
     for f, rgb in zip(mesh.polygons, colors, strict=True):
         n = f.normal
         u = n.orthogonal().normalized()
@@ -49,6 +94,8 @@ def bake(name):
                 distance = tree.ray_cast(p, ray, 3)[3]
                 if distance is not None:
                     shade -= .052*(1-distance/3)
+            if rgb in lamps:
+                shade = 1
             attr.data[i].color_srgb = tuple(c*shade for c in rgb)+(1,)
     bpy.context.scene.collection.objects.link(bpy.data.objects.new(name, mesh))
     verts.clear()
@@ -70,11 +117,49 @@ box(0,22,-12,7,4,6,steel)
 box(0,21,5,6,1,34,gold)
 box(3.5,19,7,2.6,3,4,foam)
 box(3.5,19.4,7,2.66,1.6,4.05,glass)
+# Cab frame: corner/centre mullions and a transom on every glazed face.
+for z in (4.97,9.03):
+    for x in (2.2,3.5,4.8):
+        box(x,19.4,z,.08,1.6,.07,ink)
+    box(3.5,19.4,z,2.7,.07,.07,ink)
+for x in (2.17,4.83):
+    for z in (6.3,7.7):
+        box(x,19.4,z,.07,1.6,.1,ink)
+    box(x,19.4,7,.07,.07,4.1,ink)
+# Machinery house: vent louvres, door and work lamps on the trolley-side face.
+for i in range(4):
+    box(-1.4,22+.4*i,-8.97,2.2,.12,.07,ink)
+box(1.6,22.6,-8.97,1.2,2.2,.07,ink)
+for s in (-1,1):
+    box(s*2.8,23.5,-8.9,.35,.3,.2,warm)
+    # Walkway rail on top of each boom beam (runs exactly along z), clear of the load path below.
+    handrail((s*3.4,21.72,-8.5),(s*3.4,21.72,32),1.05,8,.07,gold,False)
+    # Access ladder on the outer face of the rear leg, landing and landing rail.
+    foot, head = [(s*(5.78-.1*(y-1)),y,-5+.1*(y-1)) for y in (2,11)]
+    ladder(foot,head,(0,0,1),.55,1.5)
+    box(s*5.2,10.95,-4,1.6,.1,1.8,steel)
+    handrail((s*5.95,11,-4.9),(s*5.95,11,-3.1),1,1.8,.06,gold)
+    handrail((s*5.95,11,-3.1),(s*4.6,11,-3.1),1,1.4,.06,gold,False)
+    # Aviation red on the apex crossbeam, boom tip and boom heel.
+    for j in (-1,1):
+        box(s*2.2,33,j*.54,.26,.26,.08,red)
+    box(s*3,21.3,33.33,.3,.3,.3,red)
+    box(s*3,21.3,-15.35,.3,.3,.3,red)
 bake('Gantry')
 for s in (-1,1):
     box(s*4,5,0,.09,10,.09,ink)
 box(0,0,0,10,.6,2.7,gold)
 box(0,-1.55,0,10,2.5,2.55,steel)
+# Rope sheave blocks, deck rail, end guide flippers, beacons and side light strips.
+for s in (-1,1):
+    box(s*4,.7,0,.5,.8,.5,ink)
+    for j in (-1,1):
+        box(s*4.95,-2,j*.8,.08,1.6,.5,gold)
+for j in (-1,1):
+    box(0,-2.2,j*1.29,6,.1,.05,warm)
+    handrail((-4.85,.3,j*1.2),(4.85,.3,j*1.2),.85,2.43,.05,gold)
+box(-4.85,1.25,1.2,.14,.14,.14,red)
+box(4.85,1.25,-1.2,.14,.14,.14,red)
 bake('Spreader')
 
 # Corrugation, shipping line, end door locking bars and the lower sill.
@@ -85,7 +170,6 @@ for idx, color in enumerate([rust,steel,'24887b','dc8431','b4bdb5']):
     for s in [-1,1]:
         for x in range(-5,6):
             box(x,1.51,s*1.3,.13,2.34,.09,color)
-        box(-3,1.87,s*1.36,2.9,.54,.04,foam if idx!=4 else steel)
         for z in [-.83,.83]:
             box(s*6.04,1.42,z,.1,2.54,.1,'adb4ae')
     bake('Ribs'+str(idx))
@@ -102,6 +186,47 @@ box(-36,19,0,.3,7,.3,ink)
 box(-37,21,0,6,.2,.4,foam)
 box(-45,12,0,4,14,4,rust)
 box(-45,19,0,4.1,1.2,4.1,ink)
+box(-45,16.5,0,4.1,1.2,4.1,gold)
+# Wheelhouse glazing bars (front/rear/sides) and transoms.
+for z in (-7,-3.5,0,3.5,7):
+    box(-28.97,15,z,.12,1.8,.12,ink)
+for z in (-7,0,7):
+    box(-43.03,15,z,.12,1.8,.12,ink)
+for x in (-39.5,-32.5):
+    for z in (-7.03,7.03):
+        box(x,15,z,.12,1.8,.12,ink)
+box(-28.97,15,0,.08,.1,14,ink)
+box(-43.03,15,0,.08,.1,14,ink)
+for z in (-7.03,7.03):
+    box(-36,15,z,14,.1,.08,ink)
+# Bridge-deck windows (foam between panes acts as the mullion).
+for z in (-4.5,-1.5,1.5,4.5):
+    box(-29.96,12.4,z,.06,1.2,2.4,glass)
+for z in (-3,3):
+    box(-42.04,12.4,z,.06,1.2,2.6,glass)
+for x in (-39.5,-36,-32.5):
+    box(x,12.4,-6.04,2.4,1.2,.06,glass)
+for x in (-39.5,-36):
+    box(x,12.4,6.04,2.4,1.2,.06,glass)
+# Side stair up to the bridge door: stringers, treads, handrail and landing.
+for z in (6.1,7):
+    bar((-41.6,5.2,z),(-31.6,11.2,z),.12,steel)
+for i in range(8):
+    box(-41+1.25*i,5.6+.75*i,6.55,1,.08,1,chrome)
+for x in (-41.4,-37,-32.6):
+    box(x,5.2+.6*(x+41.6)+.5,7,.06,1,.06,gold)
+bar((-41.6,6.2,7),(-31.6,12.2,7),.07,gold)
+box(-31,11.1,6.55,1.3,.1,1,steel)
+box(-31,12.35,6.04,1.2,2.2,.06,ink)
+box(-31,13.7,6.1,.3,.3,.25,warm)
+# Navigation lamps: port red / starboard warm on the roof, masthead and funnel top.
+box(-29.2,16.5,-7.1,.35,.35,.35,red)
+box(-29.2,16.5,7.1,.35,.35,.35,warm)
+box(-36,22.3,0,.4,.4,.4,warm)
+box(-45,19.75,0,.3,.3,.3,red)
+# Deck guard rails, port and starboard.
+for s in (-1,1):
+    handrail((-46,5.2,s*7.85),(46,5.2,s*7.85),1,12.3,.08,foam,False)
 for i in range(5):
     for j in range(4):
         for k in range(2+(i+j)%2):
@@ -117,6 +242,21 @@ for s in [-1,1]:
         spar((9*s,29,0),(9*s,.17,-6*s*j),.14,.14,foam)
 box(0,25,0,19,2,3,steel)
 box(0,24,0,16,.3,3,gold)
+for s in [-1,1]:
+    # Shaft belts, gold cap, full-height access ladder on the outer (-z) face.
+    for y in (8,16):
+        box(9*s,y,0,2.3,.25,3.5,ink)
+    box(9*s,29.2,0,2.3,.6,3.5,gold)
+    ladder((9*s,.2,-1.78),(9*s,26.2,-1.78),(1,0,0),.6,2.8)
+    # Aviation red on the cap, a warm floodlight strip on the road-side collar.
+    box(9*s,29.42,0,.3,.16,.3,red)
+    box(7.74*s,27,0,.12,.3,.9,warm)
+    # Under-girder bridge-lift warning lamps, well above the carriageway.
+    for z in (-1.3,1.3):
+        box(6.5*s,23.7,z,.22,.22,.22,red)
+# Inspection walkway rails along both edges of the cross girder (runs along x).
+for z in (-1.4,1.4):
+    handrail((-7.7,26,z),(7.7,26,z),1.05,5.2,.07,gold)
 bake('Tower')
 # Street furniture in reusable modules. The front of each shop faces +Z.
 timber = 'ae7650'
@@ -176,8 +316,23 @@ box(2.75,1.62,0,.04,1.88,1.86,ink)
 for s in (-1,1):
     box(3.2,1.62,s*.98,.95,2,.08,foam)
     for x in (-1.92,1.92):
-        box(x,.42,s*.98,.81,.82,.3,ink)
-        box(x,.42,s*1.14,.49,.48,.04,foam)
+        wheel(x,.42,s*.98,.42,.3,s,ink,chrome)
+    box(-1.87,1.8,s*.99,.08,.84,.06,ink)
+    box(-2.45,1.72,s*1.06,.1,.26,.14,ink)
+    box(-2.925,.98,s*.7,.07,.2,.32,warm)
+    box(2.73,.58,s*.9,.06,.14,.2,red)
+    for y in (1,2.2):
+        box(2.74,y,s*1,.08,.2,.08,chrome)
+    box(3.55,1.62,s*1.03,.05,1.6,.04,chrome)
+# Windscreen mullions, bumpers, clearance lamps and the refrigeration unit.
+for z in (-.97,0,.97):
+    box(-2.69,1.8,z,.06,.84,.08,ink)
+for z in (-.7,0,.7):
+    box(-2.71,2.26,z,.06,.1,.14,warm)
+box(-2.8,.42,0,.3,.18,2,chrome)
+box(2.8,.38,0,.22,.16,2,chrome)
+box(-1.3,2.52,0,.5,.4,1.5,steel)
+box(-1.56,2.52,0,.04,.24,1.1,ink)
 spar((2.74,.65,0),(5.3,.04,0),.09,1.4,timber)
 for x,y in [(5.65,.35),(5.65,1.05)]:
     box(x,y,0,.7,.7,.7,timber)

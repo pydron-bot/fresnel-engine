@@ -1,5 +1,6 @@
 import * as T from 'three/webgpu';
 import { shopWindows, windowStyle } from './shopWindows';
+import type { MapLotDef } from '../../src/world/cityMap';
 import type { PlanBuilding } from './cityPlan';
 import { bayDamage, breached } from './facadeDamage';
 export { breached } from './facadeDamage';
@@ -27,8 +28,27 @@ type Bay = {
   distance: number;
 };
 
+type FrontBuilding = PlanBuilding & { shopName?: string };
+
+/** Street-facing port lots are aligned to their bank. Keep the service
+ * stations and warehouses free of retail detail. Wrap the exposed ends. */
+export function portFronts(lots: readonly MapLotDef[]): FrontBuilding[] {
+  const buildings: FrontBuilding[] = [];
+  lots.forEach((l, lot) => {
+    if (l.kind !== 'shop' && l.kind !== 'motel') return;
+    const south = Math.cos(l.rot) > 0;
+    const shop = l.kind === 'shop';
+    buildings.push({
+      lot, minX: l.x - l.w / 2, maxX: l.x + l.w / 2, minZ: l.z - l.d / 2, maxZ: l.z + l.d / 2,
+      height: l.h, tint: l.seed, street: (south ? 4 : 1) | (shop ? 10 : 0),
+      district: shop ? 'oldtown' : 'downtown', shopName: shop ? l.sign ?? 'QUAY' : 'HOTEL',
+    });
+  });
+  return buildings;
+}
+
 /** Split only street-facing walls, with one sign per frontage at most. */
-export function frontage(b: PlanBuilding): Bay[] {
+export function frontage(b: FrontBuilding): Bay[] {
   const bays: Bay[] = [];
   if (b.civic || b.height < 3.4) return bays;
   for (let side = 0; side < 4; side++) {
@@ -45,6 +65,10 @@ export function frontage(b: PlanBuilding): Bay[] {
       w = length / count;
     for (let i = 0; i < count; i++) {
       const offset = (i + 0.5) * w - length / 2;
+      const business = b.shopName;
+      const workshop = business && /FREIGHT|SALVAGE|NET WORKS|CRATE|ICE|CUSTOMS/.test(business);
+      const room = business === 'TIDE CAFE' || business === 'BRINE' ? 0 :
+        business === 'RADIO' || business === 'WAVEBAND' ? 2 : workshop ? 3 : undefined;
       bays.push({
         x: (b.minX + b.maxX + nx * depth) / 2 + nz * offset,
         z: (b.minZ + b.maxZ + nz * depth) / 2 - nx * offset,
@@ -52,11 +76,12 @@ export function frontage(b: PlanBuilding): Bay[] {
         h: b.height,
         yaw,
         distance: 0,
-        room: windowStyle(b.district, b.lot, side, i),
+        room: room ?? windowStyle(b.district, b.lot, side, i),
         finish: (b.lot * 3 + side + Math.floor(i / 2)) % finishes.length,
-        counter: b.district !== 'industrial' && (i + b.lot + side) % 3 === 1,
-        balcony: b.height >= 7 && b.district !== 'industrial' && (b.lot + i) % 2 === 0,
-        sign:
+        counter: !workshop && b.district !== 'industrial' && (i + b.lot + side) % 3 === 1,
+        balcony: !workshop && b.height >= 7 && b.district !== 'industrial' && (b.lot + i) % 2 === 0,
+        sign: business && business !== 'HOTEL' ? -1 : business === 'HOTEL' ?
+          (b.height > 7.9 && i === Math.floor(count / 2) ? 0 : -1) :
           b.height >= 7.9 &&
           b.district !== 'residential' &&
           i === Math.floor(count / 2) &&

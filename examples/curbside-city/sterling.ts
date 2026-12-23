@@ -1,6 +1,9 @@
+import { quayFinish, quayHardware } from './quayFinish';
+import { islandEnv } from './island/ubTsl';
+import { worldNoise } from '../../src/kits/urban/index';
 import { quaySigns } from './quaySigns';
 import * as T from 'three/webgpu';
-import { attribute, max, smoothstep, uniform } from 'three/tsl';
+import { attribute, float, mix, positionLocal, texture, uniform, vec2 } from 'three/tsl';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { CollisionWorld } from '../../src/index';
@@ -39,20 +42,64 @@ export const dockSites: [string, number, number, number, number, number][] = [
   ['Delivery', 174, -111, 5.9, 2.25, 2.7],
 ];
 
+// Project the five atlas strips before merging. Lock bars, end plates and
+// sills keep their enamel colour. Both outward faces read left to right.
+export function projectDockPaint(name: string, geo: T.BufferGeometry) {
+  const row = /^(?:Box|Ribs)([0-4])$/.exec(name);
+  const { position: p, normal: n, color: c } = geo.attributes;
+  const data = new T.BufferAttribute(new Float32Array(p.count * 4), 4);
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i),
+      y = p.getY(i),
+      nz = n.getZ(i);
+    if (row && Math.abs(nz) > 0.98 && Math.abs(x) <= 6 && y > 0.04) {
+      data.setXYZW(i, 0.5 + (Math.sign(nz) * x) / 12.12, 1 - (+row[1] + 0.5 - (y - 1.39) / 2.74) / 5, 1, 0);
+    } else if (
+      name === 'Freighter' &&
+      x >= -26.21 &&
+      x <= 38.21 &&
+      y > 5.24 &&
+      y < 13.6 &&
+      Math.abs(p.getZ(i)) < 6.2 &&
+      Math.abs(nz) > 0.98
+    ) {
+      // Deck cargo uses a 13 x 3.1 m pitch, stacked every 2.8 m.
+      const col = Math.round((x + 20) / 13),
+        tier = Math.round((y - 6.6) / 2.8);
+      const lane = Math.round((p.getZ(i) + 4.65) / 3.1);
+      const finish = [1, 0, 4, 3][(col + lane + tier) % 4];
+      data.setXYZW(
+        i,
+        0.5 + (Math.sign(nz) * (x + 20 - 13 * col)) / 12.52,
+        1 - (finish + 0.5 - (y - 6.6 - 2.8 * tier) / 2.76) / 5,
+        1,
+        0,
+      );
+    } else if (c.getX(i) > 0.98 && ((c.getY(i) > 0.84 && c.getZ(i) < 0.31) || (c.getY(i) < 0.02 && c.getZ(i) > 0.05))) {
+      // Two reserved lens paints in curbside_harbor.py. Keep white steel dark.
+      data.setW(i, 1);
+    }
+  }
+  geo.setAttribute('dockPaint', data);
+}
+
 // Fixed landmarks are tied to the published quay outlines, like district signs.
 export function buildHarbor(parent: T.Group, lots: Parameters<typeof dockShade>[0], collision?: CollisionWorld) {
   const group = new T.Group();
   group.name = 'port-sterling';
   const night = uniform(0);
-  const steel = new T.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.78 });
+  const steel = new T.MeshStandardNodeMaterial();
   const paint = attribute('color', 'vec3');
-  steel.emissiveNode = paint
-    .mul(smoothstep(0.74, 0.99, max(paint.r, paint.g, paint.b)))
-    .mul(night)
-    .mul(0.42);
+  const dock = attribute('dockPaint', 'vec4');
+  const streaks = worldNoise(vec2(positionLocal.x.add(positionLocal.z).mul(3.7), positionLocal.y.mul(0.37)));
+  const patina = streaks.mul(0.25).add(0.77);
+  steel.roughnessNode = float(0.85).sub(streaks.mul(0.13)).sub(islandEnv.wetness.mul(0.32));
+  steel.metalness = 0.12;
+  steel.emissiveNode = paint.mul(dock.w).mul(night).mul(3.4);
   const resources = new Set<{ dispose(): void }>([steel]);
   const keys: string[] = [];
   const matrix = new T.Object3D();
+  let finish: ReturnType<typeof quayFinish> | undefined;
   let hooks: T.InstancedMesh | undefined;
   const details: T.Mesh[] = [];
   const deliveries = dockSites.filter(([name]) => name === 'Delivery');
@@ -66,6 +113,7 @@ export function buildHarbor(parent: T.Group, lots: Parameters<typeof dockShade>[
   }
   function update(t: number, dark: number, px: number, pz: number) {
     night.value = dark;
+    finish?.update(dark);
     for (const mesh of details) {
       const box = mesh.geometry.boundingBox!;
       const dx = Math.max(0, box.min.x - px, px - box.max.x);
@@ -105,19 +153,41 @@ export function buildHarbor(parent: T.Group, lots: Parameters<typeof dockShade>[
     for (const resource of resources) resource.dispose();
     resources.clear();
   }
-  const ready = new GLTFLoader()
-    .loadAsync(curbsideAssetUrl('curbside/harbor.glb') + '?v=' + CURBSIDE_GAME_VERSION)
-    .then(({ scene }) => {
+  const ready = Promise.allSettled([
+    new T.TextureLoader().loadAsync(
+      curbsideAssetUrl('curbside/materials/freight.webp') + '?v=' + CURBSIDE_GAME_VERSION,
+    ),
+    new GLTFLoader().loadAsync(curbsideAssetUrl('curbside/harbor.glb') + '?v=' + CURBSIDE_GAME_VERSION),
+  ])
+    .then(([freight, kit]) => {
+      if (freight.status === 'fulfilled') {
+        const atlas = freight.value;
+        resources.add(atlas);
+        atlas.colorSpace = T.SRGBColorSpace;
+        atlas.anisotropy = 2;
+        steel.colorNode = mix(paint, texture(atlas, dock.xy).rgb, dock.z).mul(patina);
+        group.userData.freight = true;
+      } else {
+        steel.colorNode = paint.mul(patina);
+      }
+      if (kit.status === 'rejected') throw kit.reason;
+      const { scene } = kit.value;
       const models = new Map<string, T.BufferGeometry>();
       scene.traverse((obj) => {
         if (!(obj as T.Mesh).isMesh) return;
         const mesh = obj as T.Mesh;
         for (const material of [mesh.material].flat()) material.dispose();
         resources.add(mesh.geometry);
+        projectDockPaint(mesh.name, mesh.geometry);
         models.set(mesh.name, mesh.geometry);
       });
       if (disposed) return clear();
-      const parts: T.BufferGeometry[] = [];
+      const wall = quayHardware();
+      projectDockPaint('Quay', wall);
+      const parts: T.BufferGeometry[] = [wall];
+      finish = quayFinish(stacks, cranes, lots);
+      resources.add(finish);
+      group.add(finish.group);
       function place(name: string, x: number, y: number, z: number, rotate = false) {
         const geo = models.get(name)!.clone();
         if (rotate) geo.rotateY(Math.PI);

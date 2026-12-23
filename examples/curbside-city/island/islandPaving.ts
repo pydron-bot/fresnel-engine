@@ -676,6 +676,8 @@ export interface PavingZones {
 }
 
 export interface PavingOptions {
+  /** Port Sterling uses its driveway pads as loading aprons. */
+  quay?: boolean;
   /** City streets (a map with city lots): the grid City's markings. */
   city: boolean;
   /** Country roads present (Northridge). */
@@ -1275,6 +1277,24 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
         const back = ubLine(v.sub(hv.sub(3.5)), 0.06, aa).mul(step(abs(u), hu.sub(0.3)));
         out.assign(mix(c, white, max(bay, back).mul(0.85)));
       }).Else(() => {
+        if (opts.quay) {
+          // Saw cuts, salt and rubber scuffs in the existing pavement draw.
+          const cell = w.div(5).toVar();
+          const slab = ubHash(floor(cell)).toVar();
+          const edge = abs(fract(cell).sub(.5));
+          const seam = smoothstep(.482, .499, max(edge.x,edge.y));
+          const grit = ubNoise(w.mul(1.1)).toVar();
+          const stain = ubNoise(w.mul(.29)).toVar();
+          const base = mix(srgb(.4,.42,.43),srgb(.6,.57,.5),slab.mul(.5).add(stain.mul(.5)));
+          const dust = grit.mul(.19).add(.88).sub(seam.mul(.32));
+          const track = abs(abs(w.y).sub(78).add(stain.mul(1.4)).sub(.7));
+          const rubber = float(1).sub(smoothstep(.13,.43,abs(track.sub(.9))));
+          const used = rubber.mul(grit).mul(.43).add(smoothstep(.71,.93,stain).mul(.26));
+          // Broken amber safety stripe parallel to the coping, inset on each apron.
+          const stripe = ubLine(abs(w.y).sub(53.25), .16, .06).mul(smoothstep(.2,.47,grit));
+          out.assign(mix(base.mul(dust.sub(used)),srgb(.96,.68,.22),stripe));
+          return;
+        }
         const c = srgb(0.7, 0.69, 0.65).mul(ubNoise(w.mul(1.1)).mul(0.12).add(0.9));
         const crack = ubLine(fract(v.div(3)).sub(0.5), 0.48, 0.02);
         out.assign(c.mul(crack.mul(0.1).add(0.9)));

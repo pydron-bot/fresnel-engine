@@ -26,9 +26,10 @@ try {
       errors.push(message.text().slice(0, 350));
     }
   });
+  const previewYard = process.argv.includes('--yard');
   const impact = process.argv.includes('--impact');
   await page.goto(
-    base + '&map=sterling&play=1&view=chase&seed=1234&pace=fixed' + (impact ? '&sport=1&vehicle=sports' : ''),
+    base + '&map=sterling&play=1&view=chase&seed=1234&pace=fixed' + (previewYard ? '&hour=16.5&quay=1' : '') + (impact ? '&sport=1&vehicle=sports' : ''),
   );
   await page.waitForFunction(() => window.curbsideDemo && window.__fresnel?.stats?.().frames > 5);
   await page.evaluate(() => window.curbsideDemo.curbsideAssetsReady);
@@ -41,6 +42,8 @@ try {
         backend: stats.backend,
         draws: stats.draws,
         triangles: stats.triangles,
+        lamps: d.scene.getObjectByName('quay-light')?.visible,
+        freight: d.scene.getObjectByName('port-sterling')?.userData.freight,
         port: !!d.scene.getObjectByName('port-sterling')?.getObjectByName('wharf-signs'),
         nearby: d.scene
           .getObjectByName('port-sterling')
@@ -51,7 +54,8 @@ try {
       };
     });
     console.log(label, sample);
-    assert.ok(sample.port && sample.nearby > 0 && sample.nearby < 8);
+    assert.ok(sample.port && sample.freight && sample.nearby > 0 && sample.nearby < 8);
+    if (label === 'rain' || label === 'market') assert.equal(sample.lamps,label === 'rain');
     assert.ok(sample.draws > 0 && sample.draws <= 165);
     assert.ok(sample.triangles > 0 && sample.triangles <= 310000);
     assert.equal(sample.spawn.x, -245);
@@ -60,7 +64,19 @@ try {
     if (process.env.ROADMAP_SHOTS)
       await page.screenshot({ path: process.env.ROADMAP_SHOTS + '/' + backend + '-' + label + '.png' });
   };
+  if (previewYard) {
+    await shot('preview');
+    const cameraX = () => page.evaluate(() => window.curbsideDemo.camera.position.x);
+    assert.ok(await cameraX() > -212, 'preview did not start over the freight yard');
+    await page.keyboard.down('w');
+    await page.waitForFunction(() => window.curbsideDemo.camera.position.x < -220);
+    await page.keyboard.up('w');
+  }
   await shot('quay');
+  const street = await page.evaluate(() => window.curbsideDemo.detail);
+  console.log('materials', street.finishes, 'fronts', street.fronts);
+  assert.ok(street.finishes?.masonry && street.finishes?.paving && street.finishes?.alloy);
+  assert.ok(street.fronts?.[8] > 0, 'no shop interiors in view at spawn');
   await page.evaluate(() => {
     const d = window.curbsideDemo;
     d.teleport(-137, -11, 0);
@@ -74,12 +90,27 @@ try {
   await shot('market');
   await page.evaluate(() => {
     const d = window.curbsideDemo;
+    d.teleport(-196, -79, 0);
+    d.setLook(Math.PI, .06);
+    d.camRig.snap();
+  });
+  await shot('freight');
+  await page.evaluate(() => {
+    const d = window.curbsideDemo;
     d.teleport(55, 92, 0);
     d.applyArchetypeVehicle('firetruck');
     d.setTime(20);
     d.setWeather('rain');
   });
   await shot('rain');
+  await page.evaluate(() => {
+    const d = window.curbsideDemo;
+    d.teleport(-74, -78, 0);
+    d.setLook(Math.PI - .61,.14);
+    d.camRig.snap();
+    d.setTime(22);
+  });
+  await shot('night');
   assert.ok(await page.evaluate(() => window.curbsideDemo.weathering?.glassWet > 0));
   if (impact) {
     const result = await page.evaluate(async () => {
