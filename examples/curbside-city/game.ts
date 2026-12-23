@@ -120,7 +120,7 @@ import {
 } from './curbsidePhysics';
 import { CURBSIDE_CROWD_PROFILE, classifyDistrictName } from './crowdProfile';
 import { CurbsidePedAiRuntime } from './pedestrianAiRuntime';
-import { CURBSIDE_CITY_TRAFFIC, TOWN_SERVICES, CURBSIDE_COUNTRY_TRAFFIC } from './trafficProfile';
+import { CURBSIDE_CITY_TRAFFIC, TOWN_SERVICES, CURBSIDE_COUNTRY_TRAFFIC, CURBSIDE_PORT_TRAFFIC } from './trafficProfile';
 import { NORTHRIDGE_SPECIES, WILDLIFE_GLB } from './wildlifeProfile';
 import { CURBSIDE_MAP_STYLE } from './mapStyle';
 import { CURBSIDE_CHARACTER_BODIES, curbsideCharacterLod, pickCrowdBody, randomCrowdOutfit } from './characterProfile';
@@ -1270,7 +1270,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   await yieldToPaint();
   timer.lap('(paint)');
   const traffic = new TrafficSystem(scene, graph, LOAD_SIZES.full.moving, citySurfaceHeight, {
-    profile: currentMapId === 'northridge' ? CURBSIDE_COUNTRY_TRAFFIC : CURBSIDE_CITY_TRAFFIC,
+    profile: currentMapId === 'northridge' ? CURBSIDE_COUNTRY_TRAFFIC : currentMapId === 'sterling' ? CURBSIDE_PORT_TRAFFIC : CURBSIDE_CITY_TRAFFIC,
     parkedCount: LOAD_SIZES.full.parked,
     always: TOWN_SERVICES,
     parkingSpots: mapParkingSpots,

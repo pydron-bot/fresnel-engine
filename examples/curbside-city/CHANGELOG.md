@@ -1,5 +1,9 @@
 # Curbside
 
+## [0.99.20] - 2026-12-23 — Port fleet and crumple zones
+
+Port Sterling gets a larger share of vans, pickups and wagons with local fleet colors. Hard impacts in Sport and After Hours can expose radiator fins or the rear crash beam on the nine cars with deformable bodies. Repairing the vehicle restores its shell.
+
 ## [0.99.19] - 2026-12-23 — Heavy weather
 
 Working wipers, rain and cracked glass now cover all 21 enclosed player vehicles. Dirt feeds the existing paint shader and hard braking heats the rotors on the smaller cars. Painted gables and soft ground shadows anchor the waterfront. Job phones have new two-sided kiosks. Look east of the second payphone for a parked delivery van.

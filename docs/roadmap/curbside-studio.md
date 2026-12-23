@@ -54,3 +54,11 @@ The sky and ground read a common wind displacement. `coastalSky.ts` interpolates
 The port pack stays under 320 KiB. `sterling.ts` batches the painted shells, culls corrugations and door locks in sections at 115 metres, and draws soft contact shadows as one mesh. Scenery uses a single 512 × 512 sign texture. The moving hoists, parcels and sweeper brushes use instance transforms. When relocating permanent fixtures, move their collision footprints in `dockSites` and adjust shop paint in `quaySigns.ts` too.
 
 `vehicleWeathering.ts` keeps one mesh on the active enclosed player vehicle. All 21 enclosed models use windshield geometry, damage and the paint shader. The 11 passenger and light vehicles with matching wheel profiles get arch mud, sidewall and brake details. Wheel overlays hide when steering or using independent sport suspension. The wear layer persists while driving the same vehicle, rinses in rain and resets on a model change or reload. The four open rides have no windshield layer.
+
+#### Traffic and collisions in 0.99.20
+
+[Drive the Sports GT at the port](https://deeek.org/fresnel-engine/curbside-city/index.html?map=sterling&play=1&view=chase&sport=1&vehicle=sports&hour=15). The port uses the same population budget as the city. Vans and pickups account for 30% of the random moving traffic mix, up from 20% downtown. Dedicated service vehicles and the reserved job van are separate from that roll.
+
+Sport suspension and After Hours support permanent dents on the Sports GT, compact, sedan, muscle car, police cruiser, wagon, taxi, pickup and police SUV. A severe impact near the middle of a bumper can push the body behind the radiator or rear beam. Light damage and side dents leave those parts concealed. The internal assembly is allocated on the first deep buckle and uses at most one additional draw. A full repair hides the parts, and changing cars frees them.
+
+To exercise the real collision path after building, run `node scripts/curbside-port.mjs --impact` and repeat with `--webgpu`. The fifth view starts a Sports GT at 33 m/s facing a container. The check requires the exposed assembly and applies the same draw and triangle limits after impact.
