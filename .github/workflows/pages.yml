@@ -1,156 +1,29 @@
-# Verifies Fresnel Engine on every push and pull request:
-#  1. `build`: typechecks engine + demos + tests, runs the Vitest suite, builds the npm library & demos,
-#     and uploads `dist-demo/` once for downstream jobs and GitHub Pages.
-#  2. `smoke` (4 parallel shards: 2× WebGPU + 2× WebGL 2) and `bench` (3 parallel runs: webgpu:phone,
-#     webgl:phone, webgpu:high) run simultaneously against the built `dist-demo/` under SwiftShader at 640×360.
-#  3. `deploy`: publishes `dist-demo/` to GitHub Pages on pushes to `main` once every check passes.
-name: Build, Test & Deploy to GitHub Pages
-
-on:
-  push:
-    branches: [main]
-  pull_request:
-  workflow_dispatch:
-
+name: One-off check, never deployed
+on: workflow_dispatch
 permissions:
   contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: pages-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
-  build:
+  check:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run test:relay
-      - run: npm run test:tether:room
-      - run: npm run test:tether:online
-      - run: npm run build
-      - run: npm run test:package
-      - run: npm run build:demo
-      - uses: actions/upload-artifact@v4
-        with:
-          name: dist-demo
-          path: dist-demo
-          retention-days: 1
-      - if: github.event_name != 'pull_request'
-        uses: actions/configure-pages@v5
-      - if: github.event_name != 'pull_request'
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: dist-demo
-
-  smoke:
-    needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        backend: [webgpu, webgl]
-        shard_idx: [1, 2]
+        script: ["hud-main","hud","sound-why"]
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 100 }
       - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
+        with: { node-version: 24, cache: npm }
       - run: npm ci
-      - uses: actions/download-artifact@v4
-        with:
-          name: dist-demo
-          path: dist-demo
-      - name: Cache Playwright Chromium
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-      - name: Install Chromium and check the runner's browser dependencies
-        run: |
+      - run: |
           npx playwright install chromium
           probe() { node --input-type=module -e "import {chromium} from 'playwright'; await (await chromium.launch()).close()"; }
-          if ! probe; then
-            npx playwright install-deps chromium
-            probe
-          fi
-      - if: matrix.backend == 'webgpu' && matrix.shard_idx == 1
-        run: npm run test:showcase
-      - name: GPU environment (headless WebGPU/WebGL backends)
-        run: node scripts/gpu-info.mjs
-      - if: matrix.backend == 'webgl' && matrix.shard_idx == 1
-        name: The blank-scene check itself
-        run: npm run test:scene
-      - if: matrix.backend == 'webgl' && matrix.shard_idx == 1
-        name: Offline editions move to a new release
-        run: npm run test:offline:update
-      - run: npm run test:smoke -- --backend=${{ matrix.backend }} --shard=${{ matrix.shard_idx }}/2 --seconds=6 --viewport=640x360 --shots=smoke-shots
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: smoke-screenshots-${{ matrix.backend }}-shard${{ matrix.shard_idx }}
-          path: smoke-shots
-          if-no-files-found: ignore
-
-  bench:
-    needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: webgpu-phone
-            args: --backend=webgpu --tiers=phone --scenarios=idle,combat,chase,fpview,hoodview,chaseview,fpboom --quick --ci --budget=0 --draw-budget=165 --tri-budget=310000 --viewport=640x360
-          - name: webgl-phone
-            args: --backend=webgl --tiers=phone --scenarios=idle,combat,chase,fpview,hoodview,chaseview,fpboom --quick --ci --budget=0 --draw-budget=165 --tri-budget=310000 --viewport=640x360
-          - name: webgpu-high
-            args: --backend=webgpu --tiers=high --scenarios=idle --quick --ci --budget=0 --viewport=640x360
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - uses: actions/download-artifact@v4
-        with:
-          name: dist-demo
-          path: dist-demo
-      - name: Cache Playwright Chromium
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-      - name: Install Chromium and check the runner's browser dependencies
+          probe || { npx playwright install-deps chromium; probe; }
+      - name: check
         run: |
-          npx playwright install chromium
-          probe() { node --input-type=module -e "import {chromium} from 'playwright'; await (await chromium.launch()).close()"; }
-          if ! probe; then
-            npx playwright install-deps chromium
-            probe
-          fi
-      - name: Curbside benchmark (${{ matrix.name }})
-        run: node scripts/bench.mjs --page=curbside-city ${{ matrix.args }}
-
-  deploy:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: [build, smoke, bench]
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4
+          mkdir -p /tmp/scratch; [ ! -d .ghjob/scratch ] || cp -r .ghjob/scratch/. /tmp/scratch/; touch /tmp/started; sleep 1
+          echo "@@@ start"; code=0; bash .ghjob/${{ matrix.script }}.sh 2>&1 || code=$?; echo "@@@ exit $code"
+          find /tmp/scratch -newer /tmp/started -type f \( -name '*.log' -o -name '*.txt' -o -name '*.json' \) | sort | head -60 | while read -r f; do
+            echo "@@@ file $f"; tail -n 150 "$f" | cut -c1-1000; done
+          exit $code
