@@ -140,6 +140,8 @@ export interface CityHeard {
   live: boolean;
   night: number;
   rain: number;
+  /** A storm's wind, m/s. */
+  gust: number;
   place: Place;
   footing: Footing;
   /** Trees or palms within a stone's throw, 0 … 1. */
@@ -167,6 +169,7 @@ export class CitySounds {
   private clock = 0;
   private asked = false;
   private callIn = 6;
+  private thunderReady = false;
   /** The traffic heard last frame: how far off each car was, and whether it was closing. */
   private readonly was = new Map<number, { d: number; closing: boolean }>();
 
@@ -195,6 +198,11 @@ export class CitySounds {
     if (afraid && id % 2 === 1) return this.bus.playSound('scream', 0, { x, z, take: (woman ? 0 : 1) + (id % 4 === 1 ? 2 : 0) });
     const voice = woman ? 'a_' : 'b_';
     void this.speak(voice + lineKey(text), { x, z, gain: 1.7, rate: 0.93 + ((id * 7) % 16) / 100 });
+  }
+
+  /** Thunder struck `distance` metres off, as it gets here: a crack near by, a rumble far away. */
+  thunder(distance: number): void {
+    this.bus.kit.play('thunder', { take: distance < 800 ? 0 : 1, gain: Math.max(0.25, 1.05 - distance / 2200), rate: 1.04 - Math.min(0.16, distance / 12000) });
   }
 
   /** What dispatch says for the radio's line of text. */
@@ -237,6 +245,11 @@ export class CitySounds {
     if (h.shore > 0.03) kit.loop('sea', 'sea', { gain: h.shore * 1.1 });
     if (h.rain > 0.03) kit.loop('rain', 'rain', { gain: 0.25 + 0.9 * h.rain });
 
+    if (h.gust > 0.5 && !this.thunderReady && kit.has('thunder')) {
+      this.thunderReady = true;
+      void kit.prepare(['thunder']);
+    }
+    if (h.gust > 1.5) kit.loop('gust', 'wind', { gain: Math.min(0.8, (h.gust - 1.5) / 12), rate: 0.7 + Math.min(0.3, h.gust / 50) });
     this.air(h, dry);
 
     if (h.engine) {
@@ -277,7 +290,7 @@ export class CitySounds {
     if (h.trees > 0.05 && h.place !== 'city') {
       // It comes and goes in gusts.
       const gust = 0.55 + 0.3 * Math.sin(this.clock * 0.23) + 0.15 * Math.sin(this.clock * 0.61 + 1);
-      kit.loop('leaves', h.place === 'island' ? 'palms' : 'pines', { gain: h.trees * gust * 0.8 });
+      kit.loop('leaves', h.place === 'island' ? 'palms' : 'pines', { gain: h.trees * Math.min(1.3, gust * 0.8 + h.gust * 0.06) });
     }
     if (h.crowd && h.crowd.n >= 3) kit.loop('murmur', 'murmur', { x: h.crowd.x, z: h.crowd.z, gain: Math.min(1, 0.3 + h.crowd.n * 0.07) * dry });
     if (h.bar) kit.loop('bar', 'bar_music', { x: h.bar.x, z: h.bar.z });

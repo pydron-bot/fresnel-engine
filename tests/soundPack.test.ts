@@ -129,7 +129,7 @@ describe('dispatch', () => {
     const kit = { has: (n: string) => voices.has(n), prepare: async () => {}, play: (n: string) => said.push(n), loop: () => true, frame() {} };
     const sounds = new CitySounds({ isEnabled: true, kit } as unknown as CurbsideAudioBus);
     const heard: CityHeard = {
-      dt: 0.5, x: 0, z: 0, dirX: 0, dirZ: 1, live: true, night: 0, rain: 0, place: 'city', footing: 'paved', trees: 0, crowd: null, bar: null, shore: 0, engine: null, walking: 0,
+      dt: 0.5, x: 0, z: 0, dirX: 0, dirZ: 1, live: true, night: 0, rain: 0, gust: 0, place: 'city', footing: 'paved', trees: 0, crowd: null, bar: null, shore: 0, engine: null, walking: 0,
       sirens: [], cars: [], alarms: [], fires: [], heli: null,
     };
     const hear = async (line: string): Promise<string[]> => {

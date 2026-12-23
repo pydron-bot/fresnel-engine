@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Curbside 0.99.14: Storms that pass over
+
+- `examples/curbside-city/passingStorm.ts`: the weather cycle's showers cross the map as a front, with gusts ahead, rain behind and a far edge that clears. Each car's road is wet or dry by where it is. The hardest showers thunder. No cloud volume is marched: the painted sky greys over and draws the bank in its own shader.
+- `?rain=front` sends a thunderstorm over at once. `?storm=1` and `?tornado=1` keep the Cloud Lab's 3D storm.
+- Observe & Sandbox: live controls and staged scenes for the free camera (`?observe=1`).
+
 ## 9.0.0-rc.50
 
 ### Curbside: Half the shader building while loading

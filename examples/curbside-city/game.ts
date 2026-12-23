@@ -51,6 +51,7 @@ import { VEHICLE_ARCHETYPE_SPECS, VEHICLE_BODIES, VEHICLE_HEALTH, VEHICLE_SPECS,
 import { curbsideGroundFor, VehicleSurfaces, type GroundMapSource } from './looseGround';
 import { CitySounds, CurbsideAudioBus, isDiesel, nearest, type CityHeard, type PassingCar, type SirenSound } from './citySounds';
 import { SoundsAround } from './soundsAround';
+import { PassingStorm, wetGrip } from './passingStorm';
 import { CurbsideSound } from './sound';
 import { CurbsideAudioController } from './radioAudio';
 import {
@@ -1229,11 +1230,17 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const phoneWeather = usesPhoneWeatherBudget(urlParams) ? new PhoneWeatherBudget() : null;
   const roadmapWeatherHud = roadmapWeather && urlParams.get('metrics') === '1' ? new RoadmapWeatherHud() : null;
   let lastRoadmapSnap: RoadmapWeatherSnapshot | null = roadmapWeather ? roadmapWeather.snapshot() : null;
+  /** Where the cycle's showers are. Null on the routes with a weather of their own. */
+  const storm = stormMode || bayWeather || roadmapWeather ? null : new PassingStorm();
+  const stormSky = { cloud: 0, bank: storm?.bank ?? { x: 0, z: 1, much: 0 }, flash: 0 };
   /** `stepVehicle`'s `ground` for a car of `archetype` at `s` (undefined: a map without country ground). */
   function groundUnder(s: { x: number; z: number }, archetype: string): { grip: number; top: number } | undefined {
     const local = localStorm?.road(s.x, s.z);
-    const base = vehicleSurfaces?.gripOf(s, archetype, local?.wetness ?? weather.wetness, local?.cover ?? weather.snowCover);
+    const under = local ?? storm?.road(s.x, s.z);
+    const base = vehicleSurfaces?.gripOf(s, archetype, under?.wetness ?? weather.wetness, under?.cover ?? weather.snowCover);
     if (local) return stormGrip(local, base);
+    // Country ground knows about wet already; After Hours keeps its grip whatever the weather.
+    if (storm && !nightRun) return base ?? wetGrip(storm.road(s.x, s.z));
     if (activeBayWeather) return applyBayWeatherGround(base, activeBayWeather);
     return roadmapWeather ? roadmapWeather.applyGround(base, lastRoadmapSnap?.ground) : base;
   }
@@ -3243,7 +3250,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     });
     fireworks.update(dt, sky.hour, carFxView);
     flyovers.update(dt, sky.hour, focus.x, focus.z);
-    phase6.frame({ dt, time: simTime, night: sky.night, tier: pipeline.tier, particleScale: loadSizesOf(pipeline.tier).fx, view: carFxView, focusX: focus.x, focusZ: focus.z, windX: (localStorm?.sample.windX ?? 2.2) * 0.5, windZ: (localStorm?.sample.windZ ?? 0.8) * 0.5 });
+    phase6.frame({ dt, time: simTime, night: sky.night, tier: pipeline.tier, particleScale: loadSizesOf(pipeline.tier).fx, view: carFxView, focusX: focus.x, focusZ: focus.z, windX: ((localStorm?.sample.windX ?? 2.2) + (storm?.here.windX ?? 0)) * 0.5, windZ: ((localStorm?.sample.windZ ?? 0.8) + (storm?.here.windZ ?? 0)) * 0.5 });
   }
   const surfaceUnder = curbsideGround ? (x: number, z: number) => curbsideGround.sampler(x, z, 0) : null;
   const trafficLamps = { brake: 0, head: 0 };
@@ -3391,7 +3398,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const heardDir = new THREE.Vector3();
   const soundsAround = new SoundsAround(currentMapId, cityData, leftoverGraph, { surface: surfaceUnder, sand: visualParity.sandAt, forest: visualParity.forestSolids });
   const heard: CityHeard = {
-    dt: 0, x: 0, z: 0, dirX: 0, dirZ: 1, live: true, night: 0, rain: 0, shore: 0,
+    dt: 0, x: 0, z: 0, dirX: 0, dirZ: 1, live: true, night: 0, rain: 0, gust: 0, shore: 0,
     place: soundsAround.place, footing: 'paved', trees: 0, crowd: null, bar: null,
     engine: null, walking: 0, sirens: heardSirens, cars: heardCars, alarms: heardAlarms, fires: heardFires, heli: null,
   };
@@ -3412,6 +3419,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     heard.dirZ = heardDir.z;
     heard.night = sky.night;
     heard.rain = localStorm ? 0 : weather.rainIntensity;
+    heard.gust = storm ? Math.hypot(storm.here.windX, storm.here.windZ) : 0;
     const m = carAudio.model;
     heard.engine = m && !m.cranking ? heardEngine : null;
     if (m) {
@@ -5977,7 +5985,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         const pos = onFoot ? player.position : car.position;
         localStorm.step(dt, pos.x, pos.z);
         if (!onFoot) windForce(playerPhys, localStorm.sample, dt);
-      }
+      } else if (storm && !onFoot && !nightRun) windForce(playerPhys, storm.here, dt);
       lifeSeconds += dt;
       // v6.6.0: the knockables' and poles' clock (each car is checked where it steps, before its walls).
       streetDamage.advance(dt);
@@ -6795,9 +6803,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         sunDir: sky.sunDir,
         night: sky.night,
         skyZenith: sky.skyZenith,
-        rain: localStorm?.sample.rain ?? curbsideWeather.rain,
-        wetness: localStorm?.sample.wetness ?? curbsideWeather.wetness,
-        snow: localStorm?.sample.cover ?? curbsideWeather.cover,
+        rain: weather.rainIntensity,
+        wetness: weather.wetness,
+        snow: weather.snowCover,
       });
 
       // Sync Player Multi-Circle Physics State (playerPhys is already stepped directly by stepCurbsidePlayerVehicle!)
@@ -8428,10 +8436,17 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         roadmapWeatherHud?.update(snap);
       } else {
         curbsideWeather.step(dt);
-        curbsideWeather.drive(weather);
-        rainBeforeSky(sky, curbsideWeather.rain);
+        const here = storm?.here;
+        const eye = observeMode ? camera.position : active.position;
+        storm?.step(dt, curbsideWeather.cycle, curbsideWeather.mode, eye.x, eye.z);
+        curbsideWeather.drive(weather, here);
+        // Its cloud dims the light before the rain gets here.
+        const dim = Math.max(weather.rainIntensity, (here?.cloud ?? 0) * 0.55);
+        rainBeforeSky(sky, dim);
         sky.update(camera.position);
-        rainAfterSky(sky, curbsideWeather.rain);
+        rainAfterSky(sky, dim);
+        const clap = storm?.clap() ?? null;
+        if (clap !== null && !paused && !ended) citySounds.thunder(clap);
       }
       worldLight.time.value = simTime;
       worldLight.night.value = sky.night;
@@ -8442,8 +8457,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       blastFlashes.step(paused || ended ? 0 : dt);
       // Phase 6: in the top-down views the rain falls over the visible ground (the original's `Rain`, its wind).
       const windX = localStorm?.sample.windX ?? (windMode === 'gust' && canopyWind
-        ? 8 + 5 * Math.sin(simTime * 0.68) : isOverheadNow ? 3.5 : 2.2);
-      const windZ = localStorm?.sample.windZ ?? (isOverheadNow ? 2 : 0.8);
+        ? 8 + 5 * Math.sin(simTime * 0.68) : isOverheadNow ? 3.5 : 2.2) + (storm?.here.windX ?? 0);
+      const windZ = (localStorm?.sample.windZ ?? (isOverheadNow ? 2 : 0.8)) + (storm?.here.windZ ?? 0);
       canopyWind?.update(simTime, windX, windZ);
       const dropDt = localStorm ? stormDt : dt;
       if (isOverheadNow) weather.update(dropDt, camera.position, windX, windZ, { ground: carFxView, night: sky.night, heightPx: pipeline.renderer.domElement.height, fovDeg: camera.fov });
@@ -8630,7 +8645,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       // a blast's flash), the bloom's day → night ramp and the keys' linear fog: uniforms only (curbsideLook.ts).
       exposureFlash *= Math.exp(-dt / 0.065);
       const phoneNightScale = pipeline.tier === 'phone' ? 1 - 0.18 * sky.night : 1;
-      curbsideGrade.setExposure(curbsideGradeExposure(clock.hour, { flash: exposureFlash, rain: weather.rainIntensity, snow: weather.snowIntensity }) * phoneNightScale);
+      curbsideGrade.setExposure(curbsideGradeExposure(clock.hour, { flash: exposureFlash, rain: weather.rainIntensity, snow: weather.snowIntensity }) * phoneNightScale
+        // A storm's cloud takes the daylight (the lamps have the night to themselves), and lightning gives some back.
+        * (1 - 0.3 * stormSky.cloud * (1 - sky.night)) * (1 + 0.3 * stormSky.flash));
       const bloomNow = curbsideBloomForNight(sky.night);
       pipeline.setBloomStrength(bloomNow.strength);
       pipeline.setBloomThreshold(bloomNow.threshold);
@@ -8655,14 +8672,21 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           fog.near *= 1 - 0.52 * rain - 0.72 * snow;
           fog.far *= 1 - 0.25 * rain - 0.42 * snow;
           fog.color.multiplyScalar(1 - 0.2 * rain);
+        } else if (storm && !nightRun) {
+          const { rain, snow, cloud } = storm.here;
+          fog.near *= 1 - 0.4 * rain - 0.55 * snow;
+          fog.far *= 1 - 0.15 * rain - 0.3 * snow;
+          fog.color.multiplyScalar(1 - 0.22 * Math.max(rain, cloud * 0.8));
+          stormSky.cloud = cloud;
+          stormSky.flash = settings.reduceMotion ? 0 : storm.flash;
         }
-        islandSky.update(camera, fog, ks.lightDir, pipeline.tier);
+        islandSky.update(camera, fog, ks.lightDir, pipeline.tier, stormSky);
         nightCity?.update(camera, pipeline.tier, isOverheadNow);
         distantLights?.update(paused || ended ? 0 : dt, camera, fog, sky.night, !isOverheadNow, pipeline.renderer.domElement.height);
       }
       crossing.update(paused ? 0 : dt);
       // 6.9.0: the effects layer this frame: the sky's light on its smoke, the wind the rain falls in, the rain on fires.
-      curbsideFx.frame(paused || ended ? 0 : dt, camera, sky.sunDir, sky.sunColor, sky.skyZenith, sky.night, (localStorm?.sample.windX ?? 2.2) * 0.5, (localStorm?.sample.windZ ?? 0.8) * 0.5, weather.rainIntensity);
+      curbsideFx.frame(paused || ended ? 0 : dt, camera, sky.sunDir, sky.sunColor, sky.skyZenith, sky.night, ((localStorm?.sample.windX ?? 2.2) + (storm?.here.windX ?? 0)) * 0.5, ((localStorm?.sample.windZ ?? 0.8) + (storm?.here.windZ ?? 0)) * 0.5, weather.rainIntensity);
       // Update Curbside inexpensive visual flourishes (exhaust, footsteps, litter, casings, steam, motes, lens drops, ped shadows, park hyperTrees)
       if (!paused && !ended) {
         if (!onFoot) {
@@ -8696,8 +8720,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         carX: playerPhys.x,
         carZ: playerPhys.z,
         carSpeed: car.speed,
-        windX: (localStorm?.sample.windX ?? 2.2) * 0.5,
-        windZ: (localStorm?.sample.windZ ?? 0.8) * 0.5,
+        windX: ((localStorm?.sample.windX ?? 2.2) + (storm?.here.windX ?? 0)) * 0.5,
+        windZ: ((localStorm?.sample.windZ ?? 0.8) + (storm?.here.windZ ?? 0)) * 0.5,
         night: sky.night,
         rain: weather.rainIntensity,
         snow: weather.snowIntensity,
@@ -8951,6 +8975,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       }
       const rainParam = urlParams.get('rain');
       const rainMode: CurbsideWeatherMode | null = rainParam === '0' || rainParam === 'off' ? 'clear' : rainParam === '1' || rainParam === 'on' ? 'rain' : rainParam === 'snow' || rainParam === 'storm' ? rainParam : null;
+      if (rainParam === 'front' && storm) curbsideWeather.passFront();
       if (rainMode && !localStorm) {
         curbsideWeather.force(rainMode, true);
         weatherBtn.textContent = rainMode[0].toUpperCase() + rainMode.slice(1);
@@ -8969,7 +8994,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       get blastAge() { return blastAt < 0 ? -1 : simTime - blastAt; },
       previewImpact: () => streetDamage.previewWall(camera, car.position.x, car.position.z),
       // Phase 6: the weather cycle and the world effects (steam, water bodies).
-      curbsideWeather, phase6,
+      curbsideWeather, storm, phase6,
       ...(localStorm ? { localWeather: {
         sample: localStorm.sample,
         seek: (seconds: number) => {

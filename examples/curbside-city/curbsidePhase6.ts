@@ -128,6 +128,13 @@ export class CurbsideWeather {
     } else c.restore({ ...s, target });
   }
 
+  /** A thunderstorm crosses now (`?rain=front`), and the cycle runs on after it. */
+  passFront(seconds = 80): void {
+    this.mode = 'auto';
+    this.cycle.set(true, seconds, false);
+    this.cycle.restore({ ...this.cycle.save(), target: 1, rain: 0, snow: 0 });
+  }
+
   /** Advance on the frame's real dt (the weather runs behind menus too, as the original's does with `realDt`). */
   step(dt: number): void {
     this.cycle.step(dt);

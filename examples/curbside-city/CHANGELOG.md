@@ -1,5 +1,12 @@
 # Curbside
 
+## [0.99.14] - 2026-12-23 — Storms that pass over
+
+- **Showers arrive.** Rain comes across the map as a front: a dark bank of cloud on the horizon, gusts, then the rain, and clearing behind it. One street can be wet while the next is still dry.
+- **Thunderstorms.** The hardest showers bring lightning in the clouds, with thunder that takes longer to reach you the farther off it struck. "Reduce shake & flashes" turns the lightning off.
+- **Wet streets are slippery in every city.** You need more room to brake and turn, and so does everyone else. Strong gusts nudge a moving car.
+- **Observe & Sandbox.** The free camera has a panel for the time, the weather, slow motion and staged scenes. Open it with `?observe=1`.
+
 ## [0.99.13] - 2026-12-22 — Driving and the Proving Ground
 
 - Balanced steering gives you more room for small corrections at speed. Choose Arcade, Simulation or Classic in Settings → Driving.

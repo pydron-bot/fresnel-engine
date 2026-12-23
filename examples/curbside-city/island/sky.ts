@@ -51,9 +51,12 @@ export interface IslandSky {
    * Centre on the camera, take the fog's colour and the key light's direction (toward the sun, or the moon at
    * night); call once the fog is set for the frame, before rendering.
    */
-  update(camera: THREE.PerspectiveCamera, fog: THREE.Fog, lightDir: ArrayLike<number>, tier?: QualityTier): void;
+  update(camera: THREE.PerspectiveCamera, fog: THREE.Fog, lightDir: ArrayLike<number>, tier?: QualityTier, storm?: StormSky): void;
   dispose(): void;
 }
+
+/** The storm the sky paints: cloud overhead, a bank of it to one side, lightning in it (each 0 … 1). */
+export interface StormSky { cloud: number; bank: { x: number; z: number; much: number }; flash: number }
 
 /**
  * The grade's inverse (exposure 1) as a 3D table: at (u, v, w) the linear colour the grade maps to the display-linear
@@ -109,6 +112,9 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
   const uRaw = uniform(0);
   const uClarity = uniform(1);
   const uHorizon = uniform(new THREE.Color(0xaec4dd));
+  /** Which way the bank lies (x, z), how much of it, and the cloud overhead. */
+  const uStorm = uniform(new THREE.Vector4(0, 1, 0, 0));
+  const uFlash = uniform(0);
   const uSun = uniform(new THREE.Vector3(0.4, 0.8, 0.4).normalize());
   const night = worldLight.night;
   const time = worldLight.time;
@@ -163,12 +169,24 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
     }
     // Clouds on a plane overhead, drifting.
     const cp = d.xz.div(d.y.add(0.08)).mul(2.2).add(vec2(time.mul(0.012), time.mul(0.004)));
-    const cloud = smoothstep(0.55, 0.85, ubFbm(cp)).mul(smoothstep(0, 0.18, d.y)).toVar();
+    const puff = ubFbm(cp).toVar();
+    const cloud = smoothstep(0.55, 0.85, puff).mul(smoothstep(0, 0.18, d.y)).toVar();
     const cloudCol = mix(vec3(0.96, 0.95, 0.94), vec3(0.18, 0.18, 0.28), night).toVar();
     cloudCol.assign(mix(cloudCol, vec3(0.55, 0.3, 0.45), low.mul(0.8)));
     cloudCol.assign(mix(cloudCol, vec3(1, 0.6, 0.3), low.mul(toward).mul(band).mul(1.2)));
     c.assign(mix(c, cloudCol, cloud.mul(0.8)));
     if (harbour) c.assign(harbourSky(d, cloud, c, harbour));
+    else {
+      // A storm: grey from the same noise overhead, and a dark bank standing on the horizon it comes from.
+      const lump = mix(float(0.5), puff, smoothstep(0, 0.18, d.y)).toVar();
+      const side = smoothstep(0.05, 0.8, dot(normalize(d.xz.add(vec2(1e-5, 0))), uStorm.xy));
+      const wall = side.mul(float(1).sub(smoothstep(0.16, 0.5, up.add(lump.mul(0.3)).sub(0.15)))).mul(uStorm.z);
+      const cover = clamp(max(uStorm.w.mul(lump.mul(0.5).add(0.72)), wall.mul(0.92)), 0, 0.96).toVar();
+      const grey = mix(vec3(0.2, 0.24, 0.31), vec3(0.012, 0.014, 0.028), night).mul(lump.mul(0.9).add(0.55)).toVar();
+      grey.assign(mix(grey, uHorizon.mul(0.75), exp(up.mul(-14)).mul(0.6)));
+      grey.addAssign(vec3(0.42, 0.47, 0.66).mul(uFlash).mul(lump));
+      c.assign(mix(c, grey, cover));
+    }
     // At night the horizon keeps a glow, so whatever stands before it (hills, roofs, the far shore) reads dark on it.
     // (After Hours has a night sky of its own.)
     if (!harbour) c.addAssign(mix(vec3(...HORIZON_GLOW.graded), vec3(...HORIZON_GLOW.raw), uRaw).mul(exp(up.mul(-6))).mul(night).mul(uClarity.mul(0.5).add(0.5)));
@@ -209,7 +227,10 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
   mesh.name = 'curbside-sky';
   return {
     mesh,
-    update(camera, fog, lightDir, tier) {
+    update(camera, fog, lightDir, tier, storm) {
+      if (storm) uStorm.value.set(storm.bank.x, storm.bank.z, storm.bank.much, storm.cloud);
+      else uStorm.value.set(0, 1, 0, 0);
+      uFlash.value = storm?.flash ?? 0;
       uRaw.value = tier !== undefined && RAW_SKY_TIERS[tier] ? 1 : 0;
       mesh.visible = topOfView(camera) > HIDDEN_BELOW;
       mesh.position.copy(camera.position);

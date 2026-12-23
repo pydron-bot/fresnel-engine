@@ -20,7 +20,7 @@ export function stormGrip(w: Weather, base?: { grip: number; top: number }) {
 }
 
 /** Bounded crosswind force in the vehicle frame. A parked car holds against ordinary gusts. */
-export function windForce(car: Car, w: Weather, dt: number) {
+export function windForce(car: Car, w: Pick<Weather, 'windX' | 'windY' | 'windZ' | 'tornado'>, dt: number) {
   const speed = Math.hypot(car.vx, car.vz);
   const moving = Math.min(1, speed / 9);
   const k = car.airborne ? 1 : Math.max(moving, w.tornado);
