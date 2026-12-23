@@ -1,20 +1,18 @@
 import { preview } from 'vite';
-import { chromium } from 'playwright';
+import { checkScale, launchGpuBrowser } from './headless-gpu.mjs';
 import assert from 'node:assert/strict';
 const server = process.env.GAME_BASE ? null : await preview({ preview: { host: '127.0.0.1', port: 0 } });
 const base = process.env.GAME_BASE || server.resolvedUrls.local[0];
-const browser = await chromium.launch({
-  headless: false,
-  args: ['--use-angle=vulkan', '--enable-features=Vulkan,VulkanFromANGLE', '--enable-unsafe-webgpu'],
-});
+const browser = await launchGpuBrowser();
 const page = await browser.newPage({
   viewport: { width: 390, height: 790 },
+  deviceScaleFactor: checkScale,
   isMobile: true,
   hasTouch: true,
   serviceWorkers: 'block',
 });
 const errors = [];
-page.setDefaultTimeout(100000);
+page.setDefaultTimeout(150000);
 page.on('pageerror', (e) => {
   errors.push(e.message);
   console.error(e);

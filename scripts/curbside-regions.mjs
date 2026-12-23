@@ -1,7 +1,7 @@
 // Production browser exercise. Drive the start of each route then inject gate arrivals.
 import assert from 'node:assert/strict';
 import { preview } from 'vite';
-import { chromium } from 'playwright';
+import { checkScale, launchGpuBrowser } from './headless-gpu.mjs';
 
 const server = process.env.GAME_BASE ? null : await preview({ preview: { host: '127.0.0.1', port: 0 } });
 const base = process.env.GAME_BASE || server.resolvedUrls.local[0];
@@ -11,12 +11,10 @@ const backend = process.argv.includes('--webgl') ? '&backend=webgl' : '';
 const regions = (process.env.REGIONS || 'testlake,lowkey,northridge,sterling').split(',');
 let browser;
 try {
-  browser = await chromium.launch({
-    headless: false,
-    args: ['--use-angle=vulkan', '--enable-features=Vulkan,VulkanFromANGLE'],
-  });
+  browser = await launchGpuBrowser();
   const page = await browser.newPage({
     viewport: { width: 852, height: 330 },
+    deviceScaleFactor: checkScale,
     hasTouch: true,
     isMobile: true,
     serviceWorkers: 'block',

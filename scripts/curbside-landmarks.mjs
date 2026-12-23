@@ -1,7 +1,7 @@
 // Check the ordinary chase launch against build:demo or a deployment. No editor hooks or teleporting.
 import assert from 'node:assert/strict';
 import { preview } from 'vite';
-import { chromium } from 'playwright';
+import { checkScale, launchGpuBrowser } from './headless-gpu.mjs';
 
 const server = process.env.GAME_BASE ? null : await preview({
   ...(process.env.DIST ? { build: { outDir: process.env.DIST } } : {}),
@@ -14,12 +14,10 @@ const places = { testlake: 'TEST LAKE', lowkey: 'LOW KEY', northridge: 'NORTHRID
 if (process.env.CITY_MAP) assert.ok(Object.hasOwn(places, process.env.CITY_MAP), 'Unknown CITY_MAP');
 let browser;
 try {
-  browser = await chromium.launch({
-    headless: false,
-    args: ['--use-angle=vulkan', '--enable-features=Vulkan,VulkanFromANGLE', '--enable-unsafe-webgpu'],
-  });
+  browser = await launchGpuBrowser();
   const page = await browser.newPage({
     viewport: { width: 844, height: 390 },
+    deviceScaleFactor: checkScale,
     hasTouch: true,
     isMobile: true,
     serviceWorkers: 'block',

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { preview } from 'vite';
-import { chromium } from 'playwright';
+import { checkScale, launchGpuBrowser } from './headless-gpu.mjs';
 
 const { version } = JSON.parse(readFileSync('examples/curbside-city/release.json', 'utf8'));
 const server = process.env.GAME_BASE
@@ -14,21 +14,15 @@ const server = process.env.GAME_BASE
 const base = process.env.GAME_BASE || server.resolvedUrls.local[0];
 let browser;
 try {
-  browser = await chromium.launch({
-    headless: false,
-    args: [
-      '--use-angle=vulkan',
-      '--enable-features=Vulkan,VulkanFromANGLE',
-      '--autoplay-policy=user-gesture-required',
-    ],
-  });
+  browser = await launchGpuBrowser('vulkan', { extraArgs: ['--autoplay-policy=user-gesture-required'] });
   const page = await browser.newPage({
     viewport: { width: 852, height: 338 },
+    deviceScaleFactor: checkScale,
     hasTouch: true,
     isMobile: true,
     serviceWorkers: 'block',
   });
-  page.setDefaultTimeout(60000);
+  page.setDefaultTimeout(150000);
   const errors = [];
   page.on('pageerror', (e) => {
     console.log(e.message);
