@@ -325,16 +325,16 @@ export function buildHedgeGeometry(): THREE.BufferGeometry {
   return merged;
 }
 
-/** Build a delicate wildflower / perennial clump (basal foliage blades + 3 angled blossom cards = 21 tris!). */
+/** Build a delicate pinpoint wildflower clump (RDR2-scale tiny blossoms nestled in grass = 12 tris!). */
 export function buildFlowerClumpGeometry(): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
   const headPositions: [number, number, number, number, number][] = [
-    [0, 0.42, 0, 0.18, 0.2],
-    [0.18, 0.36, 0.12, 0.42, 1.8],
-    [-0.17, 0.33, -0.11, 0.38, 4.0],
+    [0, 0.28, 0, 0.22, 0.2],
+    [0.24, 0.23, 0.18, 0.38, 1.8],
+    [-0.22, 0.21, -0.15, 0.34, 4.0],
   ];
   for (const [hx, hy, hz, tilt, yaw] of headPositions) {
-    const g = buildCard(0.42, 0.42, 0.04, 0.05, true);
+    const g = buildCard(0.22, 0.22, 0.025, 0.03, true);
     g.rotateX(tilt);
     g.rotateY(yaw);
     g.translate(hx, hy, hz);
@@ -380,11 +380,12 @@ export function buildUnderFernGeometry(): THREE.BufferGeometry {
   return merged;
 }
 
+// Authentic desaturated RDR2 sage-olive & warm dry straw seasonal palettes
 const SEASON_TINT: Record<Season, { grass: number; shrub: number; dry: number }> = {
-  Spring: { grass: 0xc8eb92, shrub: 0xc8eb9e, dry: 0x9cae4e },
-  Summer: { grass: 0xb2d872, shrub: 0xb4d682, dry: 0xc2ae5e },
-  Autumn: { grass: 0xd4b66c, shrub: 0xc4a25e, dry: 0xb48440 },
-  Winter: { grass: 0x9ea896, shrub: 0x949e90, dry: 0x968e78 },
+  Spring: { grass: 0x9ab06c, shrub: 0x9cb474, dry: 0x98945e },
+  Summer: { grass: 0x8ea062, shrub: 0x8c9e64, dry: 0xb2a670 },
+  Autumn: { grass: 0xa4945c, shrub: 0x9c8852, dry: 0xa8864c },
+  Winter: { grass: 0x8d9486, shrub: 0x868e80, dry: 0x908876 },
 };
 
 const FLOWER_PALETTE = [
@@ -453,10 +454,8 @@ export function buildHyperUndergrowth(
   // ---- 1. Realistic multi-blade curved grass (NO alpha cutout = zero overdraw waste!)
   const makeGrassMat = (isTall: boolean) => {
     const hMax = isTall ? 0.88 : 0.30;
-    const mat = new THREE.MeshStandardNodeMaterial({
+    const mat = new THREE.MeshLambertNodeMaterial({
       vertexColors: true,
-      roughness: 0.78,
-      metalness: 0,
       side: THREE.DoubleSide,
     });
     mat.name = isTall ? 'hyper:tall-grass' : 'hyper:grass';
@@ -546,10 +545,8 @@ export function buildHyperUndergrowth(
     name: string,
     opts: { alphaCut: number; sway: number; colorMode: 'shrub' | 'flower' | 'fern' | 'clover' | 'hedge'; rough?: number },
   ) => {
-    const mat = new THREE.MeshStandardNodeMaterial({
+    const mat = new THREE.MeshLambertNodeMaterial({
       vertexColors: true,
-      roughness: opts.rough ?? 0.62,
-      metalness: 0,
       side: THREE.DoubleSide,
     });
     mat.name = name;

@@ -15,6 +15,11 @@ import {
   buildTallGrassGeometry,
   buildUnderFernGeometry,
 } from '../src/webgpu/foliage/hyperUndergrowth';
+import {
+  BIOME_TREE_SPECIES,
+  buildBiomeSpeciesGeometry,
+  buildBiomeTextureLibrary,
+} from '../src/webgpu/foliage/hyperBiomes';
 
 describe('hyper-foliage botanical geometry & LOD', () => {
   it('generates valid matched 3-tier mesh LODs with monotonic triangle reduction for all 4 species', () => {
@@ -165,5 +170,34 @@ describe('hyper-foliage botanical geometry & LOD', () => {
       }
       geo.dispose();
     }
+  });
+
+  it('builds RDR2 mountain & tropical biome species (pine, snag, palm, fanPalm) with lean LODs and packed atlases', () => {
+    for (const sp of BIOME_TREE_SPECIES) {
+      const bg = buildBiomeSpeciesGeometry(sp);
+      const [t0, t1, t2] = bg.tris;
+      expect(t0, `${sp} LOD0 > LOD1`).toBeGreaterThan(t1);
+      expect(t1, `${sp} LOD1 > LOD2`).toBeGreaterThan(t2);
+      expect(t0, `${sp} lean LOD0`).toBeLessThan(1800);
+      bg.lod.forEach((g) => g.dispose());
+    }
+    const bt = buildBiomeTextureLibrary(64, 64);
+    expect(bt.leafAtlas.albedo.image.width).toBe(128);
+    expect(bt.underAtlas.albedo.image.width).toBe(256);
+    expect(bt.vramBytes).toBeGreaterThan(0);
+    // Regression guard: ensure EVERY quadrant in leafAtlas (palm, fanPalm, pine, tropical) has real opaque pixels!
+    const lData = bt.leafAtlas.albedo.image.data as Uint8Array;
+    const lW = bt.leafAtlas.albedo.image.width;
+    const half = lW / 2;
+    for (const [name, qx, qy] of [['palm', 0, 0], ['fanPalm', 1, 0], ['pine', 0, 1], ['tropical', 1, 1]] as const) {
+      let opaque = 0;
+      for (let y = 0; y < half; y++) {
+        for (let x = 0; x < half; x++) {
+          if (lData[((qy * half + y) * lW + (qx * half + x)) * 4 + 3] > 180) opaque++;
+        }
+      }
+      expect(opaque, `${name} atlas quadrant has opaque foliage pixels`).toBeGreaterThan(150);
+    }
+    bt.dispose();
   });
 });

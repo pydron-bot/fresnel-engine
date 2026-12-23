@@ -447,18 +447,18 @@ function placeCrownLobe(
   for (let i = 0; i < cards; i++) {
     const t = (i + 0.5) / cards;
     const yaw = i * golden + rng() * 0.45;
-    // Mix tilted dome caps + crossed upright cards so canopy looks thick from BOTH side and straight underneath!
+    // Mix tilted dome caps + crossed upright cards leaving natural RDR2 airy sky-gaps!
     const pitch = (i % 3 === 0)
-      ? 0.28 + (rng() - 0.5) * 0.35
-      : (t - 0.5) * 1.15 + (rng() - 0.5) * 0.35;
-    const roll = (rng() - 0.5) * 1.1;
+      ? 0.24 + (rng() - 0.5) * 0.42
+      : (t - 0.5) * 1.25 + (rng() - 0.5) * 0.38;
+    const roll = (rng() - 0.5) * 1.15;
     euler.set(pitch, yaw, roll, 'YXZ');
     rotQ.setFromEuler(euler);
 
     const g = buildCuppedCard(
-      cardW * (0.86 + rng() * 0.28),
-      cardL * (0.86 + rng() * 0.28),
-      radXZ * 0.22,
+      cardW * (0.76 + rng() * 0.26),
+      cardL * (0.76 + rng() * 0.26),
+      radXZ * 0.24,
       radXZ * 0.16 * (i % 2 === 0 ? 1 : -1),
       detail,
       true,
@@ -758,7 +758,7 @@ interface HyperImpostor {
   geometry: THREE.InstancedBufferGeometry;
   poseAttr: THREE.InstancedBufferAttribute;
   metaAttr: THREE.InstancedBufferAttribute;
-  material: THREE.MeshStandardNodeMaterial;
+  material: THREE.MeshLambertNodeMaterial;
   vramBytes: number;
   bake(renderer: THREE.WebGPURenderer): void;
   dispose(): void;
@@ -922,7 +922,7 @@ function buildHyperImpostor(
   const vFade = varyingProperty('float', 'vHImpFade');
   const vSeed = varyingProperty('float', 'vHImpSeed');
 
-  const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0, side: THREE.DoubleSide });
+  const mat = new THREE.MeshLambertNodeMaterial({ side: THREE.DoubleSide });
   mat.name = `hyper-impostor:${spec.species}`;
 
   mat.positionNode = Fn(() => {
@@ -989,16 +989,16 @@ function buildHyperImpostor(
     const cR = cos(vRotY), sR = sin(vRotY);
     const wN = normalize(vec3(locN.x.mul(cR).add(locN.z.mul(sR)), locN.y, locN.z.mul(cR).sub(locN.x.mul(sR))));
 
-    // High-contrast seasonal palette matching LOD0/1/2 (zero blowout!)
-    const luma = clamp(dot(col.rgb, vec3(0.30, 0.59, 0.11)).mul(1.75), 0.18, 1.12);
+    // Photographic RDR2 desaturated autumn & summer palettes (zero cartoon orange or white glare!)
+    const luma = clamp(dot(col.rgb, vec3(0.30, 0.59, 0.11)).mul(1.65), 0.16, 1.04);
     const autCol = spec.species === 'maple'
-      ? mix(vec3(0.68, 0.08, 0.03), vec3(0.96, 0.34, 0.05), vSeed)
+      ? mix(vec3(0.56, 0.11, 0.04), vec3(0.76, 0.28, 0.06), vSeed)
       : spec.species === 'birch'
-        ? mix(vec3(0.86, 0.56, 0.06), vec3(1.02, 0.76, 0.12), vSeed)
+        ? mix(vec3(0.74, 0.52, 0.11), vec3(0.88, 0.68, 0.16), vSeed)
         : spec.species === 'oak'
-          ? mix(vec3(0.54, 0.22, 0.05), vec3(0.78, 0.38, 0.08), vSeed)
-          : vec3(0.94, 1.0, 0.94);
-    const summerCol = col.rgb.mul(shared.uSeasonTint.rgb);
+          ? mix(vec3(0.46, 0.24, 0.08), vec3(0.64, 0.36, 0.11), vSeed)
+          : vec3(0.76, 0.82, 0.72);
+    const summerCol = mix(col.rgb, vec3(dot(col.rgb, vec3(0.3, 0.59, 0.11))).mul(vec3(0.92, 0.96, 0.78)), float(0.28)).mul(shared.uSeasonTint.rgb);
     const autumnLeaf = autCol.mul(luma);
     const leafRgb = mix(summerCol, autumnLeaf, spec.deciduous ? shared.uAutumn : float(0));
     const barkMul = spec.species === 'birch' ? float(0.98) : float(1.24);
@@ -1024,21 +1024,26 @@ function buildHyperImpostor(
     return normalize(cameraViewMatrix.mul(vec4(wN, 0)).xyz);
   })();
 
-  mat.emissiveNode = Fn(() => {
-    const nd = sampleTri(ndNode, vQUv);
-    const sunUp = smoothstep(-0.02, 0.22, shared.uSunDir.y);
-    const V = normalize(cameraPosition.sub(positionWorld));
-    const fwdScatter = pow(max(dot(V, shared.uSunDir.negate()), 0.0), 4.2);
-    const glowTint = spec.species === 'maple'
-      ? mix(vec3(0.24, 0.44, 0.08), vec3(0.72, 0.16, 0.03), shared.uAutumn)
-      : spec.species === 'birch'
-        ? mix(vec3(0.30, 0.50, 0.12), vec3(0.78, 0.56, 0.08), shared.uAutumn)
-        : spec.species === 'oak'
-          ? mix(vec3(0.20, 0.40, 0.08), vec3(0.58, 0.26, 0.05), shared.uAutumn)
-          : vec3(0.14, 0.30, 0.08);
-    const sssAdd = clamp(glowTint.mul(shared.uSunCol).mul(fwdScatter).mul(nd.a).mul(nd.b.mul(0.7).add(0.3)).mul(sunUp).mul(shared.uSssStrength).mul(0.28), 0.0, 0.26);
-    return sssAdd;
-  })();
+  fx(mat).add({
+    id: `hyper-imp-sss:${spec.species}`,
+    slots: {
+      emissive: (prev) => Fn(() => {
+        const nd = sampleTri(ndNode, vQUv);
+        const sunUp = smoothstep(-0.02, 0.22, shared.uSunDir.y);
+        const V = normalize(cameraPosition.sub(positionWorld));
+        const fwdScatter = pow(max(dot(V, shared.uSunDir.negate()), 0.0), 4.2);
+        const glowTint = spec.species === 'maple'
+          ? mix(vec3(0.24, 0.44, 0.08), vec3(0.72, 0.16, 0.03), shared.uAutumn)
+          : spec.species === 'birch'
+            ? mix(vec3(0.30, 0.50, 0.12), vec3(0.78, 0.56, 0.08), shared.uAutumn)
+            : spec.species === 'oak'
+              ? mix(vec3(0.20, 0.40, 0.08), vec3(0.58, 0.26, 0.05), shared.uAutumn)
+              : vec3(0.14, 0.30, 0.08);
+        const sssAdd = clamp(glowTint.mul(shared.uSunCol).mul(fwdScatter).mul(nd.a).mul(nd.b.mul(0.7).add(0.3)).mul(sunUp).mul(shared.uSssStrength).mul(0.28), 0.0, 0.26);
+        return prev.add(sssAdd);
+      })(),
+    },
+  });
 
   const mesh = new THREE.Mesh(quad, mat);
   mesh.layers.set(NO_DEPTH);
@@ -1124,10 +1129,10 @@ interface InternalSpot extends HyperTreeSpot {
 }
 
 const SEASON_CFG: Record<Season, { tint: number; autumn: number; leafPresence: number; snowBoost: number }> = {
-  Spring: { tint: 0xbef288, autumn: 0.0, leafPresence: 0.94, snowBoost: 0.0 },
-  Summer: { tint: 0xffffff, autumn: 0.0, leafPresence: 1.0, snowBoost: 0.0 },
-  Autumn: { tint: 0xffe4b8, autumn: 1.0, leafPresence: 0.90, snowBoost: 0.0 },
-  Winter: { tint: 0xb8cdd8, autumn: 0.0, leafPresence: 0.0, snowBoost: 0.55 },
+  Spring: { tint: 0xb6cf92, autumn: 0.0, leafPresence: 0.94, snowBoost: 0.0 },
+  Summer: { tint: 0xdddcc8, autumn: 0.0, leafPresence: 1.0, snowBoost: 0.0 },
+  Autumn: { tint: 0xe6cfa8, autumn: 1.0, leafPresence: 0.90, snowBoost: 0.0 },
+  Winter: { tint: 0xafc0c8, autumn: 0.0, leafPresence: 0.0, snowBoost: 0.55 },
 };
 
 const DEBUG_CODE: Record<HyperDebugMode, number> = { off: 0, lod: 1, normals: 2, ao: 3 };
@@ -1215,16 +1220,14 @@ export function buildHyperForest(
     const bark = texLib.bark[sg.species];
     const barkAlb = texture(bark.albedo);
     const barkNrm = texture(bark.normal);
-    const barkRgh = texture(bark.roughness);
 
     const aFol = attribute<'vec4'>('aFoliage', 'vec4'); // (leafMask, hFrac, branchBend, crownAO)
     const aMeta = attribute<'vec4'>('aTreeMeta', 'vec4'); // (lodFade, rootX, rootZ, seed)
     const lodCol = new THREE.Color(LOD_COLORS[lodIdx]);
 
-    const mat = new THREE.MeshStandardNodeMaterial({
+    // Matte botanical Lambert shader eliminates harsh white Fresnel mirror sheen & cuts phone fragment cost!
+    const mat = new THREE.MeshLambertNodeMaterial({
       vertexColors: true,
-      roughness: 0.78,
-      metalness: 0,
       side: THREE.DoubleSide,
     });
     mat.name = `hyper:${sg.species}:LOD${lodIdx}`;
@@ -1272,17 +1275,19 @@ export function buildHyperForest(
             : isLeaf.and(lSmp.a.lessThan(0.38));
           Discard(dropLod.or(leafCut));
 
-          // Rich high-contrast autumn luminance remap (NO flat 2.15× blowout!)
-          const luma = clamp(dot(lSmp.rgb, vec3(0.30, 0.59, 0.11)).mul(1.80), 0.18, 1.12);
+          // Photographic RDR2 desaturated sage-olive greens & earthy autumn tones (NO cartoon saturation!)
+          const luma = clamp(dot(lSmp.rgb, vec3(0.30, 0.59, 0.11)).mul(1.65), 0.16, 1.04);
           const autCol = sg.species === 'maple'
-            ? mix(vec3(0.68, 0.08, 0.03), vec3(0.96, 0.34, 0.05), aMeta.w)
+            ? mix(vec3(0.56, 0.11, 0.04), vec3(0.76, 0.28, 0.06), aMeta.w)
             : sg.species === 'birch'
-              ? mix(vec3(0.86, 0.56, 0.06), vec3(1.02, 0.76, 0.12), aMeta.w)
+              ? mix(vec3(0.74, 0.52, 0.11), vec3(0.88, 0.68, 0.16), aMeta.w)
               : sg.species === 'oak'
-                ? mix(vec3(0.54, 0.22, 0.05), vec3(0.78, 0.38, 0.08), aMeta.w)
-                : vec3(0.94, 1.0, 0.94);
-          const summerCol = prev.rgb.mul(lSmp.rgb).mul(shared.uSeasonTint.rgb).mul(1.12);
-          const autumnLeaf = prev.rgb.mul(autCol).mul(luma).mul(0.94);
+                ? mix(vec3(0.46, 0.24, 0.08), vec3(0.64, 0.36, 0.11), aMeta.w)
+                : vec3(0.76, 0.82, 0.72);
+          const sage = mix(lSmp.rgb, vec3(dot(lSmp.rgb, vec3(0.30, 0.59, 0.11))).mul(vec3(0.92, 0.96, 0.78)), float(0.28));
+          const wetLeaf = mix(float(1.0), float(0.72), uWetness);
+          const summerCol = prev.rgb.mul(sage).mul(shared.uSeasonTint.rgb).mul(1.16).mul(wetLeaf);
+          const autumnLeaf = prev.rgb.mul(autCol).mul(luma).mul(0.94).mul(wetLeaf);
           const leafCol = mix(summerCol, autumnLeaf, sg.deciduous ? uAutumn : float(0));
 
           // Authentic deep bark (silver birch never clips white, dark oak shows crisp furrows!)
@@ -1320,16 +1325,6 @@ export function buildHyperForest(
           const B = cross(Nw, T);
           const pertW = normalize(Nw.add(T.mul(nXY.x)).add(B.mul(nXY.y)));
           return normalize(cameraViewMatrix.mul(vec4(pertW, 0)).xyz);
-        })(),
-        roughness: () => Fn(() => {
-          const isLeaf = aFol.x.greaterThan(0.5);
-          const camDist = length(cameraPosition.sub(positionWorld));
-          const mip = clamp(log2(max(camDist.mul(0.045), 1.0)), 0.0, 2.0);
-          const u = uv();
-          const bR = barkRgh.sample(u).level(mip).g;
-          const lR = leafDat.sample(u).level(mip).g;
-          const base = select(isLeaf, max(lR, float(0.72)), bR);
-          return clamp(mix(base, float(0.22), uWetness.mul(select(isLeaf, float(0.68), float(0.48)))), 0.18, 0.96);
         })(),
         ao: (prev) => prev.mul(aFol.w),
         // Strictly directional backlit SSS (NO flat global wrap emission washing out shadow cavities!)
@@ -1385,7 +1380,7 @@ export function buildHyperForest(
 
   // Legacy fern hook (retained for callers passing fernSpots directly)
   const fernGeo = buildFernClumpGeo();
-  const fernMat = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.62, metalness: 0, side: THREE.DoubleSide });
+  const fernMat = new THREE.MeshLambertNodeMaterial({ vertexColors: true, side: THREE.DoubleSide });
   const fernAlb = texture(texLib.fern.albedo);
   const fernNrm = texture(texLib.fern.normal);
   const fernDat = texture(texLib.fern.data);
