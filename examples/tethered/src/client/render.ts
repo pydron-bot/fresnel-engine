@@ -282,7 +282,7 @@ export class Renderer {
   aimScale = 1;
 
   /** Create a Fresnel WebGPU/TSL Renderer (automatic WebGL 2 fallback) bound to `canvas`. */
-  static async create(canvas: HTMLCanvasElement, world: World): Promise<Renderer> {
+  static async create(canvas: HTMLCanvasElement, world: World, opts?: { embedded?: boolean }): Promise<Renderer> {
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(75, 16 / 9, 0.04, 900);
     camera.rotation.order = 'YXZ';
@@ -293,6 +293,7 @@ export class Renderer {
     const pipeline = await GamePipeline.create(scene, camera, {
       renderer: { rendererParams: { canvas, antialias: false } },
       container: null,
+      autoResize: !opts?.embedded,
       asyncApply: false,
       bloomStrength: 0.30,
       toneMapNode: (hdr) => agxGradeNode(hdr, gradeUniforms),

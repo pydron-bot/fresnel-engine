@@ -549,6 +549,77 @@ body.practice .topbar { display: none; }
   .tac-body { grid-template-columns: 1fr; }
   .tac-canvas-wrap canvas { max-height: 210px; object-fit: contain; }
 }
+
+/* ---------------------------------------------------------------- Phase 6: First Sortie, Certs, Keybinds, Crosshair Editor */
+.sortie-coach { position: fixed; top: 72px; right: 16px; width: 256px; z-index: 28; background: rgba(9, 14, 21, 0.88); border: 1px solid rgba(94, 228, 255, 0.45); border-left: 3px solid var(--amber); padding: 9px 11px; color: var(--ink); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45); pointer-events: auto; }
+.sortie-coach.hidden { display: none; }
+.sc-top { display: flex; justify-content: space-between; align-items: center; font-size: 10px; letter-spacing: 0.12em; color: #8ad8ff; margin-bottom: 4px; }
+.sc-skip { font-size: 10px; padding: 1px 6px; background: transparent; border: 1px solid #35475e; color: var(--dim); cursor: pointer; }
+.sc-title { font-size: 14px; font-weight: 700; color: #fff; }
+.sc-hint { font-size: 11px; color: var(--dim); margin: 3px 0 7px; }
+.sc-bar { height: 4px; background: rgba(255, 255, 255, 0.12); }
+.sc-bar i { display: block; height: 100%; background: var(--amber); transition: width 0.2s; }
+
+.cert-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; }
+.cert-btn { font-size: 11px; padding: 5px 9px; background: #141c27; border: 1px solid #2d3e52; color: var(--ink); cursor: pointer; }
+.cert-btn.on { border-color: #3ef2b0; background: #122a24; color: #eafff7; }
+.cert-btn:disabled { opacity: 0.42; cursor: default; }
+
+.ch-editor { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 10px 14px; align-items: center; padding: 6px 0; }
+.ch-editor label { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ch-editor input[type='range'] { flex: 1; min-width: 48px; accent-color: var(--amber); }
+.ch-editor input[type='color'] { width: 42px; height: 28px; padding: 1px; background: #121922; border: 1px solid #354961; cursor: pointer; }
+#ch-preview { position: relative; height: 52px; background: #0c1219; border: 1px solid #273748; grid-column: span 2; }
+#options .settings { gap: 10px 20px; }
+#options .settings label { display: flex; align-items: center; gap: 8px; min-width: 0; }
+#options .settings select { flex: 1; min-width: 0; max-width: 100%; }
+#options .settings input[type='checkbox'] { accent-color: var(--amber); }
+#keybind-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 6px; margin: 8px 0; }
+.kb-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 12px; padding: 6px 9px; background: #121922; border: 1px solid #253242; }
+#options .kb-row button { flex: 0 0 auto; min-width: 68px; min-height: 28px; height: 28px; font-family: ui-monospace, monospace; font-size: 12px; font-weight: 700; padding: 0 10px; background: #1b2735; border: 1px solid #354961; color: var(--amber); cursor: pointer; }
+#options .kb-row button.listening { border-color: #3ef2b0; color: #fff; }
+#options #keybind-reset { min-height: 32px; padding: 4px 12px; font-size: 12px; }
+
+/* Dynamic Crosshair prefs */
+:root { --ch-size: 10px; --ch-gap: 4px; --ch-thick: 2px; --ch-color: #e8f8ff; }
+html[data-crosshair] .crosshair::before,
+html[data-crosshair] .crosshair::after {
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  clip-path: none;
+  background: var(--ch-color);
+  border: none;
+  border-radius: 0;
+}
+html[data-crosshair="cross"] .crosshair::before {
+  width: var(--ch-thick);
+  height: calc(var(--ch-size) * 2 + var(--ch-gap));
+  clip-path: polygon(
+    0 0, 100% 0, 100% calc(50% - var(--ch-gap) / 2), 0 calc(50% - var(--ch-gap) / 2),
+    0 calc(50% + var(--ch-gap) / 2), 100% calc(50% + var(--ch-gap) / 2), 100% 100%, 0 100%
+  );
+}
+html[data-crosshair="cross"] .crosshair::after {
+  height: var(--ch-thick);
+  width: calc(var(--ch-size) * 2 + var(--ch-gap));
+  clip-path: polygon(
+    0 0, calc(50% - var(--ch-gap) / 2) 0, calc(50% - var(--ch-gap) / 2) 100%, 0 100%,
+    0 0, calc(50% + var(--ch-gap) / 2) 0, 100% 0, 100% 100%, calc(50% + var(--ch-gap) / 2) 100%
+  );
+}
+html[data-crosshair="dot"] .crosshair::before { width: calc(var(--ch-thick) + 2px); height: calc(var(--ch-thick) + 2px); border-radius: 50%; }
+html[data-crosshair="dot"] .crosshair::after { display: none; }
+html[data-crosshair="circle"] .crosshair::before { width: calc(var(--ch-size) * 1.8); height: calc(var(--ch-size) * 1.8); border-radius: 50%; border: var(--ch-thick) solid var(--ch-color); background: transparent; }
+html[data-crosshair="circle"] .crosshair::after { display: none; }
+html[data-crosshair="tshape"] .crosshair::before { width: var(--ch-thick); height: var(--ch-size); transform: translate(-50%, calc(var(--ch-gap) / 2)); }
+html[data-crosshair="tshape"] .crosshair::after { height: var(--ch-thick); width: calc(var(--ch-size) * 2 + var(--ch-gap)); }
+html[data-crosshair] .crosshair.reach::before,
+html[data-crosshair] .crosshair.reach::after { background: #ffb020; }
+html[data-crosshair] .crosshair.spine::before,
+html[data-crosshair] .crosshair.spine::after { background: #ff3030; box-shadow: 0 0 6px #ff3030; }
+html[data-crosshair="circle"] .crosshair.reach::before { background: transparent; border-color: #ffb020; }
+html[data-crosshair="circle"] .crosshair.spine::before { background: transparent; border-color: #ff3030; box-shadow: 0 0 6px #ff3030; }
 .pm-stats { border-top: 1px solid #2a2c31; margin-top: 10px; padding-top: 6px; }
 .pm-stats .dim { color: var(--dim); font-weight: 400; letter-spacing: 0.04em; text-transform: none; }
 .pm-stats table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }

@@ -7,6 +7,21 @@ import { pilotPanel } from './client/quick.ts';
 import { connectTetherRoom } from './client/room.ts';
 import { connectAuthSession } from './client/authSession.ts';
 import { GhostTrack } from '../../../src/experimental/ghostTrack.ts';
+import { FirstSortieGuide } from './client/firstSortie.ts';
+import {
+  applyCrosshairCss,
+  applyPaletteCss,
+  defaultKeybinds,
+  DEFAULT_CROSSHAIR,
+  KEYBIND_DEFS,
+  prettyKey,
+  sanitizeCrosshair,
+  sanitizeKeybinds,
+  type BindAction,
+  type CrosshairPrefs,
+  type KeybindMap,
+  type PaletteId,
+} from './client/prefs.ts';
 import { Career, rank } from './client/career.ts';
 import { Audio } from './client/audio.ts';
 import { Callouts, tension } from './client/callouts.ts';
@@ -76,6 +91,10 @@ interface Settings {
   combatMotion: number;
   /** Movement pace preset (offline only; online rooms use 'standard'). */
   pace?: PacePreset;
+  /** Phase 6: custom keybinds, crosshair prefs, colorblind palette. */
+  keybinds?: KeybindMap;
+  crosshair?: CrosshairPrefs;
+  palette?: PaletteId;
   /** Map id picked on the menu (?map= overrides it for that visit). */
   map?: string;
   /** Role key (roles.ts) for your frame. */
@@ -295,6 +314,109 @@ const hud = new Hud(ui);
 const callouts = new Callouts(hud.root);
 hud.project = (p) => renderer.project(p);
 const input = new InputState(canvas);
+const firstSortie = new FirstSortieGuide(ui, () => {
+  career.awardXp(150);
+  modeNote();
+});
+let listeningBind: BindAction | null = null;
+function applyPhase6Prefs(): void {
+  const kb = sanitizeKeybinds(settings.keybinds);
+  settings.keybinds = kb;
+  input.keybinds = kb;
+  const ch = sanitizeCrosshair(settings.crosshair);
+  settings.crosshair = ch;
+  applyCrosshairCss(ch);
+  const pal: PaletteId = settings.palette ?? 'default';
+  applyPaletteCss(pal);
+  const live = document.getElementById('live-controls');
+  if (live) {
+    live.textContent =
+      `Active: ${prettyKey(kb.forward)}${prettyKey(kb.left)}${prettyKey(kb.back)}${prettyKey(kb.right)} Move · ` +
+      `${prettyKey(kb.jump)} Jump/Vault · ${prettyKey(kb.crouch)} Slide/Crouch · ${prettyKey(kb.use)} Vehicle · ` +
+      `${prettyKey(kb.reload)} Reload/Repair · ${prettyKey(kb.ping)} Ping · ${prettyKey(kb.beacon)} Beacon · ` +
+      `${prettyKey(kb.quickChat)} Quick-Chat · ${prettyKey(kb.tacticalMap)} Tactical Map`;
+  }
+}
+function renderKeybinds(): void {
+  const host = document.getElementById('keybind-list');
+  if (!host) return;
+  host.replaceChildren();
+  const kb = sanitizeKeybinds(settings.keybinds);
+  for (const def of KEYBIND_DEFS) {
+    const row = document.createElement('div');
+    row.className = 'kb-row';
+    const label = document.createElement('span');
+    label.textContent = def.label;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = listeningBind === def.action ? 'Press key…' : prettyKey(kb[def.action]);
+    btn.classList.toggle('listening', listeningBind === def.action);
+    btn.onclick = () => {
+      listeningBind = def.action;
+      renderKeybinds();
+    };
+    row.append(label, btn);
+    host.append(row);
+  }
+}
+window.addEventListener('keydown', (e) => {
+  if (!listeningBind) return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (e.code !== 'Escape') {
+    settings.keybinds = { ...sanitizeKeybinds(settings.keybinds), [listeningBind]: e.code };
+    save();
+  }
+  listeningBind = null;
+  applyPhase6Prefs();
+  renderKeybinds();
+}, true);
+$('keybind-reset').addEventListener('click', () => {
+  settings.keybinds = defaultKeybinds();
+  save();
+  applyPhase6Prefs();
+  renderKeybinds();
+});
+const palSel = $('set-palette') as HTMLSelectElement;
+palSel.value = settings.palette ?? 'default';
+palSel.addEventListener('change', () => {
+  settings.palette = palSel.value as PaletteId;
+  save();
+  applyPhase6Prefs();
+});
+const chStyle = $('ch-style') as HTMLSelectElement;
+const chSize = $('ch-size') as HTMLInputElement;
+const chGap = $('ch-gap') as HTMLInputElement;
+const chThick = $('ch-thick') as HTMLInputElement;
+const chColor = $('ch-color') as HTMLInputElement;
+const syncCrosshairInputs = () => {
+  const ch = sanitizeCrosshair(settings.crosshair ?? DEFAULT_CROSSHAIR);
+  chStyle.value = ch.style;
+  chSize.value = String(ch.size);
+  chGap.value = String(ch.gap);
+  chThick.value = String(ch.thickness);
+  chColor.value = ch.color;
+};
+syncCrosshairInputs();
+for (const el of [chStyle, chSize, chGap, chThick, chColor]) {
+  el.addEventListener('input', () => {
+    settings.crosshair = sanitizeCrosshair({
+      style: chStyle.value,
+      size: Number(chSize.value),
+      gap: Number(chGap.value),
+      thickness: Number(chThick.value),
+      color: chColor.value,
+    });
+    save();
+    applyPhase6Prefs();
+  });
+}
+$('btn-sortie').addEventListener('click', () => {
+  firstSortie.start();
+  startMatch(settings.team, { difficulty: 'easy', humanTeam: settings.team, map: 'basin', teamSize: 4, seed: 42 });
+});
+applyPhase6Prefs();
+renderKeybinds();
 const minimap = new Minimap(ui, () => setTacticalOpen(true, 'sector'));
 const tactical = new TacticalMap(ui, {
   onClose: () => setTacticalOpen(false),
@@ -914,6 +1036,7 @@ function join(find: boolean) {
         quick.receive(profile, issued);
         if (onlineStart === undefined) {
           onlineStart = profile.xp;
+          career.setIdentity('cloud', profile.callsign);
           $('round-xp').textContent = 'Saving…';
         } else showCredit(profile.xp - onlineStart);
       },
@@ -1218,7 +1341,7 @@ canvas.addEventListener('click', () => {
     input.lock();
 });
 window.addEventListener('keydown', (e) => {
-  if (e.code === 'KeyM' && !e.repeat && !devProxy.isOpen) {
+  if (e.code === (settings.keybinds?.tacticalMap ?? 'KeyM') && !e.repeat && !devProxy.isOpen) {
     setTacticalOpen(!tactical.open, state === 'menu' ? 'frontier' : undefined);
     return;
   }
@@ -1472,6 +1595,9 @@ function frame(now: number): void {
       hud.consume(ev, world, viewId);
       callouts.consume(ev, world, viewId, eyesId >= 0 && eyesId === viewId);
       audio.consume(ev, world, viewId);
+      if (firstSortie.active && me >= 0) {
+        firstSortie.step(ev, world.players[me], tactical.open, sanitizeKeybinds(settings.keybinds));
+      }
       if (world.over && me >= 0 && document.pointerLockElement) document.exitPointerLock();
     }
   }

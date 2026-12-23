@@ -8,6 +8,7 @@ import { SPAWN_HAS, W, WEAPONS } from '../sim/weapons.ts';
 import { BTN, dodgeDir, lookRate, turning, type Pad } from './gamepad.ts';
 import { TouchControls, type TouchPlayer } from './touch.ts';
 import { Dodge, idleInput, type Input } from '../sim/world.ts';
+import { defaultKeybinds, type KeybindMap } from './prefs.ts';
 import type { SpawnTarget } from '../sim/squad.ts';
 import type { VehicleKind } from '../sim/vehicles.ts';
 import type { V3 } from '../sim/math.ts';
@@ -51,6 +52,7 @@ export class InputState {
   private lastWeapon = 0;
   currentWeapon = 0;
   scoreboard = false;
+  keybinds: KeybindMap = defaultKeybinds();
   private live = false;
   private touch?: TouchControls;
   touchEnabled = false;
@@ -247,10 +249,10 @@ export class InputState {
       if (c === 'Digit7') this.weaponQueued = 6;
       if (c === 'Digit8') this.weaponQueued = 7;
       if (c === 'KeyQ') this.weaponQueued = this.lastWeapon;
-      if (c === 'KeyF') this.abilityQueued = true;
-      if (c === 'KeyT') this.pingQueued = true;
-      if (c === 'KeyN') this.beaconQueued = true;
-      if (c === 'KeyV') {
+      if (c === this.keybinds.ability) this.abilityQueued = true;
+      if (c === this.keybinds.ping) this.pingQueued = true;
+      if (c === this.keybinds.beacon) this.beaconQueued = true;
+      if (c === this.keybinds.quickChat) {
         this.quickChatOpen = !this.quickChatOpen;
         this.onQuickChatToggle?.(this.quickChatOpen);
         return;
@@ -261,15 +263,15 @@ export class InputState {
         this.onQuickChatToggle?.(false);
         return;
       }
-      if (c === 'KeyE' && this.canUse) {
+      if (c === this.keybinds.use && this.canUse) {
         this.useQueued = true;
         this.eUse = true;
       }
     }
-    if (!down && c === 'KeyE') this.eUse = false;
+    if (!down && c === this.keybinds.use) this.eUse = false;
     if (down) {
       this.keys.add(c);
-      if (!e.repeat && !(c === 'KeyE' && this.eUse)) this.tapped.add(c);
+      if (!e.repeat && !(c === this.keybinds.use && this.eUse)) this.tapped.add(c);
     } else this.keys.delete(c);
   }
 
@@ -282,19 +284,19 @@ export class InputState {
   }
 
   private dirOf(c: string): number {
-    if (c === 'KeyW' || c === 'ArrowUp') return Dodge.Forward;
-    if (c === 'KeyS' || c === 'ArrowDown') return Dodge.Back;
-    if (c === 'KeyA' || c === 'ArrowLeft') return Dodge.Left;
-    if (c === 'KeyD' || c === 'ArrowRight') return Dodge.Right;
+    if (c === this.keybinds.forward || c === 'ArrowUp') return Dodge.Forward;
+    if (c === this.keybinds.back || c === 'ArrowDown') return Dodge.Back;
+    if (c === this.keybinds.left || c === 'ArrowLeft') return Dodge.Left;
+    if (c === this.keybinds.right || c === 'ArrowRight') return Dodge.Right;
     return 0;
   }
 
   private heldDir(): number {
     const k = this.keys;
-    if (k.has('KeyA') || k.has('ArrowLeft')) return Dodge.Left;
-    if (k.has('KeyD') || k.has('ArrowRight')) return Dodge.Right;
-    if (k.has('KeyS') || k.has('ArrowDown')) return Dodge.Back;
-    if (k.has('KeyW') || k.has('ArrowUp')) return Dodge.Forward;
+    if (k.has(this.keybinds.left) || k.has('ArrowLeft')) return Dodge.Left;
+    if (k.has(this.keybinds.right) || k.has('ArrowRight')) return Dodge.Right;
+    if (k.has(this.keybinds.back) || k.has('ArrowDown')) return Dodge.Back;
+    if (k.has(this.keybinds.forward) || k.has('ArrowUp')) return Dodge.Forward;
     return 0;
   }
 
@@ -305,18 +307,18 @@ export class InputState {
     const k = { has: (c: string) => this.keys.has(c) || this.tapped.has(c) };
     const buttons = this.buttons | this.tappedButtons;
     const P = this.pad;
-    inp.mz = clamp((k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) + P.mz, -1, 1);
-    inp.mx = clamp((k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0) + P.mx, -1, 1);
-    inp.jump = k.has('Space') || P.jump;
-    inp.crouch = k.has('KeyC') || P.crouch;
+    inp.mz = clamp((k.has(this.keybinds.forward) || k.has('ArrowUp') ? 1 : 0) - (k.has(this.keybinds.back) || k.has('ArrowDown') ? 1 : 0) + P.mz, -1, 1);
+    inp.mx = clamp((k.has(this.keybinds.right) || k.has('ArrowRight') ? 1 : 0) - (k.has(this.keybinds.left) || k.has('ArrowLeft') ? 1 : 0) + P.mx, -1, 1);
+    inp.jump = k.has(this.keybinds.jump) || P.jump;
+    inp.crouch = k.has(this.keybinds.crouch) || P.crouch;
     // Button bits: 1 left, 2 middle, 4 right.
     inp.fire = (buttons & 1) !== 0 || P.fire;
-    inp.alt = (buttons & 2) !== 0 || (k.has('KeyE') && !this.eUse) || P.alt;
+    inp.alt = (buttons & 2) !== 0 || (k.has(this.keybinds.use) && !this.eUse) || P.alt;
     inp.ads = (buttons & 4) !== 0 || P.ads;
-    inp.reload = k.has('KeyR') || P.reload;
-    inp.repair = k.has('KeyR');
-    inp.throw = k.has('KeyG') || P.throw;
-    inp.throwAlt = k.has('KeyB') || P.throwAlt;
+    inp.reload = k.has(this.keybinds.reload) || P.reload;
+    inp.repair = k.has(this.keybinds.reload);
+    inp.throw = k.has(this.keybinds.throw) || P.throw;
+    inp.throwAlt = k.has(this.keybinds.throwAlt) || P.throwAlt;
     this.tapped.clear();
     this.tappedButtons = 0;
     inp.dodge = this.dodgeQueued;

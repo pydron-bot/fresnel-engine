@@ -124,6 +124,8 @@ button svg {
 .utility button {
   font-size: 13px;
   background: #071725db;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .utility button:first-child svg {
   color: var(--mint);

@@ -136,7 +136,7 @@ export class Preview {
     canvas.className = 'preview-canvas';
     this.host.prepend(canvas);
     this.canvas = canvas;
-    void Renderer.create(canvas, new World(map, { teamSize: 0 }))
+    void Renderer.create(canvas, new World(map, { teamSize: 0 }), { embedded: true })
       .then((r) => {
         if (token !== this.rebuildToken) {
           void r.release();

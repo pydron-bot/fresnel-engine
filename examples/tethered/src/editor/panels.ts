@@ -5,6 +5,19 @@ import { BOX_KINDS, PICKUP_KINDS } from '../sim/mapio.ts';
 import type { V3 } from '../sim/math.ts';
 import { Collider, HEIGHT } from '../sim/physics.ts';
 import { OBJECTIVES } from '../sim/assault.ts';
+import type { VehicleKind } from '../sim/vehicles.ts';
+import {
+  addRelay,
+  addShutter,
+  addVehiclePad,
+  ensureTerrain,
+  loadRotation,
+  removeRelay,
+  removeShutter,
+  removeVehiclePad,
+  sculptTerrain,
+  toggleRotation,
+} from './authoredTools.ts';
 import {
   addStage,
   buildMap,
@@ -523,6 +536,117 @@ export function renderMapTab(root: HTMLElement, st: EditorState, hooks: PanelHoo
   const kinds: Record<string, number> = {};
   for (const p of m.pickups) kinds[p.kind] = (kinds[p.kind] ?? 0) + 1;
   root.append(el('div', 'note', `Pickups: ${Object.entries(kinds).map(([k, n]) => `${n} ${k}`).join(', ') || 'none'}`));
+
+  // ---- Phase 6: Native World Data tools (terrain brush, vehicles, shutters, relays, rotation)
+  root.append(el('h3', '', 'World data (Terrain · Vehicles · Shutters · Relays)'));
+  const tRow = el('div', 'row');
+  const addTerrainBtn = document.createElement('button');
+  addTerrainBtn.textContent = d.authored?.terrain ? 'Raise center +2m' : 'Enable Terrain Grid';
+  addTerrainBtn.addEventListener('click', () => {
+    st.change((x) => {
+      if (!x.authored?.terrain) ensureTerrain(x);
+      else sculptTerrain(x, 0, 0, 18, 2, 'raise');
+    });
+    hooks.toast(d.authored?.terrain ? 'Raised terrain ridge' : 'Created flat terrain heightfield');
+  });
+  tRow.append(addTerrainBtn);
+  if (d.authored?.terrain) {
+    const lowBtn = document.createElement('button');
+    lowBtn.textContent = 'Lower −2m';
+    lowBtn.addEventListener('click', () => st.change((x) => sculptTerrain(x, 0, 0, 18, 2, 'lower')));
+    const flatBtn = document.createElement('button');
+    flatBtn.textContent = 'Flatten 0m';
+    flatBtn.addEventListener('click', () => st.change((x) => sculptTerrain(x, 0, 0, 24, 1, 'flatten', 0)));
+    tRow.append(lowBtn, flatBtn);
+  }
+  root.append(tRow);
+  if (d.authored?.terrain) {
+    const tr = d.authored.terrain;
+    root.append(el('div', 'hint', `Terrain: ${tr.nx}×${tr.nz} grid (${tr.cell} m cells).`));
+  }
+
+  // Vehicle pads (bike, hammer, apc, tank, kestrel).
+  const vList = d.authored?.vehicles ?? [];
+  root.append(el('h4', '', `Vehicle pads (${vList.length})`));
+  const vAddRow = el('div', 'row');
+  const vKindSel = selectInput<VehicleKind>(
+    [
+      ['bike', 'Runner'],
+      ['hammer', 'Hammer'],
+      ['apc', 'Bastion'],
+      ['tank', 'Anvil MBT'],
+      ['kestrel', 'Kestrel VTOL'],
+    ],
+    'tank',
+    () => {},
+  );
+  const vAddBtn = document.createElement('button');
+  vAddBtn.textContent = '+ Add Vehicle Pad';
+  vAddBtn.addEventListener('click', () => {
+    st.change((x) => addVehiclePad(x, vKindSel.value as VehicleKind, 0, { x: 0, y: 0, z: 0 }, 0));
+    hooks.toast(`Added ${vKindSel.value} pad at origin`);
+  });
+  vAddRow.append(vKindSel, vAddBtn);
+  root.append(vAddRow);
+  vList.forEach((vp, i) => {
+    const row = el('div', 'row');
+    row.append(el('span', 'hint', `#${i + 1} ${vp.kind} T${vp.team} (${fmt(vp.pos.x, 1)}, ${fmt(vp.pos.z, 1)})`));
+    const del = document.createElement('button');
+    del.textContent = '✕';
+    del.addEventListener('click', () => st.change((x) => removeVehiclePad(x, i)));
+    row.append(del);
+    root.append(row);
+  });
+
+  // Destructible shutters.
+  const sList = d.authored?.shutters ?? [];
+  root.append(el('h4', '', `Blast shutters (${sList.length})`));
+  const shAddBtn = document.createElement('button');
+  shAddBtn.textContent = '+ Add Shutter at Origin';
+  shAddBtn.addEventListener('click', () => {
+    st.change((x) => addShutter(x, { min: { x: -0.5, y: 0, z: -2.5 }, max: { x: 0.5, y: 3.5, z: 2.5 } }));
+  });
+  root.append(shAddBtn);
+  sList.forEach((sh, i) => {
+    const row = el('div', 'row');
+    row.append(el('span', 'hint', `#${i + 1} (${fmt((sh.box.min.x + sh.box.max.x) / 2, 1)}, ${fmt((sh.box.min.z + sh.box.max.z) / 2, 1)})`));
+    const del = document.createElement('button');
+    del.textContent = '✕';
+    del.addEventListener('click', () => st.change((x) => removeShutter(x, i)));
+    row.append(del);
+    root.append(row);
+  });
+
+  // Relay Control points.
+  const rList = d.authored?.relays ?? [];
+  root.append(el('h4', '', `Relay points (${rList.length})`));
+  const rAddBtn = document.createElement('button');
+  rAddBtn.textContent = '+ Add Relay at Origin';
+  rAddBtn.addEventListener('click', () => st.change((x) => addRelay(x, { x: 0, y: 0, z: 0 })));
+  root.append(rAddBtn);
+  rList.forEach((rl, i) => {
+    const row = el('div', 'row');
+    row.append(el('span', 'hint', `${'ABC'[i % 3]} (${fmt(rl.x, 1)}, ${fmt(rl.y, 1)}, ${fmt(rl.z, 1)})`));
+    const del = document.createElement('button');
+    del.textContent = '✕';
+    del.addEventListener('click', () => st.change((x) => removeRelay(x, i)));
+    row.append(del);
+    root.append(row);
+  });
+
+  // Community map rotation toggle.
+  if (st.savedId) {
+    const rot = loadRotation();
+    const inRot = rot.includes(st.savedId);
+    const rotBtn = document.createElement('button');
+    rotBtn.textContent = inRot ? '✓ In Community Rotation (Remove)' : 'Add to Community Rotation';
+    rotBtn.addEventListener('click', () => {
+      toggleRotation(st.savedId!);
+      hooks.toast(inRot ? 'Removed from rotation' : 'Added to community rotation');
+      renderMapTab(root, st, hooks);
+    });
+    root.append(rotBtn);
+  }
 }
 
 /** Mirror on/off with a confirmation when entities get dropped. */
