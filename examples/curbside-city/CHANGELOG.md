@@ -1,5 +1,11 @@
 # Curbside
 
+## [0.99.26] - 2026-12-23 — Room for more
+
+A busy street is much less work to draw on phones. People, dogs, props and flying glass are skipped until they come into view. Kerbs, street furniture, shop signs and each weapon are now a single piece instead of many, and the streets look as they did.
+
+Dogs and wildlife have their coats back: they had all turned white.
+
 ## [0.99.25] - 2026-12-23 — Words in the street
 
 Drivers get out after a real crash and have it out: words, sometimes blows, until the police or a tow truck turn up. Hit somebody yourself and they may want a word with you. Road rage ends in an argument or a chase, and on bends the cars pull onto the verge so everyone else gets by.

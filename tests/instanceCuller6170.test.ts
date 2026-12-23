@@ -100,6 +100,33 @@ describe('InstanceCuller', () => {
     expect(f.drawn.map((d) => d.object)).toEqual([m]);
   });
 
+  it('gives a coarser level its own draw only when it saves enough triangles', () => {
+    const levels = () => [{ maxPx: 1e5, geometry: new THREE.PlaneGeometry(1, 1) }]; // 2 triangles for the box's 12
+    const drawn = (minSavedTriangles: number) => {
+      const { cull, m, cam } = setup();
+      cull.register(m, { lod: { levels: levels(), minSavedTriangles } });
+      cull.begin(cam);
+      const twins = m.children.map((t) => ((t as THREE.InstancedMesh).visible ? xs(t as THREE.InstancedMesh) : []));
+      return { twins, stats: cull.stats };
+    };
+    // Five boxes in view: the plane saves 50 triangles.
+    expect(drawn(50)).toMatchObject({ twins: [[], [0, 3, 6, 9, 12]], stats: { drawn: 5, lodSwapped: 5, lodTrianglesSaved: 50 } });
+    expect(drawn(51)).toMatchObject({ twins: [[0, 3, 6, 9, 12], []], stats: { drawn: 5, lodSwapped: 0, lodTrianglesSaved: 0 } });
+  });
+
+  it('tells its followers what the camera sees each frame, and everything while culling is off', () => {
+    const { cull, cam } = setup();
+    const seen: (boolean | null)[] = [];
+    const stop = cull.follow({ view: (f, eye) => { seen.push(f && f.containsPoint(new THREE.Vector3(eye.x, eye.y, eye.z - 5))); } });
+    cam.position.set(100, 0, 0);
+    cull.begin(cam);
+    cull.enabled = false;
+    cull.begin(cam);
+    stop();
+    cull.begin(cam);
+    expect(seen).toEqual([true, null]);
+  });
+
   it('disabled: the originals everywhere', () => {
     const { f, cull, m, cam } = setup();
     cull.register(m);
