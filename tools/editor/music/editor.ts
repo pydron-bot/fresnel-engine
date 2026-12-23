@@ -193,6 +193,12 @@ export function startMusic() {
     choice('basslineTone', 'Bassline');
     level('basslineLevel', 'Line gain', 0.7);
     level('drums', 'Drums', 0, 2);
+    choice('compTone', 'Rhythm');
+    level('comp', 'Rhythm gain');
+    choice('counterTone', '2nd melody');
+    level('counter', '2nd gain');
+    choice('counterStep', '2nd step');
+    level('duck', 'Kick ducks');
     level('swing', 'Swing', 0, 0.5);
     level('arp', 'Arpeggio');
     choice('arpTone', 'Arp tone');

@@ -7,9 +7,14 @@
  *    synthetic hall reverb (WeakMap-cached), waveshaper grit & lo-fi wear, and sweeping air bed.
  *  - Lookahead audio-clock scheduler (1.2 s) supporting BOTH generative ambient drift and deterministic
  *    seeded written scores (`score` + `form`), plus live per-layer mute controls!
+ *  - Written scores can also carry a bassline in notes, a rhythm instrument, a second melody and a beat of their own
+ *    for each bar (`songSheet.ts` writes them), with a sidechain, swing on every part, and overlay layers a game fades
+ *    in and out on the bar (`setLayer`); `MusicEngineOptions` starts one on a beat, caps its voices and trims it for a
+ *    phone.
  */
 import { DRUM_HITS, parseSteps } from './drums';
-import type { MusicChord, MusicDef } from './musicTypes';
+import { KICKS, KIT_DRUMS, KIT_RATE, COMP_TONES, renderComp, renderKitDrum, renderPicked, renderStringBass, type CompTone, type KitDrum, type StringBass } from './bandKit';
+import { MUSIC_OVERLAYS, type LeadTone, type MusicBar, type MusicChord, type MusicDef, type MusicDrum, type MusicLayer, type MusicOverlay } from './musicTypes';
 import { holdParamAt } from './lifecycle';
 import { getNoiseBuffer } from './noise';
 import { midiHz, noteMidi, parseNotes } from './notes';
@@ -53,8 +58,79 @@ const VOWELS: Record<'choir-ah' | 'choir-oo', [number, number, number][]> = {
 const STEPS_PER_BEAT = { '4ths': 1, '8ths': 2, triplets: 3, '16ths': 4 } as const;
 
 interface Chord { pad: number[]; bass: number; bells: number[] }
-interface Queued { t: number; c: Chord | null; i: number; on: Set<string> | null; section: number; gains: GainNode[] }
-export interface ScoreBar { chord: Chord | null; bells?: string; melody?: string; section: number; on: Set<string> | null }
+interface Queued { t: number; c: Chord | null; i: number; on: Set<string> | null; section: number; gains: GainNode[]; plan?: BarPlan }
+export interface ScoreBar {
+  chord: Chord | null;
+  bells?: string;
+  melody?: string;
+  section: number;
+  on: Set<string> | null;
+  /** The bar as written, and how many bars into its section it is. */
+  bar: MusicBar;
+  at: number;
+}
+
+interface StepNote { midi: number; steps: number }
+/** What the sequencer plays in one bar, by step. */
+interface BarPlan {
+  line: (StepNote | undefined)[];
+  comp: ({ hard: number; up: boolean; steps: number } | undefined)[];
+  voicing: number[];
+  beat: MusicDrum[] | null;
+  drive: MusicDrum[] | null;
+  /** Steps into the section at the bar's start. */
+  from: number;
+}
+
+/** How an engine is started, for a game that joins pieces on the beat and has a budget. */
+export interface MusicEngineOptions {
+  /** Audio time of its first beat (now and a tenth), and which bar of a written score that is. */
+  startAt?: number;
+  startBar?: number;
+  /** Play a written score once and end. */
+  once?: boolean;
+  /** Stay silent until `begin`: a piece can be prepared while another plays. */
+  wait?: boolean;
+  /** The mood object won't be edited while it plays: read it once instead of on every tick. */
+  frozen?: boolean;
+  /** For phones: fewer oscillators to a voice, no chorus, a shorter hall. */
+  lite?: boolean;
+  /** Oscillators and samples that may sound at once; past it the ornaments are left out first. */
+  maxVoices?: number;
+  /** No hall at all (a sting, a jingle). */
+  dry?: boolean;
+  /** Seconds scheduled ahead (1.2). */
+  lookahead?: number;
+  /** Layers' levels at the start (`setLayer`). */
+  layers?: Readonly<Record<string, number>>;
+}
+
+type AnyLayer = MusicLayer | MusicOverlay;
+interface Fader { node: GainNode; from: number; to: number; at: number; ramp: number }
+
+const KIT: ReadonlySet<string> = new Set(KIT_DRUMS);
+const PICKED: ReadonlySet<string> = new Set(COMP_TONES);
+const STRING_BASS: ReadonlySet<string> = new Set(['finger', 'slap', 'double']);
+const OVERLAY: ReadonlySet<string> = new Set(MUSIC_OVERLAYS);
+const COMP_PEAK = 0.2;
+const KIT_PEAK = 0.62;
+/** The room a layer's times are compared with: the clocks add up in floating point. */
+const EPS = 1e-4;
+
+/** Kit drums are the same whatever the piece: one set for each context. */
+const KIT_BUFFERS = new WeakMap<BaseAudioContext, Map<string, AudioBuffer>>();
+function bufferOf(c: BaseAudioContext, d: Float32Array): AudioBuffer {
+  const b = c.createBuffer(1, d.length, KIT_RATE);
+  b.copyToChannel(d as Float32Array<ArrayBuffer>, 0);
+  return b;
+}
+function kitBuffer(c: BaseAudioContext, name: KitDrum): AudioBuffer {
+  let kit = KIT_BUFFERS.get(c);
+  if (!kit) KIT_BUFFERS.set(c, (kit = new Map()));
+  let b = kit.get(name);
+  if (!b) kit.set(name, (b = bufferOf(c, renderKitDrum(name))));
+  return b;
+}
 
 function chordOf(c: MusicChord): Chord | null {
   const pad = parseNotes(c.notes).notes.sort((a, b) => a - b);
@@ -79,9 +155,10 @@ export function scoreBars(m: MusicDef): ScoreBar[] | null {
     const sec = secs[i];
     const words = (sec?.layers ?? '').toLowerCase().split(/[\s,]+/).filter(Boolean);
     const on = words.length ? new Set(words) : null;
+    let at = 0;
     for (const b of sec?.bars ?? []) {
       const chord = b?.chord?.trim() ? chordOf({ notes: b.chord, bass: b.bass ?? '', bells: '' }) : null;
-      out.push({ chord: chord && chord.pad.length ? chord : null, bells: b?.bells, melody: b?.melody, section: i, on });
+      out.push({ chord: chord && chord.pad.length ? chord : null, bells: b?.bells, melody: b?.melody, section: i, on, bar: b ?? {}, at: at++ });
     }
   }
   return out.length ? out : null;
@@ -192,6 +269,56 @@ function hall(c: BaseAudioContext, secs: number): AudioBuffer {
   return b;
 }
 
+type Shape = readonly [type: OscillatorType, octaves: number, cents: number, level: number];
+/** Synth basses: their oscillators, and a filter that opens to `open` Hz and falls to `shut` over `fall`. */
+const LINE_TONES: Record<'synth' | 'sub' | 'reese' | 'acid' | 'square' | 'fm', {
+  shapes: readonly Shape[]; gain: number; hold: number; q: number; open: number; shut: number; fall: number; fm?: readonly [ratio: number, index: number];
+}> = {
+  synth: { shapes: [['sawtooth', 1, 0, 0.6], ['square', 1, 7, 0.3]], gain: 1, hold: 0.7, q: 3, open: 1500, shut: 260, fall: 0.07 },
+  sub: { shapes: [['sine', 1, 0, 1], ['triangle', 2, 0, 0.12]], gain: 1.5, hold: 0.85, q: 0.5, open: 900, shut: 420, fall: 0.1 },
+  reese: { shapes: [['sawtooth', 1, -16, 0.4], ['sawtooth', 1, 15, 0.4], ['sine', 1, 0, 0.7]], gain: 1, hold: 0.95, q: 2.2, open: 420, shut: 520, fall: 0.3 },
+  acid: { shapes: [['sawtooth', 1, 0, 0.75]], gain: 0.9, hold: 0.6, q: 13, open: 2300, shut: 240, fall: 0.055 },
+  square: { shapes: [['square', 1, 0, 0.5], ['triangle', 1, 0, 0.5]], gain: 0.85, hold: 0.8, q: 0.6, open: 4200, shut: 2600, fall: 0.2 },
+  fm: { shapes: [['sine', 1, 0, 0.95]], gain: 1.15, hold: 0.62, q: 0.6, open: 4200, shut: 1500, fall: 0.12, fm: [1, 2.6] },
+};
+
+interface ReedSpec {
+  shapes: readonly (readonly [type: OscillatorType | 'pulse', octaves: number, cents: number, level: number])[];
+  gain: number; attack: number; hold: number; release: number; q: number;
+  /** The filter: from × the pitch, to × the pitch, plus Hz. */
+  open: readonly [number, number, number];
+  vibrato: number; rate: number;
+  /** Semitones it slides up from. */
+  scoop?: number;
+}
+/** Held lead voices. */
+const REEDS: Record<'square' | 'pulse' | 'trumpet' | 'sax' | 'fuzz' | 'organ' | 'whistle' | 'melodica' | 'harmonica' | 'super', ReedSpec> = {
+  square: { shapes: [['square', 1, 0, 0.5]], gain: 0.8, attack: 0.002, hold: 0.8, release: 0.012, q: 0.5, open: [12, 12, 2000], vibrato: 0.6, rate: 6 },
+  pulse: { shapes: [['pulse', 1, 0, 0.6]], gain: 0.85, attack: 0.002, hold: 0.75, release: 0.012, q: 0.5, open: [14, 14, 2000], vibrato: 0.6, rate: 6 },
+  trumpet: { shapes: [['sawtooth', 1, -3, 0.5], ['sawtooth', 1, 4, 0.4]], gain: 1, attack: 0.022, hold: 0.8, release: 0.035, q: 1.1, open: [1.2, 5.5, 300], vibrato: 0.7, rate: 5.4, scoop: 0.6 },
+  sax: { shapes: [['sawtooth', 1, 0, 0.55], ['square', 1, 5, 0.22]], gain: 0.95, attack: 0.03, hold: 0.85, release: 0.05, q: 2.4, open: [1.6, 3.6, 500], vibrato: 1.1, rate: 5, scoop: 1 },
+  fuzz: { shapes: [['sawtooth', 1, -5, 0.5], ['square', 1, 6, 0.35], ['sawtooth', 2, 0, 0.12]], gain: 0.75, attack: 0.008, hold: 0.95, release: 0.04, q: 3, open: [3, 4.5, 900], vibrato: 1.2, rate: 5.6, scoop: 0.8 },
+  organ: { shapes: [['sine', 1, 0, 0.6], ['sine', 2, 2, 0.35], ['sine', 3, -1, 0.22], ['triangle', 0.5, 0, 0.3]], gain: 0.9, attack: 0.008, hold: 1, release: 0.03, q: 0.5, open: [10, 10, 2000], vibrato: 0.8, rate: 6.4 },
+  whistle: { shapes: [['sine', 1, 0, 1], ['sine', 2, 0, 0.05]], gain: 0.95, attack: 0.045, hold: 0.9, release: 0.05, q: 0.5, open: [6, 6, 1000], vibrato: 1, rate: 5.6, scoop: 0.7 },
+  melodica: { shapes: [['square', 1, -4, 0.34], ['sawtooth', 1, 5, 0.3]], gain: 0.9, attack: 0.035, hold: 0.9, release: 0.045, q: 0.9, open: [2.5, 4, 500], vibrato: 0.7, rate: 5 },
+  harmonica: { shapes: [['pulse', 1, -5, 0.4], ['sawtooth', 1, 6, 0.3]], gain: 0.85, attack: 0.05, hold: 0.9, release: 0.06, q: 1.6, open: [2, 4, 900], vibrato: 1.3, rate: 5.2, scoop: 1 },
+  super: { shapes: [['sawtooth', 1, -14, 0.3], ['sawtooth', 1, -3, 0.3], ['sawtooth', 1, 6, 0.3], ['sawtooth', 1, 15, 0.3]], gain: 0.9, attack: 0.006, hold: 0.85, release: 0.05, q: 0.8, open: [6, 8, 1500], vibrato: 0.3, rate: 5.4 },
+};
+/** A quarter-wide pulse, the other sound an old console's chip had. */
+const PULSE_WAVES = new WeakMap<BaseAudioContext, PeriodicWave>();
+function pulseWave(c: BaseAudioContext): PeriodicWave {
+  let w = PULSE_WAVES.get(c);
+  if (!w) {
+    const re = new Float32Array(48), im = new Float32Array(48);
+    for (let n = 1; n < 48; n++) {
+      re[n] = Math.sin(Math.PI * 2 * n * 0.25) / (n * Math.PI);
+      im[n] = (1 - Math.cos(Math.PI * 2 * n * 0.25)) / (n * Math.PI);
+    }
+    PULSE_WAVES.set(c, (w = c.createPeriodicWave(re, im)));
+  }
+  return w;
+}
+
 export class ProceduralMusicEngine {
   private readonly out: GainNode;
   private readonly lvl: GainNode;
@@ -210,6 +337,25 @@ export class ProceduralMusicEngine {
   private readonly leadBus: GainNode;
   private readonly nodes: AudioNode[] = [];
   private readonly drumPans: StereoPannerNode[] = [];
+  /** What the sidechain pushes down: everything pitched but the melodies. */
+  private readonly pump: GainNode;
+  private readonly compBus: StereoPannerNode;
+  private readonly verb: BiquadFilterNode;
+  private readonly feedback: GainNode;
+  private readonly faders = new Map<string, Fader>();
+  private readonly samples = new Map<string, AudioBuffer>();
+  private pending: (() => void)[] | null = null;
+  private readonly sounding_: { from: number; to: number; cost: number }[] = [];
+  private bars: ScoreBar[] | null | undefined;
+  private counterMood: { of: MusicDef; as: MusicDef } | null = null;
+  private endsAt = Infinity;
+  private tail = 3;
+  private volume = 1;
+  private readonly fadeIn: number;
+  private readonly first: { bell: number; call: number };
+  private firstBar = 0;
+  /** How far ahead of the audio clock notes are written, seconds: raise it before something holds the page up. */
+  lookahead: number;
 
   private gritNow = 0;
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -238,7 +384,7 @@ export class ProceduralMusicEngine {
   /** Live per-layer mute set (e.g. `engine.mutedLayers.add('drums')` for interactive music studio!). */
   readonly mutedLayers = new Set<string>();
   /** Telemetry counters & active chord/section index for HUD/inspector readouts. */
-  readonly played = { chords: 0, bells: 0, pulses: 0, hits: 0, arps: 0, leads: 0, calls: 0, chord: -1, section: -1, drift: false, at: 0 };
+  readonly played = { chords: 0, bells: 0, pulses: 0, hits: 0, arps: 0, leads: 0, calls: 0, chord: -1, section: -1, drift: false, at: 0, dropped: 0 };
 
   constructor(
     private readonly c: BaseAudioContext,
@@ -247,8 +393,11 @@ export class ProceduralMusicEngine {
     volume = 1,
     fadeIn = 4,
     autoTick = true,
+    private readonly opts: MusicEngineOptions = {},
   ) {
-    if (scoreBars(mood())) {
+    this.lookahead = opts.lookahead ?? LOOKAHEAD;
+    if (opts.dry) this.tail = 1.5;
+    if (this.written(mood())) {
       const seed = Math.round(fin(mood().seed, 1));
       this.rngs = Object.fromEntries(
         ['setup', 'chord', 'bell', 'pulse', 'drum', 'arp', 'call'].map((k, i) => [k, seeded(seed * 7919 + i * 104729)]),
@@ -258,8 +407,8 @@ export class ProceduralMusicEngine {
     if (this.rngs) random = this.rngs.setup;
 
     const out = (this.out = c.createGain());
+    this.fadeIn = fadeIn;
     out.gain.setValueAtTime(0, c.currentTime);
-    out.gain.linearRampToValueAtTime(volume, c.currentTime + Math.max(0.05, fadeIn));
     out.connect(dest);
 
     const lvl = (this.lvl = c.createGain());
@@ -274,43 +423,29 @@ export class ProceduralMusicEngine {
     this.wearHi.Q.value = 0.9;
     lvl.connect(this.shaper).connect(this.wearLo).connect(this.wearHi).connect(out);
 
-    const verb = c.createBiquadFilter();
+    this.pump = c.createGain();
+    this.pump.connect(lvl);
+    const verb = (this.verb = c.createBiquadFilter());
     verb.type = 'highpass';
     verb.frequency.value = 220;
     verb.Q.value = 0.7;
-    const hallNode = c.createConvolver();
-    hallNode.buffer = hall(c, clamp(fin(mood().room, 6.5), 0.4, 12));
     this.wet = c.createGain();
-    verb.connect(hallNode).connect(this.wet).connect(lvl);
+    if (!opts.dry) {
+      const hallNode = c.createConvolver();
+      hallNode.buffer = hall(c, clamp(fin(mood().room, 6.5), 0.4, opts.lite ? 1.6 : 12));
+      verb.connect(hallNode).connect(this.wet).connect(lvl);
+      this.nodes.push(hallNode);
+    }
 
     this.pads = c.createGain();
     const padDry = c.createGain();
     padDry.gain.value = 0.95;
-    this.pads.connect(padDry).connect(lvl);
+    this.pads.connect(padDry).connect(this.pump);
     padDry.connect(verb);
-    const cL = c.createDelay(0.1), cR = c.createDelay(0.1);
-    cL.delayTime.value = 0.018;
-    cR.delayTime.value = 0.024;
-    const cLfoL = c.createOscillator(), cLfoR = c.createOscillator();
-    cLfoL.frequency.value = 0.17;
-    cLfoR.frequency.value = 0.23;
-    const cDepthL = c.createGain(), cDepthR = c.createGain();
-    cDepthL.gain.value = 0.004;
-    cDepthR.gain.value = 0.004;
-    cLfoL.connect(cDepthL).connect(cL.delayTime);
-    cLfoR.connect(cDepthR).connect(cR.delayTime);
-    const cMerge = c.createChannelMerger(2);
-    const cWet = c.createGain();
-    cWet.gain.value = 0.8;
-    this.pads.connect(cL);
-    this.pads.connect(cR);
-    cL.connect(cMerge, 0, 0);
-    cR.connect(cMerge, 0, 1);
-    cMerge.connect(cWet).connect(lvl);
-    cWet.connect(verb);
-    cLfoL.start();
-    cLfoR.start();
-    this.nodes.push(hallNode, padDry, cL, cR, cLfoL, cLfoR, cDepthL, cDepthR, cMerge, cWet);
+    if (opts.lite) {
+      padDry.gain.value = 1.4;
+    } else this.chorus(verb);
+    this.nodes.push(padDry);
 
     this.bellBus = c.createGain();
     const dry = c.createGain();
@@ -323,7 +458,8 @@ export class ProceduralMusicEngine {
     dl.delayTime.value = 0.63;
     dr.delayTime.value = 0.95;
     const fb = c.createGain();
-    fb.gain.value = 0.42;
+    this.feedback = fb;
+    fb.gain.value = clamp(fin(mood().feedback, 0.42), 0, 0.85);
     const tone = c.createBiquadFilter();
     tone.type = 'lowpass';
     tone.frequency.value = 2200;
@@ -347,7 +483,7 @@ export class ProceduralMusicEngine {
     this.arpBus = c.createGain();
     this.leadBus = c.createGain();
     for (const [bus, rv, ec] of [[this.arpBus, 0.35, 0.5], [this.leadBus, 0.55, 0.45]] as const) {
-      bus.connect(lvl);
+      bus.connect(bus === this.arpBus ? this.pump : lvl);
       const r = c.createGain(), e = c.createGain();
       r.gain.value = rv;
       e.gain.value = ec;
@@ -356,32 +492,85 @@ export class ProceduralMusicEngine {
       this.nodes.push(bus, r, e);
     }
 
+    this.compBus = c.createStereoPanner();
+    this.compBus.pan.value = clamp(fin(mood().compPan, 0), -1, 1);
+    this.compBus.connect(this.pump);
+    const compVerb = c.createGain();
+    compVerb.gain.value = 0.25;
+    this.compBus.connect(compVerb).connect(verb);
+    this.nodes.push(this.compBus, compVerb, this.pump);
+
     this.airGain = c.createGain();
     this.airGain.connect(lvl);
     this.nodes.push(
       this.shaper, this.wearLo, this.wearHi, out, lvl, verb, this.wet,
       this.pads, this.bellBus, dry, send, dl, dr, fb, tone, merge, this.echoSend, this.airGain,
     );
-    this.air();
+    if (!opts.frozen || fin(mood().air, 0) > 0) this.air();
     this.levels(true);
 
-    const t = c.currentTime + 0.1;
-    this.nextChord = t;
-    this.nextBell = t + rand(3, 5);
-    this.nextPulse = t;
-    this.nextStep = t;
-    this.nextArp = t;
-    this.nextCall = t + rand(4, 8);
+    const bell = rand(3, 5), call = rand(4, 8);
     random = prev;
-
+    this.nextChord = this.nextPulse = this.nextStep = this.nextArp = this.nextBell = this.nextCall = Infinity;
+    this.first = { bell, call };
+    this.volume = volume;
+    if (!opts.wait) this.begin(opts.startAt, opts.startBar);
     this.tick();
     if (autoTick && typeof setInterval !== 'undefined') {
       this.timer = setInterval(() => this.tick(), 200);
     }
   }
 
+  /**
+   * Start (the constructor does it itself, except with `wait`): the first bar at audio time `at`, from bar `bar` of
+   * the form, faded in over `fadeIn`. Prepare a piece first (`prepare`), then begin it on another one's `nextMeasure`.
+   */
+  begin(at?: number, bar = 0, fadeIn = this.fadeIn): void {
+    if (this.stopped || this.nextChord < Infinity) return;
+    const c = this.c, now = c.currentTime;
+    const t = Math.max(now + 0.02, at ?? now + 0.1);
+    const later = (at ?? 0) > now;
+    const from = later ? at! - 0.02 : now;
+    if (later) this.out.gain.setValueAtTime(0, from);
+    this.out.gain.linearRampToValueAtTime(this.volume, from + Math.max(later ? 0.015 : 0.05, fadeIn));
+    this.firstBar = this.played.chords = Math.max(0, Math.floor(bar));
+    this.nextChord = this.nextPulse = this.nextStep = this.nextArp = t;
+    this.nextBell = t + this.first.bell;
+    this.nextCall = t + this.first.call;
+  }
+
+  /** Two slowly moving copies of the pads, left and right. */
+  private chorus(verb: AudioNode): void {
+    const c = this.c;
+    const cL = c.createDelay(0.1), cR = c.createDelay(0.1);
+    cL.delayTime.value = 0.018;
+    cR.delayTime.value = 0.024;
+    const cLfoL = c.createOscillator(), cLfoR = c.createOscillator();
+    cLfoL.frequency.value = 0.17;
+    cLfoR.frequency.value = 0.23;
+    const cDepthL = c.createGain(), cDepthR = c.createGain();
+    cDepthL.gain.value = 0.004;
+    cDepthR.gain.value = 0.004;
+    cLfoL.connect(cDepthL).connect(cL.delayTime);
+    cLfoR.connect(cDepthR).connect(cR.delayTime);
+    const cMerge = c.createChannelMerger(2);
+    const cWet = c.createGain();
+    cWet.gain.value = 0.8;
+    this.pads.connect(cL);
+    this.pads.connect(cR);
+    cL.connect(cMerge, 0, 0);
+    cR.connect(cMerge, 0, 1);
+    cMerge.connect(cWet).connect(this.pump);
+    cWet.connect(verb);
+    cLfoL.start();
+    cLfoR.start();
+    this.nodes.push(cL, cR, cLfoL, cLfoR, cDepthL, cDepthR, cMerge, cWet);
+  }
+
   setVolume(volume: number, fadeSec = 0.4): void {
     const t = this.c.currentTime;
+    this.volume = Math.max(0, volume);
+    if (this.nextChord === Infinity) return;
     // 6.19: hold the value in flight (a plain cancel during the fade-in dropped back to its 0 start: a dropout).
     holdParamAt(this.out.gain, t);
     this.out.gain.setTargetAtTime(Math.max(0, volume), t, Math.max(0.02, fadeSec / 3));
@@ -441,6 +630,10 @@ export class ProceduralMusicEngine {
   }
 
   private releaseNodes(): void {
+    for (const f of this.faders.values()) this.nodes.push(f.node);
+    this.faders.clear();
+    this.samples.clear();
+    this.pending = [];
     for (const n of this.nodes) {
       try { (n as AudioScheduledSourceNode).stop?.(); } catch { /* already stopped */ }
       try { n.disconnect(); } catch { /* ignore */ }
@@ -493,11 +686,18 @@ export class ProceduralMusicEngine {
   /** Manually advance lookahead scheduler (used by OfflineAudioContext & tests). */
   tick(): void {
     if (this.stopped) return;
-    const now = this.c.currentTime, ahead = now + LOOKAHEAD;
+    const now = this.c.currentTime;
+    if (now > this.endsAt) return this.stop(this.tail);
+    const ahead = Math.min(now + this.lookahead, this.endsAt - EPS);
     this.resync(now);
-    this.levels();
-    const m = this.mood(), bars = scoreBars(m);
+    if (!this.opts.frozen) this.levels();
+    for (let i = this.sounding_.length - 1; i >= 0; i--) if (this.sounding_[i].to < now) this.sounding_.splice(i, 1);
+    const m = this.mood(), bars = this.written(m);
     while (this.nextChord < ahead) {
+      if (bars && this.opts.once && this.played.chords - this.firstBar >= bars.length) {
+        this.endsAt = this.nextChord;
+        break;
+      }
       if (bars && !this.drifting && m.scoreThen === 'drift' && this.played.chords >= bars.length) {
         this.drifting = true;
         this.nextBell = this.nextChord + rand(2, 4);
@@ -506,13 +706,335 @@ export class ProceduralMusicEngine {
     }
     this.played.drift = this.drifting;
     while (this.nextBell < ahead) this.nextBell += bars && !this.drifting ? 60 : this.run('bell', () => this.bells(this.nextBell));
+    if (this.endsAt < Infinity) return this.finish(Math.min(this.endsAt, this.nextChord) - EPS);
     while (this.nextPulse < ahead) this.nextPulse += this.run('pulse', () => this.pulse(this.nextPulse));
     while (this.nextStep < ahead) this.nextStep += this.run('drum', () => this.drumStep(this.nextStep));
     while (this.nextArp < ahead) this.nextArp += this.run('arp', () => this.arpStep(this.nextArp));
     while (this.nextCall < ahead) this.nextCall += this.run('call', () => this.call(this.nextCall));
     while (this.queue.length > 2 && this.queue[1].t < now) this.queue.shift();
-    const q = [...this.queue].reverse().find((x) => x.t <= now);
+    const q = this.latest(now);
     if (q) { this.played.chord = q.i; this.played.section = q.section; this.played.at = q.t; }
+  }
+
+  /**
+   * Play up to audio time `time` (a bar line nothing is written past yet: `nextMeasure().time`), write nothing after
+   * it, and let what is still ringing fade over `tail` seconds.
+   */
+  endAt(time: number, tail = 3): void {
+    if (this.stopped || time >= this.endsAt) return;
+    if (this.nextChord === Infinity) return this.stop(0.05);
+    this.endsAt = Math.max(time, this.nextChord);
+    this.tail = tail;
+  }
+
+  /** The last bar's steps, up to where the piece ends. */
+  private finish(end: number): void {
+    while (this.nextPulse < end) this.nextPulse += this.run('pulse', () => this.pulse(this.nextPulse));
+    while (this.nextStep < end) this.nextStep += this.run('drum', () => this.drumStep(this.nextStep));
+    while (this.nextArp < end) this.nextArp += this.run('arp', () => this.arpStep(this.nextArp));
+  }
+
+  /** Played `once` to the end, or stopped. */
+  get done(): boolean {
+    return this.stopped;
+  }
+
+  private written(m: MusicDef): ScoreBar[] | null {
+    if (!this.opts.frozen) return scoreBars(m);
+    return this.bars === undefined ? (this.bars = scoreBars(m)) : this.bars;
+  }
+
+  // ---- For a game that joins and layers music on the beat ----
+
+  /** The next measure nothing is written for yet: its audio time, and its bar of the score. Changes from here on are heard whole. */
+  nextMeasure(): { time: number; bar: number } {
+    const m = this.mood(), len = this.barLen(m), n = Math.max(1, Math.round(fin(m.measure, 1)));
+    const total = this.written(m)?.length ?? Infinity;
+    const wait = (n - (this.played.chords % n)) % n;
+    return { time: this.nextChord + wait * len, bar: (this.played.chords + wait) % total };
+  }
+
+  /** The first step of the grid at or after `time`, `every` sixteenths apart (4: the beat). */
+  gridTime(time: number, every = 4): number {
+    const step = 15 / Math.max(20, fin(this.mood().pulseRate, 70)) * every;
+    // `nextStep` is step number `step`: whole beats from there.
+    const origin = this.nextStep - (this.step % every) * (step / every);
+    return origin + Math.ceil((time - origin) / step - EPS) * step;
+  }
+
+  /**
+   * Fade one layer to `gain` over `ramp` seconds from audio time `at` (the next measure). A layer at 0 is not played
+   * at all, so what is quiet costs nothing; one brought back enters with its next note.
+   */
+  setLayer(layer: AnyLayer, gain: number, ramp = 0.25, at = this.nextMeasure().time): void {
+    const f = this.fader(layer);
+    if (f.to === gain) return;
+    const now = this.c.currentTime;
+    const t = Math.max(now, at);
+    const held = now >= f.at + f.ramp ? f.to : now <= f.at ? f.from : f.from + ((f.to - f.from) * (now - f.at)) / Math.max(EPS, f.ramp);
+    holdParamAt(f.node.gain, now);
+    f.node.gain.setValueAtTime(held, now);
+    f.node.gain.setValueAtTime(held, t);
+    f.node.gain.linearRampToValueAtTime(gain, t + Math.max(0.01, ramp));
+    f.from = held;
+    f.to = gain;
+    f.at = t;
+    f.ramp = Math.max(0.01, ramp);
+  }
+
+  /** What `setLayer` last asked of a layer. */
+  layerGain(layer: AnyLayer): number {
+    return this.faders.get(layer)?.to ?? this.firstGain(layer);
+  }
+
+  private firstGain(layer: string): number {
+    return this.opts.layers?.[layer] ?? (OVERLAY.has(layer) && this.mood().overlays ? 0 : 1);
+  }
+
+  private fader(layer: AnyLayer): Fader {
+    let f = this.faders.get(layer);
+    if (f) return f;
+    const node = this.c.createGain();
+    const g = this.firstGain(layer);
+    node.gain.value = g;
+    const bus: AudioNode =
+      layer === 'pad' || layer === 'choir' || layer === 'pulse' ? this.pads
+      : layer === 'bells' || layer === 'calls' ? this.bellBus
+      : layer === 'arp' || layer === 'ostinato' ? this.arpBus
+      : layer === 'melody' || layer === 'counter' ? this.leadBus
+      : layer === 'comp' ? this.compBus
+      : layer === 'bass' || (layer === 'bassline' && this.mood().beats) ? this.pump
+      : this.drumBus;
+    node.connect(bus);
+    const send = this.mood().sends?.[layer];
+    if (send) {
+      for (const [k, to] of [[send[0], this.verb], [send[1], this.dl]] as const) {
+        if (!(k > 0)) continue;
+        const g2 = this.c.createGain();
+        g2.gain.value = k;
+        node.connect(g2).connect(to);
+        this.nodes.push(g2);
+      }
+    }
+    f = { node, from: g, to: g, at: 0, ramp: 0 };
+    this.faders.set(layer, f);
+    return f;
+  }
+
+  private into(layer: AnyLayer): AudioNode {
+    return this.fader(layer).node;
+  }
+
+  /** Is there room at `t` for `cost` more sources, up to `end`? What carries the tune (`keep`) always finds some. */
+  private room(t: number, end: number, cost: number, keep = false): boolean {
+    const cap = this.opts.maxVoices;
+    if (!cap) return true;
+    if (!keep) {
+      let n = cost;
+      for (const v of this.sounding_) if (v.from <= t && v.to > t) n += v.cost;
+      if (n > cap) {
+        this.played.dropped++;
+        return false;
+      }
+    }
+    this.sounding_.push({ from: t, to: end, cost });
+    return true;
+  }
+
+  /** Sources sounding at audio time `t`, as `maxVoices` counts them. */
+  voicesAt(t = this.c.currentTime): number {
+    let n = 0;
+    for (const v of this.sounding_) if (v.from <= t && v.to > t) n += v.cost;
+    return n;
+  }
+
+  /**
+   * Make the piece's samples (its drums, chords and plucked notes) for up to `ms` milliseconds; true once they all
+   * exist. Anything still missing when it is needed is made on the spot.
+   */
+  prepare(ms = 4): boolean {
+    if (!this.pending) {
+      const m = this.mood();
+      const jobs = new Map<string, () => void>();
+      for (const beat of Object.values(m.beats ?? {})) for (const tr of beat) if (KIT.has(tr.sound)) jobs.set(tr.sound, () => void kitBuffer(this.c, tr.sound as KitDrum));
+      for (const b of this.written(m) ?? []) {
+        const plan = this.plan(b, m);
+        for (const n of plan.line) if (n && STRING_BASS.has(m.basslineTone ?? '')) jobs.set('b' + n.midi, () => void this.bassSample(m.basslineTone as StringBass, n.midi));
+        for (const x of plan.comp) if (x && m.compTone) jobs.set(plan.voicing.join() + x.up, () => void this.compSample(m.compTone!, plan.voicing, x.up));
+        for (const [text, tone] of [[b.melody, m.leadTone], [b.bar.counter, m.counterTone]] as const) {
+          if (tone && PICKED.has(tone)) for (const n of parsePhrase(text)) jobs.set(tone + n.midi, () => void this.pickSample(tone as CompTone, n.midi));
+        }
+      }
+      this.pending = [...jobs.values()];
+    }
+    const from = performance.now();
+    while (this.pending.length && performance.now() - from < ms) this.pending.shift()!();
+    return this.pending.length === 0;
+  }
+
+  private sample(key: string, make: () => Float32Array): AudioBuffer {
+    let b = this.samples.get(key);
+    if (!b) this.samples.set(key, (b = bufferOf(this.c, make())));
+    return b;
+  }
+  private bassSample(tone: StringBass, midi: number): AudioBuffer {
+    return this.sample(`${tone}/${midi}`, () => renderStringBass(tone, midi));
+  }
+  private compSample(tone: CompTone, notes: number[], up: boolean): AudioBuffer {
+    // An up-stroke catches the top strings.
+    const played = up && notes.length > 3 ? notes.slice(1) : notes;
+    return this.sample(`${tone}/${played.join()}/${up}`, () => renderComp(tone, played, !up));
+  }
+  private pickSample(tone: CompTone, midi: number): AudioBuffer {
+    return this.sample(`pick/${tone}/${midi}`, () => renderPicked(tone, midi));
+  }
+
+  /** One sample, held for `len` and let go. */
+  private hit(b: AudioBuffer, out: AudioNode, t: number, peak: number, len = Infinity, rate = 1, release = 0.05): void {
+    const c = this.c;
+    const src = c.createBufferSource();
+    src.buffer = b;
+    if (rate !== 1) src.playbackRate.value = rate;
+    const g = c.createGain();
+    g.gain.setValueAtTime(peak, t);
+    const whole = b.duration / rate;
+    if (len < whole) g.gain.setTargetAtTime(0, t + len, release / 3);
+    src.connect(g).connect(out);
+    src.start(t);
+    if (len < whole) src.stop(t + Math.min(whole, len + release * 2));
+    src.onended = () => { src.disconnect(); g.disconnect(); };
+  }
+
+  /** A bar's written parts by step. */
+  private plan(b: ScoreBar, m: MusicDef): BarPlan {
+    const n = clamp(Math.round(fin(m.barSteps, 16)), 4, 32);
+    const { bar } = b;
+    const line: BarPlan['line'] = [];
+    for (const x of parsePhrase(bar.line)) line[x.at] = x;
+    const comp: BarPlan['comp'] = [];
+    const chars = (bar.comp ?? '').replace(/[\s|]/g, '');
+    for (let i = 0; i < chars.length; i++) {
+      const ch = chars[i];
+      if (ch !== 'x' && ch !== 'X' && ch !== 'o') continue;
+      let k = 1;
+      while (chars[i + k] === '-') k++;
+      comp[i] = { hard: ch === 'X' ? 1 : ch === 'x' ? 0.72 : 0.42, up: ch === 'o', steps: k };
+    }
+    return {
+      line, comp, voicing: parseNotes(bar.voicing ?? bar.chord).notes, from: b.at * n,
+      beat: (bar.beat && m.beats?.[bar.beat]) || null,
+      drive: (m.overlays?.drive && m.beats?.[m.overlays.drive]) || null,
+    };
+  }
+
+  /** One sixteenth of a written bar: its drums, bass, rhythm chords, and the overlays. */
+  private scoreStep(t: number, dur: number, m: MusicDef): void {
+    const q = this.at(t), plan = q?.plan;
+    if (!plan) return;
+    const i = Math.round((t - q.t) / dur);
+    const at = t + this.swung(i, dur, m);
+    if (plan.beat && this.on('drums', t)) this.strikeAll(plan.beat, plan.from + i, at, fin(m.drums, 1), 'drums', m);
+    if (plan.drive && this.on('drive', t)) this.strikeAll(plan.drive, plan.from + i, at, fin(m.overlays!.driveLevel, 0.8), 'drive', m);
+    const note = plan.line[i];
+    if (note && this.on('bassline', t)) this.lineNote(note.midi, at, note.steps * dur, m);
+    const chop = plan.comp[i];
+    if (chop && m.compTone && fin(m.comp, 0) > 0 && plan.voicing.length && this.on('comp', t) && this.room(at, at + chop.steps * dur, 1, chop.hard > 0.5)) {
+      this.hit(this.compSample(m.compTone, plan.voicing, chop.up), this.into('comp'), at + rand(0, 0.004), COMP_PEAK * m.comp! * chop.hard * rand(0.92, 1.04), chop.steps * dur * 0.95, 1, 0.09);
+    }
+    const o = m.overlays?.ostinato, ch = q.c;
+    if (o && ch && this.on('ostinato', t)) {
+      const text = o.replace(/[\s|]/g, ''), d = Number(text[(plan.from + i) % text.length]);
+      if (d > 0) {
+        const n = ch.pad[(d - 1) % ch.pad.length] + 12 * (Math.floor((d - 1) / ch.pad.length) + fin(m.overlays!.ostinatoShift, 0));
+        const accent = i % 4 === 0 ? 1 : 0.7;
+        this.arpNote(midiHz(n), at, dur * 0.8, ARP_PEAK * fin(m.overlays!.ostinatoLevel, 0.6) * accent, { ...m, arpTone: m.overlays!.ostinatoTone ?? 'bowed' }, 'ostinato');
+      }
+    }
+  }
+
+  private swung(step: number, dur: number, m: MusicDef): number {
+    return m.swingAll && step % 2 === 1 ? dur * Math.min(0.5, fin(m.swing, 0)) : 0;
+  }
+
+  private strikeAll(tracks: readonly MusicDrum[], n: number, at: number, level: number, layer: 'drums' | 'drive', m: MusicDef): void {
+    tracks.forEach((tr, k) => {
+      const steps = this.parsedSteps(tr.steps);
+      const v = steps[n % steps.length];
+      if (!v) return;
+      const peak = level * fin(tr.level, 0.7) * v * rand(0.9, 1.05);
+      let out = this.into(layer);
+      if (tr.pan) {
+        const key = (layer === 'drive' ? 16 : 0) + k;
+        let p = this.drumPans[key];
+        if (!p) {
+          p = this.drumPans[key] = this.c.createStereoPanner();
+          p.connect(out);
+          this.nodes.push(p);
+        }
+        p.pan.setValueAtTime(clamp(tr.pan, -1, 1), at);
+        out = p;
+      }
+      const when = at + rand(0, 0.004);
+      if (KIT.has(tr.sound)) {
+        if (this.room(when, when + 0.25, 1, v === 1)) this.hit(kitBuffer(this.c, tr.sound as KitDrum), out, when, KIT_PEAK * peak, Infinity, rand(0.985, 1.015));
+      } else if (this.room(when, when + 0.3, 3, v === 1)) DRUM_HITS[tr.sound as keyof typeof DRUM_HITS](this.c, out, when, DRUM_PEAK * peak, v, this.barLen(m));
+      this.played.hits++;
+      const duck = clamp(fin(m.duck, 0), 0, 1);
+      if (duck > 0 && v === 1 && KICKS.has(tr.sound)) {
+        this.pump.gain.setTargetAtTime(1 - duck, at, 0.004);
+        this.pump.gain.setTargetAtTime(1, at + 0.045, fin(m.duckRelease, 0.22) / 3);
+      }
+    });
+  }
+
+  /** One written bass note, on whichever bass the piece has. */
+  private lineNote(midi: number, t: number, len: number, m: MusicDef): void {
+    const tone = m.basslineTone ?? 'synth', c = this.c, f = midiHz(midi);
+    const peak = BASSLINE_PEAK * fin(m.basslineLevel, 0.7) * rand(0.94, 1.04);
+    const out = this.into('bassline');
+    if (STRING_BASS.has(tone)) {
+      this.room(t, t + len, 1, true);
+      return this.hit(this.bassSample(tone as StringBass, midi), out, t, peak * 2.4, len * 0.96, 1, 0.07);
+    }
+    if (tone === 'strings') return this.bowed(f, t, len, peak, 0, out, 0.02, 0, 0.8);
+    const spec = LINE_TONES[tone as keyof typeof LINE_TONES] ?? LINE_TONES.synth;
+    this.room(t, t + len, spec.shapes.length + (spec.fm ? 1 : 0), true);
+    const end = t + Math.max(0.05, len * 0.94);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(peak * spec.gain, t + 0.005);
+    g.gain.setTargetAtTime(peak * spec.gain * spec.hold, t + 0.02, 0.16);
+    g.gain.setTargetAtTime(0.0001, end, 0.018);
+    const lp = c.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.Q.value = spec.q;
+    const bright = fin(m.arpBright, 1);
+    lp.frequency.setValueAtTime(Math.min(9000, spec.open * bright + f * 2), t);
+    lp.frequency.setTargetAtTime(Math.min(6000, spec.shut + f * 1.5), t + 0.004, spec.fall);
+    lp.connect(g).connect(out);
+    const os: OscillatorNode[] = [], extra: AudioNode[] = [lp, g];
+    for (const [type, mul, cents, lv] of spec.shapes) {
+      const o = c.createOscillator(), og = c.createGain();
+      o.type = type;
+      o.frequency.value = f * mul;
+      o.detune.value = cents;
+      og.gain.value = lv;
+      o.connect(og).connect(lp);
+      os.push(o);
+      extra.push(og);
+    }
+    if (spec.fm) {
+      const o = c.createOscillator(), og = c.createGain();
+      o.frequency.value = f * spec.fm[0];
+      og.gain.setValueAtTime(f * spec.fm[1], t);
+      og.gain.setTargetAtTime(f * spec.fm[1] * 0.18, t, 0.09);
+      o.connect(og);
+      for (const v of os.slice()) og.connect(v.frequency);
+      os.push(o);
+      extra.push(og);
+    }
+    for (const o of os) { o.start(t); o.stop(end + 0.12); }
+    os[0].onended = () => { for (const n of [...os, ...extra]) n.disconnect(); };
   }
 
   private run<T>(part: string, f: () => T): T {
@@ -542,13 +1064,15 @@ export class ProceduralMusicEngine {
   }
 
   private levels(now = false): void {
+    this.feedback.gain.value = clamp(fin(this.mood().feedback, 0.42), 0, 0.85);
     const m = this.mood(), t = this.c.currentTime, k = now ? 0.001 : 0.3;
     this.lvl.gain.setTargetAtTime(fin(m.level, 1), t, k);
     this.wet.gain.setTargetAtTime(1.2 * fin(m.space, 0.6), t, k);
     this.echoSend.gain.setTargetAtTime(fin(m.echo, 0.35), t, k);
     this.airGain.gain.setTargetAtTime(this.mutedLayers.has('air') ? 0 : AIR_PEAK * fin(m.air, 0), t, k);
     const beat = 60 / Math.max(20, fin(m.pulseRate, 70));
-    const [l, r] = m.echoSync ? [Math.min(1.9, beat * 0.75), Math.min(1.9, beat * 0.75)] : [0.63, 0.95];
+    const sync = Math.min(1.9, beat * fin(m.echoBeats, 0.75));
+    const [l, r] = m.echoSync ? [sync, sync] : [0.63, 0.95];
     this.dl.delayTime.setTargetAtTime(l, t, now ? 0.001 : 0.5);
     this.dr.delayTime.setTargetAtTime(r, t, now ? 0.001 : 0.5);
     const wear = clamp(fin(m.lofi, 0), 0, 1);
@@ -561,8 +1085,13 @@ export class ProceduralMusicEngine {
     }
   }
 
+  private latest(t: number): Queued | null {
+    for (let i = this.queue.length - 1; i >= 0; i--) if (this.queue[i].t <= t) return this.queue[i];
+    return null;
+  }
+
   private at(t: number): Queued | null {
-    return [...this.queue].reverse().find((q) => q.t <= t) ?? this.queue[0] ?? null;
+    return this.latest(t + EPS) ?? this.queue[0] ?? null;
   }
 
   private sounding(t: number): Chord | null {
@@ -571,6 +1100,9 @@ export class ProceduralMusicEngine {
 
   private on(layer: string, t: number): boolean {
     if (this.mutedLayers.has(layer)) return false;
+    const f = this.faders.get(layer);
+    if (f ? !(t + EPS < f.at ? f.from > 0 : f.to > 0 || t < f.at + f.ramp) : !(this.firstGain(layer) > 0)) return false;
+    if (OVERLAY.has(layer) && this.mood().overlays) return true;
     const q = this.at(t);
     return !q?.on || q.on.has(layer);
   }
@@ -617,12 +1149,12 @@ export class ProceduralMusicEngine {
     const end = t + len;
     const stagger = Math.min(0.9, swell / 4);
     if (m.pad > 0 && on('pad')) {
-      ch.pad.forEach((n, k) => gains.push(this.padVoice(midiHz(n), t + k * rand(0.2, 1) * stagger, end, release, swell, m, ch.pad.length > 1 ? (k / (ch.pad.length - 1)) * 1.2 - 0.6 : 0)));
+      ch.pad.forEach((n, k) => gains.push(this.padVoice(midiHz(n), t + k * rand(0.2, 1) * stagger, end, release, swell, m, ch.pad.length > 1 ? (k / (ch.pad.length - 1)) * 1.2 - 0.6 : 0, 'pad')));
     }
     if (fin(m.choir, 0) > 0 && on('choir')) {
       const top = ch.pad.slice(-3);
       const sing: MusicDef = { ...m, padTone: m.choirVowel === 'oo' ? 'choir-oo' : 'choir-ah', pad: m.choir!, vibrato: Math.max(0.3, fin(m.vibrato, 0)), glide: 0 };
-      top.forEach((n, k) => gains.push(this.padVoice(midiHz(n), t + 0.3 + k * rand(0.2, 0.8) * stagger, end, release, swell * 1.2, sing, top.length > 1 ? (k / (top.length - 1)) * 0.9 - 0.45 : 0)));
+      top.forEach((n, k) => gains.push(this.padVoice(midiHz(n), t + 0.3 + k * rand(0.2, 0.8) * stagger, end, release, swell * 1.2, sing, top.length > 1 ? (k / (top.length - 1)) * 0.9 - 0.45 : 0, 'choir')));
     }
     if (m.bass > 0 && on('bass')) gains.push(this.bass(midiHz(ch.bass), t, end, release, swell, m.bass));
 
@@ -645,8 +1177,11 @@ export class ProceduralMusicEngine {
     const k = this.played.chords % bars.length, b = bars[k];
     const starts = (j: number) => j === 0 || bars[j].section !== bars[j - 1].section;
     const fresh = !!b.chord || starts(k) || !this.held;
-    const ch = b.chord ?? this.held?.c ?? null;
-    const on = (layer: string) => !this.mutedLayers.has(layer) && (!b.on || b.on.has(layer));
+    // Joined part-way through a long chord: it is the last one written.
+    let ch = b.chord ?? this.held?.c ?? null;
+    for (let j = k; !ch && j-- > 0; ) ch = bars[j].chord;
+    this.queue.push({ t, c: ch, i: k, on: b.on, section: b.section, gains: [], plan: this.plan(b, m) });
+    const on = (layer: string) => this.on(layer, t);
     const gains: GainNode[] = fresh ? [] : this.held!.gains;
     if (ch && fresh) {
       let n = 1;
@@ -654,19 +1189,20 @@ export class ProceduralMusicEngine {
       const len = n * bar, end = t + len;
       const swell = Math.max(0.02, Math.min(fin(m.swell, 4), len)), release = Math.max(0.05, fin(m.release, 6));
       const stagger = Math.min(0.9, swell / 4);
-      if (m.pad > 0 && on('pad')) ch.pad.forEach((nt, j) => gains.push(this.padVoice(midiHz(nt), t + j * rand(0.2, 1) * stagger, end, release, swell, m, ch.pad.length > 1 ? (j / (ch.pad.length - 1)) * 1.2 - 0.6 : 0)));
+      if (m.pad > 0 && on('pad')) ch.pad.forEach((nt, j) => gains.push(this.padVoice(midiHz(nt), t + j * rand(0.2, 1) * stagger, end, release, swell, m, ch.pad.length > 1 ? (j / (ch.pad.length - 1)) * 1.2 - 0.6 : 0, 'pad')));
       if (fin(m.choir, 0) > 0 && on('choir')) {
         const top = ch.pad.slice(-3);
         const sing: MusicDef = { ...m, padTone: m.choirVowel === 'oo' ? 'choir-oo' : 'choir-ah', pad: m.choir!, vibrato: Math.max(0.3, fin(m.vibrato, 0)), glide: 0 };
-        top.forEach((nt, j) => gains.push(this.padVoice(midiHz(nt), t + 0.3 + j * rand(0.2, 0.8) * stagger, end, release, swell * 1.2, sing, top.length > 1 ? (j / (top.length - 1)) * 0.9 - 0.45 : 0)));
+        top.forEach((nt, j) => gains.push(this.padVoice(midiHz(nt), t + 0.3 + j * rand(0.2, 0.8) * stagger, end, release, swell * 1.2, sing, top.length > 1 ? (j / (top.length - 1)) * 0.9 - 0.45 : 0, 'choir')));
       }
       if (m.bass > 0 && on('bass')) gains.push(this.bass(midiHz(ch.bass), t, end, release, swell, m.bass));
       this.held = { c: ch, gains };
     }
-    this.queue.push({ t, c: ch, i: k, on: b.on, section: b.section, gains });
+    this.queue[this.queue.length - 1].gains = gains;
     this.played.chords++;
     if (b.bells && m.bells > 0 && on('bells')) this.scoreBells(b.bells, t, m);
-    if (b.melody && fin(m.lead, 0) > 0 && on('melody')) this.phrase(b.melody, t + 0.02, m);
+    if (b.melody && fin(m.lead, 0) > 0 && on('melody')) this.phrase(b.melody, m.swingAll ? t : t + 0.02, m);
+    if (b.bar.counter && fin(m.counter, 0) > 0 && on('counter')) this.phrase(b.bar.counter, t, this.asCounter(m), 'counter');
     const nx = bars[(k + 1) % bars.length];
     if (starts((k + 1) % bars.length) && nx.on?.has('crash') && fin(m.crash, 0) > 0 && !this.mutedLayers.has('drums')) {
       const v = DRUM_PEAK * fin(m.crash, 0);
@@ -677,13 +1213,22 @@ export class ProceduralMusicEngine {
     return bar;
   }
 
-  private scoreBells(text: string, t: number, m: MusicDef): void {
-    const step = 60 / Math.max(20, fin(m.pulseRate, 70)) / STEPS_PER_BEAT[m.bellStep ?? '8ths'];
-    for (const nt of parsePhrase(text)) this.bell(midiHz(nt.midi), t + nt.at * step, rand(0.8, 1) * m.bells, rand(-0.6, 0.6), m);
+  /** The mood with its second melody's sound for a first one's. */
+  private asCounter(m: MusicDef): MusicDef {
+    if (this.counterMood?.of !== m || !this.opts.frozen) {
+      this.counterMood = { of: m, as: { ...m, lead: m.counter, leadTone: m.counterTone ?? 'soft', leadStep: m.counterStep ?? m.leadStep } };
+    }
+    return this.counterMood.as;
   }
 
-  private padVoice(f: number, t: number, end: number, release: number, swell: number, m: MusicDef, pan: number): GainNode {
-    const c = this.c, tone = m.padTone ?? 'warm';
+  private scoreBells(text: string, t: number, m: MusicDef): void {
+    const step = 60 / Math.max(20, fin(m.pulseRate, 70)) / STEPS_PER_BEAT[m.bellStep ?? '8ths'];
+    for (const nt of parsePhrase(text)) this.bell(midiHz(nt.midi), t + nt.at * step + (m.bellStep === '16ths' ? this.swung(nt.at, step, m) : 0), rand(0.8, 1) * m.bells, rand(-0.6, 0.6), m);
+  }
+
+  private padVoice(f: number, t: number, end: number, release: number, swell: number, m: MusicDef, pan: number, layer: 'pad' | 'choir'): GainNode {
+    const c = this.c, tone = m.padTone ?? 'warm', lite = this.opts.lite;
+    this.room(t, end + release * 0.6, lite ? 2 : 4, true);
     const choir = tone === 'choir-ah' || tone === 'choir-oo';
     const peak = PAD_PEAK * m.pad * (choir ? CHOIR_GAIN : tone === 'strings' ? 1.5 : 1);
     const relAt = Math.max(t + swell, end);
@@ -728,7 +1273,7 @@ export class ProceduralMusicEngine {
       lp.connect(hp).connect(g);
       extra.push(hp);
     } else lp.connect(g);
-    g.connect(p).connect(this.pads);
+    g.connect(p).connect(this.into(layer));
     const oscs: OscillatorNode[] = [lfo];
     const voices: OscillatorNode[] = [];
     const mods: AudioNode[] = [];
@@ -738,7 +1283,7 @@ export class ProceduralMusicEngine {
     if (wob > 0) pitchMods.push([rand(0.15, 0.7), wob * 80]);
     const spread = fin(m.detune, 0), glide = fin(m.glide, 0);
     const from = glide > 0 ? 2 ** ((random() < 0.5 ? -1 : 1) * glide * rand(0.6, 1) / 1200) : 1;
-    for (const [type, cents, lvl, oct] of PAD_TONES[tone] ?? PAD_TONES.warm) {
+    for (const [type, cents, lvl, oct] of (PAD_TONES[tone] ?? PAD_TONES.warm).slice(0, lite ? 2 : 9)) {
       const o = c.createOscillator();
       o.type = type;
       const fo = f * 2 ** oct;
@@ -776,7 +1321,7 @@ export class ProceduralMusicEngine {
     g.gain.linearRampToValueAtTime(peak, t + swell * 1.3);
     g.gain.setValueAtTime(peak, relAt);
     g.gain.setTargetAtTime(0, relAt, Math.max(0.05, release / 3));
-    g.connect(this.lvl);
+    g.connect(this.into('bass'));
     const stopAt = relAt + Math.max(0.3, release * 2) + 0.1;
     let left = 2;
     for (const [fr, lvl] of [[f, 1], [f * 2, 0.35]]) {
@@ -815,8 +1360,10 @@ export class ProceduralMusicEngine {
 
   private bell(f: number, t: number, vel: number, pan: number, m: MusicDef): void {
     const name = m.bellTone ?? 'glass';
-    if (name === 'harp') this.pluck(f, t, BELL_PEAK * vel * 1.6, pan, this.bellBus, 99);
-    else this.strike(f, t, BELL_PEAK * vel, Math.min(1, vel + 0.3), pan, this.bellBus, BELL_TONES[name] ?? BELL_TONES.glass);
+    if (!this.room(t, t + 1.5, 2)) return;
+    const bus = this.into('bells');
+    if (name === 'harp') this.pluck(f, t, BELL_PEAK * vel * 1.6, pan, bus, 99);
+    else this.strike(f, t, BELL_PEAK * vel, Math.min(1, vel + 0.3), pan, bus, BELL_TONES[name] ?? BELL_TONES.glass);
     this.played.bells++;
   }
 
@@ -883,7 +1430,8 @@ export class ProceduralMusicEngine {
   private pulse(t: number): number {
     const m = this.mood(), beat = 60 / Math.max(20, fin(m.pulseRate, 70));
     const ch = this.sounding(t);
-    if (!ch || !(m.pulse > 0) || !this.on('pulse', t)) return beat;
+    const level = fin(m.overlays?.pulse, m.pulse);
+    if (!ch || !(level > 0) || !this.on('pulse', t)) return beat;
     const f = midiHz(ch.bass + 12);
     for (const [dt, v] of [[0, 1], [beat * 0.3, 0.55]]) {
       const at = t + dt, c = this.c;
@@ -897,9 +1445,9 @@ export class ProceduralMusicEngine {
       lp.frequency.exponentialRampToValueAtTime(f * 1.2, at + 0.25);
       const g = c.createGain();
       g.gain.setValueAtTime(0.0001, at);
-      g.gain.linearRampToValueAtTime(PULSE_PEAK * m.pulse * v, at + 0.012);
+      g.gain.linearRampToValueAtTime(PULSE_PEAK * level * v, at + 0.012);
       g.gain.exponentialRampToValueAtTime(0.0001, at + 0.45);
-      o.connect(lp).connect(g).connect(this.pads);
+      o.connect(lp).connect(g).connect(this.into('pulse'));
       o.start(at);
       o.stop(at + 0.5);
       o.onended = () => { o.disconnect(); lp.disconnect(); g.disconnect(); };
@@ -912,29 +1460,32 @@ export class ProceduralMusicEngine {
     const m = this.mood(), dur = 60 / Math.max(20, fin(m.pulseRate, 70)) / 4;
     const n = this.step++;
     this.stepTimes[n % this.stepTimes.length] = t;
+    if (this.bars !== null && m.score?.length && !this.drifting) this.scoreStep(t, dur, m);
     if (m.bassline && fin(m.basslineLevel, 0.7) > 0 && this.on('bassline', t)) this.basslineStep(t, n, dur, m);
     const level = fin(m.drums, 0);
     if (!(level > 0) || !m.drumTracks?.length || this.played.chords <= fin(m.drumsIn, 0) || !this.on('drums', t)) return dur;
     const at = t + (n % 2 ? dur * Math.min(0.5, fin(m.swing, 0)) : 0);
     m.drumTracks.forEach((tr, k) => {
-      const hit = DRUM_HITS[tr?.sound];
+      const kit = KIT.has(tr?.sound);
+      const hit = DRUM_HITS[tr?.sound as keyof typeof DRUM_HITS];
       const steps = this.parsedSteps(tr?.steps);
-      if (!hit || !steps.length) return;
+      if ((!hit && !kit) || !steps.length) return;
       const v = steps[n % steps.length];
       if (!v) return;
       const peak = DRUM_PEAK * level * fin(tr.level, 0.7) * v * rand(0.88, 1.06);
-      let out: AudioNode = this.drumBus;
+      let out: AudioNode = this.into('drums');
       if (tr.pan) {
         let p = this.drumPans[k];
         if (!p) {
           p = this.drumPans[k] = this.c.createStereoPanner();
-          p.connect(this.drumBus);
+          p.connect(out);
           this.nodes.push(p);
         }
         p.pan.setValueAtTime(clamp(tr.pan, -1, 1), at);
         out = p;
       }
-      hit(this.c, out, at + rand(0, 0.006), peak, v, dur * clamp(Math.round(fin(m.barSteps, 16)), 4, 32));
+      if (kit) this.hit(kitBuffer(this.c, tr.sound as KitDrum), out, at + rand(0, 0.006), (peak * KIT_PEAK) / DRUM_PEAK);
+      else hit(this.c, out, at + rand(0, 0.006), peak, v, dur * clamp(Math.round(fin(m.barSteps, 16)), 4, 32));
       this.played.hits++;
     });
     return dur;
@@ -964,10 +1515,11 @@ export class ProceduralMusicEngine {
     const len = dur * 1.7;
     const peak = BASSLINE_PEAK * fin(m.basslineLevel, 0.7) * rand(0.9, 1.05);
     if (m.basslineTone === 'strings') {
-      this.bowed(f, t, len, peak * 0.9, rand(-0.15, 0.15), this.drumBus, 0.01, 0, 0.8);
-      this.bowed(f / 2, t, len, peak * 0.8, 0, this.drumBus, 0.014, 0, 0.6);
+      this.bowed(f, t, len, peak * 0.9, rand(-0.15, 0.15), this.into('bassline'), 0.01, 0, 0.8);
+      this.bowed(f / 2, t, len, peak * 0.8, 0, this.into('bassline'), 0.014, 0, 0.6);
       return;
     }
+    if (m.basslineTone && m.basslineTone !== 'synth') return this.lineNote(root + off, t, len, m);
     const g = c.createGain();
     g.gain.setValueAtTime(0.0001, t);
     g.gain.linearRampToValueAtTime(peak, t + 0.006);
@@ -978,7 +1530,7 @@ export class ProceduralMusicEngine {
     lp.Q.value = 4;
     lp.frequency.setValueAtTime(f * 9, t);
     lp.frequency.exponentialRampToValueAtTime(f * 2.2, t + Math.min(0.25, len));
-    lp.connect(g).connect(this.drumBus);
+    lp.connect(g).connect(this.into('bassline'));
     const os = [['sawtooth', 1, 0.6], ['square', 0.5, 0.45]].map(([type, mul, lv]) => {
       const o = c.createOscillator();
       o.type = type as OscillatorType;
@@ -1012,19 +1564,22 @@ export class ProceduralMusicEngine {
       const seq = mode === 'down' ? [...up].reverse() : mode === 'updown' ? [...up, ...up.slice(1, -1).reverse()] : up;
       notes = [seq[i % seq.length]];
     }
+    const swing = m.arpRate === '16ths' || !m.arpRate ? this.swung(Math.round((t - (q?.t ?? t)) / dur), dur, m) : 0;
     const gate = dur * Math.max(0.1, Math.min(1, fin(m.arpGate, 0.5)));
     const accent = i % STEPS_PER_BEAT[m.arpRate ?? '16ths'] === 0 ? 1 : 0.75;
-    for (const n of notes) this.arpNote(midiHz(n), t, gate, (ARP_PEAK * level * accent) / Math.sqrt(notes.length), m);
+    for (const n of notes) this.arpNote(midiHz(n), t + swing, gate, (ARP_PEAK * level * accent) / Math.sqrt(notes.length), m);
     this.played.arps++;
     return dur;
   }
 
-  private arpNote(f: number, t: number, gate: number, peak: number, m: MusicDef): void {
+  private arpNote(f: number, t: number, gate: number, peak: number, m: MusicDef, layer: 'arp' | 'ostinato' = 'arp'): void {
     const c = this.c, tone = m.arpTone ?? 'pluck', bright = Math.max(0.2, fin(m.arpBright, 1));
-    if (tone === 'string') return this.pluck(f, t, peak * 1.8, rand(-0.3, 0.3), this.arpBus, gate * 2 + 0.15);
-    if (tone === 'marimba') return this.strike(f, t, peak * 1.1, Math.min(1, bright), rand(-0.3, 0.3), this.arpBus, BELL_TONES.marimba, Math.max(0.25, gate * 3));
-    if (tone === 'piano') return this.strike(f, t, peak * 1.3, Math.min(1, 0.6 * bright), rand(-0.3, 0.3), this.arpBus, BELL_TONES.piano, Math.max(1.2, gate * 8));
-    if (tone === 'bowed') return this.bowed(f, t, gate, peak * 1.6, rand(-0.35, 0.35), this.arpBus, 0.012, 0, bright);
+    if (!this.room(t, t + gate + 0.2, tone === 'bowed' ? 3 : 2, layer === 'ostinato')) return;
+    const bus = this.into(layer);
+    if (tone === 'string') return this.pluck(f, t, peak * 1.8, rand(-0.3, 0.3), bus, gate * 2 + 0.15);
+    if (tone === 'marimba') return this.strike(f, t, peak * 1.1, Math.min(1, bright), rand(-0.3, 0.3), bus, BELL_TONES.marimba, Math.max(0.25, gate * 3));
+    if (tone === 'piano') return this.strike(f, t, peak * 1.3, Math.min(1, 0.6 * bright), rand(-0.3, 0.3), bus, BELL_TONES.piano, Math.max(1.2, gate * 8));
+    if (tone === 'bowed') return this.bowed(f, t, gate, peak * 1.6, rand(-0.35, 0.35), bus, 0.012, 0, bright);
     const g = c.createGain();
     g.gain.setValueAtTime(0.0001, t);
     g.gain.linearRampToValueAtTime(peak, t + 0.004);
@@ -1038,7 +1593,7 @@ export class ProceduralMusicEngine {
     lp.frequency.exponentialRampToValueAtTime(Math.max(80, f * 1.6 * bright), t + (tone === 'pluck' ? 0.12 : 0.3));
     const p = c.createStereoPanner();
     p.pan.value = rand(-0.25, 0.25);
-    lp.connect(g).connect(p).connect(this.arpBus);
+    lp.connect(g).connect(p).connect(bus);
     const shapes: [OscillatorType, number, number][] = tone === 'glass'
       ? [['sine', 0, 1], ['sine', 1200, 0.15]]
       : tone === 'square' ? [['square', 0, 0.5]]
@@ -1059,14 +1614,14 @@ export class ProceduralMusicEngine {
     os[0][0].onended = () => { for (const [o, og] of os) { o.disconnect(); og.disconnect(); } lp.disconnect(); g.disconnect(); p.disconnect(); };
   }
 
-  private phrase(text: string | undefined, t: number, m: MusicDef): void {
+  private phrase(text: string | undefined, t: number, m: MusicDef, layer: 'melody' | 'counter' = 'melody'): void {
     const step = 60 / Math.max(20, fin(m.pulseRate, 70)) / STEPS_PER_BEAT[m.leadStep ?? '8ths'];
     const notes = parsePhrase(text);
     let prev: number | null = null, prevEnd = -1;
     for (const nt of notes) {
-      const at = t + nt.at * step, len = nt.steps * step;
+      const at = t + nt.at * step + (m.leadStep === '16ths' ? this.swung(nt.at, step, m) : 0), len = nt.steps * step;
       const f = midiHz(nt.midi);
-      this.leadNote(f, at, len, prev !== null && Math.abs(prevEnd - nt.at) < 0.01 ? prev : null, m);
+      this.leadNote(f, at, len, prev !== null && Math.abs(prevEnd - nt.at) < 0.01 ? prev : null, m, layer);
       prev = f;
       prevEnd = nt.at + nt.steps;
     }
@@ -1136,11 +1691,20 @@ export class ProceduralMusicEngine {
     oscs[0].onended = () => { for (const x of nodes) x.disconnect(); };
   }
 
-  private leadNote(f: number, t: number, len: number, from: number | null, m: MusicDef): void {
+  private leadNote(f: number, t: number, len: number, from: number | null, m: MusicDef, layer: 'melody' | 'counter'): void {
     const c = this.c, tone = m.leadTone ?? 'flute';
     const peak = LEAD_PEAK * fin(m.lead, 0) * rand(0.92, 1.03);
-    if (tone === 'piano') return this.strike(f, t, peak, 0.6, rand(-0.12, 0.12), this.leadBus, BELL_TONES.piano, Math.max(1.5, len + 1.5));
-    if (tone === 'violin') return this.bowed(f, t, len, peak * 1.2, rand(-0.15, 0.15), this.leadBus, 0.07, fin(m.leadVibrato, 0.3), 1.3);
+    if (!this.room(t, t + len + 0.2, tone === 'violin' ? 6 : 3, layer === 'melody')) return;
+    const bus = this.into(layer);
+    if (tone === 'piano') return this.strike(f, t, peak, 0.6, rand(-0.12, 0.12), bus, BELL_TONES.piano, Math.max(1.5, len + 1.5));
+    if (tone === 'violin') return this.bowed(f, t, len, peak * 1.2, rand(-0.15, 0.15), bus, 0.07, fin(m.leadVibrato, 0.3), 1.3);
+    if (tone in BELL_TONES || tone === 'bell') return this.strike(f, t, peak * 1.1, 0.7, rand(-0.12, 0.12), bus, BELL_TONES[tone === 'bell' ? 'glass' : (tone as 'marimba' | 'kalimba' | 'keys')], Math.max(0.6, len + 0.8));
+    if (PICKED.has(tone)) {
+      const midi = Math.round(69 + 12 * Math.log2(f / 440));
+      return this.hit(this.pickSample(tone as CompTone, midi), bus, t, peak * 2.3, Math.max(0.12, len), 1, 0.12);
+    }
+    const reed = REEDS[tone as keyof typeof REEDS];
+    if (reed) return this.reed(f, t, len, from, peak, reed, m, bus);
     const attack = tone === 'flute' ? 0.07 : tone === 'glass' ? 0.005 : 0.035;
     const end = t + len, ring = tone === 'glass' ? Math.max(len, 0.6) + 0.8 : len + 0.18;
     const g = c.createGain();
@@ -1157,7 +1721,7 @@ export class ProceduralMusicEngine {
     lp.Q.value = tone === 'saw' ? 1.5 : 0.7;
     const p = c.createStereoPanner();
     p.pan.value = rand(-0.12, 0.12);
-    lp.connect(g).connect(p).connect(this.leadBus);
+    lp.connect(g).connect(p).connect(bus);
     const shapes: [OscillatorType, number, number][] = tone === 'flute' ? [['sine', 1, 1], ['triangle', 2, 0.12]]
       : tone === 'soft' ? [['triangle', 1, 0.9], ['sine', 0.5, 0.3]]
         : tone === 'glass' ? [['sine', 1, 1], ['sine', 3, 0.08], ['sine', 4.01, 0.05]]
@@ -1204,6 +1768,59 @@ export class ProceduralMusicEngine {
     os[0][0].onended = () => { for (const n of [...os.flat(), lfo, vd, lp, g, p, ...nodes]) n.disconnect(); };
   }
 
+  /** A held voice on one line: horns, reeds, organs, game-console squares (`REEDS`). */
+  private reed(f: number, t: number, len: number, from: number | null, peak: number, r: ReedSpec, m: MusicDef, bus: AudioNode): void {
+    const c = this.c, end = t + Math.max(0.05, len * 0.96), stop = end + r.release * 4;
+    const g = c.createGain();
+    const level = peak * r.gain;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(level, t + r.attack);
+    g.gain.setTargetAtTime(level * r.hold, t + r.attack, 0.12);
+    g.gain.setTargetAtTime(0.0001, end, r.release);
+    const lp = c.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.Q.value = r.q;
+    const top = Math.min(11000, f * r.open[1] + r.open[2]);
+    lp.frequency.setValueAtTime(Math.min(top, f * r.open[0] + r.open[2]), t);
+    lp.frequency.setTargetAtTime(top, t, r.attack * 1.2 + 0.008);
+    lp.connect(g).connect(bus);
+    const vib = fin(m.leadVibrato, 0.3) * r.vibrato, glide = fin(m.leadGlide, 0);
+    const nodes: AudioNode[] = [g, lp];
+    const os: OscillatorNode[] = [];
+    let vd: GainNode | null = null;
+    // Short notes are over before a player would lean on them.
+    if (vib > 0 && len > 0.28) {
+      const lfo = c.createOscillator();
+      vd = c.createGain();
+      lfo.frequency.value = r.rate * rand(0.95, 1.05);
+      vd.gain.setValueAtTime(0, t + 0.12);
+      vd.gain.linearRampToValueAtTime(vib * 34, t + 0.4);
+      lfo.connect(vd);
+      os.push(lfo);
+      nodes.push(vd);
+    }
+    for (const [type, mul, cents, lv] of r.shapes) {
+      const o = c.createOscillator(), og = c.createGain();
+      if (type === 'pulse') o.setPeriodicWave(pulseWave(c));
+      else o.type = type;
+      if (from && glide > 0) {
+        o.frequency.setValueAtTime(from * mul, t);
+        o.frequency.exponentialRampToValueAtTime(f * mul, t + Math.min(glide, len * 0.6));
+      } else if (r.scoop) {
+        o.frequency.setValueAtTime(f * mul * 2 ** (-r.scoop / 12), t);
+        o.frequency.exponentialRampToValueAtTime(f * mul, t + 0.05);
+      } else o.frequency.value = f * mul;
+      o.detune.value = cents;
+      vd?.connect(o.detune);
+      og.gain.value = lv;
+      o.connect(og).connect(lp);
+      os.push(o);
+      nodes.push(og);
+    }
+    for (const o of os) { o.start(t); o.stop(stop); }
+    os[os.length - 1].onended = () => { for (const n of [...os, ...nodes]) n.disconnect(); };
+  }
+
   private call(t: number): number {
     const m = this.mood(), level = fin(m.calls, 0);
     const lo = Math.max(0.5, fin(m.callGapMin, 4)), gap = rand(lo, Math.max(lo, fin(m.callGapMax, 12)));
@@ -1229,7 +1846,7 @@ export class ProceduralMusicEngine {
       const lp = c.createBiquadFilter();
       lp.type = 'lowpass';
       lp.frequency.value = f * 4;
-      lp.connect(g).connect(p).connect(this.bellBus);
+      lp.connect(g).connect(p).connect(this.into('calls'));
       const trill = c.createOscillator(), td = c.createGain();
       trill.frequency.value = shape === 2 ? rand(9, 16) : rand(5, 8);
       td.gain.value = shape === 2 ? rand(80, 200) : rand(15, 45);
