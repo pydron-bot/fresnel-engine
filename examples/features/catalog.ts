@@ -295,37 +295,38 @@ wind.triggerGust(x, z);`,
   },
   {
     slug: 'hyper-foliage',
-    title: 'Hyper-real trees & LOD',
-    summary: 'Four botanical species with root-buttressed spline branching, arched 3D sprig cards, backlit SSS, dappled shadows, ferns, and 4-tier LOD into 12×12 hemi-octahedral impostors.',
+    title: 'Volumetric trees, grass & LOD',
+    summary: 'Game-budget botanical suite: 4 volumetric tree species, curved-blade meadow grass, shrubs, trimmed hedges, wildflowers, clover, ferns, and 8×8 2-RT impostors (-92% VRAM).',
     area: 'Nature',
     layer: 'core',
     icon: '🍁',
     tint: 'linear-gradient(135deg,#5a2a14,#1f4428)',
     about: [
-      '<code>buildHyperTextureLibrary</code> synthesizes seamless tileable bark maps (oak, birch, spruce, maple), serrated/lobed alpha-cutout multi-leaf sprig & needle spray atlases with thickness/roughness/AO channels, a fern frond atlas, and a mossy fallen-leaf-litter forest floor — all offline with morphological edge-bleed dilation so mipmaps never get dark fringes.',
-      '<code>buildHyperForest</code> generates matched 4-tier LODs from the same botanical skeleton: <b>LOD 0</b> (full recursive spline limbs, root buttresses & arched V-creased 3D sprig cards), <b>LOD 1</b> (simplified limbs & merged sprigs), <b>LOD 2</b> (coarse macro crown mesh), and <b>LOD 3</b> (<b>12×12 hemi-octahedral impostor</b> with baked albedo, object-space normal, and leaf/AO/thickness data atlases).',
-      'Complementary Bayer 4×4 dither bands blend across every tier transition without popping. Distant impostors still receive real-time backlit subsurface scattering (SSS), autumn leaf-only palettes, winter deciduous leaf drop, snow dusting on upward normals, and hierarchical wind sway.',
-      'Switch between <b>Forest Valley</b> (1,280 multi-species trees + understory ferns) and <b>Hero Arboretum</b> (close-up showcase grove). Use <b>Diagnostic view → LOD tiers</b> to inspect green/yellow/orange/red/cyan cross-fade bands in real time.',
+      '<code>buildHyperTextureLibrary</code> packs all 4 tree species into one 2×2 <code>foliageAtlas</code> (dense 3-layer shaded sprigs with 55–72% fill) and packs ferns, shrubs, flowers, and clover into one 2×2 <code>undergrowthAtlas</code> — zero downloads, minimal texture binds, edge-bleed dilated.',
+      '<code>buildHyperForest</code> builds volumetric sub-crown lobes with local spherical bent normals and deep cavity AO so trees never read as flat paper cards. Matched 4-tier LODs transition seamlessly into compact <b>8×8 2-RT hemi-octahedral impostors</b> (~8 MB desktop / ~4.5 MB phone, down from 108 MB).',
+      '<code>buildHyperUndergrowth</code> adds curved multi-blade meadow grass (smooth upward-blended normals, macro patchiness, distance sink fade), tall sedge grass, broadleaf shrubs, beveled park hedges, wildflowers, clover groundcover, and woodland ferns — 1 instanced draw per layer.',
+      'Switch between <b>Forest Valley</b> (1,280 trees + meadow), <b>Urban Park</b> (tuned for Curbside game budgets), and <b>Hero Arboretum</b> (all foliage types side-by-side).',
     ],
     cost: [
-      ['Species', '4 distinct botanical generators: Oak, Silver Birch, Alpine Spruce, Japanese/Sugar Maple + 3D fern clumps'],
-      ['Mesh LODs', 'LOD 0 hero → LOD 1 mid → LOD 2 far mesh, all instanced per species with complementary Bayer 4×4 cross-fades'],
-      ['Impostors', '12×12 views (144 angles, 1536×1536) baked once into albedo, normal, and leaf/AO/SSS data atlases'],
-      ['Textures', '100% procedural (zero downloads); 512² bark/leaf sets on desktop, 256² on phone tier'],
+      ['Trees', '4 volumetric species (Oak, Birch, Spruce, Maple), ~55–65% fewer tris than v1, shared 2×2 foliage atlas'],
+      ['Undergrowth', 'Curved grass clumps, tall sedge, shrubs, park hedges, wildflowers, clover & ferns (1 draw per layer)'],
+      ['Impostors', '8×8 views packed into 2 RTs (albedo + oct-normal/AO/leaf): ~8 MB desktop / ~4.5 MB phone (-92% VRAM)'],
+      ['Game mode', 'Game budget LOD swaps earlier and limits shadows to LOD 0 for Curbside-class frame budgets'],
       ['Backends', 'WebGPU and WebGL 2 from the same TSL node materials'],
     ],
-    snippet: `const texLib = gpu.buildHyperTextureLibrary(512, 512);
+    snippet: `const texLib = gpu.buildHyperTextureLibrary(256, 256);
 const wind = gpu.buildWind();
-const forest = gpu.buildHyperForest(spots, fernSpots, renderer, wind, texLib);
-scene.add(forest.group);
-camera.layers.enable(gpu.NO_DEPTH); // 12×12 impostors
+const forest = gpu.buildHyperForest(spots, [], renderer, wind, texLib);
+const under = gpu.buildHyperUndergrowth(layout, wind, texLib);
+scene.add(forest.group, under.group);
+camera.layers.enable(gpu.NO_DEPTH); // 8×8 impostors
 forest.update(camera, {
-  season: 'Autumn', sunDir, sunColor, windAnim: true,
+  season: 'Autumn', sunDir, sunColor, windAnim: true, gameBudget: true,
   lodBias: 1, forceLod: -1, smoothLod: true, impostors: true,
-  culling: true, debugMode: 'off', snow: 0, wetness: 0, sssStrength: 1.15,
+  culling: true, debugMode: 'off', snow: 0, wetness: 0, sssStrength: 0.85,
 });`,
     docs: [{ label: 'WebGPU modules (foliage)', href: GH + 'docs/WEBGPU_MODULES.md' }],
-    keywords: ['hyper', 'trees', 'oak', 'birch', 'spruce', 'maple', 'lod', 'impostor', 'sss', 'subsurface', 'fern', 'autumn', 'snow', 'wetness', 'foliage'],
+    keywords: ['hyper', 'trees', 'grass', 'shrub', 'hedge', 'flowers', 'clover', 'oak', 'birch', 'spruce', 'maple', 'lod', 'impostor', 'sss', 'budget', 'curbside', 'foliage'],
   },
   {
     slug: 'terrain',
