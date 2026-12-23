@@ -8,7 +8,7 @@
  *     --write-levels            measure each piece as written and save the trim that brings it to its loudness
  *     --mix                     only the desk: a chase, a change to night, a sting and a crossing
  *     --layers                  each layer of a piece alone, for balancing (no checks)
- *     --lite                    as a phone plays it
+ *     --lite                    as a phone plays it (loudness within 2 dB rather than 1)
  *     --wav=folder              write each piece as a WAV file
  *     --seconds=20              only the start of each
  *     --json=file               the numbers
@@ -70,7 +70,8 @@ try {
   const report = (r) => {
     const id = r.id, short = id.startsWith('sting-');
     const wrong = [];
-    if (Math.abs(r.lufs - target(id)) > 1) wrong.push(`loudness ${r.lufs}, meant ${target(id)}`);
+    // Trims are measured on the full version, so the one with fewer oscillators and no chorus may sit a little off.
+    if (Math.abs(r.lufs - target(id)) > (lite ? 2 : 1)) wrong.push(`loudness ${r.lufs}, meant ${target(id)}`);
     if (r.truePeak > 0) wrong.push(`peaks at ${r.truePeak} dB`);
     if (!short && r.silence > 2.5) wrong.push(`${r.silence} s of silence`);
     // Nothing booms, nothing hisses, and there is something in the middle.

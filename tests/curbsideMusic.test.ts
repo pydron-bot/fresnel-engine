@@ -179,8 +179,11 @@ describe('CurbsideAudioController', () => {
 
   it('leaves the radio on in the car for a while after getting out, then the score takes over', () => {
     const { radio, play } = setup();
-    play(4, scene(driving));
-    play(4, scene({ parked: { distance: 6, pan: 0 } }));
+    // One object written over, as the game does it.
+    const live = scene(driving);
+    play(4, live);
+    Object.assign(live, scene({ parked: { distance: 6, pan: 0 } }));
+    play(4, live);
     expect(radio.playing.radio).not.toBeNull();
     play(4, scene({ parked: { distance: 40, pan: 0 } }));
     expect(radio.playing.radio).toBeNull();

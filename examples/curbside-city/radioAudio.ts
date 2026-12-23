@@ -106,6 +106,8 @@ export class CurbsideAudioController {
   private mood: ScoreMood = 'day';
   private wanting: { mood: ScoreMood; since: number } = { mood: 'day', since: 0 };
   private stars = 0;
+  /** In a car at the last update (the scene may be one object the game writes over each frame). */
+  private driving = false;
   private stirred = 0;
   private stirUntil = 0;
   private bracedUntil = 0;
@@ -291,7 +293,8 @@ export class CurbsideAudioController {
     const now = this.ctx.currentTime;
     if (scene) {
       if (scene.car || !scene.parked || scene.parked.distance > PARKED_FAR) this.leftAt = -Infinity;
-      else if (this.scene?.car) this.leftAt = now;
+      else if (this.driving) this.leftAt = now;
+      this.driving = !!scene.car;
       this.scene = scene;
     }
     const over = now < this.overUntil;
