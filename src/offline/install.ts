@@ -15,10 +15,17 @@ export interface OfflineOptions {
   onChange?: (status: OfflineStatus) => void;
 }
 
+/** How long a launch waits for a stored release to take over, ms. It takes about one second. */
+const SWITCH_MS = 4000;
+
 /**
- * Register the game's offline worker and follow its state. Call it once, as early as possible: a release downloaded
- * on an earlier visit starts here, before play, with one reload. A release that arrives later waits for the next
- * launch. The state is also on the page as `<html data-offline="…" data-update="ready">`.
+ * Register the game's offline worker and follow its state. Await it once, before the game loads anything: a release
+ * downloaded on an earlier visit starts here, with one reload. Browsers let it in only when the old release has no
+ * request left to answer, so a game that is already loading can keep it out. Without a stored release this returns at
+ * once, and registering goes on behind the game. A release that arrives later waits for the next launch.
+ *
+ * The status that is returned keeps up with later changes. It is also on the page as
+ * `<html data-offline="…" data-update="ready">`.
  */
 export async function installOffline(opts: OfflineOptions = {}): Promise<OfflineStatus> {
   const root = document.documentElement;
@@ -36,21 +43,43 @@ export async function installOffline(opts: OfflineOptions = {}): Promise<Offline
     return status;
   }
   report('installing');
-  try {
+  const workers = navigator.serviceWorker;
+  const scope = opts.scope ?? './';
+  if (workers.controller) {
     // This page came from a stored release. When another one takes over, whichever window asked for it, this page's files
     // are gone: start again. A first install takes over too, and has nothing to replace.
-    if (navigator.serviceWorker.controller)
-      navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
-    const registration = await navigator.serviceWorker.register(opts.worker ?? './sw.js', {
-      scope: opts.scope ?? './',
-      updateViaCache: 'none',
+    workers.addEventListener('controllerchange', () => location.reload(), {
+      once: true,
     });
     // A release downloaded during an earlier visit is still waiting: a reload alone never lets it in.
-    // Switch now, before play starts. One that arrives later waits for the next launch.
-    if (registration.waiting && navigator.serviceWorker.controller) {
-      registration.waiting.postMessage('activate-update');
-      nudgeUntilSwitched(registration);
-    }
+    const stored = (await workers.getRegistration(scope).catch(() => undefined))?.waiting;
+    if (stored) await letIn(stored);
+  }
+  void follow(opts.worker ?? './sw.js', scope, status, report);
+  return status;
+}
+
+/** Ask a stored release to take over. The page starts again if it does; this returns if another window keeps it out. */
+function letIn(stored: ServiceWorker): Promise<void> {
+  return new Promise((done) => {
+    navigator.serviceWorker.addEventListener('message', (event) => event.data === 'update-refused' && done());
+    navigator.serviceWorker.startMessages();
+    setTimeout(done, SWITCH_MS);
+    stored.postMessage('activate-update');
+  });
+}
+
+async function follow(
+  worker: string,
+  scope: string,
+  status: OfflineStatus,
+  report: (state: OfflineState, updateReady?: boolean) => void,
+): Promise<void> {
+  try {
+    const registration = await navigator.serviceWorker.register(worker, {
+      scope,
+      updateViaCache: 'none',
+    });
     const refresh = (): void => {
       const update = !!(registration.waiting && registration.active);
       if (registration.active?.state === 'activated') report('ready', status.updateReady || update);
@@ -71,22 +100,4 @@ export async function installOffline(opts: OfflineOptions = {}): Promise<Offline
     report('unavailable');
     console.warn('Game offline installation unavailable', error);
   }
-  return status;
-}
-
-/** How often, and for how long, the release that is leaving is given something to finish. */
-const NUDGE_MS = 1500;
-const NUDGES = 20;
-
-/**
- * The browser switches releases when the old worker has nothing left to do. Chromium looks when the worker finishes
- * something, and can miss that moment while a page is loading: the new release then waits until the old one is next
- * asked for a file, which may be never. A message it ignores is something to finish.
- */
-function nudgeUntilSwitched(registration: ServiceWorkerRegistration): void {
-  let left = NUDGES;
-  const timer = setInterval(() => {
-    if (!registration.waiting || left-- === 0) clearInterval(timer);
-    else navigator.serviceWorker.controller?.postMessage('nudge');
-  }, NUDGE_MS);
 }

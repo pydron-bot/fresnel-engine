@@ -16,7 +16,8 @@ declare const __VERSION__: string;
 
 async function boot(): Promise<void> {
   const query = new URLSearchParams(location.search);
-  if (import.meta.env.PROD) void installOffline({ onChange: (s) => s.updateReady && document.body.classList.add('update-ready') });
+  // First of all: a new release that is already here takes over now, before this one loads anything.
+  if (import.meta.env.PROD) await installOffline({ onChange: (s) => s.updateReady && document.body.classList.add('update-ready') });
 
   const saves = new Saves();
   const tier = pickTier(saves.settings.quality);

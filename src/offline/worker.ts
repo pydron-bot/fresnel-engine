@@ -62,7 +62,7 @@ self.addEventListener('activate', (event) => {
 
 // A page that is still loading asks for this release (installOffline). Taking over deletes the
 // previous release's files, so refuse while any other window may still be playing it. One that is
-// just closing still counts as open for a moment: give it two seconds to go.
+// just closing still counts as open for a moment: give it a second to go.
 self.addEventListener('message', (event) => {
   if (event.data !== 'activate-update') return;
   const othersOpen = async () =>
@@ -72,14 +72,12 @@ self.addEventListener('message', (event) => {
   event.waitUntil(
     (async () => {
       const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-      trace('asked by ' + event.source?.id.slice(0, 6) + ', open: ' + all.map((c) => c.id.slice(0, 6) + ' ' + c.visibilityState));
+      trace('asked, open: ' + all.length);
       for (let tries = 0; await othersOpen(); tries++) {
-        if (tries === 20) return void trace('refused');
+        if (tries === 10) return void event.source?.postMessage('update-refused');
         await new Promise((done) => setTimeout(done, 100));
       }
-      event.source?.postMessage('update-starting');
       await self.skipWaiting();
-      trace('skipWaiting returned');
     })(),
   );
 });
@@ -97,8 +95,7 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     (async () => {
       const cache = await caches.open(name);
-      const id = nth++; answering.set(id, key.slice(scope.length));
-      try { return (await cache.match(key, { ignoreVary: true })) ?? (await fetch(request)); } finally { answering.delete(id); }
+      return (await cache.match(key, { ignoreVary: true })) ?? fetch(request);
     })(),
   );
 });
