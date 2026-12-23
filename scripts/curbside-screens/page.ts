@@ -141,6 +141,12 @@ const markers: ui.Marker[] = [
   { kind: 'package', x: at.x - 160, z: at.z + 90 },
 ];
 const xs = streets.nodes.map((n) => n.x), zs = streets.nodes.map((n) => n.z);
+/** As the game does, so a screen that measures itself follows a new size. */
+const everyFrame = (draw: () => void): void => {
+  draw();
+  requestAnimationFrame(() => everyFrame(draw));
+};
+
 const town = new ui.TownMap(document.body, {
   name: ui.atlasPlace(map)!.name, streets, areas: data.areas, surfaces: data.surfaces, lots: data.lots,
   bounds: { minX: Math.min(...xs) - 60, maxX: Math.max(...xs) + 60, minZ: Math.min(...zs) - 60, maxZ: Math.max(...zs) + 60 },
@@ -179,6 +185,7 @@ function play(patch: Partial<ui.HudState>): void {
   hud.showScore(String(Math.random()));
   scoreHud.update(18420, 40100, 4, 'Near miss +150');
   progress.setCash(12480, 150);
+  progress.update(9); // past the count-up
   hud.update(0.016, state);
 }
 
@@ -197,7 +204,7 @@ const SCREENS: Record<string, () => void> = {
   night: () => { document.body.dataset.scene = 'pause'; night.show(); },
   title: () => { front.showTitle(18420); front.title.showCaption('Neon Row · The City'); },
   world: () => { front.showTitle(18420); front.openWorldMap(); },
-  town: () => { document.body.dataset.scene = 'pause'; town.show(keys); town.render({ playerX: at.x, playerZ: at.z, playerYaw: 0.6, route: [at, { x: at.x + 128, z: at.z }, { x: at.x + 128, z: at.z - 256 }], objective: { x: at.x + 128, z: at.z - 256 } }); },
+  town: () => { document.body.dataset.scene = 'pause'; town.show(keys); everyFrame(() => town.render({ playerX: at.x, playerZ: at.z, playerYaw: 0.6, route: [at, { x: at.x + 128, z: at.z }, { x: at.x + 128, z: at.z - 256 }], objective: { x: at.x + 128, z: at.z - 256 } })); },
   'hud-car': () => play({}),
   'hud-quiet': () => { play({ health: 1, armour: 0, carHealth: 1, nitro: 1 }); for (let i = 0; i < 40; i++) hud.update(0.5, state); },
   'hud-foot': () => { play({ onFoot: true, armour: 0 }); progress.prompt(keys ? 'E: answer the phone' : 'Answer the phone'); area.show('Neon Row', '', 1e6); },
@@ -222,7 +229,7 @@ const SCREENS: Record<string, () => void> = {
   character: () => { front.showTitle(0); front.openCharacter(); },
   howto: () => { front.showTitle(0); front.openHowTo(); },
   versions: () => { front.showTitle(0); front.openVersions(); },
-  countdown: () => { document.body.dataset.scene = 'play'; front.countdown.start(() => {}); },
+  countdown: () => { document.body.dataset.scene = 'play'; front.countdown.preview('3'); },
   ...Object.fromEntries((['modes', 'shop', 'exports', 'garage', 'progress', 'maps', 'settings'] as const).map((t) => [`hub-${t}`, () => { document.body.dataset.scene = 'pause'; hub.open(t); }])),
   shop: () => { document.body.dataset.scene = 'pause'; shop.open({ state: (id) => (id === 'armour' ? 'owned' : id === 'vest' ? 'broke' : 'ok'), buy: () => true, cash: () => 2480 }, () => {}, keys); },
   progress: () => { document.body.dataset.scene = 'pause'; stats.open({ completion: 0.37, cash: 12480, sections: [

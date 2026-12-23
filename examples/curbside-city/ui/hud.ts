@@ -6,7 +6,7 @@
 import { classSetter, hiddenSetter, styleSetter, textSetter } from '../../../src/ui/domWrite';
 import { ICONS, type IconName } from '../controls/icons';
 import { Attention, type HudMode } from './attention';
-import { properName } from './words';
+import { properName, sentence } from './words';
 
 export interface HudState {
   onFoot: boolean;
@@ -106,7 +106,7 @@ export class CurbsideHud {
 
   /** One line of news. A new one takes the last one's place. */
   toast(text: string): void {
-    this.setToast(text);
+    this.setToast(sentence(text));
     this.toastEl.classList.add('show');
     this.toastLeft = toastSeconds(text);
   }

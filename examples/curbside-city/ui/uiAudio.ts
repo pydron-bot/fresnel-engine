@@ -46,7 +46,7 @@ export class UiAudio implements FrontDoorAudio {
     private readonly level: () => number,
     private readonly onUnlock: () => void = () => {},
     /** Runs `fn` after everything this press sets off. */
-    private readonly after: (fn: () => void) => void = queueMicrotask,
+    private readonly after: (fn: () => void) => void = (fn) => queueMicrotask(fn),
   ) {}
 
   unlock(): void {

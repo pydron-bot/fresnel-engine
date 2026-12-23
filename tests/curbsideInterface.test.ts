@@ -290,3 +290,20 @@ describe('words for what is going on', () => {
     for (const goal of ['knockdown', 'nearMiss', 'carjack', 'drift', 'hitAndRun', 'smash'] as const) expect(frenzyProgress(goal, 1, 5)).toMatch(/^1 of 5 [a-z ]+$/);
   });
 });
+
+it('hands the sound to the browser the way a browser insists on being called', async () => {
+  // Chrome throws "Illegal invocation" at a window function called as a method of something else; Node does not.
+  const real = globalThis.queueMicrotask;
+  vi.stubGlobal('queueMicrotask', function (this: unknown, fn: () => void) {
+    if (this !== undefined && this !== globalThis) throw new TypeError('Illegal invocation');
+    real(fn);
+  });
+  const asked = vi.fn(() => null);
+  try {
+    new UiAudio(asked, () => 1).ui('back');
+  } finally {
+    vi.unstubAllGlobals();
+  }
+  await Promise.resolve();
+  expect(asked).toHaveBeenCalledOnce();
+});

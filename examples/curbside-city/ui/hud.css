@@ -867,6 +867,7 @@ body[data-device='touch'][data-hand='left'] .hs-nav {
 /* The street's name comes and goes below, so the radar stays where it is. */
 body:is([data-device='touch'], [data-pad='on']) .hs-nav {
   grid-template: 'radar buttons' auto 'vitals buttons' 1fr 'area area' auto / auto auto;
+  align-self: start;
 }
 
 body:is([data-device='touch'], [data-pad='on']) #topbar {
@@ -924,6 +925,8 @@ body[data-device='touch'] :is(#toast, #scanner-bar, .act-goal) { font-size: var(
   body[data-device='touch'] #speedo { width: 5.6rem; }
   body[data-device='touch'] #spd-val { font-size: 2.5rem; }
   body[data-device='touch'] .ui-score-best { display: none; }
+  /* With larger text there is room for the job or the score, not both. */
+  html[data-text='larger'] body[data-device='touch'][data-activity='1'] .hs-score { display: none; }
 }
 
 /* A tablet has the room. */

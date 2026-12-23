@@ -790,7 +790,7 @@ input[type='range']::-moz-range-thumb {
   }
   .pause-grid .mbtn b {
     white-space: nowrap;
-    font-size: min(var(--t-lg), 2.6vw);
+    font-size: min(var(--t-lg), 2.3vw);
   }
   .pause-resume {
     min-height: var(--tap);

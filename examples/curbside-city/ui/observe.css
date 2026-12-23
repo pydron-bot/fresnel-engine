@@ -63,17 +63,22 @@
 
 .obs-hint { color: var(--ink-dim); font-size: var(--t-sm); }
 
-/* Up and down, over the left thumb's stick: the panel has the right side. */
+/* Up and down, beside the thumb's stick, with the panel at the other side. */
 .obs-elev {
   position: fixed;
-  left: calc(var(--edge-l) + 12.5rem);
+  left: calc(var(--edge-l) + 200px);
   bottom: calc(var(--edge-b) + var(--s-2));
   z-index: 44;
   display: none;
   gap: var(--s-2);
 }
 
-body[data-device='touch'] .obs-elev.on { display: flex; }
+body[data-device='touch'] .obs-elev.on { display: grid; }
+body[data-device='touch'] .obs-drawer { width: min(22rem, calc(100vw - var(--edge-l) - var(--edge-r) - 200px - 3.4rem - 2 * var(--s-2))); }
+
+body[data-hand='left'] .obs-sandbox { right: auto; left: var(--edge-l); }
+body[data-hand='left'] .obs-bar { justify-content: flex-start; }
+body[data-hand='left'] .obs-elev { left: auto; right: calc(var(--edge-r) + 200px); }
 
 /* The left thumb still flies; there is nothing to drive. */
 body[data-observe] .touch-layer :is(.tbtn, .pedal-pad) { display: none; }
