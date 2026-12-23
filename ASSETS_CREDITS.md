@@ -64,7 +64,7 @@ Original meshes generated in Blender 5.2.3. The source scripts in `scripts/blend
 
 ## Curbside's recorded sounds
 
-- `curbside/sfx.pack`, `curbside/voices.pack`: made for this project with ElevenLabs (sound effects, and speech in
+- `curbside/sfx.pack`, `curbside/ambient.pack`, `curbside/voices.pack`: made for this project with ElevenLabs (sound effects, and speech in
   ElevenLabs' stock voices) from the prompts and lines in `scripts/audio/curbside-sound-list.mjs`, then trimmed,
   levelled, looped and packed by `scripts/audio/curbside-sounds.mjs`. The electronic sirens are synthesised by that
   script. Use is subject to ElevenLabs' terms for the account that made them.

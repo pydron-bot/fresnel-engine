@@ -58,6 +58,26 @@ export const SOUNDS = {
   thunder: { text: ['loud close thunder clap cracking and rolling away', 'distant deep thunder rumble rolling'], seconds: 5, takes: 2, level: -14, fade: 1 },
 };
 
+/** The places' own sounds, in a pack of their own (`ambient.pack`), fetched last. */
+export const AMBIENT = {
+  island_day: { text: 'lively tropical garden birdsong with steady sea breeze and gentle surf behind it, field recording, continuous, no people, no music', seconds: 14, loop: true, use: [0.2, 11], filter: 'highpass=f=120', level: -27, kbps: 56 },
+  island_night: { text: 'loud chorus of tropical tree frogs and crickets at night, continuous, steady, field recording, no people, no music', seconds: 14, loop: true, level: -28, kbps: 56 },
+  palms: { text: 'strong constant wind blowing through palm leaves, continuous rustling and rattling of dry fronds, steady level, no people, no music', seconds: 9, loop: true, level: -26 },
+  pines: { text: 'steady wind sighing through tall pine trees on a mountainside, no birds, no people, no music', seconds: 9, loop: true, level: -26 },
+  wind: { text: 'steady rushing wind heard from a convertible car at high speed, only wind, no engine, no music, no voices', seconds: 7, loop: true, level: -22, influence: 0.6 },
+  murmur: { text: 'small group of people chatting quietly on a pavement, indistinct murmur, no clear words, no shouting, no music', seconds: 12, loop: true, level: -26 },
+  bar_music: { text: 'laid back surf rock band playing inside a beach bar, heard muffled from the street outside through the walls, steady groove, no singing', seconds: 18, loop: true, level: -23, influence: 0.4, filter: 'lowpass=f=1500,highpass=f=70' },
+  passby: { text: ['car driving past fast on a street, single whoosh of tyres and air, no horn, no voices', 'single car whooshing past close by at speed, doppler, no horn, no voices', 'van passing by quickly on a road, whoosh, no horn, no voices'], seconds: 2, takes: 3, max: 1.8, level: -18, fade: 0.5 },
+  roll_road: { text: 'car tyres rolling on smooth asphalt at speed, steady road noise from inside the wheel arch, no engine, no music', seconds: 7, loop: true, use: [0.4, 5], level: -23, influence: 0.6 },
+  roll_loose: { text: 'car tyres driving steadily over loose gravel, stones crunching and pinging, no engine, no music', seconds: 7, loop: true, level: -20, influence: 0.6 },
+  step_grass: { text: `single footstep on short dry grass, soft, ${close}`, seconds: 0.5, takes: 3, max: 0.2, level: -28, fade: 0.06, snap: true },
+  step_loose: { text: `single footstep on gravel, crunch, ${close}`, seconds: 0.5, takes: 3, max: 0.22, level: -25, fade: 0.06, snap: true },
+  step_sand: { text: `single soft footstep in dry beach sand, ${close}`, seconds: 0.5, takes: 3, max: 0.24, level: -28, fade: 0.08, snap: true },
+  gull: { text: ['single seagull calling twice, outdoors, no waves', 'seagull crying overhead, short, outdoors, no waves'], seconds: 1.8, takes: 2, level: -21, fade: 0.3 },
+  bird: { text: ['single songbird short call in a forest, clean', 'crow cawing twice in a forest, distant, clean', 'hawk screech echoing in a mountain valley, single, clean'], seconds: 1.8, takes: 3, level: -22, fade: 0.3 },
+  owl: { text: 'owl hooting twice at night in a forest, clean, no crickets', seconds: 2.4, takes: 1, level: -23, fade: 0.4 },
+};
+
 /** Dispatch, through a police radio: the narrow band, some grit, and squelch at each end is the game's to add. */
 const RADIO = 'highpass=f=420,lowpass=f=2900,acompressor=threshold=-24dB:ratio=8:attack=3:release=60:makeup=8,asoftclip=type=tanh:threshold=0.6';
 /** Stock ElevenLabs voices. */
@@ -86,10 +106,12 @@ export function voiceLines() {
   const lines = [];
   for (const [k, text] of Object.entries(DISPATCH)) lines.push({ name: 'dispatch_' + k, voice: 'dispatch', text, style: 0.1 });
   for (const p of PLACES) lines.push({ name: 'dispatch_at_' + lineKey(p), voice: 'dispatch', text: `Location, ${p}.`, style: 0.1 });
-  // Everything people say in the street that isn't filled in with a name or a place, by a woman and a man.
+  // What people say aloud (`ALOUD`: reactions; passing remarks are silent bubbles), by a woman and a man.
   const src = readFileSync(new URL('../../examples/curbside-city/citizensAndGangs.ts', import.meta.url), 'utf8');
   const bank = src.slice(src.indexOf('CITY_BARK_BANK'), src.indexOf('};', src.indexOf('CITY_BARK_BANK')));
-  for (const [, text] of bank.matchAll(/text: '([^']+)'/g)) {
+  const aloud = new Set([.../ALOUD[^[]*\[([^\]]*)\]/.exec(src)[1].matchAll(/'(\w+)'/g)].map((m) => m[1]));
+  const said = [...bank.matchAll(/^  (\w+): \[([\s\S]*?)^  \],/gm)].filter((m) => aloud.has(m[1])).map((m) => m[2]).join('');
+  for (const [, text] of said.matchAll(/text: '([^']+)'/g)) {
     if (text.includes('{')) continue;
     for (const voice of ['a', 'b']) lines.push({ name: `${voice}_${lineKey(text)}`, voice, text });
   }

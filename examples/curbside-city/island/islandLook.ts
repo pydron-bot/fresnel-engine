@@ -9,7 +9,7 @@ import { type QualityTier } from '../../../src/index';
 import { addWorldLight, pixelGlyphRows, type CityMapFile } from '../../../src/kits/urban/index';
 import { FOREST_KINDS, UNDER_KINDS, dressMountainFoot, forestIsland, forestSolids, scatterForest, type ForestSolid } from './forest';
 import { createHighwayDressing, highwaySolids, liftForest, planHighway } from './highwayDressing';
-import { bakeRelief } from './relief';
+import { bakeRelief, type Relief } from './relief';
 import { graphFromMap } from './islandMap';
 import { createKerbs } from '../../../src/kits/urban/index';
 import { buildDecks, buildPavingGeometry, markHighwayJunctions, pavingKerbs, pavingMaterials, type PavingZones } from './islandPaving';
@@ -57,6 +57,8 @@ export interface IslandLook {
   readonly barrierSolids: readonly BarrierSolid[];
   /** A country map's trees' trunks, rocks and logs, its farm / mill / junkyard props, and its highways' barriers and cuts, solid to cars and people. */
   readonly forestSolids: readonly ForestSolid[];
+  /** The mountains and gorges, on a map that has them. */
+  readonly relief: Relief | null;
   /** Resolves once the dressing models are in (await before the first frame: no compiles mid-game). */
   readonly ready: Promise<void>;
   update(env: { sunDir: THREE.Vector3; rain?: number; wetness?: number; snow?: number; x?: number; z?: number; time?: number }): void;
@@ -164,11 +166,12 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
   // A country map's forest and the mountains' foot (`forest.ts`), from forest.glb, drawn near the player.
   let near: NearModels | null = null;
   let solids: ForestSolid[] = [];
+  let relief: Relief | null = null;
   const focus = { x: map.places.spawn.x, z: map.places.spawn.z };
   if (ground.field.rural && opts.assetBase) {
     const shapes = map.surfaces.map((s) => ({ kind: s.kind, poly: Float32Array.from(s.poly.flat()), ...(s as { depth?: number }).depth !== undefined ? { depth: (s as { depth?: number }).depth } : {} }));
     const decks = graph.edges.filter((E) => E.deck && E.access === 'open');
-    const relief = bakeRelief(shapes, (x, z) => decks.some((E) => {
+    relief = bakeRelief(shapes, (x, z) => decks.some((E) => {
       const reach = E.width / 2 + 0.5;
       for (let i = 0; i < E.xs.length; i++) if (Math.hypot(E.xs[i] - x, E.zs[i] - z) < reach) return true;
       return false;
@@ -219,6 +222,7 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
     field: ground.field,
     barrierSolids,
     forestSolids: solids,
+    relief,
     update(env) {
       setIslandEnv(env.sunDir, env.rain ?? 0, env.snow ?? 0, env.wetness);
       if (env.x !== undefined && env.z !== undefined) {

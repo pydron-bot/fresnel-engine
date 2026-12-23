@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { SoundKit, engineMix, hear, parseSoundPack } from '../src/index';
-import { CITY_BARK_BANK } from '../examples/curbside-city/citizensAndGangs';
+import { ALOUD, CITY_BARK_BANK } from '../examples/curbside-city/citizensAndGangs';
 import { CitySounds, lineKey, type CityHeard, type CurbsideAudioBus } from '../examples/curbside-city/citySounds';
 
 const file = (name: string): ArrayBuffer => Uint8Array.from(readFileSync(`examples/public/assets/curbside/${name}`)).buffer;
@@ -42,8 +42,8 @@ describe('sound packs', () => {
       expect(sfx.get(loop)?.[0].loop, loop).toBeGreaterThan(1);
     }
     expect(sfx.get('pistol')).toHaveLength(3);
-    // Every line the street can say as written is there in both voices.
-    for (const lines of Object.values(CITY_BARK_BANK)) for (const l of lines) {
+    // Every line said aloud as written is there in both voices.
+    for (const [cue, lines] of Object.entries(CITY_BARK_BANK)) if (ALOUD.has(cue as never)) for (const l of lines) {
       if (l.text.includes('{')) continue;
       for (const v of ['a_', 'b_']) expect(voices.has(v + lineKey(l.text)), l.text).toBe(true);
     }
@@ -51,6 +51,17 @@ describe('sound packs', () => {
     for (const map of ['city', 'lowkey', 'northridge']) {
       const { areas } = JSON.parse(readFileSync(`examples/public/assets/curbside/maps/${map}.json`, 'utf8'));
       for (const a of areas) expect(voices.has('dispatch_at_' + lineKey(a.name)), a.name).toBe(true);
+    }
+  });
+
+  it('the places’ sounds read back whole: the beds loop, the rest come in takes', () => {
+    const ambient = parseSoundPack(file('ambient.pack'));
+    expect(file('ambient.pack').byteLength).toBeLessThan(0.9 * 1024 * 1024);
+    for (const loop of ['island_day', 'island_night', 'palms', 'pines', 'wind', 'murmur', 'bar_music', 'roll_road', 'roll_loose']) {
+      expect(ambient.get(loop)?.[0].loop, loop).toBeGreaterThan(1);
+    }
+    for (const [name, takes] of [['passby', 3], ['step_grass', 3], ['step_loose', 3], ['step_sand', 3], ['gull', 2], ['bird', 3], ['owl', 1]] as const) {
+      expect(ambient.get(name), name).toHaveLength(takes);
     }
   });
 
@@ -118,7 +129,7 @@ describe('dispatch', () => {
     const kit = { has: (n: string) => voices.has(n), prepare: async () => {}, play: (n: string) => said.push(n), loop: () => true, frame() {} };
     const sounds = new CitySounds({ isEnabled: true, kit } as unknown as CurbsideAudioBus);
     const heard: CityHeard = {
-      dt: 0.5, x: 0, z: 0, dirX: 0, dirZ: 1, live: true, night: 0, rain: 0, country: false, shore: 0, engine: null, walking: 0,
+      dt: 0.5, x: 0, z: 0, dirX: 0, dirZ: 1, live: true, night: 0, rain: 0, place: 'city', footing: 'paved', trees: 0, crowd: null, bar: null, shore: 0, engine: null, walking: 0,
       sirens: [], cars: [], alarms: [], fires: [], heli: null,
     };
     const hear = async (line: string): Promise<string[]> => {
