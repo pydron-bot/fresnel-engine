@@ -9226,6 +9226,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       blastFlashes,
       carAudio,
       audio,
+      radio: radioAudio,
       citySounds,
       // v6.1.0: the player's car's sim, the ramps, the nitro tank and the stunt tracker.
       playerPhys,

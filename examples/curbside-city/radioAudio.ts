@@ -110,6 +110,8 @@ export class CurbsideAudioController {
   private stirUntil = 0;
   private bracedUntil = 0;
   private quietSince = 0;
+  /** Until then the run is over (wasted, busted): no tension and no word of the stars. */
+  private overUntil = 0;
   /** Audio time the car was left at; -Infinity once its radio is off. */
   private leftAt = -Infinity;
   private sirenPhase = 0;
@@ -292,11 +294,12 @@ export class CurbsideAudioController {
       else if (this.scene?.car) this.leftAt = now;
       this.scene = scene;
     }
-    const tension = tensionOf(stars, nearestCopDist, this.scene, now < this.stirUntil ? this.stirred : 0);
+    const over = now < this.overUntil;
+    const tension = over ? 0 : tensionOf(stars, nearestCopDist, this.scene, now < this.stirUntil ? this.stirred : 0);
     this.score?.setTension(tension);
     this.radio?.setTension(tension);
-    if (stars > this.stars && stars >= 2) this.playSting('heat');
-    else if (stars === 0 && this.stars >= 2) this.playSting('clear');
+    if (!over && stars > this.stars && stars >= 2) this.playSting('heat');
+    else if (!over && stars === 0 && this.stars >= 2) this.playSting('clear');
     this.stars = stars;
 
     if (this.sirenOsc && this.sirenGain) {
@@ -370,9 +373,8 @@ export class CurbsideAudioController {
     const depth = stingDuck(kind);
     if (depth > 0) for (const name of ['score', 'radio']) mixer.duck(name, depth, at - ctx.currentTime + stingSeconds(kind, made!) * 0.8, 1.2, 0.15);
     if (kind === 'wasted' || kind === 'busted') {
-      this.stars = 0;
-      score.setTension(0);
-      this.radio?.setTension(0);
+      this.overUntil = ctx.currentTime + 6;
+      this.stirUntil = 0;
     } else if (kind === 'event') this.stir(0.3, 14);
     else if (kind === 'nearmiss') this.stir(0.16, 5);
   }

@@ -207,6 +207,21 @@ describe('CurbsideAudioController', () => {
     expect(radio.playing.stage).toBeGreaterThanOrEqual(3);
   });
 
+  it('lets go of the chase when the run is over, without a word about the stars', () => {
+    const { radio, play } = setup();
+    play(6, scene(), 4);
+    expect(radio.playing.stage).toBeGreaterThanOrEqual(3);
+    radio.playSting('wasted');
+    const kinds = vi.spyOn(radio, 'playSting');
+    play(3, scene(), 4);
+    play(2, scene(), 0);
+    expect(kinds).not.toHaveBeenCalled();
+    play(12, scene(), 0);
+    expect(radio.playing.stage).toBe(0);
+    play(1, scene(), 3);
+    expect(kinds).toHaveBeenCalledWith('heat');
+  });
+
   it('goes on after a pause where it stopped', () => {
     const { ctx, radio, play } = setup();
     play(6, scene());

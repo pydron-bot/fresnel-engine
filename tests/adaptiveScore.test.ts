@@ -53,7 +53,6 @@ describe('ProceduralMusicEngine on the bar', () => {
   });
 
   it('leaves out ornaments over its cap and never the downbeat', () => {
-    const ctx = new FakeAudio();
     const base = piece('p');
     const busy = { ...base, beats: { a: [...base.beats!.a, ...['closed', 'ride', 'open', 'conga', 'cow'].map((sound) => ({ sound: sound as 'closed', steps: 'oooooooooooooooo', level: 0.3 }))] } };
     const count = (maxVoices?: number): { n: number; dropped: number; kicks: number } => {
@@ -68,7 +67,6 @@ describe('ProceduralMusicEngine on the bar', () => {
     expect(capped.dropped).toBeGreaterThan(20);
     expect(capped.n).toBeLessThan(all.n);
     expect(capped.kicks).toBeGreaterThanOrEqual(8);
-    void ctx;
   });
 });
 

@@ -47,7 +47,7 @@ try {
   }));
   const only = value('only')?.split(',');
   const ids = Object.keys(stamps).filter((id) => !only || only.some((o) => id.includes(o)));
-  const lite = has('lite') ? { lite: true, maxVoices: 36 } : undefined;
+  const lite = has('lite') ? { lite: true, maxVoices: 40 } : undefined;
   const layers = has('layers') ? await pages[0].evaluate(() => curbsideMusic.layers) : [];
   const jobs = ids.flatMap((id) => [undefined, ...layers].map((layer) => ({ id, layer })));
   const folder = value('wav');
