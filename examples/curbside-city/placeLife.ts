@@ -59,6 +59,8 @@ export class SceneProps {
     const mat = () => new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75 });
     this.boxes = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat(), 40);
     this.cones = new THREE.InstancedMesh(new THREE.ConeGeometry(0.21, 0.72, 10).translate(0, 0.36, 0), mat(), CONES * 2);
+    this.boxes.name = 'scene-boxes';
+    this.cones.name = 'scene-cones';
     for (const m of [this.boxes, this.cones]) {
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       m.setColorAt(0, this.tint.set(ORANGE));

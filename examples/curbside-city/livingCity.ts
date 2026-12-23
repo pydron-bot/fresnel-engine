@@ -314,6 +314,7 @@ export class LivingCityDirector {
       14,
     );
     this.phoneZombieMesh.frustumCulled = false;
+    this.phoneZombieMesh.name = 'walkers-phones';
     this.phoneZombieMesh.visible = false;
     this.phoneZombieMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     scene.add(this.phoneZombieMesh);

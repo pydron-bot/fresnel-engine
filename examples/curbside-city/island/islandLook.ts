@@ -9,6 +9,7 @@ import { type QualityTier } from '../../../src/index';
 import { addWorldLight, pixelGlyphRows, type CityMapFile } from '../../../src/kits/urban/index';
 import { FOREST_KINDS, UNDER_KINDS, dressMountainFoot, forestIsland, forestSolids, scatterForest, type Forest, type ForestSolid } from './forest';
 import { createHighwayDressing, highwaySolids, liftForest, planHighway } from './highwayDressing';
+import type { ViewFollower } from '../../../src/webgpu/core/instanceCuller';
 import { bakeRelief, type Relief } from './relief';
 import { graphFromMap } from './islandMap';
 import { createKerbs } from '../../../src/kits/urban/index';
@@ -63,6 +64,8 @@ export interface IslandLook {
   readonly forest: Forest | null;
   /** The mountains and gorges, on a map that has them. */
   readonly relief: Relief | null;
+  /** The town's kerb stones, one draw, for the pipeline's culler to follow. */
+  readonly kerbs: ViewFollower;
   /** Resolves once the dressing models are in (await before the first frame: no compiles mid-game). */
   readonly ready: Promise<void>;
   update(env: { sunDir: THREE.Vector3; rain?: number; wetness?: number; snow?: number; x?: number; z?: number; time?: number }): void;
@@ -228,6 +231,7 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
     forestSolids: solids,
     forest,
     relief,
+    kerbs: kerbs.batch,
     update(env) {
       setIslandEnv(env.sunDir, env.rain ?? 0, env.snow ?? 0, env.wetness);
       if (env.x !== undefined && env.z !== undefined) {
