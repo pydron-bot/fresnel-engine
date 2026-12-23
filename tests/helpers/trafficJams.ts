@@ -1,10 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
-import { RoadGraph, TrafficSystem } from '../src/kits/urban';
-import { VEHICLE_BODIES, VEHICLE_HEALTH, VEHICLE_SPECS } from '../examples/curbside-city/vehicles';
-import type { VehicleArchetype } from '../examples/curbside-city/economy';
-import { CURBSIDE_CITY_TRAFFIC, CURBSIDE_COUNTRY_TRAFFIC, CURBSIDE_PORT_TRAFFIC, TOWN_SERVICES } from '../examples/curbside-city/trafficProfile';
+import { RoadGraph, TrafficSystem } from '../../src/kits/urban';
+import { VEHICLE_BODIES, VEHICLE_HEALTH, VEHICLE_SPECS } from '../../examples/curbside-city/vehicles';
+import type { VehicleArchetype } from '../../examples/curbside-city/economy';
+import { CURBSIDE_CITY_TRAFFIC, CURBSIDE_COUNTRY_TRAFFIC, CURBSIDE_PORT_TRAFFIC, TOWN_SERVICES } from '../../examples/curbside-city/trafficProfile';
 
 const DT = 1 / 30;
 
@@ -52,12 +52,13 @@ async function jams(name: string, cars: number, metresPerCar: number): Promise<{
   return { stuck: stuck / time, speed: speed / time };
 }
 
-// Before 0.99.21 cars on Northridge stood over 20 s for some 40 % of the time, moving at about 1 m/s on average.
-describe('traffic keeps moving', () => {
-  it.each([['northridge', 96, 50], ['lowkey', 96, 50], ['sterling', 96, 50], ['city', 48, 0]] as const)('%s', async (name, cars, metresPerCar) => {
-    const { stuck, speed } = await jams(name, cars, metresPerCar);
-    if (process.env.JAM_LOG) console.log('##', name, stuck.toFixed(3), speed.toFixed(2));
-    expect(stuck).toBeLessThan(0.14);
-    expect(speed).toBeGreaterThan(3.2);
-  }, 120000);
-});
+/**
+ * Before 0.99.21 cars on Northridge stood over 20 s for some 40 % of the time, moving at about 1 m/s on average.
+ * One test file per map (`trafficJams.<map>.test.ts`), so the maps run side by side: each is minutes of traffic.
+ */
+export async function expectTrafficToMove(name: string, cars: number, metresPerCar: number): Promise<void> {
+  const { stuck, speed } = await jams(name, cars, metresPerCar);
+  if (process.env.JAM_LOG) console.log('##', name, stuck.toFixed(3), speed.toFixed(2));
+  expect(stuck).toBeLessThan(0.14);
+  expect(speed).toBeGreaterThan(3.2);
+}

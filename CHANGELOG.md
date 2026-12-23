@@ -1,5 +1,15 @@
 # Changelog
 
+## 9.0.0-rc.51
+
+### Hyper foliage: biomes, undergrowth and cross-faded trees
+
+- `buildBiomeSystem` (`hyperBiomes.ts`): mountain pines, dead snags, coconut and fan palms, and three kinds of boulder, two shapes of each tree, drawn from two packed texture atlases.
+- `buildHyperUndergrowth` (`hyperUndergrowth.ts`): grass, tall grass, shrubs, hedges, flowers, groundcover and ferns, each at most 120 triangles a clump.
+- `buildHyperForest` trees fade between their detail levels without popping, vary in posture and colour, and use about half the triangles up close.
+- The traffic-jam test is one file per map, so the maps run side by side.
+- The browser smoke test covers the hyper foliage page, and fails when `--only` matches no page instead of reporting it clean.
+
 ## 9.0.0-rc.50
 
 ### Curbside: Half the shader building while loading

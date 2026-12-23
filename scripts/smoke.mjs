@@ -177,6 +177,7 @@ const PAGES = [
   // Sky, day & night: night (stars, moon), a lightning strike, a plane, a fireball, the time-lapse, then noon.
   { name: 'feature-sky-day-night', path: 'features/sky-day-night/index.html', keys: ['Digit4', 'KeyL:600', 'KeyP', 'KeyF', 'Space', 'Digit2'], vulkan: true, waitFrames: 2 },
   { name: 'feature-foliage-wind', path: 'features/foliage-wind/index.html', keys: [], vulkan: true, waitFrames: 2 },
+  { name: 'feature-hyper-foliage', path: 'features/hyper-foliage/index.html', keys: [], vulkan: true, waitFrames: 2 },
   { name: 'feature-terrain', path: 'features/terrain/index.html', keys: ['Digit3', 'KeyF', 'KeyV', 'Digit2'], vulkan: true, waitFrames: 2 },
   // Shadows & GI: the before/after wipe on and off, then GI flipped off (a post-chain rebuild).
   { name: 'feature-shadows-gi', path: 'features/shadows-gi/index.html', query: 'tier=medium', keys: ['KeyB', 'KeyB', 'KeyG'], vulkan: true, waitFrames: 2 },
@@ -190,6 +191,11 @@ const PAGES = [
 ]
   .filter((p) => !args.only || p.name.includes(args.only))
   .filter((_, idx) => !shardArg || (idx % shardArg[1]) === (shardArg[0] - 1));
+
+if (!PAGES.length) {
+  console.error(`No page matches --only=${args.only ?? ''}${shardArg ? ` --shard=${args.shard}` : ''}`);
+  process.exit(2);
+}
 
 const IGNORE = [
   /Failed to load resource: the server responded with a status of/i, // reported by URL via page.on('response')
