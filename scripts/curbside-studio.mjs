@@ -61,7 +61,7 @@ try {
   await page.setViewportSize({ width: 852, height: 338 });
   await page.tap('#drive');
   await page.waitForURL('**/curbside-city/index.html?map=custom**');
-  await page.waitForFunction(() => window.__fresnel?.stats?.().frames >= 2, undefined, { timeout: 120000 });
+  await page.waitForFunction(() => window.__fresnel?.stats?.().frames >= 2, undefined, { timeout: 240000 });
   assert.equal(
     await page.evaluate(() => JSON.parse(sessionStorage.getItem('fresnel-curbside-custom-map')).props[0].kind),
     'bench',

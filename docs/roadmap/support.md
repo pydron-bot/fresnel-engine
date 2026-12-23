@@ -33,8 +33,8 @@ The file holds the browser, GPU, screen size, page address, quality tier, timing
 | Curbside on `phone` draws at most 165 calls and 310k triangles, and compiles nothing in play | Checked: `scripts/bench.mjs`, seven scenes on both renderers | |
 | Curbside comes back after losing the renderer | Checked: [unit tests](../../tests/curbsideGpuRecovery.test.ts) of the decision | TETHER and the other pages only show the error. RC50. |
 | An offline edition starts a downloaded release on its next launch, unless another window is still open | Checked: `npm run test:offline:update` | Two tiny releases around the real worker, in Chromium. Not on an iPhone. |
-| Curbside and TETHER install, play offline and leave each other's files alone | Checked: `npm run test:curbside:offline`, `npm run test:tether:offline` | Chromium, WebGL 2. Not on an iPhone. |
-| The original Curbside updates to this one in place, offline too, with its saves | Checked: `npm run test:curbside:upgrade`, from the original 0.74.2 | Same. The original site is still the one in use. |
+| Curbside and TETHER install, play offline and leave each other's files alone | Checked: `npm run test:curbside:offline`, `npm run test:tether:offline` | Chromium: Curbside on WebGPU, TETHER on WebGL 2. Not on an iPhone. |
+| The original Curbside updates to this one in place, offline too, with its saves | Checked: `npm run test:curbside:upgrade`, from the original 0.74.2 | Chromium, WebGPU. The original site is still the one in use. |
 | Low Key, Northridge, Test Lake and Port Sterling: all three After Hours routes can be won and replayed. City, Low Key, Northridge and Test Lake: the landmark is in view at the start | Checked: `npm run test:curbside:regions`, `npm run test:curbside:landmarks` | WebGPU, `phone` tier. The check drives the first metres of a route, then is moved from gate to gate. |
 | Sound starts on touch, and stops for pause and mute | Checked: `npm run test:curbside:sound` | Reads the signal, never listens. How it sounds, and any phone, need a person. |
 

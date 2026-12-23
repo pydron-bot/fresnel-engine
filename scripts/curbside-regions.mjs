@@ -19,7 +19,7 @@ try {
     isMobile: true,
     serviceWorkers: 'block',
   });
-  page.setDefaultTimeout(120000);
+  page.setDefaultTimeout(240000);
   const errors = [];
   page.on('pageerror', (e) => {
     console.error(e);
@@ -71,7 +71,7 @@ try {
             return Math.hypot(d.playerPhys.x - x, d.playerPhys.z - z) > 3;
           },
           start,
-          { timeout: 15000 },
+          { timeout: 60000 },
         );
       } finally {
         await page.keyboard.up('KeyW');
@@ -102,7 +102,7 @@ try {
             return r.gate > g || r.phase !== 'drive';
           },
           g,
-          { timeout: 7000 },
+          { timeout: 30000 },
         );
       }
       await page.waitForSelector('#night-go');

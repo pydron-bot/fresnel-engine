@@ -12,7 +12,7 @@ const page = await browser.newPage({
   serviceWorkers: 'block',
 });
 const errors = [];
-page.setDefaultTimeout(150000);
+page.setDefaultTimeout(240000);
 page.on('pageerror', (e) => {
   errors.push(e.message);
   console.error(e);

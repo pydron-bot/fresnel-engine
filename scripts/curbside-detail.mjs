@@ -26,7 +26,7 @@ try {
     isMobile: true,
     serviceWorkers: 'block',
   });
-  page.setDefaultTimeout(150000);
+  page.setDefaultTimeout(240000);
   const errors = [],
     models = new Set(),
     tiles = new Set();

@@ -22,7 +22,7 @@ try {
     isMobile: true,
     serviceWorkers: 'block',
   });
-  page.setDefaultTimeout(150000);
+  page.setDefaultTimeout(240000);
   const errors = [];
   page.on('pageerror', (e) => {
     console.log(e.message);

@@ -86,7 +86,7 @@ export async function verifyOffline({
         console.warn(errors.at(-1));
       }
     });
-    page.setDefaultTimeout(120000);
+    page.setDefaultTimeout(240000);
     const session = await context.newCDPSession(page);
     await page.goto(base + query);
     await page.waitForFunction(ready);

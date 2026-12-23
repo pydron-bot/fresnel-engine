@@ -204,9 +204,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/browser
-      - name: GPU environment (headless WebGPU/WebGL backends)
-        run: node scripts/gpu-info.mjs
       - run: npm run test:smoke -- --backend=${{ matrix.backend }} --shard=${{ matrix.shard_idx }}/2 --seconds=6 --viewport=640x360 --shots=smoke-shots
+      - if: failure()
+        name: What this machine's browser draws with
+        run: node scripts/gpu-info.mjs
       - if: always()
         uses: actions/upload-artifact@v4
         with:

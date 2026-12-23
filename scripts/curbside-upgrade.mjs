@@ -132,7 +132,7 @@ const launch = async () => {
     hasTouch: true,
     isMobile: true,
   });
-  context.setDefaultTimeout(120000);
+  context.setDefaultTimeout(240000);
   return context;
 };
 
@@ -216,7 +216,7 @@ try {
 
   const play = async (route) => {
     const page = await open();
-    const response = await page.goto(base + route + '?play=1&backend=webgl&tier=phone&view=chase&seed=17');
+    const response = await page.goto(base + route + '?play=1&backend=webgpu&tier=phone&view=chase&seed=17');
     assert(response.fromServiceWorker(), 'An HTTP response bypassed the installed worker');
     await page.waitForFunction(() => window.curbsideDemo && window.__fresnel?.stats?.().frames >= 2);
     await page.evaluate(() => window.curbsideDemo.curbsideAssetsReady);

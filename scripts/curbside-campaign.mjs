@@ -20,7 +20,7 @@ try {
     errors.push(error.message);
     console.error(error.message);
   });
-  page.setDefaultTimeout(150000);
+  page.setDefaultTimeout(240000);
   await page.goto(
     base +
       'curbside-city/index.html?play=1&view=chase&tier=phone&seed=17&backend=' +

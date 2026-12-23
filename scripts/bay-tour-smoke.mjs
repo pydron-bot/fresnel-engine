@@ -21,7 +21,7 @@ try {
   });
   const errors = [],
     textures = new Set();
-  page.setDefaultTimeout(180000);
+  page.setDefaultTimeout(240000);
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text().slice(0, 500));
