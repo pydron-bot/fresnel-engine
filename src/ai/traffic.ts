@@ -379,6 +379,38 @@ const GAVE_UP: VehicleControls = { throttle: -1, steer: 0, handbrake: true };
  */
 const BODY_MARGIN = 0.14;
 const BLOCK_GIVE_UP = 4;
+/** A car comes onto the road at least this far from a junction, m. */
+const SPAWN_JUNCTION_GAP = 13;
+/** Turning back harder than this (the cosine between the two roads) isn't a turn anyone takes by choice. */
+const HAIRPIN = -0.77;
+/** Stood in a junction this long, s, a car is put elsewhere if nobody can see it, else backs out of it. */
+const BOX_GIVE_UP = 9;
+/** Is `b` stood in the road for good, as far as whoever is behind it can tell? */
+function standsInRoad(b: TrafficAgent): boolean {
+  return b.speed < 0.3 && !b.parked && (b.wrecked || !b.occupied || b.hazards || b.sceneLocked || b.recoverGaveUp || b.call?.onScene === true);
+}
+
+function reachOf(a: TrafficAgent): number {
+  return (a.sim.body ?? CAR_BODY).reach;
+}
+
+/** A driver waits this long behind something stood in the lane, s, then goes round if nothing comes for this far, m. */
+const ROUND_AFTER = 2.2;
+const ROUND_CLEAR = 36;
+const ROUND_ROOM = 2.5;
+/** A car following another (`pursue`) stops this far behind it, middle to middle, m. */
+const PULL_UP_BEHIND = 8.5;
+/** Stood still this long out of view, s (longer than a red light), a car is put elsewhere. */
+const HOPELESS_AFTER = 24;
+/** A woken car keeps the junction it had for this long, s. */
+const LOOSE_KEEPS_CLAIM = 3;
+const ROUND_GIVE_UP = 12;
+/** Cars this near the player count toward `metresPerCar`, m. */
+const NEAR_RANGE = 126;
+/** Two roads leaving a junction closer together than this (the cosine of 35°) are side by side. */
+const SIDE_BY_SIDE = 0.82;
+/** Two roads this far apart have their lanes clear of each other, m. */
+const ARM_CLEAR = 7;
 /** Out of the player's view beyond this, m: a hopeless car is recycled instead of worked free. */
 const UNSEEN_RANGE = 70;
 /** Body reach over which other drivers see a vehicle as a point per circle (the original's `LONG_REACH`). */
@@ -616,6 +648,12 @@ export class TrafficSystem {
   private readonly waitingJunction: Int32Array;
   /** Distinct neighbouring nodes per node (junctions with >= 3 arms need arbitration). */
   private readonly nodeArms: Int32Array;
+  private readonly sideTracks: ReadonlySet<RoadEdge>;
+  private readonly armsClear = new Map<RoadEdge, number>();
+  private readonly metresPerCar: number;
+  private laneAtX = Number.NaN;
+  private laneAtZ = Number.NaN;
+  private laneNear = 0;
   /** Seconds each agent has been yielding to cross traffic (breaks symmetric yield deadlocks). */
   private readonly crossYieldTimer: Float32Array;
   /**
@@ -660,6 +698,13 @@ export class TrafficSystem {
   externalBodies: readonly VehicleState[] = [];
   /** Seconds each agent has been held short of a body (`BODY_MARGIN`), and by which (agent index, -2 external, -1 none). */
   private readonly blockTime: Float32Array;
+  /** Seconds stood in a junction (`BOX_GIVE_UP`). */
+  private readonly boxTime: Float32Array;
+  /** Seconds each driven car has stood still (`HOPELESS_AFTER`). */
+  private readonly stillFor: Float32Array;
+  /** What each agent is going round (agent index, -1 nothing), and how long it has waited to, or been at it, s. */
+  private readonly roundWhat: Int32Array;
+  private readonly roundWait: Float32Array;
   private readonly blockerOf: Int32Array;
   /** Seconds left of each agent's pull-over for a siren (`SIREN_HOLD`). */
   private readonly sirenHold: Float32Array;
@@ -694,6 +739,11 @@ export class TrafficSystem {
       /** Vehicle archetypes, mix & driver traits (defaults to the neutral `DEFAULT_TRAFFIC_PROFILE`). */
       profile?: TrafficProfile;
       parkedCount?: number;
+      /**
+       * No more moving cars about the player than one to this many metres of lane there (0, the default: as many as
+       * there are). For maps with few roads, where a city's worth of cars is one long queue.
+       */
+      metresPerCar?: number;
       parkingSpots?: readonly ParkingSpotDef[];
       /**
        * v6.6.2: a kerbside spot this system lays out itself (along the long, wide roads) where this returns true is
@@ -767,6 +817,10 @@ export class TrafficSystem {
     this.wanderGain = new Float32Array(n);
     this.waitFrame = new Int32Array(n);
     this.blockTime = new Float32Array(n);
+    this.boxTime = new Float32Array(n);
+    this.stillFor = new Float32Array(n);
+    this.roundWhat = new Int32Array(n).fill(-1);
+    this.roundWait = new Float32Array(n);
     this.blockerOf = new Int32Array(n).fill(-1);
     this.sirenHold = new Float32Array(n);
     this.cellNext = new Int32Array(n).fill(-1);
@@ -779,6 +833,8 @@ export class TrafficSystem {
       }
       for (let k = 0; k < arms.length; k++) this.nodeArms[k] = arms[k].size;
     }
+    this.sideTracks = this.findSideTracks();
+    this.metresPerCar = opts.metresPerCar ?? 0;
 
     const bodyGeo = buildFallbackCarBodyGeo();
     const bodyMat = new THREE.MeshStandardNodeMaterial({ color: 0xffffff, roughness: 0.26, metalness: 0.62 });
@@ -1310,6 +1366,30 @@ export class TrafficSystem {
     return null;
   }
 
+  /** Send a car already on a call on to (x, z) from where it is. False, and nothing changed, when there is no way. */
+  redirect(a: TrafficAgent, x: number, z: number, short = 0, maxOff = 18): boolean {
+    const lane = this.graph.nearestLane(x, z, maxOff);
+    if (!lane || !a.call || a.loose || a.inTurn) return false;
+    const { edge } = lane;
+    const minT = Math.min(0.5, 11 / edge.length);
+    const stopT = THREE.MathUtils.clamp(lane.t - short / edge.length, minT, Math.max(0.5, 1 - 11 / edge.length));
+    const next = a.nextEdge;
+    let route: RoadEdge[] | null = null;
+    if (edge === a.edge) {
+      if (stopT > a.t + 2 / edge.length) route = [edge];
+    } else if (next && this.heldJunction[a.id] === a.edge.to) {
+      // Already let into the junction: on from the road it is turning into.
+      const on = this.graph.roadsBetween(next, edge);
+      route = on && [a.edge, ...on];
+    } else {
+      route = this.graph.roadsBetween(a.edge, edge);
+      if (route) a.nextEdge = null;
+    }
+    if (!route) return false;
+    a.call = { route, stopT, x, z, onScene: false, age: a.call.age, held: 0, pass: null, squeeze: 0, follow: null };
+    return true;
+  }
+
   /** Put `a` on `behind`'s road, `gap` m back, to follow it wherever it goes. */
   pursue(a: TrafficAgent, target: TrafficAgent, gap = 10): void {
     this.resetAgentClaims(a);
@@ -1325,6 +1405,21 @@ export class TrafficSystem {
     a.sceneLocked = false;
     this.settle(a);
     a.call = { route: [], stopT: 1, x: target.x, z: target.z, onScene: false, age: 0, held: 0, pass: null, squeeze: 0, follow: target };
+  }
+
+  /**
+   * Stand `a` on `edge` at `t`, `offset` m to the driving side of its middle, for a scene (`sceneLocked`): it is there
+   * on its lane too, so it drives on from there when the scene lets it go.
+   */
+  standOnLane(a: TrafficAgent, edge: RoadEdge, t: number, offset = 2.6): void {
+    this.placeOnLane(a, edge, t);
+    const p = this.graph.lanePosition(edge, t, offset);
+    a.x = p.x;
+    a.z = p.z;
+    a.laneOffset = offset;
+    a.speed = 0;
+    a.sceneLocked = true;
+    this.settle(a);
   }
 
   /** The job is done: it drives on as ordinary traffic. */
@@ -1358,7 +1453,16 @@ export class TrafficSystem {
   private stepCall(a: TrafficAgent, call: TrafficCall, dt: number): number {
     call.age += dt;
     call.squeeze = Math.max(0, call.squeeze - dt);
-    if (call.follow || call.onScene) return call.onScene ? 0 : Infinity;
+    const f = call.follow;
+    if (f && f.speed < 4) {
+      // The one it follows is pulling up: behind it, not past it.
+      const gap = f.edge === a.edge ? (f.t - a.t) * a.edge.length : f.edge.from === a.edge.to ? (1 - a.t) * a.edge.length + f.t * f.edge.length : -1;
+      if (gap > 0 && gap < 60) {
+        call.squeeze = 0;
+        return Math.max(f.speed, Math.sqrt(2 * 5 * Math.max(0, gap - PULL_UP_BEHIND)));
+      }
+    }
+    if (f || call.onScene) return call.onScene ? 0 : Infinity;
     // Close enough, and nothing moving: this is as far as it gets (but what goes past it has to get past).
     call.held = !call.pass && a.speed < 0.3 && Math.hypot(a.x - call.x, a.z - call.z) < 22 ? call.held + dt : 0;
     if (call.held > 2) call.onScene = true;
@@ -1386,19 +1490,138 @@ export class TrafficSystem {
     return call.squeeze > 0 ? 0.1 : null;
   }
 
+  /** The lane offset of a car going round something stood in its lane (`roundWhat`), or null for the usual. */
+  private roundOffset(a: TrafficAgent, dt: number): number | null {
+    const i = a.id;
+    const w = this.roundWhat[i];
+    if (w < 0) return null;
+    const b = this.agents[w];
+    this.roundWait[i] += dt;
+    const along = (b.x - a.x) * a.edge.dx + (b.z - a.z) * a.edge.dz;
+    if (b.away || !standsInRoad(b) || this.roundWait[i] > ROUND_GIVE_UP || along > 16 + reachOf(b) || along < -reachOf(a) - reachOf(b) - 0.5) {
+      this.roundWhat[i] = -1;
+      this.roundWait[i] = 0;
+      return null;
+    }
+    const n = this.graph.nodes[a.edge.from];
+    const side = (b.x - n.x) * -a.edge.dz + (b.z - n.z) * a.edge.dx;
+    const wide = (b.sim.body ?? CAR_BODY).halfWidth + (a.sim.body ?? CAR_BODY).halfWidth + 0.55;
+    return THREE.MathUtils.clamp(side - wide, -2.6, 2.6);
+  }
+
   private pickNextEdge(a: TrafficAgent, simTime: number): RoadEdge | null {
     const called = a.call ? this.callEdge(a, a.call) : null;
     if (called) return called;
     const outs = this.graph.outgoing.get(a.edge.to) ?? [];
     if (outs.length === 0) return null;
     const nonUturn = outs.filter((e) => e.to !== a.edge.from);
-    const choices = nonUturn.length > 0 ? nonUturn : outs;
+    let choices = nonUturn.length > 0 ? nonUturn : outs;
+    // Not up a side track, nor hard back round into a road leaving beside this one, while there is another way; where
+    // only a side track goes on, back the way it came.
+    const open = nonUturn.filter((e) => !this.sideTracks.has(e));
+    const easy = open.filter((e) => a.edge.dx * e.dx + a.edge.dz * e.dz > HAIRPIN);
+    if (easy.length > 0) choices = easy;
+    else if (open.length > 0) choices = open;
+    else if (nonUturn.length > 0 && !this.sideTracks.has(a.edge) && this.sideTracks.has(nonUturn[0])) choices = outs.filter((e) => e.to === a.edge.from);
+    if (choices.length === 0) choices = outs;
     return choices[(a.id * 7 + Math.floor(simTime * 0.65)) % choices.length];
   }
 
+  /**
+   * How far before the end of `from` the curve into `next` starts, and how far along `next` it ends, m. A curved
+   * road's last piece before a junction is only some 15 m long: a third of that would have cars wait inside the paths
+   * of those turning past them, so at a junction the curve may take most of it.
+   */
+  private turnLead(from: RoadEdge, next: RoadEdge): number {
+    const share = this.isArbitrated(from.to) ? 0.55 : 0.34;
+    return Math.min(9.0, from.length * share, next.length * share);
+  }
+
+  /** Is there room for `a` past the junction ahead? One that would have to stop in the box waits at its line. */
+  private exitHasRoom(a: TrafficAgent): boolean {
+    const next = a.nextEdge;
+    if (!next) return true;
+    const lead = this.turnLead(a.edge, next);
+    const p = this.graph.lanePosition(next, lead / Math.max(1, next.length), 2.6);
+    const reach = (a.sim.body ?? CAR_BODY).reach;
+    for (const b of this.agents) {
+      if (b === a || b.away || b.parked || b.speed > 1.5) continue;
+      const dx = b.x - p.x;
+      const dz = b.z - p.z;
+      const along = dx * next.dx + dz * next.dz;
+      if (along < -4 || along > reach + (b.sim.body ?? CAR_BODY).reach + 1.5) continue;
+      if (Math.abs(-dx * next.dz + dz * next.dx) < 2) return false;
+    }
+    return true;
+  }
+
+  /**
+   * Roads wandering traffic keeps off: the lesser of two that leave a junction side by side (a hand-made map's doubled
+   * tracks: the lanes of one run through the oncoming lanes of the other for tens of metres, and cars meet head on).
+   */
+  private findSideTracks(): Set<RoadEdge> {
+    const g = this.graph;
+    interface Run { edges: RoadEdge[]; from: number; to: number }
+    const runs: Run[][] = g.nodes.map(() => []);
+    for (let n = 0; n < g.nodes.length; n++) {
+      if (g.nodes[n].shape) continue;
+      for (const first of g.outgoing.get(n) ?? []) {
+        const edges = [first];
+        let e = first;
+        while (g.nodes[e.to].shape && edges.length < 512) {
+          const on = (g.outgoing.get(e.to) ?? []).find((o) => o.to !== e.from);
+          if (!on) break;
+          e = on;
+          edges.push(e);
+        }
+        runs[n].push({ edges, from: n, to: e.to });
+      }
+    }
+    const closed = new Set<RoadEdge>();
+    const open = (r: Run): boolean => !closed.has(r.edges[0]);
+    const close = (r: Run): void => {
+      for (const e of r.edges) {
+        closed.add(e);
+        const back = g.reverseOf(e);
+        if (back) closed.add(back);
+      }
+    };
+    for (const list of runs) {
+      for (let j = 1; j < list.length; j++) {
+        for (let i = 0; i < j; i++) {
+          const a = list[i].edges[0];
+          const b = list[j].edges[0];
+          if (!open(list[i]) || !open(list[j]) || a.dx * b.dx + a.dz * b.dz < SIDE_BY_SIDE) continue;
+          close(b.roadWidth > a.roadWidth ? list[i] : list[j]);
+          // A loop out and back over itself: neither.
+          if (list[i].to === list[j].to && (this.nodeArms[list[i].to] <= 2 || this.nodeArms[list[i].from] <= 2)) {
+            close(list[i]);
+            close(list[j]);
+          }
+        }
+      }
+    }
+    return closed;
+  }
+
+  /** How far back from the junction it runs into `edge`'s lanes come clear of the other roads' there, m. */
+  private clearOfArms(edge: RoadEdge): number {
+    const known = this.armsClear.get(edge);
+    if (known !== undefined) return known;
+    let back = 0;
+    for (const o of this.graph.outgoing.get(edge.to) ?? []) {
+      if (o.to === edge.from) continue;
+      const dot = -(edge.dx * o.dx + edge.dz * o.dz);
+      if (dot > 0.5) back = Math.max(back, ARM_CLEAR / (2 * Math.sin(Math.acos(Math.min(0.999, dot)) / 2)));
+    }
+    back = Math.min(back, edge.length * 0.85, 18);
+    this.armsClear.set(edge, back);
+    return back;
+  }
+
   private beginIntersectionTurn(a: TrafficAgent, next: RoadEdge): void {
-    const turnLead = Math.min(9.0, a.edge.length * 0.34, next.length * 0.34);
-    const exitT = Math.min(0.45, turnLead / Math.max(1, next.length));
+    const turnLead = this.turnLead(a.edge, next);
+    const exitT = turnLead / Math.max(1, next.length);
     const p0x = a.x;
     const p0z = a.z;
     const p2 = this.graph.lanePosition(next, exitT, 2.6);
@@ -1533,6 +1756,8 @@ export class TrafficSystem {
     this.overtakeTarget[a.id] = -1;
     this.overtakeAbortFrom[a.id] = -1;
     this.crossYieldTimer[a.id] = 0;
+    this.roundWhat[a.id] = -1;
+    this.roundWait[a.id] = 0;
     a.overtaking = false;
   }
 
@@ -1613,7 +1838,7 @@ export class TrafficSystem {
         const ag = this.agents[i];
         if (ag.away || ag.call || ag.sceneLocked) continue;
         if (ag.parked) this.recycleParkedNear(ag, playerPos.x, playerPos.z, 18, 120);
-        else this.recycleAgentNear(ag, playerPos.x, playerPos.z, 20, 118);
+        else if (this.roomNear(playerPos.x, playerPos.z)) this.recycleAgentNear(ag, playerPos.x, playerPos.z, 20, 118);
       }
     }
 
@@ -1658,11 +1883,21 @@ export class TrafficSystem {
             continue;
           }
         } else if (!a.call && d2 > 140 * 140 && this.farRespawnTokens >= 1) {
-          if (this.recycleAgentNear(a, playerPos.x, playerPos.z, 54, 126)) this.farRespawnTokens--;
+          if (this.roomNear(playerPos.x, playerPos.z) && this.recycleAgentNear(a, playerPos.x, playerPos.z, 54, 126)) this.farRespawnTokens--;
         }
       }
 
+      // Going nowhere where nobody sees it (the original's `isHopeless`): somewhere else.
+      const stood = a.occupied && !a.parked && !a.wrecked && !a.call && Math.abs(a.speed) < 0.6;
+      this.stillFor[i] = stood ? this.stillFor[i] + safeDt : 0;
+      if (this.stillFor[i] > HOPELESS_AFTER && playerPos && Math.hypot(a.x - playerPos.x, a.z - playerPos.z) > UNSEEN_RANGE) {
+        this.stillFor[i] = 0;
+        if (this.recycleAgentNear(a, playerPos.x, playerPos.z, 54, 126)) continue;
+      }
+
       if (a.loose) {
+        // Knocked out of its lane: the junction isn't kept for it while it finds its way back.
+        if (a.looseTime > LOOSE_KEEPS_CLAIM) this.resetAgentClaims(a);
         this.stepLoose(a, safeDt, collision);
         continue;
       }
@@ -1720,7 +1955,9 @@ export class TrafficSystem {
       let targetSpeed = panicking ? a.maxSpeed * 1.35 : a.maxSpeed;
       const distToEnd = (1 - a.t) * a.edge.length;
       if (a.call) targetSpeed = Math.min(targetSpeed, this.stepCall(a, a.call, safeDt));
-      const beside = a.call && !a.inTurn ? this.callOffset(a, a.call) : null;
+      const beside = a.inTurn ? null : a.call ? this.callOffset(a, a.call) : this.roundOffset(a, safeDt);
+      const goingRound = this.roundWhat[i];
+      let standing: TrafficAgent | null = null;
 
       if (!a.inTurn && !a.nextEdge && distToEnd < JUNCTION_CLAIM_DIST) {
         a.nextEdge = this.pickNextEdge(a, simTime);
@@ -1773,8 +2010,11 @@ export class TrafficSystem {
           if (d2 > 40 * 40 || d2 < 1) continue;
           const srSpd = Math.hypot(sr.vx, sr.vz);
           if (srSpd < 2) continue;
-          const along = (sx * sr.vx + sz * sr.vz) / srSpd;
-          if (along > -6 && along < 38) {
+          // The original's `shouldYield`: one on this road, coming up behind the same way, or head on and close.
+          const ahead = -(sx * hdx + sz * hdz);
+          if (Math.abs(sx * hdz - sz * hdx) > 7) continue;
+          const way = (sr.vx * hdx + sr.vz * hdz) / srSpd;
+          if (ahead < 6 ? way > 0.7 : ahead < 30 && way < -0.67) {
             yieldingToSiren = true;
             break;
           }
@@ -1830,7 +2070,8 @@ export class TrafficSystem {
         const b = this.agents[j];
         if (b.parked) continue;
         // Going round what it was sent to: that isn't a queue (the body check still keeps it off).
-        if (beside !== null && a.call!.pass && b.wrecked && Math.abs(b.x - a.call!.x) + Math.abs(b.z - a.call!.z) < 3) continue;
+        if (b.id === goingRound && beside !== null) continue;
+        if (beside !== null && a.call?.pass && b.wrecked && Math.abs(b.x - a.call!.x) + Math.abs(b.z - a.call!.z) < 3) continue;
         const dx = b.x - a.x;
         if (dx > scan || dx < -scan) continue;
         const dz = b.z - a.z;
@@ -1865,6 +2106,11 @@ export class TrafficSystem {
         }
         // Distance to it from our nose's side of things (a long vehicle's nose is further out).
         const fwdF = fwd - longerA;
+        if (fwd > 0 && fwdF < 16 && Math.abs(lat) < 2.15 + wideB && standsInRoad(b)) {
+          standing = b;
+          // Room left to pull out round it.
+          targetSpeed = Math.min(targetSpeed, Math.sqrt(2 * 5 * Math.max(0, fwdF - stopGap - ROUND_ROOM - longerA * 0.5)));
+        }
         if (this.wreckApproach && b.wrecked && !b.away && fwd > 0 && Math.abs(lat) < 2.15 + wideB) {
           const scale = this.wreckApproach(fwdF, a.speed, Math.min(1, tune.gap * 0.5));
           targetSpeed = Math.min(targetSpeed, a.maxSpeed * scale);
@@ -2009,6 +2255,20 @@ export class TrafficSystem {
         a.overtaking = true;
         this.overtakeTarget[i] = slowLeader.id;
       }
+      // Held behind something that isn't going to move (a breakdown, a wreck, a crew at work): round it when the other
+      // side is clear, as the original's drivers do.
+      if (goingRound < 0) {
+        const held = standing !== null && a.speed < 0.6 && !a.inTurn && !a.call && !heldByPlayer;
+        this.roundWait[i] = held ? this.roundWait[i] + safeDt : 0;
+        if (held && this.roundWait[i] > ROUND_AFTER && oncomingAlong > ROUND_CLEAR && !yieldingToCross) {
+          const along = (standing!.x - a.x) * ex + (standing!.z - a.z) * ez;
+          // Road enough to get past it and back in before the junction.
+          if (distToEnd > along + (standing!.sim.body ?? CAR_BODY).reach + reachOf(a) + 9) {
+            this.roundWhat[i] = standing!.id;
+            this.roundWait[i] = 0;
+          }
+        }
+      }
       let abortHold = false;
       if (abortFrom) {
         const tAlong = (abortFrom.x - a.x) * ex + (abortFrom.z - a.z) * ez;
@@ -2038,13 +2298,15 @@ export class TrafficSystem {
           this.leaveQueue(i);
           if (this.heldJunction[i] === a.edge.to) this.releaseHeldJunction(i);
         }
-        const granted = lightAllows && leadOnApproach && this.requestJunction(a, a.edge.to);
+        // Not into a full road (unless on a call): it would stand in everyone's way until that road moves.
+        const room = this.heldJunction[i] === a.edge.to || a.call !== null || panicking || this.exitHasRoom(a);
+        const granted = lightAllows && leadOnApproach && room && this.requestJunction(a, a.edge.to);
         if (!granted) {
           // Stop before the turn curve starts (the curve itself is inside the junction box).
-          const lead = a.nextEdge ? Math.min(9.0, a.edge.length * 0.34, a.nextEdge.length * 0.34) : 0;
-          const stopLine = Math.max(4.5, a.edge.roadWidth * 0.5 + 2.2, lead + 1.0);
-          const room = distToEnd - stopLine;
-          targetSpeed = Math.min(targetSpeed, room > 0.4 ? Math.sqrt(2 * 5.5 * room) : 0);
+          const lead = a.nextEdge ? this.turnLead(a.edge, a.nextEdge) : 0;
+          const stopLine = Math.max(4.5, a.edge.roadWidth * 0.5 + 2.2, lead + 1.0, this.clearOfArms(a.edge)) + longerA;
+          const left = distToEnd - stopLine;
+          targetSpeed = Math.min(targetSpeed, left > 0.4 ? Math.sqrt(2 * 5.5 * left) : 0);
         }
       }
 
@@ -2061,6 +2323,19 @@ export class TrafficSystem {
         }
       } else {
         a.heldTimer = Math.max(0, a.heldTimer - safeDt * 2);
+      }
+
+      // Two that wait on each other in a junction would wait for ever, and the roads behind them with them.
+      if (a.inTurn && a.speed < 0.3 && !heldByPlayer && this.isArbitrated(a.edge.to)) this.boxTime[i] += safeDt;
+      else if (!a.inTurn || a.speed > 1) this.boxTime[i] = 0;
+      if (this.boxTime[i] > BOX_GIVE_UP) {
+        this.boxTime[i] = 0;
+        const unseen = playerPos !== undefined && Math.hypot(a.x - playerPos.x, a.z - playerPos.z) > UNSEEN_RANGE;
+        if (unseen && !a.call && this.recycleAgentNear(a, playerPos.x, playerPos.z, 54, 126)) continue;
+        this.wake(a);
+        a.recoverGear = -1;
+        a.recoverLeg = 0;
+        continue;
       }
 
       const wander = tune.drift > 0 ? Math.sin(simTime * 1.65 + a.id * 2.3) * tune.drift : 0;
@@ -2139,7 +2414,7 @@ export class TrafficSystem {
           // by this one in turn; one of the game's own vehicles for twice as long: the original's drivers push
           // through after a long wait): recycled where nobody sees, else woken to back out and round it.
           const b = blocker >= 0 ? this.agents[blocker] : null;
-          if (b ? b.loose || b.parked || b.wrecked || !b.occupied || this.blockerOf[blocker] === i : this.blockTime[i] > BLOCK_GIVE_UP * 2) {
+          if (b ? b.loose || b.parked || b.wrecked || !b.occupied || (this.blockerOf[blocker] === i && !b.sceneLocked) : this.blockTime[i] > BLOCK_GIVE_UP * 2) {
             this.blockTime[i] = 0;
             this.blockerOf[i] = -1;
             const unseen = playerPos !== undefined && Math.hypot(a.x - playerPos.x, a.z - playerPos.z) > UNSEEN_RANGE;
@@ -2189,9 +2464,7 @@ export class TrafficSystem {
         }
       } else {
         a.t += (a.speed * safeDt) / Math.max(1, a.edge.length);
-        const turnLead = a.nextEdge
-          ? Math.min(9.0, a.edge.length * 0.34, a.nextEdge.length * 0.34)
-          : 0;
+        const turnLead = a.nextEdge ? this.turnLead(a.edge, a.nextEdge) : 0;
         const remDist = (1 - a.t) * a.edge.length;
 
         if (a.nextEdge && remDist <= turnLead && this.isArbitrated(a.edge.to) && this.heldJunction[i] !== a.edge.to) {
@@ -2845,6 +3118,25 @@ export class TrafficSystem {
     return false;
   }
 
+  /** Is there road enough about (x, z) for one more car (`metresPerCar`)? */
+  private roomNear(x: number, z: number): boolean {
+    if (this.metresPerCar <= 0) return true;
+    const r2 = NEAR_RANGE * NEAR_RANGE;
+    if (!(Math.hypot(x - this.laneAtX, z - this.laneAtZ) < 15)) {
+      this.laneAtX = x;
+      this.laneAtZ = z;
+      this.laneNear = 0;
+      for (const e of this.graph.edges) {
+        if (this.sideTracks.has(e)) continue;
+        const p = this.graph.lanePosition(e, 0.5, 0);
+        if ((p.x - x) ** 2 + (p.z - z) ** 2 < r2) this.laneNear += e.length;
+      }
+    }
+    let cars = 0;
+    for (const a of this.agents) if (!a.away && !a.parked && (a.x - x) ** 2 + (a.z - z) ** 2 < r2) cars++;
+    return cars < this.laneNear / this.metresPerCar;
+  }
+
   /** Respawn moving car `a` on a free lane spot `[minR, maxR]` m from `(cx, cz)`. Returns false if none was found. */
   recycleAgentNear(a: TrafficAgent, cx: number, cz: number, minR: number, maxR: number): boolean {
     a.call = null;
@@ -2859,7 +3151,11 @@ export class TrafficSystem {
       // The original's `laneHooks.spawn`: never onto a causeway heading for its barrier (the far end of a crossing's
       // road): cars spawned there drove out to it, turned and came back, piling up on the bridge.
       if (edge.style === 'causeway' && this.runsIntoDeadEnd(edge)) continue;
+      if (this.sideTracks.has(edge)) continue;
       const t = 0.18 + (((a.id * 31 + k * 13) % 58) / 100);
+      // Kept off the junctions: there it would stand in the way of whoever is turning.
+      if ((1 - t) * edge.length < SPAWN_JUNCTION_GAP && this.isArbitrated(edge.to)) continue;
+      if (t * edge.length < SPAWN_JUNCTION_GAP && this.isArbitrated(edge.from)) continue;
       const pos = this.graph.lanePosition(edge, t, 2.6);
       const dx = pos.x - cx;
       const dz = pos.z - cz;

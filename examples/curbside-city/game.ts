@@ -1264,6 +1264,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const traffic = new TrafficSystem(scene, graph, LOAD_SIZES.full.moving, citySurfaceHeight, {
     profile: currentMapId === 'northridge' ? CURBSIDE_COUNTRY_TRAFFIC : CURBSIDE_CITY_TRAFFIC,
     parkedCount: LOAD_SIZES.full.parked,
+    // The islands' few roads can't take a city's worth of cars.
+    metresPerCar: currentMapId === 'city' ? 0 : 50,
     always: TOWN_SERVICES,
     parkingSpots: mapParkingSpots,
     // v6.6.2: no kerbside spot over the map's props (a parked car's box, 2.6 × 1.05 m half-sizes, plus 0.45 m).
@@ -4352,6 +4354,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     if (crime === 'gunfire' || crime === 'shootCop') {
       gunfireBarkTimer = 3.2;
       dogPack.scareFromGunshot(pos.x, pos.z);
+      livingCity.services.report(pos.x, pos.z);
       townNews.note('shooting', pos.x, pos.z);
       for (const p of crowd.pedestrians) {
         if (p.mode !== 'down' && p.citizenId >= 0 && Math.hypot(p.x - pos.x, p.z - pos.z) < 24) {
@@ -7901,6 +7904,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         flashes,
         surfaceY: citySurfaceHeight,
         clearWalk,
+        collide: (x, z) => collision.resolveCircle(x, z, 0.3),
+        wanted: wantedDirector.stars,
+        mountain: currentMapId === 'northridge',
         restorePedLook: refreshPedModelAppearance,
         onPlayChime: (n) => { if (settings.sfxVol > 0.05) audio.playChime(n); },
         swimmer: playerSwimming && playerHealth.alive ? { x: pPos.x, z: pPos.z } : null,

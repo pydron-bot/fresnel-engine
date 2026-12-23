@@ -1,6 +1,6 @@
 import { chromium } from 'playwright';
 import { preview } from 'vite';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 
 const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
@@ -68,6 +68,12 @@ try {
   await cards.nth(1).tap();
   assert.ok((await href()).includes('stop=moon'));
   for (const url of new Set(links)) {
+    // A page of this repository is checked in the checkout: GitHub turns the build machines away now and then.
+    const own = url.match(/^https:\/\/github\.com\/pydron-bot\/fresnel-engine\/blob\/main\/([^#?]+)/);
+    if (own) {
+      assert.ok(existsSync(decodeURIComponent(own[1])), url);
+      continue;
+    }
     const response = await page.request.get(url);
     assert.ok(response.ok(), url);
     await response.dispose();

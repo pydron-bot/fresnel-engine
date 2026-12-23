@@ -1,5 +1,14 @@
 # Curbside
 
+## [0.99.15] - 2026-12-23 — Traffic that moves, and a town that answers
+
+- **Fewer jams.** Northridge's queues for no reason are mostly gone, and Low Key flows better too. Cars keep out of a junction they can't clear, leave each other room to turn on narrow roads, and there are only as many as the roads can hold.
+- **Drivers go round.** A breakdown, a wreck or a crew at work no longer holds up the whole street. Only the cars a siren is coming up behind, or meeting, pull over.
+- **Fire crews and medics get out.** Two firefighters hose a burning wreck until it is out. Two medics treat someone who is down, walk them to the ambulance and leave with the siren on.
+- **Tow trucks take more.** Burnt-out wrecks once the fire is out, broken-down cars, and cars left empty in the road.
+- **Police work.** Patrol cars turn up for muggings, crashes and shots. Officers run muggers down and take them away, and a chased driver can end up pulled over and arrested, or get away.
+- **Street life in its place.** Each kind of scene comes round on its own time, and Northridge has no buskers, buses or bin lorries.
+
 ## [0.99.14] - 2026-12-23 — Storms that pass over
 
 - **Showers arrive.** Rain comes across the map as a front: a dark bank of cloud on the horizon, gusts, then the rain, and clearing behind it. One street can be wet while the next is still dry.
