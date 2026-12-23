@@ -211,6 +211,31 @@
           <button id="join-room">Join room</button>
           <span role="status" id="room-status"></span>
         </details>
+        <details id="auth-net">
+          <summary>Multi-Human Server · 16v16 / 32v32 (Beta)</summary>
+          <p>
+            Authoritative tick server with binary delta snapshots, prediction, ~100 ms interpolation, lag compensation,
+            cloaked-enemy culling, live role switching, bot backfill, reconnect tokens, and post-match map voting.
+          </p>
+          <label
+            >Server
+            <input
+              type="url"
+              id="auth-server"
+              value="ws://127.0.0.1:8791"
+              autocapitalize="none"
+              spellcheck="false"
+          /></label>
+          <label
+            >Room <input id="auth-room" value="frontier-1" maxlength="32" autocapitalize="none" spellcheck="false"
+          /></label>
+          <label
+            >Party code (optional)
+            <input id="auth-party" placeholder="alpha" maxlength="16" autocapitalize="none" spellcheck="false"
+          /></label>
+          <button id="join-auth">Join authoritative server</button>
+          <span role="status" id="auth-status"></span>
+        </details>
         <div class="settings">
           <label class="check" id="left-label"><input type="checkbox" id="set-left" />Left-handed touch</label>
           <label class="mouse"

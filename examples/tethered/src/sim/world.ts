@@ -532,6 +532,8 @@ export class World {
    * spawn points (null = the usual pick), and frames that take no damage
    * (falling out of the map still kills). Unused in matches.
    */
+  /** Optional server-side lag-compensation wrapper per player tick (Phase 5 netcode). */
+  playerStepHook: ((p: Player, inp: Input, run: () => void) => void) | null = null;
   spawnHook: ((p: Player) => SpawnPoint | null) | null = null;
   readonly invulnerable = new Set<number>();
   /**
@@ -715,7 +717,9 @@ export class World {
       const p = this.players[(i + this.tick) % n];
       // Shield gates let their own side through.
       this.col.mover = p.team;
-      this.stepPlayer(p, inputs[p.id] ?? idleInput(p.yaw, p.pitch), dt);
+      const inp = inputs[p.id] ?? idleInput(p.yaw, p.pitch);
+      if (this.playerStepHook) this.playerStepHook(p, inp, () => this.stepPlayer(p, inp, dt));
+      else this.stepPlayer(p, inp, dt);
       this.col.mover = -1;
     }
     this.stepProjectiles(dt);

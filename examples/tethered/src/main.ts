@@ -5,6 +5,7 @@ import { detectDevice } from '../../../src/core/quality.ts';
 import { FirstView } from './client/firstView.ts';
 import { pilotPanel } from './client/quick.ts';
 import { connectTetherRoom } from './client/room.ts';
+import { connectAuthSession } from './client/authSession.ts';
 import { GhostTrack } from '../../../src/experimental/ghostTrack.ts';
 import { Career, rank } from './client/career.ts';
 import { Audio } from './client/audio.ts';
@@ -136,6 +137,8 @@ function showCredit(amount: number) {
   $('round-xp').textContent = '+' + amount + ' online XP';
 }
 let room: ReturnType<typeof connectTetherRoom> | undefined;
+let auth: ReturnType<typeof connectAuthSession> | undefined;
+let authEvents: Match['world']['events'] = [];
 function leaveRoom() {
   room?.close();
   room = undefined;
@@ -662,6 +665,11 @@ function pause(): void {
 function toMenu(): void {
   saveFlightPath();
   leaveRoom();
+  if (auth) {
+    auth.close();
+    auth = undefined;
+    $('join-auth').textContent = 'Join authoritative server';
+  }
   $('relay').hidden = true;
   input.enabled = false;
   if (document.pointerLockElement) document.exitPointerLock();
@@ -818,7 +826,78 @@ function openQuick() {
 }
 $('quick-open').onclick = openQuick;
 $('quick-find').onclick = () => join(true);
-$('join-room').onclick = () => join(false);
+  $('join-room').onclick = () => join(false);
+$('join-auth').onclick = () => {
+  if (auth) {
+    auth.close();
+    auth = undefined;
+    $('join-auth').textContent = 'Join authoritative server';
+    $('auth-status').textContent = '';
+    return;
+  }
+  const info = $('auth-status');
+  audio.start();
+  const conn = connectAuthSession({
+    url: ($('auth-server') as HTMLInputElement).value.trim(),
+    room: ($('auth-room') as HTMLInputElement).value.trim() || 'frontier-1',
+    map: match.world.map.id,
+    name: 'Pilot',
+    role: myRole(),
+    loadout: myLoadout(),
+    partyCode: ($('auth-party') as HTMLInputElement).value.trim() || undefined,
+    status(text) {
+      info.textContent = text;
+    },
+    start(opts, playerId) {
+      closePanel();
+      startMatch(0, opts);
+      me = playerId;
+      conn.bindWorld(match.world);
+      input.reset(match.world.players[me]?.yaw ?? 0);
+    },
+    roundStart(opts) {
+      document.body.classList.remove('round-end');
+      $('round-actions').classList.add('hidden');
+      startMatch(0, opts);
+      me = conn.playerId;
+      conn.bindWorld(match.world);
+      input.reset(match.world.players[me]?.yaw ?? 0);
+    },
+    lobby(msg) {
+      const box = $('round-actions');
+      let bar = document.getElementById('lobby-vote');
+      if (!bar) {
+        bar = document.createElement('div');
+        bar.id = 'lobby-vote';
+        bar.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:8px';
+        box.appendChild(bar);
+      }
+      bar.innerHTML = `<span style="width:100%;font-size:11px;letter-spacing:.1em;color:#8ad8ff;text-align:center">NEXT ROUND IN ${msg.secondsLeft}s · VOTE MAP</span>`;
+      for (const id of msg.options) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = `${MAP_META[id]?.name ?? id} (${msg.votes[id] ?? 0})`;
+        b.onclick = () => conn.voteMap(id);
+        bar.appendChild(b);
+      }
+    },
+    events(evs) {
+      authEvents.push(...evs);
+    },
+    end(reason) {
+      if (auth !== conn) return;
+      auth = undefined;
+      $('join-auth').textContent = 'Join authoritative server';
+      if (state !== 'menu') {
+        toMenu();
+        openPanel('options', $('settings-open'));
+      }
+      info.textContent = reason;
+    },
+  });
+  auth = conn;
+  $('join-auth').textContent = 'Disconnect';
+};
 function join(find: boolean) {
   if (room) {
     leaveRoom();
@@ -944,7 +1023,10 @@ loadSel.addEventListener('change', () => {
   settings[ROLES[myRole()].key === 'support' ? 'duplex' : 'marksman'] = loadSel.value === '1';
   save();
   showRole();
-  if (me >= 0 && match.world.settings.roles) match.world.players[me].nextLoadout = myLoadout();
+  if (me >= 0 && match.world.settings.roles) {
+    match.world.players[me].nextLoadout = myLoadout();
+    auth?.switchRole(match.world.players[me].nextRole, myLoadout());
+  }
 });
 /** While down: the role your next frame re-tethers as (also kept as your menu choice). */
 function pickRole(i: number): void {
@@ -953,6 +1035,7 @@ function pickRole(i: number): void {
   match.world.players[me].nextRole = i;
   settings.role = ROLES[i].key;
   match.world.players[me].nextLoadout = myLoadout();
+  auth?.switchRole(i, myLoadout());
   roleSel.value = settings.role;
   save();
   showRole();
@@ -965,6 +1048,7 @@ roleSel.addEventListener('change', () => {
   if (me >= 0 && match.world.settings.roles) {
     match.world.players[me].nextRole = myRole();
     match.world.players[me].nextLoadout = myLoadout();
+    auth?.switchRole(myRole(), myLoadout());
   }
 });
 const diff = $('set-diff') as HTMLSelectElement;
@@ -1174,6 +1258,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (state === 'playing' && match.world.over) {
     if (e.code === 'Enter') {
+      if (auth?.active) return; // stay in lobby to vote next map
       if (room?.active) toMenu();
       else startMatch(settings.team);
     } else if (e.code === 'Escape') toMenu();
@@ -1242,6 +1327,7 @@ function padFrame(dt: number): void {
     } else if (state === 'playing') {
       if (match.world.over) {
         if (pad.pressed(BTN.A) || pad.pressed(BTN.Start)) {
+          if (auth?.active) return; // stay in post-match lobby to vote
           if (room?.active) toMenu();
           else startMatch(settings.team);
         } else if (pad.pressed(BTN.B)) toMenu();
@@ -1343,7 +1429,13 @@ function frame(now: number): void {
         if (!p.alive && world.settings.roles && inp.weapon >= 0 && inp.weapon < ROLES.length) pickRole(inp.weapon);
       }
       const simT0 = overlays || roadmapCapture ? performance.now() : 0;
-      if (room?.active && inp) {
+      if (auth?.active && inp) {
+        auth.sendTick(inp, TICK);
+        auth.interpolate();
+        world.events = authEvents;
+        authEvents = [];
+        stalled = false;
+      } else if (room?.active && inp) {
         stalled = !room.step(match, inp);
         if (stalled) continue;
       } else {
@@ -1389,7 +1481,7 @@ function frame(now: number): void {
     document.body.classList.add('round-end');
     $('replay').textContent = room?.active ? 'Play solo' : 'Rematch';
     saveFlightPath();
-    if (!room?.active && onlineStart === undefined) {
+    if (!room?.active && !auth?.active && onlineStart === undefined) {
       const award = career.record(world, me);
       $('round-xp').textContent = award ? '+' + award.xp + ' XP' : '';
       if (!practice() && (world.winner === 0 || world.winner === 1)) {
@@ -1494,6 +1586,9 @@ requestAnimationFrame(frame);
 (window as unknown as { __tether: unknown }).__tether = {
   get room() {
     return room?.report();
+  },
+  get auth() {
+    return auth?.stats();
   },
   get match() {
     return match;
