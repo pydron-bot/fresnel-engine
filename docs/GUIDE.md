@@ -1643,6 +1643,16 @@ Run these steps in order before you ship or merge. CI runs all of them.
    - `--shots=DIR` (screenshots per page and backend)
 
    SwiftShader is slow; WEBGPU_MODULES.md cites about 0.1 fps. Pages that need warm-up set `waitFrames`.
+6. **The games and the editors.** The [support matrix](roadmap/support.md) lists a command for each claim: touch, sound,
+   offline play, updates, Studio, worlds, Director and Curbside's maps. They need `build:demo` too, except the Scenes
+   and Worlds editors, and draw in software. Options:
+   - `FRESNEL_GPU=1` opens a window on the machine's own Vulkan GPU instead.
+   - `CHECK_RESULTS=DIR` saves a picture of each page as the check ends (not the offline checks). CI keeps them when a
+     job fails.
+   - `ROADMAP_SHOTS=DIR` saves the pictures a check takes on the way, at full resolution. Without it the checks draw
+     at half the resolution, which is much quicker.
+
+   In your own check, `launchGpuBrowser()` from `scripts/headless-gpu.mjs` gives you all three.
 
 To put a new game under the smoke test:
 
