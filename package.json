@@ -94,6 +94,7 @@
     "test:curbside:regions": "node scripts/curbside-regions.mjs",
     "test:curbside:response": "node scripts/curbside-response.mjs",
     "test:curbside:sound": "node scripts/curbside-sound.mjs",
+    "test:curbside:music": "node scripts/curbside-music.mjs",
     "test:curbside:water": "node scripts/curbside-water.mjs",
     "test:curbside:night": "node scripts/night-circuit-smoke.mjs",
     "test:curbside:offline": "node scripts/curbside-offline.mjs",
