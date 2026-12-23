@@ -6,6 +6,7 @@ import {
   CURBSIDE_WORLDS,
   curbsideProjects,
   directorProjects,
+  keptCopies,
   readGameMap,
   tetherProjects,
   tetherUnsaved,
@@ -86,7 +87,8 @@ function refreshLocal() {
     show('curbside-projects', curbsideProjects(localStorage), 'No Curbside maps yet. Pick a world to start one.');
     show('tether-projects', tetherProjects(localStorage), 'No TETHER maps yet. Start a new arena.');
     show('director-projects', directorProjects(localStorage), '');
-    show('music-projects', localStorage.getItem(draftKey) ? [{ id: draftKey, name: 'Score draft', detail: 'Autosaved', edit: './music.html' }] : [], '');
+    const score = localStorage.getItem(draftKey) ? [{ id: draftKey, name: 'Score draft', detail: 'Autosaved', edit: './music.html' }] : [];
+    show('music-projects', [...score, ...keptCopies(localStorage, draftKey, 'Score')], '');
   } catch {
     status('This browser is blocking site storage, so projects can’t be listed or saved here. Export your work from each editor.');
   }

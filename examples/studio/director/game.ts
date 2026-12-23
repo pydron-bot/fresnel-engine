@@ -4,6 +4,7 @@ import {
   unlocked,
   recordDirectorProgress,
 } from '../../../src/experimental/directorCampaign';
+import { keepOriginal } from '../../../src/core/storage';
 import { DirectorAudio } from './sound';
 import { directorSubtitle } from '../../../src/experimental/directorSound';
 import { playTake } from './take';
@@ -53,12 +54,15 @@ export function startDirector(
   function save() {
     if (!campaign) return true;
     try {
-      const stored = readDirectorProgress(project, localStorage.getItem(key));
+      const held = localStorage.getItem(key);
+      const stored = readDirectorProgress(project, held);
       if (JSON.stringify(stored) !== JSON.stringify(progress)) {
         unsaved = true;
         return false;
       }
       const next = recordDirectorProgress(progress, run);
+      // Saved progress is never empty, so an empty reading means this version couldn't use it.
+      if (held && !stored.completed.length && !stored.checkpoint) keepOriginal(localStorage, key, held);
       localStorage.setItem(key, JSON.stringify(next));
       unsaved = false;
       progress = next;

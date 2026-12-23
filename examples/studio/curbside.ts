@@ -1,4 +1,5 @@
 import { Activities } from './activities';
+import { keepOriginal } from '../../src/core/storage';
 import type { Pt } from '../curbside-city/workshop/mapFile';
 const activities = new Activities();
 let placement: ((m: MapFile, p: Pt) => void) | undefined;
@@ -206,10 +207,14 @@ function action(next: typeof mode, label: string) {
   mode = next;
   status(label + ' · Tap the map or Escape to cancel');
 }
+/** A stored draft that can't be opened: kept under a name of its own before an edit replaces it. */
+let unread: { key: string; text: string } | undefined;
 /** The last save failed: these edits exist only in this page. */
 let unsaved = false;
 function persist() {
   try {
+    if (unread?.key === key()) keepOriginal(localStorage, unread.key, unread.text);
+    unread = undefined;
     localStorage.setItem(key(), doc.export());
     unsaved = false;
     return 'Draft saved on this device';
@@ -570,7 +575,8 @@ async function open() {
     } catch (e) {
       if (!saved) throw e;
       load(text, id);
-      status('Draft unreadable · Opened original');
+      unread = { key: key(), text: saved };
+      status('Draft unreadable (' + (e as Error).message + ') · Opened original, a copy is kept');
     }
     history.replaceState(null, '', '?map=' + id);
   } catch (e) {
