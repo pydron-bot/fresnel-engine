@@ -1,0 +1,1 @@
+cd /home/runner/work/fresnel-engine/fresnel-engine && git fetch -q --depth 1 origin wip/ci && git checkout -q FETCH_HEAD -- scripts && cp /tmp/scratch/ghjob-jobs/lake/plain.mjs /tmp/scratch/ui/run-repo.mjs && cd /tmp/scratch/ui && REGIONS=testlake timeout 540 node run-repo.mjs scripts/curbside-regions.mjs --webgl

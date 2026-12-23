@@ -1,0 +1,1 @@
+cd /home/runner/work/fresnel-engine/fresnel-engine && cd /tmp/scratch/ui && REGIONS=testlake timeout 540 node run-repo.mjs scripts/curbside-regions.mjs --webgl; a=$?; cd /home/runner/work/fresnel-engine/fresnel-engine; cd /tmp/scratch/ui && REGIONS=testlake timeout 540 node run-repo.mjs scripts/curbside-regions.mjs --webgl; echo "runs: $a $?"; exit $a
