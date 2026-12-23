@@ -194,8 +194,8 @@ export class PropInstancer implements KnockProps {
   private furnitureMat: THREE.MeshStandardNodeMaterial | null = null;
   private mergedOn = false;
   private merged: IndexBatch | null = null;
-  private mergedSpheres = new Float32Array(0);
-  private mergedRanges = new Uint32Array(0);
+  private mergedSpheres: Float32Array = new Float32Array(0);
+  private mergedRanges: Uint32Array = new Uint32Array(0);
   private mergedReach = 0;
   /** The radius {@link merged} has room for. */
   private mergedRadius = 0;

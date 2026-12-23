@@ -8,13 +8,13 @@ import * as THREE from 'three/webgpu';
 export class IndexBatch {
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
   /** World bounding spheres, x y z r an item. */
-  private spheres = new Float32Array(0);
+  private spheres: Float32Array = new Float32Array(0);
   /** Start and count in {@link source} near, then far (count 0: the near one at any distance), an item. */
-  private ranges = new Uint32Array(0);
+  private ranges: Uint32Array = new Uint32Array(0);
   private count = 0;
   private source: Uint32Array | null = null;
   /** The items drawn last, their number doubled plus one when far. */
-  private shown = new Uint32Array(0);
+  private shown: Uint32Array = new Uint32Array(0);
   private shownCount = -1;
   private readonly sphere = new THREE.Sphere();
 
