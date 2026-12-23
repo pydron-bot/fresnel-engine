@@ -576,7 +576,7 @@ async function open() {
       if (!saved) throw e;
       load(text, id);
       unread = { key: key(), text: saved };
-      status('Draft unreadable (' + (e as Error).message + ') · Opened original, a copy is kept');
+      status('Draft not opened. ' + (e as Error).message.replace(/\.?$/, '. ') + 'It is kept, and this is the original map.');
     }
     history.replaceState(null, '', '?map=' + id);
   } catch (e) {

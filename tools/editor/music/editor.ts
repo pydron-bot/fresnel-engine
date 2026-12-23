@@ -37,7 +37,7 @@ export function startMusic() {
     unread = null;
     status.textContent = saved ? 'Restored draft' : 'Starter score';
   } catch (e) {
-    status.textContent = unread ? 'Draft unreadable (' + (e as Error).message + ') · A copy is kept' : 'Draft unavailable · export a copy';
+    status.textContent = unread ? 'Draft not opened. ' + (e as Error).message.replace(/\.?$/, '. ') + 'It is kept.' : 'Draft unavailable · export a copy';
   }
   let last = JSON.stringify(track);
   const panel = new MusicPanel(
