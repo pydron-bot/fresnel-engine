@@ -42,8 +42,17 @@ export class SpatialHash2D<T extends Vec2 = Vec2> {
 
   /** Collects every indexed item within `radius` of `(x, z)` (except `exclude`) into `out` (cleared first). */
   queryInto(x: number, z: number, radius: number, out: T[], exclude?: T): T[] {
-    out.length = 0;
-    if (this.mask === 0) return out;
+    out.length = this.gather(x, z, radius, out, exclude);
+    return out;
+  }
+
+  /**
+   * `queryInto` for a loop that asks for every agent every step: writes them to the front of `out` and returns how
+   * many. What else is in `out` is left there, since emptying an array gives its memory back and filling it asks again.
+   */
+  gather(x: number, z: number, radius: number, out: T[], exclude?: T): number {
+    if (this.mask === 0) return 0;
+    let n = 0;
     const inv = 1 / this.cellSize;
     const cx = Math.floor(x * inv);
     const cz = Math.floor(z * inv);
@@ -62,11 +71,11 @@ export class SpatialHash2D<T extends Vec2 = Vec2> {
           if (it === exclude) continue;
           const ox = it.x - x;
           const oz = it.z - z;
-          if (ox * ox + oz * oz <= r2) out.push(it);
+          if (ox * ox + oz * oz <= r2) out[n++] = it;
         }
       }
     }
-    return out;
+    return n;
   }
 
   /**

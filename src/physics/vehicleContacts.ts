@@ -7,7 +7,7 @@
  * ones for a bike). Each function returns the impact speed (m/s along the contact normal) so damage and
  * sound can hook in; 0 means no hit. Hot paths reuse scratch objects instead of allocating.
  */
-import { VEHICLE_SOLIDS, type CollisionWorld } from './collision';
+import { VEHICLE_SOLIDS, type CollisionWorld, type ResolveResult } from './collision';
 import { CAR_BODY, len2, wrapAngle, type CarBody, type VehicleState } from './arcadeVehicle';
 
 const WALL_RESTITUTION = 0.25;
@@ -73,6 +73,7 @@ export interface CarContact extends Point {
 
 const scratchA: Point[] = [];
 const scratchB: Point[] = [];
+const pushed: ResolveResult = { x: 0.5, z: 0.5, hit: false, normalX: 0.5, normalZ: 0.5, penetration: 0.5, hitId: null, hitTag: null };
 const sparePoints: Point[] = [];
 
 /** A vehicle's collision shape (the standard car's unless it carries its own). */
@@ -157,7 +158,7 @@ function resolveStatic(s: VehicleState, world: CollisionWorld, contact: Point | 
     const offset = offsets[i];
     const px = s.x + fx * offset;
     const pz = s.z + fz * offset;
-    const c = world.resolveCircle(px, pz, radius, tags);
+    const c = world.resolveCircle(px, pz, radius, tags, pushed);
     if (!c.hit) continue;
     // Shift the whole car by however far this circle was pushed.
     s.x = c.x - fx * offset;
@@ -337,6 +338,7 @@ export function collideVehicles(a: VehicleState, b: VehicleState, contact?: Poin
  * bodies are already separating, so they exchange no more momentum). Returns the first pass's impact.
  */
 export function collideVehiclesFully(a: VehicleState, b: VehicleState, contact?: Point | CarContact, massA = 1, massB = 1, passes = 3): number {
+  if (!bodiesMayTouch(a, b)) return 0;
   const impact = collideVehicles(a, b, contact, massA, massB);
   for (let i = 0; i < passes; i++) {
     const x = a.x;
