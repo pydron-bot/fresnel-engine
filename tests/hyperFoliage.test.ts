@@ -1,0 +1,120 @@
+import { describe, expect, it } from 'vitest';
+import {
+  buildHyperSpeciesGeometry,
+  HYPER_SPECIES,
+  selectTreeLod,
+  type HyperLodThresholds,
+} from '../src/webgpu/foliage/hyperTrees';
+import { buildHyperTextureLibrary, dilateAlphaBleed } from '../src/webgpu/foliage/hyperTextures';
+
+describe('hyper-foliage botanical geometry & LOD', () => {
+  it('generates valid matched 3-tier mesh LODs with monotonic triangle reduction for all 4 species', () => {
+    for (const sp of HYPER_SPECIES) {
+      const g = buildHyperSpeciesGeometry(sp);
+      const [t0, t1, t2] = g.tris;
+      expect(t0, `${sp} LOD0 > LOD1`).toBeGreaterThan(t1);
+      expect(t1, `${sp} LOD1 > LOD2`).toBeGreaterThan(t2);
+      expect(t2, `${sp} LOD2 > 0`).toBeGreaterThan(0);
+      expect(g.radius).toBeGreaterThan(2);
+      expect(g.height).toBeGreaterThan(5);
+
+      for (let tier = 0; tier < 3; tier++) {
+        const geo = g.lod[tier];
+        const pos = geo.attributes.position;
+        const nrm = geo.attributes.normal;
+        const uv = geo.attributes.uv;
+        const col = geo.attributes.color;
+        const fol = geo.attributes.aFoliage;
+        expect(pos && nrm && uv && col && fol).toBeTruthy();
+        expect(pos.count).toBe(nrm.count);
+        expect(pos.count).toBe(fol.count);
+        for (let i = 0; i < pos.count; i += Math.max(1, Math.floor(pos.count / 200))) {
+          expect(Number.isFinite(pos.getX(i))).toBe(true);
+          expect(Number.isFinite(pos.getY(i))).toBe(true);
+          expect(Number.isFinite(pos.getZ(i))).toBe(true);
+          const nLen = Math.hypot(nrm.getX(i), nrm.getY(i), nrm.getZ(i));
+          expect(nLen).toBeGreaterThan(0.95);
+          expect(nLen).toBeLessThan(1.05);
+          const leafMask = fol.getX(i);
+          expect(leafMask === 0 || leafMask === 1).toBe(true);
+          expect(fol.getW(i)).toBeGreaterThanOrEqual(0.2);
+          expect(fol.getW(i)).toBeLessThanOrEqual(1.01);
+        }
+        geo.dispose();
+      }
+    }
+  });
+
+  it('selectTreeLod handles hysteresis, complementary Bayer fade pairs, force override, and impostor toggle', () => {
+    const thr: HyperLodThresholds = { t01: 0.045, t12: 0.011, t23: 0.0038 };
+
+    // Pure discrete tiers
+    expect(selectTreeLod(0.1, thr, 0, { smoothBand: 0 }).tier).toBe(0);
+    expect(selectTreeLod(0.025, thr, 1, { smoothBand: 0 }).tier).toBe(1);
+    expect(selectTreeLod(0.006, thr, 2, { smoothBand: 0 }).tier).toBe(2);
+    expect(selectTreeLod(0.001, thr, 3, { smoothBand: 0 }).tier).toBe(3);
+
+    // Hysteresis keeps tier 0 slightly below threshold and prevents flickering
+    expect(selectTreeLod(thr.t01 * 0.94, thr, 0, { smoothBand: 0 }).tier).toBe(0);
+    expect(selectTreeLod(thr.t01 * 0.94, thr, 1, { smoothBand: 0 }).tier).toBe(1);
+
+    // Smooth complementary Bayer cross-fade band pairs sum cleanly (w_hi = -w_lo)
+    const mid01 = selectTreeLod(thr.t01, thr, 0, { smoothBand: 0.14 });
+    expect(mid01.w0).toBeGreaterThan(0);
+    expect(mid01.w1).toBeLessThan(0);
+    expect(mid01.w0).toBeCloseTo(-mid01.w1, 5);
+    expect(mid01.w2).toBe(0);
+    expect(mid01.w3).toBe(0);
+
+    const mid23 = selectTreeLod(thr.t23, thr, 2, { smoothBand: 0.14, impostors: true });
+    expect(mid23.w2).toBeGreaterThan(0);
+    expect(mid23.w3).toBeLessThan(0);
+    expect(mid23.w2).toBeCloseTo(-mid23.w3, 5);
+
+    // Disabling impostors clamps far trees to LOD 2
+    expect(selectTreeLod(0.0005, thr, 2, { impostors: false, smoothBand: 0 }).tier).toBe(2);
+
+    // Forced tier overrides projected area
+    for (const force of [0, 1, 2, 3]) {
+      const res = selectTreeLod(0.0001, thr, 0, { forceLod: force });
+      expect(res.tier).toBe(force);
+    }
+  });
+
+  it('dilateAlphaBleed fills transparent neighbor RGB without modifying alpha', () => {
+    const S = 5;
+    const rgba = new Uint8Array(S * S * 4);
+    const center = (2 * S + 2) * 4;
+    rgba[center] = 80;
+    rgba[center + 1] = 160;
+    rgba[center + 2] = 40;
+    rgba[center + 3] = 255;
+
+    dilateAlphaBleed(rgba, S, 2, 16);
+    const adj = (2 * S + 3) * 4;
+    expect(rgba[adj]).toBe(80);
+    expect(rgba[adj + 1]).toBe(160);
+    expect(rgba[adj + 2]).toBe(40);
+    expect(rgba[adj + 3]).toBe(0);
+  });
+
+  it('bakes complete procedural botanical texture library with cutouts and edge-bled RGB', () => {
+    const lib = buildHyperTextureLibrary(64, 64);
+    expect(lib.allTextures.length).toBeGreaterThanOrEqual(27);
+    for (const sp of HYPER_SPECIES) {
+      const leaf = lib.foliage[sp].albedo.image.data as Uint8Array;
+      let opaque = 0;
+      let transparent = 0;
+      let bledZeroRgb = 0;
+      for (let i = 0; i < leaf.length; i += 4) {
+        if (leaf[i + 3] > 180) opaque++;
+        if (leaf[i + 3] < 10) transparent++;
+        if (leaf[i + 3] < 10 && (leaf[i] + leaf[i + 1] + leaf[i + 2]) === 0) bledZeroRgb++;
+      }
+      expect(opaque, `${sp} has opaque leaf pixels`).toBeGreaterThan(200);
+      expect(transparent, `${sp} has transparent cutout pixels`).toBeGreaterThan(200);
+      expect(bledZeroRgb, `${sp} dilated margin prevents black fringes`).toBeLessThan(transparent);
+    }
+    lib.dispose();
+  });
+});
