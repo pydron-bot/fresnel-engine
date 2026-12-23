@@ -29,6 +29,8 @@ export interface CameraTargetState {
    * (default 0). The rig eases between framings (switching vehicles never jumps).
    */
   chaseScale?: number;
+  /** Optional signed anticipation in radians. Only affects automatic chase alignment. */
+  chaseYawLead?: number;
   lookHeight?: number;
   lookAhead?: number;
   /** `firstPerson`: the eye's full world position (overrides `position` + `eyeHeight` / `cockpitForward`). */
@@ -199,7 +201,7 @@ export class GameCameraRig {
 
     // Gentle auto-align behind moving vehicle when player isn't actively orbiting
     if (this.mode === 'chase' && !this.holdFollow && Math.abs(lookX) < 1e-4 && Math.abs(target.speed) > 1.2) {
-      const behind = target.yaw + Math.PI;
+      const behind = target.yaw + Math.PI + (target.chaseYawLead ?? 0);
       let diff = behind - this.yaw;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;

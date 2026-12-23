@@ -1212,3 +1212,16 @@ body[data-device='touch'][data-hand='left'] #district-banner {
   body[data-device='touch'][data-hand='left'] #combo-chip { left: calc(var(--edge-l) + 154px); }
   body[data-device='touch'] #toast { bottom: calc(var(--edge-b) + 12px); }
 }
+
+.touch-layer[data-mode='car'][data-drive-stick='horizontal'] .stick-base {
+  height: 58px;
+  margin-top: -29px;
+  border-radius: 36px;
+  background: linear-gradient(90deg, #2ee6ff50, #0d172799 44%, #0d172799 56%, #2ee6ff50);
+}
+.touch-layer[data-mode='car'][data-drive-stick='horizontal'] .stick-base::before {
+  content: '';
+  position: absolute;
+  inset: 20% 16%;
+  border-inline: 3px solid #fff9;
+}

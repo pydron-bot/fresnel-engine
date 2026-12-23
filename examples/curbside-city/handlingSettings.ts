@@ -66,7 +66,7 @@ const secs = (v: number) => (v <= 0 ? 'instant' : `${v.toFixed(2)} s`);
 export const HANDLING_SLIDERS: readonly HandlingSlider[] = [
   { key: 'steerSpeed', label: 'Steering Speed', sub: 'How long A/D (←/→) take to turn the wheel fully. Instant is the original.', min: 0, max: 0.45, step: 0.01, format: secs },
   { key: 'centreSpeed', label: 'Return to Centre', sub: 'How long the wheel takes to straighten when you let go. Instant is the original.', min: 0, max: 0.3, step: 0.01, format: secs },
-  { key: 'steerAtSpeed', label: 'Steering at Speed', sub: 'Lock the keys give at 30 m/s; lower is calmer when fast. Drifts always get full lock. 100% is the original.', min: 0.4, max: 1, step: 0.05, format: pct },
+  { key: 'steerAtSpeed', label: 'Steering at Speed', sub: 'Key limit at 30 m/s in Classic. Other profiles apply a quarter of this reduction on top of tyre limits.', min: 0.4, max: 1, step: 0.05, format: pct },
   { key: 'grip', label: 'Tyre Grip', sub: 'Lower slides and drifts more, higher sticks. 100% is the original.', min: 0.8, max: 1.25, step: 0.05, format: pct },
   { key: 'cameraFollow', label: 'Camera Follow', sub: 'How tightly the camera follows the car’s turns. 100% is the original.', min: 0.5, max: 1.6, step: 0.05, format: pct },
   { key: 'stickCurve', label: 'Stick Response', sub: 'Gamepad steering: 1.0 is linear (the original), higher is finer round the centre.', min: 1, max: 2.5, step: 0.1, format: (v) => v.toFixed(1) },
@@ -107,4 +107,9 @@ export function handlingShaping(h: Readonly<HandlingSettings>, out: SteerShaping
 export function handlingTuning(h: Readonly<HandlingSettings>, out: HandlingTuning = { grip: 1 }): HandlingTuning {
   out.grip = h.grip;
   return out;
+}
+
+/** Modern steering already limits yaw at speed, so only apply a fraction of the keyboard reduction. */
+export function drivingShaping(h: Readonly<HandlingSettings>, mode: import('./driving').DriveMode): SteerShaping {
+  return handlingShaping(mode === 'classic' ? h : { ...h, steerAtSpeed: 1 - (1 - h.steerAtSpeed) * 0.25 });
 }

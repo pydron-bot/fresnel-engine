@@ -101,7 +101,7 @@ import {
   type MapGangJson,
 } from './citizensAndGangs';
 import { ParityModalController, type CurbsideSettings } from './parityUi';
-import { handlingShaping, handlingTuning, sanitizeHandling } from './handlingSettings';
+import { drivingShaping, handlingTuning, sanitizeHandling } from './handlingSettings';
 import { plantedDistrict } from './districtPlanting';
 import { enhanceCurbsideVisualParity } from './curbsideWorld';
 import { CurbsideCameraRig, CURBSIDE_FOLLOW_RATE } from './curbsideCamera';
@@ -130,6 +130,7 @@ import { BIG_STUNT_FLASH, BIG_STUNT_POINTS, FxOverlay, HurtVignette, WantedEdge,
 import { FirstPersonLook, chaseFraming, hoodEye, orbitHoldsFollow, stepChaseOrbit, stepLook, type EyeOffset, type LookState } from './firstPersonLook';
 import { AT_DOOR, DOOR_STILL, DRAG_STUN, DRAG_THROW, RAGE_REACH, RAGER_RUN, RUN_FOR, YANK_AFTER, RoadRageDoor, rageDragOutcome, rageGoesForDoor } from './roadRageDoor';
 import { CurbsideCarDamage, nearestPart, type DamageCar } from './carDamage';
+import { chaseRate, cornerLead, driveMode, DRIVE_MODES, RoadFeedback, stickStyle } from './driving';
 import { SportDrive, usesSportDrive, sportCars } from './sportDrive';
 import { attachSportWheels } from './sportWheels';
 import { CurbsideCarFx, applyBodyPose, type CarFxFrame } from './carFx';
@@ -972,6 +973,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     lookSensitivity: save.data.settings?.lookSensitivity,
     invertY: save.data.settings?.invertY,
     handling: sanitizeHandling(save.data.settings?.handling),
+    driving: driveMode(save.data.settings?.driving),
+    horizontalStick: save.data.settings?.horizontalStick === true,
   };
   let pacing = new PhonePacing(urlParams, settings.batterySaver);
   if (importedSettings) {
@@ -1210,11 +1213,15 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const roadmapWeather = !bayWeather && isRoadmapEnabled(window.location.search)
     ? new RoadmapWeatherController(parseRoadmapWeatherOptions(window.location.search))
     : null;
-  const sportDrive = usesSportDrive(urlParams) ? new SportDrive() : null;
-  const stepPlayerCar = sportDrive?.step ?? stepCurbsideCar;
+  const driver = new SportDrive(driveMode(settings.driving), usesSportDrive(urlParams));
+  const sportDrive = driver.sportKit ? driver : null;
+  const feedback = new RoadFeedback();
+  const roadHit = { edge: 0, s: 0, lateral: 0, dist: 0, node: -1 };
+  controls.addResetHook(() => feedback.reset());
   let sportWheels: ReturnType<typeof attachSportWheels> = null;
   function resetSportCar() {
-    sportDrive?.reset();
+    driver.reset();
+    feedback.reset();
     sportWheels?.dispose();
     sportWheels = null;
   }
@@ -3339,14 +3346,14 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     // The bodies' poses onto the cars drawn one by one (traffic takes theirs through its hooks).
     if ((car.group.visible || hoodView) && !playerTipped) {
       const base = carFx.pose(playerPhys);
-      const pose = sportDrive && !onFoot ? sportDrive.pose(base) : base;
+      const pose = !onFoot ? driver.pose(base) : base;
       applyBodyPose(car.group, pose);
       if (sportDrive?.active && !hoodView) sportWheels?.update(pose);
     }
     else car.group.scale.set(1, 1, 1);
     const lamps = carFx.lamps(playerPhys, ownCar.wrecked, !onFoot);
     // Front wheels: the stick's steer (1:1 original `-steer × 0.5`, the player's car only), brake lights from its motion.
-    car.syncLooks(dt, sky.lightDir, sky.sunColor, sky.night, onFoot ? 0 : -(sportDrive?.active ? sportDrive.steer : lastDriveSteer) * 0.5, lamps.brake, lamps.on);
+    car.syncLooks(dt, sky.lightDir, sky.sunColor, sky.night, onFoot ? 0 : -(driver.active ? driver.steer : lastDriveSteer) * 0.5, lamps.brake, lamps.on);
     for (const pol of policeUnits) {
       if (!pol.group.visible) continue;
       const slot = policeForce.slots[pol.slotIndex];
@@ -3651,8 +3658,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const playerHandling = handlingTuning(sanitizeHandling(settings.handling));
   function applyHandlingSettings(): void {
     const h = sanitizeHandling(settings.handling);
-    controls.steerShaping = handlingShaping(h, controls.steerShaping ?? undefined);
     handlingTuning(h, playerHandling);
+    driver.mode = driveMode(settings.driving);
+    controls.steerShaping = drivingShaping(h, driver.mode);
+    camRig.chaseFollowRate = chaseRate(driver.mode);
     camRig.chaseFollowStiffness = h.cameraFollow;
     curbsideCam.followRate = CURBSIDE_FOLLOW_RATE * h.cameraFollow;
   }
@@ -5265,6 +5274,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     sfxVolume: settings.sfxVol,
     screenFilter: settings.crtFilter,
   });
+  haptics.enabled = frontDoorSettingsStore.current.haptics;
   let pauseReason: PauseReason = 'paused';
   let soundCheckTimer = 0;
   let frontDoor!: FrontDoor;
@@ -5351,7 +5361,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       column: 0,
       controls: [
         {
-          kind: 'choice', id: 'steering', label: 'Steering',
+          kind: 'choice', id: 'steering', label: 'Top-down steering',
           options: [
             { value: 'directional' as SteeringMode, label: 'Point' },
             { value: 'classic' as SteeringMode, label: 'Classic' },
@@ -5367,7 +5377,40 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         {
           kind: 'toggle', id: 'haptics', label: 'Haptics',
           get: () => frontDoorSettingsStore.current.haptics,
-          set: (v) => frontDoorSettingsStore.update({ haptics: v }),
+          set: (v) => { haptics.enabled = v; frontDoorSettingsStore.update({ haptics: v }); },
+        },
+      ],
+    },
+    {
+      id: 'driving',
+      title: 'Driving',
+      column: 1,
+      controls: [
+        {
+          kind: 'choice', id: 'driving', label: 'Handling',
+          options: DRIVE_MODES,
+          get: () => driver.mode,
+          set: (v) => applyCurbsideSettingsPatch({ driving: driveMode(v) }),
+        },
+        {
+          kind: 'toggle', id: 'horizontalStick', label: 'Horizontal steering',
+          get: () => !!settings.horizontalStick,
+          set: (v) => applyCurbsideSettingsPatch({ horizontalStick: v }),
+        },
+        {
+          kind: 'action', id: 'course', label: 'Test course', buttonText: 'PRACTICE',
+          onAction: () => {
+            const url = new URL(location.href);
+            url.searchParams.set('course', 'driving');
+            url.searchParams.set('from', 'driving-settings');
+            url.searchParams.set('handling', driver.mode);
+            url.searchParams.set('horizontal', settings.horizontalStick ? '1' : '0');
+            url.searchParams.set('left', settings.leftHanded ? '1' : '0');
+            url.searchParams.set('rumble', haptics.enabled ? '1' : '0');
+            url.searchParams.set('reduced', settings.reduceMotion ? '1' : '0');
+            url.searchParams.set('volume', String(settings.sound ? settings.sfxVol : 0));
+            window.open(url, '_blank', 'noopener');
+          },
         },
       ],
     },
@@ -5927,7 +5970,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       // Original Curbside driving: keys / pad / pedals merged, the touch stick as point-to-steer (Settings → Touch
       // Steering). Point-to-steer reads the stick against the screen, so it applies in the overhead view (screen-up
       // is world −Z); the demo's chase / 1P cameras read the stick classic (left/right).
-      controls.steering = classicOverhead ? settings.touchSteering : 'classic';
+      controls.steering = classicOverhead && !settings.horizontalStick ? settings.touchSteering : 'classic';
+      if (pad.layer.dataset.steer !== controls.steering) pad.setSteering(controls.steering);
+      pad.controller.setDriveStick(stickStyle(driver.mode, !!settings.horizontalStick));
       if (escapeStart && lastSnap.moveY && !onFoot && !frontDoor.inTitle && !autoDemo) {
         wantedDirector.setHeatDirect(escapeStart, car.position.x, car.position.z);
         escapeStart = 0;
@@ -5964,7 +6009,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         playerPhys.heading = car.yaw;
         const fromX = playerPhys.x, fromZ = playerPhys.z;
         // In the air `stepVehicle` is ballistic: no engine, steering, handbrake or nitro (the original's `stepAir`).
-        playerLanded = stepPlayerCar(
+        playerLanded = driver.step(
           playerPhys,
           { throttle: driveThrottle, steer: driveSteer, handbrake: lastSnap.handbrake, boost: usingNitro },
           dt,
@@ -5974,6 +6019,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           groundUnder(playerPhys, currentCarArch),
           playerHandling,
         );
+        if (!autoDemo && driver.mode !== 'classic' && !playerPhys.airborne && haptics.enabled) {
+          const road = stingerRoads?.nearest(playerPhys.x, playerPhys.z, 24, roadHit, playerPhys.floor);
+          const paved = road && stingerRoads ? road.dist <= stingerRoads.edges[road.edge].width / 2 : false;
+          const pulse = feedback.step(dt, forwardSpeed(playerPhys), lateralSpeed(playerPhys), paved);
+          if (pulse) haptics.pulse(pulse, 24);
+        }
         // Ramps (1:1 `rideRamps`): up the slope from the front, then over the lip: a launch (or a drop at a crawl).
         playerJumped = curbsideRamps.length > 0 && rideRamps(playerPhys, curbsideRamps) === 'launch';
         // v6.6.0 (1:1 original): before the walls, street furniture flies and a lamp post snaps (a bike bounces off).
@@ -7966,6 +8017,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           active.chaseScale = fr.scale;
           active.lookHeight = fr.lookHeight;
           active.lookAhead = fr.lookAhead;
+          if (!settings.reduceMotion && !playerPhys.airborne && playerPhys.spin === 0) {
+            active.chaseYawLead = cornerLead(driver.mode, car.speed, playerPhys.yawRate, lateralSpeed(playerPhys), playerPhys.slide);
+          }
         }
       }
 
@@ -8823,6 +8877,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         },
         get grip() { return groundUnder(playerPhys, currentCarArch)?.grip ?? 1; },
       } } : {}),
+      get driving() { return { mode: driver.mode, steering: driver.steer, stick: pad.layer.dataset.driveStick }; },
       get sportDrive() { return sportDrive ? { snapshot: sportDrive.snapshot, animatedWheels: !!sportWheels, dent: sportWheels?.snapshot ?? null, vehicle: currentCarArch } : null; },
       get pacing() { return pacing.stats; },
       get mobileBudget() { return phoneWeather?.stats ?? null; },

@@ -21,6 +21,7 @@ import {
   type CarContact,
   type HandlingTuning,
   type VehicleState,
+  type VehicleSpec,
   type Tyres,
 } from '../../src/kits/vehicles/index';
 import { VEHICLE_BODIES, VEHICLE_HEALTH, VEHICLE_SPECS } from './vehicles';
@@ -81,8 +82,9 @@ export function stepCurbsideCar(
   tyres?: Tyres,
   ground?: { readonly grip: number; readonly top: number },
   handling?: Readonly<HandlingTuning>,
+  chassis: VehicleSpec = VEHICLE_SPECS[s.archetype],
 ): number {
-  const spec = tuneSpec(VEHICLE_SPECS[s.archetype], handling);
+  const spec = tuneSpec(chassis, handling);
   const n = Math.min(4, Math.max(1, Math.ceil(dt / SIM_STEP - 1e-6)));
   const h = dt / n;
   let landed = 0;
