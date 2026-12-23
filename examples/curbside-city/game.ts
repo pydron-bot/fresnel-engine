@@ -27,7 +27,7 @@ import { nightBrief } from './nightBrief';
 import { CUSTOM_MAP_KEY, readMap } from './workshop/roads';
 import { MissionCast } from './missionCast';
 import { carryClassicProgress } from './workshop/upgrade';
-import { profileStore, exportProfile, importProfile } from './workshop/profile';
+import { profileStore, exportProfile, importProfile, showcaseSaves } from './workshop/profile';
 import { CURBSIDE_STANDALONE, CURBSIDE_GAME_VERSION, CURBSIDE_VERSION, CURBSIDE_BUILD, curbsideAssetUrl } from './curbsideRelease';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { CurbsideWeapons, WEAPON_SPECS, type WeaponId } from './weapons';
@@ -645,7 +645,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const radioAudio = new CurbsideAudioController();
   const bus = new EventBus<CityEvents>();
   // Custom test drives and independent installations must not overwrite campaign saves.
-  const namespace = CURBSIDE_STANDALONE ? 'curbside:' + new URL('./', location.href).pathname + ':' : 'fresnel:curbside-city:';
+  const namespace = CURBSIDE_STANDALONE ? 'curbside:' + new URL('./', location.href).pathname + ':' : showcaseSaves;
   const savePrefix = namespace + (custom ? 'workshop:' + custom.id + ':' : '');
   const profile = (() => {
     try { return profileStore(localStorage, savePrefix); } catch { return null; }
