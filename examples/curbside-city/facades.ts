@@ -16,7 +16,6 @@ const parts = ['Arcade', 'Loggia', 'Cornice', 'Blade', 'Counter'] as const;
 /** The batches after the kit's parts: the signs, then the windows. */
 const SIGNS = parts.length;
 const WINDOWS = SIGNS + 1;
-const finishes = [0xffffff, 0xffd7af, 0xb6cde3, 0xe3aebb, 0x9be8cf].map((c) => new T.Color(c));
 const cell = 32;
 type Bay = {
   x: number;
@@ -27,7 +26,6 @@ type Bay = {
   room: number;
   sign: number;
   balcony: boolean;
-  finish: number;
   counter: boolean;
   distance: number;
 };
@@ -81,7 +79,6 @@ export function frontage(b: FrontBuilding): Bay[] {
         yaw,
         distance: 0,
         room: room ?? windowStyle(b.district, b.lot, side, i),
-        finish: (b.lot * 3 + side + Math.floor(i / 2)) % finishes.length,
         counter: !workshop && b.district !== 'industrial' && (i + b.lot + side) % 3 === 1,
         balcony: !workshop && b.height >= 7 && b.district !== 'industrial' && (b.lot + i) % 2 === 0,
         sign: business && business !== 'HOTEL' ? -1 : business === 'HOTEL' ?
@@ -194,11 +191,7 @@ export class StreetFronts {
       this.batches.push(m);
       this.scene.add(m);
     };
-    for (const m of sources) {
-      add(m.geometry, enamel, 192);
-      // The paint is there from the start, though no such part may stand near the first view: its shader reads it.
-      this.batches.at(-1)!.setColorAt(0, finishes[0]);
-    }
+    for (const m of sources) add(m.geometry, enamel, 192);
     const panel = new T.PlaneGeometry(1.06, 3.02);
     this.signs = lettering(panel, 384);
     add(panel, this.signs.material, 384);
@@ -289,10 +282,8 @@ export class StreetFronts {
         height + 0.08 + Math.sin(turn) * shrink * (idx === 3 ? 1.68 : idx === 1 ? 1.14 : 0.6),
         b.z + Math.cos(b.yaw) * out,
       );
-      m.setColorAt(m.count, finishes[b.finish]);
       m.setMatrixAt(m.count++, this.matrix);
       m.instanceMatrix.needsUpdate = true;
-      if (m.instanceColor) m.instanceColor.needsUpdate = true;
     }
     for (let i = 1; i <= 3; i++) this.batches[i].visible = this.batches[i].count > 0;
   }
@@ -344,7 +335,6 @@ export class StreetFronts {
         y,
         b.z + Math.cos(b.yaw) * out - Math.sin(b.yaw) * side * 0.114,
       );
-      if (idx < parts.length) m.setColorAt(m.count, finishes[b.finish]);
       m.setMatrixAt(m.count++, this.matrix);
     };
     for (const b of near.slice(0, small ? 64 : 192)) {
@@ -373,7 +363,6 @@ export class StreetFronts {
     for (const m of this.batches) {
       m.visible = m.count > 0;
       m.instanceMatrix.needsUpdate = true;
-      if (m.instanceColor) m.instanceColor.needsUpdate = true;
     }
   }
   dispose() {
