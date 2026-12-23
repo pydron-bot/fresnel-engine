@@ -20,6 +20,7 @@ const { abs, atan, attribute, cross, dFdx, dFdy, float, floor, fract, If, length
 
 /** Facade kinds (aBox.x). */
 const KIND = { house: 0, shop: 1, motel: 2, trailer: 3, boathouse: 4, lighthouse: 5, wood: 6, police: 7, fire: 8, hospital: 9, unit: 10, skylight: 11, front: 12, stone: 13 } as const;
+const PORT_WALLS = ['#b36349', '#dbc18d', '#678d89', '#8da6ba', '#a04d38', '#ddd2bd', '#7a8991', '#dba061', '#9fada6', '#e8e3d7', '#c9a776', '#567386'];
 const COUNTRY_WALLS: readonly string[] = ['#ece6d8', '#8e3b2e', '#5d6b4a', '#4e5d6e', '#c9a24a', '#efe9dc', '#7a5a40', '#a8584a', '#9aa38a', '#ffffff', '#b89a74', '#6f7f86'];
 /** The original's paints (`world/lowKey.ts` WALLS, ROOFS) and shop signs (SIGNS). */
 export const WALLS: readonly string[] = ['#f4c7b8', '#f7e3a1', '#b9e4d0', '#a9d2ef', '#f2b5c9', '#efe9dc', '#d9c2ef', '#f6d0a0', '#c9e8a8', '#ffffff', '#e5d3b3', '#9fd8e0'];
@@ -37,10 +38,13 @@ export const SIGNS: ReadonlyArray<{ name: string; colour: string }> = [
   { name: 'ELK LODGE', colour: '#ffb03f' }, { name: 'STUMP BAR', colour: '#ff4fd8' }, { name: 'HARDWARE', colour: '#4fa8ff' },
   { name: 'FEED & SEED', colour: '#b6ff4f' }, { name: 'TRADING POST', colour: '#ffe9a8' }, { name: 'BAKERY', colour: '#ff9ad5' },
   { name: 'CHAINSAW ART', colour: '#ff8a5c' }, { name: 'SALVAGE', colour: '#ffd23f' }, { name: 'MOTOR LODGE', colour: '#3fe0ff' },
+  ...['BRINE', 'NIGHT BAIT', 'WAVEBAND', 'NET WORKS', 'TUG CLUB', 'PAWN', 'CUSTOMS', 'HOOK & LINE',
+    'FREIGHT', 'TIDE CAFE', 'ICE', 'CRATE 9', 'RADIO', 'UNION', 'DRY GOODS'].map((name, i) =>
+    ({ name, colour: ['#ffbb52', '#78efe2', '#f77759'][i % 3] })),
 ];
 const PORCH = 1.8;
 const FLAT = new Set(['shop', 'motel', 'police', 'hospital']);
-const ROW_PX = 112;
+const rowHeight = (rows: number) => Math.min(112, Math.floor(4096 / rows));
 const ATLAS_W = 512;
 /** A pier deck's top over the water (`world/islandWater.ts` DECK_TOP), m. */
 export const DECK_TOP = 0.75;
@@ -52,14 +56,14 @@ export interface Box { x: number; y: number; z: number; rot: number; w: number; 
 export interface SignBox extends Box { row: number; neon: string }
 
 /** What the original's `createIslandBuildings` places: wall boxes, roof prisms, signs (pure: tests pin it). */
-export function planIslandBuildings(map: Pick<CityMapFile, 'lots' | 'piers'>, country: boolean): { boxes: Box[]; gables: Box[]; signs: SignBox[] } {
+export function planIslandBuildings(map: Pick<CityMapFile, 'lots' | 'piers'> & { id?: string }, country: boolean): { boxes: Box[]; gables: Box[]; signs: SignBox[] } {
   const signIndex = new Map(SIGNS.map((s, i) => [s.name, i]));
   const boxes: Box[] = [];
   const gables: Box[] = [];
   const signs: SignBox[] = [];
   for (const l of map.lots) {
     if (l.kind === 'lighthouse' || l.kind === 'fire' || l.kind === 'building' || l.style) continue;
-    const wall = (country ? COUNTRY_WALLS : WALLS)[l.wall ?? 0];
+    const wall = (country ? COUNTRY_WALLS : map.id === 'sterling' ? PORT_WALLS : WALLS)[l.wall ?? 0];
     const roof = ROOFS[l.roof ?? 0];
     const sign = l.sign ? (signIndex.get(l.sign) ?? -1) : -1;
     const c = Math.cos(l.rot), sn = Math.sin(l.rot);
@@ -553,7 +557,9 @@ function wallMaterial(country: boolean): THREE.MeshStandardNodeMaterial {
         out.assign(c);
       });
     });
-    const col = out.mul(ubCloudShade(I.world.xz));
+    // Approximate light reflected up from the street on low walls and soffits.
+    const bounce = float(1).sub(smoothstep(0.3, 4.8, I.world.y)).mul(float(1).sub(night));
+    const col = out.mul(ubCloudShade(I.world.xz)).add(vec3(0.055, 0.034, 0.016).mul(bounce));
     return vec4(country ? snowed(col, I.world) : col, 1);
   });
   mat.colorNode = facade();
@@ -631,19 +637,19 @@ function roofMaterial(country: boolean): THREE.MeshStandardNodeMaterial {
 function signAtlas(rows: number): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = ATLAS_W;
-  canvas.height = ROW_PX * rows;
+  canvas.height = rowHeight(rows) * rows;
   const ctx = canvas.getContext('2d')!;
   ctx.fillStyle = '#fff';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   SIGNS.slice(0, rows).forEach((s, i) => {
-    let size = 86;
+    let size = Math.min(86, rowHeight(rows) - 12);
     ctx.font = `900 ${size}px system-ui, -apple-system, 'Arial Black', sans-serif`;
     while (ctx.measureText(s.name).width > ATLAS_W - 36 && size > 16) {
       size -= 2;
       ctx.font = `900 ${size}px system-ui, -apple-system, 'Arial Black', sans-serif`;
     }
-    ctx.fillText(s.name, ATLAS_W / 2, i * ROW_PX + ROW_PX / 2 + 4);
+    ctx.fillText(s.name, ATLAS_W / 2, i * rowHeight(rows) + rowHeight(rows) / 2 + 4);
   });
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -667,7 +673,7 @@ function signMaterial(atlas: THREE.Texture, rows: number): THREE.MeshStandardNod
       const u = I.local.x.add(0.5);
       const v = float(0.5).sub(I.local.z);
       const aspect = I.size.x.div(I.size.z);
-      const rowAspect = ATLAS_W / ROW_PX;
+      const rowAspect = ATLAS_W / rowHeight(rows);
       const uv = vec2(u, v).toVar();
       If(aspect.lessThan(rowAspect), () => {
         uv.y.assign(v.sub(0.5).mul(rowAspect).div(aspect).add(0.5));
@@ -692,7 +698,7 @@ function signMaterial(atlas: THREE.Texture, rows: number): THREE.MeshStandardNod
 }
 
 /** The island buildings for a map: walls, roofs and signs (three draws). */
-export function createIslandBuildings(map: Pick<CityMapFile, 'lots' | 'piers'>, country: boolean): THREE.Group {
+export function createIslandBuildings(map: Pick<CityMapFile, 'lots' | 'piers'> & { id?: string }, country: boolean): THREE.Group {
   const root = new THREE.Group();
   root.name = 'island-buildings';
   const { boxes, gables, signs } = planIslandBuildings(map, country);

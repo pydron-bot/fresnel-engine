@@ -50,9 +50,9 @@ function jams(name: string, cars: number, metresPerCar: number): { stuck: number
   return { stuck: stuck / time, speed: speed / time };
 }
 
-// 0.99.14 had cars on Northridge stood over 20 s for some 40 % of the time, moving at about 1 m/s on average.
+// Before 0.99.20 cars on Northridge stood over 20 s for some 40 % of the time, moving at about 1 m/s on average.
 describe('traffic keeps moving', () => {
-  it.each([['northridge', 96, 50], ['lowkey', 96, 50], ['city', 48, 0]] as const)('%s', (name, cars, metresPerCar) => {
+  it.each([['northridge', 96, 50], ['lowkey', 96, 50], ['sterling', 96, 50], ['city', 48, 0]] as const)('%s', (name, cars, metresPerCar) => {
     const { stuck, speed } = jams(name, cars, metresPerCar);
     if (process.env.JAM_LOG) console.log('##', name, stuck.toFixed(3), speed.toFixed(2));
     expect(stuck).toBeLessThan(0.14);

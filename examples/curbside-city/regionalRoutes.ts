@@ -2,7 +2,7 @@ import type { NightRoute } from './nightCircuit';
 
 // Each leg follows one authored road edge, including its curves or bridge ramps.
 // Only junctions are gates. The game's route line handles the intervening bends.
-export const regionalRoutes: Record<'lowkey' | 'northridge' | 'testlake', NightRoute[]> = {
+export const regionalRoutes: Record<'lowkey' | 'northridge' | 'testlake' | 'sterling', NightRoute[]> = {
   lowkey: [
     {
       name: 'Palm Motel Shuttle',
@@ -120,6 +120,23 @@ export const regionalRoutes: Record<'lowkey' | 'northridge' | 'testlake', NightR
         [38, 672],
         [183.93, 721.6],
       ],
+    },
+  ],
+  sterling: [
+    {
+      name: 'Change of Watch', brief: 'Pick up the ferry crew. Cross West Span and stop at Old Ferry below 16 km/h.',
+      start: [-300, -95], gates: [[-140, -95], [-140, 95], [-300, 95]],
+      limit: 90, gold: 39, pay: 650, maxSpeed: 16,
+    },
+    {
+      name: 'Last Container', brief: 'Make the sailing. Trip the two pink cameras at 52 km/h or faster.',
+      start: [-300, -205], gates: [[-140, -205], [0, -205], [140, -205], [300, -205], [300, -95]],
+      limit: 97, gold: 46, pay: 1100, minSpeed: 52,
+    },
+    {
+      name: 'Glass Buoys', brief: 'Take both spans with 72% of the seal intact. Brake to 12 km/h at customs.',
+      start: [300, 95], gates: [[140, 95], [140, -95], [0, -95], [-140, -95], [-140, 95], [-140, 205], [0, 205]],
+      limit: 146, gold: 75, pay: 1800, seal: 0.72, maxSpeed: 12,
     },
   ],
   testlake: [

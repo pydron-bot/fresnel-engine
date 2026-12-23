@@ -24,12 +24,17 @@ import { parseChangelogHeadings } from '../examples/curbside-city/ui/versionHist
 import { CHARACTER_LABELS, CHARACTER_FIGURES } from '../examples/curbside-city/ui/characterPicker';
 
 describe('Curbside front-door UI 1:1 parity', () => {
+  it('offers Port Sterling from every other map and omits the current world', () => {
+    for (const { id } of SHIPPED_WORLDS) {
+      expect(titleWorlds(id).filter(w => w.id === 'sterling')).toHaveLength(id === 'sterling' ? 0 : 1);
+    }
+  });
   it('matches original shipped worlds and titleWorlds(here) order, sub-labels and icons', () => {
-    expect(SHIPPED_WORLDS.map((w) => ({ id: w.id, name: w.name, hidden: !!w.hidden, place: w.place }))).toEqual(
+    expect(SHIPPED_WORLDS.filter(w => w.id !== 'sterling').map((w) => ({ id: w.id, name: w.name, hidden: !!w.hidden, place: w.place }))).toEqual(
       fixture.worlds,
     );
     for (const [here, expected] of Object.entries(fixture.titleWorldsByHere)) {
-      expect(titleWorlds(here)).toEqual(expected);
+      expect(titleWorlds(here).filter(w => w.id !== 'sterling')).toEqual(expected);
     }
   });
 

@@ -2,7 +2,7 @@
 // node examples/replay/extract-regions.mjs. Never bundle full game maps here.
 import { readFileSync, writeFileSync } from 'node:fs';
 const atlas = {};
-for (const id of ['lowkey', 'northridge', 'testlake']) {
+for (const id of ['lowkey', 'northridge', 'testlake', 'sterling']) {
   const file = new URL('../public/assets/curbside/maps/' + id + '.json', import.meta.url);
   const { roads, surfaces, lots } = JSON.parse(readFileSync(file, 'utf8'));
   const nodes = new Map(roads.nodes.map((n) => [n.id, [n.x, n.z]]));
@@ -11,7 +11,7 @@ for (const id of ['lowkey', 'northridge', 'testlake']) {
   );
   const polygons = {};
   for (const { kind, poly } of surfaces) {
-    if (kind === 'land' && id !== 'lowkey') continue;
+    if (kind === 'land' && id !== 'lowkey' && id !== 'sterling') continue;
     const skip = Math.ceil(poly.length / (kind === 'land' ? 90 : 28));
     (polygons[kind] ??= []).push(
       poly

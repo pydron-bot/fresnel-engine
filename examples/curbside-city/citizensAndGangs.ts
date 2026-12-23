@@ -677,7 +677,7 @@ export interface BarkLine {
   /** Only said on these maps (everywhere when left out). */
   on?: readonly BarkMap[];
 }
-export type BarkMap = 'city' | 'lowkey' | 'northridge' | 'testlake';
+export type BarkMap = 'city' | 'lowkey' | 'northridge' | 'testlake' | 'sterling';
 
 /** Passing remarks: silent bubbles, seldom, and none twice in a while. */
 const REMARKS: ReadonlySet<BarkCue> = new Set(['hello', 'smalltalk', 'rain', 'admire', 'grudge', 'fond', 'wave', 'tut']);
@@ -740,6 +740,8 @@ export const CITY_BARK_BANK: Readonly<Record<BarkCue, readonly BarkLine[]>> = {
     { text: 'Somebody carved a bear with a chainsaw. It’s quite good, actually.', on: ['northridge'] },
     { text: 'The mine’s been shut for years. So who’s that lamp?', on: ['northridge'] },
     { text: 'My truck starts when it feels like it.', on: ['northridge'] },
+    { text: 'Third shift is still unloading that ship.', on: ['sterling'] },
+    { text: 'Ferry stopped running when they built the second bridge.', on: ['sterling'] },
     { text: 'Water’s flat as a plate this {time}.', on: ['testlake'] },
     { text: 'They close half the road to test cars. Nobody asks what for.', on: ['testlake'] },
     { text: 'Caught one this big. No, I haven’t got a photo.', on: ['testlake'] },

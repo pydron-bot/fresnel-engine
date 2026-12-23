@@ -23,7 +23,7 @@ import { curbsideAdapter } from './curbsideAdapter';
  * `buildSidewalkNetwork` / `TrafficSystem` exclude causeways from sidewalks, crossings and kerbside parking.
  * 6.14.1 re-captured the three traffic ones: cars far off come back round the player at most 4 every 0.25 s (the
  * original's population upkeep), not all in one frame, and never onto a causeway lane heading for its dead end.
- * Curbside 0.99.15 re-captured them again: cars wait for room past a junction, go round what stands in their lane, keep
+ * Curbside 0.99.20 re-captured them again: cars wait for room past a junction, go round what stands in their lane, keep
  * off doubled roads, and pull over only for a siren on their own road.
  */
 const golden = JSON.parse(

@@ -23,7 +23,8 @@ import * as TSL from 'three/tsl';
 import { evalAgxGradeCpu, packAgxGradeUniforms, type AgxGradeTuning, type AgxGradeUniforms, type QualityTier } from '../../../src/index';
 import { worldLight } from '../../../src/kits/urban/index';
 import { NO_DEPTH } from '../../../src/webgpu/core/world';
-import { ubFbm, ubHash, type N } from './ubTsl';
+import { skylineStrip } from '../coastalSky';
+import { cloudColumn, islandEnv, ubHash, type N } from './ubTsl';
 import { harbourSky } from '../afterHoursSky';
 import type { CurbsideMapId } from '../story/curbsideSpawns';
 
@@ -109,6 +110,7 @@ function gradeInverseLut(tuning: Partial<AgxGradeTuning>): THREE.Data3DTexture {
 /** `grade`: the frame's grade (its tuning and the exposure uniform), for the raw sky on the handheld tiers. */
 export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; uniforms: AgxGradeUniforms } | null = null, harbour?: THREE.Texture, region?: CurbsideMapId): IslandSky {
   const lut = grade ? gradeInverseLut(grade.tuning) : null;
+  const strip = !harbour && region && ['sterling', 'city', 'lowkey'].includes(region) ? skylineStrip(region) : null;
   const uRaw = uniform(0);
   const uClarity = uniform(1);
   const uHorizon = uniform(new THREE.Color(0xaec4dd));
@@ -168,13 +170,19 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
       c.addAssign(vec3(0.5, 0.85, 1).mul(streak).mul(mask).mul(night).mul(3));
     }
     // Clouds on a plane overhead, drifting.
-    const cp = d.xz.div(d.y.add(0.08)).mul(2.2).add(vec2(time.mul(0.012), time.mul(0.004)));
-    const puff = ubFbm(cp).toVar();
-    const cloud = smoothstep(0.55, 0.85, puff).mul(smoothstep(0, 0.18, d.y)).toVar();
+    const profile = islandEnv.cloudShape;
+    const puff = cloudColumn(TSL.cameraPosition.xz, d).toVar();
+    const density = smoothstep(profile.x, profile.x.add(0.23), puff).toVar();
+    const cloud = density.mul(smoothstep(0.025, 0.15, d.y)).toVar();
     const cloudCol = mix(vec3(0.96, 0.95, 0.94), vec3(0.18, 0.18, 0.28), night).toVar();
     cloudCol.assign(mix(cloudCol, vec3(0.55, 0.3, 0.45), low.mul(0.8)));
     cloudCol.assign(mix(cloudCol, vec3(1, 0.6, 0.3), low.mul(toward).mul(band).mul(1.2)));
-    c.assign(mix(c, cloudCol, cloud.mul(0.8)));
+    // Broad blue undersides, warm rim where the low sun catches thin edges.
+    const edge = density.mul(float(1).sub(density)).mul(4).mul(profile.z);
+    const core = density.mul(profile.y).mul(profile.w.mul(.19).add(.2));
+    cloudCol.mulAssign(vec3(1).sub(vec3(1,.85,.62).mul(core)));
+    cloudCol.addAssign(disc.mul(edge).mul(sd.mul(sd).mul(.42).add(.06)).mul(float(1).sub(night)));
+    c.assign(mix(c, cloudCol, cloud.mul(.9)));
     if (harbour) c.assign(harbourSky(d, cloud, c, harbour));
     else {
       // A storm: grey from the same noise overhead, and a dark bank standing on the horizon it comes from.
@@ -211,6 +219,19 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
       const mask = max(near, far).mul(smoothstep(0.002, 0.032, up)).mul(max(uClarity, night.mul(smoothstep(0.08, 0.35, uClarity))));
       c.assign(mix(c, uHorizon.mul(shade), mask));
     }
+    if (strip) {
+      const angle = (TSL.atan as N)(d.x, d.z).mul(1 / (2*Math.PI)).add(.5);
+      const skyline = (TSL.texture as N)(strip, vec2(angle, .5)).toVar();
+      const near = smoothstep(-.002, .002, skyline.g.mul(.23).sub(up));
+      const far = smoothstep(-.002, .002, skyline.r.mul(.23).sub(up));
+      const perspective = mix(vec3(.65,.73,.84), vec3(.31,.43,.54), near);
+      const mask = max(near, far).mul(smoothstep(.002,.024,up)).mul(uClarity);
+      c.assign(mix(c, uHorizon.mul(perspective), mask));
+      if (region === 'sterling') {
+        const beacon = float(1).sub(smoothstep(.001,.005,up.sub(skyline.g.mul(.23)).abs()));
+        c.addAssign(vec3(1,.09,.025).mul(skyline.b).mul(beacon).mul(night).mul(uClarity));
+      }
+    }
     // Below the horizon: the fog colour (the sea's far edge).
     const sky = mix(uHorizon, c, smoothstep(-0.02, 0.01, d.y)).toVar();
     if (!lut || !grade) return vec4(sky, 1);
@@ -244,6 +265,7 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
       geo.dispose();
       mat.dispose();
       lut?.dispose();
+      strip?.dispose();
     },
   };
 }

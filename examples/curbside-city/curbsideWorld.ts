@@ -31,6 +31,7 @@ import { buildIslandShore } from './islandShore';
 import { buildDistrictLandmarks } from './districtLandmarks';
 import { buildLowKeyFidelity } from './lowKeyBuilder';
 import { buildMapLakeWater } from './mapWater';
+import { buildHarbor } from './sterling';
 import { buildIslandLook } from './island/islandLook';
 import type { Relief } from './island/relief';
 import { coastDistance, sandDistance } from './island/islandField';
@@ -170,7 +171,7 @@ export function enhanceCurbsideVisualParity(
     simTime: number,
     px: number,
     pz: number,
-    env?: { sunDir: THREE.Vector3; night: number; skyZenith?: THREE.Color; rain?: number; wetness?: number; snow?: number },
+    env?: { sunDir: THREE.Vector3; night: number; skyZenith?: THREE.Color; rain?: number; wetness?: number; snow?: number; still?: boolean },
   ) => void;
   /** Phase 6: is (x, z) on the island's sea or a lake (null: a map whose ground has none of its own)? */
   waterAt: ((x: number, z: number, y?: number) => boolean) | null;
@@ -193,7 +194,7 @@ export function enhanceCurbsideVisualParity(
 
   // Keep curved yellow centerlines from `MapCityBuilder` on Low Key & Northridge (which have `edge.via` curves);
   // only replace with straight double-yellow on grid maps (City / Test Lake).
-  const hasCurvedRoads = mapId === 'lowkey' || mapId === 'northridge';
+  const hasCurvedRoads = mapId === 'lowkey' || mapId === 'northridge' || mapId === 'sterling';
   if (!hasCurvedRoads) {
     const legacyYellow = city.group.getObjectByName('city-yellow-lines');
     if (legacyYellow) legacyYellow.visible = false;
@@ -213,6 +214,8 @@ export function enhanceCurbsideVisualParity(
   disposables.push(islandLook);
   const landmarks = authoredMap && typeof window !== 'undefined' ? buildDistrictLandmarks(group, mapId, tier, collision) : null;
   if (landmarks) disposables.push(landmarks);
+  const harbor = authoredMap && mapId === 'sterling' && typeof window !== 'undefined' ? buildHarbor(group, data.lots, collision) : null;
+  if (harbor) disposables.push(harbor);
   // 6.10.1: the City's ground is the original's too (its yards, then the shore and the sea out to the fog): not the
   // builder's paved plane over the whole map and its bay ring.
   for (const name of ['city-sidewalk-base', 'city-bay-ring']) {
@@ -227,7 +230,7 @@ export function enhanceCurbsideVisualParity(
   let lowKeyFid: ReturnType<typeof buildLowKeyFidelity> | null = null;
   let mtnRelief: ReturnType<typeof buildMountainReliefMesh> = null;
 
-  if (mapId === 'lowkey' || mapId === 'northridge' || mapId === 'testlake') {
+  if (mapId === 'lowkey' || mapId === 'northridge' || mapId === 'testlake' || mapId === 'sterling') {
     const biomeTex = makeBiomeGroundTexture(mapId === 'northridge' ? 'northridge' : 'lowkey');
     biomeTex.repeat.set(1, 1); // biome-land-surface already has world-meter UVs (1 tile = 24m)
     disposables.push(biomeTex);
@@ -642,7 +645,7 @@ export function enhanceCurbsideVisualParity(
     simTime: number,
     px: number,
     pz: number,
-    env?: { sunDir: THREE.Vector3; night: number; skyZenith?: THREE.Color; rain?: number; wetness?: number; snow?: number },
+    env?: { sunDir: THREE.Vector3; night: number; skyZenith?: THREE.Color; rain?: number; wetness?: number; snow?: number; still?: boolean },
   ) => {
     if (env) {
       islandLook.update({ sunDir: env.sunDir, rain: env.rain, wetness: env.wetness, snow: env.snow, x: px, z: pz, time: simTime });
@@ -650,6 +653,7 @@ export function enhanceCurbsideVisualParity(
       lakeWater?.update(simTime, env.sunDir, env.night, env.skyZenith, env.rain ?? 0);
       lowKeyFid?.update(simTime, env.night);
       landmarks?.update(px, pz, env.night);
+      harbor?.update(env.still ? 0 : simTime, env.night, px, pz);
       if (env.snow !== undefined) mtnRelief?.setSnow(env.snow);
     }
     uAwnTime.value = simTime;
@@ -716,7 +720,7 @@ export function enhanceCurbsideVisualParity(
   const shoreAt = field ? (x: number, z: number) => coastDistance(field, x, z) : null;
 
   return {
-    ready: Promise.all([islandLook.ready, landmarks?.ready]).then(() => undefined),
+    ready: Promise.all([islandLook.ready, landmarks?.ready, harbor?.ready]).then(() => undefined),
     update,
     waterAt,
     shoreAt,

@@ -1,6 +1,6 @@
 # Curbside
 
-## [0.99.15] - 2026-12-23 — Traffic that moves, and a town that answers
+## [0.99.20] - 2026-12-23 — Traffic that moves, and a town that answers
 
 - **Fewer jams.** Northridge's queues for no reason are mostly gone, and Low Key flows better too. Cars keep out of a junction they can't clear, leave each other room to turn on narrow roads, and there are only as many as the roads can hold.
 - **Drivers go round.** A breakdown, a wreck or a crew at work no longer holds up the whole street. Only the cars a siren is coming up behind, or meeting, pull over.
@@ -8,6 +8,26 @@
 - **Tow trucks take more.** Burnt-out wrecks once the fire is out, broken-down cars, and cars left empty in the road.
 - **Police work.** Patrol cars turn up for muggings, crashes and shots. Officers run muggers down and take them away, and a chased driver can end up pulled over and arrested, or get away.
 - **Street life in its place.** Each kind of scene comes round on its own time, and Northridge has no buskers, buses or bin lorries.
+
+## [0.99.19] - 2026-12-23 — Heavy weather
+
+Working wipers, rain and cracked glass now cover all 21 enclosed player vehicles. Dirt feeds the existing paint shader and hard braking heats the rotors on the smaller cars. Painted gables and soft ground shadows anchor the waterfront. Job phones have new two-sided kiosks. Look east of the second payphone for a parked delivery van.
+
+## [0.99.18] - 2026-12-23 — Shift change
+
+Look for the morning ferry queue, café terraces, the NET WORKS renovation, sweeper brushes and unloading vans. Flags and shop cables move with the wind. Container ribbing and locks drop away at a distance while the painted shells stay in view.
+
+## [0.99.17] - 2026-12-23 — Weather over the wharves
+
+Cloud Lab weather profiles drive a shared sky and cloud-shadow field. Port Sterling gets dawn mist, a distant industrial skyline with warning lights, muted dockside paint and gravel verges. Trees respond to wind across the maps. Street-level walls pick up warm reflected light.
+
+## [0.99.16] - 2026-12-23 — Roads and weathering
+
+Look for asphalt repairs, worn edges and reflective lane studs after dark. Eleven player cars now pick up dust and mud around the wheel arches. Rain washes the bodywork and starts the wipers.
+
+## [0.99.15] - 2026-12-23 — Port Sterling
+
+Drive the twin bridges between six waterfront districts. Watch the container cranes from West Span, take two jobs from Nell, race Twin Spans or sign up for three new After Hours runs. Open Port Sterling in Studio to edit the roads and jobs.
 
 ## [0.99.14] - 2026-12-23 — Storms that pass over
 

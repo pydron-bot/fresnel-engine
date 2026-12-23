@@ -15,7 +15,7 @@
  *
  * Rendering: WebGPU-native — `GamePipeline` (WebGPURenderer + TSL post chain; three's WebGL 2 backend with
  * `?backend=webgl`) and `GameSky` (physical atmosphere, sun/moon shadows, IBL, clouds); every engine module it uses
- * draws with node materials. URL: `?map=city|lowkey|northridge|testlake`, `?tier=phone|low|medium|high|ultra`,
+ * draws with node materials. URL: `?map=city|lowkey|northridge|testlake|sterling`, `?tier=phone|low|medium|high|ultra`,
  * `?view=tilt|overhead|chase`, `?hour=`, `?rain=0|1|storm|snow` (holds a weather mode; the cycle runs otherwise), `?look=x,z`,
  * `?demo=auto`.
  */
@@ -144,7 +144,11 @@ import { setParkTiles } from './island/cityGround';
 import { applyStreetMaterials, loadStreetTiles, parkSurfaces } from './streetMaterials';
 import { StreetFronts } from './facades';
 import { finishBuildings, worldSkylight } from '../../src/kits/urban/index';
-import { loadFleet } from './coachwork';
+import { loadFleet, weatherPlayerCar } from './coachwork';
+import { groundMud } from './vehicleWeathering';
+import { phoneKiosk } from './payphone';
+import { StreetClouds } from './coastalSky';
+import { islandEnv } from './island/ubTsl';
 import { CanopyWind } from '../../src/experimental/canopyWind';
 import { boulevardPlants, upgradeCanopy } from './canopy';
 import { CurbsideFracture } from './fracture';
@@ -529,7 +533,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // Keep the title screen, route selection, camera and handling independent of the art pack.
   const useCoachwork = urlParams.get('detail') !== '0';
   const windMode = urlParams.get('breeze');
-  const canopyWind = detail && windMode !== 'off' ? new CanopyWind() : null;
+  const canopyWind = windMode !== 'off' ? new CanopyWind() : null;
   const skipFrontDoor =
     detail || !!escapeStart ||
     !!stormMode ||
@@ -548,6 +552,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const baseMap = custom?.id ?? mapParam;
   const currentMapId = (Object.hasOwn(CURBSIDE_MAPS, baseMap) ? baseMap : 'city') as CurbsideMapId;
   const currentMapMeta = CURBSIDE_MAPS[currentMapId];
+  const clouds = new StreetClouds(currentMapId);
   let cityData: CityMapFile;
   if (custom) {
     cityData = custom as unknown as CityMapFile;
@@ -1221,7 +1226,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const roadHit = { edge: 0, s: 0, lateral: 0, dist: 0, node: -1 };
   controls.addResetHook(() => feedback.reset());
   let sportWheels: ReturnType<typeof attachSportWheels> = null;
+  let surfaceFilm: ReturnType<typeof weatherPlayerCar> = null;
   function resetSportCar() {
+    surfaceFilm?.dispose();
+    surfaceFilm = null;
     driver.reset();
     feedback.reset();
     sportWheels?.dispose();
@@ -2223,21 +2231,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
   // ---- 4 Exact Ringing Payphones from city.json!
   const payphoneDefs = cityData.content?.payphones ?? [];
-  const phoneBoothMat = new THREE.MeshStandardMaterial({
-    color: 0x0ea5e9,
-    map: urbanMetalMaps.map,
-    roughnessMap: urbanMetalMaps.roughnessMap,
-    bumpMap: urbanMetalMaps.bumpMap,
-    bumpScale: 0.04,
-    emissive: 0x38e8ff,
-    emissiveIntensity: 1.6,
-    roughness: 0.85,
-    metalness: 0.45,
-  });
-  // v6.6.2: the booths and their rings as one instanced draw each (8 draws for 4 payphones).
+  // One instanced draw for the booths and one for their rings.
   {
     const n = Math.max(1, payphoneDefs.length);
-    const booths = new THREE.InstancedMesh(new THREE.BoxGeometry(1.1, 2.35, 1.1), phoneBoothMat, n);
+    const kiosk = phoneKiosk();
+    const booths = new THREE.InstancedMesh(kiosk.geometry, kiosk.material, n);
     const rings = new THREE.InstancedMesh(
       new THREE.RingGeometry(1.6, 2.2, 18).rotateX(-Math.PI * 0.5),
       new THREE.MeshBasicMaterial({ color: 0x38e8ff, side: THREE.DoubleSide, transparent: true, opacity: 0.65, forceSinglePass: true }),
@@ -2769,6 +2767,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       playerCarInst = inst;
       if (sportDrive && sportCars.has(arch)) sportWheels = attachSportWheels(inst.root, vehLib.roots.get(arch), sportDrive);
       if (nightCity) harbourFinish(inst.root, nightCity.sky);
+      if (coachwork) surfaceFilm = weatherPlayerCar(inst.root, arch);
       playerSeat = isBike(arch) ? inst.seatAnchor : null;
       car.attachCustomModel(inst.root, {
         frontWheels: inst.frontWheels,
@@ -3142,7 +3141,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     if (sportWheels && ownCar.health >= ownCar.maxHealth) sportWheels.repair();
     if (playerCarInst) {
       wearColour.setHex(currentCarHex);
-      playerCarInst.wear.set(ownWear, bodyworkDamage(ownCar), wearSeed(wearColour.r, wearColour.b, ownWear), ownCar.wrecked ? 1 : 0);
+      const grime = surfaceFilm?.state;
+      const wear = grime ? Math.min(1, ownWear + (1-ownWear)*(.21*grime.dirt+.32*grime.mud)) : ownWear;
+      playerCarInst.wear.set(wear, bodyworkDamage(ownCar), wearSeed(wearColour.r, wearColour.b, ownWear), ownCar.wrecked ? 1 : 0);
     }
     for (const pol of policeUnits) {
       if (!pol.inst || !pol.group.visible) continue;
@@ -3352,6 +3353,16 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     f.eye = camera.position;
     f.ownView = hoodView ? playerPhys : null;
     carFx.update(f);
+    const lamps = carFx.lamps(playerPhys, ownCar.wrecked, !onFoot);
+    if (surfaceFilm) {
+      const { x, z } = playerPhys;
+      surfaceFilm.update({
+        dt, rain: f.rain, wetness: f.wetness, speed: car.speed,
+        offroad: groundMud(surfaceUnder?.(x, z), (visualParity.sandAt?.(x, z) ?? -1) > 0 && !leftoverGraph.onRoad(x, z)),
+        reduceMotion: !!settings.reduceMotion, steer: Math.abs(lastDriveSteer) > .08,
+        suspension: !!sportDrive?.active, braking:lamps.brake, damage:bodyworkDamage(ownCar),
+      }, car.group.visible && !hoodView && !ownCar.wrecked);
+    }
 
     // The bodies' poses onto the cars drawn one by one (traffic takes theirs through its hooks).
     if ((car.group.visible || hoodView) && !playerTipped) {
@@ -3361,7 +3372,6 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       if (sportDrive?.active && !hoodView) sportWheels?.update(pose);
     }
     else car.group.scale.set(1, 1, 1);
-    const lamps = carFx.lamps(playerPhys, ownCar.wrecked, !onFoot);
     // Front wheels: the stick's steer (1:1 original `-steer × 0.5`, the player's car only), brake lights from its motion.
     car.syncLooks(dt, sky.lightDir, sky.sunColor, sky.night, onFoot ? 0 : -(driver.active ? driver.steer : lastDriveSteer) * 0.5, lamps.brake, lamps.on);
     for (const pol of policeUnits) {
@@ -5690,7 +5700,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       parityModal.open('maps');
     },
     onObserve: {
-      sub: currentMapId === 'lowkey' ? 'Watch the island' : currentMapId === 'northridge' ? 'Watch the valley' : 'Watch the city',
+      sub: currentMapId === 'sterling' ? 'Watch the port' : currentMapId === 'lowkey' ? 'Watch the island' : currentMapId === 'northridge' ? 'Watch the valley' : 'Watch the city',
       activate: () => {
         document.body.dataset.scene = 'play';
         setFrontDoorPaused(false);
@@ -6806,6 +6816,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         sunDir: sky.sunDir,
         night: sky.night,
         skyZenith: sky.skyZenith,
+        still: !!settings.reduceMotion,
         rain: weather.rainIntensity,
         wetness: weather.wetness,
         snow: weather.snowCover,
@@ -8465,7 +8476,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       const windX = localStorm?.sample.windX ?? (windMode === 'gust' && canopyWind
         ? 8 + 5 * Math.sin(simTime * 0.68) : isOverheadNow ? 3.5 : 2.2) + (storm?.here.windX ?? 0);
       const windZ = (localStorm?.sample.windZ ?? (isOverheadNow ? 2 : 0.8)) + (storm?.here.windZ ?? 0);
-      canopyWind?.update(simTime, windX, windZ);
+      const still = settings.reduceMotion || windMode === 'off';
+      canopyWind?.update(simTime, still ? 0 : windX, still ? 0 : windZ);
+      clouds.update(still ? 0 : stormDt, sky.hour, Math.max(weather.rainIntensity, storm?.here.cloud ?? 0), windX, windZ);
+      islandEnv.cloudShape.value.copy(clouds.shape);
+      islandEnv.cloudPlane.value.copy(clouds.plane);
       const dropDt = localStorm ? stormDt : dt;
       if (isOverheadNow) weather.update(dropDt, camera.position, windX, windZ, { ground: carFxView, night: sky.night, heightPx: pipeline.renderer.domElement.height, fovDeg: camera.fov });
       else weather.update(dropDt, camera.position, windX, windZ, { night: sky.night });
@@ -8685,6 +8700,14 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           fog.color.multiplyScalar(1 - 0.22 * Math.max(rain, cloud * 0.8));
           stormSky.cloud = cloud;
           stormSky.flash = settings.reduceMotion ? 0 : storm.flash;
+        }
+        if (currentMapId === 'sterling') {
+          // Cold air over the channel warms up where the sun drops behind the freight yards.
+          const amber = Math.max(0, 1 - Math.abs(sky.hour - 18.3) / 1.5);
+          fog.color.r *= .72 + .38 * amber;
+          fog.color.g *= 1.04;
+          fog.color.b *= 1.16 - .27 * amber;
+          fog.near *= .87 - .32 * sky.mist;
         }
         islandSky.update(camera, fog, ks.lightDir, pipeline.tier, stormSky);
         nightCity?.update(camera, pipeline.tier, isOverheadNow);
@@ -8972,7 +8995,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       curbsideWeather.drive(weather);
       weatherBtn.textContent = bayWeather.mode[0].toUpperCase() + bayWeather.mode.slice(1);
     } else {
-      const contractHour = { city: 19.9, lowkey: 18.4, northridge: 21.25, testlake: 20.6 };
+      const contractHour = { city: 19.9, lowkey: 18.4, northridge: 21.25, testlake: 20.6, sterling: 18.55 };
       const hourParam = urlParams.get('hour') ?? (nightRun ? contractHour[currentMapId] : stormMode ? '15' : detail ? '16.5' : null);
       if (hourParam !== null && Number.isFinite(Number(hourParam))) {
         clock.set(Number(hourParam));
@@ -9010,6 +9033,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         },
         get grip() { return groundUnder(playerPhys, currentCarArch)?.grip ?? 1; },
       } } : {}),
+      get weathering() { return surfaceFilm?.state; },
       get driving() { return { mode: driver.mode, steering: driver.steer, stick: pad.layer.dataset.driveStick }; },
       get sportDrive() { return sportDrive ? { snapshot: sportDrive.snapshot, animatedWheels: !!sportWheels, dent: sportWheels?.snapshot ?? null, vehicle: currentCarArch } : null; },
       get pacing() { return pacing.stats; },

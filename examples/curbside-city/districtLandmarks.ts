@@ -9,6 +9,7 @@ import { CURBSIDE_VERSION, curbsideAssetUrl } from './curbsideRelease';
 
 const kits = {
   city: { model: 'City', plant: 'Heath', halfSpan: 8.74 },
+  sterling: { model: 'City', plant: 'Rushes', halfSpan: 8.74 },
   testlake: { model: 'Lake', plant: 'Rushes', halfSpan: 12.74 },
   lowkey: { model: 'Key', plant: 'Yucca', halfSpan: 12.74 },
   northridge: { model: 'Ridge', plant: 'Heath', halfSpan: 8.74 },
@@ -33,6 +34,7 @@ export const districtSites: Record<CurbsideMapId, Site[]> = {
     { x: -192, z: 221, heading: 0, label: 'MAPLE FLATS', accent: '#b5e99c', base: '#0f433a' },
     { x: 192, z: 226, heading: 0, label: 'RUSTWATER DOCKS', accent: '#ff8c49', base: '#2c3347' },
   ],
+  sterling: [{ x: -202, z: -95, heading: Math.PI / 2, label: 'PORT STERLING', accent: '#ffbb52', base: '#113849' }],
   testlake: [{ x: -24, z: 0, heading: Math.PI / 2, label: 'TEST LAKE', accent: '#6ce0be', base: '#194247' }],
   lowkey: [{ x: -6.44, z: -10.95, heading: 1.428, label: 'LOW KEY', accent: '#ff819f', base: '#0d4a5b' }],
   northridge: [{ x: -20, z: 60, heading: Math.PI / 2, label: 'NORTHRIDGE', accent: '#ffc767', base: '#452b27' }],
