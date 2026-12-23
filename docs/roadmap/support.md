@@ -14,7 +14,7 @@ No row here is verified on hardware. Software-rendered runs in CI say whether a 
 | Midrange Android phone, Chrome | 30 fps on `phone`, held for 15 minutes | Not measured |
 | Integrated-graphics laptop | 60 fps on `medium` | Not measured |
 | Gaming laptop | 60 fps on `high` | Not measured |
-| Any phone, layout and touch | Nothing hidden or overlapping, two thumbs | By hand: `npm run test:curbside:detail`, `npm run test:tour`. Known failure: a second thumb's tap on Curbside's camera button is missed in the first. |
+| Any phone, layout and touch | Nothing hidden or overlapping, two thumbs | By hand: `npm run test:curbside:phone`, `npm run test:tether:phone` (second-thumb taps, turning, safe areas; real multi-touch in Chromium), `npm run test:curbside:detail`, `npm run test:tour` |
 
 ### Measure a device
 
@@ -31,10 +31,11 @@ The file holds the browser, GPU, screen size, page address, quality tier, timing
 | Every page of the showcase starts, takes input and logs no error, on WebGPU and on WebGL 2 | Checked: `npm run test:smoke` | Software rendering at 640×360, about six seconds a page |
 | There is a picture on the 3D canvas, not only a HUD | Checked: `npm run test:smoke`, and the check itself by `npm run test:scene` | Finds a flat canvas. A wrong picture passes until RC52. |
 | Curbside on `phone` draws at most 165 calls and 310k triangles, and compiles nothing in play | Checked: `scripts/bench.mjs`, seven scenes on both renderers | |
-| Curbside comes back after losing the renderer | Checked: [unit tests](../../tests/curbsideGpuRecovery.test.ts) of the decision | TETHER and the other pages only show the error. RC50. |
+| Curbside and TETHER come back after losing the renderer | By hand: `npm run test:curbside:phone`, `npm run test:tether:phone`. The decision has unit tests, [the engine's](../../tests/rendererRecovery.test.ts) and [Curbside's](../../tests/curbsideGpuRecovery.test.ts). | Curbside reloads into the same place, TETHER goes on without a reload. A second loss within 2.5 minutes asks the player instead. A page that loses the GPU while hidden waits until it is shown. The other pages only show the error. Never seen by a check on a phone. |
 | An offline edition starts a downloaded release on its next launch, unless another window is still open | Checked: `npm run test:offline:update` | Two tiny releases around the real worker, in Chromium. Not on an iPhone. |
 | Curbside and TETHER play offline and update | By hand: `npm run test:curbside:offline`, `npm run test:tether:offline`, `npm run test:curbside:upgrade` | Planned for CI |
 | Sound starts on touch, and stops for pause and mute | By hand: `npm run test:curbside:sound` | Never heard on a phone by a check |
+| Sound stops in the background and comes back after it or a phone call | By hand: `npm run test:curbside:phone`, `npm run test:tether:phone` (background). The interruption itself is only in [unit tests](../../tests/audioInterruption.test.ts). | A real call on an iPhone has not been tried |
 
 Baseline for RC47, `phone` tier, software rendering: the busiest scene peaked at 140 draw calls and 301k triangles on WebGL 2, 137 and 278k on WebGPU. `high` idles at 214 calls and 1,377k triangles and has no budget.
 

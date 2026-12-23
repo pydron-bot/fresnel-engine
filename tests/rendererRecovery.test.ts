@@ -66,8 +66,9 @@ describe('renderer recovery', () => {
     await tick();
     clock.now += 10;
     recovery.lost('two');
-    expect(recovery.active).toBe(true);
+    expect([recovery.active, recovery.gaveUp]).toEqual([true, true]);
     expect(recovery.retry()).toBe('recovering');
+    expect(recovery.gaveUp).toBe(false);
     expect(calls.at(-1)).toBe('restore');
     await tick();
     expect(recovery.active).toBe(false);

@@ -93,12 +93,18 @@ export type RecoveryOutcome = 'recovering' | 'waiting' | 'gave-up' | 'already';
 
 export class RendererRecovery {
   private busy = false;
+  private stopped = false;
 
   constructor(private readonly o: RendererRecoveryOptions) {}
 
   /** From the loss until the renderer is back (or, after giving up, until {@link retry}). */
   get active(): boolean {
     return this.busy;
+  }
+
+  /** Waiting for the player to choose. */
+  get gaveUp(): boolean {
+    return this.stopped;
   }
 
   /** The GPU is gone. Safe to call again for the same loss; never throws. */
@@ -109,7 +115,7 @@ export class RendererRecovery {
     const now = this.now();
     const last = readTime(this.o.stores, this.o.key);
     if (last !== null && now - last >= 0 && now - last < (this.o.window ?? RECOVERY_WINDOW)) {
-      this.o.giveUp(why);
+      this.quit(why);
       return 'gave-up';
     }
     return this.start(now);
@@ -118,7 +124,13 @@ export class RendererRecovery {
   /** The player asked to try again after it gave up. */
   retry(): RecoveryOutcome {
     this.busy = true;
+    this.stopped = false;
     return this.start(this.now());
+  }
+
+  private quit(why: string): void {
+    this.stopped = true;
+    this.o.giveUp(why);
   }
 
   private now(): number {
@@ -151,7 +163,7 @@ export class RendererRecovery {
         this.busy = false;
       } catch (e) {
         console.error(e);
-        this.o.giveUp(String((e as Error)?.message ?? e));
+        this.quit(String((e as Error)?.message ?? e));
       }
     })();
   }
@@ -212,7 +224,7 @@ export function showRendererLost(doc: Document, card: RendererLostCard): void {
   el.setAttribute('aria-label', card.title);
   el.style.cssText =
     'position:fixed;inset:0;z-index:1002;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;' +
-    'background:rgba(8,12,18,.88);color:#e8eef2;font:600 15px/1.45 system-ui,-apple-system,sans-serif;text-align:center;pointer-events:auto;' +
+    'background:rgba(8,12,18,.97);color:#e8eef2;font:600 15px/1.45 system-ui,-apple-system,sans-serif;text-align:center;pointer-events:auto;' +
     'padding:max(20px,env(safe-area-inset-top)) max(24px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(24px,env(safe-area-inset-left))';
   const title = doc.createElement('b');
   title.textContent = card.title;

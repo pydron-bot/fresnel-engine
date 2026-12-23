@@ -549,7 +549,7 @@ let menuChanged = 0;
 const statusLine = $('view-status');
 /** Says why the screen is empty, while it is. The menu covers it, and a pause screen says enough by itself. */
 function viewStatus(): void {
-  const text = state === 'menu' ? '' : recovery.active ? 'Restoring the picture…' : renderer.busy ? 'Preparing the arena…' : '';
+  const text = state === 'menu' || recovery.gaveUp ? '' : recovery.active ? 'Restoring the picture…' : renderer.busy ? 'Preparing the arena…' : '';
   if (statusLine.hidden === !text) return;
   statusLine.hidden = !text;
   statusLine.lastElementChild!.textContent = text;
@@ -593,7 +593,6 @@ const recovery = new RendererRecovery({
   },
   giveUp(why) {
     viewStatus();
-    statusLine.hidden = true;
     showRendererLost(document, {
       title: 'The picture stopped',
       text: room?.active
