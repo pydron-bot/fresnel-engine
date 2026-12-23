@@ -3761,6 +3761,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   });
   if (urlParams.get('observe') === '1') {
     observeMode = true;
+    // The camera has yet to be placed: start behind the car, looking a little down (dead level, the island's ground
+    // was seen drawn over the street).
+    camera.position.set(car.position.x, 8, car.position.z + 14);
+    camera.rotation.set(-0.22, 0, 0);
+    camera.updateMatrixWorld();
     observeSandbox.enter(camera);
   }
   /** The first-person view sits on the player's vehicle (its hood / bars): the vehicle itself is hidden from it. */
