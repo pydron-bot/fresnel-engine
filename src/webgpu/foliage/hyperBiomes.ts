@@ -577,13 +577,13 @@ export function buildBiomeSpeciesGeometry(species: BiomeTreeSpecies, variant: 0 
           parts.push(tagBiome(st, 0, H, () => 0.65)); st.dispose();
         }
       }
-      const tiers = lodIdx === 0 ? (isVar ? 9 : 8) : lodIdx === 1 ? 6 : 4;
+      const tiers = lodIdx === 0 ? (isVar ? 9 : 8) : lodIdx === 1 ? 6 : 5;
       const startY = isVar ? 8.2 : 6.8;
       for (let ti = 0; ti < tiers; ti++) {
         const frac = ti / Math.max(1, tiers - 1);
         const y = startY + frac * (H - startY - 1.0) + (rng() - 0.5) * 0.45;
         const maxR = Math.pow(1 - frac * 0.72, 0.8) * (isVar ? 3.1 : 3.8) + 0.9;
-        const per = lodIdx === 0 ? Math.max(3, Math.round(5 - frac * 1.8)) : lodIdx === 1 ? 3 : 2;
+        const per = lodIdx === 0 ? Math.max(3, Math.round(5 - frac * 1.8)) : lodIdx === 1 ? 3 : 3;
         for (let k = 0; k < per; k++) {
           const yaw = ti * 1.65 + (k / per) * Math.PI * 2 + (rng() - 0.5) * 0.55;
           const len = maxR * (0.72 + rng() * 0.48);
@@ -594,21 +594,32 @@ export function buildBiomeSpeciesGeometry(species: BiomeTreeSpecies, variant: 0 
             const b = buildTube([new THREE.Vector3(0, y, 0), bMid, bEnd], [0.10 * (1 - frac * 0.4), 0.055, 0.02], 3);
             parts.push(tagBiome(b, 0, H, () => 0.58 + frac * 0.30)); b.dispose();
           }
-          const pads = lodIdx === 0 ? 3 : 2;
+          // Anchor LOD2 pads directly to the trunk so pine crowns NEVER float from top-down or aerial views!
+          const pads = lodIdx === 0 ? 3 : lodIdx === 1 ? 2 : 1;
           for (let p = 0; p < pads; p++) {
-            const wScale = lodIdx === 0 ? 0.80 : 1.05;
-            const g = buildFrond(len * wScale, len * (lodIdx === 0 ? 0.84 : 1.02), 0.18, -0.14, lodIdx === 0 ? 2 : 1);
-            g.rotateZ((p - 1) * 0.26); g.rotateX(-0.08 + (rng() - 0.5) * 0.25); g.rotateY(yaw + (p - 1) * 0.35 + Math.PI * 0.5);
-            const pt = p === 0 ? bEnd : bMid.clone().lerp(bEnd, 0.65);
-            g.translate(pt.x, pt.y + (p === 1 ? 0.18 : 0.0), pt.z);
+            const wScale = lodIdx === 0 ? 0.80 : lodIdx === 1 ? 1.08 : 1.15;
+            const lScale = lodIdx === 0 ? 0.84 : lodIdx === 1 ? 1.06 : 1.32;
+            const g = buildFrond(len * wScale, len * lScale, 0.18, -0.14, lodIdx === 0 ? 2 : 1);
+            if (lodIdx === 2) {
+              g.rotateX(-0.08 + frac * 0.12);
+              g.rotateY(yaw + Math.PI * 0.5);
+              g.translate(0, y + 0.08, 0);
+            } else {
+              g.rotateZ((p - 1) * 0.26); g.rotateX(-0.08 + (rng() - 0.5) * 0.25); g.rotateY(yaw + (p - 1) * 0.35 + Math.PI * 0.5);
+              const pt = p === 0 ? bEnd : bMid.clone().lerp(bEnd, 0.55);
+              g.translate(pt.x, pt.y + (p === 1 ? 0.18 : 0.0), pt.z);
+            }
             parts.push(tagBiome(g, 1, H, (x, _py, z) => 0.42 + clamp01(Math.hypot(x, z) / maxR) * 0.36 + frac * 0.26, LEAF_QUADS.pine));
             g.dispose();
           }
         }
       }
-      const cap = buildFrond(1.9, 2.2, 0.14, 0.15, 1);
-      cap.rotateX(-Math.PI * 0.42); cap.translate(0, H - 1.3, 0);
-      parts.push(tagBiome(cap, 1, H, () => 0.96, LEAF_QUADS.pine)); cap.dispose();
+      // Crossed top-down rosette caps close the crown center from straight overhead (85°)!
+      for (let c = 0; c < (lodIdx === 2 ? 2 : 3); c++) {
+        const cap = buildFrond(2.2, 2.5, 0.12, 0.10, 1);
+        cap.rotateX(-0.18); cap.rotateY((c / (lodIdx === 2 ? 2 : 3)) * Math.PI * 2); cap.translate(0, H - 1.15, 0);
+        parts.push(tagBiome(cap, 1, H, () => 0.94, LEAF_QUADS.pine)); cap.dispose();
+      }
     } else if (species === 'snag') {
       const H = isVar ? 10.6 : 12.2;
       const tPts = isVar
@@ -649,11 +660,11 @@ export function buildBiomeSpeciesGeometry(species: BiomeTreeSpecies, variant: 0 
         g.rotateX(0.45); g.rotateY((s / skirtN) * Math.PI * 2 + 0.3); g.translate(top.x, top.y - 0.18, top.z);
         parts.push(tagBiome(g, 2, H, () => 0.56, UNDER_QUADS.palmSkirt)); g.dispose();
       }
-      const fCount = lodIdx === 0 ? 14 : lodIdx === 1 ? 10 : 6;
+      const fCount = lodIdx === 0 ? 14 : lodIdx === 1 ? 10 : 8;
       const segL = lodIdx === 0 ? 4 : lodIdx === 1 ? 3 : 2;
       for (let f = 0; f < fCount; f++) {
         const ring = f < 5 ? 0 : 1, yaw = f * 2.39996 + ring * 0.4;
-        const g = buildFrond(ring === 0 ? 1.35 : 1.55, ring === 0 ? 3.5 : 4.4, ring === 0 ? 1.15 : 2.55, 0.26, segL);
+        const g = buildFrond(ring === 0 ? 1.45 : 1.65, ring === 0 ? 3.6 : 4.5, ring === 0 ? 1.15 : 2.55, 0.26, segL);
         g.rotateX(ring === 0 ? -0.45 : -0.10); g.rotateY(yaw); g.translate(top.x, top.y + (ring === 0 ? 0.18 : 0.0), top.z);
         parts.push(tagBiome(g, 1, H, (_x, py) => 0.62 + clamp01((py - top.y + 1.4) / 2.8) * 0.38, LEAF_QUADS.palm));
         g.dispose();
@@ -671,14 +682,15 @@ export function buildBiomeSpeciesGeometry(species: BiomeTreeSpecies, variant: 0 
       const top = tPts[tPts.length - 1];
       const skirtN = lodIdx === 2 ? 0 : 4;
       for (let s = 0; s < skirtN; s++) {
-        const gs = buildFrond(1.0, 2.1, 2.0, 0.22, 2);
-        gs.rotateX(0.50); gs.rotateY((s / skirtN) * Math.PI * 2 + 0.4); gs.translate(top.x, top.y - 0.18, top.z);
-        parts.push(tagBiome(gs, 2, H, () => 0.56, UNDER_QUADS.palmSkirt)); gs.dispose();
+        // Slimmer thatch skirt keeps far fan-palm impostor silhouettes airy instead of dark mushroom caps!
+        const gs = buildFrond(0.64, 1.48, 1.9, 0.18, 2);
+        gs.rotateX(0.52); gs.rotateY((s / skirtN) * Math.PI * 2 + 0.4); gs.translate(top.x, top.y - 0.18, top.z);
+        parts.push(tagBiome(gs, 2, H, () => 0.72, UNDER_QUADS.palmSkirt)); gs.dispose();
       }
-      const fCount = lodIdx === 0 ? 14 : lodIdx === 1 ? 10 : 6;
+      const fCount = lodIdx === 0 ? 14 : lodIdx === 1 ? 10 : 8;
       for (let f = 0; f < fCount; f++) {
         const ring = f < 5 ? 0 : 1, yaw = f * 2.39996 + 0.2;
-        const g = buildFrond(2.55, 2.95, ring === 0 ? 0.35 : 1.45, 0.22, lodIdx === 0 ? 2 : 1);
+        const g = buildFrond(2.70, 3.10, ring === 0 ? 0.35 : 1.45, 0.22, lodIdx === 0 ? 2 : 1);
         g.rotateX(ring === 0 ? -0.58 : 0.12); g.rotateY(yaw); g.translate(top.x, top.y + (ring === 0 ? 0.04 : -0.18), top.z);
         parts.push(tagBiome(g, 1, H, (_x, py) => 0.58 + clamp01((py - top.y + 1.2) / 2.6) * 0.42, LEAF_QUADS.fanPalm));
         g.dispose();
@@ -739,8 +751,8 @@ function buildBiomeImpostor(
       const u0 = uv(), fm = aFol.x;
       const isLeaf = fm.greaterThan(0.5).and(fm.lessThan(1.5)), isUnder = fm.greaterThan(1.5);
       const lS = texture(lTex, u0).level(float(0)), uS = texture(uTex, u0).level(float(0)), bS = texture(bTex, u0).level(float(0));
-      Discard(isLeaf.and(lS.a.lessThan(0.40)).or(isUnder.and(uS.a.lessThan(0.40))));
-      if (mode === 'alb') return vec4(clamp(vCol.mul(select(isUnder, uS.rgb, select(isLeaf, lS.rgb, bS.rgb.mul(1.22)))), 0.0, 1.0), 1);
+      Discard(isLeaf.and(lS.a.lessThan(0.42)).or(isUnder.and(uS.a.lessThan(0.48))));
+      if (mode === 'alb') return vec4(clamp(vCol.mul(select(isUnder, uS.rgb.mul(1.18), select(isLeaf, lS.rgb, bS.rgb.mul(1.22)))), 0.0, 1.0), 1);
       const nrm = normalize(normalLocal), l1 = max(abs(nrm.x).add(abs(nrm.y)).add(abs(nrm.z)), 1e-4);
       return vec4(nrm.x.div(l1).mul(0.5).add(0.5), nrm.z.div(l1).mul(0.5).add(0.5), aFol.w, select(isLeaf.or(isUnder), float(1), float(0)));
     })();
@@ -770,7 +782,7 @@ function buildBiomeImpostor(
       }
       rt.scissorTest = false; rt.viewport.set(0, 0, atlasSize, atlasSize); rt.scissor.set(0, 0, atlasSize, atlasSize);
     };
-    try { run(albRT, scA, 0x2f4324); run(ndRT, scN, 0x808080); }
+    try { run(albRT, scA, 0x586e44); run(ndRT, scN, 0x808080); }
     finally { renderer.setRenderTarget(prevT); renderer.setScissorTest(prevS); renderer.setClearColor(prevClear, prevA); renderer.autoClear = prevAuto; }
   };
 
@@ -819,7 +831,7 @@ function buildBiomeImpostor(
     const col = sTri(albN, vQUv).toVar(), nd = sTri(ndN, vQUv).toVar();
     const thr = select(shared.uCrossFade.lessThan(0.5), ignDither(screenCoordinate.xy), bayer4(screenCoordinate.xy));
     const fa = abs(vFade);
-    Discard(col.a.lessThan(0.40).or(select(vFade.greaterThanEqual(0), fa.lessThanEqual(thr), fa.greaterThan(thr))));
+    Discard(col.a.lessThan(0.46).or(select(vFade.greaterThanEqual(0), fa.lessThanEqual(thr), fa.greaterThan(thr))));
     const ox = nd.x.mul(2).sub(1), oz = nd.y.mul(2).sub(1), oy = max(float(0.05), float(1).sub(abs(ox)).sub(abs(oz)));
     const ln = normalize(vec3(ox, oy, oz)).toVar(), cR = cos(vRot), sR = sin(vRot);
     const wn = normalize(vec3(ln.x.mul(cR).add(ln.z.mul(sR)), ln.y, ln.z.mul(cR).sub(ln.x.mul(sR))));
@@ -1047,7 +1059,7 @@ export function buildBiomeSystem(
     group.add(v1Mesh);
 
     const imp = (renderer && sg.species !== 'snag' && list.length > 0)
-      ? buildBiomeImpostor(sg, tex, bark, wind, cap, 48, shared)
+      ? buildBiomeImpostor(sg, tex, bark, wind, cap, 64, shared)
       : null;
     if (imp) group.add(imp.mesh);
     return { sg, list, tiers, v1: { mesh: v1Mesh, metaAttr: v1Attr, metaArr: v1Arr }, imp };

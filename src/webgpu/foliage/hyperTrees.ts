@@ -567,9 +567,13 @@ export function buildHyperSpeciesGeometry(species: HyperSpecies, variant: 0 | 1 
         const tip = bPts[bPts.length - 1];
         placeCrownLobe(parts, tip.clone().add(new THREE.Vector3(0, 0.45, 0)), 2.55, 2.05, lodIdx === 0 ? 10 : lodIdx === 1 ? 5 : 3, lodIdx, 'oak', H, crownCenterY, crownRad, rng, 0.04);
       }
-      // Lush central upper crown dome + shaded core pocket
-      placeCrownLobe(parts, new THREE.Vector3(0, 7.6, 0), 2.8, 2.2, lodIdx === 0 ? 9 : lodIdx === 1 ? 5 : 3, lodIdx, 'oak', H, crownCenterY, crownRad, rng, -0.10);
-      placeCrownLobe(parts, new THREE.Vector3(0, 9.2, 0), 2.7, 2.1, lodIdx === 0 ? 10 : lodIdx === 1 ? 5 : 3, lodIdx, 'oak', H, crownCenterY, crownRad, rng, 0.10);
+      // Lush central upper crown dome + horizontal top-down canopy cap
+      placeCrownLobe(parts, new THREE.Vector3(0, 7.6, 0), 2.8, 2.2, lodIdx === 0 ? 9 : lodIdx === 1 ? 5 : 4, lodIdx, 'oak', H, crownCenterY, crownRad, rng, -0.10);
+      placeCrownLobe(parts, new THREE.Vector3(0, 9.2, 0), 2.9, 2.1, lodIdx === 0 ? 10 : lodIdx === 1 ? 5 : 4, lodIdx, 'oak', H, crownCenterY, crownRad, rng, 0.10);
+      const gCapOak = buildCuppedCard(4.4, 4.4, 0.36, 0.24, 1, true);
+      gCapOak.rotateX(0.08); gCapOak.translate(0, crownCenterY + 2.5, 0);
+      parts.push(tagBotanicalPart(gCapOak, 1, H, crownCenterY, crownRad, 3, { lobeCenter: new THREE.Vector3(0, crownCenterY + 2.0, 0), lobeRad: 2.8, lobeAoBias: 0.10, normalBlend: 0.85, vary: 0.14, species: 'oak' }));
+      gCapOak.dispose();
 
       const merged = mergeGeometries(parts, false)!;
       parts.forEach((p) => p.dispose());
@@ -621,6 +625,10 @@ export function buildHyperSpeciesGeometry(species: HyperSpecies, variant: 0 | 1 
         }
         placeCrownLobe(parts, trunkPts[trunkPts.length - 1].clone().add(new THREE.Vector3(0, 0.5, 0)), 1.45, 1.85, lodIdx === 0 ? 7 : 4, lodIdx, 'birch', H, crownCenterY, crownRad, rng, 0.10);
       }
+      const gCapBirch = buildCuppedCard(2.6, 2.6, 0.26, 0.16, 1, true);
+      gCapBirch.rotateX(0.06); gCapBirch.translate(0, crownCenterY + 2.4, 0);
+      parts.push(tagBotanicalPart(gCapBirch, 1, H, crownCenterY, crownRad, 3, { lobeCenter: new THREE.Vector3(0, crownCenterY + 1.8, 0), lobeRad: 2.2, lobeAoBias: 0.10, normalBlend: 0.85, vary: 0.14, species: 'birch' }));
+      gCapBirch.dispose();
 
       const merged = mergeGeometries(parts, false)!;
       parts.forEach((p) => p.dispose());
@@ -697,7 +705,11 @@ export function buildHyperSpeciesGeometry(species: HyperSpecies, variant: 0 | 1 
           }
         }
       }
-      placeCrownLobe(parts, new THREE.Vector3(0, H - 1.0, 0), 0.95, 1.85, lodIdx === 0 ? 5 : 3, lodIdx, 'spruce', H, crownCenterY, crownRad, rng, 0.12);
+      placeCrownLobe(parts, new THREE.Vector3(0, H - 1.0, 0), 1.05, 1.85, lodIdx === 0 ? 5 : 3, lodIdx, 'spruce', H, crownCenterY, crownRad, rng, 0.12);
+      const gCapSpruce = buildCuppedCard(2.3, 2.3, 0.24, 0.18, 1, true);
+      gCapSpruce.rotateX(0.05); gCapSpruce.translate(0, H - 3.0, 0);
+      parts.push(tagBotanicalPart(gCapSpruce, 1, H, crownCenterY, crownRad, 3, { lobeCenter: new THREE.Vector3(0, H - 3.2, 0), lobeRad: 1.8, lobeAoBias: 0.08, normalBlend: 0.85, vary: 0.12, species: 'spruce' }));
+      gCapSpruce.dispose();
 
       const merged = mergeGeometries(parts, false)!;
       parts.forEach((p) => p.dispose());
@@ -744,9 +756,13 @@ export function buildHyperSpeciesGeometry(species: HyperSpecies, variant: 0 | 1 
         const tip = fPts[fPts.length - 1];
         placeCrownLobe(parts, tip.clone().add(new THREE.Vector3(0, 0.35, 0)), 2.55, 1.75, lodIdx === 0 ? 10 : lodIdx === 1 ? 5 : 3, lodIdx, 'maple', H, crownCenterY, crownRad, rng, 0.06);
       }
-      // Lush central cap bridging all forks
-      placeCrownLobe(parts, new THREE.Vector3(0, 6.2, 0), 2.8, 1.9, lodIdx === 0 ? 8 : lodIdx === 1 ? 4 : 3, lodIdx, 'maple', H, crownCenterY, crownRad, rng, -0.10);
-      placeCrownLobe(parts, new THREE.Vector3(0, 7.7, 0), 2.6, 1.8, lodIdx === 0 ? 9 : lodIdx === 1 ? 5 : 3, lodIdx, 'maple', H, crownCenterY, crownRad, rng, 0.10);
+      // Lush central cap bridging all forks + horizontal top-down crown cap
+      placeCrownLobe(parts, new THREE.Vector3(0, 6.2, 0), 2.8, 1.9, lodIdx === 0 ? 8 : lodIdx === 1 ? 4 : 4, lodIdx, 'maple', H, crownCenterY, crownRad, rng, -0.10);
+      placeCrownLobe(parts, new THREE.Vector3(0, 7.7, 0), 2.8, 1.8, lodIdx === 0 ? 9 : lodIdx === 1 ? 5 : 4, lodIdx, 'maple', H, crownCenterY, crownRad, rng, 0.10);
+      const gCapMaple = buildCuppedCard(4.0, 4.0, 0.32, 0.22, 1, true);
+      gCapMaple.rotateX(0.07); gCapMaple.translate(0, crownCenterY + 2.0, 0);
+      parts.push(tagBotanicalPart(gCapMaple, 1, H, crownCenterY, crownRad, 3, { lobeCenter: new THREE.Vector3(0, crownCenterY + 1.4, 0), lobeRad: 2.6, lobeAoBias: 0.10, normalBlend: 0.85, vary: 0.14, species: 'maple' }));
+      gCapMaple.dispose();
 
       const merged = mergeGeometries(parts, false)!;
       parts.forEach((p) => p.dispose());

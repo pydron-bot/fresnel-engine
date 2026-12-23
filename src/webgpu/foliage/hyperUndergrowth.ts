@@ -124,15 +124,15 @@ function addBlade(
     const out = lean * t * t;
     const py = h * t * (1 - lean * 0.28 * t * t);
     // Slight smooth vertical normal bias keeps entire meadow silky under grazing sunlight!
-    const ny = 0.90 + 0.08 * t;
-    const nx = fx * (0.28 + 0.14 * t);
-    const nz = fz * (0.28 + 0.14 * t);
+    const ny = 0.94 + 0.05 * t;
+    const nx = fx * (0.20 + 0.12 * t);
+    const nz = fz * (0.20 + 0.12 * t);
     const inv = 1 / Math.hypot(nx, ny, nz);
 
-    // Rich botanical root -> mid -> tip gradient matched to ground turf so grass never reads black in shadow!
-    const r = i === 0 ? 0.56 : i === 1 ? 0.88 : 1.12 * tipBoost;
-    const g = i === 0 ? 0.62 : i === 1 ? 0.96 : 1.16 * tipBoost;
-    const b = i === 0 ? 0.40 : i === 1 ? 0.68 : 0.86 * tipBoost;
+    // Bright natural base prevents dark speckles when viewed from high aerial/top-down cameras!
+    const r = i === 0 ? 0.78 : i === 1 ? 0.98 : 1.12 * tipBoost;
+    const g = i === 0 ? 0.84 : i === 1 ? 1.02 : 1.14 * tipBoost;
+    const b = i === 0 ? 0.62 : i === 1 ? 0.82 : 0.92 * tipBoost;
 
     if (i < 2) {
       for (const s of [-1, 1]) {
@@ -156,7 +156,8 @@ export function buildGrassClumpGeometry(blades = 7, height = 0.30, width = 0.044
   const pos: number[] = [], nrm: number[] = [], col: number[] = [], uvs: number[] = [], idx: number[] = [];
   for (let i = 0; i < blades; i++) {
     const a = (i / blades) * Math.PI * 2 + hash2(i, 19) * 0.65;
-    const d = spread * (0.22 + hash2(i, 31) * 0.78);
+    // Place inner core blades near center so clumps fill out instead of reading as hollow rings from top-down!
+    const d = i < 2 ? spread * (0.04 + hash2(i, 31) * 0.22) : spread * (0.26 + hash2(i, 31) * 0.74);
     const bx = Math.cos(a) * d;
     const bz = Math.sin(a) * d;
     const h = height * (0.64 + hash2(i, 43) * 0.62);
@@ -258,7 +259,7 @@ export function buildShrubGeometry(): THREE.BufferGeometry {
     const g = buildCard(1.22, 1.12, 0.16, 0.14 * (i % 2 === 0 ? 1 : -1), true);
     g.applyQuaternion(q);
     g.translate(Math.cos(yaw) * 0.24, 0.52 + (t - 0.4) * 0.36, Math.sin(yaw) * 0.24);
-    parts.push(paintVolume(g, center, 0.92, 0.84, 'shrub', 0.26));
+    parts.push(paintVolume(g, center, 0.92, 0.84, 'shrub', 0.48));
     g.dispose();
   }
   const merged = mergeGeometries(parts, false)!;
@@ -475,14 +476,21 @@ export function buildHyperUndergrowth(
           const dx = wv.x.mul(bend).add(flutter.mul(tt).mul(uWindOn));
           const dz = wv.y.mul(bend).add(flutter.mul(-0.55).mul(tt).mul(uWindOn));
           const droop = length(vec2(dx, dz)).mul(-0.32);
+          // Collapse all 3 axes by fade so distant grass becomes zero-area (never flat dark ribbons on hills!)
           const scaledY = p.y.mul(fade).add(droop.mul(fade));
-          return vec3(p.x.add(dx), scaledY, p.z.add(dz));
+          return vec3(p.x.mul(fade).add(dx.mul(fade)), scaledY, p.z.mul(fade).add(dz.mul(fade)));
         })(),
       },
     });
     fx(mat).add({
       id: isTall ? 'hyper-tall-grass-shade' : 'hyper-grass-shade',
       slots: {
+        // Explicit un-flipped world-up normal bypasses DoubleSide's negateOnBackSide() so grass blades NEVER turn black!
+        normal: () => Fn(() => {
+          const jx = sin(positionWorld.x.mul(2.3)).mul(0.08);
+          const jz = sin(positionWorld.z.mul(2.1)).mul(0.08);
+          return normalize(cameraViewMatrix.mul(vec4(normalize(vec3(jx, float(1.0), jz)), 0.0)).xyz);
+        })(),
         color: (prev) => Fn(() => {
           const tt = clamp(positionGeometry.y.div(hMax), 0.0, 1.0);
           // Smooth macro patchiness breaks up uniform carpet into natural lush & dry meadow drifts
@@ -493,7 +501,7 @@ export function buildHyperUndergrowth(
           const meadow = mix(uGrassCol.rgb, uDryCol.rgb, patchT.mul(isTall ? 0.72 : 0.48));
           // Golden plume tint at tips of tall wild grass
           const tipMix = isTall ? mix(meadow, vec3(0.76, 0.64, 0.34), smoothstep(0.62, 1.0, tt).mul(0.72)) : meadow;
-          const base = prev.rgb.mul(tipMix);
+          const base = prev.rgb.mul(tipMix).mul(1.22);
           const wetDark = mix(float(1.0), float(0.68), uWetness);
           const snowMix = smoothstep(0.30, 0.85, uSnow).mul(smoothstep(0.35, 1.0, tt)).mul(0.82);
           return vec4(mix(base.mul(wetDark), vec3(0.86, 0.90, 0.96), snowMix), 1.0);
@@ -572,16 +580,16 @@ export function buildHyperUndergrowth(
             // Preserve crisp bright flower petals multiplied by instance palette color!
             rgb = s.rgb.mul(prev.rgb).mul(1.06).toVar();
           } else if (opts.colorMode === 'fern') {
-            const t = mix(uShrubCol.rgb, vec3(0.72, 0.56, 0.24), uAutumn.mul(0.55));
-            rgb = prev.rgb.mul(s.rgb).mul(t).mul(1.12).toVar();
+            const t = mix(uShrubCol.rgb.mul(2.0), vec3(0.95, 0.78, 0.42), uAutumn.mul(0.55));
+            rgb = prev.rgb.mul(s.rgb).mul(mix(vec3(1.0), t, 0.50)).mul(1.22).toVar();
           } else if (opts.colorMode === 'clover') {
-            const t = mix(uGrassCol.rgb, vec3(0.74, 0.66, 0.34), uAutumn.mul(0.35));
-            rgb = prev.rgb.mul(s.rgb).mul(t).mul(1.16).toVar();
+            const t = mix(uGrassCol.rgb.mul(2.0), vec3(0.94, 0.86, 0.52), uAutumn.mul(0.35));
+            rgb = prev.rgb.mul(s.rgb).mul(mix(vec3(1.0), t, 0.50)).mul(1.24).toVar();
           } else {
             const t = opts.colorMode === 'hedge'
-              ? mix(vec3(0.84, 0.96, 0.78), vec3(0.92, 0.86, 0.68), uAutumn.mul(0.45))
-              : uShrubCol.rgb;
-            rgb = prev.rgb.mul(s.rgb).mul(t).mul(opts.colorMode === 'hedge' ? 1.10 : 1.18).toVar();
+              ? mix(vec3(0.86, 0.96, 0.80), vec3(0.94, 0.88, 0.72), uAutumn.mul(0.45))
+              : mix(vec3(1.0), uShrubCol.rgb.mul(2.1), 0.52);
+            rgb = prev.rgb.mul(s.rgb).mul(t).mul(opts.colorMode === 'hedge' ? 1.16 : 1.32).toVar();
           }
           const wetDark = mix(float(1.0), float(0.68), uWetness);
           const snowAmt = smoothstep(0.32, 0.76, normalWorldGeometry.y).mul(uSnow).mul(0.82);

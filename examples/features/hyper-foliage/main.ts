@@ -12,7 +12,7 @@ import * as THREE from 'three/webgpu';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import {
   abs, cameraViewMatrix, clamp, cross, dot, float, Fn, max, mix, normalWorldGeometry, normalize,
-  positionLocal, positionWorld, pow, select, sin, smoothstep, texture, uniform, vec3, vec4,
+  positionLocal, positionWorld, pow, select, sin, smoothstep, texture, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
 import { backendFromUrl, bindViewportResize, gpu, tierFromUrlOrDevice } from '../../../src/index';
 import { createLab } from '../shell';
@@ -44,6 +44,8 @@ renderer.toneMappingExposure = 1.02;
 renderer.shadowMap.enabled = true;
 document.body.appendChild(renderer.domElement);
 
+const tropicalShoreZ = (x: number) => 10.0 + Math.sin(x * 0.032) * 3.5 + Math.cos(x * 0.015 + 0.8) * 2.5;
+
 // ---- Scene-tailored rolling terrain
 function heightAt(x: number, z: number): number {
   const r = Math.hypot(x, z);
@@ -53,10 +55,12 @@ function heightAt(x: number, z: number): number {
     return lawn * pathFlat + THREE.MathUtils.smoothstep(r, 48, 120) * 5.0;
   }
   if (SCENE_MODE === 'tropical') {
-    // Gentle coastal dune rising inland behind a sandy beach cove
-    const dune = THREE.MathUtils.smoothstep(z, 18, -32) * 3.6;
-    const swell = Math.sin(x * 0.065) * Math.cos(z * 0.06) * 0.55;
-    return Math.max(-0.2, dune + swell);
+    // Smooth curving beach shoreline sloping cleanly into the ocean cove (zero puddles or plane corners!)
+    const dInland = tropicalShoreZ(x) - z;
+    const beachSlope = Math.min(dInland * 0.06, 0.35);
+    const dune = THREE.MathUtils.smoothstep(dInland, -2, 34) * 3.6;
+    const swell = Math.sin(x * 0.065) * Math.cos(z * 0.06) * 0.42 * THREE.MathUtils.smoothstep(dInland, 2, 16);
+    return Math.max(-0.95, beachSlope + dune + swell);
   }
   if (SCENE_MODE === 'mountain') {
     // Dramatic RDR2 foothills rising into a misty mountain ridge behind the valley!
@@ -163,10 +167,15 @@ const floorNrm = texture(texLib.floor.normal);
 const floorRgh = texture(texLib.floor.roughness);
 const groundMat = new THREE.MeshStandardNodeMaterial({ roughness: 0.94, metalness: 0 });
 groundMat.colorNode = Fn(() => {
-  const uvW = positionWorld.xz.mul(0.28);
+  // Dual rotated non-harmonic UV scales eliminate repeating ground grid stripes from high aerial/top-down views!
+  const uvW = positionWorld.xz.mul(0.29);
+  const uvRot = vec2(
+    positionWorld.x.mul(0.061).sub(positionWorld.z.mul(0.047)),
+    positionWorld.x.mul(0.047).add(positionWorld.z.mul(0.061)),
+  );
   const c1 = floorAlb.sample(uvW).rgb;
-  const c2 = floorAlb.sample(positionWorld.xz.mul(0.048)).rgb;
-  const litter = mix(c1, c2, 0.36).mul(1.08);
+  const c2 = floorAlb.sample(uvRot).rgb;
+  const litter = mix(c1, c2, 0.48).mul(1.08);
 
   const patch = clamp(
     sin(positionWorld.x.mul(0.12)).mul(sin(positionWorld.z.mul(0.10)))
@@ -184,7 +193,8 @@ groundMat.colorNode = Fn(() => {
     chosen = mix(mix(turf, dirt, patch.mul(0.45)), granite, smoothstep(0.12, 0.36, slope));
   } else if (SCENE_MODE === 'tropical') {
     const sand = vec3(0.76, 0.68, 0.50).mul(mix(float(0.90), float(1.08), c1.r));
-    chosen = mix(sand, turf, smoothstep(14.0, -8.0, positionWorld.z));
+    const wetSand = mix(sand.mul(0.62), sand, smoothstep(0.06, 0.48, positionWorld.y));
+    chosen = mix(wetSand, turf, smoothstep(0.85, 2.2, positionWorld.y));
   } else if (SCENE_MODE === 'park') {
     const distPath = abs(positionWorld.x.sub(sin(positionWorld.z.mul(0.055)).mul(3.5)));
     const gravel = vec3(0.50, 0.47, 0.41).mul(mix(float(0.85), float(1.14), c1.r));
@@ -210,14 +220,12 @@ const ground = new THREE.Mesh(groundGeo, groundMat);
 ground.receiveShadow = true;
 scene.add(ground);
 
-// Optional calm tropical ocean strip
+// Calm tropical ocean cove with matte Fresnel-free water (extends well past curving beach contour!)
 if (SCENE_MODE === 'tropical') {
-  const sea = new THREE.Mesh(
-    new THREE.PlaneGeometry(540, 220),
-    new THREE.MeshStandardNodeMaterial({ color: 0x1e5c6b, roughness: 0.14, metalness: 0.1 }),
-  );
+  const seaMat = new THREE.MeshLambertNodeMaterial({ color: 0x1d5f72 });
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(540, 320), seaMat);
   sea.rotation.x = -Math.PI * 0.5;
-  sea.position.set(0, 0.18, 118);
+  sea.position.set(0, 0.05, 152);
   sea.receiveShadow = true;
   scene.add(sea);
 }
@@ -248,9 +256,11 @@ const scatterGrass = (target: number, radius: number, zOff = -4, zMax = 999) => 
     const r = Math.pow(rng(), 0.72) * radius;
     const x = Math.cos(a) * r, z = Math.sin(a) * r + zOff;
     if (z > zMax || isOnParkPath(x, z, 2.35)) continue;
+    const h = heightAt(x, z);
+    if (SCENE_MODE === 'tropical' && h < 0.25) continue;
     const p = Math.sin(x * 0.16) * Math.cos(z * 0.14);
     if (p < -0.58 && rng() < 0.75) continue;
-    under.grass.push({ x, y: heightAt(x, z), z, scale: 0.76 + rng() * 0.62, scaleY: 0.62 + (p * 0.5 + 0.5) * 0.62 + rng() * 0.25, rotY: rng() * Math.PI * 2, seed: rng() });
+    under.grass.push({ x, y: h, z, scale: 0.76 + rng() * 0.62, scaleY: 0.62 + (p * 0.5 + 0.5) * 0.62 + rng() * 0.25, rotY: rng() * Math.PI * 2, seed: rng() });
   }
 };
 
@@ -325,11 +335,13 @@ if (SCENE_MODE === 'mountain') {
   }
   for (let i = 0; i < (phone ? 24 : 46); i++) {
     const x = (rng() - 0.5) * 34, z = -22 + rng() * 26;
-    biome.tropical.push({ x, y: heightAt(x, z), z, scale: 0.78 + rng() * 0.58, rotY: rng() * Math.PI * 2 });
+    const y = heightAt(x, z); if (y < 0.3) continue;
+    biome.tropical.push({ x, y, z, scale: 0.78 + rng() * 0.58, rotY: rng() * Math.PI * 2 });
   }
   for (let i = 0; i < (phone ? 18 : 34); i++) {
     const x = (rng() - 0.5) * 36, z = -16 + rng() * 28;
-    biome.agave.push({ x, y: heightAt(x, z), z, scale: 0.75 + rng() * 0.55, rotY: rng() * Math.PI * 2 });
+    const y = heightAt(x, z); if (y < 0.28) continue;
+    biome.agave.push({ x, y, z, scale: 0.75 + rng() * 0.55, rotY: rng() * Math.PI * 2 });
   }
   for (let i = 0; i < 20; i++) {
     const x = (rng() - 0.5) * 38, z = -22 + rng() * 34;
@@ -337,9 +349,10 @@ if (SCENE_MODE === 'mountain') {
   }
   for (let i = 0; i < 24; i++) {
     const x = (rng() - 0.5) * 34, z = -20 + rng() * 24;
-    under.shrubs.push({ x, y: heightAt(x, z), z, scale: 0.8 + rng() * 0.55, rotY: rng() * Math.PI * 2, seed: rng() });
+    const y = heightAt(x, z); if (y < 0.35) continue;
+    under.shrubs.push({ x, y, z, scale: 0.8 + rng() * 0.55, rotY: rng() * Math.PI * 2, seed: rng() });
   }
-  scatterGrass(phone ? 680 : 1500, 34, -12, 8);
+  scatterGrass(phone ? 680 : 1500, 34, -12, 16);
 } else if (SCENE_MODE === 'park') {
   for (let z = -34; z <= 32; z += 4.2) {
     const px = pathCenterX(z);
@@ -471,7 +484,7 @@ let sssStrength = 0.75;
 let sunElevDeg = SCENE_MODE === 'tropical' ? 28 : 26;
 let sunAzimDeg = 216;
 let showGrass = true, showShrubs = true, showDetails = true;
-let camMode: 'hero' | 'ground' | 'canopy' | 'bark' | 'lodramp' | 'overview' | 'orbit' = 'hero';
+let camMode: 'hero' | 'ground' | 'canopy' | 'bark' | 'lodramp' | 'overview' | 'topdown' | 'orbit' = 'hero';
 
 const sunDir = new THREE.Vector3();
 const sunColor = new THREE.Color();
@@ -588,6 +601,7 @@ const lab = createLab('hyper-foliage', [
       { value: 'bark', label: 'Bark & roots close-up' },
       { value: 'lodramp', label: 'LOD distance ramp' },
       { value: 'overview', label: 'High overview' },
+      { value: 'topdown', label: 'Top-down map (82° aerial)' },
       { value: 'orbit', label: 'Free interactive orbit' },
     ],
     onChange: (v) => {
@@ -668,6 +682,11 @@ function placeCamera(dt: number): void {
   } else if (camMode === 'overview') {
     const a = camT * 0.06, r = SCENE_MODE === 'park' ? 54 : 84;
     camera.position.set(Math.sin(a) * r, SCENE_MODE === 'park' ? 28 : 42, Math.cos(a) * r); look.set(0, 4, -8);
+  } else if (camMode === 'topdown') {
+    // True near-nadir aerial view (~82°) for inspecting top-down canopy caps, palms & ground tiling!
+    const h = SCENE_MODE === 'park' ? 56 : SCENE_MODE === 'arboretum' ? 48 : SCENE_MODE === 'tropical' ? 50 : 62;
+    camera.position.set(0, h, 8.5);
+    look.set(0, 0, -4.5);
   }
   camera.lookAt(look);
   camera.updateMatrixWorld();
