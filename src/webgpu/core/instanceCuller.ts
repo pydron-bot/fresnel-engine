@@ -242,6 +242,7 @@ class CullBatch {
   private readonly lodThresholds: number[] = [];
   private readonly cullPx: number;
   private readonly hysteresis: number;
+  private readonly minSaved: number;
   private readonly prevLod: Int8Array | null;
   private readonly ownedGeos: THREE.BufferGeometry[] = [];
   private readonly ownedMats: THREE.Material[] = [];
@@ -270,6 +271,7 @@ class CullBatch {
 
     this.cullPx = Math.max(0, lod?.cullPx ?? 0);
     this.hysteresis = Math.max(1, lod?.hysteresis ?? 1.12);
+    this.minSaved = Math.max(0, lod?.minSavedTriangles ?? 0);
 
     if (lod && this.ok) {
       if (lod.levels && lod.levels.length > 0) {
@@ -465,6 +467,19 @@ class CullBatch {
         if (lvl > 0) {
           swapped++;
           savedTris += Math.max(0, origTris - slot.trianglesPer);
+        }
+      }
+      // A level that saves too little for its draw goes with the finer one.
+      if (this.minSaved > 0) {
+        for (let l = this.slots.length - 1; l > 0; l--) {
+          const from = this.slots[l], to = this.slots[l - 1];
+          if (from.n === 0) continue;
+          const saved = from.n * (to.trianglesPer - from.trianglesPer);
+          if (saved >= this.minSaved) continue;
+          for (let j = 0; j < from.n; j++) to.idx[to.n++] = from.idx[j];
+          from.n = 0;
+          savedTris -= Math.max(0, saved);
+          if (l === 1) swapped = this.slots.reduce((sum, slot, k) => (k > 0 ? sum + slot.n : sum), 0);
         }
       }
       this.n = totalDrawn;

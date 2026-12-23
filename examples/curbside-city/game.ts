@@ -138,6 +138,8 @@ import { attachSportWheels } from './sportWheels';
 import { CurbsideCarFx, applyBodyPose, type CarFxFrame } from './carFx';
 import { CurbsideFx, type CurbsideFxSink } from './curbsideFx';
 import { CurbsideFlourishes, type PedShadowInput } from './curbsideFlourishes';
+import { LOD_WORTH_A_DRAW, VIEW_CULLED, viewFrustum } from './viewCull';
+import { onePart, onePartMaterial } from './onePart';
 import { ObserveSandbox } from './observeSandbox';
 import { trafficYieldFactor } from './lifeReactions';
 import { PhonePacing } from './phonePacing';
@@ -881,7 +883,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       cull.watch(city.props.group, (m) => {
         const tris = m.geometry.index ? m.geometry.index.count / 3 : (m.geometry.attributes.position?.count ?? 0) / 3;
         return tris >= 80
-          ? { pad: 0.6, lod: { autoLevels: [{ maxPx: 22, ratio: 0.35 }], cullPx: 3.0, hysteresis: 1.15 } }
+          ? { pad: 0.6, lod: { autoLevels: [{ maxPx: 22, ratio: 0.35 }], cullPx: 3.0, hysteresis: 1.15, minSavedTriangles: LOD_WORTH_A_DRAW } }
           : { pad: 0.6, lod: { cullPx: 3.0, hysteresis: 1.15 } };
       });
     }
@@ -893,11 +895,14 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       return {
         pad: 0.35,
         lod: isPhoneTier
-          ? { autoLevels: [{ maxPx: 28, ratio: 0.28 }], cullPx: 3.0, hysteresis: 1.15 }
+          ? { autoLevels: [{ maxPx: 28, ratio: 0.28 }], cullPx: 3.0, hysteresis: 1.15, minSavedTriangles: LOD_WORTH_A_DRAW }
           : { autoLevels: [{ maxPx: 36, ratio: 0.32 }, { maxPx: 14, proxy: true, distantMaterial: true }], cullPx: 2.5, hysteresis: 1.15 },
       };
     };
     cull.watch(scene, vehicleBatch, { depth: 1 });
+    // The small batches round the player: shopfronts, litter, blown-up cars' parts, contact shadows, animals. Drawn
+    // whole they cost their draw and every triangle with the camera turned away.
+    cull.watch(scene, (m) => VIEW_CULLED.test(m.name) && { pad: 0.3 }, { depth: 2 });
     if (urlParams.has('noviewcull')) cull.enabled = false;
     if (urlParams.has('nolod')) cull.lodEnabled = false;
   }
@@ -1434,6 +1439,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     distractedPhoneCap,
   );
   distractedPhoneMesh.frustumCulled = false;
+  distractedPhoneMesh.name = 'driver-phones';
   distractedPhoneMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   scene.add(distractedPhoneMesh);
   const phoneDummy = new THREE.Object3D();
@@ -3123,29 +3129,25 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     timer.span('asset: pickups', new GLTFLoader().loadAsync(`${curbsideAssetBase}pickups.glb?v=${CURBSIDE_VERSION}`).then((gltf) => {
       const byName = new Map<string, THREE.Object3D>();
       for (const c of gltf.scene.children) byName.set(c.name, c);
+      // One mesh a crate, one material for them all (crate PBR detail over the parts' own colours).
+      const crateMaterial = onePartMaterial('pickups', {
+        map: urbanMetalMaps.map, roughnessMap: urbanMetalMaps.roughnessMap, bumpMap: urbanMetalMaps.bumpMap, bumpScale: 0.035,
+        metalness: 0, side: THREE.DoubleSide,
+      });
+      const merged = new Map<string, THREE.Mesh | null>();
       for (const pk of pickups) {
-        const tpl = byName.get(PICKUP_GLB_NAMES[pk.kind]);
+        const name = PICKUP_GLB_NAMES[pk.kind];
+        const tpl = byName.get(name);
         if (!tpl) continue;
-        const clone = tpl.clone(true);
-        // Zero out Blender shelf X-offset (pickups.glb lays out roots side-by-side along +X) & apply crate PBR detail!
-        clone.position.set(0, 0, 0);
-        clone.rotation.set(0, 0, 0);
-        clone.scale.setScalar(1.35);
-        clone.traverse((o) => {
-          const m = o as THREE.Mesh;
-          if (!m.isMesh) return;
-          ensureMeshBoxUvs(m.geometry, 2.8);
-          const mat = m.material as THREE.MeshStandardMaterial;
-          if (mat && mat.isMeshStandardMaterial) {
-            mat.map = urbanMetalMaps.map;
-            mat.roughnessMap = urbanMetalMaps.roughnessMap;
-            mat.bumpMap = urbanMetalMaps.bumpMap;
-            mat.bumpScale = 0.035;
-            mat.needsUpdate = true;
-          }
-        });
+        if (!merged.has(name)) {
+          tpl.traverse((o) => { if ((o as THREE.Mesh).isMesh) ensureMeshBoxUvs((o as THREE.Mesh).geometry, 2.8); });
+          merged.set(name, onePart(tpl, crateMaterial));
+        }
+        const crate = merged.get(name)?.clone();
+        if (!crate) continue;
+        crate.scale.setScalar(1.35);
         pk.fallback.visible = false;
-        pk.group.add(clone);
+        pk.group.add(crate);
       }
     }).catch((e) => console.warn('[Curbside] pickups.glb load failed:', e))),
     // v6.3.0: blown-up cars shed debris.glb's parts (door, hood, bumper, wheel, panels) in their paint.
@@ -3547,6 +3549,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const totalShadowCars = 1 + policeUnits.length + traffic.agents.length;
   const carShadowMesh = new THREE.InstancedMesh(contactShadowGeo, contactShadowMat, totalShadowCars);
   carShadowMesh.frustumCulled = false;
+  carShadowMesh.name = 'car-shadows';
   scene.add(carShadowMesh);
 
   // v6.5.0: the lamps' light pools are the analytic lamp table now (`useLampField`), on walls and cars too.
@@ -7005,7 +7008,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           pk.group.visible = pk.respawn <= 0;
           continue;
         }
-        // v6.6.2: a crate is 5–9 part draws; on phone only those within 60 m are drawn (a low view saw them all).
+        // On phone only the crates within 60 m are drawn (a low view saw them all).
         pk.group.visible = pipeline.tier !== 'phone' || Math.hypot(camera.position.x - pk.x, camera.position.z - pk.z) < PHONE_PICKUP_DISTANCE;
         pk.group.rotation.y += dt * 2.2;
         pk.group.position.y = 0.85 + Math.sin(simTime * 3.5 + pk.x) * 0.18;
@@ -8716,7 +8719,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       if (phoneSlot > 0) distractedPhoneMesh.instanceMatrix.needsUpdate = true;
 
       characterBodies.setLighting(sky.night, undefined, streetLamp);
-      characterBodies.flushAll(pedCullView, undefined, camera.position);
+      // On phones nobody casts a sun shadow, so nobody the camera can't see is drawn (or posed on the GPU) either.
+      characterBodies.flushAll(pedCullView, undefined, camera.position, pipeline.tier === 'phone' ? viewFrustum(camera) : undefined);
 
       let si = 0;
       const placeCarShadow = (x: number, y: number, z: number, yaw: number, model: string) => {

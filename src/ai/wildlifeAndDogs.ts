@@ -176,6 +176,8 @@ export class DogPackSystem {
     const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78, metalness: 0.05 });
     this.standMesh = new THREE.InstancedMesh(buildLowPolyDogGeometry(false), mat, count);
     this.strideMesh = new THREE.InstancedMesh(buildLowPolyDogGeometry(true), mat, count);
+    this.standMesh.name = 'dogs-standing';
+    this.strideMesh.name = 'dogs-striding';
     this.standMesh.frustumCulled = false;
     this.strideMesh.frustumCulled = false;
     this.standMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -531,6 +533,7 @@ export class SeagullFlockSystem {
       new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.55 }),
       count,
     );
+    this.mesh.name = 'seagulls';
     this.mesh.frustumCulled = false;
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     scene.add(this.mesh);
@@ -963,6 +966,7 @@ export class WildlifeHerdSystem {
         const geo = mergeRootNodeGeometry(node);
         if (!geo) continue;
         const inst = new THREE.InstancedMesh(geo, sharedMat, this.animals.length);
+        inst.name = `wildlife-${name}`;
         inst.frustumCulled = false;
         inst.visible = false;
         inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);

@@ -1,4 +1,5 @@
 import * as T from 'three/webgpu';
+import { attribute, materialColor, texture, uv, vec2 } from 'three/tsl';
 import { shopWindows, windowStyle } from './shopWindows';
 import type { MapLotDef } from '../../src/world/cityMap';
 import type { PlanBuilding } from './cityPlan';
@@ -12,6 +13,9 @@ const styles = [
   ['LUNA', '#673fea'],
 ] as const;
 const parts = ['Arcade', 'Loggia', 'Cornice', 'Blade', 'Counter'] as const;
+/** The batches after the kit's parts: the signs, then the windows. */
+const SIGNS = parts.length;
+const WINDOWS = SIGNS + 1;
 const finishes = [0xffffff, 0xffd7af, 0xb6cde3, 0xe3aebb, 0x9be8cf].map((c) => new T.Color(c));
 const cell = 32;
 type Bay = {
@@ -94,12 +98,37 @@ export function frontage(b: FrontBuilding): Bay[] {
   return bays;
 }
 
-function lettering([word, color]: (typeof styles)[number]) {
+/** A sign's cell in the atlas, px: the panel's 128 x 384 with its colour carried on round it, so no mip mixes two. */
+const SIGN_CELL = 170;
+const SIGN_EDGE = 21;
+
+/** Every sign's lettering side by side: the signs are one draw, whatever words are in view. */
+function lettering(panel: T.BufferGeometry, capacity: number) {
   const c = document.createElement('canvas');
-  c.width = 128;
+  c.width = 512;
   c.height = 384;
   const g = c.getContext('2d')!;
+  styles.forEach((style, i) => {
+    g.save();
+    g.translate(i * SIGN_CELL + SIGN_EDGE, 0);
+    paintSign(g, style);
+    g.restore();
+  });
+  const map = new T.CanvasTexture(c);
+  map.colorSpace = T.SRGBColorSpace;
+  const word = new T.InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(T.DynamicDrawUsage);
+  panel.setAttribute('signWord', word);
+  const material = new T.MeshBasicNodeMaterial();
+  material.name = 'street-signs';
+  const at = uv();
+  const u = at.x.mul(128).add(SIGN_EDGE).add(attribute<'float'>('signWord', 'float').mul(SIGN_CELL)).div(512);
+  material.colorNode = materialColor.mul(texture(map, vec2(u, at.y)));
+  return { material, map, word };
+}
+
+function paintSign(g: CanvasRenderingContext2D, [word, color]: (typeof styles)[number]) {
   g.fillStyle = color;
+  g.fillRect(-SIGN_EDGE, 0, SIGN_CELL, 384);
   g.fillRect(0, 0, 128, 384);
   g.strokeStyle = '#ffe6b1';
   g.lineWidth = 4;
@@ -111,9 +140,6 @@ function lettering([word, color]: (typeof styles)[number]) {
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   for (let i = 0; i < word.length; i++) g.fillText(word[i], 64, 18 + ((i + 0.5) * 352) / word.length);
-  const map = new T.CanvasTexture(c);
-  map.colorSpace = T.SRGBColorSpace;
-  return new T.MeshBasicMaterial({ map });
 }
 
 export class StreetFronts {
@@ -126,7 +152,9 @@ export class StreetFronts {
   private windows?: ReturnType<typeof shopWindows>;
   private cells = new Map<string, Bay[]>();
   private batches: T.InstancedMesh[] = [];
-  private signs: T.MeshBasicMaterial[] = [];
+  private signs?: ReturnType<typeof lettering>;
+  /** How many panels of each sign stand. */
+  private readonly signCounts = styles.map(() => 0);
   private key = '';
   private matrix = new T.Matrix4();
   private scale = new T.Vector3();
@@ -168,8 +196,8 @@ export class StreetFronts {
     };
     for (const m of sources) add(m.geometry, enamel, 192);
     const panel = new T.PlaneGeometry(1.06, 3.02);
-    this.signs = styles.map(lettering);
-    for (const sign of this.signs) add(panel, sign, 384);
+    this.signs = lettering(panel, 384);
+    add(panel, this.signs.material, 384);
     if (atlas) {
       this.windows = shopWindows(atlas, 192);
       add(this.windows.pane, this.windows.material, 192);
@@ -265,12 +293,14 @@ export class StreetFronts {
     for (let i = 1; i <= 3; i++) this.batches[i].visible = this.batches[i].count > 0;
   }
 
+  /** What stands in the street: each part of the kit, each sign, the shop windows. */
   get counts() {
-    return this.batches.map((m) => m.count);
+    const n = this.batches.map((m) => m.count);
+    return n.length ? [...n.slice(0, SIGNS), ...this.signCounts, ...n.slice(SIGNS + 1)] : n;
   }
   update(p: T.Vector3, night: number, small: boolean, slots: readonly (Breach | null)[], dt = 0) {
     if (!this.batches.length) return;
-    for (const sign of this.signs) sign.color.setScalar(1.25 - night * 0.45);
+    this.signs?.material.color.setScalar(1.25 - night * 0.45);
     if (this.windows) this.windows.night.value = night;
     const x = Math.round(p.x / 4) * 4,
       z = Math.round(p.z / 4) * 4,
@@ -301,6 +331,7 @@ export class StreetFronts {
         }
     near.sort((a, b) => a.distance - b.distance);
     for (const m of this.batches) m.count = 0;
+    this.signCounts.fill(0);
     const put = (idx: number, b: Bay, y: number, scale = 1, out = 0, side = 0) => {
       const m = this.batches[idx];
       this.matrix.makeRotationY(b.yaw + (side * Math.PI) / 2).scale(this.scale.set(scale, 1, 1));
@@ -317,18 +348,22 @@ export class StreetFronts {
       const damage = this.hits.get(b);
       if (!damage) put(b.counter ? 4 : 0, b, 0.025, width);
       if (!damage && !b.counter && this.windows) {
-        const idx = parts.length + styles.length;
-        this.windows.set(this.batches[idx].count, b.room);
-        put(idx, b, 0.025, width);
+        this.windows.set(this.batches[WINDOWS].count, b.room);
+        put(WINDOWS, b, 0.025, width);
       }
       if (b.balcony && !damage?.balcony) put(1, b, 3.48, width);
       if (b.h >= 4.3 && !damage?.cornice) put(2, b, b.h - 0.73, width);
       if (b.sign >= 0 && !damage?.sign) {
         put(3, b, 3.85);
-        for (const side of [-1, 1]) put(parts.length + b.sign, b, 5.58, 1, 1.005, side);
+        for (const side of [-1, 1]) {
+          this.signs?.word.setX(this.batches[SIGNS].count, b.sign);
+          this.signCounts[b.sign]++;
+          put(SIGNS, b, 5.58, 1, 1.005, side);
+        }
       }
     }
-    this.standing = this.counts;
+    this.standing = this.batches.map((m) => m.count);
+    if (this.signs) this.signs.word.needsUpdate = true;
     this.animate(dt);
     this.windows?.flush();
     for (const m of this.batches) {
@@ -346,7 +381,7 @@ export class StreetFronts {
     }
     for (const g of new Set(this.batches.map((m) => m.geometry))) g.dispose();
     for (const material of new Set(this.batches.flatMap((m) => m.material))) material.dispose();
-    for (const m of this.signs) m.map?.dispose();
+    this.signs?.map.dispose();
     this.batches = [];
     this.hits.clear();
     this.loose.length = 0;
