@@ -29,12 +29,27 @@ The file holds the browser, GPU, screen size, page address, quality tier, timing
 | Claim | Check | Limits |
 |---|---|---|
 | Every page of the showcase starts, takes input and logs no error, on WebGPU and on WebGL 2 | Checked: `npm run test:smoke` | Software rendering at 640×360, about six seconds a page |
-| There is a picture on the 3D canvas, not only a HUD | Checked: `npm run test:smoke`, and the check itself by `npm run test:scene` | Finds a flat canvas. A wrong picture passes until RC52. |
+| There is a picture on the 3D canvas, not only a HUD | Checked: `npm run test:smoke`, and the check itself by `npm run test:scene` | Finds a flat canvas. For a wrong picture, see the next row. |
+| Thirteen scenes look as approved: Render Lab, both hyper-foliage scenes, the five Curbside maps by day and by night, TETHER, Bay and three Studio viewports, on both renderers | By hand: `npm run test:visual`, and the check itself by `npm run test:visual:self`, with [unit tests](../../tests/visualCompare.test.ts) of the comparison | Fixed views at 480 pixels, software rendering. The HUD is not in the pictures. [How to use it](#compare-pictures) |
 | Curbside on `phone` draws at most 165 calls and 310k triangles, and compiles nothing in play | Checked: `scripts/bench.mjs`, seven scenes on both renderers | |
 | Curbside comes back after losing the renderer | Checked: [unit tests](../../tests/curbsideGpuRecovery.test.ts) of the decision | TETHER and the other pages only show the error. RC50. |
 | An offline edition starts a downloaded release on its next launch, unless another window is still open | Checked: `npm run test:offline:update` | Two tiny releases around the real worker, in Chromium. Not on an iPhone. |
 | Curbside and TETHER play offline and update | By hand: `npm run test:curbside:offline`, `npm run test:tether:offline`, `npm run test:curbside:upgrade` | Planned for CI |
 | Sound starts on touch, and stops for pause and mute | By hand: `npm run test:curbside:sound` | Never heard on a phone by a check |
+
+### Compare pictures
+
+```sh
+npm run build:demo
+npm run test:visual                                        # every scene on both renderers
+npm run test:visual -- --only=curbside-city --backend=webgl
+npm run test:visual -- --only=curbside-city --approve      # keep the new pictures
+npm run test:visual:self                                   # does the check notice a fault?
+```
+
+The clock and `Math.random` are held from outside the page, then a fixed number of frames is played, so two runs draw the same moment. [scenes.mjs](../../scripts/visual/scenes.mjs) lists each scene's address, camera, hour and frame count. The comparison ignores grain, compression and edges that move by a pixel. It fails when more than 1.2% of the picture changed, or when most of one 12-pixel block did, which is how a small missing object shows.
+
+A failure leaves the approved picture, the new one and the difference side by side in `visual-diffs/`. If the change is meant, approve it and commit the pictures from `scripts/visual/approved/`. Pictures that still match are left alone.
 
 Baseline for RC47, `phone` tier, software rendering: the busiest scene peaked at 140 draw calls and 301k triangles on WebGL 2, 137 and 278k on WebGPU. `high` idles at 214 calls and 1,377k triangles and has no budget.
 
@@ -53,12 +68,13 @@ The [symbol map](../../scripts/codemod-7.0/symbol-map.json) lists the exported n
 |---|---|
 | Home | By hand: `npm run test:studio:home` |
 | Scenes and materials | By hand: `npm run test:studio`, `npm run test:studio-recovery` |
+| Touch editing and interrupted work in Scenes and Worlds | By hand: `npm run test:studio-touch`, add `-- --webgpu` for WebGPU |
 | Worlds | By hand: `npm run test:studio-worlds`, `npm run test:studio-models`, `npm run test:studio-portability` |
 | Curbside maps | By hand: `npm run test:curbside:studio`, `npm run test:curbside:campaign` |
 | Director | By hand: `npm run test:director` |
 | Music | By hand: `npm run test:studio-music` |
 
-Reading and writing the files is checked by unit tests. Browser checks for the editors remain manual pending the CI work in the plan.
+Reading and writing the files is checked by unit tests. So is that [crossing world tiles](../../tests/worldLaps.test.ts) gives back every geometry, material, texture and body on each lap, and that a [Director take](../../tests/directorPlayback.test.ts) looks the same at any frame rate. Browser checks for the editors remain manual pending the CI work in the plan.
 
 ## Saved files
 

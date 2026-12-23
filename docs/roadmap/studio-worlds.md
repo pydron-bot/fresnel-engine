@@ -347,6 +347,10 @@ node scripts/blender/build-studio-sample.mjs --check
 
 A lost GPU device or context makes the run **unverified**: it stops, prints `UNVERIFIED` with the reason and exits with code 3, rather than reporting a pass or an editor failure. `--webgpu --swiftshader` runs WebGPU headless on Chromium's SwiftShader Vulkan driver, for hosts without a usable GPU. `MODELS_STRESS_N` and `MODELS_LAPS` size the streaming part; `WORLD_PROOF=dir` keeps screenshots and `metrics.json`.
 
+`tests/worldLaps.test.ts` walks a world with a model per column seven times and compares geometries, materials, textures, render objects, bodies and models with the first lap's at home.
+
+`touch-smoke.mjs` (`npm run test:studio-touch`) covers pinches and lost touches with every tool that edits, damaged models, and the tab dying during an import or a stroke, here and in classic Studio.
+
 `world-portability-smoke.mjs` covers the following:
 
 * **Phone, by touch:** the World menu, export, and import of the result as a new world.
@@ -376,6 +380,8 @@ The browser check runs headless WebGL 2. With a Vulkan display, `xvfb-run -a nod
 ## Editing placements
 
 Open Windmill ridge and choose Select / Move. Tap a model and use the inspector to rotate, scale or duplicate it. Use Multi to build a selection and stamp a copy of that group. Enable grid snapping for alignment. Grove distributes trees with a repeatable seed. Undo reverses a placement as a single edit.
+
+On a phone, a tap acts when the finger lifts, and a second finger or an interruption cancels it. Pinching never places, erases or sculpts anything.
 
 Run `node tools/editor/world-authoring-smoke.mjs` or add `--webgpu` to exercise the touch workflow.
 

@@ -192,6 +192,10 @@ node scripts/bench-hierarchy.mjs
 npm run build:studio
 npm run build:demo
 npx playwright install chromium
+npm run test:visual
+npm run test:visual:self
+npm run test:studio-touch
+npm run test:studio-touch -- --webgpu
 xvfb-run -a npm run test:studio -- --webgpu
 xvfb-run -a npm run test:studio -- --vulkan
 xvfb-run -a npm run test:roadmap -- --webgpu --cycles --games
