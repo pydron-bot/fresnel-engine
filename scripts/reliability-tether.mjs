@@ -70,6 +70,7 @@ await runChecks({
       assert((await phone.contrast('#view canvas')) > 40, 'the arena is on the screen, upright, with no turn');
       await page.waitForTimeout(3200);
       assert(await page.locator('#picture').isHidden(), 'no blank-picture warning');
+      assert.equal(await page.evaluate(() => sessionStorage.getItem('tether.gpuRecovered')), null, 'the first renderer drew it: none was built again');
       assert.deepEqual(await phone.outside('#touch-controls button'), [], 'controls clear of the notch and home bar');
       await phone.shot('tether-portrait');
     },

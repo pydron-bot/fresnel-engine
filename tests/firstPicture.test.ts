@@ -78,6 +78,9 @@ describe('first picture', () => {
   it('tells a dark scene from a cleared canvas', () => {
     expect(looksFlat(BLACK)).toBe(true);
     expect(looksFlat([0, 0, 0, 0, 90, 80, 70, 0])).toBe(true);
+    // One colour all over is flat, whatever the colour: a cleared sky-blue canvas is not a picture.
+    expect(looksFlat([11, 12, 16, 255, 11, 12, 16, 255])).toBe(true);
+    expect(looksFlat([100, 150, 200, 255, 101, 150, 201, 255])).toBe(true);
     expect(looksFlat([2, 3, 6, 255, 5, 9, 12, 255])).toBe(false);
   });
 });
