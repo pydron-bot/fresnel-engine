@@ -20,6 +20,9 @@ const prefix = 'fresnel-' + ${JSON.stringify(opts.id)} + ':' + encodeURIComponen
 const name = prefix + ${JSON.stringify(opts.revision)};
 const files = new Set(${JSON.stringify(opts.files)}.map((file) => new URL(file, scope).href));
 
+const trace = (t) => fetch('./trace?' + encodeURIComponent(${JSON.stringify(opts.revision)}.slice(0, 5) + ' ' + t)).catch(() => {});
+const answering = new Map(); let nth = 0;
+self.addEventListener('message', (event) => { if (event.data === 'report') event.source.postMessage({ answering: [...answering.values()], total: nth }); });
 self.addEventListener('install', (event) => {
   // addAll commits only after every response succeeds. Leave a previous working
   // installation in control until all of its windows close.
@@ -46,6 +49,7 @@ self.addEventListener('install', (event) => {
 });
 
 self.addEventListener('activate', (event) => {
+  trace('activate');
   event.waitUntil(
     (async () => {
       for (const key of await caches.keys()) {
@@ -67,11 +71,15 @@ self.addEventListener('message', (event) => {
     );
   event.waitUntil(
     (async () => {
+      const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      trace('asked by ' + event.source?.id.slice(0, 6) + ', open: ' + all.map((c) => c.id.slice(0, 6) + ' ' + c.visibilityState));
       for (let tries = 0; await othersOpen(); tries++) {
-        if (tries === 20) return;
+        if (tries === 20) return void trace('refused');
         await new Promise((done) => setTimeout(done, 100));
       }
+      event.source?.postMessage('update-starting');
       await self.skipWaiting();
+      trace('skipWaiting returned');
     })(),
   );
 });
@@ -89,7 +97,8 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     (async () => {
       const cache = await caches.open(name);
-      return (await cache.match(key, { ignoreVary: true })) ?? fetch(request);
+      const id = nth++; answering.set(id, key.slice(scope.length));
+      try { return (await cache.match(key, { ignoreVary: true })) ?? (await fetch(request)); } finally { answering.delete(id); }
     })(),
   );
 });

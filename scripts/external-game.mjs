@@ -127,8 +127,11 @@ const TYPES = {
   '.webmanifest': 'application/manifest+json',
 };
 let published = '';
+const trail = [];
+let t0 = 0;
 const server = createServer((req, res) => {
   const path = decodeURIComponent(new URL(req.url, 'http://localhost').pathname).replace(/^\/play\//, '') || 'index.html';
+  if (path === 'trace') { trail.push(`${Date.now() - t0} ${decodeURIComponent(new URL(req.url, 'http://x').search.slice(1))}`); return res.end(); }
   try {
     const body = readFileSync(join(published, path));
     res.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream', 'cache-control': 'no-cache' }).end(body);
@@ -293,6 +296,16 @@ async function releases(browser, url, first, second) {
   await context.close();
 }
 
+const report = (page) =>
+  page.evaluate(
+    () =>
+      new Promise((done) => {
+        navigator.serviceWorker.addEventListener('message', (e) => e.data?.answering && done('still answering ' + JSON.stringify(e.data)));
+        navigator.serviceWorker.startMessages();
+        navigator.serviceWorker.controller.postMessage('report');
+        setTimeout(() => done('no report from the running release'), 5000);
+      }),
+  );
 async function switches(browser, url, first, second) {
   const page = await open(await browser.newContext({ viewport: { width: 640, height: 360 } }));
   const at = { '1.0.0': first, '1.1.0': second };
@@ -301,7 +314,7 @@ async function switches(browser, url, first, second) {
   await page.goto(`${url}?tier=phone&backend=webgl`);
   await runs(now, 120_000);
   await page.waitForFunction(() => document.documentElement.dataset.offline === 'ready');
-  for (const end = Date.now() + 600_000; Date.now() < end; ) {
+  for (const end = Date.now() + 420_000; Date.now() < end; ) {
     const next = now === '1.0.0' ? '1.1.0' : '1.0.0';
     published = at[next];
     await page.reload();
@@ -310,11 +323,14 @@ async function switches(browser, url, first, second) {
     const found = await page.waitForFunction(() => document.documentElement.dataset.update === 'ready', null, { timeout: 90_000 }).then(() => true, () => false);
     const foundIn = Date.now() - t;
     if (!found) { unfound++; say(`UNFOUND ${await installed(page)}`); }
+    trail.length = 0;
+    t0 = Date.now();
     await page.reload();
+    trail.push(`${Date.now() - t0} loaded`);
     n++;
     const t2 = Date.now();
-    const ok = await runs(next, 60_000).then(() => true, () => false);
-    say(`${n}: ${now} to ${next}, found after ${foundIn} ms, ${ok ? 'started after ' + (Date.now() - t2) + ' ms' : 'STUCK ' + (await installed(page))}`);
+    const ok = await runs(next, 30_000).then(() => true, () => false);
+    say(`${n}: ${now} to ${next}, found after ${foundIn} ms, ${ok ? 'started after ' + (Date.now() - t2) + ' ms' : 'STUCK ' + (await report(page))} | ${trail.join(' | ')}`);
     if (!ok) { stuck++; await page.reload(); await runs(next, 120_000); }
     now = next;
   }
