@@ -1177,6 +1177,7 @@ it (below). For woods on a bigger scale than `FoliageSystem`, use `buildBiomeSys
 `StormSea` is one draw from the camera to the horizon, with a single `state` from calm (0) to storm (1). Its `sample`
 and `heightAt` give physics the surface that is drawn. `FoamField` holds the foam that boats leave, and `BuoyantHull`
 (`fresnel-engine/vehicles`) floats, planes, slams and turns on any water with a `heightAt`.
+Type that water as `HullWater` in your own code: `StormSea` fits it, and so does `{ heightAt: () => 0 }` for a flat lake.
 
 ```ts
 import { FoamField, StormSea } from 'fresnel-engine/webgpu';
