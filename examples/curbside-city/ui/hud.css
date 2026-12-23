@@ -138,10 +138,12 @@ body[data-scene='pause'] #hud-stage {
   pointer-events: none;
 }
 
+/* Pressed: the mark gives, the button keeps its size under the thumb. */
 #topbar .action:active,
-.hud-pause:active {
-  transform: scale(0.92);
-}
+.hud-pause:active { background: var(--road-3); }
+
+#topbar .action:active svg,
+.hud-pause:active svg { transform: scale(0.86); }
 
 /* The key it stands for, at its shoulder; a thumb has no use for it. */
 #topbar .action kbd {
@@ -898,12 +900,15 @@ body[data-device='touch'] #act-prompt { font-size: var(--t-md); }
 body[data-device='touch'] #dialogue-bar { font-size: var(--t-md); max-width: 100%; }
 body[data-device='touch'] :is(#toast, #scanner-bar, .act-goal) { font-size: var(--t-sm); }
 
-/* Upright, the middle column drops under the corners. */
+/* Upright, the corners take one row, the buttons lie under them and the middle column comes next, clear of the
+   buttons at both edges. */
 @media (max-aspect-ratio: 1/1) {
   body:is([data-device='touch'], [data-pad='on']) #hud-stage {
     grid-template:
-      'nav . car' auto
-      'nav . score' minmax(0, auto)
+      'radar score car' auto
+      'vitals score car' auto
+      'buttons buttons buttons' auto
+      'area area area' auto
       'mid mid mid' auto
       'obj obj obj' auto
       'msg msg msg' auto
@@ -911,13 +916,27 @@ body[data-device='touch'] :is(#toast, #scanner-bar, .act-goal) { font-size: var(
   }
   body:is([data-device='touch'], [data-pad='on'])[data-hand='left'] #hud-stage {
     grid-template:
-      'car . nav' auto
-      'score . nav' minmax(0, auto)
+      'car score radar' auto
+      'car score vitals' auto
+      'buttons buttons buttons' auto
+      'area area area' auto
       'mid mid mid' auto
       'obj obj obj' auto
       'msg msg msg' auto
       '. . .' minmax(0, 1fr) / auto minmax(0, 1fr) auto;
   }
+  body:is([data-device='touch'], [data-pad='on']) .hs-nav { display: contents; }
+  body:is([data-device='touch'], [data-pad='on']) #topbar { flex-direction: row; }
+  body[data-device='touch'][data-hand='left'] :is(#radar-wrap, #topbar, .ui-area-card) { justify-self: end; }
+  body[data-device='touch'][data-hand='left'] #topbar { direction: ltr; }
+  body[data-device='touch'] :is(#activity, #toast, #scanner-bar) { max-width: calc(100vw - 9.5rem); }
+}
+
+@media (max-aspect-ratio: 1/1) and (max-width: 27rem) {
+  body[data-device='touch'] :is(#radar-wrap, #vitals) { width: 5.4rem; }
+  body[data-device='touch'] #radar-wrap { height: 5.4rem; }
+  body[data-device='touch'] #speedo { width: 5.6rem; }
+  body[data-device='touch'] #spd-val { font-size: 2.5rem; }
 }
 
 /* The shortest phones: the score sits it out while there is an objective to read. */
@@ -927,8 +946,22 @@ body[data-device='touch'] :is(#toast, #scanner-bar, .act-goal) { font-size: var(
   body[data-device='touch'] #speedo { width: 5.6rem; }
   body[data-device='touch'] #spd-val { font-size: 2.5rem; }
   body[data-device='touch'] .ui-score-best { display: none; }
+  /* The police radio keeps to the steering thumb's side: at the other, the buttons reach this high. */
+  body[data-device='touch'] #scanner-bar { align-self: flex-start; max-width: 13rem; }
+  body[data-device='touch'][data-hand='left'] #scanner-bar { align-self: flex-end; }
   /* With larger text there is room for the news or the score, not both. */
   html[data-text='larger'] body[data-device='touch'] #hud-stage:has(#activity:not([hidden]), .ui-stamp-banner:not([hidden]), #dialogue-bar > *) .hs-score { display: none; }
+}
+
+@media (max-width: 22rem) {
+  body[data-device='touch'] .ui-score-best { display: none; }
+  body[data-device='touch'] .ui-score-feed { max-width: 6.5rem; }
+  body[data-device='touch'] .cash { flex-wrap: wrap; justify-content: flex-end; }
+}
+
+/* On the very smallest, the police radio leaves the room to the job. */
+@media (max-width: 22rem), (max-width: 37rem) and (max-height: 22rem) {
+  body[data-device='touch'][data-activity='1'] #scanner-bar { display: none !important; }
 }
 
 /* A tablet has the room. */

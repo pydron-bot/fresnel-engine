@@ -168,6 +168,7 @@ try {
         cases++;
         if (data.touches.length) {
           console.error(mode, w, h, hand, data.touches);
+          for (const r of data.recs) if (data.touches.join('/').split('/').includes(r.key)) console.error('  ', JSON.stringify(r));
           process.exitCode = 1;
         }
       }
