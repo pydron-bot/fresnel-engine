@@ -136,6 +136,7 @@ import { attachSportWheels } from './sportWheels';
 import { CurbsideCarFx, applyBodyPose, type CarFxFrame } from './carFx';
 import { CurbsideFx, type CurbsideFxSink } from './curbsideFx';
 import { CurbsideFlourishes, type PedShadowInput } from './curbsideFlourishes';
+import { ObserveSandbox } from './observeSandbox';
 import { trafficYieldFactor } from './lifeReactions';
 import { PhonePacing } from './phonePacing';
 import { setParkTiles } from './island/cityGround';
@@ -3668,6 +3669,100 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   applyHandlingSettings();
   const fpLookState: LookState = { yaw: 0, pitch: 0, idle: 0 };
   const fpLookDelta = { x: 0, y: 0 };
+
+  const observeSandbox = new ObserveSandbox({
+    getHour: () => clock.hour,
+    setHour: (h) => {
+      clock.set(h);
+      sky.hour = clock.hour;
+      timeBtn.textContent = h >= 20 || h < 6 ? 'Night Neon' : h >= 16 ? 'Sunset' : 'Day';
+    },
+    getDayCycle: () => settings.dayCycle,
+    setDayCycle: (on) => applyCurbsideSettingsPatch({ dayCycle: on }),
+    setWeather: (mode) => {
+      curbsideWeather.force(mode, true);
+      weatherBtn.textContent = mode[0].toUpperCase() + mode.slice(1);
+    },
+    setWanted: (stars) => {
+      const pos = onFoot ? player.position : car.position;
+      wantedDirector.setHeatDirect(stars, pos.x, pos.z);
+      heat = wantedDirector.heat;
+      syncScoreHud();
+    },
+    getHudVisible: () => hudEl.style.visibility !== 'hidden',
+    setHudVisible: (on) => { hudEl.style.visibility = on ? '' : 'hidden'; },
+    teleportTargets: () => {
+      const p = onFoot ? player.position : car.position;
+      const out = [
+        { label: 'Player', x: p.x - 10, y: Math.max(8, p.y + 8), z: p.z + 14 },
+        { label: 'Downtown', x: 0, y: 34, z: 48 },
+      ];
+      if (parkWaterPlan.fountains.length > 0) {
+        const f = parkWaterPlan.fountains[0];
+        out.push({ label: 'Park / Trees', x: f.x - 18, y: 12, z: f.z + 22 });
+      }
+      out.push({ label: 'High Overview', x: p.x + 85, y: 68, z: p.z + 95 });
+      return out;
+    },
+    onScenario: (id, aim) => {
+      if (id === 'blast') {
+        const gy = citySurfaceHeight(aim.x, aim.z);
+        curbsideFx.carExplosion(aim.x, gy, aim.z, 0xe84824, 0);
+        streetDamage.blast('rocket', aim.x, aim.z);
+        window.setTimeout(() => {
+          curbsideFx.blast('grenade', aim.x + 7, citySurfaceHeight(aim.x + 7, aim.z + 3), aim.z + 3, 6);
+        }, 320);
+        window.setTimeout(() => {
+          curbsideFx.blast('rocket', aim.x - 6, citySurfaceHeight(aim.x - 6, aim.z - 5), aim.z - 5, 8);
+        }, 680);
+        showToast('💥 Blast chain launched!');
+      } else if (id === 'chase') {
+        wantedDirector.setHeatDirect(4, aim.x, aim.z);
+        heat = wantedDirector.heat;
+        syncScoreHud();
+        showToast('🚨 4-star police chase triggered!');
+      } else if (id === 'firefight') {
+        pedAi?.emit('gunshot', aim.x, aim.z, { isPlayerSource: true });
+        curbsideFx.sparks(aim.x, 1.4, aim.z, 1.2, aim.fx, aim.fz);
+        wantedDirector.setHeatDirect(2, aim.x, aim.z);
+        heat = wantedDirector.heat;
+        syncScoreHud();
+        showToast('🔫 Firefight panic triggered!');
+      } else if (id === 'fireworks') {
+        const baseY = 26;
+        for (let i = 0; i < 5; i++) {
+          window.setTimeout(() => {
+            const ox = aim.x + (i - 2) * 14;
+            const oz = aim.z + ((i % 2) * 2 - 1) * 8;
+            curbsideFx.firework(ox, baseY + (i % 3) * 6, oz, 1.0, 0.35 + (i % 3) * 0.25, 0.4 + ((i + 1) % 3) * 0.3);
+          }, i * 240);
+        }
+        showToast('🎆 Fireworks volley!');
+      } else if (id === 'rainyDusk') {
+        clock.set(18.75);
+        sky.hour = clock.hour;
+        curbsideWeather.force('storm', true);
+        weatherBtn.textContent = 'Storm';
+        timeBtn.textContent = 'Sunset';
+        showToast('🌧 Rainy dusk showcase!');
+      } else if (id === 'race') {
+        observeMode = false;
+        observeSandbox.leave();
+        hudEl.style.visibility = '';
+        startRace(activeRaceIdx + 1);
+      }
+    },
+    onExit: () => {
+      observeMode = false;
+      observeSandbox.leave();
+      hudEl.style.visibility = '';
+      showToast('Exited Observe Mode');
+    },
+  });
+  if (urlParams.get('observe') === '1') {
+    observeMode = true;
+    observeSandbox.enter(camera);
+  }
   /** The first-person view sits on the player's vehicle (its hood / bars): the vehicle itself is hidden from it. */
   let hoodView = false;
   const hoodEyeOff: EyeOffset = { x: 0, y: 0, z: 0 };
@@ -5016,7 +5111,14 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     },
     onToggleObserve: () => {
       observeMode = !observeMode;
-      showToast(observeMode ? '👁 OBSERVE FREE CAM — Fly with WASD + Mouse drag!' : 'Exited Observe Mode');
+      if (observeMode) {
+        observeSandbox.enter(camera);
+        showToast('👁 OBSERVE SANDBOX — WASD + Q/E + Drag · Sandbox panel top-right');
+      } else {
+        observeSandbox.leave();
+        hudEl.style.visibility = '';
+        showToast('Exited Observe Mode');
+      }
     },
     onSwitchMap: (targetId) => {
       flushStorySave();
@@ -5857,12 +5959,14 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     frameCap: pacing.frameCap,
     // Frame instrumentation: hitch reports split each long frame into JS time and waiting (`pipeline.perf`).
     probe: pipeline.perf,
-    onFixedUpdate(dt) {
+    onFixedUpdate(rawDt) {
       // Render interpolation: start-of-step poses (idempotent if the actors' own update() captures again)
       car.capturePrevious();
       player.capturePrevious();
       if (ended && nightRun?.active)leaveNight();
       if (director?.blocked || ended || paused || broadcast?.open || tierApplying || pipeline.isApplying) return;
+      if (observeMode && observeSandbox.simScale === 0) return;
+      const dt = observeMode ? rawDt * observeSandbox.simScale : rawDt;
       simTime += dt;
       if (localStorm) {
         const pos = onFoot ? player.position : car.position;
@@ -8025,14 +8129,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
       if (observeMode) {
         camRig.mode = 'orbit';
-        const fwd = new THREE.Vector3();
-        camera.getWorldDirection(fwd);
-        fwd.y = 0;
-        if (fwd.lengthSq() > 1e-4) fwd.normalize();
-        const right = new THREE.Vector3().crossVectors(fwd, THREE.Object3D.DEFAULT_UP).normalize();
-        camera.position.addScaledVector(fwd, lastSnap.moveY * dt * 42);
-        camera.position.addScaledVector(right, lastSnap.moveX * dt * 42);
-        camera.position.y = Math.max(4, camera.position.y);
+        observeSandbox.update(camera, dt, lastSnap.moveX, lastSnap.moveY);
       } else if (firstPerson) {
         camRig.mode = 'firstPerson';
         // Look: the mouse (pointer lock), a drag on the look half, the right stick; within limits round the nose in a
@@ -9414,5 +9511,5 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   });
   void curbsideBench.runFromUrl();
 
-  return { loop, scene, ready: prewarmCurbside(), disposeDetail: () => { debugDiag.dispose(); director?.dispose(); resetSportCar(); fracture?.dispose(); fronts?.dispose(); void tilePack.then(pack => pack?.dispose()); void parkPack.then(pack => pack?.dispose()); worldLight.lampColor.value.copy(initialLampColor); }, disposeStorm: () => localStorm?.dispose() };
+  return { loop, scene, ready: prewarmCurbside(), disposeDetail: () => { observeSandbox.dispose(); flourishes.dispose(); debugDiag.dispose(); director?.dispose(); resetSportCar(); fracture?.dispose(); fronts?.dispose(); void tilePack.then(pack => pack?.dispose()); void parkPack.then(pack => pack?.dispose()); worldLight.lampColor.value.copy(initialLampColor); }, disposeStorm: () => localStorm?.dispose() };
 }
