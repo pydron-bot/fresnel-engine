@@ -4,7 +4,7 @@
  */
 import { LifeCycleStateMachine, type LifeCycleSpawns } from '../../../src/index';
 
-export type CurbsideMapId = 'city' | 'lowkey' | 'northridge' | 'testlake';
+export type CurbsideMapId = 'city' | 'lowkey' | 'northridge' | 'testlake' | 'sterling';
 
 export const CURBSIDE_MAP_SPAWNS: Readonly<Record<CurbsideMapId, LifeCycleSpawns>> = {
   city: {
@@ -21,6 +21,11 @@ export const CURBSIDE_MAP_SPAWNS: Readonly<Record<CurbsideMapId, LifeCycleSpawns
     safeHouse: { x: -48, z: 64, heading: 1.5708 },
     policeSteps: { x: -71, z: 70.5, heading: 3.1416 },
     hospitalSteps: { x: -3.21, z: 211.03, heading: 1.7303 },
+  },
+  sterling: {
+    safeHouse: { x: -245, z: -98, heading: 1.5708 },
+    policeSteps: { x: -202, z: -107, heading: 0 },
+    hospitalSteps: { x: 201, z: 193, heading: 0 },
   },
   testlake: {
     safeHouse: { x: -60, z: 6, heading: 1.5708 },

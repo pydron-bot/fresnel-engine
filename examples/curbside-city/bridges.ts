@@ -15,16 +15,17 @@ export const SHAPE_STEP = 24;
 type Roads = CityMapFile['roads'];
 type FileEdge = Roads['edges'][number] & { id?: string; style?: string; via?: Array<[number, number]> };
 
+// Port Sterling also has tight perimeter bends between its freight depots.
 /** `map.roads` with every causeway that curves (has `via` points) cut into straight pieces along its curve. */
 export function withCausewayShapeNodes(map: CityMapFile): Roads {
   const edges = map.roads.edges as FileEdge[];
-  if (!edges.some((e) => e.style === 'causeway' && e.via?.length)) return map.roads;
+  if (!edges.some((e) => (map.id === 'sterling' || e.style === 'causeway') && e.via?.length)) return map.roads;
   const g = graphFromMap(map);
   const nodes = [...map.roads.nodes];
   const out: FileEdge[] = [];
   const tail: FileEdge[] = [];
   edges.forEach((e, i) => {
-    if (e.style !== 'causeway' || !e.via?.length) {
+    if ((map.id !== 'sterling' && e.style !== 'causeway') || !e.via?.length) {
       out.push(e);
       return;
     }

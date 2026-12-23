@@ -26,6 +26,7 @@ export const CURBSIDE_WORLDS: readonly [string, string][] = [
   ['city', 'The City'],
   ['lowkey', 'Low Key Island'],
   ['northridge', 'Northridge Valley'],
+  ['sterling', 'Port Sterling'],
 ];
 const CURBSIDE_DRAFT = 'studio:curbside:1:';
 const CURBSIDE_SLOT = 'fresnel-curbside-map-slot-';

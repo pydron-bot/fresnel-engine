@@ -3,7 +3,7 @@ import { NightCircuit, type NightRoute } from '../curbside-city/nightCircuit';
 import bot from './nightfall.json';
 import atlas from './regions.json';
 
-export const mapNames = { city: 'City', lowkey: 'Low Key', northridge: 'Northridge', testlake: 'Test Lake' };
+export const mapNames = { city: 'City', lowkey: 'Low Key', northridge: 'Northridge', testlake: 'Test Lake', sterling: 'Port Sterling' };
 type CityMap = keyof typeof mapNames;
 type Point = [number, number];
 export type Route = {

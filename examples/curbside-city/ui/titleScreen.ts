@@ -39,6 +39,7 @@ export const SHIPPED_WORLDS: readonly ShippedWorldEntry[] = [
   { id: 'city', name: 'THE CITY', place: 'the city' },
   { id: 'lowkey', name: 'LOW KEY', place: 'the island' },
   { id: 'testlake', name: 'TEST LAKE', hidden: true, place: 'the lake' },
+  { id: 'sterling', name: 'PORT STERLING', place: 'the docks' },
   { id: 'northridge', name: 'NORTHRIDGE', place: 'the valley' },
 ];
 
@@ -47,6 +48,7 @@ export function titleWorlds(here: string): TitleWorldOffer[] {
   const SUB: Record<string, string> = {
     city: here === 'lowkey' ? 'To the mainland' : 'Back to the city',
     lowkey: 'To the island',
+    sterling: 'To the docks',
     northridge: 'To the mountains',
   };
   const ICON: Record<string, 'sun' | 'peak' | 'map'> = {

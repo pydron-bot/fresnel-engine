@@ -16,6 +16,7 @@ const base = {
   lowkey: '#155366',
   northridge: '#2d4544',
   testlake: '#3f5b4d',
+  sterling: '#173f52',
 };
 
 /** Redraw only on track change. One textured plane accounts for all local roads. */

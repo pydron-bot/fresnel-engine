@@ -40,6 +40,13 @@ const regions = [
       <path stroke="var(--gold)" stroke-width="3" d="M50 244C116 205 192 211 132 188S101 162 107 159"/>`,
   },
   {
+    map: 'sterling', label: 'Port Sterling', legend: 'Port',
+    art: `<path fill="var(--ink)" d="M0 192H260V208H0ZM115 153H229L216 178H129ZM135 151V132H161V151ZM167 151V132H193V151Z"/>
+      <path stroke="var(--ink)" stroke-width="8" fill="none" d="M30 193L62 60L97 193M14 99H204M47 133H81"/>
+      <path stroke="var(--gold)" stroke-width="3" fill="none" d="M10 99L62 54L204 99M178 98V123M184 98V123"/>
+      <path stroke="var(--neon)" stroke-width="4" d="M12 215H81M127 215H234M43 226H117M174 226H211M10 239H54M142 239H201"/>`,
+  },
+  {
     map: 'testlake',
     label: 'Test Lake',
     legend: 'Lake',

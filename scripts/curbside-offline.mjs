@@ -41,6 +41,8 @@ await verifyOffline({
       'maps/lowkey.json',
       'maps/northridge.json',
       'maps/testlake.json',
+      'maps/sterling.json',
+      'harbor.glb',
       'vehicles.glb',
       'coachwork.glb',
       'canopy.glb',

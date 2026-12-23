@@ -5687,7 +5687,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       parityModal.open('maps');
     },
     onObserve: {
-      sub: currentMapId === 'lowkey' ? 'Watch the island' : currentMapId === 'northridge' ? 'Watch the valley' : 'Watch the city',
+      sub: currentMapId === 'sterling' ? 'Watch the port' : currentMapId === 'lowkey' ? 'Watch the island' : currentMapId === 'northridge' ? 'Watch the valley' : 'Watch the city',
       activate: () => {
         document.body.dataset.scene = 'play';
         setFrontDoorPaused(false);
@@ -8966,7 +8966,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       curbsideWeather.drive(weather);
       weatherBtn.textContent = bayWeather.mode[0].toUpperCase() + bayWeather.mode.slice(1);
     } else {
-      const contractHour = { city: 19.9, lowkey: 18.4, northridge: 21.25, testlake: 20.6 };
+      const contractHour = { city: 19.9, lowkey: 18.4, northridge: 21.25, testlake: 20.6, sterling: 18.55 };
       const hourParam = urlParams.get('hour') ?? (nightRun ? contractHour[currentMapId] : stormMode ? '15' : detail ? '16.5' : null);
       if (hourParam !== null && Number.isFinite(Number(hourParam))) {
         clock.set(Number(hourParam));

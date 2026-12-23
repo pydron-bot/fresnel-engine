@@ -37,10 +37,13 @@ export const SIGNS: ReadonlyArray<{ name: string; colour: string }> = [
   { name: 'ELK LODGE', colour: '#ffb03f' }, { name: 'STUMP BAR', colour: '#ff4fd8' }, { name: 'HARDWARE', colour: '#4fa8ff' },
   { name: 'FEED & SEED', colour: '#b6ff4f' }, { name: 'TRADING POST', colour: '#ffe9a8' }, { name: 'BAKERY', colour: '#ff9ad5' },
   { name: 'CHAINSAW ART', colour: '#ff8a5c' }, { name: 'SALVAGE', colour: '#ffd23f' }, { name: 'MOTOR LODGE', colour: '#3fe0ff' },
+  ...['BRINE', 'NIGHT BAIT', 'WAVEBAND', 'NET WORKS', 'TUG CLUB', 'PAWN', 'CUSTOMS', 'HOOK & LINE',
+    'FREIGHT', 'TIDE CAFE', 'ICE', 'CRATE 9', 'RADIO', 'UNION', 'DRY GOODS'].map((name, i) =>
+    ({ name, colour: ['#ffbb52', '#78efe2', '#f77759'][i % 3] })),
 ];
 const PORCH = 1.8;
 const FLAT = new Set(['shop', 'motel', 'police', 'hospital']);
-const ROW_PX = 112;
+const rowHeight = (rows: number) => Math.min(112, Math.floor(4096 / rows));
 const ATLAS_W = 512;
 /** A pier deck's top over the water (`world/islandWater.ts` DECK_TOP), m. */
 export const DECK_TOP = 0.75;
@@ -631,19 +634,19 @@ function roofMaterial(country: boolean): THREE.MeshStandardNodeMaterial {
 function signAtlas(rows: number): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = ATLAS_W;
-  canvas.height = ROW_PX * rows;
+  canvas.height = rowHeight(rows) * rows;
   const ctx = canvas.getContext('2d')!;
   ctx.fillStyle = '#fff';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   SIGNS.slice(0, rows).forEach((s, i) => {
-    let size = 86;
+    let size = Math.min(86, rowHeight(rows) - 12);
     ctx.font = `900 ${size}px system-ui, -apple-system, 'Arial Black', sans-serif`;
     while (ctx.measureText(s.name).width > ATLAS_W - 36 && size > 16) {
       size -= 2;
       ctx.font = `900 ${size}px system-ui, -apple-system, 'Arial Black', sans-serif`;
     }
-    ctx.fillText(s.name, ATLAS_W / 2, i * ROW_PX + ROW_PX / 2 + 4);
+    ctx.fillText(s.name, ATLAS_W / 2, i * rowHeight(rows) + rowHeight(rows) / 2 + 4);
   });
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -667,7 +670,7 @@ function signMaterial(atlas: THREE.Texture, rows: number): THREE.MeshStandardNod
       const u = I.local.x.add(0.5);
       const v = float(0.5).sub(I.local.z);
       const aspect = I.size.x.div(I.size.z);
-      const rowAspect = ATLAS_W / ROW_PX;
+      const rowAspect = ATLAS_W / rowHeight(rows);
       const uv = vec2(u, v).toVar();
       If(aspect.lessThan(rowAspect), () => {
         uv.y.assign(v.sub(0.5).mul(rowAspect).div(aspect).add(0.5));

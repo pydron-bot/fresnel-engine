@@ -282,7 +282,7 @@ export function loadCurbsideSave(store: CurbsideSaveStorage | null, worldId = 'c
     if (st) shared = sanitiseShared(JSON.parse(st));
   } catch { /* ignore */ }
   if (!shared) {
-    const allKeys = ['curbside.save', 'curbside.save.lowkey', 'curbside.save.northridge', 'curbside.save.testlake'];
+    const allKeys = ['curbside.save', 'curbside.save.lowkey', 'curbside.save.northridge', 'curbside.save.testlake', 'curbside.save.sterling'];
     const rawSaves: unknown[] = [];
     for (const k of allKeys) {
       try {

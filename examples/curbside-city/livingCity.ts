@@ -36,7 +36,7 @@ import {
 import { CrestOcean, type OceanUniforms } from '../../src/webgpu/water/ocean';
 import { SHARK_GLB, SHARK_NODE, SHARK_WATERS } from './wildlifeProfile';
 
-export type CurbsideMapId = 'city' | 'lowkey' | 'northridge' | 'testlake';
+export type CurbsideMapId = 'city' | 'lowkey' | 'northridge' | 'testlake' | 'sterling';
 
 export interface CurbsideMapMeta {
   id: CurbsideMapId;
@@ -90,6 +90,10 @@ export const CURBSIDE_MAPS: Readonly<Record<CurbsideMapId, CurbsideMapMeta>> = {
     crossingTo: [
       { targetMap: 'city', label: 'Tunnel back to THE CITY', x: 240, z: 0 },
     ],
+  },
+  sterling: {
+    id: 'sterling', name: 'PORT STERLING', tagline: 'Twin spans · the container port & Nell’s 2 jobs',
+    defaultHour: 17.9, hasWater: true, waterLevel: -0.35, hasSnow: false, hasShark: false,
   },
   testlake: {
     id: 'testlake',

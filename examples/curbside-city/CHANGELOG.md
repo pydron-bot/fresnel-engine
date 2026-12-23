@@ -1,5 +1,9 @@
 # Curbside
 
+## [0.99.15] - 2026-12-23 — Port Sterling
+
+Drive the twin bridges between six waterfront districts. Watch the container cranes from West Span, take two jobs from Nell, race Twin Spans or sign up for three new After Hours runs. Open Port Sterling in Studio to edit the roads and jobs.
+
 ## [0.99.14] - 2026-12-23 — Storms that pass over
 
 - **Showers arrive.** Rain comes across the map as a front: a dark bank of cloud on the horizon, gusts, then the rain, and clearing behind it. One street can be wet while the next is still dry.
