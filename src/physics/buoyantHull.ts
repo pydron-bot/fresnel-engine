@@ -69,6 +69,8 @@ interface Probe {
 }
 
 const G = 9.81;
+/** Wind push per (m/s)² of wind over the deck, m/s². */
+const WINDAGE = 0.0013;
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 
 export class BuoyantHull {
@@ -144,7 +146,10 @@ export class BuoyantHull {
     this.interpolate(1);
   }
 
-  /** One fixed step (1/60 s is what it is tuned at; anything up to 1/30 is stable). */
+  /**
+   * One fixed step (1/60 s is what it is tuned at; anything up to 1/30 is stable). `wind` is the wind's velocity, m/s:
+   * it pushes on what stands out of the water, a little at rest and harder when she drives into it.
+   */
   update(dt: number, input: HullInput, water: HullWater, wind?: { x: number; z: number }): void {
     const h = Math.min(Math.max(dt, 0.001), 1 / 30);
     this.pose.capturePrevious();
@@ -221,8 +226,14 @@ export class BuoyantHull {
     const slopeZ = (ahead / aheadW - astern / asternW) / (s.length * 0.55), slopeX = tiltSide / (s.beam * 0.42);
     fwd -= G * 0.32 * THREE.MathUtils.clamp(slopeZ, -0.6, 0.6) * wet * h;
     side -= G * 0.2 * THREE.MathUtils.clamp(slopeX, -0.6, 0.6) * wet * h;
-    this.velocity.x = fwd * sy + side * cy + (wind?.x ?? 0) * h;
-    this.velocity.z = fwd * cy - side * sy + (wind?.z ?? 0) * h;
+    this.velocity.x = fwd * sy + side * cy;
+    this.velocity.z = fwd * cy - side * sy;
+    if (wind) {
+      const wx = wind.x - this.velocity.x, wz = wind.z - this.velocity.z;
+      const push = WINDAGE * Math.hypot(wx, wz) * h;
+      this.velocity.x += wx * push;
+      this.velocity.z += wz * push;
+    }
 
     // ---- Heave
     // A little heavier in the air than it is: hops read as weight, not as a float.

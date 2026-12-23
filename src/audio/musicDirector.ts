@@ -149,6 +149,11 @@ export class MusicDirector {
     return !this.mutedLayers.has(layer);
   }
 
+  /** Turn one layer on or off, as {@link toggleLayer}, whatever it is now: safe to call every frame from game state. */
+  setLayer(layer: string, on: boolean): void {
+    if (this.mutedLayers.has(layer) === on) this.toggleLayer(layer);
+  }
+
   /** Record a combat event at `simTime` (s); 3+ events within 8 s automatically trigger `'tension'` music! */
   reportCombat(simTime: number): void {
     this.combatEvents.push(simTime);

@@ -140,6 +140,21 @@ describe('BuoyantHull', () => {
     for (let t = 0; t < seconds; t += DT) hull.update(DT, { throttle, steer, boost }, water);
   };
 
+  it('drifts with a gale at rest and still makes way against it', () => {
+    const gale = { x: 0, z: -15 };
+    const flat = { heightAt: () => 0 };
+    const adrift = new BuoyantHull();
+    adrift.place(0, 0, 0, Math.PI / 2);
+    for (let i = 0; i < 600; i++) adrift.update(1 / 60, { throttle: 0, steer: 0 }, flat, gale);
+    expect(adrift.position.z).toBeLessThan(-0.5);
+    expect(adrift.position.z).toBeGreaterThan(-12);
+    const into = new BuoyantHull();
+    into.place(0, 0, 0, 0);
+    for (let i = 0; i < 900; i++) into.update(1 / 60, { throttle: 1, steer: 0 }, flat, gale);
+    expect(into.speed).toBeGreaterThan(10);
+    expect(into.speed).toBeLessThan(into.spec.topSpeed);
+  });
+
   it('floats level at its waterline', () => {
     const hull = new BuoyantHull();
     hull.place(0, 1.5, 0, 0);
