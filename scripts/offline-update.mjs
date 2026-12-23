@@ -1,5 +1,5 @@
 // The real worker and registration of fresnel-engine/offline, around two tiny releases:
-// a downloaded release must start on the next launch, and never under another open window.
+// a downloaded release must start on the next launch, even while another window is closing, and never under an open one.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -57,7 +57,29 @@ try {
   await other.close();
   await page.reload();
   await shows(3);
-  console.log('Offline update passed: next launch switches once, other windows are left alone');
+
+  // Another window that is just closing holds the switch up; it must not call it off until the launch after.
+  release = 4;
+  await page.reload();
+  await downloaded();
+  const closing = await context.newPage();
+  await closing.route('**/register.js', (route) => route.abort()); // it only plays: it asks for nothing
+  await closing.goto(url);
+  await page.reload();
+  await page.waitForTimeout(400);
+  await closing.close();
+  await shows(4);
+
+  // However a stored release comes to take over, the page it takes over from has lost its files and starts again.
+  release = 5;
+  await page.reload();
+  await downloaded();
+  const before = loads;
+  await page.evaluate(async () => (await navigator.serviceWorker.getRegistration()).waiting.postMessage('activate-update'));
+  await shows(5);
+  await page.waitForTimeout(500);
+  assert.equal(loads, before + 1, 'and only once');
+  console.log('Offline update passed: next launch switches once, waits for a closing window, leaves an open one alone');
 } finally {
   await browser.close();
   server.closeAllConnections();

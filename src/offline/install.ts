@@ -37,16 +37,17 @@ export async function installOffline(opts: OfflineOptions = {}): Promise<Offline
   }
   report('installing');
   try {
+    // This page came from a stored release. When another one takes over, whichever window asked for it, this page's files
+    // are gone: start again. A first install takes over too, and has nothing to replace.
+    if (navigator.serviceWorker.controller)
+      navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
     const registration = await navigator.serviceWorker.register(opts.worker ?? './sw.js', {
       scope: opts.scope ?? './',
       updateViaCache: 'none',
     });
     // A release downloaded during an earlier visit is still waiting: a reload alone never lets it in.
     // Switch now, before play starts. One that arrives later waits for the next launch.
-    if (registration.waiting && navigator.serviceWorker.controller) {
-      navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
-      registration.waiting.postMessage('activate-update');
-    }
+    if (navigator.serviceWorker.controller) registration.waiting?.postMessage('activate-update');
     const refresh = (): void => {
       const update = !!(registration.waiting && registration.active);
       if (registration.active?.state === 'activated') report('ready', status.updateReady || update);
