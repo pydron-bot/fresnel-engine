@@ -1,0 +1,16 @@
+{
+  "format": "fresnel-material-v1",
+  "id": "Harbour brick",
+  "surface": {
+    "color": "#a34f3b",
+    "metalness": 0.04,
+    "roughness": 0.82,
+    "map": {
+      "pattern": "bricks",
+      "scale": 4,
+      "seed": 7,
+      "colorA": "#a34f3b",
+      "colorB": "#d9cfc0"
+    }
+  }
+}
