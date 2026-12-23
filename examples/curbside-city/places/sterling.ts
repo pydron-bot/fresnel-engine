@@ -119,6 +119,25 @@ export const sterling: CurbsidePlace = {
     sites: [{ x: -202, z: -95, heading: Math.PI / 2, label: 'PORT STERLING', accent: '#ffbb52', base: '#113849' }],
     planting: planting.sterling,
   },
+  foliage: {
+    season: 'summer',
+    standIns: {
+      tree_round: { mix: [['oak', 2], ['birch', 1], ['maple', 1]], tall: [5.4, 7.2] },
+    },
+    rows: [
+      // Wind-bent pines and birches behind the quays.
+      { roads: ['street', 'lane', 'boulevard', 'causeway'], every: 17, back: 4.6, share: 0.42, mix: [['pine', 2], ['birch', 3], ['spruce', 1]], tall: [5.4, 8.6] },
+    ],
+    gardens: [
+      { lots: ['house', 'motel'], every: 2.1, share: 0.45, mix: [['shrub', 4], ['flowerShrub', 1], ['fern', 1]] },
+    ],
+    woods: [
+      { where: { on: ['land'] }, every: 15, gaps: 0.86, clumps: 1, road: 5, wall: 4, mix: [['birch', 2], ['pine', 1]], tall: [4.8, 8], under: { every: 6.5, gaps: 0.8, mix: [['sagebrush', 3], ['shrub', 2], ['boulderFlat', 2], ['boulderRound', 1]] } },
+    ],
+    cover: [
+      { where: { on: ['land'] }, density: 0.34, patches: 0.7, mix: [['grass', 8], ['tallGrass', 4], ['flowers', 0.5]] },
+    ],
+  },
   board: { ground: '#173f52', roof: 0xd7c591 },
   spawns: {
     safeHouse: { x: -245, z: -98, heading: 1.5708 },

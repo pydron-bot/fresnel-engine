@@ -148,6 +148,20 @@ export const testlake: CurbsidePlace = {
     beds: () => [...medianBeds(() => 0)(), ...rushes()],
     planting: planting.testlake,
   },
+  foliage: {
+    season: 'summer',
+    standIns: {
+      palm: { mix: [['palm', 1], ['palmTall', 1]], tall: [7.2, 9.4] },
+      tree_round: { mix: [['oakBroad', 1], ['maple', 1]], tall: [4.8, 6.4] },
+      tree_tall: { mix: [['fir', 2], ['spruce', 1]], tall: [5.6, 8] },
+      flame_tree: { mix: [['flameTree', 1]], tall: [4.8, 6] },
+      shrub: { mix: [['shrub', 1]], tall: [0.8, 1.1] },
+      shrub_flower: { mix: [['flowerShrub', 1]], tall: [0.8, 1.1] },
+    },
+    cover: [
+      { where: { on: ['land'] }, density: 0.4, patches: 0.5, mix: [['grass', 10], ['tallGrass', 1], ['flowers', 1]] },
+    ],
+  },
   board: { ground: '#3f5b4d', roof: 0xd7c591 },
   spawns: {
     safeHouse: { x: -60, z: 6, heading: 1.5708 },

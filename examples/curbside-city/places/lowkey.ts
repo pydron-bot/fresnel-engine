@@ -155,6 +155,26 @@ export const lowkey: CurbsidePlace = {
     beds: medianBeds((x) => -13.48 + (x + 24.25) * (x < -24 ? 0.115 : x < 5 ? 0.144 : 0.178)),
     planting: planting.lowkey,
   },
+  foliage: {
+    season: 'summer',
+    standIns: {
+      palm: { mix: [['palm', 4], ['palmTall', 3], ['fanPalm', 2]], tall: [7.2, 9.6] },
+      tree_round: { mix: [['oakBroad', 3], ['oak', 2], ['fanPalm', 1]], tall: [4.8, 6.4] },
+      tree_tall: { mix: [['cypress', 2], ['pine', 1]], tall: [6, 8] },
+      flame_tree: { mix: [['flameTree', 1]], tall: [4.8, 6] },
+      shrub: { mix: [['shrub', 1], ['tropical', 1]], tall: [0.8, 1.2] },
+      shrub_flower: { mix: [['flowerShrub', 1]], tall: [0.8, 1.1] },
+      hedge: { mix: [['hedge', 1]], tall: [0.95, 1.05], run: [2.8, 0.85] },
+    },
+    gardens: [
+      { lots: ['house', 'motel', 'trailer'], every: 1.9, share: 0.5, mix: [['tropical', 4], ['flowerShrub', 4], ['shrub', 2], ['agave', 2]] },
+    ],
+    cover: [
+      { where: { on: ['land'] }, density: 0.3, patches: 0.55, mix: [['grass', 10], ['flowers', 1], ['groundcover', 1]] },
+      // Sea oats where the sand meets the lawns.
+      { where: { on: ['sand'] }, density: 0.05, patches: 1, mix: [['tallGrass', 5], ['agave', 1]] },
+    ],
+  },
   board: { ground: '#155366', roof: 0xf1a47c },
   spawns: {
     safeHouse: { x: -51.06, z: -10.26, heading: 1.4325 },

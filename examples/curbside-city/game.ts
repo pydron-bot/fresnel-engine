@@ -103,6 +103,7 @@ import {
 import { ParityModalController, type CurbsideSettings } from './parityUi';
 import { drivingShaping, handlingTuning, sanitizeHandling } from './handlingSettings';
 import { plantedDistrict } from './districtPlanting';
+import { CurbsideFoliage, standsIn } from './foliage/index';
 import { enhanceCurbsideVisualParity } from './curbsideWorld';
 import { CurbsideCameraRig, CURBSIDE_FOLLOW_RATE } from './curbsideCamera';
 import {
@@ -799,6 +800,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const city = new MapCityBuilder(scene, cityBuildData, collision, {
     ...CURBSIDE_MAP_STYLE,
     knockable: (k) => k in KNOCKABLE,
+    propsDrawnElsewhere: (k) => standsIn(place.foliage, k),
     styledLotDressing: cityNeon === null,
     lotWallColour: (_lot, i) => lotWalls.get(i),
     skipFlatMountains: !!place.ground.relief,
@@ -3194,6 +3196,16 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     else collision.addOrientedBox(`forest-${i}`, f.x, f.z, f.hx * 2, f.hz * 2, f.heading, 'prop', f.h);
   }
 
+  // What grows here (`foliage/`): the map's plants and woods, and what the place plants besides.
+  const foliage = place.foliage ? new CurbsideFoliage(place.foliage, { map: cityData, props: cityBuildData.props, graph: visualParity.island.graph, field: visualParity.island.field, forest: visualParity.island.forest }, pipeline.tier) : null;
+  if (foliage) {
+    scene.add(foliage.group);
+    foliage.solids.forEach((f, i) => {
+      if (f.shape === 'circle') collision.addCircle(`plant-${i}`, f.x, f.z, f.r, 'tree', f.h);
+      else collision.addOrientedBox(`plant-${i}`, f.x, f.z, f.hx * 2, f.hz * 2, f.heading, 'prop', f.h);
+    });
+  }
+
   // Task 37: 1:1 swimming in the sea & car sinking (`waterPhysics.ts`: original `src/systems/water.ts`).
   const waterQuery: WaterQuery | null = visualParity.waterAt && visualParity.shoreAt
     ? {
@@ -3221,17 +3233,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // (The original's vents replace the map builder's own road steam.)
   city.group.getObjectByName('city-steam-vents')?.removeFromParent();
   const phase6 = new CurbsidePhase6World({ mapId: currentMapId, seed: cityData.seed || 1337, tier: pipeline.tier, particles, waterAt: visualParity.waterAt });
-  // Inexpensive visual flourishes (litter, shell casings, brake pools, exhaust, footstep splashes, steam, motes, lens drops, ped shadows, park hyperTrees).
-  const parkCenters = parkWaterPlan.fountains.length > 0
-    ? parkWaterPlan.fountains.slice(0, 3).map((f) => ({ x: f.x, z: f.z }))
-    : [];
+  // Inexpensive visual flourishes (litter, shell casings, brake pools, exhaust, footstep splashes, steam, motes, lens drops, ped shadows).
   const flourishes = new CurbsideFlourishes({
     scene,
-    renderer: pipeline.renderer,
     tier: pipeline.tier,
     mapId: currentMapId,
     citySeed: cityData.seed || 1337,
-    parkCenters,
     groundAt: citySurfaceHeight,
   });
   const brakeScratch: { x: number; z: number; yaw: number; brake: number }[] = [];
@@ -3273,7 +3280,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     aimSeeThrough({
       on: !inPreview() && seeThroughOn({ angled: settings.cameraStyle === 'overhead' && curbsideCam.angled !== null, chase: settings.cameraStyle === 'chase', firstPerson: lowView }),
       alive: !ended, x: focus.x, z: focus.z, y: focus.y, driving: !onFoot, speed: Math.abs(car.speed), eye: camera.position,
-      forest: place.life.wild && settings.cameraStyle === 'overhead' && !lowView,
+      forest: (place.life.wild || foliage !== null) && settings.cameraStyle === 'overhead' && !lowView,
     });
     fireworks.update(dt, sky.hour, carFxView);
     flyovers.update(dt, sky.hour, focus.x, focus.z);
@@ -5845,6 +5852,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         ['fx', () => swapFxTier(t)],
         ['ragdolls', () => { pedRagdolls.setTier(t); playerRagdollClaimed = false; }],
         ['pools', () => applyLoadSizes(t)],
+        ['foliage', () => foliage?.setTier(t)],
         ['shadows', () => sky.setShadowMapSize(shadowSize)],
       ];
       for (const [name, run] of steps) {
@@ -8793,7 +8801,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       crossing.update(paused ? 0 : dt);
       // 6.9.0: the effects layer this frame: the sky's light on its smoke, the wind the rain falls in, the rain on fires.
       curbsideFx.frame(paused || ended ? 0 : dt, camera, sky.sunDir, sky.sunColor, sky.skyZenith, sky.night, ((localStorm?.sample.windX ?? 2.2) + (storm?.here.windX ?? 0)) * 0.5, ((localStorm?.sample.windZ ?? 0.8) + (storm?.here.windZ ?? 0)) * 0.5, weather.rainIntensity);
-      // Update Curbside inexpensive visual flourishes (exhaust, footsteps, litter, casings, steam, motes, lens drops, ped shadows, park hyperTrees)
+      // Update Curbside inexpensive visual flourishes (exhaust, footsteps, litter, casings, steam, motes, lens drops, ped shadows)
       if (!paused && !ended) {
         if (!onFoot) {
           flourishes.emitCarExhaust(
@@ -8834,8 +8842,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         firstPerson: firstPerson || hoodView,
         reduceMotion: settings.reduceMotion === true,
         sunDir: sky.sunDir,
-        sunColor: sky.sunColor,
         pedShadows: pedShadowScratch,
+      });
+      foliage?.update({
+        dt: paused || ended ? 0 : dt, time: simTime, camera, pixels: pipeline.renderer.domElement.height, sunDir: sky.sunDir, sunColor: sky.sunColor, night: sky.night,
+        snow: weather.snowCover, wetness: weather.wetness, still: settings.reduceMotion === true,
+        windX: (localStorm?.sample.windX ?? 2.2) + (storm?.here.windX ?? 0), windZ: (localStorm?.sample.windZ ?? 0.8) + (storm?.here.windZ ?? 0),
       });
       pipeline.render(dt, sky.sunDir);
       restoreShot?.();
@@ -9091,6 +9103,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const crowdSurgeModels: ReturnType<typeof characterBodies.create>[] = [];
   Object.assign(window, {
     curbsideDemo: {
+      get foliage() { return foliage; },
       scene, camera, pipeline, sky, city, cityNeon, graph, collision, traffic, crowd, particles, weather, car, player, radar, debugDiag,
       controls,
       // 6.10.1: per-step times of the last tier change, and the change itself (await it).
@@ -9579,7 +9592,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         addWorldLightTo(scene);
         addWorldLightTo(weaponsPrewarm);
         // Phase 6: the see-through cut in the City's buildings and Northridge's crowns, before they compile.
-        applySeeThrough(currentMapId, [city.group, ...(cityNeon ? [cityNeon.group] : []), ...scene.children.filter((c) => c.name === 'curbside-visual-parity' || c.name === 'curbside-city-look')]);
+        applySeeThrough(currentMapId, [city.group, ...(cityNeon ? [cityNeon.group] : []), ...scene.children.filter((c) => c.name === 'curbside-visual-parity' || c.name === 'curbside-city-look' || c.name === 'curbside-foliage')]);
+        foliage?.prepare(pipeline.renderer);
         lightWorldFromSky();
         // 6.9.0: the effects layer's flipbook atlases, so the prewarm draws (and uploads) them.
         await loadFxAtlases();
@@ -9647,5 +9661,5 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   });
   void curbsideBench.runFromUrl();
 
-  return { loop, scene, ready: prewarmCurbside(), disposeDetail: () => { observeSandbox.dispose(); flourishes.dispose(); debugDiag.dispose(); director?.dispose(); resetSportCar(); fracture?.dispose(); fronts?.dispose(); void tilePack.then(pack => pack?.dispose()); void parkPack.then(pack => pack?.dispose()); worldLight.lampColor.value.copy(initialLampColor); }, disposeStorm: () => localStorm?.dispose() };
+  return { loop, scene, ready: prewarmCurbside(), disposeDetail: () => { foliage?.dispose(); observeSandbox.dispose(); flourishes.dispose(); debugDiag.dispose(); director?.dispose(); resetSportCar(); fracture?.dispose(); fronts?.dispose(); void tilePack.then(pack => pack?.dispose()); void parkPack.then(pack => pack?.dispose()); worldLight.lampColor.value.copy(initialLampColor); }, disposeStorm: () => localStorm?.dispose() };
 }

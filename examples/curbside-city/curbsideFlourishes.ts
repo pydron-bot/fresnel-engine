@@ -1,5 +1,5 @@
 /**
- * Curbside inexpensive visual flourishes (0–1 draw call each) + bonus park `hyperTrees` grove:
+ * Curbside inexpensive visual flourishes (0–1 draw call each):
  *
  *  1. Exhaust puffs & shift backfire pops (0 new draws — reuses `curbsideFx.puff`)
  *  2. Wind-blown street litter & leaves (1 instanced draw, camera-local box + car wake kick)
@@ -11,20 +11,8 @@
  *  8. Screen-space rain lens droplets overlay (DOM/CSS, 0 GPU draws, respects `reduceMotion`)
  *  9. Soft grounded contact shadow discs under pedestrians (1 instanced draw)
  * 10. Subtle awning cloth sway (`applyAwningSway` in `curbsideWorld.ts`, 0 new draws)
- * 11. Bonus: park / plaza `hyperTrees` grove (4-tier LOD + 12×12 impostors, desktop/medium+)
  */
 import * as THREE from 'three/webgpu';
-import {
-  buildHyperForest,
-  buildHyperTextureLibrary,
-  buildWind,
-  HYPER_SPECIES,
-  type HyperForest,
-  type HyperTextureLibrary,
-  type HyperTreeSpot,
-  type Season,
-  type WindField,
-} from '../../src/webgpu/index';
 import { planSteamVents, SteamVentRenderer } from '../../src/kits/urban/index';
 import type { QualityTier } from '../../src/core/quality';
 import type { FlatGlows } from './curbsidePhase6';
@@ -183,12 +171,9 @@ export function stepLitterParticles(
 
 export interface CurbsideFlourishesOptions {
   scene: THREE.Scene;
-  renderer: THREE.WebGPURenderer;
   tier: QualityTier;
   mapId: string;
   citySeed: number;
-  /** Optional clear park / plaza anchor positions for bonus `hyperTrees` groves. */
-  parkCenters?: { x: number; z: number }[];
   groundAt: (x: number, z: number) => number;
 }
 
@@ -229,11 +214,6 @@ export class CurbsideFlourishes {
   private readonly pedShadowMesh: THREE.InstancedMesh;
   private readonly pedShadowTex: THREE.DataTexture;
 
-  // 11. Bonus park `hyperTrees` grove (optional, medium+ / non-lowkey)
-  private readonly hyperTexLib: HyperTextureLibrary | null = null;
-  private readonly hyperWind: WindField | null = null;
-  private readonly hyperForest: HyperForest | null = null;
-
   // 1 & 5. Rate accumulators for exhaust & footstep puffs
   private exhaustAcc = 0;
   private stepAcc = 0;
@@ -242,7 +222,6 @@ export class CurbsideFlourishes {
   // Reusable scratch objects (zero per-frame GC)
   private readonly dummy = new THREE.Object3D();
   private readonly tmpCol = new THREE.Color();
-  private readonly noBoat = new THREE.Vector4(0, 0, 0, 0);
   private readonly disposables: { dispose(): void }[] = [];
 
   constructor(opts: CurbsideFlourishesOptions) {
@@ -387,47 +366,6 @@ export class CurbsideFlourishes {
     this.group.add(this.pedShadowMesh);
     this.disposables.push(psGeo, psMat, this.pedShadowTex);
 
-    // ---- 11. Bonus: Park / plaza `hyperTrees` grove (4-tier LOD + 12×12 impostors, non-phone)
-    if (!isPhone && opts.parkCenters && opts.parkCenters.length > 0) {
-      const spots: HyperTreeSpot[] = [];
-      const ferns: { x: number; y: number; z: number; scale: number; rotY: number }[] = [];
-      for (let pi = 0; pi < opts.parkCenters.length; pi++) {
-        const pc = opts.parkCenters[pi];
-        const count = isLow ? 3 : 6;
-        for (let t = 0; t < count; t++) {
-          const ang = (t / count) * Math.PI * 2 + pi * 0.7;
-          const rad = 7 + (t % 3) * 5.2;
-          const tx = pc.x + Math.cos(ang) * rad;
-          const tz = pc.z + Math.sin(ang) * rad;
-          const sc = 0.72 + ((t + pi) % 4) * 0.1;
-          spots.push({
-            x: tx,
-            y: opts.groundAt(tx, tz),
-            z: tz,
-            rotY: (t * 1.9 + pi) % (Math.PI * 2),
-            scaleXZ: sc,
-            scaleY: sc * (0.9 + (t % 3) * 0.08),
-            species: HYPER_SPECIES[(pi + t) % 4],
-            seed: ((pi * 17 + t * 31) % 100) / 100,
-          });
-          if (!isLow) {
-            for (let f = 0; f < 3; f++) {
-              const fa = ang + (f - 1) * 0.9;
-              const fx = tx + Math.cos(fa) * 1.8;
-              const fz = tz + Math.sin(fa) * 1.8;
-              ferns.push({ x: fx, y: opts.groundAt(fx, fz), z: fz, scale: 0.8 + (f % 2) * 0.25, rotY: fa });
-            }
-          }
-        }
-      }
-      if (spots.length > 0) {
-        this.hyperTexLib = buildHyperTextureLibrary(256, 256);
-        this.hyperWind = buildWind();
-        this.hyperForest = buildHyperForest(spots, ferns, opts.renderer, this.hyperWind, this.hyperTexLib);
-        this.group.add(this.hyperForest.group);
-      }
-    }
-
     opts.scene.add(this.group);
   }
 
@@ -553,8 +491,6 @@ export class CurbsideFlourishes {
     firstPerson: boolean;
     reduceMotion: boolean;
     sunDir: THREE.Vector3;
-    sunColor: THREE.Color;
-    season?: Season;
     pedShadows: readonly PedShadowInput[];
   }): void {
     const dt = Math.min(0.05, Math.max(0.001, opts.dt));
@@ -651,34 +587,11 @@ export class CurbsideFlourishes {
     this.pedShadowMesh.count = psi;
     this.pedShadowMesh.visible = psi > 0;
     if (psi > 0) this.pedShadowMesh.instanceMatrix.needsUpdate = true;
-
-    // 11. Bonus park `hyperTrees` grove (4-tier LOD + impostors)
-    if (this.hyperForest && this.hyperWind) {
-      this.hyperWind.update(dt, opts.time, Math.max(0.4, Math.hypot(opts.windX, opts.windZ) * 0.35), opts.camera, this.noBoat);
-      this.hyperForest.update(opts.camera, {
-        season: opts.season ?? (opts.snow > 0.15 ? 'Winter' : 'Autumn'),
-        sunDir: opts.sunDir,
-        sunColor: opts.sunColor,
-        windAnim: true,
-        lodBias: 0.9,
-        forceLod: -1,
-        smoothLod: true,
-        impostors: true,
-        culling: true,
-        debugMode: 'off',
-        snow: opts.snow,
-        wetness: opts.rain,
-        sssStrength: 1.0,
-      });
-    }
   }
 
   dispose(): void {
     this.lensEl.remove();
     this.steamVents?.dispose();
-    this.hyperForest?.dispose();
-    this.hyperWind?.dispose();
-    this.hyperTexLib?.dispose();
     for (const d of this.disposables) d.dispose();
     this.group.removeFromParent();
   }

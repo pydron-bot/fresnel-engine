@@ -5,6 +5,7 @@
  */
 import type { AgxGradeTuning, CollisionWorld, LifeCycleSpawns, QualityTier, SkyKey } from '../../../src/index';
 import type { CityMapFile, TrafficProfile } from '../../../src/kits/urban/index';
+import type { PlaceFoliage } from '../foliage/plan';
 import type { BarkBank } from '../citizensAndGangs';
 import type { Place as SoundPlace } from '../citySounds';
 import type { NightRoute } from '../nightCircuit';
@@ -191,6 +192,8 @@ export interface CurbsidePlace {
   air: PlaceAir;
   afterHours: PlaceAfterHours;
   districts: PlaceDistricts;
+  /** What grows here (left out: the map file's plants as the prop models draw them). docs/curbside-places.md */
+  foliage?: PlaceFoliage;
   /** Its replay board (`examples/replay`): the ground (an island's: the sea) and the roofs. */
   board: { ground: string; roof: number };
   /** Where the player wakes: the safe house, the station steps and the hospital's. */

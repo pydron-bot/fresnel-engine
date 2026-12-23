@@ -32,6 +32,35 @@ eachPlace((p) => p.names.short);      // one field of every place, keyed by id
 
 The Studio, the title screen, the After Hours poster, the replay page and the save slots pick the new id up by themselves.
 
+## What grows there
+
+`foliage` in the definition says what grows on the map, and `foliage/` plants it: `plan.ts` works out where, `index.ts` draws it with the engine's [`FoliageField`](GUIDE.md) in the game's light, weather and wind.
+
+| Field | Plants |
+|---|---|
+| `standIns` | What stands for each plant kind in the map file and the country's woods. The colliders stay the map's. Kinds not named keep their models. |
+| `woods` | Trees over a ground (`on`) or inside outlines (`inside`), so far apart, with gaps or clearings, clear of roads and walls. `under` adds ferns, boulders, logs and stumps between them. |
+| `rows` | Trees along the kerbs of some road kinds, or down a median |
+| `beds` | Flowers in an outline, with a clipped hedge round it |
+| `gardens` | Shrubs and flowers along the walls of some lots, clear of the door |
+| `cover` | Grass, ferns and flowers, grown as they come near and never stored |
+| `season`, `tone` | Leaf colour (autumn turns the broadleaves and larches, winter bares them) and how it sits in the place's palette |
+
+```ts
+foliage: {
+  season: 'autumn',
+  standIns: { fir: { mix: [['fir', 5], ['spruce', 1]], tall: [9, 12] } },
+  woods: [{
+    where: { on: ['woods', 'forest'] }, every: 7, gaps: 0.35, clumps: 0.8,
+    mix: [['aspen', 3], ['maple', 2], ['larch', 2], ['fir', 3]],
+    under: { every: 5, gaps: 0.5, mix: [['fern', 5], ['boulderRound', 1], ['fallenLog', 1]] },
+  }],
+  cover: [{ where: { on: ['meadow'] }, density: 0.4, patches: 0.5, mix: [['grass', 8], ['tallGrass', 3], ['flowers', 1]] }],
+},
+```
+
+The kinds are in `src/webgpu/foliage/foliageKinds.ts`. New trunks, boulders, logs and hedges get colliders. `tests/curbsideFoliage.test.ts` fails if one lands in a road, a wall or the sea. A draw holds one kind at one distance, so keep a place to about eight kinds of tree and as many low plants: a phone has 165 draws for the whole game.
+
 ## Kits
 
 `kit` is a function that imports the place's own module, so the other maps never download it. It returns a builder, which gets the scene group, the map, the quality tier and the collision world, and hands back what to update and dispose:

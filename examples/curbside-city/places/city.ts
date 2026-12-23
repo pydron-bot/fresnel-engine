@@ -141,6 +141,24 @@ export const city: CurbsidePlace = {
     ],
     planting: planting.city,
   },
+  foliage: {
+    season: 'summer',
+    standIns: {
+      tree_round: { mix: [['maple', 3], ['oakBroad', 2], ['birch', 1]], tall: [5.4, 7] },
+      tree_tall: { mix: [['spruce', 1], ['cedar', 1]], tall: [5.8, 7.4] },
+      palm: { mix: [['palm', 2], ['palmTall', 1]], tall: [7.4, 9] },
+      hedge: { mix: [['hedge', 1]], tall: [0.95, 1.05], run: [2.8, 0.85] },
+      shrub: { mix: [['shrub', 1]], tall: [0.8, 1.05] },
+      shrub_flower: { mix: [['flowerShrub', 1]], tall: [0.8, 1.05] },
+    },
+    rows: [
+      // Street trees where people live, and by the old shopfronts, with gaps for the signs.
+      { roads: ['street', 'lane'], every: 21, back: 0.9, share: 0.5, mix: [['birch', 2], ['maple', 2], ['oak', 1]], tall: [5.6, 7.4] },
+    ],
+    cover: [
+      { where: { on: ['park'] }, density: 0.6, patches: 0.4, mix: [['grass', 12], ['flowers', 1]] },
+    ],
+  },
   board: { ground: '#223e54', roof: 0xd7c591 },
   spawns: {
     safeHouse: { x: 9.5, z: 9.5, heading: 0 },

@@ -20,7 +20,7 @@ import {
 } from '../../src/kits/urban/index';
 import { ISLAND_ROOF_PALETTE } from './mapStyle';
 import { buildDistrictLandmarks } from './districtLandmarks';
-import { buildIslandLook } from './island/islandLook';
+import { buildIslandLook, type IslandLook } from './island/islandLook';
 import type { Relief } from './island/relief';
 import { coastDistance, sandDistance } from './island/islandField';
 import { waterAt as islandWaterAt } from './island/islandBuoys';
@@ -168,6 +168,8 @@ export function enhanceCurbsideVisualParity(
   forestSolids: readonly ForestSolid[];
   /** A country map's mountains and gorges (`island/relief.ts`). */
   relief: Relief | null;
+  /** Its roads, ground field and woods. */
+  island: Pick<IslandLook, 'graph' | 'field' | 'forest'>;
   dispose: () => void;
 } {
   const group = new THREE.Group();
@@ -500,6 +502,7 @@ export function enhanceCurbsideVisualParity(
     barrierSolids: islandLook.barrierSolids,
     forestSolids: islandLook.forestSolids,
     relief: islandLook.relief,
+    island: islandLook,
     dispose: () => {
       group.removeFromParent();
       for (const d of disposables) d.dispose();
