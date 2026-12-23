@@ -12,7 +12,8 @@
  *    `GetUp` / `8 s` KO / injured / burning / smoke-cough / gunfire-cower states, and data-driven
  *    `calm / fighter / armed` combat tempers (punching & shooting back + collectible weapon/cash drops).
  */
-import type { CollisionWorld } from '../physics/collision';
+import { hypot2 } from '../core/math2d';
+import type { CollisionWorld, ResolveResult } from '../physics/collision';
 import type { CarBody } from '../physics/arcadeVehicle';
 import { collidePedVehicle, PED_RADIUS } from '../physics/vehicleContacts';
 import type { CullBounds } from '../assets/characterBatch';
@@ -316,7 +317,7 @@ export function buildSidewalkNetwork(
     const nb = graph.nodes[hi];
     const vx = nb.x - na.x;
     const vz = nb.z - na.z;
-    const length = Math.max(0.1, Math.hypot(vx, vz));
+    const length = Math.max(0.1, hypot2(vx, vz));
     const segIdx = segments.length;
     const seg: SidewalkSegment = {
       a: lo,
@@ -474,7 +475,7 @@ export function buildSidewalkNetwork(
       if (armPos < 0 || k.a === k.b) continue;
       const ptIdx = end === 0 ? 0 : k.xs.length - 1;
       const reach = (node.shape ? Math.max(nodeRadii[nid], segments[k.segIdx].width * 0.5 + inset) : nodeRadii[nid]) + CORNER_REACH;
-      if (Math.hypot(k.xs[ptIdx] - node.x, k.zs[ptIdx] - node.z) > reach) continue;
+      if (hypot2(k.xs[ptIdx] - node.x, k.zs[ptIdx] - node.z) > reach) continue;
       const rel = end === 0 ? k.side : -k.side;
       if (rel > 0) corner[armPos * 2] = walk * 2 + end;
       else corner[((armPos - 1 + m) % m) * 2 + 1] = walk * 2 + end;
@@ -571,7 +572,7 @@ function roundOpenCorner(
   const hw1 = segments[a1.si].width * 0.5;
   let worst = Infinity;
   for (let t = 0.05; t < 1; t += 0.05) {
-    worst = Math.min(worst, Math.hypot(x0 + (x1 - x0) * t - nx, z0 + (z1 - z0) * t - nz));
+    worst = Math.min(worst, hypot2(x0 + (x1 - x0) * t - nx, z0 + (z1 - z0) * t - nz));
   }
   if (worst > Math.min(hw0, hw1) + 1) return;
   let span = a1.angle - a0.angle;
@@ -645,7 +646,7 @@ export function crossingClear(
     if (!inJunction && (mine > reach || (half !== 0 && mine < -1.5))) continue;
     if (!inJunction && along < ON_CROSSING && along > -ON_CROSSING) return false;
     const vel = v.vx * c.ox + v.vz * c.oz;
-    const closing = inJunction ? Math.hypot(v.vx, v.vz) : along * vel < 0 ? Math.abs(vel) : 0;
+    const closing = inJunction ? hypot2(v.vx, v.vz) : along * vel < 0 ? Math.abs(vel) : 0;
     if (closing > 0.5 && Math.abs(along) - ON_CROSSING < closing * needSeconds) return false;
   }
   return true;
@@ -883,6 +884,17 @@ export function rollPedTemper(rand: () => number, odds: PedTemperOdds = DEFAULT_
   return r < odds.armedBelow ? 'armed' : r < odds.fighterBelow ? 'fighter' : 'calm';
 }
 
+/** What one step of the crowd is about, held while its people take their turns. */
+class CrowdStep {
+  dt = 0.5;
+  simTime = 0.5;
+  rain = 0.5;
+  target!: CrowdPlayerTarget;
+  vehicles: readonly CrossingVehicleView[] = [];
+  collision: CollisionWorld | undefined = undefined;
+  events: CrowdCombatEvent[] = [];
+}
+
 export class SidewalkCrowdSim {
   readonly pedestrians: SidewalkPed[] = [];
   readonly network: SidewalkNetwork;
@@ -893,7 +905,23 @@ export class SidewalkCrowdSim {
   private readonly externalRng: (() => number) | null;
   private readonly sepGrid = new SpatialHash2D<SidewalkPed>(PED_SEPARATION_RADIUS);
   private readonly sepScratch: SidewalkPed[] = [];
-  private readonly sepOut = { x: 0, z: 0 };
+  private readonly sepOut = { x: 0.5, z: 0.5 };
+  private readonly now = new CrowdStep();
+  private readonly goal = { x: 0.5, z: 0.5 };
+  private readonly kerbSpot = { x: 0.5, z: 0.5 };
+  private readonly pushed: ResolveResult = { x: 0.5, z: 0.5, hit: false, normalX: 0.5, normalZ: 0.5, penetration: 0.5, hitId: null, hitTag: null };
+  private readonly roll = () => this.rand();
+  /** This step's vehicles going fast enough to knock someone down or make them jump (3 m/s): place, and which one. */
+  private fastX = new Float64Array(0);
+  private fastZ = new Float64Array(0);
+  private fastId = new Int32Array(0);
+  private fastCount = 0;
+  /** This step's vehicles with a body to be pushed out of: place, how near someone must be to touch it, and which one. */
+  private solidX = new Float64Array(0);
+  private solidZ = new Float64Array(0);
+  private solidReach = new Float64Array(0);
+  private solidId = new Int32Array(0);
+  private solidCount = 0;
   /** Pedestrian-pedestrian separation (personal space). Disable for scripted crowd tableaux. */
   separationEnabled = true;
 
@@ -938,7 +966,7 @@ export class SidewalkCrowdSim {
         baseSpeed: WALK_SPEED * pace,
         pace,
         mode: 'walk',
-        temper: rollPedTemper(() => this.rand(), this.profile.temper),
+        temper: rollPedTemper(this.roll, this.profile.temper),
         hp: PED_HP,
         timer: 0,
         stagger: 0,
@@ -1077,7 +1105,7 @@ export class SidewalkCrowdSim {
         p.pace = 0.45 + this.rand() * 0.28;
         p.baseSpeed = WALK_SPEED * p.pace;
         p.mode = 'walk';
-        p.temper = rollPedTemper(() => this.rand(), this.profile.temper);
+        p.temper = rollPedTemper(this.roll, this.profile.temper);
         p.hp = PED_HP;
         p.timer = 0;
         p.stagger = 0;
@@ -1156,7 +1184,7 @@ export class SidewalkCrowdSim {
     p.attackCooldown += PED_STAGGER_SECONDS;
     const dx = p.x - fromX;
     const dz = p.z - fromZ;
-    const d = Math.hypot(dx, dz) || 1;
+    const d = hypot2(dx, dz) || 1;
     p.vx = (dx / d) * 1.8;
     p.vz = (dz / d) * 1.8;
     return 'hit';
@@ -1187,7 +1215,7 @@ export class SidewalkCrowdSim {
   knockDown(p: SidewalkPed, fromX: number, fromZ: number, push = 3.0, seconds = PED_KNOCKDOWN_SECONDS): void {
     const dx = p.x - fromX;
     const dz = p.z - fromZ;
-    const d = Math.hypot(dx, dz) || 1;
+    const d = hypot2(dx, dz) || 1;
     if (p.mode !== 'down') p.yaw = Math.atan2(-dx, -dz);
     p.mode = 'down';
     p.timer = seconds;
@@ -1202,7 +1230,7 @@ export class SidewalkCrowdSim {
     if (p.mode === 'down' || p.mode === 'fight' || p.mode === 'shoot') return;
     const dx = p.x - fromX;
     const dz = p.z - fromZ;
-    const d = Math.hypot(dx, dz) || 1;
+    const d = hypot2(dx, dz) || 1;
     p.mode = 'flee';
     p.timer = Math.max(p.timer, seconds);
     p.fleeX = dx / d;
@@ -1316,7 +1344,7 @@ export class SidewalkCrowdSim {
     p.pace = 0.45 + this.rand() * 0.28;
     p.baseSpeed = WALK_SPEED * p.pace;
     p.mode = 'walk';
-    p.temper = rollPedTemper(() => this.rand(), this.profile.temper);
+    p.temper = rollPedTemper(this.roll, this.profile.temper);
     p.hp = PED_HP;
     p.timer = p.stagger = p.burning = p.cower = p.cough = p.dodge = 0;
     p.ko = p.injured = p.provoked = p.kerb = p.crossing = p.suspect = p.droppedLoot = p.sceneLocked = false;
@@ -1341,360 +1369,417 @@ export class SidewalkCrowdSim {
     const events: CrowdCombatEvent[] = [];
     if (this.separationEnabled) this.sepGrid.rebuild(this.pedestrians);
 
-    // Off-screen clustered recycling (`[20, 62] m` spawn ring, `82 m` despawn, `2–4` cluster size)
     this.spawnCooldown -= safeDt;
     if (this.spawnCooldown <= 0) {
       this.spawnCooldown = 0.25;
-      const recyclable: number[] = [];
-      for (let i = 0; i < this.pedestrians.length; i++) {
-        const p = this.pedestrians[i];
-        if (p.sceneLocked) continue;
-        const d2 = (p.x - target.x) * (p.x - target.x) + (p.z - target.z) * (p.z - target.z);
-        if (d2 > 82 * 82) {
-          const inView =
-            view &&
-            p.x >= view.minX - 6 &&
-            p.x <= view.maxX + 6 &&
-            p.z >= view.minZ - 6 &&
-            p.z <= view.maxZ + 6;
-          if (!inView) recyclable.push(i);
-        }
-      }
-      if (recyclable.length >= 2) {
-        const cSize = Math.min(recyclable.length, 2 + Math.floor(this.rand() * 3));
-        // Only contiguous or individual? Spawn at same sidewalk spot for each recycled ped!
-        const walks = this.network.walks;
-        if (walks.length > 0) {
-          for (let attempt = 0; attempt < 24; attempt++) {
-            const wIdx = Math.floor(this.rand() * walks.length);
-            const wk = walks[wIdx];
-            const ptIdx = Math.floor(this.rand() * wk.xs.length);
-            const wx = wk.xs[ptIdx];
-            const wz = wk.zs[ptIdx];
-            const d2 = (wx - target.x) * (wx - target.x) + (wz - target.z) * (wz - target.z);
-            if (d2 < 22 * 22 || d2 > 62 * 62) continue;
-            if (view && wx >= view.minX - 5 && wx <= view.maxX + 5 && wz >= view.minZ - 5 && wz <= view.maxZ + 5) continue;
-            if (this.rand() > this.mood.weightAt(wx, wz)) continue;
-            const towardYaw = Math.atan2(target.x - wx, target.z - wz);
-            for (let k = 0; k < cSize; k++) {
-              const p = this.pedestrians[recyclable[k]];
-              p.x = wx + (k - (cSize - 1) * 0.5) * 0.8;
-              p.z = wz + ((k & 1) - 0.5) * 0.55;
-              p.vx = p.vz = p.speed = 0;
-              p.pace = 0.45 + this.rand() * 0.28;
-              p.baseSpeed = WALK_SPEED * p.pace;
-              p.mode = 'walk';
-              p.temper = rollPedTemper(() => this.rand(), this.profile.temper);
-              p.hp = PED_HP;
-              p.timer = p.stagger = p.burning = p.cower = p.cough = 0;
-              p.ko = p.injured = p.provoked = p.kerb = p.crossing = p.suspect = p.droppedLoot = false;
-              p.pauseTimer = 0;
-              p.dodge = 0;
-              p.gangId = null;
-              p.walk.walk = wIdx;
-              p.walk.i = ptIdx;
-              p.walk.cross = -1;
-              p.walk.from = 0;
-              p.walk.leg = 0;
-              if (this.rand() < 0.75) faceWalkAlong(this.network, p.walk, towardYaw);
-              else p.walk.dir = this.rand() < 0.5 ? 1 : -1;
-              onRespawn?.(p);
-            }
-            break;
-          }
-        }
-      }
+      this.recycle(target, view, onRespawn);
     }
 
-    const ptBuf = { x: 0, z: 0 };
-
-    for (let i = 0; i < this.pedestrians.length; i++) {
-      const p = this.pedestrians[i];
-      p.attackCooldown = Math.max(0, p.attackCooldown - safeDt);
-      p.dodge = Math.max(0, p.dodge - safeDt);
-
-      // 1. Speeding Car Impact & Sideways Car-Dodge Leap (`dodge`)
-      if (p.mode !== 'down') {
-        for (let vi = 0; vi < vehicles.length; vi++) {
-          const v = vehicles[vi];
-          if (Math.abs(v.x - p.x) > 17 || Math.abs(v.z - p.z) > 17) continue;
-          const sp2 = v.vx * v.vx + v.vz * v.vz;
-          if (sp2 < 9) continue;
-          const sp = Math.sqrt(sp2);
-          const fx = v.vx / sp;
-          const fz = v.vz / sp;
-          const rx = p.x - v.x;
-          const rz = p.z - v.z;
-          const along = rx * fx + rz * fz;
-          const lat = rx * fz - rz * fx;
-          const hw = (v.halfWidth ?? 1.0) + 0.36;
-          const hl = (v.halfLength ?? 2.2) + 0.36;
-          if (sp > 4.2 && (v.body && v.heading !== undefined ? touchesBody(p.x, p.z, v.x, v.z, v.heading, v.body) : Math.abs(along) < hl && Math.abs(lat) < hw)) {
-            p.mode = 'down';
-            p.cower = 0;
-            p.kerb = false;
-            p.crossing = false;
-            p.yaw = Math.atan2(-v.vx, -v.vz);
-            p.vx = v.vx * 0.58;
-            p.vz = v.vz * 0.58;
-            p.stagger = 0;
-            p.hp = Math.max(0, p.hp - sp * 5.2);
-            p.timer = p.hp <= 0 ? PED_KO_SECONDS : 3.0;
-            if (p.hp <= 0) {
-              p.ko = true;
-              p.injured = true;
-              p.provoked = false;
-              if (!p.droppedLoot && (p.temper === 'armed' || p.gangId !== null)) {
-                p.droppedLoot = true;
-                events.push({
-                  kind: 'weaponDrop',
-                  ped: p,
-                  x: p.x,
-                  z: p.z,
-                  weapon: p.gangId ? this.profile.loot.gangWeapon : this.profile.loot.armedWeapon,
-                  cash: this.profile.loot.cashMin + Math.floor(this.rand() * this.profile.loot.cashSpread),
-                });
-              }
-            }
-            events.push({ kind: 'struckByCar', ped: p, carIndex: vi, speed: sp, ko: p.ko });
-            break;
-          }
-          if (sp > 7.0 && p.mode !== 'fight' && p.mode !== 'shoot' && along > 0 && along < 16 && Math.abs(lat) < 3.0) {
-            const side = lat >= 0 ? 1 : -1;
-            p.cower = 0;
-            p.kerb = false;
-            p.pauseTimer = 0;
-            p.mode = 'flee';
-            p.timer = 1.5;
-            p.dodge = 1.5;
-            p.fleeX = fz * side;
-            p.fleeZ = -fx * side;
-          }
-        }
-      }
-
-      // 2. Down / KO / Injured state (`Fall` -> `Down` -> `GetUp`)
-      if (p.mode === 'down') {
-        p.burning = Math.max(0, p.burning - safeDt);
-        if (p.injured && p.timer < INJURED_HOLD) {
-          // Injured peds stay down for a bit so ambulances can rescue them, then eventually recover if far/unclaimed
-          if (Math.hypot(p.x - target.x, p.z - target.z) > 65) p.injured = false;
-        }
-        const drag = Math.exp(-4.2 * safeDt);
-        p.vx *= drag;
-        p.vz *= drag;
-        this.movePedWithCollision(p, p.vx * safeDt, p.vz * safeDt, collision);
-        p.speed = Math.hypot(p.vx, p.vz);
-        p.timer -= safeDt;
-        if (p.timer <= 0) {
-          if (p.ko) {
-            p.ko = false;
-            p.injured = false;
-            p.hp = KO_RECOVER_HP;
-            p.provoked = false;
-          }
-          p.mode = 'flee';
-          p.timer = 3.2;
-          const away = Math.atan2(p.x - target.x, p.z - target.z);
-          p.fleeX = Math.sin(away);
-          p.fleeZ = Math.cos(away);
-          if (p.provoked && target.alive) {
-            p.provoked = false;
-            this.provoke(p, target.x, target.z);
-          }
-        }
-        continue;
-      }
-
-      // 3. Hit Stagger (`0.3 s` reel)
-      if (p.stagger > 0) {
-        p.stagger = Math.max(0, p.stagger - safeDt);
-        const drag = Math.exp(-8 * safeDt);
-        p.vx *= drag;
-        p.vz *= drag;
-        this.movePedWithCollision(p, p.vx * safeDt, p.vz * safeDt, collision);
-        p.speed = Math.hypot(p.vx, p.vz);
-        continue;
-      }
-
-      // 4. Burning (Molotov fire panic + 24 DPS)
-      if (p.burning > 0) {
-        p.burning = Math.max(0, p.burning - safeDt);
-        p.hp -= 24 * safeDt;
-        if (p.hp <= 0) {
-          p.hp = 1;
-          this.hurtPed(p, 5, p.x - p.vx, p.z - p.vz, 3.0, events);
-          continue;
-        }
-        if (p.mode !== 'flee' || this.rand() < safeDt * 3) {
-          const a = this.rand() * Math.PI * 2;
-          p.mode = 'flee';
-          p.fleeX = Math.sin(a);
-          p.fleeZ = Math.cos(a);
-        }
-        p.timer = Math.max(p.timer, 1.2);
-        this.steerVelocity(p, p.fleeX * RUN_SPEED, p.fleeZ * RUN_SPEED, safeDt, collision);
-        continue;
-      }
-
-      // 5. Coughing in Smoke Cloud
-      if (p.cough > 0) {
-        p.cough = Math.max(0, p.cough - safeDt);
-        if (p.mode === 'flee') {
-          this.steerVelocity(p, p.fleeX * WALK_SPEED, p.fleeZ * WALK_SPEED, safeDt, collision);
-        } else {
-          this.steerVelocity(p, 0, 0, safeDt, collision);
-        }
-        continue;
-      }
-
-      // 6. Hostile Combat Tempers (`fighter` punches, `armed` draws pistol & shoots!)
-      if (p.mode === 'fight' || p.mode === 'shoot') {
-        p.timer -= safeDt;
-        const dx = target.x - p.x;
-        const dz = target.z - p.z;
-        const d = Math.hypot(dx, dz);
-        if (!target.alive || p.timer <= 0 || d > GIVE_UP_DISTANCE || (p.mode === 'fight' && target.inCar)) {
-          this.resumeWalking(p);
-          continue;
-        }
-        const ux = dx / (d || 1);
-        const uz = dz / (d || 1);
-        if (p.mode === 'fight') {
-          if (d > PED_PUNCH_REACH) {
-            this.steerVelocity(p, ux * FIGHTER_SPEED, uz * FIGHTER_SPEED, safeDt, collision);
-          } else {
-            this.steerVelocity(p, 0, 0, safeDt, collision);
-            p.yaw = Math.atan2(ux, uz);
-            if (p.attackCooldown <= 0) {
-              p.attackCooldown = PUNCH_EVERY;
-              const step = p.punchStep % 3;
-              p.punchStep++;
-              events.push({ kind: 'punch', ped: p, step });
-            }
-          }
-        } else {
-          // Armed civilian / gang shooter: maintain 6..12 m firing range, face target, fire!
-          if (d > 12) this.steerVelocity(p, ux * WALK_SPEED * 0.9, uz * WALK_SPEED * 0.9, safeDt, collision);
-          else if (d < 6) this.steerVelocity(p, -ux * WALK_SPEED * 0.65, -uz * WALK_SPEED * 0.65, safeDt, collision);
-          else this.steerVelocity(p, 0, 0, safeDt, collision);
-          p.yaw = Math.atan2(ux, uz);
-          if (p.attackCooldown <= 0 && d <= PED_SHOOT_RANGE) {
-            p.attackCooldown = SHOOT_EVERY;
-            events.push({ kind: 'shoot', ped: p, fromX: p.x, fromZ: p.z, dirX: ux, dirZ: uz });
-          }
-        }
-        continue;
-      }
-
-      // 7. Gunfire Cower (`Cower` crouch hands-over-head before fleeing!) & Flee Sprint
-      if (p.mode === 'flee') {
-        if (p.cower > 0) {
-          p.cower = Math.max(0, p.cower - safeDt);
-          this.steerVelocity(p, 0, 0, safeDt, collision);
-          continue;
-        }
-        this.steerVelocity(p, p.fleeX * RUN_SPEED, p.fleeZ * RUN_SPEED, safeDt, collision);
-        p.timer -= safeDt;
-        if (p.timer <= 0) this.resumeWalking(p);
-        continue;
-      }
-
-      // If borrowed by a scripted scene in 'walk' mode, the scene controller drives position while sceneLocked
-      if (p.sceneLocked) {
-        p.speed = Math.hypot(p.vx, p.vz);
-        continue;
-      }
-
-      // 8. Sidewalk & Signalized Crosswalk Navigation
-      const over = p.walk.cross >= 0 ? this.network.crossings[p.walk.cross] : null;
-      if (over && p.kerb) {
-        this.stepAtCrossing(p, over, vehicles, simTime, safeDt, collision);
-        continue;
-      }
-
-      if (p.pauseTimer > 0) {
-        p.pauseTimer = Math.max(0, p.pauseTimer - safeDt);
-        this.steerVelocity(p, 0, 0, safeDt, collision);
-        continue;
-      }
-
-      let activePace = rainPace(p.pace, rain);
-      if (p.crossing) activePace = Math.max(activePace * 1.2, CROSS_PACE);
-
-      if (over && p.crossing) {
-        const crossQ = (pedTrait(p, 3301.7) - 0.5) * (over.band - 0.35) * 2;
-        if (hasRefuge(over) && p.walk.leg === 0) crossingPoint(over, p.walk.from, crossQ, true, ptBuf);
-        else crossingPoint(over, -p.walk.from, crossQ, false, ptBuf);
-      } else {
-        const wk = this.network.walks[p.walk.walk];
-        if (!wk) {
-          this.steerVelocity(p, 0, 0, safeDt, collision);
-          continue;
-        }
-        ptBuf.x = wk.xs[p.walk.i];
-        ptBuf.z = wk.zs[p.walk.i];
-      }
-
-      const dx = ptBuf.x - p.x;
-      const dz = ptBuf.z - p.z;
-      const dist = Math.hypot(dx, dz);
-      if (dist < 0.85) {
-        if (over && p.crossing) {
-          p.crossing = false;
-          if (hasRefuge(over) && p.walk.leg === 0) {
-            p.walk.leg = 1;
-            const left = walkSignalSecondsLeft(this.graph, over, simTime);
-            if ((left < 0 || left > MEDIAN_ON) && crossingClear(over, vehicles, -p.walk.from, GREEN_GAP_SECONDS)) {
-              p.crossing = true;
-            } else {
-              p.kerb = true;
-              p.kerbWait = 0;
-              p.kerbGo = -1;
-            }
-          } else {
-            p.walk.cross = -1;
-          }
-          continue;
-        }
-        p.crossing = false;
-        const wk = this.network.walks[p.walk.walk];
-        const nextIdx = p.walk.i + p.walk.dir;
-        if (wk && nextIdx >= 0 && nextIdx < wk.xs.length) {
-          p.walk.i = nextIdx;
-        } else if (chooseWalkAtEnd(this.network, p.walk, () => this.rand()) >= 0) {
-          p.kerb = true;
-          p.kerbWait = 0;
-          p.kerbGo = -1;
-        }
-        continue;
-      }
-
-      if (!p.crossing && dist > 3.0 && this.rand() < safeDt * PAUSE_RATE) {
-        p.pauseTimer = 2.0 + this.rand() * 5.0;
-        continue;
-      }
-
-      const spd = WALK_SPEED * activePace;
-      this.steerVelocity(p, (dx / dist) * spd, (dz / dist) * spd, safeDt, collision);
-    }
+    const now = this.now;
+    now.dt = safeDt;
+    now.simTime = simTime;
+    now.rain = rain;
+    now.target = target;
+    now.vehicles = vehicles;
+    now.collision = collision;
+    now.events = events;
+    this.lookAtVehicles(vehicles);
+    for (let i = 0; i < this.pedestrians.length; i++) this.stepPed(this.pedestrians[i]);
 
     if (this.separationEnabled) this.resolveOverlaps(target, collision);
+    if (this.solidCount > 0) this.keepOutOfVehicles(vehicles);
+    return events;
+  }
 
-    // 6.6.1 (1:1 original `collidePedVehicle`): nobody on their feet stands inside a vehicle's body (parked, moving,
-    // a wreck); they're pushed out of its circles. Only vehicles that carry their body (`CrossingVehicleView.body`).
-    for (let vi = 0; vi < vehicles.length; vi++) {
-      const v = vehicles[vi];
-      if (!v.body || v.heading === undefined) continue;
-      const reach = v.body.reach + PED_RADIUS;
-      for (let i = 0; i < this.pedestrians.length; i++) {
-        const p = this.pedestrians[i];
-        if (p.mode === 'down' || Math.abs(p.x - v.x) > reach || Math.abs(p.z - v.z) > reach) continue;
-        collidePedVehicle(p, v as { x: number; z: number; heading: number; body: CarBody }, PED_RADIUS);
+  /** Off-screen clustered recycling (`[20, 62] m` spawn ring, `82 m` despawn, `2–4` cluster size). */
+  private recycle(target: CrowdPlayerTarget, view: CullBounds | null, onRespawn?: (ped: SidewalkPed) => void): void {
+    const recyclable: number[] = [];
+    for (let i = 0; i < this.pedestrians.length; i++) {
+      const p = this.pedestrians[i];
+      if (p.sceneLocked) continue;
+      const d2 = (p.x - target.x) * (p.x - target.x) + (p.z - target.z) * (p.z - target.z);
+      if (d2 > 82 * 82) {
+        const inView =
+          view &&
+          p.x >= view.minX - 6 &&
+          p.x <= view.maxX + 6 &&
+          p.z >= view.minZ - 6 &&
+          p.z <= view.maxZ + 6;
+        if (!inView) recyclable.push(i);
       }
     }
+    if (recyclable.length >= 2) {
+      const cSize = Math.min(recyclable.length, 2 + Math.floor(this.rand() * 3));
+      // Only contiguous or individual? Spawn at same sidewalk spot for each recycled ped!
+      const walks = this.network.walks;
+      if (walks.length > 0) {
+        for (let attempt = 0; attempt < 24; attempt++) {
+          const wIdx = Math.floor(this.rand() * walks.length);
+          const wk = walks[wIdx];
+          const ptIdx = Math.floor(this.rand() * wk.xs.length);
+          const wx = wk.xs[ptIdx];
+          const wz = wk.zs[ptIdx];
+          const d2 = (wx - target.x) * (wx - target.x) + (wz - target.z) * (wz - target.z);
+          if (d2 < 22 * 22 || d2 > 62 * 62) continue;
+          if (view && wx >= view.minX - 5 && wx <= view.maxX + 5 && wz >= view.minZ - 5 && wz <= view.maxZ + 5) continue;
+          if (this.rand() > this.mood.weightAt(wx, wz)) continue;
+          const towardYaw = Math.atan2(target.x - wx, target.z - wz);
+          for (let k = 0; k < cSize; k++) {
+            const p = this.pedestrians[recyclable[k]];
+            p.x = wx + (k - (cSize - 1) * 0.5) * 0.8;
+            p.z = wz + ((k & 1) - 0.5) * 0.55;
+            p.vx = p.vz = p.speed = 0;
+            p.pace = 0.45 + this.rand() * 0.28;
+            p.baseSpeed = WALK_SPEED * p.pace;
+            p.mode = 'walk';
+            p.temper = rollPedTemper(this.roll, this.profile.temper);
+            p.hp = PED_HP;
+            p.timer = p.stagger = p.burning = p.cower = p.cough = 0;
+            p.ko = p.injured = p.provoked = p.kerb = p.crossing = p.suspect = p.droppedLoot = false;
+            p.pauseTimer = 0;
+            p.dodge = 0;
+            p.gangId = null;
+            p.walk.walk = wIdx;
+            p.walk.i = ptIdx;
+            p.walk.cross = -1;
+            p.walk.from = 0;
+            p.walk.leg = 0;
+            if (this.rand() < 0.75) faceWalkAlong(this.network, p.walk, towardYaw);
+            else p.walk.dir = this.rand() < 0.5 ? 1 : -1;
+            onRespawn?.(p);
+          }
+          break;
+        }
+      }
+    }
+  }
 
-    return events;
+  /** Which of this step's vehicles are quick enough to mind, and which have a body to stay out of. */
+  private lookAtVehicles(vehicles: readonly CrossingVehicleView[]): void {
+    if (this.fastX.length < vehicles.length) {
+      const n = vehicles.length + 32;
+      this.fastX = new Float64Array(n);
+      this.fastZ = new Float64Array(n);
+      this.fastId = new Int32Array(n);
+      this.solidX = new Float64Array(n);
+      this.solidZ = new Float64Array(n);
+      this.solidReach = new Float64Array(n);
+      this.solidId = new Int32Array(n);
+    }
+    let fast = 0;
+    let solid = 0;
+    for (let i = 0; i < vehicles.length; i++) {
+      const v = vehicles[i];
+      if (!(v.vx * v.vx + v.vz * v.vz < 9)) {
+        this.fastX[fast] = v.x;
+        this.fastZ[fast] = v.z;
+        this.fastId[fast++] = i;
+      }
+      if (v.body && v.heading !== undefined) {
+        this.solidX[solid] = v.x;
+        this.solidZ[solid] = v.z;
+        this.solidReach[solid] = v.body.reach + PED_RADIUS;
+        this.solidId[solid++] = i;
+      }
+    }
+    this.fastCount = fast;
+    this.solidCount = solid;
+  }
+
+  /**
+   * 6.6.1 (1:1 original `collidePedVehicle`): nobody on their feet stands inside a vehicle's body (parked, moving,
+   * a wreck); they're pushed out of its circles. Only vehicles that carry their body (`CrossingVehicleView.body`).
+   */
+  private keepOutOfVehicles(vehicles: readonly CrossingVehicleView[]): void {
+    for (let i = 0; i < this.pedestrians.length; i++) {
+      const p = this.pedestrians[i];
+      if (p.mode === 'down') continue;
+      for (let k = 0; k < this.solidCount; k++) {
+        const reach = this.solidReach[k];
+        if (Math.abs(p.x - this.solidX[k]) > reach || Math.abs(p.z - this.solidZ[k]) > reach) continue;
+        collidePedVehicle(p, vehicles[this.solidId[k]] as { x: number; z: number; heading: number; body: CarBody }, PED_RADIUS);
+      }
+    }
+  }
+
+  private stepPed(p: SidewalkPed): void {
+    const { dt: safeDt, target, collision, events } = this.now;
+    p.attackCooldown = Math.max(0, p.attackCooldown - safeDt);
+    p.dodge = Math.max(0, p.dodge - safeDt);
+
+    if (p.mode !== 'down' && this.fastCount > 0) this.mindCars(p);
+
+    // 2. Down / KO / Injured state (`Fall` -> `Down` -> `GetUp`)
+    if (p.mode === 'down') {
+      p.burning = Math.max(0, p.burning - safeDt);
+      if (p.injured && p.timer < INJURED_HOLD) {
+        // Injured peds stay down for a bit so ambulances can rescue them, then eventually recover if far/unclaimed
+        if (hypot2(p.x - target.x, p.z - target.z) > 65) p.injured = false;
+      }
+      const drag = Math.exp(-4.2 * safeDt);
+      p.vx *= drag;
+      p.vz *= drag;
+      this.movePedWithCollision(p, p.vx * safeDt, p.vz * safeDt, collision);
+      p.speed = hypot2(p.vx, p.vz);
+      p.timer -= safeDt;
+      if (p.timer <= 0) {
+        if (p.ko) {
+          p.ko = false;
+          p.injured = false;
+          p.hp = KO_RECOVER_HP;
+          p.provoked = false;
+        }
+        p.mode = 'flee';
+        p.timer = 3.2;
+        const away = Math.atan2(p.x - target.x, p.z - target.z);
+        p.fleeX = Math.sin(away);
+        p.fleeZ = Math.cos(away);
+        if (p.provoked && target.alive) {
+          p.provoked = false;
+          this.provoke(p, target.x, target.z);
+        }
+      }
+      return;
+    }
+
+    // 3. Hit Stagger (`0.3 s` reel)
+    if (p.stagger > 0) {
+      p.stagger = Math.max(0, p.stagger - safeDt);
+      const drag = Math.exp(-8 * safeDt);
+      p.vx *= drag;
+      p.vz *= drag;
+      this.movePedWithCollision(p, p.vx * safeDt, p.vz * safeDt, collision);
+      p.speed = hypot2(p.vx, p.vz);
+      return;
+    }
+
+    // 4. Burning (Molotov fire panic + 24 DPS)
+    if (p.burning > 0) {
+      p.burning = Math.max(0, p.burning - safeDt);
+      p.hp -= 24 * safeDt;
+      if (p.hp <= 0) {
+        p.hp = 1;
+        this.hurtPed(p, 5, p.x - p.vx, p.z - p.vz, 3.0, events);
+        return;
+      }
+      if (p.mode !== 'flee' || this.rand() < safeDt * 3) {
+        const a = this.rand() * Math.PI * 2;
+        p.mode = 'flee';
+        p.fleeX = Math.sin(a);
+        p.fleeZ = Math.cos(a);
+      }
+      p.timer = Math.max(p.timer, 1.2);
+      this.steerVelocity(p, p.fleeX * RUN_SPEED, p.fleeZ * RUN_SPEED, safeDt, collision);
+      return;
+    }
+
+    // 5. Coughing in Smoke Cloud
+    if (p.cough > 0) {
+      p.cough = Math.max(0, p.cough - safeDt);
+      if (p.mode === 'flee') {
+        this.steerVelocity(p, p.fleeX * WALK_SPEED, p.fleeZ * WALK_SPEED, safeDt, collision);
+      } else {
+        this.steerVelocity(p, 0, 0, safeDt, collision);
+      }
+      return;
+    }
+
+    // 6. Hostile Combat Tempers (`fighter` punches, `armed` draws pistol & shoots!)
+    if (p.mode === 'fight' || p.mode === 'shoot') {
+      p.timer -= safeDt;
+      const dx = target.x - p.x;
+      const dz = target.z - p.z;
+      const d = hypot2(dx, dz);
+      if (!target.alive || p.timer <= 0 || d > GIVE_UP_DISTANCE || (p.mode === 'fight' && target.inCar)) {
+        this.resumeWalking(p);
+        return;
+      }
+      const ux = dx / (d || 1);
+      const uz = dz / (d || 1);
+      if (p.mode === 'fight') {
+        if (d > PED_PUNCH_REACH) {
+          this.steerVelocity(p, ux * FIGHTER_SPEED, uz * FIGHTER_SPEED, safeDt, collision);
+        } else {
+          this.steerVelocity(p, 0, 0, safeDt, collision);
+          p.yaw = Math.atan2(ux, uz);
+          if (p.attackCooldown <= 0) {
+            p.attackCooldown = PUNCH_EVERY;
+            const step = p.punchStep % 3;
+            p.punchStep++;
+            events.push({ kind: 'punch', ped: p, step });
+          }
+        }
+      } else {
+        // Armed civilian / gang shooter: maintain 6..12 m firing range, face target, fire!
+        if (d > 12) this.steerVelocity(p, ux * WALK_SPEED * 0.9, uz * WALK_SPEED * 0.9, safeDt, collision);
+        else if (d < 6) this.steerVelocity(p, -ux * WALK_SPEED * 0.65, -uz * WALK_SPEED * 0.65, safeDt, collision);
+        else this.steerVelocity(p, 0, 0, safeDt, collision);
+        p.yaw = Math.atan2(ux, uz);
+        if (p.attackCooldown <= 0 && d <= PED_SHOOT_RANGE) {
+          p.attackCooldown = SHOOT_EVERY;
+          events.push({ kind: 'shoot', ped: p, fromX: p.x, fromZ: p.z, dirX: ux, dirZ: uz });
+        }
+      }
+      return;
+    }
+
+    // 7. Gunfire Cower (`Cower` crouch hands-over-head before fleeing!) & Flee Sprint
+    if (p.mode === 'flee') {
+      if (p.cower > 0) {
+        p.cower = Math.max(0, p.cower - safeDt);
+        this.steerVelocity(p, 0, 0, safeDt, collision);
+        return;
+      }
+      this.steerVelocity(p, p.fleeX * RUN_SPEED, p.fleeZ * RUN_SPEED, safeDt, collision);
+      p.timer -= safeDt;
+      if (p.timer <= 0) this.resumeWalking(p);
+      return;
+    }
+
+    // If borrowed by a scripted scene in 'walk' mode, the scene controller drives position while sceneLocked
+    if (p.sceneLocked) {
+      p.speed = hypot2(p.vx, p.vz);
+      return;
+    }
+
+    this.walkOn(p);
+  }
+
+  /** 1. A speeding car's impact, and the leap sideways out of its way (`dodge`). */
+  private mindCars(p: SidewalkPed): void {
+    const { vehicles, events } = this.now;
+    for (let k = 0; k < this.fastCount; k++) {
+      if (Math.abs(this.fastX[k] - p.x) > 17 || Math.abs(this.fastZ[k] - p.z) > 17) continue;
+      const vi = this.fastId[k];
+      const v = vehicles[vi];
+      const sp2 = v.vx * v.vx + v.vz * v.vz;
+      const sp = Math.sqrt(sp2);
+      const fx = v.vx / sp;
+      const fz = v.vz / sp;
+      const rx = p.x - v.x;
+      const rz = p.z - v.z;
+      const along = rx * fx + rz * fz;
+      const lat = rx * fz - rz * fx;
+      const hw = (v.halfWidth ?? 1.0) + 0.36;
+      const hl = (v.halfLength ?? 2.2) + 0.36;
+      if (sp > 4.2 && (v.body && v.heading !== undefined ? touchesBody(p.x, p.z, v.x, v.z, v.heading, v.body) : Math.abs(along) < hl && Math.abs(lat) < hw)) {
+        p.mode = 'down';
+        p.cower = 0;
+        p.kerb = false;
+        p.crossing = false;
+        p.yaw = Math.atan2(-v.vx, -v.vz);
+        p.vx = v.vx * 0.58;
+        p.vz = v.vz * 0.58;
+        p.stagger = 0;
+        p.hp = Math.max(0, p.hp - sp * 5.2);
+        p.timer = p.hp <= 0 ? PED_KO_SECONDS : 3.0;
+        if (p.hp <= 0) {
+          p.ko = true;
+          p.injured = true;
+          p.provoked = false;
+          if (!p.droppedLoot && (p.temper === 'armed' || p.gangId !== null)) {
+            p.droppedLoot = true;
+            events.push({
+              kind: 'weaponDrop',
+              ped: p,
+              x: p.x,
+              z: p.z,
+              weapon: p.gangId ? this.profile.loot.gangWeapon : this.profile.loot.armedWeapon,
+              cash: this.profile.loot.cashMin + Math.floor(this.rand() * this.profile.loot.cashSpread),
+            });
+          }
+        }
+        events.push({ kind: 'struckByCar', ped: p, carIndex: vi, speed: sp, ko: p.ko });
+        break;
+      }
+      if (sp > 7.0 && p.mode !== 'fight' && p.mode !== 'shoot' && along > 0 && along < 16 && Math.abs(lat) < 3.0) {
+        const side = lat >= 0 ? 1 : -1;
+        p.cower = 0;
+        p.kerb = false;
+        p.pauseTimer = 0;
+        p.mode = 'flee';
+        p.timer = 1.5;
+        p.dodge = 1.5;
+        p.fleeX = fz * side;
+        p.fleeZ = -fx * side;
+      }
+    }
+  }
+
+  /** 8. Sidewalk & Signalized Crosswalk Navigation */
+  private walkOn(p: SidewalkPed): void {
+    const { dt: safeDt, simTime, rain, vehicles, collision } = this.now;
+    const goal = this.goal;
+    const over = p.walk.cross >= 0 ? this.network.crossings[p.walk.cross] : null;
+    if (over && p.kerb) {
+      this.stepAtCrossing(p, over, vehicles, simTime, safeDt, collision);
+      return;
+    }
+
+    if (p.pauseTimer > 0) {
+      p.pauseTimer = Math.max(0, p.pauseTimer - safeDt);
+      this.steerVelocity(p, 0, 0, safeDt, collision);
+      return;
+    }
+
+    let activePace = rainPace(p.pace, rain);
+    if (p.crossing) activePace = Math.max(activePace * 1.2, CROSS_PACE);
+
+    if (over && p.crossing) {
+      const crossQ = (pedTrait(p, 3301.7) - 0.5) * (over.band - 0.35) * 2;
+      if (hasRefuge(over) && p.walk.leg === 0) crossingPoint(over, p.walk.from, crossQ, true, goal);
+      else crossingPoint(over, -p.walk.from, crossQ, false, goal);
+    } else {
+      const wk = this.network.walks[p.walk.walk];
+      if (!wk) {
+        this.steerVelocity(p, 0, 0, safeDt, collision);
+        return;
+      }
+      goal.x = wk.xs[p.walk.i];
+      goal.z = wk.zs[p.walk.i];
+    }
+
+    const dx = goal.x - p.x;
+    const dz = goal.z - p.z;
+    const dist = hypot2(dx, dz);
+    if (dist < 0.85) {
+      if (over && p.crossing) {
+        p.crossing = false;
+        if (hasRefuge(over) && p.walk.leg === 0) {
+          p.walk.leg = 1;
+          const left = walkSignalSecondsLeft(this.graph, over, simTime);
+          if ((left < 0 || left > MEDIAN_ON) && crossingClear(over, vehicles, -p.walk.from, GREEN_GAP_SECONDS)) {
+            p.crossing = true;
+          } else {
+            p.kerb = true;
+            p.kerbWait = 0;
+            p.kerbGo = -1;
+          }
+        } else {
+          p.walk.cross = -1;
+        }
+        return;
+      }
+      p.crossing = false;
+      const wk = this.network.walks[p.walk.walk];
+      const nextIdx = p.walk.i + p.walk.dir;
+      if (wk && nextIdx >= 0 && nextIdx < wk.xs.length) {
+        p.walk.i = nextIdx;
+      } else if (chooseWalkAtEnd(this.network, p.walk, this.roll) >= 0) {
+        p.kerb = true;
+        p.kerbWait = 0;
+        p.kerbGo = -1;
+      }
+      return;
+    }
+
+    if (!p.crossing && dist > 3.0 && this.rand() < safeDt * PAUSE_RATE) {
+      p.pauseTimer = 2.0 + this.rand() * 5.0;
+      return;
+    }
+
+    const spd = WALK_SPEED * activePace;
+    this.steerVelocity(p, (dx / dist) * spd, (dz / dist) * spd, safeDt, collision);
   }
 
   private stepAtCrossing(
@@ -1707,10 +1792,10 @@ export class SidewalkCrowdSim {
   ): void {
     const onMedian = p.walk.leg === 1;
     const crossQ = (pedTrait(p, 3301.7) - 0.5) * (c.band - 0.35) * 2;
-    const kerbPt = crossingPoint(c, p.walk.from, crossQ, onMedian, { x: 0, z: 0 });
+    const kerbPt = crossingPoint(c, p.walk.from, crossQ, onMedian, this.kerbSpot);
     const dx = kerbPt.x - p.x;
     const dz = kerbPt.z - p.z;
-    const d = Math.hypot(dx, dz);
+    const d = hypot2(dx, dz);
     // v6.6.1: walk up slowing down, stand once there and stay standing (facing over) until pushed well off the spot.
     // Those waiting together keep apart by the body push alone (resolveOverlaps), which moves nobody's velocity or
     // heading: no stepping back and forth, no turning to and fro while the queue waits.
@@ -1792,14 +1877,14 @@ export class SidewalkCrowdSim {
     }
     const dvx = wantVx - p.vx;
     const dvz = wantVz - p.vz;
-    const dvl = Math.hypot(dvx, dvz);
+    const dvl = hypot2(dvx, dvz);
     if (dvl > 1e-4) {
       const step = Math.min(dvl, maxAccel * dt);
       p.vx += (dvx / dvl) * step;
       p.vz += (dvz / dvl) * step;
     }
     this.movePedWithCollision(p, p.vx * dt, p.vz * dt, collision);
-    p.speed = Math.hypot(p.vx, p.vz);
+    p.speed = hypot2(p.vx, p.vz);
     if (p.speed > 0.16) {
       const wantYaw = Math.atan2(p.vx, p.vz);
       const diff = wrapAngleRad(wantYaw - p.yaw);
@@ -1810,8 +1895,9 @@ export class SidewalkCrowdSim {
 
   /** v6.6.1: someone already standing waiting at the kerb right next to them (they stop behind, not push in). */
   private queuedNear(p: SidewalkPed, slack: number): boolean {
-    const near = this.sepGrid.queryInto(p.x, p.z, PED_BODY_GAP + slack, this.sepScratch, p);
-    for (let k = 0; k < near.length; k++) if (near[k].kerb && near[k].kerbSettled) return true;
+    const near = this.sepScratch;
+    const n = this.sepGrid.gather(p.x, p.z, PED_BODY_GAP + slack, near, p);
+    for (let k = 0; k < n; k++) if (near[k].kerb && near[k].kerbSettled) return true;
     return false;
   }
 
@@ -1823,16 +1909,17 @@ export class SidewalkCrowdSim {
   private personalSpace(p: SidewalkPed, wantVx: number, wantVz: number): { x: number; z: number } {
     const out = this.sepOut;
     out.x = out.z = 0;
-    const near = this.sepGrid.queryInto(p.x, p.z, PED_SEPARATION_RADIUS, this.sepScratch, p);
-    if (near.length === 0) return out;
-    const want = Math.hypot(wantVx, wantVz);
+    const near = this.sepScratch;
+    const n = this.sepGrid.gather(p.x, p.z, PED_SEPARATION_RADIUS, near, p);
+    if (n === 0) return out;
+    const want = hypot2(wantVx, wantVz);
     const fx = want > 0.3 ? wantVx / want : 0;
     const fz = want > 0.3 ? wantVz / want : 0;
-    for (let k = 0; k < near.length; k++) {
+    for (let k = 0; k < n; k++) {
       const q = near[k];
       const dx = p.x - q.x;
       const dz = p.z - q.z;
-      const d = Math.hypot(dx, dz);
+      const d = hypot2(dx, dz);
       if (d < 1e-4 || d >= PED_SEPARATION_RADIUS) continue;
       const w = 1 - d / PED_SEPARATION_RADIUS;
       out.x += (dx / d) * w;
@@ -1846,7 +1933,7 @@ export class SidewalkCrowdSim {
     }
     out.x *= PED_SEPARATION_STRENGTH;
     out.z *= PED_SEPARATION_STRENGTH;
-    const m = Math.hypot(out.x, out.z);
+    const m = hypot2(out.x, out.z);
     if (m > PED_SEPARATION_MAX) {
       out.x *= PED_SEPARATION_MAX / m;
       out.z *= PED_SEPARATION_MAX / m;
@@ -1863,6 +1950,7 @@ export class SidewalkCrowdSim {
   private resolveOverlaps(target: CrowdPlayerTarget, collision?: CollisionWorld): void {
     const peds = this.pedestrians;
     this.sepGrid.rebuild(peds);
+    const near = this.sepScratch;
     const solidPlayer = (target.solid ?? true) && target.alive && !target.inCar;
     for (let i = 0; i < peds.length; i++) {
       const p = peds[i];
@@ -1881,8 +1969,8 @@ export class SidewalkCrowdSim {
           moved = true;
         }
       }
-      const near = this.sepGrid.queryInto(p.x, p.z, PED_BODY_GAP, this.sepScratch, p);
-      for (let k = 0; k < near.length; k++) {
+      const n = this.sepGrid.gather(p.x, p.z, PED_BODY_GAP, near, p);
+      for (let k = 0; k < n; k++) {
         const q = near[k];
         // Each pair once (the lower index handles it), unless only this one can move.
         const qFixed = q.mode === 'down' || q.sceneLocked;
@@ -1890,7 +1978,7 @@ export class SidewalkCrowdSim {
         if (q.id < p.id && !qFixed && !pFixed) continue;
         let dx = q.x - p.x;
         let dz = q.z - p.z;
-        let d = Math.hypot(dx, dz);
+        let d = hypot2(dx, dz);
         if (d >= PED_BODY_GAP) continue;
         if (d < 1e-4) {
           // Exactly on top of each other: part them across their headings.
@@ -1913,14 +2001,14 @@ export class SidewalkCrowdSim {
           q.x += dx * over * qShare;
           q.z += dz * over * qShare;
           if (collision) {
-            const r = collision.resolveCircle(q.x, q.z, 0.34);
+            const r = collision.resolveCircle(q.x, q.z, 0.34, undefined, this.pushed);
             q.x = r.x;
             q.z = r.z;
           }
         }
       }
       if (moved && collision) {
-        const r = collision.resolveCircle(p.x, p.z, 0.34);
+        const r = collision.resolveCircle(p.x, p.z, 0.34, undefined, this.pushed);
         p.x = r.x;
         p.z = r.z;
       }
@@ -1936,7 +2024,7 @@ export class SidewalkCrowdSim {
     const nx = p.x + dx;
     const nz = p.z + dz;
     if (collision) {
-      const res = collision.resolveCircle(nx, nz, 0.34);
+      const res = collision.resolveCircle(nx, nz, 0.34, undefined, this.pushed);
       p.x = res.x;
       p.z = res.z;
       if (res.hit) {

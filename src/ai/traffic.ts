@@ -26,7 +26,7 @@ import { RoadGraph, type RoadEdge } from './roadGraph';
 import type { DriverPersonality } from './pedestrianAI';
 import { steerFlee } from './steering';
 import { SpatialHash2D } from './spatialHash';
-import { VEHICLE_SOLIDS, type CollisionWorld } from '../physics/collision';
+import { VEHICLE_SOLIDS, type CollisionWorld, type ResolveResult } from '../physics/collision';
 import {
   CAR_BODY,
   SEDAN,
@@ -542,6 +542,8 @@ const CELL_TABLE = 1024;
  * gives up. Its steering eases toward what it wants at STEER_EASE per s.
  */
 const REVERSE_MIN = 1;
+/** A lane further off than this is not one to go back to, m. */
+const RECOVER_REACH = 30;
 const CIRCLE_WINDOW = 8;
 const CIRCLE_SPAN = 12;
 const RECOVER_GIVE_UP = 30;
@@ -905,7 +907,11 @@ export class TrafficSystem {
   /** Sirens heard this update (the first `sirenCount`; the rest are kept to fill again). */
   private readonly sirens: SirenSource[] = [];
   private sirenCount = 0;
-  private readonly lanePoint = { x: 0, z: 0 };
+  private readonly lanePoint = { x: 0.5, z: 0.5 };
+  /** What a car on physics is steering back to its lane with, the roads near it, and a wall's push: written afresh for each. */
+  private readonly steerBack: VehicleControls = { throttle: 0.5, steer: 0.5, handbrake: false };
+  private readonly nearRoads: RoadEdge[] = [];
+  private readonly pushed: ResolveResult = { x: 0.5, z: 0.5, hit: false, normalX: 0.5, normalZ: 0.5, penetration: 0.5, hitId: null, hitTag: null };
   private playerX = Number.NaN;
   private playerZ = Number.NaN;
   /** v6.6.2: the GLB batches draw only cars within `drawRadius` of this point (0: all; {@link setDrawRange}). */
@@ -2176,7 +2182,7 @@ export class TrafficSystem {
           a.speed = 0;
         }
         if (collision) {
-          const res = collision.resolveCircle(nx, nz, 1.1, VEHICLE_SOLIDS);
+          const res = collision.resolveCircle(nx, nz, 1.1, VEHICLE_SOLIDS, this.pushed);
           a.x = res.x;
           a.z = res.z;
           if (res.hit) a.speed *= 0.55;
@@ -3167,9 +3173,8 @@ export class TrafficSystem {
       a.hazards = true;
       if (hypot2(s.x - this.playerX, s.z - this.playerZ) > UNSEEN_RANGE && this.recycleAgentNear(a, this.playerX, this.playerZ, 54, 126)) return;
     } else if (driven && s.spin < 0.2) {
-      const ctrl = this.recoveryControls(a, dt);
-      c = ctrl.controls;
-      rejoin = ctrl.rejoin;
+      c = this.steerBack;
+      rejoin = this.recoveryControls(a, dt, c);
       this.watchCircling(a, dt);
     }
     this.fromScratch.x = s.x;
@@ -3249,16 +3254,16 @@ export class TrafficSystem {
   }
 
   /** How well lane `e` (at its point nearest the car) suits a woken car to rejoin: distance plus a turn-round penalty. */
-  private recoverScore(s: VehicleState, e: RoadEdge): { score: number; t: number } {
+  private recoverScore(s: VehicleState, e: RoadEdge): number {
     const na = this.graph.nodes[e.from];
     const along = (s.x - na.x) * e.dx + (s.z - na.z) * e.dz;
-    if (along < -8 || along > e.length + 8) return { score: Infinity, t: 0 };
+    if (along < -8 || along > e.length + 8) return Infinity;
     const t = THREE.MathUtils.clamp(along / Math.max(1, e.length), 0.04, 0.9);
-    const lp = this.graph.lanePosition(e, t, 2.6);
+    const lp = this.graph.lanePosition(e, t, 2.6, this.lanePoint);
     const d = hypot2(lp.x - s.x, lp.z - s.z);
-    if (d > 30) return { score: Infinity, t };
+    if (d > RECOVER_REACH) return Infinity;
     const align = Math.sin(s.heading) * e.dx + Math.cos(s.heading) * e.dz;
-    return { score: d + (align < -0.2 ? 18 : (1 - align) * 4.5), t };
+    return d + (align < -0.2 ? 18 : (1 - align) * 4.5);
   }
 
   /**
@@ -3266,19 +3271,22 @@ export class TrafficSystem {
    * unless another is clearly better (no flip-flopping between two), eases its wheel, slows for a point it couldn't
    * turn into at its speed (never aiming inside its turning circle), and backs out in legs of at least REVERSE_MIN s.
    */
-  private recoveryControls(a: TrafficAgent, dt: number): { controls: VehicleControls; rejoin: boolean } {
+  private recoveryControls(a: TrafficAgent, dt: number, out: VehicleControls): boolean {
     const s = a.sim;
     const spec = this.specFor(a.archetype);
     a.recoverRefresh -= dt;
     if (!a.recoverEdge || a.recoverRefresh <= 0) {
       a.recoverRefresh = 0.5;
-      const keep = a.recoverEdge ? this.recoverScore(s, a.recoverEdge).score : Infinity;
+      const keep = a.recoverEdge ? this.recoverScore(s, a.recoverEdge) : Infinity;
       let best: RoadEdge | null = null;
       let bestScore = Infinity;
-      for (let ei = 0; ei < this.graph.edges.length; ei++) {
-        const e = this.graph.edges[ei];
-        const sc = this.recoverScore(s, e).score;
-        if (sc < bestScore) {
+      const near = this.nearRoads;
+      const count = this.graph.edgesNear(s.x, s.z, RECOVER_REACH + 4, near);
+      for (let ei = 0; ei < count; ei++) {
+        const e = near[ei];
+        const sc = this.recoverScore(s, e);
+        // Of two as good, the first in the map.
+        if (sc < bestScore || (sc === bestScore && best && e.id < best.id)) {
           bestScore = sc;
           best = e;
         }
@@ -3288,22 +3296,29 @@ export class TrafficSystem {
       else if (!a.recoverEdge || keep === Infinity) a.recoverEdge = best;
     }
     const e = a.recoverEdge;
-    if (!e) return { controls: { throttle: -0.4, steer: 0, handbrake: false }, rejoin: false };
+    out.handbrake = false;
+    if (!e) {
+      out.throttle = -0.4;
+      out.steer = 0;
+      return false;
+    }
     const na = this.graph.nodes[e.from];
     const along = (s.x - na.x) * e.dx + (s.z - na.z) * e.dz;
     a.recoverT = THREE.MathUtils.clamp(along / Math.max(1, e.length), 0.04, 0.9);
-    const here = this.graph.lanePosition(e, a.recoverT, 2.6);
+    const here = this.graph.lanePosition(e, a.recoverT, 2.6, this.lanePoint);
     const cross = hypot2(here.x - s.x, here.z - s.z);
     const laneYaw = Math.atan2(e.dx, e.dz);
     const yawOff = wrapAngle(laneYaw - s.heading);
     const vF = forwardSpeed(s);
     if (cross < REJOIN_CROSS && Math.abs(yawOff) < REJOIN_ANGLE && s.spin === 0 && vF > -0.5) {
-      return { controls: NO_CONTROLS, rejoin: true };
+      out.throttle = 0;
+      out.steer = 0;
+      return true;
     }
     // Aim a little way down the lane (closer when it's nearly there, so it lines up square).
     const lead = THREE.MathUtils.clamp(cross * 1.6 + 3, 4, 12);
     const aimT = THREE.MathUtils.clamp((along + lead) / Math.max(1, e.length), 0.04, 1);
-    const aim = this.graph.lanePosition(e, aimT, 2.6);
+    const aim = this.graph.lanePosition(e, aimT, 2.6, this.lanePoint);
     const ax = aim.x - s.x, az = aim.z - s.z;
     const diff = wrapAngle(Math.atan2(ax, az) - s.heading);
     a.recoverLeg += dt;
@@ -3343,7 +3358,9 @@ export class TrafficSystem {
     }
     const wantSteer = THREE.MathUtils.clamp(-diff * 2.3, -1, 1) * (a.recoverGear < 0 ? -1 : 1);
     a.recoverSteer += THREE.MathUtils.clamp(wantSteer - a.recoverSteer, -STEER_EASE * dt, STEER_EASE * dt);
-    return { controls: { throttle, steer: a.recoverSteer, handbrake: false }, rejoin: false };
+    out.throttle = throttle;
+    out.steer = a.recoverSteer;
+    return false;
   }
 
   private snapBackToNearestRoad(a: TrafficAgent): void {

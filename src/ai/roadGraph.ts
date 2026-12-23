@@ -4,6 +4,8 @@
  *  - Synchronized North-South / East-West intersection signal cycles ('green' | 'yellow' | 'red')
  *  - Fast A* shortest-path route solver for GPS navigation, AI traffic & pursuit vehicles
  */
+import { hypot2 } from '../core/math2d';
+
 export type SignalState = 'green' | 'yellow' | 'red';
 
 export interface RoadNode {
@@ -65,7 +67,7 @@ function catmullRom2(
   t: number,
 ): { x: number; z: number } {
   const d = (a: { x: number; z: number }, b: { x: number; z: number }) =>
-    Math.max(1e-4, Math.sqrt(Math.hypot(b.x - a.x, b.z - a.z)));
+    Math.max(1e-4, Math.sqrt(hypot2(b.x - a.x, b.z - a.z)));
   const t0 = 0;
   const t1 = t0 + d(p0, p1);
   const t2 = t1 + d(p1, p2);
@@ -92,7 +94,7 @@ function sampleCurveShapePoints(pts: ReadonlyArray<{ x: number; z: number }>, sh
   const P = [ext(pts[0], pts[1]), ...pts, ext(pts[pts.length - 1], pts[pts.length - 2])];
   for (let i = 1; i < P.length - 2; i++) {
     const p0 = P[i - 1], p1 = P[i], p2 = P[i + 1], p3 = P[i + 2];
-    const l = Math.hypot(p2.x - p1.x, p2.z - p1.z);
+    const l = hypot2(p2.x - p1.x, p2.z - p1.z);
     const n = Math.max(1, Math.ceil(l / fineStep));
     for (let k = 1; k <= n; k++) {
       const p = catmullRom2(p0, p1, p2, p3, k / n);
@@ -102,7 +104,7 @@ function sampleCurveShapePoints(pts: ReadonlyArray<{ x: number; z: number }>, sh
   }
   const cum: number[] = [0];
   for (let i = 1; i < xs.length; i++) {
-    cum.push(cum[i - 1] + Math.hypot(xs[i] - xs[i - 1], zs[i] - zs[i - 1]));
+    cum.push(cum[i - 1] + hypot2(xs[i] - xs[i - 1], zs[i] - zs[i - 1]));
   }
   const total = cum[cum.length - 1];
   const steps = Math.max(1, Math.round(total / shapeStep));
@@ -182,6 +184,66 @@ class OpenHeap {
   }
 }
 
+const EDGE_CELL = 48;
+
+/** Which edges pass through each square of the map: row by row, square `i`'s are `ids[start[i]]` up to `ids[start[i + 1]]`. */
+class EdgeGrid {
+  minX = Infinity;
+  minZ = Infinity;
+  readonly w: number;
+  readonly h: number;
+  readonly start: Int32Array;
+  readonly ids: Int32Array;
+  /** The last query that came across each edge, so one in several squares is given once. */
+  readonly seen: Int32Array;
+  query = 0;
+
+  constructor(graph: { readonly nodes: readonly RoadNode[]; readonly edges: readonly RoadEdge[] }) {
+    const { nodes, edges } = graph;
+    let maxX = -Infinity;
+    let maxZ = -Infinity;
+    for (const n of nodes) {
+      this.minX = Math.min(this.minX, n.x);
+      this.minZ = Math.min(this.minZ, n.z);
+      maxX = Math.max(maxX, n.x);
+      maxZ = Math.max(maxZ, n.z);
+    }
+    this.w = nodes.length ? Math.floor((maxX - this.minX) / EDGE_CELL) + 1 : 0;
+    this.h = nodes.length ? Math.floor((maxZ - this.minZ) / EDGE_CELL) + 1 : 0;
+    this.start = new Int32Array(this.w * this.h + 1);
+    this.seen = new Int32Array(edges.length);
+    const counts = this.start;
+    this.eachSquare(nodes, edges, (cell) => counts[cell + 1]++);
+    for (let i = 0; i < this.w * this.h; i++) counts[i + 1] += counts[i];
+    this.ids = new Int32Array(counts[this.w * this.h]);
+    const fill = counts.slice();
+    this.eachSquare(nodes, edges, (cell, id) => (this.ids[fill[cell]++] = id));
+  }
+
+  /** The squares each edge's straight line passes through. */
+  private eachSquare(nodes: readonly RoadNode[], edges: readonly RoadEdge[], visit: (cell: number, id: number) => void): void {
+    for (const e of edges) {
+      const a = nodes[e.from];
+      const b = nodes[e.to];
+      const z0 = Math.floor((Math.min(a.z, b.z) - this.minZ) / EDGE_CELL);
+      const z1 = Math.floor((Math.max(a.z, b.z) - this.minZ) / EDGE_CELL);
+      for (let cz = z0; cz <= z1; cz++) {
+        // The stretch of it inside this row, a metre over at each end, and the squares that stretch covers.
+        const lo = this.minZ + cz * EDGE_CELL - 1;
+        const hi = lo + EDGE_CELL + 2;
+        const flat = Math.abs(b.z - a.z) < 1e-9;
+        const t0 = flat ? 0 : Math.min(1, Math.max(0, ((b.z > a.z ? lo : hi) - a.z) / (b.z - a.z)));
+        const t1 = flat ? 1 : Math.min(1, Math.max(0, ((b.z > a.z ? hi : lo) - a.z) / (b.z - a.z)));
+        const xa = a.x + (b.x - a.x) * t0;
+        const xb = a.x + (b.x - a.x) * t1;
+        const x0 = Math.max(0, Math.floor((Math.min(xa, xb) - this.minX) / EDGE_CELL));
+        const x1 = Math.min(this.w - 1, Math.floor((Math.max(xa, xb) - this.minX) / EDGE_CELL));
+        for (let cx = x0; cx <= x1; cx++) visit(cz * this.w + cx, e.id);
+      }
+    }
+  }
+}
+
 export class RoadGraph {
   readonly nodes: RoadNode[] = [];
   readonly edges: RoadEdge[] = [];
@@ -190,6 +252,10 @@ export class RoadGraph {
 
   /** Lazily built uniform grid over node positions for `nearestNode` (rebuilt after `addNode`). */
   private nodeGrid: { minX: number; minZ: number; cell: number; w: number; h: number; cells: number[][] } | null = null;
+
+  /** Lazily built grid of which edges pass through each square, for `edgesNear` (rebuilt after `addEdge`). */
+  private edgeGrid: EdgeGrid | null = null;
+  private readonly nearby: RoadEdge[] = [];
 
   addNode(x: number, z: number, hasSignal = true, phaseOffset = 0, shape = false): RoadNode {
     const node: RoadNode = shape
@@ -220,7 +286,7 @@ export class RoadGraph {
     if (!a || !b) throw new Error(`RoadGraph.addEdge: invalid node ${from} -> ${to}`);
     const vx = b.x - a.x;
     const vz = b.z - a.z;
-    const length = Math.max(0.01, Math.hypot(vx, vz));
+    const length = Math.max(0.01, hypot2(vx, vz));
     const edge: RoadEdge = {
       id: this.edges.length,
       from,
@@ -233,6 +299,7 @@ export class RoadGraph {
       ...(style ? { style } : {}),
     };
     this.edges.push(edge);
+    this.edgeGrid = null;
     this.outgoing.get(from)!.push(edge);
     return edge;
   }
@@ -425,7 +492,7 @@ export class RoadGraph {
     const openSeq = new Map<number, number>();
     const heap = new OpenHeap();
     let seq = 0;
-    const startF = Math.hypot(goal.x - this.nodes[startId].x, goal.z - this.nodes[startId].z);
+    const startF = hypot2(goal.x - this.nodes[startId].x, goal.z - this.nodes[startId].z);
     fScore.set(startId, startF);
     openSeq.set(startId, seq);
     heap.push(startId, startF, seq++);
@@ -453,7 +520,7 @@ export class RoadGraph {
           cameFrom.set(edge.to, current);
           gScore.set(edge.to, tentative);
           const n = this.nodes[edge.to];
-          const f = tentative + Math.hypot(goal.x - n.x, goal.z - n.z);
+          const f = tentative + hypot2(goal.x - n.x, goal.z - n.z);
           fScore.set(edge.to, f);
           let sq = openSeq.get(edge.to);
           if (sq === undefined) {
@@ -468,25 +535,55 @@ export class RoadGraph {
   }
 
   /**
+   * Every edge that passes within `range` m of (x, z), and perhaps a few that do not quite, written to the front of
+   * `out` in no particular order. Returns how many; anything `out` held past that is left there.
+   */
+  edgesNear(x: number, z: number, range: number, out: RoadEdge[]): number {
+    const g = (this.edgeGrid ??= new EdgeGrid(this));
+    const x0 = Math.max(0, Math.floor((x - range - g.minX) / EDGE_CELL));
+    const x1 = Math.min(g.w - 1, Math.floor((x + range - g.minX) / EDGE_CELL));
+    const z0 = Math.max(0, Math.floor((z - range - g.minZ) / EDGE_CELL));
+    const z1 = Math.min(g.h - 1, Math.floor((z + range - g.minZ) / EDGE_CELL));
+    const query = ++g.query;
+    let n = 0;
+    for (let cz = z0; cz <= z1; cz++) {
+      for (let k = g.start[cz * g.w + x0], end = x1 < x0 ? k : g.start[cz * g.w + x1 + 1]; k < end; k++) {
+        const id = g.ids[k];
+        if (g.seen[id] === query) continue;
+        g.seen[id] = query;
+        out[n++] = this.edges[id];
+      }
+    }
+    return n;
+  }
+
+  /**
    * The point of the road nearest (x, z), on the carriageway whose side it lies on: the edge, how far along (0..1),
    * and `side`, metres to the driving side of the centre line (a lane is at about 2.6). Null with nothing in `maxOff` m.
    */
   nearestLane(x: number, z: number, maxOff = 30): { edge: RoadEdge; t: number; side: number } | null {
-    let best: { edge: RoadEdge; t: number; side: number } | null = null;
+    let best: RoadEdge | null = null;
     let bestScore = maxOff;
-    for (const edge of this.edges) {
+    let bestAlong = 0;
+    let bestSide = 0;
+    const count = this.edgesNear(x, z, maxOff + 1, this.nearby);
+    for (let i = 0; i < count; i++) {
+      const edge = this.nearby[i];
       const a = this.nodes[edge.from];
       const rx = x - a.x, rz = z - a.z;
       const along = rx * edge.dx + rz * edge.dz;
       const over = Math.max(0, -along, along - edge.length);
       const side = -rx * edge.dz + rz * edge.dx;
-      // Of a road's two directions, the one on this side of it.
-      const score = Math.hypot(over, side) + (side < 0 ? 0.01 : 0);
-      if (score >= bestScore) continue;
+      // Of a road's two directions, the one on this side of it (and of two as good, the first).
+      const score = hypot2(over, side) + (side < 0 ? 0.01 : 0);
+      if (score > bestScore || (score === bestScore && !(best && edge.id < best.id))) continue;
+      best = edge;
       bestScore = score;
-      best = { edge, t: Math.min(1, Math.max(0, along / Math.max(1e-6, edge.length))), side };
+      bestAlong = along;
+      bestSide = side;
     }
-    return best;
+    if (!best) return null;
+    return { edge: best, t: Math.min(1, Math.max(0, bestAlong / Math.max(1e-6, best.length))), side: bestSide };
   }
 
   /** The roads to drive from the end of `from` to `to`, both included, or null (none, or only by turning round on the spot). */
