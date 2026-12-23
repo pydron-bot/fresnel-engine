@@ -1,4 +1,8 @@
-# Curbside 0.99.12 · Half the shader building while loading
+# Curbside 0.99.13 · Driving and the Proving Ground
+
+- Balanced is the default. See [driving profiles and the practice route](curbside-drive.md) to compare steering and test a wet lane change.
+
+## 0.99.12 · Half the shader building while loading
 
 - **Faster loading.** Cars, props and street furniture of the same kind share the work of preparing their shaders, which was the longest part of loading on an iPhone.
 - **Less to do while loading.** The game compiles 20 fewer shaders on a phone, building shadows no longer work out every window, and the moon is drawn up faster. How much sooner a phone starts is still to be measured.

@@ -1,5 +1,11 @@
 # Curbside
 
+## [0.99.13] - 2026-12-22 — Driving and the Proving Ground
+
+- Balanced steering gives you more room for small corrections at speed. Choose Arcade, Simulation or Classic in Settings → Driving.
+- The driving stick holds its centre until you lift your thumb. Switch on Horizontal steering to ignore up/down movement.
+- The chase camera follows corners sooner. Feel weight transfer under braking, correct a slide and test the wet lane change on the Proving Ground.
+
 ## [0.99.12] - 2026-12-22 — Half the shader building while loading
 
 - **Faster loading.** Cars, props and street furniture of the same kind share the work of preparing their shaders, which was the longest part of loading on an iPhone.
