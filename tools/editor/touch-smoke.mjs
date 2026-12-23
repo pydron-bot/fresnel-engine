@@ -123,15 +123,18 @@ async function sceneStudio(base) {
   assert.equal(await place(), origin);
 
   step('scene: the system takes the finger away mid-drag');
+  const untouched = await picture();
   await hand.drag(handle, pulled, 'taken');
   assert.equal(await place(), origin, 'the box went back');
-  const still = await picture();
-  await hand.drag(empty, at(-60, 90));
-  assert.notEqual(await picture(), still, 'one finger still orbits');
+  assert.ok((await picture()) === untouched, 'on screen too, and the gizmo let go');
   await page.tap('#add');
   assert.equal(await page.locator('#nodes button').count(), 2, 'edits are not refused');
   await page.tap('#undo');
   await page.locator('#nodes button').first().tap();
+  const still = await picture();
+  await hand.drag(empty, at(-60, 90));
+  assert.notEqual(await picture(), still, 'one finger orbits');
+  assert.equal(await place(), origin, 'and does not go on with the drag');
 
   step('scene: a second finger ends a drag');
   await page.tap('#focus');
