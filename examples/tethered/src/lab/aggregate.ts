@@ -31,6 +31,9 @@ export const WEAPON_LABELS: Record<string, string> = {
   wreck: 'Vehicle wreck',
   apcgun: 'Bastion autocannon',
   arcCombo: 'Arc Combo',
+  tankcannon: 'Anvil 120mm cannon',
+  kestrelgun: 'Kestrel chin flak',
+  droppod: 'Orbital drop pod',
   fall: 'Fall',
 };
 

@@ -40,6 +40,9 @@ export const KILL_WEAPONS: readonly KillWeapon[] = [
   'wreck',
   'apcgun',
   'arcCombo',
+  'tankcannon',
+  'kestrelgun',
+  'droppod',
 ];
 
 /** Time-to-kill histogram: bins of TTK_BIN seconds, the last one open-ended. */

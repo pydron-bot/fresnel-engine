@@ -8,6 +8,9 @@ import { SPAWN_HAS, W, WEAPONS } from '../sim/weapons.ts';
 import { BTN, dodgeDir, lookRate, turning, type Pad } from './gamepad.ts';
 import { TouchControls, type TouchPlayer } from './touch.ts';
 import { Dodge, idleInput, type Input } from '../sim/world.ts';
+import type { SpawnTarget } from '../sim/squad.ts';
+import type { VehicleKind } from '../sim/vehicles.ts';
+import type { V3 } from '../sim/math.ts';
 
 const DOUBLE_TAP = 0.25;
 
@@ -35,6 +38,15 @@ export class InputState {
   canUse = false;
   private useQueued = false;
   private eUse = false;
+  private pingQueued = false;
+  private beaconQueued = false;
+  private quickChatQueued = -1;
+  private callVehicleQueued: VehicleKind | null = null;
+  private spawnTargetQueued: SpawnTarget | null = null;
+  private dropPosQueued: V3 | null = null;
+  /** Quick-chat V-menu open state (main.ts renders the strip). */
+  quickChatOpen = false;
+  onQuickChatToggle?: (open: boolean) => void;
   private lastTap: Record<string, number> = {};
   private lastWeapon = 0;
   currentWeapon = 0;
@@ -236,6 +248,19 @@ export class InputState {
       if (c === 'Digit8') this.weaponQueued = 7;
       if (c === 'KeyQ') this.weaponQueued = this.lastWeapon;
       if (c === 'KeyF') this.abilityQueued = true;
+      if (c === 'KeyT') this.pingQueued = true;
+      if (c === 'KeyN') this.beaconQueued = true;
+      if (c === 'KeyV') {
+        this.quickChatOpen = !this.quickChatOpen;
+        this.onQuickChatToggle?.(this.quickChatOpen);
+        return;
+      }
+      if (this.quickChatOpen && /^Digit[1-6]$/.test(c)) {
+        this.quickChatQueued = Number(c.slice(5)) - 1;
+        this.quickChatOpen = false;
+        this.onQuickChatToggle?.(false);
+        return;
+      }
       if (c === 'KeyE' && this.canUse) {
         this.useQueued = true;
         this.eUse = true;
@@ -289,6 +314,7 @@ export class InputState {
     inp.alt = (buttons & 2) !== 0 || (k.has('KeyE') && !this.eUse) || P.alt;
     inp.ads = (buttons & 4) !== 0 || P.ads;
     inp.reload = k.has('KeyR') || P.reload;
+    inp.repair = k.has('KeyR');
     inp.throw = k.has('KeyG') || P.throw;
     inp.throwAlt = k.has('KeyB') || P.throwAlt;
     this.tapped.clear();
@@ -299,6 +325,26 @@ export class InputState {
     this.abilityQueued = false;
     inp.use = this.useQueued;
     this.useQueued = false;
+    inp.ping = this.pingQueued;
+    this.pingQueued = false;
+    inp.beacon = this.beaconQueued;
+    this.beaconQueued = false;
+    if (this.quickChatQueued >= 0) {
+      inp.quickChat = this.quickChatQueued;
+      this.quickChatQueued = -1;
+    }
+    if (this.callVehicleQueued) {
+      inp.callVehicle = this.callVehicleQueued;
+      this.callVehicleQueued = null;
+    }
+    if (this.spawnTargetQueued) {
+      inp.spawnTarget = this.spawnTargetQueued;
+      this.spawnTargetQueued = null;
+    }
+    if (this.dropPosQueued) {
+      inp.dropPos = this.dropPosQueued;
+      this.dropPosQueued = null;
+    }
     if (this.touch?.visible) this.touch.state.sample(inp, (direction) => this.cycleWeapon(direction));
     if (this.weaponQueued >= 0) {
       if (this.weaponQueued !== this.currentWeapon) this.lastWeapon = this.currentWeapon;
@@ -306,6 +352,21 @@ export class InputState {
       this.weaponQueued = -1;
     }
     return inp;
+  }
+
+  queueCallVehicle(kind: VehicleKind): void {
+    this.callVehicleQueued = kind;
+  }
+
+  queueQuickChat(index: number): void {
+    this.quickChatQueued = index;
+    this.quickChatOpen = false;
+    this.onQuickChatToggle?.(false);
+  }
+
+  setSpawnTarget(target: SpawnTarget, dropPos?: V3): void {
+    this.spawnTargetQueued = target;
+    if (dropPos) this.dropPosQueued = { ...dropPos };
   }
 
   reset(yaw: number): void {
@@ -319,5 +380,11 @@ export class InputState {
     this.abilityQueued = false;
     this.useQueued = false;
     this.eUse = false;
+    this.pingQueued = false;
+    this.beaconQueued = false;
+    this.quickChatQueued = -1;
+    this.quickChatOpen = false;
+    this.callVehicleQueued = null;
+    this.onQuickChatToggle?.(false);
   }
 }

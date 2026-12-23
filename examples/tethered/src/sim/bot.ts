@@ -542,6 +542,16 @@ export class Bot {
     }
     this.move(dt, tgt, seen, inp);
     this.evade(tgt, seen, inp);
+    // Engineers opportunistically repair damaged nearby friendly vehicles/sentries when not in immediate fire.
+    if ((!w.settings.roles || me.role === 1) && (!tgt || !seen)) {
+      if (w.vehicles.some((vh) => !vh.dead && vh.team === me.team && vh.health < tuningOf(vh).health * 0.9 && distXZ(vh.pos, me.pos) < 6)) {
+        inp.repair = true;
+      }
+    }
+    // Occasional contextual spot/ping when sighting enemies.
+    if (seen && tgt && me.spotCd <= 0 && this.rng.chance(0.01)) {
+      inp.ping = true;
+    }
     // At the bike: get on.
     if (this.goalKind === 'ride') {
       const v = w.vehicleInReach(me);
@@ -991,7 +1001,7 @@ export class Bot {
     let best: Vehicle | null = null;
     let bestD = 24;
     for (const v of w.vehicles) {
-      if (v.dead || v.kind === 'apc' || v.driver >= 0 || v.team !== me.team || Math.abs(v.pos.y - me.pos.y) > 3) continue;
+      if (v.dead || v.kind === 'apc' || v.kind === 'kestrel' || v.driver >= 0 || v.team !== me.team || Math.abs(v.pos.y - me.pos.y) > 3) continue;
       const d = distXZ(me.pos, v.pos);
       // Give the local or paired operator time to board the Hammer before claiming it.
       if (v.kind === 'hammer' && w.time < 10 && w.players.some(p => !p.bot && p.team === me.team)) continue;
@@ -1207,7 +1217,18 @@ export class Bot {
         return inp;
       }
     } else if (distXZ(me.pos, this.rideDest) < 16) return this.dismount(inp, 'arrived');
-    if (v.health < T.health * 0.25) return this.dismount(inp, 'damaged');
+    if (v.health < T.health * 0.25 && (!T.airborne || v.onGround)) return this.dismount(inp, 'damaged');
+    // Driver weapon on armed vehicles (Anvil 120mm cannon / Kestrel chin flak).
+    const tgt0 = this.target >= 0 ? w.players[this.target] : null;
+    if (T.driverGun && tgt0 && tgt0.alive && this.visible.has(tgt0.id)) {
+      const f = forwardOf(v.yaw);
+      const dx = tgt0.pos.x - v.pos.x;
+      const dz = tgt0.pos.z - v.pos.z;
+      const dd = Math.hypot(dx, dz) || 1;
+      if ((dx * f.x + dz * f.z) / dd > 0.72 && dd < T.driverGun.range) {
+        inp.fire = true;
+      }
+    }
 
     // An enemy close by: run it down (aggressive, it's on foot and ahead), or get off and fight.
     const tgt = this.target >= 0 ? w.players[this.target] : null;

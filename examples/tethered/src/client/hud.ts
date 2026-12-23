@@ -3,6 +3,7 @@
 
 import { MULTI_WINDOW } from '../sim/feats.ts';
 import { ROLES, usesDuplex } from '../sim/roles.ts';
+import { QUICK_CHAT, squadNameOf } from '../sim/squad.ts';
 import { forwardOf, VEHICLES } from '../sim/vehicles.ts';
 import { W, WEAPONS, CARBINE, PISTOL, BLADE, RULES, SMG, MORTAR, T, THROW, THROWABLES } from '../sim/weapons.ts';
 import { BREACH_SPEED, TEAM_NAMES, type GameEvent, type KillWeapon, type Player, type World } from '../sim/world.ts';
@@ -36,6 +37,9 @@ export const KILL_LABEL: Record<KillWeapon, string> = {
   wreck: 'WRECK',
   apcgun: 'BASTION',
   arcCombo: 'ARC COMBO',
+  tankcannon: 'ANVIL 120MM',
+  kestrelgun: 'KESTREL FLAK',
+  droppod: 'DROP POD',
 };
 
 const PICKUP_LABEL: Record<string, string> = {
@@ -94,6 +98,11 @@ export class Hud {
   private slotNums: HTMLElement[] = [];
   private wNade: HTMLElement;
   private wAbility: HTMLElement;
+  private squadBadge: HTMLElement;
+  private quickChatBar: HTMLElement;
+  private pingLayer: HTMLElement;
+  private lastSquadBadge = '';
+  onQuickChatSelect?: (index: number) => void;
   /** Vehicles: the ride prompt, or the bike's health and speed while riding. */
   private vPanel: HTMLElement;
   private blind: HTMLElement;
@@ -225,6 +234,19 @@ export class Hud {
     });
     this.wNade = h('div', 'wnade', wp);
     this.wAbility = h('div', 'wability', wp);
+    this.squadBadge = h('div', 'squad-badge', vit);
+    this.pingLayer = h('div', 'ping-layer', root);
+    this.quickChatBar = h('div', 'quick-chat hidden', root);
+    QUICK_CHAT.forEach((qc, i) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.innerHTML = `<b>${qc.key}</b> ${qc.label}`;
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.onQuickChatSelect?.(i);
+      });
+      this.quickChatBar.appendChild(btn);
+    });
 
     this.center = h('div', 'center-msg', root);
     this.toast = h('div', 'toast', root);
@@ -245,6 +267,9 @@ export class Hud {
     this.lastObjLabel = '';
     this.lastBoardHtml = '';
     this.lastVPanel = '';
+    this.lastSquadBadge = '';
+    this.quickChatBar.classList.add('hidden');
+    this.pingLayer.innerHTML = '';
     this.lastScore0 = -1;
     this.lastScore1 = -1;
     this.dmgArcs.innerHTML = '';
@@ -511,6 +536,12 @@ export class Hud {
             const f = forwardOf(ride.yaw);
             const ready = ride.onGround && ride.vel.x * f.x + ride.vel.z * f.z >= BREACH_SPEED;
             extra += ready ? ' · <span class="vdep">RAM</span>' : ' · RAM ' + Math.ceil(BREACH_SPEED * 3.6) + '+';
+          } else if (ride.kind === 'kestrel') {
+            const alt = Math.max(0, Math.round(ride.pos.y - (world.col.groundBelow({ x: ride.pos.x, y: ride.pos.y + 1, z: ride.pos.z }, 80) ?? ride.pos.y)));
+            extra += ` · ALT ${alt}m · <i>SPACE/C</i>`;
+          } else if (ride.kind === 'tank') {
+            const ready = (ride.driverGunT ?? 0) <= 0.05;
+            extra += ready ? ' · <span class="vdep">120MM READY</span>' : ` · 120MM ${Math.ceil(ride.driverGunT ?? 0)}s`;
           } else if (ride.deployed) extra = `<span class="vdep">DEPLOYED · SPAWN POINT</span> · <i>${fk}</i> PACK UP`;
           else if (T.deploys) extra += Math.hypot(ride.vel.x, ride.vel.z) < 1.5 ? ` · <i>${fk}</i> DEPLOY` : ' · STOP TO DEPLOY';
           const vhtml = `<b>${T.name.toUpperCase()}${T.gun ? (gunning ? ' GUNNER' : ' DRIVER') : ''}</b> <span class="vhp${hp < 0.3 ? ' low' : ''}">${'▮'.repeat(bars)}${'▯'.repeat(10 - bars)}</span> ${extra} · <i>${key}</i> GET OFF`;
@@ -524,7 +555,7 @@ export class Hud {
           }
         } else if (near) {
           const seat = world.freeSeat(near, me);
-          const verb = near.kind === 'apc' ? (seat === 1 ? 'MAN THE GUN ON' : 'DRIVE') : 'RIDE';
+          const verb = near.kind === 'apc' || near.kind === 'tank' || near.kind === 'kestrel' ? (seat === 1 ? 'MAN THE GUN ON' : near.kind === 'kestrel' ? 'PILOT' : 'DRIVE') : 'RIDE';
           const vhtml = `<i>${key}</i> ${verb} ${VEHICLES[near.kind].name.toUpperCase()}${near.kind === 'hammer' ? ' · RAM GATES' : ''}${near.team !== me.team && near.team >= 0 ? ' (ENEMY)' : ''}`;
           if (vhtml !== this.lastVPanel) {
             this.lastVPanel = vhtml;
@@ -585,6 +616,13 @@ export class Hud {
           this.lastScope = scopeStr;
           this.scope.style.opacity = scopeStr;
         }
+        const sqText = `${squadNameOf(me)} · SCRAP ${Math.floor(me.scrap)}${me.repairing ? ' · REPAIRING' : me.beaconCd > 0 ? ` · BCN ${Math.ceil(me.beaconCd)}s` : ' · N BCN'}`;
+        if (sqText !== this.lastSquadBadge) {
+          this.lastSquadBadge = sqText;
+          this.squadBadge.textContent = sqText;
+          this.squadBadge.classList.toggle('repair', !!me.repairing);
+        }
+        this.updatePings(world, me);
         this.root.classList.remove('dead');
       } else if (world.assault?.phase === 'intermission' || (world.assault && world.over)) {
         // Between rounds: the swap, not a death.
@@ -665,6 +703,27 @@ export class Hud {
       this.objMarker.classList.toggle('attack', viewer >= 0 && a.isAttacker(viewer));
       this.objMarker.classList.toggle('alert', pr.state === 'hacking' || pr.state === 'contested' || pr.state === 'resecuring' || (o.kind === 'generator' && world.time - a.genHitT < 1));
     }
+  }
+
+  setQuickChatOpen(on: boolean): void {
+    this.quickChatBar.classList.toggle('hidden', !on);
+  }
+
+  private updatePings(world: World, me: Player): void {
+    if (!this.project || world.pings.length === 0) {
+      if (this.pingLayer.childElementCount) this.pingLayer.innerHTML = '';
+      return;
+    }
+    const items: string[] = [];
+    for (const pg of world.pings) {
+      if (pg.team !== me.team) continue;
+      const sp = this.project(pg.pos);
+      if (!sp) continue;
+      const dist = Math.round(Math.hypot(me.pos.x - pg.pos.x, me.pos.z - pg.pos.z));
+      const cls = pg.kind === 'enemy' || pg.kind === 'vehicle' ? 'bad' : pg.kind === 'repair' ? 'rep' : 'ally';
+      items.push(`<div class="ping-mark ${cls}" style="transform:translate(${sp.x.toFixed(0)}px,${sp.y.toFixed(0)}px)"><i>◆</i><span>${esc(pg.label)} ${dist}m</span></div>`);
+    }
+    this.pingLayer.innerHTML = items.join('');
   }
 
   private drawStatic(level: number): void {

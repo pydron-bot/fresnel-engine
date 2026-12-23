@@ -50,6 +50,9 @@ export function weaponLabel(kind: string): string {
     wreck: 'Vehicle wreck',
     apcgun: 'Bastion autocannon',
     arcCombo: 'Arc Combo',
+    tankcannon: 'Anvil 120mm cannon',
+    kestrelgun: 'Kestrel chin flak',
+    droppod: 'Orbital drop pod',
   };
   return known[kind] ?? kind.charAt(0).toUpperCase() + kind.slice(1);
 }

@@ -426,10 +426,11 @@ export class Audio {
             this.hiss(o, 'lowpass', 1200, 60, 1.8, 1.8);
             this.tone(o, 'sine', 55, 22, 1.2, 1.6);
             this.hiss(o, 'bandpass', 2500, 900, 0.9, 0.6, 2, 0.15);
-          } else if (e.kind === 'rocket' || e.kind === 'shard' || e.kind === 'mine') {
-            this.hiss(o, 'lowpass', 1600, 80, 1.1, 1.4);
-            this.tone(o, 'sine', 70, 30, 0.7, 1.2);
-            if (e.kind !== 'rocket') this.hiss(o, 'highpass', 5000, 2000, 0.3, 0.5);
+          } else if (e.kind === 'rocket' || e.kind === 'shell' || e.kind === 'shard' || e.kind === 'mine') {
+            const shell = e.kind === 'shell';
+            this.hiss(o, 'lowpass', shell ? 1900 : 1600, shell ? 55 : 80, shell ? 1.45 : 1.1, shell ? 1.7 : 1.4);
+            this.tone(o, 'sine', shell ? 88 : 70, 24, shell ? 0.95 : 0.7, shell ? 1.55 : 1.2);
+            if (e.kind !== 'rocket' && !shell) this.hiss(o, 'highpass', 5000, 2000, 0.3, 0.5);
           } else if (e.kind === 'mortar' || e.kind === 'sticky') {
             this.hiss(o, 'lowpass', 2400, 120, 0.8, 1.2);
             this.tone(o, 'sawtooth', 900, 90, 0.35, 0.45);
@@ -591,11 +592,63 @@ export class Audio {
           break;
         }
         case 'vehicleShot': {
-          // The autocannon: a hard, heavy thump.
-          const o = this.out(e.p === me ? null : e.from, e.p === me ? 0.55 : 0.8, world);
+          const v = world.vehicleById(e.id);
+          const o = this.out(e.p === me ? null : e.from, e.p === me ? 0.65 : 0.85, world);
           if (o) {
-            this.tone(o, 'square', 160, 55, 0.12, 0.7);
-            this.hiss(o, 'lowpass', 3000, 400, 0.18, 0.7);
+            if (v?.kind === 'tank') {
+              // 120mm cannon boom: massive low thump + steel ring.
+              this.tone(o, 'sine', 120, 28, 0.55, 1.2);
+              this.hiss(o, 'lowpass', 2400, 160, 0.48, 1.0);
+            } else if (v?.kind === 'kestrel') {
+              // Twin chin flak crack.
+              this.tone(o, 'square', 260, 95, 0.09, 0.55);
+              this.hiss(o, 'bandpass', 2800, 900, 0.1, 0.6, 1.6);
+            } else {
+              this.tone(o, 'square', 160, 55, 0.12, 0.7);
+              this.hiss(o, 'lowpass', 3000, 400, 0.18, 0.7);
+            }
+          }
+          break;
+        }
+        case 'ping': {
+          if (e.ping.team !== world.players[me]?.team) break;
+          const o = this.out(null, 0.25);
+          if (o) {
+            this.tone(o, 'sine', e.ping.kind === 'enemy' || e.ping.kind === 'vehicle' ? 1120 : 880, e.ping.kind === 'enemy' ? 1480 : 1040, 0.08, 0.5);
+            this.tone(o, 'sine', 1320, 1320, 0.06, 0.35, 0.06);
+          }
+          break;
+        }
+        case 'beacon': {
+          const o = this.out(e.pos, 0.5, world);
+          if (o) {
+            if (e.what === 'deploy') {
+              this.tone(o, 'triangle', 320, 740, 0.22, 0.45);
+              this.tone(o, 'sine', 960, 1280, 0.12, 0.35, 0.15);
+            } else {
+              this.hiss(o, 'lowpass', 1800, 220, 0.4, 0.7);
+            }
+          }
+          break;
+        }
+        case 'dropPod': {
+          const o = this.out(e.p === me ? null : e.pos, 0.9, world);
+          if (o && e.phase === 'land') {
+            this.tone(o, 'sine', 95, 22, 0.9, 1.6);
+            this.hiss(o, 'lowpass', 2200, 120, 0.85, 1.3);
+          }
+          break;
+        }
+        case 'repair': {
+          const o = this.out(e.p === me ? null : e.pos, 0.25, world);
+          if (o) this.tone(o, 'sawtooth', 420 + Math.random() * 60, 520, 0.11, 0.22);
+          break;
+        }
+        case 'vehicleCall': {
+          const o = this.out(e.p === me ? null : e.pos, 0.55, world);
+          if (o) {
+            this.tone(o, 'square', 240, 120, 0.12, 0.45);
+            this.tone(o, 'triangle', 480, 720, 0.2, 0.4, 0.12);
           }
           break;
         }
@@ -941,7 +994,11 @@ export class Audio {
       e.silent = false;
       const sp = Math.hypot(v.vel.x, v.vel.z) / 25;
       // The Bastion: a deeper diesel growl (and it idles even while parked crewed).
-      const f = v.kind === 'apc' ? 26 + sp * 55 + Math.max(0, v.throttle) * 6 : 42 + sp * 70 + Math.max(0, v.throttle) * 8;
+      const f = v.kind === 'apc' || v.kind === 'tank'
+        ? 26 + sp * 55 + Math.max(0, v.throttle) * 6
+        : v.kind === 'kestrel'
+          ? 56 + sp * 65 + Math.abs(v.lift ?? 0) * 18
+          : 42 + sp * 70 + Math.max(0, v.throttle) * 8;
       if (Math.abs(f - e.lastF) > 0.4) {
         e.oscs[0].frequency.setTargetAtTime(f, t, 0.08);
         e.oscs[1].frequency.setTargetAtTime(f * 2.01, t, 0.08);

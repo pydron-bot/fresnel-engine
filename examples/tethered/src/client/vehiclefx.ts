@@ -18,9 +18,9 @@ import { getArmorPbrMaps } from './materials.ts';
 /** How high the bike's hull rides over the ground (visual: the sim body sits on it). */
 export const HOVER = 0.32;
 
-/** Visual ride height over the sim body's feet, per kind (the Bastion sits on its wheels). */
+/** Visual ride height over the sim body's feet, per kind (wheeled, tracked, and skidded hulls sit at 0). */
 export function rideHeight(v: Vehicle): number {
-  return v.kind === 'apc' ? 0 : HOVER;
+  return v.kind === 'apc' || v.kind === 'tank' || v.kind === 'kestrel' ? 0 : HOVER;
 }
 
 interface BikeView {
@@ -35,7 +35,7 @@ interface BikeView {
   brakeMat: THREE.MeshStandardMaterial;
   team: number;
   phase: number;
-  /** Bastion: the turret (yaw) and gun (pitch), stabiliser legs, beacon, wheels. */
+  /** Bastion / Anvil: the turret (yaw) and gun (pitch), stabiliser legs, beacon, wheels. */
   turret?: THREE.Group;
   barrel?: THREE.Group;
   legs?: THREE.Object3D[];
@@ -43,6 +43,11 @@ interface BikeView {
   wheels?: THREE.Object3D[];
   legT?: number;
   recoil?: number;
+  barrelBaseZ?: number;
+  /** Kestrel VTOL: spinning lift-fan discs and wingtip navigation strobes. */
+  rotors?: THREE.Object3D[];
+  strobe?: THREE.MeshStandardMaterial;
+  canopy?: THREE.MeshStandardMaterial;
 }
 
 interface MergedSet {
@@ -64,6 +69,21 @@ interface ApcGeos {
   turretDark: THREE.BufferGeometry;
   turretTrim: THREE.BufferGeometry;
   barrelDark: THREE.BufferGeometry;
+}
+
+interface TankGeos {
+  hull: MergedSet;
+  turretDark: THREE.BufferGeometry;
+  turretPlate: THREE.BufferGeometry;
+  turretTrim: THREE.BufferGeometry;
+  barrelDark: THREE.BufferGeometry;
+}
+
+interface KestrelGeos {
+  hull: MergedSet;
+  canopy: THREE.BufferGeometry;
+  rotor: THREE.BufferGeometry;
+  strobe: THREE.BufferGeometry;
 }
 
 const wrapA = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -212,12 +232,150 @@ function buildApcGeos(): ApcGeos {
   };
 }
 
+function buildTankGeos(): TankGeos {
+  const T = VEHICLES.tank;
+  const L = T.length;
+  const W = T.width;
+  const dark: THREE.BufferGeometry[] = [
+    bakePart(new THREE.BoxGeometry(W - 0.6, 0.55, L * 0.88), 0, 0.45, 0),
+    // Twin armored track pods
+    bakePart(new THREE.BoxGeometry(0.68, 0.82, L * 0.94), -W * 0.42, 0.42, 0),
+    bakePart(new THREE.BoxGeometry(0.68, 0.82, L * 0.94), W * 0.42, 0.42, 0),
+    // Rear engine louvers
+    bakePart(new THREE.BoxGeometry(W * 0.52, 0.16, 1.15), 0, 1.32, L * 0.3),
+  ];
+  const plate: THREE.BufferGeometry[] = [
+    // Low heavy chassis + sloped front glacis + armored side skirts
+    bakePart(new THREE.BoxGeometry(W - 0.3, 0.68, L * 0.68), 0, 1.0, 0.32),
+    bakePart(new THREE.BoxGeometry(W - 0.3, 0.52, 1.85), 0, 0.85, -L * 0.36, -0.34),
+    bakePart(new THREE.BoxGeometry(0.16, 0.58, L * 0.84), -W * 0.5 + 0.04, 0.86, 0),
+    bakePart(new THREE.BoxGeometry(0.16, 0.58, L * 0.84), W * 0.5 - 0.04, 0.86, 0),
+  ];
+  const trim: THREE.BufferGeometry[] = [
+    bakePart(new THREE.BoxGeometry(W * 0.62, 0.18, 0.25), 0, 1.12, -L * 0.47),
+    bakePart(new THREE.BoxGeometry(W * 0.72, 0.42, 0.22), 0, 1.02, L * 0.46),
+  ];
+  const hazard: THREE.BufferGeometry[] = [];
+  const lamp: THREE.BufferGeometry[] = [];
+  const thrust: THREE.BufferGeometry[] = [];
+  for (const s of [-1, 1]) {
+    hazard.push(bakePart(new THREE.BoxGeometry(0.05, 0.12, L * 0.52), s * (W * 0.5 + 0.05), 1.0, 0.2));
+    lamp.push(bakePart(new THREE.BoxGeometry(0.32, 0.12, 0.06), s * 0.96, 1.02, -L * 0.47));
+    thrust.push(bakePart(new THREE.CylinderGeometry(0.14, 0.12, 0.14, 10), s * 0.78, 1.02, L * 0.49, Math.PI / 2));
+  }
+  const turretDark = mergeGroup([
+    bakePart(new THREE.CylinderGeometry(1.05, 1.2, 0.28, 12), 0, 0.14, 0),
+    bakePart(new THREE.CylinderGeometry(0.34, 0.36, 0.22, 10), 0.52, 0.82, 0.35),
+    bakePart(new THREE.BoxGeometry(0.65, 0.32, 0.75), -0.62, 0.56, 0.85),
+  ]);
+  const turretPlate = mergeGroup([
+    bakePart(new THREE.BoxGeometry(2.15, 0.62, 2.35), 0, 0.48, 0.1),
+    bakePart(new THREE.BoxGeometry(1.72, 0.48, 1.15), 0, 0.45, -1.18, -0.32),
+  ]);
+  const turretTrim = mergeGroup([
+    bakePart(new THREE.BoxGeometry(2.26, 0.16, 1.6), 0, 0.52, 0.5),
+    bakePart(new THREE.BoxGeometry(0.55, 0.4, 0.5), 0, 0.45, -1.45),
+  ]);
+  // 120mm cannon with bore evacuator and muzzle brake.
+  const barrelDark = mergeGroup([
+    bakePart(new THREE.CylinderGeometry(0.11, 0.13, 3.6, 12), 0, 0, -1.8, Math.PI / 2),
+    bakePart(new THREE.CylinderGeometry(0.17, 0.17, 0.68, 12), 0, 0, -1.7, Math.PI / 2),
+    bakePart(new THREE.BoxGeometry(0.32, 0.28, 0.42), 0, 0, -3.55),
+  ]);
+  return {
+    hull: {
+      dark: mergeGroup(dark),
+      plate: mergeGroup(plate),
+      trim: mergeGroup(trim),
+      hazard: mergeGroup(hazard),
+      lamp: mergeGroup(lamp),
+      thrust: mergeGroup(thrust),
+    },
+    turretDark,
+    turretPlate,
+    turretTrim,
+    barrelDark,
+  };
+}
+
+function buildKestrelGeos(): KestrelGeos {
+  const dark: THREE.BufferGeometry[] = [
+    // Landing skids seated flush at y = 0
+    bakePart(new THREE.BoxGeometry(0.16, 0.12, 3.8), -1.15, 0.06, 0.1),
+    bakePart(new THREE.BoxGeometry(0.16, 0.12, 3.8), 1.15, 0.06, 0.1),
+    bakePart(new THREE.BoxGeometry(0.1, 0.45, 0.1), -1.15, 0.32, -0.8, 0, 0, 0.2),
+    bakePart(new THREE.BoxGeometry(0.1, 0.45, 0.1), 1.15, 0.32, -0.8, 0, 0, -0.2),
+    bakePart(new THREE.BoxGeometry(0.1, 0.45, 0.1), -1.15, 0.32, 1.0, 0, 0, 0.2),
+    bakePart(new THREE.BoxGeometry(0.1, 0.45, 0.1), 1.15, 0.32, 1.0, 0, 0, -0.2),
+    // Twin chin flak cannons
+    bakePart(new THREE.CylinderGeometry(0.06, 0.06, 1.2, 8), -0.35, 0.62, -2.9, Math.PI / 2),
+    bakePart(new THREE.CylinderGeometry(0.06, 0.06, 1.2, 8), 0.35, 0.62, -2.9, Math.PI / 2),
+    // Ducted fan rings
+    bakePart(new THREE.TorusGeometry(0.88, 0.14, 8, 20), -2.05, 1.48, -0.15, Math.PI / 2),
+    bakePart(new THREE.TorusGeometry(0.88, 0.14, 8, 20), 2.05, 1.48, -0.15, Math.PI / 2),
+    // Rear tail boom
+    bakePart(new THREE.BoxGeometry(0.48, 0.42, 2.5), 0, 1.38, 2.15),
+  ];
+  const plate: THREE.BufferGeometry[] = [
+    // Forward gunship fuselage + side sponsons + tail stabilizer
+    bakePart(new THREE.BoxGeometry(1.78, 0.92, 4.1), 0, 1.05, -0.25),
+    bakePart(new THREE.BoxGeometry(1.3, 0.56, 1.45), 0, 0.94, -2.4, -0.32),
+    bakePart(new THREE.BoxGeometry(3.8, 0.2, 1.05), 0, 1.46, -0.15),
+    bakePart(new THREE.BoxGeometry(2.1, 0.12, 0.72), 0, 1.56, 3.05),
+  ];
+  const trim: THREE.BufferGeometry[] = [
+    // Vertical tail fins + engine cowlings
+    bakePart(new THREE.BoxGeometry(0.14, 0.85, 0.85), -0.95, 1.85, 3.0, -0.22),
+    bakePart(new THREE.BoxGeometry(0.14, 0.85, 0.85), 0.95, 1.85, 3.0, -0.22),
+    bakePart(new THREE.BoxGeometry(0.44, 0.55, 2.1), -0.98, 0.88, 0.3),
+    bakePart(new THREE.BoxGeometry(0.44, 0.55, 2.1), 0.98, 0.88, 0.3),
+  ];
+  const hazard: THREE.BufferGeometry[] = [
+    bakePart(new THREE.BoxGeometry(0.06, 0.14, 1.8), -0.92, 1.15, -0.3),
+    bakePart(new THREE.BoxGeometry(0.06, 0.14, 1.8), 0.92, 1.15, -0.3),
+  ];
+  const lamp: THREE.BufferGeometry[] = [
+    bakePart(new THREE.BoxGeometry(0.32, 0.1, 0.08), -0.58, 0.84, -2.95),
+    bakePart(new THREE.BoxGeometry(0.32, 0.1, 0.08), 0.58, 0.84, -2.95),
+  ];
+  const thrust: THREE.BufferGeometry[] = [
+    bakePart(new THREE.CylinderGeometry(0.18, 0.14, 0.12, 10), -0.98, 0.88, 1.42, Math.PI / 2),
+    bakePart(new THREE.CylinderGeometry(0.18, 0.14, 0.12, 10), 0.98, 0.88, 1.42, Math.PI / 2),
+    bakePart(new THREE.CylinderGeometry(0.24, 0.24, 0.06, 12), -2.05, 1.38, -0.15),
+    bakePart(new THREE.CylinderGeometry(0.24, 0.24, 0.06, 12), 2.05, 1.38, -0.15),
+  ];
+  const canopy = bakePart(new THREE.BoxGeometry(1.18, 0.52, 1.75), 0, 1.54, -1.55, -0.26);
+  const rotor = mergeGroup([
+    bakePart(new THREE.BoxGeometry(1.52, 0.03, 0.18), 0, 0, 0),
+    bakePart(new THREE.BoxGeometry(0.18, 0.03, 1.52), 0, 0, 0),
+  ]);
+  const strobe = mergeGroup([
+    bakePart(new THREE.SphereGeometry(0.09, 8, 6), -2.96, 1.5, -0.15),
+    bakePart(new THREE.SphereGeometry(0.09, 8, 6), 2.96, 1.5, -0.15),
+  ]);
+  return {
+    hull: {
+      dark: mergeGroup(dark),
+      plate: mergeGroup(plate),
+      trim: mergeGroup(trim),
+      hazard: mergeGroup(hazard),
+      lamp: mergeGroup(lamp),
+      thrust: mergeGroup(thrust),
+    },
+    canopy,
+    rotor,
+    strobe,
+  };
+}
+
 export class VehicleFx {
   private views = new Map<number, BikeView>();
   private alive = new Set<number>();
   private bikeGeos: MergedSet | null = null;
   private hammerGeos: MergedSet | null = null;
   private apcGeos: ApcGeos | null = null;
+  private tankGeos: TankGeos | null = null;
+  private kestrelGeos: KestrelGeos | null = null;
   private dark = new THREE.MeshStandardMaterial({ color: 0x24272c, metalness: 0.72, roughness: 0.36 });
   private seat = new THREE.MeshStandardMaterial({ color: 0x15161a, metalness: 0.1, roughness: 0.85 });
   private hazard = new THREE.MeshStandardMaterial({
@@ -253,6 +411,8 @@ export class VehicleFx {
     v.plumeMat.dispose();
     v.brakeMat.dispose();
     v.beacon?.dispose();
+    v.strobe?.dispose();
+    v.canopy?.dispose();
   }
 
   clear(): void {
@@ -289,7 +449,32 @@ export class VehicleFx {
       this.apcGeos.turretTrim.dispose();
       this.apcGeos.barrelDark.dispose();
     }
-    this.bikeGeos = this.hammerGeos = this.apcGeos = null;
+    if (this.tankGeos) {
+      const h = this.tankGeos.hull;
+      h.dark.dispose();
+      h.plate.dispose();
+      h.trim.dispose();
+      h.hazard.dispose();
+      h.lamp.dispose();
+      h.thrust.dispose();
+      this.tankGeos.turretDark.dispose();
+      this.tankGeos.turretPlate.dispose();
+      this.tankGeos.turretTrim.dispose();
+      this.tankGeos.barrelDark.dispose();
+    }
+    if (this.kestrelGeos) {
+      const h = this.kestrelGeos.hull;
+      h.dark.dispose();
+      h.plate.dispose();
+      h.trim.dispose();
+      h.hazard.dispose();
+      h.lamp.dispose();
+      h.thrust.dispose();
+      this.kestrelGeos.canopy.dispose();
+      this.kestrelGeos.rotor.dispose();
+      this.kestrelGeos.strobe.dispose();
+    }
+    this.bikeGeos = this.hammerGeos = this.apcGeos = this.tankGeos = this.kestrelGeos = null;
     this.plumeGeo.dispose();
     this.brakeGeo.dispose();
     this.dark.dispose();
@@ -327,23 +512,39 @@ export class VehicleFx {
       }
       if (view.team !== v.team) this.paint(view, v.team);
       const p = this.pose(v, alpha);
-      const bob = v.kind !== 'apc' ? Math.sin(time * 2.2 + view.phase) * 0.04 * (v.driver >= 0 ? 1 : 0.6) : 0;
+      const bob = v.kind === 'bike' || v.kind === 'hammer'
+        ? Math.sin(time * 2.2 + view.phase) * 0.04 * (v.driver >= 0 ? 1 : 0.6)
+        : v.kind === 'kestrel' && !v.onGround
+          ? Math.sin(time * 2.8 + view.phase) * 0.08
+          : 0;
       view.root.position.set(p.x, p.y + rideHeight(v) + bob, p.z);
       view.root.rotation.y = p.yaw;
       view.tilt.rotation.set(v.pitch, 0, v.roll, 'XYZ');
       const sp = Math.hypot(v.vel.x, v.vel.z);
       if (view.turret && view.barrel) {
-        view.turret.rotation.y = wrapA(v.gunYaw - p.yaw);
+        const yawAim = v.kind === 'tank' && v.driver >= 0 && v.gunner < 0 ? p.yaw : v.gunYaw;
+        view.turret.rotation.y = wrapA(yawAim - p.yaw);
         view.barrel.rotation.x = v.gunPitch;
         view.recoil = Math.max(0, (view.recoil ?? 0) - 0.06);
-        view.barrel.position.z = (view.recoil ?? 0) * 0.25;
-        // Wheels turn with the ground speed (forward or back).
-        const f = -Math.sin(v.yaw) * v.vel.x - Math.cos(v.yaw) * v.vel.z;
-        for (const wl of view.wheels!) wl.rotation.x -= (f / 0.55) * (1 / 60);
-        // Legs ease down when deployed; the beacon pulses.
-        view.legT = (view.legT ?? 0) + ((v.deployed ? 1 : 0) - (view.legT ?? 0)) * 0.08;
-        for (const l of view.legs!) l.position.y = 0.55 - view.legT * 0.5;
-        view.beacon!.emissiveIntensity = v.deployed ? 1.5 + Math.sin(time * 6) * 1.4 : 0.15;
+        view.barrel.position.z = (view.barrelBaseZ ?? -0.45) + (view.recoil ?? 0) * (v.kind === 'tank' ? 0.55 : 0.25);
+        if (view.wheels?.length) {
+          // Wheels turn with the ground speed (forward or back).
+          const f = -Math.sin(v.yaw) * v.vel.x - Math.cos(v.yaw) * v.vel.z;
+          for (const wl of view.wheels) wl.rotation.x -= (f / 0.55) * (1 / 60);
+        }
+        if (view.legs?.length && view.beacon) {
+          // Legs ease down when deployed; the beacon pulses.
+          view.legT = (view.legT ?? 0) + ((v.deployed ? 1 : 0) - (view.legT ?? 0)) * 0.08;
+          for (const l of view.legs) l.position.y = 0.55 - view.legT * 0.5;
+          view.beacon.emissiveIntensity = v.deployed ? 1.5 + Math.sin(time * 6) * 1.4 : 0.15;
+        }
+      }
+      if (view.rotors?.length) {
+        const spin = v.driver >= 0 || !v.onGround ? 0.55 : 0.04;
+        for (let i = 0; i < view.rotors.length; i++) view.rotors[i].rotation.y += (i === 0 ? 1 : -1) * spin;
+      }
+      if (view.strobe) {
+        view.strobe.emissiveIntensity = Math.sin(time * 8 + view.phase) > 0.72 ? 3.2 : 0.3;
       }
       view.thrust.emissiveIntensity = (v.driver >= 0 ? 1.4 : 0.5) + Math.max(0, v.throttle) * 2.2 + Math.sin(time * 30 + view.phase) * 0.25;
       const thrustScale = v.driver >= 0 ? 0.35 + Math.max(0, v.throttle) * 1.15 + Math.min(0.6, sp / 25) : 0.08;
@@ -390,6 +591,8 @@ export class VehicleFx {
 
   private build(v: Vehicle): BikeView {
     if (v.kind === 'apc') return this.buildApc(v);
+    if (v.kind === 'tank') return this.buildTank(v);
+    if (v.kind === 'kestrel') return this.buildKestrel(v);
     const geos = v.kind === 'hammer' ? (this.hammerGeos ??= buildHammerGeos()) : (this.bikeGeos ??= buildBikeGeos());
     const root = new THREE.Group();
     const tilt = new THREE.Group();
@@ -493,7 +696,8 @@ export class VehicleFx {
     this.mesh(turret, geos.turretDark, this.dark);
     this.mesh(turret, geos.turretTrim, trim);
     const barrel = new THREE.Group();
-    barrel.position.set(0, g.muzzleUp - 1.8, -0.4);
+    // Mount twin barrels squarely inside the turret housing (y = 0.42 vs turretTrim y = 0.4).
+    barrel.position.set(0, 0.42, -0.45);
     turret.add(barrel);
     this.mesh(barrel, geos.barrelDark, this.dark);
     const plumes: THREE.Mesh[] = [];
@@ -508,7 +712,110 @@ export class VehicleFx {
     brake.position.set(0, 1.15, L * 0.46);
     brake.scale.set(1.8, 1.4, 1);
     tilt.add(brake);
-    const view: BikeView = { root, tilt, plate, trim, thrust, plumeMat, plumes, brakeMat, team: -2, phase: Math.random() * 10, turret, barrel, legs, beacon, wheels, legT: v.deployed ? 1 : 0, recoil: 0 };
+    const view: BikeView = { root, tilt, plate, trim, thrust, plumeMat, plumes, brakeMat, team: -2, phase: Math.random() * 10, turret, barrel, legs, beacon, wheels, legT: v.deployed ? 1 : 0, recoil: 0, barrelBaseZ: -0.45 };
+    this.paint(view, v.team);
+    return view;
+  }
+
+  private buildTank(v: Vehicle): BikeView {
+    const L = tuningOf(v).length;
+    const geos = (this.tankGeos ??= buildTankGeos());
+    const root = new THREE.Group();
+    const tilt = new THREE.Group();
+    root.add(tilt);
+    const plate = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.5, roughness: 0.44 });
+    const trim = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.54, roughness: 0.48 });
+    const maps = getArmorPbrMaps();
+    if (maps) {
+      for (const m of [plate, trim]) {
+        m.bumpMap = maps.bumpMap;
+        m.bumpScale = 0.019;
+        m.roughnessMap = maps.roughnessMap;
+      }
+    }
+    const thrust = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: 0xffffff, emissiveIntensity: 1.1 });
+    const plumeMat = new THREE.MeshBasicMaterial({ color: 0x70d0ff, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const brakeMat = new THREE.MeshStandardMaterial({ color: 0x200808, emissive: 0xff2b2b, emissiveIntensity: 0.9 });
+    this.mesh(tilt, geos.hull.dark, this.dark);
+    this.mesh(tilt, geos.hull.plate, plate);
+    this.mesh(tilt, geos.hull.trim, trim);
+    this.mesh(tilt, geos.hull.hazard, this.hazard, false);
+    this.mesh(tilt, geos.hull.lamp, this.lamp, false);
+    this.mesh(tilt, geos.hull.thrust, thrust, false);
+    const turret = new THREE.Group();
+    turret.position.set(0, 1.32, 0.2);
+    tilt.add(turret);
+    this.mesh(turret, geos.turretDark, this.dark);
+    this.mesh(turret, geos.turretPlate, plate);
+    this.mesh(turret, geos.turretTrim, trim);
+    const barrel = new THREE.Group();
+    barrel.position.set(0, 0.45, -1.35);
+    turret.add(barrel);
+    this.mesh(barrel, geos.barrelDark, this.dark);
+    const plumes: THREE.Mesh[] = [];
+    for (const s of [-1, 1]) {
+      const pl = new THREE.Mesh(this.plumeGeo, plumeMat);
+      pl.position.set(s * 0.78, 1.02, L * 0.51);
+      pl.scale.set(0.75, 0.75, 0.35);
+      tilt.add(pl);
+      plumes.push(pl);
+    }
+    const brake = new THREE.Mesh(this.brakeGeo, brakeMat);
+    brake.position.set(0, 1.02, L * 0.48);
+    brake.scale.set(2.2, 1.3, 1);
+    tilt.add(brake);
+    const view: BikeView = { root, tilt, plate, trim, thrust, plumeMat, plumes, brakeMat, team: -2, phase: Math.random() * 10, turret, barrel, recoil: 0, barrelBaseZ: -1.35 };
+    this.paint(view, v.team);
+    return view;
+  }
+
+  private buildKestrel(v: Vehicle): BikeView {
+    const geos = (this.kestrelGeos ??= buildKestrelGeos());
+    const root = new THREE.Group();
+    const tilt = new THREE.Group();
+    root.add(tilt);
+    const plate = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.52, roughness: 0.38 });
+    const trim = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.55, roughness: 0.42 });
+    const maps = getArmorPbrMaps();
+    if (maps) {
+      for (const m of [plate, trim]) {
+        m.bumpMap = maps.bumpMap;
+        m.bumpScale = 0.015;
+        m.roughnessMap = maps.roughnessMap;
+      }
+    }
+    const thrust = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: 0xffffff, emissiveIntensity: 1.5 });
+    const plumeMat = new THREE.MeshBasicMaterial({ color: 0x70d0ff, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const brakeMat = new THREE.MeshStandardMaterial({ color: 0x200808, emissive: 0xff2b2b, emissiveIntensity: 0.9 });
+    const canopy = new THREE.MeshStandardMaterial({ color: 0x0d1b28, metalness: 0.92, roughness: 0.14 });
+    const strobe = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: 0xff4040, emissiveIntensity: 2.0 });
+    this.mesh(tilt, geos.hull.dark, this.dark);
+    this.mesh(tilt, geos.hull.plate, plate);
+    this.mesh(tilt, geos.hull.trim, trim);
+    this.mesh(tilt, geos.hull.hazard, this.hazard, false);
+    this.mesh(tilt, geos.hull.lamp, this.lamp, false);
+    this.mesh(tilt, geos.hull.thrust, thrust, false);
+    this.mesh(tilt, geos.canopy, canopy, false);
+    this.mesh(tilt, geos.strobe, strobe, false);
+    const rotors: THREE.Object3D[] = [];
+    for (const s of [-1, 1]) {
+      const r = this.mesh(tilt, geos.rotor, this.dark, false);
+      r.position.set(s * 2.05, 1.48, -0.15);
+      rotors.push(r);
+    }
+    const plumes: THREE.Mesh[] = [];
+    for (const s of [-1, 1]) {
+      const pl = new THREE.Mesh(this.plumeGeo, plumeMat);
+      pl.position.set(s * 0.98, 0.88, 1.48);
+      pl.scale.set(0.95, 0.95, 0.7);
+      tilt.add(pl);
+      plumes.push(pl);
+    }
+    const brake = new THREE.Mesh(this.brakeGeo, brakeMat);
+    brake.position.set(0, 1.38, 3.4);
+    brake.scale.set(0.9, 1.0, 1);
+    tilt.add(brake);
+    const view: BikeView = { root, tilt, plate, trim, thrust, plumeMat, plumes, brakeMat, team: -2, phase: Math.random() * 10, rotors, strobe, canopy };
     this.paint(view, v.team);
     return view;
   }

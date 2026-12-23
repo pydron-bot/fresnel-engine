@@ -177,6 +177,16 @@ export class Renderer {
   private freeMines: { root: THREE.Object3D; light: THREE.MeshStandardMaterial | null; laser: THREE.Mesh | null }[] = [];
   /** Planted Tripmines (laser = the wire's beam, or null in proximity mode). */
   private mineMeshes = new Map<number, { root: THREE.Object3D; light: THREE.MeshStandardMaterial | null; laser: THREE.Mesh | null }>();
+  /** Phase 4: destructible squad spawn beacons, falling drop-pod shells, and Engineer repair beams. */
+  private beaconMeshes = new Map<number, THREE.Group>();
+  private dropPodMeshes = new Map<number, THREE.Group>();
+  private repairBeams = new Map<number, THREE.Mesh>();
+  private liveBeacons = new Set<number>();
+  private livePods = new Set<number>();
+  private liveRepairs = new Set<number>();
+  private shellGeo = new THREE.ConeGeometry(0.11, 0.52, 10);
+  private shellMat = new THREE.MeshStandardMaterial({ color: 0xffc66e, emissive: 0xff6e18, emissiveIntensity: 2.2, metalness: 0.6, roughness: 0.3 });
+  private repairBeamMat = new THREE.MeshBasicMaterial({ color: 0x3ef2b0, transparent: true, opacity: 0.78, blending: THREE.AdditiveBlending, depthWrite: false });
   /** Haze clouds: a clump of soft sprites each. */
   private cloudMeshes = new Map<number, { group: THREE.Group; puffs: THREE.Sprite[] }>();
   /** First person: the grenade in hand while cooking (rebuilt when the kind changes). */
@@ -1075,6 +1085,15 @@ export class Renderer {
     this.ragdolls.dispose();
     this.roleFx.dispose();
     this.vehicleFx.dispose();
+    this.shellGeo.dispose();
+    this.shellMat.dispose();
+    this.repairBeamMat.dispose();
+    for (const g of this.beaconMeshes.values()) this.scene.remove(g);
+    this.beaconMeshes.clear();
+    for (const g of this.dropPodMeshes.values()) this.scene.remove(g);
+    this.dropPodMeshes.clear();
+    for (const m of this.repairBeams.values()) this.scene.remove(m);
+    this.repairBeams.clear();
     this.clustered.dispose();
     this.pipeline.dispose();
   }
@@ -1762,6 +1781,35 @@ export class Renderer {
           this.flash(pos, 0xffa050, 20, 0.25);
           break;
         }
+        case 'beacon': {
+          const pos = new THREE.Vector3(e.pos.x, e.pos.y + 0.8, e.pos.z);
+          this.burst(pos, e.what === 'down' ? 18 : 10, e.what === 'down' ? 0xff9050 : 0x5ee4ff, 6, 0.45, 0.1, 8);
+          if (e.what === 'down') this.smoke(pos, 5, 1.0, 1.3);
+          break;
+        }
+        case 'dropPod': {
+          const pos = new THREE.Vector3(e.pos.x, e.pos.y + 0.25, e.pos.z);
+          if (e.phase === 'land') {
+            this.waves.emit(pos, 6.2, 0xffe0a8, 0.55);
+            this.burst(pos, 28, 0xffb860, 11, 0.55, 0.15, 10);
+            this.smoke(pos, 14, 1.8, 2.1, 0x9b8e7e);
+            this.flash(pos, 0xffaa50, 75, 0.45);
+            const dd = this.camera.position.distanceTo(pos);
+            this.shake = Math.max(this.shake, 0.65 * Math.max(0, 1 - dd / 18));
+          }
+          break;
+        }
+        case 'repair': {
+          const pos = new THREE.Vector3(e.pos.x, e.pos.y, e.pos.z);
+          this.burst(pos, 4, 0x3ef2b0, 2.6, 0.22, 0.08, 1);
+          break;
+        }
+        case 'vehicleCall': {
+          const pos = new THREE.Vector3(e.pos.x, e.pos.y + 0.6, e.pos.z);
+          this.waves.emit(pos, 4.5, 0x60d8ff, 0.48);
+          this.burst(pos, 16, 0x80e6ff, 6, 0.45, 0.12, 2);
+          break;
+        }
         case 'ability': {
           const p = w.players[e.p];
           const c = new THREE.Vector3(p.pos.x, p.pos.y + 1, p.pos.z);
@@ -1887,14 +1935,16 @@ export class Renderer {
             this.burst(pos, 30, 0xffd080, 16, 0.6, 0.2, 10);
             this.smoke(pos, 18, 2.4, 3, 0x2a2826);
             this.flash(pos, 0xff8030, 80, 0.5);
-          } else if (e.kind === 'rocket') {
-            for (let i = 0; i < 14; i++) {
-              const v = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.3, Math.random() - 0.5).normalize().multiplyScalar(4 + Math.random() * 4);
-              this.particle(pos, v, i % 3 === 0 ? 0xffe0a0 : 0xff7a20, 0.35 + Math.random() * 0.25, 1.4, 0.4, { drag: 3 });
+          } else if (e.kind === 'rocket' || e.kind === 'shell') {
+            const scaleShell = e.kind === 'shell' ? 1.45 : 1;
+            for (let i = 0; i < (e.kind === 'shell' ? 20 : 14); i++) {
+              const v = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.3, Math.random() - 0.5).normalize().multiplyScalar((4 + Math.random() * 5) * scaleShell);
+              this.particle(pos, v, i % 3 === 0 ? 0xffe0a0 : 0xff7a20, 0.38 + Math.random() * 0.25, 1.45 * scaleShell, 0.4, { drag: 3 });
             }
-            this.burst(pos, 18, 0xffd080, 14, 0.5, 0.15, 14);
-            this.smoke(pos, 10, 1.6, 1.6);
-            this.flash(pos, 0xff9040, 40, 0.35);
+            this.burst(pos, e.kind === 'shell' ? 26 : 18, 0xffd080, 14 * scaleShell, 0.55, 0.16, 14);
+            this.smoke(pos, e.kind === 'shell' ? 14 : 10, 1.6 * scaleShell, 1.8 * scaleShell);
+            this.flash(pos, 0xff9040, e.kind === 'shell' ? 68 : 40, e.kind === 'shell' ? 0.45 : 0.35);
+            if (e.kind === 'shell') this.waves.emit(pos, e.radius * 0.9, 0xffa850, 0.42);
           } else {
             this.particle(pos, new THREE.Vector3(), 0x6fb8ff, 0.35, 0.5, e.radius * 2.2, { alpha: 0.8 });
             this.burst(pos, 24, 0x9fd8ff, 10, 0.4, 0.12, 4);
@@ -1902,10 +1952,10 @@ export class Renderer {
           }
           if (e.kind !== 'emp') {
             const isPlasma = e.kind === 'mortar' || e.kind === 'sticky' || e.kind === 'arcCombo';
-            this.blastMarks(pos, e.radius, e.kind === 'arcCombo' ? 0x62f0ff : isPlasma ? 0x8fd0ff : 0xffa050, e.kind === 'shard' || e.kind === 'mine' || e.kind === 'rocket', isPlasma);
+            this.blastMarks(pos, e.radius, e.kind === 'arcCombo' ? 0x62f0ff : isPlasma ? 0x8fd0ff : 0xffa050, e.kind === 'shard' || e.kind === 'mine' || e.kind === 'rocket' || e.kind === 'shell', isPlasma);
           }
           const d = this.camera.position.distanceTo(pos);
-          const big = e.kind === 'rocket' || e.kind === 'wreck' || e.kind === 'bigwreck' || e.kind === 'shard' || e.kind === 'mine' || e.kind === 'sticky' || e.kind === 'mortar' || e.kind === 'arcCombo';
+          const big = e.kind === 'rocket' || e.kind === 'shell' || e.kind === 'wreck' || e.kind === 'bigwreck' || e.kind === 'shard' || e.kind === 'mine' || e.kind === 'sticky' || e.kind === 'mortar' || e.kind === 'arcCombo';
           this.shake = Math.max(this.shake, (big ? 0.5 : 0.25) * Math.max(0, 1 - d / 14));
           break;
         }
@@ -2144,12 +2194,12 @@ export class Renderer {
       const active = v.driver >= 0;
       const braking = active && v.throttle < -0.05;
       vl.head.enabled = active;
-      vl.head.intensity = active ? (v.kind === 'apc' ? 52 : 36) : 0;
-      vl.head.setPosition(q.x + fx * 1.6, q.y + (v.kind === 'apc' ? 1.55 : 0.72), q.z + fz * 1.6);
+      vl.head.intensity = active ? (v.kind === 'apc' || v.kind === 'tank' || v.kind === 'kestrel' ? 52 : 36) : 0;
+      vl.head.setPosition(q.x + fx * 1.6, q.y + (v.kind === 'apc' || v.kind === 'tank' ? 1.55 : v.kind === 'kestrel' ? 0.9 : 0.72), q.z + fz * 1.6);
       vl.head.setDirection(fx, -0.18, fz);
       vl.brake.enabled = active;
       vl.brake.intensity = braking ? 12 : active ? 3 : 0;
-      vl.brake.setPosition(q.x - fx * 1.9, q.y + (v.kind === 'apc' ? 1.15 : 0.62), q.z - fz * 1.9);
+      vl.brake.setPosition(q.x - fx * 1.9, q.y + (v.kind === 'apc' || v.kind === 'tank' ? 1.15 : v.kind === 'kestrel' ? 1.38 : 0.62), q.z - fz * 1.9);
     }
     for (const [id, vl] of this.vehicleLights) {
       if (seenVeh.has(id)) continue;
@@ -2182,11 +2232,11 @@ export class Renderer {
       } else if (pr.kind === 'mortar' || pr.kind === 'sticky') {
         m.scale.setScalar(1 + Math.sin(this.time * (pr.kind === 'sticky' ? 12 : 30)) * 0.2);
         if (pr.stuckTo === undefined && Math.random() < 0.6) this.particle(m.position, tmpZero, 0x6fb8ff, 0.25, 0.25, 0.05);
-      } else if (pr.kind === 'rocket') {
+      } else if (pr.kind === 'rocket' || pr.kind === 'shell') {
         tmpV.set(pr.vel.x, pr.vel.y, pr.vel.z).normalize().add(m.position);
         m.lookAt(tmpV);
-        if (Math.random() < 0.9) this.particle(m.position, tmpP1.set((Math.random() - 0.5) * 0.4, 0.3, (Math.random() - 0.5) * 0.4), 0x8a8680, 0.7, 0.2, 0.7, { alpha: 0.45, additive: false, drag: 1 });
-        this.particle(m.position, tmpZero, 0xffa040, 0.05, 0.45, 0.2);
+        if (Math.random() < 0.9) this.particle(m.position, tmpP1.set((Math.random() - 0.5) * 0.4, 0.3, (Math.random() - 0.5) * 0.4), pr.kind === 'shell' ? 0xc0b09a : 0x8a8680, 0.7, pr.kind === 'shell' ? 0.32 : 0.2, pr.kind === 'shell' ? 0.95 : 0.7, { alpha: 0.45, additive: false, drag: 1 });
+        this.particle(m.position, tmpZero, pr.kind === 'shell' ? 0xffd068 : 0xffa040, 0.06, pr.kind === 'shell' ? 0.65 : 0.45, 0.22);
       } else {
         m.scale.setScalar(1 + Math.sin(this.time * 30) * 0.2);
       }
@@ -2198,6 +2248,7 @@ export class Renderer {
       }
     }
     this.updateMines();
+    this.updatePhase4FX(alpha);
     // Thermal optics: a zoomed Rail Rifle sees frames through Haze.
     const thermal = !!me && me.alive && me.weapon === W.Rail && me.ads > 0.5;
     this.updateClouds(thermal);
@@ -2223,20 +2274,21 @@ export class Renderer {
       // On a Bastion's gun: just over the turret, looking down the gun line (the crosshair is the aim).
       const q = this.vehicleFx.pose(myRide, alpha);
       const gunner = me.seat === 1 && !!tuningOf(myRide).gun;
-      const apc = myRide.kind === 'apc';
-      let target = { x: q.x, y: q.y + (apc ? 3.4 : 2.3), z: q.z };
+      const heavy = myRide.kind === 'apc' || myRide.kind === 'tank';
+      const air = myRide.kind === 'kestrel';
+      let target = { x: q.x, y: q.y + (heavy ? 3.4 : air ? 2.8 : 2.3), z: q.z };
       if (gunner) {
         const mz = muzzleOf(myRide);
         target = { x: mz.x + (q.x - myRide.pos.x), y: mz.y + (q.y - myRide.pos.y) + 0.75, z: mz.z + (q.z - myRide.pos.z) };
       }
-      const pitch = Math.max(gunner ? -0.45 : -0.6, Math.min(gunner ? 0.7 : 0.5, view.pitch));
+      const pitch = Math.max(gunner ? -0.45 : air ? -0.7 : -0.6, Math.min(gunner ? 0.7 : 0.5, view.pitch));
       const fx = -Math.sin(view.yaw) * Math.cos(pitch);
       const fy = Math.sin(pitch);
       const fz = -Math.cos(view.yaw) * Math.cos(pitch);
       const back = { x: -fx, y: -fy + (gunner ? 0.12 : 0.42), z: -fz };
       const bl = Math.hypot(back.x, back.y, back.z);
       const bd = { x: back.x / bl, y: back.y / bl, z: back.z / bl };
-      const far = gunner ? 3.2 : apc ? 10 : 6.5;
+      const far = gunner ? 3.2 : air ? 11.5 : heavy ? 10.5 : 6.5;
       const hit = w.col.ray(target, bd, far);
       const want = hit ? Math.max(1.2, hit.t - 0.4) : far;
       this.rideCamD += (want - this.rideCamD) * Math.min(1, dt * (want < this.rideCamD ? 20 : 3));
@@ -2491,6 +2543,16 @@ export class Renderer {
 
   private projectileMesh(kind: string): THREE.Object3D {
     if (kind === 'rocket') return this.rocketMesh();
+    if (kind === 'shell') {
+      const g = new THREE.Group();
+      const s = new THREE.Mesh(this.shellGeo, this.shellMat);
+      s.rotation.x = Math.PI / 2;
+      g.add(s);
+      const glow = new THREE.Sprite(this.rocketGlowMat);
+      glow.scale.setScalar(0.95);
+      g.add(glow);
+      return g;
+    }
     if (kind === 'emp') return this.empMesh();
     if (kind === 'shard' || kind === 'overload' || kind === 'haze') {
       const t = buildThrowable(kind === 'shard' ? T.Shard : kind === 'overload' ? T.Overload : T.Haze);
@@ -2508,6 +2570,117 @@ export class Renderer {
     glow.scale.setScalar(sticky ? 0.5 : 0.7);
     g.add(glow);
     return g;
+  }
+
+  /** Phase 4 live world props: squad spawn beacons, falling orbital drop pods, and Engineer repair beams. */
+  private updatePhase4FX(alpha: number): void {
+    const w = this.world;
+    // Beacons.
+    this.liveBeacons.clear();
+    for (const b of w.beacons) {
+      if (b.dead) continue;
+      this.liveBeacons.add(b.id);
+      let g = this.beaconMeshes.get(b.id);
+      if (!g) {
+        g = new THREE.Group();
+        const col = TEAM_COLORS[b.team]?.light ?? 0x60d8ff;
+        const base = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.18, 0.44, 0.34, 6),
+          new THREE.MeshStandardMaterial({ color: 0x262b33, metalness: 0.7, roughness: 0.4 }),
+        );
+        base.position.y = 0.17;
+        g.add(base);
+        const spire = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.05, 0.09, 1.35, 8),
+          new THREE.MeshStandardMaterial({ color: 0x111820, emissive: col, emissiveIntensity: 1.8 }),
+        );
+        spire.position.y = 0.9;
+        spire.name = 'spire';
+        g.add(spire);
+        const ring = new THREE.Mesh(
+          new THREE.TorusGeometry(0.75, 0.03, 6, 20),
+          new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.55 }),
+        );
+        ring.rotation.x = Math.PI / 2;
+        ring.position.y = 0.08;
+        ring.name = 'ring';
+        g.add(ring);
+        g.position.set(b.pos.x, b.pos.y, b.pos.z);
+        this.scene.add(g);
+        this.beaconMeshes.set(b.id, g);
+      }
+      const spire = g.getObjectByName('spire') as THREE.Mesh | undefined;
+      if (spire) (spire.material as THREE.MeshStandardMaterial).emissiveIntensity = 1.6 + Math.sin(this.time * 6 + b.id) * 0.9;
+      const ring = g.getObjectByName('ring') as THREE.Mesh | undefined;
+      if (ring) {
+        const s = 0.85 + 0.35 * ((this.time * 1.4 + b.id) % 1);
+        ring.scale.setScalar(s);
+        (ring.material as THREE.MeshBasicMaterial).opacity = 0.65 * (1 - ((this.time * 1.4 + b.id) % 1));
+      }
+    }
+    for (const [id, g] of this.beaconMeshes) {
+      if (this.liveBeacons.has(id)) continue;
+      this.scene.remove(g);
+      this.beaconMeshes.delete(id);
+    }
+
+    // Orbital drop pods.
+    this.livePods.clear();
+    for (const p of w.players) {
+      if (!p.alive || p.dropPodT <= 0) continue;
+      this.livePods.add(p.id);
+      let g = this.dropPodMeshes.get(p.id);
+      if (!g) {
+        g = new THREE.Group();
+        const shell = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.65, 1.05, 2.5, 8),
+          new THREE.MeshStandardMaterial({ color: 0x30363e, metalness: 0.72, roughness: 0.36 }),
+        );
+        shell.position.y = 1.25;
+        g.add(shell);
+        const nose = new THREE.Mesh(
+          new THREE.ConeGeometry(1.05, 0.75, 8),
+          new THREE.MeshStandardMaterial({ color: 0x1a1410, emissive: 0xff7020, emissiveIntensity: 3.4 }),
+        );
+        nose.rotation.x = Math.PI;
+        nose.position.y = -0.35;
+        g.add(nose);
+        this.scene.add(g);
+        this.dropPodMeshes.set(p.id, g);
+      }
+      g.position.set(lerp(p.prevPos.x, p.pos.x, alpha), lerp(p.prevPos.y, p.pos.y, alpha), lerp(p.prevPos.z, p.pos.z, alpha));
+      this.particle(tmpP1.set(g.position.x, g.position.y + 0.2, g.position.z), tmpP2.set((Math.random() - 0.5) * 1.2, 4, (Math.random() - 0.5) * 1.2), 0xff9a38, 0.28, 0.75, 0.12);
+    }
+    for (const [id, g] of this.dropPodMeshes) {
+      if (this.livePods.has(id)) continue;
+      this.scene.remove(g);
+      this.dropPodMeshes.delete(id);
+    }
+
+    // Engineer nanite repair beams.
+    this.liveRepairs.clear();
+    for (const p of w.players) {
+      if (!p.alive || !p.repairing) continue;
+      this.liveRepairs.add(p.id);
+      let m = this.repairBeams.get(p.id);
+      if (!m) {
+        m = new THREE.Mesh(this.unitBox, this.repairBeamMat);
+        this.scene.add(m);
+        this.repairBeams.set(p.id, m);
+      }
+      const eye = w.eye(p);
+      tmpP1.set(eye.x, eye.y - 0.22, eye.z);
+      tmpP2.set(p.repairing.x, p.repairing.y, p.repairing.z);
+      m.position.copy(tmpP1).add(tmpP2).multiplyScalar(0.5);
+      m.lookAt(tmpP2);
+      const pulse = 0.045 + Math.sin(this.time * 28 + p.id) * 0.015;
+      m.scale.set(pulse, pulse, Math.max(0.05, tmpP1.distanceTo(tmpP2)));
+    }
+    for (const [id, m] of this.repairBeams) {
+      if (this.liveRepairs.has(id)) continue;
+      this.scene.remove(m);
+      this.repairBeams.delete(id);
+    }
   }
 
   /** Planted Tripmines: the GLB (local +Y along the surface normal), blinking light, and the wire's laser. */
