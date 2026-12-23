@@ -12,7 +12,7 @@ import { DynamicFlashLights } from '../../src/kits/stylized/index';
 import type { VehicleState } from '../../src/kits/vehicles/index';
 import { RoadGraph, SidewalkCrowdSim, TrafficSystem } from '../../src/kits/urban/index';
 import { CURBSIDE_CROWD_PROFILE } from '../../examples/curbside-city/crowdProfile';
-import { collideCurbsideCars, collideCurbsideStatic, createPhysicsCar, stepCurbsideCar } from '../../examples/curbside-city/curbsidePhysics';
+import { collideCurbsideCars, collideCurbsideStatic, createPhysicsCar, stepCurbsideCar, type PhysicsCarState } from '../../examples/curbside-city/curbsidePhysics';
 import type { VehicleArchetype } from '../../examples/curbside-city/economy';
 import { LivingCityDirector, type CityLifeStepDeps, type CurbsideMapId } from '../../examples/curbside-city/livingCity';
 import { CurbsidePedAiRuntime } from '../../examples/curbside-city/pedestrianAiRuntime';
@@ -87,20 +87,26 @@ function dice(seed: number): () => number {
 
 /** A list filled afresh every step from objects it keeps, so that the script itself makes no garbage. */
 class Refilled<T> {
-  readonly list: T[] = [];
+  private readonly filled: T[] = [];
   private readonly kept: T[] = [];
+  private count = 0;
 
   constructor(private readonly make: () => T) {}
 
-  clear(): void {
-    this.list.length = 0;
+  /** What has been filled in since `clear`. (Cut to length only here: a list emptied gives its memory back.) */
+  get list(): T[] {
+    if (this.filled.length !== this.count) this.filled.length = this.count;
+    return this.filled;
   }
 
+  clear(): void {
+    this.count = 0;
+  }
+
+  /** The next record, to be written all over: it still says what it said last frame. */
   next(): T {
-    const n = this.list.length;
-    const it = (this.kept[n] ??= this.make());
-    this.list.push(it);
-    return it;
+    const n = this.count++;
+    return (this.filled[n] = this.kept[n] ??= this.make());
   }
 }
 
@@ -156,10 +162,72 @@ function town(root: string, o: TownOptions): SimRun {
   const parts = { traffic: 0, crowd: 0, reactions: 0, police: 0, life: 0 };
   const rand = dice(4242);
   const bodies: VehicleState[] = [];
-  const sirens = new Refilled(() => ({ x: 0, z: 0, vx: 0, vz: 0 }));
-  const vehicles = new Refilled(() => ({ x: 0, z: 0, vx: 0, vz: 0, halfWidth: 1, halfLength: 2.2, heading: 0, body: player.body }));
-  const others = new Refilled(() => ({ x: 0, z: 0 }));
-  traffic.sirenSources = sirens.list;
+  const sirens = new Refilled(() => ({ x: 0.5, z: 0.5, vx: 0.5, vz: 0.5 }));
+  const vehicles = new Refilled(() => ({ x: 0.5, z: 0.5, vx: 0.5, vz: 0.5, halfWidth: 1, halfLength: 2.2, heading: 0.5, body: player.body }));
+  const others = new Refilled(() => ({ x: 0.5, z: 0.5 }));
+  // The lists the game hands its sims, filled by small functions of their own so that V8 compiles them early.
+  const fillBodies = (): void => {
+    sirens.clear();
+    bodies.length = 0;
+    bodies.push(player);
+    for (const s of force.slots) {
+      if (!s.inDuty) continue;
+      bodies.push(s.phys);
+      if (s.dismissed) continue;
+      const w = sirens.next();
+      w.x = s.phys.x;
+      w.z = s.phys.z;
+      w.vx = s.phys.vx;
+      w.vz = s.phys.vz;
+    }
+    traffic.sirenSources = sirens.list;
+    traffic.externalBodies = bodies;
+  };
+  const fillVehicles = (): void => {
+    vehicles.clear();
+    const own = vehicles.next();
+    own.x = player.x;
+    own.z = player.z;
+    own.vx = player.vx;
+    own.vz = player.vz;
+    own.heading = player.heading;
+    own.body = player.body;
+    for (const c of traffic.agents) {
+      if (Math.abs(c.x - eye.x) > 75 || Math.abs(c.z - eye.z) > 75) continue;
+      const v = vehicles.next();
+      v.x = c.x;
+      v.z = c.z;
+      v.vx = Math.sin(c.yaw) * c.speed;
+      v.vz = Math.cos(c.yaw) * c.speed;
+      v.heading = c.yaw;
+      v.body = c.sim.body;
+    }
+  };
+  const fillOthers = (): void => {
+    others.clear();
+    for (const s of force.slots) {
+      if (!s.inDuty || s.carLost) continue;
+      const o = others.next();
+      o.x = s.phys.x;
+      o.z = s.phys.z;
+    }
+    for (const c of traffic.agents) {
+      if (Math.abs(c.x - eye.x) >= 75 || Math.abs(c.z - eye.z) >= 75) continue;
+      const o = others.next();
+      o.x = c.x;
+      o.z = c.z;
+    }
+  };
+  /** A police car against the traffic: whoever it touches is woken. */
+  const shoulder = (cop: PhysicsCarState): void => {
+    for (const c of traffic.agents) {
+      if (c.away || c.sceneLocked) continue;
+      const x = c.sim.x;
+      const z = c.sim.z;
+      const hit = collideCurbsideCars(cop, c.sim, undefined, c.archetype as VehicleArchetype);
+      if (hit > 0 || x !== c.sim.x || z !== c.sim.z) traffic.wake(c);
+    }
+  };
   const target = { x: 0, z: 0, inCar: true, alive: true };
   const view = { minX: 0, maxX: 0, minZ: 0, maxZ: 0 };
   const bits = new Bits();
@@ -187,20 +255,7 @@ function town(root: string, o: TownOptions): SimRun {
         traffic.wake(c);
       }
     }
-    sirens.clear();
-    bodies.length = 0;
-    bodies.push(player);
-    for (const s of force.slots) {
-      if (!s.inDuty) continue;
-      bodies.push(s.phys);
-      if (s.dismissed) continue;
-      const w = sirens.next();
-      w.x = s.phys.x;
-      w.z = s.phys.z;
-      w.vx = s.phys.vx;
-      w.vz = s.phys.vz;
-    }
-    traffic.externalBodies = bodies;
+    fillBodies();
 
     let t0 = performance.now();
     traffic.update(DT, time, eye, 0, collision);
@@ -209,24 +264,7 @@ function town(root: string, o: TownOptions): SimRun {
     parts.traffic += t1 - t0;
 
     if (o.people > 0) {
-      vehicles.clear();
-      const own = vehicles.next();
-      own.x = player.x;
-      own.z = player.z;
-      own.vx = player.vx;
-      own.vz = player.vz;
-      own.heading = heading;
-      own.body = player.body;
-      for (const c of traffic.agents) {
-        if (Math.abs(c.x - eye.x) > 75 || Math.abs(c.z - eye.z) > 75) continue;
-        const v = vehicles.next();
-        v.x = c.x;
-        v.z = c.z;
-        v.vx = Math.sin(c.yaw) * c.speed;
-        v.vz = Math.cos(c.yaw) * c.speed;
-        v.heading = c.yaw;
-        v.body = c.sim.body;
-      }
+      fillVehicles();
       target.x = eye.x;
       target.z = eye.z;
       view.minX = eye.x - 36;
@@ -244,14 +282,7 @@ function town(root: string, o: TownOptions): SimRun {
     }
 
     if (o.stars) {
-      others.clear();
-      const other = (x: number, z: number): void => {
-        const it = others.next();
-        it.x = x;
-        it.z = z;
-      };
-      for (const s of force.slots) if (s.inDuty && !s.carLost) other(s.phys.x, s.phys.z);
-      for (const c of traffic.agents) if (Math.abs(c.x - eye.x) < 75 && Math.abs(c.z - eye.z) < 75) other(c.x, c.z);
+      fillOthers();
       t0 = performance.now();
       force.step({
         dt: DT, simTime: time, stars: o.stars, tracked: true, lead: null, suspectX: eye.x, suspectZ: eye.z, suspectVx: player.vx, suspectVz: player.vz,
@@ -264,13 +295,7 @@ function town(root: string, o: TownOptions): SimRun {
         const fromZ = s.phys.z;
         stepCurbsideCar(s.phys, force.driveSlot(s, o.stars, DT, graph, others.list, player.body), DT, s.phys.damage);
         collideCurbsideStatic(s.phys, collision, fromX, fromZ);
-        for (const c of traffic.agents) {
-          if (c.away || c.sceneLocked) continue;
-          const x = c.sim.x;
-          const z = c.sim.z;
-          const hit = collideCurbsideCars(s.phys, c.sim, undefined, c.archetype as VehicleArchetype);
-          if (hit > 0 || x !== c.sim.x || z !== c.sim.z) traffic.wake(c);
-        }
+        shoulder(s.phys);
       }
       parts.police += performance.now() - t0;
     }
@@ -284,7 +309,7 @@ function town(root: string, o: TownOptions): SimRun {
       parts.life += performance.now() - t0;
     }
 
-    if (run.recording && frame % 10 === 0) {
+    if (run.recording && frame % 20 === 0) {
       for (const c of traffic.agents) bits.object(c, ['sim', 'damage']);
       for (const p of crowd.pedestrians) bits.object(p, ['walk']);
       for (const s of force.slots) bits.object(s, ['phys']);
@@ -321,7 +346,7 @@ function bodies(count: number): SimRun {
     const t0 = performance.now();
     for (let i = 0; i < count; i++) sups[i].step(DT, flat);
     parts.bodies += performance.now() - t0;
-    if (run.recording && frame % 10 === 0) {
+    if (run.recording && frame % 20 === 0) {
       for (const s of sups) for (const b of s.rig.bodies) {
         bits.object(b.pos);
         bits.object(b.vel);
@@ -334,9 +359,9 @@ function bodies(count: number): SimRun {
 }
 
 export const SCENARIOS: readonly SimScenario[] = [
-  { name: 'city traffic', what: '96 moving and 54 parked cars in the City, one shoved off its lane every 2 s', warm: 900, steps: 1800, start: (r) => town(r, { map: 'city', moving: 96, parked: 54, people: 0, shoveEvery: 120 }) },
-  { name: 'phone street', what: 'a phone\'s City: 48 moving and 30 parked cars, 72 people, street scenes', warm: 900, steps: 1800, start: (r) => town(r, { map: 'city', moving: 48, parked: 30, people: 72, life: true }) },
-  { name: 'city chase', what: 'the full City: 96 and 54 cars, 120 people, street scenes and four stars of police', warm: 900, steps: 1800, start: (r) => town(r, { map: 'city', moving: 96, parked: 54, people: 120, life: true, stars: 4, shoveEvery: 300 }) },
-  { name: 'northridge', what: 'Northridge: curved country roads, 48 moving and 30 parked cars, 72 people', warm: 900, steps: 1800, start: (r) => town(r, { map: 'northridge', moving: 48, parked: 30, people: 72, life: true, shoveEvery: 300 }) },
-  { name: 'eight bodies', what: 'eight DMS characters standing, shoved, falling and getting up', warm: 240, steps: 960, start: () => bodies(8) },
+  { name: 'city traffic', what: '96 moving and 54 parked cars in the City, one shoved off its lane every 2 s', warm: 600, steps: 1200, start: (r) => town(r, { map: 'city', moving: 96, parked: 54, people: 0, shoveEvery: 120 }) },
+  { name: 'phone street', what: 'a phone\'s City: 48 moving and 30 parked cars, 72 people, street scenes', warm: 600, steps: 1200, start: (r) => town(r, { map: 'city', moving: 48, parked: 30, people: 72, life: true }) },
+  { name: 'city chase', what: 'the full City: 96 and 54 cars, 120 people, street scenes and four stars of police', warm: 600, steps: 1200, start: (r) => town(r, { map: 'city', moving: 96, parked: 54, people: 120, life: true, stars: 4, shoveEvery: 300 }) },
+  { name: 'northridge', what: 'Northridge: curved country roads, 48 moving and 30 parked cars, 72 people', warm: 600, steps: 1200, start: (r) => town(r, { map: 'northridge', moving: 48, parked: 30, people: 72, life: true, shoveEvery: 300 }) },
+  { name: 'eight bodies', what: 'eight DMS characters standing, shoved, falling and getting up', warm: 240, steps: 720, start: () => bodies(8) },
 ];

@@ -338,6 +338,7 @@ export function collideVehicles(a: VehicleState, b: VehicleState, contact?: Poin
  * bodies are already separating, so they exchange no more momentum). Returns the first pass's impact.
  */
 export function collideVehiclesFully(a: VehicleState, b: VehicleState, contact?: Point | CarContact, massA = 1, massB = 1, passes = 3): number {
+  if (!bodiesMayTouch(a, b)) return 0;
   const impact = collideVehicles(a, b, contact, massA, massB);
   for (let i = 0; i < passes; i++) {
     const x = a.x;

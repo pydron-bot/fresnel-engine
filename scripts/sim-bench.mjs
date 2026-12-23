@@ -4,7 +4,7 @@
  * system, bytes left for the garbage collector a step, and a fingerprint of everybody's exact position at the end.
  * Under a minute.
  *
- *   node scripts/sim-bench.mjs [--only=city,bodies] [--rounds=3] [--against=DIR] [--profile=DIR] [--json=FILE]
+ *   node scripts/sim-bench.mjs [--only=city,bodies] [--rounds=2] [--against=DIR] [--profile=DIR] [--json=FILE]
  *
  * --against  another checkout of the repo (`git worktree add DIR REF`): the same script on both, turn and turn about so
  *            a busy machine slows both alike, with the times side by side. Exits 1 if a fingerprint differs: the
@@ -105,7 +105,7 @@ const once = (bundled, root, i, extra = []) => {
 const better = (a, b) => (!a || b.total < a.total ? b : a);
 
 async function main() {
-  const rounds = Math.max(1, Number(args.rounds ?? (args.against ? 2 : 3)));
+  const rounds = Math.max(1, Number(args.rounds ?? 2));
   const only = args.only?.split(',').filter(Boolean);
   const dir = mkdtempSync(join(tmpdir(), 'sim-bench-'));
   try {

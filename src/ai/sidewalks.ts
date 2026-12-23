@@ -1503,7 +1503,7 @@ export class SidewalkCrowdSim {
   }
 
   private stepPed(p: SidewalkPed): void {
-    const { dt: safeDt, target, collision, events } = this.now;
+    const { dt: safeDt, target, events } = this.now;
     p.attackCooldown = Math.max(0, p.attackCooldown - safeDt);
     p.dodge = Math.max(0, p.dodge - safeDt);
 
@@ -1519,7 +1519,7 @@ export class SidewalkCrowdSim {
       const drag = Math.exp(-4.2 * safeDt);
       p.vx *= drag;
       p.vz *= drag;
-      this.movePedWithCollision(p, p.vx * safeDt, p.vz * safeDt, collision);
+      this.movePedWithCollision(p, p.vx * safeDt, p.vz * safeDt);
       p.speed = hypot2(p.vx, p.vz);
       p.timer -= safeDt;
       if (p.timer <= 0) {
@@ -1548,7 +1548,7 @@ export class SidewalkCrowdSim {
       const drag = Math.exp(-8 * safeDt);
       p.vx *= drag;
       p.vz *= drag;
-      this.movePedWithCollision(p, p.vx * safeDt, p.vz * safeDt, collision);
+      this.movePedWithCollision(p, p.vx * safeDt, p.vz * safeDt);
       p.speed = hypot2(p.vx, p.vz);
       return;
     }
@@ -1569,7 +1569,7 @@ export class SidewalkCrowdSim {
         p.fleeZ = Math.cos(a);
       }
       p.timer = Math.max(p.timer, 1.2);
-      this.steerVelocity(p, p.fleeX * RUN_SPEED, p.fleeZ * RUN_SPEED, safeDt, collision);
+      this.steerVelocity(p, p.fleeX * RUN_SPEED, p.fleeZ * RUN_SPEED);
       return;
     }
 
@@ -1577,9 +1577,9 @@ export class SidewalkCrowdSim {
     if (p.cough > 0) {
       p.cough = Math.max(0, p.cough - safeDt);
       if (p.mode === 'flee') {
-        this.steerVelocity(p, p.fleeX * WALK_SPEED, p.fleeZ * WALK_SPEED, safeDt, collision);
+        this.steerVelocity(p, p.fleeX * WALK_SPEED, p.fleeZ * WALK_SPEED);
       } else {
-        this.steerVelocity(p, 0, 0, safeDt, collision);
+        this.steerVelocity(p, 0, 0);
       }
       return;
     }
@@ -1598,9 +1598,9 @@ export class SidewalkCrowdSim {
       const uz = dz / (d || 1);
       if (p.mode === 'fight') {
         if (d > PED_PUNCH_REACH) {
-          this.steerVelocity(p, ux * FIGHTER_SPEED, uz * FIGHTER_SPEED, safeDt, collision);
+          this.steerVelocity(p, ux * FIGHTER_SPEED, uz * FIGHTER_SPEED);
         } else {
-          this.steerVelocity(p, 0, 0, safeDt, collision);
+          this.steerVelocity(p, 0, 0);
           p.yaw = Math.atan2(ux, uz);
           if (p.attackCooldown <= 0) {
             p.attackCooldown = PUNCH_EVERY;
@@ -1611,9 +1611,9 @@ export class SidewalkCrowdSim {
         }
       } else {
         // Armed civilian / gang shooter: maintain 6..12 m firing range, face target, fire!
-        if (d > 12) this.steerVelocity(p, ux * WALK_SPEED * 0.9, uz * WALK_SPEED * 0.9, safeDt, collision);
-        else if (d < 6) this.steerVelocity(p, -ux * WALK_SPEED * 0.65, -uz * WALK_SPEED * 0.65, safeDt, collision);
-        else this.steerVelocity(p, 0, 0, safeDt, collision);
+        if (d > 12) this.steerVelocity(p, ux * WALK_SPEED * 0.9, uz * WALK_SPEED * 0.9);
+        else if (d < 6) this.steerVelocity(p, -ux * WALK_SPEED * 0.65, -uz * WALK_SPEED * 0.65);
+        else this.steerVelocity(p, 0, 0);
         p.yaw = Math.atan2(ux, uz);
         if (p.attackCooldown <= 0 && d <= PED_SHOOT_RANGE) {
           p.attackCooldown = SHOOT_EVERY;
@@ -1627,10 +1627,10 @@ export class SidewalkCrowdSim {
     if (p.mode === 'flee') {
       if (p.cower > 0) {
         p.cower = Math.max(0, p.cower - safeDt);
-        this.steerVelocity(p, 0, 0, safeDt, collision);
+        this.steerVelocity(p, 0, 0);
         return;
       }
-      this.steerVelocity(p, p.fleeX * RUN_SPEED, p.fleeZ * RUN_SPEED, safeDt, collision);
+      this.steerVelocity(p, p.fleeX * RUN_SPEED, p.fleeZ * RUN_SPEED);
       p.timer -= safeDt;
       if (p.timer <= 0) this.resumeWalking(p);
       return;
@@ -1708,17 +1708,17 @@ export class SidewalkCrowdSim {
 
   /** 8. Sidewalk & Signalized Crosswalk Navigation */
   private walkOn(p: SidewalkPed): void {
-    const { dt: safeDt, simTime, rain, vehicles, collision } = this.now;
+    const { dt: safeDt, simTime, rain, vehicles } = this.now;
     const goal = this.goal;
     const over = p.walk.cross >= 0 ? this.network.crossings[p.walk.cross] : null;
     if (over && p.kerb) {
-      this.stepAtCrossing(p, over, vehicles, simTime, safeDt, collision);
+      this.stepAtCrossing(p, over);
       return;
     }
 
     if (p.pauseTimer > 0) {
       p.pauseTimer = Math.max(0, p.pauseTimer - safeDt);
-      this.steerVelocity(p, 0, 0, safeDt, collision);
+      this.steerVelocity(p, 0, 0);
       return;
     }
 
@@ -1732,7 +1732,7 @@ export class SidewalkCrowdSim {
     } else {
       const wk = this.network.walks[p.walk.walk];
       if (!wk) {
-        this.steerVelocity(p, 0, 0, safeDt, collision);
+        this.steerVelocity(p, 0, 0);
         return;
       }
       goal.x = wk.xs[p.walk.i];
@@ -1779,17 +1779,11 @@ export class SidewalkCrowdSim {
     }
 
     const spd = WALK_SPEED * activePace;
-    this.steerVelocity(p, (dx / dist) * spd, (dz / dist) * spd, safeDt, collision);
+    this.steerVelocity(p, (dx / dist) * spd, (dz / dist) * spd);
   }
 
-  private stepAtCrossing(
-    p: SidewalkPed,
-    c: Crossing,
-    vehicles: readonly CrossingVehicleView[],
-    simTime: number,
-    dt: number,
-    collision?: CollisionWorld,
-  ): void {
+  private stepAtCrossing(p: SidewalkPed, c: Crossing): void {
+    const { dt, simTime, vehicles } = this.now;
     const onMedian = p.walk.leg === 1;
     const crossQ = (pedTrait(p, 3301.7) - 0.5) * (c.band - 0.35) * 2;
     const kerbPt = crossingPoint(c, p.walk.from, crossQ, onMedian, this.kerbSpot);
@@ -1805,10 +1799,10 @@ export class SidewalkCrowdSim {
     } else if (d <= KERB_SETTLE || (d <= KERB_QUEUE && this.queuedNear(p, 0.12))) p.kerbSettled = true;
     if (!p.kerbSettled) {
       const spd = WALK_SPEED * p.pace * Math.min(1, Math.max(0.35, d / KERB_SLOW));
-      this.steerVelocity(p, (dx / d) * spd, (dz / d) * spd, dt, collision);
+      this.steerVelocity(p, (dx / d) * spd, (dz / d) * spd);
     } else {
       p.kerbSettled = true;
-      this.steerVelocity(p, 0, 0, dt, collision, false);
+      this.steerVelocity(p, 0, 0, false);
       const wantYaw = Math.atan2(-c.ax * p.walk.from, -c.az * p.walk.from);
       const turn = wrapAngleRad(wantYaw - p.yaw);
       p.yaw = wrapAngleRad(p.yaw + Math.max(-dt * 5, Math.min(dt * 5, turn)));
@@ -1861,14 +1855,8 @@ export class SidewalkCrowdSim {
     }
   }
 
-  private steerVelocity(
-    p: SidewalkPed,
-    wantVx: number,
-    wantVz: number,
-    dt: number,
-    collision?: CollisionWorld,
-    personalSpace = true,
-  ): void {
+  private steerVelocity(p: SidewalkPed, wantVx: number, wantVz: number, personalSpace = true): void {
+    const dt = this.now.dt;
     const maxAccel = 11.0;
     if (this.separationEnabled && personalSpace && !p.ko) {
       const sep = this.personalSpace(p, wantVx, wantVz);
@@ -1883,7 +1871,7 @@ export class SidewalkCrowdSim {
       p.vx += (dvx / dvl) * step;
       p.vz += (dvz / dvl) * step;
     }
-    this.movePedWithCollision(p, p.vx * dt, p.vz * dt, collision);
+    this.movePedWithCollision(p, p.vx * dt, p.vz * dt);
     p.speed = hypot2(p.vx, p.vz);
     if (p.speed > 0.16) {
       const wantYaw = Math.atan2(p.vx, p.vz);
@@ -2015,12 +2003,8 @@ export class SidewalkCrowdSim {
     }
   }
 
-  private movePedWithCollision(
-    p: SidewalkPed,
-    dx: number,
-    dz: number,
-    collision?: CollisionWorld,
-  ): void {
+  private movePedWithCollision(p: SidewalkPed, dx: number, dz: number): void {
+    const collision = this.now.collision;
     const nx = p.x + dx;
     const nz = p.z + dz;
     if (collision) {
