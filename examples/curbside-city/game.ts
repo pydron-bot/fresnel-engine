@@ -50,6 +50,7 @@ import {
 import { VEHICLE_ARCHETYPE_SPECS, VEHICLE_BODIES, VEHICLE_HEALTH, VEHICLE_SPECS, isBike, leanShare } from './vehicles';
 import { curbsideGroundFor, VehicleSurfaces, type GroundMapSource } from './looseGround';
 import { CitySounds, CurbsideAudioBus, isDiesel, nearest, type CityHeard, type PassingCar, type SirenSound } from './citySounds';
+import { SoundsAround } from './soundsAround';
 import { CurbsideSound } from './sound';
 import { CurbsideAudioController } from './radioAudio';
 import {
@@ -206,6 +207,8 @@ import { createEngine } from './engineProfiles';
 import { createCurbsideSky, lowViewFar } from './island/sky';
 import { AfterHours } from './afterHours';
 import { harbourFinish } from './afterHoursSky';
+import { DistantLights, distantMap } from './distantLights';
+import { SIGNS } from './island/islandBuildings';
 import { withCausewayShapeNodes } from './bridges';
 import { createCrossing, handoffStores, waitingHandoff } from './crossingRuntime';
 import { recoverFromGpuLoss, showGpuLost } from './gpuRecovery';
@@ -828,9 +831,20 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     scene.add(nightCity.group);
   }
   const islandSky = createCurbsideSky(scene, sky.atmosphere.skyMesh, { tuning: CURBSIDE_GRADE_TUNING, uniforms: curbsideGrade }, nightCity?.sky, currentMapId);
+  // What lies past the fog at night: lamps, windows, traffic, the places the roads out lead to (`distantLights.ts`).
+  // (After Hours' City has its own skyline.)
+  const farLamps = lampHeads(city.props?.lampPositions ?? []);
+  const distantLights = nightCity ? null : new DistantLights({
+    map: distantMap(cityData),
+    lamps: farLamps,
+    relief: visualParity.relief,
+    heightOf: currentMapId === 'city' ? (i) => getMapLotHeight(cityBuildData.lots[i] as MapLotDef) : undefined,
+    signColour: (name) => SIGNS.find((s) => s.name === name)?.colour,
+  }, leftoverGraph, pipeline.tier === 'phone' || pipeline.tier === 'low');
+  if (distantLights) scene.add(distantLights.group);
   // v6.5.0 (1:1 original `LampField` + `ubStreetLight`): every street lamp's head into the lamp table, read by the
   // shaders of the ground, walls, props, cars and people at night (no lights, no draws; on from dusk to dawn).
-  useLampField(buildLampField(lampHeads(city.props?.lampPositions ?? []), city.bounds.minX, city.bounds.minZ, city.bounds.maxX, city.bounds.maxZ));
+  useLampField(buildLampField(farLamps, city.bounds.minX, city.bounds.minZ, city.bounds.maxX, city.bounds.maxZ));
   // Walls and road also take the light bars' red / blue wash and the blasts' orange flash (original `cityMesh.ts`).
   addWorldLightTo(city.group, { sirens: true, blasts: true });
   for (const o of scene.children) if (o.name === 'curbside-visual-parity' || o.name === 'curbside-city-look') addWorldLightTo(o, { sirens: true, blasts: true });
@@ -921,11 +935,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   );
   const citizenMemory = new CitizenMemory(citizenRoster);
   const townNews = new TownNews((wx, wz) => city.areaMap.lookup(wx, wz).name || currentMapMeta.name);
-  const barkSystem = new BarkSystem(citizenRoster, townNews, currentMapId === 'northridge');
+  const barkSystem = new BarkSystem(citizenRoster, townNews, currentMapId);
   const speechOverlay = new SpeechBubbleOverlay(document.body);
   barkSystem.onSay = (b) => {
     const p = crowd.pedestrians[b.pedId];
-    if (!p) return;
+    if (!p || !b.aloud) return;
     citySounds.say(b.speakerFirst, b.pedId, b.text, p.x, p.z, b.cue === 'gunfire' || b.cue === 'fleeing');
   };
   const gangDirector = new GangDirector(
@@ -3337,8 +3351,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const heardAlarms: { id: number; x: number; z: number }[] = [];
   const heardFires: { id: number | string; x: number; z: number }[] = [];
   const heardDir = new THREE.Vector3();
+  const soundsAround = new SoundsAround(currentMapId, cityData, leftoverGraph, { surface: surfaceUnder, sand: visualParity.sandAt, forest: visualParity.forestSolids });
   const heard: CityHeard = {
-    dt: 0, x: 0, z: 0, dirX: 0, dirZ: 1, live: true, night: 0, rain: 0, country: currentMapId === 'northridge', shore: 0,
+    dt: 0, x: 0, z: 0, dirX: 0, dirZ: 1, live: true, night: 0, rain: 0, shore: 0,
+    place: soundsAround.place, footing: 'paved', trees: 0, crowd: null, bar: null,
     engine: null, walking: 0, sirens: heardSirens, cars: heardCars, alarms: heardAlarms, fires: heardFires, heli: null,
   };
   let shoreIn = 0;
@@ -3398,6 +3414,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     nearest(heardAlarms, at.x, at.z, 1);
     nearest(heardFires, at.x, at.z, 2);
     heard.heli = heliGroup.visible ? heliGroup.position : null;
+    soundsAround.update(heard, dt, crowd.pedestrians, sky.hour);
     citySounds.frame(heard);
     for (const sc of livingCity.activeScenes) {
       if (live && sc.kind === 'fire_call' && sc.phase === 'onsite') audio.kit.loop('hose', 'hose', sc);
@@ -7783,7 +7800,6 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             cue = 'bumped';
           } else if (mood === 'fan' && onFoot && d < 5.5 && nextCrowdRand() < 0.14) {
             cue = 'gift';
-            earnCash(20, `Fan gift from ${citizenRoster.people[bp.citizenId].first}!`);
           } else if (mood === 'warm' || mood === 'fan') {
             cue = nextCrowdRand() < 0.5 ? 'fond' : 'wave';
           } else if (mood === 'cold' || mood === 'hostile') {
@@ -7800,6 +7816,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           const tip = cue === 'wrongWay' || cue === 'pointOut';
           if (tip && (simTime - searchTipAt < 24 || !hasPoliceLineOfSight(collision, smokeView, bp.x, bp.z, pPos.x, pPos.z))) continue;
           if (!barkSystem.say(bp.id, bp.citizenId, cue, sky.hour, nextCrowdRand, urgent)) continue;
+          if (cue === 'gift') earnCash(20, `Fan gift from ${citizenRoster.people[bp.citizenId].first}!`);
           // Apply one spoken tip, never a stream of silent position updates from behind a wall.
           if (tip) {
             searchTipAt = simTime;
@@ -8421,6 +8438,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         }
         islandSky.update(camera, fog, ks.lightDir, pipeline.tier);
         nightCity?.update(camera, pipeline.tier, isOverheadNow);
+        distantLights?.update(paused || ended ? 0 : dt, camera, fog, sky.night, !isOverheadNow, pipeline.renderer.domElement.height);
       }
       crossing.update(paused ? 0 : dt);
       // 6.9.0: the effects layer this frame: the sky's light on its smoke, the wind the rain falls in, the rain on fires.

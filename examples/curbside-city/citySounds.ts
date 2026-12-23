@@ -1,6 +1,6 @@
 /**
  * Curbside's recorded sounds over the engine's `SoundKit`: guns, crashes, horns, sirens, engines, the streets' own
- * noise, and voices (made with ElevenLabs; the list is `scripts/audio/curbside-sound-list.mjs`). Until they are loaded,
+ * noise, each place's own air, and voices (made with ElevenLabs; the list is `scripts/audio/curbside-sound-list.mjs`). Until they are loaded,
  * or if they can't be, every sound falls back to the synthesised one it replaces.
  */
 import { AudioBus, SoundKit, playEngine, type EngineLayer, type PlayOptions, type SoundSpec } from '../../src/index';
@@ -46,7 +46,22 @@ const SPECS: Readonly<Record<string, SoundSpec>> = {
   cash: { gain: 1.1, max: 2, vary: 0.02 },
   pickup: { gain: 1.1, max: 2, vary: 0.02 },
   thunder: { gain: 1.6, max: 2 },
+  // Places (`ambient.pack`).
+  murmur: { gain: 1, near: 5, far: 26 },
+  bar_music: { gain: 1.1, near: 7, far: 48 },
+  passby: { gain: 1.1, near: 5, far: 40, max: 2, vary: 0.12, every: 0.35 },
+  step_grass: { gain: 1.2, max: 3, vary: 0.12 },
+  step_loose: { gain: 1.1, max: 3, vary: 0.12 },
+  step_sand: { gain: 1.2, max: 3, vary: 0.12 },
+  gull: { gain: 0.8, near: 14, far: 90, max: 2, vary: 0.1 },
+  bird: { gain: 0.7, near: 14, far: 90, max: 2, vary: 0.08 },
+  owl: { gain: 0.7, near: 16, far: 100, max: 1, vary: 0.06 },
 };
+/** What is underfoot or under the wheels. */
+export type Footing = 'paved' | 'grass' | 'loose' | 'sand';
+const STEPS: Readonly<Record<Footing, string>> = { paved: 'step', grass: 'step_grass', loose: 'step_loose', sand: 'step_sand' };
+/** Where a street is: which air it has. */
+export type Place = 'city' | 'island' | 'country';
 /** Decoded before they are wanted: a gunshot can't wait. */
 const READY = ['pistol', 'smg', 'shotgun', 'explosion', 'punch', 'crash_light', 'crash_mid', 'crash_heavy', 'glass', 'knock', 'horn', 'horn_truck', 'door', 'hurt', 'cash', 'pickup', 'step', 'scream', 'eng_idle', 'eng_mid', 'eng_high', 'skid', 'siren_police'];
 
@@ -125,7 +140,14 @@ export interface CityHeard {
   live: boolean;
   night: number;
   rain: number;
-  country: boolean;
+  place: Place;
+  footing: Footing;
+  /** Trees or palms within a stone's throw, 0 … 1. */
+  trees: number;
+  /** People standing or walking together near by: where, and how many. */
+  crowd: { x: number; z: number; n: number } | null;
+  /** The nearest bar with its music on. */
+  bar: { x: number; z: number } | null;
   /** 0 inland … 1 at the water's edge. */
   shore: number;
   /** The car being driven: its engine's firing rate (Hz) and load, and how hard its tyres are sliding (m/s). */
@@ -144,8 +166,11 @@ export class CitySounds {
   private queue: { name: string; at: number }[] = [];
   private clock = 0;
   private asked = false;
+  private callIn = 6;
+  /** The traffic heard last frame: how far off each car was, and whether it was closing. */
+  private readonly was = new Map<number, { d: number; closing: boolean }>();
 
-  constructor(private readonly bus: CurbsideAudioBus) {}
+  constructor(private readonly bus: CurbsideAudioBus, private readonly random: () => number = Math.random) {}
 
   /** The recordings are playing: the synth sirens, rotor and most of the synth engine stand down. */
   get recorded(): boolean {
@@ -159,6 +184,7 @@ export class CitySounds {
     void this.bus.kit.load(url('sfx.pack')).then(async (ok) => {
       if (!ok) return;
       await this.bus.kit.prepare(READY);
+      await this.bus.kit.load(url('ambient.pack'));
       await this.bus.kit.load(url('voices.pack'));
     });
   }
@@ -204,26 +230,37 @@ export class CitySounds {
     // The place itself.
     const dry = 1 - 0.6 * h.rain;
     const day = 1 - h.night;
-    const bed = h.country ? 'country' : 'city';
+    // The island's own air, or the City's until it is here.
+    const bed = h.place === 'island' && !kit.has('island_day') ? 'city' : h.place;
     if (day > 0.03) kit.loop('bed-day', bed + '_day', { gain: day * dry * 0.95 });
     if (h.night > 0.03) kit.loop('bed-night', bed + '_night', { gain: h.night * dry * 0.95 });
     if (h.shore > 0.03) kit.loop('sea', 'sea', { gain: h.shore * 1.1 });
     if (h.rain > 0.03) kit.loop('rain', 'rain', { gain: 0.25 + 0.9 * h.rain });
 
+    this.air(h, dry);
+
     if (h.engine) {
       const e = h.engine;
       playEngine(kit, 'own', e.diesel ? DIESEL : PETROL, e.hz, e.load, 1.15);
-      if (e.slide > 2.5 && e.speed > 4) kit.loop('skid', 'skid', { gain: Math.min(1, (e.slide - 2.5) / 7), rate: 0.9 + Math.min(0.25, e.speed / 120) });
+      // Tyres on what they run on, and the wind, from town speed up.
+      const pace = Math.min(1, e.speed / 32);
+      if (h.footing === 'paved') {
+        if (pace > 0.15) kit.loop('roll', 'roll_road', { gain: 0.7 * pace, rate: 0.7 + 0.5 * pace });
+      } else if (e.speed > 1.5) kit.loop('roll', 'roll_loose', { gain: (h.footing === 'loose' ? 0.9 : 0.45) * Math.min(1, e.speed / 14), rate: 0.75 + 0.45 * pace });
+      if (e.speed > 13) kit.loop('wind', 'wind', { gain: Math.min(1, (e.speed - 13) / 30) * 0.8, rate: 0.85 + 0.3 * pace });
+      if (h.footing !== 'loose' && e.slide > 2.5 && e.speed > 4) kit.loop('skid', 'skid', { gain: Math.min(1, (e.slide - 2.5) / 7), rate: 0.9 + Math.min(0.25, e.speed / 120) });
     }
     if (h.walking > 0.6) {
       this.stepIn -= h.dt * h.walking;
       if (this.stepIn <= 0) {
         // A stride grows with speed.
         this.stepIn = 0.75 + Math.min(0.75, h.walking * 0.13);
-        kit.play('step', { gain: 0.5 + Math.min(0.6, h.walking / 9) });
+        const gain = 0.5 + Math.min(0.6, h.walking / 9);
+        if (!kit.play(STEPS[h.footing], { gain })) kit.play('step', { gain });
       }
     } else this.stepIn = 0;
 
+    this.passing(h);
     for (const s of h.sirens) kit.loop('siren-' + s.id, 'siren_' + s.kind, { x: s.x, z: s.z });
     for (const c of h.cars) {
       const pace = Math.min(1, c.speed / 12);
@@ -232,6 +269,43 @@ export class CitySounds {
     for (const a of h.alarms) kit.loop('alarm-' + a.id, 'alarm', a);
     for (const f of h.fires) kit.loop('fire-' + f.id, 'fire', { x: f.x, z: f.z });
     if (h.heli) kit.loop('heli', 'heli', h.heli);
+  }
+
+  /** Wind in the leaves, company, a bar's music, and now and then a bird. */
+  private air(h: CityHeard, dry: number): void {
+    const { kit } = this.bus;
+    if (h.trees > 0.05 && h.place !== 'city') {
+      // It comes and goes in gusts.
+      const gust = 0.55 + 0.3 * Math.sin(this.clock * 0.23) + 0.15 * Math.sin(this.clock * 0.61 + 1);
+      kit.loop('leaves', h.place === 'island' ? 'palms' : 'pines', { gain: h.trees * gust * 0.8 });
+    }
+    if (h.crowd && h.crowd.n >= 3) kit.loop('murmur', 'murmur', { x: h.crowd.x, z: h.crowd.z, gain: Math.min(1, 0.3 + h.crowd.n * 0.07) * dry });
+    if (h.bar) kit.loop('bar', 'bar_music', { x: h.bar.x, z: h.bar.z });
+    this.callIn -= h.dt;
+    if (this.callIn > 0) return;
+    this.callIn = 9 + this.random() * 22;
+    if (h.rain > 0.3) return;
+    const day = h.night < 0.5;
+    const name = h.place === 'country' ? (day ? 'bird' : 'owl') : day && h.shore > 0.03 ? 'gull' : null;
+    if (!name) return;
+    const a = this.random() * Math.PI * 2;
+    const r = 18 + this.random() * 40;
+    kit.play(name, { x: h.x + Math.sin(a) * r, z: h.z + Math.cos(a) * r });
+  }
+
+  /** The rush of a car going by: as one that was closing fast starts to draw away. */
+  private passing(h: CityHeard): void {
+    const speed = h.engine?.speed ?? 0;
+    for (const c of h.cars) {
+      const d = Math.hypot(c.x - h.x, c.z - h.z);
+      const w = this.was.get(c.id);
+      const closing = w !== undefined && d < w.d;
+      if (w?.closing && !closing && d < 11 && Math.max(c.speed, speed) > 9) {
+        this.bus.kit.play('passby', { x: c.x, z: c.z, gain: Math.min(1, Math.max(c.speed, speed) / 20), rate: 0.85 + Math.min(0.35, Math.max(c.speed, speed) / 90) });
+      }
+      this.was.set(c.id, { d, closing });
+    }
+    if (this.was.size > 24) for (const id of this.was.keys()) if (!h.cars.some((c) => c.id === id)) this.was.delete(id);
   }
 }
 

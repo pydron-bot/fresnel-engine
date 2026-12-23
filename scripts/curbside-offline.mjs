@@ -56,6 +56,7 @@ await verifyOffline({
       'forest.glb',
       'island.glb',
       'sfx.pack',
+      'ambient.pack',
       'voices.pack',
     ]) {
       const url = base + 'assets/curbside/' + file + '?v=' + version + '&offlineProbe=1';

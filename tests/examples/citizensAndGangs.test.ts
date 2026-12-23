@@ -54,7 +54,7 @@ describe('Phase 4 (v4.8.0): ~3,000 Named Citizens, 34 Bark Cues, 7-Choice Talk-T
     const roster = new CitizenRoster(1337, sampleLots, { hospital: { x: 0, z: 0 } }, () => 'GLASS HEIGHTS');
     const memory = new CitizenMemory(roster);
     const news = new TownNews(() => 'GLASS HEIGHTS');
-    const barks = new BarkSystem(roster, news, false);
+    const barks = new BarkSystem(roster, news, 'city');
 
     news.note('blast', 10, 20);
     const gossip = news.tell(() => 0.2, 80);
@@ -81,6 +81,44 @@ describe('Phase 4 (v4.8.0): ~3,000 Named Citizens, 34 Bark Cues, 7-Choice Talk-T
     const mugRes = evaluateTalkChoice('threaten', nervous, roster, memory, news, 14.0, 100, () => 0.1);
     expect(mugRes.cashDelta).toBeGreaterThan(0);
     expect(memory.hasFlag(nervous.id, F_ROBBED)).toBe(true);
+  });
+
+  it('makes few passing remarks, none of them twice in five minutes, and none aloud', () => {
+    for (const map of ['city', 'lowkey', 'northridge', 'testlake'] as const) {
+      const roster = new CitizenRoster(1337, sampleLots, { hospital: { x: 0, z: 0 } }, () => 'GLASS HEIGHTS');
+      const barks = new BarkSystem(roster, new TownNews(() => 'x'), map);
+      let seed = 9;
+      const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      const said: string[] = [];
+      for (let t = 0; t < 300; t += 0.48) {
+        barks.step(0.48);
+        for (let k = 0; k < 12; k++) {
+          const id = Math.floor(rand() * roster.people.length);
+          const b = barks.say(id, id, rand() < 0.25 ? 'hello' : 'smalltalk', 13, rand);
+          if (!b) continue;
+          said.push(b.text);
+          expect(b.aloud).toBe(false);
+        }
+      }
+      expect(said.length).toBeGreaterThan(12);
+      expect(said.length).toBeLessThanOrEqual(31);
+      expect(new Set(said).size).toBe(said.length);
+      if (map !== 'city') expect(said.join()).not.toMatch(/Mayor|Cobble Row|Neon Mile|Doreen/);
+    }
+  });
+
+  it('says a reaction aloud, but the same words only once a minute', () => {
+    const roster = new CitizenRoster(1337, sampleLots, { hospital: { x: 0, z: 0 } }, () => 'GLASS HEIGHTS');
+    const barks = new BarkSystem(roster, new TownNews(() => 'x'), 'lowkey');
+    const last = new Map<string, number>();
+    for (let t = 0, id = 0; t < 240; t += 6, id++) {
+      barks.step(6);
+      const b = barks.say(id, id, 'nearMiss', 13, () => 0.4, true);
+      if (!b?.aloud) continue;
+      expect(t - (last.get(b.text) ?? -999)).toBeGreaterThanOrEqual(60);
+      last.set(b.text, t);
+    }
+    expect(last.size).toBeGreaterThan(0);
   });
 
   it('materialises VIPERS gang hangout crews, tracks respect (-100..+100), and cuts boombox on gunfire/trouble', () => {

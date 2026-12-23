@@ -31,7 +31,8 @@ import { buildDistrictLandmarks } from './districtLandmarks';
 import { buildLowKeyFidelity } from './lowKeyBuilder';
 import { buildMapLakeWater } from './mapWater';
 import { buildIslandLook } from './island/islandLook';
-import { coastDistance } from './island/islandField';
+import type { Relief } from './island/relief';
+import { coastDistance, sandDistance } from './island/islandField';
 import { waterAt as islandWaterAt } from './island/islandBuoys';
 import type { BarrierSolid } from './island/islandModels';
 import type { ForestSolid } from './island/forest';
@@ -174,10 +175,14 @@ export function enhanceCurbsideVisualParity(
   waterAt: ((x: number, z: number, y?: number) => boolean) | null;
   /** Signed distance to the coast (+ on land, - at sea; null if map has no field). */
   shoreAt: ((x: number, z: number) => number) | null;
+  /** How far into a beach's sand (x, z) is, m; null without an island. */
+  sandAt: ((x: number, z: number) => number) | null;
   /** Solid collision boxes for closed-road jersey barriers (e.g. Northridge's closed north road). */
   barrierSolids: readonly BarrierSolid[];
   /** A country map's trees, rocks and country props (`island/forest.ts` `forestSolids`). */
   forestSolids: readonly ForestSolid[];
+  /** A country map's mountains and gorges (`island/relief.ts`). */
+  relief: Relief | null;
   dispose: () => void;
 } {
   const group = new THREE.Group();
@@ -705,8 +710,10 @@ export function enhanceCurbsideVisualParity(
     update,
     waterAt,
     shoreAt,
+    sandAt: field ? (x: number, z: number) => sandDistance(field, x, z) : null,
     barrierSolids: islandLook.barrierSolids,
     forestSolids: islandLook.forestSolids,
+    relief: islandLook.relief,
     dispose: () => {
       group.removeFromParent();
       for (const d of disposables) d.dispose();

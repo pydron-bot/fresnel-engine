@@ -35,6 +35,9 @@ export const RAW_SKY_TIERS: Readonly<Record<QualityTier, boolean>> = { phone: tr
 /** The inverse table's size per axis. */
 const LUT_N = 16;
 
+/** The night horizon's glow: as it reaches the screen where the sky is raw, and what the grade turns into the same. */
+const HORIZON_GLOW = { raw: [0.03, 0.055, 0.14], graded: [0.0029, 0.0049, 0.01] } as const;
+
 /** The view's highest ray points down at least this steeply (y of a unit ray): the sky can't show. */
 const HIDDEN_BELOW = -0.1;
 /** The dome sits this share of the far plane out (inside it, so it's never clipped). */
@@ -166,6 +169,9 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
     cloudCol.assign(mix(cloudCol, vec3(1, 0.6, 0.3), low.mul(toward).mul(band).mul(1.2)));
     c.assign(mix(c, cloudCol, cloud.mul(0.8)));
     if (harbour) c.assign(harbourSky(d, cloud, c, harbour));
+    // At night the horizon keeps a glow, so whatever stands before it (hills, roofs, the far shore) reads dark on it.
+    // (After Hours has a night sky of its own.)
+    if (!harbour) c.addAssign(mix(vec3(...HORIZON_GLOW.graded), vec3(...HORIZON_GLOW.raw), uRaw).mul(exp(up.mul(-6))).mul(night).mul(uClarity.mul(0.5).add(0.5)));
     if (region === 'testlake' || region === 'northridge') {
       // Two distant ridgelines on the existing sky dome. Project on the unit
       // circle to close the azimuth seam, then fade to the exact waterline fog.
@@ -184,7 +190,7 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
         const snow = smoothstep(0.138, 0.19, up.add(profile(-25, 47).mul(0.015)));
         shade.assign(mix(shade, vec3(1.21, 1.08, 1.04), snow));
       }
-      const mask = max(near, far).mul(smoothstep(0.002, 0.032, up)).mul(uClarity);
+      const mask = max(near, far).mul(smoothstep(0.002, 0.032, up)).mul(max(uClarity, night.mul(smoothstep(0.08, 0.35, uClarity))));
       c.assign(mix(c, uHorizon.mul(shade), mask));
     }
     // Below the horizon: the fog colour (the sea's far edge).

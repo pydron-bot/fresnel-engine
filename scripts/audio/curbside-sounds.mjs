@@ -1,7 +1,9 @@
-// Curbside's recorded sounds: generate the takes (ElevenLabs), master them, and pack them into two files.
+// Curbside's recorded sounds: generate the takes (ElevenLabs), master them, and pack them into three files.
 //
-//   node scripts/audio/curbside-sounds.mjs generate   # only what isn't in the take folder yet
-//   node scripts/audio/curbside-sounds.mjs pack       # takes -> examples/public/assets/curbside/{sfx,voices}.pack
+//   node scripts/audio/curbside-sounds.mjs generate [sfx|voices|ambient]   # only what isn't in the take folder yet
+//   node scripts/audio/curbside-sounds.mjs pack [sfx|voices|ambient]       # takes -> examples/public/assets/curbside/*.pack
+//
+// Name a pack to leave the others (and the credits their takes cost) alone.
 //
 // Takes go to $CURBSIDE_TAKES (default ./.takes, not committed). ELEVENLABS_API_KEY is sent when set; a cloud session
 // whose proxy adds the key needs none. Needs ffmpeg. Pack format: src/audio/soundPack.ts.
@@ -9,7 +11,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SOUNDS, VOICES, voiceLines } from './curbside-sound-list.mjs';
+import { AMBIENT, SOUNDS, VOICES, voiceLines } from './curbside-sound-list.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const takes = process.env.CURBSIDE_TAKES ?? join(root, '.takes');
@@ -17,8 +19,12 @@ const out = join(root, 'examples/public/assets/curbside');
 const RATE = 44100;
 mkdirSync(takes, { recursive: true });
 
+const only = process.argv[3];
+if (only && !['sfx', 'voices', 'ambient'].includes(only)) throw Error('sfx | voices | ambient');
+const wanted = (name) => !only || only === name;
+
 const jobs = [];
-for (const [name, s] of Object.entries(SOUNDS)) {
+for (const [name, s] of Object.entries({ ...(wanted('sfx') ? SOUNDS : {}), ...(wanted('ambient') ? AMBIENT : {}) })) {
   if (s.siren) continue;
   for (let i = 0; i < (s.takes ?? 1); i++) {
     const text = Array.isArray(s.text) ? s.text[i % s.text.length] : s.text;
@@ -29,7 +35,7 @@ for (const [name, s] of Object.entries(SOUNDS)) {
     });
   }
 }
-for (const v of voiceLines()) {
+for (const v of wanted('voices') ? voiceLines() : []) {
   jobs.push({
     file: `${v.name}.mp3`,
     url: 'text-to-speech/' + VOICES[v.voice].id,
@@ -192,8 +198,21 @@ function pack() {
     writeFileSync(join(out, file), Buffer.concat([size, head, ...entries.map((e) => e.data)]));
     console.log(file, entries.length, 'sounds', ((8 + head.length + at) / 1024).toFixed(0), 'KB');
   };
+  if (wanted('sfx')) write('sfx.pack', soundsOf(SOUNDS));
+  if (wanted('ambient')) write('ambient.pack', soundsOf(AMBIENT));
+  if (!wanted('voices')) return;
+  write(
+    'voices.pack',
+    voiceLines().map((v) => ({
+      name: v.name,
+      data: encode(oneShot(decode(join(takes, v.name + '.mp3'), VOICES[v.voice].filter), { level: -16, fade: 0.03 }), 32, 24000),
+    })),
+  );
+}
+
+function soundsOf(list) {
   const sfx = [];
-  for (const [name, s] of Object.entries(SOUNDS)) {
+  for (const [name, s] of Object.entries(list)) {
     if (s.siren) {
       const l = siren(s);
       sfx.push({ name, data: encode(l.pcm, 48, 32000), loop: l.loop });
@@ -208,14 +227,7 @@ function pack() {
       } else sfx.push({ name, data: encode(oneShot(x, s), s.kbps ?? 64, 44100) });
     }
   }
-  write('sfx.pack', sfx);
-  write(
-    'voices.pack',
-    voiceLines().map((v) => ({
-      name: v.name,
-      data: encode(oneShot(decode(join(takes, v.name + '.mp3'), VOICES[v.voice].filter), { level: -16, fade: 0.03 }), 32, 24000),
-    })),
-  );
+  return sfx;
 }
 
 if (process.argv[2] === 'generate') await generate();
