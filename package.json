@@ -60,6 +60,8 @@
     "test:studio-recovery": "node tools/editor/recovery-smoke.mjs",
     "test:studio-portability": "node tools/editor/world-portability-smoke.mjs",
     "test:studio-worlds": "node tools/editor/world-smoke.mjs",
+    "test:studio-signals": "node tools/editor/signals-smoke.mjs",
+    "test:studio-authoring": "node tools/editor/world-authoring-smoke.mjs",
     "test:studio-models": "node tools/editor/world-models-smoke.mjs",
     "test:curbside:campaign": "node scripts/curbside-campaign.mjs",
     "test:curbside:wheels": "node scripts/curbside-wheels.mjs",
