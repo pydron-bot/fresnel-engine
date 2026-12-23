@@ -1,16 +1,17 @@
 // Exercise exactly what ships to consumers. The fixture has no path aliases,
 // build-tree symlinks, ambient test types or access to this repo's node_modules.
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { build } from 'vite';
-import { readApi } from './api/surface.mjs';
+import { entryPoints, readApi } from './api/surface.mjs';
 
 const root = process.cwd();
 const manifest = JSON.parse(readFileSync('package.json', 'utf8'));
 const lock = JSON.parse(readFileSync('package-lock.json', 'utf8'));
 const consumer = mkdtempSync(join(tmpdir(), 'fresnel-consumer-'));
+const alone = mkdtempSync(join(tmpdir(), 'fresnel-bundle-'));
 function npm(cwd, ...args) {
   const cli = process.env.npm_execpath;
   return execFileSync(cli ? process.execPath : 'npm', [...(cli ? [cli] : []), ...args, '--ignore-scripts'], {
@@ -76,7 +77,7 @@ console.log('Fresnel', ENGINE_VERSION, 'all eight ESM entry points loaded');
     entry,
     names: Object.entries({ ...names.supported, ...names.experimental }).sort(([a], [b]) => (a < b ? -1 : 1)),
   }));
-  const packaged = Object.keys(manifest.exports).map((path) => join(manifest.name, path)).sort();
+  const packaged = Object.keys(entryPoints(manifest)).sort();
   if (packaged.join() !== entries.map((e) => e.entry).sort().join()) throw Error('api.json and package.json name different entry points');
   const total = entries.reduce((n, e) => n + e.names.length, 0);
   writeFileSync(
@@ -106,7 +107,7 @@ import type { GamePipeline } from 'fresnel-engine/webgpu';
 export const deprecation: Deprecation = { since: '1.0.0', removal: '2.0.0', use: 'the other one' };
 export const best = (store: SaveStore<{ best: number }>): number => store.data.best;
 export const tiles = (world: WorldManifest) => world.tiles.length;
-export type Pipeline = InstanceType<typeof GamePipeline>;
+export const native = (pipeline: GamePipeline): boolean => pipeline.isWebGPU;
 `,
   );
   for (const [module, moduleResolution] of [
@@ -140,20 +141,18 @@ export type Pipeline = InstanceType<typeof GamePipeline>;
     configFile: false,
     logLevel: 'error',
     build: {
-      outDir: 'bundle',
+      outDir: alone,
+      emptyOutDir: true,
       minify: false,
       modulePreload: false,
       chunkSizeWarningLimit: Infinity,
       rollupOptions: { input: ['consumer', 'every'].map((name) => join(consumer, 'Bundler', name + '.mjs')), output: { entryFileNames: '[name].mjs' } },
     },
   });
-  const leftovers = readdirSync(join(consumer, 'bundle'), { recursive: true })
-    .filter((f) => /\.m?js$/.test(f))
-    .filter((f) => /\bfrom\s*["'](?![./])/.test(readFileSync(join(consumer, 'bundle', f), 'utf8')));
-  if (leftovers.length) throw Error('The bundle still imports packages: ' + leftovers);
-  node('bundle/consumer.mjs');
-  node('bundle/every.mjs');
+  // Nothing is installed here, so an import the bundler left behind fails.
+  node(join(alone, 'consumer.mjs'));
+  node(join(alone, 'every.mjs'));
   console.log('A production bundle of every entry point runs on its own');
 } finally {
-  rmSync(consumer, { recursive: true, force: true });
+  for (const dir of [consumer, alone]) rmSync(dir, { recursive: true, force: true });
 }
