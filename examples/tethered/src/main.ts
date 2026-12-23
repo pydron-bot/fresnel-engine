@@ -577,8 +577,10 @@ const recovery = new RendererRecovery({
     // A loss of the new renderer before it is in place is this recovery failing, not another one.
     let early = '';
     let placed = false;
-    const next = await Renderer.create(freshCanvas(), match.world, (why) => (placed ? onViewLost(why) : (early = why)));
-    renderer = next;
+    const world = match.world;
+    renderer = await Renderer.create(freshCanvas(), world, (why) => (placed ? onViewLost(why) : (early = why)));
+    // The pilot left the match, or the room began another, meanwhile.
+    if (match.world !== world) renderer.setWorld(match.world);
     dressView();
     overlays?.attach(renderer);
     practiceMod?.hud.attach(renderer.scene, renderer.camera);
