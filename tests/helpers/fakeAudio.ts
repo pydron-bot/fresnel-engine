@@ -55,6 +55,7 @@ export class FakeAudio {
     node.start = (at = 0) => this.started.push({ at, node });
     node.stop = (at?: number) => { node.stoppedAt = at ?? this.currentTime; };
     node.setPeriodicWave = () => {};
+    node.addEventListener = () => {};
     this.nodes?.push(node);
     return node;
   }

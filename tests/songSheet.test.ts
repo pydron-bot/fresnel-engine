@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { COMP_TONES, KIT_DRUMS, KIT_RATE, degreeMidi, guessKeys, measureLoudness, measureSpectrum, midiHz, midiNote, parseBeat, parseChord, parseKey, renderComp, renderKitDrum, renderStringBass, song, songSeconds, voiceChord } from '../src/index';
+import { COMP_TONES, DRUMS, DRUM_HITS, KIT_DRUMS, KIT_RATE, degreeMidi, guessKeys, measureLoudness, measureSpectrum, midiHz, midiNote, parseBeat, parseChord, parseKey, renderComp, renderKitDrum, renderStringBass, song, songSeconds, voiceChord } from '../src/index';
+import { FakeAudio, FakeParam, type FakeNode } from './helpers/fakeAudio';
 
 const peakOf = (d: Float32Array): number => d.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
 /** Pitch by autocorrelation around the expected period, in cents off. */
@@ -131,5 +132,17 @@ describe('loudness and spectrum', () => {
     });
     const [best] = guessKeys(measureSpectrum([t, t], rate).chroma);
     expect(best).toMatchObject({ tonic: 9, mode: 'minor' });
+  });
+});
+
+describe('drums', () => {
+  it.each(DRUMS)('%s is silent until its envelope opens', (drum) => {
+    // The clock can put a source's first sample a rounding error ahead of the envelope's first event.
+    const fake = new FakeAudio();
+    DRUM_HITS[drum](fake.context, fake.destination as unknown as AudioNode, 1, 1, 1, 2);
+    const sources = fake.started.map((s) => s.node);
+    expect(sources.length).toBeGreaterThan(0);
+    const gate = (n: FakeNode): boolean => n !== fake.destination && ((n.kind === 'gain' && (n.gain as FakeParam).at(0.999) === 0) || (n.to.size > 0 && [...n.to].every((t) => t instanceof FakeParam || gate(t as FakeNode))));
+    for (const s of sources) expect(gate(s)).toBe(true);
   });
 });

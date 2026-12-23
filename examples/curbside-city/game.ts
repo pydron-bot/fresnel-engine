@@ -3469,6 +3469,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const inCar: NonNullable<MusicScene['car']> = { open: false, speed: 0, signal: 1 };
   const parkedCar: NonNullable<MusicScene['parked']> = { distance: 0, pan: 0 };
   const musicScene: MusicScene = { map: currentMapId, hour: 12, night: 0, rain: 0, car: null, parked: null, race: false, job: null, afterHours: false };
+  /** The last second counted out loud, 0 when nothing is running out. */
+  let countedDown = 0;
   function sceneForMusic(): MusicScene {
     const m = musicScene;
     m.hour = sky.hour;
@@ -7924,6 +7926,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         showToast(`💎 FRENZY FAILED: ${fzStep.failed.goal.toUpperCase()}`);
       }
       const chStep = chaosRun.step(dt);
+      // The last three seconds of anything against the clock are counted out.
+      const clock = frenzyEngine.active ? frenzyEngine.timeLeft : chaosRun.active ? chaosRun.timeLeft : sideJobs.taxiActive ? sideJobs.taxiTimer : Infinity;
+      const secondsLeft = clock > 0 && clock <= 3 ? Math.ceil(clock) : 0;
+      if (secondsLeft && secondsLeft !== countedDown) radioAudio.playSting('countdown');
+      countedDown = secondsLeft;
       if (chStep.finished) {
         if (chStep.finished.medal !== 'NONE') save.save({ chaosMedal: true });
         earnCash(chStep.finished.bonusCash, `CHAOS RUN ${chStep.finished.medal} (${chStep.finished.score} pts)`);
