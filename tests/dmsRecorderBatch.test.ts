@@ -93,16 +93,17 @@ describe('DMS batch runner', () => {
     expect(new Set(many.map((r) => r.maxIcp.toFixed(4))).size).toBeGreaterThan(3);
   });
 
-  it('scores every built-in scenario and a preset', () => {
-    for (const id of [...Object.keys(DMS_SCENARIOS), 'preset:bodyBalance']) {
-      const { summary, results } = runDmsBatch({ scenario: id, runs: 2, seed: 5 });
-      expect(summary.runs).toBe(2);
-      expect(summary.successRate).toBeGreaterThanOrEqual(0);
-      for (const r of results) {
-        expect(Number.isFinite(r.endJitter)).toBe(true);
-        if (!r.success) expect(r.failure).toBeTruthy();
-      }
+  it.each([...Object.keys(DMS_SCENARIOS), 'preset:bodyBalance'])('scores %s', (id) => {
+    const { summary, results } = runDmsBatch({ scenario: id, runs: 2, seed: 5 });
+    expect(summary.runs).toBe(2);
+    expect(summary.successRate).toBeGreaterThanOrEqual(0);
+    for (const r of results) {
+      expect(Number.isFinite(r.endJitter)).toBe(true);
+      if (!r.success) expect(r.failure).toBeTruthy();
     }
+  });
+
+  it('refuses a scenario or tunable it does not know', () => {
     expect(() => runDmsBatch({ scenario: 'nope', runs: 1 })).toThrow(/Unknown DMS scenario/);
     expect(() => runDmsBatch({ scenario: 'shove', runs: 1, tune: { 'not.a.key': 1 } })).toThrow(/Unknown tunable/);
   });
