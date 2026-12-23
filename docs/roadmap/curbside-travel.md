@@ -1,0 +1,70 @@
+# Travelling between Curbside's places
+
+Curbside's places are one country. The City, Port Sterling, Low Key and Northridge are joined by roads, and you drive from one to the next without stopping: same car, same speed, same song.
+
+```text
+City — Port Sterling
+ |
+Low Key — Northridge
+```
+
+Palmera joins the ring between Port Sterling and Low Key, and Northpass lies north of Northridge, once their maps are in. Test Lake stays on its own.
+
+## On the road
+
+- Signs at the start of each bridge say where it goes. The name of the town stands on the way in.
+- Fog lies over the water and in the pass. It starts 140 m before the town's limit (`FOG_FROM`), stays clear around the car, and lifts as you come in on the other side.
+- The place's name and the time of day show for six seconds at the edge of the picture. Nothing waits for them.
+- These come with you: the car with its speed, damage, wear and dirt; health, armour, nitro, weapons and ammunition; the stars and the police cars behind you; the cars around you; the hour, the weather and the radio; the camera; and whatever you are holding down.
+- With a job, race or fare on, the fog turns you round as before.
+
+From the menu a short drive at dusk covers the change.
+
+## How it works
+
+| Piece | File |
+|---|---|
+| Which places are joined, and by what road | [`travel/links.ts`](../../examples/curbside-city/travel/links.ts) |
+| The stretch of road both places share: when to prepare, where to hand over, the fog | [`travel/stretch.ts`](../../examples/curbside-city/travel/stretch.ts) |
+| The next place, built behind the one being played | [`travel/nextPlace.ts`](../../examples/curbside-city/travel/nextPlace.ts), [`standbyPage.ts`](../../examples/curbside-city/standbyPage.ts) |
+| What goes over with the player | [`travel/carry.ts`](../../examples/curbside-city/travel/carry.ts) |
+| The hand-over itself | [`main.ts`](../../examples/curbside-city/main.ts) `takeOver` |
+
+**Getting ready.** Within 700 m of a way out, and heading for it, the next map starts to load. It is a complete session of its own: its page (HUD, menus) is built outside the document, and its world is a second [`GamePipeline.fork`](../../src/webgpu/game/gamePipeline.ts) on the same renderer, which shares the GPU device, compiled pipelines, programs and any texture or geometry both maps draw. [`FramePacer`](../../src/core/framePacer.ts) hands out a few milliseconds after each frame, and a step that ran long is paid back by leaving the next frames alone. Turn round and it is dropped, and everything it made is freed.
+
+**Handing over.** The last 250 m of a link's road runs the same way on both maps. Out there, between two frames, the running session stops, the prepared one gets the page and the canvas, and everything on the road moves by one offset. The old map is then freed a little each frame.
+
+**If the next place isn't ready,** the road goes on: everything on it moves back 96 m, which looks the same, for up to 45 s. After that, or where memory is short, the crossing works as it did before 9.0: solid fog, and one map after the other. [`travel/room.ts`](../../examples/curbside-city/travel/room.ts) decides from the device's memory (where the browser gives it) and what the current map holds on the GPU.
+
+## Add a link
+
+Add it to `LINKS` in `travel/links.ts`:
+
+```ts
+{
+  ends: [
+    { map: 'sterling', end: 'palmera-end', road: { id: 'palmera-bridge', from: 'n41', via: [[390, -95], [560, -95], [610, -95]], at: [860, -95], style: 'causeway', width: 18, speed: 17 } },
+    { map: 'palmera', end: 'sterling-end' },   // a road the map file already has
+  ],
+},
+```
+
+The two ends must point the same way: a road that leaves one map heading east has to enter the other heading east. Make the last 250 m of each straight, with one more point 50 m before that so the curve has settled. Add the place to `WORLDS` in `island/islandMap.ts`, then run:
+
+```sh
+npm test -- tests/curbsideTravel.test.ts
+```
+
+It checks the directions, the straights, and that causeways stay clear of the land. Signs, traffic, buoys, fog and the name on arrival come from the link.
+
+## Check it
+
+```sh
+npm run build:demo
+npm run test:curbside:travel                                       # every link, both ways
+npm run test:curbside:travel -- --backend=webgl
+npm run test:curbside:travel -- --laps=5 --route=city,lowkey,city  # ten crossings: does anything grow?
+npm run test:curbside:travel -- --old --route=city,lowkey          # one map after the other, to compare
+```
+
+The probe holds the throttle, keeps the car in its lane and fails if a leg stops, goes through solid fog, or loses the car, its speed or the held key.

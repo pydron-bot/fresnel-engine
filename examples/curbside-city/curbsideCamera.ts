@@ -60,6 +60,19 @@ class DampedSpring {
   reset(): void { this.value = 0; this.vel = 0; }
 }
 
+/** {@link CurbsideCameraRig.carry}. */
+export interface CameraCarry {
+  x: number;
+  z: number;
+  height: number;
+  leadX: number;
+  leadZ: number;
+  trauma: number;
+  noiseTime: number;
+  springs: number[][];
+  angled: { pitch: number; fov: number } | null;
+}
+
 export class CurbsideCameraRig {
   private x = 0;
   private z = 0;
@@ -138,6 +151,28 @@ export class CurbsideCameraRig {
     this.kickZ.reset();
     this.fovSpring.reset();
     this.trauma = 0;
+    this.apply();
+  }
+
+  /** The view as it is, to go on from in another rig ({@link carryOn}): where, how high, and everything still settling. */
+  carry(): CameraCarry {
+    return {
+      x: this.x, z: this.z, height: this.height, leadX: this.leadX, leadZ: this.leadZ, trauma: this.trauma, noiseTime: this.noiseTime,
+      springs: [this.kickX, this.kickZ, this.fovSpring].map((s) => [s.value, s.vel]), angled: this.angled ? { ...this.angled } : null,
+    };
+  }
+
+  /** Go on from `c`, `dx`, `dz` away (the same view on a road that goes on elsewhere). */
+  carryOn(c: CameraCarry, dx = 0, dz = 0): void {
+    this.x = c.x + dx;
+    this.z = c.z + dz;
+    this.height = c.height;
+    this.leadX = c.leadX;
+    this.leadZ = c.leadZ;
+    this.trauma = c.trauma;
+    this.noiseTime = c.noiseTime;
+    this.angled = c.angled;
+    [this.kickX, this.kickZ, this.fovSpring].forEach((s, i) => ([s.value, s.vel] = c.springs[i]));
     this.apply();
   }
 

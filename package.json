@@ -63,6 +63,7 @@
     "test:studio-models": "node tools/editor/world-models-smoke.mjs",
     "test:curbside:campaign": "node scripts/curbside-campaign.mjs",
     "test:curbside:wheels": "node scripts/curbside-wheels.mjs",
+    "test:curbside:travel": "node scripts/travel-probe.mjs",
     "test:curbside:studio": "node scripts/curbside-studio.mjs",
     "test:curbside:landmarks": "node scripts/curbside-landmarks.mjs",
     "test:director": "node scripts/director.mjs",

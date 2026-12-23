@@ -532,6 +532,19 @@ export class CurbsideWeapons {
     this.ammo.set(id, Math.min(spec.maxAmmo, cur + amount));
   }
 
+  /** What is in hand and what is left in each, to go on with elsewhere ({@link carryOn}). */
+  carry(): { held: string; ammo: Record<string, number> } {
+    return { held: this.current.id, ammo: Object.fromEntries(this.ammo) };
+  }
+
+  carryOn(arms: { held: string; ammo: Record<string, number> }): void {
+    for (const w of WEAPON_SPECS) {
+      const n = arms.ammo[w.id];
+      if (Number.isFinite(n)) this.ammo.set(w.id, Math.max(0, Math.min(w.maxAmmo, n)));
+    }
+    this.selectId(arms.held as WeaponId);
+  }
+
   refillAll(): void {
     for (const w of WEAPON_SPECS) {
       this.ammo.set(w.id, w.startAmmo);

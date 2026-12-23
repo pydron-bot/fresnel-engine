@@ -6,8 +6,8 @@
 import type { CityMapFile } from '../../../src/kits/urban/index';
 import { RoadGraph, type EdgeSpec, type NodeSpec, type RoadAccess, type RoadKind } from './roadGraph';
 
-/** The original's shipped worlds (`mapChoice.ts` WORLDS): a road linked to one of them runs on out of sight. */
-const WORLDS = new Set(['city', 'lowkey', 'testlake', 'northridge']);
+/** The worlds in this build (the original's `mapChoice.ts` WORLDS, and Port Sterling): a road linked to one of them runs on out of sight. */
+const WORLDS = new Set(['city', 'lowkey', 'testlake', 'northridge', 'sterling']);
 /** Default ramp length per metre of a deck's height (`mapFile.ts`). */
 const DECK_RAMP_PER_M = 7;
 const liveLink = (id: string | undefined): boolean => !!id && WORLDS.has(id);

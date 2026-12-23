@@ -11,7 +11,7 @@
  *   and a map's was never let go (every crossing left a pool of workers behind; three warns "Multiple active KTX2
  *   loaders").
  */
-import type * as THREE from 'three/webgpu';
+import type { GamePipeline } from '../../src/webgpu';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 
 interface Kept {
@@ -77,23 +77,27 @@ export function keepVersionedDownloads(): void {
   };
 }
 
-let ktx2: KTX2Loader | null = null;
+/** Each running map's loader, by the pipeline that draws it (two while the next is got ready). */
+const ktx2 = new WeakMap<object, KTX2Loader>();
 
 /**
- * The running map's KTX2 loader (its transcoder at `transcoderPath`), made once a map. Not one for the page: its
- * workers' message listeners are the session's (`PageScope` takes them off when the map goes), so a loader kept for
- * the next map would never hear back from its workers. {@link endMapAssets} disposes it with its map. Throws where
- * KTX2 can't be used.
+ * A map's KTX2 loader (its transcoder at `transcoderPath`), made once for the map `pipeline` draws. Not one for the
+ * page: its workers' message listeners are the session's (`PageScope` takes them off when the map goes), so a loader
+ * kept for the next map would never hear back from its workers. {@link endMapAssets} disposes it with its map. Throws
+ * where KTX2 can't be used.
  */
-export function mapKtx2(renderer: THREE.WebGPURenderer, transcoderPath: string): KTX2Loader {
-  if (ktx2) return ktx2;
-  const l = new KTX2Loader().setTranscoderPath(transcoderPath);
-  l.detectSupport(renderer);
-  return (ktx2 = l);
+export function mapKtx2(pipeline: GamePipeline, transcoderPath: string): KTX2Loader {
+  let l = ktx2.get(pipeline);
+  if (!l) {
+    l = new KTX2Loader().setTranscoderPath(transcoderPath);
+    l.detectSupport(pipeline.renderer);
+    ktx2.set(pipeline, l);
+  }
+  return l;
 }
 
-/** The map is going: let go of what was its own (the KTX2 loader's transcoder workers). */
-export function endMapAssets(): void {
-  ktx2?.dispose();
-  ktx2 = null;
+/** The map `pipeline` drew is going: let go of what was its own (the KTX2 loader's transcoder workers). */
+export function endMapAssets(pipeline: GamePipeline): void {
+  ktx2.get(pipeline)?.dispose();
+  ktx2.delete(pipeline);
 }

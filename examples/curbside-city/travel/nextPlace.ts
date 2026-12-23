@@ -1,0 +1,181 @@
+/**
+ * The next place, got ready while the player is still on the way to it: a whole session of its map (`game.ts`),
+ * booted on a page of its own (`standbyPage.ts`) and in a world of its own on the same renderer
+ * (`GamePipeline.fork`), in slices between the frames of the one being played (`FramePacer`). When it is
+ * {@link NextPlace.ready}, the page can put it on screen between two frames (`main.ts`); should they turn back,
+ * {@link NextPlace.drop} lets it go.
+ */
+import { FramePacer } from '../../../src/index';
+import type { FreedWorld, GamePipeline } from '../../../src/webgpu';
+import { endMapAssets } from '../pageAssets';
+import { BootTimer } from '../bootTimings';
+import type { CurbsideHost, CurbsideSession } from '../game';
+import type { StandbyPage } from '../standbyPage';
+
+/** The part of each frame that goes to it, while there is time, and when it is needed soon. */
+const SHARE = 0.3;
+const SHARE_SOON = 0.55;
+
+/** A boot's steps (`BootTimer.lap` in game.ts). */
+const BOOT_LAPS = 40;
+
+/** What the page gives every session alike. */
+export type PageServices = Pick<CurbsideHost, 'audio' | 'heard' | 'radio' | 'road' | 'switchMap'>;
+
+export class NextPlace {
+  readonly pacer: FramePacer;
+  pipeline: GamePipeline | null = null;
+  session: CurbsideSession | null = null;
+  state: 'preparing' | 'ready' | 'failed' | 'dropped' = 'preparing';
+  /** Settles when it is ready or never will be. */
+  readonly done: Promise<void>;
+  private readonly atLive: (() => void)[] = [];
+  private live = false;
+  private readonly since = performance.now();
+  private readonly timer: BootTimer;
+  /** How long it took to get ready, ms (0: not yet). */
+  readyInMs = 0;
+
+  constructor(
+    readonly map: string,
+    private readonly page: StandbyPage,
+    search: string,
+    from: GamePipeline,
+    services: PageServices,
+    boot: (host: CurbsideHost) => Promise<CurbsideSession>,
+    share = SHARE,
+  ) {
+    this.pacer = new FramePacer({ share, onStep: (ms) => this.note(ms) });
+    page.onEnter = () => this.pacer.begin();
+    const timer = (this.timer = new BootTimer(map, 'ahead'));
+    const host: CurbsideHost = {
+      ...services,
+      radio: this.whileLive(services.radio),
+      road: { ...services.road, prepare: (to, soon) => this.live && services.road.prepare(to, soon), forget: () => this.live && services.road.forget() },
+      skipTitle: true,
+      search,
+      timer: () => timer,
+      breathe: () => this.slice(),
+      rest: () => this.slice(),
+      wait: (p) => page.wait(p),
+      pace: () => this.pacer.next(),
+      whenLive: (fn) => (this.live ? fn() : void this.atLive.push(fn)),
+      pipeline: (scene, camera, opts) => {
+        const p = from.fork(scene, camera, { bloomStrength: opts.bloomStrength, bloomThreshold: opts.bloomThreshold, toneMapNode: opts.toneMapNode, onFatal: opts.onFatal, onLost: opts.onLost });
+        this.pipeline = p;
+        page.world = () => p.enterWorld();
+        return Promise.resolve(p);
+      },
+    };
+    this.done = this.run(host, boot, timer);
+  }
+
+  /** The frame that waits is drawn; on with the boot after it, in its own page. */
+  private async slice(): Promise<void> {
+    await this.page.wait(this.pacer.next());
+  }
+
+  /** A step just done: one of the longest? (For the boot's record: which it was, by the lap before it.) */
+  private note(ms: number): void {
+    if (ms < 20) return;
+    this.long.push({ after: this.timer.record.steps.filter((s) => !s.parallel).at(-1)?.step ?? 'the start', ms: Math.round(ms) });
+    this.long.sort((a, b) => b.ms - a.ms).splice(10);
+  }
+  private readonly long: { after: string; ms: number }[] = [];
+
+  private async run(host: CurbsideHost, boot: (host: CurbsideHost) => Promise<CurbsideSession>, timer: BootTimer): Promise<void> {
+    const { page, pacer } = this;
+    try {
+      await pacer.next();
+      if (this.gone) return;
+      page.enter();
+      const booted = boot(host);
+      page.leave();
+      const session = await booted;
+      page.leave();
+      if (this.gone) return;
+      this.session = session;
+      await session.ready;
+      page.leave();
+      // Its first frames, unseen: what its code does for the first time, it has done.
+      for (let i = 0; i < 3 && !this.gone; i++) {
+        await pacer.next();
+        page.run(() => session.loop.step(performance.now()));
+      }
+      pacer.settle();
+      if (this.gone) return;
+      this.state = 'ready';
+      this.readyInMs = performance.now() - this.since;
+      timer.note('longest step', Math.round(pacer.stats.longestMs));
+      timer.note('work', Math.round(pacer.stats.totalMs));
+      timer.note('longest steps', this.long.map((s) => `${s.ms} ms after ${s.after}`).join(', '));
+      timer.finish();
+    } catch (e) {
+      page.leave();
+      if (this.gone) return;
+      console.error(`[Curbside] ${this.map} couldn't be got ready on the way:`, e);
+      this.release();
+      this.state = 'failed';
+    }
+  }
+
+  private get gone(): boolean {
+    return this.state === 'dropped';
+  }
+
+  /** How far along it is, 0..1, by the steps of a boot. */
+  get progress(): number {
+    return this.ready ? 1 : Math.min(0.96, this.timer.laps / BOOT_LAPS);
+  }
+
+  get ready(): boolean {
+    return this.state === 'ready';
+  }
+
+  /** The player is almost there. */
+  hurry(share = SHARE_SOON): void {
+    this.pacer.hurry(share);
+  }
+
+  /** On screen from here: what waited for it runs. (The page and the pipeline are the caller's to swap first.) */
+  goLive(): void {
+    this.live = true;
+    this.pacer.stop();
+    for (const fn of this.atLive.splice(0)) fn();
+  }
+
+  /** Not needed: stop where it is, and free what it made. */
+  drop(): FreedWorld | null {
+    if (this.live || this.state === 'dropped') return null;
+    this.state = 'dropped';
+    return this.release();
+  }
+
+  private release(): FreedWorld | null {
+    this.pacer.stop();
+    const { session } = this;
+    if (session) {
+      this.page.run(() => {
+        session.loop.stop();
+        session.disposeStorm?.();
+        session.disposeDetail?.();
+      });
+    }
+    this.page.drop();
+    this.session = null;
+    if (!this.pipeline) return null;
+    endMapAssets(this.pipeline);
+    return this.pipeline.retire();
+  }
+
+  /** `o`, whose calls do nothing (but tell: `get…`) until this place is on screen. */
+  private whileLive<T extends object>(o: T): T {
+    return new Proxy(o, {
+      get: (t, k) => {
+        const v = Reflect.get(t, k, t);
+        return typeof v === 'function' && !this.live && !String(k).startsWith('get') ? () => undefined : v;
+      },
+      set: (t, k, v) => !this.live || Reflect.set(t, k, v, t),
+    });
+  }
+}

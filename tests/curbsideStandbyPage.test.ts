@@ -1,0 +1,196 @@
+/**
+ * The page a map gets ready in behind the one being played (`standbyPage.ts`, `pageScope.ts`): what it attaches waits,
+ * what it sets on the window stays its own, and it all becomes the page's in one go. On a stand-in document: enough
+ * of a DOM to move a body and a canvas about.
+ */
+import { beforeEach, describe, expect, it } from 'vitest';
+import { PageScope } from '../examples/curbside-city/pageScope';
+import { StandbyPage } from '../examples/curbside-city/standbyPage';
+
+class Target {
+  readonly on = new Map<string, Set<(e: unknown) => void>>();
+  addEventListener(type: string, fn: (e: unknown) => void) {
+    if (!this.on.has(type)) this.on.set(type, new Set());
+    this.on.get(type)!.add(fn);
+  }
+  removeEventListener(type: string, fn: (e: unknown) => void) {
+    this.on.get(type)?.delete(fn);
+  }
+  dispatch(type: string) {
+    for (const fn of [...(this.on.get(type) ?? [])]) fn({ type });
+  }
+}
+class Node_ extends Target {
+  parent: Node_ | null = null;
+  children: Node_[] = [];
+  attrs = new Map<string, string>();
+  constructor(readonly tag: string, public id = '') { super(); }
+  get isConnected(): boolean { return this.tag === '#root' || !!this.parent?.isConnected; }
+  get attributes() { return [...this.attrs].map(([name, value]) => ({ name, value })); }
+  setAttribute(k: string, v: string) { this.attrs.set(k, v); }
+  removeAttribute(k: string) { this.attrs.delete(k); }
+  append(...n: Node_[]) { for (const c of n) { c.remove(); c.parent = this; this.children.push(c); } }
+  remove() { if (this.parent) this.parent.children = this.parent.children.filter((c) => c !== this); this.parent = null; }
+  replaceWith(...n: Node_[]) {
+    const p = this.parent!;
+    const i = p.children.indexOf(this);
+    this.parent = null;
+    for (const c of n) c.remove();
+    p.children.splice(p.children.indexOf(this) >= 0 ? p.children.indexOf(this) : i, 1, ...n);
+    for (const c of n) c.parent = p;
+  }
+  cloneNode(): Node_ { const c = new Node_(this.tag, this.id); c.attrs = new Map(this.attrs); c.append(...this.children.map((x) => x.cloneNode())); return c; }
+  contains(n: Node_): boolean { return n === this || this.children.some((c) => c.contains(n)); }
+  querySelector(q: string): Node_ | null {
+    const id = /id="([^"]+)"/.exec(q)?.[1] ?? q.slice(1);
+    for (const c of this.children) { const hit = c.id === id ? c : c.querySelector(q); if (hit) return hit; }
+    return null;
+  }
+  querySelectorAll(): Node_[] { return []; }
+}
+
+function page() {
+  const root = new Node_('#root'), html = new Node_('html'), head = new Node_('head'), body = new Node_('body'), canvas = new Node_('canvas');
+  root.append(html);
+  html.append(head, body);
+  body.append(new Node_('div', 'hud'), canvas);
+  class Doc extends Target {
+    head = head;
+    createElement(t: string) { return new Node_(t); }
+    createComment() { return new Node_('#comment'); }
+    getElementById(id: string) { return html.querySelector(`#${id}`); }
+    querySelector(q: string) { return html.querySelector(q); }
+    querySelectorAll() { return []; }
+  }
+  // (On the prototype, as a real document's: the standby page puts its own over them.)
+  Object.defineProperty(Doc.prototype, 'body', { get: () => html.children.find((c) => c.tag === 'body') });
+  Object.defineProperty(Doc.prototype, 'documentElement', { get: () => html });
+  let id = 1;
+  const timers = new Map<number, () => void>();
+  const intervals = new Map<number, () => void>();
+  const frames: ((t: number) => void)[] = [];
+  const win = Object.assign(new Target(), {
+    EventTarget: Target, Node: Node_, document: new Doc(), Promise,
+    setTimeout: (fn: () => void) => (timers.set(id, fn), id++), clearTimeout: (n: number) => void timers.delete(n),
+    setInterval: (fn: () => void) => (intervals.set(id, fn), id++), clearInterval: (n: number) => void intervals.delete(n),
+    requestAnimationFrame: (fn: (t: number) => void) => frames.push(fn),
+    console: { log: () => {}, info: () => {}, warn: () => {}, error: () => {}, debug: () => {} } as Record<string, unknown>,
+    onerror: null as unknown, onunhandledrejection: null as unknown, curbsideDemo: undefined as unknown,
+  });
+  const tick = () => { const due = [...timers]; timers.clear(); for (const [, fn] of due) fn(); };
+  return { win: win as unknown as Window & typeof globalThis & { curbsideDemo: unknown }, html, body, canvas, timers, intervals, frames, tick };
+}
+
+describe('a page getting ready behind the one on screen', () => {
+  let p: ReturnType<typeof page>;
+  let scope: PageScope;
+  let next: StandbyPage;
+  const doc = () => p.win.document as unknown as { body: Node_; getElementById(id: string): Node_ | null };
+  beforeEach(() => {
+    p = page();
+    scope = new PageScope(p.win);
+    const clean = StandbyPage.globalsOf(p.win);
+    scope.open();
+    p.win.curbsideDemo = 'first';
+    next = scope.prepare([new Node_('div', 'hud') as never], { html: [['lang', 'en']], body: [['data-scene', 'play']] }, clean);
+  });
+
+  it('sees its own body and window; the one on screen never does', () => {
+    const mine = p.body.children[0];
+    next.run(() => {
+      expect(p.win.curbsideDemo).toBeUndefined();
+      p.win.curbsideDemo = 'second';
+      expect(doc().body).toBe(next.body);
+      expect(doc().getElementById('hud')).not.toBe(mine);
+      doc().body.append(new Node_('div', 'toast'));
+    });
+    expect(p.win.curbsideDemo).toBe('first');
+    expect(doc().body).toBe(p.body);
+    expect(doc().getElementById('hud')).toBe(mine);
+    expect(doc().getElementById('toast')).toBeNull();
+    next.run(() => expect(p.win.curbsideDemo).toBe('second'));
+  });
+
+  it('keeps its listeners and intervals waiting, and comes back to its own page from timers, frames and promises', async () => {
+    const heard: string[] = [];
+    const where = (what: string) => heard.push(`${what}:${p.win.curbsideDemo as string}`);
+    let settled!: () => void;
+    next.run(() => {
+      p.win.curbsideDemo = 'second';
+      p.win.addEventListener('keydown', () => where('key'));
+      p.win.setInterval(() => where('interval'), 100);
+      p.win.setTimeout(() => where('timeout'), 5);
+      p.win.requestAnimationFrame(() => where('frame'));
+      void new Promise<void>((r) => (settled = r)).then(() => where('then'));
+    });
+    (p.win as unknown as Target).dispatch('keydown');
+    expect(p.intervals.size).toBe(0);
+    p.tick();
+    p.frames.splice(0).forEach((f) => f(0));
+    settled();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(heard).toEqual(['timeout:second', 'frame:second', 'then:second']);
+    expect(p.win.curbsideDemo).toBe('first');
+    // An element of its own takes its listener at once.
+    const button = new Node_('button');
+    next.run(() => button.addEventListener('click', () => where('click')));
+    expect(button.on.get('click')!.size).toBe(1);
+  });
+
+  it('goes on screen in one go: the old one\'s things off, its own on, the same canvas', () => {
+    let old = 0, now = 0;
+    p.win.addEventListener('keydown', () => old++);
+    p.win.setInterval(() => old++, 50);
+    let mine = 0;
+    next.run(() => {
+      p.win.curbsideDemo = 'second';
+      p.win.addEventListener('keydown', () => now++);
+      mine = p.win.setInterval(() => now++, 100) as unknown as number;
+    });
+    p.html.setAttribute('data-offline', 'ready');
+    p.html.setAttribute('data-old', '1');
+    scope.goLive(p.canvas as never, [], ['data-offline']);
+    (p.win as unknown as Target).dispatch('keydown');
+    for (const fn of p.intervals.values()) fn();
+    expect([old, now]).toEqual([0, 2]);
+    expect(p.win.curbsideDemo).toBe('second');
+    expect(doc().body).toBe(next.body);
+    expect(p.canvas.isConnected).toBe(true);
+    expect(Object.fromEntries(p.html.attrs)).toEqual({ 'data-offline': 'ready', lang: 'en' });
+    // The number it was given for its interval still stops it.
+    p.win.clearInterval(mine);
+    expect(p.intervals.size).toBe(0);
+    // And it goes off the page as any session does.
+    expect(scope.close().listeners).toBe(1);
+  });
+
+  it('dropped, none of its callbacks ever runs', async () => {
+    let ran = 0;
+    let settled!: () => void;
+    next.run(() => {
+      p.win.setTimeout(() => ran++, 5);
+      p.win.requestAnimationFrame(() => ran++);
+      void new Promise<void>((r) => (settled = r)).then(() => ran++);
+    });
+    let resumed = false;
+    void next.wait(Promise.resolve()).then(() => (resumed = true));
+    scope.drop();
+    settled();
+    p.tick();
+    p.frames.splice(0).forEach((f) => f(0));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(ran).toBe(0);
+    expect(resumed).toBe(false);
+    expect(p.win.curbsideDemo).toBe('first');
+  });
+
+  it('what the page keeps from session to session is nobody\'s to take off', () => {
+    const radio = scope.keep({ playing: false, play() { this.playing = true; p.win.setInterval(() => {}, 200); } });
+    next.run(() => radio.play());
+    radio.play();
+    expect(radio.playing).toBe(true);
+    expect(p.intervals.size).toBe(2);
+    scope.close();
+    expect(p.intervals.size).toBe(2);
+  });
+});

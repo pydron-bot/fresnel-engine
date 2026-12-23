@@ -219,7 +219,12 @@ import { harbourFinish } from './afterHoursSky';
 import { DistantLights, distantMap } from './distantLights';
 import { SIGNS } from './island/islandBuildings';
 import { withCausewayShapeNodes } from './bridges';
-import { createCrossing, handoffStores, waitingHandoff } from './crossingRuntime';
+import { createCrossing, gateOf, handoffStores, waitingHandoff, type Gate, type RoadAhead } from './crossingRuntime';
+import { moved, plain, restorePlain, type TravelCarry } from './travel/carry';
+import { withLinks } from './travel/links';
+import { stretchAir } from './travel/stretch';
+import { RoadSigns } from './travel/roadSigns';
+import { PlaceTitle } from './travel/placeTitle';
 import { recoverFromGpuLoss, showGpuLost } from './gpuRecovery';
 import { LOAD_SIZES, PHONE_DRAW_DISTANCE, PHONE_PICKUP_DISTANCE, PHONE_PROP_DISTANCE, PhoneWeatherBudget, loadSizesOf } from './tierSizes';
 import { CurbsideRampMesh } from './rampMesh';
@@ -390,7 +395,7 @@ import { ICONS } from './controls/icons';
 import { createCurbsideLoader } from './loader';
 import { BootTimer } from './bootTimings';
 import { mapKtx2 } from './pageAssets';
-import { trackFetchProgress, yieldToPaint } from '../../src/index';
+import { trackFetchProgress } from '../../src/index';
 import {
   agxGradeNode,
   AreaCardWidget,
@@ -450,6 +455,26 @@ export interface CurbsideHost {
    * stored), `switch` under the loading screen.
    */
   switchMap(to: string, how: 'crossing' | 'switch'): void;
+  /** The page's `?…` as this session is to read it (its own map, whatever the address bar says meanwhile). */
+  readonly search: string;
+  /** Between two smaller steps of a boot that shares its frames with play (`travel/nextPlace.ts`); left out otherwise. */
+  rest?(): Promise<void>;
+  /** Let the page draw. Behind another session: after its next frame, once there is time again (`FramePacer`). */
+  breathe(): Promise<void>;
+  /** Wait for something from outside (a download). */
+  wait<T>(p: PromiseLike<T>): Promise<T>;
+  /** Between the slices of a warm-up behind another session: how long the next may take, ms. */
+  readonly pace?: () => Promise<number>;
+  /** Now, or behind another session, when this one goes on screen. */
+  whenLive(fn: () => void): void;
+  /** The page's audio context, kept from session to session (null where there is none). */
+  audio(): AudioContext | null;
+  /** Is the player hearing it (they have touched the page since it opened)? */
+  heard(): boolean;
+  /** The radio: one for the page, playing on from place to place. */
+  readonly radio: CurbsideAudioController;
+  /** The next place, got ready behind this one while the player drives to it. */
+  readonly road: RoadAhead;
   /** This boot's step timings (a map switch's already holds the old map's teardown); else the session starts one. */
   readonly timer?: (map: string) => BootTimer;
 }
@@ -462,6 +487,14 @@ export interface CurbsideSession {
   readonly ready: Promise<void>;
   disposeDetail?: () => void;
   disposeStorm?: () => void;
+  /** This place's road from `from`, `d` m from its cut: where it is there and which way is in. Null without one. */
+  gate(from: string, d: number): Gate | null;
+  /** All that goes over to the next place with the player, (dx, dz) away. Saves the game. */
+  carry(to: string, dx: number, dz: number): TravelCarry;
+  /** Play goes on here, from another place's. Before the first frame. */
+  carryOn(c: TravelCarry): void;
+  /** This place's sounds fade (the radio plays on). */
+  hush(): void;
 }
 
 /**
@@ -477,7 +510,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const loader = createCurbsideLoader();
   const loadProgress = loader.progress;
   loadProgress.begin('map');
-  const mapParam0 = (new URLSearchParams(window.location.search).get('map') ?? 'city').toLowerCase();
+  const mapParam0 = (new URLSearchParams(host.search).get('map') ?? 'city').toLowerCase();
   const timer = host.timer?.(mapParam0) ?? new BootTimer(mapParam0, 'first', 0);
   if (!host.timer) timer.lap('page + modules');
   const untrackDownloads = trackFetchProgress(loadProgress, 'assets', (url) => /\.(glb|gltf|bin|png|jpe?g|webp|ktx2|hdr)(\?|$)/i.test(url));
@@ -519,7 +552,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
   const SPACING = 64;
   const curbsideAssetBase = curbsideAssetUrl('curbside/');
-  const urlParams = new URLSearchParams(window.location.search);
+  const urlParams = new URLSearchParams(host.search);
   const engineTools = urlParams.get('fresneldev') === '1' || urlParams.get('debug') === '1';
   document.body.toggleAttribute('data-engine-tools', engineTools);
   const stormMode = localStormMode(urlParams);
@@ -558,8 +591,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   if (custom) {
     cityData = custom as unknown as CityMapFile;
   } else {
-    const mapResp = await fetch(`${curbsideAssetBase}maps/${currentMapId}.json?v=${CURBSIDE_VERSION}`);
-    cityData = (await mapResp.json()) as CityMapFile;
+    cityData = withLinks(await host.wait(fetch(`${curbsideAssetBase}maps/${currentMapId}.json?v=${CURBSIDE_VERSION}`).then((r) => r.json() as Promise<CityMapFile>)));
   }
   const mapContent = (cityData as CityMapFile & { content?: MapContent }).content ?? {};
   const mapTitleLbl = document.getElementById('map-title-lbl');
@@ -567,7 +599,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   timer.lap('map json');
 
   loadProgress.begin('renderer');
-  await yieldToPaint();
+  await host.breathe();
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.15, 950);
   scene.add(camera);
@@ -584,7 +616,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   let onGpuLost: (why: string) => void = () => {};
   // WebGPU-native renderer + TSL post chain (three's WebGL 2 backend with `?backend=webgl`); `?tier=` picks the tier.
   // 6.18.0: the host's (`main.ts`): made for the first map, reset for each next one with its compiled pipelines kept.
-  const pipeline = await host.pipeline(scene, camera, {
+  const pipeline = await host.wait(host.pipeline(scene, camera, {
     // `?gputime`: GPU timestamp queries for profiling scripts (scripts/occlusion-probe.mjs); off in play.
     ...(urlParams.has('gputime') ? { renderer: { trackTimestamp: true } } : {}),
     bloomStrength: curbsideBloomForNight(0).strength,
@@ -594,7 +626,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       document.body.insertAdjacentHTML('beforeend', `<pre class="curbside-fatal" style="position:fixed;inset:auto 10px 10px 10px;z-index:99;color:#fca5a5;white-space:pre-wrap;font-size:11px">${m}</pre>`);
     },
     onLost: (m) => onGpuLost(m),
-  });
+  }));
   timer.lap('renderer');
   /**
    * Per-tier overrides kept across tier switches: soft-filtered sun shadows on phone too (hard 1024² shadows saw-tooth),
@@ -636,13 +668,13 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   } catch {
     touchTune.load(null);
   }
-  touchTune.setEnabled(new URLSearchParams(window.location.search).get('debug') === '1');
+  touchTune.setEnabled(new URLSearchParams(host.search).get('debug') === '1');
   const controls = new CurbsideInput(window, touchTune.values);
   controls.attachMouse(pipeline.renderer.domElement);
   const haptics = new Haptics({ device: () => controls.lastDevice, pad: () => controls.pad });
-  const audio = new CurbsideAudioBus();
+  const audio = new CurbsideAudioBus({ context: () => host.audio() });
   const citySounds = new CitySounds(audio);
-  const radioAudio = new CurbsideAudioController();
+  const radioAudio = host.radio;
   const bus = new EventBus<CityEvents>();
   // Custom test drives and independent installations must not overwrite campaign saves.
   const namespace = CURBSIDE_STANDALONE ? 'curbside:' + new URL('./', location.href).pathname + ':' : 'fresnel:curbside-city:';
@@ -730,7 +762,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
   timer.lap('save + settings');
   loadProgress.begin('world');
-  await yieldToPaint();
+  await host.breathe();
   timer.lap('(paint)');
   const sky = new GameSky(scene, pipeline, {
     hour: currentMapMeta.defaultHour,
@@ -745,6 +777,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
    * the sim step) and copied into `sky.hour`; the TIME button glides it (`slewTo`) instead of snapping.
    */
   timer.lap('world: sky');
+  if (host.rest) await host.rest();
   const clock = new TimeOfDay(currentMapMeta.defaultHour);
   const collision = new CollisionWorld(24);
   // v6.1.0: the original's stunt ramps and kickers (`ramps.ts`: its placement rules on its own road centrelines,
@@ -773,6 +806,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // Task 32 (map leftovers): 1:1 power lines (poles + catenary wire mesh), yard clutter (tier-filtered for phone budget),
   // and traffic-light lens glows at night (emitted into CarFx's shared GlowSprites batch with 0 extra draws).
   timer.lap('world: ramps, roads');
+  if (host.rest) await host.rest();
   const leftoverGraph = graphFromMap(cityData);
   const leftoverField = bakeMapField(cityData, leftoverGraph);
   const mapPower = planMapPowerLines(cityData, leftoverGraph, leftoverField);
@@ -792,8 +826,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
    * roofs, awnings, shop neon and rooftop neon, in place of the builder's own dressing on those lots.
    */
   timer.lap('world: field, power lines, clutter');
+  if (host.rest) await host.rest();
   const cityNeon = buildCityNeon(cityBuildData);
   timer.lap('world: neon');
+  if (host.rest) await host.rest();
   const lotWalls = new Map<number, number>();
   cityNeon?.buildings.forEach((b) => lotWalls.set(b.lot, parseInt(wallColour(b).slice(1), 16)));
   // v6.6.0: the street furniture a car knocks flying is solid to people only (cars go through: `streetDamage.ts`).
@@ -806,6 +842,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     // The original's island buildings (`island/islandBuildings.ts`) draw every map's unstyled lots.
     skipLotBuildings: currentMapId !== 'city',
   });
+  if (host.rest) await host.rest();
   // Set-back windows with rooms behind them (`src/world/facadeRooms.ts`); `?walls=0` keeps the tiled window texture.
   if (cityNeon && urlParams.get('walls') !== '0') {
     finishBuildings(city.group, cityNeon.buildings, pipeline.tier === 'phone' || pipeline.tier === 'low');
@@ -823,13 +860,14 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
    * run (high and up, wet roads) they carry the wet part of it, so the two never double up.
    */
   timer.lap('world: city builder');
+  if (host.rest) await host.rest();
   const neonReflect = new NeonReflectRenderer(512);
   neonReflect.mesh.name = 'curbside-neon-reflect';
   (neonReflect.mesh.material as THREE.Material).userData.keepSceneVelocity = true;
   scene.add(neonReflect.mesh);
   timer.lap('world: neon reflect');
   loadProgress.set('world', 0.35);
-  await yieldToPaint();
+  await host.breathe();
   timer.lap('(paint)');
   const visualParity = enhanceCurbsideVisualParity(scene, city, cityData, currentMapId, collision, cityNeon ? new Map(cityNeon.buildings.map((b, i) => [b.lot, { roof: cityNeon.looks[i].roof, colour: parseInt(roofColour(cityNeon.looks[i]).slice(1), 16) }])) : null, pipeline.tier, pipeline.isWebGPU ? 'webgpu' : 'webgl', !custom);
   /**
@@ -837,12 +875,14 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
    * too), Northridge's mountains; over it the original's sky dome (`island/sky.ts`) in place of the engine's.
    */
   city.group.getObjectByName('city-skyline-ring')?.removeFromParent();
+  if (host.rest) await host.rest();
   const nightCity = currentMapId === 'city' && urlParams.get('afterhours') === '1' && cityNeon
     ? new AfterHours(cityNeon.buildings.map(b => ({ ...b, height: getMapLotHeight(cityBuildData.lots[b.lot] as MapLotDef) })), city.props?.lampPositions ?? [], pipeline.tier) : null;
   if (nightCity) {
     scene.add(nightCity.group);
   }
   const islandSky = createCurbsideSky(scene, sky.atmosphere.skyMesh, { tuning, uniforms: curbsideGrade }, nightCity?.sky, currentMapId);
+  if (host.rest) await host.rest();
   // What lies past the fog at night: lamps, windows, traffic, the places the roads out lead to (`distantLights.ts`).
   // (After Hours' City has its own skyline.)
   const farLamps = lampHeads(city.props?.lampPositions ?? []);
@@ -856,7 +896,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   if (distantLights) scene.add(distantLights.group);
   // v6.5.0 (1:1 original `LampField` + `ubStreetLight`): every street lamp's head into the lamp table, read by the
   // shaders of the ground, walls, props, cars and people at night (no lights, no draws; on from dusk to dawn).
-  useLampField(buildLampField(farLamps, city.bounds.minX, city.bounds.minZ, city.bounds.maxX, city.bounds.maxZ));
+  const lampField = buildLampField(farLamps, city.bounds.minX, city.bounds.minZ, city.bounds.maxX, city.bounds.maxZ);
+  host.whenLive(() => useLampField(lampField));
+  if (host.rest) await host.rest();
   // Walls and road also take the light bars' red / blue wash and the blasts' orange flash (original `cityMesh.ts`).
   addWorldLightTo(city.group, { sirens: true, blasts: true });
   for (const o of scene.children) if (o.name === 'curbside-visual-parity' || o.name === 'curbside-city-look') addWorldLightTo(o, { sirens: true, blasts: true });
@@ -871,6 +913,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     }
   };
   lightWorldFromSky();
+  if (host.rest) await host.rest();
   // 6.17: the camera draws only the instances in its view of the city-wide batches (traffic, signal orbs, roofs, neon,
   // street props …); shadows and reflections still draw them whole (docs/OCCLUSION_STUDY.md: 0.2–0.47 ms overhead).
   // The pedestrians' far batches and the effects are left out: their shaders place them.
@@ -901,6 +944,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     if (urlParams.has('noviewcull')) cull.enabled = false;
     if (urlParams.has('nolod')) cull.lodEnabled = false;
   }
+  if (host.rest) await host.rest();
   /** The light bars nearest the view (`uSirens`) and the last blasts' flashes (`uBlasts`). */
   const sirenSlots = new SirenSlots();
   const blastFlashes = new BlastFlashes();
@@ -1000,7 +1044,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   if (settings.crtFilter) document.body.classList.add('crt-on');
   let tierApplying = false;
   const sound = new CurbsideSound(audio, radioAudio, settings, () => paused || tierApplying);
-  sound.sync();
+  host.whenLive(() => (host.heard() ? sound.activate() : sound.sync()));
   // Capture even when a thumb control consumes the event. Touch browsers may only grant playback on release.
   const activateSound = (event: Event) => { if (event.isTrusted) sound.activate(); };
   for (const type of ['pointerdown', 'pointerup', 'touchend', 'keydown', 'click']) {
@@ -1038,6 +1082,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   document.body.dataset.device = controls.lastDevice;
 
   // Shared Procedural PBR detail maps for Curbside landmarks, characters & crates (zero extra draw calls!)
+  if (host.rest) await host.rest();
   const urbanMetalMaps = createUrbanMetalPbrMaps(128);
   const fabricMaps = createFabricPbrMaps(128);
 
@@ -1067,12 +1112,16 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     mat.needsUpdate = true;
   }
 
+  if (host.rest) await host.rest();
   // ---- Stunt ramps and kickers (v6.1.0, 1:1 original `world/ramps.ts`): solid sides and backs in a world of their own
   // (the original's `rampGrid`: a car lined up on the front drives through onto the slope), the painted wedges until
   // props.glb's models are in, and the approach chevrons on the road.
   const rampWorld = new CollisionWorld(16);
   addRampSolids(rampWorld, curbsideRamps);
   const rampMesh = new CurbsideRampMesh(scene, curbsideRamps);
+
+  // ---- Signs on the roads to other places, and the places' names on the way in.
+  const roadSigns = new RoadSigns(scene, cityData, (w) => CURBSIDE_MAPS[w as CurbsideMapId]?.name ?? w, collision);
 
   /** Ground height for things drawn standing on it (peds, debris, the parked car): the ramps' slopes, else 0. */
   function citySurfaceHeight(x: number, z: number): number {
@@ -1217,12 +1266,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // what it runs on (tyres, a quad's knobblies, a snowmobile's skis) at the weather's wetness and snow cover.
   const curbsideGround = curbsideGroundFor(cityData as unknown as GroundMapSource, (id) => id in CURBSIDE_MAPS);
   const vehicleSurfaces = curbsideGround ? new VehicleSurfaces(curbsideGround.sampler) : null;
-  const bayWeather: BayWeatherState | null = bayLaunchWeather(window.location.search);
+  const bayWeather: BayWeatherState | null = bayLaunchWeather(host.search);
   let localStorm: CurbsideStorm | null = null;
-  const stormFront = createStormFrontFromSearch(window.location.search, bayWeather);
+  const stormFront = createStormFrontFromSearch(host.search, bayWeather);
   let activeBayWeather: BayWeatherState | null = bayWeather;
-  const roadmapWeather = !bayWeather && isRoadmapEnabled(window.location.search)
-    ? new RoadmapWeatherController(parseRoadmapWeatherOptions(window.location.search))
+  const roadmapWeather = !bayWeather && isRoadmapEnabled(host.search)
+    ? new RoadmapWeatherController(parseRoadmapWeatherOptions(host.search))
     : null;
   const driver = new SportDrive(driveMode(settings.driving), usesSportDrive(urlParams));
   const sportDrive = driver.sportKit ? driver : null;
@@ -1271,7 +1320,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   }
   timer.lap('world: look, edges, collision');
   loadProgress.set('world', 0.6);
-  await yieldToPaint();
+  await host.breathe();
   timer.lap('(paint)');
   const traffic = new TrafficSystem(scene, graph, LOAD_SIZES.full.moving, citySurfaceHeight, {
     profile: currentMapId === 'northridge' ? CURBSIDE_COUNTRY_TRAFFIC : currentMapId === 'sterling' ? CURBSIDE_PORT_TRAFFIC : CURBSIDE_CITY_TRAFFIC,
@@ -1324,6 +1373,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     },
   });
   if (isPhoneTier) traffic.setCastShadows(false);
+  if (host.rest) await host.rest();
   const crowd = new SidewalkCrowdSim(graph, LOAD_SIZES.full.crowd, {
     seed: cityData.seed || 1337,
     inset: 1.5,
@@ -1343,6 +1393,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   });
   traffic.wreckApproach = trafficYieldFactor;
   traffic.crossingBusyPredicate = (edgeId) => crowd.isEdgeCrossingBusy(edgeId);
+  if (host.rest) await host.rest();
   const characterBodies = new CharacterBodies(scene, curbsideAssetBase, {
     ...CURBSIDE_CHARACTER_BODIES,
     lod: curbsideCharacterLod(pipeline.tier),
@@ -1409,6 +1460,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   crowd.seedAround(crowdSeedOrigin.x, crowdSeedOrigin.z, refreshPedModelAppearance);
 
   // Phase 5 (v4.9.0): Stray Dogs & Leashed Dog Walkers, Coastal Seagulls & Northridge 8-Species Wildlife Herds!
+  if (host.rest) await host.rest();
   const dogPack = new DogPackSystem(scene, crowd.network, isPhoneTier ? 6 : 8, 2);
   dogPack.onDogBark = (d) => {
     const ref = onFoot ? player.position : car.position;
@@ -2070,7 +2122,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   }
   timer.lap('world: traffic, people, police');
   loadProgress.set('world', 0.85);
-  await yieldToPaint();
+  await host.breathe();
   timer.lap('(paint)');
   const particles = new ParticleSystem(scene, isPhoneTier ? 220 : 512, isPhoneTier ? 220 : 512);
   // The park water (fountains, sprinklers; `worldFx.ts`), only where the map has some (the City): a pool of its
@@ -2080,6 +2132,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     ? new ParticleSystem(scene, isPhoneTier ? 256 : 768, isPhoneTier ? 128 : 384)
     : null;
   const parkSpray = sprayParticles ? new ParkSpray(parkWaterPlan.fountains, parkWaterPlan.sprinklers, sprayParticles) : null;
+  if (host.rest) await host.rest();
   const decals = new DecalSystem(scene, isPhoneTier ? 160 : 360, { nightUniform: worldLight.night });
   const debris = new DebrisSystem(scene, { maxChunks: isPhoneTier ? 60 : 140, heightAt: citySurfaceHeight });
   const flashes = new DynamicFlashLights();
@@ -2101,7 +2154,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     if (!fxKtx2) {
       try {
         // Disposed with the map (`pageAssets.ts`): a map's transcoder workers used to stay behind after it.
-        fxKtx2 = mapKtx2(pipeline.renderer, curbsideAssetUrl('render-lab/basis/'));
+        fxKtx2 = mapKtx2(pipeline, curbsideAssetUrl('render-lab/basis/'));
       } catch (err) {
         console.warn('[Curbside] KTX2 unavailable, the effects use the WebP atlases:', err);
         fxKtx2 = null;
@@ -2146,6 +2199,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
    * v6.6.0 Curbside Phase 5 (1:1 original `Knockables` / `KnockFx`, `Poles` / `PoleFx`, `Breaches` / `Destruction`):
    * furniture knocked flying, lamp posts snapped (their light out), blasts breaching walls.
    */
+  if (host.rest) await host.rest();
   const streetDamage = new CurbsideStreetDamage({
     fracture,
     scene,
@@ -2219,9 +2273,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   let lastDriveThrottle = 0;
   let lastDriveSteer = 0;
   let carFxView = { minX: -60, maxX: 60, minZ: -60, maxZ: 60 };
-  const profiler = new EngineProfiler({ pipeline, sky, open: new URLSearchParams(window.location.search).get('profiler') === '1' });
+  const profiler = new EngineProfiler({ pipeline, sky, open: new URLSearchParams(host.search).get('profiler') === '1' });
   // More near-field flakes and streaks on the storm route. Both remain instanced
   // and follow the same per-tier particle fraction as the normal launch.
+  if (host.rest) await host.rest();
   const weather = new WeatherSystem(scene, stormMode ? 1680 : 560, stormMode ? 1320 : 280);
   // Phase 6: the original's timed weather cycle drives the rain and snow (`curbsidePhase6.ts`); the button holds a mode.
   const curbsideWeather = new CurbsideWeather(currentMapId);
@@ -2246,6 +2301,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // ---- 40 Exact Hidden Packages from city.json (1 InstancedMesh draw call!)
   const packageDefs = cityData.content?.packages ?? [];
   const foundPkgSet = new Set<number>(save.data.foundPackages ?? []);
+  if (host.rest) await host.rest();
   const pkgMesh = new THREE.InstancedMesh(
     new THREE.DodecahedronGeometry(0.68, 0),
     new THREE.MeshStandardMaterial({ color: 0xffd166, emissive: 0xffb703, emissiveIntensity: 3.8, roughness: 0.2, metalness: 0.6 }),
@@ -2477,6 +2533,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const playerRammed = (c: CarContact) => c.closingA > 6 && c.closingA > c.closingB + 1;
 
   // ---- 5★ Police Searchlight Helicopter (`HELI_FROM = 5`, spinning `heli_rotor_main` & `heli_rotor_tail`, spotlight & gunner ring!)
+  if (host.rest) await host.rest();
   const heliGroup = new THREE.Group();
   heliGroup.rotation.order = 'YXZ';
   const heliFallback = new THREE.Group();
@@ -2704,6 +2761,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
   // ---- Load High-Detail Curbside Blender GLBs (`vehicles.glb`, `heli.glb`, `player*.glb`, `ped_*.glb`, `cop.glb`)
   // curbsideAssetBase hoisted above for async map loading!
+  if (host.rest) await host.rest();
   const charAssets = new AssetLibrary();
   let vehLib: VehicleGlbLibrary | null = null;
   const PLAYER_ARCHETYPES: { id: string; label: string; color: number }[] = [
@@ -3955,7 +4013,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     appName: 'Curbside City',
     version: CURBSIDE_VERSION,
     pipeline,
-    open: new URLSearchParams(window.location.search).get('debug') === '1',
+    open: new URLSearchParams(host.search).get('debug') === '1',
     getState: () => ({
       mode: onFoot ? 'onFoot' : 'driving',
       view: firstPerson ? '1P' : settings.cameraStyle === 'overhead' ? 'TopDown' : 'Chase',
@@ -4227,7 +4285,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   }
 
   const cityPilot = new AutopilotDriver({ rayRange: 18, cruiseThrottle: 0.90, allowBoost: true });
-  let autoDemo = new URLSearchParams(window.location.search).get('demo') === 'auto';
+  let autoDemo = new URLSearchParams(host.search).get('demo') === 'auto';
   let autoClock = 0;
   function setAutoDemo(on: boolean): void {
     autoDemo = on;
@@ -5190,6 +5248,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       }
     },
     onSwitchMap: (targetId) => {
+      parityModal.close();
       flushStorySave();
       // 6.18.0: in this page (the next map's built while this one's let go), no reload.
       host.switchMap(targetId, 'switch');
@@ -5837,6 +5896,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       pipeline.setQuality(t, tierLook(t));
       return;
     }
+    // The next place was being got ready for the old tier.
+    host.road.forget();
     const gen = ++tierApplyGen;
     tierApplying = true;
     sound.sync();
@@ -8795,6 +8856,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           fog.color.b *= 1.16 - .27 * amber;
           fog.near *= .87 - .32 * sky.mist;
         }
+        // Out between two places the air is neither's.
+        const air = crossing.air;
+        if (air) {
+          fog.color.lerp(stretchColour.setRGB(air.colour[0] / 255, air.colour[1] / 255, air.colour[2] / 255, THREE.SRGBColorSpace), air.level);
+          if (!isOverheadNow) stretchAir(fog, air.level);
+        }
         islandSky.update(camera, fog, ks.lightDir, pipeline.tier, stormSky);
         nightCity?.update(camera, pipeline.tier, isOverheadNow);
         distantLights?.update(paused || ended ? 0 : dt, camera, fog, sky.night, !isOverheadNow, pipeline.renderer.domElement.height);
@@ -9443,6 +9510,142 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
    * sea mist thickens, LEAVING <here> / <there>, and the page reloads into the other map, arriving on its own bridge.
    */
   const crossingStores = handoffStores();
+  const stretchColour = new THREE.Color();
+  const placeTitle = new PlaceTitle(document.body);
+  /** Police cars where the sim has them, seen. */
+  function showPursuit(): void {
+    for (let u = 0; u < policeUnits.length; u++) {
+      const sl = policeForce.slots[u];
+      if (!sl.inDuty) continue;
+      policeUnits[u].active = true;
+      policeUnits[u].group.visible = true;
+      policeUnits[u].group.position.set(sl.phys.x, sl.phys.y, sl.phys.z);
+      policeUnits[u].group.rotation.y = sl.phys.heading;
+      syncPoliceUnitVisualModel(policeUnits[u], sl.archetype, sl.paintHex);
+    }
+  }
+  /** The car and the walker where the sim has them, with no easing from where they were. */
+  function settlePlayer(): void {
+    if (!onFoot) {
+      car.position.set(playerPhys.x, playerPhys.y, playerPhys.z);
+      car.yaw = playerPhys.heading;
+      car.speed = forwardSpeed(playerPhys);
+      player.position.set(playerPhys.x, 0, playerPhys.z);
+    }
+    car.resetInterpolation();
+    player.resetInterpolation();
+  }
+  /** Play goes on (dx, dz) further along a road that repeats itself: the player, the cars round them, the camera. */
+  function movePlay(dx: number, dz: number): void {
+    const p = onFoot ? player.position : playerPhys;
+    const { x, z } = p;
+    for (const a of moved(traffic.agents.filter((t) => !t.away && !t.parked && !t.wrecked).map((agent) => ({ agent, x: agent.x, z: agent.z })), x, z, dx, dz)) {
+      traffic.bring(a.agent.archetype, a.agent.paintHex, a.x, a.z, a.agent.yaw, a.agent.speed, a.agent);
+    }
+    for (const sl of policeForce.slots) {
+      if (!sl.inDuty) continue;
+      sl.phys.x += dx;
+      sl.phys.z += dz;
+    }
+    playerPhys.x += dx;
+    playerPhys.z += dz;
+    if (onFoot) {
+      player.position.x += dx;
+      player.position.z += dz;
+      car.position.x += dx;
+      car.position.z += dz;
+    }
+    settlePlayer();
+    showPursuit();
+    curbsideCam.carryOn(curbsideCam.carry(), dx, dz);
+    camRig.carryOn(camRig, dx, dz);
+    stunts.cancel();
+  }
+  function carryTo(to: string, dx: number, dz: number): TravelCarry {
+    flushStorySave();
+    const p = onFoot ? player.position : playerPhys;
+    const cars = traffic.agents.filter((a) => !a.away && !a.parked && !a.wrecked && !a.emergency && !a.isPolice)
+      .map((a) => ({ archetype: a.archetype, paint: a.paintHex, x: a.x, z: a.z, yaw: a.yaw, speed: a.speed }));
+    return {
+      dx, dz,
+      handoff: { ...crossing.snapshot()!, to },
+      x: p.x + dx,
+      z: p.z + dz,
+      heading: onFoot ? player.yaw : playerPhys.heading,
+      motion: onFoot ? null : plain(playerPhys, ['x', 'z', 'maxSpeed']),
+      damage: onFoot ? null : plain(ownCar),
+      wear: ownWear,
+      film: surfaceFilm ? plain(surfaceFilm.state) : null,
+      wanted: { numbers: plain(wantedDirector), state: wantedDirector.state },
+      weather: curbsideWeather.save(),
+      overhead: curbsideCam.carry(),
+      chase: camRig,
+      view: firstPerson ? 'firstPerson' : settings.cameraStyle === 'overhead' ? 'overhead' : 'chase',
+      arms: weapons.carry(),
+      settings: { ...settings },
+      traffic: moved(cars, p.x, p.z, dx, dz),
+      police: moved(policeForce.pursuing(), p.x, p.z, dx, dz),
+    };
+  }
+  /** The wallet, the unlocks and the settings as the last place left them (each session reads the save as it is made). */
+  function readSaveAgain(): void {
+    const now = loadCurbsideSave(profile, currentMapId);
+    Object.assign(storySave, now);
+    cash = storySave.cash;
+    ownedUpgrades.clear();
+    for (const u of storySave.unlocks) ownedUpgrades.add(u);
+    const perks = { ...save.data.perks };
+    for (const p of STORY_PERKS) perks[p.id] = rankOf(storySave.cred, p.id);
+    save.save({ cash, totalCred: storySave.cred.total, ownedUpgrades: [...ownedUpgrades], perks });
+  }
+  function carryOn(c: TravelCarry): void {
+    const h = c.handoff;
+    readSaveAgain();
+    applyCurbsideSettingsPatch(c.settings);
+    if (h.car) {
+      if (onFoot) toggleOnFoot();
+      applyArchetypeVehicle(h.car.archetype as VehicleArchetype, h.car.paint);
+      ownCar.maxHealth = h.car.maxHealth;
+      resetCarMotion(playerPhys);
+      if (c.motion) restorePlain(playerPhys, c.motion);
+      if (c.damage) restorePlain(ownCar, c.damage);
+      ownWear = c.wear;
+      if (c.film && surfaceFilm) restorePlain(surfaceFilm.state, c.film);
+      playerPhys.x = c.x;
+      playerPhys.z = c.z;
+      playerPhys.heading = c.heading;
+    } else {
+      if (!onFoot) toggleOnFoot();
+      player.position.set(c.x, 0, c.z);
+      player.yaw = c.heading;
+      player.speed = h.footSpeed;
+      // The car stays behind, on the far side: this place's own waits where it always does.
+    }
+    settlePlayer();
+    playerHealth.health = Math.min(playerHealth.maxHealth, h.health);
+    playerHealth.armour = h.armour;
+    nitro.charge = h.nitro;
+    clock.set(h.hour);
+    sky.hour = clock.hour;
+    if (!stormMode) curbsideWeather.restore(c.weather);
+    weapons.carryOn(c.arms);
+    restorePlain(wantedDirector, c.wanted.numbers);
+    wantedDirector.state = c.wanted.state as typeof wantedDirector.state;
+    wantedDirector.updateSearchCircle(c.x, c.z);
+    heat = wantedDirector.heat;
+    policeForce.bringPursuit(c.police, { x: c.x, z: c.z, heading: c.heading });
+    showPursuit();
+    for (const a of c.traffic) traffic.bring(a.archetype, a.paint, a.x, a.z, a.yaw, a.speed);
+    setCameraMode(c.view);
+    curbsideCam.setDrivingMode(!onFoot);
+    curbsideCam.carryOn(c.overhead, c.dx, c.dz);
+    camRig.carryOn(c.chase, c.dx, c.dz);
+    controls.setDriving(!onFoot);
+    syncControlsUi();
+    syncScoreHud();
+    crossing.goOn(h.from);
+    placeTitle.show(custom?.name ?? currentMapMeta.name, sky.hour);
+  }
   const crossing = createCrossing(cityData, currentMapId, {
     name: (w) => CURBSIDE_MAPS[w as CurbsideMapId]?.name ?? w.toUpperCase(),
     player: (out) => {
@@ -9522,6 +9725,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         syncScoreHud();
       }
     },
+    move: movePlay,
+    chase: () => firstPerson || settings.cameraStyle !== 'overhead',
+    road: host.road,
     leave: (to) => {
       // The next map reads `curbside.player` / `curbside.save*`: the wallet, unlocks and packages must be there first
       // (no reload since 6.18.0, so `pagehide` doesn't write them).
@@ -9574,8 +9780,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         if (firstPrewarm) {
           timer.lap('world: systems, HUD, wiring');
           loadProgress.begin('assets');
-          await curbsideAssetsReady;
-          const pack = await tilePack;
+          await host.wait(curbsideAssetsReady);
+          const pack = await host.wait(tilePack);
           // A clear coat and glass that mirror the street, on every tier (`src/assets/carFinish.ts`).
           if (useCoachwork) finishCars(scene, worldLight);
           if (pack) finishes = applyStreetMaterials(scene, pack.tiles, { tier: pipeline.tier });
@@ -9592,15 +9798,16 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         applySeeThrough(currentMapId, [city.group, ...(cityNeon ? [cityNeon.group] : []), ...scene.children.filter((c) => c.name === 'curbside-visual-parity' || c.name === 'curbside-city-look')]);
         lightWorldFromSky();
         // 6.9.0: the effects layer's flipbook atlases, so the prewarm draws (and uploads) them.
-        await loadFxAtlases();
+        await host.wait(loadFxAtlases());
         if (firstPrewarm) timer.lap('fx atlases, see-through, lights');
         loadProgress.begin('shaders');
-        await yieldToPaint();
+        await host.breathe();
         // v6.6.0: the rubble casts sun shadows while a desktop-style pile lies (`Destruction`): its shadow pass too.
         const rubble = streetDamage.destruction.batch;
         const rubbleShadows = rubble.shadows;
         rubble.shadows = true;
-        const r = await pipeline.prewarm({
+        const r = await host.wait(pipeline.prewarm({
+          pace: host.pace,
           includeHidden: true,
           runtimeEffects: ['ssr', 'motionBlur'],
           batches: 8,
@@ -9610,7 +9817,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             else if (total > 0) loadProgress.set('compile', done / total, `${done} / ${total}`);
             if (phase === 'compile' && done >= total) loadProgress.begin('warm');
           },
-        });
+        }));
         rubble.shadows = rubbleShadows;
         console.info(`[Curbside] prewarm (${pipeline.tier}): ${r.pipelines} pipelines in ${r.ms.toFixed(0)} ms (main thread ${r.buildMs.toFixed(0)} ms building, ${r.compileWaitMs.toFixed(0)} ms parallel compile wait)`);
         if (firstPrewarm) {
@@ -9640,7 +9847,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           }
         }
         if (nightRun?.phase==='brief'&&!broadcast?.open)broadcast?.show();
-        loop.start();
+        host.whenLive(() => loop.start());
       }
     });
     return curbsidePrewarmed;
@@ -9657,5 +9864,5 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   });
   void curbsideBench.runFromUrl();
 
-  return { loop, scene, ready: prewarmCurbside(), disposeDetail: () => { observeSandbox.dispose(); flourishes.dispose(); debugDiag.dispose(); director?.dispose(); resetSportCar(); fracture?.dispose(); fronts?.dispose(); void tilePack.then(pack => pack?.dispose()); void parkPack.then(pack => pack?.dispose()); worldLight.lampColor.value.copy(initialLampColor); }, disposeStorm: () => localStorm?.dispose() };
+  return { loop, scene, ready: prewarmCurbside(), gate: (from, d) => gateOf(crossing.roads, from, d), carry: carryTo, carryOn, hush: () => audio.fadeOut(0.35), disposeDetail: () => { roadSigns.dispose(); observeSandbox.dispose(); flourishes.dispose(); debugDiag.dispose(); director?.dispose(); resetSportCar(); fracture?.dispose(); fronts?.dispose(); void tilePack.then(pack => pack?.dispose()); void parkPack.then(pack => pack?.dispose()); worldLight.lampColor.value.copy(initialLampColor); }, disposeStorm: () => localStorm?.dispose() };
 }

@@ -1,0 +1,58 @@
+/* --- A place's name on coming into it, as in a film (travel/placeTitle.ts): over the 3D view, under the HUD --- */
+#place-title {
+  position: fixed;
+  left: max(6vw, calc(env(safe-area-inset-left) + 18px));
+  bottom: max(15vh, calc(env(safe-area-inset-bottom) + 84px));
+  z-index: 6;
+  color: #fff;
+  pointer-events: none;
+  text-shadow: 0 1px 14px rgb(8 14 22 / 0.55), 0 0 2px rgb(8 14 22 / 0.5);
+  opacity: 0;
+}
+
+#place-title[hidden] {
+  display: none;
+}
+
+#place-title b {
+  display: block;
+  font-size: clamp(17px, 3.6vmin, 30px);
+  font-weight: 600;
+  letter-spacing: 0.34em;
+  text-transform: uppercase;
+}
+
+#place-title small {
+  display: block;
+  margin-top: 0.5em;
+  font-size: clamp(11px, 2vmin, 15px);
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  opacity: 0.86;
+}
+
+#place-title.on {
+  animation: place-title 6.4s cubic-bezier(0.25, 0.6, 0.3, 1) both;
+}
+
+@keyframes place-title {
+  0% { opacity: 0; transform: translate3d(-10px, 0, 0); }
+  16% { opacity: 1; transform: none; }
+  76% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translate3d(6px, 0, 0); }
+}
+
+/* Thumbs hold the lower corners: the title goes above them. */
+@media (pointer: coarse) {
+  #place-title {
+    bottom: auto;
+    top: max(20vh, calc(env(safe-area-inset-top) + 92px));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  @keyframes place-title {
+    0%, 100% { opacity: 0; }
+    16%, 76% { opacity: 1; }
+  }
+}

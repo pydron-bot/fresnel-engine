@@ -33,6 +33,7 @@ The file holds the browser, GPU, screen size, page address, quality tier, timing
 | Curbside on `phone` draws at most 165 calls and 310k triangles, and compiles nothing in play | Checked: `scripts/bench.mjs`, seven scenes on both renderers | |
 | Curbside comes back after losing the renderer | Checked: [unit tests](../../tests/curbsideGpuRecovery.test.ts) of the decision | TETHER and the other pages only show the error. RC50. |
 | An offline edition starts a downloaded release on its next launch, unless another window is still open | Checked: `npm run test:offline:update` | Two tiny releases around the real worker, in Chromium. Not on an iPhone. |
+| Curbside's places join by road without a loading screen | By hand: `npm run test:curbside:travel`, both renderers with `-- --backend=webgl`. Checked: [the roads and the hand-over's rules](../../tests/curbsideTravel.test.ts) | Never run on a phone. Where memory is short the old crossing remains: fog, then a load. |
 | Curbside and TETHER play offline and update | By hand: `npm run test:curbside:offline`, `npm run test:tether:offline`, `npm run test:curbside:upgrade` | Planned for CI |
 | Sound starts on touch, and stops for pause and mute | By hand: `npm run test:curbside:sound` | Never heard on a phone by a check |
 
