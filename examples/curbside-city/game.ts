@@ -1288,7 +1288,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   let sportWheels: ReturnType<typeof attachSportWheels> = null;
   let surfaceFilm: ReturnType<typeof weatherPlayerCar> = null;
   /** The last car's film, until the next change of car: let go before the new one is drawn, the pipeline both use goes. */
-  let spentFilm: typeof surfaceFilm = null;
+  let spentFilm: ReturnType<typeof weatherPlayerCar> = null;
   function resetSportCar() {
     if (surfaceFilm) {
       spentFilm?.dispose();
