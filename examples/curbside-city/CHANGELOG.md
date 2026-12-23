@@ -2,7 +2,7 @@
 
 ## [0.99.26] - 2026-12-23 — Room for more
 
-A busy street is much less work to draw on phones. Nothing behind you is drawn any more: people, dogs, props and flying glass are skipped until they come into view. Kerbs, street furniture, shop signs and each weapon are now a single piece instead of many, and the streets look as they did.
+A busy street is much less work to draw on phones. People, dogs, props and flying glass are skipped until they come into view. Kerbs, street furniture, shop signs and each weapon are now a single piece instead of many, and the streets look as they did.
 
 Dogs and wildlife have their coats back: they had all turned white.
 
