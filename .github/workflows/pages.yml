@@ -100,8 +100,11 @@ jobs:
             run: |
               npm run test:studio-worlds
               npm run test:studio-models
-          - name: world files
-            run: npm run test:studio-portability
+          - name: world files and touch
+            run: |
+              npm run test:studio-portability
+              npm run test:studio-signals
+              npm run test:studio-authoring
     name: studio (${{ matrix.name }})
     env:
       CHECK_RESULTS: test-results
@@ -200,11 +203,11 @@ jobs:
       fail-fast: false
       matrix:
         backend: [webgpu, webgl]
-        shard_idx: [1, 2]
+        shard_idx: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/browser
-      - run: npm run test:smoke -- --backend=${{ matrix.backend }} --shard=${{ matrix.shard_idx }}/2 --seconds=6 --viewport=640x360 --shots=smoke-shots
+      - run: npm run test:smoke -- --backend=${{ matrix.backend }} --shard=${{ matrix.shard_idx }}/3 --seconds=6 --viewport=640x360 --shots=smoke-shots
       - if: failure()
         name: What this machine's browser draws with
         run: node scripts/gpu-info.mjs

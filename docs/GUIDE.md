@@ -1652,7 +1652,8 @@ Run these steps in order before you ship or merge. CI runs all of them.
    - `ROADMAP_SHOTS=DIR` saves the pictures a check takes on the way, at full resolution. Without it the checks draw
      at half the resolution, which is much quicker.
 
-   In your own check, `launchGpuBrowser()` from `scripts/headless-gpu.mjs` gives you all three.
+   In your own check, use `launchGpuBrowser()` from `scripts/headless-gpu.mjs`, and `checkScale` as the
+   page's `deviceScaleFactor`.
 
 To put a new game under the smoke test:
 
