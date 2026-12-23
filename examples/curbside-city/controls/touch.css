@@ -244,6 +244,24 @@ body[data-scene='play'][data-device='touch'] .touch-layer {
   border-color: #fff;
 }
 
+/* Third-person & first-person camera-look mode: hide twin-stick crosshair ring so the right half
+   is a clean dedicated camera orbit surface (while holding/dragging FIRE aims weapons). */
+.touch-layer[data-look='camera'] .aim-base {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.touch-layer[data-look='camera'] .btn-fire:active,
+.touch-layer[data-look='camera'] .btn-fire.held {
+  transform: scale(1.08);
+  box-shadow: 0 0 22px rgb(255 110 60 / 0.72);
+}
+
+.stick-base.sprinting {
+  box-shadow: 0 0 18px rgb(56 232 255 / 0.55);
+  border-color: rgb(110 240 255 / 0.85);
+}
+
 /* --- Buttons: a dark backdrop with a coloured rim, so they read over light
    pavement and dark asphalt alike; pressed = filled with the colour. --- */
 .tbtn,
