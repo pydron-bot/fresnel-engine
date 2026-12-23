@@ -929,7 +929,7 @@ body[data-device='touch'] :is(#toast, #scanner-bar, .act-goal) { font-size: var(
   body:is([data-device='touch'], [data-pad='on']) #topbar { flex-direction: row; }
   body[data-device='touch'][data-hand='left'] :is(#radar-wrap, #topbar, .ui-area-card) { justify-self: end; }
   body[data-device='touch'][data-hand='left'] #topbar { direction: ltr; }
-  body[data-device='touch'] :is(#activity, #toast, #scanner-bar) { max-width: calc(100vw - 9.5rem); }
+  body[data-device='touch'] :is(#activity, #toast, #scanner-bar) { max-width: calc(100vw - 164px); }
 }
 
 @media (max-aspect-ratio: 1/1) and (max-width: 27rem) {
@@ -959,8 +959,8 @@ body[data-device='touch'] :is(#toast, #scanner-bar, .act-goal) { font-size: var(
   body[data-device='touch'] .cash { flex-wrap: wrap; justify-content: flex-end; }
 }
 
-/* On the very smallest, the police radio leaves the room to the job. */
-@media (max-width: 22rem), (max-width: 37rem) and (max-height: 22rem) {
+/* On the smallest and shortest, the police radio leaves the room to the job. */
+@media (max-width: 22rem), (max-width: 37rem) and (max-height: 22rem), (max-aspect-ratio: 1/1) and (max-height: 38rem) {
   body[data-device='touch'][data-activity='1'] #scanner-bar { display: none !important; }
 }
 
