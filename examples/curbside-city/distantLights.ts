@@ -46,6 +46,8 @@ export interface DistantInput {
   /** How tall a lot's building is drawn, m. */
   heightOf?: (lot: number) => number;
   signColour?: (name: string) => string | undefined;
+  /** Fewer lit windows in tall buildings, for a phone. */
+  few?: boolean;
 }
 
 const LAMP_Y = 5.6;
@@ -86,7 +88,7 @@ export function planDistantLights(input: DistantInput): DistantPlan {
       const v = side < 2 ? along * l.d * 0.8 : (side === 2 ? 1 : -1) * (l.d / 2 + 0.4);
       return [l.x + c * u + s * v, y, l.z - s * u + c * v];
     };
-    const windows = h > 12 ? Math.min(6, 1 + Math.floor(h / 11)) : rand() < 0.7 ? 1 : 0;
+    const windows = h > 12 ? Math.min(input.few ? 2 : 6, 1 + Math.floor(h / 11)) : rand() < 0.7 ? 1 : 0;
     for (let k = 0; k < windows; k++) {
       const [x, y, z] = wall(h > 12 ? 3 + rand() * (h - 5) : Math.min(h - 0.6, 1.7));
       add(x, y, z, 0.45, WARM[Math.floor(rand() * WARM.length)], 0.7 + rand() * 0.7);
@@ -242,7 +244,7 @@ export class DistantLights {
 
   constructor(input: DistantInput, graph: RoadGraph, handheld: boolean) {
     this.group.name = 'curbside-distant-lights';
-    this.plan = planDistantLights(input);
+    this.plan = planDistantLights({ ...input, few: handheld });
     this.traffic = new DistantTraffic(graph, handheld ? 48 : 90, input.map.seed ?? 1);
     // The cars first: only their part is uploaded each frame.
     const cars = this.traffic.cars.length;
@@ -255,11 +257,11 @@ export class DistantLights {
     });
     this.place = new THREE.InstancedBufferAttribute(place, 4).setUsage(THREE.DynamicDrawUsage);
     this.look = new THREE.InstancedBufferAttribute(look, 4).setUsage(THREE.DynamicDrawUsage);
-    const quad = new THREE.PlaneGeometry(2, 2);
+    // One triangle round each glow, half what a quad costs.
     const geo = new THREE.InstancedBufferGeometry();
-    geo.index = quad.index;
-    geo.setAttribute('position', quad.attributes.position);
-    geo.setAttribute('uv', quad.attributes.uv);
+    const w = Math.sqrt(3);
+    geo.setAttribute('position', new THREE.Float32BufferAttribute([-w, -1, 0, w, -1, 0, 0, 2, 0], 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute([(1 - w) / 2, 0, (1 + w) / 2, 0, 0.5, 1.5], 2));
     geo.setAttribute('aPlace', this.place);
     geo.setAttribute('aLook', this.look);
     geo.instanceCount = n;
@@ -312,7 +314,7 @@ export class DistantLights {
       const beat = mix(mix(shimmer, blink, step(0.5, look.w)), sweep, step(1.5, look.w));
       const shown = smoothstep(u.from, u.to, dist).mul(exp(dist.div(-2600))).mul(u.night).mul(u.clear).mul(beat).toVar();
       vLight.assign(look.xyz.mul(shown));
-      // Nothing to show: no quad.
+      // Nothing to show: no triangle.
       return at.add(right.mul(positionGeometry.x).add(up.mul(positionGeometry.y)).mul(radius).mul(step(0.004, shown)));
     })();
     const d = length(uv().mul(2).sub(1));
