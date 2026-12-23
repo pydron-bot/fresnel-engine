@@ -94,7 +94,7 @@ export class Rig {
       this.toLook.set(h.renderPosition.x + Math.sin(yaw) * ahead, h.renderPosition.y * 0.7 + 1.9 - this.lookPitch * 6 + tall * 0.5, h.renderPosition.z + Math.cos(yaw) * ahead);
       fov += pace * 8;
     } else {
-      this.scenic();
+      this.scenic(tall);
       if (this.shot !== 'title') this.to.y = Math.max(this.to.y, world.sea.heightAt(this.to.x, this.to.z) + 1.1);
     }
     if (this.blend < 1) {
@@ -129,14 +129,15 @@ export class Rig {
     cam.updateMatrixWorld();
   }
 
-  private scenic(): void {
+  private scenic(tall: number): void {
     const t = this.clock;
     switch (this.shot) {
       case 'title': {
         // Low over the water, the boat close by and the village behind her.
         const a = -0.16 + Math.sin(t * 0.045) * 0.13;
         this.to.set(20 + Math.sin(a) * 19, 2.9 + Math.sin(t * 0.1) * 0.25, 178 + Math.cos(a) * 19);
-        this.toLook.set(8, 6.4, 140);
+        // Upright, the title covers the lower half: the boat sits in the middle of the upper one.
+        this.toLook.set(8 + tall * 14, 6.4 - tall * 8.4, 140);
         break;
       }
       case 'ashore':

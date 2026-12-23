@@ -129,6 +129,20 @@ export class World {
   private buildVillage(kit: Kit, paint: THREE.Material, glass: THREE.Material): void {
     const spots: { name: string; matrix: THREE.Matrix4 }[] = [];
     for (const c of L.COTTAGES) spots.push({ name: c.kind, matrix: placeMatrix(c.x, L.heightAt(c.x, c.z) + 0.1, c.z, c.yaw) });
+    // Front gardens: a fence each side of the gate, laid to the slope.
+    for (const c of L.COTTAGES) {
+      const s = Math.sin(c.yaw), k = Math.cos(c.yaw);
+      const at = (along: number, out: number): THREE.Vector3 => {
+        const x = c.x + k * along + s * out, z = c.z - s * along + k * out;
+        return new THREE.Vector3(x, L.heightAt(x, z), z);
+      };
+      for (const [a, b, out] of [[-4.9, -1.3, 7.6], [1.3, 4.9, 7.6]]) {
+        const from = at(a, out), to = at(b, out), run = to.clone().sub(from);
+        if (Math.abs(run.y) > 1) continue;
+        const x = run.clone().normalize(), z = new THREE.Vector3(s, 0, k);
+        spots.push({ name: 'fence', matrix: new THREE.Matrix4().makeBasis(x, new THREE.Vector3(0, 1, 0), z).setPosition(from.add(to).multiplyScalar(0.5)) });
+      }
+    }
     spots.push({ name: 'station', matrix: placeMatrix(L.STATION.x, L.STATION.y ?? 0, L.STATION.z, L.STATION.yaw) });
     for (let z = L.JETTY.z0 + 9; z < L.JETTY.z1; z += 6) spots.push({ name: 'jetty', matrix: placeMatrix(L.JETTY.x, L.JETTY.deck, z) });
     spots.push({ name: 'gangway', matrix: placeMatrix(L.GANGWAY.x, L.QUAY.y, (L.GANGWAY.z0 + L.GANGWAY.z1) / 2) });
@@ -332,8 +346,9 @@ export class World {
     s.lightning.auto = false;
     s.lightning.rate = n.lightning;
     s.update(camera.position, dt);
-    // The eye opens up as the evening goes.
-    grade.setExposure(0.43 + dusk * 0.5);
+    // The eye opens up as the sky darkens.
+    const sky = s.skyHorizon;
+    grade.setExposure(1 / (1 + 1.1 * (sky.r * 0.2126 + sky.g * 0.7152 + sky.b * 0.0722)));
     this.village.value = dusk;
     this.buoyLevel.value = 0.25 + 0.75 * dusk;
 
@@ -412,7 +427,7 @@ export class World {
       this.lampOrder.length = 0;
       for (const l of this.lampSpots) if (l.level() > 0.02) this.lampOrder.push(l);
       this.lampOrder.sort((a, b) => a.position.distanceToSquared(eye) - b.position.distanceToSquared(eye));
-      for (const l of this.lampOrder.slice(0, this.tier.sea.lamps)) this.lamps.push({ position: l.position, color: l.color, intensity: l.level() * dusk * 2.4 });
+      for (const l of this.lampOrder.slice(0, this.tier.sea.lamps)) this.lamps.push({ position: l.position, color: l.color, intensity: Math.min(1.7, l.level()) * dusk * 2.2 });
     }
     this.sea.setLamps(this.lamps);
   }

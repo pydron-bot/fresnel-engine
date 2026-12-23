@@ -88,9 +88,9 @@ export class CloudSheet {
       const deck: N = smoothstep(0.6, 1, this.uCoverage);
       const ambient: N = mix(this.uHorizon, this.uZenith, 0.42);
       const thick: N = smoothstep(edge, edge.add(0.5), body);
-      const shade: N = ambient.mul(mix(float(0.92), float(0.5), thick.mul(deck.mul(0.7).add(0.3))));
-      const sun: N = this.uSunColor.mul(mix(float(0.34), float(0.03), deck)).mul(lit.mul(float(1).sub(thick.mul(0.6))));
-      const rim: N = this.uSunColor.mul(pow(facing, 9)).mul(float(1).sub(thick)).mul(float(1).sub(deck.mul(0.8))).mul(0.5);
+      const shade: N = ambient.mul(mix(float(0.66), float(0.4), thick.mul(deck.mul(0.7).add(0.3))));
+      const sun: N = this.uSunColor.mul(mix(float(0.24), float(0.02), deck)).mul(lit.mul(float(1).sub(thick.mul(0.6))));
+      const rim: N = this.uSunColor.mul(pow(facing, 9)).mul(float(1).sub(thick)).mul(float(1).sub(deck.mul(0.8))).mul(0.32);
       const flash: N = vec3(0.7, 0.8, 1).mul(this.uFlash).mul(lumps.mul(0.9).add(0.25));
       // Far cloud sinks into the horizon's haze.
       const haze: N = smoothstep(0.3, 0.02, dir.y);

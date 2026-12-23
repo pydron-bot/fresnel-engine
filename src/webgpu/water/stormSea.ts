@@ -530,9 +530,7 @@ export class StormSea {
         amount.addAssign(wake.r.mul(1.12).mul(inField));
         churn.assign(wake.g.mul(inField));
       }
-      const holes: N = detail
-        ? max(lace.r.mul(0.62).add(foamTex.sample(world.xz.mul(1 / 4.1)).g.mul(0.38)), 0)
-        : foamTex.sample(world.xz.mul(1 / 5.6)).r;
+      const holes: N = lace.r.mul(0.62).add(foamTex.sample(world.xz.mul(1 / 4.1)).g.mul(0.38)).toVar();
       const cover: N = clamp(amount, 0, 1.25).toVar();
       const foam: N = smoothstep(float(1.02).sub(cover), float(1.36).sub(cover), holes).mul(smoothstep(0.02, 0.16, cover)).toVar();
       // Too far to see the lace: its average.
@@ -577,9 +575,11 @@ export class StormSea {
         const l: N = toSpot.div(max(d, 0.01)).toVar();
         const cone: N = smoothstep(s.shape.x, s.shape.y, dot(l.negate(), s.dir));
         const fall: N = d.div(s.shape.z);
-        const e: N = cone.div(fall.mul(fall).add(1)).toVar();
+        const e: N = cone.mul(cone).div(fall.mul(fall).add(1)).toVar();
         const spec: N = pow(clamp(dot(Nn, normalize(l.add(V))), 0, 1), 90).mul(3);
-        lit.addAssign(s.color.mul(e).mul(spec.add(this.uScatter.mul(0.35))));
+        // Into the water, a low light only reaches the faces turned to it.
+        const face: N = clamp(dot(Nn, l), 0, 1);
+        lit.addAssign(s.color.mul(e).mul(spec.add(this.uScatter.mul(0.16).add(0.05).mul(face))));
         foamLight.addAssign(s.color.mul(e).mul(clamp(dot(Nn, l), 0, 1).mul(0.7).add(0.12)));
       }
       for (let i = 0; i < lampCount; i++) {

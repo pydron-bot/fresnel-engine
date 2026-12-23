@@ -422,6 +422,9 @@ def harbour():
             x += w
     for i in range(4):  # Coping stones
         q.box((1.47, 0.24, 1.15), (-2.25 + i * 1.5, -0.1 + rnd.uniform(-0.012, 0.012), -0.4), rnd.choice((0x8B887E, 0x938F84, 0x86827A)), rough=0.9, bevel=0.035)
+    for row in range(3):  # Flagstones behind it
+        for i in range(3):
+            q.box((1.94, 0.16, 1.24), (-2.0 + i * 2.0 + (0.12 if row % 2 else -0.12), -0.1 + rnd.uniform(-0.014, 0.014), -1.64 - row * 1.28), rnd.choice((0x7D7A70, 0x86827A, 0x726F68)), rough=0.95)
     q.push((1.6, -1.1, 0.16))  # A tyre, a ring and a ladder down
     q.tube([(math.cos(a / 9 * math.tau) * 0.36, math.sin(a / 9 * math.tau) * 0.36, 0) for a in range(9)], 0.12, RUBBER, 5, 0.95, closed=True)
     q.pop()
@@ -467,6 +470,17 @@ def harbour():
         rail(g, [(x * 1.12, 0.03, z) for z in (-3.1, -1.0, 1.0, 3.1)], 0.95, 0xC9CED0, 0.026)
     g.pop()
     g.finish(ao=0.55, reach=1.0, rays=32)
+
+    # A stretch of garden fence, 3.6 m along x, for sloping ground
+    f = Model("fence")
+    for i in range(13):
+        h = 0.92 + rnd.uniform(-0.03, 0.03)
+        f.box((0.11, h, 0.035), (-1.68 + i * 0.28, h / 2 + 0.06, 0.05), 0xE4E1D6, rough=0.85, jitter=0.08)
+    for y in (0.32, 0.74):
+        f.box((3.6, 0.09, 0.05), (0, y, 0), 0xD9D5C8, rough=0.85)
+    for x in (-1.76, 0, 1.76):
+        f.box((0.12, 1.9, 0.12), (x, 0.15, -0.04), 0xD2CEC0, rough=0.9)
+    f.finish(ao=0.35, reach=0.8)
 
     p = Model("lamp_post")
     p.cyl(0.1, 0.07, 3.6, (0, 0, 0), 0x23292E, seg=8, rough=0.5)

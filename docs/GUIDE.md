@@ -1175,8 +1175,9 @@ it (below). For woods on a bigger scale than `FoliageSystem`, use `buildBiomeSys
 #### An open sea and a boat
 
 `StormSea` is one draw from the camera to the horizon, with a single `state` from calm (0) to storm (1). Its `sample`
-and `heightAt` give physics the surface that is drawn. `FoamField` holds the foam that boats leave, and `BuoyantHull`
-(`fresnel-engine/vehicles`) floats, planes, slams and turns on any water with a `heightAt`.
+and `heightAt` give physics the surface that is drawn (any `HullWater`, an object with `heightAt(x, z)`, will do for a
+hull). `FoamField` holds the foam that boats leave, and `BuoyantHull` (`fresnel-engine/vehicles`) floats, planes, slams
+and turns on it.
 
 ```ts
 import { FoamField, StormSea } from 'fresnel-engine/webgpu';

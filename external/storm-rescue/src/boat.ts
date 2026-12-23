@@ -74,11 +74,11 @@ export class Boat extends Handling {
     const on = Math.max(0, world.dusk - 0.25) / 0.75;
     this.light.position.copy(this.from);
     this.light.target.position.copy(this.from).addScaledVector(this.dir, 20);
-    this.light.intensity = on * 2600;
+    this.light.intensity = on * 1200;
     world.sea.setSpot(0, on > 0.01 ? { position: this.from, direction: this.dir, color: this.light.color, intensity: on * 2.3, angle: 17, range: 62 } : null);
     this.cone.position.copy(this.from);
     this.cone.quaternion.setFromUnitVectors(FORWARD, this.dir);
-    this.uCone.value = on * (0.07 + world.now.rain * 0.12);
+    this.uCone.value = on * (0.05 + world.now.rain * 0.09);
     this.lamp.quaternion.copy(this.q.copy(this.root.quaternion).invert()).multiply(this.cone.quaternion);
 
     world.foam.wake({ x: hull.renderPosition.x, z: hull.renderPosition.z, yaw: hull.renderYaw, speed: hull.speed * Math.min(1, hull.wet * 1.4), length: hull.spec.length, beam: hull.spec.beam, thrust: hull.propWet ? Math.abs(hull.power) : 0 }, dt);

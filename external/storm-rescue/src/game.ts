@@ -94,6 +94,7 @@ export class Game {
     this.later.length = 0;
     this.paused = false;
     this.mode = 'title';
+    this.ui.scene(false);
     this.sound.pause(false);
     this.sound.hush();
     this.ui.hush();
@@ -144,6 +145,7 @@ export class Game {
   private prepare(): void {
     this.later.length = 0;
     this.mode = 'play';
+    this.ui.scene(false);
     this.paused = false;
     this.danger = 0;
     this.hullWarned = false;
@@ -162,6 +164,7 @@ export class Game {
   choose(route: Ending): void {
     if (this.mode !== 'choice') return;
     this.mode = 'play';
+    this.ui.scene(false);
     this.controls.reset();
     this.ui.show(null);
     this.rig.set('chase', 2.4);
@@ -204,6 +207,7 @@ export class Game {
       this.boat.place(L.DROP_OFF, 0.02);
       this.actors.gather(ending === 'light' ? both.filter((id) => id !== 'edda') : both);
       this.rig.set(ending === 'light' ? 'dawnLight' : 'dawn');
+      this.ui.scene(true);
       this.ui.fade(false);
     });
     this.after(ending === 'light' ? 12 : 4.7, () => this.rig.set('dawn'));

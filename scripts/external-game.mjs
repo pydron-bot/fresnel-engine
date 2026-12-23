@@ -184,8 +184,8 @@ async function wholeGame(browser, url, backend, call, ending) {
   const page = await open(context);
   const t = Date.now();
   await page.goto(`${url}?tier=phone&backend=${backend}`);
-  let s = await ready(page);
-  assert.equal(s.backend, backend, 'the wrong renderer started');
+  await ready(page);
+  assert.match(await page.evaluate(() => window.stormRescue.backend), backend === 'webgl' ? /webgl/i : /webgpu/i, 'the wrong renderer started');
   say(`${backend}: title screen after ${((Date.now() - t) / 1000).toFixed(0)} s`);
   await picture(page, `${backend}-title`);
 
@@ -201,7 +201,7 @@ async function wholeGame(browser, url, backend, call, ending) {
   await sail(page, 'teeth');
   await page.waitForTimeout(1500);
   await picture(page, `${backend}-sea`);
-  s = await state(page);
+  let s = await state(page);
   assert.ok(s.draws <= 165 && s.triangles <= 310_000, `over the phone budget: ${s.draws} draws, ${s.triangles} triangles`);
   await sail(page, 'choice');
   await page.click(`#choose-${call}`);

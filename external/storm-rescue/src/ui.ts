@@ -110,6 +110,10 @@ export class Ui {
     if (first) first.focus({ preventScroll: true });
     else (document.activeElement as HTMLElement | null)?.blur?.();
   }
+  /** A scene to watch: the instruments go, the voices stay. */
+  scene(on: boolean): void {
+    document.body.classList.toggle('scene', on);
+  }
   title(o: { canContinue: boolean; endings: readonly Ending[]; version: string }): void {
     el('continue').hidden = !o.canContinue;
     el('continue').toggleAttribute('data-first', o.canContinue);
@@ -311,10 +315,10 @@ export class Ui {
     m.classList.toggle('on', !!t && !!f.marker && !f.active);
     if (!t || !f.marker) return;
     let { x, y } = f.marker;
-    // Never on top of the instruments: beside those at the edge, under those along the top.
+    // Never on top of the instruments or a thumb's button: beside those at the edge, under those along the top.
     if ((this.boxWait -= 1) <= 0) {
       this.boxWait = 20;
-      this.boxes = ['instruments', 'chart', 'cold', 'objective', 'notice'].map((id) => el(id).getBoundingClientRect()).filter((b) => b.width > 0);
+      this.boxes = [...document.querySelectorAll('#instruments, #chart, #cold, #objective, #notice, .pedal:not(.pedal-chord)')].map((e) => e.getBoundingClientRect()).filter((b) => b.width > 0);
     }
     for (const b of this.boxes) {
       if (x + 50 < b.left || x - 50 > b.right || y < b.top || y - 62 > b.bottom) continue;
