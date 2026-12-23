@@ -2,7 +2,7 @@
 /**
  * What the simulation costs the processor, with nothing drawn (`scripts/sim-bench/scenarios.ts`): ms a 60 Hz step by
  * system, bytes left for the garbage collector a step, and a fingerprint of everybody's exact position at the end.
- * Under a minute.
+ * About half a minute, and twice that or more with --against.
  *
  *   node scripts/sim-bench.mjs [--only=city,bodies] [--rounds=2] [--against=DIR] [--profile=DIR] [--json=FILE]
  *
