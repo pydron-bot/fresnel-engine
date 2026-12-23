@@ -33,18 +33,21 @@ const LOOKS = 3;
 
 /** True when RGBA samples hold no picture: transparent, or one colour all over. */
 export function looksFlat(rgba: ArrayLike<number>): boolean {
-  let lo = 255;
-  let hi = 0;
   let opaque = false;
-  for (let i = 0; i + 3 < rgba.length; i += 4) {
-    if (rgba[i + 3] > 0) opaque = true;
-    for (let c = 0; c < 3; c++) {
-      const v = rgba[i + c];
+  let range = 0;
+  // Each channel by itself: one flat blue differs between channels and still shows nothing.
+  for (let c = 0; c < 3; c++) {
+    let lo = 255;
+    let hi = 0;
+    for (let i = c; i < rgba.length; i += 4) {
+      const v = rgba[i];
       if (v < lo) lo = v;
       if (v > hi) hi = v;
+      if (rgba[i - c + 3] > 0) opaque = true;
     }
+    range = Math.max(range, hi - lo);
   }
-  return !opaque || hi - lo < CONTRAST;
+  return !opaque || range < CONTRAST;
 }
 
 export class FirstPicture {

@@ -154,8 +154,8 @@ async function makePhone(page, backend, base, shots) {
     visible: (on) => page.evaluate((on) => window.__phone.setVisible(on), on),
     audio: () => page.evaluate(() => window.__phone.contexts.filter((c) => c.state !== 'closed').map((c) => ({ state: c.state, time: c.currentTime }))),
     /**
-     * How much there is to see on the canvas as the browser shows it, HUD hidden: the spread between its darkest and
-     * brightest sample, 0–255.
+     * How much there is to see on the canvas as the browser shows it, HUD hidden: the most any one colour channel
+     * spreads between samples, 0–255.
      */
     async contrast(canvas) {
       const png = await page.screenshot({ style: `body * { visibility: hidden !important } ${canvas} { visibility: visible !important }` });
@@ -164,9 +164,13 @@ async function makePhone(page, backend, base, shots) {
         const c = new OffscreenCanvas(48, 48).getContext('2d');
         c.drawImage(img, 0, 0, 48, 48);
         const d = c.getImageData(0, 0, 48, 48).data;
-        let lo = 255, hi = 0;
-        for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) (lo = Math.min(lo, d[i + k])), (hi = Math.max(hi, d[i + k]));
-        return hi - lo;
+        // Each channel by itself, or one flat blue would count as a picture.
+        const spread = [0, 1, 2].map((k) => {
+          let lo = 255, hi = 0;
+          for (let i = k; i < d.length; i += 4) (lo = Math.min(lo, d[i])), (hi = Math.max(hi, d[i]));
+          return hi - lo;
+        });
+        return Math.max(...spread);
       }, png.toString('base64'));
     },
   };
