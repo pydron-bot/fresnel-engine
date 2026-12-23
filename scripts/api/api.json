@@ -1417,6 +1417,7 @@
     "VT_WORLD_SPAN": "value",
     "VariableRateShadingNode": "class",
     "VariableRateShadingOptions": "type",
+    "ViewFollower": "type",
     "VolShadow": "class",
     "VolUniforms": "type",
     "VolumetricCloudsNode": "class",
