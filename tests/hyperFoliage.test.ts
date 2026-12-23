@@ -6,6 +6,21 @@ import {
   type HyperLodThresholds,
 } from '../src/webgpu/foliage/hyperTrees';
 import { buildHyperTextureLibrary, dilateAlphaBleed } from '../src/webgpu/foliage/hyperTextures';
+import {
+  buildFlowerClumpGeometry,
+  buildGrassClumpGeometry,
+  buildGroundcoverGeometry,
+  buildHedgeGeometry,
+  buildShrubGeometry,
+  buildTallGrassGeometry,
+  buildUnderFernGeometry,
+} from '../src/webgpu/foliage/hyperUndergrowth';
+import {
+  BIOME_TREE_SPECIES,
+  buildBiomeSpeciesGeometry,
+  buildBiomeTextureLibrary,
+  buildBoulderVariant,
+} from '../src/webgpu/foliage/hyperBiomes';
 
 describe('hyper-foliage botanical geometry & LOD', () => {
   it('generates valid matched 3-tier mesh LODs with monotonic triangle reduction for all 4 species', () => {
@@ -100,7 +115,8 @@ describe('hyper-foliage botanical geometry & LOD', () => {
 
   it('bakes complete procedural botanical texture library with cutouts and edge-bled RGB', () => {
     const lib = buildHyperTextureLibrary(64, 64);
-    expect(lib.allTextures.length).toBeGreaterThanOrEqual(27);
+    // 12 bark + 3 foliageAtlas + 3 undergrowthAtlas + 3 floor = 21 active textures (down from 30+)
+    expect(lib.allTextures.length).toBe(21);
     for (const sp of HYPER_SPECIES) {
       const leaf = lib.foliage[sp].albedo.image.data as Uint8Array;
       let opaque = 0;
@@ -115,6 +131,95 @@ describe('hyper-foliage botanical geometry & LOD', () => {
       expect(transparent, `${sp} has transparent cutout pixels`).toBeGreaterThan(200);
       expect(bledZeroRgb, `${sp} dilated margin prevents black fringes`).toBeLessThan(transparent);
     }
+    expect(lib.foliageAtlas.albedo.image.width).toBe(128);
+    expect(lib.undergrowthAtlas.albedo.image.width).toBe(256);
+    expect(lib.vramBytes).toBeGreaterThan(0);
     lib.dispose();
+  });
+
+  it('keeps per-tree LOD budgets lean and builds valid undergrowth geometries', () => {
+    // Verify massive budget reduction vs v1 (oak was 4560, spruce was 3758)
+    const oak = buildHyperSpeciesGeometry('oak');
+    const spruce = buildHyperSpeciesGeometry('spruce');
+    expect(oak.tris[0]).toBeLessThan(2600);
+    expect(oak.tris[1]).toBeLessThan(1000);
+    expect(spruce.tris[0]).toBeLessThan(2200);
+    oak.lod.forEach((g) => g.dispose());
+    spruce.lod.forEach((g) => g.dispose());
+
+    const parts = [
+      { name: 'grass', geo: buildGrassClumpGeometry(), maxTris: 30 },
+      { name: 'tallGrass', geo: buildTallGrassGeometry(), maxTris: 40 },
+      { name: 'shrub', geo: buildShrubGeometry(), maxTris: 60 },
+      { name: 'hedge', geo: buildHedgeGeometry(), maxTris: 120 },
+      { name: 'flowers', geo: buildFlowerClumpGeometry(), maxTris: 24 },
+      { name: 'groundcover', geo: buildGroundcoverGeometry(), maxTris: 24 },
+      { name: 'fern', geo: buildUnderFernGeometry(), maxTris: 32 },
+    ];
+    for (const { name, geo, maxTris } of parts) {
+      const tris = (geo.index ? geo.index.count : geo.attributes.position.count) / 3;
+      expect(tris, `${name} tri budget`).toBeGreaterThan(0);
+      expect(tris, `${name} tri budget`).toBeLessThanOrEqual(maxTris);
+      const pos = geo.attributes.position;
+      const nrm = geo.attributes.normal;
+      expect(pos && nrm && geo.attributes.color && geo.attributes.uv).toBeTruthy();
+      for (let i = 0; i < pos.count; i++) {
+        expect(Number.isFinite(pos.getX(i))).toBe(true);
+        const nl = Math.hypot(nrm.getX(i), nrm.getY(i), nrm.getZ(i));
+        expect(nl).toBeGreaterThan(0.95);
+        expect(nl).toBeLessThan(1.05);
+      }
+      geo.dispose();
+    }
+  });
+
+  it('builds RDR2 mountain & tropical biome species (pine, snag, palm, fanPalm) with lean LODs and packed atlases', () => {
+    for (const sp of BIOME_TREE_SPECIES) {
+      const bg = buildBiomeSpeciesGeometry(sp);
+      const [t0, t1, t2] = bg.tris;
+      expect(t0, `${sp} LOD0 > LOD1`).toBeGreaterThan(t1);
+      expect(t1, `${sp} LOD1 > LOD2`).toBeGreaterThan(t2);
+      expect(t0, `${sp} lean LOD0`).toBeLessThan(1800);
+      bg.lod.forEach((g) => g.dispose());
+    }
+    const bt = buildBiomeTextureLibrary(64, 64);
+    expect(bt.leafAtlas.albedo.image.width).toBe(128);
+    expect(bt.underAtlas.albedo.image.width).toBe(256);
+    expect(bt.vramBytes).toBeGreaterThan(0);
+    // Regression guard: ensure EVERY quadrant in leafAtlas (palm, fanPalm, pine, tropical) has real opaque pixels!
+    const lData = bt.leafAtlas.albedo.image.data as Uint8Array;
+    const lW = bt.leafAtlas.albedo.image.width;
+    const half = lW / 2;
+    for (const [name, qx, qy] of [['palm', 0, 0], ['fanPalm', 1, 0], ['pine', 0, 1], ['tropical', 1, 1]] as const) {
+      let opaque = 0;
+      for (let y = 0; y < half; y++) {
+        for (let x = 0; x < half; x++) {
+          if (lData[((qy * half + y) * lW + (qx * half + x)) * 4 + 3] > 180) opaque++;
+        }
+      }
+      expect(opaque, `${name} atlas quadrant has opaque foliage pixels`).toBeGreaterThan(150);
+    }
+    bt.dispose();
+  });
+
+  it('produces genuinely distinct variant 0 vs variant 1 skeletons and 3 distinct rock archetypes', () => {
+    for (const sp of HYPER_SPECIES) {
+      const a = buildHyperSpeciesGeometry(sp, 0);
+      const b = buildHyperSpeciesGeometry(sp, 1);
+      expect(a.height !== b.height || a.tris[0] !== b.tris[0] || a.radius !== b.radius, `${sp} variants differ`).toBe(true);
+      a.lod.forEach((g) => g.dispose());
+      b.lod.forEach((g) => g.dispose());
+    }
+    for (const sp of BIOME_TREE_SPECIES) {
+      const a = buildBiomeSpeciesGeometry(sp, 0);
+      const b = buildBiomeSpeciesGeometry(sp, 1);
+      expect(a.height !== b.height || a.tris[0] !== b.tris[0], `${sp} biome variants differ`).toBe(true);
+      a.lod.forEach((g) => g.dispose());
+      b.lod.forEach((g) => g.dispose());
+    }
+    const rocks = ([0, 1, 2] as const).map((v) => buildBoulderVariant(v));
+    const maxY = rocks.map((r) => { r.computeBoundingBox(); return r.boundingBox!.max.y; });
+    expect(Math.max(...maxY) - Math.min(...maxY)).toBeGreaterThan(0.25);
+    rocks.forEach((r) => r.dispose());
   });
 });
