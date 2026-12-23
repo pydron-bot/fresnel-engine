@@ -33,6 +33,7 @@ import { buildLowKeyFidelity } from './lowKeyBuilder';
 import { buildMapLakeWater } from './mapWater';
 import { buildHarbor } from './sterling';
 import { buildIslandLook } from './island/islandLook';
+import type { ViewFollower } from '../../src/webgpu/core/instanceCuller';
 import type { Relief } from './island/relief';
 import { coastDistance, sandDistance } from './island/islandField';
 import { waterAt as islandWaterAt } from './island/islandBuoys';
@@ -173,6 +174,8 @@ export function enhanceCurbsideVisualParity(
     pz: number,
     env?: { sunDir: THREE.Vector3; night: number; skyZenith?: THREE.Color; rain?: number; wetness?: number; snow?: number; still?: boolean },
   ) => void;
+  /** The kerb stones, for `pipeline.instanceCuller.follow`. */
+  kerbs: ViewFollower;
   /** Phase 6: is (x, z) on the island's sea or a lake (null: a map whose ground has none of its own)? */
   waterAt: ((x: number, z: number, y?: number) => boolean) | null;
   /** Signed distance to the coast (+ on land, - at sea; null if map has no field). */
