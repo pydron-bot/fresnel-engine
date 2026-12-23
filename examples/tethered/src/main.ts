@@ -16,7 +16,7 @@ import { PadNav } from './client/padnav.ts';
 import type { PracticeHud } from './client/practicehud.ts';
 import type { PracticeMenu, PracticePrefs } from './client/practicemenu.ts';
 import { Renderer, type ViewSpec } from './client/render.ts';
-import { QUALITIES, type Quality } from './client/post.ts';
+import { QUALITIES, type Quality } from './client/qualities.ts';
 import { ScreenAwake } from './client/wakelock.ts';
 import { FreeCam } from './dev/freecam.ts';
 import type { DebugOverlays } from './dev/overlay.ts';
@@ -820,11 +820,13 @@ for (const id of Object.keys(MAPS)) {
   let label = id;
   const meta = MAP_META[id];
   if (meta) {
-    label = `${meta.name}${meta.assault ? ' · Attack/Defend' : ''}`;
+    const mode = meta.assault ? ' · Attack/Defend' : meta.relay ? ' · Relay Control' : '';
+    label = `${meta.name}${mode}`;
   } else {
     try {
       const m = MAPS[id]();
-      label = `${m.name}${m.assault ? ' · Attack/Defend' : ''}`;
+      const mode = m.assault ? ' · Attack/Defend' : m.relays?.length ? ' · Relay Control' : '';
+      label = `${m.name}${mode}`;
     } catch {
       // a broken custom map still gets listed by id
     }
@@ -937,7 +939,7 @@ const showVals = () => {
   $('out-fov').textContent = fov.value;
   $('out-stick').textContent = Number(stick.value).toFixed(2);
   $('out-blur').textContent = Number(blur.value) > 0 ? `${Math.round(Number(blur.value) * 100)}%` : 'off';
-  blur.disabled = gfx.value === 'low';
+  blur.disabled = gfx.value !== 'high';
 };
 showVals();
 const onSet = (event: Event) => {
@@ -1079,8 +1081,10 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (state === 'playing' && match.world.over) {
-    if (e.code === 'Enter') startMatch(settings.team);
-    else if (e.code === 'Escape') toMenu();
+    if (e.code === 'Enter') {
+      if (room?.active) toMenu();
+      else startMatch(settings.team);
+    } else if (e.code === 'Escape') toMenu();
   } else if (state === 'paused' && e.code === 'Enter') resume();
 });
 
@@ -1145,8 +1149,10 @@ function padFrame(dt: number): void {
       if (pad.pressed(BTN.B) || pad.pressed(BTN.Start)) toMenu();
     } else if (state === 'playing') {
       if (match.world.over) {
-        if (pad.pressed(BTN.A) || pad.pressed(BTN.Start)) startMatch(settings.team);
-        else if (pad.pressed(BTN.B)) toMenu();
+        if (pad.pressed(BTN.A) || pad.pressed(BTN.Start)) {
+          if (room?.active) toMenu();
+          else startMatch(settings.team);
+        } else if (pad.pressed(BTN.B)) toMenu();
       } else if (pad.pressed(BTN.Start)) pause();
       else if (practice() && pad.pressed(BTN.Back)) setPracticeMenu(true);
       // Down in a match with roles: D-pad ← → choose the next frame's role.
@@ -1291,8 +1297,10 @@ function frame(now: number): void {
     document.body.classList.add('round-end');
     $('replay').textContent = room?.active ? 'Play solo' : 'Rematch';
     saveFlightPath();
-    const award = career.record(world, me);
-    if (onlineStart === undefined) $('round-xp').textContent = award ? '+' + award.xp + ' XP' : '';
+    if (!room?.active && onlineStart === undefined) {
+      const award = career.record(world, me);
+      $('round-xp').textContent = award ? '+' + award.xp + ' XP' : '';
+    }
     $('round-actions').classList.remove('hidden');
     input.enabled = false;
   }
@@ -1309,7 +1317,7 @@ function frame(now: number): void {
     beacon = $('relay');
   beacon.hidden = !relay;
   if (relay) {
-    const p = world.players[me];
+    const p = world.players[me >= 0 ? me : viewId];
     const dist = p ? Math.round(Math.hypot(p.pos.x - relay.x, p.pos.z - relay.z)) : 0;
     const status =
       relay.owner === -2

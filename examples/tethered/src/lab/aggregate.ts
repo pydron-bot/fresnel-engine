@@ -25,6 +25,11 @@ export const WEAPON_LABELS: Record<string, string> = {
   sticky: 'Mortar sticky',
   shard: 'Shard Grenade',
   mine: 'Tripmine',
+  sentry: 'Sentry turret',
+  turret: 'Base turret',
+  roadkill: 'Vehicle ram',
+  wreck: 'Vehicle wreck',
+  apcgun: 'Bastion autocannon',
   fall: 'Fall',
 };
 

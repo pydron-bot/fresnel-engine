@@ -165,6 +165,9 @@ export class Audio {
         case 'announce':
           this.chime(e.what !== 'nearLimit', e.what === 'lead' ? 0.3 : 0.4);
           break;
+        case 'relay':
+          this.chime(e.what !== 'contest', e.what === 'rotate' ? 0.35 : 0.25);
+          break;
         case 'radio':
           this.squelch();
           break;
@@ -617,6 +620,7 @@ export class Audio {
     g.gain.exponentialRampToValueAtTime(vol, t + 0.012);
     g.gain.exponentialRampToValueAtTime(0.001, t + dur);
     f.connect(g).connect(dest);
+    let left = freqs.length * 2;
     for (const fr of freqs) {
       for (const det of [-6, 6]) {
         const o = ctx.createOscillator();
@@ -624,6 +628,13 @@ export class Audio {
         o.frequency.value = fr;
         o.detune.value = det;
         o.connect(f);
+        o.onended = () => {
+          o.disconnect();
+          if (--left === 0) {
+            f.disconnect();
+            g.disconnect();
+          }
+        };
         o.start(t);
         o.stop(t + dur + 0.02);
       }

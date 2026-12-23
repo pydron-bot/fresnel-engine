@@ -16,7 +16,9 @@
 import { OBJECTIVES } from './assault.ts';
 import { BOT_DIFF, PERCEPTION } from './bot.ts';
 import { MOVE } from './physics.ts';
-import { ADS, BLADE, CARBINE, HYDRA, MORTAR, PISTOL, RAIL, RULES, SCATTER, SMG, THROW, WEAPONS } from './weapons.ts';
+import { ROLE_TUNING } from './roles.ts';
+import { VEHICLES } from './vehicles.ts';
+import { ADS, BLADE, CARBINE, DUPLEX, HYDRA, MORTAR, PISTOL, RAIL, RULES, SCATTER, SMG, THROW, WEAPONS } from './weapons.ts';
 
 export type Overrides = Record<string, number>;
 
@@ -39,6 +41,7 @@ const ROOTS: [string, Obj][] = [
   ['move', MOVE],
   ['rules', RULES],
   ['carbine', CARBINE],
+  ['duplex', DUPLEX],
   ['scatter', SCATTER],
   ['hydra', HYDRA],
   ['pistol', PISTOL],
@@ -51,6 +54,8 @@ const ROOTS: [string, Obj][] = [
   ['bots', BOT_DIFF as unknown as Obj],
   ['perception', PERCEPTION],
   ['assault', OBJECTIVES],
+  ['roles', ROLE_TUNING],
+  ['vehicles', VEHICLES as unknown as Obj],
   ['weapons', Object.fromEntries(WEAPONS.map((w) => [w.id, w])) as Obj],
 ];
 

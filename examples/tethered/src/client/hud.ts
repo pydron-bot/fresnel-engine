@@ -1,6 +1,7 @@
 // DOM heads-up display. Damage reads as signal loss (static, tearing), not blood:
 // you're an operator watching a remote frame's feed.
 
+import { MULTI_WINDOW } from '../sim/feats.ts';
 import { ROLES, usesDuplex } from '../sim/roles.ts';
 import { forwardOf, VEHICLES } from '../sim/vehicles.ts';
 import { W, WEAPONS, CARBINE, PISTOL, BLADE, RULES, SMG, MORTAR, T, THROW, THROWABLES } from '../sim/weapons.ts';
@@ -265,7 +266,7 @@ export class Hud {
           this.hit.classList.toggle('head', e.head);
           this.streak++;
           const now = world.time;
-          this.multi = now - this.lastKillT < 3 ? this.multi + 1 : 1;
+          this.multi = now - this.lastKillT < MULTI_WINDOW ? this.multi + 1 : 1;
           this.lastKillT = now;
           // Streaks, multi-kills and headshots get the announcer (callouts.ts).
           this.flashToast(`LINK SEVERED: ${esc(v.name)}`, '');

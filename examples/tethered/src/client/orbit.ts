@@ -149,9 +149,6 @@ export class OrbitalBackdrop {
       moon.rotateZ(2.7);
       this.group.add(moon);
     }
-    this.group.traverse((o) => {
-      o.userData.noAO = true;
-    });
   }
   update(camera: T.Camera, time: number) {
     this.group.position.copy(camera.position);

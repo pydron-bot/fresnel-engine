@@ -44,6 +44,11 @@ export function weaponLabel(kind: string): string {
     sticky: 'Arc Mortar · sticky charge',
     shard: 'Shard Grenade',
     mine: 'Tripmine',
+    sentry: 'Sentry turret',
+    turret: 'Base turret',
+    roadkill: 'Vehicle ram',
+    wreck: 'Vehicle wreck',
+    apcgun: 'Bastion autocannon',
   };
   return known[kind] ?? kind.charAt(0).toUpperCase() + kind.slice(1);
 }
@@ -202,6 +207,11 @@ export class Callouts {
         this.announce(w, e);
       } else if (e.type === 'assault') {
         this.assault(w, e, viewId);
+      } else if (e.type === 'relay') {
+        const name = 'ABC'[e.index] ?? String(e.index + 1);
+        if (e.what === 'rotate') this.queueBanner(`RELAY ${name} ONLINE`, true);
+        else if (e.what === 'contest') this.queueBanner(`RELAY ${name} · CONTESTED`);
+        else if (e.team >= 0) this.queueBanner(`RELAY ${name} · <b class="t${e.team}">${TEAM_NAMES[e.team].toUpperCase()}</b>`);
       } else if (e.type === 'radio') {
         this.addRadio(w, w.players[e.p], e.text);
       } else if (e.type === 'kill' && e.victim === viewId && e.killer >= 0 && e.killer !== e.victim) {

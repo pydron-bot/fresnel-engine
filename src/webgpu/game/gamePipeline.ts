@@ -720,6 +720,17 @@ export class GamePipeline {
     this.markDirty('hideFromPrePass');
   }
 
+  /** Remove objects previously registered via {@link hideFromPrePass} (e.g. on level rebuild). */
+  unhideFromPrePass(...objs: THREE.Object3D[]): void {
+    if (!objs.length || !this.volHideExtra.length) return;
+    const drop = new Set(objs);
+    const before = this.volHideExtra.length;
+    for (let i = this.volHideExtra.length - 1; i >= 0; i--) {
+      if (drop.has(this.volHideExtra[i])) this.volHideExtra.splice(i, 1);
+    }
+    if (this.volHideExtra.length !== before) this.markDirty('unhideFromPrePass');
+  }
+
   /** Attach Render Lab scene systems (GI, extra lights, VSM, fluid …) whose post features you want. */
   setDeps(deps: BatchEPostDeps | null): void {
     this.deps = deps;

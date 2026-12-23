@@ -4,9 +4,10 @@
 // including ones drawn in the map designer, because it reads only box kinds,
 // teams and geometry.
 //
-// Not wired into the game yet: kit-demo.html uses it. To adopt it, the renderer
-// can replace its box-building loop with `scene.add(dressMap(map, await loadKit()))`
-// (see docs/ASSETS.md).
+// Wired into render.ts via loadArt() / mapKit(); `?kit=0` falls back to
+// procedural box textures.
+
+declare const __VERSION__: string;
 
 import * as THREE from 'three/webgpu';
 import { materialColor, materialRoughness, mix, positionWorld, texture, vec3 } from 'three/tsl';
@@ -39,14 +40,15 @@ export interface LoadOptions {
 export async function loadKit(opts: LoadOptions = {}): Promise<Kit> {
   const base = opts.base ?? TETHER_ASSETS;
   const texDir = opts.half ? 'tex/half/' : 'tex/';
+  const v = typeof __VERSION__ === 'string' ? `?v=${__VERSION__}` : '';
   const [surfMeta, pieceMeta, gltf] = await Promise.all([
-    fetch(base + 'tex/surfaces.json').then((r) => r.json() as Promise<Record<string, SurfaceInfo>>),
-    fetch(base + 'kit.json').then((r) => r.json() as Promise<Record<string, PieceInfo>>),
-    new GLTFLoader().loadAsync(base + 'kit.glb'),
+    fetch(`${base}tex/surfaces.json${v}`).then((r) => r.json() as Promise<Record<string, SurfaceInfo>>),
+    fetch(`${base}kit.json${v}`).then((r) => r.json() as Promise<Record<string, PieceInfo>>),
+    new GLTFLoader().loadAsync(`${base}kit.glb${v}`),
   ]);
   const loader = new THREE.TextureLoader();
   const tex = async (name: string, srgb: boolean, tile: number) => {
-    const t = await loader.loadAsync(`${base}${texDir}${name}.jpg`);
+    const t = await loader.loadAsync(`${base}${texDir}${name}.jpg${v}`);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.repeat.set(1 / tile, 1 / tile);
     t.anisotropy = opts.half ? 2 : 4;
@@ -396,6 +398,23 @@ export function dressMap(map: GameMap, kit: Kit, opts: DressOptions = {}): THREE
             P.put('column_base', o, d, e.n);
             if (i % 2 === 0) P.put('wall_light', o.clone().setY(b.min.y + Math.min(4, h - 1)).addScaledVector(e.n, 0.33), d, e.n);
             if (h >= 7 && i < cols) P.put('wall_pipes', o.clone().setY(b.min.y + h * 0.62).addScaledVector(d, 0.2), d, e.n, ((e.len / (cols + 1)) - 0.4) / 4);
+          }
+          if (h >= 4 && e.len >= 2 && kit.pieces.railing) {
+            const count = Math.max(1, Math.round(e.len / 2));
+            const step = e.len / count;
+            let placed = false;
+            for (let i = 0; i < count; i++) {
+              const o = e.a.clone().addScaledVector(d, i * step).setY(top);
+              const mid = o.clone().addScaledVector(d, step / 2);
+              if (open(mid.clone().setY(top - 0.5), e.n, 0.6) && !P.solid(mid.clone().setY(top + 0.15), b)) {
+                P.put('railing', o, d, e.n, step / 2);
+                placed = true;
+              } else if (placed && kit.pieces.railing_post) {
+                P.put('railing_post', o, d, e.n);
+                placed = false;
+              }
+            }
+            if (placed && kit.pieces.railing_post) P.put('railing_post', e.b.clone().setY(top), d, e.n);
           }
         }
         break;

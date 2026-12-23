@@ -5,7 +5,7 @@
  * ragdolls powered by Fresnel Engine's `DmsSupervisor`, strictly capped to `MAX_RAGDOLLS = 4`
  * pooled slots so 8v8 matches stay fast even on mobile.
  *
- * Pure `three` (WebGL-friendly, zero `three/webgpu` dependency).
+ * Uses `three/webgpu` with Fresnel's XPBD humanoid and DMS supervisor.
  */
 import * as THREE from 'three/webgpu';
 import { ARTICULATED_BODY, ArticulatedHumanoid } from '../../../../src/physics/articulatedBody';

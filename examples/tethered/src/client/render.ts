@@ -85,13 +85,12 @@ function adsZoom(p: Player): number {
   return lerp(1, z?.zoom ?? 1, easeAds(p.ads));
 }
 
-/** Image-based fill from the env map, and the hemisphere light that tops it up (they share the ambient budget). */
-const ENV_INTENSITY = 0.6;
-const HEMI_INTENSITY = 0.45;
 /** Phones/tablets: go a bit easier on the GPU. */
 const TOUCH = typeof matchMedia !== 'undefined' && !matchMedia('(pointer: fine)').matches;
 
-export type Quality = 'low' | 'medium' | 'high';
+import { QUALITIES, type Quality } from './qualities.ts';
+export type { Quality };
+void QUALITIES;
 
 export class Renderer {
   readonly pipeline: GamePipeline;
@@ -106,6 +105,7 @@ export class Renderer {
   private frames: FrameModel[] = [];
   /** Map meshes, dressing and pickups: rebuilt once when the GLB art arrives. */
   private levelObjs: THREE.Object3D[] = [];
+  private levelHidden: THREE.Object3D[] = [];
   /** Lights that depend on the map (rebuilt when the map changes). */
   private lightObjs: THREE.Object3D[] = [];
   /** Attack/defend props that change with the match state (built with the level). */
@@ -352,7 +352,16 @@ export class Renderer {
   }
 
   /** The map's meshes, decor and pickups (replacing any built before). */
+  private hideFromPrePass(...objs: THREE.Object3D[]): void {
+    this.levelHidden.push(...objs);
+    this.pipeline.hideFromPrePass(...objs);
+  }
+
   private buildLevel(): void {
+    if (this.levelHidden.length) {
+      this.pipeline.unhideFromPrePass(...this.levelHidden);
+      this.levelHidden.length = 0;
+    }
     const retired = new Set<THREE.Material>();
     for (const o of this.levelObjs) {
       this.scene.remove(o);
@@ -449,7 +458,7 @@ export class Renderer {
         band.position.set(c.x, b.min.y + 1.2, c.z);
         const cap = new THREE.Mesh(new THREE.CylinderGeometry(Math.min(w, d) * 0.3, Math.min(w, d) * 0.36, 0.25, 16), light);
         cap.position.set(c.x, b.max.y + 0.12, c.z);
-        band.userData.noAO = cap.userData.noAO = true;
+        this.hideFromPrePass(band, cap);
         this.addLevel(band);
         this.addLevel(cap);
         this.objs.systems.push({ light, head: null, c });
@@ -479,7 +488,7 @@ export class Renderer {
         crown.position.set(c.x, b.max.y + 0.82, c.z);
         parts.push(crown);
         for (const m of parts) {
-          if (m.material === light) m.userData.noAO = true;
+          if (m.material === light) this.hideFromPrePass(m);
           this.addLevel(m);
         }
         this.objs.systems.push({ light, head: null, c: new THREE.Vector3(c.x, b.max.y + 0.8, c.z) });
@@ -684,6 +693,9 @@ export class Renderer {
       };
       place(team === 0 ? 'prop_banner_union' : 'prop_sign_company', 0.4, 3.8, 3.6, side(9.5, 20), 2);
       place('prop_floodlight', 0.8, 1.4, 5.2, side(14, 30), 2);
+      place('prop_pipe_run', 0.55, 4.0, 1.1, side(12, 28), 2);
+      place('prop_barrel', 0.65, 0.7, 0.95, side(10, 26), 2);
+      place('prop_barrel_rusty', 0.65, 0.7, 0.95, side(11.5, 27.5), 2);
     }
 
     // Ore haulers: rail cars fitted exactly over their collision boxes.
@@ -803,10 +815,10 @@ export class Renderer {
     ws.setDensity(Math.max(0.15, Math.min(1, state.rain)));
   }
 
-  /** Motion blur strength, 0 (off) … 1. */
+  /** Motion blur strength, 0 (off) … 1 (active on high/ultra tiers per GamePipeline.RUNTIME_EFFECT_TIERS). */
   setMotionBlur(s: number): void {
     this.blur = Math.max(0, Math.min(1, s));
-    if (this.pipeline.tier !== 'phone') this.pipeline.setMotionBlur(this.blur * 0.34);
+    if (this.pipeline.tier === 'high' || this.pipeline.tier === 'ultra') this.pipeline.setMotionBlur(this.blur * 0.34);
   }
 
   resize(w: number, h: number): void {
@@ -850,17 +862,21 @@ export class Renderer {
     const mb = mapBounds(this.world.map);
     const diag = Math.hypot(mb.maxX - mb.minX, mb.maxZ - mb.minZ);
     if (this.skyline) {
+      this.pipeline.unhideFromPrePass(this.skyline.group);
       this.scene.remove(this.skyline.group);
       this.skyline.dispose();
     }
+    if (this.orbit) this.pipeline.unhideFromPrePass(this.orbit.group);
     this.orbit?.dispose();
     this.orbit = null;
     if (!this.sky.atmosphere.skyMesh.visible) {
       this.orbit = new OrbitalBackdrop(this.currentQuality === 'high');
+      this.pipeline.hideFromPrePass(this.orbit.group);
       this.scene.add(this.orbit.group);
       this.scene.fog = new THREE.FogExp2(0x7192ad, 0.47 / Math.max(95,diag));
     }
     this.skyline = new Skyline(this.dot, diag / 2 + 45, this.currentQuality === 'low');
+    this.pipeline.hideFromPrePass(this.skyline.group);
     this.scene.add(this.skyline.group);
   }
 
@@ -871,8 +887,8 @@ export class Renderer {
 
   private buildLights(): void {
     // Key light (sun/moon), shadows, hemisphere fill, fog & IBL are owned by Fresnel's GameSky.
-    // Keep zero extra PointLights on phone/medium and cap desktop high/ultra base lights to 2 so
-    // unclustered WebGPU forward PBR never stalls shader compilation or blacks out mobile GPUs.
+    // Cap desktop high/ultra base lights to 2; slag pits and generator cores still add local
+    // PointLights on non-phone tiers until clustered lighting replaces them in Phase 2.
     if (this.pipeline.tier === 'phone' || this.pipeline.tier === 'low' || this.pipeline.tier === 'medium') return;
     const mb = mapBounds(this.world.map);
     for (const end of [0, 1]) {
@@ -1042,7 +1058,7 @@ export class Renderer {
         new THREE.MeshStandardMaterial({ color: 0x1a0800, emissive: 0xff5a10, emissiveIntensity: 2.2, roughness: 0.6 }),
       );
       pool.position.set((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2);
-      pool.userData.noAO = true;
+      this.hideFromPrePass(pool);
       pool.userData.slag = true;
       this.addLevel(pool);
       if (this.pipeline.tier !== 'phone') {

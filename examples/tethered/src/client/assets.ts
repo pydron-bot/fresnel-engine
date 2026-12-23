@@ -42,6 +42,9 @@ export const ART_FILES = [
   'prop_sign_company',
   'prop_floodlight',
   'prop_ore_cart',
+  'prop_barrel',
+  'prop_barrel_rusty',
+  'prop_pipe_run',
 ] as const;
 export type ArtName = (typeof ART_FILES)[number];
 

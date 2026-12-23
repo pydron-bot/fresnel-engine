@@ -188,8 +188,14 @@ export function spotRate(notice: number, c: SpotCue): number {
   return r;
 }
 
-export const UNION_NAMES = ['Mags', 'Dutch', 'Tiny', 'Sparky', 'Ox', 'Lefty', 'Rivet', 'Hollis'];
-export const COMPANY_NAMES = ['ASSET-114', 'ASSET-302', 'ASSET-077', 'ASSET-519', 'ASSET-246', 'ASSET-680', 'ASSET-431', 'ASSET-905'];
+export const UNION_NAMES = [
+  'Mags', 'Dutch', 'Tiny', 'Sparky', 'Ox', 'Lefty', 'Rivet', 'Hollis',
+  'Bex', 'Cinder', 'Dredge', 'Gasket', 'Juno', 'Ketch', 'Lug', 'Pry',
+];
+export const COMPANY_NAMES = [
+  'ASSET-114', 'ASSET-302', 'ASSET-077', 'ASSET-519', 'ASSET-246', 'ASSET-680', 'ASSET-431', 'ASSET-905',
+  'ASSET-128', 'ASSET-203', 'ASSET-384', 'ASSET-492', 'ASSET-560', 'ASSET-611', 'ASSET-748', 'ASSET-829',
+];
 
 export function makeProfile(name: string, difficulty: Difficulty, rng: Rng): BotProfile {
   const d = BOT_DIFF[difficulty];
@@ -723,6 +729,7 @@ export class Bot {
         // In view, or it's the one shooting at us.
         const shootingMe = st.target === me.id;
         if (!shootingMe && dot(norm(sub(at, eye)), view) < cosFov) continue;
+        if (!scoped && w.clouds.length > 0 && w.hazeBlocks(eye, at)) continue;
         if (!w.col.clear(eye, at)) continue;
         this.sentryAim = st;
         break;
@@ -738,6 +745,7 @@ export class Bot {
         // A parked bike only close up; a deployed carrier from further off.
         if (d > (v.deployed ? 55 : 25)) continue;
         if (dot(norm(sub(at, eye)), view) < cosFov) continue;
+        if (!scoped && w.clouds.length > 0 && w.hazeBlocks(eye, at)) continue;
         if (!w.col.clear(eye, at)) continue;
         this.vehAim = v;
         break;
@@ -751,6 +759,7 @@ export class Bot {
         const d = dist(eye, m.pos);
         if (d > 25 || d < 3) continue;
         if (dot(norm(sub(m.pos, eye)), view) < cosFov) continue;
+        if (!scoped && w.clouds.length > 0 && w.hazeBlocks(eye, m.pos)) continue;
         if (!this.rng.chance(0.25 + this.profile.tactics * 0.5)) continue;
         if (!w.col.clear(eye, add(m.pos, scale(m.normal, 0.15)))) continue;
         this.mineAim = m;
@@ -1470,8 +1479,14 @@ export class Bot {
     for (let i = 0; i < a.gates.length; i++) {
       if (!a.gateBlocks(i, this.me.team)) continue;
       const g = a.gates[i];
-      const side = Math.sign(a.stageDef.attackSpawns[0].pos.x - g.min.x);
-      if (side < 0 ? pos.x > g.min.x : pos.x < g.max.x) return false;
+      const spawn = a.stageDef.attackSpawns[0].pos;
+      if (g.max.x - g.min.x <= g.max.z - g.min.z) {
+        const side = Math.sign(spawn.x - g.min.x);
+        if (side < 0 ? pos.x > g.min.x : pos.x < g.max.x) return false;
+      } else {
+        const side = Math.sign(spawn.z - g.min.z);
+        if (side < 0 ? pos.z > g.min.z : pos.z < g.max.z) return false;
+      }
     }
     return true;
   }
@@ -1932,6 +1947,8 @@ export class Bot {
       desired = anglesFromDir(sub(this.mineAim.pos, eye));
     } else if ((!tgt || !seen) && this.sentryAim) {
       desired = anglesFromDir(sub(add(this.sentryAim.pos, { x: 0, y: SENTRY_HEAD * 0.6, z: 0 }), eye));
+    } else if ((!tgt || !seen) && this.vehAim) {
+      desired = anglesFromDir(sub(add(this.vehAim.pos, { x: 0, y: tuningOf(this.vehAim).height * 0.5, z: 0 }), eye));
     } else if (tgt && seen && w.time - this.acquiredAt > this.profile.reaction * 0.5) {
       // Reaction lag: the bot tracks a smoothed (late) estimate of where the target is.
       const actual = this.aimPoint(tgt);

@@ -422,6 +422,7 @@ export type GameEvent =
   | { type: 'deploy'; id: number; on: boolean }
   | { type: 'vehicleShot'; id: number; p: number; from: V3; to: V3 }
   | { type: 'matchEnd'; winner: number }
+  | { type: 'relay'; what: 'capture' | 'contest' | 'rotate'; team: number; index: number }
   // Attack / defend (assault.ts): objective moments, and hits on the generator.
   | { type: 'assault'; what: AssaultEventKind; team: number; stage: number; sys: number }
   /** A base turret fired (`sys` = index into Assault.systems). */
@@ -491,16 +492,23 @@ export class World {
   private stepRelay(){
    const points=this.map.relays!;
    const r=this.relay!;
+   const prevOwner=r.owner;
    const interval=30*60;
    const t=this.tick-1;
    const index=Math.floor(t/interval)%points.length;
-   if(r.index!==index)Object.assign(r,points[index],{index});
+   const rotated=r.index!==index;
+   if(rotated)Object.assign(r,points[index],{index});
    r.remaining=Math.ceil((interval-t%interval)/60);
    r.owner=-1;
    for(const p of this.players){
     if(!p.alive||Math.abs(p.pos.y-r.y)>3||(p.pos.x-r.x)**2+(p.pos.z-r.z)**2>49)continue;
-    if(r.owner!==-1 && r.owner!==p.team){r.owner=-2;return;}
+    if(r.owner!==-1 && r.owner!==p.team){r.owner=-2;break;}
     r.owner=p.team;
+   }
+   if(rotated)this.events.push({type:'relay',what:'rotate',team:-1,index:r.index});
+   else if(r.owner!==prevOwner){
+    if(r.owner===-2)this.events.push({type:'relay',what:'contest',team:-1,index:r.index});
+    else if(r.owner>=0)this.events.push({type:'relay',what:'capture',team:r.owner,index:r.index});
    }
    if(r.owner>=0&&++this.relayTicks[r.owner]===60){
     this.relayTicks[r.owner]=0;
@@ -2735,7 +2743,7 @@ export class World {
       const py = pk.def.pos.y;
       const pz = pk.def.pos.z;
       for (const p of this.players) {
-        if (!p.alive) continue;
+        if (!p.alive || p.vehicle >= 0) continue;
         const dx = p.pos.x - px;
         if (dx > 1.1 || dx < -1.1) continue;
         const dz = p.pos.z - pz;

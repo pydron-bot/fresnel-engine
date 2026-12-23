@@ -203,11 +203,9 @@ export class Skyline {
       return out;
     };
     const sil = new THREE.Mesh(merge(parts), dark);
-    sil.userData.noAO = true;
     this.group.add(sil);
     if (lit.length) {
       const w = new THREE.Mesh(merge(lit), windowMat);
-      w.userData.noAO = true;
       (windowMat as THREE.MeshBasicMaterial).side = THREE.DoubleSide;
       this.group.add(w);
     }
