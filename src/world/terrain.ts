@@ -21,6 +21,35 @@ export interface TerrainOptions {
   waterLevel?: number;
   /** World-space height function y = heightAt(x, z). */
   heightAt: (x: number, z: number) => number;
+  /** Ground colours (default: a temperate meadow over sand and granite). Give only the ones to change. */
+  palette?: Partial<TerrainPalette>;
+  /** Height above the water where snow begins and is complete, m (default [16, 28]; `null` for none). */
+  snowLine?: readonly [number, number] | null;
+  /** Leave out every cell that lies wholly below this height, m: seabed nobody sees costs no triangles. */
+  floor?: number;
+}
+
+/** The colours {@link TerrainSystem} blends by height above the water and slope. */
+export interface TerrainPalette {
+  bed: THREE.ColorRepresentation;
+  shore: THREE.ColorRepresentation;
+  grass: THREE.ColorRepresentation;
+  meadow: THREE.ColorRepresentation;
+  rock: THREE.ColorRepresentation;
+  snow: THREE.ColorRepresentation;
+}
+
+/** The index of a grid without the cells whose four corners are all below `floor` (three's `PlaneGeometry` order). */
+function dropSubmergedCells(geo: THREE.BufferGeometry, segs: number, floor: number): void {
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const src = geo.index!;
+  const kept: number[] = [];
+  for (let cell = 0; cell < segs * segs; cell++) {
+    let top = -Infinity;
+    for (let i = 0; i < 6; i++) top = Math.max(top, pos.getY(src.getX(cell * 6 + i)));
+    if (top >= floor) for (let i = 0; i < 6; i++) kept.push(src.getX(cell * 6 + i));
+  }
+  geo.setIndex(kept);
 }
 
 /** Generate a seamless 256×256 procedural micro-grain detail texture on an offscreen canvas (0 external assets). */
@@ -82,16 +111,19 @@ export class TerrainSystem {
       uv.setXY(i, x / 9, z / 9);
     }
     geo.computeVertexNormals();
+    if (opts.floor !== undefined) dropSubmergedCells(geo, segs, opts.floor);
 
     // Biome vertex coloring: submerged lakebed -> wet sand -> meadow grass -> granite cliff -> alpine snow
     const nrm = geo.attributes.normal as THREE.BufferAttribute;
     const colors = new Float32Array(pos.count * 3);
-    const cBed = new THREE.Color(0x283534);
-    const cSand = new THREE.Color(0x9a8868);
-    const cGrass = new THREE.Color(0x466335);
-    const cMeadow = new THREE.Color(0x617840);
-    const cRock = new THREE.Color(0x62605d);
-    const cSnow = new THREE.Color(0xdce5ee);
+    const palette = opts.palette ?? {};
+    const snowLine = opts.snowLine === undefined ? [16, 28] as const : opts.snowLine;
+    const cBed = new THREE.Color(palette.bed ?? 0x283534);
+    const cSand = new THREE.Color(palette.shore ?? 0x9a8868);
+    const cGrass = new THREE.Color(palette.grass ?? 0x466335);
+    const cMeadow = new THREE.Color(palette.meadow ?? 0x617840);
+    const cRock = new THREE.Color(palette.rock ?? 0x62605d);
+    const cSnow = new THREE.Color(palette.snow ?? 0xdce5ee);
     const c = new THREE.Color();
 
     for (let i = 0; i < pos.count; i++) {
@@ -111,7 +143,7 @@ export class TerrainSystem {
       const cliff = THREE.MathUtils.smoothstep(0.88 - up, 0.0, 0.22);
       c.lerp(cRock, cliff);
       // High alpine snow caps
-      const snow = THREE.MathUtils.smoothstep(relH, 16, 28) * THREE.MathUtils.smoothstep(up, 0.65, 0.88);
+      const snow = snowLine ? THREE.MathUtils.smoothstep(relH, snowLine[0], snowLine[1]) * THREE.MathUtils.smoothstep(up, 0.65, 0.88) : 0;
       c.lerp(cSnow, snow);
 
       colors[i * 3] = c.r;

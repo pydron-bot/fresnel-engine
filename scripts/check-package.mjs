@@ -48,9 +48,11 @@ import { CrowdNavigation } from 'fresnel-engine/urban';
 import { VehicleActor } from 'fresnel-engine/vehicles';
 import { ShieldDomes } from 'fresnel-engine/combat';
 import { PrintedConstruction } from 'fresnel-engine/stylized';
+import { installOffline } from 'fresnel-engine/offline';
+import { offlineApp } from 'fresnel-engine/vite';
 
 if (ENGINE_VERSION !== ${JSON.stringify(manifest.version)}) throw Error('Stale packaged version');
-for (const symbol of [GamePipeline, CrowdImpact, GhostTrack, MobileDetailBudget, createBayWeatherState, createReachLayer, VehicleActor, ShieldDomes, PrintedConstruction]) {
+for (const symbol of [GamePipeline, CrowdImpact, GhostTrack, MobileDetailBudget, createBayWeatherState, createReachLayer, VehicleActor, ShieldDomes, PrintedConstruction, installOffline, offlineApp]) {
   if (typeof symbol !== 'function') throw Error('Missing public runtime export');
 }
 const replay=new GhostTrack();
@@ -65,7 +67,7 @@ const crowd = new CrowdNavigation({minX:-4,maxX:4,minZ:-2,maxZ:2});
 crowd.add({x:-2,z:0}, {x:2,z:0});
 crowd.update(1/60);
 if (!(crowd.agents[0].x > -2)) throw Error('Packaged navigation failed');
-console.log('Fresnel', ENGINE_VERSION, 'all eight ESM entry points loaded');
+console.log('Fresnel', ENGINE_VERSION, 'all ten ESM entry points loaded');
 `,
   );
   for (const [module, moduleResolution] of [

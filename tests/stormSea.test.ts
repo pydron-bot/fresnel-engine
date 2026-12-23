@@ -1,0 +1,268 @@
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import * as THREE from 'three/webgpu';
+import { TerrainSystem } from 'fresnel-engine';
+import { offlineApp } from 'fresnel-engine/vite';
+import { BuoyantHull, LIFEBOAT_HULL } from 'fresnel-engine/vehicles';
+import { FoamField, ringGrid, StormSea } from 'fresnel-engine/webgpu';
+import { compileNodeMaterial } from './fixtures/nodeShaders';
+
+const DT = 1 / 60;
+const flat = { heightAt: () => 0 };
+
+function heights(sea: StormSea, x = 0, z = 0): { max: number; min: number } {
+  let max = -Infinity, min = Infinity;
+  for (let t = 0; t < 120; t += 0.25) {
+    const h = sea.sample(x, z, undefined, t).height;
+    max = Math.max(max, h);
+    min = Math.min(min, h);
+  }
+  return { max, min };
+}
+
+describe('StormSea', () => {
+  it('builds from a calm evening to a full storm, and a rogue swell on top', () => {
+    const sea = new StormSea();
+    const calm = heights(sea);
+    sea.state = 1;
+    const storm = heights(sea);
+    sea.swell = 2;
+    const rogue = heights(sea);
+    expect(calm.max).toBeLessThan(0.6);
+    expect(storm.max).toBeGreaterThan(calm.max * 3);
+    expect(rogue.max).toBeGreaterThan(storm.max + 0.5);
+  });
+
+  it('is flat in the shallows and behind a breakwater, and full height outside', () => {
+    const sea = new StormSea({ depthAt: (x) => (x < 0 ? 0 : 20), shelterAt: (_x, z) => (z > 100 ? 0 : 1), coastSize: 800 });
+    sea.state = 1;
+    expect(heights(sea, -100, 0).max).toBeCloseTo(0, 5);
+    expect(heights(sea, 100, 200).max).toBeCloseTo(0, 5);
+    expect(heights(sea, 100, 0).max).toBeGreaterThan(1);
+    // Beyond the coast map it is open sea.
+    expect(heights(sea, 2000, 0).max).toBeGreaterThan(1);
+  });
+
+  it('gives a normal that matches the surface it reports', () => {
+    const sea = new StormSea();
+    sea.state = 0.8;
+    const e = 0.05;
+    for (let i = 0; i < 40; i++) {
+      const x = i * 7.3 - 90, z = i * -4.1 + 40, t = i * 1.7;
+      const s = sea.sample(x, z, { height: 0, normal: new THREE.Vector3(), foam: 0 }, t);
+      const dx = (sea.heightAt(x + e, z, t) - sea.heightAt(x - e, z, t)) / (2 * e);
+      const dz = (sea.heightAt(x, z + e, t) - sea.heightAt(x, z - e, t)) / (2 * e);
+      expect(Math.abs(-s.normal.x / s.normal.y - dx)).toBeLessThan(0.05);
+      expect(Math.abs(-s.normal.z / s.normal.y - dz)).toBeLessThan(0.05);
+    }
+  });
+
+  it('compiles for both renderers, with every option on and off', () => {
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera();
+    for (const backend of ['wgsl', 'glsl'] as const) {
+      for (const full of [true, false]) {
+        const mesh = new StormSea().createMesh({ around: 32, rings: 8, detail: full, lamps: full ? 6 : 0, foam: full ? new FoamField({ resolution: 16 }) : null });
+        const { vertex, fragment } = compileNodeMaterial(mesh, scene, camera, backend);
+        expect(vertex).toContain('vSeaOffset');
+        expect(fragment.length).toBeGreaterThan(2000);
+      }
+    }
+  });
+
+  it('covers the disc to its radius with upward faces', () => {
+    const g = ringGrid(100, 24, 10);
+    const p = g.attributes.position, idx = g.index!;
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+    let area = 0;
+    for (let i = 0; i < idx.count; i += 3) {
+      a.fromBufferAttribute(p, idx.getX(i));
+      b.fromBufferAttribute(p, idx.getX(i + 1)).sub(a);
+      c.fromBufferAttribute(p, idx.getX(i + 2)).sub(a);
+      const y = b.cross(c).y / 2;
+      expect(y).toBeGreaterThan(0);
+      area += y;
+    }
+    expect(area).toBeGreaterThan(Math.PI * 100 * 100 * 0.97);
+    expect(area).toBeLessThan(Math.PI * 100 * 100);
+  });
+});
+
+describe('FoamField', () => {
+  const run = (field: FoamField, speed: number, seconds: number): number => {
+    let z = 0;
+    for (let t = 0; t < seconds; t += DT) {
+      z += speed * DT;
+      field.wake({ x: 0, z, yaw: 0, speed, length: 9, beam: 3 }, DT);
+      field.update(DT, 0, z);
+    }
+    return z;
+  };
+
+  it('draws wash astern and arms that spread, and nothing ahead', () => {
+    const field = new FoamField({ span: 160, resolution: 128 });
+    const z = run(field, 14, 6);
+    expect(field.at(0, z - 8)).toBeGreaterThan(0.4);
+    expect(field.at(0, z + 15)).toBe(0);
+    const width = (behind: number): number => {
+      let w = 0;
+      for (let x = 0; x < 40; x += 0.6) if (field.at(x, z - behind) > 0.06) w = x;
+      return w;
+    };
+    expect(width(30)).toBeGreaterThan(width(6) + 1.5);
+  });
+
+  it('fades to nothing, then stops uploading', () => {
+    const field = new FoamField({ span: 80, resolution: 64, life: 2 });
+    run(field, 10, 3);
+    for (let i = 0; i < 60 * 25; i++) field.update(DT, 0, 30);
+    const { version } = field.texture;
+    for (let i = 0; i < 60; i++) field.update(DT, 0, 30);
+    expect(field.at(0, 25)).toBeLessThan(0.01);
+    expect(field.texture.version).toBe(version);
+  });
+
+  it('leaves no foam from the far edge on water the square moves over', () => {
+    const field = new FoamField({ span: 64, resolution: 64 });
+    field.splash(-25, 0, 4, 1);
+    for (let i = 0; i < 20; i++) field.update(DT * 2, 0, 0);
+    expect(field.at(-25, 0)).toBeGreaterThan(0.3);
+    field.update(DT * 2, 20, 0);
+    // x = 39 is stored in the same cells x = −25 used.
+    expect(field.at(39, 0)).toBe(0);
+  });
+});
+
+describe('BuoyantHull', () => {
+  const settle = (hull: BuoyantHull, seconds: number, throttle = 0, steer = 0, water = flat, boost = false): void => {
+    for (let t = 0; t < seconds; t += DT) hull.update(DT, { throttle, steer, boost }, water);
+  };
+
+  it('floats level at its waterline', () => {
+    const hull = new BuoyantHull();
+    hull.place(0, 1.5, 0, 0);
+    settle(hull, 12);
+    expect(Math.abs(hull.position.y)).toBeLessThan(0.12);
+    expect(Math.abs(hull.pitch)).toBeLessThan(0.06);
+    expect(Math.abs(hull.roll)).toBeLessThan(0.01);
+    expect(Math.hypot(hull.velocity.x, hull.velocity.z)).toBeLessThan(0.05);
+  });
+
+  it('reaches its rated speeds with the bow up, and coasts to a stop', () => {
+    const hull = new BuoyantHull();
+    settle(hull, 14, 1);
+    expect(hull.speed).toBeGreaterThan(LIFEBOAT_HULL.topSpeed * 0.9);
+    expect(hull.speed).toBeLessThan(LIFEBOAT_HULL.topSpeed * 1.05);
+    expect(hull.pitch).toBeLessThan(-0.03);
+    settle(hull, 14, 1, 0, flat, true);
+    expect(hull.speed).toBeGreaterThan(LIFEBOAT_HULL.boostSpeed * 0.88);
+    settle(hull, 25);
+    expect(Math.abs(hull.speed)).toBeLessThan(0.6);
+  });
+
+  it('turns to starboard for positive steer and heels into the turn', () => {
+    const hull = new BuoyantHull();
+    settle(hull, 6, 1);
+    settle(hull, 0.8, 1, 1);
+    expect(hull.yaw).toBeLessThan(-0.2); // The bow points along (sin yaw, cos yaw): starboard is −X from there.
+    expect(hull.roll).toBeGreaterThan(0.03); // Port side up.
+  });
+
+  it('leaves a steep crest at speed, loses the propeller, and slams', () => {
+    const hull = new BuoyantHull();
+    const waves = { heightAt: (_x: number, z: number) => 2.2 * Math.sin(z * 0.13) };
+    let air = 0, slam = 0, dry = false;
+    for (let t = 0; t < 40; t += DT) {
+      hull.update(DT, { throttle: 1, steer: 0, boost: true }, waves);
+      air = Math.max(air, hull.airborne);
+      dry ||= !hull.propWet;
+      if (hull.slam) slam = Math.max(slam, hull.slam.speed);
+      expect(Math.abs(hull.position.y)).toBeLessThan(9);
+      expect(Math.abs(hull.pitch)).toBeLessThan(0.75);
+    }
+    expect(air).toBeGreaterThan(0.15);
+    expect(dry).toBe(true);
+    expect(slam).toBeGreaterThan(3);
+  });
+
+  it('stays upright and stable for ten minutes of storm, at 60 and at 30 steps a second', () => {
+    for (const dt of [1 / 60, 1 / 30]) {
+      const sea = new StormSea();
+      sea.state = 1;
+      sea.swell = 1.5;
+      const hull = new BuoyantHull();
+      for (let t = 0; t < 600; t += dt) {
+        sea.time = t;
+        hull.update(dt, { throttle: Math.sin(t * 0.2), steer: Math.sin(t * 0.37) }, sea);
+        expect(Math.abs(hull.roll)).toBeLessThan(0.84);
+        expect(Math.abs(hull.position.y - sea.heightAt(hull.position.x, hull.position.z))).toBeLessThan(5);
+      }
+    }
+  });
+
+  it('is stopped by a contact and reports how hard it hit', () => {
+    const hull = new BuoyantHull();
+    settle(hull, 5, 1);
+    const speed = hull.speed;
+    expect(hull.push(0, -1, 0.2)).toBeCloseTo(speed, 1);
+    expect(hull.speed).toBeLessThan(0);
+    expect(hull.push(0, -1, 0)).toBe(0);
+  });
+});
+
+describe('TerrainSystem options', () => {
+  const heightAt = (x: number): number => (x < 0 ? -20 : 25);
+
+  it('leaves out seabed below the floor, and only that', () => {
+    const build = (floor?: number): number => {
+      const t = new TerrainSystem(new THREE.Scene(), { size: 64, segments: 32, waterLevel: 0, heightAt, floor });
+      const n = t.mesh.geometry.index!.count / 3;
+      t.dispose();
+      return n;
+    };
+    expect(build()).toBe(2048);
+    expect(build(-6)).toBe(17 * 32 * 2);
+  });
+
+  it('takes a palette and a snow line', () => {
+    const color = (opts: object): number => {
+      const t = new TerrainSystem(new THREE.Scene(), { size: 64, segments: 8, waterLevel: 0, heightAt: () => 25, ...opts });
+      const r = t.mesh.geometry.attributes.color.getX(0);
+      t.dispose();
+      return r;
+    };
+    const plain = color({ snowLine: null });
+    expect(color({})).toBeGreaterThan(plain + 0.2);
+    expect(color({ snowLine: null, palette: { grass: 0xff0000, meadow: 0xff0000 } })).toBeGreaterThan(plain + 0.5);
+  });
+});
+
+describe('offlineApp (fresnel-engine/vite)', () => {
+  it('stores every built file, and a changed file gets a new cache name', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'offline-app-'));
+    try {
+      mkdirSync(join(dir, 'assets'));
+      writeFileSync(join(dir, 'index.html'), 'one');
+      writeFileSync(join(dir, 'assets/a.js'), 'x');
+      writeFileSync(join(dir, 'assets/a.js.map'), '{}');
+      const plugin = offlineApp({ id: 'test', version: '1.2.3', manifest: { name: 'Test' }, exclude: (p) => p.endsWith('.map') });
+      const build = (): string => {
+        plugin.writeBundle({ dir });
+        return readFileSync(join(dir, 'sw.js'), 'utf8');
+      };
+      const first = build();
+      expect(first).toContain('["assets/a.js","index.html"]');
+      expect(first).toContain('1.2.3-');
+      expect(build()).toBe(first);
+      writeFileSync(join(dir, 'index.html'), 'two');
+      expect(build()).not.toBe(first);
+      const emitted: { fileName: string; source: string }[] = [];
+      plugin.generateBundle.call({ emitFile: (f) => (emitted.push(f), '') });
+      expect(JSON.parse(emitted[0].source)).toEqual({ name: 'Test' });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

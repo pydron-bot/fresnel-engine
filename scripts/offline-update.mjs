@@ -1,4 +1,4 @@
-// The offline editions' real worker and registration, around two tiny releases:
+// The real worker and registration of fresnel-engine/offline, around two tiny releases:
 // a downloaded release must start on the next launch, and never under another open window.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -6,17 +6,15 @@ import { createServer } from 'node:http';
 import { chromium } from 'playwright';
 import { transformWithEsbuild } from 'vite';
 
-const read = (path) => readFileSync(new URL('../examples/standalone/' + path, import.meta.url), 'utf8');
-const register = (await transformWithEsbuild(read('register.ts'), 'register.ts')).code;
+const compile = async (file) =>
+  (await transformWithEsbuild(readFileSync(new URL('../src/offline/' + file, import.meta.url), 'utf8'), file, { sourcemap: false })).code;
+const register = (await compile('install.ts')) + '\nvoid installOffline();';
+const { offlineWorkerSource } = await import('data:text/javascript,' + encodeURIComponent(await compile('worker.ts')));
 let release = 1;
 const files = {
   'index.html': () => `<!doctype html><title>${release}</title><script type="module" src="./register.js"></script>`,
   'register.js': () => register,
-  'sw.js': () =>
-    read('sw.template.js')
-      .replace('__GAME__', 'fixture')
-      .replace('__REVISION__', String(release))
-      .replace('__PRECACHE__', JSON.stringify(['index.html', 'register.js'])),
+  'sw.js': () => offlineWorkerSource({ id: 'fixture', revision: String(release), files: ['index.html', 'register.js'] }),
 };
 const server = createServer((req, res) => {
   const file = new URL(req.url, 'http://localhost').pathname.slice('/game/'.length);
