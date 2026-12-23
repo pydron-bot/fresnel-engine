@@ -32,6 +32,8 @@ export interface FoliageFrame {
 
 /** The game's budgets: its streets, cars and people have the rest of each tier's triangles. */
 const budgetFor = (tier: QualityTier): FoliageBudget => FOLIAGE_BUDGETS[tier];
+/** Lighter and a little cooler than life, as the rest of the game is painted. */
+const TONE = [1.3, 0.9, 1.25] as const;
 /** Its materials take the opening over the player in the overhead view by this name (`applySeeThrough`). */
 const MATERIAL = 'curbside-forest';
 
@@ -60,7 +62,7 @@ export class CurbsideFoliage {
       budget: budgetFor(this.tier), plants: this.plan.plants, kinds: this.plan.coverKinds, cover: this.plan.cover,
       season: this.spec.season, wind: this.wind, dress: addWorldLight, name: MATERIAL,
     });
-    field.tone(...(this.spec.tone ?? [1, 1, 1]));
+    field.tone(...(this.spec.tone ?? TONE));
     this.group.add(field.group);
     this.pictured = false;
     return field;

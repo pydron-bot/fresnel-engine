@@ -588,7 +588,7 @@ export class FoliageField {
   /** Sun through the leaves, seen from behind them and round their edges. */
   private glow(color: N, normal: N, leaf: N): N {
     const back = pow(max(dot(normalize(positionWorld.sub(cameraPosition)), this.uSunDir), 0), 4).mul(0.5);
-    const wrap = max(dot(normal, this.uSunDir).negate(), 0).mul(0.14);
+    const wrap = max(dot(normal, this.uSunDir).negate(), 0).mul(0.24);
     return color.mul(this.uSunColor).mul(leaf).mul(back.add(wrap)).mul(smoothstep(0, 0.12, this.uSunDir.y));
   }
 

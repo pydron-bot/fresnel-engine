@@ -88,7 +88,7 @@ export interface FoliageCover {
 
 export interface PlaceFoliage {
   season: FoliageSeason;
-  /** Leaf brightness, colour strength and wood brightness, to sit in the place's palette (1, 1, 1). */
+  /** Leaf brightness, colour strength and wood brightness, to sit in the place's palette (the game's own, 1.3, 0.9, 1.25, when left out). */
   tone?: readonly [number, number, number];
   /** What stands for the plants in the map file and in `island/forest.ts`' woods. Those not named keep their models. */
   standIns: Readonly<Record<string, FoliageStandIn>>;
