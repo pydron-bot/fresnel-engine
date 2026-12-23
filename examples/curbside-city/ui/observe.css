@@ -76,6 +76,10 @@
 body[data-device='touch'] .obs-elev.on { display: grid; }
 body[data-device='touch'] .obs-drawer { width: min(22rem, calc(100vw - var(--edge-l) - var(--edge-r) - 200px - 3.4rem - 2 * var(--s-2))); }
 
+@media (max-aspect-ratio: 1/1) {
+  body[data-device='touch'] .obs-drawer { width: min(22rem, calc(100vw - var(--edge-l) - var(--edge-r))); max-height: 55dvh; }
+}
+
 body[data-hand='left'] .obs-sandbox { right: auto; left: var(--edge-l); }
 body[data-hand='left'] .obs-bar { justify-content: flex-start; }
 body[data-hand='left'] .obs-elev { left: auto; right: calc(var(--edge-r) + 200px); }

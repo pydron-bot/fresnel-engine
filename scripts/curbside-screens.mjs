@@ -103,6 +103,8 @@ try {
     const queue = [...names];
     const work = async (page) => {
       for (let screen = queue.shift(); screen; screen = queue.shift()) {
+        // Start at the first size, not turned the way the last screen ended.
+        await page.setViewportSize({ width: group[0][1][0], height: group[0][1][1] });
         await page.goto(url);
         await page.waitForSelector('html[data-ready]', { state: 'attached' });
         await page.evaluate((n) => window.screens.show(n), screen);
@@ -117,8 +119,10 @@ try {
             // (The countdown's numbers and the street's name fade away as they end.)
             for (const a of document.getAnimations()) {
               if (a.effect?.getComputedTiming().endTime === Infinity) continue;
-              if (a.effect?.target?.closest('#countdown, .ui-area-card')) a.currentTime = 300;
-              else a.finish();
+              if (a.effect?.target?.closest('#countdown, .ui-area-card')) {
+                a.pause();
+                a.currentTime = 300;
+              } else a.finish();
             }
             await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
           });
