@@ -30,6 +30,7 @@ export const WEAPON_LABELS: Record<string, string> = {
   roadkill: 'Vehicle ram',
   wreck: 'Vehicle wreck',
   apcgun: 'Bastion autocannon',
+  arcCombo: 'Arc Combo',
   fall: 'Fall',
 };
 

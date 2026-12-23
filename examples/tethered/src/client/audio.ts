@@ -286,6 +286,12 @@ export class Audio {
             // Sensor overload: a piercing burst of noise.
             this.hiss(o, 'highpass', 3000, 6000, 1.2, 1.1);
             this.tone(o, 'square', 3500, 3300, 0.9, 0.3);
+          } else if (e.kind === 'arcCombo') {
+            // UT-style Arc Combo detonation: deep sub-drop, electric sweep, and sharp crackle.
+            this.hiss(o, 'bandpass', 4800, 140, 1.35, 1.6, 1.2);
+            this.tone(o, 'sawtooth', 1200, 48, 0.9, 1.1);
+            this.tone(o, 'sine', 95, 24, 0.95, 1.5);
+            this.hiss(o, 'highpass', 5500, 1200, 0.45, 0.9);
           } else if (e.kind === 'haze') {
             this.hiss(o, 'bandpass', 1500, 500, 1.6, 0.7, 0.8);
           } else {
@@ -314,6 +320,15 @@ export class Audio {
               this.tone(o, 'sine', 2200, 2200, 0.05, 0.8);
               this.tone(o, 'sine', 3000, 3000, 0.07, 0.6, 0.05);
             } else this.tone(o, 'triangle', 1500, 1300, 0.04, 0.6);
+            if (e.broke === 'shield') {
+              // Crisp glassy shield break confirmation.
+              this.tone(o, 'sine', 2600, 620, 0.22, 0.65);
+              this.hiss(o, 'highpass', 4500, 2000, 0.16, 0.5);
+            } else if (e.broke === 'armour') {
+              // Metallic plating crack.
+              this.tone(o, 'square', 420, 140, 0.12, 0.5);
+              this.hiss(o, 'bandpass', 2200, 800, 0.14, 0.45, 2);
+            }
           } else if (e.victim === me) {
             if (localHurt) break;
             localHurt = true;
@@ -653,6 +668,11 @@ export class Audio {
         this.tone(o, 'sine', 2900, 1500, 0.22, 0.5);
         this.tone(o, 'square', 1800, 1800, 0.03, 0.15, 0.05);
         break;
+      case 'arcCombo':
+        // Arc Combo: electric chord stab + high sweep.
+        this.stab(o, [A * 2, A * 2.5, A * 3], 0.45, 0.26, 0, 900, 5200, 'sawtooth');
+        this.tone(o, 'sine', 120, 40, 0.4, 0.7);
+        break;
       case 'multi': {
         // One rising note per link, the last one held.
         const steps = [0, 4, 7, 12, 16, 19, 24];
@@ -855,4 +875,4 @@ export class Audio {
   }
 }
 
-const FEAT_RANK: Record<FeatKind, number> = { spree: 6, endSpree: 5, multi: 4, firstBlood: 3, payback: 2, gravity: 2, spine: 3, headshot: 1 };
+const FEAT_RANK: Record<FeatKind, number> = { spree: 6, endSpree: 5, multi: 4, firstBlood: 3, arcCombo: 4, payback: 2, gravity: 2, spine: 3, headshot: 1 };

@@ -111,6 +111,7 @@ export const ATTACK_ROW: Record<KillWeapon, number> = {
   roadkill: -1,
   wreck: -1,
   apcgun: -1,
+  arcCombo: W.Carbine,
 };
 
 export interface RowStats {

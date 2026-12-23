@@ -112,7 +112,7 @@ describe('combat', () => {
     expect(100 - b2.health).toBeGreaterThan((100 - hits) * 1.5);
   });
 
-  it('own rockets hurt (half) but never push: no rocket jumping', () => {
+  it('own rockets hurt (half) and allow controlled rocket jumping', () => {
     const { w, a } = duel();
     a.has[W.Hydra] = true;
     a.ammo[W.Hydra] = 5;
@@ -122,7 +122,8 @@ describe('combat', () => {
     for (let i = 0; i < 30; i++) w.step([{ ...idleInput(0, -1.5), fire: i === 0 }, idleInput()]);
     expect(a.health).toBeLessThan(100);
     expect(100 - a.health).toBeLessThanOrEqual(HYDRA.damage * RULES.selfDamage + 1);
-    expect(a.pos.y).toBeLessThan(0.05);
+    expect(a.pos.y).toBeGreaterThan(0.5);
+    expect(a.pos.y).toBeLessThan(6);
   });
 
   it('rockets knock enemies back', () => {

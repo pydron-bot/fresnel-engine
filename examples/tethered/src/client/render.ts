@@ -12,7 +12,7 @@ import type { GameEvent, Player, World } from '../sim/world.ts';
 import { dressMap } from '../kit/dress.ts';
 import { art, artReady, loadArt, mapKit, materialsNamed, type ArtName } from './assets.ts';
 import { traversalWeight, animateFrame, animFire, animHit, animReset, ViewSway } from './frameanim.ts';
-import { buildFrame, buildPickup, buildThrowable, buildViewWeapons, PICKUP_GLOW, TEAM_COLORS, type FrameModel, type ViewWeapon } from './models.ts';
+import { buildFrame, buildPickup, buildThrowable, buildViewGauntlets, buildViewWeapons, PICKUP_GLOW, TEAM_COLORS, tintViewGauntlets, type FrameModel, type ViewGauntlets, type ViewWeapon } from './models.ts';
 import { concrete, container, grating, ground, hazard, softDot, steelPanels } from './textures.ts';
 import { heightAt, terrainMax, type Terrain } from '../sim/terrain.ts';
 import { GamePipeline, GameSky } from '../../../../src/webgpu';
@@ -57,6 +57,16 @@ interface Beam {
   mat: THREE.MeshBasicMaterial;
   life: number;
   max: number;
+}
+
+interface Casing {
+  pos: THREE.Vector3;
+  vel: THREE.Vector3;
+  rot: THREE.Euler;
+  spin: THREE.Vector3;
+  life: number;
+  floor: number;
+  color: number;
 }
 
 interface Debris {
@@ -164,8 +174,18 @@ export class Renderer {
   private liveClouds = new Set<number>();
   private viewWeapons: ViewWeapon[];
   private vmRoot = new THREE.Group();
-  private muzzleFlash: THREE.Sprite;
+  private gauntlets: ViewGauntlets;
+  private muzzleFlash: THREE.Group;
+  private muzzleCore: THREE.Sprite;
+  private muzzleStarMat: THREE.MeshBasicMaterial;
   private muzzleT = 0;
+  private casingMesh: THREE.InstancedMesh;
+  private casings: Casing[] = [];
+  private casingCap: number;
+  private readonly casingDummy = new THREE.Object3D();
+  private readonly casingColor = new THREE.Color();
+  private hitPunchT = 0;
+  private hitPunchAmt = 0;
   private readonly combat = new CombatFeel();
   private combatView = -1;
   combatMotion = 1;
@@ -270,12 +290,43 @@ export class Renderer {
     // Single-pass Fresnel WebGPU viewmodel: parent directly to camera (stays inside near plane 0.04 & player radius).
     this.vmRoot.scale.setScalar(0.28);
     this.camera.add(this.vmRoot);
-    this.muzzleFlash = new THREE.Sprite(
+    this.gauntlets = buildViewGauntlets(world.players[0]?.team ?? 0);
+    this.vmRoot.add(this.gauntlets.group);
+    this.muzzleFlash = new THREE.Group();
+    this.muzzleCore = new THREE.Sprite(
       new THREE.SpriteMaterial({ map: this.dot, color: new THREE.Color(0xffd27a).multiplyScalar(HDR), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }),
     );
-    this.muzzleFlash.scale.setScalar(0.14);
+    this.muzzleCore.scale.setScalar(0.14);
+    this.muzzleFlash.add(this.muzzleCore);
+    // 3D geometric crossed flash fins for crisp angular gunplay silhouette.
+    this.muzzleStarMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(0xffd27a).multiplyScalar(HDR),
+      blending: THREE.AdditiveBlending,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const finGeo = new THREE.PlaneGeometry(0.11, 0.34);
+    finGeo.rotateX(Math.PI / 2);
+    for (let k = 0; k < 2; k++) {
+      const fin = new THREE.Mesh(finGeo, this.muzzleStarMat);
+      fin.rotation.z = (k * Math.PI) / 2;
+      fin.position.z = -0.14;
+      this.muzzleFlash.add(fin);
+    }
     this.muzzleFlash.visible = false;
     this.vmRoot.add(this.muzzleFlash);
+    // Pooled instanced brass / energy-cell casing emitter (1 draw call total).
+    this.casingCap = TOUCH ? 32 : 64;
+    this.casingMesh = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.011, 0.011, 0.048, 6),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.8, roughness: 0.28 }),
+      this.casingCap,
+    );
+    this.casingMesh.count = 0;
+    this.casingMesh.frustumCulled = false;
+    this.casingMesh.castShadow = this.casingMesh.receiveShadow = false;
+    this.scene.add(this.casingMesh);
 
     this.marks = new Marks(this.scene, this.dot, TOUCH);
     this.sparks = new Sparks(this.scene, TOUCH ? 200 : 500);
@@ -725,6 +776,10 @@ export class Renderer {
     this.projMeshes.clear();
     for (const d of this.debris) this.scene.remove(d.mesh);
     this.debris = [];
+    this.casings.length = 0;
+    this.casingMesh.count = 0;
+    this.hitPunchT = 0;
+    this.hitPunchAmt = 0;
     this.marks.clear();
     this.roleFx.clear();
     this.vehicleFx.clear();
@@ -1286,6 +1341,66 @@ export class Renderer {
     }
   }
 
+  private ejectCasing(weapon: number, duplex: boolean): void {
+    if (weapon !== W.Carbine && weapon !== W.Scatter && weapon !== W.Pistol && weapon !== W.Smg) return;
+    if (this.casings.length >= this.casingCap) this.casings.shift();
+    const vw = this.viewWeapons[weapon];
+    vw.muzzle.getWorldPosition(tmpV);
+    const camRight = tmpP1.set(1, 0, 0).applyQuaternion(this.camera.quaternion);
+    const camUp = tmpP2.set(0, 1, 0).applyQuaternion(this.camera.quaternion);
+    const pos = tmpV.clone().addScaledVector(camRight, 0.05).addScaledVector(camUp, -0.02);
+    const vel = camRight
+      .clone()
+      .multiplyScalar(1.8 + Math.random() * 1.1)
+      .addScaledVector(camUp, 1.3 + Math.random() * 0.9);
+    const color = weapon === W.Scatter ? 0xc83a2c : weapon === W.Carbine ? (duplex ? 0xffb347 : 0x5cd6ff) : 0xdcb464;
+    const floor = this.groundBelow(pos.x, pos.y + 0.1, pos.z) ?? pos.y - 1.4;
+    this.casings.push({
+      pos,
+      vel,
+      rot: new THREE.Euler(Math.random() * 6, Math.random() * 6, Math.random() * 6),
+      spin: new THREE.Vector3(10 + Math.random() * 14, 6 + Math.random() * 10, 8 + Math.random() * 12),
+      life: 1.4 + Math.random() * 0.4,
+      floor,
+      color,
+    });
+  }
+
+  private triggerHitPunch(amt: number): void {
+    if (this.combatMotion <= 0) return;
+    this.hitPunchAmt = Math.max(this.hitPunchAmt, amt * this.combatMotion);
+    this.hitPunchT = 0.095;
+  }
+
+  private poseGauntlets(me: Player): void {
+    tintViewGauntlets(this.gauntlets, me.team);
+    const cooking = me.cookT >= 0;
+    const { left, right } = this.gauntlets;
+    if (me.weapon === W.Blade) {
+      right.position.set(0.05, -0.14, 0.16);
+      right.rotation.set(-0.2, 0.35, -0.35);
+      left.visible = cooking;
+    } else if (me.weapon === W.Pistol) {
+      right.position.set(0.0, -0.16, 0.14);
+      right.rotation.set(0.08, 0.05, -0.05);
+      left.position.set(-0.1, -0.19, 0.11);
+      left.rotation.set(0.18, -0.45, 0.35);
+      left.visible = true;
+    } else {
+      const pump = me.weapon === W.Scatter ? Math.max(0, this.combat.z) * 0.8 : 0;
+      right.position.set(0.015, -0.145, 0.18);
+      right.rotation.set(0.04, 0.04, -0.08);
+      left.position.set(-0.125, -0.14, -0.22 + pump);
+      left.rotation.set(0.16, -0.52, 0.42);
+      left.visible = true;
+    }
+    if (cooking) {
+      left.visible = true;
+      left.position.set(-0.34, -0.12, -0.12);
+      left.rotation.set(0.35, -0.2, 0.25);
+    }
+  }
+
   private gunTip(p: Player): THREE.Vector3 {
     // The GLB frame's arm-cannon muzzle, as posed in the last rendered frame.
     const f = this.frames[p.id];
@@ -1323,8 +1438,16 @@ export class Renderer {
             break;
           }
           if (e.p === viewId) {
-            this.muzzleT = 0.05;
-            this.combat.fire(e.weapon, e.alt, e.weapon === W.Carbine && !!w.settings.roles && usesDuplex(p));
+            this.muzzleT = 0.055;
+            const duplex = e.weapon === W.Carbine && !!w.settings.roles && usesDuplex(p);
+            this.combat.fire(e.weapon, e.alt, duplex);
+            this.ejectCasing(e.weapon, duplex);
+            // Subtle barrel smoke wisp after firing.
+            const vw = this.viewWeapons[e.weapon];
+            if (vw && e.weapon !== W.Rail) {
+              vw.muzzle.getWorldPosition(tmpV);
+              this.particle(tmpV, tmpP1.set(0, 0.45, 0), 0x8b9098, 0.28, 0.06, 0.22, { alpha: 0.28, additive: false, drag: 1.5 });
+            }
           } else {
             const tip = this.gunTip(p);
             this.particle(tip, new THREE.Vector3(), 0xffc870, 0.06, 0.5, 0.2);
@@ -1439,7 +1562,9 @@ export class Renderer {
           this.burst(pos, 28, 0xffb537, 13, 0.55, 0.16, 9);
           this.smoke(pos, 10, 1.5, 2.5, 0x605e64);
           this.flash(pos, 0xff8222, 44, 0.32);
-          this.shake = Math.max(this.shake, 0.26 * Math.max(0, 1 - this.camera.position.distanceTo(pos) / 19));
+          const d = this.camera.position.distanceTo(pos);
+          this.shake = Math.max(this.shake, 0.26 * Math.max(0, 1 - d / 19));
+          if (d < 16) this.triggerHitPunch(0.65);
           break;
         }
         case 'impact': {
@@ -1476,7 +1601,15 @@ export class Renderer {
             this.flash(pos, 0xffffff, 120, 0.4);
             break;
           }
-          if (e.kind === 'mortar' || e.kind === 'sticky') {
+          if (e.kind === 'arcCombo') {
+            this.particle(pos, new THREE.Vector3(), 0xdff8ff, 0.35, 1.4, e.radius * 1.4, { alpha: 0.95 });
+            this.burst(pos, 42, 0x62f0ff, 18, 0.55, 0.16, 4);
+            this.burst(pos, 26, 0xc288ff, 14, 0.6, 0.18, 6);
+            this.waves.emit(pos, e.radius * 1.25, 0x62f0ff, 0.55);
+            this.waves.emit(pos.clone().add(new THREE.Vector3(0, 0.15, 0)), e.radius * 0.9, 0xc288ff, 0.42);
+            this.flash(pos, 0x6ce8ff, 140, 0.45);
+            this.triggerHitPunch(1.0);
+          } else if (e.kind === 'mortar' || e.kind === 'sticky') {
             this.particle(pos, new THREE.Vector3(), 0x8fd0ff, 0.3, 0.6, e.radius * 1.8, { alpha: 0.85 });
             this.burst(pos, 26, 0x9fd8ff, 12, 0.45, 0.14, 6);
             this.burst(pos, 10, 0xffc070, 8, 0.5, 0.18, 10);
@@ -1515,7 +1648,7 @@ export class Renderer {
           }
           if (e.kind !== 'emp') this.blastMarks(pos, e.radius, e.kind === 'mortar' || e.kind === 'sticky' ? 0x8fd0ff : 0xffa050, e.kind === 'shard' || e.kind === 'mine' || e.kind === 'rocket');
           const d = this.camera.position.distanceTo(pos);
-          const big = e.kind === 'rocket' || e.kind === 'wreck' || e.kind === 'bigwreck' || e.kind === 'shard' || e.kind === 'mine' || e.kind === 'sticky' || e.kind === 'mortar';
+          const big = e.kind === 'rocket' || e.kind === 'wreck' || e.kind === 'bigwreck' || e.kind === 'shard' || e.kind === 'mine' || e.kind === 'sticky' || e.kind === 'mortar' || e.kind === 'arcCombo';
           this.shake = Math.max(this.shake, (big ? 0.5 : 0.25) * Math.max(0, 1 - d / 14));
           break;
         }
@@ -1529,7 +1662,12 @@ export class Renderer {
           }
           if (e.victim !== viewId) {
             const c = w.center(v);
-            this.burst(new THREE.Vector3(c.x, c.y + (e.head ? 0.7 : 0), c.z), e.head ? 8 : 3, e.head ? 0xffffff : 0xffb050, 4, 0.25, 0.1, 10);
+            const hitPos = new THREE.Vector3(c.x, c.y + (e.head ? 0.7 : 0), c.z);
+            this.burst(hitPos, e.head ? 8 : 3, e.head ? 0xffffff : 0xffb050, 4, 0.25, 0.1, 10);
+            if (e.broke) {
+              // Armor-break / shield-pop shard burst.
+              this.burst(hitPos, e.broke === 'shield' ? 16 : 12, e.broke === 'shield' ? 0x66e8ff : 0xffb648, 8.5, 0.38, 0.12, 9);
+            }
           } else {
             const source = w.players[e.attacker];
             this.combat.hit(e.damage, e.head, v.yaw, source ? source.pos.x - v.pos.x : 0, source ? source.pos.z - v.pos.z : 0);
@@ -1545,6 +1683,9 @@ export class Renderer {
           this.burst(c, 30, 0xffc060, 9, 0.6, 0.14, 12);
           this.burst(c, 10, TEAM_COLORS[v.team].light, 5, 0.5, 0.25, 0);
           this.smoke(c, 6, 1.2, 1.4, 0x2a2a2a);
+          if (e.killer === viewId && (e.weapon === 'spine' || (e.weapon === 'rail' && e.head) || e.weapon === 'arcCombo')) {
+            this.triggerHitPunch(e.weapon === 'spine' ? 1.1 : 0.85);
+          }
           this.flash(c, 0xffa050, 20, 0.25);
           break;
         }
@@ -1884,11 +2025,13 @@ export class Renderer {
       this.shake = Math.max(0, this.shake - dt * 2.5);
     }
     if (!me || me.alive) this.killZoom = 0;
+    if (this.hitPunchT > 0) this.hitPunchT = Math.max(0, this.hitPunchT - dt);
+    const punchFov = this.hitPunchT > 0 ? Math.sin((this.hitPunchT / 0.095) * Math.PI) * 3.8 * this.hitPunchAmt : 0;
     // Aim down sights: narrow the view by the weapon's zoom (on the tangent, so the
     // centre magnifies by exactly `zoom`), and slow the look speed to match.
     const zoom = me && me.alive ? adsZoom(me) : 1;
     this.aimScale = 1 / zoom;
-    const baseFov = this.fov * (1 - 0.4 * this.killZoom * this.killZoom);
+    const baseFov = this.fov * (1 - 0.4 * this.killZoom * this.killZoom) + punchFov;
     const fov = zoom === 1 ? baseFov : (2 * Math.atan(Math.tan((baseFov * Math.PI) / 360) / zoom) * 180) / Math.PI;
     if (cam.fov !== fov) {
       cam.fov = fov;
@@ -1985,15 +2128,22 @@ export class Renderer {
     if (vw.glowMat && me.weapon === W.Smg) vw.glowMat.emissiveIntensity = (vw.glowBase ?? 1) * (me.ricochetT > 0 ? 2 : 1);
     if (vw.glowMat && me.weapon === W.Rail) vw.glowMat.emissiveIntensity = Math.min(3, (vw.glowBase ?? 1) * (1 + me.railCharge * 1.5));
     this.updateVmNade(me);
+    this.poseGauntlets(me);
     this.muzzleT -= dt;
     this.muzzleFlash.visible = this.muzzleT > 0;
     if (this.muzzleFlash.visible) {
       // The flash is also a child of vmRoot. Its placement must be local to that scaled group.
       vw.muzzle.getWorldPosition(this.muzzleFlash.position);
       this.vmRoot.worldToLocal(this.muzzleFlash.position);
-      this.muzzleFlash.material.color.set(this.world.settings.roles && usesDuplex(me) ? 0xffab27 : 0xffd27a).multiplyScalar(HDR);
-      this.muzzleFlash.material.rotation = Math.random() * Math.PI;
-      this.muzzleFlash.scale.setScalar(me.weapon === W.Carbine ? 0.18 : me.weapon === W.Pistol || me.weapon === W.Smg ? 0.2 : 0.35);
+      const fc = this.world.settings.roles && usesDuplex(me) ? 0xffab27 : me.weapon === W.Rail ? 0xc088ff : me.weapon === W.Smg ? 0xc2ff60 : 0xffd27a;
+      this.muzzleCore.material.color.set(fc).multiplyScalar(HDR);
+      this.muzzleStarMat.color.set(fc).multiplyScalar(HDR);
+      const roll = Math.random() * Math.PI;
+      this.muzzleCore.material.rotation = roll;
+      this.muzzleFlash.rotation.z = roll;
+      const sc = me.weapon === W.Carbine ? 1.0 : me.weapon === W.Pistol || me.weapon === W.Smg ? 0.9 : 1.45;
+      this.muzzleCore.scale.setScalar(sc * 0.16);
+      this.muzzleFlash.scale.setScalar(sc);
     }
   }
 
@@ -2187,6 +2337,37 @@ export class Renderer {
     this.marks.update(dt);
     this.sparks.update(dt);
     this.waves.update(dt);
+    for (let i = this.casings.length - 1; i >= 0; i--) {
+      const c = this.casings[i];
+      c.life -= dt;
+      if (c.life <= 0) {
+        this.casings.splice(i, 1);
+        continue;
+      }
+      c.vel.y -= 16 * dt;
+      c.pos.addScaledVector(c.vel, dt);
+      if (c.pos.y < c.floor + 0.015) {
+        c.pos.y = c.floor + 0.015;
+        c.vel.y = Math.abs(c.vel.y) * 0.42;
+        c.vel.x *= 0.65;
+        c.vel.z *= 0.65;
+        c.spin.multiplyScalar(0.55);
+      }
+      c.rot.x += c.spin.x * dt;
+      c.rot.y += c.spin.y * dt;
+      c.rot.z += c.spin.z * dt;
+      this.casingDummy.position.copy(c.pos);
+      this.casingDummy.rotation.copy(c.rot);
+      this.casingDummy.scale.setScalar(Math.min(1, c.life * 3));
+      this.casingDummy.updateMatrix();
+      this.casingMesh.setMatrixAt(i, this.casingDummy.matrix);
+      this.casingMesh.setColorAt(i, this.casingColor.setHex(c.color));
+    }
+    this.casingMesh.count = this.casings.length;
+    if (this.casings.length > 0) {
+      this.casingMesh.instanceMatrix.needsUpdate = true;
+      if (this.casingMesh.instanceColor) this.casingMesh.instanceColor.needsUpdate = true;
+    }
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
       p.life -= dt;

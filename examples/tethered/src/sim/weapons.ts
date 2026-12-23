@@ -136,6 +136,22 @@ export const DUPLEX = {
   falloff: { start: 28, end: 62, min: 0.55 },
 };
 
+/**
+ * Arc Combo (UT shock-combo equivalent): shooting an airborne/resting EMP orb
+ * or Arc Mortar sticky charge with Rail, Coil Pistol, Pulse Carbine, or SMG
+ * triggers a wide electric detonation.
+ */
+export const ARC_COMBO = {
+  radius: 8.5,
+  damage: 115,
+  edge: 0.35,
+  knockback: 13,
+  armourStrip: 60,
+  scramble: 1.2,
+  hitRadius: 0.55,
+  minAge: 0.08,
+};
+
 /** Pulse Carbine: full-auto hitscan. Alt: EMP charge (bouncing grenade). */
 export const CARBINE = {
   refire: 0.1,

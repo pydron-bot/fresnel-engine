@@ -18,7 +18,7 @@ import { BOT_DIFF, PERCEPTION } from './bot.ts';
 import { MOVE } from './physics.ts';
 import { ROLE_TUNING } from './roles.ts';
 import { VEHICLES } from './vehicles.ts';
-import { ADS, BLADE, CARBINE, DUPLEX, HYDRA, MORTAR, PISTOL, RAIL, RULES, SCATTER, SMG, THROW, WEAPONS } from './weapons.ts';
+import { ADS, ARC_COMBO, BLADE, CARBINE, DUPLEX, HYDRA, MORTAR, PISTOL, RAIL, RULES, SCATTER, SMG, THROW, WEAPONS } from './weapons.ts';
 
 export type Overrides = Record<string, number>;
 
@@ -41,6 +41,7 @@ const ROOTS: [string, Obj][] = [
   ['move', MOVE],
   ['rules', RULES],
   ['carbine', CARBINE],
+  ['arcCombo', ARC_COMBO],
   ['duplex', DUPLEX],
   ['scatter', SCATTER],
   ['hydra', HYDRA],

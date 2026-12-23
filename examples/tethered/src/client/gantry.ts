@@ -144,18 +144,23 @@ export function patrol(ship: T.Object3D, t: number) {
 export function rail(slot: number) {
   const p = new Plates();
   const smg = slot === W.Smg;
-  const y = smg ? 0.084 : 0.095;
-  const accent = smg ? 0xaffe52 : 0x4ce8ff;
-  p.add(0, y, -0.074, 0.105, 0.028, 0.14, 0x242c3c);
-  p.add(0, y + 0.085, -0.084, 0.076, 0.012, 0.048, 0x778699);
+  const scatter = slot === W.Scatter;
+  const y = smg ? 0.084 : scatter ? 0.104 : 0.095;
+  const accent = smg ? 0xaffe52 : scatter ? 0xff9b38 : 0x4ce8ff;
+  const width = scatter ? 0.092 : 0.105;
+  p.add(0, y, -0.074, width, scatter ? 0.02 : 0.028, scatter ? 0.11 : 0.14, 0x242c3c);
+  p.add(0, y + (scatter ? 0.068 : 0.085), -0.084, scatter ? 0.068 : 0.076, 0.011, 0.044, 0x778699);
   for (const s of [-1, 1]) {
-    p.add(0.05 * s, y + 0.04, -0.082, 0.013, 0.073, 0.052, 0x394966);
-    p.add(0.044 * s, y + 0.076, -0.082, 0.015, 0.028, 0.052, 0x546783, 0.64 * s);
-    p.add(0.05 * s, y + 0.038, -0.054, 0.007, 0.023, 0.004, accent, 0, 2);
-    p.add(0.052 * s, y - 0.04, -0.235, 0.018, 0.087, 0.19, 0xc05722);
-    for (let k = 0; k < 5; k++) p.add(0.062 * s, y - 0.038, -0.31 + k * 0.031, 0.007, 0.055, 0.012, 0x151e2c, 0.0);
+    const sx = (scatter ? 0.043 : 0.05) * s;
+    p.add(sx, y + (scatter ? 0.032 : 0.04), -0.082, 0.012, scatter ? 0.058 : 0.073, 0.048, 0x394966);
+    p.add((scatter ? 0.038 : 0.044) * s, y + (scatter ? 0.06 : 0.076), -0.082, 0.014, 0.024, 0.048, 0x546783, 0.64 * s);
+    p.add(sx, y + (scatter ? 0.03 : 0.038), -0.054, 0.007, 0.02, 0.004, accent, 0, 2);
+    if (!scatter) {
+      p.add(0.052 * s, y - 0.04, -0.235, 0.018, 0.087, 0.19, 0xc05722);
+      for (let k = 0; k < 5; k++) p.add(0.062 * s, y - 0.038, -0.31 + k * 0.031, 0.007, 0.055, 0.012, 0x151e2c, 0.0);
+    }
   }
-  p.add(0, y + 0.043, -0.098, 0.007, 0.007, 0.004, 0xff5522, 0, 4);
+  p.add(0, y + (scatter ? 0.034 : 0.043), -0.098, scatter ? 0.009 : 0.007, scatter ? 0.009 : 0.007, 0.004, scatter ? 0xff7722 : 0xff5522, 0, 4);
   return p.finish('Open reflex • charge rail');
 }
 

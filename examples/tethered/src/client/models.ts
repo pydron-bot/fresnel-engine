@@ -276,6 +276,68 @@ const VM_ART: { file: ArtName; tip?: string; glow?: string; pos?: [number, numbe
   { file: 'vm_arc_mortar', glow: 'glow_blue' },
 ];
 
+export interface ViewGauntlets {
+  group: THREE.Group;
+  left: THREE.Group;
+  right: THREE.Group;
+  plateMat: THREE.MeshStandardMaterial;
+  trimMat: THREE.MeshStandardMaterial;
+  glowMat: THREE.MeshStandardMaterial;
+  team: number;
+}
+
+/** Procedural armored exo-gauntlets in viewmodel space (no extra GLB downloads). */
+export function buildViewGauntlets(team = 0): ViewGauntlets {
+  const tc = TEAM_COLORS[team] ?? TEAM_COLORS[0];
+  const sleeveMat = new THREE.MeshStandardMaterial({ color: 0x262a31, roughness: 0.68, metalness: 0.35 });
+  const plateMat = new THREE.MeshStandardMaterial({ color: tc.plate, roughness: 0.42, metalness: 0.6, envMapIntensity: 1.15 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: tc.trim, roughness: 0.5, metalness: 0.55 });
+  const glowMat = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: tc.light, emissiveIntensity: 0.65, roughness: 0.35 });
+
+  const makeArm = (side: -1 | 1): THREE.Group => {
+    const g = new THREE.Group();
+    const noShadow = (m: THREE.Mesh) => {
+      m.castShadow = m.receiveShadow = false;
+      g.add(m);
+      return m;
+    };
+    // Forearm sleeve extending back toward the shoulder.
+    const sleeve = noShadow(new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.105, 0.56), sleeveMat));
+    sleeve.position.set(0, -0.02, 0.25);
+    // Dorsal armor cuff plate.
+    const cuff = noShadow(new THREE.Mesh(new THREE.BoxGeometry(0.132, 0.048, 0.34), plateMat));
+    cuff.position.set(0, 0.028, 0.21);
+    // Outer forearm guard.
+    const guard = noShadow(new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.095, 0.28), trimMat));
+    guard.position.set(side * 0.068, 0.002, 0.18);
+    // Subtle faction status strip along the wrist cuff.
+    const strip = noShadow(new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.014, 0.18), glowMat));
+    strip.position.set(side * 0.081, 0.025, 0.16);
+    // Hand block & knuckle armor wrapping onto the weapon grip/forend.
+    const hand = noShadow(new THREE.Mesh(new THREE.BoxGeometry(0.102, 0.088, 0.125), sleeveMat));
+    hand.position.set(0, -0.005, -0.045);
+    const knuckle = noShadow(new THREE.Mesh(new THREE.BoxGeometry(0.112, 0.036, 0.072), plateMat));
+    knuckle.position.set(0, 0.032, -0.065);
+    return g;
+  };
+
+  const group = new THREE.Group();
+  const left = makeArm(-1);
+  const right = makeArm(1);
+  group.add(left, right);
+  return { group, left, right, plateMat, trimMat, glowMat, team };
+}
+
+/** Update gauntlet faction colors when switching teams/spectated players. */
+export function tintViewGauntlets(vg: ViewGauntlets, team: number): void {
+  if (vg.team === team) return;
+  const tc = TEAM_COLORS[team] ?? TEAM_COLORS[0];
+  vg.team = team;
+  vg.plateMat.color.setHex(tc.plate);
+  vg.trimMat.color.setHex(tc.trim);
+  vg.glowMat.emissive.setHex(tc.light);
+}
+
 /** First-person weapon models (in view space: -z forward, right-hand side). */
 export function buildViewWeapons(): ViewWeapon[] {
   let boxes: ViewWeapon[] | null = null;
@@ -290,8 +352,8 @@ export function buildViewWeapons(): ViewWeapon[] {
     if (a.scale) group.scale.setScalar(a.scale);
     model.traverse((o) => (o.castShadow = o.receiveShadow = false));
     const vw: ViewWeapon = { group, muzzle };
-    if(i===W.Carbine||i===W.Smg) {
-      vw.sight=rail(i);
+    if (i === W.Carbine || i === W.Smg || i === W.Scatter) {
+      vw.sight = rail(i);
       group.add(vw.sight);
     }
     model.traverse(o=>{

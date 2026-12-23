@@ -50,6 +50,34 @@ export const MOVE = {
   wallDodgeReach: 0.55,
 };
 
+export type PacePreset = 'standard' | 'classicUt';
+
+/** Movement pace presets: `standard` keeps current tuning; `classicUt` matches the ~15% faster UT original. */
+export const PACE_PRESETS: Record<PacePreset, Pick<typeof MOVE, 'run' | 'crouchSpeed' | 'dodge' | 'wallDodge' | 'slideSpeed' | 'slideMinSpeed' | 'dodgeRecover'>> = {
+  standard: {
+    run: 7.8,
+    crouchSpeed: 3.5,
+    dodge: 11.3,
+    wallDodge: 10.4,
+    slideSpeed: 10,
+    slideMinSpeed: 6,
+    dodgeRecover: 0.3,
+  },
+  classicUt: {
+    run: 9.0,
+    crouchSpeed: 4.0,
+    dodge: 13.0,
+    wallDodge: 11.8,
+    slideSpeed: 11.5,
+    slideMinSpeed: 6.5,
+    dodgeRecover: 0.24,
+  },
+};
+
+export function applyPacePreset(preset: PacePreset): void {
+  Object.assign(MOVE, PACE_PRESETS[preset]);
+}
+
 export interface Body {
   pos: V3; // feet centre
   vel: V3;

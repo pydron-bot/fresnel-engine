@@ -35,6 +35,7 @@ export const KILL_LABEL: Record<KillWeapon, string> = {
   roadkill: 'ROADKILL',
   wreck: 'WRECK',
   apcgun: 'BASTION',
+  arcCombo: 'ARC COMBO',
 };
 
 const PICKUP_LABEL: Record<string, string> = {

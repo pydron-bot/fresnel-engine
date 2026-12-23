@@ -222,6 +222,15 @@
           ></label>
           <label
             class="desk"
+            title="Movement pace: Standard keeps current tuning; Classic UT is ~15% faster (offline only)"
+            >Pace
+            <select id="set-pace">
+              <option value="standard">Standard</option>
+              <option value="classicUt">Classic UT</option>
+            </select>
+          </label>
+          <label
+            class="desk"
             title="High: ambient occlusion + bloom. Medium: bloom. Low: no post-processing (weak devices)"
             >Graphics
             <select id="set-gfx">
@@ -232,7 +241,7 @@
           </label>
           <label
             class="desk"
-            title="Smears the world as you move and turn (your gun and enemies you track stay sharp). Needs Medium or High graphics"
+            title="Smears the world as you move and turn (your gun and enemies you track stay sharp). Needs High graphics"
             >Motion blur <input id="set-blur" type="range" min="0" max="1" step="0.05" />
             <output id="out-blur"></output
           ></label>

@@ -49,6 +49,7 @@ export function weaponLabel(kind: string): string {
     roadkill: 'Vehicle ram',
     wreck: 'Vehicle wreck',
     apcgun: 'Bastion autocannon',
+    arcCombo: 'Arc Combo',
   };
   return known[kind] ?? kind.charAt(0).toUpperCase() + kind.slice(1);
 }
@@ -74,6 +75,8 @@ function weight(f: FeatEvent): number {
       return 20;
     case 'headshot':
       return 15;
+    case 'arcCombo':
+      return 45;
   }
 }
 
@@ -97,6 +100,8 @@ function featText(w: World, p: Player, f: FeatEvent): [string, string] {
       return ['SPINE CUT', 'uplink severed from behind'];
     case 'headshot':
       return ['OPTICS POPPED', 'sensor package destroyed'];
+    case 'arcCombo':
+      return ['ARC COMBO', 'detonated charge mid-air'];
   }
 }
 
@@ -109,6 +114,7 @@ const FEED_TAG: Record<FeatEvent['feat'], (f: FeatEvent) => string> = {
   gravity: () => '',
   spine: () => '',
   headshot: () => '',
+  arcCombo: () => 'ARC COMBO',
 };
 
 /** 0..1: how close the match is to its end (drives the tension drone and timer). */

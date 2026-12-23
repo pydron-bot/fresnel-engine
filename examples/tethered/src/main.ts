@@ -28,6 +28,7 @@ import { createStormFrontFromSearch } from '../../../src/experimental/stormFront
 import type { Difficulty } from './sim/bot.ts';
 import { DEFAULT_MAP, MAP_META, MAPS, PRACTICE_MAPS } from './sim/map.ts';
 import { Match, setDefaultMap, type MatchOptions } from './sim/match.ts';
+import { applyPacePreset, type PacePreset } from './sim/physics.ts';
 import type { Practice } from './sim/practice.ts';
 import { diffTuning, getValue, setValue } from './sim/tuning.ts';
 import { idleInput, TICK, type Input } from './sim/world.ts';
@@ -68,6 +69,8 @@ interface Settings {
   /** Motion blur strength, 0 (off) … 1 (Medium and High graphics only). */
   motionBlur: number;
   combatMotion: number;
+  /** Movement pace preset (offline only; online rooms use 'standard'). */
+  pace?: PacePreset;
   /** Map id picked on the menu (?map= overrides it for that visit). */
   map?: string;
   /** Role key (roles.ts) for your frame. */
@@ -459,6 +462,7 @@ function applySettings(): void {
   awake.enabled = settings.keepAwake;
   if (!useLaunchTier) renderer.setQuality(QUALITIES.includes(settings.graphics) ? settings.graphics : 'high');
   renderer.setMotionBlur(Number(settings.motionBlur) || 0);
+  applyPacePreset(room?.active ? 'standard' : settings.pace === 'classicUt' ? 'classicUt' : 'standard');
   awake.sync();
 }
 
@@ -917,8 +921,10 @@ const inv = $('set-invert') as HTMLInputElement;
 const stick = $('set-stick') as HTMLInputElement;
 const keepAwake = $('set-awake') as HTMLInputElement;
 const gfx = $('set-gfx') as HTMLSelectElement;
+const pace = $('set-pace') as HTMLSelectElement;
 const blur = $('set-blur') as HTMLInputElement;
 diff.value = settings.difficulty;
+pace.value = settings.pace === 'classicUt' ? 'classicUt' : 'standard';
 sens.value = String(settings.sens);
 fov.value = String(settings.fov);
 vol.value = String(settings.volume);
@@ -940,10 +946,12 @@ const showVals = () => {
   $('out-stick').textContent = Number(stick.value).toFixed(2);
   $('out-blur').textContent = Number(blur.value) > 0 ? `${Math.round(Number(blur.value) * 100)}%` : 'off';
   blur.disabled = gfx.value !== 'high';
+  pace.disabled = !!room?.active;
 };
 showVals();
 const onSet = (event: Event) => {
   settings.difficulty = diff.value as Difficulty;
+  settings.pace = pace.value === 'classicUt' ? 'classicUt' : 'standard';
   settings.sens = Number(sens.value);
   settings.fov = Number(fov.value);
   settings.combatMotion = Number(combatMotion.value);
@@ -961,7 +969,7 @@ const onSet = (event: Event) => {
   applySettings();
   save();
 };
-for (const el of [diff, sens, fov, vol, inv, stick, keepAwake, gfx, blur, left, combatMotion])
+for (const el of [diff, pace, sens, fov, vol, inv, stick, keepAwake, gfx, blur, left, combatMotion])
   el.addEventListener('input', onSet);
 $('btn-resume').addEventListener('click', resume);
 $('btn-quit').addEventListener('click', toMenu);

@@ -44,6 +44,7 @@ import { forwardOf, hullDistXZ, muzzleOf, rayVehicle, rightOf, seatsOf, tuningOf
 import { Rng } from './rng.ts';
 import {
   ADS,
+  ARC_COMBO,
   BLADE,
   CARBINE,
   DUPLEX,
@@ -160,10 +161,12 @@ export type KillWeapon =
   | 'roadkill'
   | 'wreck'
   /** The Bastion APC's roof autocannon. */
-  | 'apcgun';
+  | 'apcgun'
+  /** Detonating an EMP orb or sticky charge with hitscan fire. */
+  | 'arcCombo';
 
 /** Everything that bursts: projectiles, grenades, mines. */
-export type BlastKind = 'rocket' | 'emp' | 'mortar' | 'sticky' | 'shard' | 'overload' | 'haze' | 'mine' | 'wreck' | 'bigwreck';
+export type BlastKind = 'rocket' | 'emp' | 'mortar' | 'sticky' | 'shard' | 'overload' | 'haze' | 'mine' | 'wreck' | 'bigwreck' | 'arcCombo';
 export type ProjectileKind = 'rocket' | 'emp' | 'mortar' | 'sticky' | 'shard' | 'overload' | 'haze';
 
 /** Radius, damage, splash falloff, knockback and kill credit per blast kind (read at use: tunable). */
@@ -189,6 +192,8 @@ export function blastOf(kind: BlastKind): { radius: number; damage: number; edge
       return { radius: VEHICLES.bike.wreckRadius, damage: VEHICLES.bike.wreckDamage, edge: 0.3, knockback: 9, kill: 'wreck' };
     case 'bigwreck':
       return { radius: VEHICLES.apc.wreckRadius, damage: VEHICLES.apc.wreckDamage, edge: 0.3, knockback: 12, kill: 'wreck' };
+    case 'arcCombo':
+      return { radius: ARC_COMBO.radius, damage: ARC_COMBO.damage, edge: ARC_COMBO.edge, knockback: ARC_COMBO.knockback, kill: 'arcCombo' };
   }
 }
 
@@ -222,6 +227,7 @@ export interface Player {
   recoverT: number;
   dodging: boolean;
   wallDodged: boolean;
+  dodgeJumpReady?: boolean;
   slideT: number;
   slideCd: number;
   traversal: Traversal | null;
@@ -396,7 +402,7 @@ export type GameEvent =
   | { type: 'plant'; p: number; pos: V3; wire: boolean }
   | { type: 'stick'; pos: V3; frame: number }
   | { type: 'blind'; p: number; amount: number }
-  | { type: 'hit'; attacker: number; victim: number; damage: number; head: boolean; kind: KillWeapon }
+  | { type: 'hit'; attacker: number; victim: number; damage: number; head: boolean; kind: KillWeapon; broke?: 'shield' | 'armour' }
   | { type: 'kill'; killer: number; victim: number; weapon: KillWeapon; head: boolean }
   | { type: 'pickup'; p: number; kind: PickupKind; pos: V3 }
   | { type: 'respawnPickup'; kind: PickupKind; pos: V3 }
@@ -883,6 +889,14 @@ export class World {
       p.jumpBufT = 0;
       p.airT = MOVE.coyoteTime;
       this.events.push({ type: 'jump', p: p.id });
+    } else if (p.jumpBufT > 0 && !p.onGround && p.dodging && p.dodgeJumpReady && p.dodgeCd > 0.13) {
+      // UT2004-style dodge-jump: jumping inside a ground dodge preserves and boosts burst momentum.
+      p.vel.x *= 1.12;
+      p.vel.z *= 1.12;
+      p.vel.y = Math.max(p.vel.y, MOVE.jump * 0.92);
+      p.dodgeJumpReady = false;
+      p.jumpBufT = 0;
+      this.events.push({ type: 'jump', p: p.id });
     }
 
     // Dodge (ground) and wall dodge (air, pushing off a wall).
@@ -901,6 +915,7 @@ export class World {
         p.vel.y = MOVE.dodgeUp;
         p.onGround = false;
         p.dodging = true;
+        p.dodgeJumpReady = true;
         p.slideT = 0;
         p.airT = MOVE.coyoteTime;
         p.dodgeCd = 0.35;
@@ -910,6 +925,7 @@ export class World {
         p.vel.z = dz * MOVE.wallDodge;
         p.vel.y = MOVE.wallDodgeUp;
         p.dodging = true;
+        p.dodgeJumpReady = false;
         p.wallDodged = true;
         p.dodgeCd = 0.35;
         this.events.push({ type: 'dodge', p: p.id, wall: true });
@@ -930,6 +946,7 @@ export class World {
     if (!wasGround && p.onGround) {
       if (p.dodging) p.recoverT = MOVE.dodgeRecover;
       p.dodging = false;
+      p.dodgeJumpReady = false;
       p.wallDodged = false;
       if (vy < -6) this.events.push({ type: 'land', p: p.id, speed: -vy });
     }
@@ -1582,8 +1599,31 @@ export class World {
         sentryHit = null;
       }
     }
+    // Arc Combo: precision hitscan shots detonate airborne/resting EMP orbs or sticky charges.
+    let comboHit: Projectile | null = null;
+    if (weapon === W.Rail || weapon === W.Pistol || weapon === W.Carbine || weapon === W.Smg) {
+      const cr = ARC_COMBO.hitRadius;
+      for (const pr of this.projectiles) {
+        if (pr.dead || pr.age < ARC_COMBO.minAge || (pr.kind !== 'emp' && pr.kind !== 'sticky')) continue;
+        const t = rayBoxT(fx, fy, fz, invX, invY, invZ, pr.pos.x - cr, pr.pos.y - cr, pr.pos.z - cr, pr.pos.x + cr, pr.pos.y + cr, pr.pos.z + cr, maxT);
+        if (t >= 0) {
+          maxT = t;
+          comboHit = pr;
+          victim = null;
+          mineHit = null;
+          sentryHit = null;
+          vehicleHit = null;
+        }
+      }
+    }
     const end = add(from, scale(dir, maxT));
     if (weapon >= 0) this.events.push({ type: 'tracer', p: p.id, from, to: end, weapon, alt });
+    if (comboHit) {
+      comboHit.dead = true;
+      this.blast(comboHit.pos, 'arcCombo', p, false);
+      this.events.push({ type: 'feat', p: p.id, feat: 'arcCombo', n: 1, other: -1 });
+      return { pos: end, wall: null, dist: already + maxT };
+    }
     const scaled = (dmg: number): number => {
       const travelled = already + maxT;
       if (!falloff || travelled <= falloff.start) return dmg;
@@ -1675,6 +1715,8 @@ export class World {
     if (attacker && attacker !== victim && attacker.team === victim.team) return;
     if (victim.cheat?.god || this.invulnerable.has(victim.id)) return;
     if (!pierce) amount *= RULES.damageScale;
+    const hadShield = victim.shield > 0;
+    const hadArmour = victim.armour > 0;
     let a = amount;
     if (pierce) {
       // skip the layers
@@ -1694,7 +1736,9 @@ export class World {
       victim.lastAttacker = attacker.id;
       victim.lastAttackT = this.time;
     }
-    this.events.push({ type: 'hit', attacker: attacker ? attacker.id : -1, victim: victim.id, damage: amount, head, kind });
+    const broke: 'shield' | 'armour' | undefined =
+      hadShield && victim.shield <= 0 ? 'shield' : hadArmour && victim.armour <= 0 ? 'armour' : undefined;
+    this.events.push({ type: 'hit', attacker: attacker ? attacker.id : -1, victim: victim.id, damage: amount, head, kind, ...(broke ? { broke } : {}) });
     if (victim.health <= 0) this.kill(victim, attacker, kind, head);
   }
 
@@ -2633,19 +2677,25 @@ export class World {
       if (dd > b.radius) continue;
       if (!this.col.clear(pos, this.center(q)) && !this.col.clear(pos, this.eye(q))) continue;
       const f = 1 - (1 - b.edge) * (dd / b.radius);
-      if (kind === 'emp') {
-        const e = CARBINE.emp;
+      if (kind === 'emp' || kind === 'arcCombo') {
+        const strip = kind === 'arcCombo' ? ARC_COMBO.armourStrip : CARBINE.emp.armourStrip;
+        const scram = kind === 'arcCombo' ? ARC_COMBO.scramble : CARBINE.emp.scramble;
         q.shield = 0;
-        q.armour = Math.max(0, q.armour - e.armourStrip);
-        q.scrambleT = Math.max(q.scrambleT, e.scramble * (self ? 0.5 : 1));
-      } else if (!self && b.knockback > 0) {
+        q.armour = Math.max(0, q.armour - strip);
+        q.scrambleT = Math.max(q.scrambleT, scram * (self ? 0.5 : 1));
+      }
+      if (kind !== 'emp' && b.knockback > 0) {
         const away = norm(sub(this.center(q), pos));
-        const k = b.knockback * f;
-        q.traversal = null;
-        q.vel.x += away.x * k;
-        q.vel.z += away.z * k;
-        q.vel.y += Math.max(0, away.y) * k + k * 0.35;
-        q.onGround = false;
+        const rocketJump = self && (kind === 'rocket' || kind === 'mortar' || kind === 'sticky');
+        if (!self || rocketJump) {
+          const k = b.knockback * f * (self ? 0.85 : 1);
+          q.traversal = null;
+          q.vel.x += away.x * k;
+          q.vel.z += away.z * k;
+          const lift = Math.max(0, away.y) * k + k * (self ? 0.45 : 0.35);
+          q.vel.y = self ? Math.min(MOVE.jump * 1.65, q.vel.y + lift) : q.vel.y + lift;
+          q.onGround = false;
+        }
       }
       this.damage(q, b.damage * f * (self ? RULES.selfDamage : 1), owner, b.kill, false);
     }
