@@ -40,12 +40,13 @@ export function parseProfile(text: string): Map<string, string | null> {
   const fail = () => {
     throw Error('Choose a Curbside profile backup.');
   };
-  if (data?.format === 'curbside-profile' && data.version > 1)
-    throw Error(`This backup is from a newer Curbside (version ${data.version}). Update the game to restore it.`);
+  const newer = (version: unknown) => {
+    if (typeof version === 'number' && version > 1)
+      throw Error(`This backup is from a newer Curbside (version ${version}). Update the game to restore it.`);
+  };
+  if (data?.format === 'curbside-profile') newer(data.version);
   if (data?.format !== 'curbside-profile' || data.version !== 1 || !data.saves) fail();
   const saves = data.saves;
-  // Progress and the wallet are read whatever newer version wrote them, here as in the game.
-  const readable = (v: unknown) => Number.isSafeInteger(v) && (v as number) >= 1;
   const changes = new Map<string, string | null>();
   for (const key of keys) {
     let value = saves[key];
@@ -69,6 +70,7 @@ export function parseProfile(text: string): Map<string, string | null> {
       continue;
     }
     if (!value || typeof value !== 'object' || Array.isArray(value)) fail();
+    if (key !== legacy) newer(value.v);
     if (key === legacy) {
       const d = value.data;
       if (
@@ -79,10 +81,10 @@ export function parseProfile(text: string): Map<string, string | null> {
       )
         fail();
     } else if (key === 'curbside.player') {
-      if (!readable(value.v) || typeof value.cash !== 'number' || !value.cred) fail();
+      if (value.v !== 1 || typeof value.cash !== 'number' || !value.cred) fail();
       value = sanitiseShared(value);
     } else {
-      if (!readable(value.v) || typeof value.cash !== 'number' || !value.cred || !Array.isArray(value.missions)) fail();
+      if (value.v !== 1 || typeof value.cash !== 'number' || !value.cred || !Array.isArray(value.missions)) fail();
       value = migrateCurbsideSave(value);
     }
     changes.set(key, JSON.stringify(value));

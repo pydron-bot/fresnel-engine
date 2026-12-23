@@ -337,10 +337,12 @@ describe('Curbside progress and wallet', () => {
     const wallet = JSON.parse(s.getItem(SHARED_KEY)!);
     expect(wallet).toMatchObject({ v: 2, cash: 4803, bank: 90, cred: { prestige: 2, perks: { divers: 4, tough: 1 } } });
     expect(new Set(wallet.unlocks)).toEqual(new Set(['armour', 'scanner', 'spraycard', 'jetpack']));
-    // A backup made after going back to this version restores here too.
-    const restored = new Memory();
-    importProfile(restored, exportProfile(s));
-    expect(JSON.parse(restored.getItem(SHARED_KEY)!)).toEqual(wallet);
+    // A backup still holds all of it, for the version that can restore it.
+    const backup = exportProfile(s);
+    expect(JSON.parse(backup).saves[SHARED_KEY]).toEqual(wallet);
+    const other = new Memory();
+    expect(() => importProfile(other, backup)).toThrow('newer Curbside (version 2)');
+    expect(other.data.size).toBe(0);
   });
 
   it('keeps a damaged wallet, twice over, before starting another', () => {
