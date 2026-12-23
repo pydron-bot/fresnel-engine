@@ -1904,6 +1904,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   /** What the sims are told about the cars each step: sirens for traffic, vehicles for the crowd, cars for the police to steer round. */
   const sirens = new Refilled(() => ({ x: 0.5, z: 0.5, vx: 0.5, vz: 0.5 }));
   const crowdCars = new Refilled<CrossingVehicleView>(() => ({ x: 0.5, z: 0.5, vx: 0.5, vz: 0.5, halfWidth: 1.5, halfLength: 2.5, heading: 0.5, body: undefined }));
+  const dogRunners = new Refilled<DogRunnerView>(() => ({ x: 0.5, z: 0.5, vx: 0.5, vz: 0.5 }));
   const swerveCars = new Refilled(() => ({ x: 0.5, z: 0.5 }));
 
   const sceneCarWas = { x: 0, z: 0, heading: 0, vx: 0, vz: 0, yawRate: 0, spin: 0, slide: 0 };
@@ -8046,22 +8047,25 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       }
 
       // Step Stray Dogs & Leashed Dog Walkers, Coastal Seagulls & Northridge 8-Species Wildlife Herds
-      const dogRunners: DogRunnerView[] = [];
+      dogRunners.clear();
       if (onFoot) {
-        dogRunners.push({
-          x: player.position.x,
-          z: player.position.z,
-          vx: Math.sin(player.yaw) * player.speed,
-          vz: Math.cos(player.yaw) * player.speed,
-        });
+        const r = dogRunners.next();
+        r.x = player.position.x;
+        r.z = player.position.z;
+        r.vx = Math.sin(player.yaw) * player.speed;
+        r.vz = Math.cos(player.yaw) * player.speed;
       }
       for (let pi = 0; pi < crowd.pedestrians.length; pi++) {
         const cp = crowd.pedestrians[pi];
         if (cp.speed > 3.2 && Math.abs(cp.x - pPos.x) < 60 && Math.abs(cp.z - pPos.z) < 60) {
-          dogRunners.push({ x: cp.x, z: cp.z, vx: Math.sin(cp.yaw) * cp.speed, vz: Math.cos(cp.yaw) * cp.speed });
+          const r = dogRunners.next();
+          r.x = cp.x;
+          r.z = cp.z;
+          r.vx = Math.sin(cp.yaw) * cp.speed;
+          r.vz = Math.cos(cp.yaw) * cp.speed;
         }
       }
-      dogPack.update(dt, pPos.x, pPos.z, dogRunners, crowdCars.list, crowd.pedestrians, citySurfaceHeight);
+      dogPack.update(dt, pPos.x, pPos.z, dogRunners.list, crowdCars.list, crowd.pedestrians, citySurfaceHeight);
       seagullFlock.update(simTime, pPos.x, pPos.z);
       wildlife.update(
         dt,
