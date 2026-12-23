@@ -8,6 +8,8 @@ On foot there are street fights, officers on the beat, shoplifters with a guard 
 
 Northridge gets a snowplough when it snows, hunters in the woods by day, campers round their fires and hands at the mill. Low Key has anglers and beachgoers, Port Sterling dockers and anglers, Test Lake both by the water, and the City's food carts have vendors and a queue.
 
+High quality no longer sometimes fails to load its picture: moving objects drawn many at a time could be handed each other's shader.
+
 ## [0.99.24] - 2026-12-23 — Lights on the water
 
 Port Sterling now has cool maritime twilight, amber work lights, stencilled loading bays, fenders and mooring posts. Choose Freight yard for an eight-second opening view, or drive immediately to take control. Phones now skip traffic models outside the camera view across all maps, leaving simulation and wheel motion unchanged.

@@ -46,6 +46,10 @@ const valueOf = (b: Binding) => b.nodeUniform?.value as (Attribute & Record<stri
 
 /** What in `state` belongs to the mesh it was built for; null where that is more than its matrices and colours. */
 function partsOf(state: BuiltState, mesh: THREE.InstancedMesh): { matrices: Binding[]; colours: NodeAttribute[] } | null {
+  // three's `instance()` keeps last frame's matrices after each draw of the mesh it built for. It does so whether or not
+  // the code reads them (a material with a velocity of its own doesn't): on another mesh it finds none, and throws.
+  const { AFTER_OBJECT } = (THREE as unknown as { EventNode: { AFTER_OBJECT: string } }).EventNode;
+  if (state.updateAfterNodes.some((n) => (n as { eventType?: string }).eventType === AFTER_OBJECT)) return null;
   const matrices: Binding[] = [];
   for (const group of state.bindings) {
     if (!own(group)) continue;

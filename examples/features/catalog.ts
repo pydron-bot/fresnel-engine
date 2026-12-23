@@ -2,7 +2,7 @@
  * The feature catalog: one entry per feature page under `examples/features/<slug>/`.
  * Read by the catalog page (`features/index.html`) and by each page's lab shell (`shell.ts`), so a feature's
  * summary, cost and code sample are written once. Numbers below come from the engine's own measurements
- * (docs/VFX_EXPLOSIONS_INTEGRATION.md, docs/WIRING_TASK19_PHASE6_MORE.md, the clustered-lighting benchmark in
+ * (docs/VFX_EXPLOSIONS_INTEGRATION.md, docs/archive/curbside/WIRING_TASK19_PHASE6_MORE.md, the clustered-lighting benchmark in
  * CHANGELOG.md); nothing here is a guess.
  */
 export type FeatureArea = 'Lighting' | 'Post & Grade' | 'VFX' | 'Weather & World' | 'Water' | 'Nature' | 'Physics & Characters';
@@ -121,7 +121,7 @@ grade.apply({ ...DEFAULT_AGX_GRADE_TUNING, pinkMids: 1.4 });
 const neon = new NeonReflectRenderer(128);
 scene.add(neon.mesh);
 neon.update(packNeonSources(signs), camera.position, night, 0.85, 1, { isOnRoad: () => true });`,
-    docs: [{ label: 'Look grade wiring notes', href: GH + 'docs/WIRING_TASK8_LOOK_GRADE.md' }],
+    docs: [{ label: 'Look grade wiring notes', href: GH + 'docs/archive/curbside/WIRING_TASK8_LOOK_GRADE.md' }],
     keywords: ['agx', 'tone mapping', 'bloom', 'neon', 'grade', 'saturation', 'contrast'],
   },
   {
@@ -150,7 +150,7 @@ roadMaterial.emissiveNode = out.emissive;
 weather.step(dt);
 puddles.uWetness.value = weather.wetness;
 puddles.uRain.value = weather.rain;`,
-    docs: [{ label: 'Phase 6 wiring notes', href: GH + 'docs/WIRING_TASK9_PHASE6.md' }],
+    docs: [{ label: 'Phase 6 wiring notes', href: GH + 'docs/archive/curbside/WIRING_TASK9_PHASE6.md' }],
     keywords: ['rain', 'snow', 'puddles', 'wet', 'see-through', 'fireworks', 'searchlight', 'sprinkler'],
   },
   {
@@ -178,7 +178,7 @@ disturbers.onSplash((e) => spawnSpray(e));
 // every frame
 disturbers.step(dt, centreX, centreZ, [{ id: 'car', x, y, z, radius: 1.2 }]);
 uniforms.uWakeOrigin.value.set(wake.originX, wake.originZ);`,
-    docs: [{ label: 'Water disturbers wiring notes', href: GH + 'docs/WIRING_TASK19_PHASE6_MORE.md' }],
+    docs: [{ label: 'Water disturbers wiring notes', href: GH + 'docs/archive/curbside/WIRING_TASK19_PHASE6_MORE.md' }],
     keywords: ['water', 'ocean', 'wake', 'splash', 'boat', 'buoyancy'],
   },
   {
@@ -205,7 +205,7 @@ scene.add(streaks.mesh, steam.mesh);
 // every frame
 streaks.update(camera, night, wetness, 115);
 steam.update(dt, camera.position.x, camera.position.z, night, { windX: 0.9, windZ: 0.3 });`,
-    docs: [{ label: 'Phase 6 (more) wiring notes', href: GH + 'docs/WIRING_TASK19_PHASE6_MORE.md' }],
+    docs: [{ label: 'Phase 6 (more) wiring notes', href: GH + 'docs/archive/curbside/WIRING_TASK19_PHASE6_MORE.md' }],
     keywords: ['lamp', 'streaks', 'steam', 'manhole', 'night', 'wet road'],
   },
   {
@@ -429,7 +429,7 @@ gi.update({ sunDir: sky.sunDir, sunColor: sky.sunColor, skyZenith: sky.skyZenith
       'The strength sliders, focus, aperture, blades and haze are uniforms: changing them never rebuilds anything. The volumetric, DoF, lens and trace-quality switches rebuild the chain once, behind a short "Applying graphics settings…" notice. AgX grading, the bloom\'s day/night energy and neon road reflections are on the <a href="../colour-grade/index.html">Colour grade &amp; neon</a> page.',
     ],
     cost: [
-      ['SSR', '~0.75 ms at 1280×720 on High (Quadro P1000, Curbside; docs/OPTIMIZATION_BACKLOG.md item 0). At strength 0 it skips its pyramid, trace and history passes (CHANGELOG 6.17.3). Also needs the normals and reflectivity pre-pass, which is a second draw of the scene.'],
+      ['SSR', '~0.75 ms at 1280×720 on High (Quadro P1000, Curbside; docs/archive/engine/OPTIMIZATION_BACKLOG.md item 0). At strength 0 it skips its pyramid, trace and history passes (CHANGELOG 6.17.3). Also needs the normals and reflectivity pre-pass, which is a second draw of the scene.'],
       ['SSR passes', '5 Hi-Z depth levels from half resolution, a half-res trace (1 ray, or 2 on new glossy pixels), an 8-frame history, then a full-res composite (ssr.ts, hiz.ts)'],
       ['God rays', '1 half-res pass, 24 depth taps a pixel, drawn only while the sun is on screen (post.ts GodRaysNode). Not timed on its own.'],
       ['Volumetric light', 'a 1024² depth map from the sun, redrawn only when the sun or camera moves. Then either half res with 16 steps, history and a depth-aware upsample, or full res with 40 steps every frame (volumetric.ts). Rated "high" in features.ts. Not timed on its own.'],
@@ -460,7 +460,7 @@ pipeline.render(dt, undefined, { fogMul: 1.2, splitWipe: false });`,
       { label: 'ssr.ts (refined SSR)', href: GH + 'src/webgpu/post/ssr.ts' },
       { label: 'volumetric.ts', href: GH + 'src/webgpu/post/volumetric.ts' },
       { label: 'cameraOptics.ts (bokeh DoF)', href: GH + 'src/webgpu/post/cameraOptics.ts' },
-      { label: 'Optimization backlog item 0 (post-pass timings)', href: GH + 'docs/OPTIMIZATION_BACKLOG.md' },
+      { label: 'Optimization backlog item 0 (post-pass timings)', href: GH + 'docs/archive/engine/OPTIMIZATION_BACKLOG.md' },
       { label: 'Colour grade & neon (AgX, bloom energy)', href: '../colour-grade/index.html' },
     ],
     keywords: ['ssr', 'reflections', 'god rays', 'light shafts', 'volumetric', 'depth of field', 'bokeh', 'dof', 'lens', 'vignette', 'chromatic aberration', 'grain', 'bloom', 'hi-z'],

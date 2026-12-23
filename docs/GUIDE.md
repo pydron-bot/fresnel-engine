@@ -1,6 +1,6 @@
 # Fresnel Engine Developer Guide
 
-[Replay and runtime tools](roadmap/playback.md) · [Curbside driving, impact physics and campaign](roadmap/curbside.md) · [TETHER deployment, maps and controls](roadmap/tether.md) · [9.0 release candidate walkthrough](roadmap/release9.md) · [Compiled examples](../tests/docs/release9.ts) · [Package integration](roadmap/packaging9.md)
+[Replay and runtime tools](roadmap/playback.md) · [Curbside driving, impact physics and campaign](roadmap/curbside.md) · [TETHER deployment, maps and controls](roadmap/tether.md) · [9.0 walkthrough](roadmap/release9.md) · [Support matrix](roadmap/support.md) · [Compiled examples](../tests/docs/release9.ts) · [Package integration](roadmap/packaging9.md)
 
 [Fresnel Bay](roadmap/bay.md) walks through a complete district and its [compiled example](../tests/docs/bay.ts). The [roadmap guide](roadmap/README.md) covers the editor, project files, performance traces, streaming, physics, procedural motion, multiplayer, game examples and DMS.
 
@@ -1498,7 +1498,7 @@ if (ctx && out) {
 sounds (`playWeaponSfx(kind)`). It uses no audio files.
 `setVolume(v)` (6.19, 0–2, 1 as before) sets its master level, voices a game mixes into `output` included. Both
 `AudioBus` and `MusicDirector` suspend their context while the page is hidden (`suspendWhenHidden`, 6.19) and resume
-it when it's shown, if sound is on. [`docs/AUDIO_REVIEW.md`](./AUDIO_REVIEW.md) reviews the whole audio stack and
+it when it's shown, if sound is on. [`docs/archive/engine/AUDIO_REVIEW.md`](archive/engine/AUDIO_REVIEW.md) reviews the whole audio stack and
 lists what's next (a mixer with categories and ducking, spatial audio, voice limits, sample playback).
 
 **`MusicDirector`** plays moods (`MusicDef`) through `ProceduralMusicEngine`:

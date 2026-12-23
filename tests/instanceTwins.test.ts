@@ -75,6 +75,10 @@ describe('twinState', () => {
     expect(twinState(build(a, [Binding.of({ value: new Float32Array(16), isArrayBufferNode: true }, 'isNodeUniformBuffer')]), a, b)).not.toBeNull();
     const coloured = mesh(4, true);
     expect(twinState(build(coloured), coloured, b)).toBeNull();
+    // Motion vectors its material has no use for: last frame's matrices are not in the code, but still kept after each draw.
+    const moving = build(a);
+    moving.updateAfterNodes.push(new (THREE as any).EventNode((THREE as any).EventNode.AFTER_OBJECT, () => {}));
+    expect(twinState(moving, a, b)).toBeNull();
   });
 });
 

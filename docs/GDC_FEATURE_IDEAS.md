@@ -1,5 +1,7 @@
 # GDC Vault Feature Ideas & Implementation Plans
 
+Research notes. Check each proposal against the current implementation before scheduling it. The [engine plan](../plan.md) sets release priorities.
+
 A curated backlog of proven game-engine techniques from the [GDC Vault](https://gdcvault.com/browse/) that fit Fresnel Engine's architecture:
 
 - **Dual backend:** Three.js r186 + TSL compiling cleanly to both WebGPU (WGSL) and WebGL 2 (GLSL), staying within the 16-sampler / 8-vertex-buffer limits.
@@ -312,7 +314,7 @@ Fresnel already has a strong water foundation (`src/webgpu/water/water.ts` multi
 ### 6.2 Quad-Efficiency-Driven LOD & Diagnostics
 - **Reference:** SimonDev, *When Optimisations Work, But for the Wrong Reasons* (the video explains that GPUs shade pixels in 2×2 quads, so small and thin triangles waste work; this is why LOD and impostors help even when vertex counts are not the bottleneck).
 - **Summary:** Choose LOD by projected edge or triangle size in pixels instead of by distance alone, and expose a diagnostic that shows where triangles are smaller than ~8 px.
-- **Why it fits Fresnel:** `InstanceCuller` and the LOD system choose levels by distance, and `docs/PERFORMANCE_AUDIT.md` shows Curbside at ~1.1M tris on some views. Phone cost is dominated by fragment work on dense props.
+- **Why it fits Fresnel:** `InstanceCuller` and the LOD system choose levels by distance, and `docs/archive/engine/PERFORMANCE_AUDIT.md` shows Curbside at ~1.1M tris on some views. Phone cost is dominated by fragment work on dense props.
 - **Layer:** `core` (`src/webgpu/core/instanceCuller.ts`, `src/webgpu/tools/diagnostics.ts`).
 - **Implementation Plan:**
   1. Add a `screenSizeLod(boundingRadius, triCount, distance, fov, height)` helper returning an LOD index from average pixels per triangle, with per-tier thresholds.

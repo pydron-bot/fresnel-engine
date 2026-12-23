@@ -3,7 +3,7 @@
 `src/vfx/effects.ts` (`EffectsSystem`), `explosions.ts`, `fire.ts`, `smoke.ts` and `fxParticles.ts`, drawn in the post
 chain's late layer (`src/webgpu/post/lateLayer.ts`). The demo is `examples/features/explosions/`.
 
-> **6.9.0:** wired into Curbside, with the SFX Lab flipbooks (`docs/SFXLAB_SPIKE.md`'s hybrid):
+> **6.9.0:** wired into Curbside, with the SFX Lab flipbooks (`docs/archive/engine/SFXLAB_SPIKE.md`'s hybrid):
 > `examples/curbside-city/curbsideFx.ts` (see the 6.9.0 changelog). The note below is the plan it followed.
 
 This note lists the calls Curbside would make instead of what it did before.

@@ -1,5 +1,7 @@
 # Exo Genesis port to Fresnel Engine
 
+[Engine plan and sequencing](../../plan.md#games-and-test-scenes) · [Porting guidelines](../PORTING_1TO1_GUIDELINES.md)
+
 **Proposed December 22, 2026 · Fresnel 9.0 RC50 at `1020964` · Exo Genesis v0.100.2 at `64a47ba`**
 
 Port the complete colony and solar-system strategy game to Fresnel. Preserve the existing campaign, balance, controls, saves and look before introducing visual upgrades. Use the port to develop reusable planetary rendering, large army rendering and Studio authoring tools.

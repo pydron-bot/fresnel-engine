@@ -109,7 +109,7 @@ pass, culling off → on (`scripts/view-cull-check.mjs`): idle 2.09 → 1.83 ms 
 
 ## Follow-up: pooled culler, terrain and grass (7.2)
 
-Backlog items 9 and 10 (`docs/OPTIMIZATION_BACKLOG.md`). Checked on SwiftShader WebGPU
+Backlog items 9 and 10 (`docs/archive/engine/OPTIMIZATION_BACKLOG.md`). Checked on SwiftShader WebGPU
 (`scripts/occlusion-headless-check.mjs`, Render Lab Medium at 640×360, orbit, wind and clock frozen; culling switched
 with the culler's `active` flag, so the chain is the same). No real GPU was available, so there are no timings yet.
 

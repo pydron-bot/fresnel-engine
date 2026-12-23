@@ -1,5 +1,5 @@
 /**
- * Screen-size LOD beyond trees (Item 5 of docs/OPTIMIZATION_BACKLOG.md):
+ * Screen-size LOD beyond trees (Item 5 of docs/archive/engine/OPTIMIZATION_BACKLOG.md):
  *  - Automatic geometry simplification ({@link simplifyGeometry}) via deterministic vertex clustering,
  *    preserving normals, UVs and vertex colours so simplified meshes share the source material with zero
  *    extra shader compiles.

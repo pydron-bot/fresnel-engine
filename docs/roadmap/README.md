@@ -1,80 +1,36 @@
-# Fresnel 9.0 RC50 developer guide
+# Fresnel developer walkthroughs
 
-[9.0 RC50 · Half the shader building while loading](curbside.md)
+[Plan and priorities](../../plan.md) · [All documentation](../README.md) · [Local setup](#start-locally) · [Feature checks](#integrate-by-feature) · [Verify a release](#verify-a-release)
 
-[9.0 RC49 · Loading steps in the session report, and less to compile](curbside.md)
+Choose a task here. The [support matrix](support.md) records which checks run in CI. Version labels on individual walkthroughs identify when a feature was introduced. For the release sequence, see the [engine changelog](../../CHANGELOG.md) and [archived milestones](../archive/README.md).
 
-[9.0 RC48 · Audit, blank-scene check and session reports](support.md)
+[Phone walkthrough and sample integration](release9.md) · [Production acceptance tests](production-plan.md) · [Exo Genesis proposal](exogenesis-port-plan.md)
 
-[9.0 RC47 · Recorded sound, and emergency vehicles that keep to the road](curbside.md)
+## Studio and assets
 
-[Production plan · 9.0 through Fresnel 12](production-plan.md)
+| Task | Walkthroughs |
+|---|---|
+| Start a project | [Studio home](studio.md) · [Editor handbook](../../tools/editor/README.md) · [Prefabs and rules](studio8.md) · [Signals](studio20.md) |
+| Import and edit | [GLB catalog](assets.md) · [Materials](studio-materials.md) · [Physics inspection](physics.md) · [Curbside maps](curbside-studio.md) |
+| Build across tiles | [Worlds, models and archives](studio-worlds.md) · [Tab recovery](studio-recovery.md) · [Cell streaming](streaming.md) · [Amber Reach](stream21.md) |
+| Author and replay a sequence | [Director](director.md) · [Music](studio-music.md) · [Playback](playback.md) |
 
-[Exo Genesis port plan · EX01–16](exogenesis-port-plan.md)
+## Games and showcases
 
-[9.0 RC46 · motion and effects](curbside.md)
-
-[9.0 RC45 · streets](curbside.md)
-
-[9.0 RC44 · people](curbside.md)
-
-[9.0 RC43 · cars](curbside.md)
-
-[9.0 RC42 · light and shade](curbside.md)
-
-[9.0 RC41 · Buildings with rooms in them](curbside.md)
-
-[9.0 RC40 · Studio home](studio.md)
-
-[9.0 RC33–39 · Studio Director](director.md)
-
-[9.0 RC32 · Music editor](studio-music.md)
-
-[9.0 RC4 · Shared playback, mobile detail and recovery](playback.md)
-
-[9.0 RC3 · Curbside After Hours](curbside.md)
-
-[9.0 RC2 · TETHER orbital deployment](tether.md)
-
-[9.0 RC1 · Engine showcase and package checks](release9.md)
-
-[8.23 · Road performance](frame23.md)
-
-[8.22 · Relay Lab](sync22.md)
-
-[8.21 · Amber Reach](stream21.md)
-
-[8.20 · Studio signals](studio20.md)
-
-[8.19 · East Quay crossing](crowd19.md)
-
-[8.18 · Walk, turn and reach](reach18.md)
-
-[8.17 · Recovery in eight directions](step17.md)
-
-[8.16 · Wet handling](driving16.md)
-
-[8.15 · Moonlit water](moon.md)
-
-[8.14 · Salt garden](garden.md)
-
-[Cockpit](cockpit.md) · [Sky and rolling reflections](waterfront.md) · [Building materials](facades.md) · [Grove and terrain](highlands.md)
-
-[Waterfront views and probes](waterfront.md) · [Vehicles](bayCars.md) · [Market](marketDetail.md) · [Sailboats](sailboats.md)
-
-[Protective step](stepRecovery.md) · [Fall and rise](fall.md) · [Walking on terrain](trail.md) · [Athlete detail](characterDetail.md)
-
-[Wet surfaces and Render Lab](rain.md)
-
-[Explore Fresnel Bay](https://deeek.org/fresnel-engine/bay/index.html) · [Follow the Bay walkthrough](bay.md) · [Compare device performance](https://deeek.org/fresnel-engine/bay/index.html?benchmark=1)
-
-The [roadmap branch](https://github.com/pydron-bot/fresnel-engine/tree/codex/engine-roadmap) contains the editor, source files and tests referenced below. Use this guide alongside the [engine API guide](../GUIDE.md), [Studio handbook](../../tools/editor/README.md) and [release notes](../../CHANGELOG.md). It covers the integrated roadmap branch, including DMS through `9d89fbb`. The existing game packages and the default DMS weights stay compatible. The new `fresnel-engine/experimental` entry point is a preview. Pin the package revision when you depend on it.
-
-Use the [showcase walkthroughs](bay.md#try-the-milestones) for changes since 8.0. Inspect [walking and jogging](movement.md) on a detailed actor. The [standing trials](balance8.md) compare unassisted DMS controllers. The [Studio checkpoint](studio8.md) covers portable prefabs and visual rules. See the [compiled example](../../tests/docs/milestones8.ts) for milestone exports.
+| Scene | Walkthroughs |
+|---|---|
+| Curbside | [Game and rendering](curbside.md) · [Driving](curbside-drive.md) · [Port Sterling](curbside-studio.md#port-sterling) · [After Hours](curbside-afterhours.md) · [Offline and upgrades](curbside-standalone.md) |
+| TETHER | [Game](tether.md) · [Rift Crossing](tether-front.md) · [Movement](tether-traversal.md) · [Combat](tether-combat.md) · [Squads](tether-tactics.md) · [Dry dock](tether-dock.md) · [Orbit](tether-orbit.md) · [Quick play](tether-quick.md) · [Offline](tether-standalone.md) |
+| Fresnel Bay | [District tour](bay.md) · [Waterfront](waterfront.md) · [Coast](bay-coast.md) · [Tiles](bay-tiles.md) · [Garage](bay-garage.md) · [Vehicles](bayCars.md) · [Traffic](bay-traffic.md) · [People](bay-people.md) · [Shared rooms](bay-session.md) |
+| Environment | [Coastal reflections](coast81.md) · [Sailboats](sailboats.md) · [Moonlight](moon.md) · [Rain](rain.md) · [Storms](stormFront.md) · [Highlands](highlands.md) · [Garden](garden.md) · [Market](marketDetail.md) · [Facades](facades.md) |
+| Characters | [Athlete](characterDetail.md) · [Locomotion](movement.md) · [Terrain](trail.md) · [Reach](reach18.md) · [Protective steps](stepRecovery.md) · [Diagonal steps](step17.md) · [Falls](fall.md) · [Balance](balance8.md) · [Workbench](workbench.md) |
+| Simulation | [Crowds](crowd19.md) · [Handling](driving16.md) · [Cockpit](cockpit.md) · [Rigid fragments](rigid8.md) · [Opt-in game experiments](games.md) |
+| Networking | [Replication](networking.md) · [Loss trials](replication-trials.md) · [Relay and reconciliation](sync22.md) |
+| Performance and delivery | [Adaptive quality](adaptive8.md) · [Mobile budgets](mobile-budget.md) · [Frame pacing](frame23.md) · [Package verification](packaging9.md) |
 
 ## Start locally
 
-Use Node 24, npm and a current browser. From a checkout of `codex/engine-roadmap`, run these commands.
+Use Node 24, npm and a current browser. From a checkout of `main`, run these commands.
 
 ```sh
 npm ci
@@ -94,7 +50,7 @@ Open [Engine Features](http://127.0.0.1:5181/features/) using the port Vite prin
 
 ### Compare a blocked and open route
 
-Choose **Edit wall in Studio** in the [roadmap lab](https://deeek.org/fresnel-engine/features/roadmap/index.html). Use **Walk test · 1 s** before and after breaking the support. The [physics guide](05-progress.md) covers orbit inspection, collider handles and the contact output API. [Render Lab](https://deeek.org/fresnel-engine/render-lab/index.html), [Cloud Lab](https://deeek.org/fresnel-engine/cloud-lab/index.html) and the [feature examples](https://deeek.org/fresnel-engine/features/index.html) are rendering experiments. For visual comparisons, match the camera, lighting, weather, tier, resolution and backend. Compare motion and frame pacing as well as still frames.
+Choose **Edit wall in Studio** in the [roadmap lab](https://deeek.org/fresnel-engine/features/roadmap/index.html). Use **Walk test · 1 s** before and after breaking the support. The [physics guide](physics.md) covers orbit inspection, collider handles and the contact output API. [Render Lab](https://deeek.org/fresnel-engine/render-lab/index.html), [Cloud Lab](https://deeek.org/fresnel-engine/cloud-lab/index.html) and the [feature examples](https://deeek.org/fresnel-engine/features/index.html) are rendering experiments. For visual comparisons, match the camera, lighting, weather, tier, resolution and backend. Compare motion and frame pacing as well as still frames.
 
 ### Preview on a Linux tailnet host
 
@@ -252,4 +208,4 @@ The `--cycles` check switches to High and records six Studio Play and Stop cycle
 
 The last four commands target Linux with a working Vulkan driver. Run the default `npm run test:studio` for headless WebGL 2. The roadmap check needs the production showcase under `dist-demo`. To save browser evidence, set `ROADMAP_SHOTS` to an output directory. Build the library before launching Workbench.
 
-See [status and remaining production checks](../../ENGINE_ROADMAP_PROGRESS.md). The research gate for strict walking handoff is marked as an expected failure. A passing test suite does not certify unassisted balance.
+See [remaining production checks](../../plan.md#next-work-for-90). The research gate for strict walking handoff is marked as an expected failure. A passing test suite does not certify unassisted balance.

@@ -1,5 +1,5 @@
 /**
- * Fixes from the 6.1.0 engine audit re-check (docs/ENGINE_REVIEW_STATUS.md), one describe per finding.
+ * Fixes from the 6.1.0 engine audit re-check (docs/archive/engine/ENGINE_REVIEW_STATUS.md), one describe per finding.
  */
 import { describe, expect, it } from 'vitest';
 import { FrameOverrides } from '../src/webgpu/game/frameOverrides';
