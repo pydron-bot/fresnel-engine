@@ -54,8 +54,8 @@ The [symbol map](../../scripts/codemod-7.0/symbol-map.json) lists the exported n
 | Editor | Check |
 |---|---|
 | Home | Checked: `npm run test:studio:home` |
-| Scenes and materials | Checked: `npm run test:studio`, `npm run test:studio-recovery` |
-| Worlds | Checked: `npm run test:studio-worlds`, `npm run test:studio-models`, `npm run test:studio-portability` |
+| Scenes and materials | Checked: `npm run test:studio`, `npm run test:studio-recovery`, and by touch `npm run test:studio-signals` |
+| Worlds | Checked: `npm run test:studio-worlds`, `npm run test:studio-models`, `npm run test:studio-portability`, and by touch `npm run test:studio-authoring` |
 | Curbside maps | Checked: `npm run test:curbside:studio`, `npm run test:curbside:campaign` |
 | Director | Checked: `npm run test:director` |
 | Music | Checked: `npm run test:studio-music` |
