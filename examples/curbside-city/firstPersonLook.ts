@@ -84,15 +84,33 @@ export function stepLook(s: LookState, dx: number, dy: number, dt: number, headi
 export const CHASE_PITCH_MIN = 0.06;
 export const CHASE_PITCH_MAX = 0.9;
 export const CHASE_PITCH_HOME = 0.24;
-export const ORBIT_EASE_AFTER = 1.5;
+export const ORBIT_EASE_AFTER = 3.6;
 export const ORBIT_EASE_RATE = 2.2;
 
-export function stepChaseOrbit(s: LookState, dx: number, dy: number, dt: number, behind: number | null, moving: boolean): void {
+/**
+ * Nonlinear touch look response curve: gentle precision at slow thumb speeds (0.65×),
+ * smoothly accelerating up to 2.2× on crisp swipes for effortless 180° turns.
+ */
+export function touchLookCurve(pxDelta: number): number {
+  const abs = Math.abs(pxDelta);
+  const gain = 0.65 + Math.min(1.55, Math.pow(abs / 10, 0.85) * 0.62);
+  return pxDelta * gain;
+}
+
+export function stepChaseOrbit(
+  s: LookState,
+  dx: number,
+  dy: number,
+  dt: number,
+  behind: number | null,
+  moving: boolean,
+  holdRecenter = false,
+): void {
   const moved = Math.abs(dx) > 1e-6 || Math.abs(dy) > 1e-6;
   s.idle = moved ? 0 : s.idle + dt;
   let yaw = s.yaw + dx;
   let pitch = s.pitch - dy;
-  if (!moved && moving && s.idle > ORBIT_EASE_AFTER) {
+  if (!moved && moving && !holdRecenter && s.idle > ORBIT_EASE_AFTER) {
     const k = 1 - Math.exp(-dt * ORBIT_EASE_RATE);
     if (behind !== null) yaw += wrap(behind - yaw) * k;
     pitch += (CHASE_PITCH_HOME - pitch) * k;
@@ -158,6 +176,16 @@ export class FirstPersonLook {
   private touchId: number | null = null;
   private tx = 0;
   private ty = 0;
+  private downX = 0;
+  private downY = 0;
+  private downAt = 0;
+  private lastTapAt = 0;
+  private lastTapX = 0;
+  private lastTapY = 0;
+  private coastVx = 0;
+  private coastVy = 0;
+  /** Fired on a crisp double-tap on the look surface (e.g. snap camera behind player). */
+  onDoubleTap: (() => void) | null = null;
   private readonly cleanups: (() => void)[] = [];
 
   /**
@@ -200,14 +228,19 @@ export class FirstPersonLook {
       this.requestLock();
     });
     on(window, 'pointerdown', (e) => {
-      if (!this.active || e.pointerType !== 'touch' || this.touchId !== null) return;
+      if (!this.active || e.pointerType !== 'touch') return;
       const t = e.target as Element | null;
       if (t !== this.canvas && !(t && t === this.openSurface()) && !(t && this.lookZone()?.contains(t))) return;
-      const half = window.innerWidth / 2;
-      if (this.leftHanded ? e.clientX > half : e.clientX < half) return;
+      // Relaxed split (38%/62% instead of hard 50%) so right-thumb reaches comfortably without dead-zones.
+      const split = this.leftHanded ? window.innerWidth * 0.62 : window.innerWidth * 0.38;
+      if (this.leftHanded ? e.clientX > split : e.clientX < split) return;
+      // Seamless handoff: if previous finger was somehow still tracked, hand over cleanly instead of freezing.
       this.touchId = e.pointerId;
-      this.tx = e.clientX;
-      this.ty = e.clientY;
+      this.tx = this.downX = e.clientX;
+      this.ty = this.downY = e.clientY;
+      this.downAt = performance.now();
+      this.coastVx = 0;
+      this.coastVy = 0;
     });
     on(window, 'pointermove', (e) => {
       if (!this.active) return;
@@ -215,14 +248,38 @@ export class FirstPersonLook {
         if (this.locked) this.add(e.movementX * MOUSE_LOOK, e.movementY * MOUSE_LOOK);
         else if (this.dragging && (e.buttons & 1)) this.add(e.movementX * MOUSE_LOOK * 1.6, e.movementY * MOUSE_LOOK * 1.6);
       } else if (e.pointerId === this.touchId) {
-        this.add((e.clientX - this.tx) * TOUCH_LOOK, (e.clientY - this.ty) * TOUCH_LOOK);
+        const rawX = e.clientX - this.tx;
+        const rawY = e.clientY - this.ty;
+        const rx = touchLookCurve(rawX) * TOUCH_LOOK;
+        const ry = touchLookCurve(rawY) * TOUCH_LOOK;
+        this.add(rx, ry);
+        // Smooth inertial velocity estimate for brief coast on release
+        this.coastVx = this.coastVx * 0.45 + rx * 0.55;
+        this.coastVy = this.coastVy * 0.45 + ry * 0.55;
         this.tx = e.clientX;
         this.ty = e.clientY;
       }
     });
     const up = (e: PointerEvent) => {
       if (e.pointerType === 'mouse') this.dragging = false;
-      if (e.pointerId === this.touchId) this.touchId = null;
+      if (e.pointerId === this.touchId) {
+        const now = performance.now();
+        const travel = Math.hypot(e.clientX - this.downX, e.clientY - this.downY);
+        if (now - this.downAt < 230 && travel < 16) {
+          // Suppress coast on taps and check for crisp double-tap recenter
+          this.coastVx = 0;
+          this.coastVy = 0;
+          if (now - this.lastTapAt < 280 && Math.hypot(e.clientX - this.lastTapX, e.clientY - this.lastTapY) < 32) {
+            this.lastTapAt = 0;
+            this.onDoubleTap?.();
+          } else {
+            this.lastTapAt = now;
+            this.lastTapX = e.clientX;
+            this.lastTapY = e.clientY;
+          }
+        }
+        this.touchId = null;
+      }
     };
     on(window, 'pointerup', up);
     on(window, 'pointercancel', up);
@@ -243,15 +300,27 @@ export class FirstPersonLook {
     out.y = this.dy;
     this.dx = this.dy = 0;
     if (this.active) {
+      // Brief exponential inertial coast (~0.18 s) after lifting a fast touch swipe
+      if (this.touchId === null && (Math.abs(this.coastVx) > 1e-4 || Math.abs(this.coastVy) > 1e-4)) {
+        out.x -= this.coastVx * this.sensitivity;
+        out.y -= this.coastVy * this.sensitivity * (this.invertY ? -1 : 1);
+        const decay = Math.exp(-dt * 11);
+        this.coastVx *= decay;
+        this.coastVy *= decay;
+      }
       out.x -= stickX * PAD_LOOK_SPEED * this.sensitivity * dt;
       out.y += stickY * PAD_LOOK_SPEED * 0.8 * this.sensitivity * dt * (this.invertY ? -1 : 1);
-    } else out.x = out.y = 0;
+    } else {
+      out.x = out.y = 0;
+      this.coastVx = this.coastVy = 0;
+    }
     return out;
   }
 
   /** Drop whatever was pending (leaving the view, a pause). */
   reset(): void {
     this.dx = this.dy = 0;
+    this.coastVx = this.coastVy = 0;
     this.dragging = false;
     this.touchId = null;
   }

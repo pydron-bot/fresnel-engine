@@ -12,6 +12,7 @@
  */
 import { CURBSIDE_VERSION, curbsideAssetUrl } from './curbsideRelease';
 import * as THREE from 'three/webgpu';
+import { clamp, float, Fn, positionLocal, positionWorld, sin, uniform, uv, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   type CollisionWorld,
@@ -503,6 +504,14 @@ export function enhanceCurbsideVisualParity(
   const awnGeo = new THREE.PlaneGeometry(4.8, 1.45);
   awnGeo.rotateX(-Math.PI / 2 + 0.28);
   const awnMat = new THREE.MeshStandardNodeMaterial({ map: awnTex, roughness: 0.72, side: THREE.DoubleSide });
+  // Inexpensive cloth awning flutter (0 extra draws): gentle vertex sway driven by world-space phase & time.
+  const uAwnTime = uniform(0);
+  awnMat.positionNode = Fn(() => {
+    const p = positionLocal;
+    const edge = clamp(float(0.5).sub(uv().y), float(0), float(1));
+    const wave = sin(uAwnTime.mul(2.1).add(positionWorld.x.mul(0.35)).add(positionWorld.z.mul(0.27))).mul(0.055);
+    return vec3(p.x, p.y.add(wave.mul(edge)), p.z);
+  })();
   disposables.push(roofUnitGeo, hvacUnitGeo, awnTex, awnGeo, awnMat, roofMat, hvacMat);
 
   const pitchedRoofs: { mat: THREE.Matrix4; hex: number }[] = [];
@@ -638,6 +647,7 @@ export function enhanceCurbsideVisualParity(
       landmarks?.update(px, pz, env.night);
       if (env.snow !== undefined) mtnRelief?.setSnow(env.snow);
     }
+    uAwnTime.value = simTime;
     const safeDt = Math.min(0.05, Math.max(0.001, dt));
     // Re-home distant pigeon flocks around the player's current neighborhood so every block has street life!
     for (let i = 0; i < pigeons.length; i++) {

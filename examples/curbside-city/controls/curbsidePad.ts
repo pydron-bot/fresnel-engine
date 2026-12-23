@@ -44,12 +44,16 @@ export interface CurbsidePad {
   updateCar(gun: IconWeapon | null, nitro: number, ready: boolean, tool?: ToolKind | null): void;
   setLeftHanded(on: boolean): void;
   setSteering(s: TouchSteering): void;
+  /** Toggle camera-look mode (chase / first-person): hides twin-stick aim ring and enables FIRE drag-aim. */
+  setCameraLookMode(on: boolean): void;
   /** Release everything (pause, resume, blur). */
   reset(): void;
 }
 
 export function mountCurbsidePad(o: CurbsidePadOptions): CurbsidePad {
   let tool: ToolKind | null = null;
+  let cameraLook = false;
+  let currentWeapon: IconWeapon | null = null;
   const vc = new VirtualController<CurbsideHold, CurbsidePress>({
     root: o.root,
     out: o.out,
@@ -76,7 +80,17 @@ export function mountCurbsidePad(o: CurbsidePadOptions): CurbsidePad {
     buttons: [
       { id: 'door', className: 'btn-door', html: `${ICONS.door}<b>ENTER</b>`, press: 'action', haptic: true },
       { id: 'swap', className: 'btn-swap', html: ICONS.swap, modes: ['foot'], press: 'cycle' },
-      { id: 'fire', className: 'btn-fire', html: `<span class="fire-icon">${ICONS.fist}</span>`, modes: ['foot'], press: 'punch', hold: 'fire', haptic: true },
+      {
+        id: 'fire',
+        className: 'btn-fire',
+        html: `<span class="fire-icon">${ICONS.fist}</span>`,
+        modes: ['foot'],
+        press: 'punch',
+        hold: 'fire',
+        haptic: true,
+        // In camera-look (3P/1P) views, holding & dragging FIRE aims smoothly while freeing the right half for orbit!
+        dragAim: () => cameraLook && currentWeapon !== null,
+      },
       { id: 'boom', className: 'btn-detonate', html: `${ICONS.detonate}<b>BOOM</b>`, press: 'detonate', haptic: true },
       {
         id: 'carfire',
@@ -124,11 +138,19 @@ export function mountCurbsidePad(o: CurbsidePadOptions): CurbsidePad {
     setWeapon(w, canSwap, throwing) {
       if (canSwap !== swapShown) swap.classList.toggle('idle', !(swapShown = canSwap));
       if (w === weapon) return;
-      weapon = w;
+      weapon = currentWeapon = w;
       fireIcon.innerHTML = w ? ICONS[w] : ICONS.fist;
       const armed = w !== null;
-      vc.setAimMode(armed, armed && throwing);
+      vc.setAimMode(!cameraLook && armed, !cameraLook && armed && throwing);
       fire.classList.toggle('armed', armed);
+    },
+    setCameraLookMode(on) {
+      if (cameraLook === on) return;
+      cameraLook = on;
+      vc.layer.dataset.look = on ? 'camera' : 'twin';
+      const armed = currentWeapon !== null;
+      vc.setAimMode(!on && armed, false);
+      if (!on) vc.endDragAim();
     },
     setDetonate(live) {
       if (live !== boomShown) boom.classList.toggle('live', (boomShown = live));

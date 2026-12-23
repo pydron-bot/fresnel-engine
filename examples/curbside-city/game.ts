@@ -133,6 +133,7 @@ import { SportDrive, usesSportDrive, sportCars } from './sportDrive';
 import { attachSportWheels } from './sportWheels';
 import { CurbsideCarFx, applyBodyPose, type CarFxFrame } from './carFx';
 import { CurbsideFx, type CurbsideFxSink } from './curbsideFx';
+import { CurbsideFlourishes, type PedShadowInput } from './curbsideFlourishes';
 import { trafficYieldFactor } from './lifeReactions';
 import { PhonePacing } from './phonePacing';
 import { setParkTiles } from './island/cityGround';
@@ -3164,6 +3165,21 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // (The original's vents replace the map builder's own road steam.)
   city.group.getObjectByName('city-steam-vents')?.removeFromParent();
   const phase6 = new CurbsidePhase6World({ mapId: currentMapId, seed: cityData.seed || 1337, tier: pipeline.tier, particles, waterAt: visualParity.waterAt });
+  // Inexpensive visual flourishes (litter, shell casings, brake pools, exhaust, footstep splashes, steam, motes, lens drops, ped shadows, park hyperTrees).
+  const parkCenters = parkWaterPlan.fountains.length > 0
+    ? parkWaterPlan.fountains.slice(0, 3).map((f) => ({ x: f.x, z: f.z }))
+    : [];
+  const flourishes = new CurbsideFlourishes({
+    scene,
+    renderer: pipeline.renderer,
+    tier: pipeline.tier,
+    mapId: currentMapId,
+    citySeed: cityData.seed || 1337,
+    parkCenters,
+    groundAt: citySurfaceHeight,
+  });
+  const brakeScratch: { x: number; z: number; yaw: number; brake: number }[] = [];
+  const pedShadowScratch: PedShadowInput[] = [];
   // The midnight fireworks over downtown (`worldFx.ts`): streaks in the effects particles, flashes in the glows.
   const fireworks = new Fireworks({ firework: (x, y, z, r, gr, b) => curbsideFx.firework(x, y, z, r, gr, b) });
   // Planes and blimps passing over by day, as shadows on the island's ground and buildings (`ubCloudShade`);
@@ -3175,6 +3191,20 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     drawSearchlights(g, GLOW, searchlights, simTime, sky.night, 1, weather.rainIntensity);
     fireworks.glows(g, GLOW, weather.wetness);
     city.signalGlows(g, camera.position.x, camera.position.z, pipeline.tier === 'phone' ? 95 : 160, sky.night);
+    // Red brake-light ground pools (0 new draws via FlatGlows)
+    brakeScratch.length = 0;
+    if (!onFoot) {
+      const pb = carFx.lamps(playerPhys, ownCar.wrecked, true).brake;
+      if (pb > 0.12) brakeScratch.push({ x: playerPhys.x, z: playerPhys.z, yaw: playerPhys.heading, brake: pb });
+    }
+    for (let i = 0; i < traffic.agents.length; i++) {
+      const a = traffic.agents[i];
+      if (!a.away && a.sim && a.occupied && !a.parked) {
+        const tb = carFx.lamps(a, a.wrecked, true).brake;
+        if (tb > 0.12) brakeScratch.push({ x: a.x, z: a.z, yaw: a.yaw, brake: tb });
+      }
+    }
+    flourishes.addBrakeGlows(g, GLOW.disc, brakeScratch, weather.wetness, sky.night);
   };
   function stepPhase6(dt: number): void {
     phase6.beginBodies();
@@ -3584,6 +3614,16 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
    */
   const fpLook = new FirstPersonLook(pipeline.renderer.domElement, () => document.querySelector('.aim-zone'), () => pad.layer);
   fpLook.attach();
+  // Double-tap on the right half snaps the third-person camera cleanly behind the player/car with a subtle haptic tick.
+  fpLook.onDoubleTap = () => {
+    if (firstPerson || settings.cameraStyle === 'overhead') return;
+    camRig.yaw = (onFoot ? player.renderYaw : car.renderYaw) + Math.PI;
+    camRig.pitch = 0.24;
+    fpLookState.yaw = camRig.yaw;
+    fpLookState.pitch = camRig.pitch;
+    fpLookState.idle = 99;
+    haptics.pulse(0.18, 22);
+  };
   function applyLookSettings(): void {
     fpLook.sensitivity = settings.lookSensitivity ?? 1;
     fpLook.invertY = settings.invertY === true;
@@ -6243,6 +6283,26 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       } else {
         // 4. Chase 3P camera crosshair aim (6.7.2: as 1P, the body turns with the view standing, or firing where it looks)
         liveAimDir.set(-Math.sin(camRig.yaw), THREE.MathUtils.clamp(-camRig.pitch * 0.35, -0.35, 0.45), -Math.cos(camRig.yaw)).normalize();
+        // Gentle GTA-style soft aim-assist cone (±18°, 24 m) on touch in third-person combat
+        if (onFoot && controls.lastDevice === 'touch' && (isTriggerDown || justPressedFire || aim.active)) {
+          let bestDot = 0.95; // cos(~18°)
+          let tx = Number.NaN, tz = Number.NaN;
+          const tryLock = (cx: number, cz: number) => {
+            const dx = cx - baseActorPos.x, dz = cz - baseActorPos.z;
+            const d = Math.hypot(dx, dz);
+            if (d < 1.2 || d > 24) return;
+            const dtc = (dx / d) * liveAimDir.x + (dz / d) * liveAimDir.z;
+            if (dtc > bestDot) { bestDot = dtc; tx = cx; tz = cz; }
+          };
+          for (const pol of policeUnits) if (pol.active) tryLock(pol.pos.x, pol.pos.z);
+          for (const off of policeForce.officers) if (off.active && off.mode !== 'down') tryLock(off.x, off.z);
+          for (const hp of crowd.pedestrians) if (hp.mode === 'fight' || hp.mode === 'shoot' || hp.suspect) tryLock(hp.x, hp.z);
+          if (!Number.isNaN(tx)) {
+            lockedTargetX = tx;
+            lockedTargetZ = tz;
+            liveAimDir.set(tx - baseActorPos.x, 0.02, tz - baseActorPos.z).normalize();
+          }
+        }
         if (onFoot && !player.ragdoll && !custody && (player.speed < 0.5 || isTriggerDown || justPressedFire)) {
           player.yaw = Math.atan2(liveAimDir.x, liveAimDir.z);
         }
@@ -6295,6 +6355,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
               pedAi?.emit('explosion', baseActorPos.x, baseActorPos.z, { isPlayerSource: true });
             } else if (res.weapon?.id === 'pistol' || res.weapon?.id === 'smg' || res.weapon?.id === 'shotgun') {
               pedAi?.emit('gunshot', baseActorPos.x, baseActorPos.z, { isPlayerSource: true });
+              // Eject spinning brass shell casing (1 instanced draw ring buffer)
+              flourishes.ejectCasing(aimOrigin.x, aimOrigin.y - 0.08, aimOrigin.z, liveAimDir.x, liveAimDir.z, res.weapon.id);
             } else {
               pedAi?.emit('ragdoll', baseActorPos.x, baseActorPos.z, { isPlayerSource: true });
             }
@@ -7869,6 +7931,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       // v6.6.1: first-person mouse / touch / pad look, the hood (or bars) view in a vehicle, chase framing by size.
       // 6.7.2: the chase view looks (orbits) on the same input as first person; the top-down / tilt views don't.
       const lookView = firstPerson || settings.cameraStyle !== 'overhead';
+      pad.setCameraLookMode(lookView);
       fpLook.active = lookView && !observeMode && !paused && !ended && !parityModal.isOpen;
       if (!fpLook.active && fpLook.locked) fpLook.releaseLock();
       hoodView = firstPerson && !onFoot && !observeMode;
@@ -7927,7 +7990,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           fpLookState.yaw = camRig.yaw;
           fpLookState.pitch = camRig.pitch;
           const moving = Math.abs(onFoot ? player.speed : car.speed) > 1.2;
-          stepChaseOrbit(fpLookState, lk.x, lk.y, dt, onFoot ? player.renderYaw + Math.PI : null, moving);
+          const holdRecenter = onFoot && (weapons.current.mode !== 'melee' || controls.fireHeld);
+          stepChaseOrbit(fpLookState, lk.x, lk.y, dt, onFoot ? player.renderYaw + Math.PI : null, moving, holdRecenter);
           camRig.yaw = fpLookState.yaw;
           camRig.pitch = fpLookState.pitch;
           camRig.holdFollow = orbitHoldsFollow(fpLookState);
@@ -8425,6 +8489,50 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       crossing.update(paused ? 0 : dt);
       // 6.9.0: the effects layer this frame: the sky's light on its smoke, the wind the rain falls in, the rain on fires.
       curbsideFx.frame(paused || ended ? 0 : dt, camera, sky.sunDir, sky.sunColor, sky.skyZenith, sky.night, (localStorm?.sample.windX ?? 2.2) * 0.5, (localStorm?.sample.windZ ?? 0.8) * 0.5, weather.rainIntensity);
+      // Update Curbside inexpensive visual flourishes (exhaust, footsteps, litter, casings, steam, motes, lens drops, ped shadows, park hyperTrees)
+      if (!paused && !ended) {
+        if (!onFoot) {
+          flourishes.emitCarExhaust(
+            curbsideFx, dt, playerPhys.x, car.position.y, playerPhys.z, playerPhys.heading,
+            car.speed, lastDriveThrottle, sky.night, weather.rainIntensity, currentCarArch === 'sports',
+          );
+        } else {
+          flourishes.emitFootstepFx(
+            curbsideFx, dt, player.position.x, player.position.y, player.position.z,
+            player.speed, weather.rainIntensity, weather.wetness,
+          );
+        }
+      }
+      pedShadowScratch.length = 0;
+      if (onFoot && !firstPerson) pedShadowScratch.push({ x: player.position.x, y: player.position.y, z: player.position.z, scale: 1.08 });
+      const pedRange = pipeline.tier === 'phone' ? 52 : 85;
+      for (let i = 0; i < crowd.pedestrians.length; i++) {
+        const cp = crowd.pedestrians[i];
+        const dx = cp.x - camera.position.x, dz = cp.z - camera.position.z;
+        if (dx * dx + dz * dz < pedRange * pedRange) {
+          pedShadowScratch.push({ x: cp.x, y: citySurfaceHeight(cp.x, cp.z), z: cp.z, scale: cp.mode === 'down' ? 1.35 : 0.96 });
+        }
+      }
+      flourishes.update({
+        dt: paused || ended ? 0 : dt,
+        time: simTime,
+        camera,
+        focusX: active.position.x,
+        focusZ: active.position.z,
+        carX: playerPhys.x,
+        carZ: playerPhys.z,
+        carSpeed: car.speed,
+        windX: (localStorm?.sample.windX ?? 2.2) * 0.5,
+        windZ: (localStorm?.sample.windZ ?? 0.8) * 0.5,
+        night: sky.night,
+        rain: weather.rainIntensity,
+        snow: weather.snowIntensity,
+        firstPerson: firstPerson || hoodView,
+        reduceMotion: settings.reduceMotion === true,
+        sunDir: sky.sunDir,
+        sunColor: sky.sunColor,
+        pedShadows: pedShadowScratch,
+      });
       pipeline.render(dt, sky.sunDir);
       restoreShot?.();
       renderedFrames++;
