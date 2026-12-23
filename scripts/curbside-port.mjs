@@ -41,6 +41,7 @@ try {
         backend: stats.backend,
         draws: stats.draws,
         triangles: stats.triangles,
+        freight: d.scene.getObjectByName('port-sterling')?.userData.freight,
         port: !!d.scene.getObjectByName('port-sterling')?.getObjectByName('wharf-signs'),
         nearby: d.scene
           .getObjectByName('port-sterling')
@@ -51,7 +52,7 @@ try {
       };
     });
     console.log(label, sample);
-    assert.ok(sample.port && sample.nearby > 0 && sample.nearby < 8);
+    assert.ok(sample.port && sample.freight && sample.nearby > 0 && sample.nearby < 8);
     assert.ok(sample.draws > 0 && sample.draws <= 165);
     assert.ok(sample.triangles > 0 && sample.triangles <= 310000);
     assert.equal(sample.spawn.x, -245);
@@ -76,6 +77,13 @@ try {
     d.teleport(-223, -100, Math.PI);
   });
   await shot('market');
+  await page.evaluate(() => {
+    const d = window.curbsideDemo;
+    d.teleport(-196, -79, 0);
+    d.setLook(Math.PI, .06);
+    d.camRig.snap();
+  });
+  await shot('freight');
   await page.evaluate(() => {
     const d = window.curbsideDemo;
     d.teleport(55, 92, 0);

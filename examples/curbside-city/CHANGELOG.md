@@ -1,5 +1,9 @@
 # Curbside
 
+## [0.99.23] - 2026-12-23 — Steel and salt
+
+Five weathered shipping lines now cover both sides of the yard stacks and deck cargo. Look for the gantry catwalks and cab, bridge ladders, ship railings, refrigerated deliveries and navigation lights after dark. Wet paint catches the light and only the lamp lenses glow.
+
 ## [0.99.22] - 2026-12-23 — Waterfront streets
 
 Walk past the working shops on both banks to see recessed interiors, counters and awnings. The port now uses brick, worn concrete, brushed metal and asphalt materials on phones as well as desktops. Upper floors have divided windows, damp plinths and a warmer night shift.
