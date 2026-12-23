@@ -72,6 +72,7 @@
     "test:roadmap": "node scripts/roadmap-smoke.mjs",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.examples.json && tsc -p tools/editor",
     "build": "vite build -c vite.lib.config.ts && node scripts/build-declarations.mjs",
+    "api": "node scripts/api/build.mjs",
     "test:package": "node scripts/check-package.mjs",
     "test:playback": "node scripts/playback-smoke.mjs",
     "test:replication": "vite-node scripts/replication-trials.ts && node scripts/bay-recovery-test.mjs",
@@ -147,7 +148,9 @@
     "scripts/blender/source/README.md",
     "docs",
     "scripts/codemod-7.0/*.mjs",
-    "scripts/codemod-7.0/symbol-map.json"
+    "scripts/codemod-7.0/symbol-map.json",
+    "scripts/api/api.json",
+    "scripts/api/changes.json"
   ],
   "sideEffects": false,
   "module": "./dist/index.js"

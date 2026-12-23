@@ -7,3 +7,11 @@ export declare function buildSymbolMap(repoRoot: string): SymbolMap;
 export declare function serializeSymbolMap(map: SymbolMap): string;
 export declare function mergeSymbolMaps(committed: SymbolMap | null, fresh: SymbolMap): SymbolMap;
 export declare function readCommittedSymbolMap(): SymbolMap | null;
+export declare function createExportReader(
+  repoRoot: string,
+  files: readonly string[],
+): {
+  checker: import('typescript').TypeChecker;
+  /** Every export of `file`, with the symbol it resolves to. */
+  exportsOf(file: string): { name: string; target: import('typescript').Symbol }[];
+};
