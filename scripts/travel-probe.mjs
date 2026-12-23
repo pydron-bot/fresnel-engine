@@ -3,7 +3,7 @@
  * Drives Curbside's roads from place to place and says what the player would have seen (run after `npm run build:demo`).
  *
  *   node scripts/travel-probe.mjs [--route=city,lowkey,city] [--backend=webgpu|webgl] [--tier=phone] [--shots=DIR]
- *     [--json=FILE] [--trace=FILE] [--menu] [--old] [--laps=N] [--dir=dist-demo] [--page=/curbside-city/index.html]
+ *     [--json=FILE] [--query='view=chase&…'] [--trace=FILE] [--profile=FILE] [--menu] [--old] [--laps=N] [--dir=dist-demo] [--page=/curbside-city/index.html]
  *     [--url=http://host:port/curbside-city/index.html]
  *
  * For each leg of the route (default: every road, both ways) it drives the player's car out of town along the link,
@@ -182,7 +182,7 @@ try {
   });
   tab = page;
   await page.addInitScript(watch);
-  const q = new URLSearchParams({ map: route[0], play: '1', tier: args.tier ?? 'phone', ...(backend === 'webgl' ? { backend: 'webgl' } : {}) });
+  const q = new URLSearchParams({ map: route[0], play: '1', tier: args.tier ?? 'phone', ...(backend === 'webgl' ? { backend: 'webgl' } : {}), ...Object.fromEntries(new URLSearchParams(args.query ?? '')) });
   await page.goto(`${base}?${q}`, { waitUntil: 'load', timeout: 120_000 });
   await page.waitForFunction(() => window.curbsideDemo?.loop?.isRunning && window.curbsidePage?.map, null, { timeout: TIMEOUT, polling: 250 });
   say(`${route[0]} up`);
@@ -193,7 +193,8 @@ try {
     return Math.round((await cdp.send('Runtime.getHeapUsage')).usedSize / 1048576);
   };
   let shot = 0;
-  const snap = async (name) => args.shots && page.screenshot({ path: `${args.shots}/${String(shot++).padStart(2, '0')}-${name}.png` });
+  // (A slow machine's picture can be late: the leg goes on without it.)
+  const snap = async (name) => args.shots && page.screenshot({ path: `${args.shots}/${String(shot++).padStart(2, '0')}-${name}.png` }).catch((e) => console.error(`[no picture] ${name}: ${e.message.split('\n')[0]}`));
   const lastBoot = () => page.evaluate(() => {
     const b = window.curbsideBootTimings?.at(-1);
     return b && { map: b.map, how: b.how, total: Math.round(b.total), notes: b.notes, steps: b.steps.map((x) => [x.step, Math.round(x.ms), x.parallel ? 1 : 0]) };
@@ -210,6 +211,7 @@ try {
       const leg = `${from} to ${to}`;
       const before = await page.evaluate(() => (window.__travel.frames.length = 0, window.curbsidePage.crossings.length));
       let was;
+      if (args.profile) await cdp.send('Profiler.enable').then(() => cdp.send('Profiler.setSamplingInterval', { interval: 1000 })).then(() => cdp.send('Profiler.start'));
       if (args.menu || args.old) {
         await page.evaluate(([m, old]) => void (old ? window.curbsidePage.replace(m) : window.curbsidePage.switchMap(m)), [to, !!args.old]);
         await sleep(700);
@@ -237,6 +239,7 @@ try {
         if (args.shots && shots++ % 6 === 5) await snap(`${from}-${to}-on-the-way`);
         if (Date.now() - started > TIMEOUT) throw new Error(`${leg}: not there after ${TIMEOUT / 1000} s (${JSON.stringify(s)}, ${JSON.stringify(await state(page))})`);
       }
+      if (args.profile) writeFileSync(args.profile, JSON.stringify((await cdp.send('Profiler.stop')).profile));
       await snap(`${from}-${to}-over`);
       await page.waitForFunction(() => window.curbsideDemo?.loop?.isRunning, null, { timeout: TIMEOUT });
       const now = await state(page);

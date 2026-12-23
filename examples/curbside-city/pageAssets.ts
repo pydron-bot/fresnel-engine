@@ -7,9 +7,9 @@
  *   parser makes the geometry's arrays views onto the file's bytes, so a map that edits a model in place must not
  *   edit the next map's. Bytes, not parsed models: a model a map changed (its materials, its geometry) is that
  *   map's alone. The JSON and GLBs are ~8 MB together.
- * - **The KTX2 loader** for the effects' atlases, disposed with its map: each starts its own transcoder workers,
- *   and a map's was never let go (every crossing left a pool of workers behind; three warns "Multiple active KTX2
- *   loaders").
+ * - **The KTX2 loader** for the effects' atlases, disposed once they are in: each starts its own transcoder
+ *   workers, and a map's was never let go (every crossing left a pool of workers behind; three warns "Multiple active
+ *   KTX2 loaders").
  */
 import type { GamePipeline } from '../../src/webgpu';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
@@ -83,7 +83,7 @@ const ktx2 = new WeakMap<object, KTX2Loader>();
 /**
  * A map's KTX2 loader (its transcoder at `transcoderPath`), made once for the map `pipeline` draws. Not one for the
  * page: its workers' message listeners are the session's (`PageScope` takes them off when the map goes), so a loader
- * kept for the next map would never hear back from its workers. {@link endMapAssets} disposes it with its map. Throws
+ * kept for the next map would never hear back from its workers. {@link endMapAssets} disposes it. Throws
  * where KTX2 can't be used.
  */
 export function mapKtx2(pipeline: GamePipeline, transcoderPath: string): KTX2Loader {
@@ -96,7 +96,7 @@ export function mapKtx2(pipeline: GamePipeline, transcoderPath: string): KTX2Loa
   return l;
 }
 
-/** The map `pipeline` drew is going: let go of what was its own (the KTX2 loader's transcoder workers). */
+/** The map `pipeline` draws has its textures, or is going: let go of its KTX2 loader's transcoder workers. */
 export function endMapAssets(pipeline: GamePipeline): void {
   ktx2.get(pipeline)?.dispose();
   ktx2.delete(pipeline);
