@@ -66,7 +66,11 @@ try {
   await tap('+ Linked line');
   await tap('Undo');
   await tap('Cinema');
-  await page.waitForFunction(() => document.querySelector('#stage').width > 300);
+  await page.waitForFunction(() => {
+    // The preview has drawn once it has sized its canvas to the page, at whatever scale this check draws.
+    const stage = document.querySelector('#stage');
+    return stage.clientWidth > 300 && stage.width === Math.floor(stage.clientWidth * Math.min(devicePixelRatio, 1.5));
+  });
   await tap('+ Person');
   await page.getByLabel('Animation', { exact: true }).selectOption('Cheer');
   await tap('Undo');
