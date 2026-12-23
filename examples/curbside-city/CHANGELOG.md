@@ -1,5 +1,9 @@
 # Curbside
 
+## [0.99.16] - 2026-12-23 — Roads and weathering
+
+Look for asphalt repairs, worn edges and reflective lane studs after dark. Eleven player cars now pick up dust and mud around the wheel arches. Rain washes the bodywork and starts the wipers.
+
 ## [0.99.15] - 2026-12-23 — Port Sterling
 
 Drive the twin bridges between six waterfront districts. Watch the container cranes from West Span, take two jobs from Nell, race Twin Spans or sign up for three new After Hours runs. Open Port Sterling in Studio to edit the roads and jobs.

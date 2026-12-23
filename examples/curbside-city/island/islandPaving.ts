@@ -47,6 +47,7 @@ import { islandGrass } from './grassTsl';
 import { concrete } from './highwayDressing';
 import { islandEnv, srgb, ubBand, ubCloudShade, ubFbm, ubHash, ubLine, ubMist, ubMistColour, ubNoise, type N } from './ubTsl';
 import { pavingNativeFns } from './pavingNative';
+import { roadSurfaceDetailFns } from './roadSurfaceDetail';
 
 /** The sidewalks' width (original `world/lowKey.ts` SIDEWALK_W), m. */
 export const SIDEWALK_W = 3;
@@ -884,6 +885,7 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
   const wantRoads = mode !== 'walks';
   const ink = wantCityStreet ? wordInkTexture(opts.glyph) : null;
   const nat = pavingNativeFns(opts.backend);
+  const rd = roadSurfaceDetailFns(opts.backend);
   const zones = opts.zones;
   const aSurf = attribute('aSurf', 'vec4') as N;
   const aRoad = attribute('aRoad', 'vec4') as N;
@@ -891,7 +893,11 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
   const aMarks = attribute('aMarks', 'vec4') as N;
   const night = worldLight.night;
   const time = worldLight.time;
-  /** The city streets' gloss at night (`pSheen`) and their puddles' light (`pGlow`), set by the paving, lit after. */
+  const snowFree = opts.country ? float(1).sub(islandEnv.snow) : float(1);
+  const camDelta = cameraPosition.sub(positionWorld);
+  const camDist = length(camDelta);
+  const viewDotN = clamp(camDelta.y.div(max(camDist, float(0.01))), float(0), float(1));
+  /** The city streets' gloss at night (`pSheen`) and their puddles / markings / reflectors' light (`pGlow`). */
   const pSheen = property('float', mode === 'all' ? 'curbPaveSheen' : `curbPaveSheen_${mode}`);
   const pGlow = property('vec3', mode === 'all' ? 'curbPaveGlow' : `curbPaveGlow_${mode}`);
 
@@ -1071,6 +1077,15 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
       c = asphalt(w, a, b, true, incoming, laneB, px, seg).toVar();
     }
     c.assign(streetWear(c, { at: w, along: v, kerb: hw.sub(abs(b)), lane: abs(b).sub(laneB), seed: seg, pixel: px }));
+    const nMacroR = ubNoise(w.mul(0.14).add(vec2(11.3, 4.7)));
+    const nMidR = ubNoise(w.mul(0.46).add(vec2(23.1, 9.2)));
+    const det = rd.asphaltDetail(c, w, nMacroR, nMidR, px, snowFree);
+    c.assign(det.rgb);
+    if (wantCityStreet) {
+      pSheen.assign(max(pSheen, det.a.mul(night).mul(0.28)));
+    }
+    const kerb = hw.sub(abs(u)).toVar();
+    c.assign(rd.shoulderDust(c, kerb, nMacroR, nMidR, snowFree));
     const white = srgb(0.86, 0.85, 0.8);
     const yellow = srgb(0.88, 0.66, 0.16);
     const edgeIn = hw.sub(0.4).toVar();
@@ -1107,8 +1122,11 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
         });
       });
       c.assign(mix(c, paint.rgb, paint.a));
+      pGlow.addAssign(rd.laneReflect(whiteCover, yellowCover, night, islandEnv.wetness, viewDotN, nMidR).mul(snowFree));
     });
-    const kerb = hw.sub(abs(u)).toVar();
+    const stud = rd.reflectors(u, v, hw, float(0), lanes, float(9), oneWay, night.mul(snowFree), camDist, viewDotN, px);
+    c.assign(mix(c, srgb(0.45, 0.44, 0.41), stud.a.mul(0.48)));
+    pGlow.addAssign(stud.rgb);
     c.mulAssign(smoothstep(0, 0.45, kerb).mul(0.28).add(0.72));
     pDampKerb.assign(kerb);
     pWetGutter.assign(mix(0.45, 1, float(1).sub(smoothstep(0.6, 3, kerb))));
@@ -1123,6 +1141,10 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
     const vergeMix = float(0).toVar();
     If(style.lessThan(1.5), () => {
       c.assign(aggregate(w, wpx));
+      const nMacroH = ubNoise(w.mul(0.14).add(vec2(11.3, 4.7)));
+      const nMidH = ubNoise(w.mul(0.46).add(vec2(23.1, 9.2)));
+      const detH = rd.asphaltDetail(c, w, nMacroH, nMidH, wpx, float(0.72).mul(snowFree));
+      c.assign(detH.rgb);
       const line = hw.sub(1.45).toVar();
       const lane = au.sub(line.mul(0.5));
       // The wheels' paths polished a shade darker, oil between them.
@@ -1140,17 +1162,25 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
       c.assign(mix(c, srgb(0.33, 0.33, 0.34).mul(ubNoise(w.mul(6)).mul(0.14).add(0.92)), smoothstep(aa.negate(), aa, au.sub(line.add(0.22)))));
       c.assign(mix(c, concrete(w, v, wpx), smoothstep(aa.negate(), aa, au.sub(line.add(0.85)))));
       const fresh = ubNoise(w.mul(1.3)).mul(0.22).add(0.78).toVar();
-      c.assign(mix(c, srgb(0.9, 0.9, 0.87), ubLine(au.sub(line), 0.075, aa).mul(fresh)));
+      const edgeLine = ubLine(au.sub(line), 0.075, aa).mul(fresh);
+      c.assign(mix(c, srgb(0.9, 0.9, 0.87), edgeLine));
       // The double yellow, one side of it broken where passing is allowed.
       const pass = step(0.6, ubNoise(vec2(v.mul(0.004), 3)));
-      const y = max(ubLine(u.sub(0.17), 0.075, aa), ubLine(u.add(0.17), 0.075, aa).mul(mix(1, step(0.5, fract(v.div(9))), pass)));
-      c.assign(mix(c, srgb(0.94, 0.63, 0.13), y.mul(fresh)));
+      const y = max(ubLine(u.sub(0.17), 0.075, aa), ubLine(u.add(0.17), 0.075, aa).mul(mix(1, step(0.5, fract(v.div(9))), pass))).mul(fresh);
+      c.assign(mix(c, srgb(0.94, 0.63, 0.13), y));
+      // Retroreflective lane paint + regularly spaced raised highway reflectors (cat's eyes).
+      pGlow.addAssign(rd.laneReflect(edgeLine, y, night, islandEnv.wetness, viewDotN, nMidH).mul(snowFree));
+      const hStud = rd.reflectors(u, v, hw, float(0), float(2), float(12), float(0), night.mul(snowFree), camDist, viewDotN, wpx);
+      c.assign(mix(c, srgb(0.45, 0.44, 0.41), hStud.a.mul(0.45)));
+      pGlow.addAssign(hStud.rgb);
       // Rumble strips milled through the yellow and along the edge line: a groove every 0.3 m, a flat shade far off.
       const av = fwidth(v).div(0.3).toVar();
       const groove = mix(smoothstep(0.25, 0.4, abs(fract(v.div(0.3)).sub(0.5))), 0.45, smoothstep(0.3, 0.8, av));
       const milled = max(ubLine(u, 0.3, aa), ubLine(au.sub(line.add(0.1)), 0.17, aa));
       c.mulAssign(float(1).sub(groove.mul(milled).mul(0.22)));
       c.mulAssign(float(1).sub(islandEnv.wetness.mul(0.3)));
+      // Feather the outermost highway shoulder into terrain grass/earth so it avoids a hard polygon seam.
+      vergeMix.assign(smoothstep(hw.sub(0.52), hw, au.add(edgeWob.mul(0.45))));
     }).Else(() => {
       const lane = hw.mul(0.5);
       const t1 = abs(au.sub(lane.sub(0.8)));
@@ -1192,10 +1222,8 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
   };
 
   const paving = Fn(() => {
-    if (opts.city) {
-      if (wantRoads) pSheen.assign(0);
-      pGlow.assign(vec3(0));
-    }
+    if (wantCityStreet) pSheen.assign(0);
+    if (opts.city || wantRoads) pGlow.assign(vec3(0));
     const kind = aSurf.x.toVar();
     const u = aSurf.y.toVar();
     const v = aSurf.z.toVar();
@@ -1295,10 +1323,16 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
             .sub(float(1).sub(smoothstep(0.08, 0.16, abs(inLane.sub(0.27)))).mul(0.06))
             .sub(float(1).sub(smoothstep(0.08, 0.16, abs(inLane.sub(0.73)))).mul(0.06)));
           // Streets in town, not the causeways' decks or the country's highways.
+          const nMacroR = ubNoise(w.mul(0.14).add(vec2(11.3, 4.7)));
+          const nMidR = ubNoise(w.mul(0.46).add(vec2(23.1, 9.2)));
           If(flags.lessThan(7.5).and(causeway.lessThan(0.5)), () => {
             c.assign(streetWear(c, { at: w, along: v, kerb: hw.sub(au), lane: inLane.sub(0.5).mul(laneW), seed: hw, pixel: wpx }));
+            c.assign(rd.shoulderDust(c, hw.sub(au), nMacroR, nMidR, snowFree));
           });
+          c.assign(rd.asphaltDetail(c, w, nMacroR, nMidR, wpx, snowFree.mul(select(causeway.greaterThan(0.5), float(0.55), float(1)))).rgb);
           const paint = ubLine(au.sub(hw.sub(0.45)), 0.08, aa).toVar();
+          const whiteMask = paint.toVar();
+          const yellowMask = float(0).toVar();
           const inkC = white.toVar();
           const medianDone = float(0).toVar();
           if (opts.hasMedian !== false) {
@@ -1314,49 +1348,71 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
               });
               const y = ubLine(au.sub(med.mul(0.5).add(0.35)), 0.07, aa);
               inkC.assign(mix(inkC, yellow, y));
+              yellowMask.assign(max(yellowMask, y));
               paint.assign(max(paint, y));
             }).ElseIf(oneWay.greaterThan(0.5), () => {
               const k = fract(acrossL.add(0.5)).sub(0.5).mul(laneW);
-              paint.assign(max(paint, ubLine(k, 0.07, aa).mul(step(0.5, acrossL)).mul(step(acrossL, lanes.sub(0.5))).mul(step(0.55, fract(v.div(7))))));
+              const d = ubLine(k, 0.07, aa).mul(step(0.5, acrossL)).mul(step(acrossL, lanes.sub(0.5))).mul(step(0.55, fract(v.div(7))));
+              whiteMask.assign(max(whiteMask, d));
+              paint.assign(max(paint, d));
             }).ElseIf(causeway.lessThan(0.5), () => {
               const y = max(ubLine(u.sub(0.17), 0.065, aa), ubLine(u.add(0.17), 0.065, aa));
               inkC.assign(mix(inkC, yellow, y));
+              yellowMask.assign(max(yellowMask, y));
               paint.assign(max(paint, y));
             }).Else(() => {
               const y = ubLine(u, 0.08, aa).mul(step(0.5, fract(v.div(6))));
               inkC.assign(mix(inkC, yellow, y));
+              yellowMask.assign(max(yellowMask, y));
               paint.assign(max(paint, y));
             });
           } else {
             If(oneWay.greaterThan(0.5), () => {
               const k = fract(acrossL.add(0.5)).sub(0.5).mul(laneW);
-              paint.assign(max(paint, ubLine(k, 0.07, aa).mul(step(0.5, acrossL)).mul(step(acrossL, lanes.sub(0.5))).mul(step(0.55, fract(v.div(7))))));
+              const d = ubLine(k, 0.07, aa).mul(step(0.5, acrossL)).mul(step(acrossL, lanes.sub(0.5))).mul(step(0.55, fract(v.div(7))));
+              whiteMask.assign(max(whiteMask, d));
+              paint.assign(max(paint, d));
             }).ElseIf(causeway.lessThan(0.5), () => {
               const y = max(ubLine(u.sub(0.17), 0.065, aa), ubLine(u.add(0.17), 0.065, aa));
               inkC.assign(mix(inkC, yellow, y));
+              yellowMask.assign(max(yellowMask, y));
               paint.assign(max(paint, y));
             }).Else(() => {
               const y = ubLine(u, 0.08, aa).mul(step(0.5, fract(v.div(6))));
               inkC.assign(mix(inkC, yellow, y));
+              yellowMask.assign(max(yellowMask, y));
               paint.assign(max(paint, y));
             });
           }
           If(medianDone.lessThan(0.5), () => {
             If(lanes.greaterThan(1.5).and(oneWay.lessThan(0.5)), () => {
-              paint.assign(max(paint, ubLine(au.sub(med.mul(0.5).add(laneW)), 0.07, aa).mul(step(0.55, fract(v.div(7))))));
+              const d = ubLine(au.sub(med.mul(0.5).add(laneW)), 0.07, aa).mul(step(0.55, fract(v.div(7))));
+              whiteMask.assign(max(whiteMask, d));
+              paint.assign(max(paint, d));
             });
             If(aStops.x.greaterThan(0).and(u.lessThan(med.mul(-0.5)).or(oneWay.greaterThan(0.5))), () => {
-              paint.assign(max(paint, ubLine(v.sub(aStops.x), 0.22, av)));
+              const sb = ubLine(v.sub(aStops.x), 0.22, av);
+              whiteMask.assign(max(whiteMask, sb));
+              paint.assign(max(paint, sb));
             });
             If(aStops.y.greaterThan(0).and(u.greaterThan(med.mul(0.5)).or(oneWay.greaterThan(0.5))), () => {
-              paint.assign(max(paint, ubLine(v.sub(aStops.y), 0.22, av)));
+              const sb = ubLine(v.sub(aStops.y), 0.22, av);
+              whiteMask.assign(max(whiteMask, sb));
+              paint.assign(max(paint, sb));
             });
             If(zebra.greaterThan(0), () => {
               const bar = ubLine(fract(u.div(1.2)).sub(0.5), 0.25, max(fwidth(u.div(1.2)), 0.01)).mul(step(med.mul(0.5).add(0.3), au)).mul(step(au, hw.sub(0.3)));
+              whiteMask.assign(mix(whiteMask, bar, zebra));
               paint.assign(mix(paint, bar, zebra));
             });
-            paint.mulAssign(ubNoise(w.mul(1.3)).mul(0.25).add(0.75));
+            const pWear = ubNoise(w.mul(1.3)).mul(0.25).add(0.75);
+            paint.mulAssign(pWear);
             out.assign(mix(c, inkC, paint.mul(0.9)));
+            pGlow.addAssign(rd.laneReflect(whiteMask.mul(pWear), yellowMask.mul(pWear), night, islandEnv.wetness, viewDotN, nMidR).mul(snowFree));
+            const rMode = select(med.greaterThan(0.1).or(oneWay.greaterThan(0.5)), float(1), float(0));
+            const rStud = rd.reflectors(u, v, hw, med, lanes, float(9), rMode, night.mul(snowFree), camDist, viewDotN, wpx);
+            out.assign(mix(out, srgb(0.45, 0.44, 0.41), rStud.a.mul(0.45)));
+            pGlow.addAssign(rStud.rgb);
           });
           done.assign(1);
         });
@@ -1368,6 +1424,9 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
         } else if (opts.country) {
           out.assign(select(aStops.x.greaterThan(0.5), aggregate(w, wpx).mul(float(1).sub(islandEnv.wetness.mul(0.3))), asphaltAt(w)));
         } else out.assign(asphaltAt(w));
+        const nMacroJ = ubNoise(w.mul(0.14).add(vec2(11.3, 4.7)));
+        const nMidJ = ubNoise(w.mul(0.46).add(vec2(23.1, 9.2)));
+        out.assign(rd.asphaltDetail(out, w, nMacroJ, nMidJ, wpx, snowFree.mul(0.75)).rgb);
       }).Else(() => {
         const c = srgb(0.67, 0.66, 0.62).mul(float(0.9).add(ubNoise(vec2(v.mul(0.6), u.mul(1.7)).add(w.mul(0.05))).mul(0.08)).add(ubHash(floor(vec2(v, u).mul(6))).mul(0.03)));
         const joint = ubLine(fract(v.div(6)).sub(0.5), 0.49, max(fwidth(v.div(6)), 0.004));
@@ -1389,7 +1448,11 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
         const oneWay = mod(floor(flags.mul(0.5)), 2).toVar();
         out.assign(cityStreet(w, u, v, hw, lanes, oneWay, wpx, pDampKerb, pWetGutter, baseC, mid, fineFade));
       }).Else(() => {
-        out.assign(baseC);
+        const nMacroJ = ubNoise(w.mul(0.14).add(vec2(11.3, 4.7)));
+        const nMidJ = ubNoise(w.mul(0.46).add(vec2(23.1, 9.2)));
+        const detJ = rd.asphaltDetail(baseC, w, nMacroJ, nMidJ, wpx, float(0.75));
+        out.assign(detJ.rgb);
+        pSheen.assign(max(pSheen, detJ.a.mul(night).mul(0.28)));
         pDampKerb.assign(4);
         pWetGutter.assign(0.45);
       });
@@ -1435,10 +1498,16 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
             .sub(float(1).sub(smoothstep(0.08, 0.16, abs(inLane.sub(0.27)))).mul(0.06))
             .sub(float(1).sub(smoothstep(0.08, 0.16, abs(inLane.sub(0.73)))).mul(0.06)));
           // Streets in town, not the causeways' decks or the country's highways.
+          const nMacroD = ubNoise(w.mul(0.14).add(vec2(11.3, 4.7)));
+          const nMidD = ubNoise(w.mul(0.46).add(vec2(23.1, 9.2)));
           If(flags.lessThan(7.5).and(causeway.lessThan(0.5)), () => {
             c.assign(streetWear(c, { at: w, along: v, kerb: hw.sub(au), lane: inLane.sub(0.5).mul(laneW), seed: hw, pixel: wpx }));
+            c.assign(rd.shoulderDust(c, hw.sub(au), nMacroD, nMidD, snowFree));
           });
+          c.assign(rd.asphaltDetail(c, w, nMacroD, nMidD, wpx, snowFree.mul(select(causeway.greaterThan(0.5), float(0.55), float(1)))).rgb);
           const paint = ubLine(au.sub(hw.sub(0.45)), 0.08, aa).toVar();
+          const whiteMask = paint.toVar();
+          const yellowMask = float(0).toVar();
           const inkC = white.toVar();
           const medianDone = float(0).toVar();
           if (opts.hasMedian !== false) {
@@ -1454,49 +1523,71 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
               });
               const y = ubLine(au.sub(med.mul(0.5).add(0.35)), 0.07, aa);
               inkC.assign(mix(inkC, yellow, y));
+              yellowMask.assign(max(yellowMask, y));
               paint.assign(max(paint, y));
             }).ElseIf(oneWay.greaterThan(0.5), () => {
               const k = fract(acrossL.add(0.5)).sub(0.5).mul(laneW);
-              paint.assign(max(paint, ubLine(k, 0.07, aa).mul(step(0.5, acrossL)).mul(step(acrossL, lanes.sub(0.5))).mul(step(0.55, fract(v.div(7))))));
+              const d = ubLine(k, 0.07, aa).mul(step(0.5, acrossL)).mul(step(acrossL, lanes.sub(0.5))).mul(step(0.55, fract(v.div(7))));
+              whiteMask.assign(max(whiteMask, d));
+              paint.assign(max(paint, d));
             }).ElseIf(causeway.lessThan(0.5), () => {
               const y = max(ubLine(u.sub(0.17), 0.065, aa), ubLine(u.add(0.17), 0.065, aa));
               inkC.assign(mix(inkC, yellow, y));
+              yellowMask.assign(max(yellowMask, y));
               paint.assign(max(paint, y));
             }).Else(() => {
               const y = ubLine(u, 0.08, aa).mul(step(0.5, fract(v.div(6))));
               inkC.assign(mix(inkC, yellow, y));
+              yellowMask.assign(max(yellowMask, y));
               paint.assign(max(paint, y));
             });
           } else {
             If(oneWay.greaterThan(0.5), () => {
               const k = fract(acrossL.add(0.5)).sub(0.5).mul(laneW);
-              paint.assign(max(paint, ubLine(k, 0.07, aa).mul(step(0.5, acrossL)).mul(step(acrossL, lanes.sub(0.5))).mul(step(0.55, fract(v.div(7))))));
+              const d = ubLine(k, 0.07, aa).mul(step(0.5, acrossL)).mul(step(acrossL, lanes.sub(0.5))).mul(step(0.55, fract(v.div(7))));
+              whiteMask.assign(max(whiteMask, d));
+              paint.assign(max(paint, d));
             }).ElseIf(causeway.lessThan(0.5), () => {
               const y = max(ubLine(u.sub(0.17), 0.065, aa), ubLine(u.add(0.17), 0.065, aa));
               inkC.assign(mix(inkC, yellow, y));
+              yellowMask.assign(max(yellowMask, y));
               paint.assign(max(paint, y));
             }).Else(() => {
               const y = ubLine(u, 0.08, aa).mul(step(0.5, fract(v.div(6))));
               inkC.assign(mix(inkC, yellow, y));
+              yellowMask.assign(max(yellowMask, y));
               paint.assign(max(paint, y));
             });
           }
           If(medianDone.lessThan(0.5), () => {
             If(lanes.greaterThan(1.5).and(oneWay.lessThan(0.5)), () => {
-              paint.assign(max(paint, ubLine(au.sub(med.mul(0.5).add(laneW)), 0.07, aa).mul(step(0.55, fract(v.div(7))))));
+              const d = ubLine(au.sub(med.mul(0.5).add(laneW)), 0.07, aa).mul(step(0.55, fract(v.div(7))));
+              whiteMask.assign(max(whiteMask, d));
+              paint.assign(max(paint, d));
             });
             If(aStops.x.greaterThan(0).and(u.lessThan(med.mul(-0.5)).or(oneWay.greaterThan(0.5))), () => {
-              paint.assign(max(paint, ubLine(v.sub(aStops.x), 0.22, av)));
+              const sb = ubLine(v.sub(aStops.x), 0.22, av);
+              whiteMask.assign(max(whiteMask, sb));
+              paint.assign(max(paint, sb));
             });
             If(aStops.y.greaterThan(0).and(u.greaterThan(med.mul(0.5)).or(oneWay.greaterThan(0.5))), () => {
-              paint.assign(max(paint, ubLine(v.sub(aStops.y), 0.22, av)));
+              const sb = ubLine(v.sub(aStops.y), 0.22, av);
+              whiteMask.assign(max(whiteMask, sb));
+              paint.assign(max(paint, sb));
             });
             If(zebra.greaterThan(0), () => {
               const bar = ubLine(fract(u.div(1.2)).sub(0.5), 0.25, max(fwidth(u.div(1.2)), 0.01)).mul(step(med.mul(0.5).add(0.3), au)).mul(step(au, hw.sub(0.3)));
+              whiteMask.assign(mix(whiteMask, bar, zebra));
               paint.assign(mix(paint, bar, zebra));
             });
-            paint.mulAssign(ubNoise(w.mul(1.3)).mul(0.25).add(0.75));
+            const pWearD = ubNoise(w.mul(1.3)).mul(0.25).add(0.75);
+            paint.mulAssign(pWearD);
             out.assign(mix(c, inkC, paint.mul(0.9)));
+            pGlow.addAssign(rd.laneReflect(whiteMask.mul(pWearD), yellowMask.mul(pWearD), night, islandEnv.wetness, viewDotN, nMidD).mul(snowFree));
+            const rModeD = select(med.greaterThan(0.1).or(oneWay.greaterThan(0.5)), float(1), float(0));
+            const rStudD = rd.reflectors(u, v, hw, med, lanes, float(9), rModeD, night.mul(snowFree), camDist, viewDotN, wpx);
+            out.assign(mix(out, srgb(0.45, 0.44, 0.41), rStudD.a.mul(0.45)));
+            pGlow.addAssign(rStudD.rgb);
           });
           done.assign(1);
         });
@@ -1570,7 +1661,7 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
 
   mat.colorNode = paving();
   if (wantCityStreet) addWetStreetLight(mat, pSheen, pGlow);
-  else if (opts.city && mode === 'walks') addWalkPuddleLight(mat, pGlow);
+  else if (wantRoads || (opts.city && mode === 'walks')) addWalkPuddleLight(mat, pGlow);
   else addWorldLight(mat, { sirens: true, blasts: true });
   void exp;
   void time;

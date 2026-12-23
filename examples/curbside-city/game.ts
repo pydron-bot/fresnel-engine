@@ -144,7 +144,8 @@ import { setParkTiles } from './island/cityGround';
 import { applyStreetMaterials, loadStreetTiles, parkSurfaces } from './streetMaterials';
 import { StreetFronts } from './facades';
 import { finishBuildings, worldSkylight } from '../../src/kits/urban/index';
-import { loadFleet } from './coachwork';
+import { loadFleet, weatherPlayerCar } from './coachwork';
+import { groundMud } from './vehicleWeathering';
 import { CanopyWind } from '../../src/experimental/canopyWind';
 import { boulevardPlants, upgradeCanopy } from './canopy';
 import { CurbsideFracture } from './fracture';
@@ -1221,7 +1222,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const roadHit = { edge: 0, s: 0, lateral: 0, dist: 0, node: -1 };
   controls.addResetHook(() => feedback.reset());
   let sportWheels: ReturnType<typeof attachSportWheels> = null;
+  let surfaceFilm: ReturnType<typeof weatherPlayerCar> = null;
   function resetSportCar() {
+    surfaceFilm?.dispose();
+    surfaceFilm = null;
     driver.reset();
     feedback.reset();
     sportWheels?.dispose();
@@ -2767,6 +2771,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       playerCarInst = inst;
       if (sportDrive && sportCars.has(arch)) sportWheels = attachSportWheels(inst.root, vehLib.roots.get(arch), sportDrive);
       if (nightCity) harbourFinish(inst.root, nightCity.sky);
+      if (coachwork) surfaceFilm = weatherPlayerCar(inst.root, arch);
       playerSeat = isBike(arch) ? inst.seatAnchor : null;
       car.attachCustomModel(inst.root, {
         frontWheels: inst.frontWheels,
@@ -3350,6 +3355,15 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     f.eye = camera.position;
     f.ownView = hoodView ? playerPhys : null;
     carFx.update(f);
+    if (surfaceFilm) {
+      const { x, z } = playerPhys;
+      surfaceFilm.update({
+        dt, rain: f.rain, wetness: f.wetness, speed: car.speed,
+        offroad: groundMud(surfaceUnder?.(x, z), (visualParity.sandAt?.(x, z) ?? -1) > 0 && !leftoverGraph.onRoad(x, z)),
+        reduceMotion: !!settings.reduceMotion, steer: Math.abs(lastDriveSteer) > .08,
+        suspension: !!sportDrive?.active,
+      }, car.group.visible && !hoodView && !ownCar.wrecked);
+    }
 
     // The bodies' poses onto the cars drawn one by one (traffic takes theirs through its hooks).
     if ((car.group.visible || hoodView) && !playerTipped) {
@@ -9004,6 +9018,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         },
         get grip() { return groundUnder(playerPhys, currentCarArch)?.grip ?? 1; },
       } } : {}),
+      get weathering() { return surfaceFilm?.state; },
       get driving() { return { mode: driver.mode, steering: driver.steer, stick: pad.layer.dataset.driveStick }; },
       get sportDrive() { return sportDrive ? { snapshot: sportDrive.snapshot, animatedWheels: !!sportWheels, dent: sportWheels?.snapshot ?? null, vehicle: currentCarArch } : null; },
       get pacing() { return pacing.stats; },

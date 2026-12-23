@@ -57,6 +57,7 @@ try {
     d.setWeather('rain');
   });
   await shot('rain');
+  assert.ok(await page.evaluate(() => window.curbsideDemo.weathering?.glassWet > 0));
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();
