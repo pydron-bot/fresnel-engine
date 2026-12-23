@@ -318,17 +318,16 @@ export class RoadGraph {
 
   /**
    * Right-hand lane world position along an edge for progress `t` in [0, 1].
-   * Right normal of (dx, dz) in Three.js XZ plane is (-dz, dx).
+   * Right normal of (dx, dz) in Three.js XZ plane is (-dz, dx). Pass `out` to have it written there.
    */
-  lanePosition(edge: RoadEdge, t: number, laneOffset = 2.6): { x: number; z: number } {
+  lanePosition(edge: RoadEdge, t: number, laneOffset = 2.6, out: { x: number; z: number } = { x: 0, z: 0 }): { x: number; z: number } {
     const a = this.nodes[edge.from];
     const b = this.nodes[edge.to];
     const rx = -edge.dz;
     const rz = edge.dx;
-    return {
-      x: a.x + (b.x - a.x) * t + rx * laneOffset,
-      z: a.z + (b.z - a.z) * t + rz * laneOffset,
-    };
+    out.x = a.x + (b.x - a.x) * t + rx * laneOffset;
+    out.z = a.z + (b.z - a.z) * t + rz * laneOffset;
+    return out;
   }
 
   /**
