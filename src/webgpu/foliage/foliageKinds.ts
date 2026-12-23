@@ -207,10 +207,10 @@ class Sketch {
     return this.pos.length / 3 - 1;
   }
 
-  /** A sheet of leaves `cols` × `rows`, its corners where `at` puts them (u, v in 0..1). */
-  sheet(tile: FoliageTile, cols: number, rows: number, at: (u: number, v: number) => P3, lit: (p: P3, u: number, v: number) => Lit): void {
+  /** A sheet of leaves `cols` × `rows`, its corners where `at` puts them (u, v in 0..1), the tile `times` across it. */
+  sheet(tile: FoliageTile, cols: number, rows: number, at: (u: number, v: number) => P3, lit: (p: P3, u: number, v: number) => Lit, times = 1): void {
     const code = this.code(tile, true), spray = this.rng(), from = this.pos.length / 3;
-    for (let r = 0; r <= rows; r++) for (let c = 0; c <= cols; c++) { const u = c / cols, v = r / rows, p = at(u, v); this.corner(p, lit(p, u, v), code, u, v, spray); }
+    for (let r = 0; r <= rows; r++) for (let c = 0; c <= cols; c++) { const u = c / cols, v = r / rows, p = at(u, v); this.corner(p, lit(p, u, v), code, u * times, v, spray); }
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { const a = from + r * (cols + 1) + c, b = a + 1, d = a + cols + 1; this.index.push(a, b, d, b, d + 1, d); }
   }
   /** A flat square of leaves facing `n`, turned by `spin`. */
@@ -288,7 +288,7 @@ function crown(s: Sketch, c: Crown, lod: FoliageLod): void {
   const reach = Math.max(...c.lobes.map((l) => Math.hypot(l[0] - mid[0], l[2] - mid[2]) + l[3])), tall = (high - low) * 0.62;
   // Far off, the smaller balls go and the rest swell to fill their place.
   const lobes = lod === 2 && n > 5 ? [...c.lobes].sort((a, b) => b[3] - a[3]).slice(0, Math.max(5, Math.ceil(n * 0.6))) : c.lobes;
-  const swell = lod === 0 ? 1 : lod === 1 ? 1.24 : 1.62, count = c.sprays[lod];
+  const swell = lod === 0 ? 1 : lod === 1 ? 1.16 : 1.55, loose = lod === 0 ? 0.9 : 0.55, count = c.sprays[lod];
   lobes.forEach(([lx, ly, lz, r0, flat = 1], k) => {
     const r = r0 * (lobes.length < n ? 1.14 : 1);
     for (let i = 0; i < count; i++) {
@@ -296,12 +296,12 @@ function crown(s: Sketch, c: Crown, lod: FoliageLod): void {
       const up = lerp(-0.62, 0.98, (i + 0.5) / count), side = Math.sqrt(1 - up * up), a = i * GOLDEN + k * 1.7 + s.rng() * 0.5;
       const d: P3 = [Math.cos(a) * side, up, Math.sin(a) * side], out = r * (0.6 + 0.2 * s.rng());
       const at: P3 = [lx + d[0] * out, ly + d[1] * out * flat, lz + d[2] * out];
-      const face = norm(d[0] + (s.rng() - 0.5) * 0.9, d[1] * 0.8 + (s.rng() - 0.5) * 0.9 + 0.12, d[2] + (s.rng() - 0.5) * 0.9);
+      const face = norm(d[0] + (s.rng() - 0.5) * loose, d[1] * 0.8 + (s.rng() - 0.5) * loose + 0.12, d[2] + (s.rng() - 0.5) * loose);
       s.card(c.also && s.rng() < c.also[1] ? c.also[0] : c.tile, at, face, r * c.size * swell * (0.88 + 0.24 * s.rng()), s.rng() * TAU, (p) => {
         const bx = (p[0] - lx) / r, by = (p[1] - ly) / (r * flat), bz = (p[2] - lz) / r;
         const cx = (p[0] - mid[0]) / reach, cy = (p[1] - mid[1]) / tall, cz = (p[2] - mid[2]) / reach;
         const rim = Math.min(1, Math.hypot(cx, cy, cz)), ball = Math.min(1, Math.hypot(bx, by, bz) / 1.1);
-        return { n: norm(bx * 0.6 + cx * 0.75, by * 0.55 + cy * 0.7 + 0.2, bz * 0.6 + cz * 0.75), shade: lerp(0.42, 1, ball * 0.45 + rim * 0.55) * lerp(0.72, 1, Math.max(0, Math.min(1, (p[1] - low) / (high - low) + by * 0.2))), bend: 0.35 + 0.65 * rim };
+        return { n: norm(bx * 0.6 + cx * 0.75, by * 0.55 + cy * 0.7 + 0.2, bz * 0.6 + cz * 0.75), shade: lerp(0.56, 1, ball * 0.45 + rim * 0.55) * lerp(0.76, 1, Math.max(0, Math.min(1, (p[1] - low) / (high - low) + by * 0.2))), bend: 0.35 + 0.65 * rim };
       });
     }
   });
@@ -358,7 +358,7 @@ function conifer(c: Conifer, lod: FoliageLod): THREE.BufferGeometry {
   const reachAt = (f: number) => c.reach * Math.pow(1 - f * 0.94, c.taper) + 0.14, span = H - c.skirt - 0.45;
   const lit = (p: P3, v: number, f: number, light: number): Lit => {
     const round = Math.hypot(p[0], p[2]) || 1;
-    return { n: norm((p[0] / round) * 0.84, 0.5 + f * 0.2, (p[2] / round) * 0.84), shade: Math.min(1, lerp(0.34, 1, Math.min(1, v * 1.2)) * lerp(0.78, 1, f) * light), bend: v * 0.7 };
+    return { n: norm((p[0] / round) * 0.84, 0.5 + f * 0.2, (p[2] / round) * 0.84), shade: Math.min(1, lerp(0.44, 1, Math.min(1, v * 1.2)) * lerp(0.78, 1, f) * light), bend: v * 0.7 };
   };
   const count = lod === 0 ? c.boughs : lod === 1 ? 14 : 8, step = Array.from({ length: count }, (_, i) => Math.pow(reachAt(i / count), 0.75));
   const total = step.reduce((x, y) => x + y, 0);
@@ -389,7 +389,7 @@ function conifer(c: Conifer, lod: FoliageLod): THREE.BufferGeometry {
         s.sheet(c.tile, 1, 1, (u, v) => {
           const a = from + (u - 0.5) * across, r = v ? reach * long : reach * 0.24;
           return [Math.cos(a) * r, v ? foot : crownTop, Math.sin(a) * r];
-        }, (p, _u, v) => lit(p, 0.3 + v * 0.7, f, light));
+        }, (p, _u, v) => lit(p, 0.3 + v * 0.7, f, light), 2);
       }
     }
   }
@@ -529,13 +529,13 @@ function lobes(seed: number, rings: readonly (readonly [count: number, out: numb
 type Entry = Omit<FoliageKind, 'id' | 'tree'> & { tree?: boolean };
 const tree = (e: Omit<Entry, 'tree' | 'reach'>): Entry => ({ ...e, tree: true, reach: Infinity });
 const ENTRIES = {
-  oak: tree({ leaves: 'deciduous', autumn: [0xb5662a, 0xd99a3c], sway: 0.3, height: 11, radius: 5.4, trunk: 0.46, tiles: ['bark-oak', 'oak'], build: leafy({ bark: 'bark-oak', tile: 'oak', fork: 3.1, trunk: 0.46, limbs: 6, seed: 101, sprays: [13, 6, 4], size: 1.12, lobes: lobes(102, [[5, 3, 5.4, 2.2], [3, 1.7, 7.5, 2.3], [1, 0.3, 9, 2]]) }) }),
-  oakBroad: tree({ leaves: 'deciduous', autumn: [0xa85524, 0xcf8a33], sway: 0.3, height: 9.6, radius: 6.4, trunk: 0.52, tiles: ['bark-oak', 'oak'], build: leafy({ bark: 'bark-oak', tile: 'oak', fork: 2.5, trunk: 0.52, limbs: 6, seed: 107, sprays: [13, 6, 4], size: 1.12, lobes: lobes(108, [[6, 3.9, 5, 2.2, 0.8], [3, 1.9, 6.9, 2.4, 0.85], [1, 0.2, 7.7, 2]]) }) }),
-  maple: tree({ leaves: 'deciduous', autumn: [0xc23320, 0xe8742a], sway: 0.28, height: 10.4, radius: 4.5, trunk: 0.36, tiles: ['bark-maple', 'maple'], build: leafy({ bark: 'bark-maple', tile: 'maple', fork: 2.9, trunk: 0.36, limbs: 5, seed: 113, sprays: [12, 6, 4], size: 1.14, lobes: lobes(114, [[5, 2.3, 5, 2], [4, 1.6, 7.1, 1.9], [1, 0.2, 8.7, 1.7]]) }) }),
-  mapleBroad: tree({ leaves: 'deciduous', autumn: [0xb82a24, 0xe2602a], sway: 0.28, height: 9.8, radius: 5.2, trunk: 0.4, tiles: ['bark-maple', 'maple'], build: leafy({ bark: 'bark-maple', tile: 'maple', fork: 2.6, trunk: 0.4, limbs: 5, seed: 127, sprays: [12, 6, 4], size: 1.14, lobes: lobes(128, [[5, 3, 4.9, 2.1], [4, 2, 6.8, 2.1], [1, -0.3, 8, 1.8]]) }) }),
-  birch: tree({ leaves: 'deciduous', autumn: [0xe0a92e, 0xf0cc52], sway: 0.42, height: 11.6, radius: 3.2, trunk: 0.22, tiles: ['bark-birch', 'birch'], build: leafy({ bark: 'bark-birch', tile: 'birch', fork: 6.4, trunk: 0.22, limbs: 5, lean: 0.3, seed: 131, sprays: [9, 5, 3], size: 1.24, lobes: lobes(132, [[3, 1.5, 4.7, 1.25], [4, 1.6, 6.7, 1.45], [3, 1, 8.7, 1.4], [1, 0.2, 10.2, 1.3]]) }) }),
-  aspen: tree({ leaves: 'deciduous', autumn: [0xf0b429, 0xffd95a], sway: 0.45, height: 12.4, radius: 2.5, trunk: 0.2, tiles: ['bark-aspen', 'birch'], build: leafy({ bark: 'bark-aspen', tile: 'birch', fork: 8.2, trunk: 0.2, limbs: 4, lean: 0.22, seed: 137, sprays: [9, 5, 3], size: 1.24, lobes: lobes(138, [[3, 1, 6, 1.15], [3, 1.2, 7.8, 1.3], [3, 0.8, 9.6, 1.25], [1, 0, 11.1, 1.15]]) }) }),
-  flameTree: tree({ leaves: 'evergreen', bloom: [0xe8351d, 0xf2502a, 0xd92a1c], sway: 0.24, height: 7.4, radius: 5.4, trunk: 0.36, tiles: ['bark-oak', 'blossom', 'birch'], build: leafy({ bark: 'bark-oak', tile: 'blossom', also: ['birch', 0.3], fork: 2.2, trunk: 0.36, limbs: 6, seed: 139, sprays: [11, 6, 4], size: 1.2, lobes: lobes(140, [[6, 3.3, 5.3, 1.8, 0.55], [3, 1.4, 6.2, 1.9, 0.6]]) }) }),
+  oak: tree({ leaves: 'deciduous', autumn: [0xb5662a, 0xd99a3c], sway: 0.3, height: 11, radius: 5.4, trunk: 0.46, tiles: ['bark-oak', 'oak'], build: leafy({ bark: 'bark-oak', tile: 'oak', fork: 3.1, trunk: 0.46, limbs: 6, seed: 101, sprays: [13, 8, 4], size: 1.12, lobes: lobes(102, [[5, 3, 5.4, 2.2], [3, 1.7, 7.5, 2.3], [1, 0.3, 9, 2]]) }) }),
+  oakBroad: tree({ leaves: 'deciduous', autumn: [0xa85524, 0xcf8a33], sway: 0.3, height: 9.6, radius: 6.4, trunk: 0.52, tiles: ['bark-oak', 'oak'], build: leafy({ bark: 'bark-oak', tile: 'oak', fork: 2.5, trunk: 0.52, limbs: 6, seed: 107, sprays: [13, 8, 4], size: 1.12, lobes: lobes(108, [[6, 3.9, 5, 2.2, 0.8], [3, 1.9, 6.9, 2.4, 0.85], [1, 0.2, 7.7, 2]]) }) }),
+  maple: tree({ leaves: 'deciduous', autumn: [0xc23320, 0xe8742a], sway: 0.28, height: 10.4, radius: 4.5, trunk: 0.36, tiles: ['bark-maple', 'maple'], build: leafy({ bark: 'bark-maple', tile: 'maple', fork: 2.9, trunk: 0.36, limbs: 5, seed: 113, sprays: [12, 8, 4], size: 1.14, lobes: lobes(114, [[5, 2.3, 5, 2], [4, 1.6, 7.1, 1.9], [1, 0.2, 8.7, 1.7]]) }) }),
+  mapleBroad: tree({ leaves: 'deciduous', autumn: [0xb82a24, 0xe2602a], sway: 0.28, height: 9.8, radius: 5.2, trunk: 0.4, tiles: ['bark-maple', 'maple'], build: leafy({ bark: 'bark-maple', tile: 'maple', fork: 2.6, trunk: 0.4, limbs: 5, seed: 127, sprays: [12, 8, 4], size: 1.14, lobes: lobes(128, [[5, 3, 4.9, 2.1], [4, 2, 6.8, 2.1], [1, -0.3, 8, 1.8]]) }) }),
+  birch: tree({ leaves: 'deciduous', autumn: [0xe0a92e, 0xf0cc52], sway: 0.42, height: 11.6, radius: 3.2, trunk: 0.22, tiles: ['bark-birch', 'birch'], build: leafy({ bark: 'bark-birch', tile: 'birch', fork: 6.4, trunk: 0.22, limbs: 5, lean: 0.3, seed: 131, sprays: [9, 6, 3], size: 1.24, lobes: lobes(132, [[3, 1.5, 4.7, 1.25], [4, 1.6, 6.7, 1.45], [3, 1, 8.7, 1.4], [1, 0.2, 10.2, 1.3]]) }) }),
+  aspen: tree({ leaves: 'deciduous', autumn: [0xf0b429, 0xffd95a], sway: 0.45, height: 12.4, radius: 2.5, trunk: 0.2, tiles: ['bark-aspen', 'birch'], build: leafy({ bark: 'bark-aspen', tile: 'birch', fork: 8.2, trunk: 0.2, limbs: 4, lean: 0.22, seed: 137, sprays: [9, 6, 3], size: 1.24, lobes: lobes(138, [[3, 1, 6, 1.15], [3, 1.2, 7.8, 1.3], [3, 0.8, 9.6, 1.25], [1, 0, 11.1, 1.15]]) }) }),
+  flameTree: tree({ leaves: 'evergreen', bloom: [0xe8351d, 0xf2502a, 0xd92a1c], sway: 0.24, height: 7.4, radius: 5.4, trunk: 0.36, tiles: ['bark-oak', 'blossom', 'birch'], build: leafy({ bark: 'bark-oak', tile: 'blossom', also: ['birch', 0.3], fork: 2.2, trunk: 0.36, limbs: 6, seed: 139, sprays: [11, 7, 4], size: 1.2, lobes: lobes(140, [[6, 3.3, 5.3, 1.8, 0.55], [3, 1.4, 6.2, 1.9, 0.6]]) }) }),
   pine: tree({ leaves: 'evergreen', sway: 0.3, height: 15.6, radius: 3.9, trunk: 0.36, tiles: ['bark-pine', 'pine'], build: leafy({ bark: 'bark-pine', tile: 'pine', fork: 12.6, trunk: 0.36, limbs: 9, lean: 0.3, seed: 149, sprays: [8, 5, 3], size: 1.3, lobes: lobes(150, [[3, 2.5, 7.4, 1.3, 0.55], [4, 2.4, 9.6, 1.5, 0.6], [4, 1.7, 11.8, 1.5, 0.65], [2, 0.7, 13.8, 1.4, 0.8]]) }) }),
   spruce: tree({ leaves: 'evergreen', sway: 0.22, height: 14.5, radius: 3.3, trunk: 0.34, tiles: ['bark-fir', 'bough'], build: boughs({ height: 14.5, reach: 3.1, skirt: 0.9, taper: 0.86, droop: 0.5, boughs: 74, trunk: 0.34, seed: 211 }) }),
   fir: tree({ leaves: 'evergreen', sway: 0.24, height: 15, radius: 2.8, trunk: 0.32, tiles: ['bark-fir', 'bough'], build: boughs({ height: 15, reach: 2.6, skirt: 1.7, taper: 0.78, droop: 0.3, boughs: 72, trunk: 0.32, seed: 311 }) }),

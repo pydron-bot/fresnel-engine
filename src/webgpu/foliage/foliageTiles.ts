@@ -173,9 +173,9 @@ function spray(sheet: Sheet, c: Cluster, reach = 0.4): void {
   }
 }
 const CLUSTERS: Readonly<Record<'oak' | 'birch' | 'maple' | 'shrub', Cluster>> = {
-  oak: { shape: 'oak', leaves: 150, length: 0.15, width: 0.5, dark: [0.23, 0.37, 0.12], light: [0.5, 0.67, 0.24], seed: 401 },
-  birch: { shape: 'birch', leaves: 130, length: 0.12, width: 0.74, dark: [0.31, 0.46, 0.15], light: [0.63, 0.77, 0.31], seed: 409 },
-  maple: { shape: 'maple', leaves: 120, length: 0.145, width: 0.95, dark: [0.22, 0.4, 0.13], light: [0.47, 0.7, 0.26], seed: 419 },
+  oak: { shape: 'oak', leaves: 150, length: 0.15, width: 0.5, dark: [0.21, 0.4, 0.15], light: [0.46, 0.7, 0.29], seed: 401 },
+  birch: { shape: 'birch', leaves: 130, length: 0.12, width: 0.74, dark: [0.28, 0.48, 0.18], light: [0.58, 0.8, 0.36], seed: 409 },
+  maple: { shape: 'maple', leaves: 120, length: 0.145, width: 0.95, dark: [0.2, 0.4, 0.15], light: [0.43, 0.7, 0.29], seed: 419 },
   shrub: { shape: 'shrub', leaves: 170, length: 0.12, width: 0.52, dark: [0.18, 0.34, 0.12], light: [0.42, 0.64, 0.25], seed: 421 },
 };
 function bakeCluster(size: number, c: Cluster): FoliageTileImage {
@@ -245,7 +245,7 @@ function bakeBough(size: number, dark: Rgb, light: Rgb, seed: number, thin: numb
 
 /** Bursts of long pine needles. */
 function bakeNeedles(size: number): FoliageTileImage {
-  const sheet = new Sheet(size), rng = makeRng(443), dark: Rgb = [0.23, 0.38, 0.17], light: Rgb = [0.57, 0.73, 0.36];
+  const sheet = new Sheet(size), rng = makeRng(443), dark: Rgb = [0.2, 0.39, 0.2], light: Rgb = [0.49, 0.73, 0.4];
   for (let k = 0; k < 30; k++) {
     const f = k / 30, a = k * 2.39996, d = 0.3 * Math.sqrt(((k * 0.618) % 1)), x = 0.5 + Math.cos(a) * d, y = 0.5 + Math.sin(a) * d, lit = mix(0.5, 1, f);
     if (k % 3 === 0) sheet.twig(0.5, 0.5, x, y, 0.007);
@@ -265,7 +265,7 @@ function bakeFrond(size: number): FoliageTileImage {
     const t = i / 24, y = 0.07 + t * 0.89, l = 0.43 * Math.min(1, 0.4 + t * 3) * Math.pow(1 - t, 0.75) + 0.02;
     for (const s of [-1, 1]) {
       const lit = 0.8 + rng() * 0.28;
-      sheet.leaf({ x: 0.5, y, angle: s > 0 ? 0.32 : Math.PI - 0.32, length: l, width: 0.036, shape: 'shrub', baseRgb: [0.25 * lit, 0.42 * lit, 0.14 * lit], tipRgb: [0.52 * lit, 0.73 * lit, 0.27 * lit], veinRgb: [0.56 * lit, 0.76 * lit, 0.3 * lit], aoMul: 1 });
+      sheet.leaf({ x: 0.5, y, angle: s > 0 ? 0.32 : Math.PI - 0.32, length: l, width: 0.036, shape: 'shrub', baseRgb: [0.22 * lit, 0.44 * lit, 0.17 * lit], tipRgb: [0.45 * lit, 0.76 * lit, 0.31 * lit], veinRgb: [0.5 * lit, 0.78 * lit, 0.34 * lit], aoMul: 1 });
     }
   }
   return sheet.done();
@@ -275,14 +275,14 @@ function bakeFrond(size: number): FoliageTileImage {
 function blades(sheet: Sheet, count: number, tall: number, seed: number): void {
   const rng = makeRng(seed);
   for (let k = 0; k < count; k++) {
-    const f = k / count, side = ((k * 0.618) % 1) * 2 - 1, x = 0.5 + side * 0.2, h = tall * (0.62 + rng() * 0.38) * (1 - 0.35 * side * side), lit = mix(0.62, 1.02, f) * (0.92 + rng() * 0.16);
-    const from: Rgb = [0.33 * lit, 0.48 * lit, 0.16 * lit], to: Rgb = [0.66 * lit, 0.8 * lit, 0.34 * lit];
-    sheet.stroke(x, 0.015, x + side * 0.24 + (rng() - 0.5) * 0.1, 0.015 + h, 0.0135, 0.003, from, to, -side * 0.035);
+    const f = k / count, side = ((k * 0.618) % 1) * 2 - 1, x = 0.5 + side * 0.26, h = tall * (0.62 + rng() * 0.38) * (1 - 0.35 * side * side), lit = mix(0.62, 1.02, f) * (0.92 + rng() * 0.16);
+    const from: Rgb = [0.27 * lit, 0.52 * lit, 0.2 * lit], to: Rgb = [0.55 * lit, 0.86 * lit, 0.38 * lit];
+    sheet.stroke(x, 0.015, x + side * 0.24 + (rng() - 0.5) * 0.1, 0.015 + h, 0.0115, 0.003, from, to, -side * 0.035);
   }
 }
 function bakeBlades(size: number): FoliageTileImage {
   const sheet = new Sheet(size);
-  blades(sheet, 54, 0.94, 8803);
+  blades(sheet, 42, 0.94, 8803);
   return sheet.done(2.4);
 }
 /** Meadow flowers on their stems. The petals are pale, so an instance's tint colours them. */
@@ -299,12 +299,12 @@ function bakeFlowers(size: number): FoliageTileImage {
 }
 
 /** A hyper foliage tile, lifted to the brightness of the ones painted here, and clear at its edges. */
-function borrowed(raw: { albedo: Uint8Array; normal: Uint8Array; data: Uint8Array }, size: number, gain: number): FoliageTileImage {
+function borrowed(raw: { albedo: Uint8Array; normal: Uint8Array; data: Uint8Array }, size: number, gain: number, red = 1): FoliageTileImage {
   const color = new Uint8Array(raw.albedo), edge = Math.max(1, Math.round(size * 0.012));
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const o = (y * size + x) * 4;
-      for (let k = 0; k < 3; k++) color[o + k] = Math.min(255, color[o + k] * gain);
+      for (let k = 0; k < 3; k++) color[o + k] = Math.min(255, color[o + k] * gain * (k ? 1 : red));
       if (x < edge || y < edge || x >= size - edge || y >= size - edge) color[o + 3] = 0;
     }
   }
@@ -334,6 +334,7 @@ function bakeTile(t: FoliageTile, size: number): FoliageTileImage {
     case 'flowers': return bakeFlowers(size);
     case 'blade': return bakeBlades(size);
     case 'groundcover': return borrowed(bakeUndergrowthTileRaw(t, size), size, 1.5);
+    case 'palm': case 'fanPalm': return borrowed(bakeBiomeTile(t, size), size, 1.5, 0.86);
     default: return borrowed(bakeBiomeTile(t, size), size, t === 'palmSkirt' ? 1.15 : 1.45);
   }
 }

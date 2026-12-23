@@ -135,7 +135,7 @@ export const sterling: CurbsidePlace = {
       { where: { on: ['land'] }, every: 15, gaps: 0.86, clumps: 1, road: 5, wall: 4, mix: [['birch', 2], ['pine', 1]], tall: [4.8, 8], under: { every: 6.5, gaps: 0.8, mix: [['sagebrush', 3], ['shrub', 2], ['boulderFlat', 2], ['boulderRound', 1]] } },
     ],
     cover: [
-      { where: { on: ['land'] }, density: 0.34, patches: 0.7, mix: [['grass', 8], ['tallGrass', 4], ['flowers', 0.5]] },
+      { where: { on: ['land'] }, density: 0.24, patches: 0.85, mix: [['grass', 9], ['tallGrass', 2], ['flowers', 0.5]] },
     ],
   },
   board: { ground: '#173f52', roof: 0xd7c591 },

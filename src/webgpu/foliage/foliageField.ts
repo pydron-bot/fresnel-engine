@@ -128,7 +128,7 @@ const STRIDE = 12;
 const MOVE = 2.2;
 const TURN = 0.09;
 /** Bands overlap by this share of their distance while one level fades into the next. */
-const BLEND = 0.12;
+const BLEND = 0.08;
 /** The pictures: how many round, and from which heights (radians). */
 const ROUND = 8;
 const HEIGHTS = [0.09, 0.56, 1.2] as const;
@@ -579,8 +579,10 @@ export class FoliageField {
     const leaves = mix(own.mul(mix(vec3(0.93, 0.97, 1.04), vec3(1.07, 1.01, 0.88), drift)), tint.rgb.mul(hue), turned).mul(vary);
     const wood = raw.mul(this.uTone.z).mul(mix(0.9, 1.1, seed));
     const dry = mix(wood, leaves, leaf).mul(mix(1, mix(0.62, 0.8, leaf), this.uWet));
-    const lying = smoothstep(0.12, 0.62, up.add(spray.sub(0.5).mul(0.35))).mul(this.uSnow).mul(mix(0.75, 0.95, leaf));
-    return mix(dry, vec3(0.86, 0.91, 0.98), lying);
+    // Snow lies where a surface faces up, and on leaves only on their lit, outer parts: the green shows under it.
+    const lit = clamp(luma.mul(4.2), 0, 1), holds = up.add(spray.sub(0.5).mul(0.35)).add(mix(float(0), lit.sub(0.75), leaf));
+    const lying = smoothstep(0.12, 0.62, holds).mul(this.uSnow).mul(mix(0.75, 0.95, leaf));
+    return mix(dry, vec3(0.86, 0.91, 0.98).mul(mix(float(1), lit.mul(0.25).add(0.78), leaf)), lying);
   }
 
   /** Sun through the leaves, seen from behind them and round their edges. */

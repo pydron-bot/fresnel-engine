@@ -82,7 +82,8 @@ describe('foliage field', () => {
       const inView = to.normalize().dot(forward) > Math.cos(0.75);
       const at = String([Math.fround(p.x), Math.fround(p.z)]);
       const meshes = (lod: number) => all.get(`foliage:${p.kind}:${lod}`)?.some((q) => String(q) === at) ?? false;
-      if (inView && d < b.street) expect(meshes(1), `${p.kind} at ${d}`).toBe(true);
+      if (inView && d < b.full) expect(meshes(0), `${p.kind} at ${d}`).toBe(true);
+      if (inView && d > b.full && d < b.street) expect(meshes(1), `${p.kind} at ${d}`).toBe(true);
       if (inView && d > b.street && d < b.mesh) expect(meshes(2), `${p.kind} at ${d}`).toBe(true);
       if (inView && d > b.mesh && d < b.far) { expect(pictures.has(at), `${p.kind} at ${d}`).toBe(true); checked++; }
       if (d > b.far + 4) expect(pictures.has(at)).toBe(false);
