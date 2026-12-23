@@ -47,6 +47,7 @@ export class NextPlace {
   ) {
     this.pacer = new FramePacer({ share, onStep: (ms) => this.note(ms) });
     page.onEnter = () => this.pacer.begin();
+    page.onLeave = () => this.pacer.pause();
     const timer = (this.timer = new BootTimer(map, 'ahead'));
     const host: CurbsideHost = {
       ...services,

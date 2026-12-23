@@ -11,7 +11,8 @@
  * time goes to it. {@link FramePacer.hurry} raises the share when the work is needed soon.
  *
  * A step is what is done in one task: waiting for a download or a compile afterwards costs the game nothing and isn't
- * counted. Work that starts by itself (a model has arrived and is unpacked) says so with {@link FramePacer.begin}.
+ * counted. Work that starts by itself (a model has arrived and is unpacked) says so with {@link FramePacer.begin}, and
+ * with {@link FramePacer.pause} when it stops: the game's own frames may run before the step's end is noticed.
  */
 export interface FramePacerOptions {
   /** Part of each frame interval the work may take, 0…1 (default 0.3). */
@@ -48,7 +49,10 @@ export class FramePacer {
   private lastFrame = NaN;
   /** Work done beyond what the frames so far allowed, ms. */
   private debt = 0;
-  private startedAt = NaN;
+  /** A step is under way; what it has taken, and since when it is at work now (NaN: paused). */
+  private open = 0;
+  private taken = 0;
+  private since = NaN;
   private stopped = false;
   private waiting: ((ms: number) => void) | null = null;
   /** Steps handed out, the last and the longest one and all of them together, ms. */
@@ -88,16 +92,26 @@ export class FramePacer {
 
   /** Work starts now, for this task: one step more (or part of the one under way). */
   begin(): void {
-    if (!Number.isNaN(this.startedAt)) return;
-    const at = (this.startedAt = this.now());
-    this.afterTask(() => this.startedAt === at && this.settle());
+    if (Number.isNaN(this.since)) this.since = this.now();
+    if (this.open) return;
+    const id = (this.open = this.stats.steps + 1);
+    this.afterTask(() => this.open === id && this.settle());
+  }
+
+  /** The work stops here, for now or for this step: what runs next isn't it. */
+  pause(): void {
+    if (Number.isNaN(this.since)) return;
+    this.taken += Math.max(0, this.now() - this.since);
+    this.since = NaN;
   }
 
   /** End of the step under way. It ends with its task, or by itself at the following {@link next}. */
   settle(): void {
-    if (Number.isNaN(this.startedAt)) return;
-    const took = Math.max(0, this.now() - this.startedAt);
-    this.startedAt = NaN;
+    if (!this.open) return;
+    this.pause();
+    const took = this.taken;
+    this.taken = 0;
+    this.open = 0;
     this.debt += took;
     this.stats.steps++;
     this.stats.totalMs += took;

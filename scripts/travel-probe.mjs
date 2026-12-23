@@ -157,6 +157,7 @@ const state = (page) => page.evaluate(() => {
     stars: d.wantedDirector.stars, hour: d.clock.hour, throttle: d.controls.throttle ?? null,
     police: d.policeForce.slots.filter((s) => s.inDuty).length, traffic: d.traffic.agents.filter((a) => !a.away && Math.hypot(a.x - v.x, a.z - v.z) < 170).length,
     inPlay: d.pipeline.perf.warm ? d.pipeline.perf.sinceWarm().pipelines : null,
+    compiled: d.pipeline.perf.compileLog.filter((c) => c.kind === 'render' && !c.async).slice(-3).map((c) => c.label),
     gpu: { geometries: mem.geometries, textures: mem.textures, mb: Math.round((mem.total ?? 0) / 1048576), pipelines: d.pipeline.renderer._pipelines?.caches?.size ?? null },
     nodes: document.getElementsByTagName('*').length,
   };
@@ -230,9 +231,11 @@ try {
       let shots = 0;
       let last = was;
       let boot = null;
+      let ahead = null;
       for (;;) {
         await sleep(args.shots ? 900 : 300);
         const s = await page.evaluate(() => ({ map: window.curbsidePage.map, busy: window.curbsidePage.switching, next: window.curbsidePage.next })).catch(() => null);
+        ahead = s?.next ?? ahead;
         if (!boot && s?.next?.state === 'ready') printBoot((boot = await lastBoot()));
         if (s && s.map === to && !s.busy) break;
         if (!args.menu && !args.old && s?.map === from) last = await state(page);
@@ -269,6 +272,8 @@ try {
       out.push(r);
       say(`${leg}: ${r.seamless ? 'on the road' : 'ONE AFTER THE OTHER'}; still ${r.stillMs} ms, task ${r.taskMs} ms, slice ${r.longestStepMs} ms, ready in ${r.readyInS} s, frames ${r.frameMs} / ${r.frameWhilePreparingMs} ms, speed ${r.speedBefore} to ${r.speedAfter}, cars near ${now.traffic}, police ${now.police}, compiled in play ${later.inPlay}`);
       if (!boot) printBoot(r.boot);
+      if (later.inPlay) console.log(`  compiled in play: ${later.compiled.slice(-later.inPlay).join(', ')}`);
+      if (was && !r.seamless) console.log(`  last seen of the next place: ${JSON.stringify(ahead)}; the car: ${JSON.stringify(last)}`);
       if (was) {
         if (!r.seamless) problems.push(`${leg}: went through the solid mist`);
         if (now.car !== was.car) problems.push(`${leg}: another car (${was.car}, ${now.car})`);

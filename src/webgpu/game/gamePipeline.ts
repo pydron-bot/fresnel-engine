@@ -1119,6 +1119,8 @@ export class GamePipeline {
         // What is ready is passed over: each slice goes on where the last one stopped.
         const settled = opts.pace ? new WeakSet<object>() : null;
         if (opts.pace) await yieldNow();
+        // Nobody draws a waiting world in between: shown once for all its slices, not once for each.
+        const shown = opts.pace && this.waiting ? this.forcePrewarmState(!!opts.includeHidden) : null;
         const promises: Promise<unknown>[] = [];
         let counted = 0;
         let finished = 0;
@@ -1126,13 +1128,16 @@ export class GamePipeline {
           // A batch records until a frame gets through within the slice budget, yielding between slices.
           for (let done = false; !done && !this.disposed; ) {
             const tb = performanceNow();
-            const restore = this.forcePrewarmState(!!opts.includeHidden, { batch: b, batches });
+            const restore = shown ? null : this.forcePrewarmState(!!opts.includeHidden, { batch: b, batches });
             setPostPrewarming(true);
             try {
               done = this.recordFrame(promises, sliceMs, settled);
+            } catch (e) {
+              shown?.();
+              throw e;
             } finally {
               setPostPrewarming(false);
-              restore();
+              restore?.();
             }
             buildMs += performanceNow() - tb;
             for (; counted < promises.length; counted++) promises[counted].then(() => finished++, () => finished++);
@@ -1141,6 +1146,7 @@ export class GamePipeline {
           }
           opts.onProgress?.(b + 1, batches, 'build');
         }
+        shown?.();
         compiledDuringBuild = finished;
         const tw = performanceNow();
         let ready = 0;

@@ -55,6 +55,8 @@ describe('FramePacer: work between the frames of a running game', () => {
     d.work(5000); // a download
     p.begin();
     d.work(9); // unpacked
+    p.pause();
+    d.work(400); // a frame of the game, before the step's end is noticed
     d.endTask();
     expect(p.stats).toMatchObject({ steps: 2, longestMs: 9, totalMs: 15, lastMs: 9 });
   });

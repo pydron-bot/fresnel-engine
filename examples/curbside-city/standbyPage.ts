@@ -38,12 +38,20 @@ export class StandbyPage {
   private nextInterval = -1;
   private readonly globals: Record<string, unknown> = {};
   private readonly console: Record<string, unknown>;
+  private readonly theirs: Record<string, unknown> = {};
+  private readonly theirConsole: Record<string, unknown> = {};
   private inside: (() => void) | null = null;
+  /** {@link leave} is on its way (once a task is enough). */
+  private leaving = false;
+  /** Takes away what {@link standIn} put in the page's functions' place. */
+  private readonly standDown: () => void;
   private state: 'waiting' | 'live' | 'dropped' = 'waiting';
   /** Put in and taken away with the page (`main.ts`: whose world the renderer draws in). Returns how to undo it. */
   world: (() => () => void) | null = null;
   /** Told whenever this session's code starts to run in a task. */
   onEnter: (() => void) | null = null;
+  /** ...and when it stops. */
+  onLeave: (() => void) | null = null;
 
   constructor(
     private readonly win: Window & typeof globalThis,
@@ -64,6 +72,7 @@ export class StandbyPage {
     this.html.append(this.body);
     this.console = { ...clean.console };
     for (const k of OWN_GLOBALS) this.globals[k] = clean.globals[k];
+    this.standDown = this.standIn();
   }
 
   /** The window properties a session has its own of, as they are now. */
@@ -84,48 +93,59 @@ export class StandbyPage {
   enter(): void {
     if (this.inside || this.state !== 'waiting') return;
     this.onEnter?.();
-    const win = this.win;
+    const w = this.win as unknown as Record<string, unknown>;
+    const c = this.win.console as unknown as Record<string, unknown>;
+    // (A model's arrival comes in here a thousand times over, once for each promise: only what must change does.)
+    for (const k of OWN_GLOBALS) this.theirs[k] = w[k], w[k] = this.globals[k];
+    for (const k of CONSOLE_METHODS) this.theirConsole[k] = c[k], c[k] = this.console[k];
+    const undoWorld = this.world?.();
+    this.inside = () => {
+      undoWorld?.();
+      for (const k of OWN_GLOBALS) this.globals[k] = w[k], w[k] = this.theirs[k];
+      for (const k of CONSOLE_METHODS) this.console[k] = c[k], c[k] = this.theirConsole[k];
+    };
+    if (this.leaving) return;
+    this.leaving = true;
+    this.page.setTimeout(() => {
+      this.leaving = false;
+      this.leave();
+    }, 0);
+  }
+
+  /** Stand in for the document and `then`, until the returned function is called: this page's while it is {@link entered}. */
+  private standIn(): () => void {
+    const { win, html, body } = this;
     const doc = win.document;
-    const w = win as unknown as Record<string, unknown>;
-    const c = win.console as unknown as Record<string, unknown>;
-    const theirs = StandbyPage.globalsOf(win);
-    const theirConsole = Object.fromEntries(CONSOLE_METHODS.map((k) => [k, c[k]]));
-    const then = win.Promise.prototype.then;
-    for (const k of OWN_GLOBALS) w[k] = this.globals[k];
-    Object.assign(c, this.console);
-    const head = doc.head;
-    const { html, body } = this;
+    const { head } = doc;
+    const real = Object.getPrototypeOf(doc) as Document;
     const own: PropertyDescriptorMap = {
-      body: { configurable: true, get: () => body },
-      documentElement: { configurable: true, get: () => html },
-      getElementById: { configurable: true, value: (id: string) => byId(body, id) ?? byId(head, id) },
-      querySelector: { configurable: true, value: (q: string) => html.querySelector(q) ?? head.querySelector(q) },
-      querySelectorAll: { configurable: true, value: (q: string) => html.querySelectorAll(q) },
+      body: { configurable: true, get: () => (this.inside ? body : Reflect.get(real, 'body', doc)) },
+      documentElement: { configurable: true, get: () => (this.inside ? html : Reflect.get(real, 'documentElement', doc)) },
+      getElementById: { configurable: true, value: (id: string) => (this.inside ? byId(body, id) ?? byId(head, id) : real.getElementById.call(doc, id)) },
+      querySelector: { configurable: true, value: (q: string) => (this.inside ? html.querySelector(q) ?? head.querySelector(q) : real.querySelector.call(doc, q)) },
+      querySelectorAll: { configurable: true, value: (q: string) => (this.inside ? html.querySelectorAll(q) : real.querySelectorAll.call(doc, q)) },
     };
     Object.defineProperties(doc, own);
     // What the session does when a promise settles, it does in its own page (a model arriving).
     const self = this;
-    win.Promise.prototype.then = function (this: Promise<unknown>, ok?: unknown, bad?: unknown) {
-      return then.call(this, self.bound(ok) as never, self.bound(bad) as never);
+    const { prototype } = win.Promise;
+    const then = prototype.then;
+    prototype.then = function (this: Promise<unknown>, ok?: unknown, bad?: unknown) {
+      return self.inside ? then.call(this, self.bound(ok) as never, self.bound(bad) as never) : then.call(this, ok as never, bad as never);
     } as typeof then;
-    const undoWorld = this.world?.();
-    this.inside = () => {
-      undoWorld?.();
-      win.Promise.prototype.then = then;
+    return () => {
+      prototype.then = then;
       for (const k of Object.keys(own)) delete (doc as unknown as Record<string, unknown>)[k];
-      for (const k of OWN_GLOBALS) this.globals[k] = w[k];
-      for (const k of CONSOLE_METHODS) this.console[k] = c[k];
-      Object.assign(w, theirs);
-      Object.assign(c, theirConsole);
     };
-    this.page.setTimeout(() => this.leave(), 0);
   }
 
   /** The page on screen again. */
   leave(): void {
     const undo = this.inside;
     this.inside = null;
-    undo?.();
+    if (!undo) return;
+    undo();
+    this.onLeave?.();
   }
 
   /** Run `fn` in this page; once it is live, just run it. A dropped session's callbacks never run (nor settle). */
@@ -200,6 +220,7 @@ export class StandbyPage {
     this.leave();
     if (this.state !== 'waiting') return;
     this.state = 'live';
+    this.standDown();
     const { win } = this;
     const doc = win.document;
     const root = doc.documentElement;
@@ -217,6 +238,7 @@ export class StandbyPage {
   /** Not needed after all. */
   drop(): void {
     this.leave();
+    if (this.state === 'waiting') this.standDown();
     this.state = 'dropped';
     this.waitingListeners.length = 0;
     this.intervals.clear();
