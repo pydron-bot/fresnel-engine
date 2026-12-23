@@ -109,7 +109,7 @@ try {
         await page.screenshot({ path: dir + '/' + map + '-' + tier + '-vista.jpg', quality: 91 });
       }
       assert.equal(info.orbit, phone ? 2 : 4);
-      assert.equal(info.lights, phone ? 0 : 2);
+      assert.equal(info.lights, 16);
       if (phone) assert.equal(info.skyline, 2);
       assert.equal(info.map, map);
       assert.equal(info.beacon, map === 'nightfall' ? 3 : undefined);

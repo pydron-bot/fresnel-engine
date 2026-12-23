@@ -10,7 +10,9 @@
 declare const __VERSION__: string;
 
 import * as THREE from 'three/webgpu';
-import { materialColor, materialRoughness, mix, positionWorld, texture, vec3 } from 'three/tsl';
+import { materialColor, materialRoughness, mix, normalWorldGeometry, positionWorld, texture, vec3 } from 'three/tsl';
+import { addClusteredLighting, type ClusteredLightManager } from '../../../../src/webgpu/lighting/clusteredLights.ts';
+import { specularAaRoughness } from '../../../../src/webgpu/materials/surfaceFx.ts';
 import { TETHER_ASSETS } from '../assetBase.ts';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -119,7 +121,13 @@ const CRATE_TINTS = [0x9c4a24, 0x2f6b6b, 0xa8861e, 0x5b6b2a, 0x8a8d90];
 const TEAM_TINT = [0x5a80c4, 0xd0cdc4];
 
 type SurfaceMaterial = THREE.MeshStandardMaterial | THREE.MeshStandardNodeMaterial;
-function surfaceMaterial(kit: Kit, look: Look, cache: Map<string, SurfaceMaterial>, detailed: boolean): SurfaceMaterial {
+function surfaceMaterial(
+  kit: Kit,
+  look: Look,
+  cache: Map<string, SurfaceMaterial>,
+  detailed: boolean,
+  clustered?: ClusteredLightManager | null,
+): SurfaceMaterial {
   const key = `${look.surface}:${look.tint ?? 'none'}`;
   let m = cache.get(key);
   if (!m) {
@@ -138,9 +146,13 @@ function surfaceMaterial(kit: Kit, look: Look, cache: Map<string, SurfaceMateria
       metalness: 0.62,
       color: look.tint !== undefined && s.info.tint ? look.tint : 0xffffff,
     };
-    m = detailed ? new THREE.MeshStandardNodeMaterial(options) : new THREE.MeshStandardMaterial(options);
+    m = detailed || clustered ? new THREE.MeshStandardNodeMaterial(options) : new THREE.MeshStandardMaterial(options);
     if (look.tint !== undefined && !s.info.tint) m.color.setHex(look.tint).lerp(new THREE.Color(1, 1, 1), 0.4);
-    if (m instanceof THREE.MeshStandardNodeMaterial) addMacroVariation(m);
+    if (m instanceof THREE.MeshStandardNodeMaterial) {
+      if (detailed) addMacroVariation(m);
+      else m.roughnessNode = specularAaRoughness(materialRoughness, normalWorldGeometry);
+      if (clustered) addClusteredLighting(m, clustered);
+    }
     cache.set(key, m);
   }
   return m;
@@ -186,11 +198,11 @@ function getKitNoiseTexture(): THREE.DataTexture {
 function addMacroVariation(m: THREE.MeshStandardNodeMaterial): void {
   // Project along a diagonal so vertical walls and horizontal decking share the same dirt field.
   const plane = positionWorld.xz.add(positionWorld.y.mul(0.61));
-  const broad = texture(getKitNoiseTexture(), plane.div(64 * 31)).r;
-  const grit = texture(getKitNoiseTexture(), plane.div(64 * 9)).g;
+  const broad = texture(getKitNoiseTexture(), plane.div(31)).r;
+  const grit = texture(getKitNoiseTexture(), plane.div(9)).g;
   const dirt = broad.mul(0.62).add(grit.mul(0.38));
   m.colorNode = materialColor.rgb.mul(mix(vec3(1.13,1.15,1.18),vec3(0.76,0.68,0.59),dirt));
-  m.roughnessNode = materialRoughness.mul(dirt.mul(0.44).add(0.77)).clamp(0.16,1);
+  m.roughnessNode = specularAaRoughness(materialRoughness.mul(dirt.mul(0.44).add(0.77)).clamp(0.16, 1), normalWorldGeometry);
 }
 
 /** Box geometry with world-metre UVs, the same mapping as render.ts boxGeometry(). */
@@ -303,6 +315,8 @@ export interface DressOptions {
   skip?: (b: MapBox) => boolean;
   /** Which side's colours a team-owned box wears (attack/defend: the role, so it flips with the side swap). */
   teamOf?: (team: number) => number;
+  /** Optional clustered light manager to wire real local lights onto dressed surfaces. */
+  clustered?: ClusteredLightManager | null;
 }
 
 /** Build the dressed map: merged surface meshes + instanced trims. */
@@ -330,7 +344,7 @@ export function dressMap(map: GameMap, kit: Kit, opts: DressOptions = {}): THREE
     const cast = b.kind !== 'floor' && (b.kind !== 'wall' || (map.id === 'nightfall' && b.max.y < 10));
     for (const grp of g.groups) {
       if (map.id === 'nightfall' && b.kind === 'floor' && grp.materialIndex === 3) continue;
-      const mat = surfaceMaterial(kit, faceLooks[grp.materialIndex ?? 0], cache, !!opts.detailed);
+      const mat = surfaceMaterial(kit, faceLooks[grp.materialIndex ?? 0], cache, !!opts.detailed, opts.clustered);
       const part = new THREE.BufferGeometry();
       for (const name of ['position', 'normal', 'uv', 'color'] as const) {
         const src = g.getAttribute(name);

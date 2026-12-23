@@ -1,6 +1,7 @@
 // three.js view of a World. Reads sim state and per-tick events; never changes the sim.
 
 import * as THREE from 'three/webgpu';
+import { uniform } from 'three/tsl';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { GameMap, MapBox } from '../sim/map.ts';
 import { boxDist, OBJECTIVES } from '../sim/assault.ts';
@@ -13,22 +14,27 @@ import { dressMap } from '../kit/dress.ts';
 import { art, artReady, loadArt, mapKit, materialsNamed, type ArtName } from './assets.ts';
 import { traversalWeight, animateFrame, animFire, animHit, animReset, ViewSway } from './frameanim.ts';
 import { buildFrame, buildPickup, buildThrowable, buildViewGauntlets, buildViewWeapons, PICKUP_GLOW, TEAM_COLORS, tintViewGauntlets, type FrameModel, type ViewGauntlets, type ViewWeapon } from './models.ts';
-import { concrete, container, grating, ground, hazard, softDot, steelPanels } from './textures.ts';
+import { concrete, container, grating, hazard, softDot, steelPanels } from './textures.ts';
 import { heightAt, terrainMax, type Terrain } from '../sim/terrain.ts';
 import { GamePipeline, GameSky } from '../../../../src/webgpu';
+import { agxGradeNode, createAgxGradeUniforms, type AgxGradeTuning, type AgxGradeUniforms } from '../../../../src/webgpu/grade/agxGrade.ts';
+import { addClusteredLighting, ClusteredLightManager, type ClusteredLightHandle } from '../../../../src/webgpu/lighting/clusteredLights.ts';
+import { DecalSystem } from '../../../../src/vfx/decals.ts';
 import { WeatherSystem } from '../../../../src/vfx/weather.ts';
 import { applyBayWeatherAfterSky, type BayWeatherState } from '../../../../src/experimental/bayWeather.ts';
-import { HDR, Marks, Shockwaves, Sparks } from './fx.ts';
+import { HDR, Shockwaves, Sparks } from './fx.ts';
 import { RoleFx } from './rolefx.ts';
 import { HOVER, VehicleFx } from './vehiclefx.ts';
 import { TetherDmsRagdollPool } from './dmsRagdoll.ts';
 import { muzzleOf, tuningOf } from '../sim/vehicles.ts';
 import { gantries, freighter, patrol, servicePlates } from './gantry';
 import { CombatFeel, stoneImpact } from './combatFeel.ts';
-import { OrbitalBackdrop } from './orbit.ts';
+import { OrbitalBackdrop, type SceneMood } from './orbit.ts';
 import { Skyline } from './sky.ts';
 import { ShutterField, riftLanes } from './shutters.ts';
 import { RelayBeacon } from './relayBeacon.ts';
+import { FloodlightShafts } from './floodlights.ts';
+import { createSlagMaterial, createTerrainMaterial, getArmorPbrMaps } from './materials.ts';
 
 export interface ViewSpec {
   /** 'first': through a frame's eyes. 'chase': behind a frame. 'orbit': slow fly-around (menus). 'free': dev free camera at `pos`. */
@@ -70,15 +76,38 @@ interface Casing {
 }
 
 interface Debris {
-  mesh: THREE.Mesh;
+  pos: THREE.Vector3;
   vel: THREE.Vector3;
+  rot: THREE.Euler;
   spin: THREE.Vector3;
   life: number;
   floor: number;
   sx: number;
   sy: number;
   sz: number;
+  color: number;
 }
+
+const MOOD_GRADE: Record<SceneMood, Partial<AgxGradeTuning>> = {
+  twilight: { exposure: 0.92, contrast: 1.15, saturation: 1.12, darkSaturation: 0.96, violetShadows: 0.95, roseHighlights: 0.45, pinkMids: 0.10 },
+  dust: { exposure: 0.94, contrast: 1.12, saturation: 1.12, darkSaturation: 0.95, violetShadows: 0.35, roseHighlights: 0.85, pinkMids: 0.16 },
+  storm: { exposure: 1.02, contrast: 1.16, saturation: 1.04, darkSaturation: 0.92, violetShadows: 1.0, roseHighlights: 0.12, pinkMids: 0.08 },
+};
+
+const MOOD_ENV: Record<SceneMood, { fog: number; fogMul: number; hemiSky: number; hemiGround: number; hemiInt: number; sun: number; sunInt: number; shaft: number; shaftLevel: number }> = {
+  twilight: { fog: 0x56718a, fogMul: 0.36, hemiSky: 0x7cb3ea, hemiGround: 0x4b424c, hemiInt: 0.96, sun: 0xffba7e, sunInt: 1.16, shaft: 0xffd79c, shaftLevel: 0.82 },
+  dust: { fog: 0x82553a, fogMul: 0.65, hemiSky: 0xd99a6c, hemiGround: 0x3e2d23, hemiInt: 0.95, sun: 0xff9850, sunInt: 1.24, shaft: 0xffbe7d, shaftLevel: 0.92 },
+  storm: { fog: 0x2e4154, fogMul: 0.80, hemiSky: 0x5e82a6, hemiGround: 0x212933, hemiInt: 0.88, sun: 0x99bce0, sunInt: 0.72, shaft: 0xc2e0ff, shaftLevel: 1.0 },
+};
+
+function parseSceneMood(): SceneMood {
+  if (typeof location === 'undefined') return 'twilight';
+  const raw = new URLSearchParams(location.search).get('mood');
+  return raw === 'dust' || raw === 'storm' ? raw : 'twilight';
+}
+
+const MAX_VEHICLE_LIGHTS = 8;
+const FLASH_POOL_SIZE = 16;
 
 const tmpV = new THREE.Vector3();
 const tmpP1 = new THREE.Vector3();
@@ -116,12 +145,22 @@ export class Renderer {
   /** Map meshes, dressing and pickups: rebuilt once when the GLB art arrives. */
   private levelObjs: THREE.Object3D[] = [];
   private levelHidden: THREE.Object3D[] = [];
-  /** Lights that depend on the map (rebuilt when the map changes). */
-  private lightObjs: THREE.Object3D[] = [];
+  /** Clustered lighting shared across map architecture, terrain, lamps, relay, vehicles & flashes. */
+  readonly clustered: ClusteredLightManager;
+  private readonly gradeUniforms: AgxGradeUniforms;
+  private readonly mood: SceneMood;
+  private readonly uTime = uniform(0);
+  private readonly slagMat: THREE.MeshStandardNodeMaterial;
+  private slagPits: { x0: number; x1: number; y: number; z0: number; z1: number }[] = [];
+  private mapLights: ClusteredLightHandle[] = [];
+  private slagLights: ClusteredLightHandle[] = [];
+  private relayLight: ClusteredLightHandle | null = null;
+  private vehicleLights = new Map<number, { head: ClusteredLightHandle; brake: ClusteredLightHandle }>();
+  private floodlights: FloodlightShafts;
   /** Attack/defend props that change with the match state (built with the level). */
   private objs: {
     gates: THREE.Mesh[];
-    cores: { stage: number; mesh: THREE.Mesh; light: THREE.PointLight; c: THREE.Vector3 }[];
+    cores: { stage: number; mesh: THREE.Mesh; light: ClusteredLightHandle | null; c: THREE.Vector3 }[];
     screens: { stage: number; mesh: THREE.Mesh }[];
     ring: THREE.Mesh | null;
     /** Base systems (Assault.systems order): a status light per tube / turret, the turret's gun head. */
@@ -148,16 +187,16 @@ export class Renderer {
   private particleGroup = new THREE.Group();
   private beams: Beam[] = [];
   private debris: Debris[] = [];
-  private flashLights: { light: THREE.PointLight; life: number; max: number; peak: number }[] = [];
+  private debrisMesh: THREE.InstancedMesh;
+  private readonly debrisCap: number;
+  private readonly debrisDummy = new THREE.Object3D();
+  private readonly debrisColor = new THREE.Color();
+  private flashLights: { light: ClusteredLightHandle; life: number; max: number; peak: number }[] = [];
+  private prevShield: number[] = [];
   private dot = softDot();
   // Shared geometries & materials for dynamic FX (zero per-shot/per-kill GPU leaks).
   private unitBox = new THREE.BoxGeometry(1, 1, 1);
   private pickupRingGeo = new THREE.CylinderGeometry(0.65, 0.7, 0.08, 20);
-  private debrisMats = [
-    new THREE.MeshStandardMaterial({ color: TEAM_COLORS[0].plate, roughness: 0.5, metalness: 0.4 }),
-    new THREE.MeshStandardMaterial({ color: TEAM_COLORS[1].plate, roughness: 0.5, metalness: 0.4 }),
-    new THREE.MeshStandardMaterial({ color: 0x2c2e31, roughness: 0.5, metalness: 0.7 }),
-  ];
   private rocketGeo = new THREE.CylinderGeometry(0.06, 0.06, 0.45, 8);
   private rocketMat = new THREE.MeshStandardMaterial({ color: 0x8a8d90, metalness: 0.7, roughness: 0.4 });
   private rocketGlowMat = new THREE.SpriteMaterial({ map: this.dot, color: 0xffb050, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
@@ -214,7 +253,7 @@ export class Renderer {
   private stormRain: WeatherSystem | null = null;
   private currentQuality: Quality = 'high';
   private disposed = false;
-  private marks: Marks;
+  private decals: DecalSystem;
   private sparks: Sparks;
   private waves: Shockwaves;
   private roleFx: RoleFx;
@@ -239,16 +278,20 @@ export class Renderer {
     camera.rotation.order = 'YXZ';
     scene.add(camera);
     const bay = new URLSearchParams(location.search).get('bay') === '1';
+    const mood = parseSceneMood();
+    const gradeUniforms = createAgxGradeUniforms(MOOD_GRADE[mood]);
     const pipeline = await GamePipeline.create(scene, camera, {
       renderer: { rendererParams: { canvas, antialias: false } },
       container: null,
-      bloomStrength: 0.29,
+      asyncApply: false,
+      bloomStrength: 0.30,
+      toneMapNode: (hdr) => agxGradeNode(hdr, gradeUniforms),
       // A hand-lit refinery skyline and camera-relative orbit replace terrestrial aerial perspective.
-      settings: bay ? { lens:false } : {
-        lens:false, fog:false, froxelFog:false, farFog:false, godrays:false, flare:false,
-        localTonemap:'off', autoExposure:false, toneMap:'Neutral', exposure:1.04
+      settings: bay ? { lens: false } : {
+        lens: false, fog: false, froxelFog: false, farFog: false, godrays: false, flare: false,
+        localTonemap: 'off', autoExposure: false, exposure: 1.04,
       },
-      maxPixelRatioByTier:{phone:1.15,low:1.25,medium:1.5,high:1.75,ultra:2},
+      maxPixelRatioByTier: { phone: 1.15, low: 1.25, medium: 1.5, high: 1.75, ultra: 2 },
       exposure: 1.05,
       onFatal: (m) => {
         document.body.insertAdjacentHTML(
@@ -258,27 +301,65 @@ export class Renderer {
       },
     });
     const isPhone = pipeline.tier === 'phone';
+    const env = MOOD_ENV[mood];
     const sky = new GameSky(scene, pipeline, {
-      hour: bay ? 16.85 : 17.2,
+      hour: bay ? 16.85 : mood === 'storm' ? 18.4 : 17.2,
       clouds: bay && !isPhone,
       autoExposure: bay,
-      cloudCoverage: 0.36,
+      cloudCoverage: mood === 'storm' ? 0.78 : 0.36,
       shadowMapSize: isPhone ? 0 : pipeline.tier === 'high' || pipeline.tier === 'ultra' ? 2048 : 1024,
     });
-    sky.sunIntensity = bay ? 1.15 : 0.96;
+    sky.sunIntensity = bay ? 1.15 : env.sunInt;
     sky.hemiIntensity = bay ? 1.25 : 1.05;
-    sky.envIntensity = bay ? 1.1 : 0.73;
+    sky.envIntensity = bay ? 1.1 : mood === 'storm' ? 0.62 : 0.73;
     sky.atmosphere.skyMesh.visible = bay;
-    return new Renderer(pipeline, sky, scene, camera, world);
+    // Load GLB art & match viewport size before prewarming so GamePipeline compiles the final
+    // materials & exact swapchain dimensions once (prevents the post-boot "Applying graphics settings…" stall).
+    if (!artReady()) await loadArt();
+    const renderer = new Renderer(pipeline, sky, scene, camera, world, gradeUniforms, mood);
+    const vw = canvas.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 1280);
+    const vh = canvas.clientHeight || (typeof window !== 'undefined' ? window.innerHeight : 720);
+    renderer.resize(Math.max(1, vw), Math.max(1, vh));
+    renderer.pipeline.registerPrewarm(renderer.casingMesh, renderer.debrisMesh, renderer.decals.mesh, renderer.floodlights.group);
+    if (!renderer.pipeline.failed) {
+      try {
+        await renderer.pipeline.prewarm({ sliceMs: 120 });
+      } catch (err) {
+        console.warn('[tether] prewarm skipped:', err);
+      }
+    }
+    return renderer;
   }
 
-  private constructor(pipeline: GamePipeline, sky: GameSky, scene: THREE.Scene, camera: THREE.PerspectiveCamera, world: World) {
+  private constructor(
+    pipeline: GamePipeline,
+    sky: GameSky,
+    scene: THREE.Scene,
+    camera: THREE.PerspectiveCamera,
+    world: World,
+    gradeUniforms: AgxGradeUniforms,
+    mood: SceneMood,
+  ) {
     this.pipeline = pipeline;
     this.sky = sky;
     this.scene = scene;
     this.camera = camera;
     this.world = world;
+    this.gradeUniforms = gradeUniforms;
+    this.mood = mood;
     this.currentQuality = pipeline.tier === 'phone' || pipeline.tier === 'low' ? 'low' : pipeline.tier === 'medium' ? 'medium' : 'high';
+    this.clustered = new ClusteredLightManager({ zNear: 0.1, zFar: 220, tier: pipeline.tier });
+    this.pipeline.attachClusteredLights(this.clustered);
+    this.slagMat = createSlagMaterial(this.uTime);
+    const env = MOOD_ENV[mood];
+    this.floodlights = new FloodlightShafts(env.shaft, 13, mood === 'storm' ? 0.28 : 0.22);
+    this.floodlights.uLevel.value = env.shaftLevel;
+    this.scene.add(this.floodlights.group);
+    if (!sky.atmosphere.skyMesh.visible && mood === 'storm') {
+      this.stormRain = new WeatherSystem(this.scene, pipeline.tier === 'phone' ? 120 : 320, 0);
+      this.stormRain.drive({ rain: 0.72, snow: 0, wetness: 0.85, cover: 0 });
+      this.stormRain.setDensity(0.72);
+    }
 
     this.fitFog();
     this.buildLights();
@@ -328,12 +409,33 @@ export class Renderer {
     this.casingMesh.castShadow = this.casingMesh.receiveShadow = false;
     this.scene.add(this.casingMesh);
 
-    this.marks = new Marks(this.scene, this.dot, TOUCH);
+    this.debrisCap = TOUCH ? 72 : 144;
+    const debrisMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.48, metalness: 0.55 });
+    const armorMaps = getArmorPbrMaps();
+    if (armorMaps) {
+      debrisMat.bumpMap = armorMaps.bumpMap;
+      debrisMat.bumpScale = 0.015;
+      debrisMat.roughnessMap = armorMaps.roughnessMap;
+    }
+    this.debrisMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), debrisMat, this.debrisCap);
+    this.debrisMesh.count = 0;
+    this.debrisMesh.frustumCulled = false;
+    this.debrisMesh.castShadow = false;
+    this.debrisMesh.receiveShadow = true;
+    this.scene.add(this.debrisMesh);
+
+    this.decals = new DecalSystem(this.scene, TOUCH ? 160 : 384);
     this.sparks = new Sparks(this.scene, TOUCH ? 200 : 500);
     this.waves = new Shockwaves(this.scene);
     this.roleFx = new RoleFx(this.scene);
     this.vehicleFx = new VehicleFx(this.scene);
-    this.ragdolls = new TetherDmsRagdollPool(this.scene, (x, y, z) => this.world.col.groundBelow({ x, y, z }, 60) ?? this.world.map.killY - 5);
+    const ragSlots = pipeline.tier === 'ultra' ? 8 : pipeline.tier === 'high' ? 6 : pipeline.tier === 'medium' ? 4 : 3;
+    this.ragdolls = new TetherDmsRagdollPool(
+      this.scene,
+      (x, y, z) => this.world.col.groundBelow({ x, y, z }, 60) ?? this.world.map.killY - 5,
+      ragSlots,
+      (p, r) => this.pushOutSphere(p, r),
+    );
     this.scene.add(this.particleGroup);
     this.resetFlashLights();
     // The GLB art streams in after the first frames: swap it in when it lands.
@@ -341,18 +443,76 @@ export class Renderer {
   }
 
   private resetFlashLights(): void {
-    for (const { light } of this.flashLights) {
-      light.removeFromParent();
-      light.dispose();
-    }
+    for (const { light } of this.flashLights) this.clustered.removeLight(light);
     this.flashLights.length = 0;
-    // Keep 2 pooled blast/muzzle flash lights on desktop; on phones use zero dynamic PointLights
-    // so WebGPU/Metal never recompiles unclustered forward PBR shaders with extra light loops.
-    const flashCount = this.currentQuality === 'low' ? 0 : 2;
-    for (let i = 0; i < flashCount; i++) {
-      const light = new THREE.PointLight(0xffa040, 0, 18, 1.5);
-      this.scene.add(light);
+    // All flash lights live in ClusteredLightManager (0 shader recompiles, tier-capped automatically).
+    for (let i = 0; i < FLASH_POOL_SIZE; i++) {
+      const light = this.clustered.addLight({
+        kind: 'point',
+        position: [0, -100, 0],
+        color: 0xffa040,
+        intensity: 0,
+        radius: 20,
+        enabled: false,
+      });
       this.flashLights.push({ light, life: 0, max: 1, peak: 0 });
+    }
+  }
+
+  private clearMapLights(): void {
+    for (const l of this.mapLights) this.clustered.removeLight(l);
+    this.mapLights.length = 0;
+    this.clearSlagLights();
+    if (this.relayLight) {
+      this.clustered.removeLight(this.relayLight);
+      this.relayLight = null;
+    }
+    this.clearVehicleLights();
+    this.floodlights.clear();
+  }
+
+  private clearSlagLights(): void {
+    for (const l of this.slagLights) this.clustered.removeLight(l);
+    this.slagLights.length = 0;
+  }
+
+  private clearVehicleLights(): void {
+    for (const vl of this.vehicleLights.values()) {
+      this.clustered.removeLight(vl.head);
+      this.clustered.removeLight(vl.brake);
+    }
+    this.vehicleLights.clear();
+  }
+
+  private pushOutSphere(p: { x: number; y: number; z: number }, r: number): void {
+    const boxes = this.world.col.near({ min: { x: p.x - r, y: p.y - r, z: p.z - r }, max: { x: p.x + r, y: p.y + r, z: p.z + r } });
+    for (const b of boxes) {
+      if (b.kind === 'floor' || b.kind === 'slag') continue;
+      const cx = Math.max(b.min.x, Math.min(b.max.x, p.x));
+      const cy = Math.max(b.min.y, Math.min(b.max.y, p.y));
+      const cz = Math.max(b.min.z, Math.min(b.max.z, p.z));
+      const dx = p.x - cx;
+      const dy = p.y - cy;
+      const dz = p.z - cz;
+      const d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 >= r * r) continue;
+      if (d2 > 1e-6) {
+        const d = Math.sqrt(d2);
+        const push = r - d;
+        p.x += (dx / d) * push;
+        p.y += (dy / d) * push;
+        p.z += (dz / d) * push;
+      } else {
+        const toMinX = Math.abs(p.x - b.min.x);
+        const toMaxX = Math.abs(b.max.x - p.x);
+        const toMinZ = Math.abs(p.z - b.min.z);
+        const toMaxZ = Math.abs(b.max.z - p.z);
+        const m = Math.min(toMinX, toMaxX, toMinZ, toMaxZ);
+        if (m === toMinX) p.x = b.min.x - r;
+        else if (m === toMaxX) p.x = b.max.x + r;
+        else if (m === toMinZ) p.z = b.min.z - r;
+        else p.z = b.max.z + r;
+      }
     }
   }
 
@@ -450,6 +610,9 @@ export class Renderer {
    * State-driven: updateObjectives() shows / colours them every frame.
    */
   private buildObjectives(): void {
+    for (const k of this.objs.cores) {
+      if (k.light) this.clustered.removeLight(k.light);
+    }
     this.objs = { gates: [], cores: [], screens: [], ring: null, systems: [] };
     const a = this.world.assault;
     if (!a) return;
@@ -472,10 +635,14 @@ export class Renderer {
           new THREE.MeshStandardMaterial({ color: 0x101418, emissive: 0x3fe0ff, emissiveIntensity: 1.8, metalness: 0.3, roughness: 0.4 }),
         );
         core.position.set(c.x, c.y + 0.8, c.z);
-        const light = new THREE.PointLight(0x3fe0ff, 14, 14, 1.8);
-        light.position.set(c.x, c.y + 1.0, c.z);
+        const light = this.clustered.addLight({
+          kind: 'point',
+          position: [c.x, c.y + 1.1, c.z],
+          color: 0x3fe0ff,
+          intensity: 20,
+          radius: 15,
+        });
         this.addLevel(core);
-        if (this.pipeline.tier !== 'phone') this.addLevel(light);
         this.objs.cores.push({ stage, mesh: core, light, c: new THREE.Vector3(c.x, c.y + 0.8, c.z) });
       } else {
         const screen = new THREE.Mesh(
@@ -599,7 +766,11 @@ export class Renderer {
       const hit = live && this.world.time - a.genHitT < 0.15;
       mat.emissive.setHex(hit ? 0xffffff : hp < 0.35 ? 0xff5030 : 0x3fe0ff);
       mat.emissiveIntensity = dead ? 0 : (0.6 + hp * 1.8) * (hp < 0.35 ? 0.7 + Math.sin(this.time * 12) * 0.3 : 1);
-      k.light.intensity = dead ? 0 : 4 + hp * 14;
+      if (k.light) {
+        k.light.enabled = !dead;
+        k.light.intensity = dead ? 0 : 8 + hp * 18;
+        k.light.setColor(hit ? 0xffffff : hp < 0.35 ? 0xff5030 : 0x3fe0ff);
+      }
       k.mesh.rotation.y += 0.02 * hp;
       // A dead generator smoulders.
       if (dead && Math.random() < 0.15) this.smoke(k.c, 1, 0.6, 2.2, 0x2a2a2a);
@@ -774,22 +945,23 @@ export class Renderer {
     this.releaseFrames();
     for (const m of this.projMeshes.values()) this.freeProjectile(m);
     this.projMeshes.clear();
-    for (const d of this.debris) this.scene.remove(d.mesh);
-    this.debris = [];
+    this.debris.length = 0;
+    this.debrisMesh.count = 0;
     this.casings.length = 0;
     this.casingMesh.count = 0;
+    this.prevShield.length = 0;
     this.hitPunchT = 0;
     this.hitPunchAmt = 0;
-    this.marks.clear();
+    this.decals.clear();
     this.roleFx.clear();
     this.vehicleFx.clear();
+    this.clearVehicleLights();
     this.ragdolls.clear();
-    const mapChanged = world.map !== this.world.map;
+    const mapChanged = world.map.id !== this.world.map.id || world.map.boxes.length !== this.world.map.boxes.length;
     this.world = world;
     if (mapChanged) {
       // Another map: its own lights, fog depth and level.
-      for (const o of this.lightObjs) this.scene.remove(o);
-      this.lightObjs = [];
+      this.clearMapLights();
       this.buildLights();
       this.fitFog();
       this.buildLevel();
@@ -828,8 +1000,7 @@ export class Renderer {
     const tier = q === 'low' ? 'phone' : q;
     this.sky.setShadowMapSize(tier === 'phone' ? 0 : tier === 'high' ? 2048 : 1024);
     this.pipeline.setQuality(tier);
-    for (const light of this.lightObjs) light.removeFromParent();
-    this.lightObjs.length = 0;
+    this.clearMapLights();
     this.resetFlashLights();
     this.buildLights();
     this.fitFog();
@@ -894,6 +1065,17 @@ export class Renderer {
     this.beacon?.dispose();
     this.stormRain?.dispose();
     this.stormRain = null;
+    this.decals.dispose();
+    this.floodlights.dispose();
+    this.debrisMesh.geometry.dispose();
+    (this.debrisMesh.material as THREE.Material).dispose();
+    this.casingMesh.geometry.dispose();
+    (this.casingMesh.material as THREE.Material).dispose();
+    this.slagMat.dispose();
+    this.ragdolls.dispose();
+    this.roleFx.dispose();
+    this.vehicleFx.dispose();
+    this.clustered.dispose();
     this.pipeline.dispose();
   }
 
@@ -907,6 +1089,17 @@ export class Renderer {
     this.beacon?.dispose();
     this.stormRain?.dispose();
     this.stormRain = null;
+    this.decals.dispose();
+    this.floodlights.dispose();
+    this.debrisMesh.geometry.dispose();
+    (this.debrisMesh.material as THREE.Material).dispose();
+    this.casingMesh.geometry.dispose();
+    (this.casingMesh.material as THREE.Material).dispose();
+    this.slagMat.dispose();
+    this.ragdolls.dispose();
+    this.roleFx.dispose();
+    this.vehicleFx.dispose();
+    this.clustered.dispose();
     await this.pipeline.release();
   }
 
@@ -925,33 +1118,60 @@ export class Renderer {
     this.orbit?.dispose();
     this.orbit = null;
     if (!this.sky.atmosphere.skyMesh.visible) {
-      this.orbit = new OrbitalBackdrop(this.currentQuality === 'high');
+      const env = MOOD_ENV[this.mood];
+      this.orbit = new OrbitalBackdrop(this.currentQuality === 'high', this.mood);
       this.pipeline.hideFromPrePass(this.orbit.group);
       this.scene.add(this.orbit.group);
-      this.scene.fog = new THREE.FogExp2(0x7192ad, 0.47 / Math.max(95,diag));
+      this.scene.fog = new THREE.FogExp2(env.fog, env.fogMul / Math.max(95, diag));
     }
     this.skyline = new Skyline(this.dot, diag / 2 + 45, this.currentQuality === 'low');
     this.pipeline.hideFromPrePass(this.skyline.group);
     this.scene.add(this.skyline.group);
   }
 
-  private addLight(...o: THREE.Object3D[]): void {
-    this.scene.add(...o);
-    this.lightObjs.push(...o);
-  }
-
   private buildLights(): void {
-    // Key light (sun/moon), shadows, hemisphere fill, fog & IBL are owned by Fresnel's GameSky.
-    // Cap desktop high/ultra base lights to 2; slag pits and generator cores still add local
-    // PointLights on non-phone tiers until clustered lighting replaces them in Phase 2.
-    if (this.pipeline.tier === 'phone' || this.pipeline.tier === 'low' || this.pipeline.tier === 'medium') return;
+    // Key light (sun/moon), shadows, hemisphere fill & IBL are owned by Fresnel's GameSky.
+    // All local lights (bases, lamps, slag, generator cores, relay beacon, vehicles, flashes)
+    // live inside ClusteredLightManager: zero shader recompiles, scaled by CLUSTERED_TIER_BUDGETS.
     const mb = mapBounds(this.world.map);
     for (const end of [0, 1]) {
       const x = end === 0 ? mb.minX + 5 : mb.maxX - 5;
-      const l = new THREE.PointLight(TEAM_COLORS[end].light, 32, 40, 1.6);
-      l.position.set(x, 7, 0);
-      l.userData.end = end;
-      this.addLight(l);
+      this.mapLights.push(
+        this.clustered.addLight({
+          kind: 'point',
+          position: [x, 7, 0],
+          color: TEAM_COLORS[this.endTeam(end)].light,
+          intensity: 26,
+          radius: 26,
+        }),
+      );
+    }
+    // Map work lamps: warm sodium clustered point lights + volumetric floodlight cone shafts.
+    const showShafts = this.pipeline.tier !== 'phone';
+    const env = MOOD_ENV[this.mood];
+    this.floodlights.uColor.value.setHex(env.shaft);
+    this.floodlights.uLevel.value = env.shaftLevel;
+    for (const lamp of this.world.map.lamps) {
+      const h = Math.max(3, Math.min(12, lamp.y));
+      const floorY = this.groundBelow(lamp.x, lamp.y, lamp.z) ?? 0;
+      const drop = Math.max(2.5, lamp.y - floorY);
+      this.mapLights.push(
+        this.clustered.addLight({
+          kind: 'point',
+          position: [lamp.x, Math.max(floorY + 1.5, lamp.y - 0.3), lamp.z],
+          color: this.mood === 'storm' ? 0xcce0ff : 0xffbe7a,
+          intensity: h * h * 0.42,
+          radius: Math.max(15, drop * 2.4),
+        }),
+      );
+      if (showShafts) {
+        const tx = lamp.x + Math.max(-2.8, Math.min(2.8, -lamp.x * 0.12));
+        const tz = lamp.z + Math.max(-2.8, Math.min(2.8, -lamp.z * 0.12));
+        const head = new THREE.Vector3(lamp.x, lamp.y, lamp.z);
+        const target = new THREE.Vector3(tx, floorY, tz);
+        const shaft = this.floodlights.add(head, target);
+        shaft.scale.y = head.distanceTo(target) / 13;
+      }
     }
   }
 
@@ -968,7 +1188,12 @@ export class Renderer {
     // edge trims, docs/ASSETS.md) and the grey-box procedural textures are skipped entirely.
     const kit = mapKit();
     if (kit) {
-      const dressed = dressMap(this.world.map, kit, { detailed: this.currentQuality === 'high', skip: (b) => (b.kind === 'hauler' && carts) || isTerrainEdge(this.world.map, b), teamOf: (t) => this.endTeam(t) });
+      const dressed = dressMap(this.world.map, kit, {
+        detailed: this.currentQuality === 'high',
+        clustered: this.clustered,
+        skip: (b) => (b.kind === 'hauler' && carts) || isTerrainEdge(this.world.map, b),
+        teamOf: (t) => this.endTeam(t),
+      });
       dressed.traverse((c) => {
         // Trim geometry and every kit texture are shared: don't let buildLevel dispose them.
         if ((c as THREE.InstancedMesh).isInstancedMesh) c.userData.art = true;
@@ -976,24 +1201,29 @@ export class Renderer {
       });
       this.addLevel(dressed);
     } else {
+      const stdNode = (opts: THREE.MeshStandardNodeMaterialParameters) => {
+        const m = new THREE.MeshStandardNodeMaterial(opts);
+        addClusteredLighting(m, this.clustered);
+        return m;
+      };
       const concTex = concrete();
-      const conc = new THREE.MeshStandardMaterial({ map: concTex, roughness: 0.92, metalness: 0.05 });
-      const wallMat = new THREE.MeshStandardMaterial({ map: steelPanels('#4a4e54', 3), roughness: 0.7, metalness: 0.55 });
-      const towerMat = new THREE.MeshStandardMaterial({ map: steelPanels('#5a5650', 4), roughness: 0.7, metalness: 0.5 });
+      const conc = stdNode({ map: concTex, roughness: 0.92, metalness: 0.05 });
+      const wallMat = stdNode({ map: steelPanels('#4a4e54', 3), roughness: 0.7, metalness: 0.55 });
+      const towerMat = stdNode({ map: steelPanels('#5a5650', 4), roughness: 0.7, metalness: 0.5 });
       const teamSteel = [
-        new THREE.MeshStandardMaterial({ map: steelPanels('#2c4670', 5), roughness: 0.65, metalness: 0.5 }),
-        new THREE.MeshStandardMaterial({ map: steelPanels('#9c9a94', 6), roughness: 0.65, metalness: 0.45 }),
+        stdNode({ map: steelPanels('#2c4670', 5), roughness: 0.65, metalness: 0.5 }),
+        stdNode({ map: steelPanels('#9c9a94', 6), roughness: 0.65, metalness: 0.45 }),
       ];
-      const haz = new THREE.MeshStandardMaterial({ map: hazard(), roughness: 0.7, metalness: 0.2 });
-      const grate = new THREE.MeshStandardMaterial({ map: grating(), roughness: 0.6, metalness: 0.7 });
+      const haz = stdNode({ map: hazard(), roughness: 0.7, metalness: 0.2 });
+      const grate = stdNode({ map: grating(), roughness: 0.6, metalness: 0.7 });
       const crates = ['#9c4a24', '#2f6b6b', '#a8861e', '#5b6b2a'].map(
-        (c, i) => new THREE.MeshStandardMaterial({ map: container(c, 9 + i), roughness: 0.75, metalness: 0.35 }),
+        (c, i) => stdNode({ map: container(c, 9 + i), roughness: 0.75, metalness: 0.35 }),
       );
-      const pillarMat = new THREE.MeshStandardMaterial({ map: steelPanels('#3a3d42', 8), roughness: 0.6, metalness: 0.7 });
-      const haulerMat = new THREE.MeshStandardMaterial({ map: steelPanels('#7a4e26', 12), roughness: 0.8, metalness: 0.4 });
-      const oreMat = new THREE.MeshStandardMaterial({ map: concTex, color: 0x5a4c40, roughness: 1, metalness: 0 });
-      const tankMat = new THREE.MeshStandardMaterial({ map: steelPanels('#6c7074', 13), roughness: 0.55, metalness: 0.65 });
-      const rockMat = new THREE.MeshStandardMaterial({ map: concTex, color: 0x7a6656, roughness: 1, metalness: 0 });
+      const pillarMat = stdNode({ map: steelPanels('#3a3d42', 8), roughness: 0.6, metalness: 0.7 });
+      const haulerMat = stdNode({ map: steelPanels('#7a4e26', 12), roughness: 0.8, metalness: 0.4 });
+      const oreMat = stdNode({ map: concTex, color: 0x5a4c40, roughness: 1, metalness: 0 });
+      const tankMat = stdNode({ map: steelPanels('#6c7074', 13), roughness: 0.55, metalness: 0.65 });
+      const rockMat = stdNode({ map: concTex, color: 0x7a6656, roughness: 1, metalness: 0 });
       let crateI = 0;
       // Static boxes are merged into one mesh per material (a few draw calls instead of hundreds).
       const buckets = new Map<string, { mat: THREE.Material; cast: boolean; parts: THREE.BufferGeometry[] }>();
@@ -1086,7 +1316,7 @@ export class Renderer {
     }
 
     if (this.world.map.terrain) {
-      const tm = terrainMesh(this.world.map.terrain);
+      const tm = terrainMesh(this.world.map.terrain, this.clustered);
       tm.userData.sharedTexture = true;
       this.addLevel(tm);
     }
@@ -1102,25 +1332,32 @@ export class Renderer {
       if (!list) stripBuckets.set(color, (list = []));
       list.push(g);
     };
-    // Slag pits: a molten pool (bright enough to bloom), a darker crust skin on the
-    // pit walls just above it and a warm light, so the drop reads as deadly.
+    // Slag pits: animated fBm magma fissures + clustered molten glow + rising ember sprites.
+    this.clearSlagLights();
+    this.slagPits = [];
     for (const b of this.world.map.boxes) {
       if (b.kind !== 'slag') continue;
       const w = b.max.x - b.min.x;
       const d = b.max.z - b.min.z;
       const pool = new THREE.Mesh(
         new THREE.BoxGeometry(w, b.max.y - b.min.y, d),
-        new THREE.MeshStandardMaterial({ color: 0x1a0800, emissive: 0xff5a10, emissiveIntensity: 2.2, roughness: 0.6 }),
+        this.slagMat,
       );
       pool.position.set((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2);
       this.hideFromPrePass(pool);
       pool.userData.slag = true;
+      pool.userData.sharedMaterial = true;
       this.addLevel(pool);
-      if (this.pipeline.tier !== 'phone') {
-        const glow = new THREE.PointLight(0xff6a20, 60, Math.max(w, d) * 1.4, 1.6);
-        glow.position.set(pool.position.x, b.max.y + 2.5, pool.position.z);
-        this.addLevel(glow);
-      }
+      this.slagPits.push({ x0: b.min.x, x1: b.max.x, y: b.max.y, z0: b.min.z, z1: b.max.z });
+      this.slagLights.push(
+        this.clustered.addLight({
+          kind: 'point',
+          position: [pool.position.x, b.max.y + 2.5, pool.position.z],
+          color: 0xff6218,
+          intensity: 58,
+          radius: Math.max(18, Math.max(w, d) * 1.4),
+        }),
+      );
     }
     const mb = mapBounds(this.world.map);
     if (!this.world.map.terrain) {
@@ -1132,7 +1369,10 @@ export class Renderer {
       strip(TEAM_COLORS[this.endTeam(0)].light, mb.minX + 0.1, mb.top - 1, -sz, mb.minX + 0.1, sz);
       strip(TEAM_COLORS[this.endTeam(1)].light, mb.maxX - 0.1, mb.top - 1, -sz, mb.maxX - 0.1, sz);
     }
-    for (const o of this.lightObjs) if (o.userData.end !== undefined) (o as THREE.PointLight).color.setHex(TEAM_COLORS[this.endTeam(o.userData.end)].light);
+    // Keep the two base lights synchronized when assault sides swap.
+    for (let end = 0; end < 2 && end < this.mapLights.length; end++) {
+      this.mapLights[end].setColor(TEAM_COLORS[this.endTeam(end)].light);
+    }
     for (const b of this.world.map.boxes) {
       // Team-lit front edge on base decks, hazard-yellow edges on towers.
       if (b.kind === 'deck' && b.team >= 0) {
@@ -1274,16 +1514,29 @@ export class Renderer {
     }
   }
 
-  /** A blast's lasting marks: scorch on the floor below, a shockwave ring along it, shrapnel sparks. */
-  private blastMarks(pos: THREE.Vector3, radius: number, color: number, shrapnel: boolean): void {
+  /** A blast's lasting marks: scorch/plasma decal on the floor below, a shockwave ring along it, shrapnel sparks. */
+  private blastMarks(pos: THREE.Vector3, radius: number, color: number, shrapnel: boolean, plasma = false): void {
     const g = this.groundBelow(pos.x, pos.y + 0.2, pos.z);
     if (g !== null && pos.y - g < radius * 0.7) {
-      tmpP1.set(pos.x, g, pos.z);
-      this.marks.scorch(tmpP1, tmpUp, Math.min(4.5, radius * 0.9));
-      this.waves.emit(tmpP1.setY(g + 0.08), radius * 1.1, color);
+      const sz = Math.min(4.8, radius * 1.05);
+      this.decals.spawn({
+        kind: plasma ? 'plasma' : 'scorch',
+        x: pos.x,
+        y: g,
+        z: pos.z,
+        nx: 0,
+        ny: 1,
+        nz: 0,
+        angle: Math.random() * Math.PI * 2,
+        width: sz,
+        length: sz,
+        life: 24,
+        color: plasma ? color : 0xffffff,
+      });
+      this.waves.emit(tmpP1.set(pos.x, g + 0.08, pos.z), radius * 1.1, color);
     }
     // A white-hot core that pops and fades before the fireball sprites take over.
-    this.particle(pos, tmpZero, 0xffe0b0, 0.1, radius * 0.3, radius * 0.65, { alpha: 0.9 });
+    this.particle(pos, tmpZero, plasma ? 0xdff8ff : 0xffe0b0, 0.12, radius * 0.35, radius * 0.72, { alpha: 0.92 });
     if (shrapnel) this.sparks.emit(pos, tmpP2.set(0, 0.4, 0), 26, 22, 0xffc070, 1.6, 0.55, 0.025);
   }
 
@@ -1307,36 +1560,32 @@ export class Renderer {
   }
 
   private flash(pos: THREE.Vector3, color: number, peak: number, life: number): void {
-    // Phone budgets omit dynamic flash lights. Keep particles and other effects running.
-    if (this.flashLights.length === 0) return;
     const f = this.flashLights.reduce((a, b) => (a.life < b.life ? a : b));
-    f.light.position.copy(pos);
-    f.light.color.setHex(color);
-    f.peak = peak;
+    f.light.setPosition(pos.x, pos.y, pos.z);
+    f.light.setColor(color);
+    f.light.enabled = true;
+    f.light.radius = Math.max(10, Math.min(30, 10 + peak * 0.14));
+    f.peak = peak * 1.4;
     f.life = f.max = life;
   }
 
   private spawnDebris(p: Player): void {
-    const teamMat = this.debrisMats[p.team] ?? this.debrisMats[0];
-    const darkMat = this.debrisMats[2];
+    const teamColor = TEAM_COLORS[p.team]?.plate ?? TEAM_COLORS[0].plate;
+    const darkColor = 0x2c2e31;
     for (let i = 0; i < 9; i++) {
+      if (this.debris.length >= this.debrisCap) this.debris.shift();
       const s = 0.15 + Math.random() * 0.25;
-      const sx = s;
-      const sy = s * 0.8;
-      const sz = s * 1.2;
-      const mesh = new THREE.Mesh(this.unitBox, i % 2 === 0 ? teamMat : darkMat);
-      mesh.scale.set(sx, sy, sz);
-      mesh.position.set(p.pos.x + (Math.random() - 0.5) * 0.6, p.pos.y + 0.4 + Math.random() * 1.3, p.pos.z + (Math.random() - 0.5) * 0.6);
-      this.scene.add(mesh);
       this.debris.push({
-        mesh,
+        pos: new THREE.Vector3(p.pos.x + (Math.random() - 0.5) * 0.6, p.pos.y + 0.4 + Math.random() * 1.3, p.pos.z + (Math.random() - 0.5) * 0.6),
         vel: new THREE.Vector3((Math.random() - 0.5) * 7 + p.vel.x * 0.4, 3 + Math.random() * 5, (Math.random() - 0.5) * 7 + p.vel.z * 0.4),
+        rot: new THREE.Euler(Math.random() * 6, Math.random() * 6, Math.random() * 6),
         spin: new THREE.Vector3(Math.random() * 10, Math.random() * 10, Math.random() * 10),
         life: 4 + Math.random() * 2,
         floor: p.pos.y,
-        sx,
-        sy,
-        sz,
+        sx: s,
+        sy: s * 0.8,
+        sz: s * 1.2,
+        color: i % 2 === 0 ? teamColor : darkColor,
       });
     }
   }
@@ -1388,10 +1637,10 @@ export class Renderer {
       left.visible = true;
     } else {
       const pump = me.weapon === W.Scatter ? Math.max(0, this.combat.z) * 0.8 : 0;
-      right.position.set(0.015, -0.145, 0.18);
-      right.rotation.set(0.04, 0.04, -0.08);
-      left.position.set(-0.125, -0.14, -0.22 + pump);
-      left.rotation.set(0.16, -0.52, 0.42);
+      right.position.set(0.015, -0.145, 0.13);
+      right.rotation.set(0.04, 0.04, -0.06);
+      left.position.set(-0.088, -0.155, -0.17 + pump);
+      left.rotation.set(0.14, -0.44, 0.36);
       left.visible = true;
     }
     if (cooking) {
@@ -1496,6 +1745,7 @@ export class Renderer {
           const from = new THREE.Vector3(e.from.x, e.from.y, e.from.z);
           this.beam(from, new THREE.Vector3(e.to.x, e.to.y, e.to.z), s?.team === 1 ? 0xff7a50 : 0x70c8ff, 0.02, 0.05);
           this.particle(from, new THREE.Vector3(), 0xffd090, 0.08, 0.4, 0.05);
+          this.roleFx.recoil(e.id);
           break;
         }
         case 'turretShot': {
@@ -1575,15 +1825,19 @@ export class Renderer {
           if (stoneImpact(w.col, e)) {
             // Diffuse chips and dust for concrete and spoil, instead of molten metal.
             this.sparks.emit(pos, n, rail ? 6 : small ? 1 : 3, 4, 0xe3c79e, 0.5, 0.24);
-            this.marks.pit(pos, n, rail ? 0.34 : small ? 0.13 : 0.2, 0.38);
+            const sz = rail ? 0.36 : small ? 0.14 : 0.22;
+            this.decals.spawn({ kind: 'bullet', x: pos.x, y: pos.y, z: pos.z, nx: n.x, ny: n.y, nz: n.z, angle: Math.random() * Math.PI * 2, width: sz, length: sz, life: 16 });
             if (!small || Math.random() < 0.3) this.smoke(pos.clone().addScaledVector(n, 0.07), 1, 0.46, 0.48, 0xa78c70);
             break;
           }
           // Streaking sparks thrown off the surface, a hot pit that cools to soot, a puff of grit.
           this.sparks.emit(pos, n, rail ? 14 : small ? 3 : 6, rail ? 9 : 7, rail ? 0xc890ff : 0xffb060, 0.9, rail ? 0.5 : 0.3);
-          this.particle(pos.clone().addScaledVector(n, 0.05), new THREE.Vector3(), rail ? 0xd0a0ff : 0xffd090, 0.07, rail ? 0.6 : 0.3, 0.1);
+          this.particle(pos.clone().addScaledVector(n, 0.05), new THREE.Vector3(), rail ? 0xd0a0ff : 0xffd090, rail ? 0.35 : 0.09, rail ? 0.55 : 0.28, 0.08);
           // Bullet marks are world-space and would otherwise float after a breach.
-          if (!this.world.shutters.some(g => boxDist(e.pos, g) < 0.01)) this.marks.pit(pos, n, rail ? 0.32 : e.weapon === W.Pistol ? 0.2 : small ? 0.12 : 0.16, rail ? 1 : small ? 0.5 : 0.8);
+          if (!this.world.shutters.some(g => boxDist(e.pos, g) < 0.01)) {
+            const sz = rail ? 0.36 : e.weapon === W.Pistol ? 0.22 : small ? 0.14 : 0.18;
+            this.decals.spawn({ kind: rail ? 'plasma' : 'bullet', x: pos.x, y: pos.y, z: pos.z, nx: n.x, ny: n.y, nz: n.z, angle: Math.random() * Math.PI * 2, width: sz, length: sz, life: rail ? 20 : 16, color: rail ? 0xc888ff : 0xffffff });
+          }
           if (Math.random() < (small ? 0.25 : 0.5)) this.smoke(pos.clone().addScaledVector(n, 0.1), 1, 0.35, 0.7, 0x5a5550);
           break;
         }
@@ -1646,7 +1900,10 @@ export class Renderer {
             this.burst(pos, 24, 0x9fd8ff, 10, 0.4, 0.12, 4);
             this.flash(pos, 0x6fb8ff, 30, 0.3);
           }
-          if (e.kind !== 'emp') this.blastMarks(pos, e.radius, e.kind === 'mortar' || e.kind === 'sticky' ? 0x8fd0ff : 0xffa050, e.kind === 'shard' || e.kind === 'mine' || e.kind === 'rocket');
+          if (e.kind !== 'emp') {
+            const isPlasma = e.kind === 'mortar' || e.kind === 'sticky' || e.kind === 'arcCombo';
+            this.blastMarks(pos, e.radius, e.kind === 'arcCombo' ? 0x62f0ff : isPlasma ? 0x8fd0ff : 0xffa050, e.kind === 'shard' || e.kind === 'mine' || e.kind === 'rocket', isPlasma);
+          }
           const d = this.camera.position.distanceTo(pos);
           const big = e.kind === 'rocket' || e.kind === 'wreck' || e.kind === 'bigwreck' || e.kind === 'shard' || e.kind === 'mine' || e.kind === 'sticky' || e.kind === 'mortar' || e.kind === 'arcCombo';
           this.shake = Math.max(this.shake, (big ? 0.5 : 0.25) * Math.max(0, 1 - d / 14));
@@ -1761,6 +2018,7 @@ export class Renderer {
 
   render(alpha: number, view: ViewSpec, dt: number): void {
     this.time += dt;
+    this.uTime.value = this.time;
     const w = this.world;
     this.shutters?.update(w);
     if (w.relay) {
@@ -1770,7 +2028,19 @@ export class Renderer {
       }
       this.beacon.group.visible = true;
       this.beacon.update(w.relay, this.time);
-    } else if (this.beacon) this.beacon.group.visible = false;
+      const r = w.relay;
+      if (!this.relayLight) {
+        this.relayLight = this.clustered.addLight({ kind: 'point', position: [r.x, r.y + 3.2, r.z], color: 0x68ffcf, intensity: 46, radius: 22 });
+      }
+      const contested = r.owner === -2;
+      this.relayLight.enabled = true;
+      this.relayLight.setPosition(r.x, r.y + 3.2, r.z);
+      this.relayLight.setColor(r.owner === 0 ? 0x38cfff : r.owner === 1 ? 0xff4937 : contested ? 0xffb11e : 0x68ffcf);
+      this.relayLight.intensity = contested ? 58 + Math.sin(this.time * 12) * 20 : 42 + Math.sin(this.time * 3) * 8;
+    } else {
+      if (this.beacon) this.beacon.group.visible = false;
+      if (this.relayLight) this.relayLight.enabled = false;
+    }
     const me = view.mode === 'first' ? w.players[view.id] : null;
 
     if (me?.alive && me.vehicle < 0) {
@@ -1816,7 +2086,16 @@ export class Renderer {
       );
       f.blade.visible = p.weapon === W.Blade;
       f.shield.visible = p.shield > 0;
-      if (f.shield.visible) (f.shield.material as THREE.MeshBasicMaterial).opacity = 0.1 + 0.08 * Math.sin(this.time * 6) + p.shield / 900;
+      const prevSh = this.prevShield[p.id] ?? p.shield;
+      if (f.shieldU) {
+        f.shieldU.time.value = this.time;
+        f.shieldU.charge.value = Math.max(0.05, Math.min(1, p.shield / 100));
+        if (p.shield < prevSh - 0.5) f.shieldU.hit.value = 0.55;
+        else f.shieldU.hit.value = Math.max(0, f.shieldU.hit.value - dt * 3.0);
+      } else if (f.shield.visible) {
+        (f.shield.material as THREE.MeshBasicMaterial).opacity = 0.1 + 0.08 * Math.sin(this.time * 6) + p.shield / 900;
+      }
+      this.prevShield[p.id] = p.shield;
       f.flash = Math.max(0, f.flash - dt * 6);
       for (const m of f.mats) {
         if (f.flash > 0) {
@@ -1844,6 +2123,40 @@ export class Renderer {
     this.vehicleFx.update(w, alpha, this.time, (x, y, z, vx, vz) =>
       this.particle(tmpP1.set(x, y, z), tmpP2.set(vx + (Math.random() - 0.5), 0.6 + Math.random(), vz + (Math.random() - 0.5)), 0x9a8064, 0.9, 0.5, 1.6, { alpha: 0.35, additive: false, drag: 1.5 }),
     );
+    // Vehicle clustered headlights (spot) & brake lights (point).
+    const seenVeh = new Set<number>();
+    let vCount = 0;
+    for (const v of w.vehicles) {
+      if (vCount >= MAX_VEHICLE_LIGHTS) break;
+      vCount++;
+      seenVeh.add(v.id);
+      let vl = this.vehicleLights.get(v.id);
+      if (!vl) {
+        vl = {
+          head: this.clustered.addLight({ kind: 'spot', position: [v.pos.x, v.pos.y + 1, v.pos.z], direction: [0, -0.18, -1], color: 0xfff0d4, intensity: 0, radius: 24, innerAngle: 0.24, outerAngle: 0.52 }),
+          brake: this.clustered.addLight({ kind: 'point', position: [v.pos.x, v.pos.y + 0.7, v.pos.z], color: 0xff2820, intensity: 0, radius: 7.5 }),
+        };
+        this.vehicleLights.set(v.id, vl);
+      }
+      const q = this.vehicleFx.pose(v, alpha);
+      const fx = -Math.sin(q.yaw);
+      const fz = -Math.cos(q.yaw);
+      const active = v.driver >= 0;
+      const braking = active && v.throttle < -0.05;
+      vl.head.enabled = active;
+      vl.head.intensity = active ? (v.kind === 'apc' ? 52 : 36) : 0;
+      vl.head.setPosition(q.x + fx * 1.6, q.y + (v.kind === 'apc' ? 1.55 : 0.72), q.z + fz * 1.6);
+      vl.head.setDirection(fx, -0.18, fz);
+      vl.brake.enabled = active;
+      vl.brake.intensity = braking ? 12 : active ? 3 : 0;
+      vl.brake.setPosition(q.x - fx * 1.9, q.y + (v.kind === 'apc' ? 1.15 : 0.62), q.z - fz * 1.9);
+    }
+    for (const [id, vl] of this.vehicleLights) {
+      if (seenVeh.has(id)) continue;
+      this.clustered.removeLight(vl.head);
+      this.clustered.removeLight(vl.brake);
+      this.vehicleLights.delete(id);
+    }
 
     // Projectiles.
     const live = this.liveProj;
@@ -2050,14 +2363,17 @@ export class Renderer {
     if (this.disposed || this.pipeline.failed) return;
     this.sky.update(cam.position, dt);
     if (this.orbit) {
-      this.sky.hemi.color.setHex(0x93c9ff);
-      this.sky.hemi.groundColor.setHex(0x655a61);
-      this.sky.hemi.intensity = 1.52;
-      this.sky.sun.color.setHex(0xffbb83);
+      const env = MOOD_ENV[this.mood];
+      this.sky.hemi.color.setHex(env.hemiSky);
+      this.sky.hemi.groundColor.setHex(env.hemiGround);
+      this.sky.hemi.intensity = env.hemiInt;
+      this.sky.sun.color.setHex(env.sun);
+      this.sky.sun.intensity = env.sunInt;
     }
     if (this.bayWeather) applyBayWeatherAfterSky(this.sky, this.bayWeather);
-    if (this.stormRain && this.bayWeather) {
-      const wind = 1.4 + this.bayWeather.rain * 2.4;
+    if (this.stormRain) {
+      const rainAmt = this.bayWeather ? this.bayWeather.rain : 0.72;
+      const wind = 1.4 + rainAmt * 2.4;
       this.stormRain.update(dt, cam.position, wind, wind * 0.35);
     }
     this.pipeline.render(dt);
@@ -2334,9 +2650,20 @@ export class Renderer {
   }
 
   private stepEffects(dt: number): void {
-    this.marks.update(dt);
+    this.decals.update(dt);
     this.sparks.update(dt);
     this.waves.update(dt);
+    // Rising molten ember sparks over slag pits (Smelter Nine).
+    if (this.slagPits.length > 0 && this.pipeline.tier !== 'phone') {
+      const spawnChance = Math.min(0.95, dt * 18);
+      for (const pit of this.slagPits) {
+        if (Math.random() < spawnChance) {
+          tmpP1.set(lerp(pit.x0, pit.x1, Math.random()), pit.y + 0.12, lerp(pit.z0, pit.z1, Math.random()));
+          tmpP2.set((Math.random() - 0.5) * 0.6, 1.4 + Math.random() * 2.1, (Math.random() - 0.5) * 0.6);
+          this.particle(tmpP1, tmpP2, Math.random() < 0.4 ? 0xffe090 : 0xff7020, 0.9 + Math.random() * 1.1, 0.12, 0.03, { drag: 0.35, alpha: 0.85 });
+        }
+      }
+    }
     for (let i = this.casings.length - 1; i >= 0; i--) {
       const c = this.casings[i];
       c.life -= dt;
@@ -2393,31 +2720,41 @@ export class Renderer {
     }
     for (const f of this.flashLights) {
       f.life = Math.max(0, f.life - dt);
-      f.light.intensity = f.peak * (f.life / f.max);
+      const frac = f.max > 0 ? f.life / f.max : 0;
+      f.light.intensity = f.peak * frac;
+      f.light.enabled = f.life > 0;
     }
     for (let i = this.debris.length - 1; i >= 0; i--) {
       const d = this.debris[i];
       d.life -= dt;
+      if (d.life <= 0) {
+        this.debris.splice(i, 1);
+        continue;
+      }
       d.vel.y -= 20 * dt;
-      d.mesh.position.addScaledVector(d.vel, dt);
-      if (d.mesh.position.y < d.floor + 0.08) {
-        d.mesh.position.y = d.floor + 0.08;
+      d.pos.addScaledVector(d.vel, dt);
+      if (d.pos.y < d.floor + 0.08) {
+        d.pos.y = d.floor + 0.08;
         d.vel.y = Math.abs(d.vel.y) * 0.3;
         d.vel.x *= 0.6;
         d.vel.z *= 0.6;
         d.spin.multiplyScalar(0.6);
       }
-      d.mesh.rotation.x += d.spin.x * dt;
-      d.mesh.rotation.y += d.spin.y * dt;
-      d.mesh.rotation.z += d.spin.z * dt;
-      if (d.life < 1) {
-        const s = Math.max(0.01, d.life);
-        d.mesh.scale.set(d.sx * s, d.sy * s, d.sz * s);
-      }
-      if (d.life <= 0) {
-        this.scene.remove(d.mesh);
-        this.debris.splice(i, 1);
-      }
+      d.rot.x += d.spin.x * dt;
+      d.rot.y += d.spin.y * dt;
+      d.rot.z += d.spin.z * dt;
+      const s = d.life < 1 ? Math.max(0.01, d.life) : 1;
+      this.debrisDummy.position.copy(d.pos);
+      this.debrisDummy.rotation.copy(d.rot);
+      this.debrisDummy.scale.set(d.sx * s, d.sy * s, d.sz * s);
+      this.debrisDummy.updateMatrix();
+      this.debrisMesh.setMatrixAt(i, this.debrisDummy.matrix);
+      this.debrisMesh.setColorAt(i, this.debrisColor.setHex(d.color));
+    }
+    this.debrisMesh.count = this.debris.length;
+    if (this.debris.length > 0) {
+      this.debrisMesh.instanceMatrix.needsUpdate = true;
+      if (this.debrisMesh.instanceColor) this.debrisMesh.instanceColor.needsUpdate = true;
     }
     this.ragdolls.update(dt);
   }
@@ -2525,12 +2862,11 @@ function isTerrainEdge(map: GameMap, b: MapBox): boolean {
  * grit texture: ochre tailings on the flats, dark wet silt down low, bare rock
  * grey on the steep bits, a paler dust on the crests.
  */
-function terrainMesh(t: Terrain): THREE.Mesh {
+function terrainMesh(t: Terrain, clustered?: ClusteredLightManager): THREE.Mesh {
   const SK = 12; // skirt cells each side
   const nx = t.nx + SK * 2;
   const nz = t.nz + SK * 2;
   const pos = new Float32Array(nx * nz * 3);
-  const col = new Float32Array(nx * nz * 3);
   const uv = new Float32Array(nx * nz * 2);
   const x1 = t.x0 + (t.nx - 1) * t.cell;
   const z1 = t.z0 + (t.nz - 1) * t.cell;
@@ -2564,32 +2900,9 @@ function terrainMesh(t: Terrain): THREE.Mesh {
     }
   g.setIndex(idx);
   g.computeVertexNormals();
-  const nrm = g.getAttribute('normal') as THREE.BufferAttribute;
-  const tail = new THREE.Color(0x9a8064);
-  const silt = new THREE.Color(0x4a4038);
-  const rock = new THREE.Color(0x6e6862);
-  const dust = new THREE.Color(0xb4a68e);
-  const c = new THREE.Color();
   const lo = Math.min(...t.h);
   const hi = terrainMax(t);
-  for (let i = 0; i < nx * nz; i++) {
-    const y = pos[i * 3 + 1];
-    const up = nrm.getY(i);
-    const n = hash(pos[i * 3] * 0.21, pos[i * 3 + 2] * 0.17);
-    c.copy(tail);
-    const low = 1 - Math.min(1, Math.max(0, (y - lo) / 3)); // bottom 3 m: wet silt
-    c.lerp(silt, low * 0.85);
-    const crest = Math.min(1, Math.max(0, (y - (lo + hi) * 0.55) / Math.max(1, hi - lo) * 2));
-    c.lerp(dust, crest * 0.6);
-    const steep = Math.min(1, Math.max(0, (0.9 - up) / 0.2)); // ~25°+ goes to rock
-    c.lerp(rock, steep);
-    c.multiplyScalar(0.88 + n * 0.24);
-    col[i * 3] = c.r;
-    col[i * 3 + 1] = c.g;
-    col[i * 3 + 2] = c.b;
-  }
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  const tMat = new THREE.MeshStandardMaterial({ map: ground(), vertexColors: true, roughness: 0.94, metalness: 0.04 });
+  const tMat = createTerrainMaterial(lo, hi, clustered);
   const m = new THREE.Mesh(g, tMat);
   m.receiveShadow = true;
   m.castShadow = true;

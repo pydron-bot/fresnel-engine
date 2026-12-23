@@ -9,11 +9,52 @@ import {
   positionWorld,
   smoothstep,
   texture,
+  uniform,
   uv,
   vec3,
 } from 'three/tsl';
 import { Rng } from '../sim/rng.ts';
 import { gasGiant } from './textures.ts';
+
+export type SceneMood = 'twilight' | 'dust' | 'storm';
+
+const MOOD_PALETTES: Record<SceneMood, {
+  horizonA: number;
+  horizonB: number;
+  upperA: number;
+  upperB: number;
+  glow: number;
+  giantScale: number;
+  starsOpacity: number;
+}> = {
+  twilight: {
+    horizonA: 0x265c80,
+    horizonB: 0xfc6629,
+    upperA: 0x091b37,
+    upperB: 0x02040c,
+    glow: 0x732e14,
+    giantScale: 1.0,
+    starsOpacity: 1.0,
+  },
+  dust: {
+    horizonA: 0x6e432b,
+    horizonB: 0xd97336,
+    upperA: 0x261812,
+    upperB: 0x0e0a09,
+    glow: 0x9e4b1c,
+    giantScale: 0.78,
+    starsOpacity: 0.35,
+  },
+  storm: {
+    horizonA: 0x233344,
+    horizonB: 0x3f586f,
+    upperA: 0x0c1520,
+    upperB: 0x05080d,
+    glow: 0x1b2c3b,
+    giantScale: 0.55,
+    starsOpacity: 0.15,
+  },
+};
 
 const axis = new T.Vector3(0, 0, 1);
 const giant = new T.Vector3(-1, 0.445, -0.79).normalize();
@@ -57,7 +98,9 @@ function ring(detailed: boolean) {
   return mesh;
 }
 
-function giantMaterial() {
+type ColorUniform = ReturnType<typeof uniform<'color'>>;
+
+function giantMaterial(uTint: ColorUniform) {
   const m = new T.MeshBasicNodeMaterial({ fog: false });
   const view = cameraPosition.sub(positionWorld).normalize();
   const edge = dot(normalWorld, view).clamp(0, 1).oneMinus();
@@ -69,19 +112,26 @@ function giantMaterial() {
     .mul(sunset.mul(1.34).add(0.065))
     .add(vec3(0.018, 0.046, 0.102))
     .add(limb.mul(edge.pow(3.9)))
-    .add(vec3(0.11, 0.28, 0.41).mul(edge.pow(1.8)));
+    .add(vec3(0.11, 0.28, 0.41).mul(edge.pow(1.8)))
+    .mul(uTint);
   return m;
 }
 
-function firmament() {
+function firmament(
+  uHorizonA: ColorUniform,
+  uHorizonB: ColorUniform,
+  uUpperA: ColorUniform,
+  uUpperB: ColorUniform,
+  uGlow: ColorUniform,
+) {
   const material = new T.MeshBasicNodeMaterial({ side: T.BackSide, depthWrite: false, fog: false });
   const d = positionLocal.normalize();
   const twilight = smoothstep(-0.5, 0.8, d.x.negate().add(d.z.mul(0.29)));
-  const horizon = mix(vec3(0.15, 0.36, 0.5), vec3(0.99, 0.4, 0.16), twilight);
-  const upper = mix(vec3(0.036, 0.106, 0.215), vec3(0.006, 0.014, 0.047), smoothstep(0.1, 0.88, d.y));
+  const horizon = mix(uHorizonA, uHorizonB, twilight);
+  const upper = mix(uUpperA, uUpperB, smoothstep(0.1, 0.88, d.y));
   const glow = dot(d, vec3(giant.x, giant.y, giant.z)).clamp(0, 1);
   material.colorNode = mix(horizon, upper, smoothstep(-0.1, 0.43, d.y).pow(0.69)).add(
-    vec3(0.45, 0.18, 0.08).mul(glow.pow(13)),
+    uGlow.mul(glow.pow(13)),
   );
   const sky = new T.Mesh(new T.SphereGeometry(790, 32, 20), material);
   sky.renderOrder = -1000;
@@ -127,7 +177,15 @@ function stars(count: number) {
 export class OrbitalBackdrop {
   readonly group = new T.Group();
   private body: T.Mesh;
-  constructor(detailed: boolean) {
+  private starMat: T.MeshBasicMaterial | null = null;
+  private readonly uHorizonA = uniform(new T.Color(MOOD_PALETTES.twilight.horizonA));
+  private readonly uHorizonB = uniform(new T.Color(MOOD_PALETTES.twilight.horizonB));
+  private readonly uUpperA = uniform(new T.Color(MOOD_PALETTES.twilight.upperA));
+  private readonly uUpperB = uniform(new T.Color(MOOD_PALETTES.twilight.upperB));
+  private readonly uGlow = uniform(new T.Color(MOOD_PALETTES.twilight.glow));
+  private readonly uGiantTint = uniform(new T.Color(1, 1, 1));
+
+  constructor(detailed: boolean, mood: SceneMood = 'twilight') {
     this.group.name = 'Cassius orbit';
     const pivot = new T.Group(),
       tilt = new T.Group();
@@ -136,19 +194,33 @@ export class OrbitalBackdrop {
     tilt.rotation.set(0.23, 0, 0.28, 'ZXY');
     const body = (this.body = new T.Mesh(
       new T.SphereGeometry(125, detailed ? 80 : 48, detailed ? 56 : 28),
-      giantMaterial(),
+      giantMaterial(this.uGiantTint),
     ));
     tilt.add(body, ring(detailed));
     pivot.add(tilt);
-    this.group.add(firmament(), pivot);
+    this.group.add(firmament(this.uHorizonA, this.uHorizonB, this.uUpperA, this.uUpperB, this.uGlow), pivot);
     if (detailed) {
-      this.group.add(stars(720));
+      const s = stars(720);
+      this.starMat = s.material as T.MeshBasicMaterial;
+      this.starMat.transparent = true;
+      this.group.add(s);
       const moon = new T.Mesh(new T.SphereGeometry(51, 40, 24), body.material);
       moon.position.set(510, 188, 221);
       moon.quaternion.setFromUnitVectors(axis, moon.position.clone().normalize().negate());
       moon.rotateZ(2.7);
       this.group.add(moon);
     }
+    this.setMood(mood);
+  }
+  setMood(mood: SceneMood): void {
+    const p = MOOD_PALETTES[mood];
+    this.uHorizonA.value.setHex(p.horizonA);
+    this.uHorizonB.value.setHex(p.horizonB);
+    this.uUpperA.value.setHex(p.upperA);
+    this.uUpperB.value.setHex(p.upperB);
+    this.uGlow.value.setHex(p.glow);
+    this.uGiantTint.value.setScalar(p.giantScale);
+    if (this.starMat) this.starMat.opacity = p.starsOpacity;
   }
   update(camera: T.Camera, time: number) {
     this.group.position.copy(camera.position);

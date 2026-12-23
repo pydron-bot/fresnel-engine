@@ -8,6 +8,7 @@ import { W } from '../sim/weapons';
 import * as THREE from 'three/webgpu';
 import { dot, materialEmissive, normalView, positionViewDirection, uniform } from 'three/tsl';
 import { toNodeMaterial } from '../../../../src/webgpu/materials/toNodeMaterial.ts';
+import { createShieldMaterial, type ShieldUniforms } from '../../../../src/vfx/shieldDome.ts';
 import type { PickupKind } from '../sim/map.ts';
 import { art, materialsNamed, type ArtName } from './assets.ts';
 import { newAnim, type AnimState } from './frameanim.ts';
@@ -54,6 +55,7 @@ export interface FrameModel {
   elbowR: THREE.Object3D;
   head: THREE.Object3D;
   shield: THREE.Mesh;
+  shieldU?: ShieldUniforms;
   spineLight: THREE.Mesh;
   /** Arc Blade on the right arm, shown while it's the frame's weapon. */
   blade: THREE.Group;
@@ -126,7 +128,7 @@ function frameFromArt(team: number, rim: boolean): FrameModel | null {
   root.add(model);
   const blade = bladeGroup();
   j.elbowR.add(blade);
-  const shield = shieldBubble();
+  const { mesh: shield, uniforms: shieldU } = shieldBubble();
   root.add(shield);
   const source = [...materialsNamed(model, 'plate'), ...materialsNamed(model, 'trim')];
   const mats:FrameModel['mats'] = [];
@@ -148,28 +150,46 @@ function frameFromArt(team: number, rim: boolean): FrameModel | null {
     const replace=(m:THREE.Material)=>replacements.get(m)??m;
     o.material=Array.isArray(o.material)?o.material.map(replace):replace(o.material);
   });
-  return finishFrame(root, j, { shield, spineLight, blade, muzzle: get('muzzleR'), mats });
+  return finishFrame(root, j, { shield, shieldU, spineLight, blade, muzzle: get('muzzleR'), mats });
 }
 
-/** The Arc Blade along the right forearm (built along -y; the arm swings forward to aim). */
+/** The sculpted Arc Blade along the right forearm (built along -y; the arm swings forward to aim). */
 function bladeGroup(): THREE.Group {
   const blade = new THREE.Group();
-  part(B(0.05, 0.12, 0.08), darkMetal, -0.05, -0.68 + ELBOW, -0.05, blade);
-  part(B(0.025, 0.7, 0.1), std(0x111111, 0.3, 0.2, 0x7fe8ff), -0.05, -1.08 + ELBOW, -0.07, blade);
+  // Emitter hilt & angled knuckle guard.
+  part(B(0.055, 0.14, 0.085), darkMetal, -0.05, -0.66 + ELBOW, -0.05, blade);
+  const guard = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.06, 0.16), midMetal);
+  guard.position.set(-0.05, -0.73 + ELBOW, -0.09);
+  guard.rotation.x = 0.25;
+  blade.add(guard);
+  // Tapered plasma core + glowing outer energy edge.
+  const coreGeo = new THREE.ConeGeometry(0.042, 0.78, 4);
+  coreGeo.scale(0.38, 1, 1.35);
+  coreGeo.rotateX(Math.PI);
+  const core = new THREE.Mesh(coreGeo, new THREE.MeshBasicMaterial({ color: 0xe6fbff }));
+  core.position.set(-0.05, -1.12 + ELBOW, -0.075);
+  blade.add(core);
+  const sheathGeo = new THREE.ConeGeometry(0.072, 0.84, 4);
+  sheathGeo.scale(0.45, 1, 1.45);
+  sheathGeo.rotateX(Math.PI);
+  const sheath = new THREE.Mesh(
+    sheathGeo,
+    new THREE.MeshBasicMaterial({ color: 0x45dcff, transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false }),
+  );
+  sheath.position.set(-0.05, -1.13 + ELBOW, -0.075);
+  blade.add(sheath);
   blade.visible = false;
   return blade;
 }
 
-/** Overshield: an additive bubble round the frame. */
-function shieldBubble(): THREE.Mesh {
-  const shield = new THREE.Mesh(
-    new THREE.SphereGeometry(1.15, 18, 12),
-    new THREE.MeshBasicMaterial({ color: 0xb070ff, transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false }),
-  );
-  shield.position.y = 1.0;
-  shield.scale.set(0.7, 1, 0.7);
-  shield.visible = false;
-  return shield;
+/** Overshield: Fresnel energy-lattice protective dome from Fresnel VFX (`shieldDome.ts`). */
+function shieldBubble(): { mesh: THREE.Mesh; uniforms: ShieldUniforms } {
+  const { material, uniforms } = createShieldMaterial(0x9b68ff);
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(1.12, 24, 16), material);
+  mesh.position.y = 1.0;
+  mesh.scale.set(0.72, 1.02, 0.72);
+  mesh.visible = false;
+  return { mesh, uniforms };
 }
 
 function boxFrame(team: number): FrameModel {
@@ -240,11 +260,11 @@ function boxFrame(team: number): FrameModel {
   const [armR, elbowR] = mkArm(0.48, true);
   const blade = bladeGroup();
   elbowR.add(blade);
-  const shield = shieldBubble();
+  const { mesh: shield, uniforms: shieldU } = shieldBubble();
   root.add(shield);
 
   const j: Joints = { body, hipL, hipR, kneeL, kneeR, chest, armL, armR, elbowL, elbowR, head };
-  return finishFrame(root, j, { shield, spineLight, blade, mats: [plate, trim] });
+  return finishFrame(root, j, { shield, shieldU, spineLight, blade, mats: [plate, trim] });
 }
 
 // --------------------------------------------------------------- viewmodels

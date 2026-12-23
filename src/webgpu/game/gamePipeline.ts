@@ -41,6 +41,7 @@ import { distantShadingUniforms } from '../core/distantShading';
 import { attachShaderBuildMonitor, ShaderWarmupCache } from '../core/shaderCache';
 import type { LateLayer } from '../post/lateLayer';
 import type { CloudSystem } from '../sky/clouds';
+import type { ClusteredLightManager } from '../lighting/clusteredLights';
 import { FrameOverrides } from './frameOverrides';
 import { installStableShaderCode } from '../core/stableShaders';
 
@@ -334,6 +335,7 @@ export class GamePipeline {
   private deps: BatchEPostDeps | null;
   private lateLayer: LateLayer | null = null;
   private sky: PipelineSkySource | null = null;
+  private _clusteredLights: ClusteredLightManager | null = null;
   private readonly volHideExtra: THREE.Object3D[] = [];
   private readonly effects = new PostEffectStack();
   private effectOwned: { dispose(): void }[] = [];
@@ -605,6 +607,7 @@ export class GamePipeline {
     this.governor.setBaseRenderScale(Number(this.settings.renderScale ?? 1));
     this.governor.reset();
     this.shaderCache.setTier(this._tier);
+    this._clusteredLights?.setTier(this._tier);
     this.applyRendererSettings();
     this.resize();
     this.markDirty(`tier:${tier}`);
@@ -630,6 +633,7 @@ export class GamePipeline {
     this.governor.setBaseRenderScale(Number(this.settings.renderScale ?? 1));
     this.governor.reset();
     this.shaderCache.setTier(this._tier);
+    this._clusteredLights?.setTier(this._tier);
     this.applyRendererSettings();
     this.resize();
     this.markDirty('clearOverrides');
@@ -729,6 +733,17 @@ export class GamePipeline {
       if (drop.has(this.volHideExtra[i])) this.volHideExtra.splice(i, 1);
     }
     if (this.volHideExtra.length !== before) this.markDirty('unhideFromPrePass');
+  }
+
+  /** Attach a {@link ClusteredLightManager} updated automatically before each frame and resized on tier changes. */
+  attachClusteredLights(manager: ClusteredLightManager | null): void {
+    this._clusteredLights = manager;
+    manager?.setTier(this._tier);
+  }
+
+  /** Currently attached clustered light manager, if any. */
+  get clusteredLights(): ClusteredLightManager | null {
+    return this._clusteredLights;
   }
 
   /** Attach Render Lab scene systems (GI, extra lights, VSM, fluid …) whose post features you want. */
@@ -1387,6 +1402,7 @@ export class GamePipeline {
       distantShadingUniforms.uDistantShadingBias.value = govOn ? this.governor.budget.distantShadingBias : 0;
       this.instanceCuller.begin(this.camera);
     }
+    this._clusteredLights?.update(this.camera);
     try {
       this.post!.update(f);
       this.post!.render();

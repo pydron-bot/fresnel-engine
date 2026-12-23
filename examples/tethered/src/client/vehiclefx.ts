@@ -13,6 +13,7 @@ import { lerp } from '../sim/math.ts';
 import { tuningOf, VEHICLES, type Vehicle } from '../sim/vehicles.ts';
 import type { World } from '../sim/world.ts';
 import { TEAM_COLORS } from './models.ts';
+import { getArmorPbrMaps } from './materials.ts';
 
 /** How high the bike's hull rides over the ground (visual: the sim body sits on it). */
 export const HOVER = 0.32;
@@ -29,6 +30,9 @@ interface BikeView {
   plate: THREE.MeshStandardMaterial;
   trim: THREE.MeshStandardMaterial;
   thrust: THREE.MeshStandardMaterial;
+  plumeMat: THREE.MeshBasicMaterial;
+  plumes: THREE.Mesh[];
+  brakeMat: THREE.MeshStandardMaterial;
   team: number;
   phase: number;
   /** Bastion: the turret (yaw) and gun (pitch), stabiliser legs, beacon, wheels. */
@@ -224,20 +228,74 @@ export class VehicleFx {
     roughness: 0.28,
   });
   private lamp = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: 0xfff1d0, emissiveIntensity: 3 });
+  private plumeGeo: THREE.ConeGeometry;
+  private brakeGeo = new THREE.BoxGeometry(0.56, 0.08, 0.05);
 
-  constructor(private scene: THREE.Scene) {}
+  constructor(private scene: THREE.Scene) {
+    const maps = getArmorPbrMaps();
+    if (maps) {
+      for (const m of [this.dark, this.hazard]) {
+        m.bumpMap = maps.bumpMap;
+        m.bumpScale = 0.015;
+        m.roughnessMap = maps.roughnessMap;
+      }
+    }
+    this.plumeGeo = new THREE.ConeGeometry(0.14, 1.0, 10, 1, true);
+    this.plumeGeo.rotateX(Math.PI / 2);
+    this.plumeGeo.translate(0, 0, 0.5);
+  }
 
   private disposeView(v: BikeView): void {
     this.scene.remove(v.root);
     v.plate.dispose();
     v.trim.dispose();
     v.thrust.dispose();
+    v.plumeMat.dispose();
+    v.brakeMat.dispose();
     v.beacon?.dispose();
   }
 
   clear(): void {
     for (const v of this.views.values()) this.disposeView(v);
     this.views.clear();
+  }
+
+  /** Dispose shared vehicle geometries and materials. */
+  dispose(): void {
+    this.clear();
+    const sets = [this.bikeGeos, this.hammerGeos].filter((s): s is MergedSet => s !== null);
+    for (const s of sets) {
+      s.dark.dispose();
+      s.plate.dispose();
+      s.trim.dispose();
+      s.seat?.dispose();
+      s.hazard.dispose();
+      s.lamp.dispose();
+      s.thrust.dispose();
+    }
+    if (this.apcGeos) {
+      const h = this.apcGeos.hull;
+      h.dark.dispose();
+      h.plate.dispose();
+      h.trim.dispose();
+      h.hazard.dispose();
+      h.lamp.dispose();
+      h.thrust.dispose();
+      this.apcGeos.beacon.dispose();
+      this.apcGeos.leg.dispose();
+      this.apcGeos.wheelTire.dispose();
+      this.apcGeos.wheelHub.dispose();
+      this.apcGeos.turretDark.dispose();
+      this.apcGeos.turretTrim.dispose();
+      this.apcGeos.barrelDark.dispose();
+    }
+    this.bikeGeos = this.hammerGeos = this.apcGeos = null;
+    this.plumeGeo.dispose();
+    this.brakeGeo.dispose();
+    this.dark.dispose();
+    this.seat.dispose();
+    this.hazard.dispose();
+    this.lamp.dispose();
   }
 
   /** Every bike's scene root (the renderer's motion blur gives them their own motion). */
@@ -288,6 +346,13 @@ export class VehicleFx {
         view.beacon!.emissiveIntensity = v.deployed ? 1.5 + Math.sin(time * 6) * 1.4 : 0.15;
       }
       view.thrust.emissiveIntensity = (v.driver >= 0 ? 1.4 : 0.5) + Math.max(0, v.throttle) * 2.2 + Math.sin(time * 30 + view.phase) * 0.25;
+      const thrustScale = v.driver >= 0 ? 0.35 + Math.max(0, v.throttle) * 1.15 + Math.min(0.6, sp / 25) : 0.08;
+      for (const pl of view.plumes) {
+        pl.visible = thrustScale > 0.12;
+        pl.scale.set(0.85 + Math.sin(time * 42 + view.phase) * 0.12, 0.85 + Math.cos(time * 38) * 0.12, thrustScale);
+      }
+      const braking = v.driver >= 0 && v.throttle < -0.05;
+      view.brakeMat.emissiveIntensity = braking ? 3.2 : v.driver >= 0 ? 0.9 : 0.15;
       // Dust off the ground at speed.
       if (v.onGround && sp > 4 && Math.random() < Math.min(0.9, sp / 25)) {
         dust(p.x + (Math.random() - 0.5) * 0.8, p.y + 0.1, p.z + (Math.random() - 0.5) * 0.8, -v.vel.x * 0.15, -v.vel.z * 0.15);
@@ -311,6 +376,7 @@ export class VehicleFx {
     view.plate.color.setHex(c ? c.plate : 0x8a8a86);
     view.trim.color.setHex(c ? c.trim : 0x4a4a48);
     view.thrust.emissive.setHex(c ? c.light : 0xffb060);
+    view.plumeMat.color.setHex(c ? c.light : 0xffb060);
     view.team = team;
   }
 
@@ -328,9 +394,19 @@ export class VehicleFx {
     const root = new THREE.Group();
     const tilt = new THREE.Group();
     root.add(tilt);
-    const plate = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.45, roughness: 0.45 });
-    const trim = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.5, roughness: 0.5 });
+    const plate = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.48, roughness: 0.42 });
+    const trim = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.52, roughness: 0.48 });
+    const maps = getArmorPbrMaps();
+    if (maps) {
+      for (const m of [plate, trim]) {
+        m.bumpMap = maps.bumpMap;
+        m.bumpScale = 0.016;
+        m.roughnessMap = maps.roughnessMap;
+      }
+    }
     const thrust = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: 0xffffff, emissiveIntensity: 1.5 });
+    const plumeMat = new THREE.MeshBasicMaterial({ color: 0x70d0ff, transparent: true, opacity: 0.58, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const brakeMat = new THREE.MeshStandardMaterial({ color: 0x200808, emissive: 0xff2b2b, emissiveIntensity: 0.9 });
     this.mesh(tilt, geos.dark, this.dark);
     this.mesh(tilt, geos.plate, plate);
     this.mesh(tilt, geos.trim, trim);
@@ -338,7 +414,20 @@ export class VehicleFx {
     this.mesh(tilt, geos.hazard, this.hazard, false);
     this.mesh(tilt, geos.lamp, this.lamp, false);
     this.mesh(tilt, geos.thrust, thrust, false);
-    const view: BikeView = { root, tilt, plate, trim, thrust, team: -2, phase: Math.random() * 10 };
+    const plumes: THREE.Mesh[] = [];
+    const rearZ = v.kind === 'hammer' ? 1.7 : VEHICLES.bike.length * 0.46;
+    const spreadX = v.kind === 'hammer' ? 0.74 : 0.48;
+    const pY = v.kind === 'hammer' ? 0.23 : 0.12;
+    for (const s of [-1, 1]) {
+      const pl = new THREE.Mesh(this.plumeGeo, plumeMat);
+      pl.position.set(s * spreadX, pY, rearZ);
+      tilt.add(pl);
+      plumes.push(pl);
+    }
+    const brake = new THREE.Mesh(this.brakeGeo, brakeMat);
+    brake.position.set(0, v.kind === 'hammer' ? 0.5 : 0.36, rearZ - 0.1);
+    tilt.add(brake);
+    const view: BikeView = { root, tilt, plate, trim, thrust, plumeMat, plumes, brakeMat, team: -2, phase: Math.random() * 10 };
     this.paint(view, v.team);
     return view;
   }
@@ -353,9 +442,19 @@ export class VehicleFx {
     const root = new THREE.Group();
     const tilt = new THREE.Group();
     root.add(tilt);
-    const plate = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.45, roughness: 0.5 });
-    const trim = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.5, roughness: 0.55 });
+    const plate = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.48, roughness: 0.46 });
+    const trim = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.52, roughness: 0.5 });
+    const maps = getArmorPbrMaps();
+    if (maps) {
+      for (const m of [plate, trim]) {
+        m.bumpMap = maps.bumpMap;
+        m.bumpScale = 0.018;
+        m.roughnessMap = maps.roughnessMap;
+      }
+    }
     const thrust = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: 0xffffff, emissiveIntensity: 1.2 });
+    const plumeMat = new THREE.MeshBasicMaterial({ color: 0x70d0ff, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const brakeMat = new THREE.MeshStandardMaterial({ color: 0x200808, emissive: 0xff2b2b, emissiveIntensity: 0.9 });
     const beacon = new THREE.MeshStandardMaterial({ color: 0x222222, emissive: 0xffffff, emissiveIntensity: 0.2 });
 
     // Six wheels, three a side (shared geometries).
@@ -397,7 +496,19 @@ export class VehicleFx {
     barrel.position.set(0, g.muzzleUp - 1.8, -0.4);
     turret.add(barrel);
     this.mesh(barrel, geos.barrelDark, this.dark);
-    const view: BikeView = { root, tilt, plate, trim, thrust, team: -2, phase: Math.random() * 10, turret, barrel, legs, beacon, wheels, legT: v.deployed ? 1 : 0, recoil: 0 };
+    const plumes: THREE.Mesh[] = [];
+    for (const s of [-1, 1]) {
+      const pl = new THREE.Mesh(this.plumeGeo, plumeMat);
+      pl.position.set(s * 0.95, 1.55, L * 0.49);
+      pl.scale.set(0.7, 0.7, 0.35);
+      tilt.add(pl);
+      plumes.push(pl);
+    }
+    const brake = new THREE.Mesh(this.brakeGeo, brakeMat);
+    brake.position.set(0, 1.15, L * 0.46);
+    brake.scale.set(1.8, 1.4, 1);
+    tilt.add(brake);
+    const view: BikeView = { root, tilt, plate, trim, thrust, plumeMat, plumes, brakeMat, team: -2, phase: Math.random() * 10, turret, barrel, legs, beacon, wheels, legT: v.deployed ? 1 : 0, recoil: 0 };
     this.paint(view, v.team);
     return view;
   }
