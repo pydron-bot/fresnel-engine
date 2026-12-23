@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#0b1a26" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="description" content="Take the lifeboat out into a rising storm and bring everyone home." />
+    <title>Storm Rescue</title>
+    <link rel="icon" href="./icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body data-panel="loading" data-device="keyboard">
+    <div id="game"></div>
+    <div id="fade" class="on"></div>
+
+    <main id="hud" aria-label="Instruments">
+      <div id="compass" aria-hidden="true"><div id="strip"></div><u></u></div>
+      <div id="objective"><span id="objective-text" role="status"></span></div>
+      <div id="notice" role="status"></div>
+      <button id="pause-open" class="round" aria-label="Pause">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" stroke="currentColor" stroke-width="3" stroke-linecap="round" /></svg>
+      </button>
+      <canvas id="chart" aria-hidden="true"></canvas>
+      <div id="cold" hidden></div>
+      <div id="instruments">
+        <div id="aboard" hidden aria-label="Aboard"></div>
+        <div id="speed"><b id="knots">0</b><span>knots<i id="astern" hidden> astern</i></span></div>
+        <div class="gauge" id="hull-row"><span>Hull</span><em><i id="hull"></i></em></div>
+        <div class="gauge" id="sprint-row"><span>Power</span><em><i id="sprint"></i></em></div>
+      </div>
+      <div id="warn" role="alert"></div>
+      <div id="hold" aria-live="polite">
+        <svg viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="34" /><circle id="hold-arc" cx="40" cy="40" r="34" pathLength="1" /></svg>
+        <span id="hold-text"></span>
+      </div>
+      <div id="marker" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 21L4 9l8-6 8 6z" /></svg><b id="marker-name"></b><span id="marker-far"></span></div>
+      <div id="radio">
+        <div id="radio-face"></div>
+        <div><header><b id="radio-name"></b><span id="radio-role"></span></header><p id="radio-text"></p></div>
+      </div>
+    </main>
+
+    <section class="panel open" data-panel="loading" aria-label="Loading">
+      <div class="brand"><h1>Storm Rescue</h1></div>
+      <div class="load"><i id="load-bar"></i></div>
+      <p id="load-text">Loading</p>
+    </section>
+
+    <section class="panel" data-panel="title" aria-label="Storm Rescue">
+      <div class="brand">
+        <h1>Storm Rescue</h1>
+        <p>Rescue Seven, out of Skarv. One boat, one night, and weather coming in early.</p>
+      </div>
+      <nav>
+        <button id="continue" class="primary" hidden>Continue</button>
+        <button id="start" class="primary" data-first>Cast off</button>
+        <button id="title-settings">Settings</button>
+      </nav>
+      <footer><span id="title-endings"></span><span id="version"></span></footer>
+      <div class="keys">
+        <span><kbd>W</kbd><kbd>S</kbd> ahead and astern</span><span><kbd>A</kbd><kbd>D</kbd> steer</span><span><kbd>Shift</kbd> full power</span><span>Drag to look round</span>
+      </div>
+    </section>
+
+    <section class="panel" data-panel="choice" aria-label="Two calls, one boat">
+      <h2>Two calls, one boat</h2>
+      <div class="cards">
+        <button id="choose-light" data-first>
+          <svg viewBox="0 0 120 84" aria-hidden="true"><path d="M0 70c20-6 34 2 52-2s40-6 68 0v16H0z" fill="#15394a" /><path d="M66 68l3-42h10l3 42z" fill="#eee6d4" /><path d="M67.6 46h12.8l.7 10H66.8z" fill="#d6452b" /><path d="M67 26h14l-2-7H69z" fill="#26323a" /><path d="M70 16L0 2v26z" fill="#ffe08a" opacity=".55" /><circle cx="74" cy="18" r="4" fill="#fff3c4" /></svg>
+          <b>Skarv Light</b>
+          <span>Mend the lamp first, so there is a beam to search by. The Solveig’s crew will have to hold on.</span>
+        </button>
+        <button id="choose-lanterns">
+          <svg viewBox="0 0 120 84" aria-hidden="true"><path d="M20 62l76-14c-2 10-8 18-16 22H34c-7-2-12-5-14-8z" fill="#2c5a4c" /><path d="M42 57l-6-22 18-3 5 22z" fill="#e4e1d6" /><path d="M70 50L60 12" stroke="#c9a24a" stroke-width="3" /><path d="M74 78l14-26 16 8 10 20z" fill="#3b4148" /><path d="M0 72c18-8 30 4 48-1s46-6 72 2v11H0z" fill="#15394a" /><circle cx="38" cy="14" r="4" fill="#ff5a3a" /><path d="M38 18l-4 16" stroke="#ff5a3a" stroke-width="1.6" stroke-dasharray="3 3" /></svg>
+          <b>The Solveig</b>
+          <span>Three people on Hammer Rock, and the sea is breaking her up. You go in the dark.</span>
+        </button>
+      </div>
+    </section>
+
+    <section class="panel" data-panel="pause" aria-label="Paused">
+      <h2>Paused</h2>
+      <nav>
+        <button id="unpause" class="primary" data-first>Back to the boat</button>
+        <button id="retry">Restart from checkpoint</button>
+        <button id="pause-settings">Settings</button>
+        <button id="quit">Back to harbour</button>
+      </nav>
+    </section>
+
+    <section class="panel" data-panel="settings" aria-label="Settings">
+      <h2>Settings</h2>
+      <div class="rows">
+        <label>Music<input id="set-music" data-first type="range" min="0" max="100" step="1" /></label>
+        <label>Sea and voices<input id="set-effects" type="range" min="0" max="100" step="1" /></label>
+        <label>Picture<select id="set-quality"><option value="auto">Automatic</option><option value="phone">Phone</option><option value="medium">Balanced</option><option value="high">High</option></select></label>
+        <label>Camera shake<input id="set-shake" type="checkbox" /></label>
+        <label>Vibration<input id="set-haptics" type="checkbox" /></label>
+        <label>Left-handed touch<input id="set-leftHanded" type="checkbox" /></label>
+      </div>
+      <nav>
+        <button id="apply" hidden>Reload with the new picture</button>
+        <button id="settings-done" class="primary">Done</button>
+      </nav>
+    </section>
+
+    <section class="panel" data-panel="results" aria-label="The morning after">
+      <div class="end">
+        <h2 id="end-title"></h2>
+        <p id="end-text"></p>
+        <dl>
+          <div><dt>Brought in</dt><dd id="end-people"></dd></div>
+          <div><dt>Time at sea</dt><dd id="end-time"></dd></div>
+          <div><dt>Hull</dt><dd id="end-hull"></dd></div>
+        </dl>
+        <p id="end-best"></p>
+        <ul id="end-crew"></ul>
+        <p id="end-other"></p>
+        <nav>
+          <button id="again" class="primary" data-first>Take the other call</button>
+          <button id="home">Back to harbour</button>
+        </nav>
+      </div>
+    </section>
+
+    <section class="panel" data-panel="stopped" aria-label="Stopped">
+      <h2>The picture stopped</h2>
+      <p id="stopped-text"></p>
+      <nav><button id="reload" class="primary" data-first>Reload</button></nav>
+    </section>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

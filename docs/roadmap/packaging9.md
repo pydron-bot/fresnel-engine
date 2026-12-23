@@ -1,6 +1,6 @@
 # 9.0 release candidate · ESM declaration checks
 
-Fresnel ships ECMAScript modules. The root package and seven exported subpaths support TypeScript consumers using `NodeNext` and `Bundler` resolution. The development build uses Three.js r186 and matching `@types/three`. Install Three.js alongside the engine and install its matching declarations as a development dependency in TypeScript projects.
+Fresnel ships ECMAScript modules. The root package and nine exported subpaths support TypeScript consumers using `NodeNext` and `Bundler` resolution. The development build uses Three.js r186 and matching `@types/three`. Install Three.js alongside the engine and install its matching declarations as a development dependency in TypeScript projects.
 
 ## Verify a local package
 
@@ -14,7 +14,7 @@ npm run test:package
 
 The [consumer check](../../scripts/check-package.mjs) packs the completed library and installs the tarball in a fresh temporary directory. Run it after the build finishes so the tarball contains both JavaScript and declarations. It installs the versions of Three.js, its types and TypeScript recorded in the repository lockfile. If the npm cache is warm, set `npm_config_offline=true` to run without registry access. The command skips package lifecycle scripts and removes the temporary project on exit.
 
-The test compiles a strict TypeScript consumer with library checks enabled, once with `module: NodeNext` and once with `module: ESNext` and `moduleResolution: Bundler`. It then executes both outputs under Node. The consumer imports all eight entry points, compares the engine version to the package version, runs a balance recovery trial and advances a crowd simulation. Rendering still requires the browser checks in the [Bay guide](bay.md).
+The test compiles a strict TypeScript consumer with library checks enabled, once with `module: NodeNext` and once with `module: ESNext` and `moduleResolution: Bundler`. It then executes both outputs under Node. The consumer imports all ten entry points, compares the engine version to the package version, runs a balance recovery trial and advances a crowd simulation. Rendering is covered by the [independent game check](external-game.md) and the browser checks in the [Bay guide](bay.md).
 
 ## Use the installed exports
 

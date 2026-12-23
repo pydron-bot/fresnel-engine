@@ -3,7 +3,8 @@
 #     and uploads `dist-demo/` once for downstream jobs and GitHub Pages.
 #  2. `smoke` (4 parallel shards: 2× WebGPU + 2× WebGL 2) and `bench` (3 parallel runs: webgpu:phone,
 #     webgl:phone, webgpu:high) run simultaneously against the built `dist-demo/` under SwiftShader at 640×360.
-#  3. `deploy`: publishes `dist-demo/` to GitHub Pages on pushes to `main` once every check passes.
+#  3. `external-game` installs the packed library outside this repository and plays Storm Rescue built on it.
+#  4. `deploy`: publishes `dist-demo/` to GitHub Pages on pushes to `main` once every check passes.
 name: Build, Test & Deploy to GitHub Pages
 
 on:
@@ -144,9 +145,42 @@ jobs:
       - name: Curbside benchmark (${{ matrix.name }})
         run: node scripts/bench.mjs --page=curbside-city ${{ matrix.args }}
 
+  # The packed library, installed outside this repository, has to make a whole game: play, offline, update, roll back.
+  external-game:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Cache Playwright Chromium
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - name: Install Chromium and check the runner's browser dependencies
+        run: |
+          npx playwright install chromium
+          probe() { node --input-type=module -e "import {chromium} from 'playwright'; await (await chromium.launch()).close()"; }
+          if ! probe; then
+            npx playwright install-deps chromium
+            probe
+          fi
+      - run: npm run test:external -- --out=external-shots
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: external-game-screenshots
+          path: external-shots
+          if-no-files-found: ignore
+
   deploy:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: [build, smoke, bench]
+    needs: [build, smoke, bench, external-game]
     runs-on: ubuntu-latest
     environment:
       name: github-pages

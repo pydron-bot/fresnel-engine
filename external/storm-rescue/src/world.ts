@@ -1,0 +1,392 @@
+/** Skarv: land, woods, village, lighthouse, rocks and buoys, and the sea and sky they stand in. */
+import * as THREE from 'three/webgpu';
+import { uniform } from 'three/tsl';
+import { TerrainSystem } from 'fresnel-engine';
+import {
+  buildBiomeSystem, buildBiomeTextureLibrary, buildWind, FoamField, GameSky, StormSea, type BiomeLayout, type BiomeSystem, type GamePipeline, type SeaLamp,
+} from 'fresnel-engine/webgpu';
+import { assemble, glassMaterial, glowMaterial, instanced, paintMaterial, placeMatrix, uTime, uWet, type Kit, type Skins } from './kit';
+import * as L from './layout';
+import { lightCone } from './lights';
+import type { Tier } from './tiers';
+import { WIND, WIND_ANGLE } from './wind';
+
+const random = (seed: number): (() => number) => {
+  let a = seed;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+};
+const smooth = THREE.MathUtils.smoothstep;
+
+/** One turn of the lighthouse, seconds. */
+export const BEAM_SECONDS = 11;
+
+export interface WorldMood {
+  sea: number;
+  rain: number;
+  hour: number;
+  lightning: number;
+}
+
+export interface Lamp {
+  position: THREE.Vector3;
+  color: THREE.Color;
+  level: () => number;
+}
+
+export class World {
+  readonly sky: GameSky;
+  readonly sea: StormSea;
+  readonly foam: FoamField;
+  readonly terrain: TerrainSystem;
+  readonly skins: Skins;
+  /** Lamp levels: the village's windows, the village's extra lanterns, buoys and harbour lights, the big light. */
+  readonly village = uniform(0);
+  readonly lanternLevel = uniform(0);
+  readonly buoyLevel = uniform(1);
+  readonly lensLevel = uniform(1);
+  /** The lighthouse beam's heading, and whether it burns. */
+  beamYaw = 0;
+  lampOn = true;
+  lightLevel = 1;
+  /** Now, eased toward the story's mood. */
+  readonly now: WorldMood = { sea: 0.16, rain: 0, hour: 17.15, lightning: 0 };
+  readonly wreck = new THREE.Group();
+  /** Where the trawler sits before the sea takes her, and how far gone she is. */
+  wreckGone = 0;
+  private wreckLeaving = false;
+  private readonly wreckHome = new THREE.Vector3();
+  private readonly buoys: { spot: (typeof L.BUOYS)[number]; index: number; meshes: THREE.InstancedMesh[] }[] = [];
+  private readonly moored: { spot: (typeof L.MOORED)[number]; index: number; meshes: THREE.InstancedMesh[] }[] = [];
+  private readonly lens = new THREE.Group();
+  private readonly beam: THREE.Mesh;
+  private readonly uBeam = uniform(0);
+  private readonly trees: BiomeSystem;
+  private readonly wind = buildWind();
+  private readonly lamps: SeaLamp[] = [];
+  private readonly lampOrder: Lamp[] = [];
+  /** Every lamp that shines on the water, for its reflection and its halo. Others may add theirs. */
+  readonly lampSpots: Lamp[] = [];
+  private readonly lightTop: THREE.Vector3;
+  private readonly m = new THREE.Matrix4();
+  private readonly q = new THREE.Quaternion();
+  private readonly q2 = new THREE.Quaternion();
+  private readonly v = new THREE.Vector3();
+  private readonly one = new THREE.Vector3(1, 1, 1);
+  private readonly up = new THREE.Vector3(0, 1, 0);
+  private readonly sample = { height: 0, normal: new THREE.Vector3(), foam: 0 };
+  private treesWait = 0;
+
+  constructor(
+    readonly scene: THREE.Scene,
+    readonly pipeline: GamePipeline,
+    kit: Kit,
+    private readonly tier: Tier,
+  ) {
+    this.sky = new GameSky(scene, pipeline, {
+      hour: this.now.hour, clouds: tier.clouds, cloudCoverage: 0.42, shadowMapSize: tier.shadowMap, shadowHalfSpan: tier.shadowSpan,
+      envSource: 'atmosphere', latitude: 58, date: '2026-10-24', moonScale: 1.6,
+      lightning: { rate: 0, groundAt: (x, z) => Math.max(0, L.heightAt(x, z)), seed: 5 },
+    });
+    this.sky.nightLightFloor = 0.9;
+
+    this.terrain = new TerrainSystem(scene, {
+      size: L.MAP_SIZE, segments: tier.terrainSegments, waterLevel: 0, heightAt: L.heightAt, floor: -5, snowLine: null,
+      palette: { bed: 0x3c4640, shore: 0x6e685c, grass: 0x4c5a33, meadow: 0x6a6a3c, rock: 0x57554f },
+    });
+
+    this.foam = new FoamField({ span: 170, resolution: tier.foam });
+    this.sea = new StormSea({ windAngle: WIND_ANGLE, depthAt: L.depthAt, shelterAt: L.shelterAt, coastSize: L.MAP_SIZE, coastResolution: 280 });
+    scene.add(this.sea.createMesh({ ...tier.sea, foam: this.foam, radius: 1500 }));
+
+    const paint = paintMaterial();
+    const glass = glassMaterial();
+    this.skins = { paint, glass, glow: glowMaterial(this.village) };
+    this.buildVillage(kit, paint, glass);
+    this.lightTop = this.buildLighthouse(kit, paint, glass);
+    this.beam = lightCone(430, 0.7, 11, new THREE.Color(1, 0.9, 0.68), this.uBeam);
+    this.beam.position.copy(this.lightTop);
+    scene.add(this.beam);
+    this.buildSeaMarks(kit, paint, glass);
+    this.buildWreck(kit, paint, glass);
+    this.trees = this.plant();
+    pipeline.hideFromPrePass(this.beam);
+  }
+
+  /** The harbour, the houses and the walls: scenery in three draws, plus the rocks. */
+  private buildVillage(kit: Kit, paint: THREE.Material, glass: THREE.Material): void {
+    const spots: { name: string; matrix: THREE.Matrix4 }[] = [];
+    for (const c of L.COTTAGES) spots.push({ name: c.kind, matrix: placeMatrix(c.x, L.heightAt(c.x, c.z) + 0.1, c.z, c.yaw) });
+    spots.push({ name: 'station', matrix: placeMatrix(L.STATION.x, L.STATION.y ?? 0, L.STATION.z, L.STATION.yaw) });
+    for (let z = L.JETTY.z0 + 3; z < L.JETTY.z1; z += 6) spots.push({ name: 'jetty', matrix: placeMatrix(L.JETTY.x, L.JETTY.deck, z) });
+    for (const [x, z, yaw] of [[31, 194, 0.3], [6, 134, 1.2], [58, 134, 2.7], [-54, 133, 0.4]]) {
+      const y = z > 146 ? L.JETTY.deck + 0.05 : L.heightAt(x, z);
+      spots.push({ name: 'harbour_clutter', matrix: placeMatrix(x, y, z, yaw, x === 31 ? 0.62 : 1) });
+    }
+    this.scene.add(assemble(kit.merge(spots), { paint, glass, glow: this.skins.glow }, 'village'));
+
+    // Street lamps and the harbour lights keep burning when a house goes to bed; the lanterns come out for one night.
+    const lampSpots = L.LAMPS.map((l) => ({ name: 'lamp_post', matrix: placeMatrix(l.x, l.y ?? L.heightAt(l.x, l.z), l.z, l.yaw) }));
+    this.scene.add(assemble(kit.merge(lampSpots), { paint, glass, glow: glowMaterial(this.buoyLevel) }, 'street-lamps'));
+    const warm = new THREE.Color(1, 0.62, 0.28);
+    for (const l of L.LAMPS) {
+      const y = (l.y ?? L.heightAt(l.x, l.z)) + 3.5;
+      this.lampSpots.push({ position: new THREE.Vector3(l.x + Math.sin(l.yaw) * 0.5, y, l.z + Math.cos(l.yaw) * 0.5), color: warm, level: () => 1.1 });
+    }
+    for (const p of L.PIERHEADS) {
+      this.lampSpots.push({ position: new THREE.Vector3(p.x, 6.6, p.z), color: p.red ? new THREE.Color(1, 0.08, 0.04) : new THREE.Color(0.06, 1, 0.25), level: () => (Math.sin(uTime.value * 1.9) > -0.2 ? 2.2 : 0.15) });
+    }
+    const pier: { name: string; matrix: THREE.Matrix4 }[] = [];
+    // The breakwaters' armour stone.
+    const rnd = random(12);
+    for (const arm of L.BREAKWATERS) {
+      for (let i = 0; i < arm.length - 1; i++) {
+        const a = arm[i], b = arm[i + 1];
+        const len = Math.hypot(b.x - a.x, b.z - a.z);
+        const nx = (b.z - a.z) / len, nz = -(b.x - a.x) / len;
+        const step = this.tier.name === 'phone' ? 3.4 : 2.1;
+        for (let d = 0; d < len; d += step) {
+          for (const side of [-1, 1]) {
+            const o = side * (3.4 + rnd() * 5.2);
+            const x = a.x + ((b.x - a.x) * d) / len + nx * o + (rnd() - 0.5) * 2;
+            const z = a.z + ((b.z - a.z) * d) / len + nz * o + (rnd() - 0.5) * 2;
+            pier.push({ name: `rock_${'abc'[Math.floor(rnd() * 3)]}`, matrix: placeMatrix(x, Math.max(-0.5, L.heightAt(x, z) * 0.75) + rnd() * 0.5, z, rnd() * 6.3, 0.95 + rnd() * 1.0) });
+          }
+        }
+      }
+    }
+    // Loose rock along every shore, thickest where it is steep.
+    let placed = 0;
+    for (let tries = 0; tries < 9000 && placed < (this.tier.name === 'phone' ? 90 : 210); tries++) {
+      const x = (rnd() - 0.5) * 1120, z = (rnd() - 0.5) * 1080;
+      const h = L.heightAt(x, z);
+      if (h < -1.2 || h > 2.4 || (Math.abs(x) < 104 && z > 128 && z < 275)) continue;
+      pier.push({ name: `rock_${'abc'[Math.floor(rnd() * 3)]}`, matrix: placeMatrix(x, h - 0.2, z, rnd() * 6.3, 1.2 + rnd() * 2.4) });
+      placed++;
+    }
+    this.scene.add(assemble(kit.merge(pier), this.skins, 'shore-rock'));
+    this.scene.add(assemble(kit.merge(L.STACKS.map((s) => ({ name: s.kind, matrix: placeMatrix(s.x, 0, s.z, s.yaw, s.scale) }))), this.skins, 'stacks'));
+  }
+
+  private buildLighthouse(kit: Kit, paint: THREE.Material, glass: THREE.Material): THREE.Vector3 {
+    const { x, z, yaw } = L.LIGHTHOUSE;
+    const y = L.heightAt(x, z) + 0.4;
+    const tower = assemble(kit.merge([
+      { name: 'lighthouse', matrix: placeMatrix(x, y, z, yaw) },
+      { name: 'jetty', matrix: placeMatrix(L.LIGHT_LANDING.x + 2, 1.5, L.LIGHT_LANDING.z + 11) },
+      { name: 'jetty', matrix: placeMatrix(L.LIGHT_LANDING.x + 2, 1.5, L.LIGHT_LANDING.z + 17) },
+    ]), { paint, glass, glow: this.skins.glow }, 'lighthouse');
+    this.scene.add(tower);
+    const lens = assemble(kit.get('lighthouse_lens'), { paint, glass, glow: glowMaterial(this.lensLevel) }, 'lens', false);
+    this.lens.add(lens);
+    this.lens.position.set(x, y + L.LENS_Y, z);
+    this.scene.add(this.lens);
+    return this.lens.position;
+  }
+
+  private buildSeaMarks(kit: Kit, paint: THREE.Material, glass: THREE.Material): void {
+    const add = <T extends { kind: string }>(spots: readonly T[], skins: Skins, out: { spot: T; index: number; meshes: THREE.InstancedMesh[] }[], prefix: string): void => {
+      for (const kind of new Set(spots.map((s) => s.kind))) {
+        const mine = spots.filter((s) => s.kind === kind);
+        const meshes = instanced(kit.get(kind), skins, mine.length, `${prefix}-${kind}`);
+        for (const mesh of meshes) this.scene.add(mesh);
+        mine.forEach((spot, index) => out.push({ spot, index, meshes }));
+      }
+    };
+    add(L.BUOYS, { paint, glass, glow: glowMaterial(this.buoyLevel, 3.1) }, this.buoys, 'buoy');
+    add(L.MOORED, { paint, glass, glow: this.skins.glow }, this.moored, 'moored');
+  }
+
+  private buildWreck(kit: Kit, paint: THREE.Material, glass: THREE.Material): void {
+    const hull = assemble(kit.get('trawler'), { paint, glass, glow: this.skins.glow }, 'trawler');
+    this.wreck.add(hull);
+    this.wreckHome.set(L.TRAWLER.x, 0.9, L.TRAWLER.z);
+    this.wreck.rotation.order = 'YXZ';
+    this.scene.add(this.wreck);
+  }
+
+  private plant(): BiomeSystem {
+    const rnd = random(77);
+    const layout: BiomeLayout = { trees: [], sagebrush: [], tropical: [], agave: [], boulders: [] };
+    const clear = (x: number, z: number): boolean => L.COTTAGES.every((c) => Math.hypot(c.x - x, c.z - z) > 11) && Math.hypot(L.STATION.x - x, L.STATION.z - z) > 24 && Math.hypot(L.LIGHTHOUSE.x - x, L.LIGHTHOUSE.z - z) > 42;
+    for (let tries = 0; tries < 60000 && layout.trees.length < this.tier.trees; tries++) {
+      // Most of the wood on the island, a few on the bigger islets.
+      const isle = rnd() < 0.13 ? L.ISLES[rnd() < 0.5 ? 3 : 4] : null;
+      const x = isle ? isle.x + (rnd() - 0.5) * isle.rx * 1.5 : (rnd() - 0.5) * 500;
+      const z = isle ? isle.z + (rnd() - 0.5) * isle.rz * 1.5 : -150 + rnd() * 270;
+      const h = L.heightAt(x, z);
+      if (h < (isle ? 5 : 8.5) || h > 50 || !clear(x, z)) continue;
+      const slope = Math.hypot(L.heightAt(x + 2, z) - L.heightAt(x - 2, z), L.heightAt(x, z + 2) - L.heightAt(x, z - 2)) / 4;
+      if (slope > 0.75) continue;
+      // Woods in patches, thinning toward the bare top.
+      const patch = Math.sin(x * 0.027 + 1.2) * Math.cos(z * 0.034) + Math.sin((x + z) * 0.013);
+      if (patch < -0.1 + rnd() * 0.5 - (isle ? 0.8 : 0)) continue;
+      const scale = 0.55 + rnd() * 0.42;
+      layout.trees.push({
+        x, y: h - 0.2, z, rotY: rnd() * 6.3, scaleXZ: scale, scaleY: scale * (0.82 + rnd() * 0.3), species: rnd() < 0.05 ? 'snag' : 'pine', leanX: WIND.x * 0.05, leanZ: WIND.z * 0.05, seed: rnd(),
+      });
+    }
+    for (let tries = 0; tries < 8000 && layout.boulders.length < this.tier.boulders; tries++) {
+      const x = (rnd() - 0.5) * 480, z = -160 + rnd() * 280;
+      const h = L.heightAt(x, z);
+      if (h < 7 || !clear(x, z)) continue;
+      layout.boulders.push({ x, y: h - 0.4, z, scale: 0.9 + rnd() * 2.4, scaleY: 0.6 + rnd() * 0.5, rotY: rnd() * 6.3 });
+    }
+    const system = buildBiomeSystem(layout, this.wind, buildBiomeTextureLibrary(this.tier.bark, this.tier.leaf), this.pipeline.renderer);
+    system.group.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh && this.tier.name === 'phone') o.castShadow = false;
+    });
+    this.scene.add(system.group);
+    return system;
+  }
+
+  sinkWreck(): void {
+    this.wreckLeaving = true;
+  }
+  /** Put the trawler back on the rock (or take her away). */
+  setWreck(gone: boolean): void {
+    this.wreckLeaving = gone;
+    this.wreckGone = gone ? 1 : 0;
+  }
+
+  /** True when the beam points at (x, z) to within a few degrees. */
+  beamOn(x: number, z: number): boolean {
+    if (this.lightLevel < 0.5) return false;
+    const bearing = Math.atan2(x - this.lightTop.x, z - this.lightTop.z);
+    const off = Math.atan2(Math.sin(bearing - this.beamYaw), Math.cos(bearing - this.beamYaw));
+    return Math.abs(off) < 0.055;
+  }
+
+  get wetness(): number {
+    return uWet.value;
+  }
+
+  /** One fixed step: the weather eases toward `mood`, the lamp turns, the wreck settles. */
+  simulate(dt: number, mood: WorldMood): void {
+    this.ease(mood, 1 - Math.exp(-dt * 0.055));
+    // The lamp takes a second or two to strike, and dies at once.
+    this.lightLevel += ((this.lampOn ? 1 : 0) - this.lightLevel) * (1 - Math.exp(-dt * (this.lampOn ? 0.9 : 9)));
+    this.beamYaw = (this.beamYaw + (dt * Math.PI * 2) / BEAM_SECONDS) % (Math.PI * 2);
+    if (this.wreckLeaving && this.wreckGone < 1) this.wreckGone = Math.min(1, this.wreckGone + dt / 26);
+  }
+
+  /** Go straight to a mood: a cut, not a change of weather. */
+  jump(mood: WorldMood): void {
+    this.ease(mood, 1);
+  }
+
+  private ease(mood: WorldMood, k: number): void {
+    const n = this.now;
+    n.sea += (mood.sea - n.sea) * k;
+    n.rain += (mood.rain - n.rain) * k;
+    n.hour += (mood.hour - n.hour) * k;
+    n.lightning = mood.lightning;
+    uWet.value += (Math.min(1, n.rain * 1.6) - uWet.value) * Math.min(1, k * 2);
+    this.sea.state = n.sea;
+  }
+
+  /** 0 by day … 1 when the lamps are lit. */
+  get dusk(): number {
+    const h = this.now.hour;
+    return h < 12 ? smooth(6.5 - h, 0, 0.6) : smooth(h, 17.1, 18.1);
+  }
+
+  /** Draw this moment: everything that floats, the sky's light on the sea, the trees near enough to matter. */
+  present(dt: number, camera: THREE.PerspectiveCamera): void {
+    const n = this.now, s = this.sky, dusk = this.dusk;
+    uTime.value += dt;
+    this.terrain.setWetness(uWet.value);
+    s.hour = n.hour;
+    s.rain = n.rain;
+    s.wind = 0.35 + n.sea * 1.35;
+    s.cloudCoverage = 0.38 + Math.min(0.5, n.sea * 0.62);
+    s.lightning.auto = false;
+    s.lightning.rate = n.lightning;
+    s.update(camera.position, dt);
+    this.village.value = dusk;
+    this.buoyLevel.value = 0.25 + 0.75 * dusk;
+
+    this.sea.setLighting({ sunDir: s.lightDir, sunColor: this.keyLight(), horizon: s.skyHorizon, zenith: s.skyZenith });
+    this.sea.setRain(n.rain);
+    this.sea.update(0, camera.position);
+    this.foam.update(dt, camera.position.x, camera.position.z);
+
+    this.lens.rotation.y = this.beamYaw;
+    this.lensLevel.value = this.lightLevel;
+    this.beam.rotation.y = this.beamYaw;
+    this.beam.visible = this.lightLevel > 0.02 && dusk > 0.02;
+    this.uBeam.value = this.lightLevel * dusk * (0.14 + n.rain * 0.12);
+    this.v.set(Math.sin(this.beamYaw), -0.075, Math.cos(this.beamYaw));
+    this.sea.setSpot(1, this.lightLevel > 0.02 ? { position: this.lightTop, direction: this.v, color: BEAM_COLOR, intensity: this.lightLevel * dusk * 3.4, angle: 7, range: 300 } : null);
+
+    this.floatThings();
+    this.poseWreck();
+    this.lightWater(camera.position, dusk);
+
+    this.treesWait -= dt;
+    this.wind.update(dt, uTime.value, 0.7 + n.sea * 1.6, camera, NO_BOAT);
+    if (this.treesWait <= 0) {
+      this.treesWait = 0.12;
+      this.trees.update(camera, { season: 'Autumn', sunDir: s.lightDir, sunColor: s.sunColor, windAnim: true, snow: 0, wetness: uWet.value, sssStrength: 0.7, gameBudget: true, lodBias: this.tier.name === 'phone' ? 0.8 : 1.3 });
+    }
+  }
+
+  private readonly key = new THREE.Color();
+  private keyLight(): THREE.Color {
+    const sun = this.sky.sun;
+    return this.key.copy(sun.color).multiplyScalar(sun.intensity * 0.32);
+  }
+
+  private floatThings(): void {
+    const set = (x: number, z: number, yaw: number, lift: number, follow: number, index: number, meshes: THREE.InstancedMesh[]): void => {
+      const s = this.sea.sample(x, z, this.sample);
+      this.q.setFromAxisAngle(this.up, yaw);
+      this.v.copy(this.up).lerp(s.normal, follow).normalize();
+      this.q2.setFromUnitVectors(this.up, this.v);
+      this.q.premultiply(this.q2);
+      this.m.compose(this.v.set(x, s.height + lift, z), this.q, this.one);
+      for (const mesh of meshes) {
+        mesh.setMatrixAt(index, this.m);
+        mesh.instanceMatrix.needsUpdate = true;
+      }
+    };
+    for (const b of this.buoys) {
+      const sway = Math.sin(uTime.value * 0.7 + b.spot.x);
+      set(b.spot.x + sway * 0.8, b.spot.z + Math.cos(uTime.value * 0.5 + b.spot.z) * 0.8, b.spot.yaw + sway * 0.4, 0.1, 1.6, b.index, b.meshes);
+    }
+    for (const b of this.moored) set(b.spot.x, b.spot.z, b.spot.yaw + Math.sin(uTime.value * 0.4 + b.spot.z) * 0.05, 0, 0.9, b.index, b.meshes);
+  }
+
+  private poseWreck(): void {
+    this.wreck.visible = this.wreckGone < 1;
+    if (!this.wreck.visible) return;
+    const g = this.wreckGone;
+    const surge = this.sea.sample(L.TRAWLER.x, L.TRAWLER.z + 8, this.sample).height;
+    const grind = Math.sin(uTime.value * 0.9) * 0.012;
+    this.wreck.position.set(this.wreckHome.x + g * 9, this.wreckHome.y + surge * 0.16 - g * g * 11, this.wreckHome.z + g * 14);
+    this.wreck.rotation.set(-0.13 + surge * 0.015 - g * 0.55, L.TRAWLER.yaw, 0.3 + surge * 0.03 + grind + g * 0.5);
+  }
+
+  /** The nearest lamps get a reflection; there are only a few to go round. */
+  private lightWater(eye: THREE.Vector3, dusk: number): void {
+    this.lamps.length = 0;
+    if (dusk > 0.02) {
+      this.lampOrder.length = 0;
+      for (const l of this.lampSpots) if (l.level() > 0.02) this.lampOrder.push(l);
+      this.lampOrder.sort((a, b) => a.position.distanceToSquared(eye) - b.position.distanceToSquared(eye));
+      for (const l of this.lampOrder.slice(0, this.tier.sea.lamps)) this.lamps.push({ position: l.position, color: l.color, intensity: l.level() * dusk * 2.4 });
+    }
+    this.sea.setLamps(this.lamps);
+  }
+
+  get lightAt(): THREE.Vector3 {
+    return this.lightTop;
+  }
+}
+
+const NO_BOAT = new THREE.Vector4();
+const BEAM_COLOR = new THREE.Color(1, 0.86, 0.6);
