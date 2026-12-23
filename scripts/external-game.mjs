@@ -185,7 +185,8 @@ async function wholeGame(browser, url, backend, call, ending) {
   const t = Date.now();
   await page.goto(`${url}?tier=phone&backend=${backend}`);
   let s = await ready(page);
-  assert.equal(s.backend, backend, 'the wrong renderer started');
+  const renderer = await page.evaluate(() => window.stormRescue.backend);
+  assert.equal(renderer, { webgl: 'WebGL 2', webgpu: 'WebGPU' }[backend], 'the wrong renderer started');
   say(`${backend}: title screen after ${((Date.now() - t) / 1000).toFixed(0)} s`);
   await picture(page, `${backend}-title`);
 
