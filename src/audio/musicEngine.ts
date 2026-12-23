@@ -16,7 +16,7 @@ import { DRUM_HITS, parseSteps } from './drums';
 import { KICKS, KIT_DRUMS, KIT_RATE, COMP_TONES, renderComp, renderKitDrum, renderPicked, renderStringBass, type CompTone, type KitDrum, type StringBass } from './bandKit';
 import { MUSIC_OVERLAYS, type LeadTone, type MusicBar, type MusicChord, type MusicDef, type MusicDrum, type MusicLayer, type MusicOverlay } from './musicTypes';
 import { holdParamAt } from './lifecycle';
-import { getNoiseBuffer } from './noise';
+import { envelope, getNoiseBuffer } from './noise';
 import { midiHz, noteMidi, parseNotes } from './notes';
 
 let random: () => number = Math.random;
@@ -112,8 +112,8 @@ const KIT: ReadonlySet<string> = new Set(KIT_DRUMS);
 const PICKED: ReadonlySet<string> = new Set(COMP_TONES);
 const STRING_BASS: ReadonlySet<string> = new Set(['finger', 'slap', 'double']);
 const OVERLAY: ReadonlySet<string> = new Set(MUSIC_OVERLAYS);
-const COMP_PEAK = 0.2;
-const KIT_PEAK = 0.62;
+const COMP_PEAK = 0.48;
+const KIT_PEAK = 0.28;
 /** The room a layer's times are compared with: the clocks add up in floating point. */
 const EPS = 1e-4;
 
@@ -269,17 +269,33 @@ function hall(c: BaseAudioContext, secs: number): AudioBuffer {
   return b;
 }
 
+/**
+ * Filters and oscillators whose sweeps and vibratos move once a block (under 3 ms) and not once a sample: nobody hears
+ * the difference, and it is most of what a held voice costs.
+ */
+function slowFilter(c: BaseAudioContext): BiquadFilterNode {
+  const f = c.createBiquadFilter();
+  for (const p of [f.frequency, f.Q, f.gain, f.detune]) if (p) p.automationRate = 'k-rate';
+  return f;
+}
+function slowOscillator(c: BaseAudioContext): OscillatorNode {
+  const o = c.createOscillator();
+  o.frequency.automationRate = 'k-rate';
+  if (o.detune) o.detune.automationRate = 'k-rate';
+  return o;
+}
+
 type Shape = readonly [type: OscillatorType, octaves: number, cents: number, level: number];
 /** Synth basses: their oscillators, and a filter that opens to `open` Hz and falls to `shut` over `fall`. */
 const LINE_TONES: Record<'synth' | 'sub' | 'reese' | 'acid' | 'square' | 'fm', {
   shapes: readonly Shape[]; gain: number; hold: number; q: number; open: number; shut: number; fall: number; fm?: readonly [ratio: number, index: number];
 }> = {
   synth: { shapes: [['sawtooth', 1, 0, 0.6], ['square', 1, 7, 0.3]], gain: 1, hold: 0.7, q: 3, open: 1500, shut: 260, fall: 0.07 },
-  sub: { shapes: [['sine', 1, 0, 1], ['triangle', 2, 0, 0.12]], gain: 1.5, hold: 0.85, q: 0.5, open: 900, shut: 420, fall: 0.1 },
-  reese: { shapes: [['sawtooth', 1, -16, 0.4], ['sawtooth', 1, 15, 0.4], ['sine', 1, 0, 0.7]], gain: 1, hold: 0.95, q: 2.2, open: 420, shut: 520, fall: 0.3 },
+  sub: { shapes: [['sine', 1, 0, 1], ['triangle', 2, 0, 0.36]], gain: 0.75, hold: 0.85, q: 0.5, open: 900, shut: 420, fall: 0.1 },
+  reese: { shapes: [['sawtooth', 1, -16, 0.4], ['sawtooth', 1, 15, 0.4], ['sine', 1, 0, 0.5]], gain: 0.8, hold: 0.95, q: 2.2, open: 420, shut: 520, fall: 0.3 },
   acid: { shapes: [['sawtooth', 1, 0, 0.75]], gain: 0.9, hold: 0.6, q: 13, open: 2300, shut: 240, fall: 0.055 },
   square: { shapes: [['square', 1, 0, 0.5], ['triangle', 1, 0, 0.5]], gain: 0.85, hold: 0.8, q: 0.6, open: 4200, shut: 2600, fall: 0.2 },
-  fm: { shapes: [['sine', 1, 0, 0.95]], gain: 1.15, hold: 0.62, q: 0.6, open: 4200, shut: 1500, fall: 0.12, fm: [1, 2.6] },
+  fm: { shapes: [['sine', 1, 0, 0.95]], gain: 0.75, hold: 0.62, q: 0.6, open: 4200, shut: 1500, fall: 0.12, fm: [1, 2.6] },
 };
 
 interface ReedSpec {
@@ -406,7 +422,7 @@ export class ProceduralMusicEngine {
     const prev = random;
     if (this.rngs) random = this.rngs.setup;
 
-    const out = (this.out = c.createGain());
+    const out = (this.out = envelope(c));
     this.fadeIn = fadeIn;
     out.gain.setValueAtTime(0, c.currentTime);
     out.connect(dest);
@@ -414,10 +430,10 @@ export class ProceduralMusicEngine {
     const lvl = (this.lvl = c.createGain());
     this.shaper = c.createWaveShaper();
     this.shaper.oversample = '2x';
-    this.wearLo = c.createBiquadFilter();
+    this.wearLo = slowFilter(c);
     this.wearLo.type = 'highpass';
     this.wearLo.frequency.value = 20;
-    this.wearHi = c.createBiquadFilter();
+    this.wearHi = slowFilter(c);
     this.wearHi.type = 'lowpass';
     this.wearHi.frequency.value = 20000;
     this.wearHi.Q.value = 0.9;
@@ -425,7 +441,7 @@ export class ProceduralMusicEngine {
 
     this.pump = c.createGain();
     this.pump.connect(lvl);
-    const verb = (this.verb = c.createBiquadFilter());
+    const verb = (this.verb = slowFilter(c));
     verb.type = 'highpass';
     verb.frequency.value = 220;
     verb.Q.value = 0.7;
@@ -443,7 +459,8 @@ export class ProceduralMusicEngine {
     this.pads.connect(padDry).connect(this.pump);
     padDry.connect(verb);
     if (opts.lite) {
-      padDry.gain.value = 1.4;
+      // As loud as with the chorus the lighter version leaves out.
+      padDry.gain.value = 1.2;
     } else this.chorus(verb);
     this.nodes.push(padDry);
 
@@ -460,7 +477,7 @@ export class ProceduralMusicEngine {
     const fb = c.createGain();
     this.feedback = fb;
     fb.gain.value = clamp(fin(mood().feedback, 0.42), 0, 0.85);
-    const tone = c.createBiquadFilter();
+    const tone = slowFilter(c);
     tone.type = 'lowpass';
     tone.frequency.value = 2200;
     const merge = c.createChannelMerger(2);
@@ -545,7 +562,7 @@ export class ProceduralMusicEngine {
     const cL = c.createDelay(0.1), cR = c.createDelay(0.1);
     cL.delayTime.value = 0.018;
     cR.delayTime.value = 0.024;
-    const cLfoL = c.createOscillator(), cLfoR = c.createOscillator();
+    const cLfoL = slowOscillator(c), cLfoR = slowOscillator(c);
     cLfoL.frequency.value = 0.17;
     cLfoR.frequency.value = 0.23;
     const cDepthL = c.createGain(), cDepthR = c.createGain();
@@ -895,7 +912,7 @@ export class ProceduralMusicEngine {
     const src = c.createBufferSource();
     src.buffer = b;
     if (rate !== 1) src.playbackRate.value = rate;
-    const g = c.createGain();
+    const g = envelope(c);
     g.gain.setValueAtTime(peak, t);
     const whole = b.duration / rate;
     if (len < whole) g.gain.setTargetAtTime(0, t + len, release / 3);
@@ -934,7 +951,7 @@ export class ProceduralMusicEngine {
     const i = Math.round((t - q.t) / dur);
     const at = t + this.swung(i, dur, m);
     if (plan.beat && this.on('drums', t)) this.strikeAll(plan.beat, plan.from + i, at, fin(m.drums, 1), 'drums', m);
-    if (plan.drive && this.on('drive', t)) this.strikeAll(plan.drive, plan.from + i, at, fin(m.overlays!.driveLevel, 0.8), 'drive', m);
+    if (plan.drive && this.on('drive', t)) this.strikeAll(plan.drive, plan.from + i, at, 0.6 * fin(m.overlays!.driveLevel, 0.8), 'drive', m);
     const note = plan.line[i];
     if (note && this.on('bassline', t)) this.lineNote(note.midi, at, note.steps * dur, m);
     const chop = plan.comp[i];
@@ -994,18 +1011,18 @@ export class ProceduralMusicEngine {
     const out = this.into('bassline');
     if (STRING_BASS.has(tone)) {
       this.room(t, t + len, 1, true);
-      return this.hit(this.bassSample(tone as StringBass, midi), out, t, peak * 2.4, len * 0.96, 1, 0.07);
+      return this.hit(this.bassSample(tone as StringBass, midi), out, t, peak * (tone === 'double' ? 0.5 : 0.85), len * 0.96, 1, 0.07);
     }
     if (tone === 'strings') return this.bowed(f, t, len, peak, 0, out, 0.02, 0, 0.8);
     const spec = LINE_TONES[tone as keyof typeof LINE_TONES] ?? LINE_TONES.synth;
     this.room(t, t + len, spec.shapes.length + (spec.fm ? 1 : 0), true);
     const end = t + Math.max(0.05, len * 0.94);
-    const g = c.createGain();
+    const g = envelope(c);
     g.gain.setValueAtTime(0.0001, t);
     g.gain.linearRampToValueAtTime(peak * spec.gain, t + 0.005);
     g.gain.setTargetAtTime(peak * spec.gain * spec.hold, t + 0.02, 0.16);
     g.gain.setTargetAtTime(0.0001, end, 0.018);
-    const lp = c.createBiquadFilter();
+    const lp = slowFilter(c);
     lp.type = 'lowpass';
     lp.Q.value = spec.q;
     const bright = fin(m.arpBright, 1);
@@ -1014,7 +1031,7 @@ export class ProceduralMusicEngine {
     lp.connect(g).connect(out);
     const os: OscillatorNode[] = [], extra: AudioNode[] = [lp, g];
     for (const [type, mul, cents, lv] of spec.shapes) {
-      const o = c.createOscillator(), og = c.createGain();
+      const o = spec.fm ? c.createOscillator() : slowOscillator(c), og = c.createGain();
       o.type = type;
       o.frequency.value = f * mul;
       o.detune.value = cents;
@@ -1024,7 +1041,7 @@ export class ProceduralMusicEngine {
       extra.push(og);
     }
     if (spec.fm) {
-      const o = c.createOscillator(), og = c.createGain();
+      const o = slowOscillator(c), og = envelope(c);
       o.frequency.value = f * spec.fm[0];
       og.gain.setValueAtTime(f * spec.fm[1], t);
       og.gain.setTargetAtTime(f * spec.fm[1] * 0.18, t, 0.09);
@@ -1230,15 +1247,17 @@ export class ProceduralMusicEngine {
     const c = this.c, tone = m.padTone ?? 'warm', lite = this.opts.lite;
     this.room(t, end + release * 0.6, lite ? 2 : 4, true);
     const choir = tone === 'choir-ah' || tone === 'choir-oo';
-    const peak = PAD_PEAK * m.pad * (choir ? CHOIR_GAIN : tone === 'strings' ? 1.5 : 1);
+    const all = PAD_TONES[tone] ?? PAD_TONES.warm, shapes = lite ? all.slice(0, 2) : all;
+    const power = (list: typeof all): number => list.reduce((n, [, , lv]) => n + lv * lv, 0);
+    const peak = PAD_PEAK * m.pad * (choir ? CHOIR_GAIN : tone === 'strings' ? 1.5 : 1) * Math.sqrt(power(all) / power(shapes));
     const relAt = Math.max(t + swell, end);
-    const g = c.createGain();
+    const g = envelope(c);
     g.gain.setValueAtTime(0, t);
     g.gain.linearRampToValueAtTime(peak, t + swell);
     g.gain.setValueAtTime(peak, relAt);
     g.gain.setTargetAtTime(0, relAt, Math.max(0.05, release / 3));
     const stopAt = relAt + Math.max(0.3, release * 2) + 0.1;
-    const lp = c.createBiquadFilter();
+    const lp = slowFilter(c);
     lp.type = 'lowpass';
     lp.Q.value = 0.6;
     const cut = Math.min(choir ? 2600 : tone === 'organ' ? 9000 : 6000, (380 + f * 0.9) * Math.max(0.1, fin(m.brightness, 1)) * (choir ? 2.2 : tone === 'organ' ? 2.5 : tone === 'brass' ? 1.8 : 1));
@@ -1248,7 +1267,7 @@ export class ProceduralMusicEngine {
       lp.frequency.setValueAtTime(Math.max(60, f * 0.8), t);
       lp.frequency.exponentialRampToValueAtTime(cut, t + Math.max(0.08, swell * 0.8));
     }
-    const lfo = c.createOscillator(), depth = c.createGain();
+    const lfo = slowOscillator(c), depth = c.createGain();
     lfo.frequency.value = rand(0.03, 0.09);
     depth.gain.value = cut * (choir || tone === 'organ' || tone === 'brass' ? 0.12 : 0.45);
     lfo.connect(depth).connect(lp.frequency);
@@ -1257,7 +1276,7 @@ export class ProceduralMusicEngine {
     const extra: AudioNode[] = [];
     if (choir) {
       for (const [ff, q, lv] of VOWELS[tone]) {
-        const bp = c.createBiquadFilter();
+        const bp = slowFilter(c);
         bp.type = 'bandpass';
         bp.frequency.value = ff * rand(0.97, 1.03);
         bp.Q.value = q;
@@ -1267,7 +1286,7 @@ export class ProceduralMusicEngine {
         extra.push(bp, bg);
       }
     } else if (tone === 'strings') {
-      const hp = c.createBiquadFilter();
+      const hp = slowFilter(c);
       hp.type = 'highpass';
       hp.frequency.value = 140;
       lp.connect(hp).connect(g);
@@ -1283,8 +1302,8 @@ export class ProceduralMusicEngine {
     if (wob > 0) pitchMods.push([rand(0.15, 0.7), wob * 80]);
     const spread = fin(m.detune, 0), glide = fin(m.glide, 0);
     const from = glide > 0 ? 2 ** ((random() < 0.5 ? -1 : 1) * glide * rand(0.6, 1) / 1200) : 1;
-    for (const [type, cents, lvl, oct] of (PAD_TONES[tone] ?? PAD_TONES.warm).slice(0, lite ? 2 : 9)) {
-      const o = c.createOscillator();
+    for (const [type, cents, lvl, oct] of shapes) {
+      const o = slowOscillator(c);
       o.type = type;
       const fo = f * 2 ** oct;
       if (from !== 1) {
@@ -1300,7 +1319,7 @@ export class ProceduralMusicEngine {
       extra.push(og);
     }
     for (const [rate, cents] of pitchMods) {
-      const l = c.createOscillator(), d = c.createGain();
+      const l = slowOscillator(c), d = c.createGain();
       l.frequency.value = rate;
       d.gain.value = cents;
       l.connect(d);
@@ -1316,7 +1335,7 @@ export class ProceduralMusicEngine {
   private bass(f: number, t: number, end: number, release: number, swell: number, level: number): GainNode {
     const c = this.c, peak = BASS_PEAK * level;
     const relAt = Math.max(t + swell * 1.3, end);
-    const g = c.createGain();
+    const g = envelope(c);
     g.gain.setValueAtTime(0, t);
     g.gain.linearRampToValueAtTime(peak, t + swell * 1.3);
     g.gain.setValueAtTime(peak, relAt);
@@ -1325,7 +1344,7 @@ export class ProceduralMusicEngine {
     const stopAt = relAt + Math.max(0.3, release * 2) + 0.1;
     let left = 2;
     for (const [fr, lvl] of [[f, 1], [f * 2, 0.35]]) {
-      const o = c.createOscillator();
+      const o = slowOscillator(c);
       o.frequency.value = fr;
       const og = c.createGain();
       og.gain.value = lvl;
@@ -1370,7 +1389,7 @@ export class ProceduralMusicEngine {
   private strike(f: number, t: number, peak: number, hard: number, pan: number, bus: AudioNode, tone: BellToneSpec, maxDur = 99): void {
     const c = this.c;
     const dur = Math.min(maxDur, rand(...tone.ring));
-    const g = c.createGain();
+    const g = envelope(c);
     g.gain.setValueAtTime(0.0001, t);
     g.gain.linearRampToValueAtTime(Math.max(0.0001, peak), t + tone.attack);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
@@ -1384,7 +1403,7 @@ export class ProceduralMusicEngine {
     if (tone.index > 0) {
       const mod = c.createOscillator();
       mod.frequency.value = f * tone.ratio;
-      const idx = c.createGain();
+      const idx = envelope(c);
       idx.gain.setValueAtTime(f * tone.index * hard, t);
       idx.gain.exponentialRampToValueAtTime(f * 0.02, t + tone.mellow);
       mod.connect(idx).connect(car.frequency);
@@ -1394,7 +1413,7 @@ export class ProceduralMusicEngine {
     car.connect(g);
     for (const [ratio, lv, decay] of tone.partials ?? []) {
       if (f * ratio > 16000) continue;
-      const o = c.createOscillator(), pg = c.createGain();
+      const o = slowOscillator(c), pg = envelope(c);
       o.frequency.value = f * ratio;
       pg.gain.setValueAtTime(0.0001, t);
       pg.gain.linearRampToValueAtTime(lv * hard, t + 0.001);
@@ -1435,15 +1454,15 @@ export class ProceduralMusicEngine {
     const f = midiHz(ch.bass + 12);
     for (const [dt, v] of [[0, 1], [beat * 0.3, 0.55]]) {
       const at = t + dt, c = this.c;
-      const o = c.createOscillator();
+      const o = slowOscillator(c);
       o.type = 'sawtooth';
       o.frequency.value = f;
-      const lp = c.createBiquadFilter();
+      const lp = slowFilter(c);
       lp.type = 'lowpass';
       lp.Q.value = 3;
       lp.frequency.setValueAtTime(f * 6, at);
       lp.frequency.exponentialRampToValueAtTime(f * 1.2, at + 0.25);
-      const g = c.createGain();
+      const g = envelope(c);
       g.gain.setValueAtTime(0.0001, at);
       g.gain.linearRampToValueAtTime(PULSE_PEAK * level * v, at + 0.012);
       g.gain.exponentialRampToValueAtTime(0.0001, at + 0.45);
@@ -1520,19 +1539,19 @@ export class ProceduralMusicEngine {
       return;
     }
     if (m.basslineTone && m.basslineTone !== 'synth') return this.lineNote(root + off, t, len, m);
-    const g = c.createGain();
+    const g = envelope(c);
     g.gain.setValueAtTime(0.0001, t);
     g.gain.linearRampToValueAtTime(peak, t + 0.006);
     g.gain.setTargetAtTime(peak * 0.6, t + 0.02, len * 0.4);
     g.gain.setTargetAtTime(0.0001, t + len, 0.03);
-    const lp = c.createBiquadFilter();
+    const lp = slowFilter(c);
     lp.type = 'lowpass';
     lp.Q.value = 4;
     lp.frequency.setValueAtTime(f * 9, t);
     lp.frequency.exponentialRampToValueAtTime(f * 2.2, t + Math.min(0.25, len));
     lp.connect(g).connect(this.into('bassline'));
     const os = [['sawtooth', 1, 0.6], ['square', 0.5, 0.45]].map(([type, mul, lv]) => {
-      const o = c.createOscillator();
+      const o = slowOscillator(c);
       o.type = type as OscillatorType;
       o.frequency.value = f * (mul as number);
       const og = c.createGain();
@@ -1580,12 +1599,12 @@ export class ProceduralMusicEngine {
     if (tone === 'marimba') return this.strike(f, t, peak * 1.1, Math.min(1, bright), rand(-0.3, 0.3), bus, BELL_TONES.marimba, Math.max(0.25, gate * 3));
     if (tone === 'piano') return this.strike(f, t, peak * 1.3, Math.min(1, 0.6 * bright), rand(-0.3, 0.3), bus, BELL_TONES.piano, Math.max(1.2, gate * 8));
     if (tone === 'bowed') return this.bowed(f, t, gate, peak * 1.6, rand(-0.35, 0.35), bus, 0.012, 0, bright);
-    const g = c.createGain();
+    const g = envelope(c);
     g.gain.setValueAtTime(0.0001, t);
     g.gain.linearRampToValueAtTime(peak, t + 0.004);
     g.gain.setTargetAtTime(peak * (tone === 'pluck' ? 0.35 : 0.8), t + 0.01, 0.08);
     g.gain.setTargetAtTime(0.0001, t + gate, 0.04);
-    const lp = c.createBiquadFilter();
+    const lp = slowFilter(c);
     lp.type = 'lowpass';
     lp.Q.value = tone === 'pluck' ? 9 : tone === 'saw' ? 4 : 1.5;
     const top = Math.min(16000, f * (tone === 'glass' ? 6 : 10) * bright);
@@ -1600,7 +1619,7 @@ export class ProceduralMusicEngine {
         : tone === 'saw' ? [['sawtooth', -6, 0.45], ['sawtooth', 6, 0.45]]
           : [['sawtooth', 0, 0.6]];
     const os = shapes.map(([type, cents, lv]) => {
-      const o = c.createOscillator();
+      const o = slowOscillator(c);
       o.type = type;
       o.frequency.value = f;
       o.detune.value = cents;
@@ -1630,30 +1649,30 @@ export class ProceduralMusicEngine {
 
   private bowed(f: number, t: number, len: number, peak: number, pan: number, bus: AudioNode, attack: number, vib: number, bright: number): void {
     const c = this.c, end = t + Math.max(attack + 0.02, len), stop = end + 0.25;
-    const g = c.createGain();
+    const g = envelope(c);
     g.gain.setValueAtTime(0.0001, t);
     g.gain.linearRampToValueAtTime(peak, t + attack);
     g.gain.setTargetAtTime(peak * 0.7, t + attack, 0.09);
     g.gain.setTargetAtTime(0.0001, end, 0.06);
-    const lp = c.createBiquadFilter();
+    const lp = slowFilter(c);
     lp.type = 'lowpass';
     lp.Q.value = 0.8;
     const top = Math.min(9000, f * 7 * bright);
     lp.frequency.setValueAtTime(top * 1.5, t);
     lp.frequency.exponentialRampToValueAtTime(top, t + 0.08);
-    const body = c.createBiquadFilter();
+    const body = slowFilter(c);
     body.type = 'peaking';
     body.frequency.value = Math.min(3000, Math.max(250, f * 2.5));
     body.Q.value = 1.1;
     body.gain.value = 5;
-    const hp = c.createBiquadFilter();
+    const hp = slowFilter(c);
     hp.type = 'highpass';
     hp.frequency.value = Math.max(30, f * 0.6);
     const p = c.createStereoPanner();
     p.pan.value = pan;
     lp.connect(body).connect(hp).connect(g).connect(p).connect(bus);
     const nodes: AudioNode[] = [g, lp, body, hp, p];
-    const lfo = c.createOscillator(), vd = c.createGain();
+    const lfo = slowOscillator(c), vd = envelope(c);
     lfo.frequency.value = rand(5, 6);
     vd.gain.setValueAtTime(0, t);
     vd.gain.linearRampToValueAtTime(vib * 18, t + Math.min(len, 0.3) + 0.2);
@@ -1662,7 +1681,7 @@ export class ProceduralMusicEngine {
     lfo.stop(stop);
     nodes.push(lfo, vd);
     const oscs = [-9, -3, 4, 10].map((cents) => {
-      const o = c.createOscillator();
+      const o = slowOscillator(c);
       o.type = 'sawtooth';
       o.frequency.value = f;
       o.detune.value = cents + rand(-2, 2);
@@ -1677,11 +1696,11 @@ export class ProceduralMusicEngine {
     });
     const n = c.createBufferSource();
     n.buffer = getNoiseBuffer(c);
-    const nb = c.createBiquadFilter();
+    const nb = slowFilter(c);
     nb.type = 'bandpass';
     nb.frequency.value = Math.min(6000, f * 6);
     nb.Q.value = 1.5;
-    const ng = c.createGain();
+    const ng = envelope(c);
     ng.gain.setValueAtTime(peak * 0.25, t);
     ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
     n.connect(nb).connect(ng).connect(g);
@@ -1707,7 +1726,7 @@ export class ProceduralMusicEngine {
     if (reed) return this.reed(f, t, len, from, peak, reed, m, bus);
     const attack = tone === 'flute' ? 0.07 : tone === 'glass' ? 0.005 : 0.035;
     const end = t + len, ring = tone === 'glass' ? Math.max(len, 0.6) + 0.8 : len + 0.18;
-    const g = c.createGain();
+    const g = envelope(c);
     g.gain.setValueAtTime(0.0001, t);
     g.gain.linearRampToValueAtTime(peak, t + attack);
     if (tone === 'glass') g.gain.exponentialRampToValueAtTime(0.0001, t + ring);
@@ -1715,7 +1734,7 @@ export class ProceduralMusicEngine {
       g.gain.setTargetAtTime(peak * 0.82, t + attack, 0.15);
       g.gain.setTargetAtTime(0.0001, end, 0.06);
     }
-    const lp = c.createBiquadFilter();
+    const lp = slowFilter(c);
     lp.type = 'lowpass';
     lp.frequency.value = Math.min(12000, f * (tone === 'saw' ? 5 : tone === 'soft' ? 3 : 8));
     lp.Q.value = tone === 'saw' ? 1.5 : 0.7;
@@ -1727,13 +1746,13 @@ export class ProceduralMusicEngine {
         : tone === 'glass' ? [['sine', 1, 1], ['sine', 3, 0.08], ['sine', 4.01, 0.05]]
           : [['sawtooth', 1, 0.45], ['sawtooth', 1, 0.45]];
     const vib = fin(m.leadVibrato, 0.3), glide = fin(m.leadGlide, 0);
-    const lfo = c.createOscillator(), vd = c.createGain();
+    const lfo = slowOscillator(c), vd = envelope(c);
     lfo.frequency.value = rand(4.8, 5.6);
     vd.gain.setValueAtTime(0, t);
     vd.gain.linearRampToValueAtTime(vib * 30, t + Math.min(len, 0.25) + 0.15);
     lfo.connect(vd);
     const os = shapes.map(([type, mul, lv], k) => {
-      const o = c.createOscillator();
+      const o = slowOscillator(c);
       o.type = type;
       if (from && glide > 0) {
         o.frequency.setValueAtTime(from * mul, t);
@@ -1751,7 +1770,7 @@ export class ProceduralMusicEngine {
       const nz = c.createBufferSource();
       nz.buffer = getNoiseBuffer(c);
       nz.loop = true;
-      const bp = c.createBiquadFilter();
+      const bp = slowFilter(c);
       bp.type = 'bandpass';
       bp.frequency.value = f * 2;
       bp.Q.value = 2;
@@ -1771,13 +1790,13 @@ export class ProceduralMusicEngine {
   /** A held voice on one line: horns, reeds, organs, game-console squares (`REEDS`). */
   private reed(f: number, t: number, len: number, from: number | null, peak: number, r: ReedSpec, m: MusicDef, bus: AudioNode): void {
     const c = this.c, end = t + Math.max(0.05, len * 0.96), stop = end + r.release * 4;
-    const g = c.createGain();
+    const g = envelope(c);
     const level = peak * r.gain;
     g.gain.setValueAtTime(0.0001, t);
     g.gain.linearRampToValueAtTime(level, t + r.attack);
     g.gain.setTargetAtTime(level * r.hold, t + r.attack, 0.12);
     g.gain.setTargetAtTime(0.0001, end, r.release);
-    const lp = c.createBiquadFilter();
+    const lp = slowFilter(c);
     lp.type = 'lowpass';
     lp.Q.value = r.q;
     const top = Math.min(11000, f * r.open[1] + r.open[2]);
@@ -1790,8 +1809,8 @@ export class ProceduralMusicEngine {
     let vd: GainNode | null = null;
     // Short notes are over before a player would lean on them.
     if (vib > 0 && len > 0.28) {
-      const lfo = c.createOscillator();
-      vd = c.createGain();
+      const lfo = slowOscillator(c);
+      vd = envelope(c);
       lfo.frequency.value = r.rate * rand(0.95, 1.05);
       vd.gain.setValueAtTime(0, t + 0.12);
       vd.gain.linearRampToValueAtTime(vib * 34, t + 0.4);
@@ -1800,7 +1819,7 @@ export class ProceduralMusicEngine {
       nodes.push(vd);
     }
     for (const [type, mul, cents, lv] of r.shapes) {
-      const o = c.createOscillator(), og = c.createGain();
+      const o = slowOscillator(c), og = c.createGain();
       if (type === 'pulse') o.setPeriodicWave(pulseWave(c));
       else o.type = type;
       if (from && glide > 0) {
@@ -1835,7 +1854,7 @@ export class ProceduralMusicEngine {
     let at = t;
     for (let k = 0; k < n; k++) {
       const dur = rand(0.5, 1.6) * (k ? 0.7 : 1);
-      const g = c.createGain();
+      const g = envelope(c);
       const peak = CALL_PEAK * level * (k ? 0.7 : 1);
       g.gain.setValueAtTime(0.0001, at);
       g.gain.linearRampToValueAtTime(peak, at + 0.08);
@@ -1843,16 +1862,16 @@ export class ProceduralMusicEngine {
       g.gain.setTargetAtTime(0.0001, at + dur * 0.8, 0.08);
       const p = c.createStereoPanner();
       p.pan.value = pan;
-      const lp = c.createBiquadFilter();
+      const lp = slowFilter(c);
       lp.type = 'lowpass';
       lp.frequency.value = f * 4;
       lp.connect(g).connect(p).connect(this.into('calls'));
-      const trill = c.createOscillator(), td = c.createGain();
+      const trill = slowOscillator(c), td = c.createGain();
       trill.frequency.value = shape === 2 ? rand(9, 16) : rand(5, 8);
       td.gain.value = shape === 2 ? rand(80, 200) : rand(15, 45);
       trill.connect(td);
       const os = [[1, 1], [1.5, 0.25], [2.01, 0.15]].map(([mul, lv]) => {
-        const o = c.createOscillator();
+        const o = slowOscillator(c);
         o.type = 'sine';
         const f1 = f * mul, f0 = f1 * 2 ** (bend / 12);
         if (shape === 0) { o.frequency.setValueAtTime(f0, at); o.frequency.exponentialRampToValueAtTime(f1, at + dur * 0.5); }
@@ -1890,21 +1909,21 @@ export class ProceduralMusicEngine {
     const src = c.createBufferSource();
     src.buffer = b;
     src.loop = true;
-    const drift = c.createOscillator(), dd = c.createGain();
+    const drift = slowOscillator(c), dd = c.createGain();
     drift.frequency.value = 0.013;
     dd.gain.value = 0.06;
     drift.connect(dd).connect(src.playbackRate);
-    const bp = c.createBiquadFilter();
+    const bp = slowFilter(c);
     bp.type = 'bandpass';
     bp.frequency.value = 3800;
     bp.Q.value = 0.7;
-    const lfo = c.createOscillator(), depth = c.createGain();
+    const lfo = slowOscillator(c), depth = c.createGain();
     lfo.frequency.value = 0.021;
     depth.gain.value = 1200;
     lfo.connect(depth).connect(bp.frequency);
     const g = c.createGain();
     g.gain.value = 0.5;
-    const swell = c.createOscillator(), sd = c.createGain();
+    const swell = slowOscillator(c), sd = c.createGain();
     swell.frequency.value = 0.033;
     sd.gain.value = 0.33;
     swell.connect(sd).connect(g.gain);

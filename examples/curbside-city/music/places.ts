@@ -40,7 +40,7 @@ function theme(id: ScorePlace, t: PlaceTheme): Record<ScoreMood, MusicDef> {
 /** The City: brass and wet asphalt. Its tune climbs a fifth and falls back a step short: 1 5 7 5 4. */
 const city = theme('city', {
   title: 'Kerbs and Sirens', key: 'D minor', bpm: 126,
-  overlays: { drive: 'chase', driveLevel: 0.85, ostinato: '1.13.1.31.13.154', ostinatoTone: 'bowed', ostinatoLevel: 0.7, ostinatoShift: 0, pulse: 0.55 },
+  overlays: { drive: 'chase', driveLevel: 0.62, ostinato: '1.13.1.31.13.154', ostinatoTone: 'bowed', ostinatoLevel: 0.7, ostinatoShift: 0, pulse: 0.55 },
   beats: {
     chase: 'punch x...x...x...x... .9, crack ....x.......x..o .72, closed x.xxx.xxx.xxx.xx .34 @0.2, tom ......x..x....x. .4 @-0.3',
     walk: 'beater x.........x..... .55, snap ........x....... .36, closed ..x...x...x...x. .2 @0.25',
@@ -98,11 +98,11 @@ const city = theme('city', {
 /** Port Sterling: rust, tide and a foghorn a minor third too low. */
 const sterling = theme('sterling', {
   title: 'Slack Water', key: 'A minor', bpm: 116,
-  overlays: { drive: 'chase', driveLevel: 0.85, ostinato: '1..1..1.2..1.3..', ostinatoTone: 'bowed', ostinatoLevel: 0.72, ostinatoShift: -1, pulse: 0.6 },
+  overlays: { drive: 'chase', driveLevel: 0.66, ostinato: '1..1..1.2..1.3..', ostinatoTone: 'bowed', ostinatoLevel: 0.72, ostinatoShift: -1, pulse: 0.6 },
   beats: {
     chase: 'beater x.x...x.x.....x. .95, clank ....x.......x... .4 @0.3, crack ....x.......x... .6, closed x.x.x.x.x.x.x.x. .34 @-0.2, tom x..x..x......... .4 @-0.35',
     yard: 'beater x.......x....... .5, clank ......x......... .1 @0.45, stick ....x.......x... .3 @-0.25, shaker x.o.x.o.x.o.x.o. .15 @0.2',
-    tide: 'boom x............... .5, brush ........x....... .5',
+    tide: 'boom x............... .3, brush ........x....... .5',
   },
   moods: {
     day: {
@@ -117,7 +117,7 @@ const sterling = theme('sterling', {
       form: 'walk tune walk walk',
     },
     dusk: {
-      play: { pad: 0.4, padTone: 'brass', brightness: 0.55, swell: 1.4, release: 1.8, basslineTone: 'sub', basslineLevel: 0.75, lead: 0.4, leadTone: 'trumpet', leadVibrato: 0.35, bells: 0.36, bellTone: 'metal' },
+      play: { pad: 0.4, padTone: 'brass', brightness: 0.55, swell: 1.4, release: 1.8, basslineTone: 'double', basslineLevel: 0.75, lead: 0.62, leadTone: 'trumpet', leadVibrato: 0.35, bells: 0.36, bellTone: 'metal' },
       parts: {
         walk: { with: 'pad', chords: 'Am | | F^7 | | G6 | | Am | ', bass: '1---------------', beat: 'tide', bells: '. . . . . . . . | 5 - - - - - - - ' },
         tune: {
@@ -156,7 +156,7 @@ const sterling = theme('sterling', {
 /** Palmera: two chords, a long beach, and the whole night ahead. */
 const palmera = theme('palmera', {
   title: 'Neon Tide', key: 'F# minor', bpm: 118,
-  overlays: { drive: 'chase', driveLevel: 0.9, ostinato: '1312131413121315', ostinatoTone: 'saw', ostinatoLevel: 0.5, ostinatoShift: 0, pulse: 0.5 },
+  overlays: { drive: 'chase', driveLevel: 0.66, ostinato: '1312131413121315', ostinatoTone: 'saw', ostinatoLevel: 0.5, ostinatoShift: 0, pulse: 0.5 },
   beats: {
     chase: 'punch x...x...x...x... .98, clap ....x.......x... .6, open ..x...x...x...x. .3 @0.2, timbale ...x..x....x.xx. .3 @-0.3, closed xxxxxxxxxxxxxxxx .2 @0.3',
     sand: 'punch x.......x....... .5, shaker xoxoxoxoxoxoxoxo .2 @0.25, conga ..xo..x...xo..x. .24 @-0.3',
@@ -213,7 +213,7 @@ const palmera = theme('palmera', {
 /** Low Key: nobody is in a hurry, until they are. */
 const lowkey = theme('lowkey', {
   title: 'Island Time', key: 'G major', bpm: 112,
-  overlays: { drive: 'chase', driveLevel: 0.85, ostinato: '1.31.31.1.31.35.', ostinatoTone: 'marimba', ostinatoLevel: 0.8, ostinatoShift: 0, pulse: 0.45 },
+  overlays: { drive: 'chase', driveLevel: 1, ostinato: '1.31.31.1.31.35.', ostinatoTone: 'marimba', ostinatoLevel: 0.8, ostinatoShift: 0, pulse: 0.45 },
   beats: {
     chase: 'beater x..x..x.x..x..x. .9, crack ....x.......x... .6, conga x.xx.xx.x.xx.xxx .45 @-0.3, timbale ..x..x....x..x.x .35 @0.3, shaker xoxoxoxoxoxoxoxo .3 @0.2',
     porch: 'beater x.........x..... .42, shaker x.xox.xox.xox.xo .18 @0.3, bongo ..x...x..x....x. .22 @-0.3, stick ........x....... .26',
@@ -270,7 +270,7 @@ const lowkey = theme('lowkey', {
 /** Northridge: a long road between trees. Open fifths and a slow slide of strings. */
 const northridge = theme('northridge', {
   title: 'Long Shadows', key: 'B minor', bpm: 120,
-  overlays: { drive: 'chase', driveLevel: 0.9, ostinato: '1.111.121.111.31', ostinatoTone: 'bowed', ostinatoLevel: 0.75, ostinatoShift: -1, pulse: 0.5 },
+  overlays: { drive: 'chase', driveLevel: 1, ostinato: '1.111.121.111.31', ostinatoTone: 'bowed', ostinatoLevel: 0.75, ostinatoShift: -1, pulse: 0.5 },
   beats: {
     chase: 'stomp x...x...x...x... .9, tom x..x..x.x..x..x. .55 @-0.3, crack ....x.......x... .62, tamb x.x.x.x.x.x.x.x. .3 @0.25',
     road: 'stomp x............... .42, brush ........x....... .4, shaker x.o.x.o.x.o.x.o. .13 @0.3',
@@ -289,7 +289,7 @@ const northridge = theme('northridge', {
       form: 'walk tune walk walk', comps: { centre: 59, size: 5 },
     },
     dusk: {
-      play: { pad: 0.46, padTone: 'strings', brightness: 0.6, swell: 1.2, release: 1.6, basslineTone: 'sub', basslineLevel: 0.65, lead: 0.6, leadTone: 'steel', counter: 0.26, counterTone: 'violin', sends: { melody: [0.2, 0.3] } },
+      play: { pad: 0.46, padTone: 'strings', brightness: 0.6, swell: 1.2, release: 1.6, basslineTone: 'sub', basslineLevel: 0.5, lead: 0.6, leadTone: 'steel', counter: 0.26, counterTone: 'violin', sends: { melody: [0.2, 0.3] } },
       parts: {
         walk: { with: 'pad', chords: 'G^7 | | D | | Em7 | | A7sus4 | ', bass: '1---------------', beat: 'dark' },
         tune: {
@@ -328,7 +328,7 @@ const northridge = theme('northridge', {
 /** Northpass: thin air. A piano somebody left in a lodge, and the wind answering. */
 const northpass = theme('northpass', {
   title: 'Above the Larches', key: 'E minor', bpm: 108,
-  overlays: { drive: 'chase', driveLevel: 0.9, ostinato: '1..2..3.2..1..2.', ostinatoTone: 'string', ostinatoLevel: 0.95, ostinatoShift: 0, pulse: 0.5 },
+  overlays: { drive: 'chase', driveLevel: 0.55, ostinato: '1..2..3.2..1..2.', ostinatoTone: 'string', ostinatoLevel: 0.95, ostinatoShift: 0, pulse: 0.5 },
   beats: {
     chase: 'taiko x...x.x.x...x.x. .5, tom ..x..x....x..xx. .5 @-0.3, stick ....x.......x... .6 @0.2, stomp x.......x....... .8, tamb ..x...x...x...x. .3 @0.3',
     trail: 'stomp x............... .32, brush ........x....... .34, triangle ............x... .07 @0.4',

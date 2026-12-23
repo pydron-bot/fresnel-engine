@@ -220,10 +220,13 @@ export function song(s: SongSheet): MusicDef {
   }
   const names = new Set(Object.keys(s.parts));
   for (const w of s.form.split(/\s+/).filter(Boolean)) if (!names.has(w)) throw new Error(`${s.id}: the form asks for '${w}'`);
+  // The rhythm section is written against 1 and sits under the tune.
+  const { drums = 1, basslineLevel = 0.7, arp = 0, bells = 0.5, level = 1, ...play } = s.play;
   return {
-    swell: 0.3, release: 0.7, pad: 0, padTone: 'warm', brightness: 0.8, bass: 0, bells: 0.5, bellTone: 'keys', pulse: 0, air: 0,
-    echo: 0.25, echoSync: true, space: 0.3, room: 2.2, level: 1, drums: 1, crash: 0.5, basslineLevel: 0.7, swingAll: true,
-    ...s.play,
+    swell: 0.3, release: 0.7, pad: 0, padTone: 'warm', brightness: 0.8, bass: 0, bellTone: 'keys', pulse: 0, air: 0,
+    echo: 0.25, echoSync: true, space: 0.3, room: 2.2, crash: 0.5, swingAll: true,
+    ...play,
+    drums: drums * 0.5, basslineLevel: basslineLevel * 0.5, arp: Math.min(1, arp * 2.5), bells: Math.min(1, bells * 1.5), level: level * 3,
     id: s.id, name: s.title, use: s.use ?? 'day', key: s.key, seed: s.play.seed ?? 7,
     pulseRate: s.meter === '12/8' ? s.bpm * 0.75 : s.bpm, barSteps: len, measure: most,
     leadStep: '16ths', counterStep: '16ths', bellStep: '16ths',

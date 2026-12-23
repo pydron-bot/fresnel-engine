@@ -122,10 +122,12 @@ export function renderKitDrum(name: KitDrum): Float32Array {
       return finish(d, 0.98);
     case 'boom':
       d = empty(1.15);
-      drum(d, 170, 46, 0.03, 0.42, 1.1);
-      wash(d, r, 900, 5000, 0.004, 0.35);
-      squash(d, 1.5);
-      return finish(d, 0.98);
+      drum(d, 190, 52, 0.03, 0.3, 1);
+      // An octave up, for speakers that have no bottom.
+      drum(d, 340, 104, 0.03, 0.2, 0.55);
+      wash(d, r, 900, 5000, 0.004, 0.4);
+      squash(d, 2.4);
+      return finish(d, 0.72);
     case 'beater':
       d = empty(0.34);
       drum(d, 150, 58, 0.03, 0.09, 1);

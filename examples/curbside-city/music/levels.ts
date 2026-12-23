@@ -15,7 +15,9 @@ export const LEVELS: Readonly<Record<string, PieceLevel | undefined>> = data;
 /** Changes when anything in a piece that can be heard does. */
 export function stampOf(m: MusicDef): string {
   let h = 2166136261;
-  for (const ch of JSON.stringify({ ...m, level: 1 })) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  // Fields in the order of their names, so that it is only what they hold that counts.
+  const ordered = (_: string, v: unknown): unknown => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v);
+  for (const ch of JSON.stringify({ ...m, level: 1 }, ordered)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
   return (h >>> 0).toString(36);
 }
 

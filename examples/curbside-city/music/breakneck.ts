@@ -32,13 +32,13 @@ export const redlineOverpass = song({
 export const slipstream = song({
   id: 'slipstream', title: 'Slipstream', key: 'A minor', bpm: 168,
   play: {
-    pad: 0.44, padTone: 'warm', brightness: 0.75, basslineTone: 'sub', basslineLevel: 0.85, duck: 0.4, duckRelease: 0.16, comp: 0.6, compTone: 'rhodes', compPan: -0.2, lead: 0.5, leadTone: 'flute', leadVibrato: 0.35,
+    pad: 0.44, padTone: 'warm', brightness: 0.75, basslineTone: 'sub', basslineLevel: 0.65, duck: 0.4, duckRelease: 0.16, comp: 0.4, compTone: 'rhodes', compPan: -0.2, lead: 0.5, leadTone: 'flute', leadVibrato: 0.35,
     counter: 0.3, counterTone: 'keys', arp: 0.12, arpTone: 'glass', arpRate: '8ths', arpMode: 'updown', echo: 0.34, space: 0.44, room: 3,
   },
   beats: {
-    a: 'beater x.........x..... .9, crack ....x.......x... .72, closed x.o.x.o.x.o.x.o. .3 @0.2, shaker xoxoxoxoxoxoxoxo .2 @-0.3',
-    b: 'beater x..x......x..... .92, crack ....x.......x..o .75, ride x.x.x.x.x.x.x.x. .28 @0.25, closed ..o...o...o...o. .24 @-0.2, bongo ......x..x....x. .22 @-0.35',
-    f: 'beater x..x......x...x. .92, crack ....x..o.x..xoxx .75, conga ........x.xx.x.x .35 @0.3',
+    a: 'beater x.........x..... .7, crack ....x.......x... .72, closed x.o.x.o.x.o.x.o. .3 @0.2, shaker xoxoxoxoxoxoxoxo .2 @-0.3',
+    b: 'beater x..x......x..... .7, crack ....x.......x..o .75, ride x.x.x.x.x.x.x.x. .28 @0.25, closed ..o...o...o...o. .24 @-0.2, bongo ......x..x....x. .22 @-0.35',
+    f: 'beater x..x......x...x. .7, crack ....x..o.x..xoxx .75, conga ........x.xx.x.x .35 @0.3',
     c: 'shaker xoxoxoxoxoxoxoxo .22 @-0.3, closed ....x.......x... .24 @0.2',
   },
   parts: {

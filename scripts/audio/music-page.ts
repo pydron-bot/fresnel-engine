@@ -1,18 +1,21 @@
 /** The page side of `scripts/curbside-music.mjs`: renders Curbside's music offline and measures it. */
-import { AdaptiveScore, Mixer, ProceduralMusicEngine, songSeconds, type MusicDef, type MusicEngineOptions } from '../../src/index';
+import { AdaptiveScore, Mixer, ProceduralMusicEngine, scoreBars, songSeconds, type MusicDef, type MusicEngineOptions } from '../../src/index';
 import { measureLoudness, measureSpectrum, guessKeys, pulseClarity } from '../../src/audio/loudness';
 import { allMusic } from '../../examples/curbside-city/music/catalogue';
 import { sting } from '../../examples/curbside-city/music/cues';
 import { levelled } from '../../examples/curbside-city/music/levels';
 import { PLACE_THEMES, type ScorePlace } from '../../examples/curbside-city/music/places';
 
-const RATE = 48000;
+/** Enough for every band measured, and a third quicker than 48 kHz. */
+const RATE = 32000;
 
 /** Render `def` from its first bar: the engine's own scheduler, stepped through an offline context. */
-async function render(def: MusicDef, seconds: number, opts: MusicEngineOptions, only?: string) {
+async function render(def: MusicDef, seconds: number, opts: MusicEngineOptions, only?: string, bar = 0) {
   const ctx = new OfflineAudioContext(2, Math.ceil(RATE * seconds), RATE);
   const layers = only ? Object.fromEntries(LAYERS.map((l) => [l, l === only ? 1 : 0])) : opts.layers;
-  const engine = new ProceduralMusicEngine(ctx, ctx.destination, () => def, 1, 0.02, false, { ...opts, frozen: true, startAt: 0.05, layers });
+  const engine = new ProceduralMusicEngine(ctx, ctx.destination, () => def, 1, 0.02, false, { maxVoices: 999, ...opts, frozen: true, wait: true, layers });
+  while (!engine.prepare(1000));
+  engine.begin(0.05, bar);
   let script = 0, busiest = 0;
   for (let t = 0.4; t < seconds; t += 0.4) {
     void ctx.suspend(t).then(() => {
@@ -28,17 +31,31 @@ async function render(def: MusicDef, seconds: number, opts: MusicEngineOptions, 
   const took = performance.now() - from - script;
   return { left: buffer.getChannelData(0), right: buffer.getChannelData(1), script, took, busiest, dropped: engine.played.dropped };
 }
+/** Does the piece have anything on this layer? */
+function plays(m: MusicDef, layer: string): boolean {
+  const bars = (m.score ?? []).flatMap((s) => s.bars);
+  switch (layer) {
+    case 'drums': return bars.some((b) => b.beat) || !!m.drumTracks?.length;
+    case 'bassline': return bars.some((b) => b.line) || !!m.bassline;
+    case 'melody': return bars.some((b) => b.melody);
+    case 'comp': case 'counter': case 'bells': return bars.some((b) => b[layer]);
+    case 'drive': case 'ostinato': return !!m.overlays?.[layer];
+    default: return Number(m[layer as 'pad'] ?? 0) > 0;
+  }
+}
 const LAYERS = ['pad', 'choir', 'bass', 'bells', 'pulse', 'drums', 'bassline', 'arp', 'melody', 'comp', 'counter', 'drive', 'ostinato'];
 
 const round = (v: number, d = 1): number => Math.round(v * 10 ** d) / 10 ** d;
 
-async function measure(id: string, o: { seconds?: number; opts?: MusicEngineOptions; only?: string; wav?: boolean; raw?: boolean } = {}) {
+async function measure(id: string, o: { seconds?: number; opts?: MusicEngineOptions; only?: string; wav?: boolean; raw?: boolean; middle?: boolean } = {}) {
   const written = allMusic()[id];
   if (!written) throw new Error('no piece ' + id);
   const def = o.raw ? written : levelled(written);
   const whole = songSeconds(def);
   const seconds = Math.min(o.seconds ?? Infinity, whole + 1.5);
-  const r = await render(def, seconds, o.opts ?? {}, o.only);
+  if (o.only && !plays(def, o.only)) return null;
+  // A layer is judged from a third of the way in, where the whole band is likely to play.
+  const r = await render(def, seconds, o.opts ?? {}, o.only, o.only || o.middle ? Math.floor((scoreBars(def)?.length ?? 0) / 3) : 0);
   const loud = measureLoudness([r.left, r.right], RATE);
   const s = measureSpectrum([r.left, r.right], RATE);
   // A beat is a quarter, or a dotted one where the bar has twelve steps to it.

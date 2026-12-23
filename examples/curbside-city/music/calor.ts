@@ -90,13 +90,13 @@ export const flamingoMotel = song({
 export const medianoche = song({
   id: 'medianoche', title: 'Medianoche', key: 'C# minor', bpm: 94,
   play: {
-    basslineTone: 'sub', basslineLevel: 1.05, comp: 0.72, compTone: 'nylon', compPan: 0.15, lead: 0.62, leadTone: 'nylon', counter: 0.34, counterTone: 'flute', pad: 0.24, padTone: 'choir-oo', duck: 0.4, echo: 0.3, echoBeats: 0.75, space: 0.36, room: 2.2, leadVibrato: 0.3,
+    basslineTone: 'sub', basslineLevel: 0.8, comp: 1, compTone: 'nylon', compPan: 0.15, lead: 0.85, leadTone: 'nylon', counter: 0.45, counterTone: 'flute', pad: 0.36, padTone: 'choir-oo', duck: 0.4, echo: 0.3, echoBeats: 0.75, space: 0.36, room: 2.2, leadVibrato: 0.3,
   },
   beats: {
     // The dembow.
-    a: 'boom x...x...x...x... .95, crack ...x..x....x..x. .6, stick ...x..x....x..x. .4 @0.2, closed x.x.x.x.x.x.x.x. .22 @-0.2',
-    b: 'boom x...x...x...x... 1, crack ...x..x....x..x. .7, snap ...x..x....x..x. .4 @0.2, closed xoxoxoxoxoxoxoxo .24 @-0.2, cow ............x.x. .16 @0.4, guiro x.......x....... .16 @-0.4',
-    f: 'boom x...x...x....... .95, crack ...x..x....xxxxx .6, bongo ........x.xx.x.x .34 @0.3',
+    a: 'boom x...x...x...x... .7, crack ...x..x....x..x. .6, stick ...x..x....x..x. .4 @0.2, closed x.x.x.x.x.x.x.x. .22 @-0.2',
+    b: 'boom x...x...x...x... .74, crack ...x..x....x..x. .7, snap ...x..x....x..x. .4 @0.2, closed xoxoxoxoxoxoxoxo .24 @-0.2, cow ............x.x. .16 @0.4, guiro x.......x....... .16 @-0.4',
+    f: 'boom x...x...x....... .7, crack ...x..x....xxxxx .6, bongo ........x.xx.x.x .34 @0.3',
     c: 'snap ....x.......x... .36, shaker xoxoxoxoxoxoxoxo .18 @0.3',
   },
   parts: {
