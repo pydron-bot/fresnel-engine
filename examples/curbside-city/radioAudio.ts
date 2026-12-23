@@ -298,7 +298,7 @@ export class CurbsideAudioController {
     // The score stands aside for the radio, and stops costing anything once it has.
     mixer.hold('score', 'radio', radioOn ? 1 : 0, radioOn ? 0.5 : 2);
     if (!radioOn) this.quietSince = t;
-    const wanted = !s || this.menuMode === 'title' || (radioOn && t - this.quietSince > 2.5) || this.musicVolume === 0 || this.mix.score === 0 ? null : levelled(s.afterHours ? AFTER_HOURS : PLACE_THEMES[placeOf(s.map)][this.mood]);
+    const wanted = !s || this.menuMode === 'title' || (radioOn && (!score.piece || t - this.quietSince > 2.5)) || this.musicVolume === 0 || this.mix.score === 0 ? null : levelled(s.afterHours ? AFTER_HOURS : PLACE_THEMES[placeOf(s.map)][this.mood]);
     if (wanted !== score.piece) score.play(wanted, wanted ? 1.6 : 0.6);
     score.step();
     radio.step();

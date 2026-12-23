@@ -177,6 +177,15 @@ describe('CurbsideAudioController', () => {
     expect(music[radio.playing.radio!].name).toBe(radio.getNowPlaying()!.title);
   });
 
+  it('does not start the score under a radio that is on from the first', () => {
+    const { radio, play } = setup();
+    for (let i = 0; i < 30; i++) {
+      play(0.06, scene(driving));
+      expect(radio.playing.score).toBeNull();
+    }
+    expect(radio.playing.radio).not.toBeNull();
+  });
+
   it('leaves the radio on in the car for a while after getting out, then the score takes over', () => {
     const { radio, play } = setup();
     // One object written over, as the game does it.
