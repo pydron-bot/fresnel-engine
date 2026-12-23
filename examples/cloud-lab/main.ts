@@ -7,12 +7,14 @@ import { SIZE, heightAt, createValley } from './terrain';
  *
  * Controls: click the view for mouse look (Esc releases), WASD / arrows move, Space / E up, Q / C down, Shift ×5,
  * wheel = speed. Touch: drag on the left half to move, right half to look, ▲▼ to climb / descend.
+ * Photo matches: `?photo=highway` holds the shot, `?scene=highway` starts Observe there.
  * URL switches: `?backend=webgl`, `?tier=…`, `?hour=7.5`, `?at=ground|below|inside|above`, `?quality=classic`,
  * `?tour=1` (scripted flight up through the deck), `?panel=0`, 6.25: `?probes=0` (sky irradiance probes off),
  * `?farfog=0` (far fog off).
  */
 import * as THREE from 'three/webgpu';
 import { ENGINE_VERSION, GREAT_COMETS, suspendWhenHidden, WeatherSound, WeatherSystem } from '../../src/index';
+import { createHighway, lastLight } from './highway';
 import { createObserver } from './observe';
 import {
   CLOUD_TYPES, CLOUD_QUALITY_CLASSIC, GpuTimer, CLOUD_QUALITY_DEFAULT, GamePipeline, GameSky, StormFront, type CloudShape, type FormationQuality,
@@ -117,7 +119,8 @@ let speed = 60;
 let syncSpeed = (): void => {};
 // Stats: `?stats=1|0`; otherwise shown on desktop, hidden on phones (they cover too much of a small screen).
 const smallTouch = matchMedia('(pointer: coarse)').matches && Math.min(innerWidth, innerHeight) < 700;
-let statsOn = params.has('stats') ? params.get('stats') !== '0' : !smallTouch;
+const highwayLink = params.get('photo') === 'highway';
+let statsOn = params.has('stats') ? params.get('stats') !== '0' : !smallTouch && !highwayLink;
 const keys = new Set<string>();
 const SPOTS: Record<string, { alt: number; pitch: number }> = {
   ground: { alt: 0, pitch: 0.28 },
@@ -260,6 +263,8 @@ function fly(dt: number): void {
 
 // ---------------------------------------------------------------- options panel
 
+let selectedPhoto = '';
+const highwayName = 'Highway, last light';
 const state = {
   preset: '', depth: undefined as number | undefined, midDepth: undefined as number | undefined, coverage: 0.5, type: 0.7, density: 1.15, silver: 1.35, altitude: 1300, scale: 6400, detail: 1,
   towering: 0, towerTop: 10500,
@@ -372,6 +377,7 @@ function applyLook(): void {
   if (storm) storm.wind = state.wind;
   sky.cloudCoverage = state.coverage;
   sky.cloudLook = {
+    cloudbow: selectedPhoto === highwayName ? 0 : 1,
     type: state.type, depth: state.depth, density: state.density, silver: state.silver, cirrus: state.cirrus, altitude: state.altitude,
     phase: state.phase, noise: state.noise, scale: state.scale, detail: state.detail,
     towering: state.towering, towerTop: state.towerTop,
@@ -396,7 +402,7 @@ var envPending = false; // eslint-disable-line no-var
 applyLook();
 
 const panel = document.getElementById('panel')!;
-if (params.get('panel') === '0' || innerWidth < 640) panel.classList.add('hidden');
+if (params.get('panel') === '0' || innerWidth < 640 || (highwayLink && !params.has('panel'))) panel.classList.add('hidden');
 document.getElementById('togglePanel')!.onclick = () => panel.classList.toggle('hidden');
 const refreshers: (() => void)[] = [];
 function h3(t: string): void { panel.insertAdjacentHTML('beforeend', `<h3>${t}</h3>`); }
@@ -416,6 +422,7 @@ function select(label: string, options: string[], get: () => string, set: (v: st
   row.className = 'row';
   row.innerHTML = `<label>${label}</label><select>${options.map((o) => `<option>${o}</option>`).join('')}</select>`;
   const sel = row.querySelector('select')!;
+  sel.setAttribute('aria-label', label);
   sel.onchange = () => { set(sel.value); refreshAll(); };
   refreshers.push(() => { sel.value = get(); });
   panel.appendChild(row);
@@ -481,6 +488,7 @@ function sunToPointer(x: number, y: number): void {
 }
 
 // ---------------------------------------------------------------- photo match: Derek's sunset references as scenes
+let highway: THREE.Group | undefined;
 interface PhotoScene {
   type: string; look?: Partial<typeof state>; sunAz: number; sunEl: number; sea: boolean;
   /** Camera: metres above the floor at (x, z), heading relative to the sun (deg, 0 = facing it), pitch (rad). */
@@ -499,6 +507,16 @@ interface PhotoScene {
   grade?: string;
 }
 const PHOTO_SCENES: Record<string, PhotoScene> = {
+  [highwayName]: {
+    type: 'Stratocumulus', land: false, sea: false,
+    look: {
+      coverage: 0.72, type: 0.38, altitude: 1220, depth: 1650, scale: 4500, density: 2, detail: 1.05,
+      midOn: true, midCoverage: 0.69, midDensity: 1.35, midScale: 5500, midAltitude: 3100, midType: 0.5, midDetail: 1.2,
+      wind: 0.5, snow: 0, cirrus: 0, phase: 'Horizon (Nubis)', noise: 'Alligator (Nubis³)',
+    },
+    sunAz: 90, sunEl: 9.5, turn: 207, x: 5300, z: -300, agl: 2, pitch: 0.397, fov: 60,
+    haze: 0.24, exposure: 0.4, rays: 0, grade: 'off',
+  },
   'Desert altocumulus on fire': { type: 'Altocumulus', look: { midCoverage: 0.78, midScale: 1700, midDetail: 1.2, midAltitude: 3800, cirrus: 0.2 },
     sunAz: 260, sunEl: -0.8, sea: false, x: -5200, z: 2400, agl: 30, turn: 0, pitch: 0.42, fov: 70 },
   'Beach, sun on the horizon': { type: 'Fair-weather mix', look: { coverage: 0.42, midCoverage: 0.3, cirrus: 0.4, silver: 1.8 },
@@ -530,9 +548,18 @@ const PHOTO_SCENES: Record<string, PhotoScene> = {
   'Desert, streaks of fire': { type: 'Altocumulus', look: { midCoverage: 0.62, midScale: 2600, midDetail: 0.7, cirrus: 0.9 },
     sunAz: 260, sunEl: -1.2, sea: false, x: -5200, z: 2400, agl: 5, turn: 20, pitch: 0.5, fov: 70 },
 };
+let savedMask = true;
+function leaveHighway(): void {
+  if (!highway?.visible) return;
+  highway.visible = false;
+  pipeline.removePostEffect('last-light');
+  cs.quality.skyMask = savedMask;
+}
 function photoScene(name: string): void {
   const p = PHOTO_SCENES[name];
   if (!p) return;
+  leaveHighway();
+  selectedPhoto = name;
   tour = false;
   loadType(p.type);
   Object.assign(state, p.look ?? {});
@@ -557,6 +584,20 @@ function photoScene(name: string): void {
   camera.position.set(p.x, floorAt(p.x, p.z) + p.agl, p.z);
   look.yaw = -THREE.MathUtils.degToRad(p.sunAz + p.turn);
   look.pitch = p.pitch;
+  if (name === highwayName) {
+    pipeline.addPostEffect('last-light', lastLight);
+    if (!highway) {
+      highway = createHighway();
+      scene.add(highway);
+    }
+    // Resolve sky behind the thin signs and railings too. Half-resolution
+    // samples otherwise mix uncovered horizon light into their silhouettes.
+    savedMask = cs.quality.skyMask;
+    cs.quality.skyMask = false;
+    highway.visible = true;
+    highway.position.set(p.x, 0, p.z);
+    highway.rotation.y = look.yaw - 0.077;
+  }
   refreshAll();
 }
 
@@ -579,6 +620,21 @@ if (storm) {
   check('Tornado', 'rotating funnel, dust and local wind', () => storm.tornado.enabled, v => { storm.tornado.enabled = v; });
   check('Lightning', 'illuminate the inside of the local cells', () => storm.lightning, v => { storm.lightning = v; });
 }
+h3('Photo match');
+select('Scene', ['(none)', ...Object.keys(PHOTO_SCENES)], () => selectedPhoto || '(none)', (v) => {
+  if (v !== '(none)') {
+    photoScene(v);
+    if (smallTouch) panel.classList.add('hidden');
+  } else {
+    resetPhoto();
+    loadType('Fair-weather mix');
+    Object.assign(state, { sunFollow: true, wind: 1, haze: 0.5 });
+    applyLook();
+    camera.position.set(0, 0, 0);
+    goTo('ground');
+  }
+});
+
 h3('Fly');
 buttons([
   ['🌳 Ground', () => { tour = false; goTo('ground'); }],
@@ -821,10 +877,6 @@ buttons([
   ['Dusk', () => { state.sunFollow = true; state.timeScale = 0; state.hour = 18.9; applyLook(); }],
 ]);
 
-h3('Photo match');
-select('Scene', ['(none)', ...Object.keys(PHOTO_SCENES)], () => '(none)', (v) => photoScene(v));
-panel.insertAdjacentHTML('beforeend', '<p class="hint">Sunset photos rebuilt as scenes: sky, sun, camera and sea set to match.</p>');
-
 h3('Air');
 check('Sea', 'flood the valley', () => sea.visible, (v) => { sea.visible = v; });
 check('Land', 'terrain (off: open sea to the horizon)', () => land.visible, (v) => { land.visible = v; });
@@ -1007,6 +1059,8 @@ const frameTimes: number[] = [];
 const statsBox = document.getElementById('statsBox')!;
 statsBox.style.display = statsOn ? '' : 'none';
 const statsBtn = document.getElementById('statsBtn')!;
+// Keep the highway visible on small screens. Stats brings both readouts back.
+refreshers.push(() => document.body.classList.toggle('photo-view', selectedPhoto === highwayName && !statsOn));
 function setStats(v: boolean): void {
   statsOn = v;
   statsBox.style.display = v ? '' : 'none';
@@ -1083,23 +1137,26 @@ const lookDefaults = {
   exposure: Number(pipeline.settings.exposure ?? 1), toneMap: String(pipeline.settings.toneMap ?? 'AgX'),
   grade: String(pipeline.settings.grade ?? 'off'),
 };
+function resetPhoto(): void {
+  selectedPhoto = '';
+  leaveHighway();
+  pipeline.setExposure(lookDefaults.exposure);
+  if (pipeline.settings.toneMap !== lookDefaults.toneMap) pipeline.set('toneMap', lookDefaults.toneMap);
+  if (pipeline.settings.grade !== lookDefaults.grade) pipeline.set('grade', lookDefaults.grade);
+  sky.aerosol = 1;
+  sea.visible = false;
+  land.visible = true;
+  pipeline.godRaysStrength = 1;
+  pipeline.godRaysSpread = 28;
+  camera.fov = 62;
+  camera.updateProjectionMatrix();
+}
 const panelEl = document.getElementById('panel')!;
 let panelWasHidden = false;
 const observer = createObserver({
   sky, camera, look, state: state as never, applyLook, loadType, photoScene, photoNames: Object.keys(PHOTO_SCENES),
   goTo: (spot) => goTo(spot), setTour: (on) => { tour = on; tourT = 0; }, lookAtSun, lookAtMoon, refreshAll,
-  resetLook: () => {
-    pipeline.setExposure(lookDefaults.exposure);
-    if (pipeline.settings.toneMap !== lookDefaults.toneMap) pipeline.set('toneMap', lookDefaults.toneMap);
-    if (pipeline.settings.grade !== lookDefaults.grade) pipeline.set('grade', lookDefaults.grade);
-    sky.aerosol = 1;
-    sea.visible = false;
-    land.visible = true;
-    pipeline.godRaysStrength = 1;
-    pipeline.godRaysSpread = 28;
-    camera.fov = 62;
-    camera.updateProjectionMatrix();
-  },
+  resetLook: resetPhoto,
   setChrome: (visible) => {
     if (!visible) panelWasHidden = panelEl.classList.contains('hidden');
     panelEl.classList.toggle('hidden', !visible || panelWasHidden);
@@ -1126,7 +1183,8 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Escape') observer.stop();
   else if (e.code === 'KeyN' || e.code === 'ArrowRight') observer.next();
 });
-if (params.get('scene')) observer.play(params.get('scene')!);
+if (highwayLink) photoScene(highwayName);
+else if (params.get('scene')) observer.play(params.get('scene')!);
 else if (params.get('observe') === '1') observer.start();
 
 let frames = 0;

@@ -4,6 +4,16 @@
 
 Use a formation when a scene needs one recognizable cloud that holds up from multiple angles. Use the weather decks for a sky that extends to the horizon. Both use the same sun direction, sky palette, procedural volume textures and scene depth.
 
+## Match the highway photograph
+
+![A Cloud Lab render of gold-edged clouds over the divided highway, captured with the phone preset on WebGL 2](cloud-lab/highway.png)
+
+[Highway, last light](https://deeek.org/fresnel-engine/cloud-lab/index.html?photo=highway) opens the shot at road level. In Cloud Lab, choose **Options → Photo match → Scene → Highway, last light**. Use a 4∶3 landscape viewport for the original framing. The camera stays put until you move it. The clouds drift with the wind, so reload the link to return to the starting sky.
+
+The low stratocumulus deck sits at 1,220 m. A second deck at 3,100 m catches the last light. Adjust **Mid deck → Coverage** to open the blue gap, or move the sun to change which edges light up. The road, vehicles and signs are static 3D scenery. The scene uses a graduated colour filter and no background photograph. Choose **(none)** to return to the valley or [start Observe at the highway](https://deeek.org/fresnel-engine/cloud-lab/index.html?scene=highway) to cycle through skies.
+
+After building the showcase, run `node scripts/cloud-photo-smoke.mjs` to check the direct link, phone rotation, scene switching and Observe on both graphics backends.
+
 ## Direct a shot
 
 - Drag to orbit, pinch or scroll to zoom. Choose a shape, then roll the die to change its seed. **Adjust** accepts a specific unsigned 32-bit seed.

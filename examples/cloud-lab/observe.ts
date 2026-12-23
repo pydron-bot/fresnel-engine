@@ -123,7 +123,7 @@ export function createObserver(o: ObserveContext, opts: { secs?: number; seed?: 
   for (const name of o.photoNames) {
     scenes.push({
       title: name,
-      caption: 'Photo match: a sunset photograph rebuilt as a scene (sky, sun, camera and sea set to match).',
+      caption: 'A sunset recreated from a photograph with live clouds, lighting and scenery.',
       setup(o) { o.setTour(false); o.photoScene(name); pan = 0.004; },
     });
   }
