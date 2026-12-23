@@ -1,0 +1,1 @@
+cd /home/runner/work/fresnel-engine/fresnel-engine && git fetch -q --depth 1 origin main && git checkout -q FETCH_HEAD -- examples src && git log -1 --format='game from main %h' FETCH_HEAD && cd /tmp/scratch/ui && timeout 500 node run-repo.mjs scripts/curbside-hud.mjs
