@@ -148,17 +148,10 @@ export interface FreedWorld {
 }
 
 /**
- * Free a world that is no longer drawn: every render object and geometry `renderer` holds (call it between worlds,
- * when the renderer draws nothing else: the post chain's quads come back on their next frame), the textures and
- * shadow maps of `roots` (the old scene, and anything drawn outside it, such as objects registered for a prewarm),
- * with `used` (from {@link logGpuUse}) every texture and render target the world used, wherever it kept them, and the
- * renderer's render contexts and render lists (made again on the next frame).
- * Materials are not disposed (the render objects are; a material shared with the next world stays usable), and
- * nothing is removed from `roots`: drop your references to them.
+ * The textures under `roots`: in their materials (maps, and texture nodes a few levels down), backgrounds and
+ * environments. Their lights' shadow maps are let go on the way.
  */
-export function freeWorld(renderer: THREE.WebGPURenderer, roots: readonly THREE.Object3D[], used?: GpuUse): FreedWorld {
-  const r = renderer as unknown as RendererInternals;
-  const out: FreedWorld = { renderObjects: 0, geometries: 0, textures: 0, renderTargets: 0 };
+export function textureRoots(roots: readonly THREE.Object3D[]): Set<THREE.Texture> {
   const textures = new Set<THREE.Texture>();
   const seen = new Set<object>();
   const scan = (v: unknown, depth: number): void => {
@@ -189,6 +182,22 @@ export function freeWorld(renderer: THREE.WebGPURenderer, roots: readonly THREE.
       if (scene.environment) textures.add(scene.environment);
     }
   }
+  return textures;
+}
+
+/**
+ * Free a world that is no longer drawn: every render object and geometry `renderer` holds (call it between worlds,
+ * when the renderer draws nothing else: the post chain's quads come back on their next frame), the textures and
+ * shadow maps of `roots` (the old scene, and anything drawn outside it, such as objects registered for a prewarm),
+ * with `used` (from {@link logGpuUse}) every texture and render target the world used, wherever it kept them, and the
+ * renderer's render contexts and render lists (made again on the next frame).
+ * Materials are not disposed (the render objects are; a material shared with the next world stays usable), and
+ * nothing is removed from `roots`: drop your references to them.
+ */
+export function freeWorld(renderer: THREE.WebGPURenderer, roots: readonly THREE.Object3D[], used?: GpuUse): FreedWorld {
+  const r = renderer as unknown as RendererInternals;
+  const out: FreedWorld = { renderObjects: 0, geometries: 0, textures: 0, renderTargets: 0 };
+  const textures = textureRoots(roots);
   const ros = r._objects?._renderObjects;
   if (ros) {
     out.renderObjects = ros.size;

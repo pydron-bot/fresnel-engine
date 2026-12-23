@@ -83,6 +83,13 @@ export function diffPerfCounters(b: PerfCounters, a: PerfCounters): PerfCounters
   return out;
 }
 
+/** Add `d` to `into`, field by field. */
+function addPerfCounters(into: PerfCounters, d: PerfCounters): void {
+  for (const k of Object.keys(d) as (keyof PerfCounters)[]) {
+    if (k !== 'hitches') (into[k] as number) = (into[k] as number) + (d[k] as number);
+  }
+}
+
 /** One pipeline / shader / node build event (kept in {@link PerfProbe.compileLog}). */
 export interface CompileEvent {
   seq: number;
@@ -277,6 +284,38 @@ export class PerfProbe {
     this.warmCounters = this.snapshot();
     this.warmAtMs = now();
     this.frameStart = 0;
+  }
+
+  /** What {@link background} work has done so far (pipelines compiled for a world not on screen yet …). */
+  readonly backgroundTotals: PerfCounters = emptyPerfCounters();
+
+  /**
+   * Run `fn` (in one task) as work for something that isn't on screen yet, such as the next world prepared behind the
+   * one being played (`GamePipeline.fork`): what it compiles and uploads is counted in {@link backgroundTotals}, not in
+   * the running game's counters, so "pipelines compiled in play" goes on meaning ones a player waited for.
+   */
+  background<T>(fn: () => T): T {
+    const end = this.enterBackground();
+    try {
+      return fn();
+    } finally {
+      end();
+    }
+  }
+
+  /** {@link background} for code that can't be put in a function: until the returned function is called, in the same task. */
+  enterBackground(): () => void {
+    const before = copyPerfCounters(this.totals);
+    const win = { ...this.win, rebuildReasons: this.win.rebuildReasons.length, marks: this.win.marks.length, labels: this.win.labels.length };
+    return () => {
+      addPerfCounters(this.backgroundTotals, diffPerfCounters(this.totals, before));
+      Object.assign(this.totals, before);
+      const { rebuildReasons, marks, labels, ...counts } = win;
+      Object.assign(this.win, counts);
+      this.win.rebuildReasons.length = rebuildReasons;
+      this.win.marks.length = marks;
+      this.win.labels.length = labels;
+    };
   }
 
   /** Record a game event (spawn, asset load, map switch …) so hitches in this frame name it. */
