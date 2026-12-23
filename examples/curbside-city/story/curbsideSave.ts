@@ -2,7 +2,7 @@
  * `examples/curbside-city/story/curbsideSave.ts` — 1:1 port of Curbside's `progressSave.ts`
  * (`curbside.save` / `curbside.save.<map>`) and `sharedSave.ts` (`curbside.player` shared wallet).
  */
-import type { WeatherState } from '../../../src/index';
+import { keepOriginal, type WeatherState } from '../../../src/index';
 import { defaultCred, sanitiseCred, type CredSave } from './curbsideProgression';
 import { CURBSIDE_SIDE_MODES_UNLOCK } from './curbsideJobs';
 
@@ -125,7 +125,12 @@ const num = (v: unknown, fallback = 0, int = true): number => {
 };
 const cashOf = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
 const strings = (v: unknown): string[] => (Array.isArray(v) ? [...new Set(v.filter((s): s is string => typeof s === 'string'))] : []);
+/** What `raw` holds that a port of this version's fields leaves out, so an older build hands it back to a newer one. */
+const unknownIn = (raw: unknown, known: object): Record<string, unknown> =>
+  isObj(raw) ? Object.fromEntries(Object.entries(raw).filter(([k]) => !(k in known))) : {};
 const sharedIds = (v: unknown): string[] => (Array.isArray(v) ? SHARED_UNLOCKS.filter((id) => v.includes(id)) : []);
+/** Shared unlocks a newer version added: kept in the wallet, not given to a game that doesn't know them. */
+const unknownIds = (v: unknown): string[] => strings(v).filter((id) => !SHARED_UNLOCKS.includes(id));
 function numberMap(v: unknown, int = true): Record<string, number> {
   const out: Record<string, number> = {};
   if (!isObj(v)) return out;
@@ -174,17 +179,19 @@ export function migrateCurbsideSave(raw: unknown, legacyBest = 0): CurbsideSaveD
     const stats = isObj(raw.stats) ? raw.stats : {};
     const s = save.stats as unknown as Record<string, number>;
     for (const key of Object.keys(s)) s[key] = num(stats[key], s[key], key !== 'playTime');
+    Object.assign(save.stats, unknownIn(raw.stats, s));
     save.best = numberMap(raw.best);
     if (isObj(raw.medals)) {
-      for (const [k, m] of Object.entries(raw.medals)) if (MEDALS.includes(m as Medal)) save.medals[k] = m as Medal;
+      // A medal this version doesn't know is a newer version's: carried, not awarded.
+      for (const [k, m] of Object.entries(raw.medals)) if (MEDALS.includes(m as Medal) || (num(raw.v) > SAVE_VERSION && typeof m === 'string')) save.medals[k] = m as Medal;
     }
     save.raceTimes = numberMap(raw.raceTimes, false);
     if (Array.isArray(raw.packages)) {
       save.packages = [...new Set(raw.packages.filter((i): i is number => Number.isInteger(i) && i >= 0))].sort((a, b) => a - b);
     }
     save.frenzies = strings(raw.frenzies);
-    if (isObj(raw.exports)) save.exports = { done: strings(raw.exports.done), lists: num(raw.exports.lists) };
-    if (isObj(raw.taxi)) save.taxi = { bestStreak: num(raw.taxi.bestStreak) };
+    if (isObj(raw.exports)) save.exports = { ...unknownIn(raw.exports, save.exports), done: strings(raw.exports.done), lists: num(raw.exports.lists) };
+    if (isObj(raw.taxi)) save.taxi = { ...unknownIn(raw.taxi, save.taxi), bestStreak: num(raw.taxi.bestStreak) };
     save.missions = strings(raw.missions);
     save.unlocks = strings(raw.unlocks);
     const veteran = save.stats.playTime >= TUTORIAL_SKIP_PLAYED;
@@ -220,7 +227,7 @@ export function sanitiseShared(raw: unknown): SharedSave | null {
     ...raw,
     v: Math.max(SHARED_VERSION, Math.floor(raw.v) || 0),
     cash: cashOf(raw.cash),
-    unlocks: sharedIds(raw.unlocks),
+    unlocks: [...sharedIds(raw.unlocks), ...unknownIds(raw.unlocks)],
     cred: sanitiseCred(raw.cred),
   };
 }
@@ -247,13 +254,13 @@ export function migrateShared(saves: readonly unknown[]): SharedSave {
 
 export function applyShared(save: Pick<CurbsideSaveData, 'cash' | 'unlocks' | 'cred' | 'sharedWallet'>, shared: SharedSave): void {
   save.cash = shared.cash;
-  save.unlocks = [...save.unlocks.filter((id) => !SHARED_UNLOCKS.includes(id)), ...shared.unlocks];
+  save.unlocks = [...save.unlocks.filter((id) => !SHARED_UNLOCKS.includes(id)), ...sharedIds(shared.unlocks)];
   save.cred = { ...shared.cred, perks: { ...shared.cred.perks } };
   save.sharedWallet = true;
 }
 
 export function sharedFrom(save: Pick<CurbsideSaveData, 'cash' | 'unlocks' | 'cred'>, prev: SharedSave | null = null): SharedSave {
-  return { ...(prev ?? {}), v: Math.max(SHARED_VERSION, prev?.v ?? 0), cash: save.cash, unlocks: sharedIds(save.unlocks), cred: save.cred };
+  return { ...(prev ?? {}), v: Math.max(SHARED_VERSION, prev?.v ?? 0), cash: save.cash, unlocks: [...sharedIds(save.unlocks), ...unknownIds(prev?.unlocks)], cred: save.cred };
 }
 
 export function loadCurbsideSave(store: CurbsideSaveStorage | null, worldId = 'city'): CurbsideSaveData {
@@ -271,17 +278,18 @@ export function loadCurbsideSave(store: CurbsideSaveStorage | null, worldId = 'c
     try {
       save = migrateCurbsideSave(JSON.parse(text));
     } catch {
-      try { store.setItem(`${key}.corrupt`, text); } catch { /* ignore */ }
+      try { keepOriginal(store, key, text, 'corrupt'); } catch { /* ignore */ }
       save = migrateCurbsideSave(null, legacy());
     }
   }
   // Merge shared wallet (`curbside.player`)
   let shared: SharedSave | null = null;
+  const wallet = store.getItem(SHARED_KEY);
   try {
-    const st = store.getItem(SHARED_KEY);
-    if (st) shared = sanitiseShared(JSON.parse(st));
-  } catch { /* ignore */ }
+    if (wallet) shared = sanitiseShared(JSON.parse(wallet));
+  } catch { /* rebuilt below */ }
   if (!shared) {
+    try { if (wallet) keepOriginal(store, SHARED_KEY, wallet, 'corrupt'); } catch { /* ignore */ }
     const allKeys = ['curbside.save', 'curbside.save.lowkey', 'curbside.save.northridge', 'curbside.save.testlake', 'curbside.save.sterling'];
     const rawSaves: unknown[] = [];
     for (const k of allKeys) {

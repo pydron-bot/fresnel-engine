@@ -40,8 +40,12 @@ export function parseProfile(text: string): Map<string, string | null> {
   const fail = () => {
     throw Error('Choose a Curbside profile backup.');
   };
+  if (data?.format === 'curbside-profile' && data.version > 1)
+    throw Error(`This backup is from a newer Curbside (version ${data.version}). Update the game to restore it.`);
   if (data?.format !== 'curbside-profile' || data.version !== 1 || !data.saves) fail();
   const saves = data.saves;
+  // Progress and the wallet are read whatever newer version wrote them, here as in the game.
+  const readable = (v: unknown) => Number.isSafeInteger(v) && (v as number) >= 1;
   const changes = new Map<string, string | null>();
   for (const key of keys) {
     let value = saves[key];
@@ -75,10 +79,10 @@ export function parseProfile(text: string): Map<string, string | null> {
       )
         fail();
     } else if (key === 'curbside.player') {
-      if (value.v !== 1 || typeof value.cash !== 'number' || !value.cred) fail();
+      if (!readable(value.v) || typeof value.cash !== 'number' || !value.cred) fail();
       value = sanitiseShared(value);
     } else {
-      if (value.v !== 1 || typeof value.cash !== 'number' || !value.cred || !Array.isArray(value.missions)) fail();
+      if (!readable(value.v) || typeof value.cash !== 'number' || !value.cred || !Array.isArray(value.missions)) fail();
       value = migrateCurbsideSave(value);
     }
     changes.set(key, JSON.stringify(value));

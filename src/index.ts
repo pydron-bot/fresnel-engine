@@ -46,7 +46,7 @@ export { SceneManager, type GameScene } from './core/sceneManager';
 export { InputManager, type InputSnapshot } from './core/input';
 export { GameCameraRig, type CameraRigMode, type CameraTargetState, type ChaseFeel } from './core/camera';
 export { AudioBus } from './core/audio';
-export { SaveStore, type SaveStoreOptions, type StorageLike } from './core/storage';
+export { SaveStore, keepOriginal, type SaveStoreOptions, type StorageLike } from './core/storage';
 export { deprecate, type Deprecation } from './core/deprecate';
 export { SeededRandom } from './core/random';
 export {

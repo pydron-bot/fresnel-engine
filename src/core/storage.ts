@@ -19,6 +19,20 @@ export interface StorageLike {
   removeItem(key: string): void;
 }
 
+/**
+ * Keep something this build can't read before anything is written over it: copies `raw` to `<key>.<label>`, or
+ * `<key>.<label>.2` and so on when that name already holds something else, and returns the name. Throws when storage
+ * has no room, so the caller doesn't go on to overwrite the only copy.
+ */
+export function keepOriginal(storage: Pick<StorageLike, 'getItem' | 'setItem'>, key: string, raw: string, label = 'unreadable'): string {
+  for (let n = 1; ; n++) {
+    const name = `${key}.${label}${n > 1 ? `.${n}` : ''}`;
+    const held = storage.getItem(name);
+    if (held === null) storage.setItem(name, raw);
+    if (held === null || held === raw) return name;
+  }
+}
+
 export interface SaveStoreOptions<T> {
   storage?: StorageLike;
   /** Upgrade data saved under an older (or newer) schema version. Return null to reset to defaults. */
@@ -67,8 +81,11 @@ export class SaveStore<T extends Record<string, unknown>> {
   private readonly store: StorageLike;
   private readonly migrate?: SaveStoreOptions<T>['migrate'];
   private cached: T;
-  /** What is in storage that this build didn't write and mustn't destroy: kept under `name` before the next write. */
-  private displaced: { name: string; raw: string } | null = null;
+  /**
+   * What is in storage that this build can't use whole and mustn't destroy: set aside before the next write, as
+   * `<key>.v<version>`, or as `<key>.corrupt` when it has no version or fields of the wrong kind.
+   */
+  private displaced: { version: number | null; raw: string } | null = null;
   /** The last storage write/read error, or null. */
   lastError: unknown = null;
 
@@ -102,16 +119,16 @@ export class SaveStore<T extends Record<string, unknown>> {
       const raw = this.store.getItem(this.key);
       if (raw) {
         // Until it proves to be this version's.
-        this.displaced = { name: `${this.key}.corrupt`, raw };
+        this.displaced = { version: null, raw };
         const parsed = JSON.parse(raw) as { v?: unknown; data?: unknown };
         const data = parsed && typeof parsed.data === 'object' && parsed.data !== null && !Array.isArray(parsed.data)
           ? (parsed.data as Record<string, unknown>)
           : null;
         if (data) {
-          if (typeof parsed.v === 'number') this.displaced = { name: `${this.key}.v${parsed.v}`, raw };
+          if (typeof parsed.v === 'number') this.displaced = { version: parsed.v, raw };
           const own = parsed.v === this.version ? null : this.ownCopy();
           if (parsed.v === this.version) {
-            this.displaced = null;
+            this.displaced = this.fits(data) ? null : { version: null, raw };
             next = this.sanitize(data);
           } else if (own) {
             next = this.sanitize(own);
@@ -155,6 +172,7 @@ export class SaveStore<T extends Record<string, unknown>> {
   reset(): T {
     this.cached = clone(this.defaults);
     try {
+      this.setAside();
       this.store.removeItem(this.key);
       this.lastError = null;
     } catch (e) {
@@ -175,18 +193,28 @@ export class SaveStore<T extends Record<string, unknown>> {
     }
   }
 
+  /** If there's no room to keep it, this throws and the original stays where it is. */
+  private setAside(): void {
+    if (!this.displaced) return;
+    const { version, raw } = this.displaced;
+    if (version === null) keepOriginal(this.store, this.key, raw, 'corrupt');
+    else this.store.setItem(`${this.key}.v${version}`, raw);
+    this.displaced = null;
+  }
+
   private write(): void {
     try {
-      if (this.displaced) {
-        // If there's no room to keep it, this throws and the original stays where it is.
-        this.store.setItem(this.displaced.name, this.displaced.raw);
-        this.displaced = null;
-      }
+      this.setAside();
       this.store.setItem(this.key, JSON.stringify({ v: this.version, data: this.cached }));
       this.lastError = null;
     } catch (e) {
       this.lastError = e;
     }
+  }
+
+  /** Whether every known field has the right kind, so {@link sanitize} loses nothing. */
+  private fits(data: Record<string, unknown>): boolean {
+    return Object.entries(data).every(([k, v]) => !(k in this.defaults) || sameKind(this.defaults[k], v));
   }
 
   /** Keep known fields of the right kind; unknown extra fields are preserved for forward compatibility. */

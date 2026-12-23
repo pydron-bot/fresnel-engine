@@ -1420,6 +1420,7 @@
       "julianDay": "fresnel-engine",
       "jumpAirtime": "fresnel-engine/vehicles",
       "keepHumanoidLod": "fresnel-engine/characters",
+      "keepOriginal": "fresnel-engine",
       "keySteerLimit": "fresnel-engine",
       "keyToNavCommand": "fresnel-engine",
       "knockKeep": "fresnel-engine/urban",

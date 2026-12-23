@@ -641,6 +641,7 @@
     "isDaylight": "function",
     "isPausedInterval": "function",
     "julianDay": "function",
+    "keepOriginal": "function",
     "keySteerLimit": "function",
     "keyToNavCommand": "function",
     "lateness": "function",

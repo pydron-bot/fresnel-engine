@@ -162,6 +162,8 @@ export function sanitiseCred(v: unknown): CredSave {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return c;
   const o = v as Record<string, unknown>;
   const whole = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x > 0 ? Math.floor(x) : 0);
+  // What a newer version added comes along, so playing this one doesn't lose it.
+  for (const [k, x] of Object.entries(o)) if (!(k in c)) (c as unknown as Record<string, unknown>)[k] = x;
   c.total = whole(o.total);
   const perks = o.perks;
   let ranks = 0;
@@ -171,6 +173,8 @@ export function sanitiseCred(v: unknown): CredSave {
       if (r > 0) c.perks[id] = r;
       ranks += r;
     }
+    for (const [id, r] of Object.entries(perks))
+      if (!(PERK_IDS as readonly string[]).includes(id) && whole(r) > 0) (c.perks as Record<string, number>)[id] = whole(r);
   }
   c.picked = Math.min(levelFor(c.total).level, Math.max(ranks, whole(o.picked)));
   return c;
