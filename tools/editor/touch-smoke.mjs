@@ -151,6 +151,23 @@ async function sceneStudio(base) {
   assert.notEqual(await place(), origin, 'the gizmo works again');
   await page.tap('#undo');
 
+  step('scene: a pinch selects nothing, a tap does');
+  await page.tap('#add');
+  await page.tap('#focus');
+  await page.locator('#nodes button').first().tap();
+  await frames(page);
+  const chosen = () => page.locator('#nodes button[aria-pressed=true]').textContent();
+  const first = await chosen();
+  // The second box is in the middle, the first one chosen. The second finger lands on the box and hardly moves.
+  await hand.down(empty);
+  await hand.down(empty, centre);
+  await hand.up();
+  assert.equal(await chosen(), first, 'a pinch');
+  await hand.tap(centre);
+  assert.notEqual(await chosen(), first, 'a tap');
+  await page.tap('#undo');
+  await page.locator('#nodes button').first().tap();
+
   step('scene: sculpting with one finger, moving the camera with two');
   await page.selectOption('#brush', 'raise');
   /** On the ground beside the box, seen from where Frame puts the camera; and below its near edge. */

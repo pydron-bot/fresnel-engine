@@ -3,7 +3,7 @@
  * Compare fixed scenes with their approved pictures (after `npm run build:demo`).
  *
  *   npm run test:visual -- [--only=curbside-city,bay] [--backend=webgpu|webgl|both] [--shard=1/2]
- *                          [--approve] [--out=visual-diffs] [--dist=dist-demo]
+ *                          [--approve] [--out=visual-diffs] [--dist=dist-demo] [--keep=dir: every picture, as PNG]
  *
  * A picture that differs fails the run and leaves `<out>/<scene>-<renderer>.png`: approved, now and where they differ,
  * side by side. Look at it. If the change is meant, run again with `--approve` and commit the new picture.
@@ -41,20 +41,28 @@ export async function open(browser, base, scene, backend, { before } = {}) {
   page.on('pageerror', (e) => errors.push(e.message.split('\n')[0]));
   await holdStill(page, scene);
   await before?.(page);
-  await page.goto(`${base}${scene.path}?${scene.query}${backend === 'webgl' ? '&backend=webgl&webgl' : ''}`);
-  await held(page);
+  try {
+    await page.goto(`${base}${scene.path}?${scene.query}${backend === 'webgl' ? '&backend=webgl&webgl' : ''}`);
+    await held(page);
+  } catch (e) {
+    // A page that never gets ready has usually said why.
+    throw new Error([String(e).split('\n')[0], ...errors].join('; '));
+  }
   return { page, errors, close: () => context.close() };
 }
 
 /** Put one shot's scene in place and read it. */
-export async function shoot(page, shot, { fault } = {}) {
+export async function shoot(page, shot, backend, { fault } = {}) {
   await reseed(page);
   if (shot.pose) await page.evaluate(shot.pose, shot.arg ?? null);
   await redrawWith(page, shot.redraw);
   await fault?.(page);
   await step(page, shot.frames);
   await step(page, shot.settle ?? 4, 0);
-  return grab(page, WIDTH);
+  const picture = await grab(page, WIDTH);
+  // Pages fall back to WebGL 2 by themselves, and it looks the same: that would pass for a WebGPU picture.
+  if (picture.backend !== backend) throw new Error(`${picture.backend} drew this, not ${backend}`);
+  return picture;
 }
 
 /** A blank page that reads, writes and lays out pictures: the browser has the codecs, so no image library is needed. */
@@ -165,11 +173,7 @@ async function main() {
           const { page, errors } = await open(browser, server.url, scene, backend);
           for (const shot of scene.shots) {
             const name = `${scene.name}-${shot.name}-${backend}`;
-            const now = await shoot(page, shot);
-            if (blank(now)) {
-              fail(name, 'the picture is blank');
-              continue;
-            }
+            const now = await shoot(page, shot, backend);
             const path = approvedPath(name);
             const known = existsSync(path);
             const before = known ? await pictures.read(path) : null;
@@ -180,7 +184,12 @@ async function main() {
               : resized
                 ? `${before.width}×${before.height} approved, now ${now.width}×${now.height}`
                 : 'nothing approved yet';
-            if (approve) {
+            if (blank(now)) {
+              mkdirSync(out, { recursive: true });
+              if (result) await pictures.sheet(`${out}/${name}.png`, `${name} · blank`, before, now, result);
+              else await pictures.write(`${out}/${name}.png`, now);
+              fail(name, `the picture is blank; see ${out}/${name}.png`);
+            } else if (approve) {
               if (result?.same) console.log(`ok   ${name}: ${numbers}, kept`);
               else {
                 await pictures.write(path, now, 'image/webp', 0.86);

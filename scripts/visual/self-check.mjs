@@ -59,7 +59,7 @@ try {
           const pictures = await studio(browser);
           const expected = await pictures.read(approvedPath(id));
           const { page } = await open(browser, server.url, scene, backend, { before: broken ? before : undefined });
-          const now = await shoot(page, shot, { fault: broken ? fault : undefined });
+          const now = await shoot(page, shot, backend, { fault: broken ? fault : undefined });
           const result = compare(expected, now, scene.limits);
           const right = result.same !== broken;
           if (!right) wrong++;

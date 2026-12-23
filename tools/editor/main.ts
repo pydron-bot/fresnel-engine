@@ -149,12 +149,15 @@ async function boot() {
     gizmo.pointerUp(null);
   };
   const fingers = new Set<number>();
-  let gizmoWas = true;
+  let gizmoWas = true,
+    pinched = false;
   canvas.addEventListener(
     'pointerdown',
     (e) => {
       fingers.add(e.pointerId);
+      if (fingers.size === 1) pinched = false;
       if (fingers.size !== 2) return;
+      pinched = true;
       letGo();
       // Nor may the second finger take hold of it, wherever it lands.
       gizmoWas = gizmo.enabled;
@@ -1163,7 +1166,8 @@ async function boot() {
     true,
   );
   canvas.onpointerup = (e) => {
-    if (preview || manipulating || busy || brush.active()) return;
+    // Lifting the fingers of a pinch is not a tap on what is under them.
+    if (preview || manipulating || busy || pinched || brush.active()) return;
     if (down.distanceTo(new T.Vector2(e.clientX, e.clientY)) > 4) return;
     const b = canvas.getBoundingClientRect();
     ray.setFromCamera(

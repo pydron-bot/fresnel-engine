@@ -1,5 +1,7 @@
+import { readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { blank, compare } from '../scripts/visual/compare.mjs';
+import { PAGES } from '../scripts/visual/scenes.mjs';
 
 const width = 240;
 const height = 132;
@@ -66,5 +68,13 @@ describe('comparing two pictures', () => {
   });
   it('refuses pictures of different sizes', () => {
     expect(() => compare(expected, { ...expected, width: width / 2, height: height * 2 })).toThrow('240×132 and 120×264');
+  });
+});
+
+describe('the approved pictures', () => {
+  it('are one for each view and renderer, and no more', () => {
+    const wanted = PAGES.flatMap(({ name, shots }) => shots.flatMap((shot) => ['webgl', 'webgpu'].map((on) => `${name}-${shot.name}-${on}.webp`)));
+    expect(new Set(wanted).size).toBe(wanted.length);
+    expect(readdirSync('scripts/visual/approved').sort()).toEqual(wanted.sort());
   });
 });

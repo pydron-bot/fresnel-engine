@@ -107,7 +107,8 @@ export function brushTools(
     if (!mode.value || api.blocked()) return;
     // A second finger is a pinch: what the first one began was not meant.
     if (fingers.size > 1) return cancel();
-    if (e.button !== 0) return;
+    // With a modifier held, the left button moves the camera.
+    if (e.button !== 0 || e.shiftKey || e.ctrlKey || e.metaKey) return;
     const p = hit(e);
     if (!p) return;
     const tool = mode.value;

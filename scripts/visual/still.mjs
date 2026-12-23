@@ -77,18 +77,19 @@ export async function holdStill(page, { ready, seed = 1 }) {
     };
     native(pump);
 
-    const canvases = [];
+    /** Every canvas with a GPU context, and which renderer that is. */
+    const canvases = new Map();
     const getContext = HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext = function (type, ...rest) {
       const context = getContext.call(this, type, ...rest);
-      if (context && /^webg/.test(type) && !canvases.includes(this)) canvases.push(this);
+      if (context && /^webg/.test(type)) canvases.set(this, type === 'webgpu' ? 'webgpu' : 'webgl');
       return context;
     };
     /** The canvas the scene is drawn on: the biggest one showing. */
     const sceneCanvas = () => {
       let best = null;
       let area = 0;
-      for (const c of canvases) {
+      for (const c of canvases.keys()) {
         const r = c.getBoundingClientRect();
         if (c.isConnected && r.width * r.height > area) {
           area = r.width * r.height;
@@ -143,7 +144,7 @@ export async function holdStill(page, { ready, seed = 1 }) {
       const { data } = g.getImageData(0, 0, width, height);
       let text = '';
       for (let i = 0; i < data.length; i += 0x8000) text += String.fromCharCode(...data.subarray(i, i + 0x8000));
-      return { data: btoa(text), width, height };
+      return { data: btoa(text), width, height, backend: canvases.get(from) };
     }
   }, seed);
 }
@@ -170,7 +171,7 @@ export const redrawWith = (page, fn) => page.evaluate(`void (window.__still.redr
 
 /**
  * Draw one more frame without letting time pass, and read the scene's canvas from it, `width` pixels wide:
- * `{ data, width, height }`, RGBA. The HUD is not in it.
+ * `{ data, width, height, backend }`, RGBA. The HUD is not in it.
  */
 export async function grab(page, width) {
   const picture = await page.evaluate((w) => window.__still.step(1, 0, w), width);
