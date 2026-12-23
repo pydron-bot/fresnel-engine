@@ -2,7 +2,7 @@
 
 [Explore the waterfront](https://deeek.org/fresnel-engine/bay/index.html) · [Edit the district](https://deeek.org/fresnel-engine/studio/index.html?sample=bay) · [Compare performance](https://deeek.org/fresnel-engine/bay/index.html?benchmark=1)
 
-Bay brings rendering, simulation and authoring together in one district. The [roadmap lab](https://deeek.org/fresnel-engine/features/roadmap/index.html) still exposes individual systems for debugging. The [milestone log](../../ENGINE_ROADMAP_PROGRESS.md) tracks the 14 projects and their remaining work.
+Bay brings rendering, simulation and authoring together in one district. The [roadmap lab](https://deeek.org/fresnel-engine/features/roadmap/index.html) still exposes individual systems for debugging. The [milestone log](../archive/roadmap/ENGINE_ROADMAP_PROGRESS.md) tracks the 14 projects and their remaining work.
 
 ## Live frame timing
 
@@ -115,7 +115,7 @@ The [compiled sample](../../tests/docs/bay.ts) combines a small tile cache, weat
 |---|---|---|
 | Sky and sea | [coast.ts](../../examples/bay/coast.ts) | [Density sampling, water and lighting](bay-coast.md) |
 | Streaming | [forest.ts](../../examples/bay/forest.ts) | [Priority, cancellation and LOD](bay-tiles.md) |
-| Fracture | [gate.ts](../../examples/bay/gate.ts) | [Collision and navigation](05-progress.md) |
+| Fracture | [gate.ts](../../examples/bay/gate.ts) | [Collision and navigation](physics.md) |
 | Characters | [people.ts](../../examples/bay/people.ts) | [Locomotion, IK and balance](bay-people.md) |
 | Vehicles | [traffic.ts](../../examples/bay/traffic.ts) | [Lane tracking and grip](bay-traffic.md) |
 | Editing | [Studio](../../tools/editor/README.md) | [Project workflow](README.md) |

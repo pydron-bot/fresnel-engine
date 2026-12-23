@@ -132,7 +132,7 @@ export const CURBSIDE_LOOK_CSS = {
 } as const;
 
 /**
- * What differed from the original and how 6.8.0 wires it (`docs/WIRING_TASK8_LOOK_GRADE.md`). The per-building data
+ * What differed from the original and how 6.8.0 wires it (`docs/archive/curbside/WIRING_TASK8_LOOK_GRADE.md`). The per-building data
  * itself (paint, roofs, shops, neon) is `cityPlan.ts`, pinned to the original's output building by building.
  */
 export const FRESNEL_VS_ORIGINAL_LOOK_DIFF = [

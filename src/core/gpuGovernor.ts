@@ -1,5 +1,5 @@
 /**
- * `GpuBudgetGovernor` (Item 6 of docs/OPTIMIZATION_BACKLOG.md):
+ * `GpuBudgetGovernor` (Item 6 of docs/archive/engine/OPTIMIZATION_BACKLOG.md):
  *
  * Holds a target frame time by scaling resolution (`renderScale`) and zero-compile effect quality
  * (`ssrScale`, `motionBlurScale`, `bloomScale`, `lodBias`, `distantShadingBias`) using the engine's

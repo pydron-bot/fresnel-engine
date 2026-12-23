@@ -1,4 +1,6 @@
-# Fresnel Engine production plan
+# Fresnel production milestones and acceptance tests
+
+[Current priorities](../../plan.md) · [Device and format coverage](support.md) · [Developer walkthroughs](README.md)
 
 **Proposed December 21, 2026 · revised December 22 after the RC48 audit · Baseline [9.0.0 RC47](../../CHANGELOG.md)**
 
@@ -11,7 +13,7 @@ Fresnel should let someone create, play, debug and publish a 3D game in a browse
 | 11 · Visual fidelity and simulation | Scalable environments, characters and effects | The same authored scene meets its budgets across quality tiers. |
 | 12 · Platform and ecosystem | Teams, extensions and distribution | An external team maintains a game and a plugin across engine upgrades. |
 
-These versions describe a proposed sequence. Confirm scope and supported platforms at each release review. Track verified work separately in the [developer guide](README.md) and [progress log](../../ENGINE_ROADMAP_PROGRESS.md).
+The [root plan](../../plan.md) tracks current work. Use this document for the proposed sequence, design decisions and release criteria. The [milestone log](../archive/roadmap/ENGINE_ROADMAP_PROGRESS.md) records earlier work.
 
 ## Starting point
 
@@ -27,7 +29,7 @@ Fresnel already has both WebGPU and WebGL 2 rendering, fixed-step simulation, st
 | [TETHER Quick](tether-quick.md) exercises authoritative multiplayer. | Add reusable replication, reconnection, latency handling and operational tools. |
 | Automated browser checks exercise both renderers. | Measure sustained play on real hardware and catch failures where the HUD works over a blank scene. |
 
-The [RC19 release checklist](release9.md) predates several of these capabilities. The [support matrix](support.md) replaces it as the record of what is claimed and what checks it.
+The [RC19 release checklist](../archive/roadmap/release9.md) predates several of these capabilities. The [support matrix](support.md) replaces it as the record of what is claimed and what checks it.
 
 ### What the audit changed in this plan
 
@@ -54,7 +56,7 @@ Keep the stable release focused on the supported web runtime, current file forma
 |---|---|---|
 | RC48 · Audit · **done** | [Support matrix](support.md) of targets, renderers, entry points, file formats and checks. Blank-scene check in the browser smoke test. Saves survive a rollback. | Every row names a check that exists, which a unit test enforces. Blanking Curbside's canvas fails CI with the HUD still up, and a lost renderer is reported as that. |
 | RC49 · Diagnostics · **first iPhone report in, 15-minute runs to come** | [Session report](support.md#measure-a-device) from the debug panel: frame and main-thread time by half minute, GPU time where offered, draw calls, triangles, texture and script memory, quality changes, long frames by cause, sessions cut short. | A phone report identifies the actual backend, resolution, quality tier and build. A recorded slow frame can be traced to a subsystem. Unavailable counters are labeled. |
-| RC50 · Mobile reliability · **loading done, the rest to come** | Exercise first launch, rotation, safe areas, simultaneous controls, audio unlock, backgrounding, context or device loss and low-memory recovery. Run the existing touch, sound, offline and Studio checks in CI. Give TETHER the renderer recovery Curbside has. | TETHER draws before rotation. Curbside accepts camera taps while driving. Audio resumes correctly. Recovery restores play or offers a safe restart without corrupting saves. |
+| RC50 · Mobile reliability · **shader preparation improved, recovery and CI open** | Exercise first launch, rotation, safe areas, simultaneous controls, audio unlock, backgrounding, context or device loss and low-memory recovery. Run the existing touch, sound, offline and Studio checks in CI. Give TETHER the renderer recovery Curbside has. | TETHER draws before rotation. Curbside accepts camera taps while driving. Audio resumes correctly. Recovery restores play or offers a safe restart without corrupting saves. |
 | RC51 · Compatibility | Classify supported and experimental APIs. Define versioning, deprecation and migration rules. Preserve original projects before conversion. Keep a fixture of every format version. | A clean consumer builds under both supported TypeScript resolution modes. Previous save and project fixtures open, migrate and round-trip. Unsupported future versions fail safely. |
 | RC52 · Visual regression | Compare fixed scenes against approved pictures. Cover model streaming, archive recovery, Director playback and touch editing. | A changed material or missing model fails with the two pictures side by side. Repeated streaming runs release resources. |
 | RC53 · Independent publishing | Build a small game from a clean directory using installed public exports. Package assets, offline cache, version metadata and an update path. | Publish to a fresh URL. Complete a session, reopen offline, upgrade with a saved game and roll back safely. Rebuild from a clean checkout without engine source paths. |

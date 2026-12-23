@@ -1,5 +1,7 @@
 # Sky, clouds and fog: todo from Frostbite 2016 and RDR2 2019
 
+Research notes. Check each proposal against the current implementation before scheduling it. The [engine plan](../plan.md) sets release priorities.
+
 Gaps found by comparing the engine (`src/webgpu/sky/clouds.ts`, `atmosphere.ts`, `froxels.ts`, `post/post.ts`) with two talks:
 
 - **[F16]** Hillaire, *Physically Based Sky, Atmosphere and Cloud Rendering in Frostbite*, SIGGRAPH 2016 course notes.

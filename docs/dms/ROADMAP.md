@@ -1,6 +1,8 @@
-# DMS roadmap: what is left
+# DMS experiments and acceptance targets
 
-Gaps, realism phase status, other open work, targets and open questions. Per-phase detail is in [REALISM_PHASES.md](REALISM_PHASES.md). [← index](../DMS.md)
+[Engine priorities](../../plan.md) · [Remaining experiments](#other-open-work-not-in-the-realism-plan) · [Workbench evaluation](../roadmap/workbench.md)
+
+Gaps, realism phase status, other open work, targets and open questions. Per-phase detail is in [REALISM_PHASES.md](../archive/dms/REALISM_PHASES.md). [← index](../DMS.md)
 
 ## Gaps the realism work closes
 
@@ -16,7 +18,7 @@ Gaps, realism phase status, other open work, targets and open questions. Per-pha
 | G8 | ~~Hand-authored poses~~ — **R7 pipeline landed (`7.24–7.27.0`)** (`dms:train --bvh` style rewards, clean-room `athletic-stand.bvh`, `dms:optimize`) | |
 | G9 | ~~No realism metric~~ — **closed in R0 (`7.20.0`)** (all 10 ranges sourced from published literature) | |
 
-## Active execution plan (learned motor core + automated tuning) — COMPLETE
+## Completed motor control and tuning work
 
 All 5 steps of the hybrid learned/procedural architecture are landed:
 
@@ -30,7 +32,7 @@ All 5 steps of the hybrid learned/procedural architecture are landed:
 
 | Phase | Gap | Status |
 |---|---|---|
-| **R0** [Measure](REALISM_PHASES.md#r0--measure-realism-first-remaining) | G9, sizes G1 | **done (`7.20.0` — all 10 ranges sourced + BVH Studio compare)** |
+| **R0** [Measure](../archive/dms/REALISM_PHASES.md#r0--measure-realism-first-remaining) | G9, sizes G1 | **done (`7.20.0` — all 10 ranges sourced + BVH Studio compare)** |
 | **R1** Delay and noise | G4 | **done (`7.16.0`)** |
 | **R2** Muscle model | G2, G3 | **done (`7.17.0`)** |
 | **R3** Remove the hand of god (learned balance + get-up) | G1 | **done (`7.18–7.28.0`: R3.1–R3.3 balance + get-up wired into supervisor & Lab)** |

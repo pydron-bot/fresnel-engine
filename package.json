@@ -136,6 +136,15 @@
   "files": [
     "dist",
     "README.md",
+    "plan.md",
+    "CHANGELOG.md",
+    "ASSETS_CREDITS.md",
+    "examples/curbside-city/CHANGELOG.md",
+    "examples/tethered/CHANGELOG.md",
+    "examples/public/assets/render-lab/CREDITS.md",
+    "tools/editor/README.md",
+    "scripts/blender/shops/README.md",
+    "scripts/blender/source/README.md",
     "docs",
     "scripts/codemod-7.0/*.mjs",
     "scripts/codemod-7.0/symbol-map.json"

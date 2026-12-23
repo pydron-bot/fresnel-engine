@@ -65,7 +65,7 @@ The viewport uses Fresnel GamePipeline with the phone quality preset. The host p
 
 ## Test the lab wall
 
-Open [the wall in Studio](https://deeek.org/fresnel-engine/studio/index.html?sample=wall). Choose **Walk test · 1 s** in Scene for a paused inspection after 60 forward ticks. Orbit the view or toggle **Player view**. The cyan ring shows the player footprint. The line above it reaches the eye, where cyan markers indicate XZ contact corrections. Amber outlines show the collision bounds. **JSON** includes the player position and radius, corrections and ray. Switch the filter to inspect a subset. See the [walkthrough and contact API example](../../docs/roadmap/05-progress.md).
+Open [the wall in Studio](https://deeek.org/fresnel-engine/studio/index.html?sample=wall). Choose **Walk test · 1 s** in Scene for a paused inspection after 60 forward ticks. Orbit the view or toggle **Player view**. The cyan ring shows the player footprint. The line above it reaches the eye, where cyan markers indicate XZ contact corrections. Amber outlines show the collision bounds. **JSON** includes the player position and radius, corrections and ray. Switch the filter to inspect a subset. See the [walkthrough and contact API example](../../docs/roadmap/physics.md).
 
 ## Build a scene
 

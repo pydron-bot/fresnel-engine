@@ -1,5 +1,4 @@
-# Keep the npm package to the written docs: the evidence folders (screenshots, logs, probes) stay in the repo only.
-*/
-!roadmap/
-roadmap/*
-!roadmap/*.md
+# Include written guides and their linked history. Evidence stays in the repository.
+**/*
+!**/
+!**/*.md

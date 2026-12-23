@@ -1,5 +1,5 @@
 /**
- * The original's world effects that Phase 6 left unwired (Unreleased; `docs/WIRING_TASK9_PHASE6.md`): downtown's rooftop
+ * The original's world effects that Phase 6 left unwired (Unreleased; `docs/archive/curbside/WIRING_TASK9_PHASE6.md`): downtown's rooftop
  * searchlights, the midnight fireworks, the park water (fountains, sprinklers) and the daytime flyovers' shadows. Ports of original Curbside's `world/searchlights.ts` (the plan), `render/look.ts`
  * (the beams), `world/cityMesh.ts` (the lamp housings), `render/fireworks.ts`, `world/parkWater.ts`,
  * `render/waterLook.ts` and `render/flyovers.ts` (its shadow: `island/ubTsl.ts`), pinned against the original's own

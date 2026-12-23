@@ -1,6 +1,6 @@
 # Support matrix
 
-What Fresnel claims at 9.0.0 RC48, what checks each claim, and what is missing. **Checked** means the check runs on every push to `main` and every pull request. **By hand** means the command exists and someone has to run it. **Not measured** means nobody has yet. A [unit test](../../tests/supportMatrix.test.ts) keeps every command and file named here real.
+The RC48 audit established this matrix. See the [current plan](../../plan.md) for RC50 follow-up and the [release criteria](production-plan.md#90-stable-decision) for 9.0. **Checked** means the check runs on every push to `main` and every pull request. **By hand** means the command exists and someone has to run it. **Not measured** means nobody has yet. A [unit test](../../tests/supportMatrix.test.ts) keeps every command and file named here real.
 
 The repository owner owns every row until it is given to someone else.
 
@@ -10,7 +10,7 @@ No row here is verified on hardware. Software-rendered runs in CI say whether a 
 
 | Target | Goal | State |
 |---|---|---|
-| iPhone 15 Pro, Safari | 30 fps on `phone`, held for 15 minutes | Not measured. Two screenshots of Curbside from a phone, no report. |
+| iPhone 15 Pro, Safari | 30 fps on `phone`, held for 15 minutes | Safari qualification pending. The [short Chrome run and startup reports](../../CHANGELOG.md#900-rc50) do not cover a sustained Safari session. |
 | Midrange Android phone, Chrome | 30 fps on `phone`, held for 15 minutes | Not measured |
 | Integrated-graphics laptop | 60 fps on `medium` | Not measured |
 | Gaming laptop | 60 fps on `high` | Not measured |
@@ -33,7 +33,7 @@ The file holds the browser, GPU, screen size, page address, quality tier, timing
 | Curbside on `phone` draws at most 165 calls and 310k triangles, and compiles nothing in play | Checked: `scripts/bench.mjs`, seven scenes on both renderers | |
 | Curbside comes back after losing the renderer | Checked: [unit tests](../../tests/curbsideGpuRecovery.test.ts) of the decision | TETHER and the other pages only show the error. RC50. |
 | An offline edition starts a downloaded release on its next launch, unless another window is still open | Checked: `npm run test:offline:update` | Two tiny releases around the real worker, in Chromium. Not on an iPhone. |
-| Curbside and TETHER play offline and update | By hand: `npm run test:curbside:offline`, `npm run test:tether:offline`, `npm run test:curbside:upgrade` | RC50 puts them in CI |
+| Curbside and TETHER play offline and update | By hand: `npm run test:curbside:offline`, `npm run test:tether:offline`, `npm run test:curbside:upgrade` | Planned for CI |
 | Sound starts on touch, and stops for pause and mute | By hand: `npm run test:curbside:sound` | Never heard on a phone by a check |
 
 Baseline for RC47, `phone` tier, software rendering: the busiest scene peaked at 140 draw calls and 301k triangles on WebGL 2, 137 and 278k on WebGPU. `high` idles at 214 calls and 1,377k triangles and has no budget.
@@ -58,7 +58,7 @@ The [symbol map](../../scripts/codemod-7.0/symbol-map.json) lists the exported n
 | Director | By hand: `npm run test:director` |
 | Music | By hand: `npm run test:studio-music` |
 
-Reading and writing the files is checked by unit tests. The editors themselves are not in CI until RC50.
+Reading and writing the files is checked by unit tests. Browser checks for the editors remain manual pending the CI work in the plan.
 
 ## Saved files
 

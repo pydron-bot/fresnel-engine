@@ -1,5 +1,5 @@
 /**
- * Persistent Shader Warmup Cache & Compile Stall Profiler (Item 4 of docs/OPTIMIZATION_BACKLOG.md):
+ * Persistent Shader Warmup Cache & Compile Stall Profiler (Item 4 of docs/archive/engine/OPTIMIZATION_BACKLOG.md):
  *
  * Browsers (Dawn/WebGPU, ANGLE/WebGL) maintain their own internal disk pipeline cache keyed by the
  * generated WGSL/GLSL source string and pipeline state — WebGPU intentionally does not expose binary

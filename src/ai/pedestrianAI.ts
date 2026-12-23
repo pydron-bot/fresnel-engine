@@ -2,7 +2,7 @@
  * GTA V-Class Pedestrian AI Core (`src/ai/pedestrianAI.ts`):
  *
  * Clean-room, zero-DOM, allocation-conscious AI layer implementing items **P1–P11** of
- * `docs/PEDESTRIAN_AI_TODO.md`, designed to compose cleanly with `SidewalkCrowdSim`,
+ * `docs/archive/curbside/PEDESTRIAN_AI_TODO.md`, designed to compose cleanly with `SidewalkCrowdSim`,
  * `TrafficSystem`, `DmsSupervisor` (R6 `threat` + `headLook`), and `DmsBvhDriver`:
  *
  *  - **P1. `ShockEventBus`**: typed broadcast events (`gunshot`, `explosion`, `crash`, `siren`,

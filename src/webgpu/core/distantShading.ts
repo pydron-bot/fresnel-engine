@@ -1,5 +1,5 @@
 /**
- * Cheaper shading for distant pixels (Item 8 of docs/OPTIMIZATION_BACKLOG.md):
+ * Cheaper shading for distant pixels (Item 8 of docs/archive/engine/OPTIMIZATION_BACKLOG.md):
  *
  * 1. **Cheaper distant material variants ({@link createDistantMaterial})**:
  *    Strips normal maps, roughness/metalness/AO/bump maps, clearcoat, sheen and IBL fetches into a

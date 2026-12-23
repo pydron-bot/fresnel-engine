@@ -1,4 +1,6 @@
-# DMS status: where it stands today
+# DMS measurement record
+
+The measurements below are versioned baselines. Use [Workbench](../roadmap/workbench.md) to repeat the trials and [the DMS roadmap](ROADMAP.md) for outstanding cases.
 
 Measured numbers at v7.37.0 (21-body rig, R4 `HAND_L/R` migration, zero-wrench `driveParentWorld` standing mode, APA weight-shift unloading, protective chin-tuck & human get-up pacing), the hand-of-god finding, R3 zero-assist policies, and parked items. [← index](../DMS.md)
 

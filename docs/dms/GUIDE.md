@@ -10,7 +10,7 @@ A comprehensive, beginner-friendly manual for Fresnel Engine's **Dynamic Motion 
 2. [Mental Model & "Which Tool Should I Use?"](#2-mental-model--which-tool-should-i-use)
 3. [Touring the Active Ragdoll / DMS Lab](#3-touring-the-active-ragdoll--dms-lab)
 4. [Hello DMS: Minimal Setup in Code (Line by Line)](#4-hello-dms-minimal-setup-in-code-line-by-line)
-5. [Choosing Your Motor Mode (Procedural vs Zero-Wrench vs R3 vs Hybrid)](#5-choosing-your-motor-mode-procedural-vs-zero-wrench-vs-r3-vs-hybrid)
+5. [Choosing Your Motor Mode](#5-choosing-your-motor-mode-game-ready-dmsbvhdriver-vs-procedural-vs-zero-wrench-vs-r3-vs-hybrid)
 6. [Using Each DMS System (Cookbook Reference)](#6-using-each-dms-system-cookbook-reference)
 7. [Worked Example 1: Authoring & Tuning a Custom "Chest Shove & Guard" Animation](#7-worked-example-1-authoring--tuning-a-custom-chest-shove--guard-animation)
 8. [Worked Example 2: Tuning a Gunshot from "Cartoonish Recovery" to "Gritty Limp or Fatal Collapse"](#8-worked-example-2-tuning-a-gunshot-from-cartoonish-recovery-to-gritty-limp-or-fatal-collapse)
