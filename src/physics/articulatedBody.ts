@@ -1565,11 +1565,11 @@ export class ArticulatedHumanoid {
     q.normalize();
   }
 
-  /** Turn `q` by the small rotation (x, y, z): axis times angle, world space. */
-  private turnBy(q: THREE.Quaternion, x: number, y: number, z: number): void {
-    const dx = x * 0.5;
-    const dy = y * 0.5;
-    const dz = z * 0.5;
+  /** Turn `q` by the small rotation `turn`: axis times angle, world space. */
+  private turnBy(q: THREE.Quaternion, turn: THREE.Vector3): void {
+    const dx = turn.x * 0.5;
+    const dy = turn.y * 0.5;
+    const dz = turn.z * 0.5;
     const qx = q.x, qy = q.y, qz = q.z, qw = q.w;
     const nx = qx + (dx * qw + dy * qz - dz * qy);
     const ny = qy + (dy * qw + dz * qx - dx * qz);
@@ -1642,8 +1642,7 @@ export class ArticulatedHumanoid {
 
   /** Turn `b` as the angular impulse `p` turns it: by R * diag(invInertiaLocal) * R^T * p. */
   private applyAngularImpulse(b: ArticulatedBodyLink, p: THREE.Vector3): void {
-    const by = this.applyWorldInvInertia(b, p, this.v7);
-    this.turnBy(b.quat, by.x, by.y, by.z);
+    this.turnBy(b.quat, this.applyWorldInvInertia(b, p, this.v7));
   }
 
   /** Generalized inverse mass for an angular constraint along world axis `n`, into `w`. */
@@ -2241,7 +2240,7 @@ export class ArticulatedHumanoid {
     if (invI < 1e-9) return;
     const need = Math.abs(twist) / invI;
     const corr = (Math.min(need, maxImpulse) * invI) * -Math.sign(twist);
-    this.turnBy(b.quat, 0, corr, 0);
+    this.turnBy(b.quat, this.v6.set(0, corr, 0));
   }
 
   private resolvePointContact(

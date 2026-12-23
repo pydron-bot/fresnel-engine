@@ -29,7 +29,7 @@ Milliseconds a 60 Hz step, best of two runs, RC51 against the version with these
 | | All | 1.34 | 0.57 | −57 % |
 | Eight DMS characters | Bodies | 1.30 | 1.14 | −12 % |
 
-Garbage fell from 280–430 KB a step to 98–124 KB in the scenes with people, and from 667 KB to 82 KB for the eight bodies. It is not nil: what is left is mostly numbers V8 boxes between functions, and it falls as the code warms up. These figures come and go by about a third from one run to the next.
+Garbage fell from 280–430 KB a step to 98–124 KB in the scenes with people, and from 667 KB to 82 KB for the eight bodies. These figures come and go by about a third from one run to the next. It is not nil: what is left is mostly numbers V8 boxes between functions. In the streets it goes on falling as the code warms up, to 20–30 KB a step on the phone street after two minutes of play. The eight bodies stay at about 65 KB.
 
 ## What was slow
 

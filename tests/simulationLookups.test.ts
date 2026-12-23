@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { hypot2, hypot3 } from '../src/core/math2d';
 import { RoadGraph, type RoadEdge } from '../src/ai/roadGraph';
 import { SpatialHash2D } from '../src/ai/spatialHash';
+import { Refilled } from '../examples/curbside-city/refilled';
 
 function rolls(seed: number): () => number {
   let s = seed >>> 0;
@@ -116,5 +117,24 @@ describe('SpatialHash2D.gather', () => {
       expect(kept.length).toBe(most);
     }
     expect(most).toBeGreaterThan(3);
+  });
+});
+
+describe('Refilled', () => {
+  it('holds just what this step put in it, whether more or fewer than last, in records it made before', () => {
+    let made = 0;
+    const r = new Refilled(() => (made++, { x: 0 }));
+    const fill = (...xs: number[]) => {
+      r.clear();
+      for (const x of xs) r.next().x = x;
+      return r.list.map((o) => o.x);
+    };
+    expect(fill(1, 2, 3)).toEqual([1, 2, 3]);
+    const [first] = r.list;
+    expect(fill()).toEqual([]);
+    expect(fill(4)).toEqual([4]);
+    expect(r.list[0]).toBe(first);
+    expect(fill(5, 6, 7)).toEqual([5, 6, 7]);
+    expect(made).toBe(3);
   });
 });
