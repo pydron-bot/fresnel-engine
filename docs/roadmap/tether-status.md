@@ -2,6 +2,47 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-24 — Job 29: Northpass (`origin/wip/northpass` `e9e14fef`) real-card audit (report only)
+
+Report only (zero Curbside edits). Built from `origin/wip/northpass` @ `e9e14fef` on Quadro P1000 (`FRESNEL_GPU=1`, Chromium `153.0.8010.12`). Toured all `26` views from `scripts/curbside-northpass.mjs` plus `4` forced-snow views (`snow-lodge`, `snow-main`, `snow-falls`, `snow-night`), then ran a **full `120 s` road drive** (`45 s` day → `40 s` night → `35 s` snow) on each of the 4 configs. Worktree removed and pruned after measurement.
+
+### Does the Quadro P1000 hold 60 fps on `high` at ~309 calls / 1.33M triangles?
+- **No at the heavy views:** `webgpu high` ran at **`35.2–49.5 ms` (`20–28 fps`)** on `motel` (`386 / 1.28M`), `snow-main` (`369 / 1.27M`), `main` (`356 / 1.24M`), `rain` (`343 / 1.16M`), `grove` (`249 / 1.40M`), `birch` (`307 / 1.39M`), and `switchbacks` (`183 / 1.29M`). `webgl high` ran at **`36.7–52.7 ms` (`19–27 fps`)** on the same views. Lighter ~1.25–1.34M views (`noon` `17.0 ms`, `view` `18.3 ms`, `main-night` `19.4 ms`) stayed closer to 50–59 fps.
+- **2-minute road drive (note mid-drive compiles & tunnel spike below):** `webgpu high` held **solid 60 fps** during `night` (`16.7 / 17.6 ms`, `198–200` draws, `748k–760k` tris) and `snow` (`16.7 / 17.6 ms`, `201–204` draws, `850k–872k` tris), while `day` spiked to `p95 = 209.5 ms` / `max = 1,195 ms` because of `342` mid-drive pipeline compiles and a **`1,700` draw / `2.68M` tri** spike around the south pass tunnel (`x=275, z=731`).
+- **`phone` held 60 fps** (`16.6–16.8 ms` median, `17.7–18.0 ms` p95 overall, `<= 116` draws / `171k` tris across all 30 views), **except** during the same mid-drive compile burst (`135` `webgpu`, `467` `webgl`) and **`790` draw / `863k` tri** spike at the pass tunnel (`x=285–303, z=777–883`).
+
+### Performance summary (`30` views + `120 s` drive, `0` console errors on all 4)
+| Config | Cold load | Drive frames (`avg fps`) | Drive `med / p95 / max` | Drive draws (`med / p95 / max`) | Drive tris (`med / p95 / max`) | `compiled` (views / drive) | Heaviest static views (`draws / tris / medMs`) |
+|---|---:|---:|---:|---:|---:|---:|---|
+| `webgpu high` | `27.8 s` | `5,744` (`47.9`) | `16.7 / 21.9 / 1,195 ms` | `191 / 201 / 1,700` | `713k / 838k / 2.68M` | `0 / 342` | `motel 386/1.28M/44.4ms`, `snow-main 369/1.27M/49.5ms`, `grove 249/1.40M/43.0ms` |
+| `webgpu phone` | `12.7 s` | `6,749` (`56.2`) | `16.6 / 17.7 / 898.4 ms` | `68 / 75 / 790` | `189k / 219k / 863k` | `0 / 135` | `motel 115/171k/16.5ms`, `birch 85/153k/16.3ms`, `snow-main 91/144k/16.2ms` |
+| `webgl high` | `44.7 s` | `4,675` (`39.0`) | `16.8 / 37.7 / 2,229 ms` | `166 / 183 / 1,700` | `661k / 950k / 2.68M` | `0 / 1,034` | `motel 379/1.27M/50.5ms`, `snow-main 337/1.24M/52.6ms`, `grove 225/1.39M/42.1ms` |
+| `webgl phone` | `22.1 s` | `6,168` (`51.4`) | `16.8 / 18.0 / 953.5 ms` | `67 / 74 / 790` | `174k / 214k / 863k` | `0 / 467` | `motel 116/171k/16.0ms`, `birch 86/154k/16.3ms`, `snow-main 92/144k/16.0ms` |
+
+- **By drive phase (`med / p95 / max ms` | `maxDraws / maxTris`):**
+  - `webgpu high`: day `16.7 / 209.5 / 1,195` (`1,700 / 2.68M`), night `16.7 / 17.6 / 37.7` (`200 / 760k`), snow `16.7 / 17.6 / 45.0` (`204 / 872k`).
+  - `webgpu phone`: day `16.6 / 18.4 / 898.4` (`790 / 863k`), night `16.7 / 20.7 / 43.8` (`71 / 205k`), snow `16.8 / 17.4 / 50.8` (`76 / 221k`).
+  - `webgl high`: day `16.7 / 250.6 / 1,211` (`1,700 / 2.68M`), night `16.7 / 17.6 / 2,229` (`168 / 682k`), snow `16.9 / 19.4 / 45.8` (`185 / 974k`).
+  - `webgl phone`: day `16.8 / 89.9 / 953.5` (`790 / 863k`), night `16.8 / 17.4 / 32.9` (`70 / 197k`), snow `16.9 / 17.4 / 89.1` (`75 / 219k`).
+- **Mid-drive pipeline compile labels (common across all 4):** `foliage-picture`, `foliage-picture-facts`, `power lines / island: power-lines`, `ShadowMaterial`, `pistol / ShadowMaterial`, `pistol / weapons`, `Star field`, `Comets`, `Meteors`, `Contrails`, `Contrail heads`, `Contrail aircraft`, `Lightning`, `batch (view culled LOD1)`. *(Caveat: `j29_northpass.mjs` restored `camRig` right after `curbsideAssetsReady` and static tour views where `camera.children` had layers disabled, so `pistol` was first exposed during the drive — the other `100+` compiles and `1,700 / 790` draw spikes occurred around the south pass tunnel.)*
+- **Console errors:** **`0`** on all 4 configs.
+
+### What looks unfinished or wrong (worst first)
+1. **Huge mid-drive compile burst & south pass tunnel draw spike (`1,700` draws / `2.68M` tris `high`; `790` / `863k` `phone`):** `day` stalls hit `898–1,211 ms` (`webgl high` night hit `2,229 ms`). Tunnel entrance (`south-end`, `x=235–303, z=575–883`) blows well past phone's `165 / 310k` budget.
+2. **Broken night-sky / mountain artifact + Main Street emissive glitches:**
+   - **Black triangular wedge/hole** slicing the top-left mountain/sky on **both** `webgpu` and `webgl` (`j29_webgpu_high_lodge-night.webp`).
+   - **Bright cyan floating rectangle** above the Main Street utility pole, plus a **cyan diagonal/vertical hairline** running across the road/shoreline (`j29_webgpu_high_main.webp`, `j29_webgpu_high_main-night.webp`, `j29_webgpu_high_lodge-night.webp`).
+   - **Main Street night (`j29_webgpu_high_main-night.webp`):** tall neon-pink cone/pillar on the far-left horizon, blown-out vertical glowing red-pink beam in the center sky, and a tilted wooden beam floating on the right edge.
+3. **Forced `snow` renders rain instead of snow:** `northpass.ts` has `hasSnow: false, snowShare: 0`, so `setWeather('snow')` draws slanted rain streaks and wet ground (`j29_webgpu_high_snow-main.webp`, `j29_webgl_phone_snow-main.webp`).
+4. **Pass tunnel portal sign clipping & hill/wall seam (`j29_webgpu_high_tunnel.webp`, `j29_webgpu_phone_tunnel.webp`):** `"NORTHPASS TUNNEL 1928"` clips into the arch ring (`"NORTHPAS  NNEL 1928"`), illegible on `phone`; thin stepped wing walls stick out of a smooth blue-grey mound; floating brown log sticks out of the left slope on `phone`; deer wander through tunnel traffic.
+5. **Phone `power-lines` render as dashed floating segments (`j29_webgl_phone_snow-main.webp`):** broken black dashes across the sky instead of continuous wires.
+6. **Giant vertical cutoff cliff wall at map edge (`j29_webgpu_high_trestle.webp`):** right-side mountain range ends in a sharp vertical sliced wall with an airbrushed white sheen.
+7. **Night sky too bright + giant square stars + blown-out lodge windows (`j29_webgpu_high_stars.webp`, `j29_webgpu_high_lodge-night.webp`):** royal-blue night sky, chunky square star sprites, thick flat-white comet streak clipping into a tree, and overly blown-out yellow-white lodge glass bloom.
+8. **Tunnel tree branches & arch seam (`j29_webgpu_high_grove.webp`):** flat tapered cylinder trunk with two stubby horizontal cone branches, dark shadow blob on upper trunk, and jagged black seam along the inner arch edge. *(The `"TUNNEL TREE · 2,140 YEARS · CLEARANCE 5.9 m"` sign is crisp and readable.)*
+9. **Waterfall & cliff faces (`j29_webgpu_high_falls.webp`, `j29_webgpu_high_arch.webp`):** falls read as a smooth flat vertical white sheet spilling from a rounded bump with minimal lip boulders/turbulence; arch bridge truss right end lacks solid stone abutments; cliff faces are smooth/stretched.
+10. **Hot springs & sawmill finish (`j29_webgpu_high_springs.webp`, `j29_webgpu_high_mill.webp`):** hot springs are blocky hexagonal pools with flat cyan water on bare beige ground; sawmill log stacks have pure white flat pentagon end-caps over a bare flat brown yard.
+11. **Minor polish:** Main Street has a bear + elk strolling down traffic beside 4–5 identical silver parked police cars (`j29_webgpu_high_main.webp`); screen-door dither on close tall conifers & concentric outlined cloud loops (`view`, `covered`); motel sign angled bracket overhang (`j29_webgpu_high_motel.webp`). *(Highlights that already look great: lodge shore, `PINE MOTOR LODGE` neon sign, burnt forest `j29_webgpu_high_burnt.webp`, golden birch floor, covered bridge, canoe jetty.)*
+
 ## 2026-12-24 — Job 28: `NextPlace.takeTurns()` fix on `feat/curbside-turns` (`3d4932d5`)
 
 New branch **`feat/curbside-turns`** branched from `origin/wip/smooth` (`3a8eb55c`), pushed to `origin` (`3d4932d5`). Only `examples/curbside-city/travel/nextPlace.ts` and `tests/curbsideNextPlace.test.ts` were changed.
