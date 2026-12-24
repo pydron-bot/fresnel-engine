@@ -21,7 +21,7 @@ function* ghostCar(s: Stage, at: Spot, car: TrafficAgent): Script {
   s.z = car.z;
   car.occupied = false;
   const back = s.deps.graph.reverseOf(at.edge);
-  if (back && s.along(at, { x: s.deps.playerX, z: s.deps.playerZ }) < 0) s.deps.traffic.standOnLane(car, back, 1 - at.t, 0.2);
+  if (back && !s.lost(car) && s.along(at, { x: s.deps.playerX, z: s.deps.playerZ }) < 0) s.deps.traffic.standOnLane(car, back, 1 - at.t, 0.2);
   let met = false;
   yield* s.until(() => {
     const d = s.world.far(car.x, car.z);
@@ -33,8 +33,14 @@ function* ghostCar(s: Stage, at: Spot, car: TrafficAgent): Script {
     if (s.every(3.1)) hooks.sound('eng_idle', car.x, car.z, 0.5, 0.55);
     // At arm's length it isn't there any more.
     if (d < 9) { met = true; return true; }
-    return s.rammed(car) || (seen > 9 && s.world.hidden(car.x, car.z));
+    return s.lost(car) || s.rammed(car) || (seen > 9 && s.world.hidden(car.x, car.z));
   }, 40);
+  if (s.lost(car)) {
+    // Somebody got in and drove it off. So there is somebody in it now.
+    want = 0;
+    yield* s.until(() => fog <= 0.02, 10);
+    return;
+  }
   s.deps.particles.burst({ x: car.x, y: s.groundAt(car.x, car.z) + 1, z: car.z, count: 34, speedMax: 3, upBias: 0.6, gravity: 0, lifeMin: 1, lifeMax: 2.6, sizeStart: 1.2, sizeEnd: 3.4, colorStart: 0xc9d3da, colorEnd: 0x9fabb5, additive: false });
   hooks.sound('wind', car.x, car.z, 1.2, 0.7);
   const { x, z } = car;

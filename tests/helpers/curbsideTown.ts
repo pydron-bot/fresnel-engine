@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { ParticleSystem } from '../../src/index';
 import { DynamicFlashLights } from '../../src/kits/stylized';
-import { RoadGraph, SidewalkCrowdSim, TrafficSystem, type WildlifeAnimal } from '../../src/kits/urban';
+import { RoadGraph, SidewalkCrowdSim, TrafficSystem, type TrafficAgent, type WildlifeAnimal } from '../../src/kits/urban';
 import type { CityLifeStepDeps } from '../../examples/curbside-city/livingCity';
 import { placesOf } from '../../examples/curbside-city/placeLife';
 import { placeFor, type CurbsideMapId } from '../../examples/curbside-city/places/index';
@@ -79,6 +79,13 @@ export function town(id: CurbsideMapId, seed: number, o: { shops?: readonly Shop
   return t;
 }
 export type Town = ReturnType<typeof town>;
+
+/** As the game does it: the player drives `car` off, and the town puts it back in its traffic somewhere else. */
+export function steal(t: Town, car: TrafficAgent): void {
+  t.events.took(car);
+  if (car.parked) t.traffic.takeParked(car, t.eye.x, t.eye.z, 62, 138);
+  else t.traffic.takeAgent(car, t.eye.x, t.eye.z, 64, 132);
+}
 
 /** Where and when each event belongs, if not in the City on a dry Saturday at one o'clock. */
 export const SETTING: Record<string, { map?: CurbsideMapId; hour?: number; raining?: number; snow?: number; shore?: boolean; foot?: boolean }> = {

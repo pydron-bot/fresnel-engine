@@ -7,6 +7,7 @@ import * as THREE from 'three/webgpu';
 import type { SidewalkCrowdSim, SidewalkPed } from '../../src/kits/urban/index';
 import type { BodyKind, Outfit as CharacterOutfit } from '../../src/kits/characters/index';
 import type { CurbsideDistrictKind as DistrictKind } from './crowdProfile';
+import type { TownSave } from './story/curbsideSave';
 import { pickCrowdBody, randomCrowdOutfit } from './characterProfile';
 
 export type CitizenRole = 'local' | 'tourist';
@@ -550,6 +551,38 @@ export class CitizenMemory {
 
   hasFlag(id: number, flag: number): boolean {
     return id >= 0 && id < this.flags.length && (this.flags[id] & flag) !== 0;
+  }
+
+  /** What a save keeps: everybody who feels something about the player still, and until when anybody is in hospital. */
+  save(hour: number): TownSave {
+    const people: TownSave['people'] = {};
+    for (let id = 0; id < this.attitude.length; id++) {
+      const a = this.attitudeOf(id, hour), out = this.roster.dischargeAt[id];
+      if (a === 0 && out <= this.nowHours(hour)) continue;
+      people[id] = [Math.round(this.attitude[id] * 10) / 10, this.flags[id], Math.round(this.changedAt[id] * 100) / 100, Math.round(out * 100) / 100];
+    }
+    return { sig: this.signature, day: this.roster.day, people };
+  }
+
+  /** Take up where a save left off, if it is of these same people. */
+  restore(town: TownSave | undefined): void {
+    if (!town || town.sig !== this.signature) return;
+    this.roster.day = Math.max(this.roster.day, town.day);
+    for (const [k, [attitude, flags, changedAt, out]] of Object.entries(town.people)) {
+      const id = Number(k);
+      if (id >= this.attitude.length) continue;
+      this.attitude[id] = attitude;
+      this.flags[id] = flags;
+      this.changedAt[id] = changedAt;
+      this.roster.dischargeAt[id] = out;
+    }
+  }
+
+  /** Whose town this is: another map, or one with its people changed, has another. */
+  private get signature(): string {
+    let h = this.roster.people.length;
+    for (const p of this.roster.people) h = (Math.imul(h, 31) + p.home * 7 + p.job) >>> 0;
+    return `${this.roster.people.length}-${h.toString(36)}`;
   }
 
   note(id: number, delta: number, flag: number, hour: number, spread = false): void {

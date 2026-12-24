@@ -27,7 +27,13 @@ Pause, open **Observe**, and pick one under **Street events**. From the console:
 - They are staged 40 to 100 metres ahead, out of sight, and start when the player can see them.
 - The same seed gives the same evening (`?seed=7`).
 
-Every event ends by itself, at most five minutes after it began, and when the player leaves it behind. Borrowed cars and people go back to what they were doing, roads open, and what lies about is cleared once nobody is looking.
+Every event ends by itself, at most five minutes after it began, and when the player leaves it behind. Borrowed cars and people go back to what they were doing, roads open, and what lies about is cleared once nobody is looking. A car the player drives off in is theirs: the event lets go of it at once and carries on, or ends, without it.
+
+Watching from Observe neither pays, hurts nor wants the player for anything.
+
+## What is remembered
+
+How people feel about the player, who is in hospital, and which day it is are saved. Feelings are kept for each map and wear off by the day. The day is the same on every map and moves on at midnight, so the weekend comes, with shut offices and the city run. A new game begins on a Tuesday.
 
 ## Add one to a place
 
@@ -62,7 +68,7 @@ What `Stage` offers, in short:
 | | |
 |---|---|
 | Where | `spot`, `off`, `along`, `near`, `stopped` (the player has stopped beside it: how one says yes) |
-| Cars | `car`, `drive` (held, on its road), `free` (as traffic, may be hit and taken), `send` (police, fire engine, ambulance, tow truck), `plough`, `rammed`, `lost`, `away` |
+| Cars | `car`, `drive` (held, on its road), `free` (as traffic, may be hit and taken), `send` (police, fire engine, ambulance, tow truck), `plough`, `rammed`, `taken` (the player has it), `lost`, `away` |
 | People | `person`, `bystanders`, `onlookers`, `go`, `face`, `quit` (out of it for good, not just jumping clear of a car), `out`, `board`, `film`, `panic` |
 | Things | `put`, `show` (this frame only), `throw`, `loot`, `solid`, `water`, `fire`, `smoke`, `dust` |
 | Telling | `hint`, `tell`, `say`, `guide` (the player's route), and `hooks` for pay, heat, sound, blasts, gossip and memory |
@@ -72,7 +78,7 @@ New shapes go in `models.ts` with a cap in `MODEL_CAP`. All of a kind are one in
 
 A power cut puts out whatever asks `powerAt(positionWorld.xz)` in its shader, or `addPowerCut(material)` for its glow. Street lamps, windows, shops, signs and neon do. A new sign or lit window needs it too.
 
-`tests/curbsideEvents.test.ts` runs every event in the catalogue to its end, and cuts each short with the player in the middle, and checks that nothing is left behind. `tests/curbsideEventsPlay.test.ts` plays the ways of joining in. `tests/helpers/curbsideTown.ts` is the town both use.
+`tests/curbsideEvents.test.ts` runs every event in the catalogue to its end, cuts each short with the player in the middle, drives each of its cars off, and checks that nothing is left behind. `tests/curbsideEventsPlay.test.ts` plays the ways of joining in. `tests/helpers/curbsideTown.ts` is the town both use.
 
 ## For the score and the rest of the game
 

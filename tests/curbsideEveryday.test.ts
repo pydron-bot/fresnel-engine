@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { CitizenRoster, TownNews } from '../examples/curbside-city/citizensAndGangs';
+import { CitizenMemory, CitizenRoster, F_HURT, F_TIPPED, TownNews } from '../examples/curbside-city/citizensAndGangs';
+import { defaultSave, migrateCurbsideSave } from '../examples/curbside-city/story/curbsideSave';
 import { isOpen, type Shop } from '../examples/curbside-city/events/everyday';
 import { shopsOf } from '../examples/curbside-city/events/index';
 import { hasPower, POWER_CELL, setPowerCut } from '../src/kits/urban';
@@ -167,5 +168,40 @@ describe('a road that is shut', () => {
     t.traffic.closedRoads.clear();
     t.run(120, undefined, () => count() || into > 0);
     expect(into).toBeGreaterThan(0);
+  });
+});
+
+describe('people remember', () => {
+  const { map } = load('city');
+  const roster = (seed = 7) => new CitizenRoster(seed, map.lots, map.places, () => 'Downtown');
+
+  it('what you did to them, and the day, outlast the page and a trip to another map', () => {
+    const memory = new CitizenMemory(roster());
+    memory.roster.day = 4;
+    memory.note(12, -60, F_HURT, 20);
+    memory.note(30, 40, F_TIPPED, 9);
+    memory.roster.dischargeAt[12] = 4 * 24 + 32;
+    // Through the save, as another page load reads it.
+    const kept = migrateCurbsideSave(JSON.parse(JSON.stringify({ ...defaultSave(), town: memory.save(20) }))).town!;
+    const later = new CitizenMemory(roster());
+    later.restore(kept);
+    expect(later.roster.day).toBe(4);
+    expect(later.attitudeOf(12, 20)).toBeCloseTo(-60);
+    expect(later.hasFlag(12, F_HURT)).toBe(true);
+    expect(later.hasFlag(30, F_TIPPED)).toBe(true);
+    expect(later.roster.dischargeAt[12]).toBe(128);
+    // It wears off as it would have.
+    later.roster.day = 6;
+    expect(later.attitudeOf(12, 20)).toBeCloseTo(memory.attitudeOf(12, 20) + 20);
+  });
+
+  it('a save of somebody else’s town, or of nobody who cares, changes nobody', () => {
+    const memory = new CitizenMemory(roster());
+    expect(memory.save(9).people).toEqual({});
+    memory.note(3, -50, F_HURT, 9);
+    const other = new CitizenMemory(roster(8));
+    other.restore(memory.save(9));
+    other.restore(undefined);
+    expect(other.attitudeOf(3, 9)).toBe(0);
   });
 });

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { CurbsideEvent, Stage } from '../examples/curbside-city/events/index';
-import { DT, expectNoTrace, setting, staged, town, type Town } from './helpers/curbsideTown';
+import { DT, expectNoTrace, setting, staged, steal, town, type Town } from './helpers/curbsideTown';
 
 // Let the test runner hear from us between tests: a minute without a word and it gives this file up.
 afterEach(() => new Promise<void>((done) => setTimeout(done, 0)));
@@ -34,6 +34,28 @@ describe('taking part', () => {
     t.run(3, (w) => w.move(bag.x, bag.z), () => t.state.cash > 0);
     expect(t.state.cash).toBe(1200);
     expect(t.state.heat).toBeGreaterThan(1);
+  });
+
+  it('robbery: driving off in the van is the biggest haul, and brings the robbers and the police after the player', () => {
+    const t = staged('van-heist');
+    t.deps.playerInCar = false;
+    const van = t.traffic.agents.find((a) => a.sceneLocked && a.archetype === 'van')!;
+    const getaway = t.traffic.agents.find((a) => a.sceneLocked && a !== van)!;
+    t.run(1);
+    t.move(van.x + 2, van.z);
+    steal(t, van);
+    expect(t.run(3, undefined, () => t.crowd.pedestrians.some((p) => p.suspect && p.mode === 'shoot')), 'the robbers let it go').toBe(true);
+    expect(t.state.cash).toBe(2600);
+    expect(t.state.heat).toBeGreaterThan(1);
+    expect(van.sceneLocked, 'the van is still held, wherever the town put it').toBe(false);
+    t.move(t.eye.x + 90, t.eye.z);
+    expect(t.run(180, undefined, () => over(t))).toBe(true);
+    // Paid once, and nobody thanks them for it.
+    expect(t.state.cash).toBe(2600);
+    expect(said(t, 'You stopped the robbery')).toBe(false);
+    expect(t.state.gossip.some((l) => /drove off in it|another robber/.test(l))).toBe(true);
+    expect(getaway.sceneLocked).toBe(false);
+    expectNoTrace(t);
   });
 
   it('a borrowed car is painted and cleaned for its part, and its own again once nobody sees it', () => {

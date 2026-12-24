@@ -711,6 +711,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     taxiCompleted: 0,
     chaosMedal: false,
     ownedUpgrades: [] as string[],
+    /** Days gone by, on every map alike (`CitizenRoster.day`). */
+    day: 0,
     stamps: [] as string[],
     gangRespect: {} as Record<string, number>,
     settings: { sound: true, musicVol: 0.42, sfxVol: 0.65, dayCycle: true, crtFilter: false, cameraStyle: 'overhead', touchSteering: 'point', leftHanded: false } as CurbsideSettings,
@@ -978,6 +980,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     !!place.life.beachwear,
   );
   const citizenMemory = new CitizenMemory(citizenRoster);
+  citizenRoster.day = Math.max(0, Math.floor(Number(save.data.day) || 0));
+  citizenMemory.restore(storySave.town);
   const townNews = new TownNews((wx, wz) => city.areaMap.lookup(wx, wz).name || currentMapMeta.name);
   const barkSystem = new BarkSystem(citizenRoster, townNews, place.life.barks);
   const speechOverlay = new SpeechBubbleOverlay(document.body);
@@ -3644,6 +3648,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   }
   /** The road there is a passenger's (`events`), not a delivery's. */
   let eventRoute = false;
+  /** Where the route went before, and where `events` sent it instead. */
+  const routeWas = { x: 0, z: 0 }, routeLent = { x: 0, z: 0 };
   let cred = 0;
   let deliveries = 0;
   let heat = 0;
@@ -3819,10 +3825,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       },
       say: (who, text, seconds) => showDialogue(who, text, seconds),
       sting: (name) => radioAudio.playSting(name),
-      pay: (amount, reason) => earnCash(amount, reason),
-      heat: (stars, reason) => addHeat(stars, false, reason),
-      hurt: (amount) => { if (onFoot) hurtPlayer(amount); else applyCarDamage(ownCar, amount); },
+      // Watched from the air (Observe), it is the camera that is there: the player neither gains nor loses by it.
+      pay: (amount, reason) => { if (!observeMode) earnCash(amount, reason); },
+      heat: (stars, reason) => { if (!observeMode) addHeat(stars, false, reason); },
+      hurt: (amount) => { if (observeMode) return; if (onFoot) hurtPlayer(amount); else applyCarDamage(ownCar, amount); },
       drag: (share) => {
+        if (observeMode) return;
         const k = Math.pow(Math.max(0.02, share), 1 / 60);
         playerPhys.vx *= k;
         playerPhys.vz *= k;
@@ -3847,10 +3855,17 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         if (at) collision.addOrientedBox(id, at.x, at.z, at.w, at.l, at.yaw, 'prop', at.h);
       },
       guide: (to) => {
-        eventRoute = to !== null;
-        if (to) routeMission(to);
-        else if (missionEngine.activeJob) routeMission(missionEngine.getSnapshot()?.targetPos ?? null);
-        else if (activeRaceIdx < 0) pickNextObjective();
+        if (to) {
+          if (!eventRoute) { routeWas.x = objectivePos.x; routeWas.z = objectivePos.z; }
+          eventRoute = true;
+          routeMission(to);
+          routeLent.x = to.x;
+          routeLent.z = to.z;
+          return;
+        }
+        eventRoute = false;
+        // A job, a fare or a race begun meanwhile has already sent it somewhere of its own.
+        if (objectivePos.x === routeLent.x && objectivePos.z === routeLent.z) routeMission(routeWas);
       },
       power: setPowerCut,
       fog: (amount) => { eventFog = amount; },
@@ -3868,7 +3883,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       },
       gossip: (lines, x, z) => townNews.report(lines, x, z),
       remember: (p, delta) => {
-        if (p.citizenId < 0) return;
+        if (p.citizenId < 0 || observeMode) return;
         citizenMemory.note(p.citizenId, delta, delta < 0 ? F_WITNESS : F_TIPPED, sky.hour, Math.abs(delta) >= 20);
         if (delta >= 30 && p.mode === 'walk') barkSystem.say(p.id, p.citizenId, 'fond', sky.hour, nextCrowdRand, true);
       },
@@ -4802,6 +4817,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     storySave.exports.done = [...exportsDoneSet];
     storySave.respect = { ...storySave.respect, ...gangDirector.exportRespect() }; // Gangs this version hasn't got stay.
     if (!stormMode) storySave.weather = curbsideWeather.save();
+    storySave.town = citizenMemory.save(sky.hour);
     const syncedPerks = { tough: 0, vest: 0, bodywork: 0, nitro: 0, slippery: 0, ghost: 0, hustler: 0, banker: 0 } as Record<ParityPerkId, number>;
     for (const p of STORY_PERKS) syncedPerks[p.id] = rankOf(storySave.cred, p.id);
     save.save({
@@ -8164,7 +8180,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         },
       );
       {
-        if (sky.hour < lastHour - 12) citizenRoster.day++;
+        // Midnight. A clock put back by hand, or on arrival from another map, is not a day gone by.
+        if (lastHour > 23 && sky.hour < 1) save.save({ day: ++citizenRoster.day });
         lastHour = sky.hour;
         eventMoment.weekday = citizenRoster.weekday;
         eventMoment.raining = weather.rainIntensity;
