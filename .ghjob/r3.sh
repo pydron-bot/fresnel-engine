@@ -1,0 +1,2 @@
+node /tmp/scratch/ghjob-jobs/authoring/patch.mjs || exit 7; npm run build:demo > /tmp/scratch/build.log 2>&1 || exit 8
+bad=0; for i in $(seq 14); do L=$(( 3 == 1 ? 0 : 3 )); for k in $(seq $L); do timeout 60 node -e 'for(;;);' & done; node tools/editor/world-authoring-smoke.mjs > /tmp/scratch/a.log 2>&1 && echo "$i ok" || { echo "$i FAILED"; bad=$((bad+1)); grep -E 'LOST|LATER|AGAIN|rror|!==' /tmp/scratch/a.log | cut -c1-900; }; kill $(jobs -p) 2>/dev/null; wait 2>/dev/null; done; echo "failed $bad of 14, busy helpers $L"; [ $bad = 0 ]
