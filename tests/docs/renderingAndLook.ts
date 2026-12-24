@@ -1,5 +1,5 @@
 /**
- * Compiled documentation snippets — Rendering, Look Parity, Background Apply & Water (`docs/GUIDE.md` §13.1–§13.4).
+ * Compiled documentation snippets — Rendering, Look Parity, Background Apply & Water (`docs/GUIDE.md` §2.9, §13.1–§13.4).
  * Typechecked by `npm run typecheck` and `tests/docsSnippets.test.ts`.
  */
 import * as THREE from 'three/webgpu';
@@ -13,6 +13,9 @@ import {
   createAgxGradeUniforms,
   agxGradeNode,
   AGX_GRADE_PRESETS,
+  FoliageField,
+  FOLIAGE_BUDGETS,
+  buildWind,
 } from 'fresnel-engine/webgpu';
 import {
   NeonReflectRenderer,
@@ -91,4 +94,25 @@ export function snippetWaterSystems(scene: THREE.Scene, camera: THREE.Camera) {
   uniforms.uTime.value = 1.0;
 
   return { lake, ocean, mesh, uniforms };
+}
+
+/** §2.9 — A place's plants (`webgpu`). */
+export function snippetFoliageField(scene: THREE.Scene, renderer: THREE.WebGPURenderer, sunDir: THREE.Vector3, sunColor: THREE.Color) {
+  const wind = buildWind();
+  const field = new FoliageField({
+    budget: FOLIAGE_BUDGETS.phone, // or low, medium, high, ultra
+    plants: [{ kind: 'maple', x: 4, y: 0, z: -12, turn: 0.6, scale: 1, seed: 0.42 }],
+    season: 'autumn',
+    wind,
+  });
+  scene.add(field.group);
+  field.prepare(renderer); // the trees' pictures: once, behind the loading screen, before the prewarm
+
+  // Each frame, before rendering:
+  return (dt: number, time: number, camera: THREE.Camera, snowCover: number, wetness: number) => {
+    wind.update(dt, time, 0.8, camera, new THREE.Vector4());
+    field.light({ dir: sunDir, color: sunColor });
+    field.weather(snowCover, wetness);
+    field.update(camera, renderer.domElement.height);
+  };
 }

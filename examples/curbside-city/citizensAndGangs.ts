@@ -674,10 +674,9 @@ export interface BarkLine {
   temper?: CitizenTemper;
   role?: CitizenRole;
   worker?: boolean;
-  /** Only said on these maps (everywhere when left out). */
-  on?: readonly BarkMap[];
 }
-export type BarkMap = 'city' | 'lowkey' | 'northridge' | 'testlake' | 'sterling';
+/** What people say, by what brings it on. A place has its own beside {@link CITY_BARK_BANK}'s (`places/`). */
+export type BarkBank = Partial<Readonly<Record<BarkCue, readonly BarkLine[]>>>;
 
 /** Passing remarks: silent bubbles, seldom, and none twice in a while. */
 const REMARKS: ReadonlySet<BarkCue> = new Set(['hello', 'smalltalk', 'rain', 'admire', 'grudge', 'fond', 'wave', 'tut']);
@@ -690,62 +689,17 @@ export const CITY_BARK_BANK: Readonly<Record<BarkCue, readonly BarkLine[]>> = {
   hello: [
     { text: 'Good {time}! I’m {first}.' },
     { text: 'Alright, neighbour? Lovely {time} for a walk.', role: 'local' },
-    { text: 'Hi! My map’s upside down — is this Neon Mile?', role: 'tourist', on: ['city'] },
-    { text: 'Hi! Which way’s the beach? Every way? Lovely.', role: 'tourist', on: ['lowkey'] },
-    { text: 'Hi! Is it always this quiet up here?', role: 'tourist', on: ['northridge'] },
     { text: 'Hey there.' },
     { text: 'Nice {time} for it.' },
     { text: 'Mind how you go.' },
     { text: 'Yes? Make it snappy.', temper: 'grumpy' },
     { text: 'Oh! Hello. Sorry, you made me jump.', temper: 'nervous' },
     { text: 'Alright, mate. No rush.', temper: 'laidback' },
-    { text: 'Grand {time} along the ridge, isn’t it?', on: ['northridge'] },
   ],
   smalltalk: [
-    { text: 'Mayor Lull wants Quietest City. Good luck gagging the pigeons.', on: ['city'] },
-    { text: 'Best pizza’s on Cobble Row. Don’t let anyone tell you different.', on: ['city'] },
     { text: 'On my break from {place}. Don’t grass me up.', worker: true, temper: 'laidback' },
     { text: 'Shift at {place} starts soon. Life of a {job}!', worker: true },
     { text: 'A car alarm sang to me all night. I know every note.' },
-    { text: 'Doreen’s ice cream van still plays chimes before ten.', on: ['city'] },
-    { text: 'They’re fining people for whistling now. Whistling!', on: ['city'] },
-    { text: 'Rent’s up again. The view’s still a brick wall.', on: ['city'] },
-    { text: 'Three roadworks on one street. I counted.', on: ['city'] },
-    { text: 'I only came out for milk.', on: ['city'] },
-    { text: 'Rustwater smells better than it used to. Not much better.', on: ['city'] },
-    { text: 'Somebody parked across my door. Again.', on: ['city'] },
-    { text: 'That tower wasn’t there last week, I swear.', on: ['city'] },
-    { text: 'Lights on Glass Heights never go off. Who pays for that?', on: ['city'] },
-    { text: 'Pigeon looked me dead in the eye this morning.', on: ['city'] },
-    { text: 'I’d move to the island if I could stand the sand.', on: ['city'] },
-    { text: 'Tide’s out. So’s half the town.', on: ['lowkey'] },
-    { text: 'Sand in the car, sand in the bed, sand in the toaster.', on: ['lowkey'] },
-    { text: 'You can see the City from the causeway on a clear night. Close enough.', on: ['lowkey'] },
-    { text: 'Gull had my chips. Whole bag. Didn’t even run.', on: ['lowkey'] },
-    { text: 'Storm shutters are up. Or I forgot to take them down.', on: ['lowkey'] },
-    { text: 'Lighthouse kept me awake. Can’t complain, it’s doing its job.', on: ['lowkey'] },
-    { text: 'The shrimp hut’s sold out. It’s barely lunchtime.', on: ['lowkey'] },
-    { text: 'Nobody’s in a hurry here. Except whoever drives like that.', on: ['lowkey'] },
-    { text: 'I came for a weekend. That was six years ago.', on: ['lowkey'] },
-    { text: 'Flame trees are out. Best time of year.', on: ['lowkey'] },
-    { text: 'Bait shop’s got a queue. Must be biting.', on: ['lowkey'] },
-    { text: 'Heard the sawmill starting up before dawn. Better than a rooster.', on: ['northridge'] },
-    { text: 'Bear got in the bins again. Left the salad.', on: ['northridge'] },
-    { text: 'Snow on the tops already. Won’t be long.', on: ['northridge'] },
-    { text: 'Watch for deer on the valley bends at dusk.', on: ['northridge'] },
-    { text: 'Logging truck went by like it was late for its own funeral.', on: ['northridge'] },
-    { text: 'No signal past the covered bridge. That’s why I like it.', on: ['northridge'] },
-    { text: 'Lights over the ridge last night. Green ones. Beautiful.', on: ['northridge'] },
-    { text: 'Drive-in’s showing the same film as last month.', on: ['northridge'] },
-    { text: 'Somebody carved a bear with a chainsaw. It’s quite good, actually.', on: ['northridge'] },
-    { text: 'The mine’s been shut for years. So who’s that lamp?', on: ['northridge'] },
-    { text: 'My truck starts when it feels like it.', on: ['northridge'] },
-    { text: 'Third shift is still unloading that ship.', on: ['sterling'] },
-    { text: 'Ferry stopped running when they built the second bridge.', on: ['sterling'] },
-    { text: 'Water’s flat as a plate this {time}.', on: ['testlake'] },
-    { text: 'They close half the road to test cars. Nobody asks what for.', on: ['testlake'] },
-    { text: 'Caught one this big. No, I haven’t got a photo.', on: ['testlake'] },
-    { text: 'Main Street’s one street, but it’s a good one.', on: ['testlake'] },
     { text: 'Shoes two sizes too small. Never buy in a sale.' },
     { text: 'I’ve told that dog a hundred times.' },
     { text: 'Lost my keys. Found my other keys.' },
@@ -797,9 +751,6 @@ export const CITY_BARK_BANK: Readonly<Record<BarkCue, readonly BarkLine[]>> = {
     { text: 'Bit of drizzle never hurt anyone.' },
     { text: 'There goes the washing.' },
     { text: 'It’s only wet if you stop.' },
-    { text: 'Every shelter’s full of people pretending they’re not cold.', on: ['city'] },
-    { text: 'Rain on the sea. Can’t tell where one stops.', on: ['lowkey'] },
-    { text: 'That’ll be snow on the pass.', on: ['northridge'] },
   ],
   admire: [
     { text: 'Sweet ride! Listen to that engine!' },
@@ -812,7 +763,6 @@ export const CITY_BARK_BANK: Readonly<Record<BarkCue, readonly BarkLine[]>> = {
   ],
   fond: [
     { text: 'Hey! Good to see a friendly face!' },
-    { text: 'Alright, legend! Keep giving the Mayor headaches!', on: ['city'] },
     { text: 'There’s my favourite troublemaker!' },
   ],
   robbedBy: [
@@ -970,7 +920,8 @@ export class BarkSystem {
   constructor(
     private readonly roster: CitizenRoster,
     private readonly news: TownNews,
-    private readonly map: BarkMap = 'city',
+    /** What is said only here. */
+    private readonly local: BarkBank = {},
   ) {
     this.lastSpokeAt = new Float64Array(roster.people.length).fill(-999);
   }
@@ -1019,12 +970,12 @@ export class BarkSystem {
       if (gossip) return this.pushBubble(pedId, c, cue, gossip);
     }
 
-    const lines = CITY_BARK_BANK[cue];
+    const own = this.local[cue];
+    const lines = own ? [...CITY_BARK_BANK[cue], ...own] : CITY_BARK_BANK[cue];
     const cueIdx = BARK_CUES.indexOf(cue);
     const candidates: number[] = [];
     for (let i = 0; i < lines.length; i++) {
       const l = lines[i];
-      if (l.on && !l.on.includes(this.map)) continue;
       // A remark made lately goes unsaid, unless they were spoken to.
       if (remark && !urgent && this.time - (this.saidAt.get(l.text) ?? -999) < REMARK_REST) continue;
       if (l.role && l.role !== c.role) continue;
@@ -1071,6 +1022,26 @@ export class BarkSystem {
   }
 }
 
+interface ScreenBox {
+  readonly left: number;
+  readonly right: number;
+  readonly top: number;
+  readonly bottom: number;
+}
+
+/**
+ * Where the foot of a speech bubble goes, px down the screen, for one that points at (`x`, `y`): below the HUD's boxes
+ * at the top. Null where it can't be read: far below its speaker, or under a thumb's button. Pure.
+ */
+export function bubbleBottom(x: number, y: number, halfW: number, tall: number, hud: readonly ScreenBox[], buttons: readonly ScreenBox[]): number | null {
+  const across = (b: ScreenBox): boolean => b.right > x - halfW - 6 && b.left < x + halfW + 6;
+  let top = 6;
+  for (const b of hud) if (across(b)) top = Math.max(top, b.bottom + 6);
+  if (top + tall - y > 70) return null;
+  const foot = Math.max(y, top + tall);
+  return buttons.some((b) => across(b) && b.top < foot && b.bottom > foot - tall) ? null : foot;
+}
+
 /**
  * Zero-GC World-Projected Overhead Speech Bubble HUD (`SpeechBubbleOverlay`, `MAX_BUBBLES = 3`):
  * Projects `<b>{first}</b><span>{text}</span>` above the speaking `SidewalkPed`'s head and stacks overlapping bubbles!
@@ -1079,6 +1050,7 @@ export class SpeechBubbleOverlay {
   private readonly layer: HTMLDivElement;
   private readonly slots: {
     el: HTMLDivElement;
+    box: HTMLElement;
     nameEl: HTMLElement;
     textEl: HTMLSpanElement;
     bound: ActiveSpeechBubble | null;
@@ -1089,24 +1061,15 @@ export class SpeechBubbleOverlay {
     shown: boolean;
   }[] = [];
   private readonly proj = new THREE.Vector3();
-  /** The HUD's boxes, which a bubble keeps below. Measured now and then: they move seldom. */
+  /** The HUD's boxes, which a bubble keeps below, and the thumbs' buttons, which it is never under. Measured now and
+   * then: they move seldom. */
   hud: () => readonly (Element | null | undefined)[] = () => [];
-  private boxes: { left: number; right: number; bottom: number }[] = [];
+  thumbs: () => Iterable<Element> = () => [];
+  private boxes: ScreenBox[] = [];
+  private buttons: ScreenBox[] = [];
   private measureIn = 0;
 
   constructor(parent: HTMLElement = document.body) {
-    if (!document.getElementById('fe-speech-css')) {
-      const st = document.createElement('style');
-      st.id = 'fe-speech-css';
-      st.textContent = `
-        #fe-speech-layer{position:fixed;inset:0;pointer-events:none;z-index:26;overflow:hidden;font-family:'Inter',system-ui,sans-serif;}
-        .fe-say{position:absolute;left:0;top:0;will-change:transform,opacity;transition:opacity 0.12s linear;}
-        .fe-say-box{transform:translate(-50%,-100%);max-width:210px;background:rgba(12,16,28,0.90);border:1px solid rgba(125,211,252,0.45);border-radius:10px;padding:5px 9px;color:#f8fafc;font-size:11.5px;line-height:1.28;box-shadow:0 6px 18px rgba(0,0,0,0.48);}
-        .fe-say-box::after{content:'';position:absolute;left:50%;bottom:-5px;transform:translateX(-50%) rotate(45deg);width:8px;height:8px;background:rgba(12,16,28,0.90);border-right:1px solid rgba(125,211,252,0.45);border-bottom:1px solid rgba(125,211,252,0.45);}
-        .fe-say-box b{display:block;font-size:10px;letter-spacing:0.04em;text-transform:uppercase;color:#38bdf8;margin-bottom:1px;}
-      `;
-      document.head.appendChild(st);
-    }
     this.layer = document.createElement('div');
     this.layer.id = 'fe-speech-layer';
     for (let i = 0; i < MAX_BUBBLES; i++) {
@@ -1120,7 +1083,7 @@ export class SpeechBubbleOverlay {
       box.append(nameEl, textEl);
       el.appendChild(box);
       this.layer.appendChild(el);
-      this.slots.push({ el, nameEl, textEl, bound: null, x: 0, y: 0, halfW: 60, tall: 38, shown: false });
+      this.slots.push({ el, box, nameEl, textEl, bound: null, x: 0, y: 0, halfW: 60, tall: 38, shown: false });
     }
     parent.appendChild(this.layer);
   }
@@ -1138,8 +1101,9 @@ export class SpeechBubbleOverlay {
       this.measureIn = 20;
       this.boxes = this.hud().flatMap((el) => {
         const r = el?.getBoundingClientRect();
-        return r && r.height > 0 && r.top < h * 0.5 ? [{ left: r.left, right: r.right, bottom: r.bottom }] : [];
+        return r && r.height > 0 && r.top < h * 0.5 ? [r] : [];
       });
+      this.buttons = [...this.thumbs()].map((el) => el.getBoundingClientRect()).filter((r) => r.height > 0);
     }
     for (let i = 0; i < MAX_BUBBLES; i++) {
       const s = this.slots[i];
@@ -1156,9 +1120,11 @@ export class SpeechBubbleOverlay {
         s.bound = b;
         s.nameEl.textContent = b.speakerFirst;
         s.textEl.textContent = b.text;
-        const estW = Math.min(210, b.text.length * 6.4 + 20);
-        s.halfW = estW * 0.5;
-        s.tall = 16 + Math.ceil((b.text.length * 6.4) / 186) * 15 + 10;
+        // Its real size, whatever the text size is set to: read once, as the words change.
+        s.el.style.display = 'block';
+        s.halfW = s.box.offsetWidth * 0.5;
+        s.tall = s.box.offsetHeight;
+        s.el.style.display = s.shown ? 'block' : 'none';
       }
       const ped = peds[b.pedId];
       if (!ped || ped.mode === 'down') {
@@ -1174,7 +1140,7 @@ export class SpeechBubbleOverlay {
         s.shown = false;
         continue;
       }
-      sx = Math.max(85, Math.min(w - 85, sx));
+      sx = Math.max(s.halfW + 6, Math.min(w - s.halfW - 6, sx));
       for (let j = 0; j < i; j++) {
         const o = this.slots[j];
         if (o.shown && Math.abs(sx - o.x) < s.halfW + o.halfW && Math.abs(sy - o.y) < s.tall) {
@@ -1183,15 +1149,13 @@ export class SpeechBubbleOverlay {
       }
       // Under the score, the stars and the radio's line, never across them; one that would hang far below its speaker
       // is left out.
-      let top = 6;
-      for (const b2 of this.boxes) if (b2.right > sx - s.halfW - 6 && b2.left < sx + s.halfW + 6) top = Math.max(top, b2.bottom + 6);
-      const below = top + s.tall - sy;
-      if (below > 70) {
+      const y = bubbleBottom(sx, sy, s.halfW, s.tall, this.boxes, this.buttons);
+      if (y === null) {
         s.el.style.display = 'none';
         s.shown = false;
         continue;
       }
-      if (below > 0) sy += below;
+      sy = y;
       s.x = sx;
       s.y = sy;
       const fadeIn = Math.min(1, b.age / 0.16);

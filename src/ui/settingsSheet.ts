@@ -91,7 +91,10 @@ export class SettingsStore<T extends object> {
   }
 }
 
-export type SettingsControlSpec =
+export type SettingsControlSpec = {
+  /** One short line under the label: what it changes, where the label alone doesn't say. */
+  note?: string;
+} & (
   | {
       kind: 'slider';
       id: string;
@@ -127,7 +130,8 @@ export type SettingsControlSpec =
       buttonText: string;
       confirmText?: string;
       onAction(): void;
-    };
+    }
+);
 
 export interface SettingsSectionSpec {
   id: string;
@@ -172,7 +176,7 @@ export class SettingsSheet implements Panel {
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.className = 'mbtn ui-sheet-close';
-    closeBtn.textContent = 'DONE';
+    closeBtn.textContent = 'Done';
     header.append(titleWrap, closeBtn);
     card.append(header);
 
@@ -211,6 +215,12 @@ export class SettingsSheet implements Panel {
     const label = document.createElement('span');
     label.className = 'ui-setting-label';
     label.textContent = ctrl.label;
+    if (ctrl.note) {
+      const note = document.createElement('small');
+      note.className = 'ui-setting-note';
+      note.textContent = ctrl.note;
+      label.append(note);
+    }
     row.append(label);
 
     if (ctrl.kind === 'slider') {
@@ -257,7 +267,7 @@ export class SettingsSheet implements Panel {
       btn.setAttribute('aria-label', ctrl.label);
       const sync = () => {
         const on = ctrl.get();
-        btn.textContent = on ? (ctrl.onLabel ?? 'ON') : (ctrl.offLabel ?? 'OFF');
+        btn.textContent = on ? (ctrl.onLabel ?? 'On') : (ctrl.offLabel ?? 'Off');
         btn.classList.toggle('is-on', on);
         btn.setAttribute('aria-pressed', String(on));
       };

@@ -104,7 +104,7 @@ export class VersionHistory implements Panel {
     this.root = root;
     this.nav = new MenuNav(root);
     card.innerHTML = `
-      <header class="sheet-head"><h2>VERSION HISTORY</h2></header>
+      <header class="sheet-head"><h2>Version history</h2></header>
       <div class="sheet-body versions" data-scroll></div>`;
     const close = document.createElement('button');
     close.type = 'button';
