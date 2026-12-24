@@ -6,6 +6,7 @@ export * from './hierarchy';
 export * from './landscape';
 export * from './locomotion';
 export * from './motion';
+export * from '../ai/navigation';
 export * from './panel';
 export * from './project';
 export * from './propCells';
