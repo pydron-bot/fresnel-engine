@@ -1,11 +1,46 @@
 // Static refinery outside the arena. The planetary backdrop is in orbit.ts.
 import * as THREE from 'three/webgpu';
+import { attribute, texture, uv } from 'three/tsl';
 import { Rng } from '../sim/rng.ts';
+
+interface BlinkerInst { pos: THREE.Vector3; r: number; g: number; b: number; size: number; phase: number; rate: number; }
+interface PlumeInst { base: THREE.Vector3; t: number; life: number; size: number; }
+
+function makeSpriteBatch(
+  dot: THREE.Texture,
+  cap: number,
+  additive: boolean,
+): { mesh: THREE.InstancedMesh; rgba: THREE.InstancedBufferAttribute } {
+  const geo = new THREE.PlaneGeometry(1, 1);
+  const rgba = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
+  geo.setAttribute('aColorAlpha', rgba);
+  const mat = new THREE.MeshBasicNodeMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+    fog: false,
+  });
+  const inst = attribute('aColorAlpha', 'vec4');
+  const dotTex = texture(dot, uv());
+  mat.colorNode = dotTex.rgb.mul(inst.rgb);
+  mat.opacityNode = dotTex.a.mul(inst.a);
+  const mesh = new THREE.InstancedMesh(geo, mat, cap);
+  mesh.count = cap;
+  mesh.frustumCulled = false;
+  return { mesh, rgba };
+}
 
 export class Skyline {
   readonly group = new THREE.Group();
-  private blinkers: { mat: THREE.SpriteMaterial; phase: number; rate: number }[] = [];
-  private plumes: { s: THREE.Sprite; base: THREE.Vector3; t: number; life: number; size: number }[] = [];
+  private blinkers: BlinkerInst[] = [];
+  private plumes: PlumeInst[] = [];
+  private blinkerBatch: { mesh: THREE.InstancedMesh; rgba: THREE.InstancedBufferAttribute } | null = null;
+  private plumeBatch: { mesh: THREE.InstancedMesh; rgba: THREE.InstancedBufferAttribute } | null = null;
+  private readonly tmpM = new THREE.Matrix4();
+  private readonly tmpP = new THREE.Vector3();
+  private readonly tmpS = new THREE.Vector3();
+  private readonly tmpQ = new THREE.Quaternion();
 
   constructor(dot: THREE.Texture, radius: number, touch: boolean) {
     const rng = new Rng(31);
@@ -41,19 +76,8 @@ export class Skyline {
         lit.push(new THREE.OctahedronGeometry(size * 0.24).translate(pos.x, pos.y, pos.z));
         return;
       }
-      const mat = new THREE.SpriteMaterial({
-        map: dot,
-        color,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        transparent: true,
-        fog: false,
-      });
-      const s = new THREE.Sprite(mat);
-      s.position.copy(pos);
-      s.scale.setScalar(size);
-      this.group.add(s);
-      this.blinkers.push({ mat, phase: rng.next() * 10, rate: rng.range(0.6, 1.1) });
+      const c = new THREE.Color(color);
+      this.blinkers.push({ pos: pos.clone(), r: c.r, g: c.g, b: c.b, size, phase: rng.next() * 10, rate: rng.range(0.6, 1.1) });
     };
 
     // Lattice transfer towers behind the factory roofs. Every brace and service deck
@@ -112,7 +136,7 @@ export class Skyline {
         }
         blink(new THREE.Vector3(x, h + 1, z), 0xff2a1a, 4);
         if (!touch && this.plumes.length < 15)
-          this.plumes.push(...this.plumeAt(dot, new THREE.Vector3(x, h, z), rng));
+          this.plumes.push(...this.plumeAt(new THREE.Vector3(x, h, z), rng));
       } else if (kind < 0.45) {
         // Gantry crane: two legs, a long boom, a cab.
         const h = rng.range(26, 40);
@@ -154,7 +178,7 @@ export class Skyline {
         cyl(x, h, z, 10.1, 10.1, 1.35, 20);
         lit.push(new THREE.CylinderGeometry(9.8, 9.8, 0.42, 20).translate(x, h - 0.25, z));
         if (!touch && this.plumes.length < 15)
-          this.plumes.push(...this.plumeAt(dot, new THREE.Vector3(x, h, z), rng, 3));
+          this.plumes.push(...this.plumeAt(new THREE.Vector3(x, h, z), rng, 3));
       }
     }
     // A low wall of junk between buildings so the horizon line is never bare.
@@ -203,36 +227,28 @@ export class Skyline {
       return out;
     };
     const sil = new THREE.Mesh(merge(parts), dark);
-    sil.userData.noAO = true;
     this.group.add(sil);
     if (lit.length) {
       const w = new THREE.Mesh(merge(lit), windowMat);
-      w.userData.noAO = true;
       (windowMat as THREE.MeshBasicMaterial).side = THREE.DoubleSide;
       this.group.add(w);
     }
+    if (this.blinkers.length) {
+      this.blinkerBatch = makeSpriteBatch(dot, this.blinkers.length, true);
+      this.group.add(this.blinkerBatch.mesh);
+    }
+    if (this.plumes.length) {
+      this.plumeBatch = makeSpriteBatch(dot, this.plumes.length, false);
+      this.group.add(this.plumeBatch.mesh);
+    }
+    this.update(0, 0, this.tmpQ);
   }
 
-  private plumeAt(
-    dot: THREE.Texture,
-    top: THREE.Vector3,
-    rng: Rng,
-    n = 5,
-  ): { s: THREE.Sprite; base: THREE.Vector3; t: number; life: number; size: number }[] {
-    const out = [];
+  private plumeAt(top: THREE.Vector3, rng: Rng, n = 5): PlumeInst[] {
+    const out: PlumeInst[] = [];
     for (let i = 0; i < n; i++) {
-      const mat = new THREE.SpriteMaterial({
-        map: dot,
-        color: new THREE.Color(0.16, 0.11, 0.085),
-        transparent: true,
-        depthWrite: false,
-        fog: false,
-        opacity: 0,
-      });
-      const s = new THREE.Sprite(mat);
-      this.group.add(s);
       const life = rng.range(14, 22);
-      out.push({ s, base: top.clone(), t: (i / n) * life, life, size: rng.range(14, 22) });
+      out.push({ base: top.clone(), t: (i / n) * life, life, size: rng.range(14, 22) });
     }
     return out;
   }
@@ -245,15 +261,43 @@ export class Skyline {
     });
   }
 
-  update(dt: number, time: number): void {
-    for (const b of this.blinkers) b.mat.opacity = Math.sin(time * b.rate * 3 + b.phase) > 0.7 ? 1 : 0.08;
-    for (const p of this.plumes) {
-      p.t = (p.t + dt) % p.life;
-      const u = p.t / p.life;
-      // Rise and drift downwind (+x), swelling, fading in then out.
-      p.s.position.set(p.base.x + u * 40, p.base.y + u * 30, p.base.z + u * 8);
-      p.s.scale.setScalar(p.size * (0.5 + u * 1.6));
-      p.s.material.opacity = Math.min(1, u * 6) * (1 - u) * 0.35;
+  update(dt: number, time: number, camQuat: THREE.Quaternion = this.tmpQ): void {
+    if (this.blinkerBatch) {
+      const arr = this.blinkerBatch.rgba.array as Float32Array;
+      for (let i = 0; i < this.blinkers.length; i++) {
+        const b = this.blinkers[i];
+        const op = Math.sin(time * b.rate * 3 + b.phase) > 0.7 ? 1 : 0.08;
+        this.tmpS.set(b.size, b.size, 1);
+        this.tmpM.compose(b.pos, camQuat, this.tmpS);
+        this.blinkerBatch.mesh.setMatrixAt(i, this.tmpM);
+        const k = i * 4;
+        arr[k] = b.r;
+        arr[k + 1] = b.g;
+        arr[k + 2] = b.b;
+        arr[k + 3] = op;
+      }
+      this.blinkerBatch.mesh.instanceMatrix.needsUpdate = true;
+      this.blinkerBatch.rgba.needsUpdate = true;
+    }
+    if (this.plumeBatch) {
+      const arr = this.plumeBatch.rgba.array as Float32Array;
+      for (let i = 0; i < this.plumes.length; i++) {
+        const p = this.plumes[i];
+        p.t = (p.t + dt) % p.life;
+        const u = p.t / p.life;
+        const sz = p.size * (0.5 + u * 1.6);
+        this.tmpP.set(p.base.x + u * 40, p.base.y + u * 30, p.base.z + u * 8);
+        this.tmpS.set(sz, sz, 1);
+        this.tmpM.compose(this.tmpP, camQuat, this.tmpS);
+        this.plumeBatch.mesh.setMatrixAt(i, this.tmpM);
+        const k = i * 4;
+        arr[k] = 0.16;
+        arr[k + 1] = 0.11;
+        arr[k + 2] = 0.085;
+        arr[k + 3] = Math.min(1, u * 6) * (1 - u) * 0.35;
+      }
+      this.plumeBatch.mesh.instanceMatrix.needsUpdate = true;
+      this.plumeBatch.rgba.needsUpdate = true;
     }
   }
 }

@@ -1,6 +1,7 @@
 // three.js view of a World. Reads sim state and per-tick events; never changes the sim.
 
 import * as THREE from 'three/webgpu';
+import { attribute, cos, positionLocal, sin, texture, uniform, uv, vec3, vec4 } from 'three/tsl';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { GameMap, MapBox } from '../sim/map.ts';
 import { boxDist, OBJECTIVES } from '../sim/assault.ts';
@@ -11,24 +12,30 @@ import { CROUCH_HEIGHT, HEIGHT } from '../sim/physics.ts';
 import type { GameEvent, Player, World } from '../sim/world.ts';
 import { dressMap } from '../kit/dress.ts';
 import { art, artReady, loadArt, mapKit, materialsNamed, type ArtName } from './assets.ts';
-import { traversalWeight, animateFrame, animFire, animHit, animReset, ViewSway } from './frameanim.ts';
-import { buildFrame, buildPickup, buildThrowable, buildViewWeapons, PICKUP_GLOW, TEAM_COLORS, type FrameModel, type ViewWeapon } from './models.ts';
-import { concrete, container, grating, ground, hazard, softDot, steelPanels } from './textures.ts';
+import { traversalWeight, animateFrame, animFire, animHit, animReset, newAnim, ViewSway } from './frameanim.ts';
+import { buildFrame, buildPickup, buildThrowable, buildViewGauntlets, buildViewWeapons, PICKUP_GLOW, TEAM_COLORS, tintViewGauntlets, type FrameModel, type ViewGauntlets, type ViewWeapon } from './models.ts';
+import { concrete, container, grating, hazard, softDot, steelPanels } from './textures.ts';
 import { heightAt, terrainMax, type Terrain } from '../sim/terrain.ts';
 import { GamePipeline, GameSky } from '../../../../src/webgpu';
+import { agxGradeNode, createAgxGradeUniforms, type AgxGradeTuning, type AgxGradeUniforms } from '../../../../src/webgpu/grade/agxGrade.ts';
+import { addClusteredLighting, ClusteredLightManager, type ClusteredLightHandle } from '../../../../src/webgpu/lighting/clusteredLights.ts';
+import { DecalSystem } from '../../../../src/vfx/decals.ts';
+import { createShieldMaterial } from '../../../../src/vfx/shieldDome.ts';
 import { WeatherSystem } from '../../../../src/vfx/weather.ts';
 import { applyBayWeatherAfterSky, type BayWeatherState } from '../../../../src/experimental/bayWeather.ts';
-import { HDR, Marks, Shockwaves, Sparks } from './fx.ts';
+import { HDR, Shockwaves, Sparks } from './fx.ts';
 import { RoleFx } from './rolefx.ts';
 import { HOVER, VehicleFx } from './vehiclefx.ts';
 import { TetherDmsRagdollPool } from './dmsRagdoll.ts';
 import { muzzleOf, tuningOf } from '../sim/vehicles.ts';
 import { gantries, freighter, patrol, servicePlates } from './gantry';
 import { CombatFeel, stoneImpact } from './combatFeel.ts';
-import { OrbitalBackdrop } from './orbit.ts';
+import { OrbitalBackdrop, type SceneMood } from './orbit.ts';
 import { Skyline } from './sky.ts';
 import { ShutterField, riftLanes } from './shutters.ts';
 import { RelayBeacon } from './relayBeacon.ts';
+import { FloodlightShafts } from './floodlights.ts';
+import { createSlagMaterial, createTerrainMaterial, getArmorPbrMaps } from './materials.ts';
 
 export interface ViewSpec {
   /** 'first': through a frame's eyes. 'chase': behind a frame. 'orbit': slow fly-around (menus). 'free': dev free camera at `pos`. */
@@ -40,9 +47,11 @@ export interface ViewSpec {
 }
 
 interface Particle {
-  sprite: THREE.Sprite;
-  mat: THREE.SpriteMaterial;
+  pos: THREE.Vector3;
   vel: THREE.Vector3;
+  r: number;
+  g: number;
+  b: number;
   life: number;
   max: number;
   s0: number;
@@ -50,7 +59,10 @@ interface Particle {
   gravity: number;
   drag: number;
   alpha: number;
+  additive: boolean;
 }
+
+const MAX_PARTICLES = 600;
 
 interface Beam {
   mesh: THREE.Mesh;
@@ -59,16 +71,63 @@ interface Beam {
   max: number;
 }
 
-interface Debris {
-  mesh: THREE.Mesh;
+interface Casing {
+  pos: THREE.Vector3;
   vel: THREE.Vector3;
+  rot: THREE.Euler;
+  spin: THREE.Vector3;
+  life: number;
+  floor: number;
+  color: number;
+}
+
+interface Debris {
+  pos: THREE.Vector3;
+  vel: THREE.Vector3;
+  rot: THREE.Euler;
   spin: THREE.Vector3;
   life: number;
   floor: number;
   sx: number;
   sy: number;
   sz: number;
+  color: number;
 }
+
+const MOOD_GRADE: Record<SceneMood, Partial<AgxGradeTuning>> = {
+  twilight: { exposure: 0.96, contrast: 1.12, saturation: 1.02, darkSaturation: 0.92, violetShadows: 0.55, roseHighlights: 0.14, pinkMids: 0.02 },
+  dust: { exposure: 0.98, contrast: 1.10, saturation: 0.98, darkSaturation: 0.90, violetShadows: 0.15, roseHighlights: 0.22, pinkMids: 0.03 },
+  storm: { exposure: 1.14, contrast: 1.10, saturation: 1.00, darkSaturation: 0.90, violetShadows: 0.50, roseHighlights: 0.06, pinkMids: 0.02 },
+};
+
+const NIGHT_GRADE: Partial<AgxGradeTuning> = {
+  exposure: 1.02, contrast: 1.14, saturation: 1.06, darkSaturation: 0.90, violetShadows: 0.60, roseHighlights: 0.08, pinkMids: 0.01,
+};
+
+const NIGHT_STORM_GRADE: Partial<AgxGradeTuning> = {
+  exposure: 1.16, contrast: 1.07, saturation: 1.04, darkSaturation: 0.90, violetShadows: 0.48, roseHighlights: 0.06, pinkMids: 0.01,
+};
+
+const MOOD_ENV: Record<SceneMood, { fog: number; fogMul: number; hemiSky: number; hemiGround: number; hemiInt: number; sun: number; sunInt: number; shaft: number; shaftLevel: number }> = {
+  twilight: { fog: 0x3b536b, fogMul: 0.34, hemiSky: 0x7aa8d9, hemiGround: 0x3e3c45, hemiInt: 1.02, sun: 0xffd0a6, sunInt: 1.18, shaft: 0xffd79c, shaftLevel: 0.65 },
+  dust: { fog: 0x70543e, fogMul: 0.58, hemiSky: 0xc29e7e, hemiGround: 0x3d3026, hemiInt: 1.04, sun: 0xffbe88, sunInt: 1.24, shaft: 0xffc88f, shaftLevel: 0.72 },
+  storm: { fog: 0x2f4358, fogMul: 0.68, hemiSky: 0x7096bd, hemiGround: 0x2c3642, hemiInt: 1.15, sun: 0xaac8e8, sunInt: 0.88, shaft: 0xc8e4ff, shaftLevel: 0.92 },
+};
+
+const NIGHT_ENV: Record<SceneMood, { fog: number; fogMul: number; hemiSky: number; hemiGround: number; hemiInt: number; sun: number; sunInt: number; shaft: number; shaftLevel: number }> = {
+  twilight: { fog: 0x0e1926, fogMul: 0.48, hemiSky: 0x456b96, hemiGround: 0x161c26, hemiInt: 0.44, sun: 0x8eb8e8, sunInt: 0.40, shaft: 0xffcf8f, shaftLevel: 0.92 },
+  dust: { fog: 0x1c1714, fogMul: 0.62, hemiSky: 0x5c4f46, hemiGround: 0x171412, hemiInt: 0.46, sun: 0xb0967f, sunInt: 0.42, shaft: 0xffc07a, shaftLevel: 0.95 },
+  storm: { fog: 0x1b2b3d, fogMul: 0.65, hemiSky: 0x6288ad, hemiGround: 0x2c384a, hemiInt: 0.86, sun: 0xa4c8eb, sunInt: 0.62, shaft: 0xc2e0ff, shaftLevel: 1.05 },
+};
+
+function parseSceneMood(): SceneMood {
+  if (typeof location === 'undefined') return 'twilight';
+  const raw = new URLSearchParams(location.search).get('mood');
+  return raw === 'dust' || raw === 'storm' ? raw : 'twilight';
+}
+
+const MAX_VEHICLE_LIGHTS = 8;
+const FLASH_POOL_SIZE = 16;
 
 const tmpV = new THREE.Vector3();
 const tmpP1 = new THREE.Vector3();
@@ -85,13 +144,12 @@ function adsZoom(p: Player): number {
   return lerp(1, z?.zoom ?? 1, easeAds(p.ads));
 }
 
-/** Image-based fill from the env map, and the hemisphere light that tops it up (they share the ambient budget). */
-const ENV_INTENSITY = 0.6;
-const HEMI_INTENSITY = 0.45;
 /** Phones/tablets: go a bit easier on the GPU. */
 const TOUCH = typeof matchMedia !== 'undefined' && !matchMedia('(pointer: fine)').matches;
 
-export type Quality = 'low' | 'medium' | 'high';
+import { QUALITIES, type Quality } from './qualities.ts';
+export type { Quality };
+void QUALITIES;
 
 /** Wait at most this long for the art before preparing the arena with its stand-ins, ms. */
 const ART_WAIT = 6000;
@@ -109,28 +167,66 @@ export class Renderer {
   private frames: FrameModel[] = [];
   /** Map meshes, dressing and pickups: rebuilt once when the GLB art arrives. */
   private levelObjs: THREE.Object3D[] = [];
-  /** Lights that depend on the map (rebuilt when the map changes). */
-  private lightObjs: THREE.Object3D[] = [];
+  /** Persistent root registered once with `pipeline.hideFromPrePass` so map switches never rebuild shaders. */
+  private readonly prePassHidden = new THREE.Group();
+  /** Clustered lighting shared across map architecture, terrain, lamps, relay, vehicles & flashes. */
+  readonly clustered: ClusteredLightManager;
+  private readonly gradeUniforms: AgxGradeUniforms;
+  private readonly mood: SceneMood;
+  private readonly uTime = uniform(0);
+  private readonly slagMat: THREE.MeshStandardNodeMaterial;
+  private slagPits: { x0: number; x1: number; y: number; z0: number; z1: number }[] = [];
+  private mapLights: ClusteredLightHandle[] = [];
+  private slagLights: ClusteredLightHandle[] = [];
+  private relayLight: ClusteredLightHandle | null = null;
+  private vehicleLights = new Map<number, { head: ClusteredLightHandle; brake: ClusteredLightHandle }>();
+  private floodlights: FloodlightShafts;
   /** Attack/defend props that change with the match state (built with the level). */
   private objs: {
-    gates: THREE.Mesh[];
-    cores: { stage: number; mesh: THREE.Mesh; light: THREE.PointLight; c: THREE.Vector3 }[];
+    gates: { mesh: THREE.InstancedMesh; base: THREE.Matrix4[] } | null;
+    cores: { stage: number; mesh: THREE.Mesh; light: ClusteredLightHandle | null; c: THREE.Vector3 }[];
     screens: { stage: number; mesh: THREE.Mesh }[];
     ring: THREE.Mesh | null;
     /** Base systems (Assault.systems order): a status light per tube / turret, the turret's gun head. */
     systems: { light: THREE.MeshStandardMaterial; head: THREE.Group | null; c: THREE.Vector3 }[];
-  } = { gates: [], cores: [], screens: [], ring: null, systems: [] };
+  } = { gates: null, cores: [], screens: [], ring: null, systems: [] };
   /** Team whose colours dress each end of an attack/defend map (rebuilt when sides swap). */
   private dressedFor = -1;
   /** Jump-pad glow materials (pulsed). */
   private padGlows: THREE.MeshStandardMaterial[] = [];
-  private pickups: { item: THREE.Group; ring: THREE.Mesh; base: number }[] = [];
+  private pickupRings: { mesh: THREE.InstancedMesh; glow: THREE.InstancedBufferAttribute; avail: boolean[]; hex: number[] } | null = null;
+  private pickupMerged: { onAttr: THREE.BufferAttribute; ranges: Map<number, [number, number]> }[] = [];
+  private readonly pickupTmpCol = new THREE.Color();
   private projMeshes = new Map<number, THREE.Object3D>();
   /** Finished projectiles by kind, and mines, for the next one: the renderer keeps every object it has drawn. */
   private freeProjectiles = new Map<string, THREE.Object3D[]>();
   private freeMines: { root: THREE.Object3D; light: THREE.MeshStandardMaterial | null; laser: THREE.Mesh | null }[] = [];
   /** Planted Tripmines (laser = the wire's beam, or null in proximity mode). */
   private mineMeshes = new Map<number, { root: THREE.Object3D; light: THREE.MeshStandardMaterial | null; laser: THREE.Mesh | null }>();
+  /** Phase 4: destructible squad spawn beacons, falling drop-pod shells, and Engineer repair beams. */
+  private beaconMeshes = new Map<number, THREE.Group>();
+  private dropPodMeshes = new Map<number, THREE.Group>();
+  private repairBeams = new Map<number, THREE.Mesh>();
+  private liveBeacons = new Set<number>();
+  private livePods = new Set<number>();
+  private liveRepairs = new Set<number>();
+  private shellGeo = new THREE.ConeGeometry(0.11, 0.52, 10);
+  private shellMat = new THREE.MeshStandardMaterial({ color: 0xffc66e, emissive: 0xff6e18, emissiveIntensity: 2.2, metalness: 0.6, roughness: 0.3 });
+  private repairBeamMat = new THREE.MeshBasicMaterial({ color: 0x3ef2b0, transparent: true, opacity: 0.78, blending: THREE.AdditiveBlending, depthWrite: false });
+  // Shared beacon & orbital drop-pod geometries/materials (eliminates per-spawn geometry leak across matches).
+  private beaconBaseGeo = new THREE.CylinderGeometry(0.18, 0.44, 0.34, 6);
+  private beaconSpireGeo = new THREE.CylinderGeometry(0.05, 0.09, 1.35, 8);
+  private beaconRingGeo = new THREE.TorusGeometry(0.75, 0.03, 6, 20);
+  private beaconBaseMat = new THREE.MeshStandardMaterial({ color: 0x262b33, metalness: 0.7, roughness: 0.4 });
+  private podShellGeo = new THREE.CylinderGeometry(0.65, 1.05, 2.5, 8);
+  private podNoseGeo = new THREE.ConeGeometry(1.05, 0.75, 8);
+  private podShellMat = new THREE.MeshStandardMaterial({ color: 0x30363e, metalness: 0.72, roughness: 0.36 });
+  private podNoseMat = new THREE.MeshStandardMaterial({ color: 0x1a1410, emissive: 0xff7020, emissiveIntensity: 3.4 });
+  private prewarmFX = new THREE.Group();
+  private prewarmSpriteMats: THREE.SpriteMaterial[] = [];
+  private prewarmBeaconMats: THREE.Material[] = [];
+  private prewarmGeos: THREE.BufferGeometry[] = [];
+  private frameTeam: number[] = [];
   /** Haze clouds: a clump of soft sprites each. */
   private cloudMeshes = new Map<number, { group: THREE.Group; puffs: THREE.Sprite[] }>();
   /** First person: the grenade in hand while cooking (rebuilt when the kind changes). */
@@ -138,19 +234,25 @@ export class Renderer {
   private vmNades = new Map<number, { kind: number; root: THREE.Object3D; light: THREE.MeshStandardMaterial | null }>();
   private particles: Particle[] = [];
   private freeParticles: Particle[] = [];
-  private particleGroup = new THREE.Group();
+  private normalParticles!: THREE.InstancedMesh;
+  private normalParticleRgba!: THREE.InstancedBufferAttribute;
+  private addParticles!: THREE.InstancedMesh;
+  private addParticleRgba!: THREE.InstancedBufferAttribute;
+  private readonly partMat4 = new THREE.Matrix4();
+  private readonly partScale = new THREE.Vector3();
+  private readonly partColor = new THREE.Color();
   private beams: Beam[] = [];
   private debris: Debris[] = [];
-  private flashLights: { light: THREE.PointLight; life: number; max: number; peak: number }[] = [];
+  private debrisMesh: THREE.InstancedMesh;
+  private readonly debrisCap: number;
+  private readonly debrisDummy = new THREE.Object3D();
+  private readonly debrisColor = new THREE.Color();
+  private flashLights: { light: ClusteredLightHandle; life: number; max: number; peak: number }[] = [];
+  private prevShield: number[] = [];
   private dot = softDot();
   // Shared geometries & materials for dynamic FX (zero per-shot/per-kill GPU leaks).
   private unitBox = new THREE.BoxGeometry(1, 1, 1);
   private pickupRingGeo = new THREE.CylinderGeometry(0.65, 0.7, 0.08, 20);
-  private debrisMats = [
-    new THREE.MeshStandardMaterial({ color: TEAM_COLORS[0].plate, roughness: 0.5, metalness: 0.4 }),
-    new THREE.MeshStandardMaterial({ color: TEAM_COLORS[1].plate, roughness: 0.5, metalness: 0.4 }),
-    new THREE.MeshStandardMaterial({ color: 0x2c2e31, roughness: 0.5, metalness: 0.7 }),
-  ];
   private rocketGeo = new THREE.CylinderGeometry(0.06, 0.06, 0.45, 8);
   private rocketMat = new THREE.MeshStandardMaterial({ color: 0x8a8d90, metalness: 0.7, roughness: 0.4 });
   private rocketGlowMat = new THREE.SpriteMaterial({ map: this.dot, color: 0xffb050, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
@@ -167,8 +269,18 @@ export class Renderer {
   private liveClouds = new Set<number>();
   private viewWeapons: ViewWeapon[];
   private vmRoot = new THREE.Group();
-  private muzzleFlash: THREE.Sprite;
+  private gauntlets: ViewGauntlets;
+  private muzzleFlash: THREE.Group;
+  private muzzleCore: THREE.Sprite;
+  private muzzleStarMat: THREE.MeshBasicMaterial;
   private muzzleT = 0;
+  private casingMesh: THREE.InstancedMesh;
+  private casings: Casing[] = [];
+  private casingCap: number;
+  private readonly casingDummy = new THREE.Object3D();
+  private readonly casingColor = new THREE.Color();
+  private hitPunchT = 0;
+  private hitPunchAmt = 0;
   private readonly combat = new CombatFeel();
   private combatView = -1;
   combatMotion = 1;
@@ -197,7 +309,7 @@ export class Renderer {
   private stormRain: WeatherSystem | null = null;
   private currentQuality: Quality = 'high';
   private disposed = false;
-  private marks: Marks;
+  private decals: DecalSystem;
   private sparks: Sparks;
   private waves: Shockwaves;
   private roleFx: RoleFx;
@@ -216,22 +328,33 @@ export class Renderer {
   aimScale = 1;
 
   /** Create a Fresnel WebGPU/TSL Renderer (automatic WebGL 2 fallback) bound to `canvas`. */
-  static async create(canvas: HTMLCanvasElement, world: World, onLost?: (why: string) => void): Promise<Renderer> {
+  static async create(
+    canvas: HTMLCanvasElement,
+    world: World,
+    onLost?: (why: string) => void,
+    opts?: { embedded?: boolean; motionBlur?: number },
+  ): Promise<Renderer> {
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(75, 16 / 9, 0.04, 900);
     camera.rotation.order = 'YXZ';
     scene.add(camera);
     const bay = new URLSearchParams(location.search).get('bay') === '1';
+    const mood = parseSceneMood();
+    const isNight = world.map.id === 'nightfall';
+    const gradeUniforms = createAgxGradeUniforms(isNight ? (mood === 'storm' ? NIGHT_STORM_GRADE : NIGHT_GRADE) : MOOD_GRADE[mood]);
     const pipeline = await GamePipeline.create(scene, camera, {
       renderer: { rendererParams: { canvas, antialias: false } },
       container: null,
-      bloomStrength: 0.29,
+      autoResize: !opts?.embedded,
+      asyncApply: true,
+      bloomStrength: 0.28,
+      toneMapNode: (hdr) => { const g = agxGradeNode(hdr, gradeUniforms); return vec4(g.rgb.max(0).pow(2.2), g.a); },
       // A hand-lit refinery skyline and camera-relative orbit replace terrestrial aerial perspective.
-      settings: bay ? { lens:false } : {
-        lens:false, fog:false, froxelFog:false, farFog:false, godrays:false, flare:false,
-        localTonemap:'off', autoExposure:false, toneMap:'Neutral', exposure:1.04
+      settings: bay ? { lens: false } : {
+        lens: false, fog: false, froxelFog: false, farFog: false, volumetric: false, godrays: false, flare: false,
+        localTonemap: 'off', autoExposure: false, exposure: 1.04,
       },
-      maxPixelRatioByTier:{phone:1.15,low:1.25,medium:1.5,high:1.75,ultra:2},
+      maxPixelRatioByTier: { phone: 1.15, low: 1.25, medium: 1.5, high: 1.75, ultra: 2 },
       exposure: 1.05,
       onLost,
       onFatal: (m) => {
@@ -244,27 +367,88 @@ export class Renderer {
       },
     });
     const isPhone = pipeline.tier === 'phone';
+    const env = (isNight ? NIGHT_ENV : MOOD_ENV)[mood];
     const sky = new GameSky(scene, pipeline, {
-      hour: bay ? 16.85 : 17.2,
+      hour: bay ? 16.85 : mood === 'storm' ? 18.4 : 17.2,
       clouds: bay && !isPhone,
       autoExposure: bay,
-      cloudCoverage: 0.36,
+      cloudCoverage: mood === 'storm' ? 0.78 : 0.36,
       shadowMapSize: isPhone ? 0 : pipeline.tier === 'high' || pipeline.tier === 'ultra' ? 2048 : 1024,
     });
-    sky.sunIntensity = bay ? 1.15 : 0.96;
-    sky.hemiIntensity = bay ? 1.25 : 1.05;
-    sky.envIntensity = bay ? 1.1 : 0.73;
+    sky.sunIntensity = bay ? 1.15 : env.sunInt;
+    sky.hemiIntensity = bay ? 1.25 : env.hemiInt;
+    sky.envIntensity = bay ? 1.1 : isNight ? (mood === 'storm' ? 0.48 : 0.28) : mood === 'storm' ? 0.68 : 0.72;
     sky.atmosphere.skyMesh.visible = bay;
-    return new Renderer(pipeline, sky, scene, camera, world);
+    // Load GLB art & match viewport size before prewarming so GamePipeline compiles the final
+    // materials & exact swapchain dimensions once (prevents the post-boot "Applying graphics settings…" stall).
+    if (!artReady()) await loadArt();
+    const renderer = new Renderer(pipeline, sky, scene, camera, world, gradeUniforms, mood);
+    const vw = canvas.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 1280);
+    const vh = canvas.clientHeight || (typeof window !== 'undefined' ? window.innerHeight : 720);
+    renderer.resize(Math.max(1, vw), Math.max(1, vh));
+    // Apply initial motionBlur before prewarm so high/ultra compile velocity MRT + motion blur once at boot (never mid-match).
+    if (opts?.motionBlur) renderer.setMotionBlur(opts.motionBlur);
+    // Register viewmodels, both team bot frames, projectiles, sprites, cloak, and Phase 4 props so play never stalls compiling.
+    const prewarmList: THREE.Object3D[] = [
+      renderer.casingMesh,
+      renderer.debrisMesh,
+      renderer.decals.mesh,
+      renderer.floodlights.group,
+      renderer.floodlights.fixtureGroup,
+      renderer.gauntlets.group,
+      renderer.muzzleFlash,
+      renderer.normalParticles,
+      renderer.addParticles,
+      renderer.prewarmFX,
+      ...renderer.viewWeapons.map((v) => v.group),
+    ];
+    for (const team of [0, 1]) {
+      const idx = renderer.world.players.findIndex((p) => p.team === team);
+      if (idx >= 0 && renderer.frames[idx]) prewarmList.push(renderer.frames[idx].root);
+    }
+    renderer.pipeline.registerPrewarm(...prewarmList);
+    if (!renderer.pipeline.failed) {
+      try {
+        await renderer.pipeline.prewarm({ sliceMs: 120 });
+      } catch (err) {
+        console.warn('[tether] prewarm skipped:', err);
+      }
+    }
+    return renderer;
   }
 
-  private constructor(pipeline: GamePipeline, sky: GameSky, scene: THREE.Scene, camera: THREE.PerspectiveCamera, world: World) {
+  private constructor(
+    pipeline: GamePipeline,
+    sky: GameSky,
+    scene: THREE.Scene,
+    camera: THREE.PerspectiveCamera,
+    world: World,
+    gradeUniforms: AgxGradeUniforms,
+    mood: SceneMood,
+  ) {
     this.pipeline = pipeline;
     this.sky = sky;
     this.scene = scene;
     this.camera = camera;
     this.world = world;
+    this.gradeUniforms = gradeUniforms;
+    this.mood = mood;
     this.currentQuality = pipeline.tier === 'phone' || pipeline.tier === 'low' ? 'low' : pipeline.tier === 'medium' ? 'medium' : 'high';
+    this.clustered = new ClusteredLightManager({ zNear: 0.1, zFar: 220, tier: pipeline.tier });
+    this.pipeline.attachClusteredLights(this.clustered);
+    this.slagMat = createSlagMaterial(this.uTime);
+    const env = MOOD_ENV[mood];
+    this.floodlights = new FloodlightShafts(env.shaft, 13, mood === 'storm' ? 0.13 : 0.085);
+    this.floodlights.uLevel.value = env.shaftLevel;
+    this.scene.add(this.floodlights.group, this.floodlights.fixtureGroup);
+    this.prePassHidden.name = 'tether-prepass-hidden';
+    this.scene.add(this.prePassHidden);
+    this.pipeline.hideFromPrePass(this.prePassHidden);
+    if (!sky.atmosphere.skyMesh.visible && mood === 'storm') {
+      this.stormRain = new WeatherSystem(this.scene, pipeline.tier === 'phone' ? 120 : 320, 0);
+      this.stormRain.drive({ rain: 0.72, snow: 0, wetness: 0.85, cover: 0 });
+      this.stormRain.setDensity(0.72);
+    }
 
     this.fitFog();
     this.buildLights();
@@ -276,20 +460,73 @@ export class Renderer {
     // Single-pass Fresnel WebGPU viewmodel: parent directly to camera (stays inside near plane 0.04 & player radius).
     this.vmRoot.scale.setScalar(0.28);
     this.camera.add(this.vmRoot);
-    this.muzzleFlash = new THREE.Sprite(
+    this.gauntlets = buildViewGauntlets(world.players[0]?.team ?? 0);
+    this.vmRoot.add(this.gauntlets.group);
+    this.muzzleFlash = new THREE.Group();
+    this.muzzleCore = new THREE.Sprite(
       new THREE.SpriteMaterial({ map: this.dot, color: new THREE.Color(0xffd27a).multiplyScalar(HDR), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }),
     );
-    this.muzzleFlash.scale.setScalar(0.14);
+    this.muzzleCore.scale.setScalar(0.14);
+    this.muzzleFlash.add(this.muzzleCore);
+    // 3D geometric crossed flash fins for crisp angular gunplay silhouette.
+    this.muzzleStarMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(0xffd27a).multiplyScalar(HDR),
+      blending: THREE.AdditiveBlending,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const finGeo = new THREE.PlaneGeometry(0.11, 0.34);
+    finGeo.rotateX(Math.PI / 2);
+    for (let k = 0; k < 2; k++) {
+      const fin = new THREE.Mesh(finGeo, this.muzzleStarMat);
+      fin.rotation.z = (k * Math.PI) / 2;
+      fin.position.z = -0.14;
+      this.muzzleFlash.add(fin);
+    }
     this.muzzleFlash.visible = false;
     this.vmRoot.add(this.muzzleFlash);
+    // Pooled instanced brass / energy-cell casing emitter (1 draw call total).
+    this.casingCap = TOUCH ? 32 : 64;
+    this.casingMesh = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.011, 0.011, 0.048, 6),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.8, roughness: 0.28 }),
+      this.casingCap,
+    );
+    this.casingMesh.count = 0;
+    this.casingMesh.frustumCulled = false;
+    this.casingMesh.castShadow = this.casingMesh.receiveShadow = false;
+    this.scene.add(this.casingMesh);
 
-    this.marks = new Marks(this.scene, this.dot, TOUCH);
+    this.debrisCap = TOUCH ? 72 : 144;
+    const debrisMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.48, metalness: 0.55 });
+    const armorMaps = getArmorPbrMaps();
+    if (armorMaps) {
+      debrisMat.bumpMap = armorMaps.bumpMap;
+      debrisMat.bumpScale = 0.015;
+      debrisMat.roughnessMap = armorMaps.roughnessMap;
+    }
+    this.debrisMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), debrisMat, this.debrisCap);
+    this.debrisMesh.count = 0;
+    this.debrisMesh.frustumCulled = false;
+    this.debrisMesh.castShadow = false;
+    this.debrisMesh.receiveShadow = true;
+    this.scene.add(this.debrisMesh);
+
+    this.decals = new DecalSystem(this.scene, TOUCH ? 160 : 384);
     this.sparks = new Sparks(this.scene, TOUCH ? 200 : 500);
     this.waves = new Shockwaves(this.scene);
     this.roleFx = new RoleFx(this.scene);
     this.vehicleFx = new VehicleFx(this.scene);
-    this.ragdolls = new TetherDmsRagdollPool(this.scene, (x, y, z) => this.world.col.groundBelow({ x, y, z }, 60) ?? this.world.map.killY - 5);
-    this.scene.add(this.particleGroup);
+    const ragSlots = pipeline.tier === 'ultra' ? 8 : pipeline.tier === 'high' ? 6 : pipeline.tier === 'medium' ? 4 : 3;
+    this.ragdolls = new TetherDmsRagdollPool(
+      this.scene,
+      (x, y, z) => this.world.col.groundBelow({ x, y, z }, 60) ?? this.world.map.killY - 5,
+      ragSlots,
+      (p, r) => this.pushOutSphere(p, r),
+    );
+    this.initParticleBatches();
+    this.buildPrewarmFX();
     this.resetFlashLights();
     // The GLB art streams in after the first frames: swap it in when it lands.
     if (!artReady()) void loadArt().then(() => this.refreshArt());
@@ -335,29 +572,296 @@ export class Renderer {
   }
 
   private resetFlashLights(): void {
-    for (const { light } of this.flashLights) {
-      light.removeFromParent();
-      light.dispose();
-    }
+    for (const { light } of this.flashLights) this.clustered.removeLight(light);
     this.flashLights.length = 0;
-    // Keep 2 pooled blast/muzzle flash lights on desktop; on phones use zero dynamic PointLights
-    // so WebGPU/Metal never recompiles unclustered forward PBR shaders with extra light loops.
-    const flashCount = this.currentQuality === 'low' ? 0 : 2;
-    for (let i = 0; i < flashCount; i++) {
-      const light = new THREE.PointLight(0xffa040, 0, 18, 1.5);
-      this.scene.add(light);
+    // All flash lights live in ClusteredLightManager (0 shader recompiles, tier-capped automatically).
+    for (let i = 0; i < FLASH_POOL_SIZE; i++) {
+      const light = this.clustered.addLight({
+        kind: 'point',
+        position: [0, -100, 0],
+        color: 0xffa040,
+        intensity: 0,
+        radius: 20,
+        enabled: false,
+      });
       this.flashLights.push({ light, life: 0, max: 1, peak: 0 });
     }
   }
 
+  private clearMapLights(): void {
+    for (const l of this.mapLights) this.clustered.removeLight(l);
+    this.mapLights.length = 0;
+    this.clearSlagLights();
+    if (this.relayLight) {
+      this.clustered.removeLight(this.relayLight);
+      this.relayLight = null;
+    }
+    this.clearVehicleLights();
+    this.floodlights.clear();
+  }
+
+  private clearSlagLights(): void {
+    for (const l of this.slagLights) this.clustered.removeLight(l);
+    this.slagLights.length = 0;
+  }
+
+  private clearVehicleLights(): void {
+    for (const vl of this.vehicleLights.values()) {
+      this.clustered.removeLight(vl.head);
+      this.clustered.removeLight(vl.brake);
+    }
+    this.vehicleLights.clear();
+  }
+
+  private pushOutSphere(p: { x: number; y: number; z: number }, r: number): void {
+    const boxes = this.world.col.near({ min: { x: p.x - r, y: p.y - r, z: p.z - r }, max: { x: p.x + r, y: p.y + r, z: p.z + r } });
+    for (const b of boxes) {
+      if (b.kind === 'floor' || b.kind === 'slag') continue;
+      const cx = Math.max(b.min.x, Math.min(b.max.x, p.x));
+      const cy = Math.max(b.min.y, Math.min(b.max.y, p.y));
+      const cz = Math.max(b.min.z, Math.min(b.max.z, p.z));
+      const dx = p.x - cx;
+      const dy = p.y - cy;
+      const dz = p.z - cz;
+      const d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 >= r * r) continue;
+      if (d2 > 1e-6) {
+        const d = Math.sqrt(d2);
+        const push = r - d;
+        p.x += (dx / d) * push;
+        p.y += (dy / d) * push;
+        p.z += (dz / d) * push;
+      } else {
+        const toMinX = Math.abs(p.x - b.min.x);
+        const toMaxX = Math.abs(b.max.x - p.x);
+        const toMinZ = Math.abs(p.z - b.min.z);
+        const toMaxZ = Math.abs(b.max.z - p.z);
+        const m = Math.min(toMinX, toMaxX, toMinZ, toMaxZ);
+        if (m === toMinX) p.x = b.min.x - r;
+        else if (m === toMaxX) p.x = b.max.x + r;
+        else if (m === toMinZ) p.z = b.min.z - r;
+        else p.z = b.max.z + r;
+      }
+    }
+  }
+
   private releaseFrames(): void {
+    this.roleFx?.resetCloak(this.frames);
     for (const frame of this.frames) {
       if (!frame) continue;
       frame.root.removeFromParent();
-      // Plate and trim are per-frame clones. Their maps and the rest of the GLB are shared.
+      // Plate, trim, spineLight & shield materials are per-frame clones; SkinnedMesh/blade/shield geometries & GLB maps are shared.
       for (const material of frame.mats) material.dispose();
+      (frame.spineLight.material as THREE.Material).dispose();
+      (frame.shield.material as THREE.Material).dispose();
     }
     this.frames = [];
+    this.frameTeam = [];
+  }
+
+  /** Reuse existing FrameModels by team across rematches so plate/trim/shield/shadow pipelines stay resident. */
+  private reuseFramesForWorld(players: readonly Player[]): void {
+    this.roleFx.resetCloak(this.frames);
+    const pool: FrameModel[][] = [[], []];
+    for (let i = 0; i < this.frames.length; i++) {
+      const f = this.frames[i];
+      if (!f) continue;
+      const t = this.frameTeam[i] === 1 ? 1 : 0;
+      f.root.removeFromParent();
+      f.root.visible = false;
+      f.blade.visible = false;
+      f.shield.visible = false;
+      f.flash = 0;
+      f.anim = newAnim();
+      pool[t].push(f);
+    }
+    this.frames = [];
+    this.frameTeam = [];
+    for (const p of players) {
+      const t = p.team === 1 ? 1 : 0;
+      const reused = pool[t].pop();
+      if (reused) {
+        this.scene.add(reused.root);
+        this.frames[p.id] = reused;
+        this.frameTeam[p.id] = t;
+      } else {
+        this.addFrame(p);
+      }
+    }
+    for (const leftover of [...pool[0], ...pool[1]]) {
+      for (const material of leftover.mats) material.dispose();
+      (leftover.spineLight.material as THREE.Material).dispose();
+      (leftover.shield.material as THREE.Material).dispose();
+    }
+  }
+
+  private disposeBeaconGroup(g: THREE.Group): void {
+    this.scene.remove(g);
+    const spire = g.getObjectByName('spire') as THREE.Mesh | undefined;
+    if (spire) (spire.material as THREE.Material).dispose();
+    const ring = g.getObjectByName('ring') as THREE.Mesh | undefined;
+    if (ring) (ring.material as THREE.Material).dispose();
+  }
+
+  private clearPhase4FX(): void {
+    for (const g of this.beaconMeshes.values()) this.disposeBeaconGroup(g);
+    this.beaconMeshes.clear();
+    for (const g of this.dropPodMeshes.values()) this.scene.remove(g);
+    this.dropPodMeshes.clear();
+    for (const m of this.repairBeams.values()) this.scene.remove(m);
+    this.repairBeams.clear();
+  }
+
+  private disposeSharedFX(): void {
+    this.clearPhase4FX();
+    this.shellGeo.dispose();
+    this.shellMat.dispose();
+    this.repairBeamMat.dispose();
+    this.beaconBaseGeo.dispose();
+    this.beaconSpireGeo.dispose();
+    this.beaconRingGeo.dispose();
+    this.beaconBaseMat.dispose();
+    this.podShellGeo.dispose();
+    this.podNoseGeo.dispose();
+    this.podShellMat.dispose();
+    this.podNoseMat.dispose();
+    for (const m of this.prewarmSpriteMats) m.dispose();
+    this.prewarmSpriteMats.length = 0;
+    for (const m of this.prewarmBeaconMats) m.dispose();
+    this.prewarmBeaconMats.length = 0;
+    for (const g of this.prewarmGeos) g.dispose();
+    this.prewarmGeos.length = 0;
+    this.prewarmFX.removeFromParent();
+    for (const m of [this.normalParticles, this.addParticles]) {
+      m.geometry.dispose();
+      (m.material as THREE.Material).dispose();
+      m.removeFromParent();
+    }
+  }
+
+  private initParticleBatches(): void {
+    const make = (additive: boolean) => {
+      const geo = new THREE.PlaneGeometry(1, 1);
+      const rgba = new THREE.InstancedBufferAttribute(new Float32Array(MAX_PARTICLES * 4), 4);
+      geo.setAttribute('aColorAlpha', rgba);
+      const mat = new THREE.MeshBasicNodeMaterial({
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+        fog: !additive,
+      });
+      const inst = attribute('aColorAlpha', 'vec4');
+      const dotTex = texture(this.dot, uv());
+      mat.colorNode = dotTex.rgb.mul(inst.rgb);
+      mat.opacityNode = dotTex.a.mul(inst.a);
+      const mesh = new THREE.InstancedMesh(geo, mat, MAX_PARTICLES);
+      mesh.name = additive ? 'tether-particles-add' : 'tether-particles-normal';
+      mesh.count = 0;
+      mesh.frustumCulled = false;
+      this.scene.add(mesh);
+      return { mesh, rgba };
+    };
+    const norm = make(false);
+    this.normalParticles = norm.mesh;
+    this.normalParticleRgba = norm.rgba;
+    const add = make(true);
+    this.addParticles = add.mesh;
+    this.addParticleRgba = add.rgba;
+  }
+
+  private buildPrewarmFX(): void {
+    this.prewarmFX.name = 'tether-prewarm-fx';
+    this.prewarmFX.visible = false;
+    // Sprite variants (normal smoke & additive spark/glow)
+    for (const additive of [false, true]) {
+      const mat = new THREE.SpriteMaterial({
+        map: this.dot,
+        color: 0xffffff,
+        transparent: true,
+        depthWrite: false,
+        blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+      });
+      this.prewarmSpriteMats.push(mat);
+      const sp = new THREE.Sprite(mat);
+      sp.position.set(0, -50, 0);
+      sp.frustumCulled = false;
+      this.prewarmFX.add(sp);
+    }
+    // Beacon, drop pod, repair beam, shells/projectiles, shield dome, sentry, vehicle & cloak materials
+    const bSpireMat = new THREE.MeshStandardMaterial({ color: 0x111820, emissive: 0x60d8ff, emissiveIntensity: 1.8 });
+    const bRingMat = new THREE.MeshBasicMaterial({ color: 0x60d8ff, transparent: true, opacity: 0.55 });
+    const shieldMat = createShieldMaterial(0x9b68ff).material;
+    this.prewarmBeaconMats.push(bSpireMat, bRingMat, shieldMat);
+    for (const [geo, mat] of [
+      [this.beaconBaseGeo, this.beaconBaseMat],
+      [this.beaconSpireGeo, bSpireMat],
+      [this.beaconRingGeo, bRingMat],
+      [this.podShellGeo, this.podShellMat],
+      [this.podNoseGeo, this.podNoseMat],
+      [this.unitBox, this.repairBeamMat],
+      [this.shellGeo, this.shellMat],
+      [this.rocketGeo, this.rocketMat],
+      [this.empGeo, this.empMat],
+      [this.mortarGeo, this.mortarMat],
+      [this.stickyGeo, this.stickyMat],
+      [this.unitBox, shieldMat],
+      ...this.roleFx.getCloakMaterials().map((cm) => [this.unitBox, cm] as const),
+      ...this.roleFx.getPrewarmMaterials().map((rm) => [this.unitBox, rm] as const),
+    ] as const) {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(0, -50, 0);
+      m.scale.setScalar(0.01);
+      m.frustumCulled = false;
+      this.prewarmFX.add(m);
+    }
+    for (const pm of this.vehicleFx.getPrewarmMeshes(this.unitBox)) this.prewarmFX.add(pm);
+    // Prewarm cloak shaders using actual frame SkinnedMesh layouts (vertexColors + castShadow variants)
+    // so both Union and Company teams hit the compiled pipeline cache with zero mid-match cloak hitch.
+    const seenKeys = new Set<string>();
+    let addedRealSkinned = false;
+    for (const f of this.frames) {
+      if (!f) continue;
+      f.root.traverse((o) => {
+        const sm = o as THREE.SkinnedMesh;
+        if (!sm.isSkinnedMesh) return;
+        const key = `${sm.geometry.hasAttribute('color') ? 1 : 0}:${sm.castShadow ? 1 : 0}:${sm.skeleton.bones.length}`;
+        if (seenKeys.has(key)) return;
+        seenKeys.add(key);
+        addedRealSkinned = true;
+        for (const cm of this.roleFx.getCloakMaterials()) {
+          const clone = new THREE.SkinnedMesh(sm.geometry, cm);
+          clone.position.set(0, -50, 0);
+          clone.scale.setScalar(0.01);
+          clone.castShadow = sm.castShadow;
+          clone.frustumCulled = false;
+          clone.bind(sm.skeleton, sm.bindMatrix);
+          this.prewarmFX.add(clone);
+        }
+      });
+    }
+    if (!addedRealSkinned) {
+      const skGeo = this.unitBox.clone();
+      const vc = skGeo.getAttribute('position').count;
+      const si = new Uint16Array(vc * 4);
+      const sw = new Float32Array(vc * 4);
+      for (let i = 0; i < vc; i++) sw[i * 4] = 1;
+      skGeo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
+      skGeo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
+      const skBone = new THREE.Bone();
+      const skSkeleton = new THREE.Skeleton([skBone]);
+      this.prewarmFX.add(skBone);
+      this.prewarmGeos.push(skGeo);
+      for (const cm of this.roleFx.getCloakMaterials()) {
+        const sm = new THREE.SkinnedMesh(skGeo, cm);
+        sm.position.set(0, -50, 0);
+        sm.scale.setScalar(0.01);
+        sm.frustumCulled = false;
+        sm.bind(skSkeleton, new THREE.Matrix4());
+        this.prewarmFX.add(sm);
+      }
+    }
+    this.scene.add(this.prewarmFX);
   }
 
   /** Rebuild everything that has GLB art (the level, frames, viewmodels). */
@@ -393,15 +897,19 @@ export class Renderer {
   }
 
   private addLevel(o: THREE.Object3D): void {
-    this.scene.add(o);
+    if (!o.parent) this.scene.add(o);
     this.levelObjs.push(o);
   }
 
-  /** The map's meshes, decor and pickups (replacing any built before). */
+  /** Hide world-space emissives/pools from the pre-pass without dirtying the pipeline on map switches. */
+  private hideFromPrePass(...objs: THREE.Object3D[]): void {
+    for (const o of objs) this.prePassHidden.add(o);
+  }
+
   private buildLevel(): void {
     const retired = new Set<THREE.Material>();
     for (const o of this.levelObjs) {
-      this.scene.remove(o);
+      o.removeFromParent();
       // Free what this renderer made; GLB geometry and textures are shared, so leave those.
       o.traverse((c) => {
         const m = c as THREE.Mesh;
@@ -418,7 +926,8 @@ export class Renderer {
       });
     }
     this.levelObjs = [];
-    this.pickups = [];
+    this.pickupRings = null;
+    this.pickupMerged = [];
     this.padGlows = [];
     this.shutters = this.world.shutters.length ? new ShutterField(this.world) : undefined;
     if (this.shutters) this.addLevel(this.shutters.group);
@@ -436,17 +945,30 @@ export class Renderer {
    * State-driven: updateObjectives() shows / colours them every frame.
    */
   private buildObjectives(): void {
-    this.objs = { gates: [], cores: [], screens: [], ring: null, systems: [] };
+    for (const k of this.objs.cores) {
+      if (k.light) this.clustered.removeLight(k.light);
+    }
+    this.objs = { gates: null, cores: [], screens: [], ring: null, systems: [] };
     const a = this.world.assault;
     if (!a) return;
-    for (const g of a.gates) {
-      const m = new THREE.Mesh(
-        new THREE.BoxGeometry(g.max.x - g.min.x + 0.02, g.max.y - g.min.y, g.max.z - g.min.z + 0.02),
-        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
-      );
-      m.position.set((g.min.x + g.max.x) / 2, (g.min.y + g.max.y) / 2, (g.min.z + g.max.z) / 2);
-      this.objs.gates.push(m);
-      this.addLevel(m);
+    if (a.gates.length) {
+      const gateGeo = new THREE.BoxGeometry(1, 1, 1);
+      const gateMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+      const gateMesh = new THREE.InstancedMesh(gateGeo, gateMat, a.gates.length);
+      gateMesh.name = 'assault_gates';
+      gateMesh.frustumCulled = false;
+      const base: THREE.Matrix4[] = [];
+      const o = new THREE.Object3D();
+      for (const g of a.gates) {
+        o.position.set((g.min.x + g.max.x) / 2, (g.min.y + g.max.y) / 2, (g.min.z + g.max.z) / 2);
+        o.scale.set(g.max.x - g.min.x + 0.02, g.max.y - g.min.y, g.max.z - g.min.z + 0.02);
+        o.updateMatrix();
+        base.push(o.matrix.clone());
+      }
+      base.forEach((mtx, i) => gateMesh.setMatrixAt(i, mtx));
+      gateMesh.instanceMatrix.needsUpdate = true;
+      this.objs.gates = { mesh: gateMesh, base };
+      this.addLevel(gateMesh);
     }
     a.def.stages.forEach((st, stage) => {
       const b = st.objective.box;
@@ -458,10 +980,14 @@ export class Renderer {
           new THREE.MeshStandardMaterial({ color: 0x101418, emissive: 0x3fe0ff, emissiveIntensity: 1.8, metalness: 0.3, roughness: 0.4 }),
         );
         core.position.set(c.x, c.y + 0.8, c.z);
-        const light = new THREE.PointLight(0x3fe0ff, 14, 14, 1.8);
-        light.position.set(c.x, c.y + 1.0, c.z);
+        const light = this.clustered.addLight({
+          kind: 'point',
+          position: [c.x, c.y + 1.1, c.z],
+          color: 0x3fe0ff,
+          intensity: 20,
+          radius: 15,
+        });
         this.addLevel(core);
-        if (this.pipeline.tier !== 'phone') this.addLevel(light);
         this.objs.cores.push({ stage, mesh: core, light, c: new THREE.Vector3(c.x, c.y + 0.8, c.z) });
       } else {
         const screen = new THREE.Mesh(
@@ -482,8 +1008,26 @@ export class Renderer {
       }
     });
     // Base systems: spawn tubes get a glowing band and cap, turrets a gun head that tracks its target, relays coils and a crown.
+    // Merge static pieces per material so deepcut's 9 systems stay lean on phones.
     const dark = new THREE.MeshStandardMaterial({ color: 0x2b2e33, metalness: 0.5, roughness: 0.55 });
     const barrel = new THREE.MeshStandardMaterial({ color: 0x15171a, metalness: 0.7, roughness: 0.35 });
+    const mergeStatic = (meshes: THREE.Mesh[]): THREE.BufferGeometry => {
+      const parts: THREE.BufferGeometry[] = [];
+      for (const m of meshes) {
+        m.updateMatrix();
+        const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+        for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
+        if (!g.getAttribute('normal')) g.computeVertexNormals();
+        if (!g.getAttribute('uv')) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.getAttribute('position').count * 2), 2));
+        g.applyMatrix4(m.matrix);
+        parts.push(g);
+        m.geometry.dispose();
+      }
+      const merged = mergeParts(parts);
+      for (const p of parts) p.dispose();
+      return merged;
+    };
+    const relayDarkParts: THREE.Mesh[] = [];
     for (const sys of a.systems) {
       const b = sys.box;
       const w = b.max.x - b.min.x;
@@ -495,13 +1039,13 @@ export class Renderer {
         band.position.set(c.x, b.min.y + 1.2, c.z);
         const cap = new THREE.Mesh(new THREE.CylinderGeometry(Math.min(w, d) * 0.3, Math.min(w, d) * 0.36, 0.25, 16), light);
         cap.position.set(c.x, b.max.y + 0.12, c.z);
-        band.userData.noAO = cap.userData.noAO = true;
-        this.addLevel(band);
-        this.addLevel(cap);
+        const tubeLight = new THREE.Mesh(mergeStatic([band, cap]), light);
+        this.hideFromPrePass(tubeLight);
+        this.addLevel(tubeLight);
         this.objs.systems.push({ light, head: null, c });
       } else if (sys.kind === 'relay') {
         // A power relay: glowing coil strips down its faces, an insulator stack and a lit crown on top.
-        const parts: THREE.Mesh[] = [];
+        const lightParts: THREE.Mesh[] = [];
         for (const [dx, dz, sw, sd] of [
           [0, d / 2 + 0.03, 0.18, 0.06],
           [0, -d / 2 - 0.03, 0.18, 0.06],
@@ -511,23 +1055,21 @@ export class Renderer {
           for (const off of [-0.5, 0.5]) {
             const strip = new THREE.Mesh(new THREE.BoxGeometry(sw, (b.max.y - b.min.y) * 0.7, sd), light);
             strip.position.set(c.x + dx + (dz !== 0 ? off * w * 0.5 : 0), b.min.y + (b.max.y - b.min.y) * 0.45, c.z + dz + (dx !== 0 ? off * d * 0.5 : 0));
-            parts.push(strip);
+            lightParts.push(strip);
           }
         }
         for (let k = 0; k < 3; k++) {
           const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.32 - k * 0.05, 0.36 - k * 0.05, 0.16, 14), dark);
           disc.position.set(c.x, b.max.y + 0.1 + k * 0.24, c.z);
-          disc.castShadow = true;
-          parts.push(disc);
+          relayDarkParts.push(disc);
         }
         const crown = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.06, 8, 20), light);
         crown.rotation.x = Math.PI / 2;
         crown.position.set(c.x, b.max.y + 0.82, c.z);
-        parts.push(crown);
-        for (const m of parts) {
-          if (m.material === light) m.userData.noAO = true;
-          this.addLevel(m);
-        }
+        lightParts.push(crown);
+        const relayGlow = new THREE.Mesh(mergeStatic(lightParts), light);
+        this.hideFromPrePass(relayGlow);
+        this.addLevel(relayGlow);
         this.objs.systems.push({ light, head: null, c: new THREE.Vector3(c.x, b.max.y + 0.8, c.z) });
       } else {
         const head = new THREE.Group();
@@ -539,18 +1081,19 @@ export class Renderer {
         const yoke = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.3, 10), dark);
         yoke.position.y = -0.3;
         head.add(yoke);
+        const brs: THREE.Mesh[] = [];
         for (const x of [-0.18, 0.18]) {
           const br = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.9, 8), barrel);
           br.rotation.x = Math.PI / 2;
           br.position.set(x, -0.03, -0.75);
-          head.add(br);
+          brs.push(br);
         }
+        head.add(new THREE.Mesh(mergeStatic(brs), barrel));
         const eye = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.08, 0.02), light);
         eye.position.set(0, 0.08, -0.41);
-        head.add(eye);
         const back = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 0.02), light);
         back.position.set(0, 0.08, 0.41);
-        head.add(back);
+        head.add(new THREE.Mesh(mergeStatic([eye, back]), light));
         head.traverse((o) => {
           if ((o as THREE.Mesh).isMesh) o.castShadow = true;
         });
@@ -558,6 +1101,14 @@ export class Renderer {
         this.objs.systems.push({ light, head, c });
       }
     }
+    if (relayDarkParts.length) {
+      const discs = new THREE.Mesh(mergeStatic(relayDarkParts), dark);
+      discs.castShadow = true;
+      this.addLevel(discs);
+    } else if (!a.systems.some((s) => s.kind === 'turret')) {
+      dark.dispose();
+    }
+    if (!a.systems.some((s) => s.kind === 'turret')) barrel.dispose();
   }
 
   /** Per frame: gates up or down, the generator's health, the console's hack state. */
@@ -567,14 +1118,20 @@ export class Renderer {
     if (this.dressedFor !== a.attackers) this.buildLevel();
     const def = TEAM_COLORS[a.defenders].light;
     const att = TEAM_COLORS[a.attackers].light;
-    a.gates.forEach((g, i) => {
-      const m = this.objs.gates[i];
-      if (!m) return;
-      m.visible = g.closed;
-      const mat = m.material as THREE.MeshBasicMaterial;
+    if (this.objs.gates) {
+      const { mesh, base } = this.objs.gates;
+      const mat = mesh.material as THREE.MeshBasicMaterial;
       mat.color.setHex(def);
-      mat.opacity = 0.18 + Math.sin(this.time * 3 + i) * 0.05 + (Math.random() < 0.02 ? 0.15 : 0);
-    });
+      mat.opacity = 0.18 + Math.sin(this.time * 3) * 0.05;
+      const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+      let any = false;
+      a.gates.forEach((g, i) => {
+        mesh.setMatrixAt(i, g.closed ? base[i] : zero);
+        if (g.closed) any = true;
+      });
+      mesh.visible = any;
+      mesh.instanceMatrix.needsUpdate = true;
+    }
     for (const k of this.objs.cores) {
       const mat = k.mesh.material as THREE.MeshStandardMaterial;
       // The generator powering the base now: the objective, or a fallen one being rebuilt (dark until power's back).
@@ -585,7 +1142,11 @@ export class Renderer {
       const hit = live && this.world.time - a.genHitT < 0.15;
       mat.emissive.setHex(hit ? 0xffffff : hp < 0.35 ? 0xff5030 : 0x3fe0ff);
       mat.emissiveIntensity = dead ? 0 : (0.6 + hp * 1.8) * (hp < 0.35 ? 0.7 + Math.sin(this.time * 12) * 0.3 : 1);
-      k.light.intensity = dead ? 0 : 4 + hp * 14;
+      if (k.light) {
+        k.light.enabled = !dead;
+        k.light.intensity = dead ? 0 : 8 + hp * 18;
+        k.light.setColor(hit ? 0xffffff : hp < 0.35 ? 0xff5030 : 0x3fe0ff);
+      }
       k.mesh.rotation.y += 0.02 * hp;
       // A dead generator smoulders.
       if (dead && Math.random() < 0.15) this.smoke(k.c, 1, 0.6, 2.2, 0x2a2a2a);
@@ -662,31 +1223,85 @@ export class Renderer {
     const map = this.world.map;
     // Props that never move are merged into one mesh per material at the end (draw calls).
     const still = new THREE.Group();
+    const padGlowParts: THREE.BufferGeometry[] = [];
+    let padGlowMat: THREE.MeshStandardMaterial | null = null;
+    const padBeamMats: THREE.Matrix4[] = [];
+    const fallbackPadMats: THREE.Matrix4[] = [];
+    const tmpPadObj = new THREE.Object3D();
     for (const pd of map.pads) {
       const cx = (pd.zone.min.x + pd.zone.max.x) / 2;
       const cz = (pd.zone.min.z + pd.zone.max.z) / 2;
       const y = pd.zone.min.y + 0.1;
-      const model = this.prop('prop_jump_pad', true);
+      const model = this.prop('prop_jump_pad', false);
       if (model) {
         model.position.set(cx, y, cz);
-        model.traverse((c) => (c.castShadow = false));
-        this.padGlows.push(...materialsNamed(model, 'glow'));
-        this.addLevel(model);
+        model.updateMatrixWorld(true);
+        const padStatic: THREE.Object3D[] = [];
+        model.traverse((c) => {
+          const m = c as THREE.Mesh;
+          if (!m.isMesh || Array.isArray(m.material)) return;
+          m.castShadow = false;
+          if (m.material.name === 'glow') {
+            if (!padGlowMat) padGlowMat = (m.material as THREE.MeshStandardMaterial).clone();
+            const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+            for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
+            if (!g.getAttribute('normal')) g.computeVertexNormals();
+            if (!g.getAttribute('uv')) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.getAttribute('position').count * 2), 2));
+            g.applyMatrix4(m.matrixWorld);
+            padGlowParts.push(g);
+          } else {
+            const clone = new THREE.Mesh(m.geometry, m.material);
+            clone.applyMatrix4(m.matrixWorld);
+            clone.castShadow = false;
+            clone.userData.art = true;
+            padStatic.push(clone);
+          }
+        });
+        for (const s of padStatic) still.add(s);
       } else {
-        const ring = new THREE.Mesh(
-          new THREE.CylinderGeometry(1.1, 1.2, 0.12, 24),
-          new THREE.MeshStandardMaterial({ color: 0x222428, emissive: 0x3fe0ff, emissiveIntensity: 0.5, metalness: 0.6, roughness: 0.4 }),
-        );
-        ring.position.set(cx, y - 0.04, cz);
-        ring.receiveShadow = true;
-        this.addLevel(ring);
+        tmpPadObj.position.set(cx, y - 0.04, cz);
+        tmpPadObj.rotation.set(0, 0, 0);
+        tmpPadObj.scale.set(1, 1, 1);
+        tmpPadObj.updateMatrix();
+        fallbackPadMats.push(tmpPadObj.matrix.clone());
       }
-      const glow = new THREE.Mesh(
+      tmpPadObj.position.set(cx, y + 1.25, cz);
+      tmpPadObj.rotation.set(0, 0, 0);
+      tmpPadObj.scale.set(1, 1, 1);
+      tmpPadObj.updateMatrix();
+      padBeamMats.push(tmpPadObj.matrix.clone());
+    }
+    if (padGlowParts.length && padGlowMat) {
+      const mergedGlow = new THREE.Mesh(mergeParts(padGlowParts), padGlowMat);
+      for (const g of padGlowParts) g.dispose();
+      mergedGlow.castShadow = false;
+      mergedGlow.receiveShadow = false;
+      mergedGlow.userData.sharedTexture = true;
+      this.padGlows.push(padGlowMat);
+      this.addLevel(mergedGlow);
+    }
+    if (fallbackPadMats.length) {
+      const rings = new THREE.InstancedMesh(
+        new THREE.CylinderGeometry(1.1, 1.2, 0.12, 24),
+        new THREE.MeshStandardMaterial({ color: 0x222428, emissive: 0x3fe0ff, emissiveIntensity: 0.5, metalness: 0.6, roughness: 0.4 }),
+        fallbackPadMats.length,
+      );
+      fallbackPadMats.forEach((mtx, i) => rings.setMatrixAt(i, mtx));
+      rings.receiveShadow = true;
+      rings.instanceMatrix.needsUpdate = true;
+      rings.computeBoundingSphere();
+      this.addLevel(rings);
+    }
+    if (padBeamMats.length) {
+      const beams = new THREE.InstancedMesh(
         new THREE.CylinderGeometry(0.9, 0.9, 2.5, 24, 1, true),
         new THREE.MeshBasicMaterial({ color: 0x3fe0ff, transparent: true, opacity: 0.12, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
+        padBeamMats.length,
       );
-      glow.position.set(cx, y + 1.25, cz);
-      this.addLevel(glow);
+      padBeamMats.forEach((mtx, i) => beams.setMatrixAt(i, mtx));
+      beams.instanceMatrix.needsUpdate = true;
+      beams.computeBoundingSphere();
+      this.addLevel(beams);
     }
 
     // Tether pods: frames re-tether inside them.
@@ -730,6 +1345,9 @@ export class Renderer {
       };
       place(team === 0 ? 'prop_banner_union' : 'prop_sign_company', 0.4, 3.8, 3.6, side(9.5, 20), 2);
       place('prop_floodlight', 0.8, 1.4, 5.2, side(14, 30), 2);
+      place('prop_pipe_run', 0.55, 4.0, 1.1, side(12, 28), 2);
+      place('prop_barrel', 0.65, 0.7, 0.95, side(10, 26), 2);
+      place('prop_barrel_rusty', 0.65, 0.7, 0.95, side(11.5, 27.5), 2);
     }
 
     // Ore haulers: rail cars fitted exactly over their collision boxes.
@@ -754,28 +1372,33 @@ export class Renderer {
   /** Point at a new World (new match) without rebuilding the static scene. */
   setWorld(world: World): void {
     this.resetCombat();
-    this.releaseFrames();
+    this.clearPhase4FX();
     for (const m of this.projMeshes.values()) this.freeProjectile(m);
     this.projMeshes.clear();
-    for (const d of this.debris) this.scene.remove(d.mesh);
-    this.debris = [];
-    this.marks.clear();
+    this.debris.length = 0;
+    this.debrisMesh.count = 0;
+    this.casings.length = 0;
+    this.casingMesh.count = 0;
+    this.prevShield.length = 0;
+    this.hitPunchT = 0;
+    this.hitPunchAmt = 0;
+    this.decals.clear();
     this.roleFx.clear();
     this.vehicleFx.clear();
+    this.clearVehicleLights();
     this.ragdolls.clear();
-    const mapChanged = world.map !== this.world.map;
+    const mapChanged = world.map.id !== this.world.map.id || world.map.boxes.length !== this.world.map.boxes.length;
     this.world = world;
     if (mapChanged) {
-      // Another map: its own lights, fog depth and level.
-      for (const o of this.lightObjs) this.scene.remove(o);
-      this.lightObjs = [];
+      // Another map: its own lights, fog depth and level (no post-chain rebuild needed).
+      this.clearMapLights();
       this.buildLights();
       this.fitFog();
       this.buildLevel();
       this.unprepared = true;
       this.pipeline.invalidate();
     } else if (world.assault && this.dressedFor !== world.assault.attackers) this.buildLevel();
-    for (const p of world.players) this.addFrame(p);
+    this.reuseFramesForWorld(world.players);
   }
 
   /**
@@ -808,8 +1431,7 @@ export class Renderer {
     const tier = q === 'low' ? 'phone' : q;
     this.sky.setShadowMapSize(tier === 'phone' ? 0 : tier === 'high' ? 2048 : 1024);
     this.pipeline.setQuality(tier);
-    for (const light of this.lightObjs) light.removeFromParent();
-    this.lightObjs.length = 0;
+    this.clearMapLights();
     this.resetFlashLights();
     this.buildLights();
     this.fitFog();
@@ -850,10 +1472,10 @@ export class Renderer {
     ws.setDensity(Math.max(0.15, Math.min(1, state.rain)));
   }
 
-  /** Motion blur strength, 0 (off) … 1. */
+  /** Motion blur strength, 0 (off) … 1 (active on high/ultra tiers per GamePipeline.RUNTIME_EFFECT_TIERS). */
   setMotionBlur(s: number): void {
     this.blur = Math.max(0, Math.min(1, s));
-    if (this.pipeline.tier !== 'phone') this.pipeline.setMotionBlur(this.blur * 0.34);
+    if (this.pipeline.tier === 'high' || this.pipeline.tier === 'ultra') this.pipeline.setMotionBlur(this.blur * 0.12);
   }
 
   resize(w: number, h: number): void {
@@ -874,6 +1496,18 @@ export class Renderer {
     this.beacon?.dispose();
     this.stormRain?.dispose();
     this.stormRain = null;
+    this.decals.dispose();
+    this.floodlights.dispose();
+    this.debrisMesh.geometry.dispose();
+    (this.debrisMesh.material as THREE.Material).dispose();
+    this.casingMesh.geometry.dispose();
+    (this.casingMesh.material as THREE.Material).dispose();
+    this.slagMat.dispose();
+    this.ragdolls.dispose();
+    this.roleFx.dispose();
+    this.vehicleFx.dispose();
+    this.disposeSharedFX();
+    this.clustered.dispose();
     this.pipeline.dispose();
   }
 
@@ -888,6 +1522,18 @@ export class Renderer {
     this.stormRain?.dispose();
     this.stormRain = null;
     this.letGoOfTextures();
+    this.decals.dispose();
+    this.floodlights.dispose();
+    this.debrisMesh.geometry.dispose();
+    (this.debrisMesh.material as THREE.Material).dispose();
+    this.casingMesh.geometry.dispose();
+    (this.casingMesh.material as THREE.Material).dispose();
+    this.slagMat.dispose();
+    this.ragdolls.dispose();
+    this.roleFx.dispose();
+    this.vehicleFx.dispose();
+    this.disposeSharedFX();
+    this.clustered.dispose();
     await this.pipeline.release();
   }
 
@@ -909,43 +1555,90 @@ export class Renderer {
 
   // ------------------------------------------------------------- static scene
 
+  private isNightMap(): boolean {
+    return this.world.map.id === 'nightfall';
+  }
+
+  private activeEnv() {
+    return (this.isNightMap() ? NIGHT_ENV : MOOD_ENV)[this.mood];
+  }
+
   /** Size and place the refinery skyline ring around the map (GameSky owns fog, sky, clouds & IBL). */
   private fitFog(): void {
     const mb = mapBounds(this.world.map);
     const diag = Math.hypot(mb.maxX - mb.minX, mb.maxZ - mb.minZ);
+    const night = this.isNightMap();
+    // Broad grazing terrain (e.g. Tailings Basin) needs a slightly higher normalBias to eliminate shadow-acne stripes.
+    this.sky.sun.shadow.normalBias = this.world.map.terrain ? 0.095 : 0.045;
+    this.sky.sun.shadow.bias = this.world.map.terrain ? -0.00065 : -0.00045;
+    this.gradeUniforms.apply(night ? (this.mood === 'storm' ? NIGHT_STORM_GRADE : NIGHT_GRADE) : MOOD_GRADE[this.mood]);
     if (this.skyline) {
-      this.scene.remove(this.skyline.group);
+      this.skyline.group.removeFromParent();
       this.skyline.dispose();
     }
+    if (this.orbit) this.orbit.group.removeFromParent();
     this.orbit?.dispose();
     this.orbit = null;
     if (!this.sky.atmosphere.skyMesh.visible) {
-      this.orbit = new OrbitalBackdrop(this.currentQuality === 'high');
-      this.scene.add(this.orbit.group);
-      this.scene.fog = new THREE.FogExp2(0x7192ad, 0.47 / Math.max(95,diag));
+      const env = this.activeEnv();
+      this.sky.envIntensity = night ? (this.mood === 'storm' ? 0.48 : 0.28) : this.mood === 'storm' ? 0.68 : 0.72;
+      this.orbit = new OrbitalBackdrop(this.currentQuality === 'high', this.mood, night);
+      this.prePassHidden.add(this.orbit.group);
+      this.scene.fog = new THREE.FogExp2(env.fog, env.fogMul / Math.max(95, diag));
     }
     this.skyline = new Skyline(this.dot, diag / 2 + 45, this.currentQuality === 'low');
-    this.scene.add(this.skyline.group);
-  }
-
-  private addLight(...o: THREE.Object3D[]): void {
-    this.scene.add(...o);
-    this.lightObjs.push(...o);
+    this.prePassHidden.add(this.skyline.group);
   }
 
   private buildLights(): void {
-    // Key light (sun/moon), shadows, hemisphere fill, fog & IBL are owned by Fresnel's GameSky.
-    // Keep zero extra PointLights on phone/medium and cap desktop high/ultra base lights to 2 so
-    // unclustered WebGPU forward PBR never stalls shader compilation or blacks out mobile GPUs.
-    if (this.pipeline.tier === 'phone' || this.pipeline.tier === 'low' || this.pipeline.tier === 'medium') return;
+    // Key light (sun/moon), shadows, hemisphere fill & IBL are owned by Fresnel's GameSky.
+    // All local lights (bases, lamps, slag, generator cores, relay beacon, vehicles, flashes)
+    // live inside ClusteredLightManager: zero shader recompiles, scaled by CLUSTERED_TIER_BUDGETS.
     const mb = mapBounds(this.world.map);
+    const night = this.isNightMap();
     for (const end of [0, 1]) {
       const x = end === 0 ? mb.minX + 5 : mb.maxX - 5;
-      const l = new THREE.PointLight(TEAM_COLORS[end].light, 32, 40, 1.6);
-      l.position.set(x, 7, 0);
-      l.userData.end = end;
-      this.addLight(l);
+      this.mapLights.push(
+        this.clustered.addLight({
+          kind: 'point',
+          position: [x, 7, 0],
+          color: TEAM_COLORS[this.endTeam(end)].light,
+          intensity: night ? 42 : 26,
+          radius: night ? 32 : 26,
+        }),
+      );
     }
+    // Map work lamps: warm sodium clustered point lights + anchored industrial fixtures + soft volumetric shafts.
+    const showShafts = this.pipeline.tier !== 'phone';
+    const env = this.activeEnv();
+    this.floodlights.uColor.value.setHex(env.shaft);
+    this.floodlights.uLevel.value = env.shaftLevel;
+    const fixtures: { head: THREE.Vector3; target: THREE.Vector3; mastToY: number | null }[] = [];
+    for (const lamp of this.world.map.lamps) {
+      const h = Math.max(3, Math.min(12, lamp.y));
+      const floorY = this.groundBelow(lamp.x, lamp.y, lamp.z) ?? 0;
+      const drop = Math.max(2.5, lamp.y - floorY);
+      this.mapLights.push(
+        this.clustered.addLight({
+          kind: 'point',
+          position: [lamp.x, Math.max(floorY + 1.5, lamp.y - 0.3), lamp.z],
+          color: this.mood === 'storm' ? 0xcce0ff : 0xffbe7a,
+          intensity: h * h * (night ? 0.68 : 0.42),
+          radius: Math.max(15, drop * (night ? 2.9 : 2.4)),
+        }),
+      );
+      if (showShafts && drop <= 16) {
+        const tx = lamp.x + Math.max(-2.6, Math.min(2.6, -lamp.x * 0.1));
+        const tz = lamp.z + Math.max(-2.6, Math.min(2.6, -lamp.z * 0.1));
+        const head = new THREE.Vector3(lamp.x, lamp.y, lamp.z);
+        const target = new THREE.Vector3(tx, floorY, tz);
+        const shaft = this.floodlights.add(head, target);
+        shaft.scale.y = head.distanceTo(target) / 13;
+        // Anchor open-air lamps with a slim mast down to the floor so zero fixtures float in mid-air.
+        fixtures.push({ head, target, mastToY: floorY });
+      }
+    }
+    this.floodlights.setFixtures(fixtures);
   }
 
   private buildMap(): void {
@@ -961,7 +1654,13 @@ export class Renderer {
     // edge trims, docs/ASSETS.md) and the grey-box procedural textures are skipped entirely.
     const kit = mapKit();
     if (kit) {
-      const dressed = dressMap(this.world.map, kit, { detailed: this.currentQuality === 'high', skip: (b) => (b.kind === 'hauler' && carts) || isTerrainEdge(this.world.map, b), teamOf: (t) => this.endTeam(t) });
+      const dressed = dressMap(this.world.map, kit, {
+        detailed: this.currentQuality === 'high',
+        mergeCast: this.pipeline.tier === 'phone',
+        clustered: this.clustered,
+        skip: (b) => (b.kind === 'hauler' && carts) || isTerrainEdge(this.world.map, b),
+        teamOf: (t) => this.endTeam(t),
+      });
       dressed.traverse((c) => {
         // Trim geometry and every kit texture are shared: don't let buildLevel dispose them.
         if ((c as THREE.InstancedMesh).isInstancedMesh) c.userData.art = true;
@@ -969,24 +1668,29 @@ export class Renderer {
       });
       this.addLevel(dressed);
     } else {
+      const stdNode = (opts: THREE.MeshStandardNodeMaterialParameters) => {
+        const m = new THREE.MeshStandardNodeMaterial(opts);
+        addClusteredLighting(m, this.clustered);
+        return m;
+      };
       const concTex = concrete();
-      const conc = new THREE.MeshStandardMaterial({ map: concTex, roughness: 0.92, metalness: 0.05 });
-      const wallMat = new THREE.MeshStandardMaterial({ map: steelPanels('#4a4e54', 3), roughness: 0.7, metalness: 0.55 });
-      const towerMat = new THREE.MeshStandardMaterial({ map: steelPanels('#5a5650', 4), roughness: 0.7, metalness: 0.5 });
+      const conc = stdNode({ map: concTex, roughness: 0.92, metalness: 0.05 });
+      const wallMat = stdNode({ map: steelPanels('#4a4e54', 3), roughness: 0.7, metalness: 0.55 });
+      const towerMat = stdNode({ map: steelPanels('#5a5650', 4), roughness: 0.7, metalness: 0.5 });
       const teamSteel = [
-        new THREE.MeshStandardMaterial({ map: steelPanels('#2c4670', 5), roughness: 0.65, metalness: 0.5 }),
-        new THREE.MeshStandardMaterial({ map: steelPanels('#9c9a94', 6), roughness: 0.65, metalness: 0.45 }),
+        stdNode({ map: steelPanels('#2c4670', 5), roughness: 0.65, metalness: 0.5 }),
+        stdNode({ map: steelPanels('#9c9a94', 6), roughness: 0.65, metalness: 0.45 }),
       ];
-      const haz = new THREE.MeshStandardMaterial({ map: hazard(), roughness: 0.7, metalness: 0.2 });
-      const grate = new THREE.MeshStandardMaterial({ map: grating(), roughness: 0.6, metalness: 0.7 });
+      const haz = stdNode({ map: hazard(), roughness: 0.7, metalness: 0.2 });
+      const grate = stdNode({ map: grating(), roughness: 0.6, metalness: 0.7 });
       const crates = ['#9c4a24', '#2f6b6b', '#a8861e', '#5b6b2a'].map(
-        (c, i) => new THREE.MeshStandardMaterial({ map: container(c, 9 + i), roughness: 0.75, metalness: 0.35 }),
+        (c, i) => stdNode({ map: container(c, 9 + i), roughness: 0.75, metalness: 0.35 }),
       );
-      const pillarMat = new THREE.MeshStandardMaterial({ map: steelPanels('#3a3d42', 8), roughness: 0.6, metalness: 0.7 });
-      const haulerMat = new THREE.MeshStandardMaterial({ map: steelPanels('#7a4e26', 12), roughness: 0.8, metalness: 0.4 });
-      const oreMat = new THREE.MeshStandardMaterial({ map: concTex, color: 0x5a4c40, roughness: 1, metalness: 0 });
-      const tankMat = new THREE.MeshStandardMaterial({ map: steelPanels('#6c7074', 13), roughness: 0.55, metalness: 0.65 });
-      const rockMat = new THREE.MeshStandardMaterial({ map: concTex, color: 0x7a6656, roughness: 1, metalness: 0 });
+      const pillarMat = stdNode({ map: steelPanels('#3a3d42', 8), roughness: 0.6, metalness: 0.7 });
+      const haulerMat = stdNode({ map: steelPanels('#7a4e26', 12), roughness: 0.8, metalness: 0.4 });
+      const oreMat = stdNode({ map: concTex, color: 0x5a4c40, roughness: 1, metalness: 0 });
+      const tankMat = stdNode({ map: steelPanels('#6c7074', 13), roughness: 0.55, metalness: 0.65 });
+      const rockMat = stdNode({ map: concTex, color: 0x7a6656, roughness: 1, metalness: 0 });
       let crateI = 0;
       // Static boxes are merged into one mesh per material (a few draw calls instead of hundreds).
       const buckets = new Map<string, { mat: THREE.Material; cast: boolean; parts: THREE.BufferGeometry[] }>();
@@ -1079,7 +1783,7 @@ export class Renderer {
     }
 
     if (this.world.map.terrain) {
-      const tm = terrainMesh(this.world.map.terrain);
+      const tm = terrainMesh(this.world.map.terrain, this.clustered);
       tm.userData.sharedTexture = true;
       this.addLevel(tm);
     }
@@ -1095,25 +1799,32 @@ export class Renderer {
       if (!list) stripBuckets.set(color, (list = []));
       list.push(g);
     };
-    // Slag pits: a molten pool (bright enough to bloom), a darker crust skin on the
-    // pit walls just above it and a warm light, so the drop reads as deadly.
+    // Slag pits: animated fBm magma fissures + clustered molten glow + rising ember sprites.
+    this.clearSlagLights();
+    this.slagPits = [];
     for (const b of this.world.map.boxes) {
       if (b.kind !== 'slag') continue;
       const w = b.max.x - b.min.x;
       const d = b.max.z - b.min.z;
       const pool = new THREE.Mesh(
         new THREE.BoxGeometry(w, b.max.y - b.min.y, d),
-        new THREE.MeshStandardMaterial({ color: 0x1a0800, emissive: 0xff5a10, emissiveIntensity: 2.2, roughness: 0.6 }),
+        this.slagMat,
       );
       pool.position.set((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2);
-      pool.userData.noAO = true;
+      this.hideFromPrePass(pool);
       pool.userData.slag = true;
+      pool.userData.sharedMaterial = true;
       this.addLevel(pool);
-      if (this.pipeline.tier !== 'phone') {
-        const glow = new THREE.PointLight(0xff6a20, 60, Math.max(w, d) * 1.4, 1.6);
-        glow.position.set(pool.position.x, b.max.y + 2.5, pool.position.z);
-        this.addLevel(glow);
-      }
+      this.slagPits.push({ x0: b.min.x, x1: b.max.x, y: b.max.y, z0: b.min.z, z1: b.max.z });
+      this.slagLights.push(
+        this.clustered.addLight({
+          kind: 'point',
+          position: [pool.position.x, b.max.y + 2.5, pool.position.z],
+          color: 0xff6218,
+          intensity: 58,
+          radius: Math.max(18, Math.max(w, d) * 1.4),
+        }),
+      );
     }
     const mb = mapBounds(this.world.map);
     if (!this.world.map.terrain) {
@@ -1125,7 +1836,10 @@ export class Renderer {
       strip(TEAM_COLORS[this.endTeam(0)].light, mb.minX + 0.1, mb.top - 1, -sz, mb.minX + 0.1, sz);
       strip(TEAM_COLORS[this.endTeam(1)].light, mb.maxX - 0.1, mb.top - 1, -sz, mb.maxX - 0.1, sz);
     }
-    for (const o of this.lightObjs) if (o.userData.end !== undefined) (o as THREE.PointLight).color.setHex(TEAM_COLORS[this.endTeam(o.userData.end)].light);
+    // Keep the two base lights synchronized when assault sides swap.
+    for (let end = 0; end < 2 && end < this.mapLights.length; end++) {
+      this.mapLights[end].setColor(TEAM_COLORS[this.endTeam(end)].light);
+    }
     for (const b of this.world.map.boxes) {
       // Team-lit front edge on base decks, hazard-yellow edges on towers.
       if (b.kind === 'deck' && b.team >= 0) {
@@ -1192,28 +1906,221 @@ export class Renderer {
   }
 
   private buildPickups(): void {
-    for (const pk of this.world.pickups) {
-      const item = buildPickup(pk.def.kind);
-      item.traverse((o) => (o.castShadow = false)); // small and floating: not worth a shadow draw each
+    const list = this.world.pickups;
+    if (!list.length) return;
+    // One InstancedMesh for every pickup ring on the map (emissive glow updated only when availability flips).
+    const ringGeo = this.pickupRingGeo.clone();
+    const glowArr = new Float32Array(list.length * 3);
+    const glowAttr = new THREE.InstancedBufferAttribute(glowArr, 3);
+    ringGeo.setAttribute('aRingGlow', glowAttr);
+    const ringMat = new THREE.MeshStandardNodeMaterial({ color: 0x1c1d20, metalness: 0.6, roughness: 0.4 });
+    ringMat.emissiveNode = attribute('aRingGlow', 'vec3');
+    const ringMesh = new THREE.InstancedMesh(ringGeo, ringMat, list.length);
+    ringMesh.name = 'pickup_rings';
+    ringMesh.receiveShadow = true;
+    ringMesh.frustumCulled = false;
+    const avail: boolean[] = [];
+    const hex: number[] = [];
+    const tmpM = new THREE.Matrix4();
+    const col = this.pickupTmpCol;
+    list.forEach((pk, i) => {
       const base = pk.def.pos.y;
-      item.position.set(pk.def.pos.x, base + 0.7, pk.def.pos.z);
-      this.addLevel(item);
-      const ring = new THREE.Mesh(
-        this.pickupRingGeo,
-        new THREE.MeshStandardMaterial({ color: 0x1c1d20, emissive: PICKUP_GLOW[pk.def.kind], emissiveIntensity: 1, metalness: 0.6, roughness: 0.4 }),
-      );
-      ring.userData.sharedGeo = true;
-      ring.position.set(pk.def.pos.x, base + 0.04, pk.def.pos.z);
-      ring.receiveShadow = true;
-      this.addLevel(ring);
-      this.pickups.push({ item, ring, base });
+      tmpM.makeTranslation(pk.def.pos.x, base + 0.04, pk.def.pos.z);
+      ringMesh.setMatrixAt(i, tmpM);
+      const h = PICKUP_GLOW[pk.def.kind];
+      hex.push(h);
+      avail.push(pk.available);
+      col.setHex(h).multiplyScalar(pk.available ? 0.65 : 0.1);
+      glowArr[i * 3] = col.r;
+      glowArr[i * 3 + 1] = col.g;
+      glowArr[i * 3 + 2] = col.b;
+    });
+    ringMesh.instanceMatrix.needsUpdate = true;
+    glowAttr.needsUpdate = true;
+    this.addLevel(ringMesh);
+    this.pickupRings = { mesh: ringMesh, glow: glowAttr, avail, hex };
+
+    // Merge all pickup items by canonical PBR state (~3–5 draws total across 40+ pickups):
+    // per-part base colour and emissive radiance live in vertex attributes (`color`, `aPickupEmissive`).
+    interface TemplatePart {
+      geo: THREE.BufferGeometry;
+      mat: THREE.Material;
+      local: THREE.Matrix4;
+    }
+    const matKeyOf = (mat: THREE.Material): string => {
+      const sm = mat as THREE.MeshStandardMaterial;
+      if (sm.isMeshStandardMaterial) {
+        const sharedTex = /^(dark|steel|hazard)$/.test(sm.name);
+        const mapSig = sm.map ? (sharedTex ? `${sm.name}:${(sm.map.image as { width?: number } | undefined)?.width ?? 0}x${(sm.map.image as { height?: number } | undefined)?.height ?? 0}` : sm.map.uuid) : '';
+        return `std|${mapSig}|${sm.transparent ? 1 : 0}|${sm.side}`;
+      }
+      const bm = mat as THREE.MeshBasicMaterial;
+      if (bm.isMeshBasicMaterial) {
+        const mapSig = bm.map ? bm.map.uuid : '';
+        return `bas|${mapSig}|${bm.transparent ? 1 : 0}|${bm.wireframe ? 1 : 0}|${bm.side}`;
+      }
+      return mat.uuid;
+    };
+    const templates = new Map<string, TemplatePart[]>();
+    const buckets = new Map<
+      string,
+      { mat: THREE.Material; geos: THREE.BufferGeometry[]; ranges: Map<number, [number, number]>; verts: number }
+    >();
+    const toNodePickupMat = (mat: THREE.Material): THREE.Material => {
+      const meta = attribute('aPickupMeta', 'vec4');
+      const on = attribute('aPickupOn', 'float');
+      const ang = this.uTime.mul(1.4).add(meta.w);
+      const cs = cos(ang);
+      const sn = sin(ang);
+      const lp = positionLocal;
+      const rx = lp.x.mul(cs).add(lp.z.mul(sn));
+      const rz = lp.z.mul(cs).sub(lp.x.mul(sn));
+      const bob = sin(this.uTime.mul(2.0).add(meta.w)).mul(0.08);
+      const animPos = vec3(rx, lp.y, rz).mul(on).add(vec3(meta.x, meta.y.add(bob), meta.z));
+      const sm = mat as THREE.MeshStandardMaterial;
+      if (sm.isMeshStandardMaterial) {
+        const pbr = attribute('aPickupPbr', 'vec2');
+        const nm = new THREE.MeshStandardNodeMaterial({
+          color: 0xffffff,
+          roughness: 1,
+          metalness: 1,
+          emissive: 0xffffff,
+          emissiveIntensity: 1,
+          map: sm.map,
+          vertexColors: true,
+          transparent: sm.transparent,
+          opacity: sm.opacity,
+          side: sm.side,
+        });
+        nm.name = sm.name || 'pickup_std';
+        nm.positionNode = animPos;
+        nm.roughnessNode = pbr.x;
+        nm.metalnessNode = pbr.y;
+        nm.emissiveNode = attribute('aPickupEmissive', 'vec3');
+        return nm;
+      }
+      const bm = mat as THREE.MeshBasicMaterial;
+      const nm = new THREE.MeshBasicNodeMaterial({
+        color: 0xffffff,
+        map: bm.map,
+        vertexColors: true,
+        transparent: bm.transparent,
+        opacity: bm.opacity,
+        wireframe: bm.wireframe,
+        side: bm.side,
+      });
+      nm.name = bm.name || 'pickup_bas';
+      nm.positionNode = animPos;
+      return nm;
+    };
+    list.forEach((pk, pkIdx) => {
+      const kind = pk.def.kind;
+      let tpl = templates.get(kind);
+      if (!tpl) {
+        const g = buildPickup(kind);
+        g.updateMatrixWorld(true);
+        tpl = [];
+        g.traverse((o) => {
+          const m = o as THREE.Mesh;
+          if (!m.isMesh || Array.isArray(m.material)) return;
+          tpl!.push({ geo: m.geometry, mat: m.material, local: m.matrixWorld.clone() });
+        });
+        templates.set(kind, tpl);
+      }
+      const ox = pk.def.pos.x;
+      const oy = pk.def.pos.y + 0.7;
+      const oz = pk.def.pos.z;
+      const onVal = pk.available ? 1 : 0;
+      for (const part of tpl) {
+        const key = matKeyOf(part.mat);
+        let bk = buckets.get(key);
+        if (!bk) buckets.set(key, (bk = { mat: part.mat, geos: [], ranges: new Map(), verts: 0 }));
+        const g = part.geo.index ? part.geo.toNonIndexed() : part.geo.clone();
+        const sm = part.mat as THREE.MeshStandardMaterial;
+        const bm = part.mat as THREE.MeshBasicMaterial;
+        const srcHasColor = !!sm.vertexColors;
+        for (const attrName of Object.keys(g.attributes)) {
+          if (attrName !== 'position' && attrName !== 'normal' && attrName !== 'uv' && !(srcHasColor && attrName === 'color')) g.deleteAttribute(attrName);
+        }
+        if (!g.getAttribute('normal')) g.computeVertexNormals();
+        const vc = g.getAttribute('position').count;
+        if (!g.getAttribute('uv')) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(vc * 2), 2));
+        const baseCol = sm.isMeshStandardMaterial ? sm.color : bm.isMeshBasicMaterial ? bm.color : null;
+        const br = baseCol ? baseCol.r : 1;
+        const bg = baseCol ? baseCol.g : 1;
+        const bb = baseCol ? baseCol.b : 1;
+        const existingCol = srcHasColor ? g.getAttribute('color') : null;
+        const colArr = new Float32Array(vc * 3);
+        if (existingCol) {
+          for (let k = 0; k < vc; k++) {
+            colArr[k * 3] = existingCol.getX(k) * br;
+            colArr[k * 3 + 1] = existingCol.getY(k) * bg;
+            colArr[k * 3 + 2] = existingCol.getZ(k) * bb;
+          }
+        } else {
+          for (let k = 0; k < vc; k++) {
+            colArr[k * 3] = br;
+            colArr[k * 3 + 1] = bg;
+            colArr[k * 3 + 2] = bb;
+          }
+        }
+        g.setAttribute('color', new THREE.Float32BufferAttribute(colArr, 3));
+        g.applyMatrix4(part.local);
+        const metaArr = new Float32Array(vc * 4);
+        const onArr = new Float32Array(vc);
+        for (let k = 0; k < vc; k++) {
+          metaArr[k * 4] = ox;
+          metaArr[k * 4 + 1] = oy;
+          metaArr[k * 4 + 2] = oz;
+          metaArr[k * 4 + 3] = pkIdx;
+          onArr[k] = onVal;
+        }
+        g.setAttribute('aPickupMeta', new THREE.Float32BufferAttribute(metaArr, 4));
+        g.setAttribute('aPickupOn', new THREE.Float32BufferAttribute(onArr, 1));
+        if (sm.isMeshStandardMaterial) {
+          const er = sm.emissive.r * sm.emissiveIntensity;
+          const eg = sm.emissive.g * sm.emissiveIntensity;
+          const eb = sm.emissive.b * sm.emissiveIntensity;
+          const emArr = new Float32Array(vc * 3);
+          for (let k = 0; k < vc; k++) {
+            emArr[k * 3] = er;
+            emArr[k * 3 + 1] = eg;
+            emArr[k * 3 + 2] = eb;
+          }
+          g.setAttribute('aPickupEmissive', new THREE.Float32BufferAttribute(emArr, 3));
+          const pbrArr = new Float32Array(vc * 2);
+          for (let k = 0; k < vc; k++) {
+            pbrArr[k * 2] = sm.roughness;
+            pbrArr[k * 2 + 1] = sm.metalness;
+          }
+          g.setAttribute('aPickupPbr', new THREE.Float32BufferAttribute(pbrArr, 2));
+        }
+        const prev = bk.ranges.get(pkIdx);
+        bk.ranges.set(pkIdx, prev ? [prev[0], bk.verts + vc] : [bk.verts, bk.verts + vc]);
+        bk.verts += vc;
+        bk.geos.push(g);
+      }
+    });
+    for (const bk of buckets.values()) {
+      const merged = mergeGeometries(bk.geos, false);
+      for (const g of bk.geos) g.dispose();
+      if (!merged) continue;
+      const mesh = new THREE.Mesh(merged, toNodePickupMat(bk.mat));
+      mesh.name = 'pickup_items';
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
+      mesh.frustumCulled = false;
+      mesh.userData.sharedTexture = true;
+      this.addLevel(mesh);
+      this.pickupMerged.push({ onAttr: merged.getAttribute('aPickupOn') as THREE.BufferAttribute, ranges: bk.ranges });
     }
   }
 
   private addFrame(p: Player): void {
-    const f = buildFrame(p.team, this.currentQuality === 'high');
+    const f = buildFrame(p.team, this.currentQuality === 'high', this.pipeline.tier === 'phone');
     this.scene.add(f.root);
     this.frames[p.id] = f;
+    this.frameTeam[p.id] = p.team === 1 ? 1 : 0;
   }
 
   // ------------------------------------------------------------------ effects
@@ -1229,13 +2136,10 @@ export class Renderer {
   ): void {
     let p = this.freeParticles.pop();
     if (!p) {
-      if (this.particles.length > 600) return;
-      const mat = new THREE.SpriteMaterial({ map: this.dot, transparent: true, depthWrite: false });
-      const sprite = new THREE.Sprite(mat);
-      this.particleGroup.add(sprite);
-      p = { sprite, mat, vel: new THREE.Vector3(), life: 0, max: 1, s0: 1, s1: 1, gravity: 0, drag: 0, alpha: 1 };
+      if (this.particles.length >= MAX_PARTICLES) return;
+      p = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), r: 1, g: 1, b: 1, life: 0, max: 1, s0: 1, s1: 1, gravity: 0, drag: 0, alpha: 1, additive: true };
     }
-    p.sprite.position.copy(pos);
+    p.pos.copy(pos);
     p.vel.copy(vel);
     p.life = p.max = life;
     p.s0 = s0;
@@ -1243,13 +2147,13 @@ export class Renderer {
     p.gravity = opts.gravity ?? 0;
     p.drag = opts.drag ?? 0;
     p.alpha = opts.alpha ?? 1;
-    p.mat.color.setHex(color);
+    this.partColor.setHex(color);
+    p.additive = opts.additive !== false;
     // Additive sparks and flashes go over the bloom threshold; smoke stays matte.
-    if (opts.additive !== false) p.mat.color.multiplyScalar(HDR);
-    p.mat.blending = opts.additive === false ? THREE.NormalBlending : THREE.AdditiveBlending;
-    p.mat.opacity = p.alpha;
-    p.sprite.scale.setScalar(s0);
-    p.sprite.visible = true;
+    if (p.additive) this.partColor.multiplyScalar(HDR);
+    p.r = this.partColor.r;
+    p.g = this.partColor.g;
+    p.b = this.partColor.b;
     this.particles.push(p);
   }
 
@@ -1267,16 +2171,29 @@ export class Renderer {
     }
   }
 
-  /** A blast's lasting marks: scorch on the floor below, a shockwave ring along it, shrapnel sparks. */
-  private blastMarks(pos: THREE.Vector3, radius: number, color: number, shrapnel: boolean): void {
+  /** A blast's lasting marks: scorch/plasma decal on the floor below, a shockwave ring along it, shrapnel sparks. */
+  private blastMarks(pos: THREE.Vector3, radius: number, color: number, shrapnel: boolean, plasma = false): void {
     const g = this.groundBelow(pos.x, pos.y + 0.2, pos.z);
     if (g !== null && pos.y - g < radius * 0.7) {
-      tmpP1.set(pos.x, g, pos.z);
-      this.marks.scorch(tmpP1, tmpUp, Math.min(4.5, radius * 0.9));
-      this.waves.emit(tmpP1.setY(g + 0.08), radius * 1.1, color);
+      const sz = Math.min(4.8, radius * 1.05);
+      this.decals.spawn({
+        kind: plasma ? 'plasma' : 'scorch',
+        x: pos.x,
+        y: g,
+        z: pos.z,
+        nx: 0,
+        ny: 1,
+        nz: 0,
+        angle: Math.random() * Math.PI * 2,
+        width: sz,
+        length: sz,
+        life: 24,
+        color: plasma ? color : 0xffffff,
+      });
+      this.waves.emit(tmpP1.set(pos.x, g + 0.08, pos.z), radius * 1.1, color);
     }
     // A white-hot core that pops and fades before the fireball sprites take over.
-    this.particle(pos, tmpZero, 0xffe0b0, 0.1, radius * 0.3, radius * 0.65, { alpha: 0.9 });
+    this.particle(pos, tmpZero, plasma ? 0xdff8ff : 0xffe0b0, 0.12, radius * 0.35, radius * 0.72, { alpha: 0.92 });
     if (shrapnel) this.sparks.emit(pos, tmpP2.set(0, 0.4, 0), 26, 22, 0xffc070, 1.6, 0.55, 0.025);
   }
 
@@ -1300,37 +2217,93 @@ export class Renderer {
   }
 
   private flash(pos: THREE.Vector3, color: number, peak: number, life: number): void {
-    // Phone budgets omit dynamic flash lights. Keep particles and other effects running.
-    if (this.flashLights.length === 0) return;
     const f = this.flashLights.reduce((a, b) => (a.life < b.life ? a : b));
-    f.light.position.copy(pos);
-    f.light.color.setHex(color);
-    f.peak = peak;
+    f.light.setPosition(pos.x, pos.y, pos.z);
+    f.light.setColor(color);
+    f.light.enabled = true;
+    f.light.radius = Math.max(10, Math.min(30, 10 + peak * 0.14));
+    f.peak = peak * 1.4;
     f.life = f.max = life;
   }
 
   private spawnDebris(p: Player): void {
-    const teamMat = this.debrisMats[p.team] ?? this.debrisMats[0];
-    const darkMat = this.debrisMats[2];
+    const teamColor = TEAM_COLORS[p.team]?.plate ?? TEAM_COLORS[0].plate;
+    const darkColor = 0x2c2e31;
     for (let i = 0; i < 9; i++) {
+      if (this.debris.length >= this.debrisCap) this.debris.shift();
       const s = 0.15 + Math.random() * 0.25;
-      const sx = s;
-      const sy = s * 0.8;
-      const sz = s * 1.2;
-      const mesh = new THREE.Mesh(this.unitBox, i % 2 === 0 ? teamMat : darkMat);
-      mesh.scale.set(sx, sy, sz);
-      mesh.position.set(p.pos.x + (Math.random() - 0.5) * 0.6, p.pos.y + 0.4 + Math.random() * 1.3, p.pos.z + (Math.random() - 0.5) * 0.6);
-      this.scene.add(mesh);
       this.debris.push({
-        mesh,
+        pos: new THREE.Vector3(p.pos.x + (Math.random() - 0.5) * 0.6, p.pos.y + 0.4 + Math.random() * 1.3, p.pos.z + (Math.random() - 0.5) * 0.6),
         vel: new THREE.Vector3((Math.random() - 0.5) * 7 + p.vel.x * 0.4, 3 + Math.random() * 5, (Math.random() - 0.5) * 7 + p.vel.z * 0.4),
+        rot: new THREE.Euler(Math.random() * 6, Math.random() * 6, Math.random() * 6),
         spin: new THREE.Vector3(Math.random() * 10, Math.random() * 10, Math.random() * 10),
         life: 4 + Math.random() * 2,
         floor: p.pos.y,
-        sx,
-        sy,
-        sz,
+        sx: s,
+        sy: s * 0.8,
+        sz: s * 1.2,
+        color: i % 2 === 0 ? teamColor : darkColor,
       });
+    }
+  }
+
+  private ejectCasing(weapon: number, duplex: boolean): void {
+    if (weapon !== W.Carbine && weapon !== W.Scatter && weapon !== W.Pistol && weapon !== W.Smg) return;
+    if (this.casings.length >= this.casingCap) this.casings.shift();
+    const vw = this.viewWeapons[weapon];
+    vw.muzzle.getWorldPosition(tmpV);
+    const camRight = tmpP1.set(1, 0, 0).applyQuaternion(this.camera.quaternion);
+    const camUp = tmpP2.set(0, 1, 0).applyQuaternion(this.camera.quaternion);
+    const pos = tmpV.clone().addScaledVector(camRight, 0.05).addScaledVector(camUp, -0.02);
+    const vel = camRight
+      .clone()
+      .multiplyScalar(1.8 + Math.random() * 1.1)
+      .addScaledVector(camUp, 1.3 + Math.random() * 0.9);
+    const color = weapon === W.Scatter ? 0xc83a2c : weapon === W.Carbine ? (duplex ? 0xffb347 : 0x5cd6ff) : 0xdcb464;
+    const floor = this.groundBelow(pos.x, pos.y + 0.1, pos.z) ?? pos.y - 1.4;
+    this.casings.push({
+      pos,
+      vel,
+      rot: new THREE.Euler(Math.random() * 6, Math.random() * 6, Math.random() * 6),
+      spin: new THREE.Vector3(10 + Math.random() * 14, 6 + Math.random() * 10, 8 + Math.random() * 12),
+      life: 1.4 + Math.random() * 0.4,
+      floor,
+      color,
+    });
+  }
+
+  private triggerHitPunch(amt: number): void {
+    if (this.combatMotion <= 0) return;
+    this.hitPunchAmt = Math.max(this.hitPunchAmt, amt * this.combatMotion);
+    this.hitPunchT = 0.095;
+  }
+
+  private poseGauntlets(me: Player): void {
+    tintViewGauntlets(this.gauntlets, me.team);
+    const cooking = me.cookT >= 0;
+    const { left, right } = this.gauntlets;
+    if (me.weapon === W.Blade) {
+      right.position.set(0.05, -0.14, 0.16);
+      right.rotation.set(-0.2, 0.35, -0.35);
+      left.visible = cooking;
+    } else if (me.weapon === W.Pistol) {
+      right.position.set(0.0, -0.16, 0.14);
+      right.rotation.set(0.08, 0.05, -0.05);
+      left.position.set(-0.1, -0.19, 0.11);
+      left.rotation.set(0.18, -0.45, 0.35);
+      left.visible = true;
+    } else {
+      const pump = me.weapon === W.Scatter ? Math.max(0, this.combat.z) * 0.8 : 0;
+      right.position.set(0.015, -0.145, 0.13);
+      right.rotation.set(0.04, 0.04, -0.06);
+      left.position.set(-0.088, -0.155, -0.17 + pump);
+      left.rotation.set(0.14, -0.44, 0.36);
+      left.visible = true;
+    }
+    if (cooking) {
+      left.visible = true;
+      left.position.set(-0.34, -0.12, -0.12);
+      left.rotation.set(0.35, -0.2, 0.25);
     }
   }
 
@@ -1371,8 +2344,16 @@ export class Renderer {
             break;
           }
           if (e.p === viewId) {
-            this.muzzleT = 0.05;
-            this.combat.fire(e.weapon, e.alt, e.weapon === W.Carbine && !!w.settings.roles && usesDuplex(p));
+            this.muzzleT = 0.055;
+            const duplex = e.weapon === W.Carbine && !!w.settings.roles && usesDuplex(p);
+            this.combat.fire(e.weapon, e.alt, duplex);
+            this.ejectCasing(e.weapon, duplex);
+            // Subtle barrel smoke wisp after firing.
+            const vw = this.viewWeapons[e.weapon];
+            if (vw && e.weapon !== W.Rail) {
+              vw.muzzle.getWorldPosition(tmpV);
+              this.particle(tmpV, tmpP1.set(0, 0.45, 0), 0x8b9098, 0.28, 0.06, 0.22, { alpha: 0.28, additive: false, drag: 1.5 });
+            }
           } else {
             const tip = this.gunTip(p);
             this.particle(tip, new THREE.Vector3(), 0xffc870, 0.06, 0.5, 0.2);
@@ -1421,6 +2402,7 @@ export class Renderer {
           const from = new THREE.Vector3(e.from.x, e.from.y, e.from.z);
           this.beam(from, new THREE.Vector3(e.to.x, e.to.y, e.to.z), s?.team === 1 ? 0xff7a50 : 0x70c8ff, 0.02, 0.05);
           this.particle(from, new THREE.Vector3(), 0xffd090, 0.08, 0.4, 0.05);
+          this.roleFx.recoil(e.id);
           break;
         }
         case 'turretShot': {
@@ -1435,6 +2417,35 @@ export class Renderer {
           this.burst(pos, 24, 0xffc070, 8, 0.5, 0.12, 12);
           this.smoke(pos, 6, 1.2, 1.6);
           this.flash(pos, 0xffa050, 20, 0.25);
+          break;
+        }
+        case 'beacon': {
+          const pos = new THREE.Vector3(e.pos.x, e.pos.y + 0.8, e.pos.z);
+          this.burst(pos, e.what === 'down' ? 18 : 10, e.what === 'down' ? 0xff9050 : 0x5ee4ff, 6, 0.45, 0.1, 8);
+          if (e.what === 'down') this.smoke(pos, 5, 1.0, 1.3);
+          break;
+        }
+        case 'dropPod': {
+          const pos = new THREE.Vector3(e.pos.x, e.pos.y + 0.25, e.pos.z);
+          if (e.phase === 'land') {
+            this.waves.emit(pos, 6.2, 0xffe0a8, 0.55);
+            this.burst(pos, 28, 0xffb860, 11, 0.55, 0.15, 10);
+            this.smoke(pos, 14, 1.8, 2.1, 0x9b8e7e);
+            this.flash(pos, 0xffaa50, 75, 0.45);
+            const dd = this.camera.position.distanceTo(pos);
+            this.shake = Math.max(this.shake, 0.65 * Math.max(0, 1 - dd / 18));
+          }
+          break;
+        }
+        case 'repair': {
+          const pos = new THREE.Vector3(e.pos.x, e.pos.y, e.pos.z);
+          this.burst(pos, 4, 0x3ef2b0, 2.6, 0.22, 0.08, 1);
+          break;
+        }
+        case 'vehicleCall': {
+          const pos = new THREE.Vector3(e.pos.x, e.pos.y + 0.6, e.pos.z);
+          this.waves.emit(pos, 4.5, 0x60d8ff, 0.48);
+          this.burst(pos, 16, 0x80e6ff, 6, 0.45, 0.12, 2);
           break;
         }
         case 'ability': {
@@ -1487,7 +2498,9 @@ export class Renderer {
           this.burst(pos, 28, 0xffb537, 13, 0.55, 0.16, 9);
           this.smoke(pos, 10, 1.5, 2.5, 0x605e64);
           this.flash(pos, 0xff8222, 44, 0.32);
-          this.shake = Math.max(this.shake, 0.26 * Math.max(0, 1 - this.camera.position.distanceTo(pos) / 19));
+          const d = this.camera.position.distanceTo(pos);
+          this.shake = Math.max(this.shake, 0.26 * Math.max(0, 1 - d / 19));
+          if (d < 16) this.triggerHitPunch(0.65);
           break;
         }
         case 'impact': {
@@ -1498,15 +2511,19 @@ export class Renderer {
           if (stoneImpact(w.col, e)) {
             // Diffuse chips and dust for concrete and spoil, instead of molten metal.
             this.sparks.emit(pos, n, rail ? 6 : small ? 1 : 3, 4, 0xe3c79e, 0.5, 0.24);
-            this.marks.pit(pos, n, rail ? 0.34 : small ? 0.13 : 0.2, 0.38);
+            const sz = rail ? 0.16 : small ? 0.065 : 0.095;
+            this.decals.spawn({ kind: 'bullet', x: pos.x, y: pos.y, z: pos.z, nx: n.x, ny: n.y, nz: n.z, angle: Math.random() * Math.PI * 2, width: sz, length: sz, life: 16 });
             if (!small || Math.random() < 0.3) this.smoke(pos.clone().addScaledVector(n, 0.07), 1, 0.46, 0.48, 0xa78c70);
             break;
           }
           // Streaking sparks thrown off the surface, a hot pit that cools to soot, a puff of grit.
           this.sparks.emit(pos, n, rail ? 14 : small ? 3 : 6, rail ? 9 : 7, rail ? 0xc890ff : 0xffb060, 0.9, rail ? 0.5 : 0.3);
-          this.particle(pos.clone().addScaledVector(n, 0.05), new THREE.Vector3(), rail ? 0xd0a0ff : 0xffd090, 0.07, rail ? 0.6 : 0.3, 0.1);
+          this.particle(pos.clone().addScaledVector(n, 0.05), new THREE.Vector3(), rail ? 0xd0a0ff : 0xffd090, rail ? 0.35 : 0.09, rail ? 0.55 : 0.28, 0.08);
           // Bullet marks are world-space and would otherwise float after a breach.
-          if (!this.world.shutters.some(g => boxDist(e.pos, g) < 0.01)) this.marks.pit(pos, n, rail ? 0.32 : e.weapon === W.Pistol ? 0.2 : small ? 0.12 : 0.16, rail ? 1 : small ? 0.5 : 0.8);
+          if (!this.world.shutters.some(g => boxDist(e.pos, g) < 0.01)) {
+            const sz = rail ? 0.16 : e.weapon === W.Pistol ? 0.10 : small ? 0.065 : 0.085;
+            this.decals.spawn({ kind: rail ? 'plasma' : 'bullet', x: pos.x, y: pos.y, z: pos.z, nx: n.x, ny: n.y, nz: n.z, angle: Math.random() * Math.PI * 2, width: sz, length: sz, life: rail ? 20 : 16, color: rail ? 0xc888ff : 0xffffff });
+          }
           if (Math.random() < (small ? 0.25 : 0.5)) this.smoke(pos.clone().addScaledVector(n, 0.1), 1, 0.35, 0.7, 0x5a5550);
           break;
         }
@@ -1524,7 +2541,15 @@ export class Renderer {
             this.flash(pos, 0xffffff, 120, 0.4);
             break;
           }
-          if (e.kind === 'mortar' || e.kind === 'sticky') {
+          if (e.kind === 'arcCombo') {
+            this.particle(pos, new THREE.Vector3(), 0xdff8ff, 0.35, 1.4, e.radius * 1.4, { alpha: 0.95 });
+            this.burst(pos, 42, 0x62f0ff, 18, 0.55, 0.16, 4);
+            this.burst(pos, 26, 0xc288ff, 14, 0.6, 0.18, 6);
+            this.waves.emit(pos, e.radius * 1.25, 0x62f0ff, 0.55);
+            this.waves.emit(pos.clone().add(new THREE.Vector3(0, 0.15, 0)), e.radius * 0.9, 0xc288ff, 0.42);
+            this.flash(pos, 0x6ce8ff, 140, 0.45);
+            this.triggerHitPunch(1.0);
+          } else if (e.kind === 'mortar' || e.kind === 'sticky') {
             this.particle(pos, new THREE.Vector3(), 0x8fd0ff, 0.3, 0.6, e.radius * 1.8, { alpha: 0.85 });
             this.burst(pos, 26, 0x9fd8ff, 12, 0.45, 0.14, 6);
             this.burst(pos, 10, 0xffc070, 8, 0.5, 0.18, 10);
@@ -1548,22 +2573,27 @@ export class Renderer {
             this.burst(pos, 30, 0xffd080, 16, 0.6, 0.2, 10);
             this.smoke(pos, 18, 2.4, 3, 0x2a2826);
             this.flash(pos, 0xff8030, 80, 0.5);
-          } else if (e.kind === 'rocket') {
-            for (let i = 0; i < 14; i++) {
-              const v = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.3, Math.random() - 0.5).normalize().multiplyScalar(4 + Math.random() * 4);
-              this.particle(pos, v, i % 3 === 0 ? 0xffe0a0 : 0xff7a20, 0.35 + Math.random() * 0.25, 1.4, 0.4, { drag: 3 });
+          } else if (e.kind === 'rocket' || e.kind === 'shell') {
+            const scaleShell = e.kind === 'shell' ? 1.45 : 1;
+            for (let i = 0; i < (e.kind === 'shell' ? 20 : 14); i++) {
+              const v = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.3, Math.random() - 0.5).normalize().multiplyScalar((4 + Math.random() * 5) * scaleShell);
+              this.particle(pos, v, i % 3 === 0 ? 0xffe0a0 : 0xff7a20, 0.38 + Math.random() * 0.25, 1.45 * scaleShell, 0.4, { drag: 3 });
             }
-            this.burst(pos, 18, 0xffd080, 14, 0.5, 0.15, 14);
-            this.smoke(pos, 10, 1.6, 1.6);
-            this.flash(pos, 0xff9040, 40, 0.35);
+            this.burst(pos, e.kind === 'shell' ? 26 : 18, 0xffd080, 14 * scaleShell, 0.55, 0.16, 14);
+            this.smoke(pos, e.kind === 'shell' ? 14 : 10, 1.6 * scaleShell, 1.8 * scaleShell);
+            this.flash(pos, 0xff9040, e.kind === 'shell' ? 68 : 40, e.kind === 'shell' ? 0.45 : 0.35);
+            if (e.kind === 'shell') this.waves.emit(pos, e.radius * 0.9, 0xffa850, 0.42);
           } else {
             this.particle(pos, new THREE.Vector3(), 0x6fb8ff, 0.35, 0.5, e.radius * 2.2, { alpha: 0.8 });
             this.burst(pos, 24, 0x9fd8ff, 10, 0.4, 0.12, 4);
             this.flash(pos, 0x6fb8ff, 30, 0.3);
           }
-          if (e.kind !== 'emp') this.blastMarks(pos, e.radius, e.kind === 'mortar' || e.kind === 'sticky' ? 0x8fd0ff : 0xffa050, e.kind === 'shard' || e.kind === 'mine' || e.kind === 'rocket');
+          if (e.kind !== 'emp') {
+            const isPlasma = e.kind === 'mortar' || e.kind === 'sticky' || e.kind === 'arcCombo';
+            this.blastMarks(pos, e.radius, e.kind === 'arcCombo' ? 0x62f0ff : isPlasma ? 0x8fd0ff : 0xffa050, e.kind === 'shard' || e.kind === 'mine' || e.kind === 'rocket' || e.kind === 'shell', isPlasma);
+          }
           const d = this.camera.position.distanceTo(pos);
-          const big = e.kind === 'rocket' || e.kind === 'wreck' || e.kind === 'bigwreck' || e.kind === 'shard' || e.kind === 'mine' || e.kind === 'sticky' || e.kind === 'mortar';
+          const big = e.kind === 'rocket' || e.kind === 'shell' || e.kind === 'wreck' || e.kind === 'bigwreck' || e.kind === 'shard' || e.kind === 'mine' || e.kind === 'sticky' || e.kind === 'mortar' || e.kind === 'arcCombo';
           this.shake = Math.max(this.shake, (big ? 0.5 : 0.25) * Math.max(0, 1 - d / 14));
           break;
         }
@@ -1577,7 +2607,12 @@ export class Renderer {
           }
           if (e.victim !== viewId) {
             const c = w.center(v);
-            this.burst(new THREE.Vector3(c.x, c.y + (e.head ? 0.7 : 0), c.z), e.head ? 8 : 3, e.head ? 0xffffff : 0xffb050, 4, 0.25, 0.1, 10);
+            const hitPos = new THREE.Vector3(c.x, c.y + (e.head ? 0.7 : 0), c.z);
+            this.burst(hitPos, e.head ? 8 : 3, e.head ? 0xffffff : 0xffb050, 4, 0.25, 0.1, 10);
+            if (e.broke) {
+              // Armor-break / shield-pop shard burst.
+              this.burst(hitPos, e.broke === 'shield' ? 16 : 12, e.broke === 'shield' ? 0x66e8ff : 0xffb648, 8.5, 0.38, 0.12, 9);
+            }
           } else {
             const source = w.players[e.attacker];
             this.combat.hit(e.damage, e.head, v.yaw, source ? source.pos.x - v.pos.x : 0, source ? source.pos.z - v.pos.z : 0);
@@ -1593,6 +2628,9 @@ export class Renderer {
           this.burst(c, 30, 0xffc060, 9, 0.6, 0.14, 12);
           this.burst(c, 10, TEAM_COLORS[v.team].light, 5, 0.5, 0.25, 0);
           this.smoke(c, 6, 1.2, 1.4, 0x2a2a2a);
+          if (e.killer === viewId && (e.weapon === 'spine' || (e.weapon === 'rail' && e.head) || e.weapon === 'arcCombo')) {
+            this.triggerHitPunch(e.weapon === 'spine' ? 1.1 : 0.85);
+          }
           this.flash(c, 0xffa050, 20, 0.25);
           break;
         }
@@ -1668,6 +2706,7 @@ export class Renderer {
 
   render(alpha: number, view: ViewSpec, dt: number): void {
     this.time += dt;
+    this.uTime.value = this.time;
     const w = this.world;
     this.shutters?.update(w);
     if (w.relay) {
@@ -1677,7 +2716,19 @@ export class Renderer {
       }
       this.beacon.group.visible = true;
       this.beacon.update(w.relay, this.time);
-    } else if (this.beacon) this.beacon.group.visible = false;
+      const r = w.relay;
+      if (!this.relayLight) {
+        this.relayLight = this.clustered.addLight({ kind: 'point', position: [r.x, r.y + 3.2, r.z], color: 0x68ffcf, intensity: 46, radius: 22 });
+      }
+      const contested = r.owner === -2;
+      this.relayLight.enabled = true;
+      this.relayLight.setPosition(r.x, r.y + 3.2, r.z);
+      this.relayLight.setColor(r.owner === 0 ? 0x38cfff : r.owner === 1 ? 0xff4937 : contested ? 0xffb11e : 0x68ffcf);
+      this.relayLight.intensity = contested ? 58 + Math.sin(this.time * 12) * 20 : 42 + Math.sin(this.time * 3) * 8;
+    } else {
+      if (this.beacon) this.beacon.group.visible = false;
+      if (this.relayLight) this.relayLight.enabled = false;
+    }
     const me = view.mode === 'first' ? w.players[view.id] : null;
 
     if (me?.alive && me.vehicle < 0) {
@@ -1723,7 +2774,16 @@ export class Renderer {
       );
       f.blade.visible = p.weapon === W.Blade;
       f.shield.visible = p.shield > 0;
-      if (f.shield.visible) (f.shield.material as THREE.MeshBasicMaterial).opacity = 0.1 + 0.08 * Math.sin(this.time * 6) + p.shield / 900;
+      const prevSh = this.prevShield[p.id] ?? p.shield;
+      if (f.shieldU) {
+        f.shieldU.time.value = this.time;
+        f.shieldU.charge.value = Math.max(0.05, Math.min(1, p.shield / 100));
+        if (p.shield < prevSh - 0.5) f.shieldU.hit.value = 0.55;
+        else f.shieldU.hit.value = Math.max(0, f.shieldU.hit.value - dt * 3.0);
+      } else if (f.shield.visible) {
+        (f.shield.material as THREE.MeshBasicMaterial).opacity = 0.1 + 0.08 * Math.sin(this.time * 6) + p.shield / 900;
+      }
+      this.prevShield[p.id] = p.shield;
       f.flash = Math.max(0, f.flash - dt * 6);
       for (const m of f.mats) {
         if (f.flash > 0) {
@@ -1751,6 +2811,40 @@ export class Renderer {
     this.vehicleFx.update(w, alpha, this.time, (x, y, z, vx, vz) =>
       this.particle(tmpP1.set(x, y, z), tmpP2.set(vx + (Math.random() - 0.5), 0.6 + Math.random(), vz + (Math.random() - 0.5)), 0x9a8064, 0.9, 0.5, 1.6, { alpha: 0.35, additive: false, drag: 1.5 }),
     );
+    // Vehicle clustered headlights (spot) & brake lights (point).
+    const seenVeh = new Set<number>();
+    let vCount = 0;
+    for (const v of w.vehicles) {
+      if (vCount >= MAX_VEHICLE_LIGHTS) break;
+      vCount++;
+      seenVeh.add(v.id);
+      let vl = this.vehicleLights.get(v.id);
+      if (!vl) {
+        vl = {
+          head: this.clustered.addLight({ kind: 'spot', position: [v.pos.x, v.pos.y + 1, v.pos.z], direction: [0, -0.18, -1], color: 0xfff0d4, intensity: 0, radius: 24, innerAngle: 0.24, outerAngle: 0.52 }),
+          brake: this.clustered.addLight({ kind: 'point', position: [v.pos.x, v.pos.y + 0.7, v.pos.z], color: 0xff2820, intensity: 0, radius: 7.5 }),
+        };
+        this.vehicleLights.set(v.id, vl);
+      }
+      const q = this.vehicleFx.pose(v, alpha);
+      const fx = -Math.sin(q.yaw);
+      const fz = -Math.cos(q.yaw);
+      const active = v.driver >= 0;
+      const braking = active && v.throttle < -0.05;
+      vl.head.enabled = active;
+      vl.head.intensity = active ? (v.kind === 'apc' || v.kind === 'tank' || v.kind === 'kestrel' ? 52 : 36) : 0;
+      vl.head.setPosition(q.x + fx * 1.6, q.y + (v.kind === 'apc' || v.kind === 'tank' ? 1.55 : v.kind === 'kestrel' ? 0.9 : 0.72), q.z + fz * 1.6);
+      vl.head.setDirection(fx, -0.18, fz);
+      vl.brake.enabled = active;
+      vl.brake.intensity = braking ? 12 : active ? 3 : 0;
+      vl.brake.setPosition(q.x - fx * 1.9, q.y + (v.kind === 'apc' || v.kind === 'tank' ? 1.15 : v.kind === 'kestrel' ? 1.38 : 0.62), q.z - fz * 1.9);
+    }
+    for (const [id, vl] of this.vehicleLights) {
+      if (seenVeh.has(id)) continue;
+      this.clustered.removeLight(vl.head);
+      this.clustered.removeLight(vl.brake);
+      this.vehicleLights.delete(id);
+    }
 
     // Projectiles.
     const live = this.liveProj;
@@ -1776,11 +2870,11 @@ export class Renderer {
       } else if (pr.kind === 'mortar' || pr.kind === 'sticky') {
         m.scale.setScalar(1 + Math.sin(this.time * (pr.kind === 'sticky' ? 12 : 30)) * 0.2);
         if (pr.stuckTo === undefined && Math.random() < 0.6) this.particle(m.position, tmpZero, 0x6fb8ff, 0.25, 0.25, 0.05);
-      } else if (pr.kind === 'rocket') {
+      } else if (pr.kind === 'rocket' || pr.kind === 'shell') {
         tmpV.set(pr.vel.x, pr.vel.y, pr.vel.z).normalize().add(m.position);
         m.lookAt(tmpV);
-        if (Math.random() < 0.9) this.particle(m.position, tmpP1.set((Math.random() - 0.5) * 0.4, 0.3, (Math.random() - 0.5) * 0.4), 0x8a8680, 0.7, 0.2, 0.7, { alpha: 0.45, additive: false, drag: 1 });
-        this.particle(m.position, tmpZero, 0xffa040, 0.05, 0.45, 0.2);
+        if (Math.random() < 0.9) this.particle(m.position, tmpP1.set((Math.random() - 0.5) * 0.4, 0.3, (Math.random() - 0.5) * 0.4), pr.kind === 'shell' ? 0xc0b09a : 0x8a8680, 0.7, pr.kind === 'shell' ? 0.32 : 0.2, pr.kind === 'shell' ? 0.95 : 0.7, { alpha: 0.45, additive: false, drag: 1 });
+        this.particle(m.position, tmpZero, pr.kind === 'shell' ? 0xffd068 : 0xffa040, 0.06, pr.kind === 'shell' ? 0.65 : 0.45, 0.22);
       } else {
         m.scale.setScalar(1 + Math.sin(this.time * 30) * 0.2);
       }
@@ -1792,18 +2886,35 @@ export class Renderer {
       }
     }
     this.updateMines();
+    this.updatePhase4FX(alpha);
     // Thermal optics: a zoomed Rail Rifle sees frames through Haze.
     const thermal = !!me && me.alive && me.weapon === W.Rail && me.ads > 0.5;
     this.updateClouds(thermal);
 
-    // Pickups.
-    w.pickups.forEach((pk, i) => {
-      const v = this.pickups[i];
-      v.item.visible = pk.available;
-      v.item.rotation.y = this.time * 1.4 + i;
-      v.item.position.y = v.base + 0.7 + Math.sin(this.time * 2 + i) * 0.08;
-      (v.ring.material as THREE.MeshStandardMaterial).emissiveIntensity = pk.available ? 0.65 : 0.1;
-    });
+    // Pickups (GPU-animated merged meshes + shared ring emissive attribute; zero per-frame uploads in steady state).
+    const rings = this.pickupRings;
+    if (rings) {
+      let glowDirty = false;
+      const col = this.pickupTmpCol;
+      for (let i = 0; i < w.pickups.length; i++) {
+        const pk = w.pickups[i];
+        if (pk.available !== rings.avail[i]) {
+          rings.avail[i] = pk.available;
+          col.setHex(rings.hex[i]).multiplyScalar(pk.available ? 0.65 : 0.1);
+          rings.glow.setXYZ(i, col.r, col.g, col.b);
+          glowDirty = true;
+          const v = pk.available ? 1 : 0;
+          for (const pm of this.pickupMerged) {
+            const r = pm.ranges.get(i);
+            if (!r) continue;
+            const arr = pm.onAttr.array as Float32Array;
+            for (let k = r[0]; k < r[1]; k++) arr[k] = v;
+            pm.onAttr.needsUpdate = true;
+          }
+        }
+      }
+      if (glowDirty) rings.glow.needsUpdate = true;
+    }
 
     for (const g of this.padGlows) g.emissiveIntensity = 1.6 + Math.sin(this.time * 4) * 0.6;
     this.updateObjectives();
@@ -1817,20 +2928,21 @@ export class Renderer {
       // On a Bastion's gun: just over the turret, looking down the gun line (the crosshair is the aim).
       const q = this.vehicleFx.pose(myRide, alpha);
       const gunner = me.seat === 1 && !!tuningOf(myRide).gun;
-      const apc = myRide.kind === 'apc';
-      let target = { x: q.x, y: q.y + (apc ? 3.4 : 2.3), z: q.z };
+      const heavy = myRide.kind === 'apc' || myRide.kind === 'tank';
+      const air = myRide.kind === 'kestrel';
+      let target = { x: q.x, y: q.y + (heavy ? 3.4 : air ? 2.8 : 2.3), z: q.z };
       if (gunner) {
         const mz = muzzleOf(myRide);
         target = { x: mz.x + (q.x - myRide.pos.x), y: mz.y + (q.y - myRide.pos.y) + 0.75, z: mz.z + (q.z - myRide.pos.z) };
       }
-      const pitch = Math.max(gunner ? -0.45 : -0.6, Math.min(gunner ? 0.7 : 0.5, view.pitch));
+      const pitch = Math.max(gunner ? -0.45 : air ? -0.7 : -0.6, Math.min(gunner ? 0.7 : 0.5, view.pitch));
       const fx = -Math.sin(view.yaw) * Math.cos(pitch);
       const fy = Math.sin(pitch);
       const fz = -Math.cos(view.yaw) * Math.cos(pitch);
       const back = { x: -fx, y: -fy + (gunner ? 0.12 : 0.42), z: -fz };
       const bl = Math.hypot(back.x, back.y, back.z);
       const bd = { x: back.x / bl, y: back.y / bl, z: back.z / bl };
-      const far = gunner ? 3.2 : apc ? 10 : 6.5;
+      const far = gunner ? 3.2 : air ? 11.5 : heavy ? 10.5 : 6.5;
       const hit = w.col.ray(target, bd, far);
       const want = hit ? Math.max(1.2, hit.t - 0.4) : far;
       this.rideCamD += (want - this.rideCamD) * Math.min(1, dt * (want < this.rideCamD ? 20 : 3));
@@ -1932,11 +3044,13 @@ export class Renderer {
       this.shake = Math.max(0, this.shake - dt * 2.5);
     }
     if (!me || me.alive) this.killZoom = 0;
+    if (this.hitPunchT > 0) this.hitPunchT = Math.max(0, this.hitPunchT - dt);
+    const punchFov = this.hitPunchT > 0 ? Math.sin((this.hitPunchT / 0.095) * Math.PI) * 3.8 * this.hitPunchAmt : 0;
     // Aim down sights: narrow the view by the weapon's zoom (on the tangent, so the
     // centre magnifies by exactly `zoom`), and slow the look speed to match.
     const zoom = me && me.alive ? adsZoom(me) : 1;
     this.aimScale = 1 / zoom;
-    const baseFov = this.fov * (1 - 0.4 * this.killZoom * this.killZoom);
+    const baseFov = this.fov * (1 - 0.4 * this.killZoom * this.killZoom) + punchFov;
     const fov = zoom === 1 ? baseFov : (2 * Math.atan(Math.tan((baseFov * Math.PI) / 360) / zoom) * 180) / Math.PI;
     if (cam.fov !== fov) {
       cam.fov = fov;
@@ -1946,7 +3060,7 @@ export class Renderer {
 
     if (this.tug) patrol(this.tug, this.time);
     this.orbit?.update(cam, this.time);
-    this.skyline?.update(dt, this.time);
+    this.skyline?.update(dt, this.time, cam.quaternion);
     // Rail Rifle optics: through the scope, no gun in the way.
     const gun = !!me && me.alive && me.vehicle < 0 && !(me.weapon === W.Rail && me.ads > 0.6);
     this.vmRoot.visible = gun;
@@ -1955,14 +3069,17 @@ export class Renderer {
     if (this.disposed || this.pipeline.failed) return;
     this.sky.update(cam.position, dt);
     if (this.orbit) {
-      this.sky.hemi.color.setHex(0x93c9ff);
-      this.sky.hemi.groundColor.setHex(0x655a61);
-      this.sky.hemi.intensity = 1.52;
-      this.sky.sun.color.setHex(0xffbb83);
+      const env = this.activeEnv();
+      this.sky.hemi.color.setHex(env.hemiSky);
+      this.sky.hemi.groundColor.setHex(env.hemiGround);
+      this.sky.hemi.intensity = env.hemiInt;
+      this.sky.sun.color.setHex(env.sun);
+      this.sky.sun.intensity = env.sunInt;
     }
     if (this.bayWeather) applyBayWeatherAfterSky(this.sky, this.bayWeather);
-    if (this.stormRain && this.bayWeather) {
-      const wind = 1.4 + this.bayWeather.rain * 2.4;
+    if (this.stormRain) {
+      const rainAmt = this.bayWeather ? this.bayWeather.rain : 0.72;
+      const wind = 1.4 + rainAmt * 2.4;
       this.stormRain.update(dt, cam.position, wind, wind * 0.35);
     }
     this.pipeline.render(dt);
@@ -2033,15 +3150,22 @@ export class Renderer {
     if (vw.glowMat && me.weapon === W.Smg) vw.glowMat.emissiveIntensity = (vw.glowBase ?? 1) * (me.ricochetT > 0 ? 2 : 1);
     if (vw.glowMat && me.weapon === W.Rail) vw.glowMat.emissiveIntensity = Math.min(3, (vw.glowBase ?? 1) * (1 + me.railCharge * 1.5));
     this.updateVmNade(me);
+    this.poseGauntlets(me);
     this.muzzleT -= dt;
     this.muzzleFlash.visible = this.muzzleT > 0;
     if (this.muzzleFlash.visible) {
       // The flash is also a child of vmRoot. Its placement must be local to that scaled group.
       vw.muzzle.getWorldPosition(this.muzzleFlash.position);
       this.vmRoot.worldToLocal(this.muzzleFlash.position);
-      this.muzzleFlash.material.color.set(this.world.settings.roles && usesDuplex(me) ? 0xffab27 : 0xffd27a).multiplyScalar(HDR);
-      this.muzzleFlash.material.rotation = Math.random() * Math.PI;
-      this.muzzleFlash.scale.setScalar(me.weapon === W.Carbine ? 0.18 : me.weapon === W.Pistol || me.weapon === W.Smg ? 0.2 : 0.35);
+      const fc = this.world.settings.roles && usesDuplex(me) ? 0xffab27 : me.weapon === W.Rail ? 0xc088ff : me.weapon === W.Smg ? 0xc2ff60 : 0xffd27a;
+      this.muzzleCore.material.color.set(fc).multiplyScalar(HDR);
+      this.muzzleStarMat.color.set(fc).multiplyScalar(HDR);
+      const roll = Math.random() * Math.PI;
+      this.muzzleCore.material.rotation = roll;
+      this.muzzleFlash.rotation.z = roll;
+      const sc = me.weapon === W.Carbine ? 1.0 : me.weapon === W.Pistol || me.weapon === W.Smg ? 0.9 : 1.45;
+      this.muzzleCore.scale.setScalar(sc * 0.16);
+      this.muzzleFlash.scale.setScalar(sc);
     }
   }
 
@@ -2073,6 +3197,16 @@ export class Renderer {
 
   private projectileMesh(kind: string): THREE.Object3D {
     if (kind === 'rocket') return this.rocketMesh();
+    if (kind === 'shell') {
+      const g = new THREE.Group();
+      const s = new THREE.Mesh(this.shellGeo, this.shellMat);
+      s.rotation.x = Math.PI / 2;
+      g.add(s);
+      const glow = new THREE.Sprite(this.rocketGlowMat);
+      glow.scale.setScalar(0.95);
+      g.add(glow);
+      return g;
+    }
     if (kind === 'emp') return this.empMesh();
     if (kind === 'shard' || kind === 'overload' || kind === 'haze') {
       const t = buildThrowable(kind === 'shard' ? T.Shard : kind === 'overload' ? T.Overload : T.Haze);
@@ -2090,6 +3224,108 @@ export class Renderer {
     glow.scale.setScalar(sticky ? 0.5 : 0.7);
     g.add(glow);
     return g;
+  }
+
+  /** Phase 4 live world props: squad spawn beacons, falling orbital drop pods, and Engineer repair beams. */
+  private updatePhase4FX(alpha: number): void {
+    const w = this.world;
+    // Beacons.
+    this.liveBeacons.clear();
+    for (const b of w.beacons) {
+      if (b.dead) continue;
+      this.liveBeacons.add(b.id);
+      let g = this.beaconMeshes.get(b.id);
+      if (!g) {
+        g = new THREE.Group();
+        const col = TEAM_COLORS[b.team]?.light ?? 0x60d8ff;
+        const base = new THREE.Mesh(this.beaconBaseGeo, this.beaconBaseMat);
+        base.position.y = 0.17;
+        g.add(base);
+        const spire = new THREE.Mesh(
+          this.beaconSpireGeo,
+          new THREE.MeshStandardMaterial({ color: 0x111820, emissive: col, emissiveIntensity: 1.8 }),
+        );
+        spire.position.y = 0.9;
+        spire.name = 'spire';
+        g.add(spire);
+        const ring = new THREE.Mesh(
+          this.beaconRingGeo,
+          new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.55 }),
+        );
+        ring.rotation.x = Math.PI / 2;
+        ring.position.y = 0.08;
+        ring.name = 'ring';
+        g.add(ring);
+        g.position.set(b.pos.x, b.pos.y, b.pos.z);
+        this.scene.add(g);
+        this.beaconMeshes.set(b.id, g);
+      }
+      const spire = g.getObjectByName('spire') as THREE.Mesh | undefined;
+      if (spire) (spire.material as THREE.MeshStandardMaterial).emissiveIntensity = 1.6 + Math.sin(this.time * 6 + b.id) * 0.9;
+      const ring = g.getObjectByName('ring') as THREE.Mesh | undefined;
+      if (ring) {
+        const s = 0.85 + 0.35 * ((this.time * 1.4 + b.id) % 1);
+        ring.scale.setScalar(s);
+        (ring.material as THREE.MeshBasicMaterial).opacity = 0.65 * (1 - ((this.time * 1.4 + b.id) % 1));
+      }
+    }
+    for (const [id, g] of this.beaconMeshes) {
+      if (this.liveBeacons.has(id)) continue;
+      this.disposeBeaconGroup(g);
+      this.beaconMeshes.delete(id);
+    }
+
+    // Orbital drop pods.
+    this.livePods.clear();
+    for (const p of w.players) {
+      if (!p.alive || p.dropPodT <= 0) continue;
+      this.livePods.add(p.id);
+      let g = this.dropPodMeshes.get(p.id);
+      if (!g) {
+        g = new THREE.Group();
+        const shell = new THREE.Mesh(this.podShellGeo, this.podShellMat);
+        shell.position.y = 1.25;
+        g.add(shell);
+        const nose = new THREE.Mesh(this.podNoseGeo, this.podNoseMat);
+        nose.rotation.x = Math.PI;
+        nose.position.y = -0.35;
+        g.add(nose);
+        this.scene.add(g);
+        this.dropPodMeshes.set(p.id, g);
+      }
+      g.position.set(lerp(p.prevPos.x, p.pos.x, alpha), lerp(p.prevPos.y, p.pos.y, alpha), lerp(p.prevPos.z, p.pos.z, alpha));
+      this.particle(tmpP1.set(g.position.x, g.position.y + 0.2, g.position.z), tmpP2.set((Math.random() - 0.5) * 1.2, 4, (Math.random() - 0.5) * 1.2), 0xff9a38, 0.28, 0.75, 0.12);
+    }
+    for (const [id, g] of this.dropPodMeshes) {
+      if (this.livePods.has(id)) continue;
+      this.scene.remove(g);
+      this.dropPodMeshes.delete(id);
+    }
+
+    // Engineer nanite repair beams.
+    this.liveRepairs.clear();
+    for (const p of w.players) {
+      if (!p.alive || !p.repairing) continue;
+      this.liveRepairs.add(p.id);
+      let m = this.repairBeams.get(p.id);
+      if (!m) {
+        m = new THREE.Mesh(this.unitBox, this.repairBeamMat);
+        this.scene.add(m);
+        this.repairBeams.set(p.id, m);
+      }
+      const eye = w.eye(p);
+      tmpP1.set(eye.x, eye.y - 0.22, eye.z);
+      tmpP2.set(p.repairing.x, p.repairing.y, p.repairing.z);
+      m.position.copy(tmpP1).add(tmpP2).multiplyScalar(0.5);
+      m.lookAt(tmpP2);
+      const pulse = 0.045 + Math.sin(this.time * 28 + p.id) * 0.015;
+      m.scale.set(pulse, pulse, Math.max(0.05, tmpP1.distanceTo(tmpP2)));
+    }
+    for (const [id, m] of this.repairBeams) {
+      if (this.liveRepairs.has(id)) continue;
+      this.scene.remove(m);
+      this.repairBeams.delete(id);
+    }
   }
 
   /** Planted Tripmines: the GLB (local +Y along the surface normal), blinking light, and the wire's laser. */
@@ -2232,14 +3468,60 @@ export class Renderer {
   }
 
   private stepEffects(dt: number): void {
-    this.marks.update(dt);
+    this.decals.update(dt);
     this.sparks.update(dt);
     this.waves.update(dt);
+    // Rising molten ember sparks over slag pits (Smelter Nine).
+    if (this.slagPits.length > 0 && this.pipeline.tier !== 'phone') {
+      const spawnChance = Math.min(0.95, dt * 18);
+      for (const pit of this.slagPits) {
+        if (Math.random() < spawnChance) {
+          tmpP1.set(lerp(pit.x0, pit.x1, Math.random()), pit.y + 0.12, lerp(pit.z0, pit.z1, Math.random()));
+          tmpP2.set((Math.random() - 0.5) * 0.6, 1.4 + Math.random() * 2.1, (Math.random() - 0.5) * 0.6);
+          this.particle(tmpP1, tmpP2, Math.random() < 0.4 ? 0xffe090 : 0xff7020, 0.9 + Math.random() * 1.1, 0.12, 0.03, { drag: 0.35, alpha: 0.85 });
+        }
+      }
+    }
+    for (let i = this.casings.length - 1; i >= 0; i--) {
+      const c = this.casings[i];
+      c.life -= dt;
+      if (c.life <= 0) {
+        this.casings.splice(i, 1);
+        continue;
+      }
+      c.vel.y -= 16 * dt;
+      c.pos.addScaledVector(c.vel, dt);
+      if (c.pos.y < c.floor + 0.015) {
+        c.pos.y = c.floor + 0.015;
+        c.vel.y = Math.abs(c.vel.y) * 0.42;
+        c.vel.x *= 0.65;
+        c.vel.z *= 0.65;
+        c.spin.multiplyScalar(0.55);
+      }
+      c.rot.x += c.spin.x * dt;
+      c.rot.y += c.spin.y * dt;
+      c.rot.z += c.spin.z * dt;
+      this.casingDummy.position.copy(c.pos);
+      this.casingDummy.rotation.copy(c.rot);
+      this.casingDummy.scale.setScalar(Math.min(1, c.life * 3));
+      this.casingDummy.updateMatrix();
+      this.casingMesh.setMatrixAt(i, this.casingDummy.matrix);
+      this.casingMesh.setColorAt(i, this.casingColor.setHex(c.color));
+    }
+    this.casingMesh.count = this.casings.length;
+    if (this.casings.length > 0) {
+      this.casingMesh.instanceMatrix.needsUpdate = true;
+      if (this.casingMesh.instanceColor) this.casingMesh.instanceColor.needsUpdate = true;
+    }
+    const q = this.camera.quaternion;
+    const normArr = this.normalParticleRgba.array as Float32Array;
+    const addArr = this.addParticleRgba.array as Float32Array;
+    let normN = 0;
+    let addN = 0;
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
       p.life -= dt;
       if (p.life <= 0) {
-        p.sprite.visible = false;
         this.particles[i] = this.particles[this.particles.length - 1];
         this.particles.pop();
         this.freeParticles.push(p);
@@ -2248,9 +3530,40 @@ export class Renderer {
       const t = 1 - p.life / p.max;
       p.vel.y -= p.gravity * dt;
       p.vel.multiplyScalar(Math.max(0, 1 - p.drag * dt));
-      p.sprite.position.addScaledVector(p.vel, dt);
-      p.sprite.scale.setScalar(lerp(p.s0, p.s1, t));
-      p.mat.opacity = p.alpha * (1 - t);
+      p.pos.addScaledVector(p.vel, dt);
+      const sz = lerp(p.s0, p.s1, t);
+      const op = p.alpha * (1 - t);
+      this.partScale.set(sz, sz, 1);
+      this.partMat4.compose(p.pos, q, this.partScale);
+      if (p.additive) {
+        if (addN < MAX_PARTICLES) {
+          this.addParticles.setMatrixAt(addN, this.partMat4);
+          const k = addN * 4;
+          addArr[k] = p.r;
+          addArr[k + 1] = p.g;
+          addArr[k + 2] = p.b;
+          addArr[k + 3] = op;
+          addN++;
+        }
+      } else if (normN < MAX_PARTICLES) {
+        this.normalParticles.setMatrixAt(normN, this.partMat4);
+        const k = normN * 4;
+        normArr[k] = p.r;
+        normArr[k + 1] = p.g;
+        normArr[k + 2] = p.b;
+        normArr[k + 3] = op;
+        normN++;
+      }
+    }
+    this.normalParticles.count = normN;
+    if (normN > 0) {
+      this.normalParticles.instanceMatrix.needsUpdate = true;
+      this.normalParticleRgba.needsUpdate = true;
+    }
+    this.addParticles.count = addN;
+    if (addN > 0) {
+      this.addParticles.instanceMatrix.needsUpdate = true;
+      this.addParticleRgba.needsUpdate = true;
     }
     for (const b of this.beams) {
       if (b.life <= 0) continue;
@@ -2260,31 +3573,41 @@ export class Renderer {
     }
     for (const f of this.flashLights) {
       f.life = Math.max(0, f.life - dt);
-      f.light.intensity = f.peak * (f.life / f.max);
+      const frac = f.max > 0 ? f.life / f.max : 0;
+      f.light.intensity = f.peak * frac;
+      f.light.enabled = f.life > 0;
     }
     for (let i = this.debris.length - 1; i >= 0; i--) {
       const d = this.debris[i];
       d.life -= dt;
+      if (d.life <= 0) {
+        this.debris.splice(i, 1);
+        continue;
+      }
       d.vel.y -= 20 * dt;
-      d.mesh.position.addScaledVector(d.vel, dt);
-      if (d.mesh.position.y < d.floor + 0.08) {
-        d.mesh.position.y = d.floor + 0.08;
+      d.pos.addScaledVector(d.vel, dt);
+      if (d.pos.y < d.floor + 0.08) {
+        d.pos.y = d.floor + 0.08;
         d.vel.y = Math.abs(d.vel.y) * 0.3;
         d.vel.x *= 0.6;
         d.vel.z *= 0.6;
         d.spin.multiplyScalar(0.6);
       }
-      d.mesh.rotation.x += d.spin.x * dt;
-      d.mesh.rotation.y += d.spin.y * dt;
-      d.mesh.rotation.z += d.spin.z * dt;
-      if (d.life < 1) {
-        const s = Math.max(0.01, d.life);
-        d.mesh.scale.set(d.sx * s, d.sy * s, d.sz * s);
-      }
-      if (d.life <= 0) {
-        this.scene.remove(d.mesh);
-        this.debris.splice(i, 1);
-      }
+      d.rot.x += d.spin.x * dt;
+      d.rot.y += d.spin.y * dt;
+      d.rot.z += d.spin.z * dt;
+      const s = d.life < 1 ? Math.max(0.01, d.life) : 1;
+      this.debrisDummy.position.copy(d.pos);
+      this.debrisDummy.rotation.copy(d.rot);
+      this.debrisDummy.scale.set(d.sx * s, d.sy * s, d.sz * s);
+      this.debrisDummy.updateMatrix();
+      this.debrisMesh.setMatrixAt(i, this.debrisDummy.matrix);
+      this.debrisMesh.setColorAt(i, this.debrisColor.setHex(d.color));
+    }
+    this.debrisMesh.count = this.debris.length;
+    if (this.debris.length > 0) {
+      this.debrisMesh.instanceMatrix.needsUpdate = true;
+      if (this.debrisMesh.instanceColor) this.debrisMesh.instanceColor.needsUpdate = true;
     }
     this.ragdolls.update(dt);
   }
@@ -2308,7 +3631,13 @@ function mergeByMaterial(group: THREE.Object3D): THREE.Mesh[] {
     for (const name of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(name)) g.deleteAttribute(name);
     if (!g.getAttribute('uv')) return;
     g.applyMatrix4(m.matrixWorld);
-    const key = `${m.material.uuid}:${m.castShadow}`;
+    const mat = m.material;
+    const sm = mat as THREE.MeshStandardMaterial;
+    const sharedTex = /^(dark|steel|hazard)$/.test(sm.name);
+    const mapSig = sm.map ? (sharedTex ? `${sm.name}:${(sm.map.image as { width?: number } | undefined)?.width ?? 0}x${(sm.map.image as { height?: number } | undefined)?.height ?? 0}` : sm.map.uuid) : '';
+    const key = sm.isMeshStandardMaterial
+      ? `${sm.color.getHexString()}|${sm.roughness.toFixed(2)}|${sm.metalness.toFixed(2)}|${sm.emissive.getHexString()}|${sm.emissiveIntensity.toFixed(2)}|${mapSig}|${sm.normalMap?.uuid ?? ''}|${sm.roughnessMap?.uuid ?? ''}|${sm.transparent ? 1 : 0}|${m.castShadow ? 1 : 0}`
+      : `${mat.uuid}:${m.castShadow}`;
     let b = buckets.get(key);
     if (!b) buckets.set(key, (b = { mat: m.material, cast: m.castShadow, geos: [] }));
     b.geos.push(g);
@@ -2392,27 +3721,25 @@ function isTerrainEdge(map: GameMap, b: MapBox): boolean {
  * grit texture: ochre tailings on the flats, dark wet silt down low, bare rock
  * grey on the steep bits, a paler dust on the crests.
  */
-function terrainMesh(t: Terrain): THREE.Mesh {
+function terrainMesh(t: Terrain, clustered?: ClusteredLightManager): THREE.Mesh {
   const SK = 12; // skirt cells each side
   const nx = t.nx + SK * 2;
   const nz = t.nz + SK * 2;
   const pos = new Float32Array(nx * nz * 3);
-  const col = new Float32Array(nx * nz * 3);
   const uv = new Float32Array(nx * nz * 2);
   const x1 = t.x0 + (t.nx - 1) * t.cell;
   const z1 = t.z0 + (t.nz - 1) * t.cell;
-  const hash = (a: number, b: number) => {
-    const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
-    return s - Math.floor(s);
-  };
   for (let iz = 0; iz < nz; iz++)
     for (let ix = 0; ix < nx; ix++) {
       const x = t.x0 + (ix - SK) * t.cell;
       const z = t.z0 + (iz - SK) * t.cell;
       let y = heightAt(t, x, z);
-      // Past the edge, climb: a steepening wall of spoil with some lumps.
+      // Past the edge, climb with smooth multi-octave ridges (no per-cell white-noise vertical stripes).
       const out = Math.hypot(Math.max(0, t.x0 - x, x - x1), Math.max(0, t.z0 - z, z - z1));
-      if (out > 0) y += out ** 1.35 * 0.45 + hash(ix, iz) * Math.min(out, 12) * 0.25;
+      if (out > 0) {
+        const ridge = Math.sin(x * 0.038 + z * 0.021) * 0.5 + Math.cos(z * 0.046 - x * 0.017) * 0.3 + Math.sin(x * 0.095 - z * 0.082) * 0.2;
+        y += out ** 1.32 * 0.42 + (ridge * 0.5 + 0.5) * Math.min(out, 14) * 0.32;
+      }
       const i = iz * nx + ix;
       pos[i * 3] = x;
       pos[i * 3 + 1] = y;
@@ -2431,35 +3758,12 @@ function terrainMesh(t: Terrain): THREE.Mesh {
     }
   g.setIndex(idx);
   g.computeVertexNormals();
-  const nrm = g.getAttribute('normal') as THREE.BufferAttribute;
-  const tail = new THREE.Color(0x9a8064);
-  const silt = new THREE.Color(0x4a4038);
-  const rock = new THREE.Color(0x6e6862);
-  const dust = new THREE.Color(0xb4a68e);
-  const c = new THREE.Color();
   const lo = Math.min(...t.h);
   const hi = terrainMax(t);
-  for (let i = 0; i < nx * nz; i++) {
-    const y = pos[i * 3 + 1];
-    const up = nrm.getY(i);
-    const n = hash(pos[i * 3] * 0.21, pos[i * 3 + 2] * 0.17);
-    c.copy(tail);
-    const low = 1 - Math.min(1, Math.max(0, (y - lo) / 3)); // bottom 3 m: wet silt
-    c.lerp(silt, low * 0.85);
-    const crest = Math.min(1, Math.max(0, (y - (lo + hi) * 0.55) / Math.max(1, hi - lo) * 2));
-    c.lerp(dust, crest * 0.6);
-    const steep = Math.min(1, Math.max(0, (0.9 - up) / 0.2)); // ~25°+ goes to rock
-    c.lerp(rock, steep);
-    c.multiplyScalar(0.88 + n * 0.24);
-    col[i * 3] = c.r;
-    col[i * 3 + 1] = c.g;
-    col[i * 3 + 2] = c.b;
-  }
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  const tMat = new THREE.MeshStandardMaterial({ map: ground(), vertexColors: true, roughness: 0.94, metalness: 0.04 });
+  const tMat = createTerrainMaterial(lo, hi, clustered);
   const m = new THREE.Mesh(g, tMat);
   m.receiveShadow = true;
-  m.castShadow = true;
+  m.castShadow = false;
   return m;
 }
 

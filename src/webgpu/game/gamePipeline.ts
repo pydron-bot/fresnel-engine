@@ -41,6 +41,7 @@ import { distantShadingUniforms } from '../core/distantShading';
 import { attachShaderBuildMonitor, ShaderWarmupCache } from '../core/shaderCache';
 import type { LateLayer } from '../post/lateLayer';
 import type { CloudSystem } from '../sky/clouds';
+import type { ClusteredLightManager } from '../lighting/clusteredLights';
 import { FrameOverrides } from './frameOverrides';
 import { installStableShaderCode } from '../core/stableShaders';
 
@@ -334,6 +335,7 @@ export class GamePipeline {
   private deps: BatchEPostDeps | null;
   private lateLayer: LateLayer | null = null;
   private sky: PipelineSkySource | null = null;
+  private _clusteredLights: ClusteredLightManager | null = null;
   private readonly volHideExtra: THREE.Object3D[] = [];
   private readonly effects = new PostEffectStack();
   private effectOwned: { dispose(): void }[] = [];
@@ -605,6 +607,7 @@ export class GamePipeline {
     this.governor.setBaseRenderScale(Number(this.settings.renderScale ?? 1));
     this.governor.reset();
     this.shaderCache.setTier(this._tier);
+    this._clusteredLights?.setTier(this._tier);
     this.applyRendererSettings();
     this.resize();
     this.markDirty(`tier:${tier}`);
@@ -630,6 +633,7 @@ export class GamePipeline {
     this.governor.setBaseRenderScale(Number(this.settings.renderScale ?? 1));
     this.governor.reset();
     this.shaderCache.setTier(this._tier);
+    this._clusteredLights?.setTier(this._tier);
     this.applyRendererSettings();
     this.resize();
     this.markDirty('clearOverrides');
@@ -718,6 +722,28 @@ export class GamePipeline {
   hideFromPrePass(...objs: THREE.Object3D[]): void {
     this.volHideExtra.push(...objs);
     this.markDirty('hideFromPrePass');
+  }
+
+  /** Remove objects previously registered via {@link hideFromPrePass} (e.g. on level rebuild). */
+  unhideFromPrePass(...objs: THREE.Object3D[]): void {
+    if (!objs.length || !this.volHideExtra.length) return;
+    const drop = new Set(objs);
+    const before = this.volHideExtra.length;
+    for (let i = this.volHideExtra.length - 1; i >= 0; i--) {
+      if (drop.has(this.volHideExtra[i])) this.volHideExtra.splice(i, 1);
+    }
+    if (this.volHideExtra.length !== before) this.markDirty('unhideFromPrePass');
+  }
+
+  /** Attach a {@link ClusteredLightManager} updated automatically before each frame and resized on tier changes. */
+  attachClusteredLights(manager: ClusteredLightManager | null): void {
+    this._clusteredLights = manager;
+    manager?.setTier(this._tier);
+  }
+
+  /** Currently attached clustered light manager, if any. */
+  get clusteredLights(): ClusteredLightManager | null {
+    return this._clusteredLights;
   }
 
   /** Attach Render Lab scene systems (GI, extra lights, VSM, fluid …) whose post features you want. */
@@ -1258,6 +1284,22 @@ export class GamePipeline {
         im.count = 1;
         undo.push(() => { im.count = 0; });
       }
+      // A hidden mesh revealed for prewarm with drawRange.count === 0 (e.g. Lightning) emits a WebGPU
+      // zero-index-count draw warning. Temporarily draw a minimal primitive so the shader still compiles.
+      const geo = m.geometry;
+      if (geo && geo.drawRange.count === 0 && (m.isMesh || (o as THREE.Line).isLine || (o as THREE.Points).isPoints)) {
+        const start = geo.drawRange.start;
+        const avail = (geo.index ? geo.index.count : (geo.attributes.position?.count ?? 0)) - start;
+        const step = m.isMesh ? 3 : 1;
+        const next = avail >= step ? Math.min(avail - (avail % step), m.isMesh ? 6 : 1) : 0;
+        if (next > 0) {
+          geo.setDrawRange(start, next);
+          undo.push(() => { geo.setDrawRange(start, 0); });
+        } else {
+          o.visible = false;
+          undo.push(() => { o.visible = true; });
+        }
+      }
       for (const c of o.children) visit(c);
     };
     visit(scene);
@@ -1379,6 +1421,7 @@ export class GamePipeline {
       distantShadingUniforms.uDistantShadingBias.value = govOn ? this.governor.budget.distantShadingBias : 0;
       this.instanceCuller.begin(this.camera);
     }
+    this._clusteredLights?.update(this.camera);
     try {
       this.post!.update(f);
       this.post!.render();

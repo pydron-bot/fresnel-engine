@@ -16,6 +16,8 @@ const state = (page) => page.evaluate(() => {
     aspect: r.camera.aspect,
     window: innerWidth / innerHeight,
     backend: r.pipeline.backendName,
+    calls: r.pipeline.stats.draws,
+    triangles: r.pipeline.stats.triangles,
     canvases: document.querySelectorAll('#view canvas').length,
   };
 });
@@ -38,6 +40,25 @@ async function play(phone) {
 async function moving(page) {
   const { tick } = await state(page);
   await page.waitForFunction((t) => window.__tether.match.world.tick > t + 5, tick);
+}
+
+async function sampleBudget(page, label, maxDraws, maxTris = 0) {
+  await moving(page);
+  const sample = await page.evaluate(async () => {
+    const r = window.__tether.renderer;
+    let maxD = 0;
+    let maxT = 0;
+    for (let i = 0; i < 6; i++) {
+      await new Promise((res) => requestAnimationFrame(res));
+      const { draws, triangles } = r.pipeline.stats;
+      if (draws > maxD) maxD = draws;
+      if (triangles > maxT) maxT = triangles;
+    }
+    return { maxD, maxT };
+  });
+  assert(sample.maxD > 0 && sample.maxD <= maxDraws, `${label} phone draws regression: ${sample.maxD} > ${maxDraws}`);
+  if (maxTris > 0) assert(sample.maxT > 0 && sample.maxT <= maxTris, `${label} phone tris regression: ${sample.maxT} > ${maxTris}`);
+  return sample;
 }
 
 async function survived(phone, label) {
@@ -71,8 +92,154 @@ await runChecks({
       await page.waitForTimeout(3200);
       assert(await page.locator('#picture').isHidden(), 'no blank-picture warning');
       assert.equal(await page.evaluate(() => sessionStorage.getItem('tether.gpuRecovered')), null, 'the first renderer drew it: none was built again');
+      await sampleBudget(page, 'yard', 200, 310_000);
       assert.deepEqual(await phone.outside('#touch-controls button'), [], 'controls clear of the notch and home bar');
       await phone.shot('tether-portrait');
+    },
+    async budgets(phone) {
+      const { page, base, backend } = phone;
+      for (const map of ['rift', 'deepcut', 'terminal', 'railhead']) {
+        await page.goto(`${base}index.html?seed=1&map=${map}&tier=phone&backend=${backend}`);
+        await page.waitForFunction(() => window.__tether);
+        await play(phone);
+        await sampleBudget(page, map, 200, 310_000);
+      }
+    },
+    async 'upright-hud'(phone) {
+      const { page, base, backend } = phone;
+      const modes = [
+        ['yard', `seed=1&map=yard&tier=phone&backend=${backend}`],
+        ['deepcut', `seed=1&map=deepcut&tier=phone&backend=${backend}`],
+        ['nightfall', `seed=1&map=nightfall&tier=phone&backend=${backend}`],
+        ['course', `seed=1&drill=course&tier=phone&backend=${backend}`],
+        ['watch-yard', `watch=1&seed=7&map=yard&tier=phone&backend=${backend}`],
+        ['watch-deepcut', `watch=1&seed=7&map=deepcut&tier=phone&backend=${backend}`],
+      ];
+      const sizes = [
+        [393, 700],
+        [360, 640],
+        [430, 932],
+        [667, 375],
+        [844, 390],
+        [932, 430],
+      ];
+      for (const [label, query] of modes) {
+        const isWatch = label.startsWith('watch-');
+        await phone.turn(393, 700);
+        await page.goto(`${base}index.html?${query}`);
+        await page.waitForFunction(() => window.__tether && window.__tether.renderer && !window.__tether.renderer.busy);
+        if (isWatch) {
+          await page.waitForFunction(() => document.body.classList.contains('watching'));
+        } else {
+          if (label !== 'course') await play(phone);
+          else {
+            await screenIs(page, 'playing');
+            await page.tap('#view canvas');
+          }
+          await page.waitForFunction(() => document.body.classList.contains('touch-playing'));
+        }
+        await drawn(page);
+        for (const [w, h] of sizes) {
+          await phone.turn(w, h);
+          await page.waitForTimeout(150);
+          const check = await page.evaluate(({ modeLabel, watchMode }) => {
+            // Ensure transient callouts are measured at their live positions, then restore afterward.
+            const cleanups = [];
+            const banner = document.querySelector('.hud .banner');
+            if (banner && !banner.classList.contains('show')) {
+              const prevHtml = banner.innerHTML;
+              banner.innerHTML = 'ROUND 1 · LOCAL 9 ATTACK';
+              banner.classList.add('show');
+              cleanups.push(() => { banner.classList.remove('show'); banner.innerHTML = prevHtml; });
+            }
+            const radio = document.querySelector('.radio');
+            if (radio && !radio.children.length) {
+              const row = document.createElement('div');
+              row.textContent = 'ALPHA: Holding the line.';
+              radio.appendChild(row);
+              cleanups.push(() => row.remove());
+            }
+            const relay = document.getElementById('relay');
+            if (watchMode && relay && relay.hidden) {
+              const prevText = relay.textContent;
+              relay.textContent = 'RELAY · 24 ms';
+              relay.hidden = false;
+              cleanups.push(() => { relay.hidden = true; relay.textContent = prevText; });
+            }
+            const toast = document.querySelector('.pr-toast');
+            if (modeLabel === 'course' && toast && !toast.classList.contains('show')) {
+              const prevText = toast.textContent;
+              toast.textContent = 'LEAVE THE START ZONE TO GO';
+              toast.classList.add('show');
+              cleanups.push(() => { toast.classList.remove('show'); toast.textContent = prevText; });
+            }
+
+            const landscape = innerWidth > innerHeight;
+            const mm = document.querySelector('.minimap');
+            const minimapVisible = !!mm && getComputedStyle(mm).display !== 'none' && getComputedStyle(mm).visibility !== 'hidden' && mm.getBoundingClientRect().width > 20;
+
+            const sels = [
+              ['board', "#touch-controls [data-action='board']"],
+              ['pause', "#touch-controls [data-action='pause']"],
+              ['topbar', '.hud .topbar'],
+              ['vitals', '.hud .vitals'],
+              ['badge', '.hud .squad-badge'],
+              ['weapon', '.hud .weapon'],
+              ['minimap', '.minimap'],
+              ['objective', '.hud .objective'],
+              ['relay', '#relay'],
+              ['radio', '.radio'],
+              ['banner', '.hud .banner'],
+              ['pr-card', '.pr-card'],
+              ['pr-toast', '.pr-toast'],
+            ];
+            if (watchMode) sels.push(['spectate', '#spectate']);
+            if (landscape && !watchMode) {
+              for (const act of ['stick', 'ability', 'throw', 'throwAlt', 'ads', 'alt', 'reload', 'use', 'fire', 'swap', 'jump', 'crouch', 'dodge']) {
+                sels.push([`btn:${act}`, `#touch-controls [data-action='${act}']`]);
+              }
+            }
+            const rects = [];
+            for (const [name, sel] of sels) {
+              const el = document.querySelector(sel);
+              if (!el || el.hidden) continue;
+              const st = getComputedStyle(el);
+              if (st.display === 'none' || st.visibility === 'hidden' || Number(st.opacity) === 0 || el.classList.contains('hidden')) continue;
+              const r = el.getBoundingClientRect();
+              if (r.width < 2 || r.height < 2) continue;
+              const isBtn = name.startsWith('btn:');
+              rects.push({
+                name,
+                el,
+                isBtn,
+                x0: r.left,
+                y0: r.top,
+                x1: r.right,
+                y1: r.bottom,
+                clip: !isBtn && (r.left < -1 || r.right > innerWidth + 1 || el.scrollWidth > el.clientWidth + 2),
+              });
+            }
+            const overlaps = [];
+            for (let i = 0; i < rects.length; i++) {
+              for (let j = i + 1; j < rects.length; j++) {
+                const a = rects[i], b = rects[j];
+                if (a.isBtn && b.isBtn) continue;
+                if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
+                const ox = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0);
+                const oy = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
+                if (ox > 1 && oy > 1) overlaps.push(`${a.name}<->${b.name}(${Math.round(ox)}x${Math.round(oy)})`);
+              }
+            }
+            const clipped = rects.filter((r) => r.clip).map((r) => `${r.name}(sw=${r.el.scrollWidth}>cw=${r.el.clientWidth})`);
+            for (const fn of cleanups) fn();
+            return { overlaps, clipped, minimapVisible, landscape };
+          }, { modeLabel: label, watchMode: isWatch });
+          assert(check.minimapVisible, `${label} ${w}x${h} minimap must be visible`);
+          assert.deepEqual(check.overlaps, [], `${label} ${w}x${h} HUD overlaps: ${check.overlaps.join(', ')}`);
+          assert.deepEqual(check.clipped, [], `${label} ${w}x${h} HUD clipped: ${check.clipped.join(', ')}`);
+          if (isWatch) assert.deepEqual(await phone.outside('#spectate button'), [], `${label} ${w}x${h} spectate controls clear of the notch and home bar`);
+        }
+      }
     },
     async rotation(phone) {
       const { page } = phone;

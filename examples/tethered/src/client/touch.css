@@ -313,9 +313,19 @@ body.touch-playing .hud .topbar {
   top: max(8px, env(safe-area-inset-top, 0px));
 }
 body.touch-playing .pr-card {
-  max-width: calc(100vw - 140px);
+  top: max(8px, env(safe-area-inset-top, 0px));
+  max-width: calc(100vw - 134px);
   min-width: 0;
-  width: 480px;
+  width: auto;
+  padding: 4px 8px;
+}
+body.touch-playing .pr-key {
+  display: none;
+}
+body.touch-playing .pr-title {
+  white-space: normal;
+  font-size: 11px;
+  line-height: 1.25;
 }
 @media (max-width: 570px) {
   body.touch-playing .hud .topbar {
@@ -330,18 +340,147 @@ body.touch-playing .pr-card {
     bottom: calc(max(12px, env(safe-area-inset-bottom, 0px)) + 202px);
   }
   body.touch-playing .pr-card {
-    font-size: 10px;
-    padding: 4px;
-    max-height: 42px;
-    overflow: hidden;
+    top: calc(max(8px, env(safe-area-inset-top, 0px)) + clamp(44px, 12vmin, 54px) + 80px);
+    left: auto;
+    right: max(10px, env(safe-area-inset-right, 0px));
+    transform: none;
+    width: calc(100vw - 122px);
+    min-width: 0;
+    font-size: 9.5px;
+    padding: 4px 6px;
+    max-height: none;
+    overflow: visible;
+  }
+  body.touch-playing .pr-title {
+    font-size: 9px;
+    letter-spacing: 0.04em;
+  }
+  body.touch-playing .pr-clock {
+    font-size: 15px;
+    line-height: 1.1;
+  }
+  body.touch-playing .pr-splits {
+    font-size: 9px;
+  }
+  body.touch-playing .pr-line {
+    font-size: 8.5px;
+    margin-top: 1px;
+  }
+  body.touch-playing .pr-toast {
+    top: calc(max(8px, env(safe-area-inset-top, 0px)) + clamp(44px, 12vmin, 54px) + 220px);
+    font-size: 14px;
+    max-width: calc(100vw - 24px);
+    text-align: center;
+  }
+  body.touch-playing .hud .banner {
+    top: calc(max(8px, env(safe-area-inset-top, 0px)) + clamp(44px, 12vmin, 54px) + 220px);
+    font-size: 14px;
+  }
+  body.touch-playing .hud.obj-on .banner {
+    top: calc(max(8px, env(safe-area-inset-top, 0px)) + clamp(44px, 12vmin, 54px) + 220px);
+  }
+  body.touch-playing #relay {
+    top: calc(max(8px, env(safe-area-inset-top, 0px)) + clamp(44px, 12vmin, 54px) + 80px);
+    left: auto;
+    right: max(10px, env(safe-area-inset-right, 0px));
+    transform: none;
+    max-width: calc(100vw - 122px);
+    font-size: 10.5px;
+    padding: 4px 8px;
   }
 }
 
+body.touch-playing .hud .squad-badge {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 9px;
+}
+@media (max-width: 380px) {
+  body.touch-playing .hud .squad-badge {
+    font-size: 8px;
+    letter-spacing: 0.05em;
+  }
+}
+body.touch-playing .minimap {
+  top: calc(max(8px, env(safe-area-inset-top, 0px)) + clamp(44px, 12vmin, 54px) + 80px);
+  left: max(10px, env(safe-area-inset-left, 0px));
+  transform: scale(0.76);
+  transform-origin: top left;
+}
 body.touch-playing .radio {
-  top: calc(max(8px, env(safe-area-inset-top, 0px)) + clamp(44px, 12vmin, 54px) + 74px);
+  top: calc(max(8px, env(safe-area-inset-top, 0px)) + clamp(44px, 12vmin, 54px) + 180px);
   left: max(10px, env(safe-area-inset-left, 0px));
   max-height: 34px;
   overflow: hidden;
+}
+@media (max-width: 570px) {
+  body.touch-playing .hud .objective {
+    top: calc(max(8px, env(safe-area-inset-top, 0px)) + clamp(44px, 12vmin, 54px) + 80px);
+    left: auto;
+    right: max(10px, env(safe-area-inset-right, 0px));
+    transform: none;
+    min-width: 0;
+    width: calc(100vw - 122px);
+    padding: 4px 7px 5px;
+    font-size: 9px;
+    letter-spacing: 0.04em;
+  }
+  body.touch-playing .hud .obj-orders { font-size: 10px; margin: 2px 0 3px; }
+  body.touch-playing .hud .obj-bar { height: 13px; }
+  body.touch-playing .hud .obj-bar span { line-height: 13px; font-size: 9px; }
+  body.touch-playing .hud .obj-base { font-size: 8.5px; margin-top: 2px; }
+  body.touch-playing .hud.obj-on .banner { top: calc(max(8px, env(safe-area-inset-top, 0px)) + clamp(44px, 12vmin, 54px) + 220px); }
+}
+@media (max-height: 460px) {
+  body.touch-playing .hud :is(.vitals, .weapon) {
+    width: min(164px, 38vw);
+    padding: 4px 6px;
+  }
+  body.touch-playing .hud .squad-badge {
+    font-size: 8px;
+    letter-spacing: 0.04em;
+  }
+  body.touch-playing .hud .objective {
+    transform: translateX(-50%) scale(0.62);
+    transform-origin: top center;
+    top: calc(max(8px, env(safe-area-inset-top, 0px)) + 44px);
+    min-width: 280px;
+  }
+  body.touch-playing .minimap {
+    display: block;
+    top: calc(max(8px, env(safe-area-inset-top, 0px)) + clamp(44px, 12vmin, 54px) + 80px);
+    left: max(10px, env(safe-area-inset-left, 0px));
+    transform: scale(0.68);
+    transform-origin: top left;
+  }
+  body.touch-playing #relay {
+    top: calc(max(8px, env(safe-area-inset-top, 0px)) + clamp(44px, 12vmin, 54px) + 6px);
+    font-size: 11px;
+    padding: 4px 8px;
+  }
+  body.touch-playing .radio {
+    top: calc(max(8px, env(safe-area-inset-top, 0px)) + clamp(44px, 12vmin, 54px) + 80px);
+    left: auto;
+    right: max(10px, env(safe-area-inset-right, 0px));
+    width: min(156px, 24vw);
+    max-height: 34px;
+    font-size: 8.5px;
+    text-align: right;
+  }
+  body.touch-playing .pr-card {
+    max-width: min(240px, calc(100vw - 410px));
+    font-size: 9px;
+    padding: 3px 6px;
+  }
+  body.touch-playing .pr-title { font-size: 8.5px; }
+  body.touch-playing .pr-clock { font-size: 14px; line-height: 1.1; }
+  body.touch-playing .pr-splits { font-size: 8.5px; }
+  body.touch-playing .pr-line { font-size: 8px; }
+  body.touch-playing .hud .killfeed { display: none; }
+  body.touch-playing .hud .banner { top: calc(max(8px, env(safe-area-inset-top, 0px)) + clamp(44px, 12vmin, 54px) + 74px); font-size: 10.5px; padding: 3px 14px; }
+  body.touch-playing .hud.obj-on .banner { top: calc(max(8px, env(safe-area-inset-top, 0px)) + clamp(44px, 12vmin, 54px) + 74px); font-size: 10.5px; padding: 3px 14px; }
+  body.touch-playing .pr-toast { top: calc(max(8px, env(safe-area-inset-top, 0px)) + clamp(44px, 12vmin, 54px) + 92px); font-size: 13px; }
 }
 @media (max-height: 319px) {
   body.touch-playing .radio, body.touch-playing .hud .killfeed { display: none; }

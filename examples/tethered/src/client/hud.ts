@@ -1,7 +1,9 @@
 // DOM heads-up display. Damage reads as signal loss (static, tearing), not blood:
 // you're an operator watching a remote frame's feed.
 
+import { MULTI_WINDOW } from '../sim/feats.ts';
 import { ROLES, usesDuplex } from '../sim/roles.ts';
+import { QUICK_CHAT, squadNameOf } from '../sim/squad.ts';
 import { forwardOf, VEHICLES } from '../sim/vehicles.ts';
 import { W, WEAPONS, CARBINE, PISTOL, BLADE, RULES, SMG, MORTAR, T, THROW, THROWABLES } from '../sim/weapons.ts';
 import { BREACH_SPEED, TEAM_NAMES, type GameEvent, type KillWeapon, type Player, type World } from '../sim/world.ts';
@@ -34,6 +36,10 @@ export const KILL_LABEL: Record<KillWeapon, string> = {
   roadkill: 'ROADKILL',
   wreck: 'WRECK',
   apcgun: 'BASTION',
+  arcCombo: 'ARC COMBO',
+  tankcannon: 'ANVIL 120MM',
+  kestrelgun: 'KESTREL FLAK',
+  droppod: 'DROP POD',
 };
 
 const PICKUP_LABEL: Record<string, string> = {
@@ -92,6 +98,11 @@ export class Hud {
   private slotNums: HTMLElement[] = [];
   private wNade: HTMLElement;
   private wAbility: HTMLElement;
+  private squadBadge: HTMLElement;
+  private quickChatBar: HTMLElement;
+  private pingLayer: HTMLElement;
+  private lastSquadBadge = '';
+  onQuickChatSelect?: (index: number) => void;
   /** Vehicles: the ride prompt, or the bike's health and speed while riding. */
   private vPanel: HTMLElement;
   private blind: HTMLElement;
@@ -127,6 +138,7 @@ export class Hud {
   private lastCenter = '';
   private lastObjHtml = '';
   private lastObjLabel = '';
+  private lastPingHtml = '';
   private lastBoardHtml = '';
   private lastBlind = '';
   private lastScope = '';
@@ -223,6 +235,19 @@ export class Hud {
     });
     this.wNade = h('div', 'wnade', wp);
     this.wAbility = h('div', 'wability', wp);
+    this.squadBadge = h('div', 'squad-badge', vit);
+    this.pingLayer = h('div', 'ping-layer', root);
+    this.quickChatBar = h('div', 'quick-chat hidden', root);
+    QUICK_CHAT.forEach((qc, i) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.innerHTML = `<b>${qc.key}</b> ${qc.label}`;
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.onQuickChatSelect?.(i);
+      });
+      this.quickChatBar.appendChild(btn);
+    });
 
     this.center = h('div', 'center-msg', root);
     this.toast = h('div', 'toast', root);
@@ -243,6 +268,9 @@ export class Hud {
     this.lastObjLabel = '';
     this.lastBoardHtml = '';
     this.lastVPanel = '';
+    this.lastSquadBadge = '';
+    this.quickChatBar.classList.add('hidden');
+    this.pingLayer.innerHTML = '';
     this.lastScore0 = -1;
     this.lastScore1 = -1;
     this.dmgArcs.innerHTML = '';
@@ -265,7 +293,7 @@ export class Hud {
           this.hit.classList.toggle('head', e.head);
           this.streak++;
           const now = world.time;
-          this.multi = now - this.lastKillT < 3 ? this.multi + 1 : 1;
+          this.multi = now - this.lastKillT < MULTI_WINDOW ? this.multi + 1 : 1;
           this.lastKillT = now;
           // Streaks, multi-kills and headshots get the announcer (callouts.ts).
           this.flashToast(`LINK SEVERED: ${esc(v.name)}`, '');
@@ -509,6 +537,12 @@ export class Hud {
             const f = forwardOf(ride.yaw);
             const ready = ride.onGround && ride.vel.x * f.x + ride.vel.z * f.z >= BREACH_SPEED;
             extra += ready ? ' · <span class="vdep">RAM</span>' : ' · RAM ' + Math.ceil(BREACH_SPEED * 3.6) + '+';
+          } else if (ride.kind === 'kestrel') {
+            const alt = Math.max(0, Math.round(ride.pos.y - (world.col.groundBelow({ x: ride.pos.x, y: ride.pos.y + 1, z: ride.pos.z }, 80) ?? ride.pos.y)));
+            extra += ` · ALT ${alt}m · <i>SPACE/C</i>`;
+          } else if (ride.kind === 'tank') {
+            const ready = (ride.driverGunT ?? 0) <= 0.05;
+            extra += ready ? ' · <span class="vdep">120MM READY</span>' : ` · 120MM ${Math.ceil(ride.driverGunT ?? 0)}s`;
           } else if (ride.deployed) extra = `<span class="vdep">DEPLOYED · SPAWN POINT</span> · <i>${fk}</i> PACK UP`;
           else if (T.deploys) extra += Math.hypot(ride.vel.x, ride.vel.z) < 1.5 ? ` · <i>${fk}</i> DEPLOY` : ' · STOP TO DEPLOY';
           const vhtml = `<b>${T.name.toUpperCase()}${T.gun ? (gunning ? ' GUNNER' : ' DRIVER') : ''}</b> <span class="vhp${hp < 0.3 ? ' low' : ''}">${'▮'.repeat(bars)}${'▯'.repeat(10 - bars)}</span> ${extra} · <i>${key}</i> GET OFF`;
@@ -522,7 +556,7 @@ export class Hud {
           }
         } else if (near) {
           const seat = world.freeSeat(near, me);
-          const verb = near.kind === 'apc' ? (seat === 1 ? 'MAN THE GUN ON' : 'DRIVE') : 'RIDE';
+          const verb = near.kind === 'apc' || near.kind === 'tank' || near.kind === 'kestrel' ? (seat === 1 ? 'MAN THE GUN ON' : near.kind === 'kestrel' ? 'PILOT' : 'DRIVE') : 'RIDE';
           const vhtml = `<i>${key}</i> ${verb} ${VEHICLES[near.kind].name.toUpperCase()}${near.kind === 'hammer' ? ' · RAM GATES' : ''}${near.team !== me.team && near.team >= 0 ? ' (ENEMY)' : ''}`;
           if (vhtml !== this.lastVPanel) {
             this.lastVPanel = vhtml;
@@ -583,6 +617,13 @@ export class Hud {
           this.lastScope = scopeStr;
           this.scope.style.opacity = scopeStr;
         }
+        const sqText = `${squadNameOf(me)} · SCRAP ${Math.floor(me.scrap)}${me.repairing ? ' · REPAIRING' : me.beaconCd > 0 ? ` · BCN ${Math.ceil(me.beaconCd)}s` : ' · N BCN'}`;
+        if (sqText !== this.lastSquadBadge) {
+          this.lastSquadBadge = sqText;
+          this.squadBadge.textContent = sqText;
+          this.squadBadge.classList.toggle('repair', !!me.repairing);
+        }
+        this.updatePings(world, me);
         this.root.classList.remove('dead');
       } else if (world.assault?.phase === 'intermission' || (world.assault && world.over)) {
         // Between rounds: the swap, not a death.
@@ -662,6 +703,93 @@ export class Hud {
       }
       this.objMarker.classList.toggle('attack', viewer >= 0 && a.isAttacker(viewer));
       this.objMarker.classList.toggle('alert', pr.state === 'hacking' || pr.state === 'contested' || pr.state === 'resecuring' || (o.kind === 'generator' && world.time - a.genHitT < 1));
+    }
+  }
+
+  setQuickChatOpen(on: boolean): void {
+    this.quickChatBar.classList.toggle('hidden', !on);
+  }
+
+  private updatePings(world: World, me: Player): void {
+    if (!this.project || world.pings.length === 0) {
+      if (this.lastPingHtml !== '') {
+        this.lastPingHtml = '';
+        this.pingLayer.innerHTML = '';
+      }
+      return;
+    }
+    type Marker = { x: number; y: number; kind: string; cls: string; label: string; dist: number; count: number; prio: number };
+    const markers: Marker[] = [];
+    for (const pg of world.pings) {
+      if (pg.team !== me.team) continue;
+      const sp = this.project(pg.pos);
+      if (!sp) continue;
+      const dist = Math.round(Math.hypot(me.pos.x - pg.pos.x, me.pos.z - pg.pos.z));
+      const cls = pg.kind === 'enemy' || pg.kind === 'vehicle' ? 'bad' : pg.kind === 'repair' ? 'rep' : 'ally';
+      const prio = pg.kind === 'enemy' || pg.kind === 'vehicle' ? 0 : pg.kind === 'repair' ? 1 : pg.kind === 'attack' || pg.kind === 'defend' ? 2 : 3;
+      // Cluster identical nearby markers so duplicate enemy/rally pings collapse cleanly into one pill.
+      const hit = markers.find((m) => m.kind === pg.kind && m.label === pg.label && Math.hypot(m.x - sp.x, m.y - sp.y) < 38);
+      if (hit) {
+        if (prio >= 2) hit.count++;
+        if (dist < hit.dist) {
+          hit.dist = dist;
+          hit.x = sp.x;
+          hit.y = sp.y;
+        }
+        continue;
+      }
+      markers.push({ x: sp.x, y: sp.y, kind: pg.kind, cls, label: pg.label, dist, count: 1, prio });
+    }
+    // Separate remaining overlapping screen-space markers vertically and keep the center crosshair clear.
+    markers.sort((a, b) => a.prio - b.prio || a.y - b.y || a.dist - b.dist);
+    const placed: (Marker & { op: number })[] = [];
+    const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
+    const vh = typeof window !== 'undefined' ? window.innerHeight : 720;
+    const cx = vw * 0.5;
+    const cy = vh * 0.5;
+    const minY = 56;
+    const maxY = vh - 72;
+    const minX = 76;
+    const maxX = vw - 76;
+    const rowStep = 38;
+    for (const m of markers) {
+      let x = Math.max(minX, Math.min(maxX, m.x));
+      let y = Math.max(minY, Math.min(maxY, m.y));
+      // Record raw distance from aim point before pushing, so center-aimed markers softly fade.
+      const rawDist = Math.hypot(m.x - cx, m.y - cy);
+      // Push markers out of the center crosshair exclusion zone so aim stays completely clear.
+      if (Math.abs(x - cx) < 96 && Math.abs(y - cy) < 58) {
+        y = y <= cy + 12 ? Math.max(minY, cy - 64) : Math.min(maxY, cy + 64);
+      }
+      for (let pass = 0; pass < 8; pass++) {
+        let moved = false;
+        for (const p of placed) {
+          if (Math.abs(x - p.x) < 126 && Math.abs(y - p.y) < rowStep) {
+            // Stack away from the center crosshair so de-overlapping never drags a marker back over aim.
+            const dir = p.y <= cy ? -1 : 1;
+            const nextY = p.y + dir * rowStep;
+            y = nextY >= minY && nextY <= maxY ? nextY : p.y - dir * rowStep;
+            moved = true;
+          }
+        }
+        // Final crosshair guard inside loop.
+        if (Math.abs(x - cx) < 96 && Math.abs(y - cy) < 58) {
+          y = y <= cy ? Math.max(minY, cy - 64) : Math.min(maxY, cy + 64);
+        }
+        y = Math.max(minY, Math.min(maxY, y));
+        if (!moved) break;
+      }
+      const op = rawDist < 42 ? 0.36 : rawDist < 120 ? 0.36 + ((rawDist - 42) / 78) * 0.64 : 1;
+      placed.push({ ...m, x, y, op });
+    }
+    const items = placed.map((m) => {
+      const txt = m.count > 1 ? `${esc(m.label)} ×${m.count} · ${m.dist}m` : `${esc(m.label)} · ${m.dist}m`;
+      return `<div class="ping-mark ${m.cls}" style="transform:translate(${Math.round(m.x)}px,${Math.round(m.y)}px) translate(-50%,-50%);opacity:${m.op.toFixed(2)}"><span class="pm-pill">${txt}</span><i class="pm-ico">◆</i></div>`;
+    });
+    const html = items.join('');
+    if (html !== this.lastPingHtml) {
+      this.lastPingHtml = html;
+      this.pingLayer.innerHTML = html;
     }
   }
 

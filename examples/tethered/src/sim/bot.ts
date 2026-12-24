@@ -28,10 +28,11 @@ import {
 } from './math.ts';
 import { findPath, forEachNavNear, nearestNode, type NavGraph, type NavLink } from './nav.ts';
 import { HEIGHT, MOVE } from './physics.ts';
+import { planTraversal } from './traversal.ts';
 import { Rng } from './rng.ts';
 import { BLADE, HYDRA, MORTAR, PISTOL, RAIL, T, THROW, W, WEAPONS } from './weapons.ts';
 import { Dodge, idleInput, SENTRY_HEAD, type Input, type Mine, type Player, type Sentry, type World } from './world.ts';
-import { Role, ROLE_TUNING, ROLES } from './roles.ts';
+import { Role, ROLE_TUNING, ROLES, usesDuplex } from './roles.ts';
 import { forwardOf, tuningOf, type Vehicle } from './vehicles.ts';
 
 /**
@@ -188,8 +189,14 @@ export function spotRate(notice: number, c: SpotCue): number {
   return r;
 }
 
-export const UNION_NAMES = ['Mags', 'Dutch', 'Tiny', 'Sparky', 'Ox', 'Lefty', 'Rivet', 'Hollis'];
-export const COMPANY_NAMES = ['ASSET-114', 'ASSET-302', 'ASSET-077', 'ASSET-519', 'ASSET-246', 'ASSET-680', 'ASSET-431', 'ASSET-905'];
+export const UNION_NAMES = [
+  'Mags', 'Dutch', 'Tiny', 'Sparky', 'Ox', 'Lefty', 'Rivet', 'Hollis',
+  'Bex', 'Cinder', 'Dredge', 'Gasket', 'Juno', 'Ketch', 'Lug', 'Pry',
+];
+export const COMPANY_NAMES = [
+  'ASSET-114', 'ASSET-302', 'ASSET-077', 'ASSET-519', 'ASSET-246', 'ASSET-680', 'ASSET-431', 'ASSET-905',
+  'ASSET-128', 'ASSET-203', 'ASSET-384', 'ASSET-492', 'ASSET-560', 'ASSET-611', 'ASSET-748', 'ASSET-829',
+];
 
 export function makeProfile(name: string, difficulty: Difficulty, rng: Rng): BotProfile {
   const d = BOT_DIFF[difficulty];
@@ -250,10 +257,27 @@ export class TeamBoard {
     }
     return false;
   }
-  /** Where teammates last saw an enemy (callouts), and when. */
-  sighting: { pos: V3; t: number; by: number } | null = null;
+  /** Recent enemy sightings shared across the team (newest last, max 6). */
+  sightings: { pos: V3; t: number; by: number }[] = [];
+  get sighting(): { pos: V3; t: number; by: number } | null {
+    return this.sightings.length ? this.sightings[this.sightings.length - 1] : null;
+  }
   spot(pos: V3, by: number, now: number): void {
-    this.sighting = { pos: { ...pos }, t: now, by };
+    // Prune stale calls (>8 s) and coalesce near-duplicate updates from the same bot.
+    for (let i = this.sightings.length - 1; i >= 0; i--) {
+      const s = this.sightings[i];
+      if (now - s.t > 8 || (s.by === by && distXZ(s.pos, pos) < 4)) this.sightings.splice(i, 1);
+    }
+    this.sightings.push({ pos: { ...pos }, t: now, by });
+    if (this.sightings.length > 6) this.sightings.shift();
+  }
+  recentSightings(now: number, maxAge: number, excludeBy = -1): { pos: V3; t: number; by: number }[] {
+    const out: { pos: V3; t: number; by: number }[] = [];
+    for (let i = this.sightings.length - 1; i >= 0; i--) {
+      const s = this.sightings[i];
+      if (s.by !== excludeBy && now - s.t < maxAge) out.push(s);
+    }
+    return out;
   }
 }
 
@@ -518,6 +542,16 @@ export class Bot {
     }
     this.move(dt, tgt, seen, inp);
     this.evade(tgt, seen, inp);
+    // Engineers opportunistically repair damaged nearby friendly vehicles/sentries when not in immediate fire.
+    if ((!w.settings.roles || me.role === 1) && (!tgt || !seen)) {
+      if (w.vehicles.some((vh) => !vh.dead && vh.team === me.team && vh.health < tuningOf(vh).health * 0.9 && distXZ(vh.pos, me.pos) < 6)) {
+        inp.repair = true;
+      }
+    }
+    // Occasional contextual spot/ping when sighting enemies.
+    if (seen && tgt && me.spotCd <= 0 && this.rng.chance(0.01)) {
+      inp.ping = true;
+    }
     // At the bike: get on.
     if (this.goalKind === 'ride') {
       const v = w.vehicleInReach(me);
@@ -574,11 +608,10 @@ export class Bot {
     this.perceivedAt = w.time;
     const cosFov = Math.cos((BOT_FOV_DEG * Math.PI) / 180);
     const scoped = me.weapon === W.Rail && me.ads > 0.5;
-    // Where it's already looking for someone: its own last known spot, or a fresh team callout.
-    const call = this.board.sighting;
+    // Where it's already looking for someone: its own last known spot, or fresh team callouts.
     const lookingFor: V3[] = [];
     if (this.lastKnown && w.time - this.lastKnownT < 4) lookingFor.push(this.lastKnown);
-    if (call && call.by !== this.id && w.time - call.t < 3) lookingFor.push(call.pos);
+    for (const call of this.board.recentSightings(w.time, 3, this.id)) lookingFor.push(call.pos);
     this.visible.clear();
     let best = -1;
     let bestScore = Infinity;
@@ -723,6 +756,7 @@ export class Bot {
         // In view, or it's the one shooting at us.
         const shootingMe = st.target === me.id;
         if (!shootingMe && dot(norm(sub(at, eye)), view) < cosFov) continue;
+        if (!scoped && w.clouds.length > 0 && w.hazeBlocks(eye, at)) continue;
         if (!w.col.clear(eye, at)) continue;
         this.sentryAim = st;
         break;
@@ -738,6 +772,7 @@ export class Bot {
         // A parked bike only close up; a deployed carrier from further off.
         if (d > (v.deployed ? 55 : 25)) continue;
         if (dot(norm(sub(at, eye)), view) < cosFov) continue;
+        if (!scoped && w.clouds.length > 0 && w.hazeBlocks(eye, at)) continue;
         if (!w.col.clear(eye, at)) continue;
         this.vehAim = v;
         break;
@@ -751,6 +786,7 @@ export class Bot {
         const d = dist(eye, m.pos);
         if (d > 25 || d < 3) continue;
         if (dot(norm(sub(m.pos, eye)), view) < cosFov) continue;
+        if (!scoped && w.clouds.length > 0 && w.hazeBlocks(eye, m.pos)) continue;
         if (!this.rng.chance(0.25 + this.profile.tactics * 0.5)) continue;
         if (!w.col.clear(eye, add(m.pos, scale(m.normal, 0.15)))) continue;
         this.mineAim = m;
@@ -965,7 +1001,7 @@ export class Bot {
     let best: Vehicle | null = null;
     let bestD = 24;
     for (const v of w.vehicles) {
-      if (v.dead || v.kind === 'apc' || v.driver >= 0 || v.team !== me.team || Math.abs(v.pos.y - me.pos.y) > 3) continue;
+      if (v.dead || v.kind === 'apc' || v.kind === 'kestrel' || v.driver >= 0 || v.team !== me.team || Math.abs(v.pos.y - me.pos.y) > 3) continue;
       const d = distXZ(me.pos, v.pos);
       // Give the local or paired operator time to board the Hammer before claiming it.
       if (v.kind === 'hammer' && w.time < 10 && w.players.some(p => !p.bot && p.team === me.team)) continue;
@@ -1080,15 +1116,50 @@ export class Bot {
     } else this.driveStuckT = 0;
     const tgt = this.target >= 0 ? w.players[this.target] : null;
     const seen = tgt !== null && tgt.alive && this.visible.has(tgt.id);
+    const g = tuningOf(v).gun!;
     if (seen && tgt) {
       this.aim(dt, tgt, seen);
-      const g = tuningOf(v).gun!;
       const on = Math.abs(wrapAngle(v.gunYaw - this.yaw)) < 0.08 && Math.abs(v.gunPitch - this.pitch) < 0.08;
       inp.fire = on && distXZ(me.pos, tgt.pos) < g.range && !v.overheated && v.heat < 0.85;
     } else {
-      // Nothing to shoot: watch the way it's going.
-      this.yaw += clamp(wrapAngle(v.yaw - this.yaw), -2 * dt, 2 * dt);
-      this.pitch *= 0.9;
+      // Secondary targets for the roof autocannon: enemy vehicles (deployed Bastions first) and Assault turrets.
+      const eye = w.eye(me);
+      let gunAt: V3 | null = null;
+      let bestScore = Infinity;
+      for (const other of w.vehicles) {
+        if (other.id === v.id || other.dead || other.team === me.team) continue;
+        const at = add(other.pos, { x: 0, y: tuningOf(other).height * 0.55, z: 0 });
+        const d = dist(eye, at);
+        if (d > g.range || !w.col.clear(eye, at)) continue;
+        const score = other.deployed ? d * 0.6 : d;
+        if (score < bestScore) {
+          bestScore = score;
+          gunAt = at;
+        }
+      }
+      if (!gunAt && w.assault && w.assault.isAttacker(me.team)) {
+        for (const sys of w.assault.systems) {
+          if (sys.kind !== 'turret' || !w.assault.targetable(sys, me.team)) continue;
+          const d = dist(eye, sys.head);
+          if (d > g.range || !w.col.clear(eye, sys.head)) continue;
+          if (d < bestScore) {
+            bestScore = d;
+            gunAt = sys.head;
+          }
+        }
+      }
+      if (gunAt) {
+        const desired = anglesFromDir(sub(gunAt, eye));
+        const turn = this.profile.turnRate * dt;
+        this.yaw = wrapAngle(this.yaw + clamp(wrapAngle(desired.yaw - this.yaw), -turn, turn));
+        this.pitch = clamp(this.pitch + clamp(desired.pitch - this.pitch, -turn, turn), -1.4, 1.4);
+        const on = Math.abs(wrapAngle(v.gunYaw - this.yaw)) < 0.1 && Math.abs(v.gunPitch - this.pitch) < 0.1;
+        inp.fire = on && !v.overheated && v.heat < 0.85;
+      } else {
+        // Nothing to shoot: watch the way it's going.
+        this.yaw += clamp(wrapAngle(v.yaw - this.yaw), -2 * dt, 2 * dt);
+        this.pitch *= 0.9;
+      }
     }
     inp.yaw = this.yaw;
     inp.pitch = this.pitch;
@@ -1146,7 +1217,18 @@ export class Bot {
         return inp;
       }
     } else if (distXZ(me.pos, this.rideDest) < 16) return this.dismount(inp, 'arrived');
-    if (v.health < T.health * 0.25) return this.dismount(inp, 'damaged');
+    if (v.health < T.health * 0.25 && (!T.airborne || v.onGround)) return this.dismount(inp, 'damaged');
+    // Driver weapon on armed vehicles (Anvil 120mm cannon / Kestrel chin flak).
+    const tgt0 = this.target >= 0 ? w.players[this.target] : null;
+    if (T.driverGun && tgt0 && tgt0.alive && this.visible.has(tgt0.id)) {
+      const f = forwardOf(v.yaw);
+      const dx = tgt0.pos.x - v.pos.x;
+      const dz = tgt0.pos.z - v.pos.z;
+      const dd = Math.hypot(dx, dz) || 1;
+      if ((dx * f.x + dz * f.z) / dd > 0.72 && dd < T.driverGun.range) {
+        inp.fire = true;
+      }
+    }
 
     // An enemy close by: run it down (aggressive, it's on foot and ahead), or get off and fight.
     const tgt = this.target >= 0 ? w.players[this.target] : null;
@@ -1470,8 +1552,14 @@ export class Bot {
     for (let i = 0; i < a.gates.length; i++) {
       if (!a.gateBlocks(i, this.me.team)) continue;
       const g = a.gates[i];
-      const side = Math.sign(a.stageDef.attackSpawns[0].pos.x - g.min.x);
-      if (side < 0 ? pos.x > g.min.x : pos.x < g.max.x) return false;
+      const spawn = a.stageDef.attackSpawns[0].pos;
+      if (g.max.x - g.min.x <= g.max.z - g.min.z) {
+        const side = Math.sign(spawn.x - g.min.x);
+        if (side < 0 ? pos.x > g.min.x : pos.x < g.max.x) return false;
+      } else {
+        const side = Math.sign(spawn.z - g.min.z);
+        if (side < 0 ? pos.z > g.min.z : pos.z < g.max.z) return false;
+      }
     }
     return true;
   }
@@ -1814,8 +1902,12 @@ export class Bot {
       if (tgt && seen) {
         const d = dist(me.pos, tgt.pos);
         const score = WEAPONS.map(() => -1);
-        // Carbine rounds fall off past ~22 m (CARBINE.falloff): it's a close/mid gun.
-        score[W.Carbine] = has(W.Carbine) ? (d < 8 ? 0.6 : d < 24 ? 0.85 : d < 38 ? 0.6 : 0.4) - (me.ammo[W.Carbine] < 25 ? 0.15 : 0) : -1;
+        // Carbine rounds fall off past ~22 m (Duplex Carbine stretches accurately past ~32 m).
+        const duplex = this.world.settings.roles && usesDuplex({ role: me.role, loadout: me.loadout, weapon: W.Carbine });
+        score[W.Carbine] = has(W.Carbine)
+          ? (duplex ? (d < 10 ? 0.65 : d < 32 ? 0.98 : d < 46 ? 0.72 : 0.45) : d < 8 ? 0.6 : d < 24 ? 0.85 : d < 38 ? 0.6 : 0.4) -
+            (me.ammo[W.Carbine] < 25 ? 0.15 : 0)
+          : -1;
         // Scatter: pellets point blank, breach slug (alt) as a heavy mid-range poke; smarter bots know the slug.
         const slugs = me.ammo[W.Scatter] >= 4;
         score[W.Scatter] = has(W.Scatter) ? (d < 9 ? 1.1 : d < 12 ? 0.8 : d < 34 && slugs ? 0.5 + t * 0.25 : 0.1) : -1;
@@ -1840,17 +1932,22 @@ export class Bot {
         for (let i = 1; i < score.length; i++) if (score[i] > score[best]) best = i;
         this.wantWeapon = best;
       } else if (this.genAim) {
-        // On the generator: Hydra from a safe distance, else the carbine (EMP charges overload it).
+        // On the generator: Hydra from a safe distance, else Carbine (Marksman keeps Rail at range).
         const d = dist(me.pos, this.genAim);
-        this.wantWeapon = has(W.Hydra) && d > 6 ? W.Hydra : has(W.Mortar) && d > 6 ? W.Mortar : has(W.Carbine) ? W.Carbine : has(W.Smg) ? W.Smg : has(W.Scatter) ? W.Scatter : W.Pistol;
+        const marksman = me.role === Role.Infiltrator && me.loadout === 1 && has(W.Rail) && d > 10;
+        this.wantWeapon = has(W.Hydra) && d > 6 ? W.Hydra : has(W.Mortar) && d > 6 ? W.Mortar : marksman ? W.Rail : has(W.Carbine) ? W.Carbine : has(W.Smg) ? W.Smg : has(W.Scatter) ? W.Scatter : W.Pistol;
       } else if (this.mineAim) {
-        this.wantWeapon = has(W.Carbine) ? W.Carbine : has(W.Smg) ? W.Smg : W.Pistol;
+        const d = dist(me.pos, this.mineAim.pos);
+        const marksman = me.role === Role.Infiltrator && me.loadout === 1 && has(W.Rail) && d > 10;
+        this.wantWeapon = marksman ? W.Rail : has(W.Carbine) ? W.Carbine : has(W.Smg) ? W.Smg : W.Pistol;
       } else if (this.vehAim) {
         const d = dist(me.pos, this.vehAim.pos);
-        this.wantWeapon = has(W.Hydra) && d > 6 ? W.Hydra : has(W.Mortar) && d > 8 ? W.Mortar : has(W.Carbine) ? W.Carbine : has(W.Smg) ? W.Smg : W.Pistol;
+        const marksman = me.role === Role.Infiltrator && me.loadout === 1 && has(W.Rail) && d > 10;
+        this.wantWeapon = has(W.Hydra) && d > 6 ? W.Hydra : has(W.Mortar) && d > 8 ? W.Mortar : marksman ? W.Rail : has(W.Carbine) ? W.Carbine : has(W.Smg) ? W.Smg : W.Pistol;
       } else if (this.sentryAim) {
         const d = dist(me.pos, this.sentryAim.pos);
-        this.wantWeapon = has(W.Hydra) && d > 6 ? W.Hydra : has(W.Carbine) ? W.Carbine : has(W.Smg) ? W.Smg : has(W.Scatter) && d < 12 ? W.Scatter : W.Pistol;
+        const marksman = me.role === Role.Infiltrator && me.loadout === 1 && has(W.Rail) && d > 10;
+        this.wantWeapon = has(W.Hydra) && d > 6 ? W.Hydra : marksman ? W.Rail : has(W.Carbine) ? W.Carbine : has(W.Smg) ? W.Smg : has(W.Scatter) && d < 12 ? W.Scatter : W.Pistol;
       } else {
         this.wantWeapon = has(W.Hydra) ? W.Hydra : has(W.Mortar) ? W.Mortar : has(W.Carbine) ? W.Carbine : has(W.Smg) ? W.Smg : has(W.Scatter) ? W.Scatter : W.Pistol;
       }
@@ -1932,6 +2029,8 @@ export class Bot {
       desired = anglesFromDir(sub(this.mineAim.pos, eye));
     } else if ((!tgt || !seen) && this.sentryAim) {
       desired = anglesFromDir(sub(add(this.sentryAim.pos, { x: 0, y: SENTRY_HEAD * 0.6, z: 0 }), eye));
+    } else if ((!tgt || !seen) && this.vehAim) {
+      desired = anglesFromDir(sub(add(this.vehAim.pos, { x: 0, y: tuningOf(this.vehAim).height * 0.5, z: 0 }), eye));
     } else if (tgt && seen && w.time - this.acquiredAt > this.profile.reaction * 0.5) {
       // Reaction lag: the bot tracks a smoothed (late) estimate of where the target is.
       const actual = this.aimPoint(tgt);
@@ -2082,8 +2181,8 @@ export class Bot {
       // A burst keeps going a moment after they duck out (people don't stop on the exact frame).
       const auto = me.weapon === W.Carbine || me.weapon === W.Smg;
       if (tgt && auto && this.wasFiring && w.time - this.targetSeenT < this.trailFire) inp.fire = true;
-      // A rail charge is kept for when they show again (briefly: then it lets it go).
-      if (me.railCharge > 0 && w.time - this.lastKnownT < 2) inp.fire = true;
+      // Hold a rail charge briefly for a quick re-peek, then abort instead of shooting air.
+      if (me.railCharge > 0 && w.time - this.lastKnownT < 0.55) inp.fire = true;
       return;
     }
     if (me.weapon === W.Rail) inp.ads = true;
@@ -2285,6 +2384,15 @@ export class Bot {
       const cy = Math.cos(this.yaw);
       inp.mz = -sy * wishX - cy * wishZ;
       inp.mx = cy * wishX - sy * wishZ;
+      // Use contextual vault/mantle over low cover when moving forward on ground.
+      if (me.onGround && inp.mz >= 0.35 && me.recoverT <= 0 && !inp.dodge && planTraversal(w.col, me.pos, wishX, wishZ)) {
+        inp.jump = true;
+      }
+      // Occasional crouch-slide when pushing across open ground at sprint speed.
+      const spd = Math.hypot(me.vel.x, me.vel.z);
+      if (me.onGround && !seen && me.slideCd <= 0 && spd > MOVE.slideMinSpeed + 0.5 && inp.mz > 0.6 && this.rng.chance(0.008 + this.profile.aggression * 0.008)) {
+        inp.crouch = true;
+      }
     }
 
     // Stuck?
@@ -2314,7 +2422,14 @@ export class Bot {
   private evade(tgt: Player | null, seen: boolean, inp: Input): void {
     const w = this.world;
     const me = this.me;
-    if (me.dodgeCd > 0 || !me.onGround || me.recoverT > 0) return;
+    if (me.dodgeCd > 0 || me.recoverT > 0) return;
+    if (!me.onGround && me.wallDodged) return;
+    const tryDodge = (wx: number, wz: number): number => {
+      const code = this.dodgeToward(wx, wz);
+      if (me.onGround) return code;
+      const len = Math.hypot(wx, wz) || 1;
+      return w.col.wallNear(me.pos, me.height, -wx / len, -wz / len) ? code : 0;
+    };
     const c = w.center(me);
     // A charge or grenade about to go off next to us: get clear.
     for (const pr of w.projectiles) {
@@ -2325,8 +2440,11 @@ export class Bot {
       if (dd > 4.5 || (pr.kind !== 'sticky' && pr.fuse - pr.age > 1.1)) continue;
       this.dodged.add(pr.id);
       if (!this.rng.chance(this.profile.evasion)) continue;
-      inp.dodge = this.dodgeToward(away.x || 1, away.z);
-      return;
+      const dCode = tryDodge(away.x || 1, away.z);
+      if (dCode) {
+        inp.dodge = dCode;
+        return;
+      }
     }
     for (const pr of w.projectiles) {
       if (pr.team === me.team || this.dodged.has(pr.id)) continue;
@@ -2343,8 +2461,11 @@ export class Bot {
       // Dodge sideways, away from the line of the shot.
       const side = { x: -dir.z, z: dir.x };
       const away = side.x * (toMe.x - dir.x * along) + side.z * (toMe.z - dir.z * along) >= 0 ? 1 : -1;
-      inp.dodge = this.dodgeToward(side.x * away, side.z * away);
-      return;
+      const dCode = tryDodge(side.x * away, side.z * away);
+      if (dCode) {
+        inp.dodge = dCode;
+        return;
+      }
     }
     // A blade lunging at us: get out of the way.
     if (tgt && seen && tgt.alive && tgt.lungeT > 0 && distXZ(tgt.pos, me.pos) < 6 && !this.dodged.has(-1 - tgt.id)) {
