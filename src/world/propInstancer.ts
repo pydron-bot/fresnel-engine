@@ -8,7 +8,7 @@
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { inSteps, type Rest, type Steps } from '../core/steps';
+import { allAtOnce, inSteps, type Rest, type Steps } from '../core/steps';
 import { PED_ONLY_TAG, type CollisionWorld } from '../physics/collision';
 import type { MapPropDef } from './mapTypes';
 import { createBarkPbrMaps, createFoliagePbrMaps, createUrbanMetalPbrMaps } from './urbanTextures';
@@ -169,16 +169,16 @@ export class PropInstancer implements KnockProps {
   readonly fallbackGroup = new THREE.Group();
   readonly glbGroup = new THREE.Group();
   readonly lampPositions: { x: number; z: number; heading: number }[] = [];
-  readonly totalPlaced: number;
-  readonly lampCount: number;
-  readonly treeCount: number;
+  readonly totalPlaced!: number;
+  readonly lampCount!: number;
+  readonly treeCount!: number;
   glbKindsLoaded = 0;
 
   private readonly sourceProps: readonly MapPropDef[];
   private readonly heightAtFn: (x: number, z: number) => number;
-  private readonly lampBulbMat: THREE.MeshStandardNodeMaterial;
-  private readonly lampBulbMesh: THREE.InstancedMesh | null = null;
-  private readonly glowPropMat: THREE.MeshStandardNodeMaterial;
+  private lampBulbMat!: THREE.MeshStandardNodeMaterial;
+  private lampBulbMesh: THREE.InstancedMesh | null = null;
+  private glowPropMat!: THREE.MeshStandardNodeMaterial;
   private readonly glbBatches: GlbBatch[] = [];
   private readonly batchByKind = new Map<string, GlbBatch>();
   /** Per source prop: its GLB batch and index in it (after `upgradeFromGlb`). */
@@ -204,21 +204,38 @@ export class PropInstancer implements KnockProps {
   /** The radius {@link merged} has room for. */
   private mergedRadius = 0;
 
+  constructor(scene: THREE.Scene, props: readonly MapPropDef[], collisionWorld?: CollisionWorld, heightAt?: (x: number, z: number) => number, opts?: PropInstancerOptions);
   constructor(
     scene: THREE.Scene,
     props: readonly MapPropDef[],
     collisionWorld?: CollisionWorld,
     heightAt: (x: number, z: number) => number = () => 0,
     opts: PropInstancerOptions = {},
+    later = false,
   ) {
     this.sourceProps = props;
     this.modelPaints = opts.modelPaints ?? false;
-    const elsewhere = (this.elsewhere = opts.drawnElsewhere ?? (() => false));
+    this.elsewhere = opts.drawnElsewhere ?? (() => false);
     this.lampBulbIndex = new Int32Array(props.length).fill(-1);
+    this.heightAtFn = heightAt;
+    if (!later) allAtOnce(this.place(scene, collisionWorld, opts));
+  }
+
+  /** `new PropInstancer` in small steps: whole when the last one is done, and in `scene` by then. */
+  static *build(...of: ConstructorParameters<typeof PropInstancer>): Steps<PropInstancer> {
+    const [scene, props, collisionWorld, heightAt, opts = {}] = of;
+    const Later = PropInstancer as unknown as new (...a: unknown[]) => PropInstancer;
+    const placed = new Later(scene, props, collisionWorld, heightAt, opts, true);
+    yield* placed.place(scene, collisionWorld, opts);
+    return placed;
+  }
+
+  private *place(scene: THREE.Scene, collisionWorld: CollisionWorld | undefined, opts: PropInstancerOptions): Steps<void> {
+    const { sourceProps: props, elsewhere, heightAtFn: heightAt } = this;
+    const made = this as { -readonly [K in keyof this]: this[K] };
     const knockable = opts.knockable ?? (() => false);
     /** A knockable's collider: solid to people only (cars knock it flying). */
     const tagFor = (kind: string, tag: string) => (knockable(kind) ? PED_ONLY_TAG : tag);
-    this.heightAtFn = heightAt;
     this.group.add(this.fallbackGroup, this.glbGroup);
     const lamps: MapPropDef[] = [];
     const tallTrees: MapPropDef[] = [];
@@ -230,6 +247,7 @@ export class PropInstancer implements KnockProps {
     const glows: { x: number; y: number; z: number; sx: number; sy: number; sz: number; rot: number; hex: number }[] = [];
 
     for (let i = 0; i < props.length; i++) {
+      if (i % 1500 === 1499) yield 'street furniture: what stands where';
       const p = props[i];
       if (p.kind === 'streetlamp') {
         this.lampBulbIndex[i] = lamps.length;
@@ -302,6 +320,7 @@ export class PropInstancer implements KnockProps {
     const foliageMaps = createFoliagePbrMaps(128);
     const metalMaps = createUrbanMetalPbrMaps(128);
 
+    yield 'street furniture: what stands where';
     // 1. Streetlamps (poles + sleek luminaire LED panel aligned to exact props.glb streetlamp_lamp (0, 5.87, +1.85)!)
     this.lampBulbMat = new THREE.MeshStandardNodeMaterial({ color: 0xfff0cc, emissive: 0xffcf7a, emissiveIntensity: 0.0 });
     if (lamps.length > 0) {
@@ -334,6 +353,7 @@ export class PropInstancer implements KnockProps {
       for (const l of lamps) this.lampPositions.push({ x: l.x, z: l.z, heading: l.heading ?? 0 });
     }
 
+    yield 'street furniture: lamps';
     // 2. Urban Forest Trunks + Conifer / Deciduous / Palm Crowns (PBR bark & leaf clusters!)
     const totalTrees = tallTrees.length + roundTrees.length + palms.length;
     if (totalTrees > 0) {
@@ -359,6 +379,7 @@ export class PropInstancer implements KnockProps {
       this.group.add(trunkMesh);
     }
 
+    yield 'street furniture: trees';
     if (tallTrees.length > 0) {
       const coneMesh = new THREE.InstancedMesh(
         new THREE.ConeGeometry(2.0, 5.4, 7),
@@ -416,6 +437,7 @@ export class PropInstancer implements KnockProps {
       this.group.add(foliageMesh);
     }
 
+    yield 'street furniture: trees';
     if (palms.length > 0) {
       // Sculpted Miami-deco flared palm frond crown (1 draw call!)
       const palmCrown = new THREE.InstancedMesh(
@@ -436,6 +458,7 @@ export class PropInstancer implements KnockProps {
       this.group.add(palmCrown);
     }
 
+    yield 'street furniture: trees';
     // 3. Street Furniture Boxes & Cylinders (weathered painted metal PBR!) + Glowing Kiosk Accents
     if (boxes.length > 0) {
       const bm = new THREE.InstancedMesh(
@@ -458,6 +481,7 @@ export class PropInstancer implements KnockProps {
       this.group.add(bm);
     }
 
+    yield 'street furniture';
     if (cyls.length > 0) {
       const cm = new THREE.InstancedMesh(
         new THREE.CylinderGeometry(1, 1, 1, 8),
@@ -496,9 +520,9 @@ export class PropInstancer implements KnockProps {
       this.group.add(gm);
     }
 
-    this.lampCount = lamps.length;
-    this.treeCount = totalTrees;
-    this.totalPlaced = lamps.length + totalTrees + shrubs.length + boxes.length + cyls.length;
+    made.lampCount = lamps.length;
+    made.treeCount = totalTrees;
+    made.totalPlaced = lamps.length + totalTrees + shrubs.length + boxes.length + cyls.length;
     // Move remaining fallback primitives (trees, shrubs, boxes, cyls) under fallbackGroup so upgradeFromGlb hides them cleanly
     for (const child of [...this.group.children]) {
       if (child !== this.fallbackGroup && child !== this.glbGroup && (child as THREE.InstancedMesh).material !== this.lampBulbMat && (child as THREE.InstancedMesh).material !== this.glowPropMat) {

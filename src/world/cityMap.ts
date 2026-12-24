@@ -1411,7 +1411,7 @@ export class MapCityBuilder {
     yield 'the city: traffic lights';
     // 6. All 7,788+ Placed Street Props, Streetlamps, Trees & Palms via PropInstancer!
     if (map.props && map.props.length > 0) {
-      made.props = new PropInstancer(scene, map.props, collisionWorld, undefined, { knockable: opts.knockable, modelPaints: opts.propModelPaints, drawnElsewhere: opts.propsDrawnElsewhere });
+      made.props = yield* PropInstancer.build(scene, map.props, collisionWorld, undefined, { knockable: opts.knockable, modelPaints: opts.propModelPaints, drawnElsewhere: opts.propsDrawnElsewhere });
     }
 
     yield 'the city: street furniture';
