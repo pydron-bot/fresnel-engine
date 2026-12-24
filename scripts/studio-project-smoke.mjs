@@ -35,7 +35,7 @@ try {
     const page = await context.newPage();
     page.setDefaultTimeout(60_000);
     page.on('pageerror', (e) => errors.push(`${name}: ${e.message}`));
-    page.on('dialog', (d) => d.accept());
+    page.on('dialog', (d) => d.accept(d.defaultValue()));
     await page.goto(url);
     return page;
   }
@@ -55,11 +55,12 @@ try {
   /** Everything the six editors keep, to prove that nothing was touched. */
   const stores = (page) =>
     page.evaluate(async () => {
-      const out = { local: Object.fromEntries(Object.entries(localStorage).sort()) };
+      const out = {};
       const digest = async (v) => {
         const plain = JSON.stringify(v, (_, x) => (x instanceof Map ? [...x] : x instanceof ArrayBuffer ? [...new Uint8Array(x.slice(0, 64)), x.byteLength] : x));
         return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(plain))), (b) => b.toString(16)).join('');
       };
+      for (const [key, value] of Object.entries(localStorage)) out[key] = await digest(value);
       for (const name of ['fresnel-studio', 'fresnel-worlds', 'fresnel-studio-prefabs']) {
         if (!(await indexedDB.databases()).some((d) => d.name === name)) continue;
         const db = await new Promise((ok, no) => Object.assign(indexedDB.open(name), { onsuccess: (e) => ok(e.target.result), onerror: no }));
@@ -67,7 +68,8 @@ try {
           const all = db.transaction(table).objectStore(table);
           const read = (r) => new Promise((ok) => (r.onsuccess = () => ok(r.result)));
           const [keys, values] = await Promise.all([read(all.getAllKeys()), read(all.getAll())]);
-          out[`${name}/${table}`] = await digest([keys, values]);
+          // Looking for prefabs makes an empty library, as opening Worlds does.
+          if (keys.length) out[`${name}/${table}`] = await digest([keys, values]);
         }
         db.close();
       }
