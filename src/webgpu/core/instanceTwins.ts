@@ -211,7 +211,8 @@ export function shareInstanceBuilds(renderer: THREE.WebGPURenderer, check?: (our
         }
         this.nodeBuilderCache.set(cacheKey, twin);
       }
-      return original.call(this, r, useAsync);
+      // (WebGL 2: a mesh that can't be a twin goes through the count of its attributes below.)
+      if (twin || backend.isWebGPUBackend) return original.call(this, r, useAsync);
     }
     const nodes2 = this as any;
     const wide = ltHas('gltwins') && !backend.isWebGPUBackend;
