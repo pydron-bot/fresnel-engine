@@ -159,7 +159,8 @@ interface AgentRecord {
   goal: NavPoint | null;
   planned: NavPoint | null;
   route: NavPoint[];
-  path: { complete: boolean; length: number; tiles: [number, number][] } | null;
+  /** `good`: the floor on it was still as it was when it was found. */
+  path: { complete: boolean; length: number; tiles: [number, number][]; good: boolean } | null;
   search: { start: NavPoint; goal: NavPoint; spent: number } | null;
   wants: boolean;
 }
@@ -171,7 +172,8 @@ export interface NavAgentsState {
   next: number;
   agents: AgentRecord[];
   queue: number[];
-  obstacles: { at: [number, number, number, number]; speed: [number, number] }[];
+  /** Where they are now and how wide, and where they were at the last tick. */
+  obstacles: { at: [number, number, number, number]; was: [number, number]; speed: [number, number] }[];
 }
 
 export class NavAgents {
@@ -380,7 +382,7 @@ export class NavAgents {
     const complete = a.path?.complete ?? false;
     if (a.route.length === 1 && end <= (complete ? Math.max(a.near, 0.02) : 0.1)) {
       a.route = [];
-      if (complete) {
+      if (complete || this.at(a)) {
         const moved = a.planned && (a.goal.x !== a.planned.x || a.goal.y !== a.planned.y || a.goal.z !== a.planned.z);
         if (moved) a.wants = true;
         else {
@@ -401,6 +403,12 @@ export class NavAgents {
     this.choose(a, spot, d > 1e-9 ? dx / d : 0, d > 1e-9 ? dz / d : 0, Math.min(pace, far / TICK));
     this.watch(a, spot, p);
     return spot;
+  }
+
+  /** Near enough to its goal, though there is no floor right at it? */
+  private at(a: NavAgent): boolean {
+    const x = a.goal!.x - a.x, y = a.goal!.y - a.y, z = a.goal!.z - a.z;
+    return x * x + y * y + z * z <= a.near * a.near;
   }
 
   /** Notice when it gets no further, or was pushed behind a corner. */
@@ -472,12 +480,12 @@ export class NavAgents {
     const at = (p: NavPoint | null): NavPoint | null => p && { x: p.x, y: p.y, z: p.z };
     return {
       format: 1, credit: this.credit, next: this.next, queue: this.queue.map((a) => a.id),
-      obstacles: this.things.map((t) => ({ at: [t.x, t.of.y, t.z, t.of.radius], speed: [t.body.vx, t.body.vz] })),
+      obstacles: this.things.map((t) => ({ at: [t.of.x, t.of.y, t.of.z, t.of.radius], was: [t.x, t.z], speed: [t.body.vx, t.body.vz] })),
       agents: this.list.map((a) => ({
         id: a.id, status: a.status, why: a.why, goal: at(a.goal), planned: at(a.planned), route: a.route.map((p) => ({ ...p })), wants: a.wants,
         // JSON has no Infinity.
         numbers: [a.x, a.y, a.z, a.vx, a.vz, a.radius, a.speed, a.acceleration, a.near, a.rested, a.stuck, a.left === Infinity ? -1 : a.left, +(a.version === this.mesh.version)],
-        path: a.path && { complete: a.path.complete, length: a.path.length, tiles: a.path.over.map((o): [number, number] => [o.plot.tile.x, o.plot.tile.z]) },
+        path: a.path && { complete: a.path.complete, length: a.path.length, good: pathGood(a.path), tiles: a.path.over.map((o): [number, number] => [o.plot.tile.x, o.plot.tile.z]) },
         search: a.search && { start: at(a.search.start)!, goal: at(a.search.goal)!, spent: a.search.spent },
       })),
     };
@@ -499,7 +507,7 @@ export class NavAgents {
       a.version = n[12] ? mesh.version : -1;
       if (r.path) {
         const over = r.path.tiles.map(([x, z]) => mesh.plot(x, z));
-        a.path = { points: a.route, complete: r.path.complete, length: r.path.length, over: over.flatMap((plot) => (plot ? [{ plot, stamp: plot.stamp }] : [])) };
+        a.path = { points: a.route, complete: r.path.complete, length: r.path.length, over: over.flatMap((plot) => (plot ? [{ plot, stamp: r.path!.good ? plot.stamp : -1 }] : [])) };
         if (over.includes(null)) a.wants = true;
       }
       if (r.search) {
@@ -512,8 +520,7 @@ export class NavAgents {
     state.obstacles.forEach((o, i) => {
       const t = this.things[i];
       [t.of.x, t.of.y, t.of.z, t.of.radius] = o.at;
-      t.x = o.at[0];
-      t.z = o.at[2];
+      [t.x, t.z] = o.was;
       [t.body.vx, t.body.vz] = o.speed;
     });
   }

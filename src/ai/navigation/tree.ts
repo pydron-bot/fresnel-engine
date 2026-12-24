@@ -49,6 +49,7 @@ export interface TreeState {
   running: boolean;
   notes: [string, Note][];
   last: [string, Outcome][];
+  detail: [string, string][];
 }
 
 interface Run<D> {
@@ -345,7 +346,7 @@ export class BehaviorTree<D> {
 
   /** Where it is, as plain data. Its `data` is the game's to save. */
   save(): TreeState {
-    return { format: 1, shape: this.shape, clock: this.clock, running: this.busy, notes: [...this.notes].map(([at, n]) => [at, structuredClone(n)]), last: [...this.last] };
+    return { format: 1, shape: this.shape, clock: this.clock, running: this.busy, notes: [...this.notes].map(([at, n]) => [at, structuredClone(n)]), last: [...this.last], detail: [...this.detail] };
   }
 
   /** Go on from a saved state, without starting anything again. */
@@ -357,7 +358,7 @@ export class BehaviorTree<D> {
     this.notes.clear();
     for (const [at, n] of state.notes) this.notes.set(at, structuredClone(n));
     this.last = new Map(state.last);
-    this.detail = new Map();
+    this.detail = new Map(state.detail);
   }
 }
 

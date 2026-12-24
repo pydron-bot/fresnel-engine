@@ -11,7 +11,10 @@ export interface NavPoint {
 export interface NavPath {
   /** Corners to walk to, in order; the start is left out, the last one is the goal. */
   points: NavPoint[];
-  /** False if the goal can't be reached: the path then leads to the nearest place that can. */
+  /**
+   * False if the goal can't be reached, or if there is no floor at it, only somewhere near: the path then leads to the
+   * nearest place that can. A goal closer to a wall than an agent can get counts as reached beside it.
+   */
   complete: boolean;
   /** m. */
   length: number;
@@ -55,6 +58,7 @@ export class NavSearch {
   private best!: Step;
   private near = Infinity;
   private last: Step | null = null;
+  private version: number;
 
   /**
    * `goal` need not be on the mesh. `most` doors are looked at before the search gives up and settles for the nearest
@@ -62,6 +66,7 @@ export class NavSearch {
    */
   constructor(private readonly mesh: NavMesh, readonly start: NavSpot, readonly goal: NavPoint, private readonly most = 20000) {
     this.target = mesh.nearest(goal.x, goal.y, goal.z);
+    this.version = mesh.version;
     this.begin();
   }
   private target: NavSpot | null;
@@ -94,6 +99,12 @@ export class NavSearch {
     return Math.sqrt(x * x + y * y + z * z);
   }
 
+  /** Is the place on the mesh that stands for the goal really at the goal? */
+  private there(): boolean {
+    const { goal, target } = this, { radius, cell, height } = this.mesh.rules, x = target!.x - goal.x, z = target!.z - goal.z, most = radius + cell * 1.5;
+    return x * x + z * z <= most * most && Math.abs(target!.y - goal.y) <= height;
+  }
+
   /** The place in the rectangle a step leads into that is nearest to the goal. */
   private end(s: Step): NavPoint {
     const [x0, z0, x1, z1] = s.plot.boxes[s.rect], g = this.target ?? this.goal, inset = this.mesh.rules.cell / 2;
@@ -104,11 +115,15 @@ export class NavSearch {
   /** Look at up to `doors` more doors. Returns whether it is done. */
   run(doors = Infinity): boolean {
     // The floor may have changed since the last time.
-    for (const [plot, turn] of this.seen)
-      if (plot.gone || plot.turn !== turn) {
-        this.begin();
-        break;
-      }
+    if (this.version !== this.mesh.version) {
+      this.version = this.mesh.version;
+      const { target, mesh, goal } = this, now = mesh.nearest(goal.x, goal.y, goal.z);
+      // A tile that came may have the goal's own floor.
+      let changed = now?.plot !== target?.plot || now?.level !== target?.level;
+      for (const [plot, turn] of this.seen) changed ||= plot.gone || plot.turn !== turn;
+      this.target = now;
+      if (changed) this.begin();
+    }
     for (let left = doors; !this.done && left > 0; ) {
       if (!this.heap.size || this.spent >= this.most) {
         this.finish(this.trace(this.best, this.end(this.best), false));
@@ -116,7 +131,7 @@ export class NavSearch {
       }
       this.heap.pop(this.top);
       if (this.top[0] < 0) {
-        this.finish(this.trace(this.last!, this.last!, true));
+        this.finish(this.trace(this.last!, this.last!, this.there()));
         break;
       }
       const s = this.steps.get(this.top[0])!;

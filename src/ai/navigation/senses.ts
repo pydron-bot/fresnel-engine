@@ -116,18 +116,24 @@ interface Noise extends NavPoint {
 }
 
 export interface SensesOptions {
-  /** Lines of sight tried per update (default 60). */
+  /** Lines of sight tried per update (default 60, at least 4). A quarter of them may go to noises. */
   rays?: number;
 }
 
 export interface SensesState {
   format: 1;
   turn: number;
+  /** Whose turn it is to hear the first of the noises. */
+  hearer: number;
+  /** In the order they take turns. */
+  targets: string[];
   noises: Noise[];
   watchers: { id: string; at: number[]; looks: [string, Look][]; known: Memory[] }[];
   last: [string, number, number][];
 }
 
+/** Noises that may wait to be heard. */
+const NOISES = 200;
 /** Heights at which somebody is looked for, as parts of their own: head, chest, knees. */
 const PARTS = [0.93, 0.68, 0.3] as const;
 
@@ -138,11 +144,12 @@ export class Senses {
   private speeds = new Map<string, [number, number]>();
   private noises: Noise[] = [];
   private turn = 0;
+  private hearer = 0;
   private readonly rays: number;
 
   constructor(private readonly clear: ClearLine, options: SensesOptions = {}) {
     this.rays = options.rays ?? 60;
-    if (!(this.rays >= PARTS.length)) throw new RangeError(`Senses need at least ${PARTS.length} rays an update`);
+    if (!(this.rays > PARTS.length)) throw new RangeError(`Senses need at least ${PARTS.length + 1} rays an update`);
   }
 
   /** Somebody who sees and hears. Set its place and `faceX`, `faceZ` before every update. */
@@ -166,7 +173,9 @@ export class Senses {
   remove(id: string): void {
     for (const list of [this.watching, this.targets]) {
       const i = list.findIndex((o) => o.id === id);
-      if (i >= 0) list.splice(i, 1);
+      if (i < 0) continue;
+      if (list === this.watching && i < this.hearer) this.hearer--;
+      list.splice(i, 1);
     }
     this.last.delete(id);
     this.speeds.delete(id);
@@ -181,6 +190,11 @@ export class Senses {
   noise(id: string, at: NavPoint, radius: number): void {
     if (!Number.isFinite(at.x + at.y + at.z) || !(radius >= 0)) throw new RangeError('Invalid noise');
     this.noises.push({ id, x: at.x, y: at.y, z: at.z, radius });
+    // Too many to follow: the oldest is drowned out.
+    if (this.noises.length > NOISES) {
+      this.noises.shift();
+      this.hearer = 0;
+    }
   }
 
   update(dt: number): void {
@@ -199,24 +213,30 @@ export class Senses {
       }
     }
     let left = this.rays;
-    left = this.listen(left);
+    left -= this.listen(Math.floor(left / 4));
     this.look(left);
   }
 
-  private listen(left: number): number {
-    while (this.noises.length && left >= this.watching.length) {
-      const n = this.noises.shift()!;
-      for (const w of this.watching) {
+  /** Go on with the noises where the last update stopped. Returns the rays it took. */
+  private listen(most: number): number {
+    let used = 0;
+    while (this.noises.length) {
+      const n = this.noises[0];
+      for (; this.hearer < this.watching.length; this.hearer++) {
+        const w = this.watching[this.hearer];
         const d = Math.sqrt((n.x - w.x) * (n.x - w.x) + (n.y - w.y) * (n.y - w.y) + (n.z - w.z) * (n.z - w.z)), far = n.radius * w.spec.hearing;
         if (n.id === w.id || d > far || w.known.get(n.id)?.seen) continue;
         if (d > far / 2) {
-          left--;
+          if (used === most) return used;
+          used++;
           if (!this.clear(w.x, w.y + w.spec.eyes, w.z, n.x, n.y + 1, n.z)) continue;
         }
         w.known.set(n.id, { id: n.id, x: n.x, y: n.y, z: n.z, seen: false, by: 'sound', age: 0, sure: 1, vx: 0, vz: 0 });
       }
+      this.noises.shift();
+      this.hearer = 0;
     }
-    return left;
+    return used;
   }
 
   /** Go through the pairs from where the last update stopped, until the rays are used up or all have had a turn. */
@@ -271,16 +291,25 @@ export class Senses {
   /** Everything they know and how far their turns have got, as plain data. */
   save(): SensesState {
     return {
-      format: 1, turn: this.turn, noises: this.noises.map((n) => ({ ...n })), last: [...this.last].map(([id, [x, z]]) => [id, x, z]),
+      format: 1, turn: this.turn, hearer: this.hearer, targets: this.targets.map((t) => t.id), noises: this.noises.map((n) => ({ ...n })), last: [...this.last].map(([id, [x, z]]) => [id, x, z]),
       watchers: this.watching.map((w) => ({ id: w.id, at: [w.x, w.y, w.z, w.faceX, w.faceZ], looks: [...w.looks].map(([id, l]) => [id, { ...l }]), known: [...w.known.values()].map((m) => ({ ...m })) })),
     };
   }
 
-  /** Go on from a saved state. The same watchers must be there. */
+  /** Go on from a saved state. The same watchers and targets must be there, in any order. */
   restore(state: SensesState): void {
     if (state?.format !== 1) throw new RangeError('Not a state of senses this version can read');
     for (const s of state.watchers) if (!this.watching.some((w) => w.id === s.id)) throw new RangeError(`Add the watcher ${s.id} first`);
+    for (const id of state.targets) if (!this.targets.some((t) => t.id === id)) throw new RangeError(`Add the target ${id} first`);
+    // They take turns in the order they had. Any others come after them.
+    const order = (list: { readonly id: string }[], ids: readonly string[]) => {
+      const place = (o: { readonly id: string }) => (ids.includes(o.id) ? ids.indexOf(o.id) : ids.length);
+      list.sort((a, b) => place(a) - place(b));
+    };
+    order(this.watching, state.watchers.map((w) => w.id));
+    order(this.targets, state.targets);
     this.turn = state.turn;
+    this.hearer = state.hearer;
     this.noises = state.noises.map((n) => ({ ...n }));
     this.last = new Map(state.last.map(([id, x, z]) => [id, [x, z]]));
     for (const s of state.watchers) {

@@ -415,6 +415,53 @@ describe('agents', () => {
     }
   }, 60000);
 
+  it('never say they are there when a wall is between, and take a goal by the wall as reached beside it', () => {
+    const world = new CollisionWorld(), mesh = meshOf([flat()]), agents = new NavAgents(mesh);
+    mesh.block(world.addBox('building', 9, 2, 11, 4, 'solid', 3, 0));
+    const inside = agents.add({ position: at(1, 3), speed: 4 }), beside = agents.add({ position: at(1, 6), speed: 4 }), close = agents.add({ position: at(1, 0), speed: 4 });
+    inside.go(at(10, 3));
+    beside.go(at(8.95, 3.5));
+    close.go(at(10, 2.5), 1.5);
+    run(agents, 500);
+    expect(findNavPath(mesh, at(1, 3), at(10, 3))!.complete).toBe(false);
+    expect([inside.status, inside.why]).toEqual(['waiting', 'no way leads there; this is as near as it gets']);
+    expect(beside.status).toBe('arrived');
+    expect(beside.x).toBeLessThan(9);
+    // It asked for no more than a metre and a half.
+    expect(close.status).toBe('arrived');
+  });
+
+  it('a search finds out when the tile of its goal arrives', () => {
+    const mesh = new NavMesh();
+    for (const x of [0, 1]) mesh.mount(buildNavTile({}, x, 0, [flat(60)]));
+    const search = new NavSearch(mesh, mesh.at(1, 0, 3)!, at(36, 3));
+    expect(search.run(1)).toBe(false);
+    mesh.mount(buildNavTile({}, 2, 0, [flat(60)]));
+    search.run();
+    expect(search.path!.complete).toBe(true);
+    expect(search.path!.points.at(-1)).toMatchObject({ x: 36, z: 3 });
+  });
+
+  it('a save right after the floor or an obstacle changed goes on just the same', () => {
+    const mesh = new NavMesh(), all = (a: NavAgents) => a.agents.map((b) => [b.x, b.z, b.vx, b.vz, b.why]);
+    for (const x of [0, 1]) mesh.mount(buildNavTile({}, x, 0, [flat(60)]));
+    const one = new NavAgents(mesh), two = new NavAgents(mesh), car = one.avoid({ x: 7, y: 0, z: 3, radius: 1 }), twin = two.avoid({ x: 0, y: 0, z: 0, radius: 1 });
+    one.add({ position: at(1, 3), speed: 4 }).go(at(27, 3));
+    run(one, 15);
+    mesh.block(new CollisionWorld().addBox('gate', 9, 0, 10, 6, 'solid', 3, 0));
+    mesh.refresh();
+    car.x = 7.1;
+    one.update(1 / 120);
+    two.restore(JSON.parse(JSON.stringify(one.save())));
+    expect(twin.x).toBe(7.1);
+    for (let i = 0; i < 200; i++) {
+      car.x = twin.x = 7.1 + i / 30;
+      one.update(1 / 120);
+      two.update(1 / 120);
+      expect(all(two)).toEqual(all(one));
+    }
+  });
+
   it('refuse what makes no sense', () => {
     const agents = new NavAgents(meshOf([flat()]));
     expect(() => agents.add({ position: at(NaN, 0) })).toThrow(RangeError);
@@ -510,6 +557,36 @@ describe('senses', () => {
       expect(rays).toBeLessThanOrEqual(30);
     }
     for (const w of watchers) expect(w.memories().length).toBe(20);
+  });
+
+  it('hear with more watchers than rays, forget old noise first, and never stop looking', () => {
+    const senses = new Senses(() => true, { rays: 4 }), watchers = Array.from({ length: 9 }, (_, i) => senses.watcher(`w${i}`, { fov: 360 })), target = senses.target('thief');
+    target.z = 1;
+    for (let i = 0; i < 500; i++) {
+      senses.noise(`horn ${i}`, at(0, 4), 5);
+      target.z = 1 + i / 50;
+      senses.update(1 / 60);
+    }
+    expect(senses.save().noises.length).toBeLessThanOrEqual(200);
+    for (const w of watchers) {
+      expect(w.memories().some((m) => m.by === 'sound')).toBe(true);
+      expect(w.recall('thief')!.z).toBeGreaterThan(10);
+    }
+  });
+
+  it('take turns in the same order after a save, however they were added again', () => {
+    const make = (ids: string[]) => {
+      const senses = new Senses(() => true, { rays: 4 }), w = ids.map((id) => senses.watcher(id, { notice: 0, fov: 360 }));
+      for (const id of [...ids].reverse()) senses.target(`t ${id}`).z = 5;
+      return { senses, known: () => Object.fromEntries(w.map((x) => [x.id, x.memories()])) };
+    }, one = make(['a', 'b', 'c']), two = make(['c', 'a', 'b']);
+    one.senses.update(0.1);
+    two.senses.restore(JSON.parse(JSON.stringify(one.senses.save())));
+    for (let i = 0; i < 9; i++) {
+      one.senses.update(0.1);
+      two.senses.update(0.1);
+      expect(two.known()).toEqual(one.known());
+    }
   });
 
   it('go on from a save as if nothing had happened', () => {
@@ -625,7 +702,7 @@ describe('behaviour trees', () => {
     for (let i = 0; i < 3; i++) tree.tick(0.1);
     const saved = JSON.parse(JSON.stringify(tree.save())), e: Dog = { ...dog(), hungry: true }, other = new BehaviorTree(life(), e);
     other.restore(saved);
-    expect(other.inspect().decision).toBe('eat');
+    expect(other.inspect()).toEqual(tree.inspect());
     for (let i = 0; i < 5; i++) expect(other.tick(0.1)).toBe(tree.tick(0.1));
     expect(e.log).toEqual(d.log.slice(1));
     expect(other.save()).toEqual(tree.save());
