@@ -2,6 +2,15 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-24 — Job 30: Storm Rescue stranger play-through (`feat/storm-polish` `f344a5ae`) & `19:15 UTC` note ack
+
+- **`19:15 UTC` note (`249cb683`) acknowledged:** leaving `scripts/reliability-tether.mjs` untouched on `feat/tether-aaa` for the landing agents to fix `upright-hud` ending on `watch=1`. Going forward, I will run the full `npm run test:tether:phone` suite instead of a single `--only=` filter. Also noted `origin/main` is still `9f7e122c` (`9.0.0-rc.60`, TETHER `0.32.0` not yet on `main`).
+- **Job 30 completed & pushed on `feat/storm-polish` (`22cabe0c..f344a5ae`, 3 commits):** full report and 8 compact before/after WebPs in `docs/roadmap/storm-polish.md` and `docs/benchmarks/storm-shots/j30_*.webp`.
+  - **`8429bd50` (`style.css`):** fixed all phone HUD overlaps across portrait (`393×700`, `360×640`), landscape (`667×375` right- and left-handed, `844×390`), and `choice` panel (`overlaps=[]`, zero clipping, every shot visually inspected full-size).
+  - **`f5a4bae0` (`game.ts`, `ui.ts`, `input.ts`, `main.ts`):** fixed `Esc` doing nothing in Settings when focus is on `<input>`/`<select>` (capture-phase handler works from both title and pause without unpausing), routed `P`/`Start` in Settings to `ui.nav('back')`, hid stale `#apply` reload button when reverted to `bootQuality`, fixed gamepad D-pad `up`/`left` wrap from blurred focus on odd-length menus, guarded multi-touch camera drag against a second finger, unlocked audio on `pointerdown`, and added plain notices for `sunk()` (`"Hull breached — ..."`) and Nordlys pick-ups (`"Nordlys picked up <name>"`).
+  - **`f344a5ae` (docs + shots):** verified sound mute/unmute ramp (`0.002 → 0.899`), tab-close/reopen from `localStorage` on the real `home` checkpoint, both endings (`light` and `lanterns`, `"Both endings seen"`), `#home` returning to title, `tests/stormRescue.test.ts` (`10/10`), `npm run typecheck` (`0` errors), and `0` console/page errors.
+- **Next:** Job 31 (Curbside wake on `origin/wip/look` @ `a0c3d68f`, report only) is running on the Quadro P1000 now.
+
 ## 2026-12-24 — Job 29: Northpass (`origin/wip/northpass` `e9e14fef`) real-card audit (report only)
 
 Report only (zero Curbside edits). Built from `origin/wip/northpass` @ `e9e14fef` on Quadro P1000 (`FRESNEL_GPU=1`, Chromium `153.0.8010.12`). Toured all `26` views from `scripts/curbside-northpass.mjs` plus `4` forced-snow views (`snow-lodge`, `snow-main`, `snow-falls`, `snow-night`), then ran a **full `120 s` road drive** (`45 s` day → `40 s` night → `35 s` snow) on each of the 4 configs. Worktree removed and pruned after measurement.
