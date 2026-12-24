@@ -1092,7 +1092,10 @@ Original Curbside's control system, generalised (the Curbside demo uses it: `exa
   GAS ↔ BRAKE, the GAS + HAND band presses both), buttons (`press` counters, `hold`s, optional `dragAim`), modes,
   left-handed mirroring (`setLeftHanded`, mirrored to `body[data-hand]` for the HUD), safe-area insets, pointer
   capture with `pointercancel` / `lostpointercapture`, and haptics. `reset()` releases everything; a thumb still down
-  takes its stick back when it moves. The layout and look are CSS (`installControllerSkin(css)`); the engine's
+  takes its stick back when it moves. A finger whose release never reaches the page (a system gesture, an alert) is
+  noticed at the next touch anywhere, by the browser's own list of fingers, and lets go of what it held; one that
+  only rests keeps its control. Sticks are drawn clear of the controller's buttons, and of your own where
+  `avoid: () => document.querySelectorAll('…')` names them; the thumb is still read from where it went down. The layout and look are CSS (`installControllerSkin(css)`); the engine's
   `DEFAULT_CONTROLLER_SKIN` is neutral (six `vc-slot-*` button spots), a game ships its own. The layer covers the whole
   screen at `z-index: 10`: put your own buttons above it, and where a drag should still reach the canvas (a free
   camera), add `.touch-layer { pointer-events: none } .stick-zone, .pedal-pad { pointer-events: auto }`.
