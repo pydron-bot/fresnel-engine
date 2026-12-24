@@ -1,7 +1,7 @@
 /**
  * Everything Palmera builds for itself, from its map: the hotels and towers (`deco.ts`), the quays, bridges, Skyway and
- * piers (`shore.ts`), the rides and the rest of the modelled kit (`scenes.ts`, `resort.glb`), its lettering, its boats
- * and lights. A block of town is one mesh near the player and a plainer one far away, all of one material, so a turn
+ * piers (`shore.ts`), the rides, boats and people of the modelled kit (`layout.ts`, `pieces.ts`, `resort.glb`), its
+ * lettering, murals and lights. A block of town is one mesh near the player and a plainer one far away, all of one material, so a turn
  * of the camera costs a handful of draws and nothing is compiled in play.
  */
 import * as THREE from 'three/webgpu';

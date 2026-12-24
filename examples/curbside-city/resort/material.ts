@@ -40,6 +40,8 @@ export function resortMaterial(phone: boolean, { walls = false, afloat = false, 
       const near = smoothstep(60, 12, far);
       c.mulAssign(ubNoise(vec2(run.mul(0.35), p.y.mul(0.13))).mul(0.12).add(0.93).add(ubNoise(vec2(run.mul(9), p.y.mul(9))).sub(0.5).mul(0.07).mul(near)));
     });
+    // How much wall a pixel covers, m: outside the branch, where neighbouring pixels all have one to compare.
+    const px = (walls ? clamp(max(fwidth(face.x).mul(face.w), fwidth(face.y).mul(HIGH)), 0.004, 0.6) : float(0)).toVar();
     if (walls) If(is('wall').greaterThan(0.5), () => {
       const code = floor(face.z.add(0.5)).toVar(), seed = mod(code, 256).toVar(), style = floor(mod(code, 2048).div(256)).toVar();
       const cell = vec2(floor(face.x), floor(face.y)).toVar(), f = vec2(fract(face.x), fract(face.y)).toVar(), bay = face.w.toVar();
@@ -51,7 +53,6 @@ export function resortMaterial(phone: boolean, { walls = false, afloat = false, 
         S(WINDOWS.ribbon).mul(0.26).add(S(WINDOWS.pair).mul(0.285)).add(S(WINDOWS.french).mul(0.38)).add(S(WINDOWS.curtain).mul(0.45)).add(S(WINDOWS.shop).mul(0.33)).add(S(WINDOWS.slit).mul(0.36)).add(S(WINDOWS.port).mul(0.62 / HIGH)),
       ).toVar();
       const q = f.sub(mid).mul(vec2(bay, HIGH)).toVar(), size = half.mul(vec2(bay, HIGH)).toVar();
-      const px = clamp(max(fwidth(face.x).mul(bay), fwidth(face.y).mul(HIGH)), 0.004, 0.6).toVar();
       const round = length(q).sub(0.62), square = max(abs(q.x).sub(size.x), abs(q.y).sub(size.y));
       const out = mix(square, round, S(WINDOWS.port)).toVar();
       const has = step(0.001, size.x).mul(step(face.y, 0).add(float(1).sub(S(WINDOWS.shop)))).clamp(0, 1).toVar();
