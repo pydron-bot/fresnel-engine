@@ -26,6 +26,7 @@ import { weatherPixelRatioCaps } from './roadmapWeather';
 import { PageScope } from './pageScope';
 import { BootTimer } from './bootTimings';
 import { endMapAssets, keepVersionedDownloads } from './pageAssets';
+import { fillHomeScreen } from './homeScreen';
 
 const MIST_ID = 'crossing-mist';
 /** URL settings for one map only (a debug look-at, a fixed hour or weather): not carried to the next. */
@@ -34,6 +35,8 @@ const PER_MAP_PARAMS = ['look', 'hour', 'rain', 'afterhours'];
 const scope = new PageScope();
 // The menus' shared touch listeners, once for the page: bound inside a session, they'd go with it.
 bindTapListeners();
+// Every session's screen: also the page's.
+fillHomeScreen();
 /** The page's markup as index.html wrote it, before any session touched it: each next map starts from a copy. */
 const pristine = [...document.body.childNodes].filter((n) => !(n instanceof HTMLScriptElement) && (n as Element).id !== MIST_ID).map((n) => n.cloneNode(true));
 const attrsOf = (el: Element): [string, string][] => [...el.attributes].map((a) => [a.name, a.value]);
