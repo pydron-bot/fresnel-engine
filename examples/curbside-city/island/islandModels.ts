@@ -105,12 +105,13 @@ export function updateBuoyInstances(mesh: THREE.InstancedMesh, placements: reado
 }
 
 /** What floats among the placements: hulls at their moorings and buoys, by their size at the water. */
-export function floatersOf(placements: readonly LandmarkPlacement[]): { x: number; z: number; yaw: number; length: number; beam: number; kind: 'hull' | 'float' }[] {
-  return placements.flatMap(({ kind, x, z, heading, scale }) => {
-    if (kind === 'buoy') return [{ x, z, yaw: heading, length: 1.3, beam: 1.3, kind: 'float' as const }];
+export interface Afloat { x: number; z: number; yaw: number; length: number; beam: number; kind: 'hull' | 'float' }
+export function floatersOf(placements: readonly LandmarkPlacement[]): Afloat[] {
+  return placements.flatMap(({ kind, x, z, heading, scale }): Afloat[] => {
+    if (kind === 'buoy') return [{ x, z, yaw: heading, length: 1.3, beam: 1.3, kind: 'float' }];
     if (kind !== 'boat_cruiser' && kind !== 'boat_skiff') return [];
     const [hx, hz] = HULL[kind];
-    return [{ x, z, yaw: heading, length: hz * 2 * scale, beam: hx * 2 * scale, kind: 'hull' as const }];
+    return [{ x, z, yaw: heading, length: hz * 2 * scale, beam: hx * 2 * scale, kind: 'hull' }];
   });
 }
 
