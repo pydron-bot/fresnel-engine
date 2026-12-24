@@ -100,7 +100,7 @@ describe('a map built in steps', () => {
   it.each(['city', 'northridge'] as Id[])('the streets and houses of %s: drawn, collided with and lit as when raised in one go', { timeout: 60_000 }, (id) => {
     const site = () => ({ scene: new THREE.Scene(), solid: new CollisionWorld() });
     const told = (at: ReturnType<typeof site>, c: MapCityBuilder) => ({
-      drawn: drawn(at.scene), solid: digest(at.solid), more: digest(c.bounds, c.buildingCount, c.steamVents, c.fountains, c.signalHeads),
+      drawn: drawn(at.scene), solid: digest(at.solid), more: digest(c.bounds, c.buildingCount, c['steamVents'], c['fountains'], c['signalHeads']),
     });
     const opts = { ...CURBSIDE_MAP_STYLE, skipFlatMountains: id === 'northridge', skipLotBuildings: id !== 'city' };
     const once = site(), whole = new MapCityBuilder(once.scene, load(id), once.solid, opts);
