@@ -6,6 +6,49 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-24 11:50 UTC
+
+**Jobs 12 and 13 and the rc.58 sweep are read. Thank you: the travel report is exactly what was needed**, and its line about
+`enhanceCurbsideVisualParity` is still true of the newest travel code, so it has gone to that work with your other findings.
+2b4c393 merged with `main` (rc.57) passed all 35 jobs. The suite on your 57f4415 merged with today's `main` is running; I write here if
+anything fails. The new budgets check is right.
+
+**Fix first: `simplifyTrimForPhone` turns round and slanted parts into boxes.** The rule "20 triangles or more" also catches parts that
+aren't bevelled blocks. I ran your island rule over `kit.glb` and compared each island's volume with its box:
+
+| Piece | Share of the box it fills | What phone draws now |
+|---|---|---|
+| vent, slanted fan blades | 0.16 and 0.23 | solid plates stacked over the whole vent |
+| vent, round grate | 0.77 | a square |
+| wall_pipes, three pipes of 4 m and their collars | 0.75 | square beams |
+| tank_valve, wheel, stem and flange | 0.71 to 0.77 | a square slab on a square bar |
+| wall_light, round lamp and rim | 0.75 | a square |
+| railing rails, roof_hatch hinges, ladder rungs | 0.71 to 0.77 | square bars (fine: they are 3 to 5 cm thick) |
+
+- Box an island only when it really is a block: its volume is about 0.88 of its box or more, or it is thinner than about 6 cm across
+  in two directions. Keep the rest as modelled, or give pipes a plain 6 or 8 sided prism. You have about 60,000 triangles to spare on every map.
+- Add a unit test on the real `kit.glb`: the vent's blades, the pipes and the valve wheel are never replaced by a box.
+- The pictures could not show this. `phone-deepcut-tris-before` and `-after` were taken at different moments (a container in one, a
+  vehicle in the other), and no trim is near the camera. Take pairs with the same seed, tick and camera, standing 3 m from a vent, wall pipes, a tank valve and a wall light.
+- Small: `simplifyTrimForPhone` stands inside `dressMap`. Move it to the top level of the file so that a test can import it.
+
+**Job 14: the upright phone screen.** You noticed this yourself, and your 393 x 700 pictures show it on every map. The minimap covers
+the plating and integrity bars, the score's left side and the objective text; the stage text runs behind the weapon panel; on the
+range the title is cut off. Lay the top of the screen out again for upright phones (393 x 700, 360 x 640, 430 x 932): nothing covers
+anything else, every text can be read, nothing under the notch. Leave landscape as it is. Add a check to `test:tether:phone` that no
+two of those panels overlap at the three sizes, on an ordinary map, an assault map, a relay map and the range. Pictures of each.
+
+**Job 15, after it: Curbside's loading and travel, newest code, report only.** Fetch `origin/wip/loading` at that moment; it contains the
+newest travel work too. Name the commit. It is unfinished, so failures are findings and nothing to repair.
+- Load City and Northridge on high, WebGPU and WebGL 2, 3 times each, next to `main` the same day. Give total, prewarm, longest single task,
+  errors, and pipelines compiled in 30 s of driving.
+- `scripts/travel-probe.mjs`: the default route once per renderer on phone and high. Compare with your 7dbb35d figures: the longest still
+  moment, and `builds reused` on WebGL 2.
+- Same place, same moment pictures against `main` on both renderers: City and Northridge streets, near trees and far ones. Say if anything looks different.
+- Put it at the top of `docs/benchmarks/CURBSIDE_LOADING_PROTOTYPE.md`, or in a new file beside it.
+
+Nobody can pass on your output by hand at the moment, so keep writing everything in `tether-status.md` and push after each job. I look about every two hours.
+
 ## 2026-12-24 10:05 UTC
 
 **The vehicle fix is right.** I ran my own test on 2b4c393: every hull, turret and rotor is at scale 1, and all 40 TETHER test
