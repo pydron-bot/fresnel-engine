@@ -12,7 +12,7 @@
  *  - `MomentCardWidget` (best-moment snapshot card)
  */
 import { MenuNav, menuButton, overlay, type Panel } from './menuNav';
-import { hiddenSetter, styleSetter, textSetter } from './domWrite';
+import { classSetter, hiddenSetter, styleSetter, textSetter } from './domWrite';
 import {
   RADAR_LEGEND,
   mapOpenView,
@@ -98,6 +98,9 @@ export class WantedHudWidget {
   private readonly setPop: (v: string) => void;
   private readonly setHidden: (v: boolean) => void;
   private readonly setArrestW: (v: string) => void;
+  private readonly setArrestIdle: (v: boolean) => void;
+  private shownLevel = -1;
+  private shownSearching = false;
 
   constructor(container: HTMLElement) {
     this.root = document.createElement('div');
@@ -109,17 +112,25 @@ export class WantedHudWidget {
     this.arrestBar = this.root.querySelector('.ui-wanted-bar i')!;
     this.setPop = textSetter(this.popEl);
     this.setHidden = hiddenSetter(this.root);
-    this.setArrestW = styleSetter(this.arrestBar, 'width');
+    this.setArrestW = styleSetter(this.arrestBar, 'transform');
+    this.setArrestIdle = classSetter(this.arrestBar.parentElement!, 'empty');
     container.append(this.root);
   }
 
   update(dt: number, frame: WantedFrameState): void {
     this.model.step(dt, frame);
     this.setHidden(!this.model.visible);
-    this.starsEl.textContent = '★'.repeat(this.model.level) + '☆'.repeat(5 - this.model.level);
-    this.starsEl.classList.toggle('is-searching', this.model.searching);
+    if (this.model.level !== this.shownLevel) {
+      this.shownLevel = this.model.level;
+      this.starsEl.textContent = '★'.repeat(this.shownLevel) + '☆'.repeat(5 - this.shownLevel);
+    }
+    if (this.model.searching !== this.shownSearching) {
+      this.shownSearching = this.model.searching;
+      this.starsEl.classList.toggle('is-searching', this.shownSearching);
+    }
     this.setPop(this.model.popLeft > 0 ? this.model.popText : '');
-    this.setArrestW(`${this.model.arrestPct}%`);
+    this.setArrestW(`scaleX(${this.model.arrestPct / 100})`);
+    this.setArrestIdle(this.model.arrestPct <= 0);
   }
 }
 
@@ -134,7 +145,7 @@ export class ScoreHudWidget {
   constructor(container: HTMLElement) {
     this.root = document.createElement('div');
     this.root.className = 'ui-score-hud';
-    this.root.innerHTML = `<div class="ui-score-main">0</div><div class="ui-score-meta"><span class="ui-score-best">BEST 0</span><span class="ui-score-combo"></span></div><div class="ui-score-feed"></div>`;
+    this.root.innerHTML = `<div class="ui-score-main">0</div><div class="ui-score-meta"><span class="ui-score-best">Best 0</span><span class="ui-score-combo"></span></div><div class="ui-score-feed"></div>`;
     this.setScore = textSetter(this.root.querySelector('.ui-score-main')!);
     this.setBest = textSetter(this.root.querySelector('.ui-score-best')!);
     this.setCombo = textSetter(this.root.querySelector('.ui-score-combo')!);
@@ -144,7 +155,7 @@ export class ScoreHudWidget {
 
   update(score: number, best: number, combo: number, feedLine = ''): void {
     this.setScore(score.toLocaleString());
-    this.setBest(`BEST ${best.toLocaleString()}`);
+    this.setBest(`Best ${best.toLocaleString()}`);
     this.setCombo(combo > 1 ? `×${combo}` : '');
     this.setFeed(feedLine);
   }
@@ -164,7 +175,7 @@ export class RadioToastWidget {
 
   show(station: string, track: string, durationMs = 3200): void {
     if (this.timer) clearTimeout(this.timer);
-    this.root.innerHTML = `<small>NOW PLAYING · ${station}</small><b>${track}</b>`;
+    this.root.innerHTML = `<small>Now playing · ${station}</small><b>${track}</b>`;
     this.root.hidden = false;
     this.timer = setTimeout(() => { this.root.hidden = true; this.timer = null; }, durationMs);
   }

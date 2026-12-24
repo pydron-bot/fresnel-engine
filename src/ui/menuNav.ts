@@ -65,6 +65,12 @@ export function selectNearestNavIndex(
 }
 
 export class MenuNav {
+  /**
+   * Heard by every menu: `move` when a key or the pad steps the focus to another control, `activate` when a control is
+   * pressed by any means. One interface sound source for the whole page.
+   */
+  static feedback: ((event: 'move' | 'activate') => void) | null = null;
+
   private items: NavItem[] = [];
   private current: NavItem | null = null;
   private cleanups = new Map<HTMLElement, () => void>();
@@ -87,6 +93,7 @@ export class MenuNav {
         item.el,
         () => {
           this.focus(item);
+          MenuNav.feedback?.('activate');
           item.activate?.();
         },
         { clickOnly: item.clickOnly },
@@ -141,10 +148,12 @@ export class MenuNav {
     }
     const cur = this.current!;
     if (cmd === 'confirm') {
+      if (cur.activate) MenuNav.feedback?.('activate');
       cur.activate?.();
       return;
     }
     if ((cmd === 'left' || cmd === 'right') && cur.adjust) {
+      MenuNav.feedback?.('move');
       cur.adjust(cmd === 'left' ? -1 : 1);
       return;
     }
@@ -153,6 +162,7 @@ export class MenuNav {
     if (idx < 0) return;
     const next = items[idx];
     this.focus(next);
+    MenuNav.feedback?.('move');
     next.el.scrollIntoView?.({ block: 'nearest' });
   }
 
