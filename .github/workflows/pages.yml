@@ -166,6 +166,10 @@ jobs:
             run: REGIONS=testlake,lowkey npm run test:curbside:regions
           - name: regions 2
             run: REGIONS=northridge,sterling npm run test:curbside:regions
+          - name: roads
+            run: npm run test:curbside:travel -- --size=320x180
+          - name: roads (WebGL 2)
+            run: npm run test:curbside:travel -- --size=320x180 --backend=webgl --route=city,lowkey --timeout=600 --lose
           - name: tour
             run: npm run test:tour -- --phone
           - name: offline

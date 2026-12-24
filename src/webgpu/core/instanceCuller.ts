@@ -543,6 +543,9 @@ class CullBatch {
   }
 }
 
+/** The cullers of each renderer ({@link InstanceCuller}'s one hook asks them all). */
+const cullers = new WeakMap<object, Set<InstanceCuller>>();
+
 export class InstanceCuller {
   /** Off: every batch is drawn whole (an A/B switch; the twins stay built). */
   enabled = true;
@@ -566,18 +569,37 @@ export class InstanceCuller {
   private prewarming = false;
 
   constructor(private readonly renderer: THREE.WebGPURenderer) {
+    // One hook a renderer, asked for every culler on it: several worlds may share one renderer (`GamePipeline.fork`),
+    // and a hook of each one's own would leave a chain of them behind, one longer with every world.
+    const known = cullers.get(renderer);
+    if (known) {
+      known.add(this);
+      return;
+    }
+    const all = new Set<InstanceCuller>([this]);
+    cullers.set(renderer, all);
     type F = (...a: unknown[]) => void;
     const prev = renderer.getRenderObjectFunction() as F | null;
     renderer.setRenderObjectFunction(((object: THREE.Object3D, scene: unknown, camera: THREE.Camera, ...rest: unknown[]) => {
-      const r = this.roles.get(object);
-      if (r && !this.prewarming) {
-        const b = r.batch();
-        const culled = this.active && camera === this.camera && !!b?.ready;
-        if (r.role === 'orig' ? culled : !culled) return;
-      }
+      for (const c of all) if (c.skips(object, camera)) return;
       if (prev) prev(object, scene, camera, ...rest);
       else (renderer.renderObject as unknown as F)(object, scene, camera, ...rest);
     }) as never);
+  }
+
+  /** Is `object`, drawn by `camera`, the half of a batch this render leaves out? */
+  private skips(object: THREE.Object3D, camera: THREE.Camera): boolean {
+    const r = this.roles.get(object);
+    if (!r || this.prewarming) return false;
+    const b = r.batch();
+    const culled = this.active && camera === this.camera && !!b?.ready;
+    return r.role === 'orig' ? culled : !culled;
+  }
+
+  /** {@link dispose}, and never asked again: its world is gone. */
+  detach(): void {
+    this.dispose();
+    cullers.get(this.renderer)?.delete(this);
   }
 
   /**

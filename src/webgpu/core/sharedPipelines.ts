@@ -68,11 +68,18 @@ export function sharePipelines(renderer: THREE.WebGPURenderer): () => number {
       shared++;
       return Promise.resolve(had);
     }
-    const p = createRenderPipelineAsync.call(device, d).then((pipeline) => keep(k, pipeline));
+    // (Awaited, not `then`ed: whoever asked may be given up meanwhile, with its own `then`; others wait for this too.)
+    const p = (async () => keep(k, await createRenderPipelineAsync.call(device, d)))();
     if (k !== null) {
       pending.set(k, p);
-      const done = (): void => void pending.delete(k);
-      p.then(done, done);
+      void (async () => {
+        try {
+          await p;
+        } catch {
+          // Told to who asked.
+        }
+        pending.delete(k);
+      })();
     }
     return p;
   };

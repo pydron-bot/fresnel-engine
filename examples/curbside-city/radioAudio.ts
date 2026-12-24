@@ -121,6 +121,8 @@ export class CurbsideAudioController {
   /** Audio time the car was left at; -Infinity once its radio is off. */
   private leftAt = -Infinity;
   private sirenPhase = 0;
+  /** How often each sting has played. */
+  readonly stings: Partial<Record<StingName, number>> = {};
 
   // Share the game's gesture-unlocked context, including its visibility and map teardown lifecycle.
   private ensureStarted(context: AudioContext): void {
@@ -390,6 +392,7 @@ export class CurbsideAudioController {
     const { ctx, mixer, score } = this;
     // (The town goes about its business behind the title too, and is not heard over it.)
     if (!ctx || !mixer || !score || this.muted || this.musicVolume === 0 || this.menuMode === 'title') return;
+    this.stings[kind] = (this.stings[kind] ?? 0) + 1;
     const host = this.radioOn ? this.radio!.host : null;
     let made: MusicDef | null = null;
     const at = score.sting((key, bpm) => levelled((made = sting(kind, key, bpm)), `sting-${kind}`), stingGrid(kind), host);

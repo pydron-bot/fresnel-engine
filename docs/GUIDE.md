@@ -429,8 +429,8 @@ pipeline. It consists of:
   swim. At night a dim blue moon light replaces the sun. There are no cascades: shadows end beyond the span.
 - **Ambient light.** A `HemisphereLight`, plus `scene.environment` set to a PMREM of an analytic sky. The PMREM bake
   removes the sun disc and includes a ground disc. It is **re-baked whenever the sun moves more than
-  `envRefreshDegrees`** (default 2°). Each re-bake renders a cube and prefilters it, so a fast time-lapse re-bakes
-  often.
+  `envRefreshDegrees`** (default 2°), spread over some 15 frames: a face of the cube or a part of the filtering in each. When
+  the clock is set (more than 20° at once) or `invalidateEnvironment()` asks for it, it is baked in one frame.
 - **Fog.** The post chain draws the fog. `sky.fog` (a `FogExp2`) is only the control: its density drives `fogMul`.
   It is deliberately not set as `scene.fog`, which would fog the scene twice. With `froxelFog` on (Medium and up) the
   froxel volume covers the first 180 m and, since 6.25, `farFog` ray-marches the same medium past it at half
@@ -781,6 +781,7 @@ const field = new FoliageField({
 });
 scene.add(field.group);
 field.prepare(renderer); // the trees' pictures: once, behind the loading screen, before the prewarm
+// (while a game is being played: `for (const step of field.prepareSteps(renderer)) { step(); await nextFrame(); }`)
 
 // Each frame, before rendering:
 wind.update(dt, time, 0.8, camera, new THREE.Vector4());
@@ -1892,7 +1893,7 @@ Hitches have different causes from frame time (§11.3 shows how to find them):
 - The first draw of a material / geometry / pass combination **compiles a pipeline**: pooled objects shown for the
   first time, objects created per spawn, a material change (`needsUpdate`, `transparent`, a new map). Prewarm them.
 - Adding a shaderfx feature recompiles that material.
-- `GameSky` re-bakes its PMREM every `envRefreshDegrees` of sun motion, into the same target (no material rebuild).
+- `GameSky` re-bakes its PMREM every `envRefreshDegrees` of sun motion, into the same target (no material rebuild), at most a step a frame, and none before the GPU has finished the last.
 
 Make these changes at loading screens or menus, not mid-action.
 
@@ -1924,9 +1925,16 @@ pipeline to the backend's async creation (`createRenderPipelineAsync`; WebGL 2: 
 GPU process compiles them on its worker threads while the main thread stays free. The objects are added over
 `batches` record frames (default 6) with a yield between them, which splits the main-thread part (node builds, WGSL)
 into several tasks so a loading bar repaints; `onProgress(done, total, phase)` reports `'build'` then `'compile'`.
-Then `frames` normal frames draw with every pipeline ready, and (`awaitGpu`, default) it waits for the GPU queue to
-drain. It resolves with `{ ms, pipelines, postRebuilds, buildMs, compileWaitMs }`. `parallel: false` is the old
+Then `frames` normal frames draw with every pipeline ready, and (`awaitGpu`, default) it waits for the GPU to finish
+(on WebGL 2 by a fence). It resolves with `{ ms, pipelines, postRebuilds, buildMs, compileWaitMs }`. `parallel: false` is the old
 all-synchronous path.
+
+To warm a second world while the first is played (`pipeline.fork()`, `worldSlot.ts`), pass `pace`: a function that
+resolves to the milliseconds the next slice may take (`FramePacer.next`). At most two pipelines then compile at once.
+Pass `frames: 0` as well, put the waiting world's camera where play will start, and call `pipeline.rehearse({ pace })`:
+it draws one triangle with each pipeline that camera sees, a few per frame, then two whole frames, all unseen, and waits
+for the GPU between frames. Many drivers finish compiling only at a pipeline's first draw. The world is ready then;
+`pipeline.rehearseRest({ pace })` does the same for everything out of view until it goes on screen.
 
 Why not `renderer.compileAsync(scene, camera)`: in three r186 it skips invisible and frustum-culled objects, compiles
 for the canvas's render context while the game draws into the post chain's targets, and never reaches the shadow and
