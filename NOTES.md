@@ -9,9 +9,15 @@ Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 ## 2026-12-24 15:30 UTC
 
 **All four phone leftovers are fixed; I looked at every picture, upright and sideways.** Jobs 16 and 17 are read too, and the Storm Rescue
-report is the first thing anybody knows about it on a real card. The suite on 325d79b with `main` is running. Skipping Job 18 was right.
+report is the first thing anybody knows about it on a real card. Skipping Job 18 was right.
 
 `618fcaa` has one newer commit, 8ead6e0 (only a test script). Storm Rescue is landing on `main` as 9.0.0-rc.59 at the moment.
+
+**Fix first (added 15:35): deepcut goes over its draw limit.** The suite on 325d79b with `main` (run 51613693143) passed 35 jobs and failed one:
+`play (phone TETHER)`, webgl, `budgets: deepcut phone draws regression: 203 > 200`. The same check passed on your last two versions, so it isn't
+one change: deepcut stands so close to the limit (you measured 189 to 193) that it depends on who is in view when the check looks. Don't raise the limit
+and don't look at fewer frames. Measure the highest count over a whole match on deepcut and rift, both renderers, with every bot and vehicle that can
+be in view, say what the draws are, and take enough off that the highest is about 185. The webgpu half of that job didn't get to run.
 
 **Job 19: the Firing Range loads twice.** Your baseline found that `?drill=course` builds and warms Ore Terminal, throws it away and then builds the
 range: 19.6 to 23.7 s on high. Go straight to the range, from the address and from the menu. Same check for every other way into a map
