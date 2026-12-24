@@ -172,7 +172,7 @@ export const palmera: CurbsidePlace = {
     cover: [
       { where: { surfaces: ['botanical'] }, density: 0.6, patches: 0.3, mix: [['groundcover', 5], ['flowers', 4], ['fern', 4], ['grass', 3]] },
       { where: { on: ['land', 'park'] }, density: 0.34, patches: 0.5, mix: [['grass', 10], ['flowers', 1.4], ['groundcover', 2]] },
-      { where: { on: ['sand'] }, density: 0.045, patches: 1, mix: [['tallGrass', 6], ['agave', 1]] },
+      { where: { on: ['sand'] }, density: 0.012, patches: 1, mix: [['tallGrass', 6], ['agave', 1]] },
     ],
     lush: 1.8,
   },
