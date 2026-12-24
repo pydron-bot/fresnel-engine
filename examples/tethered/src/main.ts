@@ -48,6 +48,7 @@ import { createCampaign, loadCampaign, recordSectorResult, saveCampaign, sectorC
 import { DEFAULT_MAP, MAP_META, MAPS, PRACTICE_MAPS } from './sim/map.ts';
 import { Match, setDefaultMap, type MatchOptions } from './sim/match.ts';
 import { applyPacePreset, type PacePreset } from './sim/physics.ts';
+import { Rng } from './sim/rng.ts';
 import type { Practice } from './sim/practice.ts';
 import { diffTuning, getValue, setValue } from './sim/tuning.ts';
 import { idleInput, TICK, type Input } from './sim/world.ts';
@@ -184,7 +185,11 @@ const roadmapCapture = isRoadmapCaptureEnabled(location.search)
   : null;
 // ?autoplay: watch a bot's first-person view (no menu). Used for screenshots and as a demo.
 const autoplay = params.has('autoplay');
-const seed = Number(params.get('seed') ?? Math.floor(Math.random() * 1e9));
+const urlSeedRaw = params.get('seed');
+const urlSeed = urlSeedRaw !== null && Number.isFinite(Number(urlSeedRaw)) ? Number(urlSeedRaw) : null;
+const seed = urlSeed ?? Math.floor(Math.random() * 1e9);
+// Dedicated PRNG for watch-mode director picks when ?seed= is provided so WebGPU and WebGL follow the same player.
+const watchRng = urlSeed !== null ? new Rng((urlSeed >>> 0) ^ 0x9e3779b9) : null;
 // Lazy-load custom map storage and saved dev tuning only when actually present in localStorage.
 try {
   if (localStorage.getItem('tethered.maps')) {
@@ -855,7 +860,7 @@ function startWatch(view: 'chase' | 'first' = watchView, opts?: MatchOptions): v
   audio.start();
   if (opts || match.world.over || match.human >= 0) {
     match = createMatch(
-      opts ?? { difficulty: settings.difficulty, humanTeam: -1, seed: Math.floor(Math.random() * 1e9) },
+      opts ?? { difficulty: settings.difficulty, humanTeam: -1, seed: watchRng ? watchRng.int(1e9) : Math.floor(Math.random() * 1e9) },
     );
     renderer.setWorld(match.world);
   }
@@ -877,11 +882,12 @@ function startWatch(view: 'chase' | 'first' = watchView, opts?: MatchOptions): v
 /** Auto-director: the frame most likely to be in a fight right now. */
 function pickAction(): number {
   const w = match.world;
+  const rand = () => (watchRng ? watchRng.next() : Math.random());
   let best = watchId;
   let bestScore = -Infinity;
   for (const p of w.players) {
     if (!p.alive) continue;
-    let sc = Math.random() * 2;
+    let sc = rand() * 2;
     if (w.time - p.lastFireT < 1.5) sc += 10;
     if (w.time - p.hurtT < 1.5) sc += 5;
     if (p.has[2]) sc += 2;
@@ -893,7 +899,7 @@ function pickAction(): number {
       best = p.id;
     }
   }
-  directorT = 7 + Math.random() * 5;
+  directorT = 7 + rand() * 5;
   deadT = 0;
   return best;
 }
