@@ -315,6 +315,8 @@ export interface DressOptions {
   skip?: (b: MapBox) => boolean;
   /** Which side's colours a team-owned box wears (attack/defend: the role, so it flips with the side swap). */
   teamOf?: (team: number) => number;
+  /** Merge shadow-casting and non-casting boxes into one bucket per material (for shadowless tiers such as phone). */
+  mergeCast?: boolean;
   /** Optional clustered light manager to wire real local lights onto dressed surfaces. */
   clustered?: ClusteredLightManager | null;
 }
@@ -350,7 +352,7 @@ export function dressMap(map: GameMap, kit: Kit, opts: DressOptions = {}): THREE
         const src = g.getAttribute(name);
         part.setAttribute(name, new THREE.BufferAttribute((src.array as Float32Array).slice(grp.start * src.itemSize, (grp.start + grp.count) * src.itemSize), src.itemSize));
       }
-      const bkKey = `${mat.name}:${cast}`;
+      const bkKey = opts.mergeCast ? mat.name : `${mat.name}:${cast}`;
       let bk = buckets.get(bkKey);
       if (!bk) buckets.set(bkKey, (bk = { mat, cast, parts: [] }));
       bk.parts.push(part);
@@ -490,6 +492,53 @@ export function dressMap(map: GameMap, kit: Kit, opts: DressOptions = {}): THREE
         }
       }
     }
+  }
+
+  if (opts.mergeCast) {
+    // Shadowless tiers (phone): bake all trim instances into one static mesh per material (~6 draws vs ~31).
+    const trimBuckets = new Map<string, { mat: THREE.Material; geos: THREE.BufferGeometry[] }>();
+    for (const [name, list] of P.mats) {
+      const pc = kit.pieces[name];
+      if (!pc) continue;
+      const raw = pc.geometry.index ? pc.geometry.toNonIndexed() : pc.geometry.clone();
+      const mats = Array.isArray(pc.material) ? pc.material : [pc.material];
+      const groups = raw.groups.length
+        ? raw.groups
+        : [{ start: 0, count: raw.getAttribute('position').count, materialIndex: 0 }];
+      for (const grp of groups) {
+        const mat = mats[grp.materialIndex ?? 0];
+        if (!mat) continue;
+        const base = new THREE.BufferGeometry();
+        for (const attrName of ['position', 'normal', 'uv'] as const) {
+          const src = raw.getAttribute(attrName);
+          if (!src) continue;
+          const arr = src.array as Float32Array;
+          base.setAttribute(attrName, new THREE.BufferAttribute(arr.slice(grp.start * src.itemSize, (grp.start + grp.count) * src.itemSize), src.itemSize));
+        }
+        if (!base.getAttribute('normal')) base.computeVertexNormals();
+        if (!base.getAttribute('uv')) base.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(base.getAttribute('position').count * 2), 2));
+        let bk = trimBuckets.get(mat.uuid);
+        if (!bk) trimBuckets.set(mat.uuid, (bk = { mat, geos: [] }));
+        for (const m of list) {
+          const g = base.clone();
+          g.applyMatrix4(m);
+          bk.geos.push(g);
+        }
+        base.dispose();
+      }
+      raw.dispose();
+    }
+    for (const bk of trimBuckets.values()) {
+      const geo = mergeGeometries(bk.geos);
+      for (const g of bk.geos) g.dispose();
+      if (!geo) continue;
+      const mesh = new THREE.Mesh(geo, bk.mat);
+      mesh.castShadow = false;
+      mesh.receiveShadow = true;
+      mesh.userData.sharedMaterial = true;
+      group.add(mesh);
+    }
+    return group;
   }
 
   for (const [name, list] of P.mats) {

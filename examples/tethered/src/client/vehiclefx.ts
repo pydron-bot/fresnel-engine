@@ -8,6 +8,7 @@
 // event (kind 'wreck') in render.ts.
 
 import * as THREE from 'three/webgpu';
+import { attribute, float } from 'three/tsl';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { lerp } from '../sim/math.ts';
 import { tuningOf, VEHICLES, type Vehicle } from '../sim/vehicles.ts';
@@ -23,31 +24,23 @@ export function rideHeight(v: Vehicle): number {
   return v.kind === 'apc' || v.kind === 'tank' || v.kind === 'kestrel' ? 0 : HOVER;
 }
 
-interface BikeView {
-  root: THREE.Group;
-  /** Pitch and roll (inside the yaw). */
-  tilt: THREE.Group;
-  plate: THREE.MeshStandardMaterial;
-  trim: THREE.MeshStandardMaterial;
-  thrust: THREE.MeshStandardMaterial;
-  plumeMat: THREE.MeshBasicMaterial;
-  plumes: THREE.Mesh[];
-  brakeMat: THREE.MeshStandardMaterial;
+interface VehicleState {
   team: number;
   phase: number;
-  /** Bastion / Anvil: the turret (yaw) and gun (pitch), stabiliser legs, beacon, wheels. */
-  turret?: THREE.Group;
-  barrel?: THREE.Group;
-  legs?: THREE.Object3D[];
-  beacon?: THREE.MeshStandardMaterial;
-  wheels?: THREE.Object3D[];
-  legT?: number;
-  recoil?: number;
-  barrelBaseZ?: number;
-  /** Kestrel VTOL: spinning lift-fan discs and wingtip navigation strobes. */
-  rotors?: THREE.Object3D[];
-  strobe?: THREE.MeshStandardMaterial;
-  canopy?: THREE.MeshStandardMaterial;
+  legT: number;
+  recoil: number;
+  wheelAngle: number;
+  rotorAngle: number;
+}
+
+interface InstancedPool {
+  mesh: THREE.InstancedMesh;
+  geo: THREE.BufferGeometry;
+  cap: number;
+  used: number;
+  colorAttr?: THREE.InstancedBufferAttribute;
+  glowAttr?: THREE.InstancedBufferAttribute;
+  ownsGeo: boolean;
 }
 
 interface MergedSet {
@@ -369,8 +362,10 @@ function buildKestrelGeos(): KestrelGeos {
 }
 
 export class VehicleFx {
-  private views = new Map<number, BikeView>();
+  readonly group = new THREE.Group();
+  private states = new Map<number, VehicleState>();
   private alive = new Set<number>();
+  private pools = new Map<string, InstancedPool>();
   private bikeGeos: MergedSet | null = null;
   private hammerGeos: MergedSet | null = null;
   private apcGeos: ApcGeos | null = null;
@@ -386,15 +381,48 @@ export class VehicleFx {
     roughness: 0.28,
   });
   private lamp = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: 0xfff1d0, emissiveIntensity: 3 });
+  private plateMat: THREE.MeshStandardNodeMaterial;
+  private trimMat: THREE.MeshStandardNodeMaterial;
+  private glowMat: THREE.MeshStandardNodeMaterial;
+  private plumeMat: THREE.MeshBasicNodeMaterial;
+  private canopyMat = new THREE.MeshStandardMaterial({ color: 0x0d1b28, metalness: 0.92, roughness: 0.14 });
   private plumeGeo: THREE.ConeGeometry;
   private brakeGeo = new THREE.BoxGeometry(0.56, 0.08, 0.05);
+  private readonly tmpCol = new THREE.Color();
+  private readonly tmpRoot = new THREE.Matrix4();
+  private readonly tmpTilt = new THREE.Matrix4();
+  private readonly tmpHull = new THREE.Matrix4();
+  private readonly tmpSub = new THREE.Matrix4();
+  private readonly tmpLocal = new THREE.Matrix4();
+  private readonly tmpTurret = new THREE.Matrix4();
+  private readonly tmpBarrel = new THREE.Matrix4();
+  private readonly tmpPos = new THREE.Vector3();
+  private readonly tmpQuat = new THREE.Quaternion();
+  private readonly tmpScale = new THREE.Vector3();
+  private readonly tmpEuler = new THREE.Euler(0, 0, 0, 'XYZ');
 
   constructor(private scene: THREE.Scene) {
+    this.group.name = 'tether-vehicles';
+    this.scene.add(this.group);
+    this.plateMat = new THREE.MeshStandardNodeMaterial({ color: 0xffffff, metalness: 0.48, roughness: 0.44 });
+    this.plateMat.colorNode = attribute('aInstColor', 'vec3');
+    this.trimMat = new THREE.MeshStandardNodeMaterial({ color: 0xffffff, metalness: 0.52, roughness: 0.48 });
+    this.trimMat.colorNode = attribute('aInstColor', 'vec3');
+    this.glowMat = new THREE.MeshStandardNodeMaterial({ color: 0x111111 });
+    this.glowMat.emissiveNode = attribute('aInstGlow', 'vec3');
+    this.plumeMat = new THREE.MeshBasicNodeMaterial({
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    this.plumeMat.colorNode = attribute('aInstGlow', 'vec3');
+    this.plumeMat.opacityNode = float(0.5);
     const maps = getArmorPbrMaps();
     if (maps) {
-      for (const m of [this.dark, this.hazard]) {
+      for (const m of [this.dark, this.hazard, this.plateMat, this.trimMat]) {
         m.bumpMap = maps.bumpMap;
-        m.bumpScale = 0.015;
+        m.bumpScale = 0.017;
         m.roughnessMap = maps.roughnessMap;
       }
     }
@@ -403,31 +431,104 @@ export class VehicleFx {
     this.plumeGeo.translate(0, 0, 0.5);
   }
 
-  private disposeView(v: BikeView): void {
-    this.scene.remove(v.root);
-    v.plate.dispose();
-    v.trim.dispose();
-    v.thrust.dispose();
-    v.plumeMat.dispose();
-    v.brakeMat.dispose();
-    v.beacon?.dispose();
-    v.strobe?.dispose();
-    v.canopy?.dispose();
+  private createPool(
+    key: string,
+    baseGeo: THREE.BufferGeometry,
+    mat: THREE.Material,
+    cap: number,
+    castShadow: boolean,
+    mode: 'none' | 'color' | 'glow',
+  ): InstancedPool {
+    const ownsGeo = mode !== 'none';
+    const geo = ownsGeo ? baseGeo.clone() : baseGeo;
+    let colorAttr: THREE.InstancedBufferAttribute | undefined;
+    let glowAttr: THREE.InstancedBufferAttribute | undefined;
+    if (mode === 'color') {
+      colorAttr = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
+      geo.setAttribute('aInstColor', colorAttr);
+    } else if (mode === 'glow') {
+      glowAttr = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
+      geo.setAttribute('aInstGlow', glowAttr);
+    }
+    const mesh = new THREE.InstancedMesh(geo, mat, cap);
+    mesh.name = `veh_${key}`;
+    mesh.castShadow = castShadow;
+    mesh.receiveShadow = mode !== 'glow' && mat !== this.plumeMat;
+    mesh.frustumCulled = false;
+    mesh.count = 0;
+    mesh.visible = false;
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.group.add(mesh);
+    const pool: InstancedPool = { mesh, geo, cap, used: 0, colorAttr, glowAttr, ownsGeo };
+    this.pools.set(key, pool);
+    return pool;
+  }
+
+  private push(
+    key: string,
+    baseGeo: THREE.BufferGeometry,
+    mat: THREE.Material,
+    matrix: THREE.Matrix4,
+    castShadow: boolean,
+    mode: 'none' | 'color' | 'glow' = 'none',
+    hex = 0xffffff,
+    mul = 1,
+    initCap = 12,
+  ): void {
+    let pool = this.pools.get(key);
+    if (!pool) pool = this.createPool(key, baseGeo, mat, initCap, castShadow, mode);
+    if (pool.used >= pool.cap) {
+      const nextCap = pool.cap * 2;
+      const oldMesh = pool.mesh;
+      const oldGeo = pool.geo;
+      const oldCol = pool.colorAttr?.array as Float32Array | undefined;
+      const oldGlow = pool.glowAttr?.array as Float32Array | undefined;
+      const next = this.createPool(key, baseGeo, mat, nextCap, castShadow, mode);
+      next.mesh.instanceMatrix.array.set(oldMesh.instanceMatrix.array);
+      if (oldCol && next.colorAttr) next.colorAttr.array.set(oldCol);
+      if (oldGlow && next.glowAttr) next.glowAttr.array.set(oldGlow);
+      next.used = pool.used;
+      oldMesh.removeFromParent();
+      oldMesh.dispose();
+      if (pool.ownsGeo) oldGeo.dispose();
+      pool = next;
+    }
+    const i = pool.used++;
+    pool.mesh.setMatrixAt(i, matrix);
+    if (pool.colorAttr) {
+      this.tmpCol.setHex(hex).multiplyScalar(mul);
+      pool.colorAttr.setXYZ(i, this.tmpCol.r, this.tmpCol.g, this.tmpCol.b);
+    }
+    if (pool.glowAttr) {
+      this.tmpCol.setHex(hex).multiplyScalar(mul);
+      pool.glowAttr.setXYZ(i, this.tmpCol.r, this.tmpCol.g, this.tmpCol.b);
+    }
   }
 
   clear(): void {
-    for (const v of this.views.values()) this.disposeView(v);
-    this.views.clear();
+    this.states.clear();
+    for (const p of this.pools.values()) {
+      p.used = 0;
+      p.mesh.count = 0;
+      p.mesh.visible = false;
+    }
   }
 
   /** Shared vehicle materials so the renderer can prewarm them at boot. */
   getPrewarmMaterials(): readonly THREE.Material[] {
-    return [this.dark, this.seat, this.hazard, this.lamp];
+    return [this.dark, this.seat, this.hazard, this.lamp, this.plateMat, this.trimMat, this.glowMat, this.canopyMat];
   }
 
-  /** Dispose shared vehicle geometries and materials. */
+  /** Dispose shared vehicle geometries, instanced pools, and materials. */
   dispose(): void {
     this.clear();
+    for (const p of this.pools.values()) {
+      p.mesh.removeFromParent();
+      p.mesh.dispose();
+      if (p.ownsGeo) p.geo.dispose();
+    }
+    this.pools.clear();
+    this.group.removeFromParent();
     const sets = [this.bikeGeos, this.hammerGeos].filter((s): s is MergedSet => s !== null);
     for (const s of sets) {
       s.dark.dispose();
@@ -486,11 +587,23 @@ export class VehicleFx {
     this.seat.dispose();
     this.hazard.dispose();
     this.lamp.dispose();
+    this.plateMat.dispose();
+    this.trimMat.dispose();
+    this.glowMat.dispose();
+    this.plumeMat.dispose();
+    this.canopyMat.dispose();
   }
 
-  /** Every bike's scene root (the renderer's motion blur gives them their own motion). */
+  /** Active live vehicle count (for diagnostics & tests). */
+  get activeCount(): number {
+    return this.states.size;
+  }
+
+  /** World-space bounds of the active instanced pools matching `kind` (for tests). */
   *roots(): Iterable<THREE.Object3D> {
-    for (const v of this.views.values()) yield v.root;
+    for (const p of this.pools.values()) {
+      if (p.used > 0) yield p.mesh;
+    }
   }
 
   /** Smoothed pose of a vehicle between ticks (for the chase camera too). */
@@ -503,325 +616,196 @@ export class VehicleFx {
     };
   }
 
+  private pushHull(kind: string, hull: MergedSet, mat: THREE.Matrix4, plateHex: number, trimHex: number, lightHex: number, thrustInt: number): void {
+    this.push(`${kind}_dark`, hull.dark, this.dark, mat, true);
+    this.push(`${kind}_plate`, hull.plate, this.plateMat, mat, true, 'color', plateHex);
+    this.push(`${kind}_trim`, hull.trim, this.trimMat, mat, true, 'color', trimHex);
+    if (hull.seat) this.push(`${kind}_seat`, hull.seat, this.seat, mat, false);
+    this.push(`${kind}_hazard`, hull.hazard, this.hazard, mat, false);
+    this.push(`${kind}_lamp`, hull.lamp, this.lamp, mat, false);
+    this.push(`${kind}_thrust`, hull.thrust, this.glowMat, mat, false, 'glow', lightHex, thrustInt);
+  }
+
   /** `dust(pos, vel)`: kick up a dust puff (the renderer's particles). */
   update(world: World, alpha: number, time: number, dust: (x: number, y: number, z: number, vx: number, vz: number) => void): void {
+    for (const p of this.pools.values()) p.used = 0;
     const alive = this.alive;
     alive.clear();
+    const one = this.tmpScale.set(1, 1, 1);
+
     for (const v of world.vehicles) {
       alive.add(v.id);
-      let view = this.views.get(v.id);
-      if (!view) {
-        view = this.build(v);
-        this.views.set(v.id, view);
-        this.scene.add(view.root);
+      let st = this.states.get(v.id);
+      if (!st) {
+        st = { team: v.team, phase: Math.random() * 10, legT: v.deployed ? 1 : 0, recoil: 0, wheelAngle: 0, rotorAngle: 0 };
+        this.states.set(v.id, st);
       }
-      if (view.team !== v.team) this.paint(view, v.team);
+      st.team = v.team;
+      const tc = TEAM_COLORS[v.team];
+      const plateHex = tc ? tc.plate : 0x8a8a86;
+      const trimHex = tc ? tc.trim : 0x4a4a48;
+      const lightHex = tc ? tc.light : 0xffb060;
+
       const p = this.pose(v, alpha);
       const bob = v.kind === 'bike' || v.kind === 'hammer'
-        ? Math.sin(time * 2.2 + view.phase) * 0.04 * (v.driver >= 0 ? 1 : 0.6)
+        ? Math.sin(time * 2.2 + st.phase) * 0.04 * (v.driver >= 0 ? 1 : 0.6)
         : v.kind === 'kestrel' && !v.onGround
-          ? Math.sin(time * 2.8 + view.phase) * 0.08
+          ? Math.sin(time * 2.8 + st.phase) * 0.08
           : 0;
-      view.root.position.set(p.x, p.y + rideHeight(v) + bob, p.z);
-      view.root.rotation.y = p.yaw;
-      view.tilt.rotation.set(v.pitch, 0, v.roll, 'XYZ');
+      this.tmpPos.set(p.x, p.y + rideHeight(v) + bob, p.z);
+      this.tmpEuler.set(0, p.yaw, 0, 'XYZ');
+      this.tmpQuat.setFromEuler(this.tmpEuler);
+      this.tmpRoot.compose(this.tmpPos, this.tmpQuat, one);
+      this.tmpPos.set(0, 0, 0);
+      this.tmpEuler.set(v.pitch, 0, v.roll, 'XYZ');
+      this.tmpQuat.setFromEuler(this.tmpEuler);
+      this.tmpTilt.compose(this.tmpPos, this.tmpQuat, one);
+      this.tmpHull.multiplyMatrices(this.tmpRoot, this.tmpTilt);
+
       const sp = Math.hypot(v.vel.x, v.vel.z);
-      if (view.turret && view.barrel) {
-        const yawAim = v.kind === 'tank' && v.driver >= 0 && v.gunner < 0 ? p.yaw : v.gunYaw;
-        view.turret.rotation.y = wrapA(yawAim - p.yaw);
-        view.barrel.rotation.x = v.gunPitch;
-        view.recoil = Math.max(0, (view.recoil ?? 0) - 0.06);
-        view.barrel.position.z = (view.barrelBaseZ ?? -0.45) + (view.recoil ?? 0) * (v.kind === 'tank' ? 0.55 : 0.25);
-        if (view.wheels?.length) {
-          // Wheels turn with the ground speed (forward or back).
-          const f = -Math.sin(v.yaw) * v.vel.x - Math.cos(v.yaw) * v.vel.z;
-          for (const wl of view.wheels) wl.rotation.x -= (f / 0.55) * (1 / 60);
-        }
-        if (view.legs?.length && view.beacon) {
-          // Legs ease down when deployed; the beacon pulses.
-          view.legT = (view.legT ?? 0) + ((v.deployed ? 1 : 0) - (view.legT ?? 0)) * 0.08;
-          for (const l of view.legs) l.position.y = 0.55 - view.legT * 0.5;
-          view.beacon.emissiveIntensity = v.deployed ? 1.5 + Math.sin(time * 6) * 1.4 : 0.15;
-        }
-      }
-      if (view.rotors?.length) {
-        const spin = v.driver >= 0 || !v.onGround ? 0.55 : 0.04;
-        for (let i = 0; i < view.rotors.length; i++) view.rotors[i].rotation.y += (i === 0 ? 1 : -1) * spin;
-      }
-      if (view.strobe) {
-        view.strobe.emissiveIntensity = Math.sin(time * 8 + view.phase) > 0.72 ? 3.2 : 0.3;
-      }
-      view.thrust.emissiveIntensity = (v.driver >= 0 ? 1.4 : 0.5) + Math.max(0, v.throttle) * 2.2 + Math.sin(time * 30 + view.phase) * 0.25;
+      const thrustInt = (v.driver >= 0 ? 1.4 : 0.5) + Math.max(0, v.throttle) * 2.2 + Math.sin(time * 30 + st.phase) * 0.25;
       const thrustScale = v.driver >= 0 ? 0.35 + Math.max(0, v.throttle) * 1.15 + Math.min(0.6, sp / 25) : 0.08;
-      for (const pl of view.plumes) {
-        pl.visible = thrustScale > 0.12;
-        pl.scale.set(0.85 + Math.sin(time * 42 + view.phase) * 0.12, 0.85 + Math.cos(time * 38) * 0.12, thrustScale);
-      }
       const braking = v.driver >= 0 && v.throttle < -0.05;
-      view.brakeMat.emissiveIntensity = braking ? 3.2 : v.driver >= 0 ? 0.9 : 0.15;
+      const brakeInt = braking ? 3.2 : v.driver >= 0 ? 0.9 : 0.15;
+
+      const pushPlume = (x: number, y: number, z: number, sx: number, sy: number, sz: number) => {
+        if (thrustScale <= 0.12) return;
+        this.tmpPos.set(x, y, z);
+        this.tmpQuat.identity();
+        this.tmpScale.set(
+          (0.85 + Math.sin(time * 42 + st.phase) * 0.12) * sx,
+          (0.85 + Math.cos(time * 38) * 0.12) * sy,
+          thrustScale * sz,
+        );
+        this.tmpLocal.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
+        this.tmpSub.multiplyMatrices(this.tmpHull, this.tmpLocal);
+        this.push('plumes', this.plumeGeo, this.plumeMat, this.tmpSub, false, 'glow', lightHex, 1, 32);
+      };
+      const pushBrake = (x: number, y: number, z: number, sx = 1, sy = 1) => {
+        this.tmpPos.set(x, y, z);
+        this.tmpQuat.identity();
+        this.tmpScale.set(sx, sy, 1);
+        this.tmpLocal.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
+        this.tmpSub.multiplyMatrices(this.tmpHull, this.tmpLocal);
+        this.push('brakes', this.brakeGeo, this.glowMat, this.tmpSub, false, 'glow', 0xff2b2b, brakeInt, 16);
+      };
+      one.set(1, 1, 1);
+
+      if (v.kind === 'apc') {
+        const T = tuningOf(v);
+        const L = T.length;
+        const W = T.width;
+        const g = T.gun!;
+        const geos = (this.apcGeos ??= buildApcGeos());
+        this.pushHull('apc', geos.hull, this.tmpHull, plateHex, trimHex, lightHex, thrustInt * 0.85);
+        st.legT += ((v.deployed ? 1 : 0) - st.legT) * 0.08;
+        const beaconInt = v.deployed ? 1.5 + Math.sin(time * 6) * 1.4 : 0.15;
+        this.push('apc_beacon', geos.beacon, this.glowMat, this.tmpHull, false, 'glow', 0xffffff, beaconInt, 8);
+        const f = -Math.sin(v.yaw) * v.vel.x - Math.cos(v.yaw) * v.vel.z;
+        st.wheelAngle -= (f / 0.55) * (1 / 60);
+        this.tmpEuler.set(st.wheelAngle, 0, 0, 'XYZ');
+        this.tmpQuat.setFromEuler(this.tmpEuler);
+        for (const s of [-1, 1]) {
+          for (const z of [-L * 0.34, 0, L * 0.34]) {
+            this.tmpPos.set(s * (W / 2 - 0.25), 0.55, z);
+            this.tmpLocal.compose(this.tmpPos, this.tmpQuat, one);
+            this.tmpSub.multiplyMatrices(this.tmpHull, this.tmpLocal);
+            this.push('apc_tire', geos.wheelTire, this.seat, this.tmpSub, true, 'none', 0, 1, 48);
+            this.push('apc_hub', geos.wheelHub, this.dark, this.tmpSub, false, 'none', 0, 1, 48);
+          }
+          for (const z of [-L * 0.45, L * 0.45]) {
+            this.tmpPos.set(s * (W / 2 - 0.1), 0.55 - st.legT * 0.5, z);
+            this.tmpQuat.identity();
+            this.tmpLocal.compose(this.tmpPos, this.tmpQuat, one);
+            this.tmpSub.multiplyMatrices(this.tmpHull, this.tmpLocal);
+            this.push('apc_leg', geos.leg, this.hazard, this.tmpSub, false, 'none', 0, 1, 32);
+          }
+        }
+        this.tmpPos.set(0, 1.8, g.seatBack);
+        this.tmpEuler.set(0, wrapA(v.gunYaw - p.yaw), 0, 'XYZ');
+        this.tmpQuat.setFromEuler(this.tmpEuler);
+        this.tmpLocal.compose(this.tmpPos, this.tmpQuat, one);
+        this.tmpTurret.multiplyMatrices(this.tmpHull, this.tmpLocal);
+        this.push('apc_turret_dark', geos.turretDark, this.dark, this.tmpTurret, true);
+        this.push('apc_turret_trim', geos.turretTrim, this.trimMat, this.tmpTurret, true, 'color', trimHex);
+        st.recoil = Math.max(0, st.recoil - 0.06);
+        this.tmpPos.set(0, 0.42, -0.45 + st.recoil * 0.25);
+        this.tmpEuler.set(v.gunPitch, 0, 0, 'XYZ');
+        this.tmpQuat.setFromEuler(this.tmpEuler);
+        this.tmpLocal.compose(this.tmpPos, this.tmpQuat, one);
+        this.tmpBarrel.multiplyMatrices(this.tmpTurret, this.tmpLocal);
+        this.push('apc_barrel', geos.barrelDark, this.dark, this.tmpBarrel, true);
+        for (const s of [-1, 1]) pushPlume(s * 0.95, 1.55, L * 0.49, 0.7, 0.7, 0.35);
+        pushBrake(0, 1.15, L * 0.46, 1.8, 1.4);
+      } else if (v.kind === 'tank') {
+        const L = tuningOf(v).length;
+        const geos = (this.tankGeos ??= buildTankGeos());
+        this.pushHull('tank', geos.hull, this.tmpHull, plateHex, trimHex, lightHex, thrustInt * 0.75);
+        const yawAim = v.driver >= 0 && v.gunner < 0 ? p.yaw : v.gunYaw;
+        this.tmpPos.set(0, 1.32, 0.2);
+        this.tmpEuler.set(0, wrapA(yawAim - p.yaw), 0, 'XYZ');
+        this.tmpQuat.setFromEuler(this.tmpEuler);
+        this.tmpLocal.compose(this.tmpPos, this.tmpQuat, one);
+        this.tmpTurret.multiplyMatrices(this.tmpHull, this.tmpLocal);
+        this.push('tank_turret_dark', geos.turretDark, this.dark, this.tmpTurret, true);
+        this.push('tank_turret_plate', geos.turretPlate, this.plateMat, this.tmpTurret, true, 'color', plateHex);
+        this.push('tank_turret_trim', geos.turretTrim, this.trimMat, this.tmpTurret, true, 'color', trimHex);
+        st.recoil = Math.max(0, st.recoil - 0.06);
+        this.tmpPos.set(0, 0.45, -1.35 + st.recoil * 0.55);
+        this.tmpEuler.set(v.gunPitch, 0, 0, 'XYZ');
+        this.tmpQuat.setFromEuler(this.tmpEuler);
+        this.tmpLocal.compose(this.tmpPos, this.tmpQuat, one);
+        this.tmpBarrel.multiplyMatrices(this.tmpTurret, this.tmpLocal);
+        this.push('tank_barrel', geos.barrelDark, this.dark, this.tmpBarrel, true);
+        for (const s of [-1, 1]) pushPlume(s * 0.78, 1.02, L * 0.51, 0.75, 0.75, 0.35);
+        pushBrake(0, 1.02, L * 0.48, 2.2, 1.3);
+      } else if (v.kind === 'kestrel') {
+        const geos = (this.kestrelGeos ??= buildKestrelGeos());
+        this.pushHull('kestrel', geos.hull, this.tmpHull, plateHex, trimHex, lightHex, thrustInt);
+        this.push('kestrel_canopy', geos.canopy, this.canopyMat, this.tmpHull, false);
+        const strobeInt = Math.sin(time * 8 + st.phase) > 0.72 ? 3.2 : 0.3;
+        this.push('kestrel_strobe', geos.strobe, this.glowMat, this.tmpHull, false, 'glow', 0xff4040, strobeInt);
+        st.rotorAngle += v.driver >= 0 || !v.onGround ? 0.55 : 0.04;
+        for (const [i, s] of [-1, 1].entries()) {
+          this.tmpPos.set(s * 2.05, 1.48, -0.15);
+          this.tmpEuler.set(0, (i === 0 ? 1 : -1) * st.rotorAngle, 0, 'XYZ');
+          this.tmpQuat.setFromEuler(this.tmpEuler);
+          this.tmpLocal.compose(this.tmpPos, this.tmpQuat, one);
+          this.tmpSub.multiplyMatrices(this.tmpHull, this.tmpLocal);
+          this.push('kestrel_rotor', geos.rotor, this.dark, this.tmpSub, false, 'none', 0, 1, 16);
+          pushPlume(s * 0.98, 0.88, 1.48, 0.95, 0.95, 0.7);
+        }
+        pushBrake(0, 1.38, 3.4, 0.9, 1.0);
+      } else {
+        const geos = v.kind === 'hammer' ? (this.hammerGeos ??= buildHammerGeos()) : (this.bikeGeos ??= buildBikeGeos());
+        this.pushHull(v.kind, geos, this.tmpHull, plateHex, trimHex, lightHex, thrustInt);
+        const rearZ = v.kind === 'hammer' ? 1.7 : VEHICLES.bike.length * 0.46;
+        const spreadX = v.kind === 'hammer' ? 0.74 : 0.48;
+        const pY = v.kind === 'hammer' ? 0.23 : 0.12;
+        for (const s of [-1, 1]) pushPlume(s * spreadX, pY, rearZ, 1, 1, 1);
+        pushBrake(0, v.kind === 'hammer' ? 0.5 : 0.36, rearZ - 0.1, 1, 1);
+      }
+
       // Dust off the ground at speed.
       if (v.onGround && sp > 4 && Math.random() < Math.min(0.9, sp / 25)) {
         dust(p.x + (Math.random() - 0.5) * 0.8, p.y + 0.1, p.z + (Math.random() - 0.5) * 0.8, -v.vel.x * 0.15, -v.vel.z * 0.15);
       }
     }
-    for (const [id, view] of this.views) {
-      if (alive.has(id)) continue;
-      this.disposeView(view);
-      this.views.delete(id);
+    for (const id of this.states.keys()) if (!alive.has(id)) this.states.delete(id);
+    for (const p of this.pools.values()) {
+      p.mesh.count = p.used;
+      p.mesh.visible = p.used > 0;
+      if (p.used > 0) {
+        p.mesh.instanceMatrix.needsUpdate = true;
+        if (p.colorAttr) p.colorAttr.needsUpdate = true;
+        if (p.glowAttr) p.glowAttr.needsUpdate = true;
+      }
     }
   }
 
   /** The gun just fired (vehicleShot): kick the barrel back. */
   recoil(id: number): void {
-    const view = this.views.get(id);
-    if (view) view.recoil = 1;
-  }
-
-  private paint(view: BikeView, team: number): void {
-    const c = TEAM_COLORS[team];
-    view.plate.color.setHex(c ? c.plate : 0x8a8a86);
-    view.trim.color.setHex(c ? c.trim : 0x4a4a48);
-    view.thrust.emissive.setHex(c ? c.light : 0xffb060);
-    view.plumeMat.color.setHex(c ? c.light : 0xffb060);
-    view.team = team;
-  }
-
-  private mesh(parent: THREE.Object3D, geo: THREE.BufferGeometry, mat: THREE.Material, castShadow = true): THREE.Mesh {
-    const m = new THREE.Mesh(geo, mat);
-    m.castShadow = castShadow;
-    m.receiveShadow = true;
-    parent.add(m);
-    return m;
-  }
-
-  private build(v: Vehicle): BikeView {
-    if (v.kind === 'apc') return this.buildApc(v);
-    if (v.kind === 'tank') return this.buildTank(v);
-    if (v.kind === 'kestrel') return this.buildKestrel(v);
-    const geos = v.kind === 'hammer' ? (this.hammerGeos ??= buildHammerGeos()) : (this.bikeGeos ??= buildBikeGeos());
-    const root = new THREE.Group();
-    const tilt = new THREE.Group();
-    root.add(tilt);
-    const plate = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.48, roughness: 0.42 });
-    const trim = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.52, roughness: 0.48 });
-    const maps = getArmorPbrMaps();
-    if (maps) {
-      for (const m of [plate, trim]) {
-        m.bumpMap = maps.bumpMap;
-        m.bumpScale = 0.016;
-        m.roughnessMap = maps.roughnessMap;
-      }
-    }
-    const thrust = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: 0xffffff, emissiveIntensity: 1.5 });
-    const plumeMat = new THREE.MeshBasicMaterial({ color: 0x70d0ff, transparent: true, opacity: 0.58, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-    const brakeMat = new THREE.MeshStandardMaterial({ color: 0x200808, emissive: 0xff2b2b, emissiveIntensity: 0.9 });
-    this.mesh(tilt, geos.dark, this.dark);
-    this.mesh(tilt, geos.plate, plate);
-    this.mesh(tilt, geos.trim, trim);
-    this.mesh(tilt, geos.seat!, this.seat, false);
-    this.mesh(tilt, geos.hazard, this.hazard, false);
-    this.mesh(tilt, geos.lamp, this.lamp, false);
-    this.mesh(tilt, geos.thrust, thrust, false);
-    const plumes: THREE.Mesh[] = [];
-    const rearZ = v.kind === 'hammer' ? 1.7 : VEHICLES.bike.length * 0.46;
-    const spreadX = v.kind === 'hammer' ? 0.74 : 0.48;
-    const pY = v.kind === 'hammer' ? 0.23 : 0.12;
-    for (const s of [-1, 1]) {
-      const pl = new THREE.Mesh(this.plumeGeo, plumeMat);
-      pl.position.set(s * spreadX, pY, rearZ);
-      tilt.add(pl);
-      plumes.push(pl);
-    }
-    const brake = new THREE.Mesh(this.brakeGeo, brakeMat);
-    brake.position.set(0, v.kind === 'hammer' ? 0.5 : 0.36, rearZ - 0.1);
-    tilt.add(brake);
-    const view: BikeView = { root, tilt, plate, trim, thrust, plumeMat, plumes, brakeMat, team: -2, phase: Math.random() * 10 };
-    this.paint(view, v.team);
-    return view;
-  }
-
-  /** The Bastion: nose at -z, the turret behind the middle (where the gun seat is). */
-  private buildApc(v: Vehicle): BikeView {
-    const T = tuningOf(v);
-    const L = T.length;
-    const W = T.width;
-    const g = T.gun!;
-    const geos = (this.apcGeos ??= buildApcGeos());
-    const root = new THREE.Group();
-    const tilt = new THREE.Group();
-    root.add(tilt);
-    const plate = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.48, roughness: 0.46 });
-    const trim = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.52, roughness: 0.5 });
-    const maps = getArmorPbrMaps();
-    if (maps) {
-      for (const m of [plate, trim]) {
-        m.bumpMap = maps.bumpMap;
-        m.bumpScale = 0.018;
-        m.roughnessMap = maps.roughnessMap;
-      }
-    }
-    const thrust = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: 0xffffff, emissiveIntensity: 1.2 });
-    const plumeMat = new THREE.MeshBasicMaterial({ color: 0x70d0ff, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-    const brakeMat = new THREE.MeshStandardMaterial({ color: 0x200808, emissive: 0xff2b2b, emissiveIntensity: 0.9 });
-    const beacon = new THREE.MeshStandardMaterial({ color: 0x222222, emissive: 0xffffff, emissiveIntensity: 0.2 });
-
-    // Six wheels, three a side (shared geometries).
-    const wheels: THREE.Object3D[] = [];
-    for (const s of [-1, 1]) {
-      for (const z of [-L * 0.34, 0, L * 0.34]) {
-        const wl = new THREE.Group();
-        wl.position.set(s * (W / 2 - 0.25), 0.55, z);
-        tilt.add(wl);
-        this.mesh(wl, geos.wheelTire, this.seat);
-        this.mesh(wl, geos.wheelHub, this.dark, false);
-        wheels.push(wl);
-      }
-    }
-    // Merged static hull buckets.
-    this.mesh(tilt, geos.hull.dark, this.dark);
-    this.mesh(tilt, geos.hull.plate, plate);
-    this.mesh(tilt, geos.hull.trim, trim);
-    this.mesh(tilt, geos.hull.hazard, this.hazard, false);
-    this.mesh(tilt, geos.hull.lamp, this.lamp, false);
-    this.mesh(tilt, geos.hull.thrust, thrust, false);
-    this.mesh(tilt, geos.beacon, beacon, false);
-    // Stabiliser legs at the corners (drop when deployed).
-    const legs: THREE.Object3D[] = [];
-    for (const s of [-1, 1]) {
-      for (const z of [-L * 0.45, L * 0.45]) {
-        const leg = this.mesh(tilt, geos.leg, this.hazard, false);
-        leg.position.set(s * (W / 2 - 0.1), 0.55, z);
-        legs.push(leg);
-      }
-    }
-    // Turret and merged twin-barrel autocannon.
-    const turret = new THREE.Group();
-    turret.position.set(0, 1.8, g.seatBack);
-    tilt.add(turret);
-    this.mesh(turret, geos.turretDark, this.dark);
-    this.mesh(turret, geos.turretTrim, trim);
-    const barrel = new THREE.Group();
-    // Mount twin barrels squarely inside the turret housing (y = 0.42 vs turretTrim y = 0.4).
-    barrel.position.set(0, 0.42, -0.45);
-    turret.add(barrel);
-    this.mesh(barrel, geos.barrelDark, this.dark);
-    const plumes: THREE.Mesh[] = [];
-    for (const s of [-1, 1]) {
-      const pl = new THREE.Mesh(this.plumeGeo, plumeMat);
-      pl.position.set(s * 0.95, 1.55, L * 0.49);
-      pl.scale.set(0.7, 0.7, 0.35);
-      tilt.add(pl);
-      plumes.push(pl);
-    }
-    const brake = new THREE.Mesh(this.brakeGeo, brakeMat);
-    brake.position.set(0, 1.15, L * 0.46);
-    brake.scale.set(1.8, 1.4, 1);
-    tilt.add(brake);
-    const view: BikeView = { root, tilt, plate, trim, thrust, plumeMat, plumes, brakeMat, team: -2, phase: Math.random() * 10, turret, barrel, legs, beacon, wheels, legT: v.deployed ? 1 : 0, recoil: 0, barrelBaseZ: -0.45 };
-    this.paint(view, v.team);
-    return view;
-  }
-
-  private buildTank(v: Vehicle): BikeView {
-    const L = tuningOf(v).length;
-    const geos = (this.tankGeos ??= buildTankGeos());
-    const root = new THREE.Group();
-    const tilt = new THREE.Group();
-    root.add(tilt);
-    const plate = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.5, roughness: 0.44 });
-    const trim = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.54, roughness: 0.48 });
-    const maps = getArmorPbrMaps();
-    if (maps) {
-      for (const m of [plate, trim]) {
-        m.bumpMap = maps.bumpMap;
-        m.bumpScale = 0.019;
-        m.roughnessMap = maps.roughnessMap;
-      }
-    }
-    const thrust = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: 0xffffff, emissiveIntensity: 1.1 });
-    const plumeMat = new THREE.MeshBasicMaterial({ color: 0x70d0ff, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-    const brakeMat = new THREE.MeshStandardMaterial({ color: 0x200808, emissive: 0xff2b2b, emissiveIntensity: 0.9 });
-    this.mesh(tilt, geos.hull.dark, this.dark);
-    this.mesh(tilt, geos.hull.plate, plate);
-    this.mesh(tilt, geos.hull.trim, trim);
-    this.mesh(tilt, geos.hull.hazard, this.hazard, false);
-    this.mesh(tilt, geos.hull.lamp, this.lamp, false);
-    this.mesh(tilt, geos.hull.thrust, thrust, false);
-    const turret = new THREE.Group();
-    turret.position.set(0, 1.32, 0.2);
-    tilt.add(turret);
-    this.mesh(turret, geos.turretDark, this.dark);
-    this.mesh(turret, geos.turretPlate, plate);
-    this.mesh(turret, geos.turretTrim, trim);
-    const barrel = new THREE.Group();
-    barrel.position.set(0, 0.45, -1.35);
-    turret.add(barrel);
-    this.mesh(barrel, geos.barrelDark, this.dark);
-    const plumes: THREE.Mesh[] = [];
-    for (const s of [-1, 1]) {
-      const pl = new THREE.Mesh(this.plumeGeo, plumeMat);
-      pl.position.set(s * 0.78, 1.02, L * 0.51);
-      pl.scale.set(0.75, 0.75, 0.35);
-      tilt.add(pl);
-      plumes.push(pl);
-    }
-    const brake = new THREE.Mesh(this.brakeGeo, brakeMat);
-    brake.position.set(0, 1.02, L * 0.48);
-    brake.scale.set(2.2, 1.3, 1);
-    tilt.add(brake);
-    const view: BikeView = { root, tilt, plate, trim, thrust, plumeMat, plumes, brakeMat, team: -2, phase: Math.random() * 10, turret, barrel, recoil: 0, barrelBaseZ: -1.35 };
-    this.paint(view, v.team);
-    return view;
-  }
-
-  private buildKestrel(v: Vehicle): BikeView {
-    const geos = (this.kestrelGeos ??= buildKestrelGeos());
-    const root = new THREE.Group();
-    const tilt = new THREE.Group();
-    root.add(tilt);
-    const plate = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.52, roughness: 0.38 });
-    const trim = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.55, roughness: 0.42 });
-    const maps = getArmorPbrMaps();
-    if (maps) {
-      for (const m of [plate, trim]) {
-        m.bumpMap = maps.bumpMap;
-        m.bumpScale = 0.015;
-        m.roughnessMap = maps.roughnessMap;
-      }
-    }
-    const thrust = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: 0xffffff, emissiveIntensity: 1.5 });
-    const plumeMat = new THREE.MeshBasicMaterial({ color: 0x70d0ff, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-    const brakeMat = new THREE.MeshStandardMaterial({ color: 0x200808, emissive: 0xff2b2b, emissiveIntensity: 0.9 });
-    const canopy = new THREE.MeshStandardMaterial({ color: 0x0d1b28, metalness: 0.92, roughness: 0.14 });
-    const strobe = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: 0xff4040, emissiveIntensity: 2.0 });
-    this.mesh(tilt, geos.hull.dark, this.dark);
-    this.mesh(tilt, geos.hull.plate, plate);
-    this.mesh(tilt, geos.hull.trim, trim);
-    this.mesh(tilt, geos.hull.hazard, this.hazard, false);
-    this.mesh(tilt, geos.hull.lamp, this.lamp, false);
-    this.mesh(tilt, geos.hull.thrust, thrust, false);
-    this.mesh(tilt, geos.canopy, canopy, false);
-    this.mesh(tilt, geos.strobe, strobe, false);
-    const rotors: THREE.Object3D[] = [];
-    for (const s of [-1, 1]) {
-      const r = this.mesh(tilt, geos.rotor, this.dark, false);
-      r.position.set(s * 2.05, 1.48, -0.15);
-      rotors.push(r);
-    }
-    const plumes: THREE.Mesh[] = [];
-    for (const s of [-1, 1]) {
-      const pl = new THREE.Mesh(this.plumeGeo, plumeMat);
-      pl.position.set(s * 0.98, 0.88, 1.48);
-      pl.scale.set(0.95, 0.95, 0.7);
-      tilt.add(pl);
-      plumes.push(pl);
-    }
-    const brake = new THREE.Mesh(this.brakeGeo, brakeMat);
-    brake.position.set(0, 1.38, 3.4);
-    brake.scale.set(0.9, 1.0, 1);
-    tilt.add(brake);
-    const view: BikeView = { root, tilt, plate, trim, thrust, plumeMat, plumes, brakeMat, team: -2, phase: Math.random() * 10, rotors, strobe, canopy };
-    this.paint(view, v.team);
-    return view;
+    const st = this.states.get(id);
+    if (st) st.recoil = 1;
   }
 }

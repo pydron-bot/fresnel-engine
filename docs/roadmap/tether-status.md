@@ -2,6 +2,45 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-24 — Job 10 complete: all 9 TETHER maps strictly under `200` draws on `phone` (`113–194`, down `41–59%`)
+
+### What changed
+- **`examples/tethered/src/client/render.ts`:**
+  - Replaced per-pickup ring `Mesh`es/`MeshStandardMaterial`s (`14–45` draws) with 1 `InstancedMesh` (`aRingGlow` updated only when `pk.available` changes).
+  - Merged all `pickup_items` by canonical material (`~4` draws total for 40+ pickups) with GPU-driven spin/bob (`aPickupMeta`, `aPickupOn` updated only when availability flips — zero per-frame matrix uploads).
+  - Merged static `prop_jump_pad` meshes into `still`, merged pad glow meshes under 1 shared pulsing material, and instanced all jump-pad cylinder beams (`1` draw).
+  - Merged assault relay coils/crown, tube bands/caps, turret barrels, turret eyes/backs, and all relay insulator discs (`deepcut`), and instanced assault shield gates (`7 -> 1` draw).
+  - Canonicalized shared GLB texture keys (`dark`, `steel`, `hazard`) in `mergeByMaterial()` (`22 -> 3` static prop draws per map).
+  - Passed `mergeCast: this.pipeline.tier === 'phone'` to `dressMap()` and `phone = this.pipeline.tier === 'phone'` to `buildFrame()`.
+- **`examples/tethered/src/kit/dress.ts`:** Added `mergeCast` option on shadowless tiers (`phone`): merges surface boxes without splitting by `castShadow`, and bakes trim instances into 1 static `Mesh` per material (`~31 -> 6` draws on `rift`/`deepcut`/`terminal`/`railhead`).
+- **`examples/tethered/src/client/vehiclefx.ts`:** Replaced per-vehicle meshes/materials (`11–29` draws per vehicle; `162` on `basin`) with lazy shared `InstancedMesh` pools (`aInstColor` / `aInstGlow`), eliminating per-vehicle material allocations.
+- **`examples/tethered/src/client/models.ts`:** Added `phone` flag to `buildFrame()` (bakes `hazard` into `frame_body` vertex colors, skips micro chest decals on `phone`; keeps full team plates, trim, glow, and `spineLight`!). Fixed `mergePickupModel()`'s `emissiveIntensity <= 0.01` check (Three.js defaults `emissiveIntensity: 1` even when `emissive` is `#000000`) so untextured pickup parts merge cleanly into `opaqueGeos`.
+- **`scripts/reliability-tether.mjs`:** Added regression assertion `s.calls > 0 && s.calls <= 200` in `portrait` so CI fails on both WebGPU and WebGL 2 if `phone` tier ever climbs back over `200`.
+
+### Measured draws (`phone` tier, Quadro P1000, WebGPU & WebGL 2)
+| Map | Before (pre-Job-10) | After (WebGPU / WebGL 2) | Change |
+|---|---:|---:|---:|
+| `yard` | `243` | **`113 / 113`** | `-53.5%` |
+| `terminal` | `242` (`321` earlier) | **`119 / 119`** | `-50.8%` |
+| `range` | `242` | **`119 / 119`** | `-50.8%` |
+| `railhead` | `206` (`425` earlier) | **`121 / 119`** | `-41.3%` |
+| `nightfall` | `263` (`282` earlier) | **`122 / 122`** | `-53.6%` |
+| `smelter` | `284` | **`134 / 134`** | `-52.8%` |
+| `deepcut` | `421` | **`173 / 173`** | `-58.9%` |
+| `basin` | `449` | **`183 / 183`** | `-59.2%` |
+| `rift` | `457` | **`194 / 194`** | `-57.5%` |
+
+Desktop `high` tier also dropped sharply (`terminal` `466`, `basin` `419`, `deepcut` `563`, `rift` `631` vs `575–944` before).
+Visual checks (`docs/benchmarks/tether-shots/`): `phone-deepcut-batched.webp`, `phone-basin-batched.webp`, `phone-rift-batched.webp`, `high-deepcut-batched.webp` — clean geometry, pickups centered over rings, crisp railings/carts/vehicles/lights.
+Tests: `vitest run tests/tethered` (`38/38`, `342` passed, `2` skipped; updated `rift.test.ts` to inspect instanced vehicle pools), `test:tether:ui`, `test:tether:offline` (`126` files), `test:tether:phone` (`12/12` WebGPU + WebGL 2, incl. `calls <= 200`), `test:visual -- --only=tether --backend=both` (**`every picture matches`**: `0.03%` WebGPU, `0.02%` WebGL, `mean 0.0049`), and `npm run typecheck` (`0` errors).
+
+### Next
+- **Job 11:** Reproduce and fix TETHER's repeated-load tab leak (WebGL maps timing out after ~62 loads in one tab).
+- **Job 12:** Benchmark `origin/wip/travel` (`7dbb35d4`) driving between Curbside's towns on the Quadro P1000 (`docs/benchmarks/CURBSIDE_TRAVEL_REPORT.md`, report only).
+
+### Blocked / Questions
+- None.
+
 ## 2026-12-24 — `NOTES.md` (08:35 UTC) fixes: `tether-match` approved, `nightfall storm` retuned & clean, local path removed
 
 - **Approved `tether-match` baselines (`scripts/visual/approved/tether-match-{webgpu,webgl}.webp`):** Rebuilt `dist-demo` and ran `test:visual -- --only=tether --backend=both` (`webgpu` `0.54%` changed, `worst block 78.47%`, `mean 0.0060`; `webgl` `0.57%`, `76.39%`, `mean 0.0060`). Visually inspected both side-by-side diffs: 100% of the red diff is the raised crate-top trim caps from Job 5 (`gantry.ts:101`), clean and identical across both renderers. `twilight` Nightfall lighting is unchanged.

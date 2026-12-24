@@ -87,8 +87,8 @@ const hazardMat = std(0xd9a400, 0.6, 0.2);
  * Repurposed mining machinery: heavy shoulders, piston legs, a sensor-block head
  * and the uplink spine on its back.
  */
-export function buildFrame(team: number, rim = false): FrameModel {
-  return frameFromArt(team, rim) ?? boxFrame(team);
+export function buildFrame(team: number, rim = false, phone = false): FrameModel {
+  return frameFromArt(team, rim, phone) ?? boxFrame(team);
 }
 
 interface BoneDef {
@@ -158,8 +158,8 @@ function normalizePartForSkin(
   return g;
 }
 
-function getSkinnedFrameTemplate(team: number, rim: boolean): SkinnedFrameTemplate | null {
-  const key = `${team}:${rim ? 1 : 0}`;
+function getSkinnedFrameTemplate(team: number, rim: boolean, phone = false): SkinnedFrameTemplate | null {
+  const key = `${team}:${rim ? 1 : 0}:${phone ? 1 : 0}`;
   const cached = SKINNED_FRAME_CACHE.get(key);
   if (cached) return cached;
   const model = art(team === 0 ? 'frame_union' : 'frame_company', false);
@@ -254,14 +254,18 @@ function getSkinnedFrameTemplate(team: number, rim: boolean): SkinnedFrameTempla
       if (!trimSrc) trimSrc = mat;
       trimGeos.push(normalizePartForSkin(m.geometry, m.matrixWorld, jointIdx));
     } else if (name === 'hazard') {
-      if (!hazardSrc) hazardSrc = mat;
-      hazardGeos.push(normalizePartForSkin(m.geometry, m.matrixWorld, jointIdx));
+      if (phone) {
+        bodyGeos.push(normalizePartForSkin(m.geometry, m.matrixWorld, jointIdx, [mat.color.r, mat.color.g, mat.color.b]));
+      } else {
+        if (!hazardSrc) hazardSrc = mat;
+        hazardGeos.push(normalizePartForSkin(m.geometry, m.matrixWorld, jointIdx));
+      }
     } else if (name === 'metal' || name === 'dark' || name === 'rubber') {
       bodyGeos.push(normalizePartForSkin(m.geometry, m.matrixWorld, jointIdx, [mat.color.r, mat.color.g, mat.color.b]));
     } else if (name === 'light' || name === 'visor' || name === 'worklight') {
       const ei = (mat.emissiveIntensity || 1) * 1.35;
       glowGeos.push(normalizePartForSkin(m.geometry, m.matrixWorld, jointIdx, [mat.emissive.r * ei, mat.emissive.g * ei, mat.emissive.b * ei]));
-    } else {
+    } else if (!phone) {
       let bk = decalBuckets.get(mat.uuid);
       if (!bk) decalBuckets.set(mat.uuid, (bk = { mat, geos: [] }));
       bk.geos.push(normalizePartForSkin(m.geometry, m.matrixWorld, jointIdx));
@@ -346,8 +350,8 @@ function getSkinnedFrameTemplate(team: number, rim: boolean): SkinnedFrameTempla
   return tpl;
 }
 
-function frameFromArt(team: number, rim: boolean): FrameModel | null {
-  const tpl = getSkinnedFrameTemplate(team, rim);
+function frameFromArt(team: number, rim: boolean, phone = false): FrameModel | null {
+  const tpl = getSkinnedFrameTemplate(team, rim, phone);
   if (!tpl) return null;
 
   const root = new THREE.Group();
@@ -916,11 +920,15 @@ function mergePickupModel(key: string, model: THREE.Object3D, glowHex?: number):
       const m = o as THREE.Mesh;
       if (!m.isMesh || Array.isArray(m.material)) return;
       const mat = m.material as THREE.MeshStandardMaterial;
+      const hasEmissive = mat.emissiveIntensity > 0.01 && mat.emissive.r + mat.emissive.g + mat.emissive.b > 0.01;
       if (mat.name === 'glow' && !mat.map) {
         const ei = Math.max(1, mat.emissiveIntensity || 1) * 1.1;
         glowGeos.push(normalize(m.geometry, m.matrixWorld, [glowCol.r * ei, glowCol.g * ei, glowCol.b * ei]));
-      } else if (!mat.map && !mat.transparent && mat.emissiveIntensity <= 0.01) {
+      } else if (!mat.map && !mat.transparent && !hasEmissive) {
         opaqueGeos.push(normalize(m.geometry, m.matrixWorld, [mat.color.r, mat.color.g, mat.color.b]));
+      } else if (!mat.map && !mat.transparent && hasEmissive) {
+        const ei = mat.emissiveIntensity;
+        glowGeos.push(normalize(m.geometry, m.matrixWorld, [mat.emissive.r * ei, mat.emissive.g * ei, mat.emissive.b * ei]));
       } else {
         let bk = texBuckets.get(mat.uuid);
         if (!bk) texBuckets.set(mat.uuid, (bk = { mat, geos: [] }));

@@ -16,6 +16,7 @@ const state = (page) => page.evaluate(() => {
     aspect: r.camera.aspect,
     window: innerWidth / innerHeight,
     backend: r.pipeline.backendName,
+    calls: r.pipeline.renderer.info.render.drawCalls ?? r.pipeline.renderer.info.render.calls,
     canvases: document.querySelectorAll('#view canvas').length,
   };
 });
@@ -71,6 +72,7 @@ await runChecks({
       await page.waitForTimeout(3200);
       assert(await page.locator('#picture').isHidden(), 'no blank-picture warning');
       assert.equal(await page.evaluate(() => sessionStorage.getItem('tether.gpuRecovered')), null, 'the first renderer drew it: none was built again');
+      assert(s.calls > 0 && s.calls <= 200, `phone tier draw calls regression: ${s.calls} > 200`);
       assert.deepEqual(await phone.outside('#touch-controls button'), [], 'controls clear of the notch and home bar');
       await phone.shot('tether-portrait');
     },

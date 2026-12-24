@@ -1,7 +1,7 @@
 // three.js view of a World. Reads sim state and per-tick events; never changes the sim.
 
 import * as THREE from 'three/webgpu';
-import { attribute, texture, uniform, uv, vec4 } from 'three/tsl';
+import { attribute, cos, positionLocal, sin, texture, uniform, uv, vec3, vec4 } from 'three/tsl';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { GameMap, MapBox } from '../sim/map.ts';
 import { boxDist, OBJECTIVES } from '../sim/assault.ts';
@@ -183,18 +183,20 @@ export class Renderer {
   private floodlights: FloodlightShafts;
   /** Attack/defend props that change with the match state (built with the level). */
   private objs: {
-    gates: THREE.Mesh[];
+    gates: { mesh: THREE.InstancedMesh; base: THREE.Matrix4[] } | null;
     cores: { stage: number; mesh: THREE.Mesh; light: ClusteredLightHandle | null; c: THREE.Vector3 }[];
     screens: { stage: number; mesh: THREE.Mesh }[];
     ring: THREE.Mesh | null;
     /** Base systems (Assault.systems order): a status light per tube / turret, the turret's gun head. */
     systems: { light: THREE.MeshStandardMaterial; head: THREE.Group | null; c: THREE.Vector3 }[];
-  } = { gates: [], cores: [], screens: [], ring: null, systems: [] };
+  } = { gates: null, cores: [], screens: [], ring: null, systems: [] };
   /** Team whose colours dress each end of an attack/defend map (rebuilt when sides swap). */
   private dressedFor = -1;
   /** Jump-pad glow materials (pulsed). */
   private padGlows: THREE.MeshStandardMaterial[] = [];
-  private pickups: { item: THREE.Group; ring: THREE.Mesh; base: number }[] = [];
+  private pickupRings: { mesh: THREE.InstancedMesh; glow: THREE.InstancedBufferAttribute; avail: boolean[]; hex: number[] } | null = null;
+  private pickupMerged: { onAttr: THREE.BufferAttribute; ranges: Map<number, [number, number]> }[] = [];
+  private readonly pickupTmpCol = new THREE.Color();
   private projMeshes = new Map<number, THREE.Object3D>();
   /** Finished projectiles by kind, and mines, for the next one: the renderer keeps every object it has drawn. */
   private freeProjectiles = new Map<string, THREE.Object3D[]>();
@@ -924,7 +926,8 @@ export class Renderer {
       });
     }
     this.levelObjs = [];
-    this.pickups = [];
+    this.pickupRings = null;
+    this.pickupMerged = [];
     this.padGlows = [];
     this.shutters = this.world.shutters.length ? new ShutterField(this.world) : undefined;
     if (this.shutters) this.addLevel(this.shutters.group);
@@ -945,17 +948,27 @@ export class Renderer {
     for (const k of this.objs.cores) {
       if (k.light) this.clustered.removeLight(k.light);
     }
-    this.objs = { gates: [], cores: [], screens: [], ring: null, systems: [] };
+    this.objs = { gates: null, cores: [], screens: [], ring: null, systems: [] };
     const a = this.world.assault;
     if (!a) return;
-    for (const g of a.gates) {
-      const m = new THREE.Mesh(
-        new THREE.BoxGeometry(g.max.x - g.min.x + 0.02, g.max.y - g.min.y, g.max.z - g.min.z + 0.02),
-        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
-      );
-      m.position.set((g.min.x + g.max.x) / 2, (g.min.y + g.max.y) / 2, (g.min.z + g.max.z) / 2);
-      this.objs.gates.push(m);
-      this.addLevel(m);
+    if (a.gates.length) {
+      const gateGeo = new THREE.BoxGeometry(1, 1, 1);
+      const gateMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+      const gateMesh = new THREE.InstancedMesh(gateGeo, gateMat, a.gates.length);
+      gateMesh.name = 'assault_gates';
+      gateMesh.frustumCulled = false;
+      const base: THREE.Matrix4[] = [];
+      const o = new THREE.Object3D();
+      for (const g of a.gates) {
+        o.position.set((g.min.x + g.max.x) / 2, (g.min.y + g.max.y) / 2, (g.min.z + g.max.z) / 2);
+        o.scale.set(g.max.x - g.min.x + 0.02, g.max.y - g.min.y, g.max.z - g.min.z + 0.02);
+        o.updateMatrix();
+        base.push(o.matrix.clone());
+      }
+      base.forEach((mtx, i) => gateMesh.setMatrixAt(i, mtx));
+      gateMesh.instanceMatrix.needsUpdate = true;
+      this.objs.gates = { mesh: gateMesh, base };
+      this.addLevel(gateMesh);
     }
     a.def.stages.forEach((st, stage) => {
       const b = st.objective.box;
@@ -995,8 +1008,26 @@ export class Renderer {
       }
     });
     // Base systems: spawn tubes get a glowing band and cap, turrets a gun head that tracks its target, relays coils and a crown.
+    // Merge static pieces per material so deepcut's 9 systems stay lean on phones.
     const dark = new THREE.MeshStandardMaterial({ color: 0x2b2e33, metalness: 0.5, roughness: 0.55 });
     const barrel = new THREE.MeshStandardMaterial({ color: 0x15171a, metalness: 0.7, roughness: 0.35 });
+    const mergeStatic = (meshes: THREE.Mesh[]): THREE.BufferGeometry => {
+      const parts: THREE.BufferGeometry[] = [];
+      for (const m of meshes) {
+        m.updateMatrix();
+        const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+        for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
+        if (!g.getAttribute('normal')) g.computeVertexNormals();
+        if (!g.getAttribute('uv')) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.getAttribute('position').count * 2), 2));
+        g.applyMatrix4(m.matrix);
+        parts.push(g);
+        m.geometry.dispose();
+      }
+      const merged = mergeParts(parts);
+      for (const p of parts) p.dispose();
+      return merged;
+    };
+    const relayDarkParts: THREE.Mesh[] = [];
     for (const sys of a.systems) {
       const b = sys.box;
       const w = b.max.x - b.min.x;
@@ -1008,13 +1039,13 @@ export class Renderer {
         band.position.set(c.x, b.min.y + 1.2, c.z);
         const cap = new THREE.Mesh(new THREE.CylinderGeometry(Math.min(w, d) * 0.3, Math.min(w, d) * 0.36, 0.25, 16), light);
         cap.position.set(c.x, b.max.y + 0.12, c.z);
-        this.hideFromPrePass(band, cap);
-        this.addLevel(band);
-        this.addLevel(cap);
+        const tubeLight = new THREE.Mesh(mergeStatic([band, cap]), light);
+        this.hideFromPrePass(tubeLight);
+        this.addLevel(tubeLight);
         this.objs.systems.push({ light, head: null, c });
       } else if (sys.kind === 'relay') {
         // A power relay: glowing coil strips down its faces, an insulator stack and a lit crown on top.
-        const parts: THREE.Mesh[] = [];
+        const lightParts: THREE.Mesh[] = [];
         for (const [dx, dz, sw, sd] of [
           [0, d / 2 + 0.03, 0.18, 0.06],
           [0, -d / 2 - 0.03, 0.18, 0.06],
@@ -1024,23 +1055,21 @@ export class Renderer {
           for (const off of [-0.5, 0.5]) {
             const strip = new THREE.Mesh(new THREE.BoxGeometry(sw, (b.max.y - b.min.y) * 0.7, sd), light);
             strip.position.set(c.x + dx + (dz !== 0 ? off * w * 0.5 : 0), b.min.y + (b.max.y - b.min.y) * 0.45, c.z + dz + (dx !== 0 ? off * d * 0.5 : 0));
-            parts.push(strip);
+            lightParts.push(strip);
           }
         }
         for (let k = 0; k < 3; k++) {
           const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.32 - k * 0.05, 0.36 - k * 0.05, 0.16, 14), dark);
           disc.position.set(c.x, b.max.y + 0.1 + k * 0.24, c.z);
-          disc.castShadow = true;
-          parts.push(disc);
+          relayDarkParts.push(disc);
         }
         const crown = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.06, 8, 20), light);
         crown.rotation.x = Math.PI / 2;
         crown.position.set(c.x, b.max.y + 0.82, c.z);
-        parts.push(crown);
-        for (const m of parts) {
-          if (m.material === light) this.hideFromPrePass(m);
-          this.addLevel(m);
-        }
+        lightParts.push(crown);
+        const relayGlow = new THREE.Mesh(mergeStatic(lightParts), light);
+        this.hideFromPrePass(relayGlow);
+        this.addLevel(relayGlow);
         this.objs.systems.push({ light, head: null, c: new THREE.Vector3(c.x, b.max.y + 0.8, c.z) });
       } else {
         const head = new THREE.Group();
@@ -1052,18 +1081,19 @@ export class Renderer {
         const yoke = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.3, 10), dark);
         yoke.position.y = -0.3;
         head.add(yoke);
+        const brs: THREE.Mesh[] = [];
         for (const x of [-0.18, 0.18]) {
           const br = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.9, 8), barrel);
           br.rotation.x = Math.PI / 2;
           br.position.set(x, -0.03, -0.75);
-          head.add(br);
+          brs.push(br);
         }
+        head.add(new THREE.Mesh(mergeStatic(brs), barrel));
         const eye = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.08, 0.02), light);
         eye.position.set(0, 0.08, -0.41);
-        head.add(eye);
         const back = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 0.02), light);
         back.position.set(0, 0.08, 0.41);
-        head.add(back);
+        head.add(new THREE.Mesh(mergeStatic([eye, back]), light));
         head.traverse((o) => {
           if ((o as THREE.Mesh).isMesh) o.castShadow = true;
         });
@@ -1071,6 +1101,14 @@ export class Renderer {
         this.objs.systems.push({ light, head, c });
       }
     }
+    if (relayDarkParts.length) {
+      const discs = new THREE.Mesh(mergeStatic(relayDarkParts), dark);
+      discs.castShadow = true;
+      this.addLevel(discs);
+    } else if (!a.systems.some((s) => s.kind === 'turret')) {
+      dark.dispose();
+    }
+    if (!a.systems.some((s) => s.kind === 'turret')) barrel.dispose();
   }
 
   /** Per frame: gates up or down, the generator's health, the console's hack state. */
@@ -1080,14 +1118,20 @@ export class Renderer {
     if (this.dressedFor !== a.attackers) this.buildLevel();
     const def = TEAM_COLORS[a.defenders].light;
     const att = TEAM_COLORS[a.attackers].light;
-    a.gates.forEach((g, i) => {
-      const m = this.objs.gates[i];
-      if (!m) return;
-      m.visible = g.closed;
-      const mat = m.material as THREE.MeshBasicMaterial;
+    if (this.objs.gates) {
+      const { mesh, base } = this.objs.gates;
+      const mat = mesh.material as THREE.MeshBasicMaterial;
       mat.color.setHex(def);
-      mat.opacity = 0.18 + Math.sin(this.time * 3 + i) * 0.05 + (Math.random() < 0.02 ? 0.15 : 0);
-    });
+      mat.opacity = 0.18 + Math.sin(this.time * 3) * 0.05;
+      const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+      let any = false;
+      a.gates.forEach((g, i) => {
+        mesh.setMatrixAt(i, g.closed ? base[i] : zero);
+        if (g.closed) any = true;
+      });
+      mesh.visible = any;
+      mesh.instanceMatrix.needsUpdate = true;
+    }
     for (const k of this.objs.cores) {
       const mat = k.mesh.material as THREE.MeshStandardMaterial;
       // The generator powering the base now: the objective, or a fallen one being rebuilt (dark until power's back).
@@ -1179,31 +1223,85 @@ export class Renderer {
     const map = this.world.map;
     // Props that never move are merged into one mesh per material at the end (draw calls).
     const still = new THREE.Group();
+    const padGlowParts: THREE.BufferGeometry[] = [];
+    let padGlowMat: THREE.MeshStandardMaterial | null = null;
+    const padBeamMats: THREE.Matrix4[] = [];
+    const fallbackPadMats: THREE.Matrix4[] = [];
+    const tmpPadObj = new THREE.Object3D();
     for (const pd of map.pads) {
       const cx = (pd.zone.min.x + pd.zone.max.x) / 2;
       const cz = (pd.zone.min.z + pd.zone.max.z) / 2;
       const y = pd.zone.min.y + 0.1;
-      const model = this.prop('prop_jump_pad', true);
+      const model = this.prop('prop_jump_pad', false);
       if (model) {
         model.position.set(cx, y, cz);
-        model.traverse((c) => (c.castShadow = false));
-        this.padGlows.push(...materialsNamed(model, 'glow'));
-        this.addLevel(model);
+        model.updateMatrixWorld(true);
+        const padStatic: THREE.Object3D[] = [];
+        model.traverse((c) => {
+          const m = c as THREE.Mesh;
+          if (!m.isMesh || Array.isArray(m.material)) return;
+          m.castShadow = false;
+          if (m.material.name === 'glow') {
+            if (!padGlowMat) padGlowMat = (m.material as THREE.MeshStandardMaterial).clone();
+            const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+            for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
+            if (!g.getAttribute('normal')) g.computeVertexNormals();
+            if (!g.getAttribute('uv')) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.getAttribute('position').count * 2), 2));
+            g.applyMatrix4(m.matrixWorld);
+            padGlowParts.push(g);
+          } else {
+            const clone = new THREE.Mesh(m.geometry, m.material);
+            clone.applyMatrix4(m.matrixWorld);
+            clone.castShadow = false;
+            clone.userData.art = true;
+            padStatic.push(clone);
+          }
+        });
+        for (const s of padStatic) still.add(s);
       } else {
-        const ring = new THREE.Mesh(
-          new THREE.CylinderGeometry(1.1, 1.2, 0.12, 24),
-          new THREE.MeshStandardMaterial({ color: 0x222428, emissive: 0x3fe0ff, emissiveIntensity: 0.5, metalness: 0.6, roughness: 0.4 }),
-        );
-        ring.position.set(cx, y - 0.04, cz);
-        ring.receiveShadow = true;
-        this.addLevel(ring);
+        tmpPadObj.position.set(cx, y - 0.04, cz);
+        tmpPadObj.rotation.set(0, 0, 0);
+        tmpPadObj.scale.set(1, 1, 1);
+        tmpPadObj.updateMatrix();
+        fallbackPadMats.push(tmpPadObj.matrix.clone());
       }
-      const glow = new THREE.Mesh(
+      tmpPadObj.position.set(cx, y + 1.25, cz);
+      tmpPadObj.rotation.set(0, 0, 0);
+      tmpPadObj.scale.set(1, 1, 1);
+      tmpPadObj.updateMatrix();
+      padBeamMats.push(tmpPadObj.matrix.clone());
+    }
+    if (padGlowParts.length && padGlowMat) {
+      const mergedGlow = new THREE.Mesh(mergeParts(padGlowParts), padGlowMat);
+      for (const g of padGlowParts) g.dispose();
+      mergedGlow.castShadow = false;
+      mergedGlow.receiveShadow = false;
+      mergedGlow.userData.sharedTexture = true;
+      this.padGlows.push(padGlowMat);
+      this.addLevel(mergedGlow);
+    }
+    if (fallbackPadMats.length) {
+      const rings = new THREE.InstancedMesh(
+        new THREE.CylinderGeometry(1.1, 1.2, 0.12, 24),
+        new THREE.MeshStandardMaterial({ color: 0x222428, emissive: 0x3fe0ff, emissiveIntensity: 0.5, metalness: 0.6, roughness: 0.4 }),
+        fallbackPadMats.length,
+      );
+      fallbackPadMats.forEach((mtx, i) => rings.setMatrixAt(i, mtx));
+      rings.receiveShadow = true;
+      rings.instanceMatrix.needsUpdate = true;
+      rings.computeBoundingSphere();
+      this.addLevel(rings);
+    }
+    if (padBeamMats.length) {
+      const beams = new THREE.InstancedMesh(
         new THREE.CylinderGeometry(0.9, 0.9, 2.5, 24, 1, true),
         new THREE.MeshBasicMaterial({ color: 0x3fe0ff, transparent: true, opacity: 0.12, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
+        padBeamMats.length,
       );
-      glow.position.set(cx, y + 1.25, cz);
-      this.addLevel(glow);
+      padBeamMats.forEach((mtx, i) => beams.setMatrixAt(i, mtx));
+      beams.instanceMatrix.needsUpdate = true;
+      beams.computeBoundingSphere();
+      this.addLevel(beams);
     }
 
     // Tether pods: frames re-tether inside them.
@@ -1558,6 +1656,7 @@ export class Renderer {
     if (kit) {
       const dressed = dressMap(this.world.map, kit, {
         detailed: this.currentQuality === 'high',
+        mergeCast: this.pipeline.tier === 'phone',
         clustered: this.clustered,
         skip: (b) => (b.kind === 'hauler' && carts) || isTerrainEdge(this.world.map, b),
         teamOf: (t) => this.endTeam(t),
@@ -1807,26 +1906,178 @@ export class Renderer {
   }
 
   private buildPickups(): void {
-    for (const pk of this.world.pickups) {
-      const item = buildPickup(pk.def.kind);
-      item.traverse((o) => (o.castShadow = false)); // small and floating: not worth a shadow draw each
+    const list = this.world.pickups;
+    if (!list.length) return;
+    // One InstancedMesh for every pickup ring on the map (emissive glow updated only when availability flips).
+    const ringGeo = this.pickupRingGeo.clone();
+    const glowArr = new Float32Array(list.length * 3);
+    const glowAttr = new THREE.InstancedBufferAttribute(glowArr, 3);
+    ringGeo.setAttribute('aRingGlow', glowAttr);
+    const ringMat = new THREE.MeshStandardNodeMaterial({ color: 0x1c1d20, metalness: 0.6, roughness: 0.4 });
+    ringMat.emissiveNode = attribute('aRingGlow', 'vec3');
+    const ringMesh = new THREE.InstancedMesh(ringGeo, ringMat, list.length);
+    ringMesh.name = 'pickup_rings';
+    ringMesh.receiveShadow = true;
+    ringMesh.frustumCulled = false;
+    const avail: boolean[] = [];
+    const hex: number[] = [];
+    const tmpM = new THREE.Matrix4();
+    const col = this.pickupTmpCol;
+    list.forEach((pk, i) => {
       const base = pk.def.pos.y;
-      item.position.set(pk.def.pos.x, base + 0.7, pk.def.pos.z);
-      this.addLevel(item);
-      const ring = new THREE.Mesh(
-        this.pickupRingGeo,
-        new THREE.MeshStandardMaterial({ color: 0x1c1d20, emissive: PICKUP_GLOW[pk.def.kind], emissiveIntensity: 1, metalness: 0.6, roughness: 0.4 }),
-      );
-      ring.userData.sharedGeo = true;
-      ring.position.set(pk.def.pos.x, base + 0.04, pk.def.pos.z);
-      ring.receiveShadow = true;
-      this.addLevel(ring);
-      this.pickups.push({ item, ring, base });
+      tmpM.makeTranslation(pk.def.pos.x, base + 0.04, pk.def.pos.z);
+      ringMesh.setMatrixAt(i, tmpM);
+      const h = PICKUP_GLOW[pk.def.kind];
+      hex.push(h);
+      avail.push(pk.available);
+      col.setHex(h).multiplyScalar(pk.available ? 0.65 : 0.1);
+      glowArr[i * 3] = col.r;
+      glowArr[i * 3 + 1] = col.g;
+      glowArr[i * 3 + 2] = col.b;
+    });
+    ringMesh.instanceMatrix.needsUpdate = true;
+    glowAttr.needsUpdate = true;
+    this.addLevel(ringMesh);
+    this.pickupRings = { mesh: ringMesh, glow: glowAttr, avail, hex };
+
+    // Merge all pickup items by canonical material (~4 draws total for 40+ pickups) and animate spin/bob on GPU.
+    interface TemplatePart {
+      geo: THREE.BufferGeometry;
+      mat: THREE.Material;
+      local: THREE.Matrix4;
+    }
+    const matKeyOf = (mat: THREE.Material): string => {
+      const sm = mat as THREE.MeshStandardMaterial;
+      if (sm.isMeshStandardMaterial) {
+        const sharedTex = /^(dark|steel|hazard)$/.test(sm.name);
+        const mapSig = sm.map ? (sharedTex ? `${sm.name}:${(sm.map.image as { width?: number } | undefined)?.width ?? 0}x${(sm.map.image as { height?: number } | undefined)?.height ?? 0}` : sm.map.uuid) : '';
+        return `std|${sm.color.getHexString()}|${sm.roughness.toFixed(2)}|${sm.metalness.toFixed(2)}|${sm.emissive.getHexString()}|${sm.emissiveIntensity.toFixed(2)}|${mapSig}|${sm.vertexColors ? 1 : 0}|${sm.transparent ? 1 : 0}|${sm.side}`;
+      }
+      const bm = mat as THREE.MeshBasicMaterial;
+      if (bm.isMeshBasicMaterial) {
+        const mapSig = bm.map ? bm.map.uuid : '';
+        return `bas|${bm.color.getHexString()}|${mapSig}|${bm.vertexColors ? 1 : 0}|${bm.transparent ? 1 : 0}|${bm.wireframe ? 1 : 0}|${bm.side}`;
+      }
+      return mat.uuid;
+    };
+    const templates = new Map<string, TemplatePart[]>();
+    const buckets = new Map<
+      string,
+      { mat: THREE.Material; geos: THREE.BufferGeometry[]; ranges: Map<number, [number, number]>; verts: number }
+    >();
+    const toNodePickupMat = (mat: THREE.Material): THREE.Material => {
+      const meta = attribute('aPickupMeta', 'vec4');
+      const on = attribute('aPickupOn', 'float');
+      const ang = this.uTime.mul(1.4).add(meta.w);
+      const cs = cos(ang);
+      const sn = sin(ang);
+      const lp = positionLocal;
+      const rx = lp.x.mul(cs).add(lp.z.mul(sn));
+      const rz = lp.z.mul(cs).sub(lp.x.mul(sn));
+      const bob = sin(this.uTime.mul(2.0).add(meta.w)).mul(0.08);
+      const animPos = vec3(rx, lp.y, rz).mul(on).add(vec3(meta.x, meta.y.add(bob), meta.z));
+      const sm = mat as THREE.MeshStandardMaterial;
+      if (sm.isMeshStandardMaterial) {
+        const nm = new THREE.MeshStandardNodeMaterial({
+          color: sm.color.clone(),
+          roughness: sm.roughness,
+          metalness: sm.metalness,
+          emissive: sm.emissive.clone(),
+          emissiveIntensity: sm.emissiveIntensity,
+          map: sm.map,
+          vertexColors: sm.vertexColors,
+          transparent: sm.transparent,
+          opacity: sm.opacity,
+          side: sm.side,
+        });
+        nm.name = sm.name || 'pickup_std';
+        nm.positionNode = animPos;
+        return nm;
+      }
+      const bm = mat as THREE.MeshBasicMaterial;
+      const nm = new THREE.MeshBasicNodeMaterial({
+        color: bm.color.clone(),
+        map: bm.map,
+        vertexColors: bm.vertexColors,
+        transparent: bm.transparent,
+        opacity: bm.opacity,
+        wireframe: bm.wireframe,
+        side: bm.side,
+      });
+      nm.name = bm.name || 'pickup_bas';
+      nm.positionNode = animPos;
+      return nm;
+    };
+    list.forEach((pk, pkIdx) => {
+      const kind = pk.def.kind;
+      let tpl = templates.get(kind);
+      if (!tpl) {
+        const g = buildPickup(kind);
+        g.updateMatrixWorld(true);
+        tpl = [];
+        g.traverse((o) => {
+          const m = o as THREE.Mesh;
+          if (!m.isMesh || Array.isArray(m.material)) return;
+          tpl!.push({ geo: m.geometry, mat: m.material, local: m.matrixWorld.clone() });
+        });
+        templates.set(kind, tpl);
+      }
+      const ox = pk.def.pos.x;
+      const oy = pk.def.pos.y + 0.7;
+      const oz = pk.def.pos.z;
+      const onVal = pk.available ? 1 : 0;
+      for (const part of tpl) {
+        const key = matKeyOf(part.mat);
+        let bk = buckets.get(key);
+        if (!bk) buckets.set(key, (bk = { mat: part.mat, geos: [], ranges: new Map(), verts: 0 }));
+        const g = part.geo.index ? part.geo.toNonIndexed() : part.geo.clone();
+        const wantColor = !!(part.mat as THREE.MeshStandardMaterial).vertexColors;
+        for (const attrName of Object.keys(g.attributes)) {
+          if (attrName !== 'position' && attrName !== 'normal' && attrName !== 'uv' && !(wantColor && attrName === 'color')) g.deleteAttribute(attrName);
+        }
+        if (!g.getAttribute('normal')) g.computeVertexNormals();
+        const vc = g.getAttribute('position').count;
+        if (!g.getAttribute('uv')) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(vc * 2), 2));
+        if (wantColor && !g.getAttribute('color')) {
+          const arr = new Float32Array(vc * 3);
+          arr.fill(1);
+          g.setAttribute('color', new THREE.Float32BufferAttribute(arr, 3));
+        }
+        g.applyMatrix4(part.local);
+        const metaArr = new Float32Array(vc * 4);
+        const onArr = new Float32Array(vc);
+        for (let k = 0; k < vc; k++) {
+          metaArr[k * 4] = ox;
+          metaArr[k * 4 + 1] = oy;
+          metaArr[k * 4 + 2] = oz;
+          metaArr[k * 4 + 3] = pkIdx;
+          onArr[k] = onVal;
+        }
+        g.setAttribute('aPickupMeta', new THREE.Float32BufferAttribute(metaArr, 4));
+        g.setAttribute('aPickupOn', new THREE.Float32BufferAttribute(onArr, 1));
+        const prev = bk.ranges.get(pkIdx);
+        bk.ranges.set(pkIdx, prev ? [prev[0], bk.verts + vc] : [bk.verts, bk.verts + vc]);
+        bk.verts += vc;
+        bk.geos.push(g);
+      }
+    });
+    for (const bk of buckets.values()) {
+      const merged = mergeGeometries(bk.geos, false);
+      for (const g of bk.geos) g.dispose();
+      if (!merged) continue;
+      const mesh = new THREE.Mesh(merged, toNodePickupMat(bk.mat));
+      mesh.name = 'pickup_items';
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
+      mesh.frustumCulled = false;
+      mesh.userData.sharedTexture = true;
+      this.addLevel(mesh);
+      this.pickupMerged.push({ onAttr: merged.getAttribute('aPickupOn') as THREE.BufferAttribute, ranges: bk.ranges });
     }
   }
 
   private addFrame(p: Player): void {
-    const f = buildFrame(p.team, this.currentQuality === 'high');
+    const f = buildFrame(p.team, this.currentQuality === 'high', this.pipeline.tier === 'phone');
     this.scene.add(f.root);
     this.frames[p.id] = f;
     this.frameTeam[p.id] = p.team === 1 ? 1 : 0;
@@ -2600,14 +2851,30 @@ export class Renderer {
     const thermal = !!me && me.alive && me.weapon === W.Rail && me.ads > 0.5;
     this.updateClouds(thermal);
 
-    // Pickups.
-    w.pickups.forEach((pk, i) => {
-      const v = this.pickups[i];
-      v.item.visible = pk.available;
-      v.item.rotation.y = this.time * 1.4 + i;
-      v.item.position.y = v.base + 0.7 + Math.sin(this.time * 2 + i) * 0.08;
-      (v.ring.material as THREE.MeshStandardMaterial).emissiveIntensity = pk.available ? 0.65 : 0.1;
-    });
+    // Pickups (GPU-animated merged meshes + shared ring emissive attribute; zero per-frame uploads in steady state).
+    const rings = this.pickupRings;
+    if (rings) {
+      let glowDirty = false;
+      const col = this.pickupTmpCol;
+      for (let i = 0; i < w.pickups.length; i++) {
+        const pk = w.pickups[i];
+        if (pk.available !== rings.avail[i]) {
+          rings.avail[i] = pk.available;
+          col.setHex(rings.hex[i]).multiplyScalar(pk.available ? 0.65 : 0.1);
+          rings.glow.setXYZ(i, col.r, col.g, col.b);
+          glowDirty = true;
+          const v = pk.available ? 1 : 0;
+          for (const pm of this.pickupMerged) {
+            const r = pm.ranges.get(i);
+            if (!r) continue;
+            const arr = pm.onAttr.array as Float32Array;
+            for (let k = r[0]; k < r[1]; k++) arr[k] = v;
+            pm.onAttr.needsUpdate = true;
+          }
+        }
+      }
+      if (glowDirty) rings.glow.needsUpdate = true;
+    }
 
     for (const g of this.padGlows) g.emissiveIntensity = 1.6 + Math.sin(this.time * 4) * 0.6;
     this.updateObjectives();
@@ -3324,7 +3591,13 @@ function mergeByMaterial(group: THREE.Object3D): THREE.Mesh[] {
     for (const name of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(name)) g.deleteAttribute(name);
     if (!g.getAttribute('uv')) return;
     g.applyMatrix4(m.matrixWorld);
-    const key = `${m.material.uuid}:${m.castShadow}`;
+    const mat = m.material;
+    const sm = mat as THREE.MeshStandardMaterial;
+    const sharedTex = /^(dark|steel|hazard)$/.test(sm.name);
+    const mapSig = sm.map ? (sharedTex ? `${sm.name}:${(sm.map.image as { width?: number } | undefined)?.width ?? 0}x${(sm.map.image as { height?: number } | undefined)?.height ?? 0}` : sm.map.uuid) : '';
+    const key = sm.isMeshStandardMaterial
+      ? `${sm.color.getHexString()}|${sm.roughness.toFixed(2)}|${sm.metalness.toFixed(2)}|${sm.emissive.getHexString()}|${sm.emissiveIntensity.toFixed(2)}|${mapSig}|${sm.normalMap?.uuid ?? ''}|${sm.roughnessMap?.uuid ?? ''}|${sm.transparent ? 1 : 0}|${m.castShadow ? 1 : 0}`
+      : `${mat.uuid}:${m.castShadow}`;
     let b = buckets.get(key);
     if (!b) buckets.set(key, (b = { mat: m.material, cast: m.castShadow, geos: [] }));
     b.geos.push(g);
