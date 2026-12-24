@@ -1,1164 +1,218 @@
-/* --- Progression (play stream): cash, the activity card, banners, prompts,
-   the results card, shop, progress page and mission cards --- */
+/* Results, the safehouse shop and the progress sheet. The HUD's own parts are in hud.css. */
 
-:root {
-  --cash: #5dff9a;
-  --gold: #ffd23f;
-  --silver: #d7e3ee;
-  --bronze: #e0915a;
-  /* The activity card's height; the wanted stars step down by this much. */
-  --act-h: 50px;
+/* --- A card over the stopped game (results, a call, a perk) --- */
+.prog-overlay.ui-overlay {
+  z-index: 44;
 }
 
-/* --- Cash, under the score --- */
-.cash {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 3px;
-}
-
-.cash-num {
-  font: italic 900 clamp(15px, 4.6vmin, 21px)/1 var(--display-font);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.02em;
-  color: var(--cash);
-  text-shadow: 0 2px 0 rgb(0 40 16 / 0.7), 0 0 10px rgb(93 255 154 / 0.35);
-  transform-origin: right center;
-}
-
-.cash.up .cash-num {
-  animation: cash-up 0.5s cubic-bezier(0.2, 1.5, 0.4, 1);
-}
-
-.cash.down .cash-num {
-  animation: cash-down 1.6s ease-out;
-}
-
-@keyframes cash-up {
-  from {
-    transform: scale(1.25);
-    filter: brightness(1.6);
-  }
-}
-
-@keyframes cash-down {
-  0%,
-  45% {
-    color: #ff6b7d;
-  }
-}
-
-.cash-chip {
-  position: absolute;
-  right: 100%;
-  margin-right: 8px;
-  padding: 2px 7px;
-  border-radius: 5px;
-  font: italic 900 13px/1.2 var(--display-font);
-  font-style: italic;
-  white-space: nowrap;
-  opacity: 0;
-  pointer-events: none;
-  text-shadow: none;
-}
-
-.cash-chip.up {
-  background: var(--cash);
-  color: #062a14;
-}
-
-.cash-chip.down {
-  background: #ff5a6a;
-  color: #2a0006;
-}
-
-.cash-chip.show {
-  animation: cash-chip 1.6s ease-out both;
-}
-
-@keyframes cash-chip {
-  0% {
-    opacity: 0;
-    transform: translateX(-14px) scale(0.7);
-  }
-  12% {
-    opacity: 1;
-    transform: translateX(0) scale(1.08);
-  }
-  20% {
-    transform: scale(1);
-  }
-  75% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-    transform: translateY(-6px);
-  }
-}
-
-/* Left-handed touch: the score sits top left; the chip goes to the right. */
-body[data-device='touch'][data-hand='left'] .cash-chip {
-  right: auto;
-  left: 100%;
-  margin: 0 0 0 8px;
-}
-
-/* Feed lines for money and progress (ScoreHud.notice kinds). Two classes,
-   so they win over .feed-line's own colour whichever sheet loads last; a
-   little smaller than stunt lines and never wider than the gap beside the
-   activity card on a phone. */
-.feed-line.feed-cash,
-.feed-line.feed-lost,
-.feed-line.feed-progress,
-.feed-line.feed-police {
-  max-width: calc(50vw - 100px);
-  overflow: hidden;
-  font-size: clamp(12px, 3.8vmin, 17px);
-}
-
-.feed-line.feed-cash {
-  --c: var(--cash);
-}
-
-.feed-line.feed-lost {
-  --c: #ff6b7d;
-}
-
-.feed-line.feed-progress {
-  --c: #c9a7ff;
-}
-
-/* --- The activity card: top centre, under the pause button --- */
-#activity {
-  position: fixed;
-  z-index: 21;
-  top: calc(max(4px, var(--safe-t)) + 50px);
-  left: 50%;
-  display: grid;
-  justify-items: center;
-  gap: 1px;
-  min-width: 128px;
-  max-width: min(46vw, 330px);
-  padding: 4px 14px 5px;
-  border-radius: 12px;
-  background: linear-gradient(180deg, rgb(20 14 34 / 0.82), rgb(10 8 18 / 0.72));
-  border: 1px solid rgb(255 255 255 / 0.16);
-  box-shadow: 0 4px 16px rgb(0 0 0 / 0.4), inset 0 1px 0 rgb(255 255 255 / 0.06);
-  color: var(--ink);
-  font-family: var(--hud-font);
-  text-shadow: var(--hud-shadow);
-  transform: translateX(-50%);
-  transition: transform 0.35s cubic-bezier(0.2, 1.2, 0.4, 1);
-  pointer-events: none;
-  -webkit-user-select: none;
-  user-select: none;
-}
-
-#activity[hidden],
-body:not([data-scene='play']) #activity {
-  display: none;
-}
-
-/* The radio's "now playing" card takes this spot for a few seconds. */
-body:has(#radio.in) #activity {
-  transform: translate(-50%, 46px);
-}
-
-/* The wanted stars step down under the card while it's up. */
-body[data-activity] #wanted {
-  top: calc(max(4px, var(--safe-t)) + 50px + var(--act-h) + 2px);
-}
-
-.act-top {
-  position: relative;
-  display: flex;
-  align-items: baseline;
-  gap: 9px;
-  white-space: nowrap;
-}
-
-.act-label {
-  font: 900 10px/1 var(--hud-font);
-  letter-spacing: 0.22em;
-  color: var(--neon-cyan);
-}
-
-.act-timer {
-  font: italic 900 clamp(18px, 5.6vmin, 24px)/1 var(--display-font);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.02em;
-  color: #fff;
-}
-
-.act-timer:empty {
-  display: none;
-}
-
-.act-timer.urgent {
-  color: #ff4d5e;
-  animation: act-urgent 1s steps(1) infinite;
-}
-
-@keyframes act-urgent {
-  0% {
-    transform: scale(1.18);
-  }
-  25% {
-    transform: scale(1);
-  }
-}
-
-.act-bonus {
-  position: absolute;
-  left: 100%;
-  top: -2px;
-  margin-left: 6px;
-  font: italic 900 14px/1 var(--display-font);
-  font-style: italic;
-  color: var(--cash);
-  white-space: nowrap;
-  opacity: 0;
-}
-
-.act-bonus.show {
-  animation: act-bonus 1.3s ease-out both;
-}
-
-@keyframes act-bonus {
-  0% {
-    opacity: 0;
-    transform: translateY(8px) scale(1.6);
-  }
-  15% {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-  70% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-    transform: translateY(-10px);
-  }
-}
-
-.act-goal {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font: 800 clamp(10px, 3.1vmin, 12.5px)/1.25 var(--hud-font);
-  letter-spacing: 0.08em;
-  color: var(--neon-yellow);
-}
-
-.act-goal:empty {
-  display: none;
-}
-
-/* --- Banner: 3-2-1, PASSED, FAILED, bonuses --- */
-#act-banner {
-  --c: #fff;
-  position: fixed;
-  z-index: 30;
-  left: 50%;
-  /* Under the score feed's lines, above the car (the middle of the view). */
-  top: 34%;
-  display: grid;
-  justify-items: center;
-  gap: 4px;
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-  text-align: center;
-  white-space: nowrap;
-}
-
-#act-banner[hidden],
-body:not([data-scene='play']) #act-banner {
-  display: none;
-}
-
-#act-banner b {
-  font: italic 900 clamp(30px, 11vmin, 64px)/1 var(--display-font);
-  letter-spacing: 0.05em;
-  color: var(--c);
-  -webkit-text-stroke: 1.5px rgb(0 0 0 / 0.55);
-  text-shadow: 0 0.06em 0 rgb(0 0 0 / 0.55), 0 0 0.4em color-mix(in srgb, var(--c) 60%, transparent);
-  transform: skewX(-8deg);
-  animation: banner-slam 0.5s cubic-bezier(0.2, 1.5, 0.35, 1) both;
-}
-
-/* Long lines ("NO CASH, NO SPRAY") a size down, so they stay clear of the corners. */
-#act-banner.long b {
-  font-size: clamp(24px, 8vmin, 46px);
-}
-
-#act-banner small {
-  padding: 3px 10px;
-  border-radius: 6px;
-  background: rgb(0 0 0 / 0.55);
-  font: italic 900 clamp(13px, 4.4vmin, 20px)/1.1 var(--display-font);
-  letter-spacing: 0.06em;
-  color: var(--cash);
-  animation: banner-sub 0.4s 0.25s ease-out both;
-}
-
-#act-banner small[hidden] {
-  display: none;
-}
-
-#act-banner[data-tone='count'] b {
-  font-size: clamp(54px, 22vmin, 120px);
-  --c: var(--neon-yellow);
-  animation-duration: 0.35s;
-}
-
-#act-banner[data-tone='go'] b {
-  font-size: clamp(54px, 22vmin, 120px);
-  --c: var(--neon-green);
-}
-
-/* A run's last seconds, counted while you drive: red, a size down, and
-   kept up here, off the car. */
-#act-banner[data-tone='final'] b {
-  font-size: clamp(44px, 15vmin, 96px);
-  --c: #ff4d5e;
-  animation-duration: 0.35s;
-}
-
-/* On a phone the big 3-2-1-GO digits would sit on the activity card (its
-   clock is what they're counting toward): drop them onto the held car. */
-@media (max-height: 500px) {
-  #act-banner[data-tone='count'],
-  #act-banner[data-tone='go'] {
-    top: 50%;
-  }
-}
-
-#act-banner[data-tone='pass'] {
-  --c: var(--neon-green);
-}
-
-#act-banner[data-tone='gold'] {
-  --c: var(--gold);
-}
-
-#act-banner[data-tone='fail'] {
-  --c: #ff4d5e;
-}
-
-#act-banner[data-tone='fail'] small {
-  color: #ffd0d4;
-}
-
-#act-banner[data-tone='info'] {
-  --c: var(--neon-cyan);
-}
-
-/* A mission's new objective: can be a long line, so it wraps. */
-#act-banner[data-tone='info'] {
-  width: min(72vw, 560px);
-  white-space: normal;
-}
-
-#act-banner[data-tone='info'] b {
-  font-size: clamp(18px, 6vmin, 32px);
-  line-height: 1.1;
-}
-
-@keyframes banner-slam {
-  0% {
-    transform: skewX(-8deg) scale(2.4);
-    opacity: 0;
-    filter: blur(6px);
-  }
-  60% {
-    opacity: 1;
-    filter: blur(0);
-  }
-}
-
-@keyframes banner-sub {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-}
-
-/* --- Marker prompt: above the HUD's own prompt, between the thumbs --- */
-#act-prompt {
-  position: fixed;
-  z-index: 21;
-  left: 50%;
-  bottom: calc(var(--edge-b) + 60px);
-  max-width: min(44vw, 340px);
-  padding: 6px 14px;
-  border-radius: 999px;
-  background: rgb(10 10 14 / 0.72);
-  border: 1px solid rgb(255 210 63 / 0.55);
-  color: var(--neon-yellow);
-  font: 800 clamp(11px, 3.3vmin, 13px)/1.2 var(--hud-font);
-  letter-spacing: 0.1em;
-  text-align: center;
-  text-shadow: var(--hud-shadow);
-  transform: translateX(-50%);
-  pointer-events: none;
-  animation: prompt-in 0.25s cubic-bezier(0.2, 1.5, 0.4, 1);
-}
-
-#act-prompt[hidden],
-body:not([data-scene='play']) #act-prompt {
-  display: none;
-}
-
-/* Keyboard / pad: the phone's width cap isn't needed; one line for the usual prompts. */
-body:not([data-device='touch']) #act-prompt {
-  max-width: min(70vw, 680px);
-}
-
-/* In a car on touch the bottom centre belongs to NOS and the pedals: the
-   pill sits between the resting steer stick and NOS (pad 204 + NOS 74 px
-   in from the edge), mirrored for left-handed. */
-body[data-device='touch'][data-mode='car'] #act-prompt {
-  left: calc(var(--edge-l) + 150px);
-  max-width: min(340px, calc(100vw - var(--edge-l) - var(--edge-r) - 440px));
-  transform: none;
-  transform-origin: left center;
-  animation-name: act-prompt-side;
-}
-
-body[data-device='touch'][data-mode='car'][data-hand='left'] #act-prompt {
-  left: auto;
-  right: calc(var(--edge-r) + 150px);
-  transform-origin: right center;
-}
-
-@keyframes act-prompt-side {
-  from {
-    transform: scale(0.6);
-    opacity: 0;
-  }
-}
-
-/* --- Cards over the game: results, mission dialogue --- */
-.prog-overlay {
-  z-index: 48;
-  background: radial-gradient(ellipse at center, rgb(10 6 20 / 0.45), rgb(4 4 8 / 0.75));
-}
-
-.prog-card {
-  display: grid;
-  gap: 10px;
-  width: min(560px, 100%);
-  max-height: 100%;
-  padding: 14px 18px 16px;
+.prog-card.ui-card {
+  width: min(42rem, 100%);
   overflow-y: auto;
+  touch-action: pan-y;
   overscroll-behavior: contain;
+  scrollbar-width: none;
+  padding: var(--s-5);
+  border-radius: var(--r-lg);
+  background: var(--road-1);
+  box-shadow: inset 0 0 0 1px var(--line), var(--shadow-3);
+  animation: rise-in var(--mid) var(--out) both;
 }
 
 .prog-head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--s-4);
+  padding-bottom: var(--s-3);
+  border-bottom: 0.3rem solid;
+  border-image: repeating-linear-gradient(90deg, var(--paint) 0 1.45rem, var(--ink) 1.45rem 2.9rem) 1;
 }
 
 .prog-title {
-  font: italic 900 clamp(20px, 6.5vmin, 30px)/1 var(--display-font);
-  letter-spacing: 0.1em;
-  color: #fff;
-  text-shadow: 0 0 14px rgb(255 46 136 / 0.55), 0 3px 0 rgb(80 0 40 / 0.6);
+  font: italic 800 var(--t-2xl) / 0.92 var(--display-font);
 }
 
 .prog-sub {
-  font: 800 11px/1 var(--hud-font);
-  letter-spacing: 0.2em;
   color: var(--ink-dim);
+  text-align: right;
 }
 
 .prog-actions {
   display: flex;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  margin-top: var(--s-4);
 }
 
 .prog-actions .mbtn {
-  flex: 1;
+  flex: 1 1 9rem;
   justify-content: center;
-  font-size: 13px;
-  padding: 8px 10px;
 }
 
-.prog-actions .mbtn.primary {
-  flex: 1.6;
-  font-size: 16px;
-}
+/* --- Results --- */
+.res-why { margin-top: var(--s-3); }
+.res-why:empty { display: none; }
 
-/* Results: the score, the medal, the breakdown. */
 .res-main {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
-}
-
-.res-score {
-  font: italic 900 clamp(30px, 10vmin, 50px)/1 var(--display-font);
-  font-variant-numeric: tabular-nums;
-  color: var(--neon-yellow);
-  text-shadow: 0 3px 0 rgb(0 0 0 / 0.5), 0 0 18px rgb(255 210 63 / 0.35);
-}
-
-.res-side {
   display: grid;
-  gap: 4px;
-  justify-items: start;
-  font: 800 11px/1.2 var(--hud-font);
-  letter-spacing: 0.14em;
-  color: var(--ink-dim);
-}
-
-.res-side b {
-  color: var(--ink);
-  font: italic 900 14px/1 var(--display-font);
-  letter-spacing: 0.04em;
-}
-
-.res-new {
-  padding: 3px 7px;
-  border-radius: 4px;
-  background: var(--neon-yellow);
-  color: #1a1400;
-  font: italic 900 10px/1 var(--display-font);
-  letter-spacing: 0.1em;
-  transform: rotate(-4deg);
-  animation: badge-stamp 0.4s 0.6s cubic-bezier(0.2, 1.6, 0.4, 1) both;
-}
-
-.res-new[hidden] {
-  display: none;
+  grid-template-columns: auto auto 1fr;
+  align-items: center;
+  gap: var(--s-4);
+  margin-block: var(--s-3);
 }
 
 .medal {
-  --m: var(--gold);
+  --metal: #59666a;
   display: grid;
   place-items: center;
-  width: clamp(48px, 15vmin, 64px);
-  aspect-ratio: 1;
+  width: 5.2rem;
+  height: 5.2rem;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #fff 0 8%, var(--m) 40%, color-mix(in srgb, var(--m) 55%, #000) 100%);
-  box-shadow: 0 0 0 3px rgb(0 0 0 / 0.45), 0 0 22px color-mix(in srgb, var(--m) 60%, transparent);
-  color: rgb(0 0 0 / 0.7);
-  font: italic 900 10px/1.1 var(--display-font);
-  letter-spacing: 0.06em;
+  color: var(--on-paint);
+  font: 800 var(--t-md) / 1 var(--display-font);
   text-align: center;
-  text-shadow: 0 1px 0 rgb(255 255 255 / 0.4);
-  animation: medal-in 0.6s 0.3s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+  background: var(--metal);
+  box-shadow: inset 0 0 0 0.25rem var(--metal), inset 0 0 0 0.36rem rgb(20 17 10 / 0.55);
+  animation: slam 0.35s 0.25s var(--out) both;
 }
 
-.medal[data-medal='silver'] {
-  --m: var(--silver);
+.medal[data-medal='bronze'] { --metal: #d08a4e; }
+.medal[data-medal='silver'] { --metal: #c9d2d3; }
+.medal[data-medal='gold'] { --metal: var(--yellow); }
+.medal[data-medal='none'] { color: var(--ink); }
+
+.res-score {
+  font: 800 var(--t-3xl) / 0.9 var(--display-font);
+  font-variant-numeric: tabular-nums;
 }
 
-.medal[data-medal='bronze'] {
-  --m: var(--bronze);
-}
-
-.medal[data-medal='none'] {
-  --m: #555;
-  color: var(--ink-dim);
-  text-shadow: none;
-  box-shadow: 0 0 0 2px rgb(255 255 255 / 0.15);
-  background: rgb(255 255 255 / 0.05);
-}
-
-@keyframes medal-in {
-  from {
-    transform: scale(2.6) rotate(-40deg);
-    opacity: 0;
-  }
-}
-
-.res-why {
-  /* Under the title it explains, clear of the title's glow. */
-  margin: 6px 0 4px;
-  text-align: left;
-  font: 800 11px/1 var(--hud-font);
-  letter-spacing: 0.2em;
-  color: #ff7a88;
-}
-
-.res-why:empty {
-  display: none;
-}
-
-.res-table {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 2px 18px;
-  padding: 7px 12px;
-  border-radius: 10px;
-  background: rgb(0 0 0 / 0.35);
-}
+.res-side { display: grid; justify-items: end; font-size: var(--t-sm); text-align: right; }
+.res-new { padding: 0.1rem 0.5rem; border-radius: var(--r-sm); color: var(--on-paint); font-weight: 700; background: var(--yellow); }
 
 .res-row {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  font: 800 11px/1.5 var(--hud-font);
-  letter-spacing: 0.12em;
-  animation: ws-in 0.3s ease-out both;
-}
-
-.res-row span {
-  flex: 1;
-  opacity: 0.72;
-  white-space: nowrap;
-}
-
-.res-row i {
-  font-style: normal;
-  opacity: 0.6;
+  display: grid;
+  grid-template-columns: 1fr 4rem 7rem;
+  padding: 0.28rem 0;
+  border-top: 1px solid var(--line);
   font-variant-numeric: tabular-nums;
+  animation: fade-in 0.25s ease-out both;
 }
 
-.res-row b {
-  min-width: 52px;
-  text-align: right;
-  font: italic 900 13px/1.2 var(--display-font);
-  font-variant-numeric: tabular-nums;
-  color: var(--neon-yellow);
-}
+.res-row i { font-style: normal; color: var(--ink-dim); text-align: right; }
+.res-row b { text-align: right; }
+.res-row.zero { opacity: 0.55; }
 
-.res-row.zero b {
-  color: var(--ink-dim);
-}
-
-
-/* --- Sheets: shop and progress (over the pause menu too) --- */
+/* --- Shop --- */
 .sheet-cash {
-  display: inline-block;
-  margin-right: 6px;
-  font: italic 900 18px/1 var(--display-font);
-  color: var(--cash);
+  font: 800 var(--t-xl) / 1 var(--display-font);
+  font-variant-numeric: tabular-nums;
+  color: var(--green);
 }
 
 .shop-list {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 8px;
-  padding-top: 6px;
+  grid-template-columns: repeat(auto-fill, minmax(min(19rem, 100%), 1fr));
+  gap: var(--s-2);
 }
 
 .shop-item {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: 1fr auto;
   align-items: center;
-  gap: 10px;
-  min-height: 52px;
-  padding: 8px 12px;
-  border-radius: 10px;
-  background: rgb(255 255 255 / 0.05);
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
-  color: var(--ink);
-  text-align: left;
-  cursor: pointer;
-  font-family: var(--hud-font);
+  gap: var(--s-3);
+  min-height: 4.2rem;
+  padding: var(--s-2) var(--s-3);
   border: 0;
+  border-radius: var(--r-md);
+  color: var(--ink);
+  font: 500 var(--t-sm) / 1.25 var(--hud-font);
+  text-align: left;
+  background: var(--road-2);
+  box-shadow: inset 0 0 0 1px var(--line);
+  cursor: pointer;
   touch-action: manipulation;
 }
 
-.shop-item.nav-focus,
-.shop-item:hover {
-  background: rgb(255 255 255 / 0.1);
-}
-
-.shop-item b {
-  display: block;
-  font: italic 900 13px/1.2 var(--display-font);
-  letter-spacing: 0.06em;
-}
-
-.shop-item small {
-  display: block;
-  margin-top: 2px;
-  font-size: 11px;
-  color: var(--ink-dim);
-}
+.shop-item b { display: block; font: 800 var(--t-lg) / 1.1 var(--display-font); }
+.shop-item small { color: var(--ink-dim); font-size: var(--t-sm); }
 
 .shop-price {
-  font: italic 900 15px/1 var(--display-font);
-  color: var(--cash);
-  white-space: nowrap;
+  padding: 0.35rem 0.55rem;
+  border-radius: var(--r-sm);
+  color: var(--on-paint);
+  font: 800 var(--t-lg) / 1 var(--display-font);
+  font-variant-numeric: tabular-nums;
+  background: var(--yellow);
 }
 
-.shop-item[data-state='broke'] .shop-price {
-  color: #ff7a88;
+.shop-item[data-state='owned'] .shop-price { color: var(--green); background: none; }
+.shop-item[data-state='broke'] .shop-price { color: var(--ink-dim); background: var(--road-3); }
+.shop-item.bought { animation: bought 0.5s ease-out; }
+.denied { animation: denied 0.35s linear; }
+
+@keyframes bought {
+  30% { transform: scale(1.03); background-color: #1d5b3c; }
 }
 
-.shop-item[data-state='owned'] {
-  opacity: 0.55;
+@keyframes denied {
+  20%, 60% { transform: translateX(-5px); }
+  40%, 80% { transform: translateX(5px); }
 }
 
-.shop-item[data-state='owned'] .shop-price {
-  color: var(--ink-dim);
-}
-
-.shop-item.bought {
-  animation: shop-bought 0.45s ease-out;
-}
-
-/* Can't afford it: a shake and a red flash, on the card and the cash. */
-.shop-item.denied {
-  animation: shop-denied 0.4s ease-out;
-}
-
-.sheet-cash.denied {
-  animation: cash-denied 0.5s ease-out;
-}
-
-@keyframes shop-denied {
-  0% {
-    box-shadow: inset 0 0 0 2px #ff4d5e, 0 0 18px rgb(255 77 94 / 0.5);
-  }
-  15%,
-  45%,
-  75% {
-    transform: translateX(-5px);
-  }
-  30%,
-  60% {
-    transform: translateX(5px);
-  }
-}
-
-@keyframes cash-denied {
-  0%,
-  60% {
-    color: #ff4d5e;
-  }
-  20% {
-    transform: scale(1.18);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .shop-item.denied {
-    animation-name: shop-denied-still;
-  }
-}
-
-@keyframes shop-denied-still {
-  0% {
-    box-shadow: inset 0 0 0 2px #ff4d5e;
-  }
-}
-
-@keyframes shop-bought {
-  0% {
-    box-shadow: inset 0 0 0 2px var(--cash), 0 0 24px rgb(93 255 154 / 0.6);
-  }
-}
-
-/* Progress page. */
+/* --- Progress --- */
 .stats-top {
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 6px 4px 10px;
+  gap: var(--s-5);
+  margin-bottom: var(--s-4);
 }
 
-.stats-ring {
-  position: relative;
-  flex: none;
-  width: 72px;
-  height: 72px;
-}
+.stats-done { display: flex; align-items: center; gap: var(--s-3); }
+.stats-ring { position: relative; width: 5.4rem; height: 5.4rem; }
+.stats-ring svg { display: block; width: 100%; height: 100%; transform: rotate(-90deg); }
+.stats-ring circle { fill: none; stroke-width: 9; }
+.stats-ring .track { stroke: var(--road-3); }
+.stats-ring .fill { stroke: var(--yellow); }
+.stats-ring b { position: absolute; inset: 0; display: grid; place-items: center; font: 800 var(--t-xl) / 1 var(--display-font); }
 
-.stats-ring svg {
-  width: 100%;
-  height: 100%;
-  transform: rotate(-90deg);
-}
+.stats-headline span { display: block; color: var(--ink-dim); font-size: var(--t-sm); }
+.stats-headline b { font: 800 var(--t-2xl) / 1 var(--display-font); color: var(--green); font-variant-numeric: tabular-nums; }
 
-.stats-ring circle {
-  fill: none;
-  stroke-width: 7;
-}
-
-.stats-ring .track {
-  stroke: rgb(255 255 255 / 0.12);
-}
-
-.stats-ring .fill {
-  stroke: url(#stats-grad);
-  stroke-linecap: round;
-  stroke-dasharray: 0 200;
-}
-
-.stats-ring b {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  font: italic 900 18px/1 var(--display-font);
-}
-
-/* The ring with its label under it. */
-.stats-done {
-  display: grid;
-  justify-items: center;
-  gap: 4px;
-  font: 800 9.5px/1 var(--hud-font);
-  letter-spacing: 0.16em;
-  color: var(--ink-dim);
-}
-
-.stats-headline {
-  display: grid;
-  gap: 4px;
-  font: 800 11px/1.3 var(--hud-font);
-  letter-spacing: 0.16em;
-  color: var(--ink-dim);
-}
-
-.stats-headline b {
-  font: italic 900 20px/1 var(--display-font);
-  color: var(--cash);
-  letter-spacing: 0.02em;
-}
-
-.stats-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-  gap: 4px 18px;
-}
-
-.stats-grid h3 {
-  grid-column: 1 / -1;
-  margin: 10px 4px 2px;
-  font: 900 10px/1 var(--hud-font);
-  letter-spacing: 0.3em;
-  color: var(--neon-cyan);
-}
+.stats-grid { columns: 20rem; column-gap: var(--s-6); }
+.stats-grid h3 { break-after: avoid; margin-top: var(--s-4); }
+.stats-grid h3:first-child { margin-top: 0; }
 
 .stat {
+  break-inside: avoid;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 2px 10px;
-  padding: 3px 6px;
-  font-size: 12.5px;
+  grid-template-columns: 1fr auto;
+  gap: 0.15rem var(--s-3);
+  padding: 0.35rem 0;
+  border-bottom: 1px solid var(--line);
 }
 
-.stat span {
-  color: var(--ink-dim);
-}
+.stat span { color: #d3d3ca; }
+.stat b { font-variant-numeric: tabular-nums; }
+.stat-bar { grid-column: 1 / -1; height: 0.3rem; background: var(--road-3); overflow: hidden; }
+.stat-bar i { display: block; height: 100%; background: var(--yellow); transform-origin: left; }
 
-.stat b {
-  font: italic 900 13px/1 var(--display-font);
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
+.stat-medal { display: inline-block; width: 0.8rem; height: 0.8rem; margin-left: 0.4rem; border-radius: 50%; background: #d08a4e; }
+.stat-medal[data-medal='silver'] { background: #c9d2d3; }
+.stat-medal[data-medal='gold'] { background: var(--yellow); }
 
-.stat-bar {
-  grid-column: 1 / -1;
-  height: 4px;
-  border-radius: 2px;
-  background: rgb(255 255 255 / 0.1);
-  overflow: hidden;
-}
+.export-list { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: var(--s-2) 0 var(--s-3); font-size: var(--t-sm); }
+.export-list em { width: 100%; font-style: normal; color: var(--ink-dim); }
+.export-list span { padding: 0.15rem 0.5rem; border-radius: var(--r-sm); background: var(--road-3); }
+.export-list .done { color: var(--on-paint); background: var(--green); }
+.export-list .done::before { content: '✓ '; }
 
-.stat-bar i {
-  display: block;
-  height: 100%;
-  background: linear-gradient(90deg, var(--neon-cyan), var(--neon-pink));
-  transform-origin: left center;
+@media (max-height: 30rem) {
+  .prog-card.ui-card { padding: var(--s-3) var(--s-4); }
+  .prog-title { font-size: var(--t-xl); }
+  .res-main { margin-block: var(--s-2); }
+  .medal { width: 3.8rem; height: 3.8rem; }
+  .res-score { font-size: var(--t-2xl); }
+  .res-table { columns: 2; column-gap: var(--s-5); }
+  .res-row { break-inside: avoid; grid-template-columns: 1fr 3rem 4.5rem; padding: 0.12rem 0; font-size: var(--t-sm); }
+  .prog-actions { position: sticky; bottom: calc(-1 * var(--s-3)); margin-top: var(--s-2); padding-block: var(--s-2); background: var(--road-1); }
 }
-
-.stat-medal {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  margin-left: 5px;
-  border-radius: 50%;
-  vertical-align: 0;
-  background: var(--gold);
-}
-
-.stat-medal[data-medal='silver'] {
-  background: var(--silver);
-}
-
-.stat-medal[data-medal='bronze'] {
-  background: var(--bronze);
-}
-
-.export-list {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  padding: 2px 4px;
-}
-
-.export-list em {
-  flex-basis: 100%;
-  margin: 2px 0 1px;
-  font: 800 9.5px/1 var(--hud-font);
-  font-style: normal;
-  letter-spacing: 0.16em;
-  color: var(--ink-dim);
-}
-
-.export-list span {
-  padding: 3px 8px;
-  border-radius: 999px;
-  background: rgb(255 255 255 / 0.07);
-  font: 800 10.5px/1.2 var(--hud-font);
-  letter-spacing: 0.08em;
-}
-
-.export-list span.done {
-  background: rgb(93 255 154 / 0.18);
-  color: var(--cash);
-  text-decoration: line-through;
-}
-
-/* --- Title: cash beside the best score --- */
-.title-cash {
-  font: 800 11px/1 var(--hud-font);
-  letter-spacing: 0.28em;
-  color: var(--ink-dim);
-  animation: fade-up 0.5s 0.8s ease-out both;
-}
-
-.title-cash b {
-  margin-left: 0.4em;
-  font: italic 900 18px/1 var(--display-font);
-  letter-spacing: 0.04em;
-  color: var(--cash);
-  text-shadow: 0 0 12px rgb(93 255 154 / 0.35);
-}
-
-.title-cash[hidden] {
-  display: none;
-}
-
-/* Short phones: tighter cards. */
-@media (max-height: 360px) {
-  .prog-card {
-    gap: 7px;
-    padding: 10px 16px 12px;
-  }
-
-  .res-table {
-    padding: 5px 10px;
-  }
-
-  .res-row {
-    line-height: 1.35;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  #act-banner b,
-  #act-banner small,
-  .medal,
-  .dlg-line,
-  .res-row {
-    animation: none;
-  }
-}
-
-/* --- Area card: the district's name under the radar (ui/areaCard.ts) --- */
-#area-card {
-  position: fixed;
-  top: calc(var(--edge-t) + var(--radar) + 10px);
-  left: var(--edge-l);
-  z-index: 19;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  max-width: calc(var(--radar) + 80px);
-  pointer-events: none;
-  color: var(--ink);
-  text-shadow: var(--hud-shadow);
-  opacity: 0;
-  transform: translateX(-10px);
-  transition:
-    opacity 0.4s ease,
-    transform 0.4s ease;
-}
-
-#area-card.in {
-  opacity: 1;
-  transform: none;
-}
-
-#area-card[hidden],
-body:not([data-scene='play']) #area-card {
-  display: none;
-}
-
-#area-card b {
-  font: italic 900 clamp(14px, 4.4vmin, 20px)/1.05 var(--display-font);
-  letter-spacing: 0.04em;
-}
-
-#area-card small {
-  font: 800 clamp(9px, 2.6vmin, 11px)/1.2 var(--hud-font);
-  letter-spacing: 0.12em;
-  white-space: nowrap;
-  color: var(--ink-dim);
-}
-
-#area-card[data-tone='turf'] small {
-  color: #b9ff7a;
-}
-
-#area-card[data-tone='hostile'] small {
-  color: #ff6b7d;
-}
-
-#area-card[data-tone='friendly'] small {
-  color: var(--cash);
-}
-
-
-/* --- Off-screen threat chevrons (from original hud.css) --- */
-#threats {
-  position: fixed;
-  inset: 0;
-  z-index: 18;
-  pointer-events: none;
-}
-
-body:not([data-scene='play']) #threats {
-  display: none;
-}
-
-.threat {
-  --size: clamp(28px, 6vmin, 40px);
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: var(--size);
-  height: var(--size);
-  margin: calc(var(--size) / -2) 0 0 calc(var(--size) / -2);
-  will-change: transform;
-}
-
-.threat[hidden] {
-  display: none;
-}
-
-/* The bobbing wrapper; the chevron is a clipped colour shape over a slightly
-   larger dark one, so it reads over pale pavement (a filter on a clipped
-   element would be clipped away). */
-.threat i {
-  position: absolute;
-  inset: 0;
-  animation: threat-bob 0.7s ease-in-out infinite alternate;
-}
-
-.threat i::before,
-.threat i::after {
-  content: '';
-  position: absolute;
-  clip-path: polygon(50% 0, 100% 72%, 50% 54%, 0 72%);
-}
-
-.threat i::before {
-  inset: -3px;
-  background: rgb(0 0 0 / 0.75);
-}
-
-.threat i::after {
-  inset: 0;
-  background: #ff8a3c;
-}
-
-.threat.shooter i {
-  animation-duration: 0.35s;
-}
-
-.threat.shooter i::after {
-  background: #ff2a3d;
-}
-
-@keyframes threat-bob {
-  from {
-    transform: translateY(2px) scale(0.92);
-    opacity: 0.75;
-  }
-  to {
-    transform: translateY(-3px) scale(1.08);
-    opacity: 1;
-  }
-}
-
-
-/* --- Engine UI Kit Phase 2 HUD Widgets (Wanted, Score, Radio, Area, Stamp) --- */
-.ui-wanted-hud {
-  position: fixed; z-index: 22; top: calc(max(4px, var(--safe-t, 0px)) + 52px); left: 50%;
-  transform: translateX(-50%); display: grid; justify-items: center; gap: 3px;
-  pointer-events: none; user-select: none; font-family: var(--hud-font);
-}
-body[data-activity] .ui-wanted-hud { top: calc(max(4px, var(--safe-t, 0px)) + 52px + var(--act-h, 50px) + 6px); }
-body:not([data-scene="play"]) .ui-wanted-hud { display: none; }
-.ui-wanted-stars { font: 900 clamp(18px, 4.4vmin, 26px)/1 var(--display-font); letter-spacing: 0.14em; color: var(--neon-yellow, #ffd23f); text-shadow: 0 2px 0 rgb(0 0 0 / 0.7), 0 0 12px rgb(255 210 63 / 0.55); }
-.ui-wanted-hud .escape-meter {
-  position: absolute;
-  top: calc(clamp(18px, 4.4vmin, 26px) + 3px);
-  width: 92%;
-  height: 4px;
-  border-radius: 4px;
-  background: linear-gradient(90deg, #52f6da var(--escape), #0c1224c9 var(--escape));
-  box-shadow: 0 0 0 1px #06111f77;
-}
-.ui-wanted-stars.is-searching { animation: ui-wanted-blink 0.6s ease-in-out infinite alternate; }
-@keyframes ui-wanted-blink { from { opacity: 0.32; } to { opacity: 1; } }
-.ui-wanted-pop { font: italic 900 12px/1 var(--display-font); letter-spacing: 0.18em; color: #ff4d5e; text-shadow: 0 1px 0 rgb(0 0 0 / 0.8); min-height: 12px; }
-.ui-wanted-bar { width: 120px; height: 5px; border-radius: 999px; background: rgb(0 0 0 / 0.55); overflow: hidden; opacity: 0; transition: opacity 0.15s; }
-.ui-wanted-bar:has(i[style*="width: "]:not([style*="width: 0%"])) { opacity: 1; }
-.ui-wanted-bar i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #ff2e88, #ff6b6b); }
-.ui-score-hud {
-  /* Under the demo's #speedo box and weapon pill (same corner): game.ts measures their bottom into --hud-right-bottom. */
-  position: fixed; z-index: 21; top: calc(var(--hud-right-bottom, calc(max(8px, var(--safe-t, 0px)) + 120px)) + 8px); right: max(12px, var(--safe-r, 0px));
-  display: flex; flex-direction: column; align-items: flex-end; gap: 1px;
-  pointer-events: none; user-select: none; font-family: var(--hud-font); text-shadow: var(--hud-shadow);
-}
-body:not([data-scene="play"]) .ui-score-hud { display: none; }
-.ui-score-main { font: italic 900 clamp(20px, 5.4vmin, 28px)/1 var(--display-font); font-variant-numeric: tabular-nums; color: #fff; }
-.ui-score-meta { display: flex; align-items: center; gap: 8px; font: 800 11px/1.1 var(--hud-font); letter-spacing: 0.12em; color: rgb(255 255 255 / 0.72); }
-.ui-score-combo { color: var(--neon-pink, #ff2e88); font: italic 900 13px/1 var(--display-font); }
-.ui-score-feed { margin-top: 2px; font: 800 11px/1.2 var(--hud-font); color: var(--neon-cyan, #2ee6ff); max-width: 240px; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ui-radio-toast {
-  position: fixed; z-index: 24; top: calc(max(4px, var(--safe-t, 0px)) + 50px); left: 50%; transform: translateX(-50%);
-  padding: 5px 14px; border-radius: 10px; background: linear-gradient(180deg, rgb(22 14 38 / 0.9), rgb(10 8 20 / 0.85));
-  border: 1px solid rgb(46 230 255 / 0.45); box-shadow: 0 6px 20px rgb(0 0 0 / 0.45);
-  display: grid; justify-items: center; gap: 1px; pointer-events: none; user-select: none; font-family: var(--hud-font);
-}
-body:not([data-scene="play"]) .ui-radio-toast { display: none; }
-.ui-radio-toast small { font: 900 9.5px/1 var(--hud-font); letter-spacing: 0.2em; color: var(--neon-cyan, #2ee6ff); text-transform: uppercase; }
-.ui-radio-toast b { font: italic 900 14px/1.15 var(--display-font); color: #fff; }
-.ui-area-card {
-  position: fixed; z-index: 21; left: max(12px, var(--safe-l, 0px)); top: calc(max(12px, var(--safe-t, 0px)) + 168px);
-  padding: 5px 12px; border-radius: 8px; background: rgb(10 8 18 / 0.78);
-  border-left: 3px solid var(--neon-pink, #ff2e88); display: grid; gap: 1px; pointer-events: none; user-select: none;
-}
-body:not([data-scene="play"]) .ui-area-card { display: none; }
-.ui-area-card b { font: italic 900 15px/1.1 var(--display-font); letter-spacing: 0.08em; color: #fff; text-transform: uppercase; }
-.ui-area-card small { font: 800 10px/1.1 var(--hud-font); letter-spacing: 0.14em; color: var(--neon-yellow, #ffd23f); text-transform: uppercase; }
-.ui-stamp-banner {
-  position: fixed; z-index: 31; left: 50%; top: 24%; transform: translate(-50%, -50%) skewX(-8deg);
-  padding: 8px 18px; border-radius: 10px; background: linear-gradient(135deg, rgb(255 210 63 / 0.96), rgb(255 122 46 / 0.96));
-  color: #160a1e; box-shadow: 0 8px 28px rgb(0 0 0 / 0.55); display: flex; align-items: baseline; gap: 10px;
-  pointer-events: none; user-select: none; animation: banner-slam 0.45s cubic-bezier(0.2, 1.5, 0.35, 1) both;
-}
-body:not([data-scene="play"]) .ui-stamp-banner { display: none; }
-.ui-stamp-banner b { font: italic 900 clamp(18px, 5vmin, 28px)/1 var(--display-font); letter-spacing: 0.06em; text-transform: uppercase; }
-.ui-stamp-banner span { font: italic 900 15px/1 var(--display-font); color: #062a14; }

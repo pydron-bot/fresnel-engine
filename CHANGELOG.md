@@ -1,5 +1,35 @@
 # Changelog
 
+## 9.0.0-rc.58
+
+### UI kit: Your own look and sounds
+
+- `MinimapRadar` takes a `theme` and can draw without a frame (`frameless`). Markers can carry a letter and a shape, and stay on the rim when they are out of reach.
+- `MenuNav.feedback` reports each step and press, so a game can give its menus sound in one place.
+- `classSetter` joins the writers that touch the page only when a value changes.
+- `SettingsSheet` rows can carry a line of explanation.
+
+### Curbside: One interface
+
+- Every screen of the game, from the title to the driving display, is made from one set of colours, type and parts. [How it is made](docs/CURBSIDE_INTERFACE.md).
+- `npm run test:curbside:screens` checks every screen at six sizes, without starting the game. It runs in CI.
+
+## 9.0.0-rc.57
+
+### Hyper foliage: a whole place from two materials
+
+- `FoliageField` plants a whole place from two materials and one set of shared tiles: 35 kinds of tree, palm, shrub, hedge, flower, fern, grass, boulder, log and stump. Plants sit in cells, with three levels of mesh up close and pictures of the trees beyond. It has a budget for every quality tier and handles seasons, snow, wet leaves, wind and sun through the leaves. It is experimental for now. See the [Guide](docs/GUIDE.md).
+- `WindField.setDirection` turns the wind.
+- `PropInstancer` and the city map builder can leave out prop kinds that something else draws.
+
+### Curbside: One file for each place
+
+- Everything that makes a map itself (names, light, sky, traffic, sounds, races, planting) is now one definition in `examples/curbside-city/places/`. The Studio, the title screen, the After Hours poster and the replay page pick a new place up from there. [How to add one](docs/curbside-places.md).
+
+### Tests
+
+- The check of the code in the guides takes about a quarter of the time, so a busy machine no longer runs into its limit.
+
 ## 9.0.0-rc.56
 
 ### Compatibility: What you can rely on

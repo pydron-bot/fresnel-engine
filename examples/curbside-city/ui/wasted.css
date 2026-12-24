@@ -1,396 +1,97 @@
-/* --- WASTED / BUSTED end-of-life overlay (1:1 original hud.css + wanted.css) --- */
+/* Wasted and busted: the street stays in view, drained; the word is painted across it. */
 #wasted {
+  --paint: var(--red);
   position: fixed;
   inset: 0;
-  z-index: 40;
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: 2.5vmin;
-  pointer-events: none;
-  background: radial-gradient(ellipse at center, rgb(60 0 8 / 0.35), rgb(0 0 0 / 0.78));
-  -webkit-backdrop-filter: grayscale(0.85) brightness(0.8);
-  backdrop-filter: grayscale(0.85) brightness(0.8);
-  animation: wasted-fade 0.6s ease-out both;
-  overflow: hidden;
+  z-index: 42;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-4);
+  padding: var(--edge-t) var(--edge-r) var(--edge-b) var(--edge-l);
   color: var(--ink);
-  font-family: var(--hud-font);
+  font: 500 var(--t-md) / 1.3 var(--hud-font);
+  background: radial-gradient(ellipse at center, rgb(20 6 4 / 0.55), rgb(9 4 3 / 0.9));
+  animation: fade-in 0.5s ease-out both;
 }
 
-#wasted[hidden] {
-  display: none;
-}
-
-@keyframes wasted-fade {
-  0% {
-    background-color: rgb(255 30 40 / 0.55);
-    opacity: 0;
-  }
-  15% {
-    opacity: 1;
-  }
-}
-
-.wasted-slash {
-  position: absolute;
-  left: -10%;
-  right: -10%;
-  top: 50%;
-  height: 27vmin;
-  margin-top: -21vmin;
-  background: linear-gradient(90deg, transparent, rgb(110 0 12 / 0.85) 18%, rgb(110 0 12 / 0.85) 82%, transparent);
-  transform: rotate(-4deg);
-  animation: slash-in 0.45s 0.08s cubic-bezier(0.2, 0.9, 0.3, 1) both;
-}
-
-@keyframes slash-in {
-  from {
-    transform: rotate(-4deg) scaleX(0);
-  }
+#wasted.busted {
+  --paint: var(--blue);
+  background: radial-gradient(ellipse at center, rgb(4 10 22 / 0.55), rgb(3 6 14 / 0.9));
 }
 
 .wasted-title {
-  --tube: #ff2e6e;
-  --ghost: rgb(46 230 255 / 0.6);
-  position: relative;
-  margin-top: -6vmin;
-  font: italic 900 clamp(58px, 20vmin, 128px)/0.9 var(--display-font);
-  letter-spacing: 0.05em;
-  color: transparent;
-  background: linear-gradient(180deg, #fff3f6 0%, #ffb0c8 26%, #ff2e6e 58%, #b0002c 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  filter: drop-shadow(0 0.05em 0 #2a0010) drop-shadow(0 0 0.2em rgb(255 46 110 / 0.6));
-  transform: skewX(-8deg);
-  animation:
-    wasted-slam 0.6s cubic-bezier(0.2, 1.5, 0.35, 1) both,
-    vhs-glitch 4.2s 0.55s steps(1) infinite;
+  font: italic 800 min(11rem, 30vh, 24vw) / 0.78 var(--display-font);
+  letter-spacing: -0.01em;
+  color: var(--paint);
+  text-shadow: 0 0.03em 0 rgb(0 0 0 / 0.6);
+  animation: slam 0.45s 0.15s var(--out) both;
 }
 
-.wasted-title::before,
-.wasted-title::after {
-  content: attr(data-text);
-  position: absolute;
-  left: 0;
-  top: 0;
-  color: transparent;
-  pointer-events: none;
-}
-
-.wasted-title::before {
-  z-index: -1;
-  -webkit-text-stroke: 0.035em var(--tube);
-  transform: translate(0.06em, 0.055em);
-  filter: drop-shadow(0 0 0.1em var(--tube));
-  animation: wasted-flicker 5s 0.8s infinite;
-}
-
-.wasted-title::after {
-  z-index: -2;
-  color: var(--ghost);
-  transform: translate(-0.04em, -0.02em);
-  animation: vhs-tear 4.2s 0.55s steps(1) infinite;
-}
-
-@keyframes vhs-glitch {
-  0%,
-  9%,
-  100% {
-    transform: skewX(-8deg);
-    clip-path: none;
-  }
-  2% {
-    transform: skewX(-8deg) translateX(-0.06em);
-    clip-path: inset(18% 0 52% 0);
-  }
-  4% {
-    transform: skewX(-8deg) translateX(0.08em);
-    clip-path: inset(56% 0 12% 0);
-  }
-  6% {
-    transform: skewX(-8deg) translateX(-0.03em);
-    clip-path: inset(0 0 70% 0);
-  }
-}
-
-@keyframes vhs-tear {
-  0%,
-  9%,
-  100% {
-    transform: translate(-0.04em, -0.02em);
-    clip-path: none;
-  }
-  3% {
-    transform: translate(0.12em, -0.02em);
-    clip-path: inset(30% 0 40% 0);
-  }
-  5% {
-    transform: translate(-0.14em, 0);
-    clip-path: inset(62% 0 8% 0);
-  }
-}
-
-@keyframes wasted-flicker {
-  0%,
-  41%,
-  43%,
-  45%,
-  100% {
-    opacity: 1;
-  }
-  42%,
-  44% {
-    opacity: 0.25;
-  }
-}
-
-#wasted::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: repeating-linear-gradient(0deg, rgb(255 255 255 / 0.035) 0 1px, rgb(0 0 0 / 0.07) 1px 2px, transparent 2px 4px);
-  animation: tape-roll 6s linear infinite;
-}
-
-@keyframes tape-roll {
-  to {
-    background-position: 0 120px;
-  }
-}
-
-@keyframes wasted-slam {
-  0% {
-    transform: skewX(-8deg) scale(2.8);
-    opacity: 0;
-    filter: blur(10px);
-  }
-  60% {
-    opacity: 1;
-    filter: blur(0);
-  }
+.wasted-slash {
+  order: 1;
+  width: min(40rem, 80vw);
+  height: 0.55rem;
+  background: repeating-linear-gradient(90deg, var(--paint) 0 1.45rem, var(--ink) 1.45rem 2.9rem);
+  animation: lay-kerb 0.6s 0.45s var(--out) both;
 }
 
 .wasted-stats {
-  position: relative;
+  order: 2;
   display: grid;
-  gap: 1px;
-  min-width: min(300px, 70vw);
-  padding: 8px 14px;
-  border-radius: 10px;
-  background: rgb(0 0 0 / 0.5);
-  border: 1px solid rgb(255 255 255 / 0.12);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 var(--s-6);
+  width: min(40rem, 100%);
+  animation: rise-in 0.4s 0.7s var(--out) both;
 }
 
 .ws-row {
   display: flex;
   align-items: baseline;
-  justify-content: space-between;
-  gap: 18px;
-  font: 800 clamp(11px, 3.4vmin, 14px)/1.45 var(--hud-font);
-  letter-spacing: 0.14em;
-  animation: ws-in 0.35s ease-out both;
+  gap: var(--s-2);
+  padding: 0.3rem 0;
+  border-bottom: 1px solid var(--line);
 }
 
-.ws-row span {
-  opacity: 0.7;
-}
-
-.ws-row b {
-  font: italic 900 clamp(13px, 4.2vmin, 18px)/1.2 var(--display-font);
-  letter-spacing: 0.02em;
-  font-variant-numeric: tabular-nums;
-}
-
-.ws-score b {
-  color: var(--neon-yellow);
-  font-size: clamp(16px, 5.4vmin, 24px);
-  order: 2;
-}
+.ws-row b { margin-left: auto; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ws-score b { font: 800 var(--t-xl) / 1 var(--display-font); }
+.ws-fine b, .ws-bill b { color: var(--red); }
 
 .ws-badge {
-  order: 1;
-  margin-left: auto;
-  margin-right: -8px;
-  align-self: center;
-  padding: 3px 7px;
-  border-radius: 4px;
-  background: var(--neon-yellow);
-  color: #1a1400;
-  font: italic 900 10px/1 var(--display-font);
-  letter-spacing: 0.1em;
-  text-shadow: none;
-  transform: rotate(6deg);
-  animation: badge-stamp 0.4s 1.1s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+  order: -1;
+  padding: 0.05rem 0.45rem;
+  border-radius: var(--r-sm);
+  color: var(--on-paint);
+  font: 700 var(--t-xs) / 1.4 var(--hud-font);
+  background: var(--yellow);
 }
 
-.ws-badge[hidden] {
-  display: none;
-}
+.ws-cred { grid-column: 1 / -1; padding-top: var(--s-2); }
+.ws-level { display: flex; align-items: center; gap: var(--s-3); padding-top: var(--s-2); }
+.ws-level small { font-weight: 700; }
+.ws-bar { flex: 1; height: 0.6rem; background: var(--road-3); overflow: hidden; }
+.ws-bar i { display: block; height: 100%; background: var(--yellow); transform: scaleX(var(--fill, 0)); transform-origin: left; animation: ws-fill 0.9s 0.9s var(--out) both; }
 
-@keyframes badge-stamp {
-  from {
-    transform: rotate(6deg) scale(2.5);
-    opacity: 0;
-  }
-}
-
-.ws-row:nth-child(1) { animation-delay: 0.45s; }
-.ws-row:nth-child(2) { animation-delay: 0.55s; }
-.ws-row:nth-child(3) { animation-delay: 0.65s; }
-.ws-row:nth-child(4) { animation-delay: 0.75s; }
-.ws-row:nth-child(5) { animation-delay: 0.85s; }
-
-.ws-cred[hidden] {
-  display: none;
-}
-
-.ws-cred {
-  margin-top: 3px;
-  padding-top: 3px;
-  border-top: 1px solid rgb(255 255 255 / 0.12);
-}
-
-.ws-cred .ws-row {
-  animation-delay: 1s;
-}
-
-.ws-cred .ws-row b {
-  order: 2;
-  color: var(--neon-cyan);
-}
-
-.ws-lvlup {
-  background: var(--neon-cyan);
-  color: #001a20;
-  animation-delay: 1.5s;
-}
-
-.ws-level {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  animation: ws-in 0.35s 1.05s ease-out both;
-}
-
-.ws-level small {
-  font: 800 10px/1 var(--hud-font);
-  letter-spacing: 0.18em;
-  opacity: 0.7;
-}
-
-.ws-bar {
-  flex: 1;
-  height: 5px;
-  border-radius: 3px;
-  background: rgb(255 255 255 / 0.15);
-  overflow: hidden;
-}
-
-.ws-bar > i {
-  display: block;
-  height: 100%;
-  width: calc(var(--fill, 0) * 100%);
-  background: var(--neon-cyan);
-  box-shadow: 0 0 8px var(--neon-cyan);
-  animation: ws-bar 0.7s 1.15s ease-out both;
-}
-
-@keyframes ws-bar {
-  from {
-    width: 0;
-  }
-}
-
-@keyframes ws-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
+@keyframes ws-fill {
+  from { transform: scaleX(0); }
 }
 
 .wasted-timer {
-  position: absolute;
-  left: 50%;
-  bottom: calc(var(--edge-b, 12px) + 10px);
-  width: 150px;
-  height: 4px;
-  margin-left: -75px;
-  border-radius: 2px;
-  background: rgb(255 255 255 / 0.18);
+  order: 3;
+  width: min(12rem, 40vw);
+  height: 0.3rem;
+  background: var(--road-3);
   overflow: hidden;
 }
 
-.wasted-timer > i {
-  display: block;
-  height: 100%;
-  background: #ff2a3d;
-  transform-origin: left center;
-  animation: wasted-timer 3s linear both;
+.wasted-timer i { display: block; height: 100%; background: var(--ink); transform-origin: left; animation: ws-timer 3s linear both; }
+
+@keyframes ws-timer {
+  to { transform: scaleX(0); }
 }
 
-@keyframes wasted-timer {
-  from {
-    transform: scaleX(1);
-  }
-  to {
-    transform: scaleX(0);
-  }
-}
-
-/* --- BUSTED: the WASTED screen in police blue --- */
-#wasted.busted {
-  background: radial-gradient(ellipse at center, rgb(0 20 70 / 0.4), rgb(0 0 0 / 0.8));
-  animation-name: busted-fade;
-}
-
-@keyframes busted-fade {
-  0% {
-    background-color: rgb(40 90 255 / 0.55);
-    opacity: 0;
-  }
-  15% {
-    opacity: 1;
-  }
-}
-
-#wasted.busted .wasted-slash {
-  background: linear-gradient(90deg, transparent, rgb(8 30 110 / 0.88) 18%, rgb(8 30 110 / 0.88) 82%, transparent);
-}
-
-#wasted.busted .wasted-title {
-  --tube: var(--neon-cyan);
-  --ghost: rgb(255 46 136 / 0.55);
-  background: linear-gradient(180deg, #f2fbff 0%, #a8e6ff 26%, #3d8bff 58%, #0f2a9a 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  filter: drop-shadow(0 0.05em 0 #020b38) drop-shadow(0 0 0.2em rgb(60 140 255 / 0.6));
-}
-
-#wasted.busted .wasted-timer > i {
-  background: #4f8bff;
-}
-
-.ws-fine {
-  animation-delay: 0.95s;
-}
-
-.ws-bill {
-  animation-delay: 1.05s;
-}
-
-.ws-fine b,
-.ws-bill b {
-  color: #ff6b7d;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .wasted-title,
-  .wasted-title::before,
-  .wasted-title::after,
-  #wasted::after,
-  .wasted-slash,
-  .ws-row {
-    animation: none;
-  }
+@media (max-height: 30rem) {
+  #wasted { gap: var(--s-2); }
+  .ws-row { padding: 0.14rem 0; }
 }

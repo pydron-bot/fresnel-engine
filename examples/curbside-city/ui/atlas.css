@@ -1,0 +1,230 @@
+/* The world map. Sea in bands like a chart, land in asphalt, roads painted as roads. */
+#world-map.ui-overlay {
+  --card: min(23rem, 40vw);
+  z-index: 52;
+  grid-template-columns: minmax(0, 1fr) var(--card);
+  gap: var(--s-4);
+  place-items: stretch;
+  background: #0e2229;
+}
+
+.wm-map {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  container-type: size;
+}
+
+.wm-map > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+#world-map .shore path { stroke-linejoin: round; }
+#world-map .shore.s0 { stroke: #112a32; }
+#world-map .shore.s1 { stroke: #15323b; }
+#world-map .shore.s2 { stroke: #1a3c46; }
+#world-map .shore.s3 { stroke: #2b5561; }
+#world-map .land { fill: #222c2e; }
+
+#world-map .detail :is(.streets, .crane, .palm path) { fill: none; }
+#world-map .detail .streets { stroke: #323f41; stroke-width: 4; }
+#world-map .detail .tower { fill: #3d4a4b; }
+#world-map .detail .hill { fill: #3a474a; }
+#world-map .detail .snow { fill: #dfe6e2; }
+#world-map .detail .crane { stroke: #6d6350; stroke-width: 3.5; }
+#world-map .detail .boxes { fill: #6b4a33; }
+#world-map .detail .palm path { stroke: #4e7a68; stroke-width: 3; stroke-linecap: round; }
+#world-map .detail .sunset { fill: #6e3b52; stroke: #6e3b52; stroke-width: 3; }
+#world-map .detail .lake { fill: #1d4450; }
+#world-map .inset { fill: none; stroke: #55635f; stroke-width: 2; stroke-dasharray: 7 6; }
+
+#world-map .road path,
+#world-map .route path { fill: none; stroke-linecap: round; }
+#world-map .road .bed { stroke: #0b1113; stroke-width: 17; }
+#world-map .road .top { stroke: #55646a; stroke-width: 11; }
+#world-map .road .line { stroke: #f3efe4; stroke-width: 1.8; stroke-dasharray: 9 9; }
+#world-map .road.shut .top { stroke: #30393b; stroke-dasharray: 16 10; stroke-linecap: butt; }
+#world-map .road.shut .line { display: none; }
+#world-map .route path { stroke: var(--yellow); stroke-width: 7; }
+
+/* The pins sit in a box shaped like the drawing, so they stay on it at any size. */
+.wm-pins {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  aspect-ratio: 1000 / 720;
+  width: min(100cqw, 100cqh * 1000 / 720);
+}
+
+.wm-pin {
+  position: absolute;
+  left: calc(var(--x) * 100%);
+  top: calc(var(--y) * 100%);
+  width: max(44px, 3.2rem);
+  height: max(44px, 3.2rem);
+  margin: calc(max(44px, 3.2rem) / -2);
+  padding: 0.15rem;
+  border: 0;
+  border-radius: 40%;
+  color: var(--ink);
+  background: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.wm-pin svg,
+.wm-head svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transition: transform var(--fast) var(--out);
+}
+
+.wm-pin text,
+.wm-head text {
+  font: 800 21px / 1 var(--display-font);
+}
+
+.wm-pin b {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  font: 800 var(--t-lg) / 1 var(--display-font);
+  white-space: nowrap;
+  text-shadow: 0 0 3px #10181a, 0 0 6px #10181a, 0 1px 2px #10181a;
+  pointer-events: none;
+}
+
+.wm-pin.label-right b { left: calc(100% + 0.1rem); }
+.wm-pin.label-left b { right: calc(100% + 0.1rem); }
+.wm-pin.label-below b { top: 100%; left: 50%; transform: translateX(-50%); }
+
+.wm-pin.chosen svg { transform: scale(1.28); }
+.wm-pin.chosen b { color: var(--yellow); }
+.wm-pin.shut:not(.chosen) { opacity: 0.6; }
+
+/* You: a ring of kerb round the shield. */
+.wm-pin.here::before {
+  content: '';
+  position: absolute;
+  inset: -0.35rem;
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+}
+
+.wm-pin.label-right:is(.here, .chosen) b { left: calc(100% + 0.6rem); }
+.wm-pin.label-left:is(.here, .chosen) b { right: calc(100% + 0.6rem); }
+.wm-pin.label-below:is(.here, .chosen) b { top: calc(100% + 0.4rem); }
+
+.wm-card {
+  position: relative;
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  max-height: 100%;
+  padding: var(--s-4);
+  border-radius: var(--r-lg);
+  background: var(--road-1);
+  box-shadow: var(--shadow-3);
+}
+
+.wm-place {
+  min-height: 0;
+  overflow-y: auto;
+  touch-action: pan-y;
+  scrollbar-width: none;
+}
+
+.wm-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+}
+
+.wm-head svg { flex: none; width: 3.4rem; height: 3.6rem; }
+
+.wm-head h2 {
+  font: 800 var(--t-xl) / 0.95 var(--display-font);
+}
+
+.wm-head p {
+  margin-top: 0.2rem;
+  color: var(--ink-dim);
+  font-size: var(--t-sm);
+  line-height: 1.25;
+}
+
+.wm-place dl {
+  margin: var(--s-3) 0 0;
+}
+
+.wm-place dl > div {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.15rem var(--s-3);
+  padding: 0.32rem 0;
+  border-top: 1px solid var(--line);
+  font-size: var(--t-sm);
+}
+
+.wm-place dt { color: var(--ink-dim); }
+.wm-place dd { margin: 0; font-weight: 700; text-align: right; }
+
+.wm-bar {
+  grid-column: 1 / -1;
+  height: 0.3rem;
+  background: var(--road-3);
+  overflow: hidden;
+}
+
+.wm-bar::before {
+  content: '';
+  display: block;
+  height: 100%;
+  background: repeating-linear-gradient(90deg, var(--yellow) 0 1.1rem, var(--ink) 1.1rem 2.2rem);
+  clip-path: inset(0 calc(100% - var(--done) * 100%) 0 0);
+}
+
+.wm-shut { margin-top: var(--s-3); }
+
+.wm-buttons {
+  display: grid;
+  gap: var(--s-2);
+}
+
+.wm-go {
+  justify-content: center;
+  text-align: center;
+  min-height: 3.2rem;
+}
+
+.wm-go b { font-size: var(--t-xl); }
+.wm-back { justify-content: center; background: none; }
+
+@media (max-height: 30rem) {
+  .wm-buttons { grid-template-columns: 1fr auto; }
+  .wm-go { min-height: var(--tap); }
+  .wm-go b { font-size: var(--t-lg); }
+  .wm-back { min-width: var(--tap); padding-inline: 0.7rem; }
+  .wm-back .mbtn-text { display: none; }
+  .wm-place dl { margin-top: var(--s-2); }
+  .wm-place dl > div { padding: 0.18rem 0; }
+  .wm-pin b { font-size: var(--t-md); }
+}
+
+@media (max-aspect-ratio: 1/1) {
+  #world-map.ui-overlay {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .wm-card { align-self: end; }
+  .wm-pin b { font-size: var(--t-sm); }
+}

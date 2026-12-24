@@ -49,17 +49,17 @@ export class CurbsideWastedScreen {
     el.hidden = true;
     el.innerHTML = `
       <div class="wasted-slash"></div>
-      <div class="wasted-title" data-text="WASTED">WASTED</div>
+      <div class="wasted-title" data-text="Wasted">Wasted</div>
       <div class="wasted-stats">
-        <div class="ws-row ws-score"><span>SCORE</span><b data-k="score"></b><em class="ws-badge">NEW BEST</em></div>
-        <div class="ws-row"><span>BEST</span><b data-k="best"></b></div>
-        <div class="ws-row"><span>TIME ALIVE</span><b data-k="time"></b></div>
-        <div class="ws-row"><span>KNOCKOUTS</span><b data-k="kos"></b></div>
-        <div class="ws-row"><span>CARS WRECKED</span><b data-k="wrecks"></b></div>
-        <div class="ws-row ws-fine" hidden><span>POINTS LOST</span><b data-k="fine"></b></div>
+        <div class="ws-row ws-score"><span>Score</span><b data-k="score"></b><em class="ws-badge">New best</em></div>
+        <div class="ws-row"><span>Best</span><b data-k="best"></b></div>
+        <div class="ws-row"><span>Time alive</span><b data-k="time"></b></div>
+        <div class="ws-row"><span>Knockouts</span><b data-k="kos"></b></div>
+        <div class="ws-row"><span>Cars wrecked</span><b data-k="wrecks"></b></div>
+        <div class="ws-row ws-fine" hidden><span>Points lost</span><b data-k="fine"></b></div>
         <div class="ws-row ws-bill" hidden><span></span><b data-k="bill"></b></div>
         <div class="ws-cred" hidden>
-          <div class="ws-row"><span>CRED</span><b data-k="cred"></b><em class="ws-badge ws-lvlup">LEVEL UP</em></div>
+          <div class="ws-row"><span>Cred</span><b data-k="cred"></b><em class="ws-badge ws-lvlup">Level up</em></div>
           <div class="ws-level"><small data-k="lvl"></small><span class="ws-bar"><i></i></span></div>
         </div>
       </div>
@@ -85,7 +85,7 @@ export class CurbsideWastedScreen {
 
   show(s: WastedSummary): void {
     const busted = s.variant === 'busted';
-    const title = busted ? 'BUSTED' : 'WASTED';
+    const title = busted ? 'Busted' : 'Wasted';
     this.title.textContent = title;
     this.title.dataset.text = title;
     this.el.classList.toggle('busted', busted);
@@ -111,7 +111,7 @@ export class CurbsideWastedScreen {
 
   cred(gained: number, level: number, into: number, need: number, levelUp: boolean): void {
     this.credGain.textContent = `+${fmt(gained)}`;
-    this.credLevel.textContent = `LV ${level}`;
+    this.credLevel.textContent = `Level ${level}`;
     this.credBar.style.setProperty('--fill', String(Math.max(0, Math.min(1, into / Math.max(1, need)))));
     this.levelUp.hidden = !levelUp;
     this.credBox.hidden = false;

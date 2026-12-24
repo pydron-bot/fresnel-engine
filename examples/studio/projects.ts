@@ -3,6 +3,7 @@
  * migrates or rewrites a project, so an editor opened directly finds exactly what it left.
  */
 import { CUSTOM_MAP_KEY, readMap } from '../curbside-city/workshop/roads';
+import { placeFor, placeList } from '../curbside-city/places/index';
 import { mapToData, parseMap } from '../tethered/src/sim/mapio.ts';
 
 export type Game = 'curbside' | 'tether';
@@ -21,13 +22,13 @@ export interface StudioProject {
 type Reads = Pick<Storage, 'getItem'>;
 type Writes = Pick<Storage, 'getItem' | 'setItem'>;
 
-export const CURBSIDE_WORLDS: readonly [string, string][] = [
-  ['testlake', 'Test Lake'],
-  ['city', 'The City'],
-  ['lowkey', 'Low Key Island'],
-  ['northridge', 'Northridge Valley'],
-  ['sterling', 'Port Sterling'],
-];
+/** The sandbox first: the quickest to open and the one to try things on. */
+export const CURBSIDE_WORLDS: readonly [string, string][] = [...placeList]
+  .sort((a, b) => Number(b.id === 'testlake') - Number(a.id === 'testlake'))
+  .map((p) => [p.id, p.names.full]);
+/** The same worlds in an editor's list, before what it already offers. */
+export const listWorlds = (list: HTMLSelectElement) =>
+  list.prepend(...CURBSIDE_WORLDS.map(([id]) => new Option(placeFor(id).names.short, id)));
 const CURBSIDE_DRAFT = 'studio:curbside:1:';
 const CURBSIDE_SLOT = 'fresnel-curbside-map-slot-';
 const DIRECTOR_DRAFT = 'studio:director:1:';
