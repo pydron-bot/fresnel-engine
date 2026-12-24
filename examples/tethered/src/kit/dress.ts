@@ -4,12 +4,15 @@
 // including ones drawn in the map designer, because it reads only box kinds,
 // teams and geometry.
 //
-// Not wired into the game yet: kit-demo.html uses it. To adopt it, the renderer
-// can replace its box-building loop with `scene.add(dressMap(map, await loadKit()))`
-// (see docs/ASSETS.md).
+// Wired into render.ts via loadArt() / mapKit(); `?kit=0` falls back to
+// procedural box textures.
+
+declare const __VERSION__: string;
 
 import * as THREE from 'three/webgpu';
-import { materialColor, materialRoughness, mix, positionWorld, texture, vec3 } from 'three/tsl';
+import { materialColor, materialRoughness, mix, normalWorldGeometry, positionWorld, texture, vec3 } from 'three/tsl';
+import { addClusteredLighting, type ClusteredLightManager } from '../../../../src/webgpu/lighting/clusteredLights.ts';
+import { specularAaRoughness } from '../../../../src/webgpu/materials/surfaceFx.ts';
 import { TETHER_ASSETS } from '../assetBase.ts';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -39,14 +42,15 @@ export interface LoadOptions {
 export async function loadKit(opts: LoadOptions = {}): Promise<Kit> {
   const base = opts.base ?? TETHER_ASSETS;
   const texDir = opts.half ? 'tex/half/' : 'tex/';
+  const v = typeof __VERSION__ === 'string' ? `?v=${__VERSION__}` : '';
   const [surfMeta, pieceMeta, gltf] = await Promise.all([
-    fetch(base + 'tex/surfaces.json').then((r) => r.json() as Promise<Record<string, SurfaceInfo>>),
-    fetch(base + 'kit.json').then((r) => r.json() as Promise<Record<string, PieceInfo>>),
-    new GLTFLoader().loadAsync(base + 'kit.glb'),
+    fetch(`${base}tex/surfaces.json${v}`).then((r) => r.json() as Promise<Record<string, SurfaceInfo>>),
+    fetch(`${base}kit.json${v}`).then((r) => r.json() as Promise<Record<string, PieceInfo>>),
+    new GLTFLoader().loadAsync(`${base}kit.glb${v}`),
   ]);
   const loader = new THREE.TextureLoader();
   const tex = async (name: string, srgb: boolean, tile: number) => {
-    const t = await loader.loadAsync(`${base}${texDir}${name}.jpg`);
+    const t = await loader.loadAsync(`${base}${texDir}${name}.jpg${v}`);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.repeat.set(1 / tile, 1 / tile);
     t.anisotropy = opts.half ? 2 : 4;
@@ -116,12 +120,20 @@ const CRATE_TINTS = [0x9c4a24, 0x2f6b6b, 0xa8861e, 0x5b6b2a, 0x8a8d90];
 /** Team plate tints (Local 9 blue, Cassius Ore white): a bit darker than the frames' plates. */
 const TEAM_TINT = [0x5a80c4, 0xd0cdc4];
 
+const WHITE = new THREE.Color(1, 1, 1);
 type SurfaceMaterial = THREE.MeshStandardMaterial | THREE.MeshStandardNodeMaterial;
-function surfaceMaterial(kit: Kit, look: Look, cache: Map<string, SurfaceMaterial>, detailed: boolean): SurfaceMaterial {
-  const key = `${look.surface}:${look.tint ?? 'none'}`;
+function surfaceMaterial(
+  kit: Kit,
+  surface: Look['surface'],
+  cache: Map<string, SurfaceMaterial>,
+  detailed: boolean,
+  clustered?: ClusteredLightManager | null,
+  phone = false,
+): SurfaceMaterial {
+  const key = surface;
   let m = cache.get(key);
   if (!m) {
-    const s = kit.surfaces[look.surface];
+    const s = kit.surfaces[surface];
     const options = {
       name: key,
       vertexColors: true,
@@ -134,11 +146,21 @@ function surfaceMaterial(kit: Kit, look: Look, cache: Map<string, SurfaceMateria
       // The ORM channels carry the actual values; these scale them.
       roughness: 0.89,
       metalness: 0.62,
-      color: look.tint !== undefined && s.info.tint ? look.tint : 0xffffff,
+      // Per-box/per-face tints are multiplied into the vertex colour attribute so every box
+      // sharing a surface batches into a single draw call.
+      color: 0xffffff,
     };
-    m = detailed ? new THREE.MeshStandardNodeMaterial(options) : new THREE.MeshStandardMaterial(options);
-    if (look.tint !== undefined && !s.info.tint) m.color.setHex(look.tint).lerp(new THREE.Color(1, 1, 1), 0.4);
-    if (m instanceof THREE.MeshStandardNodeMaterial) addMacroVariation(m);
+    m = detailed || clustered ? new THREE.MeshStandardNodeMaterial(options) : new THREE.MeshStandardMaterial(options);
+    if (m instanceof THREE.MeshStandardNodeMaterial) {
+      if (detailed) addMacroVariation(m);
+      else {
+        m.roughnessNode = specularAaRoughness(materialRoughness, normalWorldGeometry);
+        // Phone skips sun shadows, GTAO, and macro variation's cool lift (1.13, 1.15, 1.18), so
+        // unshadowed warm sunlight + twilight rose grading shifts bare concrete pinkish; balance it slightly cool.
+        if (phone && surface === 'concrete') m.colorNode = materialColor.rgb.mul(vec3(0.76, 0.89, 1.0));
+      }
+      if (clustered) addClusteredLighting(m, clustered);
+    }
     cache.set(key, m);
   }
   return m;
@@ -184,11 +206,11 @@ function getKitNoiseTexture(): THREE.DataTexture {
 function addMacroVariation(m: THREE.MeshStandardNodeMaterial): void {
   // Project along a diagonal so vertical walls and horizontal decking share the same dirt field.
   const plane = positionWorld.xz.add(positionWorld.y.mul(0.61));
-  const broad = texture(getKitNoiseTexture(), plane.div(64 * 31)).r;
-  const grit = texture(getKitNoiseTexture(), plane.div(64 * 9)).g;
+  const broad = texture(getKitNoiseTexture(), plane.div(31)).r;
+  const grit = texture(getKitNoiseTexture(), plane.div(9)).g;
   const dirt = broad.mul(0.62).add(grit.mul(0.38));
   m.colorNode = materialColor.rgb.mul(mix(vec3(1.13,1.15,1.18),vec3(0.76,0.68,0.59),dirt));
-  m.roughnessNode = materialRoughness.mul(dirt.mul(0.44).add(0.77)).clamp(0.16,1);
+  m.roughnessNode = specularAaRoughness(materialRoughness.mul(dirt.mul(0.44).add(0.77)).clamp(0.16, 1), normalWorldGeometry);
 }
 
 /** Box geometry with world-metre UVs, the same mapping as render.ts boxGeometry(). */
@@ -301,6 +323,149 @@ export interface DressOptions {
   skip?: (b: MapBox) => boolean;
   /** Which side's colours a team-owned box wears (attack/defend: the role, so it flips with the side swap). */
   teamOf?: (team: number) => number;
+  /** Merge shadow-casting and non-casting boxes into one bucket per material (for shadowless tiers such as phone). */
+  mergeCast?: boolean;
+  /** Optional clustered light manager to wire real local lights onto dressed surfaces. */
+  clustered?: ClusteredLightManager | null;
+}
+
+/**
+ * Replace only block-shaped trim islands (>= 20 tris whose signed volume fills >= 88% of their AABB,
+ * or thin bars/rungs thinner than 6.5 cm across in two directions) with tight 12-triangle boxes.
+ * Round, tubular, and slanted islands (vent blades/grate, wall pipes/collars, valve wheel/stem,
+ * round lamps, roof-hatch hinges) are kept as modelled.
+ */
+export function simplifyTrimForPhone(src: THREE.BufferGeometry): THREE.BufferGeometry {
+  const posAttr = src.getAttribute('position') as THREE.BufferAttribute;
+  const nrmAttr = src.getAttribute('normal') as THREE.BufferAttribute;
+  const uvAttr = src.getAttribute('uv') as THREE.BufferAttribute;
+  const nv = posAttr.count;
+  const nt = Math.floor(nv / 3);
+  if (nt < 20) return src;
+  const pos = posAttr.array as Float32Array;
+  const nrm = nrmAttr.array as Float32Array;
+  const uv = uvAttr.array as Float32Array;
+
+  const par = new Int32Array(nv);
+  for (let i = 0; i < nv; i++) par[i] = i;
+  const find = (a: number): number => {
+    while (par[a] !== a) {
+      par[a] = par[par[a]];
+      a = par[a];
+    }
+    return a;
+  };
+  const union = (a: number, b: number) => {
+    a = find(a);
+    b = find(b);
+    if (a !== b) par[b] = a;
+  };
+  const weld = new Map<string, number>();
+  for (let i = 0; i < nv; i++) {
+    const k = `${Math.round(pos[i * 3] * 1e4)},${Math.round(pos[i * 3 + 1] * 1e4)},${Math.round(pos[i * 3 + 2] * 1e4)}`;
+    const prev = weld.get(k);
+    if (prev !== undefined) union(i, prev);
+    else weld.set(k, i);
+  }
+  for (let t = 0; t < nt; t++) {
+    const i = t * 3;
+    union(i, i + 1);
+    union(i, i + 2);
+  }
+  const islands = new Map<number, number[]>();
+  for (let t = 0; t < nt; t++) {
+    const r = find(t * 3);
+    let list = islands.get(r);
+    if (!list) islands.set(r, (list = []));
+    list.push(t);
+  }
+
+  const outPos: number[] = [];
+  const outNrm: number[] = [];
+  const outUv: number[] = [];
+  const pushOriginal = (tris: number[]) => {
+    for (const t of tris) {
+      for (let k = 0; k < 3; k++) {
+        const i = t * 3 + k;
+        outPos.push(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]);
+        outNrm.push(nrm[i * 3], nrm[i * 3 + 1], nrm[i * 3 + 2]);
+        outUv.push(uv[i * 2], uv[i * 2 + 1]);
+      }
+    }
+  };
+  const pushBox = (
+    x0: number, y0: number, z0: number,
+    x1: number, y1: number, z1: number,
+    u0: number, v0: number, u1: number, v1: number,
+  ) => {
+    const faces: [number[], [number, number, number][]][] = [
+      [[1, 0, 0], [[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]]],
+      [[-1, 0, 0], [[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]]],
+      [[0, 1, 0], [[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]]],
+      [[0, -1, 0], [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]]],
+      [[0, 0, 1], [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]]],
+      [[0, 0, -1], [[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]]],
+    ];
+    const qUv = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
+    for (const [fn, c] of faces) {
+      for (const idx of [0, 1, 2, 0, 2, 3]) {
+        outPos.push(c[idx][0], c[idx][1], c[idx][2]);
+        outNrm.push(fn[0], fn[1], fn[2]);
+        outUv.push(qUv[idx][0], qUv[idx][1]);
+      }
+    }
+  };
+
+  for (const tris of islands.values()) {
+    if (tris.length < 20) {
+      pushOriginal(tris);
+      continue;
+    }
+    let x0 = Infinity, y0 = Infinity, z0 = Infinity;
+    let x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+    let u0 = Infinity, v0 = Infinity, u1 = -Infinity, v1 = -Infinity;
+    for (const t of tris) {
+      for (let k = 0; k < 3; k++) {
+        const i = t * 3 + k;
+        const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
+        const u = uv[i * 2], v = uv[i * 2 + 1];
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+        if (z < z0) z0 = z;
+        if (z > z1) z1 = z;
+        if (u < u0) u0 = u;
+        if (u > u1) u1 = u;
+        if (v < v0) v0 = v;
+        if (v > v1) v1 = v;
+      }
+    }
+    const cx = (x0 + x1) * 0.5, cy = (y0 + y1) * 0.5, cz = (z0 + z1) * 0.5;
+    let vol = 0;
+    for (const t of tris) {
+      const a = t * 9, b = a + 3, c = a + 6;
+      const ax = pos[a] - cx, ay = pos[a + 1] - cy, az = pos[a + 2] - cz;
+      const bx = pos[b] - cx, by = pos[b + 1] - cy, bz = pos[b + 2] - cz;
+      const ex = pos[c] - cx, ey = pos[c + 1] - cy, ez = pos[c + 2] - cz;
+      vol += ax * (by * ez - bz * ey) + ay * (bz * ex - bx * ez) + az * (bx * ey - by * ex);
+    }
+    const sx = x1 - x0, sy = y1 - y0, sz = z1 - z0;
+    const bvol = sx * sy * sz;
+    const fill = bvol > 1e-8 ? Math.abs(vol) / (6 * bvol) : 0;
+    const midExt = [sx, sy, sz].sort((a, b) => a - b)[1];
+    if (fill < 0.88 && midExt >= 0.065) {
+      pushOriginal(tris);
+      continue;
+    }
+    pushBox(x0, y0, z0, x1, y1, z1, u0, v0, u1, v1);
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(outPos, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(outNrm, 3));
+  out.setAttribute('uv', new THREE.Float32BufferAttribute(outUv, 2));
+  src.dispose();
+  return out;
 }
 
 /** Build the dressed map: merged surface meshes + instanced trims. */
@@ -328,13 +493,24 @@ export function dressMap(map: GameMap, kit: Kit, opts: DressOptions = {}): THREE
     const cast = b.kind !== 'floor' && (b.kind !== 'wall' || (map.id === 'nightfall' && b.max.y < 10));
     for (const grp of g.groups) {
       if (map.id === 'nightfall' && b.kind === 'floor' && grp.materialIndex === 3) continue;
-      const mat = surfaceMaterial(kit, faceLooks[grp.materialIndex ?? 0], cache, !!opts.detailed);
+      const look = faceLooks[grp.materialIndex ?? 0];
+      const mat = surfaceMaterial(kit, look.surface, cache, !!opts.detailed, opts.clustered, !!opts.mergeCast);
       const part = new THREE.BufferGeometry();
       for (const name of ['position', 'normal', 'uv', 'color'] as const) {
         const src = g.getAttribute(name);
         part.setAttribute(name, new THREE.BufferAttribute((src.array as Float32Array).slice(grp.start * src.itemSize, (grp.start + grp.count) * src.itemSize), src.itemSize));
       }
-      const bkKey = `${mat.name}:${cast}`;
+      if (look.tint !== undefined) {
+        const tint = new THREE.Color(look.tint);
+        if (!kit.surfaces[look.surface].info.tint) tint.lerp(WHITE, 0.4);
+        const cArr = part.getAttribute('color').array as Float32Array;
+        for (let k = 0; k < cArr.length; k += 3) {
+          cArr[k] *= tint.r;
+          cArr[k + 1] *= tint.g;
+          cArr[k + 2] *= tint.b;
+        }
+      }
+      const bkKey = opts.mergeCast ? mat.name : `${mat.name}:${cast}`;
       let bk = buckets.get(bkKey);
       if (!bk) buckets.set(bkKey, (bk = { mat, cast, parts: [] }));
       bk.parts.push(part);
@@ -397,6 +573,23 @@ export function dressMap(map: GameMap, kit: Kit, opts: DressOptions = {}): THREE
             if (i % 2 === 0) P.put('wall_light', o.clone().setY(b.min.y + Math.min(4, h - 1)).addScaledVector(e.n, 0.33), d, e.n);
             if (h >= 7 && i < cols) P.put('wall_pipes', o.clone().setY(b.min.y + h * 0.62).addScaledVector(d, 0.2), d, e.n, ((e.len / (cols + 1)) - 0.4) / 4);
           }
+          if (h >= 4 && e.len >= 2 && kit.pieces.railing) {
+            const count = Math.max(1, Math.round(e.len / 2));
+            const step = e.len / count;
+            let placed = false;
+            for (let i = 0; i < count; i++) {
+              const o = e.a.clone().addScaledVector(d, i * step).setY(top);
+              const mid = o.clone().addScaledVector(d, step / 2);
+              if (open(mid.clone().setY(top - 0.5), e.n, 0.6) && !P.solid(mid.clone().setY(top + 0.15), b)) {
+                P.put('railing', o, d, e.n, step / 2);
+                placed = true;
+              } else if (placed && kit.pieces.railing_post) {
+                P.put('railing_post', o, d, e.n);
+                placed = false;
+              }
+            }
+            if (placed && kit.pieces.railing_post) P.put('railing_post', e.b.clone().setY(top), d, e.n);
+          }
         }
         break;
       }
@@ -457,6 +650,54 @@ export function dressMap(map: GameMap, kit: Kit, opts: DressOptions = {}): THREE
         }
       }
     }
+  }
+
+  if (opts.mergeCast) {
+    // Shadowless tiers (phone): bake all trim instances into one static mesh per material (~6 draws vs ~31).
+    const trimBuckets = new Map<string, { mat: THREE.Material; geos: THREE.BufferGeometry[] }>();
+    for (const [name, list] of P.mats) {
+      const pc = kit.pieces[name];
+      if (!pc) continue;
+      const raw = pc.geometry.index ? pc.geometry.toNonIndexed() : pc.geometry.clone();
+      const mats = Array.isArray(pc.material) ? pc.material : [pc.material];
+      const groups = raw.groups.length
+        ? raw.groups
+        : [{ start: 0, count: raw.getAttribute('position').count, materialIndex: 0 }];
+      for (const grp of groups) {
+        const mat = mats[grp.materialIndex ?? 0];
+        if (!mat) continue;
+        const base = new THREE.BufferGeometry();
+        for (const attrName of ['position', 'normal', 'uv'] as const) {
+          const src = raw.getAttribute(attrName);
+          if (!src) continue;
+          const arr = src.array as Float32Array;
+          base.setAttribute(attrName, new THREE.BufferAttribute(arr.slice(grp.start * src.itemSize, (grp.start + grp.count) * src.itemSize), src.itemSize));
+        }
+        if (!base.getAttribute('normal')) base.computeVertexNormals();
+        if (!base.getAttribute('uv')) base.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(base.getAttribute('position').count * 2), 2));
+        const simplified = simplifyTrimForPhone(base);
+        let bk = trimBuckets.get(mat.uuid);
+        if (!bk) trimBuckets.set(mat.uuid, (bk = { mat, geos: [] }));
+        for (const m of list) {
+          const g = simplified.clone();
+          g.applyMatrix4(m);
+          bk.geos.push(g);
+        }
+        simplified.dispose();
+      }
+      raw.dispose();
+    }
+    for (const bk of trimBuckets.values()) {
+      const geo = mergeGeometries(bk.geos);
+      for (const g of bk.geos) g.dispose();
+      if (!geo) continue;
+      const mesh = new THREE.Mesh(geo, bk.mat);
+      mesh.castShadow = false;
+      mesh.receiveShadow = true;
+      mesh.userData.sharedMaterial = true;
+      group.add(mesh);
+    }
+    return group;
   }
 
   for (const [name, list] of P.mats) {

@@ -4,7 +4,7 @@
 
 import * as THREE from 'three/webgpu';
 
-/** HDR multiplier for additive effects so they cross the bloom threshold (post.ts LOOK.bloomThreshold). */
+/** HDR multiplier for additive effects so they cross Fresnel's bloom threshold. */
 export const HDR = 2.4;
 
 function markTexture(kind: 'pit' | 'scorch'): THREE.CanvasTexture {

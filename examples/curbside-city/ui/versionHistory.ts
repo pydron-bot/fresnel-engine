@@ -6,6 +6,7 @@
 import './tokens.css';
 import './menu.css';
 import { MenuNav, overlay, type Panel } from '../../../src/index';
+import { offlineText, watchOffline } from '../../../src/offline';
 import { FRONT_DOOR_ICONS } from './icons';
 import { NOOP_FRONT_DOOR_AUDIO, type FrontDoorAudio } from './types';
 
@@ -105,7 +106,7 @@ export class VersionHistory implements Panel {
     this.nav = new MenuNav(root);
     card.innerHTML = `
       <header class="sheet-head"><h2>Version history</h2></header>
-      <div class="sheet-body versions" data-scroll></div>`;
+      <div class="sheet-body versions" data-scroll><p class="offline-state" role="status" hidden></p></div>`;
     const close = document.createElement('button');
     close.type = 'button';
     close.tabIndex = -1;
@@ -115,6 +116,11 @@ export class VersionHistory implements Panel {
     card.querySelector('.sheet-head')!.append(close);
     this.nav.add({ el: close, activate: () => this.back() });
     this.body = card.querySelector('.versions')!;
+    const offline = this.body.querySelector<HTMLElement>('.offline-state')!;
+    watchOffline((status) => {
+      offline.hidden = false;
+      offline.textContent = offlineText(status) + (status.updateReady ? ' · a new version opens next time' : '');
+    });
     this.buildEl = document.createElement('footer');
     this.buildEl.className = 'build-id';
     this.buildEl.textContent = `Build ${buildId}`;

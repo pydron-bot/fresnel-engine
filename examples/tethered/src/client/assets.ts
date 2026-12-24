@@ -42,6 +42,9 @@ export const ART_FILES = [
   'prop_sign_company',
   'prop_floodlight',
   'prop_ore_cart',
+  'prop_barrel',
+  'prop_barrel_rusty',
+  'prop_pipe_run',
 ] as const;
 export type ArtName = (typeof ART_FILES)[number];
 
@@ -78,27 +81,33 @@ export function loadArt(): Promise<void> {
         (k) => void (kit = k),
         (e) => console.warn('art: map kit failed to load, using the box textures', e),
       );
-  loading = Promise.all([
-    kitLoad,
-    ...ART_FILES.map((n) =>
-      // ?v= ties the cache to the release: an updated GLB never meets a stale cached copy.
-      loader.loadAsync(`${base}${n}.glb?v=${__VERSION__}`).then(
-        (g) => {
+  // Batch GLB requests (6 concurrent) so browsers never hit connection/resource limits on cold boot.
+  const loadModels = async () => {
+    let next = 0;
+    const worker = async () => {
+      while (next < ART_FILES.length) {
+        const n = ART_FILES[next++];
+        try {
+          // ?v= ties the cache to the release: an updated GLB never meets a stale cached copy.
+          const g = await loader.loadAsync(`${base}${n}.glb?v=${__VERSION__}`);
           g.scene.traverse((o) => {
             const m = o as THREE.Mesh;
             if (!m.isMesh) return;
             m.castShadow = true;
             m.receiveShadow = true;
-            // Decals and banners are one-sided quads: keep them out of the shadow map.
+            // Decals, banners and tiny emissive/trim accents skip the shadow map to keep pass draw counts lean.
             const mat = m.material as THREE.Material;
-            if (mat.transparent || /^(decal|banner|sign_face)/.test(mat.name)) m.castShadow = false;
+            if (mat.transparent || /^(decal|banner|sign_face|glow|visor|worklight|light|casing)/.test(mat.name)) m.castShadow = false;
           });
           scenes.set(n, g.scene);
-        },
-        (e) => console.warn(`art: ${n}.glb failed to load, using the grey-box stand-in`, e),
-      ),
-    ),
-  ]).then(() => {
+        } catch (e) {
+          console.warn(`art: ${n}.glb failed to load, using the grey-box stand-in`, e);
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(6, ART_FILES.length) }, worker));
+  };
+  loading = Promise.all([kitLoad, loadModels()]).then(() => {
     ready = true;
   });
   return loading;
