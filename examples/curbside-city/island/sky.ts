@@ -156,9 +156,9 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
       const milk = way.mul(grain.mul(0.9).add(0.25)).mul(float(1).sub(lane)).toVar();
       c.addAssign(mix(vec3(0.3, 0.36, 0.56), vec3(0.62, 0.5, 0.46), smoothstep(0.35, 0.75, grain)).mul(milk).mul(night).mul(0.13));
       // Round points, each its own size and tint, in cells the pixels can hold.
-      const cell = sp.mul(0.62).toVar(), id = floor(cell).toVar(), roll = ubHash(id.add(41)).toVar();
+      const cell = sp.mul(0.7).toVar(), id = floor(cell).toVar(), roll = ubHash(id.add(41)).toVar();
       const off = (TSL.fract as N)(cell).sub(0.5).sub(vec2(ubHash(id.add(7)), ubHash(id.add(19))).sub(0.5).mul(0.5)).length();
-      const lit = step(float(0.955).sub(way.mul(0.13)), roll).mul(smoothstep(0.3, 0.06, off)).mul(ubHash(id.add(63)).mul(0.9).add(0.35));
+      const lit = step(float(0.972).sub(way.mul(0.12)), roll).mul(smoothstep(0.19, 0.05, off)).mul(ubHash(id.add(63)).mul(0.9).add(0.35));
       const twinkle = sin(time.mul(1.7).add(roll.mul(900))).mul(0.2).add(0.8);
       c.addAssign(mix(vec3(0.72, 0.84, 1), vec3(1, 0.86, 0.68), ubHash(id.add(85))).mul(lit).mul(twinkle).mul(smoothstep(0, 0.2, up)).mul(night).mul(0.95));
     }
