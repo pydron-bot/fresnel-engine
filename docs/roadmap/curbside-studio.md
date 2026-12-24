@@ -33,7 +33,7 @@ After building the showcase, run `xvfb-run -a npm run test:curbside:wheels` on L
 
 [Drive the park](https://deeek.org/fresnel-engine/curbside-city/index.html?play=1&view=chase&map=northpass) · [Edit the park](https://deeek.org/fresnel-engine/studio/curbside.html?map=northpass) · [After Hours](https://deeek.org/fresnel-engine/curbside-city/index.html?afterhours=1&map=northpass)
 
-A national park in early autumn, up the road north out of Northridge. It is the first Curbside map with hills: see [Hills](../curbside-places.md#hills).
+A national park in early autumn. Drive there over Northridge's gorge bridge: the road goes on through the fog and into the park by its tunnel ([how](curbside-travel.md)). It is the first Curbside map with hills: see [Hills](../curbside-places.md#hills).
 
 | Go to | For |
 |---|---|
@@ -46,7 +46,7 @@ A national park in early autumn, up the road north out of Northridge. It is the 
 | Sulphur Flats | Hot springs. They steam most at dawn |
 | Main Street | Shops, the diner, gas, the ranger station (police), the clinic (hospital) and the motel |
 
-By day hikers walk the eight footpaths and rangers stand at the trailheads. Campfires burn from 16:00 to 01:30. Winifred, in the lookout, has three jobs.
+By day hikers walk the eight footpaths and rangers stand at the trailheads. Campfires burn from 16:00 to 01:30. Winifred, in the lookout, has three jobs. Four things happen only here ([events](../curbside-events.md)): elk crossing the road, a lost hiker, smoke below the lookout and, after 23:12, a train on the old line. To see one now, pause, open Observe and pick it under Street events.
 
 | To change | Edit |
 |---|---|
@@ -55,6 +55,8 @@ By day hikers walk the eight footpaths and rangers stand at the trailheads. Camp
 | The models | `scripts/blender/curbside_park.py`, then `blender --background --factory-startup --python scripts/blender/curbside_park.py` |
 | Falls, steam, leaves, shafts of light, signs | `park.ts` |
 | Woods, sky, colour, contracts | `places/northpass.ts` |
+| Its events | `events/park.ts` |
+| The road from Northridge | `travel/links.ts`, and `WAY_IN` in the map's script for the land under it |
 
 After either script, run `node examples/replay/extract-regions.mjs` and `npx vitest run tests/curbsideNorthpass.test.ts`. The test checks the grades, the lake, the bridges' rails, that nothing stands in a road, and the kit's size.
 
