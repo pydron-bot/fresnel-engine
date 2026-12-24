@@ -1,0 +1,380 @@
+import * as T from 'three/webgpu';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { flatPatch, groundAt } from '../../../src/experimental/landscape';
+import { tileAt, tileKey } from '../../../src/experimental/worldTiles';
+import { WorldRuntime } from '../../../src/experimental/worldRuntime';
+import { aimAt } from '../../../tools/editor/sceneTools';
+import { inspectFrame } from '../../../tools/editor/inspector';
+import { PlaySession } from '../../../tools/editor/play';
+import { ModelCatalog } from '../../../tools/editor/models';
+import { WorldView } from '../../../tools/editor/worldView';
+import { DriveTest, nodes, label, type Layout, type Item } from './document';
+import { speed } from '../../../src/physics/arcadeVehicle';
+
+type Log = (message: string, id?: string, level?: 'error' | 'warning' | 'info') => void;
+const sky = () => {
+  const scene = new T.Scene();
+  scene.background = new T.Color('#b4d5e7');
+  const key = new T.DirectionalLight(0xfff2d8, 2.4);
+  key.position.set(4, 8, 3);
+  scene.add(key, new T.HemisphereLight(0xecf6ff, 0x90898d, 1.65));
+  return scene;
+};
+
+/** Own a single canvas. The edit graph stays mounted and untouched while a simulation runs. */
+export async function viewport(
+  canvas: HTMLCanvasElement,
+  readout: HTMLElement,
+  log: Log,
+  select: (id: string, multi: boolean) => void,
+  move: (x: number, z: number) => void,
+) {
+  const renderer = new T.WebGPURenderer({
+    canvas,
+    antialias: true,
+    forceWebGL: new URLSearchParams(location.search).get('backend') === 'webgl',
+  });
+  await renderer.init();
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+  const backend = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL 2';
+  const scene = sky(),
+    camera = new T.PerspectiveCamera(44, 1, 0.05, 900);
+  const controls = new OrbitControls(camera, canvas);
+  controls.minDistance = 1;
+  controls.maxDistance = 220;
+  controls.maxPolarAngle = 1.54;
+  const models = new ModelCatalog();
+  const view = new WorldView(models);
+  scene.add(view.root);
+  const grid = new T.GridHelper(40, 40, 0x708592, 0x677587);
+  grid.position.y = -0.42;
+  grid.material.transparent = true;
+  grid.material.opacity = 0.23;
+  scene.add(grid);
+  const selection = new T.Box3Helper(new T.Box3(), 0x61ffda);
+  scene.add(selection);
+  const objects = new Map<string, T.Object3D>();
+  const ray = new T.Raycaster();
+  const plane = new T.Plane(new T.Vector3(0, 1, 0), 0.5);
+  let doc: Layout,
+    selected = new Set<string>(),
+    dirty = true,
+    width = 0,
+    height = 0;
+  let play: PlaySession | undefined, walk: WorldRuntime | undefined, worldView: WorldView | undefined;
+  let drive: DriveTest | undefined,
+    driver: Item | undefined,
+    test = false,
+    activeScene = scene,
+    activeCamera = camera;
+  let last = 0,
+    acc = 0,
+    overlay: ReturnType<typeof inspectFrame> | undefined;
+  const keys = new Set<string>();
+  let gesture: { pointer: number; id?: string; origin: T.Vector3; client: T.Vector2; moving: boolean } | undefined;
+  const listeners = new AbortController();
+  const signal = listeners.signal;
+  const invalidate = () => {
+    dirty = true;
+  };
+  controls.addEventListener('change', invalidate);
+  const resize = new ResizeObserver(invalidate);
+  resize.observe(canvas);
+  function highlight() {
+    selection.box.makeEmpty();
+    for (const id of selected) {
+      const obj = objects.get(id);
+      if (obj) selection.box.expandByObject(obj);
+    }
+    selection.visible = !selection.box.isEmpty();
+    if (selection.visible) selection.box.expandByScalar(0.06);
+    invalidate();
+  }
+  function focus() {
+    const center = new T.Vector3(...([doc.spawn?.[0] ?? 0, 0, doc.spawn?.[1] ?? 0] as const));
+    let r = 'tiles' in doc ? 24 : 9;
+    if (selection.visible) {
+      selection.box.getCenter(center);
+      r = Math.max(6, selection.box.getSize(new T.Vector3()).length() * 1.55);
+    }
+    controls.target.copy(center);
+    camera.position.copy(center).addScaledVector(new T.Vector3(0.67, 0.59, 0.92), r);
+    controls.update();
+    invalidate();
+  }
+  function show(data: Layout, ids: Set<string>, reset: boolean) {
+    doc = data;
+    selected = ids;
+    view.dispose();
+    scene.add(view.root);
+    objects.clear();
+    grid.visible = !('tiles' in doc) && !doc.terrain;
+    if ('tiles' in doc) {
+      const first = doc.tiles.find((t) => t.nodes.some((n) => ids.has(n.id)));
+      const [x, z] = first ? [first.x, first.z] : tileAt(...doc.spawn);
+      for (const t of doc.tiles) if (Math.max(Math.abs(t.x - x), Math.abs(t.z - z)) <= 2) view.show(t);
+    } else view.show({ x: 0, z: 0, terrain: doc.terrain ?? flatPatch(), nodes: doc.nodes });
+    view.root.traverse((o) => {
+      if (o.userData.node) objects.set(o.userData.node, o);
+    });
+    highlight();
+    if (reset) focus();
+  }
+  function mark(ids: Set<string>) {
+    selected = ids;
+    if ('tiles' in doc && [...ids].some((id) => !objects.has(id))) show(doc, ids, true);
+    else highlight();
+  }
+  function ground(e: PointerEvent) {
+    return aimAt(ray, canvas, camera, e).ray.intersectPlane(plane, new T.Vector3());
+  }
+  function cancel() {
+    if (gesture?.moving) {
+      for (const n of nodes(doc)) if (selected.has(n.id)) objects.get(n.id)?.position.fromArray(n.position);
+      highlight();
+    }
+    gesture = undefined;
+    controls.enabled = activeScene === scene;
+  }
+  canvas.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (activeScene !== scene || e.button !== 0) return;
+      if (!e.isPrimary) {
+        cancel();
+        return;
+      }
+      const origin = ground(e);
+      if (!origin) return;
+      const id = view.pick(ray);
+      const moving = !!id && selected.has(id) && !e.shiftKey && !e.ctrlKey && !e.metaKey;
+      gesture = { pointer: e.pointerId, id, origin, client: new T.Vector2(e.clientX, e.clientY), moving };
+      if (moving) {
+        controls.enabled = false;
+        canvas.setPointerCapture(e.pointerId);
+      }
+    },
+    { capture: true, signal },
+  );
+  canvas.addEventListener(
+    'pointermove',
+    (e) => {
+      if (!gesture?.moving || gesture.pointer !== e.pointerId) return;
+      const delta = ground(e)?.sub(gesture.origin);
+      if (!delta) return;
+      for (const n of nodes(doc))
+        if (n.parent === null && selected.has(n.id)) objects.get(n.id)?.position.fromArray(n.position).add(delta);
+      highlight();
+    },
+    { signal },
+  );
+  canvas.addEventListener(
+    'pointerup',
+    (e) => {
+      if (!gesture || gesture.pointer !== e.pointerId) return;
+      const g = gesture;
+      cancel();
+      if (g.client.distanceTo(new T.Vector2(e.clientX, e.clientY)) < 5) {
+        if (g.id) select(g.id, e.shiftKey || e.ctrlKey || e.metaKey);
+      } else if (g.moving) {
+        const delta = ground(e)?.sub(g.origin);
+        if (delta) move(delta.x, delta.z);
+      }
+    },
+    { signal },
+  );
+  canvas.addEventListener('pointercancel', cancel, { signal });
+  function key(code: string, down: boolean) {
+    for (const set of [keys, walk?.keys, play?.sim.keys]) if (set) down ? set.add(code) : set.delete(code);
+  }
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      if (activeScene === scene || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (
+        ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code) &&
+        e.target === canvas
+      ) {
+        key(e.code, true);
+        e.preventDefault();
+      }
+    },
+    { signal },
+  );
+  window.addEventListener('keyup', (e) => key(e.code, false), { signal });
+  const clear = () => {
+    keys.clear();
+    walk?.keys.clear();
+    play?.sim.keys.clear();
+  };
+  window.addEventListener('blur', clear, { signal });
+  function start() {
+    cancel();
+    controls.enabled = false;
+    clear();
+    test = false;
+    acc = 0;
+    last = performance.now();
+    const copy = structuredClone(doc);
+    if ('tiles' in copy) {
+      activeScene = sky();
+      activeCamera = new T.PerspectiveCamera(65, 1, 0.04, 400);
+      const world = (worldView = new WorldView(models, { animate: true }));
+      activeScene.add(world.root);
+      const tiles = new Map(copy.tiles.map((t) => [tileKey(t.x, t.z), t]));
+      walk = new WorldRuntime(copy, async (k) => tiles.get(k)!, {
+        onMount: (t) => world.show(t),
+        onUnmount: (t) => world.hide(tileKey(t.x, t.z)),
+        onError: (k, e) => log('Tile ' + k + ' · ' + String(e), undefined, 'error'),
+      });
+    } else {
+      for (const n of copy.nodes)
+        if (n.model && !models.has(n.model)) throw Error('Repair the missing models before playing.');
+      play = new PlaySession(copy, models, canvas);
+      activeScene = play.scene;
+      activeCamera = play.camera;
+      const cars = nodes(copy).filter((n) => n.drive && n.parent === null);
+      driver = cars.find((n) => selected.has(n.id)) ?? cars[0];
+      if (driver) restart(false);
+    }
+    canvas.focus();
+    invalidate();
+    return !!driver;
+  }
+  function restart(auto: boolean) {
+    if (!driver) return;
+    test = auto;
+    drive = new DriveTest(
+      driver,
+      new T.Euler().setFromQuaternion(new T.Quaternion().fromArray(driver.rotation), 'YXZ').y + Math.PI,
+    );
+    log((auto ? 'Testing the bend · ' : 'Driving · ') + label(driver), driver.id);
+  }
+  function stop() {
+    overlay?.dispose();
+    overlay = undefined;
+    play?.dispose();
+    walk?.dispose();
+    worldView?.dispose();
+    if (activeScene !== scene) activeScene.clear();
+    play = undefined;
+    walk = undefined;
+    drive = undefined;
+    driver = undefined;
+    worldView = undefined;
+    activeScene = scene;
+    activeCamera = camera;
+    controls.enabled = true;
+    clear();
+    readout.textContent = '';
+    invalidate();
+  }
+  function inspect() {
+    if (!play) return;
+    if (overlay) {
+      overlay.dispose();
+      overlay = undefined;
+      return;
+    }
+    overlay = inspectFrame(play, 'all', selected);
+    const hit = overlay.data.ray.hit;
+    log(hit ? 'Ray hit · ' + hit.id : 'No object in sight', hit?.id);
+  }
+  function tick() {
+    if (walk) {
+      walk.step();
+      worldView!.update(1 / 60);
+      return;
+    }
+    if (!play) return;
+    if (drive) {
+      if (test && drive.ticks >= 96) return;
+      const k = (code: string) => Number(keys.has(code));
+      drive.step(
+        test ? undefined : { throttle: k('KeyW') - k('KeyS'), steer: k('KeyD') - k('KeyA'), handbrake: !!k('Space') },
+      );
+      if (test && drive.ticks === 96)
+        log('Bend finished · X ' + drive.state.x.toFixed(3) + ' m · Z ' + drive.state.z.toFixed(3) + ' m', driver!.id);
+    }
+    const fired = play.sim.rules?.fired;
+    const before = fired?.size;
+    play.sim.step();
+    if (fired && before !== fired.size) for (const id of [...fired].slice(before)) log('Rule triggered · ' + id, id);
+  }
+  function render(time: number) {
+    if (!dirty && activeScene === scene) return;
+    dirty = false;
+    if (canvas.clientWidth === 0 || canvas.clientHeight === 0) return;
+    if (width !== canvas.clientWidth || height !== canvas.clientHeight) {
+      width = canvas.clientWidth;
+      height = canvas.clientHeight;
+      renderer.setSize(width, height, false);
+    }
+    if (activeCamera.aspect !== width / height) {
+      activeCamera.aspect = width / height;
+      activeCamera.updateProjectionMatrix();
+    }
+    if (activeScene !== scene) {
+      acc += Math.min(0.2, (time - last) / 1000);
+      last = time;
+      while (acc >= 1 / 60) {
+        tick();
+        acc -= 1 / 60;
+      }
+      if (drive && play && driver) {
+        const s = drive.state,
+          obj = play.object(driver.id)!;
+        obj.position.set(
+          s.x,
+          driver.position[1] + groundAt('tiles' in doc ? undefined : doc.terrain, s.x, s.z) + 0.5,
+          s.z,
+        );
+        obj.rotation.y = s.heading - Math.PI;
+        activeCamera.position
+          .copy(obj.position)
+          .add(new T.Vector3(-Math.sin(s.heading) * 6, 3.5, -Math.cos(s.heading) * 6));
+        activeCamera.lookAt(s.x, obj.position.y + 0.6, s.z);
+        readout.textContent =
+          (test && drive.ticks === 96 ? 'Finish · ' : '') +
+          Math.round(speed(s) * 3.6) +
+          ' km/h · X ' +
+          s.x.toFixed(3) +
+          ' · Z ' +
+          s.z.toFixed(3);
+      } else if (play) play.cameraPose();
+      else if (walk) {
+        const p = walk.player;
+        activeCamera.position.set(p.x, p.y + 1.6, p.z);
+        activeCamera.rotation.set(p.pitch, p.yaw, 0, 'YXZ');
+        readout.textContent = walk.resident.size + ' tiles · ' + p.x.toFixed(1) + ' / ' + p.z.toFixed(1);
+      }
+    }
+    renderer.render(activeScene, activeCamera);
+  }
+  await renderer.setAnimationLoop(render);
+  return {
+    show,
+    focus,
+    mark,
+    models,
+    backend,
+    start,
+    stop,
+    inspect,
+    restart,
+    key,
+    memory: () => ({ ...renderer.info.memory }),
+    dispose() {
+      void renderer.setAnimationLoop(null);
+      listeners.abort();
+      resize.disconnect();
+      controls.dispose();
+      stop();
+      view.dispose();
+      selection.dispose();
+      grid.dispose();
+      models.dispose();
+      renderer.dispose();
+    },
+  };
+}
