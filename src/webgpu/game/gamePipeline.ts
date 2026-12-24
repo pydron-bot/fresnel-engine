@@ -1396,10 +1396,13 @@ export class GamePipeline {
     const { first } = this;
     if (this.disposed || !this.waiting || !first) return false;
     this.advanceNodeFrame();
+    const t0 = performanceNow();
     frame(first);
+    const cpuMs = performanceNow() - t0;
     const t = performanceNow();
     await gpuIdle(this.renderer);
-    first.took(performanceNow() - t);
+    // Include synchronous CPU draw/compile time (WebGL first draws can block inside draw calls even when gpuIdle is quick).
+    first.took(Math.max(cpuMs, performanceNow() - t));
     return true;
   }
 
