@@ -60,3 +60,4 @@ export * from './projectBrowser';
 export * from './projectArchive';
 export * from './projectFiles';
 export * from './projectFolder';
+export * from '../ui/hudLayout';
