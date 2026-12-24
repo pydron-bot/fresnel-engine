@@ -41,6 +41,8 @@ function getRenderer(backend: 'wgsl' | 'glsl'): THREE.WebGPURenderer {
     (renderer.backend as unknown as { capabilities: { getUniformBufferLimit(): number } }).capabilities.getUniformBufferLimit = () => 65536;
     // ...and the optional-feature query (no `float32-filterable`: float textures bind as unfilterable, as on most GPUs).
     (renderer as unknown as { hasFeature(name: string): boolean }).hasFeature = () => false;
+    // ...and that depth textures can be compared, which a shadow asks.
+    (renderer as unknown as { hasCompatibility(name: string): boolean }).hasCompatibility = () => true;
   }
   return renderer;
 }
@@ -49,6 +51,8 @@ function getRenderer(backend: 'wgsl' | 'glsl'): THREE.WebGPURenderer {
 export interface BuiltNodeMaterial extends CompiledShaders {
   /** `OnAfterObjectUpdate` / `updateAfter` nodes (e.g. three's previous-instance-matrix copy on the velocity path). */
   updateAfterNodes: Array<{ updateAfter(frame: unknown): unknown }>;
+  /** three's builder, as the renderer reads it (bindings, attributes, update nodes). */
+  builder: THREE.NodeBuilder;
 }
 
 /** Build `object`'s material (or `material`) for `backend` the way the renderer would. Throws on node errors. */
@@ -65,16 +69,21 @@ export function compileNodeMaterial(
 
 /**
  * As {@link compileNodeMaterial}, optionally with an MRT bound (`mrt`: e.g. a pre-pass's) or a velocity MRT (motion blur / TRAA: `builder.needsPreviousData()`
- * is true, so instancing and skinning build their previous-frame paths), returning the after-update nodes too.
+ * is true, so instancing and skinning build their previous-frame paths), lit by `lights`, returning the after-update
+ * nodes too.
  */
 export function buildNodeMaterial(
   object: THREE.Object3D,
   scene: THREE.Scene,
   camera: THREE.Camera,
   backend: 'wgsl' | 'glsl',
-  opts: { material?: THREE.Material; velocity?: boolean; mrt?: THREE.MRTNode | Record<string, THREE.Node> } = {},
+  opts: { material?: THREE.Material; velocity?: boolean; mrt?: THREE.MRTNode | Record<string, THREE.Node>; lights?: THREE.Light[]; lighting?: THREE.Lighting } = {},
 ): BuiltNodeMaterial {
   const r = getRenderer(backend);
+  const prevLighting = r.lighting;
+  // A pass's own (`PassNode.lighting`), and the lights a render would have found in the scene.
+  if (opts.lighting) r.lighting = opts.lighting;
+  if (opts.lights) r.lighting.getNode(scene).setLights(r.lighting.enabled ? opts.lights : []);
   const prevMrt = r.getMRT();
   const prevTarget = r.getRenderTarget();
   let target: THREE.RenderTarget | null = null;
@@ -94,6 +103,7 @@ export function buildNodeMaterial(
   try {
     return buildWith(r, object, scene, camera, backend, opts.material);
   } finally {
+    r.lighting = prevLighting;
     r.setMRT(prevMrt);
     if (target) {
       r.setRenderTarget(prevTarget);
@@ -126,7 +136,7 @@ function buildWith(
   b.material = material ?? ((object as THREE.Mesh).material as THREE.Material);
   b.lightsNode = (r as unknown as { lighting: { getNode(s: THREE.Scene, c: THREE.Camera): unknown } }).lighting.getNode(scene, camera);
   b.build();
-  return { vertex: b.vertexShader, fragment: b.fragmentShader, updateAfterNodes: b.updateAfterNodes };
+  return { vertex: b.vertexShader, fragment: b.fragmentShader, updateAfterNodes: b.updateAfterNodes, builder: b };
 }
 
 /** Number of `@location(n)` vertex inputs of a WGSL vertex shader (WebGPU caps vertex buffers at 8; attributes too). */

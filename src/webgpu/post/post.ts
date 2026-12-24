@@ -167,6 +167,13 @@ function finite(c: N, cap: number): N {
  * 5 horizontal + 5 vertical taps at W/2×H/2 (~19× fewer fetches, eliminating the iGPU AO cliff).
  */
 const postQuad = new THREE.QuadMesh(new THREE.NodeMaterial());
+let noLights: THREE.Lighting | null = null;
+/** The lighting of a pass that draws no light: one for all, as three keeps a scene's shaders by it. */
+function unlit(): THREE.Lighting {
+  noLights ??= Object.assign(new THREE.Lighting(), { enabled: false });
+  return noLights;
+}
+
 let postState = undefined as unknown as THREE.RendererUtils.RendererState;
 /**
  * While `GamePipeline.prewarm` renders: passes that skip their draw when idle (god rays with the sun off-screen)
@@ -755,9 +762,9 @@ export function buildPost(
     const savedSkip: boolean[] = cull ? new Array(cull.skip.length) : [];
     const savedDist: boolean[] = cull ? new Array(cull.distCull.length) : [];
     const grassPreDist = dofMode !== 'off' ? 24 : 18;
-    // The FIRST pre-pass draws the shadow maps: holding them there let the pre-pass bind not-yet-allocated shadow
-    // depth textures, which the main pass then (re)allocated while this frame's pre-pass commands still referenced
-    // them ("Destroyed texture [ShadowDepthTexture] used in a submit" on the first frame).
+    // Not the FIRST one, which draws what it needs: a material that reads a shadow map by itself, held there, bound a
+    // not-yet-allocated depth texture, which the main pass then (re)allocated while this frame's pre-pass commands
+    // still referenced it ("Destroyed texture [ShadowDepthTexture] used in a submit" on the first frame).
     let shadowsPrimed = false;
     const execPrePass = (frame: THREE.NodeFrame) => {
       const restore = shadowsPrimed ? holdShadows(scene) : NO_SHADOW_HOLD;
@@ -815,6 +822,9 @@ export function buildPost(
       if (giOn) pre.albedo = new SurfaceAlbedoNode();
       if (ssrOn || roughView) pre.reflectivity = new SurfaceSsrNode();
       prePass.setMRT(mrt(pre));
+      // Nothing of the light is read from it: without lights its shaders are a fraction of the size, and one per
+      // material whatever lamps and shadows there are. (An override material below has no lights of its own.)
+      prePass.lighting = unlit();
       if (giOn) prePass.getTexture('albedo').type = THREE.UnsignedByteType;
     } else {
       // When neither GTAO, SSR nor normals view is active, skip normal shading (POM, mud slopes) in the pre-pass.
