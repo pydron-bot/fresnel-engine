@@ -38,6 +38,13 @@ interface Report {
 const RETRY_AFTER = 15_000;
 const RETRIES = 6;
 
+/**
+ * The page's own, from before the game started: a game that records what it adds to the page, to take it off with the
+ * next map, would take these off as well when they are added while it plays.
+ */
+const listen = EventTarget.prototype.addEventListener;
+const later = globalThis.setTimeout.bind(globalThis);
+
 let current: OfflineStatus | null = null;
 /** An event target, so a game that takes its listeners off the page when it changes maps takes these off, too. */
 const changes = new EventTarget();
@@ -125,11 +132,11 @@ export async function installOffline(opts: OfflineOptions = {}): Promise<Offline
     } else if (!coming) {
       report({ state: 'unavailable', why: failed ?? 'network' });
       // Browsers end a download that takes minutes, and a server may have a bad moment.
-      if (tries++ < RETRIES) setTimeout(again, RETRY_AFTER);
+      if (tries++ < RETRIES) later(again, RETRY_AFTER);
     }
   };
   const watch = (): void => {
-    registration?.installing?.addEventListener('statechange', refresh);
+    if (registration?.installing) listen.call(registration.installing, 'statechange', refresh);
     refresh();
   };
   const register = async (): Promise<void> => {
@@ -137,7 +144,7 @@ export async function installOffline(opts: OfflineOptions = {}): Promise<Offline
       const found = await workers.register(opts.worker ?? './sw.js', { scope: opts.scope ?? './', updateViaCache: 'none' });
       if (found !== registration) {
         registration = found;
-        registration.addEventListener('updatefound', watch);
+        listen.call(registration, 'updatefound', watch);
       }
       watch();
     } catch (error) {
