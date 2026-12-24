@@ -800,14 +800,14 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   loadProgress.begin('world');
   await host.breathe();
   timer.lap('(paint)');
-  const sky = new GameSky(scene, pipeline, {
+  const sky = await inSteps(GameSky.build(scene, pipeline, {
     hour: currentMapMeta.defaultHour,
     shadowMapSize: pipeline.tier === 'high' || pipeline.tier === 'ultra' ? 2048 : 1024,
     shadowHalfSpan: 72,
     // Curbside's 12 keyframes light the scene (sun / moon, fill, shadows, IBL, exposure).
     timeOfDay: 'keyframes',
     skyKeys,
-  });
+  }), rest);
   /**
    * v6.5.0: the original's game clock (`TimeOfDay`: a day in `CYCLE_SECONDS`), advanced on the render frame's dt (not
    * the sim step) and copied into `sky.hour`; the TIME button glides it (`slewTo`) instead of snapping.
@@ -3351,6 +3351,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
   // A country map's forest (trunks, rocks, logs) and its farm / mill / junkyard props stop cars and people.
   for (let i = 0; i < visualParity.forestSolids.length; i++) {
+    if (i % 256 === 255) await rest('solids');
     const f = visualParity.forestSolids[i];
     if (f.shape === 'circle') collision.addCircle(`forest-${i}`, f.x, f.z, f.r, 'tree', f.h);
     else collision.addOrientedBox(`forest-${i}`, f.x, f.z, f.hx * 2, f.hz * 2, f.heading, 'prop', f.h);

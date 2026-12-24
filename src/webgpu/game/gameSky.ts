@@ -29,6 +29,7 @@
 import * as THREE from 'three/webgpu';
 import { SkyMesh } from 'three/examples/jsm/objects/SkyMesh.js';
 import { NO_DEPTH } from '../core/world';
+import type { Steps } from '../../core/steps';
 import { buildAtmosphere, type AtmosphereSystem } from '../sky/atmosphere';
 import type { StormWeather } from '../sky/stormWeather';
 import type { StormFront } from '../sky/stormFront';
@@ -474,7 +475,17 @@ export class GameSky implements PipelineSkySource {
   /** The shadow camera holds a `fitShadowView` box (restored to the camera-centred square on the next update). */
   private fitted = false;
 
-  constructor(scene: THREE.Scene, pipeline: GamePipeline, opts: GameSkyOptions = {}) {
+  /** A sky made in two steps (`core/steps.ts`), beside a running game: what it is made of, then its first light. */
+  static *build(scene: THREE.Scene, pipeline: GamePipeline, opts: GameSkyOptions = {}): Steps<GameSky> {
+    const sky = new GameSky(scene, pipeline, opts, true);
+    yield 'the sky: dome, clouds, lights';
+    sky.update(pipeline.camera.position, 0);
+    yield 'the sky: its first light';
+    return sky;
+  }
+
+  /** @param later For {@link build}, which gives it its first light in a step of its own. */
+  constructor(scene: THREE.Scene, pipeline: GamePipeline, opts: GameSkyOptions = {}, later = false) {
     this.scene = scene;
     this.pipeline = pipeline;
     this.hour = opts.hour ?? 17.3;
@@ -573,7 +584,7 @@ export class GameSky implements PipelineSkySource {
     }
 
     pipeline.attachSky(this);
-    this.update(pipeline.camera.position, 0);
+    if (!later) this.update(pipeline.camera.position, 0);
   }
 
   /** Advance sun, sky LUTs, ambient, fog, clouds, IBL and the shadow frustum for this frame. */
