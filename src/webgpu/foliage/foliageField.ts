@@ -22,9 +22,10 @@ import {
   mod, modelWorldMatrix, normalize, positionGeometry, positionLocal, positionWorld, pow, screenCoordinate, select, sin, smoothstep, sqrt, step,
   texture, uniform, uniformArray, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
+import { allAtOnce, type Steps } from '../../core/steps';
 import { fx } from '../core/shaderfx';
 import { FOLIAGE_KINDS, layFoliageGeometry, type FoliageKind, type FoliageKindId, type FoliageLod } from './foliageKinds';
-import { bakeFoliageTiles, buildFoliageTileTextures, type FoliageTile, type FoliageTileTextures } from './foliageTiles';
+import { buildFoliageTileTextures, foliageTileSteps, type FoliageTile, type FoliageTileTextures, type PaintedFoliageTiles } from './foliageTiles';
 import { ignDither } from './hyperTrees';
 import type { WindField } from './wind';
 
@@ -99,6 +100,8 @@ export interface FoliageFieldOptions {
   dress?(material: THREE.NodeMaterial): void;
   /** Names the materials, for whoever looks them up in the scene. */
   name?: string;
+  /** Where painted tiles are kept from one field to the next. */
+  painted?: PaintedFoliageTiles;
 }
 
 export interface FoliageLight {
@@ -202,7 +205,7 @@ interface Layer {
 
 export class FoliageField {
   readonly group = new THREE.Group();
-  readonly materials: readonly THREE.NodeMaterial[];
+  materials: readonly THREE.NodeMaterial[] = [];
   readonly stats: FoliageStats = { plants: 0, cover: 0, meshes: 0, pictures: 0, draws: 0, triangles: 0, cells: 0, rebuilds: 0, squeeze: 1, textureBytes: 0 };
 
   private readonly kinds: FoliageKind[];
@@ -212,8 +215,8 @@ export class FoliageField {
   private readonly cells = new Map<number, Cell>();
   private readonly grown = new Map<number, Cell | null>();
   private readonly layers: Layer[] = [];
-  private readonly tiles: FoliageTileTextures;
-  private readonly atlas: Atlas | null;
+  private tiles!: FoliageTileTextures;
+  private atlas: Atlas | null = null;
   private readonly budget: FoliageBudget;
   private readonly cover: FoliageFieldOptions['cover'];
   /** How far ground cover is made: the budget's distance, or further where one of its kinds is seen from further. */
@@ -239,7 +242,8 @@ export class FoliageField {
   private stale = true;
   private disposed = false;
 
-  constructor(o: FoliageFieldOptions) {
+  /** All of it at once, or bare for {@link build} to fill. */
+  constructor(o: FoliageFieldOptions, bare = false) {
     this.budget = o.budget;
     this.cover = o.cover;
     this.coverReach = o.budget.cover <= 0 ? 0 : greater(o.budget.cover, ...(o.kinds ?? []).map((k) => FOLIAGE_KINDS[k]).filter((k) => !k.tree).map((k) => k.reach * o.budget.low + MOVE));
@@ -250,37 +254,54 @@ export class FoliageField {
     ids.sort((a, b) => Number(FOLIAGE_KINDS[b].tree) - Number(FOLIAGE_KINDS[a].tree) || (a < b ? -1 : 1));
     this.kinds = ids.map((id) => FOLIAGE_KINDS[id]);
     ids.forEach((id, i) => { this.slot.set(id, i); this.frame.push(FOLIAGE_KINDS[id].tree ? i : -1); });
-    const trees = this.kinds.filter((k) => k.tree).length;
-
-    const used = new Set<FoliageTile>(this.kinds.flatMap((k) => k.tiles));
-    if (!used.size) used.add('rock');
-    this.tiles = buildFoliageTileTextures(bakeFoliageTiles([...used], o.budget.tile), { surface: o.budget.relief, anisotropy: o.budget.relief ? 4 : 2 });
-
     // Distance bands: three for tree meshes, one for the pictures, then two per low kind.
+    const trees = this.kinds.filter((k) => k.tree).length;
     this.bands = Array.from({ length: 4 + (this.kinds.length - trees) * 2 }, () => new THREE.Vector4());
     this.far = this.bands.map(() => 0);
     this.uBands = uniformArray(this.bands, 'vec4');
     this.setBands();
+    if (!bare) allAtOnce(this.fill(o));
+  }
+
+  /**
+   * `new FoliageField(o)` in small steps, for one made while a game is being played (`allAtOnce`, `inSteps`). Nothing
+   * of it is on the GPU before the first frame that shows it, so one given up half way needs no `dispose`.
+   */
+  static *build(o: FoliageFieldOptions): Steps<FoliageField> {
+    const field = new FoliageField(o, true);
+    yield* field.fill(o);
+    return field;
+  }
+
+  private *fill(o: FoliageFieldOptions): Steps<void> {
+    const trees = this.kinds.filter((k) => k.tree).length;
+    const used = new Set<FoliageTile>(this.kinds.flatMap((k) => k.tiles));
+    if (!used.size) used.add('rock');
+    const images = yield* foliageTileSteps([...used], { size: o.budget.tile, relief: o.budget.relief, painted: o.painted });
+    this.tiles = buildFoliageTileTextures(images, { surface: o.budget.relief, anisotropy: o.budget.relief ? 4 : 2 });
+    yield 'plants: stacking the paintings';
 
     const mesh = this.meshMaterial(o);
     const materials: THREE.NodeMaterial[] = [mesh];
-    this.sow(o.plants);
+    yield 'plants: shading';
+    yield* this.sow(o.plants);
     const layerOf = (t: FoliageTile) => this.tiles.layer.get(t)!;
 
     const near: { geometry: THREE.BufferGeometry }[] = [];
-    this.kinds.forEach((kind, i) => {
+    for (const [i, kind] of this.kinds.entries()) {
       // Pictures are of the full mesh, whatever stands in front of them.
       if (kind.tree) near.push({ geometry: layFoliageGeometry(kind.build(0), layerOf, 0, 0) });
       const levels: FoliageLod[] = kind.tree ? [0, 1, 2] : kind.reach > 75 && kind.leaves === 'none' ? [0, 2] : [0];
-      levels.forEach((lod, k) => {
+      for (const [k, lod] of levels.entries()) {
         const band = kind.tree ? lod : 4 + (i - trees) * 2 + (levels.length > 1 ? k : 1);
         const source = layFoliageGeometry(kind.build(lod), layerOf, band, kind.sway);
         const layer = this.layer(source, mesh, i, band, this.room(i, band));
         layer.mesh.name = `foliage:${kind.id}:${lod}`;
         layer.mesh.castShadow = o.budget.shadows > 0 && (kind.tree || kind.reach > 75) && lod < 2;
         layer.mesh.receiveShadow = true;
-      });
-    });
+        yield `plants: ${kind.id}`;
+      }
+    }
     if (trees) {
       this.atlas = new Atlas(near, this.tiles, o.budget.picture);
       const picture = this.pictureMaterial(o, this.atlas);
@@ -289,7 +310,8 @@ export class FoliageField {
       const layer = this.layer(quad, picture, -1, 3, this.room(-1, 3));
       layer.mesh.name = 'foliage:pictures';
       quad.dispose();
-    } else this.atlas = null;
+      yield 'plants: posing for pictures';
+    }
     this.materials = materials;
     this.stats.textureBytes = this.tiles.bytes + (this.atlas?.bytes ?? 0);
   }
@@ -327,14 +349,18 @@ export class FoliageField {
   }
 
   /** Pack plants into cells. */
-  private sow(plants: readonly FoliagePlant[]): void {
+  private *sow(plants: readonly FoliagePlant[]): Steps<void> {
     const by = new Map<number, FoliagePlant[]>();
     for (const p of plants) {
       const key = cellKey(Math.floor(p.x / CELL), Math.floor(p.z / CELL));
       const list = by.get(key);
       if (list) list.push(p); else by.set(key, [p]);
     }
-    for (const [key, list] of by) this.cells.set(key, this.pack(list));
+    yield 'plants: sorting';
+    for (const [key, list] of by) {
+      this.cells.set(key, this.pack(list));
+      yield 'plants: packing';
+    }
     this.stats.plants = plants.length;
   }
 

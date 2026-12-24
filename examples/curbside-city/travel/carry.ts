@@ -6,18 +6,11 @@
 import type { WeatherState } from '../../../src/world/weatherCycle';
 import type { CameraCarry } from '../curbsideCamera';
 import type { GameCameraRig } from '../../../src/index';
+import type { ArrivingCar } from '../../../src/kits/urban/index';
 import type { Handoff } from '../crossing';
 import type { CurbsideSettings } from '../parityUi';
-
-/** A car in traffic near the player. */
-export interface CarriedCar {
-  archetype: string;
-  paint: number;
-  x: number;
-  z: number;
-  yaw: number;
-  speed: number;
-}
+import { placeFor } from '../places/index';
+import { linksOf } from './links';
 
 /** A police car after them. */
 export interface CarriedUnit {
@@ -65,12 +58,21 @@ export interface TravelCarry {
   /** The weapon in hand and what is left in each. */
   arms: { held: string; ammo: Record<string, number> };
   settings: CurbsideSettings;
-  traffic: CarriedCar[];
+  /** The cars in traffic near them. */
+  traffic: ArrivingCar[];
   police: CarriedUnit[];
 }
 
 /** Cars this near the player are on the same stretch of road, and in view or about to be, m. */
 export const CARRY_WITHIN = 170;
+/** So many of them at most, the nearest: the longest queue two lanes hold in that. */
+export const CARRIED_CARS = 40;
+
+/** The kinds of car that may be on the road round someone who comes to `map` from one of the places it has a road to. */
+export function guestCars(map: string): string[] {
+  const near = linksOf(map as Parameters<typeof linksOf>[0]).map((l) => placeFor(l.to).streets);
+  return [...new Set(near.flatMap((s) => [...s.traffic.mix.map(([kind]) => kind), ...s.always]))];
+}
 
 /** The numbers and switches of `o` (its nested objects are the next map's own). */
 export function plain<T extends object>(o: T, not: readonly (keyof T)[] = []): Record<string, number | boolean> {

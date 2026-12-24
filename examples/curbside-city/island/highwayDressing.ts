@@ -10,6 +10,7 @@ import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const { attribute, Discard, float, Fn, fract, fwidth, If, max, mix, normalWorld, positionWorld, smoothstep, vec2, vec4 } = TSL as any;
+import { allAtOnce, type Steps } from '../../../src/core/steps';
 import { addWorldLight, type CityMapFile } from '../../../src/kits/urban/index';
 import { FOREST_KINDS, type Forest, type ForestSolid, type Scatter } from './forest';
 import { reliefInside, type Relief } from './relief';
@@ -71,7 +72,10 @@ function contentPoints(value: unknown, out: Array<[number, number]>): void {
 }
 
 /** Where the barriers and cuts go: only on verge that is free of lots, driveways, side roads, props and story places. */
-export function planHighway(map: CityMapFile, graph: RoadGraph, relief: Relief | null): HighwayPlan {
+export const planHighway = (map: CityMapFile, graph: RoadGraph, relief: Relief | null): HighwayPlan => allAtOnce(highwayPlanSteps(map, graph, relief));
+
+/** {@link planHighway} in small steps. */
+export function* highwayPlanSteps(map: CityMapFile, graph: RoadGraph, relief: Relief | null): Steps<HighwayPlan> {
   const plan: HighwayPlan = { roads: [], barriers: [], cuts: [] };
   graph.edges.forEach((E, e) => {
     if (E.kind === 'highway' && !E.deck && E.access === 'open') plan.roads.push(e);
@@ -113,6 +117,7 @@ export function planHighway(map: CityMapFile, graph: RoadGraph, relief: Relief |
       put(px, pz, hw, (x, z, own, gap) => own !== e && (px - x) ** 2 + (pz - z) ** 2 < (hw + gap) ** 2);
     }
   });
+  yield 'highways: what is in the way';
   const taken = (x: number, z: number, own: number, gap: number) =>
     squares.get(key(Math.floor(x / CELL), Math.floor(z / CELL)))?.some((test) => test(x, z, own, gap)) ?? false;
 
@@ -125,6 +130,7 @@ export function planHighway(map: CityMapFile, graph: RoadGraph, relief: Relief |
     for (const side of [1, -1] as const) {
       const rail: boolean[] = [], cut: boolean[] = [];
       for (let i = 0; i <= n; i++) {
+        if (i % 128 === 0) yield 'highways: barriers and cuts';
         const s = i * STEP;
         graph.centre(e, s, P);
         const at = (out: number): [number, number] => [P.x - P.tz * (hw + out) * side, P.z + P.tx * (hw + out) * side];
@@ -216,10 +222,14 @@ function nearestOn(graph: RoadGraph, e: number, x: number, z: number, hit: RoadH
 }
 
 /** The forest over the cuts: what stood on a face goes, what stands behind it is lifted onto the top. */
-export function liftForest(forest: Forest, plan: HighwayPlan, graph: RoadGraph): void {
-  const lift = (s: Scatter) => {
+export const liftForest = (forest: Forest, plan: HighwayPlan, graph: RoadGraph): void => allAtOnce(liftForestSteps(forest, plan, graph));
+
+/** {@link liftForest} in small steps. */
+export function* liftForestSteps(forest: Forest, plan: HighwayPlan, graph: RoadGraph): Steps<void> {
+  const lift = function* (s: Scatter): Steps<void> {
     let n = 0;
     for (let i = 0; i < s.count; i++) {
+      if (i % 512 === 511) yield 'highways: woods over the cuts';
       const c = cutAt(plan, graph, s.x[i], s.z[i]);
       if (c && c.out < CUT_TOP + 0.8) continue;
       s.y[n] = s.y[i] + (c ? c.height - 0.25 : 0);
@@ -228,8 +238,8 @@ export function liftForest(forest: Forest, plan: HighwayPlan, graph: RoadGraph):
     }
     s.count = n;
   };
-  lift(forest.trees);
-  lift(forest.under);
+  yield* lift(forest.trees);
+  yield* lift(forest.under);
   // Cedars along the brink, thick as they grow on limestone.
   const t = forest.trees;
   const P: Pose = { x: 0, z: 0, tx: 0, tz: 1 };
@@ -522,7 +532,11 @@ function paintedMaterial(name: string, roughness: number, metalness: number, bed
 }
 
 /** The highways' roadside, ready to add to the island's group. */
-export function createHighwayDressing(graph: RoadGraph, plan: HighwayPlan, castShadow: boolean): { group: THREE.Group; dispose(): void } {
+export interface HighwayDressing { group: THREE.Group; dispose(): void }
+export const createHighwayDressing = (graph: RoadGraph, plan: HighwayPlan, castShadow: boolean): HighwayDressing => allAtOnce(highwayDressingSteps(graph, plan, castShadow));
+
+/** {@link createHighwayDressing} in small steps. */
+export function* highwayDressingSteps(graph: RoadGraph, plan: HighwayPlan, castShadow: boolean): Steps<HighwayDressing> {
   const group = new THREE.Group();
   group.name = 'highway-dressing';
   const verge = vergeMaterial();
@@ -541,8 +555,17 @@ export function createHighwayDressing(graph: RoadGraph, plan: HighwayPlan, castS
   // A mesh a road, so those out of sight aren't drawn.
   for (const e of plan.roads) {
     const m = new Mesher(), r = new Mesher();
-    for (const b of plan.barriers) if (b.edge === e) buildBarrier(m, graph, b);
-    for (const c of plan.cuts) if (c.edge === e) buildCut(r, graph, c);
+    for (const b of plan.barriers) {
+      if (b.edge !== e) continue;
+      yield 'highways: barriers';
+      buildBarrier(m, graph, b);
+    }
+    for (const c of plan.cuts) {
+      if (c.edge !== e) continue;
+      yield 'highways: cuts';
+      buildCut(r, graph, c);
+    }
+    yield 'highways: cuts';
     if (m.pos.length) add('highway-barrier', m.build(), steel, false);
     if (r.pos.length) add('highway-cut', r.build(), rock, true);
   }

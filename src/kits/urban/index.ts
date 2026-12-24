@@ -38,6 +38,7 @@ export {
   sampleReliefHeight,
   sampleReliefInside,
   buildMountainReliefMesh,
+  mountainReliefSteps,
   type MountainReliefData,
   type MountainReliefMesh,
 } from '../../world/mountainRelief';
@@ -180,7 +181,7 @@ export {
   type FacadeKind,
   type WallLayout,
 } from '../../world/facadeRooms';
-export { buildKerbGeometry, createKerbs, type KerbLine, type KerbOptions, type KerbPoint } from '../../world/kerbs';
+export { buildKerbGeometry, createKerbs, kerbSteps, type KerbLine, type KerbOptions, type KerbPoint, type Kerbs } from '../../world/kerbs';
 export { streetWear, type StreetWearInputs } from '../../world/streetWear';
 export { worldSkylight, WORLD_SKYLIGHT } from '../../world/skylight';
 export {
@@ -368,6 +369,7 @@ export {
   type TrafficAgent,
   type TrafficCall,
   type DispatchOptions,
+  type ArrivingCar,
   type TrafficPhysicsTables,
   type TrafficArchetype,
   type DriverTrait,
