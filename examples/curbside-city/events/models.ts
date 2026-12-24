@@ -300,6 +300,7 @@ function spreader(): THREE.BufferGeometry {
 const BUILDERS = {
   box: () => new THREE.BoxGeometry(1, 1, 1),
   cone: () => new Kit().add(new THREE.ConeGeometry(0.17, 0.66, 12), ORANGE, 0, 0.37, 0).add(new THREE.CylinderGeometry(0.105, 0.138, 0.13, 12), WHITE, 0, 0.4, 0).box(0x2a2a2a, 0.42, 0.05, 0.42, 0, 0.025, 0).build(),
+  ball: () => { const k = new Kit().add(new THREE.IcosahedronGeometry(0.15, 1), WHITE, 0, 0, 0); for (const [x, y, z] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) k.box(DARK, 0.09, 0.09, 0.09, x * 0.1, y * 0.1, z * 0.1); return k.build(); },
   crate, barrel, container, trestle, sign, board: pavementBoard, camera: filmCamera, light: filmLight, plane, propeller,
   ostrich, ostrichLeg, duck, umbrella, rock, heap, bag: holdall, guitar, balloons, float: carnivalFloat, arch, spreader, pigeon, pigeonUp,
 } as const;
@@ -308,7 +309,7 @@ export type ModelKind = keyof typeof BUILDERS;
 
 /** How many of each may be out at once. */
 export const MODEL_CAP: Readonly<Record<ModelKind, number>> = {
-  box: 90, cone: 28, crate: 16, barrel: 14, container: 3, trestle: 10, sign: 4, board: 8, camera: 2, light: 3, plane: 1, propeller: 1,
+  box: 90, ball: 1, cone: 28, crate: 16, barrel: 14, container: 3, trestle: 10, sign: 4, board: 8, camera: 2, light: 3, plane: 1, propeller: 1,
   ostrich: 2, ostrichLeg: 4, duck: 9, umbrella: 36, rock: 22, heap: 18, bag: 20, guitar: 2, balloons: 8, float: 3, arch: 1, spreader: 1, pigeon: 24, pigeonUp: 24,
 };
 /** Big enough to need a shadow. */

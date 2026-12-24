@@ -3764,7 +3764,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   let eventHeli: { x: number; y: number; z: number; yaw: number; pitch: number; bank: number; rotor: number } | null = null;
   const eventMoment = { weekday: 0, raining: 0, lightning: 0, radio: false, held: false };
   let lastHour = clock.hour;
-  const onDuty = (): boolean => missionEngine.activeJob !== null || activeRaceIdx >= 0 || sideJobs.taxiActive || sideJobs.serviceRole !== 'none' || chaosRun.active || frenzyEngine.active;
+  const onDuty = (): boolean => missionEngine.activeJob !== null || activeRaceIdx >= 0 || sideJobs.taxiActive || sideJobs.serviceRole !== 'none' || chaosRun.active || frenzyEngine.active !== null;
   const eventAreaAt = (x: number, z: number): string => areaTitle(city.areaMap.lookup(x, z).name || currentMapMeta.name);
   const events = new CurbsideEvents({
     scene,
@@ -3789,7 +3789,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       sting: (name) => radioAudio.playSting(name),
       pay: (amount, reason) => earnCash(amount, reason),
       heat: (stars, reason) => addHeat(stars, false, reason),
-      hurt: (amount) => { if (onFoot) hurtPlayer(amount); else applyDamage(amount); },
+      hurt: (amount) => { if (onFoot) hurtPlayer(amount); else applyCarDamage(ownCar, amount); },
       drag: (share) => {
         const k = Math.pow(Math.max(0.02, share), 1 / 60);
         playerPhys.vx *= k;

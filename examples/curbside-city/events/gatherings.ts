@@ -3,7 +3,7 @@ import type { SidewalkPed, TrafficAgent } from '../../../src/kits/urban/index';
 import { gapTo, pointAhead, straightOn } from '../laneTrack';
 import type { Thing } from './props';
 import { barricade } from './mishaps';
-import { BRIDE, BUSKER, CREW, DIRECTOR, GROOM, KEEPER, STAR, STEWARD, STUNT, dancer, runner } from './outfits';
+import { BRIDE, BUSKER, CREW, DIRECTOR, GROOM, KEEPER, STAR, STEWARD, STUNT, dancer, runner, tourist } from './outfits';
 import type { Script, Spot, Stage } from './stage';
 import { between, type CurbsideEvent } from './types';
 
@@ -471,7 +471,89 @@ function* arrival(s: Stage, at: Spot, limo: TrafficAgent): Script {
   if (minder) yield* s.until(() => s.board(minder, limo), 8);
 }
 
+function* ballInRoad(s: Stage, at: Spot, who: SidewalkPed): Script {
+  const { hooks } = s;
+  s.intensity = 0.1;
+  s.marked = false;
+  const lift = 0.15, ball = s.put('ball', who.x, who.z, 0, 0xffffff, lift);
+  // Kept up on the pavement until a car is coming: the player's.
+  let touch = 0;
+  const come = yield* s.until(() => {
+    s.face(who, at);
+    touch += s.dt * 5;
+    ball.y = s.groundAt(ball.x, ball.z) + lift + Math.abs(Math.sin(touch)) * 0.75;
+    const p = s.off({ ...who, yaw: who.yaw }, 0, 0.6);
+    ball.x = p.x;
+    ball.z = p.z;
+    return who.mode !== 'walk' || (s.near(at, 14 + s.world.pace * 1.9) && s.world.ahead(at.x, at.z) > 0.4);
+  }, 50);
+  if (!come || who.mode !== 'walk') return;
+  s.throw(ball, Math.sin(who.yaw) * 6.2, 1.8, Math.cos(who.yaw) * 6.2, lift);
+  hooks.sound('knock', ball.x, ball.z, 0.6, 1.8);
+  yield* s.wait(0.5);
+  const fast = s.world.pace;
+  let slowest = fast;
+  yield* s.until(() => { slowest = Math.min(slowest, s.world.pace); return s.go(who, ball.x, ball.z, 3.7, 0.6) <= 0.6 || who.mode !== 'walk'; }, 9);
+  if (who.mode !== 'walk') { if (s.near(who, 14)) hooks.gossip(['Someone went after a ball by {area} {when}, and a car didn’t stop.'], at.x, at.z); return; }
+  const home = s.off(at, 6.4);
+  yield* s.until(() => { const p = s.off({ ...who, yaw: who.yaw }, 0.2, 0.3); ball.x = p.x; ball.z = p.z; ball.y = s.groundAt(p.x, p.z) + 1; return s.go(who, home.x, home.z, 3.4, 0.6) <= 0.6 || who.mode !== 'walk'; }, 9);
+  if (who.mode === 'walk' && s.near(at, 30) && fast > 5 && slowest < fast * 0.45) {
+    s.face(who, { x: s.deps.playerX, z: s.deps.playerZ });
+    s.model(who)?.hail(1.4);
+    hooks.remember(who, 15);
+    s.say('Stranger', 'Thanks! Sorry! Thanks!', 3);
+  }
+  yield* s.until(() => { const p = s.off({ ...who, yaw: who.yaw }, 0.2, 0.3); ball.x = p.x; ball.z = p.z; return who.mode !== 'walk'; }, 3);
+  ball.gone = true;
+}
+
+function* snapshot(s: Stage, pair: SidewalkPed[]): Script {
+  const { hooks } = s;
+  s.intensity = 0.1;
+  s.marked = false;
+  const [a, b] = pair;
+  s.x = a.x;
+  s.z = a.z;
+  let posing = 0, waved = false;
+  const done = yield* s.until(() => {
+    const you = { x: s.deps.playerX, z: s.deps.playerZ };
+    for (const p of pair) if (p.mode === 'walk') s.face(p, s.near(p, 30) ? you : { x: p === a ? b.x : a.x, z: p === a ? b.z : a.z });
+    if (s.near(a, 16) && s.every(2.8)) s.model(a)?.hail(1.2);
+    if (!waved && s.near(a, 12)) { waved = true; s.say('Tourist', 'Excuse me! Would you take our picture?', 4); }
+    if (!s.deps.playerInCar && s.stopped(a, 4.2)) {
+      if (posing === 0) for (const p of pair) s.model(p)?.cheer(2.4);
+      posing += s.dt;
+    }
+    return posing > 2 || pair.some((p) => p.mode !== 'walk');
+  }, 50);
+  if (!done || pair.some((p) => p.mode !== 'walk')) return;
+  s.deps.flashes.flash(s.deps.playerX, s.groundAt(a.x, a.z) + 1.5, s.deps.playerZ, 0xffffff, 2.6, 11, 0.12);
+  hooks.sound('pickup', a.x, a.z, 0.7, 1.7);
+  hooks.pay(15, 'You took their picture');
+  for (const p of pair) hooks.remember(p, 20);
+  s.say('Tourist', s.pick(['Your thumb’s in it. It’s perfect.', 'Oh, that’s going on the wall.', 'One day you’ll be asking us!']), 4);
+  yield* s.wait(4);
+}
+
 export const GATHERINGS: readonly CurbsideEvent[] = [
+  {
+    id: 'ball', title: 'A ball in the road, and somebody after it', size: 'small', group: 'people', rules: { limit: 90, leave: 130 },
+    when: (w) => (w.deps.playerInCar && between(w.deps.hour, 8, 21) && w.raining < 0.4 ? 0.9 : 0),
+    run(s) {
+      const at = s.spot({ min: 34, max: 75, length: 16 });
+      const who = at && s.person(s.off(at, 6.4));
+      return who ? ballInRoad(s, at, who) : null;
+    },
+  },
+  {
+    id: 'tourists', title: 'Tourists who want their picture taken', size: 'small', group: 'show', rules: { limit: 70, leave: 110 },
+    when: (w) => (between(w.deps.hour, 9, 21) && w.raining < 0.3 ? (w.deps.playerInCar ? 0.15 : 1.3) : 0),
+    run(s) {
+      const at = s.spot({ min: 26, max: 55 });
+      const a = at && s.person(s.off(at, 6.6, 0.45), tourist(0)), b = a && s.person(s.off(at, 6.6, -0.45), tourist(1));
+      return a && b ? snapshot(s, [a, b]) : null;
+    },
+  },
   {
     id: 'film-shoot', title: 'Film shoot, stunt included', size: 'big', group: 'show', rules: { limit: 170, blocks: true },
     when: (w) => (between(w.deps.hour, 7, 23) && w.raining < 0.3 ? 0.9 : 0),

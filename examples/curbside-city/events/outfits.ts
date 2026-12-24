@@ -25,3 +25,4 @@ export const BUSKER: Outfit = { shirt: 0x8b3a2f, pants: 0x2f3f5a, shoes: 0x4a2f1
 const RUNNER_SHIRTS = [0xe8413c, 0xf6c22e, 0x3aa1e0, 0x4db566, 0xf07ab2, 0xf5f5f0, 0xff7b2e, 0x8a5fd0];
 export const runner = (i: number): Outfit => ({ shirt: RUNNER_SHIRTS[i % 8], pants: i % 3 ? 0x1d2430 : 0x3a4a6a, shoes: [0xf5f5f0, 0xe8413c, 0x3aa1e0][i % 3], hair: [0x2a1a10, 0x6b4a2b, 0x111114, 0xb98a4a][i % 4], skin: [0xe0ac84, 0x8a5a3c, 0xc68c62, 0x5e3b26][(i * 3) % 4] });
 export const dancer = (i: number): Outfit => ({ shirt: RUNNER_SHIRTS[(i * 3) % 8], pants: RUNNER_SHIRTS[(i * 5 + 2) % 8], shoes: 0xf5e6a8, hair: RUNNER_SHIRTS[(i + 4) % 8], skin: [0x8a5a3c, 0xc68c62, 0xe0ac84][i % 3], accent: 0xffd84a });
+export const tourist = (i: number): Outfit => ({ shirt: [0xff9a3c, 0x3fb8af][i % 2], pants: [0xd9c79a, 0xf0ede2][i % 2], shoes: 0xf5f5f0, hair: [0xc9c4bb, 0x9a5a32][i % 2], skin: [0xe8b796, 0xd9a074][i % 2], accent: 0x6b4226, look: with_({ hat: 1, back: 1, pattern: 1 }) });

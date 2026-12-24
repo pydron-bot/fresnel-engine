@@ -711,12 +711,15 @@ export const WILD: readonly CurbsideEvent[] = [
   },
   {
     id: 'lost-wallet', title: 'A dropped wallet', size: 'small', group: 'people', rules: { limit: 95, leave: 130 },
-    when: (w) => (w.deps.playerInCar ? 0.15 : 1.2),
+    // At the wheel nobody would see it fall.
+    when: (w) => (w.deps.playerInCar && w.pace > 3 ? 0 : 1.2),
     run(s) {
       const near = s.deps.crowd.pedestrians.filter((p) => !p.sceneLocked && p.mode === 'walk' && p.gangId === null && p.citizenId >= 0 && s.near(p, 24) && !s.near(p, 6) && s.world.ahead(p.x, p.z) > 0.3);
       if (near.length === 0) return null;
       const who = s.pick(near);
       s.bystanders(1, who, 0.1);
+      s.x = who.x;
+      s.z = who.z;
       return s.has(who) ? wallet(s, who) : null;
     },
   },

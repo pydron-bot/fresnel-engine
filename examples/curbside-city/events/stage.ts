@@ -223,9 +223,9 @@ export interface StageRules {
 interface Borrowed { a: TrafficAgent; paint: number; painted: boolean }
 
 export class Stage implements EventRun<EventWorld> {
-  /** The middle of it: what the radar shows and distances are taken from. */
-  x = 0;
-  z = 0;
+  /** The middle of it: what the radar shows and distances are taken from. The player, until it is somewhere. */
+  x: number;
+  z: number;
   clock = 0;
   intensity = 0.5;
   /** On the radar. */
@@ -242,7 +242,10 @@ export class Stage implements EventRun<EventWorld> {
   private readonly tasks: ((dt: number) => boolean | void)[] = [];
   private readonly undo: (() => void)[] = [];
 
-  constructor(readonly world: EventWorld, readonly rand: () => number, private readonly rules: StageRules = {}, readonly id = 'event') {}
+  constructor(readonly world: EventWorld, readonly rand: () => number, private readonly rules: StageRules = {}, readonly id = 'event') {
+    this.x = world.deps.playerX;
+    this.z = world.deps.playerZ;
+  }
 
   begin(script: Script): this {
     this.script = script;

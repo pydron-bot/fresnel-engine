@@ -338,9 +338,9 @@ export class Everyday {
 
   private land(): void {
     const { deps } = this.world;
-    for (let i = 0; i < 12; i++) {
-      const e = deps.graph.edges[Math.floor(this.rand() * deps.graph.edges.length)];
-      if (!e || e.style === 'causeway') continue;
+    const near = deps.graph.edges.filter((e) => e.style !== 'causeway' && this.world.far(deps.graph.nodes[e.from].x + (e.dx * e.length) / 2, deps.graph.nodes[e.from].z + (e.dz * e.length) / 2) < 75 + e.length / 2);
+    for (let i = 0; i < 8 && near.length > 0; i++) {
+      const e = near[Math.floor(this.rand() * near.length)];
       const side = this.rand() < 0.5 ? -1 : 1, p = deps.graph.lanePosition(e, 0.2 + this.rand() * 0.6, side * (e.roadWidth / 2 + 1.7));
       const d = this.world.far(p.x, p.z);
       if (d < 24 || d > 75 || !this.world.hidden(p.x, p.z)) continue;

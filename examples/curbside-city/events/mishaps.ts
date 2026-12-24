@@ -498,7 +498,72 @@ function* planeDown(s: Stage, at: Spot): Script {
   plane.gone = prop.gone = true;
 }
 
+function* breakdown(s: Stage, at: Spot, car: TrafficAgent): Script {
+  const { hooks } = s;
+  s.intensity = 0.15;
+  car.hazards = true;
+  const bonnet = s.off(car, 0, (car.sim.body?.reach ?? 2.3) - 0.5), front = s.off(car, 0.2, (car.sim.body?.reach ?? 2.3) + 0.8);
+  const driver = s.person(s.off(car, 2, 1.5));
+  s.hint('Somebody’s broken down. You could have a look at it', 40);
+  let mended = 0, asked = false;
+  const steam = (): void => { if (mended < 1 && s.every(0.16)) s.smoke(bonnet.x, s.groundAt(bonnet.x, bonnet.z) + 1.1, bonnet.z, 0.5, 0xd4d9dd); };
+  const busy = (): boolean => {
+    steam();
+    if (driver?.mode === 'walk') {
+      s.face(driver, { x: s.deps.playerX, z: s.deps.playerZ });
+      if (s.near(driver, 40) && s.every(2.6)) s.model(driver)?.hail(1.1);
+      if (!asked && s.near(driver, 9)) { asked = true; s.say('Driver', 'It just stopped! Do you know anything about engines?', 4); }
+    }
+    if (!s.deps.playerInCar && s.stopped(front, 2.6)) {
+      mended += s.dt / 5;
+      if (s.every(0.8)) { hooks.sound('knock', bonnet.x, bonnet.z, 0.5, 1.3); hooks.sparks(bonnet.x, s.groundAt(bonnet.x, bonnet.z) + 1, bonnet.z, 0.3); }
+    }
+    return mended >= 1 || s.lost(car) || s.rammed(car) || (driver !== null && driver.mode !== 'walk');
+  };
+  yield* s.until(busy, 45);
+  if (mended >= 1) {
+    car.hazards = false;
+    hooks.sound('eng_high', car.x, car.z, 0.5, 0.8);
+    hooks.pay(120, 'You got it going again');
+    hooks.sting('pass');
+    if (driver) { hooks.remember(driver, 40); s.model(driver)?.cheer(1.6); }
+    yield* s.wait(1.8);
+    if (driver) yield* s.until(() => s.board(driver, car), 10);
+    return;
+  }
+  if (s.lost(car) || (driver !== null && driver.mode !== 'walk')) return;
+  if (car.damage.lastPlayerHit > s.deps.simTime - 2) {
+    s.say('Driver', 'That is not what I meant by a push!', 4);
+    if (driver) hooks.remember(driver, -25);
+  }
+  // Nobody can help: it goes on a hook.
+  const tow = s.send('tow_truck', car, 7, false);
+  if (!tow) return;
+  if (!(yield* s.until(() => { busy(); return s.lost(tow) || s.lost(car) || mended >= 1 || tow.call?.onScene === true; }, 55)) || s.lost(tow) || s.lost(car)) return;
+  s.hold(tow);
+  const man = s.out(tow, car, WORKER);
+  if (man) {
+    yield* s.until(() => { steam(); return s.go(man, front.x, front.z, 1.8, 0.7) <= 0.7; }, 10);
+    s.face(man, car);
+    yield* s.wait(4);
+  }
+  hooks.gossip(['A car died in the road by {area} {when}. An hour for a tow truck, apparently.'], at.x, at.z);
+  yield* s.until(() => [man, driver].map((p) => p === null || s.board(p, tow, 1.9)).every(Boolean), 12);
+  s.letGo(tow);
+  car.hazards = false;
+  yield* s.until(() => s.world.hidden(car.x, car.z), 30);
+}
+
 export const MISHAPS: readonly CurbsideEvent[] = [
+  {
+    id: 'breakdown', title: 'Broken-down car', size: 'small', group: 'road', rules: { limit: 170, leave: 170 },
+    when: () => 0.9,
+    run(s) {
+      const at = s.spot({ min: 38, max: 80, length: 14 });
+      const car = at && s.car(['compact', 'sedan', 'pickup', 'van'], at, 4.4);
+      return car ? breakdown(s, at, car) : null;
+    },
+  },
   {
     id: 'runaway-truck', title: 'Runaway truck', size: 'big', group: 'road', rules: { limit: 90 },
     when: () => 1.1,

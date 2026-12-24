@@ -84,7 +84,7 @@ export class CurbsideEvents {
       id: e.id,
       track: e.size,
       group: e.group,
-      cooldown: e.cooldown ?? (e.size === 'big' ? 1200 : 420),
+      cooldown: e.cooldown ?? (e.size === 'big' ? 1200 : 540),
       weight: (w) => (e.rules?.blocks && w.hooks.busy() ? 0 : e.when(w)),
       start: (w, rand) => {
         const stage = new Stage(w, rand, e.rules, e.id);
