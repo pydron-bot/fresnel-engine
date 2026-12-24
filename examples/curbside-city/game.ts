@@ -4675,7 +4675,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     storySave.packages = [...foundPkgSet].sort((a, b) => a - b);
     storySave.unlocks = [...new Set([...storySave.unlocks, ...ownedUpgrades])];
     storySave.exports.done = [...exportsDoneSet];
-    storySave.respect = gangDirector.exportRespect();
+    storySave.respect = { ...storySave.respect, ...gangDirector.exportRespect() }; // Gangs this version hasn't got stay.
     if (!stormMode) storySave.weather = curbsideWeather.save();
     const syncedPerks = { tough: 0, vest: 0, bodywork: 0, nitro: 0, slippery: 0, ghost: 0, hustler: 0, banker: 0 } as Record<ParityPerkId, number>;
     for (const p of STORY_PERKS) syncedPerks[p.id] = rankOf(storySave.cred, p.id);
