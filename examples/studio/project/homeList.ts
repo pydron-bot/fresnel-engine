@@ -68,7 +68,10 @@ export function projectsHome(status: (text: string) => void) {
         const link = make('a', 'Open', 'button primary');
         link.href = pageOf(p.id);
         link.setAttribute('aria-label', 'Open ' + p.name);
-        row.append(link, button('Export', () => act(async () => `Exported as ${await exportFile((await store.open(p.id)).project)}.`), 'Export ' + p.name), button('⋯', () => menu(p), 'More for ' + p.name, 'dots'));
+        const edit = make('a', 'Edit', 'button');
+        edit.href = './shell.html?id=' + p.id;
+        edit.setAttribute('aria-label', 'Edit ' + p.name);
+        row.append(link, edit, button('Export', () => act(async () => `Exported as ${await exportFile((await store.open(p.id)).project)}.`), 'Export ' + p.name), button('⋯', () => menu(p), 'More for ' + p.name, 'dots'));
       }
       li.append(text, row);
       return li;
