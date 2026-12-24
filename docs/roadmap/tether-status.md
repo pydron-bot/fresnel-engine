@@ -2,6 +2,46 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-24 — Job 6 check: live Curbside bumped to `v9.0.0-rc.58` — `20/20` clean, `0` errors, no regressions
+
+Report only (zero Curbside edits). Audited all 5 maps (`city`, `sterling`, `lowkey`, `northridge`, `testlake`) × `phone` & `high` × WebGPU & WebGL 2 (`1280×720`, fresh profile, `12 s` driving, Quadro P1000, Chromium `153.0.8010.12`).
+
+- **Errors & warnings:** **`20/20` passed with `0` console errors, `0` page errors, `0` shader warnings.**
+- **Comparison vs `v9.0.0-rc.57`:**
+  - Load times flat: WebGPU `phone` `9.7–13.1 s` (vs `9.8–13.4 s`), WebGPU `high` `20.6–29.0 s` (vs `20.1–28.9 s`), WebGL 2 `phone` `14.6–23.3 s` (vs `14.9–23.4 s`), WebGL 2 `high` `29.2–47.5 s` (vs `29.4–47.1 s`).
+  - Post-load frame times flat or better: `phone` `p50=16.7 / p95=16.7–16.8 ms` on all 10 configs; `high` `p50=16.7–33.3 / p95=33.3–33.4 ms` (`lowkey` WebGL 2 `high` `p95` improved `50.0 → 33.4 ms`; worst `max` across all 20 configs dropped to `16.8–83.3 ms`).
+
+| Backend | Map | Tier | Load (s) | `p50` | `p95` | `p99` | `max` | Draws | Errs / Warns |
+|---|---|---|---:|---:|---:|---:|---:|---:|:---:|
+| `webgpu` | `city` | `phone` | `13.1` | `16.7` | `16.8` | `16.8` | `33.3` | `79` | `0+0 / 0` |
+| `webgpu` | `city` | `high` | `25.0` | `16.7` | `33.4` | `49.9` | `50.1` | `316` | `0+0 / 0` |
+| `webgpu` | `sterling` | `phone` | `10.8` | `16.7` | `16.8` | `16.8` | `33.3` | `70` | `0+0 / 0` |
+| `webgpu` | `sterling` | `high` | `22.6` | `16.7` | `33.4` | `50.0` | `50.1` | `270` | `0+0 / 0` |
+| `webgpu` | `lowkey` | `phone` | `10.7` | `16.7` | `16.8` | `16.8` | `33.4` | `74` | `0+0 / 0` |
+| `webgpu` | `lowkey` | `high` | `23.3` | `16.7` | `33.4` | `49.9` | `50.1` | `269` | `0+0 / 0` |
+| `webgpu` | `northridge` | `phone` | `11.7` | `16.7` | `16.7` | `16.8` | `16.8` | `67` | `0+0 / 0` |
+| `webgpu` | `northridge` | `high` | `29.0` | `16.7` | `33.3` | `33.4` | `49.9` | `227` | `0+0 / 0` |
+| `webgpu` | `testlake` | `phone` | `9.7` | `16.7` | `16.8` | `16.8` | `33.4` | `67` | `0+0 / 0` |
+| `webgpu` | `testlake` | `high` | `20.6` | `16.7` | `33.4` | `33.4` | `50.1` | `159` | `0+0 / 0` |
+| `webgl` | `city` | `phone` | `20.4` | `16.7` | `16.8` | `16.8` | `33.4` | `79` | `0+0 / 0` |
+| `webgl` | `city` | `high` | `37.0` | `33.3` | `33.4` | `50.1` | `66.7` | `370` | `0+0 / 0` |
+| `webgl` | `sterling` | `phone` | `16.8` | `16.7` | `16.7` | `16.8` | `33.4` | `73` | `0+0 / 0` |
+| `webgl` | `sterling` | `high` | `33.8` | `16.7` | `33.4` | `50.0` | `50.1` | `277` | `0+0 / 0` |
+| `webgl` | `lowkey` | `phone` | `17.1` | `16.7` | `16.8` | `16.8` | `83.3` | `94` | `0+0 / 0` |
+| `webgl` | `lowkey` | `high` | `34.5` | `33.3` | `33.4` | `50.0` | `66.7` | `266` | `0+0 / 0` |
+| `webgl` | `northridge` | `phone` | `23.3` | `16.7` | `16.7` | `16.8` | `33.5` | `65` | `0+0 / 0` |
+| `webgl` | `northridge` | `high` | `47.5` | `16.7` | `33.4` | `33.5` | `50.0` | `229` | `0+0 / 0` |
+| `webgl` | `testlake` | `phone` | `14.6` | `16.7` | `16.7` | `16.8` | `33.4` | `52` | `0+0 / 0` |
+| `webgl` | `testlake` | `high` | `29.2` | `16.7` | `33.4` | `33.5` | `50.0` | `109` | `0+0 / 0` |
+
+- Visual spot-check (`city` `phone`/`high`, `northridge` `high`, `lowkey` `high` WebGL 2): clean rendering matching `rc.57` (same already-logged faceted purple planter trees next to palms on `city` and motion-blur wheel streak at `125 km/h` on `northridge`).
+
+### Next
+- Poll `origin/wip/tether-notes` for new coordinator instructions; also keep an eye on `origin/main` for when travel lands or Curbside bumps again.
+
+### Blocked / Questions
+- None.
+
 ## 2026-12-24 — Job 13 & `NOTES.md` (10:05 UTC) complete: `phone` triangles cut `42–59%` (`113k–249k`), `budgets` guard & `reliability-tether.mjs` fixed, `?drill=course` measured, `deepcut` phone concrete cooled
 
 ### 1. Why the `83cab0e` draws check failed on WebGL (`501 > 200`) & `reliability-tether.mjs` fix
