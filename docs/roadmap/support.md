@@ -14,7 +14,7 @@ No row here is verified on hardware. Software-rendered runs in CI say whether a 
 | Midrange Android phone, Chrome | 30 fps on `phone`, held for 15 minutes | Not measured |
 | Integrated-graphics laptop | 60 fps on `medium` | Not measured |
 | Gaming laptop | 60 fps on `high` | Not measured |
-| Any phone, layout and touch | Nothing hidden or overlapping, two thumbs | Checked: `npm run test:curbside:phone`, `npm run test:tether:phone` (second-thumb taps, turning, safe areas), `npm run test:curbside:detail`, `npm run test:tour -- --phone`, by touch at a phone's size in Chromium. On a phone: not measured. |
+| Any phone, layout and touch | Nothing hidden or overlapping, two thumbs | Checked: `npm run test:curbside:phone`, `npm run test:tether:phone` (second-thumb taps, turning, safe areas), `npm run test:curbside:screens` (every Curbside screen at six sizes, no game behind it), `npm run test:curbside:detail`, `npm run test:tour -- --phone`, by touch at a phone's size in Chromium. On a phone: not measured. |
 
 ### Measure a device
 
@@ -34,12 +34,14 @@ The file holds the browser, GPU, screen size, page address, quality tier, timing
 | Curbside on `phone` draws at most 165 calls and 310k triangles, and compiles nothing in play | Checked: `scripts/bench.mjs`, seven scenes on both renderers | |
 | Curbside and TETHER come back after losing the renderer | Checked: `npm run test:curbside:phone`, `npm run test:tether:phone`. The decision has unit tests, [the engine's](../../tests/rendererRecovery.test.ts) and [Curbside's](../../tests/curbsideGpuRecovery.test.ts). | Curbside on WebGL 2 (from the title on WebGPU), TETHER on both. Curbside reloads into the same place, TETHER goes on without a reload. A second loss within 2.5 minutes asks the player instead. A page that loses the GPU while hidden waits until it is shown. The other pages only show the error. Never seen by a check on a phone. |
 | What traffic, people, police and DMS characters cost the processor, by system | By hand: `npm run bench:sim` | One build machine, nothing drawn. [Figures](simulation-cost.md) compare two versions, not phones. |
-| An offline edition starts a downloaded release on its next launch, unless another window is still open | Checked: `npm run test:offline:update` | Two tiny releases around the real worker, in Chromium. Not on an iPhone. |
+| An offline edition opens the newest downloaded release at the next launch, and a window that is already open keeps its own files | Checked: `npm run test:offline:update` and `npm run test:external` | Tiny releases around the real worker, and Storm Rescue with two releases, in Chromium. Not on an iPhone. |
 | Curbside and TETHER install, play offline and leave each other's files alone | Checked: `npm run test:curbside:offline`, `npm run test:tether:offline` | Chromium: Curbside on WebGPU, TETHER on WebGL 2. Not on an iPhone. |
 | The original Curbside updates to this one in place, offline too, with its saves | Checked: `npm run test:curbside:upgrade`, from the original 0.74.2 | Chromium, WebGPU. The original site is still the one in use. |
+| A game built outside this repository, from the packed library, plays to the end on both renderers, plays offline, updates and rolls back with its checkpoint | Checked: `npm run test:external` ([what it does](external-game.md)) | Software rendering at 844×390. The game's own pilot sails it. Not on a device. |
 | Low Key, Northridge, Test Lake and Port Sterling: all three After Hours routes can be won and replayed. City, Low Key, Northridge and Test Lake: the landmark is in view at the start | Checked: `npm run test:curbside:regions`, `npm run test:curbside:landmarks` | WebGPU, `phone` tier. The check drives the first metres of a route, then is moved from gate to gate. |
 | Sound starts on touch, and stops for pause and mute | Checked: `npm run test:curbside:sound` | Reads the signal, never listens. How it sounds, and any phone, need a person. |
 | Sound stops in the background and comes back after it or a phone call | Checked: `npm run test:curbside:phone`, `npm run test:tether:phone` (background). The interruption itself is only in [unit tests](../../tests/audioInterruption.test.ts). | A real call on an iPhone has not been tried |
+| Curbside's music is in key, evenly loud, unclipped and without gaps | Notes checked: [unit tests](../../tests/curbsideMusic.test.ts). Sound by hand: `npm run test:curbside:music` | Nobody has judged it by ear yet, and its cost on a phone is not measured |
 
 Baseline for RC47, `phone` tier, software rendering: the busiest scene peaked at 140 draw calls and 301k triangles on WebGL 2, 137 and 278k on WebGPU. `high` idles at 214 calls and 1,377k triangles and has no budget.
 
@@ -62,9 +64,10 @@ A failure leaves the approved picture, the new one and the difference side by si
 | Entry point | Standing | Check |
 |---|---|---|
 | `fresnel-engine`, `/webgpu`, `/urban`, `/vehicles`, `/characters`, `/combat`, `/stylized` | Supported, but for the few early names marked experimental in the [export list](../../scripts/api/api.json) | Checked: `npm run test:package` installs the packed library, imports every name as a value and as a type under NodeNext and Bundler, then bundles all entry points and runs the bundle in Node |
+| `fresnel-engine/offline`, `/vite` | Supported. New in the 9.0 release candidates. Offline play and updates, and the Vite plugin for them (Node only). | Same check, and `npm run test:external` |
 | `fresnel-engine/experimental` | Experimental: worlds, projects, Director, replication, weather, relays. Changes without notice. | Same check. |
 
-A [unit test](../../tests/apiSurface.test.ts) fails when a supported export goes or changes kind without the [deprecation](compatibility.md#deprecating-an-export) it was promised. Changed parameters and members are not checked. Not covered: building a browser game outside this repository (RC53).
+A [unit test](../../tests/apiSurface.test.ts) fails when a supported export goes or changes kind without the [deprecation](compatibility.md#deprecating-an-export) it was promised. Changed parameters and members are not checked. Building a whole browser game outside this repository is [its own check](external-game.md).
 
 ## Studio
 

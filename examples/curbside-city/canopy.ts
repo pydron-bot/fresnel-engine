@@ -1,5 +1,6 @@
 import type { MapPropDef } from '../../src/world/mapTypes';
 import type { PropInstancer } from '../../src/world/propInstancer';
+import { placeFor } from './places/index';
 
 /** Plant the central avenue between existing lamps. Keep original prop indices stable
  * by appending to the map after the street furniture and power poles have been placed.
@@ -48,7 +49,7 @@ export async function upgradeCanopy(
   enabled: boolean,
 ): Promise<number> {
   const asset = (name: string) => base + name + '.glb?v=' + encodeURIComponent(version);
-  const stock = map === 'northridge' ? [asset('props'), asset('forest')] : [asset('props')];
+  const stock = placeFor(map).forestProps ? [asset('props'), asset('forest')] : [asset('props')];
   if (enabled) {
     try {
       return await props.upgradeFromGlb([asset('canopy'), ...stock]);

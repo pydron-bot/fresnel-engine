@@ -1,10 +1,13 @@
 import { NightCircuit, nightKey } from '../nightCircuit';
+import { PLACE_IDS } from '../places/ids';
 import { migrateCurbsideSave, sanitiseShared, worldSaveKey } from '../story/curbsideSave';
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
-const maps = ['city', 'lowkey', 'northridge', 'testlake', 'sterling'] as const;
 const legacy = 'fresnel-curbside-v5';
-const keys = [...maps.map(nightKey), legacy, 'curbside.player', ...maps.map(worldSaveKey)];
+const keys = [...PLACE_IDS.map(nightKey), legacy, 'curbside.player', ...PLACE_IDS.map(worldSaveKey)];
+/** The maps every profile has had since the first. */
+const first = ['city', 'lowkey', 'northridge', 'testlake'];
+const later = new Set(PLACE_IDS.filter((id) => !first.includes(id)).map(worldSaveKey));
 /** Where the showcase site's Curbside keeps its saves; the game and the replay page read the same place. */
 export const showcaseSaves = 'fresnel:curbside-city:';
 export function profileStore(target: Store, prefix: string): Store {
@@ -52,9 +55,9 @@ export function parseProfile(text: string): Map<string, string | null> {
   const changes = new Map<string, string | null>();
   for (const key of keys) {
     let value = saves[key];
-    // Profiles exported before Port Sterling have no entry for it.
-    if (value === undefined && key === worldSaveKey('sterling')) continue;
-    const region = maps.find((map) => nightKey(map) === key);
+    // A profile exported before a map was added has no entry for it.
+    if (value === undefined && later.has(key)) continue;
+    const region = PLACE_IDS.find((map) => nightKey(map) === key);
     if (region) {
       if (value === undefined) continue;
       if (value === null) {

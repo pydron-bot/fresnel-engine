@@ -979,3 +979,79 @@ export function shoveTrafficCar(traffic: GuideTrafficSystem, agent: TrafficAgent
   traffic.wake(agent);
 }
 
+
+// ---------------------------------------------------------------- 1.4 Publish a game that plays offline
+import { installOffline, type OfflineState } from 'fresnel-engine/offline';
+import { offlineApp, type OfflineAppPlugin } from 'fresnel-engine/vite';
+
+export function offlinePlugin(version: string): OfflineAppPlugin {
+  return offlineApp({
+    id: 'my-game', // names the caches: two games on one origin need two ids
+    version,
+    manifest: { name: 'My Game', start_url: './', scope: './', display: 'fullscreen', icons: [{ src: './icon-512.png', sizes: '512x512', type: 'image/png' }] },
+  });
+}
+
+export function playOffline(showOffline: (state: OfflineState, updateReady: boolean) => void): void {
+  void installOffline({ onChange: ({ state, updateReady }) => showOffline(state, updateReady) });
+}
+
+// ---------------------------------------------------------------- 4.1 An open sea and a boat · 4.4 GlowSprites · 8 setLayer
+import { GLOW, GlowSprites } from 'fresnel-engine';
+import { buildBiomeSystem, buildBiomeTextureLibrary, buildWind, FoamField, StormSea, type BiomeLayout, type BiomeOptions, type GameSky as Sky } from 'fresnel-engine/webgpu';
+import { BuoyantHull, LIFEBOAT_HULL, type HullSlam } from 'fresnel-engine/vehicles';
+
+export function boatOnAnOpenSea(scene: THREE.Scene, boat: THREE.Object3D, sky: Sky, heightAt: (x: number, z: number) => number, splash: (at: HullSlam) => void) {
+  const foam = new FoamField({ span: 170 });
+  const sea = new StormSea({ windAngle: -38, depthAt: (x, z) => -heightAt(x, z) });
+  scene.add(sea.createMesh({ foam }));
+  const hull = new BuoyantHull(LIFEBOAT_HULL);
+  hull.place(0, sea.heightAt(0, 0), 0, 0);
+  return {
+    step(dt: number, stormStrength: number, helm: { throttle: number; steer: number; boost: boolean }, windX: number, windZ: number): void {
+      sea.state = stormStrength; // ease this over seconds
+      sea.time += dt;
+      hull.update(dt, helm, sea, { x: windX, z: windZ });
+      foam.wake({ x: hull.position.x, z: hull.position.z, yaw: hull.yaw, speed: hull.speed, length: 9.4, beam: 3.3 }, dt);
+      if (hull.slam) splash(hull.slam);
+    },
+    frame(dt: number, alpha: number, camera: THREE.Camera, sunColor: THREE.Color): void {
+      hull.interpolate(alpha);
+      boat.position.copy(hull.renderPosition);
+      boat.quaternion.copy(hull.renderQuaternion);
+      sea.setLighting({ sunDir: sky.lightDir, sunColor, horizon: sky.skyHorizon, zenith: sky.skyZenith });
+      sea.update(0, camera.position);
+      foam.update(dt, boat.position.x, boat.position.z);
+    },
+  };
+}
+
+export function lightPools(scene: THREE.Scene, camera: THREE.Camera, x: number, z: number): void {
+  const glows = new GlowSprites(256);
+  scene.add(glows.mesh);
+  // Each frame: shapes are GLOW.disc, cone, ring, chevron, bar, beam and search.
+  glows.setEye(camera.position.x, camera.position.y, camera.position.z);
+  glows.begin();
+  glows.addFlat(x, 0.05, z, 0, 4, 4, 1, 0.6, 0.25, GLOW.disc); // a pool of light on the ground
+  glows.end();
+}
+
+export function chaseDrums(music: MusicDirector, chased: boolean): void {
+  music.setLayer('drums', chased); // one layer on or off from game state; safe every frame (toggleLayer flips it)
+}
+
+// ---------------------------------------------------------------- WEBGPU_MODULES.md · Biomes
+export function plantWoods(scene: THREE.Scene, pipeline: GamePipeline, heightAt: (x: number, z: number) => number, x: number, z: number) {
+  const layout: BiomeLayout = { trees: [], sagebrush: [], tropical: [], agave: [], boulders: [] };
+  layout.trees.push({ x, y: heightAt(x, z), z, rotY: 1.2, scaleXZ: 0.9, scaleY: 1, species: 'pine' }); // or snag, palm, fanPalm
+  layout.boulders.push({ x: x + 6, y: heightAt(x + 6, z), z, rotY: 0, scale: 1.5 });
+
+  const wind = buildWind();
+  const woods = buildBiomeSystem(layout, wind, buildBiomeTextureLibrary(256, 256), pipeline.renderer);
+  scene.add(woods.group);
+  // Each frame. The Vector4 is something that parts the grass: x, z, heading, speed.
+  return (dt: number, time: number, strength: number, camera: THREE.PerspectiveCamera, options: BiomeOptions): void => {
+    wind.update(dt, time, strength, camera, new THREE.Vector4(1e6, 1e6, 0, 0));
+    woods.update(camera, options);
+  };
+}
