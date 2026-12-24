@@ -6,7 +6,7 @@ import { HANDLING_GRIP_RANGE, tuneSpec } from '../../../src/physics/handlingTuni
 import { createVehicleState, stepVehicle, type VehicleControls } from '../../../src/physics/arcadeVehicle';
 import { VEHICLE_SPECS } from '../../curbside-city/vehicles';
 
-export type Layout = SceneDocument | WorldProjectDocument;
+export type Layout = (SceneDocument | WorldProjectDocument) & { hud?: string };
 export type Drive = { preset: keyof typeof VEHICLE_SPECS; grip: number };
 export type Item = SceneNode & { drive?: Drive };
 export const nodes = (doc: Layout): Item[] => ('tiles' in doc ? doc.tiles.flatMap((t) => t.nodes) : doc.nodes);

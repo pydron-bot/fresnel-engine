@@ -5,6 +5,7 @@ import { delegateTaps } from '../../../src/ui/tap';
 import { FILE_TYPES } from '../project/files';
 import {
   IndexedProjectBackend,
+  mountHud,
   isBroken,
   parseProjectRef,
   projectRef,
@@ -322,6 +323,18 @@ async function boot() {
         make('strong', p.manifest.documents[current].name),
         make('p', 'Select an object in the tree or view.'),
       );
+      const interfaces = Object.entries(p.manifest.documents)
+        .filter(([, d]) => d.kind === 'hud')
+        .map(([id, d]) => [projectRef('hud', id), d.name] as [string, string]);
+      if (interfaces.length || layout.hud)
+        fields.append(
+          choice('Play interface', [['', 'None'], ...interfaces], layout.hud ?? '', (value) =>
+            edit('Set play interface', (d) => {
+              if (value) d.hud = value;
+              else delete d.hud;
+            }),
+          ),
+        );
       if (!('tiles' in layout)) {
         const scores = Object.entries(p.manifest.documents)
           .filter(([, a]) => a.kind === 'music')
@@ -455,7 +468,13 @@ async function boot() {
     el<HTMLButtonElement>('focus').disabled = !layout;
     el<HTMLButtonElement>('add').disabled = !current;
     score = undefined;
+    playHud = undefined;
     if (layout) {
+      if (layout.hud) {
+        const r = parseProjectRef(layout.hud);
+        if (r && m.documents[r.id]?.kind === 'hud') playHud = await p.read<HudDocument>(r.id);
+        else log('Interface missing', undefined, 'warning');
+      }
       if (!('tiles' in layout) && layout.music) {
         const r = parseProjectRef(layout.music);
         if (!r) score = layout.music;
@@ -485,9 +504,19 @@ async function boot() {
     if (restore)
       fields.querySelector<HTMLElement>('[aria-label="' + CSS.escape(restore) + '"]')?.focus({ preventScroll: true });
   }
+  const layer = make('div', '', 'gameHud');
+  el('view').append(layer);
+  new ResizeObserver(() => {
+    const pad = el('pad');
+    if (!pad.hidden) layer.style.bottom = pad.offsetHeight + 14 + 'px';
+  }).observe(el('pad'));
+  let playHud: HudDocument | undefined, overlay: ReturnType<typeof mountHud> | undefined;
   let score: MusicDef | undefined, soundtrack: SceneMusic | undefined;
   function stop() {
     if (!playing) return;
+    overlay?.dispose();
+    overlay = undefined;
+    el('telemetry').hidden = false;
     if (designer.active) designer.stop();
     else view.stop();
     soundtrack?.dispose();
@@ -521,7 +550,7 @@ async function boot() {
         log('Play interface');
         return;
       }
-      const car = view.start(score);
+      const car = view.start(score, playHud ? (values) => overlay?.update(values) : undefined);
       if (score) {
         soundtrack = new SceneMusic(score);
         void soundtrack.pause(false).catch(error);
@@ -564,6 +593,24 @@ async function boot() {
           }),
         );
       else if (layout && !('tiles' in layout)) pad.append(button('Probe', view.inspect));
+      if (playHud) {
+        el('telemetry').hidden = true;
+        overlay = mountHud(layer, playHud, {
+          state: { music: !!soundtrack, vibration: false },
+          onPage: (page) => {
+            const menu = page === 'menu';
+            pad.hidden = menu;
+            layer.style.bottom = menu ? '0' : pad.offsetHeight + 14 + 'px';
+            view.pause(menu);
+            if (!menu) canvas.focus();
+          },
+          onAction: (w, state) => {
+            if (w.binding === 'music' && w.action === 'toggle') void soundtrack?.pause(!state.music).catch(error);
+            log('Interface · ' + w.id);
+            if (w.action === 'back') canvas.focus();
+          },
+        });
+      }
       log('Play · ' + p.manifest.documents[current].name);
     } catch (e) {
       stop();

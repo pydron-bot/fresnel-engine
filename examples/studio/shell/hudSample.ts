@@ -1,6 +1,6 @@
 import type { HudBox, HudWidget, HudDocument } from 'fresnel-engine/experimental';
 
-export const previewState = { speed: 128, boost: 72, music: true, vibration: false };
+export const previewState = { speed: 128, pace: 72, music: true, vibration: false };
 export function widget(id: string, type: HudWidget['type'], page: HudWidget['page'], label: string): HudWidget {
   return {
     id,
@@ -28,10 +28,10 @@ export function rallyHud(): HudDocument {
     version: 1,
     widgets: [
       {
-        ...widget('boost', 'meter', 'hud', 'Boost'),
+        ...widget('pace', 'meter', 'hud', 'Pace'),
         box: { ...center(16), vertical: 'top', horizontal: 'left', x: 16, width: 158, height: 58 },
-        text: { en: 'Boost  {value}%', de: 'Schub  {value}%', es: 'Turbo  {value}%' },
-        binding: 'boost',
+        text: { en: 'Pace  {value}%', de: 'Tempo  {value}%', es: 'Ritmo  {value}%' },
+        binding: 'pace',
         max: 100,
       },
       {
