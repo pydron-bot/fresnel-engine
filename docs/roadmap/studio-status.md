@@ -1,5 +1,9 @@
 # Studio work log
 
+## 10.7 · Interface editing and Play
+
+`feat/ui-designer` at `2d6b628e` includes a template, a blank interface, editing on both screens, device previews and a Play interface picker on scenes and worlds. The test car sends speed and pace to the overlay. The six HUD and twelve API tests passed. The browser has verified dragging, device overrides, warnings, gamepad simulation and keyboard navigation. The touch check revealed a race where the old inspector was still editable as a new widget was being saved. Fixing it and checking the live driving overlay next. Local classic, recovery and worlds checks passed. Full verification remains open.
+
 ## 10.7 · Layout and runtime in progress
 
 `feat/ui-designer` starts at `cecc9524`. The runtime uses CSS pixels, anchors, device-specific overrides and browser safe insets. HUD and settings occupy separate screens of one document in the project’s UI folder. It uses the existing tap and spatial navigation code. The six layout and project tests passed, including saved undo after reopening. The shell UI, end-to-end input checks and full verification are still in progress. The 10.0 baseline is still pending on main.
