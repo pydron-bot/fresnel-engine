@@ -101,6 +101,8 @@ jobs:
             run: |
               npm run test:studio-worlds
               npm run test:studio-models
+          - name: projects
+            run: npm run test:studio-project
           - name: world files and touch
             run: |
               npm run test:studio-portability

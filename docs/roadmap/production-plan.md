@@ -116,7 +116,7 @@ The manifest records schema version, engine compatibility, entry scene, dependen
 
 | Version | Capability | Creator acceptance test |
 |---|---|---|
-| 10.0 | Project manifest, stable IDs, references across editors, migration of existing work, crash recovery | Import existing work, reopen on a second device and resolve every reference. The six editors still open their own files. |
+| 10.0 · [built](studio-project.md) | Project manifest, stable IDs, references across editors, migration of existing work, crash recovery | Import existing work, reopen on a second device and resolve every reference. The six editors still open their own files. `npm run test:studio-project` does this in two browser profiles. Two physical devices are still to do. |
 | 10.1 | One shell over them: scene tree, inspector, asset browser, shared undo and Play | Move a car, change its handling, undo both and play, without leaving the page. |
 | 10.2 | Components, lifecycle and typed events, TypeScript behaviors, nested scenes, prefab variants and overrides | Edit a shared vehicle prefab while keeping a police variant's equipment and paint. |
 | 10.3 | Blender Bridge, dependency tracking, incremental reimport, collision and LOD generation, texture compression | Change a car in Blender. Preserve its wheel pivots, suspension points, damage parts, materials and game settings on reimport. |

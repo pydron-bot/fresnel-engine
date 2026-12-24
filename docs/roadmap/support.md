@@ -73,6 +73,7 @@ A [unit test](../../tests/apiSurface.test.ts) fails when a supported export goes
 | Editor | Check |
 |---|---|
 | Home | Checked: `npm run test:studio:home` |
+| [Projects](studio-project.md): work from all six editors in one, exported and opened in a clean browser, with a page killed during a save, two tabs, a missing part, a hostile file and a folder | Checked: `npm run test:studio-project`, and [which side wins](../../tests/studioProjectSync.test.ts) between a project and an editor. The folder is the browser's private one: the picker needs a person. |
 | Scenes and materials | Checked: `npm run test:studio`, `npm run test:studio-recovery`, and by touch `npm run test:studio-signals` |
 | Touch editing and interrupted work in Scenes and Worlds | Checked: `npm run test:studio-touch` |
 | Worlds | Checked: `npm run test:studio-worlds`, `npm run test:studio-models`, `npm run test:studio-portability`, and by touch `npm run test:studio-authoring` |
@@ -98,7 +99,8 @@ Every version of every format has a file in [tests/fixtures/formats](../../tests
 
 | Format | Version | A newer one | Tests |
 |---|---|---|---|
-| Studio project, `fresnel-project-v2` | 1, 2 | Refused | [project](../../tests/project.test.ts) |
+| Game project, `fresnel-manifest-v1`, as a file, a folder or in this browser | 1 | Refused, as is one that needs a newer engine | [store](../../tests/gameProject.test.ts), [files](../../tests/projectArchive.test.ts), [editors](../../tests/projectPack.test.ts) |
+| Studio project, `fresnel-project-v2`: one scene and its models | 1, 2 | Refused | [project](../../tests/project.test.ts) |
 | Material preset, `fresnel-material-v1` | 1 | Refused | [materials](../../tests/studioMaterials.test.ts) |
 | World, `fresnel-world-v1`, in this browser | 1 | Refused, and nothing of it is touched | [worlds](../../tests/studioWorlds.test.ts) |
 | World archive, `.fworld` | 1, 2 | Refused | [portability](../../tests/studioWorldPortability.test.ts) |
