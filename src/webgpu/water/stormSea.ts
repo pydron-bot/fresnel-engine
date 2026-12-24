@@ -17,10 +17,11 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  cameraPosition, clamp, cos, dot, exp, float, Fn, length, max, mix, normalize, positionGeometry, pow, reflect, sin,
+  cameraPosition, clamp, cos, dot, exp, float, floor, Fn, fract, If, length, max, mix, normalize, positionGeometry, pow, reflect, sin,
   smoothstep, sqrt, texture, uniform, uniformArray, varying, vec2, vec3, vec4,
 } from 'three/tsl';
-import { hash2, makeWaterNormals, tileFbm } from '../core/tex';
+import { fxHash } from '../core/shaderfx';
+import { tileFbm } from '../core/tex';
 import { rainRippleSlope } from './ripples';
 import type { FoamField } from './foamField';
 
@@ -121,39 +122,31 @@ const smooth = (a: number, b: number, x: number): number => {
 
 let foamTexture: THREE.DataTexture | null = null;
 /**
- * Tiling foam: r a lace of bubbles with holes (distance to the nearest cell borders), g the same at twice the scale,
- * b soft patches. Shared by every sea on the page.
+ * Tiling organic foam (no Voronoi honeycomb cells): r domain-warped wispy froth that tears along wakes and crests,
+ * g fine micro-bubble breakup, b broad soft patches. Shared by every sea on the page.
  */
 export function seaFoamTexture(): THREE.DataTexture {
   if (foamTexture) return foamTexture;
   const size = DETAIL_TILE;
   const data = new Uint8Array(size * size * 4);
-  const lace = (u: number, v: number, cells: number): number => {
-    const x = u * cells, y = v * cells;
-    const cx = Math.floor(x), cy = Math.floor(y);
-    let d1 = 9, d2 = 9;
-    for (let j = -1; j <= 1; j++) {
-      for (let i = -1; i <= 1; i++) {
-        const wx = (cx + i + cells) % cells, wy = (cy + j + cells) % cells;
-        const px = cx + i + 0.12 + 0.76 * hash2(wx + 7.1, wy + 1.7);
-        const py = cy + j + 0.12 + 0.76 * hash2(wx + 31.7, wy + 17.3);
-        const d = Math.hypot(px - x, py - y);
-        if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
-      }
-    }
-    return 1 - Math.min(1, (d2 - d1) * 2.1);
-  };
+  const w01 = (v: number): number => ((v % 1) + 1) % 1;
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const u = x / size, v = y / size;
-      const warp = (tileFbm(u, v, 5, 3, 3) - 0.5) * 0.09;
-      const soft = tileFbm(u, v, 4, 4, 11);
-      const wu = (u + warp + 1) % 1, wv = (v - warp + 1) % 1;
-      const fine = tileFbm(u, v, 40, 2, 23);
+      const wx = (tileFbm(u, v, 5, 3, 3) - 0.5) * 0.16;
+      const wy = (tileFbm(u, v, 5, 3, 19) - 0.5) * 0.16;
+      const wu = w01(u + wx), wv = w01(v + wy);
+      const wispA = tileFbm(wu, wv, 7, 4, 31);
+      const wispB = tileFbm(w01(u - wy * 0.8), w01(v + wx * 0.8), 11, 3, 47);
+      // Ridged FBM creates torn filaments and irregular spray holes without geometric polygons.
+      const ridge = 1 - Math.abs(wispB * 2 - 1);
+      const froth = Math.min(1, Math.max(0, wispA * 0.62 + ridge * 0.52 - 0.08));
+      const grain = Math.min(1, Math.max(0, tileFbm(wu, wv, 18, 3, 61) * 0.72 + tileFbm(u, v, 36, 2, 79) * 0.38));
+      const soft = Math.min(1, Math.max(0, tileFbm(u, v, 4, 4, 11)));
       const i = (y * size + x) * 4;
-      data[i] = 255 * Math.min(1, lace(wu, wv, 13) * 0.72 + fine * 0.34);
-      data[i + 1] = 255 * Math.min(1, lace(wv, wu, 26) * 0.72 + fine * 0.34);
-      data[i + 2] = 255 * Math.min(1, Math.max(0, soft));
+      data[i] = 255 * froth;
+      data[i + 1] = 255 * grain;
+      data[i + 2] = 255 * soft;
       data[i + 3] = 255;
     }
   }
@@ -170,7 +163,45 @@ export function seaFoamTexture(): THREE.DataTexture {
 }
 
 let rippleTexture: THREE.DataTexture | null = null;
-const rippleNormals = (): THREE.DataTexture => (rippleTexture ??= makeWaterNormals(256));
+/** Isotropic domain-warped FBM ripple normals (no periodic sine stripes that band calm harbour water). */
+const rippleNormals = (): THREE.DataTexture => {
+  if (rippleTexture) return rippleTexture;
+  const size = 256;
+  const h = new Float32Array(size * size);
+  const w01 = (v: number): number => ((v % 1) + 1) % 1;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const u = x / size, v = y / size;
+      const wx = (tileFbm(u, v, 4, 2, 13) - 0.5) * 0.14;
+      const wy = (tileFbm(u, v, 4, 2, 29) - 0.5) * 0.14;
+      h[y * size + x] = tileFbm(w01(u + wx), w01(v + wy), 6, 4, 53) * 0.65 + tileFbm(w01(u - wy), w01(v + wx), 14, 3, 71) * 0.35;
+    }
+  }
+  const data = new Uint8Array(size * size * 4);
+  const strength = 6.5;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const l = h[y * size + ((x - 1 + size) % size)], r = h[y * size + ((x + 1) % size)];
+      const d = h[((y - 1 + size) % size) * size + x], u = h[((y + 1) % size) * size + x];
+      const nx = (l - r) * strength, ny = (d - u) * strength, nz = 1;
+      const len = Math.hypot(nx, ny, nz);
+      const i = (y * size + x) * 4;
+      data[i] = ((nx / len) * 0.5 + 0.5) * 255;
+      data[i + 1] = ((ny / len) * 0.5 + 0.5) * 255;
+      data[i + 2] = ((nz / len) * 0.5 + 0.5) * 255;
+      data[i + 3] = 255;
+    }
+  }
+  const t = new THREE.DataTexture(data, size, size);
+  t.name = 'sea: ripples';
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.generateMipmaps = true;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  rippleTexture = t;
+  return t;
+};
 
 interface Wave {
   k: number;
@@ -214,6 +245,9 @@ export class StormSea {
   private readonly uScatter = uniform(new THREE.Color(0x2c7c74));
   private readonly uBottom = uniform(new THREE.Color(0x8a7d5c));
   private readonly uRain = uniform(0);
+  private readonly uFogColor = uniform(new THREE.Color(0.5, 0.6, 0.7));
+  private readonly uFogDensity = uniform(0);
+  private readonly uFogCustom = uniform(0);
   private readonly spots = [0, 1].map(() => ({
     pos: uniform(new THREE.Vector3()),
     dir: uniform(new THREE.Vector3(0, -1, 0)),
@@ -380,6 +414,18 @@ export class StormSea {
     this.uRain.value = THREE.MathUtils.clamp(rain, 0, 1);
   }
 
+  /** What far water fades into: `null` (the default) for the sky's horizon, or a linear colour, and a density if the weather's isn't enough. */
+  setFog(color: THREE.ColorRepresentation | THREE.Color | null, density = 0): void {
+    if (color === null) {
+      this.uFogCustom.value = 0;
+      this.uFogDensity.value = 0;
+      return;
+    }
+    this.uFogColor.value.set(color);
+    this.uFogCustom.value = 1;
+    this.uFogDensity.value = Math.max(0, density);
+  }
+
   /** Point spotlight 0 or 1 at the water; `null` puts it out. */
   setSpot(index: 0 | 1, spot: SeaSpot | null): void {
     const u = this.spots[index];
@@ -502,16 +548,21 @@ export class StormSea {
         pinch.addAssign(ka.mul(this.steepness).mul(sin(th)));
       });
 
-      // Ripples: two sheets drifting with the wind, stronger in a blow, calmer in shelter.
-      const chop: N = mix(float(0.1), float(0.34), uState).mul(mix(float(0.45), float(1), open)).toVar();
-      const drift: N = uTime.mul(0.035);
-      const r1: N = normalTex.sample(world.xz.mul(1 / 7.3).add(vec2(windX, windZ).mul(drift.negate()))).xy.mul(2).sub(1);
-      const r2: N = normalTex.sample(vec2(world.z, world.x.negate()).mul(1 / 17.9).add(vec2(-windZ, windX).mul(drift.mul(0.6)))).xy.mul(2).sub(1);
-      const ripple: N = r1.add(r2.yx).toVar();
-      if (detail) ripple.addAssign(normalTex.sample(world.xz.mul(1 / 2.1).add(vec2(drift.mul(-2.6), drift.mul(1.9)))).xy.mul(2).sub(1).mul(smoothstep(60, 8, eyeDist).mul(0.8)));
+      // Ripples: two rotated isotropic sheets drifting at incommensurate scales so calm harbour water never bands.
+      const chop: N = mix(float(0.11), float(0.36), uState).mul(mix(float(0.45), float(1), open)).toVar();
+      const drift: N = uTime.mul(0.032);
+      const uvA: N = vec2(world.x.mul(0.838).sub(world.z.mul(0.545)), world.x.mul(0.545).add(world.z.mul(0.838))).mul(1 / 6.7);
+      const uvB: N = vec2(world.x.mul(-0.438).sub(world.z.mul(0.899)), world.x.mul(0.899).sub(world.z.mul(0.438))).mul(1 / 16.3);
+      const r1: N = normalTex.sample(uvA.add(vec2(windX, windZ).mul(drift.negate()))).xy.mul(2).sub(1);
+      const r2: N = normalTex.sample(uvB.add(vec2(-windZ, windX).mul(drift.mul(0.57)))).xy.mul(2).sub(1);
+      const ripple: N = r1.add(r2.mul(0.85)).toVar();
+      if (detail) {
+        const uvC: N = vec2(world.x.mul(0.292).add(world.z.mul(0.956)), world.x.mul(-0.956).add(world.z.mul(0.292))).mul(1 / 2.25);
+        ripple.addAssign(normalTex.sample(uvC.add(vec2(drift.mul(-2.3), drift.mul(1.7)))).xy.mul(2).sub(1).mul(smoothstep(65, 8, eyeDist).mul(0.75)));
+      }
       const near: N = smoothstep(420, 20, eyeDist).mul(0.8).add(0.2);
       slope.addAssign(ripple.mul(chop).mul(near));
-      slope.addAssign(rainRippleSlope(world.xz, uTime, uRain, eyeDist, 26, detail ? 2 : 1));
+      slope.addAssign(rainRippleSlope(world.xz, uTime, uRain, eyeDist, 42, detail ? 2 : 1).mul(1.5));
 
       // ---- Foam: breaking crests, streaks torn off by the wind, surf and wakes, all through the same lace.
       const lace: N = foamTex.sample(world.xz.mul(1 / 11.5).add(vec2(windX, windZ).mul(uTime.mul(-0.012)))).toVar();
@@ -520,21 +571,52 @@ export class StormSea {
       const crest: N = smoothstep(0.2, 0.62, pinch.add(lace.b.sub(0.5).mul(0.16)));
       const amount: N = crest.mul(1.05).toVar();
       amount.addAssign(smoothstep(0.5, 0.86, streak.b).mul(smoothstep(0.4, 1, uState)).mul(open).mul(0.42));
-      const wash: N = sin(depth.mul(2.3).add(uTime.mul(0.9)).add(lace.b.mul(5)).add(world.x.add(world.z).mul(0.03))).mul(0.5).add(0.5);
-      const surf: N = smoothstep(2.6, 0.1, depth).mul(wash.mul(0.62).add(0.46)).mul(mix(float(0.55), float(1.15), uState)).mul(open.mul(0.75).add(0.25));
+      // Shoreline swash & rock/stack collar: clinging white foam right at the waterline plus rolling shoreward breakers.
+      const wavePhase: N = fract(depth.mul(0.24).add(uTime.mul(0.26)).add(lace.b.mul(0.62)));
+      const breakerLip: N = smoothstep(0.58, 0.88, wavePhase).mul(smoothstep(1.0, 0.88, wavePhase)).mul(smoothstep(6.8, 0.8, depth));
+      const wash: N = sin(depth.mul(2.1).add(uTime.mul(1.05)).add(lace.b.mul(4.5)).add(world.x.add(world.z).mul(0.04))).mul(0.5).add(0.5);
+      const collar: N = smoothstep(2.0, 0.05, depth).mul(wash.mul(0.55).add(0.75));
+      const surf: N = collar.mul(1.12).add(breakerLip.mul(0.88)).mul(mix(float(0.72), float(1.38), uState)).mul(open.mul(0.68).add(0.32));
       amount.addAssign(surf);
       const churn: N = float(0).toVar();
       if (field) {
         const inField: N = smoothstep(field.span * 0.5, field.span * 0.42, length(world.xz.sub(field.centre)));
         const wake: N = texture(field.texture, world.xz.div(field.span)).level(float(0)).toVar();
-        amount.addAssign(wake.r.mul(1.12).mul(inField));
+        amount.addAssign(wake.r.mul(0.85).mul(inField));
         churn.assign(wake.g.mul(inField));
       }
-      const holes: N = lace.r.mul(0.62).add(foamTex.sample(world.xz.mul(1 / 4.1)).g.mul(0.38)).toVar();
-      const cover: N = clamp(amount, 0, 1.25).toVar();
-      const foam: N = smoothstep(float(1.02).sub(cover), float(1.36).sub(cover), holes).mul(smoothstep(0.02, 0.16, cover)).toVar();
-      // Too far to see the lace: its average.
-      foam.assign(mix(foam, clamp(cover, 0, 1).mul(0.62), smoothstep(120, 420, eyeDist)));
+      // Organic froth: thick prop wash stays frothy only right astern; thinning wake tears quickly so water shows through.
+      const fineUv: N = world.xz.mul(1 / 4.2).add(vec2(-windZ, windX).mul(uTime.mul(0.015)));
+      const tearTap: N = foamTex.sample(fineUv).toVar();
+      const midTap: N = foamTex.sample(world.xz.mul(1 / 8.8).add(tearTap.rg.sub(0.5).mul(0.18)).add(vec2(windX, windZ).mul(uTime.mul(-0.02)))).toVar();
+      const wisp: N = pow(clamp(midTap.r.mul(0.56).add(tearTap.g.mul(0.44)), 0, 1), 1.48).toVar();
+      const cover: N = clamp(amount, 0, 1.35).toVar();
+      const core: N = smoothstep(1.02, 1.44, cover).mul(mix(float(0.42), float(0.86), tearTap.g));
+      const torn: N = smoothstep(float(0.95).sub(cover.mul(0.95)), float(1.13).sub(cover.mul(0.68)), wisp).mul(smoothstep(0.04, 0.26, cover));
+      const foam: N = max(core, torn.mul(0.90)).toVar();
+      // Too far to see individual wisps: smooth average.
+      foam.assign(mix(foam, clamp(cover, 0, 1).mul(0.50), smoothstep(140, 440, eyeDist)));
+      // Faint expanding rain-impact splash crowns right on the water surface near the boat.
+      If(uRain.greaterThan(0.08).and(eyeDist.lessThan(44)), () => {
+        const ringFade: N = float(1).sub(smoothstep(16, 42, eyeDist)).mul(uRain);
+        const splashRing = (wxz: N, scale: number, seed: number): N => {
+          const p: N = wxz.mul(scale);
+          const cell: N = floor(p);
+          const f: N = fract(p);
+          const h1: N = fxHash(cell.add(vec2(seed, seed * 1.9)));
+          const h2: N = fxHash(cell.mul(1.7).add(vec2(31.2 + seed, 17.1)));
+          const h3: N = fxHash(cell.mul(2.3).add(vec2(7.7, 53.3 + seed)));
+          const on: N = smoothstep(float(0.95).sub(uRain.mul(0.75)), float(1.02).sub(uRain.mul(0.75)), h3);
+          const d: N = length(f.sub(vec2(0.22, 0.22).add(vec2(h1, h2).mul(0.56))));
+          const age: N = fract(uTime.mul(1.45).add(h1.mul(7.1)).add(h2.mul(3.7)));
+          const front: N = d.sub(age.mul(0.30));
+          return exp(front.mul(front).negate().mul(760)).mul(smoothstep(0, 0.1, age)).mul(float(1).sub(age)).mul(on);
+        };
+        const r1: N = splashRing(world.xz, 1.45, 3.1);
+        const r2: N = detail ? splashRing(world.xz.add(vec2(0.41, 0.29)), 2.25, 19.7).mul(0.75) : float(0);
+        const clearWater: N = float(1).sub(clamp(cover.mul(1.6), 0, 1));
+        foam.assign(max(foam, r1.add(r2).mul(ringFade).mul(clearWater).mul(0.10)));
+      });
       slope.mulAssign(foam.mul(-0.55).add(1));
 
       const Nn: N = normalize(vec3(slope.x.negate(), 1, slope.y.negate())).toVar();
@@ -597,7 +679,18 @@ export class StormSea {
       }
 
       const col: N = mix(lit, foamLight.mul(0.92), clamp(foam, 0, 1)).toVar();
-      return vec4(max(col, vec3(0)), 1);
+      // Blend distant water and low spray into the sky horizon while keeping near waves dark and crisp.
+      const autoD: N = float(0.0006).add(uState.mul(0.0014)).add(uRain.mul(0.0012));
+      const fogD: N = max(autoD, this.uFogDensity).toVar();
+      const fogCol: N = mix(horizon, this.uFogColor, this.uFogCustom).toVar();
+      const nearKeep: N = smoothstep(80.0, 260.0, eyeDist);
+      const fd: N = max(eyeDist.sub(70.0), float(0)).mul(fogD);
+      const expHaze: N = float(1).sub(exp(fd.mul(fd).negate().mul(0.55).sub(fd.mul(0.5)))).mul(nearKeep).toVar();
+      const sprayBand: N = smoothstep(0.075, -0.005, V.y).mul(smoothstep(0.25, 1, uState)).mul(uRain.mul(0.45).add(0.55)).mul(smoothstep(180, 560, eyeDist));
+      const rimFade: N = smoothstep(820, 1460, eyeDist);
+      const haze: N = clamp(max(max(expHaze, sprayBand.mul(0.92)), rimFade), 0, 1);
+      const outCol: N = mix(col, fogCol, haze);
+      return vec4(max(outCol, vec3(0)), 1);
     })();
     return material;
   }
@@ -619,6 +712,8 @@ export function ringGrid(radius: number, around: number, rings: number): THREE.B
   const growth = (radius / inner) ** (1 / (rings - 1));
   const count = 1 + around * rings;
   const position = new Float32Array(count * 3);
+  const normal = new Float32Array(count * 3);
+  normal[1] = 1;
   for (let r = 0; r < rings; r++) {
     const d = inner * growth ** r;
     // Every other ring is turned half a cell: no spokes of aligned triangle edges.
@@ -628,6 +723,7 @@ export function ringGrid(radius: number, around: number, rings: number): THREE.B
       const o = (1 + r * around + a) * 3;
       position[o] = Math.cos(th) * d;
       position[o + 2] = Math.sin(th) * d;
+      normal[o + 1] = 1;
     }
   }
   const index: number[] = [];
@@ -643,6 +739,7 @@ export function ringGrid(radius: number, around: number, rings: number): THREE.B
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(position, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
   g.setIndex(count > 65535 ? new THREE.BufferAttribute(new Uint32Array(index), 1) : new THREE.BufferAttribute(new Uint16Array(index), 1));
   g.computeBoundingSphere();
   return g;
