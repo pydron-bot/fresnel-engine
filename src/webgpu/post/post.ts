@@ -819,7 +819,7 @@ export function buildPost(
       if (typeof location !== 'undefined' && /[?&,=]unlit\b/.test(location.search)) {
         const none = new (THREE as unknown as { Lighting: { new (): { enabled: boolean } } }).Lighting();
         none.enabled = false;
-        (prePass as unknown as { setLighting(l: object): void }).setLighting(none);
+        (prePass as unknown as { lighting: object | null }).lighting = none;
       }
       if (giOn) prePass.getTexture('albedo').type = THREE.UnsignedByteType;
     } else {
