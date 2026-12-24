@@ -53,6 +53,7 @@ export class Game {
   private clock = 0;
   private target: Hold | null = null;
   private readonly ndc = new THREE.Vector3();
+  private readonly holdV = new THREE.Vector3();
 
   constructor(
     scene: THREE.Scene, readonly pipeline: GamePipeline, private readonly tier: Tier, kit: Kit, private readonly saves: Saves,
@@ -484,8 +485,38 @@ export class Game {
     this.ui.hud(dt, {
       boat: { x: p.x, z: p.z, yaw: boat.hull.renderYaw, speed: boat.hull.speed },
       view: Math.atan2(-look[8], -look[10]), hull: boat.hull.health, sprint: boat.sprint, holds: story.holds, target: this.target, active: story.active, aboard: story.aboard,
-      saved: story.saved.length, repair: story.repair, warn: this.warning(), beam: this.world.lightLevel > 0.4 ? this.world.beamYaw : null, marker: this.project(width, height),
+      saved: story.saved.length, repair: story.repair, warn: this.warning(), beam: this.world.lightLevel > 0.4 ? this.world.beamYaw : null, marker: this.project(width, height), holdAt: this.projectHold(width, height),
     });
+  }
+
+  /** Screen position for the boarding ring & text, anchored beside the person rather than over the cabin. */
+  private projectHold(width: number, height: number): { x: number; y: number } | null {
+    if (!this.actors.holdAnchor(this.story, this.holdV)) return null;
+    const v = this.ndc.copy(this.holdV).project(this.rig.camera);
+    if (v.z > 1) return { x: width * 0.5, y: height * 0.4 };
+    let x = (v.x * 0.5 + 0.5) * width;
+    let y = (0.5 - v.y * 0.5) * height;
+    // Keep it off the boat cabin silhouette if person and boat nearly line up from the camera.
+    const bp = this.boat.hull.renderPosition;
+    const bv = this.holdV.set(bp.x, bp.y + 1.85, bp.z).project(this.rig.camera);
+    if (bv.z <= 1) {
+      const bx = (bv.x * 0.5 + 0.5) * width;
+      const by = (0.5 - bv.y * 0.5) * height;
+      const dx = x - bx, dy = y - by;
+      if (Math.hypot(dx, dy) < 120) {
+        const side = dx >= 0 ? 1 : -1;
+        x = bx + side * Math.max(125, Math.abs(dx));
+        y = Math.min(y, by - 18);
+      } else {
+        // Sit slightly above and beside the person so the ring never hides them either.
+        x += (dx >= 0 ? 54 : -54);
+        y -= 32;
+      }
+    }
+    return {
+      x: Math.max(92, Math.min(width - 92, x)),
+      y: Math.max(115, Math.min(height - 135, y)),
+    };
   }
 
   private warning(): string {
