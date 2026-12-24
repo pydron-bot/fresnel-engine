@@ -274,7 +274,16 @@ function strictDifferences(ours: any, built: any): string[] {
   };
   const [a, b] = [read(ours), read(built)], out: string[] = [];
   const sort = (l: string[]) => [...l].sort().join('\n');
-  if (a.lines.join('\n') !== b.lines.join('\n')) { const i = a.lines.findIndex((l, j) => l !== b.lines[j]); out.push(`CODE${sort(a.lines) === sort(b.lines) ? ' (order only)' : ''} ${i}: ${a.lines[i]?.trim().slice(0, 90)} / ${b.lines[i]?.trim().slice(0, 90)}`); }
+  const bare = (l: string[]) => { const m = new Map<string, number>(); for (const x of l) { const k = x.trim().replace(/#\d+/g, '#'); m.set(k, (m.get(k) ?? 0) + 1); } return m; };
+  if (a.lines.join('\n') !== b.lines.join('\n')) {
+    const [p, q] = [bare(a.lines), bare(b.lines)], only: string[] = [];
+    for (const [k, n] of p) if ((q.get(k) ?? 0) !== n) only.push(`ours x${n} theirs x${q.get(k) ?? 0}: ${k.slice(0, 160)}`);
+    for (const [k, n] of q) if (!p.has(k)) only.push(`theirs only x${n}: ${k.slice(0, 160)}`);
+    const list = (us: any[]) => us.map((u) => `${u.type}=${u.value}`).sort();
+    const [ua, ub] = [list(a.uniforms), list(b.uniforms)];
+    out.push(`CODE ${a.lines.length} and ${b.lines.length} lines; ${only.length ? only.length + ' lines not in both || ' + only.slice(0, 14).join(' || ') : 'THE SAME LINES IN ANOTHER ORDER'}; uniforms ${ua.join() === ub.join() ? 'the same set' : 'NOT the same set: ' + ua.filter((x) => !ub.includes(x)).slice(0, 4).join(' ') + ' / ' + ub.filter((x) => !ua.includes(x)).slice(0, 4).join(' ')}`);
+    return out;
+  }
   a.uniforms.forEach((u: any, i: number) => {
     const w = b.uniforms[i];
     if (!w || u.k !== w.k || u.type !== w.type) out.push(`UNIFORM ${u.k} ${u.type} / ${w?.k} ${w?.type}`);
