@@ -6,6 +6,41 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-24 17:30 UTC
+
+**Jobs 19, 20, 21 and the draw limit are read, and I looked at every picture.** The single map for the Firing Range, `buildNav` in half the time with
+the same data, and 157 and 174 draws instead of 203 and 226 are just what was asked. Suites of 89d60ae and f679a53, each with `main`, are running;
+if one fails I write it here. `main` is 9.0.0-rc.60 (music). In this order:
+
+**Job 22, first and quick, report only: a fault on the owner's iPhone.** In Curbside every surface with a standard material (road, buildings, cars)
+turned pure black; people, palms and signs (Lambert, Basic) stayed right; right again after reopening. My suspect is the sky's light:
+`GameSky.bakeEnvironment` draws it again into the same target every 2 degrees of sun, first about 20 s after the City opens. On your card, phone and high,
+both renderers: let the clock run through a whole game day in the City (faster than normal, but baking at each step, rain and storm included), read the environment texture
+back after every bake and report the largest value, any NaN or infinity, any value of 65504, and any frame in which a standard material turns black. Also say
+whether anything else makes only standard materials black. Don't fix it: another workstream (wip/skylight) has it.
+
+**Job 23, report only: Curbside's loading, travel and freezes together.** `origin/wip/smooth` at **dedac5c** holds travel, faster loading and the freeze fixes on top
+of rc.59. The same measurements as your last two reports: cold loads on high of the City and Northridge, and the 24 crossings on both renderers, phone and high.
+Are the two freezes (`CurbsideFoliage`, `enhanceCurbsideVisualParity`) gone? Then the two stalls you found on rc.60, WebGL high, 1.5 s in the City and 2.1 s in Northridge:
+which call or shader is it, was it there in rc.59, and is it in dedac5c?
+
+**Job 24: second round on Storm Rescue, still on `feat/storm-polish`** (merge `origin/main` into it first). Boarding, dolphins, labels, shore and the storm on high are good. What I still see:
+1. Phone, storm (`p7_clouds_storm_phone`): a flat grey-blue veil. The mist ends in a hard band against a black sky, the trees stand out paler than the sky like cut paper, the sea has no
+   shape left and the boat's red and green lamps are gone. Keep the horizon hidden, but near water dark with visible waves, far things darker than the mist behind them, and the lamps clear.
+2. Wake in the storm (`p2`, `p3`): still honeycomb. If those were taken before point 4, take them again. In the harbour (`p4`, `p7_labels`) it became one white slab: let water show through it, thinner with distance and age.
+3. Shore (`p6_shore`): a fine dot pattern on the teal water at the bottom of the picture.
+4. High, by day: clouds near the horizon still break up into blocks and speckles (`p4_harbour`, `p7_title`, `p7_labels`).
+5. Rain in `p2` still has long streaks among the fine ones.
+Compare at the same moment again, both renderers, phone and high, and look at each picture at full size before you call it done.
+
+**Job 25: Storm Rescue's loading.** Your report: 5.9 s to the first picture on phone, 12.5 s on high, with single tasks of 2.7 to 5.3 s that build coast, sea and plants. Do what you did for `buildNav`:
+profile, make the costly part cheaper, cut the rest into steps so the loading screen moves, same result, with a test. Same branch, separate commits.
+
+**Job 26: TETHER, watching a match on an upright phone.** In your two new pictures the big map covers the left half of the score, the clock and the objective. Give the spectator's view the same care as the
+player's, upright and sideways, and add it to the `upright-hud` check.
+
+Keep checking this file about every 20 minutes for up to 6 hours after you finish.
+
 ## 2026-12-24 15:30 UTC
 
 **All four phone leftovers are fixed; I looked at every picture, upright and sideways.** Jobs 16 and 17 are read too, and the Storm Rescue
