@@ -130,6 +130,7 @@
     "probe:load": "node scripts/load-probe.mjs",
     "test:hostiles": "node scripts/hostiles.mjs",
     "bench:sim": "node scripts/sim-bench.mjs",
+    "bench:physics": "vite-node scripts/physics-bench.ts --",
     "bench:ci": "node scripts/bench.mjs --page=curbside-city --backend=both --tiers=phone --scenarios=idle,combat,chase,fpview,hoodview,chaseview,fpboom --extra=webgpu:high:idle --quick --ci --budget=0 --draw-budget=165 --tri-budget=310000",
     "version:sync": "node scripts/sync-version.mjs",
     "build:people": "vite-node scripts/build-people.ts",
@@ -143,9 +144,16 @@
     "prepublishOnly": "npm run verify"
   },
   "peerDependencies": {
+    "@dimforge/rapier3d-deterministic-compat": ">=0.21.0 <0.22.0",
     "three": ">=0.186.0"
   },
+  "peerDependenciesMeta": {
+    "@dimforge/rapier3d-deterministic-compat": {
+      "optional": true
+    }
+  },
   "devDependencies": {
+    "@dimforge/rapier3d-deterministic-compat": "0.21.0",
     "@types/node": "^24.19.2",
     "@types/three": "^0.186.0",
     "playwright": "1.63.0",

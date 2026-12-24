@@ -8,6 +8,7 @@ export * from './locomotion';
 export * from './motion';
 export * from './panel';
 export * from './project';
+export * from '../physics/world';
 export * from './propCells';
 export * from './canopyWind';
 export * from './supportGraph';
