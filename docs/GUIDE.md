@@ -1271,6 +1271,24 @@ along the shore. Take contacts from any collision system and hand them to `hull.
 speed of the hit. At night, `sea.setSpot(0 | 1, …)` lights the water with a searchlight or a lighthouse and
 `sea.setLamps(…)` mirrors a few lamps in it.
 
+`WaterWakes` covers whatever else gets wet: cars at the water's edge, hulls, swimmers, buoys. You give it the depth
+of the water and a list of bodies; it lays the foam (its `field` is a `FoamField`) and throws the spray to you. Where
+`depth` is 0 nothing happens, so a car with two wheels in the sea sprays on that side only.
+
+```ts
+import { WaterWakes } from 'fresnel-engine/webgpu';
+
+const wakes = new WaterWakes({
+  depth: (x, z) => Math.max(0, -heightAt(x, z)),
+  spray: (d) => particles.emit({ ...d, gravity: -9.8, sizeStart: d.size, sizeEnd: d.size + d.grow, rgb: daylight }),
+  splash: (x, z, strength) => playSplash(x, z, strength),
+});
+// Each frame: every body in or near the water, by name.
+wakes.step(dt, player.x, player.z, [{ id: 'car', kind: 'wheels', x, z, yaw, vx, vz, length: 4.5, beam: 1.9 }]);
+```
+
+The water's shader reads `wakes.field.texture`: red is how much foam lies there, green how much air is under it.
+
 ### 4.2 Cities
 
 > **7.0 Split Note:** Urban city builders (`CityBuilder`, `MapCityBuilder`, `PropInstancer`, `urbanTextures`, `worldLight`, `lampField`, `poles`, `knockables`, `breaches`) moved to the **`fresnel-engine/urban`** kit in 7.0. See [`docs/SPLIT_7_0.md`](./SPLIT_7_0.md).
