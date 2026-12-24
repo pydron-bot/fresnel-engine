@@ -3,11 +3,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
-import { TerrainSystem } from 'fresnel-engine';
+import { TerrainSystem, WeatherSystem } from 'fresnel-engine';
 import { offlineApp } from 'fresnel-engine/vite';
 import { BuoyantHull, LIFEBOAT_HULL } from 'fresnel-engine/vehicles';
 import { CloudSheet, cloudSheetTexture, FoamField, ringGrid, StormSea } from 'fresnel-engine/webgpu';
+import { DEFAULTS, PRESETS } from '../src/webgpu/core/features';
 import { hash2, tileFbm } from '../src/webgpu/core/tex';
+import { CHAIN_KEYS } from '../src/webgpu/post/post';
 import { compileNodeMaterial } from './fixtures/nodeShaders';
 
 const DT = 1 / 60;
@@ -255,6 +257,53 @@ describe('TerrainSystem options', () => {
   });
 });
 
+describe('looks only Storm Rescue asks for', () => {
+  // A game that doesn't ask gets the shader it had, not the new one with a zero in it.
+  const fragments = (mesh: THREE.Mesh): string[] => {
+    const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
+    return (['wgsl', 'glsl'] as const).map((b) => { const s = compileNodeMaterial(mesh, scene, camera, b); return s.vertex + s.fragment; });
+  };
+
+  it('puts waves on the shore only with `swash`', () => {
+    const build = (swash?: boolean): TerrainSystem => new TerrainSystem(new THREE.Scene(), { size: 64, segments: 8, heightAt: () => 1, swash });
+    const plain = fragments(build().mesh), wet = fragments(build(true).mesh);
+    // 5.4 is in nothing but the wave's phase.
+    for (const s of plain) expect(s).not.toMatch(/\b5\.4\b/);
+    wet.forEach((s, i) => {
+      expect(s).toMatch(/\b5\.4\b/);
+      expect(s.length).toBeGreaterThan(plain[i].length);
+    });
+  });
+
+  it('gives each drop its own look only with fine rain, and takes no random numbers for it', () => {
+    const made = (rainStyle?: 'classic' | 'fine'): { shader: string[]; mesh: THREE.InstancedMesh; asked: number } => {
+      const real = Math.random;
+      let asked = 0;
+      Math.random = () => { asked++; return 0.5; };
+      try {
+        const { rainMesh } = new WeatherSystem(new THREE.Scene(), 64, 8, { rainStyle });
+        return { shader: fragments(rainMesh), mesh: rainMesh, asked };
+      } finally {
+        Math.random = real;
+      }
+    };
+    const plain = made(), fine = made('fine');
+    expect(plain.mesh.geometry.hasAttribute('aRainVar')).toBe(false);
+    for (const s of plain.shader) expect(s).not.toContain('aRainVar');
+    for (const s of fine.shader) expect(s).toContain('aRainVar');
+    expect(fine.asked).toBe(plain.asked);
+    const { array } = fine.mesh.geometry.getAttribute('aRainVar');
+    expect(new Set(array).size).toBeGreaterThan(100);
+    expect(Math.min(...array)).toBeGreaterThan(0.15);
+    expect(Math.max(...array)).toBeLessThan(1.11);
+  });
+
+  it('has the horizon mist in the chain only by a setting', () => {
+    expect(CHAIN_KEYS).toContain('horizonHaze');
+    for (const preset of [DEFAULTS, ...Object.values(PRESETS)]) expect(preset.horizonHaze).toBeFalsy();
+  });
+});
+
 describe('offlineApp (fresnel-engine/vite)', () => {
   it('stores every built file, and a changed file gets a new cache name', () => {
     const dir = mkdtempSync(join(tmpdir(), 'offline-app-'));
@@ -345,5 +394,7 @@ describe('CloudSheet', () => {
     ] as const) {
       expect(tileFbm(u, v, base, oct, seed)).toBe(refFbm(u, v, base, oct, seed));
     }
+    // Far more grids than are kept, so that it starts over, and lattices no grid fits.
+    for (let seed = -50; seed < 50; seed++) for (const base of [32, 2.5, 200]) expect(tileFbm(0.31, 0.77, base, 3, seed)).toBe(refFbm(0.31, 0.77, base, 3, seed));
   });
 });

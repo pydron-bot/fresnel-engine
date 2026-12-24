@@ -11,19 +11,28 @@ function hash2(x: number, y: number): number {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
 }
 
-const noiseGridCache = new Map<number, Float64Array>();
+/** The lattice values of {@link tileNoise} by period and seed: a texture asks for the same few thousand millions of times. */
+const noiseGrids = new Map<number, Float64Array>();
+let noiseCells = 0;
+/** 4 MB. The largest texture works with a tenth of it, so starting over at the limit never happens in a loop. */
+const MAX_NOISE_CELLS = 1 << 19;
+
 function noiseGrid(period: number, seed: number): Float64Array {
-  const key = period * 100003 + seed;
-  let g = noiseGridCache.get(key);
+  const key = seed * 129 + period;
+  let g = noiseGrids.get(key);
   if (g) return g;
-  if (noiseGridCache.size >= 256) noiseGridCache.clear();
+  if (noiseCells + period * period > MAX_NOISE_CELLS) {
+    noiseGrids.clear();
+    noiseCells = 0;
+  }
+  noiseCells += period * period;
   g = new Float64Array(period * period);
   const s = seed * 131;
   for (let y = 0; y < period; y++) {
     const row = y * period;
     for (let x = 0; x < period; x++) g[row + x] = hash2(x + s, y);
   }
-  noiseGridCache.set(key, g);
+  noiseGrids.set(key, g);
   return g;
 }
 
@@ -32,7 +41,7 @@ function tileNoise(x: number, y: number, period: number, seed = 0): number {
   const xi = Math.floor(x), yi = Math.floor(y);
   const fx = x - xi, fy = y - yi;
   const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
-  if (period > 0 && period <= 128) {
+  if (period > 0 && period <= 128 && Number.isInteger(period)) {
     const g = noiseGrid(period, seed);
     let x0 = xi % period; if (x0 < 0) x0 += period;
     let y0 = yi % period; if (y0 < 0) y0 += period;

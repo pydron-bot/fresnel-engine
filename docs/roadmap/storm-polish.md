@@ -2,7 +2,8 @@
 
 What a player will notice, worked through in order on `feat/storm-polish` (branched from `wip/stormrescue` `8ead6e02`).
 Before and after shots are captured at the same camera, boat pose, and simulation moment on both WebGPU and WebGL 2
-(Quadro P1000, `1280×720`, `high` tier; phone cloud shots at `844×390`, `phone` tier).
+(Quadro P1000, `1280×720`, `high` tier; phone cloud shots at `844×390`, `phone` tier). The WebGPU pictures are kept here:
+"before" is the first release, "after" the last state (boarding and dolphins: after round 1).
 
 ## 1. Taking people aboard
 
@@ -24,8 +25,7 @@ top of the boat's cabin.
 Parity & budget: identical on WebGPU and WebGL 2, `0` errors, `0` mid-play compiles, unchanged draw/triangle counts
 (`94` draws, `374,504` tris on `high` at the Teeth landing).
 
-- Before: `docs/benchmarks/storm-shots/before_webgpu_p1_boarding.webp`, `before_webgl_p1_boarding.webp`
-- After: `docs/benchmarks/storm-shots/after_webgpu_p1_boarding.webp`, `after_webgl_p1_boarding.webp`
+[Before](../benchmarks/storm-shots/before_webgpu_p1_boarding.webp), [after](../benchmarks/storm-shots/after_webgpu_p1_boarding.webp)
 
 ## 2. Storm sea against the sky
 
@@ -36,7 +36,7 @@ unfogged.
 
 **After:**
 - Added opt-in `fogNightFloor`, `horizonHaze`, and `horizonHazeColor` fields to `GamePipeline` / `GameSky` / `post.ts`
-  (zero cost and unchanged defaults for Curbside and TETHER) plus `StormSea.setFog()` and automatic distance haze/spray.
+  (in the shader only with `settings: { horizonHaze: true }`, so other games keep theirs) plus `StormSea.setFog()` and automatic distance haze/spray.
 - In heavy storms, `world.ts` drops `nightLightFloor` (`0.42 → 0.14`), lowers `hemiIntensity`, pushes `cloudCoverage` up to
   `0.98`, holds storm exposure darker (`-56%` phone / `-64%` desktop), and blends far water, islands, and the lowest band of
   sky/clouds into one slate-blue mist and spray veil so the horizon dissolves seamlessly instead of cutting a line.
@@ -46,8 +46,7 @@ unfogged.
 Parity & budget: identical on WebGPU and WebGL 2, `0` errors, `0` mid-play compiles, unchanged draws/triangles (`104` draws,
 `335,229` tris on `high` in `adrift`).
 
-- Before: `docs/benchmarks/storm-shots/before_webgpu_p2_storm_horizon.webp`, `before_webgl_p2_storm_horizon.webp`
-- After: `docs/benchmarks/storm-shots/after_webgpu_p2_storm_horizon.webp`, `after_webgl_p2_storm_horizon.webp`
+[Before](../benchmarks/storm-shots/before_webgpu_p2_storm_horizon.webp), [after](../benchmarks/storm-shots/after_webgpu_p2_storm_horizon.webp)
 
 ## 3. Rain
 
@@ -55,7 +54,7 @@ Parity & budget: identical on WebGPU and WebGL 2, `0` errors, `0` mid-play compi
 no splashes hitting the boat.
 
 **After:**
-- Added opt-in `rainStyle: 'fine'` on `WeatherSystem` (default `'classic'` leaves Curbside and TETHER untouched): static
+- Added `rainStyle: 'fine'`, an option when a `WeatherSystem` is made (the default `'classic'` compiles to the same shader as before): static
   per-drop brightness (`0.16–1.1`) and length (`0.36–1.04×`) variation, shorter hairlines in a denser curtain around the
   boat, soft horizontal falloff, and a minimum screen-space width so streaks never break into dashes.
 - Raised Storm Rescue's instanced rain pool (`phone: 960`, `medium: 2200`, `high: 3600` — still 1 draw call; phone stays
@@ -67,8 +66,7 @@ no splashes hitting the boat.
 Parity & budget: identical on WebGPU and WebGL 2, `0` errors, `0` mid-play compiles, `103` draws / `380,079` tris on `high`
 at `light` (`+8,830` tris, `0` extra draws).
 
-- Before: `docs/benchmarks/storm-shots/before_webgpu_p3_rain.webp`, `before_webgl_p3_rain.webp`
-- After: `docs/benchmarks/storm-shots/after_webgpu_p3_rain.webp`, `after_webgl_p3_rain.webp`
+[Before](../benchmarks/storm-shots/before_webgpu_p3_rain.webp), [after](../benchmarks/storm-shots/after_webgpu_p3_rain.webp)
 
 ## 4. Wake and harbour water banding
 
@@ -92,8 +90,7 @@ on axis-aligned UVs, causing horizontal banding lines across calm harbour water.
 Parity & budget: identical wake and calm water look on WebGPU and WebGL 2, `0` errors, `0` mid-play compiles, unchanged
 draws/triangles (`104` draws / `344,047` tris on `high` in `adrift`, `128` draws / `691,466` tris in harbour).
 
-- Before: `docs/benchmarks/storm-shots/before_webgpu_p4_harbour.webp`, `before_webgl_p4_harbour.webp`
-- After: `docs/benchmarks/storm-shots/after_webgpu_p4_harbour.webp`, `after_webgl_p4_harbour.webp`
+[Before](../benchmarks/storm-shots/before_webgpu_p4_harbour.webp), [after](../benchmarks/storm-shots/after_webgpu_p4_harbour.webp)
 
 ## 5. Dolphins
 
@@ -112,8 +109,7 @@ full storm seas.
 
 Parity & budget: identical on WebGPU and WebGL 2, `0` errors, `0` mid-play compiles.
 
-- Before: `docs/benchmarks/storm-shots/before_webgpu_p5_dolphins.webp`, `before_webgl_p5_dolphins.webp`
-- After: `docs/benchmarks/storm-shots/after_webgpu_p5_dolphins.webp`, `after_webgl_p5_dolphins.webp`
+[Before](../benchmarks/storm-shots/before_webgpu_p5_dolphins.webp), [after](../benchmarks/storm-shots/after_webgpu_p5_dolphins.webp)
 
 ## 6. Shore: wet sand, moving waterline, and rock foam
 
@@ -122,8 +118,8 @@ Parity & budget: identical on WebGPU and WebGL 2, `0` errors, `0` mid-play compi
 no foam collars around their bases.
 
 **After:**
-- Added opt-in `TerrainSystem.setShoreSwash(time, strength)` (default `0` leaves `alpine-sandbox` and `tether-arena`
-  unchanged): animated sinusoidal/noise waterline swash, richer wet-sand darkening (`0.38` vs `0.68` static), glossy wet
+- Added the `swash` option of `TerrainSystem`, driven by `setShoreSwash(time, strength)` (without it the shader is the same as
+  before): animated sinusoidal/noise waterline swash, richer wet-sand darkening (`0.38` vs `0.68` static), glossy wet
   roughness (`0.08`) that catches the sunset/sky reflection, and a delicate white swash lip along the lapping edge.
 - Added `seaDepthAt(x, z)` in `layout.ts` (without altering `heightAt` / `depthAt` / `contactAt` / `footing`) to include
   `STACKS` perimeters in `StormSea`'s coast map, and increased `coastResolution` from `280` to `420` (`3.3 m` cells,
@@ -134,8 +130,7 @@ no foam collars around their bases.
 Parity & budget: identical on WebGPU and WebGL 2, `0` errors, `0` mid-play compiles, `95` draws / `370,419` tris on `high`
 at `p6_shore`.
 
-- Before: `docs/benchmarks/storm-shots/before_webgpu_p6_shore.webp`, `before_webgl_p6_shore.webp`
-- After: `docs/benchmarks/storm-shots/after_webgpu_p6_shore.webp`, `after_webgl_p6_shore.webp`
+[Before](../benchmarks/storm-shots/before_webgpu_p6_shore.webp), [after](../benchmarks/storm-shots/after_webgpu_p6_shore.webp)
 
 ## 7. Labels, compass, village trees, and phone clouds
 
@@ -165,8 +160,10 @@ Parity & budget: identical on WebGPU and WebGL 2, `0` errors, `0` mid-play compi
 (`high`); `p7_labels`: `129` draws / `741,207` tris (`high`); `p7_clouds_phone`: `60` draws / `105,259` tris (`phone`);
 `p7_clouds_storm_phone`: `57` draws / `106,979` tris (`phone`).
 
-- Before: `docs/benchmarks/storm-shots/before_{webgpu,webgl}_p7_{title,labels,clouds_phone,clouds_storm_phone}.webp`
-- After: `docs/benchmarks/storm-shots/after_{webgpu,webgl}_p7_{title,labels,clouds_phone,clouds_storm_phone}.webp`
+- Title: [before](../benchmarks/storm-shots/before_webgpu_p7_title.webp), [after](../benchmarks/storm-shots/after_webgpu_p7_title.webp)
+- Labels: [before](../benchmarks/storm-shots/before_webgpu_p7_labels.webp), [after](../benchmarks/storm-shots/after_webgpu_p7_labels.webp)
+- Phone, evening: [before](../benchmarks/storm-shots/before_webgpu_p7_clouds_phone.webp), [after](../benchmarks/storm-shots/after_webgpu_p7_clouds_phone.webp)
+- Phone, storm: [before](../benchmarks/storm-shots/before_webgpu_p7_clouds_storm_phone.webp), [after](../benchmarks/storm-shots/after_webgpu_p7_clouds_storm_phone.webp)
 
 ## Verification
 
@@ -240,9 +237,6 @@ Parity, budget & performance (Quadro P1000, `0` errors, `0` mid-play compiles ac
 - **`webgl high` (`1280×720`):** `med = 17.4 ms` (`57.5 fps`), `p95 = 27.6 ms`, `maxDraws = 163`, `maxTris = 944,269`.
   (`cloudSystem.quality.block = 2` trades ~`0.8 ms` on the P1000 for smooth horizon clouds; all phone limits remain comfortably green.)
 
-- Before: `docs/benchmarks/storm-shots/j24_before_{webgpu,webgl}_p{2_storm_horizon,3_rain,4_harbour,6_shore,7_title,7_labels,7_clouds_phone,7_clouds_storm_phone}.webp`
-- After: `docs/benchmarks/storm-shots/j24_after_{webgpu,webgl}_p{2_storm_horizon,3_rain,4_harbour,6_shore,7_title,7_labels,7_clouds_phone,7_clouds_storm_phone}.webp`
-
 ## Loading (Job 25)
 
 Profiled cold loads and `longtask` entries on the Quadro P1000 (`phone` `844×390`, `high` `1280×720`) before changing anything:
@@ -252,8 +246,8 @@ Profiled cold loads and `longtask` entries on the Quadro P1000 (`phone` `844×39
   **before** calling `pipe.prewarm({ sliceMs: 60 })`.
 
 Changes (separate commits, exact same output):
-1. **`src/webgpu/core/tex.ts` (`40b99e34`):** cached per-octave `Float64Array` hash grids in `tileNoise` (bounded `256` entries,
-   periods `<= 128`). Micro-benchmark: `seaFoamTexture` `859.9 → 82.6 ms` (**10.4×**), `buildBiomeTextureLibrary(256, 256)`
+1. **`src/webgpu/core/tex.ts` (`40b99e34`):** cached per-octave `Float64Array` hash grids in `tileNoise` (at most 4 MB, whole periods
+   `<= 128`). Micro-benchmark: `seaFoamTexture` `859.9 → 82.6 ms` (**10.4×**), `buildBiomeTextureLibrary(256, 256)`
    `1,086.3 → 574.4 ms` (**1.9×**). Bit-for-bit equality verified in `tests/stormSea.test.ts` (`21/21`).
 2. **`external/storm-rescue/src/layout.ts` (`af64ecf2`):** added exact mathematical bounding early-outs in `heightAt`, `rockAt`,
    and `seaDepthAt` so distant sea points skip `ISLES` / main-island `fbm` and `BREAKWATERS` / `STACKS` distance checks.

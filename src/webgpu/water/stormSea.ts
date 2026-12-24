@@ -414,7 +414,7 @@ export class StormSea {
     this.uRain.value = THREE.MathUtils.clamp(rain, 0, 1);
   }
 
-  /** Optional horizon haze colour and density override; pass `null` to follow the sky's horizon automatically. */
+  /** What far water fades into: `null` (the default) for the sky's horizon, or a linear colour, and a density if the weather's isn't enough. */
   setFog(color: THREE.ColorRepresentation | THREE.Color | null, density = 0): void {
     if (color === null) {
       this.uFogCustom.value = 0;

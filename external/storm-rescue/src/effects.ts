@@ -34,7 +34,7 @@ export class Effects {
 
   constructor(private readonly scene: THREE.Scene, pipeline: GamePipeline, private readonly tier: Tier) {
     this.particles = new ParticleSystem(scene, tier.spray, 48);
-    this.weather = new WeatherSystem(scene, tier.rain, 1);
+    this.weather = new WeatherSystem(scene, tier.rain, 1, { rainStyle: 'fine' });
     scene.add(this.halos.mesh);
     pipeline.hideFromPrePass(this.halos.mesh, this.weather.rainMesh, ...this.particles.meshes);
   }
@@ -72,7 +72,7 @@ export class Effects {
     const blow = 2 + n.sea * 9;
     this.particles.update(dt, WIND.x * blow * 0.5, WIND.z * blow * 0.5);
     this.weather.drive({ rain: n.rain, snow: 0, wetness: 0, cover: 0 });
-    this.weather.update(dt, this.eye, WIND.x * blow, WIND.z * blow, { night: world.dusk, heightPx, fovDeg: camera.fov, rainStyle: 'fine' });
+    this.weather.update(dt, this.eye, WIND.x * blow, WIND.z * blow, { night: world.dusk, heightPx, fovDeg: camera.fov });
     this.glow(world, boat);
   }
 

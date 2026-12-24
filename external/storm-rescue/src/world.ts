@@ -33,6 +33,9 @@ export interface WorldMood {
   lightning: number;
 }
 
+/** How the story opens. */
+const EVENING: Readonly<WorldMood> = { sea: 0.16, rain: 0, hour: 17.15, lightning: 0 };
+
 export interface Lamp {
   position: THREE.Vector3;
   color: THREE.Color;
@@ -44,7 +47,7 @@ export interface Lamp {
 export class World {
   readonly sky: GameSky;
   /** A phone's clouds. */
-  private readonly sheet: CloudSheet | null = null;
+  private readonly sheet: CloudSheet | null;
   readonly sea: StormSea;
   readonly foam: FoamField;
   readonly terrain: TerrainSystem;
@@ -59,7 +62,7 @@ export class World {
   lampOn = true;
   lightLevel = 1;
   /** Now, eased toward the story's mood. */
-  readonly now: WorldMood = { sea: 0.16, rain: 0, hour: 17.15, lightning: 0 };
+  readonly now: WorldMood = { ...EVENING };
   readonly wreck = new THREE.Group();
   /** Where the trawler sits before the sea takes her, and how far gone she is. */
   wreckGone = 0;
@@ -85,25 +88,25 @@ export class World {
   private readonly up = new THREE.Vector3(0, 1, 0);
   private readonly sample = { height: 0, normal: new THREE.Vector3(), foam: 0 };
   private readonly hazeColor = new THREE.Color();
+  private readonly seaFog = new THREE.Color();
   private treesWait = 0;
 
+  /** Built in steps, so the loading bar moves and the page answers in between: `step` hears how far it is. */
   static async create(
     scene: THREE.Scene,
     pipeline: GamePipeline,
     kit: Kit,
     tier: Tier,
-    step: (fraction: number) => Promise<void> = async () => {},
+    step: (fraction: number) => Promise<void>,
   ): Promise<World> {
     const sky = new GameSky(scene, pipeline, {
-      hour: 17.15, clouds: tier.clouds, cloudCoverage: 0.42, shadowMapSize: tier.shadowMap, shadowHalfSpan: tier.shadowSpan,
+      hour: EVENING.hour, clouds: tier.clouds, cloudCoverage: 0.42, shadowMapSize: tier.shadowMap, shadowHalfSpan: tier.shadowSpan,
       envSource: 'atmosphere', latitude: 58, date: '2026-10-24', moonScale: 1.6,
       lightning: { rate: 0, groundAt: (x, z) => Math.max(0, L.heightAt(x, z)), seed: 5 },
     });
     sky.nightLightFloor = 0.42;
-    if (sky.cloudSystem) {
-      // 2×2 march amortisation keeps horizon volumetric clouds smooth instead of blocky 4×4 chunks.
-      sky.cloudSystem.quality.block = 2;
-    }
+    // One ray for 2×2 pixels: with 4×4 the clouds low over the horizon break into squares.
+    if (sky.cloudSystem) sky.cloudSystem.quality.block = 2;
     let sheet: CloudSheet | null = null;
     if (!tier.clouds) {
       sheet = new CloudSheet();
@@ -113,7 +116,7 @@ export class World {
     await step(0.28);
 
     const terrain = new TerrainSystem(scene, {
-      size: L.MAP_SIZE, segments: tier.terrainSegments, waterLevel: 0, heightAt: L.heightAt, rockAt: L.rockAt, floor: -5, snowLine: null,
+      size: L.MAP_SIZE, segments: tier.terrainSegments, waterLevel: 0, heightAt: L.heightAt, rockAt: L.rockAt, floor: -5, snowLine: null, swash: true,
       palette: { bed: 0x3c4640, shore: 0x6e685c, grass: 0x4c5a33, meadow: 0x6a6a3c, rock: 0x57554f },
     });
     await step(0.5);
@@ -128,43 +131,18 @@ export class World {
     return world;
   }
 
-  constructor(
+  private constructor(
     readonly scene: THREE.Scene,
     readonly pipeline: GamePipeline,
     kit: Kit,
     private readonly tier: Tier,
-    parts?: { sky: GameSky; sheet: CloudSheet | null; terrain: TerrainSystem; foam: FoamField; sea: StormSea },
+    parts: { sky: GameSky; sheet: CloudSheet | null; terrain: TerrainSystem; foam: FoamField; sea: StormSea },
   ) {
-    if (parts) {
-      this.sky = parts.sky;
-      this.sheet = parts.sheet;
-      this.terrain = parts.terrain;
-      this.foam = parts.foam;
-      this.sea = parts.sea;
-    } else {
-      this.sky = new GameSky(scene, pipeline, {
-        hour: this.now.hour, clouds: tier.clouds, cloudCoverage: 0.42, shadowMapSize: tier.shadowMap, shadowHalfSpan: tier.shadowSpan,
-        envSource: 'atmosphere', latitude: 58, date: '2026-10-24', moonScale: 1.6,
-        lightning: { rate: 0, groundAt: (x, z) => Math.max(0, L.heightAt(x, z)), seed: 5 },
-      });
-      this.sky.nightLightFloor = 0.42;
-      if (this.sky.cloudSystem) {
-        // 2×2 march amortisation keeps horizon volumetric clouds smooth instead of blocky 4×4 chunks.
-        this.sky.cloudSystem.quality.block = 2;
-      }
-      if (!tier.clouds) {
-        this.sheet = new CloudSheet();
-        scene.add(this.sheet.mesh);
-        pipeline.hideFromPrePass(this.sheet.mesh);
-      }
-      this.terrain = new TerrainSystem(scene, {
-        size: L.MAP_SIZE, segments: tier.terrainSegments, waterLevel: 0, heightAt: L.heightAt, rockAt: L.rockAt, floor: -5, snowLine: null,
-        palette: { bed: 0x3c4640, shore: 0x6e685c, grass: 0x4c5a33, meadow: 0x6a6a3c, rock: 0x57554f },
-      });
-      this.foam = new FoamField({ span: 170, resolution: tier.foam });
-      this.sea = new StormSea({ windAngle: WIND_ANGLE, depthAt: L.seaDepthAt, shelterAt: L.shelterAt, coastSize: L.MAP_SIZE, coastResolution: 420 });
-      scene.add(this.sea.createMesh({ ...tier.sea, foam: this.foam, radius: 1500 }));
-    }
+    this.sky = parts.sky;
+    this.sheet = parts.sheet;
+    this.terrain = parts.terrain;
+    this.foam = parts.foam;
+    this.sea = parts.sea;
 
     const paint = paintMaterial();
     const glass = glassMaterial();
@@ -419,21 +397,20 @@ export class World {
     const haze = smooth(n.sea, 0.25, 1) * (0.28 + 0.72 * Math.min(1, n.rain * 1.15));
     s.fogNightFloor = 0.04 + 0.11 * haze;
     s.horizonHaze = haze * 0.86;
-    if (haze > 0.01) {
-      const k = 1 - 0.56 * dusk * haze;
-      this.hazeColor.setRGB(
-        (sky.r / (1 + sky.r)) * 0.40 * k + 0.014 * storm * dusk,
-        (sky.g / (1 + sky.g)) * 0.44 * k + 0.021 * storm * dusk,
-        (sky.b / (1 + sky.b)) * 0.50 * k + 0.036 * storm * dusk,
-      );
-      s.horizonHazeColor = this.hazeColor;
-    } else s.horizonHazeColor = null;
+    const k = 1 - 0.56 * dusk * haze;
+    this.hazeColor.setRGB(
+      (sky.r / (1 + sky.r)) * 0.40 * k + 0.014 * storm * dusk,
+      (sky.g / (1 + sky.g)) * 0.44 * k + 0.021 * storm * dusk,
+      (sky.b / (1 + sky.b)) * 0.50 * k + 0.036 * storm * dusk,
+    );
+    s.horizonHazeColor = this.hazeColor;
     this.village.value = dusk;
     this.buoyLevel.value = 0.25 + 0.75 * dusk;
 
     const light = { sunDir: s.lightDir, sunColor: this.keyLight(), horizon: s.skyHorizon, zenith: s.skyZenith };
     this.sea.setLighting(light);
-    this.sea.setFog(haze > 0.01 ? this.hazeColor : null, 0.0006 + n.sea * 0.0012 + n.rain * 0.0012);
+    // From the sky's own horizon to the mist, little by little: the weather must not switch.
+    this.sea.setFog(this.seaFog.copy(s.skyHorizon).lerp(this.hazeColor, smooth(haze, 0, 0.3)));
     if (this.sheet) {
       this.sheet.coverage = s.cloudCoverage * 1.08;
       this.sheet.setLighting(light);

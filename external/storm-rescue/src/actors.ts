@@ -26,7 +26,6 @@ interface Figure {
   /** Walking: where to, and what then. */
   path: L.Spot[];
   hop: number;
-  hopTo: 'seat' | 'jetty';
   pull: number;
   pullSide: number;
   pullFrom: THREE.Vector3;
@@ -44,6 +43,7 @@ interface Villager extends Figure {
   glowAt: number;
 }
 
+const smooth = THREE.MathUtils.smoothstep;
 const HOP_SECONDS = 1.15;
 const PULL_SECONDS = 1.05;
 const VILLAGE_LOOKS: readonly Look[] = [
@@ -102,7 +102,7 @@ export class Actors {
     return {
       model, size, pose: 'gone', x: 0, y: 0, z: 0, yaw: 0,
       homeX: 0, homeY: 0, homeZ: 0, onShore: false, onWreck: false,
-      path: [], hop: 0, hopTo: 'seat', pull: 0, pullSide: 1, pullFrom: new THREE.Vector3(), wadeSplash: 0, seat: -1, speed: 0,
+      path: [], hop: 0, pull: 0, pullSide: 1, pullFrom: new THREE.Vector3(), wadeSplash: 0, seat: -1, speed: 0,
     };
   }
   private get(id: PersonId): Figure {
@@ -176,12 +176,12 @@ export class Actors {
     const seated = new Set(story.aboard);
     const waiting = new Set(story.holds.flatMap((h) => h.people));
     for (const [id, f] of this.figures) {
-      if (seated.has(id) || waiting.has(id) || f.pose === 'walking' || f.pose === 'hopping' || f.pose === 'pulling') continue;
+      if (seated.has(id) || waiting.has(id) || f.pose === 'walking' || f.pose === 'hopping') continue;
       this.setPose(f, 'gone');
     }
     story.aboard.forEach((id, i) => {
       const f = this.get(id);
-      if (f.pose === 'hopping' || f.pose === 'pulling') return;
+      if (f.pose === 'pulling') return;
       f.seat = i % SEATS.length;
       this.setPose(f, 'seated');
     });
@@ -191,9 +191,11 @@ export class Actors {
         f.onShore = false;
         f.onWreck = false;
         f.wadeSplash = 0;
-        if (story.stage === 'ida') this.setPose(f, 'clinging');
-        else if (story.stage === 'adrift') this.setPose(f, 'swimming');
-        else if (story.stage === 'wreck') {
+        if (story.stage === 'ida' || story.stage === 'adrift') {
+          this.setPose(f, story.stage === 'ida' ? 'clinging' : 'swimming');
+          f.x = h.x;
+          f.z = h.z;
+        } else if (story.stage === 'wreck') {
           this.setPose(f, 'waiting');
           f.onWreck = true;
           this.world.wreck.add(f.model.root);
@@ -227,7 +229,7 @@ export class Actors {
     return isle;
   }
 
-  /** World point where a survivor stands/swims alongside the tube, climbs over the rail, and sits down. */
+  /** The side of the boat (1 or -1) that faces a point. */
   private boardSide(wx: number, wz: number): number {
     const bx = this.boat.hull.renderPosition.x, bz = this.boat.hull.renderPosition.z;
     const rx = Math.cos(this.boat.hull.renderYaw), rz = -Math.sin(this.boat.hull.renderYaw);
@@ -305,7 +307,6 @@ export class Actors {
       f.y = this.v.y;
       f.z = this.v.z;
       f.hop = -i * 0.8;
-      f.hopTo = 'jetty';
       f.path = [{ x: 29.4, z: 186 - i }, { x: 29.6, z: 145 }, { x: 10, z: 140 }, { x: -28, z: 139 }];
     });
   }
@@ -370,30 +371,30 @@ export class Actors {
   }
 
   private float(f: Figure, h: L.Spot, id: PersonId, progress: number, dt: number): void {
+    const clinging = f.pose === 'clinging';
     let tx = h.x, tz = h.z;
     if (progress > 0.01) {
-      const side = this.boardSide(f.x, f.z);
-      const s = SEATS[this.boat.hull ? Math.max(0, f.seat) % SEATS.length : 0];
-      this.boat.root.localToWorld(this.w.set(side * 2.15, 0, s.at.z));
-      const k = Math.min(1, progress * 1.08);
-      const e = k * k * (3 - 2 * k);
-      tx = h.x + (this.w.x - h.x) * (f.pose === 'clinging' ? Math.max(0, (e - 0.12) / 0.88) : e);
-      tz = h.z + (this.w.z - h.z) * (f.pose === 'clinging' ? Math.max(0, (e - 0.12) / 0.88) : e);
+      this.boat.root.localToWorld(this.w.set(this.boardSide(f.x, f.z) * 2.15, 0, SEATS[Math.max(0, f.seat)].at.z));
+      const k = smooth(Math.min(1, progress * 1.08), 0, 1);
+      const e = clinging ? Math.max(0, (k - 0.12) / 0.88) : k;
+      tx += (this.w.x - h.x) * e;
+      tz += (this.w.z - h.z) * e;
     }
+    // Alongside while the boat holds; when it leaves them, they drift back, a stroke at a time.
+    const dx = tx - f.x, dz = tz - f.z, stroke = ((progress > 0.01 ? 8 : 1.6) * dt) / Math.max(1e-6, Math.hypot(dx, dz));
+    tx = f.x + dx * Math.min(1, stroke);
+    tz = f.z + dz * Math.min(1, stroke);
     const s = this.world.sea.sample(tx, tz, this.sample);
     const root = f.model.root;
-    const swimIn = f.pose === 'clinging' && progress > 0.2;
-    if (f.pose === 'clinging' && !swimIn) {
-      root.position.set(tx, s.height + 0.42 - RIDE_HIP * f.size, tz);
-    } else {
-      const t = uTime.value * 1.3 + id.length;
-      root.position.set(tx, s.height - 0.96 * f.size + Math.sin(t) * 0.07, tz);
-      if (progress > 0.05) {
-        f.wadeSplash -= dt;
-        if (f.wadeSplash <= 0) {
-          f.wadeSplash = 0.65;
-          this.world.foam.splash(tx, tz, 0.75, 0.35);
-        }
+    // Up on what floats, or in the water to the shoulders.
+    const afloat = clinging ? 1 - smooth(Math.hypot(tx - h.x, tz - h.z), 0.1, 1.4) : 0;
+    const low = Math.sin(uTime.value * 1.3 + id.length) * 0.07 - 0.96 * f.size;
+    root.position.set(tx, s.height + low + (0.42 - RIDE_HIP * f.size - low) * afloat, tz);
+    if (progress > 0.05 && afloat < 0.5) {
+      f.wadeSplash -= dt;
+      if (f.wadeSplash <= 0) {
+        f.wadeSplash = 0.65;
+        this.world.foam.splash(tx, tz, 0.75, 0.35);
       }
     }
     f.yaw = Math.atan2(this.boat.hull.renderPosition.x - tx, this.boat.hull.renderPosition.z - tz);
@@ -415,7 +416,7 @@ export class Actors {
     const side = this.boardSide(f.homeX, f.homeZ);
     this.boat.root.localToWorld(this.w.set(side * 2.15, 0, -1.6));
     const k = progress > 0 ? Math.min(1, 0.22 + progress * 0.88) : 0.22 * Math.max(0, 1 - (boatDist - 13) / 19);
-    const e = k * k * (3 - 2 * k);
+    const e = smooth(k, 0, 1);
     const tx = f.homeX + (this.w.x - f.homeX) * e;
     const tz = f.homeZ + (this.w.z - f.homeZ) * e;
     const dx = tx - f.x, dz = tz - f.z, dist = Math.hypot(dx, dz);
@@ -424,10 +425,10 @@ export class Actors {
     const inWater = ground < seaH - 0.06;
     const pace = inWater ? 1.8 : 2.8;
     if (dist > 0.06) {
-      const step = Math.min(dist, pace * Math.max(dt, 0.016));
+      const step = Math.min(dist, pace * dt);
       f.x += (dx / dist) * step;
       f.z += (dz / dist) * step;
-      f.speed = Math.min(pace, dist / Math.max(dt, 0.016));
+      f.speed = pace;
       const yaw = Math.atan2(dx, dz);
       f.yaw += Math.atan2(Math.sin(yaw - f.yaw), Math.cos(yaw - f.yaw)) * Math.min(1, dt * 8);
       f.pose = 'wading';
@@ -440,7 +441,8 @@ export class Actors {
     const nextSea = this.world.sea.sample(f.x, f.z, this.sample).height;
     if (nextGround < nextSea - 0.06) {
       // Wade up to waist depth; deep water floats shoulders above the surface.
-      f.y = Math.max(nextGround, nextSea - 0.96 * f.size);
+      // Off the lighthouse steps it is a drop, not a cut.
+      f.y = Math.max(nextGround, nextSea - 0.96 * f.size, f.y - 4 * dt);
       f.wadeSplash -= dt;
       if (f.wadeSplash <= 0 && (f.speed > 0.15 || progress > 0.2)) {
         f.wadeSplash = 0.55;
@@ -462,28 +464,25 @@ export class Actors {
     const deckZ = this.v.z;
     const seatW = this.boat.root.localToWorld(this.v.set(s.at.x, s.at.y - RIDE_HIP * f.size, s.at.z));
     const t = Math.min(1, f.pull);
-    const smooth = (a: number, b: number, x: number): number => {
-      const k = Math.max(0, Math.min(1, (x - a) / (b - a)));
-      return k * k * (3 - 2 * k);
-    };
-    if (t >= 1) return this.setPose(f, 'seated');
+    // Taken up again at a checkpoint in the middle of it, the boat is somewhere else.
+    if (t >= 1 || Math.hypot(rail.x - f.pullFrom.x, rail.z - f.pullFrom.z) > 25) return this.setPose(f, 'seated');
     let lean = 0;
     if (t < 0.45) {
-      const k = smooth(0, 0.45, t);
+      const k = smooth(t, 0, 0.45);
       f.x = f.pullFrom.x + (rail.x - f.pullFrom.x) * k;
       f.y = f.pullFrom.y + (rail.y - f.pullFrom.y) * k + Math.sin(k * Math.PI) * 0.22;
       f.z = f.pullFrom.z + (rail.z - f.pullFrom.z) * k;
       lean = Math.sin(k * Math.PI) * 0.34;
       f.model.riding = false;
     } else if (t < 0.72) {
-      const k = smooth(0.45, 0.72, t);
+      const k = smooth(t, 0.45, 0.72);
       f.x = rail.x + (deckX - rail.x) * k;
       f.y = rail.y + (deckY - rail.y) * k + Math.sin(k * Math.PI) * 0.12;
       f.z = rail.z + (deckZ - rail.z) * k;
       lean = (1 - k) * 0.18;
       f.model.riding = false;
     } else {
-      const k = smooth(0.72, 1.0, t);
+      const k = smooth(t, 0.72, 1);
       f.x = deckX + (seatW.x - deckX) * k;
       f.y = deckY + (seatW.y - deckY) * k;
       f.z = deckZ + (seatW.z - deckZ) * k;
@@ -506,13 +505,9 @@ export class Actors {
       return;
     }
     const k = Math.min(1, f.hop), e = k * k * (3 - 2 * k);
-    if (f.hopTo === 'seat') {
-      const s = SEATS[f.seat];
-      this.boat.root.localToWorld(this.w.set(s.at.x, s.at.y - RIDE_HIP * f.size * k, s.at.z));
-    } else this.w.set(f.path[0].x, L.JETTY.deck, f.path[0].z);
+    this.w.set(f.path[0].x, L.JETTY.deck, f.path[0].z);
     const arc = Math.sin(k * Math.PI) * 0.9;
     if (f.hop >= 1) {
-      if (f.hopTo === 'seat') return this.setPose(f, 'seated');
       f.x = this.w.x;
       f.y = this.w.y;
       f.z = this.w.z;
