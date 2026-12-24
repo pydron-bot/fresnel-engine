@@ -151,9 +151,9 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
     const sd = max(dot(d, sun), 0).toVar();
     const disc = mix(vec3(1, 0.85, 0.55), vec3(0.8, 0.85, 1), night);
     c.addAssign(disc.mul(smoothstep(0.9993, 0.9997, sd).mul(3).add(pow(sd, 60).mul(0.5).mul(float(1).sub(night.mul(0.7))))));
-    // Stars, and the northern lights: by day neither is worked out.
+    // Stars, and the northern lights: by day neither is worked out. An overcast hides both.
     If(night.greaterThan(0), () => {
-      c.addAssign(starlight(d, time).mul(smoothstep(0, 0.25, up)).mul(night));
+      c.addAssign(starlight(d, time).mul(smoothstep(0, 0.25, up)).mul(night).mul(uStorm.w.mul(0.9).oneMinus()));
       if (aurora) c.addAssign(aurora.light(d, up));
     });
     // Compile only this region's sky into the existing dome, behind the moving cloud layer.
@@ -185,7 +185,8 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
     const core = density.mul(profile.y).mul(profile.w.mul(.19).add(.2));
     cloudCol.mulAssign(vec3(1).sub(vec3(1,.85,.62).mul(core)));
     cloudCol.addAssign(disc.mul(edge).mul(sd.mul(sd).mul(.42).add(.06)).mul(float(1).sub(night)));
-    c.assign(mix(c, cloudCol, cloud.mul(.9)));
+    // At night thicker, or the stars behind shine through.
+    c.assign(mix(c, cloudCol, cloud.mul(night.mul(.07).add(.9))));
     if (harbour) c.assign(harbourSky(d, cloud, c, harbour));
     else {
       // A storm: grey from the same noise overhead, and a dark bank standing on the horizon it comes from.
