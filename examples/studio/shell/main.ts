@@ -1,3 +1,4 @@
+import { FILE_TYPES } from '../project/files';
 import {
   IndexedProjectBackend,
   isBroken,
@@ -85,25 +86,23 @@ async function boot() {
     selected = new Set<string>(),
     multi = false,
     playing = false;
+  let nextPage: URL | undefined;
   let pending = 0,
     queue = Promise.resolve(),
     lastId = '',
     jump = '';
+  // Each event carries its target, with one listener for the entire console.
+  el('logs').onclick = (e) => {
+    const row = (e.target as HTMLElement).closest('button');
+    if (!row?.dataset.node) return;
+    stop();
+    visit(row.dataset.doc!, undefined, row.dataset.node);
+  };
   const log = (message: string, id?: string, level = 'info') => {
-    const dest = current;
-    const b = button(
-      message,
-      () => {
-        if (!id) return;
-        stop();
-        visit(dest, undefined, id);
-      },
-      '',
-      level,
-    );
-    if (!id) {
-      b.tabIndex = -1;
-      b.style.cursor = 'default';
+    const b = make(id ? 'button' : 'div', message, level);
+    if (id) {
+      b.dataset.node = id;
+      b.dataset.doc = current;
     }
     el('logs').prepend(b);
     if (el('logs').childElementCount > 100) el('logs').lastElementChild!.remove();
@@ -161,6 +160,11 @@ async function boot() {
       if (--pending === 0) {
         el('saved').textContent = failed ? 'Check console' : '✓ Saved';
         document.body.removeAttribute('aria-busy');
+        if (nextPage) {
+          const page = nextPage;
+          nextPage = undefined;
+          location.assign(page);
+        }
       }
     });
   }
@@ -356,7 +360,7 @@ async function boot() {
         const to = new URL(r.url, location.href);
         to.searchParams.set('workspace', p.id);
         if (current) to.searchParams.set('source', current);
-        location.assign(to);
+        nextPage = to;
       });
       return;
     }
@@ -576,7 +580,7 @@ async function boot() {
     add([n]);
   };
   el('import').onclick = async () => {
-    const f = await pickFile('.glb,.wav');
+    const f = await pickFile(FILE_TYPES);
     if (f) run(() => shelf.import([f]));
   };
   window.ondragover = (e) => e.preventDefault();

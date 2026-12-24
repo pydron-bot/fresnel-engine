@@ -1,0 +1,26 @@
+# Studio workspace
+
+Start the showcase with `npm run dev` and open `/studio/home.html`. Make a project and choose **Edit in Studio**, or choose **Edit** beside a saved project. The project name opens file management, export, recovery and conflict resolution. The Fresnel mark goes home.
+
+## Try the handling loop
+
+1. From an empty project choose **Create test track**. The plus beside the document picker offers the same track, a blank scene and a nine-tile world.
+2. Drag the orange car. With the canvas focused, the arrow keys move it 25 cm at a time. **Frame** or F brings the selection back into view.
+3. On a phone open **Inspect**. Drag the word **Grip** sideways, or enter a number from 0.75 through 1.3. Change the preset to try a different vehicle’s handling with the same art.
+4. Choose **Play** or press F5. Use the directional pad or WASD, with Space for the handbrake. **Test turn** drives a repeatable bend for 96 simulation ticks. The readout and console show the finish coordinates. **Reset** returns to manual control.
+5. **Stop** or Escape returns to the untouched edit view. Undo grip and movement in turn. Play the bend again. Compare the lateral distance from the starting X coordinate. Redo still works after reloading.
+
+The track uses the original Curbside sports body, exported by `scripts/blender/studio_rally.py`. Its GLB is saved with the project. A vehicle’s optional `drive` field holds a preset ID and grip on a root node. The workspace runs the engine’s arcade vehicle step at 60 Hz. This is a handling preview on an open course. Traffic, collision response against props and races belong to the game. A scene with no driver opens in walking mode. **Probe** draws the classic collision inspector. Tiled worlds use the streaming walking runtime.
+
+## Edit a project
+
+- Search with Ctrl or Command + F. Choose **Select several** or use Shift, Ctrl or Command while selecting. Move roots together, change sibling order with **Earlier** and **Later**, copy with Ctrl or Command + D, or press Delete to review the affected subtree. The confirmation counts nested objects and model links.
+- Drag an axis label to scrub a value, or type it. Positions are local to the parent. Rotation uses degrees. Shared surface edits affect every use of the preset. Select **Clear selection** to pick a scene score.
+- Drop GLB models or WAV recordings, or choose **Import** in Assets. Select a thumbnail to place a model, replace its file or see where it is used. Follow a use to the object. Replace a damaged file to repair all its uses. The project start and referenced files cannot be removed here while in use.
+- Choose a saved Curbside map, TETHER arena, Director campaign or Music score in the document picker. Save in the specialist editor and choose **‹ Studio**. Studio syncs the saved document on return. If the editor already has unrelated work, manage that work from the project page first.
+- Use Ctrl or Command + Z to undo, Shift with it to redo. Each completed edit saves through the project store. A specialist editor’s saved changes arrive as a project history step on return. Undo inside an active text field belongs to that field.
+- On a phone the lower tabs open drawers. In landscape they move to the side. Close the drawer with its close button, the same tab or Escape.
+
+## Check locally
+
+Run `npm run test:studio-shell` from the repository root. It serves the source page, uses Chromium with both software graphics backends and checks a desktop and a touch phone. Set `ROADMAP_SHOTS` to a directory to save images. These checks say nothing about performance on a physical phone.

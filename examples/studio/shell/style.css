@@ -594,3 +594,8 @@ body.playing #play {
     padding: 8px;
   }
 }
+#logs > div {
+  font-size: 12px;
+  padding: 8px 10px;
+  overflow-wrap: anywhere;
+}

@@ -1,3 +1,4 @@
+import { addFile } from '../project/files';
 import { entryOf, isBroken, projectRef, type GameProject, type ProjectReference } from 'fresnel-engine/experimental';
 import { sha256Hex } from '../../../src/experimental/worldAssets';
 import type { ModelCatalog } from '../../../tools/editor/models';
@@ -62,10 +63,14 @@ export class Shelf {
       b.prepend(make('b', d.kind === 'music' ? '♫' : d.kind === 'world' ? '◎' : '◇'));
       items.push(b);
     }
-    if (!Object.keys(m.assets).length) items.push(make('p', 'Drop GLB models or WAV recordings here.'));
+    if (!Object.keys(m.assets).length) items.push(make('p', 'Drop a model, recording or editor file here.'));
     this.list.replaceChildren(...items);
   }
   async import(files: File[], replace?: string) {
+    if (!replace && files.length === 1) {
+      await addFile(this.p, files[0]);
+      return;
+    }
     await this.p.commit(replace ? 'Replace file' : 'Import files', async (d) => {
       for (const file of files) {
         const ext = file.name.split('.').pop()!.toLowerCase();
