@@ -30,6 +30,7 @@ import {
   type BarrierSolid,
   type LandmarkPlacement,
   type ScaledPlacement,
+  floatersOf,
 } from './islandModels';
 import { setIslandEnv } from './ubTsl';
 import { placeFor } from '../places/index';

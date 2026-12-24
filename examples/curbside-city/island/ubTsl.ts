@@ -28,6 +28,24 @@ export const islandEnv = {
   snow: uniform(0),
 };
 
+/**
+ * Where the sea ends, for the sea (`islandGround.ts`): the sky's own colour at the horizon this frame, away from and
+ * toward a low sun, as the ground has to draw it to come out the same (`sky.ts` sets it with the fog's range and
+ * colour), so the two meet without a line. `reach` 0: no fog.
+ */
+export const seaHorizon = {
+  away: uniform(new THREE.Color()),
+  toward: uniform(new THREE.Color()),
+  sun: uniform(new THREE.Vector2(0, 1)),
+  /** Toward the sun, or the moon at night, where the sky draws it. */
+  light: uniform(new THREE.Vector3(0, 1, 0)),
+  land: uniform(new THREE.Color()),
+  near: uniform(0),
+  reach: uniform(0),
+  /** How far the skyline over the water shows, 0 (mist) … 1. */
+  clear: uniform(0),
+};
+
 /** A calm 1×1 wake (half float, as `WaterDisturbers`' field) until a map's disturbers are in. */
 function calmWake(wrap: THREE.Wrapping = THREE.ClampToEdgeWrapping): THREE.DataTexture {
   const tex = new THREE.DataTexture(new Uint16Array(4), 1, 1, THREE.RGBAFormat, THREE.HalfFloatType);

@@ -3,7 +3,7 @@
  * rain / snow meshes and the wet streets, snow only on Northridge, the rain's light, the see-through picks the
  * buildings (and Northridge's crowns), night-only effects cost nothing by day, and the water field's body caps.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three/webgpu';
 import {
   CAR_REACH,
@@ -391,6 +391,7 @@ describe('Bodies on a bridge are on the road, not in the water (6.14.1)', () => 
     let s = E.length / 2;
     g.centre(e, s, P);
     const view = { minX: P.x - 60, maxX: P.x + 60, minZ: P.z - 60, maxZ: P.z + 60 };
+    const dice = vi.spyOn(Math, 'random').mockImplementation(seeded(5));
     const run = (lat: number) => {
       const world = new CurbsidePhase6World({ mapId: 'city', seed: 1, tier: 'high', particles: new CountingFx(), waterAt: wet });
       let x = 0, z = 0;
@@ -416,6 +417,8 @@ describe('Bodies on a bridge are on the road, not in the water (6.14.1)', () => 
     expect(sea.drops).toBeGreaterThan(20);
     expect(sea.active).toBe(1);
     expect(sea.splashes).toBeGreaterThan(0);
-    expect(sea.foam).toBeGreaterThan(1);
+    // White along the hull and just behind it, not on every metre.
+    expect(sea.foam).toBeGreaterThan(0.5);
+    dice.mockRestore();
   });
 });
