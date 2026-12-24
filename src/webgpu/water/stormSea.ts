@@ -214,6 +214,9 @@ export class StormSea {
   private readonly uScatter = uniform(new THREE.Color(0x2c7c74));
   private readonly uBottom = uniform(new THREE.Color(0x8a7d5c));
   private readonly uRain = uniform(0);
+  private readonly uFogColor = uniform(new THREE.Color(0.5, 0.6, 0.7));
+  private readonly uFogDensity = uniform(0);
+  private readonly uFogCustom = uniform(0);
   private readonly spots = [0, 1].map(() => ({
     pos: uniform(new THREE.Vector3()),
     dir: uniform(new THREE.Vector3(0, -1, 0)),
@@ -378,6 +381,18 @@ export class StormSea {
   /** Rain rings, 0 … 1. */
   setRain(rain: number): void {
     this.uRain.value = THREE.MathUtils.clamp(rain, 0, 1);
+  }
+
+  /** Optional horizon haze colour and density override; pass `null` to follow the sky's horizon automatically. */
+  setFog(color: THREE.ColorRepresentation | THREE.Color | null, density = 0): void {
+    if (color === null) {
+      this.uFogCustom.value = 0;
+      this.uFogDensity.value = 0;
+      return;
+    }
+    this.uFogColor.value.set(color);
+    this.uFogCustom.value = 1;
+    this.uFogDensity.value = Math.max(0, density);
   }
 
   /** Point spotlight 0 or 1 at the water; `null` puts it out. */
@@ -597,7 +612,17 @@ export class StormSea {
       }
 
       const col: N = mix(lit, foamLight.mul(0.92), clamp(foam, 0, 1)).toVar();
-      return vec4(max(col, vec3(0)), 1);
+      // Blend distant water and low spray into the sky horizon so the sea never cuts a sharp line against the clouds.
+      const autoD: N = float(0.0007).add(uState.mul(0.0019)).add(uRain.mul(0.0018));
+      const fogD: N = max(autoD, this.uFogDensity).toVar();
+      const fogCol: N = mix(horizon, this.uFogColor, this.uFogCustom).toVar();
+      const fd: N = eyeDist.mul(fogD);
+      const expHaze: N = float(1).sub(exp(fd.mul(fd).negate().mul(0.6).sub(fd.mul(0.55)))).toVar();
+      const sprayBand: N = smoothstep(0.085, -0.005, V.y).mul(smoothstep(0.25, 1, uState)).mul(uRain.mul(0.45).add(0.55)).mul(smoothstep(70, 380, eyeDist));
+      const rimFade: N = smoothstep(820, 1460, eyeDist);
+      const haze: N = clamp(max(max(expHaze, sprayBand.mul(0.92)), rimFade), 0, 1);
+      const outCol: N = mix(col, fogCol, haze);
+      return vec4(max(outCol, vec3(0)), 1);
     })();
     return material;
   }

@@ -26,3 +26,25 @@ Parity & budget: identical on WebGPU and WebGL 2, `0` errors, `0` mid-play compi
 
 - Before: `docs/benchmarks/storm-shots/before_webgpu_p1_boarding.webp`, `before_webgl_p1_boarding.webp`
 - After: `docs/benchmarks/storm-shots/after_webgpu_p1_boarding.webp`, `after_webgl_p1_boarding.webp`
+
+## 2. Storm sea against the sky
+
+**Before:** At peak storm (`adrift`, `light`), a sharp hard line separated dark navy water from a bright pale-lavender
+afternoon sky. `world.ts` held `nightLightFloor = 0.9` and barely lowered storm exposure (`-8%` phone / `-32%` desktop), while
+`StormSea` had no horizon haze and the post chain crushed night fog colour to `× 0.04` while leaving sky/cloud pixels
+unfogged.
+
+**After:**
+- Added opt-in `fogNightFloor`, `horizonHaze`, and `horizonHazeColor` fields to `GamePipeline` / `GameSky` / `post.ts`
+  (zero cost and unchanged defaults for Curbside and TETHER) plus `StormSea.setFog()` and automatic distance haze/spray.
+- In heavy storms, `world.ts` drops `nightLightFloor` (`0.42 → 0.14`), lowers `hemiIntensity`, pushes `cloudCoverage` up to
+  `0.98`, holds storm exposure darker (`-56%` phone / `-64%` desktop), and blends far water, islands, and the lowest band of
+  sky/clouds into one slate-blue mist and spray veil so the horizon dissolves seamlessly instead of cutting a line.
+- Distant silhouettes (the Solveig, Hammer Rock, Skarv Light) now loom out of the storm mist with warm cabin/beacon lights
+  standing out cleanly against the gale.
+
+Parity & budget: identical on WebGPU and WebGL 2, `0` errors, `0` mid-play compiles, unchanged draws/triangles (`104` draws,
+`335,229` tris on `high` in `adrift`).
+
+- Before: `docs/benchmarks/storm-shots/before_webgpu_p2_storm_horizon.webp`, `before_webgl_p2_storm_horizon.webp`
+- After: `docs/benchmarks/storm-shots/after_webgpu_p2_storm_horizon.webp`, `after_webgl_p2_storm_horizon.webp`

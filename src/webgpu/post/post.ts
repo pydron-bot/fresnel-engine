@@ -74,6 +74,12 @@ export interface PostFrame {
   snow?: number;
   wind?: number;
   fogMul?: number;
+  /** Optional minimum night multiplier for post fog colour (default 0.04). */
+  fogNightFloor?: number;
+  /** Optional storm horizon mist & spray veil blending sea and lower sky (0 = off). */
+  horizonHaze?: number;
+  /** Optional linear colour for the horizon mist veil (defaults to post fog colour). */
+  horizonHazeColor?: THREE.Color | null;
   fireIntensity?: number;
   smokeOn?: boolean;
   smokeMoment?: boolean;
@@ -843,6 +849,7 @@ export function buildPost(
   const uSunDir = uniform(new THREE.Vector3()), uFogCol = uniform(new THREE.Color()), uSunCol = uniform(new THREE.Color());
   const uSkyCol = uniform(new THREE.Color(0.35, 0.45, 0.65));
   const uDensity = uniform(0.012), uFalloff = uniform(0.09);
+  const uHorizonHaze = uniform(0.0), uHorizonHazeCol = uniform(new THREE.Color(0.12, 0.14, 0.18));
   /**
    * Optical depth of the exponential height fog (density `uDensity·e^(−falloff·y)`) along a ray of length `dist` and
    * direction height `dirY` from the camera: `D·(e^(−f·y0) − e^(−f·y1)) / (f·dirY)`, with y0 / y1 the ray's start /
@@ -1319,6 +1326,28 @@ export function buildPost(
     })();
   }
 
+  // ---- Optional horizon mist & spray veil (used by open-sea storm scenes; 0 ALU when unused).
+  if (final) {
+    const c = color;
+    color = Fn(() => {
+      const col = c.toVar();
+      If(uHorizonHaze.greaterThan(0.001), () => {
+        const d = depthOf().r;
+        const isSky = d.greaterThanEqual(CLOUD_SKY_DEPTH);
+        const vp = getViewPosition(screenUV, select(isSky, float(0.9999), d), uProjInv);
+        const wp = uCamWorld.mul(vec4(vp, 1)).xyz;
+        const ray = wp.sub(uCamPos);
+        const dist = length(ray);
+        const dir = ray.div(max(dist, 1e-4));
+        const seaMist = select(isSky, float(0), smoothstep(140.0, 920.0, dist));
+        const skyBand = select(isSky, smoothstep(0.18, 0.0, max(dir.y, 0.0)), smoothstep(0.075, -0.005, dir.y).mul(smoothstep(70.0, 320.0, dist)));
+        const veil = max(seaMist.mul(0.96), skyBand.mul(0.92)).mul(uHorizonHaze).mul(float(1).sub(uUnderWater)).clamp(0.0, 1.0);
+        col.rgb.assign(mix(col.rgb, uHorizonHazeCol, veil));
+      });
+      return col;
+    })();
+  }
+
   // ---- god rays: half-res 24-step radial march toward the sun on screen; skipped on GPU when sun is off-screen/night.
   let godRaysNode: GodRaysNode | null = null;
   if (s.godrays && final) {
@@ -1790,15 +1819,23 @@ export function buildPost(
       if (f.horizonColor) {
         // Tone-compress HDR sky LUT radiance into natural physical fog scattering colour (~0.35-0.62 range)
         const h = f.horizonColor;
+        const nightFloor = f.fogNightFloor ?? 0.04;
         uFogCol.value.setRGB(
           (h.r / (1 + h.r)) * 0.62,
           (h.g / (1 + h.g)) * 0.62,
           (h.b / (1 + h.b)) * 0.62,
-        ).multiplyScalar(0.04 + 0.96 * day);
+        ).multiplyScalar(nightFloor + (1 - nightFloor) * day);
       } else {
         fogA.setRGB(0.42, 0.5, 0.62);
         fogB.setRGB(0.55, 0.42, 0.33);
         uFogCol.value.copy(fogA).lerp(fogB, smooth(0.35, 0.03, el)).multiplyScalar(0.025 + 0.9 * day);
+      }
+      uHorizonHaze.value = Math.max(0, Math.min(1, f.horizonHaze ?? 0));
+      if (f.horizonHazeColor) uHorizonHazeCol.value.copy(f.horizonHazeColor);
+      else uHorizonHazeCol.value.copy(uFogCol.value);
+      if (f.horizonHaze && f.horizonHaze > 0.001 && f.horizonHazeColor) {
+        // Keep far fog & horizon spray mist on the exact same colour so sea and sky vanish seamlessly into one haze.
+        uFogCol.value.copy(f.horizonHazeColor);
       }
       if (f.zenithColor) {
         const z = f.zenithColor;

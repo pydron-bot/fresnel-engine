@@ -84,6 +84,7 @@ export class World {
   private readonly one = new THREE.Vector3(1, 1, 1);
   private readonly up = new THREE.Vector3(0, 1, 0);
   private readonly sample = { height: 0, normal: new THREE.Vector3(), foam: 0 };
+  private readonly hazeColor = new THREE.Color();
   private treesWait = 0;
 
   constructor(
@@ -97,7 +98,7 @@ export class World {
       envSource: 'atmosphere', latitude: 58, date: '2026-10-24', moonScale: 1.6,
       lightning: { rate: 0, groundAt: (x, z) => Math.max(0, L.heightAt(x, z)), seed: 5 },
     });
-    this.sky.nightLightFloor = 0.9;
+    this.sky.nightLightFloor = 0.42;
     if (!tier.clouds) {
       this.sheet = new CloudSheet();
       scene.add(this.sheet.mesh);
@@ -341,23 +342,42 @@ export class World {
     const n = this.now, s = this.sky, dusk = this.dusk;
     uTime.value += dt;
     this.terrain.setWetness(uWet.value);
+    const storm = smooth(n.sea, 0.3, 1) * smooth(n.rain, 0.15, 1);
     s.hour = n.hour;
     s.rain = n.rain;
     s.wind = 0.35 + n.sea * 1.35;
-    s.cloudCoverage = 0.38 + Math.min(0.5, n.sea * 0.62);
+    s.cloudCoverage = 0.38 + Math.min(0.6, n.sea * 0.65);
+    s.nightLightFloor = 0.42 - storm * 0.28;
+    s.hemiIntensity = 1 - storm * 0.48 * dusk;
     s.lightning.auto = false;
     s.lightning.rate = n.lightning;
     s.update(camera.position, dt);
+    s.fogMul *= 1 + storm * 0.85;
     // The eye opens up as the sky darkens.
     const sky = s.skyHorizon;
     const open = 1 / (1 + 1.1 * (sky.r * 0.2126 + sky.g * 0.7152 + sky.b * 0.0722));
-    // Real clouds catch the moon, so a storm at night is held darker under them than under a phone's dome.
-    grade.setExposure(open * (1 - (this.sheet ? 0.08 : 0.32) * dusk * Math.min(1, n.rain)));
+    // Hold heavy storm nights genuinely dark so lights, flares, and whitecaps stand out against the gale.
+    const dark = dusk * Math.max(storm, Math.min(1, n.rain) * 0.82);
+    grade.setExposure(open * (1 - (this.sheet ? 0.56 : 0.64) * dark));
+    // Match sea, far fog, and lower storm sky to one moody slate haze so spray swallows the horizon cleanly.
+    const haze = smooth(n.sea, 0.25, 1) * (0.28 + 0.72 * Math.min(1, n.rain * 1.15));
+    s.fogNightFloor = 0.04 + 0.48 * haze;
+    s.horizonHaze = haze * 0.94;
+    if (haze > 0.01) {
+      const k = 1 - 0.36 * dusk * haze;
+      this.hazeColor.setRGB(
+        (sky.r / (1 + sky.r)) * 0.46 * k + 0.08 * storm * dusk,
+        (sky.g / (1 + sky.g)) * 0.49 * k + 0.105 * storm * dusk,
+        (sky.b / (1 + sky.b)) * 0.55 * k + 0.145 * storm * dusk,
+      );
+      s.horizonHazeColor = this.hazeColor;
+    } else s.horizonHazeColor = null;
     this.village.value = dusk;
     this.buoyLevel.value = 0.25 + 0.75 * dusk;
 
     const light = { sunDir: s.lightDir, sunColor: this.keyLight(), horizon: s.skyHorizon, zenith: s.skyZenith };
     this.sea.setLighting(light);
+    this.sea.setFog(haze > 0.01 ? this.hazeColor : null, 0.0008 + n.sea * 0.002 + n.rain * 0.0022);
     if (this.sheet) {
       this.sheet.coverage = s.cloudCoverage * 1.08;
       this.sheet.setLighting(light);
