@@ -397,9 +397,9 @@ export function installLoadTrace(renderer: any, pipeline: any): void {
       gl.attachShader(programGPU, fragmentShader); gl.attachShader(programGPU, vertexShader); gl.linkProgram(programGPU);
       this.set(pipeline, { programGPU, fragmentShader, vertexShader });
       promises.push(new Promise<void>((done) => queue.push(() => { this._completeCompile(ro, pipeline); done(); })));
-      clearTimeout(late); late = setTimeout(() => void pipeline.__drainLinks(), 1500); // (a chain rebuilt in play waits for these too)
+      clearTimeout(late); late = setTimeout(() => void drain(), 1500); // (a chain rebuilt in play waits for these too)
     };
-    pipeline.__drainLinks = async () => { const t0 = nw(); while (queue.length) { const t = nw(); while (queue.length && nw() - t < 100) { queue.shift()!(); links.late++; } await new Promise((r) => setTimeout(r, 0)); } links.lateMs = nw() - t0; };
+    const drain = pipeline.__drainLinks = async () => { const t0 = nw(); while (queue.length) { const t = nw(); while (queue.length && nw() - t < 100) { queue.shift()!(); links.late++; } await new Promise((r) => setTimeout(r, 0)); } links.lateMs = nw() - t0; };
   }
   // One node build: its stages, the nodes it made and used.
   const nextId = () => new T3.Node().id;
