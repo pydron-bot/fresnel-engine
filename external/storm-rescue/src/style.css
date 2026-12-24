@@ -136,7 +136,7 @@ body[data-device='touch'] #radio-face { width: 46px; height: 46px; border-radius
   .panel[data-panel='pause'] nav { flex-direction: row; width: auto; justify-content: center; }
 }
 /* Too narrow for the instruments beside the radio. */
-@media (max-width: 760px) { #instruments { top: calc(var(--t) + 56px); bottom: auto; width: 150px; padding: 8px 10px; gap: 3px; } }
+@media (max-width: 760px) { #instruments { top: calc(var(--t) + 56px); bottom: auto; width: 150px; padding: 8px 10px; gap: 3px; } #aboard span { width: 26px; height: 26px; } }
 @media (orientation: portrait) and (max-width: 720px) {
   #compass { width: 46vw; } #objective { top: calc(var(--t) + 186px); max-width: 88vw; width: max-content; font-size: 15px; } #chart, body[data-device='touch'] #chart { width: 92px; height: 92px; } #cold, body[data-device='touch'] #cold { width: 104px; top: calc(var(--t) + 102px); } #instruments, body[data-device='touch'] #instruments { width: 116px; }
   #notice { top: calc(var(--t) + 220px); max-width: 88vw; white-space: normal; text-align: center; } #warn { top: 34%; font-size: 15px; }

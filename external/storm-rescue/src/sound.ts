@@ -80,7 +80,13 @@ export class GameSound {
     const limiter = ctx.createDynamicsCompressor();
     limiter.threshold.value = -12;
     limiter.ratio.value = 5;
-    limiter.connect(ctx.destination);
+    // A soft ceiling: thunder over a slam still leaves room for the score, which has its own way out.
+    const ceiling = ctx.createWaveShaper();
+    ceiling.curve = Float32Array.from({ length: 1025 }, (_, i) => {
+      const x = (i - 512) / 512, over = Math.max(0, Math.abs(x) - 0.5);
+      return Math.sign(x) * (Math.min(Math.abs(x), 0.5) + 0.24 * Math.tanh(over / 0.24));
+    });
+    limiter.connect(ceiling).connect(ctx.destination);
     const bus = (level: number): GainNode => {
       const g = ctx.createGain();
       g.gain.value = level;
