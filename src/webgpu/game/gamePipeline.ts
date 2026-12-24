@@ -28,6 +28,7 @@ import { holdCanvas } from '../core/holdCanvas';
 import { installShadowCuts } from '../core/shadowCut';
 import { sharePipelines } from '../core/sharedPipelines';
 import { shareInstanceBuilds, twinDifferences } from '../core/instanceTwins';
+import { lightingHealth, type LightingHealth } from '../../core/lightingHealth';
 import { bindViewportResize, computeSafePixelRatio, detectDevice, type QualityTier } from '../../core/quality';
 import { cappedPixelRatio, GpuBudgetGovernor, type GpuBudgetGovernorOptions } from '../../core/gpuGovernor';
 import { DEFAULTS, PRESETS, type Settings } from '../core/features';
@@ -541,6 +542,11 @@ export class GamePipeline {
     const container = opts.container === undefined ? (typeof document !== 'undefined' ? document.body : null) : opts.container;
     if (container) container.appendChild(r.domElement);
     this.unbindResize = opts.autoResize !== false && typeof window !== 'undefined' ? bindViewportResize(r.domElement, (w, h) => this.resize(w, h)) : () => {};
+  }
+
+  /** What was found on the GPU of the textures every standard material is lit through (`lightingHealth.ts`). */
+  get lighting(): Readonly<LightingHealth> {
+    return lightingHealth;
   }
 
   /** 'WebGPU' or 'WebGL 2'. */
