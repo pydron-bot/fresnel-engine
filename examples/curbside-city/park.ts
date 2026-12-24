@@ -7,6 +7,7 @@
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { CollisionWorld, QualityTier } from '../../src/index';
 import { addWorldLight, worldLight, type CityMapFile, type WorldLift } from '../../src/kits/urban/index';
 import { CURBSIDE_GAME_VERSION, curbsideAssetUrl } from './curbsideRelease';
@@ -59,14 +60,21 @@ function parkMaterial(standing: N): THREE.MeshStandardNodeMaterial {
     const grit = ubNoise(vec2(run.mul(1.9), p.y.mul(2.4))).mul(0.7).add(ubNoise(vec2(run.mul(7), p.y.mul(8))).mul(0.4)).add(0.42);
     const tone = float(1).toVar();
     tone.assign(mix(tone, grain.mul(0.75).add(0.6), log));
-    // Bark: plates that run up the trunk, with a dark furrow wherever two of them meet.
-    const plates = ubNoise(vec2(p.x.sub(p.z).mul(1.9), p.y.mul(0.26)).add(ubNoise(vec2(run.mul(1.3), p.y.mul(0.9))).mul(0.6)));
-    tone.assign(mix(tone, smoothstep(0.015, 0.12, abs(plates.sub(0.5))).mul(0.8).add(0.24).mul(plates.mul(0.5).add(0.78)).mul(ubNoise(vec2(run.mul(13), p.y.mul(2.7))).mul(0.5).add(0.78)), bark));
+    // Bark: rich furrowed plates that run up the trunk, darker along the fissures (also smooths fake blob shading on TunnelTree).
+    const plates = ubNoise(vec2(p.x.sub(p.z).mul(2.1), p.y.mul(0.24)).add(ubNoise(vec2(run.mul(1.3), p.y.mul(0.9))).mul(0.6)));
+    tone.assign(mix(tone, smoothstep(0.015, 0.14, abs(plates.sub(0.5))).mul(0.62).add(0.42).mul(plates.mul(0.45).add(0.75)).mul(ubNoise(vec2(run.mul(13), p.y.mul(2.7))).mul(0.4).add(0.8)), bark));
     tone.assign(mix(tone, boards.mul(0.75).add(0.6), plank));
+    // Warm concentric wood-ring end grain on cut sawmill logs (raw #c89a62 vertex color reads too bright/white).
+    const isCut = smoothstep(0.22, 0.34, paint.r.sub(paint.b)).mul(smoothstep(0.48, 0.65, paint.r)).mul(plank);
+    const rings = sin(fract(p.x.mul(1.7).add(p.z.mul(1.3))).sub(0.5).mul(28).add(p.y.mul(22))).mul(0.18).add(0.68);
+    tone.assign(mix(tone, rings.mul(0.82), isCut));
     tone.assign(mix(tone, shakes, shingle));
     tone.assign(mix(tone, grit, stone));
     tone.assign(mix(tone, ubNoise(vec2(run.mul(2.2), p.y.mul(5))).mul(0.35).add(0.82), metal));
     c.mulAssign(tone);
+    // Darker weathered bark and mineral-mottled sinter rims (hot springs pools look too flat-orange/cyan otherwise).
+    const rustRim = smoothstep(0.14, 0.3, paint.r.sub(paint.b)).mul(stone).mul(smoothstep(0.5, 0.9, up).add(0.3).clamp(0, 1));
+    c.assign(mix(c, c.mul(ubNoise(w.mul(1.9).add(p.y.mul(3))).mul(0.55).add(0.52)), rustRim.mul(0.8)));
     // Moss where it stays wet, and this week's leaves on whatever lies flat enough to hold them.
     const flat = smoothstep(0.35, 0.8, up);
     const moss = smoothstep(0.52, 0.74, ubNoise(w.mul(0.61).add(p.y.mul(0.13)))).mul(smoothstep(0.1, 0.6, up)).mul(max(stone, shingle)).mul(0.6);
@@ -74,9 +82,10 @@ function parkMaterial(standing: N): THREE.MeshStandardNodeMaterial {
     const litter = smoothstep(0.71, 0.79, ubNoise(w.mul(3.7)).mul(0.6).add(ubNoise(w.mul(0.43)).mul(0.5))).mul(flat).mul(max(shingle, max(plank, stone))).mul(0.85);
     c.assign(mix(c, mix(srgb(0.72, 0.42, 0.12), srgb(0.55, 0.22, 0.1), ubNoise(w.mul(2.1))), litter));
     c.assign(mix(c, vec3(0.012, 0.018, 0.022), glass));
-    // The springs: clear green over pale stone, deepest in the middle.
-    const swirl = ubNoise(w.mul(0.9).add(uTime.mul(0.12))).mul(0.4).add(0.8);
-    c.assign(mix(c, c.mul(swirl), pool));
+    // Hot springs: deeper turquoise-emerald radial sheen with subtle caustics instead of flat baby blue.
+    const swirl = ubNoise(w.mul(0.9).add(uTime.mul(0.12))).mul(0.45).add(0.72);
+    const caustic = smoothstep(0.55, 0.9, ubNoise(w.mul(2.6).add(vec2(uTime.mul(0.18), uTime.mul(-0.14))))).mul(0.35);
+    c.assign(mix(c, c.mul(swirl).mul(vec3(0.62, 0.92, 0.94)).add(vec3(0.12, 0.26, 0.28).mul(caustic)), pool));
     c.mulAssign(float(1).sub(islandEnv.wetness.mul(0.34).mul(max(max(log, bark), max(plank, max(stone, shingle))))));
     return vec4(c.mul(ubCloudShade(w)), 1);
   })();
@@ -88,7 +97,7 @@ function parkMaterial(standing: N): THREE.MeshStandardNodeMaterial {
   const lit = worldLight.night.mul(step(0.3, pane)).mul(pane.mul(0.7).add(0.55));
   const view = normalize(cameraPosition.sub(positionWorld)), graze = pow(float(1).sub(max(dot(TSL.normalWorld, view), 0)), 3);
   const sky = worldLight.skyTint.mul(graze.mul(0.75).add(0.1)).mul(float(1).sub(worldLight.night.mul(0.9)));
-  m.emissiveNode = glass.mul(mix(sky, vec3(1.7, 0.86, 0.33), clamp(lit, 0, 1))).add(lamp.mul(pow(paint.rgb, vec3(2.2))).mul(worldLight.night.mul(3.6).add(0.12))).add(pool.mul(sky.mul(0.55)));
+  m.emissiveNode = glass.mul(mix(sky, vec3(1.1, 0.56, 0.22), clamp(lit, 0, 1))).add(lamp.mul(pow(paint.rgb, vec3(2.2))).mul(worldLight.night.mul(3.2).add(0.12))).add(pool.mul(sky.mul(0.38)));
   addWorldLight(m, { sirens: true });
   return m;
 }
@@ -153,6 +162,39 @@ function sheet(rows: number, cols: number, at: (r: number, c: number) => [number
 }
 
 const swell = (x: number, z: number): number => Math.sin(x * 0.31 + 1.3) * Math.cos(z * 0.27) * 0.5 + Math.sin(x * 0.73 - z * 0.61) * 0.3 + Math.sin(x * 1.7 + z * 1.3) * 0.2;
+
+/** Stone thrust abutments at both ends of the arch bridge, seated deep into the gorge walls. */
+function archAbutments(from: readonly [number, number], to: readonly [number, number], lift: WorldLift): THREE.BufferGeometry {
+  const dx = to[0] - from[0], dz = to[1] - from[1], len = Math.hypot(dx, dz) || 1;
+  const ux = dx / len, uz = dz / len, rx = -uz, rz = ux;
+  const pos: number[] = [], idx: number[] = [];
+  const addBox = (cx: number, cz: number, top: number, bottom: number, along: number, across: number) => {
+    const base = pos.length / 3;
+    const pts: [number, number, number][] = [];
+    for (const y of [bottom, top]) {
+      const flare = y === bottom ? 1.25 : 1;
+      for (const [sa, sr] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        const px = cx + ux * sa * along * 0.5 * flare + rx * sr * across * 0.5 * flare;
+        const pz = cz + uz * sa * along * 0.5 * flare + rz * sr * across * 0.5 * flare;
+        pts.push([px, y - lift.height(px, pz), pz]);
+      }
+    }
+    for (const p of pts) pos.push(...p);
+    const q = (a: number, b: number, c: number, d: number) => idx.push(base + a, base + b, base + c, base + a, base + c, base + d);
+    q(0, 1, 5, 4); q(1, 2, 6, 5); q(2, 3, 7, 6); q(3, 0, 4, 7); q(4, 5, 6, 7);
+  };
+  for (const [end, dir] of [[from, -1], [to, 1]] as const) {
+    const top = lift.height(end[0], end[1]) - 0.6;
+    addBox(end[0] + ux * dir * 3.5, end[1] + uz * dir * 3.5, top, top - 28, 12, 15);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  g.computeBoundingSphere();
+  return g;
+}
 
 /** The cliff the falls go over: a shelf out from the lip, level with the land on either hand, and a wall down to the pool. */
 export function cliff(lift: WorldLift): THREE.BufferGeometry {
@@ -229,12 +271,14 @@ function falls(lift: WorldLift): THREE.Mesh {
   m.name = 'northpass-falls';
   const t = uv().y.mul(drop + 1.6).sub(1.6), across = uv().x.mul(wide), when = uTime.sub(t);
   // Noise by when the water left the lip: it holds together, and stretches as it speeds up.
-  const threads = ubNoise(vec2(across.mul(1.55), when.mul(0.9))).mul(0.55).add(ubNoise(vec2(across.mul(4.3).add(7), when.mul(2.3))).mul(0.45));
-  const side = smoothstep(0, 0.16, uv().x).mul(smoothstep(1, 0.84, uv().x)), late = smoothstep(0, drop, t);
+  const threads = ubNoise(vec2(across.mul(1.8), when.mul(1.1))).mul(0.45).add(ubNoise(vec2(across.mul(5.1).add(7), when.mul(2.7))).mul(0.35)).add(ubNoise(vec2(across.mul(11.3).add(19), when.mul(4.5))).mul(0.2));
+  const side = smoothstep(0, 0.18, uv().x).mul(smoothstep(1, 0.82, uv().x)), late = smoothstep(0, drop, t);
+  const lipFoam = smoothstep(0.6, -0.6, t).mul(smoothstep(-1.6, -0.5, t));
   m.colorNode = Fn(() => {
-    const body = mix(srgb(0.55, 0.72, 0.74), srgb(0.97, 0.99, 1), smoothstep(0.35, 0.65, threads));
-    const a = smoothstep(late.mul(0.3).add(0.14), late.mul(0.2).add(0.56), threads.add(side.mul(0.28)).sub(0.1)).mul(side).mul(0.96);
-    return vec4(body.mul(ubCloudShade(positionWorld.xz)), max(a, smoothstep(-0.2, -1.4, t).mul(side).mul(0.55)));
+    const body = mix(srgb(0.42, 0.62, 0.66), srgb(0.95, 0.98, 1), clamp(smoothstep(0.3, 0.62, threads).add(lipFoam.mul(0.55)), 0, 1));
+    const torn = smoothstep(late.mul(0.32).add(0.16), late.mul(0.2).add(0.54), threads.add(side.mul(0.24)).sub(0.08));
+    const a = max(torn.mul(side).mul(0.95), lipFoam.mul(side).mul(0.75));
+    return vec4(body.mul(ubCloudShade(positionWorld.xz)), max(a, smoothstep(-0.2, -1.4, t).mul(side).mul(0.45)));
   })();
   m.emissiveNode = worldLight.skyTint.mul(0.16).mul(float(1).sub(worldLight.night.mul(0.75)));
   const mesh = new THREE.Mesh(geo, m);
@@ -390,7 +434,7 @@ const PANELS: Readonly<Record<string, readonly (readonly [number, number, number
   MotelSign: [[2, 0, 7.55, 0.29, 7, 1.5, 0], [2, 0, 7.55, -0.29, 7, 1.5, Math.PI], [3, 0, 5.4, 0.24, 4.3, 0.66, 0], [3, 0, 5.4, -0.24, 4.3, 0.66, Math.PI]],
   Kiosk: [[4, 0, 1.98, 0.12, 2, 0.24, 0]],
   Mill: [[5, 3.5, 5.3, 7.72, 13, 1.5, 0]],
-  Portal: [[6, 0, 10.45, 0.63, 9.4, 1, 0]],
+  Portal: [[6, 0, 10.45, 1.13, 9.4, 1, 0]],
   TunnelTree: [[7, 0, 7.1, 7.3, 6.6, 0.6, 0], [7, 0, 7.1, -7.3, 6.6, 0.6, Math.PI]],
 };
 
@@ -600,7 +644,12 @@ export function buildPark({ parent, map, tier, collision, lift, canopy }: ParkCo
     group.add(mesh);
   };
   const stone = hillMaterial(lift);
-  add(new THREE.Mesh(cliff(lift), stone), true);
+  const archSpan = map.terrain?.spans?.find((s) => s.id === 'arch-bridge');
+  const cliffGeo = cliff(lift);
+  // Solid stone thrust abutments merged into the cliff mesh (0 extra draws), anchoring both steel arch rib ends into the gorge walls.
+  const rockGeo = archSpan ? (mergeGeometries([cliffGeo, archAbutments(archSpan.from, archSpan.to, lift)], false) ?? cliffGeo) : cliffGeo;
+  if (rockGeo !== cliffGeo) cliffGeo.dispose();
+  add(new THREE.Mesh(rockGeo, stone), true);
   // From above, the hill over a tunnel opens for whoever is in it.
   const uOpen = uniform(0), away = new THREE.Vector3();
   if (hill) {
