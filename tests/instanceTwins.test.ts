@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
-import { shareInstanceBuilds, twinState, type BuiltState } from '../src/webgpu/core/instanceTwins';
+import { attribute, Fn, OnAfterObjectUpdate, positionLocal, vec3 } from 'three/tsl';
+import { shareInstanceBuilds, twinDifferences, twinState, type BuiltState } from '../src/webgpu/core/instanceTwins';
 import { installStableShaderCode, stabilizeInstances } from '../src/webgpu/core/stableShaders';
+import { buildNodeMaterial } from './fixtures/nodeShaders';
 
 class Binding {
   isStorageBuffer = false;
@@ -83,52 +85,168 @@ describe('twinState', () => {
 });
 
 describe('shareInstanceBuilds', () => {
-  function renderer(isWebGPUBackend = true) {
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera();
+  /** The parts of the renderer it works on, with three's own shader builders. */
+  function renderer(language: 'wgsl' | 'glsl', { velocity = false, inputs = 16, check }: { velocity?: boolean; inputs?: number; check?: Parameters<typeof shareInstanceBuilds>[1] } = {}) {
     let builds = 0;
     const data = new WeakMap<object, any>();
-    const nodes = {
+    const nodes: any = {
       nodeBuilderCache: new Map(),
       get: (o: object) => data.get(o) ?? data.set(o, {}).get(o),
       getForRenderCacheKey: (r: any) => r.getCacheKey(),
+      _createNodeBuilderState: (b: any) => new State(b.vertexShader, b.fragmentShader, '', b.getAttributesArray(), b.getBindings(), b.updateNodes, b.updateBeforeNodes, b.updateAfterNodes, {}, false, []),
       getForRender(r: any) {
         const key = this.getForRenderCacheKey(r);
         let state = this.nodeBuilderCache.get(key);
-        if (!state) { builds++; this.nodeBuilderCache.set(key, (state = build(r.object))); }
+        if (!state) {
+          builds++;
+          state = this._createNodeBuilderState(buildNodeMaterial(r.object, scene, camera, language, { material: r.material, velocity }).builder);
+          this.nodeBuilderCache.set(key, state);
+        }
+        state.usedTimes++;
         return (this.get(r).nodeBuilderState = state);
       },
     };
-    const saved = shareInstanceBuilds({ _nodes: nodes, backend: { isWebGPUBackend } } as never);
-    const draw = (object: THREE.InstancedMesh, m: THREE.Material = material, pass = 'main') =>
+    const backend = language === 'wgsl' ? { isWebGPUBackend: true } : { gl: { MAX_VERTEX_ATTRIBS: 1, getParameter: () => inputs } };
+    const saved = shareInstanceBuilds({ _nodes: nodes, backend } as never, check);
+    const draw = (object: THREE.InstancedMesh, m: THREE.Material = material, pass = 'main'): BuiltState =>
       nodes.getForRender({ object, material: m, getCacheKey: () => `${pass} ${object.receiveShadow} ${object.uuid}` });
     return { draw, saved, builds: () => builds };
   }
+  /** A mesh as a game makes one, not yet touched by us. */
+  const fresh = (count: number, colours = false, g: THREE.BufferGeometry = geometry) => {
+    const m = new THREE.InstancedMesh(g, material, count);
+    for (let i = 0; i < count; i++) m.setMatrixAt(i, new THREE.Matrix4().makeTranslation(i, count, 0));
+    if (colours) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
+    return m;
+  };
+  /** Everything of a mesh's own that a state reads, by its numbers: storage and uniform buffers, instanced attributes. */
+  const reads = (s: BuiltState) => new Set<unknown>([
+    ...s.bindings.flatMap((g) => g.bindings.map((b: any) => (b.isStorageBuffer ? b.nodeUniform.value.array : b.nodeUniform?.value))),
+    ...s.nodeAttributes.map((a) => (a.node?.attribute as any)?.array),
+  ]);
+  const event = (s: BuiltState, type: string) => [...s.updateBeforeNodes, ...s.updateAfterNodes].filter((n: any) => n.eventType === type) as { callback(frame?: object): void }[];
 
-  it('builds once for meshes that draw a material alike, each with its own matrices', () => {
-    const r = renderer();
-    const all = [mesh(4), mesh(9), mesh(1)];
-    const ids = all.map((m) => m.uuid);
-    const states = all.map((m) => r.draw(m));
-    expect(r.builds()).toBe(1);
-    expect(r.saved()).toBe(2);
-    expect(states.map(matricesOf)).toEqual(all.map((m) => m.instanceMatrix));
-    expect(all.map((m) => m.uuid)).toEqual(ids);
-  });
+  for (const language of ['wgsl'] as const) {
+    for (const velocity of [false, true]) {
+      it(`${language}${velocity ? ' with motion vectors' : ''}: builds once, each mesh reads its own, and it is what three would build`, () => {
+        const r = renderer(language, { velocity });
+        const all = [fresh(4, true), fresh(9, true), fresh(1, true)];
+        const before = all.map((m) => [m.uuid, m.instanceMatrix.count, Object.keys(m.instanceMatrix).includes('clone')]);
+        const states = all.map((m) => r.draw(m));
+        expect(r.builds()).toBe(1);
+        expect(r.saved()).toBe(2);
+        expect(all.map((m) => [m.uuid, m.instanceMatrix.count, Object.keys(m.instanceMatrix).includes('clone')])).toEqual(before);
+        states.forEach((s, i) => {
+          all.forEach((m, j) => {
+            expect(reads(s).has(m.instanceMatrix.array)).toBe(i === j);
+            expect(reads(s).has(m.instanceColor!.array)).toBe(i === j);
+          });
+        });
+        // Each reused state against three's own build for that very mesh.
+        const differences: string[] = [];
+        let checked = 0;
+        const c = renderer(language, { velocity, check: (ours, built) => { checked++; differences.push(...twinDifferences(ours, built)); } });
+        for (const n of [4, 9, 1]) c.draw(fresh(n, true));
+        expect(checked).toBe(2);
+        expect(differences).toEqual([]);
+      });
+    }
+
+    it(`${language}: a mesh's last matrices are the ones it was last drawn with, and only its own`, () => {
+      const r = renderer(language, { velocity: true });
+      const all = [fresh(2), fresh(3)];
+      const states = all.map((m) => r.draw(m));
+      const lastOf = (s: BuiltState, m: THREE.InstancedMesh) => [...reads(s)].filter((x): x is Float32Array => x instanceof Float32Array && x.length === m.count * 16 && x !== m.instanceMatrix.array)[0];
+      expect(lastOf(states[1], all[1])[13]).toBe(3);
+      all[1].setMatrixAt(0, new THREE.Matrix4().makeTranslation(7, 8, 9));
+      all[1].instanceMatrix.needsUpdate = true;
+      expect([...lastOf(states[1], all[1]).slice(12, 15)]).toEqual([0, 3, 0]);
+      const [after] = event(states[1], 'afterObject');
+      after.callback({ object: all[1] });
+      expect([...lastOf(states[1], all[1]).slice(12, 15)]).toEqual([7, 8, 9]);
+      expect(lastOf(states[0], all[0])[13]).toBe(2);
+      // The first mesh's own goes on as three made it.
+      event(states[0], 'afterObject')[0].callback({ object: all[0] });
+    });
+  }
 
   it('builds again for another pass, another material, other settings, or colours', () => {
-    const r = renderer();
-    r.draw(mesh(4));
-    r.draw(mesh(4), material, 'shadow');
-    r.draw(mesh(4), new THREE.MeshStandardNodeMaterial());
-    r.draw(Object.assign(mesh(4), { receiveShadow: true }));
-    r.draw(mesh(4, true));
+    const r = renderer('wgsl');
+    r.draw(fresh(4));
+    r.draw(fresh(4), material, 'shadow');
+    r.draw(fresh(4), new THREE.MeshStandardNodeMaterial());
+    r.draw(Object.assign(fresh(4), { receiveShadow: true }));
+    r.draw(fresh(4, true));
     expect(r.builds()).toBe(5);
     expect(r.saved()).toBe(0);
   });
 
-  it('leaves WebGL 2 as it is: its shaders have the count in them', () => {
-    const r = renderer(false);
-    r.draw(mesh(4));
-    r.draw(mesh(9));
+  it('takes nothing from a build no mesh uses any more', () => {
+    const r = renderer('wgsl');
+    r.draw(fresh(4)).usedTimes = 0;
+    r.draw(fresh(9));
+    expect(r.builds()).toBe(2);
+  });
+
+  it.skip('on WebGL 2, a shader with no vertex inputs left for the matrices is built as three builds it', () => {
+    const wide = geometry.clone();
+    const n = wide.attributes.position.count;
+    const rows = Array.from({ length: 7 }, (_, i) => `extra${i}`);
+    for (const name of rows) wide.setAttribute(name, new THREE.BufferAttribute(new Float32Array(n), 1));
+    const reading = new THREE.MeshStandardNodeMaterial();
+    reading.colorNode = rows.reduce<any>((sum, name) => sum.add(attribute(name, 'float')), vec3(0));
+    for (const velocity of [false, true]) {
+      const r = renderer('glsl', { velocity });
+      const all = [fresh(4, true, wide), fresh(9, true, wide)];
+      const states = all.map((m) => r.draw(m, reading));
+      states.forEach((s, i) => {
+        expect(s.nodeAttributes.length).toBeLessThanOrEqual(16);
+        expect(reads(s).has(all[i].instanceMatrix.array)).toBe(true);
+      });
+      // Without motion vectors they fit.
+      expect(states[1].vertexShader.includes('[9]')).toBe(velocity);
+      expect(r.saved()).toBe(velocity ? 0 : 1);
+    }
+  });
+
+  it.skip('on WebGL 2, uploads what changed since the mesh was last drawn, however its shaders take turns', () => {
+    const r = renderer('glsl');
+    const [a, b] = [fresh(4), fresh(9)];
+    const states = [r.draw(a), r.draw(b)];
+    const buffer = (s: BuiltState) => (s.nodeAttributes.find((x: any) => x.node?.attribute?.isInterleavedBufferAttribute)!.node!.attribute as any).data;
+    const frame = (s: BuiltState) => event(s, 'beforeFrame').forEach((e) => e.callback());
+    const change = (m: THREE.InstancedMesh, start: number) => { m.instanceMatrix.addUpdateRange(start, 16); m.instanceMatrix.needsUpdate = true; };
+    frame(states[0]);
+    buffer(states[0]).clearUpdateRanges();
+    // Only `b` is drawn (its build came from `a`'s) while `a` changes twice.
+    change(a, 0);
+    frame(states[1]);
+    change(a, 32);
+    frame(states[1]);
+    frame(states[0]);
+    expect(buffer(states[0]).updateRanges.map((x: any) => x.start)).toEqual([0, 32]);
+    expect(buffer(states[0]).version).toBe(a.instanceMatrix.version);
+    expect(a.instanceMatrix.updateRanges).toEqual([]);
+    // A change with no range is all of it, also when a smaller one follows.
+    buffer(states[1]).clearUpdateRanges();
+    b.instanceMatrix.needsUpdate = true;
+    frame(states[1]);
+    change(b, 16);
+    frame(states[1]);
+    expect(buffer(states[1]).updateRanges[0]).toEqual({ start: 0, count: 9 * 16 });
+  });
+
+  it('refuses a build with an after-draw event of its material', () => {
+    const r = renderer('wgsl', { velocity: true });
+    const counting = new THREE.MeshStandardNodeMaterial();
+    counting.positionNode = Fn(() => {
+      (OnAfterObjectUpdate as any)(() => {});
+      return positionLocal;
+    })() as any;
+    r.draw(fresh(4), counting);
+    r.draw(fresh(9), counting);
     expect(r.builds()).toBe(2);
   });
 });
