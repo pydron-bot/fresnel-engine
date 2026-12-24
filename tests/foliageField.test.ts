@@ -5,6 +5,7 @@ import {
   type FoliageBudget, type FoliageFieldOptions, type FoliagePlant,
 } from '../src/webgpu/index';
 import { addWorldLight } from '../src/kits/urban/index';
+import { installFlatSwizzles } from '../src/webgpu/core/flatSwizzles';
 import { compileNodeMaterial, wgslTextureBindings } from './fixtures/nodeShaders';
 
 const small: Partial<FoliageBudget> = { tile: 16, picture: 16, relief: false, triangles: 1e9 };
@@ -176,6 +177,7 @@ describe('foliage field', () => {
   });
 
   it('draws every kind and distance with two materials that build on both renderers', () => {
+    installFlatSwizzles();
     const scene = new THREE.Scene();
     scene.fog = new THREE.Fog(0xffffff, 40, 400);
     const sun = new THREE.DirectionalLight();
@@ -192,7 +194,10 @@ describe('foliage field', () => {
         const { vertex, fragment } = compileNodeMaterial(mesh, scene, camera(0, 2, 0, 0, 2, -9), backend);
         expect(vertex.length, backend).toBeGreaterThan(500);
         expect(fragment, backend).toMatch(/discard/);
-        if (backend === 'wgsl') expect(wgslTextureBindings(fragment)).toBeLessThanOrEqual(16);
+        if (backend !== 'wgsl') continue;
+        expect(wgslTextureBindings(fragment)).toBeLessThanOrEqual(16);
+        // Chrome 153 drops a pipeline with `v.xy.x` in it on some GPUs (`flatSwizzles.ts`).
+        expect((vertex + fragment).match(/\.[xyzwrgba]{2,4}\.[xyzwrgba]{1,4}\b/g)).toBeNull();
       }
     }
     f.dispose();
