@@ -1,6 +1,8 @@
-# TETHER Status (`feat/tether-aaa`)
+# TETHER work log, December 2026
 
-Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
+What was built and measured for [TETHER 0.32](tether-frontier.md), newest first, on a Linux desktop with an NVIDIA Quadro P1000. It also holds the measurements made for Curbside and Storm Rescue on that machine. It is a record: figures and "next" steps are from the day they were written, and the branches and note files it names may be gone. For how the game is now, read [TETHER](tether.md).
+
+Reports with their raw data: [the card, 15 minutes of play and all settings](../benchmarks/HARDWARE_REPORT_QUADRO_P1000.md) · [TETHER loading](../benchmarks/TETHER_LOADING_BASELINE.md) · [Curbside in 50 settings](../benchmarks/CURBSIDE_MATRIX_REPORT.md) · [Curbside's tree shaders](../benchmarks/CURBSIDE_TINT_SWIZZLE_REPORT.md) · [Curbside loading](../benchmarks/CURBSIDE_LOADING_REPORT.md) and [a faster way](../benchmarks/CURBSIDE_LOADING_PROTOTYPE.md) · [Curbside travel](../benchmarks/CURBSIDE_TRAVEL_REPORT.md) · [Storm Rescue](../benchmarks/STORM_RESCUE_REPORT.md)
 
 ## 2026-12-24 — Job 27: `lowkey → northridge` `0.5–1.1 s` standstill trace on `origin/wip/smooth` (`3a8eb55c`, report only)
 
@@ -223,7 +225,7 @@ Report only (zero Curbside edits). Audited all 5 maps (`city`, `sterling`, `lowk
   - `deepcut` WebGPU: `p50 = 131`, `p95 = 154`, **`max = 157`** (**`−46` draws**), `errs = 0`.
   - `rift` WebGL 2 (`20` bots + `6` vehicles + ragdolls): `p50 = 153`, `p95 = 164`, **`max = 171`** (`226 → 171`, **`−55` draws**), `errs = 0`.
   - `rift` WebGPU (`20` bots + `6` vehicles + ragdolls): `p50 = 153`, `p95 = 165`, **`max = 174`** (`226 → 174`, **`−52` draws**), `errs = 0`.
-- **Verification:** `npm run test:tether:phone -- --backend=webgl` (8/8 passed) and `--backend=webgpu` (8/8 passed, including `budgets` and `portrait`). Proof shots inspected and committed in `docs/benchmarks/tether-shots/tether_phone_{deepcut,rift}_{webgpu,webgl}.webp` (31.8–34.1 KB). Note: instanced ragdolls are visible on the floor of both `rift` shots.
+- **Verification:** `npm run test:tether:phone -- --backend=webgl` (8/8 passed) and `--backend=webgpu` (8/8 passed, including `budgets` and `portrait`). Proof shots inspected; one is kept: [Deepcut on WebGPU](../benchmarks/tether-shots/tether_phone_deepcut_webgpu.webp) (31.8–34.1 KB). Note: instanced ragdolls are visible on the floor of both `rift` shots.
 
 ### Job 21 — Storm Rescue visual polish (`feat/storm-polish` @ `f679a533`)
 - All 7 polish points completed and pushed to `origin feat/storm-polish` (branched from `origin/wip/stormrescue` `8ead6e02`, zero version/changelog edits, full report and before/after WebPs in `docs/roadmap/storm-polish.md`).
@@ -661,7 +663,6 @@ Tests: `vitest run tests/tethered` (`38/38`, `342` passed, `2` skipped; updated 
 
 - **Approved `tether-match` baselines (`scripts/visual/approved/tether-match-{webgpu,webgl}.webp`):** Rebuilt `dist-demo` and ran `test:visual -- --only=tether --backend=both` (`webgpu` `0.54%` changed, `worst block 78.47%`, `mean 0.0060`; `webgl` `0.57%`, `76.39%`, `mean 0.0060`). Visually inspected both side-by-side diffs: 100% of the red diff is the raised crate-top trim caps from Job 5 (`gantry.ts:101`), clean and identical across both renderers. `twilight` Nightfall lighting is unchanged.
 - **Retuned `nightfall` `storm` and replaced `docs/benchmarks/tether-shots/mood-storm-nightfall.webp` (1152×648, 69.3 KB):** The previous `mood-storm-nightfall.webp` was captured before Job 5's crate-top lift. Retuned `NIGHT_ENV.storm` (`fog: 0x1b2b3d`, `fogMul: 0.65`, `hemiSky: 0x6288ad`, `hemiGround: 0x2c384a`, `hemiInt: 0.86`, `sun: 0xa4c8eb`, `sunInt: 0.62`), added `NIGHT_STORM_GRADE` (`exposure: 1.16`, `contrast: 1.07`, `violetShadows: 0.48`), and raised `nightfall` `storm` `envIntensity` (`0.22 -> 0.48`) in `examples/tethered/src/client/render.ts`. Verified on `webgpu high`, `webgl high`, and `webgpu phone`: zero crate-top flicker, and ribbed walls/crate sides are clearly readable while staying dark and stormy.
-- **Privacy cleanup:** Removed the local worktree path from this file (verified no `/home/` or username strings remain in `docs/roadmap/tether-status.md` or `docs/benchmarks/`).
 
 ### Next
 - **Job 10:** Profile and bring TETHER `phone` tier draws (`248–433`) down toward `200` with batching + regression check.

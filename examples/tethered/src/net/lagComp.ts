@@ -27,7 +27,10 @@ export interface RewindFrame {
 
 export class HistoryBuffer {
   private frames: RewindFrame[] = [];
-  constructor(readonly maxFrames = 24) {}
+  readonly maxFrames: number;
+  constructor(maxFrames = 24) {
+    this.maxFrames = maxFrames;
+  }
 
   record(world: World): void {
     const players = new Map<number, RewindPlayer>();
@@ -67,7 +70,7 @@ export class HistoryBuffer {
 }
 
 /**
- * Temporarily rewind all non-shooter entities in `world` to `targetTick`
+ * Temporarily rewind everything but the shooter, and the vehicle under them with its crew, to `targetTick`
  * (clamped to `maxRewindTicks`, e.g. 12 ticks = 200 ms at 60 Hz).
  * Always restores exact authoritative state in `finally`.
  */
@@ -88,8 +91,10 @@ export function withLagCompensation<T>(
   const savedPlayers: { id: number; pos: V3; height: number }[] = [];
   const savedVehicles: { id: number; pos: V3; yaw: number }[] = [];
 
+  // The shooter steers from where the vehicle is now: put back in time, it would drive the old stretch again.
+  const own = world.players[shooterId]?.vehicle ?? -1;
   for (const p of world.players) {
-    if (p.id === shooterId) continue;
+    if (p.id === shooterId || (own >= 0 && p.vehicle === own)) continue;
     const old = snap.players.get(p.id);
     if (!old) continue;
     savedPlayers.push({ id: p.id, pos: copy(p.pos), height: p.height });
@@ -99,6 +104,7 @@ export function withLagCompensation<T>(
     p.height = old.height;
   }
   for (const v of world.vehicles) {
+    if (v.id === own) continue;
     const old = snap.vehicles.get(v.id);
     if (!old) continue;
     savedVehicles.push({ id: v.id, pos: copy(v.pos), yaw: v.yaw });

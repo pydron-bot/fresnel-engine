@@ -50,6 +50,13 @@ export interface PlayerStats {
   /** Who severed this frame's link last (for payback), -1 none. */
   lastKilledBy: number;
   lastLandedTick: number;
+  /** Health given back to vehicles, Sentries and generators with the nanite beam. */
+  repaired: number;
+  /** Objectives this frame helped take: relays, consoles (hacked or resecured), generators it shot at. */
+  captures: number;
+  /** Stood in a contested relay. */
+  contested: boolean;
+  objDamage: number;
 }
 
 const newStats = (now: number): PlayerStats => ({
@@ -78,6 +85,10 @@ const newStats = (now: number): PlayerStats => ({
   lifeStart: now,
   lastKilledBy: -1,
   lastLandedTick: -1,
+  repaired: 0,
+  captures: 0,
+  contested: false,
+  objDamage: 0,
 });
 
 const BLAST: readonly string[] = ['hydra', 'emp', 'mortar', 'sticky', 'shard', 'mine', 'arcCombo'];
@@ -126,6 +137,35 @@ export class MatchStats {
         case 'pickup':
           this.of(e.p).pickups++;
           break;
+        case 'relay': {
+          const r = w.relay;
+          if (!r || e.what === 'rotate') break;
+          for (const p of w.players) {
+            if (!p.alive || Math.abs(p.pos.y - r.y) > 3 || (p.pos.x - r.x) ** 2 + (p.pos.z - r.z) ** 2 > 49) continue;
+            if (e.what === 'contest') this.of(p.id).contested = true;
+            else if (p.team === e.team) this.of(p.id).captures++;
+          }
+          break;
+        }
+        case 'objHit':
+          this.of(e.p).objDamage += e.damage;
+          break;
+        case 'assault': {
+          const a = w.assault;
+          if (!a) break;
+          if (e.what === 'hacked' || e.what === 'resecured') {
+            const side = e.what === 'hacked' ? a.attackers : a.defenders;
+            for (const p of w.players) if (p.team === side && a.inHackZone(p)) this.of(p.id).captures++;
+          } else if (e.what === 'objectiveDown') {
+            const generator = a.def.stages[e.stage]?.objective.kind === 'generator';
+            for (const p of w.players) {
+              const s = this.of(p.id);
+              if (generator && s.objDamage > 0) s.captures++;
+              s.objDamage = 0;
+            }
+          }
+          break;
+        }
         case 'kill':
           this.onKill(w, e.killer, e.victim, e.weapon, e.head, out);
           break;

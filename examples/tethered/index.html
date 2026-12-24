@@ -215,11 +215,12 @@
           <button id="join-room">Join room</button>
           <span role="status" id="room-status"></span>
         </details>
-        <details id="auth-net">
-          <summary>Multi-Human Server · 16v16 / 32v32 (Beta)</summary>
+        <details id="auth-net" hidden>
+          <summary>Shared server · in testing</summary>
           <p>
-            Authoritative tick server with binary delta snapshots, prediction, ~100 ms interpolation, lag compensation,
-            cloaked-enemy culling, live role switching, bot backfill, reconnect tokens, and post-match map voting.
+            A server you start yourself (npm run tether:server) that runs one big match for everyone who joins. Not
+            finished: shots in flight, vehicles and the match clock don't show yet. For a match with a friend, use a
+            private room.
           </p>
           <label
             >Server
@@ -325,10 +326,15 @@
         </details>
         <details class="controls">
           <summary>Controls &amp; Keybind Remapping</summary>
-          <p>Click any action below and press a key to rebind. Your active keys update the First-Sortie hints live.</p>
+          <p>Click any action below and press a key to rebind. A key that is taken swaps with the old one. The hints on screen follow your keys.</p>
           <div id="keybind-list"></div>
           <button type="button" id="keybind-reset">Reset Default Keys</button>
           <p id="live-controls" style="margin-top:8px;font-size:12px;opacity:.82"></p>
+          <p style="font-size:12px;opacity:.82">
+            Fixed: left click fires, right click aims, middle click (or your vehicle key, with none near) is the weapon's
+            second fire. 1-8 or the wheel change weapon, Q goes back to the last one. Double-tap a direction, or Shift
+            with a direction, to dodge; do it against a wall in mid-air to kick off it. Tab holds the scores.
+          </p>
         </details>
         <details class="controls pad-controls">
           <summary>Controller</summary>
@@ -363,7 +369,7 @@
             </tr>
             <tr>
               <td>X</td>
-              <td>Reload the Coil Pistol</td>
+              <td>Reload the Coil Pistol · hold by something damaged to repair it</td>
             </tr>
             <tr>
               <td>Y</td>
@@ -371,7 +377,7 @@
             </tr>
             <tr>
               <td>X (by a vehicle)</td>
-              <td>Get on / off a Runner bike or Bastion APC · LS throttle / brake · steer with RS</td>
+              <td>Get in / out · LS throttle / brake · steer with RS · Kestrel: A up, B down</td>
             </tr>
             <tr>
               <td>Y (Bastion driver)</td>
@@ -428,6 +434,7 @@
       <div id="pause" class="panel hidden">
         <div class="logo small">PAUSED</div>
         <button id="btn-resume" class="big">Resume</button>
+        <button id="btn-tactical">Tactical map</button>
         <button id="btn-practice-menu" class="hidden">Practice menu</button>
         <button id="btn-quit">Leave match</button>
       </div>

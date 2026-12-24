@@ -153,6 +153,8 @@ void QUALITIES;
 
 /** Wait at most this long for the art before preparing the arena with its stand-ins, ms. */
 const ART_WAIT = 6000;
+/** How long the first menu waits for the models, to build the shaders once instead of twice (ms). */
+const ART_FIRST = 1500;
 
 export class Renderer {
   readonly pipeline: GamePipeline;
@@ -205,6 +207,7 @@ export class Renderer {
   private mineMeshes = new Map<number, { root: THREE.Object3D; light: THREE.MeshStandardMaterial | null; laser: THREE.Mesh | null }>();
   /** Phase 4: destructible squad spawn beacons, falling drop-pod shells, and Engineer repair beams. */
   private beaconMeshes = new Map<number, THREE.Group>();
+  private spareBeacons: THREE.Group[] = [];
   private dropPodMeshes = new Map<number, THREE.Group>();
   private repairBeams = new Map<number, THREE.Mesh>();
   private liveBeacons = new Set<number>();
@@ -381,7 +384,8 @@ export class Renderer {
     sky.atmosphere.skyMesh.visible = bay;
     // Load GLB art & match viewport size before prewarming so GamePipeline compiles the final
     // materials & exact swapchain dimensions once (prevents the post-boot "Applying graphics settings…" stall).
-    if (!artReady()) await loadArt();
+    // Only as long as a quick connection needs: on a slow one the menu is up first, and prepare() takes the models in later.
+    if (!artReady()) await Promise.race([loadArt(), new Promise((r) => setTimeout(r, ART_FIRST))]);
     const renderer = new Renderer(pipeline, sky, scene, camera, world, gradeUniforms, mood);
     const vw = canvas.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 1280);
     const vh = canvas.clientHeight || (typeof window !== 'undefined' ? window.innerHeight : 720);
@@ -706,6 +710,8 @@ export class Renderer {
   private clearPhase4FX(): void {
     for (const g of this.beaconMeshes.values()) this.disposeBeaconGroup(g);
     this.beaconMeshes.clear();
+    for (const g of this.spareBeacons) this.disposeBeaconGroup(g);
+    this.spareBeacons.length = 0;
     for (const g of this.dropPodMeshes.values()) this.scene.remove(g);
     this.dropPodMeshes.clear();
     for (const m of this.repairBeams.values()) this.scene.remove(m);
@@ -3235,8 +3241,16 @@ export class Renderer {
       if (b.dead) continue;
       this.liveBeacons.add(b.id);
       let g = this.beaconMeshes.get(b.id);
+      const spare = g ? -1 : this.spareBeacons.findIndex((s) => s.userData.team === b.team);
+      if (spare >= 0) {
+        g = this.spareBeacons.splice(spare, 1)[0];
+        g.visible = true;
+        g.position.set(b.pos.x, b.pos.y, b.pos.z);
+        this.beaconMeshes.set(b.id, g);
+      }
       if (!g) {
         g = new THREE.Group();
+        g.userData.team = b.team;
         const col = TEAM_COLORS[b.team]?.light ?? 0x60d8ff;
         const base = new THREE.Mesh(this.beaconBaseGeo, this.beaconBaseMat);
         base.position.y = 0.17;
@@ -3271,7 +3285,9 @@ export class Renderer {
     }
     for (const [id, g] of this.beaconMeshes) {
       if (this.liveBeacons.has(id)) continue;
-      this.disposeBeaconGroup(g);
+      // Put by, not thrown away: a renderer keeps something for every mesh it ever drew with a shared material.
+      g.visible = false;
+      this.spareBeacons.push(g);
       this.beaconMeshes.delete(id);
     }
 
@@ -3293,13 +3309,12 @@ export class Renderer {
         this.scene.add(g);
         this.dropPodMeshes.set(p.id, g);
       }
+      g.visible = true;
       g.position.set(lerp(p.prevPos.x, p.pos.x, alpha), lerp(p.prevPos.y, p.pos.y, alpha), lerp(p.prevPos.z, p.pos.z, alpha));
       this.particle(tmpP1.set(g.position.x, g.position.y + 0.2, g.position.z), tmpP2.set((Math.random() - 0.5) * 1.2, 4, (Math.random() - 0.5) * 1.2), 0xff9a38, 0.28, 0.75, 0.12);
     }
     for (const [id, g] of this.dropPodMeshes) {
-      if (this.livePods.has(id)) continue;
-      this.scene.remove(g);
-      this.dropPodMeshes.delete(id);
+      if (!this.livePods.has(id)) g.visible = false; // one a player, kept for the next drop
     }
 
     // Engineer nanite repair beams.
@@ -3313,6 +3328,7 @@ export class Renderer {
         this.scene.add(m);
         this.repairBeams.set(p.id, m);
       }
+      m.visible = true;
       const eye = w.eye(p);
       tmpP1.set(eye.x, eye.y - 0.22, eye.z);
       tmpP2.set(p.repairing.x, p.repairing.y, p.repairing.z);
@@ -3322,9 +3338,7 @@ export class Renderer {
       m.scale.set(pulse, pulse, Math.max(0.05, tmpP1.distanceTo(tmpP2)));
     }
     for (const [id, m] of this.repairBeams) {
-      if (this.liveRepairs.has(id)) continue;
-      this.scene.remove(m);
-      this.repairBeams.delete(id);
+      if (!this.liveRepairs.has(id)) m.visible = false;
     }
   }
 

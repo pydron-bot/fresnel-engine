@@ -1,17 +1,22 @@
-// TETHER Phase 5 Authoritative Multi-Human WebSocket Server.
-// Zero external dependencies (built-in node:http + RFC 6455 binary framing),
-// so it runs cleanly on Node 20.x and Node 24.x without installing `ws`.
+// TETHER's shared server: one big match (up to 32 a side) that everyone who joins plays in. Still in testing: the
+// client doesn't show everything yet (docs/roadmap/tether.md), so the published game keeps its panel hidden (?server=1).
 //
-// Usage:
-//   node scripts/tether-auth-server.mjs --port 8791 --team-size 16 --tick-rate 60 --snapshot-rate 20
+// Needs a Node that runs TypeScript files as they are: 22.18 or newer, or 24. And `npm ci`, for `ws`.
 //
-// Health endpoint: GET /health -> JSON rooms/humans/bots/tickMs/bytesPerSec metrics.
+//   npm run tether:server -- --port 8791 --team-size 16 --tick-rate 60 --snapshot-rate 20
+//
+//   --origin https://game.example   the only page that may connect (default: pages on this computer)
+//   --host 0.0.0.0                  listen beyond this computer (needs --origin)
+//   --trust-proxy                   behind your own reverse proxy: read the caller's address from X-Forwarded-For
+//
+// GET /health answers with JSON: rooms, humans, bots, tick times and bytes per second.
 
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { parseArgs } from 'node:util';
+import { WebSocketServer, WebSocket } from 'ws';
 import { AuthServerManager } from '../examples/tethered/src/net/authServer.ts';
-import { NET_PROTOCOL } from '../examples/tethered/src/net/protocol.ts';
+import { encodeControl, NET_PROTOCOL } from '../examples/tethered/src/net/protocol.ts';
 import { MAPS } from '../examples/tethered/src/sim/map.ts';
 
 const { values } = parseArgs({
@@ -27,81 +32,33 @@ const { values } = parseArgs({
   },
 });
 
-const port = Number(values.port ?? 8791);
+function whole(name, fallback, lo, hi) {
+  const n = Number(values[name] ?? fallback);
+  if (!Number.isInteger(n) || n < lo || n > hi) throw Error(`--${name} takes a whole number from ${lo} to ${hi}`);
+  return n;
+}
+const port = whole('port', 8791, 0, 65535);
+const teamSize = whole('team-size', 16, 2, 32);
+const tickRate = whole('tick-rate', teamSize >= 24 ? 30 : 60, 10, 60);
+const snapshotRate = whole('snapshot-rate', 20, 1, 60);
+const maxRooms = whole('max-rooms', 8, 1, 64);
 const host = values.host ?? '127.0.0.1';
-const teamSize = Math.max(2, Math.min(32, Number(values['team-size'] ?? 16)));
-const tickRate = Number(values['tick-rate'] ?? (teamSize >= 24 ? 30 : 60));
-const snapshotRate = Number(values['snapshot-rate'] ?? 20);
-const maxRooms = Math.max(1, Number(values['max-rooms'] ?? 8));
-const trustProxy = !!values['trust-proxy'];
 const allowedOrigin = values.origin ? new URL(values.origin).origin : null;
+if (!allowedOrigin && !['127.0.0.1', '::1', 'localhost'].includes(host))
+  throw Error('Name the page that may connect with --origin before listening beyond this computer');
 
-const manager = new AuthServerManager(maxRooms, 60, trustProxy);
+/** Connections from one address at a time: a household or an office, not a crowd of one. */
+const MAX_PER_IP = 16;
+/** Bytes waiting for a client that doesn't read them: a few seconds of snapshots. More, and it is let go. */
+const MAX_WAITING = 1 << 20;
+const HEARTBEAT_MS = 15_000;
 
-const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
+const manager = new AuthServerManager(maxRooms, 60, !!values['trust-proxy']);
+const perIp = new Map();
 
 function originOk(origin) {
-  if (!origin) return !allowedOrigin;
   if (allowedOrigin) return origin === allowedOrigin;
-  return /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/.test(origin);
-}
-
-/** Encode a server -> client RFC 6455 binary frame (unmasked). */
-function wsEncodeBinary(payload) {
-  const len = payload.byteLength;
-  let head;
-  if (len < 126) {
-    head = Buffer.allocUnsafe(2);
-    head[0] = 0x82; // FIN + binary opcode
-    head[1] = len;
-  } else if (len < 65536) {
-    head = Buffer.allocUnsafe(4);
-    head[0] = 0x82;
-    head[1] = 126;
-    head.writeUInt16BE(len, 2);
-  } else {
-    head = Buffer.allocUnsafe(10);
-    head[0] = 0x82;
-    head[1] = 127;
-    head.writeBigUInt64BE(BigInt(len), 2);
-  }
-  return Buffer.concat([head, Buffer.from(payload.buffer, payload.byteOffset, payload.byteLength)]);
-}
-
-function wsDecodeFrames(state, chunk, onMessage, onClose) {
-  state.buf = Buffer.concat([state.buf, chunk]);
-  while (state.buf.length >= 2) {
-    const b0 = state.buf[0];
-    const b1 = state.buf[1];
-    const opcode = b0 & 0x0f;
-    const masked = (b1 & 0x80) !== 0;
-    let len = b1 & 0x7f;
-    let off = 2;
-    if (len === 126) {
-      if (state.buf.length < 4) return;
-      len = state.buf.readUInt16BE(2);
-      off = 4;
-    } else if (len === 127) {
-      if (state.buf.length < 10) return;
-      const big = state.buf.readBigUInt64BE(2);
-      if (big > 65536n) return onClose();
-      len = Number(big);
-      off = 10;
-    }
-    if (len > 65536) return onClose();
-    const maskLen = masked ? 4 : 0;
-    if (state.buf.length < off + maskLen + len) return;
-    const mask = masked ? state.buf.subarray(off, off + 4) : null;
-    off += maskLen;
-    const payload = Buffer.from(state.buf.subarray(off, off + len));
-    state.buf = state.buf.subarray(off + len);
-    if (mask) {
-      for (let i = 0; i < payload.length; i++) payload[i] ^= mask[i & 3];
-    }
-    if (opcode === 0x8) return onClose();
-    if (opcode === 0x9) continue; // ignore ping frames
-    if (opcode === 0x1 || opcode === 0x2) onMessage(new Uint8Array(payload));
-  }
+  return !origin || /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/.test(origin);
 }
 
 const server = createServer((req, res) => {
@@ -116,65 +73,80 @@ const server = createServer((req, res) => {
   }
   res.writeHead(404).end();
 });
+server.maxConnections = maxRooms * teamSize * 2 + 32;
+server.headersTimeout = 10_000;
 
-server.on('upgrade', (req, socket) => {
+const wss = new WebSocketServer({ noServer: true, maxPayload: 1024, perMessageDeflate: false });
+
+server.on('upgrade', (req, socket, head) => {
+  const refuse = (status) => socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\n\r\n`);
   socket.on('error', () => socket.destroy());
-  if (!originOk(req.headers.origin)) {
-    return socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
-  }
+  if (!originOk(req.headers.origin)) return refuse('403 Forbidden');
   const ip = manager.clientIp(req.socket.remoteAddress, req.headers['x-forwarded-for']);
-  if (!manager.allowIp(ip)) {
-    return socket.end('HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n');
-  }
-  const key = req.headers['sec-websocket-key'];
-  if (!key || typeof key !== 'string') {
-    return socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
-  }
+  if (!manager.allowIp(ip) || (perIp.get(ip) ?? 0) >= MAX_PER_IP) return refuse('429 Too Many Requests');
   let url;
   try {
     url = new URL(req.url ?? '/', 'http://localhost');
   } catch {
-    return socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
+    return refuse('400 Bad Request');
   }
-  const roomId = (url.searchParams.get('room') ?? 'frontier-1').slice(0, 32);
   const map = url.searchParams.get('map') ?? 'basin';
-  if (!Object.hasOwn(MAPS, map)) {
-    return socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
-  }
-  const room = manager.getOrCreateRoom(roomId, { map, teamSize, tickRate, snapshotRate });
-  if (!room) {
-    return socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n');
-  }
-
-  const accept = createHash('sha1').update(key + WS_GUID).digest('base64');
-  socket.write(
-    'HTTP/1.1 101 Switching Protocols\r\n' +
-      'Upgrade: websocket\r\n' +
-      'Connection: Upgrade\r\n' +
-      `Sec-WebSocket-Accept: ${accept}\r\n\r\n`,
-  );
-
-  const connId = randomUUID();
-  const name = (url.searchParams.get('name') ?? 'Pilot').slice(0, 20);
-  const role = Number(url.searchParams.get('role') ?? 0);
-  const loadout = Number(url.searchParams.get('loadout') ?? 0);
-  const partyCode = url.searchParams.get('party') ?? undefined;
-  const token = url.searchParams.get('token') ?? undefined;
-
-  const send = (bytes) => {
-    if (socket.destroyed || !socket.writable) return;
-    socket.write(wsEncodeBinary(bytes));
-  };
-
-  room.join(connId, { name, role, loadout, partyCode, token }, send);
-  const parserState = { buf: Buffer.alloc(0) };
-  const close = () => {
-    room.disconnect(connId);
-    socket.destroy();
-  };
-  socket.on('data', (chunk) => wsDecodeFrames(parserState, chunk, (bytes) => room.handleMessage(connId, bytes), close));
-  socket.on('close', close);
+  if (!Object.hasOwn(MAPS, map)) return refuse('400 Bad Request');
+  wss.handleUpgrade(req, socket, head, (ws) => joined(ws, url.searchParams, map, ip));
 });
+
+function joined(ws, query, map, ip) {
+  perIp.set(ip, (perIp.get(ip) ?? 0) + 1);
+  ws.on('error', () => ws.terminate());
+  ws.alive = true;
+  ws.on('pong', () => (ws.alive = true));
+  const send = (bytes) => {
+    if (ws.readyState !== WebSocket.OPEN) return;
+    if (ws.bufferedAmount > MAX_WAITING) return ws.terminate();
+    ws.send(bytes);
+  };
+  const connId = randomUUID();
+  let room = null;
+  ws.on('message', (data, binary) => {
+    if (binary) room?.handleMessage(connId, new Uint8Array(data));
+  });
+  ws.on('close', () => {
+    room?.disconnect(connId);
+    const left = perIp.get(ip) - 1;
+    if (left > 0) perIp.set(ip, left);
+    else perIp.delete(ip);
+  });
+
+  room = manager.getOrCreateRoom((query.get('room') || 'frontier-1').slice(0, 32), { map, teamSize, tickRate, snapshotRate, seed: Math.floor(Math.random() * 1e9) });
+  if (!room) {
+    send(encodeControl({ type: 'error', reason: 'Every room on this server is taken' }));
+    return ws.close(1013, 'No room');
+  }
+  const answer = room.join(
+    connId,
+    {
+      name: (query.get('name') ?? 'Pilot').slice(0, 20),
+      role: Number(query.get('role') ?? 0),
+      loadout: Number(query.get('loadout') ?? 0),
+      partyCode: query.get('party') ?? undefined,
+      token: query.get('token') ?? undefined,
+    },
+    send,
+    () => ws.close(1000, 'Idle'),
+  );
+  if (answer.type === 'error') ws.close(1013, answer.reason);
+}
+
+// A connection that vanished without a word doesn't answer: its slot goes into the waiting time for a return.
+setInterval(() => {
+  for (const ws of wss.clients) {
+    if (!ws.alive) ws.terminate();
+    else {
+      ws.alive = false;
+      ws.ping();
+    }
+  }
+}, HEARTBEAT_MS).unref();
 
 const tickMs = 1000 / tickRate;
 let last = performance.now();
@@ -190,6 +162,5 @@ setInterval(() => {
 }, 5).unref();
 
 server.listen(port, host, () => {
-  const addr = server.address();
-  console.log(`TETHER authoritative server ws://${host}:${addr.port} (${teamSize}v${teamSize}, ${tickRate}Hz sim / ${snapshotRate}Hz delta)`);
+  console.log(`TETHER shared server ws://${host}:${server.address().port} (${teamSize}v${teamSize}, ${tickRate} steps and ${snapshotRate} snapshots a second)`);
 });

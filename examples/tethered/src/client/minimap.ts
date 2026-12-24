@@ -178,17 +178,25 @@ export function drawVehicleGlyph(ctx: CanvasRenderingContext2D, kind: VehicleKin
   ctx.restore();
 }
 
-export const TEAM_HEX = ['#4fc8ff', '#ff7a42'] as const;
+/** The two sides on both maps, in the palette the player picked (`setTeamHex`). */
+export const TEAM_HEX: [string, string] = ['#4fc8ff', '#ff7a42'];
+export function setTeamHex(union: string, company: string): void {
+  TEAM_HEX[0] = union;
+  TEAM_HEX[1] = company;
+}
 
 export class Minimap {
   readonly root: HTMLElement;
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
   private rotBtn: HTMLButtonElement;
+  private hint: HTMLElement;
   private cachedMapId = '';
   private cachedBoxes = -1;
   private footprint: { canvas: HTMLCanvasElement; bounds: MapBounds } | null = null;
   rotating = true;
+  /** The Bastion Radar Tag certificate: names your side's deployed Bastions. */
+  tagBastions = false;
   private size = 160;
   private dpr = 1;
 
@@ -196,7 +204,7 @@ export class Minimap {
     this.root = document.createElement('div');
     this.root.className = 'minimap hidden';
     this.canvas = document.createElement('canvas');
-    this.canvas.title = 'Open Tactical Map (M)';
+    this.canvas.title = 'Open Tactical Map';
     this.canvas.addEventListener('click', (e) => {
       e.stopPropagation();
       onOpenTactical();
@@ -213,7 +221,8 @@ export class Minimap {
     });
     const hint = document.createElement('div');
     hint.className = 'mm-hint';
-    hint.textContent = 'M MAP';
+    hint.textContent = 'MAP';
+    this.hint = hint;
     this.root.appendChild(this.canvas);
     this.root.appendChild(this.rotBtn);
     this.root.appendChild(hint);
@@ -232,6 +241,12 @@ export class Minimap {
     this.canvas.height = s * dpr;
     this.canvas.style.width = `${s}px`;
     this.canvas.style.height = `${s}px`;
+  }
+
+  /** The key that opens the full map ('' on touch and a controller). */
+  setKey(key: string): void {
+    const text = key ? `${key} MAP` : 'MAP';
+    if (this.hint.textContent !== text) this.hint.textContent = text;
   }
 
   show(on: boolean): void {
@@ -289,7 +304,7 @@ export class Minimap {
       const [rx, ry] = toPx(world.relay.x, world.relay.z);
       ctx.beginPath();
       ctx.arc(rx, ry, Math.max(6, 7 * pxPerM), 0, Math.PI * 2);
-      const rCol = world.relay.owner === 0 ? '#4fc8ff' : world.relay.owner === 1 ? '#ff7a42' : world.relay.owner === -2 ? '#c07aff' : '#ffcf6e';
+      const rCol = world.relay.owner === 0 ? TEAM_HEX[0] : world.relay.owner === 1 ? TEAM_HEX[1] : world.relay.owner === -2 ? '#c07aff' : '#ffcf6e';
       ctx.strokeStyle = rCol;
       ctx.lineWidth = 2;
       ctx.stroke();
@@ -337,6 +352,16 @@ export class Minimap {
         ctx.beginPath();
         ctx.arc(vx, vy, 9 + pulse * 3, 0, Math.PI * 2);
         ctx.stroke();
+        if (this.tagBastions) {
+          ctx.save();
+          ctx.translate(vx, vy);
+          if (this.rotating && me) ctx.rotate(-yaw);
+          ctx.fillStyle = '#9ff5ff';
+          ctx.font = 'bold 9px monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText('BASTION', 0, -14);
+          ctx.restore();
+        }
       }
       drawVehicleGlyph(ctx, v.kind, vx, vy, v.yaw, col, 0.85);
     }

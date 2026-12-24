@@ -17,7 +17,7 @@ export interface AuthSessionOptions {
   partyCode?: string;
   status: (msg: string) => void;
   start: (opts: MatchOptions, playerId: number, team: number) => void;
-  roundStart: (opts: MatchOptions) => void;
+  roundStart: (opts: MatchOptions, playerId: number) => void;
   lobby: (msg: Extract<ControlMessage, { type: 'lobby' }>) => void;
   events: (events: Snapshot['events']) => void;
   end: (reason: string) => void;
@@ -68,13 +68,16 @@ export function connectAuthSession(opts: AuthSessionOptions) {
   };
 
   client.onRoundStart = (msg) => {
-    opts.roundStart({
-      map: msg.map,
-      seed: msg.seed,
-      teamSize: msg.teamSize,
-      difficulty: 'normal',
-      humanTeam: -1,
-    });
+    opts.roundStart(
+      {
+        map: msg.map,
+        seed: msg.seed,
+        teamSize: msg.teamSize,
+        difficulty: 'normal',
+        humanTeam: -1,
+      },
+      msg.playerId,
+    );
   };
 
   client.onLobby = (msg) => opts.lobby(msg);
@@ -122,11 +125,11 @@ export function connectAuthSession(opts: AuthSessionOptions) {
       if (!closed) fail(e.reason || 'Server disconnected');
     });
     socket.addEventListener('error', () => {
-      fail('Authoritative server unavailable');
+      fail('Shared server unavailable');
     });
-    opts.status('Connecting to authoritative server…');
+    opts.status('Connecting to the shared server…');
   } catch {
-    fail('Check authoritative server address');
+    fail('Check the server address');
   }
 
   return {

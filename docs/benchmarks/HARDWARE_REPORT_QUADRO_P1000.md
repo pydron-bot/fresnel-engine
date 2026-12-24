@@ -7,13 +7,10 @@
 - **Viewport:** `1280×720` at DPR `1×`
 - **Host:** Linux x86_64, 6 cores, 16 GB RAM, Node `v20.20.2`
 
-> `/tmp` was 80% full (6.0/7.5 GB used by unrelated directories), causing initial Chromium `FILE_ERROR_FAILED` / `ERR_INSUFFICIENT_RESOURCES` / `SIGSEGV` crashes and Vitest `EDQUOT`. All browser and test runs below used `TMPDIR=/dev/shm/pw-tmp`.
-
 ---
 
 ## 1. Branch Verification (Step 1)
 
-- **GitHub Actions workflow (`Build, Test & Deploy to GitHub Pages`):** Not dispatched remotely because `gh` CLI and `GITHUB_TOKEN`/`GH_TOKEN` are unavailable in this environment.
 - **`npm run typecheck`:** Passed (0 errors).
 - **`npm run test:tether:ui`:** Passed (0 errors).
 - **`npm run test:tether:offline`:** Passed (125 cached files after Step 2 build, manifest, installability, offline gameplay, `editor.html`, `lab.html`, `anim.html`, independent root install).

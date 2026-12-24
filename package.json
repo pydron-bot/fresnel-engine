@@ -97,6 +97,7 @@
     "test:tether:offline": "node scripts/tether-offline.mjs",
     "test:showcase": "node scripts/showcase-smoke.mjs",
     "tether:room": "node scripts/tether-room.mjs",
+    "tether:server": "node scripts/tether-auth-server.mjs",
     "test:tether:ui": "node scripts/tether-ui.mjs",
     "test:tether:phone": "node scripts/reliability-tether.mjs",
     "test:tether:online": "node scripts/tether-pilots-test.mjs && node scripts/tether-quick-test.mjs",

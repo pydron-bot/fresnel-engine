@@ -276,6 +276,6 @@ export const RULES = {
    * still kills outright. 1 = the per-weapon numbers as written.
    */
   damageScale: 0.85,
-  /** Your own explosives hurt you this much (no self-knockback: no rocket jumping). */
+  /** Your own explosives hurt you this much, and push you like anyone else: a Hydra at your feet is a jump that costs health. */
   selfDamage: 0.5,
 };

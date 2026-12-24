@@ -27,7 +27,9 @@ export class SimNetwork {
   droppedPackets = 0;
   deliveredPackets = 0;
 
-  constructor(private profile: LinkProfile) {
+  private profile: LinkProfile;
+  constructor(profile: LinkProfile) {
+    this.profile = profile;
     this.rng = new Rng(profile.seed ?? 42);
   }
 

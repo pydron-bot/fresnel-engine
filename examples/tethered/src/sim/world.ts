@@ -194,6 +194,9 @@ export type KillWeapon =
   | 'kestrelgun'
   | 'droppod';
 
+/** How much of gravity pulls on a 120 mm shell. */
+export const SHELL_DROP = 0.35;
+
 /** Everything that bursts: projectiles, grenades, mines. */
 export type BlastKind = 'rocket' | 'emp' | 'mortar' | 'sticky' | 'shard' | 'overload' | 'haze' | 'mine' | 'wreck' | 'bigwreck' | 'arcCombo' | 'shell';
 export type ProjectileKind = 'rocket' | 'emp' | 'mortar' | 'sticky' | 'shard' | 'overload' | 'haze' | 'shell';
@@ -484,7 +487,9 @@ export type GameEvent =
   | { type: 'beacon'; id: number; p: number; pos: V3; what: 'deploy' | 'down' }
   | { type: 'repair'; p: number; pos: V3; amount: number }
   | { type: 'dropPod'; p: number; pos: V3; phase: 'start' | 'land' }
-  | { type: 'vehicleCall'; p: number; id: number; kind: VehicleKind; pos: V3 };
+  | { type: 'vehicleCall'; p: number; id: number; kind: VehicleKind; pos: V3 }
+  /** No room for the vehicle asked for: nothing was spent. */
+  | { type: 'vehicleDenied'; p: number; kind: VehicleKind };
 
 export interface MatchSettings {
   teamSize: number;
@@ -518,6 +523,8 @@ export class World {
   pings: TacticalPing[] = [];
   beacons: SpawnBeacon[] = [];
   private repairEventT = 0;
+  /** How far out an aircraft can fly: the arena's own walls, all the way up. */
+  private readonly airspace: { minX: number; maxX: number; minZ: number; maxZ: number };
   pickups: Pickup[];
   events: GameEvent[] = [];
   score = [0, 0];
@@ -544,6 +551,8 @@ export class World {
   readonly assault: Assault | null;
   relay?: {x:number;y:number;z:number;index:number;owner:number;remaining:number};
   private relayTicks = [0,0];
+  /** The side that last took this relay, until it rotates or the other side takes it. */
+  private relayTaker = -1;
 
   /** Each uncontested second earns a point. Preserve fractional team progress
    * across contests, never award time to an empty or contested zone. */
@@ -563,10 +572,14 @@ export class World {
     if(r.owner!==-1 && r.owner!==p.team){r.owner=-2;break;}
     r.owner=p.team;
    }
-   if(rotated)this.events.push({type:'relay',what:'rotate',team:-1,index:r.index});
-   else if(r.owner!==prevOwner){
+   if(rotated){
+    this.relayTaker=-1;
+    this.events.push({type:'relay',what:'rotate',team:-1,index:r.index});
+   }else if(r.owner!==prevOwner){
     if(r.owner===-2)this.events.push({type:'relay',what:'contest',team:-1,index:r.index});
-    else if(r.owner>=0){
+    else if(r.owner>=0&&r.owner!==this.relayTaker){
+     // Taken once per side: stepping out and back in is not another capture, and pays nothing.
+     this.relayTaker=r.owner;
      this.events.push({type:'relay',what:'capture',team:r.owner,index:r.index});
      for(const q of this.players){
       if(q.alive&&q.team===r.owner&&Math.abs(q.pos.y-r.y)<=3&&(q.pos.x-r.x)**2+(q.pos.z-r.z)**2<=49){
@@ -597,6 +610,19 @@ export class World {
       closed: true, pass: -2, team: -1, kind: 'door',
     }));
     this.col.gates = this.assault?.gates ?? this.shutters;
+    const air = { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity };
+    const spread = (x0: number, x1: number, z0: number, z1: number) => {
+      air.minX = Math.min(air.minX, x0);
+      air.maxX = Math.max(air.maxX, x1);
+      air.minZ = Math.min(air.minZ, z0);
+      air.maxZ = Math.max(air.maxZ, z1);
+    };
+    for (const b of map.boxes) spread(b.min.x, b.max.x, b.min.z, b.max.z);
+    if (map.terrain) {
+      const t = map.terrain;
+      spread(t.x0, t.x0 + (t.nx - 1) * t.cell, t.z0, t.z0 + (t.nz - 1) * t.cell);
+    }
+    this.airspace = air;
     this.padReadyAt = (map.vehicles ?? []).map(() => 0);
     (map.vehicles ?? []).forEach((_, i) => this.buildVehicle(i));
   }
@@ -749,7 +775,8 @@ export class World {
         !this.players.some(q => q !== p && q.team === p.team && !q.bot))
       fixed = points[0];
     // Phase 4: honour explicit spawn selection (orbital drop pod, squad beacon, deployed Bastion, base).
-    if (!fixed && this.tick > 0 && p.spawnTarget === 'drop' && p.dropPos) {
+    // (No pods in attack / defend: they would land past gates that are still shut.)
+    if (!fixed && !this.assault && this.tick > 0 && p.spawnTarget === 'drop' && p.dropPos) {
       const gx = this.clampDropCoord(p.dropPos.x, 'x');
       const gz = this.clampDropCoord(p.dropPos.z, 'z');
       const g = this.col.groundBelow({ x: gx, y: 120, z: gz }, 160);
@@ -762,8 +789,7 @@ export class World {
       const b = this.beacons.find((bn) => !bn.dead && bn.team === p.team && bn.squad === squadIndexOf(p))
         ?? this.beacons.find((bn) => !bn.dead && bn.team === p.team);
       if (b && (p.spawnTarget === 'beacon' || !p.bot)) {
-        const g = this.col.groundBelow({ x: b.pos.x + 1.1, y: b.pos.y + 1.5, z: b.pos.z }, 4) ?? b.pos.y;
-        fixed = { pos: { x: b.pos.x + 1.1, y: g + 0.05, z: b.pos.z }, yaw: p.yaw };
+        fixed = { pos: this.besideBeacon(b), yaw: p.yaw };
       }
     }
     // A deployed Bastion of the side: a forward spawn (for humans when auto/apc, often for bots).
@@ -2605,6 +2631,20 @@ export class World {
     this.col.mover = v.team;
     const hitWall = this.col.move(v, dt);
     this.col.mover = -1;
+    // The arena's walls go up for ever: over a low one there is nothing to stop it.
+    const air = this.airspace;
+    for (const [axis, lo, hi] of [
+      ['x', air.minX + T.radius, air.maxX - T.radius],
+      ['z', air.minZ + T.radius, air.maxZ - T.radius],
+    ] as const) {
+      if (v.pos[axis] < lo) {
+        v.pos[axis] = lo;
+        v.vel[axis] = Math.max(0, v.vel[axis]);
+      } else if (v.pos[axis] > hi) {
+        v.pos[axis] = hi;
+        v.vel[axis] = Math.min(0, v.vel[axis]);
+      }
+    }
     if (v.pos.y > groundY + maxAlt) {
       v.pos.y = groundY + maxAlt;
       if (v.vel.y > 0) v.vel.y = 0;
@@ -2815,7 +2855,7 @@ export class World {
   }
 
   private moveProjectile(pr: Projectile, owner: Player | null, dt: number): void {
-    if (pr.kind === 'shell') pr.vel.y -= MOVE.gravity * 0.35 * dt;
+    if (pr.kind === 'shell') pr.vel.y -= MOVE.gravity * SHELL_DROP * dt;
     else if (pr.kind !== 'rocket') pr.vel.y -= MOVE.gravity * dt;
     const stepLen = Math.hypot(pr.vel.x, pr.vel.y, pr.vel.z) * dt;
     if (stepLen < 1e-6) return;
@@ -3125,61 +3165,84 @@ export class World {
     }
   }
 
-  /** Engineer nanite repair beam (R held near a damaged friendly vehicle, sentry or generator). */
-  stepRepair(p: Player, dt: number): boolean {
-    if (this.settings.roles && p.role !== Role.Engineer) return false;
+  /** What this frame's nanite beam would mend right now: a damaged vehicle, Sentry or generator of its side in front of it. */
+  repairTarget(p: Player): { pos: V3; mend: (amount: number) => number; rate: number } | null {
+    if (!p.alive || p.vehicle >= 0 || (this.settings.roles && p.role !== Role.Engineer)) return null;
     const eye = this.eye(p);
     const look = dirFromAngles(p.yaw, p.pitch);
     const maxR = SCRAP_RULES.repairRange;
-    // 1. Friendly damaged vehicle.
-    let bestV: Vehicle | null = null;
+    const reach = (c: V3, r = maxR) => dist(eye, c) <= r && dot(look, norm(sub(c, eye))) >= 0.35;
+    // 1. Friendly damaged vehicle, nearest first.
+    let best: Vehicle | null = null;
     let bestD = maxR;
     for (const v of this.vehicles) {
       if (v.dead || v.team !== p.team || v.health >= tuningOf(v).health) continue;
       const c = { x: v.pos.x, y: v.pos.y + tuningOf(v).height * 0.55, z: v.pos.z };
       const dd = dist(eye, c);
-      if (dd > maxR || dd >= bestD) continue;
-      if (dot(look, norm(sub(c, eye))) < 0.35) continue;
-      bestV = v;
+      if (dd >= bestD || !reach(c)) continue;
+      best = v;
       bestD = dd;
     }
-    if (bestV) {
-      const T = tuningOf(bestV);
-      const gain = Math.min(T.health - bestV.health, SCRAP_RULES.repairVehicleRate * dt);
-      if (gain <= 0) return false;
-      bestV.health += gain;
-      const target = { x: bestV.pos.x, y: bestV.pos.y + T.height * 0.55, z: bestV.pos.z };
-      this.finishRepair(p, target, gain);
-      return true;
+    if (best) {
+      const v = best;
+      const T = tuningOf(v);
+      return {
+        pos: { x: v.pos.x, y: v.pos.y + T.height * 0.55, z: v.pos.z },
+        rate: SCRAP_RULES.repairVehicleRate,
+        mend: (n) => {
+          const gain = Math.min(T.health - v.health, n);
+          v.health += gain;
+          return gain;
+        },
+      };
     }
     // 2. Friendly damaged sentry.
     for (const s of this.sentries) {
       if (s.dead || s.team !== p.team || s.health >= ROLE_TUNING.sentry.health) continue;
       const c = { x: s.pos.x, y: s.pos.y + SENTRY_HEAD * 0.8, z: s.pos.z };
-      if (dist(eye, c) > maxR || dot(look, norm(sub(c, eye))) < 0.35) continue;
-      const gain = Math.min(ROLE_TUNING.sentry.health - s.health, SCRAP_RULES.repairSentryRate * dt);
-      s.health += gain;
-      this.finishRepair(p, c, gain);
-      return true;
+      if (!reach(c)) continue;
+      return {
+        pos: c,
+        rate: SCRAP_RULES.repairSentryRate,
+        mend: (n) => {
+          const gain = Math.min(ROLE_TUNING.sentry.health - s.health, n);
+          s.health += gain;
+          return gain;
+        },
+      };
     }
     // 3. Assault friendly damaged generator (defending team).
     const a = this.assault;
     if (a && !a.isAttacker(p.team) && a.objective.kind === 'generator' && a.genHealth < a.genMax && a.genHealth > 0) {
       const b = a.objective.box;
       const c = { x: (b.min.x + b.max.x) / 2, y: (b.min.y + b.max.y) / 2, z: (b.min.z + b.max.z) / 2 };
-      if (dist(eye, c) <= maxR + 1 && dot(look, norm(sub(c, eye))) >= 0.35) {
-        const gain = Math.min(a.genMax - a.genHealth, SCRAP_RULES.repairGenRate * dt);
-        a.genHealth += gain;
-        this.finishRepair(p, c, gain);
-        return true;
+      if (reach(c, maxR + 1)) {
+        return {
+          pos: c,
+          rate: SCRAP_RULES.repairGenRate,
+          mend: (n) => {
+            const gain = Math.min(a.genMax - a.genHealth, n);
+            a.genHealth += gain;
+            return gain;
+          },
+        };
       }
     }
-    return false;
+    return null;
+  }
+
+  /** Engineer nanite repair beam (R held near a damaged friendly vehicle, sentry or generator). */
+  stepRepair(p: Player, dt: number): boolean {
+    const at = this.repairTarget(p);
+    if (!at) return false;
+    this.finishRepair(p, at.pos, at.mend(at.rate * dt));
+    return true;
   }
 
   private finishRepair(p: Player, pos: V3, amount: number): void {
     p.repairing = pos;
     p.repairAccum += amount;
+    this.stats.of(p.id).repaired += amount;
     if (p.repairAccum >= 100) {
       const chunks = Math.floor(p.repairAccum / 100);
       p.repairAccum -= chunks * 100;
@@ -3330,6 +3393,39 @@ export class World {
     }
   }
 
+  /** Room to stand next to a beacon (it can be up against a wall), or on the beacon itself. */
+  private besideBeacon(b: SpawnBeacon): V3 {
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      const x = b.pos.x + Math.cos(a) * 1.1;
+      const z = b.pos.z + Math.sin(a) * 1.1;
+      const g = this.col.groundBelow({ x, y: b.pos.y + 1.5, z }, 4);
+      if (g === null) continue;
+      const at = { x, y: g + 0.05, z };
+      if (!this.col.overlaps(bodyBox(at, HEIGHT)) && this.col.clear({ ...b.pos, y: b.pos.y + 1 }, { x, y: g + 1, z })) return at;
+    }
+    return { x: b.pos.x, y: b.pos.y + 0.05, z: b.pos.z };
+  }
+
+  /** A new round with the sides swapped: nothing the last one put up still stands. */
+  clearSquadGear(): void {
+    this.beacons = [];
+    this.pings = [];
+    for (const p of this.players) {
+      p.beaconCd = 0;
+      p.vehicle = -1;
+      p.seat = 0;
+    }
+    for (const v of this.vehicles) {
+      v.driver = v.gunner = -1;
+      v.leftAt = this.time;
+      v.deployed = false;
+      if (v.pad >= 0 || v.dead) continue;
+      v.dead = true;
+      this.events.push({ type: 'vehicleGone', id: v.id });
+    }
+  }
+
   /** V-menu quick-chat callout: faction radio line + contextual ping at the caller. */
   sendQuickChat(p: Player, index: number): void {
     const def = QUICK_CHAT[index];
@@ -3339,29 +3435,74 @@ export class World {
     this.addPing(p, def.ping, { x: p.pos.x, y: p.pos.y + 1.4, z: p.pos.z }, def.label.toUpperCase());
   }
 
-  /** Requisition a vehicle using Scrap; spawns at the nearest open spot near the caller or friendly base. */
+  /** Which vehicles Scrap can buy here: nothing that flies over the gates in attack / defend. */
+  canCall(kind: VehicleKind): boolean {
+    return !(this.assault && VEHICLES[kind].airborne);
+  }
+
+  /** Can a hull standing here, pointing this way, drive off (forwards or back) without hitting anything? */
+  private hullClear(kind: VehicleKind, at: V3, yaw: number): boolean {
+    const T = VEHICLES[kind];
+    const f = forwardOf(yaw);
+    const ends = Math.max(0, T.length / 2 - T.radius);
+    const run = 4;
+    const fits = (along: number, y: number): boolean => {
+      const c = { x: at.x + f.x * along, y: y + STEP + 0.05, z: at.z + f.z * along };
+      return !this.col.overlaps(bodyBox(c, Math.max(0.2, T.height - STEP - 0.05), T.radius + 0.1));
+    };
+    if (T.airborne) {
+      // Aircraft need the sky over the pad more than a lane in front of it.
+      const top = at.y + 9;
+      const r = Math.max(T.width, T.length) / 2;
+      return !this.col.overlaps({ min: { x: at.x - r, y: at.y + STEP + 0.05, z: at.z - r }, max: { x: at.x + r, y: top, z: at.z + r } });
+    }
+    // Standing half on a step, it would climb it and slide off again for ever.
+    if (this.col.overlaps(bodyBox(at, T.height, T.radius))) return false;
+    for (const dir of [1, -1]) {
+      let y = at.y;
+      let ok = fits(-dir * ends, y);
+      for (let d = 0; ok && d <= run + ends; d += 0.5) {
+        const g = this.col.groundBelow({ x: at.x + f.x * d * dir, y: y + 1.2, z: at.z + f.z * d * dir }, 2.4);
+        ok = g !== null && g - y < 0.6 && fits(d * dir, g);
+        if (g !== null) y = g;
+      }
+      if (ok) return true;
+    }
+    return false;
+  }
+
+  /** Requisition a vehicle using Scrap: at the nearest spot it can drive away from, by the caller or at the base. */
   callVehicle(p: Player, kind: VehicleKind): Vehicle | null {
     const cost = SCRAP_COSTS[kind];
-    if (!cost || p.scrap < cost || !p.alive) return null;
+    if (!cost || p.scrap < cost || !p.alive || !this.canCall(kind)) return null;
     const T = VEHICLES[kind];
-    const f = forwardOf(p.yaw);
-    const r = rightOf(p.yaw);
-    const candidates: V3[] = [
-      { x: p.pos.x + f.x * 6, y: p.pos.y + 1.2, z: p.pos.z + f.z * 6 },
-      { x: p.pos.x + r.x * 6.5, y: p.pos.y + 1.2, z: p.pos.z + r.z * 6.5 },
-      { x: p.pos.x - r.x * 6.5, y: p.pos.y + 1.2, z: p.pos.z - r.z * 6.5 },
-      ...this.map.spawns[p.team].slice(0, 4).map((sp) => ({ x: sp.pos.x, y: sp.pos.y + 1.2, z: sp.pos.z })),
-    ];
+    const eye = this.eye(p);
+    const near: V3[] = [];
+    for (const away of [6, 9]) {
+      for (const turn of [0, 1, -1, 2, -2, 3, -3, 4]) {
+        const f = forwardOf(p.yaw + (turn * Math.PI) / 4);
+        near.push({ x: p.pos.x + f.x * away, y: p.pos.y + 1.2, z: p.pos.z + f.z * away });
+      }
+    }
+    // By the caller it must be in sight: never through a wall, or past a closed gate.
+    const candidates: V3[] = near.filter((c) => this.col.clear(eye, c));
+    const base = this.assault ? this.assault.spawnPoints(p.team) : this.map.spawns[p.team];
+    for (const sp of base) candidates.push({ x: sp.pos.x, y: sp.pos.y + 1.2, z: sp.pos.z });
     for (const c of candidates) {
       const g = this.col.groundBelow(c, 6);
       if (g === null) continue;
       const pos = { x: c.x, y: g + 0.05, z: c.z };
-      const box: Box = {
-        min: { x: pos.x - T.radius, y: pos.y + 0.35, z: pos.z - T.radius },
-        max: { x: pos.x + T.radius, y: pos.y + T.height, z: pos.z + T.radius },
-      };
-      if (this.col.overlaps(box)) continue;
-      if (this.vehicles.some((v) => !v.dead && distXZ(v.pos, pos) < (T.length + tuningOf(v).length) * 0.45)) continue;
+      if (this.vehicles.some((v) => !v.dead && distXZ(v.pos, pos) < (T.length + tuningOf(v).length) * 0.55)) continue;
+      // Not on top of anyone.
+      if (this.players.some((q) => q.alive && q.vehicle < 0 && distXZ(q.pos, pos) < T.length / 2 + 0.6 && Math.abs(q.pos.y - pos.y) < 2)) continue;
+      let yaw = NaN;
+      for (const turn of [0, 1, -1, 2, -2, 3, -3, 4]) {
+        const y = wrapAngle(p.yaw + (turn * Math.PI) / 4);
+        if (!this.hullClear(kind, pos, y)) continue;
+        yaw = y;
+        break;
+      }
+      if (Number.isNaN(yaw)) continue;
       p.scrap -= cost;
       const v: Vehicle = {
         id: this.nextProj++,
@@ -3374,14 +3515,14 @@ export class World {
         onGround: true,
         height: T.height,
         radius: T.radius,
-        yaw: p.yaw,
-        prevYaw: p.yaw,
+        yaw,
+        prevYaw: yaw,
         pitch: 0,
         roll: 0,
         health: T.health,
         driver: -1,
         gunner: -1,
-        gunYaw: p.yaw,
+        gunYaw: yaw,
         gunPitch: 0,
         gunT: 0,
         heat: 0,
@@ -3399,6 +3540,8 @@ export class World {
       this.events.push({ type: 'vehicleCall', p: p.id, id: v.id, kind, pos: copy(pos) });
       return v;
     }
+    // Nowhere it could drive away from: keep the Scrap, and say so.
+    this.events.push({ type: 'vehicleDenied', p: p.id, kind });
     return null;
   }
 

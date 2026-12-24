@@ -31,7 +31,7 @@ import { HEIGHT, MOVE } from './physics.ts';
 import { planTraversal } from './traversal.ts';
 import { Rng } from './rng.ts';
 import { BLADE, HYDRA, MORTAR, PISTOL, RAIL, T, THROW, W, WEAPONS } from './weapons.ts';
-import { Dodge, idleInput, SENTRY_HEAD, type Input, type Mine, type Player, type Sentry, type World } from './world.ts';
+import { Dodge, idleInput, SENTRY_HEAD, SHELL_DROP, type Input, type Mine, type Player, type Sentry, type World } from './world.ts';
 import { Role, ROLE_TUNING, ROLES, usesDuplex } from './roles.ts';
 import { forwardOf, tuningOf, type Vehicle } from './vehicles.ts';
 
@@ -1218,17 +1218,6 @@ export class Bot {
       }
     } else if (distXZ(me.pos, this.rideDest) < 16) return this.dismount(inp, 'arrived');
     if (v.health < T.health * 0.25 && (!T.airborne || v.onGround)) return this.dismount(inp, 'damaged');
-    // Driver weapon on armed vehicles (Anvil 120mm cannon / Kestrel chin flak).
-    const tgt0 = this.target >= 0 ? w.players[this.target] : null;
-    if (T.driverGun && tgt0 && tgt0.alive && this.visible.has(tgt0.id)) {
-      const f = forwardOf(v.yaw);
-      const dx = tgt0.pos.x - v.pos.x;
-      const dz = tgt0.pos.z - v.pos.z;
-      const dd = Math.hypot(dx, dz) || 1;
-      if ((dx * f.x + dz * f.z) / dd > 0.72 && dd < T.driverGun.range) {
-        inp.fire = true;
-      }
-    }
 
     // An enemy close by: run it down (aggressive, it's on foot and ahead), or get off and fight.
     const tgt = this.target >= 0 ? w.players[this.target] : null;
@@ -1366,7 +1355,38 @@ export class Bot {
     inp.yaw = this.yaw;
     inp.pitch = 0;
     inp.mz = mz;
+    // The driver's own gun fires where the driver looks, and so does the steering: look at the target only for the shot.
+    const shot = this.driverShot(v, dt);
+    if (shot) {
+      inp.yaw = shot.yaw;
+      inp.pitch = shot.pitch;
+      inp.fire = true;
+    }
     return inp;
+  }
+
+  /** Where to point the driver's gun for a shot now (led, and lofted for the drop), or null: nothing in front, or still loading. */
+  private driverShot(v: Vehicle, dt: number): { yaw: number; pitch: number } | null {
+    const w = this.world;
+    const g = tuningOf(v).driverGun;
+    const tgt = this.target >= 0 ? w.players[this.target] : null;
+    if (!g || (v.driverGunT ?? 0) > dt || !tgt || !tgt.alive || !this.visible.has(tgt.id)) return null;
+    if (w.time - this.acquiredAt < this.profile.reaction) return null;
+    const f = forwardOf(v.yaw);
+    const flat = distXZ(tgt.pos, v.pos) || 1;
+    if (flat > g.range || ((tgt.pos.x - v.pos.x) * f.x + (tgt.pos.z - v.pos.z) * f.z) / flat < 0.72) return null;
+    const shell = g.kind === 'shell';
+    const from = { x: v.pos.x + f.x * (shell ? 3.1 : 2.8), y: v.pos.y + (shell ? 1.85 : 0.85), z: v.pos.z + f.z * (shell ? 3.1 : 2.8) };
+    const time = g.speed ? distXZ(tgt.pos, from) / g.speed : 0;
+    // The shell bursts: at the feet of someone on the ground is as good as a hit.
+    const at = {
+      x: tgt.pos.x + tgt.vel.x * time * this.profile.lead,
+      y: tgt.pos.y + (shell ? 0.3 : tgt.height * 0.6) + (shell ? 0.5 * MOVE.gravity * SHELL_DROP * time * time : 0),
+      z: tgt.pos.z + tgt.vel.z * time * this.profile.lead,
+    };
+    const aim = anglesFromDir(sub(at, from));
+    const miss = this.profile.aimError * 0.5;
+    return { yaw: aim.yaw + this.rng.range(-miss, miss), pitch: aim.pitch + this.rng.range(-miss, miss) * 0.4 };
   }
 
   // ------------------------------------------------------- attack / defend

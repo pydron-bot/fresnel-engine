@@ -138,11 +138,19 @@ export class Audio {
     else if (this.ctx && this.volume > 0 && !this.music.enabled) this.music.enable();
   }
 
+  private musicT = 0;
+  private combatAt = -1;
   updateMusic(simTime: number, active: boolean, tensionLevel: number, mapId = ''): void {
     const dark = mapId === 'nightfall' || mapId === 'deepcut' || mapId === 'smelter';
-    if (active && tensionLevel > 0.35) {
-      this.music.reportCombat(simTime);
-      this.music.reportCombat(simTime);
+    // A new match counts from 0: without this the last one's fight would play on until its time came round again.
+    if (simTime < this.musicT) {
+      this.music.resetCombat();
+      this.combatAt = -1;
+    }
+    this.musicT = simTime;
+    // Three reports make a fight (musicDirector.ts): half a second under fire each.
+    if (active && tensionLevel > 0.35 && simTime - this.combatAt >= 0.5) {
+      this.combatAt = simTime;
       this.music.reportCombat(simTime);
     }
     this.music.updateAdaptive(simTime, dark ? 0.1 : 0.9, !active);
@@ -169,6 +177,10 @@ export class Audio {
       al.upX.value = 0;
       al.upY.value = 1;
       al.upZ.value = 0;
+    } else if (typeof al.setPosition === 'function') {
+      // Firefox has only the older calls. Without them every sound comes from the middle of the arena.
+      al.setPosition(x, y, z);
+      al.setOrientation(fx, fy, fz, 0, 1, 0);
     }
   }
 
@@ -215,10 +227,7 @@ export class Audio {
     if (panned && pos && typeof ctx.createPanner === 'function') {
       const panner = ctx.createPanner();
       panner.panningModel = TOUCH_AUDIO ? 'equalpower' : 'HRTF';
-      panner.distanceModel = 'inverse';
-      panner.refDistance = 5;
-      panner.rolloffFactor = 0.85;
-      panner.maxDistance = 120;
+      panner.rolloffFactor = 0; // direction only: `level` has the distance in it already
       if (panner.positionX) {
         panner.positionX.value = pos.x;
         panner.positionY.value = pos.y;

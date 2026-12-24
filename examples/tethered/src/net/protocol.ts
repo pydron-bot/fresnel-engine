@@ -618,7 +618,7 @@ export type ControlMessage =
   | { type: 'loadout'; role: number; loadout: number }
   | { type: 'vote'; map: string }
   | { type: 'lobby'; map: string; secondsLeft: number; options: string[]; votes: Record<string, number> }
-  | { type: 'roundStart'; map: string; seed: number; teamSize: number; tick: number }
+  | { type: 'roundStart'; map: string; seed: number; teamSize: number; tick: number; playerId: number; team: number }
   | { type: 'ping'; t: number }
   | { type: 'pong'; t: number; serverTick: number }
   | { type: 'roster'; players: { id: number; name: string; team: number; bot: boolean; squad: number }[] }

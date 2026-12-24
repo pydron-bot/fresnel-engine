@@ -577,6 +577,31 @@ body:not(.touch) #left-label {
   #rank-name {
     display: none;
   }
+  /* The mark and four round buttons fit side by side: nothing runs off a 320 px screen. */
+  #war-status {
+    display: none;
+  }
+  .topline {
+    gap: 6px;
+  }
+  .wordmark {
+    width: auto;
+    flex: 1 1 70px;
+    max-width: 38vw;
+    min-width: 0;
+  }
+  .utility {
+    gap: 4px;
+  }
+  .utility button {
+    padding: 6px;
+  }
+  .launch {
+    flex-wrap: wrap;
+  }
+  #deploy {
+    flex: 1 1 100%;
+  }
   #deploy {
     font-size: 14px;
   }

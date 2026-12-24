@@ -12,7 +12,7 @@ import {
   type CampaignState,
 } from '../sim/campaign.ts';
 import type { V3 } from '../sim/math.ts';
-import { SCRAP_COSTS, type SpawnTarget } from '../sim/squad.ts';
+import { QUICK_CHAT, SCRAP_COSTS, type SpawnTarget } from '../sim/squad.ts';
 import { VEHICLES, type VehicleKind } from '../sim/vehicles.ts';
 import { TEAM_NAMES, type Player, type World } from '../sim/world.ts';
 import { buildMapFootprint, drawVehicleGlyph, TEAM_HEX, type MapBounds } from './minimap.ts';
@@ -21,8 +21,38 @@ export interface TacticalCallbacks {
   onClose: () => void;
   onSelectSpawn: (target: SpawnTarget, dropPos?: V3) => void;
   onCallVehicle: (kind: VehicleKind) => void;
+  /** Mark what you look at, put down a beacon, or say one of the callouts: the whole squad kit without a keyboard. */
+  onPing: () => void;
+  onBeacon: () => void;
+  onQuickChat: (index: number) => void;
   onSelectSector: (mapId: string) => void;
   onResetCampaign: () => void;
+}
+
+/** A rectangle on the page. */
+interface Rect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Where a press on the map canvas is in the canvas's own pixels. The picture keeps its shape inside the element
+ * (`object-fit: contain`), so on a phone there are empty bands beside it.
+ */
+export function canvasPoint(rect: Rect, w: number, h: number, x: number, y: number): { x: number; y: number } {
+  const k = Math.min(rect.width / w, rect.height / h) || 1;
+  return { x: (x - rect.left - (rect.width - w * k) / 2) / k, y: (y - rect.top - (rect.height - h * k) / 2) / k };
+}
+
+/** A point on the map canvas in the arena, or null beside the arena. */
+export function mapPoint(b: Pick<MapBounds, 'cx' | 'cz' | 'span'>, w: number, h: number, at: { x: number; y: number }): V3 | null {
+  const size = Math.min(w, h);
+  const nx = (at.x - (w - size) / 2) / size;
+  const nz = (at.y - (h - size) / 2) / size;
+  if (nx < 0 || nx > 1 || nz < 0 || nz > 1) return null;
+  return { x: b.cx + (nx - 0.5) * b.span, y: 0, z: b.cz + (nz - 0.5) * b.span };
 }
 
 const CALL_LIST: VehicleKind[] = ['bike', 'hammer', 'apc', 'kestrel', 'tank'];
@@ -44,11 +74,16 @@ export class TacticalMap {
   private cachedBoxes = -1;
   private footprint: { canvas: HTMLCanvasElement; bounds: MapBounds } | null = null;
   private dropPreview: V3 | null = null;
+  private note: HTMLElement;
+  private squadBtns: HTMLButtonElement[] = [];
+  private lastWar = '';
+  private lastMeta = '';
   open = false;
   tab: 'sector' | 'frontier' = 'sector';
 
-  constructor(parent: HTMLElement, private cb: TacticalCallbacks) {
+  constructor(parent: HTMLElement, cb: TacticalCallbacks) {
     this.root = document.createElement('div');
+    this.root.id = 'tactical';
     this.root.className = 'tac-overlay hidden';
     this.root.innerHTML = `
       <div class="tac-card" role="dialog" aria-label="Tactical Map">
@@ -58,12 +93,12 @@ export class TacticalMap {
             <button type="button" data-tab="frontier">CASSIUS FRONTIER</button>
           </div>
           <div class="tac-scrap">SCRAP <b>120</b></div>
-          <button type="button" class="tac-close" aria-label="Close">ESC / M</button>
+          <button type="button" class="tac-close" aria-label="Close">Close</button>
         </header>
         <div class="tac-body tac-sector">
           <div class="tac-canvas-wrap">
             <canvas width="520" height="360"></canvas>
-            <div class="tac-canvas-note">Click anywhere on the sector map to plot an Orbital Drop Pod target</div>
+            <div class="tac-canvas-note"></div>
           </div>
           <aside class="tac-side">
             <section>
@@ -74,13 +109,17 @@ export class TacticalMap {
               <h4>VEHICLE REQUISITION</h4>
               <div class="tac-list tac-calls"></div>
             </section>
+            <section>
+              <h4>SQUAD</h4>
+              <div class="tac-list tac-squad"></div>
+            </section>
           </aside>
         </div>
         <div class="tac-body tac-war hidden">
           <div class="tac-war-meta"></div>
           <div class="tac-war-graph"></div>
           <div class="tac-war-foot">
-            <span>Click any sector to deploy there (offline campaign updates automatically after each match)</span>
+            <span>Pick any sector to deploy there. A win moves the front only at a glowing sector on it (matches against bots).</span>
             <button type="button" class="tac-reset">Reset Campaign</button>
           </div>
         </div>
@@ -97,6 +136,7 @@ export class TacticalMap {
     this.scrapLabel = this.root.querySelector('.tac-scrap b')!;
     this.warHost = this.root.querySelector('.tac-war-graph')!;
     this.warMeta = this.root.querySelector('.tac-war-meta')!;
+    this.note = this.root.querySelector('.tac-canvas-note')!;
 
     this.tabSector.addEventListener('click', () => this.setTab('sector'));
     this.tabWar.addEventListener('click', () => this.setTab('frontier'));
@@ -115,10 +155,9 @@ export class TacticalMap {
       btn.type = 'button';
       btn.textContent = label;
       btn.addEventListener('click', () => {
-        if (id === 'drop' && !this.dropPreview) {
-          this.dropPreview = { x: 0, y: 0, z: 0 };
-        }
-        cb.onSelectSpawn(id, id === 'drop' && this.dropPreview ? this.dropPreview : undefined);
+        if (id === 'drop') this.dropPreview ??= { x: 0, y: 0, z: 0 };
+        else this.dropPreview = null;
+        cb.onSelectSpawn(id, this.dropPreview ?? undefined);
       });
       spawnList.appendChild(btn);
       this.spawnBtns.set(id, btn);
@@ -134,21 +173,38 @@ export class TacticalMap {
       this.callBtns.set(kind, btn);
     }
 
+    const squadList = this.root.querySelector('.tac-squad')!;
+    const squad = (label: string, run: () => void) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = label;
+      btn.addEventListener('click', run);
+      squadList.appendChild(btn);
+      this.squadBtns.push(btn);
+    };
+    squad('Place a beacon', () => cb.onBeacon());
+    squad('Mark what I look at', () => cb.onPing());
+    QUICK_CHAT.forEach((q, i) => squad(q.label, () => cb.onQuickChat(i)));
+
     this.canvas.addEventListener('click', (e) => {
-      if (!this.footprint) return;
-      const rect = this.canvas.getBoundingClientRect();
-      const size = Math.min(this.canvas.width, this.canvas.height);
-      const ox0 = (this.canvas.width - size) * 0.5;
-      const oy0 = (this.canvas.height - size) * 0.5;
-      const px = (e.clientX - rect.left) * (this.canvas.width / rect.width);
-      const py = (e.clientY - rect.top) * (this.canvas.height / rect.height);
-      const nx = (px - ox0) / size;
-      const nz = (py - oy0) / size;
-      const b = this.footprint.bounds;
-      const wx = b.cx + (nx - 0.5) * b.span;
-      const wz = b.cz + (nz - 0.5) * b.span;
-      this.dropPreview = { x: wx, y: 0, z: wz };
-      cb.onSelectSpawn('drop', this.dropPreview);
+      if (!this.footprint || this.spawnBtns.get('drop')!.disabled) return;
+      const { width, height } = this.canvas;
+      const at = mapPoint(this.footprint.bounds, width, height, canvasPoint(this.canvas.getBoundingClientRect(), width, height, e.clientX, e.clientY));
+      if (!at) return;
+      this.dropPreview = at;
+      cb.onSelectSpawn('drop', at);
+    });
+    // One listener on the graph, which outlives every redraw of it.
+    const pick = (e: Event) => {
+      const mapId = (e.target as Element).closest('.lat-node')?.getAttribute('data-map');
+      if (mapId) cb.onSelectSector(mapId);
+    };
+    this.warHost.addEventListener('click', pick);
+    this.warHost.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      e.stopPropagation();
+      pick(e);
     });
   }
 
@@ -161,12 +217,14 @@ export class TacticalMap {
   }
 
   show(on: boolean, tab?: 'sector' | 'frontier'): void {
+    if (!on) this.dropPreview = null;
     this.open = on;
     if (tab) this.setTab(tab);
     this.root.classList.toggle('hidden', !on);
   }
 
-  update(world: World, me: Player | null, campaign: CampaignState, activeMapId: string, playing: boolean): void {
+  /** `linked`: an online match, which has no place for these orders (a room replays the plain controls on both sides). */
+  update(world: World, me: Player | null, campaign: CampaignState, activeMapId: string, playing: boolean, linked = false): void {
     if (!this.open) return;
     this.tabSector.disabled = !playing;
     if (!playing && this.tab === 'sector') this.setTab('frontier');
@@ -180,12 +238,19 @@ export class TacticalMap {
     const chosen: SpawnTarget = me?.spawnTarget ?? 'base';
     for (const [id, btn] of this.spawnBtns) {
       btn.classList.toggle('on', chosen === id);
-      btn.disabled = !me || (id === 'apc' && !hasApc) || (id === 'beacon' && !hasBeacon);
+      btn.disabled = !me || linked || (id === 'apc' && !hasApc) || (id === 'beacon' && !hasBeacon) || (id === 'drop' && !!world.assault);
     }
     for (const kind of CALL_LIST) {
       const btn = this.callBtns.get(kind)!;
-      btn.disabled = !me || !me.alive || scrap < SCRAP_COSTS[kind];
+      btn.disabled = !me || linked || !me.alive || scrap < SCRAP_COSTS[kind] || !world.canCall(kind);
     }
+    for (const btn of this.squadBtns) btn.disabled = !me || linked || !me.alive;
+    const note = linked
+      ? 'Spawn picks, vehicle calls and callouts are for matches against bots: not in online rooms'
+      : world.assault
+        ? 'No drop pods or aircraft calls in attack / defend: the gates have to fall first'
+        : 'Pick a spot on the map for an Orbital Drop Pod';
+    if (this.note.textContent !== note) this.note.textContent = note;
 
     if (this.tab === 'sector') this.drawSector(world, me);
     else this.renderFrontier(campaign, activeMapId);
@@ -333,11 +398,12 @@ export class TacticalMap {
 
   private renderFrontier(state: CampaignState, activeMapId: string): void {
     const [c0, c1] = sectorCounts(state);
-    this.warMeta.innerHTML =
+    const meta =
       `<span>CYCLE <b>${state.cycle}</b> · TURN <b>${state.turn}</b></span>` +
       `<span class="t0">${TEAM_NAMES[0]}: <b>${c0}/8</b></span>` +
       `<span class="t1">${TEAM_NAMES[1]}: <b>${c1}/8</b></span>` +
       (state.lastTheaterWinner === 0 || state.lastTheaterWinner === 1 ? `<span class="win">LAST WAR: ${TEAM_NAMES[state.lastTheaterWinner]}</span>` : '');
+    if (meta !== this.lastMeta) this.warMeta.innerHTML = this.lastMeta = meta;
 
     const W = 760;
     const H = 310;
@@ -362,7 +428,7 @@ export class TacticalMap {
       const cx = s.x * W;
       const cy = s.y * H;
       return `
-        <g class="lat-node t${owner}${hot ? ' hot' : ''}${cur ? ' cur' : ''}" data-map="${s.map}" transform="translate(${cx},${cy})">
+        <g class="lat-node t${owner}${hot ? ' hot' : ''}${cur ? ' cur' : ''}" data-map="${s.map}" tabindex="0" role="button" aria-label="${s.name}" transform="translate(${cx},${cy})">
           <circle r="${s.hq !== undefined ? 26 : 21}" />
           <text y="-3" class="lat-short">${s.short}</text>
           <text y="11" class="lat-mode">${s.hq !== undefined ? 'HQ' : s.mode}</text>
@@ -370,12 +436,8 @@ export class TacticalMap {
         </g>
       `;
     }).join('');
-    this.warHost.innerHTML = `<svg viewBox="0 0 ${W} ${H}" aria-label="Cassius Frontier Lattice">${lines.join('')}${nodes}</svg>`;
-    for (const el of this.warHost.querySelectorAll('.lat-node')) {
-      el.addEventListener('click', () => {
-        const mapId = el.getAttribute('data-map');
-        if (mapId) this.cb.onSelectSector(mapId);
-      });
-    }
+    // Drawn again only when the war moved: a press must find the same node it started on.
+    const svg = `<svg viewBox="0 0 ${W} ${H}" aria-label="Cassius Frontier Lattice">${lines.join('')}${nodes}</svg>`;
+    if (svg !== this.lastWar) this.warHost.innerHTML = this.lastWar = svg;
   }
 }

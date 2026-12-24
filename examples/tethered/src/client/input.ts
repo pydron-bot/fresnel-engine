@@ -37,7 +37,11 @@ export class InputState {
    * press from also firing the alt while E stays held.
    */
   canUse = false;
+  /** Something of yours to mend is in front of you (main.ts, each frame): hold R, pad X or the touch button. */
+  canRepair = false;
   private useQueued = false;
+  /** Pad X next to a damaged vehicle: a tap gets in, a hold mends. Seconds held, -1 while up. */
+  private useHeldT = -1;
   private eUse = false;
   private pingQueued = false;
   private beaconQueued = false;
@@ -72,7 +76,7 @@ export class InputState {
   }
 
   /** Called after the game resolves the current seat and world interaction prompt. */
-  touchFrame(live: boolean, player: TouchPlayer | null | undefined, roles: boolean, padActive: boolean, deployable = true): void {
+  touchFrame(live: boolean, player: TouchPlayer | null | undefined, roles: boolean, padActive: boolean, deployable = true, rig?: { gun: boolean; flies: boolean }): void {
     if (!live || !this.enabled || !this.touchEnabled || !player) {
       this.touch?.hide();
       return;
@@ -83,7 +87,7 @@ export class InputState {
       () => this.onTouchPause(),
       (x, y) => this.touchLook(x, y),
     );
-    this.touch.frame(player, roles, padActive, this.leftHanded, this.canUse, deployable);
+    this.touch.frame(player, roles, padActive, this.leftHanded, this.canUse, deployable, rig, this.canRepair);
   }
 
   private touchLook(x: number, y: number): void {
@@ -99,7 +103,7 @@ export class InputState {
   /** The player's last input came from a controller (hints show pad buttons; no pointer lock needed). */
   padActive = false;
   /** What the controller holds this frame (padFrame), merged with the keyboard in sample(). */
-  private pad = { mx: 0, mz: 0, fire: false, alt: false, ads: false, jump: false, crouch: false, reload: false, throw: false, throwAlt: false, board: false };
+  private pad = { mx: 0, mz: 0, fire: false, alt: false, ads: false, jump: false, crouch: false, reload: false, repair: false, throw: false, throwAlt: false, board: false };
   private boostT = 0;
 
   constructor(private target: HTMLElement) {
@@ -173,8 +177,9 @@ export class InputState {
     }
     if (!live || !this.enabled || !pad.present) {
       P.mx = P.mz = 0;
-      P.fire = P.alt = P.ads = P.jump = P.crouch = P.reload = P.throw = P.throwAlt = P.board = false;
+      P.fire = P.alt = P.ads = P.jump = P.crouch = P.reload = P.repair = P.throw = P.throwAlt = P.board = false;
       this.boostT = 0;
+      this.useHeldT = -1;
       return;
     }
     if (pad.active()) this.padActive = true;
@@ -193,7 +198,18 @@ export class InputState {
     P.jump = pad.down(BTN.A);
     P.crouch = pad.down(BTN.B);
     P.reload = pad.down(BTN.X) && !this.canUse;
-    if (pad.pressed(BTN.X) && this.canUse) this.useQueued = true;
+    P.repair = pad.down(BTN.X) && this.canRepair;
+    if (pad.pressed(BTN.X) && this.canUse) {
+      if (this.canRepair) this.useHeldT = 0;
+      else this.useQueued = true;
+    }
+    if (this.useHeldT >= 0) {
+      if (pad.down(BTN.X)) this.useHeldT += dt;
+      else {
+        if (this.useHeldT < 0.3) this.useQueued = true;
+        this.useHeldT = -1;
+      }
+    }
     P.throw = pad.down(BTN.LB);
     P.throwAlt = pad.down(BTN.Down);
     P.board = pad.down(BTN.Back);
@@ -240,6 +256,13 @@ export class InputState {
         if (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')) this.dodgeQueued = dir;
       }
       if (c === 'ShiftLeft' || c === 'ShiftRight') this.dodgeQueued = this.heldDir() || Dodge.Forward;
+      // The callout menu takes the number keys while it is open: they don't also change weapons.
+      if (this.quickChatOpen && /^Digit[1-6]$/.test(c)) {
+        this.quickChatQueued = Number(c.slice(5)) - 1;
+        this.quickChatOpen = false;
+        this.onQuickChatToggle?.(false);
+        return;
+      }
       if (c === 'Digit1') this.weaponQueued = 0;
       if (c === 'Digit2') this.weaponQueued = 1;
       if (c === 'Digit3') this.weaponQueued = 2;
@@ -255,12 +278,6 @@ export class InputState {
       if (c === this.keybinds.quickChat) {
         this.quickChatOpen = !this.quickChatOpen;
         this.onQuickChatToggle?.(this.quickChatOpen);
-        return;
-      }
-      if (this.quickChatOpen && /^Digit[1-6]$/.test(c)) {
-        this.quickChatQueued = Number(c.slice(5)) - 1;
-        this.quickChatOpen = false;
-        this.onQuickChatToggle?.(false);
         return;
       }
       if (c === this.keybinds.use && this.canUse) {
@@ -316,7 +333,7 @@ export class InputState {
     inp.alt = (buttons & 2) !== 0 || (k.has(this.keybinds.use) && !this.eUse) || P.alt;
     inp.ads = (buttons & 4) !== 0 || P.ads;
     inp.reload = k.has(this.keybinds.reload) || P.reload;
-    inp.repair = k.has(this.keybinds.reload);
+    inp.repair = k.has(this.keybinds.reload) || P.reload || P.repair;
     inp.throw = k.has(this.keybinds.throw) || P.throw;
     inp.throwAlt = k.has(this.keybinds.throwAlt) || P.throwAlt;
     this.tapped.clear();
@@ -347,7 +364,10 @@ export class InputState {
       inp.dropPos = this.dropPosQueued;
       this.dropPosQueued = null;
     }
-    if (this.touch?.visible) this.touch.state.sample(inp, (direction) => this.cycleWeapon(direction));
+    if (this.touch?.visible) {
+      this.touch.state.sample(inp, (direction) => this.cycleWeapon(direction));
+      inp.repair ||= inp.reload;
+    }
     if (this.weaponQueued >= 0) {
       if (this.weaponQueued !== this.currentWeapon) this.lastWeapon = this.currentWeapon;
       inp.weapon = this.weaponQueued;
@@ -358,6 +378,14 @@ export class InputState {
 
   queueCallVehicle(kind: VehicleKind): void {
     this.callVehicleQueued = kind;
+  }
+
+  queuePing(): void {
+    this.pingQueued = true;
+  }
+
+  queueBeacon(): void {
+    this.beaconQueued = true;
   }
 
   queueQuickChat(index: number): void {

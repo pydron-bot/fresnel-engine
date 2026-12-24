@@ -73,6 +73,12 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 export class Hud {
   /** The player is on a controller: hints name pad buttons instead of keys. */
   pad = false;
+  /** The player is on a touch screen: the buttons are in sight, so hints name none. */
+  touch = false;
+  /** An online room: the squad kit (beacons, calls) is not part of it. */
+  linked = false;
+  /** The player's own keys, as hints show them (main.ts, from the key settings). */
+  keys = { use: 'E', ability: 'F', beacon: 'N', jump: 'SPACE', crouch: 'C' };
   readonly root: HTMLElement;
   private hit: HTMLElement;
   private cross: HTMLElement;
@@ -279,6 +285,7 @@ export class Hud {
 
   consume(events: GameEvent[], world: World, me: number): void {
     for (const e of events) {
+      if (e.type === 'vehicleDenied' && e.p === me) this.flashToast(`NO ROOM FOR A ${VEHICLES[e.kind].name.toUpperCase()} HERE`, '');
       if (e.type === 'kill') {
         const k = e.killer >= 0 ? world.players[e.killer] : null;
         const v = world.players[e.victim];
@@ -507,7 +514,7 @@ export class Hud {
           const name = role.abilityName.toUpperCase();
           const ready = me.abilityCd <= 0;
           const abText =
-            me.cloakT > 0 ? `CLOAKED ${me.cloakT.toFixed(1)}s · ${this.pad ? 'Y' : 'F'} DROP` : ready ? `${this.pad ? 'Y' : 'F'} ${name} READY` : `${name} ${Math.ceil(me.abilityCd)}s`;
+            me.cloakT > 0 ? `CLOAKED ${me.cloakT.toFixed(1)}s · ${this.pad ? 'Y' : this.keys.ability} DROP` : ready ? `${this.pad ? 'Y' : this.keys.ability} ${name} READY` : `${name} ${Math.ceil(me.abilityCd)}s`;
           if (abText !== this.lastWAbility) {
             this.lastWAbility = abText;
             this.wAbility.textContent = abText;
@@ -516,7 +523,7 @@ export class Hud {
         }
         this.root.classList.toggle('cloaked', me.cloakT > 0);
         // Vehicles: riding (health, speed, how to get off), or a free one in reach.
-        const key = this.pad ? 'X' : 'E';
+        const key = this.pad ? 'X' : this.keys.use;
         const ride = me.vehicle >= 0 ? world.vehicleById(me.vehicle) : null;
         const near = ride ? null : world.vehicleInReach(me);
         const gunning = !!ride && me.seat === 1;
@@ -527,7 +534,7 @@ export class Hud {
           const hp = Math.max(0, ride.health / T.health);
           const bars = Math.round(hp * 10);
           const kmh = Math.round(Math.hypot(ride.vel.x, ride.vel.z) * 3.6);
-          const fk = this.pad ? 'Y' : 'F';
+          const fk = this.pad ? 'Y' : this.keys.ability;
           let extra = `${kmh} km/h`;
           if (gunning) {
             // The gun's heat: a bar that turns red, OVERHEAT while it cools off.
@@ -539,13 +546,13 @@ export class Hud {
             extra += ready ? ' · <span class="vdep">RAM</span>' : ' · RAM ' + Math.ceil(BREACH_SPEED * 3.6) + '+';
           } else if (ride.kind === 'kestrel') {
             const alt = Math.max(0, Math.round(ride.pos.y - (world.col.groundBelow({ x: ride.pos.x, y: ride.pos.y + 1, z: ride.pos.z }, 80) ?? ride.pos.y)));
-            extra += ` · ALT ${alt}m · <i>SPACE/C</i>`;
+            extra += ` · ALT ${alt}m${this.touch ? '' : ` · <i>${this.pad ? 'A/B' : `${this.keys.jump}/${this.keys.crouch}`}</i>`}`;
           } else if (ride.kind === 'tank') {
             const ready = (ride.driverGunT ?? 0) <= 0.05;
             extra += ready ? ' · <span class="vdep">120MM READY</span>' : ` · 120MM ${Math.ceil(ride.driverGunT ?? 0)}s`;
           } else if (ride.deployed) extra = `<span class="vdep">DEPLOYED · SPAWN POINT</span> · <i>${fk}</i> PACK UP`;
           else if (T.deploys) extra += Math.hypot(ride.vel.x, ride.vel.z) < 1.5 ? ` · <i>${fk}</i> DEPLOY` : ' · STOP TO DEPLOY';
-          const vhtml = `<b>${T.name.toUpperCase()}${T.gun ? (gunning ? ' GUNNER' : ' DRIVER') : ''}</b> <span class="vhp${hp < 0.3 ? ' low' : ''}">${'▮'.repeat(bars)}${'▯'.repeat(10 - bars)}</span> ${extra} · <i>${key}</i> GET OFF`;
+          const vhtml = `<b>${T.name.toUpperCase()}${T.gun ? (gunning ? ' GUNNER' : ' DRIVER') : ''}</b> <span class="vhp${hp < 0.3 ? ' low' : ''}">${'▮'.repeat(bars)}${'▯'.repeat(10 - bars)}</span> ${extra}${this.touch ? '' : ` · <i>${key}</i> GET OFF`}`;
           if (vhtml !== this.lastVPanel) {
             this.lastVPanel = vhtml;
             this.vPanel.innerHTML = vhtml;
@@ -567,7 +574,7 @@ export class Hud {
             this.vPanel.style.display = 'block';
           }
         } else if (me.traversalHint && !me.bot && !document.body.classList.contains('touch-playing')) {
-          const vhtml = `<i>${this.pad ? 'A' : 'SPACE'}</i> ${me.traversalHint.toUpperCase()}`;
+          const vhtml = `<i>${this.pad ? 'A' : this.keys.jump}</i> ${me.traversalHint.toUpperCase()}`;
           if (vhtml !== this.lastVPanel) {
             this.lastVPanel = vhtml;
             this.vPanel.innerHTML = vhtml;
@@ -617,7 +624,8 @@ export class Hud {
           this.lastScope = scopeStr;
           this.scope.style.opacity = scopeStr;
         }
-        const sqText = `${squadNameOf(me)} · SCRAP ${Math.floor(me.scrap)}${me.repairing ? ' · REPAIRING' : me.beaconCd > 0 ? ` · BCN ${Math.ceil(me.beaconCd)}s` : ' · N BCN'}`;
+        const beacon = this.linked ? '' : me.beaconCd > 0 ? ` · BCN ${Math.ceil(me.beaconCd)}s` : this.touch || this.pad ? ' · BCN READY' : ` · ${this.keys.beacon} BCN`;
+        const sqText = `${squadNameOf(me)} · SCRAP ${Math.floor(me.scrap)}${me.repairing ? ' · REPAIRING' : beacon}`;
         if (sqText !== this.lastSquadBadge) {
           this.lastSquadBadge = sqText;
           this.squadBadge.textContent = sqText;

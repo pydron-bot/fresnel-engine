@@ -2,6 +2,7 @@
 // shipped arena into a persistent frontline map. Pure state machine; no DOM
 // dependencies except optional localStorage persistence helpers.
 
+import { keepOriginal } from '../../../../src/core/storage.ts';
 import { Rng } from './rng.ts';
 
 export interface SectorDef {
@@ -128,7 +129,8 @@ export function recordSectorResult(state: CampaignState, sectorId: string, winne
     battlesWon: [state.battlesWon[0], state.battlesWon[1]],
     log: [...state.log],
   };
-  if ((winner !== 0 && winner !== 1) || !sectorById(sectorId)) {
+  // Only a sector on the front line can change hands: a win far behind it (the enemy's HQ on turn one) moves nothing.
+  if ((winner !== 0 && winner !== 1) || !sectorById(sectorId) || !isFrontline(state, sectorId)) {
     return { state: next, theaterWinner: -1 };
   }
   const winTeam: 0 | 1 = winner;
@@ -136,7 +138,7 @@ export function recordSectorResult(state: CampaignState, sectorId: string, winne
   next.battlesWon[winTeam]++;
   next.log.unshift({ cycle: next.cycle, turn: next.turn, sectorId, winner: winTeam, ai: false });
 
-  // Theater victory if a faction holds the opposing HQ (never allow HQ lock on first turn).
+  // Theater victory if a faction holds both HQs.
   const checkVictory = (): -1 | 0 | 1 => {
     const hq0 = next.owners.terminal;
     const hq1 = next.owners.deepcut;
@@ -179,12 +181,13 @@ export function recordSectorResult(state: CampaignState, sectorId: string, winne
   return { state: next, theaterWinner: -1, aiFlip };
 }
 
-export function loadCampaign(): CampaignState {
+/** A stored war that this version can't read (a newer game's, or damaged): kept before another is written over it. */
+let unread: string | null = null;
+
+function readCampaign(raw: string): CampaignState | null {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createCampaign();
-    const parsed = JSON.parse(raw) as Partial<CampaignState>;
-    if (parsed.version !== 1 || !parsed.owners) return createCampaign();
+    const parsed = JSON.parse(raw) as Partial<CampaignState> | null;
+    if (parsed?.version !== 1 || !parsed.owners || typeof parsed.owners !== 'object') return null;
     const base = createCampaign(typeof parsed.cycle === 'number' ? parsed.cycle : 1);
     for (const s of FRONTIER_SECTORS) {
       const o = parsed.owners[s.id];
@@ -195,17 +198,32 @@ export function loadCampaign(): CampaignState {
     if (Array.isArray(parsed.battlesWon) && parsed.battlesWon.length === 2) {
       base.battlesWon = [Number(parsed.battlesWon[0]) || 0, Number(parsed.battlesWon[1]) || 0];
     }
-    if (Array.isArray(parsed.log)) base.log = parsed.log.slice(0, 12);
+    if (Array.isArray(parsed.log)) base.log = parsed.log.filter((e) => e && typeof e === 'object').slice(0, 12);
     return base;
   } catch {
-    return createCampaign();
+    return null;
   }
+}
+
+export function loadCampaign(): CampaignState {
+  unread = null;
+  let raw: string | null = null;
+  try {
+    raw = localStorage.getItem(STORAGE_KEY);
+  } catch {
+    // No storage: a war for this visit.
+  }
+  const state = raw === null ? null : readCampaign(raw);
+  if (raw !== null && !state) unread = raw;
+  return state ?? createCampaign();
 }
 
 export function saveCampaign(state: CampaignState): void {
   try {
+    if (unread !== null) keepOriginal(localStorage, STORAGE_KEY, unread);
+    unread = null;
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   } catch {
-    // Storage quota or private mode: fail quietly.
+    // Storage full or private mode: the war lasts as long as the page.
   }
 }

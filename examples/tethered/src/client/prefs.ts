@@ -51,6 +51,14 @@ export function defaultKeybinds(): KeybindMap {
   return out;
 }
 
+/** Bind `code` to an action. An action that already had it takes this one's old key, so no key does two things. */
+export function rebind(keys: KeybindMap, action: BindAction, code: string): KeybindMap {
+  const out = { ...keys };
+  for (const d of KEYBIND_DEFS) if (d.action !== action && out[d.action] === code) out[d.action] = keys[action];
+  out[action] = code;
+  return out;
+}
+
 export function sanitizeKeybinds(raw: unknown): KeybindMap {
   const out = defaultKeybinds();
   if (!raw || typeof raw !== 'object') return out;
@@ -128,6 +136,15 @@ export function applyPaletteCss(id: PaletteId, root = document.documentElement):
   const pal = paletteById(id);
   root.style.setProperty('--union', pal.union);
   root.style.setProperty('--company', pal.company);
+}
+
+/** What the player's certificates change on screen (style.css): the visor's tint, the readouts' trim, the badge. */
+export function applyCertCss(equipped: Partial<Record<string, string>>, root = document.documentElement): void {
+  for (const slot of ['visor', 'trim', 'badge']) {
+    const id = equipped[slot];
+    if (id) root.dataset[slot] = id;
+    else delete root.dataset[slot];
+  }
 }
 
 export function applyCrosshairCss(ch: CrosshairPrefs, root = document.documentElement): void {

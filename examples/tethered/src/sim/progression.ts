@@ -14,12 +14,12 @@ export interface CertDef {
 }
 
 export const CERTIFICATIONS: readonly CertDef[] = [
-  { id: 'visor-amber', name: 'Solar Amber Visor', slot: 'visor', cost: 1, blurb: 'High-contrast amber optics tint.' },
-  { id: 'visor-ice', name: 'Cryo Teal Visor', slot: 'visor', cost: 1, blurb: 'Cool cyan-teal visor glow.' },
-  { id: 'trim-carbon', name: 'Carbon Slate Trim', slot: 'trim', cost: 2, blurb: 'Matte foundry armor trim accent.' },
-  { id: 'trim-hazard', name: 'Rig Hazard Stripe', slot: 'trim', cost: 2, blurb: 'Industrial chevron decal trim.' },
-  { id: 'badge-wing', name: 'Kestrel Ace Patch', slot: 'badge', cost: 2, blurb: 'Callsign insignia for pilots.' },
-  { id: 'util-radar', name: 'Bastion Radar Tag', slot: 'utility', cost: 3, blurb: 'Marks deployed Bastion bay status on callouts.' },
+  { id: 'visor-amber', name: 'Solar Amber Visor', slot: 'visor', cost: 1, blurb: 'A warm amber glow around the edge of your view.' },
+  { id: 'visor-ice', name: 'Cryo Teal Visor', slot: 'visor', cost: 1, blurb: 'A cool teal glow around the edge of your view.' },
+  { id: 'trim-carbon', name: 'Carbon Slate Trim', slot: 'trim', cost: 2, blurb: 'Dark matte trim on your health and weapon readouts.' },
+  { id: 'trim-hazard', name: 'Rig Hazard Stripe', slot: 'trim', cost: 2, blurb: 'Hazard chevrons on your health readout.' },
+  { id: 'badge-wing', name: 'Kestrel Ace Patch', slot: 'badge', cost: 2, blurb: 'Pilot wings next to your name on the scoreboard.' },
+  { id: 'util-radar', name: 'Bastion Radar Tag', slot: 'utility', cost: 3, blurb: 'Names your side\'s deployed Bastions on the small map.' },
 ];
 
 export interface DailyOrder {
@@ -83,8 +83,9 @@ export function freshOrderProgress(dateKey = todayDateKey()): OrderProgress {
   return { dateKey, counts: Object.create(null), claimed: [] };
 }
 
-export function certPointsFromXp(xp: number, spent: number): number {
-  return Math.max(0, Math.floor(Math.max(0, xp) / 250) - Math.max(0, spent));
+/** Points left: one per 250 XP, plus those from orders, less every one spent. */
+export function certPointsFromXp(xp: number, spent: number, bonus = 0): number {
+  return Math.max(0, Math.floor(Math.max(0, xp) / 250) + Math.max(0, bonus) - Math.max(0, spent));
 }
 
 export function topEntry(map: Record<string, number>): { key: string; count: number } | null {

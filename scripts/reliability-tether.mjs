@@ -31,6 +31,11 @@ const lose = (page) => page.evaluate(`(${loseGpu})(window.__tether.renderer.pipe
 async function play(phone) {
   const { page } = phone;
   if ((await state(page)).screen === 'playing') return;
+  if ((await state(page)).screen === 'watch') {
+    // The checks before this one may end watching the bots: out through the menu, as a player would.
+    await page.tap('#spec-exit');
+    await screenIs(page, 'menu');
+  }
   if ((await state(page)).screen === 'menu') await page.tap('#deploy');
   else await page.tap('#btn-resume');
   await screenIs(page, 'playing');
@@ -278,6 +283,101 @@ await runChecks({
       await screenIs(page, 'playing');
       await page.waitForTimeout(400);
       assert.equal(await page.evaluate(() => window.__presses), 1);
+    },
+    async orders(phone) {
+      const { page, base, backend, turn } = phone;
+      const mapOpen = (on) => page.waitForFunction((on) => document.getElementById('tactical').classList.contains('hidden') !== on, on);
+      const mine = (body) => page.evaluate(`(() => { const m = window.__tether.match, w = m.world, p = w.players[m.human]; return (${body}); })()`);
+      const until = (body) => page.waitForFunction(`(() => { const m = window.__tether.match, w = m.world, p = w.players[m.human]; return (${body}); })()`);
+      await turn(360, 640);
+      await page.goto(`${base}index.html?seed=1&map=yard&tier=phone&backend=${backend}`);
+      await page.waitForFunction(() => window.__tether);
+      // The war, from the menu: there at once, and it closes.
+      await page.tap('#frontier-open');
+      await mapOpen(true);
+      assert.equal(await page.locator('#tactical .lat-node').count(), 8, 'the war map is drawn over the menu');
+      await phone.shot('tether-war');
+      await page.tap('#tactical .tac-close');
+      await mapOpen(false);
+
+      await page.tap('#btn-sortie');
+      await screenIs(page, 'playing');
+      await drawn(page);
+      await mine('(w.dev.freezeBots = true, w.players.forEach((q) => w.invulnerable.add(q.id)), p.scrap = 300, 0)');
+      await until('p.alive && p.onGround');
+      for (const [w, h] of [[360, 640], [667, 375], [320, 568], [393, 700]]) {
+        await turn(w, h);
+        await moving(page);
+        // The lesson's card: whole, over no control, and clear of the sight.
+        const hidden = await page.evaluate(() => {
+          const card = document.querySelector('.sortie-coach').getBoundingClientRect();
+          const hits = (r) => Math.min(r.right, card.right) - Math.max(r.left, card.left) > 2 && Math.min(r.bottom, card.bottom) - Math.max(r.top, card.top) > 2;
+          const out = [...document.querySelectorAll('#touch-controls button, .minimap')].filter((b) => b.getBoundingClientRect().width && hits(b.getBoundingClientRect())).map((b) => b.dataset.action ?? 'minimap');
+          if (hits(new DOMRect(innerWidth / 2 - 14, innerHeight / 2 - 14, 28, 28))) out.push('the sight');
+          if (card.left < 0 || card.right > innerWidth || !card.width) out.push('the edge');
+          return out;
+        });
+        assert.deepEqual(hidden, [], `the first-sortie card at ${w}x${h}`);
+        await phone.shot(`tether-sortie-${w}x${h}`);
+      }
+
+      // Every order, with fingers alone.
+      await page.tap('.minimap canvas');
+      await mapOpen(true);
+      await phone.shot('tether-orders');
+      await page.tap('#tactical .tac-spawns button:nth-child(2)');
+      assert.equal(await mine('p.spawnTarget'), 'base');
+      await page.locator('#tactical canvas').tap();
+      assert.equal(await mine('p.spawnTarget'), 'drop', 'a tap on the map is a drop pod');
+      await page.tap('#tactical [data-tab=frontier]');
+      await page.waitForSelector('#tactical .lat-node');
+      await page.tap('#tactical [data-tab=sector]');
+      const rigs = await mine('w.vehicles.length');
+      await page.tap('#tactical .tac-calls button:nth-child(1)');
+      await mapOpen(false);
+      await screenIs(page, 'playing');
+      await until(`w.vehicles.length > ${rigs}`);
+      await page.tap('.minimap canvas');
+      await mapOpen(true);
+      await page.getByRole('button', { name: 'Place a beacon' }).tap();
+      await until('w.beacons.length === 1');
+
+      // Vehicles: flying takes up, down and fire. A tank fires. Then mend it.
+      const beside = (kind) => mine(`(() => { const v = w.vehicles.find((v) => v.kind === '${kind}' && v.team === p.team); p.pos = { x: v.pos.x, y: v.pos.y + 0.1, z: v.pos.z + 3.4 }; p.vel = { x: 0, y: 0, z: 0 }; window.__tether.input.yaw = 0; return v.id; })()`);
+      const riding = (kind) => until(`p.vehicle >= 0 && w.vehicleById(p.vehicle).kind === '${kind}'`);
+      await beside('kestrel');
+      await page.tap('#touch-controls [data-action=use]');
+      await riding('kestrel');
+      const ground = await mine('p.pos.y');
+      await phone.holding(await phone.centre('#touch-controls [data-action=jump]'), () => until(`p.pos.y > ${ground} + 2`));
+      await phone.shot('tether-kestrel');
+      assert(await page.locator('#touch-controls [data-action=fire]').isVisible() && (await page.locator('#touch-controls [data-action=crouch]').isVisible()));
+      await page.tap('#touch-controls [data-action=use]');
+      await until('p.vehicle < 0');
+      await beside('tank');
+      await page.tap('#touch-controls [data-action=use]');
+      await riding('tank');
+      await phone.holding(await phone.centre('#touch-controls [data-action=fire]'), () => until('w.vehicleById(p.vehicle).driverGunT > 0'));
+      await phone.shot('tether-tank');
+      await page.tap('#touch-controls [data-action=use]');
+      await until('p.vehicle < 0');
+      await mine("(w.settings.roles && (p.role = 1), w.vehicles.find((v) => v.kind === 'tank' && v.team === p.team).health -= 400)");
+      await beside('tank');
+      await page.waitForFunction(() => document.querySelector('#touch-controls [data-action=reload]').textContent.includes('Repair'));
+      await phone.holding(await phone.centre('#touch-controls [data-action=reload]'), () => until('w.stats.of(p.id).repaired > 5'));
+
+      // The pause screen has the map too; closing it leaves the match paused.
+      await page.tap('#touch-controls [data-action=pause]');
+      await screenIs(page, 'paused');
+      await page.tap('#btn-tactical');
+      await mapOpen(true);
+      await page.tap('#tactical .tac-close');
+      await mapOpen(false);
+      await screenIs(page, 'paused');
+      await page.tap('#btn-quit');
+      await screenIs(page, 'menu');
+      assert(await page.locator('.sortie-coach').isHidden(), 'the lesson ends with its match');
+      await turn(UPRIGHT.width, UPRIGHT.height);
     },
     async background(phone) {
       const { page } = phone;

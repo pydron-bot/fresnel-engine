@@ -166,9 +166,13 @@ body.touch-left-handed #touch-controls {
   inset-inline-end: var(--inner);
   bottom: var(--floor);
 }
-#touch-controls [data-action='use'] {
+#touch-controls [data-action='use'],
+#touch-controls [data-action='reload'].tt-repair {
   color: var(--mint);
   border-color: var(--mint);
+}
+#touch-controls [data-action='reload'].tt-repair {
+  inset-inline-end: calc(var(--inner) + var(--stride));
 }
 #touch-controls [data-action='ability'] {
   inset-inline-start: var(--utility);
@@ -239,6 +243,11 @@ body.touch-left-handed #touch-controls {
   }
   #touch-controls [data-action='throwAlt'] {
     inset-inline-start: calc(var(--start) + var(--stride) * 2);
+  }
+  /* No room beside Enter on an upright phone: over Jump. */
+  #touch-controls [data-action='reload'].tt-repair {
+    inset-inline-end: var(--end);
+    bottom: calc(var(--floor) + var(--stride) * 3);
   }
 }
 @media (max-width: 342px) {

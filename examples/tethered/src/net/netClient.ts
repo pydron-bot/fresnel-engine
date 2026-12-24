@@ -65,7 +65,11 @@ export class AuthNetClient {
   onEvents?: (events: Snapshot['events']) => void;
   onError?: (reason: string) => void;
 
-  constructor(private sendBytes: (bytes: Uint8Array) => void) {}
+  private sendBytes: (bytes: Uint8Array) => void;
+
+  constructor(sendBytes: (bytes: Uint8Array) => void) {
+    this.sendBytes = sendBytes;
+  }
 
   join(name: string, opts: { role?: number; loadout?: number; partyCode?: string; token?: string } = {}): void {
     const out = encodeControl({
@@ -160,16 +164,13 @@ export class AuthNetClient {
       this.token = ctrl.token;
       this.tickRate = ctrl.tickRate;
       this.voteOptions = ctrl.voteOptions;
-      this.lobby = null;
-      this.pending = [];
-      this.snapshots = [];
-      this.knownPlayers.clear();
+      this.newRound();
       this.onWelcome?.(ctrl);
     } else if (ctrl.type === 'roundStart') {
-      this.lobby = null;
-      this.pending = [];
-      this.snapshots = [];
-      this.knownPlayers.clear();
+      // The frame can be another one: a new round deals the slots again.
+      this.playerId = ctrl.playerId;
+      this.team = ctrl.team;
+      this.newRound();
       this.onRoundStart?.(ctrl);
     } else if (ctrl.type === 'lobby') {
       this.lobby = { map: ctrl.map, secondsLeft: ctrl.secondsLeft, options: ctrl.options, votes: ctrl.votes };
@@ -181,6 +182,15 @@ export class AuthNetClient {
     } else if (ctrl.type === 'error') {
       this.onError?.(ctrl.reason);
     }
+  }
+
+  /** Nothing from the last round (or the last connection) holds in this one; its ticks count from 0 again. */
+  private newRound(): void {
+    this.lobby = null;
+    this.pending = [];
+    this.snapshots = [];
+    this.knownPlayers.clear();
+    this.lastAckTick = 0;
   }
 
   private applySnapshot(snap: Snapshot, localWorld?: World): void {
