@@ -5,6 +5,7 @@
  *
  * What a browser won't tell is given as `{ unavailable: why }`, never as 0.
  */
+import { lightingHealth, onLightingNote, type LightingHealth } from './lightingHealth';
 import { describeHitch, hitchCause, percentile, type HitchCauseTotal, type HitchRecord } from './frameStats';
 
 export const SESSION_FORMAT = 'fresnel-session-v1';
@@ -78,6 +79,8 @@ export interface SessionReport {
   causes: Record<string, HitchCauseTotal>;
   slowest: string[];
   events: SessionEvent[];
+  /** What was found on the GPU of the environment and three's table for shiny surfaces (from 9.0.0-rc.61 on). */
+  lighting?: LightingHealth;
   /** The one before, when it stopped without the page being closed: a crash, or the phone dropping the tab. */
   cutShort: Omit<SessionReport, 'cutShort'> | null;
 }
@@ -148,6 +151,7 @@ export class SessionRecorder {
     this.key = `fresnel.session:${app}`;
     this.cutShort = this.readCutShort();
     this.tier = source.tier;
+    this.cleanups.push(onLightingNote((n) => this.event('lighting', n.detail, n.at), true));
     this.cleanups.push(source.perf!.onFrame!((ms, now, paused) => this.frame(ms, now, paused)));
     if (source.perf!.onHitch) this.cleanups.push(source.perf!.onHitch((h) => this.hitch(h)));
     if (typeof window === 'undefined' || typeof document === 'undefined') return;
@@ -170,11 +174,11 @@ export class SessionRecorder {
     on(window, 'pageshow', () => this.keep(false));
   }
 
-  event(kind: string, detail: string): void {
+  event(kind: string, detail: string, at = round(clock() / 1000)): void {
     // A frame that fails every time must not push out everything else.
     const last = this.events[this.events.length - 1];
     if (this.events.length >= MAX_EVENTS || (last?.kind === kind && last.detail === detail.slice(0, 300))) return;
-    this.events.push({ at: round(clock() / 1000), kind, detail: detail.slice(0, 300) });
+    this.events.push({ at, kind, detail: detail.slice(0, 300) });
   }
 
   private frame(ms: number, now: number, paused: boolean): void {
@@ -292,6 +296,7 @@ export class SessionRecorder {
       causes: { ...this.causes },
       slowest: this.slowest.map(describeHitch),
       events: [...this.events],
+      lighting: { ...lightingHealth, hidden: [...lightingHealth.hidden] },
       cutShort: this.cutShort,
     };
   }

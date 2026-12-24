@@ -48,6 +48,7 @@ import {
 import { ContrailSim, type ContrailOptions } from '../../world/contrails';
 import { buildContrailRenderer, type ContrailRenderer } from '../sky/contrails';
 import { LightningSystem } from '../sky/lightning';
+import { CheckedEnvironment } from '../core/checkedEnvironment';
 import { activeShowers, limitingMagnitude, MeteorSpawner, type Meteor, type MeteorShower } from '../../world/meteors';
 
 /**
@@ -441,7 +442,8 @@ export class GameSky implements PipelineSkySource {
   /** Albedo-ish colour of the ground the environment capture sees (default warm dark earth). */
   readonly envGroundColor = new THREE.Color(0x3b352c);
   private pmrem: THREE.PMREMGenerator | null = null;
-  private envRT: THREE.RenderTarget | null = null;
+  /** Checked on the GPU before the materials get it (`checkedEnvironment.ts`). */
+  private readonly env: CheckedEnvironment;
   private readonly envSunDir = new THREE.Vector3(0, -1, 0);
   private readonly envCos: number;
   private envLocal: CloudSystem['formation'];
@@ -473,6 +475,7 @@ export class GameSky implements PipelineSkySource {
   constructor(scene: THREE.Scene, pipeline: GamePipeline, opts: GameSkyOptions = {}) {
     this.scene = scene;
     this.pipeline = pipeline;
+    this.env = new CheckedEnvironment(pipeline.renderer, (into) => this.bakeEnvironment(into));
     this.hour = opts.hour ?? 17.3;
     this.shadowHalfSpan = opts.shadowHalfSpan ?? 58;
     this.cloudCoverage = opts.cloudCoverage ?? 0.5;
@@ -841,9 +844,10 @@ export class GameSky implements PipelineSkySource {
     const moved = local && this.envEye.distanceToSquared(cameraPos) > (local.controls.size.value * 0.24) ** 2;
     const refresh = this.time - this.lastCaptureAt > capturePeriod &&
       (moved || Math.abs(localTime - this.envStormTime) > capturePeriod);
-    if (this.envRT === null || this.envSunDir.dot(this.sunDir) < this.envCos ||
-        local !== this.envLocal || (local && refresh)) {
-      this.bakeEnvironment();
+    if ((this.env.texture === null || this.env.again || this.envSunDir.dot(this.sunDir) < this.envCos ||
+        local !== this.envLocal || (local && refresh)) && this.env.bake()) {
+      if (this.scene.environment !== this.env.texture) this.scene.environment = this.env.texture;
+      this.envSunDir.copy(this.sunDir);
       this.envLocal = local;
       this.envStormTime = localTime;
       this.lastCaptureAt = this.time;
@@ -910,7 +914,7 @@ export class GameSky implements PipelineSkySource {
     }
   }
 
-  /** Force the IBL environment to re-bake on the next update (reuses `envRT` so lit materials never rebuild). */
+  /** Force the IBL environment to re-bake on the next update (the texture stays the same, so lit materials never rebuild). */
   invalidateEnvironment(): void {
     this.envSunDir.set(0, -1, 0);
   }
@@ -1038,7 +1042,7 @@ export class GameSky implements PipelineSkySource {
     this.disposed = true;
     this.pipeline.attachSky(null);
     this.scene.remove(this.hemi, this.sun, this.sun.target);
-    if (this.envRT && this.scene.environment === this.envRT.texture) this.scene.environment = null;
+    if (this.env.texture && this.scene.environment === this.env.texture) this.scene.environment = null;
     this.atmosphere.skyMesh.removeFromParent();
     this.atmosphere.dispose();
     this.contrailRenderer.mesh.removeFromParent();
@@ -1049,7 +1053,7 @@ export class GameSky implements PipelineSkySource {
     this.lightning.dispose();
     this.cloudSystem?.reflectionDome.removeFromParent();
     this.cloudSystem?.dispose();
-    this.envRT?.dispose();
+    this.env.dispose();
     this.pmrem?.dispose();
     this.envSky.geometry.dispose();
     this.envGround.geometry.dispose();
@@ -1057,7 +1061,7 @@ export class GameSky implements PipelineSkySource {
     (this.envSky.material as THREE.Material).dispose();
   }
 
-  private bakeEnvironment(): void {
+  private bakeEnvironment(into: THREE.RenderTarget | null): THREE.RenderTarget {
     const r = this.pipeline.renderer;
     this.pmrem ??= new THREE.PMREMGenerator(r);
     const sky = this.envSky;
@@ -1071,18 +1075,18 @@ export class GameSky implements PipelineSkySource {
     // Ground radiance ≈ albedo × (sun + sky irradiance), scaled to the analytic sky's output range.
     const lit = 0.25 + 0.75 * THREE.MathUtils.smoothstep(this.sunDir.y, -0.05, 0.35);
     (this.envGround.material as THREE.MeshBasicNodeMaterial).color.copy(this.envGroundColor).multiplyScalar(lit * (1 - this.night * 0.85));
-    // Re-bake into the same target: a new environment texture would give `scene.environment` a new texture node, and
+    // `scene.environment` stays the same texture through every re-bake: a new one would give it a new texture node, and
     // node materials key their build on it — every lit material in the scene would rebuild its node graph (a
-    // main-thread stall of hundreds of ms to seconds on phones) each time the sun moves `envRefreshDegrees`.
+    // main-thread stall of hundreds of ms to seconds on phones) each time the sun moves `envRefreshDegrees`. So this
+    // bakes into `CheckedEnvironment`'s spare, which is copied into that texture once it was found good.
     const fromSky = this.envSource === 'atmosphere';
     this.envSky.visible = !fromSky;
     if (this.envAtmo) this.envAtmo.visible = fromSky;
     if (this.envClouds) this.envClouds.visible = !!this.cloudSystem?.formation || (fromSky && (this.cloudSystem?.uniforms.enabled.value ?? 0) > 0.5);
     const disc = this.atmosphere.sunDisc.value;
     if (fromSky) this.atmosphere.sunDisc.value = 0; // the sun's specular comes from the key light
-    this.envRT = this.pmrem.fromScene(this.envScene, 0, 0.1, 5000, this.envRT ? { renderTarget: this.envRT } : {});
+    const baked = this.pmrem.fromScene(this.envScene, 0, 0.1, 5000, into ? { renderTarget: into } : {});
     this.atmosphere.sunDisc.value = disc;
-    if (this.scene.environment !== this.envRT.texture) this.scene.environment = this.envRT.texture;
-    this.envSunDir.copy(this.sunDir);
+    return baked;
   }
 }
