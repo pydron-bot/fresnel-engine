@@ -742,17 +742,41 @@ def giant():
     n, rows = 20, []
     gate, tall = 4.7, 6.4
     heights = [-1, 0, 1.2, 2.6, 4.2, 5.6, 6.6, 7.8, 10, 14, 19, 25, 31]
-    for y in heights:
+
+    def bark(a, y):
         r = 4.9+3.4*2.718**(-max(0, y)/3.4)-y*.055
-        row = []
-        for i in range(n):
-            a = 2*pi*i/n
-            k = 1+(.11*sin(a*5+1)+.07*sin(a*8+2))*(2.718**(-max(0, y)/7)+.25)
-            row.append(Vector((cos(a)*r*k, y, sin(a)*r*k)))
-        rows.append(row)
+        k = 1+(.11*sin(a*5+1)+.07*sin(a*8+2))*(2.718**(-max(0, y)/7)+.25)
+        return Vector((cos(a)*r*k, y, sin(a)*r*k))
+
+    def depth(x, y, side):
+        """How far out the bark is on one side of the way through."""
+        lo, hi = 0, pi
+        for _ in range(24):
+            mid = (lo+hi)/2
+            lo, hi = (mid, hi) if bark(side*mid, y).x > x else (lo, mid)
+        return abs(bark(side*lo, y).z)
+
+    for y in heights:
+        rows.append([bark(2*pi*i/n, y) for i in range(n)])
     # The way through runs along z.
     def width(y):
         return gate*max(0, 1-(max(0, y)/tall)**3)**.5
+
+    def rim(p):
+        """A corner that would hang in the way through, moved out to its edge."""
+        lip = .955
+        if p.y >= tall*lip or abs(p.x) >= width(p.y/lip)*lip:
+            return p, False
+        x, y = (gate if p.x > 0 else -gate)*lip, p.y
+        if y > 0:
+            lo, hi = 1, 60
+            for _ in range(30):
+                mid = (lo+hi)/2
+                inside = p.y*mid < tall*lip and abs(p.x*mid) < width(p.y*mid/lip)*lip
+                lo, hi = (mid, hi) if inside else (lo, mid)
+            x, y = p.x*lo, p.y*lo
+        side = 1 if p.z > 0 else -1
+        return Vector((x, y, side*depth(x, y, side))), True
     for y0, a, b in zip(heights, rows, rows[1:]):
         for i in range(n):
             j = (i+1) % n
@@ -761,24 +785,22 @@ def giant():
             if all(within):
                 continue
             # Cut finely where the way through meets the bark.
-            f = 3 if any(within) or (a[i].y < tall and min(abs(p.x) for p in q) < gate) else 1
+            f = 3 if any(within) else 1
             at = lambda u, v: (q[0]*(1-u)+q[1]*u)*(1-v)+(q[3]*(1-u)+q[2]*u)*v
             for g in range(f*f):
                 u, v = (g % f)/f, (g//f)/f
-                c = [at(u, v), at(u+1/f, v), at(u+1/f, v+1/f), at(u, v+1/f)]
-                mid = (c[0]+c[2])/2
-                if mid.y > tall-.1 or abs(mid.x) > width(mid.y)-.1:
-                    face(c[::-1], 'bark', False)
+                c = [rim(p) for p in (at(u, v), at(u+1/f, v), at(u+1/f, v+1/f), at(u, v+1/f))]
+                if not all(moved for _, moved in c):
+                    face([p for p, _ in c][::-1], 'bark', False)
     # Inside: charred, planed smooth by a century of door mirrors.
-    m, cut = 7, []
+    m, cut = 9, []
     for k in range(m+1):
         y = tall*sin(k/m*pi/2)
         cut.append((width(y) if k < m else 0, y))
-    depth = 8.4
     prof = [(-w, y) for w, y in [(gate, -1)]+cut]+[(w, y) for w, y in ([(gate, -1)]+cut)[::-1]][1:]
     for (ax, ay), (bx, by) in zip(prof, prof[1:]):
-        reach = lambda x: (max(1, depth**2-x*x*1.2))**.5
-        face([(ax, ay, -reach(ax)), (bx, by, -reach(bx)), (bx, by, reach(bx)), (ax, ay, reach(ax))], 'darklog')
+        back, front = lambda x, y: -.1-depth(x, y, -1), lambda x, y: depth(x, y, 1)+.1
+        face([(ax, ay, back(ax, ay)), (bx, by, back(bx, by)), (bx, by, front(bx, by)), (ax, ay, front(ax, ay))], 'darklog')
     # Broken off by lightning, a few limbs left.
     crown = rows[-1]
     tip = [v+Vector((0, 1.5+3*abs(noise.noise(v*.9))*2, 0)) for v in crown]
