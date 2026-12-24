@@ -2,7 +2,7 @@
 /**
  * Compare fixed scenes with their approved pictures (after `npm run build:demo`).
  *
- *   npm run test:visual -- [--only=curbside-city,bay] [--backend=webgpu|webgl|both] [--shard=1/2]
+ *   npm run test:visual -- [--only=curbside-city,bay] [--skip=curbside-city-high] [--backend=webgpu|webgl|both] [--shard=1/2]
  *                          [--approve[=all]] [--out=visual-diffs] [--dist=dist-demo] [--keep=dir: every picture, as PNG]
  *
  * A picture that differs fails the run and leaves `<out>/<scene>-<renderer>.png`: approved, now and where they differ,
@@ -57,6 +57,12 @@ export async function open(browser, base, scene, backend, { before } = {}) {
 export async function shoot(page, shot, backend, { fault } = {}) {
   await reseed(page);
   if (shot.pose) await page.evaluate(shot.pose, shot.arg ?? null);
+  if (shot.until) {
+    // The frame that sees what `pose` asked for. What is built then draws random numbers, as many as there is to build.
+    await step(page, 1, 0);
+    await page.waitForFunction(shot.until, null, { polling: 250 });
+    await reseed(page);
+  }
   await redrawWith(page, shot.redraw);
   await fault?.(page);
   await step(page, shot.frames);
@@ -151,9 +157,10 @@ async function main() {
     }),
   );
   const only = args.only?.split(',');
+  const skip = args.skip?.split(',') ?? [];
   const [part, parts] = (args.shard ?? '1/1').split('/').map(Number);
   const backends = !args.backend || args.backend === 'both' ? ['webgpu', 'webgl'] : [args.backend];
-  const pages = PAGES.filter((p) => !only || only.some((o) => p.name.startsWith(o))).filter((_, i) => i % parts === part - 1);
+  const pages = PAGES.filter((p) => !skip.includes(p.name) && (!only || only.some((o) => p.name.startsWith(o)))).filter((_, i) => i % parts === part - 1);
   if (!pages.length) throw new Error(`no scene matches --only=${args.only ?? ''} --shard=${args.shard ?? ''}`);
   const out = resolve(args.out ?? 'visual-diffs');
   const approve = args.approve !== undefined;

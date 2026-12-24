@@ -7,6 +7,8 @@
  *  - `ready` runs in the page after each frame until it is true: loading is over, and frames stop there.
  *  - `shots[].pose` runs in the page before the picture. `shots[].frames` of 1/60 s are then played, and `settle` more
  *    during which no time passes, for what builds up over several frames (temporal anti-aliasing, clouds, late uploads).
+ *  - `shots[].until` runs in the page after `pose`, once a frame that takes no time has seen it, until it is true: for a
+ *    pose that has something built (another view of the same scene). The random numbers start again after it.
  *  - `shots[].redraw` runs in the page before each frame, where a page only draws when something changed.
  *  - `limits` replaces the ones in `compare.mjs` where a scene needs it, with the reason next to it.
  */
@@ -42,6 +44,46 @@ const curbside = (map, view) => ({
   })),
 });
 
+/**
+ * The tier for computers: the pre-pass, reflections and motion vectors the phone tier has none of. The car is driven, so
+ * that things move, and what the passes before the lit picture write is looked at by itself.
+ */
+const curbsideHigh = (map, view) => ({
+  name: `curbside-${map}-high`,
+  path: 'curbside-city/index.html',
+  query: `map=${map}&tier=high&play=1&fresneldev=1`,
+  ready: () => window.__fresnel?.stats?.().frames >= 1,
+  shots: [
+    ...[
+      ['drive', 16, 'clear'],
+      ['wet-night', 21, 'rain'],
+    ].map(([when, hour, weather]) => ({
+      name: when,
+      arg: { hour, weather, ...view },
+      pose: ({ hour, weather, x, z, heading }) => {
+        const g = window.curbsideDemo;
+        g.setHeat(0);
+        g.setWeather(weather);
+        g.setTime(hour);
+        if (g.onFoot) g.toggleOnFoot();
+        g.setCameraMode('chase');
+        g.teleport(x, z, heading);
+        g.setAutoDemo(true);
+        g.setLook(heading + Math.PI, 0.1);
+        g.camRig.snap();
+      },
+      frames: 45,
+    })),
+    ...['velocity', 'normals', 'roughness'].map((name) => ({
+      name,
+      arg: name,
+      pose: (name) => window.__fresnelPipeline.set('view', name),
+      until: () => !window.__fresnelPipeline.isApplying,
+      frames: 6,
+    })),
+  ],
+});
+
 export const PAGES = [
   {
     name: 'render-lab',
@@ -62,6 +104,8 @@ export const PAGES = [
   curbside('northridge', { x: -42, z: 57, heading: Math.PI / 2 }),
   curbside('testlake', { x: -60, z: 4, heading: Math.PI / 2 }),
   curbside('sterling', { x: -60, z: -92, heading: Math.PI / 2 }),
+  curbsideHigh('city', { x: -4, z: 48, heading: Math.PI }),
+  curbsideHigh('northridge', { x: -42, z: 57, heading: Math.PI / 2 }),
   {
     name: 'tether',
     path: 'tethered/index.html',

@@ -279,7 +279,7 @@ describe('benchmark URL and report', () => {
       paused: { count: 1, ms: 20266 }, trustworthy: false, errors: [],
     };
     const report: GameBenchReport = {
-      app: 'Test', version: '1', engine: '1', timestamp: 't', url: '', env: { backend: 'WebGPU', ua: 'x' }, pass: false, pipelineBudget: 0,
+      app: 'Test', version: '1', engine: '1', timestamp: 't', url: '', env: { backend: 'WebGPU', ua: 'x' }, pass: false, pipelineBudget: 0, load: { nodeBuilds: 501, pipelines: 325 },
       totals: { pipelinesAfterWarmup: 2, postRebuilds: 0, hitches: { over50: 1, over250: 1, over1000: 0 }, scenarios: 1 }, scenarios: [scenario],
     };
     const text = formatGameBenchReport(report);
