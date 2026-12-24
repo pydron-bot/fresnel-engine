@@ -73,21 +73,25 @@ describe('TETHER Phase 2 visuals & rendering systems', () => {
       if (p.x < 10 + r) p.x = 10 + r;
     });
     const pool = new TetherDmsRagdollPool(scene, () => 0, 6, pushOut);
-    expect(scene.children.length).toBe(6);
+    const boxes = scene.getObjectByName('ragdoll_boxes') as THREE.InstancedMesh;
+    expect(boxes.instanceMatrix.count).toBe(6 * 13);
 
     pool.spawn({ pos: { x: 10, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, team: 0 } as Player, { x: 12, y: 0, z: 0 }, 'arcCombo');
-    const arcSlot = scene.children[0];
     for (let i = 0; i < 6; i++) pool.update(1 / 60);
     expect(pushOut).toHaveBeenCalled();
-    expect(arcSlot.children[ARTICULATED_BODY.PELVIS].position.x).toBeGreaterThanOrEqual(10);
+    const m = new THREE.Matrix4();
+    const pelvis = new THREE.Vector3();
+    boxes.getMatrixAt(0, m);
+    pelvis.setFromMatrixPosition(m);
+    expect(pelvis.x).toBeGreaterThanOrEqual(10);
 
     // Clamping lower bound (min 2) and upper bound (max 8).
     const smallScene = new THREE.Scene();
     const smallPool = new TetherDmsRagdollPool(smallScene, () => 0, 1);
-    expect(smallScene.children.length).toBe(2);
+    expect((smallScene.getObjectByName('ragdoll_boxes') as THREE.InstancedMesh).instanceMatrix.count).toBe(2 * 13);
     const bigScene = new THREE.Scene();
     const bigPool = new TetherDmsRagdollPool(bigScene, () => 0, 16);
-    expect(bigScene.children.length).toBe(8);
+    expect((bigScene.getObjectByName('ragdoll_boxes') as THREE.InstancedMesh).instanceMatrix.count).toBe(8 * 13);
 
     pool.dispose();
     smallPool.dispose();

@@ -1940,7 +1940,8 @@ export class Renderer {
     this.addLevel(ringMesh);
     this.pickupRings = { mesh: ringMesh, glow: glowAttr, avail, hex };
 
-    // Merge all pickup items by canonical material (~4 draws total for 40+ pickups) and animate spin/bob on GPU.
+    // Merge all pickup items by canonical PBR state (~3–5 draws total across 40+ pickups):
+    // per-part base colour and emissive radiance live in vertex attributes (`color`, `aPickupEmissive`).
     interface TemplatePart {
       geo: THREE.BufferGeometry;
       mat: THREE.Material;
@@ -1951,12 +1952,12 @@ export class Renderer {
       if (sm.isMeshStandardMaterial) {
         const sharedTex = /^(dark|steel|hazard)$/.test(sm.name);
         const mapSig = sm.map ? (sharedTex ? `${sm.name}:${(sm.map.image as { width?: number } | undefined)?.width ?? 0}x${(sm.map.image as { height?: number } | undefined)?.height ?? 0}` : sm.map.uuid) : '';
-        return `std|${sm.color.getHexString()}|${sm.roughness.toFixed(2)}|${sm.metalness.toFixed(2)}|${sm.emissive.getHexString()}|${sm.emissiveIntensity.toFixed(2)}|${mapSig}|${sm.vertexColors ? 1 : 0}|${sm.transparent ? 1 : 0}|${sm.side}`;
+        return `std|${mapSig}|${sm.transparent ? 1 : 0}|${sm.side}`;
       }
       const bm = mat as THREE.MeshBasicMaterial;
       if (bm.isMeshBasicMaterial) {
         const mapSig = bm.map ? bm.map.uuid : '';
-        return `bas|${bm.color.getHexString()}|${mapSig}|${bm.vertexColors ? 1 : 0}|${bm.transparent ? 1 : 0}|${bm.wireframe ? 1 : 0}|${bm.side}`;
+        return `bas|${mapSig}|${bm.transparent ? 1 : 0}|${bm.wireframe ? 1 : 0}|${bm.side}`;
       }
       return mat.uuid;
     };
@@ -1978,27 +1979,31 @@ export class Renderer {
       const animPos = vec3(rx, lp.y, rz).mul(on).add(vec3(meta.x, meta.y.add(bob), meta.z));
       const sm = mat as THREE.MeshStandardMaterial;
       if (sm.isMeshStandardMaterial) {
+        const pbr = attribute('aPickupPbr', 'vec2');
         const nm = new THREE.MeshStandardNodeMaterial({
-          color: sm.color.clone(),
-          roughness: sm.roughness,
-          metalness: sm.metalness,
-          emissive: sm.emissive.clone(),
-          emissiveIntensity: sm.emissiveIntensity,
+          color: 0xffffff,
+          roughness: 1,
+          metalness: 1,
+          emissive: 0xffffff,
+          emissiveIntensity: 1,
           map: sm.map,
-          vertexColors: sm.vertexColors,
+          vertexColors: true,
           transparent: sm.transparent,
           opacity: sm.opacity,
           side: sm.side,
         });
         nm.name = sm.name || 'pickup_std';
         nm.positionNode = animPos;
+        nm.roughnessNode = pbr.x;
+        nm.metalnessNode = pbr.y;
+        nm.emissiveNode = attribute('aPickupEmissive', 'vec3');
         return nm;
       }
       const bm = mat as THREE.MeshBasicMaterial;
       const nm = new THREE.MeshBasicNodeMaterial({
-        color: bm.color.clone(),
+        color: 0xffffff,
         map: bm.map,
-        vertexColors: bm.vertexColors,
+        vertexColors: true,
         transparent: bm.transparent,
         opacity: bm.opacity,
         wireframe: bm.wireframe,
@@ -2031,18 +2036,35 @@ export class Renderer {
         let bk = buckets.get(key);
         if (!bk) buckets.set(key, (bk = { mat: part.mat, geos: [], ranges: new Map(), verts: 0 }));
         const g = part.geo.index ? part.geo.toNonIndexed() : part.geo.clone();
-        const wantColor = !!(part.mat as THREE.MeshStandardMaterial).vertexColors;
+        const sm = part.mat as THREE.MeshStandardMaterial;
+        const bm = part.mat as THREE.MeshBasicMaterial;
+        const srcHasColor = !!sm.vertexColors;
         for (const attrName of Object.keys(g.attributes)) {
-          if (attrName !== 'position' && attrName !== 'normal' && attrName !== 'uv' && !(wantColor && attrName === 'color')) g.deleteAttribute(attrName);
+          if (attrName !== 'position' && attrName !== 'normal' && attrName !== 'uv' && !(srcHasColor && attrName === 'color')) g.deleteAttribute(attrName);
         }
         if (!g.getAttribute('normal')) g.computeVertexNormals();
         const vc = g.getAttribute('position').count;
         if (!g.getAttribute('uv')) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(vc * 2), 2));
-        if (wantColor && !g.getAttribute('color')) {
-          const arr = new Float32Array(vc * 3);
-          arr.fill(1);
-          g.setAttribute('color', new THREE.Float32BufferAttribute(arr, 3));
+        const baseCol = sm.isMeshStandardMaterial ? sm.color : bm.isMeshBasicMaterial ? bm.color : null;
+        const br = baseCol ? baseCol.r : 1;
+        const bg = baseCol ? baseCol.g : 1;
+        const bb = baseCol ? baseCol.b : 1;
+        const existingCol = srcHasColor ? g.getAttribute('color') : null;
+        const colArr = new Float32Array(vc * 3);
+        if (existingCol) {
+          for (let k = 0; k < vc; k++) {
+            colArr[k * 3] = existingCol.getX(k) * br;
+            colArr[k * 3 + 1] = existingCol.getY(k) * bg;
+            colArr[k * 3 + 2] = existingCol.getZ(k) * bb;
+          }
+        } else {
+          for (let k = 0; k < vc; k++) {
+            colArr[k * 3] = br;
+            colArr[k * 3 + 1] = bg;
+            colArr[k * 3 + 2] = bb;
+          }
         }
+        g.setAttribute('color', new THREE.Float32BufferAttribute(colArr, 3));
         g.applyMatrix4(part.local);
         const metaArr = new Float32Array(vc * 4);
         const onArr = new Float32Array(vc);
@@ -2055,6 +2077,24 @@ export class Renderer {
         }
         g.setAttribute('aPickupMeta', new THREE.Float32BufferAttribute(metaArr, 4));
         g.setAttribute('aPickupOn', new THREE.Float32BufferAttribute(onArr, 1));
+        if (sm.isMeshStandardMaterial) {
+          const er = sm.emissive.r * sm.emissiveIntensity;
+          const eg = sm.emissive.g * sm.emissiveIntensity;
+          const eb = sm.emissive.b * sm.emissiveIntensity;
+          const emArr = new Float32Array(vc * 3);
+          for (let k = 0; k < vc; k++) {
+            emArr[k * 3] = er;
+            emArr[k * 3 + 1] = eg;
+            emArr[k * 3 + 2] = eb;
+          }
+          g.setAttribute('aPickupEmissive', new THREE.Float32BufferAttribute(emArr, 3));
+          const pbrArr = new Float32Array(vc * 2);
+          for (let k = 0; k < vc; k++) {
+            pbrArr[k * 2] = sm.roughness;
+            pbrArr[k * 2 + 1] = sm.metalness;
+          }
+          g.setAttribute('aPickupPbr', new THREE.Float32BufferAttribute(pbrArr, 2));
+        }
         const prev = bk.ranges.get(pkIdx);
         bk.ranges.set(pkIdx, prev ? [prev[0], bk.verts + vc] : [bk.verts, bk.verts + vc]);
         bk.verts += vc;

@@ -6,7 +6,7 @@
 import { rail } from './gantry';
 import { W } from '../sim/weapons';
 import * as THREE from 'three/webgpu';
-import { dot, materialEmissive, normalView, positionViewDirection, uniform } from 'three/tsl';
+import { attribute, dot, materialEmissive, normalView, positionViewDirection, uniform } from 'three/tsl';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { toNodeMaterial } from '../../../../src/webgpu/materials/toNodeMaterial.ts';
 import { createShieldMaterial, type ShieldUniforms } from '../../../../src/vfx/shieldDome.ts';
@@ -129,6 +129,7 @@ function normalizePartForSkin(
   worldMat: THREE.Matrix4,
   jointIdx: number,
   bakeLinearRgb?: [number, number, number],
+  bakeGlowRgb?: [number, number, number],
 ): THREE.BufferGeometry {
   const g = src.index ? src.toNonIndexed() : src.clone();
   for (const name of Object.keys(g.attributes)) {
@@ -154,6 +155,15 @@ function normalizePartForSkin(
       col[i * 3 + 2] = bakeLinearRgb[2];
     }
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  }
+  if (bakeGlowRgb) {
+    const glow = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      glow[i * 3] = bakeGlowRgb[0];
+      glow[i * 3 + 1] = bakeGlowRgb[1];
+      glow[i * 3 + 2] = bakeGlowRgb[2];
+    }
+    g.setAttribute('aFrameGlow', new THREE.Float32BufferAttribute(glow, 3));
   }
   return g;
 }
@@ -247,24 +257,38 @@ function getSkinnedFrameTemplate(team: number, rim: boolean, phone = false): Ski
       cur = cur.parent;
     }
     const name = mat.name;
+    const noGlow: [number, number, number] | undefined = phone ? [0, 0, 0] : undefined;
     if (name === 'plate') {
-      if (!plateSrc) plateSrc = mat;
-      plateGeos.push(normalizePartForSkin(m.geometry, m.matrixWorld, jointIdx));
+      if (phone) {
+        bodyGeos.push(normalizePartForSkin(m.geometry, m.matrixWorld, jointIdx, [mat.color.r, mat.color.g, mat.color.b], noGlow));
+      } else {
+        if (!plateSrc) plateSrc = mat;
+        plateGeos.push(normalizePartForSkin(m.geometry, m.matrixWorld, jointIdx));
+      }
     } else if (name === 'trim') {
-      if (!trimSrc) trimSrc = mat;
-      trimGeos.push(normalizePartForSkin(m.geometry, m.matrixWorld, jointIdx));
+      if (phone) {
+        bodyGeos.push(normalizePartForSkin(m.geometry, m.matrixWorld, jointIdx, [mat.color.r, mat.color.g, mat.color.b], noGlow));
+      } else {
+        if (!trimSrc) trimSrc = mat;
+        trimGeos.push(normalizePartForSkin(m.geometry, m.matrixWorld, jointIdx));
+      }
     } else if (name === 'hazard') {
       if (phone) {
-        bodyGeos.push(normalizePartForSkin(m.geometry, m.matrixWorld, jointIdx, [mat.color.r, mat.color.g, mat.color.b]));
+        bodyGeos.push(normalizePartForSkin(m.geometry, m.matrixWorld, jointIdx, [mat.color.r, mat.color.g, mat.color.b], noGlow));
       } else {
         if (!hazardSrc) hazardSrc = mat;
         hazardGeos.push(normalizePartForSkin(m.geometry, m.matrixWorld, jointIdx));
       }
     } else if (name === 'metal' || name === 'dark' || name === 'rubber') {
-      bodyGeos.push(normalizePartForSkin(m.geometry, m.matrixWorld, jointIdx, [mat.color.r, mat.color.g, mat.color.b]));
+      bodyGeos.push(normalizePartForSkin(m.geometry, m.matrixWorld, jointIdx, [mat.color.r, mat.color.g, mat.color.b], noGlow));
     } else if (name === 'light' || name === 'visor' || name === 'worklight') {
       const ei = (mat.emissiveIntensity || 1) * 1.35;
-      glowGeos.push(normalizePartForSkin(m.geometry, m.matrixWorld, jointIdx, [mat.emissive.r * ei, mat.emissive.g * ei, mat.emissive.b * ei]));
+      const glowRgb: [number, number, number] = [mat.emissive.r * ei, mat.emissive.g * ei, mat.emissive.b * ei];
+      if (phone) {
+        bodyGeos.push(normalizePartForSkin(m.geometry, m.matrixWorld, jointIdx, [0, 0, 0], glowRgb));
+      } else {
+        glowGeos.push(normalizePartForSkin(m.geometry, m.matrixWorld, jointIdx, glowRgb));
+      }
     } else if (!phone) {
       let bk = decalBuckets.get(mat.uuid);
       if (!bk) decalBuckets.set(mat.uuid, (bk = { mat, geos: [] }));
@@ -300,10 +324,18 @@ function getSkinnedFrameTemplate(team: number, rim: boolean, phone = false): Ski
   }
   if (bodyGeos.length) {
     const geo = finalizeGeo(bodyGeos);
-    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.46, metalness: 0.48 });
+    // On phone, plate + trim + hazard + body + visor/lights are merged into ONE SkinnedMesh with baked vertex
+    // colours (`color`) and baked emissive glow (`aFrameGlow`); clone per bot so hit flashes, team accent, and
+    // railgun thermal highlights stay independent via `materialEmissive`.
+    const mat = phone
+      ? new THREE.MeshStandardNodeMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.46, metalness: 0.48 })
+      : new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.46, metalness: 0.48 });
+    if (phone) {
+      (mat as THREE.MeshStandardNodeMaterial).emissiveNode = materialEmissive.add(attribute('aFrameGlow', 'vec3'));
+    }
     mat.name = 'frame_body';
     if (geo) {
-      parts.push({ geometry: geo, material: mat, castShadow: true });
+      parts.push({ geometry: geo, material: mat, castShadow: true, ...(phone ? { cloneKind: 'plate' as const } : {}) });
       baseMats.push(mat);
     }
   }

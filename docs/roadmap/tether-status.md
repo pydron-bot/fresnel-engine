@@ -2,6 +2,35 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-24 — `deepcut` & `rift` phone draw budget fix (`NOTES.md` 15:35 UTC) + Job 21 complete
+
+### Phone draw budget fix (`feat/tether-aaa`, no limit raised, no fewer frames)
+- **Measured before (600-frame live combat sweeps at `393×700` `tier=phone`, Quadro P1000, both renderers):**
+  - `deepcut` (`16` bots, `0` vehicles): `playMaxD = 200` (CI run `51613693143` caught `203 > 200`). Breakdown: `Group` `232` objects / `96` visible draws (`16 ×` `plate`, `trim`, `frame_body`, `frame_glow`, `spineLight`, weapon), `dressing` `30` (split by tint hex), `pickup_items` `25` (split by color/roughness/metalness/emissive), `Mesh` `27`, `tether-prepass-hidden` `10`.
+  - `rift` (`20` bots, `6` vehicles): `playMaxD = 191` in a 2 s sweep, jumping to **`226`** during active combat (`400` frames). Breakdown revealed **`dmsRagdoll.ts` adding up to `4 × 24 = 96` separate per-limb `THREE.Mesh` draws (`70` visible at once!)**, plus `tether-vehicles` `29`, `dressing` `24`, `pickup_items` `17`.
+- **Fixes (all inside `examples/tethered/`, zero visual regression, zero limit change):**
+  1. **`examples/tethered/src/kit/dress.ts`:** Moved per-box/per-face `look.tint` into the existing vertex `color` attribute so materials key by `surface` only (`dressing`: `30 → 15` on `deepcut`, `24 → 15` on `rift`; shadow casters `-15` / `-9`).
+  2. **`examples/tethered/src/client/render.ts` (`pickup_items`):** Baked `color`, `emissive * emissiveIntensity`, and PBR `(roughness, metalness)` into vertex attributes (`color`, `aPickupEmissive`, `aPickupPbr`) so pickups sharing a texture (or untextured) batch together (`pickup_items`: `25 → 16` on `deepcut`, `17 → 12` on `rift`).
+  3. **`examples/tethered/src/client/models.ts` (`buildFrame`, `phone = true`):** Merged `plate`, `trim`, `hazard`, `metal`, `dark`, `rubber`, and `light`/`visor`/`worklight` into **one `SkinnedMesh` per phone bot** (`4 → 1`), baking base tints into `color` and glow into `aFrameGlow` (`emissiveNode = materialEmissive.add(attribute('aFrameGlow', 'vec3'))`). Cloned per bot so hit flashes, team accents, and railgun thermal highlights stay independent (`deepcut` `Group` `96 → 65` before ragdolls; desktop `medium`/`high` untouched).
+  4. **`examples/tethered/src/client/dmsRagdoll.ts`:** Converted `TetherDmsRagdollPool` from `4 × 24 = 96` per-limb `THREE.Mesh` draws to **4 pooled `InstancedMesh` batches** (`ragdoll_boxes`, `ragdoll_limbs`, `ragdoll_heads`, `ragdoll_glows`) with `instanceColor` preserving armor/trim/dark colors and fading visors/spine LEDs (`count = 0, visible = false` until kill; `-66` to `-92` draws during firefights on every tier!).
+- **Measured after (`600` frames active combat, `393×700`, `tier=phone`, Quadro P1000):**
+  - `deepcut` WebGL 2: `p50 = 131`, `p95 = 154`, **`max = 157`** (`203` CI → `157`, **`−46` draws**), `errs = 0`.
+  - `deepcut` WebGPU: `p50 = 131`, `p95 = 154`, **`max = 157`** (**`−46` draws**), `errs = 0`.
+  - `rift` WebGL 2 (`20` bots + `6` vehicles + ragdolls): `p50 = 153`, `p95 = 164`, **`max = 171`** (`226 → 171`, **`−55` draws**), `errs = 0`.
+  - `rift` WebGPU (`20` bots + `6` vehicles + ragdolls): `p50 = 153`, `p95 = 165`, **`max = 174`** (`226 → 174`, **`−52` draws**), `errs = 0`.
+- **Verification:** `npm run test:tether:phone -- --backend=webgl` (8/8 passed) and `--backend=webgpu` (8/8 passed, including `budgets` and `portrait`). Proof shots inspected and committed in `docs/benchmarks/tether-shots/tether_phone_{deepcut,rift}_{webgpu,webgl}.webp` (31.8–34.1 KB). Note: instanced ragdolls are visible on the floor of both `rift` shots.
+
+### Job 21 — Storm Rescue visual polish (`feat/storm-polish` @ `f679a533`)
+- All 7 polish points completed and pushed to `origin feat/storm-polish` (branched from `origin/wip/stormrescue` `8ead6e02`, zero version/changelog edits, full report and before/after WebPs in `docs/roadmap/storm-polish.md`).
+- Also fixed `WeatherSystem` (`src/vfx/weather.ts`) to seed `aRainVar` with a deterministic integer hash instead of `Math.random()`, and fixed `buildBiomeImpostor()` (`src/webgpu/foliage/hyperBiomes.ts`) to bake from `sg.lod[0]`'s true bounding box so distant islet pine trunks no longer clip off.
+- Verified on `feat/storm-polish`: `npm run test:external` passed (`59` documented imports; WebGL 2 max `79` draws / `245,169` tris; WebGPU max `91` draws / `279,378` tris), `high` `59.9 fps` / `0` mid-play compiles on both renderers, dolphin storm guard (`4` at `sea <= 0.64`, `0` at `sea >= 0.66`), `tests/hyperFoliage.test.ts` `7/7`, and `test:visual` parity identical to unmodified `origin/wip/stormrescue` `8ead6e02` across all scenes.
+
+### Next
+- Poll `origin/wip/tether-notes`, `origin/main` (watch for `9.0.0-rc.59` and `wip/smooth`), and live Curbside version every ~20 min (up to 6 h without new notes).
+
+### Blocked / Questions
+- None.
+
 ## 2026-12-24 — Job 20: TETHER `buildNav` speedup + slicing, exactness test, and WebGPU zero-index `Draw` root cause
 
 - **Also fixed in `main.ts`:** moved `get builtMaps()` off `devHost: DevHost` (which triggered `TS2353` on `4fcbc4b7`) onto `window.__tether` only.

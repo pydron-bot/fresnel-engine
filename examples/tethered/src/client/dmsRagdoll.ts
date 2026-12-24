@@ -43,24 +43,46 @@ const LIMB_DIMS: readonly [number, number, number][] = [
 interface RagdollSlot {
   readonly rig: ArticulatedHumanoid;
   readonly dms: DmsSupervisor;
-  readonly group: THREE.Group;
-  readonly meshes: THREE.Object3D[];
-  readonly armorMat: THREE.MeshStandardMaterial;
-  readonly trimMat: THREE.MeshStandardMaterial;
-  readonly visorMat: THREE.MeshStandardMaterial;
+  plateHex: number;
+  trimHex: number;
+  lightHex: number;
   active: boolean;
   life: number;
 }
 
+const BOX_BODIES: readonly number[] = [
+  B.PELVIS, B.SPINE, B.CHEST, B.NECK,
+  B.FOOT_L, B.FOOT_R, B.HAND_L, B.HAND_R,
+  B.TOE_L, B.TOE_R, B.CLAVICLE_L, B.CLAVICLE_R,
+];
+const LIMB_BODIES: readonly number[] = [
+  B.UPPER_ARM_L, B.LOWER_ARM_L, B.UPPER_ARM_R, B.LOWER_ARM_R,
+  B.THIGH_L, B.SHIN_L, B.THIGH_R, B.SHIN_R,
+];
+const ARMOR_SET = new Set<number>([
+  B.PELVIS, B.CHEST, B.THIGH_L, B.THIGH_R, B.UPPER_ARM_L, B.UPPER_ARM_R, B.CLAVICLE_L, B.CLAVICLE_R,
+]);
+const DARK_HEX = 0x1b212a;
+
 export class TetherDmsRagdollPool {
   private readonly slots: RagdollSlot[] = [];
   private readonly scene: THREE.Scene;
+  private readonly group = new THREE.Group();
   private readonly unitBox = new THREE.BoxGeometry(1, 1, 1);
   private readonly headGeo = new THREE.SphereGeometry(0.54, 12, 10);
-  private readonly visorBandGeo = new THREE.BoxGeometry(0.84, 0.24, 0.34);
   private readonly limbGeo = new THREE.CylinderGeometry(0.46, 0.38, 1.0, 8);
-  private readonly darkMat = new THREE.MeshStandardMaterial({ color: 0x1b212a, roughness: 0.62, metalness: 0.5 });
+  private readonly armorMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.45, metalness: 0.55 });
+  private readonly glowMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  private readonly boxInst: THREE.InstancedMesh;
+  private readonly limbInst: THREE.InstancedMesh;
+  private readonly headInst: THREE.InstancedMesh;
+  private readonly glowInst: THREE.InstancedMesh;
   private readonly tmpImp = new THREE.Vector3();
+  private readonly tmpPos = new THREE.Vector3();
+  private readonly tmpScale = new THREE.Vector3();
+  private readonly tmpOff = new THREE.Vector3();
+  private readonly tmpMat = new THREE.Matrix4();
+  private readonly tmpCol = new THREE.Color();
   private floorY = 0;
   private readonly env = { heightAt: (_x: number, _z: number) => this.floorY };
   private nextSlot = 0;
@@ -73,61 +95,40 @@ export class TetherDmsRagdollPool {
   ) {
     this.scene = scene;
     const count = Math.max(2, Math.min(8, maxSlots));
+    this.group.name = 'tether-ragdolls';
+    // 4 pooled instanced batches replace up to 4 × 24 = 96 per-limb draw calls during firefights.
+    const mkInst = (geo: THREE.BufferGeometry, mat: THREE.Material, cap: number, shadow: boolean, name: string) => {
+      const m = new THREE.InstancedMesh(geo, mat, cap);
+      m.name = name;
+      m.castShadow = shadow;
+      m.receiveShadow = shadow;
+      m.frustumCulled = false;
+      m.count = 0;
+      m.visible = false;
+      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      // Ensure instanceColor buffer exists upfront so WebGPU/WebGL shaders bind it before the first kill.
+      m.setColorAt(0, this.tmpCol.setRGB(1, 1, 1));
+      if (m.instanceColor) m.instanceColor.setUsage(THREE.DynamicDrawUsage);
+      this.group.add(m);
+      return m;
+    };
+    this.boxInst = mkInst(this.unitBox, this.armorMat, count * (BOX_BODIES.length + 1), true, 'ragdoll_boxes');
+    this.limbInst = mkInst(this.limbGeo, this.armorMat, count * LIMB_BODIES.length, true, 'ragdoll_limbs');
+    this.headInst = mkInst(this.headGeo, this.armorMat, count, true, 'ragdoll_heads');
+    this.glowInst = mkInst(this.unitBox, this.glowMat, count * 2, false, 'ragdoll_glows');
+    scene.add(this.group);
+
     for (let s = 0; s < count; s++) {
       const rig = new ArticulatedHumanoid();
-      const dms = new DmsSupervisor(rig);
-      const group = new THREE.Group();
-      group.visible = false;
-      const armorMat = new THREE.MeshStandardMaterial({ color: 0x3b82f6, roughness: 0.42, metalness: 0.58 });
-      const trimMat = new THREE.MeshStandardMaterial({ color: 0x1b2f52, roughness: 0.5, metalness: 0.55 });
-      const visorMat = new THREE.MeshStandardMaterial({
-        color: 0x93c5fd,
-        emissive: 0x3b82f6,
-        emissiveIntensity: 1.4,
-        roughness: 0.22,
-        metalness: 0.2,
+      this.slots.push({
+        rig,
+        dms: new DmsSupervisor(rig),
+        plateHex: 0x3b82f6,
+        trimHex: 0x1b2f52,
+        lightHex: 0x3b82f6,
+        active: false,
+        life: 0,
       });
-      const meshes: THREE.Object3D[] = [];
-      for (let i = 0; i < B.COUNT; i++) {
-        const isArmor = i === B.PELVIS || i === B.CHEST || i === B.THIGH_L || i === B.THIGH_R || i === B.UPPER_ARM_L || i === B.UPPER_ARM_R || i === B.CLAVICLE_L || i === B.CLAVICLE_R;
-        const isLimb = i === B.UPPER_ARM_L || i === B.LOWER_ARM_L || i === B.UPPER_ARM_R || i === B.LOWER_ARM_R || i === B.THIGH_L || i === B.SHIN_L || i === B.THIGH_R || i === B.SHIN_R;
-        let obj: THREE.Object3D;
-        if (i === B.HEAD) {
-          // Layered exo-frame helmet with glowing faction visor band.
-          const headG = new THREE.Group();
-          const shell = new THREE.Mesh(this.headGeo, armorMat);
-          const visor = new THREE.Mesh(this.visorBandGeo, visorMat);
-          visor.position.set(0, 0.04, -0.38);
-          shell.castShadow = true;
-          headG.add(shell, visor);
-          obj = headG;
-        } else if (i === B.CHEST) {
-          // Angular chest armor + fading uplink spine LED bar on the back.
-          const chestG = new THREE.Group();
-          const torso = new THREE.Mesh(this.unitBox, armorMat);
-          const pack = new THREE.Mesh(this.unitBox, trimMat);
-          pack.scale.set(0.56, 0.72, 0.34);
-          pack.position.set(0, 0.05, 0.56);
-          const spine = new THREE.Mesh(this.unitBox, visorMat);
-          spine.scale.set(0.14, 0.58, 0.08);
-          spine.position.set(0, 0.05, 0.75);
-          torso.castShadow = true;
-          chestG.add(torso, pack, spine);
-          obj = chestG;
-        } else {
-          const geo = isLimb ? this.limbGeo : this.unitBox;
-          const m = new THREE.Mesh(geo, isArmor ? armorMat : i === B.SHIN_L || i === B.SHIN_R ? trimMat : this.darkMat);
-          m.castShadow = i === B.PELVIS || i === B.THIGH_L || i === B.THIGH_R;
-          m.receiveShadow = true;
-          obj = m;
-        }
-        const [sx, sy, sz] = LIMB_DIMS[i];
-        obj.scale.set(sx, sy, sz);
-        group.add(obj);
-        meshes.push(obj);
-      }
-      scene.add(group);
-      this.slots.push({ rig, dms, group, meshes, armorMat, trimMat, visorMat, active: false, life: 0 });
     }
   }
 
@@ -136,11 +137,9 @@ export class TetherDmsRagdollPool {
     const slot = this.slots[this.nextSlot % this.slots.length];
     this.nextSlot++;
     const tc = TEAM_COLORS[victim.team] ?? TEAM_COLORS[0];
-    slot.armorMat.color.setHex(tc.plate);
-    slot.trimMat.color.setHex(tc.trim);
-    slot.visorMat.color.setHex(tc.light);
-    slot.visorMat.emissive.setHex(tc.light);
-    slot.visorMat.emissiveIntensity = 1.6;
+    slot.plateHex = tc.plate;
+    slot.trimHex = tc.trim;
+    slot.lightHex = tc.light;
 
     slot.rig.clearAllPins();
     slot.rig.resetStanding(victim.pos.x, victim.pos.y, victim.pos.z, victim.yaw);
@@ -176,21 +175,21 @@ export class TetherDmsRagdollPool {
     slot.rig.applyImpulseAtBody(B.CHEST, this.tmpImp);
     slot.active = true;
     slot.life = RAGDOLL_LIFE;
-    slot.group.visible = true;
-    this.syncSlot(slot, 1);
+    this.flushInstances();
   }
 
   update(dt: number): void {
     const stepDt = Math.min(1 / 30, Math.max(0.001, dt));
+    let any = false;
     for (let s = 0; s < this.slots.length; s++) {
       const slot = this.slots[s];
       if (!slot.active) continue;
       slot.life -= dt;
       if (slot.life <= 0) {
         slot.active = false;
-        slot.group.visible = false;
         continue;
       }
+      any = true;
       // The floor under the body, looked up from just above it: catwalks hold it, and it falls off their edges.
       const pelvis = slot.rig.bodies[B.PELVIS].pos;
       this.floorY = this.floorBelow(pelvis.x, pelvis.y + 0.5, pelvis.z);
@@ -201,43 +200,81 @@ export class TetherDmsRagdollPool {
           this.pushOut(b.pos, idx === B.CHEST ? 0.24 : 0.16);
         }
       }
-      slot.visorMat.emissiveIntensity = Math.max(0, 1.6 * (slot.life / RAGDOLL_LIFE));
-      this.syncSlot(slot, Math.min(1, Math.max(0.02, slot.life)));
     }
+    if (any || this.boxInst.count > 0) this.flushInstances();
   }
 
   clear(): void {
-    for (const slot of this.slots) {
-      slot.active = false;
-      slot.group.visible = false;
-    }
+    for (const slot of this.slots) slot.active = false;
+    this.flushInstances();
   }
 
   dispose(): void {
-    for (const slot of this.slots) {
-      this.scene.remove(slot.group);
-      slot.armorMat.dispose();
-      slot.trimMat.dispose();
-      slot.visorMat.dispose();
-    }
+    this.scene.remove(this.group);
     this.unitBox.dispose();
     this.headGeo.dispose();
-    this.visorBandGeo.dispose();
     this.limbGeo.dispose();
-    this.darkMat.dispose();
+    this.armorMat.dispose();
+    this.glowMat.dispose();
+    this.boxInst.dispose();
+    this.limbInst.dispose();
+    this.headInst.dispose();
+    this.glowInst.dispose();
   }
 
-  /** `shrink` scales every part towards the pelvis (the group sits at the world's origin, so it can't be scaled). */
-  private syncSlot(slot: RagdollSlot, shrink: number): void {
-    const centre = slot.rig.bodies[B.PELVIS].pos;
-    for (let i = 0; i < B.COUNT; i++) {
-      const b = slot.rig.bodies[i];
-      const m = slot.meshes[i];
-      m.position.copy(b.pos);
-      if (shrink !== 1) m.position.sub(centre).multiplyScalar(shrink).add(centre);
-      const [sx, sy, sz] = LIMB_DIMS[i];
-      m.scale.set(sx * shrink, sy * shrink, sz * shrink);
-      m.quaternion.copy(b.quat);
+  private flushInstances(): void {
+    let nBox = 0;
+    let nLimb = 0;
+    let nHead = 0;
+    let nGlow = 0;
+    const write = (inst: THREE.InstancedMesh, idx: number, bIdx: number, slot: RagdollSlot, shrink: number, hex: number, lx = 0, ly = 0, lz = 0, kx = 1, ky = 1, kz = 1, brightness = 1) => {
+      const b = slot.rig.bodies[bIdx];
+      const centre = slot.rig.bodies[B.PELVIS].pos;
+      const [sx, sy, sz] = LIMB_DIMS[bIdx];
+      this.tmpPos.copy(b.pos);
+      if (shrink !== 1) this.tmpPos.sub(centre).multiplyScalar(shrink).add(centre);
+      if (lx || ly || lz) {
+        this.tmpOff.set(lx * sx * shrink, ly * sy * shrink, lz * sz * shrink).applyQuaternion(b.quat);
+        this.tmpPos.add(this.tmpOff);
+      }
+      this.tmpScale.set(sx * shrink * kx, sy * shrink * ky, sz * shrink * kz);
+      this.tmpMat.compose(this.tmpPos, b.quat, this.tmpScale);
+      inst.setMatrixAt(idx, this.tmpMat);
+      this.tmpCol.setHex(hex).multiplyScalar(brightness);
+      inst.setColorAt(idx, this.tmpCol);
+    };
+
+    for (const slot of this.slots) {
+      if (!slot.active) continue;
+      const shrink = Math.min(1, Math.max(0.02, slot.life));
+      const glowFade = Math.max(0.05, 1.35 * (slot.life / RAGDOLL_LIFE));
+      for (const bi of BOX_BODIES) {
+        write(this.boxInst, nBox++, bi, slot, shrink, ARMOR_SET.has(bi) ? slot.plateHex : DARK_HEX);
+      }
+      // Chest backpack
+      write(this.boxInst, nBox++, B.CHEST, slot, shrink, slot.trimHex, 0, 0.05, 0.56, 0.56, 0.72, 0.34);
+      // Tapered arm/leg cylinders
+      for (const li of LIMB_BODIES) {
+        write(this.limbInst, nLimb++, li, slot, shrink, ARMOR_SET.has(li) ? slot.plateHex : li === B.SHIN_L || li === B.SHIN_R ? slot.trimHex : DARK_HEX);
+      }
+      // Helmet shell
+      write(this.headInst, nHead++, B.HEAD, slot, shrink, slot.plateHex);
+      // Glowing visor band + uplink spine LED bar
+      write(this.glowInst, nGlow++, B.HEAD, slot, shrink, slot.lightHex, 0, 0.04, -0.38, 0.84, 0.24, 0.34, glowFade);
+      write(this.glowInst, nGlow++, B.CHEST, slot, shrink, slot.lightHex, 0, 0.05, 0.75, 0.14, 0.58, 0.08, glowFade);
     }
+
+    const sync = (m: THREE.InstancedMesh, n: number) => {
+      m.count = n;
+      m.visible = n > 0;
+      if (n > 0) {
+        m.instanceMatrix.needsUpdate = true;
+        if (m.instanceColor) m.instanceColor.needsUpdate = true;
+      }
+    };
+    sync(this.boxInst, nBox);
+    sync(this.limbInst, nLimb);
+    sync(this.headInst, nHead);
+    sync(this.glowInst, nGlow);
   }
 }

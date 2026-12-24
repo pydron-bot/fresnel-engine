@@ -120,19 +120,20 @@ const CRATE_TINTS = [0x9c4a24, 0x2f6b6b, 0xa8861e, 0x5b6b2a, 0x8a8d90];
 /** Team plate tints (Local 9 blue, Cassius Ore white): a bit darker than the frames' plates. */
 const TEAM_TINT = [0x5a80c4, 0xd0cdc4];
 
+const WHITE = new THREE.Color(1, 1, 1);
 type SurfaceMaterial = THREE.MeshStandardMaterial | THREE.MeshStandardNodeMaterial;
 function surfaceMaterial(
   kit: Kit,
-  look: Look,
+  surface: Look['surface'],
   cache: Map<string, SurfaceMaterial>,
   detailed: boolean,
   clustered?: ClusteredLightManager | null,
   phone = false,
 ): SurfaceMaterial {
-  const key = `${look.surface}:${look.tint ?? 'none'}`;
+  const key = surface;
   let m = cache.get(key);
   if (!m) {
-    const s = kit.surfaces[look.surface];
+    const s = kit.surfaces[surface];
     const options = {
       name: key,
       vertexColors: true,
@@ -145,17 +146,18 @@ function surfaceMaterial(
       // The ORM channels carry the actual values; these scale them.
       roughness: 0.89,
       metalness: 0.62,
-      color: look.tint !== undefined && s.info.tint ? look.tint : 0xffffff,
+      // Per-box/per-face tints are multiplied into the vertex colour attribute so every box
+      // sharing a surface batches into a single draw call.
+      color: 0xffffff,
     };
     m = detailed || clustered ? new THREE.MeshStandardNodeMaterial(options) : new THREE.MeshStandardMaterial(options);
-    if (look.tint !== undefined && !s.info.tint) m.color.setHex(look.tint).lerp(new THREE.Color(1, 1, 1), 0.4);
     if (m instanceof THREE.MeshStandardNodeMaterial) {
       if (detailed) addMacroVariation(m);
       else {
         m.roughnessNode = specularAaRoughness(materialRoughness, normalWorldGeometry);
         // Phone skips sun shadows, GTAO, and macro variation's cool lift (1.13, 1.15, 1.18), so
         // unshadowed warm sunlight + twilight rose grading shifts bare concrete pinkish; balance it slightly cool.
-        if (phone && look.surface === 'concrete') m.colorNode = materialColor.rgb.mul(vec3(0.76, 0.89, 1.0));
+        if (phone && surface === 'concrete') m.colorNode = materialColor.rgb.mul(vec3(0.76, 0.89, 1.0));
       }
       if (clustered) addClusteredLighting(m, clustered);
     }
@@ -491,11 +493,22 @@ export function dressMap(map: GameMap, kit: Kit, opts: DressOptions = {}): THREE
     const cast = b.kind !== 'floor' && (b.kind !== 'wall' || (map.id === 'nightfall' && b.max.y < 10));
     for (const grp of g.groups) {
       if (map.id === 'nightfall' && b.kind === 'floor' && grp.materialIndex === 3) continue;
-      const mat = surfaceMaterial(kit, faceLooks[grp.materialIndex ?? 0], cache, !!opts.detailed, opts.clustered, !!opts.mergeCast);
+      const look = faceLooks[grp.materialIndex ?? 0];
+      const mat = surfaceMaterial(kit, look.surface, cache, !!opts.detailed, opts.clustered, !!opts.mergeCast);
       const part = new THREE.BufferGeometry();
       for (const name of ['position', 'normal', 'uv', 'color'] as const) {
         const src = g.getAttribute(name);
         part.setAttribute(name, new THREE.BufferAttribute((src.array as Float32Array).slice(grp.start * src.itemSize, (grp.start + grp.count) * src.itemSize), src.itemSize));
+      }
+      if (look.tint !== undefined) {
+        const tint = new THREE.Color(look.tint);
+        if (!kit.surfaces[look.surface].info.tint) tint.lerp(WHITE, 0.4);
+        const cArr = part.getAttribute('color').array as Float32Array;
+        for (let k = 0; k < cArr.length; k += 3) {
+          cArr[k] *= tint.r;
+          cArr[k + 1] *= tint.g;
+          cArr[k + 2] *= tint.b;
+        }
       }
       const bkKey = opts.mergeCast ? mat.name : `${mat.name}:${cast}`;
       let bk = buckets.get(bkKey);
