@@ -1,6 +1,7 @@
 import { GhostTrack } from '../../src/experimental/ghostTrack';
 import { NightCircuit, type NightRoute } from '../curbside-city/nightCircuit';
 import { eachPlace, type CurbsideMapId } from '../curbside-city/places/index';
+import { profileStore, showcaseSaves } from '../curbside-city/workshop/profile';
 import bot from './nightfall.json';
 import { boards } from './regions';
 
@@ -56,8 +57,14 @@ function course(map: CityMap, mission: NightRoute) {
 export function routes() {
   const options: Route[] = [];
   const examples: Route[] = [];
+  let profile: ReturnType<typeof profileStore> | undefined;
+  try {
+    profile = profileStore(localStorage, showcaseSaves);
+  } catch {
+    /* storage unavailable */
+  }
   for (const map of Object.keys(mapNames) as CityMap[]) {
-    const saves = new NightCircuit(undefined, map);
+    const saves = new NightCircuit(profile, map);
     const entry = (mission: NightRoute, track: GhostTrack, source: string): Route => ({
       city: true,
       map,

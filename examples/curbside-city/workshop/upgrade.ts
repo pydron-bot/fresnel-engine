@@ -1,5 +1,5 @@
 import { worldSaveKey } from '../story/curbsideSave';
-import { profileStore } from './profile';
+import { profileStore, showcaseSaves } from './profile';
 import { nightKey } from '../nightCircuit';
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
@@ -12,7 +12,7 @@ const marker = 'classic-copy-v1';
 /** Only the actual replacement at /curbside/ inherits classic data. Keep
  * old showcase saves in their own namespace and leave custom drives alone. */
 export function carryClassicProgress(raw: Store, prefix: string) {
-  const showcase = prefix === 'fresnel:curbside-city:';
+  const showcase = prefix === showcaseSaves;
   if (!showcase && prefix !== 'curbside:/curbside/:') return 'separate';
   const target = profileStore(raw, prefix);
   // A page can disappear between two synchronous writes. On the next open

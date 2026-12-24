@@ -7,14 +7,14 @@
  */
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync } from 'node:fs';
-import { chromium } from 'playwright';
 import { preview } from 'vite';
+import { launchGpuBrowser } from './headless-gpu.mjs';
 
 const shots = process.argv.find((a) => a.startsWith('--shots='))?.slice(8);
 if (shots) mkdirSync(shots, { recursive: true });
 const server = await preview({ preview: { port: 4391, strictPort: false, host: '127.0.0.1' }, logLevel: 'error' });
 const home = server.resolvedUrls.local[0] + 'studio/home.html';
-const browser = await chromium.launch();
+const browser = await launchGpuBrowser();
 try {
   for (const [name, options] of [
     ['phone', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }],

@@ -8,6 +8,8 @@ const keys = [...PLACE_IDS.map(nightKey), legacy, 'curbside.player', ...PLACE_ID
 /** The maps every profile has had since the first. */
 const first = ['city', 'lowkey', 'northridge', 'testlake'];
 const later = new Set(PLACE_IDS.filter((id) => !first.includes(id)).map(worldSaveKey));
+/** Where the showcase site's Curbside keeps its saves; the game and the replay page read the same place. */
+export const showcaseSaves = 'fresnel:curbside-city:';
 export function profileStore(target: Store, prefix: string): Store {
   return {
     getItem: (key) => target.getItem(prefix + key),
