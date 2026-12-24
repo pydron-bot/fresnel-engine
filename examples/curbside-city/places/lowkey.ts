@@ -75,7 +75,7 @@ export const lowkey: CurbsidePlace = {
       ],
     },
   },
-  air: { sound: 'island', snowShare: 0, mist: 'sea', steam: true, afar: 'beach' },
+  air: { sound: 'island', score: 'lowkey', snowShare: 0, mist: 'sea', steam: true, afar: 'beach' },
   afterHours: {
     label: 'Low Key',
     legend: 'Island',

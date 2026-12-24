@@ -42,6 +42,7 @@ The file holds the browser, GPU, screen size, page address, quality tier, timing
 | Low Key, Northridge, Test Lake and Port Sterling: all three After Hours routes can be won and replayed. City, Low Key, Northridge and Test Lake: the landmark is in view at the start | Checked: `npm run test:curbside:regions`, `npm run test:curbside:landmarks` | WebGPU, `phone` tier. The check drives the first metres of a route, then is moved from gate to gate. |
 | Sound starts on touch, and stops for pause and mute | Checked: `npm run test:curbside:sound` | Reads the signal, never listens. How it sounds, and any phone, need a person. |
 | Sound stops in the background and comes back after it or a phone call | Checked: `npm run test:curbside:phone`, `npm run test:tether:phone` (background). The interruption itself is only in [unit tests](../../tests/audioInterruption.test.ts). | A real call on an iPhone has not been tried |
+| Curbside's music is in key, evenly loud, unclipped and without gaps | Notes checked: [unit tests](../../tests/curbsideMusic.test.ts). Sound by hand: `npm run test:curbside:music` | Nobody has judged it by ear yet, and its cost on a phone is not measured |
 
 Baseline for RC47, `phone` tier, software rendering: the busiest scene peaked at 140 draw calls and 301k triangles on WebGL 2, 137 and 278k on WebGPU. `high` idles at 214 calls and 1,377k triangles and has no budget.
 

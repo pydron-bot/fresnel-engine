@@ -155,6 +155,8 @@ function takeOver(place: NextPlace, how: 'crossing' | 'switch', move: { dx: numb
   next = null;
   place.standDown();
   if (carry) now.session.carryOn(carry);
+  // By road the song goes on; put down somewhere else, a dial nobody has turned is on the local station.
+  else services.radio.localStation(place.map);
   place.goLive();
   window.dispatchEvent(new Event('resize'));
   held.press();
@@ -222,6 +224,8 @@ async function replace(to: string, how: 'crossing' | 'switch'): Promise<void> {
   const timer = new BootTimer(to, how);
   old.session.loop.stop();
   old.session.hush();
+  // The page is about to be too busy to write the music as it goes.
+  services.radio.brace();
   const canvas = old.pipeline.renderer.domElement;
   const mist = how === 'crossing' ? document.getElementById(MIST_ID) : null;
   mist?.classList.add('cover');

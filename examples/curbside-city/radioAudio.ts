@@ -1,142 +1,89 @@
 /**
- * Curbside Procedural Radio (All 7 Stations / 28 Tracks), Chase Score, Sirens, Rotor & Scanner Audio
- * (`examples/curbside-city/radioAudio.ts`) — powered by Fresnel Engine's `ProceduralMusicEngine` (`v3.9.0`).
+ * Everything musical in Curbside, and the sounds that go with it: the car radio (`music/stations.ts`), the score for
+ * when it is off or the player is on foot (`music/places.ts`), the title and menu music, the stings, the synth sirens
+ * and rotor that stand in until the recordings load, and the desk they all meet on.
+ *
+ * One of these can outlive the map it was made on: it keeps its own timer and draws nothing from the world but what
+ * `update` tells it, so the music plays on while one place gives way to the next.
  */
-import { ProceduralMusicEngine, type MusicDef } from '../../src/index';
+import { AdaptiveScore, Mixer, type MusicDef } from '../../src/index';
+import { CarRadio, onAir } from './music/carRadio';
+import { AFTER_HOURS, MENU, TITLE, sting, stingDuck, stingGrid, stingSeconds, type StingName } from './music/cues';
+import { levelled } from './music/levels';
+import { PLACE_THEMES, type ScoreMood, type ScorePlace } from './music/places';
+import { ALL_STATIONS, type CurbsideStation, type StationTrack } from './music/stations';
 
-export interface CurbsideStation {
-  id: string;
-  name: string;
-  genre: string;
-  tracks: readonly { title: string; artist: string; bpm: number; root: number; scale: 'minor' | 'dorian' | 'phrygian' | 'major' }[];
-}
+export { ALL_STATIONS, CURBSIDE_STATIONS, REGIONAL_STATIONS, type CurbsideStation } from './music/stations';
 
-export const CURBSIDE_STATIONS: readonly CurbsideStation[] = [
-  {
-    id: 'nightdrive', name: 'NIGHTDRIVE FM', genre: 'Synthwave / Outrun',
-    tracks: [
-      { title: 'Velvet Asphalt', artist: 'K. Mercer', bpm: 112, root: 57, scale: 'minor' },
-      { title: 'Midnight Expressway', artist: 'Chrome Static', bpm: 118, root: 60, scale: 'minor' },
-      { title: 'Rain on Chrome', artist: 'Neon District', bpm: 106, root: 55, scale: 'dorian' },
-      { title: 'Last Bus Downtown', artist: 'Sable Drive', bpm: 116, root: 62, scale: 'minor' },
-    ],
-  },
-  {
-    id: 'breakneck', name: 'BREAKNECK 99.1', genre: 'Drum & Bass / Breakbeat',
-    tracks: [
-      { title: 'Redline Overpass', artist: 'Sub-Zero Crew', bpm: 162, root: 53, scale: 'phrygian' },
-      { title: 'Slipstream', artist: 'DJ Kerb', bpm: 168, root: 57, scale: 'minor' },
-      { title: 'Three-Star Alley', artist: 'Riot Signal', bpm: 158, root: 55, scale: 'minor' },
-      { title: 'Full Lock', artist: 'Apex Drift', bpm: 170, root: 58, scale: 'phrygian' },
-    ],
-  },
-  {
-    id: 'lowtide', name: 'LOW TIDE', genre: 'Coastline Chill / Balearic',
-    tracks: [
-      { title: 'Marina Dusk', artist: 'Pier 9', bpm: 94, root: 60, scale: 'major' },
-      { title: 'Salt Spray', artist: 'Low Key Trio', bpm: 98, root: 62, scale: 'dorian' },
-      { title: 'Pelican Drift', artist: 'Boardwalk', bpm: 90, root: 57, scale: 'major' },
-      { title: 'Lighthouse Beam', artist: 'Calm Harbour', bpm: 96, root: 55, scale: 'major' },
-    ],
-  },
-  {
-    id: 'sideways808', name: 'SIDEWAYS 808', genre: 'Boom-Bap / Street Hip-Hop',
-    tracks: [
-      { title: 'Neon Mile Walk', artist: 'Vipers Click', bpm: 92, root: 50, scale: 'minor' },
-      { title: 'Boombox Corner', artist: 'Lil’ Concrete', bpm: 88, root: 55, scale: 'phrygian' },
-      { title: 'Kerb Check', artist: '808 Taxi', bpm: 96, root: 53, scale: 'minor' },
-      { title: 'Night Shift Flow', artist: 'Docks Syndicate', bpm: 90, root: 57, scale: 'dorian' },
-    ],
-  },
-  {
-    id: 'getaway', name: 'GETAWAY 104.3', genre: 'Funk / Chase Rock',
-    tracks: [
-      { title: 'Hotwire Boogie', artist: 'The Resprays', bpm: 126, root: 57, scale: 'dorian' },
-      { title: 'Bumper to Bumper', artist: 'Tarmac Brass', bpm: 132, root: 52, scale: 'minor' },
-      { title: 'Payphone Blues', artist: 'Doreen & The Chimes', bpm: 120, root: 55, scale: 'dorian' },
-      { title: 'No Kerb No Curbside', artist: 'The Loud Ones', bpm: 136, root: 57, scale: 'minor' },
-    ],
-  },
-  {
-    id: 'dubwise', name: 'DUBWISE 88.8', genre: 'Roots Dub / Reggae',
-    tracks: [
-      { title: 'Rustwater Skank', artist: 'King Pier', bpm: 84, root: 55, scale: 'minor' },
-      { title: 'Echo Dock', artist: 'Tape Delay Sound', bpm: 80, root: 57, scale: 'dorian' },
-      { title: 'Harbour Fog', artist: 'Rico Dub', bpm: 86, root: 53, scale: 'minor' },
-      { title: 'Heavy Bassline', artist: 'Channel Dub', bpm: 82, root: 50, scale: 'minor' },
-    ],
-  },
-  {
-    id: 'insertcoin', name: 'INSERT COIN', genre: 'Chiptune / Arcade Electro',
-    tracks: [
-      { title: 'Chaos Run 1989', artist: '8-Bit Arcade', bpm: 142, root: 60, scale: 'minor' },
-      { title: 'Turbo Token', artist: 'Bitshift', bpm: 148, root: 62, scale: 'major' },
-      { title: 'High Score Alley', artist: 'Pixel Patrol', bpm: 138, root: 57, scale: 'minor' },
-      { title: 'Continue? 9..8..7', artist: 'Laser Coin', bpm: 145, root: 64, scale: 'phrygian' },
-    ],
-  },
-];
-
+/** A station's piece as it is played, `chaseBoost`: with what a chase adds to it. */
 export function buildMusicDef(stationIdx: number, trackIdx: number, chaseBoost = false): MusicDef {
-  const st = CURBSIDE_STATIONS[stationIdx % CURBSIDE_STATIONS.length];
-  const tr = st.tracks[trackIdx % st.tracks.length];
-  const isMinor = tr.scale === 'minor' || tr.scale === 'phrygian';
-  const notes = isMinor
-    ? [['A2', 'C3', 'E3', 'A3'], ['F2', 'A2', 'C3', 'F3'], ['G2', 'B2', 'D3', 'G3'], ['E2', 'G2', 'B2', 'E3']]
-    : [['C3', 'E3', 'G3', 'B3'], ['A2', 'C3', 'E3', 'G3'], ['F2', 'A2', 'C3', 'E3'], ['G2', 'B2', 'D3', 'F3']];
-  const bass = isMinor ? ['A1', 'F1', 'G1', 'E1'] : ['C2', 'A1', 'F1', 'G1'];
-
-  const bpm = chaseBoost ? Math.max(146, tr.bpm + 24) : tr.bpm;
-  const kickPat = st.id === 'breakneck' || chaseBoost ? 'x..x..x...x..x..' : st.id === 'dubwise' ? '....x.......x...' : 'x...x...x...x...';
-  const snarePat = st.id === 'sideways808' ? '....x.......x..x' : '....x.......x...';
-  const hatPat = st.id === 'lowtide' ? '..x...x...x...x.' : 'x.x.x.x.x.x.x.x.';
-
-  // One bar per chord: barSteps 16ths at `bpm` quarter-notes -> 4 beats per chord.
-  const barSec = (4 * 60) / bpm;
-  return {
-    id: `${st.id}-${trackIdx}${chaseBoost ? '-chase' : ''}`,
-    name: `${st.name} — ${tr.title}`,
-    use: chaseBoost ? 'tension' : 'day',
-    chords: notes.map((c, i) => ({ notes: c.join(' '), bass: bass[i] })),
-    order: 'cycle',
-    chordMin: barSec,
-    chordMax: barSec,
-    pulseRate: bpm,
-    barSteps: 16,
-    swell: 0.35,
-    release: 0.8,
-    pad: 0.2,
-    padTone: st.id === 'insertcoin' ? 'glass' : st.id === 'lowtide' ? 'soft' : 'warm',
-    brightness: st.id === 'insertcoin' ? 0.85 : 0.65,
-    bass: 0.28,
-    bells: 0,
-    bellTone: 'glass',
-    pulse: 0,
-    arp: 0.16,
-    arpTone: st.id === 'insertcoin' ? 'square' : 'pluck',
-    arpMode: st.id === 'breakneck' ? 'updown' : 'up',
-    arpRate: '8ths',
-    drums: 1,
-    drumsIn: 0,
-    drumTracks: [
-      { sound: 'kick', steps: kickPat, level: 0.55 },
-      { sound: 'snare', steps: snarePat, level: 0.42 },
-      { sound: 'hat', steps: hatPat, level: 0.22 },
-    ],
-    air: 0,
-    echo: st.id === 'dubwise' ? 0.55 : 0.26,
-    space: st.id === 'lowtide' ? 0.45 : 0.22,
-    level: 1,
-  };
+  const st = ALL_STATIONS[stationIdx % ALL_STATIONS.length];
+  const m = levelled(st.tracks[trackIdx % st.tracks.length].music);
+  // The chords on their own as well, for anything that reads a mood and not a score.
+  const chords = m.score!.flatMap((part) => part.bars).filter((b) => b.chord).slice(0, 8).map((b) => ({ notes: b.chord!, bass: b.bass }));
+  return { ...m, name: `${st.name} — ${m.name}`, chords, ...(chaseBoost ? { use: 'tension', overlays: { ostinato: '1.11.11.1.11.112', ostinatoTone: 'bowed', ostinatoShift: -1, pulse: 0.5 } } : {}) };
 }
 
-/** Complete Curbside Radio + Doppler Police Sirens + Heli Rotor + Scanner Audio Manager. */
+/** What is going on, for the music. */
+export interface MusicScene {
+  map: string;
+  /** The map's theme in the score. */
+  theme: ScorePlace;
+  /** Hour of the day, 0 to 24; how dark it is and how hard it rains, 0 to 1. */
+  hour: number;
+  night: number;
+  rain: number;
+  /** The car being driven: no roof, m/s, and how much signal there is (0 deep in a tunnel). */
+  car: { open: boolean; speed: number; signal: number } | null;
+  /** On foot: how far the player's own car is, and to which side (-1 to 1). Its radio plays on for a while. */
+  parked: { distance: number; pan: number } | null;
+  race: boolean;
+  /** A job under way: how far along, 0 to 1. */
+  job: number | null;
+  /** The After Hours circuit. */
+  afterHours: boolean;
+}
+
+/** Volumes apart from the overall music and effects ones; 0.8 is as written. */
+export interface MusicMix {
+  score: number;
+  radio: number;
+  /** Music while the game is paused. */
+  paused: boolean;
+}
+
+const WRITTEN = 0.8;
+/** How far the music as a whole comes up for the slider: at its usual 0.42 it sits under the effects. */
+const MUSIC = 1.7;
+/** Metres and seconds the radio of a car just left is heard for. */
+const PARKED_FAR = 26, PARKED_LONG = 40;
+
+/** How tense a moment is, 0 to 1. */
+export function tensionOf(stars: number, nearestCop: number, scene: Pick<MusicScene, 'race' | 'job'> | null, stir = 0): number {
+  const heat = [0, 0.25, 0.45, 0.66, 0.88, 1][Math.max(0, Math.min(5, Math.floor(stars)))];
+  const close = stars >= 1 && nearestCop < 45 ? 0.12 * (1 - nearestCop / 45) : 0;
+  const race = scene?.race ? 0.62 : 0;
+  const job = scene?.job == null ? 0 : 0.22 + 0.36 * Math.max(0, Math.min(1, scene.job));
+  return Math.min(1, Math.max(heat + close, race, job) + stir);
+}
+
+/** The version of a place's theme for this hour and sky. */
+export function moodOf(hour: number, night: number, rain: number, was: ScoreMood = 'day'): ScoreMood {
+  // Leaving a mood takes a little more than coming to it did, or a passing cloud would keep turning the page.
+  if (rain > (was === 'rain' ? 0.12 : 0.3)) return 'rain';
+  if (night > (was === 'night' ? 0.72 : 0.85)) return 'night';
+  if (night > (was === 'dusk' ? 0.04 : 0.12) || (hour > 17.2 && hour < 20.5) || (hour > 5 && hour < 6.8)) return 'dusk';
+  return 'day';
+}
+
+/** Curbside's music, sirens, rotor and scanner. */
 export class CurbsideAudioController {
   private ctx: AudioContext | null = null;
-  private music: ProceduralMusicEngine | null = null;
-  private masterGain: GainNode | null = null;
-  private musicGainNode: GainNode | null = null;
-  private sfxGainNode: GainNode | null = null;
+  private mixer: Mixer | null = null;
+  private score: AdaptiveScore | null = null;
+  private radio: CarRadio | null = null;
+  private menu: AdaptiveScore | null = null;
+  private timer: ReturnType<typeof setInterval> | null = null;
 
   // Live continuous siren & helicopter rotor oscillators
   private sirenOsc: OscillatorNode | null = null;
@@ -144,123 +91,239 @@ export class CurbsideAudioController {
   private rotorOsc: OscillatorNode | null = null;
   private rotorGain: GainNode | null = null;
 
-  stationIndex = 0; // 0..6, 7 = OFF
-  trackIndex = 0;
+  /** On the dial; one past the last is OFF. */
+  stationIndex = 0;
+  /** The player turned the dial (or this is still the station of the place the page opened on). */
+  private tuned = false;
   musicVolume = 0.42;
   sfxVolume = 0.65;
   muted = true;
   /** False while recorded sirens and rotors play instead of these. */
   synthSirens = true;
-  private inChaseScore = false;
+  /** Phones: fewer voices, a shorter hall. */
+  lite = false;
+  private mix: MusicMix = { score: WRITTEN, radio: WRITTEN, paused: false };
+  private menuMode: 'title' | 'pause' | null = null;
+  private scene: MusicScene | null = null;
+  private mood: ScoreMood = 'day';
+  /** The place `mood` was last read in. */
+  private place = '';
+  private wanting: { mood: ScoreMood; since: number } = { mood: 'day', since: 0 };
+  private stars = 0;
+  /** In a car at the last update (the scene may be one object the game writes over each frame). */
+  private driving = false;
+  private stirred = 0;
+  private stirUntil = 0;
+  private bracedUntil = 0;
+  private quietSince = 0;
+  /** Until then the run is over (wasted, busted): no tension and no word of the stars. */
+  private overUntil = 0;
+  /** Audio time the car was left at; -Infinity once its radio is off. */
+  private leftAt = -Infinity;
   private sirenPhase = 0;
 
   // Share the game's gesture-unlocked context, including its visibility and map teardown lifecycle.
   private ensureStarted(context: AudioContext): void {
-    if (!this.ctx) {
-      this.ctx = context;
-      this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = 0.85;
-      this.masterGain.connect(this.ctx.destination);
+    if (this.ctx === context) return;
+    this.dispose();
+    this.ctx = context;
+    const mixer = (this.mixer = new Mixer(context, context.destination, { channels: { score: 0, radio: 0, stings: 0, menu: 0, effects: this.sfxVolume * 0.85 } }));
+    const engine = this.lite ? { lite: true, maxVoices: 40 } : { maxVoices: 120 };
+    this.score = new AdaptiveScore(context, mixer.channel('score'), { engine, stings: mixer.channel('stings') });
+    this.radio = new CarRadio(context, mixer.channel('radio'), engine);
+    this.menu = new AdaptiveScore(context, mixer.channel('menu'), { engine });
+    this.applyVolumes(0.01);
 
-      this.musicGainNode = this.ctx.createGain();
-      this.musicGainNode.gain.value = this.musicVolume;
-      this.musicGainNode.connect(this.masterGain);
+    // Continuous police siren osc (silent unless heat >= 1)
+    this.sirenOsc = context.createOscillator();
+    this.sirenOsc.type = 'sawtooth';
+    const sirenFilter = context.createBiquadFilter();
+    sirenFilter.type = 'bandpass';
+    sirenFilter.frequency.value = 980;
+    sirenFilter.Q.value = 2.4;
+    this.sirenGain = context.createGain();
+    this.sirenGain.gain.value = 0;
+    this.sirenOsc.connect(sirenFilter).connect(this.sirenGain).connect(mixer.channel('effects'));
+    this.sirenOsc.start();
 
-      this.sfxGainNode = this.ctx.createGain();
-      this.sfxGainNode.gain.value = this.sfxVolume;
-      this.sfxGainNode.connect(this.masterGain);
+    // Continuous helicopter rotor thump (silent unless heli active)
+    this.rotorOsc = context.createOscillator();
+    this.rotorOsc.type = 'triangle';
+    this.rotorOsc.frequency.value = 34;
+    this.rotorGain = context.createGain();
+    this.rotorGain.gain.value = 0;
+    this.rotorOsc.connect(this.rotorGain).connect(mixer.channel('effects'));
+    this.rotorOsc.start();
 
-      // Continuous police siren osc (silent unless heat >= 1)
-      this.sirenOsc = this.ctx.createOscillator();
-      this.sirenOsc.type = 'sawtooth';
-      const sirenFilter = this.ctx.createBiquadFilter();
-      sirenFilter.type = 'bandpass';
-      sirenFilter.frequency.value = 980;
-      sirenFilter.Q.value = 2.4;
-      this.sirenGain = this.ctx.createGain();
-      this.sirenGain.gain.value = 0;
-      this.sirenOsc.connect(sirenFilter);
-      sirenFilter.connect(this.sirenGain);
-      this.sirenGain.connect(this.sfxGainNode);
-      this.sirenOsc.start();
-
-      // Continuous helicopter rotor thump (silent unless heli active)
-      this.rotorOsc = this.ctx.createOscillator();
-      this.rotorOsc.type = 'triangle';
-      this.rotorOsc.frequency.value = 34;
-      this.rotorGain = this.ctx.createGain();
-      this.rotorGain.gain.value = 0;
-      this.rotorOsc.connect(this.rotorGain);
-      this.rotorGain.connect(this.sfxGainNode);
-      this.rotorOsc.start();
-    }
+    if (this.muted) this.hush(true, 0);
+    this.timer = setInterval(() => this.step(), 60);
   }
 
+  /** The run's sound: on this context, or none (paused, sound off). What was playing goes on where it stopped. */
   setPlayback(context: AudioContext | null): void {
-    if (this.muted === !context) return;
     if (context) this.ensureStarted(context);
+    if (this.muted === !context) return;
     this.muted = !context;
-    if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(context ? 0.85 : 0, this.ctx.currentTime, 0.06);
-    }
-    if (context) this.startCurrentStation();
-    else {
-      // Finish the fade with the master so a quick resume cannot bring back the previous track.
-      this.music?.stop(0.08);
-      this.music = null;
-    }
+    this.hush(this.muted, 0.18);
+    if (context) this.step();
+  }
+
+  private hush(on: boolean, time: number): void {
+    for (const name of ['score', 'radio', 'stings', 'effects']) this.mixer?.hold(name, 'paused', on ? 1 : 0, time);
+  }
+
+  /** The front door's music: on the title, behind the pause sheet (if the player wants it), or none. */
+  setMenu(mode: 'title' | 'pause' | null, context: AudioContext | null): void {
+    if (mode === 'pause' && !this.mix.paused) mode = null;
+    if (!context) mode = null;
+    if (context && mode) this.ensureStarted(context);
+    if (mode === this.menuMode) return;
+    this.menuMode = mode;
+    this.menu?.play(mode === 'title' ? levelled(TITLE) : mode === 'pause' ? levelled(MENU) : null, mode ? 1.6 : 0.8);
   }
 
   setVolumes(musicVol: number, sfxVol: number): void {
     this.musicVolume = Math.max(0, Math.min(1, musicVol));
     this.sfxVolume = Math.max(0, Math.min(1, sfxVol));
-    if (this.musicGainNode && this.ctx) {
-      this.musicGainNode.gain.setTargetAtTime(this.musicVolume, this.ctx.currentTime, 0.05);
-    }
-    if (this.sfxGainNode && this.ctx) {
-      this.sfxGainNode.gain.setTargetAtTime(this.sfxVolume, this.ctx.currentTime, 0.05);
-    }
+    this.applyVolumes(0.15);
+  }
+
+  setMix(mix: MusicMix): void {
+    this.mix = { ...mix };
+    this.applyVolumes(0.15);
+  }
+
+  private applyVolumes(fade: number): void {
+    const m = this.mixer;
+    if (!m) return;
+    const music = this.musicVolume * MUSIC;
+    m.setVolume('score', (music * this.mix.score) / WRITTEN, fade);
+    m.setVolume('radio', (music * this.mix.radio) / WRITTEN, fade);
+    m.setVolume('menu', music, fade);
+    // Stings answer what the player did: they go with whichever is louder.
+    m.setVolume('stings', (music * Math.max(this.mix.score, this.mix.radio)) / WRITTEN, fade);
+    m.setVolume('effects', this.sfxVolume * 0.85, fade);
   }
 
   getStationLabel(): string {
-    if (this.stationIndex >= CURBSIDE_STATIONS.length) return 'RADIO OFF';
-    return CURBSIDE_STATIONS[this.stationIndex].name;
+    return ALL_STATIONS[this.stationIndex]?.name ?? 'RADIO OFF';
   }
 
+  /** The station and song: what the set plays, or what is on there now. */
   getNowPlaying(): { station: string; title: string; artist: string } | null {
-    if (this.stationIndex >= CURBSIDE_STATIONS.length) return null;
-    const st = CURBSIDE_STATIONS[this.stationIndex];
-    const tr = st.tracks[this.trackIndex % st.tracks.length];
+    const st = ALL_STATIONS[this.stationIndex];
+    if (!st) return null;
+    const tr: StationTrack = (this.radioOn && this.radio?.trackOn(st)) || onAir(st, Date.now() / 1000).track;
     return { station: st.name, title: tr.title, artist: tr.artist };
   }
 
   cycleStation(): { station: string; title: string; artist: string } | null {
-    this.stationIndex = (this.stationIndex + 1) % (CURBSIDE_STATIONS.length + 1);
-    this.trackIndex = (this.trackIndex + 1) % 4;
-    if (!this.muted) this.startCurrentStation();
+    this.tuned = true;
+    this.stationIndex = (this.stationIndex + 1) % (ALL_STATIONS.length + 1);
+    if (!this.muted) this.step();
     return this.getNowPlaying();
   }
 
-  private startCurrentStation(): void {
-    if (!this.ctx || !this.musicGainNode) return;
-    this.music?.stop();
-    this.music = null;
-    if (this.stationIndex >= CURBSIDE_STATIONS.length) return;
-    const def = buildMusicDef(this.stationIndex, this.trackIndex, this.inChaseScore);
-    // The engine schedules itself on the audio clock from construction (autoTick); it reads its mood lazily.
-    this.music = new ProceduralMusicEngine(this.ctx, this.musicGainNode, () => def, 1, 0.6);
+  /** The dial, to keep with the player's settings: a station's id, or `off`; null while it follows the place. */
+  get dial(): string | null {
+    return this.tuned ? (this.station?.id ?? 'off') : null;
   }
 
-  /** Update spatial Doppler sirens, heli rotor, and automatic 3★+ Chase Score intensity! */
-  update(dt: number, stars: number, nearestCopDist: number, heliActive: boolean): void {
-    if (!this.ctx || this.muted) return;
-    const wantChase = stars >= 3;
-    if (wantChase !== this.inChaseScore) {
-      this.inChaseScore = wantChase;
-      this.startCurrentStation();
-    }
+  /** The dial as the player left it. */
+  restoreDial(dial: string | undefined): void {
+    const at = dial === 'off' ? ALL_STATIONS.length : ALL_STATIONS.findIndex((s) => s.id === dial);
+    if (at < 0) return;
+    this.tuned = true;
+    this.stationIndex = at;
+  }
 
+  /** The local station, until the player has turned the dial. */
+  localStation(map: string): void {
+    const home = ALL_STATIONS.findIndex((s) => s.home === map);
+    if (!this.tuned && home >= 0) this.stationIndex = home;
+  }
+
+  private get station(): CurbsideStation | null {
+    return ALL_STATIONS[this.stationIndex] ?? null;
+  }
+  /** Can the radio be heard: in the car, or walking away from it? */
+  private get radioOn(): boolean {
+    const s = this.scene;
+    return this.menuMode !== 'title' && !!this.station && !!s && !s.afterHours && this.mix.radio > 0 && (!!s.car || (this.ctx?.currentTime ?? 0) - this.leftAt < PARKED_LONG);
+  }
+
+  /** Something happened: `amount` more tension for a while. */
+  stir(amount: number, seconds: number): void {
+    const t = this.ctx?.currentTime ?? 0;
+    this.stirred = t < this.stirUntil ? Math.max(this.stirred, amount) : amount;
+    this.stirUntil = Math.max(this.stirUntil, t + seconds);
+  }
+
+  /** The page will be busy (a map loading): write this many seconds of music ahead, so that it plays on meanwhile. */
+  brace(seconds = 10): void {
+    if (!this.ctx) return;
+    this.bracedUntil = this.ctx.currentTime + seconds;
+    for (const m of [this.score, this.radio, this.menu]) if (m) m.lookahead = seconds;
+    this.step();
+  }
+
+  /** Make room for speech, the scanner or a blast. */
+  makeRoom(by: 'voice' | 'scanner' | 'blast', seconds: number, strength = 1): void {
+    const m = this.mixer;
+    if (!m || this.muted) return;
+    const depth = (by === 'voice' ? 0.5 : by === 'scanner' ? 0.6 : 0.65) * Math.min(1, strength);
+    for (const name of ['score', 'radio', 'stings']) m.duck(name, depth, seconds, by === 'blast' ? 1.4 : 0.7, by === 'blast' ? 0.02 : 0.12);
+  }
+
+  private step(): void {
+    const { ctx, score, radio, menu, mixer } = this;
+    if (!ctx || !score || !radio || !menu || !mixer) return;
+    const t = ctx.currentTime;
+    if (this.bracedUntil && t > this.bracedUntil) {
+      this.bracedUntil = 0;
+      for (const m of [score, radio, menu]) m.lookahead = 1.2;
+    }
+    menu.step();
+    // Paused: nothing more is written, and it goes on from the same bar afterwards.
+    if (this.muted) return;
+    const s = this.scene;
+    const radioOn = this.radioOn;
+    if (s) {
+      const mood = moodOf(s.hour, s.night, s.rain, this.mood);
+      if (mood !== this.wanting.mood) this.wanting = { mood, since: t };
+      // A few seconds to be sure of the sky, but not on arriving somewhere.
+      if (mood !== this.mood && (s.map !== this.place || t - this.wanting.since > 5)) this.mood = mood;
+      this.place = s.map;
+      radio.setCabin({ outside: s.car ? 0 : 1, distance: s.parked?.distance ?? 0, pan: s.parked?.pan ?? 0, open: !!s.car?.open, speed: s.car?.speed ?? 0, signal: s.car?.signal ?? 1 });
+    }
+    radio.tune(radioOn ? this.station : null);
+    // The score stands aside for the radio, and stops costing anything once it has.
+    mixer.hold('score', 'radio', radioOn ? 1 : 0, radioOn ? 0.5 : 2);
+    if (!radioOn) this.quietSince = t;
+    const wanted = !s || this.menuMode === 'title' || (radioOn && (!score.piece || t - this.quietSince > 2.5)) || this.musicVolume === 0 || this.mix.score === 0 ? null : levelled(s.afterHours ? AFTER_HOURS : PLACE_THEMES[s.theme][this.mood]);
+    if (wanted !== score.piece) score.play(wanted, wanted ? 1.6 : 0.6);
+    score.step();
+    radio.step();
+  }
+
+  /** Update spatial Doppler sirens, heli rotor, and what the music follows. */
+  update(dt: number, stars: number, nearestCopDist: number, heliActive: boolean, scene: MusicScene | null = null): void {
+    if (!this.ctx || this.muted) return;
     const now = this.ctx.currentTime;
+    if (scene) {
+      if (scene.car || !scene.parked || scene.parked.distance > PARKED_FAR) this.leftAt = -Infinity;
+      else if (this.driving) this.leftAt = now;
+      this.driving = !!scene.car;
+      this.scene = scene;
+    }
+    const over = now < this.overUntil;
+    const tension = over ? 0 : tensionOf(stars, nearestCopDist, this.scene, now < this.stirUntil ? this.stirred : 0);
+    this.score?.setTension(tension);
+    this.radio?.setTension(tension);
+    if (!over && stars > this.stars && stars >= 2) this.playSting('heat');
+    else if (!over && stars === 0 && this.stars >= 2) this.playSting('clear');
+    this.stars = stars;
+
     if (this.sirenOsc && this.sirenGain) {
       if (this.synthSirens && stars >= 1 && nearestCopDist < 120) {
         this.sirenPhase += dt * (stars >= 3 ? 3.4 : 1.8);
@@ -288,7 +351,7 @@ export class CurbsideAudioController {
 
   /** Play Police Scanner squelch + roger pip. */
   playScannerPip(): void {
-    if (!this.ctx || !this.sfxGainNode || this.muted) return;
+    if (!this.ctx || !this.mixer || this.muted) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
@@ -298,14 +361,14 @@ export class CurbsideAudioController {
     g.gain.setValueAtTime(0.12, now);
     g.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
     osc.connect(g);
-    g.connect(this.sfxGainNode);
+    g.connect(this.mixer.channel('effects'));
     osc.start(now);
     osc.stop(now + 0.14);
   }
 
   /** Play Ice Cream Van chime jingle (for Borrowed Blues / Doreen!). */
   playIceCreamChime(): void {
-    if (!this.ctx || !this.sfxGainNode || this.muted) return;
+    if (!this.ctx || !this.mixer || this.muted) return;
     const notes = [523.25, 659.25, 783.99, 659.25, 880, 783.99];
     const now = this.ctx.currentTime;
     notes.forEach((f, idx) => {
@@ -316,37 +379,54 @@ export class CurbsideAudioController {
       g.gain.setValueAtTime(0.11, now + idx * 0.14);
       g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.14 + 0.13);
       o.connect(g);
-      g.connect(this.sfxGainNode!);
+      g.connect(this.mixer!.channel('effects'));
       o.start(now + idx * 0.14);
       o.stop(now + idx * 0.14 + 0.14);
     });
   }
 
-  /** Play musical sting ('pass' | 'fail' | 'stamp' | 'wasted' | 'countdown' | 'go'). */
-  playSting(kind: 'pass' | 'fail' | 'stamp' | 'wasted' | 'countdown' | 'go'): void {
-    if (!this.ctx || !this.sfxGainNode || this.muted) return;
-    const seqs: Record<typeof kind, number[]> = {
-      pass: [440, 554.37, 659.25, 880],
-      fail: [311.13, 277.18, 220],
-      stamp: [523.25, 783.99, 1046.5],
-      wasted: [220, 196, 164.81, 130.81],
-      countdown: [523.25],
-      go: [783.99, 1046.5],
+  /** A sting over whatever is playing, in its key and on its beat. */
+  playSting(kind: StingName): void {
+    const { ctx, mixer, score } = this;
+    // (The town goes about its business behind the title too, and is not heard over it.)
+    if (!ctx || !mixer || !score || this.muted || this.musicVolume === 0 || this.menuMode === 'title') return;
+    const host = this.radioOn ? this.radio!.host : null;
+    let made: MusicDef | null = null;
+    const at = score.sting((key, bpm) => levelled((made = sting(kind, key, bpm)), `sting-${kind}`), stingGrid(kind), host);
+    const depth = stingDuck(kind);
+    if (depth > 0) for (const name of ['score', 'radio']) mixer.duck(name, depth, at - ctx.currentTime + stingSeconds(kind, made!) * 0.8, 1.2, 0.15);
+    if (kind === 'wasted' || kind === 'busted') {
+      this.overUntil = ctx.currentTime + 6;
+      this.stirUntil = 0;
+      // The game stands still behind the card and sends no word of the tension until it is over.
+      score.release();
+      this.radio?.setTension(0);
+    } else if (kind === 'event') this.stir(0.3, 14);
+    else if (kind === 'nearmiss') this.stir(0.16, 5);
+  }
+
+  /** What the tools and tests look at. */
+  get playing(): { score: string | null; radio: string | null; menu: string | null; stage: number; voices: number } {
+    return {
+      score: this.score?.playing?.id ?? null, radio: this.radio?.host?.def.id ?? null, menu: this.menu?.playing?.id ?? null,
+      stage: this.score?.stage ?? 0, voices: (this.score?.voices ?? 0) + (this.radio?.voices ?? 0) + (this.menu?.voices ?? 0),
     };
-    const freqs = seqs[kind];
-    const now = this.ctx.currentTime;
-    freqs.forEach((f, i) => {
-      const o = this.ctx!.createOscillator();
-      const g = this.ctx!.createGain();
-      o.type = kind === 'wasted' ? 'sawtooth' : 'triangle';
-      o.frequency.value = f;
-      const t0 = now + i * 0.1;
-      g.gain.setValueAtTime(0.14, t0);
-      g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.24);
-      o.connect(g);
-      g.connect(this.sfxGainNode!);
-      o.start(t0);
-      o.stop(t0 + 0.25);
-    });
+  }
+
+  dispose(): void {
+    if (this.timer !== null) clearInterval(this.timer);
+    this.timer = null;
+    for (const o of [this.sirenOsc, this.rotorOsc]) {
+      try { o?.stop(); } catch { /* its context is gone */ }
+      o?.disconnect();
+    }
+    for (const m of [this.score, this.radio, this.menu, this.mixer]) m?.dispose();
+    this.sirenOsc = this.rotorOsc = null;
+    this.sirenGain = this.rotorGain = null;
+    this.score = this.menu = null;
+    this.radio = null;
+    this.mixer = null;
+    this.ctx = null;
+    this.menuMode = null;
   }
 }

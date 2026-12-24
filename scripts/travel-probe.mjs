@@ -194,6 +194,8 @@ const state = (page) => page.evaluate(() => {
     compiled: d.pipeline.perf.compileLog.filter((c) => c.kind === 'render' && !c.async).slice(-3).map((c) => c.label),
     gpu: { geometries: mem.geometries, textures: mem.textures, mb: Math.round((mem.total ?? 0) / 1048576), kinds: Object.fromEntries(Object.entries(mem).filter(([k, v]) => k !== 'total' && v).map(([k, v]) => [k, k.endsWith('Size') ? +(v / 1048576).toFixed(1) : v])), pipelines: d.pipeline.renderer._pipelines?.caches?.size ?? null },
     nodes: document.getElementsByTagName('*').length,
+    // The song on the radio, once there is sound.
+    radio: d.audio.context?.state === 'running' ? { station: d.radio.getStationLabel(), song: d.radio.playing.radio } : null,
   };
 });
 /** Runs in the page: how much of the road in is left before the car, m (Infinity: not on one). */
@@ -383,6 +385,9 @@ try {
         if (r.speedAfter < r.speedBefore * 0.6) problems.push(`${leg}: lost speed (${r.speedBefore} to ${r.speedAfter} m/s)`);
         if (later.speed < 4) problems.push(`${leg}: the held key was forgotten (${later.speed.toFixed(1)} m/s)`);
         if (Math.abs(now.hour - last.hour) > 0.5) problems.push(`${leg}: the hour jumped`);
+        // (A song may have ended just then: another of the same station's is as good.)
+        if (last.radio?.song && (last.radio.station !== now.radio?.station || !now.radio.song)) problems.push(`${leg}: the radio didn't play on (${JSON.stringify(last.radio)} to ${JSON.stringify(now.radio)})`);
+        console.log(`  the radio: ${last.radio?.song ?? 'silent'}, then ${now.radio?.song ?? 'silent'}`);
       }
       onRoute++;
     }

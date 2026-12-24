@@ -335,9 +335,18 @@ export { WeatherSound } from './audio/weatherSound';
 export { SoundKit, parseSoundPack, playEngine, engineMix, hear, type SoundClip, type SoundSpec, type PlayOptions, type EngineLayer, type Heard } from './audio/soundPack';
 export * from './world/contrails';
 export { DRUMS, DRUM_HITS, parseSteps, type Drum } from './audio/drums';
+export { KIT_DRUMS, COMP_TONES, KIT_RATE, renderKitDrum, renderComp, renderStringBass, type KitDrum, type CompTone, type StringBass } from './audio/bandKit';
+export { SCALES, parseChord, parseKey, voiceChord, degreeMidi, midiNote, type ChordSymbol, type MusicKey, type ScaleName } from './audio/chords';
+export { song, songSeconds, parseBeat, type SongSheet, type SongPart } from './audio/songSheet';
+export { AdaptiveScore, TENSION_LEVELS, type AdaptiveScoreOptions, type ScoreHost, type TensionLevel, type ScoreLayer } from './audio/adaptiveScore';
+export { Mixer, ceilingCurve, type MixerOptions } from './audio/mixer';
+export { measureLoudness, measureSpectrum, guessKeys, pulseClarity } from './audio/loudness';
 export {
   MUSIC_USES,
   MUSIC_LAYERS,
+  MUSIC_OVERLAYS,
+  type MusicOverlay,
+  type BasslineTone,
   type MusicUse,
   type MusicLayer,
   type PadTone,
@@ -358,6 +367,7 @@ export {
   scoreBars,
   parsePhrase,
   type ScoreBar,
+  type MusicEngineOptions,
 } from './audio/musicEngine';
 export { MusicDirector } from './audio/musicDirector';
 
