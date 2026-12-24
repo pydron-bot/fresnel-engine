@@ -141,6 +141,7 @@ jobs:
               npm run test:curbside:studio
               npm run test:offline:update
               npm run test:scene
+              npm run test:lighting
           - name: director
             run: npm run test:director
           - name: campaign and sound
