@@ -23,9 +23,10 @@ const curbside = (map, view) => ({
   path: 'curbside-city/index.html',
   query: `map=${map}&tier=phone&play=1`,
   ready: () => window.__fresnel?.stats?.().frames >= 1,
-  // One machine draws unchanged code the same each time; another differs by up to 0.24% and 44% (the approved pictures
-  // come from one machine, CI's from many). A missing small thing went unnoticed with the wider limits of the others.
-  limits: { area: 0.0015, block: 0.35 },
+  // Unchanged code has differed by up to 0.03% and 19.4%, and draws the same to the last digit on every machine tried.
+  // With the wider limits of the others, a missing small thing went unnoticed. (Approve from
+  // `build:demo`, which CI compares: the game's own build came out up to 0.24% and 44% different in small things.)
+  limits: { area: 0.001, block: 0.3 },
   shots: [
     ['day', 13],
     ['night', 22],
