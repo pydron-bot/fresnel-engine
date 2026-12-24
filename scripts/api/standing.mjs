@@ -6,6 +6,9 @@
  * so it needs a deprecation like a removal does.
  */
 export const EXPERIMENTAL_FILES = {
+  'webgpu/foliage/foliageField.ts': 'New in 9.0.0-rc.57, only Curbside draws with it',
+  'webgpu/foliage/foliageKinds.ts': 'New in 9.0.0-rc.57, its kinds are still being added to',
+  'webgpu/foliage/foliageTiles.ts': 'New in 9.0.0-rc.57, its tiles are still being repacked',
   'webgpu/foliage/hyperTextures.ts': 'New since 9.0.0-rc.50, its texture atlases are still being repacked',
   'webgpu/foliage/hyperTrees.ts': 'New since 9.0.0-rc.50, its options still change with each species',
   'webgpu/foliage/hyperUndergrowth.ts': 'New in 9.0.0-rc.51',

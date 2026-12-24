@@ -1,17 +1,20 @@
 import * as T from 'three/webgpu';
 import { CLOUD_PRESETS } from '../../src/webgpu/sky/clouds';
-import type { CurbsideMapId } from './livingCity';
+import { placeFor, type CurbsideMapId } from './places/index';
 
 // Collapse Cloud Lab's volume to one wind-advected field on the existing sky dome.
 // Scale down vertical and horizontal distances together for short city sightlines.
 export class StreetClouds {
   readonly shape = new T.Vector4();
   readonly plane = new T.Vector4();
-  constructor(private readonly region: CurbsideMapId) {}
+  private readonly fair;
+  constructor(region: CurbsideMapId) {
+    this.fair = CLOUD_PRESETS[placeFor(region).look.sky.clouds];
+  }
   update(dt: number, hour: number, storm: number, windX: number, windZ: number) {
     const sunset = Math.max(0, 1 - Math.min(Math.abs(hour - 6.5), Math.abs(hour - 18.5)) / 2.2);
     const overcast = T.MathUtils.clamp(storm, 0, 1);
-    const fair = CLOUD_PRESETS[this.region === 'sterling' ? 'Layered stratus' : 'Fair-weather cumulus'];
+    const { fair } = this;
     const warm = CLOUD_PRESETS['Dramatic sunset'];
     const dark = CLOUD_PRESETS['Towering thunderheads'];
     const value = (key: keyof typeof fair) =>
@@ -31,27 +34,22 @@ export class StreetClouds {
 }
 
 // A 4 KiB circular height strip. Red and green hold the two shorelines in
-// elevation, blue marks chimneys. Leave sightlines out to sea on the islands.
+// elevation, blue marks chimneys. A place leaves its sightlines out to sea.
 export function skylineStrip(region: CurbsideMapId) {
+  const { coast: standing, chimneys = false } = placeFor(region).look.sky.skyline!;
   const data = new Uint8Array(1024 * 4);
   let seed = 1287;
   const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
   for (let i = 0; i < 1024;) {
     const a = (i * Math.PI) / 512;
-    const port = region === 'sterling';
     const district = Math.max(0, Math.cos(3 * a) * 0.6 + Math.sin(7 * a) * 0.25 + 0.5);
     const far = 32 + 58 * district + random() * 42;
     const close = 10 + random() * 31 + 18 * district;
     const width = 4 + Math.floor(random() * 15);
-    const chimney = port && random() > 0.61;
+    const chimney = chimneys && random() > 0.61;
     for (let j = 0; j < width && i < 1024; ++j, ++i) {
       const angle = (i * Math.PI) / 512;
-      const coast =
-        region === 'lowkey'
-          ? Math.max(0, Math.cos(angle) * 2 - 1)
-          : port
-            ? Math.max(0, Math.cos(2 * angle) * 0.85 + 0.36)
-            : 1;
+      const coast = standing(angle);
       const stack = chimney && j < 2;
       data[4 * i] = Math.round(far * coast);
       data[4 * i + 1] = Math.round((stack ? 142 : close) * coast);

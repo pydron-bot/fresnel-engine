@@ -930,3 +930,6 @@ export function buildHyperTextureLibrary(barkSize = 256, leafSize = 256): HyperT
     },
   };
 }
+
+/** @internal The painters behind the libraries, for `foliageTiles.ts`. */
+export const hyperTexturePainters = { bakeBark, bakeUndergrowthTileRaw, drawTwig, drawLeaf, heightToNormal, makeRng };

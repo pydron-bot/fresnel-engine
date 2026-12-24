@@ -85,6 +85,9 @@ export * from './foliage/hyperTextures';
 export * from './foliage/hyperTrees';
 export * from './foliage/hyperUndergrowth';
 export * from './foliage/hyperBiomes';
+export * from './foliage/foliageTiles';
+export * from './foliage/foliageKinds';
+export * from './foliage/foliageField';
 
 // ---- Lighting: probe GI, area/festoon lights, clustered forward lights, virtual shadow maps
 export * from './lighting/gi';

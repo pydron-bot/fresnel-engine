@@ -26,7 +26,7 @@ import { NO_DEPTH } from '../../../src/webgpu/core/world';
 import { skylineStrip } from '../coastalSky';
 import { cloudColumn, islandEnv, ubHash, type N } from './ubTsl';
 import { harbourSky } from '../afterHoursSky';
-import type { CurbsideMapId } from '../story/curbsideSpawns';
+import { placeFor, type CurbsideMapId } from '../places/index';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const { clamp, dot, exp, float, floor, max, mix, normalize, pow, positionLocal, sin, smoothstep, step, texture3D, uniform, vec2, vec3, vec4 } = TSL as any;
@@ -110,7 +110,8 @@ function gradeInverseLut(tuning: Partial<AgxGradeTuning>): THREE.Data3DTexture {
 /** `grade`: the frame's grade (its tuning and the exposure uniform), for the raw sky on the handheld tiers. */
 export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; uniforms: AgxGradeUniforms } | null = null, harbour?: THREE.Texture, region?: CurbsideMapId): IslandSky {
   const lut = grade ? gradeInverseLut(grade.tuning) : null;
-  const strip = !harbour && region && ['sterling', 'city', 'lowkey'].includes(region) ? skylineStrip(region) : null;
+  const own = region ? placeFor(region).look.sky : null;
+  const strip = !harbour && region && own?.skyline ? skylineStrip(region) : null;
   const uRaw = uniform(0);
   const uClarity = uniform(1);
   const uHorizon = uniform(new THREE.Color(0xaec4dd));
@@ -146,11 +147,11 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
     const star = step(0.9975, ubHash(floor(sp))).mul(smoothstep(0, 0.25, up));
     c.addAssign(vec3(0.85, 0.9, 1).mul(star).mul(night).mul(sin(time.mul(2).add(ubHash(floor(sp).add(3)).mul(30))).mul(0.5).add(0.5)));
     // Compile only this region's sky into the existing dome, behind the moving cloud layer.
-    if (region === 'lowkey') {
+    if (own?.show === 'reef-dusk') {
       const dusk = low.mul(smoothstep(0, 0.04, up));
       const reef = mix(vec3(1, 0.32, 0.055), vec3(0.69, 0.08, 0.26), smoothstep(0.02, 0.23, up));
       c.assign(mix(c, reef, dusk.mul(exp(up.mul(-3))).mul(toward.mul(0.35).add(0.55))));
-    } else if (region === 'northridge') {
+    } else if (own?.show === 'aurora') {
       const phase = d.x.mul(8).add(d.z.mul(5)).add(time.mul(0.18)).toVar();
       const edge = sin(phase).mul(0.055).add(sin(phase.mul(2.7)).mul(0.02)).add(0.155);
       const h = up.sub(edge).toVar();
@@ -158,7 +159,7 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
       const glow = smoothstep(-0.04, 0.02, h).mul(exp(max(0, h).mul(-9))).mul(fringe);
       const colour = mix(vec3(0.04, 0.85, 0.56), vec3(0.5, 0.13, 0.96), smoothstep(0.01, 0.19, h));
       c.addAssign(colour.mul(glow).mul(night).mul(0.8));
-    } else if (region === 'testlake') {
+    } else if (own?.show === 'meteors') {
       // A short meteor trail, repeated around the horizon with staggered timing.
       const a = (TSL.atan as N)(d.z, d.x).mul(0.95493).toVar();
       const t = (TSL.fract as N)(time.mul(0.21).add(floor(a).mul(0.5))).toVar();
@@ -198,10 +199,10 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
     // At night the horizon keeps a glow, so whatever stands before it (hills, roofs, the far shore) reads dark on it.
     // (After Hours has a night sky of its own.)
     if (!harbour) c.addAssign(mix(vec3(...HORIZON_GLOW.graded), vec3(...HORIZON_GLOW.raw), uRaw).mul(exp(up.mul(-6))).mul(night).mul(uClarity.mul(0.5).add(0.5)));
-    if (region === 'testlake' || region === 'northridge') {
+    if (own?.ridges) {
       // Two distant ridgelines on the existing sky dome. Project on the unit
       // circle to close the azimuth seam, then fade to the exact waterline fog.
-      const alpine = region === 'northridge';
+      const alpine = own.ridges === 'alpine';
       const az = normalize(d.xz).toVar();
       const profile = (a: number, b: number) => sin(dot(az, vec2(a, b)));
       const peaks = profile(9, 5).mul(0.034).add(profile(23, -31).mul(0.023))
@@ -227,7 +228,7 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
       const perspective = mix(vec3(.65,.73,.84), vec3(.31,.43,.54), near);
       const mask = max(near, far).mul(smoothstep(.002,.024,up)).mul(uClarity);
       c.assign(mix(c, uHorizon.mul(perspective), mask));
-      if (region === 'sterling') {
+      if (own?.skyline?.chimneys) {
         const beacon = float(1).sub(smoothstep(.001,.005,up.sub(skyline.g.mul(.23)).abs()));
         c.addAssign(vec3(1,.09,.025).mul(skyline.b).mul(beacon).mul(night).mul(uClarity));
       }
