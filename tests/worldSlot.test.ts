@@ -75,6 +75,25 @@ describe('WorldSlot', () => {
     expect(next.free()).toEqual({ renderObjects: 2, geometries: 2, textures: 2, renderTargets: 1 });
   });
 
+  it('frees the storage buffers only it reads: three frees none but a geometry\'s', () => {
+    const { renderer, r } = fake();
+    const freed: object[] = [];
+    const attributes = { update: (_a: object, _type: number) => {}, delete: (a: object) => void freed.push(a) };
+    (r as unknown as { _attributes: object })._attributes = attributes;
+    const first = WorldSlot.current(renderer);
+    const next = WorldSlot.open(renderer);
+    const bones = {}, shared = {}, positions = {};
+    attributes.update(bones, 3);
+    attributes.update(shared, 4);
+    attributes.update(positions, 1);
+    next.run(() => attributes.update(shared, 4));
+    next.adopt();
+    first.free();
+    expect(freed).toEqual([bones]);
+    next.free();
+    expect(freed).toEqual([bones, shared]);
+  });
+
   it('frees in small parts with frames in between, sparing what the other world starts to draw meanwhile', () => {
     const { renderer, draw } = fake();
     const first = WorldSlot.current(renderer);

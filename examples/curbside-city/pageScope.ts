@@ -226,7 +226,10 @@ export class PageScope {
     this.behind = null;
   }
 
-  /** The page that got ready takes over: the running session's things come off, the new one's go on. In one task. */
+  /**
+   * The page that got ready takes over: the running session's things come off, the new one's go on. In one task, and
+   * the rest of that task is the new session's, even one begun {@link outside} the old one's.
+   */
   goLive(canvas: Element, keep: readonly Element[] = [], keepHtmlAttrs: readonly string[] = []): ReturnType<PageScope['close']> | null {
     const next = this.behind;
     if (!next) return null;
@@ -235,6 +238,7 @@ export class PageScope {
     this.open();
     this.behind = null;
     this.stoodIn = next;
+    this.away = false;
     next.goLive(canvas, keep, keepHtmlAttrs);
     return took;
   }

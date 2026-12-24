@@ -59,8 +59,6 @@ interface Running {
   pipeline: GamePipeline;
 }
 let now: Running | null = null;
-/** The first session's pipeline while it boots. */
-let pipeline: GamePipeline | null = null;
 /** The first pipeline's callbacks (it closes over nothing of the session: one that did would keep its whole map). */
 let first: CurbsidePipelineOptions = {};
 /** The next place, being got ready or ready. */
@@ -161,12 +159,14 @@ function takeOver(place: NextPlace, how: 'crossing' | 'switch', move: { dx: numb
   switching = false;
   crossings.push({ from: old.map, to: place.map, how, taskMs: performance.now() - t0, readyInMs: place.readyInMs, longestStepMs: place.pacer.stats.longestMs });
   if (crossings.length > 32) crossings.shift();
+  first = {};
   void retire(old);
 }
 
 /** The old map goes, a little each frame. */
 async function retire(old: Running): Promise<void> {
-  const pacer = new FramePacer({ share: 0.2, minMs: 2, maxMs: 8 });
+  // (Kept out of the new session's records: should they go on to a third place meanwhile, this still ends.)
+  const pacer = scope.keep(new FramePacer({ share: 0.2, minMs: 2, maxMs: 8 }));
   await pacer.next();
   old.session.disposeStorm?.();
   old.session.disposeDetail?.();
@@ -243,6 +243,7 @@ async function replace(to: string, how: 'crossing' | 'switch'): Promise<void> {
   // The renderer: the old world freed, its compiled pipelines held for the new one.
   const hold = holdShaderCaches(old.pipeline.renderer);
   const freed = old.pipeline.retire([old.session.scene]);
+  first = {};
   timer.lap('teardown: free old world');
   console.info(
     `[Curbside] to ${to} in this page: ${took.listeners} listeners, ${took.timers} timers, ${took.audio} audio off; ` +
@@ -279,6 +280,7 @@ function restoreAttrs(el: Element, attrs: [string, string][]): void {
 
 /** A session on the page itself, waited for: the first (`from` null), or one after another went ({@link replace}). */
 async function bootHere(map: string, from: GamePipeline | null, timer?: BootTimer): Promise<void> {
+  let pipeline = null as GamePipeline | null;
   const booted = bootCurbside({
     ...services,
     skipTitle: from !== null,

@@ -237,6 +237,7 @@ export class StandbyPage {
     for (const l of this.waitingListeners) this.page.listen(l.target, l.type, l.fn, l.opts);
     this.waitingListeners.length = 0;
     for (const t of this.intervals.values()) t.real = this.page.setInterval(t.fn, t.ms, ...t.args);
+    this.letGo();
   }
 
   /** Not needed after all. */
@@ -246,6 +247,13 @@ export class StandbyPage {
     this.state = 'dropped';
     this.waitingListeners.length = 0;
     this.intervals.clear();
+    this.letGo();
+  }
+
+  /** The wait is over: hold on to nothing of either session (the page keeps this object, for its intervals' numbers). */
+  private letGo(): void {
+    for (const o of [this.theirs, this.theirConsole, this.globals, this.console]) for (const k of Object.keys(o)) delete o[k];
+    this.world = this.onEnter = this.onLeave = null;
   }
 }
 

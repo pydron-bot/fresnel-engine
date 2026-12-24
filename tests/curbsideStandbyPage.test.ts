@@ -167,6 +167,24 @@ describe('a page getting ready behind the one on screen', () => {
     expect(scope.close().listeners).toBe(1);
   });
 
+  it('put on screen from outside the old session (by road), its things still come off when it goes', () => {
+    const { win, timers, intervals, tick } = p;
+    const keys = () => (win as unknown as Target).on.get('keydown')?.size ?? 0;
+    next.run(() => {
+      win.addEventListener('keydown', () => {});
+      win.setInterval(() => {}, 100);
+    });
+    scope.outside(() => win.setTimeout(() => {
+      scope.goLive(p.canvas as never);
+      win.addEventListener('keydown', () => {});
+      win.setTimeout(() => {}, 1000);
+    }, 0));
+    tick();
+    expect([keys(), intervals.size, timers.size]).toEqual([2, 1, 1]);
+    expect(scope.close()).toMatchObject({ listeners: 2, timers: 2 });
+    expect([keys(), intervals.size, timers.size]).toEqual([0, 0, 0]);
+  });
+
   it('dropped, none of its callbacks ever runs', async () => {
     let ran = 0;
     let settled!: () => void;

@@ -9,7 +9,7 @@
  * textures and geometries both worlds draw are the renderer's, counted by use, so the next world finds them ready.
  *
  * When a world ends, {@link WorldSlot.free} lets go of exactly what was its own: its render objects, and the
- * geometries, textures and render targets no other world has used.
+ * geometries, textures, storage buffers and render targets no other world has used.
  *
  * Reaches into three r186's internals (as `worldSwap.ts` does). {@link WorldSlot.supported} says whether it found
  * them; a renderer without them can only hold one world at a time.
@@ -29,6 +29,7 @@ interface RendererInternals {
   _geometries?: { attributeCall?: WeakMap<object, number>; _geometryDisposeListeners?: Map<THREE.BufferGeometry, unknown> };
   _pipelines?: object;
   _bindings?: object;
+  _attributes?: { update?(a: THREE.BufferAttribute, type: number): unknown; delete?(a: THREE.BufferAttribute): unknown };
   _textures?: { updateTexture?(t: THREE.Texture, o?: unknown): unknown; updateRenderTarget?(rt: THREE.RenderTarget, l?: number): unknown };
   _frameBufferTargets?: Map<unknown, THREE.RenderTarget>;
   backend?: { delete?(o: object): void };
@@ -58,6 +59,8 @@ class Noted<T extends object> {
 
 /** Render objects, geometries or textures let go between two rests ({@link WorldSlot.freeing}). */
 const FREE_AT_ONCE = 48;
+/** three's `AttributeType`: from here on the kinds a shader reads or writes as storage (STORAGE, INDIRECT). */
+const STORAGE = 3;
 
 /** The slot in use on each renderer, and every slot alive on it. */
 const slotsOf = new WeakMap<object, { current: WorldSlot; all: Set<WorldSlot> }>();
@@ -75,6 +78,7 @@ export class WorldSlot {
   /** What this world has uploaded or drawn into. */
   private readonly textures = new Noted<THREE.Texture>();
   private readonly targets = new Noted<THREE.RenderTarget>();
+  private readonly storage = new Noted<THREE.BufferAttribute>();
   private freed = false;
 
   /** Can this renderer hold more than one world? */
@@ -155,12 +159,15 @@ export class WorldSlot {
     internals(this.renderer)._currentRenderContext = null;
   }
 
-  /** Note a texture or render target this world uses (the renderer's own upload hooks call these). */
+  /** Note a texture, render target or storage buffer this world uses (the renderer's own upload hooks call these). */
   noteTexture(t: THREE.Texture): void {
     this.textures.add(t);
   }
   noteTarget(rt: THREE.RenderTarget): void {
     this.targets.add(rt);
+  }
+  noteStorage(a: THREE.BufferAttribute): void {
+    this.storage.add(a);
   }
 
   /** What the world holds: render objects, textures and render targets it has used. */
@@ -195,12 +202,13 @@ export class WorldSlot {
     const known = slotsOf.get(this.renderer)!;
     known.all.delete(this);
     // What the other worlds draw, looked at again after every rest: they go on drawing meanwhile.
-    const others = (): { geometries: Set<THREE.BufferGeometry>; textures: Set<THREE.Texture>; targets: Set<THREE.RenderTarget> } => {
-      const e = { geometries: new Set<THREE.BufferGeometry>(), textures: new Set<THREE.Texture>(), targets: new Set<THREE.RenderTarget>() };
+    const others = (): { geometries: Set<THREE.BufferGeometry>; textures: Set<THREE.Texture>; targets: Set<THREE.RenderTarget>; storage: Set<THREE.BufferAttribute> } => {
+      const e = { geometries: new Set<THREE.BufferGeometry>(), textures: new Set<THREE.Texture>(), targets: new Set<THREE.RenderTarget>(), storage: new Set<THREE.BufferAttribute>() };
       for (const s of known.all) {
         for (const g of s.geometries()) e.geometries.add(g);
         for (const t of s.textures.all()) e.textures.add(t);
         for (const t of s.targets.all()) e.targets.add(t);
+        for (const a of s.storage.all()) e.storage.add(a);
       }
       return e;
     };
@@ -246,8 +254,19 @@ export class WorldSlot {
         elsewhere = others();
       }
     }
+    // The buffers its shaders read by themselves (instances, bones, what the culler writes): three frees those of a
+    // geometry with it, and the rest never.
+    for (const a of this.storage.all()) {
+      if (elsewhere.storage.has(a)) continue;
+      r._attributes?.delete?.(a);
+      if (++n % FREE_AT_ONCE === 0) {
+        yield;
+        elsewhere = others();
+      }
+    }
     this.textures.clear();
     this.targets.clear();
+    this.storage.clear();
     // Nothing may be drawn in it again; a renderer still pointing at it gets empty books.
     if (known.current === this) {
       this.books = { objects: this.books.objects, contexts: make(this.books.contexts, this.renderer), lists: make(this.books.lists) };
@@ -258,7 +277,7 @@ export class WorldSlot {
   }
 }
 
-/** Tell the current slot of each texture the renderer uploads and each render target it draws into. */
+/** Tell the current slot of each texture and storage buffer the renderer uploads and each render target it draws into. */
 function watchUploads(renderer: THREE.WebGPURenderer): void {
   const textures = internals(renderer)._textures;
   if (!textures?.updateTexture || !textures.updateRenderTarget) return;
@@ -274,5 +293,12 @@ function watchUploads(renderer: THREE.WebGPURenderer): void {
   textures.updateRenderTarget = (rt, l) => {
     current().noteTarget(rt);
     return updateRenderTarget(rt, l);
+  };
+  const attributes = internals(renderer)._attributes;
+  if (!attributes?.update) return;
+  const update = attributes.update.bind(attributes);
+  attributes.update = (a, type) => {
+    if (type >= STORAGE) current().noteStorage(a);
+    return update(a, type);
   };
 }

@@ -289,6 +289,8 @@ try {
       await onward(args.shots ? 3500 : 1500);
       const later = await state(page);
       if (!args.menu && !args.old) {
+        // There it waits for the next leg, and nobody is after it (a wanted car standing still is an arrest).
+        await page.evaluate(() => window.curbsideDemo.setHeat(0));
         await page.evaluate(() => (window.__travel.drive = () => {
           const p = window.curbsideDemo.playerPhys;
           p.vx = p.vz = 0;
