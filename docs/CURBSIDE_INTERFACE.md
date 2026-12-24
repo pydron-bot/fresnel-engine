@@ -42,4 +42,9 @@ node scripts/curbside-screens.mjs --shots out --only title,world # and save pict
 node scripts/curbside-screens.mjs --query text=larger --sizes phone
 ```
 
-It mounts the real markup and classes with made-up numbers, no game and no GPU, and fails on a control under 44 px on touch, two controls or driving elements that overlap, or anything off the screen.
+```sh
+npm run test:curbside:touch                                    # the sticks and buttons under real fingers
+node scripts/curbside-touch.mjs --shots out                    # and save pictures
+```
+
+`test:curbside:screens` mounts the real markup and classes with made-up numbers, no game and no GPU, and fails on a control under 44 px on touch, two controls or driving elements that overlap, or anything off the screen.
