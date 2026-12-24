@@ -367,23 +367,26 @@ body.touch-playing .pr-title {
     margin-top: 1px;
   }
   body.touch-playing .pr-toast {
-    top: 242px;
+    top: calc(max(8px, env(safe-area-inset-top, 0px)) + clamp(44px, 12vmin, 54px) + 220px);
     font-size: 14px;
     max-width: calc(100vw - 24px);
     text-align: center;
   }
   body.touch-playing .hud .banner {
-    top: 238px;
-    font-size: 15px;
+    top: calc(max(8px, env(safe-area-inset-top, 0px)) + clamp(44px, 12vmin, 54px) + 220px);
+    font-size: 14px;
   }
   body.touch-playing .hud.obj-on .banner {
-    top: 238px;
+    top: calc(max(8px, env(safe-area-inset-top, 0px)) + clamp(44px, 12vmin, 54px) + 220px);
   }
-}
-@media (max-width: 380px) {
-  body.touch-playing .hud .squad-badge {
-    font-size: 8px;
-    letter-spacing: 0.06em;
+  body.touch-playing #relay {
+    top: calc(max(8px, env(safe-area-inset-top, 0px)) + clamp(44px, 12vmin, 54px) + 80px);
+    left: auto;
+    right: max(10px, env(safe-area-inset-right, 0px));
+    transform: none;
+    max-width: calc(100vw - 122px);
+    font-size: 10.5px;
+    padding: 4px 8px;
   }
 }
 
@@ -392,6 +395,12 @@ body.touch-playing .hud .squad-badge {
   overflow: hidden;
   text-overflow: ellipsis;
   font-size: 9px;
+}
+@media (max-width: 380px) {
+  body.touch-playing .hud .squad-badge {
+    font-size: 8px;
+    letter-spacing: 0.05em;
+  }
 }
 body.touch-playing .minimap {
   top: calc(max(8px, env(safe-area-inset-top, 0px)) + clamp(44px, 12vmin, 54px) + 80px);
@@ -421,11 +430,57 @@ body.touch-playing .radio {
   body.touch-playing .hud .obj-bar { height: 13px; }
   body.touch-playing .hud .obj-bar span { line-height: 13px; font-size: 9px; }
   body.touch-playing .hud .obj-base { font-size: 8.5px; margin-top: 2px; }
-  body.touch-playing .hud.obj-on .banner { top: 238px; }
+  body.touch-playing .hud.obj-on .banner { top: calc(max(8px, env(safe-area-inset-top, 0px)) + clamp(44px, 12vmin, 54px) + 220px); }
 }
 @media (max-height: 460px) {
-  body.touch-playing .minimap { display: none; }
-  body.touch-playing .radio { top: calc(max(8px, env(safe-area-inset-top, 0px)) + clamp(44px, 12vmin, 54px) + 74px); }
+  body.touch-playing .hud :is(.vitals, .weapon) {
+    width: min(164px, 38vw);
+    padding: 4px 6px;
+  }
+  body.touch-playing .hud .squad-badge {
+    font-size: 8px;
+    letter-spacing: 0.04em;
+  }
+  body.touch-playing .hud .objective {
+    transform: translateX(-50%) scale(0.62);
+    transform-origin: top center;
+    top: calc(max(8px, env(safe-area-inset-top, 0px)) + 44px);
+    min-width: 280px;
+  }
+  body.touch-playing .minimap {
+    display: block;
+    top: calc(max(8px, env(safe-area-inset-top, 0px)) + clamp(44px, 12vmin, 54px) + 80px);
+    left: max(10px, env(safe-area-inset-left, 0px));
+    transform: scale(0.68);
+    transform-origin: top left;
+  }
+  body.touch-playing #relay {
+    top: calc(max(8px, env(safe-area-inset-top, 0px)) + clamp(44px, 12vmin, 54px) + 6px);
+    font-size: 11px;
+    padding: 4px 8px;
+  }
+  body.touch-playing .radio {
+    top: calc(max(8px, env(safe-area-inset-top, 0px)) + clamp(44px, 12vmin, 54px) + 80px);
+    left: auto;
+    right: max(10px, env(safe-area-inset-right, 0px));
+    width: min(156px, 24vw);
+    max-height: 34px;
+    font-size: 8.5px;
+    text-align: right;
+  }
+  body.touch-playing .pr-card {
+    max-width: min(240px, calc(100vw - 410px));
+    font-size: 9px;
+    padding: 3px 6px;
+  }
+  body.touch-playing .pr-title { font-size: 8.5px; }
+  body.touch-playing .pr-clock { font-size: 14px; line-height: 1.1; }
+  body.touch-playing .pr-splits { font-size: 8.5px; }
+  body.touch-playing .pr-line { font-size: 8px; }
+  body.touch-playing .hud .killfeed { display: none; }
+  body.touch-playing .hud .banner { top: calc(max(8px, env(safe-area-inset-top, 0px)) + clamp(44px, 12vmin, 54px) + 74px); font-size: 10.5px; padding: 3px 14px; }
+  body.touch-playing .hud.obj-on .banner { top: calc(max(8px, env(safe-area-inset-top, 0px)) + clamp(44px, 12vmin, 54px) + 74px); font-size: 10.5px; padding: 3px 14px; }
+  body.touch-playing .pr-toast { top: calc(max(8px, env(safe-area-inset-top, 0px)) + clamp(44px, 12vmin, 54px) + 92px); font-size: 13px; }
 }
 @media (max-height: 319px) {
   body.touch-playing .radio, body.touch-playing .hud .killfeed { display: none; }

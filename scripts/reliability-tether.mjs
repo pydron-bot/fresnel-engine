@@ -113,48 +113,113 @@ await runChecks({
         ['nightfall', `seed=1&map=nightfall&tier=phone&backend=${backend}`],
         ['course', `seed=1&drill=course&tier=phone&backend=${backend}`],
       ];
+      const sizes = [
+        [393, 700],
+        [360, 640],
+        [430, 932],
+        [667, 375],
+        [844, 390],
+        [932, 430],
+      ];
       for (const [label, query] of modes) {
         await phone.turn(393, 700);
         await page.goto(`${base}index.html?${query}`);
         await page.waitForFunction(() => window.__tether && window.__tether.renderer && !window.__tether.renderer.busy);
         if (label !== 'course') await play(phone);
-        else await screenIs(page, 'playing');
+        else {
+          await screenIs(page, 'playing');
+          await page.tap('#view canvas');
+        }
+        await page.waitForFunction(() => document.body.classList.contains('touch-playing'));
         await drawn(page);
-        for (const [w, h] of [[393, 700], [360, 640], [430, 932]]) {
+        for (const [w, h] of sizes) {
           await phone.turn(w, h);
           await page.waitForTimeout(150);
-          const check = await page.evaluate(() => {
+          const check = await page.evaluate((modeLabel) => {
+            // Ensure transient callouts are measured at their live positions, then restore afterward.
+            const cleanups = [];
+            const banner = document.querySelector('.hud .banner');
+            if (banner && !banner.classList.contains('show')) {
+              const prevHtml = banner.innerHTML;
+              banner.innerHTML = 'ROUND 1 · LOCAL 9 ATTACK';
+              banner.classList.add('show');
+              cleanups.push(() => { banner.classList.remove('show'); banner.innerHTML = prevHtml; });
+            }
+            const radio = document.querySelector('.radio');
+            if (radio && !radio.children.length) {
+              const row = document.createElement('div');
+              row.textContent = 'ALPHA: Holding the line.';
+              radio.appendChild(row);
+              cleanups.push(() => row.remove());
+            }
+            const toast = document.querySelector('.pr-toast');
+            if (modeLabel === 'course' && toast && !toast.classList.contains('show')) {
+              const prevText = toast.textContent;
+              toast.textContent = 'LEAVE THE START ZONE TO GO';
+              toast.classList.add('show');
+              cleanups.push(() => { toast.classList.remove('show'); toast.textContent = prevText; });
+            }
+
+            const landscape = innerWidth > innerHeight;
+            const mm = document.querySelector('.minimap');
+            const minimapVisible = !!mm && getComputedStyle(mm).display !== 'none' && getComputedStyle(mm).visibility !== 'hidden' && mm.getBoundingClientRect().width > 20;
+
             const sels = [
               ['board', "#touch-controls [data-action='board']"],
               ['pause', "#touch-controls [data-action='pause']"],
               ['topbar', '.hud .topbar'],
               ['vitals', '.hud .vitals'],
+              ['badge', '.hud .squad-badge'],
               ['weapon', '.hud .weapon'],
               ['minimap', '.minimap'],
               ['objective', '.hud .objective'],
+              ['relay', '#relay'],
+              ['radio', '.radio'],
+              ['banner', '.hud .banner'],
               ['pr-card', '.pr-card'],
+              ['pr-toast', '.pr-toast'],
             ];
+            if (landscape) {
+              for (const act of ['stick', 'ability', 'throw', 'throwAlt', 'ads', 'alt', 'reload', 'use', 'fire', 'swap', 'jump', 'crouch', 'dodge']) {
+                sels.push([`btn:${act}`, `#touch-controls [data-action='${act}']`]);
+              }
+            }
             const rects = [];
             for (const [name, sel] of sels) {
               const el = document.querySelector(sel);
-              if (!el) continue;
+              if (!el || el.hidden) continue;
               const st = getComputedStyle(el);
               if (st.display === 'none' || st.visibility === 'hidden' || Number(st.opacity) === 0 || el.classList.contains('hidden')) continue;
               const r = el.getBoundingClientRect();
               if (r.width < 2 || r.height < 2) continue;
-              rects.push({ name, x0: r.left, y0: r.top, x1: r.right, y1: r.bottom, clip: r.left < -1 || r.right > innerWidth + 1 || el.scrollWidth > el.clientWidth + 2 });
+              const isBtn = name.startsWith('btn:');
+              rects.push({
+                name,
+                el,
+                isBtn,
+                x0: r.left,
+                y0: r.top,
+                x1: r.right,
+                y1: r.bottom,
+                clip: !isBtn && (r.left < -1 || r.right > innerWidth + 1 || el.scrollWidth > el.clientWidth + 2),
+              });
             }
             const overlaps = [];
             for (let i = 0; i < rects.length; i++) {
               for (let j = i + 1; j < rects.length; j++) {
                 const a = rects[i], b = rects[j];
+                if (a.isBtn && b.isBtn) continue;
+                if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
                 const ox = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0);
                 const oy = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
                 if (ox > 1 && oy > 1) overlaps.push(`${a.name}<->${b.name}(${Math.round(ox)}x${Math.round(oy)})`);
               }
             }
-            return { overlaps, clipped: rects.filter((r) => r.clip).map((r) => r.name) };
-          });
+            const clipped = rects.filter((r) => r.clip).map((r) => `${r.name}(sw=${r.el.scrollWidth}>cw=${r.el.clientWidth})`);
+            for (const fn of cleanups) fn();
+            return { overlaps, clipped, minimapVisible, landscape };
+          }, label);
+          assert(check.minimapVisible, `${label} ${w}x${h} minimap must be visible`);
           assert.deepEqual(check.overlaps, [], `${label} ${w}x${h} HUD overlaps: ${check.overlaps.join(', ')}`);
           assert.deepEqual(check.clipped, [], `${label} ${w}x${h} HUD clipped: ${check.clipped.join(', ')}`);
         }

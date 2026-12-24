@@ -2,6 +2,23 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-24 — Phone HUD leftovers fixed (`NOTES.md` 13:55 UTC)
+
+- **1. Landscape `.minimap` restored (`examples/tethered/src/client/touch.css`):** Removed `display: none` under `@media (max-height: 460px)`. Placed `.minimap` cleanly between `.vitals` and the stick (`scale(0.68)`, `origin: top left`), tightened landscape `.vitals`/`.weapon` (`min(164px, 38vw)`) and `.objective` (`scale(0.62)`), right-aligned `.radio` under `.weapon` (`min(156px, 24vw)`), slimmed `.banner`, and narrowed `.pr-card` (`min(240px, calc(100vw - 410px))`). Verified visible and clear of the stick, utility buttons, and panels at **`667×375`**, **`844×390`**, and **`932×430`**.
+- **2. `360×640` squad badge cascade fixed (`touch.css`):** Moved `@media (max-width: 380px)` (`font-size: 8px; letter-spacing: 0.05em`) **after** the base `font-size: 9px` rule so `8px` wins. `"ALPHA · SCRAP 120 · N BCN"` renders completely unclipped on `360×640`.
+- **3. Relay capture hint (`#relay`) cleared `.vitals`/`.weapon` (`touch.css`):** On portrait (`max-width: 570px`), moved `body.touch-playing #relay` beside `.minimap` (matching `.objective` and `.pr-card`). On landscape (`max-height: 460px`), moved it below `.topbar` (`+ 6px`). Also switched portrait and landscape `.banner` and `.pr-toast` `top` offsets from fixed px values to safe-area `calc(...)` so notched phones never push `.minimap`/`.objective` into `.banner`.
+- **4. Expanded `upright-hud` check (`scripts/reliability-tether.mjs`):** Now activates `body.touch-playing` on `course`, temporarily reveals `.banner`, `.radio`, and `.pr-toast` (on `course`) to verify their live rects, checks `#relay` and `.squad-badge` own `scrollWidth <= clientWidth + 2`, skips parent-child containment pairs, asserts `.minimap` is visible, and checks landscape touch-button clearance across all **4 modes × 6 sizes (`393×700`, `360×640`, `430×932`, `667×375`, `844×390`, `932×430`)**.
+- **Pictures (`docs/benchmarks/tether-shots/`):** updated `hud-deepcut-360x640.webp`, `hud-nightfall-393x700.webp`; added `hud-deepcut-667x375.webp`, `hud-deepcut-844x390.webp`, `hud-deepcut-932x430.webp`, `hud-nightfall-667x375.webp`, `hud-course-667x375.webp`.
+- **Verification:** `npm run build:tether`, `npm run test:tether:phone` (`webgl` all 8 passed: `portrait 4.2 s`, `budgets 29.8 s`, `upright-hud 40.7 s`, `rotation 1.3 s`, `thumbs 2.2 s`, `background 1.0 s`, `loss 10.2 s`, `loss-hidden 6.0 s`; `webgpu` all 8 passed: `portrait 4.3 s`, `budgets 29.3 s`, `upright-hud 41.1 s`, `rotation 1.3 s`, `thumbs 2.2 s`, `background 1.0 s`, `loss 9.9 s`, `loss-hidden 5.9 s`), and `npm run typecheck` (run last on commit).
+
+### Next
+- **Job 16:** Storm Rescue (`origin/wip/stormrescue` `618fcaa0`) — `test:external`, `?pilot` WebGPU/WebGL 2 × `phone`/`medium`/`high` (`?governor=0`), and `docs/benchmarks/STORM_RESCUE_REPORT.md`.
+- **Job 17:** TETHER cold load times across every map × `high`/`phone` × WebGPU/WebGL 2.
+- **Job 18:** Check whether `origin/wip/loading` (`cf164634`) sliced both freezes before running.
+
+### Blocked / Questions
+- None.
+
 ## 2026-12-24 — Job 15 follow-up: `origin/wip/loading` `b61a5832` fixes `districtBanner` — `24/24` travel legs passed
 
 Measured `origin/wip/loading` `b61a5832` on the Quadro P1000 (`typecheck` passed, `build:site` clean). Full tables in `docs/benchmarks/CURBSIDE_LOADING_PROTOTYPE.md`.
