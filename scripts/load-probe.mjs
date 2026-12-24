@@ -1,6 +1,6 @@
 /**
  * Where Curbside's loading time goes, from a built `dist-demo/` in headless Chromium:
- *   node scripts/load-probe.mjs [--dist=dist-demo] [--backend=webgpu|webgl] [--query=instanceTwins=0] [--profile]
+ *   node scripts/load-probe.mjs [--dist=dist-demo] [--backend=webgpu|webgl] [--tier=phone] [--query=instanceTwins=0] [--profile]
  * Prints the boot steps the game times itself, and with --profile the functions the main thread spent it in.
  * Software rendering: compare two builds with it, not with a phone.
  */
@@ -40,7 +40,7 @@ try {
     await cdp.send('Profiler.setSamplingInterval', { interval: 1000 });
     await cdp.send('Profiler.start');
   }
-  const query = `?play=1&view=chase&tier=phone&seed=17&backend=${backend}&${arg('query', '')}`;
+  const query = `?play=1&view=chase&tier=${arg('tier', 'phone')}&seed=17&backend=${backend}&${arg('query', '')}`;
   await page.goto(`http://127.0.0.1:${server.address().port}/curbside-city/index.html${query}`);
   await page.waitForFunction(() => window.curbsideBootTimings?.length, null, { timeout: 240000 });
   const boot = await page.evaluate(() => window.curbsideBootTimings[0]);
