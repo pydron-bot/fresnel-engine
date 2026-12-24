@@ -4,6 +4,7 @@
  */
 import { keepOriginal, type WeatherState } from '../../../src/index';
 import { defaultCred, sanitiseCred, type CredSave } from './curbsideProgression';
+import { PLACE_IDS } from '../places/ids';
 import { CURBSIDE_SIDE_MODES_UNLOCK } from './curbsideJobs';
 
 export const SAVE_VERSION = 1;
@@ -263,7 +264,7 @@ export function sharedFrom(save: Pick<CurbsideSaveData, 'cash' | 'unlocks' | 'cr
   return { ...(prev ?? {}), v: Math.max(SHARED_VERSION, prev?.v ?? 0), cash: save.cash, unlocks: [...sharedIds(save.unlocks), ...unknownIds(prev?.unlocks)], cred: save.cred };
 }
 
-const WORLD_KEYS = ['city', 'lowkey', 'northridge', 'testlake', 'sterling'].map(worldSaveKey);
+const WORLD_KEYS = PLACE_IDS.map(worldSaveKey);
 
 /** Whether there is progress here. An empty wallet with no map's save is only what opening the game once leaves. */
 export function hasCurbsideSave(store: CurbsideSaveStorage, worldId = 'city'): boolean {

@@ -70,7 +70,7 @@ export type ForestSolid =
  * every tree, measured from forest.glb's trunk bases) and the rocks, logs and stumps. Ferns, salal, grass and
  * flowers are driven through.
  */
-const TREE_TRUNKS: Readonly<Partial<Record<ForestKind | UnderKind, ReadonlyArray<readonly [number, number, number]>>>> = {
+export const TREE_TRUNKS: Readonly<Partial<Record<ForestKind | UnderKind, ReadonlyArray<readonly [number, number, number]>>>> = {
   fir: [[0, 0, 0.35]], spruce: [[0, 0, 0.3]], pine: [[0, 0, 0.35]], fir_young: [[0, 0, 0.25]], aspen: [[0, 0, 0.25]],
   cedar: [[0, 0, 0.55]], fir_tall: [[0, 0, 0.4]], snag: [[0, 0, 0.35]],
   fir_stand: [[0, 0, 0.38], [3.6, -1.8, 0.32], [-3.4, -2.4, 0.31], [-2.6, 3, 0.36], [2.8, 3.2, 0.3], [4.8, 0.4, 0.3]],

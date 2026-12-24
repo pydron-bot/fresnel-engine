@@ -674,10 +674,9 @@ export interface BarkLine {
   temper?: CitizenTemper;
   role?: CitizenRole;
   worker?: boolean;
-  /** Only said on these maps (everywhere when left out). */
-  on?: readonly BarkMap[];
 }
-export type BarkMap = 'city' | 'lowkey' | 'northridge' | 'testlake' | 'sterling';
+/** What people say, by what brings it on. A place has its own beside {@link CITY_BARK_BANK}'s (`places/`). */
+export type BarkBank = Partial<Readonly<Record<BarkCue, readonly BarkLine[]>>>;
 
 /** Passing remarks: silent bubbles, seldom, and none twice in a while. */
 const REMARKS: ReadonlySet<BarkCue> = new Set(['hello', 'smalltalk', 'rain', 'admire', 'grudge', 'fond', 'wave', 'tut']);
@@ -690,62 +689,17 @@ export const CITY_BARK_BANK: Readonly<Record<BarkCue, readonly BarkLine[]>> = {
   hello: [
     { text: 'Good {time}! I’m {first}.' },
     { text: 'Alright, neighbour? Lovely {time} for a walk.', role: 'local' },
-    { text: 'Hi! My map’s upside down — is this Neon Mile?', role: 'tourist', on: ['city'] },
-    { text: 'Hi! Which way’s the beach? Every way? Lovely.', role: 'tourist', on: ['lowkey'] },
-    { text: 'Hi! Is it always this quiet up here?', role: 'tourist', on: ['northridge'] },
     { text: 'Hey there.' },
     { text: 'Nice {time} for it.' },
     { text: 'Mind how you go.' },
     { text: 'Yes? Make it snappy.', temper: 'grumpy' },
     { text: 'Oh! Hello. Sorry, you made me jump.', temper: 'nervous' },
     { text: 'Alright, mate. No rush.', temper: 'laidback' },
-    { text: 'Grand {time} along the ridge, isn’t it?', on: ['northridge'] },
   ],
   smalltalk: [
-    { text: 'Mayor Lull wants Quietest City. Good luck gagging the pigeons.', on: ['city'] },
-    { text: 'Best pizza’s on Cobble Row. Don’t let anyone tell you different.', on: ['city'] },
     { text: 'On my break from {place}. Don’t grass me up.', worker: true, temper: 'laidback' },
     { text: 'Shift at {place} starts soon. Life of a {job}!', worker: true },
     { text: 'A car alarm sang to me all night. I know every note.' },
-    { text: 'Doreen’s ice cream van still plays chimes before ten.', on: ['city'] },
-    { text: 'They’re fining people for whistling now. Whistling!', on: ['city'] },
-    { text: 'Rent’s up again. The view’s still a brick wall.', on: ['city'] },
-    { text: 'Three roadworks on one street. I counted.', on: ['city'] },
-    { text: 'I only came out for milk.', on: ['city'] },
-    { text: 'Rustwater smells better than it used to. Not much better.', on: ['city'] },
-    { text: 'Somebody parked across my door. Again.', on: ['city'] },
-    { text: 'That tower wasn’t there last week, I swear.', on: ['city'] },
-    { text: 'Lights on Glass Heights never go off. Who pays for that?', on: ['city'] },
-    { text: 'Pigeon looked me dead in the eye this morning.', on: ['city'] },
-    { text: 'I’d move to the island if I could stand the sand.', on: ['city'] },
-    { text: 'Tide’s out. So’s half the town.', on: ['lowkey'] },
-    { text: 'Sand in the car, sand in the bed, sand in the toaster.', on: ['lowkey'] },
-    { text: 'You can see the City from the causeway on a clear night. Close enough.', on: ['lowkey'] },
-    { text: 'Gull had my chips. Whole bag. Didn’t even run.', on: ['lowkey'] },
-    { text: 'Storm shutters are up. Or I forgot to take them down.', on: ['lowkey'] },
-    { text: 'Lighthouse kept me awake. Can’t complain, it’s doing its job.', on: ['lowkey'] },
-    { text: 'The shrimp hut’s sold out. It’s barely lunchtime.', on: ['lowkey'] },
-    { text: 'Nobody’s in a hurry here. Except whoever drives like that.', on: ['lowkey'] },
-    { text: 'I came for a weekend. That was six years ago.', on: ['lowkey'] },
-    { text: 'Flame trees are out. Best time of year.', on: ['lowkey'] },
-    { text: 'Bait shop’s got a queue. Must be biting.', on: ['lowkey'] },
-    { text: 'Heard the sawmill starting up before dawn. Better than a rooster.', on: ['northridge'] },
-    { text: 'Bear got in the bins again. Left the salad.', on: ['northridge'] },
-    { text: 'Snow on the tops already. Won’t be long.', on: ['northridge'] },
-    { text: 'Watch for deer on the valley bends at dusk.', on: ['northridge'] },
-    { text: 'Logging truck went by like it was late for its own funeral.', on: ['northridge'] },
-    { text: 'No signal past the covered bridge. That’s why I like it.', on: ['northridge'] },
-    { text: 'Lights over the ridge last night. Green ones. Beautiful.', on: ['northridge'] },
-    { text: 'Drive-in’s showing the same film as last month.', on: ['northridge'] },
-    { text: 'Somebody carved a bear with a chainsaw. It’s quite good, actually.', on: ['northridge'] },
-    { text: 'The mine’s been shut for years. So who’s that lamp?', on: ['northridge'] },
-    { text: 'My truck starts when it feels like it.', on: ['northridge'] },
-    { text: 'Third shift is still unloading that ship.', on: ['sterling'] },
-    { text: 'Ferry stopped running when they built the second bridge.', on: ['sterling'] },
-    { text: 'Water’s flat as a plate this {time}.', on: ['testlake'] },
-    { text: 'They close half the road to test cars. Nobody asks what for.', on: ['testlake'] },
-    { text: 'Caught one this big. No, I haven’t got a photo.', on: ['testlake'] },
-    { text: 'Main Street’s one street, but it’s a good one.', on: ['testlake'] },
     { text: 'Shoes two sizes too small. Never buy in a sale.' },
     { text: 'I’ve told that dog a hundred times.' },
     { text: 'Lost my keys. Found my other keys.' },
@@ -797,9 +751,6 @@ export const CITY_BARK_BANK: Readonly<Record<BarkCue, readonly BarkLine[]>> = {
     { text: 'Bit of drizzle never hurt anyone.' },
     { text: 'There goes the washing.' },
     { text: 'It’s only wet if you stop.' },
-    { text: 'Every shelter’s full of people pretending they’re not cold.', on: ['city'] },
-    { text: 'Rain on the sea. Can’t tell where one stops.', on: ['lowkey'] },
-    { text: 'That’ll be snow on the pass.', on: ['northridge'] },
   ],
   admire: [
     { text: 'Sweet ride! Listen to that engine!' },
@@ -812,7 +763,6 @@ export const CITY_BARK_BANK: Readonly<Record<BarkCue, readonly BarkLine[]>> = {
   ],
   fond: [
     { text: 'Hey! Good to see a friendly face!' },
-    { text: 'Alright, legend! Keep giving the Mayor headaches!', on: ['city'] },
     { text: 'There’s my favourite troublemaker!' },
   ],
   robbedBy: [
@@ -970,7 +920,8 @@ export class BarkSystem {
   constructor(
     private readonly roster: CitizenRoster,
     private readonly news: TownNews,
-    private readonly map: BarkMap = 'city',
+    /** What is said only here. */
+    private readonly local: BarkBank = {},
   ) {
     this.lastSpokeAt = new Float64Array(roster.people.length).fill(-999);
   }
@@ -1019,12 +970,12 @@ export class BarkSystem {
       if (gossip) return this.pushBubble(pedId, c, cue, gossip);
     }
 
-    const lines = CITY_BARK_BANK[cue];
+    const own = this.local[cue];
+    const lines = own ? [...CITY_BARK_BANK[cue], ...own] : CITY_BARK_BANK[cue];
     const cueIdx = BARK_CUES.indexOf(cue);
     const candidates: number[] = [];
     for (let i = 0; i < lines.length; i++) {
       const l = lines[i];
-      if (l.on && !l.on.includes(this.map)) continue;
       // A remark made lately goes unsaid, unless they were spoken to.
       if (remark && !urgent && this.time - (this.saidAt.get(l.text) ?? -999) < REMARK_REST) continue;
       if (l.role && l.role !== c.role) continue;
