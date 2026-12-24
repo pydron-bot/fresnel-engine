@@ -9,7 +9,11 @@
  * frame's matrices where there are motion vectors. Only where that is all there is to it: the same material and
  * everything else three goes by, and nothing else of the first mesh's in the result (`range()` makes values per copy).
  * Anything else is built as three does.
- * WebGPU, where the matrices are in a storage buffer (`stableShaders.ts`).
+ *
+ * WebGPU reads the matrices from a storage buffer (`stableShaders.ts`). WebGL 2 has none, and three writes the number
+ * of copies into the code: here it reads the matrices as instanced vertex attributes, as three does for a mesh with
+ * more copies than fit a uniform buffer. That takes 4 attributes (8 with motion vectors) of the 16 many devices have,
+ * so a shader that would need more than there are is built three's own way.
  */
 import * as THREE from 'three/webgpu';
 import { STABLE, stabilizeInstances } from './stableShaders';
@@ -154,11 +158,20 @@ function watchLastFrames(): void {
     return needed;
   };
 }
-/** What a build does after each draw of its mesh, and whether that is certain to be {@link watchLastFrames three's own}. */
-function afterDraw(state: BuiltState): { events: object[]; known: boolean } {
+/** What a build does after each draw of its mesh, and which of it is {@link watchLastFrames three's own}. */
+function afterDraw(state: BuiltState): { events: object[]; own: object[] } {
   const events = state.updateAfterNodes.filter((n) => (n as { eventType?: string }).eventType === Events().AFTER_OBJECT);
-  const [event] = events as { id: number }[];
-  return { events, known: events.length === 1 && askedAt.get(state.updateAfterNodes)?.has(event.id - 1) === true };
+  const asked = askedAt.get(state.updateAfterNodes);
+  return { events, own: events.filter((n) => asked?.has((n as { id: number }).id - 1)) };
+}
+/** What `state` does after each draw, with three's own part of it done for the mesh with these matrices. */
+function keepingLast(state: BuiltState, matrices: Attribute): object[] {
+  const { own } = afterDraw(state);
+  return state.updateAfterNodes.map((n) => (!own.includes(n) ? n : new (Events())(Events().AFTER_OBJECT, () => {
+    const last = lastOf(matrices);
+    last.array.set(matrices.array);
+    last.version = matrices.version;
+  })));
 }
 
 const own = (group: Group) => group.bindings[0]?.groupNode?.shared !== true;
@@ -192,8 +205,8 @@ function partsOf(state: BuiltState, mesh: THREE.InstancedMesh): { bindings: Map<
       else if (attribute.array === last?.array) columns.last++;
     } else if (attribute.isInstancedBufferAttribute) return null;
   }
-  const { events, known } = afterDraw(state);
-  if (known ? !last : events.length > 0 || columns.last > 0) return null;
+  const { events, own: [three] } = afterDraw(state);
+  if (three ? events.length > 1 || !last : events.length > 0 || columns.last > 0) return null;
   const colours = attributes.size - [...attributes].filter((a) => a.node!.attribute!.isInterleavedBufferAttribute).length;
   return columns.now === 4 && (columns.last === 4 || columns.last === 0) && colours <= 1 ? { bindings, attributes } : null;
 }
@@ -203,8 +216,7 @@ export function twinState(state: BuiltState, from: THREE.InstancedMesh, to: THRE
   const parts = partsOf(state, from);
   if (!parts || (from.instanceColor && !to.instanceColor)) return null;
   const now = matricesOf(to);
-  const [lastFrame] = afterDraw(state).events;
-  const last = lastFrame ? lastOf(now) : null;
+  const last = afterDraw(state).own.length ? lastOf(now) : null;
   const bindings = state.bindings.map((group) => {
     if (!own(group)) return group;
     const copy = Object.assign(Object.create(Object.getPrototypeOf(group)), group) as Group;
@@ -228,14 +240,9 @@ export function twinState(state: BuiltState, from: THREE.InstancedMesh, to: THRE
   const nodeAttributes = state.nodeAttributes.map((a) => (parts.attributes.has(a)
     ? Object.assign(Object.create(Object.getPrototypeOf(a)), a, { node: Object.create(a.node!, { attribute: { value: viewFor(a.node!.attribute!), writable: true, enumerable: true } }) }) as NodeAttribute
     : a));
-  // As three's own event does for the mesh it built for.
-  const updateAfterNodes = state.updateAfterNodes.map((n) => (n !== lastFrame ? n : new (Events())(Events().AFTER_OBJECT, () => {
-    last!.array.set(now.array);
-    last!.version = now.version;
-  })));
   const State = state.constructor as new (...a: unknown[]) => BuiltState;
   const twin = new State(state.vertexShader, state.fragmentShader, state.computeShader, nodeAttributes, bindings, state.updateNodes,
-    state.updateBeforeNodes, updateAfterNodes, state.observer, state.hardwareClipping, state.transforms);
+    state.updateBeforeNodes, keepingLast(state, now), state.observer, state.hardwareClipping, state.transforms);
   const event = keepUpEvent(twin, to);
   if (event) twin.updateBeforeNodes = [event, ...state.updateBeforeNodes];
   return twin;
@@ -252,7 +259,7 @@ function twinKey(r: RenderObject): string {
 }
 
 const eligible = ({ object: o }: RenderObject) =>
-  o.isInstancedMesh === true && !o.morphTexture && !(o as { skeleton?: unknown }).skeleton &&
+  o.isInstancedMesh === true && o.instanceMatrix.count > 0 && !o.morphTexture && !(o as { skeleton?: unknown }).skeleton &&
   (o.instanceColor as { isStorageInstancedBufferAttribute?: boolean } | null)?.isStorageInstancedBufferAttribute !== true;
 
 /** Vertex inputs a built shader takes of the device's, counting the copy's and the vertex's number, which some drivers do. */
@@ -296,7 +303,7 @@ export function shareInstanceBuilds(renderer: THREE.WebGPURenderer, check?: (our
   const nodes = (renderer as unknown as { _nodes?: Nodes })._nodes;
   const { isWebGPUBackend, gl } = renderer.backend as unknown as { isWebGPUBackend?: boolean; gl?: WebGL2RenderingContext };
   let saved = 0;
-  if (!isWebGPUBackend || !nodes?.nodeBuilderCache || typeof nodes.getForRender !== 'function') return () => 0;
+  if (!(isWebGPUBackend || gl) || !nodes?.nodeBuilderCache || typeof nodes.getForRender !== 'function') return () => 0;
   const inputs = isWebGPUBackend ? Infinity : (gl!.getParameter(gl!.MAX_VERTEX_ATTRIBS) as number);
   watchLastFrames();
 
@@ -320,9 +327,13 @@ export function shareInstanceBuilds(renderer: THREE.WebGPURenderer, check?: (our
       nodes.nodeBuilderCache.delete(nodes.getForRenderCacheKey(r));
       nodes.get(r).nodeBuilderState = undefined;
     }
-    // On a stand-in: three remembers for a mesh how its last frame's matrices are read.
+    // On a stand-in: three remembers for a mesh how its last frame's matrices are read. (And looks for them by the mesh.)
     r.object = Object.create(mesh) as THREE.InstancedMesh;
-    try { return useViews(lending(mesh, false, () => original.call(nodes, r) as BuiltState), mesh); } finally { r.object = mesh; }
+    try {
+      const built = useViews(lending(mesh, false, () => original.call(nodes, r) as BuiltState), mesh);
+      built.updateAfterNodes = keepingLast(built, matricesOf(mesh));
+      return built;
+    } finally { r.object = mesh; }
   };
 
   nodes.getForRender = function (r, useAsync) {
@@ -362,9 +373,10 @@ export function shareInstanceBuilds(renderer: THREE.WebGPURenderer, check?: (our
 const DECLARED = /^[ \t]*(?:(nodeUniform\d+) : (.+?),?|(?:uniform )?((?:(?:low|medium|high)p )?\w+) (nodeUniform\d+);)$\n/gm;
 /**
  * A state's code with its uniforms and buffers numbered by first use, their declarations left out (the order in which
- * they are declared differs from build to build); and each uniform's type and value.
+ * they are declared differs from build to build); and each uniform's type and value (not of one that is set again
+ * before each draw or frame: it still holds the last mesh's).
  */
-function plain(state: BuiltState): { lines: string[]; uniforms: string } {
+function plain(state: BuiltState): { lines: string[]; uniforms: string[] } {
   const code = `${state.vertexShader}\n${state.fragmentShader}`;
   const declared = new Map([...code.matchAll(DECLARED)].map((m) => [m[1] ?? m[4], m[2] ?? m[3]]));
   const names = new Map<string, string>();
@@ -373,13 +385,18 @@ function plain(state: BuiltState): { lines: string[]; uniforms: string } {
     return names.get(n)!;
   }).split('\n');
   const values = new Map<string, unknown>();
+  // (A reference sets the uniform in it, a texture those for its own matrix and which way up it is.)
+  const kept = new Set<unknown>([...state.updateNodes, ...state.updateBeforeNodes].flatMap((n) => {
+    const { node, _matrixUniform, _flipYUniform } = n as Record<string, unknown>;
+    return [n, node, _matrixUniform, _flipYUniform];
+  }));
   for (const group of state.bindings) {
     for (const b of group.bindings as (Binding & { uniforms?: { name: string; nodeUniform?: { node?: ValueNode } }[] })[]) {
-      for (const u of b.uniforms ?? []) values.set(u.name, u.nodeUniform?.node?.value);
+      for (const u of b.uniforms ?? []) values.set(u.name, kept.has(u.nodeUniform?.node) ? 'set again' : u.nodeUniform?.node?.value);
     }
   }
   const text = (v: unknown) => String((v as { toArray?(): number[] } | null)?.toArray?.() ?? v);
-  return { lines, uniforms: [...names].filter(([, u]) => u.startsWith('u')).map(([name, u]) => `${u} ${declared.get(name)} ${text(values.get(name))}`).join('\n') };
+  return { lines, uniforms: [...names].filter(([, u]) => u.startsWith('u')).map(([name, u]) => `${u} ${declared.get(name)} ${text(values.get(name))}`) };
 }
 
 /** How a reused state differs from three's own for the same mesh, in anything the renderer reads; [] where it doesn't. */
@@ -390,7 +407,7 @@ export function twinDifferences(ours: BuiltState, built: BuiltState): string[] {
   const [mine, theirs] = [ours, built].map(plain);
   mine.lines.forEach((line, i) => { if (line !== theirs.lines[i] && out.length < 3) out.push(`code line ${i + 1}: ${line.trim()} / ${theirs.lines[i]?.trim()}`); });
   same('code length', mine.lines.length, theirs.lines.length);
-  same('uniforms', mine.uniforms, theirs.uniforms);
+  mine.uniforms.forEach((u, i) => { if (u !== theirs.uniforms[i] && out.length < 6) out.push(`uniform ${u} / ${theirs.uniforms[i]}`); });
   same('attributes', ours.nodeAttributes.length, built.nodeAttributes.length);
   ours.nodeAttributes.forEach((a, i) => {
     const b = built.nodeAttributes[i];
