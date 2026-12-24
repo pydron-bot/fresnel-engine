@@ -32,7 +32,7 @@ import { encodeMap, readMap } from '../examples/curbside-city/workshop/roads';
 import { MAP_VERSION } from '../examples/curbside-city/workshop/mapFile';
 import { exportProfile, importProfile } from '../examples/curbside-city/workshop/profile';
 import { NightCircuit, nightSaveKey } from '../examples/curbside-city/nightCircuit';
-import { SAVE_VERSION, SHARED_KEY, loadCurbsideSave, storeCurbsideSave } from '../examples/curbside-city/story/curbsideSave';
+import { SAVE_VERSION, SHARED_KEY, hasCurbsideSave, loadCurbsideSave, progressFor, storeCurbsideSave } from '../examples/curbside-city/story/curbsideSave';
 import { Career } from '../examples/tethered/src/client/career';
 import { readPilotLogin } from '../examples/tethered/src/client/quick';
 import { applyStoredTuning, loadPresets, savePresets } from '../examples/tethered/src/dev/presets';
@@ -343,6 +343,31 @@ describe('Curbside progress and wallet', () => {
     const other = new Memory();
     expect(() => importProfile(other, backup)).toThrow('newer Curbside (version 2)');
     expect(other.data.size).toBe(0);
+  });
+
+  it('gives the game’s own store this map’s packages, and everything the player owns', () => {
+    const s = new Memory(json('curbside-saves-v1.json'));
+    // What the store holds after a drive in the city, on the way to a map with packages of its own.
+    const held = {
+      cash: 500, totalCred: 0, bestCred: 9000, foundPackages: [0, 1, 7], passedJobs: ['s1-wrongstop'], passedFrenzies: ['fz-drift'],
+      exportsDone: ['taxi-any-1'], ownedUpgrades: ['spraycard', 'sideModes'], gangRespect: { saints: 9 },
+    };
+    const city = loadCurbsideSave(s, 'city');
+    expect(progressFor(city, held)).toMatchObject({ cash: 4703, totalCred: 900, bestCred: 9000, foundPackages: city.packages, ownedUpgrades: ['armour', 'spraycard', 'scanner'], gangRespect: city.respect });
+    expect(progressFor(city, held).passedJobs).toEqual(expect.arrayContaining([...city.missions, 's1-wrongstop']));
+    // A map never visited has none, whatever the last one had.
+    expect(progressFor(loadCurbsideSave(s, 'northridge'), held)).toMatchObject({ cash: 4703, foundPackages: [], exportsDone: [] });
+  });
+
+  it('doesn’t take the empty wallet of a first visit for progress', () => {
+    const s = new Memory();
+    loadCurbsideSave(s, 'city');
+    expect([...s.data.keys()]).toEqual([SHARED_KEY]);
+    expect(hasCurbsideSave(s, 'city')).toBe(false);
+    for (const wallet of [{ cash: 5 }, { unlocks: ['armour'] }, { cred: { total: 1, picked: 0, perks: {} } }])
+      expect(hasCurbsideSave(new Memory({ [SHARED_KEY]: JSON.stringify({ v: 1, cash: 0, unlocks: [], ...wallet }) }), 'city')).toBe(true);
+    storeCurbsideSave(loadCurbsideSave(s, 'lowkey'), s, 'lowkey');
+    expect(hasCurbsideSave(s, 'city')).toBe(true);
   });
 
   it('keeps a damaged wallet, twice over, before starting another', () => {

@@ -263,6 +263,52 @@ export function sharedFrom(save: Pick<CurbsideSaveData, 'cash' | 'unlocks' | 'cr
   return { ...(prev ?? {}), v: Math.max(SHARED_VERSION, prev?.v ?? 0), cash: save.cash, unlocks: [...sharedIds(save.unlocks), ...unknownIds(prev?.unlocks)], cred: save.cred };
 }
 
+const WORLD_KEYS = ['city', 'lowkey', 'northridge', 'testlake', 'sterling'].map(worldSaveKey);
+
+/** Whether there is progress here. An empty wallet with no map's save is only what opening the game once leaves. */
+export function hasCurbsideSave(store: CurbsideSaveStorage, worldId = 'city'): boolean {
+  if ([...WORLD_KEYS, worldSaveKey(worldId)].some((k) => store.getItem(k) !== null)) return true;
+  try {
+    const wallet = sanitiseShared(JSON.parse(store.getItem(SHARED_KEY) ?? 'null'));
+    return !!wallet && (wallet.cash > 0 || wallet.unlocks.length > 0 || wallet.cred.total > 0);
+  } catch {
+    return false;
+  }
+}
+
+/** The fields the game's own `fresnel-curbside-v5` store shares with this save. */
+export interface CurbsideProgress {
+  cash: number;
+  totalCred: number;
+  bestCred: number;
+  foundPackages: number[];
+  passedJobs: string[];
+  passedFrenzies: string[];
+  exportsDone: string[];
+  ownedUpgrades: string[];
+  gangRespect: Record<string, number>;
+}
+
+/**
+ * What the `fresnel-curbside-v5` store must hold when this map opens. It is one store for every map, so what belongs to
+ * a map comes from that map's save: package 3 of the city is not package 3 of the island. Jobs, frenzies and upgrades
+ * have names of their own, so what either store has counts.
+ */
+export function progressFor(save: CurbsideSaveData, held: CurbsideProgress): CurbsideProgress {
+  const both = (a: readonly string[], b: readonly string[]) => [...new Set([...a, ...b])];
+  return {
+    cash: save.cash,
+    totalCred: save.cred.total,
+    bestCred: Math.max(held.bestCred, save.best.free ?? 0),
+    foundPackages: [...save.packages],
+    passedJobs: both(save.missions, held.passedJobs),
+    passedFrenzies: both(save.frenzies, held.passedFrenzies),
+    exportsDone: [...save.exports.done],
+    ownedUpgrades: sharedIds([...save.unlocks, ...held.ownedUpgrades]),
+    gangRespect: { ...save.respect },
+  };
+}
+
 export function loadCurbsideSave(store: CurbsideSaveStorage | null, worldId = 'city'): CurbsideSaveData {
   if (!store) return defaultSave();
   const key = worldSaveKey(worldId);
@@ -292,9 +338,8 @@ export function loadCurbsideSave(store: CurbsideSaveStorage | null, worldId = 'c
   } catch { /* rebuilt below */ }
   if (!shared) {
     try { if (wallet) keepOriginal(store, SHARED_KEY, wallet, 'corrupt'); } catch { /* ignore */ }
-    const allKeys = ['curbside.save', 'curbside.save.lowkey', 'curbside.save.northridge', 'curbside.save.testlake', 'curbside.save.sterling'];
     const rawSaves: unknown[] = [];
-    for (const k of allKeys) {
+    for (const k of WORLD_KEYS) {
       try {
         const rawText = store.getItem(k);
         if (rawText) rawSaves.push(JSON.parse(rawText));

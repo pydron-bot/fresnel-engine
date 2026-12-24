@@ -205,8 +205,9 @@ import {
   pickPerk,
   rankOf,
   storeCurbsideSave,
+  hasCurbsideSave,
+  progressFor,
   titleOffer,
-  worldSaveKey,
   type CurbsideSaveData,
   type OpeningBusStop,
   type OpeningPlan,
@@ -672,6 +673,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     }
   }
   let restoring = false;
+  let storySaveTimer = 0;
   const nightRun = !custom && urlParams.get('afterhours') === '1' && !urlParams.has('demo') && !urlParams.has('bench') && !urlParams.has('look') ? new NightCircuit(profile ?? undefined, currentMapId) : null;
   const save = new SaveStore(savePrefix + 'fresnel-curbside-v5', 5, {
     cash: 500,
@@ -695,7 +697,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // Task 35 (UI port phase 3): 1:1 original Curbside save (`curbside.save` + `curbside.player` shared wallet).
   // Original saves load directly; if only legacy `fresnel-curbside-v5` exists, seed from it so nothing is lost.
   const hasOriginalSave = (() => {
-    try { return !!profile && (profile.getItem(worldSaveKey(currentMapId)) !== null || profile.getItem('curbside.player') !== null); }
+    try { return !!profile && hasCurbsideSave(profile, currentMapId); }
     catch { return false; }
   })();
   const storySave: CurbsideSaveData = loadCurbsideSave(
@@ -716,20 +718,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       const r = save.data.perks?.[p.id] ?? 0;
       if (r > 0) storySave.cred.perks[p.id] = r;
     }
+    // From now on the wallet is what counts, so it must not wait empty for the first save.
+    storeCurbsideSave(storySave, profile, currentMapId);
   } else {
-    // Mirror original save into legacy SaveStore view so existing HUD/modal readers stay in sync.
-    const syncedPerks = { tough: 0, vest: 0, bodywork: 0, nitro: 0, slippery: 0, ghost: 0, hustler: 0, banker: 0 } as Record<ParityPerkId, number>;
-    for (const p of STORY_PERKS) syncedPerks[p.id] = rankOf(storySave.cred, p.id);
-    save.data.cash = storySave.cash;
-    save.data.totalCred = storySave.cred.total;
-    save.data.bestCred = Math.max(save.data.bestCred ?? 0, storySave.best.free ?? 0);
-    save.data.foundPackages = [...storySave.packages];
-    save.data.passedJobs = [...storySave.missions];
-    save.data.passedFrenzies = [...storySave.frenzies];
-    save.data.exportsDone = [...storySave.exports.done];
-    save.data.ownedUpgrades = [...storySave.unlocks];
-    save.data.gangRespect = { ...storySave.respect };
-    save.data.perks = syncedPerks;
+    // The rest of the game reads its own store, so that has to say what this map's save does.
+    const perks = Object.fromEntries(STORY_PERKS.map((p) => [p.id, rankOf(storySave.cred, p.id)])) as Record<ParityPerkId, number>;
+    save.save({ ...progressFor(storySave, save.data), perks });
   }
 
   timer.lap('save + settings');
@@ -1840,6 +1834,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     const turfGain = gangDirector.onCopHurtOnTurf(classifyDistrictName(city.areaMap.lookup(pol.pos.x, pol.pos.z).name), 3);
     if (turfGain) {
       save.save({ gangRespect: gangDirector.exportRespect() });
+      queueStorySave();
       showToast(`🐍 +3 ${turfGain.gangName} RESPECT (${turfGain.respect})`);
     }
     const bonus = Math.round(300 * credMultiplier());
@@ -2619,6 +2614,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       if (cp.gangId) {
         const gRes = gangDirector.onMemberHurtByPlayer(cp.gangId, cp.x, cp.z, res === 'ko', crowd, attackerPos.x, attackerPos.z);
         save.save({ gangRespect: gangDirector.exportRespect() });
+        queueStorySave();
         showToast(`🐍 ${cp.gangId.toUpperCase()} RESPECT ${gRes.respect} (${gRes.standing.toUpperCase()})`);
       }
       if (res === 'ko') {
@@ -2661,6 +2657,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         const turfGain = gangDirector.onCopHurtOnTurf(classifyDistrictName(city.areaMap.lookup(off.x, off.z).name), 2);
         if (turfGain) {
           save.save({ gangRespect: gangDirector.exportRespect() });
+          queueStorySave();
           showToast(`🐍 +2 ${turfGain.gangName} RESPECT (${turfGain.respect})`);
         }
         activities.event('knockdown');
@@ -4284,6 +4281,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     cash = Math.max(0, Math.round(cash + amount));
     if (amount > 0) lifeCash += amount;
     save.save({ cash });
+    queueStorySave();
     progressHud?.setCash(cash, amount);
     syncScoreHud();
     if (reason && amount > 0) showToast(`+$${amount} · ${reason}`);
@@ -4675,7 +4673,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     storySave.cash = Math.max(0, Math.floor(cash));
     storySave.best.free = Math.max(storySave.best.free ?? 0, Math.floor(save.data.bestCred ?? 0), Math.floor(cred));
     storySave.packages = [...foundPkgSet].sort((a, b) => a - b);
-    storySave.unlocks = [...ownedUpgrades];
+    storySave.unlocks = [...new Set([...storySave.unlocks, ...ownedUpgrades])];
     storySave.exports.done = [...exportsDoneSet];
     storySave.respect = gangDirector.exportRespect();
     if (!stormMode) storySave.weather = curbsideWeather.save();
@@ -4694,6 +4692,14 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     try {
       storeCurbsideSave(storySave, profile, currentMapId);
     } catch { /* ignore private browsing quota */ }
+  }
+
+  /** Soon, and once for several earnings in a row: a crash costs a second, not the session. */
+  function queueStorySave(): void {
+    storySaveTimer ||= window.setTimeout(() => {
+      storySaveTimer = 0;
+      flushStorySave();
+    }, 1000);
   }
 
   window.addEventListener('pagehide', () => flushStorySave());
