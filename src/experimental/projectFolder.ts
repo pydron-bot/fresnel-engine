@@ -4,7 +4,7 @@
 import { sameJson } from './canonicalJson';
 import { readProjectFiles } from './projectFiles';
 import type { ProjectKinds } from './projectKinds';
-import { fileNameFor, PROJECT_FILE, PROJECT_LIMITS, ProjectError, readProjectManifest, writeProjectManifest, type ProjectManifest } from './projectManifest';
+import { fileNameFor, pathKey, PROJECT_FILE, PROJECT_LIMITS, ProjectError, readProjectManifest, writeProjectManifest, type ProjectManifest } from './projectManifest';
 import { projectBase, type GameProject, type ProjectContents, type ProjectSave } from './projectStore';
 
 type Directory = FileSystemDirectoryHandle;
@@ -71,14 +71,9 @@ export async function writeProjectFolder(root: Directory, contents: ProjectConte
   const { manifest } = contents;
   const now = { ...manifest.documents, ...manifest.assets };
   const was: Record<string, { path: string; hash: string }> = before ? { ...before.documents, ...before.assets } : {};
-  for (const [id, e] of Object.entries(now)) {
-    if (Object.hasOwn(was, id) && was[id].path === e.path && was[id].hash === e.hash) continue;
-    await write(root, e.path, 'bytes' in e ? await contents.asset(id) : await contents.text(id));
-  }
-  await write(root, PROJECT_FILE, writeProjectManifest(manifest));
   const kept = new Set(Object.values(now).map((e) => e.path));
-  for (const { path } of Object.values(was)) {
-    if (kept.has(path)) continue;
+  const keys = new Set([...kept].map(pathKey));
+  const remove = async (path: string) => {
     const slash = path.lastIndexOf('/');
     try {
       let folder = root;
@@ -87,7 +82,16 @@ export async function writeProjectFolder(root: Directory, contents: ProjectConte
     } catch {
       // Already gone.
     }
+  };
+  const old = Object.values(was).map((e) => e.path).filter((path) => !kept.has(path));
+  // “harbour” and “Harbour” are one file on a Mac or on Windows. Removed afterwards, the new one would go with the old.
+  for (const path of old) if (keys.has(pathKey(path))) await remove(path);
+  for (const [id, e] of Object.entries(now)) {
+    if (Object.hasOwn(was, id) && was[id].path === e.path && was[id].hash === e.hash) continue;
+    await write(root, e.path, 'bytes' in e ? await contents.asset(id) : await contents.text(id));
   }
+  await write(root, PROJECT_FILE, writeProjectManifest(manifest));
+  for (const path of old) if (!keys.has(pathKey(path))) await remove(path);
 }
 
 /** A folder inside `root` for the project, when `root` is already used for something else. */

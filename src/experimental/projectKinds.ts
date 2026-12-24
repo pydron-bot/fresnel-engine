@@ -3,7 +3,7 @@ import { inspectGlb } from './glb';
 import { decodeMaterialPreset } from './materials';
 import { refuseNewer } from './formatVersion';
 import { parseProjectRef, ProjectError } from './projectManifest';
-import { checkCampaign, type PrefabProjectDocument, type WorldProjectDocument } from './projectPack';
+import { checkCampaign, type CampaignProjectDocument, type PrefabProjectDocument, type WorldProjectDocument } from './projectPack';
 import { encodeScene, type SceneDocument, type SceneNode } from './scene';
 import { validateMusic } from './sceneMusic';
 import { encodeTile, tileAt, tileKey } from './worldTiles';
@@ -17,6 +17,8 @@ export interface ProjectDocumentKind {
   extension: string;
   /** Throw, with a reason a person can act on, when the data isn't a document of this kind. References stay in it. */
   check(data: unknown): void;
+  /** Tidy up after a reference was taken out, when what was around it means nothing alone. */
+  without?(data: unknown): unknown;
   /** A few words about what is in it. */
   describe?(data: any): string;
 }
@@ -112,6 +114,11 @@ const campaignKind: ProjectDocumentKind = {
   folder: 'Missions',
   extension: 'campaign.json',
   check: checkCampaign,
+  without(data) {
+    // A line without its recording is still a line, with its caption and sound.
+    for (const m of (data as CampaignProjectDocument).missions) for (const cue of m.sound?.cues ?? []) if (cue.voice && cue.voice.pcm === undefined) delete cue.voice;
+    return data;
+  },
   describe: (d: { missions: unknown[] }) => many(d.missions.length, 'mission'),
 };
 const musicKind: ProjectDocumentKind = {

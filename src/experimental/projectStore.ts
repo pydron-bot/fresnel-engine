@@ -39,6 +39,7 @@ import {
   type ProjectDependency,
   type ProjectDocumentEntry,
   type ProjectManifest,
+  type ProjectMerge,
   type ProjectRef,
   type ProjectReference,
 } from './projectManifest';
@@ -102,7 +103,10 @@ export interface ProjectContents {
   manifest: ProjectManifest;
   text(id: string): Promise<string>;
   asset(id: string): Promise<ArrayBuffer>;
-  /** Checksums each file had before, by ID. Tells which of two versions of a project is the older. */
+  /**
+   * Checksums of what each file held, was called and where it was before, by ID, and of the project's own settings under
+   * `project`. Tells which of two versions of a project is the older. See {@link projectBase}.
+   */
   earlier?: Record<string, string[]>;
   /** What a person should know about how it was read. */
   notes?: string[];
@@ -165,7 +169,8 @@ export interface ProjectRecovery {
   project: string;
   name: string;
   label: string;
-  outcome: 'finished' | 'dropped';
+  /** `waiting`: it could not be finished now, for a reason in the notes, and is tried again at the next open. */
+  outcome: 'finished' | 'dropped' | 'waiting';
   conflicts: ProjectConflict[];
   notes: string[];
 }
@@ -347,6 +352,10 @@ export class ProjectStore {
         if (!j.baseManifest) throw new ProjectError('That project is already here.');
         const theirs = readProjectManifest(head.manifest);
         const m = mergeProjects(readProjectManifest(j.baseManifest), mine, theirs);
+        // Something only this page still knew, such as a step another tab took back and then replaced, may be cleared away.
+        const kept = new Set([...(await this.backend.keys(`text:${j.project}:`)), ...(await this.backend.keys(`asset:${j.project}:`))]);
+        for (const [id, d] of Object.entries(m.manifest.documents)) if (!kept.has(textKey(j.project, d.hash))) this.leaveOut(m, id);
+        for (const [id, a] of Object.entries(m.manifest.assets)) if (!kept.has(assetKey(j.project, a.hash))) this.leaveOut(m, id);
         next = await this.withMissing(j.project, m.manifest, new Map(), theirs);
         merge = m;
       }
@@ -368,7 +377,14 @@ export class ProjectStore {
         return { changed: true, merged, ...merge, head: j.commit };
       }
     }
-    throw new ProjectError('Another tab keeps saving this project. Close it and try again.');
+    throw Error('Another tab keeps saving this project. Close it and try again.');
+  }
+  private leaveOut({ manifest, notes }: Pick<ProjectMerge, 'manifest' | 'notes'>, id: string) {
+    const { kind, name } = entryOf(manifest, id)!;
+    notes.push(`“${name}” had been taken out in another tab, and its file is gone. It was left out.`);
+    manifest.missing[id] = { kind, name };
+    delete manifest.documents[id];
+    delete manifest.assets[id];
   }
   private async recover(id: string): Promise<ProjectRecovery[]> {
     const out: ProjectRecovery[] = [];
@@ -376,6 +392,8 @@ export class ProjectStore {
     await this.backend.exclusive(lockName(id), async () => {
       const journals: Journal[] = [];
       for (const key of await this.backend.keys(`journal:${id}:`)) journals.push((await this.backend.get(key)) as Journal);
+      const head = (await this.backend.get(headKey(id))) as Head | undefined;
+      if (head) readProjectManifest(head.manifest); // Made by a newer version: nothing here is touched.
       for (const j of journals.sort((a, b) => a.at - b.at)) {
         // Holding the lock means its writer is gone, where locks reach other pages.
         if (!this.backend.sharedLock && Date.now() - j.at < LIVE_JOURNAL_MS) continue;
@@ -383,8 +401,15 @@ export class ProjectStore {
         const name = readProjectManifest(j.manifest).name;
         const report = { project: id, name, label: j.label, conflicts: [], notes: [] };
         if (j.assets.every((a) => have.has(assetKey(id, a.hash)))) {
-          const { conflicts, notes } = await this.finish(j);
-          out.push({ ...report, outcome: 'finished', conflicts, notes });
+          try {
+            const { conflicts, notes } = await this.finish(j);
+            out.push({ ...report, outcome: 'finished', conflicts, notes });
+          } catch (e) {
+            // Never in the way of the project itself. What can't work is dropped; a full disk may have room tomorrow.
+            const drop = e instanceof ProjectError;
+            if (drop) await this.backend.write({ delete: [journalKey(id, j.commit)] });
+            out.push({ ...report, outcome: drop ? 'dropped' : 'waiting', notes: [(e as Error).message] });
+          }
         } else {
           await this.backend.write({ delete: [journalKey(id, j.commit)] });
           out.push({ ...report, outcome: 'dropped' });
@@ -613,7 +638,9 @@ export class ProjectDraft {
       if (this.manifest.entry === old) this.manifest.entry = next ?? null;
       return;
     }
-    await this.write(from, mapProjectRefs(await this.read(from), (ref) => (ref === old ? next : ref)));
+    const data = mapProjectRefs(await this.read(from), (ref) => (ref === old ? next : ref));
+    const kind = documentOf(this.manifest, from)?.kind;
+    await this.write(from, (next === undefined && kind && this.project.store.kinds.documents.get(kind)?.without?.(data)) || data);
   }
   set(fields: { name?: string; entry?: ProjectRef | null; dependencies?: Record<string, string>; builds?: Record<string, ProjectBuild> }) {
     if (fields.name !== undefined) checkProjectName(fields.name, 'a project name');
@@ -688,14 +715,20 @@ export class GameProject {
   contents(): ProjectContents {
     return { manifest: structuredClone(this.current), text: (id) => this.text(id), asset: (id) => this.asset(id) };
   }
-  /** The checksums every file had in the steps that can still be undone, for {@link ProjectContents.earlier}. */
-  async earlier() {
-    const seen: Record<string, Set<string>> = {};
-    for (const s of this.head.past) {
-      const m = JSON.parse((await this.store.backend.get(textKey(this.id, s.manifest))) as string) as ProjectManifest;
-      for (const [id, e] of [...Object.entries(m.documents), ...Object.entries(m.assets)]) (seen[id] ??= new Set()).add(e.hash);
-    }
-    return Object.fromEntries(Object.entries(seen).map(([id, hashes]) => [id, [...hashes].filter((h) => h !== entryOf(this.current, id)?.hash)]));
+  /** What every file and setting was in the steps that can still be undone, for {@link ProjectContents.earlier}. */
+  async earlier(): Promise<Record<string, string[]>> {
+    const seen = new Map<string, Set<string>>();
+    const note = (m: ProjectManifest, set: (known: Set<string>, value: string) => void) => {
+      for (const [id, value] of states(m)) {
+        if (!seen.has(id)) seen.set(id, new Set());
+        set(seen.get(id)!, value);
+      }
+    };
+    for (const s of this.head.past) note(JSON.parse((await this.store.backend.get(textKey(this.id, s.manifest))) as string) as ProjectManifest, (known, v) => known.add(v));
+    note(this.current, (known, v) => known.delete(v));
+    const out: Record<string, string[]> = {};
+    for (const [id, values] of seen) out[id] = await Promise.all([...values].map(stateHash));
+    return out;
   }
 
   /** Make changes and save them as one step, under a label a person will read next to Undo. Nothing is saved if it throws. */
@@ -798,21 +831,53 @@ export class GameProject {
   }
 }
 
+/** One field of a file or a setting of the project, as text. A file's content is its checksum alone. */
+const state = (field: string, value: unknown) => `${field} ${canonicalJson(value ?? null)}`;
+const stateHash = async (text: string) => (/^[0-9a-f]{64}$/.test(text) ? text : hashText(text));
+function* states(m: ProjectManifest): Generator<[id: string, value: string]> {
+  for (const [id, e] of [...Object.entries(m.documents), ...Object.entries(m.assets)]) {
+    yield [id, e.hash];
+    yield [id, state('name', e.name)];
+    yield [id, state('path', e.path)];
+  }
+  yield ['project', state('name', m.name)];
+  yield ['project', state('entry', m.entry)];
+  for (const section of ['dependencies', 'builds'] as const) for (const [key, v] of Object.entries(m[section])) yield ['project', state(`${section} ${key}`, v)];
+}
 /**
  * A starting point for merging a copy of a project that went its own way, for example edited on another device: for each
- * file, the version both knew. Where neither history says, there is none, and a merge keeps both versions.
+ * file and setting, the version both knew. Where neither history says, it is one that neither has, so a merge keeps both
+ * versions of a document, and of a name the one that is here with a note of the other.
  */
 export async function projectBase(project: GameProject, theirs: ProjectContents): Promise<ProjectManifest> {
   const ours = project.manifest;
   const [weHad, theyHad] = [await project.earlier(), theirs.earlier ?? {}];
+  const had = async (from: Record<string, string[]>, id: string, value: string) => Object.hasOwn(from, id) && from[id].includes(await stateHash(value));
+  /** Of two values, the older one, or undefined when nobody knows. */
+  const older = async <T>(id: string, field: string, a: T, b: T): Promise<T | undefined> => {
+    if (sameJson(a, b) || (await had(theyHad, id, state(field, a)))) return a;
+    return (await had(weHad, id, state(field, b))) ? b : undefined;
+  };
   const base = structuredClone(ours) as ProjectManifest;
-  const had = (from: Record<string, string[]>, id: string, hash: string) => Object.hasOwn(from, id) && from[id].includes(hash);
   for (const section of ['documents', 'assets'] as const) {
     const out: Record<string, ProjectDocumentEntry | ProjectAssetEntry> = {};
     for (const id of new Set([...Object.keys(ours[section]), ...Object.keys(theirs.manifest[section])])) {
       const [a, b] = [entryOf(ours, id), entryOf(theirs.manifest, id)];
-      if (a && (b ? a.hash === b.hash || had(theyHad, id, a.hash) : had(theyHad, id, a.hash))) out[id] = a;
-      else if (b && had(weHad, id, b.hash)) out[id] = b;
+      if (a && b) {
+        const known = a.hash === b.hash || (await had(theyHad, id, a.hash)) ? a : (await had(weHad, id, b.hash)) ? b : { ...a, hash: '' };
+        out[id] = { ...known, name: (await older(id, 'name', a.name, b.name)) ?? '', path: (await older(id, 'path', a.path, b.path)) ?? '' };
+      } else if (a ? await had(theyHad, id, a.hash) : await had(weHad, id, b!.hash)) out[id] = (a ?? b)!;
+    }
+    base[section] = out as never;
+  }
+  base.name = (await older('project', 'name', ours.name, theirs.manifest.name)) ?? '';
+  base.entry = (await older('project', 'entry', ours.entry, theirs.manifest.entry)) ?? null;
+  for (const section of ['dependencies', 'builds'] as const) {
+    const [a, b] = [ours[section], theirs.manifest[section]] as Record<string, unknown>[];
+    const out: Record<string, unknown> = {};
+    for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
+      const known = await older('project', `${section} ${key}`, a[key], b[key]);
+      if (known !== undefined) out[key] = known;
     }
     base[section] = out as never;
   }

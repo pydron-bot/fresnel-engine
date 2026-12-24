@@ -308,7 +308,8 @@ const worldEditor: StudioEditor = {
     return out;
   },
   pack: (slot, { to }) => packWorld(new IndexedWorldStore(slot.slice(WORLD.length)), to),
-  identity: () => ({ key: 'world' }),
+  // Every imported world goes to the same place, so its objects say whether this is still the one the project knows.
+  identity: (data) => ({ parts: (data as WorldProjectDocument).tiles.flatMap((t) => t.nodes.map((n) => n.id)).slice(0, 2000) }),
   async place(slot, { data }, from) {
     const world = await unpackWorld(data as WorldProjectDocument, from);
     const at = slot?.slice(WORLD.length) ?? 'w-' + newWorldId();

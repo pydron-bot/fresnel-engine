@@ -19,7 +19,7 @@ import {
 } from 'fresnel-engine/experimental';
 import { CUSTOM_MAP_KEY } from '../../curbside-city/workshop/roads';
 import { isPlaceId } from '../../curbside-city/places/ids';
-import { shippedMap, studioEditors } from './editors';
+import { shippedMap, studioEditors, type EditorWork } from './editors';
 import { addFile, FILE_TYPES } from './files';
 import { studioStore } from './kinds';
 import { canUseFolders, exportFile, folderOf, saveFolder } from './portable';
@@ -79,8 +79,9 @@ const add = (slots: string[]) =>
   });
 /** The page of the editor that now holds a document, or nothing when it was not opened. */
 async function checkOut(id: string): Promise<string | undefined> {
+  let over: EditorWork | undefined;
   for (;;) {
-    const r = await sync.open(project, id);
+    const r = await sync.open(project, id, over);
     if ('url' in r) return r.url;
     if ('conflict' in r) {
       await pull();
@@ -88,9 +89,14 @@ async function checkOut(id: string): Promise<string | undefined> {
     }
     const { held } = r;
     const go = await choose(`The ${held.editor} editor holds “${held.name}”`, 'It is in no project, and opening this takes its place there.', [
-      { label: 'Add it to this project, then open', value: true },
+      { label: 'Add it to this project, then open', value: 'add' },
+      { label: 'Replace it', note: 'This can’t be undone', value: 'replace', danger: true },
     ]);
     if (!go) return undefined;
+    if (go === 'replace') {
+      over = held;
+      continue;
+    }
     const { problems } = await sync.add(project, [held.slot]);
     if (problems.length) throw Error(problems[0]);
   }
@@ -396,7 +402,9 @@ async function draw() {
 const recovery = (r: ProjectRecovery) =>
   r.outcome === 'finished'
     ? `The last save was cut off (${r.label}). It was complete enough to finish, so nothing is lost.`
-    : `The last save was cut off before all its files arrived (${r.label}). The project is as it was before that. Do it again.`;
+    : r.outcome === 'waiting'
+      ? `The last save was cut off (${r.label}) and can’t be finished yet. It is kept, and tried again the next time the project opens.`
+      : `The last save was cut off before all its files arrived (${r.label}). The project is as it was before that. Do it again.`;
 async function start() {
   const id = new URLSearchParams(location.search).get('id') ?? '';
   const opened = await store.open(id);

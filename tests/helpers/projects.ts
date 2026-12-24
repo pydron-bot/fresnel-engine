@@ -83,7 +83,7 @@ export function unzip(b: Buffer): Record<string, string | Uint8Array> {
 
 // ---- a folder a page may write to -------------------------------------------------------------
 type Tree = { [name: string]: Tree | Uint8Array<ArrayBuffer> };
-export function fakeFolder(name: string, files: Record<string, string> = {}) {
+export function fakeFolder(name: string, files: Record<string, string> = {}, ignoreCase = false) {
   const tree: Tree = {};
   const control = {
     /** Writing this file fails, as when a drive is pulled out. */
@@ -130,20 +130,25 @@ export function fakeFolder(name: string, files: Record<string, string> = {}) {
       };
     },
   });
+  /** The name a child has on the disk, which on a Mac or on Windows may differ in case. */
+  const real = (t: Tree, child: string) => (ignoreCase && Object.keys(t).find((k) => k.toLowerCase() === child.toLowerCase())) || child;
   const directory = (t: Tree, dirName: string): unknown => ({
     kind: 'directory',
     name: dirName,
-    async getDirectoryHandle(child: string, { create = false } = {}) {
+    async getDirectoryHandle(name: string, { create = false } = {}) {
+      const child = real(t, name);
       if (!t[child] && create) t[child] = {};
       if (!t[child]) throw missing();
       return directory(t[child] as Tree, child);
     },
-    async getFileHandle(child: string, { create = false } = {}) {
+    async getFileHandle(name: string, { create = false } = {}) {
+      const child = real(t, name);
       if (!t[child] && create) t[child] = new Uint8Array();
       if (!t[child]) throw missing();
       return file(t, child);
     },
-    async removeEntry(child: string) {
+    async removeEntry(name: string) {
+      const child = real(t, name);
       if (!t[child]) throw missing();
       delete t[child];
     },

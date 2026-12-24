@@ -68,6 +68,12 @@ describe('editors’ files in a project', () => {
     expect(wav.path).toMatch(/^Assets\/Audio\/Radio call-[0-9a-f]{12}\.wav$/);
     expect(await unpackCampaign(await p.read(doc), projectUnpacker(p))).toEqual(campaign);
     expect(wavToVoice(voiceToWav(pcm))).toBe(pcm);
+    // The recording is lost, and the campaign does without it: the line keeps its caption.
+    const [id] = Object.keys(p.manifest.assets);
+    await p.commit('Lost', (d) => d.remove(id));
+    await p.commit('Without', (d) => d.repoint(doc, projectRef('audio', id), undefined));
+    expect((await unpackCampaign(await p.read(doc), projectUnpacker(p))).missions[0].sound!.cues).toEqual([{ at: 0.5, duration: 1, subtitle: 'Come in.', effect: 'none', level: 1 }]);
+    expect((await p.references()).map((r) => r.state)).not.toContain('missing');
   });
   it('keep a prefab whole', async () => {
     const { id, models } = await modelled();

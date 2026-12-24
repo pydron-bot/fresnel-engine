@@ -33,9 +33,14 @@ function sheet<T>(title: string, text: string, fill: (box: HTMLElement, done: (v
       dialog.close();
     });
     dialog.append(button('Cancel', () => dialog.close(), '', 'quiet'));
-    // A tap beside the sheet closes it too.
+    // A tap beside the sheet closes it too. Its own edges are not beside it, nor is a drag that only ends there.
+    let beside = false;
+    dialog.onpointerdown = (e) => {
+      const r = dialog.getBoundingClientRect();
+      beside = e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
     dialog.onclick = (e) => {
-      if (e.target === dialog) dialog.close();
+      if (beside && e.target === dialog) dialog.close();
     };
     dialog.onclose = () => {
       dialog.remove();

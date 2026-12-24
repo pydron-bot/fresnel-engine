@@ -24,7 +24,7 @@ The editors save to their own stores and know nothing of projects. This browser 
 | Only the editor | Its version goes into the project, as a step you can undo, and the page says so. |
 | Only the project | The editor gets the project's version when you next open the document from the project. |
 | Both | Nothing is written. The page asks: the editor's, the project's, or both. The editor's version goes into the history even if you keep the project's. |
-| Something else was started in the editor | It is offered as new work. Opening a document over it first asks to add it. |
+| Something else was started in the editor | It is offered as new work. Opening a document over it asks first: add it, or let it go. |
 
 Two tabs with one project work the same way. Changes to different documents are put together. When both change the same one, both versions stay, the later one named “(other version)”.
 
@@ -68,7 +68,7 @@ An ID never changes, whatever happens to the name or the path. A document refers
 | `wrong-kind` | The ID belongs to something else. |
 | `unavailable` | It comes from a game the project doesn't list, or that game has nothing by that name. |
 
-Build profiles are recorded for the exporter of 10.9. Nothing reads them yet. Anything generated goes into `.fresnel/`, which is never listed. A file exported from Studio has one thing there: the checksums each document had before, which tell an older copy from a newer one when two devices' work is brought together.
+Build profiles are recorded for the exporter of 10.9. Nothing reads them yet. Anything generated goes into `.fresnel/`, which is never listed. A file exported from Studio has one thing there: checksums of what each document held, was called and where it was before, and of the project's settings. They tell an older copy from a newer one when two devices' work is brought together.
 
 A project holds at most 10,000 files, 64 MB in any one, and 1 GB in all. An archive is checked whole before anything is kept. It is refused when a path leads outside the project, two names would be one file on a Mac or on Windows, a file unpacks to more than it says, an ID is there twice, a reference leads to something the project has never heard of, a checksum of a binary file doesn't match, or it was made by a newer version. A document edited by hand is taken, with a note.
 
@@ -102,7 +102,7 @@ await project.undo();
 | `projectArchive`, `projectFolder` | One file, and a real folder |
 | `projectPack`, `projectEmbeds` | Between an editor's file, with its models and scores inside, and documents that refer to them |
 
-A save writes a journal with every changed document, then new binary files one by one, then replaces the project's head and clears the journal in one transaction, only if the head is still the one it started from. A page that dies before that leaves the project as it was. The next open finishes the save if all its files arrived, and drops it if not. The page says which.
+A save writes a journal with every changed document, then new binary files one by one, then replaces the project's head and clears the journal in one transaction, only if the head is still the one it started from. A page that dies before that leaves the project as it was. The next open finishes the save if all its files arrived, and drops it if not. With no room to finish, it waits for the next open. The page says which.
 
 `examples/studio/project/` holds Studio's part: `editors.ts` reads and writes the six editors' own stores, `sync.ts` decides which side wins, `kinds.ts` adds the maps of Curbside and TETHER.
 
@@ -111,6 +111,7 @@ A save writes a journal with every changed document, then new binary files one b
 - Projects stay in one browser on one device until exported. Storage a browser clears takes them along.
 - An editor left open in another tab doesn't notice when a project hands it another document. If it saves its older copy afterwards, that counts as the editor's newest version and goes into the project. The one before is one undo away.
 - Curbside, Director, Music, Scene and unsaved TETHER arenas have one place each for a document from a project. Opening another one takes its place, after the project has the last version. Worlds and saved TETHER arenas each get a place of their own.
+- A Curbside map file imported over one that came from a project counts as its newer version when both have the same map ID. The one before is one undo away.
 - My Maps slots of Curbside go in and are followed, but a project opens the map in Studio, not in the slot.
 - Browsers without Web Locks still never overwrite another tab's save, but wait two minutes before finishing one that was cut off, and don't clear old files.
 - Firefox and Safari have no folder picker. The one-file export works everywhere.

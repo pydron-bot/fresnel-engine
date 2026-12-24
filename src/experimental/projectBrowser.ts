@@ -22,6 +22,8 @@ export class IndexedProjectBackend implements ProjectBackend {
           request.result.close();
           this.db = undefined;
         };
+        // The browser may close it by itself, for example when site data is cleared. The next use opens it again.
+        request.result.onclose = () => (this.db = undefined);
         resolve(request.result);
       };
     }).catch((e) => {

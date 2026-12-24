@@ -210,11 +210,18 @@ export class StudioSync {
               const doc = same ?? (await draft.add(w.kind, w.name, packed.data));
               if (gameOf[w.kind]) draft.needs(gameOf[w.kind]);
               // Campaigns made on this world before its map was edited here follow the edited one now.
+              const followed: Link[] = [];
               for (const l of links.values()) {
                 const d = l.project === project.id ? documentOf(draft.manifest, l.doc) : undefined;
-                const world = d?.kind === 'campaign' && all.find((x) => x.slot === l.slot)?.needs === w.slot && w.slot.slice(w.slot.lastIndexOf(':') + 1);
-                if (world) await draft.repoint(l.doc, projectRef('curbside-map', 'curbside/' + world), projectRef(w.kind, doc));
+                if (d?.kind !== 'campaign' || all.find((x) => x.slot === l.slot)?.needs !== w.slot) continue;
+                const world = w.slot.slice(w.slot.lastIndexOf(':') + 1);
+                const before = d.hash;
+                await draft.repoint(l.doc, projectRef('curbside-map', 'curbside/' + world), projectRef(w.kind, doc));
+                // The editor would say the same now, so the two still agree.
+                const hash = documentOf(draft.manifest, l.doc)!.hash;
+                if (l.hash === before && hash !== before) followed.push({ ...l, hash });
               }
+              fresh.push(...followed);
               fresh.push({ slot: w.slot, project: project.id, doc, stamp: w.stamp, hash: packed.hash, embeds: packed.embeds, identity: packed.identity, at: 0 });
               added.push({ slot: w.slot, doc, name: w.name });
             })
@@ -230,8 +237,8 @@ export class StudioSync {
     return { added, problems };
   }
 
-  /** Put a document in its editor, as the project has it, and say which page opens it. */
-  open(project: GameProject, id: string): Promise<OpenResult> {
+  /** Put a document in its editor, as the project has it, and say which page opens it. `over` is held work a person let go. */
+  open(project: GameProject, id: string, over?: EditorWork): Promise<OpenResult> {
     return this.alone(async () => {
       const { conflicts } = await this.pullNow(project);
       const conflict = conflicts.find((c) => c.doc === id);
@@ -258,15 +265,16 @@ export class StudioSync {
       if (waiting) return { conflict: waiting };
       if (there && owner?.project === project.id && documentOf(project.manifest, owner.doc)) {
         if (owner.stamp !== there.stamp) throw Error(`The ${there.editor} editor’s version of “${there.name}” could not be read, so nothing was opened over it.`);
-      } else if (there) {
+      } else if (there && !(over?.slot === there.slot && over.stamp === there.stamp)) {
         const held = { held: there };
-        if (!owner || !(await this.store.has(owner.project))) {
+        // Also what was in this project and has been taken out: the editor may have the only copy.
+        if (!owner || owner.project === project.id || !(await this.store.has(owner.project))) {
           if (!there.problem) return held;
-        } else if (owner.stamp !== there.stamp) {
-          // Another project's, and edited since. It goes home first.
+        } else {
+          // Another project's. If it was edited since, it goes home first.
           const other = (await this.store.open(owner.project)).project;
           if (!documentOf(other.manifest, owner.doc)) return held;
-          const state = await this.compare(other, owner, there);
+          const state = owner.stamp === there.stamp ? 'same' : await this.compare(other, owner, there);
           if (state === 'other work') return held;
           if (state === 'conflict') throw Error(`${there.editor} holds “${there.name}” of the project “${other.manifest.name}”, which was changed in both places. Open that project first.`);
         }

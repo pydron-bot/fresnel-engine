@@ -456,11 +456,12 @@ export function mergeProjects(base: ProjectManifest, mine: ProjectManifest, thei
     }
   }
   out.name = three(base.name, mine.name, theirs.name, () => notes.push(`The project was renamed twice. The other name was “${mine.name}”.`));
-  out.entry = three(base.entry, mine.entry, theirs.entry, () => notes.push('The start was changed twice. The newer choice stays.'));
+  out.entry = three(base.entry, mine.entry, theirs.entry, () => notes.push('The start was changed twice. The one already in the project stays.'));
+  if (compareEngineVersions(mine.engine.min, out.engine.min)! > 0) out.engine.min = mine.engine.min;
   for (const section of ['dependencies', 'builds'] as const) {
     const [b, m, t] = [base[section], mine[section], theirs[section]] as Record<string, unknown>[];
     for (const key of new Set([...Object.keys(b), ...Object.keys(m), ...Object.keys(t)])) {
-      const next = three<unknown>(b[key], m[key], t[key], () => notes.push(`“${key}” was changed twice. The newer setting stays.`));
+      const next = three<unknown>(b[key], m[key], t[key], () => notes.push(`“${key}” was changed twice. The setting already in the project stays.`));
       if (next === undefined) delete (out[section] as Record<string, unknown>)[key];
       else (out[section] as Record<string, unknown>)[key] = next;
     }

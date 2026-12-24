@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isBroken, MemoryProjectBackend, projectRef, type GameProject } from '../src/experimental/index';
-import { studioEditors } from '../examples/studio/project/editors';
+import { studioEditors, type EditorWork } from '../examples/studio/project/editors';
 import { studioStore } from '../examples/studio/project/kinds';
 import { StudioSync } from '../examples/studio/project/sync';
 import { mapToData } from '../examples/tethered/src/sim/mapio.ts';
@@ -75,6 +75,10 @@ describe('work from the editors in a project', () => {
     put(CITY, curbside());
     await sync.add(project, [CITY]);
     expect(await project.read(id)).toMatchObject({ map: projectRef('curbside-map', docs()['My City']) });
+    // Only Director changes it after that, so there is nothing to choose.
+    put(CAMPAIGN, { ...campaign(), missions: [{ ...campaign().missions[0], reward: 250 }] });
+    expect(await sync.pull(project)).toMatchObject({ updated: [{ name: 'Nights' }], conflicts: [] });
+    expect(await project.read(id)).toMatchObject({ map: projectRef('curbside-map', docs()['My City']), missions: [{ reward: 250 }] });
     const other = await sync.store.create('Other');
     kept.delete(CITY);
     put('studio:curbside:1:northridge', curbside('Ridge'));
@@ -168,6 +172,31 @@ describe('which side wins', () => {
     expect(await sync.open(project, id)).toEqual({ url: './curbside.html?map=import' });
     expect(JSON.parse(kept.get(IMPORT)!).id).toBe('mine');
     expect(JSON.stringify(await project.read(docs().Other))).toContain('"id":"another"');
+  });
+  it('asks before it replaces what was taken out of the project, and does as it is told', async () => {
+    put(MUSIC, score('Ferry'));
+    await sync.add(project, [MUSIC]);
+    let id = '';
+    await project.commit('Add', async (d) => {
+      d.remove(docs().Ferry);
+      id = await d.add('music', 'Dawn', score('Dawn'));
+    });
+    const r = await sync.open(project, id);
+    expect(r).toMatchObject({ held: { name: 'Ferry' } });
+    expect(JSON.parse(kept.get(MUSIC)!).name).toBe('Ferry');
+    // Saved again while the question was open: that is not what was let go.
+    put(MUSIC, { ...score('Ferry'), level: 0.2 });
+    const { held } = r as { held: EditorWork };
+    const again = await sync.open(project, id, held);
+    expect(again).toMatchObject({ held: { name: 'Ferry' } });
+    expect(await sync.open(project, id, (again as { held: EditorWork }).held)).toEqual({ url: './music.html' });
+    expect(JSON.parse(kept.get(MUSIC)!).name).toBe('Dawn');
+  });
+  it('takes another world in the same place for what it is', () => {
+    const worlds = studioEditors.find((e) => e.kinds.includes('world'))!;
+    const ids = (...names: string[]) => worlds.identity({ tiles: [{ nodes: names.map((n) => ({ id: n })) }] }).parts;
+    expect(ids('a', 'b')).toEqual(['a', 'b']);
+    expect(worlds.identity({ tiles: [] }).key).toBeUndefined();
   });
   it('takes another project’s newer work home before using its place', async () => {
     put(MUSIC, score('Ferry'));

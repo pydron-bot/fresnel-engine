@@ -126,7 +126,7 @@ async function readDirectory(blob: Blob): Promise<Entry[]> {
     size = tail.getUint32(at + 12, true),
     start = tail.getUint32(at + 16, true);
   if (count === 0xffff || size === 0xffffffff || start === 0xffffffff || count > ENTRIES) throw bad(`The file holds more than a project may: at most ${PROJECT_LIMITS.files} files.`);
-  if (start + size > blob.size || size > count * 700) throw damaged();
+  if (start + size > blob.size || size > count * 2048) throw damaged();
   const d = await view(blob, start, start + size);
   const entries: Entry[] = [];
   const offsets: number[] = [];
@@ -227,7 +227,7 @@ export async function readProjectArchive(blob: Blob, options: { kinds?: ProjectK
   if (history) {
     try {
       const earlier = JSON.parse(new TextDecoder().decode(await unpack(blob, history, PROJECT_LIMITS.manifestBytes))) as Record<string, string[]>;
-      if (Object.entries(earlier).every(([id, h]) => /^[ad]-[a-z0-9]{16}$/.test(id) && Array.isArray(h) && h.every((x) => /^[0-9a-f]{64}$/.test(x)))) contents.earlier = earlier;
+      if (Object.entries(earlier).every(([id, h]) => /^([ad]-[a-z0-9]{16}|project)$/.test(id) && Array.isArray(h) && h.every((x) => /^[0-9a-f]{64}$/.test(x)))) contents.earlier = earlier;
     } catch {
       // Only a help for telling versions apart. The project is whole without it.
     }

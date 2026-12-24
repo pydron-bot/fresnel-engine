@@ -410,6 +410,32 @@ describe('a save that is cut off', () => {
     expect(await s.recoverAll()).toMatchObject([{ outcome: 'finished', name: 'Game' }]);
     expect(await s.list()).toMatchObject([{ name: 'Game' }]);
   });
+  it('never keeps the project from opening', async () => {
+    const { backend: other, id } = await setup();
+    const copy = (await store(other).open(id)).project.contents();
+    // An import that died, and the same file imported again: there is nothing the first could still become.
+    const backend = new MemoryProjectBackend();
+    void dying(backend, 'commit').add(copy);
+    await tick();
+    expect(await backend.keys('journal:')).toHaveLength(1);
+    const again = next(backend);
+    await again.add(copy);
+    expect((await again.open(id)).project.manifest).toEqual(copy.manifest);
+    expect(await backend.keys('journal:')).toEqual([]);
+    // No room to finish: the project opens as it was, and the save waits.
+    const p = (await dying(next(backend).backend as MemoryProjectBackend, 'commit').open(id)).project;
+    void p.commit('Later', (d) => d.set({ name: 'Later' }));
+    await tick();
+    const full = new MemoryProjectBackend(backend.data);
+    const write = full.write.bind(full);
+    full.write = async (b) => (b.expect ? Promise.reject(Error('No room')) : write(b));
+    const second = await store(full).open(id);
+    expect(second.recovered).toMatchObject([{ outcome: 'waiting', notes: ['No room'] }]);
+    expect(second.project.manifest.name).toBe('Game');
+    const third = await next(backend).open(id);
+    expect(third.recovered).toMatchObject([{ outcome: 'finished' }]);
+    expect(third.project.manifest.name).toBe('Later');
+  });
   it('that fails on a full disk keeps nothing and says why', async () => {
     const { backend, id, doc } = await setup();
     const p = (await store(backend).open(id)).project;
@@ -491,5 +517,47 @@ describe('two tabs', () => {
     expect(r2.conflicts).toMatchObject([{ id: doc.Two }]);
     expect(await a.read(doc.Two)).toEqual(scene('laptop'));
     expect(await a.read(r2.conflicts[0].copy)).toEqual(scene('phone two'));
+  });
+  it('and an older copy of the project: its old names and settings are not news', async () => {
+    const { a, doc } = await open();
+    const copy = { ...a.contents(), earlier: await a.earlier() };
+    // Kept as it was then: `text` reads the project as it is now.
+    const texts = new Map(await Promise.all(Object.keys(copy.manifest.documents).map(async (id) => [id, await a.text(id)] as const)));
+    const old = { ...copy, text: async (id: string) => texts.get(id)! };
+    await a.commit('Rename', (d) => {
+      d.rename(doc.One, 'First');
+      d.set({ name: 'New name', entry: projectRef('scene', doc.One) });
+      d.manifest.builds.phone.quality = 'medium';
+    });
+    const now = structuredClone(a.manifest);
+    const r = await a.mergeIn(await projectBase(a, old), old, 'From an old file');
+    expect(r).toMatchObject({ changed: false, notes: [], conflicts: [] });
+    expect(a.manifest).toEqual(now);
+    // The other way round, the newer names are taken.
+    const second = await store().add(old);
+    const newer = { ...a.contents(), earlier: await a.earlier() };
+    expect((await second.mergeIn(await projectBase(second, newer), newer, 'From a new file')).notes).toEqual([]);
+    expect(second.manifest).toEqual(now);
+    // Renamed in both places: the name here stays, and the other one is told.
+    await a.commit('A', (d) => d.rename(doc.Two, 'Laptop’s'));
+    await second.commit('B', (d) => d.rename(doc.Two, 'Phone’s'));
+    const both = { ...second.contents(), earlier: await second.earlier() };
+    const r2 = await a.mergeIn(await projectBase(a, both), both, 'From the phone');
+    expect(a.manifest.documents[doc.Two].name).toBe('Laptop’s');
+    expect(r2.notes).toContainEqual(expect.stringContaining('The other name was “Phone’s”'));
+  });
+  it('and leave out a file that is gone for good, instead of saving a project that lacks it', async () => {
+    const { a, b, doc } = await open();
+    let extra = '';
+    await a.commit('Extra', async (d) => void (extra = await d.add('scene', 'Extra', scene('x'))));
+    await b.refresh();
+    // The other tab takes that back, does something else, and a third one clears up.
+    await a.undo();
+    await a.commit('Else', (d) => d.rename(doc.One, 'Uno'));
+    await a.store.open(a.id);
+    const r = await b.commit('Rename', (d) => d.rename(extra, 'More'));
+    expect(r.notes).toContainEqual(expect.stringContaining('“More” had been taken out in another tab'));
+    expect(b.manifest.documents[extra]).toBeUndefined();
+    for (const id of Object.keys(b.manifest.documents)) await b.read(id);
   });
 });

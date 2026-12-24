@@ -104,6 +104,11 @@ describe('a project file', () => {
     ['an ID that is there twice', (f) => (f['project.fresnel'] = String(f['project.fresnel']).replace(/("d-\w{16}"): (\{[^}]+\})/, '$1: $2, $1: $2')), 'used twice'],
   ])('is refused with %s', (_, change, message) => expect(tampered(change)).rejects.toThrow(message));
 
+  it('opens again with the longest names there can be', async () => {
+    const p = await game();
+    await p.commit('Move', (d) => Object.keys(d.manifest.documents).forEach((id) => d.move(id, '港'.repeat(200))));
+    expect((await readProjectArchive(await archive(p))).manifest).toEqual(p.manifest);
+  });
   it('is refused when it is cut short, changed on the way, or not one at all', async () => {
     const whole = Buffer.from(await (await archive(await game())).arrayBuffer());
     const read = (b: Uint8Array<ArrayBuffer>) => readProjectArchive(new Blob([b]));
@@ -172,6 +177,18 @@ describe('a project folder', () => {
     expect(await p.read(music)).toMatchObject({ level: 1 });
     expect(await p.read(both.conflicts[0].copy)).toMatchObject({ level: 0.1 });
     expect((await readProjectFolder(folder)).notes).toEqual(['Not part of the project, so left alone: notes.txt.']);
+  });
+  it('keeps a file whose name only changed its case, also where that is the same file', async () => {
+    for (const ignoreCase of [false, true]) {
+      const p = await game();
+      const root = fakeFolder('Game', {}, ignoreCase);
+      const { manifest: held } = await syncProjectFolder(p, root.handle);
+      const music = Object.keys(p.manifest.documents).find((id) => p.manifest.documents[id].kind === 'music')!;
+      await p.commit('Case', (d) => d.rename(music, 'NIGHT ferry'));
+      await syncProjectFolder(p, root.handle, held);
+      expect(Object.keys(root.at('')()).filter((f) => /ferry/i.test(f))).toEqual(['Music/NIGHT ferry.music.json']);
+      expect((await readProjectFolder(root.handle)).notes).toEqual([]);
+    }
   });
   it('refuses a folder that holds another project, and one that holds none', async () => {
     const root = fakeFolder('Game');
