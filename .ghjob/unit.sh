@@ -1,0 +1,1 @@
+npx vitest run tests/gameProject.test.ts tests/projectArchive.test.ts tests/projectPack.test.ts tests/studioProjectSync.test.ts tests/savedFormats.test.ts tests/apiSurface.test.ts tests/supportMatrix.test.ts tests/docsSnippets.test.ts
