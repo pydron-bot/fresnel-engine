@@ -1,0 +1,1 @@
+cp /tmp/scratch/sticks/geo.mjs scripts/geo-tmp.mjs; node scripts/geo-tmp.mjs; node scripts/curbside-screens.mjs --query text=larger; c=$?; node scripts/curbside-screens.mjs --query "text=larger&hand=left"; exit $c
