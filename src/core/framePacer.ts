@@ -57,6 +57,7 @@ export class FramePacer {
   private debt = 0;
   /** A step is under way; what it has taken, and since when it is at work now (NaN: paused). */
   private open = 0;
+  why = '';
   private taken = 0;
   private since = NaN;
   /** What it was given (0: it started by itself). */
@@ -104,8 +105,9 @@ export class FramePacer {
   begin(): void {
     if (Number.isNaN(this.since)) this.since = this.now();
     if (this.open) return;
+    this.why = 'opened ' + (new Error().stack ?? '').split('\n').slice(2, 6).map((l) => l.trim().split(' ')[1]).join('<');
     const id = (this.open = this.stats.steps + 1);
-    this.afterTask(() => this.open === id && this.settle());
+    this.afterTask(() => this.open === id && ((this.why += ' TIMEOUT' + (Number.isNaN(this.since) ? ' paused' : ' RUNNING')), this.settle()));
   }
 
   /** The work stops here, for now or for this step: what runs next isn't it. */

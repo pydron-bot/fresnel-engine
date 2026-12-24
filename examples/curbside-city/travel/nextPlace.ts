@@ -160,7 +160,12 @@ export class NextPlace {
   private doing: string | null = null;
 
   /** A step is over: what nobody has said a word about is known by what came before it. */
+  private readonly odd = new Map<string, [number, number]>();
   private stepDone(ms: number): void {
+    if (ms - this.told > 6) {
+      const k = this.pacer.why + ' | ' + (this.doing ?? this.last).slice(0, 14), was = this.odd.get(k) ?? [0, 0];
+      this.odd.set(k, [was[0] + 1, was[1] + ms - this.told]);
+    }
     this.count(this.doing ?? `after ${this.last}`, ms - this.told);
     this.told = 0;
   }
@@ -220,6 +225,7 @@ export class NextPlace {
       timer.note('longest step', Math.round(pacer.stats.longestMs));
       timer.note('work', Math.round(pacer.stats.totalMs));
       timer.note('longest pieces', this.longPieces());
+      console.warn('ODD ' + JSON.stringify([...this.odd].sort((a, b) => b[1][1] - a[1][1]).slice(0, 25).map(([k, v]) => k + ' ' + v[0] + 'x ' + Math.round(v[1]))));
       timer.finish();
       this.doing = 'first draws out of view';
       // What isn't in view there can wait for its turn till they come (the pacer stops then).
