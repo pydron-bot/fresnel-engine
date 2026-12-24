@@ -256,15 +256,44 @@ function plain(state: BuiltState): { lines: string[]; uniforms: string } {
 }
 
 const content = (a: any, b: any): [unknown, unknown] => (a === b || (a && b && a.length === b.length && Array.prototype.every.call(a, (v: number, i: number) => Object.is(v, b[i]))) ? [0, 0] : [0, 1]);
+/** Prototype: names of every kind numbered by first use, and each uniform's value with who keeps it up to date. */
+function strictDifferences(ours: any, built: any): string[] {
+  const read = (state: any) => {
+    const code = `${state.vertexShader}\n${state.fragmentShader}`.replace(/NodeBuffer_\d+|buffer\d+/g, 'NB');
+    const types = new Map<string, string>();
+    const body = code.replace(/^[ \t]*(nodeUniform\d+) : (.+?),?$\n/gm, (_a, n, t) => { types.set(n, t); return ''; })
+      .replace(/^[ \t]*((?:uniform |highp |mediump |lowp )*\w+) (nodeUniform\d+)(\[[^\]]*\])?;$\n/gm, (_a, t, n, c) => { types.set(n, t + (c ?? '')); return ''; });
+    const names = new Map<string, string>();
+    const lines = body.replace(/(nodeUniform|nodeVarying|nodeVar|nodeConst|nodeAttribute|nodeCode|StructType)\d+/g, (n, k) => { if (!names.has(n)) names.set(n, `${k}#${names.size}`); return names.get(n)!; }).split('\n');
+    const vals = new Map<string, any>();
+    const ups = [...state.updateNodes, ...state.updateBeforeNodes];
+    const kept = (n: any) => ups.includes(n) ? 'itself' : ups.find((u: any) => u.node === n)?.constructor.type ?? null;
+    for (const g of state.bindings) for (const b of g.bindings) for (const u of b.uniforms ?? []) vals.set(u.name, u.nodeUniform?.node);
+    const text = (v: any) => String(v?.toArray?.() ?? v);
+    return { lines, uniforms: [...names].filter(([n]) => n.startsWith('nodeUniform')).map(([n, k]) => { const v = vals.get(n); return { k, type: types.get(n), value: v ? text(v.value) : '-', node: v, kept: v ? kept(v) : '-' }; }) };
+  };
+  const [a, b] = [read(ours), read(built)], out: string[] = [];
+  const sort = (l: string[]) => [...l].sort().join('\n');
+  if (a.lines.join('\n') !== b.lines.join('\n')) { const i = a.lines.findIndex((l, j) => l !== b.lines[j]); out.push(`CODE${sort(a.lines) === sort(b.lines) ? ' (order only)' : ''} ${i}: ${a.lines[i]?.trim().slice(0, 90)} / ${b.lines[i]?.trim().slice(0, 90)}`); }
+  a.uniforms.forEach((u: any, i: number) => {
+    const w = b.uniforms[i];
+    if (!w || u.k !== w.k || u.type !== w.type) out.push(`UNIFORM ${u.k} ${u.type} / ${w?.k} ${w?.type}`);
+    else if (u.value !== w.value && u.node !== w.node) out.push(`${u.kept ? 'value, kept by ' + u.kept : 'VALUE NOBODY KEEPS'} ${u.type} ${u.value} / ${w.value} (${u.node?.constructor.type} ${u.node?.name ?? ''})`);
+  });
+  const names = [...new Set(out.map((x) => x.replace(/#\d+/g, '#')))];
+  return names.filter((x) => !x.startsWith('value, kept by'));
+}
+
 /** How a reused state differs from three's own for the same mesh, in anything the renderer reads; [] where it doesn't. */
 export function twinDifferences(ours: BuiltState, built: BuiltState): string[] {
   const out: string[] = [];
   const same = (what: string, a: unknown, b: unknown) => { if (a !== b) out.push(what); };
-  // Two builds may number the same uniforms in another order: number them as the code first uses them.
+  if (ltHas('strict')) { out.push(...strictDifferences(ours, built)); } else {
   const [mine, theirs] = [ours, built].map(plain);
   mine.lines.forEach((line, i) => { if (line !== theirs.lines[i] && out.length < 3) out.push(`code line ${i + 1}: ${line.trim()} / ${theirs.lines[i]?.trim()}`); });
   same('code length', mine.lines.length, theirs.lines.length);
   same('uniforms', mine.uniforms, theirs.uniforms);
+  }
   same('attributes', ours.nodeAttributes.length, built.nodeAttributes.length);
   ours.nodeAttributes.forEach((a, i) => {
     const b = built.nodeAttributes[i];
