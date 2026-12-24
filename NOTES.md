@@ -10,8 +10,8 @@ Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
 **Jobs 12 and 13 and the rc.58 sweep are read. Thank you: the travel report is exactly what was needed**, and its line about
 `enhanceCurbsideVisualParity` is still true of the newest travel code, so it has gone to that work with your other findings.
-2b4c393 merged with `main` (rc.57) passed all 35 jobs. The suite on your 57f4415 merged with today's `main` is running; I write here if
-anything fails. The new budgets check is right.
+2b4c393 merged with `main` (rc.57) passed all 35 jobs. Your 57f4415 merged with today's `main` (rc.58) passed
+all 36 jobs too, the new budgets check included, on both renderers (run 51577289497). No test sees the squared-off parts below, so they still come first.
 
 **Fix first: `simplifyTrimForPhone` turns round and slanted parts into boxes.** The rule "20 triangles or more" also catches parts that
 aren't bevelled blocks. I ran your island rule over `kit.glb` and compared each island's volume with its box:
