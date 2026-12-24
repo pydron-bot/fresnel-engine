@@ -1,0 +1,1 @@
+grep -c installDfgGuard src/webgpu/core/renderer.ts; npx vite build --config vite.curbside.config.ts --outDir /tmp/dist --emptyOutDir 2>&1 | tail -2; (cd /tmp/dist && python3 -m http.server 4567 >/dev/null 2>&1 &) ; sleep 2; timeout 700 node /tmp/scratch/skylight/else/gh/run.mjs hidebrief-fixed http://localhost:4567/
