@@ -225,7 +225,9 @@ function landAt(x, z) {
     const n = riverAt(r, x, z), gorge = r === water[0] ? ease((n.y - 33) / 12) * (1 - ease((n.y - 104) / 8)) : 0;
     const bed = n.y - 1.6;
     // Banks of a hand's height in the valley; in the gorge walls to the rim.
-    const reach = mix(46, 26, gorge), off = Math.max(0, n.d - n.half - 1);
+    // Past the trestle the outlet opens gently into a wide mountain valley instead of carving a vertical cliff wall.
+    const wideOut = r === water[1] ? ease((-820 - x) / 340) * 210 + (noise(x / 180, z / 180) - 0.5) * 40 * ease((-820 - x) / 260) : 0;
+    const reach = mix(46, 26, gorge) + wideOut, off = Math.max(0, n.d - n.half - 1);
     if (off < reach) h = mix(bed + Math.min(1, off / 3) * 2.2, h, gorge ? ease(off / reach) ** mix(1, 0.75, gorge) : ease(off / reach));
     // Never dammed: the land by a river stays over it.
     if (n.d < 80 && n.d > n.half + 4) h = Math.max(h, n.y + 0.9);
