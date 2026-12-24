@@ -20,6 +20,9 @@ const SHARE: Record<Need, number> = { ahead: 0.3, soon: 0.55, now: 0.8 };
 /** A waiting place's sky is lit again after this much of the day, hours (about 5 degrees of the sun). */
 const SKY_HOURS = 0.33;
 
+/** A piece of the boot worth a line in its record, ms: longer than a frame lasts. */
+const LONG_MS = 16;
+
 /** A boot's steps (`BootTimer.lap` in game.ts). */
 const BOOT_LAPS = 40;
 
@@ -51,10 +54,11 @@ export class NextPlace {
     boot: (host: CurbsideHost) => Promise<CurbsideSession>,
     share = SHARE.ahead,
   ) {
-    this.pacer = new FramePacer({ share, onStep: (ms) => this.note(ms) });
+    this.pacer = new FramePacer({ share, onStep: (ms) => this.stepDone(ms) });
     page.onEnter = () => this.pacer.begin();
     page.onLeave = () => this.pacer.pause();
     const timer = (this.timer = new BootTimer(map, 'ahead'));
+    timer.onDone = (what) => this.did(what);
     // Let go of once it is forked: the session keeps this host, and with the last place's pipeline would keep that
     // place, whose host kept the one before it, and so on for every place they have been to.
     let source: GamePipeline | null = playing;
@@ -66,9 +70,12 @@ export class NextPlace {
       search,
       timer: () => timer,
       breathe: () => this.slice(),
-      rest: () => this.slice(),
+      rest: (done) => {
+        if (done) this.did(done);
+        return this.pacer.hasTime ? undefined : this.slice();
+      },
       wait: (p) => page.wait(p),
-      pace: () => this.pacer.next(),
+      pace: (done) => this.pace(done),
       whenLive: (fn) => (this.live ? fn() : void this.atLive.push(fn)),
       pipeline: (scene, camera, opts) => {
         const p = source!.fork(scene, camera, { bloomStrength: opts.bloomStrength, bloomThreshold: opts.bloomThreshold, toneMapNode: opts.toneMapNode, onFatal: opts.onFatal, onLost: opts.onLost });
@@ -86,13 +93,46 @@ export class NextPlace {
     await this.page.wait(this.pacer.next());
   }
 
-  /** A step just done: one of the longest? (For the boot's record: which it was, by the lap before it.) */
-  private note(ms: number): void {
-    if (ms < 20) return;
-    this.long.push({ after: this.timer.record.steps.filter((s) => !s.parallel).at(-1)?.step ?? 'the start', ms: Math.round(ms) });
-    this.long.sort((a, b) => b.ms - a.ms).splice(10);
+  /** A turn of the warm-up or the rehearsal, which says what it did with the last one. */
+  private pace(done?: string): Promise<number> {
+    if (done) this.did(done);
+    return this.pacer.next();
   }
-  private readonly long: { after: string; ms: number }[] = [];
+
+  /** What the code has just done, since it last said so in this step (or since the step began). */
+  private did(what: string): void {
+    const ms = this.pacer.spent;
+    this.count(what, ms - this.told);
+    this.told = ms;
+    this.last = what;
+  }
+  private told = 0;
+  private last = 'the start';
+  /** What the steps are for that say nothing themselves. */
+  private doing: string | null = null;
+
+  /** A step is over: what nobody has said a word about is known by what came before it. */
+  private stepDone(ms: number): void {
+    this.count(this.doing ?? `after ${this.last}`, ms - this.told);
+    this.told = 0;
+  }
+
+  private count(what: string, ms: number): void {
+    if (ms <= 0) return;
+    const was = this.work.get(what);
+    if (was) {
+      was.ms += ms;
+      was.most = Math.max(was.most, ms);
+      was.times++;
+    } else this.work.set(what, { ms, most: ms, times: 1 });
+  }
+  /** What the boot has spent its time on, by name: altogether, the longest single piece of it, and how many. */
+  readonly work = new Map<string, { ms: number; most: number; times: number }>();
+
+  /** The longest pieces, for the boot's record. */
+  private longPieces(): string {
+    return [...this.work].filter(([, w]) => w.most >= LONG_MS).sort((a, b) => b[1].most - a[1].most).slice(0, 12).map(([what, w]) => `${Math.round(w.most)} ms ${what}`).join(', ') || 'none';
+  }
 
   private async run(host: CurbsideHost, boot: (host: CurbsideHost) => Promise<CurbsideSession>, timer: BootTimer): Promise<void> {
     const { page, pacer } = this;
@@ -114,11 +154,13 @@ export class NextPlace {
       for (let i = 0; i < 3 && !this.gone; i++) {
         await pacer.next();
         step();
+        this.did('first frames');
       }
       if (this.gone) return;
       const t = performance.now();
       await this.stand(session);
       if (this.gone) return;
+      this.doing = 'first draws';
       await this.pipeline!.rehearse({ pace: () => pacer.next() });
       if (this.gone) return;
       this.standDown();
@@ -129,12 +171,16 @@ export class NextPlace {
       this.readyInMs = performance.now() - this.since;
       timer.note('longest step', Math.round(pacer.stats.longestMs));
       timer.note('work', Math.round(pacer.stats.totalMs));
-      timer.note('longest steps', this.long.map((s) => `${s.ms} ms after ${s.after}`).join(', '));
+      timer.note('longest pieces', this.longPieces());
       timer.finish();
+      this.doing = 'first draws out of view';
       // What isn't in view there can wait for its turn till they come (the pacer stops then).
       this.pipeline!.rehearseRest({ pace: () => pacer.next(), includeHidden: true })
         .catch((e) => console.warn(`[Curbside] ${this.map}: not every pipeline could be drawn ahead:`, e))
-        .then(() => this.keepUp(session));
+        .then(() => {
+          this.doing = 'keeping up with the day';
+          return this.keepUp(session);
+        });
     } catch (e) {
       page.leave();
       if (this.gone) return;
@@ -148,10 +194,12 @@ export class NextPlace {
   private async stand(session: CurbsideSession): Promise<void> {
     const { page, pacer } = this;
     page.run(() => void (this.back = session.standAt(this.arrival && this.arrival())));
+    this.did('standing where they come in');
     // (Two frames at the least: the camera and what follows it settle.)
     for (let i = 0; (i < 2 || session.settling) && !this.gone && !this.live; i++) {
       await pacer.next();
       if (!this.gone && !this.live) page.run(() => session.loop.step(performance.now()));
+      this.did('settling frames');
     }
   }
 

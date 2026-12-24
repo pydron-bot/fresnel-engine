@@ -252,6 +252,11 @@ try {
     console.log(`  ${b.map} (${b.how}): ${JSON.stringify(b.notes)}`);
     for (const [step, ms, beside] of b.steps) if (ms > 30) console.log(`    ${beside ? '|' : ' '} ${step.padEnd(40)} ${ms} ms`);
   };
+  /** What the next place's build spent its time on: the pieces that took longest at a time. */
+  const printWork = (work) => {
+    const pieces = Object.entries(work ?? {}).sort((a, b) => b[1].most - a[1].most);
+    for (const [what, w] of pieces.slice(0, Number(args.pieces ?? 8))) console.log(`      ${String(Math.round(w.most)).padStart(5)} ms at most  ${what}${w.times > 1 ? ` (${w.times} times, ${Math.round(w.ms)} ms)` : ''}`);
+  };
   const snapshot = async (file) => {
     const parts = [];
     const take = ({ chunk }) => parts.push(chunk);
@@ -298,6 +303,7 @@ try {
       let shots = 0;
       let last = was;
       let boot = null;
+      let work = null;
       let ahead = null;
       const history = [];
       for (;;) {
@@ -305,7 +311,10 @@ try {
         const s = await page.evaluate(() => ({ map: window.curbsidePage.map, busy: window.curbsidePage.switching, next: window.curbsidePage.next })).catch(() => null);
         ahead = s?.next ?? ahead;
         if (Date.now() - started > history.length * 15_000) history.push(s?.next ? `${s.next.map} ${s.next.state} ${s.next.progress.toFixed(2)} (${s.next.stats.steps} steps, ${Math.round(s.next.stats.totalMs)} ms)` : 'none');
-        if (!boot && s?.next?.state === 'ready') printBoot((boot = await lastBoot()));
+        if (!boot && s?.next?.state === 'ready') {
+          printBoot((boot = await lastBoot()));
+          printWork((work = s.next.work));
+        }
         if (s && s.map === to && !s.busy) break;
         if (!args.menu && !args.old && s?.map === from && !s.busy) last = await state(page);
         if (!args.menu && !args.old && (last.health <= 0 || last.onFoot || last.ended)) {
@@ -366,6 +375,7 @@ try {
       };
       r.boot = boot ?? (await lastBoot());
       r.hits = hits;
+      r.work = work;
       out.push(r);
       say(`${leg}: ${r.seamless ? 'on the road' : 'ONE AFTER THE OTHER'}; still ${r.stillMs} ms (${r.stillOnTheWayMs} on the way, ${r.stillGoingOverMs} going over), task ${r.taskMs} ms, slice ${r.longestStepMs} ms, ready in ${r.readyInS} s, frames ${r.frameMs} / ${r.frameWhilePreparingMs} ms, speed ${r.speedBefore} to ${r.speedAfter}, cars near ${now.traffic}, police ${now.police}, compiled in play ${later.inPlay}`);
       if (hits.length) console.log(`  the car lost ${hits.reduce((n, h) => n + h.lost, 0)} health in ${hits.length} frames: ${JSON.stringify(hits.slice(0, 6))}`);

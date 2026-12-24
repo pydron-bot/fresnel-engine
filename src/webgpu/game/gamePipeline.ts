@@ -1102,9 +1102,9 @@ export class GamePipeline {
     /**
      * Between slices, wait for this instead of one task, and work for as many ms as it resolves to (in place of
      * `sliceMs`): how a waiting world ({@link fork}) is warmed between the frames of the one being played. Give it a
-     * `FramePacer`'s `next`.
+     * `FramePacer`'s `next`. It is told what the last slice did (`shaders: car-paint`: the longest one built in it).
      */
-    pace?: () => Promise<number>;
+    pace?: (done?: string) => Promise<number>;
   } = {}): Promise<PrewarmResult> {
     if (this.disposed) return { ms: 0, pipelines: 0, postRebuilds: 0, buildMs: 0, compileWaitMs: 0, drawMs: 0, gpuWaitMs: 0, shared: 0, reusedBuilds: 0, compiledDuringBuild: 0 };
     // Explicit prewarm supersedes any automatic background apply transition.
@@ -1124,7 +1124,7 @@ export class GamePipeline {
       }
       let sliceMs = Math.max(1, opts.sliceMs ?? RECORD_SLICE_MS);
       const yieldNow = opts.pace
-        ? async () => void (sliceMs = Math.max(1, await opts.pace!()))
+        ? async (done?: string) => void (sliceMs = Math.max(1, await opts.pace!(done)))
         : () => new Promise<void>((r) => setTimeout(r, 0));
       let buildMs = 0;
       let compileWaitMs = 0;
@@ -1160,11 +1160,11 @@ export class GamePipeline {
             buildMs += performanceNow() - tb;
             for (; counted < promises.length; counted++) promises[counted].then(() => finished++, () => finished++);
             // Let the page repaint (loading bar) between the main-thread chunks; the GPU process keeps compiling.
-            await yieldNow();
+            await yieldNow(`shaders: ${this.longestBuild}`);
             // Its frames wait in line behind whatever the GPU process was given: a paced world gives it little at a time.
             while (opts.pace && counted - finished > PACED_COMPILES && !this.disposed) {
               this.links.check(1);
-              await yieldNow();
+              await yieldNow('shaders: checking on them');
             }
           }
           opts.onProgress?.(b + 1, batches, 'build');
@@ -1180,7 +1180,7 @@ export class GamePipeline {
           // Coalesced by the caller's UI; cheap.
           opts.onProgress?.(ready, total, 'compile');
         })));
-        while (!this.links.check(sliceMs)) await yieldNow();
+        while (!this.links.check(sliceMs)) await yieldNow('shaders: checking on them');
         await allReady;
         compileWaitMs = performanceNow() - tw;
       }
@@ -1410,6 +1410,9 @@ export class GamePipeline {
     (this.renderer as unknown as { _nodes?: { nodeFrame?: { update?(): void } } })._nodes?.nodeFrame?.update?.();
   }
 
+  /** What took the last {@link recordFrame} the longest, by the name of its material. */
+  private longestBuild = 'none';
+
   /**
    * One frame of the real chain in which every object is prepared exactly as for drawing (nodes built, bindings and
    * geometry set up, `updateBefore` run — so shadow maps and passes nested in it are walked too) but not drawn, its
@@ -1440,9 +1443,14 @@ export class GamePipeline {
     // builds the next ones. At least one object is prepared per frame, so it always makes progress. Unbounded, one
     // record frame built the whole post chain, the shadow passes and a share of the materials in a single 7–8.6 s task
     // on a Quadro P1000 (tier change trace, docs/tier-freeze-trace).
-    const deadline = performanceNow() + budgetMs;
+    const start = performanceNow();
+    const deadline = start + budgetMs;
     let prepared = 0;
     let skipped = false;
+    let longest = 0;
+    let ended = start;
+    this.longestBuild = 'none';
+    const pipeline = this;
     const record: Handle = function (this: R, object, material, scene, camera, lightsNode, group, clippingContext, passId) {
       if (prepared > 0 && performanceNow() > deadline) {
         skipped = true;
@@ -1450,6 +1458,7 @@ export class GamePipeline {
       }
       const ro = this._objects.get(object, material, scene, camera, lightsNode, this._currentRenderContext, clippingContext, passId);
       if (settled?.has(ro)) return;
+      const began = performanceNow();
       prepared++;
       ro.drawRange = (object as THREE.Mesh).geometry.drawRange;
       ro.group = group;
@@ -1462,6 +1471,14 @@ export class GamePipeline {
       this._nodes.updateAfter(ro);
       // Ready, and so is everything drawn on the way to it (a pass draws its scene from here, a lit object its shadows).
       if (!skipped) settled?.add(ro);
+      // (Without what was prepared on the way to it.)
+      const now = performanceNow();
+      const took = now - Math.max(began, ended);
+      if (took > longest) {
+        longest = took;
+        pipeline.longestBuild = (material as THREE.Material).name || (object as THREE.Object3D).name || (material as THREE.Material).type;
+      }
+      ended = now;
     };
     // Every `render()` sets `_handleObjectFunction = this._renderObjectDirect` (r186 `_renderScene`): shadow the
     // prototype method on the instance for this frame, so nested renders (passes, shadow maps) record too.

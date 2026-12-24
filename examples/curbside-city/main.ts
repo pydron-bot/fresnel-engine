@@ -348,7 +348,7 @@ function createPipeline(scene: THREE.Scene, camera: THREE.PerspectiveCamera, blo
     return now?.map ?? null;
   },
   get next() {
-    return next && { map: next.map, state: next.state, progress: next.progress, stats: next.pacer.stats };
+    return next && { map: next.map, state: next.state, progress: next.progress, stats: next.pacer.stats, work: Object.fromEntries(next.work) };
   },
 };
 

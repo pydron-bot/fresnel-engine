@@ -10,6 +10,9 @@
  * its share is a debt, paid back by leaving the following frames alone, so on average no more than `share` of the
  * time goes to it. {@link FramePacer.hurry} raises the share when the work is needed soon.
  *
+ * Work cut into pieces much shorter than that asks {@link FramePacer.hasTime} after each, and goes on without a frame
+ * in between while there is (`src/core/steps.ts` does it for a generator).
+ *
  * A step is what is done in one task: waiting for a download or a compile afterwards costs the game nothing and isn't
  * counted. Work that starts by itself (a model has arrived and is unpacked) says so with {@link FramePacer.begin}, and
  * with {@link FramePacer.pause} when it stops: the game's own frames may run before the step's end is noticed.
@@ -56,6 +59,8 @@ export class FramePacer {
   private open = 0;
   private taken = 0;
   private since = NaN;
+  /** What it was given (0: it started by itself). */
+  private given = 0;
   private stopped = false;
   /** Who waits for a step, in turn, and whether a frame is being waited for on their behalf. */
   private readonly waiting: ((ms: number) => void)[] = [];
@@ -116,6 +121,7 @@ export class FramePacer {
     this.pause();
     const took = this.taken;
     this.taken = 0;
+    this.given = 0;
     this.open = 0;
     this.debt += took;
     this.stats.steps++;
@@ -123,6 +129,16 @@ export class FramePacer {
     this.stats.lastMs = took;
     if (took > this.stats.longestMs) this.stats.longestMs = took;
     this.onStep?.(took);
+  }
+
+  /** What the step under way has taken so far, ms (0 between steps). */
+  get spent(): number {
+    return this.taken + (Number.isNaN(this.since) ? 0 : Math.max(0, this.now() - this.since));
+  }
+
+  /** Is there time left of what the step under way was given? Then the next piece of work can follow at once. */
+  get hasTime(): boolean {
+    return this.open > 0 && this.spent < this.given;
   }
 
   /**
@@ -163,7 +179,8 @@ export class FramePacer {
       this.asking = false;
       const resolve = this.waiting.shift();
       this.begin();
-      resolve?.(Math.max(this.minMs, Math.min(Math.max(this.maxMs, this.interval * SLOW_SHARE), room)));
+      this.given = Math.max(this.minMs, Math.min(Math.max(this.maxMs, this.interval * SLOW_SHARE), room));
+      resolve?.(this.given);
       this.ask();
     });
   };
