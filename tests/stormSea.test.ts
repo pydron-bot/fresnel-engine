@@ -7,6 +7,7 @@ import { TerrainSystem } from 'fresnel-engine';
 import { offlineApp } from 'fresnel-engine/vite';
 import { BuoyantHull, LIFEBOAT_HULL } from 'fresnel-engine/vehicles';
 import { CloudSheet, cloudSheetTexture, FoamField, ringGrid, StormSea } from 'fresnel-engine/webgpu';
+import { hash2, tileFbm } from '../src/webgpu/core/tex';
 import { compileNodeMaterial } from './fixtures/nodeShaders';
 
 const DT = 1 / 60;
@@ -313,5 +314,36 @@ describe('CloudSheet', () => {
       expect(fragment.match(backend === 'wgsl' ? /textureSample/g : /texture\(/g)!.length).toBe(3);
     }
     sheet.dispose();
+  });
+
+  it('keeps cached tileFbm output identical to direct uncached lattice hashing', () => {
+    const refNoise = (x: number, y: number, p: number, seed: number): number => {
+      const xi = Math.floor(x), yi = Math.floor(y);
+      const fx = x - xi, fy = y - yi;
+      const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+      const w = (v: number) => ((v % p) + p) % p;
+      const a = hash2(w(xi) + seed * 131, w(yi));
+      const b = hash2(w(xi + 1) + seed * 131, w(yi));
+      const c = hash2(w(xi) + seed * 131, w(yi + 1));
+      const d = hash2(w(xi + 1) + seed * 131, w(yi + 1));
+      return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+    };
+    const refFbm = (u: number, v: number, base: number, oct: number, seed: number): number => {
+      let s = 0, amp = 0.5, f = base;
+      for (let o = 0; o < oct; o++) {
+        s += amp * refNoise(u * f, v * f, f, seed + o);
+        amp *= 0.5;
+        f *= 2;
+      }
+      return s;
+    };
+    for (const [u, v, base, oct, seed] of [
+      [0, 0, 4, 3, 19],
+      [-0.17, 1.43, 7, 4, 31],
+      [0.33, 0.78, 18, 3, 61],
+      [0.999, 0.001, 36, 2, 79],
+    ] as const) {
+      expect(tileFbm(u, v, base, oct, seed)).toBe(refFbm(u, v, base, oct, seed));
+    }
   });
 });

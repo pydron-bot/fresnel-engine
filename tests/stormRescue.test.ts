@@ -124,4 +124,88 @@ describe('Storm Rescue story', () => {
   it('gives every speaker something to say in plain lines', () => {
     for (const lines of Object.values(LINES)) for (const l of lines) expect(l.text.length).toBeLessThan(150);
   });
+
+  it('preserves exact heightAt, rockAt, and seaDepthAt values with bounding guards', () => {
+    const sm = (a: number, b: number, v: number) => {
+      const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
+      return t * t * (3 - 2 * t);
+    };
+    const lr = (a: number, b: number, t: number) => a + (b - a) * t;
+    const h = (x: number, z: number) => { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); };
+    const n = (x: number, z: number) => {
+      const ix = Math.floor(x), iz = Math.floor(z);
+      const fx = sm(0, 1, x - ix), fz = sm(0, 1, z - iz);
+      return lr(lr(h(ix, iz), h(ix + 1, iz), fx), lr(h(ix, iz + 1), h(ix + 1, iz + 1), fx), fz) * 2 - 1;
+    };
+    const f = (x: number, z: number) => n(x, z) * 0.55 + n(x * 2.1 + 9, z * 2.1) * 0.28 + n(x * 4.3, z * 4.3 + 5) * 0.17;
+    const ins = (x: number, z: number, cx: number, cz: number, rx: number, rz: number) =>
+      (1 - Math.hypot((x - cx) / rx, (z - cz) / rz)) * Math.min(rx, rz);
+    const seg = (x: number, z: number, a: L.Spot, b: L.Spot) => {
+      const dx = b.x - a.x, dz = b.z - a.z;
+      const t = Math.min(1, Math.max(0, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz)));
+      return Math.hypot(x - a.x - dx * t, z - a.z - dz * t);
+    };
+    const refHeight = (x: number, z: number) => {
+      let best = -26;
+      const wobble = f(x / 74, z / 74);
+      let d = ins(x, z, -8, -14, 262, 176) + wobble * 40 + f(x / 29 + 3, z / 29) * 9;
+      const bay = Math.min(150 - z, 88 - Math.abs(x)) * -1;
+      if (z > 90 && z < 240 && Math.abs(x) < 130) d = Math.min(d, z > 146 ? -(z - 146) * 1.1 : lr(d, Math.max(8, 150 - z), sm(90, 128, z) * sm(20, -14, bay - 20)));
+      if (d > -90) {
+        const south = sm(-10, 120, z);
+        const cliff = sm(0, lr(20, 54, south), d) * lr(17, 5.4, south) + sm(0, 6, d) * 1.7;
+        const hill = 46 * sm(1, 0, Math.hypot((x + 78) / 172, (z + 52) / 104)) + 22 * sm(1, 0, Math.hypot((x - 104) / 128, (z + 46) / 84));
+        const rough = f(x / 31 + 4, z / 31) * 3.4 * sm(14, 60, d);
+        let hv = d < 0 ? d * 0.42 : cliff + (hill + rough) * sm(4, 70, d);
+        const level = sm(120, 88, Math.abs(x)) * sm(74, 122, z) * sm(0, 5, d);
+        hv = lr(hv, 2.5 + sm(136, 92, z) * 3.2, level * 0.92);
+        best = Math.max(best, hv);
+      }
+      if (z > 118 && z < 146.4 && Math.abs(x) < 90) best = Math.max(best, lr(best, L.QUAY.y - 0.05, sm(118, 128, z)));
+      if (z > 146 && z < 262 && Math.abs(x) < 96) best = Math.min(best, Math.max(-6.5, -(z - 146) * 0.8));
+      for (const isle of L.ISLES) {
+        const e = ins(x, z, isle.x, isle.z, isle.rx, isle.rz) + (f(x / 33 + isle.x, z / 33) * 0.95 + f(x / 13, z / 13 + isle.x) * 0.3) * isle.bank;
+        if (e < -60) continue;
+        const hv = e < 0 ? e * 0.55 : sm(0, isle.bank, e) * isle.height * (0.9 + f(x / 13, z / 13 + isle.z) * 0.22);
+        best = Math.max(best, hv);
+      }
+      const landing = Math.hypot(x - L.TEETH_LANDING.x, (z - L.TEETH_LANDING.z) * 0.7);
+      if (landing < 12) best = Math.min(best, lr(-4.5, 4, sm(5.5, 11, landing)));
+      for (const arm of L.BREAKWATERS) for (let i = 0; i < arm.length - 1; i++) {
+        const s = seg(x, z, arm[i], arm[i + 1]);
+        if (s < 22) best = Math.max(best, lr(2.7, -7, sm(3.4, 15, s)));
+      }
+      return best;
+    };
+    const refRock = (x: number, z: number) => {
+      let r = 0;
+      for (const arm of L.BREAKWATERS) for (let i = 0; i < arm.length - 1; i++) r = Math.max(r, sm(17, 13, seg(x, z, arm[i], arm[i + 1])));
+      for (const isle of L.ISLES) {
+        const e = ins(x, z, isle.x, isle.z, isle.rx, isle.rz);
+        if (e > -20) r = Math.max(r, sm(isle.bank * (isle.height < 5 ? 1.7 : 0.8), isle.bank * 0.2, e + f(x / 9, z / 9) * 9));
+      }
+      return r;
+    };
+    const refSeaDepth = (x: number, z: number) => {
+      let d = -refHeight(x, z);
+      for (const s of L.STACKS) {
+        const edge = Math.hypot(x - s.x, z - s.z) - s.r * 0.85;
+        if (edge < 8) d = Math.min(d, Math.max(-2.2, edge * 0.42));
+      }
+      return d;
+    };
+    // Dense grid across the whole map plus targeted spots on every island, landing, quay, breakwater, and stack.
+    let checks = 0;
+    for (let z = -700; z <= 700; z += 35) for (let x = -700; x <= 700; x += 35) {
+      expect(L.heightAt(x, z)).toBe(refHeight(x, z));
+      expect(L.rockAt(x, z)).toBe(refRock(x, z));
+      expect(L.seaDepthAt(x, z)).toBe(refSeaDepth(x, z));
+      checks++;
+    }
+    for (const s of L.STACKS) {
+      expect(L.seaDepthAt(s.x, s.z)).toBe(refSeaDepth(s.x, s.z));
+      expect(L.seaDepthAt(s.x + s.r + 7.9, s.z)).toBe(refSeaDepth(s.x + s.r + 7.9, s.z));
+    }
+    expect(checks).toBe(41 * 41);
+  });
 });

@@ -84,34 +84,87 @@ export class World {
   private readonly one = new THREE.Vector3(1, 1, 1);
   private readonly up = new THREE.Vector3(0, 1, 0);
   private readonly sample = { height: 0, normal: new THREE.Vector3(), foam: 0 };
+  private readonly hazeColor = new THREE.Color();
   private treesWait = 0;
+
+  static async create(
+    scene: THREE.Scene,
+    pipeline: GamePipeline,
+    kit: Kit,
+    tier: Tier,
+    step: (fraction: number) => Promise<void> = async () => {},
+  ): Promise<World> {
+    const sky = new GameSky(scene, pipeline, {
+      hour: 17.15, clouds: tier.clouds, cloudCoverage: 0.42, shadowMapSize: tier.shadowMap, shadowHalfSpan: tier.shadowSpan,
+      envSource: 'atmosphere', latitude: 58, date: '2026-10-24', moonScale: 1.6,
+      lightning: { rate: 0, groundAt: (x, z) => Math.max(0, L.heightAt(x, z)), seed: 5 },
+    });
+    sky.nightLightFloor = 0.42;
+    if (sky.cloudSystem) {
+      // 2×2 march amortisation keeps horizon volumetric clouds smooth instead of blocky 4×4 chunks.
+      sky.cloudSystem.quality.block = 2;
+    }
+    let sheet: CloudSheet | null = null;
+    if (!tier.clouds) {
+      sheet = new CloudSheet();
+      scene.add(sheet.mesh);
+      pipeline.hideFromPrePass(sheet.mesh);
+    }
+    await step(0.28);
+
+    const terrain = new TerrainSystem(scene, {
+      size: L.MAP_SIZE, segments: tier.terrainSegments, waterLevel: 0, heightAt: L.heightAt, rockAt: L.rockAt, floor: -5, snowLine: null,
+      palette: { bed: 0x3c4640, shore: 0x6e685c, grass: 0x4c5a33, meadow: 0x6a6a3c, rock: 0x57554f },
+    });
+    await step(0.5);
+
+    const foam = new FoamField({ span: 170, resolution: tier.foam });
+    const sea = new StormSea({ windAngle: WIND_ANGLE, depthAt: L.seaDepthAt, shelterAt: L.shelterAt, coastSize: L.MAP_SIZE, coastResolution: 420 });
+    scene.add(sea.createMesh({ ...tier.sea, foam, radius: 1500 }));
+    await step(0.75);
+
+    const world = new World(scene, pipeline, kit, tier, { sky, sheet, terrain, foam, sea });
+    await step(1);
+    return world;
+  }
 
   constructor(
     readonly scene: THREE.Scene,
     readonly pipeline: GamePipeline,
     kit: Kit,
     private readonly tier: Tier,
+    parts?: { sky: GameSky; sheet: CloudSheet | null; terrain: TerrainSystem; foam: FoamField; sea: StormSea },
   ) {
-    this.sky = new GameSky(scene, pipeline, {
-      hour: this.now.hour, clouds: tier.clouds, cloudCoverage: 0.42, shadowMapSize: tier.shadowMap, shadowHalfSpan: tier.shadowSpan,
-      envSource: 'atmosphere', latitude: 58, date: '2026-10-24', moonScale: 1.6,
-      lightning: { rate: 0, groundAt: (x, z) => Math.max(0, L.heightAt(x, z)), seed: 5 },
-    });
-    this.sky.nightLightFloor = 0.9;
-    if (!tier.clouds) {
-      this.sheet = new CloudSheet();
-      scene.add(this.sheet.mesh);
-      pipeline.hideFromPrePass(this.sheet.mesh);
+    if (parts) {
+      this.sky = parts.sky;
+      this.sheet = parts.sheet;
+      this.terrain = parts.terrain;
+      this.foam = parts.foam;
+      this.sea = parts.sea;
+    } else {
+      this.sky = new GameSky(scene, pipeline, {
+        hour: this.now.hour, clouds: tier.clouds, cloudCoverage: 0.42, shadowMapSize: tier.shadowMap, shadowHalfSpan: tier.shadowSpan,
+        envSource: 'atmosphere', latitude: 58, date: '2026-10-24', moonScale: 1.6,
+        lightning: { rate: 0, groundAt: (x, z) => Math.max(0, L.heightAt(x, z)), seed: 5 },
+      });
+      this.sky.nightLightFloor = 0.42;
+      if (this.sky.cloudSystem) {
+        // 2×2 march amortisation keeps horizon volumetric clouds smooth instead of blocky 4×4 chunks.
+        this.sky.cloudSystem.quality.block = 2;
+      }
+      if (!tier.clouds) {
+        this.sheet = new CloudSheet();
+        scene.add(this.sheet.mesh);
+        pipeline.hideFromPrePass(this.sheet.mesh);
+      }
+      this.terrain = new TerrainSystem(scene, {
+        size: L.MAP_SIZE, segments: tier.terrainSegments, waterLevel: 0, heightAt: L.heightAt, rockAt: L.rockAt, floor: -5, snowLine: null,
+        palette: { bed: 0x3c4640, shore: 0x6e685c, grass: 0x4c5a33, meadow: 0x6a6a3c, rock: 0x57554f },
+      });
+      this.foam = new FoamField({ span: 170, resolution: tier.foam });
+      this.sea = new StormSea({ windAngle: WIND_ANGLE, depthAt: L.seaDepthAt, shelterAt: L.shelterAt, coastSize: L.MAP_SIZE, coastResolution: 420 });
+      scene.add(this.sea.createMesh({ ...tier.sea, foam: this.foam, radius: 1500 }));
     }
-
-    this.terrain = new TerrainSystem(scene, {
-      size: L.MAP_SIZE, segments: tier.terrainSegments, waterLevel: 0, heightAt: L.heightAt, rockAt: L.rockAt, floor: -5, snowLine: null,
-      palette: { bed: 0x3c4640, shore: 0x6e685c, grass: 0x4c5a33, meadow: 0x6a6a3c, rock: 0x57554f },
-    });
-
-    this.foam = new FoamField({ span: 170, resolution: tier.foam });
-    this.sea = new StormSea({ windAngle: WIND_ANGLE, depthAt: L.depthAt, shelterAt: L.shelterAt, coastSize: L.MAP_SIZE, coastResolution: 280 });
-    scene.add(this.sea.createMesh({ ...tier.sea, foam: this.foam, radius: 1500 }));
 
     const paint = paintMaterial();
     const glass = glassMaterial();
@@ -260,15 +313,18 @@ export class World {
       const x = isle ? isle.x + (rnd() - 0.5) * isle.rx * 1.5 : (rnd() - 0.5) * 500;
       const z = isle ? isle.z + (rnd() - 0.5) * isle.rz * 1.5 : -150 + rnd() * 270;
       const h = L.heightAt(x, z);
-      if (h < (isle ? 5 : 8.5) || h > 50 || !clear(x, z)) continue;
-      const slope = Math.hypot(L.heightAt(x + 2, z) - L.heightAt(x - 2, z), L.heightAt(x, z + 2) - L.heightAt(x, z - 2)) / 4;
-      if (slope > 0.75) continue;
-      // Woods in patches, thinning toward the bare top.
-      const patch = Math.sin(x * 0.027 + 1.2) * Math.cos(z * 0.034) + Math.sin((x + z) * 0.013);
-      if (patch < -0.1 + rnd() * 0.5 - (isle ? 0.8 : 0)) continue;
-      const scale = 0.55 + rnd() * 0.42;
+      if (h < (isle ? 5.2 : 6.2) || h > 56 || !clear(x, z)) continue;
+      const hE = L.heightAt(x + 3, z), hW = L.heightAt(x - 3, z), hS = L.heightAt(x, z + 3), hN = L.heightAt(x, z - 3);
+      const hMin = Math.min(h, hE, hW, hS, hN);
+      if (hMin < (isle ? 3.8 : 4.5)) continue;
+      const slope = Math.hypot(hE - hW, hS - hN) / 6;
+      if (slope > (isle ? 0.58 : 0.76)) continue;
+      // Coherent coastal pine groves framing the village and ridge instead of speckled thinning.
+      const patch = Math.sin(x * 0.024 + 1.2) * Math.cos(z * 0.03) + Math.sin((x + z) * 0.012);
+      if (patch < -0.35 - (isle ? 0.65 : 0)) continue;
+      const scale = 0.78 + rnd() * 0.44;
       layout.trees.push({
-        x, y: h - 0.2, z, rotY: rnd() * 6.3, scaleXZ: scale, scaleY: scale * (0.82 + rnd() * 0.3), species: rnd() < 0.05 ? 'snag' : 'pine', leanX: WIND.x * 0.05, leanZ: WIND.z * 0.05, seed: rnd(),
+        x, y: h - 0.35 - Math.max(0, slope - 0.15) * 0.75, z, rotY: rnd() * 6.3, scaleXZ: scale, scaleY: scale * (0.86 + rnd() * 0.28), species: rnd() < 0.02 ? 'snag' : 'pine', leanX: WIND.x * 0.04, leanZ: WIND.z * 0.04, seed: rnd(),
       });
     }
     for (let tries = 0; tries < 8000 && layout.boulders.length < this.tier.boulders; tries++) {
@@ -341,23 +397,43 @@ export class World {
     const n = this.now, s = this.sky, dusk = this.dusk;
     uTime.value += dt;
     this.terrain.setWetness(uWet.value);
+    this.terrain.setShoreSwash(uTime.value, 0.65 + n.sea * 0.65);
+    const storm = smooth(n.sea, 0.3, 1) * smooth(n.rain, 0.15, 1);
     s.hour = n.hour;
     s.rain = n.rain;
     s.wind = 0.35 + n.sea * 1.35;
-    s.cloudCoverage = 0.38 + Math.min(0.5, n.sea * 0.62);
+    s.cloudCoverage = 0.38 + Math.min(0.6, n.sea * 0.65);
+    s.nightLightFloor = 0.42 - storm * 0.28;
+    s.hemiIntensity = 1 - storm * 0.48 * dusk;
     s.lightning.auto = false;
     s.lightning.rate = n.lightning;
     s.update(camera.position, dt);
+    s.fogMul *= 1 + storm * 0.35;
     // The eye opens up as the sky darkens.
     const sky = s.skyHorizon;
     const open = 1 / (1 + 1.1 * (sky.r * 0.2126 + sky.g * 0.7152 + sky.b * 0.0722));
-    // Real clouds catch the moon, so a storm at night is held darker under them than under a phone's dome.
-    grade.setExposure(open * (1 - (this.sheet ? 0.08 : 0.32) * dusk * Math.min(1, n.rain)));
+    // Hold heavy storm nights genuinely dark so lights, flares, and whitecaps stand out against the gale.
+    const dark = dusk * Math.max(storm, Math.min(1, n.rain) * 0.82);
+    grade.setExposure(open * (1 - (this.sheet ? 0.46 : 0.6) * dark));
+    // Match sea, far fog, and lower storm sky to a dark slate haze so near waves stay vivid and far silhouettes stay darker than mist.
+    const haze = smooth(n.sea, 0.25, 1) * (0.28 + 0.72 * Math.min(1, n.rain * 1.15));
+    s.fogNightFloor = 0.04 + 0.11 * haze;
+    s.horizonHaze = haze * 0.86;
+    if (haze > 0.01) {
+      const k = 1 - 0.56 * dusk * haze;
+      this.hazeColor.setRGB(
+        (sky.r / (1 + sky.r)) * 0.40 * k + 0.014 * storm * dusk,
+        (sky.g / (1 + sky.g)) * 0.44 * k + 0.021 * storm * dusk,
+        (sky.b / (1 + sky.b)) * 0.50 * k + 0.036 * storm * dusk,
+      );
+      s.horizonHazeColor = this.hazeColor;
+    } else s.horizonHazeColor = null;
     this.village.value = dusk;
     this.buoyLevel.value = 0.25 + 0.75 * dusk;
 
     const light = { sunDir: s.lightDir, sunColor: this.keyLight(), horizon: s.skyHorizon, zenith: s.skyZenith };
     this.sea.setLighting(light);
+    this.sea.setFog(haze > 0.01 ? this.hazeColor : null, 0.0006 + n.sea * 0.0012 + n.rain * 0.0012);
     if (this.sheet) {
       this.sheet.coverage = s.cloudCoverage * 1.08;
       this.sheet.setLighting(light);

@@ -8,7 +8,7 @@
  *    `shaderfx` feature (`'terrain-surface'`), so cloud shadows and other features compose on top.
  */
 import * as THREE from 'three/webgpu';
-import { float, Fn, mix, normalWorldGeometry, positionWorld, smoothstep, texture, uniform, uv as uvNode, vec3, vec4, vertexColor } from 'three/tsl';
+import { abs, clamp, float, Fn, mix, normalWorldGeometry, positionWorld, sin, smoothstep, texture, uniform, uv as uvNode, vec2, vec3, vec4, vertexColor } from 'three/tsl';
 import { fx, fxNoise } from '../webgpu/core/shaderfx';
 import { sampleHexTiled, specularAaRoughness } from '../webgpu/materials/surfaceFx';
 
@@ -94,6 +94,8 @@ export class TerrainSystem {
   private readonly grainTex: THREE.DataTexture;
   private readonly uWetness = uniform(0);
   private readonly uSnow = uniform(0);
+  private readonly uShoreTime = uniform(0);
+  private readonly uShoreSwash = uniform(0);
 
   constructor(scene: THREE.Scene, opts: TerrainOptions) {
     const size = opts.size ?? 420;
@@ -166,9 +168,18 @@ export class TerrainSystem {
     const uWaterY = uniform(this.waterLevel);
     const uWet = this.uWetness;
     const uSnow = this.uSnow;
+    const uShoreTime = this.uShoreTime;
+    const uShoreSwash = this.uShoreSwash;
     // Snow settles on gentle upward-facing ground above the waterline (0 on cliffs and the lakebed).
     const snowMask = () => smoothstep(0.72, 0.9, normalWorldGeometry.y).mul(smoothstep(0.1, 0.9, positionWorld.y.sub(uWaterY))).mul(uSnow);
-    const shoreWetAt = () => float(1).sub(smoothstep(0.0, 1.25, positionWorld.y.sub(uWaterY)));
+    // Optional animated swash waterline (0 = static wet shore, unchanged default).
+    const swashOffset = () => sin(uShoreTime.mul(1.18).add(fxNoise(positionWorld.xz.mul(0.13)).mul(5.4)).add(positionWorld.x.mul(0.035))).mul(0.45).mul(uShoreSwash);
+    const relY = () => positionWorld.y.sub(uWaterY).sub(swashOffset());
+    const shoreWetAt = () => float(1).sub(smoothstep(0.0, float(1.25).add(uShoreSwash.mul(1.15)), relY()));
+    const swashLip = () => clamp(uShoreSwash, 0, 1)
+      .mul(smoothstep(0.24, 0.04, abs(relY().sub(0.08))))
+      .mul(smoothstep(0.45, 0.92, normalWorldGeometry.y))
+      .mul(smoothstep(0.32, 0.72, fxNoise(positionWorld.xz.mul(0.55).add(vec2(uShoreTime.mul(0.2), 0)))));
     // Rain puddles collect in noise-shaped patches on flat ground (glossy), the rest is just damp.
     const puddleAt = () => smoothstep(0.62, 0.78, fxNoise(positionWorld.xz.mul(0.16)))
       .mul(smoothstep(0.94, 0.99, normalWorldGeometry.y)).mul(smoothstep(0.5, 1.0, uWet));
@@ -179,14 +190,17 @@ export class TerrainSystem {
           // 3-tap stochastic hex-tiled micro-grain (no visible 9 m repetition), contrast-preserving.
           const g = sampleHexTiled(grain, uvNode(), vec4(0.9, 0.89, 0.87, 1.0));
           const shoreWet = shoreWetAt();
-          // Porous ground darkens when wet (shore band always, everything else with rain wetness).
-          const wetDark = mix(float(1), float(0.68), shoreWet).mul(mix(float(1), float(0.62), uWet.mul(0.8))).mul(mix(float(1), float(0.75), puddleAt()));
-          const rgb = prev.rgb.mul(vertexColor().rgb).mul(g.rgb).mul(wetDark);
-          return vec4(mix(rgb, vec3(0.86, 0.9, 0.96), snowMask()), prev.a);
+          // Porous ground darkens strongly when soaked by waves (0.68 static default, ~0.38 with active swash).
+          const wetShade = mix(float(0.68), float(0.38), clamp(uShoreSwash, 0, 1));
+          const wetDark = mix(float(1), wetShade, shoreWet).mul(mix(float(1), float(0.62), uWet.mul(0.8))).mul(mix(float(1), float(0.75), puddleAt()));
+          const baseRgb = prev.rgb.mul(vertexColor().rgb).mul(g.rgb).mul(wetDark);
+          const withLip = mix(baseRgb, vec3(0.82, 0.86, 0.9), swashLip().mul(0.65));
+          return vec4(mix(withLip, vec3(0.86, 0.9, 0.96), snowMask()), prev.a);
         })(),
         roughness: (prev) => Fn(() => {
           const shoreWet = shoreWetAt();
-          const wetR = mix(mix(mix(prev, float(0.16), shoreWet), float(0.66), uWet.mul(0.85)), float(0.22), puddleAt());
+          const shoreR = mix(float(0.16), float(0.08), clamp(uShoreSwash, 0, 1));
+          const wetR = mix(mix(mix(prev, shoreR, shoreWet), float(0.66), uWet.mul(0.85)), float(0.22), puddleAt());
           const r = mix(wetR, float(0.62), snowMask());
           return specularAaRoughness(r, normalWorldGeometry);
         })(),
@@ -207,6 +221,12 @@ export class TerrainSystem {
   /** Snow cover 0..1 on gentle upward-facing slopes (e.g. `WeatherSystem.snowCover`). */
   setSnowCover(s: number): void {
     this.uSnow.value = THREE.MathUtils.clamp(s, 0, 1);
+  }
+
+  /** Optional moving shoreline wet-sand swash (strength 0 keeps the static wet band). */
+  setShoreSwash(time: number, strength = 0): void {
+    this.uShoreTime.value = time;
+    this.uShoreSwash.value = THREE.MathUtils.clamp(strength, 0, 1.5);
   }
 
   /** Analytical finite-difference terrain surface normal at (x, z). */
