@@ -67,7 +67,7 @@ export async function shoot(page, shot, backend, { fault } = {}) {
   await fault?.(page);
   await step(page, shot.frames);
   await step(page, shot.settle ?? 4, 0);
-  const picture = await grab(page, WIDTH);
+  const picture = await grab(page, WIDTH, shot.moving ? 1000 / 60 : 0);
   // Pages fall back to WebGL 2 by themselves, and it looks the same: that would pass for a WebGPU picture.
   if (picture.backend !== backend) throw new Error(`${picture.backend} drew this, not ${backend}`);
   return picture;

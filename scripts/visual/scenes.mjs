@@ -9,6 +9,7 @@
  *    during which no time passes, for what builds up over several frames (temporal anti-aliasing, clouds, late uploads).
  *  - `shots[].until` runs in the page after `pose`, once a frame that takes no time has seen it, until it is true: for a
  *    pose that has something built (another view of the same scene). The random numbers start again after it.
+ *  - `shots[].moving` takes the picture of a frame in which time passes, for one that shows what moves.
  *  - `shots[].redraw` runs in the page before each frame, where a page only draws when something changed.
  *  - `shots[].exact` keeps the approved picture without loss, for one that shows numbers in flat colours: compression
  *    alone changes those more than a fault would.
@@ -86,6 +87,8 @@ const curbsideHigh = (map, view) => ({
       pose: (name) => window.__fresnelPipeline.set('view', name),
       until: () => !window.__fresnelPipeline.isApplying,
       frames: 6,
+      // Motion is what changed since the last frame: with time standing still there is none, and the picture is empty.
+      ...(name === 'velocity' ? { settle: 0, moving: true } : {}),
       exact: true,
     })),
   ],
