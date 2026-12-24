@@ -25,7 +25,7 @@ const curbside = (map, view) => ({
   ready: () => window.__fresnel?.stats?.().frames >= 1,
   // One machine draws unchanged code the same each time; another differs by up to 0.24% and 44% (the approved pictures
   // come from one machine, CI's from many). A missing small thing went unnoticed with the wider limits of the others.
-  limits: { area: 0.003, block: 0.5 },
+  limits: { area: 0.0015, block: 0.35 },
   shots: [
     ['day', 13],
     ['night', 22],
