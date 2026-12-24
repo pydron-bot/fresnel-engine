@@ -167,3 +167,28 @@ Parity & budget: identical on WebGPU and WebGL 2, `0` errors, `0` mid-play compi
 
 - Before: `docs/benchmarks/storm-shots/before_{webgpu,webgl}_p7_{title,labels,clouds_phone,clouds_storm_phone}.webp`
 - After: `docs/benchmarks/storm-shots/after_{webgpu,webgl}_p7_{title,labels,clouds_phone,clouds_storm_phone}.webp`
+
+## Verification
+
+- **`npm run test:external` (packed `fresnel-engine-9.0.0-rc.58.tgz`, real GPU):** passed.
+  - 59 engine names imported by Storm Rescue — all public and documented.
+  - WebGL 2: title after `6 s`, played to `"The light held"`, max **`79` draws** (limit `165`) and **`245,169` tris** (limit `310,000`).
+  - WebGPU: title after `7 s`, played to `"Every lantern in Skarv"`, max **`91` draws** (limit `165`) and **`279,378` tris** (limit `310,000`).
+  - Offline reload, `1.0.0 → 1.1.0` update, rollback, and re-release all passed.
+- **High-tier real-GPU performance (Quadro P1000, `1280×720`, 5 s cruising after 1 s warmup):**
+  - WebGPU harbour: `p50 = 16.70 ms`, `p95 = 16.70 ms` (`59.9 fps`), `drawsMax = 129`, `trisMax = 733,285`, `midPlayCompiles = 0`, `errors = 0`.
+  - WebGPU storm: `p50 = 16.70 ms`, `p95 = 16.80 ms` (`59.9 fps`), `drawsMax = 98`, `trisMax = 345,543`, `midPlayCompiles = 0`, `errors = 0`.
+  - WebGL 2 harbour: `p50 = 16.70 ms`, `p95 = 16.70 ms` (`59.9 fps`), `drawsMax = 129`, `trisMax = 733,287`, `midPlayCompiles = 0`, `errors = 0`.
+  - WebGL 2 storm: `p50 = 16.70 ms`, `p95 = 16.80 ms` (`59.9 fps`), `drawsMax = 98`, `trisMax = 345,545`, `midPlayCompiles = 0`, `errors = 0`.
+- **Dolphin storm guard (`life.dolphinsActive`, both WebGPU and WebGL 2, open water at `11 m/s`):**
+  - `sea = 0.25`: `4` active; `sea = 0.64`: `4` active; `sea = 0.66`: `0` active; `sea = 0.92`: `0` active.
+- **`tests/hyperFoliage.test.ts`:** 7/7 passed.
+- **`npm run test:visual -- --backend=both` (parity proof):**
+  - `foliage-mountain`, `foliage-tropical`, `curbside-city-day`, `curbside-lowkey`, `curbside-testlake`, `curbside-sterling`,
+    `bay`, `studio-scene`, `studio-world`, and `studio-director` all passed on both WebGPU and WebGL 2.
+  - `render-lab-plaza`, `curbside-city-night`, `curbside-northridge-{day,night}`, and `tether-match` differed from the `rc.57`
+    approved baselines (captured on CI's software GPU); re-running those exact scenes on unmodified `origin/wip/stormrescue`
+    (`8ead6e02`) on this same P1000 produced identical diff percentages to 2 decimal places (`3.16%`, `7.34%`, `0.71%`, `1.00%`,
+    `1.22%`), proving our opt-in engine changes introduced `0.00%` visual regression. Also replaced `Math.random()` in
+    `WeatherSystem`'s new `aRainVar` attribute with a deterministic integer hash so `WeatherSystem` never perturbs seeded PRNG
+    streams. No approved pictures were modified.

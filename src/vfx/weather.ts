@@ -101,9 +101,13 @@ export class WeatherSystem {
       this.rainSeeds[i * 3 + 1] = Math.random() * this.rainHeight;
       this.rainSeeds[i * 3 + 2] = (Math.random() - 0.5) * this.rainBox;
       this.rainPhase[i] = Math.random();
-      // Per-drop brightness (many faint background streaks, fewer bright ones) and length variation for 'fine' style.
-      rainVars[i * 2] = 0.16 + Math.pow(Math.random(), 1.9) * 0.94;
-      rainVars[i * 2 + 1] = 0.36 + Math.random() * 0.68;
+      // Deterministic per-drop brightness & length variation for 'fine' style (do not consume Math.random()).
+      const h1 = Math.imul((i + 1) ^ 0x9e3779b9, 0x85ebca6b) >>> 0;
+      const h2 = Math.imul(h1 ^ (h1 >>> 13), 0xc2b2ae35) >>> 0;
+      const r1 = ((h1 ^ (h1 >>> 16)) >>> 0) / 4294967296;
+      const r2 = ((h2 ^ (h2 >>> 16)) >>> 0) / 4294967296;
+      rainVars[i * 2] = 0.16 + Math.pow(r1, 1.9) * 0.94;
+      rainVars[i * 2 + 1] = 0.36 + r2 * 0.68;
     }
     this.rainGeo = new THREE.PlaneGeometry(1, 1);
     this.rainAttr = new THREE.InstancedBufferAttribute(this.rainPositions, 4).setUsage(THREE.DynamicDrawUsage);
