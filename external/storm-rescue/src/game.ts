@@ -189,6 +189,7 @@ export class Game {
     this.mode = 'ending';
     this.story.hush();
     this.sound.chime('warn');
+    this.ui.notice(this.last ? 'Hull breached — back to checkpoint' : 'Hull breached — starting over', 'bad');
     this.ui.fade(true);
     this.after(1.6, () => {
       this.resume(this.last);
@@ -265,6 +266,7 @@ export class Game {
         break;
       case 'picked':
         this.sound.chime('checkpoint');
+        this.ui.notice(`Nordlys picked up ${person(e.id).name.split(' ')[0]}`, 'plain');
         break;
       case 'choice':
         this.mode = 'choice';
@@ -477,7 +479,10 @@ export class Game {
   private commands(): void {
     const { controls, ui } = this;
     const skip = controls.pressed('skip');
-    if (controls.pressed('pause') && this.mode === 'play') this.pause(!this.paused);
+    if (controls.pressed('pause') && this.mode === 'play') {
+      if (ui.panel === 'settings') ui.nav('back');
+      else this.pause(!this.paused);
+    }
     let nav: NavCommand | null;
     while ((nav = controls.nav())) if (ui.panel) ui.nav(nav);
     if (skip && this.mode === 'play' && !this.paused) this.skipLine();
