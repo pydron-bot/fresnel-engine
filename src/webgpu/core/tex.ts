@@ -11,16 +11,45 @@ function hash2(x: number, y: number): number {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
 }
 
+const noiseGridCache = new Map<number, Float64Array>();
+function noiseGrid(period: number, seed: number): Float64Array {
+  const key = period * 100003 + seed;
+  let g = noiseGridCache.get(key);
+  if (g) return g;
+  if (noiseGridCache.size >= 256) noiseGridCache.clear();
+  g = new Float64Array(period * period);
+  const s = seed * 131;
+  for (let y = 0; y < period; y++) {
+    const row = y * period;
+    for (let x = 0; x < period; x++) g[row + x] = hash2(x + s, y);
+  }
+  noiseGridCache.set(key, g);
+  return g;
+}
+
 /** Value noise that tiles every `period` lattice cells. */
 function tileNoise(x: number, y: number, period: number, seed = 0): number {
   const xi = Math.floor(x), yi = Math.floor(y);
   const fx = x - xi, fy = y - yi;
   const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+  if (period > 0 && period <= 128) {
+    const g = noiseGrid(period, seed);
+    let x0 = xi % period; if (x0 < 0) x0 += period;
+    let y0 = yi % period; if (y0 < 0) y0 += period;
+    const x1 = x0 + 1 === period ? 0 : x0 + 1;
+    const y1 = y0 + 1 === period ? 0 : y0 + 1;
+    const r0 = y0 * period, r1 = y1 * period;
+    const a = g[r0 + x0], b = g[r0 + x1];
+    const c = g[r1 + x0], d = g[r1 + x1];
+    return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+  }
   const w = (v: number) => ((v % period) + period) % period;
-  const a = hash2(w(xi) + seed * 131, w(yi));
-  const b = hash2(w(xi + 1) + seed * 131, w(yi));
-  const c = hash2(w(xi) + seed * 131, w(yi + 1));
-  const d = hash2(w(xi + 1) + seed * 131, w(yi + 1));
+  const wx0 = w(xi), wx1 = w(xi + 1), wy0 = w(yi), wy1 = w(yi + 1);
+  const s = seed * 131;
+  const a = hash2(wx0 + s, wy0);
+  const b = hash2(wx1 + s, wy0);
+  const c = hash2(wx0 + s, wy1);
+  const d = hash2(wx1 + s, wy1);
   return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
 }
 
