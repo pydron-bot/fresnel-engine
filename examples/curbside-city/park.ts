@@ -501,7 +501,11 @@ function signs(pieces: readonly ParkPiece[], lots: CityMapFile['lots']): THREE.M
   const ctx = canvas.getContext('2d')!;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
+  // As wide as its board is for its height, so its letters keep their shape there.
+  const wide = SIGNS.map(() => WIDE);
+  for (const [row, , , , w, h] of Object.values(PANELS).flat()) wide[row] = (ROW * w) / h;
   SIGNS.forEach((s, i) => {
+    const across = wide[i];
     ctx.save();
     ctx.translate(0, i * ROW);
     ctx.beginPath();
@@ -510,12 +514,15 @@ function signs(pieces: readonly ParkPiece[], lots: CityMapFile['lots']): THREE.M
     ctx.fillStyle = s.ground;
     ctx.fillRect(0, 0, WIDE, ROW);
     for (let k = 0; k < 90; k++) { ctx.fillStyle = `rgba(${k % 2 ? '255,240,210' : '20,12,6'},.05)`; ctx.fillRect(0, (k * 37) % ROW, WIDE, 1 + (k % 3)); }
-    ctx.font = `700 ${s.text.length > 34 ? 40 : 46}px ${s.neon ? 'Futura, "Trebuchet MS", sans-serif' : 'Georgia, "Times New Roman", serif'}`;
-    if (s.neon) { ctx.strokeStyle = s.ink; ctx.lineWidth = 3.4; ctx.strokeText(s.text, WIDE / 2, ROW / 2 + 2, WIDE - 40); }
-    else { ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillText(s.text, WIDE / 2 + 2, ROW / 2 + 4, WIDE - 40); ctx.fillStyle = s.ink; ctx.fillText(s.text, WIDE / 2, ROW / 2 + 2, WIDE - 40); }
+    ctx.scale(WIDE / across, 1);
+    const letters = (px: number) => { ctx.font = `700 ${px}px ${s.neon ? 'Futura, "Trebuchet MS", sans-serif' : 'Georgia, "Times New Roman", serif'}`; };
+    letters(46);
+    letters(Math.min(46, (46 * (across - 24)) / ctx.measureText(s.text).width));
+    if (s.neon) { ctx.strokeStyle = s.ink; ctx.lineWidth = 2.6; ctx.strokeText(s.text, across / 2, ROW / 2 + 2); }
+    else { ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillText(s.text, across / 2 + 1, ROW / 2 + 4); ctx.fillStyle = s.ink; ctx.fillText(s.text, across / 2, ROW / 2 + 2); }
     ctx.strokeStyle = s.ink;
     ctx.lineWidth = 2;
-    ctx.strokeRect(5, 5, WIDE - 10, ROW - 10);
+    ctx.strokeRect(4, 5, across - 8, ROW - 10);
     ctx.restore();
   });
   for (let k = 0; k < 4; k++) {
