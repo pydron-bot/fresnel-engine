@@ -4,6 +4,7 @@ import { launchGpuBrowser } from './headless-gpu.mjs';
 
 const server = await createServer({
   configFile: 'vite.config.ts',
+  cacheDir: 'node_modules/.vite-shell-files',
   logLevel: 'error',
   server: { host: '127.0.0.1', port: 0, hmr: false },
 });
@@ -86,6 +87,15 @@ try {
   await action('Marker post');
   assert.equal(await x.inputValue(), '19');
   console.log('Editor file import, Music round trip and interleaved undo passed');
+  await page.click('#add');
+  await action('Car');
+  await ready();
+  await action('▶ Play');
+  await action('Test turn');
+  await page.locator('#telemetry', { hasText: 'Finish' }).waitFor();
+  await action('■ Stop');
+  assert.equal(await x.inputValue(), '0');
+  console.log('Vehicle Play on world terrain passed');
   assert.deepEqual(errors, []);
 } finally {
   await browser?.close();

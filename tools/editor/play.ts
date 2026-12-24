@@ -16,9 +16,9 @@ export class PlaySession {
   readonly camera = new T.PerspectiveCamera(65, 1, 0.04, 500);
   readonly sim: SceneRuntime;
   private ground: Ground;
-  private instances = new Map<string, T.Object3D>();
+  private instances: Map<string, T.Object3D>;
   private disposeInput = new AbortController();
-  private mixers: T.AnimationMixer[] = [];
+  private pinned: LiveObjects;
   readonly props?: StreamedProps;
   constructor(
     doc: SceneDocument,
@@ -59,25 +59,8 @@ export class PlaySession {
       props.tick(player.x, player.z);
     }
     const pinned = this.props ? doc.nodes.filter((n) => !this.props!.index.owns(n.id)) : doc.nodes;
-    for (const n of pinned) {
-      const obj = createObject(n, models);
-      if (obj.userData.handle) obj.userData.handle.visible = false;
-      obj.position.fromArray(n.position);
-      obj.quaternion.fromArray(n.rotation);
-      obj.scale.fromArray(n.scale);
-      this.instances.set(n.id, obj);
-      if (n.model) {
-        const clip = models.clips(n.model)[0];
-        if (clip) {
-          const mixer = new T.AnimationMixer(obj.children[0]);
-          mixer.clipAction(clip).play();
-          this.mixers.push(mixer);
-        }
-      }
-    }
-    for (const n of pinned)
-      (n.parent === null ? this.scene : this.instances.get(n.parent)!).add(this.instances.get(n.id)!);
-    this.scene.updateMatrixWorld();
+    this.pinned = new LiveObjects(pinned, models, this.scene);
+    this.instances = this.pinned.instances;
     const fixed = new Set<T.Object3D>();
     for (const n of pinned)
       if (n.collider || n.light) {
@@ -98,7 +81,7 @@ export class PlaySession {
     this.sim.world.addSystem({
       name: 'animation and gravity',
       fixedUpdate: (dt) => {
-        for (const mixer of this.mixers) mixer.update(dt);
+        for (const mixer of this.pinned.mixers) mixer.update(dt);
         for (const b of drops) {
           b.vy -= 9.81 * dt;
           b.obj.position.y = Math.max(b.floor, b.obj.position.y + dt * b.vy);
@@ -146,17 +129,51 @@ export class PlaySession {
   }
   dispose() {
     this.disposeInput.abort();
+    this.sim.dispose();
+    this.pinned.dispose();
+    this.ground.dispose();
+    this.scene.clear();
+  }
+}
+
+/** A hierarchy that stays mounted while cells stream past, such as the player's car. */
+export class LiveObjects {
+  readonly instances = new Map<string, T.Object3D>();
+  readonly mixers: T.AnimationMixer[] = [];
+  constructor(
+    pinned: SceneDocument['nodes'],
+    models: ModelCatalog,
+    private scene: T.Scene,
+  ) {
+    for (const n of pinned) {
+      const obj = createObject(n, models);
+      if (obj.userData.handle) obj.userData.handle.visible = false;
+      obj.position.fromArray(n.position);
+      obj.quaternion.fromArray(n.rotation);
+      obj.scale.fromArray(n.scale);
+      this.instances.set(n.id, obj);
+      if (n.model) {
+        const clip = models.clips(n.model)[0];
+        if (clip) {
+          const mixer = new T.AnimationMixer(obj.children[0]);
+          mixer.clipAction(clip).play();
+          this.mixers.push(mixer);
+        }
+      }
+    }
+    for (const n of pinned)
+      (n.parent === null ? this.scene : this.instances.get(n.parent)!).add(this.instances.get(n.id)!);
+    this.scene.updateMatrixWorld();
+  }
+  dispose() {
     for (const m of this.mixers) {
       m.stopAllAction();
       m.uncacheRoot(m.getRoot());
     }
-    this.sim.dispose();
     for (const o of this.instances.values()) o.removeFromParent();
     for (const o of this.instances.values()) {
       releaseObject(o);
       forget(o);
     }
-    this.ground.dispose();
-    this.scene.clear();
   }
 }

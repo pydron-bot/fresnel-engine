@@ -1,14 +1,14 @@
 import * as T from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { flatPatch, groundAt } from '../../../src/experimental/landscape';
-import { tileAt, tileKey } from '../../../src/experimental/worldTiles';
+import { tileAt, tileKey, tileSize } from '../../../src/experimental/worldTiles';
 import { WorldRuntime } from '../../../src/experimental/worldRuntime';
 import { aimAt } from '../../../tools/editor/sceneTools';
 import { inspectFrame } from '../../../tools/editor/inspector';
-import { PlaySession } from '../../../tools/editor/play';
+import { LiveObjects, PlaySession } from '../../../tools/editor/play';
 import { ModelCatalog } from '../../../tools/editor/models';
 import { WorldView } from '../../../tools/editor/worldView';
-import { DriveTest, nodes, label, type Layout, type Item } from './document';
+import { DriveTest, nodes, subtree, label, type Layout, type Item } from './document';
 import { speed } from '../../../src/physics/arcadeVehicle';
 
 type Log = (message: string, id?: string, level?: 'error' | 'warning' | 'info') => void;
@@ -62,6 +62,8 @@ export async function viewport(
     width = 0,
     height = 0;
   let play: PlaySession | undefined, walk: WorldRuntime | undefined, worldView: WorldView | undefined;
+  let mounted: LiveObjects | undefined, body: T.Object3D | undefined;
+  let clearance = 0;
   const wheels: T.Object3D[] = [];
   let drive: DriveTest | undefined,
     driver: Item | undefined,
@@ -217,11 +219,21 @@ export async function viewport(
     acc = 0;
     last = performance.now();
     const copy = structuredClone(doc);
+    const cars = nodes(copy).filter((n) => n.drive && n.parent === null);
+    driver = cars.find((n) => selected.has(n.id)) ?? cars[0];
     if ('tiles' in copy) {
       activeScene = sky();
       activeCamera = new T.PerspectiveCamera(65, 1, 0.04, 400);
       const world = (worldView = new WorldView(models, { animate: true }));
       activeScene.add(world.root);
+      if (driver) {
+        const pinned = subtree(copy, new Set([driver.id]));
+        if (pinned.some((n) => n.model && !models.has(n.model))) throw Error('Repair the vehicle model first.');
+        const own = new Set(pinned.map((n) => n.id));
+        for (const tile of copy.tiles) tile.nodes = tile.nodes.filter((n) => !own.has(n.id));
+        mounted = new LiveObjects(pinned, models, activeScene);
+        copy.spawn = [driver.position[0], driver.position[2]];
+      }
       const tiles = new Map(copy.tiles.map((t) => [tileKey(t.x, t.z), t]));
       walk = new WorldRuntime(copy, async (k) => tiles.get(k)!, {
         onMount: (t) => world.show(t),
@@ -235,22 +247,31 @@ export async function viewport(
       play = new PlaySession(copy, models, canvas);
       activeScene = play.scene;
       activeCamera = play.camera;
-      const cars = nodes(copy).filter((n) => n.drive && n.parent === null);
-      driver = cars.find((n) => selected.has(n.id)) ?? cars[0];
-      if (driver) {
-        play.object(driver.id)?.traverse((o) => {
-          if (o.name.includes('_wheel_')) wheels.push(o);
-        });
-        restart(false);
-      }
+    }
+    if (driver) {
+      body = play?.object(driver.id) ?? mounted!.instances.get(driver.id)!;
+      body.traverse((o) => {
+        if (o.name.includes('_wheel_')) wheels.push(o);
+      });
+      clearance =
+        driver.position[1] -
+        ('tiles' in doc
+          ? groundInWorld(doc, driver.position[0], driver.position[2])
+          : groundAt(doc.terrain, driver.position[0], driver.position[2]));
+      restart(false);
     }
     canvas.focus();
     invalidate();
     return !!driver;
   }
+  function groundInWorld(world: Extract<Layout, { tiles: unknown }>, x: number, z: number) {
+    const [tx, tz] = tileAt(x, z);
+    return groundAt(world.tiles.find((t) => t.x === tx && t.z === tz)?.terrain, x - tx * tileSize, z - tz * tileSize);
+  }
   function restart(auto: boolean) {
     if (!driver) return;
     test = auto;
+    walk?.teleport(driver.position[0], driver.position[2]);
     drive = new DriveTest(
       driver,
       new T.Euler().setFromQuaternion(new T.Quaternion().fromArray(driver.rotation), 'YXZ').y + Math.PI,
@@ -260,6 +281,9 @@ export async function viewport(
   function stop() {
     overlay?.dispose();
     overlay = undefined;
+    mounted?.dispose();
+    mounted = undefined;
+    body = undefined;
     play?.dispose();
     walk?.dispose();
     worldView?.dispose();
@@ -292,19 +316,25 @@ export async function viewport(
     if (walk) {
       walk.step();
       worldView!.update(1 / 60);
-      return;
+      if (!drive || !walk.ready) return;
+      for (const mixer of mounted!.mixers) mixer.update(1 / 60);
     }
-    if (!play) return;
     if (drive) {
       if (test && drive.ticks >= 96) return;
       const k = (code: string) => Number(keys.has(code));
+      const { x, z } = drive.state;
       drive.step(
         test ? undefined : { throttle: k('KeyW') - k('KeyS'), steer: k('KeyD') - k('KeyA'), handbrake: !!k('Space') },
       );
+      if (walk) {
+        if (walk.ground(drive.state.x, drive.state.z) === undefined) Object.assign(drive.state, { x, z, vx: 0, vz: 0 });
+        walk.teleport(drive.state.x, drive.state.z);
+      }
       for (const wheel of wheels) wheel.rotateX(speed(drive.state) / (60 * 0.31));
       if (test && drive.ticks === 96)
         log('Bend finished · X ' + drive.state.x.toFixed(3) + ' m · Z ' + drive.state.z.toFixed(3) + ' m', driver!.id);
     }
+    if (!play) return;
     const fired = play.sim.rules?.fired;
     const before = fired?.size;
     play.sim.step();
@@ -330,12 +360,15 @@ export async function viewport(
         tick();
         acc -= 1 / 60;
       }
-      if (drive && play && driver) {
+      if (drive && body && driver) {
         const s = drive.state,
-          obj = play.object(driver.id)!;
+          obj = body;
         obj.position.set(
           s.x,
-          driver.position[1] + groundAt('tiles' in doc ? undefined : doc.terrain, s.x, s.z) + 0.5,
+          clearance +
+            ('tiles' in doc
+              ? (walk?.ground(s.x, s.z) ?? driver.position[1] - clearance)
+              : groundAt(doc.terrain, s.x, s.z)),
           s.z,
         );
         obj.rotation.y = s.heading - Math.PI;

@@ -6,6 +6,7 @@ import { launchGpuBrowser } from './headless-gpu.mjs';
 
 const server = await createServer({
   configFile: 'vite.config.ts',
+  cacheDir: 'node_modules/.vite-shell',
   logLevel: 'error',
   server: { host: '127.0.0.1', port: 0, hmr: false },
 });
