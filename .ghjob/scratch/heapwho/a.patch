@@ -1,0 +1,30 @@
+diff --git a/examples/curbside-city/install.ts b/examples/curbside-city/install.ts
+index c099ab9..4c07c84 100644
+--- a/examples/curbside-city/install.ts
++++ b/examples/curbside-city/install.ts
+@@ -5,10 +5,12 @@ interface InstallRequest extends Event {
+   prompt(): Promise<void>;
+ }
+ let pending: InstallRequest | null = null;
+-const changed = new EventTarget();
++/** On the window, where a session's listeners are taken off when it ends: one on an object of the module's would keep it. */
++const CHANGE = 'curbside:install';
++const changed: EventTarget = typeof window === 'undefined' ? new EventTarget() : window;
+ function setPrompt(request: InstallRequest | null) {
+   pending = request;
+-  changed.dispatchEvent(new Event('change'));
++  changed.dispatchEvent(new Event(CHANGE));
+ }
+ if (CURBSIDE_STANDALONE && typeof window !== 'undefined') {
+   window.addEventListener('beforeinstallprompt', (event) => {
+@@ -22,8 +24,8 @@ export function installOnTitle(button: HTMLButtonElement) {
+     button.hidden = !pending;
+   };
+   sync();
+-  changed.addEventListener('change', sync);
+-  return () => changed.removeEventListener('change', sync);
++  changed.addEventListener(CHANGE, sync);
++  return () => changed.removeEventListener(CHANGE, sync);
+ }
+ export function offerInstall() {
+   const request = pending;

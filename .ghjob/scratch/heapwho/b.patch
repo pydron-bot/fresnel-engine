@@ -1,0 +1,69 @@
+diff --git a/examples/curbside-city/install.ts b/examples/curbside-city/install.ts
+index c099ab9..4c07c84 100644
+--- a/examples/curbside-city/install.ts
++++ b/examples/curbside-city/install.ts
+@@ -5,10 +5,12 @@ interface InstallRequest extends Event {
+   prompt(): Promise<void>;
+ }
+ let pending: InstallRequest | null = null;
+-const changed = new EventTarget();
++/** On the window, where a session's listeners are taken off when it ends: one on an object of the module's would keep it. */
++const CHANGE = 'curbside:install';
++const changed: EventTarget = typeof window === 'undefined' ? new EventTarget() : window;
+ function setPrompt(request: InstallRequest | null) {
+   pending = request;
+-  changed.dispatchEvent(new Event('change'));
++  changed.dispatchEvent(new Event(CHANGE));
+ }
+ if (CURBSIDE_STANDALONE && typeof window !== 'undefined') {
+   window.addEventListener('beforeinstallprompt', (event) => {
+@@ -22,8 +24,8 @@ export function installOnTitle(button: HTMLButtonElement) {
+     button.hidden = !pending;
+   };
+   sync();
+-  changed.addEventListener('change', sync);
+-  return () => changed.removeEventListener('change', sync);
++  changed.addEventListener(CHANGE, sync);
++  return () => changed.removeEventListener(CHANGE, sync);
+ }
+ export function offerInstall() {
+   const request = pending;
+diff --git a/examples/curbside-city/pageScope.ts b/examples/curbside-city/pageScope.ts
+index 7f720dd..cf5dc40 100644
+--- a/examples/curbside-city/pageScope.ts
++++ b/examples/curbside-city/pageScope.ts
+@@ -30,6 +30,8 @@ export class PageScope {
+   private readonly intervals = new Set<number>();
+   private audio: BaseAudioContext[] = [];
+   private sounds = new Set<AudioScheduledSourceNode>();
++  /** What watches elements' sizes, and whose session it is: a kept element would keep the watcher and its session. */
++  private watchers: { session: number; observer: ResizeObserver }[] = [];
+   /** The console's methods and the page's error handlers as they were at `open()` (a session's log capture wraps them). */
+   private globals: { console: Record<string, unknown>; onerror: unknown; onunhandledrejection: unknown } | null = null;
+   private recording = false;
+@@ -123,6 +125,15 @@ export class PageScope {
+         add.call(this, 'ended', () => sounds.delete(this), { once: true });
+       };
+     }
++    const Resize = win.ResizeObserver;
++    if (Resize) {
++      win.ResizeObserver = class extends Resize {
++        constructor(fn: ResizeObserverCallback) {
++          super(fn);
++          if (!self.away && self.paused === 0) self.watchers.push({ session: self.session, observer: this });
++        }
++      };
++    }
+     for (const k of ['AudioContext', 'webkitAudioContext'] as const) {
+       const AC = (win as unknown as Record<string, (new (o?: AudioContextOptions) => AudioContext) | undefined>)[k];
+       if (!AC) continue;
+@@ -265,6 +276,9 @@ export class PageScope {
+       }
+     }
+     this.listeners = [];
++    const { session } = this;
++    for (const w of this.watchers) if (w.session === session) w.observer.disconnect();
++    this.watchers = this.watchers.filter((w) => w.session !== session);
+     for (const id of this.timeouts) this.clearT(id);
+     for (const id of this.intervals) this.clearI(id);
+     this.timeouts.clear();
