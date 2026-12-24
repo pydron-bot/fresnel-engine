@@ -1,0 +1,32 @@
+remote: 
+remote: Create a pull request for 'wip/tether-review-game-job-ui' on GitHub by visiting:        
+remote:      https://github.com/pydron-bot/fresnel-engine/pull/new/wip/tether-review-game-job-ui        
+remote: 
+ghjob: wip/tether-review-game-job-ui c06f958 https://github.com/pydron-bot/fresnel-engine/actions/runs/51638957581
+result: completed success
+---- uiphone: success (@@@ exit 0), log: /tmp/scratch/ci-results/job-tether-review-game-ui-uiphone.log
+UI 360 640 tactical open by tapping the minimap true {"card":[14,26,346,614],"scroll":[330,330,858,587],"close":[281,39,331,83],"canvas":[302,210]}
+UI 360 640 tap on the middle of the map asks for a drop at null
+UI FAILED STEP phone360 page.tap: Timeout 60000ms exceeded.
+Call log:
+  - waiting for locator('[data-tab=frontier]')
+    - locator resolved to <button type="button" data-tab="frontier">CASSIUS FRONTIER</button>
+  - attempting tap action
+    2 × waiting for element to be visible, enabled and stable
+      - element is visibl
+UI FAILED STEP phone320 page.waitForFunction: Timeout 120000ms exceeded.
+UI FAILED STEP phone852 page.waitForFunction: Timeout 120000ms exceeded.
+UI FAILED STEP phone667 page.waitForFunction: Timeout 120000ms exceeded.
+---- uidesk: success (@@@ exit 0), log: /tmp/scratch/ci-results/job-tether-review-game-ui-uidesk.log
+    - locator resolved to <button id="btn-sortie" title="60-second playable first-sortie guide">…</button>
+  - attempting click action
+    2 × waiting for element to be visible, enabled and stable
+      - element 
+UI FAILED STEP m while paused etc page.click: Timeout 60000ms exceeded.
+Call log:
+  - waiting for locator('#settings-open')
+    - locator resolved to <button id="settings-open" aria-label="Options">…</button>
+  - attempting click action
+    2 × waiting for element to be visible, enabled and stable
+      - element is not visible
+    

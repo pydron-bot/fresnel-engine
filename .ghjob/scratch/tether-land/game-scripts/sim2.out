@@ -1,0 +1,19 @@
+remote: 
+remote: Create a pull request for 'wip/tether-review-game-job-sim2' on GitHub by visiting:        
+remote:      https://github.com/pydron-bot/fresnel-engine/pull/new/wip/tether-review-game-job-sim2        
+remote: 
+ghjob: wip/tether-review-game-job-sim2 090c1c7 https://github.com/pydron-bot/fresnel-engine/actions/runs/51639579366
+result: completed success
+---- sim2: success (@@@ exit 0), log: /tmp/scratch/ci-results/job-tether-review-game-sim2-sim2.log
+PROBE DEEPCUT stage 0 pods 381 shortest walk to objective 1, 2 [9,51] ["4,0,-8","16,0,-8"] pods on walkable floor past the last gate (x>63) at stage 0: 0 spawn {"x":-106,"y":0,"z":-12}
+ [32m✓[39m tests/tethered/zzprobe2.test.ts [2m([22m[2m4 tests[22m[2m)[22m[33m 30545[2mms[22m[39m
+   [33m[2m✓[22m[39m probe2[2m > [22marmed ride against bots [33m 11688[2mms[22m[39m
+   [33m[2m✓[22m[39m probe2[2m > [22mcalled-in heavy vehicles that cannot move [33m 15820[2mms[22m[39m
+   [33m[2m✓[22m[39m probe2[2m > [22mroom: a drop pod or home base picked on the map [33m 1896[2mms[22m[39m
+   [33m[2m✓[22m[39m probe2[2m > [22mdeepcut landings near the objectives [33m 1140[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m1 passed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[32m4 passed[39m[22m[90m (4)[39m
+[2m   Start at [22m 18:09:30
+[2m   Duration [22m 31.31s[2m (transform 373ms, setup 0ms, collect 443ms, tests 30.55s, environment 0ms, prepare 66ms)[22m
+

@@ -1,0 +1,58 @@
+remote: 
+remote: Create a pull request for 'wip/tether-review-game-job-sim' on GitHub by visiting:        
+remote:      https://github.com/pydron-bot/fresnel-engine/pull/new/wip/tether-review-game-job-sim        
+remote: 
+ghjob: wip/tether-review-game-job-sim 7e20cad https://github.com/pydron-bot/fresnel-engine/actions/runs/51638838675
+result: completed success
+---- botsc: success (@@@ exit 0), log: /tmp/scratch/ci-results/job-tether-review-game-sim-botsc.log
+OLD BOTS basin {"seed":1,"over":true,"winner":1,"score":[88,98],"time":600,"nan":0,"h":925402687,"kinds":{"blade":19,"sentry":21,"carbine":71,"smg":7,"spine":11,"scatter":22,"mortar":7,"pistol":12,"hydra":7,"emp":4,"slug":5,"mine":1,"lunge":3,"rail":1,"roadkill":1},"veh":{"bike":2653,"apc":40},"ev":
+OLD BOTS basin {"seed":2,"over":true,"winner":0,"score":[95,93],"time":600,"nan":0,"h":-1416837924,"kinds":{"spine":10,"scatter":27,"blade":12,"carbine":55,"hydra":14,"rail":16,"pistol":18,"sentry":15,"mortar":7,"emp":3,"slug":2,"shard":6,"lunge":2,"mine":1},"veh":{"apc":25,"bike":3035},"ev":{"picku
+OLD BOTS determinism basin true 352606539 352606539
+OLD BOTS rift {"seed":1,"over":true,"winner":1,"score":[8,90],"time":150,"nan":0,"h":98651595,"kinds":{"smg":5,"pistol":11,"carbine":58,"spine":2,"scatter":17,"hydra":1,"slug":2,"blade":2,"sentry":4},"veh":{"apc":84,"bike":58,"hammer":53},"ev":{"plant":48,"throw":107,"enter":39,"radio":21,"pickup":2
+OLD BOTS rift {"seed":2,"over":true,"winner":1,"score":[84,90],"time":470,"nan":0,"h":1877712452,"kinds":{"roadkill":1,"carbine":146,"pistol":30,"sentry":17,"fan":3,"smg":13,"hydra":3,"scatter":60,"slug":8,"shard":9,"blade":36,"rail":18,"mortar":3,"spine":12,"lunge":2,"mine":3,"emp":2},"veh":{"hamme
+OLD BOTS determinism rift true -2016816397 -2016816397
+NEW BOTS basin {"seed":1,"over":true,"winner":1,"score":[88,90],"time":600,"nan":0,"h":2059333413,"kinds":{"carbine":63,"hydra":15,"sentry":9,"scatter":12,"pistol":20,"arcCombo":23,"slug":3,"spine":8,"blade":13,"rail":2,"mortar":4,"smg":9,"shard":2,"mine":1,"roadkill":1,"lunge":1},"veh":{"apc":67,"b
+NEW BOTS basin {"seed":2,"over":true,"winner":0,"score":[93,92],"time":600,"nan":0,"h":222865387,"kinds":{"scatter":11,"spine":7,"sentry":14,"carbine":57,"pistol":15,"arcCombo":20,"hydra":12,"rail":21,"blade":22,"lunge":1,"slug":5,"mortar":5,"shard":2,"emp":1},"veh":{"bike":2751,"apc":38,"tank":485}
+NEW BOTS determinism basin true 1805221529 1805221529
+NEW BOTS rift {"seed":1,"over":true,"winner":0,"score":[90,19],"time":197,"nan":0,"h":1739745358,"kinds":{"carbine":63,"arcCombo":26,"spine":5,"blade":7,"scatter":13,"smg":12,"pistol":19,"slug":2,"shard":3,"mortar":1,"emp":3,"sentry":4},"veh":{"apc":51,"bike":77,"hammer":206},"ev":{"plant":55,"throw
+NEW BOTS rift {"seed":2,"over":true,"winner":1,"score":[30,90],"time":227,"nan":0,"h":289804414,"kinds":{"roadkill":3,"pistol":14,"arcCombo":17,"carbine":91,"shard":6,"blade":6,"sentry":8,"apcgun":1,"spine":12,"rail":8,"scatter":14,"lunge":1,"smg":1,"mortar":4,"slug":4},"veh":{"hammer":158,"bike":56
+NEW BOTS determinism rift true -1847048457 -1847048457
+---- botsa: success (@@@ exit 0), log: /tmp/scratch/ci-results/job-tether-review-game-sim-botsa.log
+OLD BOTS yard {"seed":1,"over":true,"winner":0,"score":[105,99],"time":553,"nan":0,"h":-285060086,"kinds":{"carbine":66,"spine":24,"blade":15,"hydra":11,"slug":4,"sentry":27,"smg":29,"scatter":13,"mortar":9,"emp":1,"lunge":2,"pistol":5,"shard":2},"veh":{},"ev":{"pickup":358,"radio":65,"land":1212,"j
+OLD BOTS yard {"seed":2,"over":true,"winner":0,"score":[105,103],"time":540,"nan":0,"h":-151792885,"kinds":{"scatter":13,"sentry":30,"mortar":8,"blade":27,"carbine":56,"pistol":7,"rail":16,"smg":15,"spine":15,"hydra":13,"mine":4,"emp":1,"lunge":1,"fan":2,"slug":2},"veh":{},"ev":{"pickup":329,"land":
+OLD BOTS determinism yard true 1868700079 1868700079
+NEW BOTS nightfall {"seed":1,"over":true,"winner":0,"score":[90,78],"time":370,"nan":0,"h":-1297678531,"kinds":{"smg":25,"arcCombo":28,"carbine":77,"scatter":21,"spine":10,"pistol":13,"shard":6,"slug":2,"emp":1,"sentry":18,"blade":11,"mine":2,"lunge":1},"veh":{},"ev":{"radio":49,"ping":968,"jump":80
+NEW BOTS nightfall {"seed":2,"over":true,"winner":0,"score":[90,84],"time":305,"nan":0,"h":233226716,"kinds":{"carbine":54,"arcCombo":24,"rail":26,"sentry":16,"scatter":16,"pistol":8,"spine":7,"slug":4,"blade":11,"fan":3,"lunge":1,"shard":1},"veh":{},"ev":{"plant":36,"throw":127,"ping":751,"jump":62
+NEW BOTS determinism nightfall true -947786368 -947786368
+NEW BOTS terminal {"seed":1,"over":true,"winner":0,"score":[135,115],"time":436,"nan":0,"h":1021954955,"kinds":{"carbine":90,"hydra":22,"blade":13,"smg":25,"scatter":21,"sentry":21,"arcCombo":27,"spine":13,"slug":6,"shard":5,"pistol":8,"emp":1,"lunge":3,"mine":1},"veh":{},"ev":{"pickup":366,"radio":
+NEW BOTS terminal {"seed":2,"over":true,"winner":1,"score":[130,135],"time":465,"nan":0,"h":-312266018,"kinds":{"smg":11,"arcCombo":29,"mortar":6,"hydra":12,"scatter":38,"carbine":87,"sentry":21,"spine":20,"blade":20,"rail":10,"slug":3,"shard":2,"lunge":3,"fan":4,"emp":1,"pistol":6},"veh":{},"ev":{"
+NEW BOTS determinism terminal true 303402575 303402575
+NEW BOTS yard {"seed":1,"over":true,"winner":0,"score":[105,89],"time":494,"nan":0,"h":-1899139258,"kinds":{"carbine":42,"slug":4,"blade":17,"smg":25,"mortar":14,"shard":3,"sentry":29,"scatter":6,"mine":1,"hydra":19,"lunge":3,"pistol":7,"spine":10,"arcCombo":16,"fall":2},"veh":{},"ev":{"pickup":340,
+NEW BOTS yard {"seed":2,"over":true,"winner":0,"score":[105,102],"time":533,"nan":0,"h":-115976360,"kinds":{"sentry":25,"scatter":20,"hydra":17,"mortar":14,"spine":13,"blade":18,"carbine":61,"arcCombo":13,"pistol":9,"smg":11,"lunge":2,"rail":6,"shard":2,"fan":1,"slug":2,"mine":3},"veh":{},"ev":{"pic
+NEW BOTS determinism yard true -1524904607 -1524904607
+---- sim: success (@@@ exit 0), log: /tmp/scratch/ci-results/job-tether-review-game-sim-sim.log
+PROBE FLY rift at -90,4,-25.5 arena z -69 69 dead false terrain false
+PROBE see browser probe
+ [32m✓[39m tests/tethered/zzprobe.test.ts [2m([22m[2m9 tests[22m[2m)[22m[33m 6818[2mms[22m[39m
+   [33m[2m✓[22m[39m probe[2m > [22mdrop pods on every map [33m 2354[2mms[22m[39m
+   [33m[2m✓[22m[39m probe[2m > [22mtuning and pace [33m 3516[2mms[22m[39m
+   [33m[2m✓[22m[39m probe[2m > [22mcall-in vehicles [33m 667[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m1 passed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[32m9 passed[39m[22m[90m (9)[39m
+[2m   Start at [22m 17:56:13
+[2m   Duration [22m 7.33s[2m (transform 245ms, setup 0ms, collect 295ms, tests 6.82s, environment 0ms, prepare 48ms)[22m
+
+---- botsb: success (@@@ exit 0), log: /tmp/scratch/ci-results/job-tether-review-game-sim-botsb.log
+OLD BOTS smelter {"seed":1,"over":true,"winner":0,"score":[120,111],"time":495,"nan":0,"h":1518380856,"kinds":{"fall":38,"hydra":15,"lunge":1,"mortar":3,"blade":17,"pistol":21,"carbine":79,"sentry":18,"scatter":20,"smg":9,"spine":10,"slug":1,"shard":4,"rail":12,"emp":1},"veh":{},"ev":{"pickup":350,"
+OLD BOTS smelter {"seed":2,"over":true,"winner":0,"score":[120,116],"time":520,"nan":0,"h":-531574870,"kinds":{"pistol":19,"hydra":18,"blade":14,"scatter":19,"carbine":92,"sentry":25,"fall":35,"smg":19,"mortar":6,"shard":3,"slug":6,"spine":5,"emp":1},"veh":{},"ev":{"pickup":366,"radio":68,"land":149
+OLD BOTS determinism smelter true 2037997615 2037997615
+NEW BOTS deepcut {"seed":1,"over":true,"winner":0,"score":[0,0],"time":700,"nan":0,"h":-335208571,"kinds":{"carbine":139,"spine":23,"hydra":35,"arcCombo":41,"blade":29,"sentry":46,"mortar":4,"scatter":26,"pistol":25,"slug":11,"shard":9,"rail":4,"smg":23,"emp":4,"lunge":2,"turret":2},"veh":{},"ev":{"
+NEW BOTS deepcut {"seed":2,"over":true,"winner":0,"score":[2,0],"time":973,"nan":0,"h":1757557778,"kinds":{"mortar":9,"carbine":187,"rail":23,"shard":14,"spine":48,"arcCombo":92,"scatter":90,"pistol":15,"smg":25,"sentry":70,"slug":5,"blade":50,"hydra":33,"turret":6,"lunge":8,"mine":6,"emp":3,"fan":3
+NEW BOTS determinism deepcut true -1143445427 -1143445427
+NEW BOTS railhead {"seed":1,"over":true,"winner":1,"score":[128,150],"time":461,"nan":0,"h":-436407086,"kinds":{"carbine":83,"scatter":29,"smg":18,"shard":7,"blade":23,"sentry":29,"arcCombo":38,"mortar":3,"spine":27,"hydra":18,"pistol":7,"lunge":3,"slug":2,"emp":1},"veh":{},"ev":{"pickup":391,"radio
+NEW BOTS railhead {"seed":2,"over":true,"winner":0,"score":[150,143],"time":510,"nan":0,"h":2002392307,"kinds":{"arcCombo":39,"carbine":93,"spine":20,"mortar":6,"scatter":26,"slug":5,"sentry":25,"smg":10,"hydra":32,"rail":12,"emp":2,"pistol":6,"blade":23,"shard":2,"lunge":4,"fan":2},"veh":{},"ev":{"
+NEW BOTS determinism railhead true -1561835324 -1561835324
+NEW BOTS smelter {"seed":1,"over":true,"winner":0,"score":[120,117],"time":507,"nan":0,"h":-1221829245,"kinds":{"arcCombo":19,"carbine":71,"fall":21,"blade":16,"rail":14,"pistol":27,"sentry":33,"scatter":17,"spine":4,"hydra":18,"mortar":3,"smg":16,"fan":1,"emp":2,"slug":1,"shard":1,"lunge":3},"veh":
+NEW BOTS smelter {"seed":2,"over":true,"winner":1,"score":[106,120],"time":438,"nan":0,"h":-828386580,"kinds":{"carbine":75,"scatter":16,"hydra":13,"mortar":3,"smg":15,"rail":4,"blade":9,"sentry":26,"fall":31,"arcCombo":17,"pistol":12,"shard":6,"spine":7,"emp":2,"slug":6,"lunge":2},"veh":{},"ev":{"p
+NEW BOTS determinism smelter true -537774784 -537774784

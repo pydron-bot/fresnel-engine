@@ -1,0 +1,64 @@
+remote: 
+remote: Create a pull request for 'wip/tether-review-game-job-ui3' on GitHub by visiting:        
+remote:      https://github.com/pydron-bot/fresnel-engine/pull/new/wip/tether-review-game-job-ui3        
+remote: 
+ghjob: wip/tether-review-game-job-ui3 1395af9 https://github.com/pydron-bot/fresnel-engine/actions/runs/51641253892
+result: completed success
+---- u852x330: success (@@@ exit 0), log: /tmp/scratch/ci-results/job-tether-review-game-ui3-u852x330.log
+@@@ start
+[32m✓ built in 6.50s[39m
+UI 852x330 frames per second here 61
+UI 852x330 no node
+UI 852x330 no node
+UI 852x330 no node
+UI 852x330 no node
+UI 852x330 PAGEERROR Cannot read properties of null (reading 'isConnected')
+---- sim4: success (@@@ exit 0), log: /tmp/scratch/ci-results/job-tether-review-game-ui3-sim4.log
+PROBE HOVER alt 24 fire true seed 3 lasted s 6 hull 0 of 880 kills 0 score [ 0, 0 ] aboard false
+PROBE HOVER alt 24 fire true seed 4 lasted s 6 hull 0 of 880 kills 0 score [ 0, 0 ] aboard false
+PROBE HOVER alt 24 fire false seed 3 lasted s 10 hull 0 of 880 kills 0 score [ 0, 0 ] aboard false
+PROBE HOVER alt 24 fire false seed 4 lasted s 9 hull 0 of 880 kills 0 score [ 0, 0 ] aboard false
+ [32m✓[39m tests/tethered/zzprobe4.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 1804[2mms[22m[39m
+   [33m[2m✓[22m[39m hover [33m 1804[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m1 passed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[32m1 passed[39m[22m[90m (1)[39m
+[2m   Start at [22m 18:15:40
+[2m   Duration [22m 2.34s[2m (transform 275ms, setup 0ms, collect 330ms, tests 1.80s, environment 0ms, prepare 46ms)[22m
+
+---- u360x640: success (@@@ exit 0), log: /tmp/scratch/ci-results/job-tether-review-game-ui3-u360x640.log
+@@@ start
+[32m✓ built in 5.21s[39m
+UI 360x640 frames per second here 61
+UI 360x640 no node
+UI 360x640 no node
+UI 360x640 no node
+UI 360x640 no node
+UI 360x640 PAGEERROR Cannot read properties of null (reading 'isConnected')
+---- u667x320: success (@@@ exit 0), log: /tmp/scratch/ci-results/job-tether-review-game-ui3-u667x320.log
+@@@ start
+[32m✓ built in 6.98s[39m
+UI 667x320 frames per second here 61
+UI 667x320 no node
+UI 667x320 no node
+UI 667x320 no node
+UI 667x320 no node
+UI 667x320 PAGEERROR Cannot read properties of null (reading 'isConnected')
+---- u390x745: success (@@@ exit 0), log: /tmp/scratch/ci-results/job-tether-review-game-ui3-u390x745.log
+@@@ start
+[32m✓ built in 5.68s[39m
+UI 390x745 frames per second here 61
+UI 390x745 no node
+UI 390x745 no node
+UI 390x745 no node
+UI 390x745 no node
+UI 390x745 PAGEERROR Cannot read properties of null (reading 'isConnected')
+---- u1280x760: success (@@@ exit 0), log: /tmp/scratch/ci-results/job-tether-review-game-ui3-u1280x760.log
+@@@ start
+[32m✓ built in 6.53s[39m
+UI 1280x760 frames per second here 6
+UI 1280x760 no node
+UI 1280x760 no node
+UI 1280x760 no node
+UI 1280x760 no node
+UI 1280x760 PAGEERROR Cannot read properties of null (reading 'isConnected')
