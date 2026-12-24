@@ -95,7 +95,7 @@ The kinds are in `src/webgpu/foliage/foliageKinds.ts`. New trunks, boulders, log
 
 ## The night sky
 
-`look.sky.show: 'aurora'` hangs an aurora over the north (-Z) of a place. It comes with its own movement, dims at dusk and under storm cloud, and gives the light on the ground a little green. It needs no draw of its own: `island/aurora.ts` works its folds out once at load, into a texture of 0.9 MB, and the sky dome reads it at night only. Every place has the same stars (`island/stars.ts`).
+`look.sky.show: 'aurora'` hangs an aurora over the north (-Z) and east of a place. It comes with its own movement, dims at dusk and under storm cloud, and gives the light on the ground a little green. It needs no draw of its own: `island/aurora.ts` works its folds out once at load, into a texture of 0.9 MB, and the sky dome reads it at night only. Every place has the same stars (`island/stars.ts`).
 
 ![Northridge at 23:00, looking north-east, phone](curbside-foliage/northridge-aurora.jpg)
 
