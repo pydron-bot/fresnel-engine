@@ -297,7 +297,31 @@ function spreader(): THREE.BufferGeometry {
   return k.build();
 }
 
+/** Twelve metres of somebody's money: a raked cabin, a teak deck, rails. y = 0 is the waterline. */
+function yacht(): THREE.BufferGeometry {
+  const plan = new THREE.Shape();
+  plan.moveTo(-1.5, -5.6);
+  plan.lineTo(1.5, -5.6);
+  plan.bezierCurveTo(1.95, -1, 1.7, 3.4, 0, 6.4);
+  plan.bezierCurveTo(-1.7, 3.4, -1.95, -1, -1.5, -5.6);
+  const hull = (deep: number, taper: number) => new THREE.ExtrudeGeometry(plan, { depth: deep, bevelEnabled: true, bevelThickness: taper, bevelSize: 0.34, bevelOffset: -0.34, bevelSegments: 2, curveSegments: 9, steps: 1 });
+  // Laid flat: its outline runs along z, its depth up.
+  const k = new Kit().add(hull(0.5, 0.75), WHITE, 0, 1.25, 0, Math.PI / 2).add(hull(0.02, 0.04), 0x24385c, 0, 0.62, 0, Math.PI / 2).add(new THREE.ExtrudeGeometry(plan, { depth: 0.05, bevelEnabled: false, curveSegments: 9 }), 0xb98652, 0, 1.36, 0, Math.PI / 2);
+  k.box(WHITE, 2.5, 0.95, 5.2, 0, 1.85, -0.7).box(0x1b2a36, 2.56, 0.42, 4.4, 0, 1.98, -0.9).box(0x1b2a36, 2.2, 0.08, 1.35, 0, 2.02, 2.2, 0.85).box(WHITE, 2.7, 0.12, 5, 0, 2.38, -1);
+  k.box(WHITE, 1.7, 0.6, 1.6, 0, 2.72, -1.7).box(0x1b2a36, 1.5, 0.05, 0.7, 0, 2.95, -0.75, 0.7).box(0xf7ecd2, 1.9, 0.36, 0.7, 0, 1.55, -4.6);
+  for (const s of [-1, 1]) { k.rod(STEEL, 0.025, 5.4, s * 1.42, 2.02, 2.1, Math.PI / 2, s * -0.2); for (const z of [0, 1.4, 2.8, 4.2]) k.rod(STEEL, 0.02, 0.66, s * (1.66 - z * 0.13), 1.7, z); }
+  return k.rod(STEEL, 0.03, 1.9, 0, 3.7, -2.2).build();
+}
+
+/** A stack from the band's own van: two cones and a horn. */
+function speaker(): THREE.BufferGeometry {
+  const k = new Kit().box(DARK, 1.1, 2.1, 0.9, 0, 1.05, 0);
+  for (const y of [0.55, 1.3]) k.rod(RUBBER, 0.4, 0.05, 0, y, 0.46, Math.PI / 2, 0, 0, 14).rod(STEEL, 0.13, 0.07, 0, y, 0.47, Math.PI / 2, 0, 0, 10);
+  return k.box(STEEL, 0.8, 0.2, 0.04, 0, 1.87, 0.46).build();
+}
+
 const BUILDERS = {
+  yacht, speaker,
   box: () => new THREE.BoxGeometry(1, 1, 1),
   cone: () => new Kit().add(new THREE.ConeGeometry(0.17, 0.66, 12), ORANGE, 0, 0.37, 0).add(new THREE.CylinderGeometry(0.105, 0.138, 0.13, 12), WHITE, 0, 0.4, 0).box(0x2a2a2a, 0.42, 0.05, 0.42, 0, 0.025, 0).build(),
   ball: () => { const k = new Kit().add(new THREE.IcosahedronGeometry(0.15, 1), WHITE, 0, 0, 0); for (const [x, y, z] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) k.box(DARK, 0.09, 0.09, 0.09, x * 0.1, y * 0.1, z * 0.1); return k.build(); },
@@ -309,11 +333,12 @@ export type ModelKind = keyof typeof BUILDERS;
 
 /** How many of each may be out at once. */
 export const MODEL_CAP: Readonly<Record<ModelKind, number>> = {
+  yacht: 1, speaker: 4,
   box: 90, ball: 1, cone: 28, crate: 16, barrel: 14, container: 3, trestle: 10, sign: 4, board: 8, camera: 2, light: 3, plane: 1, propeller: 1,
   ostrich: 2, ostrichLeg: 4, duck: 9, umbrella: 36, rock: 22, heap: 18, bag: 20, guitar: 2, balloons: 8, float: 3, arch: 1, spreader: 1, pigeon: 24, pigeonUp: 24,
 };
 /** Big enough to need a shadow. */
-export const CASTS: ReadonlySet<ModelKind> = new Set(['container', 'plane', 'ostrich', 'float', 'arch', 'crate', 'barrel', 'rock']);
+export const CASTS: ReadonlySet<ModelKind> = new Set(['yacht', 'container', 'plane', 'ostrich', 'float', 'arch', 'crate', 'barrel', 'rock']);
 
 /** The geometry of `kind`, with colours in its vertices. */
 export function buildModel(kind: ModelKind): THREE.BufferGeometry {

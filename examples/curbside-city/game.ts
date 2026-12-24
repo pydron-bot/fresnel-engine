@@ -15,7 +15,7 @@
  *
  * Rendering: WebGPU-native — `GamePipeline` (WebGPURenderer + TSL post chain; three's WebGL 2 backend with
  * `?backend=webgl`) and `GameSky` (physical atmosphere, sun/moon shadows, IBL, clouds); every engine module it uses
- * draws with node materials. URL: `?map=city|lowkey|northridge|testlake|sterling|northpass`, `?tier=phone|low|medium|high|ultra`,
+ * draws with node materials. URL: `?map=city|lowkey|northridge|testlake|sterling|northpass|palmera`, `?tier=phone|low|medium|high|ultra`,
  * `?view=tilt|overhead|chase`, `?hour=`, `?rain=0|1|storm|snow` (holds a weather mode; the cycle runs otherwise), `?look=x,z`,
  * `?demo=auto`.
  */
@@ -280,6 +280,7 @@ import {
   DogPackSystem,
   MapCityBuilder,
   MinimapRadar,
+  RoadGraph,
   SeagullFlockSystem,
   TrafficSystem,
   type TrafficAgent,
@@ -860,7 +861,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
    * Hills (`island/terrain.ts`): the game plays on a flat map, and this raises everything drawn by the land under it.
    * Installed before anything compiles.
    */
-  const terrain = bakeTerrain(cityData, leftoverGraph);
+  const terrain = bakeTerrain(cityData, leftoverGraph, leftoverField);
   const lift = terrain ? new WorldLift(terrain) : null;
   if (terrain && lift) {
     lift.install(scene, pipeline.renderer);
@@ -948,6 +949,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
    */
   city.group.getObjectByName('city-skyline-ring')?.removeFromParent();
   await rest('the island');
+  const ownNeon = visualParity.own?.neon;
   const nightCity = place.afterHours.skyline && urlParams.get('afterhours') === '1' && cityNeon
     ? new AfterHours(cityNeon.buildings.map(b => ({ ...b, height: getMapLotHeight(cityBuildData.lots[b.lot] as MapLotDef) })), city.props?.lampPositions ?? [], pipeline.tier) : null;
   if (nightCity) {
@@ -1434,7 +1436,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   loadProgress.set('world', 0.6);
   await host.breathe();
   timer.lap('(paint)');
-  const traffic = new TrafficSystem(scene, graph, LOAD_SIZES.full.moving, citySurfaceHeight, {
+  // Cars neither drive nor park in a street kept for walking; the crowd has all of them.
+  const footways = cityData.roads.edges.some((e) => (e as { access?: string }).access === 'pedestrian');
+  const traffic = new TrafficSystem(scene, footways ? RoadGraph.fromNetwork(cityData.roads.nodes, cityData.roads.edges, true) : graph, LOAD_SIZES.full.moving, citySurfaceHeight, {
     profile: place.streets.traffic,
     parkedCount: LOAD_SIZES.full.parked,
     // The islands' few roads can't take a city's worth of cars.
@@ -3422,7 +3426,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     visualParity.island.canopy?.paint(foliage.plants, place.foliage!.season);
     treesTo.value = foliage.reach;
     const far = createFarWoods(foliage.plants, place.foliage!.season, FAR_CROWNS[pipeline.tier]);
-    if (far) scene.add(far.mesh);
+    if (far) { scene.add(far.mesh); pipeline.instanceCuller?.follow(far); }
   }
   if (foliage) {
     scene.add(foliage.group);
@@ -3735,7 +3739,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   let shoreIn = 0;
   function stepCitySounds(dt: number, live: boolean): void {
     if (!audio.isEnabled) return;
-    citySounds.load((file) => `${curbsideAssetBase}${file}?v=${CURBSIDE_VERSION}`);
+    citySounds.load((file) => `${curbsideAssetBase}${file}?v=${CURBSIDE_VERSION}`, placeFor(currentMapId).air.pack);
     carAudio.synthLevel = citySounds.recorded ? 0.3 : 1;
     const at = onFoot ? player.position : car.position;
     camera.getWorldDirection(heardDir);
@@ -9172,7 +9176,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       }
       fronts?.update(camera.position, sky.night, isPhoneTier || pipeline.tier === 'low', streetDamage.breaches.slots, paused ? 0 : dt);
       const ssrCarriesWet = (pipeline.tier === 'high' || pipeline.tier === 'ultra') && weather.wetness > 0.05;
-      neonReflect.update(cityNeon?.sources ?? NO_NEON, camera.position, sky.night, ssrCarriesWet ? 0 : streetSheen, 1, { isOnRoad: onGridRoad, isLit: hasPower, maxDist: budget?.reflections ?? 140 });
+      neonReflect.update(cityNeon?.sources ?? ownNeon?.sources ?? NO_NEON, camera.position, sky.night, ssrCarriesWet && !ownNeon ? 0 : streetSheen, ownNeon?.bright ?? 1, { isOnRoad: ownNeon?.wet ?? onGridRoad, wetAt: ownNeon?.wetAt, isLit: hasPower, maxDist: budget?.reflections ?? 140 });
       {
         const fog = scene.fog as THREE.Fog;
         const ks = sky.skyState;

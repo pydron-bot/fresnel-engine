@@ -52,6 +52,26 @@ describe('what there is to hear', () => {
   });
 });
 
+describe('a place’s haunts', () => {
+  it('Palmera’s organ turns on the pier until late, the band plays by night, and the café street talks', () => {
+    const { at } = around('palmera'), sounds = (x: number, z: number, hour: number) => { const h = heard({ x, z }); at.update(h, 1, [], hour); return h.haunts!.map((q) => q.sound).sort(); };
+    expect(sounds(-440, 60, 15)).toEqual(['murmur', 'organ']);
+    expect(sounds(-440, 60, 0.5)).toContain('organ');
+    expect(sounds(-440, 60, 5)).toEqual([]);
+    expect(sounds(-250, 150, 22)).toEqual(['band', 'murmur']);
+    expect(sounds(-250, 150, 15)).not.toContain('band');
+    expect(sounds(800, -420, 22)).toEqual([]);
+    // Wherever you stand among the tables they are round you, not off at the middle.
+    const h = heard({ x: -120, z: 178 });
+    at.update(h, 1, [], 12);
+    const tables = h.haunts!.find((q) => q.sound === 'murmur')!;
+    expect(Math.hypot(tables.x - h.x, tables.z - h.z)).toBeLessThan(0.5);
+    const p = player();
+    p.sounds.frame(h);
+    expect(p.loops).toContain('murmur');
+  });
+});
+
 describe('the places’ sounds', () => {
   it('gives each map its own air, and steps by the ground', () => {
     for (const [place, bed] of [['city', 'city_day'], ['island', 'island_day'], ['country', 'country_day']] as const) {

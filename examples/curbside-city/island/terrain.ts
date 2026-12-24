@@ -3,14 +3,20 @@
  * roughly, every 20 m or so. This cuts the roads into it (each as wide as its paving, level across, no steeper than a
  * loaded truck climbs, and all at one height where they meet), levels the lots, pads and buildings, flattens the
  * lakes, and carries roads over gorges and through hills on its `spans`. Move a road or a lot in Studio and the land
- * follows. Pure: no three.js.
+ * follows. By the sea (`terrain.sea`) the water lies at 0, and piers stand at the height they leave the shore at.
+ * Pure: no three.js.
  */
 import type { CityMapFile, LiftGrid, MapTerrain, MapTerrainSpan } from '../../../src/kits/urban/index';
 import { forwardSpeed, type VehicleState } from '../../../src/kits/vehicles/index';
+import { coastDistance, type IslandField } from './islandField';
 import type { RoadGraph } from './roadGraph';
 
-/** The baked grid's cells, m. */
+/** The baked grid's cells, m. By the sea finer: a quay's edge is a step. */
 export const TERRAIN_CELL = 4;
+export const COAST_CELL = 2;
+/** By the water with land higher than this at its edge: a quay, m. How far behind its wall the ground stays under the paving, m. */
+export const QUAY_HIGH = 0.6;
+export const QUAY_WALK = 6;
 /** The steepest a road goes, metres a metre. */
 export const ROAD_GRADE = 0.105;
 /** Level past the paving's edge, and how far the cutting or bank beside it reaches, m. */
@@ -46,6 +52,9 @@ export function alongSpan(s: MapTerrainSpan, x: number, z: number): { t: number;
   return { t: (px * dx + pz * dz) / (length * length), side: (px * dz - pz * dx) / length, length };
 }
 
+/** How high a span's deck is at `t` along it (0..1), m, its ends at `a` and `b`: straight, or humped. */
+const deckAt = (s: MapTerrainSpan, t: number, a: number, b: number): number => a + (b - a) * t + (s.rise ?? 0) * Math.sin(Math.PI * Math.min(1, Math.max(0, t))) ** 2;
+
 /** Each road's height along it, at its centreline's samples, m. */
 export type RoadProfiles = readonly Float32Array[];
 
@@ -67,7 +76,7 @@ export function roadProfiles(t: MapTerrain, graph: RoadGraph): RoadProfiles {
     const s = spanAt(x, E.zs[i], 2);
     if (!s) return roughHeight(t, x, E.zs[i]);
     const k = alongSpan(s, x, E.zs[i]).t, [from, to] = s.y ?? [roughHeight(t, s.from[0], s.from[1]), roughHeight(t, s.to[0], s.to[1])];
-    return from * (1 - k) + to * k;
+    return deckAt(s, k, from, to);
   }));
   // Held to a span all along it; not at all to the hillside or the rim just before one.
   const hold = graph.edges.map((E) => Float64Array.from(E.xs, (x, i) => {
@@ -137,11 +146,12 @@ export interface Terrain extends LiftGrid {
   roads: RoadProfiles;
 }
 
-/** The land of a map with `terrain`, cut for its roads and buildings; null on a flat map. */
-export function bakeTerrain(map: Pick<CityMapFile, 'terrain' | 'lots' | 'pads'>, graph: RoadGraph): Terrain | null {
+/** The land of a map with `terrain`, cut for its roads and buildings; null on a flat map. `field`: where the sea is, by the sea. */
+export function bakeTerrain(map: Pick<CityMapFile, 'terrain' | 'lots' | 'pads' | 'piers'>, graph: RoadGraph, field?: IslandField): Terrain | null {
   const t = map.terrain;
   if (!t) return null;
-  const cell = TERRAIN_CELL, minX = t.minX, minZ = t.minZ;
+  const sea = t.sea && field ? field : null;
+  const cell = sea ? COAST_CELL : TERRAIN_CELL, minX = t.minX, minZ = t.minZ;
   const cols = Math.floor(((t.cols - 1) * t.cell) / cell) + 1, rows = Math.floor(((t.rows - 1) * t.cell) / cell) + 1;
   const base = new Float32Array(cols * rows);
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) base[r * cols + c] = roughHeight(t, minX + c * cell, minZ + r * cell);
@@ -204,8 +214,9 @@ export function bakeTerrain(map: Pick<CityMapFile, 'terrain' | 'lots' | 'pads'>,
 
   // Spans: what crosses stands on the road's line; the ground keeps the gorge below, or the hill above.
   const ground = heights.slice();
+  if (sea) meetSea(map, t, sea, { cell, cols, rows, base, near, heights, ground });
   for (const s of t.spans ?? []) {
-    const a0 = roadLine(graph, roads, s.from, t), b0 = roadLine(graph, roads, s.to, t);
+    const a0 = roadLine(graph, roads, s.from, s.y?.[0] ?? roughHeight(t, s.from[0], s.from[1])), b0 = roadLine(graph, roads, s.to, s.y?.[1] ?? roughHeight(t, s.to[0], s.to[1]));
     const length = Math.hypot(s.to[0] - s.from[0], s.to[1] - s.from[1]), half = s.width / 2;
     const [c0, c1, r0, r1] = box((s.from[0] + s.to[0]) / 2, (s.from[1] + s.to[1]) / 2, length / 2 + half + BANK + SHOULDER + 8);
     for (let r = r0; r <= r1; r++) {
@@ -215,8 +226,9 @@ export function bakeTerrain(map: Pick<CityMapFile, 'terrain' | 'lots' | 'pads'>,
         if (out > 0 || off > BANK) continue;
         // Under the span the land as the file has it, eased up to the banks at its ends.
         const ends = ease(Math.min(k, 1 - k) * length / 7);
-        ground[i] = heights[i] + (Math.min(heights[i], eased[i]) - heights[i]) * ends;
-        const line = a0 + (b0 - a0) * k;
+        const under = heights[i] + (Math.min(heights[i], eased[i]) - heights[i]) * ends;
+        ground[i] = sea ? Math.min(ground[i], under) : under;
+        const line = deckAt(s, k, a0, b0);
         heights[i] = off <= 0.01 ? line : line + (ground[i] - line) * ease(off / 3);
       }
     }
@@ -224,9 +236,29 @@ export function bakeTerrain(map: Pick<CityMapFile, 'terrain' | 'lots' | 'pads'>,
   return { minX, minZ, cell, cols, rows, heights, ground, roads };
 }
 
-/** The height of the road by `p`; the file's land with none near. */
-function roadLine(graph: RoadGraph, roads: RoadProfiles, p: readonly [number, number], t: MapTerrain): number {
-  let best = 8 * 8, h = roughHeight(t, p[0], p[1]);
+/**
+ * The sea at 0 up to the shore. A quay's top holds to its wall and a hand past it, with the bare ground falling away
+ * behind it, under the paving. A pier stands level from where it leaves the shore, a road over water on its own height.
+ */
+function meetSea(map: Pick<CityMapFile, 'piers'>, t: MapTerrain, field: IslandField, g: { cell: number; cols: number; rows: number; base: Float32Array; near: Float32Array; heights: Float32Array; ground: Float32Array }): void {
+  const decks = (map.piers ?? []).map((p) => ({ x: p.x, z: p.z, s: Math.sin(p.rot), c: Math.cos(p.rot), half: p.width / 2 + 1, length: p.length + 1, h: roughHeight(t, p.x, p.z) }));
+  for (let r = 0; r < g.rows; r++) {
+    for (let c = 0; c < g.cols; c++) {
+      const i = r * g.cols + c, x = t.minX + c * g.cell, z = t.minZ + r * g.cell, d = coastDistance(field, x, z);
+      if (d > QUAY_WALK + g.cell) continue;
+      const quay = g.base[i] > QUAY_HIGH, top = g.heights[i];
+      g.ground[i] = d < 1 ? 0 : quay ? top * ease((d - 1) / (QUAY_WALK - 2)) : top;
+      if (d >= 0) continue;
+      const deck = decks.find((p) => { const a = (x - p.x) * p.s + (z - p.z) * p.c; return a > -2 && a < p.length && Math.abs((x - p.x) * p.c - (z - p.z) * p.s) < p.half; });
+      const rest = deck ? deck.h : quay && d > -g.cell * 1.3 ? top : 0;
+      g.heights[i] = g.near[i] < 4 ? top + (rest - top) * ease(g.near[i] / 4) : rest;
+    }
+  }
+}
+
+/** The height of the road by `p`; `without`: with none near. */
+function roadLine(graph: RoadGraph, roads: RoadProfiles, p: readonly [number, number], without: number): number {
+  let best = 8 * 8, h = without;
   graph.edges.forEach((E, e) => {
     for (let i = 0; i < E.xs.length; i++) {
       const d = (E.xs[i] - p[0]) ** 2 + (E.zs[i] - p[1]) ** 2;

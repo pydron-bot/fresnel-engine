@@ -148,7 +148,8 @@ export function* islandLookSteps(map: CityMapFile, opts: IslandLookOptions = {})
 
   // The island buildings (`islandBuildings.ts`): every unstyled lot's walls and roofs, the piers, the shop signs.
   yield 'kerb stones';
-  const buildings = yield* islandBuildingSteps(map, country || map.surfaces.some((s) => ['woods', 'meadow', 'gravel', 'dirt', 'mountain', 'gorge'].includes(s.kind)));
+  // A place whose own kit draws them has none here (`CurbsidePlace.buildings.kit`).
+  const buildings = placeFor(map.id).buildings.kit ? new THREE.Group() : yield* islandBuildingSteps(map, country || map.surfaces.some((s) => ['woods', 'meadow', 'gravel', 'dirt', 'mountain', 'gorge'].includes(s.kind)));
   if (buildings.children.length > 0) {
     group.add(buildings);
     buildings.traverse((o) => {

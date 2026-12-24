@@ -96,6 +96,8 @@ export interface PlaceFoliage {
   tone?: readonly [number, number, number];
   /** What stands for the plants in the map file and in `island/forest.ts`' woods. Those not named keep their models. */
   standIns: Readonly<Record<string, FoliageStandIn>>;
+  /** What grows in the map's planters, `raise` m off the ground, where the place's kit draws the tubs. Left out, planters keep their model. */
+  tubs?: FoliageStandIn & { raise: number };
   woods?: readonly FoliageWood[];
   rows?: readonly FoliageRow[];
   beds?: readonly FoliageBed[];
@@ -117,8 +119,8 @@ export interface FoliageSite {
   forest?: Forest | null;
   /** The land of a map in relief (`WorldLift`). */
   land?: { height(x: number, z: number): number } | null;
-  /** What the place itself built (`PlaceKit`): where it stands, and any land it laid over the map's. */
-  own?: { stands?: readonly { x: number; z: number; w: number; d: number; rot: number }[]; over?(x: number, z: number): number } | null;
+  /** What the place itself built (`PlaceKit`): where it stands, what it paved, and any land it laid over the map's. */
+  own?: { stands?: readonly { x: number; z: number; w: number; d: number; rot: number }[]; paved?(x: number, z: number): boolean; over?(x: number, z: number): number } | null;
 }
 
 export interface FoliagePlan {
@@ -156,7 +158,7 @@ export const trailLines = (surfaces: readonly { id?: string; poly: readonly (rea
   surfaces.filter((s) => s.id?.startsWith('trail-')).map(({ poly }) => poly.slice(0, poly.length >> 1).map(([x, z], i) => { const [bx, bz] = poly[poly.length - 1 - i]; return [(x + bx) / 2, (z + bz) / 2] as const; }));
 
 /** The place's plant for a prop's kind, if it has one. */
-export const standsIn = (f: PlaceFoliage | undefined, kind: string): boolean => !!f && kind in f.standIns;
+export const standsIn = (f: PlaceFoliage | undefined, kind: string): boolean => !!f && (kind in f.standIns || (kind === 'planter' && !!f.tubs));
 
 export function groundAt(site: Pick<FoliageSite, 'map' | 'field'>, x: number, z: number): FoliageGround {
   const f = site.field;
@@ -184,7 +186,7 @@ function inOutline(p: FoliageOutline, x: number, z: number): boolean {
 const outlines = (site: FoliageSite, a: FoliageArea): readonly FoliageOutline[] | null =>
   'on' in a ? null : 'inside' in a ? a.inside : site.map.surfaces.filter((s) => a.surfaces.includes((s as { id?: string }).id ?? '')).map((s) => s.poly);
 const within = (site: FoliageSite, a: FoliageArea, x: number, z: number): boolean => {
-  if ('on' in a) return a.on.includes(groundAt(site, x, z));
+  if ('on' in a) return a.on.includes(groundAt(site, x, z)) && !site.own?.paved?.(x, z);
   if (!outlines(site, a)!.some((o) => inOutline(o, x, z))) return false;
   if ('inside' in a) return true;
   // Not in the water that cuts through a wood, nor on its paths.
@@ -297,12 +299,12 @@ export function* foliagePlanSteps(spec: PlaceFoliage, site: FoliageSite): Steps<
   // 1. The map's own plants, as this place grows them.
   for (const [i, p] of site.props.entries()) {
     if (i % 128 === 127) yield "plants: the map's own";
-    const s = spec.standIns[p.kind];
+    const tub = p.kind === 'planter' ? spec.tubs : undefined, s = tub ?? spec.standIns[p.kind];
     if (!s) continue;
     const rand = keyedStream(seed, 0x51a7, i, Math.round(p.x * 8)), kind = pick(s.mix, rand()), roll = rand(), k = FOLIAGE_KINDS[kind], size = p.scale ?? 1;
     const tall = range(s.tall, kind, roll) * size, tint = s.tints && s.tints[Math.floor(rand() * s.tints.length)];
     if (s.run) plants.push({ kind, x: p.x, y: 0, z: p.z, turn: p.heading ?? 0, scale: s.run[0] * size, tall: tall / k.height, deep: s.run[1] * size, seed: roll, ...(tint === undefined ? {} : { tint }) });
-    else plant(kind, p.x, p.z, 0, p.heading ?? rand() * TAU, tall, roll, false, tint);
+    else plant(kind, p.x, p.z, tub?.raise ?? 0, p.heading ?? rand() * TAU, tall, roll, false, tint);
   }
 
   // 2. The country's woods: each stand as its own trees, on the trunks its colliders have.

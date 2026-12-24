@@ -79,7 +79,7 @@ describe('the links between places', () => {
   });
 
   it('goes over the water, clear of the land, on the coast', () => {
-    for (const [from, to] of [['city', 'sterling'], ['sterling', 'city'], ['lowkey', 'northridge']]) {
+    for (const [from, to] of [['city', 'sterling'], ['sterling', 'city'], ['lowkey', 'northridge'], ['sterling', 'palmera'], ['palmera', 'sterling'], ['palmera', 'lowkey'], ['lowkey', 'palmera']]) {
       const map = maps.get(from)!;
       const field = bakeMapField(map, graphFromMap(map));
       const road = roads.get(from)!.find((r) => r.to === to)!;

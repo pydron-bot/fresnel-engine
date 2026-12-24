@@ -198,6 +198,9 @@ export function eachRun(poly: ArrayLike<number>, minX: number, minZ: number, cel
   }
 }
 
+/** Signed distance (m) from a mask: + inside (to the nearest outside cell), − outside. */
+export const signedDistance = (mask: Uint8Array, cols: number, rows: number, cell: number): Float32Array => allAtOnce(distanceSteps(mask, cols, rows, cell));
+
 /** Signed distance (m) from a mask, in small steps: + inside (to the nearest outside cell), − outside. */
 export function* distanceSteps(mask: Uint8Array, cols: number, rows: number, cell: number): Steps<Float32Array> {
   const toOut = yield* edt(mask, cols, rows, 0);

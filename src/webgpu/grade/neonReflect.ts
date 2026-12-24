@@ -177,6 +177,8 @@ export class NeonReflectRenderer {
       isOnRoad?: (x: number, z: number) => boolean;
       /** Is the sign at (x, z) lit? Every one, unless told otherwise (a power cut: `hasPower`). */
       isLit?: (x: number, z: number) => boolean;
+      /** How wet it is at a spot on the plane that has its own shine (a harbour under the signs), 0..1; more than `wetness` or not at all. */
+      wetAt?: (x: number, z: number) => number;
       /** Max horizontal distance from camera to cull distant sources (default 140 m). */
       maxDist?: number;
       /** Ground elevation y (default 0.05). */
@@ -187,8 +189,7 @@ export class NeonReflectRenderer {
       this.mesh.count = 0;
       return 0;
     }
-    const wet = THREE.MathUtils.clamp(wetness, 0, 1);
-    const k = night * (0.009 + 0.19 * wet * wet) * lookNeonReflect;
+    const rain = THREE.MathUtils.clamp(wetness, 0, 1);
     const roadFn = opts?.isOnRoad ?? onGridRoad;
     const maxDistSq = (opts?.maxDist ?? 140) ** 2;
     const y = opts?.y ?? 0.05;
@@ -209,6 +210,7 @@ export class NeonReflectRenderer {
       const len = sources[i + 3];
       const g = glintOf(sx, sz, h, ex, ey, ez, this.glint);
       if (!roadFn(g.x, g.z)) continue;
+      const wet = opts?.wetAt ? Math.max(rain, opts.wetAt(g.x, g.z)) : rain, k = night * (0.009 + 0.19 * wet * wet) * lookNeonReflect;
       // The line to the virtual source below the road gives sin² of the incidence angle.
       const grazing = distanceSq / (distanceSq + (ey + h) ** 2);
       const w = Math.min(2.8, Math.max(1.2, len * 0.35));

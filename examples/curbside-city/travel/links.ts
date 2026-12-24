@@ -49,6 +49,20 @@ export const LINKS: readonly Link[] = [
     ],
   },
   {
+    // East off Port Sterling's docks; Palmera's own Skyway comes in from the west.
+    ends: [
+      { map: 'sterling', end: 'palmera-end', road: { id: 'palmera-bridge', from: 'n41', via: [[390, -95], [560, -95], [610, -95]], at: [860, -95], style: 'causeway', width: 18, speed: 17 } },
+      { map: 'palmera', end: 'sterling-end' },
+    ],
+  },
+  {
+    // The Skyway's other end, over to Low Key's west shore.
+    ends: [
+      { map: 'palmera', end: 'lowkey-end' },
+      { map: 'lowkey', end: 'palmera-end', road: { id: 'palmera-bridge', from: 'n26', via: [[-560, -40], [-700, -60], [-750, -60]], at: [-1000, -60], style: 'causeway', width: 18, speed: 17 } },
+    ],
+  },
+  {
     // Over Northridge's gorge and up between the peaks; into Northpass from the south, by its tunnel.
     ends: [
       { map: 'northridge', end: 'north-end', road: { id: 'r9-runon', from: 'gorge-n', via: [[6, -850], [6, -900]], at: [6, -1212], style: 'highway', width: 14, speed: 22 }, opens: ['r9-bridge'] },

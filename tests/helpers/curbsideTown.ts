@@ -101,6 +101,8 @@ export const SETTING: Record<string, { map?: CurbsideMapId; hour?: number; raini
   'crane-drop': { map: 'sterling' }, smugglers: { map: 'sterling', hour: 23 }, waterspout: { map: 'lowkey', shore: true }, 'shark-sighting': { map: 'lowkey', shore: true },
   'bear-bin': { map: 'northridge' }, avalanche: { map: 'northridge', snow: 0.8 }, rockslide: { map: 'northridge' }, 'lost-wallet': { foot: true }, tourists: { foot: true }, 'film-star': { hour: 20 },
   'elk-crossing': { map: 'northpass' }, 'lost-hiker': { map: 'northpass' }, 'lookout-smoke': { map: 'northpass' }, 'night-train': { map: 'northpass', hour: 23.5, at: [-712, 348] },
+  'yacht-adrift': { map: 'palmera', hour: 14, foot: true, at: [224, 150] }, 'supercar-meet': { map: 'palmera', hour: 21, at: [-178, -20] }, 'beach-concert': { map: 'palmera', hour: 22, foot: true, at: [-196, 160] },
+  'casino-robbery': { map: 'palmera', hour: 23, at: [-88, 64] }, 'wrong-keys': { map: 'palmera', hour: 15, at: [-88, -120] },
 };
 
 export function setting(id: string, seed: number): Town {
@@ -111,7 +113,7 @@ export function setting(id: string, seed: number): Town {
   t.now.raining = s.raining ?? 0;
   t.deps.snow = s.snow ?? 0;
   if (s.foot) t.deps.playerInCar = false;
-  if (s.at) t.move(...s.at);
+  if (s.at) { t.move(...s.at); t.crowd.seedAround(...s.at); }
   // A straight coast 40 m along from the player.
   if (s.shore) { const x0 = t.eye.x + 40; t.deps.shore = (x) => x0 - x; }
   t.events.director.held = true;

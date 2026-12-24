@@ -4,14 +4,14 @@ import * as THREE from 'three';
 import { RoadGraph, TrafficSystem } from '../../src/kits/urban';
 import { VEHICLE_BODIES, VEHICLE_HEALTH, VEHICLE_SPECS } from '../../examples/curbside-city/vehicles';
 import type { VehicleArchetype } from '../../examples/curbside-city/economy';
-import { CURBSIDE_CITY_TRAFFIC, CURBSIDE_COUNTRY_TRAFFIC, CURBSIDE_PORT_TRAFFIC, TOWN_SERVICES } from '../../examples/curbside-city/trafficProfile';
+import { CURBSIDE_CITY_TRAFFIC, CURBSIDE_COUNTRY_TRAFFIC, CURBSIDE_PORT_TRAFFIC, CURBSIDE_RESORT_TRAFFIC, TOWN_SERVICES } from '../../examples/curbside-city/trafficProfile';
 
 const DT = 1 / 30;
 
 /** Two minutes of a map's traffic about nine of its junctions: the share of car time spent stood over 20 s, and mean speed. */
 async function jams(name: string, cars: number, metresPerCar: number): Promise<{ stuck: number; speed: number }> {
   const map = JSON.parse(readFileSync(`examples/public/assets/curbside/maps/${name}.json`, 'utf8'));
-  const graph = RoadGraph.fromNetwork(map.roads.nodes, map.roads.edges);
+  const graph = RoadGraph.fromNetwork(map.roads.nodes, map.roads.edges, true);
   const junctions = graph.nodes.filter((n) => !n.shape && (graph.outgoing.get(n.id)?.length ?? 0) >= 3);
   let time = 0, stuck = 0, speed = 0;
   for (let k = 0; k < 9; k++) {
@@ -22,7 +22,7 @@ async function jams(name: string, cars: number, metresPerCar: number): Promise<{
       seed: 11 + k,
       always: TOWN_SERVICES,
       metresPerCar,
-      profile: name === 'northridge' || name === 'northpass' ? CURBSIDE_COUNTRY_TRAFFIC : name === 'sterling' ? CURBSIDE_PORT_TRAFFIC : CURBSIDE_CITY_TRAFFIC,
+      profile: name === 'northridge' || name === 'northpass' ? CURBSIDE_COUNTRY_TRAFFIC : name === 'sterling' ? CURBSIDE_PORT_TRAFFIC : name === 'palmera' ? CURBSIDE_RESORT_TRAFFIC : CURBSIDE_CITY_TRAFFIC,
       physics: {
         specFor: (a) => VEHICLE_SPECS[a as VehicleArchetype],
         bodyFor: (a) => VEHICLE_BODIES[a as VehicleArchetype],

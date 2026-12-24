@@ -8,7 +8,7 @@ import type { AgxGradeTuning, CollisionWorld, LifeCycleSpawns, QualityTier, Rest
 import type { CityMapFile, TrafficProfile } from '../../../src/kits/urban/index';
 import type { PlaceFoliage } from '../foliage/plan';
 import type { BarkBank } from '../citizensAndGangs';
-import type { Place as SoundPlace } from '../citySounds';
+import type { HauntSound, Place as SoundPlace } from '../citySounds';
 import type { ScorePlace } from '../music/places';
 import type { NightRoute } from '../nightCircuit';
 import type { CurbsideTrafficArchetype } from '../trafficProfile';
@@ -50,6 +50,8 @@ export interface PlaceSky {
   show?: 'reef-dusk' | 'aurora' | 'meteors';
   /** Far from any town's light: many more stars, the Milky Way, and clouds that thin out at night. */
   dark?: boolean;
+  /** How much of its night sky's own light is left where the frame is graded, 0..1 (all of it): less, and the lights under it carry the night. */
+  night?: number;
   /** Hills round the horizon, or snow-capped mountains. */
   ridges?: 'hills' | 'alpine';
   /** Buildings round the horizon: how much of them stands at each bearing (0..1), and chimneys with red lamps. */
@@ -85,6 +87,8 @@ export interface PlaceGround {
 }
 
 export interface PlaceBuildings {
+  /** The place's own kit draws every lot and pier (`PlaceKit`): no walls, roofs, awnings or decks but its. */
+  kit?: boolean;
   /** City blocks: the map builder draws the lots (at their full heights), and cameras see through them. */
   blocks: boolean;
   /** Paints for the walls of plain lots (left out: the pastel set, or the country set on a country map). */
@@ -134,6 +138,10 @@ export interface PlaceAir {
   /** Falling water, how far it carries, m, and the running water (by its surfaces' ids) heard from its banks. */
   falls?: { x: number; z: number; reach: number };
   brooks?: readonly string[];
+  /** Where something is always going on, and the hours it does (all day when left out; `to` may be past midnight): the nearest of each kind is heard. `reach`: how wide it is, m. */
+  haunts?: readonly { sound: HauntSound; x: number; z: number; reach?: number; from?: number; to?: number; gain?: number }[];
+  /** A sound pack only this place needs. */
+  pack?: string;
   /** Its theme in the score (`music/places.ts`): its own, or the one it is nearest in spirit. */
   score: ScorePlace;
   /** The share of its showers that fall as snow. */
@@ -183,6 +191,10 @@ export interface PlaceKit {
   update?(time: number, night: number, x: number, z: number): void;
   /** The ground it built on: nothing is planted there. */
   stands?: readonly { x: number; z: number; w: number; d: number; rot: number }[];
+  /** The ground it paved, where no lawn or wood grows. */
+  paved?(x: number, z: number): boolean;
+  /** What shines in a wet street or on the water: packed as the engine's `packNeonSources` packs them, and where it can be seen in them. */
+  neon?: { sources: Float32Array; wet(x: number, z: number): boolean; /** What shines there without rain, 0..1. */ wetAt?(x: number, z: number): number; /** How brightly, beside the City's (1). */ bright?: number };
   /** Land it laid over the map's (a hill over a tunnel): how high at (x, z), m. What grows there grows on top. */
   over?(x: number, z: number): number;
   dispose(): void;
@@ -196,6 +208,9 @@ export interface PlaceKitContext {
   /** The hills, and the woods as they look from afar, on a map in relief. */
   lift?: import('../../../src/kits/urban/index').WorldLift | null;
   canopy?: import('../island/mountainLand').Canopy | null;
+  /** Its roads, and where its coast and sand are, as the ground was made from them. */
+  graph: import('../island/roadGraph').RoadGraph;
+  field: import('../island/islandField').IslandField;
   /** False on a map someone edited: leave out what is tied to the published streets. */
   authored: boolean;
   /** Called between the pieces of what it loads (`inSteps`); what it returns is waited for. */

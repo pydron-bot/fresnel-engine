@@ -176,7 +176,7 @@ export function* enhanceCurbsideVisualParity(
   /** How far into a beach's sand (x, z) is, m; null without an island. */
   sandAt: ((x: number, z: number) => number) | null;
   /** What the place's own builder stands on and lays over (`PlaceKit`). */
-  own: Pick<PlaceKit, 'stands' | 'over'> | null;
+  own: Pick<PlaceKit, 'stands' | 'paved' | 'over' | 'neon'> | null;
   /** Solid collision boxes for closed-road jersey barriers (e.g. Northridge's closed north road). */
   barrierSolids: readonly BarrierSolid[];
   /** A country map's trees, rocks and country props (`island/forest.ts` `forestSolids`). */
@@ -219,7 +219,7 @@ export function* enhanceCurbsideVisualParity(
   if (landmarks) disposables.push(landmarks);
   yield 'district landmarks';
   // What only this place has (its cottages, its cranes).
-  const own = kit?.({ parent: group, map: data, tier, collision, authored: authoredMap, rest, lift: liftOf(scene), canopy: islandLook.canopy });
+  const own = kit?.({ parent: group, map: data, tier, collision, authored: authoredMap, rest, lift: liftOf(scene), canopy: islandLook.canopy, graph: islandLook.graph, field: islandLook.field });
   if (own) disposables.push(own);
   yield "the place's own buildings";
   // 6.10.1: the City's ground is the original's too (its yards, then the shore and the sea out to the fog): not the
@@ -327,8 +327,8 @@ export function* enhanceCurbsideVisualParity(
   const awningMats: THREE.Matrix4[] = [];
   const dm = new THREE.Object3D();
 
-  const { pitched, awnings } = place.buildings;
-  for (let i = 0; i < data.lots.length; i++) {
+  const { pitched, awnings, kit: drawn } = place.buildings;
+  for (let i = 0; i < (drawn ? 0 : data.lots.length); i++) {
     const lot = data.lots[i];
     if (lot.w < 4 || lot.d < 4 || lot.kind === 'lighthouse') continue;
     const style = lot.style ?? city.areaMap.lookup(lot.x, lot.z).style;

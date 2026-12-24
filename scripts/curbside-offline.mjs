@@ -43,8 +43,10 @@ await verifyOffline({
       'maps/testlake.json',
       'maps/sterling.json',
       'maps/northpass.json',
+      'maps/palmera.json',
       'harbor.glb',
       'park.glb',
+      'resort.glb',
       'vehicles.glb',
       'coachwork.glb',
       'canopy.glb',
@@ -61,6 +63,7 @@ await verifyOffline({
       'island.glb',
       'sfx.pack',
       'ambient.pack',
+      'resort.pack',
       'voices.pack',
     ]) {
       const url = base + 'assets/curbside/' + file + '?v=' + version + '&offlineProbe=1';

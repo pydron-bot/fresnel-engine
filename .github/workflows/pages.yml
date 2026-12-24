@@ -165,7 +165,7 @@ jobs:
           - name: regions 1
             run: REGIONS=testlake,lowkey npm run test:curbside:regions
           - name: regions 2
-            run: REGIONS=northridge,sterling,northpass npm run test:curbside:regions
+            run: REGIONS=northridge,sterling,northpass,palmera npm run test:curbside:regions
           - name: roads
             run: npm run test:curbside:travel -- --size=320x180 --own --share=0.05
           - name: roads (WebGL 2)
