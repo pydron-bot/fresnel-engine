@@ -123,6 +123,7 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
   const time = worldLight.time;
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false });
   mat.name = 'curbside-island-sky';
+  mat.userData.unlifted = true;
   mat.lights = false;
   mat.colorNode = TSL.Fn(() => {
     const d = normalize(positionLocal).toVar();
@@ -286,8 +287,8 @@ export function createCurbsideSky(scene: THREE.Scene, engineSkyDome: THREE.Objec
  * The far plane for a low view (chase, hood, first person, the tilted overhead): just past the fog's end (all fog
  * there, the sky's horizon colour), and never short of the original's 400 m while the fog reaches that far.
  */
-export function lowViewFar(fogFar: number): number {
-  return Math.min(ORIGINAL_FAR, Math.max(120, fogFar * 1.03 + 6));
+export function lowViewFar(fogFar: number, most = ORIGINAL_FAR): number {
+  return Math.min(most, Math.max(120, fogFar * 1.03 + 6));
 }
 
 const FWD = new THREE.Vector3();

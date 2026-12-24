@@ -26,8 +26,8 @@ export interface FoliageStandIn {
  */
 export type FoliageGround = string;
 export type FoliageOutline = readonly (readonly [number, number])[];
-/** Everywhere on some grounds, or inside outlines in metres. */
-export type FoliageArea = { on: readonly FoliageGround[] } | { inside: readonly FoliageOutline[] };
+/** Everywhere on some grounds, inside outlines in metres, or on some of the map's surfaces by their ids (they move with them in the Studio). */
+export type FoliageArea = { on: readonly FoliageGround[] } | { inside: readonly FoliageOutline[] } | { surfaces: readonly string[] };
 
 export interface FoliageWood {
   where: FoliageArea;
@@ -41,6 +41,9 @@ export interface FoliageWood {
   /** Metres from the kerb and from a wall (4 and 3). */
   road?: number;
   wall?: number;
+  /** On hills: nothing roots where the land is steeper than this (metres a metre), or higher than `below` m. */
+  slope?: number;
+  below?: number;
   /** Between the trees: ferns, shrubs, boulders, fallen logs, stumps. */
   under?: { every: number; gaps?: number; mix: FoliageMix };
 }
@@ -97,6 +100,8 @@ export interface PlaceFoliage {
   beds?: readonly FoliageBed[];
   gardens?: readonly FoliageGardens[];
   cover?: readonly FoliageCover[];
+  /** Its woods stand on the map's own grounds, so they are kept, and follow, when the map is edited. */
+  wild?: boolean;
 }
 
 export interface FoliageSite {
@@ -107,6 +112,10 @@ export interface FoliageSite {
   field: IslandField;
   /** The country's woods (`scatterForest`). */
   forest?: Forest | null;
+  /** The land of a map in relief (`WorldLift`). */
+  land?: { height(x: number, z: number): number } | null;
+  /** What the place itself built (`PlaceKit`): where it stands, and any land it laid over the map's. */
+  own?: { stands?: readonly { x: number; z: number; w: number; d: number; rot: number }[]; over?(x: number, z: number): number } | null;
 }
 
 export interface FoliagePlan {
@@ -125,9 +134,10 @@ const TAU = Math.PI * 2;
 
 /**
  * What a place grows on a map someone edited: its plants for the map's own, and its ground cover. The rest is laid out
- * for the published streets, and would put trees where the map's author put none.
+ * for the published streets, and would put trees where the map's author put none. Woods that go by the map's own
+ * grounds (`wild`) stay: they follow the edit.
  */
-export const editedFoliage = ({ rows: _rows, beds: _beds, gardens: _gardens, woods: _woods, ...rest }: PlaceFoliage): PlaceFoliage => rest;
+export const editedFoliage = ({ rows: _rows, beds: _beds, gardens: _gardens, woods, ...rest }: PlaceFoliage): PlaceFoliage => (rest.wild ? { ...rest, woods } : rest);
 
 /** Every spot the map's data names under `o`: where people wake, park, answer a phone or do a job. */
 function spots(o: unknown, out: { x: number; z: number }[] = []): { x: number; z: number }[] {
@@ -137,6 +147,10 @@ function spots(o: unknown, out: { x: number; z: number }[] = []): { x: number; z
   for (const v of Object.values(o)) spots(v, out);
   return out;
 }
+
+/** The middle lines of a map's footpaths: its surfaces called `trail-…`, each drawn as one side out and the other back. */
+export const trailLines = (surfaces: readonly { id?: string; poly: readonly (readonly number[])[] }[]): (readonly [number, number])[][] =>
+  surfaces.filter((s) => s.id?.startsWith('trail-')).map(({ poly }) => poly.slice(0, poly.length >> 1).map(([x, z], i) => { const [bx, bz] = poly[poly.length - 1 - i]; return [(x + bx) / 2, (z + bz) / 2] as const; }));
 
 /** The place's plant for a prop's kind, if it has one. */
 export const standsIn = (f: PlaceFoliage | undefined, kind: string): boolean => !!f && kind in f.standIns;
@@ -163,7 +177,17 @@ function inOutline(p: FoliageOutline, x: number, z: number): boolean {
   }
   return inside;
 }
-const within = (site: FoliageSite, a: FoliageArea, x: number, z: number): boolean => ('on' in a ? a.on.includes(groundAt(site, x, z)) : a.inside.some((o) => inOutline(o, x, z)));
+/** An area's outlines, if it has them. */
+const outlines = (site: FoliageSite, a: FoliageArea): readonly FoliageOutline[] | null =>
+  'on' in a ? null : 'inside' in a ? a.inside : site.map.surfaces.filter((s) => a.surfaces.includes((s as { id?: string }).id ?? '')).map((s) => s.poly);
+const within = (site: FoliageSite, a: FoliageArea, x: number, z: number): boolean => {
+  if ('on' in a) return a.on.includes(groundAt(site, x, z));
+  if (!outlines(site, a)!.some((o) => inOutline(o, x, z))) return false;
+  if ('inside' in a) return true;
+  // Not in the water that cuts through a wood, nor on its paths.
+  const on = groundAt(site, x, z);
+  return on !== 'sea' && (on !== 'dirt' || site.map.surfaces.some((s) => s.kind === 'dirt' && a.surfaces.includes((s as { id?: string }).id ?? '')));
+};
 
 /** A 0..1 swell across the land, for clearings and patches. */
 const swell = (x: number, z: number, size: number): number =>
@@ -185,12 +209,15 @@ export class Clearings {
   private readonly country: (kind: RoadKind) => boolean;
   constructor(private readonly site: FoliageSite) {
     this.country = (k) => k === 'highway' || k === 'gravel' || k === 'dirt' || k === 'causeway';
-    for (const b of [...site.map.lots, ...(site.map.pads ?? [])]) {
+    for (const b of [...site.map.lots, ...(site.map.pads ?? []), ...(site.map.terrain?.yards ?? []), ...(site.own?.stands ?? [])]) {
       const reach = Math.hypot(b.w, b.d) / 2 + 6;
       const box = { x: b.x, z: b.z, hx: b.w / 2, hz: b.d / 2, c: Math.cos(b.rot), s: Math.sin(b.rot) };
       this.each(b.x - reach, b.z - reach, b.x + reach, b.z + reach, (k) => { const l = this.boxes.get(k); if (l) l.push(box); else this.boxes.set(k, [box]); });
     }
     for (const p of site.props) this.stand(p.x, p.z, p.kind === 'hedge' ? 1 : p.kind === 'streetlamp' || p.kind === 'hydrant' ? 0.5 : 0.8);
+    for (const t of trailLines(site.map.surfaces as { id?: string; poly: readonly (readonly number[])[] }[])) {
+      for (let i = 1; i < t.length; i++) for (let k = 0; k < 1; k += 0.125) this.stand(t[i - 1][0] + (t[i][0] - t[i - 1][0]) * k, t[i - 1][1] + (t[i][1] - t[i - 1][1]) * k, 1.2);
+    }
     // Room for a car, a fire engine's too.
     for (const p of [...spots(site.map.places), ...spots(site.map.parking), ...spots(site.map.content)]) this.stand(p.x, p.z, 2.6);
   }
@@ -248,6 +275,7 @@ export function planFoliage(spec: PlaceFoliage, site: FoliageSite): FoliagePlan 
   const plants: FoliagePlant[] = [], solids: ForestSolid[] = [];
   const clear = new Clearings(site), seed = site.map.seed | 0;
 
+  const laid = (x: number, z: number): number => site.own?.over?.(x, z) ?? 0;
   /** Plant one, and stand its trunk in the way. */
   const plant = (kind: FoliageKindId, x: number, z: number, y: number, turn: number, tall: number, roll: number, solid: boolean, tint?: number) => {
     const k = FOLIAGE_KINDS[kind], scale = tall / k.height;
@@ -291,8 +319,9 @@ export function planFoliage(spec: PlaceFoliage, site: FoliageSite): FoliagePlan 
   /** Every spot of a jittered grid over an area. */
   const over = (where: FoliageArea, every: number, salt: number, f: (x: number, z: number, rand: () => number) => void) => {
     let x0 = b.minX, z0 = b.minZ, x1 = maxX, z1 = maxZ;
-    if ('inside' in where) {
-      const all = where.inside.flat();
+    const all = outlines(site, where)?.flat();
+    if (all) {
+      if (!all.length) return;
       x0 = Math.min(...all.map((p) => p[0])); x1 = Math.max(...all.map((p) => p[0]));
       z0 = Math.min(...all.map((p) => p[1])); z1 = Math.max(...all.map((p) => p[1]));
     }
@@ -371,17 +400,28 @@ export function planFoliage(spec: PlaceFoliage, site: FoliageSite): FoliagePlan 
   // 5. Woods.
   (spec.woods ?? []).forEach((w, n) => {
     const open = (x: number, z: number, gaps: number, roll: number) => roll < gaps * (1 - (w.clumps ?? 0)) + gaps * (w.clumps ?? 0) * 2 * swell(x, z, 21);
+    /** Can a tree hold on here? */
+    const roots = (x: number, z: number): boolean => {
+      const land = site.land;
+      // (A hill laid over the land has its own lie.)
+      if (!land || (w.slope === undefined && w.below === undefined) || laid(x, z) > 0.4) return true;
+      if (land.height(x, z) > (w.below ?? Infinity) + (swell(x, z, 60) - 0.5) * 60) return false;
+      return Math.hypot(land.height(x + 3, z) - land.height(x - 3, z), land.height(x, z + 3) - land.height(x, z - 3)) / 6 <= (w.slope ?? Infinity);
+    };
     over(w.where, w.every, 0x300d + n * 11, (x, z, rand) => {
       const kind = pick(w.mix, rand()), roll = rand();
-      if (open(x, z, w.gaps ?? 0, rand()) || clear.road(x, z, 12) < (w.road ?? 4) || !clear.free(x, z, w.wall ?? 3, w.every * 0.42) || !parkLawn(site, x, z, 0.5)) return;
-      plant(kind, x, z, 0, rand() * TAU, range(w.tall, kind, roll), roll, true);
+      if (!roots(x, z) || open(x, z, w.gaps ?? 0, rand()) || clear.road(x, z, 12) < (w.road ?? 4) || !clear.free(x, z, w.wall ?? 3, w.every * 0.42) || !parkLawn(site, x, z, 0.5)) return;
+      // On a hill laid over a tunnel, not in the tunnel; low scrub only right over the road.
+      const y = laid(x, z);
+      if (y > 0.4 && clear.road(x, z, 12) < 9) return;
+      plant(kind, x, z, y, rand() * TAU, range(w.tall, kind, roll), roll, true);
     });
     const u = w.under;
     if (u) {
       over(w.where, u.every, 0x3011 + n * 11, (x, z, rand) => {
         const kind = pick(u.mix, rand()), roll = rand(), reach = kind === 'fallenLog' ? 3 : 0.7;
-        if (rand() < (u.gaps ?? 0) || clear.road(x, z, 8) < 2 + reach || !clear.free(x, z, 1 + reach, reach) || !parkLawn(site, x, z, 0.3)) return;
-        plant(kind, x, z, 0, rand() * TAU, range(undefined, kind, roll), roll, FOLIAGE_KINDS[kind].trunk * FOLIAGE_KINDS[kind].height > 0.25);
+        if (rand() < (u.gaps ?? 0) || !roots(x, z) || clear.road(x, z, 8) < 2 + reach || !clear.free(x, z, 1 + reach, reach) || !parkLawn(site, x, z, 0.3)) return;
+        plant(kind, x, z, laid(x, z), rand() * TAU, range(undefined, kind, roll), roll, FOLIAGE_KINDS[kind].trunk * FOLIAGE_KINDS[kind].height > 0.25);
       });
     }
   });
@@ -397,7 +437,7 @@ export function planFoliage(spec: PlaceFoliage, site: FoliageSite): FoliagePlan 
         if (c.patches && swell(x, z, 5.5) < 0.25 + 0.35 * c.patches * tall) continue;
         if (!within(site, c.where, x, z) || clear.road(x, z, 3) < 0.35 || !clear.free(x, z, 0.35, 0) || !parkLawn(site, x, z, 0.1)) continue;
         const kind = pick(c.mix, kindRoll), k = FOLIAGE_KINDS[kind], scale = (range(undefined, kind, tall)) / k.height;
-        out.push({ kind, x, y: 0, z, turn, scale, seed: roll });
+        out.push({ kind, x, y: laid(x, z), z, turn, scale, seed: roll });
       }
     });
     return out;

@@ -23,18 +23,21 @@ import { RADAR_LEGEND, RADAR_LEGEND_LINE } from '../examples/curbside-city/ui/ty
 import { parseChangelogHeadings } from '../examples/curbside-city/ui/versionHistory';
 import { CHARACTER_LABELS, CHARACTER_FIGURES } from '../examples/curbside-city/ui/characterPicker';
 
+/** Maps the original never had: its fixture lists the rest. */
+const ADDED: string[] = ['sterling', 'northpass'];
+
 describe('Curbside front-door UI 1:1 parity', () => {
-  it('offers Port Sterling from every other map and omits the current world', () => {
+  it.each(ADDED)('offers %s from every other map and omits the current world', (added) => {
     for (const { id } of SHIPPED_WORLDS) {
-      expect(titleWorlds(id).filter(w => w.id === 'sterling')).toHaveLength(id === 'sterling' ? 0 : 1);
+      expect(titleWorlds(id).filter(w => w.id === added)).toHaveLength(id === added ? 0 : 1);
     }
   });
   it('matches original shipped worlds and titleWorlds(here) order, sub-labels and icons', () => {
-    expect(SHIPPED_WORLDS.filter(w => w.id !== 'sterling').map((w) => ({ id: w.id, name: w.name, hidden: !!w.hidden, place: w.place }))).toEqual(
+    expect(SHIPPED_WORLDS.filter(w => !ADDED.includes(w.id)).map((w) => ({ id: w.id, name: w.name, hidden: !!w.hidden, place: w.place }))).toEqual(
       fixture.worlds,
     );
     for (const [here, expected] of Object.entries(fixture.titleWorldsByHere)) {
-      expect(titleWorlds(here).filter(w => w.id !== 'sterling')).toEqual(expected);
+      expect(titleWorlds(here).filter(w => !ADDED.includes(w.id))).toEqual(expected);
     }
   });
 

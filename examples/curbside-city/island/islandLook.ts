@@ -6,7 +6,7 @@
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { type QualityTier } from '../../../src/index';
-import { addWorldLight, pixelGlyphRows, type CityMapFile } from '../../../src/kits/urban/index';
+import { addWorldLight, pixelGlyphRows, type CityMapFile, type WorldLift } from '../../../src/kits/urban/index';
 import { FOREST_KINDS, UNDER_KINDS, dressMountainFoot, forestIsland, forestSolids, scatterForest, type Forest, type ForestSolid } from './forest';
 import { createHighwayDressing, highwaySolids, liftForest, planHighway } from './highwayDressing';
 import type { ViewFollower } from '../../../src/webgpu/core/instanceCuller';
@@ -20,6 +20,7 @@ import { parkFlowers } from './parkFlowers';
 import { planIslandBuoys } from './islandBuoys';
 import { createIslandBuildings } from './islandBuildings';
 import { createIslandGround, islandBounds } from './islandGround';
+import type { Canopy } from './mountainLand';
 import type { IslandField } from './islandField';
 import {
   NearModels,
@@ -47,6 +48,8 @@ export interface IslandLookOptions {
   assetQuery?: string;
   /** Active renderer backend (`'webgpu' | 'webgl'`) for native paving shader helpers. */
   backend?: 'webgpu' | 'webgl';
+  /** The hills, on a map that has them (`terrain.ts`). */
+  lift?: WorldLift | null;
 }
 
 export interface IslandLook {
@@ -60,6 +63,8 @@ export interface IslandLook {
   readonly barrierSolids: readonly BarrierSolid[];
   /** A country map's trees' trunks, rocks and logs, its farm / mill / junkyard props, and its highways' barriers and cuts, solid to cars and people. */
   readonly forestSolids: readonly ForestSolid[];
+  /** The woods as they look from afar, on a map in relief (`mountainLand.ts`). */
+  readonly canopy: Canopy | null;
   /** A country map's woods. Its plants that the place's `foliage` names are drawn by `CurbsideFoliage`, not here. */
   readonly forest: Forest | null;
   /** The mountains and gorges, on a map that has them. */
@@ -91,7 +96,7 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
   const ao = zones?.ao ? { tex: zones.ao, info: zones.aoInfo } : null;
 
   // The ground (`islandGround.ts`) on every map: land (the City's: its yards), sand, the sea or a lake, the country's grounds.
-  const ground = createIslandGround(map, graph, opts.tier ?? 'high', ao);
+  const ground = createIslandGround(map, graph, opts.tier ?? 'high', ao, opts.lift);
   group.add(ground.mesh);
   disposables.push(ground);
   const b = buildPavingGeometry(graph, map.pads ?? [], city);
@@ -104,6 +109,13 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
   const paving = new THREE.Mesh(geo, mats);
   paving.name = 'island-paving';
   paving.receiveShadow = true;
+  if (opts.lift) for (const m of mats) {
+    // On hills: lit as the road lies, and a little nearer than the land it is cut into.
+    opts.lift.layOn(m);
+    m.polygonOffset = true;
+    m.polygonOffsetFactor = -1.5;
+    m.polygonOffsetUnits = -8;
+  }
   // After the ground (it writes no depth: each layer paints over the last, all over the ground).
   paving.renderOrder = 1;
   group.add(paving);
@@ -187,8 +199,11 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
     const bounds = islandBounds(map, graph);
     const cut = (map.props ?? []).filter((p) => p.kind === 'tunnel_portal' || p.kind === 'mine_entrance');
     const items: ScaledPlacement[] = relief ? dressMountainFoot(relief, bounds, cut) : [];
-    forest = scatterForest(forestIsland(map, graph, bounds), ground.field, relief, map.seed);
+    // In relief the place's own `foliage` plants the woods: these know no slopes.
+    if (!opts.lift) forest = scatterForest(forestIsland(map, graph, bounds), ground.field, relief, map.seed);
     const highway = planHighway(map, graph, relief);
+    // Nor are there cuts to dress where the land itself is cut.
+    if (opts.lift) highway.cuts = [];
     if (forest) liftForest(forest, highway, graph);
     solids = [...forestSolids(forest, map.props ?? []), ...highwaySolids(highway, graph)];
     if (highway.roads.length) {
@@ -231,6 +246,7 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
     forestSolids: solids,
     forest,
     relief,
+    canopy: ground.canopy,
     kerbs: kerbs.batch,
     update(env) {
       setIslandEnv(env.sunDir, env.rain ?? 0, env.snow ?? 0, env.wetness);

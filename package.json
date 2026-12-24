@@ -97,6 +97,7 @@
     "blender:curbside": "node scripts/blender/build-curbside.mjs",
     "test:curbside:phone": "node scripts/reliability-curbside.mjs",
     "test:curbside:detail": "node scripts/curbside-detail.mjs",
+    "test:curbside:northpass": "node scripts/curbside-northpass.mjs",
     "test:curbside:regions": "node scripts/curbside-regions.mjs",
     "test:curbside:response": "node scripts/curbside-response.mjs",
     "test:curbside:sound": "node scripts/curbside-sound.mjs",

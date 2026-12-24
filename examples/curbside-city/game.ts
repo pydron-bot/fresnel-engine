@@ -15,7 +15,7 @@
  *
  * Rendering: WebGPU-native — `GamePipeline` (WebGPURenderer + TSL post chain; three's WebGL 2 backend with
  * `?backend=webgl`) and `GameSky` (physical atmosphere, sun/moon shadows, IBL, clouds); every engine module it uses
- * draws with node materials. URL: `?map=city|lowkey|northridge|testlake|sterling`, `?tier=phone|low|medium|high|ultra`,
+ * draws with node materials. URL: `?map=city|lowkey|northridge|testlake|sterling|northpass`, `?tier=phone|low|medium|high|ultra`,
  * `?view=tilt|overhead|chase`, `?hour=`, `?rain=0|1|storm|snow` (holds a weather mode; the cycle runs otherwise), `?look=x,z`,
  * `?demo=auto`.
  */
@@ -147,7 +147,7 @@ import { PhonePacing } from './phonePacing';
 import { setParkTiles } from './island/cityGround';
 import { applyStreetMaterials, loadStreetTiles, parkSurfaces } from './streetMaterials';
 import { portFronts, StreetFronts } from './facades';
-import { finishBuildings, worldSkylight } from '../../src/kits/urban/index';
+import { WorldLift, cullOn, finishBuildings, worldSkylight } from '../../src/kits/urban/index';
 import { loadFleet, weatherPlayerCar } from './coachwork';
 import { groundMud } from './vehicleWeathering';
 import { phoneKiosk } from './payphone';
@@ -225,7 +225,7 @@ import { SIGNS } from './island/islandBuildings';
 import { withCausewayShapeNodes } from './bridges';
 import { createCrossing, handoffStores, waitingHandoff } from './crossingRuntime';
 import { keepPlay, recoverFromGpuLoss, showGpuLost } from './gpuRecovery';
-import { LOAD_SIZES, PHONE_DRAW_DISTANCE, PHONE_PICKUP_DISTANCE, PHONE_PROP_DISTANCE, PHONE_PROP_REACH, PhoneWeatherBudget, loadSizesOf } from './tierSizes';
+import { LOAD_SIZES, PHONE_DRAW_DISTANCE, PHONE_PICKUP_DISTANCE, PHONE_PROP_DISTANCE, PHONE_PROP_REACH, PhoneWeatherBudget, loadSizesOf, FAR_CROWNS } from './tierSizes';
 import { CurbsideRampMesh } from './rampMesh';
 import { CurbsideStreetDamage, KNOCKABLE, type CarKnockContext } from './streetDamage';
 import {
@@ -437,6 +437,8 @@ import { islandFlyer } from './island/ubTsl';
 import { Fireworks, Flyovers, ParkSpray, buildSearchlightHousings, drawSearchlights, planParkWater, planSearchlights, type ParkWaterMap } from './worldFx';
 import { CURBSIDE_AMBIENT, CURBSIDE_VIGNETTE_CSS, curbsideBloomForNight, curbsideGradeExposure, curbsideLookSettings } from './curbsideLook';
 import { graphFromMap } from './island/islandMap';
+import { bakeTerrain, cliffWalls, hillPull } from './island/terrain';
+import { createFarWoods, treesTo } from './island/mountainLand';
 import { bakeMapField } from './island/islandGround';
 import { createPowerLines, planMapPowerLines } from './island/powerLines';
 import { filterClutterForTier, planMapClutter } from './island/islandClutter';
@@ -773,6 +775,19 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   timer.lap('world: ramps, roads');
   const leftoverGraph = graphFromMap(cityData);
   const leftoverField = bakeMapField(cityData, leftoverGraph);
+  /**
+   * Hills (`island/terrain.ts`): the game plays on a flat map, and this raises everything drawn by the land under it.
+   * Installed before anything compiles.
+   */
+  const terrain = bakeTerrain(cityData, leftoverGraph);
+  const lift = terrain ? new WorldLift(terrain) : null;
+  if (terrain && lift) {
+    lift.install(scene, pipeline.renderer);
+    cliffWalls(terrain, leftoverGraph, cityData.terrain?.spans).forEach((w, i) => collision.addBoxCenter(`cliff-${i}`, (w.minX + w.maxX) / 2, (w.minZ + w.maxZ) / 2, w.maxX - w.minX, w.maxZ - w.minZ, 'solid', 40));
+  }
+  /** How far above the flat world the land at (x, z) is drawn, m, and the street's surface as drawn: for marks on the screen. */
+  const landAt = lift ? (x: number, z: number) => lift.at(x, z) : undefined;
+  const drawnSurface = lift ? (x: number, z: number) => citySurfaceHeight(x, z) + lift.at(x, z) : citySurfaceHeight;
   const mapPower = planMapPowerLines(cityData, leftoverGraph, leftoverField);
   const powerLinesMesh = createPowerLines(mapPower);
   scene.add(powerLinesMesh);
@@ -3212,7 +3227,14 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   }
 
   // What grows here (`foliage/`): the map's plants and woods, and what the place plants besides.
-  const foliage = place.foliage ? new CurbsideFoliage(custom ? editedFoliage(place.foliage) : place.foliage, { map: cityData, props: cityBuildData.props, graph: visualParity.island.graph, field: visualParity.island.field, forest: visualParity.island.forest }, pipeline.tier) : null;
+  const foliage = place.foliage ? new CurbsideFoliage(custom ? editedFoliage(place.foliage) : place.foliage, { map: cityData, props: cityBuildData.props, graph: visualParity.island.graph, field: visualParity.island.field, forest: visualParity.island.forest, land: lift, own: visualParity.own }, pipeline.tier) : null;
+  if (foliage && lift) {
+    // Past where trees are drawn as trees: plain crowns, the hills' own colour, and the lake's picture of them.
+    visualParity.island.canopy?.paint(foliage.plants, place.foliage!.season);
+    treesTo.value = foliage.reach;
+    const far = createFarWoods(foliage.plants, place.foliage!.season, FAR_CROWNS[pipeline.tier]);
+    if (far) scene.add(far.mesh);
+  }
   if (foliage) {
     scene.add(foliage.group);
     foliage.solids.forEach((f, i) => {
@@ -3474,7 +3496,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const soundsAround = new SoundsAround(currentMapId, cityData, leftoverGraph, { surface: surfaceUnder, sand: visualParity.sandAt, forest: visualParity.forestSolids });
   const heard: CityHeard = {
     dt: 0, x: 0, z: 0, dirX: 0, dirZ: 1, live: true, night: 0, rain: 0, gust: 0, shore: 0,
-    place: soundsAround.place, footing: 'paved', trees: 0, crowd: null, bar: null,
+    place: soundsAround.place, footing: 'paved', trees: 0, crowd: null, bar: null, brook: 0, falls: 0, hearth: null,
     engine: null, walking: 0, sirens: heardSirens, cars: heardCars, alarms: heardAlarms, fires: heardFires, heli: null,
   };
   let shoreIn = 0;
@@ -6213,6 +6235,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         playerPhys.z = car.position.z;
         playerPhys.heading = car.yaw;
         const fromX = playerPhys.x, fromZ = playerPhys.z;
+        if (lift) hillPull(playerPhys, lift, dt, lastSnap.handbrake);
         // In the air `stepVehicle` is ballistic: no engine, steering, handbrake or nitro (the original's `stepAir`).
         playerLanded = driver.step(
           playerPhys,
@@ -8398,6 +8421,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         }
       }
 
+      // On hills: the land under the player at the height the game plays at, and the camera over the land it is above.
+      if (lift) {
+        lift.focus(active.position.x, active.position.z);
+        lift.carry(camera, firstPerson ? 14 : 9);
+      }
+      const stopLift = lift && cullOn(lift);
       const restoreShot = director?.frame(paused || worldMap.open || parityModal.isOpen || document.hidden ? 0 : dt);
       // Low views see more distant props. Adjust only rendering work using real frame intervals.
       const isOverheadNow = settings.cameraStyle === 'overhead' && !firstPerson && !observeMode;
@@ -8415,7 +8444,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       );
       if (budget !== previousBudget) weather.setDensity(budget?.density ?? loadSizesOf(pipeline.tier).weather);
       // 6.10.1: a low view sees to just past the fog's end, as the original's (`island/sky.ts` lowViewFar).
-      const wantFar = isOverheadNow ? (pipeline.tier === 'phone' ? 240 : 400) : lowViewFar((scene.fog as THREE.Fog).far);
+      const wantFar = isOverheadNow ? (pipeline.tier === 'phone' ? 240 : 400) : lowViewFar((scene.fog as THREE.Fog).far, place.look.view);
       if (camera.far !== wantFar) {
         camera.far = wantFar;
         camera.updateProjectionMatrix();
@@ -8888,9 +8917,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         windX: (localStorm?.sample.windX ?? 2.2) + (storm?.here.windX ?? 0), windZ: (localStorm?.sample.windZ ?? 0.8) + (storm?.here.windZ ?? 0),
       });
       pipeline.render(dt, sky.sunDir);
+      stopLift?.();
       restoreShot?.();
       renderedFrames++;
-      speechOverlay.update(camera, barkSystem, crowd.pedestrians, citySurfaceHeight, !inPreview() && !menuOpen && !parityModal.isOpen && !worldMap.open && !ended);
+      speechOverlay.update(camera, barkSystem, crowd.pedestrians, drawnSurface, !inPreview() && !menuOpen && !parityModal.isOpen && !worldMap.open && !ended);
       threatScratch.length = 0;
       for (let i = 0; i < crowd.pedestrians.length; i++) {
         const cp = crowd.pedestrians[i];
@@ -8912,6 +8942,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         window.innerWidth,
         window.innerHeight,
         !paused && !parityModal.isOpen && !worldMap.open && !ended && !frontDoor.inTitle,
+        landAt,
       );
       profiler.recordFrame(emaMs);
       debugDiag.recordFrame(dt, emaMs);
@@ -9142,6 +9173,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   Object.assign(window, {
     curbsideDemo: {
       get foliage() { return foliage; },
+      lift,
       scene, camera, pipeline, sky, city, cityNeon, graph, collision, traffic, crowd, particles, weather, car, player, radar, debugDiag,
       controls,
       // 6.10.1: per-step times of the last tier change, and the change itself (await it).

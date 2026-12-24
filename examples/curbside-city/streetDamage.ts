@@ -32,6 +32,7 @@ import {
   PoleFx,
   Poles,
   POST_HALF,
+  liftOf,
   destructionFromUrl,
   poleDamage,
   wallToBlow,
@@ -268,13 +269,13 @@ export class CurbsideStreetDamage {
     const reach = Math.hypot(dir.x, dir.z) < 0.2 ? 3 : 11;
     const x = playerX + Math.sin(heading) * reach;
     const z = playerZ + Math.cos(heading) * reach;
-    const projected = new THREE.Vector3();
+    const projected = new THREE.Vector3(), lift = liftOf(this.d.scene);
     const target = wallToBlow(
       this.breaches, x, z, heading, camera.position.x, camera.position.z,
       { minX: x - 25, maxX: x + 25, minZ: z - 25, maxZ: z + 25 },
       { building: 0, side: 0, x: 0, z: 0, dist: 0, offScreen: false },
       (px, py, pz) => {
-        projected.set(px, py, pz).project(camera);
+        projected.set(px, py + (lift?.at(px, pz) ?? 0), pz).project(camera);
         return Math.abs(projected.x) < 0.83 && Math.abs(projected.y) < 0.75 && Math.abs(projected.z) < 1;
       },
     );

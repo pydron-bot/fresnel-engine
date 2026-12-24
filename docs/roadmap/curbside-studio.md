@@ -29,6 +29,37 @@ The original map layouts are preserved. Test Lake has new placements in its JSON
 
 After building the showcase, run `xvfb-run -a npm run test:curbside:wheels` on Linux with Vulkan support. The browser checks changing traffic and police wheel rotations on both backends and switches the 30 FPS cap on and off. Very distant vehicles use simplified models. For a manual check, choose Bus pursuit or Tow pursuit in Engine milestones. Drive to trigger the chase, release the accelerator on a straight and watch the gap behind the rear bumper. Compare the sedan on the same road. A deliberate ram can still cause an impact.
 
+### Northpass
+
+[Drive the park](https://deeek.org/fresnel-engine/curbside-city/index.html?play=1&view=chase&map=northpass) · [Edit the park](https://deeek.org/fresnel-engine/studio/curbside.html?map=northpass) · [After Hours](https://deeek.org/fresnel-engine/curbside-city/index.html?afterhours=1&map=northpass)
+
+A national park in early autumn, up the road north out of Northridge. It is the first Curbside map with hills: see [Hills](../curbside-places.md#hills).
+
+| Go to | For |
+|---|---|
+| Mirror Lake | The lodge, its jetties and canoes |
+| The gorge | The arch bridge, and the falls from the pull-in at the end of Falls Road |
+| Lookout Ridge | Five legs of switchbacks, a race up them, and the whole park from the top |
+| The Old Grove | Cedars and firs up to 41 m tall, and a road through one of them |
+| Birch Flats, the burn, the larches | Woods of one kind each |
+| Eagle Creek | A sawmill nobody runs, its trestle and the last train |
+| Sulphur Flats | Hot springs. They steam most at dawn |
+| Main Street | Shops, the diner, gas, the ranger station (police), the clinic (hospital) and the motel |
+
+By day hikers walk the eight footpaths and rangers stand at the trailheads. Campfires burn from 16:00 to 01:30. Winifred, in the lookout, has three jobs.
+
+| To change | Edit |
+|---|---|
+| Land, roads, lots, props, jobs | `scripts/curbside-northpass-map.mjs`, which writes `maps/northpass.json`. An export from the Studio replaces that file, and the script would overwrite it |
+| Where the park's models stand | `parkLayout.ts` |
+| The models | `scripts/blender/curbside_park.py`, then `node scripts/blender/build-curbside.mjs park` |
+| Falls, steam, leaves, shafts of light, signs | `park.ts` |
+| Woods, sky, colour, contracts | `places/northpass.ts` |
+
+After either script, run `node examples/replay/extract-regions.mjs` and `npx vitest run tests/curbsideNorthpass.test.ts`. The test checks the grades, the lake, the bridges' rails, that nothing stands in a road, and the kit's size.
+
+`npm run test:curbside:northpass` looks at 26 views without a build, by day, night and in rain. Add `-- --webgpu` for the other renderer, `-- --budget` for the heaviest views on every road, and `ROADMAP_SHOTS=<dir>` for pictures.
+
 ### Port Sterling
 
 [Drive the port](https://deeek.org/fresnel-engine/curbside-city/index.html?play=1&view=chase&map=sterling) · [Edit the port](https://deeek.org/fresnel-engine/studio/curbside.html?map=sterling) · [After Hours](https://deeek.org/fresnel-engine/curbside-city/index.html?afterhours=1&map=sterling)

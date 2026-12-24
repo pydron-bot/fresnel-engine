@@ -8,7 +8,7 @@ import { makeBoard } from '../examples/replay/board';
 import { routes, selection } from '../examples/replay/tracks';
 import atlas from '../examples/replay/regions.json';
 
-const regions = ['lowkey', 'northridge', 'testlake', 'sterling'] as const;
+const regions = ['lowkey', 'northridge', 'testlake', 'sterling', 'northpass'] as const;
 afterEach(() => vi.unstubAllGlobals());
 
 describe('After Hours replay boards', () => {

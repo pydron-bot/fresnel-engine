@@ -413,8 +413,8 @@
         } catch (e) {}
         if (!h || typeof h.at !== 'number' || Math.abs(Date.now() - h.at) > 60000) return;
         var n = Math.max(0, Math.min(1, +h.night || 0));
-        // Mountain fog into Northridge, sea mist elsewhere (crossingMist.ts FOG).
-        var f = h.to === 'northridge' ? [206, 216, 210, 40, 52, 54] : [214, 224, 230, 44, 54, 70];
+        // Mountain fog into Northridge and Northpass, sea mist elsewhere (crossingMist.ts FOG).
+        var f = h.to === 'northridge' || h.to === 'northpass' ? [206, 216, 210, 40, 52, 54] : [214, 224, 230, 44, 54, 70];
         var rgb = [f[0] + (f[3] - f[0]) * n, f[1] + (f[4] - f[1]) * n, f[2] + (f[5] - f[2]) * n].map(Math.round).join(',');
         var ink = n > 0.5 ? '#e8eef2' : '#26313b';
         var el = document.createElement('div');

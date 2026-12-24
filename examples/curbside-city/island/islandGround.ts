@@ -9,9 +9,10 @@
  */
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
-import { addWorldLight, worldLight, type CityMapFile } from '../../../src/kits/urban/index';
+import { addWorldLight, liftedGroundGeometry, worldLight, type CityMapFile, type WorldLift } from '../../../src/kits/urban/index';
 import { cityYardColour, type CityAo } from './cityGround';
 import { islandGrass, ruralGround } from './grassTsl';
+import { Canopy, groundCells, mountainLand, mountainWater } from './mountainLand';
 import { bakeIslandField, RURAL, RURAL_CELL, isRuralKind, landKind, type IslandField } from './islandField';
 import type { RoadGraph } from './roadGraph';
 import { islandEnv, islandWake, srgb, ubBand, ubCloudShade, ubFbm, ubGlint, ubMist, ubMistColour, ubNoise, type N } from './ubTsl';
@@ -142,6 +143,8 @@ function foamLace(w: N): N {
 export interface IslandGround {
   mesh: THREE.Mesh;
   field: IslandField;
+  /** The woods as the hills across the valley and the lake show them; on a map in relief. */
+  canopy: Canopy | null;
   dispose(): void;
 }
 
@@ -165,7 +168,7 @@ function urbanTexture(f: IslandField): THREE.DataTexture {
  * buildings by `cityAo`); its parks, plazas and car parks draw over it (`buildCityZones`), as the original's urban
  * branch draws them (`URBAN_GROUND_GLSL`).
  */
-export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: string, cityAo: CityAo | null = null): IslandGround {
+export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: string, cityAo: CityAo | null = null, lift: WorldLift | null = null): IslandGround {
   const field = bakeMapField(map, graph);
   const tex = fieldTexture(field);
   const rural = field.rural ? ruralTexture(field) : null;
@@ -341,22 +344,57 @@ export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: str
     out.mulAssign(mix(ubCloudShade(w), 1, water.mul(0.5)));
     return vec4(out, 1);
   });
-  mat.colorNode = colour();
+  // In relief: land to the horizon, no beaches, and mountain water.
+  const phone = tier === 'phone' || tier === 'low';
+  const canopy = lift ? new Canopy(lift) : null;
+  const mountainColour = lift && canopy ? TSL.Fn(() => {
+    const w = positionWorld.xz.toVar();
+    glow.assign(vec3(0));
+    const uv = w.sub(origin).div(fsize);
+    const inField = uv.x.greaterThan(0).and(uv.y.greaterThan(0)).and(uv.x.lessThan(1)).and(uv.y.lessThan(1));
+    const coast = select(inField, texture(tex, uv).level(0).r.add(ubNoise(w.mul(0.45)).sub(0.5).mul(1.5)), float(200)).toVar();
+    const dw = fwidth(w);
+    const wpx = max(dw.x, dw.y).toVar();
+    const water = smoothstep(0.25, -0.25, coast).toVar();
+    const out = vec3(0).toVar();
+    If(water.lessThan(1), () => {
+      const bank = float(1).sub(smoothstep(0.6, 4.5, coast.add(ubNoise(w.mul(0.8)).mul(2)))).toVar();
+      const c = landOnly(w, float(-100), wpx).toVar();
+      c.assign(mountainLand(c, w, lift, canopy, bank));
+      // Shingle at the water's edge, dark where it is wet.
+      const pebble = ubNoise(w.mul(3.1)).mul(0.6).add(ubNoise(w.mul(7.3)).mul(0.4));
+      const shingle = mix(srgb(0.34, 0.33, 0.31), srgb(0.6, 0.57, 0.52), pebble).mul(smoothstep(0.1, 1.6, coast).mul(0.45).add(0.55));
+      out.assign(mix(c, shingle, bank));
+    });
+    If(water.greaterThan(0), () => {
+      const shine = vec3(0).toVar();
+      const c = mountainWater(w, max(coast.negate(), 0), shine, { lift, canopy, phone });
+      out.assign(mix(out, c, water));
+      glow.addAssign(shine.mul(water));
+    });
+    out.mulAssign(ubCloudShade(w));
+    return vec4(out, 1);
+  }) : null;
+  mat.colorNode = (mountainColour ?? colour)();
   mat.emissiveNode = glow;
   addWorldLight(mat, { sirens: true, blasts: true });
   // In cells (6.10.1): one quad 6 km across lost the depth across it in the low views' clipping, so the paving 7 cm
   // above it (no depth writes, drawn after it) failed its depth test and the bridges vanished into the sea.
-  const geo = new THREE.PlaneGeometry(SEA_SIZE, SEA_SIZE, SEA_CELLS, SEA_CELLS);
-  geo.rotateX(-Math.PI / 2);
-  geo.translate((field.minX + field.minX + field.cols * field.cell) / 2, 0, (field.minZ + field.minZ + field.rows * field.cell) / 2);
+  const geo = lift ? liftedGroundGeometry(groundCells(phone)) : new THREE.PlaneGeometry(SEA_SIZE, SEA_SIZE, SEA_CELLS, SEA_CELLS);
+  if (lift) lift.asGround(mat);
+  else geo.rotateX(-Math.PI / 2);
+  if (!lift) geo.translate((field.minX + field.minX + field.cols * field.cell) / 2, 0, (field.minZ + field.minZ + field.rows * field.cell) / 2);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'island-ground';
+  if (lift) mesh.frustumCulled = false;
   mesh.receiveShadow = true;
   void step;
   return {
     mesh,
     field,
+    canopy,
     dispose() {
+      canopy?.dispose();
       geo.dispose();
       mat.dispose();
       tex.dispose();

@@ -39,11 +39,12 @@ The Studio, the title screen, the After Hours poster, the replay page and the sa
 | Field | Plants |
 |---|---|
 | `standIns` | What stands for each plant kind in the map file and the country's woods. The colliders stay the map's. Kinds not named keep their models. |
-| `woods` | Trees over a ground (`on`) or inside outlines (`inside`), so far apart, with gaps or clearings, clear of roads and walls. `under` adds ferns, boulders, logs and stumps between them. |
+| `woods` | Trees over a ground (`on`), inside outlines (`inside`) or on some of the map's surfaces by their ids (`surfaces`), so far apart, with gaps or clearings, clear of roads, walls and paths. On hills `slope` and `below` keep them off cliffs and peaks. `under` adds ferns, boulders, logs and stumps between them. |
 | `rows` | Trees along the kerbs of some road kinds, or down a median |
 | `beds` | Flowers in an outline, with a clipped hedge round it |
 | `gardens` | Shrubs and flowers along the walls of some lots, clear of the door |
 | `cover` | Grass, ferns and flowers, grown as they come near and never stored |
+| `wild` | Its woods go by the map's own grounds, so they are kept when someone edits the map |
 | `season`, `tone` | Leaf colour (autumn turns the broadleaves and larches, winter bares them) and how it sits in the place's palette |
 
 ```ts
@@ -90,7 +91,34 @@ Northridge at night, and under snow:
 
 These come from a software renderer, so they show how it looks and not how fast it is.
 
-The kinds are in `src/webgpu/foliage/foliageKinds.ts`. New trunks, boulders, logs and hedges get colliders, and keep clear of the map's bays, parked cars, telephones and job spots. `tests/curbsideFoliage.test.ts` fails if one lands there, in a road, a wall or the sea. On a map someone edited only `standIns` and `cover` grow: the rest is laid out for the published streets. A draw holds one kind at one distance, so keep a place to about eight kinds of tree and as many low plants: a phone has 165 draws for the whole game.
+The kinds are in `src/webgpu/foliage/foliageKinds.ts`. New trunks, boulders, logs and hedges get colliders, and keep clear of the map's bays, parked cars, telephones and job spots. `tests/curbsideFoliage.test.ts` fails if one lands there, in a road, a wall or the sea. On a map someone edited only `standIns` and `cover` grow, and `woods` when the place is `wild`: the rest is laid out for the published streets. A draw holds one kind at one distance, so keep a place to about eight kinds of tree and as many low plants: a phone has 165 draws for the whole game.
+
+## Paths and rangers
+
+A surface whose id starts with `trail-` is a footpath. List one side's points out and the other's back, as a ribbon. Trees keep off it, and by day hikers walk it from end to end (`trailLines` in `foliage/plan.ts`). `life.posts` says where rangers stand.
+
+## Hills
+
+A map with a `terrain` block has relief: Northpass runs from 6 m below its datum to 461 m above.
+
+```json
+"terrain": {
+  "cell": 16, "minX": -1392, "minZ": -1392, "cols": 175, "rows": 175,
+  "heights": [1840, 1852],
+  "spans": [{ "id": "arch-bridge", "from": [262, -418.6], "to": [398, -401], "width": 21 }],
+  "yards": [{ "x": -326, "z": 293, "rot": 0, "w": 52, "d": 32 }]
+}
+```
+
+`heights` is the rough land in decimetres, row by row. At load `island/terrain.ts` cuts the roads into it at a grade every car climbs, levels them at junctions, and flattens the ground under lots, pads and `yards`. A `span` is a stretch of road that leaves the ground: a bridge over it, or a tunnel under it when `y` gives the road's own heights.
+
+The simulation stays flat. Cars, people, traffic and collisions work in plan, as on every other map, and [`WorldLift`](GUIDE.md#hills-under-a-flat-game) raises what is drawn. Hills do two things to play: a slope pulls on a car's speed, and ground too steep to drive has walls along it.
+
+* Give a material that lies on the ground `userData.onGround = true`: it follows the bare land instead of the road's deck.
+* Give a material `userData.unlifted = true` when its shader puts vertices somewhere of its own (a billboard, the sky). Add `lift.liftNode(centre)` where it should still follow the land.
+* Marks drawn on screen over the world go by `lift.at(x, z)`.
+
+The Studio edits the roads, lots and props of such a map from above and keeps its `terrain` as it is. A new road is cut into the hills when the map loads.
 
 ## Kits
 

@@ -7,7 +7,7 @@ import { SURFACE, type CityMapFile } from '../src/kits/urban/index';
 
 const file = (id: string) => JSON.parse(readFileSync(`examples/public/assets/curbside/maps/${id}.json`, 'utf8')) as CityMapFile;
 const heard = (over: Partial<CityHeard> = {}): CityHeard => ({
-  dt: 0.1, x: 0, z: 0, dirX: 0, dirZ: 1, live: true, night: 0, rain: 0, gust: 0, place: 'city', footing: 'paved', trees: 0, crowd: null, bar: null,
+  dt: 0.1, x: 0, z: 0, dirX: 0, dirZ: 1, live: true, night: 0, rain: 0, gust: 0, place: 'city', footing: 'paved', trees: 0, crowd: null, bar: null, brook: 0, falls: 0, hearth: null,
   shore: 0, engine: null, walking: 0, sirens: [], cars: [], alarms: [], fires: [], heli: null, ...over,
 });
 const around = (id: string, ground: Partial<GroundLookups> = {}) => {

@@ -99,7 +99,9 @@ describe('what grows on Curbside’s maps', () => {
   it('plants nothing of its own on a map someone edited', () => {
     for (const id of PLACE_IDS) {
       const { site, plan } = planted(id), edited = planFoliage(editedFoliage(PLACES[id].foliage!), site);
-      expect(edited.solids, id).toEqual([]);
+      // Woods that go by the map's own grounds follow the edit; no others are left.
+      if (PLACES[id].foliage!.wild) expect(edited.solids, id).toEqual(plan.solids);
+      else expect(edited.solids, id).toEqual([]);
       expect(edited.plants.length, id).toBeLessThanOrEqual(plan.plants.length);
       expect(edited.cover!(0, 0, 32, 1), id).toEqual(plan.cover!(0, 0, 32, 1));
     }

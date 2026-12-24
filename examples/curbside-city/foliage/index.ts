@@ -4,7 +4,7 @@
  * with the map.
  */
 import * as THREE from 'three/webgpu';
-import { FOLIAGE_BUDGETS, FoliageField, buildWind, type FoliageBudget, type FoliageStats, type WindField } from '../../../src/webgpu/index';
+import { FOLIAGE_BUDGETS, FoliageField, buildWind, type FoliageBudget, type FoliagePlant, type FoliageStats, type WindField } from '../../../src/webgpu/index';
 import { addWorldLight } from '../../../src/kits/urban/index';
 import type { QualityTier } from '../../../src/index';
 import type { ForestSolid } from '../island/forest';
@@ -57,6 +57,10 @@ export class CurbsideFoliage {
   }
 
   get stats(): FoliageStats { return this.field.stats; }
+  /** Everything planted but the ground cover. */
+  get plants(): readonly FoliagePlant[] { return this.plan.plants; }
+  /** How far off trees are still drawn as trees, m. */
+  get reach(): number { return budgetFor(this.tier).far; }
 
   private grow(): FoliageField {
     this.grown = this.tier;
