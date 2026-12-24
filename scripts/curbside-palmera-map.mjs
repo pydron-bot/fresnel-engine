@@ -19,7 +19,6 @@ const ease = (t) => { const c = clamp(t); return c * c * (3 - 2 * c); };
 const mix = (a, b, t) => a + (b - a) * t;
 let seed = 20261107;
 const rand = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
-const pick = (list) => list[Math.floor(rand() * list.length)];
 const N_ = Math.PI, S_ = 0, W_ = -Math.PI / 2, E_ = Math.PI / 2; // what faces north, south, west, east
 
 /** Nearest point on a line of points: distance, how far along (m), its length, which side. */
@@ -117,7 +116,8 @@ ZS.forEach((z, i) => {
 const vista = [[16, 300, T], [22, 330, 3], [58, 350, 6], [112, 356, 10.5], [146, 372, 13.5], [132, 394, 16], [60, 392, 21], [-20, 388, 26.5], [-62, 398, 30], [-60, 422, 32], [-14, 430, 36], [58, 432, 41], [98, 446, 44], [90, 470, 46.5], [36, 474, 50.5], [-46, 486, 55]];
 const corniche = [[-190, 300, T], [-206, 344, 4], [-246, 404, 9], [-268, 480, 14], [-246, 562, 18], [-176, 624, 20], [-72, 652, 20], [40, 654, 19], [138, 628, 17], [208, 572, 13], [240, 494, 9], [242, 412, 5], [226, 344, 3], [218, 300, T]];
 const viaOf = (line) => line.slice(1, -1).map(([x, z]) => [x, z]);
-E.push(road('vista-drive', 'm6', 'overlook', 'highway', 9.5, viaOf(vista), { speed: 10 }));
+// (Its bends as they are laid here, so that what stands beside them does so in the game too.)
+E.push(road('vista-drive', 'm6', 'overlook', 'highway', 9.5, viaOf(curve(vista.map(([x, z]) => [x, z]), 17)).map(([x, z]) => [round(x), round(z)]), { speed: 10 }));
 E.push(road('corniche', 'p6', 'b6', 'highway', 10.5, viaOf(corniche), { speed: 16, major: true }));
 E.push(road('gate-ramp', 'gate', 'c0', 'highway', 12, [[-66, -506], [-86, -462]], { speed: 14 }));
 E.push(road('skyway-west', 'sterling-end', 'gate', 'causeway', 16, [[-650, -560], [-600, -560], [-330, -560], [-160, -556]], { speed: 22, major: true }));
@@ -131,14 +131,13 @@ const roadLines = E.map((e) => ({ e, line: curve([nodeAt(e.a), ...(e.via ?? []),
 const anchors = [];
 for (const [list, step] of [[vista, 9], [corniche, 22]]) {
   const line = curve(list.map((p) => [p[0], p[1]]), step);
-  const rough = list.map((p) => [p[0], p[1]]), marks = list.map(([x, z]) => toLine(line, x, z).s);
+  const marks = list.map(([x, z]) => toLine(line, x, z).s);
   for (const [x, z] of line) {
     const s = toLine(line, x, z).s;
     let i = 0;
     while (i < marks.length - 2 && s > marks[i + 1]) i++;
     anchors.push([x, z, mix(list[i][2], list[i + 1][2], clamp((s - marks[i]) / (marks[i + 1] - marks[i] || 1)))]);
   }
-  void rough;
 }
 anchors.push([-46, 510, 56], [10, 512, 59], [70, 512, 57], [130, 500, 46], [-120, 500, 44], [-20, 560, 50], [60, 566, 48], [-110, 566, 38], [140, 562, 36], [-160, 420, 24], [-190, 480, 25], [180, 440, 24], [190, 510, 26], [-20, 606, 34], [80, 606, 32]);
 for (let x = -170; x <= 220; x += 30) anchors.push([x, 326, T]);
@@ -177,12 +176,12 @@ const PIER = { z: 60, from: -231, neck: -430, end: -520 };
 const bridge = (i) => ({ id: `bridge-${i}`, from: [CANAL.x0 - 13, ZS[i]], to: [CANAL.x1 + 13, ZS[i]], width: 21, rise: 2.1 });
 const bayBridge = (id, z0, z1) => ({ id, from: [BAYX, z0 - 12], to: [BAYX, z1 + 12], width: 21, rise: 1.9 });
 const spans = [
-  { id: 'skyway-1', from: [-640, -560], to: [-470, -560], width: 18, y: [0.5, 11] },
-  { id: 'skyway-2', from: [-470, -560], to: [-150, -556], width: 18, y: [11, 8.6] },
-  { id: 'skyway-3', from: [20, -544.5], to: [190, -544], width: 18, y: [8.4, 11.5] },
-  { id: 'skyway-4', from: [190, -544], to: [330, -516], width: 20, y: [11.5, 12] },
-  { id: 'skyway-5', from: [330, -516], to: [450, -458], width: 20, y: [12, 9] },
-  { id: 'skyway-6', from: [450, -458], to: [600, -420], width: 22, y: [9, 0.5] },
+  { id: 'skyway-1', from: [-640, -560], to: [-470, -560], width: 30, y: [0.5, 11] },
+  { id: 'skyway-2', from: [-470, -560], to: [-150, -556], width: 30, y: [11, 8.6] },
+  { id: 'skyway-3', from: [20, -544.5], to: [190, -544], width: 30, y: [8.4, 11.5] },
+  { id: 'skyway-4', from: [190, -544], to: [330, -516], width: 30, y: [11.5, 12] },
+  { id: 'skyway-5', from: [330, -516], to: [450, -458], width: 30, y: [12, 9] },
+  { id: 'skyway-6', from: [450, -458], to: [600, -420], width: 30, y: [9, 0.5] },
   bridge(2), bridge(3), bridge(4), bridge(5),
   bayBridge('bay-north', CANAL.n0, CANAL.n1), bayBridge('bay-middle', CANAL.m0, CANAL.m1), bayBridge('bay-south', CANAL.s0, CANAL.s1),
   { id: 'pier-neck', from: [PIER.from, PIER.z], to: [PIER.neck, PIER.z], width: 17, y: [T, 4.4] },
@@ -191,13 +190,13 @@ const spans = [
 
 // --- Surfaces --------------------------------------------------------------------------------------------------------
 
-const CASINO = { x: -30, z: 0 }, GARDEN = { x: -36, z: -240 };
+const CASINO = { x: -30, z: 0 };
 const strip = (x0, x1, z0, z1, step = 15) => { const l = [], r = []; for (let z = z0; z <= z1; z += step) { l.push([x0(z), z]); r.push([x1(z), z]); } return [...l, ...r.reverse()]; };
 const surfaces = [
   { id: 'town', kind: 'land', poly: pts(land) },
   { id: 'beach', kind: 'sand', poly: pts(beach) },
   // The walk along the beach, and the squares.
-  { id: 'boardwalk', kind: 'plaza', poly: pts(strip((z) => beachBack(z) + 1, (z) => beachBack(z) + 9, -445, 320)) },
+  { id: 'boardwalk', kind: 'paved', poly: pts(strip((z) => beachBack(z) + 1, (z) => beachBack(z) + 9, -445, 320)) },
   { id: 'parade-front', kind: 'plaza', poly: pts(strip((z) => paradeX(z) + 12, (z) => paradeX(z) + 20, -408, 288, 24)) },
   { id: 'casino-court', kind: 'plaza', poly: rect(-81, -50, 8, 50) },
   { id: 'pier-court', kind: 'plaza', poly: rect(-234, 40, -194, 80) },
@@ -268,17 +267,17 @@ terrace(75, 165, palmE, -1, [[28, 22, storeys(5), 7, 4, , 'shop'], [24, 22, stor
 terrace(195, 285, palmE, -1, [[24, 22, storeys(3), 5, 0, 'SALSA SOCIAL', 'shop'], [30, 22, storeys(6), 4, 4, , 'shop'], [24, 22, storeys(4), 3, 1, 'CASA ROJA', 'shop']]);
 // The market: low halls round a yard, their walls painted end to end.
 lot('shop', -60, 206, S_, 30, 14, 7.4, 6, 0, 'EL MERCADO'); lot('shop', -22, 206, S_, 28, 14, 7.4, 1, 0, 'TACOS EL REY');
-lot('shop', -62, 276, N_, 26, 14, 7.8, 8, 0, 'GALERIA MURO'); lot('shop', -30, 276, N_, 24, 14, 7.8, 3, 0, 'NEON GARAGE');
-const spray = lot('shop', -4, 276, N_, 18, 14, 6.6, 5, 0, 'RESPRAY');
-pad(-4, 262.5, N_, 14, 11);
+lot('shop', -62, 276, N_, 26, 14, 7.8, 8, 0, 'GALERIA MURO'); lot('shop', -31, 276, N_, 24, 14, 7.8, 3, 0, 'NEON GARAGE');
+const spray = lot('shop', -6, 276, N_, 16, 14, 6.6, 5, 0, 'RESPRAY');
+pad(-6, 262.5, N_, 14, 11);
 // Gas on the corner by the Corniche.
-const gas = lot('shop', 178, 330, W_, 16, 10, 5.4, 10, 5, 'SOL GAS');
+lot('shop', 178, 330, W_, 16, 10, 5.4, 10, 5, 'SOL GAS');
 pad(160, 330, 0, 24, 24);
 prop('gas_canopy', 160, 330, E_); prop('gas_pump', 160, 327.4, 0); prop('gas_pump', 160, 332.6, 0);
 // The fire station on Palm Avenue, by the first bridge.
-const fire = { frontX: PALM + 13, frontZ: -284 };
-lot('fire', PALM + 13 + 8, -284, W_, 15, 16, 7, 0, 0);
-pad(PALM + 13 - 2.5, -284, W_, 12, 5);
+const fire = { frontX: PALM + 13, frontZ: -274 };
+lot('fire', PALM + 13 + 8, -274, W_, 15, 16, 7, 0, 0);
+pad(PALM + 13 - 2.5, -274, W_, 12, 5);
 // Villas along the canals: gardens behind, a quay in front.
 const villa = (x, z, rot, w, d, h, wall, roof) => lot('house', x, z, rot, w, d, h, wall, roof);
 [-232, -152, -122, -92, -34, 34, 88, 118, 150, 208].forEach((z, i) => villa(CANAL.x0 - 9 - 6.5, z, E_, 15 + (i % 3) * 2, 13, i % 4 === 1 ? 10.4 : 7, [1, 6, 3, 9, 0, 8, 5, 2, 7, 4][i], i % 3 === 0 ? 6 : i % 3 === 1 ? 0 : 1));
@@ -309,8 +308,8 @@ function beside(id, s, out) {
 }
 // The hill's houses: glass and white walls on stilts of terrace, each over the one below.
 for (const [id, s, out, w, d] of [
-  ['vista-drive', 0.155, 17, 18, 12], ['vista-drive', 0.255, -16, 17, 11], ['vista-drive', 0.4, 16, 18, 11], ['vista-drive', 0.47, -16, 19, 11],
-  ['vista-drive', 0.61, -16, 18, 11], ['vista-drive', 0.7, 16, 20, 11], ['vista-drive', 0.77, 17, 18, 11], ['vista-drive', 0.9, -16, 20, 11], ['vista-drive', 0.95, 17, 16, 11],
+  ['vista-drive', 0.155, 17, 18, 12], ['vista-drive', 0.255, -16, 17, 11], ['vista-drive', 0.385, 16, 18, 11], ['vista-drive', 0.47, -16, 19, 11],
+  ['vista-drive', 0.71, 16, 20, 11], ['vista-drive', 0.93, 17, 18, 11],
   ['corniche', 0.16, -19, 18, 12], ['corniche', 0.4, -20, 18, 12], ['corniche', 0.5, -20, 20, 12], ['corniche', 0.62, -20, 18, 12], ['corniche', 0.76, -19, 18, 12], ['corniche', 0.87, -19, 17, 12],
 ]) { const p = beside(id, s, out); villa(p.x, p.z, p.face, w, d, 7.2, 9, 5); }
 
@@ -370,7 +369,7 @@ for (let z = -390; z < 290; z += 9) { if (ZS.every((s) => Math.abs(s - z) > 16))
 for (const [x, z, h] of [[-48, 499, S_], [-58, 498, S_], [-38, 499, S_], [-62, 478, N_]]) prop('bench', x, z, h);
 // Palms where people sit: the squares, the pier's court, the quays, the overlook. The Parade's own come by themselves.
 for (let z = -430; z <= 316; z += 13) { if (Math.abs(z - PIER.z) > 26) { prop('palm', beachBack(z) + 13.5, z, rand() * 6); if (paradeX(z) - beachBack(z) > 38) prop('palm', beachBack(z) + 22, z + 6.5, rand() * 6); } }
-for (const [x, z] of [[-76, -46], [-76, 46], [-54, -46], [-54, 46], [2, -46], [2, 46], [-228, 44], [-228, 76], [-214, 42], [-214, 78], [-76, 226], [-76, 254], [2, 226], [-44, 250], [-70, 472], [-26, 478], [-46, 512], [172, 316], [150, 314]]) prop('palm', x, z, rand() * 6);
+for (const [x, z] of [[-76, -46], [-76, 46], [-54, -46], [-54, 46], [2, -46], [2, 46], [-228, 44], [-228, 76], [-214, 42], [-214, 78], [-76, 226], [-76, 254], [2, 226], [-44, 250], [-72, 472], [-22, 494], [-46, 512], [172, 316], [150, 314]]) prop('palm', x, z, rand() * 6);
 for (let z = -226; z < 226; z += 17) { if (ZS.some((s) => Math.abs(s - z) < 15)) continue; prop('palm', CANAL.x0 - 5.4, z, rand() * 6); if (Math.abs(z) > 26) prop('palm', CANAL.x1 + 5.4, z + 5, rand() * 6); }
 for (let z = -420; z < 300; z += 19) if (Math.abs(z + 252) > 24 && Math.abs(z) > 24 && Math.abs(z - 242) > 24) prop('palm', BAY - 13, z, rand() * 6);
 for (const l of lots) if (l.kind === 'shop' && l.h > 14 && rand() < 0.6) for (const s of [-1, 1]) prop('planter', l.x + Math.sin(l.rot) * (l.d / 2 + 1) + Math.cos(l.rot) * s * 2.6, l.z + Math.cos(l.rot) * (l.d / 2 + 1) - Math.sin(l.rot) * s * 2.6, 0);
@@ -379,8 +378,8 @@ const rails = (id, s0, s1, side, gap = 1.2) => {
   const r = roadLines.find((q) => q.e.id === id), { length } = beside(id, 0, 1), n = Math.floor((length * (s1 - s0)) / 4);
   for (let i = 0; i < n; i++) { const p = beside(id, s0 + ((s1 - s0) * (i + 0.5)) / n, side * (r.e.width / 2 + gap)); prop('guard_rail', p.x, p.z, p.along + E_); }
 };
-rails('corniche', 0.05, 0.95, 1); rails('vista-drive', 0.13, 0.22, 1); rails('vista-drive', 0.24, 0.36, -1); rails('vista-drive', 0.49, 0.57, 1); rails('vista-drive', 0.62, 0.69, -1); rails('vista-drive', 0.79, 0.86, 1);
-prop('welcome_sign', -78, -492, 0.4);
+rails('corniche', 0.05, 0.95, 1); rails('vista-drive', 0.13, 0.22, 1); rails('vista-drive', 0.255, 0.35, -1); rails('vista-drive', 0.49, 0.57, 1, 2.2); rails('vista-drive', 0.62, 0.68, -1);
+prop('welcome_sign', -94, -486, 0.4);
 for (const [x, z, k] of [[-300, 420, 'rock_cluster'], [-318, 520, 'boulder_l'], [-120, 700, 'rock_cluster'], [60, 698, 'boulder_l'], [270, 560, 'rock_cluster'], [284, 440, 'boulder_l'], [-110, -574, 'rock_cluster'], [-10, -574, 'boulder_l']]) prop(k, x, z, rand() * 6);
 
 // --- Cars, places, what there is to do -------------------------------------------------------------------------------
@@ -498,7 +497,6 @@ const map = {
   terrain: { cell, minX, minZ, cols, rows, sea: true, spans, yards, heights },
   content,
 };
-void gas; void pick; void GARDEN;
 const text = JSON.stringify(map);
 if (process.argv.includes('--check')) {
   const same = readFileSync(OUT, 'utf8').trim() === text;

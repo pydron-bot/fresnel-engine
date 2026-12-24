@@ -11,8 +11,9 @@ import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { addWorldLight, liftedGroundGeometry, worldLight, type CityMapFile, type WorldLift } from '../../../src/kits/urban/index';
 import { cityYardColour, type CityAo } from './cityGround';
+import { createCoastGround } from './coastGround';
 import { islandGrass, ruralGround } from './grassTsl';
-import { Canopy, groundCells, mountainLand, mountainWater } from './mountainLand';
+import { Canopy, groundCells, mountainLand, mountainWater, rock } from './mountainLand';
 import { bakeIslandField, RURAL, RURAL_CELL, isRuralKind, landKind, type IslandField } from './islandField';
 import type { RoadGraph } from './roadGraph';
 import { islandEnv, islandWake, srgb, ubBand, ubCloudShade, ubFbm, ubGlint, ubMist, ubMistColour, ubNoise, type N } from './ubTsl';
@@ -172,7 +173,9 @@ export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: str
   const field = bakeMapField(map, graph);
   const tex = fieldTexture(field);
   const rural = field.rural ? ruralTexture(field) : null;
-  const urban = field.urban ? urbanTexture(field) : null;
+  // By the sea in relief: this shader's water and sand on lifted ground, a resort's land between.
+  const shore = lift && map.terrain?.sea ? createCoastGround(map, field, lift) : null;
+  const urban = field.urban && !shore ? urbanTexture(field) : null;
   const origin = vec2(field.minX, field.minZ);
   const fsize = vec2(field.cols * field.cell, field.rows * field.cell);
   const fieldCell = field.cell;
@@ -188,6 +191,7 @@ export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: str
   const skyTint = worldLight.skyTint;
 
   const landOnly = TSL.Fn(([w, sand, wpx]: [N, N, N]): N => {
+    if (shore) return shore.land(w, sand, wpx, glow);
     if (rural) {
       const c = ruralGround(w, wpx, (cell: N) => (textureLoad(rural, ivec2(clamp(cell, vec2(0), vec2(field.cols - 1, field.rows - 1)))) as N).r, origin, fieldCell);
       const m = ubMist(w, float(0), 0.9);
@@ -217,6 +221,8 @@ export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: str
 
   const colour = TSL.Fn(() => {
     const w = positionWorld.xz.toVar();
+    // The sea's surface in the drawn world: on lifted ground, as far below as whoever is followed stands above it.
+    const spot = lift ? positionWorld : vec3(w.x, 0, w.y);
     glow.assign(vec3(0));
     const uv = w.sub(origin).div(fsize);
     const inField = uv.x.greaterThan(0).and(uv.y.greaterThan(0)).and(uv.x.lessThan(1)).and(uv.y.lessThan(1));
@@ -235,7 +241,9 @@ export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: str
     const edge = float(0).toVar();
     const seaK = float(0).toVar();
     If(isInland.not(), () => {
-      coast.assign(fd.x.add(ubFbm(w.mul(0.09)).sub(0.5).mul(3)).add(ubNoise(w.mul(0.6)).sub(0.5).mul(0.8)));
+      const ragged = ubFbm(w.mul(0.09)).sub(0.5).mul(3).add(ubNoise(w.mul(0.6)).sub(0.5).mul(0.8));
+      // A quay's edge is its wall's: the water comes right up under it.
+      coast.assign(shore ? fd.x.add(ragged.mul(float(1).sub(shore.kept(w)))).sub(shore.kept(w).mul(0.8)) : fd.x.add(ragged));
       px.assign(clamp(fwidth(coast), 0.02, 1));
       beachK.assign(float(1).sub(smoothstep(3, 20, coast.sub(sand))));
       wave.assign(fract(time.div(WAVE_PERIOD).add(ubNoise(w.mul(0.017)).mul(0.9)).add(ubNoise(w.mul(0.07)).mul(0.08))));
@@ -262,7 +270,9 @@ export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: str
         const dry = srgb(0.93, 0.84, 0.6).mul(float(0.93).add(ubNoise(w.mul(1.7).add(vec2(0, ubNoise(w.mul(0.4)).mul(3)))).mul(0.07)).add(ripple.mul(0.03)));
         const rim = float(1).sub(smoothstep(1.5, 4.5, coast));
         const beach = max(smoothstep(px.negate(), px, sand), rim).toVar();
-        c.assign(mix(c, dry, beach));
+        // Away from the beach the shore is rock, green and dark where the water reaches.
+        const strand = shore ? mix(dry, rock(w, coast.mul(0.4)).mul(mix(vec3(0.42, 0.45, 0.36), vec3(1.1, 1, 0.86), smoothstep(0.4, 2.4, coast))), smoothstep(-6, -16, sand)) : dry;
+        c.assign(mix(c, strand, beach));
         const tideLine = reach.add(0.4);
         const wet = float(1).sub(smoothstep(tideLine.sub(1.2), tideLine.add(0.4), coast)).toVar();
         const fresh = select(wave.greaterThan(0.2), exp(max(coast.sub(edge), 0).mul(-0.8)).mul(float(1).sub(smoothstep(0.55, 1, wave))), float(0)).toVar();
@@ -320,17 +330,17 @@ export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: str
         const foam = clamp(max(max(max(breakers, lip), max(left, surf)), wake.z.mul(0.9)), 0, 1).toVar();
         sea.assign(mix(sea, srgb(0.93, 0.97, 0.96), foam.mul(0.85)));
         const n = normalize(vec3(waves.sub(0.5).mul(0.3).sub(wake.x.mul(2)), 1, ubNoise(w.mul(0.5).add(time.mul(0.3))).sub(0.5).mul(0.3).sub(wake.y.mul(2)))).toVar();
-        const v = normalize(cameraPosition.sub(vec3(w.x, 0, w.y)));
+        const v = normalize(cameraPosition.sub(spot));
         const fres = pow(float(1).sub(max(dot(n, v), 0)), 5).mul(0.5).add(0.03);
         const calm = float(1).sub(foam);
         glow.addAssign(seaK.mul(calm).mul(skyTint).mul(waves.mul(0.03).add(0.03).add(fres)).mul(float(1).sub(night.mul(0.85))));
         If(night.lessThan(0.98), () => {
           const rip = vec2(ubNoise(w.mul(3.1).add(vec2(time.mul(0.9), 0))), ubNoise(w.mul(3.7).sub(vec2(0, time.mul(0.8))).add(7))).sub(0.5);
           const ns = normalize(n.add(vec3(rip.x, 0, rip.y).mul(0.35)));
-          glow.addAssign(seaK.mul(calm).mul(vec3(1, 0.95, 0.85)).mul(ubGlint(vec3(w.x, 0, w.y), ns, 600)).mul(2.5));
+          glow.addAssign(seaK.mul(calm).mul(vec3(1, 0.95, 0.85)).mul(ubGlint(spot, ns, 600)).mul(2.5));
         });
       });
-      glow.addAssign(float(1).sub(seaK).mul(sheen).mul(skyTint.mul(0.05).mul(day).add(vec3(1, 0.95, 0.85).mul(ubGlint(vec3(w.x, 0, w.y), vec3(0, 1, 0), 60)).mul(0.5))));
+      glow.addAssign(float(1).sub(seaK).mul(sheen).mul(skyTint.mul(0.05).mul(day).add(vec3(1, 0.95, 0.85).mul(ubGlint(spot, vec3(0, 1, 0), 60)).mul(0.5))));
       out.assign(mix(c, sea, seaK));
     });
     if (quay) {
@@ -346,7 +356,7 @@ export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: str
   });
   // In relief: land to the horizon, no beaches, and mountain water.
   const phone = tier === 'phone' || tier === 'low';
-  const canopy = lift ? new Canopy(lift) : null;
+  const canopy = lift && !shore ? new Canopy(lift) : null;
   const mountainColour = lift && canopy ? TSL.Fn(() => {
     const w = positionWorld.xz.toVar();
     glow.assign(vec3(0));
@@ -399,6 +409,7 @@ export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: str
       mat.dispose();
       tex.dispose();
       rural?.dispose();
+      shore?.dispose();
       urban?.dispose();
     },
   };

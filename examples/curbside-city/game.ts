@@ -15,7 +15,7 @@
  *
  * Rendering: WebGPU-native — `GamePipeline` (WebGPURenderer + TSL post chain; three's WebGL 2 backend with
  * `?backend=webgl`) and `GameSky` (physical atmosphere, sun/moon shadows, IBL, clouds); every engine module it uses
- * draws with node materials. URL: `?map=city|lowkey|northridge|testlake|sterling|northpass`, `?tier=phone|low|medium|high|ultra`,
+ * draws with node materials. URL: `?map=city|lowkey|northridge|testlake|sterling|northpass|palmera`, `?tier=phone|low|medium|high|ultra`,
  * `?view=tilt|overhead|chase`, `?hour=`, `?rain=0|1|storm|snow` (holds a weather mode; the cycle runs otherwise), `?look=x,z`,
  * `?demo=auto`.
  */
@@ -933,6 +933,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
    */
   city.group.getObjectByName('city-skyline-ring')?.removeFromParent();
   if (host.rest) await host.rest();
+  const ownNeon = visualParity.own?.neon;
   const nightCity = place.afterHours.skyline && urlParams.get('afterhours') === '1' && cityNeon
     ? new AfterHours(cityNeon.buildings.map(b => ({ ...b, height: getMapLotHeight(cityBuildData.lots[b.lot] as MapLotDef) })), city.props?.lampPositions ?? [], pipeline.tier) : null;
   if (nightCity) {
@@ -9034,7 +9035,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       }
       fronts?.update(camera.position, sky.night, isPhoneTier || pipeline.tier === 'low', streetDamage.breaches.slots, paused ? 0 : dt);
       const ssrCarriesWet = (pipeline.tier === 'high' || pipeline.tier === 'ultra') && weather.wetness > 0.05;
-      neonReflect.update(cityNeon?.sources ?? NO_NEON, camera.position, sky.night, ssrCarriesWet ? 0 : streetSheen, 1, { isOnRoad: onGridRoad, isLit: hasPower, maxDist: budget?.reflections ?? 140 });
+      neonReflect.update(cityNeon?.sources ?? ownNeon?.sources ?? NO_NEON, camera.position, sky.night, ssrCarriesWet ? 0 : streetSheen, 1, { isOnRoad: ownNeon?.wet ?? onGridRoad, isLit: hasPower, maxDist: budget?.reflections ?? 140 });
       {
         const fog = scene.fog as THREE.Fog;
         const ks = sky.skyState;

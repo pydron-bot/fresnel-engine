@@ -43,6 +43,7 @@ await verifyOffline({
       'maps/testlake.json',
       'maps/sterling.json',
       'maps/northpass.json',
+      'maps/palmera.json',
       'harbor.glb',
       'park.glb',
       'vehicles.glb',

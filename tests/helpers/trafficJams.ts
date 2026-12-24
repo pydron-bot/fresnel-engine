@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { RoadGraph, TrafficSystem } from '../../src/kits/urban';
 import { VEHICLE_BODIES, VEHICLE_HEALTH, VEHICLE_SPECS } from '../../examples/curbside-city/vehicles';
 import type { VehicleArchetype } from '../../examples/curbside-city/economy';
-import { CURBSIDE_CITY_TRAFFIC, CURBSIDE_COUNTRY_TRAFFIC, CURBSIDE_PORT_TRAFFIC, TOWN_SERVICES } from '../../examples/curbside-city/trafficProfile';
+import { CURBSIDE_CITY_TRAFFIC, CURBSIDE_COUNTRY_TRAFFIC, CURBSIDE_PORT_TRAFFIC, CURBSIDE_RESORT_TRAFFIC, TOWN_SERVICES } from '../../examples/curbside-city/trafficProfile';
 
 const DT = 1 / 30;
 
@@ -22,7 +22,7 @@ async function jams(name: string, cars: number, metresPerCar: number): Promise<{
       seed: 11 + k,
       always: TOWN_SERVICES,
       metresPerCar,
-      profile: name === 'northridge' || name === 'northpass' ? CURBSIDE_COUNTRY_TRAFFIC : name === 'sterling' ? CURBSIDE_PORT_TRAFFIC : CURBSIDE_CITY_TRAFFIC,
+      profile: name === 'northridge' || name === 'northpass' ? CURBSIDE_COUNTRY_TRAFFIC : name === 'sterling' ? CURBSIDE_PORT_TRAFFIC : name === 'palmera' ? CURBSIDE_RESORT_TRAFFIC : CURBSIDE_CITY_TRAFFIC,
       physics: {
         specFor: (a) => VEHICLE_SPECS[a as VehicleArchetype],
         bodyFor: (a) => VEHICLE_BODIES[a as VehicleArchetype],

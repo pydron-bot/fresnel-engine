@@ -172,3 +172,19 @@ export const CURBSIDE_PORT_TRAFFIC: TrafficProfile = {
     garbage_truck: { paint: [0x306257, 0xbb6932] },
   },
 };
+
+/** Palmera: open sports cars and taxis nose to tail, scooters between them, limos at the hotels. The emergency and police shares are the City's. */
+export const CURBSIDE_RESORT_TRAFFIC: TrafficProfile = {
+  ...CURBSIDE_CITY_TRAFFIC,
+  mix: [
+    ['sedan', 0.14], ['compact', 0.15], ['taxi', 0.16], ['pickup', 0.04], ['van', 0.06], ['sports', 0.16], ['muscle', 0.07], ['scooter', 0.07], ['limo', 0.045],
+    ...CITY_TRAFFIC_MIX.filter(([id]) => !['sedan', 'compact', 'taxi', 'pickup', 'van', 'sports', 'muscle', 'scooter', 'limo'].includes(id)),
+  ],
+  streetPaints: [0xf49ab0, 0x5cc4bb, 0xf6e7c8, 0xf2b84b, 0xe8553f, 0x3f8fc6, 0xfafafa, 0x20242c, 0xa98fd6, 0xf0744f],
+  archetypes: {
+    ...TRAFFIC_ARCHETYPES,
+    taxi: { paint: 0xf49ab0 },
+    bus: { paint: [0x33b3a6, 0xf4a259] },
+    sports: { paint: [0xe33b3b, 0xffffff, 0x24c1c9, 0xffb300, 0xff6fae, 0x14161c] },
+  },
+};

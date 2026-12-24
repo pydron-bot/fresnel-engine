@@ -131,7 +131,8 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
   disposables.push(kerbs);
 
   // The island buildings (`islandBuildings.ts`): every unstyled lot's walls and roofs, the piers, the shop signs.
-  const buildings = createIslandBuildings(map, country || map.surfaces.some((s) => ['woods', 'meadow', 'gravel', 'dirt', 'mountain', 'gorge'].includes(s.kind)));
+  // A place whose own kit draws them has none here (`CurbsidePlace.buildings.kit`).
+  const buildings = placeFor(map.id).buildings.kit ? new THREE.Group() : createIslandBuildings(map, country || map.surfaces.some((s) => ['woods', 'meadow', 'gravel', 'dirt', 'mountain', 'gorge'].includes(s.kind)));
   if (buildings.children.length > 0) {
     group.add(buildings);
     buildings.traverse((o) => {

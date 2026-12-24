@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { CurbsideDocument } from '../examples/studio/curbsideDocument';
 import { readMap } from '../examples/curbside-city/workshop/roads';
 
-describe.each(['sterling', 'testlake', 'city', 'lowkey', 'northridge', 'northpass'])('Studio · %s', (id) => {
+describe.each(['sterling', 'testlake', 'city', 'lowkey', 'northridge', 'northpass', 'palmera'])('Studio · %s', (id) => {
   const text = readFileSync('examples/public/assets/curbside/maps/' + id + '.json', 'utf8');
   it('preserves the exact file, road and mission records across replacement and history', () => {
     const doc = new CurbsideDocument(text);

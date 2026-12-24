@@ -82,6 +82,8 @@ export interface PlaceGround {
 }
 
 export interface PlaceBuildings {
+  /** The place's own kit draws every lot and pier (`PlaceKit`): no walls, roofs, awnings or decks but its. */
+  kit?: boolean;
   /** City blocks: the map builder draws the lots (at their full heights), and cameras see through them. */
   blocks: boolean;
   /** Paints for the walls of plain lots (left out: the pastel set, or the country set on a country map). */
@@ -178,6 +180,8 @@ export interface PlaceKit {
   update?(time: number, night: number, x: number, z: number): void;
   /** The ground it built on: nothing is planted there. */
   stands?: readonly { x: number; z: number; w: number; d: number; rot: number }[];
+  /** What shines in a wet street or on the water: packed as the engine's `packNeonSources` packs them, and where it can be seen in them. */
+  neon?: { sources: Float32Array; wet(x: number, z: number): boolean };
   /** Land it laid over the map's (a hill over a tunnel): how high at (x, z), m. What grows there grows on top. */
   over?(x: number, z: number): number;
   dispose(): void;
@@ -191,6 +195,9 @@ export interface PlaceKitContext {
   /** The hills, and the woods as they look from afar, on a map in relief. */
   lift?: import('../../../src/kits/urban/index').WorldLift | null;
   canopy?: import('../island/mountainLand').Canopy | null;
+  /** Its roads, and where its coast and sand are, as the ground was made from them. */
+  graph: import('../island/roadGraph').RoadGraph;
+  field: import('../island/islandField').IslandField;
   /** False on a map someone edited: leave out what is tied to the published streets. */
   authored: boolean;
 }
