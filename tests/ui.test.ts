@@ -122,6 +122,23 @@ describe('Fresnel Engine v0.8.0 — SaveStore & MinimapRadar projection', () => 
     dbg.dispose();
   });
 
+  it('asks a WebGL context about its GPU once, however many games run on it', () => {
+    let asked = 0;
+    const gl = { getExtension: () => null, getParameter: () => (asked++, 'MockGPU'), VENDOR: 1, RENDERER: 2, MAX_TEXTURE_SIZE: 3 };
+    const pipeline = {
+      tier: 'phone', stats: {},
+      renderer: { domElement: {}, info: { memory: {} }, backend: { isWebGLBackend: true, gl } },
+    } as unknown as DiagnosticsPipeline;
+    const open = () => new DebugDiagnostics({ appName: 'Test', version: '1.0.0', pipeline });
+    open().dispose();
+    const first = asked;
+    const again = open();
+    expect(first).toBeGreaterThan(0);
+    expect(asked).toBe(first);
+    expect(again.buildReport()).toContain('gpu: MockGPU');
+    again.dispose();
+  });
+
   it('generates valid mipmapped PBR sets for every Curbside urban surface & material', () => {
     const carMaps = createCarDetailPbrMaps(64);
     const sets = [
