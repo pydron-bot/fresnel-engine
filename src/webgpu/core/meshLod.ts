@@ -57,6 +57,11 @@ export interface InstanceLodConfig {
   cullPx?: number;
   /** Hysteresis multiplier >= 1 preventing flicker when an instance straddles a threshold (default 1.12). */
   hysteresis?: number;
+  /**
+   * A coarser level is a draw of its own: below this many triangles saved by it in the frame, its instances are drawn
+   * with the next finer level instead (default 0 = always its own draw).
+   */
+  minSavedTriangles?: number;
 }
 
 /** Count triangles in a BufferGeometry (respecting drawRange). */
