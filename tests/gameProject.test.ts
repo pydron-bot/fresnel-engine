@@ -166,6 +166,10 @@ describe('merging', () => {
     readProjectManifest(JSON.stringify(out.manifest));
     return out;
   };
+  it('numbers extensionless files inside their original folder', () => {
+    const r = merge((m) => (m.documents[A].path = 'Other/README'), (t) => (t.documents[B].path = 'Other/README'));
+    expect(r.manifest.documents[A].path).toBe('Other/README 2');
+  });
   it('takes each side’s changes when they are to different things', () => {
     const r = merge(
       (m) => {
@@ -347,6 +351,28 @@ describe('a save that is cut off', () => {
     return { backend, id: p.id, doc: Object.keys(p.manifest.documents)[0] };
   };
   const tick = () => new Promise((r) => setTimeout(r, 30));
+
+  it.each(['newer', 'damaged'])('isolates a %s journal and recovers the next project', async (why) => {
+    const { backend, id, doc } = await setup();
+    const other = await store(backend).create('Other');
+    const first = (await dying(backend, 'commit').open(id)).project;
+    const second = (await dying(backend, 'commit').open(other.id)).project;
+    void first.commit('Two', (d) => d.write(doc, scene('b')));
+    void second.commit('Other edit', async (d) => void (await d.add('scene', 'Map', scene('c'))));
+    await tick();
+    const [key] = await backend.keys('journal:' + id + ':');
+    const j = backend.data.get(key) as { manifest: string };
+    const m = JSON.parse(j.manifest);
+    m.engine.min = '99.0.0';
+    j.manifest = why === 'newer' ? JSON.stringify(m) : '{';
+    const s = next(backend);
+    const results = await s.recoverAll();
+    expect(results.find((r) => r.project === id)?.outcome).toBe(why === 'newer' ? 'waiting' : 'dropped');
+    expect(results.find((r) => r.project === other.id)?.outcome).toBe('finished');
+    expect(backend.data.has(key)).toBe(why === 'newer');
+    expect(await (await s.open(id)).project.read(doc)).toEqual(scene('a'));
+  });
+
 
   it('leaves the project as it was before the journal is written', async () => {
     const { backend, id, doc } = await setup();

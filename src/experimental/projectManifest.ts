@@ -55,7 +55,7 @@ export const PROJECT_FOLDERS = [
 
 /** The project is malformed, damaged, hostile or too new. Nothing was changed. */
 export class ProjectError extends Error {
-  constructor(message: string) {
+  constructor(message: string, readonly newer = false) {
     super(message);
     this.name = 'ProjectError';
   }
@@ -243,7 +243,7 @@ export function freePath(m: ProjectManifest, folder: string, file: string, exten
   const taken = new Set<string>();
   for (const [id, e] of [...Object.entries(m.documents), ...Object.entries(m.assets)]) if (id !== except) taken.add(pathKey(e.path));
   for (let n = 1; ; n++) {
-    const path = `${folder ? folder + '/' : ''}${file}${n > 1 ? ` ${n}` : ''}.${extension}`;
+    const path = `${folder ? folder + '/' : ''}${file}${n > 1 ? ` ${n}` : ''}${extension ? '.' + extension : ''}`;
     if (!taken.has(pathKey(path))) return path;
   }
 }
@@ -303,7 +303,7 @@ export function validateProjectManifest(value: unknown): asserts value is Projec
   checkProjectName(m.name, 'a project name');
   const min = isObject(m.engine) && typeof m.engine.min === 'string' ? compareEngineVersions(m.engine.min, ENGINE_VERSION) : null;
   if (min === null || typeof m.engine.saved !== 'string' || m.engine.saved.length > 40) throw bad('The project file does not say which engine it needs.');
-  if (min > 0) throw bad(`This project needs Fresnel ${m.engine.min} or newer. This is ${ENGINE_VERSION}.`);
+  if (min > 0) throw new ProjectError(`This project needs Fresnel ${m.engine.min} or newer. This is ${ENGINE_VERSION}.`, true);
   for (const key of ['dependencies', 'builds', 'documents', 'assets', 'missing'] as const)
     if (!isObject(m[key])) throw bad(`The project file has no list of ${key}.`);
   if (m.entry !== null && !parseProjectRef(m.entry)) throw bad('The project’s start is not a reference.');
@@ -416,7 +416,7 @@ export function mergeProjects(base: ProjectManifest, mine: ProjectManifest, thei
     if (!taken.has(pathKey(e.path))) return e;
     const slash = e.path.lastIndexOf('/') + 1;
     const dot = e.path.indexOf('.', slash + 1);
-    return { ...e, path: freePath(out, e.path.slice(0, Math.max(0, slash - 1)), e.path.slice(slash, dot), e.path.slice(dot + 1), id) };
+    return { ...e, path: freePath(out, e.path.slice(0, Math.max(0, slash - 1)), e.path.slice(slash, dot < 0 ? undefined : dot), dot < 0 ? '' : e.path.slice(dot + 1), id) };
   };
   for (const section of ['documents', 'assets'] as const) {
     const [b, m, t] = [base[section], mine[section], theirs[section]] as Record<string, Entry>[];
