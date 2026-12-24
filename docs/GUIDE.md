@@ -1757,7 +1757,7 @@ Hitches have different causes from frame time (§11.3 shows how to find them):
 - The first draw of a material / geometry / pass combination **compiles a pipeline**: pooled objects shown for the
   first time, objects created per spawn, a material change (`needsUpdate`, `transparent`, a new map). Prewarm them.
 - Adding a shaderfx feature recompiles that material.
-- `GameSky` re-bakes its PMREM every `envRefreshDegrees` of sun motion, into the same target (no material rebuild), a step each frame.
+- `GameSky` re-bakes its PMREM every `envRefreshDegrees` of sun motion, into the same target (no material rebuild), at most a step a frame, and none before the GPU has finished the last.
 
 Make these changes at loading screens or menus, not mid-action.
 

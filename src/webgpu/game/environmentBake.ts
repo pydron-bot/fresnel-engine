@@ -4,11 +4,12 @@
  * has moved a little, longest on a phone.
  *
  * The passes are three's own (`PMREMGenerator`, r186), into the same target and with the same result; only when each
- * is drawn differs: one cube face of the scene, or about as many filtered pixels, per {@link EnvironmentBake.step}.
+ * is drawn differs: one cube face of the scene, or about as many filtered pixels, per {@link EnvironmentBake.turn}.
  * Until the last one the target holds some of the new light and some of the old, so bake at once
  * ({@link EnvironmentBake.bake}) when the two have little in common.
  */
 import * as THREE from 'three/webgpu';
+import { gpuIdle } from '../core/gpuIdle';
 
 const SIZE = 256;
 const NEAR = 0.1;
@@ -45,7 +46,10 @@ export class EnvironmentBake {
   private readonly camera = new THREE.PerspectiveCamera(90, 1, NEAR, FAR);
   private left: (() => void)[] = [];
 
-  constructor(private readonly renderer: THREE.WebGPURenderer) {
+  private busy = false;
+
+  /** `idle` resolves when the GPU is through with what it was given ({@link turn}). */
+  constructor(private readonly renderer: THREE.WebGPURenderer, private readonly idle: (r: THREE.WebGPURenderer) => Promise<void> = gpuIdle) {
     this.pmrem = new THREE.PMREMGenerator(renderer);
   }
 
@@ -90,6 +94,17 @@ export class EnvironmentBake {
       step.push(() => this.filter(p, target, lod, 1, 0, 6));
     }
     close();
+  }
+
+  /**
+   * {@link step}, once the GPU has finished the last one; before that, nothing. For a call each frame: on a GPU slower
+   * than the frames, steps would pile up in its queue and the picture would wait behind all of them.
+   */
+  turn(): void {
+    if (this.busy || !this.left.length) return;
+    this.step();
+    this.busy = true;
+    void this.idle(this.renderer).finally(() => (this.busy = false));
   }
 
   /** The next step, if one is left. */
