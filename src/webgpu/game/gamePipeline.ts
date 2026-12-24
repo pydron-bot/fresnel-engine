@@ -1326,34 +1326,64 @@ export class GamePipeline {
   }
 
   /**
-   * Draw what a waiting world ({@link fork}) will show first, unseen and as in play (only what its camera sees), after
-   * its {@link prewarm}: first each pipeline a few at a time (`FirstDraws`), then `frames` whole frames. The GPU
-   * finishes each before the next is drawn, so the world on screen never waits long for its own. Resolves at once on a
-   * pipeline that is on screen already.
+   * Draw what a waiting world ({@link fork}) will show first, unseen, after its {@link prewarm}: a triangle with each
+   * pipeline its camera sees, a few at a time (`FirstDraws`), then `frames` whole frames as in play. The GPU finishes
+   * each before the next is drawn, so the world on screen never waits long for its own. Resolves at once on a pipeline
+   * that is on screen already.
    */
   async rehearse(opts: { pace: () => Promise<number>; frames?: number }): Promise<void> {
-    const first = new FirstDraws(this.renderer);
-    let left = opts.frames ?? 2;
-    for (let done = false; left > 0; ) {
-      await opts.pace();
-      if (this.disposed || !this.waiting) return;
-      this.advanceNodeFrame();
-      if (done) {
-        this.renderInternal(0, undefined, undefined, true);
-        left--;
-      } else {
+    this.first = new FirstDraws(this.renderer);
+    if (!(await this.drawFirst(opts.pace, () => this.renderInternal(0, undefined, PREWARM_FRAME, true)))) return;
+    this.post?.warmedUp();
+    for (let i = opts.frames ?? 2; i > 0; i--) if (!(await this.unseen(opts.pace, () => this.renderInternal(0, undefined, undefined, true)))) return;
+  }
+
+  /**
+   * After {@link rehearse}, for as long as the world still waits: a triangle with each pipeline that nothing in view
+   * used, hidden objects' too with `includeHidden`. The world may go on screen at any time meanwhile.
+   */
+  async rehearseRest(opts: { pace: () => Promise<number>; includeHidden?: boolean }): Promise<void> {
+    this.first?.nextRound();
+    await this.drawFirst(opts.pace, () => {
+      const restore = this.forcePrewarmState(!!opts.includeHidden);
+      try {
+        this.renderInternal(0, undefined, PREWARM_FRAME);
+      } finally {
+        restore();
+      }
+    });
+  }
+
+  /** Which pipelines have drawn, while this world waits. */
+  private first: FirstDraws | null = null;
+
+  /** `frame` again and again until every pipeline in it has drawn. False: the world was dropped, or is on screen. */
+  private async drawFirst(pace: () => Promise<number>, frame: () => void): Promise<boolean> {
+    for (let done = false; !done; ) {
+      const went = await this.unseen(pace, (first) => {
         setPostPrewarming(true);
         try {
-          done = first.frame(() => this.renderInternal(0, undefined, PREWARM_FRAME, true));
+          done = first.frame(frame);
         } finally {
           setPostPrewarming(false);
         }
-        if (done) this.post?.warmedUp();
-      }
-      const t = performanceNow();
-      await gpuIdle(this.renderer);
-      first.took(performanceNow() - t);
+      });
+      if (!went) return false;
     }
+    return true;
+  }
+
+  /** Draw with `frame` in a turn of the pace, and wait for the GPU. False: the world was dropped, or is on screen. */
+  private async unseen(pace: () => Promise<number>, frame: (first: FirstDraws) => void): Promise<boolean> {
+    await pace();
+    const { first } = this;
+    if (this.disposed || !this.waiting || !first) return false;
+    this.advanceNodeFrame();
+    frame(first);
+    const t = performanceNow();
+    await gpuIdle(this.renderer);
+    first.took(performanceNow() - t);
+    return true;
   }
 
   /**

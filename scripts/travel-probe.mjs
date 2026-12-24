@@ -75,9 +75,10 @@ function watch() {
     const mist = document.getElementById('crossing-mist');
     const solid = !!mist && !mist.hidden && (mist.classList.contains('cover') || mist.classList.contains('card'));
     const loading = !!document.querySelector('#cs-loader:not([hidden]):not(.done)') && getComputedStyle(document.getElementById('cs-loader')).display !== 'none' && getComputedStyle(document.getElementById('cs-loader')).opacity !== '0';
-    const live = drawn !== lastDrawn && !solid && !loading && !!demo?.loop?.isRunning;
+    const why = solid ? 'mist' : loading ? 'loading' : !demo?.loop?.isRunning ? 'stopped' : drawn === lastDrawn ? 'nothing drawn' : '';
+    const live = !why;
     lastDrawn = drawn;
-    if (log.frames.length < 60000) log.frames.push([t, live ? 1 : 0, page?.next?.state === 'preparing' ? 1 : 0, page?.map]);
+    if (log.frames.length < 60000) log.frames.push([t, live ? 1 : 0, page?.next?.state === 'preparing' ? 1 : 0, page?.map, why]);
     log.drive?.(t);
   };
   raf(tick);
@@ -321,25 +322,34 @@ try {
       let still = 0;
       // The same for the way there, while the next place got ready, and from the hand-over on.
       const longest = { way: 0, over: 0 };
+      // What the page did in each of those: the frames it had and why they weren't the game's.
+      const during = { way: '', over: '' };
+      let idle = [];
       let since = frames[0]?.[0] ?? 0;
       const gaps = { free: [], busy: [] };
       for (let i = 1; i < frames.length; i++) {
-        const [t, live, busy, map] = frames[i];
+        const [t, live, busy, map, why] = frames[i];
         if (live) {
           still = Math.max(still, t - since);
           const part = map === from ? 'way' : 'over';
-          longest[part] = Math.max(longest[part], t - since);
+          if (t - since > longest[part]) {
+            longest[part] = t - since;
+            during[part] = idle.length ? idle.join(', ') : 'no frame at all';
+          }
           since = t;
+          idle = [];
         }
+        if (why) idle.push(`${why} at ${Math.round(t - since)}`);
         (busy ? gaps.busy : gaps.free).push(t - frames[i - 1][0]);
       }
       const r = {
-        leg, seamless: !!crossing, stillMs: Math.round(still), stillOnTheWayMs: Math.round(longest.way), stillGoingOverMs: Math.round(longest.over), taskMs: Math.round(crossing?.taskMs ?? NaN), longestStepMs: Math.round(crossing?.longestStepMs ?? NaN),
+        leg, seamless: !!crossing, stillMs: Math.round(still), stillOnTheWayMs: Math.round(longest.way), stillGoingOverMs: Math.round(longest.over), stillDuring: during, taskMs: Math.round(crossing?.taskMs ?? NaN), longestStepMs: Math.round(crossing?.longestStepMs ?? NaN),
         readyInS: Math.round((crossing?.readyInMs ?? NaN) / 1000), frameMs: Math.round(median(gaps.free)), frameWhilePreparingMs: Math.round(median(gaps.busy)), speedBefore: last && +last.speed.toFixed(1), speedAfter: +now.speed.toFixed(1), now, later,
       };
       r.boot = boot ?? (await lastBoot());
       out.push(r);
       say(`${leg}: ${r.seamless ? 'on the road' : 'ONE AFTER THE OTHER'}; still ${r.stillMs} ms (${r.stillOnTheWayMs} on the way, ${r.stillGoingOverMs} going over), task ${r.taskMs} ms, slice ${r.longestStepMs} ms, ready in ${r.readyInS} s, frames ${r.frameMs} / ${r.frameWhilePreparingMs} ms, speed ${r.speedBefore} to ${r.speedAfter}, cars near ${now.traffic}, police ${now.police}, compiled in play ${later.inPlay}`);
+      if (still > 500) console.log(`  the page in the longest still time, ms into it: on the way ${during.way.slice(0, 300)}; going over ${during.over.slice(0, 300)}`);
       if (!boot) printBoot(r.boot);
       if (later.inPlay) console.log(`  compiled in play: ${later.compiled.slice(-later.inPlay).join(', ')}`);
       if (was && !r.seamless) console.log(`  last seen of the next place: ${JSON.stringify(ahead)}; the car: ${JSON.stringify(last)}`);

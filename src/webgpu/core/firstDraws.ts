@@ -1,10 +1,16 @@
 import type * as THREE from 'three/webgpu';
 
 type Draw = (this: Renderer, ...a: unknown[]) => void;
+interface DrawParameters { vertexCount: number; firstVertex: number; instanceCount: number; firstInstance: number }
+/** three's, as the backends ask it what to draw. */
+interface RenderObject {
+  geometry?: THREE.BufferGeometry;
+  getDrawParameters?(): DrawParameters | null;
+}
 interface Renderer {
   _renderObjectDirect: Draw;
   _currentRenderContext: unknown;
-  _objects: { get(...a: unknown[]): object };
+  _objects: { get(...a: unknown[]): RenderObject };
   _nodes: { updateBefore(ro: object): void };
   _pipelines: { get(ro: object): { pipeline?: object }; isReady(ro: object): boolean };
 }
@@ -15,15 +21,29 @@ const LONG = 60;
 const FEWEST = 2;
 const MOST = 64;
 
+/** Have the backend draw one triangle of one instance of `ro`, even where there are none now (an empty pool). */
+function oneTriangle(ro: RenderObject): () => void {
+  const { geometry, getDrawParameters: real } = ro;
+  if (!real) return () => {};
+  const { index = null, attributes } = geometry ?? {};
+  const enough = ((index ?? attributes?.position)?.count ?? 0) >= 3;
+  ro.getDrawParameters = () => {
+    const all = real.call(ro);
+    if (all) return { ...all, vertexCount: Math.min(all.vertexCount, 3), instanceCount: 1 };
+    return enough ? { vertexCount: 3, firstVertex: 0, instanceCount: 1, firstInstance: 0 } : null;
+  };
+  return () => void delete ro.getDrawParameters;
+}
+
 /**
- * Draws each pipeline for the first time, a few per frame. Many drivers finish compiling a pipeline only when it first
+ * Draws each pipeline for the first time, one triangle of it, a few per frame. Many drivers finish compiling a pipeline only when it first
  * draws: a new world's first frame, with all of them in it, holds up every other frame for as long as that takes.
  * An object whose pipeline has drawn already isn't drawn again here, but the passes it needs first (shadows, what a
  * post effect reads) are gone through until nothing in them is left.
  */
 export class FirstDraws {
   private readonly drawn = new WeakSet<object>();
-  private readonly settled = new WeakSet<object>();
+  private settled = new WeakSet<object>();
   /** Pipelines the next frame may draw. */
   private most = 4;
 
@@ -52,7 +72,12 @@ export class FirstDraws {
       if (pipeline && drawn.has(pipeline)) this._nodes.updateBefore(ro);
       else {
         left--;
-        direct.apply(this, a);
+        const whole = oneTriangle(ro);
+        try {
+          direct.apply(this, a);
+        } finally {
+          whole();
+        }
         const now = pipeline ?? this._pipelines.get(ro).pipeline;
         if (now && this._pipelines.isReady(ro)) drawn.add(now);
       }
@@ -65,6 +90,11 @@ export class FirstDraws {
       else delete (r as Partial<Renderer>)._renderObjectDirect;
     }
     return !skipped;
+  }
+
+  /** The frames after this show more: go through everything again, for the pipelines that haven't drawn. */
+  nextRound(): void {
+    this.settled = new WeakSet();
   }
 
   /** The GPU took `ms` over the last frame. */

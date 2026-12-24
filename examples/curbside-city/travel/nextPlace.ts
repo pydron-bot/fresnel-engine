@@ -132,6 +132,9 @@ export class NextPlace {
       timer.note('work', Math.round(pacer.stats.totalMs));
       timer.note('longest steps', this.long.map((s) => `${s.ms} ms after ${s.after}`).join(', '));
       timer.finish();
+      // What isn't in view there can wait for its turn till they come (the pacer stops then).
+      this.pipeline!.rehearseRest({ pace: () => pacer.next(), includeHidden: true })
+        .catch((e) => console.warn(`[Curbside] ${this.map}: not every pipeline could be drawn ahead:`, e));
     } catch (e) {
       page.leave();
       if (this.gone) return;

@@ -67,6 +67,16 @@ describe('first draws', () => {
     expect(all).not.toContain('also lit');
   });
 
+  it('goes through everything again for a next round, but draws only what has not drawn', () => {
+    const all = things(3);
+    const { first, frame } = stage(all);
+    expect(frame()).toEqual({ done: true, drew: ['o0', 'o1', 'o2'] });
+    all.push({ name: 'out of view', pipeline: 'p9' });
+    all[0].needs = [{ name: 'its shadow', pipeline: 's9' }];
+    first.nextRound();
+    expect(frame()).toEqual({ done: true, drew: ['its shadow', 'out of view'] });
+  });
+
   it('is not held up by a pipeline that never gets ready', () => {
     const { frame } = stage([...things(8).map((t) => ({ ...t, compiling: true })), { name: 'last', pipeline: 'last' }]);
     let n = 0;
@@ -86,6 +96,40 @@ describe('first draws', () => {
       slow.first.took(900);
     }
     expect(slow.frame().drew).toHaveLength(2);
+  });
+});
+
+describe('a first draw', () => {
+  /** What the backend is told to draw for `ro`, during its first draw and after it. */
+  const drawnOf = (ro: object) => {
+    const told: unknown[] = [];
+    type Asked = { getDrawParameters(): unknown };
+    const renderer = {
+      _currentRenderContext: {},
+      _objects: { get: () => ro },
+      _pipelines: { get: () => ({ pipeline: {} }), isReady: () => true },
+      _nodes: { updateBefore() {} },
+      _renderObjectDirect() { told.push((ro as Asked).getDrawParameters()); },
+    };
+    new FirstDraws(renderer as unknown as THREE.WebGPURenderer).frame(() => renderer._renderObjectDirect());
+    return { first: told[0], after: (ro as Asked).getDrawParameters() };
+  };
+  class RenderObject {
+    constructor(private readonly all: object | null, readonly geometry: object) {}
+    getDrawParameters() { return this.all; }
+  }
+
+  it('is one triangle of one instance, and the object draws whole again after it', () => {
+    const all = { vertexCount: 900, firstVertex: 60, instanceCount: 40, firstInstance: 0 };
+    const { first, after } = drawnOf(new RenderObject(all, { index: { count: 900 } }));
+    expect(first).toEqual({ vertexCount: 3, firstVertex: 60, instanceCount: 1, firstInstance: 0 });
+    expect(after).toBe(all);
+  });
+
+  it('happens for a pool with nothing in it yet, but not for a geometry without a triangle', () => {
+    expect(drawnOf(new RenderObject(null, { index: null, attributes: { position: { count: 24 } } })).first)
+      .toEqual({ vertexCount: 3, firstVertex: 0, instanceCount: 1, firstInstance: 0 });
+    expect(drawnOf(new RenderObject(null, { attributes: {} })).first).toBeNull();
   });
 });
 
