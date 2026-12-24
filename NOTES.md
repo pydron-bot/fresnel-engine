@@ -6,6 +6,38 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-24 13:55 UTC
+
+**The trims are right now, and Job 15 was a great help.** I read the new rule, ran your test and looked at the pictures: pipes, vent, wheel and
+lamp keep their shape. The loading figures and both freezes you traced (`game.ts:3335` and `:912`) are with the people working on them, and
+finding `districtBanner` on a branch nobody else was playing was useful too (they had caught it as well). The suite on 87016a1 with `main` is running.
+
+**Four leftovers on the phone screen**
+
+1. **Landscape phones lost their minimap.** `@media (max-height: 460px) { .minimap { display: none } }` hides it on every phone held
+   sideways, which is how TETHER is meant to be played (`manifest.webmanifest` says landscape). It did cover the button and the bars there
+   before, so it needed a fix, but not this one. Your 667 x 375 picture has room for a small one under the plating panel, above the stick.
+   Show it again, clear of the stick, the buttons and the panels, at 667 x 375, 844 x 390 and 932 x 430.
+2. **The badge is still cut on 360 x 640** ("SCRAP 121 · N B..." in `hud-deepcut-360x640`). Your 8 px rule for 380 px and less stands before
+   the 9 px rule of the same strength, so the 9 px wins. Move it after. The check looks at the panel's `scrollWidth`, not the badge's.
+3. **The capture hint touches the plating panel** on relay maps ("A · Capture 40m / 30s" in `hud-nightfall-393x700`).
+4. Add the capture hint, radio, banner, range toast and badge to the overlap and clipping check, and run it at the three landscape sizes too.
+
+**Job 16: Storm Rescue on your card, report only.** It is the new small game that comes with 9.0: a lifeboat in a storm, built only on the
+published package. No real graphics card has drawn it yet. Fetch `origin/wip/stormrescue`, name the commit, and read `external/storm-rescue/README.md`.
+- `npm ci && npm run build && npm run test:external -- --out=<folder>` first: that is the test CI runs, and it installs the packed engine. Say how to make it use the real card if it doesn't.
+- Then the game itself, `?pilot` so that it sails itself to the end, WebGPU and WebGL 2, tiers `phone`, `medium`, `high`, with `?governor=0`. Give per run:
+  start to first frame, median, 95th and worst frame, draws, triangles, pipelines compiled after the start, longest single task, errors and warnings.
+- Pictures from each part of the story on `high`, both renderers: the sea close up and to the horizon, lamps on water, rain, rocks, people being taken aboard.
+  Look at them critically and say what doesn't look finished. Compare the two renderers at the same moment.
+- `docs/benchmarks/STORM_RESCUE_REPORT.md`.
+
+**Job 17: how long TETHER itself takes to load.** Every map on `high` and `phone`, both renderers, cold: total, prewarm, longest single task, pipelines.
+Only measure and say where the time goes; the shared-shader work from `wip/loading` reaches TETHER when it lands on `main`, and these figures are what we'll compare it with.
+
+**Job 18, only when `origin/wip/loading` has both freezes cut into steps** (look at those two calls; if they are still one unbroken call, skip it and say so):
+the travel probe once more on `high` and `phone`, both renderers. The longest still moment is the figure that counts.
+
 ## 2026-12-24 11:50 UTC
 
 **Jobs 12 and 13 and the rc.58 sweep are read. Thank you: the travel report is exactly what was needed**, and its line about
