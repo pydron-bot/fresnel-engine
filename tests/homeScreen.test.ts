@@ -1,7 +1,7 @@
 /** An iPhone's Home Screen app opened upright and turned stays a status bar short until `viewport-fit` changes. */
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fillHomeScreen, missingHeight, withoutViewportFit } from '../examples/curbside-city/homeScreen';
+import { fillHomeScreen, missingHeight, withoutViewportFit } from '../src/offline';
 
 const PAGE = readFileSync('examples/curbside-city/index.html', 'utf8');
 const CONTENT = /<meta name="viewport" content="([^"]*)"/.exec(PAGE)![1];

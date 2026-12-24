@@ -1,14 +1,14 @@
 /**
- * The whole screen for Curbside opened from an iPhone's Home Screen.
+ * The whole screen for a game opened from an iPhone's Home Screen.
  *
  * iOS keeps the status bar's height off the top of a Home Screen app that is opened upright and then turned, or opened
  * already turned: sideways there is no status bar, but the page stays 59 points short (WebKit bugs 298405 and 336512)
- * and iOS fills the strip above it with the page's background. Nothing the page draws reaches that strip. iOS works the
- * page's size out again when `viewport-fit` changes, so it is taken away for two frames and put back. Once per launch is
+ * and iOS fills the strip with the page's background. Nothing the page draws reaches that strip. iOS works the page's
+ * size out again when `viewport-fit` changes, so it is taken away for two frames and put back. Once per launch is
  * enough: later turns are right.
  *
- * Not `apple-mobile-web-app-status-bar-style`: it is read when the icon is added, so it would miss every icon already on
- * a Home Screen, and with it the strip moves to the bottom.
+ * `apple-mobile-web-app-status-bar-style` is no cure: it is read when the icon is added, so it misses every icon already
+ * on a Home Screen, and a game opened sideways has the strip with it too, along the bottom.
  */
 
 /** The page has settled when its size has stood still this long (ms). */
@@ -45,7 +45,10 @@ export function withoutViewportFit(content: string): string {
     .join(',');
 }
 
-/** Keep a Home Screen app as tall as the screen, for as long as the page lives. Does nothing anywhere else. */
+/**
+ * Keep a Home Screen app as tall as the screen, for as long as the page lives. Call it once, early; it does nothing
+ * anywhere else. The page needs `viewport-fit=cover` in its viewport tag, and a `resize` listener that sizes the canvas.
+ */
 export function fillHomeScreen(win: Window & typeof globalThis = window): void {
   const meta = win.document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
   if (!meta || (win.navigator as Navigator & { standalone?: boolean }).standalone !== true) return;
@@ -65,7 +68,7 @@ export function fillHomeScreen(win: Window & typeof globalThis = window): void {
       }),
     );
   };
-  // A map switch drops the page's timers (`pageScope.ts`): nothing here waits for one to have run.
+  // A game may drop the page's timers when it changes maps: nothing here waits for one to have run.
   const settle = (): void => {
     win.clearTimeout(timer);
     timer = win.setTimeout(check, SETTLED);
