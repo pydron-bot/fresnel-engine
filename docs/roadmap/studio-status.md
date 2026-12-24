@@ -1,5 +1,11 @@
 # Studio work log
 
+## 10.7 · Compatibility check and final browser run
+
+`2dd532b4` uses `new ProjectKinds().with(hudKind)` through the workspace store. Adding HUDs to the base registry conflicted with the test that the original archive contains every built-in kind. The original registry, test and archive are unchanged. The new test compares both writers on this release, checks the old documents against their original text, then reopens an archive containing every kind including the HUD and checks all references. All 70 HUD, saved format and API tests passed.
+
+All local Studio checks passed, including fresh runs of Home, project, shell, shell files and UI after this correction. Type-check, package, library, demo and standalone Studio builds passed. The full two-worker run passed 3,100 tests with one existing skip and one DMS rise probe timeout at 5.16 s. Repeating with one worker, without changing timeouts or DMS. The [guide](https://github.com/pydron-bot/fresnel-engine/blob/2dd532b4/docs/roadmap/studio-ui.md) includes the runtime example and project extension hook.
+
 ## 10.7 · Browser acceptance passed at `d9bfe2ca`
 
 `npm run test:studio-ui` passed. The browser created a meter, readout and settings buttons from the rally template, added a bound timer and switch, tested translations, safe insets, portrait, landscape and tablet overrides, and checked both small and overlapping buttons. It saved, reopened, drove the car with live speed and pace, and used real Chromium touch events, keys and an injected controller. The inspector now clears stale fields before showing a new widget. I checked the screenshots including the [designer](https://github.com/pydron-bot/fresnel-engine/blob/d9bfe2ca/docs/roadmap/studio-proof/ui-layout.png), [phone menu](https://github.com/pydron-bot/fresnel-engine/blob/d9bfe2ca/docs/roadmap/studio-proof/ui-menu.png) and [test track](https://github.com/pydron-bot/fresnel-engine/blob/d9bfe2ca/docs/roadmap/studio-proof/ui-drive.png).
