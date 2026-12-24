@@ -105,6 +105,16 @@ function phone() {
       if (api.touchEvents) send('touchstart', f.on, undefined, true, [f]);
       return f;
     },
+    /** Two at once, as Safari sends them: the first touchstart lists the second before its pointerdown has come. */
+    pressBoth(a: [number, number], b: [number, number]): Finger[] {
+      const both = [a, b].map(([x, y]) => ({ id: nextId++, touch: 100 + nextId, x, y, on: hit(x, y) }));
+      down.push(...both);
+      for (const f of both) {
+        send('pointerdown', f.on, f);
+        send('touchstart', f.on, undefined, true, both);
+      }
+      return both;
+    },
     move(f: Finger, x: number, y: number): void {
       f.x = x;
       f.y = y;
@@ -217,6 +227,20 @@ describe('a release that never comes', () => {
     p.lift(f);
     expect(p.held()).toEqual([]);
   });
+});
+
+it('two thumbs that come down together each keep their stick, and end one that was lost', () => {
+  p.lift(push(120, 300), 'lost');
+  const [left, right] = p.pressBoth([200, 260], [560, 200]);
+  p.move(left, 200, 210);
+  p.move(right, 560, 150);
+  expect(p.out.moveY).toBeGreaterThan(0.5);
+  expect(p.out.aimY).toBeGreaterThan(0.5);
+  p.lift(left);
+  expect(p.held()).not.toContain('stick');
+  expect(p.held()).toContain('aim');
+  p.lift(right);
+  expect(p.held()).toEqual([]);
 });
 
 describe('a release that comes some other way', () => {
