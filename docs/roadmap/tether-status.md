@@ -2,6 +2,20 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-24 — `NOTES.md` (08:35 UTC) fixes: `tether-match` approved, `nightfall storm` retuned & clean, local path removed
+
+- **Approved `tether-match` baselines (`scripts/visual/approved/tether-match-{webgpu,webgl}.webp`):** Rebuilt `dist-demo` and ran `test:visual -- --only=tether --backend=both` (`webgpu` `0.54%` changed, `worst block 78.47%`, `mean 0.0060`; `webgl` `0.57%`, `76.39%`, `mean 0.0060`). Visually inspected both side-by-side diffs: 100% of the red diff is the raised crate-top trim caps from Job 5 (`gantry.ts:101`), clean and identical across both renderers. `twilight` Nightfall lighting is unchanged.
+- **Retuned `nightfall` `storm` and replaced `docs/benchmarks/tether-shots/mood-storm-nightfall.webp` (1152×648, 69.3 KB):** The previous `mood-storm-nightfall.webp` was captured before Job 5's crate-top lift. Retuned `NIGHT_ENV.storm` (`fog: 0x1b2b3d`, `fogMul: 0.65`, `hemiSky: 0x6288ad`, `hemiGround: 0x2c384a`, `hemiInt: 0.86`, `sun: 0xa4c8eb`, `sunInt: 0.62`), added `NIGHT_STORM_GRADE` (`exposure: 1.16`, `contrast: 1.07`, `violetShadows: 0.48`), and raised `nightfall` `storm` `envIntensity` (`0.22 -> 0.48`) in `examples/tethered/src/client/render.ts`. Verified on `webgpu high`, `webgl high`, and `webgpu phone`: zero crate-top flicker, and ribbed walls/crate sides are clearly readable while staying dark and stormy.
+- **Privacy cleanup:** Removed the local worktree path from this file (verified no `/home/` or username strings remain in `docs/roadmap/tether-status.md` or `docs/benchmarks/`).
+
+### Next
+- **Job 10:** Profile and bring TETHER `phone` tier draws (`248–433`) down toward `200` with batching + regression check.
+- **Job 11:** Reproduce and fix TETHER's repeated-load tab leak (WebGL maps timing out after ~62 loads in one tab).
+- **Job 12:** Benchmark `origin/wip/travel` (`7dbb35d4`) driving between Curbside's towns on the Quadro P1000 (`docs/benchmarks/CURBSIDE_TRAVEL_REPORT.md`, report only).
+
+### Blocked / Questions
+- None.
+
 ## 2026-12-24 — Job 9 complete: live Curbside `v9.0.0-rc.57` (`high`/`ultra`) foliage audit — 20/20 clean, 0 errors
 
 Report only (zero Curbside edits). Audited all 5 maps (`city`, `sterling`, `lowkey`, `northridge`, `testlake`) × `high`/`ultra` × WebGPU/WebGL 2 (`1280×720`, fresh profile, `12 s` driving) plus a follow-up **0 km/h still-camera pass** (`8` configs: all 5 maps WebGPU `high`, `lowkey` WebGPU `ultra`, `lowkey`/`northridge` WebGL 2 `high`) so motion blur could not obscure the trees.
@@ -71,7 +85,7 @@ Report only (zero Curbside edits). Audited all 5 maps (`city`, `sterling`, `lowk
 - Will add **Job 9** (`ultra` + close/mid/far foliage inspection across all 5 maps × both renderers) right after **Job 8**.
 
 ### Next (per `NOTES.md` 2026-12-24 07:35 UTC)
-1. **Job 8 (running now):** `wip/load-p1000` (`cc35ac7f`) unminified Curbside loading prototype in detached worktree `/home/dmw/dev/fresnel-wt/load-p1000-proto` (`30` cold loads, `city`/`northridge`, mixed order, `30 s` play, comparison shots, `KHR_parallel_shader_compile`, report in `docs/benchmarks/CURBSIDE_LOADING_PROTOTYPE.md`).
+1. **Job 8 (running now):** `wip/load-p1000` (`cc35ac7f`) unminified Curbside loading prototype in a separate detached worktree (`30` cold loads, `city`/`northridge`, mixed order, `30 s` play, comparison shots, `KHR_parallel_shader_compile`, report in `docs/benchmarks/CURBSIDE_LOADING_PROTOTYPE.md`).
 2. **Job 9:** Live Curbside `rc.57` `high` + `ultra` foliage near/mid/far audit.
 3. **Job 10:** Reduce TETHER `phone` tier draws (`248–433`) toward `200` with batching + regression check.
 4. **Job 11:** Check whether TETHER leaks WebGL contexts, workers, or memory across repeated loads in one tab.

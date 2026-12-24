@@ -104,6 +104,10 @@ const NIGHT_GRADE: Partial<AgxGradeTuning> = {
   exposure: 1.02, contrast: 1.14, saturation: 1.06, darkSaturation: 0.90, violetShadows: 0.60, roseHighlights: 0.08, pinkMids: 0.01,
 };
 
+const NIGHT_STORM_GRADE: Partial<AgxGradeTuning> = {
+  exposure: 1.16, contrast: 1.07, saturation: 1.04, darkSaturation: 0.90, violetShadows: 0.48, roseHighlights: 0.06, pinkMids: 0.01,
+};
+
 const MOOD_ENV: Record<SceneMood, { fog: number; fogMul: number; hemiSky: number; hemiGround: number; hemiInt: number; sun: number; sunInt: number; shaft: number; shaftLevel: number }> = {
   twilight: { fog: 0x3b536b, fogMul: 0.34, hemiSky: 0x7aa8d9, hemiGround: 0x3e3c45, hemiInt: 1.02, sun: 0xffd0a6, sunInt: 1.18, shaft: 0xffd79c, shaftLevel: 0.65 },
   dust: { fog: 0x70543e, fogMul: 0.58, hemiSky: 0xc29e7e, hemiGround: 0x3d3026, hemiInt: 1.04, sun: 0xffbe88, sunInt: 1.24, shaft: 0xffc88f, shaftLevel: 0.72 },
@@ -113,7 +117,7 @@ const MOOD_ENV: Record<SceneMood, { fog: number; fogMul: number; hemiSky: number
 const NIGHT_ENV: Record<SceneMood, { fog: number; fogMul: number; hemiSky: number; hemiGround: number; hemiInt: number; sun: number; sunInt: number; shaft: number; shaftLevel: number }> = {
   twilight: { fog: 0x0e1926, fogMul: 0.48, hemiSky: 0x456b96, hemiGround: 0x161c26, hemiInt: 0.44, sun: 0x8eb8e8, sunInt: 0.40, shaft: 0xffcf8f, shaftLevel: 0.92 },
   dust: { fog: 0x1c1714, fogMul: 0.62, hemiSky: 0x5c4f46, hemiGround: 0x171412, hemiInt: 0.46, sun: 0xb0967f, sunInt: 0.42, shaft: 0xffc07a, shaftLevel: 0.95 },
-  storm: { fog: 0x0d1520, fogMul: 0.72, hemiSky: 0x3b5978, hemiGround: 0x141b24, hemiInt: 0.48, sun: 0x7fa4cc, sunInt: 0.36, shaft: 0xc2e0ff, shaftLevel: 1.05 },
+  storm: { fog: 0x1b2b3d, fogMul: 0.65, hemiSky: 0x6288ad, hemiGround: 0x2c384a, hemiInt: 0.86, sun: 0xa4c8eb, sunInt: 0.62, shaft: 0xc2e0ff, shaftLevel: 1.05 },
 };
 
 function parseSceneMood(): SceneMood {
@@ -335,7 +339,7 @@ export class Renderer {
     const bay = new URLSearchParams(location.search).get('bay') === '1';
     const mood = parseSceneMood();
     const isNight = world.map.id === 'nightfall';
-    const gradeUniforms = createAgxGradeUniforms(isNight ? NIGHT_GRADE : MOOD_GRADE[mood]);
+    const gradeUniforms = createAgxGradeUniforms(isNight ? (mood === 'storm' ? NIGHT_STORM_GRADE : NIGHT_GRADE) : MOOD_GRADE[mood]);
     const pipeline = await GamePipeline.create(scene, camera, {
       renderer: { rendererParams: { canvas, antialias: false } },
       container: null,
@@ -371,7 +375,7 @@ export class Renderer {
     });
     sky.sunIntensity = bay ? 1.15 : env.sunInt;
     sky.hemiIntensity = bay ? 1.25 : env.hemiInt;
-    sky.envIntensity = bay ? 1.1 : isNight ? (mood === 'storm' ? 0.22 : 0.28) : mood === 'storm' ? 0.68 : 0.72;
+    sky.envIntensity = bay ? 1.1 : isNight ? (mood === 'storm' ? 0.48 : 0.28) : mood === 'storm' ? 0.68 : 0.72;
     sky.atmosphere.skyMesh.visible = bay;
     // Load GLB art & match viewport size before prewarming so GamePipeline compiles the final
     // materials & exact swapchain dimensions once (prevents the post-boot "Applying graphics settings…" stall).
@@ -1469,7 +1473,7 @@ export class Renderer {
     // Broad grazing terrain (e.g. Tailings Basin) needs a slightly higher normalBias to eliminate shadow-acne stripes.
     this.sky.sun.shadow.normalBias = this.world.map.terrain ? 0.095 : 0.045;
     this.sky.sun.shadow.bias = this.world.map.terrain ? -0.00065 : -0.00045;
-    this.gradeUniforms.apply(night ? NIGHT_GRADE : MOOD_GRADE[this.mood]);
+    this.gradeUniforms.apply(night ? (this.mood === 'storm' ? NIGHT_STORM_GRADE : NIGHT_GRADE) : MOOD_GRADE[this.mood]);
     if (this.skyline) {
       this.skyline.group.removeFromParent();
       this.skyline.dispose();
@@ -1479,7 +1483,7 @@ export class Renderer {
     this.orbit = null;
     if (!this.sky.atmosphere.skyMesh.visible) {
       const env = this.activeEnv();
-      this.sky.envIntensity = night ? (this.mood === 'storm' ? 0.22 : 0.28) : this.mood === 'storm' ? 0.68 : 0.72;
+      this.sky.envIntensity = night ? (this.mood === 'storm' ? 0.48 : 0.28) : this.mood === 'storm' ? 0.68 : 0.72;
       this.orbit = new OrbitalBackdrop(this.currentQuality === 'high', this.mood, night);
       this.prePassHidden.add(this.orbit.group);
       this.scene.fog = new THREE.FogExp2(env.fog, env.fogMul / Math.max(95, diag));
