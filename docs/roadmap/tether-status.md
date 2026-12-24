@@ -2,6 +2,60 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-24 — Job 32: Northpass polish (`feat/northpass-polish` `43188330`, ahead of `bf46492b`)
+
+Completed and pushed on `feat/northpass-polish` (`12` small commits from `origin/wip/northpass` @ `bf46492b`, no GitHub CI started, `island/sky.ts` untouched, no test/budget/approved picture loosened).
+
+### Summary of fixes (`43188330`)
+- **Phone budget & zero mid-play compiles (`563e2fe2`, `c9159f66`):**
+  - `bf46492b` already resolved the Job 29 south-tunnel compile/draw burst on phone.
+  - Lowered `curbside-far-woods` crown mesh from `CylinderGeometry(..., 5, 3, true)` (`30` tris) to `(..., 4, 2, true)` (`16` tris) in `examples/curbside-city/island/mountainLand.ts`.
+  - Fixed `site.land.slope` missing-method type error in `examples/curbside-city/foliage/plan.ts:427` using central differences on `site.land.height` (matching line 411).
+  - **`--budget` (`430` road views, `phone`):** `webgpu` max **`115` draws / `176,632` tris** (down from `116 / 210,914`, budget `165 / 310,000`), **`0` compiled in play**; `webgl` max **`114` draws / `179,594` tris** (down from `117 / 214,726`), **`0` compiled in play**.
+- **Night & Main Street glitches (`b28086a5`, `1093c559`):**
+  - Added opt-out `skipCivicBeacons?: boolean` (default `false`, unchanged on City/Sterling/Low Key/Northridge) in `src/world/cityMap.ts` and enabled it for `northpass`, removing the glowing cyan rooftop box over the village police station.
+  - Replaced the flat pink `24 m` delivery `beaconBeam` cylinder with a top-faded `14 m` `MeshBasicNodeMaterial` (`uv().y.oneMinus().pow(2.2).mul(0.24)`).
+  - Hid `aimLaserLine` (the cyan hairline) unless `isTriggerDown || aim.active || !Number.isNaN(lockedTargetX)`.
+  - Note: the dark triangular peak silhouette in `lodge-night` is the unlit mountain ridge against `island/sky.ts`'s royal-blue night sky (left untouched since another agent owns `island/sky.ts`, as are the square stars).
+- **Tunnel sign, fallen logs & mountain edge (`76326e1f`, `c9159f66`, `66a4d1f9`, `6f32b3e8`):**
+  - Moved `Portal` sign `z: 0.63 → 1.13` to clear the keystone face at `z=1.10`: `"NORTHPASS TUNNEL 1928"` is now unclipped and legible on `high` and `phone`, both renderers.
+  - Skipped horizontal `fallenLog` placements on slopes `> 0.2` (`41,974 → 41,757` plants).
+  - Widened the west `outlet` valley in `scripts/curbside-northpass-map.mjs` and regenerated `northpass.json` (`--check` passes), removing the vertical cliff cutoff wall behind `trestle`.
+- **Phone power lines (`6a79184`, `2d9f7584`):**
+  - Added `aWireOff` vertex expansion using horizontal `cameraPosition.xz` distance (`minHalf = dist * 0.00115`, avoiding lifted-terrain inflation). Continuous and separated on phone (`0.0022` fused the 3 stacked wires into a thick band in testing, tuned down to `0.00115`).
+- **Falls, abutments, hot springs, sawmill, tunnel tree & police lot (`66a4d1f9`, `b07dfbc3`, `3ddf7d93`, `43188330`):**
+  - Merged tapered stone thrust piers (`archAbutments`) directly into the `cliff` mesh (`0` extra draws), fixed outward CCW winding, and seated them at the gorge rims (`k = 0.26` and `0.77`, `deckY = min(from, to) - 1.2` down `34 m`) where the steel arch ribs meet the canyon walls (left pier clearly visible cradling the ribs in `arch`, right pier tucked cleanly behind the closer canyon shoulder ridge).
+  - Refined `falls` multi-scale water threads & lip foam (fixed reversed `smoothstep`), `Springs` mineral-mottled rims & turquoise caustics, `Lodge` window emissive (`vec3(1.7, 0.86, 0.33) → vec3(1.1, 0.56, 0.22)`), and `TunnelTree` furrowed bark.
+  - Softened raw bright `wood_end` vertex colors on `log_deck`/`log_pile` props in `northpass` on CPU (`0` extra draws, `0` shader changes, verified on both WebGPU and WebGL `mill`).
+  - Removed the duplicate parked police car at `(120.5, 341)` jammed beside the 3 `police.bays` in `scripts/curbside-northpass-map.mjs` + `northpass.json` (3 parked cruisers remain, plus active `TOWN_SERVICES` patrol). The Main Street bear is the intentional `bear-bin` park event (`events/wild.ts`).
+  - Autumn-only (`hasSnow: false`), so snow views were omitted as instructed.
+
+### Quadro P1000 `high` frame times (`1280×720`, `FRESNEL_GPU=1`, `60` frames after `15` warm frames)
+| View | `webgpu` `med / p95 ms` (`draws / tris`) | `webgl` `med / p95 ms` (`draws / tris`) | Job 29 `webgpu` `med ms` |
+|---|---|---|---:|
+| `motel` | **`27.6 / 205.1`** (`347 / 1,189,405`) | `36.2 / 216.3` (`359 / 1,202,160`) | `44.4` |
+| `main` | **`33.0 / 72.8`** (`318 / 1,196,730`) | `32.5 / 157.7` (`314 / 1,162,645`) | `~35–49` |
+| `main-night` | **`27.2 / 72.4`** (`300 / 1,240,991`) | `30.2 / 53.1` (`296 / 1,269,411`) | — |
+| `grove` | **`20.6 / 31.5`** (`220 / 1,318,583`) | `20.7 / 27.3` (`217 / 1,306,037`) | `43.0` |
+| `tunnel` | **`23.4 / 182.5`** (`279 / 1,156,739`) | `26.0 / 215.8` (`270 / 1,155,711`) | — |
+| `lodge-night` | **`22.3 / 38.7`** (`264 / 980,686`) | `26.3 / 35.5` (`261 / 978,389`) | — |
+| `trestle` | **`20.6 / 45.3`** (`216 / 1,065,093`) | `22.0 / 38.1` (`214 / 1,079,367`) | — |
+| `arch` | **`19.8 / 40.0`** (`211 / 1,067,456`) | `23.4 / 42.9` (`213 / 1,075,060`) | — |
+| `mill` | **`21.3 / 45.0`** (`282 / 1,085,769`) | `24.3 / 31.1` (`272 / 1,088,172`) | — |
+
+- Halving `curbside-far-woods` crown geometry cut `grove` from `43.0 → 20.6 ms` (`48.5 fps`) and `motel` from `44.4 → 27.6 ms` (`36.2 fps`) with no visible loss. Holding a locked `16.7 ms` (`60 fps`) on `high` in village views (`main` `33.0 ms`, `motel` `27.6 ms`) would require cutting `high` draw/shadow reach or foliage density visibly, so I stopped there rather than degrading `high`.
+- *(Note: `p95` spikes on `motel` and `tunnel` occur during the first ~60 frames post-teleport as cells/traffic populate.)*
+
+### Verification
+- `npm run typecheck`: **passed (`0` errors)**.
+- `node scripts/curbside-northpass-map.mjs --check`: **passed**.
+- `npx vitest run tests/curbsideNorthpass.test.ts tests/curbsideFoliage.test.ts tests/curbsidePowerPoles.test.ts`: **passed (`30/30` before the 1-car parking edit, `28/28` northpass+foliage after)**.
+- `curbside-northpass.mjs` tours (`webgpu high`, `webgpu phone`, `webgl high`) & `--budget` (`webgpu` & `webgl`): **passed (`0` errors, `0` compiled in play)**.
+- **Shared `src/` change:** only `src/world/cityMap.ts` (`skipCivicBeacons?: boolean`, default `false`, isolated in commit `b28086a5`).
+- **Approved pictures:** none renewed; only Northpass views intentionally changed (`tunnel`, `trestle`, `main`, `main-night`, `lodge-night`, `arch`, `falls`, `springs`, `mill`, `rain` phone).
+- **Shots (`docs/benchmarks/northpass-shots/`, `18` WebPs, `37–103 KB` each):** before/after pairs for `tunnel`, `trestle`, `main_night`, `main`, `rain_phone`, `arch`, `mill` (plus `mill_webgl`), and final `falls`, `springs`, `lodge_night`.
+- **Next:** starting Job 33 (Palmera audit & polish on `feat/palmera-polish` from `8a79039d`).
+
 ## 2026-12-24 — Job 31: Curbside's new wake (`origin/wip/look` `a0c3d68f`) real-card audit (report only)
 
 Report only (nothing committed or pushed to Curbside). Built from `origin/wip/look` @ **`a0c3d68f`** (not `6c357651`) and ran all **48** 8-frame sequences (`0.25 s` apart, `384` frames total: `high` & `phone` × `day` & `night` × `beach` & `deep` × `sedan` & `bus` × `walk` / `60 km/h` / `turn`) on the **Quadro P1000** (`FRESNEL_GPU=1`, `gpu: 'nvidia'`, `webgpu`, east shore `center z=-180`, road-free `100 m` stretch; `beachOff = 2.5`, `deepOff = 5.5 + 1.5`). Uncontaminated `rAF` and `phase6.frame` timings were sampled for `1.1 s` **before** screenshot readback.
