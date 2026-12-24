@@ -14,7 +14,7 @@ No row here is verified on hardware. Software-rendered runs in CI say whether a 
 | Midrange Android phone, Chrome | 30 fps on `phone`, held for 15 minutes | Not measured |
 | Integrated-graphics laptop | 60 fps on `medium` | Not measured |
 | Gaming laptop | 60 fps on `high` | Not measured |
-| Any phone, layout and touch | Nothing hidden or overlapping, two thumbs | Checked: `npm run test:curbside:phone`, `npm run test:tether:phone` (second-thumb taps, turning, safe areas), `npm run test:curbside:detail`, `npm run test:tour -- --phone`, by touch at a phone's size in Chromium. On a phone: not measured. |
+| Any phone, layout and touch | Nothing hidden or overlapping, two thumbs | Checked: `npm run test:curbside:phone`, `npm run test:tether:phone` (second-thumb taps, turning, safe areas), `npm run test:curbside:screens` (every Curbside screen at six sizes, no game behind it), `npm run test:curbside:detail`, `npm run test:tour -- --phone`, by touch at a phone's size in Chromium. On a phone: not measured. |
 
 ### Measure a device
 

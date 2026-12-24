@@ -1,7 +1,7 @@
 /**
  * `examples/curbside-city/ui/progressHud.ts` — 1:1 port of Original Curbside's `src/ui/progressHud.ts`:
  *  - rolling `$` cash counter under `.score-best` / `.ui-score-meta`, with `+$` / `−$` chip & register chime;
- *  - top-centre `#activity` card (label, big `clock()` / tenths timer with `.urgent` pulse, `+5 s` bonus pop, goal);
+ *  - the objective, `#activity` (label, big `clock()` / tenths timer with `.urgent` pulse, `+5 s` bonus pop, goal);
  *  - centre slam-in `#act-banner` (`3-2-1-GO`, `MISSION PASSED/FAILED`) with `holdBanners` / `releaseBanner()` across WASTED/BUSTED;
  *  - bottom-centre marker prompt pill `#act-prompt`.
  */
@@ -90,6 +90,8 @@ export class CurbsideProgressHud {
     parent: HTMLElement,
     scoreBox: HTMLElement,
     private readonly audio: ProgressHudAudio = {},
+    /** Where the objective and the "press this" line go, if not straight on `parent` with the banner. */
+    slots: { objective: HTMLElement; prompt: HTMLElement } = { objective: parent, prompt: parent },
   ) {
     const cash = document.createElement('div');
     cash.className = 'cash';
@@ -107,7 +109,7 @@ export class CurbsideProgressHud {
     card.innerHTML = `
       <div class="act-top"><span class="act-label"></span><b class="act-timer"></b><i class="act-bonus"></i></div>
       <div class="act-goal"></div>`;
-    parent.append(card);
+    slots.objective.prepend(card);
     this.setLabel = textSetter(card.querySelector('.act-label')!);
     this.timerEl = card.querySelector('.act-timer')!;
     this.setTimerText = textSetter(this.timerEl);
@@ -127,7 +129,7 @@ export class CurbsideProgressHud {
     const prompt = document.createElement('div');
     prompt.id = 'act-prompt';
     prompt.hidden = true;
-    parent.append(prompt);
+    slots.prompt.append(prompt);
     this.setPromptText = textSetter(prompt);
     this.setPromptHidden = hiddenSetter(prompt);
   }

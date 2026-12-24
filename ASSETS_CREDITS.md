@@ -43,6 +43,12 @@ Original meshes generated in Blender 5.2.3. The source scripts in `scripts/blend
   - `vfx/sfxlab/*.webp`
   - `vfx/sfxlab/*.ktx2`
 
+## Fonts
+
+- `examples/curbside-city/ui/fonts/barlow-*.woff2`, `barlow-condensed-*.woff2`: Barlow and Barlow Condensed, © 2017 The Barlow Project Authors
+  (https://github.com/jpt/barlow), SIL Open Font License 1.1. The Latin subsets of the Fontsource packages 5.3.1, unchanged. Licence:
+  `examples/curbside-city/ui/fonts/OFL.txt`.
+
 ## Generated
 
 ### Curbside (the original game's generators)

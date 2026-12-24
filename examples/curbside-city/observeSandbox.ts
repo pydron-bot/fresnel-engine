@@ -8,6 +8,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { delegateTaps } from '../../src/index';
+import './ui/observe.css';
 import type { CurbsideWeatherMode } from './curbsidePhase6';
 
 export interface ObserveCamState {
@@ -79,32 +80,16 @@ export interface ObserveSandboxCallbacks {
   setDayCycle(on: boolean): void;
   setWeather(mode: CurbsideWeatherMode): void;
   setWanted(stars: number): void;
-  getHudVisible(): boolean;
-  setHudVisible(on: boolean): void;
+  getWanted(): number;
   teleportTargets(): { label: string; x: number; y: number; z: number }[];
   onScenario(id: 'blast' | 'chase' | 'firefight' | 'fireworks' | 'rainyDusk' | 'race', aim: { x: number; y: number; z: number; fx: number; fz: number }): void;
   onExit(): void;
 }
 
-const STYLE_CSS = `
-.obs-sandbox { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 12px); right: calc(env(safe-area-inset-right, 0px) + 12px); z-index: 45; font-family: system-ui, -apple-system, sans-serif; color: #eef4fc; pointer-events: auto; }
-.obs-bar { display: flex; gap: 6px; justify-content: flex-end; align-items: center; }
-.obs-pill { border: 1px solid rgba(255,255,255,0.2); background: rgba(12,18,28,0.82); color: #eef4fc; backdrop-filter: blur(12px); border-radius: 999px; padding: 7px 13px; font-size: 12px; font-weight: 700; cursor: pointer; touch-action: manipulation; }
-.obs-pill.primary { background: rgba(0,180,220,0.88); color: #04121b; border-color: rgba(130,240,255,0.7); }
-.obs-pill.exit { background: rgba(215,52,70,0.86); border-color: rgba(255,140,150,0.55); }
-.obs-drawer { margin-top: 8px; width: min(296px, calc(100vw - 24px)); max-height: calc(100vh - 90px); overflow-y: auto; background: rgba(10,16,26,0.88); border: 1px solid rgba(255,255,255,0.16); border-radius: 14px; padding: 12px; backdrop-filter: blur(16px); box-shadow: 0 12px 36px rgba(0,0,0,0.45); display: flex; flex-direction: column; gap: 10px; touch-action: pan-y; }
-.obs-drawer[hidden] { display: none; }
-.obs-sec { font-size: 10px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(200,220,245,0.7); margin-bottom: 4px; }
-.obs-row { display: flex; flex-wrap: wrap; gap: 5px; }
-.obs-chip { flex: 1 1 auto; min-width: 44px; padding: 6px 8px; font-size: 11px; font-weight: 650; border-radius: 8px; border: 1px solid rgba(255,255,255,0.16); background: rgba(255,255,255,0.08); color: #eef4fc; cursor: pointer; touch-action: manipulation; }
-.obs-chip.on { background: rgba(56,220,255,0.28); border-color: rgba(56,220,255,0.85); color: #fff; }
-.obs-slider { display: flex; align-items: center; gap: 8px; font-size: 11px; }
-.obs-slider input { flex: 1; accent-color: #38dcff; }
-.obs-hint { font-size: 10px; color: rgba(200,220,245,0.62); line-height: 1.35; }
-.obs-elev { position: fixed; right: calc(env(safe-area-inset-right, 0px) + 14px); bottom: calc(env(safe-area-inset-bottom, 0px) + 20px); z-index: 44; display: none; flex-direction: column; gap: 8px; }
-body[data-device="touch"] .obs-elev.on { display: flex; }
-.obs-elev button { width: 48px; height: 48px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.25); background: rgba(12,18,28,0.78); color: #fff; font-size: 18px; touch-action: none; }
-`;
+/** One of a row of choices lights up; the rest go out. */
+function choose(row: HTMLElement, on: HTMLElement): void {
+  for (const b of row.children) b.classList.toggle('on', b === on);
+}
 
 export class ObserveSandbox {
   readonly cam: ObserveCamState = { x: 0, y: 18, z: 40, yaw: 0, pitch: -0.25, speed: 38 };
@@ -114,8 +99,11 @@ export class ObserveSandbox {
   private readonly root: HTMLDivElement;
   private readonly drawer: HTMLDivElement;
   private readonly elevEl: HTMLDivElement;
-  private readonly styleEl: HTMLStyleElement;
   private readonly keys = new Set<string>();
+  private readonly wantRow: HTMLElement;
+  private display = false;
+  private shownMinute = -1;
+  private shownStars = -1;
   private readonly hourVal: HTMLSpanElement;
   private readonly hourInput: HTMLInputElement;
   private readonly speedVal: HTMLSpanElement;
@@ -131,10 +119,6 @@ export class ObserveSandbox {
 
   constructor(cb: ObserveSandboxCallbacks) {
     this.cb = cb;
-    this.styleEl = document.createElement('style');
-    this.styleEl.textContent = STYLE_CSS;
-    document.head.appendChild(this.styleEl);
-
     this.root = document.createElement('div');
     this.root.className = 'obs-sandbox';
     this.root.style.display = 'none';
@@ -142,31 +126,33 @@ export class ObserveSandbox {
     const bar = document.createElement('div');
     bar.className = 'obs-bar';
     const toggleBtn = document.createElement('button');
-    toggleBtn.className = 'obs-pill primary';
-    toggleBtn.textContent = 'Sandbox';
+    toggleBtn.className = 'obs-pill on';
+    toggleBtn.textContent = 'Scene';
     toggleBtn.onclick = () => {
       this.open = !this.open;
       this.drawer.hidden = !this.open;
+      toggleBtn.classList.toggle('on', this.open);
     };
     const hudBtn = document.createElement('button');
     hudBtn.className = 'obs-pill';
-    hudBtn.textContent = 'Hide HUD';
+    hudBtn.textContent = 'Show display';
     hudBtn.onclick = () => {
-      const next = !this.cb.getHudVisible();
-      this.cb.setHudVisible(next);
-      hudBtn.textContent = next ? 'Hide HUD' : 'Show HUD';
+      this.display = !this.display;
+      this.markPage();
+      hudBtn.textContent = this.display ? 'Hide display' : 'Show display';
     };
     const exitBtn = document.createElement('button');
     exitBtn.className = 'obs-pill exit';
-    exitBtn.textContent = 'Exit';
+    exitBtn.textContent = 'Leave';
     exitBtn.onclick = () => this.cb.onExit();
     bar.append(toggleBtn, hudBtn, exitBtn);
 
     this.drawer = document.createElement('div');
     this.drawer.className = 'obs-drawer';
+    this.drawer.dataset.scroll = '';
 
     // Time of day
-    const timeSec = this.mkSection('Time of Day');
+    const timeSec = this.mkSection('Time');
     const hourRow = document.createElement('div');
     hourRow.className = 'obs-slider';
     this.hourInput = document.createElement('input');
@@ -175,7 +161,6 @@ export class ObserveSandbox {
     this.hourInput.max = '24';
     this.hourInput.step = '0.1';
     this.hourVal = document.createElement('span');
-    this.hourVal.style.minWidth = '38px';
     this.hourInput.oninput = () => {
       const h = parseFloat(this.hourInput.value);
       this.cb.setHour(h);
@@ -183,8 +168,8 @@ export class ObserveSandbox {
     };
     const cycleBtn = document.createElement('button');
     cycleBtn.className = 'obs-chip';
-    cycleBtn.textContent = 'Cycle';
-    cycleBtn.style.flex = '0 0 auto';
+    cycleBtn.textContent = 'Clock runs';
+    cycleBtn.classList.toggle('on', this.cb.getDayCycle());
     cycleBtn.onclick = () => {
       const next = !this.cb.getDayCycle();
       this.cb.setDayCycle(next);
@@ -208,26 +193,31 @@ export class ObserveSandbox {
       const b = document.createElement('button');
       b.className = 'obs-chip';
       b.textContent = wm.label;
-      b.onclick = () => this.cb.setWeather(wm.id);
+      b.classList.toggle('on', wm.id === 'auto');
+      b.onclick = () => {
+        this.cb.setWeather(wm.id);
+        choose(wxRow, b);
+      };
       wxRow.append(b);
     }
     wxSec.append(wxRow);
 
     // Wanted
-    const wantSec = this.mkSection('Wanted Level');
+    const wantSec = this.mkSection('Police');
     const wantRow = document.createElement('div');
     wantRow.className = 'obs-row';
     for (let st = 0; st <= 5; st++) {
       const b = document.createElement('button');
       b.className = 'obs-chip';
-      b.textContent = st === 0 ? '0' : `${st}★`;
+      b.textContent = st === 0 ? 'None' : `${st}★`;
       b.onclick = () => this.cb.setWanted(st);
       wantRow.append(b);
     }
+    this.wantRow = wantRow;
     wantSec.append(wantRow);
 
     // Sim speed
-    const simSec = this.mkSection('Simulation Speed');
+    const simSec = this.mkSection('Speed of the town');
     const simRow = document.createElement('div');
     simRow.className = 'obs-row';
     const scales = [
@@ -237,23 +227,20 @@ export class ObserveSandbox {
       { label: '1×', v: 1 },
       { label: '2×', v: 2 },
     ];
-    const scaleBtns: HTMLButtonElement[] = [];
     for (const sc of scales) {
       const b = document.createElement('button');
       b.className = `obs-chip${sc.v === 1 ? ' on' : ''}`;
       b.textContent = sc.label;
       b.onclick = () => {
         this.simScale = sc.v;
-        scaleBtns.forEach((x) => x.classList.remove('on'));
-        b.classList.add('on');
+        choose(simRow, b);
       };
-      scaleBtns.push(b);
       simRow.append(b);
     }
     simSec.append(simRow);
 
     // Camera speed
-    const camSec = this.mkSection('Camera Speed');
+    const camSec = this.mkSection('Camera speed');
     const spdRow = document.createElement('div');
     spdRow.className = 'obs-slider';
     const spdInput = document.createElement('input');
@@ -264,7 +251,6 @@ export class ObserveSandbox {
     spdInput.value = String(this.cam.speed);
     this.speedVal = document.createElement('span');
     this.speedVal.textContent = `${this.cam.speed} m/s`;
-    this.speedVal.style.minWidth = '48px';
     spdInput.oninput = () => {
       this.cam.speed = parseFloat(spdInput.value);
       this.speedVal.textContent = `${this.cam.speed} m/s`;
@@ -273,22 +259,22 @@ export class ObserveSandbox {
     camSec.append(spdRow);
 
     // Teleports
-    const tpSec = this.mkSection('Teleport Camera');
+    const tpSec = this.mkSection('Go to');
     this.tpWrap = document.createElement('div');
     this.tpWrap.className = 'obs-row';
     tpSec.append(this.tpWrap);
 
     // Scenarios
-    const scSec = this.mkSection('Launch Scenarios');
+    const scSec = this.mkSection('Make something happen');
     const scRow = document.createElement('div');
     scRow.className = 'obs-row';
     const scenarios: { id: 'blast' | 'chase' | 'firefight' | 'fireworks' | 'rainyDusk' | 'race'; label: string }[] = [
-      { id: 'blast', label: '💥 Blast' },
-      { id: 'chase', label: '🚨 Chase' },
-      { id: 'firefight', label: '🔫 Firefight' },
-      { id: 'fireworks', label: '🎆 Fireworks' },
-      { id: 'rainyDusk', label: '🌧 Rainy Dusk' },
-      { id: 'race', label: '🏁 Race' },
+      { id: 'blast', label: 'Explosion' },
+      { id: 'chase', label: 'Police chase' },
+      { id: 'firefight', label: 'Firefight' },
+      { id: 'fireworks', label: 'Fireworks' },
+      { id: 'rainyDusk', label: 'Rainy dusk' },
+      { id: 'race', label: 'Race' },
     ];
     for (const sc of scenarios) {
       const b = document.createElement('button');
@@ -301,7 +287,7 @@ export class ObserveSandbox {
 
     const hint = document.createElement('div');
     hint.className = 'obs-hint';
-    hint.textContent = 'WASD move · Q/E down/up · Shift boost · Drag to orbit · Wheel/pinch zoom · On touch, left stick flies and ▲/▼ adjusts altitude.';
+    hint.textContent = 'WASD to fly, Q and E down and up, Shift for speed. Drag to look, scroll or pinch to move in. On a phone, the left stick flies.';
 
     this.drawer.append(timeSec, wxSec, wantSec, simSec, camSec, tpSec, scSec, hint);
     this.root.append(bar, this.drawer);
@@ -312,8 +298,10 @@ export class ObserveSandbox {
     this.elevEl.className = 'obs-elev';
     const upBtn = document.createElement('button');
     upBtn.textContent = '▲';
+    upBtn.setAttribute('aria-label', 'Up');
     const dnBtn = document.createElement('button');
     dnBtn.textContent = '▼';
+    dnBtn.setAttribute('aria-label', 'Down');
     upBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); this.touchUp = 1; });
     dnBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); this.touchUp = -1; });
     const clrUp = () => { this.touchUp = 0; };
@@ -342,6 +330,26 @@ export class ObserveSandbox {
     const hh = Math.floor(h) % 24;
     const mm = Math.floor((h - Math.floor(h)) * 60);
     this.hourVal.textContent = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+  }
+
+  /** The driving display is out of the way until it is asked for (observe.css). */
+  private markPage(): void {
+    document.body.dataset.observe = this.display ? 'display' : 'clear';
+  }
+
+  /** The panel says how things are, whoever changed them: the running clock, a chase that was started or got away. */
+  private follow(): void {
+    const minute = Math.floor(this.cb.getHour() * 60);
+    if (minute !== this.shownMinute) {
+      this.shownMinute = minute;
+      this.hourInput.value = String(minute / 60);
+      this.syncHourLabel(minute / 60 + 1e-6);
+    }
+    const stars = this.cb.getWanted();
+    if (stars !== this.shownStars) {
+      this.shownStars = stars;
+      choose(this.wantRow, this.wantRow.children[stars] as HTMLElement);
+    }
   }
 
   private aimPoint(dist: number): { x: number; y: number; z: number; fx: number; fz: number } {
@@ -419,6 +427,7 @@ export class ObserveSandbox {
 
   enter(camera: THREE.Camera): void {
     this.active = true;
+    this.markPage();
     this.cam.x = camera.position.x;
     this.cam.y = Math.max(4, camera.position.y);
     this.cam.z = camera.position.z;
@@ -427,9 +436,7 @@ export class ObserveSandbox {
     this.cam.yaw = Math.atan2(-dir.x, -dir.z);
     this.cam.pitch = clampObservePitch(Math.asin(Math.max(-1, Math.min(1, dir.y))));
 
-    const h = this.cb.getHour();
-    this.hourInput.value = String(h);
-    this.syncHourLabel(h);
+    this.follow();
 
     // Refresh landmark teleport chips
     this.tpWrap.replaceChildren();
@@ -452,6 +459,7 @@ export class ObserveSandbox {
 
   leave(): void {
     this.active = false;
+    delete document.body.dataset.observe;
     this.simScale = 1.0;
     this.keys.clear();
     this.dragging = false;
@@ -463,6 +471,7 @@ export class ObserveSandbox {
 
   update(camera: THREE.Camera, dt: number, touchMoveX: number, touchMoveY: number): void {
     if (!this.active) return;
+    this.follow();
     const kFwd = (this.keys.has('KeyW') || this.keys.has('ArrowUp') ? 1 : 0) - (this.keys.has('KeyS') || this.keys.has('ArrowDown') ? 1 : 0);
     const kRight = (this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0) - (this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? 1 : 0);
     const kUp = (this.keys.has('KeyE') || this.keys.has('Space') ? 1 : 0) - (this.keys.has('KeyQ') || this.keys.has('KeyC') ? 1 : 0);
@@ -488,6 +497,5 @@ export class ObserveSandbox {
     this.cleanups.length = 0;
     this.root.remove();
     this.elevEl.remove();
-    this.styleEl.remove();
   }
 }

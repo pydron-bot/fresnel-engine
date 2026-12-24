@@ -5,12 +5,12 @@ import fixture from './fixtures/curbsideFrontDoor1to1.json';
 import { ConfirmArm } from '../src/index';
 import { curbsideTitleOffer } from '../examples/curbside-ui/curbsideSettings';
 import {
-  SHIPPED_WORLDS,
-  titleWorlds,
   formatBestScore,
   shouldOfferInstallTip,
   computeTitleWideIndex,
 } from '../examples/curbside-city/ui/titleScreen';
+import { ATLAS_PLACES, atlasPlace, roadRoute } from '../examples/curbside-city/ui/atlas';
+import { CURBSIDE_MAPS } from '../examples/curbside-city/livingCity';
 import { PAUSE_CONFIRM_MS } from '../examples/curbside-city/ui/pauseOverlay';
 import { COUNTDOWN_STEP_MS } from '../examples/curbside-city/ui/countdown';
 import { shouldShowRotateOverlay } from '../examples/curbside-city/ui/rotateOverlay';
@@ -23,21 +23,21 @@ import { RADAR_LEGEND, RADAR_LEGEND_LINE } from '../examples/curbside-city/ui/ty
 import { parseChangelogHeadings } from '../examples/curbside-city/ui/versionHistory';
 import { CHARACTER_LABELS, CHARACTER_FIGURES } from '../examples/curbside-city/ui/characterPicker';
 
-/** Maps the original never had: its fixture lists the rest. */
-const ADDED: string[] = ['sterling', 'northpass'];
-
 describe('Curbside front-door UI 1:1 parity', () => {
-  it.each(ADDED)('offers %s from every other map and omits the current world', (added) => {
-    for (const { id } of SHIPPED_WORLDS) {
-      expect(titleWorlds(id).filter(w => w.id === added)).toHaveLength(id === added ? 0 : 1);
+  // The title's list of other maps became the world map (ui/atlas.ts, ui/worldMapScreen.ts).
+  it('the world map keeps every place the original had, by its own name, and each stays reachable from the others', () => {
+    for (const w of fixture.worlds) {
+      const place = atlasPlace(w.id)!;
+      expect(place.name.toUpperCase()).toBe(w.name);
+      expect(!!place.sandbox).toBe(w.hidden);
     }
-  });
-  it('matches original shipped worlds and titleWorlds(here) order, sub-labels and icons', () => {
-    expect(SHIPPED_WORLDS.filter(w => !ADDED.includes(w.id)).map((w) => ({ id: w.id, name: w.name, hidden: !!w.hidden, place: w.place }))).toEqual(
-      fixture.worlds,
-    );
-    for (const [here, expected] of Object.entries(fixture.titleWorldsByHere)) {
-      expect(titleWorlds(here).filter(w => !ADDED.includes(w.id))).toEqual(expected);
+    // Every map the build has is on it, once, and none is left off.
+    const ids = ATLAS_PLACES.map((p) => p.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const id of Object.keys(CURBSIDE_MAPS)) expect(ids).toContain(id);
+    // Where the original let you go from the title, a road goes too.
+    for (const [here, offers] of Object.entries(fixture.titleWorldsByHere)) {
+      for (const w of offers) if (!atlasPlace(here)!.sandbox && !atlasPlace(w.id)!.sandbox) expect(roadRoute(here, w.id), `${here} to ${w.id}`).not.toBeNull();
     }
   });
 
@@ -123,7 +123,7 @@ describe('Curbside front-door UI 1:1 parity', () => {
   });
 
   it('provides male and female character figures and labels', () => {
-    expect(CHARACTER_LABELS).toEqual({ male: 'MALE', female: 'FEMALE' });
+    expect(CHARACTER_LABELS).toEqual({ male: 'Male', female: 'Female' });
     expect(CHARACTER_FIGURES.male).toContain('<svg');
     expect(CHARACTER_FIGURES.female).toContain('<svg');
   });
