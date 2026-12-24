@@ -1,6 +1,6 @@
 # Studio work log
 
-## Job 3 · Read-only review · first findings
+## Job 3 · Read-only physics and navigation review
 
 Compared `origin/feat/physics-world` at `dd3dbb18` and `origin/feat/navigation` at `ba3c6e78` against `origin/main` at `1ef212a8`. All probes ran against unmodified branch snapshots. Coordinates in the navigation examples below are X and Z, with Y zero.
 
@@ -36,6 +36,14 @@ In `src/ai/navigation/agents.ts:471–510` the saved tile coordinates lose their
 
 Use the flat tiles above and block X 9–11, Z 2–4, base 0, height 3. Refresh. From (1,3), request (10,3) at speed 4 with the default 0.1 m tolerance. `findNavPath` returns `complete: true` with an endpoint at (11.2002,2.9998). After 500 updates of 1/60, the agent says “arrived” at (11.2894,3.0231), 1.29 m away through the wall. A mission can award success on the wrong side. `path.ts` projects the goal onto the mesh and `agents.ts:379–390` compares only against that projection. Distinguish reaching a substitute point from reaching the requested goal.
 
+### Medium · A search in progress misses a newly loaded destination
+
+On the flat tiles (0,0) and (1,0), start a `NavSearch` from (1,3) towards (36,3), then call `run(1)`. It returns false with one door spent. Mount (2,0), then finish the search with `run()`. Its last point is exactly (36,3), yet `complete` is false. A fresh search on those three tiles says true. In `path.ts:64–78` a restart only refreshes an existing target when it has gone away. Recompute the target when the destination tile appears too.
+
+### Medium · “Who is in a sensor now” can be a tick out of date
+
+Both solvers. Create a static sensor sphere of radius 1 and a normal sphere of radius 0.25 at the origin. `inside(sensor)` is empty while `overlap` reports the body. Advance once and teleport the body to X = 20. Now `inside` still returns it while `overlap` is empty. The cached membership in `base.ts:677` is useful for events. Document that this method returns the last completed tick's occupants still alive or supply an immediate query.
+
 ### Medium · Saving between fixed ticks rolls a moving obstacle back
 
 Register an obstacle with `avoid` at (7,3), radius 1. Move X to 7.1, update 1/120 s, then restore a JSON save into another crowd with the same obstacle registered. Its X is reset to 7. After another 1/120 s each, the original's X speed is 6 m/s and the restored copy's is zero. `agents.ts:475,512` uses the previous tick for X and Z and the live values for height and size. Store both the sampled and live positions.
@@ -55,6 +63,21 @@ In the 393 × 700 playground on both WebGL 2 and WebGPU, start two fingers at (1
 ### Low · Behavior tree inspector loses its explanation
 
 Use `behaviors().sequence` with a check called “door open” returning true and a four-second wait. Tick 0.1 s, then restore a JSON save into an identical tree. `inspect().why` changes from “door open: yes” to “door open: undefined”. `tree.ts:347–360` restores decisions but clears the details the inspector displays. Preserve those details or omit the suffix when unavailable.
+
+### Low · Rewind leaves the gate counter ahead
+
+Start the phone playground at the sensor. Press K (Save this moment) before throwing. With the pinch above send a ball through the gate and wait for the first pass. Press L (Go back to it). WebGL 2 returned to tick 16 with the original 161 bodies. The gate still showed one pass for a ball that no longer existed. `examples/features/physics/main.ts:145–154` saves the world, appearance and thrown IDs but omits the tally. Restore it and recompute the gate display on rewind.
+
+### Interface decision · What identifies compatible physics saves?
+
+`types.ts:397` requires matching options. The guide describes solver/version checks and `restore` accepts different options silently. Save a falling sphere after 60 ticks at the default step. Restore into the same solver with `step: 1/30`. On both solvers, elapsed time jumps from 1 s to 2 s and the next positions diverge. Before committing to a long-lived file format, specify which options the caller must retain and consider checking their compatibility before mutating the world. This example violates the current caller precondition.
+
+### How I checked
+
+- From separate snapshots, `npm test -- tests/physicsWorld.test.ts` passed 128 tests and `npm test -- tests/navigation.test.ts` passed 35. The extra cases above used small standalone TypeScript probes and a browser driver outside the repository.
+- In 120 cycles of adding 64 separated spheres, stepping, removing all and stepping again, both solvers returned to zero bodies. At cycles 30, 60, 90 and 120 the built-in state stayed at 29,296 bytes and Rapier's at 24,680. No growing post-GC JS heap trend here. This does not measure native WASM allocations.
+- Inspected 14 playground screenshots from software Chromium using WebGL 2 and WebGPU. Desktop 1320 × 810 showed the yard, debug lines and the Rapier water area. Touch 393 × 700 and rotated 700 × 393 showed the yard, movement pad, buttons and scrollable controls sheet. The pinch issue reproduced on both. The only failed resource observed was the development server favicon. No device performance claims. Navigation's chase is a test on this revision, with no separate playground.
+- No commits to either engine branch. The proposed fixes are for the owners to evaluate.
 
 ## Studio refresh and engine review underway
 
