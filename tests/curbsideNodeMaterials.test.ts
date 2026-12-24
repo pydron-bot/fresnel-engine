@@ -227,8 +227,8 @@ describe('city builders on node materials', () => {
       objects.push(o);
     });
     // v6.5.0: the facades' living windows and dawn mist (worldLight.ts); v6.6.0: their wall breaches (breachScars.ts);
-    // v6.6.2: their specular anti-aliasing (surfaceFx.ts `footprintSpecularAaFeature`).
-    expect([...ids].sort()).toEqual(['breach-scars', 'city-ground-ao', 'city-tinted-emissive', 'city-wet-asphalt', 'footprint-spec-aa', 'living-windows', 'morning-mist']);
+    // v6.6.2: their specular anti-aliasing (surfaceFx.ts `footprintSpecularAaFeature`); a district without power (worldLight.ts `addPowerCut`).
+    expect([...ids].sort()).toEqual(['breach-scars', 'city-ground-ao', 'city-tinted-emissive', 'city-wet-asphalt', 'footprint-spec-aa', 'living-windows', 'morning-mist', 'power-cut']);
     expect(sprites).toBe(2); // fountain spray + steam vents
     // One of each material kind (the city has ~60 objects; compiling all of them twice takes a while).
     const seen = new Set<THREE.Material>();

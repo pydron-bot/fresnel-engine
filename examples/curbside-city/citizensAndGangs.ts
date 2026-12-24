@@ -18,7 +18,12 @@ export interface CitizenPlace {
   z: number;
   spot: string | null;
   district: string;
+  /** What is there, when it is open to somebody: from the first shift to the end of the last (past 24: into the night). */
+  sort?: PlaceSort;
+  opens?: number;
+  closes?: number;
 }
+export type PlaceSort = 'shop' | 'late' | 'office' | 'yard' | 'hotel' | 'civic';
 
 export interface CitizenRecord {
   id: number;
@@ -174,6 +179,8 @@ export class CitizenRoster {
   readonly places: CitizenPlace[] = [];
   readonly dischargeAt: Float64Array;
   day = 0;
+  /** Bars, diners and takeaways, where evenings are spent. */
+  private readonly late: number[] = [];
 
   constructor(
     seed: number,
@@ -219,7 +226,12 @@ export class CitizenRoster {
       titles: readonly string[],
       shifts: ReadonlyArray<readonly [number, number]>,
       uniformHex: number | null = null,
+      sort: PlaceSort = 'civic',
     ) => {
+      const at = this.places[placeIdx];
+      at.sort = sort;
+      at.opens = Math.min(...shifts.map((s) => s[0]));
+      at.closes = Math.max(...shifts.map((s) => s[1]));
       for (let i = 0; i < count; i++) {
         const t = i === 0 ? titles[0] : titles[1 + Math.floor(rand() * Math.max(1, titles.length - 1))] ?? titles[0];
         const sh = shifts[i % shifts.length];
@@ -266,21 +278,22 @@ export class CitizenRoster {
       if (style.includes('downtown') && floors >= 5 && rand() < 0.22) {
         const spot = pickUniqueSpot(OFFICE_NAMES, 'Associates');
         const pi = addPlace(l.x, l.z, spot);
-        pushJobs(pi, spot, 6 + Math.floor(rand() * 7), ['Director', 'Manager', 'Analyst', 'Receptionist', 'Accountant', 'IT support'], [[8, 17], [9, 18]]);
+        pushJobs(pi, spot, 6 + Math.floor(rand() * 7), ['Director', 'Manager', 'Analyst', 'Receptionist', 'Accountant', 'IT support'], [[8, 17], [9, 18]], null, 'office');
       } else if (style.includes('industrial') && rand() < 0.35) {
         const spot = pickUniqueSpot(YARD_NAMES, 'Haulage');
         const pi = addPlace(l.x, l.z, spot);
-        pushJobs(pi, spot, 4 + Math.floor(rand() * 5), ['Foreman', 'Docker', 'Forklift driver', 'Warehouse hand', 'Crane operator'], [[6, 14], [14, 22], [22, 30]], HI_VIS_HEX);
+        pushJobs(pi, spot, 4 + Math.floor(rand() * 5), ['Foreman', 'Docker', 'Forklift driver', 'Warehouse hand', 'Crane operator'], [[6, 14], [14, 22], [22, 30]], HI_VIS_HEX, 'yard');
       } else if ((style.includes('arts') || style.includes('downtown') || style.includes('motel')) && hotelPlaces.length < 12 && rand() < 0.08) {
         const spot = pickUniqueSpot(HOTEL_NAMES, 'Hotel');
         const pi = addPlace(l.x, l.z, spot);
         hotelPlaces.push(pi);
-        pushJobs(pi, spot, 4 + Math.floor(rand() * 4), ['Manager', 'Receptionist', 'Housekeeper', 'Porter', 'Night porter'], [[7, 15], [15, 23], [23, 31]]);
+        pushJobs(pi, spot, 4 + Math.floor(rand() * 4), ['Manager', 'Receptionist', 'Housekeeper', 'Porter', 'Night porter'], [[7, 15], [15, 23], [23, 31]], null, 'hotel');
       } else if (rand() < 0.42) {
         const trade = SHOP_TRADES[Math.floor(rand() * SHOP_TRADES.length)];
         const spot = pickUniqueSpot(trade.names, trade.noun);
         const pi = addPlace(l.x, l.z, spot);
-        pushJobs(pi, spot, 2 + Math.floor(rand() * 3), trade.titles, trade.shifts);
+        pushJobs(pi, spot, 2 + Math.floor(rand() * 3), trade.titles, trade.shifts, null, trade.shifts.some((h) => h[1] >= 22) ? 'late' : 'shop');
+        if (this.places[pi].sort === 'late') this.late.push(pi);
       }
 
       const liveShare = style.includes('residential') || style.includes('house') || style.includes('trailer')
@@ -386,8 +399,35 @@ export class CitizenRoster {
     this.dischargeAt = new Float64Array(this.people.length);
   }
 
+  /** Monday is 0. A new game begins on a Tuesday. */
+  get weekday(): number {
+    return (this.day + 1) % 7;
+  }
+
+  get weekend(): boolean {
+    return this.weekday > 4;
+  }
+
+  /** Offices and yards are shut at the weekend; shops, hotels and the services aren't. */
+  private worksToday(c: CitizenRecord): boolean {
+    const sort = c.job >= 0 ? this.places[c.job].sort : undefined;
+    return c.job >= 0 && !(this.weekend && (sort === 'office' || sort === 'yard'));
+  }
+
   isOnShift(c: CitizenRecord, hour: number): boolean {
-    return c.job >= 0 && withinHours(hour, c.shiftStart, c.shiftEnd);
+    return this.worksToday(c) && withinHours(hour, c.shiftStart, c.shiftEnd);
+  }
+
+  /**
+   * Where somebody's day has them: at work from an hour before their shift to an hour after it (their way there, their
+   * lunch, their way back), out somewhere open late in the evening if they are the sort, and near home otherwise.
+   */
+  whereabouts(c: CitizenRecord, hour: number): CitizenPlace {
+    const h = ((hour % 24) + 24) % 24;
+    if (this.worksToday(c) && withinHours(h, Math.max(0, c.shiftStart - 1), c.shiftEnd + 1)) return this.places[c.job];
+    const out = c.outShare + (this.weekday === 4 || this.weekday === 5 ? 0.15 : 0);
+    if (this.late.length > 0 && out > 0.62 && withinHours(h, 19, c.sleep)) return this.places[this.late[(c.id * 7 + this.day) % this.late.length]];
+    return this.places[c.home];
   }
 
   outfitAt(c: CitizenRecord, hour: number): CharacterOutfit {
@@ -408,9 +448,7 @@ export class CitizenRoster {
       const c = this.people[idx];
       if (this.dischargeAt[idx] > this.day * 24 + hour) continue;
       const awake = withinHours(hour, c.wake, c.sleep);
-      const anchor = c.job >= 0 && withinHours(hour, Math.max(0, c.shiftStart - 1), c.shiftEnd + 1)
-        ? this.places[c.job]
-        : this.places[c.home];
+      const anchor = this.whereabouts(c, hour);
       const d2 = (anchor.x - x) ** 2 + (anchor.z - z) ** 2;
       const score = d2 + (awake ? 0 : 250000);
       if (score < bestScore) {
@@ -553,16 +591,18 @@ export class LineMemory {
   }
 }
 
-export type NewsKind = 'blast' | 'shooting' | 'carjack' | 'mugging' | 'shark' | 'busted' | 'chase' | 'stunt' | 'splash' | 'pickpocket' | 'hitAndRun';
+export type NewsKind = 'blast' | 'shooting' | 'carjack' | 'mugging' | 'shark' | 'busted' | 'chase' | 'stunt' | 'splash' | 'pickpocket' | 'hitAndRun' | 'event';
 
 export interface NewsItem {
   kind: NewsKind;
   area: string;
   at: number;
   told: number;
+  /** Its own words, for what the templates don't cover. */
+  lines?: readonly string[];
 }
 
-const NEWS_TEMPLATES: Readonly<Record<NewsKind, readonly string[]>> = {
+const NEWS_TEMPLATES: Readonly<Record<Exclude<NewsKind, 'event'>, readonly string[]>> = {
   blast: [
     'Did you hear that bang {when}? Something blew up by {area}.',
     'A car went up like a firework by {area} {when}.',
@@ -610,7 +650,8 @@ const NEWS_TEMPLATES: Readonly<Record<NewsKind, readonly string[]>> = {
   ],
 };
 
-function formatAreaName(raw: string): string {
+/** An area's name as people say it: "the Docks", not "THE DOCKS". */
+export function areaTitle(raw: string): string {
   const words = raw.toLowerCase().split(/\s+/).filter(Boolean);
   if (words.length === 0) return 'town';
   return words.map((w, i) => (i === 0 && w === 'the' ? w : w[0].toUpperCase() + w.slice(1))).join(' ');
@@ -626,8 +667,14 @@ export class TownNews {
     this.time += dt;
   }
 
-  note(kind: NewsKind, x: number, z: number): void {
-    const area = formatAreaName(this.areaAt(x, z));
+  /** Something out of the ordinary, with what people say about it ({area} and {when} are filled in). */
+  report(lines: readonly string[], x: number, z: number): void {
+    if (this.items.length >= 8) this.items.shift();
+    this.items.push({ kind: 'event', area: areaTitle(this.areaAt(x, z)), at: this.time, told: 0, lines });
+  }
+
+  note(kind: Exclude<NewsKind, 'event'>, x: number, z: number): void {
+    const area = areaTitle(this.areaAt(x, z));
     for (const it of this.items) {
       if (it.kind === kind && it.area === area && this.time - it.at < 180) {
         it.at = this.time;
@@ -644,7 +691,7 @@ export class TownNews {
     const it = fresh[Math.floor(rand() * fresh.length)];
     const ago = this.time - it.at;
     const when = ago < 60 ? 'just now' : ago < 300 ? 'a few minutes ago' : 'earlier';
-    const lines = NEWS_TEMPLATES[it.kind];
+    const lines = it.lines ?? NEWS_TEMPLATES[it.kind as Exclude<NewsKind, 'event'>];
     const text = lines[Math.floor(rand() * lines.length)]
       .replace(/\{area\}/g, it.area)
       .replace(/\{when\}/g, when);

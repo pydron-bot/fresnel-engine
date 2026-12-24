@@ -198,6 +198,7 @@ export {
 export * from './world/solarSystem';
 export * from './world/eclipses';
 export * from './world/meteors';
+export * from './world/eventDirector';
 export {
   SHADOW_MAX_HEIGHT,
   SHADOW_VIEW_MARGIN,

@@ -166,6 +166,11 @@ export {
   WORLD_LIGHT_FEATURE,
   OUT_LAMP_SLOTS,
   setLampsOut,
+  POWER_CELL,
+  setPowerCut,
+  hasPower,
+  addPowerCut,
+  powerAt,
   type WorldLightOptions,
 } from '../../world/worldLight';
 // Hills under a flat simulation

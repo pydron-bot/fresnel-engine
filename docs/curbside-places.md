@@ -34,6 +34,10 @@ eachPlace((p) => p.names.short);      // one field of every place, keyed by id
 
 The Studio, the After Hours poster, the replay page and the save slots pick the new id up by themselves.
 
+## What happens there
+
+`life.events` holds events only this place has. The town's own (`events/catalogue.ts`) come by themselves, each where it suits: `life.wild` brings bears and rockslides, `life.docks` the crane, `life.beachwear` the sea. [How to write one](curbside-events.md#add-one-to-a-place).
+
 ## What grows there
 
 `foliage` in the definition says what grows on the map, and `foliage/` plants it: `plan.ts` works out where, `index.ts` draws it with the engine's [`FoliageField`](GUIDE.md) in the game's light, weather and wind.

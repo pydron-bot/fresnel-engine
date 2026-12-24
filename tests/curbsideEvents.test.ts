@@ -1,0 +1,41 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { CATALOGUE } from '../examples/curbside-city/events/catalogue';
+import { SETTING, expectNoTrace, staged } from './helpers/curbsideTown';
+
+// Let the test runner hear from us between tests: a minute without a word and it gives this file up.
+afterEach(() => new Promise<void>((done) => setTimeout(done, 0)));
+
+describe('the catalogue', () => {
+  it('has at least twenty-four different events, every one of them for somewhere', () => {
+    expect(CATALOGUE.length).toBeGreaterThanOrEqual(24);
+    expect(new Set(CATALOGUE.map((e) => e.id)).size).toBe(CATALOGUE.length);
+    for (const id of Object.keys(SETTING)) expect(CATALOGUE.some((e) => e.id === id), id).toBe(true);
+  });
+
+  describe.each(CATALOGUE.map((e) => e.id))('%s', (id) => {
+    it('happens, ends by itself and leaves nothing behind', () => {
+      const t = staged(id);
+      let most = 0;
+      const over = t.run(330, undefined, () => {
+        most = Math.max(most, t.events.props.things.length + t.events.props.waters.length);
+        for (const a of t.traffic.agents) if (!Number.isFinite(a.x + a.z + a.yaw + a.speed)) throw Error(`a car is nowhere: ${a.archetype}`);
+        for (const p of t.crowd.pedestrians) if (!Number.isFinite(p.x + p.z + p.yaw)) throw Error('somebody is nowhere');
+        return t.events.director.live.length === 0;
+      });
+      if (process.env.EVENT_LOG) console.log(id, t.deps.simTime.toFixed(0), 's,', most, 'things\n ', t.log.join('\n  '));
+      expect(over, 'still going').toBe(true);
+      expectNoTrace(t);
+      // Nobody is looking: what lay about is soon gone too.
+      t.run(60, undefined, () => t.events.props.things.length === t.events.everyday.counts.boards + t.events.everyday.counts.pigeons && t.events.world.tidied);
+      expect(t.events.props.waters).toHaveLength(0);
+    }, 60000);
+
+    it('goes back to nothing when it is cut short with the player in the middle of it', () => {
+      const t = staged(id);
+      t.run(14, (w) => { const m = w.events.mark ?? w.events.director.live[0]?.run as unknown as { x: number; z: number } | undefined; if (m) w.towards(m, 13, 3); });
+      t.events.stop();
+      expectNoTrace(t);
+      expect(t.events.props.things).toHaveLength(0);
+    }, 30000);
+  });
+});
