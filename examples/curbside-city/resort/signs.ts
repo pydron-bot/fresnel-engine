@@ -70,7 +70,7 @@ export function hangSigns(spots: readonly SignSpot[], phone: boolean): Boards | 
   const tired = step(0.917, seed), stutter = mix(float(1), step(0.32, fract(sin(floor(time.mul(7).add(seed.mul(90)))).mul(43.7))).mul(0.75).add(0.25), tired.mul(step(0.6, fract(time.mul(0.11).add(seed.mul(9))))));
   m.colorNode = vec4(paint.rgb.mul(0.75), paint.a);
   const heart = min(paint.r, min(paint.g, paint.b));
-  m.emissiveNode = paint.rgb.mul(max(paint.a, heart)).mul(worldLight.night.mul(4.2).add(0.1)).mul(stutter).mul(powerAt(positionWorld.xz));
+  m.emissiveNode = paint.rgb.mul(max(paint.a, heart)).mul(worldLight.night.mul(2.0).add(0.08)).mul(stutter).mul(powerAt(positionWorld.xz));
   const mesh = new THREE.Mesh(g, m);
   mesh.name = 'palmera-signs';
   mesh.renderOrder = 2;
