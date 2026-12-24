@@ -808,7 +808,6 @@ export class Renderer {
       [this.unitBox, shieldMat],
       ...this.roleFx.getCloakMaterials().map((cm) => [this.unitBox, cm] as const),
       ...this.roleFx.getPrewarmMaterials().map((rm) => [this.unitBox, rm] as const),
-      ...this.vehicleFx.getPrewarmMaterials().map((vm) => [this.unitBox, vm] as const),
     ] as const) {
       const m = new THREE.Mesh(geo, mat);
       m.position.set(0, -50, 0);
@@ -816,6 +815,7 @@ export class Renderer {
       m.frustumCulled = false;
       this.prewarmFX.add(m);
     }
+    for (const pm of this.vehicleFx.getPrewarmMeshes(this.unitBox)) this.prewarmFX.add(pm);
     // Prewarm cloak shaders using actual frame SkinnedMesh layouts (vertexColors + castShadow variants)
     // so both Union and Company teams hit the compiled pipeline cache with zero mid-match cloak hitch.
     const seenKeys = new Set<string>();

@@ -2,6 +2,44 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-24 — `NOTES.md` (09:40 UTC) fixes: vehicle scale bug, prewarm `InstancedMesh` proxies (`0` mid-match compiles), phone tris table
+
+### 1. Vehicle scale aliasing bug fixed (`vehiclefx.ts`)
+- Cause: `const one = this.tmpScale.set(1, 1, 1)` aliased `this.tmpScale`, which `pushPlume()`/`pushBrake()` mutated — squaring the next vehicle's root & tilt scale (`tank -> bike`: `4.84×1.69×1`, Kestrel rotor #2 skewed).
+- Fix: dedicated immutable `private readonly one = new THREE.Vector3(1, 1, 1)` never passed to mutating calls.
+- Test added: `tests/tethered/vehiclefx.test.ts` exercises all 25 `(first, second)` vehicle-kind pairs (`bike`, `hammer`, `apc`, `tank`, `kestrel`) with driver in and throttle on, asserting every hull, turret, barrel, wheel, leg, and rotor has scale `(1, 1, 1)`. Passed alongside `rift.test.ts` (`7/7`).
+- Pictures updated (`docs/benchmarks/tether-shots/`): replaced `phone-basin-batched.webp` (stretched blue slab gone; clean hover-bike + APC barrel visible) and added `high-basin-vehicles.webp` (clean thruster plumes & red brake light).
+
+### 2. Zero mid-match pipeline compiles verified (Quadro P1000, WebGPU)
+- Added `VehicleFx.getPrewarmMeshes(unitBox)` returning `InstancedMesh` proxies with the exact `aInstColor` / `aInstGlow` attributes and `castShadow` flags (including `plumeMat`), registered inside `Renderer.prewarmFX`.
+- Hooked `GPUDevice.createRenderPipeline` & `createRenderPipelineAsync` after boot prewarm, then forced **every** live vehicle to `driver=1, throttle=1` then `throttle=-1`, toggled pickups off & back on, and toggled assault gates:
+  - `basin phone`: **`newPipes=0`**, `calls=139` (down from `183`), `tris=164,749`, `veh=14`, `badScales=[]`, `errs=0`.
+  - `basin high`: **`newPipes=0`**, `calls=361`, `tris=393,446`, `veh=14`, `badScales=[]`, `errs=0`.
+  - `rift phone`: **`newPipes=0`**, `calls=186` (down from `194`), `tris=466,799`, `veh=6`, `badScales=[]`, `errs=0`.
+  - `rift high`: **`newPipes=0`**, `calls=609`, `tris=1,268,938`, `veh=6`, `badScales=[]`, `errs=0`.
+  - `deepcut high`: **`newPipes=0`**, `calls=565`, `tris=1,353,494`, `badScales=[]`, `errs=0`.
+
+### 3. Triangles on `phone` (before vs after Job 10)
+| Map | Before Job 10 | After Job 10 | After scale fix | Delta |
+|---|---:|---:|---:|---:|
+| `yard` | `186,669` | `197,009` | — | `+5.5%` |
+| `basin` | `192,875` | `203,167` | **`164,749`** | **`-14.6%`** |
+| `smelter` | `228,203` | `240,555` | — | `+5.4%` |
+| `nightfall` | `268,769` | `270,317` | — | `+0.6%` |
+| `railhead` | `350,619` | `376,259` | — | `+7.3%` |
+| `terminal` | `373,773` | `401,723` | — | `+7.5%` |
+| `range` | `373,773` | `401,723` | — | `+7.5%` |
+| `rift` | `469,345` | `471,245` | **`466,799`** | **`-0.5%`** |
+| `deepcut` | `493,809` | `494,737` | — | `+0.2%` |
+
+Note: every map stayed within `-14.6%` to `+7.5%`, so splitting merged trims by quadrant wasn't needed (keeps draws at `113–186`).
+
+### Next
+- **Job 12:** Benchmark `origin/wip/travel` (`7dbb35d4`) driving between Curbside's towns on the Quadro P1000 in a separate worktree (`docs/benchmarks/CURBSIDE_TRAVEL_REPORT.md`, report only).
+
+### Blocked / Questions
+- None.
+
 ## 2026-12-24 — Job 11 complete: fixed `pagehide` teardown & `AudioContext` leak (`72/72` clean, `35/35` GL contexts & `142/142` audio contexts released)
 
 ### Root cause found

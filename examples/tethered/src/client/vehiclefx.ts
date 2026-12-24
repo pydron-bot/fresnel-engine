@@ -399,7 +399,9 @@ export class VehicleFx {
   private readonly tmpPos = new THREE.Vector3();
   private readonly tmpQuat = new THREE.Quaternion();
   private readonly tmpScale = new THREE.Vector3();
+  private readonly one = new THREE.Vector3(1, 1, 1);
   private readonly tmpEuler = new THREE.Euler(0, 0, 0, 'XYZ');
+  private prewarmProxies: { mesh: THREE.InstancedMesh; geo: THREE.BufferGeometry; ownsGeo: boolean }[] = [];
 
   constructor(private scene: THREE.Scene) {
     this.group.name = 'tether-vehicles';
@@ -514,14 +516,55 @@ export class VehicleFx {
     }
   }
 
-  /** Shared vehicle materials so the renderer can prewarm them at boot. */
+  /** Shared vehicle materials (plain fallback list). */
   getPrewarmMaterials(): readonly THREE.Material[] {
     return [this.dark, this.seat, this.hazard, this.lamp, this.plateMat, this.trimMat, this.glowMat, this.canopyMat];
+  }
+
+  /**
+   * InstancedMesh proxies matching the exact attribute layouts (`aInstColor` / `aInstGlow`) and
+   * shadow flags of live vehicle pools so boot prewarm compiles every vehicle pipeline (zero mid-match stalls).
+   */
+  getPrewarmMeshes(unitBox: THREE.BufferGeometry): THREE.Object3D[] {
+    if (!this.prewarmProxies.length) {
+      const addProxy = (mat: THREE.Material, castShadow: boolean, mode: 'none' | 'color' | 'glow') => {
+        const ownsGeo = mode !== 'none';
+        const geo = ownsGeo ? unitBox.clone() : unitBox;
+        if (mode === 'color') geo.setAttribute('aInstColor', new THREE.InstancedBufferAttribute(new Float32Array([1, 1, 1]), 3));
+        else if (mode === 'glow') geo.setAttribute('aInstGlow', new THREE.InstancedBufferAttribute(new Float32Array([1, 1, 1]), 3));
+        const mesh = new THREE.InstancedMesh(geo, mat, 1);
+        mesh.position.set(0, -50, 0);
+        mesh.scale.setScalar(0.01);
+        mesh.castShadow = castShadow;
+        mesh.receiveShadow = mode !== 'glow' && mat !== this.plumeMat;
+        mesh.frustumCulled = false;
+        mesh.name = `veh_prewarm_${mat.type}_${mode}`;
+        this.prewarmProxies.push({ mesh, geo, ownsGeo });
+      };
+      addProxy(this.dark, true, 'none');
+      addProxy(this.dark, false, 'none');
+      addProxy(this.seat, true, 'none');
+      addProxy(this.seat, false, 'none');
+      addProxy(this.hazard, false, 'none');
+      addProxy(this.lamp, false, 'none');
+      addProxy(this.canopyMat, false, 'none');
+      addProxy(this.plateMat, true, 'color');
+      addProxy(this.trimMat, true, 'color');
+      addProxy(this.glowMat, false, 'glow');
+      addProxy(this.plumeMat, false, 'glow');
+    }
+    return this.prewarmProxies.map((p) => p.mesh);
   }
 
   /** Dispose shared vehicle geometries, instanced pools, and materials. */
   dispose(): void {
     this.clear();
+    for (const pr of this.prewarmProxies) {
+      pr.mesh.removeFromParent();
+      pr.mesh.dispose();
+      if (pr.ownsGeo) pr.geo.dispose();
+    }
+    this.prewarmProxies = [];
     for (const p of this.pools.values()) {
       p.mesh.removeFromParent();
       p.mesh.dispose();
@@ -631,7 +674,7 @@ export class VehicleFx {
     for (const p of this.pools.values()) p.used = 0;
     const alive = this.alive;
     alive.clear();
-    const one = this.tmpScale.set(1, 1, 1);
+    const one = this.one;
 
     for (const v of world.vehicles) {
       alive.add(v.id);
@@ -689,7 +732,6 @@ export class VehicleFx {
         this.tmpSub.multiplyMatrices(this.tmpHull, this.tmpLocal);
         this.push('brakes', this.brakeGeo, this.glowMat, this.tmpSub, false, 'glow', 0xff2b2b, brakeInt, 16);
       };
-      one.set(1, 1, 1);
 
       if (v.kind === 'apc') {
         const T = tuningOf(v);
