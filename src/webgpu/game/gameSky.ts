@@ -183,6 +183,12 @@ export class GameSky implements PipelineSkySource {
   night = 0;
   /** Post-fog multiplier derived from `fog.density` (read by the pipeline). */
   fogMul = 1;
+  /** How bright the post fog stays at night, of its colour by day (unset: 0.04). */
+  fogNightFloor?: number;
+  /** Mist over the horizon, 0..1, where a stormy sea meets the sky. Needs `settings: { horizonHaze: true }` on the pipeline. */
+  horizonHaze = 0;
+  /** The mist's colour, linear (null: the post fog's). */
+  horizonHazeColor: THREE.Color | null = null;
   rain = 0;
   /** Local showers add to the caller's background weather without overwriting it. */
   private shower = 0;
