@@ -43,6 +43,7 @@ export class Designer {
   private board = make('div', '', 'hudBoard');
   private stage = make('div', '', 'hudStage');
   private controls = make('div', '', 'hudControls');
+  private labels = new Map<string, string>();
   private outline = make('div', '', 'safeOutline');
   private info = make('div', '', 'hudInfo');
   private runtimeHost = make('div', '', 'hudRuntime');
@@ -175,8 +176,10 @@ export class Designer {
       design: (w, el) => this.bind(w, el),
     });
     const { issues } = hudLayout(doc, this.page, this.frame);
+    this.labels.clear();
     const flagged = new Set(issues.flatMap((i) => i.ids));
     for (const el of this.board.querySelectorAll<HTMLElement>('[data-widget]')) {
+      this.labels.set(el.dataset.widget!, el.getAttribute('aria-label')!);
       el.classList.toggle('flag', flagged.has(el.dataset.widget!));
     }
     this.info.replaceChildren(
@@ -206,7 +209,7 @@ export class Designer {
     );
     this.rows.replaceChildren(
       ...list.map((w) => {
-        const label = hudText(w, this.locale, this.state).label;
+        const label = this.labels.get(w.id)!;
         const b = button(label, () => {
           this.select(w.id);
           this.drawer('inspector');
@@ -314,10 +317,8 @@ export class Designer {
     const f = this.fields;
     f.replaceChildren();
     const issues = hudLayout(this.doc!, this.page, this.frame).issues;
-    for (const issue of issues) {
-      const names = issue.ids
-        .map((id) => this.doc!.widgets.find((w) => w.id === id)!)
-        .map((w) => hudText(w, this.locale, this.state).label);
+    for (const issue of issues.slice(0, 12)) {
+      const names = issue.ids.map((id) => this.labels.get(id));
       f.append(
         button(
           issue.message + ' · ' + names.join(' / '),
@@ -327,6 +328,8 @@ export class Designer {
         ),
       );
     }
+    if (issues.length > 12)
+      f.append(make('p', 'Showing 12 of ' + issues.length + ' warnings. Fix these to reveal more.'));
     const w = this.currentWidget;
     if (!w) {
       f.append(button('Add widget', () => this.add(), '', 'primary'));
@@ -532,6 +535,7 @@ export class Designer {
   play() {
     this.player?.dispose();
     this.preview.classList.add('running');
+    document.body.classList.add('playingHud');
     this.player = mountHud(this.runtimeHost, this.doc!, {
       page: this.page,
       state: this.state,
@@ -547,6 +551,7 @@ export class Designer {
   }
   stop() {
     this.preview.classList.remove('running');
+    document.body.classList.remove('playingHud');
     this.render();
   }
 }
