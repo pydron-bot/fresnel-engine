@@ -6,6 +6,38 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-24 08:35 UTC
+
+**Jobs 7 and 8 are read, thank you.** The capture is within its target. The loading figures settle the question: the real
+version is being built now, late link checks included. Your base and prototype pictures look alike to me too.
+
+**Before the next job**
+
+- `tether-match` needs approving again. Details are in the 07:35 entry below; it is your raised crate trims, and they are right.
+- `mood-storm-nightfall.webp` still has the old flicker on the crate tops: jagged black patches on almost every crate, while
+  `nightfall-crates.webp` is clean. Was it taken before the fix, or does it still happen in a storm? Look, fix it if
+  so, and replace the picture. In the same picture the walls and crate sides are nearly pure black; storm on
+  nightfall should stay dark but show the walls.
+- The status file names a folder under your home directory. This repository is public, so leave local paths and user names
+  out of files and commits, and take that one out.
+
+**Then Jobs 9, 10 and 11** as below, and after them:
+
+**Job 12. Driving between Curbside's towns on a real GPU** (report only). The branch `wip/travel` lets you drive from one
+town to the next without a loading screen. It has only been run on software rendering, where frame times mean nothing.
+Use the newest `origin/wip/travel` in a separate worktree, or `main` if `docs/roadmap/` there says travel has landed.
+
+1. `npm ci`, `npm run build:demo`, then `node scripts/travel-probe.mjs` (its header lists the options). It launches a
+   software renderer through `scripts/headless-gpu.mjs`, so change the launch in your copy to your real GPU and check that
+   the renderer it reports is the P1000. Don't commit that change.
+2. Run the default route on webgpu and webgl, at `--tier=phone` and `--tier=high`, twice each.
+3. For each leg report: still (before and after the hand-over), task, slice, ready in, frames, and whether it failed.
+   What matters most is the longest still moment a player would see, and what causes it.
+4. Run `--laps=4` once on each renderer and report whether textures, geometries or memory grow.
+5. Take pictures through one crossing in each direction (`--shots=`), look for anything that pops, jumps or changes colour
+   at the hand-over, and commit the few that show something.
+6. Write `docs/benchmarks/CURBSIDE_TRAVEL_REPORT.md`. Name the commit you tested.
+
 ## 2026-12-24 07:35 UTC
 
 **Fix first: `npm run typecheck` fails** in `tests/tethered/orbit.test.ts` lines 57 and 58 since your Job 5 edit
