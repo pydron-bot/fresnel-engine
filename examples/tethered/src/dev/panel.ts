@@ -33,7 +33,8 @@ export interface DevHost {
   /** The human's player id, or -1 (menu / watch mode). */
   readonly me: number;
   readonly camera: PerspectiveCamera;
-  readonly canvas: HTMLCanvasElement;
+  /** The view: what the mouse and thumbs play on. */
+  readonly canvas: HTMLElement;
   /** How the current match was made (Restart uses these). */
   readonly options: MatchOptions;
   /** Start a new match: humanTeam >= 0 plays it, -1 spectates (watch mode). */

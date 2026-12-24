@@ -66,7 +66,11 @@ export const PAGES = [
     name: 'tether',
     path: 'tethered/index.html',
     query: 'watch=1&seed=7&tier=medium&map=nightfall',
-    ready: () => !!window.__tether,
+    // The match waits while its shaders are built, however long this machine takes: play from the first drawn frame.
+    ready: () => {
+      const view = window.__tether?.renderer;
+      return !!view && !view.needsPrepare && !view.busy;
+    },
     shots: [{ name: 'match', frames: 240 }],
   },
   {

@@ -28,6 +28,7 @@ import { chordBetween, pedalsAt, type PedalCircle, type PedalLayout, type PedalS
 import { safeInsets } from './safeArea';
 import { clampToRect, followThumb, footScale, shapeAxis, shapeStick, type Vec2 } from './stick';
 import type { TouchTuning } from './tuning';
+import { eventTime } from '../core/eventTime';
 import { len2 } from '../core/math2d';
 
 /** What the move stick does in a mode. */
@@ -510,7 +511,7 @@ export class VirtualController<H extends string = string, P extends string = str
       this.aimOrigin.x = this.aimThumb.x = e.clientX;
       this.aimOrigin.y = this.aimThumb.y = e.clientY;
       this.clampOrigin(this.aimOrigin, this.leftHanded, this.t.aimR);
-      this.aimDownAt = performance.now();
+      this.aimDownAt = eventTime(e);
       this.aimTravel = 0;
       base.classList.remove('resting');
       base.classList.add('active');
@@ -531,12 +532,12 @@ export class VirtualController<H extends string = string, P extends string = str
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) this.on(zone, type, (e: PointerEvent) => this.releaseAim(e));
   }
 
-  private releaseAim(e: { pointerId: number; type?: string }): void {
+  private releaseAim(e: { pointerId: number; type?: string; timeStamp?: number }): void {
     if (e.pointerId !== this.aimPointer) return;
     const aim = this.o.aim!;
     this.aimPointer = null;
     const lifted = !this.aimParked && e.type === 'pointerup';
-    const tap = lifted && this.aimTravel < (aim.tapPx ?? 12) && performance.now() - this.aimDownAt < (aim.tapMs ?? 230);
+    const tap = lifted && this.aimTravel < (aim.tapPx ?? 12) && eventTime({ timeStamp: e.timeStamp ?? 0 }) - this.aimDownAt < (aim.tapMs ?? 230);
     // Letting go of an aimed throw throws it along the last aim (kept in aimX/Y for that read).
     const release = lifted && this.throwing && this.aimDeflected && !tap;
     if (tap && aim.tapPress) this.out.presses[aim.tapPress]++;

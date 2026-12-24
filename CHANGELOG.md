@@ -1,5 +1,20 @@
 # Changelog
 
+## 9.0.0-rc.55
+
+### Phones: Losing the graphics
+
+- `RendererRecovery`, with `recoveryStores`, `releaseGpu`, `releaseThenGo` and `showRendererLost`: when the browser takes the GPU away, progress is saved first and the game recovers once by itself. A second loss soon after asks the player instead of looping. A hidden page waits until it is shown.
+- `FirstPicture` checks that the canvas shows something once a menu has uncovered it, and refreshes it if not.
+- Curbside and TETHER both recover this way. TETHER rebuilds its picture without reloading the page.
+
+### Phones: Touch and sound
+
+- `delegateTaps(root)` makes ordinary `click` buttons answer a second finger. `eventTime(e)` gives the time an input event really happened.
+- A tap in a slow frame was read as a long press and dropped. Taps are now timed by the browser's own stamps.
+- Sound comes back after a phone call or Siri, after a refused resume, and when a phone returns with a stopped audio clock (`suspendWhenHidden`, `MusicDirector`).
+- `npm run test:curbside:phone` and `npm run test:tether:phone` check second thumbs, turning, the background and a lost renderer at a phone's size. They run in CI, in Chromium. No phone has run them yet.
+
 ## 9.0.0-rc.54
 
 ### Pictures: A wrong picture now fails

@@ -14,7 +14,9 @@
 
 ## Phone display
 
-The default uses WebGPU when available with automatic WebGL 2 fallback. Open **Options → Renderer** to check the active backend or choose a different one. Changing it reloads the game. On iOS the first visible frames refresh the drawing buffer after leaving the menu. If a blank image persists, **Refresh view** retries the resize in the current match. **Reload in WebGL 2** restarts the game in the phone tier.
+The default uses WebGPU when available with automatic WebGL 2 fallback. Open **Options → Renderer** to check the active backend or choose a different one. Changing it reloads the game. The arena's shaders are built behind the menu, so the first frame after **Deploy** has its picture ready. On every device the first frames after the menu are read back to check that something shows; iOS also refreshes the drawing buffer first. If the canvas stays blank, the renderer is built again once in the same match, then a notice offers **Refresh view** (try again) and **Reload in WebGL 2** (the phone tier).
+
+If the browser takes the GPU away, the match waits at the pause screen while a new renderer is built, and goes on from the same moment. An online match keeps running meanwhile. A second loss within 2.5 minutes shows a card instead: **Try again**, or **Restart in simple graphics**, which keeps the career and settings but not the match in progress. `npm run test:tether:phone` checks both, with rotation, two thumbs and the background, on Chromium's software GPU.
 
 [Watch Rift Crossing](https://deeek.org/fresnel-engine/tethered/index.html?map=rift&watch&seed=1) · [WebGL 2 compatibility link](https://deeek.org/fresnel-engine/tethered/index.html?map=rift&watch&seed=1&tier=phone&backend=webgl)
 
@@ -51,6 +53,8 @@ Use Node 24. Install Chromium with Playwright for the browser checks.
 npm test -- tests/tethered
 npm run build:tether
 npm run test:tether:ui
+npm run test:tether:phone
+npm run test:tether:phone -- --backend=webgpu
 node tests/tethered/touch-smoke.mjs
 node scripts/tether-portrait.mjs
 node scripts/tether-portrait.mjs --webkit --webgl

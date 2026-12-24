@@ -755,6 +755,47 @@ body:is([data-screen='paused'], .round-end) #relay {
   }
 }
 
+/* The renderer is getting ready, or starting again: over the empty canvas, under nothing the player needs. */
+#view-status:not([hidden]) {
+  position: fixed;
+  z-index: 25;
+  inset: auto 0 max(34vh, calc(env(safe-area-inset-bottom, 0px) + 20px));
+  margin: auto;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 18px;
+  background: #091620ee;
+  color: #e5f4ff;
+  border-left: 3px solid var(--mint);
+  font-size: 15px;
+  letter-spacing: 0.04em;
+}
+/* Between the score and the pause panel. */
+body[data-screen='paused'] #view-status {
+  inset: calc(max(6px, env(safe-area-inset-top, 0px)) + 46px) 0 auto;
+  padding: 8px 16px;
+}
+#view-status i {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid #69f5de40;
+  border-top-color: var(--mint);
+  animation: view-status 0.9s linear infinite;
+}
+@keyframes view-status {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #view-status i {
+    animation: none;
+  }
+}
 #picture:not([hidden]) {
   position: fixed;
   z-index: 30;
