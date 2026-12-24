@@ -2,6 +2,26 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-24 — Job 15 follow-up: `origin/wip/loading` `b61a5832` fixes `districtBanner` — `24/24` travel legs passed
+
+Measured `origin/wip/loading` `b61a5832` on the Quadro P1000 (`typecheck` passed, `build:site` clean). Full tables in `docs/benchmarks/CURBSIDE_LOADING_PROTOTYPE.md`.
+
+- **Reliability:** **`24/24` `travel-probe.mjs` crossings passed** (`webgpu`/`webgl` × `phone`/`high`), **`0` problems, `0` console/page errors, `0` mid-play compiles (`inPlay = 0`), `0` traffic hits**, `frame / prep` = **`17 / 17 ms` on all 24 legs**.
+- **WebGL 2 `builds reused` & `prewarm` vs `7dbb35d4` (`lowkey -> city`):**
+  - `phone`: `builds reused` **`0` → `170`**, `prewarm` `19.0–19.2 s → 7.3 s` (**−61.8%**), `ready` `21–32 s → 12–19 s` (mean `25.5 → 16.0 s`), worst `still` / `over` `933/83 → 917/67 ms`.
+  - `high`: `builds reused` **`0` → `308`**, `prewarm` `39.2–42.1 s → 16.8 s` (**−58.6%**), `ready` `41–60 s → 23–31 s` (mean `48.4 → 27.3 s`), worst `still` **`2,150 → 1,250 ms`**, worst `over` **`1,383 → 83 ms`** (**−94.0%**).
+- **WebGPU `high`:** `prewarm` `25.6–27.1 s → 13.5 s` (**−48.8%**), `ready` `26–41 s → 17–28 s` (mean `33.2 → 23.2 s`), worst `still` / `over` `1,067/100 → 1,233/67 ms` (`phone`: `950/83 → 933/67 ms`).
+- **Two remaining deterministic freezes on `high`:**
+  1. `new CurbsideFoliage(..., pipeline.tier)` (`examples/curbside-city/game.ts:3335`, added in `rc.57`) runs synchronously right after `host.rest()` (`3333`) with the prior `timer.lap` still at `(paint)` (`2196`), freezing **`964–1,256 ms` on every `high` leg** (`city -> lowkey` jumped `233–250 → 1,000–1,083 ms`).
+  2. `enhanceCurbsideVisualParity` (`examples/curbside-city/game.ts:912`) is still synchronous, adding the second `868–950 ms` freeze entering `city` and `northridge` (`1,231 + 868 ms` WebGPU `high`, `1,256 + 886 ms` WebGL 2 `high`).
+- **Warnings:** WebGPU still logs 2 zero-count `Draw` warnings; WebGL 2 `high` logged 2 × `GL Driver Message (... GL_CLOSE_PATH_NV, High): Running out of reserved outsideRenderPass queueSerial. ending renderPass now.`.
+
+### Next
+- Re-check `origin/wip/tether-notes`, `origin/main`, and live Curbside version.
+
+### Blocked / Questions
+- None (upstream `districtBanner` break from `a50b1881` is resolved in `b61a5832`).
+
 ## 2026-12-24 — Job 15: Curbside `origin/wip/loading` (`a50b1881`) vs `origin/main` (`9c433e3c`) — report only
 
 Measured on the NVIDIA Quadro P1000 (`Chromium 153.0.8010.12`, `FRESNEL_GPU=1`). Zero Curbside edits; no prototype code copied onto `feat/tether-aaa`. Full tables in `docs/benchmarks/CURBSIDE_LOADING_PROTOTYPE.md`.

@@ -32,7 +32,37 @@
 - **30 s driving:** **`0` mid-play pipeline compiles (`inPlay = 0`), `0` console errors, `0` page errors** across all 24 loads. WebGPU frame counts rose in every group (and HUD round-1 fps improved on the saved shots: `38 → 48 fps` WebGPU `city`, `33 → 43 fps` WebGL 2 `northridge`).
 - **Warnings:** identical on `main` and `loading` — WebGPU `city` logged 2 (`Draw with a vertex count of 0 is unusual`, `Draw with an index count of 0 is unusual`), WebGPU `northridge` logged 1 (`Draw with an index count of 0 is unusual`), and WebGL 2 logged `0`.
 
-## 2. Travel Probe (`scripts/travel-probe.mjs` on `a50b1881` vs `7dbb35d4`)
+## 2. Travel Probe (`scripts/travel-probe.mjs`)
+
+### 2a. Follow-up on `origin/wip/loading` `b61a5832` (fixes `districtBanner`) — `24/24` legs passed
+
+`origin/wip/loading` moved to `b61a5832` (`Merge branch 'wip/travel' into wip/loading`, adding `84c2daa2` stripped foliage-atlas capture, `bb1661b6` frame-pacer slow-frame step sizing, and `26b8a6f1` loop-road car framing, and removing the orphaned `districtBanner` line). `npm run typecheck` passed and `npm run build:site` succeeded cleanly.
+
+- **Reliability:** **`24 / 24` crossings passed** across all 4 default-route configs (`webgpu phone`, `webgpu high`, `webgl phone`, `webgl high`): **`0` problems, `0` console/page errors, `0` mid-play compiles (`inPlay = 0`), `0` traffic hits.**
+- **Comparison vs `origin/wip/travel` `7dbb35d4` (`CURBSIDE_TRAVEL_REPORT.md`):**
+
+| Config | `7dbb35d4` worst `still` / `over` (ms) | `b61a5832` worst `still` / `over` (ms) | `7dbb35d4` `ready` (mean) | `b61a5832` `ready` (mean) | `7dbb35d4` `lowkey -> city` `prewarm` / `mainBuild` | `b61a5832` `lowkey -> city` `prewarm` / `mainBuild` | WebGL 2 `builds reused` (`lowkey -> city`) | `frame / prep` (ms) |
+|---|---:|---:|---:|---:|---:|---:|---:|:---:|
+| WebGPU `phone` | `950` / `83` | `933` / `67` | `10–18 s` (`14.1 s`) | `12–18 s` (`15.3 s`) | `7,633–8,033` / `3,754–3,773` | `7,002` / `3,665` | n/a (`170`, `shared: 3`) | `17 / 17` |
+| WebGPU `high` | `1,067` / `100` | `1,233` / `67` | `26–41 s` (`33.2 s`) | **`17–28 s`** (`23.2 s`) | `25,649–27,072` / `14,091–14,131` | **`13,506` / `6,488`** | n/a (`359`, `shared: 5`) | `17 / 17` |
+| WebGL 2 `phone` | `933` / `83` | `917` / `67` | `21–32 s` (`25.5 s`) | **`12–19 s`** (`16.0 s`) | `19,021–19,210` / `10,847–10,956` | **`7,308` / `3,559`** | **`0` → `170`** (`cwb: 0 → 49`) | `17 / 17` |
+| WebGL 2 `high` | `2,150` / `1,383` | **`1,250` / `83`** | `41–60 s` (`48.4 s`) | **`23–31 s`** (`27.3 s`) | `39,154–42,111` / `24,844–26,393` | **`16,818` / `8,555`** | **`0` → `308`** (`cwb: 0 → 136`) | **`17 / 17`** (was `17 / 17–50`) |
+
+- **Big wins on WebGL 2:**
+  - `builds reused` (`lowkey -> city`): **`0` → `170`** (`phone`) and **`0` → `308`** (`high`); `compiled while building` **`0` → `49`** (`phone`) and **`0` → `136`** (`high`).
+  - `lowkey -> city` `prewarm` fell **−61.8%** on WebGL 2 `phone` (`19.0–19.2 s → 7.3 s`), **−58.6%** on WebGL 2 `high` (`39.2–42.1 s → 16.8 s`), and **−48.8%** on WebGPU `high` (`25.6–27.1 s → 13.5 s`).
+  - WebGL 2 `high` hand-over `over` spikes (`1,317–1,383 ms`) disappeared completely (**max `83 ms`**, **−94.0%**), and `frameWhilePreparingMs` stayed **`17 ms` on all 24 legs** across all 4 configs.
+- **Two remaining deterministic freezes on `b61a5832` (`high`):**
+  1. **New since `7dbb35d4` (`rc.54`):** `new CurbsideFoliage(..., pipeline.tier)` (`examples/curbside-city/game.ts:3335`, added in `rc.57`) runs synchronously directly after `if (host.rest) await host.rest();` (`game.ts:3333`) with the previous `timer.lap` still at `(paint)` (`game.ts:2196`). On `high`, it causes a **`964–1,256 ms` freeze on every single leg** (`city to lowkey` jumped from `233–250 ms` on `7dbb35d4` to **`1,000 ms`** WebGPU / **`1,083 ms`** WebGL 2). `phone` stays low (`283–350 ms` on `lowkey`/`sterling` legs).
+  2. **Still present from `7dbb35d4`:** `enhanceCurbsideVisualParity(...)` (`examples/curbside-city/curbsideWorld.ts:133`, called at `examples/curbside-city/game.ts:912` right after `timer.lap('(paint)')` and `await host.wait(place.kit())`) is still synchronous, causing the second `868–950 ms` freeze entering `city` and `northridge` (`lowkey to city` reports `1,231 ms after (paint), 868 ms after (paint)` on WebGPU `high`, and `1,256 ms after (paint), 886 ms after (paint)` on WebGL 2 `high`).
+- **Per-leg summary (`b61a5832`):**
+  - WebGPU `phone` (`maxTask: 27 ms`): `city -> lowkey` `317 (317/33)`, `lowkey -> northridge` `733 (733/67)`, `northridge -> lowkey` `300 (300/33)`, `lowkey -> city` `883 (883/50)`, `city -> sterling` `333 (333/33)`, `sterling -> city` `933 (933/33)`.
+  - WebGPU `high` (`maxTask: 27 ms`): `city -> lowkey` `1,000 (1,000/50)`, `lowkey -> northridge` `1,067 (1,067/67)`, `northridge -> lowkey` `967 (967/67)`, `lowkey -> city` `1,233 (1,233/67)`, `city -> sterling` `1,167 (1,167/50)`, `sterling -> city` `1,233 (1,233/50)`.
+  - WebGL 2 `phone` (`maxTask: 27 ms`): `city -> lowkey` `350 (350/33)`, `lowkey -> northridge` `733 (733/67)`, `northridge -> lowkey` `283 (283/33)`, `lowkey -> city` `883 (883/33)`, `city -> sterling` `350 (350/33)`, `sterling -> city` `917 (917/33)`.
+  - WebGL 2 `high` (`maxTask: 31 ms`): `city -> lowkey` `1,083 (1,083/50)`, `lowkey -> northridge` `1,033 (1,033/83)`, `northridge -> lowkey` `1,000 (1,000/50)`, `lowkey -> city` `1,250 (1,250/83)`, `city -> sterling` `1,183 (1,183/50)`, `sterling -> city` `1,250 (1,250/50)`.
+- **Console warnings:** WebGPU logged the same 2 zero-count `Draw` warnings; WebGL 2 `phone` logged `0`; WebGL 2 `high` logged 2 × `GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): Running out of reserved outsideRenderPass queueSerial. ending renderPass now.`.
+
+### 2b. Earlier run on `a50b1881` (blocked by `districtBanner`)
 
 - **Blocked at the very first crossing (`city to lowkey`) on every tested config** by the orphaned `districtBanner` line from the `rc.58` merge (`examples/curbside-city/game.ts:9697`):
   - `webgpu phone`: `city` loaded in `11 s`, threw `ReferenceError: districtBanner is not defined` inside `carryOn`, and stayed stuck at `{"map":"lowkey","busy":true,"next":null}` until the `420 s` timeout (`problems: 2`).
