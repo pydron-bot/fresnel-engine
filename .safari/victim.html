@@ -1,0 +1,19 @@
+<!doctype html><body style="font:14px sans-serif">victim<canvas id=c width=300 height=200></canvas><script>
+// One device stays alive while another program hangs the GPU. Does an upload vanish while the device lives on and says nothing?
+const say=(k,m)=>fetch('/log',{method:'POST',body:(performance.now()/1000).toFixed(1)+' '+k+' '+m});
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+(async()=>{ await say('ua',navigator.userAgent); const ad=await navigator.gpu?.requestAdapter(); if(!ad){await say('victim','no adapter');return fetch('/shot?n=END')}
+ const d=await ad.requestDevice(); let gone='',errs=0; d.addEventListener('uncapturederror',e=>{errs++;say('GPUERROR',e.error.message)}); d.lost.then(l=>{gone=l.reason||'lost';say('LOST',l.reason+' '+l.message)});
+ const lut=new Uint16Array(512).map((_,i)=>0x3800+i), big=new Uint8Array(1024*1024*4).fill(77), kept=[];
+ const mod=d.createShaderModule({code:`@vertex fn v(@builtin(vertex_index) i:u32)->@builtin(position) vec4f{return vec4f(f32(i32(i)-1)*3.,f32(i32(i&1u)*4-1),0.,1.);} @fragment fn f(@builtin(position) p:vec4f)->@location(0) vec4f{var a=p.x; for(var i=0;i<200;i++){a=fract(sin(a*12.9+p.y)*4375.5);} return vec4f(a);}`});
+ const pipe=d.createRenderPipeline({layout:'auto',vertex:{module:mod},fragment:{module:mod,targets:[{format:'rgba8unorm'}]}}); const tgt=d.createTexture({size:[1024,1024],format:'rgba8unorm',usage:17}); const bigT=d.createTexture({size:[1024,1024],format:'rgba8unorm',usage:23});
+ const check=async t=>{const rb=d.createBuffer({size:4096,usage:9});const e=d.createCommandEncoder();e.copyTextureToBuffer({texture:t},{buffer:rb,bytesPerRow:256},[16,16]);d.queue.submit([e.finish()]);await rb.mapAsync(1);const a=new Uint16Array(rb.getMappedRange());let bad=0;for(let y=0;y<16;y++)for(let x=0;x<32;x++)if(a[y*128+x]!==lut[y*32+x])bad++;rb.destroy();return bad};
+ const t0=performance.now(); let asked=false,n=0; const secs=+new URLSearchParams(location.search).get('s')||110;
+ while(performance.now()-t0<secs*1000&&!gone){ if(!asked&&performance.now()-t0>6000){asked=true;say('victim','asks for the hang');fetch('/shot?n=HANG')}
+  const e=d.createCommandEncoder();const p=e.beginRenderPass({colorAttachments:[{view:tgt.createView(),loadOp:'clear',storeOp:'store'}]});p.setPipeline(pipe);p.draw(3);p.end();d.queue.submit([e.finish()]);
+  d.queue.writeTexture({texture:bigT},big,{bytesPerRow:4096},[1024,1024]);
+  const t=d.createTexture({size:[16,16],format:'rg16float',usage:23});d.queue.writeTexture({texture:t},lut,{bytesPerRow:64},[16,16]);kept.push([t,((performance.now()-t0)/1000).toFixed(1)]);n++; await wait(30); }
+ await say('victim','uploads '+n+' device '+(gone||'alive')+' errors '+errs); await wait(4000);
+ if(!gone){let lost=[],again=0;for(const [t,at] of kept){if(await check(t)){lost.push(at);if(await check(t))again++}} await say('victim','read back later: lost for good '+again+' of '+n+' at seconds '+lost.slice(0,40).join(',')+' device '+(gone||'alive')+' errors '+errs)}
+ fetch('/shot?n=END')})().catch(async e=>{await say('victim','threw '+e+' '+(e.stack||''));fetch('/shot?n=END')});
+</script>
