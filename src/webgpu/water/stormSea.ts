@@ -590,7 +590,9 @@ export class StormSea {
         // A lamp's reflection smears toward the viewer: the mirror direction counts less in elevation than sideways.
         const off: N = R.sub(l);
         const side: N = off.x.mul(V.z).sub(off.z.mul(V.x));
-        const smear: N = exp(side.mul(side).mul(-95).sub(off.y.mul(off.y).mul(7)));
+        // `side` is as small for a lamp behind the viewer as for one ahead, and only the one ahead is mirrored.
+        const ahead: N = smoothstep(-0.25, 0.05, l.x.mul(V.x).add(l.z.mul(V.z)).negate());
+        const smear: N = exp(side.mul(side).mul(-95).sub(off.y.mul(off.y).mul(7))).mul(ahead);
         lit.addAssign(c.xyz.mul(smear.mul(0.42).mul(fresnel.mul(2).add(0.06))).div(d2.mul(0.0011).add(1)));
       }
 
