@@ -236,9 +236,9 @@ export function mountainWater(w: N, off: N, glow: N, o: MountainWaterOptions): N
 
 // --- The far woods ---------------------------------------------------------------------------------------------------
 
-/** A crown in 30 triangles: a fir's cone or a broadleaf's dome, both in one mesh (`aLook.w` picks). */
+/** A crown in 16 triangles: a fir's cone or a broadleaf's dome, both in one mesh (`aLook.w` picks). */
 function crownGeometry(): THREE.BufferGeometry {
-  const g = new THREE.CylinderGeometry(0.02, 0.5, 1, 5, 3, true);
+  const g = new THREE.CylinderGeometry(0.02, 0.5, 1, 4, 2, true);
   g.translate(0, 0.5, 0);
   g.deleteAttribute('uv');
   return g;
