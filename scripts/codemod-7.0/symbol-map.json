@@ -1239,6 +1239,7 @@
       "circleVsRectInto": "fresnel-engine/urban",
       "cityGutterMask": "fresnel-engine",
       "clampToRect": "fresnel-engine",
+      "classSetter": "fresnel-engine",
       "classifyCarMaterial": "fresnel-engine/vehicles",
       "classifyVrsRateCpu": "fresnel-engine",
       "clearControlSource": "fresnel-engine",

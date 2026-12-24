@@ -7,7 +7,6 @@ import { CURBSIDE_STANDALONE } from '../curbsideRelease';
 function button(parent: HTMLElement, label: string, action: () => void, primary = false) {
   const b = document.createElement('button');
   b.className = 'pm-btn' + (primary ? '' : ' sec');
-  b.style.minHeight = '40px';
   b.textContent = label;
   onTap(b, action);
   parent.append(b);
@@ -15,7 +14,7 @@ function button(parent: HTMLElement, label: string, action: () => void, primary 
 }
 function row(box: HTMLElement) {
   const el = document.createElement('div');
-  el.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px';
+  el.className = 'pm-actions';
   box.append(el);
   return el;
 }
@@ -44,7 +43,7 @@ function selectFile(status: HTMLElement, accept: (text: string) => void) {
 }
 export function addProfilePanel(box: HTMLElement, backup: () => string, restore: (text: string) => void) {
   box.innerHTML =
-    '<h3>Campaign backup</h3><p>Includes all four maps, wallet, perks and progress. Custom maps have separate saves.</p>';
+    '<h3>Campaign backup</h3><p>Every place, the wallet, perks and progress. Custom maps have separate saves.</p>';
   const buttons = row(box);
   const status = document.createElement('p');
   status.role = 'status';
@@ -61,7 +60,7 @@ export function addProfilePanel(box: HTMLElement, backup: () => string, restore:
     },
     true,
   );
-  button(buttons, 'Copy Save JSON', async () => {
+  button(buttons, 'Copy save', async () => {
     try {
       await navigator.clipboard.writeText(backup());
       status.textContent = 'Copied.';
@@ -83,7 +82,7 @@ export function addProfilePanel(box: HTMLElement, backup: () => string, restore:
 }
 export function addRoadPanel(box: HTMLElement, source: unknown, play: (text: string) => void) {
   box.innerHTML =
-    '<h3>My Maps · Road editor</h3><p>Start from this world or open a Curbside map. Test drives use separate progress.</p>';
+    '<h3>Road editor</h3><p>Start from this world or open a Curbside map. Test drives use separate progress.</p>';
   const actions = row(box);
   const status = document.createElement('p');
   status.role = 'status';
@@ -138,8 +137,7 @@ export function addRoadPanel(box: HTMLElement, source: unknown, play: (text: str
     const canvas = document.createElement('canvas');
     canvas.width = 850;
     canvas.height = 600;
-    canvas.style.cssText =
-      'display:block;width:min(100%,520px);margin:8px auto;border-radius:9px;touch-action:none;cursor:crosshair';
+    canvas.className = 'pm-canvas';
     const info = document.createElement('p');
     info.role = 'status';
     editor.append(canvas, info);
@@ -178,17 +176,17 @@ export function addRoadPanel(box: HTMLElement, source: unknown, play: (text: str
       spawn: 'Tap a road to place the player.',
     };
     const draw = () => {
-      c.fillStyle = '#0b1424';
+      c.fillStyle = '#141b1d';
       c.fillRect(0, 0, 850, 600);
       for (const surface of map.surfaces) {
         c.beginPath();
         for (const [x, z] of surface.poly) c.lineTo(X(x), Z(z));
-        c.fillStyle = surface.kind === 'water' ? '#0f4261' : '#24354a';
+        c.fillStyle = surface.kind === 'water' ? '#1f4a5a' : '#26322f';
         c.fill();
       }
       const nodes = new Map(map.roads.nodes.map((n) => [n.id, n]));
       c.lineWidth = 4;
-      c.strokeStyle = '#85a6c3';
+      c.strokeStyle = '#8b999d';
       c.beginPath();
       for (const e of map.roads.edges) {
         const a = nodes.get(e.a)!,
@@ -270,8 +268,7 @@ export function addRoadPanel(box: HTMLElement, source: unknown, play: (text: str
     name.value = map.name;
     name.maxLength = 40;
     name.setAttribute('aria-label', 'Map name');
-    name.style.cssText =
-      'min-width:0;max-width:100%;border:1px solid #85a6c3;border-radius:8px;padding:7px;font-size:16px;background:#112339;color:white';
+    name.className = 'pm-name';
     footer.append(name);
     const run = (fn: (text: string) => void) => {
       try {

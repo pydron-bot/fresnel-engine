@@ -208,8 +208,10 @@ describe('6.18.0 the game goes on to another map in the page', () => {
   const game = readFileSync(resolve(__dirname, '../examples/curbside-city/game.ts'), 'utf8');
   it('the crossing, the menu and the title switch through the host, not a navigation', () => {
     expect(game).toMatch(/leave: \(to\) => \{[\s\S]{0,400}host\.switchMap\(to, 'crossing'\)/);
-    expect(game).toMatch(/onSwitchMap: \(targetId\) => \{[\s\S]{0,200}host\.switchMap\(targetId, 'switch'\)/);
-    expect(game).toMatch(/onSwitchWorld: \(worldId\) => \{[\s\S]{0,200}host\.switchMap\(worldId, 'switch'\)/);
+    // The menu's list and the title's list are one world map now, with one way to go.
+    expect(game).toMatch(/onGo: \(id\) => \{[\s\S]{0,200}host\.switchMap\(id as CurbsideMapId, 'switch'\)/);
+    expect(game).toMatch(/onWorldMap: \(\) => frontDoor\.openWorldMap\(\)/);
+    expect(game).toMatch(/addButton\('World map', 'globe', \(\) => frontDoor\.openWorldMap\(\)\)/);
     expect(game).not.toMatch(/releaseThenGo/);
   });
   it('no title screen on the far side', () => {

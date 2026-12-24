@@ -5,7 +5,8 @@ import type { NavCommand } from '../../../src/index';
 
 export type InputDevice = 'touch' | 'keyboard' | 'gamepad';
 
-export type UiSound = 'click' | 'confirm' | 'back' | 'countdown' | 'go';
+/** `move`: the focus steps to the next control; `deny`: something that can't be done (no money, no road). */
+export type UiSound = 'move' | 'click' | 'confirm' | 'back' | 'deny' | 'countdown' | 'go';
 
 export interface FrontDoorAudio {
   unlock(): void;
