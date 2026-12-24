@@ -73,7 +73,7 @@ export class EventProps {
 
   /** Brown water running over the road: thin and ragged at the edge, rippling, bright where it turns to the sky. */
   private floodMaterial(): THREE.MeshStandardNodeMaterial {
-    const m = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false, roughness: 0.12, metalness: 0 });
+    const m = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false, roughness: 0.34, metalness: 0 });
     m.name = 'event-flood';
     const p = positionWorld.xz as N, t = this.time as N;
     const ripple = sin(p.x.mul(2.3).add(t.mul(2.1))).mul(cos(p.y.mul(2.9).sub(t.mul(1.7)))).add(sin(p.x.add(p.y).mul(4.7).add(t.mul(3.3))).mul(0.5));
@@ -81,7 +81,7 @@ export class EventProps {
     const ragged = from.add(sin(p.x.mul(1.1).add(p.y.mul(0.7))).mul(0.07)).add(sin(p.y.mul(1.9)).mul(0.04));
     const body = float(1).sub(smoothstep(0.72, 0.98, ragged));
     const froth = smoothstep(0.7, 0.9, ragged).mul(smoothstep(0.2, 1.1, ripple.add(0.5)));
-    m.colorNode = vec4(mix(vec3(0.15, 0.17, 0.16), vec3(0.55, 0.6, 0.6), max(froth, smoothstep(0.95, 1.4, ripple).mul(0.4))), body.mul(0.72).add(froth.mul(body).mul(0.2)));
+    m.colorNode = vec4(mix(vec3(0.05, 0.075, 0.08), vec3(0.4, 0.46, 0.47), max(froth, smoothstep(0.95, 1.4, ripple).mul(0.3))), body.mul(0.62).add(froth.mul(body).mul(0.15)));
     m.normalNode = TSL.transformNormalToView(vec3(ripple.mul(0.05), 1, ripple.mul(-0.04)).normalize()) as N;
     return m;
   }

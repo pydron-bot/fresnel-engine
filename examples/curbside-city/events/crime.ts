@@ -257,7 +257,7 @@ function* lift(s: Stage, at: Spot, who: SidewalkPed): Script {
     bag.x = who.x; bag.z = who.z;
     return left <= 2.1;
   }, 9);
-  if (!aboard || !s.deps.playerInCar || !s.near(who, 5)) return;
+  if (!aboard || !s.deps.playerInCar || !s.near(who, 9)) return;
   bag.gone = true;
   s.vanish(who);
   hooks.sound('door', s.deps.playerX, s.deps.playerZ);

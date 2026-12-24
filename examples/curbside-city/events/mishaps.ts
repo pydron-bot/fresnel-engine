@@ -139,14 +139,18 @@ function* burstMain(s: Stage, at: Spot): Script {
   hooks.scanner(`Burst main, ${hooks.areaAt(at.x, at.z)}. The road’s under water.`);
   // Five pools that run together along the road.
   const pools = [0, 7, -7, 14, -14].map((on) => { const p = s.off(at, 0, on); return s.water('flood', p.x, p.z, 0.1); });
+  const jet = s.water('spout', hole.x, hole.z, 1.5);
   let force = 1, open = 0, turned = 0, wet = false, crewIn = 34;
   let crew: SidewalkPed | null = null, van: TrafficAgent | null = null;
   const flow = (): void => {
     open += s.dt * force;
     pools.forEach((p, i) => { const want = Math.max(0, Math.min(8.5, (open - i * 3.2) * 0.55)); p.size += (want - p.size) * Math.min(1, s.dt); });
-    if (force > 0.05 && s.every(0.045)) {
+    // A column of it, thrown about by its own weight, and what comes back down.
+    jet.strength = (4.6 + Math.sin(s.clock * 7) * 0.35 + Math.sin(s.clock * 17) * 0.2) * force * Math.min(1, open * 1.5);
+    jet.size = force > 0.05 ? 1.5 : 0;
+    if (force > 0.05 && s.every(0.03)) {
       const k = 5.5 + force * 5.5;
-      s.deps.particles.emit({ x: hole.x, y: s.groundAt(hole.x, hole.z) + 0.2, z: hole.z, vx: s.between(-1.1, 1.1), vy: k + s.rand() * 2, vz: s.between(-1.1, 1.1), gravity: -9.8, drag: 0.25, life: 1.6, sizeStart: 0.35, sizeEnd: 1.4, colorStart: 0xe8f4fa, colorEnd: 0xa9c3d2, additive: false, alpha: 0.8 });
+      s.deps.particles.emit({ x: hole.x, y: s.groundAt(hole.x, hole.z) + 0.2, z: hole.z, vx: s.between(-1.1, 1.1), vy: k + s.rand() * 2, vz: s.between(-1.1, 1.1), gravity: -9.8, drag: 0.25, life: 1.6, sizeStart: 0.5, sizeEnd: 1.7, colorStart: 0xe8f4fa, colorEnd: 0x86a3b4, additive: false, alpha: 0.8 });
     }
     if (force > 0.1) hooks.loop('event-main', 'hose', hole.x, hole.z, 1.5 * force, 0.7);
     const inIt = pools.find((p) => s.near(p, p.size * 0.9));
@@ -450,16 +454,17 @@ function* planeDown(s: Stage, at: Spot): Script {
   if (!pilot) { yield* s.wait(25); return; }
   s.model(pilot)?.cheer(2);
   yield* s.wait(2.5);
-  s.say('Pilot', 'Out of fuel. Could you run me to a garage and back? There’s money in it.', 5);
   s.intensity = 0.3;
   const door = s.off(plane, 4.6, 2);
+  let asked = false;
   const yes = yield* s.until(() => {
     if (s.go(pilot, door.x, door.z, 1.7, 0.5) <= 0.5) { s.face(pilot, { x: s.deps.playerX, z: s.deps.playerZ }); if (s.every(2.4)) s.model(pilot)?.hail(0.8); }
-    return pilot.mode !== 'walk' || (s.deps.playerInCar && s.stopped(pilot, 8));
+    if (!asked && s.near(pilot, 26)) { asked = true; s.say('Pilot', 'Out of fuel. Could you run me to a garage and back? There’s money in it.', 5); }
+    return pilot.mode !== 'walk' || (s.deps.playerInCar && s.stopped(pilot, 12));
   }, 45);
   if (!yes || pilot.mode !== 'walk') return;
-  yield* s.until(() => !s.near(pilot, 14) || s.go(pilot, s.deps.playerX, s.deps.playerZ, 2.8, 2.2) <= 2.2, 8);
-  if (!s.near(pilot, 5) || !s.deps.playerInCar) return;
+  yield* s.until(() => !s.near(pilot, 18) || s.go(pilot, s.deps.playerX, s.deps.playerZ, 2.8, 2.2) <= 2.2, 8);
+  if (!s.near(pilot, 12) || !s.deps.playerInCar) return;
   s.vanish(pilot);
   hooks.sound('door', s.deps.playerX, s.deps.playerZ);
   // There, and back again with a can.
@@ -506,7 +511,7 @@ function* breakdown(s: Stage, at: Spot, car: TrafficAgent): Script {
   const driver = s.person(s.off(car, 2, 1.5));
   s.hint('Somebody’s broken down. You could have a look at it', 40);
   let mended = 0, asked = false;
-  const steam = (): void => { if (mended < 1 && s.every(0.16)) s.smoke(bonnet.x, s.groundAt(bonnet.x, bonnet.z) + 1.1, bonnet.z, 0.5, 0xd4d9dd); };
+  const steam = (): void => { if (mended < 1 && s.every(0.07)) s.smoke(bonnet.x + s.between(-0.4, 0.4), s.groundAt(bonnet.x, bonnet.z) + 1.1, bonnet.z, 0.9, 0xdfe4e8); };
   const busy = (): boolean => {
     steam();
     if (driver?.mode === 'walk') {

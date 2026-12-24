@@ -103,6 +103,20 @@ describe('taking part', () => {
     expect(t.state.gossip.some((l) => l.includes('passer-by'))).toBe(true);
   });
 
+  it('light aircraft: the pilot is driven for fuel and back, pays, and takes off again', () => {
+    const t = staged('plane-down');
+    t.run(22);
+    const plane = t.events.props.things.find((p) => p.kind === 'plane')!;
+    t.run(60, (w) => w.towards(plane, 14, 7), () => t.state.guide !== null);
+    const garage = t.state.guide!;
+    expect(garage, 'the pilot never got in').not.toBeNull();
+    t.run(60, (w) => w.towards(garage, 16), () => t.state.guide !== garage);
+    t.run(60, (w) => w.towards(plane, 16, 9), () => t.state.cash > 0);
+    expect(t.state.cash).toBe(750);
+    expect(t.run(60, undefined, () => over(t))).toBe(true);
+    expectNoTrace(t);
+  });
+
   it('wallet: given back, its owner remembers it well; kept, badly', () => {
     for (const honest of [true, false]) {
       const t = staged('lost-wallet');
