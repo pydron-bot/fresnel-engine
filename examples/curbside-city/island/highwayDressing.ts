@@ -12,6 +12,7 @@ import * as TSL from 'three/tsl';
 const { attribute, Discard, float, Fn, fract, fwidth, If, max, mix, normalWorld, positionWorld, smoothstep, vec2, vec4 } = TSL as any;
 import { addWorldLight, type CityMapFile } from '../../../src/kits/urban/index';
 import { FOREST_KINDS, type Forest, type ForestSolid, type Scatter } from './forest';
+import { beds } from './mountainRock';
 import { reliefInside, type Relief } from './relief';
 import type { Pose, RoadGraph, RoadHit } from './roadGraph';
 import { islandEnv, srgb, ubCloudShade, ubHash, ubLine, ubMist, ubMistColour, ubNoise, type N } from './ubTsl';
@@ -491,26 +492,13 @@ export function concrete(w: N, along: N, px: N): N {
 }
 
 /** Snow on what faces up, the valley's mist over the feet: for the painted rock and steel. */
-function paintedMaterial(name: string, roughness: number, metalness: number, beds: boolean): THREE.MeshStandardNodeMaterial {
+function paintedMaterial(name: string, roughness: number, metalness: number, bedded: boolean): THREE.MeshStandardNodeMaterial {
   const mat = new THREE.MeshStandardNodeMaterial({ roughness, metalness });
   mat.name = name;
   mat.colorNode = Fn(() => {
     const p = positionWorld;
     const c = (attribute('color', 'vec3') as N).toVar();
-    if (beds) {
-      const px = max(fwidth(p.y), 0.004);
-      const steep = float(1).sub(smoothstep(0.35, 0.7, normalWorld.y)).toVar();
-      // Level beds, some thick, some thin, dark where one overhangs the next; stained down from the top.
-      const y = p.y.add(ubNoise(p.xz.mul(0.12)).mul(0.5)).toVar();
-      const thick = ubLine(fract(y.div(0.95)).sub(0.5), 0.45, px).oneMinus();
-      const thin = ubLine(fract(y.div(0.31).add(0.3)).sub(0.5), 0.44, px.mul(3)).oneMinus();
-      const along = p.x.add(p.z).mul(0.8);
-      const crack = smoothstep(0.7, 0.86, ubNoise(vec2(along.mul(1.6), y.div(0.95).floor().mul(7))));
-      c.mulAssign(float(1).sub(max(max(thick.mul(0.5), thin.mul(0.26)), crack.mul(0.26)).mul(steep)));
-      const stain = smoothstep(0.45, 0.85, ubNoise(vec2(along.mul(0.5), p.y.mul(0.22))));
-      c.assign(mix(c, c.mul(vec4(0.66, 0.62, 0.58, 1).xyz), stain.mul(steep).mul(0.7)));
-      c.mulAssign(ubNoise(p.xz.mul(1.3).add(p.y)).mul(0.24).add(0.88));
-    }
+    if (bedded) c.assign(beds(c, p, normalWorld.y));
     c.mulAssign(float(1).sub(islandEnv.wetness.mul(0.22)));
     const s = islandEnv.snow.mul(smoothstep(0.45, 0.8, normalWorld.y)).mul(0.9);
     c.assign(mix(c, srgb(0.82, 0.84, 0.88), s));

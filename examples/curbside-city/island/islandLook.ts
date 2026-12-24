@@ -32,6 +32,7 @@ import {
   type ScaledPlacement,
   floatersOf,
 } from './islandModels';
+import { forestMaterial, settleCliffs, shapeForestModel } from './mountainRock';
 import { setIslandEnv } from './ubTsl';
 import { placeFor } from '../places/index';
 import { standsIn } from '../foliage/plan';
@@ -189,7 +190,7 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
     }));
     const bounds = islandBounds(map, graph);
     const cut = (map.props ?? []).filter((p) => p.kind === 'tunnel_portal' || p.kind === 'mine_entrance');
-    const items: ScaledPlacement[] = relief ? dressMountainFoot(relief, bounds, cut) : [];
+    const items: ScaledPlacement[] = relief ? settleCliffs(dressMountainFoot(relief, bounds, cut), relief) : [];
     forest = scatterForest(forestIsland(map, graph, bounds), ground.field, relief, map.seed);
     const highway = planHighway(map, graph, relief);
     if (forest) liftForest(forest, highway, graph);
@@ -209,13 +210,11 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
       }
     }
     const phone = opts.tier === 'phone' || opts.tier === 'low';
-    const mat = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 });
-    mat.name = 'curbside-forest';
-    addWorldLight(mat);
+    const mat = forestMaterial();
     disposables.push(mat);
     loads.push(new GLTFLoader().loadAsync(`${opts.assetBase}forest.glb${q}`)
       .then((gltf) => {
-        near = new NearModels([gltf], items, phone ? 110 : 190, mat, !phone, phone ? 1024 : 2048);
+        near = new NearModels([gltf], items, phone ? 110 : 190, mat, !phone, phone ? 1024 : 2048, shapeForestModel);
         near.update(focus.x, focus.z);
         group.add(near.group);
         disposables.push(near);

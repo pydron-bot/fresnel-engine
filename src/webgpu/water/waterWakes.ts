@@ -35,7 +35,7 @@ export interface WakeBody {
   sunk?: number;
 }
 
-/** A drop, or a puff of fine spray (`mist`), thrown up. */
+/** A drop, or a puff of fine spray, thrown up; `alpha` over 1 fills a soft round sprite closer to its edge. */
 export interface WakeSpray {
   x: number;
   y: number;
@@ -189,7 +189,7 @@ export class WaterWakes {
       t.step = EVERY * (0.75 + this.rand() * 0.5);
       t.side = -t.side;
     }
-    t.spray += dt * density * run * 95;
+    t.spray += dt * density * run * 230;
     if (wheels) {
       const drops = Math.floor(t.spray);
       for (const e of [-1, 1]) {
@@ -227,10 +227,11 @@ export class WaterWakes {
     d.vx = sx * out + tx * on;
     d.vz = sz * out + tz * on;
     d.vy = (0.9 + speed * 0.17) * (0.45 + 0.75 * (1 - r)) * (0.6 + 0.4 * full);
-    d.size = mist ? 0.3 + run * 0.25 : 0.1 + this.rand() * 0.12;
-    d.grow = mist ? 0.8 + run * 0.9 : 0.12;
+    d.size = mist ? 0.45 + run * 0.4 : 0.2 + this.rand() * 0.18 + run * 0.08;
+    d.grow = mist ? 0.9 + run * 1.3 : 0.14;
     d.life = (mist ? 0.45 : 0.4) + run * 0.35 + this.rand() * 0.15;
-    d.alpha = (mist ? 0.28 : 0.85) * (0.5 + 0.5 * run);
+    // Drops hide what is behind them; the fine spray veils it.
+    d.alpha = mist ? 0.6 + 0.3 * run : 2.2;
     this.o.spray?.(d);
   }
 
@@ -349,10 +350,10 @@ export class WaterWakes {
       d.vx = ax * out + b.vx * 0.2;
       d.vz = az * out + b.vz * 0.2;
       d.vy = (small ? 1.8 : 2.2 + 3.4 * strength) * (0.45 + this.rand() * 0.7);
-      d.size = small ? 0.1 : mist ? 0.4 : 0.14 + this.rand() * 0.12;
-      d.grow = small ? 0.2 : mist ? 1.3 : 0.15;
+      d.size = small ? 0.16 : mist ? 0.6 : 0.24 + this.rand() * 0.2;
+      d.grow = small ? 0.2 : mist ? 1.8 : 0.18;
       d.life = 0.5 + this.rand() * 0.3 + strength * 0.25;
-      d.alpha = mist ? 0.35 : 0.85;
+      d.alpha = mist ? 0.9 : 2.2;
       this.o.spray?.(d);
     }
     this.o.splash?.(x, z, strength, b.kind);
