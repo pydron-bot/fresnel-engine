@@ -64,10 +64,6 @@ function parkMaterial(standing: N): THREE.MeshStandardNodeMaterial {
     const plates = ubNoise(vec2(p.x.sub(p.z).mul(2.1), p.y.mul(0.24)).add(ubNoise(vec2(run.mul(1.3), p.y.mul(0.9))).mul(0.6)));
     tone.assign(mix(tone, smoothstep(0.015, 0.14, abs(plates.sub(0.5))).mul(0.62).add(0.42).mul(plates.mul(0.45).add(0.75)).mul(ubNoise(vec2(run.mul(13), p.y.mul(2.7))).mul(0.4).add(0.8)), bark));
     tone.assign(mix(tone, boards.mul(0.75).add(0.6), plank));
-    // Warm concentric wood-ring end grain on cut sawmill logs (raw #c89a62 vertex color reads too bright/white).
-    const isCut = smoothstep(0.22, 0.34, paint.r.sub(paint.b)).mul(smoothstep(0.48, 0.65, paint.r)).mul(plank);
-    const rings = sin(fract(p.x.mul(1.7).add(p.z.mul(1.3))).sub(0.5).mul(28).add(p.y.mul(22))).mul(0.18).add(0.68);
-    tone.assign(mix(tone, rings.mul(0.82), isCut));
     tone.assign(mix(tone, shakes, shingle));
     tone.assign(mix(tone, grit, stone));
     tone.assign(mix(tone, ubNoise(vec2(run.mul(2.2), p.y.mul(5))).mul(0.35).add(0.82), metal));
@@ -180,12 +176,14 @@ function archAbutments(from: readonly [number, number], to: readonly [number, nu
       }
     }
     for (const p of pts) pos.push(...p);
+    // Outward CCW winding: p0..p3 is CW viewed from +Y, so top is (4,7,6,5) and sides run (i, i+4, j+4, j).
     const q = (a: number, b: number, c: number, d: number) => idx.push(base + a, base + b, base + c, base + a, base + c, base + d);
-    q(0, 1, 5, 4); q(1, 2, 6, 5); q(2, 3, 7, 6); q(3, 0, 4, 7); q(4, 5, 6, 7);
+    q(0, 4, 5, 1); q(1, 5, 6, 2); q(2, 6, 7, 3); q(3, 7, 4, 0); q(4, 7, 6, 5);
   };
-  for (const [end, dir] of [[from, -1], [to, 1]] as const) {
-    const top = lift.height(end[0], end[1]) - 0.6;
-    addBox(end[0] + ux * dir * 3.5, end[1] + uz * dir * 3.5, top, top - 28, 12, 15);
+  const deckY = Math.min(lift.height(from[0], from[1]), lift.height(to[0], to[1])) - 1.2;
+  // Place thrust piers at the gorge rims (k = 0.26 and 0.77) where the steel arch ribs meet the canyon walls.
+  for (const k of [0.26, 0.77]) {
+    addBox(from[0] + dx * k, from[1] + dz * k, deckY, deckY - 34, 10, 16);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -273,7 +271,7 @@ function falls(lift: WorldLift): THREE.Mesh {
   // Noise by when the water left the lip: it holds together, and stretches as it speeds up.
   const threads = ubNoise(vec2(across.mul(1.8), when.mul(1.1))).mul(0.45).add(ubNoise(vec2(across.mul(5.1).add(7), when.mul(2.7))).mul(0.35)).add(ubNoise(vec2(across.mul(11.3).add(19), when.mul(4.5))).mul(0.2));
   const side = smoothstep(0, 0.18, uv().x).mul(smoothstep(1, 0.82, uv().x)), late = smoothstep(0, drop, t);
-  const lipFoam = smoothstep(0.6, -0.6, t).mul(smoothstep(-1.6, -0.5, t));
+  const lipFoam = float(1).sub(smoothstep(-0.6, 0.6, t)).mul(smoothstep(-1.6, -0.5, t));
   m.colorNode = Fn(() => {
     const body = mix(srgb(0.42, 0.62, 0.66), srgb(0.95, 0.98, 1), clamp(smoothstep(0.3, 0.62, threads).add(lipFoam.mul(0.55)), 0, 1));
     const torn = smoothstep(late.mul(0.32).add(0.16), late.mul(0.2).add(0.54), threads.add(side.mul(0.24)).sub(0.08));
