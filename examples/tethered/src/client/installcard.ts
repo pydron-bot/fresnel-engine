@@ -31,6 +31,6 @@ export function bindInstall(): void {
   });
   $('install-close').addEventListener('click', () => offer.dismiss());
   watchOffline((status) => {
-    $('offline-state').textContent = ' · ' + offlineText(status) + (status.updateReady ? ' · a new version opens next time' : '');
+    $('offline-state').textContent = offlineText(status) + (status.updateReady ? ' · a new version opens next time' : '');
   });
 }
