@@ -14,6 +14,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { installAttributeUploadSkip } from './attributeUploads';
+import { installDfgGuard } from './dfgGuard';
 import { installFlatSwizzles } from './flatSwizzles';
 import { installUniformUploadMerge } from './uniformUploads';
 import { installGpuLeakWorkarounds } from './gpuLeaks';
@@ -141,6 +142,7 @@ export async function releaseGpuRenderer(renderer: THREE.WebGPURenderer): Promis
 export async function createGpuRenderer(opts: GpuRendererOptions = {}): Promise<GpuRendererInfo> {
   if (opts.leakWorkarounds !== false) installGpuLeakWorkarounds();
   installFlatSwizzles();
+  if (!(globalThis as { __noDfgGuard?: boolean }).__noDfgGuard) installDfgGuard();
   const forceWebGL = !!opts.forceWebGL;
   const powerPreference = opts.powerPreference ?? 'high-performance';
   const onFatal = opts.onFatal ?? ((m: string) => console.error(m));

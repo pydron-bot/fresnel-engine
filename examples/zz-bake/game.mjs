@@ -3,6 +3,7 @@ import { launchGpuBrowser } from '../../scripts/headless-gpu.mjs';
 const [be, mode] = process.argv.slice(2);
 const b = await launchGpuBrowser(be === 'webgl' ? 'swiftshader' : 'vulkan');
 const p = await b.newPage({ viewport: { width: 852, height: 393 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.2 Mobile/15E148 Safari/604.1' });
+if (process.env.NOGUARD) await p.addInitScript(() => { globalThis.__noDfgGuard = true; });
 await p.addInitScript((mode) => {
   const T0 = performance.now(), say = (...a) => console.log('@@', ((performance.now() - T0) / 1000).toFixed(1), ...a);
   if (globalThis.GPUQueue) {
@@ -22,7 +23,7 @@ await p.addInitScript((mode) => {
   if (G) for (const k of ['texSubImage2D', 'texImage2D']) { const f = G[k]; G[k] = function (...a) { if (a.includes(16) && a.includes(this.RG) && a.includes(this.HALF_FLOAT)) { say('DFG table upload', k, mode); if (mode.startsWith('dfg')) return; } return f.apply(this, a); }; }
 }, mode);
 p.on('console', (m) => { const t = m.text(); if (t.startsWith('@@') || m.type() === 'error') console.log(t.slice(0, 300)); }); p.on('pageerror', (e) => console.log('PAGE', e.message));
-await p.goto('https://deeek.org/fresnel-engine/curbside/' + (be === 'webgl' ? '?backend=webgl' : ''));
+await p.goto((process.env.URL || 'https://deeek.org/fresnel-engine/curbside/') + (be === 'webgl' ? '?backend=webgl' : ''));
 for (let i = 0; i < 4; i++) {
   await p.waitForTimeout(45000);
   const s = await p.screenshot({ type: 'jpeg', quality: 60 }).catch((e) => (console.log(e.message), null)); if (!s) continue;
