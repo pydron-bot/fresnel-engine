@@ -348,7 +348,9 @@ export class World {
     s.update(camera.position, dt);
     // The eye opens up as the sky darkens.
     const sky = s.skyHorizon;
-    grade.setExposure(1 / (1 + 1.1 * (sky.r * 0.2126 + sky.g * 0.7152 + sky.b * 0.0722)));
+    const open = 1 / (1 + 1.1 * (sky.r * 0.2126 + sky.g * 0.7152 + sky.b * 0.0722));
+    // Real clouds catch the moon, so a storm at night is held darker under them than under a phone's dome.
+    grade.setExposure(open * (1 - (this.sheet ? 0.08 : 0.32) * dusk * Math.min(1, n.rain)));
     this.village.value = dusk;
     this.buoyLevel.value = 0.25 + 0.75 * dusk;
 

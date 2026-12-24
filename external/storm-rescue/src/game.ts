@@ -194,6 +194,9 @@ export class Game {
     });
   }
 
+  /** The hull as the boat last came in, before the harbour patched it. */
+  private landed = 1;
+
   private finish(ending: Ending): void {
     this.mode = 'ending';
     this.sound.score('dawn', 4);
@@ -216,7 +219,7 @@ export class Game {
       const run = { people: both.length, seconds: Math.round(this.story.elapsed) };
       const better = this.saves.finish(ending, run);
       const { endings, best } = this.saves.data;
-      this.ui.results({ ending, saved: both.length, picked: this.picked, seconds: run.seconds, hull: this.boat.hull.health, best: best[ending], better, both: endings.length === 2 });
+      this.ui.results({ ending, saved: both.length, picked: this.picked, seconds: run.seconds, hull: this.landed, best: best[ending], better, both: endings.length === 2 });
     });
   }
 
@@ -250,6 +253,7 @@ export class Game {
       }
       case 'ashore':
         this.actors.ashore(e.ids);
+        this.landed = this.boat.hull.health;
         this.boat.hull.health = 1;
         this.hullWarned = false;
         this.sound.chime('done');

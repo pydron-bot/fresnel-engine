@@ -24,7 +24,7 @@ export class Boat extends Handling {
   private readonly blueLevel = uniform(1);
   private readonly uCone = uniform(0);
   private readonly cone: THREE.Mesh;
-  private readonly light = new THREE.SpotLight(0xfff0d2, 0, 130, 0.19, 0.65, 1.3);
+  private readonly light = new THREE.SpotLight(0xf2f5ff, 0, 130, 0.19, 0.65, 1.3);
   private readonly lamp = new THREE.Group();
   private readonly from = new THREE.Vector3();
   private readonly dir = new THREE.Vector3(0, 0, 1);
@@ -41,7 +41,7 @@ export class Boat extends Handling {
     this.root.add(this.radar);
     this.lamp.add(assemble(kit.get('boat_light'), { paint, glass, glow: glowMaterial(this.blueLevel) }, 'searchlight', false));
     this.root.add(this.lamp);
-    this.cone = lightCone(75, 0.16, 7.5, new THREE.Color(1, 0.95, 0.82), this.uCone);
+    this.cone = lightCone(75, 0.16, 7.5, new THREE.Color(0.92, 0.96, 1), this.uCone);
     this.light.castShadow = false;
     scene.add(this.root, this.cone, this.light, this.light.target);
     pipeline.hideFromPrePass(this.cone);

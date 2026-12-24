@@ -170,9 +170,13 @@ async function sail(page, until) {
     play.pilot(true);
     // The choice opens once the talking is over, which a slow renderer would take minutes to draw.
     const there = (s) => (until === 'choice' ? s.panel === 'choice' : s.stage === until || s.mode === until);
-    for (let s = 0; s < 700 && !there(play.state); s++) play.advance(1);
+    let cameIn = 1;
+    for (let s = 0; s < 700 && !there(play.state); s++) {
+      if (play.state.mode === 'play') cameIn = play.state.hull;
+      play.advance(1);
+    }
     play.pilot(false);
-    return play.state;
+    return { ...play.state, cameIn };
   }, until);
   assert.ok(got.stage === until || got.mode === until, `never got to “${until}”: ${JSON.stringify(got)}`);
   return got;
@@ -206,6 +210,7 @@ async function wholeGame(browser, url, backend, call, ending) {
   await page.click(`#choose-${call}`);
   s = await sail(page, 'results');
   assert.deepEqual(s.endings, [ending]);
+  assert.ok(Math.abs(parseInt(await page.textContent('#end-hull')) - s.cameIn * 100) < 3, 'the results show the hull as it came in, before the harbour patched it');
   await page.waitForTimeout(1500);
   await picture(page, `${backend}-results`);
   assert.match(await page.textContent('#end-people'), /\d/);

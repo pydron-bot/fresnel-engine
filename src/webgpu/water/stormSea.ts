@@ -391,7 +391,7 @@ export class StormSea {
     u.dir.value.copy(spot.direction).normalize();
     u.color.value.copy(spot.color).multiplyScalar(spot.intensity);
     const edge = Math.cos(THREE.MathUtils.degToRad(spot.angle / 2));
-    u.shape.value.set(edge, edge + (1 - edge) * 0.65, Math.max(1, spot.range));
+    u.shape.value.set(edge, edge + (1 - edge) * 0.95, Math.max(1, spot.range));
   }
 
   /** Lamps mirrored in the water. More than the mesh was built for: the first ones win, so sort by distance. */
@@ -579,7 +579,7 @@ export class StormSea {
         const spec: N = pow(clamp(dot(Nn, normalize(l.add(V))), 0, 1), 90).mul(3);
         // Into the water, a low light only reaches the faces turned to it.
         const face: N = clamp(dot(Nn, l), 0, 1);
-        lit.addAssign(s.color.mul(e).mul(spec.add(this.uScatter.mul(0.16).add(0.05).mul(face))));
+        lit.addAssign(s.color.mul(e).mul(spec.add(this.uScatter.mul(0.08).add(0.09).mul(face))));
         foamLight.addAssign(s.color.mul(e).mul(clamp(dot(Nn, l), 0, 1).mul(0.7).add(0.12)));
       }
       for (let i = 0; i < lampCount; i++) {
