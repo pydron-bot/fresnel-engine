@@ -176,8 +176,9 @@ Measured on Intel(R) Xeon(R) Processor @ 2.10GHz, 4 threads, Node v22.23.5, by `
 
 How to read it:
 
-- **Today's own** is what the engine's specialised simulation of the same thing costs. `WheelDynamics` and `ArticulatedHumanoid` do much less than a general solver, or do it for one shape only, so they are far cheaper. That is why cars and DMS characters stay on them.
-- **Vehicle** measures against the same car at a quarter of the step on the same solver. Both follow the road equally well.
+- **Today's own** is what the engine's specialised simulation of the same thing costs. `WheelDynamics` and `RigidFragments` do less than a general solver and cost far less. `ArticulatedHumanoid` costs about as much as the same figure here, and has the DMS's muscles and recovery built round it. That is why cars, rubble and DMS characters stay on them.
+- **Vehicle** measures against the same car at a quarter of the step on the same solver. Both follow the road equally well, and the built-in solver keeps the distance better.
+- A sliding box and bouncing balls give the same figures on both, within 4 % of theory.
 - **Memory** is what the solver holds for the scene. For Rapier it is the size of its saved state, because its real use can't be asked for.
 
 ## Where they differ
@@ -190,7 +191,6 @@ The interface hides most differences. These are left:
 | Triangle meshes | Solid from the front only: triangles are counter-clockwise seen from outside | Rays stop from both sides |
 | Two `continuous` bodies meeting | Stop each other | Usually stop each other, by looking 10 m ahead |
 | Falling asleep | Under 0.08 m/s for half a second | At a higher speed, so sooner |
-| Restitution, friction | Same rules, results a few per cent apart | |
 
 ## How the built-in solver works
 
