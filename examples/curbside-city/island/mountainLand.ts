@@ -11,10 +11,10 @@ import * as TSL from 'three/tsl';
 import { FOLIAGE_KINDS, type FoliageKindId, type FoliagePlant, type FoliageSeason } from '../../../src/webgpu/index';
 import { addWorldLight, worldLight, type WorldLift } from '../../../src/kits/urban/index';
 import { TERRAIN_CELL } from './terrain';
-import { islandEnv, islandWake, srgb, ubCloudShade, ubGlint, ubNoise, type N } from './ubTsl';
+import { islandEnv, islandWake, srgb, ubCloudShade, ubGlint, ubHash, ubNoise, type N } from './ubTsl';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const { attribute, cameraPosition, clamp, dot, exp, float, Fn, fract, If, Loop, max, mix, normalize, positionGeometry, positionWorld, pow, sin, smoothstep, texture, uniform, varying, vec2, vec3, vec4 } = TSL as any;
+const { attribute, cameraPosition, clamp, dot, exp, float, floor, Fn, fract, If, Loop, max, mix, normalize, positionGeometry, positionWorld, pow, sin, smoothstep, step, texture, uniform, varying, vec2, vec3, vec4 } = TSL as any;
 
 /** The woods' map: its cells, m. */
 const CANOPY_CELL = 12;
@@ -99,8 +99,8 @@ export const rock = (w: N, y: N): N => {
   return warm.mul(crack).mul(ubNoise(w.mul(1.7).add(y)).mul(0.35).add(0.82));
 };
 
-/** A country ground (`c`) as it lies on the hills. `glow`: the emissive to add to, for what light the crowns hold. */
-export function mountainLand(c: N, w: N, lift: WorldLift, canopy: Canopy, bed: N): N {
+/** A country ground (`c`) as it lies on the hills. `bed`: how much of it is river bed. `litter`: strew leaves under the woods that turned. */
+export function mountainLand(c: N, w: N, lift: WorldLift, canopy: Canopy, bed: N, litter = false): N {
   const y = lift.heightNode(w, true).toVar(), up = lift.normalNode(w, true).y.toVar();
   const far = cameraPosition.xz.sub(w).length().toVar();
   const out = vec3(c).toVar();
@@ -111,6 +111,18 @@ export function mountainLand(c: N, w: N, lift: WorldLift, canopy: Canopy, bed: N
     const clump = ubNoise(w.mul(0.19)).mul(0.6).add(ubNoise(w.mul(0.47).add(5)).mul(0.4)).toVar();
     out.assign(mix(out, woods.rgb.mul(smoothstep(0.25, 0.75, clump).mul(1.05).add(0.38)), wooded));
   });
+  // Their leaves on the ground under the ones that turned, each a fleck of its own, until they are too small to see.
+  if (litter) {
+    const turned = smoothstep(1.12, 1.7, woods.r.div(max(woods.g, 0.002))).mul(smoothstep(1.5, 5, woods.a)).mul(smoothstep(110, 45, far)).mul(float(1).sub(bed)).toVar();
+    If(turned.greaterThan(0.01), () => {
+      const cell = w.mul(5.2).add(vec2(ubNoise(w.mul(3.1)), ubNoise(w.mul(3.3).add(8))).mul(0.8)).toVar(), id = floor(cell).toVar();
+      const own = ubHash(id).toVar(), off = fract(cell).sub(0.5).sub(vec2(ubHash(id.add(17)), ubHash(id.add(31))).sub(0.5).mul(0.5)).toVar();
+      // Drifts of them, thick by the trunks and thin between.
+      const lies = step(own, turned.mul(ubNoise(w.mul(0.42)).mul(0.9).add(0.32))).mul(smoothstep(0.36, 0.26, off.length()));
+      const leaf = woods.rgb.mul(own.mul(1.9).add(1.5)).mul(vec3(1.05, 0.95, 0.8));
+      out.assign(mix(out, mix(woods.rgb.mul(1.5), leaf, smoothstep(60, 14, far)), max(lies.mul(smoothstep(70, 18, far)), turned.mul(0.34))));
+    });
+  }
   // Bare where nothing holds: rock, with scree at its foot.
   const steep = float(1).sub(smoothstep(0.7, 0.8, up.add(ubNoise(w.mul(0.12)).sub(0.5).mul(0.1)))).mul(float(1).sub(bed)).toVar();
   If(steep.greaterThan(0.003), () => {

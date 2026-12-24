@@ -360,7 +360,7 @@ export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: str
     If(water.lessThan(1), () => {
       const bank = float(1).sub(smoothstep(0.6, 4.5, coast.add(ubNoise(w.mul(0.8)).mul(2)))).toVar();
       const c = landOnly(w, float(-100), wpx).toVar();
-      c.assign(mountainLand(c, w, lift, canopy, bank));
+      c.assign(mountainLand(c, w, lift, canopy, bank, !phone));
       // Shingle at the water's edge, dark where it is wet.
       const pebble = ubNoise(w.mul(3.1)).mul(0.6).add(ubNoise(w.mul(7.3)).mul(0.4));
       const shingle = mix(srgb(0.34, 0.33, 0.31), srgb(0.6, 0.57, 0.52), pebble).mul(smoothstep(0.1, 1.6, coast).mul(0.45).add(0.55));

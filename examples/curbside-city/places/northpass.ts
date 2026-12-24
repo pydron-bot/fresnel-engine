@@ -10,7 +10,7 @@ export const NORTHPASS_GRADE: Readonly<AgxGradeTuning> = {
 };
 export const NORTHPASS_SKY_KEYS: readonly SkyKey[] = CURBSIDE_SKY_KEYS.map((k) => {
   // Fog in the shared keys ends at 340 m, a city's view. Here the far wall of the valley is a mile off.
-  const far = { fogNear: k.fogNear * 1.6, fogFar: k.fogFar * 3.4 };
+  const far = { fogNear: k.fogNear * 2.2, fogFar: k.fogFar * 5.2 };
   if (k.band === 'night') return {
     ...k, ...far, lightColor: rgb(0xa9c4f2), sky: rgb(0x3c5680), ground: rgb(0x1f2632), fog: rgb(0x0d1a30), exposure: 1.18,
   };
@@ -29,7 +29,8 @@ export const northpass: CurbsidePlace = {
     name: 'NORTHPASS',
     tagline: 'Mirror Lake, the falls & the lookout road · WINIFRED’s 3 jobs',
     defaultHour: 17.1,
-    hasWater: true,
+    // The lake and rivers are the ground's (`mountainLand.ts`): no open sea, no boats out on it.
+    hasWater: false,
     waterLevel: -0.35,
     hasSnow: false,
     hasShark: false,
@@ -47,7 +48,7 @@ export const northpass: CurbsidePlace = {
     keys: NORTHPASS_SKY_KEYS,
     grade: NORTHPASS_GRADE,
     sky: { show: 'meteors', clouds: 'Fair-weather cumulus' },
-    view: 1700,
+    view: 2100,
     // At first light the valley fills with fog, and the ridges stand out of it.
     air(fog, sky) {
       fog.near *= 1 - 0.7 * sky.mist;

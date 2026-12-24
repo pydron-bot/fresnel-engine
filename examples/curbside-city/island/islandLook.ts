@@ -110,11 +110,12 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
   paving.name = 'island-paving';
   paving.receiveShadow = true;
   if (opts.lift) for (const m of mats) {
-    // On hills: lit as the road lies, and a little nearer than the land it is cut into.
+    // On hills: lit as the road lies, and a little nearer than the land it is cut into (1 cm at 20 m, 25 cm at 100).
+    // No slope factor: the slope of a long sliver of road is noise, and it drew the road over the cars on it.
     opts.lift.layOn(m);
     m.polygonOffset = true;
-    m.polygonOffsetFactor = -1.5;
-    m.polygonOffsetUnits = -8;
+    m.polygonOffsetFactor = 0;
+    m.polygonOffsetUnits = -40;
   }
   // After the ground (it writes no depth: each layer paints over the last, all over the ground).
   paving.renderOrder = 1;
