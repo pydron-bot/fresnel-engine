@@ -18,7 +18,7 @@ import type { PhysicsWorld, PhysicsWorldOptions } from './types';
 const MARGIN = 0.02;
 /** Closer than this counts as touching. */
 const TOUCHING = 0.002;
-const REST_SPEED = 0.05;
+const REST_SPEED = 0.08;
 const REST_TIME = 0.5;
 const PAIR = 2 ** 21;
 const GROUPS = 8;
