@@ -2,6 +2,24 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-24 — Job 12 complete: Curbside `wip/travel` (`7dbb35d4`) benchmarked on Quadro P1000 (report only)
+
+- **Report:** `docs/benchmarks/CURBSIDE_TRAVEL_REPORT.md` (zero edits to Curbside or travel code; detached worktree removed after testing).
+- **Commit tested:** `origin/wip/travel` at `7dbb35d4` (`origin/main` was `49e7a749`, `9.0.0-rc.57`; travel had not landed). `FRESNEL_GPU=1` confirmed real Quadro P1000 (`ANGLE Vulkan 1.4.312` for WebGL 2, `KHR_parallel_shader_compile: false`; `nvidia`/`pascal`, `isFallbackAdapter: false` for WebGPU) with no edits to `scripts/headless-gpu.mjs`.
+- **Reliability:** **`100 / 100` crossings passed (`0` failures, `0` solid-mist fallbacks, `0` errors, `0` mid-play compiles `inPlay = 0`)**: 8 default-route runs (`48` legs), 2 `--laps=4` runs (`48` crossings), 2 `--shots=` runs (`4` crossings).
+- **Hand-over:** `taskMs` **`9–31 ms`** (`47/48` legs; one `75 ms` spike on WebGL 2 `high`), `stillGoingOverMs` **`33–133 ms`** (`46/48` legs).
+- **Worst still moments & causes:**
+  1. All tiers/backends entering `northridge` or `city`: **`733–1,067 ms`** on the way (`slice: 726–1,055 ms after (paint)`), directly matching the unsliced `enhanceCurbsideVisualParity(...)` call at `examples/curbside-city/game.ts:883`.
+  2. WebGL 2 `high` (no `KHR_parallel_shader_compile`, `shared: 0, builds reused: 0` vs `190–226` reused on WebGPU): `prewarm` takes `39.2–42.1 s` (`readyInS: 41–60 s`), stalling up to **`2,150 ms`** on the way (`slice: 2,138 ms after fx atlases, see-through, lights`) plus two **`1,317–1,383 ms`** post-hand-over spikes (`1,000 ms` once on WebGL 2 `phone` during `--laps=4`).
+- **Leaks (`--laps=4`, 24 crossings each):** **Zero growth on both renderers.** `geometries` (`496`), `textures` (`81`), GPU `mb` (`137` WebGPU / `149` WebGL 2), `pipelines` (`163` / `380`), `programs` (`259` / `514`), and DOM `nodes` (`1,066`) were identical from crossing `6` through `24` (`heapMB`: `97 → 103` WebGPU, `115 → 121` WebGL 2).
+- **Warnings & crossing shots (`docs/benchmarks/tether-shots/travel-*.webp`, `960×540`):** Every WebGPU run logged two zero-count `Draw` warnings (`0` on WebGL 2). Visuals (`travel-city-lowkey-{before,over,in}.webp`, `travel-lowkey-city-{before,over,in}.webp`) show smooth mist/water/color/speed transitions on both renderers, with minor hand-over polish items: oncoming traffic pops across the cut, premature `THE STRIP` / `GLASS HEIGHTS` pills on the fog bridge, duplicate `RUSTWATER DOCKS` label on arrival in `city`, a floating white smoke puff over empty road on `lowkey` entry, and a faint oval shadow patch trailing on the asphalt.
+
+### Next
+- Address the two remaining small items from `NOTES.md` `09:40 UTC`: add `rift` (`<= 200` draws) to `scripts/reliability-tether.mjs`, and inspect/narrow the `phone` vs `high` ground tint difference on `deepcut` (`phone-deepcut-batched.webp` vs `high-deepcut-batched.webp`).
+
+### Blocked / Questions
+- None.
+
 ## 2026-12-24 — `NOTES.md` (09:40 UTC) fixes: vehicle scale bug, prewarm `InstancedMesh` proxies (`0` mid-match compiles), phone tris table
 
 ### 1. Vehicle scale aliasing bug fixed (`vehiclefx.ts`)
