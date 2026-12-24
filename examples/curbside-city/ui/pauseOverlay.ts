@@ -33,6 +33,7 @@ export class PauseOverlay implements Panel {
   readonly nav: MenuNav;
   private readonly title: HTMLElement;
   private readonly setTitleText: (v: string) => void;
+  private readonly setWhereText: (v: string) => void;
   private readonly hint: HTMLElement;
   private readonly setHintText: (v: string) => void;
   private readonly menu: HTMLElement;
@@ -69,12 +70,15 @@ export class PauseOverlay implements Panel {
 
     const head = document.createElement('div');
     head.className = 'pause-head';
+    const where = document.createElement('div');
+    where.className = 'pause-where';
+    this.setWhereText = textSetter(where);
     this.corner = document.createElement('div');
     this.corner.className = 'pause-corner';
     this.title = document.createElement('div');
     this.title.className = 'pause-title';
     this.setTitleText = textSetter(this.title);
-    head.append(this.title, this.corner);
+    head.append(this.title, where, this.corner);
 
     this.hint = document.createElement('div');
     this.hint.className = 'pause-hint';
@@ -83,17 +87,17 @@ export class PauseOverlay implements Panel {
     this.menu.className = 'pause-menu';
     this.nav = new MenuNav(root);
 
-    this.resumeBtn = menuButton('RESUME', { iconSvg: FRONT_DOOR_ICONS.play, primary: true, className: 'pause-resume' });
-    const settings = menuButton('SETTINGS', { iconSvg: FRONT_DOOR_ICONS.gear });
-    const howTo = menuButton('HOW TO PLAY', { iconSvg: FRONT_DOOR_ICONS.help });
-    this.mapBtn = menuButton('MAP', { iconSvg: FRONT_DOOR_ICONS.map });
+    this.resumeBtn = menuButton('Resume', { iconSvg: FRONT_DOOR_ICONS.play, primary: true, className: 'pause-resume' });
+    const settings = menuButton('Settings', { iconSvg: FRONT_DOOR_ICONS.gear });
+    const howTo = menuButton('How to play', { iconSvg: FRONT_DOOR_ICONS.help });
+    this.mapBtn = menuButton('Map', { iconSvg: FRONT_DOOR_ICONS.map });
     this.mapBtn.hidden = true;
-    const restart = menuButton('RESTART', { iconSvg: FRONT_DOOR_ICONS.restart, className: 'risky' });
-    const quit = menuButton('QUIT TO TITLE', { iconSvg: FRONT_DOOR_ICONS.exit, className: 'risky' });
+    const restart = menuButton('Restart', { iconSvg: FRONT_DOOR_ICONS.restart, className: 'risky' });
+    const quit = menuButton('Quit to title', { iconSvg: FRONT_DOOR_ICONS.exit, className: 'risky' });
 
     const grid = document.createElement('div');
     grid.className = 'pause-grid';
-    grid.append(settings, howTo, this.mapBtn);
+    grid.append(this.mapBtn, settings, howTo);
     this.grid = grid;
 
     const risky = document.createElement('div');
@@ -102,9 +106,9 @@ export class PauseOverlay implements Panel {
 
     this.menu.append(this.resumeBtn, grid, risky);
 
-    this.updateBtn = menuButton('UPDATE READY — RESTART NOW', { className: 'pause-update' });
+    this.updateBtn = menuButton('Update ready. Restart now', { className: 'pause-update' });
     this.updateBtn.hidden = true;
-    this.reloadBtn = menuButton('RELOAD THE GAME', { iconSvg: FRONT_DOOR_ICONS.restart, className: 'pause-update' });
+    this.reloadBtn = menuButton('Reload the game', { iconSvg: FRONT_DOOR_ICONS.restart, className: 'pause-update' });
     this.reloadBtn.hidden = true;
 
     const build = document.createElement('div');
@@ -118,8 +122,8 @@ export class PauseOverlay implements Panel {
     this.nav.add({ el: settings, activate: () => actions.settings() });
     this.nav.add({ el: howTo, activate: () => actions.howTo() });
     this.nav.add({ el: this.mapBtn, activate: () => this.openMap?.() });
-    this.nav.add({ el: restart, activate: () => this.confirm('restart', restart, 'SURE? RESTART', actions.restart) });
-    this.nav.add({ el: quit, activate: () => this.confirm('quit', quit, 'SURE? QUIT', actions.quit) });
+    this.nav.add({ el: restart, activate: () => this.confirm('restart', restart, 'Press again to restart', actions.restart) });
+    this.nav.add({ el: quit, activate: () => this.confirm('quit', quit, 'Press again to quit', actions.quit) });
     this.nav.add({ el: this.updateBtn, activate: () => actions.update() });
     this.nav.add({ el: this.reloadBtn, activate: () => this.onReload?.() });
   }
@@ -148,11 +152,12 @@ export class PauseOverlay implements Panel {
       this.menu.hidden = true;
       this.corner.hidden = true;
     } else {
-      this.setTitleText('PAUSED');
+      this.setTitleText('Paused');
       this.hint.hidden = true;
       this.menu.hidden = false;
       this.corner.hidden = false;
     }
+    this.setWhereText(this.where?.() ?? '');
     this.refresh();
     if (this.root.hidden) this.nav.focusElement(this.resumeBtn);
     this.root.hidden = false;
@@ -168,6 +173,9 @@ export class PauseOverlay implements Panel {
     if (this.reason === 'paused') this.actions.resume();
   }
 
+  /** Beside the title: the street, the hour, the money. Read as the menu opens. */
+  where: (() => string) | null = null;
+
   setMap(open: () => void): void {
     this.openMap = open;
     this.mapBtn.hidden = false;
@@ -175,7 +183,8 @@ export class PauseOverlay implements Panel {
 
   addButton(label: string, icon: FrontDoorIconName, activate: () => void, shown?: () => boolean): HTMLButtonElement {
     const b = menuButton(label, { iconSvg: FRONT_DOOR_ICONS[icon] });
-    this.grid.append(b);
+    // Where to go comes before how it is set up.
+    this.grid.insertBefore(b, this.grid.lastElementChild!.previousElementSibling);
     this.nav.add({ el: b, activate });
     if (shown) {
       if (!this.subscribedSettings && this.opts.onSettingsChange) {
@@ -220,7 +229,7 @@ export class PauseOverlay implements Panel {
     this.onReload = onReload;
     this.reloadBtn.hidden = onReload === null;
     if (onReload) {
-      this.setHintText('Still waiting for the graphics — your progress is saved');
+      this.setHintText('Still waiting for the graphics. Your progress is saved');
       this.nav.focusElement(this.reloadBtn);
     } else if (this.reloadBtn.classList.contains('nav-focus')) {
       this.nav.focusElement(this.resumeBtn);

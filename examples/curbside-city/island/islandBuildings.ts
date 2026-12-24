@@ -14,13 +14,13 @@ import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { addWorldLight, worldLight, type CityMapFile } from '../../../src/kits/urban/index';
 import { islandEnv, srgb, ubCloudShade, ubHash, ubNoise, type N } from './ubTsl';
+import { placeFor } from '../places/index';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const { abs, atan, attribute, cross, dFdx, dFdy, float, floor, fract, If, length, max, min, mix, normalize, positionWorld, select, sign, sin, smoothstep, step, texture, vec2, vec3, vec4 } = TSL as any;
 
 /** Facade kinds (aBox.x). */
 const KIND = { house: 0, shop: 1, motel: 2, trailer: 3, boathouse: 4, lighthouse: 5, wood: 6, police: 7, fire: 8, hospital: 9, unit: 10, skylight: 11, front: 12, stone: 13 } as const;
-const PORT_WALLS = ['#b36349', '#dbc18d', '#678d89', '#8da6ba', '#a04d38', '#ddd2bd', '#7a8991', '#dba061', '#9fada6', '#e8e3d7', '#c9a776', '#567386'];
 const COUNTRY_WALLS: readonly string[] = ['#ece6d8', '#8e3b2e', '#5d6b4a', '#4e5d6e', '#c9a24a', '#efe9dc', '#7a5a40', '#a8584a', '#9aa38a', '#ffffff', '#b89a74', '#6f7f86'];
 /** The original's paints (`world/lowKey.ts` WALLS, ROOFS) and shop signs (SIGNS). */
 export const WALLS: readonly string[] = ['#f4c7b8', '#f7e3a1', '#b9e4d0', '#a9d2ef', '#f2b5c9', '#efe9dc', '#d9c2ef', '#f6d0a0', '#c9e8a8', '#ffffff', '#e5d3b3', '#9fd8e0'];
@@ -63,7 +63,7 @@ export function planIslandBuildings(map: Pick<CityMapFile, 'lots' | 'piers'> & {
   const signs: SignBox[] = [];
   for (const l of map.lots) {
     if (l.kind === 'lighthouse' || l.kind === 'fire' || l.kind === 'building' || l.style) continue;
-    const wall = (country ? COUNTRY_WALLS : map.id === 'sterling' ? PORT_WALLS : WALLS)[l.wall ?? 0];
+    const wall = (country ? COUNTRY_WALLS : placeFor(map.id).buildings.walls ?? WALLS)[l.wall ?? 0];
     const roof = ROOFS[l.roof ?? 0];
     const sign = l.sign ? (signIndex.get(l.sign) ?? -1) : -1;
     const c = Math.cos(l.rot), sn = Math.sin(l.rot);
@@ -726,7 +726,7 @@ export function createIslandBuildings(map: Pick<CityMapFile, 'lots' | 'piers'> &
   root.name = 'island-buildings';
   const { boxes, gables, signs } = planIslandBuildings(map, country);
   if (boxes.length > 0) {
-    const walls = new THREE.Mesh(mergeBoxes(boxes, unitBox(), false), wallMaterial(country, map.id === 'sterling'));
+    const walls = new THREE.Mesh(mergeBoxes(boxes, unitBox(), false), wallMaterial(country, !!placeFor(map.id).buildings.masonry));
     walls.name = 'island-walls';
     walls.castShadow = walls.receiveShadow = true;
     root.add(walls);

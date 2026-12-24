@@ -26,6 +26,10 @@ export interface WindField {
   /** Uniform nodes for shaders that also need raw time or scalar strength. */
   uTime: N;
   uStrength: N;
+  /** Point the breeze along `(x, z)` (any length but zero). It swings round over a second or so. */
+  setDirection?(x: number, z: number): void;
+  /** The way it blows now, a unit vector (x, z). Read it; `setDirection` changes it. */
+  readonly direction?: Readonly<THREE.Vector2>;
   /** Trigger an immediate radial gust wave at world `(x, z)` (G key or UI button). */
   triggerGust(x: number, z: number): void;
   /** Advance wind time, camera wake motor, gust pulse decay and ambient meadow vortex. */
@@ -75,6 +79,7 @@ export function buildWind(): WindField {
   const uStrength = uniform(1);
   // Prevailing wind direction across the valley (matches lake fetch angle).
   const uDir = uniform(new THREE.Vector2(Math.cos(0.55), Math.sin(0.55)));
+  const uScroll = uniform(new THREE.Vector2());
   // Local motors: (x, z, radius, strength)
   const uBoatMotor = uniform(new THREE.Vector4(0, 0, 0, 0));
   const uCamMotor = uniform(new THREE.Vector4(0, 0, 0, 0));
@@ -86,7 +91,7 @@ export function buildWind(): WindField {
   const windAt = (worldXZ: N): N => Fn(() => {
     const p = worldXZ.toVar();
     // Scroll global 2D vector-noise field along prevailing breeze (60 m tile).
-    const scroll = uDir.mul(uTime.mul(0.055).mul(uStrength.mul(0.6).add(0.4)));
+    const scroll = uScroll;
     const uv1 = p.div(58.0).sub(scroll);
     const uv2 = p.div(22.0).sub(scroll.mul(1.85)).add(vec2(0.31, 0.73));
     const s1 = windNode.sample(uv1).level(float(0)).toVar();
@@ -134,11 +139,19 @@ export function buildWind(): WindField {
   let camInit = false;
   let gustAge = 99;
   const gustOrigin = new THREE.Vector2(0, 0);
+  const towards = uDir.value.clone();
+  /** How far the noise has drifted: kept, so a turn of the wind or a gale doesn't make the field jump. */
+  const uDrift = uScroll.value;
 
   return {
     windAt,
     uTime,
     uStrength,
+    direction: uDir.value,
+    setDirection(x, z) {
+      const l = Math.hypot(x, z);
+      if (l > 1e-6) towards.set(x / l, z / l);
+    },
     triggerGust(x, z) {
       gustOrigin.set(x, z);
       gustAge = 0;
@@ -146,6 +159,15 @@ export function buildWind(): WindField {
     update(dt, time, strength, camera, boatMotor) {
       uTime.value = time;
       uStrength.value = Math.max(0, strength);
+      const d = uDir.value, off = Math.atan2(d.x * towards.y - d.y * towards.x, d.dot(towards));
+      if (Math.abs(off) > 1e-4) {
+        const turn = off * Math.min(1, dt * 1.5), c = Math.cos(turn), n = Math.sin(turn);
+        d.set(d.x * c - d.y * n, d.x * n + d.y * c).normalize();
+      }
+      uDrift.addScaledVector(d, dt * 0.055 * (uStrength.value * 0.6 + 0.4));
+      // Whole tiles: both layers repeat, so the drift stays small enough for a phone's precision.
+      if (uDrift.x > 100) uDrift.x -= 100; else if (uDrift.x < -100) uDrift.x += 100;
+      if (uDrift.y > 100) uDrift.y -= 100; else if (uDrift.y < -100) uDrift.y += 100;
 
       // Boat motor: (x, z, radius, strength)
       uBoatMotor.value.set(boatMotor.x, boatMotor.z, boatMotor.w, boatMotor.w > 0 ? 1.8 : 0);

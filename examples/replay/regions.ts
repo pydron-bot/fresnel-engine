@@ -1,6 +1,10 @@
+import { eachPlace, placeFor, type CurbsideMapId } from '../curbside-city/places/index';
 import atlas from './regions.json';
 
-export type Region = keyof typeof atlas;
+export type Region = CurbsideMapId;
+interface Board { lines: number[][]; polygons: Record<string, number[][]>; roofs: number[][] }
+/** The places' boards, drawn from their maps (`extract-regions.mjs`). One without (the City) is a plain grid. */
+export const boards: Partial<Record<Region, Board>> = eachPlace((p) => (atlas as Record<string, Board>)[p.id]);
 const colors: Record<string, string> = {
   land: '#30594f',
   sand: '#bd935c',
@@ -12,12 +16,6 @@ const colors: Record<string, string> = {
   gravel: '#5d584f',
   dirt: '#58483e',
 };
-const base = {
-  lowkey: '#155366',
-  northridge: '#2d4544',
-  testlake: '#3f5b4d',
-  sterling: '#173f52',
-};
 
 /** Redraw only on track change. One textured plane accounts for all local roads. */
 export function mapCanvas(region: Region, x: number, z: number, w: number, d: number) {
@@ -26,17 +24,17 @@ export function mapCanvas(region: Region, x: number, z: number, w: number, d: nu
   canvas.width = Math.max(1, Math.round(w * scale));
   canvas.height = Math.max(1, Math.round(d * scale));
   const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = base[region];
+  ctx.fillStyle = placeFor(region).board.ground;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.scale(canvas.width / w, canvas.height / d);
   ctx.translate(w / 2 - x, d / 2 - z);
-  const { polygons, lines } = atlas[region];
+  const { polygons, lines } = boards[region]!;
   function path(points: number[], offset: number) {
     ctx.beginPath();
     ctx.moveTo(points[offset], points[offset + 1]);
     for (let i = offset + 2; i < points.length; i += 2) ctx.lineTo(points[i], points[i + 1]);
   }
-  for (const [kind, areas] of Object.entries(polygons) as [string, number[][]][]) {
+  for (const [kind, areas] of Object.entries(polygons)) {
     ctx.fillStyle = colors[kind];
     for (const points of areas) {
       path(points, 0);
@@ -86,5 +84,5 @@ export function fitRegion(
 }
 
 export function roofs(region: Region) {
-  return atlas[region].roofs;
+  return boards[region]!.roofs;
 }

@@ -227,14 +227,17 @@ async function main() {
       }),
       onSettingsChange: (fn) => settingsStore.subscribe(() => fn()),
       settingsSheet,
+      world: {
+        here: 'city',
+        status: () => ({ open: true, hour: 20.4, weather: 'clear', visited: true, progress: { jobs: 0, packages: 0, races: 0 } }),
+        onGo: () => {},
+      },
     },
   );
 
-  // Register standard Curbside title entries (LOW KEY, NORTHRIDGE, MY MAPS, OBSERVE, CHAOS RUN)
+  // Register standard Curbside title entries (My maps, Observe, Chaos Run)
   const offer = () => curbsideTitleOffer(currentSave(), settingsStore.current.testTools);
   frontDoor.title.addStandardEntries({
-    currentWorld: 'city',
-    onSwitchWorld: () => {},
     onMyMaps: () => {},
     onObserve: {
       sub: 'Watch the city',

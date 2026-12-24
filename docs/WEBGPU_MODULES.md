@@ -158,6 +158,42 @@ Engine modules added on top of the Render Lab port:
 | Module | Main exports | Notes |
 | --- | --- | --- |
 | `water/ocean.ts` | `CrestOcean`, `DEFAULT_OCEAN_CASCADES` | Open sea for games: the former WebGL `CrestWaveField` (same CPU `sample()` for boats / sharks / physics) with a TSL surface (one draw, no samplers). The lake water above stays `buildCrestWater`. |
+| `sky/cloudSheet.ts` | `CloudSheet`, `cloudSheetTexture` | Clouds for a phone: one dome, three texture reads, coloured by the sky's own light; `coverage` runs from broken cloud to a dark deck. Use it where `GameSky` runs with `clouds: false`. |
+| `water/stormSea.ts` | `StormSea`, `SeaWave`, `SeaSample`, `SeaLighting`, `SeaSpot`, `SeaLamp`, `ringGrid` | Open sea for boat games with a `state` from calm to storm, a coast (depth, shelter, surf), searchlights and lamps on the water. One draw. CPU `sample()` / `heightAt()` match the surface. [Guide](GUIDE.md#an-open-sea-and-a-boat). |
+| `water/foamField.ts` | `FoamField`, `WakeInput` | Wakes and churned water round a focus point, drawn by `StormSea`. |
+| `foliage/hyperBiomes.ts` | `buildBiomeSystem`, `buildBiomeTextureLibrary`, `BiomeLayout`, `BiomeSystem` | Pines, snags, palms, undergrowth and boulders with four levels of detail and impostors. See below. |
+| `foliage/hyperTrees.ts`, `foliage/hyperUndergrowth.ts` | `buildHyperForest`, `buildHyperUndergrowth` | Broadleaf woods and forest floor of the same family. |
+| `foliage/foliageField.ts` | `FoliageField`, `FOLIAGE_BUDGETS` | A place's plants by the tens of thousands: 32 m cells, two materials and one draw a kind and level, pictures past the last mesh, ground cover grown near the camera, a triangle budget. `buildHyperForest` stays for a handful of hero trees. |
+| `foliage/foliageKinds.ts` | `FOLIAGE_KINDS`, `layFoliageGeometry` | 35 kinds, each at three levels: broadleaves, conifers, palms, shrubs, hedges, flowers, ferns, grass, boulders, logs. |
+| `foliage/foliageTiles.ts` | `FOLIAGE_TILES`, `bakeFoliageTiles`, `buildFoliageTileTextures` | Their bark, rock and leaves, painted at load into one array texture. |
+
+### Biomes (hyper foliage)
+
+`buildBiomeSystem` draws whole woods from a list of places. The game decides where things grow; the system picks a
+level of detail per tree from its size on screen, fades between levels, and draws the far ones as impostors.
+
+```ts
+import { buildBiomeSystem, buildBiomeTextureLibrary, buildWind, type BiomeLayout } from 'fresnel-engine/webgpu';
+
+const layout: BiomeLayout = { trees: [], sagebrush: [], tropical: [], agave: [], boulders: [] };
+layout.trees.push({ x, y: heightAt(x, z), z, rotY: 1.2, scaleXZ: 0.9, scaleY: 1, species: 'pine' }); // or snag, palm, fanPalm
+layout.boulders.push({ x: x + 6, y: heightAt(x + 6, z), z, rotY: 0, scale: 1.5 });
+
+const wind = buildWind();
+const woods = buildBiomeSystem(layout, wind, buildBiomeTextureLibrary(256, 256), pipeline.renderer);
+scene.add(woods.group);
+
+// Each frame. The Vector4 is something that parts the grass: x, z, heading, speed.
+wind.update(dt, time, strength, camera, new THREE.Vector4(1e6, 1e6, 0, 0));
+woods.update(camera, options);
+```
+
+- `options` is a `BiomeOptions`: `season`, `sunDir`, `sunColor`, `windAnim`, `snow`, `wetness` and `sssStrength` are
+  required. `gameBudget: true` and a `lodBias` below 1 keep a phone inside its triangles; `impostors: false` drops the
+  far trees altogether.
+- Texture size is the memory knob: `buildBiomeTextureLibrary(128, 128)` for a phone.
+- `update` sorts every tree, so a game with a slow camera can call it a few times a second.
+- Try every option live in the [foliage page](../examples/features/hyper-foliage/main.ts).
 
 Game modules converted to node materials (they import `three/webgpu` + `three/tsl` and render through
 `GamePipeline`, on WebGPU or the WebGL 2 backend):
