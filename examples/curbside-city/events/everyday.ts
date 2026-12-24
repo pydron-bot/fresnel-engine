@@ -75,6 +75,7 @@ export class Everyday {
   private wasWet = false;
   private readonly inHand: Thing[] = [];
   private readonly heard = new WeakSet<Noise>();
+  private readonly bangs: Noise[] = [];
 
   constructor(private readonly world: EventWorld, private readonly shops: readonly Shop[], private readonly rand: () => number, private readonly flockSize = 10) {}
 
@@ -206,6 +207,8 @@ export class Everyday {
       const reach = n.kind === 'blast' ? 90 : n.kind === 'shot' ? 55 : n.kind === 'crash' ? 24 : 12;
       for (const f of this.flocks) if (Math.hypot(f.x - n.x, f.z - n.z) < reach) this.takeOff(f, n.x, n.z);
       if (n.kind !== 'blast' && n.kind !== 'shot') continue;
+      this.bangs.push(n);
+      if (this.bangs.length > 4) this.bangs.shift();
       // Far enough off not to run, near enough to see: they film it. The player will be in the picture.
       let films = 0;
       for (const p of this.near) {
@@ -263,6 +266,19 @@ export class Everyday {
   }
 
   // --- Pigeons -------------------------------------------------------------------------------------------------------
+
+  /** Up quickly, down slowly: what a flock overhead does after a bang at (x, z)'s end of town. */
+  startled(x: number, z: number): number {
+    const now = this.world.deps?.simTime ?? 0;
+    let most = 0;
+    for (const b of this.bangs) {
+      const age = now - b.at;
+      if (age < 0 || age > 14) continue;
+      const d = 1 - Math.hypot(b.x - x, b.z - z) / 130;
+      if (d > 0) most = Math.max(most, Math.min(1, age / 1.2) * Math.min(1, (14 - age) / 9) * d);
+    }
+    return most;
+  }
 
   private takeOff(f: Flock, x: number, z: number): void {
     if (f.up) return;

@@ -253,6 +253,8 @@ export interface CityLifeStepDeps {
 export class LivingCityDirector {
   activeIncident: ActiveCityScene | null = null;
   readonly activeScenes: ActiveCityScene[] = [];
+  /** What the last step was given: whoever steps after the town's life uses the same. */
+  deps: CityLifeStepDeps | null = null;
   private nextAmbientTimer = 9;
   private readonly lastOf = new Map<CitySceneKind, number>();
   /** Ambulances, fire engines, tow trucks and patrol cars, and what they are out on. */
@@ -452,6 +454,7 @@ export class LivingCityDirector {
     resolved?: { title: string; reward: number; fondnessPedId?: number };
     photographerFlashed?: boolean;
   } {
+    this.deps = deps;
     const { dt, simTime, hour, night, playerX, playerZ, traffic, crowd, pedModels, particles, flashes, surfaceY, restorePedLook } = deps;
 
     if (this.waterUniforms) {

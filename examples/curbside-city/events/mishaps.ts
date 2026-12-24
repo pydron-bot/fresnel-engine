@@ -467,17 +467,16 @@ function* planeDown(s: Stage, at: Spot): Script {
   let garage: { x: number; z: number } | null = null;
   for (let i = 0; i < 50 && !garage; i++) { const e = s.pick(graph.edges); const p = graph.lanePosition(e, 0.5, 2.6); const d = Math.hypot(p.x - plane.x, p.z - plane.z); if (d > 100 && d < 210) garage = p; }
   if (!garage) return;
-  s.finally(() => hooks.guide(null));
   hooks.sting('go');
-  hooks.guide(garage);
+  s.guide(garage);
   s.marked = false;
   const there = yield* s.until(() => { s.x = s.deps.playerX; s.z = s.deps.playerZ; return !s.deps.playerInCar || s.stopped(garage, 14); }, 80);
   if (!there || !s.deps.playerInCar) return;
   s.say('Pilot', 'That’ll do. Back to her, before somebody tows her.', 4);
   hooks.sound('pickup', s.deps.playerX, s.deps.playerZ);
-  hooks.guide(plane);
+  s.guide(plane);
   if (!(yield* s.until(() => { s.x = s.deps.playerX; s.z = s.deps.playerZ; return !s.deps.playerInCar || s.stopped(plane, 16); }, 80)) || !s.deps.playerInCar) return;
-  hooks.guide(null);
+  s.guide(null);
   hooks.pay(750, 'You got the pilot flying again');
   hooks.sting('pass');
   s.soft('plane');

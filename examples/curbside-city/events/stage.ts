@@ -5,8 +5,8 @@
  * left lying about is cleared once nobody is looking.
  */
 import type { CharacterModel, Outfit } from '../../../src/kits/characters/index';
-import type { RoadEdge, SidewalkPed, TrafficAgent } from '../../../src/kits/urban/index';
-import type { EventEnd, EventRun, WildlifeAnimal } from '../../../src/index';
+import type { RoadEdge, SidewalkPed, TrafficAgent, WildlifeAnimal } from '../../../src/kits/urban/index';
+import type { EventEnd, EventRun } from '../../../src/index';
 import type { PlaceLife } from '../places/types';
 import type { CityLifeStepDeps } from '../livingCity';
 import { walkTo } from '../cityServices';
@@ -230,6 +230,7 @@ export class Stage implements EventRun<EventWorld> {
   intensity = 0.5;
   /** On the radar. */
   marked = true;
+  private guiding = false;
   private script: Script | null = null;
   private readonly cars: Borrowed[] = [];
   private readonly people = new Set<SidewalkPed>();
@@ -258,7 +259,7 @@ export class Stage implements EventRun<EventWorld> {
     this.clock += dt;
     this.unshow();
     if (this.clock > (this.rules.limit ?? 170) || this.world.far(this.x, this.z) > (this.rules.leave ?? 230)) return false;
-    if (this.rules.blocks && this.hooks.busy()) return false;
+    if ((this.rules.blocks || this.guiding) && this.hooks.busy()) return false;
     for (let i = 0; i < this.tasks.length; i++) if (this.tasks[i](dt) === false) this.tasks.splice(i--, 1);
     if (this.marked) this.world.mark = this;
     return this.script ? !this.script.next().done : false;
@@ -270,6 +271,7 @@ export class Stage implements EventRun<EventWorld> {
     this.script?.return();
     this.script = null;
     for (const fn of this.undo.reverse()) fn();
+    this.guide(null);
     this.openRoads();
     for (const id of this.solids) this.hooks.solid(id, null);
     this.solids.clear();
@@ -390,6 +392,13 @@ export class Stage implements EventRun<EventWorld> {
   /** The player heard doing `kind` within `r` m of it in the last moments. */
   heard(kind: NoiseKind, at: { x: number; z: number }, r: number): boolean {
     return this.world.noises.some((n) => n.byPlayer && n.kind === kind && Math.hypot(n.x - at.x, n.z - at.z) < r);
+  }
+
+  /** Send the player's route there; null gives it back. It goes back by itself when the event is over. */
+  guide(to: { x: number; z: number } | null): void {
+    if (to === null && !this.guiding) return;
+    this.guiding = to !== null;
+    this.hooks.guide(to);
   }
 
   // --- Cars ----------------------------------------------------------------------------------------------------------

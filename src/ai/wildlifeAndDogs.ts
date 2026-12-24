@@ -560,7 +560,8 @@ export class SeagullFlockSystem {
     }
   }
 
-  update(simTime: number, anchorX: number, anchorZ: number): void {
+  /** `startled`: how frightened a bird over (x, z) is just now, 0..1. It climbs away and comes back down. */
+  update(simTime: number, anchorX: number, anchorZ: number, startled?: (x: number, z: number) => number): void {
     for (let i = 0; i < this.gulls.length; i++) {
       const g = this.gulls[i];
       if (Math.hypot(g.cx - anchorX, g.cz - anchorZ) > 190) {
@@ -570,7 +571,7 @@ export class SeagullFlockSystem {
       const a = simTime * g.speed + g.phase;
       const x = g.cx + Math.cos(a) * g.r;
       const z = g.cz + Math.sin(a) * g.r;
-      const y = g.alt + Math.sin(simTime * 2.3 + g.phase) * 1.6;
+      const y = g.alt + Math.sin(simTime * 2.3 + g.phase) * 1.6 + (startled ? startled(g.cx, g.cz) * 15 : 0);
       const bank = Math.sin(simTime * 5.2 + g.phase) * 0.22;
       this.dummy.position.set(x, y, z);
       this.dummy.rotation.set(0, -a + (g.speed > 0 ? 0 : Math.PI), bank);
@@ -594,6 +595,8 @@ export class OffshorePredatorSystem {
   x = 165;
   z = 0;
   heading = 0;
+  /** Led by a scene: it swims here, and has no interest in anybody, until this is null again. */
+  lead: { x: number; z: number; heading: number } | null = null;
   private angle = 0;
   private leaveTimer = 0;
   private disposed = false;
@@ -662,6 +665,15 @@ export class OffshorePredatorSystem {
     onCircling?: (x: number, z: number) => void,
   ): void {
     if (!this.group.visible) return;
+    if (this.lead) {
+      this.x = this.lead.x;
+      this.z = this.lead.z;
+      this.heading = this.lead.heading;
+      this.menace = 0;
+      this.state = 'patrol';
+      this.place(simTime);
+      return;
+    }
     const outDeep = swimmer !== null && offshoreDist > this.safeDistance;
     if (outDeep) {
       this.menace = Math.min(1, this.menace + dt * (0.14 + (offshoreDist - this.safeDistance) * 0.01));
@@ -724,6 +736,10 @@ export class OffshorePredatorSystem {
       if (this.leaveTimer <= 0) this.state = 'patrol';
     }
 
+    this.place(simTime);
+  }
+
+  private place(simTime: number): void {
     this.group.position.set(this.x, this.waterLevel + Math.sin(simTime * 3.2) * 0.06, this.z);
     this.group.rotation.y = this.heading;
   }

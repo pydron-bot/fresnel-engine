@@ -650,7 +650,8 @@ const NEWS_TEMPLATES: Readonly<Record<Exclude<NewsKind, 'event'>, readonly strin
   ],
 };
 
-function formatAreaName(raw: string): string {
+/** An area's name as people say it: "the Docks", not "THE DOCKS". */
+export function areaTitle(raw: string): string {
   const words = raw.toLowerCase().split(/\s+/).filter(Boolean);
   if (words.length === 0) return 'town';
   return words.map((w, i) => (i === 0 && w === 'the' ? w : w[0].toUpperCase() + w.slice(1))).join(' ');
@@ -669,11 +670,11 @@ export class TownNews {
   /** Something out of the ordinary, with what people say about it ({area} and {when} are filled in). */
   report(lines: readonly string[], x: number, z: number): void {
     if (this.items.length >= 8) this.items.shift();
-    this.items.push({ kind: 'event', area: formatAreaName(this.areaAt(x, z)), at: this.time, told: 0, lines });
+    this.items.push({ kind: 'event', area: areaTitle(this.areaAt(x, z)), at: this.time, told: 0, lines });
   }
 
   note(kind: Exclude<NewsKind, 'event'>, x: number, z: number): void {
-    const area = formatAreaName(this.areaAt(x, z));
+    const area = areaTitle(this.areaAt(x, z));
     for (const it of this.items) {
       if (it.kind === kind && it.area === area && this.time - it.at < 180) {
         it.at = this.time;

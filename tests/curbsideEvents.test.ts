@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
-import { ParticleSystem, type WildlifeAnimal } from '../src/index';
+import { ParticleSystem } from '../src/index';
 import { DynamicFlashLights } from '../src/kits/stylized';
-import { RoadGraph, SidewalkCrowdSim, TrafficSystem } from '../src/kits/urban';
+import { RoadGraph, SidewalkCrowdSim, TrafficSystem, type WildlifeAnimal } from '../src/kits/urban';
 import type { CityLifeStepDeps } from '../examples/curbside-city/livingCity';
 import { placesOf } from '../examples/curbside-city/placeLife';
 import { placeFor, type CurbsideMapId } from '../examples/curbside-city/places/index';

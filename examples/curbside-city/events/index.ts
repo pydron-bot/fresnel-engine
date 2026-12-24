@@ -127,6 +127,9 @@ export class CurbsideEvents {
     this.world.took(a);
   }
 
+  /** How frightened a bird over (x, z) is, 0..1: a bang near by, and how long ago. */
+  readonly startled = (x: number, z: number): number => this.everyday.startled(x, z);
+
   /** What is on the radar, if anything is. */
   get mark(): { x: number; z: number } | null {
     return this.world.mark;

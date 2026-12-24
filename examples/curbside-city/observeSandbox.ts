@@ -83,6 +83,9 @@ export interface ObserveSandboxCallbacks {
   setHudVisible(on: boolean): void;
   teleportTargets(): { label: string; x: number; y: number; z: number }[];
   onScenario(id: 'blast' | 'chase' | 'firefight' | 'fireworks' | 'rainyDusk' | 'race', aim: { x: number; y: number; z: number; fx: number; fz: number }): void;
+  /** Street events that can be started here and now (`events/`). */
+  events(): { id: string; title: string }[];
+  onEvent(id: string): void;
   onExit(): void;
 }
 
@@ -299,11 +302,25 @@ export class ObserveSandbox {
     }
     scSec.append(scRow);
 
+    // Street events
+    const evSec = this.mkSection('Street Events');
+    const evRow = document.createElement('div');
+    evRow.className = 'obs-row';
+    for (const ev of this.cb.events()) {
+      const b = document.createElement('button');
+      b.className = 'obs-chip';
+      b.dataset.event = ev.id;
+      b.textContent = ev.title;
+      b.onclick = () => this.cb.onEvent(ev.id);
+      evRow.append(b);
+    }
+    evSec.append(evRow);
+
     const hint = document.createElement('div');
     hint.className = 'obs-hint';
     hint.textContent = 'WASD move · Q/E down/up · Shift boost · Drag to orbit · Wheel/pinch zoom · On touch, left stick flies and ▲/▼ adjusts altitude.';
 
-    this.drawer.append(timeSec, wxSec, wantSec, simSec, camSec, tpSec, scSec, hint);
+    this.drawer.append(timeSec, wxSec, wantSec, simSec, camSec, tpSec, scSec, evSec, hint);
     this.root.append(bar, this.drawer);
     document.body.appendChild(this.root);
 

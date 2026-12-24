@@ -272,8 +272,7 @@ function* lift(s: Stage, at: Spot, who: SidewalkPed): Script {
   }
   if (!to) return;
   const { x, z } = to;
-  hooks.guide(to);
-  s.finally(() => hooks.guide(null));
+  s.guide(to);
   hooks.sting('go');
   s.say('Stranger', `${hooks.areaAt(x, z)}. Quickly, and I never met you.`, 5);
   hooks.heat(1.2, 'Driving a wanted man');
@@ -329,8 +328,7 @@ function* streetRace(s: Stage, at: Spot, racers: TrafficAgent[]): Script {
   const line = graph.lanePosition(end, 0.7, 0);
   let gate = null;
   if (joined) {
-    hooks.guide(line);
-    s.finally(() => hooks.guide(null));
+    s.guide(line);
     hooks.sting('go');
     gate = s.put('arch', line.x, line.z, Math.atan2(end.dx, end.dz));
     for (const n of ['3', '2', '1']) { hooks.toast(`Race for $600 · ${n}`); hooks.sound('horn', at.x, at.z, 0.6); yield* s.wait(1); }
