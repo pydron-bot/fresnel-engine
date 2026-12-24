@@ -2322,7 +2322,9 @@ export class VolumetricCloudsNode extends THREE.TempNode {
                   const tauSun = vec3(0.06, 0.14, 0.27).mul(exp(pNow.y.div(-8000.0)));
                   const tSunL = exp(tauSun.mul(airmass).negate()).toVar();
                   const sunHue = tSunL.div(max(tSunL.x, 1e-4));
-                  const lowW = float(1).sub(smoothstep(0.03, 0.2, elLocal)).mul(float(1).sub(u.night.mul(0.5)));
+                  // It is sunlight's colour only: gone before the moonlight floor below returns, or it tints night clouds pink.
+                  const sunGone = smoothstep(0.1, 0.16, u.sunDir.y.negate());
+                  const lowW = float(1).sub(smoothstep(0.03, 0.2, elLocal)).mul(float(1).sub(u.night.mul(0.5))).mul(float(1).sub(sunGone));
                   const sunColL = mix(u.sunCol, sunHue.mul(pow(tSunL.x, 0.3)).mul(1.45), lowW).toVar();
                   const sunUpLocal = smoothstep(-0.004, 0.06, elLocal).mul(float(1).sub(smoothstep(0.85, 1.0, u.night)));
                   const sunUpP = max(max(sunUp, sunUpLocal), litHere.mul(twi).mul(0.8));

@@ -13,6 +13,8 @@ export default defineConfig({
       { find: /^fresnel-engine\/characters$/, replacement: fileURLToPath(new URL('./src/kits/characters/index.ts', import.meta.url)) },
       { find: /^fresnel-engine\/combat$/, replacement: fileURLToPath(new URL('./src/kits/combat/index.ts', import.meta.url)) },
       { find: /^fresnel-engine\/stylized$/, replacement: fileURLToPath(new URL('./src/kits/stylized/index.ts', import.meta.url)) },
+      { find: /^fresnel-engine\/offline$/, replacement: fileURLToPath(new URL('./src/offline/index.ts', import.meta.url)) },
+      { find: /^fresnel-engine\/vite$/, replacement: fileURLToPath(new URL('./src/vite/index.ts', import.meta.url)) },
       { find: /^fresnel-engine$/, replacement: fileURLToPath(new URL('./src/index.ts', import.meta.url)) },
     ],
   },
