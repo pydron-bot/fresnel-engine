@@ -44,7 +44,7 @@ The Studio, the After Hours poster, the replay page and the save slots pick the 
 
 | Field | Plants |
 |---|---|
-| `standIns` | What stands for each plant kind in the map file and the country's woods. The colliders stay the map's. Kinds not named keep their models. |
+| `standIns` | What stands for each plant kind in the map file and the country's woods. The colliders stay the map's. Kinds not named keep their models. `raise` lifts them, for the ones a kit draws a tub or a bed under. |
 | `woods` | Trees over a ground (`on`), inside outlines (`inside`) or on some of the map's surfaces by their ids (`surfaces`), so far apart, with gaps or clearings, clear of roads, walls and paths. On hills `slope` and `below` keep them off cliffs and peaks. `under` adds ferns, boulders, logs and stumps between them. |
 | `rows` | Trees along the kerbs of some road kinds, or down a median |
 | `beds` | Flowers in an outline, with a clipped hedge round it |
@@ -146,4 +146,4 @@ kit: () => import('../sterling').then((m) => ({ parent, map, collision, authored
 
 `authored` is false on a map someone edited. Leave out anything tied to the published streets then. A kit must free everything it made in `dispose()`: maps change without a page load.
 
-A kit also gets the road `graph` and the coast's `field`. With `buildings: { kit: true }` it draws every building on the map itself and the game's own street fronts stay out: Palmera's hotels are made that way, in `resort/deco.ts`, from the lots' sizes, seeds and signs, so moving a lot in the Studio moves its hotel. `neon` hands back the signs that wet streets should mirror, and where the ground is wet enough to do it.
+A kit also gets the road `graph` and the coast's `field`. With `buildings: { kit: true }` it draws every building on the map itself and the game's own street fronts stay out: Palmera's hotels are made that way, in `resort/deco.ts`, from the lots' sizes, seeds and signs, so moving a lot in the Studio moves its hotel. `neon` hands back the signs that wet streets should mirror, where the ground is wet enough to do it, and how `bright` they are. `paved(x, z)` says where the kit laid paving, so that woods and grass keep off it.

@@ -92,7 +92,7 @@ Dolores, at the front desk, has three jobs. Five things happen here and nowhere 
 | Its events | `resort/events.ts` |
 | Planting, sky, colour, sounds, contracts | `places/palmera.ts` |
 
-After either script, run `node examples/replay/extract-regions.mjs` and `npx vitest run tests/curbsidePalmera.test.ts tests/curbsidePalmeraEvents.test.ts`. The first checks the grades, that boats float clear of each other, that nothing stands in a road, and the kit's size. The second plays each event to its end and cuts each one short.
+After either script, run `node examples/replay/extract-regions.mjs` and `npx vitest run tests/curbsidePalmera.test.ts tests/curbsidePalmeraEvents.test.ts`. The first checks the grades, that boats float clear of each other, that nothing stands in a road, and the kit's size. The second takes part in its events; `curbsideEvents.test.ts` plays each to its end and cuts it short, as it does every place's.
 
 `npm run test:curbside:palmera` looks at the place without a build, at noon, sunset, night and in rain. Add `-- --webgpu` for the other renderer, `-- --tier=high` for another tier, `-- --only=parade-night,pier` for some views, `-- --budget` for the heaviest views on every road, and `ROADMAP_SHOTS=<dir>` for pictures.
 
