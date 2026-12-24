@@ -24,6 +24,8 @@ export interface LinkEnd {
   end: string;
   /** Lay (or lay again) the road from node `from` through `via` to `at`. Without it the file's own road is the link's. */
   road?: { from: string; via: readonly Point[]; at: Point; id: string; style: 'causeway' | 'highway'; width: number; speed: number };
+  /** The file's roads that were shut because they led nowhere, by id: open now, their barriers gone. */
+  opens?: readonly string[];
 }
 
 export interface Link {
@@ -49,8 +51,8 @@ export const LINKS: readonly Link[] = [
   {
     // Over Northridge's gorge and up between the peaks; into Northpass from the south, by its tunnel.
     ends: [
-      { map: 'northridge', end: 'north-end', road: { id: 'r9-runon', from: 'gorge-n', via: [[6, -850], [6, -900]], at: [6, -1212], style: 'highway', width: 14, speed: 22 } },
-      { map: 'northpass', end: 'south-end' },
+      { map: 'northridge', end: 'north-end', road: { id: 'r9-runon', from: 'gorge-n', via: [[6, -850], [6, -900]], at: [6, -1212], style: 'highway', width: 14, speed: 22 }, opens: ['r9-bridge'] },
+      { map: 'northpass', end: 'south-end', road: { id: 'pass-tunnel', from: 'pass-top', via: [[312, 914], [318, 960], [318, 1010]], at: [318, 1290], style: 'highway', width: 14, speed: 22 } },
     ],
   },
 ];
@@ -77,6 +79,7 @@ export function withLinks(map: CityMapFile, links: readonly Link[] = LINKS): Cit
   const edges = [...map.roads.edges] as FileEdge[];
   let props = map.props;
   for (const { to, end } of mine) {
+    edges.forEach((e, i) => { if (end.opens?.includes(e.id ?? '')) edges[i] = { ...e, access: undefined }; });
     const at = nodes.findIndex((n) => n.id === end.end);
     const { road } = end;
     if (!road) {
@@ -90,7 +93,7 @@ export function withLinks(map: CityMapFile, links: readonly Link[] = LINKS): Cit
     else nodes[at] = node;
     const old = edges.findIndex((e) => e.id === road.id);
     const edge = {
-      ...edges[old], id: road.id, a: road.from, b: end.end, style: road.style, width: road.width, lanes: [1, 1], speed: road.speed,
+      ...edges[old], id: road.id, a: road.from, b: end.end, access: undefined, style: road.style, width: road.width, lanes: [1, 1], speed: road.speed,
       ...(road.style === 'highway' ? { major: true } : {}), via: road.via.map(([x, z]) => [x, z]),
     } as unknown as FileEdge;
     const was = old < 0 ? null : wayOf(edges[old], map.roads.nodes as FileNode[]);

@@ -7,13 +7,14 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { GameCameraRig } from '../src/core/camera';
-import type { CityMapFile } from '../src/kits/urban/index';
+import { WorldLift, type CityMapFile } from '../src/kits/urban/index';
 import { CurbsideCameraRig } from '../examples/curbside-city/curbsideCamera';
 import { graphFromMap } from '../examples/curbside-city/island/islandMap';
 import { bakeMapField } from '../examples/curbside-city/island/islandGround';
 import { forestSolids } from '../examples/curbside-city/island/forest';
 import { highwaySolids, planHighway } from '../examples/curbside-city/island/highwayDressing';
 import { planClosedRoadBarriers } from '../examples/curbside-city/island/islandModels';
+import { ROAD_GRADE, bakeTerrain } from '../examples/curbside-city/island/terrain';
 import { landAt } from '../examples/curbside-city/island/islandField';
 import { crossingRoads, pointIn, type CrossingRoad } from '../examples/curbside-city/crossing';
 import { Crossing, gateOf, type CrossingDeps, type CrossingPlayer, type Gate, type RoadAhead } from '../examples/curbside-city/crossingRuntime';
@@ -67,8 +68,10 @@ describe('the links between places', () => {
       const map = withLinks(raw);
       expect(JSON.stringify(raw)).toBe(text);
       const laid = new Set(linksOf(id).flatMap((l) => (l.end.road ? [l.end.road.id] : [])));
-      const others = (m: CityMapFile) => (m.roads.edges as readonly { id?: string }[]).filter((e) => !laid.has(e.id ?? ''));
+      const opened = new Set(linksOf(id).flatMap((l) => l.end.opens ?? []));
+      const others = (m: CityMapFile) => (m.roads.edges as readonly { id?: string; access?: string }[]).filter((e) => !laid.has(e.id ?? '')).map((e) => (opened.has(e.id ?? '') ? { ...e, access: 'opened' } : e));
       expect(others(map)).toEqual(others(raw));
+      for (const e of map.roads.edges as readonly { id?: string; access?: string }[]) if (opened.has(e.id ?? '') || laid.has(e.id ?? '')) expect(e.access, e.id).toBeUndefined();
       // Junctions keep their numbers: missions, spawns and the graph's own fixtures count on them.
       expect(map.roads.nodes.slice(0, raw.roads.nodes.length).map((n) => n.id)).toEqual(raw.roads.nodes.map((n) => n.id));
     }
@@ -120,7 +123,7 @@ describe('the links between places', () => {
   });
 
   it('the yards keep what stood in them: only the new junctions get their signs', () => {
-    for (const id of ['city', 'lowkey', 'northridge', 'sterling'] as const) {
+    for (const id of ['city', 'lowkey', 'northridge', 'sterling', 'northpass'] as const) {
       const made = load(id);
       const linked = withLinks(made);
       const [g0, g1] = [graphFromMap(made), graphFromMap(linked)];
@@ -139,10 +142,19 @@ describe('the links between places', () => {
   });
 
   it('no stunt ramp of the map as it was made stands on a road laid later', () => {
-    for (const id of ['city', 'lowkey', 'northridge', 'sterling'] as const) {
+    for (const id of ['city', 'lowkey', 'northridge', 'sterling', 'northpass'] as const) {
       const off = clearOfLinks(id);
       expect(curbsideRampsFor(load(id) as unknown as RampMapSource).filter((r) => !off(r.x, r.z)), id).toEqual([]);
     }
+  });
+
+  it('is level where Northpass and Northridge share it, and no steeper than a road before', () => {
+    const map = maps.get('northpass')!, graph = graphFromMap(map), land = bakeTerrain(map, graph)!, lift = new WorldLift(land);
+    const road = roads.get('northpass')![0], at = (d: number) => { const p = pointIn(road, d, 0); return lift.height(p.x, p.z); };
+    for (let d = -road.runOn; d <= 0; d += 4) expect(Math.abs(at(d) - at(COME_IN_AT)), `at ${d}`).toBeLessThan(0.5);
+    for (let d = 0; d < FOG_FROM; d += 4) expect(Math.abs(at(d + 4) - at(d)) / 4, `at ${d}`).toBeLessThan(ROAD_GRADE + 0.02);
+    // Room beside it: no hill in the way of the view from behind the car.
+    for (let d = -200; d < 60; d += 8) for (const side of [-12, 12]) { const p = pointIn(road, d, side); expect(lift.height(p.x, p.z) - at(d), `at ${d}`).toBeLessThan(1.5); }
   });
 
   it("Low Key's flame trees are the same ones", () => {

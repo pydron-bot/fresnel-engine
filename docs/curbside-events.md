@@ -2,11 +2,12 @@
 
 [Documentation](README.md) · [Curbside's places](curbside-places.md) · [Guide](GUIDE.md)
 
-Things happen in Curbside whether or not the player goes looking for them. There are three layers, all in `examples/curbside-city/events/`:
+Things happen in Curbside whether or not the player goes looking for them. They come in layers, all in `examples/curbside-city/events/`:
 
 | Layer | Where | What it does |
 |---|---|---|
 | The unexpected | `crime.ts`, `mishaps.ts`, `gatherings.ts`, `wild.ts`, listed in `catalogue.ts` | 35 staged events: robberies, breakdowns, parades, weather, animals |
+| A place's own | `park.ts`, named in the place's `life.events` | Northpass has four: elk crossing the road, a lost hiker, smoke below the lookout, and a train on a line that closed in 1961 |
 | The everyday | `everyday.ts` | Shops put boards out at opening time and take them in, umbrellas, running for a doorway, briefcases at rush hour, pigeons, people filming trouble from a distance |
 | The news | `bulletins.ts`, `TownNews` | The car radio reports what happened, and passers-by talk about it. Nothing is reported that did not happen |
 
@@ -16,7 +17,7 @@ The engine's `EventDirector` decides what comes next, `Stage` borrows what an ev
 
 Pause, open **Observe**, and pick one under **Street events**. From the console: `curbsideDemo.events.start('van-heist')`, and `curbsideDemo.events.list` names them all.
 
-`start` returns false when there is nowhere for it here: a crane needs a dock, a bear needs a mountain.
+`start` returns false when there is nowhere for it here: a crane needs a dock, a bear needs a mountain, the night train its old line.
 
 ## How they are paced
 
@@ -78,7 +79,7 @@ New shapes go in `models.ts` with a cap in `MODEL_CAP`. All of a kind are one in
 
 A power cut puts out whatever asks `powerAt(positionWorld.xz)` in its shader, or `addPowerCut(material)` for its glow. Street lamps, windows, shops, signs and neon do. A new sign or lit window needs it too.
 
-`tests/curbsideEvents.test.ts` runs every event in the catalogue to its end, cuts each short with the player in the middle, drives each of its cars off, and checks that nothing is left behind. `tests/curbsideEventsPlay.test.ts` plays the ways of joining in. `tests/helpers/curbsideTown.ts` is the town both use.
+`tests/curbsideEvents.test.ts` runs every event, the places' own too, to its end, cuts each short with the player in the middle, drives each of its cars off, and checks that nothing is left behind. `tests/curbsideEventsPlay.test.ts` plays the ways of joining in. `tests/helpers/curbsideTown.ts` is the town both use.
 
 ## For the score and the rest of the game
 

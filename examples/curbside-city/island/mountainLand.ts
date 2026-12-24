@@ -183,7 +183,8 @@ export function mountainWater(w: N, off: N, glow: N, o: MountainWaterOptions): N
   // What it mirrors.
   const eye = cameraPosition.sub(positionWorld).toVar(), v = normalize(eye).toVar();
   const facing = max(dot(n, v), 0.02).toVar();
-  const fres = pow(float(1).sub(facing), 5).mul(0.93).add(0.045).toVar();
+  // Where it lies still it mirrors more than water does: it is the lake's name.
+  const fres = pow(float(1).sub(facing), mix(5, 3, still)).mul(0.93).add(0.045).toVar();
   const r: N = TSL.reflect(v.negate(), n).toVar();
   r.y.assign(max(r.y, 0.012));
   r.assign(normalize(r));
@@ -205,9 +206,11 @@ export function mountainWater(w: N, off: N, glow: N, o: MountainWaterOptions): N
         const hit = smoothstep(-0.4, float(0.6).add(reach.mul(0.02)), land.add(crowns).sub(h)).mul(float(1).sub(found)).toVar();
         If(hit.greaterThan(0.01), () => {
           const lit = float(0.5).add(max(dot(lift.normalNode(p, true), islandEnv.sunDir), 0).mul(0.75)).mul(float(1).sub(night.mul(0.93)));
-          const c = mix(srgb(0.44, 0.43, 0.36), wood.rgb.mul(ubNoise(p.mul(0.3)).mul(0.7).add(0.6)), smoothstep(2, 6, wood.a)).mul(lit).toVar();
+          // Woods, bare rock over them, snow over that.
+          const bare = mix(srgb(0.42, 0.4, 0.36), srgb(0.93, 0.95, 0.98), smoothstep(196, 236, land.add(ubNoise(p.mul(0.03)).mul(40)).sub(20)));
+          const c = mix(bare, wood.rgb.mul(ubNoise(p.mul(0.3)).mul(0.7).add(0.6)), smoothstep(2, 6, wood.a)).mul(lit).toVar();
           // As hazy as it is far.
-          c.assign(mix(c, sky, smoothstep(160, 1500, reach).mul(0.75)));
+          c.assign(mix(c, sky, smoothstep(300, 2200, reach).mul(0.6)));
           seen.addAssign(c.mul(hit));
           found.addAssign(hit);
         });

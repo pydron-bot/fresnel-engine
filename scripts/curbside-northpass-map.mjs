@@ -89,7 +89,7 @@ function riverAt(r, x, z) {
 
 /** id, x, z, the height the land is asked for there, what is special. */
 const N = {
-  'south-end': [318, 1290, 76, { barrier: true, link: 'northridge' }],
+  'south-end': [318, 978, 76, { barrier: true, link: 'northridge' }],
   'pass-top': [300, 868, 76],
   'pass-foot': [262, 640, 56],
   motel: [214, 500, 41, { control: 'stop' }],
@@ -122,8 +122,8 @@ const N = {
 };
 const road = (id, a, b, style, width, via = [], more = {}) => ({ id, a, b, ...(via.length ? { via } : {}), style, width, lanes: [1, 1], ...more });
 const E = [
-  // The road from Northridge: as wide as there, and straight and level for the 300 m both maps share (`travel/stretch.ts`).
-  road('pass-tunnel', 'south-end', 'pass-top', 'highway', 14, [[318, 1010], [318, 960], [312, 914]], { speed: 22, major: true }),
+  // On from here the road to Northridge is the link's (`travel/links.ts`), on land laid for it below.
+  road('pass-tunnel', 'south-end', 'pass-top', 'highway', 11, [[312, 920]], { speed: 17, major: true }),
   road('pass-road', 'pass-top', 'pass-foot', 'highway', 11, [[290, 800], [272, 716]], { speed: 17, major: true }),
   road('pass-down', 'pass-foot', 'motel', 'highway', 11, [[244, 588], [216, 548]], { speed: 17, major: true }),
   road('village-road', 'motel', 'main-east', 'highway', 11, [[222, 446], [234, 384]], { speed: 14, major: true }),
@@ -180,6 +180,8 @@ const anchors = [
 /** Mountains with a shape of their own: x, z, how high above the walls round it, how wide. */
 const peaks = [[-120, -1240, 170, 330], [-520, -1130, 90, 260], [340, -1190, 110, 260], [-1240, -420, 110, 300], [-1250, 60, 90, 240], [1210, -520, 120, 320], [1230, 220, 100, 300], [760, 900, 80, 260], [-560, 1100, 100, 320], [-1080, 820, 90, 260], [60, 1180, 70, 220]];
 
+/** The way in from Northridge, straight and level past the map's edge: both maps have the same 300 m (`travel/stretch.ts`). */
+const WAY_IN = [[318, 1392], [318, 1010], [318, 960], [312, 914], [300, 868]], WAY_IN_Y = 76;
 const roadLines = E.map((e) => ({ e, line: curve([N[e.a], ...(e.via ?? []), N[e.b]].map((p) => [p[0], p[1]]), 10) }));
 /** Each road's asked heights: straight between its ends, the switchbacks by the length climbed. */
 for (const r of roadLines) {
@@ -216,6 +218,8 @@ function landAt(x, z) {
     const want = mix(r.ends[0], r.ends[1], n.s / n.length) + Math.max(0, n.d - 16) * 0.42 + (id === 'pass-road' ? spur : 0);
     h = mix(h, Math.min(h, want), 1 - ease((n.d - 60) / 90));
   }
+  const way = toLine(WAY_IN, x, z);
+  if (way.d < 190) h = mix(h, Math.min(h, WAY_IN_Y + Math.max(0, way.d - 20) * 0.42), 1 - ease((way.d - 80) / 110));
   // The gorge's rims, level where the bridge springs from.
   for (const r of water) {
     const n = riverAt(r, x, z), gorge = r === water[0] ? ease((n.y - 33) / 12) * (1 - ease((n.y - 104) / 8)) : 0;
@@ -430,7 +434,7 @@ const content = {
   races: [
     { id: 'race-switchbacks', name: 'SWITCHBACK SPRINT', points: legs([['foot-road', 0.1], ['switchbacks', 0.09], ['switchbacks', 0.2], ['switchbacks', 0.32], ['switchbacks', 0.43], ['switchbacks', 0.55], ['switchbacks', 0.66], ['switchbacks', 0.78], ['switchbacks', 0.9], ['switchbacks', 0.985]]) },
     { id: 'race-lake', name: 'ROUND MIRROR LAKE', points: legs([['shore-1', 0.1], ['shore-1', 0.9], ['shore-2', 0.6], ['shore-3', 0.4], ['shore-4', 0.1], ['shore-4', 0.9], ['grove-1', 0.6], ['grove-2', 0.5], ['grove-3', 0.5], ['camp-1', 0.6], ['camp-3', 0.5], ['covered', 0.5], ['fork-lane', 0.5], ['main-2', 0.2]]) },
-    { id: 'race-pass', name: 'DOWN THE PASS', points: legs([['pass-tunnel', 0.9], ['pass-road', 0.5], ['pass-down', 0.5], ['village-road', 0.5], ['main-1', 0.5]]) },
+    { id: 'race-pass', name: 'DOWN THE PASS', points: legs([['pass-tunnel', 0.55], ['pass-road', 0.5], ['pass-down', 0.5], ['village-road', 0.5], ['main-1', 0.5]]) },
   ],
   gangs: [],
   arcs: [{ id: 'main', name: 'Odd Jobs' }],
