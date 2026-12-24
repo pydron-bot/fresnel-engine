@@ -136,3 +136,34 @@ at `p6_shore`.
 
 - Before: `docs/benchmarks/storm-shots/before_webgpu_p6_shore.webp`, `before_webgl_p6_shore.webp`
 - After: `docs/benchmarks/storm-shots/after_webgpu_p6_shore.webp`, `after_webgl_p6_shore.webp`
+
+## 7. Labels, compass, village trees, and phone clouds
+
+**Before:** Over bright sunset skies, `"Ida / 280 m"` had only a bare faint text shadow and the compass strip was too translucent
+to read `E` / `SE` / `S` cleanly. The hillside above Skarv looked sparse and speckled (`rnd() * 0.5` thinning, small `0.55–0.97`
+scales, `5%` bare snags). On phone, `CloudSheet` used high-frequency ridged lumps with coarse sphere rings (`32×10`) and a tight
+horizon projection (`dir.y + 0.16`), causing harsh streaky/blocky bands near the horizon. Distant `pine` impostors in
+`hyperBiomes.ts` also cropped their orthographic bake box to `centerY = 9.2, radius = 6.4` (`y ∈ [2.8, 15.6]`), slicing off the
+bottom `2.8 m` of every pine trunk so islet pines on `phone` appeared to hover above the ridge.
+
+**After:**
+- Wrapped `#marker-name` / `#marker-far` in a dark rounded pill container matching `#objective`, darkened the `#compass::before`
+  fade backing, and brightened compass major labels and minor ticks for crisp legibility against bright peach/sunset skies.
+- Increased village pine density on desktop (`medium: 420 → 640`, `high: 700 → 1080`; kept `phone: 165` to respect the
+  `310,000` triangle limit), replaced speckled random thinning with smooth coherent coastal pine groves, increased scale to
+  `0.78–1.22`, and trimmed snag share (`5% → 2%`).
+- Tightened islet tree slope and margin checks in `world.ts` (`h >= 5.2`, `hMin >= 3.8` across `±3 m`, `slope <= 0.58`, slight
+  slope embed) so pines never perch above coarse `phone` terrain triangles.
+- Fixed `buildBiomeImpostor()` in `src/webgpu/foliage/hyperBiomes.ts` to compute its orthographic bake camera and billboard quad
+  from `sg.lod[0]`'s real bounding box (while keeping `sg.radius` unchanged so LOD distances and budgets stay identical), keeping
+  distant `pine` / `palm` / `fanPalm` trunks grounded all the way to the soil.
+- Smoothed `CloudSheet` (`src/webgpu/sky/cloudSheet.ts`) with domain-warped multi-octave FBM banks, `anisotropy = 4`, finer
+  dome rings (`40×18`), gentler horizon projection (`dir.y + 0.28`), and `detailFade` smoothing high-frequency lumps toward the
+  horizon.
+
+Parity & budget: identical on WebGPU and WebGL 2, `0` errors, `0` mid-play compiles. `p7_title`: `163` draws / `940,852` tris
+(`high`); `p7_labels`: `129` draws / `741,207` tris (`high`); `p7_clouds_phone`: `60` draws / `105,259` tris (`phone`);
+`p7_clouds_storm_phone`: `57` draws / `106,979` tris (`phone`).
+
+- Before: `docs/benchmarks/storm-shots/before_{webgpu,webgl}_p7_{title,labels,clouds_phone,clouds_storm_phone}.webp`
+- After: `docs/benchmarks/storm-shots/after_{webgpu,webgl}_p7_{title,labels,clouds_phone,clouds_storm_phone}.webp`

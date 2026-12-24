@@ -26,11 +26,11 @@ export const TIERS: Record<Tier['name'], Tier> = {
     bark: 128, leaf: 192, rain: 960, spray: 290, shadowMap: 1024, shadowSpan: 34, clouds: false,
   },
   medium: {
-    name: 'medium', engine: 'medium', pixelRatio: 1.5, terrainSegments: 300, sea: { around: 208, rings: 104, detail: true, lamps: 6 }, foam: 144, trees: 420, boulders: 40,
+    name: 'medium', engine: 'medium', pixelRatio: 1.5, terrainSegments: 300, sea: { around: 208, rings: 104, detail: true, lamps: 6 }, foam: 144, trees: 640, boulders: 40,
     bark: 256, leaf: 256, rain: 2200, spray: 500, shadowMap: 2048, shadowSpan: 48, clouds: true,
   },
   high: {
-    name: 'high', engine: 'high', pixelRatio: 2, terrainSegments: 380, sea: { around: 272, rings: 136, detail: true, lamps: 8 }, foam: 176, trees: 700, boulders: 90,
+    name: 'high', engine: 'high', pixelRatio: 2, terrainSegments: 380, sea: { around: 272, rings: 136, detail: true, lamps: 8 }, foam: 176, trees: 1080, boulders: 90,
     bark: 256, leaf: 256, rain: 3600, spray: 780, shadowMap: 2048, shadowSpan: 60, clouds: true,
   },
 };

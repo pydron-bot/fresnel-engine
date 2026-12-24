@@ -261,15 +261,18 @@ export class World {
       const x = isle ? isle.x + (rnd() - 0.5) * isle.rx * 1.5 : (rnd() - 0.5) * 500;
       const z = isle ? isle.z + (rnd() - 0.5) * isle.rz * 1.5 : -150 + rnd() * 270;
       const h = L.heightAt(x, z);
-      if (h < (isle ? 5 : 8.5) || h > 50 || !clear(x, z)) continue;
-      const slope = Math.hypot(L.heightAt(x + 2, z) - L.heightAt(x - 2, z), L.heightAt(x, z + 2) - L.heightAt(x, z - 2)) / 4;
-      if (slope > 0.75) continue;
-      // Woods in patches, thinning toward the bare top.
-      const patch = Math.sin(x * 0.027 + 1.2) * Math.cos(z * 0.034) + Math.sin((x + z) * 0.013);
-      if (patch < -0.1 + rnd() * 0.5 - (isle ? 0.8 : 0)) continue;
-      const scale = 0.55 + rnd() * 0.42;
+      if (h < (isle ? 5.2 : 6.2) || h > 56 || !clear(x, z)) continue;
+      const hE = L.heightAt(x + 3, z), hW = L.heightAt(x - 3, z), hS = L.heightAt(x, z + 3), hN = L.heightAt(x, z - 3);
+      const hMin = Math.min(h, hE, hW, hS, hN);
+      if (hMin < (isle ? 3.8 : 4.5)) continue;
+      const slope = Math.hypot(hE - hW, hS - hN) / 6;
+      if (slope > (isle ? 0.58 : 0.76)) continue;
+      // Coherent coastal pine groves framing the village and ridge instead of speckled thinning.
+      const patch = Math.sin(x * 0.024 + 1.2) * Math.cos(z * 0.03) + Math.sin((x + z) * 0.012);
+      if (patch < -0.35 - (isle ? 0.65 : 0)) continue;
+      const scale = 0.78 + rnd() * 0.44;
       layout.trees.push({
-        x, y: h - 0.2, z, rotY: rnd() * 6.3, scaleXZ: scale, scaleY: scale * (0.82 + rnd() * 0.3), species: rnd() < 0.05 ? 'snag' : 'pine', leanX: WIND.x * 0.05, leanZ: WIND.z * 0.05, seed: rnd(),
+        x, y: h - 0.35 - Math.max(0, slope - 0.15) * 0.75, z, rotY: rnd() * 6.3, scaleXZ: scale, scaleY: scale * (0.86 + rnd() * 0.28), species: rnd() < 0.02 ? 'snag' : 'pine', leanX: WIND.x * 0.04, leanZ: WIND.z * 0.04, seed: rnd(),
       });
     }
     for (let tries = 0; tries < 8000 && layout.boulders.length < this.tier.boulders; tries++) {
