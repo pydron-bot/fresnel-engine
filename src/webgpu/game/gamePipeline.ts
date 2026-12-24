@@ -48,6 +48,7 @@ import { WorldSlot } from './worldSlot';
 import type { FreedWorld } from './worldSwap';
 import { installSingleBranchBuilds } from '../core/branchBuilds';
 import { installStableShaderCode } from '../core/stableShaders';
+import { linkLate, type LateLinks } from '../core/lateLinks';
 
 /** Render Lab preset name for each engine quality tier. */
 /** Post inputs of `prewarm`'s real frames: the faded runtime effects at full strength. */
@@ -633,6 +634,7 @@ export class GamePipeline {
   private releasing: Promise<void> | null = null;
   private readonly sharedPipelines: () => number;
   private readonly reusedBuilds: () => number;
+  private readonly links: LateLinks;
 
   private constructor(info: GpuRendererInfo, scene: THREE.Scene, camera: THREE.PerspectiveCamera, opts: GamePipelineOptions, onFatal: (m: string) => void, shared: OnRenderer, from?: GamePipeline) {
     this.info = info;
@@ -642,6 +644,7 @@ export class GamePipeline {
       // The renderer's own instruments are on it already: this world only reads them.
       this.sharedPipelines = from.sharedPipelines;
       this.reusedBuilds = from.reusedBuilds;
+      this.links = from.links;
       this.waiting = true;
       this.slot = WorldSlot.supported(info.renderer) ? WorldSlot.open(info.renderer) : null;
     } else {
@@ -652,6 +655,7 @@ export class GamePipeline {
         const differences = twinDifferences(ours, built);
         console.log(`[instanceTwins] ${differences.length ? 'DIFFERENT' : 'same'} ${mesh.name || mesh.type}: ${differences.join('; ')}`);
       } : undefined);
+      this.links = linkLate(info.renderer);
       installShadowCuts(info.renderer);
       this.slot = WorldSlot.supported(info.renderer) ? WorldSlot.current(info.renderer) : null;
     }
@@ -722,6 +726,11 @@ export class GamePipeline {
 
   get isWebGPU(): boolean {
     return this.info.isWebGPU;
+  }
+
+  /** Does the browser say when a pipeline made ahead is ready (WebGPU; WebGL 2 with `KHR_parallel_shader_compile`)? */
+  get parallelCompile(): boolean {
+    return this.info.isWebGPU || !!(this.renderer.backend as unknown as { parallel?: object | null }).parallel;
   }
 
   get tier(): QualityTier {
@@ -1153,7 +1162,10 @@ export class GamePipeline {
             // Let the page repaint (loading bar) between the main-thread chunks; the GPU process keeps compiling.
             await yieldNow();
             // Its frames wait in line behind whatever the GPU process was given: a paced world gives it little at a time.
-            while (opts.pace && counted - finished > PACED_COMPILES && !this.disposed) await yieldNow();
+            while (opts.pace && counted - finished > PACED_COMPILES && !this.disposed) {
+              this.links.check(1);
+              await yieldNow();
+            }
           }
           opts.onProgress?.(b + 1, batches, 'build');
         }
@@ -1163,11 +1175,13 @@ export class GamePipeline {
         let ready = 0;
         const total = promises.length;
         opts.onProgress?.(0, total, 'compile');
-        await Promise.all(promises.map((p) => Promise.resolve(p).catch(() => undefined).then(() => {
+        const allReady = Promise.all(promises.map((p) => Promise.resolve(p).catch(() => undefined).then(() => {
           ready++;
           // Coalesced by the caller's UI; cheap.
           opts.onProgress?.(ready, total, 'compile');
         })));
+        while (!this.links.check(sliceMs)) await yieldNow();
+        await allReady;
         compileWaitMs = performanceNow() - tw;
       }
       const td = performanceNow();
@@ -1257,10 +1271,12 @@ export class GamePipeline {
             let ready = 0;
             const total = promises.length;
             this.onApplyingChange?.(true, { done: 0, total, phase: 'compile' });
-            await Promise.all(promises.map((p) => Promise.resolve(p).catch(() => undefined).then(() => {
+            const allReady = Promise.all(promises.map((p) => Promise.resolve(p).catch(() => undefined).then(() => {
               ready++;
               if (gen === this.applyGen) this.onApplyingChange?.(true, { done: ready, total, phase: 'compile' });
             })));
+            while (!this.links.check(RECORD_SLICE_MS)) await yieldNow();
+            await allReady;
             if (this.disposed || gen !== this.applyGen) break;
             for (let i = 0; i < 2 && !this.disposed && gen === this.applyGen; i++) {
               const restore = this.forcePrewarmState(false);
