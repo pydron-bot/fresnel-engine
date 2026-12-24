@@ -20,7 +20,7 @@ export interface EventHooks {
   /** The police radio, or the radio in the car. */
   scanner(text: string): void;
   say(who: string, text: string, seconds?: number): void;
-  sting(name: 'go' | 'pass' | 'fail'): void;
+  sting(name: 'go' | 'pass' | 'fail' | 'event'): void;
   pay(amount: number, reason: string): void;
   /** The player did wrong, seen or not: stars' worth, and what. */
   heat(stars: number, reason: string): void;
@@ -381,6 +381,7 @@ export class Stage implements EventRun<EventWorld> {
     this.also(() => {
       if (!this.near(this, r)) return;
       this.hooks.toast(text);
+      this.hooks.sting('event');
       return false;
     });
   }
