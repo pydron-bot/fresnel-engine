@@ -887,7 +887,24 @@ export class Renderer {
     this.beacon?.dispose();
     this.stormRain?.dispose();
     this.stormRain = null;
+    this.letGoOfTextures();
     await this.pipeline.release();
+  }
+
+  /**
+   * The art's textures outlive a renderer, and each keeps a listener that holds every renderer it was drawn with.
+   * Disposing them drops this one's copies and listeners. The next renderer uploads them again from their pictures.
+   */
+  private letGoOfTextures(): void {
+    this.dot.dispose();
+    this.scene.traverse((o) => {
+      const material = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+      for (const m of Array.isArray(material) ? material : material ? [material] : []) {
+        for (const value of Object.values(m)) {
+          if (value instanceof THREE.Texture && !value.isRenderTargetTexture) value.dispose();
+        }
+      }
+    });
   }
 
   // ------------------------------------------------------------- static scene

@@ -151,7 +151,9 @@ jobs:
               npm run test:tether:phone -- --backend=webgl
               npm run test:tether:phone -- --backend=webgpu
           - name: phone Curbside
-            run: CURBSIDE_DIST=dist-demo/curbside npm run test:curbside:phone -- --backend=webgl
+            run: CURBSIDE_DIST=dist-demo/curbside npm run test:curbside:phone -- --backend=webgl --only=turned-while-loading,thumbs,rotation,background,loss
+          - name: phone Curbside, from the title
+            run: CURBSIDE_DIST=dist-demo/curbside npm run test:curbside:phone -- --backend=webgpu --only=title
           - name: landmarks
             run: npm run test:curbside:landmarks
           - name: regions 1
