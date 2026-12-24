@@ -529,6 +529,12 @@ export class Hud {
         const gunning = !!ride && me.seat === 1;
         this.root.classList.toggle('riding', !!ride && !gunning);
         this.root.classList.toggle('gunning', gunning);
+        // The camera is behind the hull, so the sight goes where the gun points, not to the middle of the screen.
+        const aim = ride && !gunning ? world.driverAim(ride, me.yaw, me.pitch) : null;
+        const mark = aim && this.project ? this.project(aim) : null;
+        this.root.classList.toggle('sighting', !!mark);
+        this.cross.style.left = mark ? `${mark.x.toFixed(1)}px` : '';
+        this.cross.style.top = mark ? `${mark.y.toFixed(1)}px` : '';
         if (ride) {
           const T = VEHICLES[ride.kind];
           const hp = Math.max(0, ride.health / T.health);
@@ -624,8 +630,11 @@ export class Hud {
           this.lastScope = scopeStr;
           this.scope.style.opacity = scopeStr;
         }
-        const beacon = this.linked ? '' : me.beaconCd > 0 ? ` · BCN ${Math.ceil(me.beaconCd)}s` : this.touch || this.pad ? ' · BCN READY' : ` · ${this.keys.beacon} BCN`;
-        const sqText = `${squadNameOf(me)} · SCRAP ${Math.floor(me.scrap)}${me.repairing ? ' · REPAIRING' : beacon}`;
+        // A phone has room for about 24 letters here: the squad's initial, and no key names.
+        const ready = this.touch || this.pad ? 'BCN' : `${this.keys.beacon} BCN`;
+        const doing = me.repairing ? ` · REPAIR${this.touch ? '' : 'ING'}` : this.linked ? '' : ` · ${me.beaconCd > 0 ? `BCN ${Math.ceil(me.beaconCd)}s` : ready}`;
+        const squad = squadNameOf(me);
+        const sqText = `${this.touch ? squad[0] : squad} · SCRAP ${Math.floor(me.scrap)}${doing}`;
         if (sqText !== this.lastSquadBadge) {
           this.lastSquadBadge = sqText;
           this.squadBadge.textContent = sqText;

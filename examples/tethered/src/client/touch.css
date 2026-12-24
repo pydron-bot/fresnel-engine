@@ -348,6 +348,21 @@ body.touch-playing .pr-title {
   body.touch-playing .hud .vpanel {
     bottom: calc(max(12px, env(safe-area-inset-bottom, 0px)) + 202px);
   }
+  /* On board: the weapon readout's place, not across the vehicle. */
+  body.touch-playing .hud:is(.riding, .gunning) .vpanel {
+    top: calc(max(8px, env(safe-area-inset-top, 0px)) + clamp(44px, 12vmin, 54px) + 6px);
+    bottom: auto;
+    left: auto;
+    right: max(10px, env(safe-area-inset-right, 0px));
+    transform: none;
+    width: calc(50vw - 40px);
+    padding: 5px 8px;
+    white-space: normal;
+    text-align: right;
+    font-size: 10.5px;
+    line-height: 1.35;
+    letter-spacing: 0.06em;
+  }
   body.touch-playing .pr-card {
     top: calc(max(8px, env(safe-area-inset-top, 0px)) + clamp(44px, 12vmin, 54px) + 80px);
     left: auto;

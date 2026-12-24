@@ -2449,6 +2449,35 @@ export class World {
     this.events.push({ type: 'vehicleShot', id: v.id, p: p.id, from, to: end.pos });
   }
 
+  /** Where a driver's gun is and points, for a driver looking this way. */
+  private driverLine(v: Vehicle, yaw: number, pitch: number): { from: V3; dir: V3 } {
+    const f = forwardOf(v.yaw);
+    const shell = tuningOf(v).driverGun?.kind === 'shell';
+    const out = shell ? 3.1 : 2.8;
+    return {
+      from: { x: v.pos.x + f.x * out, y: v.pos.y + (shell ? 1.85 : 0.85), z: v.pos.z + f.z * out },
+      dir: dirFromAngles(yaw, shell ? clamp(pitch, -0.18, 0.42) : clamp(pitch, -0.65, 0.35)),
+    };
+  }
+
+  /** Where the driver's gun would hit the arena, or null without one: the aiming mark, since the camera is behind the hull. */
+  driverAim(v: Vehicle, yaw: number, pitch: number): V3 | null {
+    const dg = tuningOf(v).driverGun;
+    if (!dg) return null;
+    const { from, dir } = this.driverLine(v, yaw, pitch);
+    if (dg.kind !== 'shell') return add(from, scale(dir, this.col.ray(from, dir, dg.range)?.t ?? dg.range));
+    const vel = scale(dir, dg.speed ?? 62);
+    let at = from;
+    for (let i = 0; i < 30; i++) {
+      vel.y -= MOVE.gravity * SHELL_DROP * 0.1;
+      const len = Math.hypot(vel.x, vel.y, vel.z);
+      const hit = this.col.ray(at, scale(vel, 1 / len), len * 0.1);
+      if (hit) return add(at, scale(vel, hit.t / len));
+      at = add(at, scale(vel, 0.1));
+    }
+    return at;
+  }
+
   /** Driver weapon: Anvil 120mm cannon ('shell') or Kestrel twin chin flak hitscan. */
   private stepDriverGun(v: Vehicle, p: Player, inp: Input, dt: number): void {
     const dg = tuningOf(v).driverGun;
@@ -2456,19 +2485,14 @@ export class World {
     v.driverGunT = Math.max(0, (v.driverGunT ?? 0) - dt);
     if (!inp.fire || v.driverGunT > 0) return;
     v.driverGunT = dg.refire;
-    const f = forwardOf(v.yaw);
+    const { from, dir: line } = this.driverLine(v, inp.yaw, inp.pitch);
+    const dir = this.spreadDir(line, dg.spread);
     if (dg.kind === 'shell') {
-      const pitch = clamp(inp.pitch, -0.18, 0.42);
-      const from = { x: v.pos.x + f.x * 3.1, y: v.pos.y + 1.85, z: v.pos.z + f.z * 3.1 };
-      const dir = this.spreadDir(dirFromAngles(inp.yaw, pitch), dg.spread);
       const vel = scale(dir, dg.speed ?? 62);
       this.projectiles.push({ id: this.nextProj++, kind: 'shell', owner: p.id, team: p.team, pos: from, prev: copy(from), vel, age: 0, dead: false, fuse: 0, alt: false });
       p.lastFireT = this.time;
       this.events.push({ type: 'vehicleShot', id: v.id, p: p.id, from, to: add(from, scale(dir, 14)) });
     } else {
-      const pitch = clamp(inp.pitch, -0.65, 0.35);
-      const from = { x: v.pos.x + f.x * 2.8, y: v.pos.y + 0.85, z: v.pos.z + f.z * 2.8 };
-      const dir = this.spreadDir(dirFromAngles(inp.yaw, pitch), dg.spread);
       this.traceVsVehicle = dg.vsVehicle ?? 1.8;
       const end = this.trace(p, from, dir, dg.range, dg.damage, 1.4, 'kestrelgun', 1, -1, false, undefined, 0);
       this.traceVsVehicle = 1;

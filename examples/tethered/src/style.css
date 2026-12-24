@@ -166,13 +166,13 @@ body.touch .dev-links { display: none; }
 .rolepick b { color: var(--amber); margin-right: 4px; }
 .scoreboard .role { font-style: normal; font-size: 10px; letter-spacing: 0.1em; color: var(--dim); margin-left: 4px; }
 .hud.cloaked::after { content: ''; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 160px 30px rgba(120, 170, 255, 0.28); }
-/* Vehicles: ride prompt / bike readout above the bottom HUD; no crosshair or gun readout while riding. */
+/* Vehicles: ride prompt / bike readout above the bottom HUD; no gun readout while riding, and a crosshair only for a driver with a gun (hud.ts puts it on the target). */
 .vpanel { position: absolute; left: 50%; bottom: 120px; transform: translateX(-50%); font-size: 13px; letter-spacing: 0.12em; color: #e8e4da; background: rgba(10, 12, 16, 0.55); padding: 6px 14px; border-radius: 3px; white-space: nowrap; display: none; }
 .vpanel i { font-style: normal; color: var(--amber); border: 1px solid var(--amber); border-radius: 3px; padding: 0 5px; margin-right: 4px; }
 .vpanel b { color: var(--amber); margin-right: 6px; }
 .vpanel .vhp { color: #7fffb0; letter-spacing: 0; }
 .vpanel .vhp.low { color: #ff6050; }
-.hud.riding .crosshair, .hud.riding .weapon, .hud.gunning .weapon { display: none; }
+.hud.riding:not(.sighting) .crosshair, .hud.riding .weapon, .hud.gunning .weapon { display: none; }
 .vpanel .vheat { color: #ffd070; letter-spacing: 0; }
 .vpanel .vheat.hot { color: #ff6050; }
 .vpanel .vdep { color: #7fffb0; }
@@ -577,11 +577,11 @@ body.touch .tac-list button, body.touch .tac-tabs button, body.touch .tac-close 
 /* ---------------------------------------------------------------- Phase 6: First Sortie, Certs, Keybinds, Crosshair Editor */
 .sortie-coach { position: fixed; top: 72px; right: 16px; width: 256px; z-index: 28; background: rgba(9, 14, 21, 0.88); border: 1px solid rgba(94, 228, 255, 0.45); border-left: 3px solid var(--amber); padding: 9px 11px; color: var(--ink); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45); pointer-events: auto; }
 .sortie-coach.hidden { display: none; }
-/* Under the small map's neighbours on an upright phone, beside the small map on one held sideways: over no control and not over the sight. */
-body.touch-playing .sortie-coach { top: calc(max(8px, env(safe-area-inset-top, 0px)) + clamp(44px, 12vmin, 54px) + 146px); right: max(10px, env(safe-area-inset-right, 0px)); width: calc(100vw - 122px); max-width: 256px; padding: 6px 9px; }
+/* Beside the small map on an upright phone, under the score on one held sideways: over no control and not over the sight. (The lesson's arena has no objective, whose place this is.) */
+body.touch-playing .sortie-coach { top: calc(max(8px, env(safe-area-inset-top, 0px)) + clamp(44px, 12vmin, 54px) + 80px); right: max(10px, env(safe-area-inset-right, 0px)); width: calc(100vw - 122px); max-width: 256px; padding: 6px 9px; }
 body.touch-playing .sortie-coach .sc-skip { min-height: 32px; min-width: 44px; }
 @media (max-height: 460px) {
-  body.touch-playing .sortie-coach { top: calc(max(8px, env(safe-area-inset-top, 0px)) + clamp(44px, 12vmin, 54px) + 66px); left: calc(max(10px, env(safe-area-inset-left, 0px)) + 96px); right: auto; width: min(210px, calc(50vw - 150px)); }
+  body.touch-playing .sortie-coach { top: calc(max(8px, env(safe-area-inset-top, 0px)) + 42px); left: 50%; right: auto; transform: translateX(-50%); width: 232px; }
   body.touch-playing .sortie-coach .sc-hint { margin: 2px 0 4px; }
 }
 body:is([data-screen='paused'], .round-end) .sortie-coach { display: none; }

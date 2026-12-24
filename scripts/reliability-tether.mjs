@@ -358,6 +358,7 @@ await runChecks({
       await page.tap('#touch-controls [data-action=use]');
       await riding('tank');
       await phone.holding(await phone.centre('#touch-controls [data-action=fire]'), () => until('w.vehicleById(p.vehicle).driverGunT > 0'));
+      assert(await page.locator('.hud .crosshair').isVisible(), 'a sight for the driver');
       await phone.shot('tether-tank');
       await page.tap('#touch-controls [data-action=use]');
       await until('p.vehicle < 0');

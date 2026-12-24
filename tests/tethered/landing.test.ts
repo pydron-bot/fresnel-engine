@@ -111,6 +111,31 @@ describe('calling a vehicle', () => {
     expect(p.dropPodT).toBeLessThanOrEqual(0);
   });
 
+  it('shows a driver where the gun will hit', () => {
+    for (const [kind, pitch] of [['tank', 0.05], ['tank', -0.1], ['kestrel', -0.3]] as const) {
+      const wall = { min: { x: -30, y: 0, z: -42 }, max: { x: 30, y: 20, z: -40 } };
+      const w = new World({ ...flatMap(wall), vehicles: [{ kind, team: 0, pos: { x: 0, y: 0, z: 0 }, yaw: 0 }] }, { seed: 2 });
+      const p = w.addPlayer('D', 0, false);
+      step(w, {}, 2);
+      const v = w.vehicles[0];
+      p.vehicle = v.id;
+      p.seat = 0;
+      v.driver = p.id;
+      step(w, { [p.id]: { yaw: 0, pitch } }, 30);
+      const mark = w.driverAim(v, 0, pitch)!;
+      let end = null as { x: number; y: number; z: number } | null;
+      for (let i = 0; i < 240 && !end; i++) {
+        for (const e of step(w, { [p.id]: { yaw: 0, pitch, fire: i === 0 } })) {
+          if (kind === 'tank' ? e.type === 'explode' : e.type === 'vehicleShot') end = (e as { pos?: typeof mark; to?: typeof mark }).pos ?? (e as { to: typeof mark }).to;
+        }
+      }
+      expect(end, `${kind} ${pitch}`).not.toBeNull();
+      const far = Math.hypot(mark.x - v.pos.x, mark.z - v.pos.z);
+      expect(Math.hypot(end!.x - mark.x, end!.y - mark.y, end!.z - mark.z), `${kind} ${pitch}: ${JSON.stringify([mark, end])}`).toBeLessThan(1.5 + far * 0.08);
+    }
+    expect(new World(arena([{ kind: 'bike', team: 0, pos: { x: 0, y: 0, z: 0 }, yaw: 0 }]), { seed: 2 }).driverAim({ kind: 'bike' } as never, 0, 0)).toBeNull();
+  });
+
   it('keeps a Kestrel over the arena', () => {
     const w = new World(arena([{ kind: 'kestrel', team: 0, pos: { x: 0, y: 0, z: 0 }, yaw: 0 }]), { seed: 2 });
     const p = w.addPlayer('Pilot', 0, false);
