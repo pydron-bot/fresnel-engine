@@ -2,6 +2,37 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-24 — Typecheck fix (`orbit.test.ts`), Job 5 WebP shots, live Curbside `rc.57` (`phone`/`high`), starting Job 8
+
+### What's done
+- **Fixed `npm run typecheck`:** Added type predicate `(o): o is T.Mesh => ...` in `tests/tethered/orbit.test.ts:53`. Ran `npm run typecheck` last (`0` errors) and `vitest run tests/tethered/orbit.test.ts` (`4/4` passed).
+- **Added requested WebP verification shots (`docs/benchmarks/tether-shots/`, all ≤1280 wide, <150 KB):**
+  - `nightfall-crates.webp` (1280×720, 107.1 KB) — zero z-fighting on Nightfall crate tops.
+  - `basin-shadows.webp` (1280×720, 20.5 KB) — zero diagonal shadow-acne stripes on Basin foreground terrain.
+  - `deepcut-banner.webp` (1280×720, 81.5 KB) — assault banner clears base status line; sharp `Rivet`.
+  - `mood-twilight-smelter.webp` (960×540, 59.1 KB) — twilight palette wide view.
+  - `mood-dust-railhead.webp` (960×540, 61.9 KB) — dust palette wide view.
+  - `mood-storm-nightfall.webp` (960×540, 60.7 KB) — storm palette wide view.
+- **Note on Job 7:** Already completed and pushed in `c36afb8f` (see entry below: **`within target`**, `p50=22.75 ms`, **`p95=28.75 ms`**, `p99=32.75 ms`, `21 >50 ms`, `0` mid-match compiles, `300 -> 300` geos, `98 -> 98` tex, `0` errors).
+
+### Live Curbside `v9.0.0-rc.57` (`phone` & `high`, all 5 maps, both renderers — report only)
+- **20 / 20 passed with `0` console errors and `0` page errors** (normal `447–680 KB` frames; inspected `webgpu_city_high`, `webgpu_northridge_high`, `webgl_northridge_high` — new trees & plants render cleanly with no obvious faults).
+- Compared with `rc.54`/`rc.55`:
+  - WebGPU `phone`: load `9.8–13.4 s` (`+0.4–1.0 s` vs `rc.55`), post-load `p50=16.7 / p95=16.7–16.8 / max=166.6–166.7 ms`, `0+0` errs.
+  - WebGPU `high`: load `20.1–28.9 s`, post-load `p50=16.7 / p95=33.4 / max=183.2–200.1 ms`, `0+0` errs.
+  - WebGL 2 `phone`: load `14.9–23.4 s` (`webgl_northridge_phone` clean in `23.4 s`, confirming `rc.55` timeout was the deploy cert rollover), post-load `p50=16.7 / p95=16.8 / max=166.6–183.3 ms`, `0+0` errs.
+  - WebGL 2 `high`: load `29.4–47.1 s` (`city` `37.3 s` vs `40.2 s` on `rc.55`, `northridge` `47.1 s` vs `50.0 s` on `rc.56`, `p50=16.7 ms`), post-load `p50=16.7–33.3 / p95=33.4 ms` (`lowkey` `50.0 ms`, matching `rc.54` warm), `0+0` errs.
+- Will add **Job 9** (`ultra` + close/mid/far foliage inspection across all 5 maps × both renderers) right after **Job 8**.
+
+### Next (per `NOTES.md` 2026-12-24 07:35 UTC)
+1. **Job 8 (running now):** `wip/load-p1000` (`cc35ac7f`) unminified Curbside loading prototype in detached worktree `/home/dmw/dev/fresnel-wt/load-p1000-proto` (`30` cold loads, `city`/`northridge`, mixed order, `30 s` play, comparison shots, `KHR_parallel_shader_compile`, report in `docs/benchmarks/CURBSIDE_LOADING_PROTOTYPE.md`).
+2. **Job 9:** Live Curbside `rc.57` `high` + `ultra` foliage near/mid/far audit.
+3. **Job 10:** Reduce TETHER `phone` tier draws (`248–433`) toward `200` with batching + regression check.
+4. **Job 11:** Check whether TETHER leaks WebGL contexts, workers, or memory across repeated loads in one tab.
+
+### Blocked / Questions
+- None.
+
 ## 2026-12-24 — Post-Job-5 15.3m WebGPU `high` capture: `within target`, `p95=28.75 ms`, `0` mid-match compiles
 
 ### What was measured (`docs/benchmarks/tether-session-quadro-p1000.json`)
