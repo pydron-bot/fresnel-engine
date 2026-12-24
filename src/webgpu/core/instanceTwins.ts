@@ -5,15 +5,21 @@
  * after it, except instanced ones: each is given a build of its own, because the result holds that mesh's matrices
  * and colours. The code is the same: Curbside built 397 shaders while loading to get 123.
  *
- * Here the second mesh gets the first one's result with its own matrices and colours put in. Only where that is all
- * there is to it: the same material and everything else three goes by, matrices in a storage buffer
- * (`stableShaders.ts`, so WebGPU), and nothing else of the first mesh's in the result (motion vectors keep the last
- * frame's matrices, `range()` makes values per copy). Anything else is built as three does.
+ * Here the second mesh gets the first one's result with its own matrices and colours put in, and its own copy of last
+ * frame's matrices where there are motion vectors. Only where that is all there is to it: the same material and
+ * everything else three goes by, and nothing else of the first mesh's in the result (`range()` makes values per copy).
+ * Anything else is built as three does.
+ * WebGPU, where the matrices are in a storage buffer (`stableShaders.ts`).
  */
 import * as THREE from 'three/webgpu';
 import { STABLE, stabilizeInstances } from './stableShaders';
 
-interface Attribute { array: ArrayLike<number>; version: number; usage: number; updateRanges: { start: number; count: number }[]; clearUpdateRanges(): void; isInstancedBufferAttribute?: boolean }
+interface Range { start: number; count: number }
+interface Attribute {
+  array: Float32Array; version: number; usage: number; count: number; updateRanges: Range[];
+  clearUpdateRanges(): void; clone(): Attribute;
+  isInstancedBufferAttribute?: boolean; isInterleavedBufferAttribute?: boolean; offset?: number;
+}
 interface ValueNode { value?: unknown; isArrayBufferNode?: boolean }
 /** A buffer's `nodeUniform` is the node itself (a plain uniform's is a wrapper round it). */
 interface Binding { isStorageBuffer?: boolean; isNodeUniformBuffer?: boolean; nodeUniform?: ValueNode; clone(): Binding }
@@ -32,81 +38,207 @@ interface Nodes {
   getForRenderCacheKey(r: RenderObject): unknown;
   getForRender(r: RenderObject, useAsync?: boolean): BuiltState | Promise<BuiltState>;
 }
+interface Builder { needsPreviousData(): boolean; updateAfterNodes: object[] }
+interface EventNodes { new (type: string, f: () => void): object; BEFORE_FRAME: string; AFTER_OBJECT: string }
+const Events = (): EventNodes => (THREE as unknown as { EventNode: EventNodes }).EventNode;
 
-/** The colours as three's `instance()` reads them: an attribute of its own over the same numbers, kept in step. */
-const colourViews = new WeakMap<object, Attribute>();
+const matricesOf = (mesh: THREE.InstancedMesh) => mesh.instanceMatrix as unknown as Attribute;
+const coloursOf = (mesh: THREE.InstancedMesh) => mesh.instanceColor as unknown as Attribute | null;
+
+/** Last frame's matrices of a mesh, by its matrices: one copy for all its shaders, whoever builds them. */
+const lastMatrices = new WeakMap<Attribute, Attribute>();
+function lastOf(matrices: Attribute, clone = matrices.clone): Attribute {
+  let last = lastMatrices.get(matrices);
+  if (!last) {
+    last = clone.call(matrices);
+    last.count = last.array.length / 16;
+    lastMatrices.set(matrices, last);
+  }
+  return last;
+}
+
+/**
+ * What a vertex shader reads as attributes is another view of the mesh's own numbers: the colours, and on WebGL 2 the
+ * matrices, a column to an attribute. One view for all the shaders of a mesh, so it is uploaded once.
+ */
+const colourViews = new WeakMap<Attribute, Attribute>();
 function colourView(colours: Attribute): Attribute {
   let view = colourViews.get(colours);
-  if (!view) colourViews.set(colours, (view = new THREE.InstancedBufferAttribute(colours.array as Float32Array, 3) as unknown as Attribute));
+  if (!view) {
+    view = new THREE.InstancedBufferAttribute(colours.array, 3).setUsage(colours.usage as THREE.Usage) as unknown as Attribute;
+    view.version = colours.version;
+    colourViews.set(colours, view);
+  }
   return view;
+}
+const columnViews = new WeakMap<Attribute, { buffer: Attribute; columns: Attribute[] }>();
+function columnView(matrices: Attribute): { buffer: Attribute; columns: Attribute[] } {
+  let view = columnViews.get(matrices);
+  if (!view) {
+    const buffer = new THREE.InstancedInterleavedBuffer(matrices.array, 16, 1).setUsage(matrices.usage as THREE.Usage);
+    buffer.version = matrices.version;
+    const columns = [0, 4, 8, 12].map((offset) => Object.assign(new THREE.InterleavedBufferAttribute(buffer, 4, offset), { isInstancedBufferAttribute: true }));
+    view = { buffer: buffer as unknown as Attribute, columns: columns as unknown as Attribute[] };
+    columnViews.set(matrices, view);
+  }
+  return view;
+}
+
+/** So many separate changes wait for the next upload at most; past that, everything is sent. */
+const RANGES = 16;
+/** A changed mesh's numbers are due for upload through its view. What it was due before that and is not drawn yet, too. */
+function keepUp(source: Attribute, view: Attribute): void {
+  if (view.version === source.version) return;
+  const all = { start: 0, count: source.array.length };
+  view.updateRanges.push(...(source.updateRanges.length ? source.updateRanges : [all]));
+  if (view.updateRanges.length > RANGES) view.updateRanges.splice(0, Infinity, all);
+  source.clearUpdateRanges();
+  view.version = source.version;
+}
+/** {@link keepUp} for all of a mesh's views a shader reads, before the mesh is first drawn in a frame. */
+function keepUpEvent(state: BuiltState, mesh: THREE.InstancedMesh): object | null {
+  const matrices = matricesOf(mesh);
+  const colours = coloursOf(mesh);
+  const last = lastMatrices.get(matrices);
+  const reads = (view?: Attribute) => state.nodeAttributes.some((a) => view !== undefined && a.node?.attribute === view);
+  const pairs: [Attribute, Attribute][] = [];
+  if (colours && reads(colourViews.get(colours))) pairs.push([colours, colourViews.get(colours)!]);
+  for (const m of last ? [matrices, last] : [matrices]) {
+    const view = columnViews.get(m);
+    if (reads(view?.columns[0])) pairs.push([m, view!.buffer]);
+  }
+  if (!pairs.length) return null;
+  return new (Events())(Events().BEFORE_FRAME, () => { for (const [source, view] of pairs) keepUp(source, view); });
+}
+
+/** Which of a mesh's views `attribute` is, whoever made it. */
+function viewOf(attribute: Attribute, mesh: THREE.InstancedMesh): Attribute | null {
+  const matrices = matricesOf(mesh);
+  const colours = coloursOf(mesh);
+  if (colours && attribute.array === colours.array) return colourView(colours);
+  if (!attribute.isInterleavedBufferAttribute) return null;
+  for (const m of [matrices, lastMatrices.get(matrices)]) if (m && attribute.array === m.array) return columnView(m).columns[attribute.offset! / 4];
+  return null;
+}
+
+/** Give a build three made for `mesh` the views all its other shaders read. */
+function useViews(state: BuiltState, mesh: THREE.InstancedMesh): BuiltState {
+  for (const { node } of state.nodeAttributes) {
+    const view = node?.attribute && viewOf(node.attribute, mesh);
+    if (view) node.attribute = view;
+  }
+  // Before three's own event, which would clear what is due when it finds the mesh changed.
+  const event = keepUpEvent(state, mesh);
+  if (event) state.updateBeforeNodes.unshift(event);
+  return state;
+}
+
+/**
+ * three's `instance()` keeps last frame's matrices after each draw of the mesh it built for: on another mesh it finds
+ * none, and throws. Its event is the node made right after it asked whether last frame is needed. (Noted by a build's
+ * list of after-draw nodes: TSL hands out the builder behind a proxy, a new one each time.)
+ */
+const askedAt = new WeakMap<object, Set<number>>();
+let watching = false;
+function watchLastFrames(): void {
+  const proto = (THREE as unknown as { NodeBuilder?: { prototype: Builder } }).NodeBuilder?.prototype;
+  if (watching || typeof proto?.needsPreviousData !== 'function') return;
+  watching = true;
+  const needsPreviousData = proto.needsPreviousData;
+  proto.needsPreviousData = function (this: Builder) {
+    const needed = needsPreviousData.call(this);
+    if (needed) {
+      if (!askedAt.has(this.updateAfterNodes)) askedAt.set(this.updateAfterNodes, new Set());
+      askedAt.get(this.updateAfterNodes)!.add(new THREE.Node().id);
+    }
+    return needed;
+  };
+}
+/** What a build does after each draw of its mesh, and whether that is certain to be {@link watchLastFrames three's own}. */
+function afterDraw(state: BuiltState): { events: object[]; known: boolean } {
+  const events = state.updateAfterNodes.filter((n) => (n as { eventType?: string }).eventType === Events().AFTER_OBJECT);
+  const [event] = events as { id: number }[];
+  return { events, known: events.length === 1 && askedAt.get(state.updateAfterNodes)?.has(event.id - 1) === true };
 }
 
 const own = (group: Group) => group.bindings[0]?.groupNode?.shared !== true;
 const valueOf = (b: Binding) => b.nodeUniform?.value as (Attribute & Record<string, unknown>) | undefined;
 
-/** What in `state` belongs to the mesh it was built for; null where that is more than its matrices and colours. */
-function partsOf(state: BuiltState, mesh: THREE.InstancedMesh): { matrices: Binding[]; colours: NodeAttribute[] } | null {
-  // three's `instance()` keeps last frame's matrices after each draw of the mesh it built for. It does so whether or not
-  // the code reads them (a material with a velocity of its own doesn't): on another mesh it finds none, and throws.
-  const { AFTER_OBJECT } = (THREE as unknown as { EventNode: { AFTER_OBJECT: string } }).EventNode;
-  if (state.updateAfterNodes.some((n) => (n as { eventType?: string }).eventType === AFTER_OBJECT)) return null;
-  const matrices: Binding[] = [];
+/** What in `state` belongs to the mesh it was built for (what is read, where); null where that is more than can be put in for another. */
+function partsOf(state: BuiltState, mesh: THREE.InstancedMesh): { bindings: Map<Binding, 'now' | 'last'>; attributes: Set<NodeAttribute> } | null {
+  const matrices = matricesOf(mesh);
+  const last = lastMatrices.get(matrices);
+  const bindings = new Map<Binding, 'now' | 'last'>();
+  const attributes = new Set<NodeAttribute>();
+  const columns = { now: 0, last: 0 };
   for (const group of state.bindings) {
     if (!own(group)) continue;
     for (const b of group.bindings) {
       const value = valueOf(b);
-      if (value === (mesh.instanceMatrix as unknown)) matrices.push(b);
-      // Last frame's matrices, or numbers made for this mesh (a `uniformArray` is the material's, or the lights').
-      else if (value?.[STABLE] === true || (b.isNodeUniformBuffer && b.nodeUniform?.isArrayBufferNode !== true)) return null;
+      const which = value && (value === matrices ? 'now' : value === last ? 'last' : null);
+      if (which) {
+        bindings.set(b, which);
+        columns[which] += 4;
+      // Another mesh's matrices, or numbers made for this one (a `uniformArray` is the material's, or the lights').
+      } else if (value?.[STABLE] === true || (b.isNodeUniformBuffer && b.nodeUniform?.isArrayBufferNode !== true)) return null;
     }
   }
-  const colours: NodeAttribute[] = [];
   for (const a of state.nodeAttributes) {
     const attribute = a.node?.attribute;
     if (!attribute) continue;
-    if (mesh.instanceColor && attribute.array === mesh.instanceColor.array) colours.push(a);
-    else if (attribute.isInstancedBufferAttribute) return null;
+    if (viewOf(attribute, mesh)) {
+      attributes.add(a);
+      if (attribute.array === matrices.array) columns.now++;
+      else if (attribute.array === last?.array) columns.last++;
+    } else if (attribute.isInstancedBufferAttribute) return null;
   }
-  return matrices.length === 1 && colours.length <= 1 ? { matrices, colours } : null;
+  const { events, known } = afterDraw(state);
+  if (known ? !last : events.length > 0 || columns.last > 0) return null;
+  const colours = attributes.size - [...attributes].filter((a) => a.node!.attribute!.isInterleavedBufferAttribute).length;
+  return columns.now === 4 && (columns.last === 4 || columns.last === 0) && colours <= 1 ? { bindings, attributes } : null;
 }
 
 /** `state`, built for `from`, for `to`; null where it can't be. */
 export function twinState(state: BuiltState, from: THREE.InstancedMesh, to: THREE.InstancedMesh): BuiltState | null {
   const parts = partsOf(state, from);
-  if (!parts || (parts.colours.length > 0 && !to.instanceColor)) return null;
+  if (!parts || (from.instanceColor && !to.instanceColor)) return null;
+  const now = matricesOf(to);
+  const [lastFrame] = afterDraw(state).events;
+  const last = lastFrame ? lastOf(now) : null;
   const bindings = state.bindings.map((group) => {
     if (!own(group)) return group;
     const copy = Object.assign(Object.create(Object.getPrototypeOf(group)), group) as Group;
     copy.bindings = group.bindings.map((b) => {
-      if (!parts.matrices.includes(b)) return b;
+      const which = parts.bindings.get(b);
+      if (!which) return b;
+      const value = which === 'now' ? now : last!;
       return Object.assign(b.clone(), {
-        nodeUniform: Object.create(b.nodeUniform!, { value: { value: to.instanceMatrix, writable: true, enumerable: true } }),
-        _attribute: to.instanceMatrix,
-        _buffer: to.instanceMatrix.array,
+        nodeUniform: Object.create(b.nodeUniform!, { value: { value, writable: true, enumerable: true } }),
+        _attribute: value,
+        _buffer: value.array,
       });
     });
     return copy;
   });
-  let { nodeAttributes, updateBeforeNodes } = state;
-  if (parts.colours.length) {
-    const colours = to.instanceColor as unknown as Attribute;
-    const view = colourView(colours);
-    nodeAttributes = nodeAttributes.map((a) => (parts.colours.includes(a)
-      ? Object.assign(Object.create(Object.getPrototypeOf(a)), a, { node: Object.create(a.node!, { attribute: { value: view, writable: true, enumerable: true } }) })
-      : a));
-    // As three's `instance()` does for the mesh it built for (whose own stays in the list: it does no harm).
-    const Event = (THREE as unknown as { EventNode: { new (type: string, f: () => void): object; BEFORE_FRAME: string } }).EventNode;
-    updateBeforeNodes = [...updateBeforeNodes, new Event(Event.BEFORE_FRAME, () => {
-      if (view.version === colours.version) return;
-      view.clearUpdateRanges();
-      view.updateRanges.push(...colours.updateRanges);
-      colours.clearUpdateRanges();
-      view.version = colours.version;
-    })];
-  }
+  const colours = coloursOf(from);
+  const viewFor = (a: Attribute): Attribute => {
+    if (colours && a.array === colours.array) return colourView(coloursOf(to)!);
+    return columnView(a.array === matricesOf(from).array ? now : last!).columns[a.offset! / 4];
+  };
+  const nodeAttributes = state.nodeAttributes.map((a) => (parts.attributes.has(a)
+    ? Object.assign(Object.create(Object.getPrototypeOf(a)), a, { node: Object.create(a.node!, { attribute: { value: viewFor(a.node!.attribute!), writable: true, enumerable: true } }) }) as NodeAttribute
+    : a));
+  // As three's own event does for the mesh it built for.
+  const updateAfterNodes = state.updateAfterNodes.map((n) => (n !== lastFrame ? n : new (Events())(Events().AFTER_OBJECT, () => {
+    last!.array.set(now.array);
+    last!.version = now.version;
+  })));
   const State = state.constructor as new (...a: unknown[]) => BuiltState;
-  return new State(state.vertexShader, state.fragmentShader, state.computeShader, nodeAttributes, bindings, state.updateNodes,
-    updateBeforeNodes, state.updateAfterNodes, state.observer, state.hardwareClipping, state.transforms);
+  const twin = new State(state.vertexShader, state.fragmentShader, state.computeShader, nodeAttributes, bindings, state.updateNodes,
+    state.updateBeforeNodes, updateAfterNodes, state.observer, state.hardwareClipping, state.transforms);
+  const event = keepUpEvent(twin, to);
+  if (event) twin.updateBeforeNodes = [event, ...state.updateBeforeNodes];
+  return twin;
 }
 
 /** Everything three goes by, but for which mesh it is; and what that covered for: the parts a mesh may lack. */
@@ -123,57 +255,121 @@ const eligible = ({ object: o }: RenderObject) =>
   o.isInstancedMesh === true && !o.morphTexture && !(o as { skeleton?: unknown }).skeleton &&
   (o.instanceColor as { isStorageInstancedBufferAttribute?: boolean } | null)?.isStorageInstancedBufferAttribute !== true;
 
+/** Vertex inputs a built shader takes of the device's, counting the copy's and the vertex's number, which some drivers do. */
+const inputsOf = (s: BuiltState) => s.nodeAttributes.length + Number(s.vertexShader.includes('gl_InstanceID')) + Number(s.vertexShader.includes('gl_VertexID'));
+
+/**
+ * While three builds for `mesh`: it is given the one copy of last frame's matrices, and with `asAttributes` reads both
+ * as if there were more copies than a uniform buffer holds.
+ */
+function lending<T>(mesh: THREE.InstancedMesh, asAttributes: boolean, build: () => T): T {
+  const matrices = matricesOf(mesh);
+  const had = Object.getOwnPropertyDescriptor(matrices, 'clone');
+  const { clone } = matrices;
+  const counts: [Attribute, number][] = [];
+  const lend = (a: Attribute) => {
+    if (asAttributes) {
+      counts.push([a, a.count]);
+      a.count = Infinity;
+    }
+    return a;
+  };
+  matrices.clone = () => lend(lastOf(matrices, clone));
+  lend(matrices);
+  const done = () => {
+    if (had) Object.defineProperty(matrices, 'clone', had);
+    else delete (matrices as Partial<Attribute>).clone;
+    for (const [a, count] of counts) a.count = count;
+  };
+  let built: T;
+  try { built = build(); } catch (e) { done(); throw e; }
+  if (built instanceof Promise) return built.finally(done) as T;
+  done();
+  return built;
+}
+
 /**
  * Reuse builds between instanced meshes on `renderer`. Returns how many builds that saved so far. `check` is given
  * each reused state with the one three builds for the same mesh (which then costs what it saves: for tests).
  */
 export function shareInstanceBuilds(renderer: THREE.WebGPURenderer, check?: (ours: BuiltState, built: BuiltState, mesh: THREE.InstancedMesh) => void): () => number {
   const nodes = (renderer as unknown as { _nodes?: Nodes })._nodes;
-  const backend = renderer.backend as unknown as { isWebGPUBackend?: boolean };
+  const { isWebGPUBackend, gl } = renderer.backend as unknown as { isWebGPUBackend?: boolean; gl?: WebGL2RenderingContext };
   let saved = 0;
-  if (!backend.isWebGPUBackend || !nodes?.nodeBuilderCache || typeof nodes.getForRender !== 'function') return () => 0;
+  if (!isWebGPUBackend || !nodes?.nodeBuilderCache || typeof nodes.getForRender !== 'function') return () => 0;
+  const inputs = isWebGPUBackend ? Infinity : (gl!.getParameter(gl!.MAX_VERTEX_ATTRIBS) as number);
+  watchLastFrames();
+
   // Weakly: a build lasts as long as three keeps it, and the mesh it was made for.
   const first = new Map<string, { state: WeakRef<BuiltState>; mesh: WeakRef<THREE.InstancedMesh> }>();
+  /** Shaders with no vertex inputs to spare for the matrices. */
+  const full = new Set<string>();
   const original = nodes.getForRender;
+
+  /** three's own build for a mesh, as it can be shared. */
+  const buildFor = (r: RenderObject, key: string, useAsync?: boolean): BuiltState | Promise<BuiltState> => {
+    const mesh = r.object;
+    if (isWebGPUBackend) {
+      const built = lending(mesh, false, () => original.call(nodes, r, useAsync));
+      return built instanceof Promise ? built.then((s) => useViews(s, mesh)) : useViews(built, mesh);
+    }
+    if (!full.has(key)) {
+      const built = useViews(lending(mesh, true, () => original.call(nodes, r) as BuiltState), mesh);
+      if (inputsOf(built) <= inputs) return built;
+      full.add(key);
+      nodes.nodeBuilderCache.delete(nodes.getForRenderCacheKey(r));
+      nodes.get(r).nodeBuilderState = undefined;
+    }
+    // On a stand-in: three remembers for a mesh how its last frame's matrices are read.
+    r.object = Object.create(mesh) as THREE.InstancedMesh;
+    try { return useViews(lending(mesh, false, () => original.call(nodes, r) as BuiltState), mesh); } finally { r.object = mesh; }
+  };
+
   nodes.getForRender = function (r, useAsync) {
-    if (this.get(r).nodeBuilderState !== undefined || !eligible(r)) return original.call(this, r, useAsync);
+    // (WebGL 2: how the matrices are read is lent for the length of a build, so only for one that runs in one go.)
+    if (this.get(r).nodeBuilderState !== undefined || !eligible(r) || (useAsync && !isWebGPUBackend)) return original.call(this, r, useAsync);
     const cacheKey = this.getForRenderCacheKey(r);
     if (this.nodeBuilderCache.has(cacheKey)) return original.call(this, r, useAsync);
     const key = twinKey(r);
     const known = first.get(key);
     const state = known?.state.deref();
     const mesh = known?.mesh.deref();
-    if (state && mesh) {
-      stabilizeInstances(r.object);
-      const twin = twinState(state, mesh, r.object);
+    let twin: BuiltState | null = null;
+    // (One no mesh uses any more: three has let go of what it holds.)
+    if (state && mesh && state.usedTimes > 0) {
+      if (isWebGPUBackend) stabilizeInstances(r.object);
+      twin = twinState(state, mesh, r.object);
       if (twin) {
         saved++;
-        if (check) {
-          const built = original.call(this, r, false) as BuiltState;
-          check(twin, built, r.object);
-          return built;
+        if (!check) {
+          this.nodeBuilderCache.set(cacheKey, twin);
+          return original.call(this, r, useAsync);
         }
-        this.nodeBuilderCache.set(cacheKey, twin);
       }
-      return original.call(this, r, useAsync);
     }
     const remember = (s: BuiltState) => {
-      first.set(key, { state: new WeakRef(s), mesh: new WeakRef(r.object) });
+      if (twin) check!(twin, s, r.object);
+      else first.set(key, { state: new WeakRef(s), mesh: new WeakRef(r.object) });
       return s;
     };
-    const built = original.call(this, r, useAsync);
+    const built = buildFor(r, key, useAsync);
     return built instanceof Promise ? built.then(remember) : remember(built);
   };
   return () => saved;
 }
 
-/** A state's code with its uniforms numbered by first use, their declarations left out; and each one's type and value. */
+/** A uniform's declaration, in WGSL (`nodeUniform3 : vec2<f32>,`) and in GLSL (`vec2 nodeUniform3;`). */
+const DECLARED = /^[ \t]*(?:(nodeUniform\d+) : (.+?),?|(?:uniform )?((?:(?:low|medium|high)p )?\w+) (nodeUniform\d+);)$\n/gm;
+/**
+ * A state's code with its uniforms and buffers numbered by first use, their declarations left out (the order in which
+ * they are declared differs from build to build); and each uniform's type and value.
+ */
 function plain(state: BuiltState): { lines: string[]; uniforms: string } {
   const code = `${state.vertexShader}\n${state.fragmentShader}`;
-  const declared = new Map([...code.matchAll(/^\t(nodeUniform\d+) : (.+?),?$/gm)].map((m) => [m[1], m[2]]));
+  const declared = new Map([...code.matchAll(DECLARED)].map((m) => [m[1] ?? m[4], m[2] ?? m[3]]));
   const names = new Map<string, string>();
-  const lines = code.replace(/^\tnodeUniform\d+ : .+\n/gm, '').replace(/nodeUniform\d+/g, (n) => {
-    if (!names.has(n)) names.set(n, `u${names.size}`);
+  const lines = code.replace(DECLARED, '').replace(/nodeUniform\d+|(?:NodeBuffer_|\bbuffer)\d+/g, (n) => {
+    if (!names.has(n)) names.set(n, `${n.startsWith('nodeUniform') ? 'u' : 'b'}${names.size}`);
     return names.get(n)!;
   }).split('\n');
   const values = new Map<string, unknown>();
@@ -183,7 +379,7 @@ function plain(state: BuiltState): { lines: string[]; uniforms: string } {
     }
   }
   const text = (v: unknown) => String((v as { toArray?(): number[] } | null)?.toArray?.() ?? v);
-  return { lines, uniforms: [...names].map(([name, u]) => `${u} ${declared.get(name)} ${text(values.get(name))}`).join('\n') };
+  return { lines, uniforms: [...names].filter(([, u]) => u.startsWith('u')).map(([name, u]) => `${u} ${declared.get(name)} ${text(values.get(name))}`).join('\n') };
 }
 
 /** How a reused state differs from three's own for the same mesh, in anything the renderer reads; [] where it doesn't. */
