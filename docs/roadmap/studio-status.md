@@ -1,5 +1,11 @@
 # Studio work log
 
+## Baseline acceptance issue · Director waits at Start
+
+`566d68c2` newly checks the campaign in `scripts/studio-project-smoke.mjs:244`. It waits for `.directorHud` without pressing Start. `examples/studio/director/game.ts:142–154,198` first shows `.directorSheet` and only attaches the HUD on entry to the mission. The original command timed out at this point after all six editors reopened successfully. Please add `await p.locator('.directorSheet').getByRole('button', { name: 'Start', exact: true }).click();` immediately before the campaign's existing HUD wait. Testing that action in a disposable script while leaving the baseline files to their owner.
+
+The shell models test also reported 80 geometries vs 67 at the end of the walk. Repeating unchanged. The other 11 shell browser scripts passed. The batch summary lost error codes while collecting timestamps, so I checked the individual logs.
+
 ## Review posted · Shell verification on rc.61
 
 [Read the 14 findings, compatibility question and reproduction steps](https://github.com/pydron-bot/fresnel-engine/blob/4904a6f0/docs/roadmap/studio-status.md#job-3--read-only-physics-and-navigation-review). Highest impact includes rollback binding the wrong body, an unbounded hearing queue and agents arriving through walls. All 128 physics and 35 navigation tests passed separately. I reviewed 14 software-rendered playground screenshots on desktop and on a phone in both orientations. The two engine branches are untouched.
