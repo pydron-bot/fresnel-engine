@@ -81,6 +81,17 @@ function watch() {
     const live = !why;
     lastDrawn = drawn;
     if (log.frames.length < 60000) log.frames.push([t, live ? 1 : 0, page?.next?.state === 'preparing' ? 1 : 0, page?.map, why, page?.next?.progress ?? 0]);
+    // The car stays in the picture: the camera and it never move apart from one frame to the next.
+    const car = demo?.car?.group?.position;
+    const eye = demo?.camRig?.camera?.position;
+    if (live && car && eye && !demo.onFoot) {
+      const apart = Math.hypot(car.x - eye.x, car.z - eye.z);
+      // (Setting out is a jump of its own: from when the camera has caught up.)
+      if (log.demo === demo && log.caughtUp) log.jump = Math.max(log.jump, Math.abs(apart - log.apart));
+      log.caughtUp ||= apart < 40;
+      log.apart = apart;
+    }
+    log.demo = demo;
     log.drive?.(t);
   };
   raf(tick);
@@ -124,6 +135,8 @@ function driveTo({ to, from }) {
   demo.teleport(p.x - p.oz * lane, p.z + p.ox * lane, Math.atan2(p.ox, p.oz));
   const start = demo.crossing;
   const goal = to;
+  log.jump = 0;
+  log.caughtUp = false;
   log.trace = [];
   log.hits = [];
   log.drive = (t) => {
@@ -320,7 +333,7 @@ try {
       }
       await snap(`${from}-${to}-later`);
       if (!args.menu && !args.old) await page.keyboard.up('KeyW');
-      const { frames, hits, crossing } = await page.evaluate((n) => ({ frames: window.__travel.frames.slice(), hits: window.__travel.hits ?? [], crossing: window.curbsidePage.crossings.slice(n)[0] ?? null }), before);
+      const { frames, hits, jump, crossing } = await page.evaluate((n) => ({ jump: window.__travel.jump ?? 0, frames: window.__travel.frames.slice(), hits: window.__travel.hits ?? [], crossing: window.curbsidePage.crossings.slice(n)[0] ?? null }), before);
       let still = 0;
       // The same for the way there, while the next place got ready, and from the hand-over on.
       const longest = { way: 0, over: 0 };
@@ -359,6 +372,7 @@ try {
       if (was && !r.seamless) console.log(`  last seen of the next place: ${JSON.stringify(ahead)}; the car: ${JSON.stringify(last)}`);
       if (was) {
         if (!r.seamless) problems.push(`${leg}: went through the solid mist`);
+        if (jump > 30) problems.push(`${leg}: the car was ${Math.round(jump)} m out of the picture for a frame`);
         if (now.car !== was.car) problems.push(`${leg}: another car (${was.car}, ${now.car})`);
         // (On the way they may cool down by themselves: what counts is the last frame here and the first there.)
         if (now.stars < last.stars) problems.push(`${leg}: the stars went (${last.stars} to ${now.stars})`);
