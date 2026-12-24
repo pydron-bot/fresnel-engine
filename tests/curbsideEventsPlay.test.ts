@@ -41,7 +41,7 @@ describe('taking part', () => {
     const was = new Map(t.traffic.agents.map((a) => [a, [a.paintHex, a.wear]]));
     t.run(20, undefined, () => t.events.start('van-heist'));
     const van = t.traffic.agents.find((a) => a.sceneLocked && a.archetype === 'van')!;
-    expect(van.paintHex).toBe(0x3c4f45);
+    expect(van.paintHex).toBe(0x0f4a34);
     expect(van.wear).toBeLessThanOrEqual(0.12);
     t.events.stop();
     t.move(van.x + 600, van.z);

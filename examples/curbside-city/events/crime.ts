@@ -5,7 +5,8 @@ import { GUARD, OFFICER, ROBBER } from './outfits';
 import type { Script, Spot, Stage } from './stage';
 import { between, type CurbsideEvent } from './types';
 
-const ARMOURED = 0x3c4f45;
+/** Deep, as the sky takes most of the colour out of a roof. */
+const ARMOURED = 0x0f4a34;
 const quiet = (stars: number | undefined): boolean => (stars ?? 0) === 0;
 
 /** Officers get out of `car` and take whoever is left to it. True when all of them are aboard. */

@@ -105,7 +105,11 @@ export class EventProps {
     const toEye = normalize(cameraPosition.xz.sub(positionWorld.xz)), out = normalize(positionGeometry.xz);
     const body = smoothstep(0, 0.65, abs(dot(toEye, out)));
     const foot = smoothstep(0, 0.07, y), top = float(1).sub(smoothstep(0.8, 1, y));
-    m.colorNode = vec4(mix(vec3(0.33, 0.41, 0.48), vec3(0.9, 0.95, 0.98), water), water.mul(0.6).add(0.3).mul(body).mul(foot).mul(top));
+    // A burst pipe is white water; what stands over the sea is as dark as the cloud it hangs from, and darker higher up.
+    const storm = smoothstep(12, 30, attribute('aTall', 'float'));
+    const deep = mix(vec3(0.33, 0.41, 0.48), vec3(0.07, 0.1, 0.14), storm), light = mix(vec3(0.9, 0.95, 0.98), mix(vec3(0.62, 0.7, 0.76), vec3(0.24, 0.29, 0.35), y), storm);
+    const thick = mix(water.mul(0.6).add(0.3), water.mul(0.3).add(0.62), storm);
+    m.colorNode = vec4(mix(deep, light, water), thick.mul(body).mul(foot).mul(top));
     return m;
   }
 
