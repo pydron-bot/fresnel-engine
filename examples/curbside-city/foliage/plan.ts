@@ -424,7 +424,7 @@ export function planFoliage(spec: PlaceFoliage, site: FoliageSite): FoliagePlan 
         const kind = pick(u.mix, rand()), roll = rand(), reach = kind === 'fallenLog' ? 3 : 0.7;
         if (rand() < (u.gaps ?? 0) || !roots(x, z) || clear.road(x, z, 8) < 2 + reach || !clear.free(x, z, 1 + reach, reach) || !parkLawn(site, x, z, 0.3)) return;
         // Skip horizontal fallen logs on steep hillsides so neither end sticks out into thin air.
-        if (kind === 'fallenLog' && site.land && Math.hypot(site.land.slope(x, z, 1, 0), site.land.slope(x, z, 0, 1)) > 0.2) return;
+        if (kind === 'fallenLog' && site.land && Math.hypot(site.land.height(x + 1, z) - site.land.height(x - 1, z), site.land.height(x, z + 1) - site.land.height(x, z - 1)) * 0.5 > 0.2) return;
         plant(kind, x, z, laid(x, z), rand() * TAU, range(undefined, kind, roll), roll, FOLIAGE_KINDS[kind].trunk * FOLIAGE_KINDS[kind].height > 0.25);
       });
     }
