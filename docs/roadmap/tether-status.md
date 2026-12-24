@@ -2,6 +2,33 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-24 — Job 31: Curbside's new wake (`origin/wip/look` `a0c3d68f`) real-card audit (report only)
+
+Report only (nothing committed or pushed to Curbside). Built from `origin/wip/look` @ **`a0c3d68f`** (not `6c357651`) and ran all **48** 8-frame sequences (`0.25 s` apart, `384` frames total: `high` & `phone` × `day` & `night` × `beach` & `deep` × `sedan` & `bus` × `walk` / `60 km/h` / `turn`) on the **Quadro P1000** (`FRESNEL_GPU=1`, `gpu: 'nvidia'`, `webgpu`, east shore `center z=-180`, road-free `100 m` stretch; `beachOff = 2.5`, `deepOff = 5.5 + 1.5`). Uncontaminated `rAF` and `phase6.frame` timings were sampled for `1.1 s` **before** screenshot readback.
+
+### Boot crash found on `a0c3d68f`
+- **`ReferenceError: floatersOf is not defined`:** `examples/curbside-city/island/islandLook.ts:236` calls `floatersOf(placements)` without importing `floatersOf` from `./islandModels` (Vite bundles without running `tsc`). To run the wake captures, I added that single import line strictly inside the throwaway `/dev/shm/pw-tmp/look-wt` worktree (deleted and pruned after measurement). After that line, `0` console/page errors occurred across both tiers (only two benign WebGPU warnings: `Draw with a vertex count of 0` / `index count of 0`).
+
+### Does it look like water in motion?
+- **Much better than the white rings, yes on motion path — not finished yet on surface & spray quality:** Zero white rings remain anywhere across all 48 series (car, bus, swimmer, day, night, beach, deep, phone, high). The wake bends convincingly along turns (`j31_high_day_deep_bus_turn.webp`, `j31_high_night_deep_bus_turn.webp`, `j31_phone_night_deep_sedan_turn.webp`). However, up close the foam reads like flat opaque white paint splatters/confetti, airborne spray is nearly invisible, and a sharp straight diagonal wake crest cuts across shallow water.
+
+### What still looks wrong or unfinished (worst first)
+1. **Binary paint-splatter foam edges (`FoamField` threshold):** foam merges into stark flat opaque white islands (`j31_high_day_beach_sedan_60kmh_f1.webp`, `j31_high_night_deep_bus_60kmh_f2.webp`) and breaks behind a turning bus into disconnected white dots (`j31_high_day_deep_bus_turn_f4.webp`). Needs a softer multi-scale alpha falloff and translucent turquoise-to-white aerated halo.
+2. **Airborne spray is almost invisible:** despite `213–289` spray drops emitted per `1.75 s` on `high` (`58–168` on `phone`), there is barely any visible rising rooster-tail, side tyre sheet, or entry splash plume at `60 km/h` (`j31_high_day_beach_sedan_60kmh_f1.webp`, `j31_high_day_beach_bus_60kmh.webp`). Droplet sizes (`0.1–0.22 m`), launch heights, and mist alpha (`0.28`) vanish against bright sand and turquoise shallows.
+3. **Sharp straight diagonal wake-ray seam:** a thin crisp straight diagonal line shoots outward across the water from moving vehicles (`j31_high_day_beach_sedan_60kmh_f1.webp`, `j31_high_day_deep_bus_turn_f4.webp`, `j31_high_night_deep_bus_60kmh_f2.webp`, `j31_phone_day_deep_bus_turn.webp`) — looks like an overly sharp crest edge from `WaterDisturbers` rather than a rolling frothy V-arm.
+4. **Night water & foam are far too bright:** `j31_high_night_deep_bus_60kmh_f2.webp` and `j31_high_night_deep_bus_turn.webp` show electric cyan shallows and stark pure-white foam across the whole sea even well outside headlights/taillights (plus a sharp blue-to-purple horizon band at night).
+5. **Unrelated background notes seen in captures:** horizontal motion blur on buildings/trees on spawn frame `f0`, blocky horizon silhouettes, floating brown litter rectangles over water/beach, mud splatters stuck on sedan side panels even in sea water; also note `beachOff = 2.5` (`d = 0.25–0.33 m`) was already past `shore = -2`, so `playerSinking` bailed out after `0.6 s` even on the `beach` runs (`j31_high_day_beach_sedan_walk.webp`, `sink = 1.6 m`).
+
+### Per-frame cost (`webgpu`, Quadro P1000, `0` extra draws)
+| Config | Dry baseline `phase6.frame` (`med / p95`) | Dry `rAF` (`med / p95`) | Dry `draws / tris` | Water active `phase6.frame` (`med`) | Water `rAF` (`med / p95`) | Water `draws / tris` | Drops emitted / `1.75 s` (`walk` / `60 km/h` / `turn`) |
+|---|---:|---:|---:|---:|---:|---:|---|
+| `high` (`1280×720`, `192×192`, `240` patches) | `0.0 / 0.1 ms` | `19.4–20.9 / 23.0–27.5 ms` | `325–340 / 886k–945k` | **`0.6–0.9 ms`** | `18.2–20.8 / 20.4–31.1 ms` | `214–303 / 465k–773k` | `35–44` / `213–257` / `205–270` |
+| `phone` (`852×390`, `128×128`, `130` patches) | `0.0 / 0.1 ms` | `16.6–16.7 / 17.7–17.9 ms` | `94–107 / 170k–187k` | **`0.2–0.4 ms`** | `16.3–16.8 / 17.4–25.3 ms` | `54–85 / 103k–164k` | `6–20` / `73–168` / `58–143` |
+
+- Wake CPU + foam-field upload cost is **`+0.6–0.9 ms` on `high`** and **`+0.2–0.4 ms` on `phone`**, with **`0` extra draw calls**. `phone` stays locked at `60 fps`. (Water `rAF` is slightly lower than downtown dry baseline because looking seaward reduces scene draws.)
+- **Shots (`docs/benchmarks/wake-shots/`, `15` WebPs, `48–85 KB` each):** `12` 8-frame `4×2` contact sheets (`j31_{high,phone}_{day,night}_{beach,deep}_{sedan,bus}_{walk,60kmh,turn}.webp`) plus `3` full-size hero frames (`j31_high_day_beach_sedan_60kmh_f1.webp`, `j31_high_day_deep_bus_turn_f4.webp`, `j31_high_night_deep_bus_60kmh_f2.webp`).
+- **Next:** All Jobs 28–31 are complete and pushed. Entering the ~20-min poll loop (notes + `origin/main` for TETHER `0.32.0` + live Curbside version) until `2026-12-25 01:15 UTC` (6 h after the `19:15 UTC` note) unless new notes arrive.
+
 ## 2026-12-24 — Job 30: Storm Rescue stranger play-through (`feat/storm-polish` `f344a5ae`) & `19:15 UTC` note ack
 
 - **`19:15 UTC` note (`249cb683`) acknowledged:** leaving `scripts/reliability-tether.mjs` untouched on `feat/tether-aaa` for the landing agents to fix `upright-hud` ending on `watch=1`. Going forward, I will run the full `npm run test:tether:phone` suite instead of a single `--only=` filter. Also noted `origin/main` is still `9f7e122c` (`9.0.0-rc.60`, TETHER `0.32.0` not yet on `main`).
