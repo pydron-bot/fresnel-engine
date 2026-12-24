@@ -504,7 +504,7 @@ export {
 } from '../../ai/wildlifeAndDogs';
 
 // Urban Radar & World Map UI
-export { MinimapRadar, projectToRadar, type RadarBlip, type RadarRenderState } from '../../ui/radar';
+export { MinimapRadar, projectToRadar, RADAR_THEME, type RadarBlip, type RadarRenderState, type RadarTheme } from '../../ui/radar';
 export {
   WorldMapOverlay,
   worldToMapPixel,

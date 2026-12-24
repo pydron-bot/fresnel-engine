@@ -1069,6 +1069,26 @@ export class BarkSystem {
   }
 }
 
+interface ScreenBox {
+  readonly left: number;
+  readonly right: number;
+  readonly top: number;
+  readonly bottom: number;
+}
+
+/**
+ * Where the foot of a speech bubble goes, px down the screen, for one that points at (`x`, `y`): below the HUD's boxes
+ * at the top. Null where it can't be read: far below its speaker, or under a thumb's button. Pure.
+ */
+export function bubbleBottom(x: number, y: number, halfW: number, tall: number, hud: readonly ScreenBox[], buttons: readonly ScreenBox[]): number | null {
+  const across = (b: ScreenBox): boolean => b.right > x - halfW - 6 && b.left < x + halfW + 6;
+  let top = 6;
+  for (const b of hud) if (across(b)) top = Math.max(top, b.bottom + 6);
+  if (top + tall - y > 70) return null;
+  const foot = Math.max(y, top + tall);
+  return buttons.some((b) => across(b) && b.top < foot && b.bottom > foot - tall) ? null : foot;
+}
+
 /**
  * Zero-GC World-Projected Overhead Speech Bubble HUD (`SpeechBubbleOverlay`, `MAX_BUBBLES = 3`):
  * Projects `<b>{first}</b><span>{text}</span>` above the speaking `SidewalkPed`'s head and stacks overlapping bubbles!
@@ -1077,6 +1097,7 @@ export class SpeechBubbleOverlay {
   private readonly layer: HTMLDivElement;
   private readonly slots: {
     el: HTMLDivElement;
+    box: HTMLElement;
     nameEl: HTMLElement;
     textEl: HTMLSpanElement;
     bound: ActiveSpeechBubble | null;
@@ -1087,24 +1108,15 @@ export class SpeechBubbleOverlay {
     shown: boolean;
   }[] = [];
   private readonly proj = new THREE.Vector3();
-  /** The HUD's boxes, which a bubble keeps below. Measured now and then: they move seldom. */
+  /** The HUD's boxes, which a bubble keeps below, and the thumbs' buttons, which it is never under. Measured now and
+   * then: they move seldom. */
   hud: () => readonly (Element | null | undefined)[] = () => [];
-  private boxes: { left: number; right: number; bottom: number }[] = [];
+  thumbs: () => Iterable<Element> = () => [];
+  private boxes: ScreenBox[] = [];
+  private buttons: ScreenBox[] = [];
   private measureIn = 0;
 
   constructor(parent: HTMLElement = document.body) {
-    if (!document.getElementById('fe-speech-css')) {
-      const st = document.createElement('style');
-      st.id = 'fe-speech-css';
-      st.textContent = `
-        #fe-speech-layer{position:fixed;inset:0;pointer-events:none;z-index:26;overflow:hidden;font-family:'Inter',system-ui,sans-serif;}
-        .fe-say{position:absolute;left:0;top:0;will-change:transform,opacity;transition:opacity 0.12s linear;}
-        .fe-say-box{transform:translate(-50%,-100%);max-width:210px;background:rgba(12,16,28,0.90);border:1px solid rgba(125,211,252,0.45);border-radius:10px;padding:5px 9px;color:#f8fafc;font-size:11.5px;line-height:1.28;box-shadow:0 6px 18px rgba(0,0,0,0.48);}
-        .fe-say-box::after{content:'';position:absolute;left:50%;bottom:-5px;transform:translateX(-50%) rotate(45deg);width:8px;height:8px;background:rgba(12,16,28,0.90);border-right:1px solid rgba(125,211,252,0.45);border-bottom:1px solid rgba(125,211,252,0.45);}
-        .fe-say-box b{display:block;font-size:10px;letter-spacing:0.04em;text-transform:uppercase;color:#38bdf8;margin-bottom:1px;}
-      `;
-      document.head.appendChild(st);
-    }
     this.layer = document.createElement('div');
     this.layer.id = 'fe-speech-layer';
     for (let i = 0; i < MAX_BUBBLES; i++) {
@@ -1118,7 +1130,7 @@ export class SpeechBubbleOverlay {
       box.append(nameEl, textEl);
       el.appendChild(box);
       this.layer.appendChild(el);
-      this.slots.push({ el, nameEl, textEl, bound: null, x: 0, y: 0, halfW: 60, tall: 38, shown: false });
+      this.slots.push({ el, box, nameEl, textEl, bound: null, x: 0, y: 0, halfW: 60, tall: 38, shown: false });
     }
     parent.appendChild(this.layer);
   }
@@ -1136,8 +1148,9 @@ export class SpeechBubbleOverlay {
       this.measureIn = 20;
       this.boxes = this.hud().flatMap((el) => {
         const r = el?.getBoundingClientRect();
-        return r && r.height > 0 && r.top < h * 0.5 ? [{ left: r.left, right: r.right, bottom: r.bottom }] : [];
+        return r && r.height > 0 && r.top < h * 0.5 ? [r] : [];
       });
+      this.buttons = [...this.thumbs()].map((el) => el.getBoundingClientRect()).filter((r) => r.height > 0);
     }
     for (let i = 0; i < MAX_BUBBLES; i++) {
       const s = this.slots[i];
@@ -1154,9 +1167,11 @@ export class SpeechBubbleOverlay {
         s.bound = b;
         s.nameEl.textContent = b.speakerFirst;
         s.textEl.textContent = b.text;
-        const estW = Math.min(210, b.text.length * 6.4 + 20);
-        s.halfW = estW * 0.5;
-        s.tall = 16 + Math.ceil((b.text.length * 6.4) / 186) * 15 + 10;
+        // Its real size, whatever the text size is set to: read once, as the words change.
+        s.el.style.display = 'block';
+        s.halfW = s.box.offsetWidth * 0.5;
+        s.tall = s.box.offsetHeight;
+        s.el.style.display = s.shown ? 'block' : 'none';
       }
       const ped = peds[b.pedId];
       if (!ped || ped.mode === 'down') {
@@ -1172,7 +1187,7 @@ export class SpeechBubbleOverlay {
         s.shown = false;
         continue;
       }
-      sx = Math.max(85, Math.min(w - 85, sx));
+      sx = Math.max(s.halfW + 6, Math.min(w - s.halfW - 6, sx));
       for (let j = 0; j < i; j++) {
         const o = this.slots[j];
         if (o.shown && Math.abs(sx - o.x) < s.halfW + o.halfW && Math.abs(sy - o.y) < s.tall) {
@@ -1181,15 +1196,13 @@ export class SpeechBubbleOverlay {
       }
       // Under the score, the stars and the radio's line, never across them; one that would hang far below its speaker
       // is left out.
-      let top = 6;
-      for (const b2 of this.boxes) if (b2.right > sx - s.halfW - 6 && b2.left < sx + s.halfW + 6) top = Math.max(top, b2.bottom + 6);
-      const below = top + s.tall - sy;
-      if (below > 70) {
+      const y = bubbleBottom(sx, sy, s.halfW, s.tall, this.boxes, this.buttons);
+      if (y === null) {
         s.el.style.display = 'none';
         s.shown = false;
         continue;
       }
-      if (below > 0) sy += below;
+      sy = y;
       s.x = sx;
       s.y = sy;
       const fadeIn = Math.min(1, b.age / 0.16);

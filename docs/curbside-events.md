@@ -14,7 +14,7 @@ The engine's `EventDirector` decides what comes next, `Stage` borrows what an ev
 
 ## See any of them
 
-Pause, open **Observe**, and pick one under **Street Events**. From the console: `curbsideDemo.events.start('van-heist')`, and `curbsideDemo.events.list` names them all.
+Pause, open **Observe**, and pick one under **Street events**. From the console: `curbsideDemo.events.start('van-heist')`, and `curbsideDemo.events.list` names them all.
 
 `start` returns false when there is nowhere for it here: a crane needs a dock, a bear needs a mountain.
 

@@ -13,6 +13,8 @@ import { RotateOverlay } from './rotateOverlay';
 import { TitleScreen, type TitleMode } from './titleScreen';
 import { NOOP_FRONT_DOOR_AUDIO, type FrontDoorAudio, type FrontDoorInputSource } from './types';
 import { VersionHistory, type ReleaseEntry } from './versionHistory';
+import { WorldMapScreen, shieldSvg, type WorldMapScreenOptions } from './worldMapScreen';
+import { atlasPlace, formatHour } from './atlas';
 
 export interface FrontDoorHooks {
   startGame(): void;
@@ -35,6 +37,8 @@ export interface FrontDoorConfig {
   /** Optional engine `SettingsSheet` (or custom settings panel) opened by SETTINGS. */
   settingsSheet?: SettingsSheet;
   onOpenSettings?(onClose: () => void, showFocus: boolean): Panel | void;
+  /** The places and what is known of them: puts the world map on the title and in the pause menu. */
+  world?: Pick<WorldMapScreenOptions, 'here' | 'status' | 'onGo'>;
   loadReleases?: () => Promise<readonly ReleaseEntry[]> | readonly ReleaseEntry[];
 }
 
@@ -46,6 +50,7 @@ export class FrontDoor {
   readonly character: CharacterPicker;
   readonly rotate: RotateOverlay;
   readonly countdown: Countdown;
+  readonly worldMap: WorldMapScreen | null;
   readonly stack = new MenuStack();
   private pausedForRotate = false;
   private activeSettingsPanel: Panel | null = null;
@@ -69,6 +74,8 @@ export class FrontDoor {
         onSettings: () => this.openSettings(),
         onHowTo: () => this.openHowTo(),
         onCharacter: () => this.openCharacter(),
+        onVersions: () => this.openVersions(),
+        onWorldMap: config.world && (() => this.openWorldMap()),
         version: config.version,
         forceInstallTip: config.forceInstallTip,
         onSettingsChange: config.onSettingsChange,
@@ -83,7 +90,6 @@ export class FrontDoor {
         settings: () => this.openSettings(),
         howTo: () => this.openHowTo(),
         restart: () => {
-          this.audio.ui('confirm');
           hooks.restart();
           hooks.setPaused(false);
         },
@@ -120,6 +126,28 @@ export class FrontDoor {
       audio,
     );
     this.countdown = new Countdown(parent, audio);
+    const { world } = config;
+    this.worldMap = world
+      ? new WorldMapScreen(
+          parent,
+          {
+            here: world.here,
+            status: world.status,
+            onGo: (id) => {
+              if (id !== world.here) {
+                world.onGo(id);
+                return;
+              }
+              this.worldMap!.hide();
+              this.stack.pop(this.worldMap!);
+              if (this.title.isOpen) this.play();
+              else this.hooks.setPaused(false);
+            },
+            onClose: () => this.stack.pop(this.worldMap!),
+          },
+          audio,
+        )
+      : null;
     this.rotate = new RotateOverlay(
       parent,
       () => this.onPortrait(),
@@ -145,6 +173,7 @@ export class FrontDoor {
     this.pausedForRotate = false;
     if (this.hooks.isPaused()) this.hooks.setPaused(false);
     this.stack.closeAll();
+    this.syncPlace();
     this.title.open(best, this.input.lastDevice);
     this.stack.push(this.title);
   }
@@ -153,7 +182,23 @@ export class FrontDoor {
     const pauses = this.input.consumePause();
     for (let cmd = this.input.consumeNav(); cmd; cmd = this.input.consumeNav()) this.route(cmd);
     if (pauses % 2 === 1) this.togglePause();
-    if (this.title.isOpen) this.title.setDevice(this.input.lastDevice);
+    if (this.title.isOpen) {
+      this.title.setDevice(this.input.lastDevice);
+      this.syncPlace();
+    }
+  }
+
+  /** The plate on the title: where the player is about to drive, and how it is there now. */
+  private syncPlace(): void {
+    const { world } = this.config;
+    const place = world && atlasPlace(world.here);
+    if (!place) return;
+    const now = world.status(world.here);
+    this.title.setPlace(shieldSvg(place), place.name, `${formatHour(now.hour)}, ${now.weather === 'clear' ? 'clear' : now.weather === 'rain' ? 'raining' : 'snowing'}`);
+  }
+
+  openWorldMap(): void {
+    this.worldMap?.openOn(this.stack, this.input.lastDevice !== 'touch');
   }
 
   openPause(): void {

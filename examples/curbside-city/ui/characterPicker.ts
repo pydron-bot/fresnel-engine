@@ -31,7 +31,7 @@ export const CHARACTER_FIGURES: Record<PlayerCharacter, string> = {
   </svg>`,
 };
 
-export const CHARACTER_LABELS: Record<PlayerCharacter, string> = { male: 'MALE', female: 'FEMALE' };
+export const CHARACTER_LABELS: Record<PlayerCharacter, string> = { male: 'Male', female: 'Female' };
 
 export interface CharacterPickerOptions {
   getCharacter(): PlayerCharacter;
@@ -54,7 +54,7 @@ export class CharacterPicker implements Panel {
     this.root = root;
     this.nav = new MenuNav(root);
     card.innerHTML = `
-      <header class="sheet-head"><h2>CHARACTER</h2></header>
+      <header class="sheet-head"><h2>Character</h2></header>
       <div class="sheet-body character-choices"></div>`;
     const close = document.createElement('button');
     close.type = 'button';
