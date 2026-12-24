@@ -185,6 +185,23 @@ describe('a page getting ready behind the one on screen', () => {
     expect([keys(), intervals.size, timers.size]).toEqual([0, 0, 0]);
   });
 
+  it('what it attaches to something the page keeps comes off with it, on screen or dropped', () => {
+    const kept = new Target();
+    const on = () => kept.on.get('change')?.size ?? 0;
+    const attach = () => (kept as unknown as EventTarget).addEventListener('change', () => {});
+    next.run(attach);
+    expect(on()).toBe(1);
+    scope.goLive(p.canvas as never);
+    expect(on()).toBe(1);
+    scope.close();
+    expect(on()).toBe(0);
+    const other = scope.prepare([], { html: [], body: [] }, StandbyPage.globalsOf(p.win));
+    other.run(attach);
+    expect(on()).toBe(1);
+    scope.drop();
+    expect(on()).toBe(0);
+  });
+
   it('dropped, none of its callbacks ever runs', async () => {
     let ran = 0;
     let settled!: () => void;

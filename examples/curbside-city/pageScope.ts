@@ -44,7 +44,7 @@ export class PageScope {
       const next = self.nextPage;
       if (fn && next && next.listen(this ?? win, type, fn, opts)) return;
       add.call(this, type, fn, opts);
-      // (One on something of the next session's own goes with that thing.)
+      // (The next session's page keeps count of its own.)
       if (fn && self.on && !next) self.noteListener(this, type, fn, opts);
     };
     const remove = proto.removeEventListener;
@@ -239,7 +239,7 @@ export class PageScope {
     this.behind = null;
     this.stoodIn = next;
     this.away = false;
-    next.goLive(canvas, keep, keepHtmlAttrs);
+    for (const l of next.goLive(canvas, keep, keepHtmlAttrs)) this.noteListener(l.target, l.type, l.fn, l.opts);
     return took;
   }
 

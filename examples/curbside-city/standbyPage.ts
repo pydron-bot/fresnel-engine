@@ -38,6 +38,8 @@ export class StandbyPage {
   /** Where the canvas goes in {@link body}. */
   private readonly canvasSpot: Comment;
   private readonly waitingListeners: Listening[] = [];
+  /** Attached at once, to things that aren't elements: some are the page's (`install.ts`) and outlive the session. */
+  private readonly attached: Listening[] = [];
   private readonly intervals = new Map<number, Timer>();
   private nextInterval = -1;
   private readonly globals: Record<string, unknown> = {};
@@ -186,14 +188,19 @@ export class StandbyPage {
     const w = this.win;
     const shared = target === w || target === w.document || target === w.visualViewport ||
       ('MediaQueryList' in w && target instanceof w.MediaQueryList) || (target instanceof w.Node && target.isConnected && !w.document.head.contains(target));
-    if (!shared) return false;
+    if (!shared) {
+      if (!(target instanceof w.Node)) this.attached.push({ target, type, fn, opts });
+      return false;
+    }
     this.waitingListeners.push({ target, type, fn, opts });
     return true;
   }
 
   unlisten(target: EventTarget, type: string, fn: EventListenerOrEventListenerObject | null): void {
-    const i = this.waitingListeners.findIndex((l) => l.target === target && l.type === type && l.fn === fn);
-    if (i >= 0) this.waitingListeners.splice(i, 1);
+    for (const list of [this.waitingListeners, this.attached]) {
+      const i = list.findIndex((l) => l.target === target && l.type === type && l.fn === fn);
+      if (i >= 0) list.splice(i, 1);
+    }
   }
 
   timeout(fn: Fn): Fn {
@@ -218,11 +225,11 @@ export class StandbyPage {
 
   /**
    * This page is the page: its body in the document (with the canvas moved in), its listeners attached, its
-   * intervals running. In one task, after the old session's things came off.
+   * intervals running. In one task, after the old session's things came off. Returns what it had attached already.
    */
-  goLive(canvas: Element, keep: readonly Element[], keepHtmlAttrs: readonly string[]): void {
+  goLive(canvas: Element, keep: readonly Element[], keepHtmlAttrs: readonly string[]): Listening[] {
     this.leave();
-    if (this.state !== 'waiting') return;
+    if (this.state !== 'waiting') return [];
     this.state = 'live';
     this.standDown();
     const { win } = this;
@@ -238,6 +245,7 @@ export class StandbyPage {
     this.waitingListeners.length = 0;
     for (const t of this.intervals.values()) t.real = this.page.setInterval(t.fn, t.ms, ...t.args);
     this.letGo();
+    return this.attached.splice(0);
   }
 
   /** Not needed after all. */
@@ -246,6 +254,7 @@ export class StandbyPage {
     if (this.state === 'waiting') this.standDown();
     this.state = 'dropped';
     this.waitingListeners.length = 0;
+    for (const { target, type, fn, opts } of this.attached.splice(0)) target.removeEventListener(type, fn, opts);
     this.intervals.clear();
     this.letGo();
   }
