@@ -68,7 +68,7 @@ export {
 
 // World & Environment Systems
 export { WindField } from './world/wind';
-export { TerrainSystem, type TerrainOptions } from './world/terrain';
+export { TerrainSystem, type TerrainOptions, type TerrainPalette } from './world/terrain';
 export {
   WaterSurface,
   GERSTNER_WAVES,

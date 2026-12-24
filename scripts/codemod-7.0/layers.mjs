@@ -56,6 +56,7 @@ export const KIT_FILES = {
     'audio/carSound.ts',
     'physics/arcadeVehicle.ts',
     'physics/boat.ts',
+    'physics/buoyantHull.ts',
     'physics/nitro.ts',
     'physics/ramps.ts',
     'physics/stinger.ts',
