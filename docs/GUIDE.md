@@ -1734,8 +1734,10 @@ Then `frames` normal frames draw with every pipeline ready, and (`awaitGpu`, def
 all-synchronous path.
 
 To warm a second world while the first is played (`pipeline.fork()`, `worldSlot.ts`), pass `pace`: a function that
-resolves to the milliseconds the next slice may take (`FramePacer.next`). At most two pipelines then compile at once,
-and before the normal frames each pipeline draws for the first time, unseen, a few per frame.
+resolves to the milliseconds the next slice may take (`FramePacer.next`). At most two pipelines then compile at once.
+Pass `frames: 0` as well, put the waiting world's camera where play will start, and call `pipeline.rehearse({ pace })`:
+it draws what that camera sees, unseen, each pipeline for the first time a few per frame, and waits for the GPU
+between frames. Many drivers finish compiling only at the first draw.
 
 Why not `renderer.compileAsync(scene, camera)`: in three r186 it skips invisible and frustum-culled objects, compiles
 for the canvas's render context while the game draws into the post chain's targets, and never reaches the shadow and
