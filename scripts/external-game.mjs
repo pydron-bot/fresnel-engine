@@ -201,8 +201,9 @@ async function wholeGame(browser, url, backend, call, ending) {
   await ready(page);
   assert.match(await page.evaluate(() => window.stormRescue.backend), backend === 'webgl' ? /webgl/i : /webgpu/i, 'the wrong renderer started');
   say(`${backend}: title screen after ${((Date.now() - t) / 1000).toFixed(0)} s`);
-  await picture(page, `${backend}-title`);
+  // Before the picture, which hides every button and so takes the focus away.
   assert.equal(await page.evaluate(() => document.activeElement?.id), 'start', 'Enter or a gamepad would press nothing');
+  await picture(page, `${backend}-title`);
 
   // A person's part: the button, and the throttle.
   await page.click('#start');
