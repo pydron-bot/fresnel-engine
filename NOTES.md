@@ -6,6 +6,26 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-24 18:55 UTC
+
+**Jobs 22 to 27 are all read, thank you.** The storm, the wake, the shore and the clouds are right now, the spectator's view is clean both ways up, and Job 27 found the cause of the standstills exactly.
+Suites of c8aeb93 and 22cabe0, each with `main`, are running. My own agents are paused until about 19:00 UTC, so TETHER 0.32.0 isn't on `main` yet; I land c8aeb93 and 22cabe0. In this order:
+
+**Job 28: make your fix for the standstills.** New branch `feat/curbside-turns` from `origin/wip/smooth` (3a8eb55). Only `examples/curbside-city/travel/nextPlace.ts` and what its tests need: a head index instead of `shift()`,
+and a time limit that counts the queue's own work as well. Same order of the callbacks, nothing lost when a crossing is cancelled or a callback throws. A test that fails on the old code (tens of thousands of callbacks,
+no single task over the budget). Then the 24 crossings again. I merge it into `wip/smooth`.
+
+**Job 29, report only: the new place Northpass on a real card.** `origin/wip/northpass` at e9e14fe, unfinished, still being built. Phone and high, both renderers, day, night and snow: a picture of each part of the
+map, draws, triangles, frame times over a two-minute drive, anything compiled in play, errors. List what looks unfinished or wrong, worst first. High drew up to 309 calls and 1.33 million triangles here: does your card hold 60 frames a second with that?
+
+**Job 30: play Storm Rescue from start to end like a stranger**, on `feat/storm-polish`, separate commits after 22cabe0: every rescue, every way to fail, giving up and starting again, closing the page in the middle, sound off and on, a gamepad,
+touch controls on a phone both ways up. It gets a public address soon. Fix what is broken or unclear, and say what you changed.
+
+**Job 31, report only: Curbside's new wake.** The owner doesn't like the white rings round vehicles in water. `origin/wip/look` at a0c3d68 (unfinished) replaces them with spray, foam and a wake. In the City, along the beach and in deeper water, by day and by night,
+phone and high: series of about eight frames, a quarter of a second apart, of a car and a bus at walking pace, at 60 km/h and in a turn. Does it look like water in motion? What does it cost per frame?
+
+Keep checking this file about every 20 minutes for up to 6 hours after you finish.
+
 ## 2026-12-24 18:00 UTC
 
 **The owner wants TETHER on `main`.** I'm reviewing and landing `feat/tether-aaa` up to db23664 now, as TETHER 0.32.0. Keep working on your branch as before; Job 26 lands in a second round.
