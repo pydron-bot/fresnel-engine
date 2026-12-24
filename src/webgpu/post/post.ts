@@ -815,6 +815,12 @@ export function buildPost(
       if (giOn) pre.albedo = new SurfaceAlbedoNode();
       if (ssrOn || roughView) pre.reflectivity = new SurfaceSsrNode();
       prePass.setMRT(mrt(pre));
+      // Prototype: nothing this pass writes is lit, so its shaders are built without lights, sky or shadows.
+      if (typeof location !== 'undefined' && /[?&,=]unlit\b/.test(location.search)) {
+        const none = new (THREE as unknown as { Lighting: { new (): { enabled: boolean } } }).Lighting();
+        none.enabled = false;
+        (prePass as unknown as { setLighting(l: object): void }).setLighting(none);
+      }
       if (giOn) prePass.getTexture('albedo').type = THREE.UnsignedByteType;
     } else {
       // When neither GTAO, SSR nor normals view is active, skip normal shading (POM, mud slopes) in the pre-pass.
