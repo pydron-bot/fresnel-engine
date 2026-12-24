@@ -185,8 +185,9 @@ try {
   assert.deepEqual(await under(), [], 'clear of the buttons where they are now');
   assert((await held()).includes('moveY'), 'a resting thumb keeps the stick');
   await size(SIZES.owner, 'right', 'foot');
+  // Down and up again, further than the base has followed the thumb down.
   await move(thumb, 120, 300);
-  await move(thumb, 120, 240);
+  await move(thumb, 120, 180);
   // On a button it is the button's: the stick is left alone, also when it slides off.
   const own = await press(185, 30);
   await move(own, 300, 200);
