@@ -216,3 +216,172 @@ export function twinDifferences(ours: BuiltState, built: BuiltState): string[] {
   same('after nodes', kinds(ours.updateAfterNodes), kinds(built.updateAfterNodes));
   return out;
 }
+
+// ---------------------------------------------------------------- measurement only (never landed): the load trace
+/* eslint-disable */
+const LT = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
+export const ltHas = (k: string): boolean => (LT.get('lt') ?? '').split(',').includes(k);
+const T3: any = THREE;
+const nw = () => performance.now();
+export function installLoadTrace(renderer: any, pipeline: any): void {
+  const g: any = globalThis;
+  if (g.__loadTrace) return;
+  const b: Record<string, { n: number; self: number; incl: number; depth: number }> = {};
+  const stack: { c: number }[] = [];
+  const timed = (label: string | ((a: any[]) => string), o: any) => function (this: any, ...a: any[]) {
+    const l = typeof label === 'string' ? label : label(a);
+    const e = (b[l] ??= { n: 0, self: 0, incl: 0, depth: 0 });
+    const f = { c: 0 };
+    stack.push(f); e.depth++;
+    const t = nw();
+    try { return o.apply(this, a); } finally {
+      const d = nw() - t;
+      stack.pop(); e.depth--;
+      if (stack.length) stack[stack.length - 1].c += d;
+      e.n++; e.self += d - f.c; if (!e.depth) e.incl += d;
+    }
+  };
+  const wrap = (o: any, name: string, label: string | ((a: any[]) => string)) => { if (o && typeof o[name] === 'function') o[name] = timed(label, o[name]); };
+  const seen: Record<string, WeakSet<object>> = {};
+  const per = (label: string) => (a: any[]) => {
+    const s = (seen[label] ??= new WeakSet());
+    if (s.has(a[0])) return `${label} [again]`;
+    s.add(a[0]);
+    return `${label} [first]`;
+  };
+  const builds: any[] = [];
+  const frames: any[] = [];
+  const ids = new WeakMap<object, number>(); let nid = 0;
+  const id = (o: any): number => (o ? ids.get(o) ?? (ids.set(o, ++nid), nid) : 0);
+  const nodes = renderer._nodes, backend = renderer.backend;
+  // One node build: its stages, the nodes it made and used.
+  const nextId = () => new T3.Node().id;
+  const propsKey = (m: any): string => Object.keys(m).filter((p) => !/^(is[A-Z]|_)|^(visible|version|uuid|name|opacity|userData)$/.test(p)).map((p) => {
+    const v = m[p];
+    return `${p}=${v === null ? 'null' : typeof v === 'number' ? (p === 'side' ? v : v !== 0 ? 1 : 0) : typeof v === 'object' ? (v.isTexture ? `tex${v.mapping},${v.magFilter},${v.minFilter},${v.wrapS},${v.wrapT}` : '{}') : typeof v === 'function' ? 'fn' : v}`;
+  }).join('|');
+  const create = backend.createNodeBuilder;
+  let current: any = null;
+  backend.createNodeBuilder = function (object: any, r: any) {
+    const nb = create.call(this, object, r);
+    const own = nb.build;
+    nb.build = function (this: any) {
+      const rec: any = { ro: current, st: {} };
+      const id0 = nextId();
+      const pre = this.prebuild, code = this.buildCode, set = this.setBuildStage;
+      let t = nw(), stage = 'prebuild', depth = 0;
+      const mark = (next: string) => { const n = nw(); rec.st[stage] = (rec.st[stage] ?? 0) + n - t; t = n; stage = next; };
+      this.prebuild = function () { depth++; pre.call(this); depth--; };
+      this.setBuildStage = function (s: any) { mark(s ?? 'code'); return set.call(this, s); };
+      this.buildCode = function () { mark('code'); return code.call(this); };
+      const t0 = nw();
+      const out = own.call(this);
+      mark('');
+      rec.ms = nw() - t0;
+      rec.made = nextId() - id0 - 1;
+      rec.used = this.nodes.size;
+      rec.vs = this.vertexShader ?? ''; rec.fs = this.fragmentShader ?? ''; rec.cs = this.computeShader ?? '';
+      const ro = current, m = this.material;
+      rec.compute = !m;
+      if (m) {
+        const o = this.object, ctx = ro?.context, rt = renderer.getRenderTarget();
+        const src = renderer._currentSourceMaterial;
+        rec.mat = id(m); rec.mname = m.name || m.type; rec.mtype = m.type; rec.src = src && src !== m ? id(src) : 0; rec.sname = src && src !== m ? src.name || src.type : '';
+        rec.obj = id(o); rec.oname = o.name || o.parent?.name || o.type; rec.otype = o.isInstancedMesh ? 'InstancedMesh' : o.isBatchedMesh ? 'BatchedMesh' : o.isSkinnedMesh ? 'SkinnedMesh' : o.type; rec.count = o.count ?? 0; rec.colour = !!o.instanceColor;
+        rec.ctx = ctx?.id; rec.pass = rt ? `${rt.textures.length}x${rt.texture.format}/${rt.texture.type} s${rt.samples} d${rt.depthBuffer} "${rt.texture.name}"` : 'canvas'; rec.mrt = renderer.getMRT() ? Object.keys(renderer.getMRT().outputNodes).join('+') : '';
+        rec.shadow = !!m.isShadowPassMaterial; rec.lights = id(this.lightsNode); rec.cam = this.camera?.type;
+        rec.recv = !!o.receiveShadow; rec.geo = ro?.getGeometryCacheKey() ?? ''; rec.prog = m.customProgramCacheKey(); rec.props = propsKey(m); rec.clip = ro?.clippingContextCacheKey; rec.dyn = ro?.getDynamicCacheKey();
+      }
+      builds.push(rec);
+      return out;
+    };
+    return nb;
+  };
+  const render = nodes.getForRender;
+  nodes.getForRender = function (ro: any, a: any) { const p = current; current = ro; try { return render.call(this, ro, a); } finally { current = p; } };
+  wrap(nodes, 'getForRender', 'nodes.getForRender (build)');
+  wrap(nodes, 'getForCompute', 'nodes.getForCompute');
+  for (const m of ['updateBefore', 'updateForRender', 'updateAfter']) wrap(nodes, m, per(`nodes.${m}`));
+  wrap(renderer._geometries, 'updateForRender', per('geometries.updateForRender'));
+  wrap(renderer._bindings, 'updateForRender', per('bindings.updateForRender'));
+  wrap(renderer._pipelines, 'getForRender', per('pipelines.getForRender'));
+  const get = renderer._objects.get;
+  let patched = false;
+  renderer._objects.createRenderObject = timed('objects.create (keys)', renderer._objects.createRenderObject);
+  renderer._objects.get = timed('objects.get', function (this: any, ...a: any[]) {
+    const ro = get.apply(this, a);
+    if (!patched) {
+      patched = true;
+      const p = Object.getPrototypeOf(ro);
+      for (const k of ['getMaterialCacheKey', 'getDynamicCacheKey']) wrap(p, k, `ro.${k}`);
+    }
+    return ro;
+  });
+  for (const m of ['createRenderPipeline', 'createProgram', 'createBindings', 'createUniformBuffer', 'updateBinding', 'createTexture', 'updateTexture', 'generateMipmaps', 'createAttribute', 'createIndexAttribute', 'createStorageAttribute', 'updateAttribute', 'beginRender', 'finishRender', 'compute', 'createComputePipeline', '_completeCompile', 'createSampler', 'updateSampler']) wrap(backend, m, `backend.${m}`);
+  wrap(renderer, '_projectObject', 'renderer._projectObject');
+  wrap(renderer, '_renderScene', 'renderer._renderScene (rest)');
+  const rf = pipeline.recordFrame;
+  pipeline.recordFrame = timed('recordFrame (rest)', function (this: any, ...a: any[]) {
+    const n = builds.length, t = nw(), again: any = {};
+    const sum = () => Object.entries(b).filter(([k]) => k.includes('[again]')).reduce((s, [, v]) => s + v.self, 0);
+    const s0 = sum(), bt = b['nodes.getForRender (build)']?.self ?? 0;
+    const r = rf.apply(this, a);
+    frames.push({ ms: +(nw() - t).toFixed(1), builds: builds.length - n, buildMs: +((b['nodes.getForRender (build)']?.self ?? 0) - bt).toFixed(1), againMs: +(sum() - s0).toFixed(1), done: r });
+    return r;
+  });
+  wrap(pipeline, 'forcePrewarmState', 'forcePrewarmState');
+  // Which TSL functions run, how often, in how many builds, and what they make (their own run includes this: ask for it).
+  const fns = new Map<string, any>();
+  if (ltHas('fns')) {
+    const sn = T3.TSL.Fn(() => T3.TSL.float(1)).shaderNode;
+    const proto = Object.getPrototypeOf(sn.call([]));
+    const names = new WeakMap<object, string>();
+    const callOf = proto.call;
+    const live: any[] = [];
+    proto.call = function (builder: any) {
+      const f = this.shaderNode.jsFunc;
+      let k = names.get(f);
+      if (!k) names.set(f, (k = f.toString().replace(/\s+/g, ' ').slice(0, 220)));
+      let e = fns.get(k!);
+      if (!e) fns.set(k!, (e = { k, calls: 0, builds: new Set(), fs: new Set(), made: 0, ms: 0, selfMade: 0, layout: !!this.shaderNode.layout, depth: 0 }));
+      e.calls++; e.builds.add(builder); e.fs.add(f); e.depth++;
+      const me = { made: 0 }; live.push(me);
+      const i0 = nextId(), t0 = nw();
+      try { return callOf.call(this, builder); } finally {
+        const made = nextId() - i0 - 1;
+        live.pop(); if (live.length) live[live.length - 1].made += made + 2;
+        e.depth--; e.selfMade += made - me.made; if (!e.depth) { e.made += made; e.ms += nw() - t0; }
+      }
+    };
+  }
+  const NAME = /\b(nodeUniform|nodeVarying|nodeVar|nodeConst|nodeAttribute|NodeBuffer_|StructType|nodeCode|fn)(\d+)\b/g;
+  const norm = (code: string): string => {
+    const types: Record<string, string> = {};
+    const body = code.replace(/\[ ?\d+ ?\]/g, '[N]').replace(/, ?\d+ ?>/g, ', N>').split('\n').filter((l) => {
+      const w = /^\s*(?:@[^)]*\)\s*)*(?:@interpolate\([^)]*\)\s*)?(?:var(?:<[^>]*>)?\s+)?((?:nodeUniform|nodeVarying|nodeVar|nodeAttribute|NodeBuffer_)\d+(?:_sampler)?)\s*:\s*([^=;]+?)[,;]?\s*$/.exec(l) ?? null;
+      if (w) { types[w[1]] = w[2]; return false; }
+      const x = /^\s*((?:(?:uniform|in|out|flat|highp|mediump|lowp|centroid|smooth|layout\([^)]*\))\s+)*\w+)\s+((?:nodeUniform|nodeVarying|nodeVar|nodeAttribute)\d+)(\[N\])?;\s*$/.exec(l);
+      if (x) { types[x[2]] = x[1]; return false; }
+      return true;
+    }).join('\n');
+    const names = new Map<string, string>(); const order: string[] = [];
+    const out = body.replace(NAME, (all, kind) => { let n = names.get(all); if (!n) { names.set(all, (n = `${kind}#${names.size}`)); order.push(types[all] ?? '?'); } return n; });
+    return out + '\n' + order.join();
+  };
+  g.__loadTrace = {
+    b, frames, builds, fns, backend,
+    report(): any {
+      const uniq = new Map<string, number>();
+      const key = (s: string) => uniq.get(s) ?? (uniq.set(s, uniq.size), uniq.size - 1);
+      const cache = new Map<string, number>();
+      const nk = (s: string) => { let v = cache.get(s); if (v === undefined) cache.set(s, (v = key(norm(s)))); return v; };
+      return {
+        parallel: !!backend.parallel, isolated: g.crossOriginIsolated,
+        buckets: Object.fromEntries(Object.entries(b).map(([k, v]) => [k, { n: v.n, self: +v.self.toFixed(1), incl: +v.incl.toFixed(1) }])),
+        frames,
+        builds: builds.map(({ ro, vs, fs, cs, geo, prog, props, ...r }) => ({ ...r, st: Object.fromEntries(Object.entries(r.st).map(([k, v]: any) => [k, +v.toFixed(2)])), ms: +r.ms.toFixed(2), rv: key(vs), rf: key(fs), rc: key(cs), nv: nk(vs), nf: nk(fs), lv: vs.length, lf: fs.length, geo: key(geo ?? ''), geoS: geo, prog: key(String(prog)), props: key(props ?? ''), propsS: undefined })),
+        fns: [...fns.values()].map((e) => ({ k: e.k, calls: e.calls, builds: e.builds.size, fs: e.fs.size, made: e.made, ms: +e.ms.toFixed(1), selfMade: e.selfMade, layout: e.layout })),
+      };
+    },
+  };
+}
