@@ -164,6 +164,8 @@ await runChecks({
         await up(page);
         await page.waitForTimeout(1500);
       };
+      // The check before this one leaves play waiting to be picked up, and the title is only for whoever has none.
+      await page.evaluate(() => sessionStorage.clear());
       await page.goto(url(base, backend).replace('play=1&view=chase&', ''));
       // Away and back, and turned, while it loads: the title doesn't come up paused.
       await page.waitForFunction(() => window.curbsideDemo?.pipeline && document.getElementById('rotate'));
@@ -172,7 +174,7 @@ await runChecks({
       await phone.visible(true);
       await up(page);
       await page.waitForTimeout(1500);
-      assert.equal(await scene(), 'title');
+      assert.equal(await scene(), 'title', 'opened without ?play=1: the title');
       assert(!(await paused(page)), 'the title is not paused');
       await lost();
       assert.equal(await scene(), 'title', 'lost at the title: the title again');
