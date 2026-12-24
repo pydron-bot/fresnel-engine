@@ -1,0 +1,46 @@
+# TETHER Status (`feat/tether-aaa`)
+
+Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
+
+## 2026-12-24 — Job 1 complete: linearize `agxGradeNode` (`pow(2.2)`), retune all moods & Nightfall
+
+### What's done
+- **`examples/tethered/src/client/render.ts`:**
+  - Wrapped `toneMapNode` with `vec4(g.rgb.max(0).pow(2.2), g.a)` (`import { uniform, vec4 } from 'three/tsl'`) so `agxGradeNode`'s display-referred curve is linearized before the output pass encodes sRGB (no change to `src/webgpu/grade/agxGrade.ts`).
+  - Retuned `MOOD_GRADE` and `MOOD_ENV` for `twilight`, `dust`, and `storm` (lowered `roseHighlights`/`pinkMids`/`saturation` to eliminate the magenta/red cast and lifted `storm` shadow fill so dark walls stay readable).
+  - Added dedicated `NIGHT_GRADE` / `NIGHT_ENV` for `nightfall` (`sky.envIntensity` lowered to `0.28`, `0.22` in `storm`; updated inside `fitFog()` so map switches stay consistent) with boosted base lights (`26 -> 42`, `radius 26 -> 32`), work lamps (`0.42 -> 0.68`, `radius * 1.25`), and volumetric shafts (`0.92–1.05`) so players, pickups, gantries, and beacons pop sharply against the dark dockyard.
+- **`examples/tethered/src/client/orbit.ts`:**
+  - Retuned `MOOD_PALETTES` (`twilight`: indigo-violet dusk with restrained copper-amber horizon instead of neon red-orange; `dust`: oxidized sandstone ochre haze; `storm`: crisp cool slate with `starsOpacity: 0.06`).
+  - Softened `giantMaterial` sunset limb (`vec3(2.6, 1.24, 0.52) -> vec3(1.55, 0.92, 0.56)`) and band gain so the ringed gas giant stays atmospheric without clipping pink-white.
+  - Added `NIGHT_PALETTES` and `night` flag on `OrbitalBackdrop` / `setMood(mood, night)` for `nightfall`.
+
+### What was measured (Quadro P1000, Playwright Chromium `153.0.8010.12`, Vulkan)
+- **Before retune (`pow(2.2)` only, 33 shots, `0` console/page errors):**
+  - `twilight` sky RGB skewed strongly red: e.g. `railhead (154.1, 80.2, 88.8)`, `rift (154.2, 77.7, 85.4)`, `yard (148.1, 79.9, 90.1)`.
+  - `dust` sky RGB neon orange: e.g. `rift (159.9, 81.5, 54.7)`, `railhead (159.3, 83.4, 59.6)`.
+  - `storm` crushed shadowed walls: `terminal arena L=25.5 (25.6% dark)`, `range L=25.8 (26.9% dark)`, `rift L=26.1 (22.6% dark)`, `smelter L=34.5 (14.6% dark)`.
+  - `nightfall` rendered brighter than other arenas: `twilight L=93.3`, `dust L=93.8`, `storm L=62.4`.
+- **After retune (43 shots: all 9 maps `terminal`, `yard`, `deepcut`, `smelter`, `railhead`, `basin`, `nightfall`, `rift`, `range` × 3 moods on WebGPU `high`, plus WebGL 2 and `phone` parity on `basin`, `nightfall`, `terminal`, `smelter`, `0` console/page errors):**
+  - `twilight` skies balanced indigo/amber: `terminal (131.3, 85.2, 97.5)`, `yard (128.0, 85.8, 99.6)`, `basin (99.0, 92.2, 118.2)`; frame `L=87.6–103.5`, `dark=0.2–1.1%`, `hi=0.0–0.1%`.
+  - `dust` skies muted sandstone ochre: `terminal (139.8, 94.1, 79.9)`, `smelter (137.5, 94.2, 82.0)`, `basin (120.2, 91.8, 95.8)`; frame `L=91.0–104.9`, `dark=0.0–0.9%`, `hi=0.0–0.1%`.
+  - `storm` lifted out of crush while keeping rain mood: `terminal arena L=39.9 (4.8% dark)`, `deepcut L=43.6`, `smelter L=44.8`, `rift L=43.4`, `railhead L=51.0`, `yard L=57.4`, `basin L=67.8`.
+  - `nightfall` genuinely dark with legible players, pickups, lamps, and beacon: `twilight L=68.9` (`phone` `69.6`), `dust L=66.8`, `storm L=52.7` (`phone` `49.8`).
+  - **WebGPU vs WebGL 2 parity:** `basin twilight high` `103.5 vs 103.8`, `basin twilight phone` `117.6 vs 117.6`, `terminal twilight high` `87.6 vs 87.6`, `terminal twilight phone` `93.8 vs 93.8`, `smelter twilight high` `87.7 vs 87.7`, `smelter storm high` `60.7 vs 60.7`, `nightfall twilight high` `68.9 vs 67.4`, `nightfall storm high` `52.7 vs 51.0`.
+- **Tests:** `npm run typecheck`, `npm run build:tether`, `npm run test:tether:ui`, and `npm run test:tether:offline` (`125` cached files) all passed.
+- **Visual inspection:** Inspected all 4 contact sheets (`twilight`, `dust`, `storm`, parity) plus full-resolution `nightfall` (`high` and `phone`) and `basin` (`phone`).
+
+### Visual defects spotted during audit (queued for Job 5)
+1. `nightfall` crate tops show z-fighting where `servicePlates` (`examples/tethered/src/client/gantry.ts`) sits flush with crate top faces (fix: slight `+y` lift).
+2. `basin` foreground terrain shows diagonal sun shadow-acne stripes on `high` (absent on `phone` with shadows off; fix: raise `sky.sun.shadow.normalBias` / tune `bias`).
+3. `deepcut` assault banner (`ROUND 1 · LOCAL 9 ATTACK`) overlaps `POWER ON · TUBES 2/2 · TURRETS 2/2` below the shield generator bar (`examples/tethered/src/style.css:422`, `.hud.obj-on .banner`).
+
+### Upstream / merge status
+- `origin/main` is at `3b620eb` (`9.0.0-rc.55`). `docs/roadmap/compatibility.md` is not on `origin/main` yet, so no merge performed.
+- Prior baseline on this branch through `ca0be28`: `6720e6e` rematch frame reuse + ping pill polish, `7ae0f40` 15.3m capture on `1581d15` (`within target`, `289 -> 289` geos, `p50=23.25 ms`, `p95=32.75 ms`), `ca0be28` 40-boot live Curbside loading report.
+
+### Next
+- Job 2: seed watch-mode player selection (`?watch=1&seed=7`) with its own `Rng` in `examples/tethered/src/main.ts`, verify WebGPU and WebGL follow the exact same player.
+- Job 3: fresh 15-minute WebGPU `high` TETHER capture covering `6720e6e` + Jobs 1 & 2.
+
+### Blocked / Questions
+- None.
