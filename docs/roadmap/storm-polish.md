@@ -242,3 +242,38 @@ Parity, budget & performance (Quadro P1000, `0` errors, `0` mid-play compiles ac
 
 - Before: `docs/benchmarks/storm-shots/j24_before_{webgpu,webgl}_p{2_storm_horizon,3_rain,4_harbour,6_shore,7_title,7_labels,7_clouds_phone,7_clouds_storm_phone}.webp`
 - After: `docs/benchmarks/storm-shots/j24_after_{webgpu,webgl}_p{2_storm_horizon,3_rain,4_harbour,6_shore,7_title,7_labels,7_clouds_phone,7_clouds_storm_phone}.webp`
+
+## Loading (Job 25)
+
+Profiled cold loads and `longtask` entries on the Quadro P1000 (`phone` `844×390`, `high` `1280×720`) before changing anything:
+- World build breakdown (`phone` / `high`): `GameSky` `829 ms` / `2,294 ms`, `StormSea + FoamField` `1,628 ms` / `1,633 ms`,
+  `TerrainSystem` `505 ms` / `1,300 ms`, `plant()` `263 ms` / `545 ms`, `village + marks + wreck` `113 ms` / `211 ms`.
+- A second blocking task (`1,669 ms` `phone` / `4,749 ms` `high`) happened because `main.ts` ran `play.render(...)` synchronously
+  **before** calling `pipe.prewarm({ sliceMs: 60 })`.
+
+Changes (separate commits, exact same output):
+1. **`src/webgpu/core/tex.ts` (`40b99e34`):** cached per-octave `Float64Array` hash grids in `tileNoise` (bounded `256` entries,
+   periods `<= 128`). Micro-benchmark: `seaFoamTexture` `859.9 → 82.6 ms` (**10.4×**), `buildBiomeTextureLibrary(256, 256)`
+   `1,086.3 → 574.4 ms` (**1.9×**). Bit-for-bit equality verified in `tests/stormSea.test.ts` (`21/21`).
+2. **`external/storm-rescue/src/layout.ts` (`af64ecf2`):** added exact mathematical bounding early-outs in `heightAt`, `rockAt`,
+   and `seaDepthAt` so distant sea points skip `ISLES` / main-island `fbm` and `BREAKWATERS` / `STACKS` distance checks.
+   Micro-benchmark: `seaDepthAt` `420²` `1,189.2 → 223.5 ms` (**5.3×**, sum `3645252.3` unchanged), `heightAt` `381²`
+   `839.2 → 106.1 ms` (**7.9×**), `rockAt` `381²` `95.5 → 53.8 ms` (**1.8×**), `new StormSea(420)` `1,297.9 → 352.9 ms` (**3.7×**).
+   Exact `===` equality across `41×41` grid points and all stacks verified in `tests/stormRescue.test.ts` (`10/10`).
+3. **`external/storm-rescue/src/world.ts`, `game.ts`, `main.ts`:** added async `World.create(...)` yielding via `yieldToPaint()`
+   between `GameSky`, `TerrainSystem`, `StormSea`, and village/forest assembly (updating the loading bar continuously), plus
+   `game.prepareFrame(...)` so `main.ts` runs sliced `pipe.prewarm({ includeHidden: true, sliceMs: 60 })` **before** the first
+   `play.render(...)`.
+
+Cold-load before → after (Quadro P1000, `0` errors, `0` mid-play compiles, identical `p7_title`, `p4_harbour`, and
+`p7_clouds_storm_phone` pictures):
+
+| Config | Baseline `ready` | After `ready` | Δ `ready` | Baseline max task | After max task | Δ max task |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `webgpu phone` | `7,076 ms` | **`3,481 ms`** | **−50.8%** | `3,646 ms` | **`835 ms`** | **−77.1%** |
+| `webgl phone` | `6,184 ms` | **`3,591 ms`** | **−41.9%** | `3,579 ms` | **`841 ms`** | **−76.5%** |
+| `webgpu high` | `13,678 ms` | **`8,457 ms`** | **−38.2%** | `6,472 ms` | **`2,312 ms`** | **−64.3%** |
+| `webgl high` | `13,357 ms` | **`10,060 ms`** | **−24.7%** | `6,278 ms` | **`2,526 ms`** | **−59.8%** |
+
+Remaining largest single tasks are `GameSky`'s `CloudSystem` 3D volume bake on `high` (`~2.3 s`) and `nightSky`/atmosphere setup
+on `phone` (`~0.83 s`).

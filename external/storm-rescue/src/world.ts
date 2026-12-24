@@ -87,36 +87,84 @@ export class World {
   private readonly hazeColor = new THREE.Color();
   private treesWait = 0;
 
+  static async create(
+    scene: THREE.Scene,
+    pipeline: GamePipeline,
+    kit: Kit,
+    tier: Tier,
+    step: (fraction: number) => Promise<void> = async () => {},
+  ): Promise<World> {
+    const sky = new GameSky(scene, pipeline, {
+      hour: 17.15, clouds: tier.clouds, cloudCoverage: 0.42, shadowMapSize: tier.shadowMap, shadowHalfSpan: tier.shadowSpan,
+      envSource: 'atmosphere', latitude: 58, date: '2026-10-24', moonScale: 1.6,
+      lightning: { rate: 0, groundAt: (x, z) => Math.max(0, L.heightAt(x, z)), seed: 5 },
+    });
+    sky.nightLightFloor = 0.42;
+    if (sky.cloudSystem) {
+      // 2×2 march amortisation keeps horizon volumetric clouds smooth instead of blocky 4×4 chunks.
+      sky.cloudSystem.quality.block = 2;
+    }
+    let sheet: CloudSheet | null = null;
+    if (!tier.clouds) {
+      sheet = new CloudSheet();
+      scene.add(sheet.mesh);
+      pipeline.hideFromPrePass(sheet.mesh);
+    }
+    await step(0.28);
+
+    const terrain = new TerrainSystem(scene, {
+      size: L.MAP_SIZE, segments: tier.terrainSegments, waterLevel: 0, heightAt: L.heightAt, rockAt: L.rockAt, floor: -5, snowLine: null,
+      palette: { bed: 0x3c4640, shore: 0x6e685c, grass: 0x4c5a33, meadow: 0x6a6a3c, rock: 0x57554f },
+    });
+    await step(0.5);
+
+    const foam = new FoamField({ span: 170, resolution: tier.foam });
+    const sea = new StormSea({ windAngle: WIND_ANGLE, depthAt: L.seaDepthAt, shelterAt: L.shelterAt, coastSize: L.MAP_SIZE, coastResolution: 420 });
+    scene.add(sea.createMesh({ ...tier.sea, foam, radius: 1500 }));
+    await step(0.75);
+
+    const world = new World(scene, pipeline, kit, tier, { sky, sheet, terrain, foam, sea });
+    await step(1);
+    return world;
+  }
+
   constructor(
     readonly scene: THREE.Scene,
     readonly pipeline: GamePipeline,
     kit: Kit,
     private readonly tier: Tier,
+    parts?: { sky: GameSky; sheet: CloudSheet | null; terrain: TerrainSystem; foam: FoamField; sea: StormSea },
   ) {
-    this.sky = new GameSky(scene, pipeline, {
-      hour: this.now.hour, clouds: tier.clouds, cloudCoverage: 0.42, shadowMapSize: tier.shadowMap, shadowHalfSpan: tier.shadowSpan,
-      envSource: 'atmosphere', latitude: 58, date: '2026-10-24', moonScale: 1.6,
-      lightning: { rate: 0, groundAt: (x, z) => Math.max(0, L.heightAt(x, z)), seed: 5 },
-    });
-    this.sky.nightLightFloor = 0.42;
-    if (this.sky.cloudSystem) {
-      // 2×2 march amortisation keeps horizon volumetric clouds smooth instead of blocky 4×4 chunks.
-      this.sky.cloudSystem.quality.block = 2;
+    if (parts) {
+      this.sky = parts.sky;
+      this.sheet = parts.sheet;
+      this.terrain = parts.terrain;
+      this.foam = parts.foam;
+      this.sea = parts.sea;
+    } else {
+      this.sky = new GameSky(scene, pipeline, {
+        hour: this.now.hour, clouds: tier.clouds, cloudCoverage: 0.42, shadowMapSize: tier.shadowMap, shadowHalfSpan: tier.shadowSpan,
+        envSource: 'atmosphere', latitude: 58, date: '2026-10-24', moonScale: 1.6,
+        lightning: { rate: 0, groundAt: (x, z) => Math.max(0, L.heightAt(x, z)), seed: 5 },
+      });
+      this.sky.nightLightFloor = 0.42;
+      if (this.sky.cloudSystem) {
+        // 2×2 march amortisation keeps horizon volumetric clouds smooth instead of blocky 4×4 chunks.
+        this.sky.cloudSystem.quality.block = 2;
+      }
+      if (!tier.clouds) {
+        this.sheet = new CloudSheet();
+        scene.add(this.sheet.mesh);
+        pipeline.hideFromPrePass(this.sheet.mesh);
+      }
+      this.terrain = new TerrainSystem(scene, {
+        size: L.MAP_SIZE, segments: tier.terrainSegments, waterLevel: 0, heightAt: L.heightAt, rockAt: L.rockAt, floor: -5, snowLine: null,
+        palette: { bed: 0x3c4640, shore: 0x6e685c, grass: 0x4c5a33, meadow: 0x6a6a3c, rock: 0x57554f },
+      });
+      this.foam = new FoamField({ span: 170, resolution: tier.foam });
+      this.sea = new StormSea({ windAngle: WIND_ANGLE, depthAt: L.seaDepthAt, shelterAt: L.shelterAt, coastSize: L.MAP_SIZE, coastResolution: 420 });
+      scene.add(this.sea.createMesh({ ...tier.sea, foam: this.foam, radius: 1500 }));
     }
-    if (!tier.clouds) {
-      this.sheet = new CloudSheet();
-      scene.add(this.sheet.mesh);
-      pipeline.hideFromPrePass(this.sheet.mesh);
-    }
-
-    this.terrain = new TerrainSystem(scene, {
-      size: L.MAP_SIZE, segments: tier.terrainSegments, waterLevel: 0, heightAt: L.heightAt, rockAt: L.rockAt, floor: -5, snowLine: null,
-      palette: { bed: 0x3c4640, shore: 0x6e685c, grass: 0x4c5a33, meadow: 0x6a6a3c, rock: 0x57554f },
-    });
-
-    this.foam = new FoamField({ span: 170, resolution: tier.foam });
-    this.sea = new StormSea({ windAngle: WIND_ANGLE, depthAt: L.seaDepthAt, shelterAt: L.shelterAt, coastSize: L.MAP_SIZE, coastResolution: 420 });
-    scene.add(this.sea.createMesh({ ...tier.sea, foam: this.foam, radius: 1500 }));
 
     const paint = paintMaterial();
     const glass = glassMaterial();

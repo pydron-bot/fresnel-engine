@@ -58,8 +58,9 @@ export class Game {
   constructor(
     scene: THREE.Scene, readonly pipeline: GamePipeline, private readonly tier: Tier, kit: Kit, private readonly saves: Saves,
     private readonly controls: Controls, private readonly ui: Ui, private readonly sound: GameSound, base: string, private readonly version: string,
+    world?: World,
   ) {
-    this.world = new World(scene, pipeline, kit, tier);
+    this.world = world ?? new World(scene, pipeline, kit, tier);
     this.boat = new Boat(scene, pipeline, kit, this.world);
     this.actors = new Actors(scene, kit, this.world, this.boat, base, version, tier.name === 'phone');
     this.effects = new Effects(scene, pipeline, tier);
@@ -436,6 +437,20 @@ export class Game {
   /** Play on without drawing: how the automated session gets through a night in a minute. */
   advance(seconds: number): void {
     for (let t = 0; t < seconds; t += STEP) this.fixed(STEP);
+  }
+
+  /** Sync camera, boat, sea, sky, actors, and effects without invoking `pipeline.render` (used before `prewarm`). */
+  prepareFrame(dt: number, alpha: number, width: number, height: number): void {
+    const { world, boat, story, rig } = this;
+    world.sea.time = this.simTime - STEP * (1 - alpha);
+    const looking = this.mode === 'play' ? this.target : null;
+    boat.present(dt, alpha, looking);
+    rig.update(dt, width / Math.max(1, height), boat, world, story.active ?? (looking && looking.kind === 'pickup' ? looking : null));
+    world.present(dt, rig.camera);
+    this.actors.update(dt, story);
+    this.life.update(dt, boat);
+    this.effects.update(dt, rig.camera, world, boat, height);
+    this.actors.draw(rig.camera);
   }
 
   render(dt: number, alpha: number, width: number, height: number): void {

@@ -11,6 +11,7 @@ import { GameSound } from './sound';
 import { grade } from './look';
 import { pickTier } from './tiers';
 import { Ui } from './ui';
+import { World } from './world';
 
 declare const __VERSION__: string;
 
@@ -68,7 +69,11 @@ async function boot(): Promise<void> {
 
   const canvas = pipe.renderer.domElement;
   const controls = new Controls(document.body, canvas, (dx, dy) => game?.rig.turn(dx, dy));
-  game = new Game(scene, pipe, tier, kit, saves, controls, ui, sound, import.meta.env.BASE_URL, __VERSION__);
+  const world = await World.create(scene, pipe, kit, tier, async (f) => {
+    load.set('world', f);
+    await yieldToPaint();
+  });
+  game = new Game(scene, pipe, tier, kit, saves, controls, ui, sound, import.meta.env.BASE_URL, __VERSION__, world);
   const play = game;
   pipe.setView(scene, play.rig.camera);
   let width = innerWidth, height = innerHeight;
@@ -79,10 +84,11 @@ async function boot(): Promise<void> {
   // The people arrive after the kits; a few steps of the sea settle the boats before anyone sees them.
   for (let i = 0; i < 300 && !play.peopleReady; i++) await new Promise((r) => setTimeout(r, 20));
   play.advance(1);
-  play.render(STEP, 1, width, height);
+  play.prepareFrame(STEP, 1, width, height);
   load.complete('world');
   load.begin('warm');
   await pipe.prewarm({ includeHidden: true, sliceMs: 60, onProgress: (done, total) => load.set('warm', done / Math.max(1, total)) });
+  play.render(STEP, 1, width, height);
   load.finish();
 
   loop = new EngineLoop({
