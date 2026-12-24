@@ -86,9 +86,9 @@ const curbsideHigh = (map, view) => ({
       arg: name,
       pose: (name) => window.__fresnelPipeline.set('view', name),
       until: () => !window.__fresnelPipeline.isApplying,
-      frames: 6,
       // Motion is what changed since the last frame: with time standing still there is none, and the picture is empty.
-      ...(name === 'velocity' ? { settle: 0, moving: true } : {}),
+      // (As many frames, and as much time, as the others: what follows is the same.)
+      ...(name === 'velocity' ? { frames: 5, settle: 5, moving: true } : { frames: 6 }),
       exact: true,
     })),
   ],
