@@ -1,5 +1,6 @@
 /* Physical offsets include the safe area even on edge-to-edge landscape phones. */
 body.touch-ready #view,
+body.touch-ready #view canvas,
 #touch-controls,
 #touch-controls button {
   touch-action: none;

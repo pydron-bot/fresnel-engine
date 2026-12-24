@@ -3,6 +3,7 @@
 // default). No DOM beyond an optional Storage, so it runs in tests and in
 // tools/botmatch.ts.
 
+import { keepOriginal } from '../../../../src/core/storage.ts';
 import { applyTuning, defaultValue, TUNABLES, type Overrides } from '../sim/tuning.ts';
 
 export const TUNING_KEY = 'tethered.tuning';
@@ -78,6 +79,12 @@ function readJson(key: string, s?: Storage | null): unknown {
   }
 }
 
+/** Before writing `key`: keep what is there if it isn't something {@link readJson} can use. */
+function keepUnread(key: string, st: Storage | null): void {
+  const raw = st?.getItem(key);
+  if (st && raw && !isObj(readJson(key, st))) keepOriginal(st, key, raw);
+}
+
 /** The auto-saved live overrides (`tethered.tuning`). */
 export function loadOverrides(s?: Storage | null): Overrides {
   return cleanOverrides(readJson(TUNING_KEY, s));
@@ -86,6 +93,7 @@ export function loadOverrides(s?: Storage | null): Overrides {
 export function saveOverrides(o: Overrides, s?: Storage | null): void {
   const st = store(s);
   try {
+    keepUnread(TUNING_KEY, st);
     if (Object.keys(o).length === 0) st?.removeItem(TUNING_KEY);
     else st?.setItem(TUNING_KEY, JSON.stringify(o));
   } catch {
@@ -109,8 +117,10 @@ export function loadPresets(s?: Storage | null): Presets {
 }
 
 export function savePresets(p: Presets, s?: Storage | null): void {
+  const st = store(s);
   try {
-    store(s)?.setItem(PRESETS_KEY, JSON.stringify(p));
+    keepUnread(PRESETS_KEY, st);
+    st?.setItem(PRESETS_KEY, JSON.stringify(p));
   } catch {
     // ignore
   }

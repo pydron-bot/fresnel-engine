@@ -10,7 +10,8 @@ import {
 } from '../../../src/experimental/director';
 import { readMap, CUSTOM_MAP_KEY } from '../../curbside-city/workshop/roads';
 import { plantedDistrict } from '../../curbside-city/districtPlanting';
-import type { CurbsideMapId } from '../../curbside-city/livingCity';
+import type { CurbsideMapId } from '../../curbside-city/places/ids';
+import { listWorlds } from '../projects';
 import { button, tag, row, input, pick } from './ui';
 import { RouteMap } from './map';
 import { storyPanel } from './story';
@@ -21,6 +22,7 @@ const world = el<HTMLSelectElement>('world'),
   panel = el('panel'),
   canvas = el<HTMLCanvasElement>('route'),
   params = new URLSearchParams(location.search);
+listWorlds(world);
 let project: DirectorProject,
   map: RouteMap,
   worldText = '',
@@ -289,6 +291,8 @@ async function open() {
   const id = world.value;
   const main = document.querySelector('main')!;
   main.inert = true;
+  // Undo stays outside `main`. If this world can't be opened, it must not write the last one's project over its draft.
+  index = past.length = future.length = 0;
   el<HTMLButtonElement>('play').disabled = world.disabled = true;
   try {
     let imported;
@@ -317,7 +321,6 @@ async function open() {
         : id === 'testlake'
           ? example()
           : { version: 1, title: 'Untitled', missions: [fresh('first', x + 30, z)] };
-    index = past.length = future.length = 0;
     selected = Math.max(
       0,
       project.missions.findIndex((m) => m.id === params.get('mission')),

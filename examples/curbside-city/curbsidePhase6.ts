@@ -25,7 +25,6 @@ import {
   canopyCutRadius,
   createSeeThroughUniforms,
   GLOW,
-  SNOW_SHARE,
   WATER_DISTURBER_CAPS,
   WaterDisturbers,
   WeatherCycle,
@@ -47,6 +46,7 @@ import {
 } from '../../src/kits/vehicles/index';
 import { uniform } from 'three/tsl';
 import { islandWake, useIslandWake } from './island/ubTsl';
+import { placeFor } from './places/index';
 
 /** The debug button's / `?rain=`'s modes; 'auto' hands the weather back to the cycle. */
 export type CurbsideWeatherMode = 'auto' | 'clear' | 'rain' | 'storm' | 'snow';
@@ -60,9 +60,9 @@ export interface WeatherDriven {
 /** A forced mode holds this long (s): in effect until the button moves on (the cycle resumes from there). */
 const HOLD = 1e9;
 
-/** Maps whose showers sometimes fall as snow (the original sets `snowShare` on Northridge only). */
+/** The share of a map's showers that fall as snow. */
 export function snowShareFor(mapId: string): number {
-  return mapId === 'northridge' ? SNOW_SHARE : 0;
+  return placeFor(mapId).air.snowShare;
 }
 
 /**
@@ -495,13 +495,14 @@ const CUT_MIN_TOP = 4;
 const box = new THREE.Box3();
 
 /**
- * Build the cuts into the materials before they compile (as the original's `enableSeeThrough`): on the City, every
+ * Build the cuts into the materials before they compile (as the original's `enableSeeThrough`): on a map of city blocks, every
  * opaque mesh under `roots` that stands {@link CUT_MIN_TOP} m or more (its buildings, roofs, rooftop kit, signs and
  * lamps: the original's `cityMesh` buildings and props); on a forest map the crowns (`curbside-forest`). Off, the
  * uniforms cut nothing. Returns how many materials took a cut.
  */
 export function applySeeThrough(mapId: string, roots: readonly THREE.Object3D[]): number {
   const done = new Set<THREE.Material>();
+  const { blocks } = placeFor(mapId).buildings;
   for (const root of roots) {
     root.updateMatrixWorld(true);
     root.traverse((o) => {
@@ -515,7 +516,7 @@ export function applySeeThrough(mapId: string, roots: readonly THREE.Object3D[])
           done.add(nm);
           continue;
         }
-        if (mapId !== 'city' || nm.transparent || (m as unknown as { isSkinnedMesh?: boolean }).isSkinnedMesh) continue;
+        if (!blocks || nm.transparent || (m as unknown as { isSkinnedMesh?: boolean }).isSkinnedMesh) continue;
         // An instanced mesh's extent is its instances' (rooftop kit, signs, lamps), not its one model's.
         const inst = m as THREE.InstancedMesh;
         if (inst.isInstancedMesh) {

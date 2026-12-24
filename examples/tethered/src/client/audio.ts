@@ -1,6 +1,7 @@
 // Synthesised sound effects (Web Audio, no files): positional by distance and
 // stereo pan relative to the listener.
 
+import { suspendWhenHidden } from '../../../../src/audio/lifecycle.ts';
 import { flyby, stoneImpact } from './combatFeel.ts';
 import { usesDuplex } from '../sim/roles.ts';
 import { PISTOL, W } from '../sim/weapons.ts';
@@ -17,10 +18,12 @@ export class Audio {
   /** Must be called from a user gesture. */
   start(): void {
     if (this.ctx) {
-      void this.ctx.resume();
+      if (this.ctx.state !== 'running') void this.ctx.resume().catch(() => {});
       return;
     }
     this.ctx = new AudioContext();
+    // Quiet in the background, and back after it, a phone call or Siri.
+    suspendWhenHidden(this.ctx);
     this.master = this.ctx.createGain();
     this.master.gain.value = this.volume;
     const comp = this.ctx.createDynamicsCompressor();
@@ -29,11 +32,6 @@ export class Audio {
     this.noise = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-  }
-
-  /** Pick up again after the browser suspended it (a call, another app, a backgrounded tab). */
-  resume(): void {
-    if (this.ctx && this.ctx.state !== 'running') void this.ctx.resume().catch(() => {});
   }
 
   setVolume(v: number): void {

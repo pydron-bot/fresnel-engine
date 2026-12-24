@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { RoadGraph, SidewalkCrowdSim } from '../../src/kits/urban';
+import { PLACES } from '../../examples/curbside-city/places';
 import { CURBSIDE_CROWD_PROFILE } from '../../examples/curbside-city/crowdProfile';
 import {
   BARK_CUES,
@@ -54,7 +55,7 @@ describe('Phase 4 (v4.8.0): ~3,000 Named Citizens, 37 Bark Cues, 7-Choice Talk-T
     const roster = new CitizenRoster(1337, sampleLots, { hospital: { x: 0, z: 0 } }, () => 'GLASS HEIGHTS');
     const memory = new CitizenMemory(roster);
     const news = new TownNews(() => 'GLASS HEIGHTS');
-    const barks = new BarkSystem(roster, news, 'city');
+    const barks = new BarkSystem(roster, news, PLACES.city.life.barks);
 
     news.note('blast', 10, 20);
     const gossip = news.tell(() => 0.2, 80);
@@ -86,7 +87,7 @@ describe('Phase 4 (v4.8.0): ~3,000 Named Citizens, 37 Bark Cues, 7-Choice Talk-T
   it('makes few passing remarks, none of them twice in five minutes, and none aloud', () => {
     for (const map of ['city', 'lowkey', 'northridge', 'testlake'] as const) {
       const roster = new CitizenRoster(1337, sampleLots, { hospital: { x: 0, z: 0 } }, () => 'GLASS HEIGHTS');
-      const barks = new BarkSystem(roster, new TownNews(() => 'x'), map);
+      const barks = new BarkSystem(roster, new TownNews(() => 'x'), PLACES[map].life.barks);
       let seed = 9;
       const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
       const said: string[] = [];
@@ -109,7 +110,7 @@ describe('Phase 4 (v4.8.0): ~3,000 Named Citizens, 37 Bark Cues, 7-Choice Talk-T
 
   it('says a reaction aloud, but the same words only once a minute', () => {
     const roster = new CitizenRoster(1337, sampleLots, { hospital: { x: 0, z: 0 } }, () => 'GLASS HEIGHTS');
-    const barks = new BarkSystem(roster, new TownNews(() => 'x'), 'lowkey');
+    const barks = new BarkSystem(roster, new TownNews(() => 'x'), PLACES.lowkey.life.barks);
     const last = new Map<string, number>();
     for (let t = 0, id = 0; t < 240; t += 6, id++) {
       barks.step(6);

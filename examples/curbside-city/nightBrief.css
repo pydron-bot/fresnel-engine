@@ -8,34 +8,6 @@ body:has(#night-hud:not([hidden])) #district-banner {
   --neon: #ff658d;
   --dusk: #ec298e;
 }
-:is(#night-radio, #night-hud)[data-region='lowkey'] {
-  --ink: #04262e;
-  --glow: #094046;
-  --neon: #46e8c5;
-  --gold: #ffdf86;
-  --dusk: #139aaf;
-}
-:is(#night-radio, #night-hud)[data-region='northridge'] {
-  --ink: #121f40;
-  --glow: #25365b;
-  --neon: #8ddaff;
-  --gold: #e1efff;
-  --dusk: #9384ff;
-}
-:is(#night-radio, #night-hud)[data-region='testlake'] {
-  --ink: #201331;
-  --glow: #3d235b;
-  --neon: #cf99ff;
-  --gold: #94faff;
-  --dusk: #ff547d;
-}
-:is(#night-radio, #night-hud)[data-region='sterling'] {
-  --ink: #092239;
-  --glow: #19434b;
-  --gold: #ffe3ac;
-  --neon: #ff9963;
-  --dusk: #cc4439;
-}
 #night-radio {
   color: #fff8e9;
   inset: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);

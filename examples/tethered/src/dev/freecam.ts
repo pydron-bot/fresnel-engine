@@ -17,7 +17,7 @@ export class FreeCam {
   private drag = false;
   private skip = 0;
 
-  constructor(private canvas: HTMLCanvasElement) {
+  constructor(private canvas: HTMLElement) {
     document.addEventListener('pointerlockchange', () => (this.skip = 1));
     canvas.addEventListener('mousedown', (e) => {
       if (this.on && document.pointerLockElement !== canvas && e.button === 0) this.drag = true;

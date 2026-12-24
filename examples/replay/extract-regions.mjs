@@ -1,9 +1,12 @@
 // Regenerate the compact metre-scale board data after map edits with
 // node examples/replay/extract-regions.mjs. Never bundle full game maps here.
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 const atlas = {};
-for (const id of ['lowkey', 'northridge', 'testlake', 'sterling']) {
-  const file = new URL('../public/assets/curbside/maps/' + id + '.json', import.meta.url);
+const maps = new URL('../public/assets/curbside/maps/', import.meta.url);
+// (The City's board is a plain grid.)
+for (const name of readdirSync(maps).filter((f) => f.endsWith('.json') && f !== 'city.json')) {
+  const id = name.slice(0, -5);
+  const file = new URL(name, maps);
   const { roads, surfaces, lots } = JSON.parse(readFileSync(file, 'utf8'));
   const nodes = new Map(roads.nodes.map((n) => [n.id, [n.x, n.z]]));
   const lines = roads.edges.map((e) =>
@@ -11,7 +14,8 @@ for (const id of ['lowkey', 'northridge', 'testlake', 'sterling']) {
   );
   const polygons = {};
   for (const { kind, poly } of surfaces) {
-    if (kind === 'land' && id !== 'lowkey' && id !== 'sterling') continue;
+    // Inland, the land is the whole rectangle: the board's own ground.
+    if (kind === 'land' && poly.length <= 4) continue;
     const skip = Math.ceil(poly.length / (kind === 'land' ? 90 : 28));
     (polygons[kind] ??= []).push(
       poly

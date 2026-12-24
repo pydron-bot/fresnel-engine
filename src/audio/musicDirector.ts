@@ -82,7 +82,7 @@ export class MusicDirector {
       if (!AC) return false;
       this.ctx = new AC();
       // 6.19: silence a hidden tab (the scheduler runs on setInterval and would keep the music going).
-      this.unwatch = suspendWhenHidden(this.ctx);
+      this.unwatch = suspendWhenHidden(this.ctx, () => this._enabled);
       const comp = this.ctx.createDynamicsCompressor();
       comp.threshold.value = -14;
       comp.knee.value = 10;
@@ -98,9 +98,8 @@ export class MusicDirector {
       this.masterGain.gain.value = this._volume;
       this.muffleFilter.connect(comp).connect(this.masterGain).connect(this.ctx.destination);
     }
-    if (this.ctx.state === 'suspended') {
-      void this.ctx.resume();
-    }
+    // 'interrupted' too: Safari's state while a phone call or Siri has the sound.
+    if (this.ctx.state !== 'running' && this.ctx.state !== 'closed') void this.ctx.resume().catch(() => {});
     this._enabled = true;
     const pick = initialMoodId ?? this.heldId ?? this.currentId ?? this.pickMoodForUse(this.currentUse);
     if (pick) this.switchToMood(pick, 1.8);

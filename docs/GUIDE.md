@@ -162,7 +162,35 @@ position, then render.
    it retries on three's WebGL 2 backend of the same renderer. The scene, node materials and post chain stay the
    same: TSL compiles to WGSL on WebGPU and to GLSL ES 3.00 on WebGL 2.
 3. **Failure reporting.** Device loss (WebGPU) and context loss (WebGL 2) call `onFatal`, so you get an error message
-   instead of a black canvas.
+   instead of a black canvas. `onLost` is called as well. Nothing is drawn after it, so start the renderer again.
+
+**Coming back from a lost GPU.** Phones take the GPU from a page when memory runs low. `RendererRecovery` holds the
+rules: progress is kept first, recovery happens once by itself, a second loss soon after asks the player
+(`showRendererLost`), and a page that is hidden waits until it is shown. You supply the steps.
+
+```ts
+import { RendererRecovery, recoveryStores, releaseThenGo, showRendererLost } from 'fresnel-engine';
+
+const recovery = new RendererRecovery({
+  key: 'mygame.recovered',
+  stores: recoveryStores(),
+  stop: () => loop.stop(),
+  keep: () => save(),
+  cover: () => showLoading(),
+  restore: () => releaseThenGo(loop, pipeline, () => location.reload()),
+  giveUp: (why) =>
+    showRendererLost(document, {
+      title: 'The picture stopped',
+      text: 'Your progress is saved.',
+      why,
+      actions: [{ label: 'Try again', run: () => recovery.retry() }],
+    }),
+});
+// GamePipeline.create(scene, camera, { onLost: (why) => recovery.lost(why) })
+```
+
+`restore` can also build a new pipeline on a new canvas, as TETHER does, and keep the page. `FirstPicture` checks that
+the canvas shows something once a menu has uncovered it.
 
 To check what you got, read `pipeline.backendName` (`'WebGPU' | 'WebGL 2'`), `pipeline.isWebGPU`, and
 `pipeline.info`:
@@ -670,7 +698,8 @@ and by options. `docs/WEBGPU_MODULES.md` has the module map. The groups:
 - **Water:** `buildCrestWater` (the lake, with wake sim and underwater view), `CrestOcean` (open sea, one draw, CPU
   `sample()` for physics), `WaterMesh`, `buildStream`, `buildMud`, `buildFluid3D`.
 - **Terrain:** `buildQuadtreeTerrain` (CDLOD), `buildTerrainVT`, `attachTerrainSurface`, `buildPbrLibraryAsync`.
-- **Foliage:** `buildForest`, `buildGrass`, `buildOctImpostor`, `buildWind`, `buildHeroClusters`.
+- **Foliage:** `FoliageField` (a place's plants, see below), `buildHyperForest`, `buildForest`, `buildGrass`,
+  `buildOctImpostor`, `buildWind`, `buildHeroClusters`.
 - **Lighting:** `buildGiSystem`, `buildExtraLights` / `RestirDiNode`, `buildVirtualShadowMap`.
 - **Materials:** `buildBatchG`, `buildCarShowcase`, `buildClothSystem`, `buildCharacterSystem`, `toNodeMaterial`.
 - **Compute:** `buildComputeGpu`, `buildTriangleBvh` / `traceBvhCpu`, `buildBatchH` / `SoftwareVrsNode`.
@@ -692,6 +721,32 @@ tracer, the white-furnace test and the debug views.
 const ocean = new CrestOcean({ waterLevel: -0.35, chopScale: 0.45 });
 return ocean.sample(boatX, boatZ, time).height;
 ```
+
+**A place's plants.** `FoliageField` draws any mix of the kinds in `FOLIAGE_KINDS`, by the tens of thousands, with
+two materials on both renderers. Trees go from three meshes to one picture as they get further off, ground cover grows
+near the camera, and the distances draw in when a view holds more triangles than its budget:
+
+```ts
+const wind = buildWind();
+const field = new FoliageField({
+  budget: FOLIAGE_BUDGETS.phone, // or low, medium, high, ultra
+  plants: [{ kind: 'maple', x: 4, y: 0, z: -12, turn: 0.6, scale: 1, seed: 0.42 }],
+  season: 'autumn',
+  wind,
+});
+scene.add(field.group);
+field.prepare(renderer); // the trees' pictures: once, behind the loading screen, before the prewarm
+
+// Each frame, before rendering:
+wind.update(dt, time, 0.8, camera, new THREE.Vector4());
+field.light({ dir: sunDir, color: sunColor });
+field.weather(snowCover, wetness);
+field.update(camera, renderer.domElement.height);
+```
+
+A `scale` of 1 is the height in `FOLIAGE_KINDS[kind].height`. `cover` returns the grass, ferns and flowers of one 32 m
+cell when it is asked for, so they are never stored. `field.stats` has the draws, triangles and texture bytes. Trees
+throw shadows from `medium` up.
 
 **Stylized toolkits.** These are exported from both entry points, except `ShieldDomes`, which is in the main entry
 only.
@@ -1004,6 +1059,9 @@ Original Curbside's control system, generalised (the Curbside demo uses it: `exa
   and aim radius, deadzones, steer gain / expo, pedal reach and size); `createTuningPanel()` is a −/+ sheet for it.
 - `Haptics` (gamepad rumble, Android vibrate, the iOS 18 switch tick from inside a touch), `blockBrowserGestures`
   (pinch, double-tap zoom, callouts), `safeInsets`, `padLines` (gamepad readout).
+- **Buttons under a second thumb.** A browser sends `click` only for a lone finger. Bind HUD buttons with `onTap`, or
+  call `delegateTaps(root)` once for a page that already uses `click`. Both time a tap by the browser's own stamps
+  (`eventTime`), so a slow frame doesn't turn it into a long press.
 
 ```ts
 type Hold = 'fire' | 'handbrake' | 'sprint' | 'boost';
@@ -1499,7 +1557,8 @@ if (ctx && out) {
 sounds (`playWeaponSfx(kind)`). It uses no audio files.
 `setVolume(v)` (6.19, 0–2, 1 as before) sets its master level, voices a game mixes into `output` included. Both
 `AudioBus` and `MusicDirector` suspend their context while the page is hidden (`suspendWhenHidden`, 6.19) and resume
-it when it's shown, if sound is on. [`docs/archive/engine/AUDIO_REVIEW.md`](archive/engine/AUDIO_REVIEW.md) reviews the whole audio stack and
+it when it's shown, if sound is on. It also brings sound back after a phone call or Siri (Safari's `interrupted`
+state), and tries again on the next touch when the browser refuses. Use it for any context you make yourself. [`docs/archive/engine/AUDIO_REVIEW.md`](archive/engine/AUDIO_REVIEW.md) reviews the whole audio stack and
 lists what's next (a mixer with categories and ducking, spatial audio, voice limits, sample playback).
 
 **`MusicDirector`** plays moods (`MusicDef`) through `ProceduralMusicEngine`:

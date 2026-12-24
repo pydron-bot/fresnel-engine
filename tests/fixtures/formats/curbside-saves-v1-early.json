@@ -1,0 +1,5 @@
+{
+ "curbside.save": "{\"v\":1,\"cash\":1200,\"stats\":{\"playTime\":340},\"packages\":[4,2],\"missions\":[\"city\"],\"unlocks\":[\"scanner\"]}",
+ "curbside.save.lowkey": "{\"v\":1,\"cash\":300,\"missions\":[\"lowkey\"],\"unlocks\":[\"armour\"]}",
+ "curbside.best": "5150"
+}

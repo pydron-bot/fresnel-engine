@@ -1,3 +1,4 @@
+import { formatVersion, refuseNewer } from './formatVersion';
 import { decodeScene, encodeScene, type SceneDocument } from './scene';
 import { sourceManifest } from './glb';
 import { decodeAsset, encodeAsset } from './worldAssets';
@@ -45,6 +46,7 @@ export function importProject(text: string): Project {
   if (!isPlainObject(raw)) throw Error('Invalid scene');
   const packed = 'format' in raw;
   if (packed) {
+    refuseNewer('project', formatVersion(raw.format, 'fresnel-project'), 2);
     if (
       (raw.format !== 'fresnel-project-v1' && raw.format !== 'fresnel-project-v2') ||
       !Array.isArray(raw.assets) ||

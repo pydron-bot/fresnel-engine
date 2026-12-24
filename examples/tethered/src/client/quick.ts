@@ -38,6 +38,24 @@ export function validPilot(p: Pilot) {
     [p.id, p.xp, p.games, p.wins, p.kills, p.deaths].every((n) => Number.isSafeInteger(n) && n >= 0)
   );
 }
+export interface PilotLogin {
+  key: string;
+  /** Missing when the stored record isn't one this version reads. The next match brings it back. */
+  profile?: Pilot;
+}
+/**
+ * A stored pilot login. The key is the pilot: without it the next match starts a new one, so a readable key counts
+ * whatever became of the record beside it. Fields a newer version added stay on the object.
+ */
+export function readPilotLogin(raw: string | null): PilotLogin | null {
+  try {
+    const saved = JSON.parse(raw || 'null');
+    if (!saved || !validKey(saved.key)) return null;
+    return { ...saved, profile: validPilot(saved.profile) ? saved.profile : undefined };
+  } catch {
+    return null;
+  }
+}
 export const validKey = (k: string) => typeof k === 'string' && /^[\w-]{43}$/.test(k);
 
 // Each operator owns a distinct account namespace. Never auto-connect or read keys from a URL.
@@ -47,7 +65,7 @@ export function pilotPanel() {
   const restore = el('quick-key') as HTMLInputElement;
   const record = el('quick-record');
   const status = el('quick-status');
-  const sessions = new Map<string, { key: string; profile: Pilot }>();
+  const sessions = new Map<string, PilotLogin>();
   const storage = (url: string) => 'tether.pilot.1.' + url;
   const origin = () => {
     try {
@@ -62,13 +80,14 @@ export function pilotPanel() {
     const url = origin();
     if (url && !sessions.has(url)) {
       try {
-        const saved = JSON.parse(localStorage.getItem(storage(url)) || 'null');
-        if (saved && validKey(saved.key) && validPilot(saved.profile)) sessions.set(url, saved);
+        const saved = readPilotLogin(localStorage.getItem(storage(url)));
+        if (saved) sessions.set(url, saved);
       } catch {
         /* Browser storage is optional. */
       }
     }
-    const p = sessions.get(url)?.profile;
+    const login = sessions.get(url);
+    const p = login?.profile;
     record.textContent = p
       ? p.callsign +
         ' · ' +
@@ -82,9 +101,11 @@ export function pilotPanel() {
         ' K / ' +
         p.deaths +
         ' D'
-      : 'First match creates a pilot on this server.';
-    el('pilot-tools').hidden = !p;
-    el('restore-tool').hidden = !!p;
+      : login
+        ? 'Your pilot is saved. Its record shows after the next match.'
+        : 'First match creates a pilot on this server.';
+    el('pilot-tools').hidden = !login;
+    el('restore-tool').hidden = !!login;
   }
   server.oninput = () => {
     restore.value = '';
@@ -130,7 +151,7 @@ export function pilotPanel() {
         receive(profile: Pilot, issued?: string) {
           login ??= issued ?? null;
           if (!login) return;
-          const entry = { key: login, profile };
+          const entry: PilotLogin = { ...sessions.get(url), key: login, profile };
           sessions.set(url, entry);
           draw();
           try {

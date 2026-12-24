@@ -37,6 +37,7 @@ import { CrossingMist } from './crossingMist';
 import { crossingRoads } from './crossing';
 import { graphFromMap } from './island/islandMap';
 import type { CityMapFile } from '../../src/kits/urban/index';
+import { placeFor } from './places/index';
 
 /** The mist closes this fast before the reload, s. */
 const CLOSE_TIME = 0.35;
@@ -99,8 +100,21 @@ export interface CrossingDeps {
 }
 
 /** A hand-off waiting for this world (read once and cleared), or null: boot as usual. */
-export function waitingHandoff(world: WorldId, stores: HandoffStores, known: (archetype: string) => boolean, now = Date.now()): Handoff | null {
-  return readHandoff(takeHandoff(stores), world, now, { archetype: known });
+export function waitingHandoff(world: WorldId, stores: HandoffStores, known: (archetype: string) => boolean, now?: number): Handoff | null {
+  const text = takeHandoff(stores);
+  return readHandoff(text, world, now ?? pageClock(text), { archetype: known });
+}
+
+/**
+ * The time to judge a hand-off's age by: when this page began to load, or when it was written if this page wrote it.
+ * Not the time it is read, near the end of a boot: a phone short of memory can take over a minute to get there, and
+ * the play a lost GPU left behind was thrown away as stale.
+ */
+function pageClock(text: string | null): number {
+  const now = Date.now();
+  const began = typeof performance === 'undefined' ? now : performance.timeOrigin;
+  const at = Number(/"at":\s*(\d+)/.exec(text ?? '')?.[1] ?? NaN);
+  return Number.isFinite(at) ? Math.min(now, Math.max(began, at)) : now;
 }
 
 type Phase = 'roam' | 'leaving' | 'holding' | 'opening';
@@ -310,12 +324,12 @@ export class Crossing {
 
 /**
  * The crossing for this map: its linked roads (the original's road graph, `island/islandMap.ts`, so the run-on and
- * the cut sit where the original's do), the mist (Northridge's a mountain fog, the others' the sea's) and the
+ * the cut sit where the original's do), the mist (the sea's, or a mountain fog) and the
  * runtime. With no linked road it's idle (Test Lake).
  */
 export function createCrossing(map: CityMapFile, world: WorldId, deps: Omit<CrossingDeps, 'world' | 'roads' | 'mist'>): Crossing {
   const roads = crossingRoads({ id: world, roads: map.roads as unknown as { nodes: Array<{ link?: string }> } }, graphFromMap(map));
-  const mist = new CrossingMist(document.body, world === 'northridge' ? 'mountain' : 'sea');
+  const mist = new CrossingMist(document.body, placeFor(world).air.mist);
   return new Crossing({ ...deps, world, roads, mist });
 }
 

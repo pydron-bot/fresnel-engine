@@ -81,6 +81,22 @@ describe('a lost GPU: reload once into the same map, play kept (6.14.1)', () => 
     expect(readHandoff(bad, 'city', 1000, { archetype: () => true })!.resume).toBeUndefined();
   });
 
+  it('a boot that takes over a minute still picks play up; a hand-off left from before the page loaded does not', () => {
+    const { stores } = memStores();
+    const spot = pointIn(roadsOf('city')[0], 60, 1);
+    const h = crossingFor('city', stores, { driving: true, x: spot.x, z: spot.z, heading: 0, speed: 0 }).c.snapshot()!;
+    const began = performance.timeOrigin;
+    vi.useFakeTimers({ toFake: ['Date'], now: began + 95_000 });
+    try {
+      storeHandoff({ ...h, at: Math.round(began) - 1500 }, stores);
+      expect(waitingHandoff('city', stores, () => true)?.resume).toBeDefined();
+      storeHandoff({ ...h, at: Math.round(began) - 61_000 }, stores);
+      expect(waitingHandoff('city', stores, () => true)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   function deps(stores: HandoffStores, now: number) {
     const calls: string[] = [];
     let released!: () => void;

@@ -1,5 +1,60 @@
 # Changelog
 
+## 9.0.0-rc.57
+
+### Hyper foliage: a whole place from two materials
+
+- `FoliageField` plants a whole place from two materials and one set of shared tiles: 35 kinds of tree, palm, shrub, hedge, flower, fern, grass, boulder, log and stump. Plants sit in cells, with three levels of mesh up close and pictures of the trees beyond. It has a budget for every quality tier and handles seasons, snow, wet leaves, wind and sun through the leaves. It is experimental for now. See the [Guide](docs/GUIDE.md).
+- `WindField.setDirection` turns the wind.
+- `PropInstancer` and the city map builder can leave out prop kinds that something else draws.
+
+### Curbside: One file for each place
+
+- Everything that makes a map itself (names, light, sky, traffic, sounds, races, planting) is now one definition in `examples/curbside-city/places/`. The Studio, the title screen, the After Hours poster and the replay page pick a new place up from there. [How to add one](docs/curbside-places.md).
+
+### Tests
+
+- The check of the code in the guides takes about a quarter of the time, so a busy machine no longer runs into its limit.
+
+## 9.0.0-rc.56
+
+### Compatibility: What you can rely on
+
+- Every export is listed as supported or experimental in `scripts/api/api.json`, which ships with the package. A supported one can't go without being deprecated first. The [policy](docs/roadmap/compatibility.md) covers versions, deprecation and saved files.
+- `deprecate()` warns once, in development only. `keepOriginal()` copies a save you can't read before you write over it.
+- After adding or removing an export, run `npm run api`. A unit test fails until you do.
+
+### Saves: Fixed losses
+
+- `SaveStore.reset()` no longer destroys a save from a newer version. A save with damaged fields is copied before it is rewritten.
+- Opening a world from a newer Fresnel leaves it untouched. Replacing a world keeps the old one until the new one is saved.
+- Files from a newer Fresnel say so instead of looking damaged.
+
+### Studio: Drafts are kept
+
+- A street or music draft that can't be opened is kept, and Studio Home can export it.
+- Undo in Director no longer writes one world's project over another's draft.
+
+### Checks: Old files and the package
+
+- A saved file of every format version is opened, updated and written back, and a newer one is refused safely.
+- `npm run test:package` imports every export as a value and as a type, then runs a production bundle.
+
+## 9.0.0-rc.55
+
+### Phones: Losing the graphics
+
+- `RendererRecovery`, with `recoveryStores`, `releaseGpu`, `releaseThenGo` and `showRendererLost`: when the browser takes the GPU away, progress is saved first and the game recovers once by itself. A second loss soon after asks the player instead of looping. A hidden page waits until it is shown.
+- `FirstPicture` checks that the canvas shows something once a menu has uncovered it, and refreshes it if not.
+- Curbside and TETHER both recover this way. TETHER rebuilds its picture without reloading the page.
+
+### Phones: Touch and sound
+
+- `delegateTaps(root)` makes ordinary `click` buttons answer a second finger. `eventTime(e)` gives the time an input event really happened.
+- A tap in a slow frame was read as a long press and dropped. Taps are now timed by the browser's own stamps.
+- Sound comes back after a phone call or Siri, after a refused resume, and when a phone returns with a stopped audio clock (`suspendWhenHidden`, `MusicDirector`).
+- `npm run test:curbside:phone` and `npm run test:tether:phone` check second thumbs, turning, the background and a lost renderer at a phone's size. They run in CI, in Chromium. No phone has run them yet.
+
 ## 9.0.0-rc.54
 
 ### Pictures: A wrong picture now fails

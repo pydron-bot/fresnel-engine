@@ -4,6 +4,7 @@ import { EXO_MUSIC_PRESETS } from '../../../examples/exogenesis/musicPresets';
 import { MUSIC_BYTES, musicChoices, readMusic, validateMusic } from '../../../src/experimental/sceneMusic';
 import type { MusicDef } from '../../../src/audio/musicTypes';
 import ferry from './night-ferry.json';
+import { keepOriginal } from '../../../src/core/storage';
 import { MusicPanel } from './music-panel';
 import { draftKey, downloadScore } from './files';
 
@@ -28,12 +29,15 @@ export function startMusic() {
   starters.forEach((track, i) => preset.add(new Option(track.name, String(i))));
   let track = structuredClone(original);
   let saved: string | null = null;
+  /** The stored draft, when it can't be read: kept under a name of its own before the first save replaces it. */
+  let unread: string | null = null;
   try {
-    saved = localStorage.getItem(draftKey);
+    unread = saved = localStorage.getItem(draftKey);
     if (saved) track = readMusic(saved);
+    unread = null;
     status.textContent = saved ? 'Restored draft' : 'Starter score';
-  } catch {
-    status.textContent = 'Draft unavailable · export a copy';
+  } catch (e) {
+    status.textContent = unread ? 'Draft not opened. ' + (e as Error).message.replace(/\.?$/, '. ') + 'It is kept.' : 'Draft unavailable · export a copy';
   }
   let last = JSON.stringify(track);
   const panel = new MusicPanel(
@@ -57,6 +61,8 @@ export function startMusic() {
         status.textContent = 'Draft changed in another tab · export your copy';
         return;
       }
+      if (unread !== null) keepOriginal(localStorage, draftKey, unread);
+      unread = null;
       localStorage.setItem(draftKey, last);
       saved = last;
       status.textContent = 'Saved locally';

@@ -2,20 +2,23 @@
 // with ids "custom:<slug>". The game calls registerStoredMaps() on boot so
 // ?map=custom:<slug> works. Kept tiny: the game bundle imports it.
 
+import { keepOriginal } from '../../../../src/core/storage.ts';
 import { registerMap, type GameMap } from '../sim/map.ts';
 import { mapToData, parseMap } from '../sim/mapio.ts';
 
 export const STORAGE_KEY = 'tethered.maps';
 export const CUSTOM_PREFIX = 'custom:';
 
-function readRaw(): Record<string, unknown> {
+/** Null when what is stored isn't a set of maps. */
+function parseRaw(text: string | null): Record<string, unknown> | null {
   try {
-    const v = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') as unknown;
-    return typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+    const v = JSON.parse(text ?? '{}') as unknown;
+    return typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
   } catch {
-    return {};
+    return null;
   }
 }
+const readRaw = (): Record<string, unknown> => parseRaw(localStorage.getItem(STORAGE_KEY)) ?? {};
 
 /** Every stored map that parses (bad entries are skipped and reported). */
 export function loadStoredMaps(): { maps: Record<string, GameMap>; bad: string[] } {
@@ -31,8 +34,18 @@ export function loadStoredMaps(): { maps: Record<string, GameMap>; bad: string[]
   return { maps, bad };
 }
 
+/** Adds or replaces one map. A set that can't be read, or a map under this id that this version can't open, is kept. */
 export function storeMap(map: GameMap): void {
-  const all = readRaw();
+  const text = localStorage.getItem(STORAGE_KEY);
+  const all = parseRaw(text) ?? {};
+  if (text !== null && !parseRaw(text)) keepOriginal(localStorage, STORAGE_KEY, text);
+  else if (Object.hasOwn(all, map.id)) {
+    try {
+      parseMap(all[map.id]);
+    } catch {
+      keepOriginal(localStorage, `${STORAGE_KEY}.${map.id}`, JSON.stringify(all[map.id]));
+    }
+  }
   all[map.id] = mapToData(map);
   localStorage.setItem(STORAGE_KEY, JSON.stringify(all));
 }
