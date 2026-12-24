@@ -1,0 +1,640 @@
+import {
+  IndexedProjectBackend,
+  isBroken,
+  parseProjectRef,
+  projectRef,
+  type ProjectDraft,
+} from 'fresnel-engine/experimental';
+import { box } from '../../../src/experimental/scene';
+import { sampleWorld } from '../../../tools/editor/worldSamples';
+import { sceneRows } from '../../../tools/editor/sceneTools';
+import { studioStore } from '../project/kinds';
+import { studioEditors } from '../project/editors';
+import { StudioSync } from '../project/sync';
+import { ask, button, choose, make, pickFile } from '../project/sheet';
+import {
+  carAt,
+  duplicate,
+  label,
+  nodes,
+  provingGround,
+  reorder,
+  roots,
+  setNodes,
+  subtree,
+  uid,
+  type Layout,
+  type Item,
+} from './document';
+import { line, properties, choice, type Edit } from './fields';
+import { viewport } from './viewport';
+import { Shelf } from './assets';
+
+const el = <E extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as E;
+const url = new URL(location.href),
+  params = url.searchParams;
+const canvas = el<HTMLCanvasElement>('canvas'),
+  fields = el('fields'),
+  docs = el<HTMLSelectElement>('docs');
+const play = el<HTMLButtonElement>('play'),
+  search = el<HTMLInputElement>('search');
+const narrow = matchMedia('(max-width:980px),(max-height:570px)');
+function drawer(id = '') {
+  for (const panel of document.querySelectorAll('.panel')) panel.classList.toggle('open', panel.id === id);
+  for (const tab of document.querySelectorAll<HTMLButtonElement>('[data-for]'))
+    tab.setAttribute('aria-expanded', String(tab.dataset.for === id));
+  if (narrow.matches && id) el(id).querySelector('button')?.focus();
+}
+for (const tab of document.querySelectorAll<HTMLButtonElement>('[data-for]')) {
+  const id = tab.dataset.for!;
+  tab.setAttribute('aria-controls', id);
+  tab.onclick = () => drawer(el(id).classList.contains('open') ? '' : id);
+  el(id)
+    .querySelector('h2')!
+    .append(
+      button(
+        '×',
+        () => {
+          drawer();
+          tab.focus();
+        },
+        'Close ' + tab.textContent,
+        'drawerClose',
+      ),
+    );
+}
+let noticeTimer = 0;
+function warn(message: string) {
+  const note = el('notice');
+  note.hidden = false;
+  note.textContent = message;
+  clearTimeout(noticeTimer);
+  noticeTimer = window.setTimeout(() => (note.hidden = true), 6000);
+}
+async function boot() {
+  const backend = new IndexedProjectBackend(),
+    store = studioStore(backend),
+    sync = new StudioSync(store, studioEditors);
+  const { project: p, recovered } = await store.open(params.get('id') ?? '');
+  const manager = el<HTMLAnchorElement>('project');
+  manager.href = './project.html?id=' + p.id;
+  let current = params.get('doc') ?? parseProjectRef(p.manifest.entry)?.id ?? '';
+  let layout: Layout | undefined,
+    selected = new Set<string>(),
+    multi = false,
+    playing = false;
+  let pending = 0,
+    queue = Promise.resolve(),
+    lastId = '',
+    jump = '';
+  const log = (message: string, id?: string, level = 'info') => {
+    const dest = current;
+    const b = button(
+      message,
+      () => {
+        if (!id) return;
+        stop();
+        visit(dest, undefined, id);
+      },
+      '',
+      level,
+    );
+    if (!id) {
+      b.tabIndex = -1;
+      b.style.cursor = 'default';
+    }
+    el('logs').prepend(b);
+    if (el('logs').childElementCount > 100) el('logs').lastElementChild!.remove();
+  };
+  const error = (e: unknown) => {
+    const message = e instanceof Error ? e.message : String(e);
+    warn(message);
+    log(message, selected.values().next().value, 'error');
+  };
+  window.addEventListener('error', (e) => error(e.message));
+  window.addEventListener('unhandledrejection', (e) => error(e.reason));
+  const view = await viewport(canvas, el('telemetry'), log, select, move);
+  el('backend').textContent = view.backend;
+  const shelf = new Shelf(
+    p,
+    view.models,
+    el('files'),
+    fields,
+    run,
+    visit,
+    (ref) => {
+      const n = box(uid());
+      n.model = ref;
+      n.name = p.manifest.assets[parseProjectRef(ref)!.id].name;
+      add([n]);
+    },
+    () => drawer('inspector'),
+    (s) => log(s, undefined, 'error'),
+  );
+  async function pull() {
+    const report = await sync.pull(p);
+    for (const u of report.updated) log('Saved from ' + u.editor + ' · ' + u.name);
+    for (const s of report.notes) log(s, undefined, 'warning');
+    if (report.conflicts.length) warn('Two versions need review. Open project files to choose.');
+  }
+  function run(fn: () => Promise<unknown>) {
+    if (playing) return;
+    pending++;
+    el('saved').textContent = 'Saving…';
+    document.body.setAttribute('aria-busy', 'true');
+    queue = queue.then(async () => {
+      let failed = false;
+      try {
+        await fn();
+      } catch (e) {
+        failed = true;
+        error(e);
+      }
+      try {
+        await draw();
+      } catch (e) {
+        failed = true;
+        error(e);
+      }
+      if (--pending === 0) {
+        el('saved').textContent = failed ? 'Check console' : '✓ Saved';
+        document.body.removeAttribute('aria-busy');
+      }
+    });
+  }
+  window.addEventListener('beforeunload', (e) => {
+    if (pending) e.preventDefault();
+  });
+  const commit = async (title: string, change: (d: ProjectDraft) => Promise<void>) => {
+    const save = await p.commit(title, change);
+    if (save.changed) log(title, selected.values().next().value);
+    if (save.conflicts.length) warn('Both versions were saved. Review the copies in project files.');
+    for (const s of save.notes) log(s, undefined, 'warning');
+  };
+  const edit: Edit = (title, change) => {
+    const id = current;
+    run(() =>
+      commit(title, async (draft) => {
+        const d = (await draft.read(id)) as Layout;
+        change(d);
+        setNodes(d, nodes(d));
+        await draft.write(id, d);
+      }),
+    );
+  };
+  function move(x: number, z: number) {
+    const ids = new Set(selected);
+    edit('Move selection', (d) => {
+      for (const n of roots(d, ids)) {
+        n.position[0] = +(n.position[0] + x).toFixed(4);
+        n.position[2] = +(n.position[2] + z).toFixed(4);
+      }
+    });
+  }
+  function add(list: Item[]) {
+    if (!layout) {
+      warn('Open a scene or world first.');
+      return;
+    }
+    if ('tiles' in layout) {
+      list[0].position[0] = layout.spawn[0];
+      list[0].position[2] = layout.spawn[1];
+    }
+    edit('Add ' + label(list[0]), (d) => {
+      setNodes(d, [...nodes(d), ...list]);
+      selected = new Set([list[0].id]);
+      jump = list[0].id;
+    });
+    drawer();
+  }
+  function copy() {
+    const ids = new Set(selected);
+    edit('Duplicate selection', (d) => {
+      selected = new Set(duplicate(d, ids));
+    });
+  }
+  async function remove() {
+    if (!layout || !selected.size) return;
+    const ids = new Set(selected),
+      all = subtree(layout, ids);
+    const children = all.length - ids.size;
+    const refs = all.filter((n) => n.model).length;
+    const ok = await choose(
+      'Delete ' + all.length + ' objects?',
+      children + ' nested · ' + refs + ' model links. The files stay in Assets.',
+      [{ label: 'Delete objects', value: true, danger: true }],
+    );
+    if (ok)
+      edit('Delete selection', (d) => {
+        const removed = new Set(subtree(d, ids));
+        // Use stable IDs because the editor reads a fresh snapshot for every commit.
+        const gone = new Set([...removed].map((n) => n.id));
+        setNodes(
+          d,
+          nodes(d).filter((n) => !gone.has(n.id)),
+        );
+        selected.clear();
+      });
+  }
+  function select(id: string, more = false) {
+    if (!layout || playing) return;
+    const extend = more || multi;
+    if (!extend) selected.clear();
+    if (extend && selected.has(id)) selected.delete(id);
+    else selected.add(id);
+    tree();
+    inspect();
+    view.mark(selected);
+  }
+  const multiple = button('Select several', () => {
+    multi = !multi;
+    multiple.setAttribute('aria-pressed', String(multi));
+  });
+  multiple.setAttribute('aria-pressed', 'false');
+  search.after(multiple);
+  function tree() {
+    const needle = search.value.trim().toLowerCase(),
+      rows = el('rows'),
+      top = el('tree').scrollTop;
+    const buttons: HTMLButtonElement[] = [];
+    for (const { node: n, depth } of sceneRows(layout ? nodes(layout) : [])) {
+      if (![label(n), n.id].join(' ').toLowerCase().includes(needle)) continue;
+      const b = make('button', label(n));
+      const icon = make('span', (n as Item).drive ? '◉' : n.group ? '▾' : n.light ? '☼' : n.model ? '◆' : '◇');
+      icon.ariaHidden = 'true';
+      b.prepend(icon);
+      b.style.paddingLeft = 8 + Math.min(7, depth) * 14 + 'px';
+      b.setAttribute('aria-pressed', String(selected.has(n.id)));
+      b.dataset.node = n.id;
+      b.onclick = (e) => {
+        select(n.id, e.ctrlKey || e.shiftKey || e.metaKey);
+        if (narrow.matches && !multi && !e.shiftKey) drawer('inspector');
+        else
+          rows
+            .querySelector<HTMLButtonElement>('[data-node="' + CSS.escape(n.id) + '"]')
+            ?.focus({ preventScroll: true });
+      };
+      b.ondblclick = () => view.focus();
+      buttons.push(b);
+    }
+    rows.replaceChildren(...buttons);
+    el('tree').scrollTop = top;
+    if (!buttons.length) rows.append(make('p', needle ? 'No matching objects.' : 'Add an object to begin.', 'inset'));
+  }
+  function inspect() {
+    fields.replaceChildren();
+    if (!layout) {
+      fields.append(make('p', 'Choose a scene or world.'));
+      return;
+    }
+    const ids = new Set(selected);
+    if (!ids.size) {
+      fields.append(
+        make('strong', p.manifest.documents[current].name),
+        make('p', 'Select an object in the tree or view.'),
+      );
+      if (!('tiles' in layout)) {
+        const scores = Object.entries(p.manifest.documents)
+          .filter(([, a]) => a.kind === 'music')
+          .map(([id, a]) => [projectRef(a.kind, id), a.name] as [string, string]);
+        fields.append(
+          choice('Scene score', [['', 'None'], ...scores], String(layout.music ?? ''), (value) =>
+            edit('Set scene score', (d) => {
+              if ('tiles' in d) return;
+              if (value) Object.assign(d, { music: value });
+              else delete d.music;
+            }),
+          ),
+        );
+      }
+      return;
+    }
+    const n = nodes(layout).find((n) => ids.has(n.id))!;
+    fields.append(
+      line(
+        button('Earlier', () => edit('Reorder', (d) => reorder(d, ids, -1))),
+        button('Later', () => edit('Reorder', (d) => reorder(d, ids, 1))),
+        button('Copy', copy),
+        button('Delete', remove, '', 'danger'),
+      ),
+    );
+    if (ids.size === 1) properties(fields, p, layout, n, edit);
+    else
+      fields.append(
+        make('strong', ids.size + ' selected'),
+        line(
+          button('← X', () => move(-0.5, 0)),
+          button('X →', () => move(0.5, 0)),
+          button('− Z', () => move(0, -0.5)),
+          button('+ Z', () => move(0, 0.5)),
+        ),
+      );
+    fields.append(
+      button('Clear selection', () => {
+        selected.clear();
+        multi = false;
+        multiple.setAttribute('aria-pressed', 'false');
+        view.mark(selected);
+        tree();
+        inspect();
+      }),
+    );
+  }
+  function visit(id: string, at?: string, object?: string) {
+    const entry = p.manifest.documents[id];
+    if (!entry) {
+      warn('This document is no longer in the project.');
+      return;
+    }
+    drawer();
+    if (!['scene', 'world'].includes(entry.kind)) {
+      run(async () => {
+        const r = await sync.open(p, id);
+        if (!('url' in r)) throw Error('This editor has other changes. Open project files to review them.');
+        const to = new URL(r.url, location.href);
+        to.searchParams.set('workspace', p.id);
+        if (current) to.searchParams.set('source', current);
+        location.assign(to);
+      });
+      return;
+    }
+    run(async () => {
+      current = id;
+      selected.clear();
+      if (at) {
+        const match = /^(?:tiles\[(\d+)\]\.)?nodes\[(\d+)\]/.exec(at);
+        if (match) {
+          const data = await p.read<Layout>(id);
+          object = ('tiles' in data ? data.tiles[Number(match[1])] : data).nodes[Number(match[2])]?.id;
+        }
+      }
+      jump = object ?? '';
+    });
+  }
+  function create(kind: string, name: string, data: unknown) {
+    run(() =>
+      commit('Create ' + name, async (draft) => {
+        current = await draft.add(kind, name, data);
+        if (!draft.manifest.entry) draft.set({ entry: projectRef(kind, current) });
+      }),
+    );
+  }
+  async function draw() {
+    const focused = document.activeElement;
+    const restore = focused && fields.contains(focused) ? focused.getAttribute('aria-label') : null;
+    const m = p.manifest;
+    manager.textContent = m.name;
+    document.title = m.name + ' · Fresnel Studio';
+    for (const [id, title] of [
+      ['undo', p.undoLabel],
+      ['redo', p.redoLabel],
+    ]) {
+      const b = el<HTMLButtonElement>(id!);
+      b.disabled = !title;
+      b.title = title ?? 'Nothing here';
+    }
+    const entries = Object.entries(m.documents).filter(
+      ([, d]) => ['scene', 'world'].includes(d.kind) || sync.editorFor(d.kind),
+    );
+    const local = entries.filter(([, d]) => ['scene', 'world'].includes(d.kind));
+    if (!local.some(([id]) => id === current)) current = local[0]?.[0] ?? '';
+    const changed = lastId !== current;
+    lastId = current;
+    docs.replaceChildren(...entries.map(([id, d]) => new Option(d.name, id)));
+    if (!current) docs.prepend(new Option('Select document', ''));
+    docs.value = current;
+    params.set('doc', current);
+    history.replaceState(null, '', url);
+    await shelf.sync();
+    layout = current ? await p.read<Layout>(current) : undefined;
+    el('welcome').hidden = !!layout;
+    canvas.hidden = !layout;
+    play.disabled = !layout;
+    el<HTMLButtonElement>('focus').disabled = !layout;
+    el<HTMLButtonElement>('add').disabled = !layout;
+    if (layout) {
+      const all = nodes(layout);
+      if (changed) {
+        search.value = '';
+        selected = new Set(all[0] ? [all[0].id] : []);
+      }
+      if (jump) selected = new Set([jump]);
+      const present = new Set(all.map((n) => n.id));
+      selected = new Set([...selected].filter((id) => present.has(id)));
+      view.show(layout, selected, changed || !!jump);
+      jump = '';
+      for (const n of all) if (n.model && !view.models.has(n.model)) log('Missing model · ' + label(n), n.id, 'error');
+    }
+    for (const r of shelf.refs.filter(isBroken)) log('Broken reference · ' + r.name, undefined, 'warning');
+    tree();
+    inspect();
+    if (restore)
+      fields.querySelector<HTMLElement>('[aria-label="' + CSS.escape(restore) + '"]')?.focus({ preventScroll: true });
+  }
+  function stop() {
+    if (!playing) return;
+    view.stop();
+    playing = false;
+    document.body.classList.remove('playing');
+    play.textContent = '▶ Play';
+    el('pad').hidden = true;
+    for (const id of ['tree', 'inspector', 'assets', 'toolbar']) el(id).inert = false;
+    log('Stopped · returned to edit');
+    play.focus();
+  }
+  function start() {
+    if (playing) {
+      stop();
+      return;
+    }
+    if (pending) {
+      void queue.then(start);
+      return;
+    }
+    if (!layout) return;
+    try {
+      drawer();
+      playing = true;
+      const car = view.start();
+      play.textContent = '■ Stop';
+      document.body.classList.add('playing');
+      for (const id of ['tree', 'inspector', 'assets', 'toolbar']) el(id).inert = true;
+      const pad = el('pad');
+      pad.hidden = false;
+      pad.replaceChildren();
+      for (const [name, code] of [
+        ['◀', car ? 'KeyA' : 'ArrowLeft'],
+        ['▶', car ? 'KeyD' : 'ArrowRight'],
+        ['↓', 'KeyS'],
+        ['↑', 'KeyW'],
+      ]) {
+        const b = button(
+          name,
+          () => {},
+          code === 'KeyW' ? 'Forward' : code === 'KeyS' ? 'Back' : name === '◀' ? 'Left' : 'Right',
+        );
+        b.onpointerdown = (e) => {
+          e.preventDefault();
+          b.setPointerCapture(e.pointerId);
+          view.key(code, true);
+        };
+        b.onlostpointercapture = () => view.key(code, false);
+        b.onkeydown = (e) => {
+          if (e.key === ' ' || e.key === 'Enter') view.key(code, true);
+        };
+        b.onkeyup = b.onblur = () => view.key(code, false);
+        pad.append(b);
+      }
+      if (car)
+        pad.append(
+          button('Test turn', () => {
+            view.restart(true);
+            canvas.focus();
+          }),
+          button('Reset', () => {
+            view.restart(false);
+            canvas.focus();
+          }),
+        );
+      else if (!('tiles' in layout)) pad.append(button('Probe', view.inspect));
+      log('Play · ' + p.manifest.documents[current].name);
+    } catch (e) {
+      stop();
+      error(e);
+    }
+  }
+  play.onclick = start;
+  el('focus').onclick = () => view.focus();
+  search.oninput = tree;
+  docs.onchange = () => visit(docs.value);
+  el('clear').onclick = () => el('logs').replaceChildren();
+  const track = () => create('scene', 'Test track', provingGround());
+  el('sample').onclick = track;
+  el('new').onclick = async () => {
+    const kind = await choose('New document', '', [
+      { label: 'Test track', value: 'track' },
+      { label: 'Blank scene', value: 'scene' },
+      { label: 'Trail valley', value: 'world' },
+    ]);
+    if (kind === 'track') track();
+    else if (kind) {
+      const name = await ask('New ' + kind, 'Name', kind === 'world' ? 'Trail valley' : 'Scene', 'Create');
+      if (name)
+        create(kind, name, kind === 'world' ? { version: 1, ...sampleWorld(), name } : { version: 1, nodes: [] });
+    }
+  };
+  el('add').onclick = async () => {
+    const kind = await choose(
+      'Add object',
+      '',
+      ['Box', 'Car', 'Light', 'Pine', 'Rock'].map((label) => ({ label, value: label })),
+    );
+    if (!kind) return;
+    if (kind === 'Car') {
+      add(carAt([0, -0.45, 0]));
+      return;
+    }
+    const n = box(uid());
+    n.name = kind;
+    if (kind === 'Light') {
+      n.light = { kind: 'point', intensity: 10, color: '#ffefd1' };
+      n.position[1] = 2;
+    }
+    if (kind === 'Pine' || kind === 'Rock') n.prop = kind === 'Pine' ? 'pine' : 'rock';
+    add([n]);
+  };
+  el('import').onclick = async () => {
+    const f = await pickFile('.glb,.wav');
+    if (f) run(() => shelf.import([f]));
+  };
+  window.ondragover = (e) => e.preventDefault();
+  window.ondrop = (e) => {
+    e.preventDefault();
+    const files = Array.from(e.dataTransfer?.files ?? []);
+    if (files.length) run(() => shelf.import(files));
+  };
+  function historyStep(redo: boolean) {
+    if (playing) return;
+    run(async () => {
+      const before = p.manifest;
+      if (!(await (redo ? p.redo() : p.undo()))) return;
+      const touched = Object.keys(p.manifest.documents).filter(
+        (id) => p.manifest.documents[id].hash !== before.documents[id]?.hash,
+      );
+      if (touched.length === 1 && ['scene', 'world'].includes(p.manifest.documents[touched[0]].kind))
+        current = touched[0];
+      log(redo ? 'Redid change' : 'Undid change');
+    });
+  }
+  el('undo').onclick = () => historyStep(false);
+  el('redo').onclick = () => historyStep(true);
+  window.addEventListener('keydown', (e) => {
+    if (
+      document.querySelector('dialog[open]') ||
+      e.target instanceof HTMLInputElement ||
+      e.target instanceof HTMLSelectElement
+    )
+      return;
+    const mod = e.metaKey || e.ctrlKey;
+    if (e.key === 'Escape') {
+      if (playing) stop();
+      else drawer();
+      return;
+    }
+    if (e.key === 'F5') {
+      e.preventDefault();
+      start();
+      return;
+    }
+    if (playing) return;
+    if (mod && e.code === 'KeyZ') {
+      e.preventDefault();
+      historyStep(e.shiftKey);
+    }
+    if (mod && e.code === 'KeyY') {
+      e.preventDefault();
+      historyStep(true);
+    }
+    if (mod && e.code === 'KeyF') {
+      e.preventDefault();
+      drawer('tree');
+      search.focus();
+    }
+    if (!layout) return;
+    if (!mod && e.code === 'KeyF') view.focus();
+    if (e.key === 'Delete') void remove();
+    if (mod && e.code === 'KeyD' && selected.size) {
+      e.preventDefault();
+      copy();
+    }
+    if (e.target === canvas && e.key.startsWith('Arrow') && selected.size) {
+      e.preventDefault();
+      move(
+        ({ ArrowLeft: -0.25, ArrowRight: 0.25 } as Record<string, number>)[e.key] ?? 0,
+        ({ ArrowUp: -0.25, ArrowDown: 0.25 } as Record<string, number>)[e.key] ?? 0,
+      );
+    }
+  });
+  backend.listen((id) => {
+    if (id === p.id) {
+      if (playing) warn('Changes in another tab. Stop and reopen the project.');
+      else run(() => p.refresh());
+    }
+  });
+  window.addEventListener('pageshow', (e) => {
+    if (e.persisted) {
+      stop();
+      run(pull);
+    }
+  });
+  window.addEventListener('pagehide', (e) => {
+    if (!e.persisted) view.dispose();
+  });
+  for (const _ of recovered) log('Recovered a project save');
+  if (import.meta.env.DEV && params.has('check')) Object.assign(window, { studioMemory: view.memory });
+  run(pull);
+}
+boot().catch((e) => {
+  warn(String(e));
+  el('saved').textContent = 'Could not open';
+});
