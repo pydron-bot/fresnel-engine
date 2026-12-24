@@ -104,6 +104,16 @@ export function updateBuoyInstances(mesh: THREE.InstancedMesh, placements: reado
   mesh.instanceMatrix.needsUpdate = true;
 }
 
+/** What floats among the placements: hulls at their moorings and buoys, by their size at the water. */
+export function floatersOf(placements: readonly LandmarkPlacement[]): { x: number; z: number; yaw: number; length: number; beam: number; kind: 'hull' | 'float' }[] {
+  return placements.flatMap(({ kind, x, z, heading, scale }) => {
+    if (kind === 'buoy') return [{ x, z, yaw: heading, length: 1.3, beam: 1.3, kind: 'float' as const }];
+    if (kind !== 'boat_cruiser' && kind !== 'boat_skiff') return [];
+    const [hx, hz] = HULL[kind];
+    return [{ x, z, yaw: heading, length: hz * 2 * scale, beam: hx * 2 * scale, kind: 'hull' as const }];
+  });
+}
+
 type Obb = { cx: number; cz: number; hx: number; hz: number; rot: number };
 const CRUISER_FROM = 7.5;
 const HULL = { boat_cruiser: [1.6, 4.5], boat_skiff: [0.95, 2.5] } as const;

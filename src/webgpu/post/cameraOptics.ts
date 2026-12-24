@@ -379,6 +379,28 @@ export function applyColourSpaceAndWb(rgb: N, uToneSpace: N, uWbGain: N): N {
   })();
 }
 
+/** The arithmetic {@link rcasLobe} needs, on numbers or on shader nodes. */
+export interface RcasMath<T> {
+  min(a: T, b: T): T;
+  max(a: T, b: T): T;
+  add(a: T, b: T): T;
+  mul(a: T, b: T): T;
+  div(a: T, b: T): T;
+  of(v: number): T;
+}
+/**
+ * How far (≤ 0) one channel of a pixel `e` can be sharpened against its four neighbours before the result would leave
+ * 0 … 1: `(e + w·(b + d + f + h)) / (1 + 4w)` stays inside for any w from here up to 0.
+ */
+export function rcasLobe<T>(m: RcasMath<T>, e: T, b: T, d: T, f: T, h: T): T {
+  const least = m.min(m.min(b, d), m.min(f, h)), most = m.max(m.max(b, d), m.max(f, h));
+  const minus = m.of(-1);
+  const toBlack = m.div(m.min(least, e), m.max(m.mul(most, m.of(4)), m.of(1e-4)));
+  // Below 0 by its nature: the bound keeps it off 0, on its own side.
+  const toWhite = m.div(m.add(m.of(1), m.mul(m.max(most, e), minus)), m.min(m.add(m.mul(least, m.of(4)), m.of(-4)), m.of(-1e-4)));
+  return m.max(m.mul(toBlack, minus), toWhite);
+}
+
 // ---------------------------------------------------------------- I4: FSR 1 (EASU Directional Upscale + RCAS Sharpening)
 
 export class Fsr1Node extends THREE.TempNode {
@@ -503,17 +525,16 @@ export class Fsr1Node extends THREE.TempNode {
       const f = tap(clamp(p0.add(vec2(tx, 0.0)), vec2(0.001), vec2(0.999))).toVar();
       const h = tap(clamp(p0.add(vec2(0.0, ty)), vec2(0.001), vec2(0.999))).toVar();
 
-      const mn = min(min(b, d), min(f, h)).toVar();
-      const mx = max(max(b, d), max(f, h)).toVar();
-      const mnAll = min(mn, e).toVar();
-      const mxAll = max(mx, e).toVar();
-
       // FSR 1 RCAS adaptive lobe weight (auto-clamps near black/white & high-contrast edges to avoid halo ringing)
-      const hitMin = mnAll.div(max(mx.mul(4.0), float(1e-4)));
-      const hitMax = vec3(1.0).sub(mxAll).div(max(vec3(4.0).mul(mn).sub(4.0), vec3(-1e-4)));
-      const lobeRgb = max(hitMin.negate(), hitMax).toVar();
+      const lobeRgb = rcasLobe<N>({ min, max, add: (x, y) => x.add(y), mul: (x, y) => x.mul(y), div: (x, y) => x.div(y), of: (v) => vec3(v) }, e, b, d, f, h).toVar();
       const peak = mix(float(-0.08), float(-0.22), clamp(this.uSharpness, 0.0, 1.0));
-      const w = clamp(max(lobeRgb.r, max(lobeRgb.g, lobeRgb.b)), peak, float(0.0)).toVar();
+      // A pixel unlike all four round it is the end of a step or a speck, not detail: half the sharpening there
+      // (RCAS's own denoise), or an antialiased slanted edge breaks into light and dark dots.
+      const luma = (c: N): N => c.r.mul(0.5).add(c.g).add(c.b.mul(0.5));
+      const lb = luma(b), ld = luma(d), lf = luma(f), lh = luma(h), le = luma(e).toVar();
+      const range = max(max(max(lb, ld), max(lf, lh)), le).sub(min(min(min(lb, ld), min(lf, lh)), le));
+      const alone = clamp(abs(lb.add(ld).add(lf).add(lh).mul(0.25).sub(le)).div(max(range, float(1e-3))), 0.0, 1.0);
+      const w = clamp(max(lobeRgb.r, max(lobeRgb.g, lobeRgb.b)), peak, float(0.0)).mul(float(1.0).sub(alone.mul(0.5))).toVar();
       const rcas = e.add(b.add(d).add(f).add(h).mul(w)).div(float(1.0).add(w.mul(4.0)));
       return vec4((clamp as N)(rcas, 0.0, 1.0), 1.0);
     })();

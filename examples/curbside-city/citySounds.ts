@@ -155,6 +155,9 @@ export interface CityHeard {
   bar: { x: number; z: number } | null;
   /** 0 inland … 1 at the water's edge. */
   shore: number;
+  /** How much water the wheels throw up, 0 … 1, and on foot: walking in it. */
+  wading?: number;
+  paddling?: boolean;
   /** The car being driven: its engine's firing rate (Hz) and load, and how hard its tyres are sliding (m/s). */
   engine: { hz: number; load: number; diesel: boolean; slide: number; speed: number } | null;
   /** Metres a second on foot, 0 when not on the ground. */
@@ -264,7 +267,12 @@ export class CitySounds {
       playEngine(kit, 'own', e.diesel ? DIESEL : PETROL, e.hz, e.load, 1.15);
       // Tyres on what they run on, and the wind, from town speed up.
       const pace = Math.min(1, e.speed / 32);
-      if (h.footing === 'paved') {
+      const wading = h.wading ?? 0;
+      // Water off the tyres: the rush of the hose, lower, over the surf.
+      if (wading > 0.02) kit.loop('wade', 'hose', { gain: 0.25 + 0.75 * wading, rate: 0.62 + 0.3 * wading });
+      if (wading > 0.02) {
+        // No road noise under it.
+      } else if (h.footing === 'paved') {
         if (pace > 0.15) kit.loop('roll', 'roll_road', { gain: 0.7 * pace, rate: 0.7 + 0.5 * pace });
       } else if (e.speed > 1.5) kit.loop('roll', 'roll_loose', { gain: (h.footing === 'loose' ? 0.9 : 0.45) * Math.min(1, e.speed / 14), rate: 0.75 + 0.45 * pace });
       if (e.speed > 13) kit.loop('wind', 'wind', { gain: Math.min(1, (e.speed - 13) / 30) * 0.8, rate: 0.85 + 0.3 * pace });
@@ -276,7 +284,8 @@ export class CitySounds {
         // A stride grows with speed.
         this.stepIn = 0.75 + Math.min(0.75, h.walking * 0.13);
         const gain = 0.5 + Math.min(0.6, h.walking / 9);
-        if (!kit.play(STEPS[h.footing], { gain })) kit.play('step', { gain });
+        if (h.paddling) kit.play('splash', { gain: gain * 0.22, rate: 1.55 });
+        else if (!kit.play(STEPS[h.footing], { gain })) kit.play('step', { gain });
       }
     } else this.stepIn = 0;
 

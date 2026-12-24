@@ -11,9 +11,9 @@
  *  - {@link SteamVents}: the road vents breathe steam at night (`world/steamVents.ts`, `render/steamLook.ts`; planned
  *    on the original's 64 m lattice on every map, as it does) through the shared soft particles (no draw of their
  *    own, none by day).
- *  - {@link WaterBodies}: swimmers, cars and boats on the sea and the lakes: the original's two rings round each
- *    (`render/island/ripples.ts`, glow sprites: no draw of their own), the `WaterDisturbers` field under them
- *    (tier-capped bodies, splash events) and its splashes as spray.
+ *  - Bodies on the sea and the lakes (cars, swimmers, moored boats, buoys): `WaterWakes` lays the foam they leave
+ *    (a track behind each tyre, a bow wave and a V further in, small foam lapping round what stands still) and throws
+ *    their spray, `WaterDisturbers` tilts the water round them. The ground's shader draws both; no draw of their own.
  *  - {@link seeThroughOn}: which views open the see-through cut (`render/seeThrough.ts`).
  *
  * The paving's wet look (puddles, ripples, the night sheen and the lamps' streaks) is in `island/islandPaving.ts`.
@@ -24,7 +24,6 @@ import {
   addSeeThrough,
   canopyCutRadius,
   createSeeThroughUniforms,
-  GLOW,
   WATER_DISTURBER_CAPS,
   WaterDisturbers,
   WeatherCycle,
@@ -33,7 +32,6 @@ import {
   rainSun,
   type QualityTier,
   type WaterBodyInput,
-  type WaterSplashEvent,
   type WeatherState,
 } from '../../src/index';
 import {
@@ -45,7 +43,8 @@ import {
   setCarWetness,
 } from '../../src/kits/vehicles/index';
 import { uniform } from 'three/tsl';
-import { islandWake, useIslandWake } from './island/ubTsl';
+import { WaterWakes, type WakeBody, type WakeKind, type WakeSpray } from '../../src/webgpu/water/waterWakes';
+import { islandWake, useIslandFoam, useIslandWake } from './island/ubTsl';
 import { placeFor } from './places/index';
 
 /** The debug button's / `?rain=`'s modes; 'auto' hands the weather back to the cycle. */
@@ -278,66 +277,28 @@ export class SteamVents {
 
 // ---- Water: rings, the disturbers' field, splashes ----------------------------------------------------------------
 
-/** A body on the water this frame: a swimmer (~1 m ring), a car going down or a boat (~3 m). */
-export interface WaterBody extends WaterBodyInput {
-  /** Ring size, m (`swimRipple` size). */
-  ring: number;
-}
+/** A body on the water this frame: what its foam and spray need, and its bulk for the waves round it. */
+export interface WaterBody extends WakeBody, WaterBodyInput {}
 
-/** Glow sprites' flat quad (the original's `GlowSprites.addFlat` signature). */
-export interface FlatGlows {
-  addFlat(x: number, y: number, z: number, heading: number, w: number, l: number, r: number, g: number, b: number, shape: number): void;
-}
-
-/**
- * The rings round each body on the water (`rippleGlows`): two, out of step, growing from 1.2 to 3.8 × its size over
- * 1 / 0.6 s and fading; faint by day (0.12), catching the light at night (+0.25).
- */
-export function drawWaterRings(g: FlatGlows, ringShape: number, bodies: readonly WaterBody[], view: ViewRect, time: number, night: number, y = 0.06): number {
-  const lit = 0.12 + 0.25 * night;
-  let n = 0;
-  for (const r of bodies) {
-    if (r.x < view.minX - 8 || r.x > view.maxX + 8 || r.z < view.minZ - 8 || r.z > view.maxZ + 8) continue;
-    for (let k = 0; k < 2; k++) {
-      const u = (time * 0.6 + k * 0.5) % 1;
-      const d = r.ring * (1.2 + 2.6 * u);
-      const a = lit * (1 - u);
-      g.addFlat(r.x, (r.waterY ?? 0) + y, r.z, 0, d, d, a * 0.8, a, a, ringShape);
-      n++;
-    }
-  }
-  return n;
-}
+/** Something that stays where it floats: a moored boat, a buoy. */
+export interface Floater { x: number; z: number; yaw: number; length: number; beam: number; kind: WakeKind }
 
 /** How many bodies a tier tracks in the water field (`WATER_DISTURBER_CAPS`). */
 export function waterBodyCap(tier: QualityTier): number {
   return WATER_DISTURBER_CAPS[tier];
 }
 
-/** A splash as spray: a few soft white puffs thrown up (entry) or a short wake puff (`Effects.puff`'s colours). */
-export function splashSpray(fx: SoftEmit, ev: WaterSplashEvent, scale: number, rand: () => number = Math.random): number {
-  const n = Math.max(1, Math.round((ev.kind === 'entry' ? 10 : 2) * (0.4 + ev.intensity) * scale));
-  const rgb = { r: 0.78, g: 0.86, b: 0.92 };
-  for (let i = 0; i < n; i++) {
-    const a = rand() * Math.PI * 2;
-    const s = (ev.kind === 'entry' ? 2.2 : 1.1) * (0.4 + rand() * 0.8) * (0.5 + ev.intensity);
-    fx.emit({
-      x: ev.x + Math.cos(a) * 0.3,
-      y: ev.y + 0.1,
-      z: ev.z + Math.sin(a) * 0.3,
-      vx: Math.cos(a) * s,
-      vy: (ev.kind === 'entry' ? 2.4 : 1.2) * (0.6 + rand() * 0.6),
-      vz: Math.sin(a) * s,
-      gravity: -6,
-      drag: 1.4,
-      life: 0.5 + rand() * 0.5,
-      sizeStart: 0.35,
-      sizeEnd: ev.kind === 'entry' ? 1.6 : 1.0,
-      rgb,
-      alpha: 0.55,
-    });
-  }
-  return n;
+/**
+ * The colour of white water in this light, linear: the sky's fill and a share of the sun's or moon's, against a
+ * clear noon. The particles are unlit, and spray that is white by day would glow at night. `sky` and `sun`: sRGB,
+ * as the time of day has them.
+ */
+export function sprayLight(sky: readonly number[], fill: number, sun: readonly number[], strength: number, out: { r: number; g: number; b: number }): { r: number; g: number; b: number } {
+  const lit = (i: number, water: number): number => Math.min(1, (water * (sky[i] ** 2.2 * fill + sun[i] ** 2.2 * strength * 0.45)) / 1.6);
+  out.r = lit(0, 0.9);
+  out.g = lit(1, 0.95);
+  out.b = lit(2, 0.97);
+  return out;
 }
 
 // ---- The world effects together ------------------------------------------------------------------------------------
@@ -351,8 +312,12 @@ export interface Phase6Options {
   particles: SoftEmit;
   /** Is (x, z) on the sea or a lake (null: a map without island water)? */
   waterAt: ((x: number, z: number) => boolean) | null;
-  /** Things floating where they are (Low Key's buoys): a ring round each, always (`swimRipple(…, 0.7)`). */
-  floaters?: ReadonlyArray<{ x: number; z: number }>;
+  /** Metres of water over the ground there now (default: half a metre wherever `waterAt` says so). */
+  depthAt?: (x: number, z: number) => number;
+  /** Boats at their moorings and buoys: small foam laps round them. */
+  floaters?: readonly Floater[];
+  /** Something came into the water, `strength` 0 … 1 (its sound). */
+  onSplash?: (x: number, z: number, strength: number, kind: WakeKind) => void;
 }
 
 /** What `frame` reads. */
@@ -368,37 +333,45 @@ export interface Phase6Frame {
   focusZ: number;
   windX: number;
   windZ: number;
+  /** White water in this light ({@link sprayLight}); daylight without it. */
+  spray?: { r: number; g: number; b: number };
 }
 
 /** The wake field's span, m (`WaterDisturbers` round the player). */
 export const WAKE_SPAN = 48;
 
+/** Cells of foam along each side of {@link WAKE_SPAN}, and patches of it at once. */
+const FOAM: Readonly<Record<QualityTier, readonly [number, number]>> = { phone: [128, 130], low: [128, 130], medium: [160, 180], high: [192, 240], ultra: [192, 240] };
+const DAYLIGHT = { r: 0.85, g: 0.92, b: 0.95 };
+
 /**
- * Phase 6's per-frame world effects that aren't in a material: the night steam, and the bodies on the water
- * (their rings in the glow batch, their wake in the ground's water, their splashes as spray). Night-only and
- * water-only work costs nothing elsewhere: the steam and spray go through the shared particles, the rings through
- * the cars' glow batch (no draw of their own).
+ * Phase 6's per-frame world effects that aren't in a material: the night steam, and the bodies on the water (their
+ * foam and wake in the ground's water, their spray). Night-only and water-only work costs nothing elsewhere, and all
+ * of it draws through batches that exist: the steam and spray through the shared particles, the rest in the ground.
  */
 export class CurbsidePhase6World {
   readonly steam: SteamVents;
   water: WaterDisturbers | null = null;
+  wakes: WaterWakes | null = null;
   /** This frame's bodies on the water (filled with {@link addBody} before {@link frame}). */
   readonly bodies: WaterBody[] = [];
   private readonly pool: WaterBody[] = [];
   private count = 0;
-  private time = 0;
-  private night = 0;
   private scale = 1;
+  private light: { r: number; g: number; b: number } = DAYLIGHT;
   private tier: QualityTier;
-  private readonly floaters: WaterBody[];
-  /** Splashes and steam puffs so far (tests, debugging). */
+  private readonly floaters: readonly (WakeBody & { near: boolean })[];
+  private readonly afloat: WakeBody[] = [];
+  private lookAgain = 0;
+  /** Splashes, drops of spray and steam puffs so far (tests, debugging). */
   splashes = 0;
+  drops = 0;
   puffs = 0;
 
   constructor(private readonly o: Phase6Options) {
     this.steam = SteamVents.forMap(o.mapId, o.seed);
     this.tier = o.tier;
-    this.floaters = (o.floaters ?? []).map((f, i) => ({ id: `float${i}`, x: f.x, y: 0, z: f.z, radius: 0.35, ring: 0.7 }));
+    this.floaters = (o.floaters ?? []).map((f, i) => ({ id: `float${i}`, vx: 0, vz: 0, near: false, ...f }));
     if (o.waterAt) this.buildWater(o.tier);
   }
 
@@ -407,16 +380,38 @@ export class CurbsidePhase6World {
     return [];
   }
 
+  /** How much water wheels here throw up now, 0 … 1. */
+  get wading(): number {
+    return this.wakes?.effort ?? 0;
+  }
+
   private buildWater(tier: QualityTier): void {
     this.water?.dispose();
-    const w = new WaterDisturbers({ tier, span: WAKE_SPAN, waterY: 0 });
-    w.onSplash((ev) => {
-      this.splashes++;
-      splashSpray(this.o.particles, ev, this.scale);
+    this.wakes?.dispose();
+    this.water = new WaterDisturbers({ tier, span: WAKE_SPAN, waterY: 0 });
+    useIslandWake(this.water.texture, this.water.span, this.water.res);
+    const [resolution, patches] = FOAM[tier];
+    const wet = this.o.waterAt!;
+    this.wakes = new WaterWakes({
+      span: WAKE_SPAN, resolution, patches,
+      depth: this.o.depthAt ?? ((x, z) => (wet(x, z) ? 0.5 : 0)),
+      spray: this.throwSpray,
+      splash: (x, z, strength, kind) => {
+        this.splashes++;
+        this.o.onSplash?.(x, z, strength, kind);
+      },
     });
-    useIslandWake(w.texture, w.span, w.res);
-    this.water = w;
+    useIslandFoam(this.wakes.field.texture, WAKE_SPAN);
   }
+
+  private readonly throwSpray = (s: WakeSpray): void => {
+    this.drops++;
+    this.o.particles.emit({
+      x: s.x, y: s.y, z: s.z, vx: s.vx, vy: s.vy, vz: s.vz,
+      gravity: -9.8, drag: s.grow > 0.5 ? 1.9 : 0.7, life: s.life,
+      sizeStart: s.size, sizeEnd: s.size + s.grow, rgb: this.light, alpha: s.alpha,
+    });
+  };
 
   /** Start this frame's list of bodies. */
   beginBodies(): void {
@@ -424,52 +419,84 @@ export class CurbsidePhase6World {
     this.bodies.length = 0;
   }
 
-  /** A body at (x, y, z) (y: its middle), if it's on the water: `radius` its bulk, `ring` its rings' size. */
-  addBody(id: string, x: number, y: number, z: number, radius: number, ring: number): boolean {
-    const at = this.o.waterAt;
-    if (!at || !at(x, z)) return false;
-    let b = this.pool[this.count];
-    if (!b) {
-      b = { id, x, y, z, radius, ring };
-      this.pool.push(b);
-    }
+  private next(id: string, kind: WakeKind, x: number, z: number, yaw: number, vx: number, vz: number, length: number, beam: number): WaterBody {
+    const b = (this.pool[this.count] ??= { id, kind, x, y: 0, z, yaw, vx, vz, length, beam, radius: 1 });
     b.id = id;
+    b.kind = kind;
     b.x = x;
-    b.y = y;
     b.z = z;
-    b.radius = radius;
-    b.ring = ring;
+    b.yaw = yaw;
+    b.vx = vx;
+    b.vz = vz;
+    b.length = length;
+    b.beam = beam;
+    b.sunk = 0;
     this.count++;
     this.bodies.push(b);
+    return b;
+  }
+
+  /** In the water there, or where the waves reach? */
+  private wetNear(x: number, z: number, reach: number): boolean {
+    const wet = this.o.waterAt;
+    if (!wet) return false;
+    return wet(x, z) || (!!this.o.depthAt && [[reach, 0], [-reach, 0], [0, reach], [0, -reach], [0, 0]].some(([dx, dz]) => this.o.depthAt!(x + dx, z + dz) > 0));
+  }
+
+  /** A car on its wheels, `axle` m from the middle to each, half a `track` wide; `sunk` 0 … 1 as it goes down. */
+  addCar(id: string, x: number, z: number, yaw: number, vx: number, vz: number, length: number, beam: number, axle: number, track: number, sunk = 0): boolean {
+    if (!this.wetNear(x, z, axle)) return false;
+    const b = this.next(id, 'wheels', x, z, yaw, vx, vz, length, beam);
+    b.axle = axle;
+    b.track = track;
+    b.sunk = sunk;
+    b.y = 0.5 - sunk * 2.4;
+    b.radius = 1.45;
+    return true;
+  }
+
+  /** Someone in the water, wading or swimming. */
+  addSwimmer(id: string, x: number, z: number, yaw: number, speed: number): boolean {
+    if (!this.wetNear(x, z, 0.3)) return false;
+    const b = this.next(id, 'swimmer', x, z, yaw, Math.sin(yaw) * speed, Math.cos(yaw) * speed, 1.1, 0.6);
+    b.y = 0.35;
+    b.radius = 0.55;
     return true;
   }
 
   frame(f: Phase6Frame): void {
-    this.time = f.time;
-    this.night = f.night;
     this.scale = f.particleScale;
+    this.light = f.spray ?? DAYLIGHT;
     this.puffs += this.steam.update(f.dt, f.view, f.night, f.particleScale, this.o.particles, f.windX, f.windZ);
     if (!this.o.waterAt) return;
     if (f.tier !== this.tier) {
       this.tier = f.tier;
       this.buildWater(f.tier);
     }
-    const w = this.water!;
-    if (f.dt > 0) w.step(f.dt, f.focusX, f.focusZ, this.bodies);
+    const w = this.water!, k = this.wakes!;
+    if (f.dt > 0) {
+      w.step(f.dt, f.focusX, f.focusZ, this.bodies);
+      if ((this.lookAgain -= f.dt) <= 0) {
+        this.lookAgain = 0.5;
+        for (const b of this.floaters) b.near = Math.max(Math.abs(b.x - f.focusX), Math.abs(b.z - f.focusZ)) < WAKE_SPAN / 2 + b.length;
+      }
+      this.afloat.length = 0;
+      for (const b of this.bodies) this.afloat.push(b);
+      for (const b of this.floaters) if (b.near) this.afloat.push(b);
+      k.step(f.dt, f.focusX, f.focusZ, this.afloat, this.scale);
+    }
     const u = w.wake;
     islandWake.center.value.copy(u.centerUniform.value);
     islandWake.on.value = u.activeUniform.value;
+    islandWake.foamCenter.value.copy(k.field.centre.value);
+    islandWake.foamOn.value = k.field.calm ? 0 : 1;
   }
-
-  /** The rings round the bodies and floaters (a glow source: `CarFxFrame.extraGlows`). */
-  readonly glows = (g: FlatGlows, view: ViewRect): void => {
-    drawWaterRings(g, GLOW.ring, this.bodies, view, this.time, this.night);
-    if (this.floaters.length) drawWaterRings(g, GLOW.ring, this.floaters, view, this.time, this.night);
-  };
 
   dispose(): void {
     this.water?.dispose();
+    this.wakes?.dispose();
     this.water = null;
+    this.wakes = null;
   }
 }
 

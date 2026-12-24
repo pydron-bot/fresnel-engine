@@ -18,6 +18,8 @@ export const RIBBON = {
   scuff: 3,
   /** Tyres through gravel or dirt: a brown rut of churned ground, no tread. */
   rut: 6,
+  /** Tyres that come out of water: a damp track, dark in any light. */
+  wet: 7,
 } as const;
 export type RibbonKind = (typeof RIBBON)[keyof typeof RIBBON];
 
@@ -128,8 +130,11 @@ export class GroundRibbons implements RibbonSink {
       // Scrape: bare metal catches the daylight; unlit at night it would glow on the dark road.
       const scuffA = smoothstep(0, 0.35, x).mul(smoothstep(1, 0.65, x)).mul(float(0.6).add(noise(vec2(x.mul(4), vUv.y.mul(6))).mul(0.4)));
       const scuffC = vec3(0.62, 0.6, 0.56).mul(float(1).sub(night.mul(0.75)));
-      a.assign(select(skid, skidA, select(rut, rutA, scuffA)));
-      col.assign(select(skid, vec3(0.012, 0.011, 0.01), select(rut, rutC, scuffC)));
+      // Damp: soft across, blotted along where the water ran out of the tread.
+      const wetA = smoothstep(0, 0.4, x).mul(smoothstep(1, 0.6, x)).mul(float(0.4).add(noise(vec2(x.mul(2), vUv.y.mul(1.1))).mul(0.5)));
+      const damp = vKind.greaterThan(6.5);
+      a.assign(select(skid, skidA, select(damp, wetA, select(rut, rutA, scuffA))));
+      col.assign(select(skid, vec3(0.012, 0.011, 0.01), select(damp, vec3(0.03, 0.02, 0.012), select(rut, rutC, scuffC))));
       const out = a.mul(vAlpha);
       Discard(out.lessThan(0.004));
       return vec4(col, out);
