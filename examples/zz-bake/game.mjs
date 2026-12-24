@@ -10,7 +10,7 @@ await p.addInitScript((mode) => {
     const W = GPUQueue.prototype.writeTexture; let held = null;
     GPUQueue.prototype.writeTexture = function (d, data, l, s) {
       const t = d.texture;
-      if (t.format === 'rg16float' && t.width === 16 && t.height === 16) { say('DFG table upload', t.label, mode); if (mode.startsWith('dfg')) { held = [d, data.slice(), l, s, this]; if (mode === 'dfgback') setTimeout(() => { W.call(held[4], held[0], held[1], held[2], held[3]); say('DFG table uploaded again'); }, 110000); return; } }
+      if (t.format === 'rg16float' && t.width === 16 && t.height === 16) { say('DFG table upload', t.label, mode); if (mode.startsWith('dfg')) { held = [{ texture: d.texture }, data.slice(), { bytesPerRow: 64 }, [16, 16], this]; if (mode === 'dfgback') setTimeout(() => { W.call(held[4], held[0], held[1], held[2], held[3]); say('DFG table uploaded again'); }, 110000); return; } }
       return W.call(this, d, data, l, s);
     };
     const C = GPUDevice.prototype.createCommandEncoder; let n = 0;
