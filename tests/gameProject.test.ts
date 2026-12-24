@@ -257,6 +257,21 @@ describe('a kept project', () => {
     await store(backend).open(p.id);
     expect((await backend.keys('text:')).length).toBeLessThan(texts);
   });
+  it('copies a binary asset with a fresh ID and path while sharing the file until replacement', async () => {
+    const backend = new MemoryProjectBackend();
+    const p = await store(backend).create('Game');
+    let original = '', copy = '';
+    await p.commit('Import', async (d) => { original = await d.addAsset('model', 'Mill', windmill(), 'glb'); });
+    await p.commit('Copy', (d) => { copy = d.duplicate(original); });
+    expect(copy).not.toBe(original);
+    expect(p.manifest.assets[copy].name).toBe('Mill copy');
+    expect(p.manifest.assets[copy].path).not.toBe(p.manifest.assets[original].path);
+    expect(await backend.keys('asset:')).toHaveLength(1);
+    await p.commit('Replace', (d) => d.replaceAsset(copy, windmill('Wind'), 'glb'));
+    expect(p.manifest.assets[copy].hash).not.toBe(p.manifest.assets[original].hash);
+    await p.undo();
+    expect(p.manifest.assets[copy].hash).toBe(p.manifest.assets[original].hash);
+  });
   it('saves nothing when a change throws or changes nothing', async () => {
     const backend = new MemoryProjectBackend();
     const p = await store(backend).create('Game');

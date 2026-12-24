@@ -653,11 +653,11 @@ export class ProjectDraft {
     this.manifest.missing[id] = { kind: e.kind, name: e.name };
   }
   duplicate(id: string) {
-    const d = documentOf(this.manifest, id);
-    if (!d) throw new ProjectError('That document is no longer in the project.');
-    const copy = newProjectId('d');
+    const d = this.entry(id);
+    const copy = newProjectId('bytes' in d ? 'a' : 'd');
     const { copyOf: _, ...rest } = d;
-    this.manifest.documents[copy] = { ...rest };
+    if ('bytes' in rest) this.manifest.assets[copy] = rest;
+    else this.manifest.documents[copy] = rest;
     this.rename(copy, `${d.name.slice(0, PROJECT_LIMITS.nameLength - 5)} copy`);
     return copy;
   }
