@@ -3,7 +3,7 @@
 
 import { Bot, COMPANY_NAMES, makeProfile, TeamBoard, UNION_NAMES, type Difficulty } from './bot.ts';
 import { DEFAULT_MAP, makeMap, MAPS, PRACTICE_MAPS, type GameMap } from './map.ts';
-import { buildNav, markGates, type NavGraph } from './nav.ts';
+import { buildNav, buildNavAsync, markGates, type NavGraph } from './nav.ts';
 import { Radio } from './radio.ts';
 import { Rng } from './rng.ts';
 import { ROLES, teamRoles } from './roles.ts';
@@ -76,6 +76,18 @@ function mapAndNav(id: string): { map: GameMap; nav: NavGraph } {
     cache.set(id, c);
   }
   return c;
+}
+
+/** Pre-build and cache a map's geometry + nav graph in slices so the loading screen stays responsive. */
+export async function prepareMatchMap(id?: string): Promise<void> {
+  const key = id && (MAPS[id] || PRACTICE_MAPS[id]) ? id : defaultMap;
+  if (cache.has(key)) return;
+  builtMaps.push(key);
+  const map = PRACTICE_MAPS[key] ? PRACTICE_MAPS[key]() : makeMap(key);
+  const nav = await buildNavAsync(map);
+  if (map.assault) markGates(nav, map.assault.gates);
+  else if (map.shutters) markGates(nav, map.shutters);
+  cache.set(key, { map, nav });
 }
 
 export class Match {

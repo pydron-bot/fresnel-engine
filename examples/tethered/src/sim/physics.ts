@@ -254,6 +254,35 @@ export class Collider {
     return this.overlapsAABB(b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z);
   }
 
+  /** True if any solid box or closed gate overlaps the given AABB (read-only query). */
+  hasBoxInAABB(minX: number, minY: number, minZ: number, maxX: number, maxY: number, maxZ: number): boolean {
+    return this.overlapsAABB(minX, minY, minZ, maxX, maxY, maxZ) !== null;
+  }
+
+  /**
+   * True when no terrain, no closed gates, and no boxes rise above `y` inside `[minX..maxX] x [minZ..maxZ]`,
+   * and a single floor box at exact top `y` spans the entire footprint (safe flat fast-path for `walkTest`).
+   */
+  flatFloorCovers(minX: number, minZ: number, maxX: number, maxZ: number, y: number, topY: number): boolean {
+    if (this.terrain || !this.gnx) return false;
+    const gates = this.gates;
+    for (let i = 0; i < gates.length; i++) if (gates[i].closed) return false;
+    if (this.overlapsAABB(minX, y, minZ, maxX, topY, maxZ)) return false;
+    const x0 = Math.max(this.gx0, Math.floor(minX / CELL));
+    const x1 = Math.min(this.gx1, Math.floor(maxX / CELL));
+    const z0 = Math.max(this.gz0, Math.floor(minZ / CELL));
+    const z1 = Math.min(this.gz1, Math.floor(maxZ / CELL));
+    if (x0 > x1 || z0 > z1) return false;
+    const list = this.grid[(z0 - this.gz0) * this.gnx + (x0 - this.gx0)];
+    if (!list) return false;
+    const { boxes } = this;
+    for (let k = 0; k < list.length; k++) {
+      const m = boxes[list[k]];
+      if (m.max.y === y && m.min.x < minX && m.max.x > maxX && m.min.z < minZ && m.max.z > maxZ) return true;
+    }
+    return false;
+  }
+
   /** Nearest box (or closed gate) hit along a ray (unit dir) within maxT. */
   ray(o: V3, d: V3, maxT: number): RayHit | null {
     const ox = o.x;
@@ -713,6 +742,69 @@ export class Collider {
     const pz = pos.z + dz * reach;
     return this.overlapsAABB(px - RADIUS, py, pz - RADIUS, px + RADIUS, py + height - 0.4, pz + RADIUS) !== null;
   }
+}
+
+/**
+ * Exact equivalent of `Collider.move` when a corridor is guaranteed free of boxes and closed gates
+ * over a heightfield terrain (used by `walkTest` during nav generation).
+ */
+export function moveTerrainOnly(terrain: Terrain, body: Body, dt: number): boolean {
+  const pos = body.pos;
+  const vel = body.vel;
+  const speed = Math.hypot(vel.x, vel.y, vel.z);
+  const n = Math.max(1, Math.ceil((speed * dt) / 0.15));
+  const h = dt / n;
+  let hitWall = false;
+  const wasGround = body.onGround;
+  body.onGround = false;
+  for (let i = 0; i < n; i++) {
+    for (let a = 0; a < 2; a++) {
+      const dv = (a === 0 ? vel.x : vel.z) * h;
+      if (dv === 0) continue;
+      if (a === 0) pos.x += dv;
+      else pos.z += dv;
+      const g = heightAt(terrain, pos.x, pos.z);
+      if (g > pos.y) {
+        const rise = g - pos.y;
+        if (rise <= Math.abs(dv) * TERRAIN.maxSlope + 0.03) {
+          pos.y = g;
+          if (wasGround || body.onGround || vel.y <= 0) {
+            body.onGround = true;
+            if (vel.y < 0) vel.y = 0;
+          }
+        } else {
+          if (a === 0) {
+            pos.x -= dv;
+            vel.x = 0;
+          } else {
+            pos.z -= dv;
+            vel.z = 0;
+          }
+          hitWall = true;
+        }
+      }
+    }
+    pos.y += vel.y * h;
+    const g = heightAt(terrain, pos.x, pos.z);
+    if (pos.y < g) {
+      pos.y = g;
+      if (vel.y < 0) vel.y = 0;
+      body.onGround = true;
+    }
+  }
+  if (!body.onGround && wasGround && vel.y <= 0) {
+    const g = heightAt(terrain, pos.x, pos.z);
+    if (g <= pos.y + 0.01 && g >= pos.y - STEP - 0.01) {
+      pos.y = g;
+      vel.y = 0;
+      body.onGround = true;
+    }
+  }
+  if (!body.onGround) {
+    const g = heightAt(terrain, pos.x, pos.z);
+    if (g <= pos.y + 0.01 && g >= pos.y - 0.02 - 0.01 && vel.y <= 0) body.onGround = true;
+  }
+  return hitWall;
 }
 
 /**

@@ -48,7 +48,7 @@ import { createStormFrontFromSearch } from '../../../src/experimental/stormFront
 import type { Difficulty } from './sim/bot.ts';
 import { createCampaign, loadCampaign, recordSectorResult, saveCampaign, sectorCounts, type CampaignState } from './sim/campaign.ts';
 import { DEFAULT_MAP, MAP_META, MAPS, PRACTICE_MAPS } from './sim/map.ts';
-import { getBuiltMaps, Match, resolveBootTarget, setDefaultMap, type MatchOptions } from './sim/match.ts';
+import { getBuiltMaps, Match, prepareMatchMap, resolveBootTarget, setDefaultMap, type MatchOptions } from './sim/match.ts';
 import { applyPacePreset, type PacePreset } from './sim/physics.ts';
 import { Rng } from './sim/rng.ts';
 import type { Practice } from './sim/practice.ts';
@@ -303,6 +303,7 @@ const practice = (): Practice | null => (practiceMod && match instanceof practic
 const practiceMenuOpen = (): boolean => !!practiceMod?.menu.open;
 
 let match: Match;
+await prepareMatchMap(bootPracticeMods ? 'range' : undefined);
 if (bootPracticeMods) {
   const [prMod, , menuMod] = bootPracticeMods;
   const bootPrefs = menuMod.loadPrefs();
@@ -567,9 +568,6 @@ let devLoading: Promise<void> | null = null;
 const devHost: DevHost = {
   get match() {
     return match;
-  },
-  get builtMaps() {
-    return getBuiltMaps();
   },
   get state() {
     return state;

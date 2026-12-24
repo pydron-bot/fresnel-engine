@@ -2,6 +2,30 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-24 — Job 20: TETHER `buildNav` speedup + slicing, exactness test, and WebGPU zero-index `Draw` root cause
+
+- **Also fixed in `main.ts`:** moved `get builtMaps()` off `devHost: DevHost` (which triggered `TS2353` on `4fcbc4b7`) onto `window.__tether` only.
+- **Root cause of longest single task (`[before prewarm1]`):** profiling all 9 maps showed `makeMap` takes `0.8–2.3 ms` (`21.5 ms` `basin`) and `new Collider` takes `0.2–1.8 ms`, while **`buildNav(map)` accounted for 99%+ of the cost** (`259–2,981 ms`, worst on `basin` `15,836` nodes / `147,272` `walkTest` calls and `rift` `7,944` nodes / `75,316` calls).
+- **Optimizations (`examples/tethered/src/sim/physics.ts`, `nav.ts`, `match.ts`, `main.ts`):**
+  - Reused a scratch `Body` in `walkTest` (eliminating per-link `{ ...a }` / `vel` allocations).
+  - Added exact `Collider.flatFloorCovers(...)`, `Collider.hasBoxInAABB(...)`, and `moveTerrainOnly(...)` fast-paths skipping box-grid scans when a corridor is clear of boxes, closed gates, and jump pads (tightened corridor margin to `RADIUS + 0.1`).
+  - Added exact 2-tick fixed-point early exit when stationary against geometry with zero velocity and no pad launch.
+  - Added sliced `buildNavAsync(..., sliceMs = 12)` and `prepareMatchMap(id)` so cold boot yields between slices and keeps the loading screen alive.
+- **CPU `buildNav` speedup (node, bit-for-bit identical):** `basin 2,981 → 1,403 ms` (−52.9%), `rift 2,404 → 1,172 ms` (−51.2%), `deepcut 1,557 → 854 ms` (−45.1%), `terminal 1,381 → 924 ms` (−33.1%), `railhead 803 → 444 ms` (−44.7%), `range 650 → 225 ms` (−65.4%), `smelter 410 → 233 ms` (−43.2%), `yard 355 → 197 ms` (−44.5%), `nightfall 259 → 129 ms` (−50.2%).
+- **Real-GPU longest single task (`PerformanceObserver` `longtask`, `high`):**
+  - WebGPU: `basin 1,692 → 749 ms` (−55.7%), `rift 1,261 → 750 ms` (−40.5%), `deepcut 850 → 751 ms`, `terminal 844 → 758 ms`.
+  - WebGL 2: `basin 2,422 → 812 ms` (−66.5%), `rift 2,055 → 806 ms` (−60.8%), `deepcut 1,646 → 812 ms` (−50.7%), `terminal 1,625 → 809 ms` (−50.2%).
+  - All 4 maps now share a flat `~750 ms` WebGPU / `~810 ms` WebGL 2 ceiling from constant engine/renderer/asset boot work outside `buildNav`.
+- **Exactness test:** `tests/tethered/navExact.test.ts` (`2/2` passed) verifies bit-for-bit golden SHA-256 hashes of every node, link, cost, jump, gate, and dead flag across all 9 maps (`terminal`, `yard`, `deepcut`, `smelter`, `railhead`, `basin`, `nightfall`, `rift`, `range`) plus `buildNavAsync === buildNav` on `basin` and `rift`.
+- **WebGPU `Draw with an index count of 0` warning root cause (fixed in its own small shared `src/` commit next):** hooking `GPURenderPassEncoder.prototype.drawIndexed` + `_renderObjectDirect` caught `{ name: "Lightning", idx: 13824, dr: { start: 0, count: 0 }, visible: true }`. `Lightning.front` has `forPrewarm()` to temporarily raise `drawRange.count` to `6`, whereas `GamePipeline.revealForPrewarm` (`src/webgpu/game/gamePipeline.ts:1270`) forces the main `Lightning` mesh visible without raising its `0`-length `drawRange`.
+
+### Next
+- Push the small shared `src/webgpu/game/gamePipeline.ts` fix (separate commit) and verify `0` WebGPU warnings on TETHER.
+- **Job 21:** Branch `feat/storm-polish` (check if `9.0.0-rc.59` is on `origin/main` first; else branch from `origin/wip/stormrescue`) and polish Storm Rescue items 1–7.
+
+### Blocked / Questions
+- None.
+
 ## 2026-12-24 — Job 19: single-map boot for `?drill=course` (`NOTES.md` 15:30 UTC)
 
 - **Root cause (`examples/tethered/src/main.ts`):** `?drill=course` created and prewarmed the default `terminal` arena (`140` WebGPU / `233` WebGL 2 pipelines), then `startPractice()` threw it away and built/prewarmed `range` (`131` / `197`).
