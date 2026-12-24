@@ -131,7 +131,7 @@ describe('what grows on Curbside’s maps', () => {
       expect(grown.length, id).toBeGreaterThan(200);
       for (const g of grown) {
         const h = site.graph.nearest(g.x, g.z, 24, hit);
-        if (h) expect(h.dist, id).toBeGreaterThan(site.graph.edges[h.edge].width / 2);
+        if (h && !(h.dist > site.graph.edges[h.edge].width / 2)) throw new Error(`${id}: something grows in the road at ${g.x}, ${g.z}`);
       }
       if (id !== 'city') continue;
       for (const s of site.map.surfaces.filter((q) => q.kind === 'park' && q.poly.length === 4)) {

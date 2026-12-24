@@ -168,7 +168,7 @@ function landAt(x, z) {
   if (d < -15) h = 0;
   return h;
 }
-const cell = 8, minX = -960, minZ = -664, cols = 241, rows = 176;
+const cell = 8, minX = -912, minZ = -656, cols = 229, rows = 174;
 const heights = [];
 for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) heights.push(Math.round(Math.max(0, landAt(minX + c * cell, minZ + r * cell)) * 10));
 
@@ -346,6 +346,8 @@ for (let z = -430; z < 312; z += 7.4) {
   for (const [row, share] of [[0, 0.95], [1, 0.8], [2, 0.42]]) {
     if (rand() > share) continue;
     const x = beachBack(z) - 15 - row * 9.5 + (rand() - 0.5) * 1.4, turn = W_ + (rand() - 0.5) * 0.24;
+    // The bandstand's, and room to dance before it (`resort/layout.ts`).
+    if (Math.abs(z - 160) < 15 && x > -292) continue;
     prop('beach_umbrella', x, z, rand() * 6);
     prop('beach_lounger', x - 0.4, z - 1.35, turn); prop('beach_lounger', x - 0.4, z + 1.35, turn);
     if (rand() < 0.16) prop('cooler', x + 1.6, z + 0.4, rand() * 6);
@@ -370,6 +372,8 @@ for (const [x, z, h] of [[-48, 499, S_], [-58, 498, S_], [-38, 499, S_], [-62, 4
 // Palms where people sit: the squares, the pier's court, the quays, the overlook. The Parade's own come by themselves.
 for (let z = -430; z <= 316; z += 13) { if (Math.abs(z - PIER.z) > 26) { prop('palm', beachBack(z) + 13.5, z, rand() * 6); if (paradeX(z) - beachBack(z) > 38) prop('palm', beachBack(z) + 22, z + 6.5, rand() * 6); } }
 for (const [x, z] of [[-76, -46], [-76, 46], [-54, -46], [-54, 46], [2, -46], [2, 46], [-228, 44], [-228, 76], [-214, 42], [-214, 78], [-76, 226], [-76, 254], [2, 226], [-44, 250], [-72, 472], [-22, 494], [-46, 512], [172, 316], [150, 314]]) prop('palm', x, z, rand() * 6);
+// Down the Parade's median, clear of its crossings.
+for (let z = -404; z < 290; z += 11.5) if (ZS.every((s) => Math.abs(s - z) > 19)) prop('palm', paradeX(z), z, rand() * 6);
 for (let z = -226; z < 226; z += 17) { if (ZS.some((s) => Math.abs(s - z) < 15)) continue; prop('palm', CANAL.x0 - 5.4, z, rand() * 6); if (Math.abs(z) > 26) prop('palm', CANAL.x1 + 5.4, z + 5, rand() * 6); }
 for (let z = -420; z < 300; z += 19) if (Math.abs(z + 252) > 24 && Math.abs(z) > 24 && Math.abs(z - 242) > 24) prop('palm', BAY - 13, z, rand() * 6);
 for (const l of lots) if (l.kind === 'shop' && l.h > 14 && rand() < 0.6) for (const s of [-1, 1]) prop('planter', l.x + Math.sin(l.rot) * (l.d / 2 + 1) + Math.cos(l.rot) * s * 2.6, l.z + Math.cos(l.rot) * (l.d / 2 + 1) - Math.sin(l.rot) * s * 2.6, 0);

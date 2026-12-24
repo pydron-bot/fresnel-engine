@@ -20,6 +20,7 @@ PAINT = {
     'cloth': ('fff7ea', 'canvas'), 'clothred': ('ee6a5e', 'canvas'), 'clothteal': ('45b7b0', 'canvas'), 'clothyellow': ('f7c654', 'canvas'), 'clothpink': ('f48fb1', 'canvas'),
     'glass': ('8fb6bd', 'glass'), 'lamp': ('ffd696', 'lamp'), 'bulb': ('fff0c8', 'lamp'), 'nred': ('ff4a4a', 'neon'), 'npink': ('ff4fa8', 'neon'), 'ncyan': ('38e6f2', 'neon'), 'ngold': ('ffc23d', 'neon'), 'nviolet': ('9a5cff', 'neon'), 'ngreen': ('4dff9d', 'neon'),
     'stone': ('dccfb9', 'stone'), 'marble': ('f4efe6', 'terrazzo'), 'water': ('47c3cf', 'pool'), 'leaf': ('4c8a3e', 'leaf'), 'soil': ('5a4030', 'stone'), 'flamingo': ('ff8fb0', 'gloss'), 'flamingodark': ('e8638c', 'gloss'),
+    'skin': ('f0c8a4', 'plaster'), 'shirt': ('ffffff', 'canvas'), 'short': ('b8bcc8', 'canvas'), 'shoe': ('f2f0ea', 'metal'), 'hair': ('3a271a', 'stone'), 'coat': ('ffffff', 'canvas'), 'coatdark': ('a08a78', 'canvas'),
 }
 kit = Kit(PAINT, FINISH, 'scripts/blender/curbside_palmera.py', unshaded=('lamp', 'neon'))
 face, bar, box, tube, ring, lathe, loft, keep = kit.face, kit.bar, kit.box, kit.tube, kit.ring, kit.lathe, kit.loft, kit.keep
@@ -662,6 +663,71 @@ def bikes():
     keep('Bikes', .8)
 
 
+# ---------------------------------------------------------------- People: `canvas` takes each one's own colours, `plaster` their skin
+def limb(a, b, r, r2, paint, sides=5):
+    tube(a, b, r, paint, sides, r2)
+
+
+def head(x, y, z, hair):
+    lathe(x, z, [(.045, y-.16, 'skin'), (.075, y-.09, 'skin'), (.098, y, 'skin'), (.06, y+.1, 'skin'), (0, y+.125, 'skin')], 'skin', 7)
+    lathe(x, z-.018, [(.11, y+.0), (.108, y+.06), (.07, y+.13), (0, y+.15)], hair, 7)
+
+
+def figure():
+    # Standing, a stride's worth between the feet: the game swings the limbs by where they are (`resort/people.ts`).
+    for s in (-1, 1):
+        limb((s*.1, .9, 0), (s*.105, .48, .015), .085, .055, 'short')
+        limb((s*.105, .5, .015), (s*.11, .09, -.01), .055, .036, 'skin')
+        box(s*.11, .045, .05, .09, .09, .25, 'shoe')
+        limb((s*.2, 1.42, 0), (s*.255, 1.14, -.02), .05, .038, 'shirt')
+        limb((s*.255, 1.15, -.02), (s*.25, .92, .1), .036, .026, 'skin')
+
+    def oval(y, w, d):
+        return [(sin(a)*w, y, cos(a)*d) for a in [2*pi*i/8 for i in range(8)]]
+    loft([oval(.84, .15, .1), oval(.98, .15, .1)], 'short', True, (True, False))
+    loft([oval(.98, .15, .1), oval(1.08, .135, .09), oval(1.3, .185, .115), oval(1.45, .17, .09), oval(1.5, .06, .055)], 'shirt', True, (False, True))
+    head(0, 1.64, .01, 'hair')
+    keep('Figure', .5, False)
+
+
+def sunbather():
+    # On a lounger 0.42 m up, its back raised at the head end (-z).
+    for s in (-1, 1):
+        limb((s*.09, .5, .06), (s*.1, .6 if s > 0 else .5, .5), .082, .055, 'skin')
+        limb((s*.1, .6 if s > 0 else .5, .5), (s*.1, .47, .9), .052, .034, 'skin')
+        limb((s*.19, .74, -.38), (s*.28, .55, -.12), .045, .034, 'skin')
+        limb((s*.28, .55, -.12), (s*.2, .56, .1), .032, .024, 'skin')
+
+    def oval(y, z, w, d, k):
+        return [(-sin(a)*w, y+cos(a)*d, z-cos(a)*d*k) for a in [2*pi*i/8 for i in range(8)]]
+    loft([oval(.5, .12, .145, .085, 0), oval(.51, -.02, .15, .09, 0)], 'short', True, (True, False))
+    loft([oval(.51, -.02, .15, .09, 0), oval(.56, -.16, .13, .08, .3)], 'skin', True, (False, False))
+    loft([oval(.56, -.16, .13, .08, .3), oval(.74, -.36, .175, .095, .6), oval(.84, -.46, .15, .07, .6)], 'shirt', True, (False, True))
+    head(0, .98, -.55, 'hair')
+    box(0, 1.0, -.455, .15, .035, .02, 'black')
+    keep('Sunbather', .5, False)
+
+
+def dog():
+    def oval(z, y, w, h):
+        return [(cos(a)*w, y+sin(a)*h, z) for a in [2*pi*i/6 for i in range(6)]]
+    loft([oval(-.34, .46, .07, .08), oval(-.2, .45, .11, .12), oval(.16, .45, .12, .14), oval(.3, .5, .08, .1), oval(.4, .64, .07, .08)], 'coat')
+    loft([oval(.34, .68, .07, .075), oval(.48, .69, .075, .075), oval(.56, .66, .04, .04), oval(.68, .645, .032, .03)], 'coat')
+    for x in (-.075, .075):
+        for z in (-.25, .22):
+            tube((x, .42, z), (x, .02, z+.02), .036, 'coat', 4, .022)
+        tube((x*.8, .74, .42), (x*1.2, .62, .4), .035, 'coatdark', 3, .015)
+    tube((0, .5, -.34), (0, .72, -.52), .022, 'coat', 4, .01)
+    keep('Dog', .4, False)
+
+
+def surfboard():
+    def cut(z, w, y):
+        return [(w*c, y+.03*k, z) for c, k in ((1, 0), (0, 1), (-1, 0), (0, -1))]
+    loft([cut(-1.0, .04, .03), cut(-.7, .2, 0), cut(0, .27, 0), cut(.7, .19, .04), cut(1.08, .02, .16)], 'shirt')
+    keep('Surfboard', .3, False)
+
+
 ferris_frame(); ferris_wheel(); ferris_car(); carousel(); carousel_turn(); swing(); swing_turn()
 stall('StallA', 'clothred', 'ngold', ['flamingo', 'yellow', 'teal']); stall('StallB', 'clothteal', 'npink', ['red', 'cream', 'rose']); stall('StallC', 'clothyellow', 'ncyan', ['teal', 'rose', 'hull'])
 gatehouse(); bandstand()
@@ -670,4 +736,5 @@ volleyball(); cabana('CabanaA', 'clothpink'); cabana('CabanaB', 'clothteal'); su
 yacht(); cruiser(); sloop(); launch(); cruise_ship()
 food_truck('TruckA', 'rose', 'clothteal', 'ncyan'); food_truck('TruckB', 'yellow', 'clothred', 'npink'); food_truck('TruckC', 'teal', 'clothyellow', 'ngold')
 valet(); fountain(); flamingo(); searchlight(); bikes()
+figure(); sunbather(); dog(); surfboard()
 kit.write(Path(__file__).resolve().parents[2] / 'examples/public/assets/curbside/resort.glb')

@@ -14,6 +14,10 @@ import { resortMaterial } from './material';
 import { Mesher } from './mesher';
 import { bridges, decks, quays, skyway, type Shore } from './shore';
 import { hangSigns } from './signs';
+import { moorings, resortLetters, resortScenes, resortSolids } from './layout';
+import { murals } from './murals';
+import { placePieces } from './pieces';
+import { fireworks, searchlights } from './show';
 
 /** A block of town, m: what is swapped between near and far together. */
 const BLOCK = 105;
@@ -40,7 +44,7 @@ export function buildResort({ parent, map, tier, collision, lift, graph, field }
   const group = new THREE.Group();
   group.name = 'palmera-resort';
   parent.add(group);
-  const phone = tier === 'phone' || tier === 'low', material = resortMaterial(phone), reach = NEAR[tier];
+  const phone = tier === 'phone' || tier === 'low', material = resortMaterial(phone, { walls: true }), plain = resortMaterial(phone), afloat = resortMaterial(phone, { afloat: true }), lit = resortMaterial(phone, { chase: true }), reach = NEAR[tier];
   const solids: ParkSolid[] = [], meshes: THREE.Mesh[] = [];
   const add = (m: Mesher, name: string, casts: boolean): THREE.Mesh | null => {
     if (!m.triangles) return null;
@@ -73,6 +77,13 @@ export function buildResort({ parent, map, tier, collision, lift, graph, field }
   const parts: [string, (m: Mesher) => void][] = [['quays', (m) => { quays(m, shore); }], ['bridges', (m) => bridges(m, shore, solids)], ['skyway', (m) => { skyway(m, shore); }], ['decks', (m) => decks(m, shore, solids)]];
   for (const [name, make] of parts) { const m = new Mesher(); make(m); add(m, `palmera-${name}`, name !== 'quays'); }
 
+  const scenes = resortScenes(map);
+  solids.push(...resortSolids(scenes));
+  all.signs.push(...resortLetters(scenes));
+  const pieces = placePieces(group, scenes, moorings(map), { plain, afloat, lit }, map, phone);
+  const walls = murals(map.lots), beams = searchlights(lift), sparks = fireworks(phone ? 5 : tier === 'medium' ? 7 : 9, phone ? 64 : tier === 'medium' ? 110 : 180, lift);
+  if (walls) group.add(walls.mesh);
+  group.add(beams, sparks.mesh);
   const boards = hangSigns(all.signs, phone);
   if (boards) group.add(boards.mesh);
 
@@ -87,9 +98,13 @@ export function buildResort({ parent, map, tier, collision, lift, graph, field }
   };
   return {
     group,
+    ready: pieces.ready,
     neon,
     stands: solids,
-    update(_time, _night, x, z) {
+    update(time, night, x, z) {
+      pieces.update(time, night, x, z);
+      beams.visible = night > 0.02;
+      sparks.mesh.visible = sparks.update(time, night);
       for (const b of shown) {
         const near = Math.hypot(b.x - x, b.z - z) - b.r < reach;
         b.near.visible = near;
@@ -101,7 +116,12 @@ export function buildResort({ parent, map, tier, collision, lift, graph, field }
       for (const key of keys) collision?.remove(key);
       for (const m of meshes) m.geometry.dispose();
       boards?.dispose();
-      material.dispose();
+      pieces.dispose();
+      walls?.dispose();
+      beams.geometry.dispose();
+      (beams.material as THREE.Material).dispose();
+      sparks.dispose();
+      for (const m of [material, plain, afloat, lit]) m.dispose();
     },
   };
 }

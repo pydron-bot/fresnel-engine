@@ -1,0 +1,186 @@
+import { readFileSync, statSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import type { Mesh } from 'three/webgpu';
+import type { CityMapFile } from '../src/world/cityMap';
+import { WorldLift } from '../src/kits/urban/index';
+import { planFoliage } from '../examples/curbside-city/foliage/plan';
+import { planPaving } from '../examples/curbside-city/island/coastGround';
+import { bakeMapField } from '../examples/curbside-city/island/islandGround';
+import { graphFromMap } from '../examples/curbside-city/island/islandMap';
+import { coastDistance } from '../examples/curbside-city/island/islandField';
+import { ROAD_GRADE, bakeTerrain } from '../examples/curbside-city/island/terrain';
+import { straight, type ParkSolid } from '../examples/curbside-city/parkLayout';
+import { PLACES } from '../examples/curbside-city/places';
+import { buildLot } from '../examples/curbside-city/resort/deco';
+import { CANAL_ROUND, STAGE, TOWERS, WHEEL, beachBack, moorings, resortScenes, resortSolids, waterline } from '../examples/curbside-city/resort/layout';
+import { Mesher } from '../examples/curbside-city/resort/mesher';
+import { bridges, decks, quays, skyway } from '../examples/curbside-city/resort/shore';
+import { parseMapFile } from '../examples/curbside-city/workshop/mapFile';
+
+const base = 'examples/public/assets/curbside/';
+const text = readFileSync(`${base}maps/palmera.json`, 'utf8'), map = JSON.parse(text) as CityMapFile;
+const graph = graphFromMap(map), field = bakeMapField(map, graph), land = bakeTerrain(map, graph, field)!, lift = new WorldLift(land);
+const scenes = resortScenes(map), pieces = scenes.flatMap((s) => s.pieces), boats = moorings(map);
+type Box = { x: number; z: number; w: number; d: number; rot: number };
+const corners = (b: Box): [number, number][] => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => { const c = Math.cos(b.rot), s = Math.sin(b.rot); return [b.x + (u * b.w * c + v * b.d * s) / 2, b.z + (-u * b.w * s + v * b.d * c) / 2]; });
+/** Whether two turned boxes overlap, by the lines that could part them. */
+const overlap = (p: Box, q: Box): boolean => {
+  const a = corners(p), b = corners(q);
+  for (const box of [a, b]) for (let i = 0; i < 2; i++) {
+    const nx = box[i + 1][1] - box[i][1], nz = box[i][0] - box[i + 1][0], on = (c: [number, number][]) => c.map(([x, z]) => x * nx + z * nz), u = on(a), v = on(b);
+    if (Math.max(...u) < Math.min(...v) || Math.max(...v) < Math.min(...u)) return false;
+  }
+  return true;
+};
+const SIZE = { Yacht: [6.4, 27], Cruiser: [4.2, 14], Sloop: [3.1, 10.5], Launch: [2.2, 7.4] } as const;
+
+describe('Palmera', () => {
+  it('reads as a map file with nothing to report, its sea and its bridges’ rise with it', () => {
+    const { map: read, problems } = parseMapFile(text);
+    expect(problems).toEqual([]);
+    expect(read!.terrain).toEqual(map.terrain);
+    expect(map.terrain!.sea).toBe(true);
+    expect(map.terrain!.spans!.filter((s) => s.rise).length).toBeGreaterThanOrEqual(7);
+  });
+
+  it('meets the sea three ways: a beach to walk down, a quay to look over, a hill above', () => {
+    for (const z of [-300, -100, 150, 260]) {
+      expect(lift.height(waterline(z) - 6, z), `sea at ${z}`).toBeLessThan(0.25);
+      let before = lift.height(waterline(z), z);
+      for (let x = waterline(z); x < beachBack(z); x += 4) { const h = lift.height(x, z); expect(Math.abs(h - before), `${x}, ${z}`).toBeLessThan(0.45); before = h; }
+    }
+    expect(lift.height(261, 120)).toBeCloseTo(1.6, 1);
+    expect(lift.height(270, 120)).toBeLessThan(0.1);
+    expect(lift.height(-46, 486)).toBeGreaterThan(50);
+  });
+
+  it('keeps its roads no steeper than a truck climbs, and lifts them over the canals', () => {
+    graph.edges.forEach((E, e) => { for (let i = 1; i < E.xs.length; i++) expect(Math.abs(land.roads[e][i] - land.roads[e][i - 1]) / Math.max(0.01, E.cum[i] - E.cum[i - 1]), `road ${e}`).toBeLessThan(ROAD_GRADE + 0.004); });
+    for (const s of map.terrain!.spans!.filter((q) => q.rise)) {
+      const x = (s.from[0] + s.to[0]) / 2, z = (s.from[1] + s.to[1]) / 2;
+      // Room for a launch under the middle of each.
+      expect(lift.height(x, z) - lift.ground(x, z), s.id).toBeGreaterThan(3);
+    }
+  });
+
+  it('builds a hotel, a villa or a hall on every lot, none a plain box, and a plainer one for far off', () => {
+    let near = 0, far = 0, letters = 0;
+    for (const lot of map.lots) {
+      if (lot.kind === 'fire') continue;
+      const a = new Mesher(), b = new Mesher(), built = buildLot(a, lot, true);
+      buildLot(b, lot, false);
+      expect(a.triangles, lot.id).toBeGreaterThan(150);
+      expect(b.triangles, lot.id).toBeLessThan(a.triangles);
+      for (const v of [a, b]) expect(v.position.every(Number.isFinite) && v.normal.every(Number.isFinite), lot.id).toBe(true);
+      // Nothing leans over a neighbour or the road by more than an awning's reach; cars drive in under the casino's.
+      const out = lot.sign === 'CASINO PALMERA' ? 17 : 7;
+      const c = Math.cos(lot.rot ?? 0), n = Math.sin(lot.rot ?? 0);
+      let wide = 0, deep = 0;
+      for (let i = 0; i < a.position.length; i += 3) { const dx = a.position[i] - lot.x, dz = a.position[i + 2] - lot.z; wide = Math.max(wide, Math.abs(dx * c - dz * n)); deep = Math.max(deep, Math.abs(dx * n + dz * c)); }
+      expect(wide, lot.id).toBeLessThan(lot.w / 2 + 4);
+      expect(deep, lot.id).toBeLessThan(lot.d / 2 + out);
+      near += a.triangles;
+      far += b.triangles;
+      letters += built.signs.length;
+    }
+    expect(near).toBeLessThan(230_000);
+    expect(far).toBeLessThan(60_000);
+    expect(letters).toBeGreaterThan(45);
+  });
+
+  it('dresses its water’s edge, and rails what a car could leave by', () => {
+    const solids: ParkSolid[] = [], shore = { map, graph, field, land: lift, detail: true }, m = new Mesher();
+    expect(quays(m, shore).lamps.length).toBeGreaterThan(40);
+    bridges(m, shore, solids);
+    expect(skyway(m, shore).piers.length).toBeGreaterThan(20);
+    decks(m, shore, solids);
+    expect(m.position.every(Number.isFinite)).toBe(true);
+    expect(solids.length).toBeGreaterThan(14);
+    for (const s of map.terrain!.spans!.filter((q) => q.rise)) {
+      const dx = s.to[0] - s.from[0], dz = s.to[1] - s.from[1], l = Math.hypot(dx, dz), x = (s.from[0] + s.to[0]) / 2, z = (s.from[1] + s.to[1]) / 2;
+      for (const side of [-1, 1]) { const px = x - (dz / l) * side * (s.width / 2 - 0.45), pz = z + (dx / l) * side * (s.width / 2 - 0.45); expect(solids.some((b) => overlap(b, { x: px, z: pz, w: 0.6, d: 0.6, rot: 0 })), `${s.id} ${side}`).toBe(true); }
+    }
+  });
+
+  it('knows what is paved with what: tiles, a wave on the Parade, boards by the sea, lawns', () => {
+    const { kind } = planPaving(map, field), seen = new Set(kind);
+    expect(seen.size).toBeGreaterThanOrEqual(5);
+  });
+
+  it('stands its pieces off the roads, the lots and each other, on the level, with nothing under them', () => {
+    const wrong = new Set<string>(), solids = scenes.flatMap((s) => s.pieces.map((p) => ({ p, blocks: resortSolids([{ ...s, pieces: [p] }]) }))), hit = { edge: 0, s: 0, lateral: 0, dist: 0, node: -1 };
+    expect(pieces.length).toBeGreaterThan(55);
+    const spots = [map.places!.spawn, ...Object.values(PLACES.palmera.spawns), ...map.parking ?? [], ...map.content!.payphones ?? [], ...(map.content as unknown as { packages: { x: number; z: number }[] }).packages] as { x: number; z: number }[];
+    solids.forEach(({ p, blocks }, i) => {
+      const name = `${p.model} at ${p.x.toFixed()}, ${p.z.toFixed()}`;
+      for (const b of blocks) {
+        for (const [x, z] of corners(b)) if (graph.nearest(x, z, 20, hit) && hit.dist < graph.edges[hit.edge].width / 2 && graph.edges[hit.edge].kind !== 'walk') wrong.add(`${name} stands in a road`);
+        for (const l of map.lots) if (overlap(b, { x: l.x, z: l.z, w: l.w, d: l.d, rot: l.rot ?? 0 })) wrong.add(`${name} stands in ${l.id}`);
+        for (const q of map.props ?? []) if (overlap(b, { x: q.x, z: q.z, w: 0.5, d: 0.5, rot: 0 })) wrong.add(`${name} stands on a ${q.kind}`);
+        for (const s of spots) if (overlap(b, { x: s.x, z: s.z, w: 1.2, d: 1.2, rot: 0 })) wrong.add(`${name} stands on ${s.x}, ${s.z}`);
+        for (const other of solids.slice(0, i)) if (other.p !== p) for (const c of other.blocks) if (overlap(b, c)) wrong.add(`${name} stands in the ${other.p.model}`);
+        const hs = corners(b).map(([x, z]) => lift.height(x, z));
+        if (Math.max(...hs) - Math.min(...hs) > 0.6) wrong.add(`${name} stands on a slope`);
+      }
+    });
+    expect([...wrong]).toEqual([]);
+    // The wheel turns clear of the deck and inside its edges.
+    expect(WHEEL.hub - WHEEL.radius).toBeGreaterThan(3.5);
+    for (const s of [-1, 1]) expect(lift.height(WHEEL.x, WHEEL.z + s * WHEEL.radius)).toBeGreaterThan(4);
+  });
+
+  it('moors its boats afloat, clear of the jetties, the walls and each other, and leaves the canal’s lane open', () => {
+    expect(boats.length).toBeGreaterThan(50);
+    const hulls = boats.map((b) => ({ x: b.x, z: b.z, w: SIZE[b.model][0], d: SIZE[b.model][1], rot: b.rot })), decksHere = map.piers!.map((p) => ({ x: p.x + (Math.sin(p.rot ?? 0) * p.length) / 2, z: p.z + (Math.cos(p.rot ?? 0) * p.length) / 2, w: p.width, d: p.length, rot: p.rot ?? 0 }));
+    hulls.forEach((h, i) => {
+      for (const [x, z] of corners(h)) expect(lift.ground(x, z), `${boats[i].model} at ${h.x}, ${h.z}`).toBeLessThan(0.3);
+      for (const other of [...hulls.slice(0, i), ...decksHere]) expect(overlap(h, other), `${boats[i].model} at ${h.x.toFixed(1)}, ${h.z.toFixed(1)}`).toBe(false);
+      for (let k = 0; k < CANAL_ROUND.length; k++) { const a = CANAL_ROUND[k], b = CANAL_ROUND[(k + 1) % CANAL_ROUND.length]; expect(overlap(h, { x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2, w: 2.4, d: Math.hypot(b[0] - a[0], b[1] - a[1]), rot: Math.atan2(b[0] - a[0], b[1] - a[1]) })).toBe(false); }
+    });
+  });
+
+  it('gives the beach its towers, its stage and beds that leave them room', () => {
+    const beds = map.props!.filter((p) => p.kind === 'beach_lounger');
+    expect(beds.length).toBeGreaterThan(200);
+    for (const z of TOWERS) { const x = beachBack(z) - 11; expect(coastDistance(field, x, z), `tower ${z}`).toBeGreaterThan(20); for (const b of beds) expect(Math.hypot(b.x - x, b.z - z)).toBeGreaterThan(4); }
+    for (const b of beds) expect(Math.hypot(b.x - STAGE.x, b.z - STAGE.z)).toBeGreaterThan(9);
+  });
+
+  it('is green: palms by the hundred, a garden that is a jungle, and no trunk in a road', () => {
+    const props = map.props ?? [], plan = planFoliage(PLACES.palmera.foliage!, { map, props, graph, field, forest: null, land: lift, own: { stands: resortSolids(scenes) } }), count = new Map<string, number>();
+    for (const p of plan.plants) count.set(p.kind, (count.get(p.kind) ?? 0) + 1);
+    const palms = ['palm', 'palmTall', 'fanPalm'].reduce((n, k) => n + (count.get(k) ?? 0), 0);
+    expect(palms).toBeGreaterThan(700);
+    for (const k of ['tropical', 'flowerShrub', 'agave', 'fern']) expect(count.get(k) ?? 0, k).toBeGreaterThan(60);
+    for (const t of plan.solids) if (graph.onRoad(t.x, t.z)) throw Error(`a trunk in the road at ${t.x}, ${t.z}`);
+    expect(plan.coverKinds.length).toBeGreaterThan(2);
+    const garden = plan.plants.filter((p) => p.x > -81 && p.x < 7 && p.z > -293 && p.z < -187);
+    expect(garden.length).toBeGreaterThan(400);
+  });
+
+  it('ships the kit in under 700 KB, every piece it places modelled and shaded', async () => {
+    const file = `${base}resort.glb`;
+    expect(statSync(file).size).toBeLessThan(700 * 1024);
+    const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(readFileSync(file)).buffer, '');
+    const triangles = new Map<string, number>();
+    for (const name of new Set([...pieces.map((p) => p.model), ...boats.map((b) => b.model), 'FerrisWheel', 'FerrisCar', 'CarouselTurn', 'SwingTurn', 'CruiseShip', 'Figure', 'Sunbather', 'Dog', 'Surfboard'])) {
+      const mesh = scene.getObjectByName(name) as Mesh | undefined;
+      expect(mesh?.isMesh, name).toBe(true);
+      expect(mesh!.geometry.attributes.color.itemSize).toBe(4);
+      triangles.set(name, mesh!.geometry.index!.count / 3);
+    }
+    for (const s of scenes) expect(s.pieces.reduce((n, p) => n + triangles.get(p.model)!, 0), s.id).toBeLessThan(12_000);
+  });
+
+  it('has its telephones, jobs, races, frenzies and night runs on ground a car can get to', () => {
+    const c = map.content as unknown as { payphones: { x: number; z: number }[]; races: { points: [number, number][] }[]; jobs: unknown[]; packages: { x: number; z: number }[]; frenzies: { x: number; z: number }[] }, hit = { edge: 0, s: 0, lateral: 0, dist: 0, node: -1 };
+    for (const p of [...c.payphones, ...c.frenzies]) { expect(graph.nearest(p.x, p.z, 40, hit), `${p.x}, ${p.z}`).toBeTruthy(); expect(hit.dist).toBeLessThan(22); }
+    for (const r of c.races) for (const [x, z] of r.points) expect(graph.onRoad(x, z), `${x}, ${z}`).toBe(true);
+    for (const r of PLACES.palmera.afterHours.routes) for (const [x, z] of [r.start, ...r.gates]) expect(graph.onRoad(x, z), `${r.name}: ${x}, ${z}`).toBe(true);
+    for (const p of c.packages) expect(coastDistance(field, p.x, p.z) > 0 || lift.height(p.x, p.z) > 1, `${p.x}, ${p.z}`).toBe(true);
+    expect(c.jobs).toHaveLength(3);
+    expect(c.races).toHaveLength(4);
+    expect(c.packages).toHaveLength(24);
+  });
+});

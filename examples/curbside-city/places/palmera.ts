@@ -1,6 +1,7 @@
 import type { AgxGradeTuning, SkyKey } from '../../../src/index';
 import { CURBSIDE_GRADE_TUNING, CURBSIDE_SKY_KEYS, rgb } from '../curbsideLook';
 import { PASTELS } from '../resort/deco';
+import { PALMERA_EVENTS } from '../resort/events';
 import { CURBSIDE_RESORT_TRAFFIC, TOWN_SERVICES } from '../trafficProfile';
 import type { CurbsidePlace } from './types';
 
@@ -66,6 +67,7 @@ export const palmera: CurbsidePlace = {
     wild: false,
     beachwear: true,
     waterside: ['beach', 'angler', 'beach', 'beach'],
+    events: PALMERA_EVENTS,
     barks: {
       hello: [
         { text: 'Hello! Are you famous? Never mind. Lovely {time}.', role: 'tourist' },
@@ -105,18 +107,18 @@ export const palmera: CurbsidePlace = {
     routes: [
       {
         name: 'Ocean Drive', brief: 'The band is late for its own concert. All of the Parade at 52 km/h or faster.',
-        start: [-195, -420], gates: [[-189, -300], [-180, -180], [-180, -60], [-180, 60], [-182, 180], [-190, 300]],
-        limit: 120, gold: 52, pay: 1400, minSpeed: 52,
+        start: [-194.9, -420], gates: [[-186, -300], [-180, -180], [-180, -60], [-180, 60], [-180.5, 180], [-189.9, 300]],
+        limit: 105, gold: 47, pay: 1400, minSpeed: 52,
       },
       {
         name: 'Champagne, Unshaken', brief: 'Forty bottles for the villa on the hill. Keep 72% of the seal, and pull up at 12 km/h or less.',
-        start: [-88, 180], gates: [[16, 180], [16, 300], [60, 392], [-60, 422], [-46, 486]],
-        limit: 210, gold: 104, pay: 2100, seal: 0.72, maxSpeed: 12,
+        start: [-88, 180], gates: [[16, 180], [16, 300], [-46, 486]],
+        limit: 170, gold: 82, pay: 2100, seal: 0.72, maxSpeed: 12,
       },
       {
         name: 'Last Launch', brief: 'Over four bridges to the marina before the boat goes. Stop on the quay at 14 km/h or less.',
-        start: [16, 60], gates: [[222, 60], [222, -60], [16, -60], [16, -180], [222, -180], [222, -96]],
-        limit: 190, gold: 96, pay: 1800, maxSpeed: 14,
+        start: [16, 60], gates: [[222, 60], [222, -60], [16, -60], [16, -180], [222, -180]],
+        limit: 140, gold: 68, pay: 1800, maxSpeed: 14,
       },
     ],
   },
@@ -129,11 +131,9 @@ export const palmera: CurbsidePlace = {
     tone: [1.36, 0.98, 1.25],
     standIns: {
       palm: { mix: [['palm', 4], ['palmTall', 3], ['fanPalm', 2]], tall: [6.6, 9.4] },
-      planter: { mix: [['tropical', 2], ['agave', 1]], tall: [0.8, 1.2] },
     },
     rows: [
-      // The Parade: tall palms down its middle and along the front, over everything.
-      { roads: ['boulevard'], every: 13, back: -12, mix: [['palmTall', 5], ['palm', 1]], tall: [10, 13.5] },
+      // Along the front, over everything. (Those down the Parade's median are the map's own.)
       { roads: ['boulevard'], every: 15, back: 2.1, share: 0.86, mix: [['palmTall', 3], ['fanPalm', 1]], tall: [8.5, 12] },
       { roads: ['street'], every: 19, back: 1.9, share: 0.6, mix: [['palmTall', 3], ['fanPalm', 2], ['palm', 1]], tall: [7, 10.5] },
     ],

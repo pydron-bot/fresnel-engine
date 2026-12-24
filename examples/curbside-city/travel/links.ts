@@ -46,6 +46,20 @@ export const LINKS: readonly Link[] = [
       { map: 'northridge', end: 'pass-end', road: { id: 'r9-pass', from: 'r9-a', via: [[62, 735], [62, 785]], at: [62, 1090], style: 'highway', width: 14, speed: 22 } },
     ],
   },
+  {
+    // East off Port Sterling's docks; Palmera's own Skyway comes in from the west.
+    ends: [
+      { map: 'sterling', end: 'palmera-end', road: { id: 'palmera-bridge', from: 'n41', via: [[390, -95], [560, -95], [610, -95]], at: [860, -95], style: 'causeway', width: 18, speed: 17 } },
+      { map: 'palmera', end: 'sterling-end' },
+    ],
+  },
+  {
+    // The Skyway's other end, over to Low Key's west shore.
+    ends: [
+      { map: 'palmera', end: 'lowkey-end' },
+      { map: 'lowkey', end: 'palmera-end', road: { id: 'palmera-bridge', from: 'n26', via: [[-560, -40], [-700, -60], [-750, -60]], at: [-1000, -60], style: 'causeway', width: 18, speed: 17 } },
+    ],
+  },
 ];
 
 /** The places `map` has a road to, each with this map's end of it. */

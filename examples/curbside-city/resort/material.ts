@@ -9,16 +9,19 @@ import { addWorldLight, powerAt, worldLight } from '../../../src/kits/urban/inde
 import { islandEnv, ubCloudShade, ubHash, ubNoise, type N } from '../island/ubTsl';
 import { FINISH, WINDOWS, type Finish } from './mesher';
 
+/** `walls`: it has windows (`aFace`). `afloat`: it rides the water (`aBerth`: its middle, how long it is, its own time). `chase`: its lights run round (m from its middle). */
+export interface ResortLook { walls?: boolean; afloat?: boolean; chase?: boolean }
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const { abs, attribute, cameraPosition, clamp, dot, float, floor, Fn, fract, fwidth, If, length, max, min, mix, mod, normalize, normalWorldGeometry, positionWorld, pow, property, select, sin, smoothstep, step, varying, vec2, vec3, vec4 } = TSL as any;
+const { abs, atan, attribute, cameraPosition, clamp, dot, float, floor, Fn, fract, fwidth, If, length, max, min, mix, mod, normalize, normalWorldGeometry, positionGeometry, positionWorld, pow, property, select, sin, smoothstep, step, varying, vec2, vec3, vec4 } = TSL as any;
 
 /** How deep a room is, and how high a storey, m. */
 const DEEP = 4.2, HIGH = 3.4;
 
-export function resortMaterial(phone: boolean): THREE.MeshStandardNodeMaterial {
+export function resortMaterial(phone: boolean, { walls = false, afloat = false, chase = false }: ResortLook = {}): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial();
-  m.name = 'palmera-resort';
-  const paint: N = varying(attribute('color', 'vec4'), 'vResortPaint'), face: N = varying(attribute('aFace', 'vec4'), 'vResortFace');
+  m.name = `palmera-resort${walls ? '-walls' : ''}${afloat ? '-afloat' : ''}${chase ? '-chase' : ''}`;
+  const paint: N = varying(attribute('color', 'vec4'), 'vResortPaint'), face: N = walls ? varying(attribute('aFace', 'vec4'), 'vResortFace') : null;
   const kind = floor(paint.a.mul(255).add(0.5));
   const is = (f: Finish): N => step(abs(kind.sub(FINISH[f])), 8.9);
   const glow = property('vec3', 'resortGlow'), smooth = property('float', 'resortSmooth');
@@ -37,7 +40,7 @@ export function resortMaterial(phone: boolean): THREE.MeshStandardNodeMaterial {
       const near = smoothstep(60, 12, far);
       c.mulAssign(ubNoise(vec2(run.mul(0.35), p.y.mul(0.13))).mul(0.12).add(0.93).add(ubNoise(vec2(run.mul(9), p.y.mul(9))).sub(0.5).mul(0.07).mul(near)));
     });
-    If(is('wall').greaterThan(0.5), () => {
+    if (walls) If(is('wall').greaterThan(0.5), () => {
       const code = floor(face.z.add(0.5)).toVar(), seed = mod(code, 256).toVar(), style = floor(mod(code, 2048).div(256)).toVar();
       const cell = vec2(floor(face.x), floor(face.y)).toVar(), f = vec2(fract(face.x), fract(face.y)).toVar(), bay = face.w.toVar();
       const S = (k: number): N => step(abs(style.sub(k)), 0.4);
@@ -110,7 +113,7 @@ export function resortMaterial(phone: boolean): THREE.MeshStandardNodeMaterial {
     const on = powerAt(w).toVar();
     If(is('neon').greaterThan(0.5), () => {
       // A tube: white at its heart, its colour round it; a pale pipe by day.
-      const hum = sin(time.mul(1.3).add(w.x.mul(0.05)).add(w.y.mul(0.07))).mul(0.07).add(0.95);
+      const hum = chase ? pow(sin(time.mul(3.2).sub(length(positionGeometry).mul(0.55)).add(atan(positionGeometry.y, positionGeometry.x).mul(2))).mul(0.5).add(0.5), 1.6).mul(1.1).add(0.25) : sin(time.mul(1.3).add(w.x.mul(0.05)).add(w.y.mul(0.07))).mul(0.07).add(0.95);
       glow.addAssign(c.mul(1.15).add(0.05).mul(night.mul(4.6).add(0.12)).mul(hum).mul(on));
       c.assign(mix(c, vec3(0.8), 0.35).mul(0.6));
     }).ElseIf(is('lamp').greaterThan(0.5), () => {
@@ -167,6 +170,13 @@ export function resortMaterial(phone: boolean): THREE.MeshStandardNodeMaterial {
   m.roughnessNode = clamp(float(1).sub(smooth), 0.06, 1);
   m.metalness = 0;
   m.emissiveNode = glow;
+  if (afloat) {
+    // A slow roll and a lift, each boat in its own time; the long ones barely.
+    const berth: N = attribute('aBerth', 'vec4'), own = berth.w.mul(6.283), off = positionGeometry.xz.sub(berth.xy), ease = clamp(float(9).div(berth.z), 0.12, 1);
+    const roll = sin(time.mul(0.9).add(own)).mul(0.035).mul(ease), pitch = sin(time.mul(0.63).add(own.mul(2.1))).mul(0.02).mul(ease);
+    m.positionNode = positionGeometry.add(vec3(positionGeometry.y.mul(roll), sin(time.mul(0.75).add(own.mul(1.7))).mul(0.07).mul(ease).sub(off.x.mul(roll)).sub(off.y.mul(pitch)), positionGeometry.y.mul(pitch)));
+    m.userData.onGround = true;
+  }
   addWorldLight(m, { sirens: true, blasts: true });
   return m;
 }
