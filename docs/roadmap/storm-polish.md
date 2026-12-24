@@ -94,3 +94,23 @@ draws/triangles (`104` draws / `344,047` tris on `high` in `adrift`, `128` draws
 
 - Before: `docs/benchmarks/storm-shots/before_webgpu_p4_harbour.webp`, `before_webgl_p4_harbour.webp`
 - After: `docs/benchmarks/storm-shots/after_webgpu_p4_harbour.webp`, `after_webgl_p4_harbour.webp`
+
+## 5. Dolphins
+
+**Before:** Dolphins tilted up to `±49°` regardless of travel speed, reading like upright pegs sticking out of flat water
+with little splash or foam where they broke the surface. `life.ts` also never checked `world.now.sea`, so they kept leaping in
+full storm seas.
+
+**After:**
+- Added a storm guard (`this.world.now.sea < 0.65`): dolphins finish any leap already in progress and stay away in the worst
+  of the storm (verified `0` dolphins joining at `sea = 0.92`).
+- Replaced the fixed `±0.85 rad` pitch with a ballistic leap arc (`airFrac = 0.76`, short submerged swim between leaps) whose
+  pitch follows the real tangent of the curve clamped to `±32°`, with subtle bank/roll into the bow wave and yaw aligned
+  with the boat.
+- Strengthened exit and re-entry splashes (`0.88` splash burst plus double `FoamField` foam collars at the surface break)
+  and added faint submerged wake foam just after entry.
+
+Parity & budget: identical on WebGPU and WebGL 2, `0` errors, `0` mid-play compiles.
+
+- Before: `docs/benchmarks/storm-shots/before_webgpu_p5_dolphins.webp`, `before_webgl_p5_dolphins.webp`
+- After: `docs/benchmarks/storm-shots/after_webgpu_p5_dolphins.webp`, `after_webgl_p5_dolphins.webp`

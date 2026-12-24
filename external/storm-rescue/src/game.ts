@@ -64,8 +64,8 @@ export class Game {
     this.actors = new Actors(scene, kit, this.world, this.boat, base, version, tier.name === 'phone');
     this.effects = new Effects(scene, pipeline, tier);
     this.life = new Life(scene, kit, this.world, (x, y, z) => {
-      this.effects.splash(x, y, z, 0.5);
-      if (Math.random() < 0.4) this.sound.splash(0.25);
+      this.effects.splash(x, y, z, 0.88, this.boat.hull.velocity.x * 0.25, this.boat.hull.velocity.z * 0.25);
+      if (Math.random() < 0.5) this.sound.splash(0.32);
     });
     this.world.sky.lightning.onStrike = (s) => this.sound.thunder(s.distance);
     this.world.jump(this.story.mood);
