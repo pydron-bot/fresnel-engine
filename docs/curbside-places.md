@@ -59,6 +59,37 @@ foliage: {
 },
 ```
 
+Before and after, at noon, from the same spots. Each row is one map, first at the `phone` tier and then at `high`.
+
+| | Before | After |
+|---|---|---|
+| Northridge, phone | ![Northridge before, phone](curbside-foliage/northridge-phone-before.jpg) | ![Northridge after, phone](curbside-foliage/northridge-phone-after.jpg) |
+| Northridge, high | ![Northridge before, high](curbside-foliage/northridge-high-before.jpg) | ![Northridge after, high](curbside-foliage/northridge-high-after.jpg) |
+| Low Key, phone | ![Low Key before, phone](curbside-foliage/lowkey-phone-before.jpg) | ![Low Key after, phone](curbside-foliage/lowkey-phone-after.jpg) |
+| Low Key, high | ![Low Key before, high](curbside-foliage/lowkey-high-before.jpg) | ![Low Key after, high](curbside-foliage/lowkey-high-after.jpg) |
+| The City, phone | ![The City before, phone](curbside-foliage/city-phone-before.jpg) | ![The City after, phone](curbside-foliage/city-phone-after.jpg) |
+| The City, high | ![The City before, high](curbside-foliage/city-high-before.jpg) | ![The City after, high](curbside-foliage/city-high-after.jpg) |
+| Port Sterling, phone | ![Port Sterling before, phone](curbside-foliage/sterling-phone-before.jpg) | ![Port Sterling after, phone](curbside-foliage/sterling-phone-after.jpg) |
+
+The whole frame at each spot on the `phone` tier (WebGPU, noon; the limits are 165 draws and 310,000 triangles):
+
+| Spot | Before: draws, triangles | After: draws, triangles |
+|---|---|---|
+| City, park corner | 76, 132k | 64, 110k |
+| City, terraces | 102, 195k | 72, 135k |
+| Low Key, palms | 84, 166k | 74, 104k |
+| Low Key, gardens | 57, 109k | 58, 81k |
+| Northridge, trail | 78, 187k | 83, 163k |
+| Northridge, pines | 67, 169k | 61, 145k |
+| Port Sterling, verge | 79, 128k | 82, 125k |
+| Test Lake, loop | 89, 97k | 87, 88k |
+
+Northridge at night, and under snow:
+
+![Northridge at 23:00, phone](curbside-foliage/northridge-night.jpg) ![Northridge under snow, phone](curbside-foliage/northridge-snow.jpg)
+
+These come from a software renderer, so they show how it looks and not how fast it is.
+
 The kinds are in `src/webgpu/foliage/foliageKinds.ts`. New trunks, boulders, logs and hedges get colliders. `tests/curbsideFoliage.test.ts` fails if one lands in a road, a wall or the sea. A draw holds one kind at one distance, so keep a place to about eight kinds of tree and as many low plants: a phone has 165 draws for the whole game.
 
 ## Kits
