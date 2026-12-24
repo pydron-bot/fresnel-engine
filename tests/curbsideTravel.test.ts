@@ -5,7 +5,10 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import * as THREE from 'three/webgpu';
+import { GameCameraRig } from '../src/core/camera';
 import type { CityMapFile } from '../src/kits/urban/index';
+import { CurbsideCameraRig } from '../examples/curbside-city/curbsideCamera';
 import { graphFromMap } from '../examples/curbside-city/island/islandMap';
 import { bakeMapField } from '../examples/curbside-city/island/islandGround';
 import { forestSolids } from '../examples/curbside-city/island/forest';
@@ -212,6 +215,36 @@ describe('what goes over', () => {
     expect(roomFor(300 * MB, null, true)).toBe(false);
     expect(roomFor(700 * MB, 8, false)).toBe(true);
     expect(mostForTwo(4, true)).toBeLessThan(mostForTwo(4, false));
+  });
+});
+
+describe('the view, when the road goes on elsewhere', () => {
+  // The two views are of one camera, as in the game; only the one in use is updated.
+  const drive = (view: 'chase' | 'overhead') => {
+    const camera = new THREE.PerspectiveCamera(58, 16 / 9, 0.1, 900);
+    const overhead = new CurbsideCameraRig(camera), chase = new GameCameraRig(camera);
+    overhead.snapTo(0, 0);
+    chase.yaw = Math.PI;
+    const car = new THREE.Vector3();
+    const frame = () => {
+      car.z += 40 / 60;
+      if (view === 'chase') chase.update(1 / 60, { position: car, yaw: 0, speed: 40 }, 0, 0, 0);
+      else overhead.update(1 / 60, car.x, car.z, 0, 40);
+      return camera.position.clone().sub(car);
+    };
+    for (let i = 0; i < 600; i++) frame();
+    const before = frame();
+    car.x -= 30;
+    car.z -= 96;
+    overhead.carryOn(overhead.carry(), -30, -96);
+    chase.carryOn(chase, -30, -96);
+    return { before, after: frame() };
+  };
+
+  it.each(['chase', 'overhead'] as const)('%s: the camera is where it was from the car, in the very next frame', (view) => {
+    const { before, after } = drive(view);
+    expect(before.length()).toBeGreaterThan(5);
+    expect(after.distanceTo(before)).toBeLessThan(0.2);
   });
 });
 
