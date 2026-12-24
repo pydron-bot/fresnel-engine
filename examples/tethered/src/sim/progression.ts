@@ -83,8 +83,9 @@ export function freshOrderProgress(dateKey = todayDateKey()): OrderProgress {
   return { dateKey, counts: Object.create(null), claimed: [] };
 }
 
-export function certPointsFromXp(xp: number, spent: number): number {
-  return Math.max(0, Math.floor(Math.max(0, xp) / 250) - Math.max(0, spent));
+/** Points left: one per 250 XP, plus those from orders, less every one spent. */
+export function certPointsFromXp(xp: number, spent: number, bonus = 0): number {
+  return Math.max(0, Math.floor(Math.max(0, xp) / 250) + Math.max(0, bonus) - Math.max(0, spent));
 }
 
 export function topEntry(map: Record<string, number>): { key: string; count: number } | null {

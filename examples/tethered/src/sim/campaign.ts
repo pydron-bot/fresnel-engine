@@ -128,7 +128,8 @@ export function recordSectorResult(state: CampaignState, sectorId: string, winne
     battlesWon: [state.battlesWon[0], state.battlesWon[1]],
     log: [...state.log],
   };
-  if ((winner !== 0 && winner !== 1) || !sectorById(sectorId)) {
+  // Only a sector on the front line can change hands: a win far behind it (the enemy's HQ on turn one) moves nothing.
+  if ((winner !== 0 && winner !== 1) || !sectorById(sectorId) || !isFrontline(state, sectorId)) {
     return { state: next, theaterWinner: -1 };
   }
   const winTeam: 0 | 1 = winner;
@@ -136,7 +137,7 @@ export function recordSectorResult(state: CampaignState, sectorId: string, winne
   next.battlesWon[winTeam]++;
   next.log.unshift({ cycle: next.cycle, turn: next.turn, sectorId, winner: winTeam, ai: false });
 
-  // Theater victory if a faction holds the opposing HQ (never allow HQ lock on first turn).
+  // Theater victory if a faction holds both HQs.
   const checkVictory = (): -1 | 0 | 1 => {
     const hq0 = next.owners.terminal;
     const hq1 = next.owners.deepcut;

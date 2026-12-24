@@ -162,7 +162,7 @@ export class Career {
   }
 
   get certPoints(): number {
-    return certPointsFromXp(this.book.xp, this.book.cpSpent) + this.book.bonusCp;
+    return certPointsFromXp(this.book.xp, this.book.cpSpent, this.book.bonusCp);
   }
 
   setIdentity(mode: IdentityMode, callsign?: string): void {
@@ -205,7 +205,7 @@ export class Career {
     return true;
   }
 
-  record(world: World, human: number, extra?: { repairs?: number; captures?: number }) {
+  record(world: World, human: number, extra: { repairs?: number; captures?: number } = {}) {
     const p = world.players[human];
     if (!world.over || this.recorded.has(world) || !p || world.map.practice || p.bot) return;
     this.recorded.add(world);
@@ -219,11 +219,14 @@ export class Career {
     const captured = win && before !== after && Math.abs(after) === 3;
     const baseXp = 60 + Math.min(40, p.kills) * 10 + (win ? 100 : draw ? 40 : 0) + (captured ? 150 : 0);
 
-    // Update role/weapon/vehicle mastery & daily orders.
+    // Update role/weapon/vehicle mastery & daily orders. A repair is 100 health given back.
+    const did = world.stats?.of(human);
+    const repairs = extra.repairs ?? Math.floor((did?.repaired ?? 0) / 100);
+    const captures = extra.captures ?? Math.max(did?.captures ?? 0, Number(did?.contested ?? false), Number(captured));
     const roleKey = ROLES[p.role]?.name ?? 'Assault';
     b.mastery.roles[roleKey] = (b.mastery.roles[roleKey] ?? 0) + 1;
-    b.mastery.repairs += extra?.repairs ?? 0;
-    b.mastery.captures += extra?.captures ?? (captured ? 1 : 0);
+    b.mastery.repairs += repairs;
+    b.mastery.captures += captures;
     const weapKey = p.weapon >= 0 ? String(p.weapon) : 'primary';
     b.mastery.weapons[weapKey] = (b.mastery.weapons[weapKey] ?? 0) + p.kills;
 
@@ -233,8 +236,9 @@ export class Career {
         kills: p.kills,
         wins: win ? 1 : 0,
         sorties: 1,
-        repairs: extra?.repairs ?? 0,
-        captures: extra?.captures ?? (captured ? 1 : 0),
+        // "…or capture assist": either will do.
+        repairs: repairs + captures,
+        captures,
       },
       todayDateKey(),
       false,

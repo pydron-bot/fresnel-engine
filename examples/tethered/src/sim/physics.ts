@@ -74,7 +74,20 @@ export const PACE_PRESETS: Record<PacePreset, Pick<typeof MOVE, 'run' | 'crouchS
   },
 };
 
+/** What `standard` goes back to: the values in use before another pace (the shipped ones, or your own tuning). */
+let ownPace: (typeof PACE_PRESETS)[PacePreset] | null = null;
+
+/** The movement table is shared by every match on the page: set `standard` before one that others play too. */
 export function applyPacePreset(preset: PacePreset): void {
+  if (preset === 'standard') {
+    if (ownPace) Object.assign(MOVE, ownPace);
+    ownPace = null;
+    return;
+  }
+  if (!ownPace) {
+    ownPace = { ...PACE_PRESETS.standard };
+    for (const k of Object.keys(ownPace) as (keyof typeof ownPace)[]) ownPace[k] = MOVE[k];
+  }
   Object.assign(MOVE, PACE_PRESETS[preset]);
 }
 
