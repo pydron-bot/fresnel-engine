@@ -109,11 +109,17 @@ describe('shareInstanceBuilds', () => {
       },
     };
     const backend = language === 'wgsl' ? { isWebGPUBackend: true } : { gl: { MAX_VERTEX_ATTRIBS: 1, getParameter: () => inputs } };
-    const saved = shareInstanceBuilds({ _nodes: nodes, backend } as never, check);
+    // As three's: what is uploaded, and in which render it was last looked at.
+    const uploaded = new Set<object>();
+    const attributes = { delete: (a: object) => uploaded.delete(a) };
+    const attributeCall = new WeakMap<object, number>();
+    const saved = shareInstanceBuilds({ _nodes: nodes, _attributes: attributes, _geometries: { attributeCall }, backend } as never, check);
     const draw = (object: THREE.InstancedMesh, m: THREE.Material = material, pass = 'main'): BuiltState =>
       nodes.getForRender({ object, material: m, getCacheKey: () => `${pass} ${object.receiveShadow} ${object.uuid}` });
-    return { draw, saved, builds: () => builds };
+    return { draw, saved, builds: () => builds, uploaded, attributes, attributeCall };
   }
+  /** The instanced attributes a state reads. */
+  const instanced = (s: BuiltState) => s.nodeAttributes.map((a) => a.node?.attribute as any).filter((a) => a?.isInstancedBufferAttribute);
   /** A mesh as a game makes one, not yet touched by us. */
   const fresh = (count: number, colours = false, g: THREE.BufferGeometry = geometry) => {
     const m = new THREE.InstancedMesh(g, material, count);
@@ -220,7 +226,7 @@ describe('shareInstanceBuilds', () => {
     const [a, b] = [fresh(4), fresh(9)];
     const states = [r.draw(a), r.draw(b)];
     const buffer = (s: BuiltState) => (s.nodeAttributes.find((x: any) => x.node?.attribute?.isInterleavedBufferAttribute)!.node!.attribute as any).data;
-    const frame = (s: BuiltState) => event(s, 'beforeFrame').forEach((e) => e.callback());
+    const frame = (s: BuiltState) => (s.updateBeforeNodes as { callback(): void }[]).forEach((e) => e.callback());
     const change = (m: THREE.InstancedMesh, start: number) => { m.instanceMatrix.addUpdateRange(start, 16); m.instanceMatrix.needsUpdate = true; };
     frame(states[0]);
     buffer(states[0]).clearUpdateRanges();
@@ -240,6 +246,62 @@ describe('shareInstanceBuilds', () => {
     change(b, 16);
     frame(states[1]);
     expect(buffer(states[1]).updateRanges[0]).toEqual({ start: 0, count: 9 * 16 });
+  });
+
+  it('on WebGL 2, a mesh moved between two renders of one frame is drawn where it is, and last frame’s matrices stay', () => {
+    const r = renderer('glsl', { velocity: true });
+    r.draw(fresh(4, true));
+    const m = fresh(9, true);
+    const s = r.draw(m);
+    const versions = () => [...new Set(instanced(s).map((a) => a.data ?? a))].map((a) => [a.array === m.instanceMatrix.array ? 'matrices' : a.array === m.instanceColor!.array ? 'colours' : 'last', a.version]);
+    m.instanceMatrix.needsUpdate = true;
+    m.instanceColor!.needsUpdate = true;
+    event(s, 'afterObject')[0].callback({ object: m });
+    // Each object, each draw: not once a frame.
+    event(s, 'beforeObject').forEach((e) => e.callback());
+    expect(Object.fromEntries(versions())).toEqual({ matrices: 1, colours: 1, last: 0 });
+    event(s, 'beforeFrame').forEach((e) => e.callback());
+    expect(Object.fromEntries(versions())).toEqual({ matrices: 1, colours: 1, last: 1 });
+  });
+
+  it('on WebGL 2, frees what stands in for a mesh’s matrices with the last mesh that has them', () => {
+    const r = renderer('glsl', { velocity: true });
+    const [a, b, c] = [fresh(4, true), fresh(4, true), fresh(9, true)];
+    b.instanceMatrix = a.instanceMatrix;
+    const states = [a, b, c].map((m) => r.draw(m));
+    for (const s of states) for (const x of instanced(s)) r.uploaded.add(x);
+    // Four columns now, four last, one of colours; `b` has colours of its own.
+    expect(r.uploaded.size).toBe(9 + 1 + 9);
+    a.dispose();
+    expect(r.uploaded.size).toBe(9 + 9);
+    b.dispose();
+    expect([...r.uploaded]).toEqual(expect.arrayContaining(instanced(states[2])));
+    expect(r.uploaded.size).toBe(9);
+    c.dispose();
+    c.dispose();
+    expect(r.uploaded.size).toBe(0);
+  });
+
+  it('on WebGL 2, uploads a mesh’s matrices again after three freed them with a geometry', () => {
+    const r = renderer('glsl');
+    const m = fresh(4);
+    const columns = instanced(r.draw(m));
+    for (const x of columns) {
+      r.uploaded.add(x);
+      r.attributeCall.set(x, 1);
+      r.attributeCall.set(x.data, 1);
+    }
+    const { version } = m.instanceMatrix;
+    for (const x of columns) r.attributes.delete(x);
+    // three finds every column new (it only looks at the first of a buffer it has seen), and the mesh changed.
+    expect([...columns, columns[0].data].some((x) => r.attributeCall.has(x))).toBe(false);
+    expect(m.instanceMatrix.version).toBeGreaterThan(version);
+    // Another mesh's, or a geometry's, are three's business.
+    const other = new THREE.BufferAttribute(new Float32Array(3), 3);
+    r.uploaded.add(other);
+    r.attributeCall.set(other, 1);
+    r.attributes.delete(other);
+    expect(r.attributeCall.has(other)).toBe(true);
   });
 
   it('refuses a build with an after-draw event of its material', () => {
