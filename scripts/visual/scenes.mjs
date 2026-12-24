@@ -10,6 +10,8 @@
  *  - `shots[].until` runs in the page after `pose`, once a frame that takes no time has seen it, until it is true: for a
  *    pose that has something built (another view of the same scene). The random numbers start again after it.
  *  - `shots[].redraw` runs in the page before each frame, where a page only draws when something changed.
+ *  - `shots[].exact` keeps the approved picture without loss, for one that shows numbers in flat colours: compression
+ *    alone changes those more than a fault would.
  *  - `limits` replaces the ones in `compare.mjs` where a scene needs it, with the reason next to it.
  */
 
@@ -80,6 +82,7 @@ const curbsideHigh = (map, view) => ({
       pose: (name) => window.__fresnelPipeline.set('view', name),
       until: () => !window.__fresnelPipeline.isApplying,
       frames: 6,
+      exact: true,
     })),
   ],
 });

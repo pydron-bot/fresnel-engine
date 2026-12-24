@@ -171,8 +171,8 @@ async function main() {
     failed++;
     console.log(`FAIL ${name}: ${why}`);
   };
-  /** The form pictures are approved in. */
-  const keep = (pictures, path, picture) => pictures.write(path, picture, 'image/webp', 0.86);
+  /** The form pictures are approved in; a shot that is `exact`, without loss. */
+  const keep = (pictures, path, picture, shot) => pictures.write(path, picture, 'image/webp', shot.exact ? 1 : 0.86);
   try {
     for (const backend of backends)
       for (const scene of pages) {
@@ -203,19 +203,19 @@ async function main() {
             } else if (approve) {
               if (result?.same && args.approve !== 'all') console.log(`ok   ${name}: ${numbers}, kept`);
               else {
-                await keep(pictures, path, now);
+                await keep(pictures, path, now, shot);
                 console.log(`new  ${name}: ${numbers}`);
               }
             } else if (!result) {
               mkdirSync(out, { recursive: true });
               await pictures.write(`${out}/${name}.png`, now);
-              await keep(pictures, `${out}/${name}.webp`, now);
+              await keep(pictures, `${out}/${name}.webp`, now, shot);
               fail(name, `${numbers}; see ${out}/${name}.png`);
             } else if (!result.same) {
               mkdirSync(out, { recursive: true });
               const { area, block } = { ...LIMITS, ...scene.limits };
               await pictures.sheet(`${out}/${name}.png`, `${name} · ${numbers} (limits ${percent(area)} and ${percent(block)})`, before, now, result);
-              await keep(pictures, `${out}/${name}.webp`, now);
+              await keep(pictures, `${out}/${name}.webp`, now, shot);
               fail(name, `${numbers}; see ${out}/${name}.png`);
             } else console.log(`ok   ${name}: ${numbers}`);
             if (args.keep) {
