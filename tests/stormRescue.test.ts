@@ -22,7 +22,7 @@ function sail(route: Ending, from?: Checkpoint) {
   const sea = new StormSea({ windAngle: WIND_ANGLE, depthAt: L.depthAt, shelterAt: L.shelterAt, coastSize: L.MAP_SIZE, coastResolution: 160 });
   const boat = new Handling(sea);
   const pilot = new Pilot();
-  let hits = 0, worst = 1, state = 0.16;
+  let hits = 0, worst = 1, state = 0.16, nobody = 0;
   const heard = { slam: () => {}, hit: () => void hits++ };
   boat.place(from ? L.DROP_OFF : L.START, 0.1);
   if (from) story.resume(from);
@@ -43,9 +43,11 @@ function sail(route: Ending, from?: Checkpoint) {
     // The beam goes round every eleven seconds.
     if (story.lampOn && Math.floor(t / 11) !== Math.floor((t - STEP) / 11)) story.reveal(() => true);
     worst = Math.min(worst, boat.hull.health);
+    // What the ring on the screen names has to be there: "Taking Liv aboard".
+    if (story.active?.kind === 'pickup' && !story.active.people.length) nobody++;
   }
   sea.dispose();
-  return { story, events, stages, hits, worst, seconds: t };
+  return { story, events, stages, hits, worst, nobody, seconds: t };
 }
 
 describe('Storm Rescue chart', () => {
@@ -73,6 +75,7 @@ describe('Storm Rescue story', () => {
     const run = sail(route);
     expect(run.stages.map((s) => s.stage)).toEqual(expected);
     expect(run.events.at(-1)).toEqual({ type: 'end', ending: route });
+    expect(run.nobody).toBe(0);
     // Everyone is accounted for, whoever pulled them out.
     expect([...run.story.saved, ...run.story.otherShip].sort()).toEqual(PEOPLE.map((p) => p.id).sort());
     expect(run.worst).toBeGreaterThan(0);
