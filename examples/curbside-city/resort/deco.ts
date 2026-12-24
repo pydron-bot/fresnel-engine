@@ -309,7 +309,7 @@ function shop(j: Job): void {
 
 /** A market hall: one tall floor, a row of round-headed roofs, its walls left for the painters. */
 function hall(j: Job): void {
-  const { m, w, d, wall, trim, detail, tone, seed, lot } = j, y = 5.2, n = Math.max(2, Math.round(w / 7)), wide = w / n;
+  const { m, w, d, wall, trim, detail, tone, lot } = j, y = 5.2, n = Math.max(2, Math.round(w / 7)), wide = w / n;
   const o = plan(w, d, [0.4, 0.4, 0.4, 0.4]);
   shopfront(j, o);
   m.walls(o, LOBBY, y, wall);
@@ -328,7 +328,6 @@ function hall(j: Job): void {
   m.tube(o, 0.05, y - 0.15, accent(tone), 0.1, street);
   if (lot.sign) j.out.signs.push({ text: lot.sign, x: 0, y: y + 0.55, z: d / 2 + 0.3, rot: 0, w: Math.min(w * 0.8, lot.sign.length * 1.05), h: 1.5, tall: false, accent: tone + 3 });
   shine(j, 3.6, d / 2 + 1.4, w);
-  void seed;
 }
 
 /** A house by the water: tiles and an arcade, or round corners and a porthole. */

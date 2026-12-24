@@ -115,7 +115,7 @@ describe('Palmera', () => {
     solids.forEach(({ p, blocks }, i) => {
       const name = `${p.model} at ${p.x.toFixed()}, ${p.z.toFixed()}`;
       for (const b of blocks) {
-        for (const [x, z] of corners(b)) if (graph.nearest(x, z, 20, hit) && hit.dist < graph.edges[hit.edge].width / 2 && graph.edges[hit.edge].kind !== 'walk') wrong.add(`${name} stands in a road`);
+        for (const [x, z] of corners(b)) if (graph.nearest(x, z, 20, hit) && hit.dist < graph.edges[hit.edge].width / 2 && graph.edges[hit.edge].access !== 'pedestrian') wrong.add(`${name} stands in a road`);
         for (const l of map.lots) if (overlap(b, { x: l.x, z: l.z, w: l.w, d: l.d, rot: l.rot ?? 0 })) wrong.add(`${name} stands in ${l.id}`);
         for (const q of map.props ?? []) if (overlap(b, { x: q.x, z: q.z, w: 0.5, d: 0.5, rot: 0 })) wrong.add(`${name} stands on a ${q.kind}`);
         for (const s of spots) if (overlap(b, { x: s.x, z: s.z, w: 1.2, d: 1.2, rot: 0 })) wrong.add(`${name} stands on ${s.x}, ${s.z}`);

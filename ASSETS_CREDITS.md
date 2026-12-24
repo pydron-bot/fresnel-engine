@@ -78,6 +78,8 @@ Original meshes generated in Blender 5.2.3. The source scripts in `scripts/blend
   ElevenLabs' stock voices) from the prompts and lines in `scripts/audio/curbside-sound-list.mjs`, then trimmed,
   levelled, looped and packed by `scripts/audio/curbside-sounds.mjs`. The electronic sirens are synthesised by that
   script. Use is subject to ElevenLabs' terms for the account that made them.
+- `curbside/resort.pack` (Palmera's organ waltz and beach band): composed and synthesised for this project by
+  `scripts/audio/curbside-tunes.mjs`; no samples or generated takes.
 
 ## Code attributions (non-asset MIT references)
 

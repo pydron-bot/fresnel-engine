@@ -60,6 +60,42 @@ After either script, run `node examples/replay/extract-regions.mjs` and `npx vit
 
 `npm run test:curbside:northpass` looks at 26 views without a build, by day, night and in rain. Add `-- --webgpu` for the other renderer, `-- --budget` for the heaviest views on every road, and `ROADMAP_SHOTS=<dir>` for pictures.
 
+### Palmera
+
+[Drive the front](https://deeek.org/fresnel-engine/curbside-city/index.html?play=1&view=chase&map=palmera) · [Edit the town](https://deeek.org/fresnel-engine/studio/curbside.html?map=palmera) · [After Hours](https://deeek.org/fresnel-engine/curbside-city/index.html?afterhours=1&map=palmera)
+
+A resort coast, on the Skyway between Port Sterling and Low Key. It is built around the evening: go at 19:00 and stay for the neon.
+
+| Go to | For |
+|---|---|
+| Ocean Parade | A mile of deco hotels, palms down the middle, café terraces and valets |
+| The beach | Six lifeguard towers, volleyball, surfers, a boardwalk, and a bandstand that plays from 19:00 |
+| The pier | A big wheel, a carousel and stalls over the water. Some nights there are fireworks |
+| The canals | Seven humpback bridges, villas and moored boats. Launches go round |
+| The marina | Five jetties of yachts, and the Yacht Club |
+| Casino Palmera | A fountain court, supercars on a good night, and searchlights |
+| El Mercado | Halls, murals and food trucks |
+| The gardens | A glasshouse in a jungle |
+| The hill | Modern villas on a winding road, and the whole bay at sunset from the top |
+
+Dolores, at the front desk, has three jobs. Five things happen here and nowhere else: a yacht slips its mooring, supercars gather outside the casino, a band draws a crowd, somebody robs the casino, and a valet hands over the wrong keys.
+
+| To change | Edit |
+|---|---|
+| Land, roads, lots, props, jobs | `scripts/curbside-palmera-map.mjs`, which writes `maps/palmera.json`. An export from the Studio replaces that file, and the script would overwrite it |
+| How a hotel, villa or hall is built | `resort/deco.ts`. A lot's size, `seed`, `roof` and `sign` pick the shape |
+| Quays, bridges, the pier, the Skyway | `resort/shore.ts` |
+| Where rides, boats, towers and trucks stand | `resort/layout.ts` |
+| The models | `scripts/blender/curbside_palmera.py`, then `blender --background --factory-startup --python scripts/blender/curbside_palmera.py` |
+| People on the sand and the boards | `resort/people.ts` |
+| Fireworks, searchlights, murals, signs | `resort/show.ts`, `resort/murals.ts`, `resort/signs.ts` |
+| Its events | `resort/events.ts` |
+| Planting, sky, colour, sounds, contracts | `places/palmera.ts` |
+
+After either script, run `node examples/replay/extract-regions.mjs` and `npx vitest run tests/curbsidePalmera.test.ts tests/curbsidePalmeraEvents.test.ts`. The first checks the grades, that boats float clear of each other, that nothing stands in a road, and the kit's size. The second plays each event to its end and cuts each one short.
+
+`npm run test:curbside:palmera` looks at the place without a build, at noon, sunset, night and in rain. Add `-- --webgpu` for the other renderer, `-- --tier=high` for another tier, `-- --only=parade-night,pier` for some views, `-- --budget` for the heaviest views on every road, and `ROADMAP_SHOTS=<dir>` for pictures.
+
 ### Port Sterling
 
 [Drive the port](https://deeek.org/fresnel-engine/curbside-city/index.html?play=1&view=chase&map=sterling) · [Edit the port](https://deeek.org/fresnel-engine/studio/curbside.html?map=sterling) · [After Hours](https://deeek.org/fresnel-engine/curbside-city/index.html?afterhours=1&map=sterling)

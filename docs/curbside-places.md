@@ -124,7 +124,15 @@ The simulation stays flat. Cars, people, traffic and collisions work in plan, as
 * Give a material `userData.unlifted = true` when its shader puts vertices somewhere of its own (a billboard, the sky). Add `lift.liftNode(centre)` where it should still follow the land.
 * Marks drawn on screen over the world go by `lift.at(x, z)`.
 
+### Hills that meet the sea
+
+With `"sea": true` the land also slopes down into the water, as in Palmera: a beach you walk down, a quay wall, canals. `heights` are then above the sea, which lies at 0. A road over a canal takes a `span` with a `rise`, m: the deck humps up that far in the middle and comes down level at both ends. Boats are drawn on the bare ground (`userData.onGround`) with their waterline at 0, because there the bare ground is the water.
+
 The Studio edits the roads, lots and props of such a map from above and keeps its `terrain` as it is. A new road is cut into the hills when the map loads.
+
+## Sounds
+
+`air.sound` picks the bed: a city, an island or the country. `air.haunts` adds what is always going on somewhere, each with its hours: a fair's `organ`, a `band`, tables full of people (`murmur`), a bar (`bar_music`). `reach` is how wide it is, so that you stand among the tables and not off to one side of them. `air.pack` names a sound pack only that place downloads. Palmera's organ waltz and beach band are written note by note in `scripts/audio/curbside-tunes.mjs`; `node scripts/audio/curbside-sounds.mjs pack resort` makes the pack again.
 
 ## Kits
 
@@ -136,3 +144,5 @@ kit: () => import('../sterling').then((m) => ({ parent, map, collision, authored
 ```
 
 `authored` is false on a map someone edited. Leave out anything tied to the published streets then. A kit must free everything it made in `dispose()`: maps change without a page load.
+
+A kit also gets the road `graph` and the coast's `field`. With `buildings: { kit: true }` it draws every building on the map itself and the game's own street fronts stay out: Palmera's hotels are made that way, in `resort/deco.ts`, from the lots' sizes, seeds and signs, so moving a lot in the Studio moves its hotel. `neon` hands back the signs that wet streets should mirror, and where the ground is wet enough to do it.
