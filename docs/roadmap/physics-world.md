@@ -92,77 +92,77 @@ Snapshots are the exception to that last point: one made with one solver can't b
 `npm run bench:physics` runs these scenes on both in about a minute, and `-- --write` puts the result here. **Times are of the build machine named below, which other jobs share, not of a phone.** Compare the two columns with each other. Everything that isn't a time or a memory size comes out the same each time.
 
 <!-- bench:physics -->
-Measured on Intel(R) Core(TM) i5-8500T CPU @ 2.10GHz, 6 threads, Node v24.22.2, by `npm run bench:physics` in 69 s.
+Measured on Intel(R) Core(TM) i5-8500T CPU @ 2.10GHz, 6 threads, Node v24.22.2, by `npm run bench:physics` in 58 s.
 
 | Scene | | Built-in | Rapier |
 | --- | --- | --- | --- |
-| **stacks: 10 boxes** | ms per step (95th percentile, slowest) | 0.12 (0.12, 0.55) | 0.10 (0.10, 0.29) |
+| **stacks: 10 boxes** | ms per step (95th percentile, slowest) | 0.11 (0.13, 0.21) | 0.09 (0.11, 0.27) |
 | | stands | yes | yes |
 | | moved sideways | 0 mm | 0.9 mm |
 | | pressed together by | 26 mm | 26 mm |
 | | memory | 209 KB | 28 KB |
-| **stacks: 30 boxes** | ms per step (95th percentile, slowest) | 0.32 (0.34, 0.54) | 0.18 (0.19, 0.51) |
+| **stacks: 30 boxes** | ms per step (95th percentile, slowest) | 0.30 (0.31, 0.41) | 0.17 (0.18, 0.46) |
 | | stands | yes | yes |
 | | moved sideways | 0 mm | 20 mm |
 | | pressed together by | 242 mm | 242 mm |
 | | memory | 222 KB | 73 KB |
-| **stacks: 10 boxes, placed roughly** | ms per step (95th percentile, slowest) | 0.11 (0.11, 0.12) | 0.08 (0.08, 0.20) |
+| **stacks: 10 boxes, placed roughly** | ms per step (95th percentile, slowest) | 0.10 (0.11, 0.13) | 0.08 (0.08, 0.16) |
 | | stands | yes | yes |
 | | moved sideways | 22 mm | 13 mm |
 | | pressed together by | 24 mm | 24 mm |
 | | memory | 209 KB | 24 KB |
-| **stacks: 20 boxes, placed roughly** | ms per step (95th percentile, slowest) | 0.23 (0.27, 0.45) | 0.14 (0.14, 0.23) |
+| **stacks: 20 boxes, placed roughly** | ms per step (95th percentile, slowest) | 0.22 (0.25, 0.43) | 0.13 (0.13, 0.22) |
 | | stands | no | yes |
 | | moved sideways | 46.3 m | 41 mm |
 | | pressed together by | 19.0 m | 101 mm |
 | | memory | 218 KB | 46 KB |
-| **stacks: 20 boxes, placed roughly, 12 substeps** | ms per step (95th percentile, slowest) | 0.41 (0.43, 0.45) | 0.28 (0.29, 0.31) |
+| **stacks: 20 boxes, placed roughly, 12 substeps** | ms per step (95th percentile, slowest) | 0.38 (0.40, 0.43) | 0.26 (0.27, 0.29) |
 | | stands | yes | yes |
 | | moved sideways | 9.3 mm | 39 mm |
 | | pressed together by | 11 mm | 102 mm |
 | | memory | 218 KB | 46 KB |
-| **piles: pyramid of 120 boxes** | ms per step (95th percentile, slowest) | 0.17 (2.34, 3.21) | 0.12 (1.00, 2.05) |
+| **piles: pyramid of 120 boxes** | ms per step (95th percentile, slowest) | 0.16 (2.20, 2.96) | 0.11 (0.93, 1.98) |
 | | top moved | 14 mm | 16 mm |
 | | asleep after | 0.6 s | 0.7 s |
 | | memory | 923 KB | 346 KB |
-| **piles: 400 mixed shapes in a pit** | ms per step (95th percentile, slowest) | 5.53 (10.95, 12.51) | 3.04 (5.96, 7.43) |
+| **piles: 400 mixed shapes in a pit** | ms per step (95th percentile, slowest) | 5.35 (10.28, 12.99) | 3.05 (5.95, 7.66) |
 | | deepest overlap | 28 mm | 27 mm |
 | | fastest after 10 s | 0.000 m/s | 0.000 m/s |
 | | all asleep after | 10 s | 10 s |
 | | memory | 6.4 MB | 1.7 MB |
-| **bullets: thin wall** | ms per step (95th percentile, slowest) | 0.78 (1.39, 1.53) | 0.34 (0.57, 0.68) |
+| **bullets: thin wall** | ms per step (95th percentile, slowest) | 0.82 (1.60, 1.68) | 0.37 (0.61, 0.74) |
 | | went through | 0 of 60 | 2 of 60 |
 | | momentum lost | 0.00 % | 0.00 % |
 | | memory | 315 KB | 142 KB |
-| **joints: 1 t on a 12-link chain** | ms per step (95th percentile, slowest) | 0.15 (0.17, 0.28) | 0.07 (0.08, 0.19) |
+| **joints: 1 t on a 12-link chain** | ms per step (95th percentile, slowest) | 0.16 (0.17, 0.22) | 0.07 (0.08, 0.22) |
 | | most a joint opened | 77 mm | 289 mm |
 | | at the end | 12 mm | 69 mm |
 | | memory | 205 KB | 25 KB |
-| **joints: plank bridge** | ms per step (95th percentile, slowest) | 0.22 (0.33, 0.41) | 0.12 (0.13, 0.24) |
+| **joints: plank bridge** | ms per step (95th percentile, slowest) | 0.22 (0.32, 0.56) | 0.12 (0.13, 0.22) |
 | | most a joint opened | 25 mm | 61 mm |
 | | crates still on it | 4 of 4 | 4 of 4 |
 | | fastest at the end | 0.000 m/s | 0.157 m/s |
 | | memory | 219 KB | 40 KB |
-| **vehicle: bumpy road** | ms per step (95th percentile, slowest) | 0.17 (0.19, 0.32) | 0.17 (0.20, 0.48) |
+| **vehicle: bumpy road** | ms per step (95th percentile, slowest) | 0.17 (0.18, 0.27) | 0.17 (0.18, 0.40) |
 | | height off a 4× finer run | 1.0 mm (most 1.8 mm) | 1.0 mm (most 1.8 mm) |
 | | distance off | 1.6 mm | 57 mm |
 | | most tilt | 0.6° | 0.6° |
 | | memory | 3.5 MB | 154 KB |
 | | today’s own: `WheelDynamics` (flat ground plan, tyre slip) | 0.01 ms | |
-| **figure: pushed over** | ms per step (95th percentile, slowest) | 0.10 (0.52, 0.62) | 0.20 (0.22, 0.34) |
+| **figure: pushed over** | ms per step (95th percentile, slowest) | 0.09 (0.49, 0.61) | 0.20 (0.22, 0.33) |
 | | most a joint opened | 16 mm | 18 mm |
 | | lies still after | 1.2 s | never |
 | | deepest overlap | 0.5 mm | 0.6 mm |
 | | asleep | yes | no |
 | | memory | 222 KB | 49 KB |
 | | today’s own: `ArticulatedHumanoid` | 0.13 ms | |
-| **breakables: wall hit by a ball** | ms per step (95th percentile, slowest) | 19.89 (26.14, 35.24) | 10.10 (11.87, 14.51) |
+| **breakables: wall hit by a ball** | ms per step (95th percentile, slowest) | 12.41 (24.26, 34.27) | 9.53 (11.34, 14.36) |
 | | bricks broken | 84 | 78 |
-| | fastest piece after 0.5 s | 10.4 m/s | 10.2 m/s |
-| | deepest overlap | 7.8 mm | 33 mm |
+| | fastest piece after 0.5 s | 10.3 m/s | 10.2 m/s |
+| | deepest overlap | 9.7 mm | 33 mm |
 | | memory | 12.7 MB | 3.0 MB |
 | | today’s own: `RigidFragments` (at most 64 boxes) | 0.20 ms | |
-| **water: 100 boxes in waves** | ms per step (95th percentile, slowest) | 0.70 (0.81, 1.69) | 0.70 (0.77, 1.00) |
+| **water: 100 boxes in waves** | ms per step (95th percentile, slowest) | 0.66 (0.74, 3.10) | 0.69 (0.76, 0.93) |
 | | most off Archimedes’ depth | 13 mm | 13 mm |
 | | still afloat after 10 s of waves | 100 of 100 | 100 of 100 |
 | | memory | 312 KB | 116 KB |
@@ -170,7 +170,7 @@ Measured on Intel(R) Core(TM) i5-8500T CPU @ 2.10GHz, 6 threads, Node v24.22.2, 
 | | Built-in | Rapier |
 | --- | --- | --- |
 | Download, gzip (unpacked) | 48 KB (123 KB), adapter and debug view included | 1.6 MB (4.2 MB) more |
-| Ready to use after loading | at once | 93 ms (module 32, WebAssembly 61) |
+| Ready to use after loading | at once | 83 ms (module 29, WebAssembly 54) |
 | Same run twice, same bits | 14 of 14 | 14 of 14 |
 | Goes on from a snapshot to the bit | 14 of 14 | 14 of 14 |
 <!-- /bench:physics -->
