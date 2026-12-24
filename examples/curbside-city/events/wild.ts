@@ -296,7 +296,7 @@ function* waterspout(s: Stage, from: { x: number; z: number }): Script {
     s.x = w.x;
     s.z = w.z;
     hooks.loop('event-spout', 'wind', w.x, w.z, 2 * k, 0.7);
-    if (s.every(0.05)) { const a = s.rand() * 6.28; s.deps.particles.emit({ x: w.x + Math.sin(a) * 3.4, y: w.y + 0.4, z: w.z + Math.cos(a) * 3.4, vx: Math.cos(a) * 7, vy: 3.4 * k, vz: -Math.sin(a) * 7, gravity: -3, drag: 0.8, life: 1.1, sizeStart: 1, sizeEnd: 3, colorStart: 0xf0f6f8, colorEnd: 0xb9cad2, additive: false, alpha: 0.6 }); }
+    if (s.every(0.05)) { const a = s.rand() * 6.28; s.deps.particles.emit({ x: w.x + Math.sin(a) * 3.4, y: w.y + 0.4, z: w.z + Math.cos(a) * 3.4, vx: Math.cos(a) * 7, vy: 3.4 * k, vz: -Math.sin(a) * 7, gravity: -3, drag: 0.8, life: 1.1, sizeStart: 2.2, sizeEnd: 6, colorStart: 0xf0f6f8, colorEnd: 0xb9cad2, additive: false, alpha: 0.9 }); }
     // Whoever is on the sand runs inland.
     for (const p of s.deps.crowd.pedestrians) if (!runners.has(p) && p.mode === 'walk' && !p.sceneLocked && Math.hypot(p.x - w.x, p.z - w.z) < 60) { runners.add(p); s.deps.crowd.scare(p, w.x, w.z, 7); }
     near = 1 - s.world.far(w.x, w.z) / 26;
@@ -344,6 +344,8 @@ function* sharkSighting(s: Stage, out: { x: number; z: number }): Script {
     const r = 13 + Math.sin(s.clock * 0.3) * 6;
     const x = out.x + Math.sin(a) * r, z = out.z + Math.cos(a) * r;
     hooks.shark({ x, z, heading: a + Math.PI / 2 });
+    s.x = x;
+    s.z = z;
     if (guard) { s.face(guard, { x, z }); if (s.every(1.6)) s.model(guard)?.hail(0.9); if (s.every(5)) hooks.sound('airhorn', guard.x, guard.z, 0.7, 1.4); }
     for (const p of watching) if (p.mode === 'walk' && s.every(4, p.id)) s.model(p)?.hail(0.8);
     const sw = s.deps.swimmer;

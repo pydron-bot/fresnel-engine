@@ -175,6 +175,8 @@ export class NeonReflectRenderer {
     opts?: {
       /** Road predicate (defaults to {@link onGridRoad}). Pass `() => true` for showcase/custom roads. */
       isOnRoad?: (x: number, z: number) => boolean;
+      /** Is the sign at (x, z) lit? Every one, unless told otherwise (a power cut: `hasPower`). */
+      isLit?: (x: number, z: number) => boolean;
       /** Max horizontal distance from camera to cull distant sources (default 140 m). */
       maxDist?: number;
       /** Ground elevation y (default 0.05). */
@@ -201,7 +203,7 @@ export class NeonReflectRenderer {
       const dx = sx - ex;
       const dz = sz - ez;
       const distanceSq = dx * dx + dz * dz;
-      if (distanceSq >= maxDistSq) continue;
+      if (distanceSq >= maxDistSq || opts?.isLit?.(sx, sz) === false) continue;
 
       const h = sources[i + 2];
       const len = sources[i + 3];

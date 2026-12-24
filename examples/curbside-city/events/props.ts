@@ -9,7 +9,7 @@ import { CASTS, MODEL_CAP, buildModel, type ModelKind } from './models';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
-const { attribute, cos, float, fract, max, mix, positionGeometry, positionLocal, positionWorld, sin, smoothstep, uniform, uv, vec3, vec4 } = TSL as N;
+const { abs, attribute, cameraPosition, cos, dot, float, max, mix, normalize, positionGeometry, positionLocal, positionWorld, sin, smoothstep, uniform, uv, vec3, vec4 } = TSL as N;
 
 /** One thing standing about: move it, turn it, and take it away with `gone`. */
 export interface Thing {
@@ -99,9 +99,13 @@ export class EventProps {
     const lean = y.mul(y).mul(attribute('aTall', 'float')).mul(0.07);
     const sway = vec3(sin(y.mul(5).add(t.mul(0.9))).mul(lean), 0, cos(y.mul(4.1).add(t.mul(0.7))).mul(lean));
     m.positionNode = positionLocal.add(sway);
-    const turn = uv().x.mul(9).add(y.mul(6)).sub(t.mul(2.6));
-    const bands = smoothstep(0.1, 0.9, fract(turn).sub(0.5).abs().mul(2)).mul(0.5).add(0.35);
-    m.colorNode = vec4(mix(vec3(0.86, 0.93, 0.97), vec3(0.45, 0.55, 0.63), bands.add(y.mul(0.1))), bands.mul(0.7).mul(float(1).sub(smoothstep(0.82, 1, y))).mul(smoothstep(0, 0.05, y).mul(0.5).add(0.5)));
+    // Strands winding up it one way and down it the other, thin at the edges it shows us and lost in spray at its foot.
+    const strand = (n: number, climb: number, speed: number): N => sin(uv().x.mul(n).add(y.mul(climb)).sub(t.mul(speed)).mul(Math.PI * 2)).mul(0.5).add(0.5);
+    const water = strand(4, 5, 0.9).mul(0.55).add(strand(9, -11, 1.7).mul(0.3)).add(strand(2, 17, 2.6).mul(0.15));
+    const toEye = normalize(cameraPosition.xz.sub(positionWorld.xz)), out = normalize(positionGeometry.xz);
+    const body = smoothstep(0, 0.65, abs(dot(toEye, out)));
+    const foot = smoothstep(0, 0.07, y), top = float(1).sub(smoothstep(0.8, 1, y));
+    m.colorNode = vec4(mix(vec3(0.33, 0.41, 0.48), vec3(0.9, 0.95, 0.98), water), water.mul(0.6).add(0.3).mul(body).mul(foot).mul(top));
     return m;
   }
 
