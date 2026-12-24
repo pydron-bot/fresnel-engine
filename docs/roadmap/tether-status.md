@@ -2,6 +2,27 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-24 — Job 8 complete: `wip/load-p1000` (`cc35ac7f`) cuts real-GPU `prewarm` 45–72% with 0 errors
+
+### Report: `docs/benchmarks/CURBSIDE_LOADING_PROTOTYPE.md`
+- 30 cold loads (3 rounds × `city`/`northridge` × 5 `(backend, lt)` configs, mixed order, fresh profile, unminified build, `30 s` active play, Quadro P1000, Chromium `153.0.8010.12`). **Prototype code was not copied onto this branch.**
+- **`0` console errors, `0` page errors, `0` in-play pipeline compiles, `0` visual faults across all 10 inspected comparison shots** (`proto-webgpu-northridge-base.webp` vs `proto-webgpu-northridge-twins.webp`, `proto-webgl-northridge-base.webp` vs `proto-webgl-northridge-latelink.webp` in `docs/benchmarks/tether-shots/`).
+- **Headline medians (vs empty flags):**
+  - WebGPU `city` `vtwins,cullprev,unlit`: `prewarm 15.8 s -> 8.6 s` (**`-45.3%`**), boot `22.8 s -> 15.7 s` (`-31.1%`), pipelines `469 -> 325`, play `p50=33.3 -> 16.7 ms` (`p99=50 -> 33.4 ms`, HUD `33 -> 35 fps`).
+  - WebGPU `northridge` `vtwins,cullprev,unlit`: `prewarm 18.3 s -> 7.3 s` (**`-60.2%`**), boot `24.2 s -> 13.0 s` (`-46.2%`), pipelines `399 -> 264`, play `p50=16.7 / p95=33.4 ms` (HUD `38 -> 42 fps`).
+  - WebGL 2 `city` `gltwins,unlit` / `gltwins,unlit,latelink`: `prewarm 29.8 s -> 14.1 s` (`-52.7%`) / **`11.6 s`** (**`-61.1%`**), boot `36.9 s -> 21.1 s` / **`18.6 s`** (`-49.6%`), HUD `30 -> 34 fps`.
+  - WebGL 2 `northridge` `gltwins,unlit` / `gltwins,unlit,latelink`: `prewarm 38.2 s -> 12.7 s` (`-66.8%`) / **`10.7 s`** (**`-71.9%`**), boot `43.7 s -> 18.2 s` / **`16.2 s`** (`-62.8%`), play `p50=33.3 -> 16.7 ms`, `p95=66.7 -> 33.4 ms`, `p99=150 -> 33.4 ms` with `latelink` (HUD `31 -> 40 fps`).
+- **WebGL extensions:** `KHR_parallel_shader_compile: false`; `EXT_disjoint_timer_query_webgl2: true` (raw GPU timestamps not exposed on `__fresnelPipeline`; overall frame times improved with zero regression).
+- **Note:** Prototype is on `v0.99.28` (pre-`rc.57` foliage). Worth rebasing onto `rc.57`+ and landing.
+
+### Next
+- Job 9: live Curbside `rc.57` `high` + `ultra` foliage near/mid/far audit (all 5 maps × both renderers, report only).
+- Job 10: bring TETHER `phone` tier draws (`248–433`) down toward `200` + regression check.
+- Job 11: investigate/fix TETHER leaks across repeated loads in one tab.
+
+### Blocked / Questions
+- None.
+
 ## 2026-12-24 — Typecheck fix (`orbit.test.ts`), Job 5 WebP shots, live Curbside `rc.57` (`phone`/`high`), starting Job 8
 
 ### What's done
