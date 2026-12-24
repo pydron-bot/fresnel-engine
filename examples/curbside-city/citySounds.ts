@@ -76,8 +76,11 @@ export class CurbsideAudioBus extends AudioBus {
   readonly kit = new SoundKit(SPECS);
   /** Set while the synth stands in for a recording: its gunshot is partly an impact of its own. */
   private synth = false;
+  /** Told of a blast and where, for the music to make room. */
+  onBlast: ((x?: number, z?: number) => void) | null = null;
 
   override playWeaponSfx(kind: WeaponSfx, x?: number, z?: number): void {
+    if (this.isEnabled && kind === 'explosion') this.onBlast?.(x, z);
     if (!this.isEnabled || this.kit.play(WEAPON[kind], { x, z })) return;
     this.synth = true;
     super.playWeaponSfx(kind);
@@ -175,6 +178,10 @@ export class CitySounds {
   private asked = false;
   private callIn = 6;
   private thunderReady = false;
+  /** Voices against the rest of the effects, 1 as recorded. */
+  voiceLevel = 1;
+  /** Someone speaks: for how long, and whether it is the police radio. For the music to make room. */
+  onVoice: ((seconds: number, scanner: boolean) => void) | null = null;
   /** The traffic heard last frame: how far off each car was, and whether it was closing. */
   private readonly was = new Map<number, { d: number; closing: boolean }>();
 
@@ -202,7 +209,7 @@ export class CitySounds {
     const woman = WOMEN.has(first);
     if (afraid && id % 2 === 1) return this.bus.playSound('scream', 0, { x, z, take: (woman ? 0 : 1) + (id % 4 === 1 ? 2 : 0) });
     const voice = woman ? 'a_' : 'b_';
-    void this.speak(voice + lineKey(text), { x, z, gain: 1.7, rate: 0.93 + ((id * 7) % 16) / 100 });
+    void this.speak(voice + lineKey(text), { x, z, gain: 1.7, rate: 0.93 + ((id * 7) % 16) / 100 }, 1.2 + text.length * 0.055, false);
   }
 
   /** Thunder struck `distance` metres off, as it gets here: a crack near by, a rumble far away. */
@@ -227,10 +234,10 @@ export class CitySounds {
     this.queue = parts.map((name, i) => ({ name, at: this.clock + 0.25 + i * 3.1 }));
   }
 
-  private async speak(name: string, o: PlayOptions): Promise<void> {
-    if (!this.bus.isEnabled || !this.bus.kit.has(name)) return;
+  private async speak(name: string, o: PlayOptions, seconds: number, scanner: boolean): Promise<void> {
+    if (!this.bus.isEnabled || !this.bus.kit.has(name) || this.voiceLevel === 0) return;
     await this.bus.kit.prepare([name]);
-    this.bus.kit.play(name, o);
+    if (this.bus.kit.play(name, { ...o, gain: (o.gain ?? 1) * this.voiceLevel })) this.onVoice?.(seconds, scanner);
   }
 
   frame(h: CityHeard): void {
@@ -238,7 +245,7 @@ export class CitySounds {
     kit.frame(this.bus.context, this.bus.output, h.x, h.z, h.dirX, h.dirZ);
     if (!h.live) return;
     this.clock += h.dt;
-    while (this.queue.length > 0 && this.queue[0].at <= this.clock) void this.speak(this.queue.shift()!.name, { gain: 1.2 });
+    while (this.queue.length > 0 && this.queue[0].at <= this.clock) void this.speak(this.queue.shift()!.name, { gain: 1.2 }, 3, true);
 
     // The place itself.
     const dry = 1 - 0.6 * h.rain;

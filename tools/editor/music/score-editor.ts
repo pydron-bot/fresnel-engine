@@ -16,6 +16,7 @@
 import type { MusicDef } from '../../../src/audio/musicTypes';
 import { MUSIC_LAYERS } from '../../../src/audio/musicTypes';
 import { DRUMS } from '../../../src/audio/drums';
+import { KIT_DRUMS } from '../../../src/audio/bandKit';
 import { parsePhrase } from '../../../src/audio/musicEngine';
 import { parseNotes } from '../../../src/audio/notes';
 
@@ -267,6 +268,8 @@ export class ScoreEditor {
   private drag: Drag | null = null;
   private pop: HTMLElement | null = null;
   private follow = true;
+  /** Which drums the sequencer shows: a named beat, or the piece's own tracks (null). */
+  private beat: string | null = null;
   private raf = 0;
   private lastPos = '';
   private scrolled = false;
@@ -1226,7 +1229,7 @@ export class ScoreEditor {
       this.pop = null;
       this.edited();
     };
-    const field = (k: 'chord' | 'bass' | 'bells' | 'melody', label: string, ph: string) => {
+    const field = (k: 'chord' | 'bass' | 'bells' | 'melody' | 'counter' | 'line' | 'comp' | 'voicing' | 'beat', label: string, ph: string) => {
       const inp = h('input', { maxLength: 256, value: b[k] ?? '', placeholder: ph, spellcheck: false });
       inp.oninput = () => {
         setKey(b, k, inp.value);
@@ -1272,6 +1275,11 @@ export class ScoreEditor {
       field('bass', 'Bass', 'e.g. D2 (empty = lowest, octave down)'),
       field('bells', 'Bells', 'tokens: note or .'),
       field('melody', 'Melody', 'tokens: note, - hold, . rest'),
+      field('counter', 'Second melody', 'tokens: note, - hold, . rest'),
+      field('line', 'Bassline', '16ths: note, - hold, . rest'),
+      field('comp', 'Rhythm', '16ths: X x hits, o soft, - hold, . rest'),
+      field('voicing', 'Rhythm notes', "the chord's, unless given"),
+      field('beat', 'Beat', Object.keys(this.d.beats ?? {}).join(', ') || 'make one in the sequencer'),
       h(
         'div',
         { cls: 'se-pop-a' },
@@ -1305,8 +1313,28 @@ export class ScoreEditor {
 
   private drawSeq() {
     const offsets = Array.from(this.seq.querySelectorAll('.se-cells'), (row) => row.scrollLeft);
-    const d = this.d,
-      tracks = d.drumTracks ?? [];
+    const d = this.d;
+    const beats = Object.keys(d.beats ?? {});
+    if (this.beat !== null && !beats.includes(this.beat)) this.beat = null;
+    const beat = this.beat,
+      tracks = (beat === null ? d.drumTracks : d.beats![beat]) ?? [];
+    const kit = h('select', { title: 'Which drums' });
+    kit.append(h('option', { value: '', textContent: 'Throughout', selected: beat === null }));
+    for (const name of beats) kit.append(h('option', { value: 'b' + name, textContent: 'Beat ' + name, selected: name === beat }));
+    if (beats.length < 24) kit.append(h('option', { value: '+', textContent: 'New beat' }));
+    kit.onchange = () => {
+      if (kit.value !== '+') {
+        this.beat = kit.value ? kit.value.slice(1) : null;
+        this.drawSeq();
+        return;
+      }
+      let n = 1;
+      while (beats.includes(String(n))) n++;
+      this.beat = String(n);
+      (d.beats ??= {})[this.beat] = [{ sound: 'punch', steps: 'x... .... x... ....', level: 0.8 }];
+      if (!(d.drums! > 0)) d.drums = 0.8;
+      this.edited();
+    };
     const rows = tracks.map((tr, ti) =>
       this.seqRow(
         tr.steps,
@@ -1318,7 +1346,7 @@ export class ScoreEditor {
         [
           (() => {
             const s = h('select', { title: 'Drum' });
-            for (const x of DRUMS) s.append(h('option', { value: x, textContent: x, selected: x === tr.sound }));
+            for (const x of [...DRUMS, ...KIT_DRUMS]) s.append(h('option', { value: x, textContent: x, selected: x === tr.sound }));
             s.onchange = () => {
               tr.sound = s.value as Track['sound'];
               this.host.drum(tr.sound, false);
@@ -1368,15 +1396,16 @@ export class ScoreEditor {
     );
     const add = h('button', { textContent: '+ Drum track', disabled: tracks.length >= 8 });
     add.onclick = () => {
-      (d.drumTracks ??= []).push({ sound: 'kick', steps: 'x... .... x... ....', level: 0.7 });
+      (beat === null ? (d.drumTracks ??= []) : tracks).push({ sound: 'kick', steps: 'x... .... x... ....', level: 0.7 });
       if (!(d.drums! > 0)) d.drums = 0.8;
       this.edited();
     };
     this.seq.replaceChildren(
       h('div', { cls: 'se-label', textContent: 'Step sequencer' }),
+      h('label', { cls: 'note' }, 'Drums ', kit),
       h('div', {
         cls: 'note',
-        textContent: `Click a cell: hit → soft → rest (bassline: root → octave → fifth → rest). ${this.barSteps} steps to a bar; each row loops on its own length, so rows of different lengths drift. ${(d.drums ?? 0) > 0 ? '' : 'Drums level is 0: raise it below to hear them.'}`,
+        textContent: `Click a cell: hit → soft → rest (bassline: root → octave → fifth → rest). ${this.barSteps} steps to a bar; each row loops on its own length, so rows of different lengths drift. ${(d.drums ?? 0) > 0 ? '' : 'Drums level is 0: raise it below to hear them.'}${beat === null ? '' : ` Bars play this one when their Beat is ${beat}.`}`,
       }),
       ...rows,
       bl,

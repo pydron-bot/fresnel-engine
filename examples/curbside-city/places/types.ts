@@ -8,6 +8,7 @@ import type { CityMapFile, TrafficProfile } from '../../../src/kits/urban/index'
 import type { PlaceFoliage } from '../foliage/plan';
 import type { BarkBank } from '../citizensAndGangs';
 import type { Place as SoundPlace } from '../citySounds';
+import type { ScorePlace } from '../music/places';
 import type { NightRoute } from '../nightCircuit';
 import type { CurbsideTrafficArchetype } from '../trafficProfile';
 import type { MapProp } from '../workshop/mapFile';
@@ -130,6 +131,8 @@ export interface PlaceAir {
   /** Falling water, how far it carries, m, and the running water (by its surfaces' ids) heard from its banks. */
   falls?: { x: number; z: number; reach: number };
   brooks?: readonly string[];
+  /** Its theme in the score (`music/places.ts`): its own, or the one it is nearest in spirit. */
+  score: ScorePlace;
   /** The share of its showers that fall as snow. */
   snowShare: number;
   /** What closes in at the end of a road out. */

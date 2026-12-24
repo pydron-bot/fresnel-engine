@@ -95,7 +95,7 @@ export const northpass: CurbsidePlace = {
       ],
     },
   },
-  air: { sound: 'country', falls: { x: 452, z: -590, reach: 420 }, brooks: ['silver-fork', 'outlet'], leaves: [0xe0a526, 0xd9882a, 0xf0c244, 0xb8472a, 0xc99a3a, 0x96512a], snowShare: 0, mist: 'mountain', afar: 'hills' },
+  air: { sound: 'country', score: 'northpass', falls: { x: 452, z: -590, reach: 420 }, brooks: ['silver-fork', 'outlet'], leaves: [0xe0a526, 0xd9882a, 0xf0c244, 0xb8472a, 0xc99a3a, 0x96512a], snowShare: 0, mist: 'mountain', afar: 'hills' },
   afterHours: {
     label: 'Northpass',
     legend: 'Park',

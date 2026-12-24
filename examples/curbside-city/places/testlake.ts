@@ -69,7 +69,7 @@ export const testlake: CurbsidePlace = {
       ],
     },
   },
-  air: { sound: 'island', snowShare: 0, mist: 'sea', afar: 'hills' },
+  air: { sound: 'island', score: 'lowkey', snowShare: 0, mist: 'sea', afar: 'hills' },
   afterHours: {
     label: 'Test Lake',
     legend: 'Lake',

@@ -264,6 +264,18 @@ describe('settings', () => {
     }
   });
 
+  it('offer the radio, the score and voices a volume each, as mixed until moved, and music in the pause menu', () => {
+    const get = (id: string) => controls.find((x) => x.id === id) as unknown as { get(): unknown; set(v: unknown): void };
+    for (const id of ['radioVol', 'scoreVol', 'voiceVol'] as const) {
+      expect(get(id).get(), id).toBe(0.8);
+      get(id).set(0.3);
+      expect(settings[id], id).toBe(0.3);
+    }
+    expect(get('pauseMusic').get()).toBe(false);
+    get('pauseMusic').set(true);
+    expect(settings.pauseMusic).toBe(true);
+  });
+
   it('have no two controls of the same name', () => {
     expect(new Set(controls.map((c) => c.id)).size).toBe(controls.length);
   });
