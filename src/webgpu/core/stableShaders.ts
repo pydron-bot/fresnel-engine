@@ -56,6 +56,12 @@ export function stabilizeInstances(o: THREE.Object3D | null): void {
   if (m && m.isInstancedBufferAttribute && m.isStorageInstancedBufferAttribute !== true) {
     m.isStorageInstancedBufferAttribute = true;
     m[STABLE] = true;
+    // Prototype: the instance culler hands three its own copy of last frame's matrices through `clone`.
+    if (typeof location !== 'undefined' && /[?&,=]cullprev\b/.test(location.search) && Object.hasOwn(m, 'clone')) {
+      const last = m.clone() as unknown as Record<string, unknown>;
+      last.isStorageInstancedBufferAttribute = true;
+      last[STABLE] = true;
+    }
   }
 }
 
