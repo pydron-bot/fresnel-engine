@@ -2,6 +2,50 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-24 — Job 33: Palmera audit & polish (`feat/palmera-polish` `8f229d99`, ahead of `8a79039d`)
+
+Audited `origin/wip/palmera` @ **`8a79039d`** (`RoadGraph` is already imported at `game.ts:280`; baseline `npm run typecheck` passed `0` errors), then completed and pushed `6` small polish commits on **`feat/palmera-polish`** (`ed1c10aa..8f229d99`, `0` extra draws, `island/sky.ts` untouched, no GitHub CI started, no test/budget/approved picture loosened).
+
+### Summary of fixes (`8f229d99`)
+- **`ed1c10aa` (`resort/signs.ts`):** lowered neon sign emissive multiplier `4.2 → 2.0` (`night.mul(2.0).add(0.08)`), eliminating white HDR bloom blowout so `"PALMERA"`, `"CASINO"`, `"PALMERA LIVE"`, `"THE MERCURY"`, `"THE ECLIPSE"`, and `"VERMILION"` stay vivid and readable on both `high` and `phone`.
+- **`34949cfb` (`resort/material.ts`):** dialed back `neon` (`4 → 2.2`) and `lamp` (`3.4 → 2.2`) emissive multipliers and deepened conservatory `glass` (`sky.mul(1.2 → 0.55)`, dark teal glass tint `vec3(0.05, 0.14, 0.18)`, `smooth 0.95`) so the Botanical Garden `Glasshouse` reads as glossy glass instead of flat chalky blue-grey.
+- **`803f90f5` (`resort/show.ts`):** added top-fade `float(1).sub(smoothstep(0.52, 0.99, uv().y))` to searchlights and reduced firework burst flash (`flash.mul(3).add(3.4) → flash.mul(1.0).add(2.0)`), removing the clipped white sun-blob over the Ferris wheel.
+- **`0f7d2717` (`resort/people.ts`):** nudged `Sunbather` instances `+0.16 m` forward along the cushion and `y = 0.05` so bathers rest cleanly on lounger cushions without clipping through the backrest (verified in daylight `beach`).
+- **`9e03b26e` (`resort/deco.ts`):** replaced blank flat pastel side walls on hotel `lobby` ground floors (`!street(s)`) with recessed `'pair'` windows (eliminating the blank blue slab on `HOTEL PALMERA` in `parade-night`), and switched `glassHouse` upper rear/side walls to warm plaster (`#e8e1d5`) so the hillside villa in `overlook-night` doesn't catch cyan neon wall spill.
+- **`8f229d99` (`places/palmera.ts`):** thinned beach `sand` grass cover (`density: 0.045 → 0.012`) so tufts no longer crowd through beach sun loungers.
+
+### Budgets, compile checks & frame times (Quadro P1000, `FRESNEL_GPU=1`)
+- **`--budget` (`512` road views, `phone`, `0` errors):**
+  - `webgpu`: **`155` draws / `307,277` tris** (down from `156 / 309,069`, budget `165 / 310,000`), **`0` compiled in play**.
+  - `webgl`: **`154` draws / `303,826` tris** (budget `165 / 310,000`), **`0` compiled in play**.
+- **Static `high` (`1280×720`, `60` frames after `15` warm frames):**
+  | View | `webgpu` `med / p95 ms` (`draws / tris`) | `webgl` `med / p95 ms` (`draws / tris`) |
+  |---|---|---|
+  | `pier-night` | **`16.4 / 20.6`** (`138 / 613,383`) | **`16.7 / 24.4`** (`141 / 625,279`) |
+  | `bandstand` | `22.1 / 40.1` (`403 / 1,046,445`) | `35.5 / 59.4` (`412 / 1,044,761`) |
+  | `casino` | `22.6 / 44.4` (`360 / 1,083,130`) | `33.7 / 58.6` (`358 / 1,126,527`) |
+  | `palm` | `24.3 / 36.7` (`422 / 1,048,573`) | `32.0 / 41.7` (`428 / 1,084,306`) |
+  | `parade-night` | `24.7 / 29.2` (`366 / 1,350,085`) | `35.9 / 71.4` (`366 / 1,335,418`) |
+  | `overlook-night` | `25.0 / 39.1` (`388 / 975,411`) | `29.2 / 48.4` (`378 / 900,128`) |
+  | `parade` | `25.2 / 33.7` (`369 / 1,390,763`) | `36.5 / 57.5` (`368 / 1,404,747`) |
+  | `overlook` | `26.6 / 47.4` (`467 / 1,094,023`) | `36.6 / 65.6` (`465 / 1,078,117`) |
+  | `parade-rain-day` | `28.0 / 35.0` (`428 / 1,155,684`) | `39.9 / 61.7` (`435 / 1,165,365`) |
+- **60 s road drive (`day` / `night` / `rain`, `20 s` each, `webgpu`, `0` console errors):**
+  - `high` (`load 60.5 s`): day `41.5 / 164.7 / 1,618 ms` (`460 / 1.15M`), night `51.0 / 226.4 / 1,662 ms` (`398 / 1.09M`), rain `58.4 / 128.0 / 334 ms` (`392 / 1.08M`).
+  - `phone` (`load 20.9 s`): day **`16.9 / 64.5 / 537 ms`** (`139 / 249k`), night **`16.8 / 66.9 / 404 ms`** (`129 / 256k`, peak `310,522` tris), rain `19.3 / 98.0 / 371 ms` (`128 / 253k`).
+  - **Notable finding (feeds Job 34):** teleporting near crossing streets during the drive triggered `foliage-picture` / `foliage-picture-facts` compiles (`3` on `high`, `6` on `phone`, `maxMs = 404–1,662 ms`) from `NextPlace` calling `foliage.prepareSteps()` on the shared renderer (`Atlas.shoot` uses an `OrthographicCamera`!).
+- **Remaining minor notes (left intentionally / out of scope):**
+  - Square stars (`island/sky.ts`) untouched per instructions.
+  - `overlook-night` occasionally showed two rear searchlight beams (`s0`, `s2` at `z=-41`) clipped mid-sky in `j33_before` and `j33_after` (not `depthTest`: `j33_after2` and `depthTest` A/B both showed the full `X` cleanly); worth investigating `camera` angle vs `searchlights` later if it recurs.
+  - Food trucks (`MANGO COLD`, `LA SIRENA TACOS`) still have plain cream service hatches (needs `resort.glb` Blender edit). `market` wavy plaza paving is intentionally high-contrast Copacabana style.
+
+### Verification
+- `npm run typecheck`: **passed (`0` errors)**.
+- `npx vitest run tests/curbsidePalmera.test.ts tests/curbsidePalmeraEvents.test.ts tests/curbsideFoliage.test.ts tests/curbsidePlaces.test.ts tests/trafficJams.palmera.test.ts`: **passed (`43/43` baseline, `35/35` after fixes, `16/16` after `glassHouse` plaster tweak)**.
+- `curbside-palmera.mjs` (`webgpu high/phone`, `webgl high`, `--budget` both renderers): **passed (`0` errors, `0` compiled in play)**.
+- **Shots (`docs/benchmarks/palmera-shots/`, `18` WebPs, `39–129 KB` each):** before/after pairs for `casino` (+ `casino_webgl`, `casino_phone`), `bandstand`, `pier_night`, `parade_night`, `overlook_night`, `beach_sunset` (+ `beach_day`), `garden`, and `marina_night`.
+- **Next:** Job 34 (`feat/curbside-turns` @ `3d4932d5`) — reproduce and fix the `5` WebGL `high` mid-play compiles on City ↔ Port Sterling (`NodeMaterial@Mesh [OrthographicCamera]`) and the `200–250 ms` WebGL `high` standstills.
+
 ## 2026-12-24 — Job 32: Northpass polish (`feat/northpass-polish` `43188330`, ahead of `bf46492b`)
 
 Completed and pushed on `feat/northpass-polish` (`12` small commits from `origin/wip/northpass` @ `bf46492b`, no GitHub CI started, `island/sky.ts` untouched, no test/budget/approved picture loosened).
