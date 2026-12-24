@@ -16,6 +16,10 @@ export interface RoadNode {
   readonly phaseOffset: number;
   /** True for intermediate curve-sampling nodes (never a junction, signal, crossing, corner or spawn). */
   readonly shape?: boolean;
+  /** The road is shut here: whoever drives up to it has to turn round (`RoadGraph.shut` goes on from it). */
+  readonly closed?: boolean;
+  /** A dead end only on this map: the road goes on to another. */
+  readonly onward?: boolean;
 }
 
 export interface RoadEdge {
@@ -45,6 +49,9 @@ export interface NetworkNodeInput {
   z: number;
   control?: string;
   shape?: boolean;
+  /** A dead end with a barrier across the road just short of it. One with a `link` has none: it goes on to another map. */
+  barrier?: boolean;
+  link?: string;
 }
 
 export interface NetworkEdgeInput {
@@ -53,8 +60,13 @@ export interface NetworkEdgeInput {
   width?: number;
   major?: boolean;
   style?: string;
+  /** Who may use it: anyone (`'open'`, or left out), nobody (`'closed'`) or people on foot (`'pedestrian'`). */
+  access?: string;
   via?: ReadonlyArray<readonly [number, number] | { readonly x: number; readonly z: number }>;
 }
+
+/** The road up to a dead end's barrier is driven to this far short of the dead end, m: clear of the barrier (6 m) and its barrels. */
+export const BARRIER_ROAD_END = 10;
 
 /** Spacing between inserted shape nodes along curved `via` roads, m. */
 export const CURVE_SHAPE_STEP = 16;
@@ -248,6 +260,13 @@ export class RoadGraph {
   readonly nodes: RoadNode[] = [];
   readonly edges: RoadEdge[] = [];
   readonly outgoing = new Map<number, RoadEdge[]>();
+  /**
+   * Roads there are and nobody drives on: closed, for people on foot, or behind a barrier. In no other list, so no
+   * route, lane, parking spot or spawn is on one; what draws or walks the streets reads them too. Their `id` is -1.
+   */
+  readonly shut: RoadEdge[] = [];
+  /** Nodes nothing but a shut road reaches. */
+  private readonly behind = new Set<number>();
   signalCycleSec = 14.0;
 
   /** Lazily built uniform grid over node positions for `nearestNode` (rebuilt after `addNode`). */
@@ -267,9 +286,9 @@ export class RoadGraph {
     return node;
   }
 
-  /** Non-shape (real junction / endpoint) nodes only. */
+  /** Non-shape (real junction / endpoint) nodes only, without those only a shut road leads to. */
   realNodes(): RoadNode[] {
-    return this.nodes.filter((n) => !n.shape);
+    return this.nodes.filter((n) => !n.shape && !this.behind.has(n.id));
   }
 
   /** The opposite-direction twin of `edge` (`to -> from`), if the road is two-way. */
@@ -302,6 +321,15 @@ export class RoadGraph {
     this.edgeGrid = null;
     this.outgoing.get(from)!.push(edge);
     return edge;
+  }
+
+  /** A road nobody drives on, both ways (`shut`). */
+  private addShut(a: number, b: number, roadWidth: number, style?: string): void {
+    const na = this.nodes[a], nb = this.nodes[b];
+    const length = Math.max(0.01, hypot2(nb.x - na.x, nb.z - na.z));
+    const dx = (nb.x - na.x) / length, dz = (nb.z - na.z) / length;
+    const road = { id: -1, length, speedLimit: 0, roadWidth, ...(style ? { style } : {}) };
+    this.shut.push({ ...road, from: a, to: b, dx, dz }, { ...road, from: b, to: a, dx: -dx, dz: -dz });
   }
 
   addBidirectional(a: number, b: number, speedLimit = 13.5, roadWidth = 11, style?: string): [RoadEdge, RoadEdge] {
@@ -344,6 +372,15 @@ export class RoadGraph {
   static fromNetwork(nodes: readonly NetworkNodeInput[], edges: readonly NetworkEdgeInput[]): RoadGraph {
     const g = new RoadGraph();
     const idMap = new Map<string, number>();
+    const arms = new Map<string, number>();
+    const open = new Map<string, number>();
+    for (const e of edges) {
+      for (const id of [e.a, e.b]) {
+        arms.set(id, (arms.get(id) ?? 0) + 1);
+        if (!e.access || e.access === 'open') open.set(id, (open.get(id) ?? 0) + 1);
+      }
+    }
+    const barred = (n: NetworkNodeInput): boolean => !!n.barrier && !n.link && arms.get(n.id) === 1;
     for (let i = 0; i < nodes.length; i++) {
       const n = nodes[i];
       const isShape = Boolean(n.shape);
@@ -351,7 +388,35 @@ export class RoadGraph {
       const phase = ((Math.round(n.x / 64) + Math.round(n.z / 64)) & 1) * (g.signalCycleSec * 0.5);
       const added = g.addNode(n.x, n.z, hasSig, phase, isShape);
       idMap.set(n.id, added.id);
+      const mark = added as { closed?: boolean; onward?: boolean };
+      if (open.get(n.id) === 1 && arms.get(n.id)! > 1) mark.closed = true;
+      else if (n.link && arms.get(n.id) === 1) mark.onward = true;
     }
+    /** The road from node to node of `chain`: driven, but for what lies behind a barrier at either end. */
+    const lay = (chain: number[], e: NetworkEdgeInput, spd: number, w: number, barA: boolean, barB: boolean): void => {
+      if (e.access && e.access !== 'open') {
+        for (let k = 0; k + 1 < chain.length; k++) g.addShut(chain[k], chain[k + 1], w, e.style);
+        return;
+      }
+      for (const cut of [barB, barA]) {
+        // Cut off its last metres, from the far end: twice round leaves the road the way it was laid.
+        chain.reverse();
+        if (!cut) continue;
+        let k = 0;
+        let left = BARRIER_ROAD_END;
+        const gap = (i: number) => hypot2(g.nodes[chain[i + 1]].x - g.nodes[chain[i]].x, g.nodes[chain[i + 1]].z - g.nodes[chain[i]].z);
+        while (k + 2 < chain.length && gap(k) < left + 4) left = Math.max(0.5, left - gap(k++));
+        const a = g.nodes[chain[k]], b = g.nodes[chain[k + 1]];
+        const f = Math.min(0.5, left / gap(k));
+        const end = g.addNode(a.x + (b.x - a.x) * f, a.z + (b.z - a.z) * f, false);
+        (end as { closed?: boolean }).closed = true;
+        chain.splice(k + 1, 0, end.id);
+        for (let i = 0; i <= k; i++) g.addShut(chain[i], chain[i + 1], w, e.style);
+        chain.splice(0, k + 1);
+      }
+      for (let k = 0; k + 1 < chain.length; k++) g.addBidirectional(chain[k], chain[k + 1], spd, w, e.style);
+    };
+    const barriers = new Set(nodes.filter(barred).map((n) => n.id));
     for (let i = 0; i < edges.length; i++) {
       const e = edges[i];
       const ia = idMap.get(e.a);
@@ -373,13 +438,12 @@ export class RoadGraph {
           chain.push(g.addNode(sp.x, sp.z, false, 0, true).id);
         }
         chain.push(ib);
-        for (let k = 0; k + 1 < chain.length; k++) {
-          g.addBidirectional(chain[k], chain[k + 1], spd, w, e.style);
-        }
+        lay(chain, e, spd, w, barriers.has(e.a), barriers.has(e.b));
       } else {
-        g.addBidirectional(ia, ib, spd, w, e.style);
+        lay([ia, ib], e, spd, w, barriers.has(e.a), barriers.has(e.b));
       }
     }
+    for (const e of g.shut) if (g.outgoing.get(e.from)!.length === 0) g.behind.add(e.from);
     return g;
   }
 
@@ -434,6 +498,7 @@ export class RoadGraph {
     const h = Math.max(1, Math.ceil(spanZ / cell) + 1);
     const cells: number[][] = Array.from({ length: w * h }, () => []);
     for (const n of this.nodes) {
+      if (this.behind.has(n.id)) continue;
       const cx = Math.min(w - 1, Math.floor((n.x - minX) / cell));
       const cz = Math.min(h - 1, Math.floor((n.z - minZ) / cell));
       cells[cz * w + cx].push(n.id);
@@ -441,7 +506,7 @@ export class RoadGraph {
     return { minX, minZ, cell, w, h, cells };
   }
 
-  /** Nearest node to `(x, z)` (ties -> lowest id, identical to a linear scan) via an expanding ring grid search. */
+  /** Nearest node to `(x, z)` that can be driven to (ties -> lowest id, identical to a linear scan) via an expanding ring grid search. */
   nearestNode(x: number, z: number): RoadNode | null {
     if (this.nodes.length === 0) return null;
     const grid = (this.nodeGrid ??= this.buildNodeGrid());

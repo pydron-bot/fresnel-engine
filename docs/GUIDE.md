@@ -1502,11 +1502,16 @@ for (const ev of traffic.consumeEvents()) console.info(ev);
 **`RoadGraph`** builds a road network with `createGrid(opts)`, or `fromNetwork(nodes, edges)` for map data. It has
 signalled junctions (`getSignalState`) and A* pathfinding on a binary heap. Empty graphs and dead ends are handled.
 `nearestLane` finds the carriageway at a place, and `edgesNear` every road within a distance, both without trying every road.
+Map data can shut a road: give an edge `access: 'closed'` or `'pedestrian'`, or a dead end `barrier: true` (without a
+`link` to another map). Such a road is in `graph.shut`, not in `graph.edges`: no route, lane, parking spot or new car is
+on it. The radar, the maps, the paving and the pavements read both lists. Placing the barriers and making them solid is up to the game.
 
 **`TrafficSystem`** drives cars along lanes:
 
 - **Driving:** corner slow-down, traffic signals, following-gap braking, junction arbitration (right-of-way),
   overtaking that checks oncoming traffic, and pulling over for sirens within 40 m.
+- **Where a road ends:** a car that meets a barrier or a dead end turns round in the road, one at a time, forwards and
+  back on full lock as its size and the road's width ask for. Few cars go up such a road, long ones none.
 - **Data:** all of it comes from a **`TrafficProfile`**: archetypes, spawn mix, parkable set, paints and driver-trait
   tunings. `DEFAULT_TRAFFIC_PROFILE` is a neutral single-archetype profile; Curbside's is in
   `examples/curbside-city/trafficProfile.ts`.

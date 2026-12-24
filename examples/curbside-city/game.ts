@@ -225,7 +225,7 @@ import { AfterHours } from './afterHours';
 import { harbourFinish } from './afterHoursSky';
 import { DistantLights, distantMap } from './distantLights';
 import { SIGNS } from './island/islandBuildings';
-import { withCausewayShapeNodes } from './bridges';
+import { withCausewayShapeNodes, withLiveLinks } from './bridges';
 import { createCrossing, handoffStores, waitingHandoff } from './crossingRuntime';
 import { keepPlay, recoverFromGpuLoss, showGpuLost } from './gpuRecovery';
 import { LOAD_SIZES, PHONE_DRAW_DISTANCE, PHONE_PICKUP_DISTANCE, PHONE_PROP_DISTANCE, PHONE_PROP_REACH, PhoneWeatherBudget, loadSizesOf } from './tierSizes';
@@ -458,6 +458,7 @@ import { islandFlyer } from './island/ubTsl';
 import { Fireworks, Flyovers, ParkSpray, buildSearchlightHousings, drawSearchlights, planParkWater, planSearchlights, type ParkWaterMap } from './worldFx';
 import { CURBSIDE_AMBIENT, CURBSIDE_VIGNETTE_CSS, curbsideBloomForNight, curbsideGradeExposure, curbsideLookSettings } from './curbsideLook';
 import { graphFromMap } from './island/islandMap';
+import { addBarrierSolids, closedRoadBarrels } from './island/islandModels';
 import { bakeMapField } from './island/islandGround';
 import { createPowerLines, planMapPowerLines } from './island/powerLines';
 import { filterClutterForTier, planMapClutter } from './island/islandClutter';
@@ -784,7 +785,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const cityBuildData: CityMapFile = {
     ...cityData,
     // 6.10.1: the bridges' curves in the engine's road graph (traffic and lanes on the causeways over the water).
-    roads: withCausewayShapeNodes(cityData),
+    roads: withLiveLinks(withCausewayShapeNodes(cityData)),
     props: [...(cityData.props ?? []).filter((p) => !isRampProp(p.kind)), ...rampProps(curbsideRamps)],
   };
   // 6.8.0: flame trees (original `islandDressing.ts`): a third of the yard trees and every other median palm.
@@ -802,6 +803,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   cityBuildData.props = [
     ...(cityBuildData.props ?? []),
     ...mapPower.poles.map((p) => ({ kind: p.kind, x: p.x, z: p.z, heading: p.heading, scale: p.scale })),
+    ...closedRoadBarrels(leftoverGraph).map((b) => ({ kind: b.kind, x: b.x, z: b.z, heading: b.heading, scale: b.scale })),
     ...activeClutter.map((c) => ({ kind: c.kind, x: c.x, z: c.z, heading: c.heading, scale: c.scale, ...(c.tint !== undefined ? { tint: c.tint } : {}) })),
   ];
   if (useCoachwork && !custom && place.parks) cityBuildData.props = [...cityBuildData.props, ...boulevardPlants(cityBuildData.props)];
@@ -3234,14 +3236,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   }
 
   // Task 37: solid collision boxes for closed-road jersey barriers (e.g. Northridge's closed north road).
-  for (let i = 0; i < visualParity.barrierSolids.length; i++) {
-    const b = visualParity.barrierSolids[i];
-    const s = Math.abs(Math.sin(b.heading));
-    const c = Math.abs(Math.cos(b.heading));
-    const w = 2 * (b.halfWidth * c + b.halfDepth * s);
-    const d = 2 * (b.halfWidth * s + b.halfDepth * c);
-    collision.addBoxCenter(`road-barrier-${i}`, b.x, b.z, Math.max(1, w), Math.max(1, d), 'prop', 1.4);
-  }
+  addBarrierSolids(collision, visualParity.barrierSolids);
 
   // A country map's forest (trunks, rocks, logs) and its farm / mill / junkyard props stop cars and people.
   for (let i = 0; i < visualParity.forestSolids.length; i++) {
