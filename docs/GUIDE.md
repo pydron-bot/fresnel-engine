@@ -1715,10 +1715,27 @@ The notation:
 
 - **Notes:** scientific pitch (`C4`, `F#3`, `Bb2`); see `parseNotes` and `noteMidi`.
 - **Drum steps:** `x` is a hit, `o` a ghost hit, `.` or `-` a rest, and spaces and `|` are ignored (`parseSteps`).
-- **Drum sounds:** the 15 synthesized drums are listed in `DRUMS`.
+- **Drum sounds:** the 15 synthesized drums are listed in `DRUMS`, and a kit rendered in script (`punch`, `snap`, `conga`, `timbale` and others) in `KIT_DRUMS`.
 - **Melodies:** a note name starts a note, `-` holds it, and `.` rests (`parsePhrase`).
 - **Written scores:** use `score` sections of `bars` (`MusicBar`) instead of `chords`. Each bar names its `chord`,
   `bass`, `melody` and `bells` by note. [Storm Rescue's score](../external/storm-rescue/src/music.ts) is written this way.
+  `song()` makes the bars from chord names, scale degrees and patterns;
+  [Curbside's music](roadmap/curbside-music.md#writing-a-piece) shows a sheet.
+
+**`AdaptiveScore`** follows a game with one piece at a time: `play(piece)` changes on a bar line (and at the same bar for
+another version of the same theme), `setTension(0…1)` brings the piece's `overlays` in and out, and
+`sting((key, bpm) => piece)` lands on the next beat in key. Call `step()` several times a second; raise `lookahead`
+before a long stall. **`Mixer`** gives it a channel:
+
+```ts
+const mixer = new Mixer(context, context.destination, { channels: { music: 0.8, effects: 1 } });
+const score = new AdaptiveScore(context, mixer.channel('music'), { engine: { lite: phone, maxVoices: phone ? 40 : undefined } });
+score.play(THEMES.harbour.day);
+setInterval(() => score.step(), 60);
+mixer.duck('music', 0.5, 2); // room for a two second line
+```
+
+`measureLoudness`, `measureSpectrum` and `guessKeys` measure a rendered buffer (LUFS, true peak, balance, key).
 
 **`FormantVoice`** generates vocal sounds without samples: a glottal buzz shaped by three formant filters. Each
 `say(slot, profileOrId, kind, intensity)` call interrupts only the previous sound in the same slot. Named voices,

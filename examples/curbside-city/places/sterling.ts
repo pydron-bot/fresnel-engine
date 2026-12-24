@@ -86,7 +86,7 @@ export const sterling: CurbsidePlace = {
       ],
     },
   },
-  air: { sound: 'city', snowShare: 0, mist: 'sea', afar: 'hills' },
+  air: { sound: 'city', score: 'sterling', snowShare: 0, mist: 'sea', afar: 'hills' },
   afterHours: {
     label: 'Port Sterling',
     legend: 'Port',

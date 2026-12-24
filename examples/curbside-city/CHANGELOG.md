@@ -1,5 +1,17 @@
 # Curbside
 
+## [0.99.34] - 2026-12-24 — Music all over town
+
+Every song on the radio is now its own piece: 36 of them on nine stations, with verses, breakdowns and endings. Two stations are new: CALOR 101.7 plays Latin house and HIGH PASS 90.3 plays folk and ambient. Songs keep going while you are away, so you tune in part way through. The game remembers your station.
+
+Turn the radio off or get out, and each place has a theme, with versions for day, dusk, night and rain. Stars, chases, races and jobs add layers to it, and they drop away when things calm down. Passing, failing, getting wasted or busted and near misses each have a short tune of their own. The last three seconds against the clock are counted out.
+
+The radio is in the car: muffled from outside, open on a bike and lost in tunnels. Get out and it plays on until you walk away.
+
+Music makes room for voices, the police scanner and explosions. Settings has volumes for the car radio, the score, effects and voices, and a switch for music when paused.
+
+Opening Settings with a tap no longer moves a volume slider that appears under your finger.
+
 ## [0.99.33] - 2026-12-24 — Updates that just start
 
 The offline edition now opens the newest version it has downloaded every time you launch it, even if another Curbside window is still open. That window carries on with the version it started with.
