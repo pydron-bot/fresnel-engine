@@ -150,5 +150,47 @@ await runChecks({
       assert.match(page.url(), /backend=webgl/);
       assert(await page.evaluate(() => !!sessionStorage.getItem('curbside.crossing')), 'play is handed on');
     },
+    /** The usual way in, through the title: the renderer lost there, in play, and once more (opens the map four times). */
+    async title(phone) {
+      const { page, base, backend, expected } = phone;
+      expected.push(/lost|destroy/i);
+      const scene = () => page.evaluate(() => document.body.dataset.scene);
+      const where = () => page.evaluate(() => [window.curbsideDemo.car.position.x, window.curbsideDemo.car.position.z]);
+      const lost = async (then) => {
+        await page.evaluate(() => (window.__samePage = true));
+        await lose(page);
+        await then?.();
+        await page.waitForFunction(() => !window.__samePage);
+        await up(page);
+        await page.waitForTimeout(1500);
+      };
+      await page.goto(url(base, backend).replace('play=1&view=chase&', ''));
+      // Away and back, and turned, while it loads: the title doesn't come up paused.
+      await page.waitForFunction(() => window.curbsideDemo?.pipeline && document.getElementById('rotate'));
+      await phone.visible(false);
+      await page.waitForTimeout(500);
+      await phone.visible(true);
+      await up(page);
+      await page.waitForTimeout(1500);
+      assert.equal(await scene(), 'title');
+      assert(!(await paused(page)), 'the title is not paused');
+      await lost();
+      assert.equal(await scene(), 'title', 'lost at the title: the title again');
+      await page.evaluate(() => sessionStorage.removeItem('curbside.gpuRecovered'));
+      await page.tap('.title-modes button');
+      await page.waitForFunction(() => document.body.dataset.scene === 'play');
+      await page.evaluate(() => window.curbsideDemo.teleport(-20, -10, Math.PI / 2));
+      await page.waitForTimeout(1500);
+      for (const lighter of [false, true]) {
+        const before = await where();
+        if (lighter) await page.evaluate(() => sessionStorage.setItem('curbside.gpuRecovered', String(Date.now())));
+        await lost(lighter ? () => page.tap('#curbside-gpu-lost button:last-of-type') : undefined);
+        assert.equal(await scene(), 'play', lighter ? 'lighter graphics go on playing' : 'lost in play: play goes on, no title');
+        const after = await where();
+        assert(Math.hypot(after[0] - before[0], after[1] - before[1]) < 25, `back where they were: ${before} -> ${after}`);
+        assert((await phone.contrast(CANVAS)) > 40, 'a picture');
+        await phone.shot(lighter ? 'curbside-title-lighter' : 'curbside-title-recovered');
+      }
+    },
   },
 });

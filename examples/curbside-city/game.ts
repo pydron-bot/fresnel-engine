@@ -9569,11 +9569,17 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // Arriving over the bridge: on the far road once the car models are in (before the warm-up, which compiles the car).
   const arrival = waitingHandoff(currentMapId, crossingStores, (a) => a in VEHICLE_SPECS);
   let arrivalDone = !arrival;
-  if (arrival) void curbsideAssetsReady.then(() => ((arrivalDone = true), crossing.arrive(arrival)));
+  /** The title is still to come, so there is no play to keep yet. Whoever arrives goes straight on playing instead. */
+  let titleAhead = !skipFrontDoor;
+  if (arrival) void curbsideAssetsReady.then(() => {
+    arrivalDone = true;
+    if (crossing.arrive(arrival)) titleAhead = false;
+  });
   // 6.14.1: the GPU lost (or a frame threw): stop, and reload once into this map with play kept (`gpuRecovery.ts`).
   const kept = {
     stores: crossingStores,
-    snapshot: () => (arrivalDone ? crossing.snapshot() : arrival),
+    // Lost at the title, or on the way to it: that is where to go back to.
+    snapshot: () => (!arrivalDone ? arrival : titleAhead || frontDoor.inTitle ? null : crossing.snapshot()),
     save: () => flushStorySave(),
   };
   onGpuLost = (why) => recoverFromGpuLoss(why, {
@@ -9690,7 +9696,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         loader.hide();
         if (wasFirst) {
           bootDone(timer);
-          if (!skipFrontDoor) {
+          if (titleAhead) {
+            titleAhead = false;
             document.body.dataset.scene = 'title';
             frontDoor.showTitle(save.data.bestCred);
           } else {
