@@ -46,7 +46,8 @@ export { SceneManager, type GameScene } from './core/sceneManager';
 export { InputManager, type InputSnapshot } from './core/input';
 export { GameCameraRig, type CameraRigMode, type CameraTargetState, type ChaseFeel } from './core/camera';
 export { AudioBus } from './core/audio';
-export { SaveStore, type SaveStoreOptions, type StorageLike } from './core/storage';
+export { SaveStore, keepOriginal, type SaveStoreOptions, type StorageLike } from './core/storage';
+export { deprecate, type Deprecation } from './core/deprecate';
 export { SeededRandom } from './core/random';
 export {
   detectDevice,
@@ -303,6 +304,21 @@ export {
   type BenchmarkRow,
   type BenchmarkReport,
 } from './ui/benchmark';
+export {
+  RendererRecovery,
+  RECOVERY_WINDOW,
+  recoveryStores,
+  releaseGpu,
+  releaseThenGo,
+  showRendererLost,
+  type GpuReleasable,
+  type RecoveryOutcome,
+  type RecoveryStores,
+  type RendererLostCard,
+  type RendererRecoveryOptions,
+} from './core/rendererRecovery';
+export { FirstPicture, looksFlat, type FirstPictureOptions } from './core/firstPicture';
+export { eventTime } from './core/eventTime';
 export { copyText, shareText, downloadText } from './ui/shareText';
 export {
   FirstPersonViewModelRig,
@@ -401,6 +417,7 @@ export {
   TapTracker,
   onTap,
   bindTapListeners,
+  delegateTaps,
   TAP_SLOP,
   TAP_EDGE,
   TAP_MAX_MS,

@@ -1,3 +1,4 @@
+import { keepOriginal } from '../../src/core/storage';
 import { GhostTrack } from '../../src/experimental/ghostTrack';
 import type { CurbsideMapId } from './story/curbsideSpawns';
 import { regionalRoutes } from './regionalRoutes';
@@ -93,6 +94,8 @@ export class NightCircuit {
   reason = '';
   private previousHealth = 1;
   private carId = '';
+  /** What is in storage when this version can't read all of it: kept before the next win is written. */
+  private unread: string | null = null;
   private storage?: StorageLike;
   readonly routes: NightRoute[];
   constructor(
@@ -102,7 +105,9 @@ export class NightCircuit {
     this.routes = mapId === 'city' ? nightRoutes : regionalRoutes[mapId];
     try {
       this.storage = storage ?? localStorage;
-      const rows = JSON.parse(this.storage.getItem(nightKey(mapId)) ?? '[]');
+      const text = this.storage.getItem(nightKey(mapId));
+      this.unread = text;
+      const rows = JSON.parse(text ?? '[]');
       if (Array.isArray(rows))
         for (const r of rows.slice(0, this.routes.length)) {
           if (!(
@@ -114,6 +119,7 @@ export class NightCircuit {
             break;
           this.records.push({ time: r.time, stars: r.stars, ghost: GhostTrack.read(r.ghost, r.time) });
         }
+      if (Array.isArray(rows) && rows.length === this.records.length) this.unread = null;
       this.saved = true;
     } catch {}
     this.route = Math.min(this.routes.length - 1, this.records.length);
@@ -209,6 +215,8 @@ export class NightCircuit {
       ghost: prev && prev.time <= this.elapsed ? prev.ghost : this.trace,
     };
     try {
+      if (this.storage && this.unread !== null) keepOriginal(this.storage, nightKey(this.mapId), this.unread);
+      this.unread = null;
       this.storage?.setItem(nightKey(this.mapId), JSON.stringify(this.records));
       this.saved = !!this.storage;
     } catch {

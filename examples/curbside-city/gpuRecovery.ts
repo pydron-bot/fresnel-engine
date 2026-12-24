@@ -4,37 +4,18 @@
  * frame that throws. The game stops drawing (`GamePipeline.render` draws nothing once it has failed), and recovers
  * once: the same map reloaded behind the mist and the loading screen with play picked up where it was (the crossing's
  * hand-off, `Crossing.snapshot`: the car, health, stars, hour, weather and the spot). A second loss soon after isn't
- * retried in a loop: the page says what happened and offers a reload.
- *
- * Also here: letting go of the GPU before the page navigates, so the next page doesn't start while this one's device
- * still holds its memory (`releaseThenGo`; a crossing or a map switch did, until 6.18.0 moved them into the page).
+ * retried in a loop: the page says what happened and offers a restart. The decision itself is the engine's
+ * (`src/core/rendererRecovery.ts`); here is what Curbside keeps and how it starts again.
  */
+import { RECOVERY_WINDOW, RendererRecovery, releaseThenGo, showRendererLost, type GpuReleasable } from '../../src/index';
 import { storeHandoff, type Handoff, type HandoffStores } from './crossing';
+
+export { releaseThenGo, type GpuReleasable };
 
 /** Where the last recovery's time is kept (sessionStorage): a loss again within RETRY_WINDOW of it gives up. */
 export const RECOVERY_KEY = 'curbside.gpuRecovered';
 /** A second loss this soon after a recovery isn't retried, ms (the reload itself takes up to a minute on a phone). */
-export const RETRY_WINDOW = 150_000;
-/** Wait at most this long for the GPU to be let go before navigating anyway, ms. */
-const RELEASE_WAIT = 1500;
-
-export interface GpuReleasable {
-  /** `GamePipeline.release`: dispose, then the device destroyed / the context lost. */
-  release(): Promise<void>;
-}
-
-/** Stop drawing, let go of the GPU (or give up waiting), then go to `url`. */
-export async function releaseThenGo(loop: { stop(): void }, pipeline: GpuReleasable, go: () => void): Promise<void> {
-  loop.stop();
-  // Out of the frame that asked (a crossing's `leave` runs mid-frame): nothing of it touches the GPU after this.
-  await new Promise<void>((r) => setTimeout(r, 0));
-  try {
-    await Promise.race([pipeline.release(), new Promise<void>((r) => setTimeout(r, RELEASE_WAIT))]);
-  } catch {
-    // Whatever's left goes with the page.
-  }
-  go();
-}
+export const RETRY_WINDOW = RECOVERY_WINDOW;
 
 export interface RecoveryDeps {
   loop: { stop(): void };
@@ -48,19 +29,34 @@ export interface RecoveryDeps {
   cover(): void;
   /** Reload the page (`location.reload`). */
   reload(): void;
-  /** Gave up: say so, with a way to reload by hand. */
+  /** Gave up: say so, with a way to restart by hand. */
   giveUp(why: string): void;
   now?: number;
 }
 
-/** What {@link recoverFromGpuLoss} did. */
-export type RecoveryOutcome = 'reloading' | 'gave-up' | 'already';
+/** What {@link recoverFromGpuLoss} did ('waiting': the page is hidden; it reloads when it is shown again). */
+export type RecoveryOutcome = 'reloading' | 'waiting' | 'gave-up' | 'already';
 
-let recovering = false;
+let recovery: RendererRecovery | null = null;
 
 /** For tests. */
 export function resetRecoveryForTests(): void {
-  recovering = false;
+  recovery = null;
+}
+
+/** Save the game and leave play as it is for the next page ({@link RecoveryDeps.snapshot}). Never throws. */
+export function keepPlay(d: Pick<RecoveryDeps, 'save' | 'snapshot' | 'stores'>, now: number): void {
+  try {
+    d.save();
+  } catch (e) {
+    console.error(e);
+  }
+  try {
+    const h = d.snapshot();
+    if (h) storeHandoff({ ...h, at: now }, d.stores);
+  } catch (e) {
+    console.error(e);
+  }
 }
 
 /**
@@ -68,85 +64,34 @@ export function resetRecoveryForTests(): void {
  * RETRY_WINDOW (then give up, once). Never throws.
  */
 export function recoverFromGpuLoss(why: string, d: RecoveryDeps): RecoveryOutcome {
-  if (recovering) return 'already';
-  recovering = true;
-  try {
-    d.loop.stop();
-  } catch {
-    /* already stopped */
-  }
-  const now = d.now ?? Date.now();
-  const last = readNumber(d.stores, RECOVERY_KEY);
-  if (last !== null && now - last >= 0 && now - last < RETRY_WINDOW) {
-    d.giveUp(why);
-    return 'gave-up';
-  }
-  writeNumber(d.stores, RECOVERY_KEY, now);
-  try {
-    d.save();
-  } catch (e) {
-    console.error(e);
-  }
-  let h: Handoff | null = null;
-  try {
-    h = d.snapshot();
-  } catch (e) {
-    console.error(e);
-  }
-  if (h) storeHandoff({ ...h, at: now }, d.stores);
-  try {
-    d.cover();
-  } catch {
-    /* the reload covers it anyway */
-  }
-  void releaseThenGo({ stop() {} }, d.pipeline, () => d.reload());
-  return 'reloading';
+  recovery ??= new RendererRecovery({
+    key: RECOVERY_KEY,
+    stores: d.stores,
+    now: d.now === undefined ? undefined : () => d.now!,
+    stop: () => d.loop.stop(),
+    keep: (now) => keepPlay(d, now),
+    cover: () => d.cover(),
+    // The page goes with it, so this never settles: the recovery stays active to the end of the page.
+    restore: () => releaseThenGo({ stop() {} }, d.pipeline, () => d.reload()).then(() => new Promise<void>(() => {})),
+    giveUp: (w) => d.giveUp(w),
+  });
+  const outcome = recovery.lost(why);
+  return outcome === 'recovering' ? 'reloading' : outcome;
 }
 
-function readNumber(stores: HandoffStores, key: string): number | null {
-  for (const s of [stores.session, stores.local]) {
-    try {
-      const v = s?.getItem(key);
-      if (v != null && Number.isFinite(Number(v))) return Number(v);
-    } catch {
-      /* blocked */
-    }
-  }
-  return null;
-}
-
-function writeNumber(stores: HandoffStores, key: string, v: number): void {
-  for (const s of [stores.session, stores.local]) {
-    try {
-      if (!s) continue;
-      s.setItem(key, String(v));
-      return;
-    } catch {
-      /* blocked or full: the next */
-    }
-  }
-}
-
-/** Gave up: one card over the game saying what happened, with a reload (never one per frame). */
-export function showGpuLost(doc: Document, why: string, reload: () => void): void {
-  if (doc.getElementById('curbside-gpu-lost')) return;
-  const el = doc.createElement('div');
-  el.id = 'curbside-gpu-lost';
-  el.style.cssText =
-    'position:fixed;inset:0;z-index:1002;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;' +
-    'background:rgba(8,12,18,.88);color:#e8eef2;font:600 15px system-ui,-apple-system,sans-serif;text-align:center;padding:24px';
-  const title = doc.createElement('b');
-  title.textContent = 'THE GRAPHICS STOPPED';
-  title.style.cssText = 'font-size:26px;font-style:italic;font-weight:900';
-  const text = doc.createElement('div');
-  text.textContent = 'The browser took the GPU away (usually low memory). Your cash and progress are saved.';
-  const detail = doc.createElement('small');
-  detail.textContent = why.split('\n')[0].slice(0, 160);
-  detail.style.opacity = '0.6';
-  const btn = doc.createElement('button');
-  btn.textContent = 'RELOAD';
-  btn.style.cssText = 'font:800 16px system-ui,sans-serif;padding:12px 28px;border-radius:10px;border:0;background:#f6c343;color:#111';
-  btn.addEventListener('click', () => reload());
-  el.append(title, text, detail, btn);
-  doc.body.appendChild(el);
+/**
+ * Gave up: one card over the game saying what happened (never one per frame), with two ways on: the same again, or
+ * the lightest settings (the phone tier on WebGL 2), which a device short of memory can hold.
+ */
+export function showGpuLost(doc: Document, why: string, again: () => void, lighter: () => void): void {
+  showRendererLost(doc, {
+    id: 'curbside-gpu-lost',
+    title: 'THE GRAPHICS STOPPED',
+    text: 'The browser took the GPU away, usually because memory ran low. Your cash and progress are saved, and you’ll be back where you were.',
+    why,
+    actions: [
+      { label: 'START AGAIN', run: again },
+      { label: 'USE LIGHTER GRAPHICS', run: lighter },
+    ],
+  });
 }

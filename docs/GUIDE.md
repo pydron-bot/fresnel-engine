@@ -162,7 +162,35 @@ position, then render.
    it retries on three's WebGL 2 backend of the same renderer. The scene, node materials and post chain stay the
    same: TSL compiles to WGSL on WebGPU and to GLSL ES 3.00 on WebGL 2.
 3. **Failure reporting.** Device loss (WebGPU) and context loss (WebGL 2) call `onFatal`, so you get an error message
-   instead of a black canvas.
+   instead of a black canvas. `onLost` is called as well. Nothing is drawn after it, so start the renderer again.
+
+**Coming back from a lost GPU.** Phones take the GPU from a page when memory runs low. `RendererRecovery` holds the
+rules: progress is kept first, recovery happens once by itself, a second loss soon after asks the player
+(`showRendererLost`), and a page that is hidden waits until it is shown. You supply the steps.
+
+```ts
+import { RendererRecovery, recoveryStores, releaseThenGo, showRendererLost } from 'fresnel-engine';
+
+const recovery = new RendererRecovery({
+  key: 'mygame.recovered',
+  stores: recoveryStores(),
+  stop: () => loop.stop(),
+  keep: () => save(),
+  cover: () => showLoading(),
+  restore: () => releaseThenGo(loop, pipeline, () => location.reload()),
+  giveUp: (why) =>
+    showRendererLost(document, {
+      title: 'The picture stopped',
+      text: 'Your progress is saved.',
+      why,
+      actions: [{ label: 'Try again', run: () => recovery.retry() }],
+    }),
+});
+// GamePipeline.create(scene, camera, { onLost: (why) => recovery.lost(why) })
+```
+
+`restore` can also build a new pipeline on a new canvas, as TETHER does, and keep the page. `FirstPicture` checks that
+the canvas shows something once a menu has uncovered it.
 
 To check what you got, read `pipeline.backendName` (`'WebGPU' | 'WebGL 2'`), `pipeline.isWebGPU`, and
 `pipeline.info`:
@@ -1004,6 +1032,9 @@ Original Curbside's control system, generalised (the Curbside demo uses it: `exa
   and aim radius, deadzones, steer gain / expo, pedal reach and size); `createTuningPanel()` is a −/+ sheet for it.
 - `Haptics` (gamepad rumble, Android vibrate, the iOS 18 switch tick from inside a touch), `blockBrowserGestures`
   (pinch, double-tap zoom, callouts), `safeInsets`, `padLines` (gamepad readout).
+- **Buttons under a second thumb.** A browser sends `click` only for a lone finger. Bind HUD buttons with `onTap`, or
+  call `delegateTaps(root)` once for a page that already uses `click`. Both time a tap by the browser's own stamps
+  (`eventTime`), so a slow frame doesn't turn it into a long press.
 
 ```ts
 type Hold = 'fire' | 'handbrake' | 'sprint' | 'boost';
@@ -1335,6 +1366,7 @@ for (const ev of traffic.consumeEvents()) console.info(ev);
 
 **`RoadGraph`** builds a road network with `createGrid(opts)`, or `fromNetwork(nodes, edges)` for map data. It has
 signalled junctions (`getSignalState`) and A* pathfinding on a binary heap. Empty graphs and dead ends are handled.
+`nearestLane` finds the carriageway at a place, and `edgesNear` every road within a distance, both without trying every road.
 
 **`TrafficSystem`** drives cars along lanes:
 
@@ -1498,7 +1530,8 @@ if (ctx && out) {
 sounds (`playWeaponSfx(kind)`). It uses no audio files.
 `setVolume(v)` (6.19, 0–2, 1 as before) sets its master level, voices a game mixes into `output` included. Both
 `AudioBus` and `MusicDirector` suspend their context while the page is hidden (`suspendWhenHidden`, 6.19) and resume
-it when it's shown, if sound is on. [`docs/archive/engine/AUDIO_REVIEW.md`](archive/engine/AUDIO_REVIEW.md) reviews the whole audio stack and
+it when it's shown, if sound is on. It also brings sound back after a phone call or Siri (Safari's `interrupted`
+state), and tries again on the next touch when the browser refuses. Use it for any context you make yourself. [`docs/archive/engine/AUDIO_REVIEW.md`](archive/engine/AUDIO_REVIEW.md) reviews the whole audio stack and
 lists what's next (a mixer with categories and ducking, spatial audio, voice limits, sample playback).
 
 **`MusicDirector`** plays moods (`MusicDef`) through `ProceduralMusicEngine`:
@@ -1643,6 +1676,17 @@ Run these steps in order before you ship or merge. CI runs all of them.
    - `--shots=DIR` (screenshots per page and backend)
 
    SwiftShader is slow; WEBGPU_MODULES.md cites about 0.1 fps. Pages that need warm-up set `waitFrames`.
+6. **The games and the editors.** The [support matrix](roadmap/support.md) lists a command for each claim: touch, sound,
+   offline play, updates, Studio, worlds, Director and Curbside's maps. They need `build:demo` too, except the Scenes
+   and Worlds editors, and draw in software. Options:
+   - `FRESNEL_GPU=1` opens a window on the machine's own Vulkan GPU instead.
+   - `CHECK_RESULTS=DIR` saves a picture of each page as the check ends (not the offline checks). CI keeps them when a
+     job fails.
+   - `ROADMAP_SHOTS=DIR` saves the pictures a check takes on the way, at full resolution. Without it the checks draw
+     at half the resolution, which is much quicker.
+
+   In your own check, use `launchGpuBrowser()` from `scripts/headless-gpu.mjs`, and `checkScale` as the
+   page's `deviceScaleFactor`.
 
 To put a new game under the smoke test:
 

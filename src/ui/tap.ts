@@ -5,7 +5,11 @@
  * A touch or pen press on a menu control counts as a tap even while another finger holds a
  * virtual joystick; scrolling a parent list cancels the tap; trailing browser clicks are
  * eaten once so a tap never double-fires.
+ *
+ * Presses are timed by the browser's own event stamps (`eventTime`), not by when the handler got to run: in a slow
+ * frame a tap's press and release are handled a second or more apart, which used to read as a long hold and drop it.
  */
+import { eventTime } from '../core/eventTime';
 
 export interface TapRect {
   left: number;
@@ -213,9 +217,11 @@ export function bindTapListeners(): void {
   window.addEventListener('pointerup', (e) => {
     if (e.pointerType === 'mouse') return;
     const list = domTracker.listOf(e.pointerId);
-    const hit = domTracker.up(e.pointerId, e.clientX, e.clientY, performance.now(), list?.scrollTop ?? 0);
+    const hit = domTracker.up(e.pointerId, e.clientX, e.clientY, eventTime(e), list?.scrollTop ?? 0);
     if (hit && !('disabled' in hit && hit.disabled)) {
-      for (const fn of [...(domTapHandlers.get(hit) ?? [])]) fn(e);
+      const fns = domTapHandlers.get(hit);
+      if (fns) for (const fn of [...fns]) fn(e);
+      else hit.click(); // a `delegateTaps` control: its own click handlers
     } else if (domTracker.slow) domTracker.releaseClick();
   }, { passive: true });
 }
@@ -230,6 +236,42 @@ function findScrollParent(el: HTMLElement): HTMLElement | null {
   return null;
 }
 
+function pressDown(el: HTMLElement, e: PointerEvent): void {
+  const list = findScrollParent(el);
+  domTracker.down(el, e.pointerId, e.clientX, e.clientY, eventTime(e), el.getBoundingClientRect(), list, list?.scrollTop ?? 0);
+}
+
+/**
+ * Make every button under `root`, now or later, answer a second thumb. A browser only sends `click` for a lone
+ * finger, so a page of plain `click` handlers goes dead while the other thumb holds a stick. Each tap that lands on a
+ * match for `selector` clicks it, once: the browser's own click after a lone finger's tap is eaten. For markup whose
+ * handlers are already `click`; use {@link onTap} for controls you bind yourself (a control bound with it is left to
+ * it). Returns the function that takes the listeners off.
+ */
+export function delegateTaps(root: HTMLElement, selector = 'button'): () => void {
+  bindTapListeners();
+  const controlOf = (e: Event): HTMLElement | null => {
+    const el = e.target instanceof Element ? e.target.closest<HTMLElement>(selector) : null;
+    return el && root.contains(el) && !domTapHandlers.has(el) ? el : null;
+  };
+  const onDown = (e: PointerEvent) => {
+    if (e.pointerType === 'mouse') return;
+    const el = controlOf(e);
+    if (el && !('disabled' in el && el.disabled)) pressDown(el, e);
+  };
+  const onClick = (e: MouseEvent) => {
+    if (!e.isTrusted || !controlOf(e) || !domTracker.trailingClick(e.clientX, e.clientY, eventTime(e))) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  };
+  root.addEventListener('pointerdown', onDown, { passive: true });
+  root.addEventListener('click', onClick, { capture: true });
+  return () => {
+    root.removeEventListener('pointerdown', onDown);
+    root.removeEventListener('click', onClick, { capture: true });
+  };
+}
+
 /**
  * Multi-touch-safe tap/click binder for menu controls.
  * Fires on mouse click or on touch/pen pointerup validated by `TapTracker`, eating the trailing click.
@@ -237,7 +279,7 @@ function findScrollParent(el: HTMLElement): HTMLElement | null {
 export function onTap(el: HTMLElement, fn: (e: Event) => void, opts: OnTapOptions = {}): () => void {
   bindTapListeners();
   const onClick = (e: MouseEvent) => {
-    if (e.isTrusted && domTracker.trailingClick(e.clientX, e.clientY, performance.now())) {
+    if (e.isTrusted && domTracker.trailingClick(e.clientX, e.clientY, eventTime(e))) {
       e.preventDefault();
       e.stopImmediatePropagation();
       return;
@@ -250,8 +292,7 @@ export function onTap(el: HTMLElement, fn: (e: Event) => void, opts: OnTapOption
   }
   const onDown = (e: PointerEvent) => {
     if (e.pointerType === 'mouse' || ('disabled' in el && el.disabled)) return;
-    const list = findScrollParent(el);
-    domTracker.down(el, e.pointerId, e.clientX, e.clientY, performance.now(), el.getBoundingClientRect(), list, list?.scrollTop ?? 0);
+    pressDown(el, e);
   };
   el.addEventListener('pointerdown', onDown, { passive: true });
   let fns = domTapHandlers.get(el);

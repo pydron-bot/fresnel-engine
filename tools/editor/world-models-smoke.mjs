@@ -1,7 +1,6 @@
-// Browser check for GLB models in Studio worlds. Headless WebGL 2 by default; `--webgpu` (under
-// xvfb-run) uses automatic backend selection and requires WebGPU. `--webgpu --swiftshader` runs
-// WebGPU headless on Chromium's SwiftShader Vulkan driver (scripts/headless-gpu.mjs), for hosts
-// without a usable GPU. WORLD_PROOF=dir keeps
+// Browser check for GLB models in Studio worlds. WebGL 2 by default; `--webgpu` uses automatic
+// backend selection and requires WebGPU. Both render in software unless FRESNEL_GPU=1 asks for the
+// machine's own GPU (scripts/headless-gpu.mjs). WORLD_PROOF=dir keeps
 // screenshots and metrics.json. MODELS_STRESS_N sets the streaming world size (default 6) and
 // MODELS_LAPS the number of round trips across it (default 6).
 //
@@ -12,14 +11,12 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { cpus, tmpdir, totalmem } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright';
 import { createServer } from 'vite';
-import { launchGpuBrowser } from '../../scripts/headless-gpu.mjs';
+import { launchGpuBrowser, realGpu } from '../../scripts/headless-gpu.mjs';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const repo = fileURLToPath(new URL('../../', import.meta.url));
 const gpu = process.argv.includes('--webgpu');
-const swiftshader = gpu && process.argv.includes('--swiftshader');
 const proof = process.env.WORLD_PROOF;
 const stressN = Math.max(4, Number(process.env.MODELS_STRESS_N ?? 6) | 0);
 const laps = Math.max(1, Number(process.env.MODELS_LAPS ?? 6) | 0);
@@ -49,7 +46,7 @@ const server = await createServer({
 });
 const errors = [];
 const results = {
-  backend: gpu ? (swiftshader ? 'WebGPU on SwiftShader Vulkan' : 'auto (WebGPU required)') : 'WebGL 2',
+  backend: `${gpu ? 'auto (WebGPU required)' : 'WebGL 2'}${realGpu ? '' : ', rendered in software'}`,
   machine: { cpu: cpus()[0]?.model, cores: cpus().length, memoryGiB: Math.round(totalmem() / 2 ** 30) },
 };
 let browser;
@@ -58,16 +55,7 @@ let exitCode = 0;
 try {
   await server.listen();
   const base = server.resolvedUrls.local[0];
-  const common = ['--enable-precise-memory-info', '--js-flags=--expose-gc'];
-  browser = swiftshader
-    ? await launchGpuBrowser('vulkan', { extraArgs: common })
-    : await chromium.launch({
-        headless: !gpu,
-        args: [
-          ...common,
-          ...(gpu ? ['--use-angle=vulkan', '--enable-features=Vulkan,VulkanFromANGLE', '--enable-unsafe-webgpu'] : []),
-        ],
-      });
+  browser = await launchGpuBrowser('vulkan', { extraArgs: ['--enable-precise-memory-info', '--js-flags=--expose-gc'] });
   results.browser = browser.version();
   const lost = [];
   const watch = (page, label) => {
@@ -215,6 +203,10 @@ try {
   });
   const t0 = await w(page, () => window.__world.playView.mixers[0].time);
   await page.waitForTimeout(600);
+  // The first frame of play can take longer than that where the CPU draws. A clip that stands still fails below.
+  await page
+    .waitForFunction((t) => window.__world.playView.mixers[0].time > t, t0, { timeout: 20_000 })
+    .catch(() => {});
   const t1 = await w(page, () => window.__world.playView.mixers[0].time);
   assert.ok(t1 > t0, 'the Turn clip advances');
   results.phonePlay = { mixers: (await memory(page)).mixers, clipSeconds: Math.round((t1 - t0) * 100) / 100 };

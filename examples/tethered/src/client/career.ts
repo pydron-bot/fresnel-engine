@@ -1,3 +1,4 @@
+import { keepOriginal } from '../../../../src/core/storage.ts';
 import type { World } from '../sim/world.ts';
 import { ROLES } from '../sim/roles.ts';
 import {
@@ -65,12 +66,14 @@ export function rank(xp: number) {
   return { name: ranks[grade], next: ranks[grade + 1], progress: xp % 1000 };
 }
 const count = (x: unknown) => typeof x === 'number' && Number.isSafeInteger(x) && x >= 0;
-
-export function readBook(data: string | null): RecordBook {
+export const readBook = (data: string | null): RecordBook => parseBook(data) ?? empty();
+/** The stored record, or null when there is something this version can't read. */
+function parseBook(data: string | null): RecordBook | null {
+  if (!data) return empty();
   try {
-    const b = JSON.parse(data || '{}');
+    const b = JSON.parse(data);
     if (![b.xp, b.sorties, b.kills, b.wins].every(count) || b.wins > b.sorties || !Array.isArray(b.recent))
-      return empty();
+      return null;
     const sectors = empty().sectors;
     for (const [id, score] of Object.entries(b.sectors ?? {}))
       if (typeof score === 'number' && Number.isInteger(score) && Math.abs(score) <= 3) sectors[id] = score;
@@ -108,6 +111,7 @@ export function readBook(data: string | null): RecordBook {
           }
         : freshOrderProgress();
     return {
+      ...(b && typeof b === 'object' ? b : {}),
       xp: b.xp,
       sorties: b.sorties,
       wins: b.wins,
@@ -124,7 +128,7 @@ export function readBook(data: string | null): RecordBook {
       orders,
     };
   } catch {
-    return empty();
+    return null;
   }
 }
 
@@ -133,16 +137,23 @@ export class Career {
   book = empty();
   private storage?: Pick<Storage, 'getItem' | 'setItem'>;
   saved = false;
+  /** A stored record that can't be read: kept before the first result is written over it. */
+  private unread: string | null = null;
   constructor(storage?: Pick<Storage, 'getItem' | 'setItem'>) {
     try {
       this.storage = storage ?? localStorage;
-      this.book = readBook(this.storage.getItem(key));
+      const raw = this.storage.getItem(key);
+      const book = parseBook(raw);
+      if (!book) this.unread = raw;
+      this.book = book ?? empty();
       this.saved = true;
     } catch {}
   }
 
   private persist(): void {
     try {
+      if (this.storage && this.unread !== null) keepOriginal(this.storage, key, this.unread);
+      this.unread = null;
       this.storage?.setItem(key, JSON.stringify(this.book));
       this.saved = !!this.storage;
     } catch {

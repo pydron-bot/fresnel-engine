@@ -1,5 +1,93 @@
 # Changelog
 
+## 9.0.0-rc.56
+
+### Compatibility: What you can rely on
+
+- Every export is listed as supported or experimental in `scripts/api/api.json`, which ships with the package. A supported one can't go without being deprecated first. The [policy](docs/roadmap/compatibility.md) covers versions, deprecation and saved files.
+- `deprecate()` warns once, in development only. `keepOriginal()` copies a save you can't read before you write over it.
+- After adding or removing an export, run `npm run api`. A unit test fails until you do.
+
+### Saves: Fixed losses
+
+- `SaveStore.reset()` no longer destroys a save from a newer version. A save with damaged fields is copied before it is rewritten.
+- Opening a world from a newer Fresnel leaves it untouched. Replacing a world keeps the old one until the new one is saved.
+- Files from a newer Fresnel say so instead of looking damaged.
+
+### Studio: Drafts are kept
+
+- A street or music draft that can't be opened is kept, and Studio Home can export it.
+- Undo in Director no longer writes one world's project over another's draft.
+
+### Checks: Old files and the package
+
+- A saved file of every format version is opened, updated and written back, and a newer one is refused safely.
+- `npm run test:package` imports every export as a value and as a type, then runs a production bundle.
+
+## 9.0.0-rc.55
+
+### Phones: Losing the graphics
+
+- `RendererRecovery`, with `recoveryStores`, `releaseGpu`, `releaseThenGo` and `showRendererLost`: when the browser takes the GPU away, progress is saved first and the game recovers once by itself. A second loss soon after asks the player instead of looping. A hidden page waits until it is shown.
+- `FirstPicture` checks that the canvas shows something once a menu has uncovered it, and refreshes it if not.
+- Curbside and TETHER both recover this way. TETHER rebuilds its picture without reloading the page.
+
+### Phones: Touch and sound
+
+- `delegateTaps(root)` makes ordinary `click` buttons answer a second finger. `eventTime(e)` gives the time an input event really happened.
+- A tap in a slow frame was read as a long press and dropped. Taps are now timed by the browser's own stamps.
+- Sound comes back after a phone call or Siri, after a refused resume, and when a phone returns with a stopped audio clock (`suspendWhenHidden`, `MusicDirector`).
+- `npm run test:curbside:phone` and `npm run test:tether:phone` check second thumbs, turning, the background and a lost renderer at a phone's size. They run in CI, in Chromium. No phone has run them yet.
+
+## 9.0.0-rc.54
+
+### Pictures: A wrong picture now fails
+
+- `npm run test:visual` compares 13 fixed scenes with approved pictures on WebGPU and WebGL 2: Render Lab, hyper foliage, every Curbside map by day and by night, TETHER, Bay and three Studio viewports. It runs on every push to `main` and every pull request, and nothing is published until it passes.
+- A failure shows the approved picture, the new one and the difference side by side. `--approve` keeps the new one. After a failed run in CI, download its pictures and copy the ones you meant into `scripts/visual/approved/`.
+- `npm run test:visual:self` breaks a model and a material to prove the check notices. Small or thin things can still go missing unnoticed: [what it can miss](docs/roadmap/support.md#compare-pictures).
+
+### Studio: Touch
+
+- A second finger or an interrupted touch cancels what the first finger began. Pinching no longer selects, plants, erases or sculpts anything.
+- Taps act when the finger lifts, and two fingers move the camera while you sculpt. An interrupted drag puts the object back.
+- A world's view no longer changes size when the status line under it does, so a tap lands where you aimed it. Trouble with saving comes first in that line.
+- `npm run test:studio-touch` drives both editors with touch events, damaged models and a tab that dies mid-edit or mid-import. It runs in CI too.
+
+### WebGPU: Missing trees on some graphics cards
+
+- Chrome 153 refused some shaders on an NVIDIA Quadro P1000, so Curbside's far oaks, birches, spruces and maples were missing there. The engine now writes those shaders another way, on every tier and in every game.
+
+### Tests: Worlds and Director
+
+- Crossing world tiles gives back every geometry, texture, body and model on each lap.
+- A Director take looks the same at any frame rate, replayed or scrubbed backwards.
+
+## 9.0.0-rc.53
+
+### CI: The game and Studio checks run on every change
+
+- Touch, sound, offline play, updates, Studio, worlds, Director, music and Curbside's maps were checked by hand. They now run on every push to `main` and every pull request, and nothing is published until they pass. A full run takes 10 to 13 minutes, from 16.
+- One job updates the original Curbside 0.74.2 to this one, offline too, with its saves.
+- The browser checks draw in software and need no display. `FRESNEL_GPU=1` runs one on the machine's own GPU, and `CHECK_RESULTS=dir` saves a picture of each page as the check ends.
+- The second-thumb check on Curbside's camera button taps at a finger's pace. It used to wait for the page between touches, which on a slow frame made the tap a long press.
+- `npm run build:site` builds the showcase and both offline games without the typecheck. `npm run test:studio-signals` and `npm run test:studio-authoring` name two Studio checks that had no command.
+- The [support matrix](docs/roadmap/support.md) lists what is still left to a person: listening, speed and heat over time, installing on a phone, and Safari.
+
+### Replay: Your own After Hours runs again
+
+- The page looked for Curbside's saves in the wrong place and always showed the example route.
+
+## 9.0.0-rc.52
+
+### Traffic, crowds and bodies cost the processor less
+
+- `TrafficSystem` takes 62–79 % less time a step on Curbside's maps, and everything the simulation does in a phone's City street about two thirds less. Measured on a build machine, not a phone. Every car and person ends up in exactly the same place as before.
+- Two thirds less garbage a step in scenes with people, and 88 % less for DMS characters.
+- `RoadGraph.edgesNear` finds the roads within a distance without trying them all, and `nearestLane` uses it. `SpatialHash2D.gather` fills a list you keep.
+- `hypot2` and `hypot3` (`src/core/math2d.ts`, inside the engine) give the same bits as `Math.hypot`, faster.
+- `npm run bench:sim` times traffic, people, police, street scenes and DMS characters in about half a minute. With `--against` it compares two checkouts and fails if they simulate something different. [Figures and what was slow](docs/roadmap/simulation-cost.md).
+
 ## 9.0.0-rc.51
 
 ### Hyper foliage: biomes, undergrowth and cross-faded trees

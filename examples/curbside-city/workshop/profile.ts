@@ -5,6 +5,8 @@ type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 const maps = ['city', 'lowkey', 'northridge', 'testlake', 'sterling'] as const;
 const legacy = 'fresnel-curbside-v5';
 const keys = [...maps.map(nightKey), legacy, 'curbside.player', ...maps.map(worldSaveKey)];
+/** Where the showcase site's Curbside keeps its saves; the game and the replay page read the same place. */
+export const showcaseSaves = 'fresnel:curbside-city:';
 export function profileStore(target: Store, prefix: string): Store {
   return {
     getItem: (key) => target.getItem(prefix + key),
@@ -40,6 +42,11 @@ export function parseProfile(text: string): Map<string, string | null> {
   const fail = () => {
     throw Error('Choose a Curbside profile backup.');
   };
+  const newer = (version: unknown) => {
+    if (typeof version === 'number' && version > 1)
+      throw Error(`This backup is from a newer Curbside (version ${version}). Update the game to restore it.`);
+  };
+  if (data?.format === 'curbside-profile') newer(data.version);
   if (data?.format !== 'curbside-profile' || data.version !== 1 || !data.saves) fail();
   const saves = data.saves;
   const changes = new Map<string, string | null>();
@@ -65,6 +72,7 @@ export function parseProfile(text: string): Map<string, string | null> {
       continue;
     }
     if (!value || typeof value !== 'object' || Array.isArray(value)) fail();
+    if (key !== legacy) newer(value.v);
     if (key === legacy) {
       const d = value.data;
       if (

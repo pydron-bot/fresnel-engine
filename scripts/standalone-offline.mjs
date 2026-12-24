@@ -5,6 +5,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, resolve } from 'node:path';
 import { chromium } from 'playwright';
+import { checkScale, gpuLaunchOptions } from './headless-gpu.mjs';
 
 export async function verifyOffline({
   game,
@@ -72,16 +73,8 @@ export async function verifyOffline({
   try {
     context = await chromium.launchPersistentContext('', {
       viewport: { width: 850, height: 490 },
-      ...(process.env[game + '_GPU'] === '1'
-        ? {
-            headless: false,
-            args: [
-              '--use-angle=vulkan',
-              '--enable-features=Vulkan,VulkanFromANGLE',
-              '--disable-features=Vaapi,VaapiVideoDecoder',
-            ],
-          }
-        : { args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'] }),
+      deviceScaleFactor: checkScale,
+      ...gpuLaunchOptions(),
     });
 
     const page = await context.newPage();
@@ -93,7 +86,7 @@ export async function verifyOffline({
         console.warn(errors.at(-1));
       }
     });
-    page.setDefaultTimeout(120000);
+    page.setDefaultTimeout(240000);
     const session = await context.newCDPSession(page);
     await page.goto(base + query);
     await page.waitForFunction(ready);

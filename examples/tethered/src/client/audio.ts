@@ -40,11 +40,12 @@ export class Audio {
   /** Must be called from a user gesture. */
   start(): void {
     if (this.ctx) {
-      void this.ctx.resume();
+      if (this.ctx.state !== 'running') void this.ctx.resume().catch(() => {});
       if (this.volume * this.musicVolume > 0 && !this.music.enabled) this.music.enable();
       return;
     }
     this.ctx = new AudioContext();
+    // Quiet in the background, and back after it, a phone call or Siri.
     this.unwatchHidden = suspendWhenHidden(this.ctx, () => this.volume > 0);
     this.master = this.ctx.createGain();
     this.master.gain.value = this.volume;

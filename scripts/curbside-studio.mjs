@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { preview } from 'vite';
-import { chromium } from 'playwright';
+import { checkScale, launchGpuBrowser } from './headless-gpu.mjs';
 const server = process.env.GAME_BASE ? null : await preview({ preview: { host: '127.0.0.1', port: 0 } });
 const base = process.env.GAME_BASE || server.resolvedUrls.local[0];
 let browser;
 try {
-  browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] });
-  const page = await browser.newPage({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true });
+  browser = await launchGpuBrowser();
+  const page = await browser.newPage({ viewport: { width: 390, height: 780 }, deviceScaleFactor: checkScale, hasTouch: true, isMobile: true });
   const errors = [];
   page.on('pageerror', (error) => {
     errors.push(error.message);
@@ -61,7 +61,7 @@ try {
   await page.setViewportSize({ width: 852, height: 338 });
   await page.tap('#drive');
   await page.waitForURL('**/curbside-city/index.html?map=custom**');
-  await page.waitForFunction(() => window.__fresnel?.stats?.().frames >= 2, undefined, { timeout: 120000 });
+  await page.waitForFunction(() => window.__fresnel?.stats?.().frames >= 2, undefined, { timeout: 240000 });
   assert.equal(
     await page.evaluate(() => JSON.parse(sessionStorage.getItem('fresnel-curbside-custom-map')).props[0].kind),
     'bench',

@@ -140,6 +140,10 @@ export class FrontDoor {
   }
 
   showTitle(best: number): void {
+    // Turned upright or sent to the background while the map loaded: the title doesn't wait for that.
+    this.countdown.cancel();
+    this.pausedForRotate = false;
+    if (this.hooks.isPaused()) this.hooks.setPaused(false);
     this.stack.closeAll();
     this.title.open(best, this.input.lastDevice);
     this.stack.push(this.title);
@@ -296,6 +300,12 @@ export class FrontDoor {
     if (!this.pausedForRotate) return;
     if (!this.hooks.isPaused() || this.hooks.pauseReason() !== 'rotate') {
       this.pausedForRotate = false;
+      return;
+    }
+    if (document.hidden) {
+      // Turned while nobody looks (the lock screen): the pause menu, not a countdown into play.
+      this.pausedForRotate = false;
+      this.hooks.setPaused(true, 'paused');
       return;
     }
     this.countdown.start(() => {

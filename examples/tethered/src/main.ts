@@ -2,7 +2,9 @@ import { roleByKey, ROLES } from './sim/roles.ts';
 import './style.css';
 import './lobby.css';
 import { detectDevice } from '../../../src/core/quality.ts';
-import { FirstView } from './client/firstView.ts';
+import { FirstPicture } from '../../../src/core/firstPicture.ts';
+import { RendererRecovery, recoveryStores, releaseGpu, showRendererLost } from '../../../src/core/rendererRecovery.ts';
+import { delegateTaps } from '../../../src/ui/tap.ts';
 import { pilotPanel } from './client/quick.ts';
 import { connectTetherRoom } from './client/room.ts';
 import { connectAuthSession } from './client/authSession.ts';
@@ -209,7 +211,13 @@ try {
   // ignore storage errors
 }
 
-const canvas = document.getElementById('view') as HTMLCanvasElement;
+/** What the mouse and thumbs play on. The renderer's canvas is inside it, and is replaced if the GPU is lost. */
+const stage = document.getElementById('view')!;
+function freshCanvas(): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  stage.replaceChildren(canvas);
+  return canvas;
+}
 const ui = document.getElementById('ui')!;
 if (params.get('metrics') === '1') roadmapCapture?.attachHud();
 const $ = (id: string) => document.getElementById(id)!;
@@ -282,15 +290,25 @@ const practice = (): Practice | null => (practiceMod && match instanceof practic
 const practiceMenuOpen = (): boolean => !!practiceMod?.menu.open;
 
 let match = createMatch({ difficulty: settings.difficulty, humanTeam: -1, seed });
-const renderer = await Renderer.create(canvas, match.world, { motionBlur: Number(settings.motionBlur) || 0 }).catch((error) => {
+/** The GPU is gone, or a frame threw. Until the page is wired up, only remembered. */
+let onViewLost: (why: string) => void = () => {};
+let renderer = await Renderer.create(
+  freshCanvas(),
+  match.world,
+  (why) => onViewLost(why),
+  { motionBlur: Number(settings.motionBlur) || 0 },
+).catch((error) => {
   $('sector-name').textContent = 'Renderer unavailable';
   $('deploy').textContent = 'Retry';
   ($('deploy') as HTMLButtonElement).disabled = false;
   $('deploy').onclick = () => location.reload();
   throw error;
 });
-if (bayWeather) renderer.setBayWeather(bayWeather);
-if (stormFront) renderer.enableStormPrecipitation();
+function dressView(): void {
+  if (bayWeather) renderer.setBayWeather(bayWeather);
+  if (stormFront) renderer.enableStormPrecipitation();
+}
+dressView();
 // Mount Fresnel's DebugDiagnostics (F3 → "Save session") when `?fresneldev=1` is set so real-device
 // 15-minute measurements follow docs/roadmap/support.md using the engine's own SessionRecorder.
 let debugDiag: import('../../../src/ui/debugDiagnostics.ts').DebugDiagnostics | null = null;
@@ -345,7 +363,7 @@ modeNote();
 const hud = new Hud(ui);
 const callouts = new Callouts(hud.root);
 hud.project = (p) => renderer.project(p);
-const input = new InputState(canvas);
+const input = new InputState(stage);
 const firstSortie = new FirstSortieGuide(ui, () => {
   career.awardXp(150);
   modeNote();
@@ -518,7 +536,7 @@ const awake = new ScreenAwake();
 // Lightweight dev & overlay shims: real dev panel (src/dev/panel.ts + panel.css) and debug overlays
 // (src/dev/overlay.ts) are dynamically imported only when a dev hotkey or URL flag is used.
 const clock = newClock();
-const freecam = new FreeCam(canvas);
+const freecam = new FreeCam(stage);
 let devReal: typeof DevPanelType | null = null;
 let overlays: DebugOverlays | null = null;
 let devLoading: Promise<void> | null = null;
@@ -535,8 +553,10 @@ const devHost: DevHost = {
   get options() {
     return matchOpts;
   },
-  camera: renderer.camera,
-  canvas,
+  get camera() {
+    return renderer.camera;
+  },
+  canvas: stage,
   newMatch(o) {
     if (o.humanTeam >= 0) startMatch(o.humanTeam, o);
     else startWatch(watchView, o);
@@ -554,7 +574,7 @@ const devHost: DevHost = {
     input.pitch = pitch;
     input.enabled = true;
     if (input.touchEnabled || input.padActive) return;
-    const r = canvas.requestPointerLock?.() as unknown as Promise<void> | undefined;
+    const r = stage.requestPointerLock?.() as unknown as Promise<void> | undefined;
     r?.catch?.(() => {
       if (state === 'playing' && !input.touchEnabled && !input.locked && !input.padActive) setState('paused');
     });
@@ -653,10 +673,10 @@ if (TOUCH && !params.has('touch')) {
   window.addEventListener('pointerdown', follow, true);
   window.addEventListener('pointermove', follow, { capture: true, passive: true });
 }
-for (const type of ['pointerdown', 'keydown'] as const) window.addEventListener(type, () => audio.resume(), { capture: true, passive: true });
+// Every menu and HUD button answers a second thumb while the other is still on the stick or the trigger.
+delegateTaps(ui);
 input.onTouchPause = pause;
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) audio.resume();
   if (document.hidden && state === 'playing' && !match.world.over && !practiceMenuOpen()) pause();
 });
 let last = performance.now();
@@ -684,7 +704,24 @@ function vFov(h: number): number {
   return (2 * Math.atan(Math.tan((h * Math.PI) / 180 / 2) / aspect) * 180) / Math.PI;
 }
 
-const startup = detectDevice().isIOS ? new FirstView(canvas, $('picture')) : undefined;
+// Every device is checked for a first picture. iOS also gets its drawing buffer allocated again before the check.
+const startup = new FirstPicture({
+  canvas: () => renderer.pipeline.renderer.domElement,
+  refresh: detectDevice().isIOS ? 'always' : 'if-blank',
+  onBlank() {
+    // Nothing shows. Build the renderer again, once, unless someone else's match would wait for it.
+    if (rebuiltBlank || room?.active) $('picture').hidden = false;
+    else {
+      rebuiltBlank = true;
+      onViewLost('No picture on the screen');
+    }
+  },
+});
+let rebuiltBlank = false;
+function lookForPicture() {
+  $('picture').hidden = true;
+  startup.start();
+}
 function reloadDisplay(safe: boolean) {
   const url = new URL(location.href);
   if (safe) {
@@ -701,12 +738,14 @@ function reloadDisplay(safe: boolean) {
 $('active-display').textContent = 'Renderer · ' + renderer.pipeline.backendName;
 $('safe-display').onclick = () => reloadDisplay(true);
 $('auto-display').onclick = () => reloadDisplay(false);
-$('refresh-picture').onclick = () => startup?.start();
+$('refresh-picture').onclick = lookForPicture;
 $('hide-picture').onclick = () => ($('picture').hidden = true);
 $('retry-picture').onclick = () => {
   if (!room?.active || confirm('Leave the online match and reload in compatibility mode?')) reloadDisplay(true);
 };
+let sized = { w: 0, h: 0 };
 function sizeView(w: number, h: number) {
+  sized = { w, h };
   renderer.resize(Math.max(1, w), Math.max(1, h));
 }
 function resize(): void {
@@ -715,8 +754,86 @@ function resize(): void {
 }
 window.addEventListener('resize', resize);
 window.visualViewport?.addEventListener('resize', resize);
+/** An installed app can start with the wrong height, or turn, and never be told: look now and then. */
+let sizeCheck = 0;
+function checkSize(now: number): void {
+  if (now < sizeCheck || startup.active) return;
+  sizeCheck = now + 500;
+  if (sized.w !== window.innerWidth || sized.h !== window.innerHeight) resize();
+}
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && state !== 'menu') startup?.start();
+  if (!document.hidden && state !== 'menu') lookForPicture();
+});
+
+/** When the arena behind the menu last changed. */
+let menuChanged = 0;
+const statusLine = $('view-status');
+/** Says why the screen is empty, while it is. The menu covers it. */
+function viewStatus(): void {
+  const text = state === 'menu' || recovery.gaveUp ? '' : recovery.active ? 'Restoring the picture…' : renderer.busy ? 'Preparing the arena…' : '';
+  if (statusLine.hidden === !text) return;
+  statusLine.hidden = !text;
+  statusLine.lastElementChild!.textContent = text;
+}
+
+/**
+ * The GPU was lost: the match is untouched (it lives in the page, not in the renderer), so it waits, a new renderer
+ * is built on a new canvas, and play goes on from the pause screen. A shared match can't wait and carries on unseen.
+ */
+const recovery = new RendererRecovery({
+  key: 'tether.gpuRecovered',
+  stores: recoveryStores(),
+  stop() {
+    startup.stop();
+    $('picture').hidden = true;
+    if (state === 'playing' && !match.world.over && !room?.active) pause();
+  },
+  keep() {
+    save();
+    saveFlightPath();
+  },
+  cover: viewStatus,
+  async restore() {
+    await releaseGpu(renderer);
+    // A loss of the new renderer before it is in place is this recovery failing, not another one.
+    let early = '';
+    let placed = false;
+    const world = match.world;
+    renderer = await Renderer.create(
+      freshCanvas(),
+      world,
+      (why) => (placed ? onViewLost(why) : (early = why)),
+      { motionBlur: Number(settings.motionBlur) || 0 },
+    );
+    // The pilot left the match, or the room began another, meanwhile.
+    if (match.world !== world) renderer.setWorld(match.world);
+    dressView();
+    overlays?.attach(renderer);
+    practiceMod?.hud.attach(renderer.scene, renderer.camera);
+    $('active-display').textContent = 'Renderer · ' + renderer.pipeline.backendName;
+    resize();
+    applySettings();
+    await renderer.prepare();
+    if (early || renderer.pipeline.failed) throw new Error(early || renderer.pipeline.failed!);
+    placed = true;
+    pausedDraw.at = -PAUSED_MS;
+    if (state !== 'menu') lookForPicture();
+  },
+  giveUp(why) {
+    viewStatus();
+    showRendererLost(document, {
+      title: 'The picture stopped',
+      text: room?.active
+        ? 'The browser took the graphics away, usually because memory ran low. The online match is still running.'
+        : 'The browser took the graphics away, usually because memory ran low. Your match is paused and your record is saved.',
+      why,
+      accent: '#ffab4e',
+      actions: [
+        { label: 'Try again', run: () => void recovery.retry() },
+        { label: 'Restart in simple graphics', run: () => reloadDisplay(true) },
+      ],
+    });
+  },
 });
 
 function startMatch(team: number, opts?: MatchOptions): void {
@@ -795,7 +912,7 @@ function setPracticeMenu(on: boolean): void {
   input.pitch = pitch;
   input.enabled = true;
   if (input.touchEnabled || input.padActive) return;
-  const r = canvas.requestPointerLock?.() as unknown as Promise<void> | undefined;
+  const r = stage.requestPointerLock?.() as unknown as Promise<void> | undefined;
   r?.catch?.(() => {
     if (state === 'playing' && !input.touchEnabled && !input.locked && !input.padActive) setState('paused');
   });
@@ -835,12 +952,16 @@ function toMenu(): void {
   tactical.show(false);
   setState('menu');
   syncPractice();
+  menuChanged = performance.now();
   modeNote();
 }
 
 function setState(s: State): void {
-  if (state === 'menu' && (s === 'watch' || s === 'playing')) startup?.start();
-  if (s === 'menu') $('picture').hidden = true;
+  if (state === 'menu' && (s === 'watch' || s === 'playing')) lookForPicture();
+  if (s === 'menu') {
+    startup.stop();
+    $('picture').hidden = true;
+  }
   state = s;
   document.body.dataset.screen = s;
   document.body.classList.remove('round-end');
@@ -1361,7 +1482,7 @@ document.addEventListener('pointerlockchange', () => {
   )
     setState('paused');
 });
-canvas.addEventListener('click', () => {
+stage.addEventListener('click', () => {
   if (
     state === 'playing' &&
     !input.touchEnabled &&
@@ -1532,14 +1653,32 @@ function frame(now: number): void {
   const dt = Math.min(0.1, frameMs / 1000);
   last = now;
   roadmapCapture?.recordFrame(frameMs);
+  viewStatus();
+  if (recovery.active && !room?.active) {
+    // No renderer: the match stands still until there is one.
+    padFrame(dt);
+    audio.setTension(0);
+    audio.setEngines(match.world, -1, false);
+    requestAnimationFrame(frame);
+    return;
+  }
   // The opaque briefing uses a static backdrop. Keep controller navigation live without
   // simulating an unseen match or submitting scene draws while the pilot sets up.
   if (state === 'menu' && !devProxy.isOpen) {
     padFrame(dt);
+    // Behind it, get the arena ready, once the pilot stops leafing through the maps.
+    if (renderer.needsPrepare && now - menuChanged > 400) void renderer.prepare();
     requestAnimationFrame(frame);
     return;
   }
-  startup?.beforeFrame(window.innerWidth, window.innerHeight, sizeView);
+  if (renderer.needsPrepare) void renderer.prepare();
+  if (renderer.busy && !room?.active) {
+    padFrame(dt);
+    requestAnimationFrame(frame);
+    return;
+  }
+  checkSize(now);
+  startup.beforeFrame(window.innerWidth, window.innerHeight, sizeView);
   const clk = devProxy.clock;
   overlays?.begin(now);
   devProxy.frame(dt);
@@ -1692,8 +1831,16 @@ function frame(now: number): void {
   if (stormFront) renderer.setBayWeather(stormFront.advance(state === 'paused' ? 0 : gdt));
   const renderT0 = roadmapCapture ? performance.now() : 0;
   // Once the match is over (or a room tick is late) nothing moves on from the last step.
-  if (!pausedStill(now)) renderer.render(stalled || world.over ? 1 : clk.acc / TICK, view, gdt);
-  startup?.afterFrame(now);
+  if (!recovery.active && !renderer.busy && !pausedStill(now)) {
+    try {
+      renderer.render(stalled || world.over ? 1 : clk.acc / TICK, view, gdt);
+      startup.afterFrame(now);
+    } catch (error) {
+      // A frame that breaks the renderer has already told it (`onViewLost`). Anything else is a bug: let it be seen.
+      if (!renderer.pipeline.failed) throw error;
+      console.error(error);
+    }
+  }
   if (roadmapCapture) {
     roadmapCapture.recordRender(performance.now() - renderT0);
     roadmapCapture.captureDrawStats(renderer);
@@ -1740,6 +1887,8 @@ function frame(now: number): void {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+onViewLost = (why) => void recovery.lost(why);
+if (renderer.pipeline.failed) onViewLost(renderer.pipeline.failed);
 
 // For tools/shot.mjs and debugging in the console.
 (window as unknown as { __tether: unknown }).__tether = {
@@ -1752,7 +1901,10 @@ requestAnimationFrame(frame);
   get match() {
     return match;
   },
-  renderer,
+  get renderer() {
+    return renderer;
+  },
+  recovery,
   input,
   dev: devProxy,
   tuning: { getValue, setValue, diffTuning },
