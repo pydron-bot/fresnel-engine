@@ -142,9 +142,12 @@ describe('Northpass', () => {
     }
   });
 
+  // Planted once for the tests that walk among them.
+  const site = { map, props: map.props ?? [], graph, field: bakeMapField(map, graph), forest: null, land: lift, own: { stands: solids, over: hill.over } };
+  const planted = planFoliage(PLACES.northpass.foliage!, site);
+
   it('grows a forest of its own on every ground it names, none of it on a cliff or a peak', () => {
-    const site = { map, props: map.props ?? [], graph, field: bakeMapField(map, graph), forest: null, land: lift, own: { stands: solids, over: hill.over } };
-    const plan = planFoliage(PLACES.northpass.foliage!, site), count = new Map<string, number>();
+    const plan = planted, count = new Map<string, number>();
     for (const p of plan.plants) count.set(p.kind, (count.get(p.kind) ?? 0) + 1);
     expect(plan.plants.length).toBeGreaterThan(25_000);
     for (const k of ['cedar', 'firTall', 'birch', 'aspen', 'larch', 'maple', 'snag', 'fern', 'fallenLog', 'boulderRound']) expect(count.get(k) ?? 0, k).toBeGreaterThan(30);
@@ -159,10 +162,12 @@ describe('Northpass', () => {
   });
 
   it('has paths its hikers can walk, clear of trees, walls and buildings, and posts for its rangers', () => {
-    const site = { map, props: map.props ?? [], graph, field: bakeMapField(map, graph), forest: null, land: lift, own: { stands: solids, over: hill.over } };
-    const trunks = planFoliage(PLACES.northpass.foliage!, site).solids, walls = cliffWalls(land, graph, map.terrain!.spans), blocks = solids.flatMap((b) => [...straight(b)]);
+    const trunks = new Map<string, typeof planted.solids>(), square = (v: number) => Math.floor(v / 8);
+    for (const t of planted.solids) { const k = `${square(t.x)},${square(t.z)}`; trunks.set(k, [...(trunks.get(k) ?? []), t]); }
+    const around = [-1, 0, 1].flatMap((i) => [-1, 0, 1].map((j) => [i, j]));
+    const walls = cliffWalls(land, graph, map.terrain!.spans), blocks = solids.flatMap((b) => [...straight(b)]);
     const wrong = new Set<string>(), check = (x: number, z: number, r: number, what: string) => {
-      if (trunks.some((s) => Math.hypot(s.x - x, s.z - z) < (s.shape === 'circle' ? s.r : 0.4) + r)) wrong.add(`${what}: a tree`);
+      if (around.some(([i, j]) => trunks.get(`${square(x) + i},${square(z) + j}`)?.some((s) => Math.hypot(s.x - x, s.z - z) < (s.shape === 'circle' ? s.r : 0.4) + r))) wrong.add(`${what}: a tree`);
       if (walls.some((w) => x > w.minX - r && x < w.maxX + r && z > w.minZ - r && z < w.maxZ + r)) wrong.add(`${what}: a cliff at ${x.toFixed()}, ${z.toFixed()}`);
       if (blocks.some((b) => Math.abs(b.x - x) < b.w / 2 + r && Math.abs(b.z - z) < b.d / 2 + r)) wrong.add(`${what}: a building at ${x.toFixed()}, ${z.toFixed()}`);
       if (site.props.some((p) => Math.hypot(p.x - x, p.z - z) < 0.5 + r)) wrong.add(`${what}: a prop at ${x.toFixed()}, ${z.toFixed()}`);

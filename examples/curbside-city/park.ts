@@ -45,8 +45,8 @@ function parkMaterial(standing: N): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial();
   m.name = 'northpass-park';
   const paint = varying(attribute('color', 'vec4'), 'vParkPaint'), kind = paint.a.mul(255);
-  const is = (f: number): N => step(abs(kind.sub(f)), 17.9);
-  const lamp = is(0), glass = is(36), pool = is(72), metal = is(108), stone = is(144), shingle = is(180), plank = is(216), log = is(255);
+  const is = (f: number): N => step(abs(kind.sub(f)), 8.9);
+  const lamp = is(0), glass = is(36), pool = is(72), metal = is(108), stone = is(144), shingle = is(180), plank = is(216), bark = is(234), log = is(255);
   const p = standing, up = TSL.normalWorld.y, w = positionWorld.xz;
   const run = p.x.add(p.z).mul(0.7);
   m.colorNode = Fn(() => {
@@ -59,6 +59,9 @@ function parkMaterial(standing: N): THREE.MeshStandardNodeMaterial {
     const grit = ubNoise(vec2(run.mul(1.9), p.y.mul(2.4))).mul(0.7).add(ubNoise(vec2(run.mul(7), p.y.mul(8))).mul(0.4)).add(0.42);
     const tone = float(1).toVar();
     tone.assign(mix(tone, grain.mul(0.75).add(0.6), log));
+    // Bark: plates that run up the trunk, black in between.
+    const plates = ubNoise(vec2(p.x.sub(p.z).mul(2.6), p.y.mul(0.34)).add(ubNoise(vec2(run.mul(1.3), p.y.mul(0.9))).mul(0.6)));
+    tone.assign(mix(tone, smoothstep(0.3, 0.62, plates).mul(0.75).add(0.34).mul(ubNoise(vec2(run.mul(13), p.y.mul(2.7))).mul(0.5).add(0.78)), bark));
     tone.assign(mix(tone, boards.mul(0.75).add(0.6), plank));
     tone.assign(mix(tone, shakes, shingle));
     tone.assign(mix(tone, grit, stone));
@@ -74,7 +77,7 @@ function parkMaterial(standing: N): THREE.MeshStandardNodeMaterial {
     // The springs: clear green over pale stone, deepest in the middle.
     const swirl = ubNoise(w.mul(0.9).add(uTime.mul(0.12))).mul(0.4).add(0.8);
     c.assign(mix(c, c.mul(swirl), pool));
-    c.mulAssign(float(1).sub(islandEnv.wetness.mul(0.34).mul(max(max(log, plank), max(stone, shingle)))));
+    c.mulAssign(float(1).sub(islandEnv.wetness.mul(0.34).mul(max(max(log, bark), max(plank, max(stone, shingle))))));
     return vec4(c.mul(ubCloudShade(w)), 1);
   })();
   const wet = islandEnv.wetness;

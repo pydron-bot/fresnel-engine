@@ -17,9 +17,9 @@ target = Path(__file__).resolve().parents[2] / 'examples/public/assets/curbside/
 models = []
 verts, faces, colors, smooth = [], [], [], []
 # What a surface is, in the colour's alpha. northpass.ts reads the same numbers.
-FINISH = {'lamp': 0, 'glass': 36, 'water': 72, 'metal': 108, 'stone': 144, 'shingle': 180, 'plank': 216, 'log': 255}
+FINISH = {'lamp': 0, 'glass': 36, 'water': 72, 'metal': 108, 'stone': 144, 'shingle': 180, 'plank': 216, 'bark': 234, 'log': 255}
 PAINT = {
-    'log': ('7d5233', 'log'), 'darklog': ('54371f', 'log'), 'bark': ('5a4332', 'log'), 'cut': ('c89a62', 'plank'),
+    'log': ('7d5233', 'log'), 'darklog': ('54371f', 'log'), 'bark': ('6a4a34', 'bark'), 'cut': ('c89a62', 'plank'),
     'plank': ('8a6440', 'plank'), 'grey': ('847a6d', 'plank'), 'greydark': ('5b544b', 'plank'), 'red': ('8c3426', 'plank'), 'cream': ('e2d2ae', 'plank'), 'green': ('33503f', 'plank'),
     'roof': ('3d5647', 'shingle'), 'roofbrown': ('5b4436', 'shingle'), 'cedar': ('8b5b3a', 'shingle'),
     'stone': ('8d867b', 'stone'), 'stonedark': ('625d56', 'stone'), 'rock': ('77736c', 'stone'), 'lime': ('d9cdb4', 'stone'),
@@ -757,10 +757,18 @@ def giant():
         for i in range(n):
             j = (i+1) % n
             q = [a[i], a[j], b[j], b[i]]
-            mid = (q[0]+q[1]+q[2]+q[3])/4
-            if mid.y < tall-.3 and abs(mid.x) < width(mid.y):
+            within = [p.y < tall-.3 and abs(p.x) < width(p.y) for p in q]
+            if all(within):
                 continue
-            face(q[::-1], 'bark', False)
+            # Cut finely where the way through meets the bark.
+            f = 4 if any(within) or (a[i].y < tall and min(abs(p.x) for p in q) < gate) else 1
+            at = lambda u, v: (q[0]*(1-u)+q[1]*u)*(1-v)+(q[3]*(1-u)+q[2]*u)*v
+            for g in range(f*f):
+                u, v = (g % f)/f, (g//f)/f
+                c = [at(u, v), at(u+1/f, v), at(u+1/f, v+1/f), at(u, v+1/f)]
+                mid = (c[0]+c[2])/2
+                if mid.y > tall-.1 or abs(mid.x) > width(mid.y)-.1:
+                    face(c[::-1], 'bark', False)
     # Inside: charred, planed smooth by a century of door mirrors.
     m, cut = 7, []
     for k in range(m+1):
