@@ -12,7 +12,7 @@ import { backendFromUrl, bindViewportResize, gpu, tierFromUrlOrDevice, TouchCont
 import { STAGE, startLoading } from '../loading';
 import { createLab } from '../shell';
 import { Explorer, glow, light, Painter, signs, water } from './look';
-import { buildYard, COLOR, STATIONS, waves, type Yard } from './yard';
+import { BLAST, buildYard, COLOR, STATIONS, waves, type Yard } from './yard';
 
 const load = startLoading('physics', [STAGE.renderer, STAGE.scene, STAGE.shaders]);
 await load.step('renderer');
@@ -22,19 +22,19 @@ renderer.setPixelRatio(Math.min(devicePixelRatio || 1, small ? 1.5 : 2));
 renderer.toneMapping = THREE.AgXToneMapping;
 renderer.toneMappingExposure = 1.25;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 document.body.appendChild(renderer.domElement);
 renderer.domElement.style.touchAction = 'none';
 
 await load.step('scene');
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 700);
 light(scene, renderer, small ? 1024 : tier === 'medium' ? 2048 : 4096);
-const painter = new Painter(), pool = water(), explorer = new Explorer(), gate = glow([3.1, 2.9, 0.9]);
+const painter = new Painter(), pool = water(), explorer = new Explorer(), gate = glow([3.1, 2.9, 0.9]), curtain = glow([3.65, 2.6, 0.1], new THREE.Color(0.75, 0.12, 0.3));
 gate.mesh.position.set(-1, 1.48, -2.6);
-scene.add(painter.group, pool.mesh, explorer.root, gate.mesh, signs([
+scene.add(painter.group, pool.mesh, explorer.root, gate.mesh, curtain.mesh, signs([
   { text: 'Stacks', at: [-19, -3.6], size: 1.3 }, { text: 'Joints', at: [-19, 11.4], size: 1.3 }, { text: 'Slopes', at: [2.4, 6.4], size: 1.1 }, { text: '20°', at: [2.6, 7.6], size: 0.7 },
   { text: '40°', at: [4.75, 7.6], size: 0.7 }, { text: '60°', at: [6.85, 7.6], size: 0.7 }, { text: 'Water', at: [9.4, -0.6], size: 1.1 }, { text: 'Sensor', at: [-2.6, -4.9], size: 1 },
-  { text: 'Ray', at: [4.8, -6.7], size: 0.8 }, { text: 'Shape cast', at: [-0.5, -7.4], size: 0.8 }, { text: 'Springs', at: [-3, -10.4], size: 0.8 },
+  { text: 'Ray', at: [4.8, -6.7], size: 0.8 }, { text: 'Shape cast', at: [-0.5, -7.4], size: 0.8 }, { text: 'Springs', at: [-3, -10.4], size: 0.8 }, { text: 'Ground', at: [-5.2, 26.9], size: 1.2 }, { text: 'Only people pass', at: [-4.2, 19], size: 0.62 },
 ]));
 
 // ---- What the casts see: a turning ray and a crate about to be put down.
@@ -47,11 +47,13 @@ const CARGO: PhysicsShape = { kind: 'box', size: [0.9, 0.6, 0.9] };
 const cargo = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.6, 0.9), bright(0x2fd4c0, 0.42)), carrier = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.6, 0.9), new THREE.MeshStandardNodeMaterial({ color: COLOR.teal, roughness: 0.5 }));
 const drop = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1, 6).translate(0, -0.5, 0), bright(0x2fd4c0, 0.8));
 carrier.castShadow = true;
-scene.add(beam, spot, turret, cargo, carrier, drop);
+// The blast: a bubble as wide as the overlap that finds what to push.
+const bubble = new THREE.Mesh(new THREE.SphereGeometry(BLAST, 40, 24), bright(0xffc46b, 0.3));
+scene.add(beam, spot, turret, cargo, carrier, drop, bubble);
 
 // ---- The world, on the solver of your choice.
 let world!: PhysicsWorld, yard!: Yard, debug!: PhysicsDebugView;
-let solver = '', wanted = '', note = '', noted = 0, speed = 1, showDebug = false, passed = 0, inside = 0, cost = 0, flash = 0;
+let solver = '', wanted = '', note = '', noted = 0, speed = 1, showDebug = false, passed = 0, inside = 0, cost = 0, flash = 0, boom = 0;
 let saved: { state: PhysicsSnapshot; look: ReturnType<Painter['save']>; thrown: number[] } | null = null;
 
 /** Show this in place of the figures for a while. */
@@ -79,6 +81,7 @@ async function start(name: string): Promise<void> {
   painter.clear();
   world = painter.world = next;
   yard = buildYard(world, painter.body);
+  curtain.mesh.position.set(yard.curtain[0], 1.3, yard.curtain[2]);
   if (feet) yard.walker.teleport(feet);
   world.on('enter', (e) => {
     if (e.sensor !== yard.gate) return;
@@ -149,6 +152,11 @@ const back = (): void => {
   yard.thrown = [...saved.thrown];
 };
 const release = (): void => void yard.release();
+const blast = (): void => {
+  boom = 1;
+  bubble.position.copy(yard.walker.position).setY(yard.walker.position.y + 0.4);
+  yard.blast(bubble.position);
+};
 const jump = (): void => void (yard.walker.grounded && yard.walker.jump(5.2));
 
 const lab = createLab('physics', [
@@ -158,7 +166,7 @@ const lab = createLab('physics', [
   },
   { kind: 'toggle', id: 'debug', label: 'Debug view: shapes, joints, contacts', value: false, hotkey: 'KeyG', onChange: (v) => { showDebug = v; } },
   { kind: 'buttons', label: 'Do something', buttons: [
-    { id: 'throw', label: 'Throw a ball', hotkey: 'KeyF', onClick: throwAhead }, { id: 'release', label: 'Let the wrecking ball go', hotkey: 'KeyB', onClick: release },
+    { id: 'throw', label: 'Throw a ball', hotkey: 'KeyF', onClick: throwAhead }, { id: 'blast', label: 'Blast', hotkey: 'KeyE', onClick: blast }, { id: 'release', label: 'Let the wrecking ball go', hotkey: 'KeyB', onClick: release },
     { id: 'save', label: 'Save this moment', hotkey: 'KeyK', onClick: save }, { id: 'back', label: 'Go back to it', hotkey: 'KeyL', onClick: back },
     { id: 'rebuild', label: 'Build it again', hotkey: 'KeyR', onClick: () => void start(solver) },
   ] },
@@ -181,7 +189,7 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
-const touch = new TouchControls([{ id: 'jump', label: 'Jump', accent: true, onPress: jump }, { id: 'throw', label: 'Throw', onPress: throwAhead }]);
+const touch = new TouchControls([{ id: 'jump', label: 'Jump', accent: true, onPress: jump }, { id: 'throw', label: 'Throw', onPress: throwAhead }, { id: 'blast', label: 'Blast', onPress: blast }]);
 const fingers = new Map<number, { x: number; y: number; far: number }>();
 const canvas = renderer.domElement;
 canvas.addEventListener('pointerdown', (e) => {
@@ -257,7 +265,8 @@ let frames = 0, fps = 60, last = performance.now(), told = 0;
 function update(dt: number): void {
   walk();
   const t0 = performance.now(), n = world.step(dt * speed);
-  if (n) cost += ((performance.now() - t0) / n - cost) * (cost ? 0.05 : 1);
+  // The first steps still compile, and say nothing about the rest.
+  if (n && world.tick > 30) cost += ((performance.now() - t0) / n - cost) * (cost ? 0.05 : 1);
   if (yard.walker.position.y < -12) go('sensor');
   yard.walker.pose(feet);
   const v = yard.walker.velocity;
@@ -269,6 +278,10 @@ function update(dt: number): void {
   flash = Math.max(inside ? 0.7 : 0, flash - dt * 1.6);
   gate.lit.value = flash;
   casts(world.time);
+  boom = Math.max(0, boom - dt * 2.4);
+  bubble.visible = boom > 0;
+  bubble.scale.setScalar(Math.max(0.01, 1 - boom * boom));
+  bubble.material.opacity = 0.3 * boom;
   debug.object.visible = showDebug;
   if (showDebug) debug.update();
   view(dt, feet);
@@ -295,7 +308,7 @@ await load.step('shaders');
 renderer.info.autoReset = false;
 update(1 / 60);
 debug.update();
-debug.object.visible = spot.visible = true;
+debug.object.visible = spot.visible = bubble.visible = true;
 await renderer.compileAsync(scene, camera);
 debug.object.visible = false;
 lab.apply();

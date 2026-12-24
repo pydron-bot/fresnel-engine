@@ -25,8 +25,23 @@ function geometry(s: PhysicsShape): THREE.BufferGeometry {
       g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.getAttribute('position').count * 2), 2));
       return g;
     }
-    default: throw new Error(`The playground has no ${s.kind}`);
+    case 'mesh': return smooth(s.vertices, s.indices);
+    case 'heightfield': {
+      const { columns, rows, heights, size } = s, vertices: number[] = [], indices: number[] = [];
+      for (let i = 0; i < columns * rows; i++) vertices.push(((i % columns) / (columns - 1) - 0.5) * size[0], heights[i], (Math.floor(i / columns) / (rows - 1) - 0.5) * size[1]);
+      for (let i = 0; i < columns * (rows - 1); i++) if ((i + 1) % columns) indices.push(i, i + columns, i + 1, i + 1, i + columns, i + columns + 1);
+      return smooth(vertices, indices);
+    }
   }
+}
+
+/** Triangles as the solver has them, shaded by their neighbours. */
+function smooth(vertices: ArrayLike<number>, indices: ArrayLike<number>): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry().setIndex(Array.from(indices));
+  g.setAttribute('position', new THREE.Float32BufferAttribute(Float32Array.from(vertices), 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array((vertices.length / 3) * 2), 2));
+  g.computeVertexNormals();
+  return g;
 }
 
 /** One material for each finish; the colour comes with each instance. */
@@ -159,11 +174,11 @@ export function light(scene: THREE.Scene, renderer: THREE.WebGPURenderer, shadow
   const sun = new THREE.DirectionalLight(0xffe2b8, 3.4);
   sun.castShadow = true;
   sun.shadow.mapSize.set(shadow, shadow);
-  Object.assign(sun.shadow.camera, { left: -26, right: 26, top: 22, bottom: -22, near: 1, far: 110 });
+  Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 130 });
   sun.shadow.bias = -0.0006;
   sun.shadow.normalBias = 0.035;
-  sun.position.copy(SUN).multiplyScalar(52).add(new THREE.Vector3(3, 0, -1));
-  sun.target.position.set(3, 0, -1);
+  sun.position.copy(SUN).multiplyScalar(60).add(new THREE.Vector3(3, 0, 6));
+  sun.target.position.set(3, 0, 6);
   scene.add(sun, sun.target);
   return sun;
 }
@@ -295,11 +310,11 @@ export class Explorer {
   }
 }
 
-/** A glow that reaches the edges of a box: the gate, lit while someone is in it. */
-export function glow(size: [number, number, number]): { mesh: THREE.Mesh; lit: { value: number } } {
+/** A glow that reaches the edges of a box: the gate, lit while someone is in it, and the curtain. */
+export function glow(size: [number, number, number], color = new THREE.Color(0.1, 0.45, 0.6)): { mesh: THREE.Mesh; lit: { value: number } } {
   const lit = uniform(0), u = uv(), m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
   const edge = min(min(u.x, float(1).sub(u.x)), min(u.y, float(1).sub(u.y)));
-  m.colorNode = mix(vec3(0.1, 0.45, 0.6), vec3(1, 0.62, 0.12), lit);
+  m.colorNode = mix(vec3(color.r, color.g, color.b), vec3(1, 0.62, 0.12), lit);
   m.opacityNode = mix(0.1, 0.3, lit).add(float(1).sub(smoothstep(0, 0.05, edge)).mul(0.35)).add(step(0.94, fract(u.y.mul(14))).mul(0.12));
   return { mesh: new THREE.Mesh(new THREE.BoxGeometry(...size), m), lit };
 }
