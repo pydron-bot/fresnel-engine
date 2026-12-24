@@ -15,5 +15,11 @@
     { "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
     { "src": "./icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "screenshots": [
+    { "src": "./screenshots/day.jpg", "sizes": "1280x720", "type": "image/jpeg", "form_factor": "wide", "label": "Through the city before sunset" },
+    { "src": "./screenshots/night.jpg", "sizes": "1280x720", "type": "image/jpeg", "form_factor": "wide", "label": "The same streets at night" },
+    { "src": "./screenshots/phone-day.jpg", "sizes": "1280x590", "type": "image/jpeg", "form_factor": "narrow", "label": "Through the city before sunset" },
+    { "src": "./screenshots/phone-night.jpg", "sizes": "1280x590", "type": "image/jpeg", "form_factor": "narrow", "label": "The same streets at night" }
   ]
 }
