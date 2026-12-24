@@ -1,5 +1,11 @@
 # Studio work log
 
+## 10.1 · Editing in the browser
+
+**Home → Edit**, or **Edit in Studio** in project files, opens the [workspace](studio-shell.md). The Blender body is saved in the track project. Software WebGL 2 on a 393 × 700 touch profile passed drag, grip, landscape Play, Stop, double undo, another run, reload and redo. Grip 1.22 moved the finish 0.488 m sideways beyond the starting offset. A missed tap immediately after dragging was reproduced and fixed with the engine tap handler. Replacing per-row console handlers with one listener held the desktop counts at 43 geometries, 3 textures and 294 listeners between cycles 3 and 10.
+
+Type-check, library build, package check, site build, standalone editor build, classic editor smoke and recovery passed. More tests running. The existing model stress test reported 80 geometries against 67 on the first run. Investigating before sign-off. Main is still at `9f7e122c`, without the project baseline.
+
 ## 10.1 · Viewport and handling
 
 Four tests in `tests/studioShell.test.ts` passed, including the actual cornering simulation, cross-tile moves, hierarchy duplication and history after reopening. The examples type-check passed. The standalone Studio build initially lacked the Vite declarations for GLB URLs and the environment. With those included, `npm run build:studio` passed. Browser checks are running. The new page is still being connected.
