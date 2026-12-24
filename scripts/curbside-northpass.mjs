@@ -99,7 +99,7 @@ try {
         camera.updateMatrixWorld();
       };
     });
-    const only = arg('only')?.split(',');
+    const only = arg('only')?.split(','), wrong = [];
     for (const [name, v] of Object.entries(VIEWS)) {
       if (only && !only.includes(name)) continue;
       await page.evaluate((view) => {
@@ -121,8 +121,12 @@ try {
       const s = await measure();
       if (process.env.ROADMAP_SHOTS) await page.screenshot({ path: `${process.env.ROADMAP_SHOTS}/${name}-${backend}-${tier}.png` });
       console.log(name, s);
-      if (phone) assert.ok(s.draws <= DRAWS && s.triangles <= TRIANGLES, `${name} is over the phone's budget`);
+      if (phone && (s.draws > DRAWS || s.triangles > TRIANGLES)) wrong.push(`${name} is over the phone's budget`);
+      // One flat colour, clear of the HUD: nothing was drawn.
+      const { width, height } = page.viewportSize(), clip = { x: width * 0.35, y: height * 0.2, width: width * 0.3, height: height * 0.25 };
+      if ((await page.screenshot({ clip })).length < 2000) wrong.push(`${name} is blank`);
     }
+    assert.deepEqual(wrong, []);
   }
   assert.deepEqual(errors, []);
 } finally {
