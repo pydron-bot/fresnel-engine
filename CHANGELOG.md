@@ -1,5 +1,29 @@
 # Changelog
 
+## 9.0.0-rc.54
+
+### Pictures: A wrong picture now fails
+
+- `npm run test:visual` compares 13 fixed scenes with approved pictures on WebGPU and WebGL 2: Render Lab, hyper foliage, every Curbside map by day and by night, TETHER, Bay and three Studio viewports. It runs on every push to `main` and every pull request, and nothing is published until it passes.
+- A failure shows the approved picture, the new one and the difference side by side. `--approve` keeps the new one. After a failed run in CI, download its pictures and copy the ones you meant into `scripts/visual/approved/`.
+- `npm run test:visual:self` breaks a model and a material to prove the check notices. Small or thin things can still go missing unnoticed: [what it can miss](docs/roadmap/support.md#compare-pictures).
+
+### Studio: Touch
+
+- A second finger or an interrupted touch cancels what the first finger began. Pinching no longer selects, plants, erases or sculpts anything.
+- Taps act when the finger lifts, and two fingers move the camera while you sculpt. An interrupted drag puts the object back.
+- A world's view no longer changes size when the status line under it does, so a tap lands where you aimed it. Trouble with saving comes first in that line.
+- `npm run test:studio-touch` drives both editors with touch events, damaged models and a tab that dies mid-edit or mid-import. It runs in CI too.
+
+### WebGPU: Missing trees on some graphics cards
+
+- Chrome 153 refused some shaders on an NVIDIA Quadro P1000, so Curbside's far oaks, birches, spruces and maples were missing there. The engine now writes those shaders another way, on every tier and in every game.
+
+### Tests: Worlds and Director
+
+- Crossing world tiles gives back every geometry, texture, body and model on each lap.
+- A Director take looks the same at any frame rate, replayed or scrubbed backwards.
+
 ## 9.0.0-rc.53
 
 ### CI: The game and Studio checks run on every change
