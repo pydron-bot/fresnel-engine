@@ -2,6 +2,33 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-24 — Job 11 complete: fixed `pagehide` teardown & `AudioContext` leak (`72/72` clean, `35/35` GL contexts & `142/142` audio contexts released)
+
+### Root cause found
+- Running `80` consecutive WebGL `high` loads in one tab passed `80/80` (`avgMs 13.1 s -> 12.9 s`, `geos`/`tex` flat, `workersCreated: 0`), but showed **zero teardown** on navigation:
+  - `examples/tethered/src/client/audio.ts`: `Audio.dispose()` never called `this.music.dispose()` or `this.ctx.close()`, leaving **2 `AudioContext`s** (`Audio` + `MusicDirector`) open per load.
+  - `examples/tethered/src/main.ts`: no `pagehide` handler calling `audio.dispose()`, `leaveRoom()`, `clearInterval(padTimer)`, or `renderer.release()` (`device.destroy()` / `WEBGL_lose_context.loseContext()`), so `totalJSHeapSize` spiked up to `438.5 MB` and Chromium had to lazily reclaim earlier WebGPU/WebGL contexts during mixed sweeps.
+
+### What changed (zero shared `src/` edits; `MusicDirector.dispose()` already existed)
+- **`examples/tethered/src/client/audio.ts`:** `dispose()` now calls `this.music.dispose()`, clears `amb`/`railHum`, closes `this.ctx`, and resets it to `null`.
+- **`examples/tethered/src/main.ts`:** Added `window.addEventListener('pagehide', ...)` (skipping `e.persisted` so bfcache still works) to clear `padTimer`, `leaveRoom()`, `audio.dispose()`, and `void renderer.release()`.
+
+### Verification (exact `72`-config single-tab sweep: `36 WebGPU -> 36 WebGL`, `9 maps × 4 tiers`, Quadro P1000)
+- **`72 / 72` passed, `0` console errors, `0` timeouts** (previously `#63–72` timed out on the same tab).
+- **`pagehideFired`:** `71 / 71` navigations.
+- **`AudioContext`s:** `144` created / **`142` closed** (only the current page's 2 active contexts open).
+- **`WebGL 2` contexts:** `36` created / **`35` `loseContext()` called** (only the current page's 1 active context live).
+- **`Workers`:** `0`.
+- **Heap:** `107.5 / 295.8 MB` (#1) → `216.3 / 286.0 MB` (#72) — flat, no `438 MB` spike.
+- **Draws (`high`/`ultra`, post-Job-10):** `nightfall` `369–374`, `yard` `372`, `smelter` `408–415`, `range` `490–521`, `railhead` `498–499`, `basin` `505–512`, `terminal` `517`, `deepcut` `568`, `rift` `619–624`.
+- **Tests:** `vitest run tests/tethered/phase3Audio.test.ts`, `npm run typecheck` (`0` errors).
+
+### Next
+- **Job 12:** Benchmark `origin/wip/travel` (`7dbb35d4`) driving between Curbside's towns on the Quadro P1000 in a separate worktree (`docs/benchmarks/CURBSIDE_TRAVEL_REPORT.md`, report only).
+
+### Blocked / Questions
+- None.
+
 ## 2026-12-24 — Job 10 complete: all 9 TETHER maps strictly under `200` draws on `phone` (`113–194`, down `41–59%`)
 
 ### What changed

@@ -112,9 +112,15 @@ export class Audio {
   dispose(): void {
     this.unwatchHidden?.();
     this.unwatchHidden = null;
-    this.music.disable(0.05);
+    this.music.dispose();
     this.voice?.dispose();
     this.voice = null;
+    this.amb = null;
+    this.railHum = null;
+    if (this.ctx) {
+      if (typeof this.ctx.close === 'function') void this.ctx.close().catch(() => {});
+      this.ctx = null;
+    }
   }
 
   setVolume(v: number): void {

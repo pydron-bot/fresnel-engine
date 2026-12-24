@@ -761,6 +761,18 @@ function checkSize(now: number): void {
   sizeCheck = now + 500;
   if (sized.w !== window.innerWidth || sized.h !== window.innerHeight) resize();
 }
+// Let go of GPU, Web Audio, sockets, and gamepad polling immediately on unload so repeated navigations don't pile up resources.
+window.addEventListener('pagehide', (e) => {
+  if (e.persisted) return;
+  if (padTimer !== null) {
+    clearInterval(padTimer);
+    padTimer = null;
+  }
+  leaveRoom();
+  audio.dispose();
+  void renderer.release();
+});
+
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && state !== 'menu') lookForPicture();
 });
