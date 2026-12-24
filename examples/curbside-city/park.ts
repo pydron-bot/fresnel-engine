@@ -378,11 +378,110 @@ const PANELS: Readonly<Record<string, readonly (readonly [number, number, number
   TunnelTree: [[7, 0, 7.1, 7.3, 6.6, 0.6, 0], [7, 0, 7.1, -7.3, 6.6, 0.6, Math.PI]],
 };
 
-function signs(pieces: readonly ParkPiece[]): THREE.Mesh | null {
+/** Paintings on the shops' side walls, by what the shop's sign says: two to a band, under the signs in the atlas. */
+const MURALS: Readonly<Record<string, number>> = { 'GENERAL STORE': 0, 'TIMBER DINER': 1, OUTFITTERS: 2, 'RIDGE GAS': 3, 'STUMP BAR': 1, HARDWARE: 0, 'TRADING POST': 2 };
+const MURAL_W = 512, MURAL_H = 192;
+
+/** One of the four, faded by a few dozen winters. */
+function paintMural(ctx: CanvasRenderingContext2D, k: number): void {
+  const W = MURAL_W, H = MURAL_H;
+  const range = (y: number, tall: number, step: number, seed: number, colour: string) => {
+    ctx.fillStyle = colour;
+    ctx.beginPath();
+    ctx.moveTo(0, H);
+    for (let i = 0; i <= W / step; i++) ctx.lineTo(i * step, y - (Math.abs(Math.sin((i + seed) * 2.4)) * 0.6 + Math.abs(Math.sin((i + seed) * 1.1)) * 0.4) * tall);
+    ctx.lineTo(W, H);
+    ctx.fill();
+  };
+  const firs = (y: number, tall: number, step: number, colour: string) => {
+    ctx.fillStyle = colour;
+    for (let i = 0; i * step < W + step; i++) {
+      const x = i * step + Math.sin(i * 7.3) * step * 0.3, t = tall * (0.7 + 0.3 * Math.sin(i * 3.7));
+      for (const [up, half] of [[0, 0.34], [0.28, 0.27], [0.55, 0.18]]) { ctx.beginPath(); ctx.moveTo(x - t * half, y - t * up); ctx.lineTo(x, y - t * (up + 0.46)); ctx.lineTo(x + t * half, y - t * up); ctx.fill(); }
+    }
+  };
+  const words = (text: string, x: number, y: number, size: number, ink: string, shade: string, wide = W - 40) => {
+    ctx.font = `700 ${size}px Georgia, "Times New Roman", serif`;
+    ctx.fillStyle = shade;
+    ctx.fillText(text, x + 3, y + 3, wide);
+    ctx.fillStyle = ink;
+    ctx.fillText(text, x, y, wide);
+  };
+  if (k === 0) {
+    const sky = ctx.createLinearGradient(0, 0, 0, H * 0.7);
+    for (const [at, c] of [[0, '#3f7f94'], [0.55, '#efb571'], [1, '#e8794a']] as const) sky.addColorStop(at, c);
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#fbe3a4';
+    ctx.beginPath();
+    ctx.arc(W * 0.7, H * 0.5, 30, 0, Math.PI * 2);
+    ctx.fill();
+    range(H * 0.78, 92, 34, 2, '#7d5f74');
+    range(H * 0.82, 52, 26, 5, '#4a4a5e');
+    ctx.fillStyle = '#2f7c86';
+    ctx.fillRect(0, H * 0.8, W, H);
+    ctx.fillStyle = 'rgba(251,227,164,.55)';
+    for (let i = 0; i < 7; i++) ctx.fillRect(W * 0.7 - 34 + i * 3, H * 0.82 + i * 5, 68 - i * 6, 2);
+    firs(H * 0.86, 44, 26, '#1f3f35');
+    words('NORTHPASS', W * 0.42, H * 0.42, 74, '#fff2d2', '#7a2f22');
+    words('greetings from', W * 0.24, H * 0.15, 25, '#fff2d2', '#2c5a68');
+  } else if (k === 1) {
+    ctx.fillStyle = '#8f2f25';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#efe0bd';
+    ctx.beginPath();
+    ctx.ellipse(W * 0.2, H * 0.62, 74, 20, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#d8953f';
+    ctx.beginPath();
+    ctx.moveTo(W * 0.09, H * 0.58);
+    ctx.lineTo(W * 0.31, H * 0.58);
+    ctx.quadraticCurveTo(W * 0.27, H * 0.33, W * 0.2, H * 0.33);
+    ctx.quadraticCurveTo(W * 0.13, H * 0.33, W * 0.09, H * 0.58);
+    ctx.fill();
+    ctx.strokeStyle = '#efe0bd';
+    ctx.lineWidth = 5;
+    ctx.lineCap = 'round';
+    for (const x of [0.16, 0.2, 0.24]) { ctx.beginPath(); ctx.moveTo(W * x, H * 0.27); ctx.quadraticCurveTo(W * (x + 0.025), H * 0.2, W * x, H * 0.14); ctx.stroke(); }
+    words('HUCKLEBERRY PIE', W * 0.66, H * 0.35, 40, '#efe0bd', '#4f1712', W * 0.6);
+    words('a slice, a coffee, a view', W * 0.66, H * 0.62, 25, '#f0b75f', '#4f1712', W * 0.6);
+  } else if (k === 2) {
+    ctx.fillStyle = '#d9c9a0';
+    ctx.fillRect(0, 0, W, H);
+    range(H * 0.72, 70, 40, 1, '#8aa39a');
+    firs(H * 0.76, 48, 30, '#47685a');
+    ctx.fillStyle = '#3c6f78';
+    ctx.fillRect(0, H * 0.74, W, H);
+    ctx.fillStyle = '#b8402b';
+    ctx.beginPath();
+    ctx.moveTo(W * 0.16, H * 0.68);
+    ctx.quadraticCurveTo(W * 0.5, H * 0.86, W * 0.84, H * 0.68);
+    ctx.quadraticCurveTo(W * 0.8, H * 0.95, W * 0.5, H * 0.95);
+    ctx.quadraticCurveTo(W * 0.2, H * 0.95, W * 0.16, H * 0.68);
+    ctx.fill();
+    words('BOOTS · MAPS · CANOES', W * 0.5, H * 0.2, 44, '#33463d', '#f1e6c6');
+  } else {
+    ctx.fillStyle = '#27463f';
+    ctx.fillRect(0, 0, W, H);
+    range(H, 58, 38, 4, '#1b332e');
+    ctx.fillStyle = '#e2a43c';
+    ctx.beginPath();
+    ctx.arc(W * 0.17, H * 0.5, 62, 0, Math.PI * 2);
+    ctx.fill();
+    firs(H * 0.72, 88, 200, '#27463f');
+    words('LAST GAS', W * 0.64, H * 0.36, 66, '#f3e3bd', '#10201c', W * 0.62);
+    words('BEFORE THE PASS', W * 0.64, H * 0.68, 32, '#e2a43c', '#10201c', W * 0.6);
+  }
+  // Boards, and where the weather got at them.
+  for (let y = 0; y < H; y += 12) { ctx.fillStyle = 'rgba(20,12,6,.16)'; ctx.fillRect(0, y, W, 1.5); }
+  for (let i = 0; i < 260; i++) { const a = Math.sin(i * 12.9898) * 43758.5, b = Math.sin(i * 78.233) * 12543.1; ctx.fillStyle = `rgba(${i % 3 ? '226,214,188' : '60,46,34'},.13)`; ctx.fillRect((a - Math.floor(a)) * W, (b - Math.floor(b)) * H, 4 + (i % 7) * 5, 2 + (i % 4)); }
+}
+
+function signs(pieces: readonly ParkPiece[], lots: CityMapFile['lots']): THREE.Mesh | null {
   if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas'), ROW = 64, WIDE = 1024;
   canvas.width = WIDE;
-  canvas.height = ROW * SIGNS.length;
+  const TALL = canvas.height = ROW * SIGNS.length + MURAL_H * 2;
   const ctx = canvas.getContext('2d')!;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -403,21 +502,36 @@ function signs(pieces: readonly ParkPiece[]): THREE.Mesh | null {
     ctx.strokeRect(5, 5, WIDE - 10, ROW - 10);
     ctx.restore();
   });
+  for (let k = 0; k < 4; k++) {
+    ctx.save();
+    ctx.translate((k % 2) * MURAL_W, ROW * SIGNS.length + (k >> 1) * MURAL_H);
+    ctx.beginPath();
+    ctx.rect(0, 0, MURAL_W, MURAL_H);
+    ctx.clip();
+    paintMural(ctx, k);
+    ctx.restore();
+  }
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
   const pos: number[] = [], nor: number[] = [], uvs: number[] = [], glow: number[] = [], idx: number[] = [];
-  for (const p of pieces) {
-    for (const [row, x, y, z, w, h, turn] of PANELS[p.model] ?? []) {
-      const c = Math.cos(p.rot), s = Math.sin(p.rot), a = p.rot + turn, i = pos.length / 3, cx = p.x + x * c + z * s, cz = p.z - x * s + z * c;
-      for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-        pos.push(cx + (Math.cos(a) * u * w) / 2, y + (v * h) / 2, cz - (Math.sin(a) * u * w) / 2);
-        nor.push(Math.sin(a), 0, Math.cos(a));
-        uvs.push((u + 1) / 2, 1 - (row + 0.5 - v * 0.49) / SIGNS.length);
-        glow.push(SIGNS[row].neon ? 1 : 0);
-      }
-      idx.push(i, i + 1, i + 2, i, i + 2, i + 3);
+  /** A board of the atlas (its middle and half size, in the atlas's pixels) at (x, z) of something turned `rot`. */
+  const board = (at: { x: number; z: number; rot: number }, x: number, y: number, z: number, w: number, h: number, turn: number, [ax, ay, hw, hh]: readonly number[], neon: number) => {
+    const c = Math.cos(at.rot), s = Math.sin(at.rot), a = at.rot + turn, i = pos.length / 3, cx = at.x + x * c + z * s, cz = at.z - x * s + z * c;
+    for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      pos.push(cx + (Math.cos(a) * u * w) / 2, y + (v * h) / 2, cz - (Math.sin(a) * u * w) / 2);
+      nor.push(Math.sin(a), 0, Math.cos(a));
+      uvs.push((ax + u * hw) / WIDE, 1 - (ay - v * hh) / TALL);
+      glow.push(neon);
     }
+    idx.push(i, i + 1, i + 2, i, i + 2, i + 3);
+  };
+  for (const p of pieces) for (const [row, x, y, z, w, h, turn] of PANELS[p.model] ?? []) board(p, x, y, z, w, h, turn, [WIDE / 2, (row + 0.5) * ROW, WIDE / 2, ROW * 0.49], SIGNS[row].neon ? 1 : 0);
+  for (const l of lots) {
+    const k = MURALS[l.sign ?? ''];
+    if (k === undefined) continue;
+    const w = l.d * 0.78, h = Math.min(l.h - 1.6, (w * MURAL_H) / MURAL_W);
+    for (const side of [-1, 1]) board(l, side * (l.w / 2 + 0.05), h / 2 + 0.95, 0, w, h, (side * Math.PI) / 2, [((k % 2) + 0.5) * MURAL_W, ROW * SIGNS.length + ((k >> 1) + 0.5) * MURAL_H, MURAL_W * 0.495, MURAL_H * 0.495], 0);
   }
   if (!idx.length) { map.dispose(); return null; }
   const g = new THREE.BufferGeometry();
@@ -478,7 +592,7 @@ export function buildPark({ parent, map, tier, collision, lift, canopy }: ParkCo
   const air = AIR[tier];
   if (canopy) add(leaves(air.leaves, lift, canopy));
   if (air.shafts) add(shafts(air.shafts, map, lift));
-  const boards = signs(pieces);
+  const boards = signs(pieces, map.lots);
   add(boards);
   const wood = parkMaterial(vec3(positionWorld.x, varying(positionGeometry.y, 'vStanding'), positionWorld.z));
   let gone = false;

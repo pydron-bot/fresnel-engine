@@ -1669,7 +1669,7 @@ bench.start(
 
 | Tool | What it does |
 | --- | --- |
-| `MinimapRadar` | Canvas 2D radar, heading-up by default. Roads are drawn once into a cached canvas; route, blips and a search circle are drawn on top. |
+| `MinimapRadar` | Canvas 2D radar, heading-up by default. Roads (and lakes and rivers, given `water` outlines) are drawn once into a cached canvas; route, blips and a search circle are drawn on top. |
 | `WorldMapOverlay` | Full-screen map with districts, roads, markers, click-to-waypoint and fast travel. |
 | `TouchControls` | Virtual stick and action buttons (§3.5). |
 | `VirtualController`, `ActionInput` | The full virtual-controller system: floating sticks, point-to-steer, pedal pad, per-device bindings, tuning (§3.5). |

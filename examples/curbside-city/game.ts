@@ -3915,7 +3915,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // Drawn at 200 px whatever the stage shows it at, sharp on a phone's screen.
   const radar = new MinimapRadar(graph, {
     size: 200, worldRadius: 122, headingUp: true, pixelRatio: Math.min(2, window.devicePixelRatio || 1), frameless: true,
-    theme: { ground: '#141b1d', rings: 'transparent', road: '#8b999d', roadEdge: '#2b3639', route: '#ffc629', objective: '#ffc629', player: '#f3efe4', ink: '#14110a', glyphFont: "'Barlow Condensed', sans-serif" },
+    water: cityData.surfaces?.filter((s) => s.kind === 'water').map((s) => s.poly),
+    theme: { ground: '#141b1d', water: '#1d4450', rings: 'transparent', road: '#8b999d', roadEdge: '#2b3639', route: '#ffc629', objective: '#ffc629', player: '#f3efe4', ink: '#14110a', glyphFont: "'Barlow Condensed', sans-serif" },
   });
   document.getElementById('radar-wrap')!.appendChild(radar.canvas);
 
