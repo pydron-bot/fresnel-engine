@@ -2,6 +2,29 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-24 — Job 17 (TETHER cold load baseline) complete + Job 18 skipped
+
+Report only (zero code edits). Full 36-load table in `docs/benchmarks/TETHER_LOADING_BASELINE.md` (measured on `2cbba7db`, Quadro P1000, Chromium `153.0.8010.12`).
+
+- **8 arena maps (`terminal`, `yard`, `deepcut`, `smelter`, `railhead`, `basin`, `nightfall`, `rift`):**
+  - WebGPU `high`: `total 8.1–13.5 s`, `pw1 6.4–11.0 s` (`71%–85%` of total), `141–148` pipelines, longest task `762–1,692 ms`.
+  - WebGPU `phone`: `total 5.0–8.0 s`, `pw1 3.2–5.7 s` (`57%–73%`), `68–73` pipelines, longest task `758–1,644 ms`.
+  - WebGL 2 `high`: `total 8.8–15.8 s`, `pw1 7.1–13.1 s` (`84%–87%`), `203–317` links, longest task `1,026–2,422 ms`.
+  - WebGL 2 `phone`: `total 4.8–8.6 s`, `pw1 3.2–5.8 s` (`68%–74%`), `76–114` links, longest task `1,040–2,487 ms`.
+- **Where the time goes:**
+  1. `prewarm` #1 (`render.ts:412`) accounts for **57%–87%** of every arena cold load — ready to compare once `wip/loading`'s shared-shader work lands on `main`.
+  2. `?drill=course` boots and prewarms default `terminal` first, then rebuilds/prewarms `range` (`19.6 s` WebGPU `high`, `23.7 s` WebGL 2 `high`, `10.6 s` `phone` — roughly `2×` arena time). Desktop `?drill=course` also lands on `paused` and logs `AudioContext` autoplay warnings.
+  3. Longest single task is **always `[before prewarm1]`** (CPU map/terrain/dress build; `rift` `1.26 / 2.06 s`, `basin` `1.69 / 2.49 s`).
+  4. `basin` and `rift` on WebGL 2 compiled `33–106` extra links in `pw2` (`1.1–2.8 s`) and `2` programs after frame 2.
+  5. `0` console/page errors across all `36` loads; `1` zero-index-count `Draw` warning on all `18` WebGPU loads (`0` on WebGL 2).
+- **Job 18 skipped:** `origin/wip/loading` (`cf164634`) still calls both `enhanceCurbsideVisualParity` (`examples/curbside-city/game.ts:912`) and `new CurbsideFoliage` (`game.ts:3335`) synchronously without steps.
+
+### Next
+- Waiting ~20 min between checks of `origin/wip/tether-notes` (and `origin/wip/loading` for Job 18 / `origin/main` for Curbside bumps) for up to 6 hours without new notes.
+
+### Blocked / Questions
+- None (Job 18 condition not met yet on `cf164634`).
+
 ## 2026-12-24 — Job 16: Storm Rescue on Quadro P1000 (`origin/wip/stormrescue` `618fcaa0`) — report only
 
 Report only (zero Storm Rescue or engine edits). Full tables and visual critique in `docs/benchmarks/STORM_RESCUE_REPORT.md`.
