@@ -211,6 +211,11 @@
 .a2hs-text > b { display: block; font: 800 var(--t-lg) / 1 var(--display-font); }
 .a2hs-close { flex: none; width: 44px; height: 44px; padding: 12px; border: 0; color: inherit; background: none; cursor: pointer; }
 
+/* Beside the signs, not over them, and above the version. */
+@media (min-aspect-ratio: 1/1) {
+  .a2hs { left: auto; right: max(0.8rem, var(--safe-r)); bottom: calc(max(0.1rem, var(--safe-b)) + 3.1rem); max-width: min(30rem, 47vw); transform: none; }
+}
+
 /* On its side a phone is short: the name gives up its height first, then the lines under the modes. */
 @media (max-height: 30rem) {
   .wordmark { font-size: min(5.2rem, 19vh); }

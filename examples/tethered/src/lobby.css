@@ -865,7 +865,7 @@ body.watching .hud .vpanel {
   position: absolute;
   z-index: 2;
   right: var(--safe-r);
-  bottom: max(14px, env(safe-area-inset-bottom));
+  bottom: calc(max(14px, env(safe-area-inset-bottom)) + 52px); /* above the footer */
   display: flex;
   align-items: start;
   gap: 6px;
@@ -895,6 +895,11 @@ body.watching .hud .vpanel {
 }
 #install-steps {
   font-size: 14px;
+}
+@media (max-height: 520px) {
+  #install-card:not([hidden]) {
+    bottom: max(14px, env(safe-area-inset-bottom));
+  }
 }
 @media (orientation: portrait) {
   #install-card:not([hidden]) {

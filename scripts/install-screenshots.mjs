@@ -39,6 +39,7 @@ const GAMES = {
       await page.locator('.team-btn[data-team="1"]').click();
       await page.locator('#deploy').click();
       await page.waitForFunction(() => window.__tether.match.human >= 0);
+      await page.waitForFunction(() => !document.body.innerText.includes('Preparing the arena'));
       await page.keyboard.down('KeyW');
       await page.waitForTimeout(10_000);
       await page.keyboard.up('KeyW');
@@ -58,11 +59,19 @@ const GAMES = {
         }, seconds);
       await page.click('#start');
       await page.waitForFunction(() => window.stormRescue.state.mode === 'play');
-      await advance(9);
+      await advance(24);
       await page.waitForTimeout(3_000);
       await shot('harbour');
-      for (let i = 0; i < 40 && (await page.evaluate(() => window.stormRescue.state.stage)) !== 'teeth'; i++) await advance(10);
-      await advance(12);
+      const until = async (panel, stage) => {
+        for (let i = 0; i < 90; i++) {
+          if (await page.evaluate(([p, s]) => window.stormRescue.state.panel === p || window.stormRescue.state.stage === s, [panel, stage])) return;
+          await advance(5);
+        }
+      };
+      await until('choice');
+      await page.click('#choose-lanterns');
+      await until('', 'wreck');
+      await advance(20);
       await page.waitForTimeout(3_000);
       await shot('storm');
     },
