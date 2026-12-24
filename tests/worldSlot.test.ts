@@ -1,5 +1,5 @@
 /** Two worlds on one renderer (`GamePipeline.fork`): what each draws and uploads is its own, and goes with it alone. */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type * as THREE from 'three/webgpu';
 import { WorldSlot } from '../src/webgpu/game/worldSlot';
 
@@ -92,6 +92,32 @@ describe('WorldSlot', () => {
     expect(freed).toEqual([bones]);
     next.free();
     expect(freed).toEqual([bones, shared]);
+  });
+
+  it('frees the storage buffers even when the collector runs while it rests', () => {
+    // What a weak reference points at, until the "collector" takes it.
+    const weak = { collected: false };
+    vi.stubGlobal('WeakRef', class<T> {
+      constructor(private readonly x: T) {}
+      deref(): T | undefined { return weak.collected ? undefined : this.x; }
+    });
+    try {
+      const { renderer, r, draw } = fake();
+      let freed = 0;
+      const attributes = { update: (_a: object, _type: number) => {}, delete: () => void freed++ };
+      (r as unknown as { _attributes: object })._attributes = attributes;
+      const first = WorldSlot.current(renderer);
+      for (let i = 0; i < 200; i++) draw(thing(`t${i}`));
+      for (let i = 0; i < 5; i++) attributes.update({}, 3);
+      WorldSlot.open(renderer).adopt();
+      const steps = first.freeing();
+      expect(steps.next().done).toBe(false);
+      weak.collected = true;
+      while (!steps.next().done);
+      expect(freed).toBe(5);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('frees in small parts with frames in between, sparing what the other world starts to draw meanwhile', () => {

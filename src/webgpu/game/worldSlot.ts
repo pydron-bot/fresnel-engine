@@ -212,7 +212,8 @@ export class WorldSlot {
       }
       return e;
     };
-    const mine = { geometries: this.geometries(), textures: new Set([...textureRoots(roots), ...this.textures.all()]), targets: this.targets.all() };
+    // (Held from here on: noted weakly, what the collector takes during a rest would never be freed on the GPU.)
+    const mine = { geometries: this.geometries(), textures: new Set([...textureRoots(roots), ...this.textures.all()]), targets: this.targets.all(), storage: this.storage.all() };
     const ros = [...this.books.objects._renderObjects];
     for (let i = 0; i < ros.length; i++) {
       ros[i].dispose();
@@ -256,7 +257,7 @@ export class WorldSlot {
     }
     // The buffers its shaders read by themselves (instances, bones, what the culler writes): three frees those of a
     // geometry with it, and the rest never.
-    for (const a of this.storage.all()) {
+    for (const a of mine.storage) {
       if (elsewhere.storage.has(a)) continue;
       r._attributes?.delete?.(a);
       if (++n % FREE_AT_ONCE === 0) {
