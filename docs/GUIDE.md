@@ -736,6 +736,7 @@ const field = new FoliageField({
 });
 scene.add(field.group);
 field.prepare(renderer); // the trees' pictures: once, behind the loading screen, before the prewarm
+// (while a game is being played: `for (const step of field.prepareSteps(renderer)) { step(); await nextFrame(); }`)
 
 // Each frame, before rendering:
 wind.update(dt, time, 0.8, camera, new THREE.Vector4());

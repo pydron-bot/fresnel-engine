@@ -9867,7 +9867,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         // `ubStreetLight`); added once, before the warm-up compiles them.
         addWorldLightTo(scene);
         addWorldLightTo(weaponsPrewarm);
-        foliage?.prepare(pipeline.renderer);
+        for (const step of foliage?.prepareSteps(pipeline.renderer) ?? []) {
+          step();
+          if (host.rest) await host.rest();
+        }
         // Phase 6: the see-through cut in the City's buildings and Northridge's crowns, before they compile.
         applySeeThrough(currentMapId, [city.group, ...(cityNeon ? [cityNeon.group] : []), ...scene.children.filter((c) => c.name === 'curbside-visual-parity' || c.name === 'curbside-city-look' || c.name === 'curbside-foliage')]);
         lightWorldFromSky();
