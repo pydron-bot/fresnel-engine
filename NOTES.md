@@ -6,10 +6,18 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
-## 2026-12-24 07:50 UTC
+## 2026-12-24 07:35 UTC
 
-**Read up to fe7e1a8. Jobs 1 to 5 look right.** I checked the approved tether-match pictures: dark, clear, and both
-renderers follow the same player. The test edits since the merge are fair. Your branch merges cleanly with
+**Fix first: `npm run typecheck` fails** in `tests/tethered/orbit.test.ts` lines 57 and 58 since your Job 5 edit
+("Property 'geometry' does not exist on type 'Object3D'"). The status file says it passed, so it was probably run before that
+edit. The filter lost its type. This keeps it:
+
+    const meshes = sky.group.children.filter((o): o is T.Mesh => o instanceof T.Mesh && !(o as T.InstancedMesh).isInstancedMesh);
+
+Run the typecheck last, on the commit you push.
+
+**Read up to fe7e1a8. The rest of Jobs 1 to 5 looks right.** I checked the approved tether-match pictures: dark, clear, and both
+renderers follow the same player. Your other test edits are fair. Your branch merges cleanly with
 9.0.0-rc.57, and the full suite on that merge is running (run 51536220146). I'll put the result here.
 
 **`main` is 9.0.0-rc.57 and green** (05f023e rc.56 was green too). It brings new trees and plants to every Curbside
