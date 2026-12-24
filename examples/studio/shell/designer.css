@@ -80,16 +80,6 @@
   outline: 3px solid white !important;
   outline-offset: -3px !important;
 }
-.hudBoard button[aria-pressed] span:before {
-  content: '○';
-  display: inline-block;
-  width: 1.6em;
-  color: #b7c7d9;
-}
-.hudBoard button[aria-pressed='true'] span:before {
-  content: '●';
-  color: #91edd3;
-}
 .hudDesigner.running .hudBoard {
   inset: 0;
   width: auto !important;
@@ -132,4 +122,9 @@
   .hudInfo button {
     background: #162433;
   }
+}
+.gameHud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
 }

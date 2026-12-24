@@ -19,6 +19,7 @@ export interface HudOptions {
   frame?: HudFrame;
   longest?: boolean;
   gamepad?: boolean;
+  onPage?: (page: HudPage) => void;
   onAction?: (widget: HudWidget, state: Readonly<HudState>) => void;
   /** Render selectable widgets instead of running their actions. */
   design?: (widget: HudWidget, element: HTMLElement) => void;
@@ -67,6 +68,8 @@ export function mountHud(host: HTMLElement, doc: HudDocument, options: HudOption
         const pressed = !!value;
         if (el.getAttribute('aria-pressed') !== String(pressed)) {
           el.setAttribute('aria-pressed', String(pressed));
+
+          (el.lastElementChild as HTMLElement).style.background = pressed ? w.color : 'transparent';
           el.style.background = pressed ? '#194b46' : '#122538';
           el.style.borderColor = pressed ? w.color : '#557085';
         }
@@ -131,6 +134,14 @@ export function mountHud(host: HTMLElement, doc: HudDocument, options: HudOption
       caption.style.cssText = 'overflow-wrap:anywhere;max-width:100%;pointer-events:none';
       caption.dir = 'auto';
       el.append(caption);
+      if (action && w.action === 'toggle') {
+        const mark = document.createElement('span');
+        mark.ariaHidden = 'true';
+        mark.style.cssText =
+          'position:absolute;left:12px;width:10px;height:10px;border-radius:50%;border:1px solid #aac6d8;pointer-events:none';
+        el.style.paddingInline = '28px';
+        el.append(mark);
+      }
       root.append(el);
       let bar: HTMLElement | undefined;
       if (action) {
@@ -179,6 +190,7 @@ export function mountHud(host: HTMLElement, doc: HudDocument, options: HudOption
     }
     place();
     refresh();
+    options.onPage?.(page);
     if (focus) controls[0]?.focus({ preventScroll: true });
   }
   function navigate(cmd: NavCommand) {
@@ -207,9 +219,14 @@ export function mountHud(host: HTMLElement, doc: HudDocument, options: HudOption
       ]?.focus({ preventScroll: true });
   }
   root.onkeydown = (e) => {
-    const cmd: NavCommand | undefined = (
-      { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Escape: 'back' } as const
-    )[e.key as 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight' | 'Escape'];
+    const commands: Record<string, NavCommand> = {
+      ArrowUp: 'up',
+      ArrowDown: 'down',
+      ArrowLeft: 'left',
+      ArrowRight: 'right',
+      Escape: 'back',
+    } as const;
+    const cmd = commands[e.key];
     if (options.design || !cmd || (cmd === 'back' && page === 'hud')) return;
     e.preventDefault();
     e.stopPropagation();
