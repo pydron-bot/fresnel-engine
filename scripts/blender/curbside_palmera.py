@@ -556,7 +556,34 @@ def cruise_ship():
 
 # ---------------------------------------------------------------- The street
 def food_truck(name, paint, trim, neon):
-    box(0, 1.65, -.7, 2.3, 2.3, 4.9, paint)
+    # A body with a round roof and round ends to it.
+    def section(z, half, low, high, r):
+        arc = [(half-r+r*cos(a), high-r+r*sin(a)) for a in (0, pi/6, pi/3, pi/2)]
+        return [(half, low, z)]+[(x, y, z) for x, y in arc]+[(-x, y, z) for x, y in arc[::-1]]+[(-half, low, z)]
+    loft([section(-3.2, 1.0, .62, 2.6, .3), section(-3.0, 1.15, .5, 2.8, .32), section(1.6, 1.15, .5, 2.8, .32), section(1.78, 1.06, .56, 2.7, .3)], paint, False)
+    # The painted side: a sun coming up out of the waves.
+    def disc(z, y, r, x, col, n=12, turn=2*pi):
+        face([(x, y+r*sin(turn*i/n), z+r*cos(turn*i/n)) for i in range(n if turn > 6 else n+1)], col)
+    disc(-.7, 1.55, .78, -1.156, 'cloth', 12, pi)
+    disc(-.7, 1.55, .56, -1.162, trim, 12, pi)
+    for i in range(7):
+        a = pi*(i+.5)/7
+        face([(-1.156, 1.55+sin(q)*k, -.7+cos(q)*k) for q, k in ((a-.09, .88), (a+.03, .88), (a, 1.16))], 'cloth')
+    for i in range(7):
+        disc(-2.7+.66*i, 1.05, .4, -1.166-.004*(i % 2), 'cloth' if i % 2 else trim, 6, pi)
+    pane(-1.168, 1.02, -.72, 4.7, .07, 'cloth', -pi/2)
+    # The back: a door with a round window, lamps, a step. By the hatch, the board.
+    pane(0, 1.55, -3.215, .9, 1.7, 'cloth', pi)
+    pane(0, 1.55, -3.222, .8, 1.6, paint, pi)
+    face([(-.24*cos(2*pi*i/10), 1.95+.24*sin(2*pi*i/10), -3.23) for i in range(10)], 'glass')
+    box(0, .5, -3.35, 1.7, .08, .34, 'chrome')
+    for s in (-1, 1):
+        box(s*.84, .95, -3.16, .16, .26, .1, 'red')
+    pane(1.158, 1.9, 1.24, .62, .95, 'dark', pi/2)
+    for i in range(5):
+        pane(1.163, 2.2-.15*i, 1.24+(.05 if i % 2 else 0), .44 if i else .3, .05, 'cloth' if i else trim, pi/2)
+    for i in range(8):
+        box(2.4, 2.4, -2.3+3.2*i/7, .07, .07, .07, 'bulb')
     box(0, 1.2, 2.3, 2.1, 1.5, 1.2, paint)
     face([(-.98, 1.95, 2.9), (.98, 1.95, 2.9), (.98, 2.75, 1.78), (-.98, 2.75, 1.78)], 'glass')
     box(0, .75, 2.95, 2.2, .3, .14, 'chrome')
@@ -573,10 +600,10 @@ def food_truck(name, paint, trim, neon):
         z0, z1 = -2.3+3.2*i/6, -2.3+3.2*(i+1)/6
         face([(1.16, 2.75, z1), (2.4, 2.45, z1), (2.4, 2.45, z0), (1.16, 2.75, z0)][::-1], trim if i % 2 else 'cloth')
         face([(1.16, 2.73, z1), (2.4, 2.43, z1), (2.4, 2.43, z0), (1.16, 2.73, z0)], 'cloth')
-    box(0, 2.9, -.7, 2.0, .2, 4.4, 'white')
-    box(0, 3.2, -1.8, .8, .4, .8, 'chrome')
-    bar((1.0, 3.05, -2.7), (1.0, 3.05, 1.3), .07, .07, neon)
-    bar((-1.0, 3.05, -2.7), (-1.0, 3.05, 1.3), .07, .07, neon)
+    box(-.2, 2.95, -1.8, .8, .4, .8, 'chrome')
+    box(-.1, 2.86, .5, 1.2, .16, .9, 'white')
+    for s in (-1, 1):
+        bar((s*.98, 2.8, -2.8), (s*.98, 2.8, 1.4), .07, .07, neon)
     keep(name, 1.8)
 
 
