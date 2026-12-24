@@ -4,7 +4,8 @@
  *
  *   ROADMAP_SHOTS=/some/dir node scripts/curbside-northpass.mjs [--webgpu] [--tier=high] [--only=lodge,arch] [--budget]
  *
- * --budget: drive every road instead, and measure the ten heaviest views on it. Run it on the phone tier.
+ * --budget: drive every road instead, and measure the ten heaviest views on it; nothing may be compiled on the way.
+ * Run it on the phone tier.
  * Serves the sources; no build needed. NORTHPASS_CACHE: where Vite keeps its work.
  */
 import assert from 'node:assert/strict';
@@ -23,7 +24,7 @@ const VIEWS = {
   'lodge-night': { eye: [-300, 236, 3], at: [-326, 300, 9], hour: 21.5 },
   jetty: { eye: [-318, 268, 2.6], at: [-338, 190, 0], hour: 18.1 },
   mirror: { eye: [-300, 246, 2.2], at: [-430, -120, 40], hour: 16.8 },
-  arch: { eye: [232, -300, 14], at: [330, -414, 18], hour: 16.5 },
+  arch: { eye: [272, -312, 26], at: [331, -408, 24], hour: 16.5 },
   falls: { eye: [396, -520, 9], at: [458, -604, 26], hour: 15.5 },
   covered: { eye: [84, -88, 5], at: [50, -58, 5], hour: 17.2 },
   main: { eye: [170, 331, 3.2], at: [70, 326, 4], hour: 17.8 },
@@ -73,6 +74,16 @@ try {
       return out;
     });
     const seen = [];
+    // What is compiled from here on would have been a hitch in play.
+    await page.evaluate(() => {
+      const p = window.curbsideDemo.pipeline.renderer._pipelines, { getForRender } = p;
+      window.__compiled = [];
+      p.getForRender = function (o, ...rest) {
+        const n = this.caches.size, out = getForRender.call(this, o, ...rest);
+        if (this.caches.size > n) window.__compiled.push(`${o.object.name || o.object.type} / ${o.material.name || o.material.type}`);
+        return out;
+      };
+    });
     for (const [x, z, h] of stops) for (const turn of [0, Math.PI]) {
       const r = await page.evaluate(async ([px, pz, a]) => {
         const d = window.curbsideDemo;
@@ -85,6 +96,9 @@ try {
     }
     const worst = [...new Set([...[...seen].sort((a, b) => b.triangles - a.triangles).slice(0, 10), ...[...seen].sort((a, b) => b.draws - a.draws).slice(0, 10)])];
     console.table(worst);
+    const compiled = await page.evaluate(() => window.__compiled);
+    console.log(`${stops.length * 2} views, ${compiled.length} pipelines compiled in play`, compiled);
+    if (phone) assert.deepEqual(compiled, []);
     if (phone) for (const w of worst) assert.ok(w.draws <= DRAWS && w.triangles <= TRIANGLES, `over budget at ${w.x}, ${w.z}: ${w.draws} draws, ${w.triangles} triangles`);
   } else {
     await page.evaluate(() => {

@@ -45,8 +45,8 @@ function parkMaterial(standing: N): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial();
   m.name = 'northpass-park';
   const paint = varying(attribute('color', 'vec4'), 'vParkPaint'), kind = paint.a.mul(255);
-  const is = (f: number): N => step(abs(kind.sub(f)), 17.9);
-  const lamp = is(0), glass = is(36), pool = is(72), metal = is(108), stone = is(144), shingle = is(180), plank = is(216), log = is(255);
+  const is = (f: number): N => step(abs(kind.sub(f)), 8.9);
+  const lamp = is(0), glass = is(36), pool = is(72), metal = is(108), stone = is(144), shingle = is(180), plank = is(216), bark = is(234), log = is(255);
   const p = standing, up = TSL.normalWorld.y, w = positionWorld.xz;
   const run = p.x.add(p.z).mul(0.7);
   m.colorNode = Fn(() => {
@@ -59,6 +59,9 @@ function parkMaterial(standing: N): THREE.MeshStandardNodeMaterial {
     const grit = ubNoise(vec2(run.mul(1.9), p.y.mul(2.4))).mul(0.7).add(ubNoise(vec2(run.mul(7), p.y.mul(8))).mul(0.4)).add(0.42);
     const tone = float(1).toVar();
     tone.assign(mix(tone, grain.mul(0.75).add(0.6), log));
+    // Bark: plates that run up the trunk, black in between.
+    const plates = ubNoise(vec2(p.x.sub(p.z).mul(2.6), p.y.mul(0.34)).add(ubNoise(vec2(run.mul(1.3), p.y.mul(0.9))).mul(0.6)));
+    tone.assign(mix(tone, smoothstep(0.3, 0.62, plates).mul(0.75).add(0.34).mul(ubNoise(vec2(run.mul(13), p.y.mul(2.7))).mul(0.5).add(0.78)), bark));
     tone.assign(mix(tone, boards.mul(0.75).add(0.6), plank));
     tone.assign(mix(tone, shakes, shingle));
     tone.assign(mix(tone, grit, stone));
@@ -74,7 +77,7 @@ function parkMaterial(standing: N): THREE.MeshStandardNodeMaterial {
     // The springs: clear green over pale stone, deepest in the middle.
     const swirl = ubNoise(w.mul(0.9).add(uTime.mul(0.12))).mul(0.4).add(0.8);
     c.assign(mix(c, c.mul(swirl), pool));
-    c.mulAssign(float(1).sub(islandEnv.wetness.mul(0.34).mul(max(max(log, plank), max(stone, shingle)))));
+    c.mulAssign(float(1).sub(islandEnv.wetness.mul(0.34).mul(max(max(log, bark), max(plank, max(stone, shingle))))));
     return vec4(c.mul(ubCloudShade(w)), 1);
   })();
   const wet = islandEnv.wetness;
@@ -90,12 +93,15 @@ function parkMaterial(standing: N): THREE.MeshStandardNodeMaterial {
   return m;
 }
 
+/** What stands upright on a slope. The rest lies on it, or goes along it: tracks, bridges, crags, canoes. */
+const UPRIGHT = new Set(['Lodge', 'Cabin0', 'Cabin1', 'Mill', 'Lookout', 'Gateway', 'TunnelTree', 'Kiosk', 'Camper', 'Locker', 'MotelSign']);
+
 /** Models put down where they stand, in one mesh. A bridge comes as its half: the other is the same, turned about. */
 function join(put: readonly ParkPiece[], models: ReadonlyMap<string, THREE.Mesh>): THREE.BufferGeometry {
   const pieces = put.flatMap((p) => (models.get(p.model)!.userData.half ? [p, { ...p, rot: p.rot + Math.PI }] : [p]));
   let corners = 0, turns = 0;
   for (const p of pieces) { const g = models.get(p.model)!.geometry; corners += g.attributes.position.count; turns += g.index!.count; }
-  const place = new Float32Array(corners * 3), facing = new Int8Array(corners * 4), paint = new Uint8Array(corners * 4), index = corners > 65535 ? new Uint32Array(turns) : new Uint16Array(turns);
+  const place = new Float32Array(corners * 3), facing = new Int8Array(corners * 4), paint = new Uint8Array(corners * 4), foot = new Float32Array(corners * 2), index = corners > 65535 ? new Uint32Array(turns) : new Uint16Array(turns);
   let c = 0, i = 0;
   const v = new THREE.Vector3(), n = new THREE.Vector3();
   for (const p of pieces) {
@@ -104,7 +110,9 @@ function join(put: readonly ParkPiece[], models: ReadonlyMap<string, THREE.Mesh>
     for (let k = 0; k < position.count; k++, c++) {
       v.fromBufferAttribute(position, k).applyMatrix4(mesh.matrixWorld);
       n.fromBufferAttribute(normal, k);
-      place.set([p.x + v.x * cs + v.z * sn, v.y + (p.y ?? 0), p.z - v.x * sn + v.z * cs], c * 3);
+      const x = p.x + v.x * cs + v.z * sn, z = p.z - v.x * sn + v.z * cs;
+      place.set([x, v.y + (p.y ?? 0), z], c * 3);
+      foot.set(UPRIGHT.has(p.model) ? [p.x, p.z] : [x, z], c * 2);
       facing.set([(n.x * cs + n.z * sn) * 127, n.y * 127, (-n.x * sn + n.z * cs) * 127, 0], c * 4);
       for (let j = 0; j < 4; j++) paint[c * 4 + j] = Math.round(color.getComponent(k, j) * 255);
     }
@@ -113,6 +121,7 @@ function join(put: readonly ParkPiece[], models: ReadonlyMap<string, THREE.Mesh>
   out.setAttribute('position', new THREE.BufferAttribute(place, 3));
   out.setAttribute('normal', new THREE.BufferAttribute(facing, 4, true));
   out.setAttribute('color', new THREE.BufferAttribute(paint, 4, true));
+  out.setAttribute('aFoot', new THREE.BufferAttribute(foot, 2));
   out.setIndex(new THREE.BufferAttribute(index, 1));
   out.computeBoundingSphere();
   return out;
@@ -121,7 +130,7 @@ function join(put: readonly ParkPiece[], models: ReadonlyMap<string, THREE.Mesh>
 // --- Stone the land's own grid is too coarse for ---------------------------------------------------------------------
 
 /** A sheet of points over the land, `rows` × `cols`, each at its own height above the sea. */
-function sheet(rows: number, cols: number, at: (r: number, c: number) => [number, number, number], ground: (x: number, z: number) => number, flip = false): THREE.BufferGeometry {
+function sheet(rows: number, cols: number, at: (r: number, c: number) => [number, number, number], ground: (x: number, z: number) => number): THREE.BufferGeometry {
   const real = new Float32Array(rows * cols * 3), low = new Float32Array(rows * cols * 3), idx: number[] = [], uvs = new Float32Array(rows * cols * 2);
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
@@ -129,7 +138,7 @@ function sheet(rows: number, cols: number, at: (r: number, c: number) => [number
       real.set([x, y, z], i * 3);
       low.set([x, y - ground(x, z), z], i * 3);
       uvs.set([c / (cols - 1), r / (rows - 1)], i * 2);
-      if (r && c) { const a = i - cols - 1, b = i - cols, d = i - 1; idx.push(...(flip ? [a, b, d, b, i, d] : [a, d, b, b, d, i])); }
+      if (r && c) { const a = i - cols - 1, b = i - cols, d = i - 1; idx.push(a, d, b, b, d, i); }
     }
   }
   // Lit as it stands, drawn as it lies on the land.
@@ -145,30 +154,34 @@ function sheet(rows: number, cols: number, at: (r: number, c: number) => [number
 
 const swell = (x: number, z: number): number => Math.sin(x * 0.31 + 1.3) * Math.cos(z * 0.27) * 0.5 + Math.sin(x * 0.73 - z * 0.61) * 0.3 + Math.sin(x * 1.7 + z * 1.3) * 0.2;
 
-/** The cliff the falls go over: a shelf out from the lip, and a wall down to the pool. */
-function cliff(lift: WorldLift): THREE.BufferGeometry {
+/** The cliff the falls go over: a shelf out from the lip, level with the land on either hand, and a wall down to the pool. */
+export function cliff(lift: WorldLift): THREE.BufferGeometry {
   const { x, z, dx, dz, edge, top, foot, wide } = FALLS, SIDE = 50, COLS = 34, SHELF = 5, WALL = 13;
   return sheet(SHELF + WALL, COLS, (r, c) => {
     const u = (c / (COLS - 1) - 0.5) * 2 * SIDE, off = Math.max(0, Math.abs(u) - wide / 2 - 1);
-    const crown = top - 0.9 + Math.min(9, off * 0.75) * (0.75 + 0.35 * swell(u, 3));
+    const aside = Math.min(1, off / 9), land = (o: number) => lift.height(x + dx * o + dz * u, z + dz * o - dx * u);
+    // By the water the lip itself; away from it, what the land there comes to, and a little stone on that.
+    const crown = (o: number) => (top - 0.9) * (1 - aside) + (land(o) + 0.5 + 0.9 * swell(u, 3)) * aside;
+    // It comes forward on both sides of the water, and further out it bends round into the gorge's walls.
+    const forward = off > 0 ? Math.max(0, 7 - off * 0.3) * 0.35 + Math.max(0, Math.abs(u) - 26) * 0.16 : 0;
     let out: number, y: number;
     if (r < SHELF) {
-      out = -6 + ((edge + 6) * r) / (SHELF - 1);
-      y = crown;
+      out = -6 + ((edge + 6) * r) / (SHELF - 1) + forward;
+      y = crown(out);
     } else {
       const k = (r - SHELF + 1) / WALL;
-      y = crown + (foot - 6 - crown) * k;
+      const lip = crown(edge + forward);
+      y = lip + (foot - 6 - lip) * k;
       // It leans out in ledges, and stands back from the water.
-      out = edge + k * 7 + Math.floor(k * 4.2) * 0.9 + swell(u * 1.2, y * 0.6) * (off > 0 ? 3 : 0.8);
+      out = edge + k * 7 + Math.floor(k * 4.2) * 0.9 + swell(u * 1.2, y * 0.6) * (off > 0 ? 3 : 0.8) + forward;
     }
-    out -= off > 0 ? Math.max(0, 7 - off * 0.3) * -0.35 - Math.max(0, Math.abs(u) - 26) * 0.16 : 0;
     const px = x + dx * out + dz * u, pz = z + dz * out - dx * u;
-    return [px, Math.max(y, r < SHELF ? lift.height(px, pz) - 0.6 : -Infinity), pz];
-  }, (px, pz) => lift.height(px, pz), true);
+    return [px, y, pz];
+  }, (px, pz) => lift.height(px, pz));
 }
 
 /** The hill over the tunnel, laid on what is drawn there. */
-function hillMesh(hill: HillOver, lift: WorldLift): THREE.BufferGeometry[] {
+export function hillMesh(hill: HillOver, lift: WorldLift): THREE.BufferGeometry[] {
   return hill.spans.map((s) => {
     const length = Math.hypot(s.to[0] - s.from[0], s.to[1] - s.from[1]), rows = Math.round(length / 3) + 1, cols = Math.round((HILL_SIDE * 2) / 3) + 1;
     const dx = (s.to[0] - s.from[0]) / length, dz = (s.to[1] - s.from[1]) / length;
@@ -176,7 +189,7 @@ function hillMesh(hill: HillOver, lift: WorldLift): THREE.BufferGeometry[] {
       const run = 0.02 + ((length - 0.04) * r) / (rows - 1), side = (c / (cols - 1) - 0.5) * 2 * (HILL_SIDE - 0.05), x = s.from[0] + dx * run + dz * side, z = s.from[1] + dz * run - dx * side;
       const over = hill.over(x, z);
       return [x, lift.height(x, z) + (over > 0.4 ? over + swell(x, z) * 0.35 * Math.min(1, over / 6) : -0.6), z];
-    }, (x, z) => lift.height(x, z), true);
+    }, (x, z) => lift.height(x, z));
   });
 }
 
@@ -191,7 +204,7 @@ function hillMaterial(lift: WorldLift): THREE.MeshStandardNodeMaterial {
     const c = mix(turf, rock(w.add(vec2(y.mul(0.23), 0)), y), bare).toVar();
     const spray = float(1).sub(smoothstep(8, 34, w.sub(vec2(FALLS.x + FALLS.dx * 34, FALLS.z + FALLS.dz * 34)).length())).toVar();
     const moss = smoothstep(0.42, 0.7, ubNoise(vec2(w.x.add(w.y).mul(0.4), y.mul(0.19)))).mul(spray);
-    c.assign(mix(c.mul(float(1).sub(spray.mul(0.45))), srgb(0.2, 0.3, 0.12), moss.mul(0.8)));
+    c.assign(mix(c.mul(float(1).sub(spray.mul(0.22))), srgb(0.27, 0.37, 0.16), moss.mul(0.6)));
     return vec4(c.mul(float(1).sub(islandEnv.wetness.mul(0.3))).mul(ubCloudShade(w)), 1);
   })();
   addWorldLight(m);
@@ -208,7 +221,7 @@ function falls(lift: WorldLift): THREE.Mesh {
     const out = t < 0 ? edge + t * 7.5 : edge + t * 4.4, y = t < 0 ? top + 0.1 : top + 0.1 - (G * t * t) / 2;
     const spread = 1 + Math.max(0, t) * 0.06;
     return [x + dx * out + dz * u * spread, y + Math.cos((u / wide) * Math.PI) * 0.5, z + dz * out - dx * u * spread];
-  }, (px, pz) => lift.height(px, pz), true);
+  }, (px, pz) => lift.height(px, pz));
   const m = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false, roughness: 0.55, side: THREE.DoubleSide });
   m.name = 'northpass-falls';
   const t = uv().y.mul(drop + 1.6).sub(1.6), across = uv().x.mul(wide), when = uTime.sub(t);
@@ -514,7 +527,7 @@ function signs(pieces: readonly ParkPiece[], lots: CityMapFile['lots']): THREE.M
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
-  const pos: number[] = [], nor: number[] = [], uvs: number[] = [], glow: number[] = [], idx: number[] = [];
+  const pos: number[] = [], nor: number[] = [], uvs: number[] = [], glow: number[] = [], foot: number[] = [], idx: number[] = [];
   /** A board of the atlas (its middle and half size, in the atlas's pixels) at (x, z) of something turned `rot`. */
   const board = (at: { x: number; z: number; rot: number }, x: number, y: number, z: number, w: number, h: number, turn: number, [ax, ay, hw, hh]: readonly number[], neon: number) => {
     const c = Math.cos(at.rot), s = Math.sin(at.rot), a = at.rot + turn, i = pos.length / 3, cx = at.x + x * c + z * s, cz = at.z - x * s + z * c;
@@ -523,6 +536,7 @@ function signs(pieces: readonly ParkPiece[], lots: CityMapFile['lots']): THREE.M
       nor.push(Math.sin(a), 0, Math.cos(a));
       uvs.push((ax + u * hw) / WIDE, 1 - (ay - v * hh) / TALL);
       glow.push(neon);
+      foot.push(at.x, at.z);
     }
     idx.push(i, i + 1, i + 2, i, i + 2, i + 3);
   };
@@ -539,9 +553,11 @@ function signs(pieces: readonly ParkPiece[], lots: CityMapFile['lots']): THREE.M
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   g.setAttribute('aNeon', new THREE.Float32BufferAttribute(glow, 1));
+  g.setAttribute('aFoot', new THREE.Float32BufferAttribute(foot, 2));
   g.setIndex(idx);
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
   m.name = 'northpass-signs';
+  m.userData.standsAt = attribute('aFoot', 'vec2');
   const paint: N = (texture(map, uv()) as N).toVar(), neon: N = attribute('aNeon', 'float');
   m.colorNode = vec4(paint.rgb, 1);
   // The tubes: the paint's own bright strokes. One of them has buzzed since June.
@@ -595,6 +611,7 @@ export function buildPark({ parent, map, tier, collision, lift, canopy }: ParkCo
   const boards = signs(pieces, map.lots);
   add(boards);
   const wood = parkMaterial(vec3(positionWorld.x, varying(positionGeometry.y, 'vStanding'), positionWorld.z));
+  wood.userData.standsAt = attribute('aFoot', 'vec2');
   let gone = false;
   const ready = new GLTFLoader().loadAsync(curbsideAssetUrl('curbside/park.glb') + '?v=' + CURBSIDE_GAME_VERSION).then(({ scene }) => {
     const models = new Map<string, THREE.Mesh>();

@@ -10,6 +10,7 @@ import { bakeMapField } from '../examples/curbside-city/island/islandGround';
 import { graphFromMap } from '../examples/curbside-city/island/islandMap';
 import { ROAD_GRADE, alongSpan, bakeTerrain, cliffWalls, hillPull, roughHeight } from '../examples/curbside-city/island/terrain';
 import { FALLS, hillOver, parkScenes, parkSolids, straight } from '../examples/curbside-city/parkLayout';
+import { cliff, hillMesh } from '../examples/curbside-city/park';
 import { placesOf } from '../examples/curbside-city/placeLife';
 import { PLACES } from '../examples/curbside-city/places';
 import { VEHICLE_SPECS } from '../examples/curbside-city/vehicles';
@@ -142,9 +143,12 @@ describe('Northpass', () => {
     }
   });
 
+  // Planted once for the tests that walk among them.
+  const site = { map, props: map.props ?? [], graph, field: bakeMapField(map, graph), forest: null, land: lift, own: { stands: solids, over: hill.over } };
+  const planted = planFoliage(PLACES.northpass.foliage!, site);
+
   it('grows a forest of its own on every ground it names, none of it on a cliff or a peak', () => {
-    const site = { map, props: map.props ?? [], graph, field: bakeMapField(map, graph), forest: null, land: lift, own: { stands: solids, over: hill.over } };
-    const plan = planFoliage(PLACES.northpass.foliage!, site), count = new Map<string, number>();
+    const plan = planted, count = new Map<string, number>();
     for (const p of plan.plants) count.set(p.kind, (count.get(p.kind) ?? 0) + 1);
     expect(plan.plants.length).toBeGreaterThan(25_000);
     for (const k of ['cedar', 'firTall', 'birch', 'aspen', 'larch', 'maple', 'snag', 'fern', 'fallenLog', 'boulderRound']) expect(count.get(k) ?? 0, k).toBeGreaterThan(30);
@@ -159,10 +163,12 @@ describe('Northpass', () => {
   });
 
   it('has paths its hikers can walk, clear of trees, walls and buildings, and posts for its rangers', () => {
-    const site = { map, props: map.props ?? [], graph, field: bakeMapField(map, graph), forest: null, land: lift, own: { stands: solids, over: hill.over } };
-    const trunks = planFoliage(PLACES.northpass.foliage!, site).solids, walls = cliffWalls(land, graph, map.terrain!.spans), blocks = solids.flatMap((b) => [...straight(b)]);
+    const trunks = new Map<string, typeof planted.solids>(), square = (v: number) => Math.floor(v / 8);
+    for (const t of planted.solids) { const k = `${square(t.x)},${square(t.z)}`; trunks.set(k, [...(trunks.get(k) ?? []), t]); }
+    const around = [-1, 0, 1].flatMap((i) => [-1, 0, 1].map((j) => [i, j]));
+    const walls = cliffWalls(land, graph, map.terrain!.spans), blocks = solids.flatMap((b) => [...straight(b)]);
     const wrong = new Set<string>(), check = (x: number, z: number, r: number, what: string) => {
-      if (trunks.some((s) => Math.hypot(s.x - x, s.z - z) < (s.shape === 'circle' ? s.r : 0.4) + r)) wrong.add(`${what}: a tree`);
+      if (around.some(([i, j]) => trunks.get(`${square(x) + i},${square(z) + j}`)?.some((s) => Math.hypot(s.x - x, s.z - z) < (s.shape === 'circle' ? s.r : 0.4) + r))) wrong.add(`${what}: a tree`);
       if (walls.some((w) => x > w.minX - r && x < w.maxX + r && z > w.minZ - r && z < w.maxZ + r)) wrong.add(`${what}: a cliff at ${x.toFixed()}, ${z.toFixed()}`);
       if (blocks.some((b) => Math.abs(b.x - x) < b.w / 2 + r && Math.abs(b.z - z) < b.d / 2 + r)) wrong.add(`${what}: a building at ${x.toFixed()}, ${z.toFixed()}`);
       if (site.props.some((p) => Math.hypot(p.x - x, p.z - z) < 0.5 + r)) wrong.add(`${what}: a prop at ${x.toFixed()}, ${z.toFixed()}`);
@@ -173,6 +179,17 @@ describe('Northpass', () => {
     for (const w of walks) for (let i = 1; i < w.way!.length; i++) for (let k = 0; k < 1; k += 0.2) check(w.way![i - 1][0] + (w.way![i][0] - w.way![i - 1][0]) * k, w.way![i - 1][1] + (w.way![i][1] - w.way![i - 1][1]) * k, 0.45, `the walk from ${w.way![0].map(Math.round)}`);
     for (const p of places.filter((q) => q.kind === 'ranger')) { check(p.x, p.z, 0.35, `the ranger at ${p.x}, ${p.z}`); if (graph.onRoad(p.x, p.z)) wrong.add(`the ranger at ${p.x}, ${p.z}: a road`); }
     expect([...wrong]).toEqual([]);
+  });
+
+  it('faces the rock of the falls and of the tunnel’s hill to the open air, and meets the land beside the falls', () => {
+    const rockface = cliff(lift), { position, normal } = rockface.attributes, COLS = 34;
+    const out = (i: number) => normal.getX(i) * FALLS.dx + normal.getZ(i) * FALLS.dz;
+    let shelf = 0, wall = 0;
+    for (let i = 0; i < position.count; i++) if (i < COLS * 4) shelf += normal.getY(i) / (COLS * 4); else if (i >= COLS * 6) wall += out(i) / (position.count - COLS * 6);
+    expect(shelf).toBeGreaterThan(0.6);
+    expect(wall).toBeGreaterThan(0.6);
+    for (const c of [0, 6, 27, 33]) for (let r = 0; r < 5; r++) expect(Math.abs(position.getY(r * COLS + c))).toBeLessThan(2.5);
+    for (const g of hillMesh(hill, lift)) expect(Array.from({ length: g.attributes.normal.count }, (_, i) => g.attributes.normal.getY(i)).every((y) => y > 0)).toBe(true);
   });
 
   it('ships the whole kit in under 700 KB, every piece it places modelled and shaded', async () => {

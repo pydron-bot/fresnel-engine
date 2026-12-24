@@ -378,8 +378,9 @@ export function markHighwayJunctions(b: Builder, g: RoadGraph): void {
 /**
  * The map's kerbs, for the engine's kerb stones (`createKerbs`): both sides of every street in town, round the City's
  * corners and along the boulevards' medians, flush at crossings and driveways, broken where another road runs over.
+ * `stretch`: the longest straight between two points, m, so that on hills they follow the land.
  */
-export function pavingKerbs(g: RoadGraph, pads: readonly PavingPad[], city: boolean, painted: (x: number, z: number) => boolean = () => false): KerbLine[] {
+export function pavingKerbs(g: RoadGraph, pads: readonly PavingPad[], city: boolean, painted: (x: number, z: number) => boolean = () => false, stretch = Infinity): KerbLine[] {
   const lines: KerbLine[] = [];
   const P: Pose = { x: 0, z: 0, tx: 0, tz: 1 };
   const CELL = 16;
@@ -453,7 +454,7 @@ export function pavingKerbs(g: RoadGraph, pads: readonly PavingPad[], city: bool
         const red = painted(x, z);
         const last = points.length;
         const bent = P.tx * hx + P.tz * hz < 0.9985 || red !== paint;
-        if (last > 1 && !bent && points[last - 1].drop === drop && points[last - 2].drop === drop) points[last - 1] = { x, z, drop };
+        if (last > 1 && !bent && points[last - 1].drop === drop && points[last - 2].drop === drop && Math.hypot(points[last - 2].x - x, points[last - 2].z - z) <= stretch) points[last - 1] = { x, z, drop };
         else {
           points.push({ x, z, drop });
           if (bent) {

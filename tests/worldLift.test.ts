@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
+import { attribute } from 'three/tsl';
 import { WorldLift, cullOn, liftOf } from '../src/kits/urban/index';
+import { compileNodeMaterial } from './fixtures/nodeShaders';
 
 /** A ramp up to the east, 1 in 4, with a pit in its middle that a bridge crosses. */
 const COLS = 41, ROWS = 41, CELL = 4;
@@ -113,6 +115,65 @@ describe('WorldLift', () => {
     stop();
     expect(seen).toEqual([['quad', true], ['scene', false], ['quad', true], ['scene', false]]);
     l.dispose();
+  });
+
+  it('raises a material that says where its things stand by the land there, not by the land under each corner', () => {
+    const l = hill(), scene = new THREE.Scene(), renderer = { _nodes: null, _renderScene() {} };
+    l.install(scene, renderer as unknown as THREE.WebGPURenderer);
+    const g = new THREE.PlaneGeometry(20, 20), feet = new THREE.BufferAttribute(new Float32Array(8), 2);
+    g.setAttribute('aFoot', feet);
+    for (const backend of ['wgsl', 'glsl'] as const) {
+      // The spot the height is read at: the foot, or the corner put through the model's matrix.
+      const uses = (standing: boolean) => {
+        const m = new THREE.MeshBasicNodeMaterial();
+        if (standing) m.userData.standsAt = attribute('aFoot', 'vec2');
+        const mesh = new THREE.Mesh(g, m);
+        scene.add(mesh);
+        const { vertex } = compileNodeMaterial(mesh, scene, new THREE.PerspectiveCamera(), backend);
+        scene.remove(mesh);
+        return vertex.split('\n').filter((line) => /textureLoad|texelFetch|textureSampleLevel|textureLod/.test(line)).length > 0 && /aFoot/.test(vertex);
+      };
+      expect(uses(true), backend).toBe(true);
+      expect(uses(false), backend).toBe(false);
+    }
+    l.dispose();
+  });
+
+  it('cuts a long road until it lies on the land, in the same order, and opens no crack in it', () => {
+    const N = 41, rolling = new Float32Array(N * N);
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) rolling[r * N + c] = Math.sin(c * 0.4) * 4 + Math.cos(r * 0.7) * 2;
+    const l = new WorldLift({ minX: -80, minZ: -80, cell: 4, cols: N, rows: N, heights: rolling });
+    // Two lengths of road, one after the other: joined corner to corner, drawn as two groups.
+    const road = new THREE.PlaneGeometry(120, 12, 2, 1);
+    road.rotateX(-Math.PI / 2);
+    road.addGroup(0, 6, 1);
+    road.addGroup(6, 6, 0);
+    const g = l.drape(road), { position, uv } = g.attributes, at = (i: number) => new THREE.Vector3().fromBufferAttribute(position as THREE.BufferAttribute, g.index!.getX(i));
+    expect(g.groups.map((q) => q.materialIndex)).toEqual([1, 0]);
+    expect(g.groups[0].count + g.groups[1].count).toBe(g.index!.count);
+    const edges = new Map<string, number>();
+    let area = 0;
+    for (let t = 0; t < g.index!.count; t += 3) {
+      const [a, b, c] = [at(t), at(t + 1), at(t + 2)], mid = a.clone().add(b).add(c).divideScalar(3);
+      const across = b.clone().sub(a).cross(c.clone().sub(a)).y / 2;
+      expect(across).toBeGreaterThan(0);
+      area += across;
+      expect(Math.abs((l.height(a.x, a.z) + l.height(b.x, b.z) + l.height(c.x, c.z)) / 3 - l.height(mid.x, mid.z))).toBeLessThan(0.2);
+      for (const [u, v] of [[a, b], [b, c], [c, a]]) {
+        const k = [u, v].map((p) => `${p.x.toFixed(4)},${p.z.toFixed(4)}`).sort().join(' ');
+        edges.set(k, (edges.get(k) ?? 0) + 1);
+      }
+    }
+    expect(area).toBeCloseTo(120 * 12, 3);
+    // Every edge but the outline's has a triangle on both sides.
+    for (const [k, n] of edges) {
+      const [[ax, az], [bx, bz]] = k.split(' ').map((p) => p.split(',').map(Number)), rim = (ax === bx && Math.abs(ax) === 60) || (az === bz && Math.abs(az) === 6);
+      expect(n, k).toBe(rim ? 1 : 2);
+    }
+    for (let i = 0; i < position.count; i++) expect(uv.getX(i)).toBeCloseTo((position.getX(i) + 60) / 120, 5);
+    // On level ground there is nothing to cut.
+    const level = new WorldLift({ minX: -80, minZ: -80, cell: 4, cols: N, rows: N, heights: new Float32Array(N * N) });
+    expect(level.drape(road).index!.count).toBe(12);
   });
 
   it('refuses a grid that is short of heights', () => {
