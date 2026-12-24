@@ -3,7 +3,8 @@
 #  1. `check`: typechecks engine, demos, tests and Studio; builds the npm library and compiles against the packed
 #     package; relay, room and online tests.
 #  2. `test`: the Vitest suite in 3 shards.
-#  3. `build`: the demos and both offline games, uploaded once as `dist-demo/`.
+#  3. `build`: the demos and the three offline games, uploaded once as `dist-demo/`. Storm Rescue is built on the packed
+#     library, as `external-game` plays it.
 #  4. `studio`: the editors, from source. `play`: the games and the built Studio, by touch and key, offline and through
 #     an update. `smoke`: every page on both renderers. `bench`: Curbside's phone budgets.
 #  5. `external-game`: installs the packed library outside this repository and plays Storm Rescue built on it.
@@ -74,6 +75,7 @@ jobs:
       - run: npm ci
       # `npm run build:demo` without its typecheck, which `check` runs.
       - run: npm run build:site
+      - run: npm run build && npm run build:storm-rescue
       - uses: actions/upload-artifact@v4
         with:
           name: dist-demo
@@ -166,6 +168,8 @@ jobs:
             run: REGIONS=northridge,sterling npm run test:curbside:regions
           - name: tour
             run: npm run test:tour -- --phone
+          - name: installed apps
+            run: npm run test:pwa
           - name: offline
             run: |
               TETHER_DIST=dist-demo/tether npm run test:tether:offline

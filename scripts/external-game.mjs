@@ -13,13 +13,13 @@
  *   npm run build && npm run test:external        (--out=<dir> keeps screenshots, --backend=webgl|webgpu plays one)
  */
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { extname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildGame, bytesIn, filesIn, installGame } from './external-build.mjs';
 import { launchGpuBrowser } from './headless-gpu.mjs';
+import { installPacked, npm } from './packed-game.mjs';
 import { checkScene, watchScene } from './scene-check.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).map((a) => a.replace(/^--/, '').split('=')));
@@ -33,10 +33,13 @@ const SECOND = FIRST.replace(/\d+\.\d+$/, (rest) => Number(rest.split('.')[0]) +
 const started = Date.now();
 const say = (text) => console.log(`${String(Math.round((Date.now() - started) / 1000)).padStart(4)} s  ${text}`);
 
+const filesIn = (dir) =>
+  readdirSync(dir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name));
+
 // ---------------------------------------------------------------- the copy
 
 function install() {
-  const { artifact } = installGame(work);
+  const { artifact } = installPacked('external/storm-rescue', work);
   say(`installed ${artifact.filename} (${(artifact.size / 1e6).toFixed(1)} MB) outside the repository`);
 }
 
@@ -71,9 +74,12 @@ function checkImports() {
 }
 
 function build(release) {
+  npm(game, 'run', 'build');
   const out = join(work, 'release-' + release);
-  const files = buildGame(game, out);
-  say(`release ${release} typechecked and built: ${files.length} files, ${(bytesIn(files) / 1e6).toFixed(1)} MB`);
+  cpSync(join(game, 'dist'), out, { recursive: true });
+  rmSync(join(game, 'dist'), { recursive: true });
+  const files = filesIn(out);
+  say(`release ${release} typechecked and built: ${files.length} files, ${(files.reduce((n, f) => n + readFileSync(f).byteLength, 0) / 1e6).toFixed(1)} MB`);
   return out;
 }
 
