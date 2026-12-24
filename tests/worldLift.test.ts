@@ -93,6 +93,28 @@ describe('WorldLift', () => {
     expect(liftOf(scene)).toBeNull();
   });
 
+  it('leaves the full-screen passes of a frame alone', () => {
+    const l = hill(), scene = new THREE.Scene(), quad = new THREE.QuadMesh();
+    const eye = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(quad.camera.projectionMatrix, quad.camera.matrixWorldInverse));
+    const middle = new THREE.Sphere(new THREE.Vector3(), 1), seen: [string, boolean][] = [];
+    const renderer = {
+      _nodes: null,
+      _renderScene(what: THREE.Object3D) {
+        seen.push([what === scene ? 'scene' : 'quad', eye.intersectsSphere(middle)]);
+        if (what === scene) { this._renderScene(quad); seen.push(['scene', eye.intersectsSphere(middle)]); }
+      },
+    };
+    l.install(scene, renderer as unknown as THREE.WebGPURenderer);
+    // The land in the middle lies far below the one who looks.
+    l.focus(80, 0);
+    const stop = cullOn(l);
+    renderer._renderScene(quad);
+    renderer._renderScene(scene);
+    stop();
+    expect(seen).toEqual([['quad', true], ['scene', false], ['quad', true], ['scene', false]]);
+    l.dispose();
+  });
+
   it('refuses a grid that is short of heights', () => {
     expect(() => new WorldLift({ minX: 0, minZ: 0, cell: 1, cols: 3, rows: 3, heights: new Float32Array(8) })).toThrow();
   });

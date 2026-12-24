@@ -111,7 +111,7 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
   paving.receiveShadow = true;
   if (opts.lift) for (const m of mats) {
     // On hills: lit as the road lies, and a little nearer than the land it is cut into (1 cm at 20 m, 25 cm at 100).
-    // No slope factor: the slope of a long sliver of road is noise, and it drew the road over the cars on it.
+    // No slope factor: from a low camera it would bring a far road metres nearer, over the wheels on it.
     opts.lift.layOn(m);
     m.polygonOffset = true;
     m.polygonOffsetFactor = 0;

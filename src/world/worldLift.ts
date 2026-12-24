@@ -62,7 +62,6 @@ export class WorldLift {
   private readonly high: Float32Array;
   private readonly blockCols: number;
   private scene: THREE.Scene | null = null;
-  private restore: (() => void) | null = null;
   private carried: { from: THREE.Vector3; facing: THREE.Quaternion; to: THREE.Vector3 } | null = null;
 
   constructor(grid: LiftGrid) {
@@ -266,19 +265,12 @@ export class WorldLift {
     patchMaterials();
     patchCulling();
     keyByLift(renderer);
+    drawByLift(renderer);
     this.scene = scene;
     scene.userData.worldLift = this;
-    // Renders nest (a shadow map within a frame): each puts back what it found.
-    const { onBeforeRender, onAfterRender } = scene;
-    const stack: (WorldLift | null)[] = [];
-    scene.onBeforeRender = (...a) => { stack.push(drawing); drawing = this; onBeforeRender.apply(scene, a); };
-    scene.onAfterRender = (...a) => { onAfterRender.apply(scene, a); drawing = stack.pop() ?? null; };
-    this.restore = () => { scene.onBeforeRender = onBeforeRender; scene.onAfterRender = onAfterRender; };
   }
 
   dispose(): void {
-    this.restore?.();
-    this.restore = null;
     if (this.scene?.userData.worldLift === this) delete this.scene.userData.worldLift;
     this.scene = null;
     if (drawing === this) drawing = null;
@@ -374,6 +366,29 @@ function keyByLift(renderer: THREE.WebGPURenderer): void {
     return lift ? key ^ (KEY + lift.texture.id * 7919) : key;
   };
   nodes.liftKeys = true;
+}
+
+const drawsByLift = new WeakSet<object>();
+/**
+ * While `renderer` draws or compiles a scene, it culls for that scene's lift, and for none in any other. Draws nest: a
+ * full-screen pass within a frame has a quad at (0, 0), which is not under the hill there.
+ */
+function drawByLift(renderer: THREE.WebGPURenderer): void {
+  if (drawsByLift.has(renderer)) return;
+  drawsByLift.add(renderer);
+  type Draws = (scene: THREE.Object3D, camera: THREE.Camera, ...rest: unknown[]) => unknown;
+  const r = renderer as unknown as { _renderScene?: Draws; compileAsync?: Draws; _initialized?: boolean; init(): Promise<unknown> };
+  const { _renderScene: draw, compileAsync: compile } = r;
+  const under = (lift: WorldLift | null, run: () => unknown): unknown => {
+    const stop = cullOn(lift);
+    try { return run(); } finally { stop(); }
+  };
+  if (draw) r._renderScene = function (scene, ...rest) { return under(liftOf(scene), () => draw.call(this, scene, ...rest)); };
+  // Culls before its first wait, once the renderer has started.
+  if (compile) r.compileAsync = async function (scene, camera, target, ...rest) {
+    if (!this._initialized) await this.init();
+    return under(liftOf(scene) ?? liftOf(target as THREE.Object3D | null), () => compile.call(this, scene, camera, target, ...rest));
+  };
 }
 
 // --- Ground ----------------------------------------------------------------------------------------------------------
