@@ -1,6 +1,6 @@
 /**
  * Where the player has come to, at the edge of the picture for a few seconds, as a film does it: the place's name
- * under its own kerb paint (`ui/atlas.ts`), and the time of day there. Nothing waits for it.
+ * under its own kerb paint (`ui/atlas.ts`), and the time of day there, where the HUD has street names. Nothing waits for it.
  */
 import './placeTitle.css';
 
@@ -21,7 +21,8 @@ export class PlaceTitle {
   private readonly el: HTMLElement;
   private timer = 0;
 
-  constructor(parent: HTMLElement) {
+  /** `corner`: the HUD's corner with the radar in it. */
+  constructor(corner: HTMLElement) {
     const el = document.createElement('div');
     el.id = 'place-title';
     el.hidden = true;
@@ -29,7 +30,7 @@ export class PlaceTitle {
     const kerb = document.createElement('i');
     kerb.className = 'kerb';
     el.append(kerb, document.createElement('b'), document.createElement('small'));
-    parent.append(el);
+    corner.prepend(el);
     this.el = el;
   }
 
