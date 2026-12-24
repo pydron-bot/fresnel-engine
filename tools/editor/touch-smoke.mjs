@@ -283,7 +283,10 @@ async function worlds(base) {
       };
     });
   const saved = async () => {
+    // The click comes after the tap has been answered: without waiting for it, saving() may still be the save before.
+    await page.evaluate(() => (window.__saveClicked = new Promise((done) => document.getElementById('save').addEventListener('click', done, { once: true }))) && 0);
     await page.tap('#save');
+    await page.evaluate(() => window.__saveClicked.then(() => 0));
     await page.evaluate(() => window.__world.saving());
     assert.deepEqual(await page.evaluate(() => window.__world.doc.dirtyKeys()), []);
   };
