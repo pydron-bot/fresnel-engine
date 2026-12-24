@@ -201,9 +201,19 @@ try {
   await page.waitForFunction(() => window.__world.play?.ready && window.__world.playView?.mixers.length > 0, null, {
     timeout: 60_000,
   });
+  await page.evaluate(() => {
+    const m0 = window.__world.playView.mixers[0];
+    const t = performance.now();
+    window.__clip = [];
+    const tick = () => { const v = window.__world.playView; window.__clip.push([Math.round(performance.now() - t), v?.mixers.length, v?.mixers[0] === m0, +(v?.mixers[0]?.time ?? -1).toFixed(3)]); requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+  });
   const t0 = await w(page, () => window.__world.playView.mixers[0].time);
   await page.waitForTimeout(600);
   const t1 = await w(page, () => window.__world.playView.mixers[0].time);
+  const at = await page.evaluate(() => window.__clip.length);
+  if (!(t1 > t0)) await page.waitForTimeout(6000);
+  console.log((t1 > t0 ? 'MOVED ' : 'STILL ') + JSON.stringify({ t0, t1, framesInWait: at, first: await page.evaluate(() => window.__clip.slice(0, 14)) }));
   assert.ok(t1 > t0, 'the Turn clip advances');
   results.phonePlay = { mixers: (await memory(page)).mixers, clipSeconds: Math.round((t1 - t0) * 100) / 100 };
   await page.tap('#play');
