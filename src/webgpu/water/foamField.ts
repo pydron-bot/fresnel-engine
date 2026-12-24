@@ -17,6 +17,25 @@ export interface FoamFieldOptions {
   resolution?: number;
   /** Seconds for foam to fade to about a third (default 4.5). */
   life?: number;
+  /** Most patches drifting at once; the oldest goes first (default 160). */
+  patches?: number;
+}
+
+/** A patch of foam of your own ({@link FoamField.patch}). */
+export interface FoamPatchInput {
+  x: number;
+  z: number;
+  /** Radius, m, and how fast it widens, m/s. */
+  radius: number;
+  grow?: number;
+  /** Drift, m/s (the water slows it). */
+  vx?: number;
+  vz?: number;
+  /** Seconds it keeps foaming. */
+  life?: number;
+  /** How white, 0 … 1, and how much air it stirs under it, 0 … 1. */
+  strength?: number;
+  churn?: number;
 }
 
 export interface WakeInput {
@@ -56,6 +75,7 @@ export class FoamField {
   /** Middle of the square, world xz. */
   readonly centre = uniform(new THREE.Vector2());
   private readonly life: number;
+  private readonly most: number;
   private readonly foam: Float32Array;
   private readonly churn: Float32Array;
   private readonly data: Uint8Array;
@@ -70,6 +90,7 @@ export class FoamField {
     this.span = opts.span ?? 150;
     this.resolution = opts.resolution ?? 128;
     this.life = opts.life ?? 4.5;
+    this.most = opts.patches ?? MAX_PATCHES;
     const n = this.resolution * this.resolution;
     this.foam = new Float32Array(n);
     this.churn = new Float32Array(n);
@@ -100,8 +121,21 @@ export class FoamField {
   }
 
   private add(p: Patch): void {
-    if (this.patches.length >= MAX_PATCHES) this.patches.shift();
+    if (this.patches.length >= this.most) this.patches.shift();
     this.patches.push(p);
+  }
+
+  /** Nothing drifts and the grid is clear: the water can skip the field. */
+  get calm(): boolean {
+    return this.quiet && this.patches.length === 0;
+  }
+
+  /** One patch of foam, as you say. */
+  patch(p: FoamPatchInput): void {
+    this.add({
+      x: p.x, z: p.z, vx: p.vx ?? 0, vz: p.vz ?? 0, radius: p.radius, grow: p.grow ?? 0, age: 0,
+      life: p.life ?? 1.5, strength: p.strength ?? 1, churn: p.churn ?? 0,
+    });
   }
 
   /** A burst of foam: something hit the water. */

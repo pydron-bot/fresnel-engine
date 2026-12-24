@@ -15,6 +15,7 @@ import { islandGrass, ruralGround } from './grassTsl';
 import { bakeIslandField, RURAL, RURAL_CELL, isRuralKind, landKind, type IslandField } from './islandField';
 import type { RoadGraph } from './roadGraph';
 import { islandEnv, islandWake, srgb, ubBand, ubCloudShade, ubFbm, ubGlint, ubMist, ubMistColour, ubNoise, type N } from './ubTsl';
+import { WAVE_PERIOD } from './waterline';
 import { placeFor } from '../places/index';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -24,7 +25,6 @@ const { abs, cameraPosition, clamp, dot, exp, float, floor, fract, fwidth, If, i
 const SEA_SIZE = 6000;
 /** Cells along each side of it (~94 m each). */
 const SEA_CELLS = 64;
-const WAVE_PERIOD = 7.0;
 const WAVE_SPACING = 13.0;
 /** How far a linked road's run-on reaches past its crossing (`game/crossing.ts` LINK_RUN_ON, MIST_FROM). */
 const LINK_RUN_ON = 250;
@@ -291,8 +291,8 @@ export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: str
         sea.assign(mix(sea, mix(wetSand, srgb(0.45, 0.78, 0.7), 0.3), float(1).sub(smoothstep(0, 1.5, off)).mul(beachK).mul(0.6)));
         const waves = ubNoise(w.mul(0.3).add(vec2(time.mul(0.22), time.mul(0.08)))).mul(0.6).add(ubNoise(w.mul(0.9).sub(vec2(time.mul(0.35), time.mul(-0.12)))).mul(0.4)).toVar();
         sea.mulAssign(waves.mul(0.12).add(0.93));
-        // Phase 6: the bodies' wake (`WaterDisturbers`): its slope tilts the surface, its height shades it, its foam.
-        const wake = vec3(0).toVar();
+        // Phase 6: the bodies' wake (`WaterDisturbers`): its slope tilts the surface, its height shades it.
+        const wake = vec2(0).toVar();
         If(islandWake.on.greaterThan(0), () => {
           const q = w.sub(islandWake.center).div(islandWake.span).add(0.5).toVar();
           If(q.x.greaterThan(0.02).and(q.y.greaterThan(0.02)).and(q.x.lessThan(0.98)).and(q.y.lessThan(0.98)), () => {
@@ -301,8 +301,24 @@ export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: str
             const c0 = at(vec2(0, 0)).toVar();
             const hx = at(vec2(e, 0)).r.sub(at(vec2(e.negate(), 0)).r);
             const hz = at(vec2(0, e)).r.sub(at(vec2(0, e.negate())).r);
-            wake.assign(vec3(hx, hz, c0.b));
+            wake.assign(vec2(hx, hz));
             sea.mulAssign(c0.r.mul(0.35).add(1));
+          });
+        });
+        // The foam they leave (`WaterWakes`): how much of the water it covers, torn into flecks and strings by a
+        // drifting noise, so no edge of the field shows; pale with air where it was churned.
+        const spume = float(0).toVar();
+        If(islandWake.foamOn.greaterThan(0), () => {
+          const far = abs(w.sub(islandWake.foamCenter)).toVar();
+          const inside = float(1).sub(smoothstep(0.42, 0.49, max(far.x, far.y).div(islandWake.foamSpan)));
+          const left = (islandWake.foam.sample(w.div(islandWake.foamSpan)).level(0) as N).toVar();
+          const cover = left.r.mul(inside).toVar();
+          If(cover.greaterThan(0.01), () => {
+            const drift = vec2(time.mul(0.13), time.mul(-0.09));
+            const tear = ubNoise(w.mul(2.1).add(drift)).mul(0.45).add(ubNoise(w.mul(5.3).sub(drift)).mul(0.35)).add(ubNoise(w.mul(12.7).add(drift.yx)).mul(0.2)).toVar();
+            const from = float(0.8).sub(cover.mul(0.68));
+            spume.assign(smoothstep(from, from.add(0.13), tear).mul(smoothstep(0, 0.14, cover)));
+            sea.assign(mix(sea, sea.mul(0.72).add(srgb(0.55, 0.76, 0.74).mul(0.34)), left.g.mul(inside).mul(0.7)));
           });
         });
         const lace = foamLace(w).toVar();
@@ -314,7 +330,7 @@ export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: str
         const lip = float(1).sub(smoothstep(0, beachK.mul(0.6).add(0.5), edge.sub(coast))).mul(mix(0.6, 1, lace));
         const left = select(wave.greaterThan(0.2), float(1).sub(smoothstep(0, 2.5, edge.sub(coast))).mul(lace).mul(float(1).sub(smoothstep(0.4, 0.9, wave))).mul(beachK), float(0));
         const surf = float(1).sub(smoothstep(0, 2, off)).mul(lace).mul(float(1).sub(beachK)).mul(0.6);
-        const foam = clamp(max(max(max(breakers, lip), max(left, surf)), wake.z.mul(0.9)), 0, 1).toVar();
+        const foam = clamp(max(max(max(breakers, lip), max(left, surf)), spume), 0, 1).toVar();
         sea.assign(mix(sea, srgb(0.93, 0.97, 0.96), foam.mul(0.85)));
         const n = normalize(vec3(waves.sub(0.5).mul(0.3).sub(wake.x.mul(2)), 1, ubNoise(w.mul(0.5).add(time.mul(0.3))).sub(0.5).mul(0.3).sub(wake.y.mul(2)))).toVar();
         const v = normalize(cameraPosition.sub(vec3(w.x, 0, w.y)));

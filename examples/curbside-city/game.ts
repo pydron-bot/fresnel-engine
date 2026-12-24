@@ -138,7 +138,7 @@ import { CurbsideCarDamage, nearestPart, type DamageCar } from './carDamage';
 import { chaseRate, cornerLead, driveMode, RoadFeedback, stickStyle } from './driving';
 import { SportDrive, usesSportDrive, sportCars } from './sportDrive';
 import { attachSportWheels } from './sportWheels';
-import { CurbsideCarFx, applyBodyPose, type CarFxFrame } from './carFx';
+import { CurbsideCarFx, WHEELS, applyBodyPose, type CarFxFrame } from './carFx';
 import { CurbsideFx, type CurbsideFxSink } from './curbsideFx';
 import { CurbsideFlourishes, type PedShadowInput } from './curbsideFlourishes';
 import { LOD_WORTH_A_DRAW, VIEW_CULLED, viewFrustum } from './viewCull';
@@ -159,7 +159,8 @@ import { CanopyWind } from '../../src/experimental/canopyWind';
 import { boulevardPlants, upgradeCanopy } from './canopy';
 import { CurbsideFracture } from './fracture';
 import { CurbsideStorm, localStormMode, stormGrip, windForce } from './localStorm';
-import { CurbsidePhase6World, CurbsideWeather, aimSeeThrough, applySeeThrough, rainAfterSky, rainBeforeSky, seeThroughOn, type CurbsideWeatherMode } from './curbsidePhase6';
+import { CurbsidePhase6World, CurbsideWeather, aimSeeThrough, applySeeThrough, rainAfterSky, rainBeforeSky, seeThroughOn, sprayLight, type CurbsideWeatherMode } from './curbsidePhase6';
+import { waterDepth, WAVES_REACH } from './island/waterline';
 import {
   RoadmapWeatherController,
   RoadmapWeatherHud,
@@ -178,7 +179,7 @@ import {
   type BayWeatherState,
 } from '../../src/experimental/bayWeather';
 import { createStormFrontFromSearch } from '../../src/experimental/stormFront';
-import { Sinking, SWIM, WADE, standHeight, swimsAt, wadesAt, type WaterQuery } from './waterPhysics';
+import { SINK_DEPTH, Sinking, SWIM, WADE, standHeight, swimsAt, wadesAt, type WaterQuery } from './waterPhysics';
 import {
   PLAYER_RAGDOLL_PRIORITY,
   PedRagdolls,
@@ -3271,6 +3272,14 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const playerSinking = waterQuery
     ? new Sinking<typeof playerSinkBody>({ wet: (x, z, y = 0) => waterQuery.wet(x, z, y) && waterQuery.shore(x, z) < -2 })
     : null;
+  /** Metres of water over the ground this moment, the waves on a beach included; a road through it is dry. */
+  const depthAt = waterQuery
+    ? (x: number, z: number): number => {
+        const coast = waterQuery.shore(x, z);
+        if (coast > WAVES_REACH || (coast < -0.8 ? !waterQuery.wet(x, z) : leftoverGraph.onRoad(x, z))) return 0;
+        return waterDepth(x, z, coast, visualParity.sandAt?.(x, z) ?? -100, worldLight.time.value);
+      }
+    : null;
   let playerSwimming = false;
   let playerWading = false;
   let wasPlayerSwimming = false;
@@ -3279,14 +3288,18 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const carFxFrame: CarFxFrame = {
     dt: 0, time: 0, player: null, throttle: 0, handbrake: false, focusX: 0, focusZ: 0, view: { minX: 0, maxX: 0, minZ: 0, maxZ: 0 },
     night: 0, wetness: 0, rain: 0, snow: 0, scale: 1, surfaceAt: null, lawnAt: null, wetAt: visualParity.waterAt,
+    depthAt, washAt: waterQuery ? (x, z) => waterQuery.shore(x, z) < WAVES_REACH && !leftoverGraph.onRoad(x, z) : null,
   };
   /**
-   * Phase 6 (`curbsidePhase6.ts`): the City's night steam and the bodies on the water (rings with the cars' glows, the
-   * wake in the island water, splashes), through the shared particles and glow batch: no draws of their own.
+   * Phase 6 (`curbsidePhase6.ts`): the City's night steam and the bodies on the water (their foam in the island water,
+   * their spray), through the shared particles: no draws of their own.
    */
   // (The original's vents replace the map builder's own road steam.)
   city.group.getObjectByName('city-steam-vents')?.removeFromParent();
-  const phase6 = new CurbsidePhase6World({ mapId: currentMapId, seed: cityData.seed || 1337, tier: pipeline.tier, particles, waterAt: visualParity.waterAt });
+  const phase6 = new CurbsidePhase6World({ mapId: currentMapId, seed: cityData.seed || 1337, tier: pipeline.tier, particles, waterAt: visualParity.waterAt,
+    ...(depthAt && { depthAt }), floaters: visualParity.island.floaters,
+    onSplash: (x, z, strength, kind) => audio.playSound('splash', 0, { x, z, gain: (kind === 'swimmer' ? 0.3 : 0.35) + 0.65 * strength, rate: kind === 'swimmer' ? 1.3 : 1.08 - 0.15 * strength }),
+  });
   // Inexpensive visual flourishes (litter, shell casings, brake pools, exhaust, footstep splashes, steam, motes, lens drops, ped shadows).
   const flourishes = new CurbsideFlourishes({
     scene,
@@ -3304,7 +3317,6 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const flyovers = new Flyovers(islandFlyer.value);
   if (place.life.bombers) flyovers.bombers = place.life.bombers;
   carFxFrame.extraGlows = (g, view) => {
-    phase6.glows(g, view);
     drawSearchlights(g, GLOW, searchlights, simTime, sky.night, 1, weather.rainIntensity);
     fireworks.glows(g, GLOW, weather.wetness);
     city.signalGlows(g, camera.position.x, camera.position.z, pipeline.tier === 'phone' ? 95 : 160, sky.night);
@@ -3323,12 +3335,20 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     }
     flourishes.addBrakeGlows(g, GLOW.disc, brakeScratch, weather.wetness, sky.night);
   };
+  const sprayRgb = { r: 1, g: 1, b: 1 };
+  /** A car near the view, if it is in the water: by its own size and wheels. */
+  function floatCar(id: string, s: VehicleState, archetype: string, focus: { x: number; z: number }, sunk = 0): void {
+    if (Math.abs(s.x - focus.x) > 30 || Math.abs(s.z - focus.z) > 30 || s.airborne || s.y > 0.3) return;
+    const d = carFx.dimsOf(archetype), w = WHEELS[archetype as VehicleArchetype] ?? WHEELS.sedan;
+    phase6.addCar(id, s.x, s.z, s.heading, s.vx, s.vz, d.front + d.rear, d.halfWidth * 2, w.rear, w.track, sunk);
+  }
   function stepPhase6(dt: number): void {
     phase6.beginBodies();
-    if (onFoot) phase6.addBody('player', player.position.x, 0.35, player.position.z, 0.55, 1);
-    phase6.addBody('car', playerPhys.x, 0.5, playerPhys.z, 1.45, 3);
-    for (const a of traffic.agents) if (!a.away) phase6.addBody(`t${a.id}`, a.sim.x, 0.5, a.sim.z, 1.45, 3);
     const focus = onFoot ? player.position : car.position;
+    if (onFoot) phase6.addSwimmer('player', player.position.x, player.position.z, player.yaw, Math.abs(player.speed));
+    floatCar('car', playerPhys, currentCarArch, focus, playerSinking ? playerSinking.depth(playerSinkBody) / SINK_DEPTH : 0);
+    for (const a of traffic.agents) if (!a.away) floatCar(`t${a.id}`, a.sim, a.archetype, focus);
+    for (const pol of policeUnits) if (pol.active) floatCar(`p${pol.slotIndex}`, policeForce.slots[pol.slotIndex].phys, pol.archetype, focus);
     // The see-through (tilt and chase views), and a forest's crowns between the overhead camera and the player.
     const lowView = firstPerson || hoodView;
     aimSeeThrough({
@@ -3338,7 +3358,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     });
     fireworks.update(dt, sky.hour, carFxView);
     flyovers.update(dt, sky.hour, focus.x, focus.z);
-    phase6.frame({ dt, time: simTime, night: sky.night, tier: pipeline.tier, particleScale: loadSizesOf(pipeline.tier).fx, view: carFxView, focusX: focus.x, focusZ: focus.z, windX: ((localStorm?.sample.windX ?? 2.2) + (storm?.here.windX ?? 0)) * 0.5, windZ: ((localStorm?.sample.windZ ?? 0.8) + (storm?.here.windZ ?? 0)) * 0.5 });
+    phase6.frame({ dt, time: simTime, night: sky.night, tier: pipeline.tier, particleScale: loadSizesOf(pipeline.tier).fx, view: carFxView, focusX: focus.x, focusZ: focus.z, spray: sprayLight(sky.skyState.skyColor, sky.skyState.hemiIntensity, sky.skyState.lightColor, sky.skyState.lightIntensity, sprayRgb), windX: ((localStorm?.sample.windX ?? 2.2) + (storm?.here.windX ?? 0)) * 0.5, windZ: ((localStorm?.sample.windZ ?? 0.8) + (storm?.here.windZ ?? 0)) * 0.5 });
   }
   const surfaceUnder = curbsideGround ? (x: number, z: number) => curbsideGround.sampler(x, z, 0) : null;
   const trafficLamps = { brake: 0, head: 0 };
@@ -3584,6 +3604,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       heardEngine.slide = playerPhys.airborne ? 0 : Math.abs(lateralSpeed(playerPhys));
       heardEngine.speed = vehicleSpeed(playerPhys);
     }
+    heard.wading = phase6.wading;
+    heard.paddling = playerWading || (onFoot && !!depthAt && depthAt(at.x, at.z) > 0.02);
     heard.walking = onFoot && !player.ragdoll && !playerSwimming && player.position.y < citySurfaceHeight(at.x, at.z) + 0.15 ? Math.abs(player.speed) : 0;
     if (waterQuery && (shoreIn -= dt) <= 0) {
       shoreIn = 0.7;
@@ -6244,7 +6266,6 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         if (playerSinking) {
           playerSinking.step([playerSinkBody], dt, {
             splash: () => {
-              particles.burst({ x: playerPhys.x, y: 0.3, z: playerPhys.z, count: 22, speedMin: 1.5, speedMax: 5.5, upBias: 1.1, gravity: -6, lifeMin: 0.4, lifeMax: 0.9, sizeStart: 0.5, sizeEnd: 1.4, colorStart: 0xe0f7ff, colorEnd: 0x38bdf8 });
               audio.playSound('splash', 0.75);
             },
             bail: () => {
@@ -6360,7 +6381,6 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       playerSwimming = Boolean(onFoot && waterQuery && swimsAt(waterQuery, player.position.x, player.position.z, 0));
       playerWading = Boolean(onFoot && waterQuery && wadesAt(waterQuery, player.position.x, player.position.z, 0));
       if (playerSwimming && !wasPlayerSwimming) {
-        particles.burst({ x: player.position.x, y: 0.2, z: player.position.z, count: 16, speedMin: 1.2, speedMax: 4.0, upBias: 0.9, gravity: -5, lifeMin: 0.35, lifeMax: 0.75, sizeStart: 0.4, sizeEnd: 1.1, colorStart: 0xe0f7ff, colorEnd: 0x38bdf8 });
         audio.playSound('splash', 0.45, { gain: 0.5, rate: 1.25 });
       }
       wasPlayerSwimming = playerSwimming;
