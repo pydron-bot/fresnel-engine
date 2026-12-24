@@ -320,7 +320,7 @@ Large models, Node, four 8 MiB GLBs in one world: import (verify, SHA-256, base6
 
 Before this change, world Play leaked every tile it hid: three's WebGPU renderer, also behind its WebGL 2 backend, keeps a render object per mesh until the mesh or its material is disposed, and tiles share their terrain material. Hidden tiles' vertex buffers stayed reachable and the heap grew by about 1.9 MiB per round trip, also without models. Views now dispose every mesh they remove, and the same walk without models stays at 30.3–30.7 MiB.
 
-On this container, WebGPU through Xvfb with lavapipe loses its device on every page, models or not. The smoke reports that as `UNVERIFIED` (exit code 3). The WebGPU column used `--webgpu --swiftshader`.
+WebGPU through Xvfb with the lavapipe driver lost its device on every page, models or not. The smoke reports that as `UNVERIFIED` (exit code 3). The WebGPU column was drawn by SwiftShader, which `--webgpu` uses unless `FRESNEL_GPU=1` is set.
 
 ## Verify
 
@@ -329,10 +329,9 @@ npx vitest run tests/studioWorlds.test.ts tests/studioWorldsStress.test.ts tests
 npx tsc -p tools/editor
 node tools/editor/world-smoke.mjs
 npm run test:studio-portability
-xvfb-run -a npm run test:studio-portability -- --webgpu
+npm run test:studio-portability -- --webgpu
 node tools/editor/world-models-smoke.mjs
-xvfb-run -a node tools/editor/world-models-smoke.mjs --webgpu
-node tools/editor/world-models-smoke.mjs --webgpu --swiftshader
+node tools/editor/world-models-smoke.mjs --webgpu
 node scripts/blender/build-studio-sample.mjs --check
 ```
 
@@ -345,7 +344,7 @@ node scripts/blender/build-studio-sample.mjs --check
 * **Files:** an export with models imported as a new world that renders.
 * **Streaming:** a 6 × 6 world with one model per column, walked end to end six times in Play. Renderer geometries and textures must return to the same counts at home every lap, models must be released and loaded again, the heap after a full collection must not grow by 4 MiB or more, and Stop must release Play's models.
 
-A lost GPU device or context makes the run **unverified**: it stops, prints `UNVERIFIED` with the reason and exits with code 3, rather than reporting a pass or an editor failure. `--webgpu --swiftshader` runs WebGPU headless on Chromium's SwiftShader Vulkan driver, for hosts without a usable GPU. `MODELS_STRESS_N` and `MODELS_LAPS` size the streaming part; `WORLD_PROOF=dir` keeps screenshots and `metrics.json`.
+A lost GPU device or context makes the run **unverified**: it stops, prints `UNVERIFIED` with the reason and exits with code 3, rather than reporting a pass or an editor failure. `MODELS_STRESS_N` and `MODELS_LAPS` size the streaming part; `WORLD_PROOF=dir` keeps screenshots and `metrics.json`.
 
 `world-portability-smoke.mjs` covers the following:
 
@@ -353,9 +352,9 @@ A lost GPU device or context makes the run **unverified**: it stops, prints `UNV
 * **The 256-tile world:** an export while editing and saving continue, four refused files (a flipped byte, a truncated file, a future version and a classic scene), an import interrupted by a renderer crash and then swept, a cancelled import, and a stale tab saving a 256-tile copy.
 * **Two real tabs racing to save:** manual Save in both at once, then autosave in both, then overlapping saves with Web Locks disabled. Then a losing tab that is closed and a losing tab that crashes, each recovered in the next tab.
 
-The portability test checks rendered pixels with the controls hidden in both the imported world and classic Studio. Device loss fails the run. Use `--webgpu` for WebGPU or `--headed` for WebGL 2 on a Vulkan display. `WORLD_PROOF=dir` keeps screenshots, the exported file and `metrics.json`. For the Node numbers, run with `NODE_OPTIONS=--expose-gc` and `WORLD_ARCHIVE_OUT=file.json`.
+The portability test checks rendered pixels with the controls hidden in both the imported world and classic Studio. Device loss fails the run. Use `--webgpu` for WebGPU. `WORLD_PROOF=dir` keeps screenshots, the exported file and `metrics.json`. For the Node numbers, run with `NODE_OPTIONS=--expose-gc` and `WORLD_ARCHIVE_OUT=file.json`.
 
-The browser check runs headless WebGL 2. With a Vulkan display, `xvfb-run -a node tools/editor/world-smoke.mjs --webgpu` uses automatic backend selection. Set `WORLD_PROOF=/tmp/worlds` for screenshots and `metrics.json`, and `WORLD_STRESS_N=8` for a quicker stress world. `WORLD_STRESS_N` also sizes the Node benchmark.
+The browser check runs WebGL 2; `--webgpu` uses automatic backend selection. Browser checks draw in software and need no display. `FRESNEL_GPU=1` runs one in a window on the machine's own Vulkan driver instead (under `xvfb-run -a` on Linux without a desktop). CI runs all three on WebGL 2. Set `WORLD_PROOF=/tmp/worlds` for screenshots and `metrics.json`, and `WORLD_STRESS_N=8` for a quicker stress world. `WORLD_STRESS_N` also sizes the Node benchmark.
 
 ## Limits
 
@@ -377,7 +376,7 @@ The browser check runs headless WebGL 2. With a Vulkan display, `xvfb-run -a nod
 
 Open Windmill ridge and choose Select / Move. Tap a model and use the inspector to rotate, scale or duplicate it. Use Multi to build a selection and stamp a copy of that group. Enable grid snapping for alignment. Grove distributes trees with a repeatable seed. Undo reverses a placement as a single edit.
 
-Run `node tools/editor/world-authoring-smoke.mjs` or add `--webgpu` to exercise the touch workflow.
+Run `npm run test:studio-authoring`, or add `-- --webgpu`, to exercise the touch workflow.
 
 
 ## Prefab library

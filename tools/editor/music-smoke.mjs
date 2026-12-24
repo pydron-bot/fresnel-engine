@@ -1,8 +1,8 @@
-import { chromium } from 'playwright';
 import { preview } from 'vite';
 import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
+import { launchGpuBrowser } from '../../scripts/headless-gpu.mjs';
 
 const dir = fileURLToPath(new URL('.', import.meta.url));
 const showcase = process.argv.includes('--showcase');
@@ -14,7 +14,7 @@ const server = process.env.STUDIO_BASE
     });
 const base = process.env.STUDIO_BASE || server.resolvedUrls.local[0] + (showcase ? 'studio/' : '');
 const shots = process.env.ROADMAP_SHOTS;
-const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] });
+const browser = await launchGpuBrowser();
 try {
   const page = await browser.newPage({
     viewport: { width: 390, height: 820 },
@@ -22,7 +22,7 @@ try {
     hasTouch: true,
     deviceScaleFactor: 2,
   });
-  page.setDefaultTimeout(15000);
+  page.setDefaultTimeout(60000);
   const errors = [];
   page.on('pageerror', (e) => {
     errors.push(e.message);

@@ -140,4 +140,4 @@ node scripts/bay-smoke.mjs --compare
 node scripts/bay-smoke.mjs --webgl --compare
 ```
 
-The browser checks launch a visible Chromium window. On a headless Linux host with Vulkan, prefix each browser command with `xvfb-run -a`. Set `ROADMAP_SHOTS` to a directory for screenshots or `BAY_BASE` to a deployed showcase URL ending in a slash. The phone option uses a touch-enabled desktop browser at 852 × 320. Physical input, memory and temperature still require device testing.
+The tour draws in software and needs no display; `FRESNEL_GPU=1` puts it on the machine's own GPU. `bay-smoke.mjs` launches a visible Chromium window: on a headless Linux host with Vulkan, prefix it with `xvfb-run -a`. Set `ROADMAP_SHOTS` to a directory for screenshots or `BAY_BASE` to a deployed showcase URL ending in a slash. The phone option uses a touch-enabled desktop browser at 852 × 320. Physical input, memory and temperature still require device testing.
