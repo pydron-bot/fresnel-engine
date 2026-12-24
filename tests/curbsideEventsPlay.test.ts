@@ -368,6 +368,18 @@ describe('Curbside events: somebody jumps out of the way of a car', () => {
     expect(t.events.director.live.map((l) => l.id)).toContain(id);
   });
 
+  it('a dancer knocked down on the way there does not end the dance, one among the dancers does', () => {
+    for (const [far, live] of [[30, true], [4, false]] as const) {
+      const t = staged('flash-mob');
+      t.run(12);
+      const at = t.events.mark!;
+      const p = t.crowd.pedestrians.find((q) => q.sceneLocked && q.speed > 1.5)!; // on the way over
+      p.x = at.x + far; p.z = at.z; p.mode = 'down'; p.timer = 60;
+      t.run(8);
+      expect(t.events.director.live.length > 0, `${far} m away`).toBe(live);
+    }
+  });
+
   it('the stranger who runs for good drops his bag', () => {
     const t = staged('getaway-lift');
     t.run(4);

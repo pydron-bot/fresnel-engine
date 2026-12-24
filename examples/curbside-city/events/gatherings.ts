@@ -306,7 +306,7 @@ function* flashMob(s: Stage, at: Spot): Script {
     });
     s.intensity = 0.35 + mob.length * 0.04;
     if (mob.length === 6 && s.every(30)) hooks.toast('Now the whole street’s dancing');
-    return s.clock > end || s.quit(player, 9) || mob.some((p) => p.mode === 'down') || s.heard('shot', at, 40);
+    return s.clock > end || s.quit(player, 9) || mob.some((p) => p.mode === 'down' && Math.hypot(p.x - at.x, p.z - at.z) < 12) || s.heard('shot', at, 40);
   }, 50);
   for (const p of [player, ...mob]) if (p.mode === 'walk') s.model(p)?.cheer(3);
   if (s.near(at, 14)) hooks.pay(tipped ? 60 : 25, 'For being in the video');
