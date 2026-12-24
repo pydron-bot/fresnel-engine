@@ -284,6 +284,7 @@ describe('benchmark URL and report', () => {
     };
     const text = formatGameBenchReport(report);
     expect(text).toContain('FAIL: pipelines compiled after warm-up 2');
+    expect(text).toContain('501 shaders written, 325 pipelines');
     expect(text).toContain('drive');
     expect(text).toContain('compiled after warm-up: Smoke@fx ×2');
     // 6.5.1: a hidden-tab pause is reported on its own, on the row and in the detail.

@@ -23,6 +23,9 @@ const curbside = (map, view) => ({
   path: 'curbside-city/index.html',
   query: `map=${map}&tier=phone&play=1`,
   ready: () => window.__fresnel?.stats?.().frames >= 1,
+  // Nothing moves by chance here: unchanged code has differed by up to 0.03% and 19.4% from one machine to the next, on
+  // either renderer. With the wider limits of the others, a missing small thing went unnoticed.
+  limits: { area: 0.001, block: 0.3 },
   shots: [
     ['day', 13],
     ['night', 22],
