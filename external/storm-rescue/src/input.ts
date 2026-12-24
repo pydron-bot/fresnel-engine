@@ -105,7 +105,8 @@ export class Controls {
     this.state.vx = hull.velocity.x;
     this.state.vz = hull.velocity.z;
     const c = this.input.readVehicle(this.state, dt);
-    return { throttle: c.throttle, steer: c.steer, boost: !!c.boost };
+    // Full power is ahead by itself: a thumb on the flash pedal has left the other one.
+    return { throttle: c.boost && c.throttle >= 0 ? 1 : c.throttle, steer: c.steer, boost: !!c.boost };
   }
 
   nav(): NavCommand | null {
