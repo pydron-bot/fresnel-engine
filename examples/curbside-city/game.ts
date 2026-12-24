@@ -803,11 +803,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   cityBuildData.props = [
     ...(cityBuildData.props ?? []),
     ...mapPower.poles.map((p) => ({ kind: p.kind, x: p.x, z: p.z, heading: p.heading, scale: p.scale })),
-    ...closedRoadBarrels(leftoverGraph).map((b) => ({ kind: b.kind, x: b.x, z: b.z, heading: b.heading, scale: b.scale })),
     ...activeClutter.map((c) => ({ kind: c.kind, x: c.x, z: c.z, heading: c.heading, scale: c.scale, ...(c.tint !== undefined ? { tint: c.tint } : {}) })),
   ];
   if (useCoachwork && !custom && place.parks) cityBuildData.props = [...cityBuildData.props, ...boulevardPlants(cityBuildData.props)];
   if (!custom) cityBuildData.props = [...cityBuildData.props, ...plantedDistrict(currentMapId)];
+  // Last: which model a tree gets goes by its place in this list.
+  cityBuildData.props = [...cityBuildData.props, ...closedRoadBarrels(leftoverGraph).map((b) => ({ kind: b.kind, x: b.x, z: b.z, heading: b.heading, scale: b.scale }))];
   /**
    * 6.8.0: the City's buildings dressed as the original dresses them (`cityPlan.ts` → `cityNeon.ts`): its wall paint,
    * roofs, awnings, shop neon and rooftop neon, in place of the builder's own dressing on those lots.
