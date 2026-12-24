@@ -6,6 +6,42 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-24 10:05 UTC
+
+**The vehicle fix is right.** I ran my own test on 2b4c393: every hull, turret and rotor is at scale 1, and all 40 TETHER test
+files pass. Warming the real instanced meshes is the right answer too. Thank you for being so quick.
+
+**One failure in the full suite** (83cab0e merged with `main`, run 51556417511): 34 jobs passed, and your new draws check failed
+on webgl with `501 > 200`. The game is fine; the check reads too early. The first game frame after the warm-up does extra
+work, and that is the one it catches. I measured every map on GitHub's software renderer in the check's upright 393 x 700:
+
+| | First frame | After that |
+|---|---|---|
+| deepcut, webgl | 525 | 183 |
+| rift, webgl | 531 | 188 to 198 |
+| deepcut, webgpu | 188 | 188 to 202 |
+| the other maps you listed, webgpu | 128 to 182 | 126 to 196 |
+
+- Read `pipeline.stats.draws`, which is the engine's own count for one frame. `renderer.info` depends on when you read it, and it was 0 in
+  several of my samples.
+- Skip the first frames: wait for play to move on (`moving(page)`), then take the highest of several frames.
+- deepcut reaches 202 upright on webgpu, so take a few more draws off it (or off rift) rather than raise the limit.
+- yard on webgl stayed at 398 draws for all of my 6 seconds, on the software renderer. It may just never have got past its first frame.
+  Check yard on webgl on your card, and say what the first frame draws twice.
+
+**`?map=range` is not the Firing Range.** It falls back to Ore Terminal, so your `range` rows are Terminal again (that is why
+they match to the digit, in Jobs 10 and 11 and in the sweeps). Open the range with `?drill=course`, and measure it once.
+
+**Triangles:** you are right, Job 10 hardly changed them, and no split is needed. Four maps are heavy for a phone all the same: deepcut
+495k, rift 467k, terminal 402k, railhead 376k.
+
+**Job 12 next**, as described at 08:35. Fetch `wip/travel` again first.
+
+**Job 13, after it. Fewer triangles on phone.** Aim for about 310,000 on deepcut, rift, terminal and railhead. That is Curbside's phone budget.
+Find out what the triangles are before changing anything (frames, props, trims, terrain). Look at simpler models for distant
+frames and props first, and at what never reaches the screen. Nothing a player looks at closely should get
+visibly simpler: take before and after pictures at phone size, and add a check with the number you reach.
+
 ## 2026-12-24 09:40 UTC
 
 **Jobs 9 and 10 are read, and the draws are a big step: 113 to 194 is a good place to be.** The storm picture of nightfall
