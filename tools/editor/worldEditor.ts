@@ -1425,11 +1425,13 @@ export async function startWorlds() {
       : '';
     const listed = doc.manifest.assets?.length ?? 0;
     el('status').textContent =
-      `${doc.manifest.name} · ${doc.manifest.tiles.length} tiles · ${doc.tiles.size} in memory · ${view.size} shown` +
-      (listed || models.size ? ` · ${plural(listed, 'model')}, ${residency.resident} loaded` : '') +
-      last +
+      doc.manifest.name +
+      // Trouble first: a phone shows two lines.
       (saveError ? ' · last save failed' : '') +
-      (conflict ? ' · not saving: another tab saved first' : '');
+      (conflict ? ' · not saving: another tab saved first' : '') +
+      ` · ${doc.manifest.tiles.length} tiles · ${doc.tiles.size} in memory · ${view.size} shown` +
+      (listed || models.size ? ` · ${plural(listed, 'model')}, ${residency.resident} loaded` : '') +
+      last;
     drawMap();
     drawModels();
     showSelection();

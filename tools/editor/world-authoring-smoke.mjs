@@ -31,6 +31,11 @@ try {
     () => window.__world?.metrics.firstFrameMs !== undefined && window.__world.memory().standIns === 0,
   );
   assert.match(await page.evaluate(() => window.__world.backend()), gpu ? /WebGPU/ : /WebGL/);
+  // The view keeps its size whatever the footer says: one that resizes under a finger puts things beside the tap.
+  await page.evaluate(() => {
+    window.__heights = [];
+    new ResizeObserver(([e]) => window.__heights.push(Math.round(e.contentRect.height))).observe(document.querySelector('#viewport'));
+  });
   const read = () => page.evaluate(() => window.__world.doc.node('windmill-east'));
   const point = async (x, z, h = 0) => {
     const p = await page.evaluate(
@@ -94,6 +99,8 @@ try {
   assert.equal(await trees(), count);
   await page.tap('#save');
   await page.waitForFunction(() => document.querySelector('#save').textContent === 'Saved');
+  const heights = await page.evaluate(() => window.__heights);
+  assert.equal(new Set(heights).size, 1, `the view changed size: ${heights.join(', ')} px`);
   // Place the saved pair in a different world after closing the source.
   await page.goto(server.resolvedUrls.local[0] + 'world.html?world=sample&reset' + (gpu ? '' : '&webgl'));
   await page.waitForFunction(() => window.__world?.metrics.firstFrameMs !== undefined);
