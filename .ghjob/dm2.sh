@@ -1,0 +1,1 @@
+git fetch -q origin main; git worktree add -q /tmp/m FETCH_HEAD; ln -s $PWD/node_modules /tmp/m/node_modules; cd /tmp/m; git log --oneline -1; npm run build:tether 2>&1 | tail -1; for i in 1 2 3; do echo == main none; timeout 420 node --experimental-transform-types --no-warnings /tmp/scratch/tether-land/online-probe/desync.mjs none; done; true

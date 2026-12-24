@@ -1,0 +1,1 @@
+npm run build:tether 2>&1 | tail -1; for i in 1 2 3; do echo == branch none; timeout 420 node --experimental-transform-types --no-warnings /tmp/scratch/tether-land/online-probe/desync.mjs none; done; true
