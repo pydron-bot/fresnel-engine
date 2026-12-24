@@ -1,5 +1,5 @@
 // TETHER on a phone that misbehaves: node scripts/reliability-tether.mjs [--backend=webgpu|webgl] [--only=name,…]
-// Needs `npm run build:tether`. Upright from the start, never turned before the first picture is judged.
+// Needs `npm run build:tether` (or TETHER_DIST). Upright from the start, never turned before the first picture is judged.
 import { assert, loseGpu, runChecks } from './reliability-lib.mjs';
 
 const UPRIGHT = { width: 393, height: 700 };
@@ -54,7 +54,7 @@ async function survived(phone, label) {
 }
 
 await runChecks({
-  dist: 'dist-tether',
+  dist: process.env.TETHER_DIST ?? 'dist-tether',
   size: UPRIGHT,
   async open({ page, base, backend, turn }) {
     await turn(UPRIGHT.width, UPRIGHT.height);

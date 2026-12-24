@@ -16,13 +16,14 @@ export const option = (name, fallback) => process.argv.find((a) => a.startsWith(
 /**
  * Serve `dist`, open a phone page, run each named check in turn, close everything. `checks` is
  * `{ name: async (phone) => {} }`; `--only=a,b` runs some, `--backend=webgpu|webgl`, `--ios` says it is an
- * iPhone (the games' iOS paths, still in Chromium), `--shots=dir` keeps pictures.
+ * iPhone (the games' iOS paths, still in Chromium), `--shots=dir` keeps pictures
+ * (default `CHECK_RESULTS`, which CI uploads after a failure).
  */
 export async function runChecks({ dist, size, open, checks }) {
   const backend = option('backend', 'webgl');
   const only = option('only', '').split(',').filter(Boolean);
   for (const name of only) assert(checks[name], `no check named ${name}: ${Object.keys(checks).join(', ')}`);
-  const shots = option('shots', '');
+  const shots = option('shots', process.env.CHECK_RESULTS ?? '');
   if (shots) mkdirSync(shots, { recursive: true });
   const server = await preview({ configFile: false, logLevel: 'error', build: { outDir: dist }, preview: { host: '127.0.0.1', port: 0 } });
   const browser = await launchGpuBrowser('vulkan').catch(async (e) => {

@@ -1,5 +1,5 @@
 // Curbside on a phone that misbehaves: node scripts/reliability-curbside.mjs [--backend=webgpu|webgl] [--only=name,…]
-// Needs `npm run build:curbside`. The browser draws on the CPU, so a map takes most of a minute to open here.
+// Needs `npm run build:curbside` (or CURBSIDE_DIST). The browser draws on the CPU, so a map takes most of a minute to open here.
 import { assert, loseGpu, option, runChecks } from './reliability-lib.mjs';
 
 const TURNED = { width: 844, height: 390 };
@@ -25,7 +25,7 @@ async function resume({ page }) {
 }
 
 await runChecks({
-  dist: 'dist-curbside',
+  dist: process.env.CURBSIDE_DIST ?? 'dist-curbside',
   size: TURNED,
   async open({ page, base, backend, turn }) {
     // Opened upright, and turned while it loads.
