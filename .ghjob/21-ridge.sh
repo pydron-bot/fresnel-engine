@@ -1,0 +1,2 @@
+cd /home/runner/work/fresnel-engine/fresnel-engine; mkdir -p /tmp/scratch/travel; npx vite build -c vite.curbside.config.ts --outDir /tmp/scratch/travel/dist4 --emptyOutDir --minify false 2>&1 | tail -1
+rm -rf /tmp/scratch/travel/shots-ridge; timeout 300 node scripts/travel-probe.mjs --dir=/tmp/scratch/travel/dist4 --page=/index.html --size=640x296 --timeout=240 --route=lowkey,northridge --trace=/tmp/scratch/travel/ridge-trace.json --shots=/tmp/scratch/travel/shots-ridge --json=/tmp/scratch/travel/ridge.json
