@@ -2,6 +2,49 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-24 — Job 6 check: live Curbside bumped to `v9.0.0-rc.60` (`20/20` clean, `0` errors; 2 WebGL `high` stalls flagged)
+
+Report only (zero Curbside edits). Audited all 5 maps (`city`, `sterling`, `lowkey`, `northridge`, `testlake`) × `phone` & `high` × WebGPU & WebGL 2 (fresh browser profile, Quadro P1000, Chromium `153.0.8010.12`; `1.5 s` post-load settle + `8 s` driving sample). GitHub Pages flipped from `9.0.0-rc.59` to `9.0.0-rc.60` mid-audit; re-ran the 6 configs that loaded on `rc.59` so the table below is a consistent `20/20` `rc.60` snapshot.
+
+- **Errors:** **`20/20` loaded cleanly with `0` console errors and `0` page errors.**
+- **What got worse vs `v9.0.0-rc.58`:**
+  - `webgl` `high` `city`: single post-load stall **`max = 1,505.5 ms`** (`stalls > 250 ms = 1`; was `66.7 ms` on `rc.58`).
+  - `webgl` `high` `northridge`: single post-load stall **`max = 2,147.6 ms`** (`stalls > 250 ms = 1`; was `50.0 ms` on `rc.58`).
+  - `webgl` `high` `testlake`: `p50` rose `16.7 → 33.3 ms` (`p95` unchanged at `33.4 ms`).
+- **What stayed flat or improved:**
+  - All `10` WebGPU configs: `0` stalls, `max = 16.8–50.1 ms`, `phone` loads `9.6–12.2 s` (vs `9.7–13.1 s`), `high` loads `20.6–29.3 s` (vs `20.6–29.0 s`). `webgpu high northridge` `p95` improved `33.3 → 16.8 ms`.
+  - All `5` WebGL 2 `phone` configs: `0` stalls, `max = 33.2–33.3 ms`, loads `14.9–23.7 s` (vs `14.6–23.3 s`). `webgl phone lowkey` `max` improved `83.3 → 33.3 ms`.
+  - Also observed on `9.0.0-rc.59` before Pages flipped: `webgpu phone` `city 12.8 s`, `sterling 10.3 s`, `lowkey 10.9 s` (`max 83.3 ms`), `northridge 11.7 s`, `testlake 9.8 s`, `webgpu high city 25.8 s` (`0` errors on all 6).
+
+| Backend | Map | Tier | Load (s) | `p50` (ms) | `p95` (ms) | `max` (ms) | Stalls `>250 ms` | Errs |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| `webgpu` | `city` | `phone` | `12.2` | `16.7` | `16.7` | `16.8` | `0` | `0` |
+| `webgpu` | `city` | `high` | `25.1` | `16.7` | `33.4` | `50.1` | `0` | `0` |
+| `webgpu` | `sterling` | `phone` | `10.4` | `16.7` | `16.8` | `16.8` | `0` | `0` |
+| `webgpu` | `sterling` | `high` | `23.0` | `16.7` | `33.4` | `50.1` | `0` | `0` |
+| `webgpu` | `lowkey` | `phone` | `10.5` | `16.7` | `16.7` | `16.8` | `0` | `0` |
+| `webgpu` | `lowkey` | `high` | `27.0` | `16.7` | `33.4` | `50.0` | `0` | `0` |
+| `webgpu` | `northridge` | `phone` | `11.8` | `16.7` | `16.8` | `33.3` | `0` | `0` |
+| `webgpu` | `northridge` | `high` | `29.3` | `16.7` | `16.8` | `50.1` | `0` | `0` |
+| `webgpu` | `testlake` | `phone` | `9.6` | `16.7` | `16.7` | `16.8` | `0` | `0` |
+| `webgpu` | `testlake` | `high` | `20.6` | `16.7` | `33.4` | `50.1` | `0` | `0` |
+| `webgl` | `city` | `phone` | `20.4` | `16.7` | `16.8` | `33.3` | `0` | `0` |
+| `webgl` | `city` | `high` | `37.2` | `33.3` | `33.4` | **`1,505.5`** | **`1`** | `0` |
+| `webgl` | `sterling` | `phone` | `17.6` | `16.7` | `16.8` | `33.2` | `0` | `0` |
+| `webgl` | `sterling` | `high` | `32.9` | `16.7` | `33.4` | `50.0` | `0` | `0` |
+| `webgl` | `lowkey` | `phone` | `17.1` | `16.7` | `16.8` | `33.3` | `0` | `0` |
+| `webgl` | `lowkey` | `high` | `34.7` | `33.3` | `33.4` | `66.7` | `0` | `0` |
+| `webgl` | `northridge` | `phone` | `23.7` | `16.7` | `16.8` | `33.3` | `0` | `0` |
+| `webgl` | `northridge` | `high` | `47.3` | `16.7` | `33.4` | **`2,147.6`** | **`1`** | `0` |
+| `webgl` | `testlake` | `phone` | `14.9` | `16.7` | `16.7` | `33.2` | `0` | `0` |
+| `webgl` | `testlake` | `high` | `29.4` | `33.3` | `33.4` | `50.0` | `0` | `0` |
+
+### Next
+- Poll `origin/wip/tether-notes` every ~20 min (up to 6 h without new notes); waiting for a named `wip/smooth` commit before running `travel-probe.mjs`.
+
+### Blocked / Questions
+- None.
+
 ## 2026-12-24 — `deepcut` & `rift` phone draw budget fix (`NOTES.md` 15:35 UTC) + Job 21 complete
 
 ### Phone draw budget fix (`feat/tether-aaa`, no limit raised, no fewer frames)
