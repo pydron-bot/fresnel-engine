@@ -14,7 +14,9 @@ npm run test:package
 
 The [consumer check](../../scripts/check-package.mjs) packs the completed library and installs the tarball in a fresh temporary directory. Run it after the build finishes so the tarball contains both JavaScript and declarations. It installs the versions of Three.js, its types and TypeScript recorded in the repository lockfile. If the npm cache is warm, set `npm_config_offline=true` to run without registry access. The command skips package lifecycle scripts and removes the temporary project on exit.
 
-The test compiles a strict TypeScript consumer with library checks enabled, once with `module: NodeNext` and once with `module: ESNext` and `moduleResolution: Bundler`. It then executes both outputs under Node. The consumer imports all ten entry points, compares the engine version to the package version, runs a balance recovery trial and advances a crowd simulation. Rendering is covered by the [independent game check](external-game.md) and the browser checks in the [Bay guide](bay.md).
+The test compiles strict TypeScript consumers with library checks enabled, once with `module: NodeNext` and once with `module: ESNext` and `moduleResolution: Bundler`. It then executes both outputs under Node. One consumer compares the engine version to the package version, runs a balance recovery trial and advances a crowd simulation. Two more are written from the [export list](../../scripts/api/api.json): one finds every value of all ten entry points at run time, the other imports every name as a type and must leave no import in its JavaScript. Finally Vite bundles them for production, all but the Node-only `/vite`, and the bundle runs by itself.
+
+What may change between releases is in the [compatibility policy](compatibility.md). Rendering is covered by the [independent game check](external-game.md) and the browser checks in the [Bay guide](bay.md).
 
 ## Use the installed exports
 

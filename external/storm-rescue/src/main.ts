@@ -1,6 +1,6 @@
 /** Starts the game: files, renderer, world, first frame, title. */
 import * as THREE from 'three/webgpu';
-import { agxGradeNode, bindViewportResize, EngineLoop, LoadProgress, trackFetchProgress, yieldToPaint } from 'fresnel-engine';
+import { agxGradeNode, bindViewportResize, delegateTaps, EngineLoop, LoadProgress, recoveryStores, releaseThenGo, RendererRecovery, trackFetchProgress, yieldToPaint } from 'fresnel-engine';
 import { installOffline } from 'fresnel-engine/offline';
 import { backendFromUrl, GamePipeline } from 'fresnel-engine/webgpu';
 import { Controls } from './input';
@@ -33,33 +33,44 @@ async function boot(): Promise<void> {
   const container = document.getElementById('game')!;
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(56, innerWidth / Math.max(1, innerHeight), 0.55, 4200);
-  const stopped = (why: string): void => {
-    ui.stopped(`${why} Your progress is kept.`);
-    sound.pause(true);
-    loop?.stop();
-  };
   let loop: EngineLoop | null = null;
+  let pipeline: GamePipeline | null = null;
+  // A phone can take the graphics away, mostly in the background. The game opens again by itself, once: the title then
+  // offers the last checkpoint. If it happens again soon, the player decides.
+  const recovery = new RendererRecovery({
+    key: 'storm-rescue.recovered', stores: recoveryStores(),
+    stop: () => {
+      loop?.stop();
+      sound.pause(true);
+    },
+    keep: () => {}, // Every checkpoint is saved when it is reached.
+    cover: () => ui.show('loading'),
+    restore: () => (loop && pipeline ? releaseThenGo(loop, pipeline, () => location.reload()) : location.reload()),
+    giveUp: (why) => ui.stopped(`${why} Your progress is kept.`),
+  });
+  const lost = (why: string): void => void recovery.lost(why);
 
   const untrack = trackFetchProgress(load, 'files', (url) => url.includes('.glb'));
   const kit = new Kit();
   const files = kit.load(`${import.meta.env.BASE_URL}models`, ['boat', 'coast', 'sea'], __VERSION__);
-  const pipeline = await GamePipeline.create(scene, camera, {
+  pipeline = await GamePipeline.create(scene, camera, {
     tier: tier.engine, backend: backendFromUrl(), container, maxPixelRatioByTier: { [tier.engine]: tier.pixelRatio }, bloomStrength: 0.32,
     // A machine that can't keep up draws fewer pixels, without a hitch, and gets them back when it can.
     governor: { enabled: query.get('governor') !== '0', targetMs: tier.name === 'phone' ? 1000 / 30 : 1000 / 60 },
-    toneMapNode: (hdr) => agxGradeNode(hdr, grade), settings: { lens: false }, onFatal: stopped, onLost: stopped,
+    toneMapNode: (hdr) => agxGradeNode(hdr, grade), settings: { lens: false }, onFatal: lost, onLost: lost,
   });
+  const pipe = pipeline;
   await files;
   untrack();
   load.complete('files');
   load.begin('world');
   await yieldToPaint();
 
-  const canvas = pipeline.renderer.domElement;
+  const canvas = pipe.renderer.domElement;
   const controls = new Controls(document.body, canvas, (dx, dy) => game?.rig.turn(dx, dy));
-  game = new Game(scene, pipeline, tier, kit, saves, controls, ui, sound, import.meta.env.BASE_URL, __VERSION__);
+  game = new Game(scene, pipe, tier, kit, saves, controls, ui, sound, import.meta.env.BASE_URL, __VERSION__);
   const play = game;
-  pipeline.setView(scene, play.rig.camera);
+  pipe.setView(scene, play.rig.camera);
   let width = innerWidth, height = innerHeight;
   bindViewportResize(canvas, (w, h) => {
     width = w;
@@ -71,7 +82,7 @@ async function boot(): Promise<void> {
   play.render(STEP, 1, width, height);
   load.complete('world');
   load.begin('warm');
-  await pipeline.prewarm({ includeHidden: true, sliceMs: 60, onProgress: (done, total) => load.set('warm', done / Math.max(1, total)) });
+  await pipe.prewarm({ includeHidden: true, sliceMs: 60, onProgress: (done, total) => load.set('warm', done / Math.max(1, total)) });
   load.finish();
 
   loop = new EngineLoop({
@@ -83,8 +94,9 @@ async function boot(): Promise<void> {
     if (document.hidden) play.pause(true);
   });
   // The title has its own tune: it starts with the first tap or key, wherever that lands.
-  // A phone call can stop all sound: the next tap or key brings it back.
-  for (const type of ['click', 'keydown'] as const) addEventListener(type, () => sound.start());
+  for (const type of ['click', 'keydown'] as const) addEventListener(type, () => sound.start(), { once: true });
+  // Every button answers while the other thumb steers.
+  delegateTaps(document.body, 'button, #radio');
   play.toTitle();
   loop.start();
   if (query.has('pilot')) play.pilotOn = true;
@@ -92,13 +104,13 @@ async function boot(): Promise<void> {
   // For automated sessions: read the story, and play on without drawing.
   Object.assign(window, {
     stormRescue: {
-      version: __VERSION__, tier: tier.name, backend: pipeline.backendName, game: play, loop,
+      version: __VERSION__, tier: tier.name, backend: pipe.backendName, game: play, loop,
       get state() {
         const { story, boat, mode } = play;
         return {
           mode, stage: story.stage, route: story.route, saved: story.saved.length, aboard: [...story.aboard], picked: story.otherShip.length, elapsed: story.elapsed, lamp: story.lampOn,
-          hull: boat.hull.health, x: boat.hull.position.x, z: boat.hull.position.z, speed: boat.hull.speed, music: sound.playing, panel: ui.panel, draws: pipeline.stats.draws, triangles: pipeline.stats.triangles,
-          failed: pipeline.failed, checkpoint: saves.checkpoint?.stage ?? null, endings: saves.data.endings,
+          hull: boat.hull.health, x: boat.hull.position.x, z: boat.hull.position.z, speed: boat.hull.speed, music: sound.playing, panel: ui.panel, draws: pipe.stats.draws, triangles: pipe.stats.triangles,
+          failed: pipe.failed, checkpoint: saves.checkpoint?.stage ?? null, endings: saves.data.endings,
         };
       },
       advance: (seconds: number) => play.advance(seconds),

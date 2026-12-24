@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { EngineLoop, GameCameraRig, Haptics, createTouchTuning } from '../../src/index';
+import { EngineLoop, GameCameraRig, Haptics, createTouchTuning, delegateTaps, suspendWhenHidden } from '../../src/index';
 import { GamePipeline } from '../../src/webgpu';
 import {
   VehicleActor,
@@ -44,6 +44,8 @@ export async function practice() {
     <div id="telemetry"></div><div id="tip"></div>`;
   const el = (id: string) => document.getElementById(id)!;
   const select = document.querySelector('select')!;
+  // Reset and Exit answer a second thumb while the other holds a pedal.
+  delegateTaps(document.body);
   const driver = new SportDrive(driveMode(params.get('handling')), false);
   select.value = driver.mode;
   el('leave').onclick = () => {
@@ -101,17 +103,15 @@ export async function practice() {
     if (!window.AudioContext || !volume) return;
     if (!audio) {
       audio = new AudioContext();
+      suspendWhenHidden(audio);
       mix = audio.createGain();
       mix.gain.value = volume;
       mix.connect(audio.destination);
     }
-    if (audio.state !== 'running') void audio.resume();
+    if (audio.state !== 'running') void audio.resume().catch(() => {});
   }
   window.addEventListener('pointerdown', startAudio);
   window.addEventListener('keydown', startAudio);
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) void audio?.suspend();
-  });
 
   let sim = createPhysicsCar('sports');
   let run = new CourseRun();

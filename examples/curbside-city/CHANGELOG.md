@@ -1,5 +1,21 @@
 # Curbside
 
+## [0.99.30] - 2026-12-24 — Your progress is safer
+
+Each map keeps its own packages, exports and gang respect. Before, what you had on the last map showed up on the next one and was saved there. Cash, upgrades, jobs and frenzies still come with you. Maps that were already mixed stay as they are.
+
+Money and respect are saved within about a second, so a crash costs you little.
+
+Going back to an older version no longer drops unlocks, perks or records a newer one added. A damaged wallet or After Hours record is copied before the game starts a new one, if the browser has room. A backup from a newer Curbside says so.
+
+## [0.99.29] - 2026-12-24 — Two thumbs
+
+The camera button, and every other button, answers a second thumb while you hold the accelerator or the stick.
+
+The game pauses when you switch away, and asks you to turn the phone if you open it upright. Sound comes back after a call.
+
+If your phone takes the graphics away in the background, Curbside waits until you come back, then picks up where you were, even when loading is slow. If it happens twice in a row, choose between starting again and lighter graphics. Both bring you back where you were.
+
 ## [0.99.28] - 2026-12-24 — Your runs, replayed
 
 Replay shows your own After Hours runs again. Since December 20 it had looked for them in the wrong place and showed the example route instead. The runs themselves were saved all along: open Replay and your fastest are there.

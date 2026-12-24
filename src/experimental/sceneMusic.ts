@@ -1,4 +1,5 @@
 import { DRUMS } from '../audio/drums';
+import { refuseNewer } from './formatVersion';
 import { MUSIC_USES, type MusicDef } from '../audio/musicTypes';
 
 export const MUSIC_BYTES = 256 * 1024;
@@ -42,6 +43,8 @@ function rows<T>(v: T[] | undefined, field: string, limit: number) {
 /** Bound the work of the audio scheduler and piano roll before accepting a file or scene. */
 export function validateMusic(value: unknown): asserts value is MusicDef {
   check(value && typeof value === 'object' && !Array.isArray(value), 'expected a score or mood');
+  // Scores have carried no version since the first one. The next format that isn't readable here will.
+  refuseNewer('score', (value as { version?: unknown }).version, 1);
   const m = value as MusicDef;
   check(text(m.name, 'name', 100).trim(), 'name');
   check(new TextEncoder().encode(JSON.stringify(m)).length <= MUSIC_BYTES, 'maximum 256 KiB');

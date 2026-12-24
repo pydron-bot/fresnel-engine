@@ -1,3 +1,4 @@
+import { formatVersion, refuseNewer } from './formatVersion';
 import {
   count,
   flatPatch,
@@ -123,7 +124,20 @@ export function emptyTile(x: number, z: number): StudioTile {
   return { x, z, terrain: flatPatch(), nodes: [] };
 }
 
+/** Before anything in storage is touched: a world, or an unfinished save, of a newer format stays exactly as it is. */
+function refuseNewerWorld(...texts: (string | undefined)[]) {
+  for (const text of texts) {
+    let format: unknown;
+    try {
+      format = (JSON.parse(text ?? 'null') as WorldManifest | null)?.format;
+    } catch {
+      continue; // Damaged, not newer: the caller deals with it.
+    }
+    refuseNewer('world', formatVersion(format, 'fresnel-world'), 1);
+  }
+}
 export function validateManifest(m: WorldManifest) {
+  refuseNewer('world', formatVersion(m?.format, 'fresnel-world'), 1);
   if (!m || m.format !== WORLD_FORMAT) throw Error('Unsupported world');
   if (typeof m.name !== 'string' || !Number.isSafeInteger(m.generation) || m.generation < 0)
     throw Error('Invalid world header');
@@ -855,7 +869,8 @@ export function pinBlobs(store: WorldStore, keys: Iterable<string>) {
     }
   };
 }
-/** Blobs the committed manifest, a rescue stash or a running export still needs. */
+/** Blobs the committed manifest, a rescue stash or a running export still needs. Null when a stash of a newer format
+ * is there: what it needs is unknown, so nothing may be collected. */
 async function liveBlobs(store: WorldStore, manifest: WorldManifest | undefined) {
   const live = new Set(manifest?.tiles.map(blobOf) ?? []);
   for (const a of manifest?.assets ?? []) live.add(assetKey(a.id));
@@ -863,6 +878,7 @@ async function liveBlobs(store: WorldStore, manifest: WorldManifest | undefined)
   for (const key of await store.keys('stash:')) {
     try {
       const stash = JSON.parse((await store.get(key)) ?? 'null') as WorldStash;
+      if ((formatVersion(stash.manifest.format, 'fresnel-world') ?? 0) > 1) return null;
       const own = new Set(stash.texts.map(([k]) => k));
       for (const a of stash.manifest.assets ?? []) live.add(assetKey(a.id));
       for (const e of stash.manifest.tiles) if (!own.has(tileKey(e.x, e.z))) live.add(blobOf(e));
@@ -894,19 +910,21 @@ const attempts = new WeakMap<WorldDocument, { text: string; texts: Map<TileKey, 
 export async function saveWorld(store: WorldStore, doc: WorldDocument): Promise<SaveReport> {
   return withExclusive(store, () => saveLocked(store, doc));
 }
-async function saveLocked(store: WorldStore, doc: WorldDocument): Promise<SaveReport> {
+/** `replacing` commits over whatever world is stored, in whatever format; the caller clears up what it leaves. */
+async function saveLocked(store: WorldStore, doc: WorldDocument, replacing = false): Promise<SaveReport> {
   const t0 = performance.now();
   const attempt = attempts.get(doc);
   attempts.delete(doc);
   // A journal left by a session that died mid-save; our own failed attempt is simply retried.
   // A journal that may still be live elsewhere is left alone: the commit check decides.
-  await recover(store, attempt?.text);
+  if (!replacing) await recover(store, attempt?.text);
   const storedText = await store.get('manifest');
-  const stored = storedText === undefined ? undefined : validateManifest(JSON.parse(storedText));
+  const stored = storedText === undefined || replacing ? undefined : validateManifest(JSON.parse(storedText));
   // Another session finished our interrupted save for us.
   if (attempt && stored && storedText === attempt.text) doc.markSaved(stored, attempt.texts);
-  const expected = baseState(doc);
-  if (!sameManifestState(manifestState(stored), expected))
+  const expected =
+    replacing && storedText !== undefined ? manifestState(JSON.parse(storedText) as WorldManifest) : baseState(doc);
+  if (!replacing && !sameManifestState(manifestState(stored), expected))
     throw new WorldConflictError(expected, manifestState(stored));
 
   // Snapshot synchronously: edits made from here on stay dirty for the next save.
@@ -966,13 +984,13 @@ async function saveLocked(store: WorldStore, doc: WorldDocument): Promise<SaveRe
     if (store.sharedLock === false && !(await mayCollect(store))) throw new WorldConflictError(expected, result, 'commit');
     const keep = await liveBlobs(store, undefined);
     const winner = await store.get('manifest');
-    if (winner) {
+    if (winner && keep) {
       const m = JSON.parse(winner) as WorldManifest;
       for (const e of m.tiles) keep.add(blobOf(e));
       // Models are content-addressed: the winner may have written the very same model.
       for (const a of m.assets ?? []) keep.add(assetKey(a.id));
     }
-    for (const [k] of blobs) if (!keep.has(k)) await store.delete(k);
+    if (keep) for (const [k] of blobs) if (!keep.has(k)) await store.delete(k);
     throw new WorldConflictError(expected, result, 'commit');
   }
   attempts.delete(doc);
@@ -980,7 +998,7 @@ async function saveLocked(store: WorldStore, doc: WorldDocument): Promise<SaveRe
   await clearPending(store, manifestText);
   if (await mayCollect(store)) {
     const keep = await liveBlobs(store, next);
-    for (const k of new Set(obsolete)) if (!keep.has(k)) await store.delete(k);
+    if (keep) for (const k of new Set(obsolete)) if (!keep.has(k)) await store.delete(k);
   }
   return {
     generation: next.generation,
@@ -1002,6 +1020,7 @@ export const LIVE_JOURNAL_MS = 120_000;
 async function recover(store: WorldStore, own?: string): Promise<OpenReport['recovery'] | 'busy'> {
   const pendingText = await store.get('pending');
   if (pendingText === undefined) return 'none';
+  refuseNewerWorld(pendingText, await store.get('manifest'));
   if (store.sharedLock === false && pendingText !== own) {
     try {
       const at = Date.parse((JSON.parse(pendingText) as WorldManifest).savedAt ?? '');
@@ -1061,8 +1080,8 @@ export async function openWorld(store: WorldStore): Promise<{ doc: WorldDocument
     // While another session may be writing tiles, none of them are orphans yet.
     if (!busy && (await mayCollect(store))) {
       const live = await liveBlobs(store, manifest);
-      for (const k of [...(await store.keys('tile:')), ...(await store.keys('asset:'))])
-        if (!live.has(k)) {
+      for (const k of live ? [...(await store.keys('tile:')), ...(await store.keys('asset:'))] : [])
+        if (!live!.has(k)) {
           await store.delete(k);
           orphans++;
         }
@@ -1118,7 +1137,8 @@ export async function loadAsset(store: WorldStore, doc: WorldDocument | undefine
 }
 
 /** Create and commit a world from tiles in memory, e.g. a sample or an imported scene.
- * Replaces anything in the store; a tab that still has the old world open gets a conflict. */
+ * Replaces anything in the store, but only once the new world is committed: a full disk or a closed tab leaves the
+ * old one. A tab that still has the old world open gets a conflict. */
 export async function createWorld(
   store: WorldStore,
   name: string,
@@ -1128,7 +1148,7 @@ export async function createWorld(
   assets: { entry: AssetEntry; data: string }[] = [],
 ) {
   return withExclusive(store, async () => {
-    for (const k of await store.keys('')) await store.delete(k);
+    await recover(store).catch(() => {}); // The old world, whole, is what a failure must leave.
     const manifest: WorldManifest = {
       format: WORLD_FORMAT,
       id: newWorldId(),
@@ -1140,7 +1160,14 @@ export async function createWorld(
     const doc = new WorldDocument(manifest);
     for (const a of assets) doc.addAsset(a.entry, a.data);
     for (const t of tiles) doc.attach(t, null);
-    const report = await saveLocked(store, doc);
+    try {
+      JSON.parse((await store.get('manifest')) ?? 'null');
+    } catch {
+      await store.delete('manifest'); // Not a world any version can open.
+    }
+    const report = await saveLocked(store, doc, true);
+    const keep = new Set(['manifest', ...doc.manifest.tiles.map(blobOf), ...(doc.manifest.assets ?? []).map((a) => assetKey(a.id))]);
+    for (const k of await store.keys('')) if (!keep.has(k)) await store.delete(k);
     return { doc, report };
   });
 }

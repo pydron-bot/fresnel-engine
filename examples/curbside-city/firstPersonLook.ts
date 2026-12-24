@@ -16,6 +16,7 @@
  * `hoodEye` puts a vehicle's first-person eye at its nose (the hood / bumper view: the vehicle itself is hidden
  * from the camera, so nothing of its unmodelled inside shows), or over the bars of a bike, quad or snowmobile.
  */
+import { eventTime } from '../../src/core/eventTime';
 import type { CarDims } from '../../src/kits/vehicles/index';
 
 /** Mouse look, rad per pixel at sensitivity 1. */
@@ -238,7 +239,7 @@ export class FirstPersonLook {
       this.touchId = e.pointerId;
       this.tx = this.downX = e.clientX;
       this.ty = this.downY = e.clientY;
-      this.downAt = performance.now();
+      this.downAt = eventTime(e);
       this.coastVx = 0;
       this.coastVy = 0;
     });
@@ -263,7 +264,7 @@ export class FirstPersonLook {
     const up = (e: PointerEvent) => {
       if (e.pointerType === 'mouse') this.dragging = false;
       if (e.pointerId === this.touchId) {
-        const now = performance.now();
+        const now = eventTime(e);
         const travel = Math.hypot(e.clientX - this.downX, e.clientY - this.downY);
         if (now - this.downAt < 230 && travel < 16) {
           // Suppress coast on taps and check for crisp double-tap recenter

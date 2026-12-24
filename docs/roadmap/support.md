@@ -14,7 +14,7 @@ No row here is verified on hardware. Software-rendered runs in CI say whether a 
 | Midrange Android phone, Chrome | 30 fps on `phone`, held for 15 minutes | Not measured |
 | Integrated-graphics laptop | 60 fps on `medium` | Not measured |
 | Gaming laptop | 60 fps on `high` | Not measured |
-| Any phone, layout and touch | Nothing hidden or overlapping, two thumbs | Checked: `npm run test:curbside:detail`, `npm run test:tour -- --phone`, by touch at a phone's size in Chromium. On a phone: not measured. |
+| Any phone, layout and touch | Nothing hidden or overlapping, two thumbs | Checked: `npm run test:curbside:phone`, `npm run test:tether:phone` (second-thumb taps, turning, safe areas), `npm run test:curbside:detail`, `npm run test:tour -- --phone`, by touch at a phone's size in Chromium. On a phone: not measured. |
 
 ### Measure a device
 
@@ -32,14 +32,15 @@ The file holds the browser, GPU, screen size, page address, quality tier, timing
 | There is a picture on the 3D canvas, not only a HUD | Checked: `npm run test:smoke`, and the check itself by `npm run test:scene` | Finds a flat canvas. For a wrong picture, see the next row. |
 | Thirteen scenes look as approved: Render Lab, both hyper-foliage scenes, the five Curbside maps by day and by night, TETHER, Bay and three Studio viewports, on both renderers | Checked: `npm run test:visual`, and the check itself by `npm run test:visual:self`, with [unit tests](../../tests/visualCompare.test.ts) of the comparison | Fixed views at 480 pixels, software rendering. The HUD is not in the pictures. [How to use it](#compare-pictures) |
 | Curbside on `phone` draws at most 165 calls and 310k triangles, and compiles nothing in play | Checked: `scripts/bench.mjs`, seven scenes on both renderers | |
+| Curbside and TETHER come back after losing the renderer | Checked: `npm run test:curbside:phone`, `npm run test:tether:phone`. The decision has unit tests, [the engine's](../../tests/rendererRecovery.test.ts) and [Curbside's](../../tests/curbsideGpuRecovery.test.ts). | Curbside on WebGL 2 (from the title on WebGPU), TETHER on both. Curbside reloads into the same place, TETHER goes on without a reload. A second loss within 2.5 minutes asks the player instead. A page that loses the GPU while hidden waits until it is shown. The other pages only show the error. Never seen by a check on a phone. |
 | What traffic, people, police and DMS characters cost the processor, by system | By hand: `npm run bench:sim` | One build machine, nothing drawn. [Figures](simulation-cost.md) compare two versions, not phones. |
-| Curbside comes back after losing the renderer | Checked: [unit tests](../../tests/curbsideGpuRecovery.test.ts) of the decision | TETHER and the other pages only show the error. RC50. |
 | An offline edition opens the newest downloaded release at the next launch, and a window that is already open keeps its own files | Checked: `npm run test:offline:update` and `npm run test:external` | Tiny releases around the real worker, and Storm Rescue with two releases, in Chromium. Not on an iPhone. |
 | Curbside and TETHER install, play offline and leave each other's files alone | Checked: `npm run test:curbside:offline`, `npm run test:tether:offline` | Chromium: Curbside on WebGPU, TETHER on WebGL 2. Not on an iPhone. |
 | The original Curbside updates to this one in place, offline too, with its saves | Checked: `npm run test:curbside:upgrade`, from the original 0.74.2 | Chromium, WebGPU. The original site is still the one in use. |
-| A game built outside this repository, from the packed library, plays to the end on both renderers, plays offline, updates and rolls back with its checkpoint | Checked: `npm run test:external` ([what it does](external-game.md)) | Software rendering at 640×360. The game's own pilot sails it. Not on a device. |
+| A game built outside this repository, from the packed library, plays to the end on both renderers, plays offline, updates and rolls back with its checkpoint | Checked: `npm run test:external` ([what it does](external-game.md)) | Software rendering at 844×390. The game's own pilot sails it. Not on a device. |
 | Low Key, Northridge, Test Lake and Port Sterling: all three After Hours routes can be won and replayed. City, Low Key, Northridge and Test Lake: the landmark is in view at the start | Checked: `npm run test:curbside:regions`, `npm run test:curbside:landmarks` | WebGPU, `phone` tier. The check drives the first metres of a route, then is moved from gate to gate. |
 | Sound starts on touch, and stops for pause and mute | Checked: `npm run test:curbside:sound` | Reads the signal, never listens. How it sounds, and any phone, need a person. |
+| Sound stops in the background and comes back after it or a phone call | Checked: `npm run test:curbside:phone`, `npm run test:tether:phone` (background). The interruption itself is only in [unit tests](../../tests/audioInterruption.test.ts). | A real call on an iPhone has not been tried |
 
 Baseline for RC47, `phone` tier, software rendering: the busiest scene peaked at 140 draw calls and 301k triangles on WebGL 2, 137 and 278k on WebGPU. `high` idles at 214 calls and 1,377k triangles and has no budget.
 
@@ -61,11 +62,11 @@ A failure leaves the approved picture, the new one and the difference side by si
 
 | Entry point | Standing | Check |
 |---|---|---|
-| `fresnel-engine`, `/webgpu`, `/urban`, `/vehicles`, `/characters`, `/combat`, `/stylized` | Supported. A name may still change before 9.0, with a changelog entry. | Checked: `npm run test:package` installs the packed library and compiles against it as NodeNext and Bundler |
+| `fresnel-engine`, `/webgpu`, `/urban`, `/vehicles`, `/characters`, `/combat`, `/stylized` | Supported, but for the few early names marked experimental in the [export list](../../scripts/api/api.json) | Checked: `npm run test:package` installs the packed library, imports every name as a value and as a type under NodeNext and Bundler, then bundles all entry points and runs the bundle in Node |
 | `fresnel-engine/offline`, `/vite` | Supported. New in the 9.0 release candidates. Offline play and updates, and the Vite plugin for them (Node only). | Same check, and `npm run test:external` |
 | `fresnel-engine/experimental` | Experimental: worlds, projects, Director, replication, weather, relays. Changes without notice. | Same check. |
 
-The [symbol map](../../scripts/codemod-7.0/symbol-map.json) lists the exported names. A unit test fails when it no longer matches.
+A [unit test](../../tests/apiSurface.test.ts) fails when a supported export goes or changes kind without the [deprecation](compatibility.md#deprecating-an-export) it was promised. Changed parameters and members are not checked. Building a whole browser game outside this repository is [its own check](external-game.md).
 
 ## Studio
 
@@ -93,14 +94,26 @@ CI draws in software and listens to nothing. These need a device, or ears:
 
 ## Saved files
 
+Every version of every format has a file in [tests/fixtures/formats](../../tests/fixtures/formats), written by the release that introduced it. [One test](../../tests/savedFormats.test.ts) opens each, brings it up to date, writes it, reads it again, and tries a newer one. The last column has more. The [compatibility policy](compatibility.md#saved-files) says what a new version must do.
+
 | Format | Version | A newer one | Tests |
 |---|---|---|---|
-| Studio project, `fresnel-project-v2` (reads v1) | 2 | Refused | [project](../../tests/project.test.ts) |
+| Studio project, `fresnel-project-v2` | 1, 2 | Refused | [project](../../tests/project.test.ts) |
 | Material preset, `fresnel-material-v1` | 1 | Refused | [materials](../../tests/studioMaterials.test.ts) |
-| World, `fresnel-world-v1`, and its archive | 1 | Refused | [portability](../../tests/studioWorldPortability.test.ts) |
+| World, `fresnel-world-v1`, in this browser | 1 | Refused, and nothing of it is touched | [worlds](../../tests/studioWorlds.test.ts) |
+| World archive, `.fworld` | 1, 2 | Refused | [portability](../../tests/studioWorldPortability.test.ts) |
 | Director campaign, `fresnel-director` | 1 | Refused | [publishing](../../tests/directorPublish.test.ts) |
-| Curbside map, `curbside-map` | 1 | Refused, with the reason | [workshop](../../tests/curbsideWorkshop.test.ts) |
+| Curbside map, `curbside-map` | 1 | Refused | [workshop](../../tests/curbsideWorkshop.test.ts) |
 | Curbside progress and shared wallet | 1 | Read. What isn't known is kept and written back. | [story](../../tests/storyLogic1to1.test.ts) |
+| Curbside backup file, `curbside-profile` | 1 | Refused | [workshop](../../tests/curbsideWorkshop.test.ts) |
+| Music score | 1 | Refused. A score says no version while it is 1. | [music](../../tests/studioMusic.test.ts) |
+| TETHER maps, record, tuning and pilots | 1 | Maps are refused and stay stored. A record that can't be read is set aside. | [maps](../../tests/tethered/mapio.test.ts), [record](../../tests/tethered/relay.test.ts) |
 | `SaveStore`, for any game | Set by the game | Set aside, and picked up again by the version it belongs to | [rollback](../../tests/sessionReport.test.ts) |
+
+An archive without models is still written as version 1, so older releases read it. A draft or save that can't be read is copied to `<key>.unreadable` or `<key>.corrupt` before anything is written over it, and Studio Home exports the drafts.
+
+Not covered: Studio's scene drafts and prefab library, which keep the current scene format in IndexedDB. The browser refuses to open a newer database.
+
+Curbside 0.99.29 and earlier showed the last map's packages and respect on the next one and wrote them into its save. Saves mixed that way stay as they are: nothing says which package came from where.
 
 Until RC48 a `SaveStore` save from a newer version was replaced with a new game. An old version still running in someone's browser does that; updating it first is the only cure.

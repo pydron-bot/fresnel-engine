@@ -70,10 +70,7 @@ export class GameSound {
 
   /** Call from a tap or key press: browsers only start sound there. */
   start(): void {
-    if (this.ctx) {
-      if (this.ctx.state !== 'running' && this.ctx.state !== 'closed') void this.ctx.resume().catch(() => {});
-      return;
-    }
+    if (this.ctx) return;
     if (!this.music.enable(this.cue)) return;
     const ctx = (this.ctx = this.music.audioContext);
     if (!ctx) return;

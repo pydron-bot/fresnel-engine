@@ -1,6 +1,6 @@
 {
   "name": "fresnel-engine",
-  "version": "9.0.0-rc.54",
+  "version": "9.0.0-rc.56",
   "license": "MIT",
   "type": "module",
   "description": "Fresnel Engine — modular Three.js (WebGPU/TSL + WebGL 2) physically-based rendering and game-runtime engine.",
@@ -83,6 +83,7 @@
     "test:roadmap": "node scripts/roadmap-smoke.mjs",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.examples.json && tsc -p tools/editor",
     "build": "vite build -c vite.lib.config.ts && node scripts/build-declarations.mjs",
+    "api": "node scripts/api/build.mjs",
     "test:package": "node scripts/check-package.mjs",
     "test:external": "node scripts/external-game.mjs",
     "test:playback": "node scripts/playback-smoke.mjs",
@@ -97,11 +98,13 @@
     "test:showcase": "node scripts/showcase-smoke.mjs",
     "tether:room": "node scripts/tether-room.mjs",
     "test:tether:ui": "node scripts/tether-ui.mjs",
+    "test:tether:phone": "node scripts/reliability-tether.mjs",
     "test:tether:online": "node scripts/tether-pilots-test.mjs && node scripts/tether-quick-test.mjs",
     "test:tether:room": "node scripts/tether-room-test.mjs",
     "build:curbside": "vite build --config vite.curbside.config.ts",
     "preview:curbside": "vite preview --config vite.curbside.config.ts",
     "blender:curbside": "node scripts/blender/build-curbside.mjs",
+    "test:curbside:phone": "node scripts/reliability-curbside.mjs",
     "test:curbside:detail": "node scripts/curbside-detail.mjs",
     "test:curbside:regions": "node scripts/curbside-regions.mjs",
     "test:curbside:response": "node scripts/curbside-response.mjs",
@@ -163,7 +166,9 @@
     "scripts/blender/source/README.md",
     "docs",
     "scripts/codemod-7.0/*.mjs",
-    "scripts/codemod-7.0/symbol-map.json"
+    "scripts/codemod-7.0/symbol-map.json",
+    "scripts/api/api.json",
+    "scripts/api/changes.json"
   ],
   "sideEffects": false,
   "module": "./dist/index.js"

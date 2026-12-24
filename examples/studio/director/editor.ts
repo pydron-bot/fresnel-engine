@@ -289,6 +289,8 @@ async function open() {
   const id = world.value;
   const main = document.querySelector('main')!;
   main.inert = true;
+  // Undo stays outside `main`. If this world can't be opened, it must not write the last one's project over its draft.
+  index = past.length = future.length = 0;
   el<HTMLButtonElement>('play').disabled = world.disabled = true;
   try {
     let imported;
@@ -317,7 +319,6 @@ async function open() {
         : id === 'testlake'
           ? example()
           : { version: 1, title: 'Untitled', missions: [fresh('first', x + 30, z)] };
-    index = past.length = future.length = 0;
     selected = Math.max(
       0,
       project.missions.findIndex((m) => m.id === params.get('mission')),

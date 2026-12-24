@@ -140,6 +140,8 @@ export function parseMap(input: unknown): GameMap {
     }
   }
   if (!isObj(v)) throw new MapFormatError('', 'expected a map object');
+  // Maps have carried no version so far; one that does is from a TETHER that changed the format.
+  if (typeof v.version === 'number' && v.version > 1) throw new MapFormatError('version', `this map was saved by a newer TETHER (version ${v.version})`);
 
   const name = typeof v.name === 'string' && v.name.trim() ? v.name.trim().slice(0, 60) : typeof v.id === 'string' ? v.id : '';
   if (!name) throw new MapFormatError('name', 'missing (need a name or an id)');

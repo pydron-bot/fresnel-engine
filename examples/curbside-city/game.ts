@@ -205,8 +205,9 @@ import {
   pickPerk,
   rankOf,
   storeCurbsideSave,
+  hasCurbsideSave,
+  progressFor,
   titleOffer,
-  worldSaveKey,
   type CurbsideSaveData,
   type OpeningBusStop,
   type OpeningPlan,
@@ -223,7 +224,7 @@ import { DistantLights, distantMap } from './distantLights';
 import { SIGNS } from './island/islandBuildings';
 import { withCausewayShapeNodes } from './bridges';
 import { createCrossing, handoffStores, waitingHandoff } from './crossingRuntime';
-import { recoverFromGpuLoss, showGpuLost } from './gpuRecovery';
+import { keepPlay, recoverFromGpuLoss, showGpuLost } from './gpuRecovery';
 import { LOAD_SIZES, PHONE_DRAW_DISTANCE, PHONE_PICKUP_DISTANCE, PHONE_PROP_DISTANCE, PHONE_PROP_REACH, PhoneWeatherBudget, loadSizesOf } from './tierSizes';
 import { CurbsideRampMesh } from './rampMesh';
 import { CurbsideStreetDamage, KNOCKABLE, type CarKnockContext } from './streetDamage';
@@ -672,6 +673,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     }
   }
   let restoring = false;
+  let storySaveTimer = 0;
   const nightRun = !custom && urlParams.get('afterhours') === '1' && !urlParams.has('demo') && !urlParams.has('bench') && !urlParams.has('look') ? new NightCircuit(profile ?? undefined, currentMapId) : null;
   const save = new SaveStore(savePrefix + 'fresnel-curbside-v5', 5, {
     cash: 500,
@@ -695,7 +697,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // Task 35 (UI port phase 3): 1:1 original Curbside save (`curbside.save` + `curbside.player` shared wallet).
   // Original saves load directly; if only legacy `fresnel-curbside-v5` exists, seed from it so nothing is lost.
   const hasOriginalSave = (() => {
-    try { return !!profile && (profile.getItem(worldSaveKey(currentMapId)) !== null || profile.getItem('curbside.player') !== null); }
+    try { return !!profile && hasCurbsideSave(profile, currentMapId); }
     catch { return false; }
   })();
   const storySave: CurbsideSaveData = loadCurbsideSave(
@@ -716,20 +718,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       const r = save.data.perks?.[p.id] ?? 0;
       if (r > 0) storySave.cred.perks[p.id] = r;
     }
+    // From now on the wallet is what counts, so it must not wait empty for the first save.
+    storeCurbsideSave(storySave, profile, currentMapId);
   } else {
-    // Mirror original save into legacy SaveStore view so existing HUD/modal readers stay in sync.
-    const syncedPerks = { tough: 0, vest: 0, bodywork: 0, nitro: 0, slippery: 0, ghost: 0, hustler: 0, banker: 0 } as Record<ParityPerkId, number>;
-    for (const p of STORY_PERKS) syncedPerks[p.id] = rankOf(storySave.cred, p.id);
-    save.data.cash = storySave.cash;
-    save.data.totalCred = storySave.cred.total;
-    save.data.bestCred = Math.max(save.data.bestCred ?? 0, storySave.best.free ?? 0);
-    save.data.foundPackages = [...storySave.packages];
-    save.data.passedJobs = [...storySave.missions];
-    save.data.passedFrenzies = [...storySave.frenzies];
-    save.data.exportsDone = [...storySave.exports.done];
-    save.data.ownedUpgrades = [...storySave.unlocks];
-    save.data.gangRespect = { ...storySave.respect };
-    save.data.perks = syncedPerks;
+    // The rest of the game reads its own store, so that has to say what this map's save does.
+    const perks = Object.fromEntries(STORY_PERKS.map((p) => [p.id, rankOf(storySave.cred, p.id)])) as Record<ParityPerkId, number>;
+    save.save({ ...progressFor(storySave, save.data), perks });
   }
 
   timer.lap('save + settings');
@@ -1840,6 +1834,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     const turfGain = gangDirector.onCopHurtOnTurf(classifyDistrictName(city.areaMap.lookup(pol.pos.x, pol.pos.z).name), 3);
     if (turfGain) {
       save.save({ gangRespect: gangDirector.exportRespect() });
+      queueStorySave();
       showToast(`🐍 +3 ${turfGain.gangName} RESPECT (${turfGain.respect})`);
     }
     const bonus = Math.round(300 * credMultiplier());
@@ -2619,6 +2614,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       if (cp.gangId) {
         const gRes = gangDirector.onMemberHurtByPlayer(cp.gangId, cp.x, cp.z, res === 'ko', crowd, attackerPos.x, attackerPos.z);
         save.save({ gangRespect: gangDirector.exportRespect() });
+        queueStorySave();
         showToast(`🐍 ${cp.gangId.toUpperCase()} RESPECT ${gRes.respect} (${gRes.standing.toUpperCase()})`);
       }
       if (res === 'ko') {
@@ -2661,6 +2657,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         const turfGain = gangDirector.onCopHurtOnTurf(classifyDistrictName(city.areaMap.lookup(off.x, off.z).name), 2);
         if (turfGain) {
           save.save({ gangRespect: gangDirector.exportRespect() });
+          queueStorySave();
           showToast(`🐍 +2 ${turfGain.gangName} RESPECT (${turfGain.respect})`);
         }
         activities.event('knockdown');
@@ -4284,6 +4281,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     cash = Math.max(0, Math.round(cash + amount));
     if (amount > 0) lifeCash += amount;
     save.save({ cash });
+    queueStorySave();
     progressHud?.setCash(cash, amount);
     syncScoreHud();
     if (reason && amount > 0) showToast(`+$${amount} · ${reason}`);
@@ -4675,9 +4673,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     storySave.cash = Math.max(0, Math.floor(cash));
     storySave.best.free = Math.max(storySave.best.free ?? 0, Math.floor(save.data.bestCred ?? 0), Math.floor(cred));
     storySave.packages = [...foundPkgSet].sort((a, b) => a - b);
-    storySave.unlocks = [...ownedUpgrades];
+    storySave.unlocks = [...new Set([...storySave.unlocks, ...ownedUpgrades])];
     storySave.exports.done = [...exportsDoneSet];
-    storySave.respect = gangDirector.exportRespect();
+    storySave.respect = { ...storySave.respect, ...gangDirector.exportRespect() }; // Gangs this version hasn't got stay.
     if (!stormMode) storySave.weather = curbsideWeather.save();
     const syncedPerks = { tough: 0, vest: 0, bodywork: 0, nitro: 0, slippery: 0, ghost: 0, hustler: 0, banker: 0 } as Record<ParityPerkId, number>;
     for (const p of STORY_PERKS) syncedPerks[p.id] = rankOf(storySave.cred, p.id);
@@ -4694,6 +4692,14 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     try {
       storeCurbsideSave(storySave, profile, currentMapId);
     } catch { /* ignore private browsing quota */ }
+  }
+
+  /** Soon, and once for several earnings in a row: a crash costs a second, not the session. */
+  function queueStorySave(): void {
+    storySaveTimer ||= window.setTimeout(() => {
+      storySaveTimer = 0;
+      flushStorySave();
+    }, 1000);
   }
 
   window.addEventListener('pagehide', () => flushStorySave());
@@ -9569,17 +9575,47 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // Arriving over the bridge: on the far road once the car models are in (before the warm-up, which compiles the car).
   const arrival = waitingHandoff(currentMapId, crossingStores, (a) => a in VEHICLE_SPECS);
   let arrivalDone = !arrival;
-  if (arrival) void curbsideAssetsReady.then(() => ((arrivalDone = true), crossing.arrive(arrival)));
+  /** The title is still to come, so there is no play to keep yet. Whoever arrives goes straight on playing instead. */
+  let titleAhead = !skipFrontDoor;
+  if (arrival) void curbsideAssetsReady.then(() => {
+    arrivalDone = true;
+    if (crossing.arrive(arrival)) titleAhead = false;
+  });
   // 6.14.1: the GPU lost (or a frame threw): stop, and reload once into this map with play kept (`gpuRecovery.ts`).
-  onGpuLost = (why) => recoverFromGpuLoss(why, {
-    loop, pipeline, stores: crossingStores,
-    snapshot: () => (arrivalDone ? crossing.snapshot() : arrival),
+  const kept = {
+    stores: crossingStores,
+    // Lost at the title, or on the way to it: that is where to go back to.
+    snapshot: () => (!arrivalDone ? arrival : titleAhead || frontDoor.inTitle ? null : crossing.snapshot()),
     save: () => flushStorySave(),
+  };
+  onGpuLost = (why) => recoverFromGpuLoss(why, {
+    loop, pipeline, ...kept,
     cover: () => (document.querySelectorAll('.curbside-fatal').forEach((e) => e.remove()), loader.show('renderer')),
     reload: () => location.reload(),
-    giveUp: (w) => showGpuLost(document, w, () => location.reload()),
+    giveUp: (w) => {
+      document.querySelectorAll('.curbside-fatal').forEach((e) => e.remove());
+      flushStorySave();
+      showGpuLost(document, w, () => {
+        keepPlay(kept, Date.now());
+        location.reload();
+      }, () => {
+        keepPlay(kept, Date.now());
+        const url = new URL(location.href);
+        url.searchParams.set('tier', 'phone');
+        url.searchParams.set('backend', 'webgl');
+        location.replace(url);
+      });
+    },
   });
   if (pipeline.failed) onGpuLost(pipeline.failed);
+  // To the background in play (a call, another app, the lock screen): play waits at the pause menu, where coming back
+  // used to drop the player straight into moving traffic. So does a countdown back into play (`openPause` stops it). A
+  // card already open waits by itself.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'hidden' || autoDemo || ended || parityModal.isOpen) return;
+    if (urlParams.has('smoke') || urlParams.has('bench') || dialogueCard.isOpen || crossing.busy) return;
+    frontDoor.openPause();
+  });
   // A page restored from the back/forward cache after it let its GPU go (a crossing, then Back) starts afresh.
   window.addEventListener('pageshow', (e) => e.persisted && !pipeline.renderer.domElement.isConnected && location.reload());
 
@@ -9666,12 +9702,15 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         loader.hide();
         if (wasFirst) {
           bootDone(timer);
-          if (!skipFrontDoor) {
+          if (titleAhead) {
+            titleAhead = false;
             document.body.dataset.scene = 'title';
             frontDoor.showTitle(save.data.bestCred);
           } else {
             document.body.dataset.scene = 'play';
           }
+          // Opened (or reloaded, or back from a lost GPU) with the phone upright: no change event follows to say so.
+          frontDoor.rotate.check();
         }
         if (nightRun?.phase==='brief'&&!broadcast?.open)broadcast?.show();
         loop.start();

@@ -71,6 +71,13 @@ export class PracticeHud {
     this.numLayer = h('div', 'pr-nums', this.root);
   }
 
+  /** The renderer was built again: the course's markers go into its scene. */
+  attach(scene: THREE.Scene, camera: THREE.Camera): void {
+    this.scene = scene;
+    this.camera = camera;
+    if (this.fx.length) scene.add(...this.fx);
+  }
+
   show(on: boolean, pr: Practice | null): void {
     this.root.classList.toggle('hidden', !on);
     if (!on || !pr) {
