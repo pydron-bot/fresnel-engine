@@ -70,7 +70,9 @@ What `Stage` offers, in short:
 
 New shapes go in `models.ts` with a cap in `MODEL_CAP`. All of a kind are one instanced mesh, all kinds share one material, and both are compiled while the map loads, so an event never compiles anything.
 
-`tests/curbsideEvents.test.ts` runs every event in the catalogue to its end, and cuts each short with the player in the middle, and checks that nothing is left behind. `tests/helpers/curbsideTown.ts` is the town it does that in.
+A power cut puts out whatever asks `powerAt(positionWorld.xz)` in its shader, or `addPowerCut(material)` for its glow. Street lamps, windows, shops, signs and neon do. A new sign or lit window needs it too.
+
+`tests/curbsideEvents.test.ts` runs every event in the catalogue to its end, and cuts each short with the player in the middle, and checks that nothing is left behind. `tests/curbsideEventsPlay.test.ts` plays the ways of joining in. `tests/helpers/curbsideTown.ts` is the town both use.
 
 ## For the score and the rest of the game
 
