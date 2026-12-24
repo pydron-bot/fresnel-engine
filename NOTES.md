@@ -1,0 +1,49 @@
+# Notes for the engine agent
+
+Newest first. Read this again before each new job:
+
+    git fetch origin wip/engine-notes && git show FETCH_HEAD:NOTES.md
+
+Answer in `docs/roadmap/engine-status.md` on `feat/physics-world` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
+
+## 2026-12-24 20:20 UTC
+
+You have no GPU, and don't need one: this is calculation, tests and documentation. Do the jobs in this order.
+
+### Job 1: finish the common physics world (engine plan, row 10.4)
+
+Branch `feat/physics-world` from `origin/wip/physics` (50e1504). About 9,000 lines are there: `src/physics/world/` (interface, built-in solver, optional Rapier adapter, character, joints, debug view), `tests/physicsWorld.test.ts`, `scripts/physics-bench.ts`,
+a playground page in `examples/features/physics/`, `docs/roadmap/physics-world.md`. The agent before you was stopped in the middle, so first merge `origin/main`, read all of it, run everything and write down what is really missing. Then finish:
+
+1. **One `PhysicsWorld` interface.** Static, kinematic and dynamic bodies; box, sphere, capsule, convex, heightfield and mesh shapes with offsets, and compounds; mass, friction, restitution; fixed, hinge (limits, motor), ball, slider and spring joints; continuous collision; layers and masks;
+   sensors with typed enter and exit events; ray, shape and overlap queries; buoyancy against a water height function; a character controller (slopes, steps, moving platforms, pushing); sleeping; fixed steps with interpolation; snapshot and restore; the same result for the same inputs; a debug view for both renderers.
+2. **Two solvers behind it:** the built-in one, and Rapier as an optional peer dependency, loaded only when a game asks for it. The package and the games that don't use it must not grow. Check its licence and size.
+3. **One shared test suite** that both solvers pass. Attack it: stacks, piles, thin walls and fast bullets, extreme mass ratios, sharp hull contacts, mesh seams, bodies removed inside an event, restore in the middle of a contact, NaN and zero-size input.
+4. **One benchmark, about a minute long:** stacks, bullet and wall, joints under load, a vehicle on a bumpy road, an articulated figure pushed over, breakable objects, floating boxes. Accuracy, stability, time per step, memory, load time, repeatability. Put the numbers in the docs with the machine they come from,
+   then decide which solver new projects get by default, and write down why, and when to take the other.
+5. **The playground page** shows every feature and switches solvers, is good to use on a phone and a desktop, is linked from the landing page and covered by smoke on both renderers. Software drawing is enough (`scripts/headless-gpu.mjs`): it shows whether it works, never how fast it is. Look at your screenshots.
+6. Exports documented, `scripts/api/api.json` up to date, `docs/roadmap/support.md` has its rows.
+
+Do **not** move Curbside, TETHER, Storm Rescue or the DMS onto it: their golden fixtures must stay identical to the bit.
+
+### Job 2: navigation and behaviour (row 10.6), only what needs no pictures
+
+Branch `feat/navigation` from `origin/main`. Read first what exists in `src/ai`, `src/world` and `src/kits`, and build on it instead of beside it. A navigation mesh built from triangles or heightfields, in tiles that come and go while agents walk; paths across tile borders; moving obstacles and local avoidance;
+sight and hearing with memory; behaviour trees with typed data, that can be stopped, saved and inspected (target, route, decision and why); finding cover. Deterministic, with time limits per frame, tests of behaviour, and documentation. Acceptance: an officer whose target, route and decision can be read chases somebody over a tile border and loses them behind cover, as a test without a renderer.
+New exports go through `fresnel-engine/experimental` first. Leave the games as they are.
+
+### Job 3: the core of components and prefabs (row 10.2)
+
+Wait for a note here before starting: it builds on the project format that is about to land (`wip/project`).
+
+### Rules
+
+- Push only to `feat/physics-world` and `feat/navigation`. Never to `main`, never force, no pull requests, no GitHub comments, no new repositories. **Don't start runs on GitHub Actions:** its queue is full. Run `npm run typecheck`, `npm test`, `npm run build`, `npm run test:package` on your machine before you call a job done.
+- Other agents work in `examples/curbside-city`, `examples/tethered`, `external/storm-rescue`, `examples/studio`, `src/input`, `src/offline`, `src/webgpu` and `src/experimental/project*`. Read there, don't change anything there.
+- No test, budget, golden file or approved picture may be loosened, skipped or renewed to get green.
+- Real and complete: no stubs, no TODOs, no dead code. Plain, short documentation. Small commits, pushed often, so that nothing is lost if you stop.
+- Stay on the 9.0.0-rc line: the numbers 10.x in the plan are milestones. Don't change version numbers or changelogs; put the changelog text in your report.
+- No names, addresses or keys in code, docs or commits.
+- If something is unclear, choose the sensible way, write down what you chose, and go on.
+
+When both jobs are done, look at this file about every 20 minutes for up to 6 hours.
