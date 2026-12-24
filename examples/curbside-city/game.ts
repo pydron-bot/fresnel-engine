@@ -8186,7 +8186,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         eventMoment.weekday = citizenRoster.weekday;
         eventMoment.raining = weather.rainIntensity;
         eventMoment.lightning = storm?.flash ?? 0;
-        eventMoment.radio = !onFoot;
+        eventMoment.radio = !onFoot && radioAudio.getNowPlaying() !== null;
         eventMoment.held = autoDemo || ended || observeMode || nightRun !== null;
         const life = livingCity.deps!;
         // Watching from the air, it is where the camera is that counts.
