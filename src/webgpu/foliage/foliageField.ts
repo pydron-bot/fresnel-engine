@@ -19,7 +19,7 @@
 import * as THREE from 'three/webgpu';
 import {
   abs, asin, atan, attribute, cameraPosition, cameraViewMatrix, clamp, cos, cross, Discard, dot, float, floor, Fn, fract, length, max, min, mix,
-  mod, modelWorldMatrix, normalize, positionGeometry, positionLocal, positionWorld, pow, screenCoordinate, select, sin, smoothstep, sqrt, step,
+  mod, modelWorldMatrix, normalize, positionGeometry, positionLocal, positionPrevious, positionWorld, pow, screenCoordinate, select, sin, smoothstep, sqrt, step,
   texture, uniform, uniformArray, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { allAtOnce, type Steps } from '../../core/steps';
@@ -52,6 +52,9 @@ export interface FoliagePlant {
   /** A colour of its own for its leaves (or flowers), in place of the season's. */
   tint?: number;
 }
+
+/** Does the pass being built write how far each pixel moved, and so ask where a corner was in the last frame? */
+const withLast = (b: THREE.NodeBuilder): boolean => (b as unknown as { needsPreviousData(): boolean }).needsPreviousData();
 
 /** What a phone can carry, and what a desktop can. Distances in metres. */
 export interface FoliageBudget {
@@ -661,7 +664,7 @@ export class FoliageField {
     fx(material).add({
       id: 'foliage',
       slots: {
-        position: () => Fn(() => {
+        position: () => Fn((builder: THREE.NodeBuilder) => {
           const local: N = (positionGeometry.mul(form.xyz) as N).toVar();
           // No two stand the same: each bows its own way.
           const height = aLeaf.x, bend = aLeaf.y;
@@ -670,17 +673,24 @@ export class FoliageField {
           local.z.addAssign(cos(seed.mul(53.3)).mul(lean));
           const world = pose.xyz.add(turn(local)).toVar();
           const gust = w.windAt(pose.xz).toVar();
-          const t = w.uTime;
           const reach = sway.mul(form.y);
-          const swing = height.mul(height).add(bend.mul(sin(t.mul(1.8).add(seed.mul(17)).add(world.y.mul(0.65))).mul(0.18).add(0.18)));
-          const shiver = bend.mul(sin(t.mul(5.6).add(world.x.mul(2.6)).add(world.z.mul(2.3)).add(seed.mul(41)))).mul(0.1).mul(gust.z.mul(0.8).add(0.35));
-          world.x.addAssign(gust.x.mul(swing).add(shiver).mul(reach));
-          world.z.addAssign(gust.y.mul(swing).add(shiver.mul(0.7)).mul(reach));
-          world.y.subAssign(length(gust.xy).mul(swing).mul(reach).mul(0.12));
+          /** Where the wind has this corner at time `t`. */
+          const blown = (t: N): N => {
+            const at: N = world.toVar();
+            const swing = height.mul(height).add(bend.mul(sin(t.mul(1.8).add(seed.mul(17)).add(at.y.mul(0.65))).mul(0.18).add(0.18)));
+            const shiver = bend.mul(sin(t.mul(5.6).add(at.x.mul(2.6)).add(at.z.mul(2.3)).add(seed.mul(41)))).mul(0.1).mul(gust.z.mul(0.8).add(0.35));
+            at.x.addAssign(gust.x.mul(swing).add(shiver).mul(reach));
+            at.z.addAssign(gust.y.mul(swing).add(shiver.mul(0.7)).mul(reach));
+            at.y.subAssign(length(gust.xy).mul(swing).mul(reach).mul(0.12));
+            return at;
+          };
+          const now = blown(w.uTime);
           // Outside its band a plant shrinks to a point, and costs no pixels.
           const there = this.fade(far, band);
           const gone = there.x.lessThanEqual(0).or(there.y.greaterThanEqual(1));
-          return select(gone, pose.xyz, world) as N;
+          // Its motion on screen is the camera's and its own sway's since the last frame. (A gust rolls by too slowly to count.)
+          if (withLast(builder)) (positionPrevious as N).assign(select(gone, pose.xyz, blown(w.uTimeBefore ?? w.uTime)));
+          return select(gone, pose.xyz, now) as N;
         })() as N,
         color: () => Fn(() => {
           const dots = ignDither(screenCoordinate.xy);
@@ -756,12 +766,15 @@ export class FoliageField {
     fx(material).add({
       id: 'foliage-pictures',
       slots: {
-        position: () => {
+        position: () => Fn((builder: THREE.NodeBuilder) => {
           const p = positionLocal as N;
           const there = this.fade(far, 3);
           const gone = there.x.lessThanEqual(0).or(there.y.greaterThanEqual(1));
-          return select(gone, pose.xyz, centre.add(right.mul(p.x.mul(size))).add(up.mul(p.y.mul(size)))) as N;
-        },
+          const at: N = (select(gone, pose.xyz, centre.add(right.mul(p.x.mul(size))).add(up.mul(p.y.mul(size)))) as N).toVar();
+          // It stands still: what moves it on screen is the camera.
+          if (withLast(builder)) (positionPrevious as N).assign(at);
+          return at;
+        })() as N,
         color: () => Fn(() => {
           const dots = ignDither(screenCoordinate.xy);
           Discard(solid.not().or(vFade.x.lessThanEqual(dots)).or(vFade.y.greaterThan(dots)));

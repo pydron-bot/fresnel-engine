@@ -6,7 +6,7 @@ import {
 } from '../src/webgpu/index';
 import { addWorldLight } from '../src/kits/urban/index';
 import { installFlatSwizzles } from '../src/webgpu/core/flatSwizzles';
-import { compileNodeMaterial, wgslTextureBindings } from './fixtures/nodeShaders';
+import { buildNodeMaterial, compileNodeMaterial, wgslTextureBindings } from './fixtures/nodeShaders';
 
 const small: Partial<FoliageBudget> = { tile: 16, picture: 16, relief: false, triangles: 1e9 };
 const dice = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -270,5 +270,32 @@ describe('the wind', () => {
     d = dir(w, 0, -2, 6);
     expect(d.x).toBeCloseTo(0, 2); expect(d.y).toBeCloseTo(-1, 2);
     w.dispose();
+  });
+});
+
+describe('how far plants move on screen', () => {
+  const eye = camera(0, 2, 30, 0, 3, 0);
+  const built = (velocity: boolean, backend: 'wgsl' | 'glsl', name: RegExp) => {
+    const f = make({ plants: forest(40, ['oak', 'pine'], 60), dress: addWorldLight });
+    f.update(eye, 720);
+    const mesh = (f.group.children as THREE.Mesh[]).find((m) => name.test(m.name))!;
+    return buildNodeMaterial(mesh, new THREE.Scene(), eye, backend, { velocity }).vertex;
+  };
+  it.each(['wgsl', 'glsl'] as const)('is told from where they stood in the last frame, not from the model by itself (%s)', (backend) => {
+    for (const name of [/foliage:(?!pictures)/, /foliage:pictures/]) {
+      const last = [...built(true, backend, name).matchAll(/positionPrevious = ([^;]+);/g)].at(-1)?.[1].trim();
+      // By itself three takes the model's own corner, as if every plant had come from the middle of the map in one frame.
+      expect(last, name.source).toBeDefined();
+      expect(last, name.source).not.toBe('position');
+      expect(built(false, backend, name)).not.toMatch(/positionPrevious/);
+    }
+  });
+  it('sways on from the time of the frame before', () => {
+    const wind = buildWind(), still = new THREE.Vector4();
+    for (const [time, before] of [[5, 5], [5.1, 5], [5.3, 5.1]]) {
+      wind.update(0.1, time, 1, eye, still);
+      expect([wind.uTime.value, wind.uTimeBefore.value]).toEqual([time, before]);
+    }
+    wind.dispose();
   });
 });
