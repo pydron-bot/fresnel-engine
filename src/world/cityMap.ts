@@ -215,6 +215,8 @@ export interface MapCityBuilderOptions {
   styledLotDressing?: boolean;
   /** Skip flat `mountain` polygons at y = 0.01 when a 3D `mountainRelief.ts` mesh is rendered instead. */
   skipFlatMountains?: boolean;
+  /** Skip floating glowing rooftop civic beacon boxes (police, fire, hospital). */
+  skipCivicBeacons?: boolean;
   /** Skip default building box meshes (still registers CollisionWorld OBBs & breachBuildings) when a custom cottage/building builder draws them. */
   skipLotBuildings?: boolean;
   /**
@@ -1360,9 +1362,11 @@ export class MapCityBuilder {
         this.group.add(mesh);
       }
     };
-    beacon('police', 12.5, 3.2, 0x3b82f6, 0x3b82f6, 5, [[8, 1.4]]);
-    beacon('fire', 11, 3.2, 0xef4444, 0xef4444, 5, [[9, 1.4]]);
-    beacon('hospital', 14.5, 5, 0xef4444, 0xff3b4e, 5.2, [[5.2, 1.5], [1.5, 5.2]]);
+    if (!opts.skipCivicBeacons) {
+      beacon('police', 12.5, 3.2, 0x3b82f6, 0x3b82f6, 5, [[8, 1.4]]);
+      beacon('fire', 11, 3.2, 0xef4444, 0xef4444, 5, [[9, 1.4]]);
+      beacon('hospital', 14.5, 5, 0xef4444, 0xff3b4e, 5.2, [[5.2, 1.5], [1.5, 5.2]]);
+    }
 
     // 5. Traffic lights: the lit lens on each face of the box hung over a signalled junction, in the phase its traffic obeys.
     for (const n of this.graph.nodes) {
