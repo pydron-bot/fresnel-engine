@@ -203,6 +203,10 @@ try {
   });
   const t0 = await w(page, () => window.__world.playView.mixers[0].time);
   await page.waitForTimeout(600);
+  // The first frame of play can take longer than that where the CPU draws. A clip that stands still fails below.
+  await page
+    .waitForFunction((t) => window.__world.playView.mixers[0].time > t, t0, { timeout: 20_000 })
+    .catch(() => {});
   const t1 = await w(page, () => window.__world.playView.mixers[0].time);
   assert.ok(t1 > t0, 'the Turn clip advances');
   results.phonePlay = { mixers: (await memory(page)).mixers, clipSeconds: Math.round((t1 - t0) * 100) / 100 };
