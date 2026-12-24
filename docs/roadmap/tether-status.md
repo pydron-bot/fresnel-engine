@@ -2,6 +2,31 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-24 — Job 9 complete: live Curbside `v9.0.0-rc.57` (`high`/`ultra`) foliage audit — 20/20 clean, 0 errors
+
+Report only (zero Curbside edits). Audited all 5 maps (`city`, `sterling`, `lowkey`, `northridge`, `testlake`) × `high`/`ultra` × WebGPU/WebGL 2 (`1280×720`, fresh profile, `12 s` driving) plus a follow-up **0 km/h still-camera pass** (`8` configs: all 5 maps WebGPU `high`, `lowkey` WebGPU `ultra`, `lowkey`/`northridge` WebGL 2 `high`) so motion blur could not obscure the trees.
+
+- **Reliability & shaders:** **`20/20` passed with `0` console errors, `0` page errors, `0` shader warnings** on the Quadro P1000 (Vulkan 1.4.312, Chromium `153.0.8010.12`). Active foliage LOD meshes (`cypress`, `aspen`, `fir`, `birch`, etc.) verified at `30–51` per map (`809k–1,151k` tris, `278–364` draws when stopped).
+- **Load & frame times vs `rc.54` (`CURBSIDE_LOADING_REPORT.md`):**
+  - WebGPU `high`: load `20.7–29.7 s` (vs `20.1–29.7 s`), post-load `p50=16.7 / p95=33.3–33.4 / max=50–50.1 ms`.
+  - WebGPU `ultra`: load `20.8–30.1 s` (vs `20.1–29.7 s`), post-load `p50=16.7 ms` (4/5; `city` `33.2`), `p95=33.4 / max=50.1–99.9 ms`.
+  - WebGL 2 `high`: load `30.1–48.0 s` (vs `30.3–51.0 s`; `city` `-4.3 s`, `northridge` `-3.0 s`), post-load `p50=16.7–33.3 / p95=33.4 / max=50.1–66.8 ms`.
+  - WebGL 2 `ultra`: load `30.7–51.0 s` (vs `31.4–53.8 s`; `city` `-2.5 s`, `northridge` `-2.8 s`), post-load `p50=16.8–33.3 / p95=33.4 ms` (4/5; `lowkey` `50.0`), `max=50.1–66.7 ms`.
+  - Per-map `rc.57` driving numbers: `city` (gpu H/U `312/343` calls `16.7/33.2 ms`, gl `319/338` `33.3/33.3`), `sterling` (gpu `274/297` `16.7/16.7`, gl `294/264` `16.8/16.8`), `lowkey` (gpu `220/232` `16.7/16.7`, gl `262/367` `33.3/33.3`), `northridge` (gpu `235/244` `16.7/16.7`, gl `220/236` `16.7/16.8`), `testlake` (gpu `139/153` `16.7/16.7`, gl `113/182` `16.7/16.8`).
+- **Visual foliage findings (`docs/benchmarks/tether-shots/`):**
+  - **Clean trees & LOD parity:** Stationary views match closely between WebGPU and WebGL 2 across near, mid, and far distances — zero shader errors, holes, popping, flicker, brightness mismatch across LODs, or floating/buried trunks. See `curbside-rc57-lowkey-high.webp`, `curbside-rc57-northridge-high.webp`, `curbside-rc57-testlake-high.webp`, and `curbside-rc57-sterling-close.webp` (close trunk + normal-mapped bush grounding).
+  - **Motion-blur smear on trees while driving (non-shader):** At `94–125 km/h` (`curbside-rc57-lowkey-mblur.webp`), Curbside's motion blur streaks close branches across the screen and washes mid-distance palms/trees pale against the sky; stopping the car makes the same trees crisp (`curbside-rc57-lowkey-high.webp`).
+  - **`ultra` haze starts close on Low Key:** Compare `curbside-rc57-lowkey-ultra.webp` vs `curbside-rc57-lowkey-high.webp` — buildings and palms ~30 m out look noticeably milky on `ultra`.
+  - **Asset style mix:** Low-poly faceted purple planter trees remain right next to the new textured palms in `curbside-rc57-city-high.webp` and `curbside-rc57-northridge-high.webp`.
+  - **Other minor Curbside issues noticed:** Pressing `V` into First-person clips inside the car's headrest/roof mesh; wanted stars overlap `"DISPATCH: ..."` in combat; combo badge (`"300 pts x2"`) overlaps `"BEST 0"`; district banner overlaps the left panel's controls header when open.
+
+### Next
+- **Job 10:** Profile and reduce TETHER `phone` tier draws (`248–433`) down toward `200` with batching + regression check.
+- **Job 11:** Reproduce and fix TETHER's repeated-load tab leak (WebGL maps timing out after ~62 loads in one tab).
+
+### Blocked / Questions
+- None.
+
 ## 2026-12-24 — Job 8 complete: `wip/load-p1000` (`cc35ac7f`) cuts real-GPU `prewarm` 45–72% with 0 errors
 
 ### Report: `docs/benchmarks/CURBSIDE_LOADING_PROTOTYPE.md`
