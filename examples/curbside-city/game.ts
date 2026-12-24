@@ -3481,7 +3481,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const signalAt = radioSignal(cityData as Parameters<typeof radioSignal>[0]);
   const inCar: NonNullable<MusicScene['car']> = { open: false, speed: 0, signal: 1 };
   const parkedCar: NonNullable<MusicScene['parked']> = { distance: 0, pan: 0 };
-  const musicScene: MusicScene = { map: currentMapId, hour: 12, night: 0, rain: 0, car: null, parked: null, race: false, job: null, afterHours: false };
+  const musicScene: MusicScene = { map: currentMapId, theme: place.air.score, hour: 12, night: 0, rain: 0, car: null, parked: null, race: false, job: null, afterHours: false };
   /** The last second counted out loud, 0 when nothing is running out. */
   let countedDown = 0;
   function sceneForMusic(): MusicScene {

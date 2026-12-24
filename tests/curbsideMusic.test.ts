@@ -5,7 +5,8 @@ import { onAir } from '../examples/curbside-city/music/carRadio';
 import { allMusic } from '../examples/curbside-city/music/catalogue';
 import { STINGS, sting } from '../examples/curbside-city/music/cues';
 import { LEVELS, stampOf } from '../examples/curbside-city/music/levels';
-import { PLACE_THEMES, SCORE_MOODS, placeOf } from '../examples/curbside-city/music/places';
+import { PLACES, placeFor, placeList } from '../examples/curbside-city/places';
+import { PLACE_THEMES, SCORE_MOODS } from '../examples/curbside-city/music/places';
 import { radioSignal } from '../examples/curbside-city/music/signal';
 import { ALL_STATIONS, CURBSIDE_STATIONS, CurbsideAudioController, moodOf, tensionOf, type MusicScene } from '../examples/curbside-city/radioAudio';
 import { FakeAudio } from './helpers/fakeAudio';
@@ -127,6 +128,12 @@ describe('what the music follows', () => {
     expect(tensionOf(5, 5, { race: true, job: 1 }, 0.3)).toBe(1);
   });
 
+  it('gives every map a theme, and one of a player\'s own the City\'s', () => {
+    for (const p of placeList) expect(PLACE_THEMES, p.id).toHaveProperty(p.air.score);
+    expect(PLACES.sterling.air.score).toBe('sterling');
+    expect(placeFor('my-own-map').air.score).toBe('city');
+  });
+
   it('knows day, dusk, night and rain, and does not flicker between them', () => {
     expect(moodOf(13, 0, 0)).toBe('day');
     expect(moodOf(18.5, 0.3, 0)).toBe('dusk');
@@ -136,16 +143,13 @@ describe('what the music follows', () => {
     expect(moodOf(13, 0, 0.2, 'day')).toBe('day');
     expect(moodOf(22, 0.78, 0, 'night')).toBe('night');
     expect(moodOf(20.6, 0.78, 0, 'dusk')).toBe('dusk');
-    expect(placeOf('palmera')).toBe('palmera');
-    expect(placeOf('testlake')).toBe('lowkey');
-    expect(placeOf('my-own-map')).toBe('city');
   });
 });
 
 describe('CurbsideAudioController', () => {
   const made: CurbsideAudioController[] = [];
   afterEach(() => { made.splice(0).forEach((c) => c.dispose()); vi.useRealTimers(); });
-  const scene = (o: Partial<MusicScene> = {}): MusicScene => ({ map: 'city', hour: 13, night: 0, rain: 0, car: null, parked: null, race: false, job: null, afterHours: false, ...o });
+  const scene = (o: Partial<MusicScene> = {}): MusicScene => ({ map: 'city', theme: 'city', hour: 13, night: 0, rain: 0, car: null, parked: null, race: false, job: null, afterHours: false, ...o });
   const setup = () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2030-01-01T12:00:20Z'));
@@ -211,7 +215,7 @@ describe('CurbsideAudioController', () => {
     expect(radio.playing).toMatchObject({ score: 'city-day', radio: null });
     play(12, scene({ ...driving, night: 1, hour: 23 }));
     expect(radio.playing.score).toBe('city-night');
-    play(6, scene({ ...driving, map: 'palmera', night: 1, hour: 23 }));
+    play(6, scene({ ...driving, map: 'palmera', theme: 'palmera', night: 1, hour: 23 }));
     expect(radio.playing.score).toBe('palmera-night');
     play(6, scene({ ...driving, night: 1, hour: 23, afterHours: true }));
     expect(radio.playing.score).toBe('after-hours');
@@ -243,7 +247,7 @@ describe('CurbsideAudioController', () => {
     play(1, scene({ night: 1, hour: 23 }));
     expect(radio.playing.score).toBe('city-night');
     // On the next bar in the new place: no stop by day there on the way.
-    play(4, scene({ map: 'northpass', rain: 0.8 }));
+    play(4, scene({ map: 'northpass', theme: 'northpass', rain: 0.8 }));
     expect(radio.playing.score).toBe('northpass-rain');
   });
 

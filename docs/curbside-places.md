@@ -6,7 +6,7 @@ Each of Curbside's maps is a **place**: one definition, one map file and, when i
 
 | Part | Where | Holds |
 |---|---|---|
-| Definition | `examples/curbside-city/places/<id>.ts` | Everything that makes the place itself: names, title entry, light and grade, sky, ground, walls, traffic, people, sounds, After Hours contracts, arches and planting, spawns, foliage |
+| Definition | `examples/curbside-city/places/<id>.ts` | Everything that makes the place itself: names, title entry, light and grade, sky, ground, walls, traffic, people, sounds, theme in the score, After Hours contracts, arches and planting, spawns, foliage |
 | Map file | `examples/public/assets/curbside/maps/<id>.json` | The geometry, which the Studio edits: roads, surfaces, lots, props, jobs |
 | Kit (optional) | Named by the definition's `kit()` | Models and effects only this place has, such as Port Sterling's harbour |
 

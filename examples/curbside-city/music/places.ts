@@ -380,9 +380,3 @@ const northpass = theme('northpass', {
 });
 
 export const PLACE_THEMES: Readonly<Record<ScorePlace, Record<ScoreMood, MusicDef>>> = { city, sterling, palmera, lowkey, northridge, northpass };
-
-/** Which theme a map has: its own, or the one it is nearest in spirit. */
-export function placeOf(mapId: string): ScorePlace {
-  if (mapId in PLACE_THEMES) return mapId as ScorePlace;
-  return mapId === 'testlake' ? 'lowkey' : 'city';
-}

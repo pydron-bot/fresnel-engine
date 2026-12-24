@@ -10,7 +10,7 @@ import { AdaptiveScore, Mixer, type MusicDef } from '../../src/index';
 import { CarRadio, onAir } from './music/carRadio';
 import { AFTER_HOURS, MENU, TITLE, sting, stingDuck, stingGrid, stingSeconds, type StingName } from './music/cues';
 import { levelled } from './music/levels';
-import { PLACE_THEMES, placeOf, type ScoreMood } from './music/places';
+import { PLACE_THEMES, type ScoreMood, type ScorePlace } from './music/places';
 import { ALL_STATIONS, type CurbsideStation, type StationTrack } from './music/stations';
 
 export { ALL_STATIONS, CURBSIDE_STATIONS, REGIONAL_STATIONS, type CurbsideStation } from './music/stations';
@@ -27,6 +27,8 @@ export function buildMusicDef(stationIdx: number, trackIdx: number, chaseBoost =
 /** What is going on, for the music. */
 export interface MusicScene {
   map: string;
+  /** The map's theme in the score. */
+  theme: ScorePlace;
   /** Hour of the day, 0 to 24; how dark it is and how hard it rains, 0 to 1. */
   hour: number;
   night: number;
@@ -298,7 +300,7 @@ export class CurbsideAudioController {
     // The score stands aside for the radio, and stops costing anything once it has.
     mixer.hold('score', 'radio', radioOn ? 1 : 0, radioOn ? 0.5 : 2);
     if (!radioOn) this.quietSince = t;
-    const wanted = !s || this.menuMode === 'title' || (radioOn && (!score.piece || t - this.quietSince > 2.5)) || this.musicVolume === 0 || this.mix.score === 0 ? null : levelled(s.afterHours ? AFTER_HOURS : PLACE_THEMES[placeOf(s.map)][this.mood]);
+    const wanted = !s || this.menuMode === 'title' || (radioOn && (!score.piece || t - this.quietSince > 2.5)) || this.musicVolume === 0 || this.mix.score === 0 ? null : levelled(s.afterHours ? AFTER_HOURS : PLACE_THEMES[s.theme][this.mood]);
     if (wanted !== score.piece) score.play(wanted, wanted ? 1.6 : 0.6);
     score.step();
     radio.step();
