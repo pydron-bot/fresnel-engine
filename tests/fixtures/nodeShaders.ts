@@ -6,6 +6,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { mrt, output, velocity } from 'three/tsl';
+import { installSingleBranchBuilds } from '../../src/webgpu/core/branchBuilds';
 
 export interface CompiledShaders {
   vertex: string;
@@ -32,6 +33,7 @@ const renderers = new Map<'wgsl' | 'glsl', THREE.WebGPURenderer>();
 function getRenderer(backend: 'wgsl' | 'glsl'): THREE.WebGPURenderer {
   let renderer = renderers.get(backend);
   if (!renderer) {
+    installSingleBranchBuilds();
     renderer = new THREE.WebGPURenderer({ canvas: stubCanvas as unknown as HTMLCanvasElement });
     renderers.set(backend, renderer);
     renderer.shadowMap.enabled = true;

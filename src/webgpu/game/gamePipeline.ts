@@ -46,6 +46,7 @@ import type { CloudSystem } from '../sky/clouds';
 import { FrameOverrides } from './frameOverrides';
 import { WorldSlot } from './worldSlot';
 import type { FreedWorld } from './worldSwap';
+import { installSingleBranchBuilds } from '../core/branchBuilds';
 import { installStableShaderCode } from '../core/stableShaders';
 
 /** Render Lab preset name for each engine quality tier. */
@@ -459,6 +460,7 @@ export class GamePipeline {
     const onFatal = opts.onFatal ?? ((m: string) => console.error(m));
     const holder: OnRenderer = { live: null, early: null };
     const urlParams = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
+    installSingleBranchBuilds();
     if ((opts.stableShaders ?? true) && urlParams?.get('stableShaders') !== '0') installStableShaderCode();
     const urlGovOn = urlParams?.get('governor') === '1' || urlParams?.get('governor') === 'true';
     const wantTimestamps = opts.renderer?.trackTimestamp ?? (urlGovOn || opts.governor?.enabled === true ? true : false);
