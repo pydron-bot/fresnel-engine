@@ -1,7 +1,6 @@
 // Touch proof for the Studio world selection, stamp, collision and vegetation tools.
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright';
 import { createServer } from 'vite';
 import { launchGpuBrowser } from '../../scripts/headless-gpu.mjs';
 
@@ -20,7 +19,7 @@ const server = await createServer({
 let browser;
 try {
   await server.listen();
-  browser = gpu ? await launchGpuBrowser('vulkan') : await chromium.launch();
+  browser = await launchGpuBrowser();
   const page = await browser.newPage({ viewport: { width: 390, height: 798 }, isMobile: true, hasTouch: true });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));

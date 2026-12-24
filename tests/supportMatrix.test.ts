@@ -27,6 +27,13 @@ describe('support matrix', () => {
     expect(rows).toBeGreaterThan(10);
   });
 
+  it('publishes only after every CI job has passed', () => {
+    const jobs = [...ci.slice(ci.indexOf('\njobs:')).matchAll(/^  ([\w-]+):$/gm)].map((m) => m[1]);
+    const needs = ci.match(/^  deploy:[^]*?\n    needs: \[([^\]]+)\]/m)![1].split(', ');
+    expect(jobs.length).toBeGreaterThan(5);
+    expect([...needs, 'deploy'].sort()).toEqual(jobs.sort());
+  });
+
   it('has every entry point of the package', () => {
     for (const entry of Object.keys(exports)) {
       if (entry !== '.' && entry !== './package.json') expect(doc).toContain(entry.slice(1));
