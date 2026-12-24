@@ -2,6 +2,65 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-24 — Job 23: `origin/wip/smooth` (`dedac5c7`) cold loads, 24 crossings, and `rc.60` stall trace (report only)
+
+Report only (zero Curbside edits). Detached worktrees built on Quadro P1000 (`Chromium 153.0.8010.12`, `FRESNEL_GPU=1`) and removed after measurement.
+
+### 1. Cold loads on `high` (`dedac5c7` vs live `rc.60` vs `rc.59`)
+| Backend | Map | `rc.59` (`ad8e0a07`) | `rc.60` live (`9f7e122c`) | `wip/smooth` (`dedac5c7`) | Change vs `rc.60` | First-frame `maxDt` (`rc.59` / `rc.60` / `dedac5c7`) |
+|---|---|---:|---:|---:|---:|---:|
+| `webgpu` | `city` | — | `25,050 ms` | **`13,619 ms`** | **−45.6%** | `— / — / 50.0 ms` |
+| `webgpu` | `northridge` | — | `29,310 ms` | **`12,616 ms`** | **−57.0%** | `— / — / 33.4 ms` |
+| `webgl` | `city` | `37,100 ms` | `37,616 ms` | **`16,703 ms`** | **−55.6%** | `824.9 / 839.0 /` **`50.1 ms`** |
+| `webgl` | `northridge` | `46,588 ms` | `47,715 ms` | **`16,319 ms`** | **−65.8%** | `1,427.5 / 1,121.7 /` **`33.4 ms`** |
+
+### 2. Two `rc.60` WebGL `high` stalls (`1.5 s` City, `2.1 s` Northridge)
+- **Were they in `rc.59`?** **Yes.** Identical CDP tracing right after `window.curbsideBootTimings` appeared reproduced the exact same frame-1 stall (`maxAt === maxDt`) in `rc.59` (`824.9 ms` City, `1,427.5 ms` Northridge) and `rc.60` (`839.0 ms` City, `1,121.7 ms` Northridge) — NOT caused by `rc.60`'s music engine.
+- **Are they in `dedac5c7`?** **No.** `dedac5c7` had `0` stalls (`maxDt = 50.1 ms` City, `33.4 ms` Northridge).
+- **Which call / shader?** Zero wrapped WebGL or audio calls exceeded `30 ms` (`linkProgram`, `compileShader`, `getProgramParameter`, `getShaderParameter`, `texImage2D`, `texSubImage2D`, `drawElements`, `drawArrays`, `decodeAudioData` all `< 30 ms`). CDP JS sampling showed the stall inside Three.js `r186`'s first real frame (`update` / `_renderObjectDirect` / `updateNode` / `bufferData` / `(idle)`). Job 6's `1.5 s` / `2.1 s` spikes happened because that un-sliced first-frame pass overlapped the `1.5 s` settle cutoff; `dedac5c7` eliminates it.
+
+### 3. Are the two freezes gone on `dedac5c7`?
+- **Yes.** Both `enhanceCurbsideVisualParity` (`game.ts:921`) and `CurbsideFoliage.plant` (`game.ts:3361`) are now wrapped in `await inSteps(..., rest)`. Across all `24/24` crossings, the longest `slice` was **`57–119 ms` (`0.7%–1.5%` of total build work, well below the `5%` cap)**, down from `868–1,256 ms`.
+
+### 4. All `24` crossings on `dedac5c7` (`travel-probe.mjs --route=city,lowkey,northridge,lowkey,city,sterling,city`)
+**All `24/24` passed: `Every leg went by road, still driving.`, `0` shaders compiled in play, `task = 12–30 ms`.**
+*(Honest note: `still` on the way still hit `483–1,083 ms` on several legs with `no frame at all (the next place 40% ready)` even though `slice` stayed `57–119 ms`.)*
+
+| Backend | Tier | Leg | `still` (way / over) | `task` | `slice` (% work) | `ready in` | Frames (idle / prep) | Compiled in play |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| `webgpu` | `phone` | `city → lowkey` | `567 / 33 ms` | `25 ms` | `74 ms (1.4%)` | `18 s` | `17 / 17 ms` | `0` |
+| `webgpu` | `phone` | `lowkey → northridge` | `1,017 / 67 ms` | `26 ms` | `86 ms (1.3%)` | `24 s` | `17 / 17 ms` | `0` |
+| `webgpu` | `phone` | `northridge → lowkey` | `567 / 33 ms` | `13 ms` | `59 ms (1.2%)` | `15 s` | `17 / 17 ms` | `0` |
+| `webgpu` | `phone` | `lowkey → city` | `50 / 50 ms` | `13 ms` | `62 ms (1.0%)` | `16 s` | `17 / 17 ms` | `0` |
+| `webgpu` | `phone` | `city → sterling` | `717 / 50 ms` | `14 ms` | `77 ms (1.5%)` | `18 s` | `17 / 17 ms` | `0` |
+| `webgpu` | `phone` | `sterling → city` | `650 / 33 ms` | `12 ms` | `66 ms (1.0%)` | `21 s` | `17 / 17 ms` | `0` |
+| `webgpu` | `high` | `city → lowkey` | `483 / 50 ms` | `21 ms` | `64 ms (0.8%)` | `23 s` | `17 / 17 ms` | `0` |
+| `webgpu` | `high` | `lowkey → northridge` | `1,083 / 83 ms` | `30 ms` | `87 ms (0.9%)` | `29 s` | `17 / 17 ms` | `0` |
+| `webgpu` | `high` | `northridge → lowkey` | `783 / 50 ms` | `14 ms` | `102 ms (1.4%)` | `21 s` | `17 / 17 ms` | `0` |
+| `webgpu` | `high` | `lowkey → city` | `517 / 50 ms` | `14 ms` | `71 ms (0.8%)` | `25 s` | `17 / 17 ms` | `0` |
+| `webgpu` | `high` | `city → sterling` | `100 / 50 ms` | `16 ms` | `95 ms (1.3%)` | `19 s` | `17 / 17 ms` | `0` |
+| `webgpu` | `high` | `sterling → city` | `133 / 33 ms` | `14 ms` | `96 ms (1.0%)` | `22 s` | `17 / 17 ms` | `0` |
+| `webgl` | `phone` | `city → lowkey` | `817 / 50 ms` | `21 ms` | `77 ms (1.4%)` | `19 s` | `17 / 17 ms` | `0` |
+| `webgl` | `phone` | `lowkey → northridge` | `833 / 67 ms` | `24 ms` | `80 ms (1.2%)` | `23 s` | `17 / 17 ms` | `0` |
+| `webgl` | `phone` | `northridge → lowkey` | `667 / 33 ms` | `14 ms` | `69 ms (1.4%)` | `16 s` | `17 / 17 ms` | `0` |
+| `webgl` | `phone` | `lowkey → city` | `533 / 50 ms` | `14 ms` | `57 ms (0.9%)` | `20 s` | `17 / 17 ms` | `0` |
+| `webgl` | `phone` | `city → sterling` | `700 / 33 ms` | `13 ms` | `67 ms (1.3%)` | `18 s` | `17 / 17 ms` | `0` |
+| `webgl` | `phone` | `sterling → city` | `133 / 33 ms` | `14 ms` | `58 ms (0.9%)` | `16 s` | `17 / 17 ms` | `0` |
+| `webgl` | `high` | `city → lowkey` | `750 / 67 ms` | `22 ms` | `110 ms (1.0%)` | `31 s` | `17 / 17 ms` | `0` |
+| `webgl` | `high` | `lowkey → northridge` | `1,033 / 117 ms` | `25 ms` | `91 ms (0.7%)` | `35 s` | `17 / 17 ms` | `0` |
+| `webgl` | `high` | `northridge → lowkey` | `133 / 50 ms` | `14 ms` | `103 ms (1.0%)` | `24 s` | `17 / 33 ms` | `0` |
+| `webgl` | `high` | `lowkey → city` | `200 / 67 ms` | `15 ms` | `119 ms (1.0%)` | `27 s` | `17 / 17 ms` | `0` |
+| `webgl` | `high` | `city → sterling` | `683 / 50 ms` | `22 ms` | `106 ms (1.0%)` | `28 s` | `17 / 17 ms` | `0` |
+| `webgl` | `high` | `sterling → city` | `217 / 33 ms` | `13 ms` | `105 ms (0.9%)` | `27 s` | `17 / 17 ms` | `0` |
+
+### Next
+- Job 24: merge `origin/main` into `feat/storm-polish`, then fix the 5 second-round visual items on Storm Rescue.
+- Job 25: optimize and slice Storm Rescue loading (`feat/storm-polish`, separate commits).
+- Job 26: fix TETHER spectator HUD on upright and landscape phones (`feat/tether-aaa`).
+
+### Blocked / Questions
+- None.
+
 ## 2026-12-24 — Job 22: Curbside skylight PMREM audit (report only — `NOTES.md` 17:30 UTC)
 
 Measured live Curbside (`9.0.0-rc.60`, `map=city`, `phone` & `high`, WebGPU & WebGL 2, Quadro P1000, Chromium `153.0.8010.12`). Swept `sky.hour = 0..23.5` in `0.5 h` steps across `clear` (`rain = 0`), `rain` (`0.6`), and `storm` (`1.0`), forcing `sky.refreshEnvironment()` + `sky.update(camPos, 0.5)` and reading back the entire `768×1024` `HalfFloatType` (`type = 1016`, `Uint16Array`) PMREM `envRT` after every single bake (`144` bakes × `4` configs = **`576` full readbacks**).
