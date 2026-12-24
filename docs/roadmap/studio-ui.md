@@ -17,6 +17,10 @@ Give a text widget the label `Lap {value}` and the binding `lap`. Enter a **Prev
 
 To test the example in 3D, create a **Test track**, choose **Clear selection**, pick the **Play interface** in the inspector and press **Play**. **Test turn** drives the car. The workspace supplies `speed` in km/h, `pace` as a percentage of top speed, rounded `x` and `z`, and elapsed `seconds`. Settings pause the simulation. The music switch controls an assigned score. Other actions are logged for the game to implement. The same picker works in tiled worlds.
 
+## Open an interface project in another tool
+
+The workspace enables the optional `hudKind` extension in Home, project files and the shell. For a standalone project store use `new ProjectStore(backend, { kinds: new ProjectKinds().with(hudKind) })` from `fresnel-engine/experimental`. Pass the same `kinds` to `readProjectArchive` or `readProjectFolder`. Include any game-specific extensions the project also needs. The base v1 registry is unchanged.
+
 ## Use the runtime without Studio
 
 Export the project and serve the interface file alongside the game. Position an empty overlay over the canvas with `position: absolute; inset: 0; pointer-events: none` inside a positioned container. Use `viewport-fit=cover` in the viewport meta tag for full-screen devices. The runtime observes the overlay and uses CSS safe-area insets. Pass an explicit `frame` only for a fixed simulation.
