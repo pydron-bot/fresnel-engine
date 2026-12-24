@@ -200,6 +200,7 @@ export class Renderer {
   private prewarmFX = new THREE.Group();
   private prewarmSpriteMats: THREE.SpriteMaterial[] = [];
   private prewarmBeaconMats: THREE.Material[] = [];
+  private prewarmGeos: THREE.BufferGeometry[] = [];
   /** Haze clouds: a clump of soft sprites each. */
   private cloudMeshes = new Map<number, { group: THREE.Group; puffs: THREE.Sprite[] }>();
   /** First person: the grenade in hand while cooking (rebuilt when the kind changes). */
@@ -566,9 +567,10 @@ export class Renderer {
     for (const frame of this.frames) {
       if (!frame) continue;
       frame.root.removeFromParent();
-      // Plate, trim, and spineLight material are per-frame clones; SkinnedMesh geometries & GLB maps are shared.
+      // Plate, trim, spineLight & shield materials are per-frame clones; SkinnedMesh/blade/shield geometries & GLB maps are shared.
       for (const material of frame.mats) material.dispose();
       (frame.spineLight.material as THREE.Material).dispose();
+      (frame.shield.material as THREE.Material).dispose();
     }
     this.frames = [];
   }
@@ -607,6 +609,8 @@ export class Renderer {
     this.prewarmSpriteMats.length = 0;
     for (const m of this.prewarmBeaconMats) m.dispose();
     this.prewarmBeaconMats.length = 0;
+    for (const g of this.prewarmGeos) g.dispose();
+    this.prewarmGeos.length = 0;
     this.prewarmFX.removeFromParent();
   }
 
@@ -651,6 +655,26 @@ export class Renderer {
       m.scale.setScalar(0.01);
       m.frustumCulled = false;
       this.prewarmFX.add(m);
+    }
+    // Prewarm cloak shaders on a SkinnedMesh too (defines differ from static Mesh → eliminates mid-match cloak compile).
+    const skGeo = this.unitBox.clone();
+    const vc = skGeo.getAttribute('position').count;
+    const si = new Uint16Array(vc * 4);
+    const sw = new Float32Array(vc * 4);
+    for (let i = 0; i < vc; i++) sw[i * 4] = 1;
+    skGeo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
+    skGeo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
+    const skBone = new THREE.Bone();
+    const skSkeleton = new THREE.Skeleton([skBone]);
+    this.prewarmFX.add(skBone);
+    this.prewarmGeos.push(skGeo);
+    for (const cm of this.roleFx.getCloakMaterials()) {
+      const sm = new THREE.SkinnedMesh(skGeo, cm);
+      sm.position.set(0, -50, 0);
+      sm.scale.setScalar(0.01);
+      sm.frustumCulled = false;
+      sm.bind(skSkeleton, new THREE.Matrix4());
+      this.prewarmFX.add(sm);
     }
     this.scene.add(this.prewarmFX);
   }

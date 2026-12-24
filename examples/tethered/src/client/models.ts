@@ -419,30 +419,52 @@ function frameFromArt(team: number, rim: boolean): FrameModel | null {
   return finishFrame(root, j, { shield, shieldU, spineLight, blade, muzzle, mats });
 }
 
+// Cached geometries & materials shared across every frame's Arc Blade & Overshield (eliminates +64/+16 geo leak on rematch).
+let bladeCache: {
+  hiltGeo: THREE.BoxGeometry;
+  guardGeo: THREE.BoxGeometry;
+  coreGeo: THREE.ConeGeometry;
+  sheathGeo: THREE.ConeGeometry;
+  coreMat: THREE.MeshBasicMaterial;
+  sheathMat: THREE.MeshBasicMaterial;
+} | null = null;
+let shieldGeoCache: THREE.SphereGeometry | null = null;
+
 /** The sculpted Arc Blade along the right forearm (built along -y; the arm swings forward to aim). */
 function bladeGroup(): THREE.Group {
+  if (!bladeCache) {
+    const coreGeo = new THREE.ConeGeometry(0.042, 0.78, 4);
+    coreGeo.scale(0.38, 1, 1.35);
+    coreGeo.rotateX(Math.PI);
+    const sheathGeo = new THREE.ConeGeometry(0.072, 0.84, 4);
+    sheathGeo.scale(0.45, 1, 1.45);
+    sheathGeo.rotateX(Math.PI);
+    bladeCache = {
+      hiltGeo: B(0.055, 0.14, 0.085),
+      guardGeo: new THREE.BoxGeometry(0.04, 0.06, 0.16),
+      coreGeo,
+      sheathGeo,
+      coreMat: new THREE.MeshBasicMaterial({ color: 0xe6fbff }),
+      sheathMat: new THREE.MeshBasicMaterial({ color: 0x45dcff, transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false }),
+    };
+  }
   const blade = new THREE.Group();
   // Emitter hilt & angled knuckle guard.
-  part(B(0.055, 0.14, 0.085), darkMetal, -0.05, -0.66 + ELBOW, -0.05, blade);
-  const guard = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.06, 0.16), midMetal);
+  const hilt = part(bladeCache.hiltGeo, darkMetal, -0.05, -0.66 + ELBOW, -0.05, blade);
+  hilt.userData.sharedGeo = true;
+  const guard = new THREE.Mesh(bladeCache.guardGeo, midMetal);
   guard.position.set(-0.05, -0.73 + ELBOW, -0.09);
   guard.rotation.x = 0.25;
+  guard.userData.sharedGeo = true;
   blade.add(guard);
   // Tapered plasma core + glowing outer energy edge.
-  const coreGeo = new THREE.ConeGeometry(0.042, 0.78, 4);
-  coreGeo.scale(0.38, 1, 1.35);
-  coreGeo.rotateX(Math.PI);
-  const core = new THREE.Mesh(coreGeo, new THREE.MeshBasicMaterial({ color: 0xe6fbff }));
+  const core = new THREE.Mesh(bladeCache.coreGeo, bladeCache.coreMat);
   core.position.set(-0.05, -1.12 + ELBOW, -0.075);
+  core.userData.sharedGeo = true;
   blade.add(core);
-  const sheathGeo = new THREE.ConeGeometry(0.072, 0.84, 4);
-  sheathGeo.scale(0.45, 1, 1.45);
-  sheathGeo.rotateX(Math.PI);
-  const sheath = new THREE.Mesh(
-    sheathGeo,
-    new THREE.MeshBasicMaterial({ color: 0x45dcff, transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false }),
-  );
+  const sheath = new THREE.Mesh(bladeCache.sheathGeo, bladeCache.sheathMat);
   sheath.position.set(-0.05, -1.13 + ELBOW, -0.075);
+  sheath.userData.sharedGeo = true;
   blade.add(sheath);
   blade.visible = false;
   return blade;
@@ -451,7 +473,9 @@ function bladeGroup(): THREE.Group {
 /** Overshield: Fresnel energy-lattice protective dome from Fresnel VFX (`shieldDome.ts`). */
 function shieldBubble(): { mesh: THREE.Mesh; uniforms: ShieldUniforms } {
   const { material, uniforms } = createShieldMaterial(0x9b68ff);
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(1.12, 24, 16), material);
+  if (!shieldGeoCache) shieldGeoCache = new THREE.SphereGeometry(1.12, 24, 16);
+  const mesh = new THREE.Mesh(shieldGeoCache, material);
+  mesh.userData.sharedGeo = true;
   mesh.position.y = 1.0;
   mesh.scale.set(0.72, 1.02, 0.72);
   mesh.visible = false;
