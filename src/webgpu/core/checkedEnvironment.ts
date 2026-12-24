@@ -50,19 +50,25 @@ export class CheckedEnvironment {
     if (this.waiting >= 0) return false;
     this.again = false;
     const baked = this.draw(this.live ? this.spare : null);
+    // Whoever frees the targets (a game that changes its world does) also calls off the check of what was in them.
+    if (!baked.hasEventListener('dispose', this.drop)) baked.addEventListener('dispose', this.drop);
     if (this.live) this.spare = baked;
     else this.live = baked;
     this.waiting = 0;
     const asked = ++this.asked;
-    void checkTexture(this.renderer, baked.texture).then((verdict) => {
-      if (asked === this.asked && !this.disposed) this.settle(verdict);
+    void checkTexture(this.renderer, baked.texture, undefined, () => asked !== this.asked).then((verdict) => {
+      if (asked === this.asked) this.settle(verdict);
     });
     return true;
   }
 
-  private settle(verdict: Verdict): void {
+  private readonly drop = (): void => {
     this.waiting = -1;
     this.asked++;
+  };
+
+  private settle(verdict: Verdict): void {
+    this.drop();
     if (verdict === 'good') {
       lightingHealth.good++;
       this.bad = 0;
@@ -95,6 +101,7 @@ export class CheckedEnvironment {
 
   dispose(): void {
     this.disposed = true;
+    this.drop();
     this.live?.dispose();
     this.spare?.dispose();
   }

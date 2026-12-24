@@ -47,6 +47,8 @@ describe('the check of a texture', () => {
     // The check draws a mark into every block: without it, it never ran.
     expect(judge(new Uint16Array(32 * 32 * 4))).toBe('unread');
     expect(judge(null)).toBe('unread');
+    // And one that carries another check's mark is what that one left behind.
+    expect(judge(read(0.5), undefined, 2)).toBe('unread');
     expect(judge(read(0.5), (r, g) => r + g > 0.7)).toBe('broken');
   });
 });
@@ -90,6 +92,22 @@ describe("three's table for shiny surfaces", () => {
       expect(answers).toHaveLength(0);
       expect(lightingHealth).toMatchObject({ table: 'good', tableResent: 1, unread: 1 });
       expect(lightingNotes().map((n) => n.detail).join()).toContain('sent again');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('is looked at after the next upload, even when the page cleared the timer of the last look', async () => {
+    vi.useFakeTimers();
+    try {
+      const backend = { updateTexture: vi.fn() };
+      watchDfgTable({ backend } as never);
+      const table = Object.assign(new THREE.Texture(), { name: 'DFG_LUT' });
+      backend.updateTexture(table);
+      vi.clearAllTimers();
+      backend.updateTexture(table);
+      vi.runAllTimers();
+      expect(answers).toHaveLength(1);
     } finally {
       vi.useRealTimers();
     }
@@ -147,6 +165,18 @@ describe('the environment in use', () => {
     }
     expect(env.again).toBe(false);
     expect(copied).toEqual([]);
+  });
+
+  it('is left alone once its targets were freed', async () => {
+    const { env, copied } = setUp();
+    env.bake();
+    await answer('good');
+    env.bake();
+    env.texture!.renderTarget!.dispose(); // As `freeWorld` does.
+    await answer('good');
+    expect(copied).toEqual([]);
+    env.dispose();
+    expect(env.bake()).toBe(false);
   });
 
   it('is taken unread where nothing can be read back, and an answer that comes too late counts for nothing', async () => {

@@ -52,19 +52,19 @@ export function watchDfgTable(renderer: THREE.WebGPURenderer, over: () => boolea
   const be = renderer.backend as unknown as { updateTexture?: (t: THREE.Texture, options: unknown) => unknown };
   if (typeof be.updateTexture !== 'function') return;
   const send = be.updateTexture.bind(be);
-  let waiting = false;
+  /** Counts the looks: only the last one's answer matters. A game may clear every timer (Curbside does between maps), so a look may never come. */
+  let looks = 0;
   let resent = 0;
   let unread = 0;
   const look = (table: THREE.Texture, ms: number): void => {
-    if (waiting) return;
-    waiting = true;
-    setTimeout(() => void check(table), ms);
+    const mine = ++looks;
+    setTimeout(() => void check(table, () => mine !== looks || over()), ms);
   };
-  const check = async (table: THREE.Texture): Promise<void> => {
+  const check = async (table: THREE.Texture, old: () => boolean): Promise<void> => {
     // Nothing a page in the background asks of the GPU is sure to be done.
-    const verdict = over() ? null : typeof document !== 'undefined' && document.visibilityState === 'hidden' ? 'hidden' : await checkTexture(renderer, table, usable);
-    waiting = false;
-    if (verdict === null || over()) return;
+    if (old()) return;
+    const verdict = typeof document !== 'undefined' && document.visibilityState === 'hidden' ? 'hidden' : await checkTexture(renderer, table, usable, old);
+    if (old()) return;
     if (verdict === 'good') {
       if (lightingHealth.table === 'lost') noteLighting('the table of shiny surfaces is on the GPU again');
       lightingHealth.table = 'good';
