@@ -3295,6 +3295,14 @@ export class World {
   }
 
   private addPing(p: Player, kind: TacticalPing['kind'], pos: V3, label: string, targetId = -1): TacticalPing {
+    // Replace this player's previous ping of the same kind, and refresh nearby same-team RALLY markers instead of stacking.
+    for (let i = this.pings.length - 1; i >= 0; i--) {
+      const existing = this.pings[i];
+      if (existing.team !== p.team) continue;
+      const sameSenderKind = existing.by === p.id && existing.kind === kind;
+      const nearbyRally = kind === 'rally' && existing.kind === 'rally' && distXZ(existing.pos, pos) < 15;
+      if (sameSenderKind || nearbyRally) this.pings.splice(i, 1);
+    }
     const ping: TacticalPing = {
       id: this.nextProj++,
       team: p.team,

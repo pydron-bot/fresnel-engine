@@ -138,6 +138,7 @@ export class Hud {
   private lastCenter = '';
   private lastObjHtml = '';
   private lastObjLabel = '';
+  private lastPingHtml = '';
   private lastBoardHtml = '';
   private lastBlind = '';
   private lastScope = '';
@@ -711,19 +712,65 @@ export class Hud {
 
   private updatePings(world: World, me: Player): void {
     if (!this.project || world.pings.length === 0) {
-      if (this.pingLayer.childElementCount) this.pingLayer.innerHTML = '';
+      if (this.lastPingHtml !== '') {
+        this.lastPingHtml = '';
+        this.pingLayer.innerHTML = '';
+      }
       return;
     }
-    const items: string[] = [];
+    type Marker = { x: number; y: number; kind: string; cls: string; label: string; dist: number; count: number; prio: number };
+    const markers: Marker[] = [];
     for (const pg of world.pings) {
       if (pg.team !== me.team) continue;
       const sp = this.project(pg.pos);
       if (!sp) continue;
       const dist = Math.round(Math.hypot(me.pos.x - pg.pos.x, me.pos.z - pg.pos.z));
       const cls = pg.kind === 'enemy' || pg.kind === 'vehicle' ? 'bad' : pg.kind === 'repair' ? 'rep' : 'ally';
-      items.push(`<div class="ping-mark ${cls}" style="transform:translate(${sp.x.toFixed(0)}px,${sp.y.toFixed(0)}px)"><i>◆</i><span>${esc(pg.label)} ${dist}m</span></div>`);
+      const prio = pg.kind === 'enemy' || pg.kind === 'vehicle' ? 0 : pg.kind === 'repair' ? 1 : pg.kind === 'attack' || pg.kind === 'defend' ? 2 : 3;
+      // Cluster identical nearby rally/objective markers so overlapping diamonds collapse into one clean pill.
+      if (prio >= 2) {
+        const hit = markers.find((m) => m.kind === pg.kind && m.label === pg.label && Math.hypot(m.x - sp.x, m.y - sp.y) < 38);
+        if (hit) {
+          hit.count++;
+          if (dist < hit.dist) {
+            hit.dist = dist;
+            hit.x = sp.x;
+            hit.y = sp.y;
+          }
+          continue;
+        }
+      }
+      markers.push({ x: sp.x, y: sp.y, kind: pg.kind, cls, label: pg.label, dist, count: 1, prio });
     }
-    this.pingLayer.innerHTML = items.join('');
+    // Separate remaining overlapping screen-space markers vertically.
+    markers.sort((a, b) => a.prio - b.prio || a.y - b.y || a.dist - b.dist);
+    const placed: Marker[] = [];
+    const maxY = (typeof window !== 'undefined' ? window.innerHeight : 720) - 64;
+    for (const m of markers) {
+      let y = Math.max(48, Math.min(maxY, m.y));
+      for (let pass = 0; pass < 6; pass++) {
+        let moved = false;
+        for (const p of placed) {
+          if (Math.abs(m.x - p.x) < 112 && Math.abs(y - p.y) < 32) {
+            y = p.y + (y >= p.y ? 32 : -32);
+            moved = true;
+          }
+        }
+        y = Math.max(48, Math.min(maxY, y));
+        if (!moved) break;
+      }
+      m.y = y;
+      placed.push(m);
+    }
+    const items = placed.map((m) => {
+      const txt = m.count > 1 ? `${esc(m.label)} ×${m.count} ${m.dist}m` : `${esc(m.label)} ${m.dist}m`;
+      return `<div class="ping-mark ${m.cls}" style="transform:translate(${m.x.toFixed(0)}px,${m.y.toFixed(0)}px)"><i>◆</i><span>${txt}</span></div>`;
+    });
+    const html = items.join('');
+    if (html !== this.lastPingHtml) {
+      this.lastPingHtml = html;
+      this.pingLayer.innerHTML = html;
+    }
   }
 
   private drawStatic(level: number): void {

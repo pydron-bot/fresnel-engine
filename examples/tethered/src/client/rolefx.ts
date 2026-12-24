@@ -65,6 +65,11 @@ export class RoleFx {
     this.sentries.clear();
   }
 
+  /** Shared cloak materials so the renderer can prewarm them at boot. */
+  getCloakMaterials(): readonly THREE.MeshBasicNodeMaterial[] {
+    return this.cloakMat;
+  }
+
   /** Dispose shared sentry and cloak GPU resources. */
   dispose(): void {
     this.clear();

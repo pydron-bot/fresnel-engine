@@ -188,6 +188,18 @@ export class Renderer {
   private shellGeo = new THREE.ConeGeometry(0.11, 0.52, 10);
   private shellMat = new THREE.MeshStandardMaterial({ color: 0xffc66e, emissive: 0xff6e18, emissiveIntensity: 2.2, metalness: 0.6, roughness: 0.3 });
   private repairBeamMat = new THREE.MeshBasicMaterial({ color: 0x3ef2b0, transparent: true, opacity: 0.78, blending: THREE.AdditiveBlending, depthWrite: false });
+  // Shared beacon & orbital drop-pod geometries/materials (eliminates per-spawn geometry leak across matches).
+  private beaconBaseGeo = new THREE.CylinderGeometry(0.18, 0.44, 0.34, 6);
+  private beaconSpireGeo = new THREE.CylinderGeometry(0.05, 0.09, 1.35, 8);
+  private beaconRingGeo = new THREE.TorusGeometry(0.75, 0.03, 6, 20);
+  private beaconBaseMat = new THREE.MeshStandardMaterial({ color: 0x262b33, metalness: 0.7, roughness: 0.4 });
+  private podShellGeo = new THREE.CylinderGeometry(0.65, 1.05, 2.5, 8);
+  private podNoseGeo = new THREE.ConeGeometry(1.05, 0.75, 8);
+  private podShellMat = new THREE.MeshStandardMaterial({ color: 0x30363e, metalness: 0.72, roughness: 0.36 });
+  private podNoseMat = new THREE.MeshStandardMaterial({ color: 0x1a1410, emissive: 0xff7020, emissiveIntensity: 3.4 });
+  private prewarmFX = new THREE.Group();
+  private prewarmSpriteMats: THREE.SpriteMaterial[] = [];
+  private prewarmBeaconMats: THREE.Material[] = [];
   /** Haze clouds: a clump of soft sprites each. */
   private cloudMeshes = new Map<number, { group: THREE.Group; puffs: THREE.Sprite[] }>();
   /** First person: the grenade in hand while cooking (rebuilt when the kind changes). */
@@ -334,7 +346,23 @@ export class Renderer {
     renderer.resize(Math.max(1, vw), Math.max(1, vh));
     // Apply initial motionBlur before prewarm so high/ultra compile velocity MRT + motion blur once at boot (never mid-match).
     if (opts?.motionBlur) renderer.setMotionBlur(opts.motionBlur);
-    renderer.pipeline.registerPrewarm(renderer.casingMesh, renderer.debrisMesh, renderer.decals.mesh, renderer.floodlights.group, renderer.floodlights.fixtureGroup);
+    // Register viewmodels, both team bot frames, projectiles, sprites, cloak, and Phase 4 props so play never stalls compiling.
+    const prewarmList: THREE.Object3D[] = [
+      renderer.casingMesh,
+      renderer.debrisMesh,
+      renderer.decals.mesh,
+      renderer.floodlights.group,
+      renderer.floodlights.fixtureGroup,
+      renderer.gauntlets.group,
+      renderer.muzzleFlash,
+      renderer.prewarmFX,
+      ...renderer.viewWeapons.map((v) => v.group),
+    ];
+    for (const team of [0, 1]) {
+      const idx = renderer.world.players.findIndex((p) => p.team === team);
+      if (idx >= 0 && renderer.frames[idx]) prewarmList.push(renderer.frames[idx].root);
+    }
+    renderer.pipeline.registerPrewarm(...prewarmList);
     if (!renderer.pipeline.failed) {
       try {
         await renderer.pipeline.prewarm({ sliceMs: 120 });
@@ -454,6 +482,7 @@ export class Renderer {
       (p, r) => this.pushOutSphere(p, r),
     );
     this.scene.add(this.particleGroup);
+    this.buildPrewarmFX();
     this.resetFlashLights();
     // The GLB art streams in after the first frames: swap it in when it lands.
     if (!artReady()) void loadArt().then(() => this.refreshArt());
@@ -537,10 +566,93 @@ export class Renderer {
     for (const frame of this.frames) {
       if (!frame) continue;
       frame.root.removeFromParent();
-      // Plate and trim are per-frame clones. Their maps and the rest of the GLB are shared.
+      // Plate, trim, and spineLight material are per-frame clones; SkinnedMesh geometries & GLB maps are shared.
       for (const material of frame.mats) material.dispose();
+      (frame.spineLight.material as THREE.Material).dispose();
     }
     this.frames = [];
+  }
+
+  private disposeBeaconGroup(g: THREE.Group): void {
+    this.scene.remove(g);
+    const spire = g.getObjectByName('spire') as THREE.Mesh | undefined;
+    if (spire) (spire.material as THREE.Material).dispose();
+    const ring = g.getObjectByName('ring') as THREE.Mesh | undefined;
+    if (ring) (ring.material as THREE.Material).dispose();
+  }
+
+  private clearPhase4FX(): void {
+    for (const g of this.beaconMeshes.values()) this.disposeBeaconGroup(g);
+    this.beaconMeshes.clear();
+    for (const g of this.dropPodMeshes.values()) this.scene.remove(g);
+    this.dropPodMeshes.clear();
+    for (const m of this.repairBeams.values()) this.scene.remove(m);
+    this.repairBeams.clear();
+  }
+
+  private disposeSharedFX(): void {
+    this.clearPhase4FX();
+    this.shellGeo.dispose();
+    this.shellMat.dispose();
+    this.repairBeamMat.dispose();
+    this.beaconBaseGeo.dispose();
+    this.beaconSpireGeo.dispose();
+    this.beaconRingGeo.dispose();
+    this.beaconBaseMat.dispose();
+    this.podShellGeo.dispose();
+    this.podNoseGeo.dispose();
+    this.podShellMat.dispose();
+    this.podNoseMat.dispose();
+    for (const m of this.prewarmSpriteMats) m.dispose();
+    this.prewarmSpriteMats.length = 0;
+    for (const m of this.prewarmBeaconMats) m.dispose();
+    this.prewarmBeaconMats.length = 0;
+    this.prewarmFX.removeFromParent();
+  }
+
+  private buildPrewarmFX(): void {
+    this.prewarmFX.name = 'tether-prewarm-fx';
+    this.prewarmFX.visible = false;
+    // Sprite variants (normal smoke & additive spark/glow)
+    for (const additive of [false, true]) {
+      const mat = new THREE.SpriteMaterial({
+        map: this.dot,
+        color: 0xffffff,
+        transparent: true,
+        depthWrite: false,
+        blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+      });
+      this.prewarmSpriteMats.push(mat);
+      const sp = new THREE.Sprite(mat);
+      sp.position.set(0, -50, 0);
+      sp.frustumCulled = false;
+      this.prewarmFX.add(sp);
+    }
+    // Beacon, drop pod, repair beam, shells/projectiles, and cloak materials
+    const bSpireMat = new THREE.MeshStandardMaterial({ color: 0x111820, emissive: 0x60d8ff, emissiveIntensity: 1.8 });
+    const bRingMat = new THREE.MeshBasicMaterial({ color: 0x60d8ff, transparent: true, opacity: 0.55 });
+    this.prewarmBeaconMats.push(bSpireMat, bRingMat);
+    for (const [geo, mat] of [
+      [this.beaconBaseGeo, this.beaconBaseMat],
+      [this.beaconSpireGeo, bSpireMat],
+      [this.beaconRingGeo, bRingMat],
+      [this.podShellGeo, this.podShellMat],
+      [this.podNoseGeo, this.podNoseMat],
+      [this.unitBox, this.repairBeamMat],
+      [this.shellGeo, this.shellMat],
+      [this.rocketGeo, this.rocketMat],
+      [this.empGeo, this.empMat],
+      [this.mortarGeo, this.mortarMat],
+      [this.stickyGeo, this.stickyMat],
+      ...this.roleFx.getCloakMaterials().map((cm) => [this.unitBox, cm] as const),
+    ] as const) {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(0, -50, 0);
+      m.scale.setScalar(0.01);
+      m.frustumCulled = false;
+      this.prewarmFX.add(m);
+    }
+    this.scene.add(this.prewarmFX);
   }
 
   /** Rebuild everything that has GLB art (the level, frames, viewmodels). */
@@ -955,6 +1067,7 @@ export class Renderer {
   setWorld(world: World): void {
     this.resetCombat();
     this.releaseFrames();
+    this.clearPhase4FX();
     for (const m of this.projMeshes.values()) this.freeProjectile(m);
     this.projMeshes.clear();
     this.debris.length = 0;
@@ -1086,15 +1199,7 @@ export class Renderer {
     this.ragdolls.dispose();
     this.roleFx.dispose();
     this.vehicleFx.dispose();
-    this.shellGeo.dispose();
-    this.shellMat.dispose();
-    this.repairBeamMat.dispose();
-    for (const g of this.beaconMeshes.values()) this.scene.remove(g);
-    this.beaconMeshes.clear();
-    for (const g of this.dropPodMeshes.values()) this.scene.remove(g);
-    this.dropPodMeshes.clear();
-    for (const m of this.repairBeams.values()) this.scene.remove(m);
-    this.repairBeams.clear();
+    this.disposeSharedFX();
     this.clustered.dispose();
     this.pipeline.dispose();
   }
@@ -1119,15 +1224,7 @@ export class Renderer {
     this.ragdolls.dispose();
     this.roleFx.dispose();
     this.vehicleFx.dispose();
-    this.shellGeo.dispose();
-    this.shellMat.dispose();
-    this.repairBeamMat.dispose();
-    for (const g of this.beaconMeshes.values()) this.scene.remove(g);
-    this.beaconMeshes.clear();
-    for (const g of this.dropPodMeshes.values()) this.scene.remove(g);
-    this.dropPodMeshes.clear();
-    for (const m of this.repairBeams.values()) this.scene.remove(m);
-    this.repairBeams.clear();
+    this.disposeSharedFX();
     this.clustered.dispose();
     await this.pipeline.release();
   }
@@ -2595,21 +2692,18 @@ export class Renderer {
       if (!g) {
         g = new THREE.Group();
         const col = TEAM_COLORS[b.team]?.light ?? 0x60d8ff;
-        const base = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.18, 0.44, 0.34, 6),
-          new THREE.MeshStandardMaterial({ color: 0x262b33, metalness: 0.7, roughness: 0.4 }),
-        );
+        const base = new THREE.Mesh(this.beaconBaseGeo, this.beaconBaseMat);
         base.position.y = 0.17;
         g.add(base);
         const spire = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.05, 0.09, 1.35, 8),
+          this.beaconSpireGeo,
           new THREE.MeshStandardMaterial({ color: 0x111820, emissive: col, emissiveIntensity: 1.8 }),
         );
         spire.position.y = 0.9;
         spire.name = 'spire';
         g.add(spire);
         const ring = new THREE.Mesh(
-          new THREE.TorusGeometry(0.75, 0.03, 6, 20),
+          this.beaconRingGeo,
           new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.55 }),
         );
         ring.rotation.x = Math.PI / 2;
@@ -2631,7 +2725,7 @@ export class Renderer {
     }
     for (const [id, g] of this.beaconMeshes) {
       if (this.liveBeacons.has(id)) continue;
-      this.scene.remove(g);
+      this.disposeBeaconGroup(g);
       this.beaconMeshes.delete(id);
     }
 
@@ -2643,16 +2737,10 @@ export class Renderer {
       let g = this.dropPodMeshes.get(p.id);
       if (!g) {
         g = new THREE.Group();
-        const shell = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.65, 1.05, 2.5, 8),
-          new THREE.MeshStandardMaterial({ color: 0x30363e, metalness: 0.72, roughness: 0.36 }),
-        );
+        const shell = new THREE.Mesh(this.podShellGeo, this.podShellMat);
         shell.position.y = 1.25;
         g.add(shell);
-        const nose = new THREE.Mesh(
-          new THREE.ConeGeometry(1.05, 0.75, 8),
-          new THREE.MeshStandardMaterial({ color: 0x1a1410, emissive: 0xff7020, emissiveIntensity: 3.4 }),
-        );
+        const nose = new THREE.Mesh(this.podNoseGeo, this.podNoseMat);
         nose.rotation.x = Math.PI;
         nose.position.y = -0.35;
         g.add(nose);
