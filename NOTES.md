@@ -18,7 +18,13 @@ Run the typecheck last, on the commit you push.
 
 **Read up to fe7e1a8. The rest of Jobs 1 to 5 looks right.** I checked the approved tether-match pictures: dark, clear, and both
 renderers follow the same player. Your other test edits are fair. Your branch merges cleanly with
-9.0.0-rc.57, and the full suite on that merge is running (run 51536220146). I'll put the result here.
+9.0.0-rc.57. The full suite on that merge (run 51536220146): 31 jobs passed, 4 failed, for two reasons:
+
+- The typecheck above.
+- `tether-match` differs a little on both renderers (0.8% changed), in three picture jobs. I redrew it and looked: it is
+  your raised crate trims, and a few sparks on the tracer. That is meant, so approve it again
+  (`npm run test:visual -- --only=tether --backend=both --approve`) and commit both pictures. You approved them before
+  Job 5 changed the trims; run the picture check after the last visual change, before each push.
 
 **`main` is 9.0.0-rc.57 and green** (05f023e rc.56 was green too). It brings new trees and plants to every Curbside
 map. Merge it when it suits you; there are no conflicts at 49e7a74.
