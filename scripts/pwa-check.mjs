@@ -23,10 +23,19 @@ import { checkScene, watchScene } from './scene-check.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).map((a) => a.replace(/^--/, '').split('=')));
 const site = resolve(args.site ?? 'dist-demo');
+/** How each game is opened, when there is something to look at, and what a player does first. Curbside also changes its map. */
 const GAMES = {
-  curbside: { query: 'tier=phone&map=city&view=chase&play=1&seed=17', drawn: () => window.__fresnel?.stats?.().frames >= 2 },
-  tether: { query: 'tier=phone&seed=17', drawn: () => Boolean(window.__tether) },
-  'storm-rescue': { query: 'tier=phone', drawn: () => document.documentElement.dataset.ready === 'true' },
+  curbside: { queries: ['map=city&view=chase&play=1&seed=17', 'map=lowkey&view=chase&play=1&seed=17'], drawn: () => window.__fresnel?.stats?.().frames >= 2 },
+  tether: {
+    queries: ['seed=17'],
+    drawn: () => Boolean(window.__tether),
+    async start(page) {
+      await page.locator('.team-btn[data-team="1"]').click();
+      await page.locator('#deploy').click();
+      await page.waitForFunction(() => window.__tether.match.human >= 0 && !document.body.innerText.includes('Preparing the arena'));
+    },
+  },
+  'storm-rescue': { queries: [''], drawn: () => document.documentElement.dataset.ready === 'true' },
 };
 const games = (args.games ?? Object.keys(GAMES).join()).split(',');
 const backends = args.backend ? [args.backend] : ['webgpu', 'webgl'];
@@ -117,7 +126,7 @@ async function open(address) {
 try {
   await launch();
   for (const game of games) {
-    const page = await open(`${origin}${prefix}${game}/?${GAMES[game].query}&backend=webgl`);
+    const page = await open(`${origin}${prefix}${game}/?tier=phone&backend=webgl&${GAMES[game].queries[0]}`);
     await page.waitForFunction(() => document.documentElement.dataset.offline === 'ready');
     const session = await context.newCDPSession(page);
     const manifest = await session.send('Page.getAppManifest');
@@ -139,18 +148,22 @@ try {
     await launch(); // A new browser: nothing is left in memory.
     await context.setOffline(true);
     for (const game of games) {
-      const t = Date.now();
-      const page = await open(`${origin}${prefix}${game}/?${GAMES[game].query}&backend=${backend}`);
-      await page.waitForFunction(GAMES[game].drawn);
-      await page.waitForFunction(() => document.documentElement.dataset.offline === 'ready');
-      const scene = await checkScene(page);
-      assert.equal(scene.state, 'drawn', `${game} on ${backend}: ${scene.why ?? scene.state}`);
-      if (args.shots) {
-        mkdirSync(args.shots, { recursive: true });
-        await page.screenshot({ path: join(args.shots, `offline-${game}-${backend}.png`) });
+      for (const query of GAMES[game].queries) {
+        const t = Date.now();
+        const page = await open(`${origin}${prefix}${game}/?tier=phone&backend=${backend}&${query}`);
+        await page.waitForFunction(GAMES[game].drawn);
+        await page.waitForFunction(() => document.documentElement.dataset.offline === 'ready');
+        await GAMES[game].start?.(page);
+        const scene = await checkScene(page);
+        const name = [game, /map=(\w+)/.exec(query)?.[1], backend].filter(Boolean).join(' ');
+        assert.equal(scene.state, 'drawn', `${name}: ${scene.why ?? scene.state}`);
+        if (args.shots) {
+          mkdirSync(args.shots, { recursive: true });
+          await page.screenshot({ path: join(args.shots, `offline-${name.replaceAll(' ', '-')}.png`) });
+        }
+        say(`${name}: starts without a network, ${((Date.now() - t) / 1000).toFixed(0)} s in software`);
+        await page.close();
       }
-      say(`${game}: starts without a network on ${backend}, ${((Date.now() - t) / 1000).toFixed(0)} s in software`);
-      await page.close();
     }
     await context.close();
   }
