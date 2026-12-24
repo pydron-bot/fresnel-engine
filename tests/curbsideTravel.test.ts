@@ -15,7 +15,9 @@ import { landAt } from '../examples/curbside-city/island/islandField';
 import { crossingRoads, pointIn, type CrossingRoad } from '../examples/curbside-city/crossing';
 import { Crossing, gateOf, type CrossingDeps, type CrossingPlayer, type Gate, type RoadAhead } from '../examples/curbside-city/crossingRuntime';
 import type { CrossingMist } from '../examples/curbside-city/crossingMist';
-import { LINKS, linksOf, withLinks } from '../examples/curbside-city/travel/links';
+import { planMapPowerLines } from '../examples/curbside-city/island/powerLines';
+import { planMapClutter } from '../examples/curbside-city/island/islandClutter';
+import { LINKS, clearOfLinks, linksOf, withLinks } from '../examples/curbside-city/travel/links';
 import { moved, plain, restorePlain } from '../examples/curbside-city/travel/carry';
 import { mostForTwo, roomFor } from '../examples/curbside-city/travel/room';
 import { FOG_FROM, COME_IN_AT, HAND_OVER_FROM, LONGEST_ROAD, STEP, STEP_BACK_AT, fogAt, stepBack, worthPreparing } from '../examples/curbside-city/travel/stretch';
@@ -108,6 +110,25 @@ describe('the links between places', () => {
     const gone = before.filter((p) => !kept.has(JSON.stringify(p)));
     for (const p of gone) expect(p.z > 700 && p.x > -120 && p.x < 130, `${p.kind} at ${p.x}, ${p.z}`).toBe(true);
     for (const p of gone) expect(['guard_rail', 'delineator', 'welcome_sign', 'deer_sign', 'mailbox_row', 'mailbox_rural']).toContain(p.kind);
+  });
+
+  it('the yards keep what stood in them: only the new junctions get their signs', () => {
+    for (const id of ['city', 'lowkey', 'northridge', 'sterling'] as const) {
+      const made = load(id);
+      const linked = withLinks(made);
+      const [g0, g1] = [graphFromMap(made), graphFromMap(linked)];
+      const [f0, f1] = [bakeMapField(made, g0), bakeMapField(linked, g1)];
+      const [p0, p1] = [planMapPowerLines(made, g0, f0), planMapPowerLines(linked, g1, f1)];
+      const before = planMapClutter(made, g0, f0, p0.poles, p0.solids);
+      const off = clearOfLinks(id);
+      const after = planMapClutter(made, g0, f0, p1.poles, p1.solids, g1).filter((c) => off(c.x, c.z));
+      const at = (c: { kind: string; x: number; z: number }) => `${c.kind} ${c.x.toFixed(2)} ${c.z.toFixed(2)}`;
+      const there = new Set(after.map(at));
+      const gone = before.filter((c) => !there.has(at(c)));
+      expect(gone.filter((c) => !c.kind.endsWith('_sign')), id).toEqual([]);
+      expect(gone.length, id).toBeLessThanOrEqual(4);
+      expect(after.length - before.length, id).toBeLessThanOrEqual(4);
+    }
   });
 
   it('a map with no links comes back as it was; a link to a junction that is not there is an error', () => {

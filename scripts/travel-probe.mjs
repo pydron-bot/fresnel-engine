@@ -78,7 +78,7 @@ function watch() {
     const why = solid ? 'mist' : loading ? 'loading' : !demo?.loop?.isRunning ? 'stopped' : drawn === lastDrawn ? 'nothing drawn' : '';
     const live = !why;
     lastDrawn = drawn;
-    if (log.frames.length < 60000) log.frames.push([t, live ? 1 : 0, page?.next?.state === 'preparing' ? 1 : 0, page?.map, why]);
+    if (log.frames.length < 60000) log.frames.push([t, live ? 1 : 0, page?.next?.state === 'preparing' ? 1 : 0, page?.map, why, page?.next?.progress ?? 0]);
     log.drive?.(t);
   };
   raf(tick);
@@ -328,13 +328,13 @@ try {
       let since = frames[0]?.[0] ?? 0;
       const gaps = { free: [], busy: [] };
       for (let i = 1; i < frames.length; i++) {
-        const [t, live, busy, map, why] = frames[i];
+        const [t, live, busy, map, why, done] = frames[i];
         if (live) {
           still = Math.max(still, t - since);
           const part = map === from ? 'way' : 'over';
           if (t - since > longest[part]) {
             longest[part] = t - since;
-            during[part] = idle.length ? idle.join(', ') : 'no frame at all';
+            during[part] = (idle.length ? idle.join(', ') : 'no frame at all') + (busy ? ` (the next place ${Math.round(done * 100)}% ready)` : '');
           }
           since = t;
           idle = [];

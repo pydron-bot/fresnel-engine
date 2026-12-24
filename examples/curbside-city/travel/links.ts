@@ -7,7 +7,7 @@
  *
  * The two ends of a link are one road (`stretch.ts`): their last straights run the same way, so that a car driving
  * out of one is driving in at the other as it is. An end's `way` says which way the road leaves; the far end's is
- * the opposite. `tests/curbsideTravelLinks.test.ts` checks that, and that the straights are long enough.
+ * the opposite. `tests/curbsideTravel.test.ts` checks that, and that the straights are long enough.
  *
  * Map files stay as they were made (the original's, checked against it by tests; the Studio's). A link can put its
  * road in by hand, lay one the file has again another way (its `road.id`; what stood along the old way goes with it),
@@ -104,6 +104,12 @@ export function withLinks(map: CityMapFile, links: readonly Link[] = LINKS): Cit
     });
   }
   return { ...map, roads: { ...map.roads, nodes, edges }, ...(props ? { props } : {}) };
+}
+
+/** Is (x, z) clear of the roads {@link withLinks} lays on `map`? */
+export function clearOfLinks(map: WorldId, links: readonly Link[] = LINKS): (x: number, z: number) => boolean {
+  const roads = linksOf(map, links).flatMap(({ end: { road } }) => (road ? [{ way: [...road.via, road.at], reach: road.width / 2 + CLEARANCE }] : []));
+  return (x, z) => roads.every((r) => awayFrom(r.way, x, z) >= r.reach);
 }
 
 /** What stands beside a road for the road's sake. */

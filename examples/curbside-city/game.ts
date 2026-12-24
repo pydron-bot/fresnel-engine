@@ -224,7 +224,7 @@ import { SIGNS } from './island/islandBuildings';
 import { withCausewayShapeNodes } from './bridges';
 import { createCrossing, gateOf, handoffStores, waitingHandoff, type Gate, type RoadAhead } from './crossingRuntime';
 import { moved, plain, restorePlain, type Arrival, type TravelCarry } from './travel/carry';
-import { withLinks } from './travel/links';
+import { clearOfLinks, withLinks } from './travel/links';
 import { COME_IN_AT, stretchAir } from './travel/stretch';
 import { RoadSigns } from './travel/roadSigns';
 import { PlaceTitle } from './travel/placeTitle';
@@ -599,10 +599,13 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const currentMapMeta = CURBSIDE_MAPS[currentMapId];
   const clouds = new StreetClouds(currentMapId);
   let cityData: CityMapFile;
+  /** Its file, before the roads to other places were laid. */
+  let mapAsMade: CityMapFile;
   if (custom) {
-    cityData = custom as unknown as CityMapFile;
+    cityData = mapAsMade = custom as unknown as CityMapFile;
   } else {
-    cityData = withLinks(await host.wait(fetch(`${curbsideAssetBase}maps/${currentMapId}.json?v=${CURBSIDE_VERSION}`).then((r) => r.json() as Promise<CityMapFile>)));
+    mapAsMade = await host.wait(fetch(`${curbsideAssetBase}maps/${currentMapId}.json?v=${CURBSIDE_VERSION}`).then((r) => r.json() as Promise<CityMapFile>));
+    cityData = withLinks(mapAsMade);
   }
   const mapContent = (cityData as CityMapFile & { content?: MapContent }).content ?? {};
   const mapTitleLbl = document.getElementById('map-title-lbl');
@@ -823,7 +826,14 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const mapPower = planMapPowerLines(cityData, leftoverGraph, leftoverField);
   const powerLinesMesh = createPowerLines(mapPower);
   scene.add(powerLinesMesh);
-  const allClutter = planMapClutter(cityData, leftoverGraph, leftoverField, mapPower.poles, mapPower.solids);
+  // One run of dice places what stands in all the yards: on the map as it was made, or a road laid later (`links.ts`)
+  // would change them all.
+  const linked = mapAsMade !== cityData;
+  const madeGraph = linked ? graphFromMap(mapAsMade) : leftoverGraph;
+  const madeField = linked ? bakeMapField(mapAsMade, madeGraph) : leftoverField;
+  const offLinks = linked ? clearOfLinks(currentMapId) : () => true;
+  if (host.rest) await host.rest();
+  const allClutter = planMapClutter(mapAsMade, madeGraph, madeField, mapPower.poles, mapPower.solids, leftoverGraph).filter((c) => offLinks(c.x, c.z));
   const activeClutter = filterClutterForTier(allClutter, pipeline.tier);
   cityBuildData.props = [
     ...(cityBuildData.props ?? []),
