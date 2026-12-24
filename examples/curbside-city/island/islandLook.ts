@@ -102,8 +102,10 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
   const b = buildPavingGeometry(graph, map.pads ?? [], city);
   buildDecks(b, graph);
   if (country) markHighwayJunctions(b, graph);
-  const geo = b.build();
-  b.splitGroups(geo);
+  const flat = b.build();
+  b.splitGroups(flat);
+  // On hills a straight is no longer one long quad: it would cut through the rises and hang over the dips.
+  const geo = opts.lift ? opts.lift.drape(flat) : flat;
   const hasMedian = graph.edges.some((E) => E.median > 0.1);
   const mats = pavingMaterials({ city, country, quay: placeFor(map.id).ground.quay, zones, glyph: pixelGlyphRows, backend: opts.backend, hasMedian });
   const paving = new THREE.Mesh(geo, mats);
@@ -124,7 +126,7 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
   // Kerb stones over the paving, painted red where a hydrant must stay clear.
   const hydrants = (map.props ?? []).filter((p) => p.kind === 'hydrant');
   const noParking = (x: number, z: number) => hydrants.some((h) => Math.abs(h.x - x) < 4 && Math.abs(h.z - z) < 4);
-  const kerbs = createKerbs(pavingKerbs(graph, map.pads ?? [], city, noParking), {
+  const kerbs = createKerbs(pavingKerbs(graph, map.pads ?? [], city, noParking, opts.lift?.grid.cell), {
     paint: (x, z) => (noParking(x, z) ? 0xc2382f : null),
   });
   group.add(kerbs.group);

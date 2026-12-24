@@ -136,6 +136,83 @@ export class WorldLift {
     return (this.height(x + ux, z + uz) - this.height(x - ux, z - uz)) / span;
   }
 
+  /**
+   * A flat, indexed geometry in world space, its triangles cut until they follow the land to within `off` m: only
+   * corners are raised, so a long one would cut through rises and hang over dips. Order, groups and attributes stay.
+   */
+  drape(geometry: THREE.BufferGeometry, off = 0.03): THREE.BufferGeometry {
+    const names = Object.keys(geometry.attributes), sources = names.map((n) => geometry.attributes[n]);
+    const data = sources.map((a) => Array.from({ length: a.count * a.itemSize }, (_, i) => a.getComponent(Math.floor(i / a.itemSize), i % a.itemSize)));
+    const p = data[names.indexOf('position')], size = sources.map((a) => a.itemSize), { cell } = this.grid;
+    const key = (a: number, b: number) => Math.min(a, b) * 0x4000000 + Math.max(a, b);
+    const across = (a: number, b: number) => Math.hypot(p[a * 3] - p[b * 3], p[a * 3 + 2] - p[b * 3 + 2]);
+    // An edge is off by what lies under it alone, so the triangles on both its sides cut it alike and no crack opens.
+    const known = new Map<number, boolean>();
+    const strays = (a: number, b: number): boolean => {
+      const k = key(a, b), was = known.get(k);
+      if (was !== undefined) return was;
+      const long = across(a, b), n = Math.ceil(long / (cell / 2)), ax = p[a * 3], az = p[a * 3 + 2], dx = p[b * 3] - ax, dz = p[b * 3 + 2] - az;
+      const h0 = this.height(ax, az), h1 = this.height(ax + dx, az + dz);
+      let yes = false;
+      for (let i = 1; i < n && !yes; i++) yes = Math.abs(h0 + ((h1 - h0) * i) / n - this.height(ax + (dx * i) / n, az + (dz * i) / n)) > off;
+      known.set(k, yes);
+      return yes;
+    };
+    const middles = new Map<number, number>();
+    const middle = (a: number, b: number): number => {
+      const k = key(a, b);
+      let m = middles.get(k);
+      if (m === undefined) {
+        middles.set(k, m = p.length / 3);
+        data.forEach((d, i) => { for (let j = 0; j < size[i]; j++) d.push((d[a * size[i] + j] + d[b * size[i] + j]) / 2); });
+      }
+      return m;
+    };
+    /** The triangle turned so that its longest edge comes first. */
+    const turned = (t: number[], i: number): [number, number, number] => {
+      const [a, b, c] = [t[i], t[i + 1], t[i + 2]], ab = across(a, b), bc = across(b, c), ca = across(c, a);
+      return ab >= bc && ab >= ca ? [a, b, c] : bc >= ca ? [b, c, a] : [c, a, b];
+    };
+    // In rounds: a triangle with an edge to cut is cut across its longest first, which keeps the pieces well shaped.
+    const follow = (from: number[]): number[] => {
+      for (let t = from; ;) {
+        const cuts = new Set<number>();
+        for (let i = 0; i < t.length; i += 3) for (let k = 0; k < 3; k++) { const u = t[i + k], v = t[i + ((k + 1) % 3)]; if (strays(u, v)) cuts.add(key(u, v)); }
+        if (!cuts.size) return t;
+        for (let was = -1; was !== cuts.size;) {
+          was = cuts.size;
+          for (let i = 0; i < t.length; i += 3) {
+            const [a, b, c] = turned(t, i);
+            if (cuts.has(key(b, c)) || cuts.has(key(c, a))) cuts.add(key(a, b));
+          }
+        }
+        const next: number[] = [];
+        for (let i = 0; i < t.length; i += 3) {
+          const [a, b, c] = turned(t, i);
+          if (!cuts.has(key(a, b))) { next.push(a, b, c); continue; }
+          const m = middle(a, b);
+          for (const [u, v, w] of [[b, c, m], [c, a, m]]) {
+            if (cuts.has(key(u, v))) { const n = middle(u, v); next.push(u, n, w, n, v, w); } else next.push(u, v, w);
+          }
+        }
+        t = next;
+      }
+    };
+    const from = Array.from(geometry.index!.array), out: number[] = [];
+    const g = new THREE.BufferGeometry();
+    if (!geometry.groups.length) for (const i of follow(from)) out.push(i);
+    // Group by group, in the order they paint over each other.
+    for (const { start, count, materialIndex } of geometry.groups) {
+      const part = follow(from.slice(start, start + count));
+      g.addGroup(out.length, part.length, materialIndex);
+      for (const i of part) out.push(i);
+    }
+    names.forEach((n, k) => g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(data[k]), size[k])));
+    g.setIndex(p.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(out, 1) : new THREE.Uint16BufferAttribute(out, 1));
+    g.computeBoundingSphere();
+    return g;
+  }
+
   /** The lowest and highest land within `reach` m of (x, z), a little wide. */
   range(x: number, z: number, reach: number, out: { low: number; high: number }): { low: number; high: number } {
     const { minX, minZ, cell } = this.grid, side = cell * BLOCK, blockRows = this.low.length / this.blockCols;

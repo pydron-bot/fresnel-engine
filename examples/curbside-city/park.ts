@@ -130,7 +130,7 @@ function join(put: readonly ParkPiece[], models: ReadonlyMap<string, THREE.Mesh>
 // --- Stone the land's own grid is too coarse for ---------------------------------------------------------------------
 
 /** A sheet of points over the land, `rows` × `cols`, each at its own height above the sea. */
-function sheet(rows: number, cols: number, at: (r: number, c: number) => [number, number, number], ground: (x: number, z: number) => number, flip = false): THREE.BufferGeometry {
+function sheet(rows: number, cols: number, at: (r: number, c: number) => [number, number, number], ground: (x: number, z: number) => number): THREE.BufferGeometry {
   const real = new Float32Array(rows * cols * 3), low = new Float32Array(rows * cols * 3), idx: number[] = [], uvs = new Float32Array(rows * cols * 2);
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
@@ -138,7 +138,7 @@ function sheet(rows: number, cols: number, at: (r: number, c: number) => [number
       real.set([x, y, z], i * 3);
       low.set([x, y - ground(x, z), z], i * 3);
       uvs.set([c / (cols - 1), r / (rows - 1)], i * 2);
-      if (r && c) { const a = i - cols - 1, b = i - cols, d = i - 1; idx.push(...(flip ? [a, b, d, b, i, d] : [a, d, b, b, d, i])); }
+      if (r && c) { const a = i - cols - 1, b = i - cols, d = i - 1; idx.push(a, d, b, b, d, i); }
     }
   }
   // Lit as it stands, drawn as it lies on the land.
@@ -154,30 +154,34 @@ function sheet(rows: number, cols: number, at: (r: number, c: number) => [number
 
 const swell = (x: number, z: number): number => Math.sin(x * 0.31 + 1.3) * Math.cos(z * 0.27) * 0.5 + Math.sin(x * 0.73 - z * 0.61) * 0.3 + Math.sin(x * 1.7 + z * 1.3) * 0.2;
 
-/** The cliff the falls go over: a shelf out from the lip, and a wall down to the pool. */
-function cliff(lift: WorldLift): THREE.BufferGeometry {
+/** The cliff the falls go over: a shelf out from the lip, level with the land on either hand, and a wall down to the pool. */
+export function cliff(lift: WorldLift): THREE.BufferGeometry {
   const { x, z, dx, dz, edge, top, foot, wide } = FALLS, SIDE = 50, COLS = 34, SHELF = 5, WALL = 13;
   return sheet(SHELF + WALL, COLS, (r, c) => {
     const u = (c / (COLS - 1) - 0.5) * 2 * SIDE, off = Math.max(0, Math.abs(u) - wide / 2 - 1);
-    const crown = top - 0.9 + Math.min(2.6, off * 0.5) * (0.75 + 0.35 * swell(u, 3));
+    const aside = Math.min(1, off / 9), land = (o: number) => lift.height(x + dx * o + dz * u, z + dz * o - dx * u);
+    // By the water the lip itself; away from it, what the land there comes to, and a little stone on that.
+    const crown = (o: number) => (top - 0.9) * (1 - aside) + (land(o) + 0.5 + 0.9 * swell(u, 3)) * aside;
+    // It comes forward on both sides of the water, and further out it bends round into the gorge's walls.
+    const forward = off > 0 ? Math.max(0, 7 - off * 0.3) * 0.35 + Math.max(0, Math.abs(u) - 26) * 0.16 : 0;
     let out: number, y: number;
     if (r < SHELF) {
-      out = -6 + ((edge + 6) * r) / (SHELF - 1);
-      y = crown;
+      out = -6 + ((edge + 6) * r) / (SHELF - 1) + forward;
+      y = crown(out);
     } else {
       const k = (r - SHELF + 1) / WALL;
-      y = crown + (foot - 6 - crown) * k;
+      const lip = crown(edge + forward);
+      y = lip + (foot - 6 - lip) * k;
       // It leans out in ledges, and stands back from the water.
-      out = edge + k * 7 + Math.floor(k * 4.2) * 0.9 + swell(u * 1.2, y * 0.6) * (off > 0 ? 3 : 0.8);
+      out = edge + k * 7 + Math.floor(k * 4.2) * 0.9 + swell(u * 1.2, y * 0.6) * (off > 0 ? 3 : 0.8) + forward;
     }
-    out -= off > 0 ? Math.max(0, 7 - off * 0.3) * -0.35 - Math.max(0, Math.abs(u) - 26) * 0.16 : 0;
     const px = x + dx * out + dz * u, pz = z + dz * out - dx * u;
-    return [px, Math.max(y, r < SHELF ? lift.height(px, pz) - 0.6 : -Infinity), pz];
-  }, (px, pz) => lift.height(px, pz), true);
+    return [px, y, pz];
+  }, (px, pz) => lift.height(px, pz));
 }
 
 /** The hill over the tunnel, laid on what is drawn there. */
-function hillMesh(hill: HillOver, lift: WorldLift): THREE.BufferGeometry[] {
+export function hillMesh(hill: HillOver, lift: WorldLift): THREE.BufferGeometry[] {
   return hill.spans.map((s) => {
     const length = Math.hypot(s.to[0] - s.from[0], s.to[1] - s.from[1]), rows = Math.round(length / 3) + 1, cols = Math.round((HILL_SIDE * 2) / 3) + 1;
     const dx = (s.to[0] - s.from[0]) / length, dz = (s.to[1] - s.from[1]) / length;
@@ -185,7 +189,7 @@ function hillMesh(hill: HillOver, lift: WorldLift): THREE.BufferGeometry[] {
       const run = 0.02 + ((length - 0.04) * r) / (rows - 1), side = (c / (cols - 1) - 0.5) * 2 * (HILL_SIDE - 0.05), x = s.from[0] + dx * run + dz * side, z = s.from[1] + dz * run - dx * side;
       const over = hill.over(x, z);
       return [x, lift.height(x, z) + (over > 0.4 ? over + swell(x, z) * 0.35 * Math.min(1, over / 6) : -0.6), z];
-    }, (x, z) => lift.height(x, z), true);
+    }, (x, z) => lift.height(x, z));
   });
 }
 
@@ -217,7 +221,7 @@ function falls(lift: WorldLift): THREE.Mesh {
     const out = t < 0 ? edge + t * 7.5 : edge + t * 4.4, y = t < 0 ? top + 0.1 : top + 0.1 - (G * t * t) / 2;
     const spread = 1 + Math.max(0, t) * 0.06;
     return [x + dx * out + dz * u * spread, y + Math.cos((u / wide) * Math.PI) * 0.5, z + dz * out - dx * u * spread];
-  }, (px, pz) => lift.height(px, pz), true);
+  }, (px, pz) => lift.height(px, pz));
   const m = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false, roughness: 0.55, side: THREE.DoubleSide });
   m.name = 'northpass-falls';
   const t = uv().y.mul(drop + 1.6).sub(1.6), across = uv().x.mul(wide), when = uTime.sub(t);
