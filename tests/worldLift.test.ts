@@ -96,7 +96,7 @@ describe('WorldLift', () => {
   });
 
   it('leaves the full-screen passes of a frame alone', () => {
-    const l = hill(), scene = new THREE.Scene(), quad = new THREE.QuadMesh();
+    const l = hill(), scene = new THREE.Scene(), quad = new THREE.QuadMesh(new THREE.MeshBasicNodeMaterial());
     const eye = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(quad.camera.projectionMatrix, quad.camera.matrixWorldInverse));
     const middle = new THREE.Sphere(new THREE.Vector3(), 1), seen: [string, boolean][] = [];
     const renderer = {
