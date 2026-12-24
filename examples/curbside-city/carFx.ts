@@ -5,7 +5,8 @@
  *  - body motion (`CarBodyMotion`: pitch / roll / squash springs from each car's acceleration, crash jolts, landing
  *    slams, blast hops), also for far cars so they don't snap when they come into view;
  *  - a stitched rubber ribbon from each rear wheel (per-archetype wheel tracks: `WHEELS`; one down the middle on a
- *    bike or snowmobile) whenever it skids, brown ruts on loose ground, rubber streaks off burst tyres then rim sparks;
+ *    bike or snowmobile) whenever it skids, brown ruts on loose ground, damp tracks out of the water, rubber streaks
+ *    off burst tyres then rim sparks;
  *  - tyre smoke on a real slide (the player's warming grey → gold → hot pink with the drift's points), dust off dry
  *    loose ground and park lawns, spray rooster-tails off a wet road, wind streaks past the player's car at speed;
  *  - at night 13 m headlight cones and lamp flares, tail and brake lights, light trails and wet-road smears; light
@@ -21,6 +22,7 @@ import {
   GLOW,
   type FxEmit,
   type ParticleSystem,
+  type RibbonKind,
 } from '../../src/index';
 import {
   isLoose,
@@ -124,6 +126,8 @@ export const UNDERGLOW_ODDS: Readonly<Partial<Record<VehicleArchetype, number>>>
 export const BLAST_HOP_RADIUS = 12;
 /** Cars this far outside the visible ground still draw their lights (their pools reach in), m. */
 const VIEW_MARGIN = 10;
+/** Metres a tyre runs before the water is out of it. */
+const DRIES = 26;
 /** Speed streaks: most alive at once. */
 const STREAKS = 48;
 
@@ -168,6 +172,8 @@ interface CarRecord {
   /** Accel along the car (smoothed like the body's), m/s². */
   accel: number;
   svF: number;
+  /** How wet its tyres still are from the sea or a lake, 0 … 1: it runs off over {@link DRIES} m. */
+  wet: number;
   /** Seconds of shredded-rubber streaks left; −1 until its tyres burst. */
   rim: number;
   lights: CarLightTrack;
@@ -202,7 +208,11 @@ export interface CarFxFrame {
   lawnAt: ((x: number, z: number) => boolean) | null;
   /** In the sea (no marks). */
   wetAt: ((x: number, z: number) => boolean) | null;
-  /** More glows this frame (Phase 6: the rings on the water round swimmers and cars), drawn with the cars'. */
+  /** Metres of water over the ground now, the wash on a beach included, or null. */
+  depthAt?: ((x: number, z: number) => number) | null;
+  /** Where the waves run up a beach and back: no mark stays there. */
+  washAt?: ((x: number, z: number) => boolean) | null;
+  /** More glows this frame (searchlights, signals, fireworks), drawn with the cars'. */
   extraGlows?: ((g: GlowSprites, view: CarFxFrame['view']) => void) | null;
   /** v6.5.0: the light bars nearest the view for the wash on walls and road (`uSirens`), or null. */
   sirens?: SirenSlots | null;
@@ -381,6 +391,7 @@ export class CurbsideCarFx {
       if (c.wrecked || s.y > 0.05 || (s.floor ?? 0) > 0.05 || (f.wetAt !== null && f.wetAt(s.x, s.z))) {
         rec.left.reset();
         rec.right.reset();
+        if (f.wetAt?.(s.x, s.z) && s.y <= 0.05) rec.wet = 1;
         continue;
       }
       this.tyres(c, rec, f, sin, cos, fwd);
@@ -426,10 +437,23 @@ export class CurbsideCarFx {
     const ground = f.surfaceAt ? f.surfaceAt(rx, rz) : SURFACE.paved;
     const loose = isLoose(ground as Surface);
     // Off the tarmac the tyres churn the ground: ruts, and a slide throws its colour, not tyre smoke.
-    const kind = ground !== SURFACE.paved ? RIBBON.rut : RIBBON.skid;
-    rec.left.step(lx, lz, amount, this.ribbons, kind);
+    let kind: RibbonKind = ground !== SURFACE.paved ? RIBBON.rut : RIBBON.skid;
+    let mark = amount;
+    // In the wash at the water's edge: no marks (the next wave takes them), no dust; past it, damp tracks for a while.
+    const wash = f.washAt?.(rx, rz) ?? false;
+    if (wash) {
+      if (f.depthAt && f.depthAt(rx, rz) > 0) rec.wet = 1;
+      mark = 0;
+    } else if (rec.wet > 0) {
+      rec.wet = Math.max(0, rec.wet - (sp * dt) / DRIES);
+      if (rec.wet > mark && f.wetness < DUST_DRY) {
+        mark = rec.wet;
+        kind = RIBBON.wet;
+      }
+    }
+    rec.left.step(lx, lz, mark, this.ribbons, kind);
     // A bike has one rear wheel: one trail.
-    rec.right.step(qx, qz, w.track > 0 ? amount : 0, this.ribbons, kind);
+    rec.right.step(qx, qz, w.track > 0 ? mark : 0, this.ribbons, kind);
     const gy = c.ground;
     if (amount > 0.3) {
       driftTint(isPlayer ? this.drift.points : 0, this.tint);
@@ -474,7 +498,7 @@ export class CurbsideCarFx {
         });
       }
     }
-    if (loose && sp > 4 && this.dustLeft > 0 && f.wetness < DUST_DRY && f.rain < DUST_DRY && f.snow < DUST_DRY) {
+    if (loose && !wash && sp > 4 && this.dustLeft > 0 && f.wetness < DUST_DRY && f.rain < DUST_DRY && f.snow < DUST_DRY) {
       rec.dustDebt += dt * dustRate(sp) * scale;
       dustTint(ground, this.tint);
       while (rec.dustDebt >= 1 && this.dustLeft > 0) {
@@ -684,6 +708,7 @@ export class CurbsideCarFx {
         dustDebt: 0,
         accel: 0,
         svF: 0,
+        wet: 0,
         rim: -1,
         lights: createCarLightTrack(),
         underglow: -1,

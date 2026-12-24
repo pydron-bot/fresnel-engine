@@ -64,6 +64,8 @@ export interface IslandLook {
   readonly forest: Forest | null;
   /** The mountains and gorges, on a map that has them. */
   readonly relief: Relief | null;
+  /** The boats at their moorings and the buoys, for the foam that laps round them. */
+  readonly floaters: ReturnType<typeof floatersOf>;
   /** The town's kerb stones, one draw, for the pipeline's culler to follow. */
   readonly kerbs: ViewFollower;
   /** Resolves once the dressing models are in (await before the first frame: no compiles mid-game). */
@@ -231,6 +233,7 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
     forestSolids: solids,
     forest,
     relief,
+    floaters: floatersOf(placements),
     kerbs: kerbs.batch,
     update(env) {
       setIslandEnv(env.sunDir, env.rain ?? 0, env.snow ?? 0, env.wetness);

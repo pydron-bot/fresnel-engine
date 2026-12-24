@@ -65,6 +65,7 @@ export * from './water/ocean';
 export * from './sky/cloudSheet';
 export * from './water/stormSea';
 export * from './water/foamField';
+export * from './water/waterWakes';
 export * from './water/waterMesh';
 export * from './water/stream';
 export * from './water/ripples';

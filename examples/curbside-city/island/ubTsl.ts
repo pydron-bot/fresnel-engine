@@ -29,17 +29,17 @@ export const islandEnv = {
 };
 
 /** A calm 1×1 wake (half float, as `WaterDisturbers`' field) until a map's disturbers are in. */
-function calmWake(): THREE.DataTexture {
+function calmWake(wrap: THREE.Wrapping = THREE.ClampToEdgeWrapping): THREE.DataTexture {
   const tex = new THREE.DataTexture(new Uint16Array(4), 1, 1, THREE.RGBAFormat, THREE.HalfFloatType);
   tex.minFilter = tex.magFilter = THREE.LinearFilter;
+  tex.wrapS = tex.wrapT = wrap;
   tex.generateMipmaps = false;
   tex.needsUpdate = true;
   return tex;
 }
 
 /**
- * The bodies' wake on the island's sea and lakes (`WaterDisturbers`, Phase 6): its height / foam field (r: height,
- * b: foam), the field's centre and span (m), one texel in uv, and whether anything moves in it. Set by
+ * The bodies' wake on the island's sea and lakes (`WaterDisturbers`, Phase 6): its height field (r), the field's centre and span (m), one texel in uv, and whether anything moves in it. Set by
  * {@link useIslandWake} and each frame by the disturbers; the ground's water reads it (no compiles: uniforms).
  */
 export const islandWake = {
@@ -48,6 +48,11 @@ export const islandWake = {
   span: uniform(48),
   texel: uniform(1),
   on: uniform(0),
+  /** The foam bodies leave (`WaterWakes`: r how white, g the air under it), stored by world position. */
+  foam: texture(calmWake(THREE.RepeatWrapping)) as N,
+  foamCenter: uniform(new THREE.Vector2()),
+  foamSpan: uniform(48),
+  foamOn: uniform(0),
 };
 
 /** Point the water at a disturbers' field (`WaterDisturbers.texture`, its span in m and resolution). */
@@ -55,6 +60,12 @@ export function useIslandWake(tex: THREE.Texture, span: number, res: number): vo
   islandWake.tex.value = tex;
   islandWake.span.value = span;
   islandWake.texel.value = 1 / res;
+}
+
+/** Point the water at the foam of the bodies on it (`WaterWakes.field`). */
+export function useIslandFoam(tex: THREE.Texture, span: number): void {
+  islandWake.foam.value = tex;
+  islandWake.foamSpan.value = span;
 }
 
 /**
