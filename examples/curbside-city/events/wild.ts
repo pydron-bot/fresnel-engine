@@ -355,7 +355,7 @@ function* sharkSighting(s: Stage, out: { x: number; z: number }): Script {
         paid = true;
         hooks.hurt(35);
         hooks.pay(500, 'You swam with it and came back');
-        hooks.remember(guard ?? watching[0], 20);
+        for (const p of guard ? [guard] : watching) hooks.remember(p, 20);
       }
     }
     yield;

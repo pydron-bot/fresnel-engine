@@ -117,6 +117,47 @@ describe('taking part', () => {
     expectNoTrace(t);
   });
 
+  const held = (t: Town) => t.crowd.pedestrians.filter((p) => p.sceneLocked);
+  const things = (t: Town, kind: string) => t.events.props.things.filter((p) => p.kind === kind);
+  type Person = Town['crowd']['pedestrians'][number];
+  type Player = Town & { start: { x: number; z: number }; fin: { x: number; z: number } | null; who?: Person; early?: Set<Person> };
+  /** What the player has to do in each, a frame of it at a time, and what it is worth. */
+  const JOIN: [id: string, what: string, foot: boolean, pay: number, play: (t: Player, at: { x: number; z: number }) => void][] = [
+    ['power-cut', 'You got the lights back on', true, 300, (t) => t.towards(t.events.props.things.find((p) => p.color === 0x54645a) ?? t.eye, 6, 1.6)],
+    ['helicopter-down', 'You pulled the pilot out', true, 500, (t) => { const hurt = held(t).find((p) => p.cower > 20); if (hurt) t.towards(hurt, 6, 1.2); }],
+    ['film-shoot', 'Stunt driving', false, 400, (t, at) => { if (said(t, 'Between the cones')) t.towards({ x: at.x * 2 - t.start.x, z: at.z * 2 - t.start.z }, 30); else t.towards(at, 12, 30); }],
+    ['city-run', 'You won the city run', true, 500, (t, at) => { const arch = things(t, 'arch')[0]; if (!arch) return; if (said(t, 'You’re in')) t.towards(arch, 6.5); else t.towards({ x: at.x * 1.96 - arch.x * 0.96, z: at.z * 1.96 - arch.z * 0.96 }, 14); }],
+    ['ostrich', 'You helped catch the ostrich', false, 400, (t) => { const bird = things(t, 'ostrich')[0]; if (bird) t.towards(bird, 9, 6); }],
+    ['ducks', 'You let the ducks across', false, 20, (t, at) => t.towards(at, 9, 10)],
+    ['film-star', 'An autograph', true, 35, (t, at) => {
+      // She gets out of the car: the first who was not there while it was still coming.
+      const limo = t.traffic.agents.find((a) => a.sceneLocked)!;
+      if (limo.speed > 3) t.early = new Set(held(t));
+      else if (t.early) t.who ??= held(t).find((p) => !t.early!.has(p));
+      if (t.who) t.towards(t.who, 6, 1);
+      else t.towards(at, 12, 8);
+    }],
+    ['flash-mob', 'For being in the video', false, 25, (t, at) => t.towards(at, 9, 9)],
+    ['runaway-truck', 'You stopped a runaway truck', false, 500, (t) => t.towards(t.traffic.agents.find((a) => a.sceneLocked)!, 24)],
+    ['rockslide', 'You cleared the road', false, 400, (t, at) => { if (said(t, 'The road’s blocked')) t.events.noise('blast', at.x, at.z, true); else t.towards(at, 12, 40); }],
+    ['shark-sighting', 'You swam with it and came back', true, 500, (t) => { t.deps.offshore = 12; t.deps.swimmer = t.fin; }],
+    ['smugglers', 'Their money', true, 1500, (t) => t.towards(things(t, 'bag')[0] ?? t.eye, 6)],
+    ['meteor-shower', 'A piece of the sky', true, 1200, (t) => { const stone = t.events.props.things.find((p) => p.color === 0x2a2322); if (stone) t.towards(stone, 8); }],
+    ['ghost-car', 'Wet, and forty years old', false, 333, (t) => t.towards(things(t, 'bag')[0] ?? running(t), 9)],
+  ];
+  it.each(JOIN)('%s: joined in, “%s”', (id, what, foot, pay, play) => {
+    const town = staged(id, id === 'film-shoot' ? [3, 4, 5, 6] : undefined);
+    const t: Player = Object.assign(town, { start: { x: town.eye.x, z: town.eye.z }, fin: null });
+    town.events.world.hooks.shark = (to) => { t.fin = to; town.state.shark = to !== null; };
+    if (foot) t.deps.playerInCar = false;
+    const at = { x: running(t).x, z: running(t).z };
+    t.run(150, () => play(t, at), () => said(t, what) || over(t));
+    expect(said(t, what), t.log.join('\n')).toBe(true);
+    expect(t.state.cash).toBeGreaterThanOrEqual(pay);
+    expect(t.run(120, undefined, () => over(t))).toBe(true);
+    expectNoTrace(t);
+  });
+
   it('wallet: given back, its owner remembers it well; kept, badly', () => {
     for (const honest of [true, false]) {
       const t = staged('lost-wallet');

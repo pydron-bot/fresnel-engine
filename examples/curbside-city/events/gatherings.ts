@@ -355,10 +355,11 @@ function* ostrichLoose(s: Stage, at: Spot, van: TrafficAgent | null): Script {
     });
     if (close < 9) tired = Math.min(1, tired + s.dt / 24);
     keepers.forEach((k, i) => {
-      const flank = s.off(bird, i ? 3 : -3, -3.5);
+      // They run at her flanks until she tires, then one each side of her with the sack.
+      const flank = tired > 0.55 ? s.off(bird, i ? 1.5 : -1.5, -0.6) : s.off(bird, i ? 3 : -3, -3.5);
       s.go(k, flank.x, flank.z, 3.6 + tired * 1.4, 0.5);
       if (s.every(2.4, i)) s.model(k)?.hail(0.7);
-      if (tired > 0.55 && Math.hypot(k.x - bird.x, k.z - bird.z) < 3.9 && speed < 3.6) caught = true;
+      if (tired > 0.55 && Math.hypot(k.x - bird.x, k.z - bird.z) < 2.6 && speed < 4.6) caught = true;
     });
     if (s.every(0.8)) s.panic(bird.x + Math.sin(bird.yaw) * 5, bird.z + Math.cos(bird.yaw) * 5, 5);
     if (s.near(bird, 2.6) && s.deps.playerInCar && s.world.pace > 7) { s.dust(bird.x, bird.z, 0.7, 14, 0x3a322d); bird.yaw += Math.PI * 0.8; tired = Math.min(1, tired + 0.25); s.say('Keeper', 'Careful! She’s worth more than your car!', 3); }
@@ -453,12 +454,12 @@ function* arrival(s: Stage, at: Spot, limo: TrafficAgent): Script {
     });
   };
   // One of them gets too close. There's a job here for somebody quick.
-  const pest = pack[0];
+  const pest = pack[0], outAt = s.clock;
   yield* s.until(() => {
     flashes();
     const left = s.go(star, door.x, door.z, s.clock % 4 < 2 ? 0.55 : 0.05, 0.6);
     if (minder) s.go(minder, star.x - Math.sin(star.yaw) * 1.1, star.z - Math.cos(star.yaw) * 1.1, 1.6, 0.5);
-    if (pest && !swung && s.clock > 9) {
+    if (pest && !swung && s.clock > outAt + 7) {
       if (s.go(pest, star.x, star.z, 2.4, 1.4) <= 1.4) { swung = true; s.say('Star', 'Get him away from me. Anyone?', 3); }
     }
     if (swung && pest && (pest.mode === 'down' || pest.mode === 'flee') && !signed) { signed = true; hooks.pay(300, 'She remembers a favour'); hooks.sting('pass'); hooks.remember(star, 60); }

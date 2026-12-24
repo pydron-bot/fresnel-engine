@@ -102,8 +102,8 @@ export function setting(id: string, seed: number): Town {
 }
 
 /** Start it, trying again as the town moves about, on a few seeds. */
-export function staged(id: string): Town {
-  for (const seed of [1, 2, 3, 4, 5, 6]) {
+export function staged(id: string, seeds = [1, 2, 3, 4, 5, 6]): Town {
+  for (const seed of seeds) {
     const t = setting(id, seed);
     t.now.held = true;
     for (let k = 0; k < 6; k++) {
