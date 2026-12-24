@@ -276,6 +276,7 @@ import {
   DogPackSystem,
   MapCityBuilder,
   MinimapRadar,
+  RoadGraph,
   SeagullFlockSystem,
   TrafficSystem,
   type TrafficAgent,
