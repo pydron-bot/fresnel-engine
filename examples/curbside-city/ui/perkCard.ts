@@ -5,6 +5,7 @@
 import './perkCard.css';
 import { MenuNav, overlay, type Panel } from '../../../src/ui/menuNav';
 import { PERK_RANKS, type PerkDef, type PerkId } from '../story/curbsideProgression';
+import { sentence } from './words';
 
 export interface PerkChoice {
   def: PerkDef;
@@ -43,7 +44,7 @@ export class CurbsidePerkCard implements Panel {
 
   show(level: number, choices: readonly PerkChoice[], more: number, showFocus: boolean, onPick: (id: PerkId) => void): void {
     this.onPick = onPick;
-    this.head.innerHTML = `<div class="prog-title">LEVEL ${level}</div><div class="prog-sub">${more > 0 ? `PICK A PERK · ${more} MORE` : 'PICK A PERK'}</div>`;
+    this.head.innerHTML = `<div class="prog-title">Level ${level}</div><div class="prog-sub">${more > 0 ? `Pick a perk, then ${more} more` : 'Pick a perk'}</div>`;
     for (const el of [...this.row.children]) this.nav.remove(el as HTMLElement);
     this.row.replaceChildren();
     let first: HTMLElement | null = null;
@@ -55,7 +56,7 @@ export class CurbsidePerkCard implements Panel {
       b.dataset.group = c.def.group.toLowerCase();
       b.style.animationDelay = `${0.08 * i}s`;
       const pips = Array.from({ length: PERK_RANKS }, (_, r) => `<i class="${r < c.rank ? 'on' : r === c.rank ? 'next' : ''}"></i>`).join('');
-      b.innerHTML = `<small>${escapeHtml(c.def.group)}</small><b>${escapeHtml(c.def.name)}</b><span class="perk-pips">${pips}</span><span class="perk-says">${escapeHtml(c.def.says(c.rank + 1))}</span>`;
+      b.innerHTML = `<small>${escapeHtml(sentence(c.def.group))}</small><b>${escapeHtml(sentence(c.def.name))}</b><span class="perk-pips">${pips}</span><span class="perk-says">${escapeHtml(c.def.says(c.rank + 1))}</span>`;
       this.row.append(b);
       this.nav.add({ el: b, activate: () => this.choose(c.def.id) });
       first ??= b;

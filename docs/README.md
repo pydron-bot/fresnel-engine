@@ -19,6 +19,6 @@
 The [root plan](../plan.md) sets priorities. The [production specification](roadmap/production-plan.md) defines milestone acceptance tests. The [support matrix](roadmap/support.md) records coverage and gaps. For historical results, including the original fourteen checkpoints, use the [archive](archive/README.md).
 
 - **Research** · [Rendering and gameplay ideas](GDC_FEATURE_IDEAS.md) · [Cloud and fog research](SKY_CLOUDS_TODO.md) · [DMS experiments](dms/ROADMAP.md)
-- **Curbside implementation** · [Places: one file per map](curbside-places.md) · [Map fidelity](MAP_FIDELITY.md) · [Explosions, smoke and fire](VFX_EXPLOSIONS_INTEGRATION.md) · [Vehicle and map editing](roadmap/curbside-studio.md)
+- **Curbside implementation** · [Places: one file per map](curbside-places.md) · [Interface](CURBSIDE_INTERFACE.md) · [Map fidelity](MAP_FIDELITY.md) · [Explosions, smoke and fire](VFX_EXPLOSIONS_INTEGRATION.md) · [Vehicle and map editing](roadmap/curbside-studio.md)
 - **Asset sources** · [Asset credits](../ASSETS_CREDITS.md) · [Render Lab credits](../examples/public/assets/render-lab/CREDITS.md) · [Surface tiles](../scripts/blender/source/README.md) · [Shop interiors](../scripts/blender/shops/README.md) · [Motion data](dms/references/cmu/README.md)
 - **Release history** · [Fresnel](../CHANGELOG.md) · [Curbside](../examples/curbside-city/CHANGELOG.md) · [TETHER](../examples/tethered/CHANGELOG.md)

@@ -71,6 +71,7 @@ import {
   ChaosRunEngine,
   FrenzyEngine,
   MissionEngine,
+  SERVICE_NAMES,
   SERVICE_VEHICLES,
   SideJobsEngine,
   type MapContent,
@@ -100,7 +101,7 @@ import {
   type BarkCue,
   type MapGangJson,
 } from './citizensAndGangs';
-import { ParityModalController, type CurbsideSettings } from './parityUi';
+import { ParityModalController, frenzyGoal, frenzyProgress, type CurbsideSettings } from './parityUi';
 import { drivingShaping, handlingTuning, sanitizeHandling } from './handlingSettings';
 import { plantedDistrict } from './districtPlanting';
 import { CurbsideFoliage, editedFoliage, standsIn } from './foliage/index';
@@ -133,7 +134,7 @@ import { FirstPersonLook, chaseFraming, hoodEye, orbitHoldsFollow, stepChaseOrbi
 import { Refilled } from './refilled';
 import { AT_DOOR, DOOR_STILL, DRAG_STUN, DRAG_THROW, RAGE_REACH, RAGER_RUN, RUN_FOR, YANK_AFTER, RoadRageDoor, rageDragOutcome, rageGoesForDoor } from './roadRageDoor';
 import { CurbsideCarDamage, nearestPart, type DamageCar } from './carDamage';
-import { chaseRate, cornerLead, driveMode, DRIVE_MODES, RoadFeedback, stickStyle } from './driving';
+import { chaseRate, cornerLead, driveMode, RoadFeedback, stickStyle } from './driving';
 import { SportDrive, usesSportDrive, sportCars } from './sportDrive';
 import { attachSportWheels } from './sportWheels';
 import { CurbsideCarFx, applyBodyPose, type CarFxFrame } from './carFx';
@@ -206,6 +207,7 @@ import {
   rankOf,
   storeCurbsideSave,
   hasCurbsideSave,
+  worldSaveKey,
   progressFor,
   titleOffer,
   type CurbsideSaveData,
@@ -270,7 +272,6 @@ import {
   TrafficSystem,
   type TrafficAgent,
   WildlifeHerdSystem,
-  WorldMapOverlay,
   SurfaceRoads,
   type CityMapFile,
   type CrossingVehicleView,
@@ -278,7 +279,6 @@ import {
   type SidewalkPed,
   type DogRunnerView,
   type RadarBlip,
-  type WorldMapMarker,
   crunchOf,
   buildLampField,
   lampHeads,
@@ -401,16 +401,22 @@ import {
   AreaCardWidget,
   ColdOpenMachine,
   createAgxGradeUniforms,
+  MenuNav,
   ScoreHudWidget,
+  selectNearestNavIndex,
   SettingsSheet,
   StampBanner,
   WantedHudWidget,
-  type SettingsSectionSpec,
+  type NavCommand,
 } from '../../src/index';
 import { NeonReflectRenderer, getMapLotHeight, onGridRoad, type MapLotDef } from '../../src/kits/urban/index';
 import { GLOW } from '../../src/index';
 import {
+  atlasPlace,
+  properName,
+  sentence,
   CurbsideDialogueCard,
+  CurbsideHud,
   CurbsidePerkCard,
   CurbsideProgressHud,
   CurbsideResultsCard,
@@ -420,16 +426,30 @@ import {
   CurbsideThreatIndicators,
   CurbsideWastedScreen,
   evaluateShopItemState,
+  formatHour,
   FrontDoor,
+  hudSlot,
+  MARKERS,
+  placeName,
+  planTitleShots,
+  settingsSections,
+  savedReading,
+  progressFromSave,
+  TitleCamera,
+  tokenColours,
+  TownMap,
+  UiAudio,
   type FrontDoorInputSource,
   type InputDevice,
+  type Marker,
   type Medal,
   type PauseReason,
+  type PlaceStatus,
   type ShopEntry,
   type StatsModel,
   type ThreatSource,
 } from './ui/index';
-import { createCurbsideSettingsStore, sanitizeCurbsideSettings, type SteeringMode } from '../curbside-ui/curbsideSettings';
+import { createCurbsideSettingsStore, sanitizeCurbsideSettings } from '../curbside-ui/curbsideSettings';
 import { buildCityNeon } from './cityNeon';
 import { withFlameTrees } from './islandFlameTrees';
 import { planCity, roofColour, wallColour, type PlanMap } from './cityPlan';
@@ -479,7 +499,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // v6.5.1: the loading overlay (index.html shows it before this module runs) advances through the real load stages and
   // goes away only once every pipeline play needs is compiled (`prewarmCurbside`): never a black screen, never a
   // visible-but-frozen game. Byte progress for the GLBs / textures comes from `fetch` (three's loaders use it).
-  const loader = createCurbsideLoader();
+  const loader = createCurbsideLoader(placeName(new URLSearchParams(window.location.search).get('map')));
   const loadProgress = loader.progress;
   loadProgress.begin('map');
   const mapParam0 = (new URLSearchParams(window.location.search).get('map') ?? 'city').toLowerCase();
@@ -926,11 +946,15 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const wantedDirector = new WantedDirector();
   const missionEngine = new MissionEngine(mapContent, save.data.passedJobs ?? [], { x: cityData.places.spawn?.x ?? 0, z: cityData.places.spawn?.z ?? 0 });
   const frenzyEngine = new FrenzyEngine(save.data.passedFrenzies ?? []);
+  /** What is done on this map. The engines also hold the other maps' (jobs and frenzies come along between them). */
+  const doneHere = (list: readonly { id: string }[], passed: ReadonlySet<string>): Set<string> => new Set(list.filter((x) => passed.has(x.id)).map((x) => x.id));
+  const jobsDoneHere = (): Set<string> => doneHere(missionEngine.allJobs, missionEngine.passedIds);
+  const frenziesDoneHere = (): Set<string> => doneHere(mapContent.frenzies ?? [], frenzyEngine.passedIds);
   const chaosRun = new ChaosRunEngine();
   const activities = new ActivityProgress(missionEngine, frenzyEngine, chaosRun, (def, payout) => {
     storySave.frenzies = [...frenzyEngine.passedIds];
     save.save({ passedFrenzies: storySave.frenzies });
-    earnCash(payout, 'FRENZY PASSED · ' + def.goal.toUpperCase());
+    earnCash(payout, 'frenzy beaten: ' + frenzyGoal(def.goal, def.target));
     flushStorySave();
     radioAudio.playSting('pass');
   });
@@ -991,6 +1015,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     handling: sanitizeHandling(save.data.settings?.handling),
     driving: driveMode(save.data.settings?.driving),
     horizontalStick: save.data.settings?.horizontalStick === true,
+    ...savedReading(save.data.settings),
   };
   let pacing = new PhonePacing(urlParams, settings.batterySaver);
   if (importedSettings) {
@@ -1012,6 +1037,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     window.addEventListener(type, activateSound, { capture: true, passive: true });
   }
 
+  // The menus' own sounds, whatever the game is doing behind them.
+  const uiAudio = new UiAudio(() => audio.context, () => (settings.sound ? settings.sfxVol : 0), () => sound.activate());
+  MenuNav.feedback = (event) => uiAudio.ui(event === 'move' ? 'move' : 'click');
+
   // ---- Original Curbside's touch controls (layout, look, buttons) on the engine's VirtualController
   const pad = mountCurbsidePad({
     root: document.body,
@@ -1027,18 +1056,20 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   controls.steering = settings.touchSteering;
   controls.addResetHook(() => pad.reset());
   blockBrowserGestures([pipeline.renderer.domElement, pad.layer]);
-  // ❚❚ top centre (Original Curbside hud.ts) and the radio's "now playing" card (ui/radioToast.ts).
-  const csHud = document.createElement('div');
-  csHud.id = 'cs-hud';
-  csHud.innerHTML = `<button class="hud-pause" type="button" aria-label="Pause">${ICONS.pause}</button>`;
-  document.body.append(csHud);
+  // The pause button and the radio's "now playing" card.
+  const pauseBtn = document.createElement('button');
+  pauseBtn.type = 'button';
+  pauseBtn.className = 'hud-pause';
+  pauseBtn.setAttribute('aria-label', 'Pause');
+  pauseBtn.innerHTML = ICONS.pause;
+  document.getElementById('topbar')!.append(pauseBtn);
   const radioCard = document.createElement('div');
   radioCard.id = 'radio';
   radioCard.hidden = true;
   radioCard.innerHTML = `
     <div class="radio-eq" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
     <div class="radio-text"><small></small><b></b><span class="radio-song"></span></div>`;
-  document.body.append(radioCard);
+  hudSlot('obj').append(radioCard);
   document.body.dataset.scene = 'play';
   document.body.dataset.device = controls.lastDevice;
 
@@ -1512,7 +1543,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           rageDoor.run = { pedId: ped.id, outcome, running: 0, atDoor: 0 };
         } else rageDoor.ended.onFoot++;
         audio.playWeaponSfx('carHorn');
-        showToast(inCar ? '😡 ROAD RAGE — the driver is coming for your door!' : '😡 ROAD RAGE — the driver wants a word!');
+        showToast(inCar ? 'Road rage: the driver is coming for your door' : 'Road rage: the driver wants a word');
         break;
       }
     }
@@ -1577,7 +1608,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     audio.playSound('door', 0.6);
     audio.playSound('hurt');
     rageDoor.ended.yanked++;
-    showToast(run.outcome === 'fight' ? '😡 DRAGGED OUT — and they want a fight!' : '😡 DRAGGED OUT!');
+    showToast(run.outcome === 'fight' ? 'Dragged out, and they want a fight' : 'Dragged out of the car');
     release(run.outcome === 'fight');
   }
 
@@ -1837,14 +1868,14 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     if (turfGain) {
       save.save({ gangRespect: gangDirector.exportRespect() });
       queueStorySave();
-      showToast(`🐍 +3 ${turfGain.gangName} RESPECT (${turfGain.respect})`);
+      showToast(`${turfGain.gangName} respect +3 (${turfGain.respect})`);
     }
     const bonus = Math.round(300 * credMultiplier());
     cred += bonus;
     awardScore('COP WRECKED', 500);
     if (cred > save.data.bestCred) save.save({ bestCred: cred });
     syncScoreHud();
-    showToast(`🚓 POLICE CRUISER WRECKED! +${bonus} CRED`);
+    showToast(`Police cruiser wrecked · +${bonus} cred`);
   }
 
   /** The player on foot against the cars' bodies (`collidePedVehicle`): their radius (the character's), and scratch. */
@@ -2045,11 +2076,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       audio.playImpact(Math.min(1, 0.4 + speed / 30), c.sim.x, c.sim.z);
       particles.burst({ x: c.sim.x, y: 0.3, z: c.sim.z, count: 12, speedMax: 6, colorStart: 0x3a3a3a, colorEnd: 0x111111, additive: false });
     }
-    if (own) showToast('💥 TYRES BLOWN — RUNNING ON THE RIMS!');
+    if (own) showToast('Tyres blown: you are on the rims');
     if (!st.byPlayer || own || !police || ended) return;
     awardScore('SPIKED', 300);
     syncScoreHud();
-    showToast('🔺 SPIKED! Police cruiser on its rims!');
+    showToast('Spiked: the cruiser is on its rims');
   }
 
   /** Standing in a molotov's fire on foot: hurt in ticks (original `stepFires`: 14 / s, every 0.3 s). */
@@ -2339,7 +2370,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     raceRing.rotation.y = car.yaw;
     raceRing.visible = true;
     routeTimer = 0;
-    showToast(`🏁 STREET RACE: ${r.name} (${r.points.length} gates) — GO!`);
+    showToast(`Street race: ${r.name} · ${r.points.length} gates`);
   }
 
   // Player GT Coupe & 17-Joint IK/Ragdoll Explorer at exact Curbside spawn (Glass Heights!)
@@ -2580,7 +2611,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       }
       // Knocking down or shooting a 911 witness caller immediately drops the phone call!
       if (byPlayer && wantedDirector.cancelWitnessIfPed(cp.id, cp.x, cp.z)) {
-        showToast('📵 911 CALL DROPPED — stayed clean!');
+        showToast('The call never went through. You are clean');
       }
       const attackerPos = onFoot ? player.position : car.position;
       const fx = fromX ?? attackerPos.x;
@@ -2615,7 +2646,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         const gRes = gangDirector.onMemberHurtByPlayer(cp.gangId, cp.x, cp.z, res === 'ko', crowd, attackerPos.x, attackerPos.z);
         save.save({ gangRespect: gangDirector.exportRespect() });
         queueStorySave();
-        showToast(`🐍 ${cp.gangId.toUpperCase()} RESPECT ${gRes.respect} (${gRes.standing.toUpperCase()})`);
+        showToast(`${sentence(cp.gangId.toUpperCase())} respect ${gRes.respect} · ${gRes.standing}`);
       }
       if (res === 'ko') {
         activities.event('knockdown', 1, missionCast.tag(cp));
@@ -2627,7 +2658,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         if (cp.suspect) {
           cp.suspect = false;
           awardScore('CITIZEN ARREST', 400);
-          showToast('🏅 SUSPECT TAKEDOWN! +$120');
+          showToast('Suspect down · +$120');
         }
         syncScoreHud();
       }
@@ -2658,7 +2689,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         if (turfGain) {
           save.save({ gangRespect: gangDirector.exportRespect() });
           queueStorySave();
-          showToast(`🐍 +2 ${turfGain.gangName} RESPECT (${turfGain.respect})`);
+          showToast(`${turfGain.gangName} respect +2 (${turfGain.respect})`);
         }
         activities.event('knockdown');
         awardScore('OFFICER DOWN', 350);
@@ -2714,7 +2745,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         heliGroup.visible = false;
         heliSpotGroup.visible = false;
         gunnerAimGroup.visible = false;
-        showToast(`🚁 AIR-1 CHOPPER DOWN! +${bonus} CRED`);
+        showToast(`Police helicopter down · +${bonus} cred`);
       }
     },
   });
@@ -3599,6 +3630,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   scene.add(beaconGroup);
 
   let objectivePos = new THREE.Vector3();
+  let markerColour = tokenColours();
   let routeTimer = 0;
 
   function routeMission(target: { x: number; z: number } | null): void {
@@ -3773,8 +3805,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       heat = wantedDirector.heat;
       syncScoreHud();
     },
-    getHudVisible: () => hudEl.style.visibility !== 'hidden',
-    setHudVisible: (on) => { hudEl.style.visibility = on ? '' : 'hidden'; },
+    getWanted: () => wantedDirector.stars,
     teleportTargets: () => {
       const p = onFoot ? player.position : car.position;
       const out = [
@@ -3799,19 +3830,19 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         window.setTimeout(() => {
           curbsideFx.blast('rocket', aim.x - 6, citySurfaceHeight(aim.x - 6, aim.z - 5), aim.z - 5, 8);
         }, 680);
-        showToast('💥 Blast chain launched!');
+        showToast('Blast chain');
       } else if (id === 'chase') {
         wantedDirector.setHeatDirect(4, aim.x, aim.z);
         heat = wantedDirector.heat;
         syncScoreHud();
-        showToast('🚨 4-star police chase triggered!');
+        showToast('Four-star chase');
       } else if (id === 'firefight') {
         pedAi?.emit('gunshot', aim.x, aim.z, { isPlayerSource: true });
         curbsideFx.sparks(aim.x, 1.4, aim.z, 1.2, aim.fx, aim.fz);
         wantedDirector.setHeatDirect(2, aim.x, aim.z);
         heat = wantedDirector.heat;
         syncScoreHud();
-        showToast('🔫 Firefight panic triggered!');
+        showToast('Firefight');
       } else if (id === 'fireworks') {
         const baseY = 26;
         for (let i = 0; i < 5; i++) {
@@ -3821,28 +3852,28 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             curbsideFx.firework(ox, baseY + (i % 3) * 6, oz, 1.0, 0.35 + (i % 3) * 0.25, 0.4 + ((i + 1) % 3) * 0.3);
           }, i * 240);
         }
-        showToast('🎆 Fireworks volley!');
+        showToast('Fireworks');
       } else if (id === 'rainyDusk') {
         clock.set(18.75);
         sky.hour = clock.hour;
         curbsideWeather.force('storm', true);
         weatherBtn.textContent = 'Storm';
         timeBtn.textContent = 'Sunset';
-        showToast('🌧 Rainy dusk showcase!');
+        showToast('Rain at dusk');
       } else if (id === 'race') {
-        observeMode = false;
-        observeSandbox.leave();
-        hudEl.style.visibility = '';
+        leaveObserve();
         startRace(activeRaceIdx + 1);
       }
     },
     onExit: () => {
-      observeMode = false;
-      observeSandbox.leave();
-      hudEl.style.visibility = '';
-      showToast('Exited Observe Mode');
+      leaveObserve();
+      showToast('Back to the street');
     },
   });
+  function leaveObserve(): void {
+    observeMode = false;
+    observeSandbox.leave();
+  }
   if (urlParams.get('observe') === '1') {
     observeMode = true;
     // The camera has yet to be placed: start behind the car, looking a little down (dead level, the island's ground
@@ -3859,7 +3890,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   curbsideCam.snapTo(car.position.x, car.position.z, 28);
 
   const isCompact = window.innerWidth <= 760;
-  const radar = new MinimapRadar(graph, { size: isCompact ? 114 : 172, worldRadius: 122, headingUp: true });
+  // Drawn at 200 px whatever the stage shows it at, sharp on a phone's screen.
+  const radar = new MinimapRadar(graph, {
+    size: 200, worldRadius: 122, headingUp: true, pixelRatio: Math.min(2, window.devicePixelRatio || 1), frameless: true,
+    theme: { ground: '#141b1d', rings: 'transparent', road: '#8b999d', roadEdge: '#2b3639', route: '#ffc629', objective: '#ffc629', player: '#f3efe4', ink: '#14110a', glyphFont: "'Barlow Condensed', sans-serif" },
+  });
   document.getElementById('radar-wrap')!.appendChild(radar.canvas);
 
   // HUD & UI refs
@@ -3891,39 +3926,82 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     maxZ: mapCz + mapSpan * 0.5,
   };
 
-  const worldMap = new WorldMapOverlay(
-    graph,
-    worldMapBounds,
-    cityData.areas,
-    cityData.surfaces,
-    (tx, tz, teleport) => {
-      if (teleport) {
-        car.position.set(tx - 4, 0, tz);
-        car.speed = 0;
-        car.resetInterpolation();
-        if (onFoot) player.position.set(tx, 0, tz);
-        player.resetInterpolation();
-        cityPilot.reset();
-        showToast(`⚡ Fast-traveled to ${city.getDistrictAt(tx, tz).name}!`);
-      } else {
-        activeRaceIdx = -1;
-        raceRing.visible = false;
-        objectivePos.set(tx, 0, tz);
-        beaconGroup.position.set(tx, 0, tz);
-        routeTimer = 0;
-        showToast(`📍 GPS Waypoint set in ${city.getDistrictAt(tx, tz).name}!`);
-      }
+  /** Everything marked on the maps that stays put, and the packages still to find. */
+  function placeMarkers(): Marker[] {
+    const { police, fire, hospital } = cityData.places;
+    const out: Marker[] = SPRAY_BAYS.map((b) => ({ kind: 'spray', x: b.x, z: b.z }));
+    if (police) out.push({ kind: 'police', x: police.x, z: police.z });
+    if (fire) out.push({ kind: 'fire', x: fire.x, z: fire.z });
+    if (hospital) out.push({ kind: 'hospital', x: hospital.x, z: hospital.z });
+    for (const p of payphoneDefs) out.push({ kind: 'phone', x: p.x, z: p.z });
+    for (const r of raceDefs) if (r.points[0]) out.push({ kind: 'race', x: r.points[0][0], z: r.points[0][1], name: r.name });
+    packageDefs.forEach((p, i) => {
+      if (!foundPkgSet.has(i)) out.push({ kind: 'package', x: p.x, z: p.z });
+    });
+    if (livingCity.activeIncident) out.push({ kind: 'trouble', x: livingCity.activeIncident.x, z: livingCity.activeIncident.z });
+    return out;
+  }
+  /** The map opened over play, so closing it goes back there and not to the pause menu. */
+  let mapOverPlay = false;
+  const worldMap = new TownMap(
+    document.body,
+    {
+      name: atlasPlace(currentMapId)?.name ?? currentMapMeta.name,
+      streets: graph,
+      bounds: worldMapBounds,
+      areas: cityData.areas,
+      surfaces: cityData.surfaces,
+      lots: cityData.lots,
+      markers: placeMarkers,
+      at: () => (onFoot ? player.position : car.position),
+      onWorldMap: () => frontDoor.openWorldMap(),
+      onOpen: () => {
+        mapOverPlay = !paused;
+        if (mapOverPlay) setFrontDoorPaused(true);
+        frontDoor.openPanel(worldMap);
+      },
+      onClose: () => {
+        frontDoor.closePanel(worldMap);
+        if (mapOverPlay) setFrontDoorPaused(false);
+      },
+      onPick: (px, pz, travel) => {
+        const at = graph.nearestNode(px, pz);
+        const tx = at ? at.x : px;
+        const tz = at ? at.z : pz;
+        mapOverPlay = true;
+        if (travel) {
+          car.position.set(tx - 4, 0, tz);
+          car.speed = 0;
+          car.resetInterpolation();
+          if (onFoot) player.position.set(tx, 0, tz);
+          player.resetInterpolation();
+          cityPilot.reset();
+          cutFromBlack();
+          showToast(`You are in ${properName(city.getDistrictAt(tx, tz).name)}`);
+        } else {
+          activeRaceIdx = -1;
+          raceRing.visible = false;
+          objectivePos.set(tx, 0, tz);
+          beaconGroup.position.set(tx, 0, tz);
+          routeTimer = 0;
+          showToast(`Route set to ${properName(city.getDistrictAt(tx, tz).name)}`);
+        }
+      },
     },
+    uiAudio,
   );
+  function toggleTownMap(): void {
+    if (worldMap.open) worldMap.back();
+    else if (!ended && !frontDoor.inTitle && !parityModal.isOpen && (!paused || frontDoor.stack.top === frontDoor.pause)) worldMap.show(controls.lastDevice !== 'touch');
+  }
   mapBtn.insertAdjacentHTML('afterbegin', ICONS.map);
-  onTap(mapBtn, () => worldMap.toggle());
+  onTap(mapBtn, toggleTownMap);
   const viewBtn = document.getElementById('view-btn')!;
   let firstPerson = false;
   function syncViewButton(): void {
     const mode = firstPerson ? 'firstPerson' : settings.cameraStyle;
     const label = firstPerson ? 'First-person' : mode === 'overhead' ? 'Top-down' : 'Chase';
     viewBtn.dataset.mode = mode;
-    viewBtn.querySelector('span')!.textContent = `${label} (V)`;
     viewBtn.setAttribute('aria-label', `Switch camera, current view ${label}`);
   }
   function setCameraMode(mode: 'overhead' | 'chase' | 'firstPerson'): void {
@@ -4002,7 +4080,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     }),
     onErrorCountChange: (errs) => {
       debugBtn.classList.toggle('err', errs > 0);
-      debugBtn.textContent = errs > 0 ? `⚠️ Debug (${errs})` : '🐞 Debug';
+      debugBtn.textContent = errs > 0 ? `Debug (${errs})` : 'Debug';
     },
   });
   if (debugDiag.session) debugDiag.session.loading = () => timer.record;
@@ -4025,53 +4103,19 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const pkgsEl = document.getElementById('pkgs')!;
   const bestEl = document.getElementById('best')!;
   const districtLbl = document.getElementById('district-lbl')!;
-  const districtBanner = document.getElementById('district-banner')!;
-  const bustWrap = document.getElementById('bust-wrap')!;
-  const bustFill = document.getElementById('bust-fill')!;
-  const spdValEl = document.getElementById('spd-val')!;
-  const nitroFillEl = document.getElementById('nitro-fill')!;
-  const hpFillEl = document.getElementById('hp-fill')!;
-  const armorFillEl = document.getElementById('armor-fill')!;
-  const armorMeterEl = armorFillEl.parentElement!;
-  const carFillEl = document.getElementById('car-fill')!;
-  const carMeterEl = carFillEl.parentElement!;
-  /** Below this health the bar pulses red (original `hud.ts` `CRITICAL_HEALTH`). */
-  const CRITICAL_HEALTH = 30;
   const weaponHudEl = document.getElementById('weapon-hud')!;
-  const weapIconEl = document.getElementById('weap-icon')!;
-  const weapNameEl = document.getElementById('weap-name')!;
-  const weapAmmoEl = document.getElementById('weap-ammo')!;
-  const weapC4El = document.getElementById('weap-c4')!;
   const crosshairEl = document.getElementById('crosshair')!;
-  const toastEl = document.getElementById('toast')!;
   const ctrlEl = document.getElementById('controls')!;
-  const endScreen = document.getElementById('end-screen')!;
-  const endTitle = document.getElementById('end-title')!;
-  const endSub = document.getElementById('end-sub')!;
-  const perkCardsEl = document.getElementById('perk-cards')!;
 
-  let toastTimer = 0;
-  function showToast(msg: string): void {
-    toastEl.textContent = msg;
-    toastEl.classList.add('show');
-    clearTimeout(toastTimer);
-    toastTimer = window.setTimeout(() => toastEl.classList.remove('show'), 2800);
-  }
-
+  const scoreHud = new ScoreHudWidget(hudSlot('score'));
+  const hud = new CurbsideHud(scoreHud.root);
+  const showToast = (msg: string): void => hud.toast(msg);
   let areaCard: AreaCardWidget | null = null;
-  let scoreHud: ScoreHudWidget | null = null;
   let stampBanner: StampBanner | null = null;
   let progressHud: CurbsideProgressHud | null = null;
 
-  let bannerTimer = 0;
-  function showDistrictBanner(name: string, accentHex: number): void {
-    if (inPreview()) return;
-    districtBanner.textContent = name;
-    districtBanner.style.color = `#${accentHex.toString(16).padStart(6, '0')}`;
-    districtBanner.classList.add('show');
-    clearTimeout(bannerTimer);
-    bannerTimer = window.setTimeout(() => districtBanner.classList.remove('show'), 2200);
-    areaCard?.show(name, '');
+  function showAreaCard(name: string): void {
+    if (!inPreview()) areaCard?.show(properName(name), '');
   }
 
   // Closed on touch screens: the panel would sit over the move stick's half (Original Curbside has no such panel).
@@ -4081,7 +4125,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     menuOpen = open;
     hudEl.inert = !open;
     hudEl.classList.toggle('hidden', !open);
-    menuBtn.textContent = open ? '✕ Hide' : '☰ Menu';
+    menuBtn.textContent = open ? 'Hide' : 'Menu';
     menuBtn.classList.toggle('on', open);
   }
   onTap(menuBtn, () => setMenuOpen(!menuOpen));
@@ -4094,13 +4138,13 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   function cycleWeapon(dir: 1 | -1 = 1): void {
     const w = weapons.cycle(dir, !onFoot);
     syncControlsUi();
-    showToast(`${w.icon} ${w.label}${w.id === 'fists' ? '' : ` · ${weapons.getAmmo(w.id)}`}`);
+    showToast(`${w.label}${w.id === 'fists' ? '' : ` · ${weapons.getAmmo(w.id)}`}`);
   }
 
   function selectWeaponSlot(idx: number): void {
     const w = weapons.selectIndex(idx, !onFoot);
     syncControlsUi();
-    showToast(`${w.icon} ${w.label}${w.id === 'fists' ? '' : ` · ${weapons.getAmmo(w.id)}`}`);
+    showToast(`${w.label}${w.id === 'fists' ? '' : ` · ${weapons.getAmmo(w.id)}`}`);
   }
 
   function honkCarHorn(): void {
@@ -4117,7 +4161,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       const d = Math.hypot(ag.x - car.position.x, ag.z - car.position.z);
       if (d < 14) { ag.speed *= 0.35; ag.braking = true; }
     }
-    showToast(scared > 0 ? `📯 HORN! (${scared} peds scattered)` : '📯 BEEP BEEP!');
+    showToast(scared > 0 ? `Horn: ${scared} ${scared === 1 ? 'person' : 'people'} jumped` : 'Beep beep');
   }
 
   /** G / BOOM / D-pad down (Original Curbside): sets the sticky charges off, nothing else. */
@@ -4134,7 +4178,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     } else if (!onFoot) {
       honkCarHorn();
     } else {
-      showToast('🧨 No Sticky C4 planted — equip Sticky C4 & throw first!');
+      showToast('No sticky C4 planted. Throw some first');
     }
   }
 
@@ -4144,7 +4188,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const syncPadBtn = () => {
     const on = document.body.dataset.pad === 'on';
     padBtn.classList.toggle('on', on);
-    padBtn.textContent = on ? '🕹️ Pad On' : '🕹️ Pad';
+    padBtn.textContent = on ? 'Pad on' : 'Pad';
   };
   onTap(padBtn, () => {
     if (document.body.dataset.pad === 'on') delete document.body.dataset.pad;
@@ -4156,12 +4200,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   function syncControlsUi(): void {
     const driveW = !onFoot ? weapons.getDriveByWeapon() : null;
     const shownW = onFoot ? weapons.current : (driveW ?? weapons.current);
-    weapIconEl.textContent = shownW.icon;
-    weapNameEl.textContent = !onFoot ? `DRIVE·${shownW.shortLabel}` : shownW.label;
-    weapAmmoEl.textContent = shownW.id === 'fists' ? '∞' : `${weapons.getAmmo(shownW.id)}`;
-    const c4Count = weapons.stuckCharges.length;
-    weapC4El.textContent = `C4×${c4Count}`;
-    weapC4El.classList.toggle('show', c4Count > 0);
+    hud.setWeapon(shownW.id, shownW.label, shownW.id === 'fists' ? null : weapons.getAmmo(shownW.id), weapons.stuckCharges.length);
     crosshairEl.classList.toggle('show', (onFoot && !player.ragdoll && shownW.mode !== 'melee') || firstPerson);
 
   }
@@ -4227,24 +4266,35 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     { capture: true },
   );
 
-  /** Keyboard / pad navigation of the pause hub (Original Curbside menus: up/down/left/right move, confirm, back). */
-  let menuFocus = -1;
-  function navigateMenu(cmd: 'up' | 'down' | 'left' | 'right' | 'confirm' | 'back'): void {
+  /** Keyboard / pad navigation of Story & Modes: to the nearest control that way; left and right turn a slider. */
+  function navigateMenu(cmd: NavCommand): void {
     if (cmd === 'back') {
       parityModal.close();
       return;
     }
-    const items = Array.from(document.querySelectorAll<HTMLElement>('#parity-modal button:not([disabled])')).filter((b) => b.offsetParent !== null);
-    if (items.length === 0) return;
-    const cur = items.indexOf(document.activeElement as HTMLElement);
-    if (cmd === 'confirm') {
-      if (cur >= 0) items[cur].click();
+    const items = Array.from(document.querySelectorAll<HTMLElement>('#parity-modal :is(button, input):not([disabled])')).filter((b) => b.offsetParent !== null);
+    const at = items.indexOf(document.activeElement as HTMLElement);
+    if (at < 0) {
+      // In at the tab that is showing.
+      (document.querySelector<HTMLElement>('#parity-modal .pm-tab.on') ?? items[0])?.focus();
       return;
     }
-    const step = cmd === 'up' || cmd === 'left' ? -1 : 1;
-    menuFocus = cur < 0 ? (step > 0 ? 0 : items.length - 1) : (cur + step + items.length) % items.length;
-    items[menuFocus].focus();
-    items[menuFocus].scrollIntoView({ block: 'nearest' });
+    const here = items[at];
+    if (cmd === 'confirm') {
+      here.click();
+      return;
+    }
+    if (here instanceof HTMLInputElement && here.type === 'range' && (cmd === 'left' || cmd === 'right')) {
+      if (cmd === 'left') here.stepDown();
+      else here.stepUp();
+      here.dispatchEvent(new Event('input'));
+      return;
+    }
+    const next = items[selectNearestNavIndex(at, items.map((el) => el.getBoundingClientRect()), cmd)];
+    if (!next) return;
+    next.focus();
+    next.scrollIntoView({ block: 'nearest' });
+    MenuNav.feedback?.('move');
   }
 
   const cityPilot = new AutopilotDriver({ rayRange: 18, cruiseThrottle: 0.90, allowBoost: true });
@@ -4257,13 +4307,13 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     if (on && (ownCar.wrecked || ownCar.burning)) mendOwnCar();
     cityPilot.reset();
     autoBtn.classList.toggle('auto-on', on);
-    autoBtn.textContent = on ? '■ Stop Auto' : '▶ Auto Demo';
+    autoBtn.textContent = on ? 'Stop autopilot' : 'Autopilot';
     if (on) {
       if (onFoot) toggleOnFoot();
       setMenuOpen(false);
       delete document.body.dataset.pad;
       syncPadBtn();
-      showToast('Autopilot active — select Stop Auto to drive');
+      showToast('The car is driving itself. Stop autopilot to take over');
     }
   }
   onTap(autoBtn, () => setAutoDemo(!autoDemo));
@@ -4274,13 +4324,6 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const hurtVignette = new HurtVignette(document.body);
   const fxOverlay = new FxOverlay(document.body);
   let shownChainMult = 1;
-  const scannerBarEl = document.getElementById('scanner-bar');
-  const actCardEl = document.getElementById('activity-card');
-  const actKindEl = document.getElementById('act-kind');
-  const actTitleEl = document.getElementById('act-title');
-  const actStepEl = document.getElementById('act-step');
-  const comboChipEl = document.getElementById('combo-chip');
-  const dialogueBarEl = document.getElementById('dialogue-bar');
 
   function earnCash(amount: number, reason?: string): void {
     cash = Math.max(0, Math.round(cash + amount));
@@ -4289,7 +4332,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     queueStorySave();
     progressHud?.setCash(cash, amount);
     syncScoreHud();
-    if (reason && amount > 0) showToast(`+$${amount} · ${reason}`);
+    if (reason && amount > 0) showToast(`+$${amount.toLocaleString('en-US')} · ${reason}`);
   }
 
   function awardStamp(id: string): void {
@@ -4300,18 +4343,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     save.save({ stamps: [...stampsSet] });
     radioAudio.playSting('stamp');
     earnCash(def.bonusCash);
-    stampBanner?.show(def.title, def.bonusCash);
-    showToast(`🏆 STAMP: ${def.title} (+$${def.bonusCash})!`);
+    stampBanner?.show(sentence(def.title), def.bonusCash);
   }
 
   function showDialogue(speaker: string, text: string, dur = 4.6): void {
     currentDialogue = { speaker, text, timer: dur };
-    if (dialogueBarEl) {
-      const name = document.createElement('b');
-      name.textContent = speaker + ':';
-      dialogueBarEl.replaceChildren(name, ' ' + text);
-      dialogueBarEl.style.display = 'block';
-    }
+    hud.dialogue(speaker, text);
   }
 
   function syncScoreHud(): void {
@@ -4322,9 +4359,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       const stars = wantedDirector.stars;
       const starStr = `${'★'.repeat(stars)}${'☆'.repeat(5 - stars)}`;
       heatEl.textContent = wantedDirector.witness
-        ? `HEAT: 📞 911 (${wantedDirector.witness.timer.toFixed(1)}s)`
+        ? `HEAT: 911 (${wantedDirector.witness.timer.toFixed(1)}s)`
         : `HEAT: ${starStr}`;
-      miniHeatEl.textContent = wantedDirector.witness ? `📞 ${starStr}` : starStr;
+      miniHeatEl.textContent = wantedDirector.witness ? `911 ${starStr}` : starStr;
       const blinkOpacity =
         stars > 0 && wantedDirector.state === 'searching'
           ? (Math.sin(wantedDirector.blinkPhase) > -0.15 ? '1' : '0.35')
@@ -4334,7 +4371,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       pkgsEl.textContent = `PKGS: ${foundPkgSet.size}/${packageDefs.length}`;
       bestEl.textContent = `BEST: ${save.data.bestCred}`;
     }
-    scoreHud?.update(scoreKeeper.score, save.data.bestCred, scoreKeeper.chainMult, scoreKeeper.lastFeed);
+    scoreHud.update(scoreKeeper.score, save.data.bestCred, scoreKeeper.chainMult, scoreKeeper.lastFeed);
   }
   syncScoreHud();
 
@@ -4343,7 +4380,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     awardScore('DELIVERY', 400);
     if (totalCred > save.data.bestCred) save.save({ bestCred: totalCred, deliveries: save.data.deliveries + 1 });
     syncScoreHud();
-    showToast(`+$${Math.round(earned * 0.5)} · +${earned} CRED · Drop #${streak} complete!`);
+    showToast(`Delivered · +$${Math.round(earned * 0.5)} · +${earned} cred · ${streak} in a row`);
   });
   bus.on('stunt', (st) => {
     // The original's `score.award('stunt', points)` (all bonus, on the combo chain) under the jump's own label.
@@ -4360,13 +4397,13 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     }
     if (st.distance >= 45) awardStamp('airmail');
     syncScoreHud();
-    showToast(`✈️ ${st.label}! +${pts} · ${st.airtime.toFixed(1)} s · ${st.distance.toFixed(0)} m${st.spin >= 150 ? ` · ${Math.round(st.spin)}°` : ''}`);
+    showToast(`${st.label} · +${pts} · ${st.airtime.toFixed(1)} s · ${st.distance.toFixed(0)} m${st.spin >= 150 ? ` · ${Math.round(st.spin)}°` : ''}`);
   });
   bus.on('spray', ({ paintName }) => {
     wantedDirector.clearHeat();
     wantedDirector.hideRoadblock();
     syncScoreHud();
-    showToast(`🎨 PAY 'N' SPRAY: ${paintName} · Repaired 100% · Heat Cleared!`);
+    showToast(`Resprayed ${paintName}. Repaired, and nobody is looking for you`);
   });
   bus.on('heatChanged', () => syncScoreHud());
 
@@ -4456,16 +4493,15 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         const wp = crowd.pedestrians[wantedDirector.witness.pedId];
         if (wp && wp.citizenId >= 0) barkSystem.say(wp.id, wp.citizenId, 'snitch', sky.hour, nextCrowdRand, true);
       }
-      showToast('📞 WITNESS CALLING · Move 45 m away');
+      showToast('A witness is calling the police. Get 45 m away');
       syncScoreHud();
       return;
     }
     if (wantedDirector.stars >= 3 && wantedDirector.stars > prev) {
       townNews.note('chase', pos.x, pos.z);
     }
-    if (res.scannerLine && scannerBarEl) {
-      scannerBarEl.textContent = res.scannerLine;
-      scannerBarEl.style.display = 'block';
+    if (res.scannerLine) {
+      hud.scanner(res.scannerLine);
       radioAudio.playScannerPip();
       citySounds.dispatch(res.scannerLine);
     }
@@ -4474,10 +4510,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       bus.emit('heatChanged', { heat: wantedDirector.stars });
       const lvl = wantedDirector.stars;
       if (lvl >= 5) awardStamp('public-enemy');
-      if (lvl === 3) showToast('🚧 Heat 3★ — Roadblocks & PIT maneuvers authorized!');
-      else if (lvl === 4) showToast('🛡️ Heat 4★ — SWAT Enforcers & drive-by fire authorized!');
-      else if (lvl === 5) showToast('🚁 Heat 5★ — AIR-1 Chopper & Door Gunner inbound!');
-      else if (lvl > prev) showToast(`🚨 Heat Level ${lvl}★ — Police responding!`);
+      if (lvl === 3) showToast('Three stars: roadblocks, and they will ram you');
+      else if (lvl === 4) showToast('Four stars: SWAT, shooting from their cars');
+      else if (lvl === 5) showToast('Five stars: a helicopter with a gunner');
+      else if (lvl > prev) showToast(lvl === 1 ? 'One star: the police are on their way' : 'Two stars: more cars are coming');
     }
   }
 
@@ -4491,52 +4527,20 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const dialogueCard = new CurbsideDialogueCard(document.body);
   // Phase 5 (UI port): 1:1 ProgressHud, ShopSheet, StatsSheet, ResultsCard, TalkPanel, ThreatIndicators,
   // and Engine UI Kit Phase 2 HUD widgets (Wanted, Score, Area, Stamp).
-  scoreHud = new ScoreHudWidget(document.body);
-  // The HUD stacks from measured edges, not fixed offsets, whatever the heights (the pill bar wraps to more rows on a
-  // narrow screen, the armour meter appears and goes, weapon names vary) and the safe-area insets:
-  //  - left: the #hud panel goes under the pill bar (--topbar-bottom);
-  //  - right: the speedo, then the weapon pill (--speedo-bottom), then the score HUD (--hud-right-bottom), then on a
-  //    narrow screen the radar (--hud-score-bottom).
-  // Each property is set before the next element is measured: reading a rect after setProperty lays out afresh.
-  {
-    const topbarEl = document.getElementById('topbar');
-    const speedoEl = document.getElementById('speedo');
-    const weaponEl = document.getElementById('weapon-hud');
-    const scoreEl = scoreHud.root;
-    const rootStyle = document.documentElement.style;
-    const bottomOf = (el: HTMLElement | null): number => {
-      const r = el?.getBoundingClientRect();
-      return r && r.height > 0 ? Math.ceil(r.bottom) : 0;
-    };
-    const setPx = (name: string, v: number): void => {
-      if (v > 0) rootStyle.setProperty(name, `${v}px`);
-    };
-    const stackHud = (): void => {
-      setPx('--topbar-bottom', bottomOf(topbarEl));
-      const s = bottomOf(speedoEl);
-      setPx('--speedo-bottom', s);
-      const right = Math.max(s, bottomOf(weaponEl));
-      setPx('--hud-right-bottom', right);
-      setPx('--hud-score-bottom', Math.max(right, bottomOf(scoreEl)));
-    };
-    if (typeof ResizeObserver !== 'undefined') {
-      const ro = new ResizeObserver(() => requestAnimationFrame(stackHud));
-      for (const el of [topbarEl, speedoEl, weaponEl, scoreEl]) if (el) ro.observe(el);
-    }
-    window.addEventListener('resize', stackHud);
-    stackHud();
-  }
-  const wantedHud = new WantedHudWidget(document.body);
-  speechOverlay.hud = () => [document.getElementById('topbar'), document.getElementById('speedo'), document.getElementById('weapon-hud'), scoreHud?.root, wantedHud.root, scannerBarEl];
+  const wantedHud = new WantedHudWidget(hudSlot('mid'));
+  const hudAreas = [...document.querySelectorAll<HTMLElement>('#hud-stage .hs')];
+  speechOverlay.hud = () => hudAreas;
+  speechOverlay.thumbs = () => pad.layer.querySelectorAll('.tbtn, .pedal-pad, .stick-base');
   const escapeMeter = document.createElement('div');
   escapeMeter.className = 'escape-meter';
   escapeMeter.hidden = true;
   wantedHud.root.append(escapeMeter);
-  areaCard = new AreaCardWidget(document.body);
-  stampBanner = new StampBanner(document.body);
+  areaCard = new AreaCardWidget(hudSlot('nav'));
+  hudSlot('nav').prepend(areaCard.root);
+  stampBanner = new StampBanner(hudSlot('obj'));
   progressHud = new CurbsideProgressHud(document.body, scoreHud.root, {
     cash: () => radioAudio.playSting('pass'),
-  });
+  }, { objective: hudSlot('obj'), prompt: hudSlot('msg') });
   progressHud.holdBanners = () => ended || perkCard.isOpen;
   progressHud.setCash(cash, 0);
   scoreHud.update(scoreKeeper.score, save.data.bestCred, scoreKeeper.chainMult, scoreKeeper.lastFeed);
@@ -4630,7 +4634,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         const snap = missionEngine.startJob(job);
         routeMission(snap.targetPos);
         phoneCooldown = 25;
-        showToast(`☎️ ${job.title.toUpperCase()} — follow the GPS marker!`);
+        showToast(`${sentence(job.title)}: follow the route`);
       },
     );
     return true;
@@ -4670,7 +4674,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     car.position.set(coldOpenPlan.getaway.x, citySurfaceHeight(coldOpenPlan.getaway.x, coldOpenPlan.getaway.z), coldOpenPlan.getaway.z);
     car.yaw = coldOpenPlan.getaway.heading;
     car.resetInterpolation();
-    showToast('🚌 Bus pulling in — sirens down the block…');
+    showToast('The bus is pulling in. Sirens down the block');
   }
 
   function flushStorySave(): void {
@@ -4717,7 +4721,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     const c = storySave.cred;
     for (let payout = cashInMaxed(c); payout > 0; payout = cashInMaxed(c)) {
       cash += payout;
-      showToast(`LEVEL UP MAXED · +$${payout}`);
+      showToast(`Level up · every perk is full · +$${payout}`);
     }
     if (pendingLevels(c) === 0 || !ended) {
       if (perkCard.isOpen) {
@@ -4746,7 +4750,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     const job = missionEngine.activeJob;
     if (job && job.id !== CURBSIDE_OPENING_JOB_ID) {
       missionEngine.cancel();
-      showToast(`❌ JOB FAILED: ${job.title} — answer a payphone to try again`);
+      showToast(`${sentence(job.title)} failed. Answer a payphone to try again`);
     }
     if (activeRaceIdx >= 0) {
       activeRaceIdx = -1;
@@ -4829,8 +4833,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       knockdown.knock(ARREST_HAUL_SECONDS);
       shakeCamera(0.35);
       audio.playSound('door', 0.6);
-      showToast('🚔 BUSTED — dragged out of the car!');
-    } else showToast('🚔 BUSTED!');
+      showToast('Busted: dragged out of the car');
+    } else showToast('Busted');
     player.speed = 0;
     player.setAimClip(null);
     triggerEndRun('BUSTED');
@@ -4848,7 +4852,6 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     progressHud?.releaseBanner();
     talkPanel.hide();
     activeTalkCitizenId = -1;
-    endScreen.classList.remove('show');
     cred = Math.round(cred * 0.75);
     heat = 0;
     wantedDirector.clearHeat();
@@ -4906,7 +4909,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     curbsideBustMeter.reset();
     cityPilot.reset();
     syncScoreHud();
-    showToast(kind === 'BUSTED' ? 'Released from Police HQ — keep it clean!' : 'Discharged from Hospital — back on the streets!');
+    showToast(kind === 'BUSTED' ? 'Out of the police station. Keep it clean' : 'Out of hospital and back on the street');
   }
 
   function mkBtn(label: string, onClick: () => void): HTMLButtonElement {
@@ -4917,7 +4920,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     return b;
   }
 
-  const modeBtn = mkBtn('🚗 Driving (E)', () => toggleOnFoot(true));
+  const modeBtn = mkBtn('Driving (E)', () => toggleOnFoot(true));
   /** Own car's reach for getting in (the door prompt's, `doorTarget`), m. */
   const OWN_CAR_REACH = 5.5;
   /**
@@ -4941,7 +4944,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       player.resetPose();
       player.resetInterpolation();
       camRig.mode = firstPerson ? 'firstPerson' : 'thirdPerson';
-      modeBtn.textContent = '🏃 On Foot (E)';
+      modeBtn.textContent = 'On foot (E)';
       modeBtn.classList.add('on');
       // Original Curbside: the bindings follow foot / car, and held action buttons need a fresh press.
       controls.setDriving(false);
@@ -5024,7 +5027,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     }
     // Your own car blew up: nobody gets back into a wreck (1:1 original `Player.enter`).
     if (!stolenLabel && ownCar.wrecked) {
-      showToast('🔥 That ride is a wreck — find another!');
+      showToast('That car is a wreck. Find another');
       return;
     }
     // Never back into the own car from across the map (after a bust, from the police station's steps).
@@ -5040,9 +5043,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     knockdown.clear();
     camRig.mode = firstPerson ? 'firstPerson' : 'chase';
     camRig.yaw = car.yaw + Math.PI - 0.14;
-    modeBtn.textContent = '🚗 Driving (E)';
+    modeBtn.textContent = 'Driving (E)';
     modeBtn.classList.remove('on');
-    if (stolenLabel) showToast(`🚗 HIJACKED ${stolenLabel}!`);
+    if (stolenLabel) showToast(`You took a ${stolenLabel}`);
     controls.setDriving(true);
     controls.resetActions();
     // Getting in: the radio's "now playing" card drops in (Original Curbside ui/radioToast.ts).
@@ -5071,32 +5074,32 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     weatherBtn.textContent = WEATHERS[wIdx][0].toUpperCase() + WEATHERS[wIdx].slice(1);
   });
 
-  const radioBtn = mkBtn('📻 Nightdrive FM', () => cycleRadio());
-  const carModelBtn = mkBtn(`🚗 ${PLAYER_ARCHETYPES[playerCarIdx].label}`, () => {
+  const radioBtn = mkBtn('Nightdrive FM', () => cycleRadio());
+  const carModelBtn = mkBtn(`${PLAYER_ARCHETYPES[playerCarIdx].label}`, () => {
     applyPlayerCarModel(playerCarIdx + 1);
-    carModelBtn.textContent = `🚗 ${PLAYER_ARCHETYPES[playerCarIdx].label}`;
-    showToast(`Switched ride to ${PLAYER_ARCHETYPES[playerCarIdx].label}!`);
+    carModelBtn.textContent = `${PLAYER_ARCHETYPES[playerCarIdx].label}`;
+    showToast(`Now driving: ${PLAYER_ARCHETYPES[playerCarIdx].label}`);
   });
-  const avatarBtn = mkBtn('🧍 Avatar A', () => {
+  const avatarBtn = mkBtn('Avatar A', () => {
     applyPlayerAvatar(playerAvatarIdx + 1);
-    avatarBtn.textContent = playerAvatarIdx === 0 ? '🧍 Avatar A' : '🧍 Avatar B';
-    showToast(`Switched character to ${playerAvatarIdx === 0 ? 'Avatar A' : 'Avatar B'}!`);
+    avatarBtn.textContent = playerAvatarIdx === 0 ? 'Avatar A' : 'Avatar B';
+    showToast(`Now playing: ${playerAvatarIdx === 0 ? 'Avatar A' : 'Avatar B'}`);
   });
-  mkBtn('🔫 Next Weapon (Q)', () => cycleWeapon(1));
-  mkBtn('🧰 Refill Arsenal', () => {
+  mkBtn('Next weapon (Q)', () => cycleWeapon(1));
+  mkBtn('Refill weapons', () => {
     weapons.refillAll();
     syncControlsUi();
     audio.playChime(3);
-    showToast('🧰 Full Curbside Arsenal refilled (all 12 weapons)!');
+    showToast('All weapons refilled');
   });
-  mkBtn('🏁 Street Race', () => startRace(activeRaceIdx + 1));
-  mkBtn('🎬 Story & Modes', () => parityModal.open('modes'));
-  mkBtn('🛒 Shop', () => parityModal.open('shop'));
-  mkBtn('🗺 Worlds (4)', () => parityModal.open('maps'));
+  mkBtn('Street race', () => startRace(activeRaceIdx + 1));
+  mkBtn('Story & Modes', () => parityModal.open('modes'));
+  mkBtn('Shop', () => parityModal.open('shop'));
+  mkBtn('Places', () => parityModal.open('maps'));
 
   function cycleRadio(): void {
     radioAudio.cycleStation();
-    radioBtn.textContent = `📻 ${radioAudio.getStationLabel().split(' ')[0]}`;
+    radioBtn.textContent = `${radioAudio.getStationLabel().split(' ')[0]}`;
     showRadioCard();
   }
 
@@ -5110,8 +5113,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   function showRadioCard(): void {
     const np = radioAudio.getNowPlaying();
     const coarse = window.matchMedia?.('(pointer: coarse)').matches;
-    radioHint.textContent = `NOW PLAYING · ${coarse ? 'TAP TO TUNE' : 'R TO TUNE'}`;
-    radioName.textContent = np ? np.station : 'RADIO OFF';
+    radioHint.textContent = `Now playing · ${coarse ? 'tap to tune' : 'R to tune'}`;
+    radioName.textContent = np ? np.station : 'Radio off';
     radioSong.textContent = np ? `${np.title} — ${np.artist}` : '';
     radioSong.hidden = !np;
     window.clearTimeout(radioHideTimer);
@@ -5129,12 +5132,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     cycleRadio();
   });
 
-  const audioBtn = mkBtn(settings.sound ? '🔊 Audio' : '🔇 Audio', () => {
+  const audioBtn = mkBtn(settings.sound ? 'Sound on' : 'Sound off', () => {
     const on = !settings.sound;
     applyCurbsideSettingsPatch({ sound: on });
     if (on) {
       const np = radioAudio.getNowPlaying();
-      if (np) showToast(`♫ ${np.station} — "${np.title}" · ${np.artist}`);
+      if (np) showToast(`${np.station}: ${np.title}, ${np.artist}`);
     }
   });
 
@@ -5147,8 +5150,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     getTotalCred: () => save.data.totalCred ?? 0,
     getPerks: () => save.data.perks,
     getOwnedUpgrades: () => ownedUpgrades,
-    getPassedJobs: () => missionEngine.passedIds,
-    getPassedFrenzies: () => frenzyEngine.passedIds,
+    getPassedJobs: jobsDoneHere,
+    getPassedFrenzies: frenziesDoneHere,
     getFoundPackages: () => foundPkgSet.size,
     getTotalPackages: () => packageDefs.length,
     getRacesWon: () => countRacesWon(),
@@ -5173,20 +5176,20 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       routeMission(snap.targetPos);
       if (snap.dialogue.length > 0) showDialogue(snap.dialogue[0].who, snap.dialogue[0].text, 6.0);
       radioAudio.playSting('go');
-      showToast(`📞 JOB STARTED: ${job.title} — ${snap.stepText}`);
+      showToast(`${sentence(job.title)}: ${snap.stepText}`);
     },
     onStartFrenzy: (fz: MapFrenzyDef) => {
       driftSeconds = 0;
       frenzyEngine.start(fz);
       if (fz.gift) weapons.refillAll();
       radioAudio.playSting('go');
-      showToast(`💎 FRENZY: ${fz.goal.toUpperCase()} ×${fz.target} in ${fz.seconds}s!`);
+      showToast(`Frenzy: ${frenzyGoal(fz.goal, fz.target)} in ${fz.seconds} seconds`);
     },
     onStartChaosRun: () => {
       chaosRun.start();
       weapons.refillAll();
       radioAudio.playSting('go');
-      showToast('🔥 CHAOS RUN (2:00) — Score 15k Bronze / 40k Silver / 80k Gold!');
+      showToast('Two minutes. 15,000 for bronze, 40,000 for silver, 80,000 for gold');
     },
     onStartTaxi: () => {
       applyArchetypeVehicle('taxi');
@@ -5195,7 +5198,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       const dist = Math.hypot(n.x - car.position.x, n.z - car.position.z);
       sideJobs.startTaxiFare(n.x, n.z, dist);
       routeMission(n);
-      showToast('🚕 TAXI ON DUTY — Follow cyan GPS to drop off your fare!');
+      showToast('Taxi: follow the route to drop off your fare');
     },
     onStartService: (role) => {
       applyArchetypeVehicle(SERVICE_VEHICLES[role]);
@@ -5206,23 +5209,16 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       routeMission(n);
       if (role === 'icecream') radioAudio.playIceCreamChime();
       awardStamp('van-nicked');
-      showToast(`🚨 BORROWED BLUES (${role.toUpperCase()}) — Head to the marked callout!`);
+      showToast(`${SERVICE_NAMES[role]}: go to the marked call`);
     },
     onToggleObserve: () => {
       observeMode = !observeMode;
       if (observeMode) {
         observeSandbox.enter(camera);
-        showToast('👁 OBSERVE SANDBOX — WASD + Q/E + Drag · Sandbox panel top-right');
       } else {
-        observeSandbox.leave();
-        hudEl.style.visibility = '';
-        showToast('Exited Observe Mode');
+        leaveObserve();
+        showToast('Back to the street');
       }
-    },
-    onSwitchMap: (targetId) => {
-      flushStorySave();
-      // 6.18.0: in this page (the next map's built while this one's let go), no reload.
-      host.switchMap(targetId, 'switch');
     },
     currentMap: cityData,
     customDrive: !!custom,
@@ -5253,41 +5249,18 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       flushStorySave();
       syncScoreHud();
       radioAudio.playSting('pass');
-      showToast(`🛒 Purchased ${item.name}!`);
+      showToast(`Bought: ${item.name}`);
       return 'Purchased!';
     },
     onSelectVehicle: (arch) => {
       applyArchetypeVehicle(arch);
       if (onFoot) toggleOnFoot();
-      carModelBtn.textContent = `🚗 ${VEHICLE_ARCHETYPE_SPECS[arch].label}`;
-      showToast(`🚗 Now driving ${VEHICLE_ARCHETYPE_SPECS[arch].label}!`);
+      carModelBtn.textContent = `${VEHICLE_ARCHETYPE_SPECS[arch].label}`;
+      showToast(`Now driving: ${sentence(VEHICLE_ARCHETYPE_SPECS[arch].label)}`);
     },
     onUpdateSettings: applyCurbsideSettingsPatch,
-    onTalkChoice: (cit, idx) => {
-      const opt = CURBSIDE_TALK_CHOICES[idx];
-      if (!opt) return '';
-      const realCit = citizenRoster.people[cit.id] ?? citizenRoster.people[0];
-      const res = evaluateTalkChoice(opt.id, realCit, citizenRoster, citizenMemory, townNews, sky.hour, cash, nextCrowdRand);
-      cit.attitude = Math.round(citizenMemory.attitudeOf(realCit.id, sky.hour));
-      if (res.cashDelta !== 0) earnCash(res.cashDelta);
-      if (res.cashDelta > 0 && opt.id === 'threaten') {
-        const pPos = onFoot ? player.position : car.position;
-        townNews.note('mugging', pPos.x, pPos.z);
-      }
-      if (res.heatDelta > 0) addHeat(res.heatDelta, false, 'Mugging', 'assault');
-      if (talkTargetPed) {
-        const pos = onFoot ? player.position : car.position;
-        if (res.provokeFight) crowd.provoke(talkTargetPed, pos.x, pos.z);
-        else if (res.flee) crowd.scare(talkTargetPed, pos.x, pos.z, 6.0);
-      }
-      showDialogue(realCit.first, res.reply, 4.8);
-      return { text: `${realCit.first}: "${res.reply}"`, close: res.closePanel };
-    },
     getGangRespectSummary: () => {
-      if (gangDirector.gangs.length === 0) return 'No street gangs active on this map.';
-      return gangDirector.gangs
-        .map((g) => `${g.name} (${g.turf.toUpperCase()}): ${gangDirector.getRespect(g.id)} [${gangDirector.getStanding(g.id).toUpperCase()}]`)
-        .join(' · ');
+      return gangDirector.gangs.map((g) => `${g.name}, ${g.turf}: ${gangDirector.getStanding(g.id)} (${gangDirector.getRespect(g.id)})`).join(' · ');
     },
     onExportSaveJson: () => {
       if (!profile) throw Error('Storage unavailable.');
@@ -5364,9 +5337,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
   function buildStatsModel(): StatsModel {
     const allJobs = missionEngine.allJobs;
-    const passedJobs = missionEngine.passedIds;
+    const passedJobs = jobsDoneHere();
     const allFrenzies = mapContent.frenzies ?? [];
-    const passedFrenzies = frenzyEngine.passedIds;
+    const passedFrenzies = frenziesDoneHere();
     const racesWon = countRacesWon();
     const totalRaces = Math.max(1, mapContent.races?.length ?? 6);
     const taxiFares = save.data.taxiCompleted ?? 0;
@@ -5390,27 +5363,27 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       cash,
       sections: [
         {
-          title: 'ACTIVITIES',
+          title: 'To do',
           rows: [
-            { label: 'Story Jobs', value: `${passedJobs.size} / ${allJobs.length}`, bar: allJobs.length ? passedJobs.size / allJobs.length : 0 },
-            { label: 'Rampage Frenzies', value: `${passedFrenzies.size} / ${allFrenzies.length}`, bar: allFrenzies.length ? passedFrenzies.size / allFrenzies.length : 0 },
-            { label: 'Hidden Packages', value: `${foundPkgSet.size} / ${packageDefs.length}`, bar: packageDefs.length ? foundPkgSet.size / packageDefs.length : 0 },
-            { label: 'Street Races', value: `${racesWon} / ${totalRaces}`, bar: totalRaces ? racesWon / totalRaces : 0 },
-            { label: 'Taxi Fares', value: `${taxiFares}` },
-            { label: 'Chaos Run', value: save.data.chaosMedal ? 'MEDAL WON' : '—', medal: save.data.chaosMedal ? 'gold' : null },
+            { label: 'Jobs', value: `${passedJobs.size} / ${allJobs.length}`, bar: allJobs.length ? passedJobs.size / allJobs.length : 0 },
+            { label: 'Frenzies', value: `${passedFrenzies.size} / ${allFrenzies.length}`, bar: allFrenzies.length ? passedFrenzies.size / allFrenzies.length : 0 },
+            { label: 'Packages', value: `${foundPkgSet.size} / ${packageDefs.length}`, bar: packageDefs.length ? foundPkgSet.size / packageDefs.length : 0 },
+            { label: 'Races', value: `${racesWon} / ${totalRaces}`, bar: totalRaces ? racesWon / totalRaces : 0 },
+            { label: 'Taxi fares', value: `${taxiFares}` },
+            { label: 'Chaos Run', value: save.data.chaosMedal ? 'Medal won' : 'No medal yet', medal: save.data.chaosMedal ? 'gold' : null },
           ],
           chips: {
-            label: 'HOT-CAR EXPORTS',
-            items: exportList.map((e) => ({ text: `${e.colour} ${e.archetype}`, done: exportsDoneSet.has(e.id) })),
+            label: 'Cars for the docks',
+            items: exportList.map((e) => ({ text: sentence(e.label), done: exportsDoneSet.has(e.id) })),
           },
         },
         {
-          title: 'REPUTATION & STAMPS',
+          title: 'Reputation',
           rows: [
-            { label: 'CRED Level', value: `Lv ${lvl.level} (${(save.data.totalCred ?? 0).toLocaleString()})` },
-            { label: 'Best Run', value: `${(save.data.bestCred ?? 0).toLocaleString()}` },
-            { label: 'Mayhem Stamps', value: `${stampsSet.size} / ${STAMPS.length}`, bar: STAMPS.length ? stampsSet.size / STAMPS.length : 0 },
-            { label: 'Safehouse Upgrades', value: `${ownedUpgrades.size}` },
+            { label: 'Cred level', value: String(lvl.level), bar: lvl.need ? lvl.into / lvl.need : 1 },
+            { label: 'Best run', value: `${(save.data.bestCred ?? 0).toLocaleString()}` },
+            { label: 'Stamps', value: `${stampsSet.size} / ${STAMPS.length}`, bar: STAMPS.length ? stampsSet.size / STAMPS.length : 0 },
+            { label: 'Safehouse upgrades', value: `${ownedUpgrades.size}` },
           ],
         },
       ],
@@ -5502,7 +5475,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     sound.sync();
     if (patch.sound !== undefined) {
       if (patch.sound) sound.activate();
-      audioBtn.textContent = settings.sound ? '🔊 Audio' : '🔇 Audio';
+      audioBtn.textContent = settings.sound ? 'Sound on' : 'Sound off';
       audioBtn.classList.toggle('on', settings.sound);
     }
     document.body.classList.toggle('crt-on', settings.crtFilter);
@@ -5518,166 +5491,68 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     });
     applyLookSettings();
     applyHandlingSettings();
+    applyReadingSettings();
   }
 
-  const frontDoorSettingsSections: SettingsSectionSpec[] = [
-    {
-      id: 'audio',
-      title: 'Audio',
-      column: 0,
-      controls: [
-        {
-          kind: 'toggle', id: 'sound', label: 'Sound',
-          get: () => settings.sound,
-          set: (v) => applyCurbsideSettingsPatch({ sound: v }),
-        },
-        {
-          kind: 'action', id: 'testSound', label: 'Sound check', buttonText: 'Test sound',
-          onAction: () => {
-            const result = sound.test();
-            const btn = frontDoorSettingsSheet.root.querySelector('[data-setting="testSound"] button');
-            if (!btn) return;
-            btn.textContent = result;
-            window.clearTimeout(soundCheckTimer);
-            soundCheckTimer = window.setTimeout(() => { btn.textContent = 'Test sound'; }, 1200);
-          },
-        },
-        {
-          kind: 'slider', id: 'musicVol', label: 'Music', min: 0, max: 1, step: 0.05,
-          get: () => settings.musicVol,
-          set: (v) => applyCurbsideSettingsPatch({ musicVol: v }),
-          format: (v) => `${Math.round(v * 100)}%`,
-        },
-        {
-          kind: 'slider', id: 'sfxVol', label: 'SFX', min: 0, max: 1, step: 0.05,
-          get: () => settings.sfxVol,
-          set: (v) => applyCurbsideSettingsPatch({ sfxVol: v }),
-          format: (v) => `${Math.round(v * 100)}%`,
-        },
-      ],
+  /** Text size, words on screen, marker colours, motion and the driving display, on every screen at once. */
+  function applyReadingSettings(): void {
+    const on = document.documentElement.dataset;
+    const mark = (key: string, value: string | false): void => {
+      if (value) on[key] = value;
+      else delete on[key];
+    };
+    mark('text', settings.textSize !== undefined && settings.textSize !== 'normal' && settings.textSize);
+    mark('subtitles', settings.subtitles !== undefined && settings.subtitles !== 'on' && settings.subtitles);
+    mark('markers', settings.safeColours === true && 'safe');
+    mark('motion', settings.reduceMotion === true && 'reduced');
+    markerColour = tokenColours();
+    hud.mode = settings.hud ?? 'smart';
+  }
+  applyReadingSettings();
+
+  const frontDoorSettingsSections = settingsSections({
+    get settings() { return settings; },
+    apply: applyCurbsideSettingsPatch,
+    vibration: () => frontDoorSettingsStore.current.haptics,
+    setVibration: (on) => { haptics.enabled = on; frontDoorSettingsStore.update({ haptics: on }); },
+    handling: () => driver.mode,
+    batterySaver: () => pacing.frameCap === 30,
+    setBatterySaver: (on) => {
+      urlParams.delete('pace');
+      applyCurbsideSettingsPatch({ batterySaver: on });
     },
-    {
-      id: 'controls',
-      title: 'Controls',
-      column: 0,
-      controls: [
-        {
-          kind: 'choice', id: 'steering', label: 'Top-down steering',
-          options: [
-            { value: 'directional' as SteeringMode, label: 'Point' },
-            { value: 'classic' as SteeringMode, label: 'Classic' },
-          ],
-          get: () => (settings.touchSteering === 'classic' ? 'classic' : 'directional'),
-          set: (v: SteeringMode) => applyCurbsideSettingsPatch({ touchSteering: v === 'classic' ? 'classic' : 'point' }),
-        },
-        {
-          kind: 'toggle', id: 'leftHanded', label: 'Left-handed',
-          get: () => settings.leftHanded,
-          set: (v) => applyCurbsideSettingsPatch({ leftHanded: v }),
-        },
-        {
-          kind: 'toggle', id: 'haptics', label: 'Haptics',
-          get: () => frontDoorSettingsStore.current.haptics,
-          set: (v) => { haptics.enabled = v; frontDoorSettingsStore.update({ haptics: v }); },
-        },
-      ],
+    testSound: () => {
+      const btn = frontDoorSettingsSheet.root.querySelector('[data-setting="testSound"] button');
+      const result = sound.test();
+      if (!btn) return;
+      btn.textContent = result;
+      window.clearTimeout(soundCheckTimer);
+      soundCheckTimer = window.setTimeout(() => { btn.textContent = 'Test sound'; }, 1200);
     },
-    {
-      id: 'driving',
-      title: 'Driving',
-      column: 1,
-      controls: [
-        {
-          kind: 'choice', id: 'driving', label: 'Handling',
-          options: DRIVE_MODES,
-          get: () => driver.mode,
-          set: (v) => applyCurbsideSettingsPatch({ driving: driveMode(v) }),
-        },
-        {
-          kind: 'toggle', id: 'horizontalStick', label: 'Horizontal steering',
-          get: () => !!settings.horizontalStick,
-          set: (v) => applyCurbsideSettingsPatch({ horizontalStick: v }),
-        },
-        {
-          kind: 'action', id: 'course', label: 'Test course', buttonText: 'PRACTICE',
-          onAction: () => {
-            const url = new URL(location.href);
-            url.searchParams.set('course', 'driving');
-            url.searchParams.set('from', 'driving-settings');
-            url.searchParams.set('handling', driver.mode);
-            url.searchParams.set('horizontal', settings.horizontalStick ? '1' : '0');
-            url.searchParams.set('left', settings.leftHanded ? '1' : '0');
-            url.searchParams.set('rumble', haptics.enabled ? '1' : '0');
-            url.searchParams.set('reduced', settings.reduceMotion ? '1' : '0');
-            url.searchParams.set('volume', String(settings.sound ? settings.sfxVol : 0));
-            window.open(url, '_blank', 'noopener');
-          },
-        },
-      ],
+    practice: () => {
+      const url = new URL(location.href);
+      url.searchParams.set('course', 'driving');
+      url.searchParams.set('from', 'driving-settings');
+      url.searchParams.set('handling', driver.mode);
+      url.searchParams.set('horizontal', settings.horizontalStick ? '1' : '0');
+      url.searchParams.set('left', settings.leftHanded ? '1' : '0');
+      url.searchParams.set('rumble', haptics.enabled ? '1' : '0');
+      url.searchParams.set('reduced', settings.reduceMotion ? '1' : '0');
+      url.searchParams.set('volume', String(settings.sound ? settings.sfxVol : 0));
+      window.open(url, '_blank', 'noopener');
     },
-    {
-      id: 'display',
-      title: 'Display',
-      column: 1,
-      controls: [
-        {
-          kind: 'choice', id: 'cameraStyle', label: 'Camera',
-          options: [
-            { value: 'overhead', label: 'Top-Down' },
-            { value: 'chase', label: 'Chase' },
-          ],
-          get: () => settings.cameraStyle,
-          set: (v: string) => applyCurbsideSettingsPatch({ cameraStyle: v === 'chase' ? 'chase' : 'overhead' }),
-        },
-        {
-          kind: 'toggle', id: 'reduceMotion', label: 'Reduce shake & flashes',
-          get: () => !!settings.reduceMotion,
-          set: (v) => applyCurbsideSettingsPatch({ reduceMotion: v }),
-        },
-        {
-          kind: 'toggle', id: 'batterySaver', label: 'Battery saver · 30 FPS',
-          get: () => pacing.frameCap === 30,
-          set: (v) => {
-            urlParams.delete('pace');
-            applyCurbsideSettingsPatch({ batterySaver: v });
-          },
-        },
-        {
-          kind: 'toggle', id: 'crtFilter', label: 'Neon filter',
-          get: () => settings.crtFilter,
-          set: (v) => applyCurbsideSettingsPatch({ crtFilter: v }),
-        },
-        {
-          kind: 'toggle', id: 'dayCycle', label: 'Day / Night cycle',
-          get: () => settings.dayCycle,
-          set: (v) => applyCurbsideSettingsPatch({ dayCycle: v }),
-        },
-      ],
+    replayOpening: () => {
+      storySave.opening = false;
+      coldOpen.phase = 'idle';
+      flushStorySave();
+      showToast('The opening plays next time you press Drive');
     },
-    {
-      id: 'about',
-      title: 'About',
-      column: 1,
-      controls: [
-        {
-          kind: 'action', id: 'replayOpening', label: 'Cold open', buttonText: 'REPLAY OPENING',
-          onAction: () => {
-            storySave.opening = false;
-            coldOpen.phase = 'idle';
-            flushStorySave();
-            showToast('Cold open armed for next PLAY');
-          },
-        },
-        {
-          kind: 'action', id: 'versions', label: 'Version History', buttonText: `v${CURBSIDE_GAME_VERSION}`,
-          onAction: () => frontDoor.openVersions(),
-        },
-      ],
-    },
-  ];
+    version: CURBSIDE_GAME_VERSION,
+    openVersions: () => frontDoor.openVersions(),
+  });
 
   const frontDoorSettingsSheet = new SettingsSheet(document.body, {
-    title: 'SETTINGS',
+    title: 'Settings',
     sections: frontDoorSettingsSections,
     onClose: () => frontDoor.closePanel(frontDoorSettingsSheet),
   });
@@ -5690,6 +5565,50 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     consumeNav: () => (parityModal.isOpen || (ended && !perkCard.isOpen) ? null : controls.consumeNav()),
   };
 
+  /** For the world map: this place as it is now, any other as its own save left it. */
+  function placeStatus(id: string): PlaceStatus {
+    if (id === currentMapId) {
+      return {
+        open: true,
+        hour: clock.hour,
+        weather: weather.snowIntensity > 0.05 ? 'snow' : weather.rainIntensity > 0.05 ? 'rain' : 'clear',
+        progress: { jobs: jobsDoneHere().size, packages: foundPkgSet.size, races: countRacesWon() },
+        visited: true,
+      };
+    }
+    let text: string | null = null;
+    try {
+      text = localStorage.getItem(namespace + worldSaveKey(id));
+    } catch {
+      // Blocked storage: nothing is known of it.
+    }
+    const { weather: left, visited, ...progress } = progressFromSave(text);
+    const open = Object.hasOwn(CURBSIDE_MAPS, id);
+    return { open, hour: open ? CURBSIDE_MAPS[id as CurbsideMapId].defaultHour : 12, weather: left, progress, visited };
+  }
+
+  /** A cut: black, then the scene comes up. */
+  const cutEl = document.createElement('div');
+  cutEl.className = 'scene-cut';
+  document.body.append(cutEl);
+  function cutFromBlack(ms = 650): void {
+    cutEl.animate?.([{ opacity: 1 }, { opacity: 1, offset: 0.15 }, { opacity: 0 }], { duration: ms, easing: 'ease-out' });
+  }
+
+  // Behind the title: the streets round where the player starts. A preview has its own camera.
+  const titleCamera = new TitleCamera(planTitleShots(graph, car.position), citySurfaceHeight, {
+    fade: (alpha) => frontDoor.title.setFade(alpha),
+    shot: (shot) => frontDoor.title.showCaption(`${properName(city.getDistrictAt(shot.at.x, shot.at.z).name)} · ${atlasPlace(currentMapId)?.name ?? ''}`),
+    still: () => settings.reduceMotion === true,
+  });
+  const inTitleView = (): boolean => frontDoor.inTitle && !observeMode && !inPreview();
+  /** From the title's shot to the player's own camera. */
+  function leaveTitleView(): void {
+    setCameraMode(firstPerson ? 'firstPerson' : settings.cameraStyle);
+    camRig.snap();
+    cutFromBlack();
+  }
+
   frontDoor = new FrontDoor(
     document.body,
     document.getElementById('paused')!,
@@ -5697,6 +5616,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     {
       startGame: () => {
         document.body.dataset.scene = 'play';
+        leaveTitleView();
         setFrontDoorPaused(false);
         if (!storySave.opening && place.story.openingJob !== null && !urlParams.has('smoke') && !urlParams.has('bench')) {
           startColdOpenSequence();
@@ -5704,7 +5624,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       },
       enterTitle: () => {
         document.body.dataset.scene = 'title';
+        leaveObserve();
         setFrontDoorPaused(false);
+        titleCamera.reset();
         frontDoor.showTitle(save.data.bestCred);
       },
       restart: () => {
@@ -5730,8 +5652,22 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       }),
       onSettingsChange: (fn) => frontDoorSettingsStore.subscribe(() => fn()),
       settingsSheet: frontDoorSettingsSheet,
+      world: {
+        here: currentMapId,
+        status: placeStatus,
+        onGo: (id) => {
+          // 6.18.0: in this page, straight into play there.
+          flushStorySave();
+          host.switchMap(id as CurbsideMapId, 'switch');
+        },
+      },
     },
+    uiAudio,
   );
+  frontDoor.pause.where = () => {
+    const at = onFoot ? player.position : car.position;
+    return `${properName(city.getDistrictAt(at.x, at.z).name)} · ${formatHour(clock.hour)} · $${cash.toLocaleString('en-US')}`;
+  };
 
   const currentTitleOffer = (): TitleOffer =>
     titleOffer(
@@ -5741,18 +5677,19 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     );
 
   if (!custom) frontDoor.title.addMode({
-    id: 'afterhours', label: 'AFTER HOURS', sub: currentMapMeta.name + ' · 3 contracts',
+    id: 'afterhours', label: 'After Hours', icon: 'moon', sub: 'Three night drives',
     onSelect: () => { location.assign(location.pathname + '?map=' + currentMapId + '&afterhours=1'); }
   });
   if (!custom) frontDoor.title.addMode({
-    id: 'street-detail', label: 'STREET DETAIL', sub: place.title.detail,
+    id: 'street-detail', label: 'Street detail', icon: 'car', sub: place.title.detail,
     onSelect: () => { location.assign(location.pathname + '?map=' + currentMapId + '&detail=1&sport=1'); }
   });
   frontDoor.title.gateExtras(() => currentTitleOffer().extras);
   frontDoor.title.addMode({
     id: 'chaos',
-    label: 'CHAOS RUN',
-    sub: '2 min arcade score',
+    label: 'Chaos Run',
+    icon: 'flame',
+    sub: 'Two minutes, all points',
     shown: () => currentTitleOffer().sideModes,
     onSelect: () => {
       document.body.dataset.scene = 'play';
@@ -5761,12 +5698,6 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     },
   });
   frontDoor.title.addStandardEntries({
-    currentWorld: currentMapId,
-    onSwitchWorld: (worldId) => {
-      // 6.18.0: in this page, straight into play there.
-      flushStorySave();
-      host.switchMap(worldId, 'switch');
-    },
     onMyMaps: () => {
       frontDoor.title.hide();
       document.body.dataset.scene = 'play';
@@ -5782,23 +5713,22 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       shown: () => currentTitleOffer().observe,
     },
   });
-  frontDoor.pause.addButton('OBSERVE', 'eye', () => {
+  frontDoor.pause.addButton('Observe', 'eye', () => {
     setFrontDoorPaused(false);
     setAutoDemo(true);
   }, () => currentTitleOffer().observe);
   frontDoor.pause.setMap(() => {
-    setFrontDoorPaused(false);
-    worldMap.toggle();
+    worldMap.show(controls.lastDevice !== 'touch');
   });
-  frontDoor.pause.addButton('PROGRESS', 'play', () => openProgressSheet());
-  frontDoor.pause.addButton('SHOP', 'play', () => openShopSheet());
-  frontDoor.pause.addButton('STORY & MODES', 'play', () => {
+  frontDoor.pause.addButton('World map', 'globe', () => frontDoor.openWorldMap());
+  frontDoor.pause.addButton('Progress', 'medal', () => openProgressSheet());
+  frontDoor.pause.addButton('Shop', 'bag', () => openShopSheet());
+  frontDoor.pause.addButton('Story & Modes', 'book', () => {
     setFrontDoorPaused(false);
     parityModal.open('modes');
   });
 
-  // ❚❚ top centre (Original Curbside hud.ts): opens the 1:1 Pause overlay on a tap.
-  onTap(csHud.querySelector<HTMLElement>('.hud-pause')!, () => {
+  onTap(pauseBtn, () => {
     if (!ended && !frontDoor.inTitle) frontDoor.openPause();
   });
   onTap(document.getElementById('talk-btn')!, () => openNearestCitizenTalk());
@@ -5916,7 +5846,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     if (c === 'KeyR') cycleRadio(); // Original Curbside: R tunes the radio directly.
     if (c === 'KeyH') setMenuOpen(!menuOpen);
     if (c === 'KeyT') openNearestCitizenTalk();
-    if (c === 'KeyM') worldMap.toggle();
+    if (c === 'KeyM') toggleTownMap();
     // The demo's jump and ragdoll (Space and F in the original belong to fire and enter/exit).
     if (c === 'KeyC') jumpQueued = true;
     if (c === 'KeyX') lastSnap.ragdollPressed = true;
@@ -6084,7 +6014,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       ownCar.taken = activePerkFx.carDamage;
       if (ownCar.burning && !ownBurnWarned && !onFoot) {
         ownBurnWarned = true;
-        showToast('🔥 YOUR CAR IS ON FIRE — GET OUT!');
+        showToast('Your car is on fire. Get out!');
       } else if (!ownCar.burning) ownBurnWarned = false;
       if (stepDamage(ownCar, dt)) explodeOwnCar();
       else if (ownCar.wrecked) ownWreckAge += dt;
@@ -6268,7 +6198,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             bail: () => {
               if (!onFoot) {
                 toggleOnFoot();
-                showToast('🌊 Car sinking — bailed out into the sea!');
+                showToast('The car is sinking. You are in the sea');
               }
             },
             gone: () => {
@@ -6674,7 +6604,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         const announce = !localStorm || !!lastDistrictId;
         lastDistrictId = distInfo.id;
         districtLbl.textContent = distInfo.name;
-        if (announce) showDistrictBanner(distInfo.name, distInfo.accentHex);
+        if (announce) showAreaCard(distInfo.name);
       }
 
       // Damage to the player's car (its health only: 1:1 original, the player's armour and health aren't touched).
@@ -6714,12 +6644,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         } else if (tev.kind === 'alarm') {
           if (d < 46) {
             if (!citySounds.recorded) audio.playWeaponSfx('carHorn');
-            showToast('🚨 CAR ALARM TRIGGERED!');
+            showToast('Car alarm');
           }
         } else if (tev.kind === 'rageStart') {
           if (d < 48) {
             audio.playWeaponSfx('carHorn', tev.agent.x, tev.agent.z);
-            showToast('😡 ROAD RAGE — Angry driver chasing you!');
+            showToast('Road rage: a driver is chasing you');
           }
         } else if (tev.kind === 'bailOut') {
           // They want a word with the player (`streetRows.ts`), or, with police about already, they run.
@@ -6849,7 +6779,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             activities.event('hitAndRun');
             if (ev.ko) activities.event('knockdown', 1, missionCast.tag(ev.ped));
             if (wantedDirector.cancelWitnessIfPed(ev.ped.id, ev.ped.x, ev.ped.z)) {
-              showToast('📵 911 CALL DROPPED — stayed clean!');
+              showToast('The call never went through. You are clean');
             } else if (!ev.ped.suspect) {
               addHeat(ev.ko ? 0.35 : 0.2, false, 'Hit & Run', 'assault');
               if (ev.ko) townNews.note('hitAndRun', ev.ped.x, ev.ped.z);
@@ -6858,7 +6788,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
               awardScore('CITIZEN ARREST', 400);
               cash += 120;
               lifeCash += 120;
-              showToast('🏅 RAMMED FLEEING SUSPECT! +$120');
+              showToast('Suspect rammed · +$120');
             }
           }
         } else if (ev.kind === 'weaponDrop') {
@@ -6877,7 +6807,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           cash += dl.cash;
           lifeCash += dl.cash;
           audio.playChime(3);
-          showToast(`🔫 +${dl.weapon.toUpperCase()} AMMO & +$${dl.cash}`);
+          showToast(`+$${dl.cash} and ${dl.weapon} ammo`);
           syncControlsUi();
           syncScoreHud();
           dl.mesh.removeFromParent();
@@ -6985,7 +6915,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       for (const v of pitCredit.step((k) => pitSims.get(k) ?? { heading: 0, spin: 0 }, simTime, pitSpun)) {
         const cop = policeUnits.some((u) => u.phys === pitSims.get(v)) || (v as TrafficAgent).isPolice === true;
         awardScore('PIT MANOEUVRE', 250 + (cop ? PIT_COP_BONUS : 0));
-        showToast(cop ? `🌀 PIT MANOEUVRE ON A CRUISER! +${250 + PIT_COP_BONUS}` : '🌀 PIT MANOEUVRE! +250');
+        showToast(cop ? `Spun a cruiser · +${250 + PIT_COP_BONUS}` : 'Spun them out · +250');
         audio.playChime(4);
       }
       if (pitCredit.watchedCount === 0) pitSims.clear();
@@ -7052,28 +6982,28 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             const val = Math.round(100 * credMultiplier());
             cred += val;
             earnCash(val);
-            showToast(`+$${val} Street Cash collected!`);
+            showToast(`+$${val}`);
           } else if (pk.kind === 'nitro') {
             // Fresnel's ⚡ pickups stay: a full tank.
             nitro.charge = 1;
-            showToast('⚡ NITRO TANK REFILLED!');
+            showToast('Nitro full');
           } else if (pk.kind === 'repair') {
             // Fresnel's 🛡️ crate: the original's health crate (+50 health, to max) and, driving, a car repair (+35).
             // (Never puts a fire out: the original's fire is for good.)
             if (!onFoot && !ownCar.wrecked && !ownCar.burning) ownCar.health = Math.min(ownCar.maxHealth, ownCar.health + 35);
             playerHealth.heal(HEALTH_PICKUP);
-            showToast(onFoot ? '🛡️ HEALTH BOOST!' : '🛡️ HEALTH & REPAIR BOOST!');
+            showToast(onFoot ? 'Health up' : 'Health up, car patched');
           } else if (pk.kind === 'ammo') {
             for (const w of WEAPON_SPECS) {
               if (w.id !== 'fists') weapons.addAmmo(w.id, Math.ceil(w.pickupAmmo * 0.5));
             }
-            showToast('📦 AMMO BOX — All weapons topped up!');
+            showToast('Ammo box: every weapon topped up');
           } else {
             const wId = pk.kind as WeaponId;
             const spec = WEAPON_SPECS.find((w) => w.id === wId);
             if (spec) {
               weapons.addAmmo(wId, spec.pickupAmmo);
-              showToast(`${spec.icon} +${spec.pickupAmmo} ${spec.label} picked up!`);
+              showToast(`${spec.label} · +${spec.pickupAmmo}`);
             }
           }
           syncScoreHud();
@@ -7168,9 +7098,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         }
       }
 
-      if (policeRes.scannerLine && scannerBarEl) {
-        scannerBarEl.textContent = policeRes.scannerLine;
-        scannerBarEl.style.display = 'block';
+      if (policeRes.scannerLine) {
+        hud.scanner(policeRes.scannerLine);
         wantedDirector.lastScannerLine = policeRes.scannerLine;
         wantedDirector.scannerTimer = 4.5;
         radioAudio.playScannerPip();
@@ -7269,7 +7198,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
               slot.role = 'pursuit';
               awardScore('ROADBLOCK BUSTED', 800);
               awardStamp('roadblock-buster');
-              showToast('🚧 ROADBLOCK SMASHED! +800');
+              showToast('Roadblock smashed · +800');
             }
             // v6.3.0, 1:1 original: the rammer takes less than the car it hits, the heavier car less than the lighter
             // (the player's own car PLAYER_CRASH_SHARE of it), and both are on the player.
@@ -7292,7 +7221,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             }
             // A police PIT that spun the player (original: the 'pitted' street event).
             if ((pitContact.spinA ?? 0) >= PIT_MIN_SPIN && playerSpinBefore < PIT_MIN_SPIN && slot.ai.mode === 'pit') {
-              showToast('⚠️ COP PIT MANEUVER — COUNTER-STEER!');
+              showToast('They spun you. Steer into it');
             }
           }
         }
@@ -7418,7 +7347,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
               activities.event('nearMiss');
               nitro.add(NITRO_NEAR_MISS);
               const pts = awardScore('NEAR MISS', 100);
-              showToast(`💨 NEAR MISS +${pts}`);
+              showToast(`Near miss · +${pts}`);
             }
           }
         }
@@ -7654,8 +7583,6 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         curbsideBustMeter.reset();
         bustProgress = 0;
       }
-      bustWrap.classList.toggle('show', bustProgress > 0.04);
-      bustFill.style.width = `${Math.round(bustProgress * 100)}%`;
 
       // 40 Hidden Packages collection & spin animation!
       for (let i = 0; i < packageDefs.length; i++) {
@@ -7676,7 +7603,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             audio.playChime(6);
             particles.burst({ x: pk.x, y: 1.4, z: pk.z, count: 32, speedMax: 10, colorStart: 0xffd166, colorEnd: 0xffffff, additive: true });
             syncScoreHud();
-            showToast(`⭐ HIDDEN PACKAGE ${foundPkgSet.size}/${packageDefs.length} (${pk.where ?? 'city'})! +${bonus} CRED`);
+            showToast(`Hidden package ${foundPkgSet.size} of ${packageDefs.length} · ${pk.where ?? currentMapMeta.name} · +${bonus} cred`);
           }
         }
         pkgDummy.updateMatrix();
@@ -7694,7 +7621,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             if (!openPayphoneBriefing()) {
               pickNextObjective();
               routeTimer = 0;
-              showToast(`☎️ PAYPHONE JOB (${ph.id.replace('phone-', '').toUpperCase()}): Express drop marked on GPS!`);
+              showToast('Payphone job: the drop is on your route');
             }
             break;
           }
@@ -7718,7 +7645,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             save.save({ bestCred: Math.max(save.data.bestCred, cred) });
             flushStorySave();
             syncScoreHud();
-            showToast(`🏆 ${r.name} FINISHED in ${elapsed.toFixed(1)}s! +${prize} CRED`);
+            showToast(`${r.name} finished in ${elapsed.toFixed(1)} s · +${prize} cred`);
             activeRaceIdx = -1;
             raceRing.visible = false;
             pickNextObjective();
@@ -7729,7 +7656,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             beaconGroup.position.set(gx, 0, gz);
             raceRing.position.set(gx, 0.2, gz);
             raceRing.rotation.y = Math.atan2(gx - px, gz - pz);
-            showToast(`🏁 ${r.name}: Gate ${activeRaceStep}/${r.points.length} (${(simTime - raceStartTime).toFixed(1)}s)`);
+            showToast(`Gate ${activeRaceStep} of ${r.points.length} · ${(simTime - raceStartTime).toFixed(1)} s`);
           }
           routeTimer = 0;
         } else if (!missionEngine.activeJob) {
@@ -7750,7 +7677,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       // 1. Score Combo Banking
       const banked = scoreKeeper.step(dt, wantedDirector.stars, save.data.perks?.banker ?? 0);
       if (banked.bankedCash > 0) {
-        earnCash(banked.bankedCash, `COMBO BANKED (${banked.bankedPts} pts)`);
+        earnCash(banked.bankedCash, `chain banked for ${banked.bankedPts.toLocaleString('en-US')} points`);
         if (scoreKeeper.peakMult >= 8) awardStamp('chain-reaction');
       }
 
@@ -7759,14 +7686,13 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       const carLabel = `${colourNameFromHex(currentCarHex)} ${VEHICLE_ARCHETYPE_SPECS[currentCarArch].label}`;
       const prevWantedState = wantedDirector.state;
       const wStep = wantedDirector.step(dt, pPos.x, pPos.z, policeForce.seen, inSmokeNow, save.data.perks?.ghost ?? 0, distName, carLabel);
-      if (wStep.scannerLine && scannerBarEl) {
-        scannerBarEl.textContent = wStep.scannerLine;
-        scannerBarEl.style.display = 'block';
+      if (wStep.scannerLine) {
+        hud.scanner(wStep.scannerLine);
         radioAudio.playScannerPip();
       }
       if (wStep.witnessTriggered) {
         syncScoreHud();
-        if (wStep.scannerLine) showToast(`🚨 911 DISPATCHED (${wantedDirector.stars}★) — Police responding!`);
+        if (wStep.scannerLine) showToast('The call went through. Police on the way');
         else if (!wantedDirector.stars) showToast('Warning · Stay out of trouble');
       }
       if (wStep.starDropped) {
@@ -7777,18 +7703,18 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           cred += bonus;
           awardScore('CLEAN GETAWAY', 600);
           audio.playChime(6);
-          showToast(`🕶️ EVADED POLICE! +${bonus} CRED`);
+          showToast(`You lost them · +${bonus} cred`);
         } else {
           audio.playChime(3);
           showToast(wantedDirector.stars <= 2
-            ? `Down to ${wantedDirector.stars}★ · Stay hidden or leave the circle`
-            : `Down to ${wantedDirector.stars}★ · Keep clear of the search circle`);
+            ? `Down to ${wantedDirector.stars}★. Stay hidden, or leave the circle`
+            : `Down to ${wantedDirector.stars}★. Keep clear of the search circle`);
         }
       } else if (wantedDirector.state !== prevWantedState || wantedDirector.state === 'searching' || wantedDirector.witness) {
         syncScoreHud();
       }
-      if (wantedDirector.scannerTimer <= 0 && scannerBarEl) {
-        scannerBarEl.style.display = 'none';
+      if (wantedDirector.scannerTimer <= 0) {
+        hud.scanner(null);
       }
 
       // 3. Story Missions (All 25+ Jobs across City, Low Key, Northridge + 1:1 Cold Open!)
@@ -7824,7 +7750,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         }
         if (co.launchOpeningJob) {
           startStoryJobById(CURBSIDE_OPENING_JOB_ID);
-          showToast('🚗 WRONG STOP — Get in the crashed getaway and lose the heat!');
+          showToast('Take the crashed getaway car and lose the police');
         }
         if (co.grantHeatStars > 0) {
           wantedDirector.setHeatDirect(co.grantHeatStars, pPos.x, pPos.z);
@@ -7851,7 +7777,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           storySave.unlocks.push(CURBSIDE_SIDE_MODES_UNLOCK);
         }
         save.save({ passedJobs: [...missionEngine.passedIds] });
-        earnCash(mRes.completed.reward, `JOB PASSED: ${doneJob.title}`);
+        earnCash(mRes.completed.reward, `job done: ${sentence(doneJob.title)}`);
         flushStorySave();
         radioAudio.playSting('pass');
         const outroLines = doneJob.outro && doneJob.outro.length > 0
@@ -7880,12 +7806,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       const fzStep = frenzyEngine.step(dt);
       if (fzStep.failed) {
         radioAudio.playSting('fail');
-        showToast(`💎 FRENZY FAILED: ${fzStep.failed.goal.toUpperCase()}`);
+        showToast(`Out of time. Frenzy: ${frenzyGoal(fzStep.failed.goal, fzStep.failed.target)}`);
       }
       const chStep = chaosRun.step(dt);
       if (chStep.finished) {
         if (chStep.finished.medal !== 'NONE') save.save({ chaosMedal: true });
-        earnCash(chStep.finished.bonusCash, `CHAOS RUN ${chStep.finished.medal} (${chStep.finished.score} pts)`);
+        earnCash(chStep.finished.bonusCash, `${chStep.finished.score.toLocaleString('en-US')} points in the chaos run`);
         radioAudio.playSting(chStep.finished.medal === 'NONE' ? 'fail' : 'pass');
         const medalVal: Medal | null =
           chStep.finished.medal === 'GOLD' ? 'gold'
@@ -7898,16 +7824,16 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         frontDoor.openPanel(resultsCard);
         resultsCard.show(
           {
-            title: 'CHAOS RUN',
+            title: 'Chaos Run',
             score: chStep.finished.score,
             best: bestChaos,
             newBest: isNewBest,
             medal: medalVal,
             why: '',
-            note: chStep.finished.bonusCash > 0 ? `+$${chStep.finished.bonusCash.toLocaleString()} BANKED` : 'NO CASH BONUS',
+            note: chStep.finished.bonusCash > 0 ? `+$${chStep.finished.bonusCash.toLocaleString('en-US')} banked` : 'No cash bonus',
             rows: [
-              { label: 'TOTAL SCORE', count: 1, points: chStep.finished.score },
-              { label: 'CASH BONUS', count: chStep.finished.bonusCash > 0 ? 1 : 0, points: chStep.finished.bonusCash },
+              { label: 'Total score', count: 1, points: chStep.finished.score },
+              { label: 'Cash bonus', count: chStep.finished.bonusCash > 0 ? 1 : 0, points: chStep.finished.bonusCash },
             ],
           },
           {
@@ -7915,7 +7841,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
               frontDoor.closePanel(resultsCard);
               chaosRun.start();
               radioAudio.playSting('go');
-              progressHud?.banner('GO!', 'go');
+              progressHud?.banner('Go', 'go');
             },
             freeRoam: () => {
               frontDoor.closePanel(resultsCard);
@@ -7931,17 +7857,17 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       const txStep = sideJobs.stepTaxi(dt, pPos.x, pPos.z, Math.floor(heat));
       if (txStep.arrived) {
         save.save({ taxiCompleted: (save.data.taxiCompleted ?? 0) + 1 });
-        earnCash(txStep.arrived.pay, `TAXI FARE #${txStep.arrived.streak}`);
+        earnCash(txStep.arrived.pay, `taxi fare ${txStep.arrived.streak}`);
         radioAudio.playSting('pass');
         const n = realRoadNodes[Math.floor(Math.random() * realRoadNodes.length)];
         sideJobs.startTaxiFare(n.x, n.z, Math.hypot(n.x - pPos.x, n.z - pPos.z));
         routeMission(n);
       } else if (txStep.bailed) {
-        showToast(`🚕 ${txStep.bailed}`);
+        showToast(txStep.bailed);
       }
       // Duty lasts while driving that vehicle.
       if (sideJobs.serviceRole !== 'none' && (onFoot || currentCarArch !== SERVICE_VEHICLES[sideJobs.serviceRole])) {
-        showToast(`🚨 ${sideJobs.serviceRole.toUpperCase()} DUTY OVER`);
+        showToast(`${SERVICE_NAMES[sideJobs.serviceRole]} over`);
         sideJobs.endService();
         if (!missionEngine.activeJob && activeRaceIdx < 0) pickNextObjective();
         routeTimer = 0;
@@ -7949,7 +7875,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       if (sideJobs.serviceRole !== 'none' && sideJobs.serviceTarget) {
         if (Math.hypot(pPos.x - sideJobs.serviceTarget.x, pPos.z - sideJobs.serviceTarget.z) < 10) {
           sideJobs.serviceCount++;
-          earnCash(180 + (sideJobs.serviceCount % 3 === 0 ? 120 : 0), `BORROWED BLUES (${sideJobs.serviceRole.toUpperCase()})`);
+          earnCash(180 + (sideJobs.serviceCount % 3 === 0 ? 120 : 0), SERVICE_NAMES[sideJobs.serviceRole].toLowerCase());
           radioAudio.playSting('pass');
           const n = realRoadNodes[Math.floor(Math.random() * realRoadNodes.length)];
           sideJobs.serviceTarget = { x: n.x, z: n.z };
@@ -7966,13 +7892,13 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           exportsDoneSet.add(match.id);
           const pay = Math.round(match.basePrice * Math.min(1, ownCar.health / ownCar.maxHealth));
           if (exportsDoneSet.size >= exportList.length) {
-            earnCash(pay + EXPORT_LIST_BONUS, `EXPORTS COMPLETE! +$${EXPORT_LIST_BONUS} BONUS`);
+            earnCash(pay + EXPORT_LIST_BONUS, `the whole export list, with a $${EXPORT_LIST_BONUS.toLocaleString('en-US')} bonus`);
             exportsDoneSet.clear();
             const nextSeed = (save.data.exportSeed ?? 1) + 1;
             exportList = generateExportList(nextSeed);
             save.save({ exportsDone: [], exportSeed: nextSeed });
           } else {
-            earnCash(pay, `EXPORTED ${match.label} (${exportsDoneSet.size}/8)`);
+            earnCash(pay, `${sentence(match.label)} exported, ${exportsDoneSet.size} of 8`);
             save.save({ exportsDone: [...exportsDoneSet] });
           }
           radioAudio.playSting('pass');
@@ -8031,7 +7957,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           if (autoDemo || ended || cash < 40) return 0;
           const taken = Math.min(80, Math.max(10, Math.round(cash * 0.08)));
           earnCash(-taken);
-          showToast(`👛 PICKPOCKET! −$${taken} — catch them to get it back`);
+          showToast(`Pickpocket: −$${taken}. Catch them to get it back`);
           return taken;
         },
         onPlayChime: (n) => { if (settings.sfxVol > 0.05) audio.playChime(n); },
@@ -8041,13 +7967,13 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           townNews.note('shark', sx, sz);
           particles.burst({ x: sx, y: 0.2, z: sz, count: 28, speedMax: 7, colorStart: 0xef4444, colorEnd: 0x38bdf8, additive: true });
           shakeCamera(0.6);
-          showToast('🦈 SHARK ATTACK OFFSHORE!');
+          showToast('Shark attack offshore');
           // 1:1 original: the bite is `player.hurt(1e6)`.
           if (!autoDemo) hurtPlayer(LETHAL);
         },
       });
       if (lcStep.started && (lcStep.started.reward > 0 || Math.hypot(lcStep.started.x - pPos.x, lcStep.started.z - pPos.z) < 52)) {
-        showToast(`⚡ ${lcStep.started.title}${lcStep.started.reward > 0 ? ` (+$${lcStep.started.reward})` : ''}`);
+        showToast(`${lcStep.started.title}${lcStep.started.reward > 0 ? ` (+$${lcStep.started.reward})` : ''}`);
       } else if (lcStep.resolved) {
         earnCash(lcStep.resolved.reward, lcStep.resolved.title);
         awardScore(lcStep.resolved.title, 500);
@@ -8125,7 +8051,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         },
       );
       if (gangStep.cutHangout) {
-        showToast(`📻 ${gangStep.cutHangout.gang.name} BOOMBOX CUT — street trouble!`);
+        showToast(`You cut ${gangStep.cutHangout.gang.name}’s music. They noticed`);
       }
 
       // Contextual Overhead Speech Bubble Barks & Townsfolk Relationship Acts (`MAX_BUBBLES = 3`)!
@@ -8199,7 +8125,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         currentDialogue.timer -= dt;
         if (currentDialogue.timer <= 0) {
           currentDialogue = null;
-          if (dialogueBarEl) dialogueBarEl.style.display = 'none';
+          hud.dialogue(null);
         }
       }
       radioAudio.synthSirens = !citySounds.recorded;
@@ -8275,7 +8201,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         }
       }
 
-      if (observeMode) {
+      const titleView = inTitleView() && titleCamera.update(camera, dt);
+      if (titleView) {
+        player.group.visible = onFoot;
+        weapons.fpRoot.visible = false;
+      } else if (observeMode) {
         camRig.mode = 'orbit';
         observeSandbox.update(camera, dt, lastSnap.moveX, lastSnap.moveY);
       } else if (firstPerson) {
@@ -8316,7 +8246,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         }
       }
 
-      if (!observeMode) {
+      if (!observeMode && !titleView) {
         if (settings.cameraStyle === 'overhead' && !firstPerson) {
           // Exact Original Curbside Near-Overhead Velocity-Lead Camera (`CurbsideCameraRig`)!
           curbsideCam.setDrivingMode(!onFoot);
@@ -8400,7 +8330,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
       const restoreShot = director?.frame(paused || worldMap.open || parityModal.isOpen || document.hidden ? 0 : dt);
       // Low views see more distant props. Adjust only rendering work using real frame intervals.
-      const isOverheadNow = settings.cameraStyle === 'overhead' && !firstPerson && !observeMode;
+      const isOverheadNow = settings.cameraStyle === 'overhead' && !firstPerson && !observeMode && !titleView;
       const fraction = pacing.update(
         pipeline.tier === 'phone' && !pipeline.governor.enabled,
         paused || ended || pipeline.perf.lastPaused || document.hidden || frontDoor.inTitle,
@@ -8445,14 +8375,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       shownChainMult = scoreKeeper.chainMult;
       if (combo && !ended) fxOverlay.edgeFlash(combo.colour, combo.strength);
       // Combo Chip & Active Mission/Frenzy/Chaos Card
-      if (comboChipEl) {
-        if (scoreKeeper.chainTimer > 0 && scoreKeeper.chainPoints > 0) {
-          comboChipEl.style.display = 'block';
-          comboChipEl.textContent = `🔥 ${scoreKeeper.chainPoints} pts ×${scoreKeeper.chainMult} (${scoreKeeper.chainTimer.toFixed(1)}s)`;
-        } else {
-          comboChipEl.style.display = 'none';
-        }
-      }
+      hud.chain(scoreKeeper.chainPoints, scoreKeeper.chainMult, scoreKeeper.chainTimer);
       // Phase 5: WantedHudWidget, ProgressHud, TalkPanel nav/range, ThreatIndicators
       if (wantedDirector.stars !== lastWantedStars) {
         const prevStars = lastWantedStars;
@@ -8474,6 +8397,18 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       escapeMeter.hidden = !losingPolice;
       if (losingPolice) escapeMeter.style.setProperty('--escape', Math.round(wantedDirector.evadeProgress * 100) + '%');
       progressHud?.update(dt);
+      hud.showScore(`${cash}|${Math.floor(scoreKeeper.score)}`);
+      hud.update(dt, {
+        onFoot,
+        speedKmh: Math.abs(active.speed) * 3.6,
+        nitro: nitro.charge,
+        nitroReady: nitro.ready,
+        health: playerHealth.share,
+        armour: playerHealth.armour,
+        carHealth: ownCar.health / ownCar.maxHealth,
+        stars: wantedDirector.stars,
+        busy: document.body.dataset.activity === '1',
+      });
       if (talkPanel.shown) {
         const navCmd = !paused && !ended && !frontDoor.inTitle ? controls.consumeNav() : null;
         if (navCmd) talkPanel.nav(navCmd);
@@ -8491,34 +8426,29 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       {
         const mSnap = missionEngine.getSnapshot();
         if (mSnap) {
-          progressHud?.activity(mSnap.job.arc === 'night' ? 'NIGHT SHIFT' : mSnap.job.title.toUpperCase());
+          progressHud?.activity(mSnap.job.arc === 'night' ? 'Night Shift' : sentence(mSnap.job.title));
           progressHud?.timer(null);
           progressHud?.goal(mSnap.goalText);
         } else if (frenzyEngine.active) {
-          progressHud?.activity('RAMPAGE FRENZY');
+          progressHud?.activity('Frenzy');
           progressHud?.timer(frenzyEngine.timeLeft, frenzyEngine.timeLeft <= 10);
-          progressHud?.goal(`${frenzyEngine.active.goal.toUpperCase()} ${frenzyEngine.progress}/${frenzyEngine.active.target}`);
+          progressHud?.goal(frenzyProgress(frenzyEngine.active.goal, Math.floor(frenzyEngine.progress), frenzyEngine.active.target));
         } else if (chaosRun.active) {
-          progressHud?.activity('CHAOS RUN');
+          progressHud?.activity('Chaos Run');
           progressHud?.timer(chaosRun.timeLeft, chaosRun.timeLeft <= 10);
-          progressHud?.goal(`SCORE ${chaosRun.score.toLocaleString()}`);
+          progressHud?.goal(`Score ${chaosRun.score.toLocaleString('en-US')}`);
         } else if (sideJobs.taxiActive) {
-          progressHud?.activity(`TAXI · STREAK ${sideJobs.taxiStreak}`);
+          progressHud?.activity(sideJobs.taxiStreak > 1 ? `Taxi · ${sideJobs.taxiStreak} in a row` : 'Taxi');
           progressHud?.timer(sideJobs.taxiTimer, sideJobs.taxiTimer <= 10);
-          progressHud?.goal('Drop passenger at cyan marker');
+          progressHud?.goal('Take your passenger to the marker');
         } else if (sideJobs.serviceRole !== 'none') {
-          progressHud?.activity(`${sideJobs.serviceRole.toUpperCase()} DUTY`);
+          progressHud?.activity(SERVICE_NAMES[sideJobs.serviceRole]);
           progressHud?.timer(null);
-          progressHud?.goal(`Respond to callout #${sideJobs.serviceCount + 1}`);
+          progressHud?.goal(`Call ${sideJobs.serviceCount + 1}: get to the marker`);
         } else {
           progressHud?.activity(null);
         }
       }
-      if (actCardEl && actKindEl && actTitleEl && actStepEl) {
-        // Keep legacy #activity-card hidden now that 1:1 ProgressHud #activity renders it.
-        actCardEl.style.display = 'none';
-      }
-
       // Task 35 (UI port phase 3): real-time WASTED / BUSTED countdown & LEVEL UP perk card offer.
       if (ended) {
         if (perkPickIn >= 0) {
@@ -8932,18 +8862,14 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             x: a.x,
             z: a.z,
             color: a.isPolice ? '#60a5fa' : '#94a3b8',
-            radius: a.isPolice ? 2.8 : 2.0,
+            radius: a.isPolice ? 3.6 : 2.6,
           });
         }
-        for (const sb of SPRAY_BAYS) blips.push({ x: sb.x, z: sb.z, color: '#3ef0a0', radius: 4.0 });
-        if (cityData.places.police) blips.push({ x: cityData.places.police.x, z: cityData.places.police.z, color: '#3b82f6', radius: 4.2 });
-        if (cityData.places.fire) blips.push({ x: cityData.places.fire.x, z: cityData.places.fire.z, color: '#ef4444', radius: 4.0 });
-        if (cityData.places.hospital) blips.push({ x: cityData.places.hospital.x, z: cityData.places.hospital.z, color: '#e2e8f0', radius: 4.2 });
-        for (const ph of payphoneDefs) blips.push({ x: ph.x, z: ph.z, color: '#38e8ff', radius: 3.4 });
-        for (let i = 0; i < packageDefs.length; i++) {
-          if (!foundPkgSet.has(i) && Math.hypot(packageDefs[i].x - active.position.x, packageDefs[i].z - active.position.z) < 110) {
-            blips.push({ x: packageDefs[i].x, z: packageDefs[i].z, color: '#ffd166', radius: 2.8 });
-          }
+        for (const m of placeMarkers()) {
+          const away = Math.hypot(m.x - active.position.x, m.z - active.position.z);
+          if (away > (m.kind === 'package' ? 110 : 210)) continue;
+          const style = MARKERS[m.kind];
+          blips.push({ x: m.x, z: m.z, color: markerColour(style.token), radius: m.kind === 'package' ? 7 : 8.5, glyph: style.glyph, shape: style.shape, pulse: m.kind === 'trouble' });
         }
         for (const pol of policeUnits) {
           if (!pol.group.visible) continue;
@@ -8952,7 +8878,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             x: pol.pos.x,
             z: pol.pos.z,
             color: dismissed ? '#60a5fa' : (Math.sin(simTime * 18) > 0 ? '#60a5fa' : '#f87171'),
-            radius: dismissed ? 2.8 : 3.6,
+            radius: dismissed ? 3.6 : 5,
+            clamp: !dismissed,
           });
         }
         for (const off of policeForce.officers) {
@@ -8972,9 +8899,6 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             radius: 4.4,
           });
         }
-        if (livingCity.activeIncident) {
-          blips.push({ x: livingCity.activeIncident.x, z: livingCity.activeIncident.z, color: '#f97316', radius: 4.4 });
-        }
         radar.render({
           playerX: active.position.x,
           playerZ: active.position.z,
@@ -8988,21 +8912,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       }
 
       if (worldMap.open) {
-        const mapMarkers: WorldMapMarker[] = [];
-        for (const sb of SPRAY_BAYS) mapMarkers.push({ x: sb.x, z: sb.z, color: '#3ef0a0', radius: 5.5 });
-        if (cityData.places.police) mapMarkers.push({ x: cityData.places.police.x, z: cityData.places.police.z, color: '#3b82f6', radius: 6 });
-        if (cityData.places.fire) mapMarkers.push({ x: cityData.places.fire.x, z: cityData.places.fire.z, color: '#ef4444', radius: 5.5 });
-        if (cityData.places.hospital) mapMarkers.push({ x: cityData.places.hospital.x, z: cityData.places.hospital.z, color: '#e2e8f0', radius: 6 });
-        for (const ph of payphoneDefs) mapMarkers.push({ x: ph.x, z: ph.z, color: '#38e8ff', radius: 4.5 });
-        for (let i = 0; i < packageDefs.length; i++) {
-          if (!foundPkgSet.has(i)) mapMarkers.push({ x: packageDefs[i].x, z: packageDefs[i].z, color: '#ffd166', radius: 2.8 });
-        }
         worldMap.render({
           playerX: active.position.x,
           playerZ: active.position.z,
           playerYaw: active.yaw,
           route: routePoints,
-          markers: mapMarkers,
           objective: objectivePos,
         });
       }
@@ -9034,18 +8948,6 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           miniFpsEl.textContent = `${fpsStr} · ${cred} cr`;
           statsEl.textContent = `${fpsStr} · ${emaMs.toFixed(1)} ms · ${st.draws} draws · ${(st.triangles / 1000).toFixed(0)}k tris · ${city.buildingCount} bldgs · ${traffic.agents.length} cars${glbModelsLoaded ? ' · GLB' : ''}`;
         }
-        spdValEl.textContent = `${Math.round(Math.abs(active.speed) * 3.6)}`;
-        nitroFillEl.style.width = `${Math.round(nitro.charge * 100)}%`;
-        // v6.2.1: the player's health (share of this life's max) and armour strip, on foot and driving; the car's
-        // health only while driving (1:1 original HUD: health bar + cyan armour strip, the car's health in the speedo).
-        const hpPct = Math.max(0, Math.ceil(playerHealth.share * 100));
-        hpFillEl.style.width = `${Math.min(100, hpPct)}%`;
-        hpFillEl.classList.toggle('critical', hpPct > 0 && hpPct < CRITICAL_HEALTH);
-        const armourPct = Math.ceil(playerHealth.armour);
-        armorMeterEl.hidden = armourPct <= 0;
-        armorFillEl.style.width = `${Math.min(100, armourPct)}%`;
-        carMeterEl.hidden = onFoot;
-        carFillEl.style.width = `${Math.round(Math.min(100, (ownCar.health / ownCar.maxHealth) * 100))}%`;
       }
     },
   });
@@ -9330,6 +9232,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       startRace,
       worldMap,
       frontDoor,
+      titleCamera,
       frontDoorSettingsSheet,
       progressHud,
       shopSheet,
@@ -9423,7 +9326,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         if (doneJob.id === CITY_SIDE_MODES_AFTER && !storySave.unlocks.includes(CURBSIDE_SIDE_MODES_UNLOCK)) {
           storySave.unlocks.push(CURBSIDE_SIDE_MODES_UNLOCK);
         }
-        earnCash(doneJob.reward, `JOB PASSED: ${doneJob.title}`);
+        earnCash(doneJob.reward, `job done: ${sentence(doneJob.title)}`);
         flushStorySave();
         const outroLines = doneJob.outro && doneJob.outro.length > 0
           ? doneJob.outro

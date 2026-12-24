@@ -8,6 +8,7 @@ import './progress.css';
 import { MenuNav, menuButton, overlay, type NavCommand, type Panel } from '../../../src/ui/menuNav';
 import { FRONT_DOOR_ICONS } from './icons';
 import { fmtCash } from './progressHud';
+import { sentence } from './words';
 
 export type Medal = 'bronze' | 'silver' | 'gold';
 
@@ -124,9 +125,9 @@ export class CurbsideResultsCard implements Panel {
     body.className = 'res-body';
     const actions = document.createElement('div');
     actions.className = 'prog-actions';
-    this.retryBtn = menuButton('RETRY', { iconSvg: FRONT_DOOR_ICONS.restart, primary: true });
-    const roam = menuButton('FREE ROAM', { iconSvg: FRONT_DOOR_ICONS.play });
-    const title = menuButton('TITLE', { iconSvg: FRONT_DOOR_ICONS.exit });
+    this.retryBtn = menuButton('Try again', { iconSvg: FRONT_DOOR_ICONS.restart, primary: true });
+    const roam = menuButton('Keep driving', { iconSvg: FRONT_DOOR_ICONS.play });
+    const title = menuButton('Title screen', { iconSvg: FRONT_DOOR_ICONS.exit });
     actions.append(this.retryBtn, roam, title);
     card.append(body, actions);
     this.nav.add({ el: this.retryBtn, activate: () => this.act('retry') });
@@ -149,14 +150,14 @@ export class CurbsideResultsCard implements Panel {
       )
       .join('');
     this.card.querySelector('.res-body')!.innerHTML = `
-      <div class="prog-head"><div class="prog-title">${escapeHtml(d.title)}</div><div class="prog-sub">${d.why ? 'RUN OVER' : "TIME'S UP"}</div></div>
+      <div class="prog-head"><div class="prog-title">${escapeHtml(d.title)}</div><div class="prog-sub">${d.why ? 'Run over' : 'Time’s up'}</div></div>
       <div class="res-why">${escapeHtml(d.why)}</div>
       <div class="res-main">
-        <div class="medal" data-medal="${medal}">${medal === 'none' ? 'NO<br>MEDAL' : medal.toUpperCase()}</div>
+        <div class="medal" data-medal="${medal}">${medal === 'none' ? 'No<br>medal' : medal[0].toUpperCase() + medal.slice(1)}</div>
         <div class="res-score">${fmtCash(d.score)}</div>
         <div class="res-side">
-          <span>BEST <b>${fmtCash(d.best)}</b></span>
-          <span class="res-new"${d.newBest ? '' : ' hidden'}>NEW BEST</span>
+          <span>Best <b>${fmtCash(d.best)}</b></span>
+          <span class="res-new"${d.newBest ? '' : ' hidden'}>New best</span>
           <span>${escapeHtml(d.note)}</span>
         </div>
       </div>
@@ -201,7 +202,7 @@ export class CurbsideShopSheet implements Panel {
     this.root = root;
     this.nav = new MenuNav(root);
     card.innerHTML = `
-      <header class="sheet-head"><h2>SAFEHOUSE</h2><b class="sheet-cash"></b></header>
+      <header class="sheet-head"><h2>Safehouse</h2><b class="sheet-cash"></b></header>
       <div class="sheet-body" data-scroll><div class="shop-list"></div></div>`;
     this.cashEl = card.querySelector('.sheet-cash')!;
     this.list = card.querySelector('.shop-list')!;
@@ -211,7 +212,7 @@ export class CurbsideShopSheet implements Panel {
       b.tabIndex = -1;
       b.className = 'shop-item';
       b.innerHTML = '<span><b></b><small></small></span><span class="shop-price"></span>';
-      b.querySelector('b')!.textContent = e.name;
+      b.querySelector('b')!.textContent = sentence(e.name);
       b.querySelector('small')!.textContent = e.blurb;
       b.querySelector('.shop-price')!.textContent = `$${fmtCash(e.price)}`;
       this.list.append(b);
@@ -268,7 +269,7 @@ export class CurbsideShopSheet implements Panel {
       const state = h.state(id);
       el.dataset.state = state;
       el.style.display = state === 'locked' ? 'none' : '';
-      el.querySelector('.shop-price')!.textContent = state === 'owned' ? 'OWNED' : `$${fmtCash(price)}`;
+      el.querySelector('.shop-price')!.textContent = state === 'owned' ? 'Owned' : `$${fmtCash(price)}`;
     }
   }
 }
@@ -299,7 +300,7 @@ export class CurbsideStatsSheet implements Panel {
     this.root = root;
     this.nav = new ScrollNav(root, () => this.body);
     card.innerHTML = `
-      <header class="sheet-head"><h2>PROGRESS</h2></header>
+      <header class="sheet-head"><h2>Progress</h2></header>
       <div class="sheet-body" data-scroll></div>`;
     card.querySelector('.sheet-head')!.append(closeButton(this.nav, () => this.back()));
     this.body = card.querySelector('.sheet-body')!;
@@ -331,8 +332,8 @@ export class CurbsideStatsSheet implements Panel {
       .join('');
     this.body.innerHTML = `
       <div class="stats-top">
-        ${pct === null ? '' : `<div class="stats-done"><div class="stats-ring"><svg viewBox="0 0 80 80" aria-hidden="true"><defs><linearGradient id="stats-grad"><stop offset="0" stop-color="#2ee6ff"/><stop offset="1" stop-color="#ff2e88"/></linearGradient></defs><circle class="track" cx="40" cy="40" r="32" pathLength="100"/><circle class="fill" cx="40" cy="40" r="32" pathLength="100" style="stroke-dasharray:${pct} 200"/></svg><b>${pct}%</b></div><span>COMPLETION</span></div>`}
-        <div class="stats-headline"><span>CASH</span><b>$${fmtCash(m.cash)}</b></div>
+        ${pct === null ? '' : `<div class="stats-done"><div class="stats-ring"><svg viewBox="0 0 80 80" aria-hidden="true"><circle class="track" cx="40" cy="40" r="32" pathLength="100"/><circle class="fill" cx="40" cy="40" r="32" pathLength="100" style="stroke-dasharray:${pct} 200"/></svg><b>${pct}%</b></div><span>complete</span></div>`}
+        <div class="stats-headline"><span>Cash</span><b>$${fmtCash(m.cash)}</b></div>
       </div>
       <div class="stats-grid">${sections}</div>`;
     this.body.scrollTop = 0;

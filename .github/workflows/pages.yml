@@ -147,6 +147,8 @@ jobs:
               npm run test:curbside:sound
           - name: touch
             run: npm run test:curbside:detail
+          - name: every Curbside screen
+            run: npm run test:curbside:screens
           - name: phone TETHER
             run: |
               export TETHER_DIST=dist-demo/tether
