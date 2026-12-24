@@ -53,7 +53,7 @@ Run these from the repository root with Playwright Chromium available. The campa
 
 ```sh
 npx vite-node scripts/director-sample.ts
-npm test -- tests/director.test.ts tests/directorCampaign.test.ts tests/directorPublish.test.ts tests/directorSequence.test.ts tests/directorSound.test.ts
+npm test -- tests/directorPlayback.test.ts tests/director.test.ts tests/directorCampaign.test.ts tests/directorPublish.test.ts tests/directorSequence.test.ts tests/directorSound.test.ts
 npm run build:demo
 BACKEND=webgl npm run test:director
 CAMPAIGN=1 WATCH_TAKE=1 npm run test:director
