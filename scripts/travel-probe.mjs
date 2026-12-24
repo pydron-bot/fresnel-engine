@@ -318,7 +318,7 @@ try {
       }
       await snap(`${from}-${to}-later`);
       if (!args.menu && !args.old) await page.keyboard.up('KeyW');
-      const { frames, crossing } = await page.evaluate((n) => ({ frames: window.__travel.frames.slice(), crossing: window.curbsidePage.crossings.slice(n)[0] ?? null }), before);
+      const { frames, hits, crossing } = await page.evaluate((n) => ({ frames: window.__travel.frames.slice(), hits: window.__travel.hits ?? [], crossing: window.curbsidePage.crossings.slice(n)[0] ?? null }), before);
       let still = 0;
       // The same for the way there, while the next place got ready, and from the hand-over on.
       const longest = { way: 0, over: 0 };
@@ -347,8 +347,10 @@ try {
         readyInS: Math.round((crossing?.readyInMs ?? NaN) / 1000), frameMs: Math.round(median(gaps.free)), frameWhilePreparingMs: Math.round(median(gaps.busy)), speedBefore: last && +last.speed.toFixed(1), speedAfter: +now.speed.toFixed(1), now, later,
       };
       r.boot = boot ?? (await lastBoot());
+      r.hits = hits;
       out.push(r);
       say(`${leg}: ${r.seamless ? 'on the road' : 'ONE AFTER THE OTHER'}; still ${r.stillMs} ms (${r.stillOnTheWayMs} on the way, ${r.stillGoingOverMs} going over), task ${r.taskMs} ms, slice ${r.longestStepMs} ms, ready in ${r.readyInS} s, frames ${r.frameMs} / ${r.frameWhilePreparingMs} ms, speed ${r.speedBefore} to ${r.speedAfter}, cars near ${now.traffic}, police ${now.police}, compiled in play ${later.inPlay}`);
+      if (hits.length) console.log(`  the car lost ${hits.reduce((n, h) => n + h.lost, 0)} health in ${hits.length} frames: ${JSON.stringify(hits.slice(0, 6))}`);
       if (still > 500) console.log(`  the page in the longest still time, ms into it: on the way ${during.way.slice(0, 300)}; going over ${during.over.slice(0, 300)}`);
       if (!boot) printBoot(r.boot);
       if (later.inPlay) console.log(`  compiled in play: ${later.compiled.slice(-later.inPlay).join(', ')}`);
