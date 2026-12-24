@@ -275,13 +275,18 @@ export class SteamVents {
   }
 }
 
-// ---- Water: rings, the disturbers' field, splashes ----------------------------------------------------------------
+// ---- Water: the disturbers' field, wakes, splashes ----------------------------------------------------------------
 
 /** A body on the water this frame: what its foam and spray need, and its bulk for the waves round it. */
 export interface WaterBody extends WakeBody, WaterBodyInput {}
 
 /** Something that stays where it floats: a moored boat, a buoy. */
 export interface Floater { x: number; z: number; yaw: number; length: number; beam: number; kind: WakeKind }
+
+/** Glow sprites' flat quad (the original's `GlowSprites.addFlat` signature). */
+export interface FlatGlows {
+  addFlat(x: number, y: number, z: number, heading: number, w: number, l: number, r: number, g: number, b: number, shape: number): void;
+}
 
 /** How many bodies a tier tracks in the water field (`WATER_DISTURBER_CAPS`). */
 export function waterBodyCap(tier: QualityTier): number {
