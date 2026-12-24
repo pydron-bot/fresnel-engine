@@ -9,9 +9,10 @@
  *
  * On maps with no opening / gate job (Low Key, Northridge, Test Lake): all three are open from the start.
  */
+import { isPlaceId, placeFor, PLACES } from '../places/index';
 
-export const CITY_OPENING_JOB = 's1-wrongstop';
-export const CITY_SIDE_MODES_AFTER = 's2-noise';
+export const CITY_OPENING_JOB = PLACES.city.story.openingJob!;
+export const CITY_SIDE_MODES_AFTER = PLACES.city.story.sideModesAfter!;
 export const SIDE_MODES_UNLOCK = 'sideModes';
 
 export interface TitleGatingSave {
@@ -30,7 +31,7 @@ export interface TitleOffer {
 }
 
 export interface TitleGatingMapConfig {
-  /** Map id (`'city'`, `'lowkey'`, `'northridge'`, `'testlake'`). Defaults to `'city'`. */
+  /** Map id (`places/ids.ts`). Defaults to `'city'`. */
   mapId?: string;
   /** Override the map's opening job id (`null` = no cold open). */
   openingJob?: string | null;
@@ -39,9 +40,10 @@ export interface TitleGatingMapConfig {
 }
 
 function resolveJobs(cfg?: TitleGatingMapConfig): { openingJob: string | null; sideModesAfter: string | null } {
-  const isCity = !cfg?.mapId || cfg.mapId === 'city';
-  const openingJob = cfg && 'openingJob' in cfg ? (cfg.openingJob ?? null) : (isCity ? CITY_OPENING_JOB : null);
-  const sideModesAfter = cfg && 'sideModesAfter' in cfg ? (cfg.sideModesAfter ?? null) : (isCity ? CITY_SIDE_MODES_AFTER : null);
+  // (A map nobody knows opens everything.)
+  const own = !cfg?.mapId || isPlaceId(cfg.mapId) ? placeFor(cfg?.mapId).story : { openingJob: null, sideModesAfter: null };
+  const openingJob = cfg && 'openingJob' in cfg ? (cfg.openingJob ?? null) : own.openingJob;
+  const sideModesAfter = cfg && 'sideModesAfter' in cfg ? (cfg.sideModesAfter ?? null) : own.sideModesAfter;
   return { openingJob, sideModesAfter };
 }
 

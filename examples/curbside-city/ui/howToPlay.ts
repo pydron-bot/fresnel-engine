@@ -41,7 +41,7 @@ export function touchHowToRows(s: HowToTouchSettings): HowToBinding[] {
 /** 1:1 with original Curbside `src/ui/howToPlay.ts` `CONTROLS`. */
 export const HOW_TO_CONTROLS: Record<Exclude<InputDevice, 'touch'>, { title: string; rows: readonly HowToBinding[] }> = {
   keyboard: {
-    title: 'KEYBOARD & MOUSE',
+    title: 'Keyboard and mouse',
     rows: [
       ['Walk / steer', '[[W]][[A]][[S]][[D]] or arrows'],
       ['Sprint', '[[Shift]]'],
@@ -59,7 +59,7 @@ export const HOW_TO_CONTROLS: Record<Exclude<InputDevice, 'touch'>, { title: str
     ],
   },
   gamepad: {
-    title: 'CONTROLLER',
+    title: 'Controller',
     rows: [
       ['Walk / steer', 'Left stick'],
       ['Aim', 'Right stick'],
@@ -79,13 +79,13 @@ export const HOW_TO_CONTROLS: Record<Exclude<InputDevice, 'touch'>, { title: str
 export const HOW_TO_TIPS: ReadonlyArray<readonly [title: string, text: string]> = [
   ['Chain it', 'Anything within 3 s of the last stunt builds a combo, up to ×10.'],
   ['Score', 'Drifts, near misses, smashes, hit & runs, knockouts, carjacks, explosions and ramp jumps.'],
-  ['Bank it', 'When a chain ends its points bank as cash (more with stars on). WASTED or BUSTED first and the chain is lost.'],
-  ['Heat', "At one or two stars, hide until the turquoise bar fills. Leaving the circle is twice as fast. At three or more, lose sight and leave the circle, or use Pay 'n' Spray (S on the radar)."],
+  ['Bank it', 'When a chain ends its points bank as cash (more with stars on). Get wasted or busted first and the chain is lost.'],
+  ['Heat', "At one or two stars, hide until the bar fills. Leaving the circle is twice as fast. At three or more, lose sight and leave the circle, or use Pay 'n' Spray (S on the radar)."],
   ['Busted', 'Caught by the police: a fine, your guns gone and the chain lost. Stand still with empty hands and they cuff you rather than shoot.'],
-  ['Survive', 'Grab health and armour crates. WASTED costs the chain, your guns and a hospital bill; your best score is kept.'],
-  ['CRED', 'Every life earns CRED: points, time, stars and cash. Fill a level and the WASTED or BUSTED screen offers three perks; pick one, it stays for good. Perks are off in the Chaos Run and races.'],
-  ['Cash & shop', "Spend it at the safehouse door ('H' on the radar): armour, ammo, upgrades. SHOP is in the pause menu nearby."],
-  ['Activities', "Purple gems start frenzies; ringing payphones ('M') give jobs; 'R' starts a race; '$' buys the cars on its list; a taxi earns fares; 40 packages hide in alleys. Frenzies, races, exports, fares and the Chaos Run open after the second story job, MAKE SOME NOISE. PROGRESS in the pause menu tracks it all."],
+  ['Survive', 'Grab health and armour crates. Getting wasted costs the chain, your guns and a hospital bill; your best score is kept.'],
+  ['CRED', 'Every life earns cred: points, time, stars and cash. Fill a level and the wasted or busted screen offers three perks; pick one, it stays for good. Perks are off in the Chaos Run and races.'],
+  ['Cash & shop', "Spend it at the safehouse door ('H' on the radar): armour, ammo, upgrades. The shop is on the pause menu too."],
+  ['Activities', "Violet diamonds ('!') start frenzies; ringing payphones ('M') give jobs; 'R' starts a race; '$' buys the cars on its list; a taxi earns fares; 40 packages hide in alleys. Frenzies, races, exports, fares and the Chaos Run open after the second story job, Make Some Noise. Progress, on the pause menu, tracks it all."],
   ['Radar', RADAR_LEGEND_LINE],
 ];
 
@@ -106,7 +106,7 @@ export class HowToPlay implements Panel {
     this.root = root;
     this.nav = new MenuNav(root);
     card.innerHTML = `
-      <header class="sheet-head"><h2>HOW TO PLAY</h2><div class="tabs"></div></header>
+      <header class="sheet-head"><h2>How to play</h2><div class="tabs"></div></header>
       <div class="sheet-body howto" data-scroll>
         <div class="howto-controls"></div>
         <div class="howto-tips"></div>

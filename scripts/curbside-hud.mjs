@@ -91,37 +91,34 @@ try {
             varPx('safe-b', s ? 20 : 0);
             for (const [k, v] of Object.entries({
               '.ui-wanted-stars': '★★★☆☆',
-              '.ui-wanted-pop': 'WANTED',
+              '.ui-wanted-pop': 'WANTED ACROSS TOWN',
               '.ui-score-main': '110,954',
-              '.ui-score-best': 'BEST 120,100',
-              '.ui-score-feed': 'COP WRECKED +2500 ×5',
+              '.ui-score-best': 'Best 120,100',
+              '.ui-score-feed': 'Cop wrecked +2500 ×5',
               '.cash-num': '$3,374',
               '.cash-chip': '+$374',
-              '.act-label': 'SHORE LEAVE',
+              '.act-label': 'Shore Leave',
               '.act-timer': '1:23',
-              '.act-goal': 'FIND RICO’S 3 COOLERS · 1/3',
+              '.act-goal': 'Find Rico’s 3 coolers · 1 of 3',
             }))
               $(k).textContent = v;
             $('.ui-wanted-hud').hidden = false;
             $('#activity').hidden = false;
             $('.cash-chip').className = 'cash-chip up';
             $('.cash-chip').style.opacity = 1;
-            show('#toast', '+$374 · COMBO BANKED (6800 pts)');
-            show('#scanner-bar', 'DISPATCH: WANTED (3★) — TEAL Sports GT in COBBLE ROW (Disturbance)');
-            show('#combo-chip', '🔥 1000 pts ×2 (0.6s)');
-            for (const [a, k] of [
-              ['topbar', '#topbar'],
-              ['speedo', '#speedo'],
-              ['hud-right', '#weapon-hud'],
-              ['hud-score', '.ui-score-hud'],
-            ])
-              varPx(a + '-bottom', Math.ceil($(k).getBoundingClientRect().bottom));
+            show('#toast', 'Combo banked: $374 for 6,800 points');
+            show('#scanner-bar', 'Dispatch: teal Sports GT in Cobble Row, disturbance. All units');
+            show('#combo-chip', '1,000 ×2');
+            // Worst case: everything that would have left the screen by now is up.
+            for (const e of document.querySelectorAll('.away, .quiet')) e.classList.remove('away', 'quiet');
+            $('#vitals .armour').hidden = false;
             const els = [
               '#topbar',
               '.hud-pause',
               '#speedo',
               '#weapon-hud',
               '#radar-wrap',
+              '#vitals',
               '.ui-wanted-hud',
               '#activity',
               '#scanner-bar',
@@ -158,7 +155,9 @@ try {
             const touches = [];
             for (const a of recs)
               for (const b of recs) {
-                if (a.i >= b.i || a.i > 11 || (a.i === 10 && b.i === 11)) continue;
+                if (a.i >= b.i || a.i > 12 || (a.i === 11 && b.i === 12)) continue;
+                // The pause button is one of the row.
+                if (a.key === '#topbar' && b.key === '.hud-pause') continue;
                 if (a.r > b.x && a.x < b.r && a.b > b.y && a.y < b.b) touches.push([a.key, b.key].join('/'));
               }
             return { recs, touches };
@@ -169,6 +168,7 @@ try {
         cases++;
         if (data.touches.length) {
           console.error(mode, w, h, hand, data.touches);
+          for (const r of data.recs) if (data.touches.join('/').split('/').includes(r.key)) console.error('  ', JSON.stringify(r));
           process.exitCode = 1;
         }
       }

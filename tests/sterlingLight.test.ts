@@ -2,7 +2,8 @@ import { apronMarkings, quayHardware } from '../examples/curbside-city/quayFinis
 import { cranes, stacks } from '../examples/curbside-city/sterling';
 import { describe, expect, it } from 'vitest';
 import { createSkyState, sampleSky } from '../src/index';
-import { STERLING_SKY_KEYS, CURBSIDE_SKY_KEYS, curbsideGradeExposure } from '../examples/curbside-city/curbsideLook';
+import { CURBSIDE_SKY_KEYS, curbsideGradeExposure } from '../examples/curbside-city/curbsideLook';
+import { STERLING_SKY_KEYS } from '../examples/curbside-city/places/sterling';
 
 describe('Port Sterling lighting', () => {
   it('preserves window and moon schedules, including the midnight wrap', () => {

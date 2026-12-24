@@ -1266,6 +1266,9 @@ export class GamePipeline {
     }
     const visit = (o: THREE.Object3D) => {
       if (o.userData?.noPrewarm) return;
+      // A hidden mesh whose model never came (a cast with no weapons, say) has nothing to compile.
+      const g = (o as THREE.Mesh).geometry;
+      if (!o.visible && g && !g.hasAttribute('position')) return;
       if (!o.visible && (includeHidden || forced.has(o))) {
         o.visible = true;
         undo.push(() => { o.visible = false; });

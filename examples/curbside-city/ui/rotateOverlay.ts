@@ -27,7 +27,7 @@ export class RotateOverlay {
     el.hidden = true;
     el.innerHTML = `
       <div class="rotate-phone">${FRONT_DOOR_ICONS.phone}</div>
-      <b>ROTATE YOUR PHONE</b>
+      <b>Turn your phone</b>
       <span>Curbside plays in landscape</span>`;
     parent.append(el);
     this.root = el;

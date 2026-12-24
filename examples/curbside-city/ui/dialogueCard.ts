@@ -4,6 +4,7 @@
  */
 import './dialogueCard.css';
 import { MenuNav, menuButton, overlay, type Panel } from '../../../src/ui/menuNav';
+import { properName } from './words';
 
 export interface StoryDialogueLine {
   readonly who: string;
@@ -47,7 +48,7 @@ export class CurbsideDialogueCard implements Panel {
     this.nav = new MenuNav(root);
     const body = document.createElement('div');
     body.className = 'dlg-body';
-    this.okBtn = menuButton('CONTINUE', { primary: true, className: 'dlg-ok' });
+    this.okBtn = menuButton('Continue', { primary: true, className: 'dlg-ok' });
     const actions = document.createElement('div');
     actions.className = 'prog-actions';
     actions.append(this.okBtn);
@@ -73,7 +74,7 @@ export class CurbsideDialogueCard implements Panel {
     const lineHtml = lines
       .map(
         (l) =>
-          `<div class="dlg-line" data-who="${speakerBadgeFor(l.who)}"><span class="dlg-who">${escapeHtml(l.who.replace(/[^A-Z]/g, '').slice(0, 1) || '?')}</span><span class="dlg-text"><b>${escapeHtml(l.who)}</b>${escapeHtml(l.text)}</span></div>`,
+          `<div class="dlg-line" data-who="${speakerBadgeFor(l.who)}"><span class="dlg-who">${escapeHtml(l.who.replace(/[^A-Z]/g, '').slice(0, 1) || '?')}</span><span class="dlg-text"><b>${escapeHtml(properName(l.who))}</b>${escapeHtml(l.text)}</span></div>`,
       )
       .join('');
     this.card.querySelector('.dlg-body')!.innerHTML = `

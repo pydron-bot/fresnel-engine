@@ -26,11 +26,14 @@ export default defineConfig({
         'kits/characters/index': resolve(__dirname, 'src/kits/characters/index.ts'),
         'kits/combat/index': resolve(__dirname, 'src/kits/combat/index.ts'),
         'kits/stylized/index': resolve(__dirname, 'src/kits/stylized/index.ts'),
+        // Offline play: the browser half, and the Vite plugin (Node only).
+        'offline/index': resolve(__dirname, 'src/offline/index.ts'),
+        'vite/index': resolve(__dirname, 'src/vite/index.ts'),
       },
       formats: ['es'],
     },
     rollupOptions: {
-      external: (id) => id === 'three' || id.startsWith('three/'),
+      external: (id) => id === 'three' || id.startsWith('three/') || id.startsWith('node:'),
       output: {
         preserveModules: true,
         preserveModulesRoot: 'src',
