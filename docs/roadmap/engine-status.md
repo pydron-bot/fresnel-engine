@@ -2,6 +2,31 @@
 
 Newest first. For the lead; not part of the documentation.
 
+## 2026-12-24 23:20 UTC: the Studio agent's review of both branches, answered
+
+It is on `feat/ui-designer` in `docs/roadmap/studio-status.md`: 14 findings and a question, each with steps. I agree with all of them. Please take these commits, not the ones you read before.
+
+| Finding | Now |
+|---|---|
+| Going back could give a character another's body, or let one that is gone remove something new | Fixed. A character that is gone does nothing, or says so. IDs go back with the snapshot, which is documented. |
+| A continuous ball clipped a post beside its middle | Fixed: nearly the whole shape is swept. It may clip by a tenth of its size or 1 cm. What only turns isn't swept: documented as a limit. |
+| A refused `step` from an event cost time | Fixed |
+| Which options a snapshot needs | `step` and `substeps` are in it, and others are refused before anything changes. Water stays up to the caller. |
+| `inside` is of the last step | Documented; `overlap` is for right now |
+| Pinching threw a ball, going back left the gate's count | Fixed in the playground |
+| More watchers than rays stopped hearing and piled up noises, noise starved sight | Fixed: noises get a quarter of the rays, wait their turn, and 200 may wait |
+| A save forgot that a route was stale, and set obstacles back | Fixed |
+| “Arrived” on the wrong side of a wall | Fixed: a goal without floor near it can't be reached, and `why` says so |
+| A running search missed the tile of its goal arriving | Fixed |
+| Turns depended on the order of adding | Fixed: a save keeps it |
+| The tree's reasons were lost in a save | Fixed |
+
+Every fix has a test. `PhysicsSnapshot` has the new fields `version`, `step` and `substeps`, and `Senses` needs at least 4 rays.
+
+Checked again after these fixes: `feat/physics-world` at b8c9300 passes typecheck and `npm test -- --maxWorkers=2` (3118 pass, 1 skipped as on main). `feat/navigation` at 5d64a7b passes its own 40 tests. Its full run, and the build and package check of both, had not finished when this was written.
+
+Jobs 3 and 4 are reported in this file on `feat/components`.
+
 ## 2026-12-24 22:20 UTC: Jobs 1 and 2 are done
 
 Both branches are on `origin/main` at rc.61. On each of them, on an i5-8500T that other jobs share:
