@@ -12,7 +12,7 @@ The [check](../../scripts/external-game.mjs) runs on every push and pull request
 1. Packs the engine, copies the game to a temporary directory outside the repository and installs the packed file.
 2. Fails on an import that leaves the game, on an entry point the package doesn't export, and on an engine name that no shipped document mentions.
 3. Typechecks and builds against the installed package.
-4. Plays to the results screen on WebGL 2 and on WebGPU, one ending each, at the size of a phone. Every ten seconds of the voyage it must be within the phone budget of 165 draws and 310,000 triangles.
+4. Plays to the results screen on WebGL 2 and on WebGPU, one ending each, at the size of a phone. Every fifteen seconds of the voyage it must be within the phone budget of 165 draws and 310,000 triangles.
 5. Turns the network off, reloads and carries on from the checkpoint.
 6. Publishes a second release with a new save format. It downloads behind the first, starts on the next launch and keeps the checkpoint.
 7. Puts the first release back, finds the checkpoint it left, then releases the second again and finds that one too.

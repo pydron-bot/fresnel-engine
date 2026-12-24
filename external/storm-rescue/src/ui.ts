@@ -1,5 +1,5 @@
 /** Everything drawn over the sea: the title, the instruments, the radio, the choice, the pause menu and the morning. */
-import type { NavCommand } from 'fresnel-engine';
+import { eventTime, type NavCommand } from 'fresnel-engine';
 import { Chart } from './chart';
 import type { Spot } from './layout';
 import { PEOPLE, person, type PersonId } from './people';
@@ -87,7 +87,7 @@ export class Ui {
     on('choose-lanterns', () => act.choose('lanterns'));
     on('again', () => act.again());
     on('home', () => act.quit(), 'back');
-    el('radio').addEventListener('click', () => act.skip());
+    this.tapRadio();
     on('reload', () => act.reload());
     on('apply', () => act.reload());
     for (const id of ['music', 'effects'] as const) el<HTMLInputElement>(`set-${id}`).addEventListener('input', (e) => act.set({ [id]: Number((e.target as HTMLInputElement).value) / 100 }));
@@ -96,6 +96,21 @@ export class Ui {
       act.set({ quality: (e.target as HTMLSelectElement).value as Settings['quality'] });
       el('apply').hidden = false;
     });
+  }
+
+  /** A quick tap on the radio. It lies over the thumbs' area, so it takes nothing away from the stick or the camera. */
+  private tapRadio(): void {
+    const radio = el('radio');
+    let down: { id: number; x: number; y: number; t: number } | null = null;
+    addEventListener('pointerdown', (e) => {
+      const r = radio.getBoundingClientRect();
+      if (this.speaking && e.clientX > r.left && e.clientX < r.right && e.clientY > r.top && e.clientY < r.bottom) down = { id: e.pointerId, x: e.clientX, y: e.clientY, t: eventTime(e) };
+    }, { capture: true, passive: true });
+    addEventListener('pointerup', (e) => {
+      if (down?.id !== e.pointerId) return;
+      if (eventTime(e) - down.t < 300 && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 12) this.act.skip();
+      down = null;
+    }, { capture: true, passive: true });
   }
 
   // ---------------------------------------------------------------- panels
@@ -367,7 +382,7 @@ export class Ui {
     this.set('end-hull', `${Math.round(o.hull * 100)}%`);
     this.set('end-best', o.better ? 'Your best yet' : o.best ? `Best ${o.best.people} in ${clock(o.best.seconds)}` : '');
     this.set('end-other', o.both ? 'Both endings seen. Skarv thanks you, Rescue Seven.' : e.other);
-    el('end-crew').innerHTML = PEOPLE.map((p, i) => `<li style="--i:${i}">${portrait(p.id as Speaker)}<div><b>${p.name}</b><span>${o.picked.includes(p.id) ? 'pulled out by the Nordlys' : p.note}</span></div></li>`).join('');
+    el('end-crew').innerHTML = PEOPLE.map((p, i) => `<li style="--i:${i}"${o.picked.includes(p.id) ? ' class="picked"' : ''}>${portrait(p.id as Speaker)}<div><b>${p.name}</b><span>${o.picked.includes(p.id) ? 'pulled out by the Nordlys' : p.note}</span></div></li>`).join('');
     this.show('results');
   }
 

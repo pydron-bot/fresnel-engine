@@ -125,6 +125,8 @@ export class Game {
     this.sound.start();
     this.prepare();
     this.last = c;
+    // Taken up after an ending, it is the checkpoint again.
+    this.saves.keep(c);
     this.world.setWreck(c.stage === 'adrift' || c.stage === 'edda' || c.stage === 'return');
     this.story.resume(c);
     this.world.jump(this.story.mood);

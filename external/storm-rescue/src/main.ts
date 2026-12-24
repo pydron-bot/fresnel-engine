@@ -96,7 +96,7 @@ async function boot(): Promise<void> {
   // The title has its own tune: it starts with the first tap or key, wherever that lands.
   for (const type of ['click', 'keydown'] as const) addEventListener(type, () => sound.start(), { once: true });
   // Every button answers while the other thumb steers.
-  delegateTaps(document.body, 'button, #radio');
+  delegateTaps(document.body);
   play.toTitle();
   loop.start();
   if (query.has('pilot')) play.pilotOn = true;

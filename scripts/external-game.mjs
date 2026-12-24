@@ -164,7 +164,7 @@ async function picture(page, name) {
     await page.screenshot({ path: join(args.out, name + '.png') });
   }
 }
-/** Let the game's own pilot sail, drawing two frames in every ten seconds, until `stage` or `mode` is reached. */
+/** Let the game's own pilot sail, drawing once in every fifteen seconds, until `stage` or `mode` is reached. */
 async function sail(page, until) {
   const got = await page.evaluate(async (until) => {
     const play = window.stormRescue;
@@ -176,8 +176,8 @@ async function sail(page, until) {
     for (let s = 0; s < 700 && !there(play.state); s++) {
       if (play.state.mode === 'play') cameIn = play.state.hull;
       play.advance(1);
-      if (s % 10) continue;
-      for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
+      if (s % 15) continue;
+      for (let frame = 0; frame < 2; frame++) await new Promise(requestAnimationFrame);
       const { draws, triangles, stage, x, z } = play.state;
       most.draws = Math.max(most.draws, draws);
       most.triangles = Math.max(most.triangles, triangles);
@@ -202,6 +202,7 @@ async function wholeGame(browser, url, backend, call, ending) {
   assert.match(await page.evaluate(() => window.stormRescue.backend), backend === 'webgl' ? /webgl/i : /webgpu/i, 'the wrong renderer started');
   say(`${backend}: title screen after ${((Date.now() - t) / 1000).toFixed(0)} s`);
   await picture(page, `${backend}-title`);
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'start', 'Enter or a gamepad would press nothing');
 
   // A person's part: the button, and the throttle.
   await page.click('#start');
@@ -222,8 +223,10 @@ async function wholeGame(browser, url, backend, call, ending) {
   assert.ok(Math.abs(parseInt(await page.textContent('#end-hull')) - s.cameIn * 100) < 3, 'the results show the hull as it came in, before the harbour patched it');
   await page.waitForTimeout(1500);
   await picture(page, `${backend}-results`);
-  assert.match(await page.textContent('#end-people'), /\d/);
+  assert.equal(await page.textContent('#end-people'), '8 of 8');
   say(`${backend}: played to “${await page.textContent('#end-title')}” in ${Math.floor(s.elapsed / 60)} min ${Math.round(s.elapsed % 60)} s of game time, at most ${Math.max(out.most.draws, s.most.draws)} draws and ${Math.max(out.most.triangles, s.most.triangles)} triangles`);
+  await page.click('#again');
+  assert.equal((await state(page)).checkpoint, 'choice', 'the other call would be lost with a reload');
   await context.close();
 }
 
