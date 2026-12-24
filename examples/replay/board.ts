@@ -1,7 +1,8 @@
 import * as T from 'three/webgpu';
 import { nightfall } from '../tethered/src/sim/map';
 import type { Route } from './tracks';
-import { fitRegion, mapCanvas, roofs } from './regions';
+import { placeFor } from '../curbside-city/places/index';
+import { boards, fitRegion, mapCanvas, roofs } from './regions';
 
 /** Orthographic diorama. All measurements on the board and all tracks use metres. */
 export function makeBoard(route: Route) {
@@ -10,7 +11,7 @@ export function makeBoard(route: Route) {
   const light = new T.DirectionalLight(0xa2d7ff, 2.25);
   light.position.set(3, 8, 4);
   scene.add(new T.HemisphereLight(0xb7d8ff, 0x293447, 1.45), light);
-  const region = route.city && route.map !== 'city' ? route.map : null;
+  const region = route.city && boards[route.map] ? route.map : null;
   const blocks: {
     x: number;
     y: number;
@@ -62,7 +63,7 @@ export function makeBoard(route: Route) {
         width + 0.5,
         depth + 0.5,
         0.65,
-        region === 'lowkey' ? 0xf1a47c : region === 'northridge' ? 0xa6c9da : 0xd7c591,
+        placeFor(region).board.roof,
         height,
         angle,
       );

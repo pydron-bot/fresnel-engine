@@ -6,6 +6,7 @@
  */
 import type { MusicDef } from '../../../src/audio/musicTypes';
 import { ProceduralMusicEngine, scoreBars } from '../../../src/audio/musicEngine';
+import { KIT_DRUMS, KIT_RATE, renderKitDrum } from '../../../src/audio/bandKit';
 import { DRUM_HITS } from '../../../src/audio/drums';
 import { midiHz, parseNotes } from '../../../src/audio/notes';
 import { ScoreEditor, barSeconds, formSections, starterScore, type Lane } from './score-editor';
@@ -71,7 +72,16 @@ export class MusicPanel {
       audition: (m, lane) => this.audition(m, lane),
       drum: (s, soft) => {
         const c = this.ctx();
-        DRUM_HITS[s as keyof typeof DRUM_HITS]?.(c, out!, c.currentTime + 0.01, 0.5, soft ? 0.5 : 1, 2);
+        const kit = KIT_DRUMS.find((d) => d === s);
+        if (!kit) {
+          DRUM_HITS[s as keyof typeof DRUM_HITS]?.(c, out!, c.currentTime + 0.01, 0.5, soft ? 0.5 : 1, 2);
+          return;
+        }
+        const data = renderKitDrum(kit);
+        const source = new AudioBufferSourceNode(c, { buffer: new AudioBuffer({ length: data.length, sampleRate: KIT_RATE }) });
+        source.buffer!.copyToChannel(data as Float32Array<ArrayBuffer>, 0);
+        source.connect(new GainNode(c, { gain: soft ? 0.25 : 0.5 })).connect(out!);
+        source.start();
       },
       playFrom: (pos, loop) => {
         this.stop();

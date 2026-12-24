@@ -74,6 +74,15 @@ describe('Exo Genesis & Sign Off music / voice data', () => {
     expect(dir.mutedLayers.has('drums')).toBe(false);
   });
 
+  it('sets a music layer from game state every frame without flipping it back', () => {
+    const dir = new MusicDirector();
+    for (let i = 0; i < 3; i++) dir.setLayer('drums', false);
+    expect([...dir.mutedLayers]).toEqual(['drums']);
+    for (let i = 0; i < 3; i++) dir.setLayer('drums', true);
+    dir.setLayer('bass', true);
+    expect(dir.mutedLayers.size).toBe(0);
+  });
+
   it('exposes Sign Off formant voice profiles for all 7 fighters', () => {
     expect(Object.keys(VOICE_PROFILES)).toEqual(
       expect.arrayContaining(['dale', 'rox', 'hollis', 'mumbles', 'margaret', 'gus', 'gideon'])

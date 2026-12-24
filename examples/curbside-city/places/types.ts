@@ -1,0 +1,215 @@
+/**
+ * What makes one of Curbside's maps itself. Each map is one file here (`places/<id>.ts`) holding a {@link CurbsidePlace};
+ * the rest of the game asks the registry (`places/index.ts`) and never tests a map's name. Geometry (roads, lots, props,
+ * jobs) stays in the map's JSON, which the Studio edits. docs/curbside-places.md walks through adding one.
+ */
+import type { AgxGradeTuning, CollisionWorld, LifeCycleSpawns, QualityTier, SkyKey } from '../../../src/index';
+import type { CityMapFile, TrafficProfile } from '../../../src/kits/urban/index';
+import type { PlaceFoliage } from '../foliage/plan';
+import type { BarkBank } from '../citizensAndGangs';
+import type { Place as SoundPlace } from '../citySounds';
+import type { ScorePlace } from '../music/places';
+import type { NightRoute } from '../nightCircuit';
+import type { CurbsideTrafficArchetype } from '../trafficProfile';
+import type { MapProp } from '../workshop/mapFile';
+import type { CurbsideMapId } from './ids';
+
+export interface CurbsideMapMeta {
+  id: CurbsideMapId;
+  name: string;
+  tagline: string;
+  defaultHour: number;
+  hasWater: boolean;
+  waterLevel: number;
+  hasSnow: boolean;
+  hasShark: boolean;
+  crossingTo?: { targetMap: CurbsideMapId; label: string; x: number; z: number }[];
+}
+
+/** The title screen's entry for a place. */
+export interface PlaceTitle {
+  /** Its row among the maps. */
+  order: number;
+  /** Off the title's list (still opened by address and from the Studio). */
+  hidden?: boolean;
+  /** As in "welcome to …". */
+  place: string;
+  /** Under its name on the button that goes there, and from particular places. */
+  sub: string;
+  subFrom?: Partial<Record<CurbsideMapId, string>>;
+  icon: 'sun' | 'peak' | 'map';
+  /** Under OBSERVE and STREET DETAIL when it is the map being played. */
+  observe: string;
+  detail: string;
+}
+
+/** What the sky dome draws beyond sun, stars, cloud and storm (`island/sky.ts`). */
+export interface PlaceSky {
+  /** The light show: a red reef dusk, green and violet curtains at night, or meteors. */
+  show?: 'reef-dusk' | 'aurora' | 'meteors';
+  /** Hills round the horizon, or snow-capped mountains. */
+  ridges?: 'hills' | 'alpine';
+  /** Buildings round the horizon: how much of them stands at each bearing (0..1), and chimneys with red lamps. */
+  skyline?: { coast(bearing: number): number; chimneys?: boolean };
+  /** Which of the engine's cloud looks drifts over in fair weather. */
+  clouds: 'Fair-weather cumulus' | 'Layered stratus';
+}
+
+export interface PlaceLook {
+  /** The light by the hour, and the grade over it. */
+  keys: readonly SkyKey[];
+  grade: Readonly<AgxGradeTuning>;
+  sky: PlaceSky;
+  /** The last word on the frame's fog (its colour, near and far), after the hour and the weather have set it. */
+  air?(fog: { color: { r: number; g: number; b: number }; near: number; far: number }, sky: { hour: number; mist: number }): void;
+}
+
+export interface PlaceGround {
+  /** The land under everything: a meadow or a forest floor. Null: paved, with yards. */
+  biome: 'meadow' | 'forest' | null;
+  /** Roads that bend (`via` points): the map builder's own centre lines follow them. */
+  bends: boolean;
+  /** Cut every bending road into short straights for traffic, not only the bridges'. */
+  shapeRoads?: boolean;
+  /** Mountains in relief from the map's `mountain` areas, in place of the builder's flat ones. */
+  relief?: boolean;
+  /** Working docks: concrete slabs on the paving, ballast beside it and a grey-green channel. */
+  quay?: boolean;
+  /** The offshore sea: how steep its chop is and its deep and shallow colours. */
+  sea: { chop: number; deep: number; shallow: number };
+}
+
+export interface PlaceBuildings {
+  /** City blocks: the map builder draws the lots (at their full heights), and cameras see through them. */
+  blocks: boolean;
+  /** Paints for the walls of plain lots (left out: the pastel set, or the country set on a country map). */
+  walls?: readonly string[];
+  /** Brick, stone and concrete between the paint. */
+  masonry?: boolean;
+  /** Which lots get a pitched roof: all, the older districts' or none. */
+  pitched: 'all' | 'old' | 'none';
+  /** Shops' striped awnings. */
+  awnings: boolean;
+  /** Modelled shopfronts. */
+  fronts?: 'neon' | 'port';
+}
+
+export interface PlaceStreets {
+  traffic: TrafficProfile;
+  /** Metres of road per moving car, where the roads can't take a full load. */
+  metresPerCar: number;
+  /** What it always has one of on the road. */
+  always: readonly CurbsideTrafficArchetype[];
+}
+
+export interface PlaceLife {
+  /** Mountain country: its herds roam, and the busy streets' scenes stay away. */
+  wild: boolean;
+  /** Beach clothes. */
+  beachwear?: boolean;
+  /** Scenes only this place has (`livingCity.ts`). */
+  scenes?: readonly ('plough' | 'hunters')[];
+  /** Who comes down to the water. */
+  waterside: readonly ('angler' | 'beach')[];
+  /** Crews work the piers. */
+  docks?: boolean;
+  /** Said only here, beside what people say everywhere. */
+  barks?: BarkBank;
+  /** The share of the planes over it that are water bombers. */
+  bombers?: number;
+}
+
+export interface PlaceAir {
+  /** What it sounds like (`citySounds.ts`). */
+  sound: SoundPlace;
+  /** Its theme in the score (`music/places.ts`): its own, or the one it is nearest in spirit. */
+  score: ScorePlace;
+  /** The share of its showers that fall as snow. */
+  snowShare: number;
+  /** What closes in at the end of a road out. */
+  mist: 'sea' | 'mountain';
+  /** Steam from the street grates. */
+  steam?: boolean;
+  /** What shows of it at night from the end of a road that leads to it. */
+  afar: 'towers' | 'beach' | 'hills';
+}
+
+/** The After Hours series: three contracts, and the poster over them. */
+export interface PlaceAfterHours {
+  label: string;
+  legend: string;
+  /** The poster's landscape, as SVG in a 260 × 245 box, over the shared dusk disc. */
+  art: string;
+  /** The poster's and the drive readout's colours (left out: the City's). */
+  palette?: Readonly<Record<'ink' | 'glow' | 'neon' | 'gold' | 'dusk', string>>;
+  hour: number;
+  routes: readonly NightRoute[];
+  /** The night sky of towers and searchlights (`afterHours.ts`). */
+  skyline?: boolean;
+}
+
+/** An arch over a road into a district, and the low planting at its feet. */
+export interface DistrictSite { x: number; z: number; heading: number; label: string; accent: string; base: string }
+export interface PlaceDistricts {
+  /** The arch and plant models in `landmarks.glb`, and half the arch's span. */
+  kit: { arch: 'City' | 'Key' | 'Ridge' | 'Lake'; plant: 'Heath' | 'Rushes' | 'Yucca'; halfSpan: number };
+  /** Distances in metres. The two posts of each stand 74 cm past the road. */
+  sites: readonly DistrictSite[];
+  /** Low planting besides the arches' own. */
+  beds?(): { x: number; z: number; scale: number }[];
+  /** Props planted in the Studio after the map file was made. Its own props keep their places in the list before them. */
+  planting?: readonly (Omit<MapProp, 'kind'> & { kind: string })[];
+}
+
+/** What a place builds that no other has. Loaded with the map, so the others never pay for it. */
+export interface PlaceKit {
+  group?: import('three').Object3D;
+  /** The models are in. */
+  ready?: Promise<unknown>;
+  update?(time: number, night: number, x: number, z: number): void;
+  dispose(): void;
+}
+export interface PlaceKitContext {
+  /** Where it goes in the scene. */
+  parent: import('three').Group;
+  map: CityMapFile;
+  tier: QualityTier;
+  collision?: CollisionWorld;
+  /** False on a map someone edited: leave out what is tied to the published streets. */
+  authored: boolean;
+}
+
+export interface CurbsidePlace {
+  id: CurbsideMapId;
+  /** Its short name on boards and lists, and its full one. */
+  names: { short: string; full: string };
+  meta: Omit<CurbsideMapMeta, 'id'>;
+  title: PlaceTitle;
+  /** The jobs that open the title's extras and the side modes (null: open from the start). */
+  story: { openingJob: string | null; sideModesAfter: string | null };
+  look: PlaceLook;
+  ground: PlaceGround;
+  buildings: PlaceBuildings;
+  streets: PlaceStreets;
+  life: PlaceLife;
+  air: PlaceAir;
+  afterHours: PlaceAfterHours;
+  districts: PlaceDistricts;
+  /** What grows here (left out: the map file's plants as the prop models draw them). docs/curbside-places.md */
+  foliage?: PlaceFoliage;
+  /** Its replay board (`examples/replay`): the ground (an island's: the sea) and the roofs. */
+  board: { ground: string; roof: number };
+  /** Where the player wakes: the safe house, the station steps and the hospital's. */
+  spawns: Readonly<LifeCycleSpawns>;
+  /** Where a new game starts, when not at the map file's spawn. */
+  start?: { x: number; z: number; heading: number };
+  /** The bay that buys listed cars. */
+  exportBay?: { x: number; z: number };
+  /** Parks with modelled lawns, paths and fountains, and planted boulevards. */
+  parks?: boolean;
+  /** Its props include `forest.glb`'s. */
+  forestProps?: boolean;
+  /** Low Key's flame trees among the yards' and medians' palms. */
+  flameTrees?: boolean;
+  kit?(): Promise<(ctx: PlaceKitContext) => PlaceKit | null>;
+}

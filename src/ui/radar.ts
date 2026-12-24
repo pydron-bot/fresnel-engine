@@ -11,7 +11,40 @@ export interface RadarBlip {
   color: string;
   radius?: number;
   pulse?: boolean;
+  /** One character drawn on a disc of `color`, so a place is told by its letter and not by colour alone. */
+  glyph?: string;
+  /** `square` for places, `diamond` for things to find; a plain dot by default. */
+  shape?: 'dot' | 'square' | 'diamond';
+  /** Beyond the radar's reach it stays on the rim, showing the way. */
+  clamp?: boolean;
 }
+
+/** The radar's colours; any left out keep the default look. */
+export interface RadarTheme {
+  ground: string;
+  rings: string;
+  road: string;
+  /** Under each road, a little wider: its edge. */
+  roadEdge: string;
+  route: string;
+  objective: string;
+  player: string;
+  /** What a glyph is drawn in, over its marker's own colour. */
+  ink: string;
+  glyphFont: string;
+}
+
+export const RADAR_THEME: Readonly<RadarTheme> = {
+  ground: 'rgba(10, 15, 25, 0.86)',
+  rings: 'rgba(127, 216, 255, 0.12)',
+  road: 'rgba(148, 163, 184, 0.38)',
+  roadEdge: 'transparent',
+  route: '#38e8ff',
+  objective: '#ffe066',
+  player: '#ffffff',
+  ink: '#0a0f19',
+  glyphFont: 'system-ui, sans-serif',
+};
 
 export interface RadarRenderState {
   playerX: number;
@@ -63,6 +96,7 @@ export class MinimapRadar {
   private readonly size: number;
   worldRadius: number;
   headingUp: boolean;
+  readonly theme: RadarTheme;
 
   // Offscreen static road network cache (eliminates 545-road Canvas2D stroke + 1,250 allocs/frame!)
   private roadCache: HTMLCanvasElement | null = null;
@@ -73,17 +107,31 @@ export class MinimapRadar {
 
   constructor(
     private readonly graph: RoadGraph,
-    opts: { size?: number; worldRadius?: number; headingUp?: boolean } = {},
+    opts: {
+      size?: number;
+      worldRadius?: number;
+      headingUp?: boolean;
+      /** Canvas pixels per CSS pixel (default 1): a phone's screen shows the letters sharp at 2. */
+      pixelRatio?: number;
+      theme?: Partial<RadarTheme>;
+      /** Drop the built-in border, corner radius and shadow: the page's own CSS frames the canvas. */
+      frameless?: boolean;
+    } = {},
   ) {
     this.size = opts.size ?? 164;
     this.worldRadius = opts.worldRadius ?? 110;
     this.headingUp = opts.headingUp ?? true;
+    this.theme = { ...RADAR_THEME, ...opts.theme };
 
     this.canvas = document.createElement('canvas');
-    this.canvas.width = this.size;
-    this.canvas.height = this.size;
-    this.canvas.style.cssText = `width:${this.size}px;height:${this.size}px;border-radius:16px;border:1px solid rgba(127,216,255,0.35);box-shadow:0 8px 28px rgba(0,0,0,0.48);display:block;`;
+    const ratio = opts.pixelRatio ?? 1;
+    this.canvas.width = Math.round(this.size * ratio);
+    this.canvas.height = Math.round(this.size * ratio);
+    this.canvas.style.cssText = opts.frameless
+      ? `width:${this.size}px;height:${this.size}px;display:block;`
+      : `width:${this.size}px;height:${this.size}px;border-radius:16px;border:1px solid rgba(127,216,255,0.35);box-shadow:0 8px 28px rgba(0,0,0,0.48);display:block;`;
     this.ctx = this.canvas.getContext('2d')!;
+    this.ctx.scale(ratio, ratio);
     this.bakeRoadCache();
   }
 
@@ -114,8 +162,7 @@ export class MinimapRadar {
     if (!octx) return;
 
     const toPx = pxSize / span;
-    octx.strokeStyle = 'rgba(148, 163, 184, 0.38)';
-    octx.lineWidth = Math.max(2.2, 6.2 * toPx);
+    const width = Math.max(2.2, 6.2 * toPx);
     octx.lineCap = 'round';
     octx.beginPath();
     for (let i = 0; i < this.graph.edges.length; i++) {
@@ -126,6 +173,13 @@ export class MinimapRadar {
       octx.moveTo((a.x - minX) * toPx, (a.z - minZ) * toPx);
       octx.lineTo((b.x - minX) * toPx, (b.z - minZ) * toPx);
     }
+    if (this.theme.roadEdge !== 'transparent') {
+      octx.strokeStyle = this.theme.roadEdge;
+      octx.lineWidth = width * 1.7;
+      octx.stroke();
+    }
+    octx.strokeStyle = this.theme.road;
+    octx.lineWidth = width;
     octx.stroke();
     this.roadCache = off;
   }
@@ -141,11 +195,11 @@ export class MinimapRadar {
     const cy = this.headingUp ? Math.cos(yaw) : 1;
 
     ctx.clearRect(0, 0, this.size, this.size);
-    ctx.fillStyle = 'rgba(10, 15, 25, 0.86)';
+    ctx.fillStyle = this.theme.ground;
     ctx.fillRect(0, 0, this.size, this.size);
 
     // Subtle range rings
-    ctx.strokeStyle = 'rgba(127, 216, 255, 0.12)';
+    ctx.strokeStyle = this.theme.rings;
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.arc(half, half, half * 0.38, 0, Math.PI * 2);
@@ -187,8 +241,9 @@ export class MinimapRadar {
 
     // Active A* GPS route polyline (hoisted trig, zero allocs)
     if (state.route && state.route.length > 1) {
-      ctx.strokeStyle = '#38e8ff';
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = this.theme.route;
+      ctx.lineWidth = 3.4;
+      ctx.lineJoin = 'round';
       ctx.beginPath();
       for (let i = 0; i < state.route.length; i++) {
         const pt = state.route[i];
@@ -209,14 +264,37 @@ export class MinimapRadar {
         const b = state.blips[i];
         const dx = b.x - pX;
         const dz = b.z - pZ;
-        const px = this.headingUp ? half + (-dx * cy + dz * sy) * scale : half + dx * scale;
-        const py = this.headingUp ? half + (-dx * sy - dz * cy) * scale : half + dz * scale;
+        let px = this.headingUp ? half + (-dx * cy + dz * sy) * scale : half + dx * scale;
+        let py = this.headingUp ? half + (-dx * sy - dz * cy) * scale : half + dz * scale;
+        if (b.clamp) {
+          const d = Math.hypot(px - half, py - half);
+          const rim = half - (b.radius ?? 2.6) - 2;
+          if (d > rim) {
+            px = half + ((px - half) / d) * rim;
+            py = half + ((py - half) / d) * rim;
+          }
+        }
         if (px < -6 || px > this.size + 6 || py < -6 || py > this.size + 6) continue;
         if (Math.abs(px - half) > limit && Math.abs(py - half) > limit) continue;
+        const r = (b.radius ?? 2.6) * (b.pulse ? 1 + Math.sin((state.simTime ?? 0) * 8) * 0.18 : 1);
         ctx.fillStyle = b.color;
         ctx.beginPath();
-        ctx.arc(px, py, b.radius ?? 2.6, 0, Math.PI * 2);
+        if (b.shape === 'square') ctx.rect(px - r, py - r, r * 2, r * 2);
+        else if (b.shape === 'diamond') {
+          ctx.moveTo(px, py - r * 1.25);
+          ctx.lineTo(px + r * 1.25, py);
+          ctx.lineTo(px, py + r * 1.25);
+          ctx.lineTo(px - r * 1.25, py);
+          ctx.closePath();
+        } else ctx.arc(px, py, r, 0, Math.PI * 2);
         ctx.fill();
+        if (b.glyph) {
+          ctx.fillStyle = this.theme.ink;
+          ctx.font = `800 ${(r * 1.7).toFixed(1)}px ${this.theme.glyphFont}`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(b.glyph, px, py + r * 0.08);
+        }
       }
     }
 
@@ -233,12 +311,12 @@ export class MinimapRadar {
       const ox = d > maxR ? half + (vx / d) * maxR : px;
       const oy = d > maxR ? half + (vy / d) * maxR : py;
       const pulse = 5.5 + Math.sin((state.simTime ?? 0) * 6) * 1.8;
-      ctx.strokeStyle = '#ff4fd8';
+      ctx.strokeStyle = this.theme.objective;
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(ox, oy, pulse, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.fillStyle = '#ffe066';
+      ctx.fillStyle = this.theme.objective;
       ctx.beginPath();
       ctx.arc(ox, oy, 3.4, 0, Math.PI * 2);
       ctx.fill();
@@ -248,13 +326,16 @@ export class MinimapRadar {
     ctx.save();
     ctx.translate(half, half);
     if (!this.headingUp) ctx.rotate(-yaw);
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = this.theme.player;
+    ctx.strokeStyle = this.theme.ink;
+    ctx.lineWidth = 2.4;
     ctx.beginPath();
-    ctx.moveTo(0, -6.5);
-    ctx.lineTo(4.8, 5.2);
-    ctx.lineTo(0, 2.6);
-    ctx.lineTo(-4.8, 5.2);
+    ctx.moveTo(0, -7.5);
+    ctx.lineTo(5.6, 6);
+    ctx.lineTo(0, 3);
+    ctx.lineTo(-5.6, 6);
     ctx.closePath();
+    ctx.stroke();
     ctx.fill();
     ctx.restore();
   }

@@ -1,27 +1,27 @@
 import { GhostTrack } from '../../src/experimental/ghostTrack';
 import { NightCircuit, type NightRoute } from '../curbside-city/nightCircuit';
+import { eachPlace, type CurbsideMapId } from '../curbside-city/places/index';
 import { profileStore, showcaseSaves } from '../curbside-city/workshop/profile';
 import bot from './nightfall.json';
-import atlas from './regions.json';
+import { boards } from './regions';
 
-export const mapNames = { city: 'City', lowkey: 'Low Key', northridge: 'Northridge', testlake: 'Test Lake', sterling: 'Port Sterling' };
-type CityMap = keyof typeof mapNames;
+export const mapNames = eachPlace((p) => p.names.short);
+type CityMap = CurbsideMapId;
 type Point = [number, number];
 export type Route = {
   title: string;
   source: string;
   track: GhostTrack;
 } & (
-  | { city: true; map: CityMap; gates: Point[]; start?: Point }
+  | { city: true; map: CityMap; gates: readonly Point[]; start?: Point }
   | { city: false; map?: undefined; gates?: undefined; start?: undefined }
 );
 
 /** A regional gate pair is one authored road. Retain its intermediate bends
  * for the illustration. Local records always use their exact recorded path. */
 function bends(map: CityMap, a: Point, b: Point): Point[] {
-  if (map === 'city') return [];
   const near = (p: Point, x: number, z: number) => Math.hypot(p[0] - x, p[1] - z) < 1;
-  for (const road of atlas[map].lines) {
+  for (const road of boards[map]?.lines ?? []) {
     const n = road.length;
     const forward = near(a, road[1], road[2]) && near(b, road[n - 2], road[n - 1]);
     const reverse = near(b, road[1], road[2]) && near(a, road[n - 2], road[n - 1]);

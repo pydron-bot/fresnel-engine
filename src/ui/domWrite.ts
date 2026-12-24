@@ -29,3 +29,13 @@ export function hiddenSetter(el: { hidden: boolean }): (v: boolean) => void {
     el.hidden = v;
   };
 }
+
+/** Puts one class on or off. */
+export function classSetter(el: { classList: Pick<DOMTokenList, 'toggle'> }, name: string): (on: boolean) => void {
+  let prev: boolean | null = null;
+  return (on: boolean) => {
+    if (on === prev) return;
+    prev = on;
+    el.classList.toggle(name, on);
+  };
+}

@@ -8,8 +8,6 @@ import './talk.css';
 import type { NavCommand } from '../../../src/ui/menuNav';
 import { CURBSIDE_TALK_CHOICES, type TalkChoiceId } from '../citizensAndGangs';
 
-const COLUMNS = 2;
-
 export interface TalkPanelPerson {
   readonly name: string;
   readonly role: string;
@@ -94,7 +92,9 @@ export class CurbsideTalkPanel {
       return;
     }
     if (this.focus < 0) return this.setFocus(this.firstEnabled(0, 1));
-    const step = cmd === 'up' ? -COLUMNS : cmd === 'down' ? COLUMNS : cmd === 'left' ? -1 : 1;
+    // Two across, four on a phone (talk.css).
+    const columns = getComputedStyle(this.buttons.get('bye')!.parentElement!).gridTemplateColumns.split(' ').length;
+    const step = cmd === 'up' ? -columns : cmd === 'down' ? columns : cmd === 'left' ? -1 : 1;
     let i = this.focus;
     for (let k = 0; k < n; k++) {
       i = (i + step + n) % n;
@@ -128,6 +128,7 @@ export class CurbsideTalkPanel {
     if (!this.shown) {
       this.shown = true;
       this.el.hidden = false;
+      document.body.dataset.talking = '1';
     }
   }
 
@@ -137,6 +138,7 @@ export class CurbsideTalkPanel {
     if (this.focus >= 0) this.buttons.get(CURBSIDE_TALK_CHOICES[this.focus].id)!.classList.remove('pad-focus');
     this.focus = -1;
     this.el.hidden = true;
+    delete document.body.dataset.talking;
   }
 
   dispose(): void {
