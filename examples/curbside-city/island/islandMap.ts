@@ -4,13 +4,13 @@
  * from it (`islandPaving.ts`) sit exactly where the original's do. Pure: no three.js.
  */
 import type { CityMapFile } from '../../../src/kits/urban/index';
+import { isPlaceId } from '../places/ids';
 import { RoadGraph, type EdgeSpec, type NodeSpec, type RoadAccess, type RoadKind } from './roadGraph';
 
-/** The worlds in this build (the original's `mapChoice.ts` WORLDS, and Port Sterling): a road linked to one of them runs on out of sight. */
-const WORLDS = new Set(['city', 'lowkey', 'testlake', 'northridge', 'sterling']);
 /** Default ramp length per metre of a deck's height (`mapFile.ts`). */
 const DECK_RAMP_PER_M = 7;
-const liveLink = (id: string | undefined): boolean => !!id && WORLDS.has(id);
+/** A road linked to a place there is runs on out of sight. */
+const liveLink = isPlaceId;
 
 /** A map road node as the file has it. */
 interface FileNode { id: string; x: number; z: number; control?: string; barrier?: boolean; link?: string }

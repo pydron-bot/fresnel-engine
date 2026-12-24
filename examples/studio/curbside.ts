@@ -1,9 +1,11 @@
 import { Activities } from './activities';
+import { keepOriginal } from '../../src/core/storage';
 import type { Pt } from '../curbside-city/workshop/mapFile';
 const activities = new Activities();
 let placement: ((m: MapFile, p: Pt) => void) | undefined;
 import { plantedDistrict } from '../curbside-city/districtPlanting';
-import type { CurbsideMapId } from '../curbside-city/livingCity';
+import type { CurbsideMapId } from '../curbside-city/places/ids';
+import { listWorlds } from './projects';
 let viewer: ReturnType<typeof import('./propPreview').makeViewer> | undefined;
 import { CurbsideDocument } from './curbsideDocument';
 import { STREET_PROP_KINDS, mapExtent, type MapProp, type MapFile } from '../curbside-city/workshop/mapFile';
@@ -15,6 +17,8 @@ const canvas = el<HTMLCanvasElement>('map'),
 const world = el<HTMLSelectElement>('world'),
   search = el<HTMLInputElement>('search'),
   inspector = el('inspector');
+listWorlds(world);
+world.value = 'sterling';
 const status = (message: string) => (el('status').textContent = message);
 type Kind = MapProp['kind'];
 type Selection = { group: 'props' | 'lots' | 'nodes'; index: number };
@@ -206,10 +210,14 @@ function action(next: typeof mode, label: string) {
   mode = next;
   status(label + ' · Tap the map or Escape to cancel');
 }
+/** A stored draft that can't be opened: kept under a name of its own before an edit replaces it. */
+let unread: { key: string; text: string } | undefined;
 /** The last save failed: these edits exist only in this page. */
 let unsaved = false;
 function persist() {
   try {
+    if (unread?.key === key()) keepOriginal(localStorage, unread.key, unread.text);
+    unread = undefined;
     localStorage.setItem(key(), doc.export());
     unsaved = false;
     return 'Draft saved on this device';
@@ -570,7 +578,8 @@ async function open() {
     } catch (e) {
       if (!saved) throw e;
       load(text, id);
-      status('Draft unreadable · Opened original');
+      unread = { key: key(), text: saved };
+      status('Draft not opened. ' + (e as Error).message.replace(/\.?$/, '. ') + 'It is kept, and this is the original map.');
     }
     history.replaceState(null, '', '?map=' + id);
   } catch (e) {

@@ -6,6 +6,12 @@ The game shows these entries under **What's new**. The Fresnel library has its o
 
 Entry format: `## x.y.z — YYYY-MM-DD — Title`, then `- ` bullet lines (plain text, `**bold**` allowed).
 
+## 0.31.5 — 2026-12-24 — Your pilot is safer
+
+- A pilot key is kept even when its saved record can't be read. The record comes back after the next match.
+- Match records, maps and tuning presets that can't be read are copied before anything replaces them.
+- A map from a newer TETHER says so and stays stored.
+
 ## 0.31.4 — 2026-12-24 — Picks up where you left off
 
 - If the browser takes the graphics away, the match waits, the picture is rebuilt and you go on from the same moment, with no reload.

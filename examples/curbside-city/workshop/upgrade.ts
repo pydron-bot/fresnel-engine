@@ -3,6 +3,7 @@ import { profileStore, showcaseSaves } from './profile';
 import { nightKey } from '../nightCircuit';
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+/** The maps the classic game had. */
 const maps = ['city', 'lowkey', 'northridge', 'testlake'] as const;
 const saveKeys = ['curbside.player', ...maps.map(worldSaveKey)];
 const optional = ['curbside.best', 'curbside.settings'];

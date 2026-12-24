@@ -49,7 +49,7 @@ Add it to `LINKS` in `travel/links.ts`:
 },
 ```
 
-The two ends must point the same way: a road that leaves one map heading east has to enter the other heading east. Make the last 250 m of each straight, with one more point 50 m before that so the curve has settled. Add the place to `WORLDS` in `island/islandMap.ts`, then run:
+The two ends must point the same way: a road that leaves one map heading east has to enter the other heading east. Make the last 250 m of each straight, with one more point 50 m before that so the curve has settled. The place itself has to be there first ([Curbside's places](../curbside-places.md#add-a-place)). Then run:
 
 ```sh
 npm test -- tests/curbsideTravel.test.ts

@@ -27,33 +27,58 @@ const ENTRY_POINTS = {
 };
 
 /**
+ * The exports of source files, by file, through one TypeScript program.
+ * @param {string} repoRoot
+ * @param {readonly string[]} files paths relative to the repo root
+ */
+export function createExportReader(repoRoot, files) {
+  const program = ts.createProgram(
+    files.map((p) => resolve(repoRoot, p)),
+    {
+      target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.ESNext,
+      moduleResolution: ts.ModuleResolutionKind.Bundler,
+      skipLibCheck: true,
+      noEmit: true,
+      types: [],
+    },
+  );
+  const checker = program.getTypeChecker();
+  return {
+    checker,
+    /**
+     * Every export of `file`, with the symbol it resolves to (`export *` chains and renames followed). `typeOnly` when
+     * an `export type` or `import type` on the way leaves nothing of it in the JavaScript.
+     * @param {string} file
+     */
+    exportsOf(file) {
+      const sf = program.getSourceFile(resolve(repoRoot, file));
+      if (!sf) throw new Error(`cannot load ${file}`);
+      const moduleSymbol = checker.getSymbolAtLocation(sf);
+      if (!moduleSymbol) throw new Error(`${file} is not a module`);
+      return checker.getExportsOfModule(moduleSymbol).map((exported) => ({
+        name: exported.getName(),
+        target: exported.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(exported) : exported,
+        typeOnly: !!checker.getTypeOnlyAliasDeclaration(exported),
+      }));
+    },
+  };
+}
+
+/**
  * @param {string} repoRoot
  * @returns {{ entries: Record<string, Record<string, string>> }}
  */
 export function buildSymbolMap(repoRoot) {
   const srcDir = resolve(repoRoot, 'src');
-  const roots = Object.values(ENTRY_POINTS).map((p) => resolve(repoRoot, p));
-  const program = ts.createProgram(roots, {
-    target: ts.ScriptTarget.ES2022,
-    module: ts.ModuleKind.ESNext,
-    moduleResolution: ts.ModuleResolutionKind.Bundler,
-    skipLibCheck: true,
-    noEmit: true,
-    types: [],
-  });
-  const checker = program.getTypeChecker();
+  const reader = createExportReader(repoRoot, Object.values(ENTRY_POINTS));
 
   /** @type {Record<string, Record<string, string>>} */
   const entries = {};
   for (const [specifier, entryRel] of Object.entries(ENTRY_POINTS)) {
-    const sf = program.getSourceFile(resolve(repoRoot, entryRel));
-    if (!sf) throw new Error(`cannot load ${entryRel}`);
-    const moduleSymbol = checker.getSymbolAtLocation(sf);
-    if (!moduleSymbol) throw new Error(`${entryRel} is not a module`);
     /** @type {Record<string, string>} */
     const names = {};
-    for (const exported of checker.getExportsOfModule(moduleSymbol)) {
-      const target = exported.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(exported) : exported;
+    for (const { name, target } of reader.exportsOf(entryRel)) {
       let kit = null;
       for (const decl of target.declarations ?? []) {
         const file = decl.getSourceFile().fileName;
@@ -63,7 +88,7 @@ export function buildSymbolMap(repoRoot) {
         if (ts.isSourceFile(decl)) continue;
         kit ??= kitOf(rel);
       }
-      names[exported.getName()] = kit ? kitSubpath(kit) : specifier;
+      names[name] = kit ? kitSubpath(kit) : specifier;
     }
     entries[specifier] = Object.fromEntries(Object.entries(names).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
   }

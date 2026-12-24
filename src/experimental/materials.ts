@@ -1,3 +1,4 @@
+import { formatVersion, refuseNewer } from './formatVersion';
 import { canonicalGraph, type SurfaceGraph } from './shaderGraph';
 import type { SceneDocument, Surface } from './scene';
 
@@ -147,6 +148,7 @@ export function surfaceKey(surface: Surface): string {
 
 export function encodeMaterialPreset(preset: MaterialPresetDocument): string {
   if (!isPlainObject(preset)) throw Error('Invalid material preset');
+  refuseNewer('material', formatVersion(preset.format, 'fresnel-material'), 1, 'Unsupported material preset format');
   for (const key of Object.keys(preset)) {
     if (!PRESET_KEYS.has(key)) throw Error(`Unsupported preset field: ${key}`);
   }

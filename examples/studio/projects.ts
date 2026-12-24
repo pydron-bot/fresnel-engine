@@ -3,6 +3,7 @@
  * migrates or rewrites a project, so an editor opened directly finds exactly what it left.
  */
 import { CUSTOM_MAP_KEY, readMap } from '../curbside-city/workshop/roads';
+import { placeFor, placeList } from '../curbside-city/places/index';
 import { mapToData, parseMap } from '../tethered/src/sim/mapio.ts';
 
 export type Game = 'curbside' | 'tether';
@@ -21,13 +22,13 @@ export interface StudioProject {
 type Reads = Pick<Storage, 'getItem'>;
 type Writes = Pick<Storage, 'getItem' | 'setItem'>;
 
-export const CURBSIDE_WORLDS: readonly [string, string][] = [
-  ['testlake', 'Test Lake'],
-  ['city', 'The City'],
-  ['lowkey', 'Low Key Island'],
-  ['northridge', 'Northridge Valley'],
-  ['sterling', 'Port Sterling'],
-];
+/** The sandbox first: the quickest to open and the one to try things on. */
+export const CURBSIDE_WORLDS: readonly [string, string][] = [...placeList]
+  .sort((a, b) => Number(b.id === 'testlake') - Number(a.id === 'testlake'))
+  .map((p) => [p.id, p.names.full]);
+/** The same worlds in an editor's list, before what it already offers. */
+export const listWorlds = (list: HTMLSelectElement) =>
+  list.prepend(...CURBSIDE_WORLDS.map(([id]) => new Option(placeFor(id).names.short, id)));
 const CURBSIDE_DRAFT = 'studio:curbside:1:';
 const CURBSIDE_SLOT = 'fresnel-curbside-map-slot-';
 const DIRECTOR_DRAFT = 'studio:director:1:';
@@ -49,9 +50,21 @@ const nameOf = (v: unknown, fallback: string) => (isObject(v) && typeof v.name =
 const count = (v: unknown) => (Array.isArray(v) ? v.length : 0);
 const fileName = (name: string) => (name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'map') + '.json';
 
+/** Copies an editor kept of drafts it couldn't read (`keepOriginal`), so they can be exported. */
+export function keptCopies(s: Reads, key: string, name: string): StudioProject[] {
+  const out: StudioProject[] = [];
+  for (let n = 1; ; n++) {
+    const id = `${key}.unreadable${n > 1 ? `.${n}` : ''}`;
+    const text = s.getItem(id);
+    if (text === null) return out;
+    out.push({ id, name, detail: 'Could not be opened here · kept as it was', file: { name: fileName(name), text } });
+  }
+}
+
 export function curbsideProjects(s: Reads): StudioProject[] {
   const out: StudioProject[] = [];
   for (const [id, title] of [...CURBSIDE_WORLDS, ['import', 'Imported map'] as const]) {
+    out.push(...keptCopies(s, CURBSIDE_DRAFT + id, title));
     const text = s.getItem(CURBSIDE_DRAFT + id);
     if (!text) continue;
     const map = parsed(text);
@@ -100,10 +113,12 @@ export function tetherUnsaved(s: Reads): string | null {
 export function tetherProjects(s: Reads): StudioProject[] {
   const out: StudioProject[] = [];
   const unsaved = tetherUnsaved(s);
+  out.push(...keptCopies(s, TETHER_MAPS, 'TETHER maps'), ...keptCopies(s, TETHER_AUTOSAVE, 'TETHER session'));
   if (unsaved) out.push({ id: TETHER_AUTOSAVE, name: unsaved, detail: 'Unsaved session', edit: '../tethered/editor.html' });
   for (const [id, map] of Object.entries(parsed(s.getItem(TETHER_MAPS) ?? '') ?? {})) {
     const q = '?map=' + encodeURIComponent(id);
     const name = nameOf(map, id);
+    out.push(...keptCopies(s, `${TETHER_MAPS}.${id}`, name));
     const shape = isObject(map) ? `${map.assault ? 'Attack / defend' : 'Team deathmatch'} · ${count(map.boxes)} boxes` : 'Unreadable map';
     out.push({
       id,
