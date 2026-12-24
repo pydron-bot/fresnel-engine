@@ -129,7 +129,7 @@ function umbrella(m: Mesher, x: number, y: number, z: number, r: number, c: Rgb)
 function lobby(j: Job, o: Outline, width: number, reach: number): void {
   const { m, d, trim, wall, detail, tone, seed } = j, z = d / 2;
   m.walls(o, 0, LOBBY, wall, 'wall', { windows: 'shop', accent: tone, seed, base: LOBBY, bay: 3.6 }, street);
-  m.walls(o, 0, LOBBY, wall, 'plaster', undefined, (s) => !street(s));
+  m.walls(o, 0, LOBBY, wall, 'wall', { windows: 'pair', accent: tone, seed, base: LOBBY, bay: 3.6 }, (s) => !street(s));
   if (!detail) return;
   // The terrace, two steps up, and its columns.
   const floor = 0.34, porch = plan(width, reach, [reach * 0.7, 0.05, 0.05, reach * 0.7], 0, z + reach / 2);
@@ -384,7 +384,7 @@ function glassHouse(j: Job): void {
   m.walls(low, 0, 3.3, hex('#d8d2c6'), 'wall', { windows: 'curtain', accent: tone, seed, base: 0.1, bay: 2.6 }, (q) => q.face !== 2);
   m.walls(low, 0, 3.3, wood, 'plank', undefined, (q) => q.face === 2);
   m.walls(high, 3.55, 6.85, WHITE, 'wall', { windows: 'curtain', accent: tone, seed: seed + 5, base: 3.6, bay: 2.8 }, (q) => q.face === 0 || q.face === (s > 0 ? 1 : 3));
-  m.walls(high, 3.55, 6.85, WHITE, 'plaster', undefined, (q) => q.face !== 0 && q.face !== (s > 0 ? 1 : 3));
+  m.walls(high, 3.55, 6.85, hex('#e8e1d5'), 'plaster', undefined, (q) => q.face !== 0 && q.face !== (s > 0 ? 1 : 3));
   for (const [o, y, out] of [[high, 3.3, 0.7], [high, 6.85, 1.1]] as const) { const slab = grow(o, out); m.walls(slab, y, y + 0.3, WHITE); m.cap(slab, y + 0.3, WHITE, 'plaster'); m.cap(slab, y, shade(WHITE, 0.9), 'plank', true); }
   // The pool, in a deck that runs out past the house.
   const px = -s * w * 0.16, pz = d / 2 + 1.4, pw = w * 0.56;
