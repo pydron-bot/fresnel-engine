@@ -93,8 +93,14 @@ export interface FrontPeople { update(time: number, night: number, x: number, z:
 /** `reach`: how far off anybody is drawn, m. */
 export function frontPeople(group: THREE.Group, models: ReadonlyMap<'Figure' | 'Sunbather' | 'Dog' | 'Surfboard', THREE.BufferGeometry>, map: Pick<CityMapFile, 'props'>, size: { reach: number; share: number }): FrontPeople {
   const someone = (k: number, x: number, z: number, rot: number, day = true): Someone => ({ x, z, rot, y: 0, tint: COLOURS[Math.floor(roll(k, 1) * COLOURS.length)], skin: SKIN[Math.floor(roll(k, 2) * SKIN.length)], day, gait: [0, 0, 0, 0] });
-  // Six loungers in ten are taken.
-  const bathers = (map.props ?? []).filter((p) => p.kind === 'beach_lounger').flatMap((p, k) => (roll(k, 3) < 0.62 ? [someone(k, p.x, p.z, p.heading ?? 0)] : []));
+  // Six loungers in ten are taken; nudge forward/up slightly so bodies rest on the cushion instead of clipping the backrest.
+  const bathers = (map.props ?? []).filter((p) => p.kind === 'beach_lounger').flatMap((p, k) => {
+    if (roll(k, 3) >= 0.62) return [];
+    const rot = p.heading ?? 0;
+    const s = someone(k, p.x + Math.sin(rot) * 0.16, p.z + Math.cos(rot) * 0.16, rot);
+    s.y = 0.05;
+    return [s];
+  });
   const from = -436, long = 750, movers: Mover[] = Array.from({ length: Math.round(46 * size.share) }, (_, k) => {
     const skates = k % 5 < 2, who = someone(k + 900, 0, 0, 0, k % 4 !== 3);
     who.gait = skates ? [0.32, 3.1, k * 2.1, 0.2] : [0.62, 8.6, k * 2.1, 0.12];
