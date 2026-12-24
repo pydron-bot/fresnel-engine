@@ -14,6 +14,7 @@ The track uses the original Curbside sports body, exported by `scripts/blender/s
 
 ## Edit a project
 
+- [Build a HUD and settings menu](studio-ui.md). Clear selection to attach an interface to scene or world Play.
 - Search with Ctrl or Command + F. Choose **Select several** or use Shift, Ctrl or Command while selecting. Move roots together, change sibling order with **Earlier** and **Later**, copy with Ctrl or Command + D, or press Delete to review the affected subtree. The confirmation counts nested objects and model links.
 - Drag an axis label to scrub a value, or type it. Positions are local to the parent. Rotation uses degrees. Shared surface edits affect every use of the preset. Select **Clear selection** to pick a scene score.
 - Drop GLB models, WAV recordings or a file exported by a specialist editor, or choose **Import** in Assets. Select a thumbnail to place a model, replace its file or see where it is used. Follow a use to the object. Replace a damaged file to repair all its uses. The project start and referenced files cannot be removed here while in use.
