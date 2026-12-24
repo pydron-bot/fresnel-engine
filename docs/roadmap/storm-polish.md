@@ -277,3 +277,53 @@ Cold-load before → after (Quadro P1000, `0` errors, `0` mid-play compiles, ide
 
 Remaining largest single tasks are `GameSky`'s `CloudSystem` 3D volume bake on `high` (`~2.3 s`) and `nightSky`/atmosphere setup
 on `phone` (`~0.83 s`).
+
+## Stranger play-through (Job 30)
+
+Played Storm Rescue end-to-end on the Quadro P1000 (`webgpu`, `governor=0`) covering phone touch controls in portrait
+(`393×700`, `360×640`) and landscape (`667×375` right- and left-handed, `844×390`), `choice` panel in both orientations,
+sound off/on, settings/picture toggle, `Esc` / `P` / `Start` / D-pad menu navigation, hull breach (`sunk`), Nordlys
+pick-up timeout, closing and reopening the tab mid-run from `localStorage`, both endings (`light` and `lanterns`), and
+returning to the harbour (`#home`).
+
+### Fixed in `8429bd50` (`external/storm-rescue/src/style.css`)
+- **Landscape phone `adrift` overlaps (`<= 460px` tall):** the three `#cold` swimmer bars sat vertically over `#objective`
+  and beside the chart; switched them to a compact horizontal pill strip centered beneath `#objective`, nudging `#notice`
+  down (`top: calc(var(--t) + 112px)`).
+- **Narrow landscape `#radio` (`<= 740px` wide):** `#radio` overlapped the `Astern` pedal and pushed near the notch;
+  set `min-width: 0`, notch-safe width, and lifted it above the pedals (`bottom: calc(var(--b) + 92px)`).
+- **Portrait phone overlaps (`<= 720px` tall):** `#compass` clipped near `#chart` (shifted left & narrowed), `#objective`
+  and `#notice` collided with `#cold` when swimmers were listed (`--down: 52px` offset when `#cold` is visible, compact
+  `#cold` and `#notice` padding).
+- **Choice panel `#radio` overlap:** in `body[data-panel='choice']`, Maren's radio card sat behind "The Solveig" card;
+  pinned it to `bottom: calc(var(--b) + 12px)` clear of both cards.
+- Verified **`overlaps=[]`** and zero clipping across `393×700`, `360×640`, `667×375`, `667×375` left-handed, and
+  `844×390`, with every screenshot inspected full-size.
+
+### Fixed in the follow-up UX commit (`game.ts`, `ui.ts`, `input.ts`, `main.ts`)
+- **`Esc` in Settings did nothing:** `ActionInput` ignores keyboard events on `<input>`, `<select>`, and `<textarea>`,
+  and opening Settings immediately focuses `<input id="set-music">`. Added a capture-phase `Escape` handler in `ui.ts`
+  for `panel === 'settings'` (works from both title and pause without unpausing, plays `'back'`), and routed `pause`
+  (`P` / `Start`) while `panel === 'settings'` through `ui.nav('back')`.
+- **Stale reload button in Settings:** changing `#set-quality` and changing it back left `#apply` visible; tracked
+  `bootQuality` on the first `settings()` call so `#apply` hides when reverted to the active tier.
+- **Gamepad D-pad wrap from blurred focus:** `ui.nav('up' | 'left')` with no focused element computed index `-2`, missing
+  the last visible button on odd-length menus; anchored `cur = at < 0 ? (step > 0 ? -1 : 0) : at`.
+- **Multi-touch camera drag:** guarded `pointerdown` with `if (this.dragging !== -1) return;` so a second thumb resting on
+  the canvas does not hijack camera look.
+- **Audio unlock on first drag:** added `'pointerdown'` alongside `'click'` and `'keydown'`.
+- **Missing plain status notices:** added `ui.notice(...)` on `sunk()` (`"Hull breached — back to checkpoint"` /
+  `"Hull breached — starting over"`) and when Nordlys rescues a swimmer (`"Nordlys picked up <name>"`).
+
+### Checked and already working
+- Sound mute/unmute ramps cleanly through WebAudio (`music`/`effects` `0 → 0.9`: `0.002 → 0.899` after `300–350 ms`).
+- Closing the tab mid-run and reopening preserves the `home` checkpoint (`saved: 4`, `aboard: ['ida','liv','nils','jonas']`),
+  shows `#continue`, and restores both endings (`light` → `"The light held"`, `lanterns` → `"Every lantern in Skarv"`,
+  then `"Both endings seen. Skarv thanks you, Rescue Seven."`).
+- `#home` cleanly returns to `mode: 'title'`, `panel: 'title'`.
+- `tests/stormRescue.test.ts` (`10/10`), `npm run typecheck` (`0` errors), and the end-to-end browser verification all
+  passed with `0` console or page errors. Note: only the real checkpoints in `RESUME` (`ida`, `home`, `choice`, `adrift`,
+  `edda`, `return`) restore mid-way; any unrecognized stage falls back to `ida`.
+
+- Before / after shots: `docs/benchmarks/storm-shots/j30_{before,after}_phone_{360x640,choice_393x700,667x375}.webp`,
+  `j30_after_phone_667x375_lh.webp`, `j30_after_phone_844x390.webp` (`16–26 KB` each).
