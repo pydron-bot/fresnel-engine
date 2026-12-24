@@ -83,6 +83,6 @@ An archive without models is still written as version 1, so older releases read 
 
 Not covered: Studio's scene drafts and prefab library, which keep the current scene format in IndexedDB. The browser refuses to open a newer database.
 
-Until Curbside 0.99.28 the game showed the last map's packages, unlocks and respect on the next one and wrote them into its save. Saves mixed that way stay as they are: nothing says which package came from where.
+Curbside 0.99.27 and earlier showed the last map's packages and respect on the next one and wrote them into its save. Saves mixed that way stay as they are: nothing says which package came from where.
 
 Until RC48 a `SaveStore` save from a newer version was replaced with a new game. An old version still running in someone's browser does that; updating it first is the only cure.
