@@ -8,6 +8,9 @@ import { describe, expect, it } from 'vitest';
 import type { CityMapFile } from '../src/kits/urban/index';
 import { graphFromMap } from '../examples/curbside-city/island/islandMap';
 import { bakeMapField } from '../examples/curbside-city/island/islandGround';
+import { forestSolids } from '../examples/curbside-city/island/forest';
+import { highwaySolids, planHighway } from '../examples/curbside-city/island/highwayDressing';
+import { planClosedRoadBarriers } from '../examples/curbside-city/island/islandModels';
 import { landAt } from '../examples/curbside-city/island/islandField';
 import { crossingRoads, pointIn, type CrossingRoad } from '../examples/curbside-city/crossing';
 import { Crossing, gateOf, type CrossingDeps, type CrossingPlayer, type Gate, type RoadAhead } from '../examples/curbside-city/crossingRuntime';
@@ -74,6 +77,37 @@ describe('the links between places', () => {
         expect(landAt(field, p.x, p.z), `${from} at ${d}`).toBe(false);
       }
     }
+  });
+
+  it.each(MAPS)('%s: nothing solid stands on a road out, nor what stood along a road that is gone', (id) => {
+    const map = maps.get(id)!;
+    const graph = graphFromMap(map);
+    const solids = [
+      ...forestSolids(null, map.props ?? []),
+      ...planClosedRoadBarriers(graph).solids.map((b) => ({ x: b.x, z: b.z })),
+      ...highwaySolids(planHighway(map, graph, null), graph),
+    ];
+    for (const road of roads.get(id)!) {
+      const end = road.ds[road.ds.length - 1];
+      for (let d = -200; d < end - 20; d += 2) {
+        const p = pointIn(road, d, 0);
+        for (const s of solids) expect(Math.hypot(s.x - p.x, s.z - p.z), `to ${road.to}, ${d} m from the cut, at ${s.x}, ${s.z}`).toBeGreaterThan(road.width / 2 - 0.5);
+      }
+    }
+  });
+
+  it('a road laid again leaves none of its old rails behind, and every other road keeps its own', () => {
+    const before = load('northridge').props!, after = maps.get('northridge')!.props!;
+    const rails = (list: typeof before) => list.filter((p) => p.kind === 'guard_rail');
+    // (The old pass road wound round this corner; the new one passes it by.)
+    const corner = (p: { x: number; z: number }) => p.z > 800 && p.z < 960 && Math.abs(p.x) < 120;
+    expect(rails(before).filter(corner).length).toBeGreaterThan(90);
+    expect(rails(after).filter(corner)).toEqual([]);
+    // Everything taken away stood by the old road or on the new one, and nothing but road furniture and one mailbox.
+    const kept = new Set(after.map((p) => JSON.stringify(p)));
+    const gone = before.filter((p) => !kept.has(JSON.stringify(p)));
+    for (const p of gone) expect(p.z > 700 && p.x > -120 && p.x < 130, `${p.kind} at ${p.x}, ${p.z}`).toBe(true);
+    for (const p of gone) expect(['guard_rail', 'delineator', 'welcome_sign', 'deer_sign', 'mailbox_row', 'mailbox_rural']).toContain(p.kind);
   });
 
   it('a map with no links comes back as it was; a link to a junction that is not there is an error', () => {

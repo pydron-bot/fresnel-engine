@@ -10,7 +10,8 @@
  * the opposite. `tests/curbsideTravelLinks.test.ts` checks that, and that the straights are long enough.
  *
  * Map files stay as they were made (the original's, checked against it by tests; the Studio's). A link can put its
- * road in by hand (`via`, `end`), re-lay the end of one the file has (`relay`), or, with neither, use the file's.
+ * road in by hand, lay one the file has again another way (its `road.id`; what stood along the old way goes with it),
+ * or, without a `road`, use the file's.
  */
 import type { CityMapFile } from '../../../src/kits/urban/index';
 import type { WorldId } from '../crossing';
@@ -67,6 +68,7 @@ export function withLinks(map: CityMapFile, links: readonly Link[] = LINKS): Cit
   if (!mine.length) return map;
   const nodes = [...map.roads.nodes] as FileNode[];
   const edges = [...map.roads.edges] as FileEdge[];
+  let props = map.props;
   for (const { to, end } of mine) {
     const at = nodes.findIndex((n) => n.id === end.end);
     const { road } = end;
@@ -84,8 +86,46 @@ export function withLinks(map: CityMapFile, links: readonly Link[] = LINKS): Cit
       ...edges[old], id: road.id, a: road.from, b: end.end, style: road.style, width: road.width, lanes: [1, 1], speed: road.speed,
       ...(road.style === 'highway' ? { major: true } : {}), via: road.via.map(([x, z]) => [x, z]),
     } as unknown as FileEdge;
+    const was = old < 0 ? null : wayOf(edges[old], map.roads.nodes as FileNode[]);
     if (old < 0) edges.push(edge);
     else edges[old] = edge;
+    const now = wayOf(edge, nodes);
+    const others = was ? edges.filter((e) => e !== edge).map((e) => wayOf(e, nodes)) : [];
+    // The first of it, up to where the new road leaves the old one: there things stay as they are.
+    const parts = now.findIndex((q, i) => !was?.[i] || Math.hypot(q[0] - was[i][0], q[1] - was[i][1]) > 0.5);
+    const same = now.slice(0, parts < 0 ? now.length : parts);
+    props = props?.filter((p) => {
+      // Nothing stands on the new road...
+      if (awayFrom(now, p.x, p.z) < road.width / 2 + CLEARANCE) return false;
+      // ...and the old one's rails and posts, those nearer to it than to any other road, are gone with it.
+      if (!was || !ROAD_KINDS.has(p.kind)) return true;
+      const near = awayFrom(was, p.x, p.z);
+      return near > ROADSIDE || awayFrom(same, p.x, p.z) <= near || others.some((way) => awayFrom(way, p.x, p.z) < near);
+    });
   }
-  return { ...map, roads: { ...map.roads, nodes, edges } };
+  return { ...map, roads: { ...map.roads, nodes, edges }, ...(props ? { props } : {}) };
+}
+
+/** What stands beside a road for the road's sake. */
+const ROAD_KINDS: ReadonlySet<string> = new Set(['guard_rail', 'delineator', 'welcome_sign', 'deer_sign', 'mailbox_row', 'mailbox_rural']);
+/** How far from the line through a road's points such things stand at most (its bends are rounded), m. */
+const ROADSIDE = 25;
+/** Everything else stands at least this far from the edge of a road, m. */
+const CLEARANCE = 1;
+
+function wayOf(e: FileEdge, nodes: readonly FileNode[]): Point[] {
+  const at = (id: string): Point[] => nodes.filter((n) => n.id === id).map((n) => [n.x, n.z] as const);
+  return [...at(e.a), ...(e.via ?? []), ...at(e.b)];
+}
+
+/** How far (x, z) is from the line through `way`, m. */
+function awayFrom(way: readonly Point[], x: number, z: number): number {
+  let best = Infinity;
+  for (let i = 0; i + 1 < way.length; i++) {
+    const [ax, az] = way[i];
+    const dx = way[i + 1][0] - ax, dz = way[i + 1][1] - az;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+    best = Math.min(best, Math.hypot(ax + dx * t - x, az + dz * t - z));
+  }
+  return best;
 }
