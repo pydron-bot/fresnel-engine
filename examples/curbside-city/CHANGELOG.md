@@ -1,5 +1,13 @@
 # Curbside
 
+## [0.99.31] - 2026-12-24 — Real trees
+
+Every map has new trees and plants. Northridge's woods are spruce, fir and pine with ferns, boulders and fallen logs underneath. The City's parks have broadleaf trees, clipped hedges and flowering shrubs. Low Key has proper palms, cypresses and flame trees, and gardens along its houses. Port Sterling has grass and trees on its verges.
+
+Leaves move with the wind and catch the light, and snow settles on Northridge's branches. New trunks, boulders, logs and hedges are solid.
+
+In the views we compared, most have fewer triangles to draw on phones than before.
+
 ## [0.99.30] - 2026-12-24 — Your progress is safer
 
 Each map keeps its own packages, exports and gang respect. Before, what you had on the last map showed up on the next one and was saved there. Cash, upgrades, jobs and frenzies still come with you. Maps that were already mixed stay as they are.

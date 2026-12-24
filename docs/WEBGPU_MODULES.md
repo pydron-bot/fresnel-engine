@@ -163,6 +163,9 @@ Engine modules added on top of the Render Lab port:
 | `water/foamField.ts` | `FoamField`, `WakeInput` | Wakes and churned water round a focus point, drawn by `StormSea`. |
 | `foliage/hyperBiomes.ts` | `buildBiomeSystem`, `buildBiomeTextureLibrary`, `BiomeLayout`, `BiomeSystem` | Pines, snags, palms, undergrowth and boulders with four levels of detail and impostors. See below. |
 | `foliage/hyperTrees.ts`, `foliage/hyperUndergrowth.ts` | `buildHyperForest`, `buildHyperUndergrowth` | Broadleaf woods and forest floor of the same family. |
+| `foliage/foliageField.ts` | `FoliageField`, `FOLIAGE_BUDGETS` | A place's plants by the tens of thousands: 32 m cells, two materials and one draw a kind and level, pictures past the last mesh, ground cover grown near the camera, a triangle budget. `buildHyperForest` stays for a handful of hero trees. |
+| `foliage/foliageKinds.ts` | `FOLIAGE_KINDS`, `layFoliageGeometry` | 35 kinds, each at three levels: broadleaves, conifers, palms, shrubs, hedges, flowers, ferns, grass, boulders, logs. |
+| `foliage/foliageTiles.ts` | `FOLIAGE_TILES`, `bakeFoliageTiles`, `buildFoliageTileTextures` | Their bark, rock and leaves, painted at load into one array texture. |
 
 ### Biomes (hyper foliage)
 

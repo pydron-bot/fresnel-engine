@@ -7,7 +7,7 @@ import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { type QualityTier } from '../../../src/index';
 import { addWorldLight, pixelGlyphRows, type CityMapFile } from '../../../src/kits/urban/index';
-import { FOREST_KINDS, UNDER_KINDS, dressMountainFoot, forestIsland, forestSolids, scatterForest, type ForestSolid } from './forest';
+import { FOREST_KINDS, UNDER_KINDS, dressMountainFoot, forestIsland, forestSolids, scatterForest, type Forest, type ForestSolid } from './forest';
 import { createHighwayDressing, highwaySolids, liftForest, planHighway } from './highwayDressing';
 import type { ViewFollower } from '../../../src/webgpu/core/instanceCuller';
 import { bakeRelief, type Relief } from './relief';
@@ -32,6 +32,8 @@ import {
   type ScaledPlacement,
 } from './islandModels';
 import { setIslandEnv } from './ubTsl';
+import { placeFor } from '../places/index';
+import { standsIn } from '../foliage/plan';
 
 /** The original's DISTRICTS order (and its PAVINGS: one per district, in the same order). */
 const DISTRICTS = ['downtown', 'oldtown', 'arts', 'industrial', 'residential'] as const;
@@ -58,6 +60,8 @@ export interface IslandLook {
   readonly barrierSolids: readonly BarrierSolid[];
   /** A country map's trees' trunks, rocks and logs, its farm / mill / junkyard props, and its highways' barriers and cuts, solid to cars and people. */
   readonly forestSolids: readonly ForestSolid[];
+  /** A country map's woods. Its plants that the place's `foliage` names are drawn by `CurbsideFoliage`, not here. */
+  readonly forest: Forest | null;
   /** The mountains and gorges, on a map that has them. */
   readonly relief: Relief | null;
   /** The town's kerb stones, one draw, for the pipeline's culler to follow. */
@@ -96,7 +100,7 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
   const geo = b.build();
   b.splitGroups(geo);
   const hasMedian = graph.edges.some((E) => E.median > 0.1);
-  const mats = pavingMaterials({ city, country, quay: map.id === 'sterling', zones, glyph: pixelGlyphRows, backend: opts.backend, hasMedian });
+  const mats = pavingMaterials({ city, country, quay: placeFor(map.id).ground.quay, zones, glyph: pixelGlyphRows, backend: opts.backend, hasMedian });
   const paving = new THREE.Mesh(geo, mats);
   paving.name = 'island-paving';
   paving.receiveShadow = true;
@@ -170,6 +174,7 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
   let near: NearModels | null = null;
   let solids: ForestSolid[] = [];
   let relief: Relief | null = null;
+  let forest: Forest | null = null;
   const focus = { x: map.places.spawn.x, z: map.places.spawn.z };
   if (ground.field.rural && opts.assetBase) {
     const shapes = map.surfaces.map((s) => ({ kind: s.kind, poly: Float32Array.from(s.poly.flat()), ...(s as { depth?: number }).depth !== undefined ? { depth: (s as { depth?: number }).depth } : {} }));
@@ -182,7 +187,7 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
     const bounds = islandBounds(map, graph);
     const cut = (map.props ?? []).filter((p) => p.kind === 'tunnel_portal' || p.kind === 'mine_entrance');
     const items: ScaledPlacement[] = relief ? dressMountainFoot(relief, bounds, cut) : [];
-    const forest = scatterForest(forestIsland(map, graph, bounds), ground.field, relief, map.seed);
+    forest = scatterForest(forestIsland(map, graph, bounds), ground.field, relief, map.seed);
     const highway = planHighway(map, graph, relief);
     if (forest) liftForest(forest, highway, graph);
     solids = [...forestSolids(forest, map.props ?? []), ...highwaySolids(highway, graph)];
@@ -192,13 +197,12 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
       disposables.push(roadside);
     }
     if (forest) {
-      for (let i = 0; i < forest.trees.count; i++) {
-        const t = forest.trees;
-        items.push({ kind: FOREST_KINDS[t.kind[i]], x: t.x[i], z: t.z[i], y: t.y[i], heading: t.heading[i], sx: t.scale[i], sy: t.height[i], sz: t.scale[i] });
-      }
-      for (let i = 0; i < forest.under.count; i++) {
-        const t = forest.under;
-        items.push({ kind: UNDER_KINDS[t.kind[i]], x: t.x[i], z: t.z[i], y: t.y[i], heading: t.heading[i], sx: t.scale[i], sy: t.height[i], sz: t.scale[i] });
+      const { foliage } = placeFor(map.id);
+      for (const [t, names] of [[forest.trees, FOREST_KINDS], [forest.under, UNDER_KINDS]] as const) {
+        for (let i = 0; i < t.count; i++) {
+          const kind = names[t.kind[i]];
+          if (!standsIn(foliage, kind)) items.push({ kind, x: t.x[i], z: t.z[i], y: t.y[i], heading: t.heading[i], sx: t.scale[i], sy: t.height[i], sz: t.scale[i] });
+        }
       }
     }
     const phone = opts.tier === 'phone' || opts.tier === 'low';
@@ -225,6 +229,7 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
     field: ground.field,
     barrierSolids,
     forestSolids: solids,
+    forest,
     relief,
     kerbs: kerbs.batch,
     update(env) {
