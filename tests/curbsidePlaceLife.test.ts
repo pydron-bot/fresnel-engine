@@ -139,6 +139,37 @@ describe('places', () => {
     t.run(0.2);
     expect(crew.every((p) => !p.sceneLocked)).toBe(true);
   }, 30000);
+
+  it('hikers walk a trail on Northpass from end to end and turn back, together; a ranger looks at whoever comes up', () => {
+    const map = JSON.parse(readFileSync('examples/public/assets/curbside/maps/northpass.json', 'utf8'));
+    const places = placesOf(map, 'northpass');
+    const walk = places.find((p) => p.kind === 'trail')!, end = walk.way![walk.way!.length - 1];
+    const t = world('northpass', 1, { x: walk.x + 24, z: walk.z + 24 });
+    const pair = () => t.director.placeLife.spots.find((s) => s.kind === 'trail');
+    expect(t.run(10, () => (pair()?.crew.length ?? 0) > 1)).toBe(true);
+    const spot = pair()!, [a, b] = spot.crew;
+    let far = 0, turned = false, close = Infinity;
+    t.run(400, () => {
+      // The player strolls along with them.
+      Object.assign(t.deps, { playerX: a.x + 12, playerZ: a.z + 12 });
+      t.eye.set(a.x + 12, 0, a.z + 12);
+      far = Math.max(far, Math.hypot(a.x - b.x, a.z - b.z));
+      close = Math.min(close, Math.hypot(a.x - end[0], a.z - end[1]), Math.hypot(a.x - walk.x, a.z - walk.z) > 60 ? Math.hypot(a.x - spot.way[spot.way.length - 1][0], a.z - spot.way[spot.way.length - 1][1]) : Infinity);
+      turned ||= spot.leg < 0;
+      return turned && close < 1;
+    });
+    expect(turned).toBe(true);
+    expect(close).toBeLessThan(1);
+    expect(far).toBeLessThan(4);
+
+    const post = places.find((p) => p.kind === 'ranger')!;
+    const r = world('northpass', 2, { x: post.x + 25, z: post.z });
+    const on = () => r.director.placeLife.spots.find((s) => s.kind === 'ranger' && Math.hypot(s.x - post.x, s.z - post.z) < 1);
+    expect(r.run(20, () => !!on())).toBe(true);
+    Object.assign(r.deps, { playerX: post.x + 4, playerZ: post.z });
+    r.run(1);
+    expect(Math.sin(on()!.crew[0].yaw)).toBeGreaterThan(0.95);
+  }, 60000);
 });
 
 describe('roads drawn in short pieces', () => {

@@ -25,7 +25,7 @@ import { worldLight } from '../../../src/kits/urban/index';
 import { allAtOnce, type Steps } from '../../../src/core/steps';
 import { NO_DEPTH } from '../../../src/webgpu/core/world';
 import { skylineStrip } from '../coastalSky';
-import { cloudColumn, islandEnv, ubHash, type N } from './ubTsl';
+import { cloudColumn, islandEnv, ubHash, ubNoise, type N } from './ubTsl';
 import { harbourSky } from '../afterHoursSky';
 import { placeFor, type CurbsideMapId } from '../places/index';
 
@@ -138,6 +138,7 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
   const time = worldLight.time;
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false });
   mat.name = 'curbside-island-sky';
+  mat.userData.unlifted = true;
   mat.lights = false;
   mat.colorNode = TSL.Fn(() => {
     const d = normalize(positionLocal).toVar();
@@ -161,6 +162,21 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
     const sp = d.xz.div(d.y.add(0.3)).mul(160).toVar();
     const star = step(0.9975, ubHash(floor(sp))).mul(smoothstep(0, 0.25, up));
     c.addAssign(vec3(0.85, 0.9, 1).mul(star).mul(night).mul(sin(time.mul(2).add(ubHash(floor(sp).add(3)).mul(30))).mul(0.5).add(0.5)));
+    if (own?.dark) {
+      // The Milky Way over the valley, thick with small stars and split by its dark lane; bright ones all over.
+      const across = dot(d, normalize(vec3(0.62, 0.42, -0.66))).toVar();
+      const grain = ubNoise(sp.mul(0.035)).mul(0.6).add(ubNoise(sp.mul(0.11).add(9)).mul(0.4)).toVar();
+      const way = exp(across.mul(across).mul(-26)).mul(smoothstep(0.02, 0.3, up)).toVar();
+      const lane = exp(across.add(grain.sub(0.5).mul(0.16)).abs().mul(-22)).mul(0.75);
+      const milk = way.mul(grain.mul(0.9).add(0.25)).mul(float(1).sub(lane)).toVar();
+      c.addAssign(mix(vec3(0.3, 0.36, 0.56), vec3(0.62, 0.5, 0.46), smoothstep(0.35, 0.75, grain)).mul(milk).mul(night).mul(0.13));
+      // Round points, each its own size and tint, in cells the pixels can hold.
+      const cell = sp.mul(0.7).toVar(), id = floor(cell).toVar(), roll = ubHash(id.add(41)).toVar();
+      const off = (TSL.fract as N)(cell).sub(0.5).sub(vec2(ubHash(id.add(7)), ubHash(id.add(19))).sub(0.5).mul(0.5)).length();
+      const lit = step(float(0.972).sub(way.mul(0.12)), roll).mul(smoothstep(0.19, 0.05, off)).mul(ubHash(id.add(63)).mul(0.9).add(0.35));
+      const twinkle = sin(time.mul(1.7).add(roll.mul(900))).mul(0.2).add(0.8);
+      c.addAssign(mix(vec3(0.72, 0.84, 1), vec3(1, 0.86, 0.68), ubHash(id.add(85))).mul(lit).mul(twinkle).mul(smoothstep(0, 0.2, up)).mul(night).mul(0.95));
+    }
     // Compile only this region's sky into the existing dome, behind the moving cloud layer.
     if (own?.show === 'reef-dusk') {
       const dusk = low.mul(smoothstep(0, 0.04, up));
@@ -190,6 +206,7 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
     const puff = cloudColumn(TSL.cameraPosition.xz, d).toVar();
     const density = smoothstep(profile.x, profile.x.add(0.23), puff).toVar();
     const cloud = density.mul(smoothstep(0.025, 0.15, d.y)).toVar();
+    if (own?.dark) cloud.mulAssign(float(1).sub(night.mul(0.72).mul(float(1).sub(uStorm.w))));
     const cloudCol = mix(vec3(0.96, 0.95, 0.94), vec3(0.18, 0.18, 0.28), night).toVar();
     cloudCol.assign(mix(cloudCol, vec3(0.55, 0.3, 0.45), low.mul(0.8)));
     cloudCol.assign(mix(cloudCol, vec3(1, 0.6, 0.3), low.mul(toward).mul(band).mul(1.2)));
@@ -301,8 +318,8 @@ export function createCurbsideSky(scene: THREE.Scene, engineSkyDome: THREE.Objec
  * The far plane for a low view (chase, hood, first person, the tilted overhead): just past the fog's end (all fog
  * there, the sky's horizon colour), and never short of the original's 400 m while the fog reaches that far.
  */
-export function lowViewFar(fogFar: number): number {
-  return Math.min(ORIGINAL_FAR, Math.max(120, fogFar * 1.03 + 6));
+export function lowViewFar(fogFar: number, most = ORIGINAL_FAR): number {
+  return Math.min(most, Math.max(120, fogFar * 1.03 + 6));
 }
 
 const FWD = new THREE.Vector3();

@@ -1,14 +1,14 @@
 # Travelling between Curbside's places
 
-Curbside's places are one country. The City, Port Sterling, Low Key and Northridge are joined by roads, and you drive from one to the next without stopping: same car, same speed, same song.
+Curbside's places are one country. The City, Port Sterling, Low Key, Northridge and Northpass are joined by roads, and you drive from one to the next without stopping: same car, same speed, same song.
 
 ```text
 City — Port Sterling
  |
-Low Key — Northridge
+Low Key — Northridge — Northpass
 ```
 
-Palmera joins the ring between Port Sterling and Low Key, and Northpass lies north of Northridge, once their maps are in. Test Lake stays on its own.
+Palmera joins the ring between Port Sterling and Low Key once its map is in. Test Lake stays on its own.
 
 ## On the road
 
@@ -36,7 +36,7 @@ From the menu a short drive at dusk covers the change.
 
 **Handing over.** The last 250 m of a link's road runs the same way on both maps. Out there, between two frames, the running session stops, the prepared one gets the page and the canvas, and everything on the road moves by one offset: the cars in sight, which the next map takes in as they are, and the patches painted on the bridge. The old map is then freed a little each frame.
 
-**If the next place isn't ready,** the road goes on: everything on it moves back 96 m, which looks the same, for up to 100 s; after 12 s most of each frame goes to the next place. After that, or where memory is short, the crossing works as it did before 9.0: solid fog, and one map after the other. [`travel/room.ts`](../../examples/curbside-city/travel/room.ts) decides from the device's memory (where the browser gives it) and what the current map holds on the GPU.
+**If the next place isn't ready,** the road goes on: everything on it moves back 96 m (every car near the player, foremost first; one left where the player comes out drives elsewhere), which looks the same, for up to 100 s; after 12 s most of each frame goes to the next place. After that, or where memory is short, the crossing works as it did before 9.0: solid fog, and one map after the other. [`travel/room.ts`](../../examples/curbside-city/travel/room.ts) decides from the device's memory (where the browser gives it) and what the current map holds on the GPU.
 
 ## Add a link
 
@@ -51,13 +51,15 @@ Add it to `LINKS` in `travel/links.ts`:
 },
 ```
 
-The two ends must point the same way: a road that leaves one map heading east has to enter the other heading east. Make the last 250 m of each straight, with one more point 50 m before that so the curve has settled. The place itself has to be there first ([Curbside's places](../curbside-places.md#add-a-place)). Then run:
+The two ends must point the same way: a road that leaves one map heading east has to enter the other heading east. Make the last 250 m of each straight, with one more point 50 m before that so the curve has settled. A road of the map that was shut because it led nowhere opens with `opens: ['its-id']` (Northridge's gorge bridge). On a map with hills (`terrain`), lay the last 300 m level in the map's land: past the map's edge too, the road is still there.
+
+The place itself has to be there first ([Curbside's places](../curbside-places.md#add-a-place)). Then run:
 
 ```sh
 npm test -- tests/curbsideTravel.test.ts
 ```
 
-It checks the directions, the straights, and that causeways stay clear of the land. Signs, traffic, buoys, fog and the name on arrival come from the link. The map file stays as it was made, and so does what stands in its yards.
+It checks the directions, the straights, and that causeways stay clear of the land. Signs, traffic, buoys, fog and the name on arrival come from the link. Animals keep off that stretch and no event starts near it. The map file stays as it was made, and so does what stands in its yards.
 
 ## Check it
 

@@ -30,6 +30,8 @@ export interface CurbsideBenchApi {
   blastNearestCars?(n: number): number;
   /** v6.6.2: the map's edge nearest the spawn, looking out (the low views' horizon). */
   readonly mapEdge?: { x: number; z: number; yaw: number };
+  /** 9.0: the town's events (`events/`). */
+  readonly events?: { start(id: string): boolean; stop(): void; where(id: string): { x: number; z: number } | null };
 }
 
 /** Weapon slots (`WEAPON_SPECS` order). */
@@ -104,6 +106,17 @@ export const CURBSIDE_LOW_VIEW_SCENARIOS: GameBenchScenario<CurbsideBenchApi>[] 
       ...lookRound(0.8, 0.9),
     ],
     teardown: backToOverhead,
+  },
+  {
+    name: 'eventview',
+    label: 'Chase camera: events, right up to them',
+    duration: 14,
+    setup: (g) => { reset(g); inCar(g); lowView(g, 'chase'); },
+    steps: ['van-heist', 'carnival', 'city-run', 'gas-leak'].flatMap((id, i) => [
+      { at: 0.1 + i * 3.5, label: id, run: (g: CurbsideBenchApi) => { g.events?.start(id); } },
+      { at: 1.4 + i * 3.5, label: `at ${id}`, run: (g: CurbsideBenchApi) => { const at = g.events?.where(id); if (at) g.teleport(at.x + 9, at.z + 9); } },
+    ]),
+    teardown: (g) => { g.events?.stop(); backToOverhead(g); },
   },
 ];
 

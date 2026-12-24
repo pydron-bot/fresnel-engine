@@ -35,12 +35,20 @@ const inside = (poly: readonly (readonly [number, number])[], x: number, z: numb
 /** Bars play from late afternoon until three. */
 export const barsOpen = (hour: number): boolean => hour >= 16.5 || hour < 3;
 
+/** Campfires burn from late afternoon until the campers turn in. */
+export const firesLit = (hour: number): boolean => hour >= 16 || hour < 1.5;
+/** How near a stream is heard, m from its bank. */
+const BROOK = 45;
+
 export class SoundsAround {
   readonly place: Place;
   /** Lawns between the lots, not paving. */
   private readonly yards: boolean;
   private readonly trees = new Map<string, { x: number; z: number }[]>();
   private readonly bars: { x: number; z: number }[];
+  private readonly fires: { x: number; z: number }[];
+  private readonly banks: [number, number][];
+  private readonly falls: { x: number; z: number; reach: number } | undefined;
   private readonly parks: readonly (readonly (readonly [number, number])[])[];
   private readonly pads: readonly { x: number; z: number; rot: number; w: number; d: number }[];
   private readonly hit: RoadHit = { edge: -1, s: 0, lateral: 0, dist: 0, node: -1 };
@@ -59,6 +67,10 @@ export class SoundsAround {
     }
     const lots = map.lots as readonly { x: number; z: number; rot?: number; d: number; sign?: string }[];
     this.bars = lots.filter((l) => BARS.test(l.sign ?? '')).map((l) => ({ x: l.x + Math.sin(l.rot ?? 0) * l.d * 0.5, z: l.z + Math.cos(l.rot ?? 0) * l.d * 0.5 }));
+    this.fires = (map.props ?? []).filter((p) => p.kind === 'campfire').map((p) => ({ x: p.x, z: p.z }));
+    const { falls, brooks = [] } = here.air;
+    this.falls = falls;
+    this.banks = map.surfaces.filter((s) => brooks.includes((s as { id?: string }).id ?? '')).flatMap((s) => s.poly as unknown as [number, number][]);
     this.parks = map.surfaces.filter((s) => s.kind === 'park').map((s) => s.poly as unknown as [number, number][]);
     this.pads = (map as unknown as { pads?: SoundsAround['pads'] }).pads ?? [];
   }
@@ -81,6 +93,16 @@ export class SoundsAround {
     if ((this.lookIn -= dt) > 0) return;
     this.lookIn = 0.25;
     h.footing = this.footing(h.x, h.z);
+    const f = this.falls, roar = f ? Math.max(0, 1 - Math.hypot(f.x - h.x, f.z - h.z) / f.reach) : 0;
+    h.falls = roar * roar;
+    let bank = BROOK;
+    for (const [x, z] of this.banks) bank = Math.min(bank, Math.hypot(x - h.x, z - h.z));
+    h.brook = 1 - bank / BROOK;
+    h.hearth = null;
+    if (firesLit(hour)) for (let i = 0, best = 40; i < this.fires.length; i++) {
+      const d = Math.hypot(this.fires[i].x - h.x, this.fires[i].z - h.z);
+      if (d < best) { best = d; h.hearth = this.fires[i]; }
+    }
     let near = 0;
     const cx = Math.floor(h.x / CELL), cz = Math.floor(h.z / CELL);
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {

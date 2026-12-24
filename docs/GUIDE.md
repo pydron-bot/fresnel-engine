@@ -1289,8 +1289,35 @@ and ground AO, and both are updated with `update(simTime, wetness, night)`.
 The procedural PBR texture generators (`createAsphaltPbrMaps`, `createFacadePbrMaps`, … ,
 `createAlienRegolithPbr`) build textures on a canvas at load time; they need no asset files.
 
-`examples/curbside-city/` is the reference. It covers four maps (`?map=`), district styles in `mapStyle.ts`, and
+`examples/curbside-city/` is the reference. It covers six maps (`?map=`), district styles in `mapStyle.ts`, and
 traffic and crowd profiles.
+
+#### Hills under a flat game
+
+`WorldLift` (`fresnel-engine/urban`) draws a flat world as land in relief. Traffic, crowds and physics stay on their
+plane; every vertex of the scene is raised by the land's height at its own x and z, so what is on the land rides it.
+
+```ts
+const lift = new WorldLift({ minX: -500, minZ: -500, cell: 4, cols: 251, rows: 251, heights });
+lift.install(scene, renderer);                       // before anything in the scene is compiled
+lift.asGround(groundMaterial);
+const ground = new THREE.Mesh(liftedGroundGeometry(), groundMaterial);
+ground.frustumCulled = false;
+scene.add(ground);
+
+const flat = cullOn(lift);                           // culling follows the land while this scene draws
+lift.focus(player.x, player.z);                      // each frame: the land here is drawn at 0
+lift.carry(camera);                                  // the camera climbs with it, and stays out of the hillside
+renderer.render(scene, camera);
+flat();
+```
+
+`height(x, z)` and `slope(x, z, dx, dz)` read the land for physics, and `at(x, z)` says where a thing there is drawn,
+for labels on screen. Pass `ground` as well where a bridge leaves the land below it. A material opts out with
+`userData.unlifted`. Only corners are raised, so pass long flat geometry such as a street through
+`lift.drape(geometry)`: it cuts the triangles until they lie on the land. A box on a slope leans with it, unless its
+material says where it stands: `userData.standsAt`, a node with the x and z of its foot. Trees do this already. Limit:
+one road can't cross over another. Curbside's Northpass is the reference (`island/terrain.ts`).
 
 ### 4.3 Wildlife
 
@@ -1298,7 +1325,8 @@ traffic and crowd profiles.
 
 `DogPackSystem`, `SeagullFlockSystem`, `OffshorePredatorSystem` and `WildlifeHerdSystem` are instanced ambient
 fauna. The species data comes from your game: `WildlifeHerdSystem(scene, graph, enabled, { species })` takes
-`WildlifeSpeciesDef[]`. Curbside's species table is in `examples/curbside-city/wildlifeProfile.ts`.
+`WildlifeSpeciesDef[]`. Curbside's species table is in `examples/curbside-city/wildlifeProfile.ts`. Set the predator's
+`lead` to swim it somewhere yourself, and give the gulls' `update` a `startled(x, z)` to have a bang send them up.
 
 ### 4.4 Particles, decals, sprites
 
@@ -1558,6 +1586,37 @@ for (const b of bots) {
 
 The other steering primitives are `steerSeek`, `steerArrive`, `steerFlee` and `steerPursuit`.
 
+### 6.3 Unexpected events: `EventDirector`
+
+`EventDirector` decides which surprise comes next and when. It knows nothing about three.js or your game: you register
+events with a `weight` for this moment and a `start` that stages them.
+
+```ts
+const events = new EventDirector<Game>({
+  seed: 7,
+  tracks: [{ name: 'big', gap: [70, 160] }, { name: 'small', gap: [40, 90] }],
+});
+events.register({
+  id: 'power-cut', track: 'big', group: 'utilities', cooldown: 1200,
+  weight: (game) => (game.night ? 1 : 0),
+  start: (game, rand) => (game.hasDistrict() ? new PowerCut(game, rand) : null), // null: nowhere for it, try another
+});
+
+events.held = game.missionRunning;   // the clocks stand still
+events.excite(0.8);                  // a chase: no big surprise on top of it
+events.step(dt, game);               // every frame; an event's own `step` returns false when it is over
+music.set(events.intensity);
+const memory = events.save();        // restore() it on the next map
+```
+
+An event keeps off for its `cooldown`, one of the same `group` is unlikely straight after another, and one never seen
+is favoured. `end` is called exactly once however an event stops, so put everything back there. `force(id, ctx)` starts
+one now, for a debug menu. [Curbside's 35 events](curbside-events.md) are built on it.
+
+To keep cars out of a road while something goes on, add its edges to `TrafficSystem.closedRoads`. To darken a district,
+call `setPowerCut(x, z, radius)` from `fresnel-engine/urban`: windows, neon, signals and lamps within it go out, and
+`hasPower(x, z)` tells you which.
+
 ---
 
 ## 7. Assets and animation
@@ -1776,7 +1835,7 @@ bench.start(
 
 | Tool | What it does |
 | --- | --- |
-| `MinimapRadar` | Canvas 2D radar, heading-up by default. Roads are drawn once into a cached canvas; route, blips and a search circle are drawn on top. |
+| `MinimapRadar` | Canvas 2D radar, heading-up by default. Roads (and lakes and rivers, given `water` outlines) are drawn once into a cached canvas; route, blips and a search circle are drawn on top. |
 | `WorldMapOverlay` | Full-screen map with districts, roads, markers, click-to-waypoint and fast travel. |
 | `TouchControls` | Virtual stick and action buttons (§3.5). |
 | `VirtualController`, `ActionInput` | The full virtual-controller system: floating sticks, point-to-steer, pedal pad, per-device bindings, tuning (§3.5). |
@@ -2314,7 +2373,7 @@ its draw and triangle budget without mid-game reallocations. Compiled snippet: [
   licence, and source or generator script. `npm test` fails if any asset is undocumented or any backticked asset path
   does not exist.
 - **`bench:ci` budgets (`scripts/bench.mjs` + `BenchScenarioRunner`):** `npm run bench:ci` runs Curbside across
-  `idle`, `combat`, `chase`, `fpview`, `hoodview`, `chaseview`, and `fpboom` on `phone` (WebGPU + WebGL 2) plus
+  `idle`, `combat`, `chase`, `fpview`, `hoodview`, `chaseview`, `fpboom` and `eventview` on `phone` (WebGPU + WebGL 2) plus
   `webgpu:high:idle`, enforcing:
   - **Phone draw budget:** `<= 165` draws (`--draw-budget=165`).
   - **Phone triangle budget:** `<= 310,000` tris (`--tri-budget=310000`).

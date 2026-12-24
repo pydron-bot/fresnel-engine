@@ -885,6 +885,11 @@ export class TrafficSystem {
   /** Optional driver response to a wreck ahead, before the ordinary hard stop. */
   wreckApproach?: (distance: number, speed: number, caution: number) => number;
   crossingBusyPredicate: ((edgeId: number) => boolean) | null = null;
+  /**
+   * Roads shut for now (a parade, a fallen crane): ordinary traffic turns off before them and nothing new appears on
+   * them. What is on one already drives on out; cars on a call go through. Where there is no other way, the road is used.
+   */
+  readonly closedRoads = new Set<RoadEdge>();
   /** External siren vehicles (e.g. active duty police cruisers) that AI traffic pulls over for within `40 m`! */
   sirenSources: SirenSource[] = [];
   /**
@@ -1786,7 +1791,11 @@ export class TrafficSystem {
   private pickNextEdge(a: TrafficAgent, simTime: number): RoadEdge | null {
     const called = a.call ? this.callEdge(a, a.call) : null;
     if (called) return called;
-    const outs = this.graph.outgoing.get(a.edge.to) ?? [];
+    let outs = this.graph.outgoing.get(a.edge.to) ?? [];
+    if (this.closedRoads.size > 0) {
+      const open = outs.filter((e) => !this.closedRoads.has(e));
+      if (open.length > 0) outs = open;
+    }
     if (outs.length === 0) return null;
     const nonUturn = outs.filter((e) => e.to !== a.edge.from);
     let choices = nonUturn.length > 0 ? nonUturn : outs;
@@ -3599,7 +3608,7 @@ export class TrafficSystem {
       // The original's `laneHooks.spawn`: never onto a causeway heading for its barrier (the far end of a crossing's
       // road): cars spawned there drove out to it, turned and came back, piling up on the bridge.
       if (edge.style === 'causeway' && this.runsIntoDeadEnd(edge)) continue;
-      if (this.sideTracks.has(edge)) continue;
+      if (this.sideTracks.has(edge) || this.closedRoads.has(edge)) continue;
       const t = 0.18 + (((a.id * 31 + k * 13) % 58) / 100);
       // Kept off the junctions: there it would stand in the way of whoever is turning.
       if ((1 - t) * edge.length < SPAWN_JUNCTION_GAP && this.isArbitrated(edge.to)) continue;

@@ -16,6 +16,7 @@ const kits = {
   fracture: ['fracture', 32],
   landmarks: ['landmarks', 224],
   harbor: ['harbor', 512],
+  park: ['park', 700],
 };
 const destination = 'examples/public/assets/curbside';
 const stage = mkdtempSync(join(tmpdir(), 'curbside-bake-'));

@@ -1,10 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   SaveStore,
   computeStickAxes,
   DebugDiagnostics,
 } from '../src/index';
 import {
+  MinimapRadar,
+  RoadGraph,
   projectToRadar,
   worldToMapPixel,
   mapPixelToWorld,
@@ -60,6 +62,28 @@ describe('Fresnel Engine v0.8.0 — SaveStore & MinimapRadar projection', () => 
     const aheadEast = projectToRadar(50, 0, 0, 0, Math.PI * 0.5, 100, 80, true);
     expect(aheadEast.px).toBeCloseTo(80, 4);
     expect(aheadEast.py).toBeCloseTo(40, 4);
+  });
+
+  it('draws the water it is given under the roads', () => {
+    const drawn: string[] = [];
+    const canvas = () => ({
+      width: 0, height: 0, style: {},
+      getContext: () => new Proxy({ fillStyle: '', strokeStyle: '' }, {
+        get: (c, k: 'fillStyle') => k === 'fillStyle' ? c[k] : () => { if (String(k) === 'fill') drawn.push(`fill ${c.fillStyle}`); if (String(k) === 'stroke') drawn.push('road'); },
+      }),
+    });
+    vi.stubGlobal('document', { createElement: canvas });
+    try {
+      const graph = new RoadGraph();
+      graph.addEdge(graph.addNode(0, 0).id, graph.addNode(100, 0).id);
+      const theme = { water: 'blue', roadEdge: 'transparent' };
+      new MinimapRadar(graph, { theme });
+      expect(drawn).toEqual(['road']);
+      new MinimapRadar(graph, { theme, water: [[[10, 10], [40, 10], [40, 40]]] });
+      expect(drawn).toEqual(['road', 'fill blue', 'road']);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('computes clamped analog joystick axes with deadzone in TouchControls', () => {

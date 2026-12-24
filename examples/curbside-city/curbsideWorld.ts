@@ -18,6 +18,7 @@ import {
   mountainReliefSteps,
   type MapCityBuilder,
   type MountainReliefMesh,
+  liftOf,
 } from '../../src/kits/urban/index';
 import type { Rest, Steps } from '../../src/core/steps';
 import { ISLAND_ROOF_PALETTE } from './mapStyle';
@@ -30,6 +31,7 @@ import { waterAt as islandWaterAt } from './island/islandBuoys';
 import type { BarrierSolid } from './island/islandModels';
 import type { ForestSolid } from './island/forest';
 import { placeFor, type CurbsideMapId, type CurbsidePlace } from './places/index';
+import type { PlaceKit } from './places/types';
 
 const SHOP_WORDS = ['CAFE', 'PIZZA', 'BAR', 'DINER', 'CLUB', 'PAWN', 'DELI', 'BOOKS', 'MUSIC', 'HOTEL'];
 
@@ -173,6 +175,8 @@ export function* enhanceCurbsideVisualParity(
   shoreAt: ((x: number, z: number) => number) | null;
   /** How far into a beach's sand (x, z) is, m; null without an island. */
   sandAt: ((x: number, z: number) => number) | null;
+  /** What the place's own builder stands on and lays over (`PlaceKit`). */
+  own: Pick<PlaceKit, 'stands' | 'over'> | null;
   /** Solid collision boxes for closed-road jersey barriers (e.g. Northridge's closed north road). */
   barrierSolids: readonly BarrierSolid[];
   /** A country map's trees, rocks and country props (`island/forest.ts` `forestSolids`). */
@@ -180,7 +184,7 @@ export function* enhanceCurbsideVisualParity(
   /** A country map's mountains and gorges (`island/relief.ts`). */
   relief: Relief | null;
   /** Its roads, ground field and woods. */
-  island: Pick<IslandLook, 'graph' | 'field' | 'forest'>;
+  island: Pick<IslandLook, 'graph' | 'field' | 'forest' | 'canopy'>;
   dispose: () => void;
 }> {
   const group = new THREE.Group();
@@ -206,6 +210,7 @@ export function* enhanceCurbsideVisualParity(
     backend,
     made,
     rest,
+    lift: liftOf(scene),
   });
   yield 'the woods: what stands in them';
   group.add(islandLook.group);
@@ -214,12 +219,13 @@ export function* enhanceCurbsideVisualParity(
   if (landmarks) disposables.push(landmarks);
   yield 'district landmarks';
   // What only this place has (its cottages, its cranes).
-  const own = kit?.({ parent: group, map: data, tier, collision, authored: authoredMap, rest });
+  const own = kit?.({ parent: group, map: data, tier, collision, authored: authoredMap, rest, lift: liftOf(scene), canopy: islandLook.canopy });
   if (own) disposables.push(own);
   yield "the place's own buildings";
   // 6.10.1: the City's ground is the original's too (its yards, then the shore and the sea out to the fog): not the
   // builder's paved plane over the whole map and its bay ring.
-  for (const name of ['city-sidewalk-base', 'city-bay-ring']) {
+  // On hills the ground is one mesh that follows the land: the builder's sea would cut through it.
+  for (const name of ['city-sidewalk-base', 'city-bay-ring', ...(liftOf(scene) ? ['island-sea-plane'] : [])]) {
     const o = city.group.getObjectByName(name) as THREE.Mesh | undefined;
     o?.removeFromParent();
     o?.geometry.dispose();
@@ -518,6 +524,7 @@ export function* enhanceCurbsideVisualParity(
     waterAt,
     shoreAt,
     sandAt: field ? (x: number, z: number) => sandDistance(field, x, z) : null,
+    own: own ?? null,
     barrierSolids: islandLook.barrierSolids,
     forestSolids: islandLook.forestSolids,
     relief: islandLook.relief,

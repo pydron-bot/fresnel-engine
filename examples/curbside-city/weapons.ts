@@ -23,6 +23,7 @@ import {
 } from '../../src/index';
 import {
   createUrbanMetalPbrMaps,
+  liftOf,
   type SidewalkPed as PedestrianAgent,
   type TrafficAgent,
 } from '../../src/kits/urban/index';
@@ -735,6 +736,18 @@ export class CurbsideWeapons {
     return g;
   }
 
+  /** First-person copies of the weapons' materials, one of each. */
+  private readonly handMaterials = new Map<THREE.Material, THREE.Material>();
+  private inHand(m: THREE.Material): THREE.Material {
+    let mine = this.handMaterials.get(m);
+    if (!mine) {
+      mine = m.clone();
+      mine.userData.unlifted = true;
+      this.handMaterials.set(m, mine);
+    }
+    return mine;
+  }
+
   rebuildHeldMesh(): void {
     if (this.heldMesh) {
       this.heldMesh.removeFromParent();
@@ -756,6 +769,8 @@ export class CurbsideWeapons {
       m1.scale.setScalar(1.1);
       // Orient weapon forward along camera -Z in 1P viewmodel
       m1.rotation.set(0, Math.PI, 0);
+      // In your hands, not on the ground: hills leave it alone (`WorldLift`).
+      if (liftOf(this.ctx.scene)) m1.traverse((o) => { if (o instanceof THREE.Mesh) o.material = Array.isArray(o.material) ? o.material.map((m) => this.inHand(m)) : this.inHand(o.material); });
       this.fpRoot.add(m1);
       this.fpMesh = m1;
     }

@@ -127,7 +127,7 @@ interface TownOptions {
 function town(root: string, o: TownOptions): SimRun {
   const map = JSON.parse(readFileSync(`${root}/examples/public/assets/curbside/maps/${o.map}.json`, 'utf8'));
   const graph = RoadGraph.fromNetwork(map.roads.nodes, map.roads.edges);
-  const valley = o.map === 'northridge';
+  const valley = o.map === 'northridge' || o.map === 'northpass';
   const collision = new CollisionWorld(24);
   for (const l of map.lots ?? []) if (l.kind === 'building') collision.addOrientedBox(l.id, l.x, l.z, l.w, l.d, l.rot, 'building', l.h);
   const scene = new THREE.Scene();

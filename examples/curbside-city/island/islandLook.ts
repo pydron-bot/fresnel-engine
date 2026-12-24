@@ -7,7 +7,7 @@ import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { type QualityTier } from '../../../src/index';
 import { allAtOnce, inSteps, type Rest, type Steps } from '../../../src/core/steps';
-import { addWorldLight, pixelGlyphRows, type CityMapFile } from '../../../src/kits/urban/index';
+import { addWorldLight, pixelGlyphRows, type CityMapFile, type WorldLift } from '../../../src/kits/urban/index';
 import { FOREST_KINDS, UNDER_KINDS, forestIsland, forestSolidSteps, forestSteps, mountainFootSteps, type Forest, type ForestSolid } from './forest';
 import { highwayDressingSteps, highwayPlanSteps, highwaySolids, liftForestSteps } from './highwayDressing';
 import type { ViewFollower } from '../../../src/webgpu/core/instanceCuller';
@@ -21,6 +21,7 @@ import { parkFlowers } from './parkFlowers';
 import { planIslandBuoys } from './islandBuoys';
 import { islandBuildingSteps } from './islandBuildings';
 import { islandBounds, islandGroundSteps } from './islandGround';
+import type { Canopy } from './mountainLand';
 import type { IslandField } from './islandField';
 import {
   NearModels,
@@ -52,6 +53,8 @@ export interface IslandLookOptions {
   made?: { graph: RoadGraph; field: IslandField };
   /** The rest between the pieces of what is done once a file has arrived (see `core/steps`). */
   rest?: Rest;
+  /** The hills, on a map that has them (`terrain.ts`). */
+  lift?: WorldLift | null;
 }
 
 export interface IslandLook {
@@ -65,6 +68,8 @@ export interface IslandLook {
   readonly barrierSolids: readonly BarrierSolid[];
   /** A country map's trees' trunks, rocks and logs, its farm / mill / junkyard props, and its highways' barriers and cuts, solid to cars and people. */
   readonly forestSolids: readonly ForestSolid[];
+  /** The woods as they look from afar, on a map in relief (`mountainLand.ts`). */
+  readonly canopy: Canopy | null;
   /** A country map's woods. Its plants that the place's `foliage` names are drawn by `CurbsideFoliage`, not here. */
   readonly forest: Forest | null;
   /** The mountains and gorges, on a map that has them. */
@@ -100,7 +105,7 @@ export function* islandLookSteps(map: CityMapFile, opts: IslandLookOptions = {})
   const ao = zones?.ao ? { tex: zones.ao, info: zones.aoInfo } : null;
 
   // The ground (`islandGround.ts`) on every map: land (the City's: its yards), sand, the sea or a lake, the country's grounds.
-  const ground = yield* islandGroundSteps(map, graph, opts.tier ?? 'high', ao, opts.made?.field);
+  const ground = yield* islandGroundSteps(map, graph, opts.tier ?? 'high', ao, opts.made?.field, opts.lift);
   group.add(ground.mesh);
   disposables.push(ground);
   yield 'the ground';
@@ -108,14 +113,25 @@ export function* islandLookSteps(map: CityMapFile, opts: IslandLookOptions = {})
   buildDecks(b, graph);
   if (country) markHighwayJunctions(b, graph);
   yield 'the paving: decks';
-  const geo = yield* b.steps();
-  b.splitGroups(geo);
+  const flat = yield* b.steps();
+  b.splitGroups(flat);
+  // On hills a straight is no longer one long quad: it would cut through the rises and hang over the dips.
+  const geo = opts.lift ? opts.lift.drape(flat) : flat;
   yield 'the paving: its mesh';
   const hasMedian = graph.edges.some((E) => E.median > 0.1);
   const mats = pavingMaterials({ city, country, quay: placeFor(map.id).ground.quay, zones, glyph: pixelGlyphRows, backend: opts.backend, hasMedian });
   const paving = new THREE.Mesh(geo, mats);
   paving.name = 'island-paving';
   paving.receiveShadow = true;
+  if (opts.lift) {
+    // On hills the paving is lit as the road lies.
+    for (const m of mats) opts.lift.layOn(m);
+    // The land's own cells grow with the distance and cut corners: it counts as a little farther than it is (1 cm at
+    // 20 m, 25 cm at 100), under all that is laid on it.
+    const land = ground.mesh.material as THREE.Material;
+    land.polygonOffset = true;
+    land.polygonOffsetUnits = 40;
+  }
   // After the ground (it writes no depth: each layer paints over the last, all over the ground).
   paving.renderOrder = 1;
   group.add(paving);
@@ -124,7 +140,7 @@ export function* islandLookSteps(map: CityMapFile, opts: IslandLookOptions = {})
   // Kerb stones over the paving, painted red where a hydrant must stay clear.
   const hydrants = (map.props ?? []).filter((p) => p.kind === 'hydrant');
   const noParking = (x: number, z: number) => hydrants.some((h) => Math.abs(h.x - x) < 4 && Math.abs(h.z - z) < 4);
-  const kerbs = yield* kerbSteps(yield* pavingKerbSteps(graph, map.pads ?? [], city, noParking), {
+  const kerbs = yield* kerbSteps(yield* pavingKerbSteps(graph, map.pads ?? [], city, noParking, opts.lift?.grid.cell), {
     paint: (x, z) => (noParking(x, z) ? 0xc2382f : null),
   });
   group.add(kerbs.group);
@@ -205,13 +221,16 @@ export function* islandLookSteps(map: CityMapFile, opts: IslandLookOptions = {})
     const bounds = islandBounds(map, graph);
     const cut = (map.props ?? []).filter((p) => p.kind === 'tunnel_portal' || p.kind === 'mine_entrance');
     const items: ScaledPlacement[] = relief ? yield* mountainFootSteps(relief, bounds, cut) : [];
-    forest = yield* forestSteps(forestIsland(map, graph, bounds), ground.field, relief, map.seed);
+    // In relief the place's own `foliage` plants the woods: these know no slopes.
+    if (!opts.lift) forest = yield* forestSteps(forestIsland(map, graph, bounds), ground.field, relief, map.seed);
     const highway = yield* highwayPlanSteps(map, graph, relief);
+    // Nor are there cuts to dress where the land itself is cut.
+    if (opts.lift) highway.cuts = [];
     if (forest) yield* liftForestSteps(forest, highway, graph);
     yield 'highways: woods over the cuts';
     solids = [...(yield* forestSolidSteps(forest, map.props ?? [])), ...highwaySolids(highway, graph)];
     if (highway.roads.length) {
-      const roadside = yield* highwayDressingSteps(graph, highway, opts.tier !== 'phone' && opts.tier !== 'low');
+      const roadside = yield* highwayDressingSteps(graph, highway, opts.tier !== 'phone' && opts.tier !== 'low', map.terrain?.spans);
       group.add(roadside.group);
       disposables.push(roadside);
     }
@@ -252,6 +271,7 @@ export function* islandLookSteps(map: CityMapFile, opts: IslandLookOptions = {})
     forestSolids: solids,
     forest,
     relief,
+    canopy: ground.canopy,
     kerbs: kerbs.batch,
     update(env) {
       setIslandEnv(env.sunDir, env.rain ?? 0, env.snow ?? 0, env.wetness);

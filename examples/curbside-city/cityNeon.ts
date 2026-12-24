@@ -15,7 +15,7 @@
 import * as THREE from 'three/webgpu';
 import { abs, attribute, clamp, float, Fn, fract, floor, max, min, mix, mx_noise_float, positionLocal, positionWorld, select, sin, smoothstep, step, texture, uv, vec2, vec3, vec4, dot, length } from 'three/tsl';
 import { allAtOnce, type Steps } from '../../src/index';
-import { GROUND_FLOOR, wallLayout, getMapLotHeight, pixelGlyphRows, worldLight, type CityMapFile, type MapLotDef } from '../../src/kits/urban/index';
+import { GROUND_FLOOR, wallLayout, getMapLotHeight, pixelGlyphRows, powerAt, worldLight, type CityMapFile, type MapLotDef } from '../../src/kits/urban/index';
 import { islandEnv } from './island/ubTsl';
 import {
   AWNING_DEPTH,
@@ -174,7 +174,7 @@ function neonEmissive(): N {
     // A painted sign's neon fades in with the night (by day it shows its paint).
     const day = float(1).sub(smoothstep(0.25, 0.75, night));
     glowK.mulAssign(select(g.w.greaterThan(0.5), float(1).sub(day), float(1)));
-    return neon.mul(glowK).mul(float(0.12).add(night));
+    return neon.mul(glowK).mul(float(0.12).add(night)).mul(powerAt(wp.xz));
   })();
 }
 
@@ -438,7 +438,7 @@ function haloMaterial(): THREE.MeshBasicNodeMaterial {
     const a = max(float(1).sub(d), 0);
     // Subtle atmospheric scatter boost on wet/rainy nights (dry nights stay 1:1).
     const mistGain = float(1).add((islandEnv.wetness as N).mul(0.22)).add((islandEnv.rain as N).mul(0.18));
-    return vec4((attribute('aTint', 'vec3') as N).mul(a.mul(a)).mul(worldLight.night as N).mul(mistGain), 1);
+    return vec4((attribute('aTint', 'vec3') as N).mul(a.mul(a)).mul(worldLight.night as N).mul(mistGain).mul(powerAt(positionWorld.xz)), 1);
   })();
   return m;
 }

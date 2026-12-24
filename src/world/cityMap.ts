@@ -16,7 +16,7 @@ import type { DistrictId } from './city';
 import type { MapPropDef, MapSlipDef, Pt2 } from './mapTypes';
 export type { MapPropDef, MapSlipDef, Pt2 } from './mapTypes';
 import { PropInstancer } from './propInstancer';
-import { addLivingWindows, addMorningMist } from './worldLight';
+import { addLivingWindows, addMorningMist, addPowerCut, hasPower } from './worldLight';
 import { fx } from '../webgpu/core/shaderfx';
 import { footprintSpecularAaFeature } from '../webgpu/materials/surfaceFx';
 import { addBreaches } from './breachScars';
@@ -120,6 +120,30 @@ export interface CityMapContent {
   races?: readonly MapContentRace[];
 }
 
+/** A road carried straight from one point to another, over a gorge or through a hill: the land under (or over) it stays. */
+export interface MapTerrainSpan {
+  id: string;
+  from: readonly [number, number];
+  to: readonly [number, number];
+  /** How wide it is carried, m. */
+  width: number;
+  /** How high its ends are, m. Default: the land there. */
+  y?: readonly [number, number];
+}
+
+/** Land in relief: heights in decimetres every `cell` m, row by row from (minX, minZ). Roads and lots are cut into it at load. */
+export interface MapTerrain {
+  cell: number;
+  minX: number;
+  minZ: number;
+  cols: number;
+  rows: number;
+  heights: readonly number[];
+  spans?: readonly MapTerrainSpan[];
+  /** Ground kept level for what a place's own kit stands there, m: as a pad, with nothing drawn. */
+  yards?: readonly { x: number; z: number; rot: number; w: number; d: number }[];
+}
+
 export interface CityMapFile {
   id: string;
   name: string;
@@ -145,6 +169,8 @@ export interface CityMapFile {
   props?: readonly MapPropDef[];
   fountains?: readonly { x: number; z: number }[];
   sprinklers?: readonly { x: number; z: number; heading?: number }[];
+  /** Hills. Without it the map is flat. */
+  terrain?: MapTerrain;
   content?: CityMapContent;
 }
 
@@ -190,6 +216,8 @@ export interface MapCityBuilderOptions {
   styledLotDressing?: boolean;
   /** Skip flat `mountain` polygons at y = 0.01 when a 3D `mountainRelief.ts` mesh is rendered instead. */
   skipFlatMountains?: boolean;
+  /** Skip floating glowing rooftop civic beacon boxes (police, fire, hospital). */
+  skipCivicBeacons?: boolean;
   /** Skip default building box meshes (still registers CollisionWorld OBBs & breachBuildings) when a custom cottage/building builder draws them. */
   skipLotBuildings?: boolean;
   /**
@@ -1286,6 +1314,7 @@ export class MapCityBuilder {
     this.neonMat = new THREE.MeshStandardNodeMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 1.35, roughness: 0.25 });
     this.neonMat.name = 'fe-neon-instance-colored';
     addColourTintedEmissive(this.neonMat);
+    addPowerCut(this.neonMat);
     yield 'the city: roofs';
     if (neonItems.length > 0) {
       const nm = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), this.neonMat, neonItems.length);
@@ -1370,24 +1399,23 @@ export class MapCityBuilder {
       made.civicFleetFallbackMesh = null;
     }
 
-    // Glowing Civic Rooftop Beacons (Police Blue, Fire Red, Hospital Cross!)
-    if (map.places.police) {
-      const pb = new THREE.Mesh(new THREE.BoxGeometry(8, 1.4, 0.6), new THREE.MeshStandardNodeMaterial({ color: 0x3b82f6, emissive: 0x3b82f6, emissiveIntensity: 5.0 }));
-      pb.position.set(map.places.police.x, 12.5, map.places.police.z);
-      this.group.add(pb);
-    }
-    if (map.places.fire) {
-      const fb = new THREE.Mesh(new THREE.BoxGeometry(9, 1.4, 0.6), new THREE.MeshStandardNodeMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 5.0 }));
-      fb.position.set(map.places.fire.x, 11.0, map.places.fire.z);
-      this.group.add(fb);
-    }
-    if (map.places.hospital) {
-      const hMat = new THREE.MeshStandardNodeMaterial({ color: 0xef4444, emissive: 0xff3b4e, emissiveIntensity: 5.2 });
-      const hc1 = new THREE.Mesh(new THREE.BoxGeometry(5.2, 1.5, 0.6), hMat);
-      const hc2 = new THREE.Mesh(new THREE.BoxGeometry(1.5, 5.2, 0.6), hMat);
-      hc1.position.set(map.places.hospital.x, 14.5, map.places.hospital.z);
-      hc2.position.set(map.places.hospital.x, 14.5, map.places.hospital.z);
-      this.group.add(hc1, hc2);
+    // Glowing civic beacons, each on the roof of its building; over the place itself where the map has no such building.
+    const beacon = (kind: 'police' | 'fire' | 'hospital', y: number, over: number, color: number, emissive: number, glow: number, bars: readonly (readonly [number, number])[]) => {
+      const place = map.places[kind];
+      if (!place) return;
+      const lot = map.lots.filter((l) => l.kind === kind).sort((p, q) => Math.hypot(p.x - place.x, p.z - place.z) - Math.hypot(q.x - place.x, q.z - place.z))[0];
+      const material = new THREE.MeshStandardNodeMaterial({ color, emissive, emissiveIntensity: glow });
+      for (const [w, h] of bars) {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.6), material);
+        if (lot) { mesh.position.set(lot.x, lot.h + over, lot.z); mesh.rotation.y = lot.rot; }
+        else mesh.position.set(place.x, y, place.z);
+        this.group.add(mesh);
+      }
+    };
+    if (!opts.skipCivicBeacons) {
+      beacon('police', 12.5, 3.2, 0x3b82f6, 0x3b82f6, 5, [[8, 1.4]]);
+      beacon('fire', 11, 3.2, 0xef4444, 0xef4444, 5, [[9, 1.4]]);
+      beacon('hospital', 14.5, 5, 0xef4444, 0xff3b4e, 5.2, [[5.2, 1.5], [1.5, 5.2]]);
     }
 
     yield 'the city: civic landmarks';
@@ -1631,10 +1659,15 @@ export class MapCityBuilder {
     for (let i = 0; i < this.signalHeads.length; i++) {
       const s = this.signalHeads[i];
       const st = this.graph.getSignalState(s.nodeId, s.dx, s.dz, simTime);
-      const light = st === 'green' ? 3 : st === 'yellow' ? 2 : 1;
+      const light = !hasPower(s.x, s.z) ? 0 : st === 'green' ? 3 : st === 'yellow' ? 2 : 1;
       if (light === s.light) continue;
       s.light = light;
       changed = true;
+      if (light === 0) {
+        // No power: no lens is lit.
+        mesh.setMatrixAt(i, this.signalAt.makeScale(0, 0, 0));
+        continue;
+      }
       this.signalAt.makeRotationY(s.dx ? Math.PI / 2 : 0).setPosition(s.x, SIGNAL_LENS_Y[light - 1], s.z);
       mesh.setMatrixAt(i, this.signalAt);
       const c = SIGNAL_LENS[light - 1];

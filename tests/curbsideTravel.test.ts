@@ -7,13 +7,15 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { GameCameraRig } from '../src/core/camera';
-import type { CityMapFile } from '../src/kits/urban/index';
+import { RoadGraph, TrafficSystem, WorldLift, type CityMapFile } from '../src/kits/urban/index';
+import { CURBSIDE_COUNTRY_TRAFFIC } from '../examples/curbside-city/trafficProfile';
 import { CurbsideCameraRig } from '../examples/curbside-city/curbsideCamera';
 import { graphFromMap } from '../examples/curbside-city/island/islandMap';
 import { bakeMapField } from '../examples/curbside-city/island/islandGround';
 import { forestSolids } from '../examples/curbside-city/island/forest';
 import { highwaySolids, planHighway } from '../examples/curbside-city/island/highwayDressing';
 import { planClosedRoadBarriers } from '../examples/curbside-city/island/islandModels';
+import { ROAD_GRADE, bakeTerrain } from '../examples/curbside-city/island/terrain';
 import { landAt } from '../examples/curbside-city/island/islandField';
 import { crossingRoads, pointIn, type CrossingRoad } from '../examples/curbside-city/crossing';
 import { Crossing, gateOf, type CrossingDeps, type CrossingPlayer, type Gate, type RoadAhead } from '../examples/curbside-city/crossingRuntime';
@@ -23,9 +25,9 @@ import { planMapClutter } from '../examples/curbside-city/island/islandClutter';
 import { curbsideRampsFor, type RampMapSource } from '../examples/curbside-city/ramps';
 import { withFlameTrees } from '../examples/curbside-city/islandFlameTrees';
 import { LINKS, clearOfLinks, linksOf, withLinks } from '../examples/curbside-city/travel/links';
-import { moved, plain, restorePlain } from '../examples/curbside-city/travel/carry';
+import { clearRoom, moveTraffic, moved, plain, restorePlain } from '../examples/curbside-city/travel/carry';
 import { mostForTwo, roomFor } from '../examples/curbside-city/travel/room';
-import { FOG_FROM, COME_IN_AT, HAND_OVER_FROM, LONGEST_ROAD, STEP, STEP_BACK_AT, fogAt, stepBack, worthPreparing } from '../examples/curbside-city/travel/stretch';
+import { FOG_FROM, COME_IN_AT, HAND_OVER_FROM, LONGEST_ROAD, STEP, STEP_BACK_AT, fogAt, onWayOut, stepBack, worthPreparing } from '../examples/curbside-city/travel/stretch';
 
 const load = (id: string): CityMapFile => JSON.parse(readFileSync(resolve(__dirname, `../examples/public/assets/curbside/maps/${id}.json`), 'utf8'));
 const MAPS = [...new Set(LINKS.flatMap((l) => l.ends.map((e) => e.map)))];
@@ -67,8 +69,10 @@ describe('the links between places', () => {
       const map = withLinks(raw);
       expect(JSON.stringify(raw)).toBe(text);
       const laid = new Set(linksOf(id).flatMap((l) => (l.end.road ? [l.end.road.id] : [])));
-      const others = (m: CityMapFile) => (m.roads.edges as readonly { id?: string }[]).filter((e) => !laid.has(e.id ?? ''));
+      const opened = new Set(linksOf(id).flatMap((l) => l.end.opens ?? []));
+      const others = (m: CityMapFile) => (m.roads.edges as readonly { id?: string; access?: string }[]).filter((e) => !laid.has(e.id ?? '')).map((e) => (opened.has(e.id ?? '') ? { ...e, access: 'opened' } : e));
       expect(others(map)).toEqual(others(raw));
+      for (const e of map.roads.edges as readonly { id?: string; access?: string }[]) if (opened.has(e.id ?? '') || laid.has(e.id ?? '')) expect(e.access, e.id).toBeUndefined();
       // Junctions keep their numbers: missions, spawns and the graph's own fixtures count on them.
       expect(map.roads.nodes.slice(0, raw.roads.nodes.length).map((n) => n.id)).toEqual(raw.roads.nodes.map((n) => n.id));
     }
@@ -119,7 +123,7 @@ describe('the links between places', () => {
     for (const p of gone) expect(['guard_rail', 'delineator', 'welcome_sign', 'deer_sign', 'mailbox_row', 'mailbox_rural']).toContain(p.kind);
   });
 
-  it.each(['city', 'lowkey', 'northridge', 'sterling'] as const)('%s: the yards keep what stood in them, only the new junctions get their signs', (id) => {
+  it.each(['city', 'lowkey', 'northridge', 'sterling', 'northpass'] as const)('%s: the yards keep what stood in them, only the new junctions get their signs', (id) => {
     const made = load(id);
     const linked = withLinks(made);
     const [g0, g1] = [graphFromMap(made), graphFromMap(linked)];
@@ -137,10 +141,25 @@ describe('the links between places', () => {
   });
 
   it('no stunt ramp of the map as it was made stands on a road laid later', () => {
-    for (const id of ['city', 'lowkey', 'northridge', 'sterling'] as const) {
+    for (const id of ['city', 'lowkey', 'northridge', 'sterling', 'northpass'] as const) {
       const off = clearOfLinks(id);
       expect(curbsideRampsFor(load(id) as unknown as RampMapSource).filter((r) => !off(r.x, r.z)), id).toEqual([]);
     }
+  });
+
+  it('keeps animals and events off the way out, and leaves the rest of the map to them', () => {
+    const road = roads.get('northpass')![0];
+    for (const d of [-200, -60, 0, 100, 150]) for (const side of [-3.2, 0, 3.2]) { const p = pointIn(road, d, side); expect(onWayOut([road], p.x, p.z), `${d}, ${side}`).toBe(true); }
+    for (const [d, side] of [[-60, 14], [40, -14], [240, 0]]) { const p = pointIn(road, d, 0); expect(onWayOut([road], p.x + side, p.z), `${d}, ${side}`).toBe(false); }
+  });
+
+  it('is level where Northpass and Northridge share it, and no steeper than a road before', () => {
+    const map = maps.get('northpass')!, graph = graphFromMap(map), land = bakeTerrain(map, graph)!, lift = new WorldLift(land);
+    const road = roads.get('northpass')![0], at = (d: number) => { const p = pointIn(road, d, 0); return lift.height(p.x, p.z); };
+    for (let d = -road.runOn; d <= 0; d += 4) expect(Math.abs(at(d) - at(COME_IN_AT)), `at ${d}`).toBeLessThan(0.5);
+    for (let d = 0; d < FOG_FROM; d += 4) expect(Math.abs(at(d + 4) - at(d)) / 4, `at ${d}`).toBeLessThan(ROAD_GRADE + 0.02);
+    // Room beside it (it runs along z there): no hill in the way of the view from behind the car.
+    for (let d = -200; d < 0; d += 8) for (const side of [-12, 12]) { const p = pointIn(road, d, 0); expect(lift.height(p.x + side, p.z) - at(d), `at ${d}`).toBeLessThan(1.5); }
   });
 
   it("Low Key's flame trees are the same ones", () => {
@@ -205,6 +224,27 @@ describe('what goes over', () => {
     const cars = [{ x: 400, z: 0, n: 'far' }, { x: 60, z: 0, n: 'b' }, { x: 10, z: 0, n: 'a' }];
     expect(moved(cars, 0, 0, 1000, -5)).toEqual([{ x: 1010, z: -5, n: 'a' }, { x: 1060, z: -5, n: 'b' }]);
     expect(moved(cars, 0, 0, 0, 0, 1)).toHaveLength(1);
+  });
+
+  it('a full road goes on around the player: every car with them, and none where they come out', () => {
+    const map = maps.get('northridge')!;
+    const graph = RoadGraph.fromNetwork(map.roads.nodes as never, map.roads.edges as never);
+    const traffic = new TrafficSystem(new THREE.Scene(), graph, 90, () => 0, { seed: 3, profile: CURBSIDE_COUNTRY_TRAFFIC });
+    const road = roads.get('northridge')!.find((r) => r.to === 'northpass')!;
+    const cars = traffic.agents.filter((a) => !a.away && !a.parked && !a.emergency && !a.isPolice).slice(0, 24);
+    // Nose to tail both ways, with a gap for the player in the way out.
+    const on = cars.filter((a, i) => {
+      const out = i % 2 === 0, d = -112 + (Math.floor(i / 2) + 1) * 12, p = pointIn(road, d, out ? 2.6 : -2.6);
+      return traffic.shift(a, p.x, p.z, p.heading + (out ? Math.PI : 0), 18);
+    });
+    expect(on.length).toBeGreaterThan(16);
+    const me = pointIn(road, -112, 2.6), to = pointIn(road, -112 + STEP, 2.6), was = new Map(on.map((a) => [a, { x: a.x, z: a.z }]));
+    moveTraffic(traffic, me.x, me.z, to.x - me.x, to.z - me.z);
+    for (const a of traffic.agents) if (!a.away && !a.parked) expect(Math.hypot(a.x - to.x, a.z - to.z), `car ${a.id}`).toBeGreaterThan(9);
+    const with_ = on.filter((a) => Math.hypot(a.x - was.get(a)!.x - (to.x - me.x), a.z - was.get(a)!.z - (to.z - me.z)) < 2);
+    expect(with_.length).toBeGreaterThan(on.length * 0.8);
+    clearRoom(traffic, to.x, to.z);
+    for (const a of traffic.agents) if (!a.away && !a.parked) expect(Math.hypot(a.x - to.x, a.z - to.z)).toBeGreaterThan(30);
   });
 
   it('two places at once only where there is memory for them', () => {

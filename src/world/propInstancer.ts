@@ -13,6 +13,7 @@ import { PED_ONLY_TAG, type CollisionWorld } from '../physics/collision';
 import type { MapPropDef } from './mapTypes';
 import { createBarkPbrMaps, createFoliagePbrMaps, createUrbanMetalPbrMaps } from './urbanTextures';
 import { POST_HALF } from './poles';
+import { addPowerCut } from './worldLight';
 import type { KnockProps } from '../vfx/knockFx';
 import { IndexBatch } from './indexBatch';
 
@@ -323,6 +324,7 @@ export class PropInstancer implements KnockProps {
     yield 'street furniture: what stands where';
     // 1. Streetlamps (poles + sleek luminaire LED panel aligned to exact props.glb streetlamp_lamp (0, 5.87, +1.85)!)
     this.lampBulbMat = new THREE.MeshStandardNodeMaterial({ color: 0xfff0cc, emissive: 0xffcf7a, emissiveIntensity: 0.0 });
+    addPowerCut(this.lampBulbMat);
     if (lamps.length > 0) {
       const poleMesh = new THREE.InstancedMesh(
         new THREE.CylinderGeometry(0.08, 0.13, 6.0, 6),
@@ -504,6 +506,7 @@ export class PropInstancer implements KnockProps {
     }
 
     this.glowPropMat = new THREE.MeshStandardNodeMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 3.0 });
+    addPowerCut(this.glowPropMat);
     if (glows.length > 0) {
       const gm = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), this.glowPropMat, glows.length);
       glows.forEach((g, i) => {

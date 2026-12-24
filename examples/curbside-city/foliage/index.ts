@@ -4,7 +4,7 @@
  * with the map.
  */
 import * as THREE from 'three/webgpu';
-import { FOLIAGE_BUDGETS, FoliageField, PaintedFoliageTiles, buildWind, type FoliageBudget, type FoliageStats, type WindField } from '../../../src/webgpu/index';
+import { FOLIAGE_BUDGETS, FoliageField, PaintedFoliageTiles, buildWind, type FoliageBudget, type FoliagePlant, type FoliageStats, type WindField } from '../../../src/webgpu/index';
 import { addWorldLight } from '../../../src/kits/urban/index';
 import { allAtOnce, type QualityTier, type Steps } from '../../../src/index';
 import type { ForestSolid } from '../island/forest';
@@ -64,11 +64,17 @@ export class CurbsideFoliage {
   }
 
   get stats(): FoliageStats { return this.field.stats; }
+  /** Everything planted but the ground cover. */
+  get plants(): readonly FoliagePlant[] { return this.plan.plants; }
+  /** How far off trees are still drawn as trees, m. */
+  get reach(): number { return budgetFor(this.tier).far; }
 
   private *grow(): Steps<void> {
     this.grown = this.tier;
+    const { cover } = this.plan, lush = this.tier === 'high' || this.tier === 'ultra' ? this.spec.lush ?? 1 : 1;
     const field = yield* FoliageField.build({
-      budget: budgetFor(this.tier), plants: this.plan.plants, kinds: this.plan.coverKinds, cover: this.plan.cover,
+      budget: budgetFor(this.tier), plants: this.plan.plants, kinds: this.plan.coverKinds,
+      cover: cover && lush > 1 ? (x, z, side, density) => cover(x, z, side, density * lush) : cover, coverPerKind: Math.round(240 * lush),
       season: this.spec.season, wind: this.wind, dress: addWorldLight, name: MATERIAL, painted: PAINTED,
     });
     field.tone(...(this.spec.tone ?? TONE));

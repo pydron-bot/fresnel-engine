@@ -97,6 +97,8 @@ export interface FoliageFieldOptions {
    * the same cell must give the same plants. `density` is the budget's.
    */
   cover?(x: number, z: number, side: number, density: number): readonly FoliagePlant[];
+  /** Ground cover of one kind in a cell of 32 m, at most: what its draw has room for. Default 240. */
+  coverPerKind?: number;
   season?: FoliageSeason;
   wind: WindField;
   /** Light and other features the scene's materials share (lamps, sirens). Called for each material before its first use. */
@@ -139,18 +141,15 @@ const BLEND = 0.08;
 const ROUND = 8;
 const HEIGHTS = [0.09, 0.56, 1.2] as const;
 
-/** Cover of one kind in one cell, at most: what its draw has room for. */
-const COVER_PER_KIND = 240;
-
 const { min: lesser, max: greater } = Math;
 const cellKey = (x: number, z: number): number => (x + 32768) * 65536 + z + 32768;
 const keyCell = (key: number): [number, number] => [Math.floor(key / 65536) - 32768, (key % 65536) - 32768];
 
-/** The first `COVER_PER_KIND` of each kind. */
-function capped(plants: readonly FoliagePlant[]): readonly FoliagePlant[] {
-  if (plants.length <= COVER_PER_KIND) return plants;
+/** The first `most` of each kind. */
+function capped(plants: readonly FoliagePlant[], most: number): readonly FoliagePlant[] {
+  if (plants.length <= most) return plants;
   const n = new Map<FoliageKindId, number>();
-  return plants.filter((p) => { const k = (n.get(p.kind) ?? 0) + 1; n.set(p.kind, k); return k <= COVER_PER_KIND; });
+  return plants.filter((p) => { const k = (n.get(p.kind) ?? 0) + 1; n.set(p.kind, k); return k <= most; });
 }
 
 const shadeA = new THREE.Color(), shadeB = new THREE.Color();
@@ -222,6 +221,7 @@ export class FoliageField {
   private atlas: Atlas | null = null;
   private readonly budget: FoliageBudget;
   private readonly cover: FoliageFieldOptions['cover'];
+  private readonly coverPerKind: number;
   /** How far ground cover is made: the budget's distance, or further where one of its kinds is seen from further. */
   private readonly coverReach: number;
   private readonly season: FoliageSeason;
@@ -249,6 +249,7 @@ export class FoliageField {
   constructor(o: FoliageFieldOptions, bare = false) {
     this.budget = o.budget;
     this.cover = o.cover;
+    this.coverPerKind = o.coverPerKind ?? 240;
     this.coverReach = o.budget.cover <= 0 ? 0 : greater(o.budget.cover, ...(o.kinds ?? []).map((k) => FOLIAGE_KINDS[k]).filter((k) => !k.tree).map((k) => k.reach * o.budget.low + MOVE));
     this.season = o.season ?? 'summer';
     this.group.name = 'foliage';
@@ -401,7 +402,7 @@ export class FoliageField {
     let most = 0;
     for (const sum of all.values()) most = greater(most, sum);
     // Cover is made as it is reached: room for a cell's cap over the ground it can stand on.
-    if (this.cover && kind >= 0 && !this.kinds[kind].tree) most += Math.ceil(((this.coverReach * 2 + CELL * 2) / CELL) ** 2) * COVER_PER_KIND;
+    if (this.cover && kind >= 0 && !this.kinds[kind].tree) most += Math.ceil(((this.coverReach * 2 + CELL * 2) / CELL) ** 2) * this.coverPerKind;
     return greater(1, most);
   }
 
@@ -473,7 +474,7 @@ export class FoliageField {
       }
       if (!best) break;
       const [, x, z] = best;
-      const plants = capped(cover(x * CELL, z * CELL, CELL, this.budget.coverDensity));
+      const plants = capped(cover(x * CELL, z * CELL, CELL, this.budget.coverDensity), this.coverPerKind);
       this.grown.set(cellKey(x, z), plants.length ? this.pack(plants) : null);
       this.stats.cover += plants.length;
       made++;
@@ -710,6 +711,7 @@ export class FoliageField {
         emissive: (prev) => (prev as N).add(this.glow(this.paint(picture.rgb, leaf, vLeaf.w, vPlant.y, vTint, float(0), vPlant.zw), normalize(vNormal), leaf.mul(vLeaf.z))) as N,
       },
     });
+    material.userData.standsAt = pose.xz;
     o.dress?.(material);
     return material;
   }
@@ -784,6 +786,7 @@ export class FoliageField {
         emissive: (prev) => (prev as N).add(this.glow(this.paint(raw, leaf, spray, vPlant.z, vTint, float(0), vPlace), normal, leaf.mul(shade))) as N,
       },
     });
+    material.userData.standsAt = pose.xz;
     o.dress?.(material);
     return material;
   }

@@ -114,6 +114,7 @@ export const PAGES = [
   curbside('northridge', { x: -42, z: 57, heading: Math.PI / 2 }),
   curbside('testlake', { x: -60, z: 4, heading: Math.PI / 2 }),
   curbside('sterling', { x: -60, z: -92, heading: Math.PI / 2 }),
+  curbside('northpass', { x: -326, z: 330, heading: Math.PI }),
   curbsideHigh('city', { x: -4, z: 48, heading: Math.PI }),
   curbsideHigh('northridge', { x: -42, z: 57, heading: Math.PI / 2 }),
   {

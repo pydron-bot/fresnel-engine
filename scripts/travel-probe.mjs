@@ -186,8 +186,13 @@ function driveTo({ to, from, mend }) {
       // What the car's health fell by, and who was next to it.
       const lost = log.health - d.carHealth;
       if (log.healthOf === d && lost > 0.5) {
+        const beside = (g, me) => {
+          const a = g.traffic.agents.filter((c) => !c.away).sort((m, n) => Math.hypot(m.x - me.x, m.z - me.z) - Math.hypot(n.x - me.x, n.z - me.z))[0];
+          const dx = a ? a.x - me.x : 0, dz = a ? a.z - me.z : 0, s = Math.sin(me.heading), c = Math.cos(me.heading);
+          return a && { ahead: +(dx * s + dz * c).toFixed(1), side: +(dx * c - dz * s).toFixed(1), speed: +a.speed.toFixed(1), locked: a.sceneLocked, x: Math.round(a.x), z: Math.round(a.z) };
+        };
         const near = (cars) => Math.round(Math.min(...cars.map((c) => Math.hypot(c.x - q.x, c.z - q.z))) * 10) / 10;
-        log.hits.push({ map: window.curbsidePage.map, lost: Math.round(lost), left: Math.round(d.carHealth), speed: Math.round(Math.hypot(q.vx, q.vz)), police: near(d.policeForce.slots.filter((s) => s.inDuty).map((s) => s.phys)), traffic: near(d.traffic.agents.filter((a) => !a.away)), sinceOver: Math.round((t - (log.overAt ?? t)) / 1000) });
+        log.hits.push({ map: window.curbsidePage.map, lost: Math.round(lost), left: Math.round(d.carHealth), speed: Math.round(Math.hypot(q.vx, q.vz)), police: near(d.policeForce.slots.filter((s) => s.inDuty).map((s) => s.phys)), traffic: near(d.traffic.agents.filter((a) => !a.away)), beast: near(d.wildlife?.animals ?? []), next: beside(d, q), sinceOver: Math.round((t - (log.overAt ?? t)) / 1000) });
       }
       if (log.healthOf && log.healthOf !== d) log.overAt = t;
       log.health = d.carHealth;

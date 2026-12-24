@@ -40,6 +40,8 @@ export interface MusicScene {
   race: boolean;
   /** A job under way: how far along, 0 to 1. */
   job: number | null;
+  /** How much is going on in the street (`CurbsideEvents.intensity`), 0 to 1. */
+  event?: number;
   /** The After Hours circuit. */
   afterHours: boolean;
 }
@@ -59,12 +61,13 @@ const MUSIC = 1.7;
 const PARKED_FAR = 26, PARKED_LONG = 40;
 
 /** How tense a moment is, 0 to 1. */
-export function tensionOf(stars: number, nearestCop: number, scene: Pick<MusicScene, 'race' | 'job'> | null, stir = 0): number {
+export function tensionOf(stars: number, nearestCop: number, scene: Pick<MusicScene, 'race' | 'job' | 'event'> | null, stir = 0): number {
   const heat = [0, 0.25, 0.45, 0.66, 0.88, 1][Math.max(0, Math.min(5, Math.floor(stars)))];
   const close = stars >= 1 && nearestCop < 45 ? 0.12 * (1 - nearestCop / 45) : 0;
   const race = scene?.race ? 0.62 : 0;
   const job = scene?.job == null ? 0 : 0.22 + 0.36 * Math.max(0, Math.min(1, scene.job));
-  return Math.min(1, Math.max(heat + close, race, job) + stir);
+  const event = 0.5 * Math.max(0, Math.min(1, scene?.event ?? 0));
+  return Math.min(1, Math.max(heat + close, race, job, event) + stir);
 }
 
 /** The version of a place's theme for this hour and sky. */
