@@ -104,8 +104,8 @@ export class NavSearch {
   /** Look at up to `doors` more doors. Returns whether it is done. */
   run(doors = Infinity): boolean {
     // The floor may have changed since the last time.
-    for (const [plot, stamp] of this.seen)
-      if (plot.gone || plot.stamp !== stamp) {
+    for (const [plot, turn] of this.seen)
+      if (plot.gone || plot.turn !== turn) {
         this.begin();
         break;
       }
@@ -136,7 +136,7 @@ export class NavSearch {
 
   /** Every way on out of a rectangle. */
   private open(s: Step, plot: NavPlot, rect: number): void {
-    if (!this.seen.has(plot)) this.seen.set(plot, plot.stamp);
+    if (!this.seen.has(plot)) this.seen.set(plot, plot.turn);
     const { target } = this;
     if (target && target.plot === plot && target.plot.rect[target.level] === rect) {
       const cost = s.cost + this.left(s);
@@ -153,6 +153,8 @@ export class NavSearch {
       const x = d.ax + (d.bx - d.ax) * k, y = d.ay + (d.by - d.ay) * k, z = d.az + (d.bz - d.az) * k;
       const cost = s.cost + Math.sqrt((x - s.x) * (x - s.x) + (y - s.y) * (y - s.y) + (z - s.z) * (z - s.z)), old = this.steps.get(id);
       if (old && (old.done || old.cost <= cost)) continue;
+      // Its doors are numbered as they are now.
+      if (!this.seen.has(d.plot)) this.seen.set(d.plot, d.plot.turn);
       const step: Step = { door: d, x, y, z, cost, from: s, done: false, plot: d.plot, rect: d.to };
       this.steps.set(id, step);
       this.heap.push(id, cost + this.left(step), this.seq++);
@@ -192,8 +194,12 @@ function through(s: NavPoint, goal: NavPoint, d: NavDoor): number {
 function straighten(mesh: NavMesh, start: NavSpot, doors: readonly NavDoor[], goal: NavPoint): NavPoint[] {
   const out: NavPoint[] = [], n = doors.length;
   const left = (i: number): NavPoint => (i < n ? { x: doors[i].ax, y: doors[i].ay, z: doors[i].az } : goal), right = (i: number): NavPoint => (i < n ? { x: doors[i].bx, y: doors[i].by, z: doors[i].bz } : goal);
-  // More than 0 when c is to the right of the line from a to b.
-  const side = (a: NavPoint, b: NavPoint, c: NavPoint): number => (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x);
+  // More than 0 when c is to the right of the line from a to b. Doors often lie exactly on it, and rounding must not
+  // put them to either side.
+  const side = (a: NavPoint, b: NavPoint, c: NavPoint): number => {
+    const s = (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x);
+    return s < 1e-9 && s > -1e-9 ? 0 : s;
+  };
   const same = (a: NavPoint, b: NavPoint): boolean => Math.abs(a.x - b.x) + Math.abs(a.z - b.z) < 1e-9;
   let apex: NavPoint = start, l = left(0), r = right(0), li = 0, ri = 0;
   for (let i = 1; i <= n; i++) {

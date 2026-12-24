@@ -359,15 +359,15 @@ export class NavAgents {
     a.nextX = a.nextZ = 0;
     const spot = mesh.at(a.x, a.y, a.z);
     if (!spot) {
-      const out = mesh.nearest(a.x, a.y, a.z);
+      // Without its tile nobody knows where the floor is: better stand still than walk off.
+      const out = mesh.has(...mesh.tileAt(a.x, a.z)) ? mesh.nearest(a.x, a.y, a.z) : null;
       if (!out) {
         if (a.goal) this.wait(a, 'there is no floor here');
         return null;
       }
       // Something was put where it stands: straight out of it.
-      const x = out.x - a.x, z = out.z - a.z, l = Math.sqrt(x * x + z * z), v = l > 1e-9 ? Math.min(a.speed, l / TICK) / l : 0;
-      a.nextX = x * v;
-      a.nextZ = z * v;
+      const x = out.x - a.x, z = out.z - a.z, l = Math.sqrt(x * x + z * z);
+      if (l > 1e-9) this.choose(a, null, x / l, z / l, Math.min(a.speed, l / TICK));
       if (l < a.speed * TICK) a.y = out.y;
       return null;
     }
@@ -414,12 +414,19 @@ export class NavAgents {
     }
     a.stuck++;
     if (a.stuck >= 30 && a.path?.complete) a.why = 'somebody is in the way';
+    // Somebody stands where it wants to go. It waits next to them and looks again every other second.
+    if (a.stuck >= 60 && left < a.radius * 5 && a.route.length === 1) {
+      this.wait(a, 'somebody stands there');
+      a.wants = true;
+      a.rested = REST - 120;
+      return;
+    }
     if (a.stuck % 30 === 0 && !this.mesh.clear(spot, p)) a.wants = true;
     else if (a.stuck % 180 === 0) a.wants = true;
   }
 
   /** The step nearest to the one it wants that runs into nobody. */
-  private choose(a: NavAgent, spot: NavSpot, dx: number, dz: number, pace: number): void {
+  private choose(a: NavAgent, spot: NavSpot | null, dx: number, dz: number, pace: number): void {
     const near = this.near, reach = Math.min(this.hash.cellSize, 2 * a.radius + 2 * a.speed * AHEAD + 1), n = this.hash.gather(a.x, a.z, reach, near, a);
     const change = a.acceleration * TICK;
     let best = Infinity;
@@ -438,7 +445,7 @@ export class NavAgents {
         if (t < AHEAD) score += 2.5 * (1 - t / AHEAD);
       }
       if (score >= best) return;
-      if (pace > 0 && (vx || vz)) {
+      if (spot && pace > 0 && (vx || vz)) {
         // Not into a wall, now or soon.
         if (this.mesh.walk(spot, a.x + vx * TICK, a.z + vz * TICK).wall >= 0) score += 1;
         else if (off > 0 && this.mesh.walk(spot, a.x + wx * 0.4, a.z + wz * 0.4).wall >= 0) score += 0.7;

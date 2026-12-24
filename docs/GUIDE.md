@@ -1555,6 +1555,12 @@ The other steering primitives are `steerSeek`, `steerArrive`, `steerFlee` and `s
 
 ---
 
+### 6.3 Navigation mesh, senses and behaviour trees
+
+`NavMesh`, `NavAgents`, `Senses`, `findCover` and `BehaviorTree` (`fresnel-engine/experimental`) are for people who walk
+through a level with stairs, bridges and streamed tiles, look for somebody and decide what to do. Start with
+[Navigation and behaviour](roadmap/navigation.md). For cars keep the road graph, for a flat square `CrowdNavigation`.
+
 ## 7. Assets and animation
 
 ### 7.1 `AssetLibrary`, animation, viewmodels

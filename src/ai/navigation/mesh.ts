@@ -43,9 +43,12 @@ export class NavPlot {
   /** The doors out of each rectangle, and where it is: x and z of its two corners, m. */
   doors: NavDoor[][] = [];
   boxes: [number, number, number, number][] = [];
+  /** The level at the first corner of each, and how many cells it is wide and deep. */
+  parts: [number, number, number][] = [];
   readonly beside: (NavPlot | null)[] = [null, null, null, null];
-  /** Changes whenever its rectangles do. */
+  /** Changes whenever its rectangles do, and whenever its doors do. */
   stamp = 0;
+  turn = 0;
   dirty = false;
   gone = false;
 
@@ -151,6 +154,7 @@ export class NavMesh {
     this.plots.delete(key(x, z));
     plot.gone = true;
     plot.stamp++;
+    plot.turn++;
     this.version++;
     this.free.push(plot.slot);
     this.free.sort((a, b) => b - a);
@@ -161,7 +165,7 @@ export class NavMesh {
       if (!other) continue;
       other.beside[d ^ 2] = null;
       this.sew(other, d ^ 2, null);
-      this.join(other);
+      this.join(other, d ^ 2);
     }
     return true;
   }
@@ -277,6 +281,7 @@ export class NavMesh {
     rect.fill(-1);
     plot.doors = [];
     plot.boxes = [];
+    plot.parts = [];
     const open = (a: number): boolean => a >= 0 && !blocked[a] && rect[a] < 0;
     // The largest first would be best and take longest. Each takes the largest that starts at its corner, which is close.
     const row: number[] = [], take: number[] = [];
@@ -301,6 +306,7 @@ export class NavMesh {
       const id = plot.doors.length;
       plot.doors.push([]);
       const at = plot.column[a], x = tile.x * this.size + (at % n) * this.rules.cell, z = tile.z * this.size + Math.floor(at / n) * this.rules.cell;
+      plot.parts.push([a, w, h]);
       plot.boxes.push([x, z, x + w * this.rules.cell, z + h * this.rules.cell]);
       take.length = 0;
       left = a;
@@ -310,42 +316,47 @@ export class NavMesh {
     plot.stamp++;
     this.version++;
     this.join(plot);
-    for (const other of plot.beside) if (other) this.join(other);
+    plot.beside.forEach((other, d) => other && this.join(other, d ^ 2));
   }
 
-  /** Find the doors out of every rectangle of a tile. */
-  private join(plot: NavPlot): void {
-    const { rect, tile, column } = plot, { cell, cells: n } = this.rules, ox = tile.x * this.size, oz = tile.z * this.size;
-    plot.stamp++;
-    for (const d of plot.doors) d.length = 0;
-    for (let way = 0; way < 4; way++)
-      for (let a = 0; a < tile.floor.length; a++) {
-        const id = rect[a];
-        if (id < 0) continue;
-        const there = this.beside(plot, a, way), into = crossed;
-        const to = there < 0 ? -1 : into.rect[there];
-        if (to < 0 || (into === plot && to === id)) continue;
-        // Only where a stretch begins: the cell before it leads elsewhere.
-        const side = way & 1 ? 2 : 3, leads = (b: number): boolean => {
-          if (b < 0 || rect[b] !== id) return false;
-          const c = this.beside(plot, b, way);
-          return c >= 0 && crossed === into && into.rect[c] === to;
-        };
-        if (leads(plot.next[a * 4 + side])) continue;
-        let end = a, count = 1;
-        for (let b = plot.next[a * 4 + (side ^ 2)]; leads(b); b = plot.next[b * 4 + (side ^ 2)]) {
-          end = b;
-          count++;
-        }
-        const c = column[a] % n, r = Math.floor(column[a] / n);
-        // Half a cell in from both ends, where there may be a wall.
-        const long = count * cell, lo = count > 1 ? cell / 2 : long / 2, hi = long - lo;
-        const x = way & 1 ? 0 : ox + (c + (way === 0 ? 1 : 0)) * cell, z = way & 1 ? oz + (r + (way === 1 ? 1 : 0)) * cell : 0;
-        const first = way & 1 ? [ox + c * cell + lo, z] : [x, oz + r * cell + lo], last = way & 1 ? [ox + c * cell + hi, z] : [x, oz + r * cell + hi];
-        // Left of somebody going +x is −z, going +z is +x.
-        const swap = way === 1 || way === 2, [p, q] = swap ? [last, first] : [first, last], [py, qy] = swap ? [tile.floor[end], tile.floor[a]] : [tile.floor[a], tile.floor[end]];
-        plot.doors[id].push({ from: id, plot: into, to, way, ax: p[0], ay: py, az: p[1], bx: q[0], by: qy, bz: q[1] });
+  /** Find the doors out of every rectangle of a tile, or only of those at one of its borders. */
+  private join(plot: NavPlot, border = -1): void {
+    const n = this.rules.cells;
+    plot.turn++;
+    plot.parts.forEach(([corner, w, h], id) => {
+      const i = plot.column[corner], c = i % n, r = Math.floor(i / n);
+      if (border >= 0 && !(border === 0 ? c + w === n : border === 1 ? r + h === n : border === 2 ? c === 0 : r === 0)) return;
+      const out: NavDoor[] = (plot.doors[id] = []);
+      for (let way = 0; way < 4; way++) this.openings(plot, id, way, out);
+    });
+  }
+
+  /** Walk along one side of a rectangle and note every stretch that leads into the same one. */
+  private openings(plot: NavPlot, id: number, way: number, out: NavDoor[]): void {
+    const { tile, next } = plot, { cell } = this.rules, [corner, w, h] = plot.parts[id], [x0, z0, x1, z1] = plot.boxes[id], along = way & 1 ? 0 : 1, count = way & 1 ? w : h;
+    let a = corner;
+    if (way < 2) for (let k = (way ? h : w) - 1; k > 0; k--) a = next[a * 4 + way];
+    let into: NavPlot | null = null, to = -1, from = 0, first = a, last = a;
+    const close = (end: number): void => {
+      if (!into) return;
+      // Half a cell in from both ends, where there may be a wall.
+      const long = (end - from) * cell, inset = end - from > 1 ? cell / 2 : long / 2, lo = from * cell + inset, hi = end * cell - inset;
+      const p = way & 1 ? [x0 + lo, way === 1 ? z1 : z0] : [way === 0 ? x1 : x0, z0 + lo], q = way & 1 ? [x0 + hi, p[1]] : [p[0], z0 + hi], y = tile.floor[first], v = tile.floor[last];
+      // Left of somebody going +x is −z, going +z is +x.
+      out.push(way === 1 || way === 2 ? { from: id, plot: into, to, way, ax: q[0], ay: v, az: q[1], bx: p[0], by: y, bz: p[1] } : { from: id, plot: into, to, way, ax: p[0], ay: y, az: p[1], bx: q[0], by: v, bz: q[1] });
+    };
+    for (let k = 0; k < count; k++, a = next[a * 4 + along]) {
+      const b = this.beside(plot, a, way), there = b < 0 || crossed.rect[b] < 0 ? null : crossed, rect = there ? there.rect[b] : -1;
+      if (there !== into || rect !== to) {
+        close(k);
+        into = there;
+        to = rect;
+        from = k;
+        first = a;
       }
+      last = a;
+    }
+    close(count);
   }
 
   // ---- Questions ----

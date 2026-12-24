@@ -358,6 +358,63 @@ describe('agents', () => {
     all(slow).forEach((v, i) => expect(v).toBeCloseTo(all(one)[i], 6));
   });
 
+  it('two groups pass each other in a corridor hardly wider than two people', () => {
+    const world = new CollisionWorld();
+    world.addBox('left', -12, -3, 12, -0.7, 'solid', 3, 0);
+    world.addBox('right', -12, 0.7, 12, 3, 'solid', 3, 0);
+    const agents = new NavAgents(meshOf([flat(16), navColliders(collidersOf(world))]));
+    for (let i = 0; i < 3; i++) for (const s of [-1, 1]) agents.add({ position: at(s * (9 + i), 0) }).go(at(-s * (11 - i), 0));
+    run(agents, 2400);
+    expect(agents.agents.map((a) => a.status)).toEqual(Array(6).fill('arrived'));
+  });
+
+  it('wait next to somebody who stands on their goal, and take it when he leaves', () => {
+    const agents = new NavAgents(meshOf([flat()])), first = agents.add({ position: at(3, 0) }), second = agents.add({ position: at(-3, 0) });
+    second.go(at(3, 0));
+    run(agents, 500);
+    expect([second.status, second.why]).toEqual(['waiting', 'somebody stands there']);
+    expect(far(first, second)).toBeGreaterThan(0.59);
+    first.go(at(3, 5));
+    run(agents, 600);
+    expect(second.status).toBe('arrived');
+  });
+
+  it('come through a storm: goals, parked cars and whole tiles that change all the time', () => {
+    for (const seed of [3, 5, 10]) {
+      const r = random(seed * 911), world = new CollisionWorld(), cars = new CollisionWorld();
+      for (let i = 0; i < 40; i++) {
+        const x = r(-30, 30), z = r(-30, 30);
+        if (i % 2) world.addOrientedBox(`house ${i}`, x, z, r(1, 6), r(1, 6), r(0, 3), 'solid', r(1, 4), 0);
+        else world.addCircle(`pillar ${i}`, x, z, r(0.3, 1.5), 'solid', 4, 0);
+      }
+      const geometry = [flat(34), navColliders(collidersOf(world))], mesh = meshOf(geometry, 2), agents = new NavAgents(mesh, { search: 60 });
+      const free = (): NavSpot => mesh.nearest(r(-30, 30), 0, r(-30, 30), 6) ?? free(), taken = (p: NavPoint): boolean => agents.agents.some((a) => far(a, p) < 0.8);
+      while (agents.agents.length < 40) {
+        const p = free();
+        if (!taken(p)) agents.add({ position: p, speed: r(1, 2) });
+      }
+      let nearest = Infinity, gone: [number, number] = [0, 0];
+      for (let t = 0; t < 1200; t++) {
+        if (t % 20 === 0) agents.agents[Math.floor(r(0, 40))].go(free());
+        if (t % 70 === 0) {
+          const id = `car ${Math.floor(r(0, 6))}`, p = free();
+          if (!mesh.unblock(id) && !agents.agents.some((a) => far(a, p) < 4)) mesh.block(cars.addOrientedBox(id, p.x, p.z, 2, 4.4, r(0, 3), 'solid', 1.5, 0));
+        }
+        if (t % 200 === 100) mesh.unmount(...(gone = [Math.floor(r(-2, 2)), Math.floor(r(-2, 2))]));
+        if (t % 200 === 160) mesh.mount(buildNavTile({}, ...gone, geometry));
+        agents.update(1 / 60);
+        agents.agents.forEach((a, i) => agents.agents.slice(0, i).forEach((b) => (nearest = Math.min(nearest, far(a, b)))));
+      }
+      expect(nearest, `seed ${seed}`).toBeGreaterThan(0.5);
+      mesh.refresh();
+      for (const a of agents.agents) expect(mesh.at(a.x, a.y, a.z), `seed ${seed}`).not.toBeNull();
+      for (let i = 0; i < 300; i++) {
+        const a = free(), path = findNavPath(mesh, a, free())!;
+        expect(walkable(mesh, a, path.points), `seed ${seed}, path ${i}`).toBe(true);
+      }
+    }
+  }, 60000);
+
   it('refuse what makes no sense', () => {
     const agents = new NavAgents(meshOf([flat()]));
     expect(() => agents.add({ position: at(NaN, 0) })).toThrow(RangeError);
