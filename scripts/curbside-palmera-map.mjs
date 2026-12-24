@@ -199,6 +199,7 @@ const surfaces = [
   { id: 'boardwalk', kind: 'paved', poly: pts(strip((z) => beachBack(z) + 1, (z) => beachBack(z) + 9, -445, 320)) },
   { id: 'parade-front', kind: 'plaza', poly: pts(strip((z) => paradeX(z) + 12, (z) => paradeX(z) + 20, -408, 288, 24)) },
   { id: 'casino-court', kind: 'plaza', poly: rect(-81, -50, 8, 50) },
+  { id: 'quay', kind: 'plaza', poly: rect(249, -440, 264, 330) },
   { id: 'pier-court', kind: 'plaza', poly: rect(-234, 40, -194, 80) },
   { id: 'cafe-street', kind: 'plaza', poly: rect(-168, 170, -95, 190) },
   { id: 'palm-walk', kind: 'plaza', poly: rect(-168, -190, -95, -170) },
@@ -343,7 +344,7 @@ for (let x = PIER.from - 8; x > PIER.neck + 6; x -= 22) for (const s of [-1, 1])
 const TOWERS = [-380, -230, -110, 10, 130, 250];
 for (let z = -430; z < 312; z += 7.4) {
   if (TOWERS.some((t) => Math.abs(t - z) < 11) || Math.abs(z - PIER.z) < 24 || (z > -196 && z < -140)) continue;
-  for (const [row, share] of [[0, 0.95], [1, 0.8], [2, 0.42]]) {
+  for (const [row, share] of [[0, 0.95], [1, 0.8], [2, 0.42], [3, 0.36], [4, 0.14]]) {
     if (rand() > share) continue;
     const x = beachBack(z) - 15 - row * 9.5 + (rand() - 0.5) * 1.4, turn = W_ + (rand() - 0.5) * 0.24;
     // The bandstand's, and room to dance before it (`resort/layout.ts`).
@@ -362,7 +363,13 @@ for (const l of lots) {
 }
 for (let x = -158; x < -104; x += 7) prop('cafe_table', x, 180 + (Math.round(x) % 2 ? 3 : -3), rand() * 6);
 for (const [x, z, h] of [[-50, 240, 0.4], [-14, 236, 2.2], [-64, 226, 1.2]]) prop('food_cart_hotdog', x, z, h);
-prop('food_cart_coffee', -218, 48, W_); prop('fruit_stand', -40, 222, 0); prop('fruit_stand', -30, 262, N_); prop('food_cart_hotdog', -216, 74, W_);
+// The market's two rows: fruit on one side of the way, and on the other what is done to fruit.
+for (const [i, x] of [-67, -60, -53, -26, -19, -12].entries()) {
+  prop(i % 3 === 1 ? 'food_cart_coffee' : 'fruit_stand', x, 217.6, S_ + (rand() - 0.5) * 0.2);
+  prop(i % 3 === 2 ? 'food_cart_hotdog' : 'fruit_stand', x + 1.5, 264.6, N_ + (rand() - 0.5) * 0.2);
+}
+for (const [x, z] of [[-24, 246], [-18, 252], [-27, 254], [-56, 254], [-60, 235]]) prop('cafe_table', x, z, rand() * 6);
+prop('food_cart_coffee', -218, 48, W_); prop('fruit_stand', -40, 222, 0); prop('food_cart_hotdog', -216, 74, W_);
 for (const z of [-360, -270, -90, 90, 210]) prop('bench', paradeX(z) - 17, z, W_);
 for (const z of [-340, -140, -20, 100, 240]) { prop('trash_bin', paradeX(z) - 16.4, z, 0); prop('mailbox', CORAL + 8.6, z + 12, W_); prop('hydrant', PALM + 9.4, z + 22, 0); prop('hydrant', CORAL - 7.6, z - 16, 0); }
 for (const [x, z, h] of [[-104, -376, 0], [PALM + 10.6, -96, W_], [CORAL + 8.6, 96, W_], [BAYX - 8.4, 118, E_]]) prop('bus_shelter', x === -104 ? CORAL + 8.6 : x, z, x === -104 ? W_ : h);

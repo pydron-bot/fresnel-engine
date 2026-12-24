@@ -14,7 +14,7 @@ import { TERRAIN_CELL } from './terrain';
 import { islandEnv, islandWake, srgb, ubCloudShade, ubGlint, ubHash, ubNoise, type N } from './ubTsl';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const { attribute, cameraPosition, clamp, dot, exp, float, floor, Fn, fract, If, Loop, max, mix, normalize, positionGeometry, positionWorld, pow, sin, smoothstep, step, texture, uniform, varying, vec2, vec3, vec4 } = TSL as any;
+const { attribute, cameraPosition, clamp, dot, exp, float, floor, Fn, fract, If, Loop, max, mix, normalize, positionGeometry, positionWorld, pow, select, sin, smoothstep, step, texture, uniform, varying, vec2, vec3, vec4 } = TSL as any;
 
 /** The woods' map: its cells, m. */
 const CANOPY_CELL = 12;
@@ -233,13 +233,18 @@ export function mountainWater(w: N, off: N, glow: N, o: MountainWaterOptions): N
 
 // --- The far woods ---------------------------------------------------------------------------------------------------
 
-/** A crown in 10 triangles: a fir's cone or a broadleaf's lump, both in one mesh (`aShape` picks). */
+/** A crown in 20 triangles: a broadleaf's lump, a fir's cone or a palm's tuft on its trunk, all from one mesh (`aLook` picks). */
 function crownGeometry(): THREE.BufferGeometry {
   const g = new THREE.CylinderGeometry(0.02, 0.5, 1, 5, 2, true);
   g.translate(0, 0.5, 0);
   g.deleteAttribute('uv');
   return g;
 }
+
+/** Which of the three a kind is from far away. */
+const CROWN = { lump: 0, cone: 1, palm: 2 } as const;
+export const farCrown = (kind: FoliageKindId): number =>
+  kind === 'palm' || kind === 'palmTall' || kind === 'fanPalm' ? CROWN.palm : kind === 'flameTree' || FOLIAGE_KINDS[kind].leaves === 'deciduous' ? CROWN.lump : CROWN.cone;
 
 export interface FarWoods { mesh: THREE.Mesh; count: number; dispose(): void }
 
@@ -260,9 +265,9 @@ export function createFarWoods(plants: readonly FoliagePlant[], season: FoliageS
   const place = new Float32Array(count * 4), look = new Float32Array(count * 4);
   for (let i = 0; i < count; i++) {
     const p = trees[Math.floor(i * every)], k = FOLIAGE_KINDS[p.kind], tall = k.height * (p.tall ?? p.scale), c = crownColour(p.kind, season, p.seed);
-    const cone = k.leaves === 'deciduous' ? 0 : 1;
-    place.set([p.x, p.z, k.radius * p.scale * 2 * wide * (cone ? 0.95 : 1.15), tall * (0.92 + 0.2 * p.seed)], i * 4);
-    look.set([c.r, c.g, c.b, cone], i * 4);
+    const crown = farCrown(p.kind);
+    place.set([p.x, p.z, k.radius * p.scale * 2 * wide * (crown === CROWN.lump ? 1.15 : 0.95), tall * (0.92 + 0.2 * p.seed)], i * 4);
+    look.set([c.r, c.g, c.b, crown], i * 4);
   }
   g.setAttribute('aPlace', new THREE.InstancedBufferAttribute(place, 4));
   g.setAttribute('aLook', new THREE.InstancedBufferAttribute(look, 4));
@@ -272,14 +277,20 @@ export function createFarWoods(plants: readonly FoliagePlant[], season: FoliageS
   const at: N = attribute('aPlace', 'vec4'), looks: N = attribute('aLook', 'vec4');
   const away = cameraPosition.xz.sub(at.xy).length();
   const size = smoothstep(treesTo.mul(0.8), treesTo.mul(1.04), away);
+  // A palm from the same three rings: the fringe of its fronds, the top of them, and down inside to its foot.
+  const palm: N = looks.a.greaterThan(1.5), foot: N = positionGeometry.y.greaterThan(0.75), fringe: N = positionGeometry.y.lessThan(0.25);
   mat.positionNode = Fn(() => {
-    const p = positionGeometry.toVar(), h = p.y;
+    const p = positionGeometry.toVar(), h = p.y.toVar();
     // A lump: pulled out at its middle, round on top.
     const round = sin(clamp(h.mul(0.82).add(0.2), 0, 1).mul(3.05)).mul(0.56).div(max(p.xz.length(), 0.02));
-    const s = mix(round, float(1), looks.a);
+    const s = mix(round, float(1), looks.a).toVar();
+    If(palm, () => {
+      s.assign(select(fringe, float(1.05), select(foot, float(3), float(0.7))));
+      h.assign(select(fringe, float(0.74), select(foot, float(0), float(1))));
+    });
     return vec3(p.x.mul(s).mul(at.z), h.mul(at.w), p.z.mul(s).mul(at.z)).mul(size).add(vec3(at.x, 0, at.y));
   })();
-  const h: N = varying(positionGeometry.y, 'vCrown'), tone: N = varying(looks.rgb, 'vCrownTone');
+  const h: N = varying(select(palm, select(fringe, float(0.2), select(foot, float(-0.1), float(0.7))), positionGeometry.y), 'vCrown'), tone: N = varying(looks.rgb, 'vCrownTone');
   mat.colorNode = Fn(() => {
     const w = positionWorld.xz;
     const leaf = ubNoise(w.mul(0.9).add(positionWorld.y.mul(0.8))).mul(0.7).add(0.62);

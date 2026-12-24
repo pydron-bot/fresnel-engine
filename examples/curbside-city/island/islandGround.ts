@@ -286,6 +286,8 @@ export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: str
       If(seaK.greaterThan(0), () => {
         const off = coast.negate().toVar();
         const d = max(off, 0).mul(0.18).add(smoothstep(30, 65, off).mul(14)).toVar();
+        // Off a quay it is deep at once: no sand shows through.
+        if (shore) d.addAssign(smoothstep(-8, -20, sand).mul(smoothstep(0, 2, off)).mul(6));
         const c1 = ubNoise(w.mul(1.3).add(vec2(time.mul(0.27), time.mul(0.11)))).toVar();
         const caustic = float(0).toVar();
         if (caustics) {
@@ -299,7 +301,8 @@ export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: str
         bottom.assign(mix(bottom, srgb(0.2, 0.3, 0.16), grassBed.mul(0.8)));
         bottom.mulAssign(caustic.mul(0.35).add(1));
         const through = exp(d.negate().mul(vec3(1.1, 0.3, 0.22))).toVar();
-        const deepWater = mix(srgb(0.1, 0.6, 0.66), srgb(0.03, 0.22, 0.45), smoothstep(30, 70, off));
+        const lagoon = shore ? mix(srgb(0.1, 0.6, 0.66), srgb(0.05, 0.4, 0.46), smoothstep(-8, -20, sand)) : srgb(0.1, 0.6, 0.66);
+        const deepWater = mix(lagoon, srgb(0.03, 0.22, 0.45), smoothstep(30, 70, off));
         sea.assign(bottom.mul(through).add(deepWater.mul(float(1).sub(through))));
         sea.assign(mix(sea, mix(wetSand, srgb(0.45, 0.78, 0.7), 0.3), float(1).sub(smoothstep(0, 1.5, off)).mul(beachK).mul(0.6)));
         const waves = ubNoise(w.mul(0.3).add(vec2(time.mul(0.22), time.mul(0.08)))).mul(0.6).add(ubNoise(w.mul(0.9).sub(vec2(time.mul(0.35), time.mul(-0.12)))).mul(0.4)).toVar();
@@ -330,6 +333,8 @@ export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: str
         const foam = clamp(max(max(max(breakers, lip), max(left, surf)), wake.z.mul(0.9)), 0, 1).toVar();
         sea.assign(mix(sea, srgb(0.93, 0.97, 0.96), foam.mul(0.85)));
         const n = normalize(vec3(waves.sub(0.5).mul(0.3).sub(wake.x.mul(2)), 1, ubNoise(w.mul(0.5).add(time.mul(0.3))).sub(0.5).mul(0.3).sub(wake.y.mul(2)))).toVar();
+        // At night a coast town's water is its dark mirror, whatever the moon would make of it.
+        if (shore) sea.mulAssign(mix(vec3(1), vec3(0.2, 0.25, 0.42), night));
         const v = normalize(cameraPosition.sub(spot));
         const fres = pow(float(1).sub(max(dot(n, v), 0)), 5).mul(0.5).add(0.03);
         const calm = float(1).sub(foam);

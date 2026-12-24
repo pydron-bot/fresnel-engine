@@ -1412,7 +1412,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   loadProgress.set('world', 0.6);
   await host.breathe();
   timer.lap('(paint)');
-  const traffic = new TrafficSystem(scene, graph, LOAD_SIZES.full.moving, citySurfaceHeight, {
+  // Cars neither drive nor park in a street kept for walking; the crowd has all of them.
+  const footways = cityData.roads.edges.some((e) => (e as { access?: string }).access === 'pedestrian');
+  const traffic = new TrafficSystem(scene, footways ? RoadGraph.fromNetwork(cityData.roads.nodes, cityData.roads.edges, true) : graph, LOAD_SIZES.full.moving, citySurfaceHeight, {
     profile: place.streets.traffic,
     parkedCount: LOAD_SIZES.full.parked,
     // The islands' few roads can't take a city's worth of cars.
@@ -9113,7 +9115,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       }
       fronts?.update(camera.position, sky.night, isPhoneTier || pipeline.tier === 'low', streetDamage.breaches.slots, paused ? 0 : dt);
       const ssrCarriesWet = (pipeline.tier === 'high' || pipeline.tier === 'ultra') && weather.wetness > 0.05;
-      neonReflect.update(cityNeon?.sources ?? ownNeon?.sources ?? NO_NEON, camera.position, sky.night, ssrCarriesWet ? 0 : streetSheen, 1, { isOnRoad: ownNeon?.wet ?? onGridRoad, isLit: hasPower, maxDist: budget?.reflections ?? 140 });
+      neonReflect.update(cityNeon?.sources ?? ownNeon?.sources ?? NO_NEON, camera.position, sky.night, ssrCarriesWet ? 0 : streetSheen, 1, { isOnRoad: ownNeon?.wet ?? onGridRoad, wetAt: ownNeon?.wetAt, isLit: hasPower, maxDist: budget?.reflections ?? 140 });
       {
         const fog = scene.fog as THREE.Fog;
         const ks = sky.skyState;

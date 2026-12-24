@@ -22,7 +22,7 @@ import { fireworks, searchlights } from './show';
 /** A block of town, m: what is swapped between near and far together. */
 const BLOCK = 105;
 /** Within this of the player a block is drawn in full, m. */
-const NEAR = { phone: 85, low: 95, medium: 150, high: 230, ultra: 330 } as const;
+const NEAR = { phone: 60, low: 80, medium: 150, high: 230, ultra: 330 } as const;
 
 export function meshOf(m: Mesher, material: THREE.Material, name: string): THREE.Mesh {
   const g = new THREE.BufferGeometry(), n = m.position.length / 3;
@@ -75,7 +75,7 @@ export function buildResort({ parent, map, tier, collision, lift, graph, field }
   // Its edges with the water.
   const shore: Shore = { map, graph, field, land: lift, detail: !phone };
   const parts: [string, (m: Mesher) => void][] = [['quays', (m) => { quays(m, shore); }], ['bridges', (m) => bridges(m, shore, solids)], ['skyway', (m) => { skyway(m, shore); }], ['decks', (m) => decks(m, shore, solids)]];
-  for (const [name, make] of parts) { const m = new Mesher(); make(m); add(m, `palmera-${name}`, name !== 'quays'); }
+  for (const [name, make] of parts) { const m = new Mesher(); make(m); m.split(name === 'skyway' ? 420 : 300).forEach((part) => add(part, `palmera-${name}`, name !== 'quays')); }
 
   const scenes = resortScenes(map);
   solids.push(...resortSolids(scenes));
@@ -94,6 +94,7 @@ export function buildResort({ parent, map, tier, collision, lift, graph, field }
   const neon = {
     sources: packNeonSources(all.neon.map((s) => ({ x: s.x, z: s.z, height: s.y, length: s.long, color: s.colour.reduce((n, v) => n * 256 + Math.round(v * 255), 0) }))),
     // In the street's wet asphalt, and always in the water.
+    wetAt: (x: number, z: number) => (coastDistance(field, x, z) < -1 ? 1 : 0),
     wet: (x: number, z: number) => { const h = graph.nearest(x, z, 16, hit); return (!!h && h.dist < graph.edges[h.edge].width / 2 + 2.6) || coastDistance(field, x, z) < -1; },
   };
   return {

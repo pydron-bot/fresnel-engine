@@ -96,17 +96,17 @@ export function bridges(m: Mesher, { map, land, detail }: Shore, solids: ParkSol
     for (const side of [-1, 1]) {
       const v = (t: number, y: number, out: number, nx: number, ny: number, nz: number, c: Rgb) => { const [x, z] = at(t, out * side); return m.vertex(x, y - land.height(x, z), z, nx, ny, nz, c, 'plaster'); };
       const ox = -uz * side, oz = ux * side;
-      const strip = (ts: readonly number[], lo: (t: number) => number, hi: (t: number) => number, out: number, nx: number, nz: number, c: Rgb, turn: boolean) => {
+      const strip = (ts: readonly number[], lo: (t: number) => number, hi: (t: number) => number, out: number, nx: number, nz: number, c: Rgb) => {
         let before = -1;
-        for (const t of ts) { const a = v(t, lo(t), out, nx, 0, nz, c); v(t, hi(t), out, nx, 0, nz, c); if (before >= 0) { if (turn !== side > 0) m.quad(before, before + 1, a + 1, a); else m.quad(before, a, a + 1, before + 1); } before = a; }
+        for (const t of ts) { const a = v(t, lo(t), out, nx, 0, nz, c); v(t, hi(t), out, nx, 0, nz, c); if (before >= 0) m.quad(before, a, a + 1, before + 1); before = a; }
       };
       const whole = Array.from({ length: n + 5 }, (_, i) => i / (n + 4));
-      strip(steps, arch, (t) => deck(t) - 0.02, half + 0.35, ox, oz, WHITE, false);
-      strip(whole, (t) => deck(t) - 0.02, (t) => deck(t) + 0.98, half + 0.35, ox, oz, WHITE, false);
-      strip(whole, (t) => deck(t) - 0.02, (t) => deck(t) + 0.98, half, -ox, -oz, WHITE, true);
+      strip(steps, arch, (t) => deck(t) - 0.02, half + 0.35, ox, oz, WHITE);
+      strip(whole, (t) => deck(t) - 0.02, (t) => deck(t) + 0.98, half + 0.35, ox, oz, WHITE);
+      strip(whole, (t) => deck(t) - 0.02, (t) => deck(t) + 0.98, half, -ox, -oz, WHITE);
       // Coping, and a coral band along the arch.
       let before = -1;
-      for (const t of whole) { const a = v(t, deck(t) + 0.98, half - 0.06, 0, 1, 0, CORAL); v(t, deck(t) + 0.98, half + 0.44, 0, 1, 0, CORAL); if (before >= 0) { if (side > 0) m.quad(before, a, a + 1, before + 1); else m.quad(before, before + 1, a + 1, a); } before = a; }
+      for (const t of whole) { const a = v(t, deck(t) + 0.98, half - 0.06, 0, 1, 0, CORAL); v(t, deck(t) + 0.98, half + 0.44, 0, 1, 0, CORAL); if (before >= 0) m.quad(before, a, a + 1, before + 1); before = a; }
       // Piers at the ends and the crown, a lamp on each.
       for (const t of [0.015, 0.3, 0.5, 0.7, 0.985]) { const [x, z] = at(t, side * (half + 0.17)); m.box(x, -0.1, z, 0.75, 1.42, 0.75, WHITE, 'plaster', Math.atan2(ux, uz)); if (t !== 0.5) { m.post(x, 1.32, z, 2.5, 0.05, STEEL, 'metal', 5); globe(m, x, 2.72, z, 0.25); } }
       const [cx, cz] = at(0.5, side * (half + 0.17));
@@ -143,7 +143,7 @@ export function skyway(m: Mesher, { graph, field, land, detail }: Shore): { lamp
         m.vertex(ix, 0.86, iz, -nx, 0, -nz, CONCRETE, 'plaster'); m.vertex(ix, 0, iz, -nx, 0, -nz, CONCRETE, 'plaster');
         const [cx, cz] = at(s, 0);
         m.vertex(cx, drop - 0.5, cz, 0, -1, 0, shade(CONCRETE, 0.6), 'plaster'); m.vertex(x, drop, z, 0, -1, 0, shade(CONCRETE, 0.6), 'plaster');
-        if (before >= 0) for (const k of [0, 2, 4, 6]) { if (side > 0) m.quad(before + k, before + k + 1, first + k + 1, first + k); else m.quad(before + k, first + k, first + k + 1, before + k + 1); }
+        if (before >= 0) for (const k of [0, 2, 4, 6]) m.quad(before + k, first + k, first + k + 1, before + k + 1);
         if (was) m.bar([was[0] + nx * 0.07, 0.42, was[1] + nz * 0.07], [x + nx * 0.07, 0.42, z + nz * 0.07], 0.13, accent(side > 0 ? 4 : 7), 'neon');
         before = first;
         was = [x, z];
@@ -193,7 +193,7 @@ export function decks(m: Mesher, { map, field, land, detail }: Shore, solids: Pa
     for (let a = 4; a < L - 0.5; a += every) for (let q = 0; q <= across; q++) {
       const [x, z] = at(a, (q / across - 0.5) * (p.width - 0.5)), over = land.height(x, z) - land.ground(x, z);
       if (over < 0.5) continue;
-      m.post(x, -over - 1.2, z, big ? -0.3 : 0.75, big ? 0.24 : 0.15, POST, 'plank', 6);
+      m.post(x, -over - 1.2, z, big ? -0.62 : 0.75, big ? 0.24 : 0.15, POST, 'plank', 6);
     }
     if (!big) {
       for (let a = 7; a < L; a += 9) { const [x, z] = at(a, half - 0.3); m.post(x, 0.04, z, 0.42, 0.13, STEEL, 'metal', 6); }

@@ -8,7 +8,7 @@ import type { AgxGradeTuning, CollisionWorld, LifeCycleSpawns, QualityTier, SkyK
 import type { CityMapFile, TrafficProfile } from '../../../src/kits/urban/index';
 import type { PlaceFoliage } from '../foliage/plan';
 import type { BarkBank } from '../citizensAndGangs';
-import type { Place as SoundPlace } from '../citySounds';
+import type { HauntSound, Place as SoundPlace } from '../citySounds';
 import type { ScorePlace } from '../music/places';
 import type { NightRoute } from '../nightCircuit';
 import type { CurbsideTrafficArchetype } from '../trafficProfile';
@@ -188,7 +188,7 @@ export interface PlaceKit {
   /** The ground it built on: nothing is planted there. */
   stands?: readonly { x: number; z: number; w: number; d: number; rot: number }[];
   /** What shines in a wet street or on the water: packed as the engine's `packNeonSources` packs them, and where it can be seen in them. */
-  neon?: { sources: Float32Array; wet(x: number, z: number): boolean };
+  neon?: { sources: Float32Array; wet(x: number, z: number): boolean; /** What shines there without rain, 0..1. */ wetAt?(x: number, z: number): number };
   /** Land it laid over the map's (a hill over a tunnel): how high at (x, z), m. What grows there grows on top. */
   over?(x: number, z: number): number;
   dispose(): void;

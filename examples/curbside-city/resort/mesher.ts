@@ -100,9 +100,39 @@ export class Mesher {
     this.face.push(rooms[0], rooms[1], rooms[2], rooms[3]);
     return this.position.length / 3 - 1;
   }
-  tri(a: number, b: number, c: number): void { this.index.push(a, b, c); }
-  /** Counter-clockwise from outside. */
-  quad(a: number, b: number, c: number, d: number): void { this.index.push(a, b, c, a, c, d); }
+  /** A triangle seen from the side its corners' normals point to, whichever way round they are given. */
+  tri(a: number, b: number, c: number): void {
+    const p = this.position, n = this.normal, A = a * 3, B = b * 3, C = c * 3;
+    const ux = p[B] - p[A], uy = p[B + 1] - p[A + 1], uz = p[B + 2] - p[A + 2], vx = p[C] - p[A], vy = p[C + 1] - p[A + 1], vz = p[C + 2] - p[A + 2];
+    const out = (uy * vz - uz * vy) * (n[A] + n[B] + n[C]) + (uz * vx - ux * vz) * (n[A + 1] + n[B + 1] + n[C + 1]) + (ux * vy - uy * vx) * (n[A + 2] + n[B + 2] + n[C + 2]);
+    if (out < 0) this.index.push(a, c, b);
+    else this.index.push(a, b, c);
+  }
+  /** Four corners in turn, either way round. */
+  quad(a: number, b: number, c: number, d: number): void { this.tri(a, b, c); this.tri(a, c, d); }
+
+  /** What is made, cut into squares `side` m wide by where each triangle's middle is, so that what is behind the camera costs nothing. */
+  split(side: number): Mesher[] {
+    const cells = new Map<string, { m: Mesher; own: Map<number, number> }>(), { position: p, normal, color, face, index } = this;
+    for (let t = 0; t < index.length; t += 3) {
+      const [a, b, c] = [index[t], index[t + 1], index[t + 2]], key = `${Math.floor((p[a * 3] + p[b * 3] + p[c * 3]) / 3 / side)},${Math.floor((p[a * 3 + 2] + p[b * 3 + 2] + p[c * 3 + 2]) / 3 / side)}`;
+      let cell = cells.get(key);
+      if (!cell) cells.set(key, cell = { m: new Mesher(), own: new Map() });
+      const { m, own } = cell;
+      for (const v of [a, b, c]) {
+        let to = own.get(v);
+        if (to === undefined) {
+          own.set(v, to = m.position.length / 3);
+          m.position.push(p[v * 3], p[v * 3 + 1], p[v * 3 + 2]);
+          m.normal.push(normal[v * 3], normal[v * 3 + 1], normal[v * 3 + 2]);
+          m.color.push(...color.slice(v * 4, v * 4 + 4));
+          m.face.push(...face.slice(v * 4, v * 4 + 4));
+        }
+        m.index.push(to);
+      }
+    }
+    return [...cells.values()].map((c) => c.m);
+  }
 
   /** A flat polygon, counter-clockwise from outside. */
   poly(p: readonly (readonly [number, number, number])[], c: Rgb, finish: Finish): void {

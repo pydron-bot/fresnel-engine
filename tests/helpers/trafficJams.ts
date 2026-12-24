@@ -11,7 +11,7 @@ const DT = 1 / 30;
 /** Two minutes of a map's traffic about nine of its junctions: the share of car time spent stood over 20 s, and mean speed. */
 async function jams(name: string, cars: number, metresPerCar: number): Promise<{ stuck: number; speed: number }> {
   const map = JSON.parse(readFileSync(`examples/public/assets/curbside/maps/${name}.json`, 'utf8'));
-  const graph = RoadGraph.fromNetwork(map.roads.nodes, map.roads.edges);
+  const graph = RoadGraph.fromNetwork(map.roads.nodes, map.roads.edges, true);
   const junctions = graph.nodes.filter((n) => !n.shape && (graph.outgoing.get(n.id)?.length ?? 0) >= 3);
   let time = 0, stuck = 0, speed = 0;
   for (let k = 0; k < 9; k++) {

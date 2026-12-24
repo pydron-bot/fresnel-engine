@@ -7,13 +7,13 @@ import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { addWorldLight, powerAt, worldLight } from '../../../src/kits/urban/index';
 import { islandEnv, ubCloudShade, ubHash, ubNoise, type N } from '../island/ubTsl';
-import { FINISH, WINDOWS, type Finish } from './mesher';
+import { ACCENTS, FINISH, WINDOWS, type Finish } from './mesher';
 
 /** `walls`: it has windows (`aFace`). `afloat`: it rides the water (`aBerth`: its middle, how long it is, its own time). `chase`: its lights run round (m from its middle). */
 export interface ResortLook { walls?: boolean; afloat?: boolean; chase?: boolean }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const { abs, atan, attribute, cameraPosition, clamp, dot, float, floor, Fn, fract, fwidth, If, length, max, min, mix, mod, normalize, normalWorldGeometry, positionGeometry, positionWorld, pow, property, select, sin, smoothstep, step, varying, vec2, vec3, vec4 } = TSL as any;
+const { abs, atan, attribute, cameraPosition, clamp, dot, float, floor, Fn, fract, fwidth, If, length, max, min, mix, mod, normalize, normalWorldGeometry, positionGeometry, positionWorld, pow, property, select, sign, sin, smoothstep, step, varying, vec2, vec3, vec4 } = TSL as any;
 
 /** How deep a room is, and how high a storey, m. */
 const DEEP = 4.2, HIGH = 3.4;
@@ -65,15 +65,19 @@ export function resortMaterial(phone: boolean, { walls = false, afloat = false, 
         const own = ubHash(cell.add(vec2(seed.mul(17), seed.mul(3)))).toVar(), other = fract(own.mul(57.3)).toVar();
         const shop = S(WINDOWS.shop).toVar();
         // Who is in: shops until late, a room by its own bedtime.
-        const share = mix(float(0.62), 0.93, max(shop, S(WINDOWS.curtain).mul(0.35))), late = step(worldLight.late.mul(mix(float(0.75), 0.25, shop)), other);
+        const share = mix(float(0.5), 0.93, max(shop, S(WINDOWS.curtain).mul(0.35))), late = step(worldLight.late.mul(mix(float(0.75), 0.25, shop)), other);
         const lit = step(own, share).mul(late).mul(night).toVar();
         const warm = mix(vec3(1, 0.62, 0.3), mix(vec3(1, 0.78, 0.52), vec3(0.62, 0.8, 1), step(0.86, other)), step(0.45, other)).toVar();
         const room = vec3(0).toVar(), dim = float(1).toVar();
         const wallpaper = mix(vec3(0.5, 0.42, 0.36), pow(paint.rgb, vec3(2.2)), 0.35).mul(other.mul(0.5).add(0.6)).toVar();
         if (phone) {
           // A soft light from the ceiling, a dark line of furniture.
-          dim.assign(smoothstep(-0.9, 1.1, q.y).mul(0.7).add(0.35));
-          room.assign(wallpaper.mul(step(q.y, sin(q.x.mul(5).add(own.mul(30))).mul(0.18).sub(size.y.mul(0.5))).mul(-0.55).add(1)));
+          dim.assign(smoothstep(-0.9, 1.1, q.y).mul(0.75).add(0.3));
+          const piece = ubHash(vec2(floor(q.x.mul(1.3).add(own.mul(9))), own.mul(61)));
+          room.assign(wallpaper.mul(step(q.y, piece.mul(0.7).sub(size.y)).mul(-0.6).add(1)));
+          // A curtain to one side or the other, drawn across in some.
+          const drawn = mix(float(0.16), 0.7, step(0.74, fract(own.mul(91)))).mul(float(1).sub(shop));
+          room.assign(mix(room, vec3(0.62, 0.5, 0.42), smoothstep(px.negate(), px, q.x.mul(sign(own.sub(0.3))).add(size.x).negate().add(size.x.mul(2).mul(drawn)))));
         } else {
           // The room behind it: follow the look in to the wall, the floor or the ceiling it meets.
           const tangent = vec3(nrm.z, 0, nrm.x.negate());
@@ -106,16 +110,23 @@ export function resortMaterial(phone: boolean, { walls = false, afloat = false, 
         const day = float(1).sub(night), reflected = worldLight.skyTint.mul(smoothstep(-0.4, 0.9, v.y.negate().add(ubNoise(vec2(run.mul(0.24), p.y.mul(0.2)).add(own)).mul(0.5))).mul(0.42).add(0.1)).mul(day);
         const mullion = max(smoothstep(float(0.035).add(px), float(0.035).sub(px), abs(q.x)).mul(S(WINDOWS.pair).add(S(WINDOWS.french))), smoothstep(float(0.03).add(px), float(0.03).sub(px), abs(q.y.sub(size.y.mul(0.35)))).mul(S(WINDOWS.shop).add(S(WINDOWS.curtain).mul(0.7)))).clamp(0, 1).toVar();
         c.assign(mix(c, mix(room.mul(0.16).mul(day.mul(0.8).add(0.2)), vec3(0.8, 0.77, 0.7), mullion), inside));
-        const shine = room.mul(warm).mul(dim).mul(lit).mul(powerAt(w)).mul(mix(float(1.7), 2.6, shop)).add(reflected.mul(graze.mul(1.4).add(0.45)));
+        const shine = room.mul(warm).mul(dim).mul(lit).mul(powerAt(w)).mul(mix(fract(own.mul(23)).mul(1.15).add(0.45), 2, shop)).add(reflected.mul(graze.mul(1.4).add(0.45)));
         glow.addAssign(shine.mul(inside).mul(float(1).sub(mullion)));
         smooth.assign(mix(smooth, 0.86, inside));
       });
     });
     const on = powerAt(w).toVar();
+    if (walls) If(is('wall').mul(night).greaterThan(0.05), () => {
+      // The street's neon on the front above it, and the crown's on the storey under it.
+      const hue = floor(face.z.add(0.5).div(2048)).div(ACCENTS), ch = (o: number): N => clamp(abs(fract(hue.add(o)).mul(6).sub(3)).sub(1), 0, 1);
+      const tint = pow(vec3(ch(0), ch(2 / 3), ch(1 / 3)).mul(0.86).add(0.14), vec3(2.2));
+      const spill = pow(clamp(float(1).sub(face.y.div(2.6)), 0, 1), 2).mul(select(face.y.lessThan(0), smoothstep(-1.1, 0, face.y), 1));
+      glow.addAssign(tint.mul(pow(paint.rgb, vec3(2.2)).add(0.12)).mul(spill).mul(night).mul(on).mul(0.62));
+    });
     If(is('neon').greaterThan(0.5), () => {
       // A tube: white at its heart, its colour round it; a pale pipe by day.
       const hum = chase ? pow(sin(time.mul(3.2).sub(length(positionGeometry).mul(0.55)).add(atan(positionGeometry.y, positionGeometry.x).mul(2))).mul(0.5).add(0.5), 1.6).mul(1.1).add(0.25) : sin(time.mul(1.3).add(w.x.mul(0.05)).add(w.y.mul(0.07))).mul(0.07).add(0.95);
-      glow.addAssign(c.mul(1.15).add(0.05).mul(night.mul(4.6).add(0.12)).mul(hum).mul(on));
+      glow.addAssign(c.mul(night.mul(3.4).add(0.12)).mul(hum).mul(on));
       c.assign(mix(c, vec3(0.8), 0.35).mul(0.6));
     }).ElseIf(is('lamp').greaterThan(0.5), () => {
       glow.addAssign(c.mul(night.mul(3.4).add(0.12)).mul(on));

@@ -53,6 +53,8 @@ export interface NetworkEdgeInput {
   width?: number;
   major?: boolean;
   style?: string;
+  /** `'pedestrian'`: a street for walking. {@link RoadGraph.fromNetwork} leaves it out of a graph for cars. */
+  access?: string;
   via?: ReadonlyArray<readonly [number, number] | { readonly x: number; readonly z: number }>;
 }
 
@@ -340,8 +342,11 @@ export class RoadGraph {
     return g;
   }
 
-  /** Build a RoadGraph from an arbitrary map file's string-keyed nodes and undirected/bidirectional edges. */
-  static fromNetwork(nodes: readonly NetworkNodeInput[], edges: readonly NetworkEdgeInput[]): RoadGraph {
+  /**
+   * Build a RoadGraph from an arbitrary map file's string-keyed nodes and undirected/bidirectional edges. `cars`: without
+   * the streets kept for walking, for a {@link TrafficSystem}; a crowd takes the whole.
+   */
+  static fromNetwork(nodes: readonly NetworkNodeInput[], edges: readonly NetworkEdgeInput[], cars = false): RoadGraph {
     const g = new RoadGraph();
     const idMap = new Map<string, number>();
     for (let i = 0; i < nodes.length; i++) {
@@ -354,6 +359,7 @@ export class RoadGraph {
     }
     for (let i = 0; i < edges.length; i++) {
       const e = edges[i];
+      if (cars && e.access === 'pedestrian') continue;
       const ia = idMap.get(e.a);
       const ib = idMap.get(e.b);
       if (ia === undefined || ib === undefined || ia === ib) continue;

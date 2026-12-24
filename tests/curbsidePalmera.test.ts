@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { Mesh } from 'three/webgpu';
 import type { CityMapFile } from '../src/world/cityMap';
-import { WorldLift } from '../src/kits/urban/index';
+import { RoadGraph, WorldLift } from '../src/kits/urban/index';
 import { planFoliage } from '../examples/curbside-city/foliage/plan';
 import { planPaving } from '../examples/curbside-city/island/coastGround';
 import { bakeMapField } from '../examples/curbside-city/island/islandGround';
@@ -111,7 +111,7 @@ describe('Palmera', () => {
   it('stands its pieces off the roads, the lots and each other, on the level, with nothing under them', () => {
     const wrong = new Set<string>(), solids = scenes.flatMap((s) => s.pieces.map((p) => ({ p, blocks: resortSolids([{ ...s, pieces: [p] }]) }))), hit = { edge: 0, s: 0, lateral: 0, dist: 0, node: -1 };
     expect(pieces.length).toBeGreaterThan(55);
-    const spots = [map.places!.spawn, ...Object.values(PLACES.palmera.spawns), ...map.parking ?? [], ...map.content!.payphones ?? [], ...(map.content as unknown as { packages: { x: number; z: number }[] }).packages] as { x: number; z: number }[];
+    const spots = [map.places!.spawn, ...Object.values(PLACES.palmera.spawns), ...(map as unknown as { parking: { x: number; z: number }[] }).parking, ...map.content!.payphones ?? [], ...(map.content as unknown as { packages: { x: number; z: number }[] }).packages] as { x: number; z: number }[];
     solids.forEach(({ p, blocks }, i) => {
       const name = `${p.model} at ${p.x.toFixed()}, ${p.z.toFixed()}`;
       for (const b of blocks) {
@@ -177,10 +177,40 @@ describe('Palmera', () => {
     const c = map.content as unknown as { payphones: { x: number; z: number }[]; races: { points: [number, number][] }[]; jobs: unknown[]; packages: { x: number; z: number }[]; frenzies: { x: number; z: number }[] }, hit = { edge: 0, s: 0, lateral: 0, dist: 0, node: -1 };
     for (const p of [...c.payphones, ...c.frenzies]) { expect(graph.nearest(p.x, p.z, 40, hit), `${p.x}, ${p.z}`).toBeTruthy(); expect(hit.dist).toBeLessThan(22); }
     for (const r of c.races) for (const [x, z] of r.points) expect(graph.onRoad(x, z), `${x}, ${z}`).toBe(true);
-    for (const r of PLACES.palmera.afterHours.routes) for (const [x, z] of [r.start, ...r.gates]) expect(graph.onRoad(x, z), `${r.name}: ${x}, ${z}`).toBe(true);
+    for (const r of PLACES.palmera.afterHours.routes) for (const [x, z] of [r.start!, ...r.gates]) expect(graph.onRoad(x, z), `${r.name}: ${x}, ${z}`).toBe(true);
     for (const p of c.packages) expect(coastDistance(field, p.x, p.z) > 0 || lift.height(p.x, p.z) > 1, `${p.x}, ${p.z}`).toBe(true);
     expect(c.jobs).toHaveLength(3);
     expect(c.races).toHaveLength(4);
     expect(c.packages).toHaveLength(24);
+  });
+
+  it('shows every surface to the side it faces: decks from above, bridges from the water', () => {
+    const shore = { map, graph, field, land: lift, detail: true }, made: [string, (m: Mesher) => void][] = [['quays', (m) => { quays(m, shore); }], ['bridges', (m) => bridges(m, shore, [])], ['skyway', (m) => { skyway(m, shore); }], ['decks', (m) => decks(m, shore, [])]];
+    for (const kind of ['motel', 'shop', 'tower', 'house']) { const lot = map.lots.find((l) => l.kind === kind); if (lot) made.push([kind, (m) => { buildLot(m, lot, true); }]); }
+    for (const [name, make] of made) {
+      const m = new Mesher();
+      make(m);
+      let away = 0;
+      for (let t = 0; t < m.index.length; t += 3) {
+        const [a, b, c] = [0, 1, 2].map((k) => m.index[t + k] * 3), p = m.position, n = m.normal, u = [0, 1, 2].map((k) => p[b + k] - p[a + k]), v = [0, 1, 2].map((k) => p[c + k] - p[a + k]);
+        const g = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+        if (g[0] * (n[a] + n[b] + n[c]) + g[1] * (n[a + 1] + n[b + 1] + n[c + 1]) + g[2] * (n[a + 2] + n[b + 2] + n[c + 2]) < -1e-6) away++;
+      }
+      expect(m.triangles, name).toBeGreaterThan(100);
+      expect(away, name).toBe(0);
+      // Cut into squares, nothing is lost and each piece stays in its own.
+      const parts = m.split(300);
+      expect(parts.reduce((n, q) => n + q.triangles, 0), name).toBe(m.triangles);
+      for (const q of parts) expect(Math.max(...q.position.filter((_, i) => i % 3 === 0)) - Math.min(...q.position.filter((_, i) => i % 3 === 0)), name).toBeLessThan(360);
+    }
+  });
+
+  it('keeps cars out of the café street and the palm walk, and people in them', () => {
+    const { nodes, edges } = map.roads, everyone = RoadGraph.fromNetwork(nodes, edges), cars = RoadGraph.fromNetwork(nodes, edges, true);
+    const between = (g: RoadGraph, x: number, z: number) => g.edges.filter((e) => { const a = g.nodes[e.from], b = g.nodes[e.to]; return Math.abs((a.x + b.x) / 2 - x) < 16 && Math.abs((a.z + b.z) / 2 - z) < 3; }).length;
+    for (const z of [-180, 180]) { expect(between(everyone, -132, z)).toBeGreaterThan(0); expect(between(cars, -132, z)).toBe(0); }
+    // The same corners, so a route or a junction means the same to both.
+    expect(cars.nodes.map((n) => [n.x, n.z])).toEqual(everyone.nodes.map((n) => [n.x, n.z]));
+    expect(cars.nodes.every((n) => n.shape || (cars.outgoing.get(n.id)?.length ?? 0) > 0)).toBe(true);
   });
 });

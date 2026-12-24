@@ -68,7 +68,7 @@ function parapet(j: Job, o: Outline, y: number, high: number, stripes: number, n
     m.ledge(o, 0.14, y + high - 0.2, y + high, WHITE, 'plaster', undefined, 0.32);
     for (let i = 0; i < stripes; i++) m.ledge(o, 0.09, y + high * (0.2 + 0.24 * i), y + high * (0.2 + 0.24 * i) + 0.13, trim, 'plaster', street);
   }
-  if (neon) m.tube(o, detail ? 0.16 : 0.02, y + high - 0.34, accent(j.tone), 0.1, street);
+  if (neon) m.tube(o, detail ? 0.16 : 0.02, y + high - 0.34, accent(j.tone), detail ? 0.16 : 0.4, street);
 }
 
 /** Things roofs collect: the stair's head, cooling, a tank. */
@@ -125,7 +125,7 @@ function lobby(j: Job, o: Outline, width: number, reach: number): void {
   m.walls(canopy, y, y + 0.34, WHITE);
   m.cap(canopy, y + 0.34, WHITE, 'plaster');
   m.cap(canopy, y, shade(WHITE, 0.86), 'plaster', true);
-  m.tube(canopy, 0.02, y + 0.17, accent(tone), 0.1, street);
+  m.tube(canopy, 0.02, y + 0.17, accent(tone), 0.17, street);
   const n = Math.max(2, Math.round(width / 5.4));
   for (let i = 0; i <= n; i++) {
     const x = (i / n - 0.5) * (width - 2.6);
@@ -167,8 +167,8 @@ function hotel(j: Job): void {
     // Three ribs down its face, and shoulders that step out of the roof.
     if (detail) for (const x of [-1.05, 1.05]) m.box(x, LOBBY, d / 2 + deep + 0.02, 0.22, top + rise * 0.86 - LOBBY, 0.2, WHITE);
     for (let i = 0; i < 3; i++) m.box(0, top, d / 2 - 1.6, mid + 2.2 * (3 - i), rise * (0.24 + 0.2 * i), 3 - i * 0.3, i % 2 ? trim : wall);
-    m.tube(bay, 0.03, top + rise - 0.2, accent(tone + 3), 0.12, notBack);
-    m.tube(bay, 0.03, LOBBY - 0.1, accent(tone + 3), 0.12, notBack);
+    m.tube(bay, 0.03, top + rise - 0.2, accent(tone + 3), detail ? 0.18 : 0.4, notBack);
+    m.tube(bay, 0.03, LOBBY - 0.1, accent(tone + 3), detail ? 0.18 : 0.4, notBack);
     if (lot.sign) j.out.signs.push({ text: lot.sign, x: 0, y: (LOBBY + top + rise) / 2, z: d / 2 + deep + 0.26, rot: 0, w: 1.75, h: Math.min(top + rise - LOBBY - 1.4, 1.75 * 0.8 * lot.sign.length), tall: true, accent: tone + 3 });
   } else {
     m.walls(bay, LOBBY, top + rise, trim, 'wall', { windows: crown === 1 ? 'slit' : 'port', accent: tone, seed: seed + 7, base: LOBBY, bay: mid / 3 }, (s) => s.face === 0);
@@ -182,7 +182,7 @@ function hotel(j: Job): void {
       m.walls(drum, top, top + 4.4, wall, 'wall', { windows: 'ribbon', accent: tone, seed: seed + 3, base: top + 0.6, bay: 2.4 });
       m.ledge(drum, 0.8, top + 4.4, top + 4.75, WHITE);
       m.cap(drum, top + 4.75, WHITE, 'plaster');
-      m.tube(drum, 0.82, top + 4.58, accent(tone + 2), 0.12);
+      m.tube(drum, 0.82, top + 4.58, accent(tone + 2), detail ? 0.18 : 0.4);
       m.post(0, top + 4.7, d * 0.1, top + 9.4, 0.1, CHROME, 'chrome', 5, 0.02);
     }
     if (lot.sign) j.out.signs.push({ text: lot.sign, x: 0, y: crown === 1 ? top + rise * 0.5 : top + rise + 1.15, z: crown === 1 ? d / 2 + deep + 0.08 : d / 2 + 0.1, rot: 0, w: Math.min(w * 0.8, lot.sign.length * 1.15), h: 1.7, tall: false, accent: tone + 3 });
@@ -195,7 +195,7 @@ function hotel(j: Job): void {
       if (windows === 'french') balcony(j, y - STOREY + 0.42 + 0.02);
     }
     // One floor's eyebrow carries a second colour round the corner.
-    if (n > 2) m.tube(o, 0.74, LOBBY + (n - 1) * STOREY - 0.33, accent(tone + 1), 0.08, street);
+    if (n > 2) m.tube(o, 0.74, LOBBY + (n - 1) * STOREY - 0.33, accent(tone + 1), 0.13, street);
   }
   parapet(j, o, top, 1.5, 3);
   if (crown === 4) terraceRoof(j, top + 0.68, w, d); else rooftop(j, top + 0.68, w, d);
@@ -221,7 +221,7 @@ function tower(j: Job): void {
   shopfront(j, foot);
   m.walls(foot, LOBBY, base, wall, 'wall', { windows: 'pair', accent: tone, seed, base: LOBBY, bay: 3.3 });
   parapet(j, foot, base, 1.1, 1, false);
-  if (detail) m.tube(foot, 0.18, base + 0.7, accent(tone + 1), 0.09, street);
+  if (detail) m.tube(foot, 0.18, base + 0.7, accent(tone + 1), 0.15, street);
   const r = crown === 3 ? Math.min(w, d) * 0.3 : 1.2 + roll(lot.seed, 2) * 2.6, sw = w - 4.4, sd = d - 4.4, shaft = plan(sw, sd, [r, r * 0.6, r * 0.6, r], 0, -0.4);
   const style: Windows = crown === 2 || crown === 4 ? 'curtain' : roll(lot.seed, 4) < 0.5 ? 'ribbon' : 'french';
   m.walls(shaft, base, top, wall, 'wall', { windows: style, accent: tone, seed, base: LOBBY, bay: 3 });
@@ -229,7 +229,7 @@ function tower(j: Job): void {
   // A blade up the front with the name on it.
   if (crown === 2) {
     m.box(0, base, sd / 2 - 0.4 + 0.5, 3.2, top + 7 - base, 1.6, trim);
-    for (const x of [-1.72, 1.72]) m.box(x, base, sd / 2 - 0.4 + 1.24, 0.12, top + 6.6 - base, 0.12, accent(tone + 3), 'neon');
+    for (const x of [-1.72, 1.72]) m.box(x, base, sd / 2 - 0.4 + 1.24, 0.12, top + 6.6 - base, 0.2, accent(tone + 3), 'neon');
   }
   parapet(j, shaft, top, 1.4, 2);
   let y = top + 0.6;
@@ -240,7 +240,7 @@ function tower(j: Job): void {
       m.walls(step, y, y + 3.2, k === 0.7 ? trim : wall, 'wall', { windows: 'slit', accent: tone, seed: seed + 9, base: y + 0.3, bay: 1.7 });
       m.cap(step, y + 3.2, WHITE, 'plaster');
       m.ledge(step, 0.25, y + 2.9, y + 3.2, WHITE);
-      m.tube(step, 0.27, y + 3.05, accent(tone + (k === 0.7 ? 1 : 2)), 0.12);
+      m.tube(step, 0.27, y + 3.05, accent(tone + (k === 0.7 ? 1 : 2)), detail ? 0.18 : 0.4);
       y += 3.2;
     }
     m.post(0, y, -0.4, y + 7, 0.16, CHROME, 'chrome', 6, 0.03);
