@@ -277,7 +277,7 @@ const practice = (): Practice | null => (practiceMod && match instanceof practic
 const practiceMenuOpen = (): boolean => !!practiceMod?.menu.open;
 
 let match = createMatch({ difficulty: settings.difficulty, humanTeam: -1, seed });
-const renderer = await Renderer.create(canvas, match.world).catch((error) => {
+const renderer = await Renderer.create(canvas, match.world, { motionBlur: Number(settings.motionBlur) || 0 }).catch((error) => {
   $('sector-name').textContent = 'Renderer unavailable';
   $('deploy').textContent = 'Retry';
   ($('deploy') as HTMLButtonElement).disabled = false;
@@ -286,6 +286,33 @@ const renderer = await Renderer.create(canvas, match.world).catch((error) => {
 });
 if (bayWeather) renderer.setBayWeather(bayWeather);
 if (stormFront) renderer.enableStormPrecipitation();
+// Mount Fresnel's DebugDiagnostics (F3 → "Save session") when `?fresneldev=1` is set so real-device
+// 15-minute measurements follow docs/roadmap/support.md using the engine's own SessionRecorder.
+let debugDiag: import('../../../src/ui/debugDiagnostics.ts').DebugDiagnostics | null = null;
+if (params.has('fresneldev')) {
+  const { DebugDiagnostics } = await import('../../../src/ui/debugDiagnostics.ts');
+  debugDiag = new DebugDiagnostics({
+    appName: 'TETHER',
+    version: __VERSION__,
+    pipeline: renderer.pipeline,
+    open: params.get('debug') === '1',
+    getState: () => ({
+      state,
+      map: match.world.map.id,
+      tier: renderer.pipeline.tier,
+      backend: renderer.pipeline.backendName,
+      time: Number(match.world.time.toFixed(1)),
+      players: match.world.players.length,
+      vehicles: match.world.vehicles.length,
+    }),
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'F3') {
+      e.preventDefault();
+      debugDiag?.setOpen(!debugDiag.open);
+    }
+  });
+}
 // GamePipeline has already resolved this visit's tier. Keep it out of stored preferences.
 const launchTier = renderer.pipeline.tier;
 let useLaunchTier = (params.get('tier') ?? params.get('preset'))?.toLowerCase() === launchTier;

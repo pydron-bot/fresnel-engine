@@ -95,9 +95,9 @@ const MOOD_GRADE: Record<SceneMood, Partial<AgxGradeTuning>> = {
 };
 
 const MOOD_ENV: Record<SceneMood, { fog: number; fogMul: number; hemiSky: number; hemiGround: number; hemiInt: number; sun: number; sunInt: number; shaft: number; shaftLevel: number }> = {
-  twilight: { fog: 0x56718a, fogMul: 0.36, hemiSky: 0x7cb3ea, hemiGround: 0x4b424c, hemiInt: 0.96, sun: 0xffba7e, sunInt: 1.16, shaft: 0xffd79c, shaftLevel: 0.82 },
-  dust: { fog: 0x82553a, fogMul: 0.65, hemiSky: 0xd99a6c, hemiGround: 0x3e2d23, hemiInt: 0.95, sun: 0xff9850, sunInt: 1.24, shaft: 0xffbe7d, shaftLevel: 0.92 },
-  storm: { fog: 0x2e4154, fogMul: 0.80, hemiSky: 0x5e82a6, hemiGround: 0x212933, hemiInt: 0.88, sun: 0x99bce0, sunInt: 0.72, shaft: 0xc2e0ff, shaftLevel: 1.0 },
+  twilight: { fog: 0x56718a, fogMul: 0.36, hemiSky: 0x7cb3ea, hemiGround: 0x4b424c, hemiInt: 0.96, sun: 0xffba7e, sunInt: 1.16, shaft: 0xffd79c, shaftLevel: 0.62 },
+  dust: { fog: 0x82553a, fogMul: 0.65, hemiSky: 0xd99a6c, hemiGround: 0x3e2d23, hemiInt: 0.95, sun: 0xff9850, sunInt: 1.24, shaft: 0xffbe7d, shaftLevel: 0.72 },
+  storm: { fog: 0x2e4154, fogMul: 0.80, hemiSky: 0x5e82a6, hemiGround: 0x212933, hemiInt: 0.88, sun: 0x99bce0, sunInt: 0.72, shaft: 0xc2e0ff, shaftLevel: 0.88 },
 };
 
 function parseSceneMood(): SceneMood {
@@ -144,7 +144,8 @@ export class Renderer {
   private frames: FrameModel[] = [];
   /** Map meshes, dressing and pickups: rebuilt once when the GLB art arrives. */
   private levelObjs: THREE.Object3D[] = [];
-  private levelHidden: THREE.Object3D[] = [];
+  /** Persistent root registered once with `pipeline.hideFromPrePass` so map switches never rebuild shaders. */
+  private readonly prePassHidden = new THREE.Group();
   /** Clustered lighting shared across map architecture, terrain, lamps, relay, vehicles & flashes. */
   readonly clustered: ClusteredLightManager;
   private readonly gradeUniforms: AgxGradeUniforms;
@@ -282,7 +283,7 @@ export class Renderer {
   aimScale = 1;
 
   /** Create a Fresnel WebGPU/TSL Renderer (automatic WebGL 2 fallback) bound to `canvas`. */
-  static async create(canvas: HTMLCanvasElement, world: World, opts?: { embedded?: boolean }): Promise<Renderer> {
+  static async create(canvas: HTMLCanvasElement, world: World, opts?: { embedded?: boolean; motionBlur?: number }): Promise<Renderer> {
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(75, 16 / 9, 0.04, 900);
     camera.rotation.order = 'YXZ';
@@ -294,12 +295,12 @@ export class Renderer {
       renderer: { rendererParams: { canvas, antialias: false } },
       container: null,
       autoResize: !opts?.embedded,
-      asyncApply: false,
-      bloomStrength: 0.30,
+      asyncApply: true,
+      bloomStrength: 0.28,
       toneMapNode: (hdr) => agxGradeNode(hdr, gradeUniforms),
       // A hand-lit refinery skyline and camera-relative orbit replace terrestrial aerial perspective.
       settings: bay ? { lens: false } : {
-        lens: false, fog: false, froxelFog: false, farFog: false, godrays: false, flare: false,
+        lens: false, fog: false, froxelFog: false, farFog: false, volumetric: false, godrays: false, flare: false,
         localTonemap: 'off', autoExposure: false, exposure: 1.04,
       },
       maxPixelRatioByTier: { phone: 1.15, low: 1.25, medium: 1.5, high: 1.75, ultra: 2 },
@@ -331,7 +332,9 @@ export class Renderer {
     const vw = canvas.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 1280);
     const vh = canvas.clientHeight || (typeof window !== 'undefined' ? window.innerHeight : 720);
     renderer.resize(Math.max(1, vw), Math.max(1, vh));
-    renderer.pipeline.registerPrewarm(renderer.casingMesh, renderer.debrisMesh, renderer.decals.mesh, renderer.floodlights.group);
+    // Apply initial motionBlur before prewarm so high/ultra compile velocity MRT + motion blur once at boot (never mid-match).
+    if (opts?.motionBlur) renderer.setMotionBlur(opts.motionBlur);
+    renderer.pipeline.registerPrewarm(renderer.casingMesh, renderer.debrisMesh, renderer.decals.mesh, renderer.floodlights.group, renderer.floodlights.fixtureGroup);
     if (!renderer.pipeline.failed) {
       try {
         await renderer.pipeline.prewarm({ sliceMs: 120 });
@@ -363,9 +366,12 @@ export class Renderer {
     this.pipeline.attachClusteredLights(this.clustered);
     this.slagMat = createSlagMaterial(this.uTime);
     const env = MOOD_ENV[mood];
-    this.floodlights = new FloodlightShafts(env.shaft, 13, mood === 'storm' ? 0.28 : 0.22);
+    this.floodlights = new FloodlightShafts(env.shaft, 13, mood === 'storm' ? 0.13 : 0.085);
     this.floodlights.uLevel.value = env.shaftLevel;
-    this.scene.add(this.floodlights.group);
+    this.scene.add(this.floodlights.group, this.floodlights.fixtureGroup);
+    this.prePassHidden.name = 'tether-prepass-hidden';
+    this.scene.add(this.prePassHidden);
+    this.pipeline.hideFromPrePass(this.prePassHidden);
     if (!sky.atmosphere.skyMesh.visible && mood === 'storm') {
       this.stormRain = new WeatherSystem(this.scene, pipeline.tier === 'phone' ? 120 : 320, 0);
       this.stormRain.drive({ rain: 0.72, snow: 0, wetness: 0.85, cover: 0 });
@@ -569,24 +575,19 @@ export class Renderer {
   }
 
   private addLevel(o: THREE.Object3D): void {
-    this.scene.add(o);
+    if (!o.parent) this.scene.add(o);
     this.levelObjs.push(o);
   }
 
-  /** The map's meshes, decor and pickups (replacing any built before). */
+  /** Hide world-space emissives/pools from the pre-pass without dirtying the pipeline on map switches. */
   private hideFromPrePass(...objs: THREE.Object3D[]): void {
-    this.levelHidden.push(...objs);
-    this.pipeline.hideFromPrePass(...objs);
+    for (const o of objs) this.prePassHidden.add(o);
   }
 
   private buildLevel(): void {
-    if (this.levelHidden.length) {
-      this.pipeline.unhideFromPrePass(...this.levelHidden);
-      this.levelHidden.length = 0;
-    }
     const retired = new Set<THREE.Material>();
     for (const o of this.levelObjs) {
-      this.scene.remove(o);
+      o.removeFromParent();
       // Free what this renderer made; GLB geometry and textures are shared, so leave those.
       o.traverse((c) => {
         const m = c as THREE.Mesh;
@@ -971,12 +972,11 @@ export class Renderer {
     const mapChanged = world.map.id !== this.world.map.id || world.map.boxes.length !== this.world.map.boxes.length;
     this.world = world;
     if (mapChanged) {
-      // Another map: its own lights, fog depth and level.
+      // Another map: its own lights, fog depth and level (no post-chain rebuild needed).
       this.clearMapLights();
       this.buildLights();
       this.fitFog();
       this.buildLevel();
-      this.pipeline.invalidate();
     } else if (world.assault && this.dressedFor !== world.assault.attackers) this.buildLevel();
     for (const p of world.players) this.addFrame(p);
   }
@@ -1119,6 +1119,15 @@ export class Renderer {
     this.ragdolls.dispose();
     this.roleFx.dispose();
     this.vehicleFx.dispose();
+    this.shellGeo.dispose();
+    this.shellMat.dispose();
+    this.repairBeamMat.dispose();
+    for (const g of this.beaconMeshes.values()) this.scene.remove(g);
+    this.beaconMeshes.clear();
+    for (const g of this.dropPodMeshes.values()) this.scene.remove(g);
+    this.dropPodMeshes.clear();
+    for (const m of this.repairBeams.values()) this.scene.remove(m);
+    this.repairBeams.clear();
     this.clustered.dispose();
     await this.pipeline.release();
   }
@@ -1130,23 +1139,20 @@ export class Renderer {
     const mb = mapBounds(this.world.map);
     const diag = Math.hypot(mb.maxX - mb.minX, mb.maxZ - mb.minZ);
     if (this.skyline) {
-      this.pipeline.unhideFromPrePass(this.skyline.group);
-      this.scene.remove(this.skyline.group);
+      this.skyline.group.removeFromParent();
       this.skyline.dispose();
     }
-    if (this.orbit) this.pipeline.unhideFromPrePass(this.orbit.group);
+    if (this.orbit) this.orbit.group.removeFromParent();
     this.orbit?.dispose();
     this.orbit = null;
     if (!this.sky.atmosphere.skyMesh.visible) {
       const env = MOOD_ENV[this.mood];
       this.orbit = new OrbitalBackdrop(this.currentQuality === 'high', this.mood);
-      this.pipeline.hideFromPrePass(this.orbit.group);
-      this.scene.add(this.orbit.group);
+      this.prePassHidden.add(this.orbit.group);
       this.scene.fog = new THREE.FogExp2(env.fog, env.fogMul / Math.max(95, diag));
     }
     this.skyline = new Skyline(this.dot, diag / 2 + 45, this.currentQuality === 'low');
-    this.pipeline.hideFromPrePass(this.skyline.group);
-    this.scene.add(this.skyline.group);
+    this.prePassHidden.add(this.skyline.group);
   }
 
   private buildLights(): void {
@@ -1166,11 +1172,12 @@ export class Renderer {
         }),
       );
     }
-    // Map work lamps: warm sodium clustered point lights + volumetric floodlight cone shafts.
+    // Map work lamps: warm sodium clustered point lights + anchored industrial fixtures + soft volumetric shafts.
     const showShafts = this.pipeline.tier !== 'phone';
     const env = MOOD_ENV[this.mood];
     this.floodlights.uColor.value.setHex(env.shaft);
     this.floodlights.uLevel.value = env.shaftLevel;
+    const fixtures: { head: THREE.Vector3; target: THREE.Vector3; mastToY: number | null }[] = [];
     for (const lamp of this.world.map.lamps) {
       const h = Math.max(3, Math.min(12, lamp.y));
       const floorY = this.groundBelow(lamp.x, lamp.y, lamp.z) ?? 0;
@@ -1184,15 +1191,18 @@ export class Renderer {
           radius: Math.max(15, drop * 2.4),
         }),
       );
-      if (showShafts) {
-        const tx = lamp.x + Math.max(-2.8, Math.min(2.8, -lamp.x * 0.12));
-        const tz = lamp.z + Math.max(-2.8, Math.min(2.8, -lamp.z * 0.12));
+      if (showShafts && drop <= 16) {
+        const tx = lamp.x + Math.max(-2.6, Math.min(2.6, -lamp.x * 0.1));
+        const tz = lamp.z + Math.max(-2.6, Math.min(2.6, -lamp.z * 0.1));
         const head = new THREE.Vector3(lamp.x, lamp.y, lamp.z);
         const target = new THREE.Vector3(tx, floorY, tz);
         const shaft = this.floodlights.add(head, target);
         shaft.scale.y = head.distanceTo(target) / 13;
+        // Anchor open-air lamps with a slim mast down to the floor so zero fixtures float in mid-air.
+        fixtures.push({ head, target, mastToY: floorY });
       }
     }
+    this.floodlights.setFixtures(fixtures);
   }
 
   private buildMap(): void {
@@ -1874,7 +1884,7 @@ export class Renderer {
           if (stoneImpact(w.col, e)) {
             // Diffuse chips and dust for concrete and spoil, instead of molten metal.
             this.sparks.emit(pos, n, rail ? 6 : small ? 1 : 3, 4, 0xe3c79e, 0.5, 0.24);
-            const sz = rail ? 0.36 : small ? 0.14 : 0.22;
+            const sz = rail ? 0.16 : small ? 0.065 : 0.095;
             this.decals.spawn({ kind: 'bullet', x: pos.x, y: pos.y, z: pos.z, nx: n.x, ny: n.y, nz: n.z, angle: Math.random() * Math.PI * 2, width: sz, length: sz, life: 16 });
             if (!small || Math.random() < 0.3) this.smoke(pos.clone().addScaledVector(n, 0.07), 1, 0.46, 0.48, 0xa78c70);
             break;
@@ -1884,7 +1894,7 @@ export class Renderer {
           this.particle(pos.clone().addScaledVector(n, 0.05), new THREE.Vector3(), rail ? 0xd0a0ff : 0xffd090, rail ? 0.35 : 0.09, rail ? 0.55 : 0.28, 0.08);
           // Bullet marks are world-space and would otherwise float after a breach.
           if (!this.world.shutters.some(g => boxDist(e.pos, g) < 0.01)) {
-            const sz = rail ? 0.36 : e.weapon === W.Pistol ? 0.22 : small ? 0.14 : 0.18;
+            const sz = rail ? 0.16 : e.weapon === W.Pistol ? 0.10 : small ? 0.065 : 0.085;
             this.decals.spawn({ kind: rail ? 'plasma' : 'bullet', x: pos.x, y: pos.y, z: pos.z, nx: n.x, ny: n.y, nz: n.z, angle: Math.random() * Math.PI * 2, width: sz, length: sz, life: rail ? 20 : 16, color: rail ? 0xc888ff : 0xffffff });
           }
           if (Math.random() < (small ? 0.25 : 0.5)) this.smoke(pos.clone().addScaledVector(n, 0.1), 1, 0.35, 0.7, 0x5a5550);
@@ -3044,18 +3054,17 @@ function terrainMesh(t: Terrain, clustered?: ClusteredLightManager): THREE.Mesh 
   const uv = new Float32Array(nx * nz * 2);
   const x1 = t.x0 + (t.nx - 1) * t.cell;
   const z1 = t.z0 + (t.nz - 1) * t.cell;
-  const hash = (a: number, b: number) => {
-    const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
-    return s - Math.floor(s);
-  };
   for (let iz = 0; iz < nz; iz++)
     for (let ix = 0; ix < nx; ix++) {
       const x = t.x0 + (ix - SK) * t.cell;
       const z = t.z0 + (iz - SK) * t.cell;
       let y = heightAt(t, x, z);
-      // Past the edge, climb: a steepening wall of spoil with some lumps.
+      // Past the edge, climb with smooth multi-octave ridges (no per-cell white-noise vertical stripes).
       const out = Math.hypot(Math.max(0, t.x0 - x, x - x1), Math.max(0, t.z0 - z, z - z1));
-      if (out > 0) y += out ** 1.35 * 0.45 + hash(ix, iz) * Math.min(out, 12) * 0.25;
+      if (out > 0) {
+        const ridge = Math.sin(x * 0.038 + z * 0.021) * 0.5 + Math.cos(z * 0.046 - x * 0.017) * 0.3 + Math.sin(x * 0.095 - z * 0.082) * 0.2;
+        y += out ** 1.32 * 0.42 + (ridge * 0.5 + 0.5) * Math.min(out, 14) * 0.32;
+      }
       const i = iz * nx + ix;
       pos[i * 3] = x;
       pos[i * 3 + 1] = y;
@@ -3079,7 +3088,7 @@ function terrainMesh(t: Terrain, clustered?: ClusteredLightManager): THREE.Mesh 
   const tMat = createTerrainMaterial(lo, hi, clustered);
   const m = new THREE.Mesh(g, tMat);
   m.receiveShadow = true;
-  m.castShadow = true;
+  m.castShadow = false;
   return m;
 }
 

@@ -95,9 +95,9 @@ export function loadArt(): Promise<void> {
             if (!m.isMesh) return;
             m.castShadow = true;
             m.receiveShadow = true;
-            // Decals and banners are one-sided quads: keep them out of the shadow map.
+            // Decals, banners and tiny emissive/trim accents skip the shadow map to keep pass draw counts lean.
             const mat = m.material as THREE.Material;
-            if (mat.transparent || /^(decal|banner|sign_face)/.test(mat.name)) m.castShadow = false;
+            if (mat.transparent || /^(decal|banner|sign_face|glow|visor|worklight|light|casing)/.test(mat.name)) m.castShadow = false;
           });
           scenes.set(n, g.scene);
         } catch (e) {
