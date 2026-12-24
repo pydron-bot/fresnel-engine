@@ -50,6 +50,20 @@ export function rotateInverse(q: ArrayLike<number>, k: number, x: number, y: num
   out[o + 2] = z + qw * tz + qx * ty - qy * tx;
 }
 
+/** The nine numbers of the rotation at `q[k…]`, row by row, to out[o…]: cheaper than {@link rotate} for many points. */
+export function matrix(q: ArrayLike<number>, k: number, out: Float64Array, o: number): void {
+  const x = q[k], y = q[k + 1], z = q[k + 2], w = q[k + 3];
+  out[o] = 1 - 2 * (y * y + z * z);
+  out[o + 1] = 2 * (x * y - w * z);
+  out[o + 2] = 2 * (x * z + w * y);
+  out[o + 3] = 2 * (x * y + w * z);
+  out[o + 4] = 1 - 2 * (x * x + z * z);
+  out[o + 5] = 2 * (y * z - w * x);
+  out[o + 6] = 2 * (x * z - w * y);
+  out[o + 7] = 2 * (y * z + w * x);
+  out[o + 8] = 1 - 2 * (x * x + y * y);
+}
+
 export function mulQ(a: Q4, b: Q4): Q4 {
   return [
     a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],

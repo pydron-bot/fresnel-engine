@@ -1,0 +1,794 @@
+/** One suite of behaviour for the common physics interface, run against every backend. */
+import * as Rapier from '@dimforge/rapier3d-deterministic-compat';
+import { Quaternion, Vector3 } from 'three';
+import { describe, expect, it } from 'vitest';
+import {
+  createPhysicsDebugView, createPhysicsWorld, createRapierWorld, decodePhysicsSnapshot, encodePhysicsSnapshot, layerMask,
+  type BodyId, type BodySpec, type JointSpec, type PhysicsShape, type PhysicsWorld, type PhysicsWorldOptions,
+} from '../src/physics/world';
+
+const backends: [string, (o?: PhysicsWorldOptions) => Promise<PhysicsWorld>][] = [
+  ['builtin', async (o) => createPhysicsWorld(o)],
+  ['rapier', (o) => createRapierWorld(Rapier, o)],
+];
+type V3 = [number, number, number];
+const box = (size: V3, position: V3, more: Partial<BodySpec> = {}): BodySpec => ({ shape: { kind: 'box', size }, position, ...more });
+const at = (w: PhysicsWorld, b: BodyId): Vector3 => w.position(b, new Vector3());
+const speed = (w: PhysicsWorld, b: BodyId): Vector3 => w.velocity(b, new Vector3());
+const about = (axis: V3, angle: number): [number, number, number, number] => new Quaternion().setFromAxisAngle(new Vector3(...axis), angle).toArray() as [number, number, number, number];
+const ground = (w: PhysicsWorld, more: Partial<BodySpec> = {}): BodyId => w.addBody(box([200, 1, 200], [0, -0.5, 0], { kind: 'static', ...more }));
+/** Everything about a world, to compare to the last bit. */
+const all = (w: PhysicsWorld): number[] =>
+  w.bodies().flatMap((b) => [b, ...at(w, b).toArray(), ...w.rotation(b, new Quaternion()).toArray(), ...speed(w, b).toArray(), ...w.spin(b, new Vector3()).toArray(), +w.asleep(b)]);
+
+describe.each(backends)('physics world: %s', (name, make) => {
+  it('falls, lands, rests at the right height and sleeps', async () => {
+    const w = await make();
+    ground(w);
+    const shapes: [PhysicsShape, number][] = [
+      [{ kind: 'box', size: [1, 0.6, 1] }, 0.3],
+      [{ kind: 'sphere', radius: 0.4 }, 0.4],
+      [{ kind: 'capsule', radius: 0.3, height: 1.4 }, 0.7],
+      [{ kind: 'convex', points: [-0.5, -0.4, -0.5, 0.5, -0.4, -0.5, 0.5, -0.4, 0.5, -0.5, -0.4, 0.5, 0, 0.6, 0] }, 0.4],
+    ];
+    const bodies = shapes.map(([shape], i) => w.addBody({ shape, position: [i * 3, 1.5, 0], angularDamping: 0.5 }));
+    w.advance(12);
+    expect(speed(w, bodies[0]).y).toBeCloseTo(-9.81 * 0.2, 1);
+    w.advance(400);
+    shapes.forEach(([, height], i) => {
+      expect(Math.abs(at(w, bodies[i]).y - height), `shape ${i}`).toBeLessThan(0.01);
+      expect(w.asleep(bodies[i]), `shape ${i} sleeps`).toBe(true);
+    });
+    expect(w.stats().awake).toBe(0);
+    w.dispose();
+  });
+
+  it('weighs bodies by shape and density, and compounds by their parts', async () => {
+    const w = await make();
+    const mass = (shape: PhysicsShape | PhysicsShape[]): number => w.mass(w.addBody({ shape, density: 100, position: [0, 50, 0] }));
+    expect(mass({ kind: 'box', size: [1, 2, 3] })).toBeCloseTo(600, 3);
+    expect(mass({ kind: 'sphere', radius: 1 })).toBeCloseTo((400 / 3) * Math.PI, 2);
+    expect(mass({ kind: 'capsule', radius: 1, height: 4 })).toBeCloseTo((400 / 3 + 200) * Math.PI, 2);
+    expect(mass({ kind: 'convex', points: [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1] })).toBeCloseTo(100 / 6, 3);
+    // A hammer hangs from its heavy end: a push through the shared centre of mass doesn't turn it.
+    const hammer: PhysicsShape[] = [{ kind: 'box', size: [2, 0.1, 0.1] }, { kind: 'box', size: [0.4, 0.4, 0.4], offset: [1, 0, 0] }];
+    const b = w.addBody({ shape: hammer, density: 100, gravityScale: 0, position: [0, 80, 0] });
+    const light = 2, heavy = 6.4, centre = heavy / (light + heavy);
+    w.applyImpulse(b, [0, 0, 10], [centre, 80, 0]);
+    w.advance(1);
+    expect(w.spin(b, new Vector3()).length()).toBeLessThan(1e-3);
+    expect(speed(w, b).z).toBeCloseTo(10 / 8.4, 2);
+    w.dispose();
+  });
+
+  it('slides and stops by friction, and bounces by restitution', async () => {
+    const w = await make();
+    ground(w, { friction: 0.5 });
+    const slider = w.addBody(box([1, 0.5, 1], [0, 0.25, 0], { friction: 0.5, velocity: [6, 0, 0], linearDamping: 0 }));
+    const ice = w.addBody(box([1, 0.5, 1], [0, 0.25, 5], { friction: 0, velocity: [6, 0, 0], linearDamping: 0 }));
+    const ball = w.addBody({ shape: { kind: 'sphere', radius: 0.25 }, position: [0, 2.25, -5], restitution: 0.8, linearDamping: 0 });
+    let top = 0, down = false;
+    w.on('after', () => {
+      const v = speed(w, ball).y;
+      if (v > 0) down = true;
+      if (down) top = Math.max(top, at(w, ball).y - 0.25);
+    });
+    w.advance(65);
+    // Bounces to e² of the height it fell from.
+    expect(top).toBeGreaterThan(1.1);
+    expect(top).toBeLessThan(1.4);
+    w.advance(120);
+    // v² / 2μg.
+    expect(at(w, slider).x).toBeGreaterThan(36 / (2 * 0.5 * 9.81) - 0.25);
+    expect(at(w, slider).x).toBeLessThan(36 / (2 * 0.5 * 9.81) + 0.25);
+    // Half the ground's friction is left: the mean of 0 and 0.5.
+    expect(at(w, ice).x).toBeGreaterThan(at(w, slider).x + 2);
+    w.dispose();
+  });
+
+  it('keeps a stack of ten boxes standing where it was built', async () => {
+    const w = await make();
+    ground(w);
+    const stack = Array.from({ length: 10 }, (_, i) => w.addBody(box([1, 1, 1], [0, 0.5 + i, 0])));
+    w.advance(600);
+    stack.forEach((b, i) => {
+      const p = at(w, b);
+      expect(Math.hypot(p.x, p.z)).toBeLessThan(0.02);
+      expect(Math.abs(p.y - 0.5 - i)).toBeLessThan(0.05);
+    });
+    expect(w.stats().awake).toBe(0);
+    // Pulling out the bottom one wakes the rest, and they come down.
+    w.removeBody(stack[0]);
+    w.advance(120);
+    expect(at(w, stack[9]).y).toBeLessThan(9);
+    w.dispose();
+  });
+
+  it('stops a fast bullet at a thin wall, and lets an ordinary one report nothing false', async () => {
+    const w = await make({ gravity: [0, 0, 0] });
+    w.addBody(box([0.02, 4, 4], [5, 0, 0], { kind: 'static' }));
+    for (const [z, shape] of [[-1, { kind: 'sphere', radius: 0.02 }], [0, { kind: 'box', size: [0.06, 0.03, 0.03] }], [1, { kind: 'capsule', radius: 0.02, height: 0.1 }]] as const) {
+      const bullet = w.addBody({ shape, position: [0, 0, z], velocity: [380, 0, 0], continuous: true, density: 8000 });
+      w.advance(30);
+      expect(at(w, bullet).x, shape.kind).toBeLessThan(5);
+    }
+    w.dispose();
+  });
+
+  it('catches a fast bullet with a thin loose plate, and hands over its momentum', async () => {
+    const w = await make({ gravity: [0, 0, 0] });
+    const plate = w.addBody(box([0.02, 1, 1], [5, 0, 0], { mass: 4, linearDamping: 0 }));
+    const bullet = w.addBody({ shape: { kind: 'sphere', radius: 0.03 }, position: [0, 0, 0], velocity: [300, 0, 0], continuous: true, mass: 0.05, linearDamping: 0 });
+    w.advance(20);
+    expect(at(w, bullet).x).toBeLessThan(at(w, plate).x);
+    expect(speed(w, plate).x * 4 + speed(w, bullet).x * 0.05).toBeCloseTo(15, 0);
+    expect(speed(w, plate).x).toBeGreaterThan(3);
+    w.dispose();
+  });
+
+  it('keeps layers apart unless both agree', async () => {
+    const w = await make();
+    ground(w, { layer: 1 });
+    const falls = w.addBody(box([1, 1, 1], [0, 1, 0], { mask: layerMask(0, 2) }));
+    const rests = w.addBody(box([1, 1, 1], [3, 1, 0], { mask: layerMask(1) }));
+    w.advance(60);
+    expect(at(w, falls).y).toBeLessThan(-1);
+    expect(at(w, rests).y).toBeCloseTo(0.5, 1);
+    expect(() => layerMask(16)).toThrow(RangeError);
+    w.dispose();
+  });
+
+  it('tells who enters and leaves a sensor, once each', async () => {
+    const w = await make();
+    ground(w);
+    const gate = w.addBody(box([1, 4, 4], [3, 2, 0], { kind: 'static', sensor: true, tag: 'gate' }));
+    const events: [string, BodyId, BodyId][] = [];
+    w.on('enter', (e) => events.push(['enter', e.sensor, e.other]));
+    w.on('exit', (e) => events.push(['exit', e.sensor, e.other]));
+    const ball = w.addBody({ shape: { kind: 'sphere', radius: 0.25 }, position: [0, 0.25, 0], velocity: [5, 0, 0], friction: 0, angularDamping: 0 });
+    const door = w.addBody({ kind: 'kinematic', shape: { kind: 'sphere', radius: 0.25 }, position: [3, 6, 0] });
+    w.advance(36);
+    expect(events).toEqual([['enter', gate, ball]]);
+    expect(w.inside(gate)).toEqual([ball]);
+    w.teleport(door, [3, 2, 0]);
+    w.advance(60);
+    expect(events.slice(1)).toEqual([['enter', gate, door], ['exit', gate, ball]]);
+    w.removeBody(door);
+    w.advance(1);
+    expect(events[3]).toEqual(['exit', gate, door]);
+    expect(w.inside(gate)).toEqual([]);
+    w.dispose();
+  });
+
+  it('sensor events hold for things put inside, sleeping things and removed sensors', async () => {
+    const w = await make();
+    ground(w);
+    const b = w.addBody(box([1, 1, 1], [0, 0.5, 0]));
+    w.advance(120);
+    expect(w.asleep(b)).toBe(true);
+    const seen: string[] = [];
+    w.on('enter', () => seen.push('enter'));
+    w.on('exit', () => seen.push('exit'));
+    const zone = w.addBody(box([2, 2, 2], [0, 1, 0], { kind: 'static', sensor: true, mask: layerMask(0) }));
+    w.advance(30);
+    expect(seen).toEqual(['enter']);
+    w.removeBody(zone);
+    w.advance(1);
+    expect(seen).toEqual(['enter', 'exit']);
+    w.dispose();
+  });
+
+  it('reports hard hits and not soft ones', async () => {
+    const w = await make();
+    ground(w);
+    const hits: number[] = [];
+    w.on('hit', (e) => {
+      hits.push(e.impulse);
+      expect(e.point.y).toBeCloseTo(0, 1);
+      expect(Math.abs(e.normal.y)).toBeCloseTo(1, 2);
+    });
+    w.addBody(box([1, 1, 1], [0, 2.5, 0], { mass: 10, hitImpulse: 20 }));
+    w.advance(200);
+    // √(2gh) × 10 kg on landing, then 1.6 N·s a tick lying there.
+    expect(hits.length).toBeGreaterThan(0);
+    const total = hits.reduce((a, b) => a + b, 0);
+    expect(total).toBeGreaterThan(55);
+    expect(total).toBeLessThan(80);
+    w.dispose();
+  });
+
+  describe('queries', () => {
+    const scene = async (): Promise<[PhysicsWorld, Record<string, BodyId>]> => {
+      const w = await make();
+      const ids = {
+        ground: ground(w, { layer: 1 }),
+        ball: w.addBody({ kind: 'static', shape: { kind: 'sphere', radius: 1 }, position: [5, 1, 0] }),
+        wall: w.addBody(box([1, 4, 4], [10, 2, 0], { kind: 'static', rotation: about([0, 1, 0], Math.PI / 4) })),
+        zone: w.addBody(box([1, 1, 1], [2, 1, 0], { kind: 'static', sensor: true })),
+      };
+      return [w, ids];
+    };
+    it('casts rays', async () => {
+      const [w, ids] = await scene();
+      const hit = w.raycast([0, 1, 0], [2, 0, 0], 50)!;
+      expect(hit.body).toBe(ids.ball);
+      expect(hit.distance).toBeCloseTo(4, 3);
+      expect(hit.point.distanceTo(new Vector3(4, 1, 0))).toBeLessThan(1e-3);
+      expect(hit.normal.distanceTo(new Vector3(-1, 0, 0))).toBeLessThan(1e-3);
+      expect(w.raycast([0, 1, 0], [1, 0, 0], 3.9)).toBeNull();
+      expect(w.raycastAll([0, 1, 0], [1, 0, 0], 50).map((h) => h.body)).toEqual([ids.ball, ids.wall]);
+      expect(w.raycastAll([0, 1, 0], [1, 0, 0], 50, { sensors: true }).map((h) => h.body)).toEqual([ids.zone, ids.ball, ids.wall]);
+      expect(w.raycast([0, 1, 0], [1, 0, 0], 50, { exclude: ids.ball })!.body).toBe(ids.wall);
+      expect(w.raycast([0, 1, 0], [1, 0, 0], 50, { test: (b) => b !== ids.ball })!.body).toBe(ids.wall);
+      expect(w.raycast([0, 5, 0], [0, -1, 0], 50, { mask: layerMask(0) })).toBeNull();
+      expect(w.raycast([0, 5, 0], [0, -1, 0], 50, { mask: layerMask(1) })!.body).toBe(ids.ground);
+      w.dispose();
+    });
+    it('sweeps shapes and finds overlaps', async () => {
+      const [w, ids] = await scene();
+      const ball: PhysicsShape = { kind: 'sphere', radius: 0.5 };
+      const hit = w.castShape(ball, [0, 1, 0], null, [1, 0, 0], 50)!;
+      expect(hit.body).toBe(ids.ball);
+      expect(hit.distance).toBeCloseTo(3.5, 2);
+      const box1: PhysicsShape = { kind: 'box', size: [1, 1, 1] };
+      const down = w.castShape(box1, [0, 5, 5], about([0, 0, 1], Math.PI / 4), [0, -1, 0], 50)!;
+      expect(down.body).toBe(ids.ground);
+      expect(down.distance).toBeCloseTo(5 - Math.SQRT1_2, 2);
+      expect(down.normal.y).toBeCloseTo(1, 3);
+      const inside = w.overlap(ball, [5, 2.2, 0]);
+      expect(inside.map((o) => o.body)).toEqual([ids.ball]);
+      expect(inside[0].depth).toBeCloseTo(0.3, 2);
+      expect(inside[0].normal.y).toBeCloseTo(1, 2);
+      expect(w.overlap(ball, [5, 2.6, 0])).toEqual([]);
+      expect(w.overlap(box1, [2, 1, 0], null, { sensors: true }).map((o) => o.body)).toEqual([ids.zone]);
+      w.dispose();
+    });
+    it('see a body where it was just put, and not where it was removed', async () => {
+      const w = await make();
+      const b = w.addBody(box([1, 1, 1], [0, 0, 0], { kind: 'static' }));
+      const look = (x: number): BodyId | undefined => w.raycast([x, 5, 0], [0, -1, 0], 9)?.body;
+      expect(look(0)).toBe(b);
+      w.teleport(b, [4, 0, 0]);
+      expect(look(0)).toBeUndefined();
+      expect(look(4)).toBe(b);
+      w.removeBody(b);
+      expect(look(4)).toBeUndefined();
+      expect(w.hasBody(b)).toBe(false);
+      const again = w.addBody(box([1, 1, 1], [0, 0, 0]));
+      expect(again).not.toBe(b);
+      expect(() => w.position(b, new Vector3())).toThrow();
+      w.dispose();
+    });
+  });
+
+  describe('ground made of triangles', () => {
+    const columns = 21, rows = 11;
+    const height = (x: number, z: number): number => 0.2 * x + 0.1 * z;
+    const heights = Array.from({ length: columns * rows }, (_, i) => height((i % columns) - 10, Math.floor(i / columns) * 2 - 10));
+    const field: PhysicsShape = { kind: 'heightfield', columns, rows, heights, size: [20, 20] };
+    const vertices: number[] = [], indices: number[] = [];
+    heights.forEach((h, i) => vertices.push((i % columns) - 10, h, Math.floor(i / columns) * 2 - 10));
+    for (let r = 0; r < rows - 1; r++)
+      for (let c = 0; c < columns - 1; c++) {
+        const i = r * columns + c;
+        indices.push(i, i + columns, i + 1, i + 1, i + columns, i + columns + 1);
+      }
+    for (const [kind, shape] of [['height field', field], ['mesh', { kind: 'mesh', vertices, indices } as PhysicsShape]] as const)
+      it(`${kind}: right way round, catches bodies, answers queries`, async () => {
+        const w = await make();
+        const land = w.addBody({ kind: 'static', shape, position: [0, 3, 0], friction: 1 });
+        for (const [x, z] of [[-7.3, 4.1], [5.2, -8.6], [0.4, 0.3]]) {
+          const hit = w.raycast([x, 20, z], [0, -1, 0], 50)!;
+          expect(hit.body).toBe(land);
+          expect(hit.point.y).toBeCloseTo(3 + height(x, z), 3);
+          expect(hit.normal.x / hit.normal.y).toBeCloseTo(-0.2, 3);
+          expect(hit.normal.z / hit.normal.y).toBeCloseTo(-0.1, 3);
+          expect(w.castShape({ kind: 'sphere', radius: 0.3 }, [x, 20, z], null, [0, -1, 0], 50)!.distance).toBeCloseTo(17 - height(x, z) - 0.3 * Math.hypot(1, 0.2, 0.1), 2);
+        }
+        const loose = [box([1, 1, 1], [-4, 4, 2], { friction: 1 }), { shape: { kind: 'capsule', radius: 0.2, height: 1 }, position: [3, 5.5, 3], friction: 1, rotation: about([0, 0, 1], 1.5) } as BodySpec].map((s) => w.addBody(s));
+        w.advance(240);
+        const p = at(w, loose[0]);
+        // Lies on the slope, on one of its faces.
+        expect((p.y - 3 - height(p.x, p.z)) / Math.hypot(1, 0.2, 0.1)).toBeCloseTo(0.5, 1);
+        const up = new Vector3(-0.2, 1, -0.1).normalize().applyQuaternion(w.rotation(loose[0], new Quaternion()).invert());
+        expect(Math.max(...up.toArray().map(Math.abs))).toBeGreaterThan(0.9998);
+        for (const b of loose) {
+          const q = at(w, b);
+          if (Math.abs(q.x) < 9 && Math.abs(q.z) < 9) expect(q.y).toBeGreaterThan(3 + height(q.x, q.z));
+        }
+        w.dispose();
+      });
+    it('a ball rolls over the seams of a flat mesh without a bump', async () => {
+      const w = await make();
+      const flat = vertices.map((v, i) => (i % 3 === 1 ? 0 : v));
+      w.addBody({ kind: 'static', shape: { kind: 'mesh', vertices: flat, indices } });
+      const slide = w.addBody(box([1, 0.4, 1], [-8, 0.2, 0.3], { velocity: [8, 0, 0], friction: 0, linearDamping: 0 }));
+      let high = 0;
+      w.on('after', () => (high = Math.max(high, Math.abs(at(w, slide).y - 0.2), Math.abs(speed(w, slide).z))));
+      w.advance(60);
+      expect(high).toBeLessThan(0.03);
+      w.dispose();
+    });
+  });
+
+  describe('joints', () => {
+    const pair = async (kind: 'static' | 'dynamic' = 'static', gravity: V3 = [0, -9.81, 0]): Promise<{ w: PhysicsWorld; a: BodyId; b: BodyId }> => {
+      const w = await make({ gravity });
+      return { w, a: w.addBody(box([0.5, 0.5, 0.5], [0, 5, 0], { kind })), b: w.addBody(box([1, 0.2, 0.2], [0.75, 5, 0], { mass: 5, angularDamping: 0, linearDamping: 0 })) };
+    };
+    it('fixed holds a beam level', async () => {
+      const { w, a, b } = await pair();
+      w.addJoint({ kind: 'fixed', a, b, anchor: [0.25, 5, 0] });
+      w.advance(300);
+      expect(at(w, b).distanceTo(new Vector3(0.75, 5, 0))).toBeLessThan(0.02);
+      w.dispose();
+    });
+    it('ball swings like a pendulum and keeps its length', async () => {
+      const { w, a, b } = await pair();
+      const j = w.addJoint({ kind: 'ball', a, b, anchor: [0, 5, 0] });
+      let low = 5;
+      const p = new Vector3(), q = new Vector3();
+      w.on('after', () => {
+        low = Math.min(low, at(w, b).y);
+        w.jointAnchors(j, p, q);
+        expect(p.distanceTo(q)).toBeLessThan(0.01);
+      });
+      w.advance(120);
+      expect(low).toBeCloseTo(4.25, 1);
+      w.dispose();
+    });
+    it('hinge keeps to its axis and stops at its limits', async () => {
+      const { w, a, b } = await pair();
+      const j = w.addJoint({ kind: 'hinge', a, b, anchor: [0.25, 5, 0], axis: [0, 0, 1], limits: [-0.5, 0.5] });
+      w.applyImpulse(b, [0, 0, 20]);
+      w.advance(240);
+      expect(w.jointState(j).position).toBeCloseTo(-0.5, 1);
+      expect(Math.abs(at(w, b).z)).toBeLessThan(0.02);
+      w.dispose();
+    });
+    it('hinge motors reach their speed, hold a target and give way when weak', async () => {
+      const { w, a, b } = await pair('static', [0, 0, 0]);
+      const j = w.addJoint({ kind: 'hinge', a, b, anchor: [0.25, 5, 0], axis: [0, 0, 1], motor: { speed: 2, force: 50 } });
+      w.advance(60);
+      expect(w.jointState(j).speed).toBeCloseTo(2, 1);
+      w.setMotor(j, { target: 0.8, stiffness: 400, damping: 60, force: 200 });
+      w.advance(240);
+      expect(w.jointState(j).position).toBeCloseTo(0.8, 1);
+      w.setMotor(j, { target: 0, stiffness: 400, damping: 60, force: 0.001 });
+      w.advance(30);
+      expect(w.jointState(j).position).toBeGreaterThan(0.7);
+      w.setMotor(j, null);
+      w.dispose();
+    });
+    it('slider moves on its line only, and lifts with its motor', async () => {
+      const { w, a, b } = await pair();
+      const j = w.addJoint({ kind: 'slider', a, b, anchor: [0.75, 5, 0], axis: [0, 1, 0], limits: [-1, 1] });
+      w.advance(120);
+      expect(w.jointState(j).position).toBeCloseTo(-1, 1);
+      w.setMotor(j, { speed: 1, force: 500 });
+      w.advance(60);
+      expect(w.jointState(j).position).toBeCloseTo(0, 1);
+      w.advance(120);
+      expect(w.jointState(j).position).toBeCloseTo(1, 1);
+      expect(Math.hypot(at(w, b).x - 0.75, at(w, b).z)).toBeLessThan(0.01);
+      w.dispose();
+    });
+    it('spring stretches by the weight over its stiffness', async () => {
+      const w = await make();
+      const a = w.addBody(box([0.2, 0.2, 0.2], [0, 5, 0], { kind: 'static' }));
+      const b = w.addBody(box([0.5, 0.5, 0.5], [0, 4, 0], { mass: 10 }));
+      const j = w.addJoint({ kind: 'spring', a, b, anchorA: [0, 5, 0], anchorB: [0, 4, 0], stiffness: 500, damping: 60 });
+      w.advance(600);
+      expect(w.jointState(j).position).toBeCloseTo(1 + 98.1 / 500, 2);
+      w.dispose();
+    });
+    it('a held ball joint keeps a pose as a muscle does', async () => {
+      const { w, a, b } = await pair();
+      w.addJoint({ kind: 'ball', a, b, anchor: [0.25, 5, 0], hold: { stiffness: 800, damping: 60, force: 400 } });
+      w.advance(240);
+      const y = at(w, b).y;
+      expect(y).toBeLessThan(5);
+      expect(y).toBeGreaterThan(4.9);
+      w.dispose();
+    });
+    it('removing a joint or a body lets go', async () => {
+      const { w, a, b } = await pair();
+      const j = w.addJoint({ kind: 'fixed', a, b, anchor: [0.25, 5, 0] });
+      w.advance(200);
+      w.removeJoint(j);
+      expect(w.hasJoint(j)).toBe(false);
+      w.advance(30);
+      expect(at(w, b).y).toBeLessThan(4.2);
+      const k = w.addJoint({ kind: 'ball', a, b, anchor: at(w, b) });
+      w.removeBody(b);
+      expect(w.hasJoint(k)).toBe(false);
+      expect(w.joints()).toEqual([]);
+      w.advance(2);
+      w.dispose();
+    });
+  });
+
+  it('floats bodies as deep as their weight asks, and sinks heavy ones', async () => {
+    const w = await make({ water: { heightAt: (x) => (x > 50 ? -Infinity : 2) } });
+    const half = w.addBody(box([1, 1, 1], [0, 3, 0], { density: 500 }));
+    const deep = w.addBody(box([2, 0.5, 2], [5, 3, 0], { density: 800 }));
+    const stone = w.addBody(box([1, 1, 1], [10, 3, 0], { density: 2600 }));
+    const dry = w.addBody(box([1, 1, 1], [60, 3, 0], { density: 100 }));
+    const heavy = w.addBody(box([1, 1, 1], [15, 3, 0], { density: 500, floats: false }));
+    w.advance(900);
+    expect(at(w, half).y).toBeCloseTo(2, 1);
+    expect(at(w, deep).y).toBeCloseTo(2 + 0.25 - 0.4, 1);
+    for (const b of [stone, dry, heavy]) expect(at(w, b).y).toBeLessThan(-3);
+    w.dispose();
+  });
+
+  it('carries floating things with the current and the waves', async () => {
+    const w = await make({ water: { heightAt: (x, _z, t) => 0.3 * Math.sin(x * 0.5 - t * 1.5), flowAt: (_x, _z, _t, out) => void (out.x = 1) } });
+    const b = w.addBody(box([1, 0.5, 1], [0, 0.2, 0]));
+    let low = 1, high = -1;
+    w.advance(120);
+    w.on('after', () => {
+      low = Math.min(low, at(w, b).y);
+      high = Math.max(high, at(w, b).y);
+    });
+    w.advance(600);
+    expect(high - low).toBeGreaterThan(0.3);
+    expect(at(w, b).x).toBeGreaterThan(4);
+    w.setWater(null);
+    w.advance(120);
+    expect(at(w, b).y).toBeLessThan(-5);
+    w.dispose();
+  });
+
+  describe('kinematic bodies', () => {
+    it('carry what lies on them and go exactly where they are told', async () => {
+      const w = await make();
+      const lift = w.addBody(box([3, 0.5, 3], [0, 0, 0], { kind: 'kinematic' }));
+      const load = w.addBody(box([1, 1, 1], [0.5, 0.75, 0]));
+      w.on('before', (e) => w.moveTo(lift, [2 - 2 * Math.cos(e.time), 1 - Math.cos(e.time), 0]));
+      w.advance(240);
+      const t = 239 / 60, p = at(w, lift);
+      expect(p.x).toBeCloseTo(2 - 2 * Math.cos(t), 4);
+      expect(p.y).toBeCloseTo(1 - Math.cos(t), 4);
+      expect(at(w, load).x - p.x).toBeCloseTo(0.5, 1);
+      expect(at(w, load).y - p.y).toBeCloseTo(0.75, 1);
+      w.dispose();
+    });
+    it('keep their velocity until told otherwise, and wake sleepers they reach', async () => {
+      const w = await make();
+      ground(w);
+      const sleeper = w.addBody(box([1, 1, 1], [5, 0.5, 0]));
+      w.advance(120);
+      expect(w.asleep(sleeper)).toBe(true);
+      const ram = w.addBody(box([1, 1, 1], [0, 0.6, 0], { kind: 'kinematic', velocity: [2, 0, 0] }));
+      w.advance(180);
+      expect(at(w, ram).x).toBeCloseTo(6, 3);
+      expect(at(w, sleeper).x).toBeGreaterThan(6.9);
+      w.dispose();
+    });
+  });
+
+  describe('character', () => {
+    it('walks at the speed asked, keeps out of walls and slides along them', async () => {
+      const w = await make();
+      ground(w);
+      w.addBody(box([1, 3, 20], [4, 1.5, 0], { kind: 'static' }));
+      const c = w.addCharacter({ position: [0, 0, 0] });
+      w.advance(5);
+      expect(c.grounded).toBe(true);
+      c.walk(3, 1);
+      w.advance(60);
+      expect(c.position.x).toBeCloseTo(3, 1);
+      expect(c.position.z).toBeCloseTo(1, 1);
+      w.advance(60);
+      expect(c.position.x).toBeGreaterThan(3.1);
+      expect(c.position.x).toBeLessThan(3.201);
+      expect(c.position.z).toBeCloseTo(2, 1);
+      expect(c.velocity.x).toBeCloseTo(0, 1);
+      c.walk(0, 0);
+      w.advance(1);
+      const still = c.position.clone();
+      w.advance(60);
+      expect(c.position.distanceTo(still)).toBeLessThan(1e-3);
+      w.dispose();
+    });
+    const ramp = (w: PhysicsWorld, degrees: number): void => {
+      const a = (degrees * Math.PI) / 180;
+      w.addBody(box([20, 1, 6], [2 + 10 * Math.cos(a) + 0.5 * Math.sin(a), 10 * Math.sin(a) - 0.5 * Math.cos(a), 0], { kind: 'static', rotation: about([0, 0, 1], a) }));
+    };
+    it('climbs a gentle slope, not a steep one, and stays on the ground going down', async () => {
+      for (const [degrees, climbs] of [[35, true], [60, false]] as const) {
+        const w = await make();
+        ground(w);
+        ramp(w, degrees);
+        const c = w.addCharacter({ position: [0, 0, 0] });
+        c.walk(3, 0);
+        w.advance(120);
+        if (climbs) {
+          expect(c.position.y).toBeGreaterThan(2);
+          expect(c.groundNormal.y).toBeCloseTo(Math.cos((degrees * Math.PI) / 180), 2);
+          c.walk(-3, 0);
+          for (let i = 0; i < 100; i++) {
+            w.advance();
+            expect(c.grounded).toBe(true);
+          }
+          expect(c.position.y).toBeLessThan(0.05);
+        } else expect(c.position.y).toBeLessThan(0.05);
+        w.dispose();
+      }
+    });
+    it('slides down ground that is too steep', async () => {
+      const w = await make();
+      ground(w);
+      ramp(w, 60);
+      const c = w.addCharacter({ position: [4, 4, 0] });
+      w.advance(180);
+      expect(c.position.y).toBeLessThan(0.05);
+      w.dispose();
+    });
+    it('climbs stairs and stops at a step that is too high', async () => {
+      const w = await make();
+      ground(w);
+      for (let i = 0; i < 6; i++) w.addBody(box([0.4, 0.25 * (i + 1), 2], [2 + 0.4 * i, 0.125 * (i + 1), 0], { kind: 'static' }));
+      w.addBody(box([1, 0.5, 2], [2, 0.25, 5], { kind: 'static' }));
+      const up = w.addCharacter({ position: [0, 0, 0] }), blocked = w.addCharacter({ position: [0, 0, 5] });
+      up.walk(2, 0);
+      blocked.walk(2, 0);
+      w.advance(118);
+      expect(up.position.y).toBeCloseTo(1.5, 1);
+      expect(blocked.position.y).toBeLessThan(0.02);
+      expect(blocked.position.x).toBeLessThan(1.3);
+      w.dispose();
+    });
+    it('jumps as high as its speed allows, and only from the ground', async () => {
+      const w = await make();
+      ground(w);
+      const c = w.addCharacter({ position: [0, 0, 0] });
+      w.advance(3);
+      expect(c.jump(5)).toBe(true);
+      let top = 0;
+      w.on('after', () => (top = Math.max(top, c.position.y)));
+      w.advance(10);
+      expect(c.grounded).toBe(false);
+      expect(c.ground).toBeNull();
+      expect(c.jump(5)).toBe(false);
+      w.advance(60);
+      expect(top).toBeCloseTo(25 / (2 * 9.81), 1);
+      expect(c.grounded).toBe(true);
+      w.dispose();
+    });
+    it('rides platforms up, along and around, and leaves with their speed', async () => {
+      const w = await make();
+      const disc = w.addBody(box([8, 0.5, 8], [0, 0, 0], { kind: 'kinematic' }));
+      w.setSpin(disc, [0, 1, 0]);
+      const c = w.addCharacter({ position: [2, 0.25, 0] });
+      w.advance(60);
+      expect(c.position.x).toBeCloseTo(2 * Math.cos(1), 1);
+      expect(c.position.z).toBeCloseTo(-2 * Math.sin(1), 1);
+      const lift = w.addBody(box([3, 0.5, 3], [20, 0, 0], { kind: 'kinematic', velocity: [2, 1, 0] }));
+      const d = w.addCharacter({ position: [20, 0.25, 0] });
+      w.advance(60);
+      expect(d.position.x - at(w, lift).x).toBeCloseTo(0, 1);
+      expect(d.position.y - at(w, lift).y).toBeCloseTo(0.25, 1);
+      const x = d.position.x;
+      d.jump(4);
+      w.advance(20);
+      expect(d.position.x - x).toBeGreaterThan(0.5);
+      w.dispose();
+    });
+    it('pushes light boxes, not heavy ones, and presses on what it stands on', async () => {
+      const w = await make();
+      ground(w);
+      const light = w.addBody(box([1, 1, 1], [2, 0.5, 0], { mass: 20 })), heavy = w.addBody(box([1, 1, 1], [2, 0.5, 5], { mass: 3000 }));
+      const a = w.addCharacter({ position: [0, 0, 0] }), b = w.addCharacter({ position: [0, 0, 5] });
+      a.walk(2, 0);
+      b.walk(2, 0);
+      w.advance(180);
+      expect(at(w, light).x).toBeGreaterThan(4);
+      expect(at(w, heavy).x).toBeCloseTo(2, 2);
+      expect(b.position.x).toBeLessThan(1.21);
+      // Standing on the end of a seesaw tips it.
+      const post = w.addBody(box([0.2, 1, 1], [20, 0.5, 0], { kind: 'static' }));
+      const plank = w.addBody(box([4, 0.1, 1], [20, 1.1, 0], { mass: 20 }));
+      w.addJoint({ kind: 'hinge', a: post, b: plank, anchor: [20, 1.1, 0], axis: [0, 0, 1] });
+      w.addCharacter({ position: [21.5, 1.2, 0] });
+      w.advance(60);
+      const tip = new Vector3(1, 0, 0).applyQuaternion(w.rotation(plank, new Quaternion()));
+      expect(tip.y).toBeLessThan(-0.2);
+      w.dispose();
+    });
+    it('sets off sensors, blocks bodies, and can be removed', async () => {
+      const w = await make();
+      ground(w);
+      const zone = w.addBody(box([1, 2, 2], [2, 1, 0], { kind: 'static', sensor: true }));
+      const c = w.addCharacter({ position: [0, 0, 0], tag: 'walker' });
+      expect(w.characters()).toEqual([c]);
+      expect(w.bodyTag(c.body)).toBe('walker');
+      const seen: BodyId[] = [];
+      w.on('enter', (e) => e.sensor === zone && seen.push(e.other));
+      c.walk(2, 0);
+      w.advance(70);
+      expect(seen).toEqual([c.body]);
+      c.teleport([-3, 0, 0]);
+      expect(c.position.x).toBe(-3);
+      c.remove();
+      expect(w.characters()).toEqual([]);
+      expect(w.hasBody(c.body)).toBe(false);
+      w.advance(1);
+      expect(w.inside(zone)).toEqual([]);
+      w.dispose();
+    });
+  });
+
+  describe('stepping', () => {
+    it('runs whole steps, interpolates between them and drops time it can not keep up with', async () => {
+      const w = await make({ gravity: [0, 0, 0], maxSteps: 3 });
+      const b = w.addBody(box([1, 1, 1], [0, 0, 0], { velocity: [6, 0, 0], linearDamping: 0 }));
+      expect(w.step(1 / 120)).toBe(0);
+      expect(w.step(1 / 60)).toBe(1);
+      expect(w.alpha).toBeCloseTo(0.5, 5);
+      const p = new Vector3(), q = new Quaternion();
+      w.pose(b, p, q);
+      expect(p.x).toBeCloseTo(0.05, 4);
+      expect(at(w, b).x).toBeCloseTo(0.1, 4);
+      expect(w.step(10)).toBe(3);
+      expect(w.step(0)).toBe(0);
+      expect(w.tick).toBe(4);
+      w.teleport(b, [50, 0, 0]);
+      w.pose(b, p, q);
+      expect(p.x).toBe(50);
+      w.dispose();
+    });
+    it('applies forces for one step and impulses at once', async () => {
+      const w = await make({ gravity: [0, 0, 0] });
+      const still = { gravityScale: 0, linearDamping: 0, angularDamping: 0, mass: 2 };
+      const a = w.addBody(box([1, 1, 1], [0, 0, 0], still)), b = w.addBody(box([1, 1, 1], [5, 0, 0], still));
+      w.on('before', (e) => e.tick <= 60 && w.applyForce(a, [4, 0, 0]));
+      w.applyImpulse(b, [0, 6, 0], [5.5, 0, 0]);
+      expect(speed(w, b).y).toBeCloseTo(3, 4);
+      w.advance(90);
+      expect(speed(w, a).x).toBeCloseTo(2, 2);
+      // The lever arm over the cube's moment of inertia: 0.5 × 6 / (m/6).
+      expect(w.spin(b, new Vector3()).z).toBeCloseTo(9, 1);
+      const p = w.velocityAt(b, at(w, b), new Vector3());
+      expect(p.y).toBeCloseTo(3, 3);
+      w.dispose();
+    });
+    it('sleeps, and wakes for a touch, a push or a change underneath', async () => {
+      const w = await make();
+      ground(w);
+      const b = w.addBody(box([1, 1, 1], [0, 0.5, 0])), never = w.addBody(box([1, 1, 1], [5, 0.5, 0], { canSleep: false }));
+      w.advance(200);
+      expect([w.asleep(b), w.asleep(never)]).toEqual([true, false]);
+      w.applyImpulse(b, [0, 400, 0]);
+      expect(w.asleep(b)).toBe(false);
+      w.advance(300);
+      expect(w.asleep(b)).toBe(true);
+      w.addBody({ shape: { kind: 'sphere', radius: 0.4 }, position: [0, 3, 0], density: 3000 });
+      let woke = false;
+      w.on('after', () => (woke ||= !w.asleep(b)));
+      w.advance(60);
+      expect(woke).toBe(true);
+      w.dispose();
+    });
+  });
+
+  describe('repeatability', () => {
+    const busy = async (): Promise<PhysicsWorld> => {
+      const w = await make({ water: { heightAt: (x, z, t) => 0.2 * Math.sin(x + t) + (z > 6 ? 0.8 : -9) } });
+      ground(w);
+      for (let i = 0; i < 24; i++)
+        w.addBody({
+          shape: i % 3 ? { kind: 'box', size: [0.6, 0.4, 0.8] } : { kind: 'sphere', radius: 0.3 }, position: [(i % 4) * 0.5, 1 + i * 0.4, (i % 5) * 0.3], rotation: about([1, 0, 0], i),
+          restitution: 0.2, hitImpulse: i % 2 ? 1 : 0,
+        });
+      const chain = [w.addBody(box([0.2, 0.2, 0.2], [-4, 5, 0], { kind: 'static' }))];
+      for (let i = 1; i < 6; i++) {
+        chain.push(w.addBody({ shape: { kind: 'capsule', radius: 0.1, height: 0.5 }, position: [-4 + i * 0.5, 5, 0], rotation: about([0, 0, 1], Math.PI / 2) }));
+        w.addJoint({ kind: i === 3 ? 'hinge' : 'ball', a: chain[i - 1], b: chain[i], anchor: [-4.25 + i * 0.5, 5, 0], axis: [0, 0, 1], hold: { stiffness: 20, damping: 2, force: 50 } } as JointSpec);
+      }
+      const ram = w.addBody(box([1, 1, 3], [-6, 0.6, 1], { kind: 'kinematic' }));
+      w.on('before', (e) => w.moveTo(ram, [-6 + 5 * Math.sin(e.time), 0.6, 1]));
+      w.addBody(box([1, 0.3, 1], [2, 1.5, 9]));
+      w.addBody(box([4, 4, 4], [0, 2, 0], { kind: 'static', sensor: true }));
+      w.addCharacter({ position: [4, 0, 0] }).walk(-1.5, 0.2);
+      return w;
+    };
+    it('gives the same bits for the same inputs', async () => {
+      const [a, b] = [await busy(), await busy()];
+      a.advance(400);
+      for (let i = 0; i < 400; i++) b.advance();
+      expect(all(a)).toEqual(all(b));
+      a.dispose();
+      b.dispose();
+    });
+    it('goes on from a snapshot to the bit, in the same world, another one, and after storage', async () => {
+      const a = await busy();
+      a.advance(130);
+      const saved = a.snapshot();
+      const listen = (w: PhysicsWorld): string[] => {
+        const list: string[] = [];
+        for (const name of ['enter', 'exit', 'hit'] as const) w.on(name, (e) => list.push(name + JSON.stringify(e)));
+        return list;
+      };
+      const first = listen(a);
+      a.advance(200);
+      const wanted = all(a), told = first.splice(0);
+      expect(told.length).toBeGreaterThan(0);
+      a.restore(saved);
+      expect(a.tick).toBe(130);
+      a.advance(200);
+      expect(all(a)).toEqual(wanted);
+      expect(first).toEqual(told);
+      // Another world, from stored text, with other things in it already.
+      const b = await make({ water: { heightAt: (x, z, t) => 0.2 * Math.sin(x + t) + (z > 6 ? 0.8 : -9) } });
+      b.addBody(box([1, 1, 1], [0, 0, 0]));
+      b.restore(decodePhysicsSnapshot(encodePhysicsSnapshot(saved)));
+      const ram = b.bodies().find((id) => b.bodyKind(id) === 'kinematic' && !b.characters().some((c) => c.body === id))!;
+      b.on('before', (e) => b.moveTo(ram, [-6 + 5 * Math.sin(e.time), 0.6, 1]));
+      const second = listen(b);
+      b.advance(200);
+      expect(all(b)).toEqual(wanted);
+      expect(second).toEqual(told);
+      expect(b.characters()[0].position.toArray()).toEqual(a.characters()[0].position.toArray());
+      a.dispose();
+      b.dispose();
+    });
+    it('refuses a snapshot it can not use', async () => {
+      const w = await make();
+      w.addBody(box([1, 1, 1], [0, 5, 0]));
+      const s = w.snapshot();
+      expect(() => w.restore({ ...s, backend: 'another' })).toThrow(/another/);
+      const text = encodePhysicsSnapshot(s);
+      expect(() => decodePhysicsSnapshot(text.slice(0, text.length - 9))).toThrow();
+      expect(() => decodePhysicsSnapshot('{"format":7}')).toThrow();
+      w.advance(2);
+      w.dispose();
+    });
+  });
+
+  it('says what is wrong with a bad body or joint', async () => {
+    const w = await make();
+    const mesh: PhysicsShape = { kind: 'mesh', vertices: [0, 0, 0, 1, 0, 0, 0, 0, 1], indices: [0, 2, 1] };
+    expect(() => w.addBody({ shape: mesh })).toThrow(/dynamic/i);
+    expect(() => w.addBody(box([1, 0, 1], [0, 0, 0]))).toThrow();
+    expect(() => w.addBody(box([1, 1, 1], [NaN, 0, 0]))).toThrow();
+    expect(() => w.addBody(box([1, 1, 1], [0, 0, 0], { mass: -1 }))).toThrow();
+    expect(() => w.addBody({ shape: { kind: 'convex', points: [0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0] } })).toThrow();
+    const a = w.addBody(box([1, 1, 1], [0, 0, 0]));
+    expect(() => w.addJoint({ kind: 'fixed', a, b: a, anchor: [0, 0, 0] })).toThrow();
+    expect(() => w.addJoint({ kind: 'fixed', a, b: 12345, anchor: [0, 0, 0] })).toThrow();
+    expect(() => w.moveTo(a, [0, 1, 0])).toThrow(/kinematic/i);
+    expect(w.bodies()).toEqual([a]);
+    w.dispose();
+  });
+
+  it('is drawn as lines: shapes, joints and contacts, in one call', async () => {
+    const w = await make();
+    const g = ground(w), b = w.addBody(box([1, 1, 1], [0, 0.5, 0]));
+    w.addJoint({ kind: 'spring', a: g, b, anchorA: [0, 0, 0], anchorB: [0, 0.5, 0], stiffness: 1, damping: 0 });
+    w.advance(10);
+    const view = createPhysicsDebugView(w);
+    view.update();
+    const count = (): number => view.object.geometry.drawRange.count;
+    const everything = count(), boxes = 2 * 24;
+    expect(everything).toBeGreaterThan(boxes);
+    const inside = view.object.geometry.getAttribute('position');
+    expect(Number.isFinite(inside.getX(0))).toBe(true);
+    view.show.joints = view.show.contacts = false;
+    view.update();
+    expect(count()).toBe(boxes);
+    view.show.shapes = false;
+    view.update();
+    expect(count()).toBe(0);
+    expect(view.object.visible).toBe(false);
+    view.dispose();
+    w.dispose();
+  });
+
+  it(`names itself ${name}`, async () => {
+    const w = await make();
+    expect(w.backend).toBe(name);
+    w.dispose();
+  });
+});

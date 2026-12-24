@@ -3,7 +3,7 @@
  * by clipping faces. Shapes arrive as {@link Proxy}s: corners and faces already in world space.
  */
 import type { Hull } from './hull';
-import { rotate } from './math';
+import { matrix, rotate } from './math';
 import type { TriangleSet } from './mesh';
 import { BOX, CAPSULE, HULL, SPHERE, type Solid } from './shapes';
 
@@ -34,37 +34,40 @@ export class Proxy {
 
   /** Put the shape's frame at a world point p[i…] with rotation q[k…]. */
   place(p: ArrayLike<number>, i: number, q: ArrayLike<number>, k: number): void {
-    const { v, n, d, hull, box } = this, x = p[i], y = p[i + 1], z = p[i + 2];
-    box[0] = box[1] = box[2] = Infinity;
-    box[3] = box[4] = box[5] = -Infinity;
+    const { v, n, d, hull, box, radius } = this, { verts, normals } = hull, x = p[i], y = p[i + 1], z = p[i + 2];
+    matrix(q, k, TURN, 0);
+    const a = TURN[0], b = TURN[1], c = TURN[2], e = TURN[3], f = TURN[4], g = TURN[5], l = TURN[6], m = TURN[7], o = TURN[8];
+    let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
     for (let j = 0; j < v.length; j += 3) {
-      rotate(q, k, hull.verts[j], hull.verts[j + 1], hull.verts[j + 2], v, j);
-      v[j] += x;
-      v[j + 1] += y;
-      v[j + 2] += z;
-      if (v[j] < box[0]) box[0] = v[j];
-      if (v[j + 1] < box[1]) box[1] = v[j + 1];
-      if (v[j + 2] < box[2]) box[2] = v[j + 2];
-      if (v[j] > box[3]) box[3] = v[j];
-      if (v[j + 1] > box[4]) box[4] = v[j + 1];
-      if (v[j + 2] > box[5]) box[5] = v[j + 2];
+      const r = verts[j], s = verts[j + 1], t = verts[j + 2];
+      const u = (v[j] = a * r + b * s + c * t + x), w = (v[j + 1] = e * r + f * s + g * t + y), h = (v[j + 2] = l * r + m * s + o * t + z);
+      if (u < x0) x0 = u;
+      if (w < y0) y0 = w;
+      if (h < z0) z0 = h;
+      if (u > x1) x1 = u;
+      if (w > y1) y1 = w;
+      if (h > z1) z1 = h;
     }
-    for (let a = 0; a < 3; a++) {
-      box[a] -= this.radius;
-      box[a + 3] += this.radius;
+    box[0] = x0 - radius;
+    box[1] = y0 - radius;
+    box[2] = z0 - radius;
+    box[3] = x1 + radius;
+    box[4] = y1 + radius;
+    box[5] = z1 + radius;
+    for (let at = 0; at < d.length; at++) {
+      const j = at * 3, w = hull.faceVerts[hull.faceStart[at]] * 3, r = normals[j], s = normals[j + 1], t = normals[j + 2];
+      n[j] = a * r + b * s + c * t;
+      n[j + 1] = e * r + f * s + g * t;
+      n[j + 2] = l * r + m * s + o * t;
+      d[at] = n[j] * v[w] + n[j + 1] * v[w + 1] + n[j + 2] * v[w + 2];
     }
-    for (let f = 0; f < d.length; f++) {
-      const j = f * 3, c = hull.faceVerts[hull.faceStart[f]] * 3;
-      rotate(q, k, hull.normals[j], hull.normals[j + 1], hull.normals[j + 2], n, j);
-      d[f] = n[j] * v[c] + n[j + 1] * v[c + 1] + n[j + 2] * v[c + 2];
-    }
-    rotate(q, k, this.center[0], this.center[1], this.center[2], C, 0);
-    this.cx = C[0] + x;
-    this.cy = C[1] + y;
-    this.cz = C[2] + z;
+    const [r, s, t] = this.center;
+    this.cx = a * r + b * s + c * t + x;
+    this.cy = e * r + f * s + g * t + y;
+    this.cz = l * r + m * s + o * t + z;
   }
 }
-const C = new Float64Array(3);
+const TURN = new Float64Array(9);
 
 /** Contact points of one flat patch. The normal points from the first shape to the second. */
 export class Patch {

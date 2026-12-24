@@ -38,7 +38,7 @@ class RapierWorld extends PhysicsWorldBase {
   private raw: Rapier.World;
   private readonly bodyOf: (Rapier.RigidBody | undefined)[] = [];
   private readonly partsOf: (Rapier.Collider[] | undefined)[] = [];
-  private readonly joints: (Rapier.ImpulseJoint | undefined)[] = [];
+  private readonly links: (Rapier.ImpulseJoint | undefined)[] = [];
   private readonly slotOfBody = new Map<number, number>();
   private readonly slotOfPart = new Map<number, number>();
   /** Bodies Rapier's own tree doesn't know yet: it learns of them in the next step. */
@@ -165,7 +165,7 @@ class RapierWorld extends PhysicsWorldBase {
       : JointData.prismatic(a, b, vec(def.axis));
     const joint = this.raw.createImpulseJoint(data, this.bodyOf[def.a]!, this.bodyOf[def.b]!, true);
     joint.setContactsEnabled(def.collide);
-    this.joints[slot] = joint;
+    this.links[slot] = joint;
     if (def.kind === 'ball') {
       joint.setLocalFrame1(a, quat(def.turn));
       joint.setLocalFrame2(b, one);
@@ -189,7 +189,7 @@ class RapierWorld extends PhysicsWorldBase {
   }
 
   protected motorChanged(slot: number, def: JointDef): void {
-    const joint = this.joints[slot] as Rapier.UnitImpulseJoint, m: JointMotor = def.motor ?? { speed: 0, force: 0 };
+    const joint = this.links[slot] as Rapier.UnitImpulseJoint, m: JointMotor = def.motor ?? { speed: 0, force: 0 };
     joint.configureMotorModel(this.R.MotorModel.ForceBased);
     if ('speed' in m) joint.configureMotorVelocity(m.speed, m.force * 100);
     else joint.configureMotorPosition(m.target, m.stiffness, m.damping);
@@ -197,8 +197,8 @@ class RapierWorld extends PhysicsWorldBase {
   }
 
   protected detachJoint(slot: number): void {
-    this.raw.removeImpulseJoint(this.joints[slot]!, true);
-    this.joints[slot] = undefined;
+    this.raw.removeImpulseJoint(this.links[slot]!, true);
+    this.links[slot] = undefined;
   }
 
   // ---- Moving ----
@@ -422,7 +422,7 @@ class RapierWorld extends PhysicsWorldBase {
   protected save(out: StateWriter): void {
     out.put(this.raw.takeSnapshot());
     this.defs.forEach((d, s) => d && out.list([this.bodyOf[s]!.handle, ...this.partsOf[s]!.map((p) => p.handle)]));
-    out.list(this.jointDefs.flatMap((d, j) => (d ? [this.joints[j]!.handle] : [])));
+    out.list(this.jointDefs.flatMap((d, j) => (d ? [this.links[j]!.handle] : [])));
     out.list(this.fresh).list(this.awake);
   }
 
@@ -434,7 +434,7 @@ class RapierWorld extends PhysicsWorldBase {
     this.tune();
     this.slotOfBody.clear();
     this.slotOfPart.clear();
-    this.bodyOf.length = this.partsOf.length = this.joints.length = 0;
+    this.bodyOf.length = this.partsOf.length = this.links.length = 0;
     this.defs.forEach((d, s) => {
       if (!d) return;
       const [body, ...parts] = from.list();
@@ -447,7 +447,7 @@ class RapierWorld extends PhysicsWorldBase {
     });
     const joints = from.list();
     this.jointDefs.forEach((d, j) => {
-      if (d) this.joints[j] = raw.getImpulseJoint(joints.shift()!);
+      if (d) this.links[j] = raw.getImpulseJoint(joints.shift()!);
     });
     this.fresh = from.list();
     this.awake = from.list();
@@ -468,7 +468,7 @@ class RapierWorld extends PhysicsWorldBase {
   }
 
   protected close(): void {
-    this.bodyOf.length = this.partsOf.length = this.joints.length = 0;
+    this.bodyOf.length = this.partsOf.length = this.links.length = 0;
     this.raw.free();
   }
 }

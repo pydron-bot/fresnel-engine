@@ -34,10 +34,10 @@ export class StateWriter {
 
 export class StateReader {
   private at = 0;
-  private readonly bytes: Uint8Array;
+  private readonly bytes: Uint8Array<ArrayBuffer>;
 
   constructor(bytes: Uint8Array) {
-    this.bytes = bytes.slice(); // On an 8-byte boundary, and nobody else's.
+    this.bytes = new Uint8Array(bytes); // On an 8-byte boundary, and nobody else's.
   }
 
   private next(type: number): Numbers {

@@ -67,7 +67,7 @@ class BuiltinWorld extends PhysicsWorldBase {
   private spare: number[] = [];
   private still = new BoxTree();
   private moving = new BoxTree();
-  private readonly joints: (SolverJoint | undefined)[] = [];
+  private readonly links: (SolverJoint | undefined)[] = [];
   private readonly joined = new Map<number, number>();
   private now = new ContactList();
   private last = new ContactList();
@@ -86,7 +86,7 @@ class BuiltinWorld extends PhysicsWorldBase {
   private fit(slot: number): void {
     if (slot < this.B.im.length) return;
     const n = Math.max(32, slot + 1, this.B.im.length * 2);
-    const wider = (a: Float64Array, k: number): Float64Array => {
+    const wider = (a: Float64Array, k: number) => {
       const b = new Float64Array(n * k);
       b.set(a);
       return b;
@@ -304,7 +304,7 @@ class BuiltinWorld extends PhysicsWorldBase {
   // ---- Joints ----
 
   protected attachJoint(slot: number, def: JointDef): void {
-    this.joints[slot] = new SolverJoint(def, massInfo(this.defs[def.a]!), massInfo(this.defs[def.b]!));
+    this.links[slot] = new SolverJoint(def, massInfo(this.defs[def.a]!), massInfo(this.defs[def.b]!));
     this.pair(def, 1);
   }
 
@@ -317,11 +317,11 @@ class BuiltinWorld extends PhysicsWorldBase {
 
   protected detachJoint(slot: number): void {
     this.pair(this.jointDefs[slot]!, -1);
-    this.joints[slot] = undefined;
+    this.links[slot] = undefined;
   }
 
   protected motorChanged(slot: number, def: JointDef): void {
-    const j = this.joints[slot]!;
+    const j = this.links[slot]!;
     j.def = def;
     j.sum[8] = 0;
   }
@@ -400,29 +400,33 @@ class BuiltinWorld extends PhysicsWorldBase {
       this.keys[n++] = key;
     };
     this.pace.fill(0);
-    let most = 0;
     for (let s = 0; s < this.defs.length; s++) {
       const d = this.defs[s];
       if (!d || d.sensor || !(d.kind === 'dynamic' ? !this.asleepIn[s] : d.kind === 'kinematic' && this.drives(s))) continue;
       this.active.push(s);
-      most = Math.max(most, this.hurry(s));
+      this.hurry(s);
     }
     this.collecting = true;
+    const { im } = this.B, { pace } = this;
     for (let i = 0; i < this.active.length; i++) {
       const s = this.active[i], dynamic = this.defs[s]!.kind === 'dynamic';
       for (const c of this.parts[s]!) {
-        const m = MARGIN + Math.min(0.5 * c.thin, this.pace[s] + most), b = c.proxy.box;
+        const m = MARGIN + Math.min(0.5 * c.thin, 2 * pace[s]), b = c.proxy.box;
         for (let k = 0; k < (dynamic ? 2 : 1); k++) {
-          near.length = (k ? this.still : this.moving).query(b[0] - m, b[1] - m, b[2] - m, b[3] + m, b[4] + m, b[5] + m, near);
+          const found = (k ? this.still : this.moving).query(b[0] - m, b[1] - m, b[2] - m, b[3] + m, b[4] + m, b[5] + m, near);
           // Waking changes who comes next, so the order is fixed.
-          if (this.kept.size && !k) near.sort(byNumber);
-          for (let j = 0; j < near.length; j++) {
-            const id = near[j], o = this.colliders[id]!;
-            // Two moving bodies both find each other: the first one tells.
-            const still = this.asleepIn[o.slot] !== 0;
-            if (o.slot === s || (o.slot < s && !still && this.B.im[o.slot] > 0) || !this.boxesMeet(c, o, this.margin(c, o)) || !this.meets(s, o.slot)) continue;
+          if (this.kept.size && !k) {
+            near.length = found;
+            near.sort(byNumber);
+          }
+          for (let j = 0; j < found; j++) {
+            const id = near[j], o = this.colliders[id]!, t = o.slot;
+            // Of two that move the faster one tells: it looks far enough for both.
+            if (t === s || (im[t] + pace[t] > 0 && (pace[t] > pace[s] || (pace[t] === pace[s] && t < s)))) continue;
+            const still = this.asleepIn[t] !== 0;
+            if (!this.boxesMeet(c, o, this.margin(c, o)) || !this.meets(s, t)) continue;
             push(Math.min(c.id, id) * PAIR + Math.max(c.id, id));
-            if (still && this.touch(c, o, TOUCHING)) this.rouse(o.slot);
+            if (still && this.touch(c, o, TOUCHING)) this.rouse(t);
           }
         }
       }
@@ -516,7 +520,7 @@ class BuiltinWorld extends PhysicsWorldBase {
     this.findContacts();
     const { now, active, moved } = this, live = active.filter((s) => defs[s]!.kind === 'dynamic').sort(byNumber);
     const joints: SolverJoint[] = [];
-    for (const j of this.joints) if (j && (im[j.def.a] || im[j.def.b])) joints.push(j);
+    for (const j of this.links) if (j && (im[j.def.a] || im[j.def.b])) joints.push(j);
     now.prepare(B, this.fixedStep);
     moved.fill(0);
     now.impacts(B, this.fixedStep);
@@ -543,6 +547,8 @@ class BuiltinWorld extends PhysicsWorldBase {
       for (let a = 0; a < 3; a++) this.poses[k + a] = com[s * 3 + a] - T3[3 + a];
       for (let a = 0; a < 4; a++) this.poses[k + 3 + a] = q[s * 4 + a];
       this.sync(s);
+      // From where it ended, so that a restored world has the same.
+      this.turnInertia(s);
     }
     for (let s = 0; s < defs.length; s++) {
       if (defs[s]?.kind !== 'kinematic' || !this.drives(s)) continue;
@@ -942,7 +948,7 @@ class BuiltinWorld extends PhysicsWorldBase {
     for (const [, r] of kept) out.put(r);
     out.list([this.woken.length]);
     for (const r of this.woken) out.put(r);
-    for (let j = 0; j < this.jointDefs.length; j++) if (this.jointDefs[j]) out.put(this.joints[j]!.sum);
+    for (let j = 0; j < this.jointDefs.length; j++) if (this.jointDefs[j]) out.put(this.links[j]!.sum);
   }
 
   protected load(from: StateReader): void {
@@ -980,12 +986,12 @@ class BuiltinWorld extends PhysicsWorldBase {
     this.kept.clear();
     for (const g of from.list()) this.kept.set(g, from.floats().slice());
     this.woken = Array.from({ length: from.list()[0] }, () => from.floats().slice());
-    this.joints.length = 0;
+    this.links.length = 0;
     this.joined.clear();
     this.jointDefs.forEach((d, j) => {
       if (!d) return;
       this.attachJoint(j, d);
-      this.joints[j]!.sum.set(from.floats());
+      this.links[j]!.sum.set(from.floats());
     });
   }
 
@@ -1008,7 +1014,7 @@ class BuiltinWorld extends PhysicsWorldBase {
   }
 
   protected close(): void {
-    this.colliders.length = this.parts.length = this.joints.length = 0;
+    this.colliders.length = this.parts.length = this.links.length = 0;
     this.kept.clear();
     this.woken = [];
     this.now = new ContactList();

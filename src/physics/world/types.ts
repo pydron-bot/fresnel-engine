@@ -202,7 +202,10 @@ export interface PhysicsEvents {
   exit: SensorEvent;
   /** A body with `hitImpulse` was hit that hard. */
   hit: HitEvent;
-  /** Just before and after each fixed step: move kinematic bodies and apply forces in the first. */
+  /**
+   * Just before and after each fixed step: move kinematic bodies and apply forces in the first. `tick` counts the steps
+   * from 1 and `time` is the simulated time at that moment.
+   */
   before: { tick: number; time: number; step: number };
   after: { tick: number; time: number; step: number };
 }
@@ -279,7 +282,7 @@ export interface PhysicsStats {
   joints: number;
   /** Pairs of shapes touching or about to. */
   contacts: number;
-  /** Bytes the solver holds for this world; for Rapier, all of its WebAssembly memory. */
+  /** Bytes the solver holds for this world; for Rapier, the size of its state. */
   memory: number;
 }
 

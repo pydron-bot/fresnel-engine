@@ -169,6 +169,8 @@ export abstract class PhysicsWorldBase implements PhysicsWorld {
   };
   private ticking = false;
   private gone = false;
+  /** Sensors removed since the last tick, each with a body that was inside. */
+  private parted: number[] = [];
 
   constructor(options: PhysicsWorldOptions = {}) {
     this.gravity = new Vector3(...toV3(options.gravity ?? [0, -9.81, 0], 'gravity'));
@@ -306,6 +308,7 @@ export abstract class PhysicsWorldBase implements PhysicsWorld {
     this.detach(slot);
     if (this.defs[slot]!.sensor) {
       this.sensors.splice(this.sensors.indexOf(slot), 1);
+      for (const other of this.within[slot]) this.parted.push(body, other);
       this.within[slot] = [];
     }
     const pushed = this.pushed.indexOf(slot);
@@ -856,6 +859,8 @@ export abstract class PhysicsWorldBase implements PhysicsWorld {
 
   private report(): void {
     const tick = this.tick, enter: PhysicsEvents['enter'][] = [], exit: PhysicsEvents['exit'][] = [], slots: number[] = [];
+    for (let i = 0; i < this.parted.length; i += 2) exit.push({ sensor: this.parted[i], other: this.parted[i + 1], tick });
+    this.parted.length = 0;
     this.sensors.sort((a, b) => a - b);
     for (const s of this.sensors) {
       slots.length = 0;
@@ -882,7 +887,7 @@ export abstract class PhysicsWorldBase implements PhysicsWorld {
     const n = this.defs.length, w = new StateWriter();
     w.list([this.left, this.nextPerson, n, this.jointDefs.length]).list(this.gens).list(this.free).list(this.jointGens).list(this.jointFree);
     w.put(this.poses, n * 7).put(this.before, n * 7).put(this.own, n * 6).put(this.drive, n * 6).put(this.goal, n * 7).put(this.asked, n);
-    w.put(this.force, n * 6).list(this.pushed).list(this.sensors);
+    w.put(this.force, n * 6).list(this.pushed).list(this.parted).list(this.sensors);
     for (const s of this.sensors) w.list(this.within[s]);
     this.save(w);
     return {
@@ -921,6 +926,7 @@ export abstract class PhysicsWorldBase implements PhysicsWorld {
     this.force.fill(0);
     this.force.set(r.floats());
     this.pushed.splice(0, this.pushed.length, ...r.list());
+    this.parted = r.list();
     this.sensors = r.list();
     this.within = [];
     for (const s of this.sensors) this.within[s] = r.list();

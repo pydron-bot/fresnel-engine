@@ -58,6 +58,7 @@ export class Character implements PhysicsCharacter {
   private fall = 0;
   private driftX = 0;
   private driftZ = 0;
+  private climbing = false;
 
   constructor(private readonly world: PhysicsWorldBase, readonly id: number, spec: CharacterSpec, from?: CharacterRecord) {
     if (from) this.build = from.build;
@@ -172,11 +173,9 @@ export class Character implements PhysicsCharacter {
     } else {
       this.fall = Math.max(-60, this.fall + w.gravity.y * b.gravityScale * h);
       this.slide((this.wishX + this.driftX) * h, this.fall * h, (this.wishZ + this.driftZ) * h, h);
-      // Stopped by a ceiling or a steep slope: no speed is stored up.
-      const rose = (p.y - y0) / h;
-      if (this.fall > 0 ? rose < this.fall : rose > this.fall) this.fall = rose;
     }
-    if (this.fall <= 0) this.land(was ? b.stepHeight : 0);
+    const still = Math.abs(p.x - x0) + Math.abs(p.y - y0) + Math.abs(p.z - z0) < 1e-4;
+    if (this.fall <= 0 || still) this.land(was ? b.stepHeight : 0, still);
     this.velocity.set((p.x - x0) / h, (p.y - y0) / h, (p.z - z0) / h);
     if (this.ground !== null) this.ride(this.ground, h);
     w.driveTo(this.body, p.x, p.y, p.z);
@@ -242,6 +241,7 @@ export class Character implements PhysicsCharacter {
         n.normalize();
         y = 0;
       }
+      if (!ground) this.bounce(n);
       const into = x * n.x + y * n.y + z * n.z;
       if (into < 0) {
         x -= n.x * into;
@@ -259,6 +259,15 @@ export class Character implements PhysicsCharacter {
       }
       walls.push(n);
     }
+  }
+
+  /** In the air, lose the speed that went into a wall, a ceiling or a slope too steep to stand on, and slide with the rest. */
+  private bounce(n: Vector3): void {
+    const into = this.driftX * n.x + this.fall * n.y + this.driftZ * n.z;
+    if (into >= 0) return;
+    this.driftX -= n.x * into;
+    this.fall -= n.y * into;
+    this.driftZ -= n.z * into;
   }
 
   /** Try to get over what is in the way: up, on, and down again. */
@@ -287,12 +296,15 @@ export class Character implements PhysicsCharacter {
     floor = this.cast(DOWN, rise + SKIN);
     if (!floor) return back();
     p.y -= Math.max(0, floor.distance - SKIN);
+    this.climbing = true;
     return true;
   }
 
-  private land(reach: number): void {
-    const p = this.position, floor = this.cast(DOWN, reach + SKIN * 2);
-    if (floor && this.stands(floor)) {
+  private land(reach: number, still: boolean): void {
+    const p = this.position, floor = this.cast(DOWN, reach + SKIN * 2), stays = this.climbing || still;
+    this.climbing = false;
+    // Half way up a step, or wedged where it can't fall any further, it stands too.
+    if (floor && (stays || this.stands(floor))) {
       p.y -= floor.distance - SKIN;
       this.grounded = true;
       this.ground = floor.body;

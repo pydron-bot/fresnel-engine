@@ -4,7 +4,7 @@
  */
 import type { Patch } from './collide';
 import type { BodyArrays, Softness } from './joints';
-import { rotate, rotateInverse, tangents } from './math';
+import { matrix, rotateInverse, tangents } from './math';
 
 /**
  * Numbers kept per patch: pair key, slots a and b, point count, normal (a to b), friction impulses (two ways across and
@@ -47,6 +47,8 @@ export class ContactList {
   /** Friction, restitution, and whether one side can't move. */
   private mat = new Float64Array(3 * 64);
   private readonly struck: number[] = [];
+  /** How every body is turned, as {@link matrix} gives it. */
+  private turns = new Float64Array(0);
 
   get bytes(): number {
     return this.rec.byteLength + this.rows.byteLength + this.dirs.byteLength + this.mat.byteLength;
@@ -287,14 +289,19 @@ export class ContactList {
   /** How far apart every point is, now that the bodies have moved. */
   measure(B: BodyArrays): void {
     const { rec, rows, dirs } = this, { com, q } = B;
+    if (this.turns.length < q.length * 2.25) this.turns = new Float64Array(q.length * 2.25);
+    const R = this.turns;
+    for (let k = 0; k * 4 < q.length; k++) matrix(q, k * 4, R, k * 9);
     for (let n = 0; n < this.count; n++) {
-      const o = n * RECORD, a = rec[o + 1], b = rec[o + 2], d = n * PATCH, nx = dirs[d], ny = dirs[d + 1], nz = dirs[d + 2];
+      const o = n * RECORD, a = rec[o + 1], b = rec[o + 2], d = n * PATCH, f = a * 9, g = b * 9, nx = dirs[d], ny = dirs[d + 1], nz = dirs[d + 2];
       const go = nx * (com[b * 3] - com[a * 3]) + ny * (com[b * 3 + 1] - com[a * 3 + 1]) + nz * (com[b * 3 + 2] - com[a * 3 + 2]);
       for (let i = 0; i < rec[o + 3]; i++) {
         const r = (n * 4 + i) * STRIDE, l = r + LOCAL;
-        rotate(q, a * 4, rows[l], rows[l + 1], rows[l + 2], AT, 0);
-        rotate(q, b * 4, rows[l + 3], rows[l + 4], rows[l + 5], AT, 3);
-        rows[r + NOW] = rec[o + POINTS + i * POINT + 3] + go + nx * (AT[3] - AT[0]) + ny * (AT[4] - AT[1]) + nz * (AT[5] - AT[2]);
+        const x = rows[l], y = rows[l + 1], z = rows[l + 2], u = rows[l + 3], v = rows[l + 4], w = rows[l + 5];
+        rows[r + NOW] = rec[o + POINTS + i * POINT + 3] + go
+          + nx * (R[g] * u + R[g + 1] * v + R[g + 2] * w - R[f] * x - R[f + 1] * y - R[f + 2] * z)
+          + ny * (R[g + 3] * u + R[g + 4] * v + R[g + 5] * w - R[f + 3] * x - R[f + 4] * y - R[f + 5] * z)
+          + nz * (R[g + 6] * u + R[g + 7] * v + R[g + 8] * w - R[f + 6] * x - R[f + 7] * y - R[f + 8] * z);
       }
     }
   }
@@ -459,7 +466,6 @@ export class ContactList {
   }
 }
 
-const AT = new Float64Array(6);
 const PICK = new Int32Array(4);
 /** The four points that cover the most: the deepest, the furthest from it, then the widest to each side. */
 function best(p: Patch): number {
