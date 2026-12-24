@@ -9577,9 +9577,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   });
   if (pipeline.failed) onGpuLost(pipeline.failed);
   // To the background in play (a call, another app, the lock screen): play waits at the pause menu, where coming back
-  // used to drop the player straight into moving traffic. A card already open waits by itself.
+  // used to drop the player straight into moving traffic. So does a countdown back into play (`openPause` stops it). A
+  // card already open waits by itself.
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState !== 'hidden' || document.body.dataset.scene !== 'play' || autoDemo || ended) return;
+    if (document.visibilityState !== 'hidden' || autoDemo || ended || parityModal.isOpen) return;
     if (urlParams.has('smoke') || urlParams.has('bench') || dialogueCard.isOpen || crossing.busy) return;
     frontDoor.openPause();
   });

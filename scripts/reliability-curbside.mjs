@@ -97,6 +97,16 @@ await runChecks({
       await page.waitForFunction(() => window.__phone.contexts.every((c) => c.state === 'running' || c.state === 'closed'));
       await resume(phone);
       await frames(page, 3);
+      // Away again while the countdown after a turn runs: it stops, and play still waits.
+      await phone.turn(390, 844);
+      await page.waitForFunction(() => !document.getElementById('rotate').hidden);
+      await phone.turn(TURNED.width, TURNED.height);
+      await page.waitForFunction(() => !document.getElementById('countdown').hidden, null, { polling: 30 });
+      await phone.visible(false);
+      await page.waitForTimeout(3000);
+      await phone.visible(true);
+      assert(await paused(page), 'play waits at the pause menu after a countdown in the background');
+      await resume(phone);
     },
     /** The GPU taken in the background; play picked up where it was; taken again, no loop. */
     async loss(phone) {
