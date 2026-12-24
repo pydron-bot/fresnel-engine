@@ -69,3 +69,21 @@ it('rejects invalid dimensions, duplicates, empty accessible names and future fo
   expect(() => validateHud({ ...doc, widgets: [control, control] })).toThrow();
   expect(() => validateHud({ ...doc, version: 2 })).toThrow();
 });
+
+it('persists in the project UI folder, validates edits and restores across reload and undo', async () => {
+  const { MemoryProjectBackend, ProjectStore } = await import('../src/experimental/projectStore');
+  const store = new ProjectStore(new MemoryProjectBackend());
+  const p = await store.create('Game');
+  let id = '';
+  await p.commit('Interface', async (draft) => {
+    id = await draft.add('hud', 'Race', doc);
+  });
+  expect(p.manifest.documents[id].path).toBe('UI/Race.hud.json');
+  await expect(
+    p.commit('Broken', (draft) => draft.write(id, { version: 1, widgets: [control, control] })),
+  ).rejects.toThrow();
+  await p.commit('Clear', (draft) => draft.write(id, { version: 1, widgets: [] }));
+  const { project } = await store.open(p.id);
+  expect(await project.undo()).toBe(true);
+  expect(await project.read(id)).toEqual(doc);
+});

@@ -1,4 +1,5 @@
 /** What a project can hold: the kinds of document and asset, where each goes and how each is checked. */
+import { validateHud, type HudDocument } from '../ui/hudLayout';
 import { inspectGlb } from './glb';
 import { decodeMaterialPreset } from './materials';
 import { refuseNewer } from './formatVersion';
@@ -137,7 +138,15 @@ const materialKind: ProjectDocumentKind = {
   extension: 'material.json',
   check: (data) => void decodeMaterialPreset(JSON.stringify(data)),
 };
-export const projectDocumentKinds: readonly ProjectDocumentKind[] = [sceneKind, worldKind, prefabKind, campaignKind, musicKind, materialKind];
+const hudKind: ProjectDocumentKind = {
+  kind: 'hud',
+  label: 'interface',
+  folder: 'UI',
+  extension: 'hud.json',
+  check: validateHud,
+  describe: (d: HudDocument) => many(d.widgets.length, 'widget'),
+};
+export const projectDocumentKinds: readonly ProjectDocumentKind[] = [sceneKind, worldKind, prefabKind, campaignKind, musicKind, materialKind, hudKind];
 
 const startsWith = (bytes: ArrayBuffer, text: string, at = 0) =>
   bytes.byteLength >= at + text.length && String.fromCharCode(...new Uint8Array(bytes, at, text.length)) === text;
