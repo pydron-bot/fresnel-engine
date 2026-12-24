@@ -88,7 +88,7 @@ function parkMaterial(standing: N): THREE.MeshStandardNodeMaterial {
   const lit = worldLight.night.mul(step(0.3, pane)).mul(pane.mul(0.7).add(0.55));
   const view = normalize(cameraPosition.sub(positionWorld)), graze = pow(float(1).sub(max(dot(TSL.normalWorld, view), 0)), 3);
   const sky = worldLight.skyTint.mul(graze.mul(0.75).add(0.1)).mul(float(1).sub(worldLight.night.mul(0.9)));
-  m.emissiveNode = glass.mul(mix(sky, vec3(1.7, 0.86, 0.33), clamp(lit, 0, 1))).add(lamp.mul(pow(paint.rgb, vec3(2.2))).mul(worldLight.night.mul(3.6).add(0.12))).add(pool.mul(sky.mul(1.5)));
+  m.emissiveNode = glass.mul(mix(sky, vec3(1.7, 0.86, 0.33), clamp(lit, 0, 1))).add(lamp.mul(pow(paint.rgb, vec3(2.2))).mul(worldLight.night.mul(3.6).add(0.12))).add(pool.mul(sky.mul(0.55)));
   addWorldLight(m, { sirens: true });
   return m;
 }

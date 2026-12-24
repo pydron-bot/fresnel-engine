@@ -47,7 +47,7 @@ export const northpass: CurbsidePlace = {
   look: {
     keys: NORTHPASS_SKY_KEYS,
     grade: NORTHPASS_GRADE,
-    sky: { show: 'meteors', clouds: 'Fair-weather cumulus' },
+    sky: { show: 'meteors', dark: true, clouds: 'Fair-weather cumulus' },
     view: 2100,
     // At first light the valley fills with fog, and the ridges stand out of it.
     air(fog, sky) {
