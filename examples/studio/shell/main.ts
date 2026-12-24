@@ -16,7 +16,7 @@ import type { MusicDef } from '../../../src/audio/musicTypes';
 import { box } from '../../../src/experimental/scene';
 import { sampleWorld } from '../../../tools/editor/worldSamples';
 import { sceneRows } from '../../../tools/editor/sceneTools';
-import { studioStore } from '../project/kinds';
+import { workspaceStore } from '../project/kinds';
 import { studioEditors } from '../project/editors';
 import { StudioSync } from '../project/sync';
 import { ask, button, choose, make, pickFile } from '../project/sheet';
@@ -82,7 +82,7 @@ function warn(message: string) {
 }
 async function boot() {
   const backend = new IndexedProjectBackend(),
-    store = studioStore(backend),
+    store = workspaceStore(backend),
     sync = new StudioSync(store, studioEditors);
   const { project: p, recovered } = await store.open(params.get('id') ?? '');
   const manager = el<HTMLAnchorElement>('project');

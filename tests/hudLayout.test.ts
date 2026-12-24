@@ -1,3 +1,9 @@
+import { MemoryProjectBackend, ProjectStore } from '../src/experimental/projectStore';
+import { ProjectKinds, hudKind } from '../src/experimental/projectKinds';
+import { readFileSync } from 'node:fs';
+import { studioStore, workspaceStore } from '../examples/studio/project/kinds';
+import { readProjectArchive, writeProjectArchive } from '../src/experimental/projectArchive';
+import { ENGINE_VERSION } from '../src/version';
 import { it, expect } from 'vitest';
 import { hudLayout, hudText, validateHud, type HudDocument, type HudWidget } from '../src/ui/hudLayout';
 const control: HudWidget = {
@@ -71,8 +77,7 @@ it('rejects invalid dimensions, duplicates, empty accessible names and future fo
 });
 
 it('persists in the project UI folder, validates edits and restores across reload and undo', async () => {
-  const { MemoryProjectBackend, ProjectStore } = await import('../src/experimental/projectStore');
-  const store = new ProjectStore(new MemoryProjectBackend());
+  const store = new ProjectStore(new MemoryProjectBackend(), { kinds: new ProjectKinds().with(hudKind) });
   const p = await store.create('Game');
   let id = '';
   await p.commit('Interface', async (draft) => {
@@ -86,4 +91,35 @@ it('persists in the project UI folder, validates edits and restores across reloa
   const { project } = await store.open(p.id);
   expect(await project.undo()).toBe(true);
   expect(await project.read(id)).toEqual(doc);
+});
+
+it('keeps the original game project whole, then transports a HUD alongside all its documents', async () => {
+  const store = workspaceStore(new MemoryProjectBackend());
+  const original = new Blob([readFileSync('tests/fixtures/formats/game-project-v1.fresnel.zip')]);
+  const before = await readProjectArchive(original, { kinds: store.kinds });
+  const p = await store.add(before);
+  // A save records the current engine version. Compare both writers on the same release.
+  const base = studioStore(new MemoryProjectBackend());
+  const classic = await base.add(await readProjectArchive(original, { kinds: base.kinds }));
+  const roundtrip = (await writeProjectArchive(p.contents())).blob;
+  const classicBytes = Buffer.from(await (await writeProjectArchive(classic.contents())).blob.arrayBuffer());
+  expect(Buffer.from(await roundtrip.arrayBuffer()).equals(classicBytes)).toBe(true);
+  const current = await readProjectArchive(roundtrip, { kinds: store.kinds });
+  expect(current.manifest).toEqual({
+    ...before.manifest,
+    engine: { ...before.manifest.engine, saved: ENGINE_VERSION },
+  });
+  for (const id of Object.keys(before.manifest.documents)) expect(await current.text(id)).toBe(await before.text(id));
+  let id = '';
+  await p.commit('Interface', async (draft) => {
+    id = await draft.add('hud', 'Race', doc);
+  });
+  const { blob } = await writeProjectArchive(p.contents());
+  const other = workspaceStore(new MemoryProjectBackend());
+  const saved = await other.add(await readProjectArchive(blob, { kinds: other.kinds }));
+  expect(new Set(Object.values(saved.manifest.documents).map((d) => d.kind))).toEqual(
+    new Set(other.kinds.documents.keys()),
+  );
+  expect(await saved.read(id)).toEqual(doc);
+  expect(await saved.references()).toEqual(await p.references());
 });

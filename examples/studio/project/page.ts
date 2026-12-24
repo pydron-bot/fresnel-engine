@@ -21,14 +21,14 @@ import { CUSTOM_MAP_KEY } from '../../curbside-city/workshop/roads';
 import { isPlaceId } from '../../curbside-city/places/ids';
 import { shippedMap, studioEditors, type EditorWork } from './editors';
 import { addFile, FILE_TYPES } from './files';
-import { studioStore } from './kinds';
+import { workspaceStore } from './kinds';
 import { canUseFolders, exportFile, folderOf, saveFolder } from './portable';
 import { ask, button, choose, make, pickFile, size, when, type Choice } from './sheet';
 import { StudioSync, type SyncConflict, type SyncReport } from './sync';
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const say = (text: string) => (el('status').textContent = text);
-const store = studioStore(new IndexedProjectBackend());
+const store = workspaceStore(new IndexedProjectBackend());
 const sync = new StudioSync(store, studioEditors);
 const label = (kind: string) => store.kinds.label(kind);
 const a = (word: string) => (/^[aeiou]/.test(word) ? 'an ' : 'a ') + word;

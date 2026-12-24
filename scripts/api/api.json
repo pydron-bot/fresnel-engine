@@ -1168,6 +1168,7 @@
     "highlandSlope": "function",
     "highlandTileTriangles": "function",
     "holdsProject": "function",
+    "hudKind": "value",
     "hudLayout": "function",
     "hudProfile": "function",
     "hudProfiles": "value",

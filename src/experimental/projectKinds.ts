@@ -138,7 +138,8 @@ const materialKind: ProjectDocumentKind = {
   extension: 'material.json',
   check: (data) => void decodeMaterialPreset(JSON.stringify(data)),
 };
-const hudKind: ProjectDocumentKind = {
+/** Opt in with new ProjectKinds().with(hudKind). Keep the v1 document set readable in older tools. */
+export const hudKind: ProjectDocumentKind = {
   kind: 'hud',
   label: 'interface',
   folder: 'UI',
@@ -146,7 +147,7 @@ const hudKind: ProjectDocumentKind = {
   check: validateHud,
   describe: (d: HudDocument) => many(d.widgets.length, 'widget'),
 };
-export const projectDocumentKinds: readonly ProjectDocumentKind[] = [sceneKind, worldKind, prefabKind, campaignKind, musicKind, materialKind, hudKind];
+export const projectDocumentKinds: readonly ProjectDocumentKind[] = [sceneKind, worldKind, prefabKind, campaignKind, musicKind, materialKind];
 
 const startsWith = (bytes: ArrayBuffer, text: string, at = 0) =>
   bytes.byteLength >= at + text.length && String.fromCharCode(...new Uint8Array(bytes, at, text.length)) === text;
