@@ -222,9 +222,30 @@ try {
     await opened(p).catch(async (e) => {
       throw Error(`“${name}” did not open in ${p.url()}: ${await p.evaluate(() => document.body.innerText.slice(0, 300))}\n${e.message}`);
     });
+    // Only looked at: back in the project, nothing counts as changed.
+    await p.goBack();
+    await ready(p);
+    await p.waitForTimeout(300);
+    await ready(p);
+    assert.deepEqual((await show(p)).documents, m.documents, `opening “${name}” changed the project`);
+    assert.equal(await p.locator('#notices').innerText(), '', name);
     await p.close();
   }
   step('six editors open their part of it');
+  // And both games play it: the campaign on its own map with WebGPU, the map alone with WebGL 2.
+  for (const [kind, context, from, webgl] of [['campaign', second, page2, ''], ['curbside-map', first, page.url(), '&webgl'], ['tether-map', second, page2, '']]) {
+    const p = await tab(context, from, 'Play ' + kind);
+    await ready(p);
+    if (webgl) await p.route(/curbside-city\/index\.html\?(?!.*webgl)/, (r) => r.fulfill({ status: 302, headers: { location: r.request().url() + webgl } }));
+    await p.getByRole('button', { name: `Play ${names[kind].name}`, exact: true }).last().click();
+    await p.waitForURL((u) => !u.href.includes('project.html'));
+    if (kind === 'tether-map') await p.getByText('Dry Dock').first().waitFor({ state: 'attached' });
+    else await p.waitForFunction(() => window.__fresnel?.stats?.().frames > 4, null, { timeout: 240_000 });
+    if (kind === 'campaign') await p.locator('.directorHud').waitFor({ state: 'attached' });
+    await shot(p, 'play-' + kind);
+    await p.close();
+  }
+  step('both games play it');
 
   // ---- edited in an editor after it went in --------------------------------------------------
   const music = await tab(first, studio + 'music.html', 'Music again');

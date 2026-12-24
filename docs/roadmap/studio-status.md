@@ -1,5 +1,33 @@
 # Studio work log
 
+## 10.7 · Ready for review at `2dd532b4`
+
+The clean one-worker run passed all 380 files, 3,101 tests passed and one existing skip. The DMS rise probe passed in 2.68 s with the default five-second timeout. All builds, package checks and 14 Studio scripts passed locally. Review `feat/studio-shell` first, then `feat/ui-designer` which starts from `cecc9524`. The later shell commits just update this report. The project baseline has not landed on main as of this check.
+
+The template covers text, meters, buttons, two screens and per-device placement. Games supply the state, action handling and persistence for settings. The shell can preview vehicle telemetry, pause and an assigned score. It logs custom actions. Diagnostics cover the selected screen and device. Text clipping still needs visual review. Browser evidence comes from Chromium with software rendering, touch emulation and a simulated gamepad. Physical devices, controller hardware, screen readers and real GPU performance are unverified.
+
+**Suggested changelog** · Build game HUDs and settings in Studio. Preview safe areas and long translations, flag overlapping or undersized buttons and try the result on live scenes and worlds. Use the same runtime in a game with touch, keyboard and gamepad input.
+
+## 10.7 · Compatibility check and final browser run
+
+`2dd532b4` uses `new ProjectKinds().with(hudKind)` through the workspace store. Adding HUDs to the base registry conflicted with the test that the original archive contains every built-in kind. The original registry, test and archive are unchanged. The new test compares both writers on this release, checks the old documents against their original text, then reopens an archive containing every kind including the HUD and checks all references. All 70 HUD, saved format and API tests passed.
+
+All local Studio checks passed, including fresh runs of Home, project, shell, shell files and UI after this correction. Type-check, package, library, demo and standalone Studio builds passed. The full two-worker run passed 3,100 tests with one existing skip and one DMS rise probe timeout at 5.16 s. Repeating with one worker, without changing timeouts or DMS. The [guide](https://github.com/pydron-bot/fresnel-engine/blob/2dd532b4/docs/roadmap/studio-ui.md) includes the runtime example and project extension hook.
+
+## 10.7 · Browser acceptance passed at `d9bfe2ca`
+
+`npm run test:studio-ui` passed. The browser created a meter, readout and settings buttons from the rally template, added a bound timer and switch, tested translations, safe insets, portrait, landscape and tablet overrides, and checked both small and overlapping buttons. It saved, reopened, drove the car with live speed and pace, and used real Chromium touch events, keys and an injected controller. The inspector now clears stale fields before showing a new widget. I checked the screenshots including the [designer](https://github.com/pydron-bot/fresnel-engine/blob/d9bfe2ca/docs/roadmap/studio-proof/ui-layout.png), [phone menu](https://github.com/pydron-bot/fresnel-engine/blob/d9bfe2ca/docs/roadmap/studio-proof/ui-menu.png) and [test track](https://github.com/pydron-bot/fresnel-engine/blob/d9bfe2ca/docs/roadmap/studio-proof/ui-drive.png).
+
+Type-check, library build, package and world-model checks passed. Remaining regressions, builds and full Vitest are running or queued locally. Project 10.0 is still absent from main.
+
+## 10.7 · Interface editing and Play
+
+`feat/ui-designer` at `2d6b628e` includes a template, a blank interface, editing on both screens, device previews and a Play interface picker on scenes and worlds. The test car sends speed and pace to the overlay. The six HUD and twelve API tests passed. The browser has verified dragging, device overrides, warnings, gamepad simulation and keyboard navigation. The touch check revealed a race where the old inspector was still editable as a new widget was being saved. Fixing it and checking the live driving overlay next. Local classic, recovery and worlds checks passed. Full verification remains open.
+
+## 10.7 · Layout and runtime in progress
+
+`feat/ui-designer` starts at `cecc9524`. The runtime uses CSS pixels, anchors, device-specific overrides and browser safe insets. HUD and settings occupy separate screens of one document in the project’s UI folder. It uses the existing tap and spatial navigation code. The six layout and project tests passed, including saved undo after reopening. The shell UI, end-to-end input checks and full verification are still in progress. The 10.0 baseline is still pending on main.
+
 ## 10.1 · Ready for review at `e61ae4ae`
 
 The repeated `npm test -- --maxWorkers=2 --minWorkers=1` passed with normal timeouts, 379 files, 3,094 tests passed and one existing skip. Type-check, library, package, site and standalone editor builds passed. Every local `test:studio*` script passed, including projects, Home, recovery, worlds, portability, signals, models, authoring, touch, music and both new shell checks. The portability check initially timed out opening classic Studio under concurrent browser load. The model stress check initially reported a different geometry count. Both passed unchanged in sequence, with 81 geometries and 14 textures on the return legs of the model run. The first discrepancy remains unexplained.

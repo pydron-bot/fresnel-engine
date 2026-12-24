@@ -33,7 +33,6 @@ type Mode = 'title' | 'play' | 'choice' | 'ending' | 'results';
 
 export class Game {
   readonly story = new Story((e) => this.hear(e));
-  readonly world: World;
   readonly boat: Boat;
   readonly rig = new Rig();
   mode: Mode = 'title';
@@ -53,18 +52,18 @@ export class Game {
   private clock = 0;
   private target: Hold | null = null;
   private readonly ndc = new THREE.Vector3();
+  private readonly holdV = new THREE.Vector3();
 
   constructor(
-    scene: THREE.Scene, readonly pipeline: GamePipeline, private readonly tier: Tier, kit: Kit, private readonly saves: Saves,
+    scene: THREE.Scene, readonly pipeline: GamePipeline, private readonly tier: Tier, kit: Kit, readonly world: World, private readonly saves: Saves,
     private readonly controls: Controls, private readonly ui: Ui, private readonly sound: GameSound, base: string, private readonly version: string,
   ) {
-    this.world = new World(scene, pipeline, kit, tier);
     this.boat = new Boat(scene, pipeline, kit, this.world);
     this.actors = new Actors(scene, kit, this.world, this.boat, base, version, tier.name === 'phone');
     this.effects = new Effects(scene, pipeline, tier);
     this.life = new Life(scene, kit, this.world, (x, y, z) => {
-      this.effects.splash(x, y, z, 0.5);
-      if (Math.random() < 0.4) this.sound.splash(0.25);
+      this.effects.splash(x, y, z, 0.88, this.boat.hull.velocity.x * 0.25, this.boat.hull.velocity.z * 0.25);
+      if (Math.random() < 0.5) this.sound.splash(0.32);
     });
     this.world.sky.lightning.onStrike = (s) => this.sound.thunder(s.distance);
     this.world.jump(this.story.mood);
@@ -187,6 +186,7 @@ export class Game {
     this.mode = 'ending';
     this.story.hush();
     this.sound.chime('warn');
+    this.ui.notice(this.last ? 'Hull breached — back to checkpoint' : 'Hull breached — starting over', 'bad');
     this.ui.fade(true);
     this.after(1.6, () => {
       this.resume(this.last);
@@ -263,6 +263,7 @@ export class Game {
         break;
       case 'picked':
         this.sound.chime('checkpoint');
+        this.ui.notice(`Nordlys picked up ${person(e.id).name.split(' ')[0]}`, 'plain');
         break;
       case 'choice':
         this.mode = 'choice';
@@ -437,12 +438,9 @@ export class Game {
     for (let t = 0; t < seconds; t += STEP) this.fixed(STEP);
   }
 
-  render(dt: number, alpha: number, width: number, height: number): void {
-    const { world, boat, story, rig, controls } = this;
-    const playing = this.mode === 'play' && !this.paused;
-    controls.poll(dt, playing);
-    this.commands();
-    if (this.paused) dt = 0;
+  /** Everything in its place for a picture: all of `render` but the picture (also for the warm-up before the first one). */
+  prepareFrame(dt: number, alpha: number, width: number, height: number): void {
+    const { world, boat, story, rig } = this;
     // The sea is drawn at the same moment as the boat: between the last two steps.
     world.sea.time = this.simTime - STEP * (1 - alpha);
     const looking = this.mode === 'play' ? this.target : null;
@@ -453,7 +451,14 @@ export class Game {
     this.life.update(dt, boat);
     this.effects.update(dt, rig.camera, world, boat, height);
     this.actors.draw(rig.camera);
-    this.pipeline.render(dt, world.sky.lightDir);
+  }
+
+  render(dt: number, alpha: number, width: number, height: number): void {
+    this.controls.poll(dt, this.mode === 'play' && !this.paused);
+    this.commands();
+    if (this.paused) dt = 0;
+    this.prepareFrame(dt, alpha, width, height);
+    this.pipeline.render(dt, this.world.sky.lightDir);
     this.instruments(dt, width, height);
     this.listen(dt);
   }
@@ -461,7 +466,10 @@ export class Game {
   private commands(): void {
     const { controls, ui } = this;
     const skip = controls.pressed('skip');
-    if (controls.pressed('pause') && this.mode === 'play') this.pause(!this.paused);
+    if (controls.pressed('pause') && this.mode === 'play') {
+      if (ui.panel === 'settings') ui.nav('back');
+      else this.pause(!this.paused);
+    }
     let nav: NavCommand | null;
     while ((nav = controls.nav())) if (ui.panel) ui.nav(nav);
     if (skip && this.mode === 'play' && !this.paused) this.skipLine();
@@ -484,8 +492,38 @@ export class Game {
     this.ui.hud(dt, {
       boat: { x: p.x, z: p.z, yaw: boat.hull.renderYaw, speed: boat.hull.speed },
       view: Math.atan2(-look[8], -look[10]), hull: boat.hull.health, sprint: boat.sprint, holds: story.holds, target: this.target, active: story.active, aboard: story.aboard,
-      saved: story.saved.length, repair: story.repair, warn: this.warning(), beam: this.world.lightLevel > 0.4 ? this.world.beamYaw : null, marker: this.project(width, height),
+      saved: story.saved.length, repair: story.repair, warn: this.warning(), beam: this.world.lightLevel > 0.4 ? this.world.beamYaw : null, marker: this.project(width, height), holdAt: this.projectHold(width, height),
     });
+  }
+
+  /** Screen position for the boarding ring & text, anchored beside the person rather than over the cabin. */
+  private projectHold(width: number, height: number): { x: number; y: number } | null {
+    if (!this.actors.holdAnchor(this.story, this.holdV)) return null;
+    const v = this.ndc.copy(this.holdV).project(this.rig.camera);
+    if (v.z > 1) return { x: width * 0.5, y: height * 0.4 };
+    let x = (v.x * 0.5 + 0.5) * width;
+    let y = (0.5 - v.y * 0.5) * height;
+    // Keep it off the boat cabin silhouette if person and boat nearly line up from the camera.
+    const bp = this.boat.hull.renderPosition;
+    const bv = this.holdV.set(bp.x, bp.y + 1.85, bp.z).project(this.rig.camera);
+    if (bv.z <= 1) {
+      const bx = (bv.x * 0.5 + 0.5) * width;
+      const by = (0.5 - bv.y * 0.5) * height;
+      const dx = x - bx, dy = y - by;
+      if (Math.hypot(dx, dy) < 120) {
+        const side = dx >= 0 ? 1 : -1;
+        x = bx + side * Math.max(125, Math.abs(dx));
+        y = Math.min(y, by - 18);
+      } else {
+        // Sit slightly above and beside the person so the ring never hides them either.
+        x += (dx >= 0 ? 54 : -54);
+        y -= 32;
+      }
+    }
+    return {
+      x: Math.max(92, Math.min(width - 92, x)),
+      y: Math.max(115, Math.min(height - 135, y)),
+    };
   }
 
   private warning(): string {
