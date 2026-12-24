@@ -32,9 +32,29 @@ In `src/ai/navigation/agents.ts:471–510` the saved tile coordinates lose their
 2. Block a box spanning X 9–10, Z 0–6, base 0, height 3. Call `mesh.refresh()`. Before the next update, restore a JSON round-trip of the agent save into a second `NavAgents` on this mesh.
 3. Update both 15 times by 1/60. The original heads round the gate at (2.1391,3.2608). The restored agent is at (2.2333,3) going straight at it. Preserve the need to replan in the snapshot.
 
+### High · An agent reports arrival inside a blocked building
+
+Use the flat tiles above and block X 9–11, Z 2–4, base 0, height 3. Refresh. From (1,3), request (10,3) at speed 4 with the default 0.1 m tolerance. `findNavPath` returns `complete: true` with an endpoint at (11.2002,2.9998). After 500 updates of 1/60, the agent says “arrived” at (11.2894,3.0231), 1.29 m away through the wall. A mission can award success on the wrong side. `path.ts` projects the goal onto the mesh and `agents.ts:379–390` compares only against that projection. Distinguish reaching a substitute point from reaching the requested goal.
+
+### Medium · Saving between fixed ticks rolls a moving obstacle back
+
+Register an obstacle with `avoid` at (7,3), radius 1. Move X to 7.1, update 1/120 s, then restore a JSON save into another crowd with the same obstacle registered. Its X is reset to 7. After another 1/120 s each, the original's X speed is 6 m/s and the restored copy's is zero. `agents.ts:475,512` uses the previous tick for X and Z and the live values for height and size. Store both the sampled and live positions.
+
+### Medium · A rejected nested physics step consumes time
+
+Both solvers. In a fresh world register a `before` listener that calls `world.step(0)` and catches the expected reentrancy error. The outer `world.step(2/60)` now advances one tick instead of two. A nested half-step in `advance()` also silently adds 1/120 s to the next frame. In `base.ts:725–744` check reentrancy before changing the accumulator.
+
+### Medium · Reordering the same watchers changes who can see
+
+Use three rays, two watchers A then B with `notice: 0`, one target at the origin and clear sight. Update 0.1 s once. Create the same setup in B then A order, restore the first save and update both 0.1 s. Only the original B remembers the target. `senses.ts:279` restores memory by ID and the next turn by array index. Save the next pair by ID or require and verify identical order for watchers and targets.
+
 ### Medium · Pinch zoom throws a ball
 
-In the 393 × 700 playground on WebGL 2, start two fingers at (136,262) and (235,273). Keep the first still, move the second to (300,273) and lift both. Body count goes from 161 to 162. `examples/features/physics/main.ts:194–215` tracks distance per finger so the stationary finger still qualifies as a throw. Suppress both taps once a gesture has involved two pointers.
+In the 393 × 700 playground on both WebGL 2 and WebGPU, start two fingers at (136,262) and (235,273). Keep the first still, move the second to (300,273) and lift both. Body count goes from 161 to 162. `examples/features/physics/main.ts:194–215` tracks distance per finger so the stationary finger still qualifies as a throw. Suppress both taps once a gesture has involved two pointers.
+
+### Low · Behavior tree inspector loses its explanation
+
+Use `behaviors().sequence` with a check called “door open” returning true and a four-second wait. Tick 0.1 s, then restore a JSON save into an identical tree. `inspect().why` changes from “door open: yes” to “door open: undefined”. `tree.ts:347–360` restores decisions but clears the details the inspector displays. Preserve those details or omit the suffix when unavailable.
 
 ## Studio refresh and engine review underway
 
