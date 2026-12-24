@@ -2,6 +2,33 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-24 — Job 19: single-map boot for `?drill=course` (`NOTES.md` 15:30 UTC)
+
+- **Root cause (`examples/tethered/src/main.ts`):** `?drill=course` created and prewarmed the default `terminal` arena (`140` WebGPU / `233` WebGL 2 pipelines), then `startPractice()` threw it away and built/prewarmed `range` (`131` / `197`).
+- **Fix:**
+  - `examples/tethered/src/sim/match.ts`: Added `resolveBootTarget(params, savedMap)` and `getBuiltMaps()` (tracking real `mapAndNav` builds, excluding cache hits) plus `resetMapBuildsForTest()`.
+  - `examples/tethered/src/main.ts`: Pre-imports the practice modules when `bootTarget.mode === 'course'`, constructs `Practice` (`range`) directly before `Renderer.create()`, attaches `PracticeHud`/`PracticeMenu` once `hud` and `renderer` exist, enters `range` via `enterBootCourse()` (no second `Match`, `setWorld`, or `prewarm`), defers `audio.start()` until click on desktop (eliminating `AudioContext` autoplay warnings), and exposes `window.__tether.builtMaps`.
+- **Audit of every other entry path (only the played map is built):**
+  - `?map=<id>`, `?watch=1&map=<id>`, `?autoplay`: `builtMaps` has only the requested map (`startWatch` reuses boot `match`).
+  - Menu → Firing Range (`#btn-range`): builds `range` once on click (menu itself displays the configured hangar map).
+  - Lobby / online (`join`, `join-auth`, `auth.roundStart`): calls `startMatch` once with the server's `opts`. (Cold `?online=1` keeps the hangar map behind the options modal.)
+  - Next round / replay (`#replay`, `pad A/Start`): reuses `mapAndNav` cache on the same map; single build when changing map.
+  - Reconnect / GPU recovery (`recovery.restore`): reuses `match.world` directly with zero new `Match` or `makeMap`.
+- **Before vs after (`?drill=course`, Quadro P1000):**
+  - WebGPU `high`: **`19,608 → 9,643 ms` (−50.8%)**, `271 → 145` pipelines, `built=["range"]`, `audioWarns=0`.
+  - WebGPU `phone`: **`10,637 → 5,619 ms` (−47.2%)**, `139 → 74` pipelines, `built=["range"]`, `audioWarns=0`.
+  - WebGL 2 `high`: **`23,734 → 11,398 ms` (−52.0%)**, `430 → 215` links, `built=["range"]`, `audioWarns=0`.
+  - WebGL 2 `phone`: **`10,623 → 5,552 ms` (−47.7%)**, `149 → 76` links, `built=["range"]`, `audioWarns=0`.
+  - Also verified `?map=yard` (`built=["yard"]`, `10,187 ms`) and `?watch=1&map=rift` (`built=["rift"]`, `12,417 ms`).
+- **Verification:** `vitest run tests/tethered/singleMapBoot.test.ts` (`2/2` passed), `npm run build:tether`, real-GPU Playwright assertions on all 6 cases above, and `npm run typecheck` (run last on commit).
+
+### Next
+- **Job 20:** Profile and optimize TETHER's longest single task (`[before prewarm1]`: `0.8–2.5 s`, worst on `rift`/`basin`), slice remaining steps, verify map data equality in a test, and locate the WebGPU zero-index-count `Draw` warning.
+- **Job 21:** Create `feat/storm-polish` (check whether `9.0.0-rc.59` is on `origin/main` first; else branch from `origin/wip/stormrescue`) and polish Storm Rescue items 1–7.
+
+### Blocked / Questions
+- None.
+
 ## 2026-12-24 — Job 17 (TETHER cold load baseline) complete + Job 18 skipped
 
 Report only (zero code edits). Full 36-load table in `docs/benchmarks/TETHER_LOADING_BASELINE.md` (measured on `2cbba7db`, Quadro P1000, Chromium `153.0.8010.12`).

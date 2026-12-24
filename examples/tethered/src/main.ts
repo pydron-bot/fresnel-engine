@@ -48,7 +48,7 @@ import { createStormFrontFromSearch } from '../../../src/experimental/stormFront
 import type { Difficulty } from './sim/bot.ts';
 import { createCampaign, loadCampaign, recordSectorResult, saveCampaign, sectorCounts, type CampaignState } from './sim/campaign.ts';
 import { DEFAULT_MAP, MAP_META, MAPS, PRACTICE_MAPS } from './sim/map.ts';
-import { Match, setDefaultMap, type MatchOptions } from './sim/match.ts';
+import { getBuiltMaps, Match, resolveBootTarget, setDefaultMap, type MatchOptions } from './sim/match.ts';
 import { applyPacePreset, type PacePreset } from './sim/physics.ts';
 import { Rng } from './sim/rng.ts';
 import type { Practice } from './sim/practice.ts';
@@ -201,7 +201,8 @@ try {
 } catch {
   // ignore storage errors
 }
-setDefaultMap(params.get('map') ?? settings.map);
+const bootTarget = resolveBootTarget(params, settings.map);
+setDefaultMap(bootTarget.mode === 'course' ? params.get('map') ?? settings.map : bootTarget.map);
 try {
   if (localStorage.getItem('tethered.tuning')) {
     const { applyStoredTuning } = await import('./dev/presets.ts');
@@ -237,42 +238,54 @@ interface PracticeBundle {
 }
 let practiceMod: PracticeBundle | null = null;
 let practiceLoading: Promise<PracticeBundle> | null = null;
-function loadPractice(): Promise<PracticeBundle> {
-  if (practiceMod) return Promise.resolve(practiceMod);
-  if (practiceLoading) return practiceLoading;
-  practiceLoading = Promise.all([
+let bootPracticeMods: [typeof import('./sim/practice.ts'), typeof import('./client/practicehud.ts'), typeof import('./client/practicemenu.ts')] | null = null;
+if (bootTarget.mode === 'course') {
+  bootPracticeMods = await Promise.all([
     import('./sim/practice.ts'),
     import('./client/practicehud.ts'),
     import('./client/practicemenu.ts'),
-  ]).then(([prMod, hudMod, menuMod]) => {
-    const prefs = menuMod.loadPrefs();
-    if (params.get('drill') === 'course') prefs.settings.drill = 'course';
-    const pHud = new hudMod.PracticeHud(hud.root, renderer.scene, renderer.camera);
-    pHud.damageNumbers = prefs.damageNumbers;
-    const pMenu = new menuMod.PracticeMenu(
-      ui,
-      {
-        get practice() {
-          return practice();
-        },
-        changed(moved) {
-          const pr = practice();
-          if (moved && pr) input.reset(pr.me.yaw);
-        },
-        damageNumbers(on) {
-          pHud.damageNumbers = on;
-        },
-        close: () => setPracticeMenu(false),
-        leave() {
-          setPracticeMenu(false);
-          toMenu();
-        },
+  ]);
+}
+function attachPracticeBundle([prMod, hudMod, menuMod]: NonNullable<typeof bootPracticeMods>): PracticeBundle {
+  const prefs = menuMod.loadPrefs();
+  if (params.get('drill') === 'course') prefs.settings.drill = 'course';
+  const pHud = new hudMod.PracticeHud(hud.root, renderer.scene, renderer.camera);
+  pHud.damageNumbers = prefs.damageNumbers;
+  const pMenu = new menuMod.PracticeMenu(
+    ui,
+    {
+      get practice() {
+        return practice();
       },
-      prefs,
-    );
-    practiceMod = { Practice: prMod.Practice, hud: pHud, menu: pMenu, prefs, savePrefs: menuMod.savePrefs };
-    return practiceMod;
-  });
+      changed(moved) {
+        const pr = practice();
+        if (moved && pr) input.reset(pr.me.yaw);
+      },
+      damageNumbers(on) {
+        pHud.damageNumbers = on;
+      },
+      close: () => setPracticeMenu(false),
+      leave() {
+        setPracticeMenu(false);
+        toMenu();
+      },
+    },
+    prefs,
+  );
+  practiceMod = { Practice: prMod.Practice, hud: pHud, menu: pMenu, prefs, savePrefs: menuMod.savePrefs };
+  return practiceMod;
+}
+function loadPractice(): Promise<PracticeBundle> {
+  if (practiceMod) return Promise.resolve(practiceMod);
+  if (practiceLoading) return practiceLoading;
+  practiceLoading = (bootPracticeMods
+    ? Promise.resolve(bootPracticeMods)
+    : Promise.all([
+        import('./sim/practice.ts'),
+        import('./client/practicehud.ts'),
+        import('./client/practicemenu.ts'),
+      ])
+  ).then(attachPracticeBundle);
   return practiceLoading;
 }
 
@@ -289,7 +302,18 @@ function createMatch(o: MatchOptions): Match {
 const practice = (): Practice | null => (practiceMod && match instanceof practiceMod.Practice ? match : null);
 const practiceMenuOpen = (): boolean => !!practiceMod?.menu.open;
 
-let match = createMatch({ difficulty: settings.difficulty, humanTeam: -1, seed });
+let match: Match;
+if (bootPracticeMods) {
+  const [prMod, , menuMod] = bootPracticeMods;
+  const bootPrefs = menuMod.loadPrefs();
+  bootPrefs.settings.drill = 'course';
+  matchOpts = { difficulty: settings.difficulty, humanTeam: 0, map: 'range', seed };
+  const pr = new prMod.Practice({ seed, settings: bootPrefs.settings });
+  if (bootPrefs.courseBest !== null) pr.course.best = bootPrefs.courseBest;
+  match = pr;
+} else {
+  match = createMatch({ difficulty: settings.difficulty, humanTeam: -1, seed });
+}
 /** The GPU is gone, or a frame threw. Until the page is wired up, only remembered. */
 let onViewLost: (why: string) => void = () => {};
 let renderer = await Renderer.create(
@@ -543,6 +567,9 @@ let devLoading: Promise<void> | null = null;
 const devHost: DevHost = {
   get match() {
     return match;
+  },
+  get builtMaps() {
+    return getBuiltMaps();
   },
   get state() {
     return state;
@@ -930,8 +957,30 @@ function setPracticeMenu(on: boolean): void {
   });
 }
 
+function enterBootCourse(): void {
+  if (bootPracticeMods && !practiceMod) attachPracticeBundle(bootPracticeMods);
+  me = match.human;
+  hud.reset();
+  callouts.reset();
+  hud.show(true);
+  minimap.show(true);
+  tactical.show(false);
+  input.reset(match.world.players[me].yaw);
+  input.enabled = !devProxy.isOpen;
+  devProxy.clock.acc = 0;
+  setState('playing');
+  syncPractice();
+  // Direct links have no mouse gesture for pointer lock or audio. Resume on click.
+  if (!input.touchEnabled && !input.padActive) pause();
+  else {
+    audio.start();
+    if (!devProxy.isOpen) input.lock();
+  }
+}
+
 /** Back into play from the pause menu (closing the dev panel re-locks the mouse). */
 function resume(): void {
+  audio.start();
   input.enabled = !devProxy.isOpen;
   setState('playing');
   if (devProxy.isOpen) devProxy.setOpen(false);
@@ -1640,7 +1689,7 @@ document.body.classList.toggle('touch', input.touchEnabled);
 if (autoplay) startWatch('first');
 // ?watch: straight into watch mode (the map designer's "Watch bots").
 else if (params.has('watch')) startWatch();
-else if (params.get('drill') === 'course') startPractice();
+else if (bootTarget.mode === 'course') enterBootCourse();
 else if (params.get('online') === '1') openQuick();
 
 // Resize before applySettings so Post allocates its render targets once at the actual viewport size.
@@ -1912,6 +1961,9 @@ if (renderer.pipeline.failed) onViewLost(renderer.pipeline.failed);
   },
   get match() {
     return match;
+  },
+  get builtMaps() {
+    return getBuiltMaps();
   },
   get renderer() {
     return renderer;

@@ -30,6 +30,7 @@ export interface MatchOptions extends Partial<MatchSettings> {
 
 // Maps and their nav graphs are built once per id and shared by every match.
 const cache = new Map<string, { map: GameMap; nav: NavGraph }>();
+const builtMaps: string[] = [];
 let defaultMap = DEFAULT_MAP;
 
 /** Pick the map new matches use when they don't name one (e.g. from ?map=). Unknown ids are ignored. */
@@ -42,9 +43,31 @@ export function forgetMap(id: string): void {
   cache.delete(id);
 }
 
+/** Map ids whose geometry and nav graph were actually built in this session (in order). */
+export function getBuiltMaps(): readonly string[] {
+  return builtMaps;
+}
+
+/** Reset the built-map log and cache (tests only). */
+export function resetMapBuildsForTest(): void {
+  cache.clear();
+  builtMaps.length = 0;
+}
+
+/** Decide the single map and launch mode for a URL so cold boot never builds a throwaway arena. */
+export function resolveBootTarget(params: URLSearchParams, savedMap?: string | null): { mode: 'watch' | 'course' | 'menu'; map: string } {
+  const fallback = savedMap && MAPS[savedMap] ? savedMap : DEFAULT_MAP;
+  const req = params.get('map');
+  const map = req && MAPS[req] ? req : fallback;
+  if (params.has('autoplay') || params.has('watch')) return { mode: 'watch', map };
+  if (params.get('drill') === 'course') return { mode: 'course', map: 'range' };
+  return { mode: 'menu', map };
+}
+
 function mapAndNav(id: string): { map: GameMap; nav: NavGraph } {
   let c = cache.get(id);
   if (!c) {
+    builtMaps.push(id);
     const map = PRACTICE_MAPS[id] ? PRACTICE_MAPS[id]() : makeMap(id);
     const nav = buildNav(map);
     if (map.assault) markGates(nav, map.assault.gates);
