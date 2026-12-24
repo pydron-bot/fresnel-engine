@@ -2,6 +2,43 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-24 — Job 3 complete: 15.4m WebGPU `high` capture (covers `6720e6e`, Job 1, Job 2)
+
+### What was measured (`docs/benchmarks/tether-session-quadro-p1000.json`)
+- **Build:** `feat/tether-aaa` at `97334fe` (includes `6720e6e` rematch reuse/prewarm/sharp pings + Job 1 `pow(2.2)` colour retune + Job 2 seeded spectator).
+- **Hardware:** NVIDIA Quadro P1000 (Vulkan 1.4.312), Playwright Chromium `153.0.8010.12`, WebGPU `high`, `1280×720`, `map=basin`.
+- **Console / warnings:** `0` errors, `0` warnings.
+- **Duration & frame times:** `15.4 min` (`33,310` frames, `0 s` paused) · `p50=27.75 ms` · `p95=35.75 ms` · `p99=39.75 ms` · first 2m `p95=34.0 ms` → last 5m `p95=32.3 ms` (`-5%`).
+  - **Verdict:** `MISSED` `30 fps` target (`35.75 ms` vs `33.3 ms`; up from `1581d15`'s `32.75 ms` / `p50=23.25 ms`). Draw calls sat higher (`903–1,546` in fights, `335–637` looking away where `p50=18–20 ms`), CPU `24.5–30.5 ms`. Job 5 instanced particles + skyline batching directly target this CPU/draw bottleneck.
+- **Memory & resources (rematch occurred at `~10.2m`):**
+  - `textures`: `101 -> 101` (zero growth).
+  - `geometries`: `289 -> 289` across all 30 buckets up to `14.7m` (`290` at `15.2m`, `+1` transient).
+  - Script memory: `88.7 MB` at end (`104 -> 121 -> 95 MB` sampled at `5/10/15m`).
+- **Pipeline compiles (down from `7` / `1,425 ms` on `1581d15` to `4` / `671.1 ms`):**
+  - `425.9 ms @ 11.4 s` (boot first frame: `MeshStandardMaterial@Mesh`, `Hillaire physical sky`, `ShadowMaterial@OrthographicCamera`).
+  - `119.9 ms @ 11.5 s` (boot frame +1, same 8 pipelines).
+  - `66.5 ms @ 185.9 s` (in play: **`tether-cloak-ally@~frame_company_skinned`** — Company team bot frame wasn't prewarmed with ally cloak variant when playing as team 1).
+  - 4th smaller compile `< 60 ms` (not in top-20 slowest list).
+  - **Rematch `385.2 ms` compile and `shield dome` mid-match compiles are completely gone.**
+- **Long frames (`65 >50 ms`, `2 >250 ms`, `0 >1 s`):**
+  - `933.8 ms @ 612.9 s [wait (gpu/os)]`: matches `measure_step3.mjs` clicking `#return` → `800 ms` sleep on menu (`frame()` skips rendering on opaque menu) → `#deploy`. Not an in-game stall.
+  - `425.9 ms @ 11.4 s`: boot first-frame pipeline compile.
+- **Visual checks (`05m.png`, `10m.png`, `15m.png`):**
+  - New `pow(2.2)` twilight palette looks awesome live (`10m.png`: indigo-amber horizon, planet, crisp Scatter Cannon, vehicle glow, Kestrel pad).
+  - `.ping-mark` pills are razor sharp and clear of the crosshair.
+  - Minor polish noted for Job 5: `15m.png` shows two stacked `"OX · 24m"` enemy pings (dedupe enemy pings by `targetId` in `hud.ts`).
+
+### Upstream / merge status
+- `origin/main` is at `3b620eb` (`9.0.0-rc.55`). `docs/roadmap/compatibility.md` is not on `origin/main` yet, so no merge performed.
+- Live Curbside (`https://deeek.org/fresnel-engine/assets/curbside-D5YFyH73.js`) updated from `9.0.0-rc.54` to **`9.0.0-rc.55`**, so **Job 6 check is due now** alongside Job 5.
+
+### Next
+- Job 6: run staged `check_curbside_v55.mjs` across all 5 Curbside maps × (`phone`, `high`) × (`webgpu`, `webgl`) against `9.0.0-rc.55` (report only, no edits to Curbside).
+- Job 5: fix `nightfall` crate-top z-fighting, `basin` shadow acne, `deepcut` assault banner overlap, chase-cam motion-blur ghosting investigation, `tether-cloak-ally` prewarm on `frame_company_skinned`, enemy ping dedupe, then batch `particles` + `skyline` sprites to drop draws & push WebGPU `high` comfortably below `30 ms` and WebGL `high` closer to `60 fps`, followed by full 9-map × 4-tier × 2-backend sweep.
+
+### Blocked / Questions
+- None.
+
 ## 2026-12-24 — Job 2 complete: seeded watch-mode director (`?watch=1&seed=N`)
 
 ### What's done
