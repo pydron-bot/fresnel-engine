@@ -162,7 +162,10 @@ export class CurbsideCameraRig {
     };
   }
 
-  /** Go on from `c`, `dx`, `dz` away (the same view on a road that goes on elsewhere). */
+  /**
+   * Go on from `c`, `dx`, `dz` away (the same view on a road that goes on elsewhere). The camera itself waits for the
+   * next `update`: while the view is another rig's, it is that one's to move.
+   */
   carryOn(c: CameraCarry, dx = 0, dz = 0): void {
     this.x = c.x + dx;
     this.z = c.z + dz;
@@ -173,7 +176,6 @@ export class CurbsideCameraRig {
     this.noiseTime = c.noiseTime;
     this.angled = c.angled;
     [this.kickX, this.kickZ, this.fovSpring].forEach((s, i) => ([s.value, s.vel] = c.springs[i]));
-    this.apply();
   }
 
   update(dt: number, targetX: number, targetZ: number, vx: number, vz: number): void {
