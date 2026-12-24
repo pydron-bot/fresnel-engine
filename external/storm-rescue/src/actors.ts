@@ -356,7 +356,7 @@ export class Actors {
         f.model.root.position.set(f.x, f.y, f.z);
         f.model.root.rotation.set(0, f.yaw, 0);
       }
-      f.model.update(dt, f.pose === 'walking' || f.pose === 'wading' ? f.speed : 0);
+      f.model.update(dt, f.pose === 'walking' || f.pose === 'wading' || f.pose === 'pulling' ? f.speed : 0);
     }
     if (this.lanternsUp) this.lanternClock += dt;
     for (const v of this.villagers) this.villager(v, dt);
@@ -455,17 +455,40 @@ export class Actors {
 
   /** Haul a survivor over the side tube, onto the deck, and lower them into their seat. */
   private pulling(f: Figure, dt: number): void {
-    f.pull += dt / PULL_SECONDS;
     const s = SEATS[f.seat];
     const rail = this.w.set(f.pullSide * 1.48, 1.12, s.at.z);
     this.boat.root.localToWorld(rail);
+    const dx = rail.x - f.x, dz = rail.z - f.z, far = Math.hypot(dx, dz);
+    // Taken up again at a checkpoint in the middle of it, the boat is somewhere else.
+    if (far > 40) return this.setPose(f, 'seated');
+    if (f.pull === 0 && far > 2.2) {
+      // Whoever wasn't at her side yet runs and swims the last of it, faster than she can leave.
+      const step = Math.min(1, (Math.max(7, Math.abs(this.boat.hull.speed) + 4) * dt) / far);
+      f.x += dx * step;
+      f.z += dz * step;
+      const seaY = this.world.sea.sample(f.x, f.z, this.sample).height;
+      f.y = Math.max(L.footing(f.x, f.z), seaY - 0.96 * f.size, f.y - 4 * dt);
+      f.speed = 2.8;
+      f.wadeSplash -= dt;
+      if (f.wadeSplash <= 0 && f.y < seaY - 0.2) {
+        f.wadeSplash = 0.3;
+        this.world.foam.splash(f.x, f.z, 0.85, 0.42);
+      }
+      const yaw = Math.atan2(dx, dz);
+      f.yaw += Math.atan2(Math.sin(yaw - f.yaw), Math.cos(yaw - f.yaw)) * Math.min(1, dt * 8);
+      f.model.root.position.set(f.x, f.y, f.z);
+      f.model.root.rotation.set(0, f.yaw, 0);
+      f.pullFrom.set(f.x, f.y, f.z);
+      return;
+    }
+    f.speed = 0;
+    f.pull += dt / PULL_SECONDS;
     const deckX = this.boat.root.localToWorld(this.v.set(s.at.x * 0.72, 0.98, s.at.z)).x;
     const deckY = this.v.y;
     const deckZ = this.v.z;
     const seatW = this.boat.root.localToWorld(this.v.set(s.at.x, s.at.y - RIDE_HIP * f.size, s.at.z));
     const t = Math.min(1, f.pull);
-    // Taken up again at a checkpoint in the middle of it, the boat is somewhere else.
-    if (t >= 1 || Math.hypot(rail.x - f.pullFrom.x, rail.z - f.pullFrom.z) > 25) return this.setPose(f, 'seated');
+    if (t >= 1) return this.setPose(f, 'seated');
     let lean = 0;
     if (t < 0.45) {
       const k = smooth(t, 0, 0.45);
