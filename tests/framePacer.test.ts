@@ -80,6 +80,24 @@ describe('FramePacer: work between the frames of a running game', () => {
     expect(p.share).toBe(0.2);
   });
 
+  it('hands out longer steps where a frame takes so long that nobody would notice them', async () => {
+    const given = async (refreshMs: number) => {
+      const d = display(refreshMs);
+      const p = d.pacer({ share: 0.8, maxMs: 24 });
+      let last = 0;
+      void (async () => {
+        for (;;) d.work((last = await p.next()));
+      })();
+      for (let i = 0; i < 60; i++) await d.frame();
+      return last;
+    };
+    expect(await given(16)).toBeLessThan(16);
+    expect(await given(100)).toBe(24);
+    expect(await given(600)).toBeGreaterThan(60);
+    // (Longer than a second, again and again: no tab in the background.)
+    expect(await given(1800)).toBeGreaterThan(100);
+  });
+
   it('gives each of two that wait at the same time a step of its own', async () => {
     const d = display();
     const p = d.pacer();
