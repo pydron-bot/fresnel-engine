@@ -8,6 +8,7 @@ import { mapToData } from '../examples/tethered/src/sim/mapio.ts';
 import { makeMap } from '../examples/tethered/src/sim/map.ts';
 import { docFromMap } from '../examples/tethered/src/editor/doc.ts';
 import { score } from './helpers/projects';
+import { box } from '../src/experimental/scene';
 
 const CITY = 'studio:curbside:1:city',
   IMPORT = 'studio:curbside:1:import',
@@ -41,6 +42,35 @@ beforeEach(async () => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('work from the editors in a project', () => {
+  it('asks before replacing the project scene with an empty editor draft', async () => {
+    const slot = 'scene/main';
+    let empty = false;
+    const scene = studioEditors.find((e) => e.kinds.includes('scene'))!;
+    const localScene = new StudioSync(sync.store, [{
+      ...scene,
+      list: async () => [{ slot, kind: 'scene', name: 'Harbour', stamp: String(empty), detail: '' }],
+      pack: async () => ({ version: 1, nodes: empty ? [] : [box('pier')] }),
+    }]);
+    await localScene.add(project, [slot]);
+    const id = docs().Harbour;
+    expect(id).toBeTruthy();
+    empty = true;
+    const { conflicts } = await localScene.pull(project);
+    expect(conflicts).toMatchObject([{ doc: id }]);
+    expect(await project.read(id)).toMatchObject({ nodes: [{ id: 'pier' }] });
+    await localScene.settle(project, conflicts[0], 'editor');
+    expect(await project.read(id)).toMatchObject({ nodes: [] });
+  });
+
+  it('asks before replacing an Untitled campaign with unrelated missions of the same title', async () => {
+    put(CAMPAIGN, campaign('Untitled'));
+    await sync.add(project, [CAMPAIGN]);
+    const id = docs().Untitled;
+    put(CAMPAIGN, { ...campaign('Untitled'), missions: [{ ...campaign().missions[0], id: 'two' }] });
+    expect((await sync.pull(project)).conflicts).toMatchObject([{ doc: id }]);
+    expect(await project.read(id)).toMatchObject({ missions: [{ id: 'one' }] });
+  });
+
   it('is added whole, with its references, and stays where it was', async () => {
     put(CITY, curbside());
     put(CAMPAIGN, { ...campaign(), missions: [{ ...campaign().missions[0], sound: { cues: [], intro: score('Ferry') } }] });
