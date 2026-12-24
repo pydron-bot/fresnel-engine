@@ -237,9 +237,9 @@ jobs:
       matrix:
         include:
           - name: webgpu-phone
-            args: --backend=webgpu --tiers=phone --scenarios=idle,combat,chase,fpview,hoodview,chaseview,fpboom --quick --ci --budget=0 --draw-budget=165 --tri-budget=310000 --viewport=640x360
+            args: --backend=webgpu --tiers=phone --scenarios=idle,combat,chase,fpview,hoodview,chaseview,fpboom,eventview --quick --ci --budget=0 --draw-budget=165 --tri-budget=310000 --viewport=640x360
           - name: webgl-phone
-            args: --backend=webgl --tiers=phone --scenarios=idle,combat,chase,fpview,hoodview,chaseview,fpboom --quick --ci --budget=0 --draw-budget=165 --tri-budget=310000 --viewport=640x360
+            args: --backend=webgl --tiers=phone --scenarios=idle,combat,chase,fpview,hoodview,chaseview,fpboom,eventview --quick --ci --budget=0 --draw-budget=165 --tri-budget=310000 --viewport=640x360
           - name: webgpu-high
             args: --backend=webgpu --tiers=high --scenarios=idle --quick --ci --budget=0 --viewport=640x360
     name: bench (${{ matrix.name }})

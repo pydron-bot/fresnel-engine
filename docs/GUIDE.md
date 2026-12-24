@@ -2175,7 +2175,7 @@ its draw and triangle budget without mid-game reallocations. Compiled snippet: [
   licence, and source or generator script. `npm test` fails if any asset is undocumented or any backticked asset path
   does not exist.
 - **`bench:ci` budgets (`scripts/bench.mjs` + `BenchScenarioRunner`):** `npm run bench:ci` runs Curbside across
-  `idle`, `combat`, `chase`, `fpview`, `hoodview`, `chaseview`, and `fpboom` on `phone` (WebGPU + WebGL 2) plus
+  `idle`, `combat`, `chase`, `fpview`, `hoodview`, `chaseview`, `fpboom` and `eventview` on `phone` (WebGPU + WebGL 2) plus
   `webgpu:high:idle`, enforcing:
   - **Phone draw budget:** `<= 165` draws (`--draw-budget=165`).
   - **Phone triangle budget:** `<= 310,000` tris (`--tri-budget=310000`).
