@@ -25,6 +25,9 @@ import { checkScene, watchScene } from './scene-check.mjs';
 const args = Object.fromEntries(process.argv.slice(2).map((a) => a.replace(/^--/, '').split('=')));
 const root = fileURLToPath(new URL('..', import.meta.url));
 const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+// The release in the repository, and the one after it that the check makes up.
+const FIRST = JSON.parse(readFileSync(join(root, 'external/storm-rescue/package.json'), 'utf8')).version;
+const SECOND = FIRST.replace(/^(\d+)\.(\d+)\..*$/, (_, major, minor) => `${major}.${Number(minor) + 1}.0`);
 const work = mkdtempSync(join(tmpdir(), 'storm-rescue-'));
 const game = join(work, 'game');
 const started = Date.now();
@@ -91,7 +94,7 @@ function editForSecondRelease() {
     }
     writeFileSync(file, text);
   };
-  edit('package.json', ['"version": "1.0.0"', '"version": "1.1.0"']);
+  edit('package.json', [`"version": "${FIRST}"`, `"version": "${SECOND}"`]);
   edit(
     'src/save.ts',
     ['SAVE_VERSION = 1', 'SAVE_VERSION = 2'],
@@ -246,7 +249,7 @@ async function releases(browser, url, first, second) {
   };
 
   await page.goto(address);
-  await runs('1.0.0');
+  await runs(FIRST);
   await page.waitForFunction(() => document.documentElement.dataset.offline === 'ready');
   await page.click('#start');
   assert.equal((await sail(page, 'home')).checkpoint, 'home');
@@ -254,7 +257,7 @@ async function releases(browser, url, first, second) {
   published = join(work, 'nothing');
   await context.setOffline(true);
   await launch();
-  await runs('1.0.0');
+  await runs(FIRST);
   await carryOn('home');
   await picture(page, 'offline');
   say('offline: reloaded, and carried on from the checkpoint');
@@ -262,34 +265,34 @@ async function releases(browser, url, first, second) {
   await context.setOffline(false);
   published = second;
   await launch();
-  await runs('1.0.0');
+  await runs(FIRST);
   await update();
   await carryOn('home');
-  say('update: 1.1.0 downloaded behind 1.0.0, which plays on');
+  say(`update: ${SECOND} downloaded behind ${FIRST}, which plays on`);
   await launch();
-  await runs('1.1.0');
+  await runs(SECOND);
   await carryOn('home');
   assert.equal((await sail(page, 'choice')).checkpoint, 'choice');
-  say('update: 1.1.0 started on the next launch with the checkpoint, and moved it on');
+  say(`update: ${SECOND} started on the next launch with the checkpoint, and moved it on`);
 
   published = first;
   await launch();
-  await runs('1.1.0');
+  await runs(SECOND);
   await update();
   await launch();
-  await runs('1.0.0');
+  await runs(FIRST);
   await carryOn('home');
   await picture(page, 'rolled-back');
-  say('roll back: 1.0.0 is back with the checkpoint it left');
+  say(`roll back: ${FIRST} is back with the checkpoint it left`);
 
   published = second;
   await launch();
-  await runs('1.0.0');
+  await runs(FIRST);
   await update();
   await launch();
-  await runs('1.1.0');
+  await runs(SECOND);
   await carryOn('choice');
-  say('released again: 1.1.0 finds its own checkpoint');
+  say(`released again: ${SECOND} finds its own checkpoint`);
   await context.close();
 }
 
@@ -297,9 +300,9 @@ let browser;
 try {
   install();
   checkImports();
-  const first = build('1.0.0');
+  const first = build(FIRST);
   editForSecondRelease();
-  const second = build('1.1.0');
+  const second = build(SECOND);
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
   const url = `http://127.0.0.1:${server.address().port}/play/`;
   browser = await launchGpuBrowser('vulkan');
