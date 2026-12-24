@@ -296,7 +296,15 @@ export class FoliageField {
 
   /** Take the trees' pictures. Once, before the first frame that shows the field. */
   prepare(renderer: THREE.WebGPURenderer): void {
-    this.atlas?.take(renderer);
+    for (const step of this.prepareSteps(renderer)) step();
+  }
+
+  /**
+   * {@link prepare} in steps, for a field made while a game is being played: run them in order, a frame or more apart.
+   * Every tree is drawn close up from all sides for this, which can take longer than a frame lasts.
+   */
+  prepareSteps(renderer: THREE.WebGPURenderer): (() => void)[] {
+    return this.atlas?.steps(renderer) ?? [];
   }
 
   private setBands(): void {
@@ -822,29 +830,42 @@ class Atlas {
     return m;
   }
 
-  take(renderer: THREE.WebGPURenderer): void {
-    if (this.taken) return;
+  /** The pictures still to take, a strip of one tree's in each step (its views from one height). */
+  steps(renderer: THREE.WebGPURenderer): (() => void)[] {
+    if (this.taken) return [];
     this.taken = true;
-    const before = renderer.getRenderTarget(), auto = renderer.autoClear, alpha = renderer.getClearAlpha(), scissor = renderer.getScissorTest();
-    const clear = renderer.getClearColor(new THREE.Color());
     this.camera.updateMatrixWorld();
     this.scene.updateMatrixWorld(true);
+    const sitters = [...this.scene.children] as THREE.Mesh[];
+    const out: (() => void)[] = [];
+    this.targets.forEach((t, i) => {
+      for (let at = 0; at < sitters.length; at += ROUND) out.push(() => this.shoot(renderer, t, sitters.slice(at, at + ROUND), this.materials[i], at === 0));
+    });
+    out.push(() => this.leave());
+    return out;
+  }
+
+  /** Draw `sitters` into `target`, onto a blank sheet (`first`) or beside what is there: no two share a place. */
+  private shoot(renderer: THREE.WebGPURenderer, target: THREE.RenderTarget, sitters: readonly THREE.Mesh[], material: THREE.Material, first: boolean): void {
+    const before = renderer.getRenderTarget(), auto = renderer.autoClear, alpha = renderer.getClearAlpha(), scissor = renderer.getScissorTest();
+    const clear = renderer.getClearColor(new THREE.Color());
+    this.scene.clear();
+    for (const m of sitters) {
+      m.material = material;
+      this.scene.add(m);
+    }
     try {
-      renderer.autoClear = true;
+      renderer.autoClear = first;
       renderer.setScissorTest(false);
       renderer.setClearColor(0x000000, 0);
-      this.targets.forEach((t, i) => {
-        for (const m of this.scene.children) (m as THREE.Mesh).material = this.materials[i];
-        renderer.setRenderTarget(t);
-        renderer.render(this.scene, this.camera);
-      });
+      renderer.setRenderTarget(target);
+      renderer.render(this.scene, this.camera);
     } finally {
       renderer.setRenderTarget(before);
       renderer.setScissorTest(scissor);
       renderer.setClearColor(clear, alpha);
       renderer.autoClear = auto;
     }
-    this.leave();
   }
 
   /** The sitters are only needed once. */

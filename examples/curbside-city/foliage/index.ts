@@ -70,18 +70,21 @@ export class CurbsideFoliage {
   }
 
   /**
-   * Another quality tier: the same plants, drawn to its budget. The next `prepare` changes over, so that until the
+   * Another quality tier: the same plants, drawn to its budget. The next `prepareSteps` changes over, so that until the
    * loading screen is up the old ones stand, and no frame shows trees without their pictures or compiles new materials.
    */
   setTier(tier: QualityTier): void { this.tier = tier; }
 
-  /** Behind the loading screen, before anything compiles: change to the tier asked for, and take the trees' pictures. */
-  prepare(renderer: THREE.WebGPURenderer): void {
+  /**
+   * Behind the loading screen, before anything compiles: change to the tier asked for, and take the trees' pictures,
+   * in steps that can go between the frames of the place on screen.
+   */
+  prepareSteps(renderer: THREE.WebGPURenderer): (() => void)[] {
     if (this.tier !== this.grown) {
       this.field.dispose();
       this.field = this.grow();
     }
-    this.field.prepare(renderer);
+    return this.field.prepareSteps(renderer);
   }
 
   update(f: FoliageFrame): void {
