@@ -58,22 +58,25 @@ Both games were captured sequentially (never concurrently) via `fresnel-session-
 - **TETHER:** [tether-session-quadro-p1000.json](tether-session-quadro-p1000.json)
 - **Live Curbside (`v9.0.0-rc.53`):** [curbside-session-quadro-p1000.json](curbside-session-quadro-p1000.json)
 
-| Metric | TETHER (`feat/tether-aaa`, `high`) | Live Curbside (`9.0.0-rc.53`, `high`) |
-|---|---|---|
-| URL | `index.html?map=basin&fresneldev=1` | `https://deeek.org/fresnel-engine/curbside-city/index.html?play=1&view=chase&fresneldev=1` |
-| Backend / Tier | WebGPU / `high` | WebGPU / `high` |
-| Played | 15.7 min (20,036 frames, 0 s paused) | 15.1 min (46,048 frames, 0 s paused) |
-| First frame / ready | 13,522 ms / 13,792 ms | 7,843 ms / 27,815 ms |
-| **Median (`p50`)** | **48 ms** | **18.75 ms** |
-| **p95 / p99** | **56.5 ms / 62 ms** (**MISSED** 30 fps) | **25.75 ms / 38.75 ms** (**within target**) |
-| Drift (first 2 min → last 5 min) | 58.8 → 53.4 ms (`-9%`) | 27.4 → 21.8 ms (`-20%`) |
-| Long frames (>50 / >250 / >1000 ms) | 6,819 / 3 / 1 | 26 / 0 / 0 |
-| Worst stalls | `1,297.3 ms` @ 13.5 s (compile), `976.2 ms` @ 616.7 s (wait), `913 ms` @ 617.6 s (compile on rematch) | `170.9 ms` @ 27.7 s (compile), `101.9 ms` @ 27.8 s (compile), `99.7 ms` @ 611.3 s (wait) |
-| Draws / Tris | 1,096–2,743 draws / 371k–486k tris | 128–356 draws / 439k–1,194k tris |
-| Textures (end) | 231.4 MB (94 → 95 tex) | 268.1 MB (146 → 146 tex) |
-| Script memory (end) | 150.9 MB | 299.9 MB |
-| Geometries | 339 → 447 (**+108**) | 544 → 546 (+2) |
-| Console errors | 0 | **4** (`hyper-impostor:*` Tint IR) |
+| Metric | TETHER Before (`570e87a`, `high`) | TETHER After (`2e2a3e4`, `high`) | Live Curbside (`9.0.0-rc.53`, `high`) |
+|---|---|---|---|
+| URL | `index.html?map=basin&fresneldev=1` | `index.html?map=basin&fresneldev=1` | `https://deeek.org/fresnel-engine/curbside-city/index.html?play=1&view=chase&fresneldev=1` |
+| Backend / Tier | WebGPU / `high` | WebGPU / `high` | WebGPU / `high` |
+| Played | 15.7 min (20,036 frames, 0 s paused) | 15.3 min (36,639 frames, 0 s paused) | 15.1 min (46,048 frames, 0 s paused) |
+| First frame / ready | 13,522 ms / 13,792 ms | 11,579 ms / 11,701 ms | 7,843 ms / 27,815 ms |
+| **Median (`p50`)** | 48 ms | **25.25 ms** (−47%) | 18.75 ms |
+| **p95 / p99** | 56.5 ms / 62 ms (MISSED) | **32.5 ms / 36.5 ms** (last 5m p95: 33.5 ms, +0.2 ms over) | 25.75 ms / 38.75 ms (within target) |
+| Drift | 58.8 → 53.4 ms (`-9%`) | 31.0 → 33.5 ms p95 (`+8%`) | 27.4 → 21.8 ms (`-20%`) |
+| Long frames (>50 / >250 / >1000 ms) | 6,819 / 3 / 1 | **34 / 3 / 0** (−99.5% `>50 ms`) | 26 / 0 / 0 |
+| Pipeline compiles / Shader builds | 18 (`3,578 ms`) / 53 (`4,014 ms`) | **6 (`1,425 ms`) / 2 (`128 ms`)** | 2 early (`170.9`, `101.9 ms`) |
+| Worst stalls | `1,297.3 ms` @ 13.5 s (compile), `976.2 ms` @ 616.7 s (wait), `913 ms` @ 617.6 s (compile) | `916.8 ms` @ 613.1 s (wait), `662.7 ms` @ 11.6 s (compile), `319.1 ms` @ 613.5 s (compile on rematch) | `170.9 ms` @ 27.7 s (compile), `101.9 ms` @ 27.8 s (compile), `99.7 ms` @ 611.3 s (wait) |
+| Draws / Tris | 1,096–2,743 draws / 371k–486k tris | **351–1,300 draws** / 292k–477k tris | 128–356 draws / 439k–1,194k tris |
+| Textures (end) | 231.4 MB (94 → 95 tex) | 233.4 MB (101 → 101 tex) | 268.1 MB (146 → 146 tex) |
+| Script memory (end) | 150.9 MB | **116.1 MB** (−23%) | 299.9 MB |
+| Geometries | 339 → 447 (+108) | 313 → 357 (flat 4.7–9.7m) → 415 on rematch* | 544 → 546 (+2) |
+| Console errors | 0 | 0 | 4 before fix → **0 after live `flatSwizzles.ts` fix** |
+
+*\*Post-capture follow-up patched uncached `bladeGroup()`/`shieldBubble()` geometries in `models.ts`, disposed `shield.material` in `releaseFrames()`, and prewarmed `cloakMat` on a `SkinnedMesh` (`render.ts`). Verified baseline `277` geos, `beaconDelta: +1`, `rematchDelta: 0`, `test:tether:ui` & `test:tether:offline` passed.*
 
 ### Faults Recorded — TETHER (open follow-ups)
 1. **Draw-call bottleneck (`2,017–2,743` draws on `high`):** Primarily unmerged bot frame GLB sub-meshes + uninstanced props, holding `p50` at 48 ms (~21 fps) on Quadro P1000 instead of 60 fps.
