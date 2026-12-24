@@ -1,12 +1,13 @@
-/* --- A place's name on coming into it, as in a film (travel/placeTitle.ts): over the 3D view, under the HUD --- */
+/* --- A place's name on coming into it, as in a film (travel/placeTitle.ts): in the HUD's
+   place for area names (ui/hud.css), so it is clear of the radar and the thumbs in every layout --- */
 #place-title {
-  position: fixed;
-  left: max(6vw, calc(env(safe-area-inset-left) + 18px));
-  bottom: max(15vh, calc(env(safe-area-inset-bottom) + 84px));
-  z-index: 6;
+  grid-area: area;
+  /* As wide as it likes, without making the columns below any wider: the buttons beside the radar stay put. */
+  width: 0;
+  white-space: nowrap;
   color: var(--ink);
   font-family: var(--display-font);
-  pointer-events: none;
+  direction: ltr;
   /* Read on pale fog as on the night: a soft shade of its own behind it. */
   text-shadow: 0 1px 3px rgb(8 14 22 / 0.7), 0 1px 18px rgb(8 14 22 / 0.6), 0 0 44px rgb(8 14 22 / 0.45);
   opacity: 0;
@@ -47,12 +48,21 @@
   100% { opacity: 0; transform: translate3d(6px, 0, 0); }
 }
 
-/* Thumbs hold the lower corners: the title goes above them. */
-@media (pointer: coarse) {
-  #place-title {
-    bottom: auto;
-    top: max(20vh, calc(env(safe-area-inset-top) + 92px));
-  }
+/* A street's name waits till the town's is read. */
+#place-title:not([hidden]) ~ .ui-area-card {
+  visibility: hidden;
+}
+
+/* With the radar on the right, it ends there. */
+body[data-device='touch'][data-hand='left'] #place-title {
+  display: grid;
+  justify-items: end;
+  justify-content: end;
+  text-align: right;
+}
+
+body[data-device='touch'][data-hand='left'] #place-title[hidden] {
+  display: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

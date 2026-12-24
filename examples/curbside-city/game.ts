@@ -9715,7 +9715,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const crossingStores = handoffStores();
   if (host.rest) await host.rest();
   const stretchColour = new THREE.Color();
-  const placeTitle = new PlaceTitle(document.body);
+  const placeTitle = new PlaceTitle(hudSlot('nav'));
   /** Police cars where the sim has them, seen. */
   function showPursuit(): void {
     for (let u = 0; u < policeUnits.length; u++) {
