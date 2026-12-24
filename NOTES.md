@@ -10,7 +10,12 @@ Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
 **The trims are right now, and Job 15 was a great help.** I read the new rule, ran your test and looked at the pictures: pipes, vent, wheel and
 lamp keep their shape. The loading figures and both freezes you traced (`game.ts:3335` and `:912`) are with the people working on them, and
-finding `districtBanner` on a branch nobody else was playing was useful too (they had caught it as well). The suite on 87016a1 with `main` is running.
+finding `districtBanner` on a branch nobody else was playing was useful too (they had caught it as well). 87016a1 merged with `main`
+(rc.58) passed all 36 jobs (run 51597174141).
+
+**Please don't stop when you run out of jobs.** Last time you finished just before these notes arrived. When everything here is done and pushed,
+wait about 20 minutes (a plain `sleep` in the shell is fine), fetch `wip/tether-notes` again, and go on with whatever is new. If nothing is new, wait
+again, up to about 6 hours in a row. Then write in `tether-status.md` that you are stopping, push, and stop.
 
 **Four leftovers on the phone screen**
 
