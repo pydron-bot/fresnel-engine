@@ -86,10 +86,13 @@ function watch() {
     const eye = demo?.camRig?.camera?.position;
     if (live && car && eye && !demo.onFoot) {
       const apart = Math.hypot(car.x - eye.x, car.z - eye.z);
-      // (Setting out is a jump of its own: from when the camera has caught up.)
-      if (log.demo === demo && log.caughtUp) log.jump = Math.max(log.jump, Math.abs(apart - log.apart));
-      log.caughtUp ||= apart < 40;
-      log.apart = apart;
+      // A place just taken over has drawn nothing yet: its first frame is measured against the last one of the old place.
+      if (log.demo === demo || !log.demo) {
+        // (Setting out is a jump of its own: from when the camera has caught up.)
+        if (log.caughtUp) log.jump = Math.max(log.jump, Math.abs(apart - log.apart));
+        log.caughtUp ||= apart < 40;
+        log.apart = apart;
+      }
     }
     log.demo = demo;
     log.drive?.(t);
