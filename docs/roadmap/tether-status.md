@@ -2,6 +2,45 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-24 — Job 5 complete: visual/compile fixes, instanced particles & skyline, 72/72 real-GPU sweep
+
+### What's done
+- **`examples/tethered/src/client/gantry.ts`:** Lifted crate-top trim caps `+0.015 m` (`b.max.y - 0.08 -> b.max.y - 0.065`) — eliminated `nightfall` crate-top z-fighting (verified in `verify_nightfall_crates.png`).
+- **`examples/tethered/src/style.css`:** Moved `.hud.obj-on .banner` from `142px -> 172px` (`100px -> 128px` mobile) — cleared `deepcut` assault base status line (verified in `verify_deepcut_banner.png`).
+- **`examples/tethered/src/client/hud.ts`:** Deduplicated nearby identical `enemy`/`vehicle`/`repair` pings (`< 38 px`, same `kind` + `label`), while keeping `×N` clustering only on rally/attack/defend (`prio >= 2`).
+- **`examples/tethered/src/client/sky.ts`:** Batched desktop skyline blinkers & smoke plumes (~40 `Sprite` draw calls) into 2 `InstancedMesh` billboard quads (`aColorAlpha` + `texture(dot, uv())`), keeping mobile at exactly 2 static meshes. Updated `tests/tethered/orbit.test.ts` to strictly assert `0` batches on mobile and `2` on desktop.
+- **`examples/tethered/src/client/render.ts`:**
+  - Replaced up to 600 individual particle `Sprite`/`SpriteMaterial` draws with 2 `InstancedMesh` billboard quads (`normalParticles` + `addParticles`).
+  - Set terrain shadow bias (`normalBias = 0.095`, `bias = -0.00065` when `world.map.terrain` is set) — eliminated `basin` diagonal terrain shadow-acne stripes (verified in `verify_basin_shadows.png`).
+  - Prewarmed cloak shaders against actual `SkinnedMesh` layouts from `this.frames` (both Union & Company teams, matching `color` attribute, `castShadow`, and bone count).
+  - Capped opt-in `setMotionBlur` multiplier from `0.34 -> 0.12`.
+- **`examples/tethered/src/main.ts`:** Defaulted `motionBlur` to `0` after clean A/B (`real_mb_0.png` vs `real_mb_0.5.png`) proved the 10-tap unjittered blur caused heavy horizontal ghost trails on fast-moving bots in chase cam (`cloaked: []`).
+
+### What was measured (Quadro P1000, Vulkan, Chromium `153.0.8010.12`)
+- **Targeted checks:**
+  - 80 simultaneous particles (40 additive + 40 smoke): **`+2` draw calls total** (down from 80).
+  - Mid-match cloak on both Union & Company `SkinnedMesh`es: `44.5 ms` (~2 frames total, no compile stall).
+  - Motion-blur A/B on `basin` chase cam: `0` completely eliminates ghost trails on `Rivet` and spawn-pod teammate.
+- **Full 72-config sweep (`9` maps × `phone`/`medium`/`high`/`ultra` × WebGPU/WebGL 2) — `72/72` clean, `0` console errors:**
+  - WebGPU `phone` (all 9): locked 60 fps (`p50=16.7 / p95=16.7–16.8 / max=16.8 ms`), `248–433` draws.
+  - WebGPU `medium` (all 9): locked 60 fps (`p50=16.7 / p95=16.7–16.8 ms`), `365–577` draws.
+  - WebGPU `high` (all 9): **`p50=16.7 ms` on all 9 maps**, `p95=16.8–33.4 ms`, **`575–944` draws** (down from `903–1,546` in Job 3).
+  - WebGPU `ultra` (all 9): `p50=16.7 ms` on 8/9 (`rift 33.3`), `p95=33.3–33.4 ms`, `582–949` draws.
+  - WebGL 2 `phone` (all 9): locked 60 fps (`p50=16.7 / p95=16.7–16.8 ms`), `248–433` draws.
+  - WebGL 2 `medium` (all 9): **`p50=16.7 ms` on all 9 maps**, `p95=16.7–33.4 ms`, `365–577` draws.
+  - WebGL 2 `high` (all 9): **`p50=16.7 ms` on `yard`, `smelter`, `nightfall`** (`569–619` draws); `33.3 ms` on `terminal`, `deepcut`, `railhead`, `basin`, `rift`, `range` (`600–948` draws).
+  - WebGL 2 `ultra` (all 9): `p50=16.7 ms` on `nightfall`, `33.3 ms` on the other 8 (`p95=33.4–50.0 ms`).
+  - Note: 6 `webgl high/ultra` maps (`range`, `terminal`, `deepcut`, `railhead`, `rift`) timed out on reused tab #63–72 with `0` errors; re-testing all 6 in fresh browser contexts passed in `16.4–19.2 s` with `0` errors each.
+- **Visual inspection:** Inspected `verify_nightfall_crates.png`, `verify_basin_shadows.png`, `verify_deepcut_banner.png`, `real_mb_0.png`, `real_mb_0.5.png`, `mat_webgpu_high_basin.png`, `mat_webgpu_high_nightfall.png`, `mat_webgl_high_smelter.png`, `mat_webgl_high_terminal.png`.
+- **Tests:** `typecheck`, `build:tether`, `vitest run tests/tethered` (`38/38` files), `test:tether:ui`, and `test:tether:offline` (`126` cached files) all passed.
+
+### Next
+- Re-run 15.3m WebGPU `high` TETHER capture to confirm Job 5 brings `p95` well under `33.3 ms` (`within target`) and eliminates the `66.5 ms` `tether-cloak-ally` mid-match compile.
+- Re-run clean 20-config live Curbside check on `9.0.0-rc.56` (Job 6).
+
+### Blocked / Questions
+- None.
+
 ## 2026-12-24 — Job 4 complete: merged `origin/main` (`9.0.0-rc.56`) into `feat/tether-aaa` (`8071e3de`)
 
 ### What's done
