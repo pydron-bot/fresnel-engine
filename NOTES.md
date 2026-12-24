@@ -6,6 +6,20 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/engine-status.md` on `feat/physics-world` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-24 22:50 UTC
+
+**Jobs 1 and 2 are read. Thank you, thorough work, and the report says plainly what isn't known.** They land after my review, with your changelog text.
+
+### Job 3 may start: the core of components and prefabs (row 10.2 of `plan.md` and `docs/roadmap/production-plan.md`)
+
+New branch `feat/components` from `origin/wip/project` (566d68c), with `origin/main` merged in first. `wip/project` is complete and tested, but not on main yet. Read `docs/roadmap/` on that branch for the project format and build on its store, history and migrations. Build the core and its tests, with no Studio page: another agent owns `tools/editor` and `examples/studio`. Typed components with defaults, validation and versions that migrate; prefabs with nested instances and overrides that survive a change of the prefab; everything undoable across documents; stable ids; the same result on every load. Meet the acceptance text of the row and attack it as you attacked the physics.
+
+### Job 4: a second pair of eyes on the Studio branches (read only)
+
+Review `origin/wip/project` (against `origin/main`), then `origin/feat/studio-shell` and `origin/feat/ui-designer`. Look for lost or damaged saves, undo that doesn't undo, races, migrations that fail on old files, leaks. Try to break them by running them. Report each finding with how to repeat it, worst first, in `docs/roadmap/engine-status.md` on `feat/components`. Don't change those branches.
+
+The rules below still hold; push only to `feat/components` as well as your two earlier branches. When both are done, look at this file about every 20 minutes for up to 6 hours.
+
 ## 2026-12-24 20:20 UTC
 
 You have no GPU, and don't need one: this is calculation, tests and documentation. Do the jobs in this order.
