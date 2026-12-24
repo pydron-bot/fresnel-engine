@@ -26,7 +26,7 @@ Choose a task here. The [support matrix](support.md) records which checks run in
 | Characters | [Athlete](characterDetail.md) · [Locomotion](movement.md) · [Terrain](trail.md) · [Reach](reach18.md) · [Protective steps](stepRecovery.md) · [Diagonal steps](step17.md) · [Falls](fall.md) · [Balance](balance8.md) · [Workbench](workbench.md) |
 | Simulation | [Crowds](crowd19.md) · [Handling](driving16.md) · [Cockpit](cockpit.md) · [Rigid fragments](rigid8.md) · [Opt-in game experiments](games.md) |
 | Networking | [Replication](networking.md) · [Loss trials](replication-trials.md) · [Relay and reconciliation](sync22.md) |
-| Performance and delivery | [Adaptive quality](adaptive8.md) · [Mobile budgets](mobile-budget.md) · [Frame pacing](frame23.md) · [Package verification](packaging9.md) |
+| Performance and delivery | [Adaptive quality](adaptive8.md) · [Mobile budgets](mobile-budget.md) · [Frame pacing](frame23.md) · [Simulation cost](simulation-cost.md) · [Package verification](packaging9.md) |
 
 ## Start locally
 
@@ -192,8 +192,8 @@ node scripts/bench-hierarchy.mjs
 npm run build:studio
 npm run build:demo
 npx playwright install chromium
-xvfb-run -a npm run test:studio -- --webgpu
-xvfb-run -a npm run test:studio -- --vulkan
+npm run test:studio
+npm run test:studio -- --webgpu
 xvfb-run -a npm run test:roadmap -- --webgpu --cycles --games
 xvfb-run -a npm run test:roadmap -- --cycles --games
 xvfb-run -a node scripts/game-controls.mjs
@@ -206,6 +206,6 @@ The visual lab check opens Wet streets, Cloud Lab and Render Lab in clean contex
 
 The `--cycles` check switches to High and records six Studio Play and Stop cycles. After warm-up it compares the texture, geometry and render target counts in the same mode and resolution. The `--games` check runs a full 240-frame Tethered sample, explicitly triggers a phone-tier flash and checks Curbside weather progression.
 
-The last four commands target Linux with a working Vulkan driver. Run the default `npm run test:studio` for headless WebGL 2. The roadmap check needs the production showcase under `dist-demo`. To save browser evidence, set `ROADMAP_SHOTS` to an output directory. Build the library before launching Workbench.
+The last four commands target Linux with a working Vulkan driver. `npm run test:studio` draws in software and needs neither; `FRESNEL_GPU=1` puts it on that driver. The roadmap check needs the production showcase under `dist-demo`. To save browser evidence, set `ROADMAP_SHOTS` to an output directory. Build the library before launching Workbench.
 
 See [remaining production checks](../../plan.md#next-work-for-90). The research gate for strict walking handoff is marked as an expected failure. A passing test suite does not certify unassisted balance.

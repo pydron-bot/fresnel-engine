@@ -17,6 +17,7 @@
  *    heap allocations.
  */
 import * as THREE from 'three';
+import { hypot2, hypot3 } from '../core/math2d';
 import { humanoidDims, type HumanoidBone, type HumanoidDims, type HumanoidProportions } from '../assets/humanoid/rig';
 
 /** 21 rigid-body links (R4: +hands, +toes, +clavicles) driving the engine's 18-bone humanoid hierarchy. */
@@ -380,6 +381,12 @@ export class ArticulatedHumanoid {
   private readonly v5 = new THREE.Vector3();
   private readonly v6 = new THREE.Vector3();
   private readonly v7 = new THREE.Vector3();
+  /** Length of the substep being solved, s. */
+  private h = 0.005;
+  /** What `angularInvMass` and `positionalInvMass` found: a number handed back would be one more for the collector. */
+  private w = 0.5;
+  /** The motor being solved: its compliance and damping, the most it can give this substep, and the share of that it asked. */
+  private readonly drive = { compliance: 0.5, tauD: 0.5, cap: 0.5, load: 0.5 };
   private readonly q1 = new THREE.Quaternion();
   private readonly q2 = new THREE.Quaternion();
   private readonly q3 = new THREE.Quaternion();
@@ -1148,7 +1155,7 @@ export class ArticulatedHumanoid {
       const dx = (w1L.x - w0L.x) * I.x;
       const dy = (w1L.y - w0L.y) * I.y;
       const dz = (w1L.z - w0L.z) * I.z;
-      this.assistStats.angularImpulse += Math.hypot(dx, dy, dz);
+      this.assistStats.angularImpulse += hypot3(dx, dy, dz);
       const ke0 = 0.5 * (I.x * w0L.x * w0L.x + I.y * w0L.y * w0L.y + I.z * w0L.z * w0L.z);
       const ke1 = 0.5 * (I.x * w1L.x * w1L.x + I.y * w1L.y * w1L.y + I.z * w1L.z * w1L.z);
       this.assistStats.work += Math.abs(ke1 - ke0);
@@ -1167,7 +1174,7 @@ export class ArticulatedHumanoid {
     // 1. World-frame upright orientation PD torque on pelvis (bounded by realistic hip/ankle capacity)
     const qErr = this.q1.copy(pelvis.quat).invert().premultiply(a.targetQuat);
     if (qErr.w < 0) qErr.set(-qErr.x, -qErr.y, -qErr.z, -qErr.w);
-    const sinHalf = Math.hypot(qErr.x, qErr.y, qErr.z);
+    const sinHalf = hypot3(qErr.x, qErr.y, qErr.z);
     if (sinHalf > 1e-6) {
       const angle = 2 * Math.atan2(sinHalf, qErr.w);
       this.v1.set(qErr.x / sinHalf, qErr.y / sinHalf, qErr.z / sinHalf).multiplyScalar(angle * a.kpOrient * supportScale);
@@ -1222,7 +1229,7 @@ export class ArticulatedHumanoid {
       const invM = 1 / this.totalMass;
       let fx = -a.kpHoriz * (mx * invM - a.anchorX) - a.kdHoriz * vx * invM;
       let fz = -a.kpHoriz * (mz * invM - a.anchorZ) - a.kdHoriz * vz * invM;
-      const fl = Math.hypot(fx, fz);
+      const fl = hypot2(fx, fz);
       if (fl > a.maxHoriz) {
         fx *= a.maxHoriz / fl;
         fz *= a.maxHoriz / fl;
@@ -1279,6 +1286,7 @@ export class ArticulatedHumanoid {
     const safeDt = THREE.MathUtils.clamp(dt, 1e-4, 0.04);
     const substeps = Math.max(1, Math.round(this.config.substeps));
     const h = safeDt / substeps;
+    this.h = h;
     const gravity = env.gravity ?? this.config.gravity;
     this.lastGravity = gravity;
     const groundFriction = env.groundFriction ?? this.config.friction;
@@ -1304,44 +1312,18 @@ export class ArticulatedHumanoid {
       if (this.groundAssist.active) this.applyGroundAssistSubstep(h);
 
       // 1. Semi-implicit integration of positions & orientations
-      for (const b of this.bodies) {
-        if (b.kinematic) continue;
-        b.prevPos.copy(b.pos);
-        b.prevQuat.copy(b.quat);
-
-        b.vel.y += gravity * h;
-        // Mild air drag
-        const drag = Math.max(0, 1 - 0.12 * h);
-        b.vel.multiplyScalar(drag);
-        b.angVel.multiplyScalar(Math.max(0, 1 - 0.25 * h));
-        if (water) {
-          const f = this.submergedFraction(b, water);
-          if (f > 0) {
-            // Buoyancy: displaced water weight for the submerged fraction (volume = mass / body density).
-            const rhoRatio = (water.density ?? 1000) / (water.bodyDensity ?? 985);
-            b.vel.y += -gravity * rhoRatio * f * h;
-            // Implicit drag (stable for any coefficient and step).
-            b.vel.multiplyScalar(1 / (1 + (water.linearDrag ?? 2.2) * f * h));
-            b.angVel.multiplyScalar(1 / (1 + (water.angularDrag ?? 3) * f * h));
-            if (s === substeps - 1) submergedMass += f * b.mass;
-          }
-        }
-
-        b.pos.addScaledVector(b.vel, h);
-        this.preContactVy[b.index] = b.vel.y;
-        this.integrateQuat(b.quat, b.angVel, h);
-      }
+      submergedMass = this.integrate(h, gravity, water);
 
       // 2. Solve joint positional constraints + angular limits + force-limited motors (topological order)
       for (let k = 0; k < this.jointTopoOrder.length; k++) {
         const i = this.jointTopoOrder[k];
         const j = this.joints[i];
         const m = this.motors[i];
-        this.solveJointPosition(j, h);
-        this.solveJointLimits(j, h);
+        this.solveJointPosition(j);
+        this.solveJointLimits(j);
         if (m.strength > 1e-4 && this.config.motorScale > 1e-4) {
-          const load = this.solveJointMotor(j, m, h);
-          if (load > this.motorLoad[i]) this.motorLoad[i] = load;
+          this.solveJointMotor(j, m);
+          if (this.drive.load > this.motorLoad[i]) this.motorLoad[i] = this.drive.load;
         }
       }
 
@@ -1365,7 +1347,7 @@ export class ArticulatedHumanoid {
 
       // 5. Re-enforce joint positions lightly after contacts to keep skeleton watertight
       for (let k = 0; k < this.jointTopoOrder.length; k++) {
-        this.solveJointPosition(this.joints[this.jointTopoOrder[k]], h);
+        this.solveJointPosition(this.joints[this.jointTopoOrder[k]]);
       }
 
       // 5b. The joint pass above drags planted bodies (mostly the feet) a little each substep; with nothing
@@ -1380,19 +1362,7 @@ export class ArticulatedHumanoid {
       }
 
       // 6. Derive velocities from XPBD position/orientation deltas + joint velocity damping
-      const invH = 1 / h;
-      for (const b of this.bodies) {
-        if (b.kinematic) continue;
-        b.vel.subVectors(b.pos, b.prevPos).multiplyScalar(invH);
-        // Inelastic ground-contact restitution clamp (XPBD): positional projection turns impact depth
-        // into spurious upward rebound; zero it only on real descending impacts (not quiet micro-contact).
-        if (this.groundLambda[b.index] > 0 && this.preContactVy[b.index] < -0.4 && b.vel.y > 0) {
-          b.vel.y = 0;
-        }
-        this.deriveAngVel(b.prevQuat, b.quat, invH, b.angVel);
-        this.clampVelocities(b);
-      }
-
+      this.deriveVelocities(1 / h);
       this.applyJointVelocityDamping(h);
     }
 
@@ -1527,6 +1497,59 @@ export class ArticulatedHumanoid {
   }
 
   // ---- Internal XPBD helpers ------------------------------------------------------------------
+  // The solver's innermost sums are written out in plain numbers, each in the order three.js does it, so that they come
+  // to the same to the last bit: called on vectors, what V8 could not inline of them cost as much again as the sums.
+
+  /** Move and turn every body by its velocity for `h` s, under gravity, drag and water. Returns the mass under water. */
+  private integrate(h: number, gravity: number, water: ArticulatedWater | undefined): number {
+    let submergedMass = 0;
+    // Mild air drag
+    const drag = Math.max(0, 1 - 0.12 * h);
+    const spinDrag = Math.max(0, 1 - 0.25 * h);
+    for (let i = 0; i < this.bodies.length; i++) {
+      const b = this.bodies[i];
+      if (b.kinematic) continue;
+      b.prevPos.copy(b.pos);
+      b.prevQuat.copy(b.quat);
+
+      b.vel.y += gravity * h;
+      b.vel.multiplyScalar(drag);
+      b.angVel.multiplyScalar(spinDrag);
+      if (water) {
+        const f = this.submergedFraction(b, water);
+        if (f > 0) {
+          // Buoyancy: displaced water weight for the submerged fraction (volume = mass / body density).
+          const rhoRatio = (water.density ?? 1000) / (water.bodyDensity ?? 985);
+          b.vel.y += -gravity * rhoRatio * f * h;
+          // Implicit drag (stable for any coefficient and step).
+          b.vel.multiplyScalar(1 / (1 + (water.linearDrag ?? 2.2) * f * h));
+          b.angVel.multiplyScalar(1 / (1 + (water.angularDrag ?? 3) * f * h));
+          submergedMass += f * b.mass;
+        }
+      }
+
+      b.pos.addScaledVector(b.vel, h);
+      this.preContactVy[b.index] = b.vel.y;
+      this.integrateQuat(b.quat, b.angVel, h);
+    }
+    return submergedMass;
+  }
+
+  /** Each body's velocities from how far it moved and turned in the substep. */
+  private deriveVelocities(invH: number): void {
+    for (let i = 0; i < this.bodies.length; i++) {
+      const b = this.bodies[i];
+      if (b.kinematic) continue;
+      b.vel.subVectors(b.pos, b.prevPos).multiplyScalar(invH);
+      // Inelastic ground-contact restitution clamp (XPBD): positional projection turns impact depth
+      // into spurious upward rebound; zero it only on real descending impacts (not quiet micro-contact).
+      if (this.groundLambda[b.index] > 0 && this.preContactVy[b.index] < -0.4 && b.vel.y > 0) {
+        b.vel.y = 0;
+      }
+      this.deriveAngVel(b.prevQuat, b.quat, invH, b.angVel);
+      this.clampVelocities(b);
+    }
+  }
 
   private integrateQuat(q: THREE.Quaternion, w: THREE.Vector3, h: number): void {
     const wx = w.x * 0.5 * h;
@@ -1542,26 +1565,34 @@ export class ArticulatedHumanoid {
     q.normalize();
   }
 
-  private applyAngularDelta(q: THREE.Quaternion, dTheta: THREE.Vector3): void {
-    const dx = dTheta.x * 0.5;
-    const dy = dTheta.y * 0.5;
-    const dz = dTheta.z * 0.5;
+  /** Turn `q` by the small rotation `turn`: axis times angle, world space. */
+  private turnBy(q: THREE.Quaternion, turn: THREE.Vector3): void {
+    const dx = turn.x * 0.5;
+    const dy = turn.y * 0.5;
+    const dz = turn.z * 0.5;
     const qx = q.x, qy = q.y, qz = q.z, qw = q.w;
-    q.set(
-      qx + (dx * qw + dy * qz - dz * qy),
-      qy + (dy * qw + dz * qx - dx * qz),
-      qz + (dz * qw + dx * qy - dy * qx),
-      qw + (-dx * qx - dy * qy - dz * qz),
-    );
-    q.normalize();
+    const nx = qx + (dx * qw + dy * qz - dz * qy);
+    const ny = qy + (dy * qw + dz * qx - dx * qz);
+    const nz = qz + (dz * qw + dx * qy - dy * qx);
+    const nw = qw + (-dx * qx - dy * qy - dz * qz);
+    const len = Math.sqrt(nx * nx + ny * ny + nz * nz + nw * nw);
+    if (len === 0) {
+      q.set(0, 0, 0, 1);
+      return;
+    }
+    const inv = 1 / len;
+    q.set(nx * inv, ny * inv, nz * inv, nw * inv);
   }
 
   private deriveAngVel(qPrev: THREE.Quaternion, qCur: THREE.Quaternion, invH: number, out: THREE.Vector3): void {
     // dq = qCur * inv(qPrev)
-    this.q1.copy(qPrev).invert();
-    this.q2.multiplyQuaternions(qCur, this.q1);
-    const sign = this.q2.w < 0 ? -2 * invH : 2 * invH;
-    out.set(this.q2.x * sign, this.q2.y * sign, this.q2.z * sign);
+    const ax = qCur.x, ay = qCur.y, az = qCur.z, aw = qCur.w;
+    const bx = -qPrev.x, by = -qPrev.y, bz = -qPrev.z, bw = qPrev.w;
+    const w = aw * bw - ax * bx - ay * by - az * bz;
+    const sign = w < 0 ? -2 * invH : 2 * invH;
+    out.x = (ax * bw + aw * bx + ay * bz - az * by) * sign;
+    out.y = (ay * bw + aw * by + az * bx - ax * bz) * sign;
+    out.z = (az * bw + aw * bz + ax * by - ay * bx) * sign;
   }
 
   private clampVelocities(b: ArticulatedBodyLink): void {
@@ -1573,75 +1604,102 @@ export class ArticulatedHumanoid {
 
   /** out = R * diag(invInertiaLocal) * R^T * v */
   private applyWorldInvInertia(b: ArticulatedBodyLink, v: THREE.Vector3, out: THREE.Vector3): THREE.Vector3 {
-    this.q4.copy(b.quat).invert();
-    out.copy(v).applyQuaternion(this.q4);
-    out.x *= b.invInertiaLocal.x;
-    out.y *= b.invInertiaLocal.y;
-    out.z *= b.invInertiaLocal.z;
-    out.applyQuaternion(b.quat);
+    const qx = b.quat.x, qy = b.quat.y, qz = b.quat.z, qw = b.quat.w;
+    const vx = v.x, vy = v.y, vz = v.z;
+    let tx = 2 * (-qy * vz - -qz * vy);
+    let ty = 2 * (-qz * vx - -qx * vz);
+    let tz = 2 * (-qx * vy - -qy * vx);
+    const lx = (vx + qw * tx + -qy * tz - -qz * ty) * b.invInertiaLocal.x;
+    const ly = (vy + qw * ty + -qz * tx - -qx * tz) * b.invInertiaLocal.y;
+    const lz = (vz + qw * tz + -qx * ty - -qy * tx) * b.invInertiaLocal.z;
+    tx = 2 * (qy * lz - qz * ly);
+    ty = 2 * (qz * lx - qx * lz);
+    tz = 2 * (qx * ly - qy * lx);
+    out.x = lx + qw * tx + qy * tz - qz * ty;
+    out.y = ly + qw * ty + qz * tx - qx * tz;
+    out.z = lz + qw * tz + qx * ty - qy * tx;
     return out;
   }
 
   /** out = R * diag(inertiaLocal) * R^T * v */
   private applyWorldInertia(b: ArticulatedBodyLink, v: THREE.Vector3, out: THREE.Vector3): THREE.Vector3 {
-    this.q4.copy(b.quat).invert();
-    out.copy(v).applyQuaternion(this.q4);
-    out.x *= b.inertiaLocal.x;
-    out.y *= b.inertiaLocal.y;
-    out.z *= b.inertiaLocal.z;
-    out.applyQuaternion(b.quat);
+    const qx = b.quat.x, qy = b.quat.y, qz = b.quat.z, qw = b.quat.w;
+    const vx = v.x, vy = v.y, vz = v.z;
+    let tx = 2 * (-qy * vz - -qz * vy);
+    let ty = 2 * (-qz * vx - -qx * vz);
+    let tz = 2 * (-qx * vy - -qy * vx);
+    const lx = (vx + qw * tx + -qy * tz - -qz * ty) * b.inertiaLocal.x;
+    const ly = (vy + qw * ty + -qz * tx - -qx * tz) * b.inertiaLocal.y;
+    const lz = (vz + qw * tz + -qx * ty - -qy * tx) * b.inertiaLocal.z;
+    tx = 2 * (qy * lz - qz * ly);
+    ty = 2 * (qz * lx - qx * lz);
+    tz = 2 * (qx * ly - qy * lx);
+    out.x = lx + qw * tx + qy * tz - qz * ty;
+    out.y = ly + qw * ty + qz * tx - qx * tz;
+    out.z = lz + qw * tz + qx * ty - qy * tx;
     return out;
   }
 
-  /** Generalized inverse mass for an angular constraint along world unit axis `n`. */
-  private angularInvMass(b: ArticulatedBodyLink, n: THREE.Vector3): number {
-    if (b.kinematic) return 0;
-    this.q4.copy(b.quat).invert();
-    const localN = this.v7.copy(n).applyQuaternion(this.q4);
-    return (
-      localN.x * localN.x * b.invInertiaLocal.x +
-      localN.y * localN.y * b.invInertiaLocal.y +
-      localN.z * localN.z * b.invInertiaLocal.z
-    );
+  /** Turn `b` as the angular impulse `p` turns it: by R * diag(invInertiaLocal) * R^T * p. */
+  private applyAngularImpulse(b: ArticulatedBodyLink, p: THREE.Vector3): void {
+    this.turnBy(b.quat, this.applyWorldInvInertia(b, p, this.v7));
   }
 
-  /** Generalized inverse mass for a positional constraint at world offset `r` along unit normal `n`. */
-  private positionalInvMass(b: ArticulatedBodyLink, r: THREE.Vector3, n: THREE.Vector3): number {
-    if (b.kinematic) return 0;
-    const rxn = this.v6.crossVectors(r, n);
-    return b.invMass + this.angularInvMass(b, rxn);
+  /** Generalized inverse mass for an angular constraint along world axis `n`, into `w`. */
+  private angularInvMass(b: ArticulatedBodyLink, n: THREE.Vector3): void {
+    if (b.kinematic) {
+      this.w = 0;
+      return;
+    }
+    const nx = n.x, ny = n.y, nz = n.z;
+    const qx = -b.quat.x, qy = -b.quat.y, qz = -b.quat.z, qw = b.quat.w;
+    const tx = 2 * (qy * nz - qz * ny);
+    const ty = 2 * (qz * nx - qx * nz);
+    const tz = 2 * (qx * ny - qy * nx);
+    const x = nx + qw * tx + qy * tz - qz * ty;
+    const y = ny + qw * ty + qz * tx - qx * tz;
+    const z = nz + qw * tz + qx * ty - qy * tx;
+    const inv = b.invInertiaLocal;
+    this.w = x * x * inv.x + y * y * inv.y + z * z * inv.z;
   }
 
-  private solveJointPosition(j: ArticulatedJointSpec, h: number): void {
+  /** Generalized inverse mass for a positional constraint at world offset `r` along unit normal `n`, into `w`. */
+  private positionalInvMass(b: ArticulatedBodyLink, r: THREE.Vector3, n: THREE.Vector3): void {
+    this.angularInvMass(b, this.v6.set(r.y * n.z - r.z * n.y, r.z * n.x - r.x * n.z, r.x * n.y - r.y * n.x));
+    if (!b.kinematic) this.w = b.invMass + this.w;
+  }
+
+  private solveJointPosition(j: ArticulatedJointSpec): void {
     const a = this.bodies[j.parent];
     const b = this.bodies[j.child];
     const rA = this.v1.copy(j.localAnchorA).applyQuaternion(a.quat);
     const rB = this.v2.copy(j.localAnchorB).applyQuaternion(b.quat);
-    // Error dx = (b.pos + rB) - (a.pos + rA)
-    const dx = this.v3.copy(b.pos).add(rB).sub(a.pos).sub(rA);
-    const c = dx.length();
+    // Error = (b.pos + rB) - (a.pos + rA)
+    const dx = b.pos.x + rB.x - a.pos.x - rA.x;
+    const dy = b.pos.y + rB.y - a.pos.y - rA.y;
+    const dz = b.pos.z + rB.z - a.pos.z - rA.z;
+    const c = Math.sqrt(dx * dx + dy * dy + dz * dz);
     if (c < 1e-6) return;
-    const n = dx.multiplyScalar(1 / c);
+    const inv = 1 / c;
+    const n = this.v3.set(dx * inv, dy * inv, dz * inv);
 
-    const wA = this.positionalInvMass(a, rA, n);
-    const wB = this.positionalInvMass(b, rB, n);
+    this.positionalInvMass(a, rA, n);
+    const wA = this.w;
+    this.positionalInvMass(b, rB, n);
+    const wB = this.w;
     if (wA + wB < 1e-10) return;
-    const denom = wA + wB + 1e-6 / (h * h);
+    const denom = wA + wB + 1e-6 / (this.h * this.h);
     const lambda = -c / denom;
 
     // p = lambda * n (impulse applied to B; -p applied to A)
-    const p = this.v4.copy(n).multiplyScalar(lambda);
+    const p = this.v4.set(n.x * lambda, n.y * lambda, n.z * lambda);
     if (!b.kinematic) {
       b.pos.addScaledVector(p, b.invMass);
-      const rBxP = this.v5.crossVectors(rB, p);
-      this.applyWorldInvInertia(b, rBxP, this.v6);
-      this.applyAngularDelta(b.quat, this.v6);
+      this.applyAngularImpulse(b, this.v5.crossVectors(rB, p));
     }
     if (!a.kinematic) {
       a.pos.addScaledVector(p, -a.invMass);
-      const rAxP = this.v5.crossVectors(rA, p).negate();
-      this.applyWorldInvInertia(a, rAxP, this.v6);
-      this.applyAngularDelta(a.quat, this.v6);
+      this.applyAngularImpulse(a, this.v5.crossVectors(rA, p).negate());
     }
   }
 
@@ -1651,106 +1709,99 @@ export class ArticulatedHumanoid {
     b: ArticulatedBodyLink,
     corr: THREE.Vector3,
     compliance: number,
-    h: number,
-    maxImpulse = Infinity,
-  ): number {
-    const theta = corr.length();
-    if (theta < 1e-6) return 0;
-    const n = this.v5.copy(corr).multiplyScalar(1 / theta);
-    const wA = this.angularInvMass(a, n);
-    const wB = this.angularInvMass(b, n);
-    const denom = wA + wB + compliance / (h * h);
-    if (denom < 1e-10) return 0;
+  ): void {
+    const theta = Math.sqrt(corr.x * corr.x + corr.y * corr.y + corr.z * corr.z);
+    if (theta < 1e-6) return;
+    const inv = 1 / theta;
+    const n = this.v6.set(corr.x * inv, corr.y * inv, corr.z * inv);
+    this.angularInvMass(a, n);
+    const wA = this.w;
+    this.angularInvMass(b, n);
+    const wB = this.w;
+    const denom = wA + wB + compliance / (this.h * this.h);
+    if (denom < 1e-10) return;
 
-    let dLambda = theta / denom;
-    // Fraction of the cap this correction asked for (≥ 1 = clamped), for `motorLoad`.
-    const load = maxImpulse < Infinity && maxImpulse > 0 ? dLambda / maxImpulse : 0;
-    if (dLambda > maxImpulse) dLambda = maxImpulse;
-
-    const p = this.v6.copy(n).multiplyScalar(dLambda);
+    const p = n.multiplyScalar(theta / denom);
     // Apply +p to B and -p to A (equal and opposite internal torque)
     if (!b.kinematic) {
-      this.applyWorldInvInertia(b, p, this.v7);
-      this.applyAngularDelta(b.quat, this.v7);
+      this.applyAngularImpulse(b, p);
     }
     if (!a.kinematic) {
       p.negate();
-      this.applyWorldInvInertia(a, p, this.v7);
-      this.applyAngularDelta(a.quat, this.v7);
+      this.applyAngularImpulse(a, p);
     }
-    return load;
   }
 
-  private solveJointLimits(j: ArticulatedJointSpec, h: number): void {
+  private solveJointLimits(j: ArticulatedJointSpec): void {
     const a = this.bodies[j.parent];
     const b = this.bodies[j.child];
 
     if (j.kind === 'hinge') {
-      // 1. Align hinge axis on child with hinge axis on parent
-      let axA = this.v1.copy(j.axis).applyQuaternion(a.quat);
-      const axB = this.v2.copy(j.axis).applyQuaternion(b.quat);
-      const alignCorr = this.v3.crossVectors(axB, axA);
-      const alignSin = alignCorr.length();
-      const alignCos = axB.dot(axA);
-      if (alignSin > 1e-6) {
-        // Rotate by the true misalignment angle (the bare cross product is only sin(angle)).
-        alignCorr.multiplyScalar(Math.atan2(alignSin, alignCos) / alignSin);
-      } else if (alignCos < 0) {
-        // Antiparallel (180°): the cross product vanishes; flip about any axis perpendicular to axA.
-        alignCorr.crossVectors(axA, Math.abs(axA.y) < 0.9 ? this.v4.set(0, 1, 0) : this.v4.set(1, 0, 0));
-        alignCorr.normalize().multiplyScalar(Math.PI);
-      }
-      this.applyAngularConstraint(a, b, alignCorr, j.limitCompliance * 0.25, h);
-      // The alignment pass may have rotated the parent: measure the hinge angle about its current axis.
-      axA = this.v1.copy(j.axis).applyQuaternion(a.quat);
-
-      // 2. Measure hinge angle around axA using perpendicular reference (0, -1, 0)
-      const refA = this.v3.set(0, -1, 0).applyQuaternion(a.quat);
-      const refB = this.v4.set(0, -1, 0).applyQuaternion(b.quat);
-      const sinA = this.v5.crossVectors(refA, refB).dot(axA);
-      const cosA = THREE.MathUtils.clamp(refA.dot(refB), -1, 1);
-      const angle = Math.atan2(sinA, cosA);
-
-      if (angle < j.minAngle) {
-        const corr = this.v4.copy(axA).multiplyScalar(j.minAngle - angle);
-        this.applyAngularConstraint(a, b, corr, j.limitCompliance, h);
-      } else if (angle > j.maxAngle) {
-        const corr = this.v4.copy(axA).multiplyScalar(j.maxAngle - angle);
-        this.applyAngularConstraint(a, b, corr, j.limitCompliance, h);
-      }
+      this.solveHingeLimits(a, b, j);
       return;
     }
 
     // 3-DOF Swing-Twist decomposition in parent local frame: qRel = inv(qA) * qB
-    const qRel = this.q1.copy(a.quat).invert().multiply(b.quat);
-    if (qRel.w < 0) qRel.set(-qRel.x, -qRel.y, -qRel.z, -qRel.w);
+    const ax = -a.quat.x, ay = -a.quat.y, az = -a.quat.z, aw = a.quat.w;
+    const bx = b.quat.x, by = b.quat.y, bz = b.quat.z, bw = b.quat.w;
+    let rx = ax * bw + aw * bx + ay * bz - az * by;
+    let ry = ay * bw + aw * by + az * bx - ax * bz;
+    let rz = az * bw + aw * bz + ax * by - ay * bx;
+    let rw = aw * bw - ax * bx - ay * by - az * bz;
+    if (rw < 0) {
+      rx = -rx;
+      ry = -ry;
+      rz = -rz;
+      rw = -rw;
+    }
 
     // Project vector part onto twist axis to extract twist quaternion
-    const dot = qRel.x * j.axis.x + qRel.y * j.axis.y + qRel.z * j.axis.z;
-    const qTwist = this.q2.set(j.axis.x * dot, j.axis.y * dot, j.axis.z * dot, qRel.w);
-    if (qTwist.lengthSq() > 1e-12) qTwist.normalize();
-    else qTwist.identity();
+    const axis = j.axis;
+    const dot = rx * axis.x + ry * axis.y + rz * axis.z;
+    let tx = axis.x * dot, ty = axis.y * dot, tz = axis.z * dot, tw = rw;
+    const t2 = tx * tx + ty * ty + tz * tz + tw * tw;
+    if (t2 > 1e-12) {
+      const inv = 1 / Math.sqrt(t2);
+      tx *= inv;
+      ty *= inv;
+      tz *= inv;
+      tw *= inv;
+    } else {
+      tx = ty = tz = 0;
+      tw = 1;
+    }
 
     // Swing = qRel * inv(qTwist)
-    const qSwing = this.q3.copy(qTwist).invert().premultiply(qRel);
-    if (qSwing.w < 0) qSwing.set(-qSwing.x, -qSwing.y, -qSwing.z, -qSwing.w);
+    tx = -tx;
+    ty = -ty;
+    tz = -tz;
+    let sx = rx * tw + rw * tx + ry * tz - rz * ty;
+    let sy = ry * tw + rw * ty + rz * tx - rx * tz;
+    let sz = rz * tw + rw * tz + rx * ty - ry * tx;
+    let sw = rw * tw - rx * tx - ry * ty - rz * tz;
+    if (sw < 0) {
+      sx = -sx;
+      sy = -sy;
+      sz = -sz;
+      sw = -sw;
+    }
 
     // Enforce swing cone limit (elliptical asymmetric cone when `muscleModel` is enabled and `swingLimits` exists)
-    const swingSin = Math.hypot(qSwing.x, qSwing.y, qSwing.z);
-    const swingAngle = 2 * Math.atan2(swingSin, qSwing.w);
+    const swingSin = hypot3(sx, sy, sz);
+    const swingAngle = 2 * Math.atan2(swingSin, sw);
     if (swingSin > 1e-6) {
       let swingLimit = j.swingMax;
       const sl = j.swingLimits;
       if (this.config.muscleModel && sl) {
-        const ux = qSwing.x / swingSin;
-        const uOther = (Math.abs(j.axis.z) > 0.5 ? qSwing.y : qSwing.z) / swingSin;
-        const uLen = Math.hypot(ux, uOther);
+        const ux = sx / swingSin;
+        const uOther = (Math.abs(axis.z) > 0.5 ? sy : sz) / swingSin;
+        const uLen = hypot2(ux, uOther);
         if (uLen > 1e-6) {
           const lx = ux >= 0 ? sl.posX : sl.negX;
           const lOther = uOther >= 0 ? sl.posOther : sl.negOther;
           const nx = ux / (uLen * Math.max(1e-4, lx));
           const no = uOther / (uLen * Math.max(1e-4, lOther));
-          const denom = Math.hypot(nx, no);
+          const denom = hypot2(nx, no);
           if (denom > 1e-6) swingLimit = 1 / denom;
         }
       }
@@ -1758,23 +1809,66 @@ export class ArticulatedHumanoid {
         const excess = swingAngle - swingLimit;
         // Correction axis in world space (pull B back toward cone boundary)
         const corr = this.v1
-          .set(qSwing.x / swingSin, qSwing.y / swingSin, qSwing.z / swingSin)
+          .set(sx / swingSin, sy / swingSin, sz / swingSin)
           .applyQuaternion(a.quat)
           .multiplyScalar(-excess);
-        this.applyAngularConstraint(a, b, corr, j.limitCompliance, h);
+        this.applyAngularConstraint(a, b, corr, j.limitCompliance);
       }
     }
 
-    // Enforce twist angle limit. `dot` and `qRel.w` share qRel's scale (qTwist is normalized), so the
-    // twist angle comes from them; qTwist.w alone would underestimate it once the joint swings far.
+    // Enforce twist angle limit. `dot` and `rw` share qRel's scale (the twist is normalized), so the
+    // twist angle comes from them; `tw` alone would underestimate it once the joint swings far.
     // The twist axis in world space is the child's axis: qB = qA * qSwing * qTwist leaves it at qB * axis.
-    const twistAngle = 2 * Math.atan2(dot, qRel.w);
+    const twistAngle = 2 * Math.atan2(dot, rw);
     if (twistAngle < j.minAngle) {
-      const corr = this.v1.copy(j.axis).applyQuaternion(b.quat).multiplyScalar(j.minAngle - twistAngle);
-      this.applyAngularConstraint(a, b, corr, j.limitCompliance, h);
+      const corr = this.v1.copy(axis).applyQuaternion(b.quat).multiplyScalar(j.minAngle - twistAngle);
+      this.applyAngularConstraint(a, b, corr, j.limitCompliance);
     } else if (twistAngle > j.maxAngle) {
-      const corr = this.v1.copy(j.axis).applyQuaternion(b.quat).multiplyScalar(j.maxAngle - twistAngle);
-      this.applyAngularConstraint(a, b, corr, j.limitCompliance, h);
+      const corr = this.v1.copy(axis).applyQuaternion(b.quat).multiplyScalar(j.maxAngle - twistAngle);
+      this.applyAngularConstraint(a, b, corr, j.limitCompliance);
+    }
+  }
+
+  private solveHingeLimits(a: ArticulatedBodyLink, b: ArticulatedBodyLink, j: ArticulatedJointSpec): void {
+    // 1. Align hinge axis on child with hinge axis on parent
+    let axA = this.v1.copy(j.axis).applyQuaternion(a.quat);
+    const axB = this.v2.copy(j.axis).applyQuaternion(b.quat);
+    const alignCorr = this.v3.crossVectors(axB, axA);
+    const alignSin = Math.sqrt(alignCorr.x * alignCorr.x + alignCorr.y * alignCorr.y + alignCorr.z * alignCorr.z);
+    const alignCos = axB.x * axA.x + axB.y * axA.y + axB.z * axA.z;
+    if (alignSin > 1e-6) {
+      // Rotate by the true misalignment angle (the bare cross product is only sin(angle)).
+      alignCorr.multiplyScalar(Math.atan2(alignSin, alignCos) / alignSin);
+    } else if (alignCos < 0) {
+      // Antiparallel (180°): the cross product vanishes; flip about any axis perpendicular to axA.
+      alignCorr.crossVectors(axA, Math.abs(axA.y) < 0.9 ? this.v4.set(0, 1, 0) : this.v4.set(1, 0, 0));
+      alignCorr.normalize().multiplyScalar(Math.PI);
+    }
+    this.applyAngularConstraint(a, b, alignCorr, j.limitCompliance * 0.25);
+    // The alignment pass may have rotated the parent: measure the hinge angle about its current axis.
+    axA = this.v1.copy(j.axis).applyQuaternion(a.quat);
+
+    // 2. Measure hinge angle around axA from where each body's own (0, -1, 0) points: `applyQuaternion` written out,
+    //    less the products with nought.
+    const pa = a.quat, pb = b.quat;
+    const ux = 2 * pa.z, uz = -2 * pa.x;
+    const rAx = pa.w * ux + pa.y * uz;
+    const rAy = -1 + pa.z * ux - pa.x * uz;
+    const rAz = pa.w * uz - pa.y * ux;
+    const vx = 2 * pb.z, vz = -2 * pb.x;
+    const rBx = pb.w * vx + pb.y * vz;
+    const rBy = -1 + pb.z * vx - pb.x * vz;
+    const rBz = pb.w * vz - pb.y * vx;
+    const sinA = (rAy * rBz - rAz * rBy) * axA.x + (rAz * rBx - rAx * rBz) * axA.y + (rAx * rBy - rAy * rBx) * axA.z;
+    const cosA = Math.max(-1, Math.min(1, rAx * rBx + rAy * rBy + rAz * rBz));
+    const angle = Math.atan2(sinA, cosA);
+
+    if (angle < j.minAngle) {
+      const corr = this.v4.copy(axA).multiplyScalar(j.minAngle - angle);
+      this.applyAngularConstraint(a, b, corr, j.limitCompliance);
+    } else if (angle > j.maxAngle) {
+      const corr = this.v4.copy(axA).multiplyScalar(j.maxAngle - angle);
+      this.applyAngularConstraint(a, b, corr, j.limitCompliance);
     }
   }
 
@@ -1789,20 +1883,28 @@ export class ArticulatedHumanoid {
     b: ArticulatedBodyLink,
     corr: THREE.Vector3,
     wRel: THREE.Vector3,
-    compliance: number,
-    tauD: number,
-    h: number,
-    maxImpulse: number,
-  ): number {
+  ): void {
+    const h = this.h;
+    const { compliance, tauD, cap } = this.drive;
+    this.drive.load = 0;
     const alphaTilde = compliance / (h * h);
-    const p = this.v4.set(0, 0, 0);
+    let px = 0, py = 0, pz = 0;
 
     // 1. Proportional (spring) angular impulse: lambdaP = theta / (wA + wB + alpha / h^2)
-    const theta = corr.length();
+    const theta = Math.sqrt(corr.x * corr.x + corr.y * corr.y + corr.z * corr.z);
     if (theta > 1e-6) {
-      const nP = this.v5.copy(corr).multiplyScalar(1 / theta);
-      const denomP = this.angularInvMass(a, nP) + this.angularInvMass(b, nP) + alphaTilde;
-      if (denomP > 1e-10) p.addScaledVector(nP, theta / denomP);
+      const inv = 1 / theta;
+      const n = this.v5.set(corr.x * inv, corr.y * inv, corr.z * inv);
+      this.angularInvMass(a, n);
+      const wA = this.w;
+      this.angularInvMass(b, n);
+      const denomP = wA + this.w + alphaTilde;
+      if (denomP > 1e-10) {
+        const s = theta / denomP;
+        px += n.x * s;
+        py += n.y * s;
+        pz += n.z * s;
+      }
     }
 
     // 2. Derivative (damper) angular impulse: lambdaD = -(tauD * |wRel|) / ((2 * tauD / h)*(wA + wB) + alpha / h^2).
@@ -1810,29 +1912,36 @@ export class ArticulatedHumanoid {
     //    limb twist) so the D-term never overshoots or buzzes against joint limits, while still delivering
     //    full PD braking torque on heavy limbs where `alphaTilde` dominates.
     if (tauD > 1e-6) {
-      const wLen = wRel.length();
+      const wLen = Math.sqrt(wRel.x * wRel.x + wRel.y * wRel.y + wRel.z * wRel.z);
       if (wLen > 1e-6) {
-        const nD = this.v5.copy(wRel).multiplyScalar(1 / wLen);
-        const denomD = ((2 * tauD) / h) * (this.angularInvMass(a, nD) + this.angularInvMass(b, nD)) + alphaTilde;
-        if (denomD > 1e-10) p.addScaledVector(nD, -(tauD * wLen) / denomD);
+        const inv = 1 / wLen;
+        const n = this.v5.set(wRel.x * inv, wRel.y * inv, wRel.z * inv);
+        this.angularInvMass(a, n);
+        const wA = this.w;
+        this.angularInvMass(b, n);
+        const denomD = ((2 * tauD) / h) * (wA + this.w) + alphaTilde;
+        if (denomD > 1e-10) {
+          const s = -(tauD * wLen) / denomD;
+          px += n.x * s;
+          py += n.y * s;
+          pz += n.z * s;
+        }
       }
     }
 
-    const pLen = p.length();
-    if (pLen < 1e-10) return 0;
-    const load = maxImpulse < Infinity && maxImpulse > 0 ? pLen / maxImpulse : 0;
-    if (pLen > maxImpulse) p.multiplyScalar(maxImpulse / pLen);
+    const pLen = Math.sqrt(px * px + py * py + pz * pz);
+    if (pLen < 1e-10) return;
+    if (cap < Infinity && cap > 0) this.drive.load = pLen / cap;
+    const p = this.v4.set(px, py, pz);
+    if (pLen > cap) p.multiplyScalar(cap / pLen);
 
     if (!b.kinematic) {
-      this.applyWorldInvInertia(b, p, this.v7);
-      this.applyAngularDelta(b.quat, this.v7);
+      this.applyAngularImpulse(b, p);
     }
     if (!a.kinematic) {
       p.negate();
-      this.applyWorldInvInertia(a, p, this.v7);
-      this.applyAngularDelta(a.quat, this.v7);
+      this.applyAngularImpulse(a, p);
     }
-    return load;
   }
 
   /**
@@ -1848,15 +1957,17 @@ export class ArticulatedHumanoid {
   ): number {
     if (!this.config.muscleModel) return 1;
     let scale = 1;
-    const cLen = corr.length();
+    const cLen = Math.sqrt(corr.x * corr.x + corr.y * corr.y + corr.z * corr.z);
     if (cLen > 1e-6) {
       const nx = corr.x / cLen;
       const ny = corr.y / cLen;
       const nz = corr.z / cLen;
       // Directional asymmetry along parent-local +X (pitch / flexion-extension axis)
       if (j.torquePosScale !== 1 || j.torqueNegScale !== 1) {
-        const pxAxis = this.v6.set(1, 0, 0).applyQuaternion(parentQuat);
-        const align = pxAxis.x * nx + pxAxis.y * ny + pxAxis.z * nz;
+        // (1, 0, 0) turned by it: `applyQuaternion` written out, less the products with nought.
+        const { x: qx, y: qy, z: qz, w: qw } = parentQuat;
+        const ty = 2 * qz, tz = -2 * qy;
+        const align = (1 + qy * tz - qz * ty) * nx + (qw * ty - qx * tz) * ny + (qw * tz + qx * ty) * nz;
         if (align > 0) {
           scale *= 1 + (j.torquePosScale - 1) * align * align;
         } else {
@@ -1887,47 +1998,65 @@ export class ArticulatedHumanoid {
    * torque-velocity scaling so `motorLoad` reports the share of the cap available *in that direction
    * at that speed*.
    */
-  private solveJointMotor(j: ArticulatedJointSpec, m: ArticulatedJointMotor, h: number): number {
+  private solveJointMotor(j: ArticulatedJointSpec, m: ArticulatedJointMotor): void {
     const a = this.bodies[j.parent];
     const b = this.bodies[j.child];
     const co = Math.max(0, m.coContraction);
+    const drive = this.drive;
     const tauD = (m.damping + co * 0.5) * this.config.dampingScale * MOTOR_DAMPING_TAU;
     const effStrength = Math.max(1e-3, (m.strength + co) * this.config.motorScale);
-    const compliance = j.motorCompliance / effStrength;
+    drive.tauD = tauD;
+    drive.compliance = j.motorCompliance / effStrength;
     // Force-limited velocity/torque cap: max positional-level angular impulse = tau_max * h^2
-    const baseMaxImpulse = m.maxTorque * h * h;
+    drive.cap = m.maxTorque * this.h * this.h;
 
     if (m.worldSpace && m.driveParentWorld) {
       // Drive parent `a` toward world `targetQuat`, reacting equally and oppositely against child `b`
       // (SIMBICON stance-hip internal torso stabilization: tau_A = -tau_torso).
       const qErr = this.q2.copy(a.quat).invert().premultiply(m.targetQuat);
       if (qErr.w < 0) qErr.set(-qErr.x, -qErr.y, -qErr.z, -qErr.w);
-      const sinHalf = Math.hypot(qErr.x, qErr.y, qErr.z);
+      const sinHalf = hypot3(qErr.x, qErr.y, qErr.z);
       const corr = this.v1.set(0, 0, 0);
       if (sinHalf > 1e-6) {
         const angle = 2 * Math.atan2(sinHalf, qErr.w);
         corr.set(qErr.x / sinHalf, qErr.y / sinHalf, qErr.z / sinHalf).multiplyScalar(angle);
       }
       const wRel = a.kinematic ? this.v2.set(0, 0, 0) : this.v2.copy(a.angVel);
-      const maxImpulse = baseMaxImpulse * this.muscleCapScale(j, a.quat, corr, wRel);
+      drive.cap *= this.muscleCapScale(j, a.quat, corr, wRel);
       // Swap (b, a) so +p applies to parent `a` and -p to child `b`
-      return this.applyPdAngularConstraint(b, a, corr, wRel, compliance, tauD, h, maxImpulse);
+      this.applyPdAngularConstraint(b, a, corr, wRel);
+      return;
     }
 
     // Desired world orientation for child B
-    const qDes = m.worldSpace
-      ? this.q1.copy(m.targetQuat)
-      : this.q1.multiplyQuaternions(a.quat, m.targetQuat);
+    const t = m.targetQuat;
+    let dx = t.x, dy = t.y, dz = t.z, dw = t.w;
+    if (!m.worldSpace) {
+      const ax = a.quat.x, ay = a.quat.y, az = a.quat.z, aw = a.quat.w;
+      dx = ax * t.w + aw * t.x + ay * t.z - az * t.y;
+      dy = ay * t.w + aw * t.y + az * t.x - ax * t.z;
+      dz = az * t.w + aw * t.z + ax * t.y - ay * t.x;
+      dw = aw * t.w - ax * t.x - ay * t.y - az * t.z;
+    }
 
     // Shortest-arc error quaternion: qErr = qDes * inv(b.quat)
-    const qErr = this.q2.copy(b.quat).invert().premultiply(qDes);
-    if (qErr.w < 0) qErr.set(-qErr.x, -qErr.y, -qErr.z, -qErr.w);
+    const bx = -b.quat.x, by = -b.quat.y, bz = -b.quat.z, bw = b.quat.w;
+    let ex = dx * bw + dw * bx + dy * bz - dz * by;
+    let ey = dy * bw + dw * by + dz * bx - dx * bz;
+    let ez = dz * bw + dw * bz + dx * by - dy * bx;
+    let ew = dw * bw - dx * bx - dy * by - dz * bz;
+    if (ew < 0) {
+      ex = -ex;
+      ey = -ey;
+      ez = -ez;
+      ew = -ew;
+    }
 
-    const sinHalf = Math.hypot(qErr.x, qErr.y, qErr.z);
+    const sinHalf = hypot3(ex, ey, ez);
     const corr = this.v1.set(0, 0, 0);
     if (sinHalf > 1e-6) {
-      const angle = 2 * Math.atan2(sinHalf, qErr.w);
-      corr.set(qErr.x / sinHalf, qErr.y / sinHalf, qErr.z / sinHalf).multiplyScalar(angle);
+      const angle = 2 * Math.atan2(sinHalf, ew);
+      corr.set((ex / sinHalf) * angle, (ey / sinHalf) * angle, (ez / sinHalf) * angle);
     }
     const wRel = this.v2.set(0, 0, 0);
     if (tauD > 1e-6 || this.config.muscleModel) {
@@ -1936,13 +2065,12 @@ export class ArticulatedHumanoid {
       if (j.kind === 'hinge') {
         // Only damp along the free hinge axis so the D-term never fights hinge alignment limits.
         const axA = this.v3.copy(j.axis).applyQuaternion(a.quat);
-        const proj = wRel.dot(axA);
+        const proj = wRel.x * axA.x + wRel.y * axA.y + wRel.z * axA.z;
         wRel.copy(axA).multiplyScalar(proj);
       }
     }
-    const maxImpulse = baseMaxImpulse * this.muscleCapScale(j, a.quat, corr, wRel);
-
-    return this.applyPdAngularConstraint(a, b, corr, wRel, compliance, tauD, h, maxImpulse);
+    drive.cap *= this.muscleCapScale(j, a.quat, corr, wRel);
+    this.applyPdAngularConstraint(a, b, corr, wRel);
   }
 
   private solveBodyContacts(
@@ -1954,7 +2082,8 @@ export class ArticulatedHumanoid {
   ): void {
     this.contactLambdaN = 0;
     for (let pi = 0; pi < b.probes.length; pi++) {
-      const [lx, ly, lz, radius] = b.probes[pi];
+      const probe = b.probes[pi];
+      const lx = probe[0], ly = probe[1], lz = probe[2], radius = probe[3];
       // Current world probe position & previous world probe position (for static friction)
       const rCur = this.v1.set(lx, ly, lz).applyQuaternion(b.quat);
       const pWorld = this.v2.copy(b.pos).add(rCur);
@@ -1966,7 +2095,7 @@ export class ArticulatedHumanoid {
       // and would otherwise lose its grip on alternate substeps).
       if (penG > -CONTACT_SLOP) {
         this.v3.set(0, 1, 0);
-        this.resolvePointContact(b, lx, ly, lz, pWorld, this.v3, Math.max(0, penG), groundFriction, pi);
+        this.resolvePointContact(b, probe, pWorld, this.v3, Math.max(0, penG), groundFriction, pi);
       }
 
       // 2. 3D Box colliders (stairs, platforms, walls, car hoods)
@@ -2036,7 +2165,7 @@ export class ArticulatedHumanoid {
           }
 
           this.v3.set(nx, ny, nz);
-          this.resolvePointContact(b, lx, ly, lz, pWorld, this.v3, pen, box.friction ?? groundFriction, pi);
+          this.resolvePointContact(b, probe, pWorld, this.v3, pen, box.friction ?? groundFriction, pi);
         }
       }
 
@@ -2076,14 +2205,14 @@ export class ArticulatedHumanoid {
           const friction = cyl.friction ?? groundFriction;
           if (topPen <= radialPen && topPen <= botPen) {
             this.v3.set(0, 1, 0);
-            this.resolvePointContact(b, lx, ly, lz, pWorld, this.v3, Math.max(0, topPen), friction, pi);
+            this.resolvePointContact(b, probe, pWorld, this.v3, Math.max(0, topPen), friction, pi);
           } else if (botPen < radialPen) {
             this.v3.set(0, -1, 0);
-            this.resolvePointContact(b, lx, ly, lz, pWorld, this.v3, Math.max(0, botPen), friction, -1);
+            this.resolvePointContact(b, probe, pWorld, this.v3, Math.max(0, botPen), friction, -1);
           } else {
             if (d > 1e-8) this.v3.set(dx / d, 0, dz / d);
             else this.v3.set(dx, 0, dz);
-            this.resolvePointContact(b, lx, ly, lz, pWorld, this.v3, radialPen, friction, -1);
+            this.resolvePointContact(b, probe, pWorld, this.v3, radialPen, friction, -1);
           }
         }
       }
@@ -2106,18 +2235,17 @@ export class ArticulatedHumanoid {
     // Positional-level torsional impulse limit: mu * lambdaN * patch radius (contact patch ~ probe spread).
     const patch = Math.max(0.03, b.halfSize.z * 0.6);
     const maxImpulse = friction * this.contactLambdaN * patch;
-    const invI = this.angularInvMass(b, this.v6.set(0, 1, 0));
+    this.angularInvMass(b, this.v6.set(0, 1, 0));
+    const invI = this.w;
     if (invI < 1e-9) return;
     const need = Math.abs(twist) / invI;
     const corr = (Math.min(need, maxImpulse) * invI) * -Math.sign(twist);
-    this.applyAngularDelta(b.quat, this.v6.set(0, corr, 0));
+    this.turnBy(b.quat, this.v6.set(0, corr, 0));
   }
 
   private resolvePointContact(
     b: ArticulatedBodyLink,
-    lx: number,
-    ly: number,
-    lz: number,
+    probe: readonly [number, number, number, number],
     pWorld: THREE.Vector3,
     normal: THREE.Vector3,
     pen: number,
@@ -2127,8 +2255,10 @@ export class ArticulatedHumanoid {
     b.inContact = true;
     b.lastContactPoint.copy(pWorld);
 
+    const lx = probe[0], ly = probe[1], lz = probe[2];
     const r = this.v4.set(lx, ly, lz).applyQuaternion(b.quat);
-    const w = this.positionalInvMass(b, r, normal);
+    this.positionalInvMass(b, r, normal);
+    const w = this.w;
     if (w < 1e-9) return;
 
     const lambdaN = pen / w;
@@ -2140,11 +2270,7 @@ export class ArticulatedHumanoid {
       : lambdaN;
     if (normal.y > 0.7) this.contactLambdaN += lambdaF;
     // Normal positional correction
-    const pN = this.v5.copy(normal).multiplyScalar(lambdaN);
-    b.pos.addScaledVector(pN, b.invMass);
-    const rxP = this.v6.crossVectors(r, pN);
-    this.applyWorldInvInertia(b, rxP, this.v7);
-    this.applyAngularDelta(b.quat, this.v7);
+    this.pushAt(b, r, normal, lambdaN);
     // Friction and the static-friction anchor work from where the probe is after the normal correction.
     r.set(lx, ly, lz).applyQuaternion(b.quat);
     pWorld.copy(b.pos).add(r);
@@ -2158,26 +2284,28 @@ export class ArticulatedHumanoid {
     const pPrev = anchored
       ? this.v6.set(this.anchors[slot * 3], this.anchors[slot * 3 + 1], this.anchors[slot * 3 + 2])
       : this.v6.set(lx, ly, lz).applyQuaternion(b.prevQuat).add(b.prevPos);
-    const disp = this.v5.subVectors(pWorld, pPrev);
+    let dx = pWorld.x - pPrev.x;
+    let dy = pWorld.y - pPrev.y;
+    let dz = pWorld.z - pPrev.z;
     // Remove normal component
-    disp.addScaledVector(normal, -disp.dot(normal));
-    const tLen = disp.length();
+    const along = -(dx * normal.x + dy * normal.y + dz * normal.z);
+    dx += normal.x * along;
+    dy += normal.y * along;
+    dz += normal.z * along;
+    const tLen = Math.sqrt(dx * dx + dy * dy + dz * dz);
     if (tLen < 1e-6) {
       if (slot >= 0) this.setAnchor(slot, pWorld);
       return;
     }
 
-    const tDir = disp.multiplyScalar(1 / tLen);
-    const wT = this.positionalInvMass(b, r, tDir);
+    const inv = 1 / tLen;
+    const tDir = this.v5.set(dx * inv, dy * inv, dz * inv);
+    this.positionalInvMass(b, r, tDir);
+    const wT = this.w;
     if (wT < 1e-9) return;
     const cap = friction * lambdaF;
     const slipping = tLen / wT > cap;
-    const lambdaT = slipping ? cap : tLen / wT;
-    const pT = this.v5.copy(tDir).multiplyScalar(-lambdaT);
-    b.pos.addScaledVector(pT, b.invMass);
-    const rxPt = this.v6.crossVectors(r, pT);
-    this.applyWorldInvInertia(b, rxPt, this.v7);
-    this.applyAngularDelta(b.quat, this.v7);
+    this.pushAt(b, r, tDir, -(slipping ? cap : tLen / wT));
     if (slot >= 0) {
       if (slipping || !anchored) {
         // (Re-)anchor at where the probe is now.
@@ -2186,6 +2314,17 @@ export class ArticulatedHumanoid {
         this.anchorStamp[slot] = this.substepCount;
       }
     }
+  }
+
+  /** Move and turn `b` by the positional impulse `lambda` along `n` at the offset `r` from its centre of mass. */
+  private pushAt(b: ArticulatedBodyLink, r: THREE.Vector3, n: THREE.Vector3, lambda: number): void {
+    const px = n.x * lambda;
+    const py = n.y * lambda;
+    const pz = n.z * lambda;
+    b.pos.x += px * b.invMass;
+    b.pos.y += py * b.invMass;
+    b.pos.z += pz * b.invMass;
+    this.applyAngularImpulse(b, this.v6.set(r.y * pz - r.z * py, r.z * px - r.x * pz, r.x * py - r.y * px));
   }
 
   private setAnchor(slot: number, p: THREE.Vector3): void {
@@ -2210,7 +2349,8 @@ export class ArticulatedHumanoid {
       return;
     }
     const n = dx.multiplyScalar(1 / dist);
-    const w = this.positionalInvMass(b, r, n);
+    this.positionalInvMass(b, r, n);
+    const w = this.w;
     const h2 = h * h;
     const denom = w + pin.compliance / h2;
     if (denom < 1e-10) return;
@@ -2229,16 +2369,15 @@ export class ArticulatedHumanoid {
 
     const p = this.v4.copy(n).multiplyScalar(dLambda);
     b.pos.addScaledVector(p, b.invMass);
-    const rxP = this.v5.crossVectors(r, p);
-    this.applyWorldInvInertia(b, rxP, this.v6);
-    this.applyAngularDelta(b.quat, this.v6);
+    this.applyAngularImpulse(b, this.v5.crossVectors(r, p));
   }
 
   private solveSelfCollisions(): void {
     for (let i = 0; i < SELF_COLLISION_PAIRS.length; i++) {
-      const [ia, ib, minDist] = SELF_COLLISION_PAIRS[i];
-      const a = this.bodies[ia];
-      const b = this.bodies[ib];
+      const pair = SELF_COLLISION_PAIRS[i];
+      const minDist = pair[2];
+      const a = this.bodies[pair[0]];
+      const b = this.bodies[pair[1]];
       const dx = b.pos.x - a.pos.x;
       const dy = b.pos.y - a.pos.y;
       const dz = b.pos.z - a.pos.z;
@@ -2273,12 +2412,17 @@ export class ArticulatedHumanoid {
       // velocity change follows its inverse inertia, so angular momentum is conserved (the light neck takes
       // most of the change, the heavy chest little; equal ±half splits created spin from nothing). Kinematic bodies
       // have zero inverse inertia and keep their velocity.
-      const rel = this.v1.subVectors(b.angVel, a.angVel);
-      const relLen = rel.length();
+      const rx = b.angVel.x - a.angVel.x;
+      const ry = b.angVel.y - a.angVel.y;
+      const rz = b.angVel.z - a.angVel.z;
+      const relLen = Math.sqrt(rx * rx + ry * ry + rz * rz);
       if (relLen < 1e-9) continue;
-      const n = this.v2.copy(rel).multiplyScalar(1 / relLen);
-      const wA = this.angularInvMass(a, n);
-      const wB = this.angularInvMass(b, n);
+      const inv = 1 / relLen;
+      const n = this.v2.set(rx * inv, ry * inv, rz * inv);
+      this.angularInvMass(a, n);
+      const wA = this.w;
+      this.angularInvMass(b, n);
+      const wB = this.w;
       const wSum = wA + wB;
       if (wSum < 1e-12) continue;
       // Angular impulse p along n that removes `damp` of the relative spin: (wA + wB) * |p| = damp * |rel|.
@@ -2362,7 +2506,7 @@ export class ArticulatedHumanoid {
             const tx = rvx - vn * nx;
             const ty = rvy - vn * ny;
             const tz = rvz - vn * nz;
-            const tLen = Math.hypot(tx, ty, tz);
+            const tLen = hypot3(tx, ty, tz);
             if (tLen > 1e-6) {
               const jt = Math.min(tLen / wSum, mu * jn);
               const tnx = tx / tLen;
