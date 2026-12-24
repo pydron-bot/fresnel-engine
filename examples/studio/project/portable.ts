@@ -29,7 +29,7 @@ async function keep(store: ProjectStore, contents: ProjectContents): Promise<Arr
   if (!(await store.has(id))) return { project: await store.add(contents, 'Imported'), notes };
   await store.restore(id);
   const { project } = await store.open(id);
-  const how = await choose(`“${name}” is already here`, `The one here is called “${project.manifest.name}”.`, [
+  const how = await choose(`“${name}” is already here`, project.manifest.name === name ? 'This is another copy of it.' : `The one here is called “${project.manifest.name}”.`, [
     { label: 'Bring the changes together', note: 'Whatever both changed is kept twice', value: 'merge' },
     { label: 'Add it as a separate copy', value: 'copy' },
     { label: 'Replace what is here', note: 'You can undo it', value: 'replace' },

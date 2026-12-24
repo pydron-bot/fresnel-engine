@@ -347,7 +347,7 @@ async function drawContents() {
     const items: HTMLElement[] = [];
     for (const [id, d] of documents.filter(([, x]) => kinds.includes(x.kind))) {
       const buttons = [
-        ...(sync.editorFor(d.kind) ? [button('Open', () => open(id), `Open ${d.name}`, 'primary')] : []),
+        ...(sync.editorFor(d.kind) ? [button('Open', () => open(id), `Open ${d.name}`)] : []),
         ...(playable.includes(d.kind) ? [button('Play', () => play(id), `Play ${d.name}`)] : []),
         button('⋯', () => menu(id), `More for ${d.name}`, 'dots'),
       ];
