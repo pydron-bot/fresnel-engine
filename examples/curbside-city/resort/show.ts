@@ -28,7 +28,7 @@ export function searchlights(lift: WorldLift): THREE.Mesh {
   m.positionNode = foot.add(way.mul(positionGeometry.y.mul(230))).add(side.mul(positionGeometry.x.mul(positionGeometry.y.mul(9).add(0.6))));
   const own = varying(s.z, 'vBeam'), lit = varying(powerAt(s.xy), 'vBeamLit');
   m.colorNode = Fn(() => {
-    const across = pow(float(1).sub(abs(uv().x.mul(2).sub(1))), 1.7), along = pow(float(1).sub(uv().y), 1.5);
+    const across = pow(float(1).sub(abs(uv().x.mul(2).sub(1))), 1.7), along = pow(float(1).sub(uv().y), 1.5).mul(float(1).sub(smoothstep(0.52, 0.99, uv().y)));
     const haze = ubNoise(vec2(uv().y.mul(7).sub(worldLight.time.mul(0.09)), own)).mul(0.5).add(0.7);
     return vec4(vec3(0.72, 0.8, 1).mul(across.mul(along).mul(haze).mul(worldLight.night).mul(worldLight.mist.mul(0.5).add(0.32)).mul(lit)), 1);
   })();
@@ -92,7 +92,7 @@ export function fireworks(shells: number, sparks: number, lift: WorldLift): Fire
   const flash = varying(smoothstep(0.35, 0, t).mul(float(1).sub(rising)), 'vSparkFlash');
   m.colorNode = Fn(() => {
     const line = pow(float(1).sub(abs(uv().x.mul(2).sub(1))), 1.5).mul(smoothstep(0, 1, uv().y));
-    return vec4(mix(colour, vec3(1), flash.mul(0.8)).mul(line.mul(fade).mul(flash.mul(3).add(3.4))), 1);
+    return vec4(mix(colour, vec3(1), flash.mul(0.55)).mul(line.mul(fade).mul(flash.mul(1.0).add(2.0))), 1);
   })();
   const mesh = new THREE.Mesh(g, m);
   mesh.name = 'palmera-fireworks';
