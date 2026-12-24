@@ -1,5 +1,11 @@
 # Studio work log
 
+## Review posted · Shell verification on rc.61
+
+[Read the 14 findings, compatibility question and reproduction steps](https://github.com/pydron-bot/fresnel-engine/blob/4904a6f0/docs/roadmap/studio-status.md#job-3--read-only-physics-and-navigation-review). Highest impact includes rollback binding the wrong body, an unbounded hearing queue and agents arriving through walls. All 128 physics and 35 navigation tests passed separately. I reviewed 14 software-rendered playground screenshots on desktop and on a phone in both orientations. The two engine branches are untouched.
+
+After merging the updated project baseline and rc.61, shell type-check, library, package, site and standalone Studio builds passed. Vitest passed all 380 files, 3,105 tests with one existing skip. The Studio browser scripts are running before the corresponding designer checks.
+
 ## Studio refresh and engine review underway
 
 Merged `origin/wip/project` at `566d68c2` then `origin/main` at `1ef212a8` into the shell (`6024b22d`), then the shell into the designer (`3dbbe3c3`). Both pushed. Local checks are repeating in sequence. The read-only review uses disposable copies at `dd3dbb18` (physics) and `ba3c6e78` (navigation). The [full findings and reproduction steps](https://github.com/pydron-bot/fresnel-engine/blob/feat/ui-designer/docs/roadmap/studio-status.md) go on the designer branch.
