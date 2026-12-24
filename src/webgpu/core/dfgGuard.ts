@@ -17,7 +17,7 @@ let installed = false;
 function guarded(table: N): N {
   const r: N = (roughness as N).mul(vec4(-1, -0.0275, -0.572, 0.022)).add(vec4(1, 0.0425, 1.04, -0.04)).toVar();
   const facing = (normalView as N).dot(positionViewDirection).clamp();
-  const a = min(r.x.mul(r.x), exp2(facing.mul(-9.28)) as N).mul(r.x).add(r.y);
+  const a: N = (min as N)(r.x.mul(r.x), exp2(facing.mul(-9.28) as N) as N).mul(r.x).add(r.y);
   const sum = table.x.add(table.y);
   return (select(sum.greaterThan(0.2).and(sum.lessThan(1.5)), table, vec2(a.mul(-1.04).add(r.z), a.mul(1.04).add(r.w))) as N).toConst('dfgSafe');
 }
