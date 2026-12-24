@@ -2,6 +2,26 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-24 — Job 6 check: live Curbside `9.0.0-rc.55` (switched to `rc.56` mid-run); `compatibility.md` landed on `main`
+
+### Live Curbside (`v9.0.0-rc.55`, partial `v9.0.0-rc.56`) — report only, no edits
+- All 5 maps × (`phone`, `high`) × (`webgpu`, `webgl`) on Quadro P1000 (`960×540`, fresh profile, `10 s` post-load play starting 2 s after `window.curbsideBootTimings`).
+- **19 / 20 finished with `0` console/page errors** and normal rendered frames (`439–629 KB` PNGs; zero black screens).
+- **1 failure (transient network blip at deploy rollover):** `webgl_northridge_phone (v9.0.0-rc.55)` timed out at `0%` with `5 × Failed to load resource: net::ERR_CERT_VERIFIER_CHANGED` (`0` page errors) right before run #18 switched to `v9.0.0-rc.56`.
+- **Compared to `v9.0.0-rc.54` (`CURBSIDE_LOADING_REPORT.md`) — no regressions (`0.2–1.9 s` faster cold loads on `high`):**
+  - WebGPU `phone` (`rc.55`): load `9.4–12.4 s`, post-load `p50=16.7 / p95=16.7–16.8 / max=166.6–216.7 ms`, `0+0` errs.
+  - WebGPU `high` (`rc.55`): load `19.8–29.2 s` (vs `20.1–29.7 s` on `rc.54`), post-load `p50=16.7 / p95=33.4 / max=183.3–200 ms`, `0+0` errs.
+  - WebGL 2 `phone` (`rc.55`, `testlake` on `rc.56`): load `15.5–19.8 s`, post-load `p50=16.7 / p95=16.7–16.8 / max=166.6–166.7 ms`, `0+0` errs (`webgl_northridge_phone` hit cert blip).
+  - WebGL 2 `high` (`city`/`sterling`/`lowkey` `rc.55`; `northridge`/`testlake` `rc.56`): load `29.0–50.0 s` (vs `30.3–51.0 s` on `rc.54`), post-load `p50=16.7–33.3 / p95=33.4 / max=66.6–200 ms`, `0+0` errs.
+  - Slowest boot step remains `prewarm` (`5.3–6.1 s` WebGPU `phone`, `15.2–23.3 s` WebGPU `high`, `10.8–14.0 s` WebGL `phone`, `24.8–43.0 s` WebGL `high`).
+- **Next Curbside note:** `rc.56` is now live, so re-check `rc.56` cleanly (including `webgl_northridge_phone`) after Job 4.
+
+### Upstream / merge status
+- **`docs/roadmap/compatibility.md` IS NOW ON `origin/main` (`05f023ef`, `9.0.0-rc.56`).** Starting Job 4 (merge `origin/main` into `feat/tether-aaa`) now.
+
+### Blocked / Questions
+- None.
+
 ## 2026-12-24 — Job 3 complete: 15.4m WebGPU `high` capture (covers `6720e6e`, Job 1, Job 2)
 
 ### What was measured (`docs/benchmarks/tether-session-quadro-p1000.json`)
