@@ -1718,9 +1718,13 @@ pipeline to the backend's async creation (`createRenderPipelineAsync`; WebGL 2: 
 GPU process compiles them on its worker threads while the main thread stays free. The objects are added over
 `batches` record frames (default 6) with a yield between them, which splits the main-thread part (node builds, WGSL)
 into several tasks so a loading bar repaints; `onProgress(done, total, phase)` reports `'build'` then `'compile'`.
-Then `frames` normal frames draw with every pipeline ready, and (`awaitGpu`, default) it waits for the GPU queue to
-drain. It resolves with `{ ms, pipelines, postRebuilds, buildMs, compileWaitMs }`. `parallel: false` is the old
+Then `frames` normal frames draw with every pipeline ready, and (`awaitGpu`, default) it waits for the GPU to finish
+(on WebGL 2 by a fence). It resolves with `{ ms, pipelines, postRebuilds, buildMs, compileWaitMs }`. `parallel: false` is the old
 all-synchronous path.
+
+To warm a second world while the first is played (`pipeline.fork()`, `worldSlot.ts`), pass `pace`: a function that
+resolves to the milliseconds the next slice may take (`FramePacer.next`). At most two pipelines then compile at once,
+and before the normal frames each pipeline draws for the first time, unseen, a few per frame.
 
 Why not `renderer.compileAsync(scene, camera)`: in three r186 it skips invisible and frustum-culled objects, compiles
 for the canvas's render context while the game draws into the post chain's targets, and never reaches the shadow and
