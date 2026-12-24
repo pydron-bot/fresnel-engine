@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright';
 import { createServer } from 'vite';
+import { launchGpuBrowser } from '../../scripts/headless-gpu.mjs';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const server = await createServer({
@@ -21,14 +21,7 @@ const errors = [];
 let browser;
 try {
   await server.listen();
-  browser = await chromium.launch({
-    headless: false,
-    args: [
-      '--use-angle=vulkan',
-      '--enable-features=Vulkan,VulkanFromANGLE',
-      '--disable-features=Vaapi,VaapiVideoDecoder',
-    ],
-  });
+  browser = await launchGpuBrowser();
   const context = await browser.newContext({ viewport: { width: 1120, height: 700 } });
   const open = async () => {
     const page = await context.newPage();

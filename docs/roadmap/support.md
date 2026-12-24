@@ -14,7 +14,7 @@ No row here is verified on hardware. Software-rendered runs in CI say whether a 
 | Midrange Android phone, Chrome | 30 fps on `phone`, held for 15 minutes | Not measured |
 | Integrated-graphics laptop | 60 fps on `medium` | Not measured |
 | Gaming laptop | 60 fps on `high` | Not measured |
-| Any phone, layout and touch | Nothing hidden or overlapping, two thumbs | By hand: `npm run test:curbside:detail`, `npm run test:tour`. Known failure: a second thumb's tap on Curbside's camera button is missed in the first. |
+| Any phone, layout and touch | Nothing hidden or overlapping, two thumbs | Checked: `npm run test:curbside:detail`, `npm run test:tour -- --phone`, by touch at a phone's size in Chromium. On a phone: not measured. |
 
 ### Measure a device
 
@@ -31,10 +31,13 @@ The file holds the browser, GPU, screen size, page address, quality tier, timing
 | Every page of the showcase starts, takes input and logs no error, on WebGPU and on WebGL 2 | Checked: `npm run test:smoke` | Software rendering at 640×360, about six seconds a page |
 | There is a picture on the 3D canvas, not only a HUD | Checked: `npm run test:smoke`, and the check itself by `npm run test:scene` | Finds a flat canvas. A wrong picture passes until RC52. |
 | Curbside on `phone` draws at most 165 calls and 310k triangles, and compiles nothing in play | Checked: `scripts/bench.mjs`, seven scenes on both renderers | |
+| What traffic, people, police and DMS characters cost the processor, by system | By hand: `npm run bench:sim` | One build machine, nothing drawn. [Figures](simulation-cost.md) compare two versions, not phones. |
 | Curbside comes back after losing the renderer | Checked: [unit tests](../../tests/curbsideGpuRecovery.test.ts) of the decision | TETHER and the other pages only show the error. RC50. |
 | An offline edition starts a downloaded release on its next launch, unless another window is still open | Checked: `npm run test:offline:update` | Two tiny releases around the real worker, in Chromium. Not on an iPhone. |
-| Curbside and TETHER play offline and update | By hand: `npm run test:curbside:offline`, `npm run test:tether:offline`, `npm run test:curbside:upgrade` | Planned for CI |
-| Sound starts on touch, and stops for pause and mute | By hand: `npm run test:curbside:sound` | Never heard on a phone by a check |
+| Curbside and TETHER install, play offline and leave each other's files alone | Checked: `npm run test:curbside:offline`, `npm run test:tether:offline` | Chromium: Curbside on WebGPU, TETHER on WebGL 2. Not on an iPhone. |
+| The original Curbside updates to this one in place, offline too, with its saves | Checked: `npm run test:curbside:upgrade`, from the original 0.74.2 | Chromium, WebGPU. The original site is still the one in use. |
+| Low Key, Northridge, Test Lake and Port Sterling: all three After Hours routes can be won and replayed. City, Low Key, Northridge and Test Lake: the landmark is in view at the start | Checked: `npm run test:curbside:regions`, `npm run test:curbside:landmarks` | WebGPU, `phone` tier. The check drives the first metres of a route, then is moved from gate to gate. |
+| Sound starts on touch, and stops for pause and mute | Checked: `npm run test:curbside:sound` | Reads the signal, never listens. How it sounds, and any phone, need a person. |
 
 Baseline for RC47, `phone` tier, software rendering: the busiest scene peaked at 140 draw calls and 301k triangles on WebGL 2, 137 and 278k on WebGPU. `high` idles at 214 calls and 1,377k triangles and has no budget.
 
@@ -51,14 +54,24 @@ The [symbol map](../../scripts/codemod-7.0/symbol-map.json) lists the exported n
 
 | Editor | Check |
 |---|---|
-| Home | By hand: `npm run test:studio:home` |
-| Scenes and materials | By hand: `npm run test:studio`, `npm run test:studio-recovery` |
-| Worlds | By hand: `npm run test:studio-worlds`, `npm run test:studio-models`, `npm run test:studio-portability` |
-| Curbside maps | By hand: `npm run test:curbside:studio`, `npm run test:curbside:campaign` |
-| Director | By hand: `npm run test:director` |
-| Music | By hand: `npm run test:studio-music` |
+| Home | Checked: `npm run test:studio:home` |
+| Scenes and materials | Checked: `npm run test:studio`, `npm run test:studio-recovery`, and by touch `npm run test:studio-signals` |
+| Worlds | Checked: `npm run test:studio-worlds`, `npm run test:studio-models`, `npm run test:studio-portability`, and by touch `npm run test:studio-authoring` |
+| Curbside maps | Checked: `npm run test:curbside:studio`, `npm run test:curbside:campaign` |
+| Director | Checked: `npm run test:director` |
+| Music | Checked: `npm run test:studio-music` |
 
-Reading and writing the files is checked by unit tests. Browser checks for the editors remain manual pending the CI work in the plan.
+Reading and writing the files is checked by unit tests. The browser checks run Chromium on WebGL 2, and WebGPU for Director and the campaign. Add `-- --webgpu` to a Scenes or Worlds check to run it on WebGPU by hand.
+
+## Left to a person
+
+CI draws in software and listens to nothing. These need a device, or ears:
+
+- How the games sound, and whether sound comes back after a call, on a phone.
+- Speed, heat and battery over 15 minutes: [measure a device](#measure-a-device).
+- Installing to the home screen, and starting offline from there, on an iPhone and on Android.
+- Safari on anything. Every browser check here is Chromium.
+- Bay's tour on `high`, which is too slow to draw in software: `FRESNEL_GPU=1 npm run test:tour`. CI runs it on `phone`.
 
 ## Saved files
 

@@ -1,8 +1,8 @@
 import { readFile } from 'node:fs/promises';
-import { chromium } from 'playwright';
 import { createServer } from 'vite';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
+import { launchGpuBrowser } from '../../scripts/headless-gpu.mjs';
 
 const server = await createServer({
   configFile: fileURLToPath(new URL('./vite.config.ts', import.meta.url)),
@@ -12,18 +12,7 @@ const gpu = process.argv.includes('--webgpu');
 let browser;
 try {
   await server.listen();
-  browser = await chromium.launch(
-    gpu || process.argv.includes('--vulkan')
-      ? {
-          headless: false,
-          args: [
-            '--use-angle=vulkan',
-            '--enable-features=Vulkan,VulkanFromANGLE',
-            '--disable-features=Vaapi,VaapiVideoDecoder',
-          ],
-        }
-      : { args: ['--enable-unsafe-swiftshader'] },
-  );
+  browser = await launchGpuBrowser();
   const page = await browser.newPage({ viewport: { width: 393, height: 852 }, hasTouch: true, isMobile: true });
   const errors = [];
   page.on('pageerror', (e) => {
