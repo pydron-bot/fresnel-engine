@@ -75,7 +75,7 @@ it has a core, five opt-in genre kits and two entry points for publishing a game
 | `fresnel-engine/characters` | The 18-bone humanoid rig and body, poses and clips, `CharacterActor`, the active ragdoll, `CharacterBatch`. |
 | `fresnel-engine/combat` | Hitscan and ballistic weapons, player health, shield domes. |
 | `fresnel-engine/stylized` | The Sign Off / Exo Genesis toolkits: banded rim and outline shaders, planar reflections, flash lights, broadcast post, printed construction, formant voice. |
-| `fresnel-engine/offline` | `installOffline`: the game starts without a network, and a new release starts on the next launch (§1.4). |
+| `fresnel-engine/offline` | `installOffline`: the game starts without a network, and a new release starts on the next launch. `InstallOffer`, `fillHomeScreen`, `drawLaunchImages`: installing it, on an iPhone too (§1.4). |
 | `fresnel-engine/vite` | `offlineApp`: the build plugin that goes with it. Runs in Node, never in the page. |
 
 Import three from `three/webgpu`, and TSL from `three/tsl`. Addons that import `'three'`, such as `GLTFLoader`, still
@@ -165,7 +165,18 @@ export default defineConfig({
     offlineApp({
       id: 'my-game', // names the caches: two games on one origin need two ids
       version: pkg.version,
-      manifest: { name: 'My Game', start_url: './', scope: './', display: 'fullscreen', icons: [{ src: './icon-512.png', sizes: '512x512', type: 'image/png' }] },
+      manifest: {
+        name: 'My Game', short_name: 'My Game', description: 'What you do in it.',
+        id: './', start_url: './', scope: './', // never change these once somebody has installed the game
+        display: 'fullscreen', orientation: 'landscape',
+        background_color: '#0b1a26', theme_color: '#0b1a26', // the first colour the page draws
+        icons: [
+          { src: './icon-180.png', sizes: '180x180', type: 'image/png' },
+          { src: './icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: './icon-512.png', sizes: '512x512', type: 'image/png' },
+          { src: './icon-maskable.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
+      },
     }),
   ],
 });
@@ -173,13 +184,16 @@ export default defineConfig({
 
 ```ts
 // The game, as early as possible, in the built version only.
-import { installOffline } from 'fresnel-engine/offline';
+import { installOffline, offlineText } from 'fresnel-engine/offline';
 
-if (import.meta.env.PROD) void installOffline({ onChange: ({ state, updateReady }) => showOffline(state, updateReady) });
+if (import.meta.env.PROD) void installOffline({ onChange: (status) => showOffline(offlineText(status), status.updateReady) });
 ```
 
 - **First visit.** Every file is stored in the background. `state` goes from `installing` to `ready`, also on the page
-  as `<html data-offline="ready">`. After that the game starts without a network.
+  as `<html data-offline="ready">`. After that the game starts without a network. `offlineText(status)` says it in
+  words, with the size: “Ready to play offline · 64 MB”. `watchOffline` follows it from a settings screen.
+- **When it goes wrong.** A download that broke off goes on where it stopped, with the next connection or launch. A
+  file the browser has cleared is fetched again. With no space left, `state` is `unavailable` and `why` is `full`.
 - **A new release.** Publish the new build over the old one. It is downloaded while the player plays on
   (`updateReady`), and starts on the next launch, a reload included. A window that is already open keeps the files of
   the release it was opened with, so two windows can run two releases for a while.
@@ -189,6 +203,40 @@ if (import.meta.env.PROD) void installOffline({ onChange: ({ state, updateReady 
 
 Serve over HTTPS or localhost, let `sw.js` be revalidated, and answer missing files with a 404, not with the page.
 Another build tool can write the worker itself with `offlineWorkerSource({ id, revision, files })`.
+
+**On the Home Screen.** Installed, a game has its own icon, the whole screen and storage the browser doesn't clear.
+
+```ts
+import { drawLaunchImages, fillHomeScreen, InstallOffer, installSteps } from 'fresnel-engine/offline';
+
+fillHomeScreen(); // the strip an iPhone leaves free when a game opened upright is turned
+void drawLaunchImages(); // the game's colour and icon while an iPhone opens it, instead of white
+
+const offer = new InstallOffer('my-game.install'); // as the page starts: browsers make their offer once
+offer.onChange(() => showInstall(offer.way, offer.suggest));
+```
+
+- `offer.way` is null when there is nothing to offer: hide the button. For `prompt`, the button calls
+  `offer.install()`, which opens the browser's dialog. For every other way show `installSteps(offer.way)`: Share and
+  Add to Home Screen on an iPhone or iPad, Add to Dock in Safari on a Mac, the menu in Firefox on Android, and “open
+  this page in Safari” inside another app.
+- `offer.suggest` is true on an iPhone or iPad, where the browser gives no sign of its own, until the player closes the
+  card (`offer.dismiss()`). Show it on the title screen, never over play.
+- An iPhone keeps the installed game's storage apart from Safari's: it downloads the game once more and starts with
+  new saves. Offer it early.
+
+**The checklist.** The build prints what is missing (`manifestProblems`):
+
+| What | For |
+|---|---|
+| `name`, `short_name` (12 letters at most), `description` | the install dialog and under the icon |
+| `id`, `start_url`, `scope`, and an address that stays | the same app after every release: change one and players have two |
+| `display: 'fullscreen'`, `orientation`, `viewport-fit=cover` in the page | no browser bars, the way round you want, and the corners of a phone |
+| `background_color`, `theme_color` as the first colour drawn | no flash at launch |
+| Icons of 192 and 512 pixels, and a `maskable` one of 512 with its picture in the middle 80% | Android, Windows, macOS |
+| A 180×180 icon without transparency | iPhone and iPad (`apple-touch-icon`, which the plugin adds) |
+| `screenshots`, `form_factor` `wide` and `narrow`, not stored for offline play | Chrome's larger install dialog; optional |
+| Nothing fetched from another server, and plain words where a part needs a network | play without one |
 
 [Storm Rescue](../external/storm-rescue/README.md) is a complete game set up this way, outside this repository's build.
 
@@ -1226,7 +1274,9 @@ on the GPU from per-instance roots. It exposes `treeColliders` (`[x, z, r][]`) f
 **Colours and extent.** `TerrainSystem` takes a `palette` (`bed`, `shore`, `grass`, `meadow`, `rock`, `snow`), a
 `snowLine` (`[from, to]` metres above the water, or `null`), `rockAt(x, z)` (0–1 bare rock where slope alone gives none:
 a breakwater, a skerry) and a `floor`: cells wholly below that height are left out, so a seabed nobody sees costs no
-triangles.
+triangles. With `swash: true` waves run up the shore: call `terrain.setShoreSwash(time, strength)` each frame, from 0 (still)
+to 1.5 (heavy surf). `new WeatherSystem(scene, drops, flakes, { rainStyle: 'fine' })` draws shorter, thinner streaks of
+varied brightness for rain at eye height; use two or three times the drops.
 
 For an open sea, use `CrestOcean` (§2.9), or `StormSea` when the weather should change during play and a boat sails on
 it (below). For woods on a bigger scale than `FoliageSystem`, use `buildBiomeSystem`
@@ -1269,7 +1319,9 @@ foam.update(dt, boat.position.x, boat.position.z);
 `depthAt` and `shelterAt` bend the sea to a coast: waves flatten in the shallows and behind a breakwater, and surf runs
 along the shore. Take contacts from any collision system and hand them to `hull.push(nx, nz, depth)`, which returns the
 speed of the hit. At night, `sea.setSpot(0 | 1, …)` lights the water with a searchlight or a lighthouse and
-`sea.setLamps(…)` mirrors a few lamps in it.
+`sea.setLamps(…)` mirrors a few lamps in it. Far water fades into the sky's horizon; `sea.setFog(color)` gives it another
+colour. To hide the line where a stormy sea meets the sky, create the pipeline with `settings: { horizonHaze: true }`
+and set `sky.horizonHaze` (0 to 1) and `sky.horizonHazeColor`.
 
 ### 4.2 Cities
 

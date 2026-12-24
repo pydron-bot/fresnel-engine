@@ -8,7 +8,7 @@
   font-family: 'Bahnschrift', 'DIN Alternate', 'Roboto Condensed', 'Arial Narrow', Arial, sans-serif;
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0c10; color: var(--ink); }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #081420; color: var(--ink); }
 /* Holds the renderer's canvas, which is replaced if the GPU is lost; the mouse and thumbs play on this. */
 #view { position: fixed; inset: 0; }
 #view canvas { display: block; width: 100%; height: 100%; }

@@ -981,19 +981,38 @@ export function shoveTrafficCar(traffic: GuideTrafficSystem, agent: TrafficAgent
 
 
 // ---------------------------------------------------------------- 1.4 Publish a game that plays offline
-import { installOffline, type OfflineState } from 'fresnel-engine/offline';
+import { drawLaunchImages, fillHomeScreen, InstallOffer, installOffline, installSteps, offlineText, type InstallWay } from 'fresnel-engine/offline';
 import { offlineApp, type OfflineAppPlugin } from 'fresnel-engine/vite';
 
 export function offlinePlugin(version: string): OfflineAppPlugin {
   return offlineApp({
     id: 'my-game', // names the caches: two games on one origin need two ids
     version,
-    manifest: { name: 'My Game', start_url: './', scope: './', display: 'fullscreen', icons: [{ src: './icon-512.png', sizes: '512x512', type: 'image/png' }] },
+    manifest: {
+      name: 'My Game', short_name: 'My Game', description: 'What you do in it.',
+      id: './', start_url: './', scope: './', // never change these once somebody has installed the game
+      display: 'fullscreen', orientation: 'landscape',
+      background_color: '#0b1a26', theme_color: '#0b1a26', // the first colour the page draws
+      icons: [
+        { src: './icon-180.png', sizes: '180x180', type: 'image/png' },
+        { src: './icon-192.png', sizes: '192x192', type: 'image/png' },
+        { src: './icon-512.png', sizes: '512x512', type: 'image/png' },
+        { src: './icon-maskable.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+      ],
+    },
   });
 }
 
-export function playOffline(showOffline: (state: OfflineState, updateReady: boolean) => void): void {
-  void installOffline({ onChange: ({ state, updateReady }) => showOffline(state, updateReady) });
+export function playOffline(showOffline: (text: string, updateReady: boolean) => void): void {
+  void installOffline({ onChange: (status) => showOffline(offlineText(status), status.updateReady) });
+}
+
+export function onTheHomeScreen(showInstall: (way: InstallWay | null, suggest: boolean) => void): (way: InstallWay) => string {
+  fillHomeScreen(); // the strip an iPhone leaves free when a game opened upright is turned
+  void drawLaunchImages(); // the game's colour and icon while an iPhone opens it, instead of white
+  const offer = new InstallOffer('my-game.install'); // as the page starts: browsers make their offer once
+  offer.onChange(() => showInstall(offer.way, offer.suggest));
+  return installSteps;
 }
 
 // ---------------------------------------------------------------- 4.1 An open sea and a boat · 4.4 GlowSprites · 8 setLayer
