@@ -579,10 +579,13 @@ body.touch .tac-list button, body.touch .tac-tabs button, body.touch .tac-close 
 .sortie-coach.hidden { display: none; }
 /* Beside the small map on an upright phone, under the score on one held sideways: over no control and not over the sight. (The lesson's arena has no objective, whose place this is.) */
 body.touch-playing .sortie-coach { top: calc(max(8px, env(safe-area-inset-top, 0px)) + clamp(44px, 12vmin, 54px) + 80px); right: max(10px, env(safe-area-inset-right, 0px)); width: calc(100vw - 122px); max-width: 256px; padding: 6px 9px; }
-body.touch-playing .sortie-coach .sc-skip { min-height: 32px; min-width: 44px; }
+body.touch-playing .sortie-coach .sc-skip { position: absolute; top: 5px; right: 6px; min-height: 32px; min-width: 44px; }
+body.touch-playing .sortie-coach .sc-top { margin-bottom: 1px; }
+body.touch-playing .sortie-coach .sc-title { padding-right: 50px; }
+body.touch-playing .sortie-coach .sc-hint { margin: 2px 0 4px; }
+@media (max-width: 340px) { body.touch-playing .sortie-coach .sc-title { font-size: 13px; } }
 @media (max-height: 460px) {
   body.touch-playing .sortie-coach { top: calc(max(8px, env(safe-area-inset-top, 0px)) + 42px); left: 50%; right: auto; transform: translateX(-50%); width: 232px; }
-  body.touch-playing .sortie-coach .sc-hint { margin: 2px 0 4px; }
 }
 body:is([data-screen='paused'], .round-end) .sortie-coach { display: none; }
 .sc-top { display: flex; justify-content: space-between; align-items: center; font-size: 10px; letter-spacing: 0.12em; color: #8ad8ff; margin-bottom: 4px; }

@@ -439,6 +439,8 @@ body.touch-playing .radio {
   overflow: hidden;
 }
 @media (max-width: 570px) {
+  /* Up to the sight, not under it. */
+  body.touch-playing .radio { max-width: calc(50vw - 28px); }
   body.touch-playing .hud .objective {
     top: calc(max(8px, env(safe-area-inset-top, 0px)) + clamp(44px, 12vmin, 54px) + 80px);
     left: auto;

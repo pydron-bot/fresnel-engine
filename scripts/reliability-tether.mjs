@@ -1,6 +1,7 @@
 // TETHER on a phone that misbehaves: node scripts/reliability-tether.mjs [--backend=webgpu|webgl] [--only=name,…]
 // Needs `npm run build:tether` (or TETHER_DIST). Upright from the start, never turned before the first picture is judged.
 import { assert, loseGpu, runChecks } from './reliability-lib.mjs';
+import { SORTIE_BEATS } from '../examples/tethered/src/client/firstSortie.ts';
 
 const UPRIGHT = { width: 393, height: 700 };
 const state = (page) => page.evaluate(() => {
@@ -308,15 +309,17 @@ await runChecks({
       for (const [w, h] of [[360, 640], [667, 375], [320, 568], [393, 700]]) {
         await turn(w, h);
         await moving(page);
-        // The lesson's card: whole, over no control, and clear of the sight.
-        const hidden = await page.evaluate(() => {
+        // The lesson's card, at every step: whole, over no control, and clear of the sight.
+        const hidden = await page.evaluate((beats) => beats.flatMap(({ title, touch }) => {
+          document.querySelector('.sc-title').textContent = title;
+          document.querySelector('.sc-hint').textContent = touch;
           const card = document.querySelector('.sortie-coach').getBoundingClientRect();
           const hits = (r) => Math.min(r.right, card.right) - Math.max(r.left, card.left) > 2 && Math.min(r.bottom, card.bottom) - Math.max(r.top, card.top) > 2;
           const out = [...document.querySelectorAll('#touch-controls button, .minimap')].filter((b) => b.getBoundingClientRect().width && hits(b.getBoundingClientRect())).map((b) => b.dataset.action ?? 'minimap');
           if (hits(new DOMRect(innerWidth / 2 - 14, innerHeight / 2 - 14, 28, 28))) out.push('the sight');
           if (card.left < 0 || card.right > innerWidth || !card.width) out.push('the edge');
-          return out;
-        });
+          return out.map((o) => `${title}: ${o}`);
+        }), SORTIE_BEATS.map(({ title, touch }) => ({ title, touch })));
         assert.deepEqual(hidden, [], `the first-sortie card at ${w}x${h}`);
         await phone.shot(`tether-sortie-${w}x${h}`);
       }

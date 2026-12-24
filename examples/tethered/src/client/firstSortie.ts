@@ -20,14 +20,14 @@ export interface SortieBeat {
 export const SORTIE_BEATS: readonly SortieBeat[] = [
   {
     id: 'jump',
-    title: 'Jump or Vault Cover',
+    title: 'Jump or Vault',
     hint: (k) => `Press ${prettyKey(k.jump)} near low cover to vault`,
     touch: 'Tap Jump near low cover to vault',
     pad: 'Press A near low cover to vault',
   },
   {
     id: 'slide',
-    title: 'Kinetic Crouch-Slide',
+    title: 'Crouch-Slide',
     hint: (k) => `Run forward (${prettyKey(k.forward)}) and tap ${prettyKey(k.crouch)}`,
     touch: 'Push the stick forward and tap Slide',
     pad: 'Run forward and press B',
@@ -41,14 +41,14 @@ export const SORTIE_BEATS: readonly SortieBeat[] = [
   },
   {
     id: 'squad',
-    title: 'Deploy Beacon or Board Vehicle',
+    title: 'Beacon or Vehicle',
     hint: (k) => `Press ${prettyKey(k.beacon)} to place a beacon or ${prettyKey(k.use)} near a rig`,
-    touch: 'Tap the small map, then Place a beacon, or tap Enter next to a vehicle',
-    pad: 'Press X next to a vehicle, or Start, Tactical map, Place a beacon',
+    touch: 'Tap Enter by a vehicle, or the map and Place a beacon',
+    pad: 'Press X by a vehicle, or Start, Tactical map, Place a beacon',
   },
   {
     id: 'drop',
-    title: 'Open Tactical Map',
+    title: 'Tactical Map',
     hint: (k) => `Press ${prettyKey(k.tacticalMap)} to pick a Drop Pod or sector war node`,
     touch: 'Tap the small map to pick where you come back',
     pad: 'Press Start, then Tactical map',
