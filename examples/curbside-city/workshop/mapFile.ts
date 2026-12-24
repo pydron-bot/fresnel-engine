@@ -871,7 +871,7 @@ function readTerrain(v: unknown): MapTerrain | string {
   if (cols < 2 || rows < 2 || cols % 1 || rows % 1 || cols * rows > MAP_LIMITS.terrain) return `cols × rows must be whole, two of each at least, ${MAP_LIMITS.terrain} at most`;
   if (!Array.isArray(heights) || heights.length !== cols * rows) return `needs ${cols * rows} heights`;
   if (!heights.every((h) => num(h) && Math.abs(h) <= 10000)) return 'heights must be numbers, in decimetres';
-  const out: MapTerrain = { cell, minX, minZ, cols, rows, heights: heights.map((h: number) => Math.round(h)) };
+  const out: MapTerrain = { cell, minX, minZ, cols, rows, heights: heights.map((h: number) => Math.round(h)), ...(v.sea === true ? { sea: true } : {}) };
   if (v.yards !== undefined) {
     if (!Array.isArray(v.yards) || v.yards.length > MAP_LIMITS.yards) return `yards must be a list, ${MAP_LIMITS.yards} at most`;
     const yards: { x: number; z: number; rot: number; w: number; d: number }[] = [];
@@ -888,7 +888,8 @@ function readTerrain(v: unknown): MapTerrain | string {
     const pt = (p: unknown): p is Pt => Array.isArray(p) && p.length === 2 && num(p[0]) && num(p[1]);
     if (!isObj(s) || typeof s.id !== 'string' || !pt(s.from) || !pt(s.to) || !num(s.width) || s.width < 1 || s.width > 60) return 'each span needs id, from, to and a width of 1 to 60 m';
     if (s.y !== undefined && !pt(s.y)) return `span ${s.id}: y must be two heights, m`;
-    spans.push({ id: s.id, from: [s.from[0], s.from[1]], to: [s.to[0], s.to[1]], width: s.width, ...(s.y ? { y: [s.y[0], s.y[1]] } : {}) });
+    if (s.rise !== undefined && !(num(s.rise) && Math.abs(s.rise) <= 20)) return `span ${s.id}: rise must be 20 m at most`;
+    spans.push({ id: s.id, from: [s.from[0], s.from[1]], to: [s.to[0], s.to[1]], width: s.width, ...(s.y ? { y: [s.y[0], s.y[1]] } : {}), ...(s.rise ? { rise: s.rise as number } : {}) });
   }
   return { ...out, spans };
 }

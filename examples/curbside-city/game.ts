@@ -848,7 +848,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
    * Hills (`island/terrain.ts`): the game plays on a flat map, and this raises everything drawn by the land under it.
    * Installed before anything compiles.
    */
-  const terrain = bakeTerrain(cityData, leftoverGraph);
+  const terrain = bakeTerrain(cityData, leftoverGraph, leftoverField);
   const lift = terrain ? new WorldLift(terrain) : null;
   if (terrain && lift) {
     lift.install(scene, pipeline.renderer);

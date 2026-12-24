@@ -128,6 +128,8 @@ export interface MapTerrainSpan {
   width: number;
   /** How high its ends are, m. Default: the land there. */
   y?: readonly [number, number];
+  /** How much higher than its ends a bridge humps in the middle, m. */
+  rise?: number;
 }
 
 /** Land in relief: heights in decimetres every `cell` m, row by row from (minX, minZ). Roads and lots are cut into it at load. */
@@ -138,6 +140,8 @@ export interface MapTerrain {
   cols: number;
   rows: number;
   heights: readonly number[];
+  /** Open water lies at 0. Where the land still stands over it at the water's edge the shore is a quay: a wall, not a slope. */
+  sea?: boolean;
   spans?: readonly MapTerrainSpan[];
   /** Ground kept level for what a place's own kit stands there, m: as a pad, with nothing drawn. */
   yards?: readonly { x: number; z: number; rot: number; w: number; d: number }[];
