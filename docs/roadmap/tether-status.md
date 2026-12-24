@@ -2,6 +2,52 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-24 — Job 28: `NextPlace.takeTurns()` fix on `feat/curbside-turns` (`3d4932d5`)
+
+New branch **`feat/curbside-turns`** branched from `origin/wip/smooth` (`3a8eb55c`), pushed to `origin` (`3d4932d5`). Only `examples/curbside-city/travel/nextPlace.ts` and `tests/curbsideNextPlace.test.ts` were changed.
+
+### Fix (`examples/curbside-city/travel/nextPlace.ts`)
+- Replaced `this.turns.shift()` with an `O(1)` amortized head index (`turnHead` + `nextTurn()`), clearing drained slots to `undefined` for GC and compacting once `turnHead >= turns.length` or `turnHead > 1024 && turnHead * 2 >= turns.length`.
+- Added a wall-clock budget check (`performance.now() - start < budget`) inside `takeTurns()` so dequeue, `await null` microtask, and `enter`/`leave` overhead all count against the frame budget handed out by `FramePacer.next()`.
+- Preserved strict FIFO order, error isolation (throwing callback rejects only its own promise; `finally` resets `taking`), cancellation safety (`drop()` clears queue and resets `turnHead`), and `goLive()` draining remaining entries from `turnHead` onward exactly once in order.
+
+### Tests
+- Added 3 tests in `tests/curbsideNextPlace.test.ts` (throw isolation, `goLive()` after partial drain, interleaved `30,000`-callback burst, and wall-clock bound when overhead occurs outside `page.run`).
+- **On unmodified `nextPlace.ts`:** BOTH regression tests failed (`shiftCost=756.1ms` / `totalMs=1194.7ms` on `30,000` interleaved callbacks; `expected 40 to be less than 10` on outside-`page.run` overhead).
+- **On `3d4932d5`:** `curbsideNextPlace.test.ts` `7/7` (`324 ms`; `30,000`-callback test `64 ms`, `0` shifts), `curbsideStandbyPage.test.ts` `11/11`, `curbsideTravel.test.ts` `27/27`, `framePacer.test.ts` `7/7`, and `npm run typecheck` all passed.
+
+### All `24` crossings on `feat/curbside-turns` (`3d4932d5`, Quadro P1000, `FRESNEL_GPU=1`)
+**All `24/24` passed (`Every leg went by road, still driving.`).** Every `483–1,083 ms` standstill from Job 23 is gone, and `ready in` dropped `3–6 s` per crossing.
+
+*(Honest note: on `webgl high`, `city → sterling` and `sterling → city` logged `compiled in play: 5` — `NodeMaterial@Mesh [OrthographicCamera]` — and `still` peaked at `200–250 ms` on `northridge → lowkey` / `lowkey → city` vs `50–117 ms` on all 18 other legs.)*
+
+| Backend | Tier | Leg | `still` (way / over) | Job 23 `way` before | `task` | `slice` (% work) | `ready in` | Frames (idle / prep) | Compiled in play |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|
+| `webgpu` | `phone` | `city → lowkey` | **`83 / 33 ms`** | `567 ms` | `19 ms` | `53 ms (1.0%)` | `15 s` | `17 / 17 ms` | `0` |
+| `webgpu` | `phone` | `lowkey → northridge` | **`67 / 67 ms`** | `1,017 ms` | `28 ms` | `62 ms (0.9%)` | `18 s` | `17 / 17 ms` | `0` |
+| `webgpu` | `phone` | `northridge → lowkey` | **`67 / 33 ms`** | `567 ms` | `13 ms` | `61 ms (1.2%)` | `12 s` | `17 / 17 ms` | `0` |
+| `webgpu` | `phone` | `lowkey → city` | **`50 / 50 ms`** | `50 ms` | `12 ms` | `59 ms (0.9%)` | `17 s` | `17 / 17 ms` | `0` |
+| `webgpu` | `phone` | `city → sterling` | **`67 / 33 ms`** | — | `12 ms` | `57 ms (1.1%)` | `14 s` | `17 / 17 ms` | `0` |
+| `webgpu` | `phone` | `sterling → city` | **`67 / 33 ms`** | — | `11 ms` | `55 ms (0.9%)` | `17 s` | `17 / 17 ms` | `0` |
+| `webgpu` | `high` | `city → lowkey` | **`117 / 50 ms`** | `483 ms` | `21 ms` | `103 ms (1.3%)` | `20 s` | `17 / 17 ms` | `0` |
+| `webgpu` | `high` | `lowkey → northridge` | **`83 / 83 ms`** | `1,083 ms` | `30 ms` | `75 ms (0.8%)` | `24 s` | `17 / 17 ms` | `0` |
+| `webgpu` | `high` | `northridge → lowkey` | **`117 / 50 ms`** | `783 ms` | `13 ms` | `93 ms (1.3%)` | `17 s` | `17 / 33 ms` | `0` |
+| `webgpu` | `high` | `lowkey → city` | **`117 / 67 ms`** | `517 ms` | `14 ms` | `98 ms (1.1%)` | `23 s` | `17 / 17 ms` | `0` |
+| `webgpu` | `high` | `city → sterling` | **`83 / 33 ms`** | — | `14 ms` | `93 ms (1.3%)` | `19 s` | `17 / 17 ms` | `0` |
+| `webgpu` | `high` | `sterling → city` | **`83 / 33 ms`** | — | `13 ms` | `92 ms (1.0%)` | `23 s` | `17 / 17 ms` | `0` |
+| `webgl` | `phone` | `city → lowkey` | **`67 / 33 ms`** | `817 ms` | `20 ms` | `52 ms (0.9%)` | `15 s` | `17 / 17 ms` | `0` |
+| `webgl` | `phone` | `lowkey → northridge` | **`67 / 67 ms`** | `833 ms` | `23 ms` | `65 ms (1.0%)` | `18 s` | `17 / 17 ms` | `0` |
+| `webgl` | `phone` | `northridge → lowkey` | **`50 / 33 ms`** | `667 ms` | `14 ms` | `52 ms (1.1%)` | `12 s` | `17 / 17 ms` | `0` |
+| `webgl` | `phone` | `lowkey → city` | **`67 / 50 ms`** | `533 ms` | `12 ms` | `65 ms (1.0%)` | `17 s` | `17 / 17 ms` | `0` |
+| `webgl` | `phone` | `city → sterling` | **`50 / 33 ms`** | — | `13 ms` | `60 ms (1.2%)` | `14 s` | `17 / 17 ms` | `0` |
+| `webgl` | `phone` | `sterling → city` | **`50 / 33 ms`** | — | `12 ms` | `49 ms (0.8%)` | `17 s` | `17 / 17 ms` | `0` |
+| `webgl` | `high` | `city → lowkey` | **`117 / 67 ms`** | `750 ms` | `22 ms` | `110 ms (1.0%)` | `26 s` | `17 / 17 ms` | `0` |
+| `webgl` | `high` | `lowkey → northridge` | **`100 / 83 ms`** | `1,033 ms` | `33 ms` | `91 ms (0.7%)` | `29 s` | `17 / 17 ms` | `0` |
+| `webgl` | `high` | `northridge → lowkey` | **`200 / 50 ms`** | `133 ms` | `14 ms` | `111 ms (1.1%)` | `24 s` | `17 / 33 ms` | `0` |
+| `webgl` | `high` | `lowkey → city` | **`250 / 50 ms`** | `200 ms` | `13 ms` | `92 ms (0.8%)` | `27 s` | `17 / 17 ms` | `0` |
+| `webgl` | `high` | `city → sterling` | **`167 / 67 ms`** | — | `14 ms` | `163 ms (1.6%)` | `25 s` | `17 / 17 ms` | `5` |
+| `webgl` | `high` | `sterling → city` | **`167 / 50 ms`** | — | `14 ms` | `104 ms (0.9%)` | `27 s` | `17 / 17 ms` | `5` |
+
 ## 2026-12-24 — Job 27: `lowkey → northridge` `0.5–1.1 s` standstill trace on `origin/wip/smooth` (`3a8eb55c`, report only)
 
 Report only (zero Curbside edits). Detached worktree at `origin/wip/smooth` (`3a8eb55c`, `Merge wip/travel (9.0.0-rc.60) into wip/smooth`), Quadro P1000 (`FRESNEL_GPU=1`, Chromium `153.0.8010.12`), removed and pruned after measurement.
