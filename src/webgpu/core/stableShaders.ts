@@ -16,10 +16,17 @@
  *     (`array<mat4x4<f32>, count>`): every instance count is its own shader. Here they are a read-only storage
  *     buffer (runtime-sized: no count in the code), as three does already for a `StorageInstancedBufferAttribute`.
  *     The motion vectors' copy of the matrices (`instanceMatrix.clone()`) is made a storage buffer too.
+ *  4. **Who came first.** A light's colour times its shadow is made once, by the first shader that needs it, and TSL
+ *     writes down whatever is made during a build as a statement of that shader. So that one shader keeps the product
+ *     in a variable, and every one after it writes it out where it is used. Here the first one does as the others.
+ *  5. **Where its shadow was first drawn.** three has an instanced mesh keep last frame's matrices in every shader built
+ *     for it once its shadow is drawn from a pass with motion vectors: also in the shadow map's own, which has no use
+ *     for them, and which then replaces them just before that pass reads them (nothing seems to move). Here only a
+ *     pass that writes motion vectors has them.
  *
- * WebGPU only (the WGSL builder): the WebGL 2 fallback has no storage buffers in vertex shaders. Reaches into three
- * r186's internals; what it doesn't find, it leaves alone. Install once, before the first build
- * ({@link GamePipeline.create} does).
+ * 1 to 3 are for WebGPU (the WGSL builder): the WebGL 2 fallback has no storage buffers in vertex shaders, and
+ * `instanceTwins.ts` keeps the counts out of its code. Reaches into three r186's internals; what it doesn't find, it
+ * leaves alone. Install once, before the first build ({@link GamePipeline.create} does).
  */
 import * as THREE from 'three/webgpu';
 
@@ -54,9 +61,52 @@ export function stabilizeInstances(o: THREE.Object3D | null): void {
   const mesh = o as THREE.InstancedMesh | null;
   const m = mesh?.isInstancedMesh ? (mesh.instanceMatrix as THREE.InstancedBufferAttribute & Record<string, unknown>) : null;
   if (m && m.isInstancedBufferAttribute && m.isStorageInstancedBufferAttribute !== true) {
-    m.isStorageInstancedBufferAttribute = true;
-    m[STABLE] = true;
+    makeStorage(m);
+    // The instance culler keeps last frame's matrices itself, and hands them to three where it asks for a copy.
+    if (Object.hasOwn(m, 'clone')) makeStorage(m.clone() as unknown as Record<string, unknown>);
   }
+}
+
+function makeStorage(matrices: Record<string, unknown>): void {
+  matrices.isStorageInstancedBufferAttribute = true;
+  matrices[STABLE] = true;
+}
+
+interface PreviousData {
+  object: { isInstancedMesh?: boolean; isSkinnedMesh?: boolean } | null;
+  renderer: { getMRT(): { has(name: string): boolean } | null };
+  needsPreviousData(this: PreviousData): boolean;
+}
+/** 5. above. A skinned mesh's bones are kept once a frame, by whichever pass is first, so those stay as they are. */
+function lastFrameOnlyForMotionVectors(): void {
+  const proto = (THREE as unknown as { NodeBuilder?: { prototype: PreviousData } }).NodeBuilder?.prototype;
+  if (typeof proto?.needsPreviousData !== 'function') return;
+  const needsPreviousData = proto.needsPreviousData;
+  proto.needsPreviousData = function () {
+    if (this.object?.isInstancedMesh && !this.object.isSkinnedMesh && !this.renderer.getMRT()?.has('velocity')) return false;
+    return needsPreviousData.call(this);
+  };
+}
+
+interface LightNodeLike {
+  shadowColorNode: unknown;
+  setupShadow(this: LightNodeLike, builder: { addStack(): unknown; removeStack(): unknown }): void;
+}
+/** 4. above: what a light makes for its shadow goes into a list of statements of its own, which nothing reads. */
+function shadowsOutsideTheFirstShader(): void {
+  const proto = (THREE as unknown as { AnalyticLightNode?: { prototype: LightNodeLike } }).AnalyticLightNode?.prototype;
+  if (typeof proto?.setupShadow !== 'function') return;
+  const setupShadow = proto.setupShadow;
+  proto.setupShadow = function (builder) {
+    if (this.shadowColorNode === null) {
+      const { colorNode } = this as unknown as { colorNode: unknown };
+      builder.addStack();
+      setupShadow.call(this, builder);
+      builder.removeStack();
+      (this as unknown as { colorNode: unknown }).colorNode = colorNode;
+    }
+    setupShadow.call(this, builder);
+  };
 }
 
 /** Install the patches (idempotent). Returns false where three's internals weren't found (nothing patched). */
@@ -112,11 +162,10 @@ export function installStableShaderCode(): boolean {
   const copy = attrProto.copy;
   attrProto.copy = function (src) {
     const r = copy.call(this, src);
-    if (src && src[STABLE] === true) {
-      this.isStorageInstancedBufferAttribute = true;
-      this[STABLE] = true;
-    }
+    if (src && src[STABLE] === true) makeStorage(this);
     return r;
   };
+  shadowsOutsideTheFirstShader();
+  lastFrameOnlyForMotionVectors();
   return true;
 }
