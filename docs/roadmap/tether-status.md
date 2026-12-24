@@ -17,11 +17,10 @@ Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
   - WebGL 2: `basin 2,422 → 812 ms` (−66.5%), `rift 2,055 → 806 ms` (−60.8%), `deepcut 1,646 → 812 ms` (−50.7%), `terminal 1,625 → 809 ms` (−50.2%).
   - All 4 maps now share a flat `~750 ms` WebGPU / `~810 ms` WebGL 2 ceiling from constant engine/renderer/asset boot work outside `buildNav`.
 - **Exactness test:** `tests/tethered/navExact.test.ts` (`2/2` passed) verifies bit-for-bit golden SHA-256 hashes of every node, link, cost, jump, gate, and dead flag across all 9 maps (`terminal`, `yard`, `deepcut`, `smelter`, `railhead`, `basin`, `nightfall`, `rift`, `range`) plus `buildNavAsync === buildNav` on `basin` and `rift`.
-- **WebGPU `Draw with an index count of 0` warning root cause (fixed in its own small shared `src/` commit next):** hooking `GPURenderPassEncoder.prototype.drawIndexed` + `_renderObjectDirect` caught `{ name: "Lightning", idx: 13824, dr: { start: 0, count: 0 }, visible: true }`. `Lightning.front` has `forPrewarm()` to temporarily raise `drawRange.count` to `6`, whereas `GamePipeline.revealForPrewarm` (`src/webgpu/game/gamePipeline.ts:1270`) forces the main `Lightning` mesh visible without raising its `0`-length `drawRange`.
+- **WebGPU `Draw with an index count of 0` warning FIXED (separate shared `src/` commit):** hooking `GPURenderPassEncoder.prototype.drawIndexed` + `_renderObjectDirect` caught `{ name: "Lightning", idx: 13824, dr: { start: 0, count: 0 }, visible: true }`. `GamePipeline.revealForPrewarm` (`src/webgpu/game/gamePipeline.ts`) now temporarily bumps `drawRange.count` to a minimal primitive (or hides when empty) during prewarm and restores it afterward — eliminating the warning across **`phone yard`, `high yard`, `high deepcut`, `high nightfall`, `high basin`, and `high rift` (`0` warnings on all 6)**.
 
 ### Next
-- Push the small shared `src/webgpu/game/gamePipeline.ts` fix (separate commit) and verify `0` WebGPU warnings on TETHER.
-- **Job 21:** Branch `feat/storm-polish` (check if `9.0.0-rc.59` is on `origin/main` first; else branch from `origin/wip/stormrescue`) and polish Storm Rescue items 1–7.
+- **Job 21:** Working on new branch `feat/storm-polish` (branched from `origin/wip/stormrescue` `8ead6e02` because `origin/main` is still `9.0.0-rc.58`) — polish items 1–7, pushing to `feat/storm-polish` only, reporting in `docs/roadmap/storm-polish.md`.
 
 ### Blocked / Questions
 - None.
