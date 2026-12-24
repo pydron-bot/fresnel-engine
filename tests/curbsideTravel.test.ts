@@ -94,15 +94,15 @@ describe('the links between places', () => {
       ...planClosedRoadBarriers(graph).solids.map((b) => ({ x: b.x, z: b.z })),
       ...highwaySolids(planHighway(map, graph, null), graph),
     ];
-    const wrong: string[] = [];
+    const onRoad: string[] = [];
     for (const road of roads.get(id)!) {
       const end = road.ds[road.ds.length - 1];
       for (let d = -200; d < end - 20; d += 2) {
         const p = pointIn(road, d, 0);
-        for (const s of solids) if (!(Math.hypot(s.x - p.x, s.z - p.z) > road.width / 2 - 0.5)) wrong.push(`to ${road.to}, ${d} m from the cut, at ${s.x}, ${s.z}`);
+        for (const s of solids) if (!(Math.hypot(s.x - p.x, s.z - p.z) > road.width / 2 - 0.5)) onRoad.push(`to ${road.to}, ${d} m from the cut, at ${s.x}, ${s.z}`);
       }
     }
-    expect(wrong).toEqual([]);
+    expect(onRoad).toEqual([]);
   });
 
   it('a road laid again leaves none of its old rails behind, and every other road keeps its own', () => {

@@ -59,7 +59,7 @@ Keep the stable release focused on the supported web runtime, current file forma
 | RC50 · Mobile reliability · **built, with its checks in CI; phones open** | Exercise first launch, rotation, safe areas, simultaneous controls, audio unlock, backgrounding, context or device loss and low-memory recovery. Run the existing touch, sound, offline and Studio checks in CI. Give TETHER the renderer recovery Curbside has. | TETHER draws before rotation. Curbside accepts camera taps while driving. Audio resumes correctly. Recovery restores play or offers a safe restart without corrupting saves. |
 | RC51 · Compatibility · **done** | Classify supported and experimental APIs. Define versioning, deprecation and migration rules. Preserve original projects before conversion. Keep a fixture of every format version. | A clean consumer builds under both supported TypeScript resolution modes. Previous save and project fixtures open, migrate and round-trip. Unsupported future versions fail safely. |
 | RC52 · Visual regression · **done** | Compare [fixed scenes against approved pictures](support.md#compare-pictures). Cover model streaming, archive recovery, Director playback and touch editing. | A changed material or missing model fails with the two pictures side by side. Repeated streaming runs release resources. |
-| RC53 · Independent publishing | Build a small game from a clean directory using installed public exports. Package assets, offline cache, version metadata and an update path. | Publish to a fresh URL. Complete a session, reopen offline, upgrade with a saved game and roll back safely. Rebuild from a clean checkout without engine source paths. |
+| RC53 · Independent publishing | Build a small game from a clean directory using installed public exports. Package assets, offline cache, version metadata and an update path. | Publish to a fresh URL. Complete a session, reopen offline, upgrade with a saved game and roll back safely. Rebuild from a clean checkout without engine source paths. [Storm Rescue](external-game.md) does this on every push, from a local server. A public address and a device session are still to do. |
 | RC54 · Stable review | Agree budgets from the reports gathered since RC49. Close or publish every gap in the matrix. | The checklist below. |
 
 ### Hardware and release checks
@@ -130,7 +130,7 @@ The manifest records schema version, engine compatibility, entry scene, dependen
 
 ### Independent game test · Storm Rescue
 
-Build a five-to-ten-minute coastal rescue game in a separate repository. Start with the independent SDK build from RC53. Replace hand-authored setup with Studio tools as each 10.x milestone lands.
+Build a five-to-ten-minute coastal rescue game in a separate repository. Start with the independent SDK build from RC53, which is [built and checked](external-game.md) in `external/storm-rescue/`. Replace hand-authored setup with Studio tools as each 10.x milestone lands.
 
 1. Start from an empty project and import a Blender rescue vehicle or boat.
 2. Create an island spanning multiple tiles, a storm and an NPC needing help.

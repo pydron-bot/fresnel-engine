@@ -95,7 +95,7 @@ export const palmera: CurbsidePlace = {
     },
   },
   air: {
-    sound: 'island', snowShare: 0, mist: 'sea', steam: false, afar: 'towers', pack: 'resort.pack',
+    sound: 'island', score: 'palmera', snowShare: 0, mist: 'sea', steam: false, afar: 'towers', pack: 'resort.pack',
     haunts: [
       { sound: 'organ', x: CAROUSEL.x, z: CAROUSEL.z, reach: 7, from: 10, to: 1.5 },
       { sound: 'band', x: STAGE.x, z: STAGE.z, reach: 5, from: 19, to: 1 },

@@ -65,7 +65,7 @@ export const northridge: CurbsidePlace = {
       ],
     },
   },
-  air: { sound: 'country', snowShare: SNOW_SHARE, mist: 'mountain', afar: 'hills' },
+  air: { sound: 'country', score: 'northridge', snowShare: SNOW_SHARE, mist: 'mountain', afar: 'hills' },
   afterHours: {
     label: 'Northridge',
     legend: 'Ridge',

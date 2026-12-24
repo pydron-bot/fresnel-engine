@@ -40,7 +40,7 @@ export const firesLit = (hour: number): boolean => hour >= 16 || hour < 1.5;
 /** How near a stream is heard, m from its bank. */
 const BROOK = 45;
 /** A haunt further off than this is not heard, m. */
-const HAUNT = 160;
+const HAUNT = 90;
 
 export class SoundsAround {
   readonly place: Place;

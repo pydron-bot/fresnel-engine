@@ -25,7 +25,8 @@ describe('what the package exports', () => {
     expect(Object.keys(api.entries)).toEqual(Object.keys(entryPoints(manifest)));
     for (const [entry, { supported, experimental }] of Object.entries(api.entries)) {
       const [some, none] = entry.endsWith('/experimental') ? [experimental, supported] : [supported, {}];
-      expect(Object.keys(some).length, entry).toBeGreaterThan(20);
+      // Offline play is two small entry points of its own.
+      expect(Object.keys(some).length, entry).toBeGreaterThan(/\/(offline|vite)$/.test(entry) ? 0 : 20);
       if (entry.endsWith('/experimental')) expect(none).toEqual({});
     }
     for (const file of Object.keys(EXPERIMENTAL_FILES)) expect(existsSync(resolve(root, 'src', file)), file).toBe(true);

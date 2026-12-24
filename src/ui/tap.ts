@@ -172,6 +172,11 @@ export class TapTracker<T, C = unknown> {
     return true;
   }
 
+  /** Is this the browser's own mouse event for the press that just ended? Unlike {@link trailingClick}, asks only. */
+  trails(x: number, y: number, t: number): boolean {
+    return t - this.endedAt <= CLICK_TRAIL_MS && !beyond(x - this.endX, y - this.endY, CLICK_TRAIL_PX);
+  }
+
   releaseClick(): void {
     this.endedAt = -Infinity;
   }
@@ -188,6 +193,8 @@ export interface OnTapOptions {
 
 const domTracker = new TapTracker<HTMLElement, HTMLElement>();
 let domBound = false;
+/** The control the last touch tap set off, until the next press. */
+let tapped: HTMLElement | null = null;
 /**
  * Touch / pen tap handlers by control. One shared `pointerup` listener resolves the press and calls its control's.
  * Weak: a control dropped from the page without its unbind goes with its handlers (and whatever they close over).
@@ -209,8 +216,14 @@ export function bindTapListeners(): void {
     if (e.pointerType !== 'mouse') domTracker.cancel(e.pointerId);
   }, { passive: true });
   window.addEventListener('pointerdown', (e) => {
+    tapped = null;
     if (e.pointerType === 'mouse') domTracker.releaseClick();
-  }, { passive: true });
+  }, { passive: true, capture: true });
+  // After a tap the browser sends a mouse press as well, to whatever is there by then. On a sheet the tap has just
+  // opened that can be a slider, which would jump to the finger (Curbside's Settings button set the music volume).
+  window.addEventListener('mousedown', (e) => {
+    if (tapped && !tapped.contains(e.target as Node | null) && domTracker.trails(e.clientX, e.clientY, eventTime(e))) e.preventDefault();
+  }, { capture: true });
   // One listener for every control. With one per control, the first to run took the press out of the shared tracker
   // and, the hit not being its own control, dropped it: every control but the first bound never fired on touch, and
   // the trailing click was then eaten (Curbside's title buttons dead on phones, 6.14.0–6.15.3).
@@ -219,6 +232,7 @@ export function bindTapListeners(): void {
     const list = domTracker.listOf(e.pointerId);
     const hit = domTracker.up(e.pointerId, e.clientX, e.clientY, eventTime(e), list?.scrollTop ?? 0);
     if (hit && !('disabled' in hit && hit.disabled)) {
+      tapped = hit;
       const fns = domTapHandlers.get(hit);
       if (fns) for (const fn of [...fns]) fn(e);
       else hit.click(); // a `delegateTaps` control: its own click handlers
