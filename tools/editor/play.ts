@@ -1,3 +1,4 @@
+import { forget } from './worldView';
 import { onLand } from '../../examples/bay/district';
 import { roadConditions } from '../../src/experimental/roadConditions';
 import { StreamedProps } from './streamedProps';
@@ -135,6 +136,9 @@ export class PlaySession {
     );
     this.cameraPose();
   }
+  object(id: string) {
+    return this.instances.get(id);
+  }
   cameraPose() {
     const p = this.sim.player;
     this.camera.position.set(p.x, p.y + 1.6, p.z);
@@ -148,7 +152,10 @@ export class PlaySession {
     }
     this.sim.dispose();
     for (const o of this.instances.values()) o.removeFromParent();
-    for (const o of this.instances.values()) releaseObject(o);
+    for (const o of this.instances.values()) {
+      releaseObject(o);
+      forget(o);
+    }
     this.ground.dispose();
     this.scene.clear();
   }
