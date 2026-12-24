@@ -21,7 +21,7 @@ import {
   smoothstep, sqrt, texture, uniform, uniformArray, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { fxHash } from '../core/shaderfx';
-import { hash2, makeWaterNormals, tileFbm } from '../core/tex';
+import { tileFbm } from '../core/tex';
 import { rainRippleSlope } from './ripples';
 import type { FoamField } from './foamField';
 
@@ -122,39 +122,31 @@ const smooth = (a: number, b: number, x: number): number => {
 
 let foamTexture: THREE.DataTexture | null = null;
 /**
- * Tiling foam: r a lace of bubbles with holes (distance to the nearest cell borders), g the same at twice the scale,
- * b soft patches. Shared by every sea on the page.
+ * Tiling organic foam (no Voronoi honeycomb cells): r domain-warped wispy froth that tears along wakes and crests,
+ * g fine micro-bubble breakup, b broad soft patches. Shared by every sea on the page.
  */
 export function seaFoamTexture(): THREE.DataTexture {
   if (foamTexture) return foamTexture;
   const size = DETAIL_TILE;
   const data = new Uint8Array(size * size * 4);
-  const lace = (u: number, v: number, cells: number): number => {
-    const x = u * cells, y = v * cells;
-    const cx = Math.floor(x), cy = Math.floor(y);
-    let d1 = 9, d2 = 9;
-    for (let j = -1; j <= 1; j++) {
-      for (let i = -1; i <= 1; i++) {
-        const wx = (cx + i + cells) % cells, wy = (cy + j + cells) % cells;
-        const px = cx + i + 0.12 + 0.76 * hash2(wx + 7.1, wy + 1.7);
-        const py = cy + j + 0.12 + 0.76 * hash2(wx + 31.7, wy + 17.3);
-        const d = Math.hypot(px - x, py - y);
-        if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
-      }
-    }
-    return 1 - Math.min(1, (d2 - d1) * 2.1);
-  };
+  const w01 = (v: number): number => ((v % 1) + 1) % 1;
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const u = x / size, v = y / size;
-      const warp = (tileFbm(u, v, 5, 3, 3) - 0.5) * 0.09;
-      const soft = tileFbm(u, v, 4, 4, 11);
-      const wu = (u + warp + 1) % 1, wv = (v - warp + 1) % 1;
-      const fine = tileFbm(u, v, 40, 2, 23);
+      const wx = (tileFbm(u, v, 5, 3, 3) - 0.5) * 0.16;
+      const wy = (tileFbm(u, v, 5, 3, 19) - 0.5) * 0.16;
+      const wu = w01(u + wx), wv = w01(v + wy);
+      const wispA = tileFbm(wu, wv, 7, 4, 31);
+      const wispB = tileFbm(w01(u - wy * 0.8), w01(v + wx * 0.8), 11, 3, 47);
+      // Ridged FBM creates torn filaments and irregular spray holes without geometric polygons.
+      const ridge = 1 - Math.abs(wispB * 2 - 1);
+      const froth = Math.min(1, Math.max(0, wispA * 0.62 + ridge * 0.52 - 0.08));
+      const grain = Math.min(1, Math.max(0, tileFbm(wu, wv, 18, 3, 61) * 0.72 + tileFbm(u, v, 36, 2, 79) * 0.38));
+      const soft = Math.min(1, Math.max(0, tileFbm(u, v, 4, 4, 11)));
       const i = (y * size + x) * 4;
-      data[i] = 255 * Math.min(1, lace(wu, wv, 13) * 0.72 + fine * 0.34);
-      data[i + 1] = 255 * Math.min(1, lace(wv, wu, 26) * 0.72 + fine * 0.34);
-      data[i + 2] = 255 * Math.min(1, Math.max(0, soft));
+      data[i] = 255 * froth;
+      data[i + 1] = 255 * grain;
+      data[i + 2] = 255 * soft;
       data[i + 3] = 255;
     }
   }
@@ -171,7 +163,45 @@ export function seaFoamTexture(): THREE.DataTexture {
 }
 
 let rippleTexture: THREE.DataTexture | null = null;
-const rippleNormals = (): THREE.DataTexture => (rippleTexture ??= makeWaterNormals(256));
+/** Isotropic domain-warped FBM ripple normals (no periodic sine stripes that band calm harbour water). */
+const rippleNormals = (): THREE.DataTexture => {
+  if (rippleTexture) return rippleTexture;
+  const size = 256;
+  const h = new Float32Array(size * size);
+  const w01 = (v: number): number => ((v % 1) + 1) % 1;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const u = x / size, v = y / size;
+      const wx = (tileFbm(u, v, 4, 2, 13) - 0.5) * 0.14;
+      const wy = (tileFbm(u, v, 4, 2, 29) - 0.5) * 0.14;
+      h[y * size + x] = tileFbm(w01(u + wx), w01(v + wy), 6, 4, 53) * 0.65 + tileFbm(w01(u - wy), w01(v + wx), 14, 3, 71) * 0.35;
+    }
+  }
+  const data = new Uint8Array(size * size * 4);
+  const strength = 6.5;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const l = h[y * size + ((x - 1 + size) % size)], r = h[y * size + ((x + 1) % size)];
+      const d = h[((y - 1 + size) % size) * size + x], u = h[((y + 1) % size) * size + x];
+      const nx = (l - r) * strength, ny = (d - u) * strength, nz = 1;
+      const len = Math.hypot(nx, ny, nz);
+      const i = (y * size + x) * 4;
+      data[i] = ((nx / len) * 0.5 + 0.5) * 255;
+      data[i + 1] = ((ny / len) * 0.5 + 0.5) * 255;
+      data[i + 2] = ((nz / len) * 0.5 + 0.5) * 255;
+      data[i + 3] = 255;
+    }
+  }
+  const t = new THREE.DataTexture(data, size, size);
+  t.name = 'sea: ripples';
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.generateMipmaps = true;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  rippleTexture = t;
+  return t;
+};
 
 interface Wave {
   k: number;
@@ -518,13 +548,18 @@ export class StormSea {
         pinch.addAssign(ka.mul(this.steepness).mul(sin(th)));
       });
 
-      // Ripples: two sheets drifting with the wind, stronger in a blow, calmer in shelter.
-      const chop: N = mix(float(0.1), float(0.34), uState).mul(mix(float(0.45), float(1), open)).toVar();
-      const drift: N = uTime.mul(0.035);
-      const r1: N = normalTex.sample(world.xz.mul(1 / 7.3).add(vec2(windX, windZ).mul(drift.negate()))).xy.mul(2).sub(1);
-      const r2: N = normalTex.sample(vec2(world.z, world.x.negate()).mul(1 / 17.9).add(vec2(-windZ, windX).mul(drift.mul(0.6)))).xy.mul(2).sub(1);
-      const ripple: N = r1.add(r2.yx).toVar();
-      if (detail) ripple.addAssign(normalTex.sample(world.xz.mul(1 / 2.1).add(vec2(drift.mul(-2.6), drift.mul(1.9)))).xy.mul(2).sub(1).mul(smoothstep(60, 8, eyeDist).mul(0.8)));
+      // Ripples: two rotated isotropic sheets drifting at incommensurate scales so calm harbour water never bands.
+      const chop: N = mix(float(0.11), float(0.36), uState).mul(mix(float(0.45), float(1), open)).toVar();
+      const drift: N = uTime.mul(0.032);
+      const uvA: N = vec2(world.x.mul(0.838).sub(world.z.mul(0.545)), world.x.mul(0.545).add(world.z.mul(0.838))).mul(1 / 6.7);
+      const uvB: N = vec2(world.x.mul(-0.438).sub(world.z.mul(0.899)), world.x.mul(0.899).sub(world.z.mul(0.438))).mul(1 / 16.3);
+      const r1: N = normalTex.sample(uvA.add(vec2(windX, windZ).mul(drift.negate()))).xy.mul(2).sub(1);
+      const r2: N = normalTex.sample(uvB.add(vec2(-windZ, windX).mul(drift.mul(0.57)))).xy.mul(2).sub(1);
+      const ripple: N = r1.add(r2.mul(0.85)).toVar();
+      if (detail) {
+        const uvC: N = vec2(world.x.mul(0.292).add(world.z.mul(0.956)), world.x.mul(-0.956).add(world.z.mul(0.292))).mul(1 / 2.25);
+        ripple.addAssign(normalTex.sample(uvC.add(vec2(drift.mul(-2.3), drift.mul(1.7)))).xy.mul(2).sub(1).mul(smoothstep(65, 8, eyeDist).mul(0.75)));
+      }
       const near: N = smoothstep(420, 20, eyeDist).mul(0.8).add(0.2);
       slope.addAssign(ripple.mul(chop).mul(near));
       slope.addAssign(rainRippleSlope(world.xz, uTime, uRain, eyeDist, 42, detail ? 2 : 1).mul(1.5));
@@ -546,11 +581,17 @@ export class StormSea {
         amount.addAssign(wake.r.mul(1.12).mul(inField));
         churn.assign(wake.g.mul(inField));
       }
-      const holes: N = lace.r.mul(0.62).add(foamTex.sample(world.xz.mul(1 / 4.1)).g.mul(0.38)).toVar();
-      const cover: N = clamp(amount, 0, 1.25).toVar();
-      const foam: N = smoothstep(float(1.02).sub(cover), float(1.36).sub(cover), holes).mul(smoothstep(0.02, 0.16, cover)).toVar();
-      // Too far to see the lace: its average.
-      foam.assign(mix(foam, clamp(cover, 0, 1).mul(0.62), smoothstep(120, 420, eyeDist)));
+      // Organic froth: thick prop wash stays frothy; thinning wake tears into irregular lacy streaks and fades softly.
+      const fineUv: N = world.xz.mul(1 / 4.2).add(vec2(-windZ, windX).mul(uTime.mul(0.015)));
+      const tearTap: N = foamTex.sample(fineUv).toVar();
+      const midTap: N = foamTex.sample(world.xz.mul(1 / 8.8).add(tearTap.rg.sub(0.5).mul(0.18)).add(vec2(windX, windZ).mul(uTime.mul(-0.02)))).toVar();
+      const wisp: N = pow(clamp(midTap.r.mul(0.58).add(tearTap.g.mul(0.42)), 0, 1), 1.45).toVar();
+      const cover: N = clamp(amount, 0, 1.35).toVar();
+      const core: N = smoothstep(0.92, 1.34, cover).mul(mix(float(0.66), float(1.0), tearTap.g));
+      const torn: N = smoothstep(float(0.94).sub(cover.mul(0.98)), float(1.12).sub(cover.mul(0.62)), wisp).mul(smoothstep(0.03, 0.28, cover));
+      const foam: N = max(core, torn.mul(0.92)).toVar();
+      // Too far to see individual wisps: smooth average.
+      foam.assign(mix(foam, clamp(cover, 0, 1).mul(0.54), smoothstep(140, 440, eyeDist)));
       // Faint expanding rain-impact splash crowns right on the water surface near the boat.
       If(uRain.greaterThan(0.08).and(eyeDist.lessThan(44)), () => {
         const ringFade: N = float(1).sub(smoothstep(18, 44, eyeDist)).mul(uRain);

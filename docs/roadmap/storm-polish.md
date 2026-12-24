@@ -69,3 +69,28 @@ at `light` (`+8,830` tris, `0` extra draws).
 
 - Before: `docs/benchmarks/storm-shots/before_webgpu_p3_rain.webp`, `before_webgl_p3_rain.webp`
 - After: `docs/benchmarks/storm-shots/after_webgpu_p3_rain.webp`, `after_webgl_p3_rain.webp`
+
+## 4. Wake and harbour water banding
+
+**Before:** `seaFoamTexture()` built Voronoi cell borders (`d2 - d1`), carving large repeating honeycomb polygons right through
+the boat's wake. `StormSea` also sampled `makeWaterNormals(256)` (which contains six coherent low-frequency sine waves)
+on axis-aligned UVs, causing horizontal banding lines across calm harbour water.
+
+**After:**
+- Replaced the Voronoi cell-border texture in `StormSea` with domain-warped multi-octave FBM froth, ridged wisps, and fine
+  micro-bubble breakup.
+- Kept prop wash dense behind the outboards while thinning wake edges tear organically into feathery streaks and fade cleanly
+  into aerated blue-green churn (`torn` breakup modulated by warped FBM at two counter-drifting scales).
+- Replaced `StormSea`'s periodic sine normal map with an isotropic domain-warped FBM normal map (`rippleNormals()`) sampled
+  at incommensurate rotated angles (`33°` and `116°`), removing calm harbour water banding without changing `render-lab`.
+- Tightened `FoamField` wake stamp spacing (`1.3 → 0.78 m`), raised `MAX_PATCHES` (`160 → 220`), and added deterministic
+  lateral/radius jitter so bow V-arms and stern wash blend without dotted circles.
+- Note: the faint 1-pixel horizontal lines seen in `webgl` harbour captures cut across both water and opaque boat hull at
+  fixed screen rows and were already present in baseline `webgl_p4_harbour` (WebGL 2-only post-pass/readback artifact, absent
+  on WebGPU).
+
+Parity & budget: identical wake and calm water look on WebGPU and WebGL 2, `0` errors, `0` mid-play compiles, unchanged
+draws/triangles (`104` draws / `344,047` tris on `high` in `adrift`, `128` draws / `691,466` tris in harbour).
+
+- Before: `docs/benchmarks/storm-shots/before_webgpu_p4_harbour.webp`, `before_webgl_p4_harbour.webp`
+- After: `docs/benchmarks/storm-shots/after_webgpu_p4_harbour.webp`, `after_webgl_p4_harbour.webp`
