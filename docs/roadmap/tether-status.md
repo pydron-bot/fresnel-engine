@@ -2,6 +2,35 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-24 — Post-Job-5 15.3m WebGPU `high` capture: `within target`, `p95=28.75 ms`, `0` mid-match compiles
+
+### What was measured (`docs/benchmarks/tether-session-quadro-p1000.json`)
+- **Build:** `feat/tether-aaa` at `77804bdb` (post-Job-4 merge + Job 5 instanced particles/skyline, cloak real-`SkinnedMesh` prewarm, `motionBlur: 0` default, shadow/z-fighting/banner/ping fixes).
+- **Hardware:** NVIDIA Quadro P1000 (Vulkan 1.4.312), Playwright Chromium `153.0.8010.12`, WebGPU `high`, `1280×720`, `map=basin`.
+- **Verdict:** **`within target`** (`30 fps` / `33.3 ms`). **Even `p99` (`32.75 ms`) is under `33.3 ms`.**
+- **Frame times (`15.3 min`, `40,735` frames, `0 s` paused, `0` errors, `0` warnings):**
+  - `p50=22.75 ms` (vs `27.75 ms` Job 3, `23.25 ms` `1581d15`, `48.0 ms` baseline).
+  - `p95=28.75 ms` (vs `35.75 ms` Job 3, `32.75 ms` `1581d15`, `56.5 ms` baseline).
+  - `p99=32.75 ms` (vs `39.75 ms` Job 3, `37.0 ms` `1581d15`).
+  - First 2m `p95=27.8 ms` → last 5m `p95=27.3 ms` (`-2%`).
+  - Long frames: **`21 >50 ms`** (vs `65` Job 3, `35` `1581d15`, `6,819` baseline): `12 js`, `6 wait`, `3 compile`.
+  - `>250 ms`: `2` (`902.9 ms @ 612.9 s` is the `800 ms` menu sleep in `measure_step3.mjs` `#return` → `#deploy`; `389.5 ms @ 11.8 s` is boot first frame). `0 >1 s`.
+- **Pipeline compiles — ZERO mid-match compiles:**
+  - `56.3 ms @ 10.7 s` (boot: `Hillaire physical sky`, `Star field`, `Comets`, `Meteors`).
+  - `389.5 ms @ 11.8 s` (boot: `MeshStandardMaterial@Mesh`, `ShadowMaterial@OrthographicCamera`).
+  - `55.8 ms @ 11.8 s` (boot frame +1, same 7 pipelines).
+  - **Total: `3` (`501.6 ms`), ALL during boot (`10.7–11.8 s`).** The `66.5 ms` `tether-cloak-ally@~frame_company_skinned` mid-match compile is completely gone.
+- **Memory & resources (across rematch at `~10.2m`, all 31 buckets):**
+  - `geometries`: **`300 -> 300`** across all 31 buckets (zero growth).
+  - `textures`: **`98 -> 98`** across all 31 buckets (`215.9 MB`, zero growth).
+  - Script memory: `93.8 MB` at end (`83 -> 101 -> 103 MB` at `5/10/15m`).
+
+### Next
+- Job 6: check live Curbside version and run the 20-config check against `9.0.0-rc.57` once deployed (report only, no Curbside edits).
+
+### Blocked / Questions
+- None.
+
 ## 2026-12-24 — Job 5 complete: visual/compile fixes, instanced particles & skyline, 72/72 real-GPU sweep
 
 ### What's done
