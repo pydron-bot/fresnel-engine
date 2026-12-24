@@ -24,7 +24,7 @@ import {
   writeStash,
   type WorldManifest,
 } from '../src/experimental/worldTiles';
-import { MemoryProjectBackend, PROJECT_FORMAT, projectUnpacker, readProjectArchive, readProjectManifest, unpackScene, unpackWorld, writeProjectArchive } from '../src/experimental/index';
+import { component, ComponentTypes, decodeEntities, encodeEntities, ENTITIES_FORMAT, EntityResolver, field, migration, MemoryProjectBackend, PROJECT_FORMAT, projectUnpacker, readProjectArchive, readProjectManifest, unpackScene, unpackWorld, writeProjectArchive } from '../src/experimental/index';
 import { ENGINE_VERSION } from '../src/version';
 import { studioStore } from '../examples/studio/project/kinds';
 import { ARCHIVE_VERSION, exportWorld, importWorld, inspectArchive } from '../src/experimental/worldArchive';
@@ -63,6 +63,7 @@ class Memory implements StorageLike {
 
 /** The versions support.md claims to read → the file that proves each. */
 const READS: Record<string, Record<number, string[]>> = {
+  'Entities and prefabs': { 1: ['entities-v1.json', 'entities-v1-prefab.json'] },
   'Game project': { 1: ['game-project-v1.fresnel.zip'] },
   'Studio project': { 1: ['project-v1.json', 'scene-v1.json'], 2: ['project-v2.json'] },
   'Material preset': { 1: ['material-v1.json'] },
@@ -96,6 +97,7 @@ describe('support.md', () => {
   it('is up to date with the versions the code writes', () => {
     const newest = (name: string) => Math.max(...Object.keys(READS[name]).map(Number));
     expect(PROJECT_FORMAT).toBe('fresnel-manifest-v' + newest('Game project'));
+    expect(ENTITIES_FORMAT).toBe('fresnel-entities-v' + newest('Entities and prefabs'));
     expect(newest('World archive')).toBe(ARCHIVE_VERSION);
     expect(newest('Curbside map')).toBe(MAP_VERSION);
     expect(newest('Curbside progress and shared wallet')).toBe(SAVE_VERSION);
@@ -136,6 +138,36 @@ describe('Game project', () => {
     const { manifest } = await readProjectArchive(v1());
     expect(() => readProjectManifest(JSON.stringify({ ...manifest, format: 'fresnel-manifest-v2' }))).toThrow('newer Fresnel (version 2)');
     expect(() => readProjectManifest(JSON.stringify({ ...manifest, engine: { min: '99.0.0', saved: '99.0.0' } }))).toThrow('needs Fresnel 99.0.0');
+  });
+});
+
+describe('Entities and prefabs', () => {
+  const Paint = component('paint', { fields: { color: field.color('#c03020') } });
+  const fields = { handling: field.group({ grip: field.number(1) }), driver: field.entity(), sound: field.ref('audio') }, lights = { head: { color: '#ffffee', power: 5 } };
+  const types = new ComponentTypes([Paint, component('car', { fields: { ...fields, speed: field.number(40), lights: field.map(field.group({ color: field.color(), power: field.number(1) }), lights) } })]);
+  const load = (known: ComponentTypes) => {
+    const docs = { 'd-carcarcarcarcarc': decodeEntities(text('entities-v1-prefab.json'), known), street: decodeEntities(text('entities-v1.json'), known) };
+    return new EntityResolver((id) => docs[id as keyof typeof docs], known).resolve('street');
+  };
+  it('opens, and is written the same', () => {
+    const { entities, issues } = load(types), driver = 'e-unitunitunitunit/e-seatseatseatseat';
+    expect(issues).toEqual([]);
+    expect(entities).toEqual([
+      { path: 'e-unitunitunitunit', name: 'Unit 7', parent: null, order: 1, components: { car: { speed: 50, handling: { grip: 2 }, driver, sound: null, lights: { bar: { color: '#2040ff', power: 9 } } }, paint: { color: '#1040a0' } } },
+      { path: driver, name: 'Driver', parent: 'e-unitunitunitunit', order: 3, components: { car: { speed: 1, handling: { grip: 1 }, driver: null, sound: null, lights } } },
+      { path: 'e-barebarebarebare', name: 'Light bar', parent: driver, order: 1, components: { car: { speed: 40, handling: { grip: 1 }, driver, sound: null, lights } } },
+    ]);
+    for (const f of ['entities-v1.json', 'entities-v1-prefab.json']) expect(encodeEntities(decodeEntities(text(f), types), types)).toBe(text(f));
+  });
+  it('opens in a game whose components have moved on', () => {
+    const later = new ComponentTypes([Paint, component('car', { version: 2, fields: { ...fields, topSpeed: field.number(10), lights: field.map(field.group({ color: field.color(), watts: field.number(1) })) }, migrate: { 1: [migration.rename('speed', 'topSpeed'), migration.rename('lights.*.power', 'lights.*.watts')] } })]);
+    const { entities, issues } = load(later);
+    expect(issues.map((i) => i.kind)).toEqual([]);
+    expect(entities[0].components.car).toMatchObject({ topSpeed: 50, handling: { grip: 2 }, lights: { bar: { watts: 9 } } });
+  });
+  it('is refused when it is newer', () => {
+    expect(() => decodeEntities(text('entities-v1.json').replace('entities-v1', 'entities-v2'), types)).toThrow('newer Fresnel');
+    expect(() => decodeEntities(text('entities-v1.json').replace('"car": 1', '"car": 9'), types)).toThrow('newer Fresnel');
   });
 });
 
