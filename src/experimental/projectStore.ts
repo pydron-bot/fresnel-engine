@@ -256,8 +256,8 @@ export class ProjectStore {
   async open(id: string): Promise<{ project: GameProject; recovered: ProjectRecovery[] }> {
     const recovered = await this.recover(id);
     const project = new GameProject(this, id);
+    await this.backend.exclusive(lockName(id), () => this.collect(id));
     await project.refresh();
-    await this.collect(id);
     return { project, recovered };
   }
   /** Finish or drop every save that was cut off, also of projects that never got to exist. */
@@ -373,6 +373,9 @@ export class ProjectStore {
       put.push([headKey(j.project), record]);
       await this.onStep?.('commit');
       if (await this.backend.write({ expect: { key: headKey(j.project), commit: head?.commit ?? null }, put, delete: [journalKey(j.project, j.commit)] })) {
+        // Reclaim obsolete versions throughout long sessions. Cleanup cannot undo a committed save.
+        if (record.revision % 8 === 0 && record.revision > UNDO_STEPS)
+          await this.collect(j.project).catch(() => {});
         this.backend.announce?.(j.project);
         return { changed: true, merged, ...merge, head: j.commit };
       }
@@ -429,26 +432,50 @@ export class ProjectStore {
     });
     return out;
   }
-  /** Remove files no version of the project needs any more. */
+  /** Under the project lock. Repair missing history even when another tab may be saving. */
   private async collect(id: string) {
-    if (!this.backend.sharedLock) return; // Another page may be part-way through a save.
-    await this.backend.exclusive(lockName(id), async () => {
-      const head = (await this.backend.get(headKey(id))) as Head | undefined;
-      if ((await this.backend.keys(`journal:${id}:`)).length) return;
-      const live = new Set<string>();
-      const manifests = head ? [head.manifest] : [];
-      for (const s of [...(head?.past ?? []), ...(head?.future ?? [])]) {
-        live.add(textKey(id, s.manifest));
-        manifests.push((await this.backend.get(textKey(id, s.manifest))) as string);
+    const head = (await this.backend.get(headKey(id))) as Head | undefined;
+    if (!head) return;
+    const live = new Set<string>();
+    const retain = (m: ProjectManifest) => {
+      for (const d of Object.values(m.documents)) live.add(textKey(id, d.hash));
+      for (const a of Object.values(m.assets)) live.add(assetKey(id, a.hash));
+    };
+    retain(readProjectManifest(head.manifest));
+    const valid = new Set<string>();
+    let newer = false;
+    await Promise.all([...head.past, ...head.future].map(async (s) => {
+      const key = textKey(id, s.manifest);
+      const text = await this.backend.get(key);
+      if (typeof text !== 'string') return;
+      try {
+        retain(readProjectManifest(text));
+        live.add(key);
+        valid.add(s.manifest);
+      } catch (e) {
+        if (!(e instanceof ProjectError) || e.newer) newer = true;
       }
-      for (const text of manifests) {
-        const m = JSON.parse(text) as ProjectManifest;
-        for (const d of Object.values(m.documents)) live.add(textKey(id, d.hash));
-        for (const a of Object.values(m.assets)) live.add(assetKey(id, a.hash));
+    }));
+    if (newer) return; // Another version might need files we do not recognise.
+    const past = head.past.filter((s) => valid.has(s.manifest));
+    const future = head.future.filter((s) => valid.has(s.manifest));
+    const repair = past.length !== head.past.length || future.length !== head.future.length;
+    const gone: string[] = [];
+    // Without a shared lock, an unfinished save could still need its new blobs.
+    if (this.backend.sharedLock && !(await this.backend.keys(`journal:${id}:`)).length) {
+      for (const prefix of ['text', 'asset', 'cache']) {
+        for (const k of await this.backend.keys(`${prefix}:${id}:`)) {
+          const owner = prefix === 'cache' ? textKey(id, k.slice(k.lastIndexOf(':') + 1)) : k;
+          if (live.has(owner)) continue;
+          gone.push(k);
+          this.facts.delete(k);
+        }
       }
-      const gone = [...(await this.backend.keys(`text:${id}:`)), ...(await this.backend.keys(`asset:${id}:`))].filter((k) => !live.has(k));
-      for (const k of await this.backend.keys(`cache:${id}:`)) if (!live.has(textKey(id, k.slice(k.lastIndexOf(':') + 1)))) gone.push(k);
-      if (gone.length) await this.backend.write({ delete: gone });
+    }
+    if (repair || gone.length) await this.backend.write({
+      expect: { key: headKey(id), commit: head.commit },
+      put: repair ? [[headKey(id), { ...head, past, future }]] : [],
+      delete: gone,
     });
   }
 
@@ -456,6 +483,8 @@ export class ProjectStore {
   /** References and a short description, worked out once for each version of a document and kept in the cache. */
   async factsOf(project: string, entry: Pick<ProjectDocumentEntry, 'kind' | 'hash'>, texts?: ReadonlyMap<string, string>): Promise<Facts> {
     const key = `cache:${project}:facts1:${entry.kind}:${entry.hash}`;
+    // Bound the per-tab cache even where cross-tab locking prevents collection.
+    if (this.facts.size >= 512 && !this.facts.has(key)) this.facts.delete(this.facts.keys().next().value!);
     const known = this.facts.get(key) ?? ((await this.backend.get(key)) as Facts | undefined);
     if (known) {
       this.facts.set(key, known);
@@ -694,7 +723,10 @@ export class GameProject {
   async refresh() {
     const head = (await this.store.backend.get(headKey(this.id))) as Head | undefined;
     if (!head) throw new ProjectError('That project is not on this device.');
-    if (this.head?.commit === head.commit) return false;
+    if (this.head?.commit === head.commit) {
+      this.head = head; // A bin stamp or history repair does not change the document version.
+      return false;
+    }
     this.current = readProjectManifest(head.manifest);
     this.head = head;
     return true;
@@ -789,6 +821,7 @@ export class GameProject {
       const done = await this.store.backend.exclusive(lockName(this.id), async () => {
         if (await this.refresh()) return false;
         const head = this.head;
+        if (head.deleted !== undefined) return false;
         const step = head[from].at(-1);
         if (!step) return false;
         const manifest = (await this.store.backend.get(textKey(this.id, step.manifest))) as string;

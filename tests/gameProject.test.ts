@@ -374,6 +374,43 @@ describe('a save that is cut off', () => {
   });
 
 
+  it('collects unreachable text and cached facts during a long open session without losing 50 undos', async () => {
+    const { backend, id, doc } = await setup();
+    const s = store(backend);
+    const { project } = await s.open(id);
+    for (let i = 0; i < 125; i++) {
+      await project.commit('Move', (d) => d.write(doc, scene('point' + i)));
+      await project.references();
+    }
+    expect((await backend.keys('text:')).length).toBeLessThan(120);
+    expect(s['facts'].size).toBeLessThan(60);
+    for (let i = 0; i < 50; i++) expect(await project.undo()).toBe(true);
+    expect(await project.read(doc)).toEqual(scene('point74'));
+    expect(await project.undo()).toBe(false);
+  });
+  it('discards a missing undo record without losing the current document or older steps', async () => {
+    const { backend, id, doc } = await setup();
+    const { project } = await store(backend).open(id);
+    await project.commit('Two', (d) => d.write(doc, scene('b')));
+    const head = backend.data.get('head:' + id) as { past: { manifest: string }[] };
+    backend.data.delete('text:' + id + ':' + head.past.at(-1)!.manifest);
+    const reopened = (await store(backend).open(id)).project;
+    expect(await reopened.read(doc)).toEqual(scene('b'));
+    expect(reopened.undoLabel).toBe('One');
+    expect(await reopened.undo()).toBe(true);
+    expect(reopened.manifest.documents).toEqual({});
+    expect(await reopened.redo()).toBe(true);
+    expect(await reopened.read(doc)).toEqual(scene('b'));
+  });
+  it('cannot restore a project from the bin with undo in another tab', async () => {
+    const { backend, id } = await setup();
+    const { project } = await store(backend).open(id);
+    await store(backend).remove(id);
+    expect(await project.undo()).toBe(false);
+    expect((await store(backend).list())[0].deleted).toEqual(expect.any(Number));
+    await store(backend).restore(id);
+    expect(await project.undo()).toBe(true);
+  });
   it('leaves the project as it was before the journal is written', async () => {
     const { backend, id, doc } = await setup();
     const p = (await dying(backend, 'journal').open(id)).project;
