@@ -798,7 +798,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // then fitted onto the straight roads Fresnel draws; none on the City, whose blocks are too short). props.glb draws
   // them (`ramp` / `kicker` / `pier_ramp`) through the prop instancer, in place of the map's own ramp props
   // (Northridge's quarry, which the placement includes).
-  const curbsideRamps = curbsideRampsFor(cityData as unknown as RampMapSource);
+  // On the map as it was made: dice rolled along every road place them, and one road more would move them all.
+  const curbsideRamps = curbsideRampsFor(mapAsMade as unknown as RampMapSource);
   /**
    * v6.3.0 / curved-traffic: the roads a stinger squares itself across (the original's road-graph lookup,
    * `SurfaceRoads`), keeping each edge's `via` curve points so stingers square themselves across curved roads too.

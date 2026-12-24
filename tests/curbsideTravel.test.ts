@@ -17,6 +17,8 @@ import { Crossing, gateOf, type CrossingDeps, type CrossingPlayer, type Gate, ty
 import type { CrossingMist } from '../examples/curbside-city/crossingMist';
 import { planMapPowerLines } from '../examples/curbside-city/island/powerLines';
 import { planMapClutter } from '../examples/curbside-city/island/islandClutter';
+import { curbsideRampsFor, type RampMapSource } from '../examples/curbside-city/ramps';
+import { withFlameTrees } from '../examples/curbside-city/islandFlameTrees';
 import { LINKS, clearOfLinks, linksOf, withLinks } from '../examples/curbside-city/travel/links';
 import { moved, plain, restorePlain } from '../examples/curbside-city/travel/carry';
 import { mostForTwo, roomFor } from '../examples/curbside-city/travel/room';
@@ -129,6 +131,22 @@ describe('the links between places', () => {
       expect(gone.length, id).toBeLessThanOrEqual(4);
       expect(after.length - before.length, id).toBeLessThanOrEqual(4);
     }
+  });
+
+  it('no stunt ramp of the map as it was made stands on a road laid later', () => {
+    for (const id of ['city', 'lowkey', 'northridge', 'sterling'] as const) {
+      const off = clearOfLinks(id);
+      expect(curbsideRampsFor(load(id) as unknown as RampMapSource).filter((r) => !off(r.x, r.z)), id).toEqual([]);
+    }
+  });
+
+  it("Low Key's flame trees are the same ones", () => {
+    const made = load('lowkey');
+    const linked = withLinks(made);
+    const flames = (map: CityMapFile) =>
+      withFlameTrees(map as unknown as Parameters<typeof withFlameTrees>[0], map.props ?? []).filter((p) => p.kind === 'flame_tree').map((p) => `${p.x} ${p.z}`);
+    expect(flames(made).length).toBeGreaterThan(0);
+    expect(flames(linked)).toEqual(flames(made));
   });
 
   it('a map with no links comes back as it was; a link to a junction that is not there is an error', () => {
