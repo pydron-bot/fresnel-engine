@@ -322,11 +322,11 @@ export function createPowerLines(power: PowerLines): THREE.Mesh {
   g.computeBoundingSphere();
   const mat = new THREE.MeshBasicNodeMaterial({ color: '#1c1e22', side: THREE.DoubleSide });
   mat.name = 'island: power-lines';
-  // Keep catenary ribbons at least ~1.1 px wide at distance so phone viewports don't break wires into floating dashes.
+  // Keep catenary ribbons continuous at phone distance without bloating stacked wires into a thick band.
   // Use horizontal distance so lifted terrain height does not inflate wire thickness.
   const wireOff = attribute('aWireOff', 'vec3');
   const dist = cameraPosition.xz.sub(positionLocal.xz).length();
-  const minHalf = dist.mul(0.0022);
+  const minHalf = dist.mul(0.00115);
   mat.positionNode = positionLocal.add(wireOff.normalize().mul(max(wireOff.length(), minHalf)));
   const mesh = new THREE.Mesh(g, mat);
   mesh.name = 'power lines';
