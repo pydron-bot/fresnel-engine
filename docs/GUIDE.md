@@ -1802,6 +1802,23 @@ it draws one triangle with each pipeline that camera sees, a few per frame, then
 for the GPU between frames. Many drivers finish compiling only at a pipeline's first draw. The world is ready then;
 `pipeline.rehearseRest({ pace })` does the same for everything out of view until it goes on screen.
 
+**Building beside a running game.** Write long work once, as a generator that yields the name of each piece it has done
+(`Steps<T>`, `core/steps`), and run it either way: `allAtOnce(steps)` behind a loading screen, or
+`await inSteps(steps, rest)`, which calls `rest(name)` after each piece and waits if it gets a promise back.
+
+```ts
+const pacer = new FramePacer({ share: 0.3 });
+const rest = (done: string) => (pacer.hasTime ? undefined : pacer.next().then(() => {}));
+await pacer.next();
+const city = await inSteps(MapCityBuilder.build(scene, map, collision, opts), rest);
+```
+
+`pacer.hasTime` says whether the step under way has some of its time left, so pieces of a millisecond cost no frame
+each. The large builders come in both forms: `MapCityBuilder.build`, `PropInstancer.build`, `FoliageField.build`,
+`mountainReliefSteps`, `kerbSteps`, `finishBuildingSteps`, `foliageTileSteps`. `VehicleGlbFleet.load(…, { rest })` and
+`PropInstancer.upgradeFromGlb(urls, rest)` take their models in the same way. Keep a piece under a few milliseconds, and
+keep what it makes out of the running game until the last one is done: another build may run between two of them.
+
 Why not `renderer.compileAsync(scene, camera)`: in three r186 it skips invisible and frustum-culled objects, compiles
 for the canvas's render context while the game draws into the post chain's targets, and never reaches the shadow and
 pre-passes (they render from node `updateBefore`, which it skips) — other pipelines. Call `prewarm` behind a loading
