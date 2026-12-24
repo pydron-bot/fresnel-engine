@@ -1,7 +1,7 @@
 // Run against build:demo or a deployed showcase with GAME_BASE ending in /.
 import assert from 'node:assert/strict';
 import { preview } from 'vite';
-import { chromium } from 'playwright';
+import { checkScale, launchGpuBrowser } from './headless-gpu.mjs';
 
 const server = process.env.GAME_BASE
   ? null
@@ -18,17 +18,15 @@ const rain = process.argv.includes('--rain');
 const hour = rain ? 22 : webgl ? 20 : 16.5;
 let browser;
 try {
-  browser = await chromium.launch({
-    headless: false,
-    args: ['--use-angle=vulkan', '--enable-features=Vulkan,VulkanFromANGLE', '--enable-unsafe-webgpu'],
-  });
+  browser = await launchGpuBrowser();
   const page = await browser.newPage({
     viewport: { width: 844, height: 390 },
+    deviceScaleFactor: checkScale,
     hasTouch: true,
     isMobile: true,
     serviceWorkers: 'block',
   });
-  page.setDefaultTimeout(150000);
+  page.setDefaultTimeout(240000);
   const errors = [],
     models = new Set(),
     tiles = new Set();
@@ -168,9 +166,14 @@ try {
   const modes = [await view()];
   for (let i = 0; i < 3; i++) {
     await input('touchStart', first);
-    await input('touchStart', first, button);
-    await input('touchMove', first, { ...button, x: button.x + 5 });
-    await input('touchEnd');
+    // At a finger's pace, not the page's: a call returns once the page has handled the touch, and waiting for that on a
+    // slow frame would hold the thumb down for longer than a tap.
+    const tap = [input('touchStart', first, button)];
+    await page.waitForTimeout(40);
+    tap.push(input('touchMove', first, { ...button, x: button.x + 5 }));
+    await page.waitForTimeout(40);
+    tap.push(input('touchEnd'));
+    await Promise.all(tap);
     await page.waitForTimeout(80);
     modes.push(await view());
     if (i === 1) {

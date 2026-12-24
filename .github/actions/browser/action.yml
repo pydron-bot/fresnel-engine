@@ -1,0 +1,36 @@
+name: Browser check setup
+description: Node, the repository's packages, Playwright's Chromium (cached) and, unless told otherwise, the built site.
+
+inputs:
+  site:
+    description: Download the `dist-demo` artifact the `build` job made.
+    default: 'true'
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 24
+        cache: npm
+    - run: npm ci
+      shell: bash
+    - if: inputs.site == 'true'
+      uses: actions/download-artifact@v4
+      with:
+        name: dist-demo
+        path: dist-demo
+    - name: Cache Playwright Chromium
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+    - name: Install Chromium and check the runner's browser dependencies
+      shell: bash
+      run: |
+        npx playwright install chromium
+        probe() { node --input-type=module -e "import {chromium} from 'playwright'; await (await chromium.launch()).close()"; }
+        if ! probe; then
+          npx playwright install-deps chromium
+          probe
+        fi

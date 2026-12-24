@@ -1,5 +1,5 @@
 // Browser check for whole-world files and two-tab conflicts in Studio worlds.
-// Headless WebGL 2 by default. Run --webgpu on a display (xvfb-run -a on Linux).
+// WebGL 2 by default, --webgpu for WebGPU. FRESNEL_GPU=1 uses the machine's own GPU (scripts/headless-gpu.mjs).
 // WORLD_PROOF=dir keeps screenshots, the exported file and
 // metrics. WORLD_STRESS_N picks the large world (default 16, i.e. 256 tiles).
 import assert from 'node:assert/strict';
@@ -7,12 +7,11 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { cpus, totalmem } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
-import { chromium } from 'playwright';
 import { createServer } from 'vite';
+import { launchGpuBrowser } from '../../scripts/headless-gpu.mjs';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const gpu = process.argv.includes('--webgpu');
-const headed = gpu || process.argv.includes('--headed');
 const proof = process.env.WORLD_PROOF;
 const stressN = Number(process.env.WORLD_STRESS_N ?? 16);
 if (proof) mkdirSync(proof, { recursive: true });
@@ -37,14 +36,7 @@ const step = (name) => console.log('·', name, `${((Date.now() - t00) / 1000).to
 try {
   await server.listen();
   const base = server.resolvedUrls.local[0];
-  browser = await chromium.launch({
-    headless: !headed,
-    args: [
-      '--enable-precise-memory-info',
-      ...(headed ? ['--use-angle=vulkan', '--enable-features=Vulkan,VulkanFromANGLE'] : []),
-      ...(gpu ? ['--enable-unsafe-webgpu'] : []),
-    ],
-  });
+  browser = await launchGpuBrowser('vulkan', { extraArgs: ['--enable-precise-memory-info'] });
   results.browser = browser.version();
   const watch = (page, label) => {
     page.on('pageerror', (e) => errors.push(`${label}: ${e.message}`));

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Mesh, MeshBasicMaterial, OrthographicCamera, Vector3 } from 'three/webgpu';
 import { GhostTrack } from '../src/experimental/ghostTrack';
 import { nightKey } from '../examples/curbside-city/nightCircuit';
+import { showcaseSaves } from '../examples/curbside-city/workshop/profile';
 import { regionalRoutes } from '../examples/curbside-city/regionalRoutes';
 import { makeBoard } from '../examples/replay/board';
 import { routes, selection } from '../examples/replay/tracks';
@@ -39,7 +40,7 @@ describe('After Hours replay boards', () => {
     const storage = new Map<string, string>();
     for (const [i, map] of (['city', ...regions] as const).entries()) {
       storage.set(
-        nightKey(map),
+        showcaseSaves + nightKey(map),
         JSON.stringify([0, 1, 2].map((j) => ({ time: 1, stars: 2, ghost: [0, i, j, 0, 200, i + 1, j + 1, 0] }))),
       );
     }

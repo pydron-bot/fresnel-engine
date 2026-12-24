@@ -510,7 +510,10 @@ export async function startWorlds() {
   let dragging:
     | { pointer: number; id: string; startX: number; startY: number; dx: number; dz: number; deselect: boolean }
     | undefined;
+  /** What a tap will do, once the finger lifts: until then it may be the first of two. */
+  let tap: { pointer: number; run: () => void } | undefined;
   function cancelGesture() {
+    tap = undefined;
     if (stroke) {
       stroke = undefined;
       refresh(doc.rollback());
@@ -908,6 +911,22 @@ export async function startWorlds() {
       notify('Model not imported: ' + (e as Error).message + '. Nothing was changed.');
     }
   };
+  /** What a tap at `p` does with the tools that put something there. Nothing for a brush. */
+  function putAt(p: T.Vector3): (() => void) | undefined {
+    const t = tool;
+    if (t === 'pine' || t === 'rock' || t === 'post') return () => place(t, p);
+    if (t === 'model') return () => placeModel(p);
+    if (t === 'stamp') return () => edit(() => stampGroup(doc, clipboard!, p.x, p.z, uid).keys);
+    if (t === 'spawn') return () => edit(() => doc.apply({ kind: 'spawn', x: p.x, z: p.z }));
+    if (t !== 'grove') return;
+    return () =>
+      edit(() => {
+        const seed = el<HTMLInputElement>('seed').valueAsNumber || 0;
+        const result = grove(doc, p.x, p.z, radius.valueAsNumber, seed, uid);
+        notify(result.count ? 'Planted ' + plural(result.count, 'pine') : 'No room here · try a larger radius');
+        return result.keys;
+      });
+  }
   canvas.addEventListener('pointerdown', (e) => {
     pointers.add(e.pointerId);
     if (play) return;
@@ -921,7 +940,10 @@ export async function startWorlds() {
         select([]);
         return notify('Tap an object to ' + tool);
       }
-      if (tool === 'erase') return edit(() => doc.apply({ kind: 'remove', id }));
+      if (tool === 'erase') {
+        tap = { pointer: e.pointerId, run: () => edit(() => doc.apply({ kind: 'remove', id })) };
+        return;
+      }
       const additive = multiple() || e.shiftKey;
       const deselect = additive && selection.includes(id);
       if (!selection.includes(id)) select(additive ? [...selection, id] : [id]);
@@ -931,25 +953,14 @@ export async function startWorlds() {
     }
     const p = groundHit();
     if (!p) return;
-    if (tool === 'pine' || tool === 'rock' || tool === 'post') return place(tool, p);
-    if (tool === 'model') return placeModel(p);
-    if (tool === 'stamp') return edit(() => stampGroup(doc, clipboard!, p.x, p.z, uid).keys);
-    if (tool === 'grove')
-      return edit(() => {
-        const result = grove(
-          doc,
-          p.x,
-          p.z,
-          radius.valueAsNumber,
-          el<HTMLInputElement>('seed').valueAsNumber || 0,
-          uid,
-        );
-        notify(result.count ? 'Planted ' + plural(result.count, 'pine') : 'No room here · try a larger radius');
-        return result.keys;
-      });
-    if (tool === 'spawn') return edit(() => doc.apply({ kind: 'spawn', x: p.x, z: p.z }));
+    const put = putAt(p);
+    if (put) {
+      tap = { pointer: e.pointerId, run: put };
+      canvas.setPointerCapture(e.pointerId);
+      return;
+    }
     doc.begin();
-    stroke = { pointer: e.pointerId, level: p.y, mode: tool };
+    stroke = { pointer: e.pointerId, level: p.y, mode: tool as Brush };
     canvas.setPointerCapture(e.pointerId);
     dab(p);
   });
@@ -989,6 +1000,11 @@ export async function startWorlds() {
   });
   function release(e: PointerEvent) {
     pointers.delete(e.pointerId);
+    if (tap?.pointer === e.pointerId) {
+      const { run } = tap;
+      tap = undefined;
+      run();
+    }
     if (stroke?.pointer === e.pointerId) {
       stroke = undefined;
       const keys = doc.commit();
@@ -1425,11 +1441,13 @@ export async function startWorlds() {
       : '';
     const listed = doc.manifest.assets?.length ?? 0;
     el('status').textContent =
-      `${doc.manifest.name} · ${doc.manifest.tiles.length} tiles · ${doc.tiles.size} in memory · ${view.size} shown` +
-      (listed || models.size ? ` · ${plural(listed, 'model')}, ${residency.resident} loaded` : '') +
-      last +
+      doc.manifest.name +
+      // Trouble first: a phone shows two lines.
       (saveError ? ' · last save failed' : '') +
-      (conflict ? ' · not saving: another tab saved first' : '');
+      (conflict ? ' · not saving: another tab saved first' : '') +
+      ` · ${doc.manifest.tiles.length} tiles · ${doc.tiles.size} in memory · ${view.size} shown` +
+      (listed || models.size ? ` · ${plural(listed, 'model')}, ${residency.resident} loaded` : '') +
+      last;
     drawMap();
     drawModels();
     showSelection();

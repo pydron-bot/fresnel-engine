@@ -1,5 +1,13 @@
 # Curbside
 
+## [0.99.28] - 2026-12-24 — Your runs, replayed
+
+Replay shows your own After Hours runs again. Since December 20 it had looked for them in the wrong place and showed the example route instead. The runs themselves were saved all along: open Replay and your fastest are there.
+
+## [0.99.27] - 2026-12-23 — Lighter traffic
+
+Cars, people and police take much less of the processor, most of all in busy streets. That leaves more of each frame for the picture, and fewer pauses while memory is tidied up. Everyone drives and walks as they did.
+
 ## [0.99.26] - 2026-12-23 — Room for more
 
 A busy street is much less work to draw on phones. People, dogs, props and flying glass are skipped until they come into view. Kerbs, street furniture, shop signs and each weapon are now a single piece instead of many, and the streets look as they did.
