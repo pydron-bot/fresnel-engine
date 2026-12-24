@@ -1,0 +1,1 @@
+npm run typecheck 2>&1 | tail -30; exit ${PIPESTATUS[0]}
