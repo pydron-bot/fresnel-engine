@@ -27,7 +27,7 @@ export class Life {
   private readonly sample = { height: 0, normal: new THREE.Vector3(), foam: 0 };
   /** Seconds the dolphins have been alongside; negative when they are elsewhere. */
   private pod = -1;
-  private readonly leaps = [0, 0, 0, 0].map((_, i) => ({ t: i * 0.7, x: 0, z: 0, yaw: 0, up: false, there: false }));
+  private readonly leaps = [0, 0, 0, 0].map((_, i) => ({ t: i * 0.48, x: 0, z: 0, yaw: 0, side: i % 2 ? 1 : -1, up: false, there: false, wakeT: 0 }));
   /** Seconds since the Nordlys left the southern horizon. */
   private voyage = 60;
 
@@ -46,6 +46,11 @@ export class Life {
 
   race(): void {
     this.pod = 0;
+  }
+
+  /** Exposed for automated checks: how many dolphins are currently leaping alongside. */
+  get dolphinsActive(): number {
+    return this.leaps.reduce((n, d) => n + (d.there ? 1 : 0), 0);
   }
 
   /** Nobody alongside: a new game, or back to the title. */
@@ -90,33 +95,56 @@ export class Life {
     if (!on) return;
     const h = boat.hull, s = Math.sin(h.renderYaw), c = Math.cos(h.renderYaw);
     const px = h.renderPosition.x, pz = h.renderPosition.z;
-    const join = this.pod >= 0 && h.speed > 4 && shelterAt(px, pz) > 0.7;
+    // Dolphins stay away in the worst of the storm (`sea >= 0.65`).
+    const join = this.pod >= 0 && h.speed > 4 && shelterAt(px, pz) > 0.7 && this.world.now.sea < 0.65;
     this.leaps.forEach((d, i) => {
       d.t += dt;
-      const span = 1.9 + (i % 3) * 0.24;
+      const span = 2.15 + (i % 3) * 0.25;
+      const airFrac = 0.76;
       if (d.t > span) {
         d.t -= span;
-        const side = i % 2 ? 1 : -1, out = 4.2 + (i >> 1) * 2.6, ahead = 3 + (i % 3) * 2.4;
-        d.x = h.renderPosition.x + s * ahead + c * side * out;
-        d.z = h.renderPosition.z + c * ahead - s * side * out;
+        const side = i % 2 ? 1 : -1, out = 4.6 + (i % 2) * 1.4 + (i >> 1) * 1.8, ahead = 5.0 + (i % 3) * 2.6;
+        d.side = side;
+        d.x = px + s * ahead + c * side * out;
+        d.z = pz + c * ahead - s * side * out;
         d.yaw = h.renderYaw;
         d.up = false;
-        // Whoever is in the air finishes the leap, then they are gone.
+        d.wakeT = 0;
+        // Whoever is mid-arc finishes the leap, then they are gone.
         d.there = join && depthAt(d.x, d.z) > 3;
       }
-      const pace = Math.max(4, h.speed * 1.02), k = d.t / span;
+      const pace = Math.max(5.5, h.speed * 1.04), k = d.t / span;
+      // Gently stay aligned with the bow wave as the boat turns.
+      d.yaw += Math.atan2(Math.sin(h.renderYaw - d.yaw), Math.cos(h.renderYaw - d.yaw)) * Math.min(1, dt * 2.8);
       d.x += Math.sin(d.yaw) * pace * dt;
       d.z += Math.cos(d.yaw) * pace * dt;
-      const arc = Math.sin(k * Math.PI);
       const water = this.world.sea.sample(d.x, d.z, this.sample).height;
-      const y = water - 0.75 + arc * 2.1;
-      const out = d.there && y > water;
+      let y = water - 1.3;
+      let pitch = 0;
+      let roll = 0;
+      if (k <= airFrac) {
+        const u = k / airFrac;
+        const arc = Math.sin(u * Math.PI);
+        y = water - 0.56 + arc * 1.62;
+        // Follow the real tangent of the leap arc so they curve smoothly up, crest flat, and dive head-first back in.
+        const vy = ((1.62 * Math.PI) / (span * airFrac)) * Math.cos(u * Math.PI);
+        pitch = Math.max(-0.56, Math.min(0.56, Math.atan2(-vy, pace)));
+        roll = arc * 0.14 * d.side;
+      }
+      const out = d.there && k <= airFrac && y > water - 0.08;
       if (out !== d.up) {
         d.up = out;
         this.onLeap(d.x, water, d.z);
-        this.world.foam.splash(d.x, d.z, 1.1, 0.7);
+        this.world.foam.splash(d.x, d.z, 1.9, 1.0);
+        this.world.foam.splash(d.x - Math.sin(d.yaw) * 0.7, d.z - Math.cos(d.yaw) * 0.7, 1.2, 0.75);
+      } else if (d.there && k > airFrac && k < airFrac + 0.14) {
+        d.wakeT -= dt;
+        if (d.wakeT <= 0) {
+          d.wakeT = 0.09;
+          this.world.foam.splash(d.x, d.z, 1.0, 0.45);
+        }
       }
-      this.e.set(-Math.cos(k * Math.PI) * 0.85, d.yaw, 0);
+      this.e.set(pitch, d.yaw, roll);
       this.m.compose(this.p.set(d.x, y, d.z), this.q.setFromEuler(this.e), d.there ? this.one : this.none);
       for (const mesh of this.dolphins) mesh.setMatrixAt(i, this.m);
     });
