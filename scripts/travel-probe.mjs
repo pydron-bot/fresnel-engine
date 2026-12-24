@@ -3,7 +3,7 @@
  * Drives Curbside's roads from place to place and says what the player would have seen (run after `npm run build:demo`).
  *
  *   node scripts/travel-probe.mjs [--route=city,lowkey,city] [--backend=webgpu|webgl] [--tier=phone] [--shots=DIR]
- *     [--json=FILE] [--query='view=chase&…'] [--trace=FILE] [--profile=FILE] [--menu] [--old] [--laps=N] [--heap=DIR] [--turnback=0.2,0.6] [--lose] [--dir=dist-demo] [--page=/curbside-city/index.html]
+ *     [--json=FILE] [--query='view=chase&…'] [--trace=FILE] [--profile=FILE] [--menu] [--old] [--laps=N] [--heap=DIR] [--turnback=0.2,0.6] [--stars=N] [--lose] [--dir=dist-demo] [--page=/curbside-city/index.html]
  *     [--url=http://host:port/curbside-city/index.html]
  *
  * For each leg of the route (default: every road, both ways) it drives the player's car out of town along the link,
@@ -21,7 +21,8 @@
  * or the hour, or when a pipeline was compiled in play. `--laps=N` goes round the route N times and compares what
  * the page and the GPU hold after each lap (`--heap=DIR`: with a heap snapshot after the first and the last).
  * `--turnback=0.2,0.6`: before each leg the next place is let go once it is that far along, each time, and must still
- * get ready afterwards. `--lose`: at the end the browser takes the GPU away; play must go on in the last place, with
+ * get ready afterwards. `--stars=N`: with that many stars; the car on its rail can't dodge, so it is mended every
+ * frame, and whoever is after it must be so on the other side too. `--lose`: at the end the browser takes the GPU away; play must go on in the last place, with
  * the car where it was. `--menu` travels by the menu instead, `--old` by the one-after-the-other
  * switch (what every crossing was before), for comparison.
  *
@@ -101,7 +102,7 @@ function watch() {
 }
 
 /** Runs in the page: put the car on the road to `to`, `from` m before its cut, and keep it in its lane from there. */
-function driveTo({ to, from }) {
+function driveTo({ to, from, mend }) {
   const log = window.__travel;
   const at = (road, d) => {
     const { xs, zs, ds } = road;
@@ -157,6 +158,7 @@ function driveTo({ to, from }) {
       log.health = d.carHealth;
       log.healthOf = d;
     }
+    if (mend && q) log.health = q.damage.health = q.damage.maxHealth;
     if (!d?.playerPhys || !d.crossing || d.crossing.phase !== 'roam') return;
     const h = here();
     if (!h || h.off > 30) return;
@@ -283,12 +285,12 @@ try {
         const onFoot = await page.evaluate(() => window.curbsideDemo.onFoot);
         if (onFoot) problems.push(`${leg}: set out on foot`);
         for (const far of args.turnback ? args.turnback.split(',').map(Number) : []) {
-          await page.evaluate(driveTo, { to, from: 200 });
+          await page.evaluate(driveTo, { to, from: 200, mend: !!args.stars });
           await page.waitForFunction(([m, p]) => window.curbsidePage.next?.map === m && window.curbsidePage.next.progress >= p, [to, far], { timeout: TIMEOUT, polling: 100 });
           const at = await page.evaluate(() => [window.curbsidePage.next.progress, window.curbsidePage.letGo()][0]);
           say(`${leg}: turned back at ${at.toFixed(2)}`);
         }
-        if (!(await page.evaluate(driveTo, { to, from: Number(args.from ?? 330) }))) {
+        if (!(await page.evaluate(driveTo, { to, from: Number(args.from ?? 330), mend: !!args.stars }))) {
           problems.push(`${leg}: no road there`);
           break;
         }
@@ -381,6 +383,7 @@ try {
         if (now.car !== was.car) problems.push(`${leg}: another car (${was.car}, ${now.car})`);
         // (On the way they may cool down by themselves: what counts is the last frame here and the first there.)
         if (now.stars < last.stars) problems.push(`${leg}: the stars went (${last.stars} to ${now.stars})`);
+        if (args.stars && last.police && !now.police) problems.push(`${leg}: the ${last.police} police cars behind them stayed there`);
         if (last.onFoot || now.onFoot || later.onFoot) problems.push(`${leg}: out of the car (${[last, now, later].map((s) => s.onFoot)})`);
         if (r.speedAfter < r.speedBefore * 0.6) problems.push(`${leg}: lost speed (${r.speedBefore} to ${r.speedAfter} m/s)`);
         if (later.speed < 4) problems.push(`${leg}: the held key was forgotten (${later.speed.toFixed(1)} m/s)`);

@@ -67,9 +67,21 @@ npm run test:curbside:travel -- --laps=5 --route=city,lowkey,city  # ten crossin
 npm run test:curbside:travel -- --old --route=city,lowkey          # one map after the other, to compare
 npm run test:curbside:travel -- --query=view=chase --route=city,lowkey   # the same from behind the car
 npm run test:curbside:travel -- --turnback=0.2,0.6                  # turn round twice on the way out, then go
+npm run test:curbside:travel -- --stars=3 --route=lowkey,northridge # with the police behind you: they must come along
 npm run test:curbside:travel -- --lose --route=city,lowkey         # lose the GPU after the crossing: play goes on there
 ```
 
 `--heap=DIR` with `--laps` writes a heap snapshot after the first and the last lap, for finding what grew. The probe holds the throttle, keeps the car in its lane and fails if a leg stops, goes through solid fog, loses the car, its speed or the held key, or if the camera leaves the car for even one frame. It also says what the car was hit by, and how far along the next place was in the longest time without a new picture.
 
-The probe draws in software, so its times say whether the work is well divided, not how a phone or a PC feels. Travel hasn't been measured on a real device yet. On WebGL 2, drivers with `KHR_parallel_shader_compile` compile beside the page; the software renderer has no such driver, so that case hasn't been seen either.
+The probe draws in software, so its times say whether the work is well divided, not how a phone or a PC feels. Travel hasn't been measured on a phone yet. The longest time without a new picture, on GitHub's machines at 256 × 144, `phone` tier:
+
+| | On the way there | Going over |
+|---|---|---|
+| Before (`--old`), City and Low Key | none | 12.6 and 13.6 s |
+| By road, City and Low Key, ten crossings | 0.5 to 1.0 s | 0.3 to 0.7 s |
+| By road, all six roads, WebGPU | 0.8 to 1.6 s | 0.5 to 0.7 s |
+| By road, all six roads, WebGL 2 | 0.4 to 1.7 s | 0.4 to 1.2 s |
+
+By road nothing was compiled in play, and after ten crossings the GPU held exactly what it held after two (155 MB); the page's own memory went from 99 to 106 MB.
+
+On WebGL 2, drivers with `KHR_parallel_shader_compile` compile beside the page; the software renderer has no such driver, so that case hasn't been seen either.
