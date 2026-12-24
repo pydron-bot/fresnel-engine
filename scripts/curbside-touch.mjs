@@ -134,6 +134,11 @@ try {
         for (let i = 0; i < 28; i++) {
           // A lattice over the whole screen; buttons in the way keep their own finger.
           const x = side + 8 + ((i * 0.618) % 1) * (w - 2 * side - 16), y = 12 + ((i + 0.5) / 28) * (h - 60);
+          const dead = await page.evaluate(([x, y, left]) => {
+            const el = document.elementFromPoint(x, y);
+            return (x < innerWidth / 2) === left && !el.closest('button, .tbtn, .stick-zone') ? el.id || el.className || el.tagName : '';
+          }, [Math.round(x), Math.round(y), hand === 'right']);
+          if (dead) faults.add(`${dead} keeps the thumb from the stick at ${Math.round(x)},${Math.round(y)}`);
           const id = await press(x, y);
           for (const f of await under()) faults.add(`${f}, down at ${Math.round(x)},${Math.round(y)}`);
           for (const a of [i, i + 2.3]) {
@@ -174,6 +179,14 @@ try {
   }
   assert.equal(new Set(await page.evaluate(() => window.screens.taps)).size, 4, 'every button answers beside a held stick');
   assert((await page.evaluate(() => window.screens.out.moveY)) > 0.8);
+  // The page changes size under a thumb that rests (the browser's bars come or go): still clear, still held.
+  await move(thumb, 173, 143);
+  await size(SIZES.bar, 'right', 'foot');
+  assert.deepEqual(await under(), [], 'clear of the buttons where they are now');
+  assert((await held()).includes('moveY'), 'a resting thumb keeps the stick');
+  await size(SIZES.owner, 'right', 'foot');
+  await move(thumb, 120, 300);
+  await move(thumb, 120, 240);
   // On a button it is the button's: the stick is left alone, also when it slides off.
   const own = await press(185, 30);
   await move(own, 300, 200);
