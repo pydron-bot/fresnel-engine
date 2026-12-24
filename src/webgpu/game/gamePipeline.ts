@@ -1137,6 +1137,7 @@ export class GamePipeline {
         // What is ready is passed over: each slice goes on where the last one stopped.
         const settled = opts.pace ? new WeakSet<object>() : null;
         if (opts.pace) await yieldNow();
+        if (opts.pace) for (const made of this.instanceCuller.twinSteps()) await yieldNow(made);
         // Nobody draws a waiting world in between: shown once for all its slices, not once for each.
         const shown = opts.pace && this.waiting ? this.forcePrewarmState(!!opts.includeHidden) : null;
         const promises: Promise<unknown>[] = [];

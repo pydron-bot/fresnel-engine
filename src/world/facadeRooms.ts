@@ -8,6 +8,7 @@
  * It goes under the features the city builder put on the material (ground occlusion, blast craters, mist, lamps),
  * which keep working over it. `finishBuildings` must run before the materials first compile.
  */
+import { allAtOnce, type Steps } from '../core/steps';
 import * as T from 'three/webgpu';
 import {
   abs, attribute, cameraPosition, clamp, dot, float, floor, Fn, fract, fwidth, int, mat4, max, min, mix, mod,
@@ -64,13 +65,8 @@ export function wallLayout(width: number, height: number, kind: FacadeKind): Wal
 const faceKey = (x: number, z: number, nx: number, nz: number) =>
   `${Math.round(x * 10)},${Math.round(z * 10)},${Math.round(nx)},${Math.round(nz)}`;
 
-/**
- * Give a merged mesh of buildings (`BoxGeometry` each: four vertices a face, or six once
- * it has no index) its wall layout: `aFace` = the position
- * along the wall in bays, a bay's width, the wall's height, and a packed code (seed 0–255, +256 on a street, +512 per
- * floor). Whole numbers survive interpolation when the shader rounds them.
- */
-export function layOutWalls(geometry: T.BufferGeometry, kind: FacadeKind, buildings: readonly BuildingBox[]): number {
+/** Which face of which building each wall is, by where its middle stands. */
+function wallsOf(buildings: readonly BuildingBox[]): Map<string, { street: boolean; seed: number }> {
   const streets = new Map<string, { street: boolean; seed: number }>();
   for (const b of buildings) {
     const cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2;
@@ -78,6 +74,16 @@ export function layOutWalls(geometry: T.BufferGeometry, kind: FacadeKind, buildi
     const sides: [number, number, number, number][] = [[cx, b.minZ, 0, -1], [b.maxX, cz, 1, 0], [cx, b.maxZ, 0, 1], [b.minX, cz, -1, 0]];
     sides.forEach(([x, z, nx, nz], s) => streets.set(faceKey(x, z, nx, nz), { street: (b.street & (1 << s)) !== 0, seed }));
   }
+  return streets;
+}
+
+/**
+ * Give a merged mesh of buildings (`BoxGeometry` each: four vertices a face, or six once
+ * it has no index) its wall layout: `aFace` = the position
+ * along the wall in bays, a bay's width, the wall's height, and a packed code (seed 0–255, +256 on a street, +512 per
+ * floor). Whole numbers survive interpolation when the shader rounds them.
+ */
+export function layOutWalls(geometry: T.BufferGeometry, kind: FacadeKind, buildings: readonly BuildingBox[], streets = wallsOf(buildings)): number {
   const pos = geometry.getAttribute('position'), nrm = geometry.getAttribute('normal');
   const face = new Float32Array(pos.count * 4);
   const per = geometry.index ? 4 : 6;
@@ -328,16 +334,22 @@ export function finishFacadeMaterial(m: T.MeshStandardNodeMaterial, kind: Facade
 }
 
 /** Every City wall under `root`; returns how many walls were laid out, by kind. */
-export function finishBuildings(root: T.Object3D, buildings: readonly BuildingBox[], small: boolean): Record<FacadeKind, number> {
+export const finishBuildings = (root: T.Object3D, buildings: readonly BuildingBox[], small: boolean): Record<FacadeKind, number> => allAtOnce(finishBuildingSteps(root, buildings, small));
+
+/** {@link finishBuildings} in small steps. */
+export function* finishBuildingSteps(root: T.Object3D, buildings: readonly BuildingBox[], small: boolean): Steps<Record<FacadeKind, number>> {
   const walls: Record<FacadeKind, number> = { plaster: 0, glass: 0, brick: 0 };
-  root.traverse((o) => {
-    const mesh = o as T.Mesh;
-    if (!mesh.isMesh || Array.isArray(mesh.material)) return;
+  const meshes: T.Mesh[] = [];
+  root.traverse((o) => void ((o as T.Mesh).isMesh && meshes.push(o as T.Mesh)));
+  const streets = wallsOf(buildings);
+  for (const mesh of meshes) {
+    if (Array.isArray(mesh.material)) continue;
     const kind = KINDS[mesh.material.name];
-    if (!kind || !(mesh.material instanceof T.MeshStandardNodeMaterial)) return;
-    walls[kind] += layOutWalls(mesh.geometry, kind, buildings);
+    if (!kind || !(mesh.material instanceof T.MeshStandardNodeMaterial)) continue;
+    walls[kind] += layOutWalls(mesh.geometry, kind, buildings, streets);
     finishFacadeMaterial(mesh.material, kind, small);
-  });
+    yield 'the walls: rooms behind the windows';
+  }
   return walls;
 }
 

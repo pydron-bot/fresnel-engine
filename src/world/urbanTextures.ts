@@ -9,6 +9,7 @@
  *         dark aluminum mullions, recessed window bump, matte concrete/masonry spandrels & night glow)
  *      5. Soft Car Contact Shadow & Warm Streetlamp Light Pool decals
  */
+import { allAtOnce, type Steps } from '../core/steps';
 import * as THREE from 'three';
 
 export interface PbrTextureSet {
@@ -102,6 +103,50 @@ function fbmTile(u: number, v: number, baseFreq: number, octaves: number, seed: 
   return sum / norm;
 }
 
+/**
+ * {@link fbmTile} at every texel of a `size` square tile, `at(x, y)` being `fbmTile(x / size, y / size, …)`: asked row
+ * by row, a row's lattice is hashed once and not at each of its texels.
+ */
+function fbmTexels(size: number, baseFreq: number, octaves: number, seed: number): (x: number, y: number) => number {
+  const sum = new Float64Array(size);
+  const cell = Array.from({ length: octaves }, () => new Int32Array(size));
+  const ease = Array.from({ length: octaves }, () => new Float64Array(size));
+  let norm = 0;
+  for (let o = 0; o < octaves; o++) {
+    const freq = baseFreq * 2 ** o;
+    norm += 0.5 / 2 ** o;
+    for (let x = 0; x < size; x++) {
+      const at = (x / size) * freq, xi = Math.floor(at), f = at - xi;
+      cell[o][x] = xi;
+      ease[o][x] = f * f * (3 - 2 * f);
+    }
+  }
+  const above = new Float64Array(baseFreq * 2 ** (octaves - 1) + 1), below = new Float64Array(above.length);
+  let row = -1;
+  return (x, y) => {
+    if (y !== row) {
+      row = y;
+      sum.fill(0);
+      for (let o = 0; o < octaves; o++) {
+        const freq = baseFreq * 2 ** o, amp = 0.5 / 2 ** o, k = seed + o * 17;
+        const at = (y / size) * freq, yi = Math.floor(at), f = at - yi, v = f * f * (3 - 2 * f);
+        for (let c = 0; c <= freq; c++) {
+          above[c] = hash2(c % freq, yi, k);
+          below[c] = hash2(c % freq, (yi + 1) % freq, k);
+        }
+        const cells = cell[o], eased = ease[o];
+        for (let i = 0; i < size; i++) {
+          const c = cells[i], u = eased[i];
+          const a = above[c] + (above[c + 1] - above[c]) * u;
+          sum[i] += (a + (below[c] + (below[c + 1] - below[c]) * u - a) * v) * amp;
+        }
+      }
+      for (let i = 0; i < size; i++) sum[i] /= norm;
+    }
+    return sum[x];
+  };
+}
+
 function makeDataTex(
   data: Uint8Array,
   width: number,
@@ -127,17 +172,20 @@ export function createAsphaltPbrMaps(size = 256): PbrTextureSet {
   const rgh = new Uint8Array(size * size * 4);
   const bmp = new Uint8Array(size * size * 4);
 
+  const noise1 = fbmTexels(size, 4, 3, 11);
+  const noise2 = fbmTexels(size, 16, 2, 29);
+  const noise3 = fbmTexels(size, 6, 3, 73);
   for (let y = 0; y < size; y++) {
     const v = y / size;
     for (let x = 0; x < size; x++) {
       const u = x / size;
-      const macro = fbmTile(u, v, 4, 3, 11);
-      const mid = fbmTile(u, v, 16, 2, 29);
+      const macro = noise1(x, y);
+      const mid = noise2(x, y);
       const grit = hash2(x, y, 47);
       const speckle = grit > 0.86 ? 20 : grit < 0.14 ? -14 : (grit - 0.5) * 14;
 
       // Subtle hairline tar crack network
-      const crField = Math.abs(fbmTile(u, v, 6, 3, 73) - 0.5);
+      const crField = Math.abs(noise3(x, y) - 0.5);
       const crack = crField < 0.011 ? 1.0 - crField / 0.011 : 0;
 
       // Subtle bitumen patch darkening
@@ -170,6 +218,7 @@ export function createSidewalkPbrMaps(size = 256): PbrTextureSet {
   const bmp = new Uint8Array(size * size * 4);
   const tile = size / 4; // 4×4 concrete slabs per tile
 
+  const noise1 = fbmTexels(size, 8, 3, 103);
   for (let y = 0; y < size; y++) {
     const v = y / size;
     const ty = y % tile;
@@ -180,7 +229,7 @@ export function createSidewalkPbrMaps(size = 256): PbrTextureSet {
       const sx = Math.floor(x / tile);
 
       const slabVar = (hash2(sx, sy, 91) - 0.5) * 14;
-      const macro = fbmTile(u, v, 8, 3, 103);
+      const macro = noise1(x, y);
       const grain = (hash2(x, y, 131) - 0.5) * 11;
       const seam = tx <= 1 || ty <= 1 ? 1 : tx === 2 || ty === 2 ? 0.35 : 0;
 
@@ -211,12 +260,14 @@ export function createGrassPbrMaps(size = 256): PbrTextureSet {
   const rgh = new Uint8Array(size * size * 4);
   const bmp = new Uint8Array(size * size * 4);
 
+  const noise1 = fbmTexels(size, 4, 3, 211);
+  const noise2 = fbmTexels(size, 32, 2, 223);
   for (let y = 0; y < size; y++) {
     const v = y / size;
     for (let x = 0; x < size; x++) {
       const u = x / size;
-      const patch = fbmTile(u, v, 4, 3, 211);
-      const blades = fbmTile(u, v, 32, 2, 223);
+      const patch = noise1(x, y);
+      const blades = noise2(x, y);
       const fine = hash2(x, y, 239);
       const mowStripe = Math.sin(u * Math.PI * 4) * 0.06;
 
@@ -254,7 +305,10 @@ export function createGrassPbrMaps(size = 256): PbrTextureSet {
  * `allPanesEmissive` (v6.5.0): every pane carries its room's light in the emissive map (the albedo is unchanged), so
  * a shader decides which windows are lit (`addLivingWindows`); by default only the baked "lit" rooms glow.
  */
-export function createFacadePbrMaps(seed = 1, size = 512, allPanesEmissive = false): PbrTextureSet {
+export const createFacadePbrMaps = (seed?: number, size?: number, allPanesEmissive?: boolean): PbrTextureSet => allAtOnce(facadePbrSteps(seed, size, allPanesEmissive));
+
+/** {@link createFacadePbrMaps} in small steps. */
+export function* facadePbrSteps(seed = 1, size = 512, allPanesEmissive = false): Steps<PbrTextureSet> {
   const alb = new Uint8Array(size * size * 4);
   const rgh = new Uint8Array(size * size * 4);
   const bmp = new Uint8Array(size * size * 4);
@@ -263,7 +317,9 @@ export function createFacadePbrMaps(seed = 1, size = 512, allPanesEmissive = fal
   const cellW = 64; // 8 large window bays per 512px tile (~3.25 m bay, 1:1 with Original Curbside)
   const cellH = 64; // 8 full floors per 512px tile (~3.0 m floor height)
 
+  const noise1 = fbmTexels(size, 16, 2, seed * 19 + 5);
   for (let y = 0; y < size; y++) {
+    if (y % 128 === 127) yield 'walls and windows';
     const v = y / size;
     const cy = Math.floor(y / cellH);
     const ly = y % cellH; // 0..63 within floor
@@ -273,7 +329,7 @@ export function createFacadePbrMaps(seed = 1, size = 512, allPanesEmissive = fal
       const lx = x % cellW; // 0..63 within bay
 
       const i = (y * size + x) * 4;
-      const wallNoise = fbmTile(u, v, 16, 2, seed * 19 + 5);
+      const wallNoise = noise1(x, y);
       const fine = (hash2(x, y, seed * 31 + 7) - 0.5) * 10;
 
       // Large airy window bay (`arts`/`residential` ~0.55×0.60 cell fraction) + stone sill/lintel
@@ -585,11 +641,12 @@ export function createRooftopPbrMaps(size = 128): PbrTextureSet {
   const alb = new Uint8Array(size * size * 4);
   const rgh = new Uint8Array(size * size * 4);
   const bmp = new Uint8Array(size * size * 4);
+  const noise1 = fbmTexels(size, 4, 3, 307);
   for (let y = 0; y < size; y++) {
     const v = y / size;
     for (let x = 0; x < size; x++) {
       const u = x / size;
-      const macro = fbmTile(u, v, 4, 3, 307);
+      const macro = noise1(x, y);
       const grit = hash2(x, y, 311);
       const seam = (x % 32 === 0 || y % 32 === 0) ? 1 : 0;
       const lum = Math.max(75, Math.min(220, Math.round(155 + (macro - 0.5) * 36 + (grit - 0.5) * 28 - seam * 38)));
@@ -637,11 +694,12 @@ export function createRoadPaintPbrMaps(size = 128): PbrTextureSet {
   const alb = new Uint8Array(size * size * 4);
   const rgh = new Uint8Array(size * size * 4);
   const bmp = new Uint8Array(size * size * 4);
+  const noise1 = fbmTexels(size, 6, 3, 443);
   for (let y = 0; y < size; y++) {
     const v = y / size;
     for (let x = 0; x < size; x++) {
       const u = x / size;
-      const wear = fbmTile(u, v, 6, 3, 443);
+      const wear = noise1(x, y);
       const grit = hash2(x, y, 449);
       const scuff = wear < 0.34 ? (0.34 - wear) * 1.9 : 0;
       const lum = Math.max(95, Math.min(250, Math.round(234 - scuff * 115 + (grit - 0.5) * 20)));
@@ -692,11 +750,12 @@ export function createFoliagePbrMaps(size = 128): PbrTextureSet {
     const alb = new Uint8Array(size * size * 4);
     const rgh = new Uint8Array(size * size * 4);
     const bmp = new Uint8Array(size * size * 4);
+    const noise1 = fbmTexels(size, 12, 3, 557);
     for (let y = 0; y < size; y++) {
       const v = y / size;
       for (let x = 0; x < size; x++) {
         const u = x / size;
-        const leaf = fbmTile(u, v, 12, 3, 557);
+        const leaf = noise1(x, y);
         const fine = hash2(x, y, 563);
         const lum = Math.max(105, Math.min(250, Math.round(188 + (leaf - 0.5) * 95 + (fine - 0.5) * 26)));
         const i = (y * size + x) * 4;
@@ -718,12 +777,13 @@ export function createUrbanMetalPbrMaps(size = 128): PbrTextureSet {
     const alb = new Uint8Array(size * size * 4);
     const rgh = new Uint8Array(size * size * 4);
     const bmp = new Uint8Array(size * size * 4);
+    const noise1 = fbmTexels(size, 6, 3, 607);
     for (let y = 0; y < size; y++) {
       const v = y / size;
       for (let x = 0; x < size; x++) {
         const u = x / size;
         const streak = fbmTile(u * 4, v * 0.5, 4, 2, 601);
-        const blotch = fbmTile(u, v, 6, 3, 607);
+        const blotch = noise1(x, y);
         const scratch = hash2(x, y, 613) > 0.96 ? 18 : 0;
         const seam = (x % 64 === 0 || y % 64 === 0) ? -22 : 0;
         const lum = Math.max(150, Math.min(252, Math.round(224 + (streak - 0.5) * 22 + (blotch - 0.5) * 24 + scratch + seam)));
@@ -743,12 +803,13 @@ export function createFabricPbrMaps(size = 128): PbrTextureSet {
   const alb = new Uint8Array(size * size * 4);
   const rgh = new Uint8Array(size * size * 4);
   const bmp = new Uint8Array(size * size * 4);
+  const noise1 = fbmTexels(size, 4, 2, 653);
   for (let y = 0; y < size; y++) {
     const v = y / size;
     for (let x = 0; x < size; x++) {
       const u = x / size;
       const twill = ((x + y) % 4 < 2) ? 1 : -1;
-      const fold = fbmTile(u, v, 4, 2, 653);
+      const fold = noise1(x, y);
       const grain = (hash2(x, y, 659) - 0.5) * 10;
       const lum = Math.max(170, Math.min(250, Math.round(228 + twill * 7 + (fold - 0.5) * 22 + grain)));
       const i = (y * size + x) * 4;
@@ -811,6 +872,7 @@ export function createHazardConcretePbrMaps(size = 128): PbrTextureSet {
   const alb = new Uint8Array(size * size * 4);
   const rgh = new Uint8Array(size * size * 4);
   const bmp = new Uint8Array(size * size * 4);
+  const noise1 = fbmTexels(size, 6, 2, 757);
   for (let y = 0; y < size; y++) {
     const v = y / size;
     for (let x = 0; x < size; x++) {
@@ -819,7 +881,7 @@ export function createHazardConcretePbrMaps(size = 128): PbrTextureSet {
       const chevron = ((x + y) % 24) < 12;
       const grit = (hash2(x, y, 751) - 0.5) * 18;
       const rib = (y % 8 === 0) ? -22 : 0;
-      const macro = fbmTile(u, v, 6, 2, 757);
+      const macro = noise1(x, y);
       const i = (y * size + x) * 4;
       if (border && chevron) {
         alb[i] = 232; alb[i + 1] = 166; alb[i + 2] = 28;
@@ -846,11 +908,12 @@ export function createOceanRipplePbrMaps(size = 128): PbrTextureSet {
   const alb = new Uint8Array(size * size * 4);
   const rgh = new Uint8Array(size * size * 4);
   const bmp = new Uint8Array(size * size * 4);
+  const noise1 = fbmTexels(size, 6, 3, 809);
   for (let y = 0; y < size; y++) {
     const v = y / size;
     for (let x = 0; x < size; x++) {
       const u = x / size;
-      const w1 = fbmTile(u, v, 6, 3, 809);
+      const w1 = noise1(x, y);
       const w2 = fbmTile(u * 2, v, 10, 2, 811);
       const wave = w1 * 0.65 + w2 * 0.35;
       const i = (y * size + x) * 4;

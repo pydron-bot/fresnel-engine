@@ -174,6 +174,7 @@ export {
   FRIEZE,
   GROUND_FLOOR,
   finishBuildings,
+  finishBuildingSteps,
   finishFacadeMaterial,
   layOutWalls,
   wallLayout,

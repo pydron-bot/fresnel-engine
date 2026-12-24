@@ -144,5 +144,5 @@ export const sterling: CurbsidePlace = {
     policeSteps: { x: -202, z: -107, heading: 0 },
     hospitalSteps: { x: 201, z: 193, heading: 0 },
   },
-  kit: () => import('../sterling').then((m) => ({ parent, map, collision, authored }) => authored ? m.buildHarbor(parent, map.lots, collision) : null),
+  kit: () => import('../sterling').then((m) => ({ parent, map, collision, authored, rest }) => authored ? m.buildHarbor(parent, map.lots, collision, rest) : null),
 };

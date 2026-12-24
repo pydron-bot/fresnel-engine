@@ -23,11 +23,14 @@ export function allAtOnce<T>(steps: Steps<T>): T {
   }
 }
 
+/** Told what was just done; returns what to wait for before the next piece, or nothing to go straight on. */
+export type Rest = (done: string) => Promise<void> | void;
+
 /**
  * A piece at a time: after each, `rest` is told what was done and may return a promise to wait for before the next.
  * Without `rest`, or where it returns nothing, the work goes straight on, in the same task.
  */
-export async function inSteps<T>(steps: Steps<T>, rest?: ((done: string) => Promise<void> | void) | null): Promise<T> {
+export async function inSteps<T>(steps: Steps<T>, rest?: Rest | null): Promise<T> {
   for (;;) {
     const r = steps.next();
     if (r.done) return r.value;

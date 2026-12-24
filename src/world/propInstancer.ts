@@ -8,6 +8,7 @@
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { inSteps, type Rest, type Steps } from '../core/steps';
 import { PED_ONLY_TAG, type CollisionWorld } from '../physics/collision';
 import type { MapPropDef } from './mapTypes';
 import { createBarkPbrMaps, createFoliagePbrMaps, createUrbanMetalPbrMaps } from './urbanTextures';
@@ -510,12 +511,17 @@ export class PropInstancer implements KnockProps {
   /**
    * Upgrade all placed street & rural/mountain props to real Blender GLB models (`props.glb`, plus optional
    * biome packs like `forest.glb` / `island.glb`, 1 instanced draw call per active prop kind).
-   * Returns number of distinct prop kinds upgraded.
+   * Returns number of distinct prop kinds upgraded. `rest`: called after each kind; what it returns is waited for.
    */
-  async upgradeFromGlb(propsGlbUrl: string | readonly string[]): Promise<number> {
+  async upgradeFromGlb(propsGlbUrl: string | readonly string[], rest?: Rest): Promise<number> {
     const urls = Array.isArray(propsGlbUrl) ? propsGlbUrl : [propsGlbUrl];
     const loader = new GLTFLoader();
     const gltfs = await Promise.all(urls.map((u) => loader.loadAsync(u)));
+    return inSteps(this.takeIn(gltfs.flatMap((g) => [...g.scene.children])), rest);
+  }
+
+  /** Every kind the models have, in place of the plain shapes: these stay until all of them are there. */
+  private *takeIn(models: readonly THREE.Object3D[]): Steps<number> {
     const byKind = new Map<string, number[]>();
     for (let i = 0; i < this.sourceProps.length; i++) {
       const p = this.sourceProps[i];
@@ -553,9 +559,9 @@ export class PropInstancer implements KnockProps {
     const dummy = new THREE.Object3D();
     let loadedKinds = 0;
     const seenKinds = new Set<string>();
-    const allChildren = gltfs.flatMap((g) => [...g.scene.children]);
 
-    for (const child of allChildren) {
+    yield 'props: sorting them';
+    for (const child of models) {
       if (seenKinds.has(child.name)) continue;
       const list = byKind.get(child.name);
       if (!list || list.length === 0) continue;
@@ -608,6 +614,7 @@ export class PropInstancer implements KnockProps {
         this.propLocal[list[i]] = i;
       }
       loadedKinds++;
+      yield `props: ${child.name}`;
     }
 
     if (loadedKinds > 0) {

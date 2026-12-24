@@ -19,7 +19,7 @@ import {
   type MapCityBuilder,
   type MountainReliefMesh,
 } from '../../src/kits/urban/index';
-import type { Steps } from '../../src/core/steps';
+import type { Rest, Steps } from '../../src/core/steps';
 import { ISLAND_ROOF_PALETTE } from './mapStyle';
 import { buildDistrictLandmarks } from './districtLandmarks';
 import { islandLookSteps, type IslandLook } from './island/islandLook';
@@ -153,6 +153,8 @@ export function* enhanceCurbsideVisualParity(
   kit: Awaited<ReturnType<NonNullable<CurbsidePlace['kit']>>> | null = null,
   /** The map's roads and ground field, already baked. */
   made?: Pick<IslandLook, 'graph' | 'field'>,
+  /** For what it loads, called between the pieces of taking that in (`inSteps`). */
+  rest?: Rest,
 ): Steps<{
   /** Resolves once the map's models are in (await before the first frame). */
   ready: Promise<void>;
@@ -211,7 +213,7 @@ export function* enhanceCurbsideVisualParity(
   if (landmarks) disposables.push(landmarks);
   yield 'district landmarks';
   // What only this place has (its cottages, its cranes).
-  const own = kit?.({ parent: group, map: data, tier, collision, authored: authoredMap });
+  const own = kit?.({ parent: group, map: data, tier, collision, authored: authoredMap, rest });
   if (own) disposables.push(own);
   yield "the place's own buildings";
   // 6.10.1: the City's ground is the original's too (its yards, then the shore and the sea out to the fog): not the

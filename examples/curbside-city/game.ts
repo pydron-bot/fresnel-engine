@@ -48,7 +48,7 @@ import {
   type VehicleArchetype,
 } from './economy';
 import { VEHICLE_ARCHETYPE_SPECS, VEHICLE_BODIES, VEHICLE_HEALTH, VEHICLE_SPECS, isBike, leanShare } from './vehicles';
-import { curbsideGroundFor, VehicleSurfaces, type GroundMapSource } from './looseGround';
+import { curbsideGroundSteps, VehicleSurfaces, type GroundMapSource } from './looseGround';
 import { CitySounds, CurbsideAudioBus, isDiesel, nearest, type CityHeard, type PassingCar, type SirenSound } from './citySounds';
 import { SoundsAround } from './soundsAround';
 import { PassingStorm, wetGrip } from './passingStorm';
@@ -148,7 +148,7 @@ import { PhonePacing } from './phonePacing';
 import { setParkTiles } from './island/cityGround';
 import { applyStreetMaterials, loadStreetTiles, parkSurfaces } from './streetMaterials';
 import { portFronts, StreetFronts } from './facades';
-import { finishBuildings, worldSkylight } from '../../src/kits/urban/index';
+import { finishBuildingSteps, worldSkylight, type MapPropDef } from '../../src/kits/urban/index';
 import { loadFleet, weatherPlayerCar } from './coachwork';
 import { groundMud } from './vehicleWeathering';
 import { phoneKiosk } from './payphone';
@@ -264,6 +264,7 @@ import {
   TimeOfDay,
   CYCLE_SECONDS,
   inSteps,
+  type Steps,
 } from '../../src/index';
 import {
   createContactShadowTexture,
@@ -456,9 +457,9 @@ import {
   type ThreatSource,
 } from './ui/index';
 import { createCurbsideSettingsStore, sanitizeCurbsideSettings } from '../curbside-ui/curbsideSettings';
-import { buildCityNeon } from './cityNeon';
+import { cityNeonSteps } from './cityNeon';
 import { withFlameTrees } from './islandFlameTrees';
-import { planCity, roofColour, wallColour, type PlanMap } from './cityPlan';
+import { roofColour, wallColour } from './cityPlan';
 import { islandFlyer } from './island/ubTsl';
 import { Fireworks, Flyovers, ParkSpray, buildSearchlightHousings, drawSearchlights, planParkWater, planSearchlights, type ParkWaterMap } from './worldFx';
 import { CURBSIDE_AMBIENT, CURBSIDE_VIGNETTE_CSS, curbsideBloomForNight, curbsideGradeExposure, curbsideLookSettings } from './curbsideLook';
@@ -873,13 +874,13 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
    */
   timer.lap('world: field, power lines, clutter');
   await rest();
-  const cityNeon = buildCityNeon(cityBuildData);
+  const cityNeon = await inSteps(cityNeonSteps(cityBuildData), rest);
   timer.lap('world: neon');
   await rest();
   const lotWalls = new Map<number, number>();
   cityNeon?.buildings.forEach((b) => lotWalls.set(b.lot, parseInt(wallColour(b).slice(1), 16)));
   // v6.6.0: the street furniture a car knocks flying is solid to people only (cars go through: `streetDamage.ts`).
-  const city = new MapCityBuilder(scene, cityBuildData, collision, {
+  const city = await inSteps(MapCityBuilder.build(scene, cityBuildData, collision, {
     ...CURBSIDE_MAP_STYLE,
     knockable: (k) => k in KNOCKABLE,
     propsDrawnElsewhere: (k) => standsIn(place.foliage, k),
@@ -888,16 +889,16 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     skipFlatMountains: !!place.ground.relief,
     // The original's island buildings (`island/islandBuildings.ts`) draw every map's unstyled lots.
     skipLotBuildings: !place.buildings.blocks,
-  });
+  }), rest);
   await rest('the city');
   // Set-back windows with rooms behind them (`src/world/facadeRooms.ts`); `?walls=0` keeps the tiled window texture.
   if (cityNeon && urlParams.get('walls') !== '0') {
-    finishBuildings(city.group, cityNeon.buildings, pipeline.tier === 'phone' || pipeline.tier === 'low');
+    await inSteps(finishBuildingSteps(city.group, cityNeon.buildings, pipeline.tier === 'phone' || pipeline.tier === 'low'), rest);
   }
   if (cityNeon) scene.add(cityNeon.group);
   // Downtown's searchlights (`worldFx.ts`), on the roofs the port draws: the beams sweep in the glow batch at night.
   const searchlights = cityNeon
-    ? planSearchlights(...((p) => [p.buildings, p.looks] as const)(planCity(cityBuildData as unknown as PlanMap)), (b) => getMapLotHeight(cityBuildData.lots[b.lot] as MapLotDef))
+    ? planSearchlights(cityNeon.buildings, cityNeon.looks, (b) => getMapLotHeight(cityBuildData.lots[b.lot] as MapLotDef))
     : [];
   const searchlightHousings = buildSearchlightHousings(searchlights);
   if (searchlightHousings) scene.add(searchlightHousings);
@@ -917,7 +918,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   await host.breathe();
   timer.lap('(paint)');
   const placeKit = place.kit ? await host.wait(place.kit()) : null;
-  const visualParity = await inSteps(enhanceCurbsideVisualParity(scene, city, cityData, currentMapId, collision, cityNeon ? new Map(cityNeon.buildings.map((b, i) => [b.lot, { roof: cityNeon.looks[i].roof, colour: parseInt(roofColour(cityNeon.looks[i]).slice(1), 16) }])) : null, pipeline.tier, pipeline.isWebGPU ? 'webgpu' : 'webgl', !custom, placeKit, { graph: leftoverGraph, field: leftoverField }), rest);
+  const visualParity = await inSteps(enhanceCurbsideVisualParity(scene, city, cityData, currentMapId, collision, cityNeon ? new Map(cityNeon.buildings.map((b, i) => [b.lot, { roof: cityNeon.looks[i].roof, colour: parseInt(roofColour(cityNeon.looks[i]).slice(1), 16) }])) : null, pipeline.tier, pipeline.isWebGPU ? 'webgpu' : 'webgl', !custom, placeKit, { graph: leftoverGraph, field: leftoverField }, rest), rest);
   /**
    * 6.10.1: past each map's edge what the original shows: the sea out to the fog (`island/islandGround.ts`, the City's
    * too), Northridge's mountains; over it the original's sky dome (`island/sky.ts`) in place of the engine's.
@@ -1328,7 +1329,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // v6.2.0 loose ground (1:1 original `world/looseGround.ts`): what each car's tyres are on (a map's country ground,
   // its gravel and dirt roads; Northridge only: the other maps have none and drive as before) and the grip that gives
   // what it runs on (tyres, a quad's knobblies, a snowmobile's skis) at the weather's wetness and snow cover.
-  const curbsideGround = curbsideGroundFor(cityData as unknown as GroundMapSource, (id) => id in CURBSIDE_MAPS);
+  const curbsideGround = await inSteps(curbsideGroundSteps(cityData as unknown as GroundMapSource, (id) => id in CURBSIDE_MAPS), rest);
   const vehicleSurfaces = curbsideGround ? new VehicleSurfaces(curbsideGround.sampler) : null;
   const bayWeather: BayWeatherState | null = bayLaunchWeather(host.search);
   let localStorm: CurbsideStorm | null = null;
@@ -1379,13 +1380,23 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   function kerbsideBlocked(x: number, z: number, heading: number): boolean {
     const sn = Math.sin(heading);
     const cs = Math.cos(heading);
-    for (const p of cityData.props ?? []) {
+    const cx = Math.floor(x / PROP_CELL), cz = Math.floor(z / PROP_CELL);
+    for (let ix = cx - 1; ix <= cx + 1; ix++) for (let iz = cz - 1; iz <= cz + 1; iz++) for (const p of propsAt.get(`${ix},${iz}`) ?? []) {
       const dx = p.x - x;
       const dz = p.z - z;
-      if (dx * dx + dz * dz > 16) continue;
+      if (dx * dx + dz * dz > PROP_CELL * PROP_CELL) continue;
       if (Math.abs(dx * sn + dz * cs) < 2.6 + 0.45 && Math.abs(dx * cs - dz * sn) < 1.05 + 0.45) return true;
     }
     return false;
+  }
+  /** The map's props by the square they stand in, m (as far as one can be in a parked car's way). */
+  const PROP_CELL = 4;
+  const propsAt = new Map<string, MapPropDef[]>();
+  for (const p of cityData.props ?? []) {
+    const key = `${Math.floor(p.x / PROP_CELL)},${Math.floor(p.z / PROP_CELL)}`;
+    const there = propsAt.get(key);
+    if (there) there.push(p);
+    else propsAt.set(key, [p]);
   }
   timer.lap('world: look, edges, collision');
   loadProgress.set('world', 0.6);
@@ -3123,22 +3134,26 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     fracture ? timer.span('asset: fracture', new GLTFLoader().loadAsync(`${curbsideAssetBase}fracture.glb?v=${CURBSIDE_VERSION}`)
       .then(g => { if (fracture.setParts(g.scene)) pipeline.registerPrewarm(...fracture.meshes); }).catch(e => console.warn('[Curbside] optional fracture detail unavailable', e))) : Promise.resolve(),
     timer.span('asset: vehicles.glb', loadFleet(
-      useCoachwork, curbsideAssetBase, CURBSIDE_VERSION, pipeline.tier === 'phone' || pipeline.tier === 'low',
-    ).then(({ lib, coachwork: installed }) => {
+      useCoachwork, curbsideAssetBase, CURBSIDE_VERSION, pipeline.tier === 'phone' || pipeline.tier === 'low', rest,
+    ).then(({ lib, coachwork: installed }) => inSteps((function* (): Steps<void> {
       coachwork = installed;
       vehLib = lib;
       // All 25 models share their merged geometry between the garage and traffic.
       traffic.attachVehicleArchetypes(lib.instancedGeometries, lib.decals);
       if (isPhoneTier) traffic.setCastShadows(false);
       // Each model's lamps and size, for its headlight cones, tail lights and underglow.
+      yield 'models: cars in traffic';
       carFx.setModels(lib.instancedGeometries);
+      yield 'models: lamps on the cars';
       // Resolve the requested vehicle through the normal garage path.
       applyPlayerCarModel(playerCarIdx);
+      yield "models: the player's car";
       // 3. Upgrade all Police Force vehicle slots to crisp black-and-white (`#f2f2f2`) / SWAT (`#1b1f27`) GLB models!
       policeUnits.forEach((pol) => {
         const slot = policeForce.slots[pol.slotIndex];
         syncPoliceUnitVisualModel(pol, slot.archetype, slot.paintHex);
       });
+      yield 'models: police cars';
       // 4. Upgrade Parked Civic Fleet at Police HQ, Fire Station & Hospital (1 draw call each WITH multi-part trim & decals!)
       let placedFleet = 0;
       const civicDummy = new THREE.Object3D();
@@ -3180,7 +3195,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         city.civicFleetFallbackMesh.visible = false;
         city.civicFleetFallbackMesh.geometry.dispose();
       }
-    })).catch((e) => console.warn('[Curbside] vehicles.glb load failed, keeping procedural cars:', e)),
+    })(), rest))).catch((e) => console.warn('[Curbside] vehicles.glb load failed, keeping procedural cars:', e)),
 
     timer.span('asset: characters', charAssets.loadManifest(curbsideAssetBase, ['heli', 'player', 'player_f', 'ped_coat', 'ped_slim', 'ped_stocky', 'cop', 'pigeon', 'crow'], '2.2.0').then(() => {
       // Upgrade 5★ Police Helicopter (`heli.glb`) — bind BOTH `heli_rotor_main` (Y spin) & `heli_rotor_tail` (X spin) + strobes!
@@ -3252,7 +3267,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         });
       }
     })),
-    timer.span('asset: props', (city.props ? upgradeCanopy(city.props, curbsideAssetBase, CURBSIDE_VERSION, currentMapId, detail || (useCoachwork && (!place.buildings.blocks || !isPhoneTier))) : undefined)
+    timer.span('asset: props', (city.props ? upgradeCanopy(city.props, curbsideAssetBase, CURBSIDE_VERSION, currentMapId, detail || (useCoachwork && (!place.buildings.blocks || !isPhoneTier)), rest) : undefined)
       ?.then(() => {
         // The ramp and kicker models replace the painted wedges (as in the original), once they're drawn.
         if (city.props?.hasGlbKind('ramp') || city.props?.hasGlbKind('kicker')) rampMesh.useGlbModels();

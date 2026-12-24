@@ -58,6 +58,12 @@ export class StandbyPage {
   onEnter: (() => void) | null = null;
   /** ...and when it stops. */
   onLeave: (() => void) | null = null;
+  /**
+   * Has what comes back to this session (a promise it waits on has settled) wait its turn: called with what is to run,
+   * it runs it now and returns what that returned, or a promise of it for later. A hundred models arriving at once are
+   * a hundred thousand such callbacks in a row, which nothing else would get between.
+   */
+  inTurn: (<T>(fn: () => T) => T | Promise<T>) | null = null;
 
   constructor(
     private readonly win: Window & typeof globalThis,
@@ -178,7 +184,11 @@ export class StandbyPage {
   }
 
   private bound(fn: unknown): unknown {
-    return typeof fn === 'function' ? (...a: unknown[]) => this.run(() => (fn as Fn)(...a)) : fn;
+    if (typeof fn !== 'function') return fn;
+    return (...a: unknown[]) => {
+      const back = () => this.run(() => (fn as Fn)(...a));
+      return this.inTurn && this.state === 'waiting' ? this.inTurn(back) : back();
+    };
   }
 
   // --- what `PageScope`'s wrappers hand over while the session's code runs ---
@@ -262,7 +272,7 @@ export class StandbyPage {
   /** The wait is over: hold on to nothing of either session (the page keeps this object, for its intervals' numbers). */
   private letGo(): void {
     for (const o of [this.theirs, this.theirConsole, this.globals, this.console]) for (const k of Object.keys(o)) delete o[k];
-    this.world = this.onEnter = this.onLeave = null;
+    this.world = this.onEnter = this.onLeave = this.inTurn = null;
   }
 }
 

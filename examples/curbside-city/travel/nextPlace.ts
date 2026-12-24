@@ -57,6 +57,7 @@ export class NextPlace {
     this.pacer = new FramePacer({ share, onStep: (ms) => this.stepDone(ms) });
     page.onEnter = () => this.pacer.begin();
     page.onLeave = () => this.pacer.pause();
+    page.inTurn = (fn) => this.inTurn(fn);
     const timer = (this.timer = new BootTimer(map, 'ahead'));
     timer.onDone = (what) => this.did(what);
     // Let go of once it is forked: the session keeps this host, and with the last place's pipeline would keep that
@@ -72,7 +73,9 @@ export class NextPlace {
       breathe: () => this.slice(),
       rest: (done) => {
         if (done) this.did(done);
-        return this.pacer.hasTime ? undefined : this.slice();
+        if (!this.pacer.hasTime) return this.slice();
+        // (What follows is the session's, also where a promise brought it back here outside its page.)
+        page.enter();
       },
       wait: (p) => page.wait(p),
       pace: (done) => this.pace(done),
@@ -99,12 +102,57 @@ export class NextPlace {
     return this.pacer.next();
   }
 
+  /**
+   * What a promise of the session's brings back (a model unpacked, a picture decoded) runs at once while the step
+   * under way has time, and otherwise when its turn comes: in the order they came, as many as fit in a frame.
+   */
+  private inTurn<T>(fn: () => T): T | Promise<T> {
+    if (this.live || (!this.turns.length && this.pacer.hasTime)) return this.arrived(fn);
+    return new Promise<T>((resolve, reject) => {
+      this.turns.push(() => {
+        try {
+          resolve(this.arrived(fn));
+        } catch (e) {
+          reject(e);
+        }
+      });
+      if (!this.taking) void this.takeTurns();
+    });
+  }
+  private readonly turns: (() => void)[] = [];
+  private taking = false;
+
+  private async takeTurns(): Promise<void> {
+    this.taking = true;
+    while (this.turns.length) {
+      await this.pacer.next();
+      do {
+        this.turns.shift()?.();
+        await null;
+      } while (this.turns.length && this.pacer.hasTime);
+    }
+    this.taking = false;
+  }
+
+  private arrived<T>(fn: () => T): T {
+    this.tell(`after ${this.last}`);
+    try {
+      return fn();
+    } finally {
+      this.tell('what has arrived');
+    }
+  }
+
   /** What the code has just done, since it last said so in this step (or since the step began). */
   private did(what: string): void {
+    this.tell(what);
+    this.last = what;
+  }
+
+  private tell(what: string): void {
     const ms = this.pacer.spent;
     this.count(what, ms - this.told);
     this.told = ms;
-    this.last = what;
   }
   private told = 0;
   private last = 'the start';
@@ -248,7 +296,7 @@ export class NextPlace {
   goLive(): void {
     this.live = true;
     this.pacer.stop();
-    for (const fn of this.atLive.splice(0)) fn();
+    for (const fn of [...this.turns.splice(0), ...this.atLive.splice(0)]) fn();
   }
 
   /** Not needed: stop where it is, and free what it made. */
@@ -260,6 +308,7 @@ export class NextPlace {
 
   private release(): FreedWorld | null {
     this.pacer.stop();
+    this.turns.length = 0;
     const { session } = this;
     if (session) {
       this.page.run(() => {
