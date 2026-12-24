@@ -273,7 +273,19 @@ export class VirtualController<H extends string = string, P extends string = str
 
     this.watch = new FingerWatch(window, (id) => this.fingerGone(id));
     this.cleanups.push(() => this.watch.dispose());
-    this.on(window, 'resize', () => this.restStick());
+    this.on(window, 'resize', () => {
+      this.restStick();
+      // The buttons have moved under a thumb that stays.
+      if (this.stickPointer !== null && !this.stickParked) {
+        this.placeDrawn(this.stickDrawn, this.origin, !this.leftHanded, this.t.stickR);
+        placeBase(this.stickBase, this.stickDrawn.at.x, this.stickDrawn.at.y);
+      }
+      if (this.aimPointer !== null && !this.aimParked) {
+        this.placeDrawn(this.aimDrawn, this.aimOrigin, this.leftHanded, this.t.aimR);
+        placeBase(this.aimBase!, this.aimDrawn.at.x, this.aimDrawn.at.y);
+      }
+      if (this.fingers.size) this.layout = this.measurePedals();
+    });
     // Deliver any iOS haptic tick queued by a crash or shot on the next touch.
     for (const type of ['pointerdown', 'pointerup'] as const) this.on(layer, type, () => opts.haptics?.touch(), { capture: true });
 
@@ -367,7 +379,7 @@ export class VirtualController<H extends string = string, P extends string = str
         // A walking thumb may have dragged the base for several metres. Start the car from neutral.
         this.contact.x = this.origin.x = this.thumb.x;
         this.contact.y = this.origin.y = this.thumb.y;
-        this.updateStick();
+        if (!this.stickParked) this.updateStick();
       } else {
         if (!this.stickParked) placeBase(this.stickBase, this.stickDrawn.at.x, this.stickDrawn.at.y);
         this.writeStick(this.thumb.x - this.origin.x, this.thumb.y - this.origin.y);
@@ -788,7 +800,7 @@ export class VirtualController<H extends string = string, P extends string = str
       let f = this.fingers.get(e.pointerId);
       if (!f) {
         if (!this.parkedFingers.delete(e.pointerId)) return;
-        if (!this.layout) this.layout = this.measurePedals();
+        if (this.fingers.size === 0) this.layout = this.measurePedals();
         this.fingers.set(e.pointerId, (f = { x: 0, y: 0 }));
       }
       f.x = e.clientX;

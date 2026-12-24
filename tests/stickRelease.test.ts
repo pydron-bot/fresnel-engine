@@ -262,6 +262,23 @@ describe('a release that comes some other way', () => {
     expect(p.held()).toEqual([]);
   });
 
+  it('reads a thumb that stayed on the pedals through a pause where the pedals are now', () => {
+    p.pad.setMode('car');
+    const f = p.press(744, 324); // GAS
+    expect(p.out.throttle).toBe(1);
+    p.pad.reset();
+    p.el('pedal-pad').box = [59, 195, 204, 178];
+    p.el('pedal-gas').box = [59, 275, 98, 98];
+    p.el('pedal-brake').box = [183, 289, 80, 80];
+    p.el('pedal-hand').box = [75, 195, 66, 66];
+    p.move(f, 745, 325);
+    expect(p.held()).toEqual([]);
+    p.move(f, 108, 324);
+    expect(p.out.throttle).toBe(1);
+    p.lift(f);
+    expect(p.held()).toEqual([]);
+  });
+
   it('holds nothing over from the other hand when the sides change', () => {
     const f = push(120, 300);
     p.pad.setLeftHanded(true);
