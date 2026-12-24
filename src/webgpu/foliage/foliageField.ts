@@ -667,6 +667,7 @@ export class FoliageField {
         emissive: (prev) => (prev as N).add(this.glow(this.paint(picture.rgb, leaf, vLeaf.w, vPlant.y, vTint, float(0), vPlant.zw), normalize(vNormal), leaf.mul(vLeaf.z))) as N,
       },
     });
+    material.userData.standsAt = pose.xz;
     o.dress?.(material);
     return material;
   }
@@ -738,6 +739,7 @@ export class FoliageField {
         emissive: (prev) => (prev as N).add(this.glow(this.paint(raw, leaf, spray, vPlant.z, vTint, float(0), vPlace), normal, leaf.mul(shade))) as N,
       },
     });
+    material.userData.standsAt = pose.xz;
     o.dress?.(material);
     return material;
   }

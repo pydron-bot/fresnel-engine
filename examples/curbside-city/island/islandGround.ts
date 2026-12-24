@@ -356,6 +356,8 @@ export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: str
     const dw = fwidth(w);
     const wpx = max(dw.x, dw.y).toVar();
     const water = smoothstep(0.25, -0.25, coast).toVar();
+    // None on a wall: an outline may run a little way into the rock behind a fall.
+    If(water.greaterThan(0), () => { water.mulAssign(smoothstep(0.55, 0.78, lift.normalNode(w, true).y)); });
     const out = vec3(0).toVar();
     If(water.lessThan(1), () => {
       const bank = float(1).sub(smoothstep(0.6, 4.5, coast.add(ubNoise(w.mul(0.8)).mul(2)))).toVar();

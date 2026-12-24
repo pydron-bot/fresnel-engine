@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
+import { attribute } from 'three/tsl';
 import { WorldLift, cullOn, liftOf } from '../src/kits/urban/index';
+import { compileNodeMaterial } from './fixtures/nodeShaders';
 
 /** A ramp up to the east, 1 in 4, with a pit in its middle that a bridge crosses. */
 const COLS = 41, ROWS = 41, CELL = 4;
@@ -112,6 +114,28 @@ describe('WorldLift', () => {
     renderer._renderScene(scene);
     stop();
     expect(seen).toEqual([['quad', true], ['scene', false], ['quad', true], ['scene', false]]);
+    l.dispose();
+  });
+
+  it('raises a material that says where its things stand by the land there, not by the land under each corner', () => {
+    const l = hill(), scene = new THREE.Scene(), renderer = { _nodes: null, _renderScene() {} };
+    l.install(scene, renderer as unknown as THREE.WebGPURenderer);
+    const g = new THREE.PlaneGeometry(20, 20), feet = new THREE.BufferAttribute(new Float32Array(8), 2);
+    g.setAttribute('aFoot', feet);
+    for (const backend of ['wgsl', 'glsl'] as const) {
+      // The spot the height is read at: the foot, or the corner put through the model's matrix.
+      const uses = (standing: boolean) => {
+        const m = new THREE.MeshBasicNodeMaterial();
+        if (standing) m.userData.standsAt = attribute('aFoot', 'vec2');
+        const mesh = new THREE.Mesh(g, m);
+        scene.add(mesh);
+        const { vertex } = compileNodeMaterial(mesh, scene, new THREE.PerspectiveCamera(), backend);
+        scene.remove(mesh);
+        return vertex.split('\n').filter((line) => /textureLoad|texelFetch|textureSampleLevel|textureLod/.test(line)).length > 0 && /aFoot/.test(vertex);
+      };
+      expect(uses(true), backend).toBe(true);
+      expect(uses(false), backend).toBe(false);
+    }
     l.dispose();
   });
 

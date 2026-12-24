@@ -208,7 +208,7 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
     if (forest) liftForest(forest, highway, graph);
     solids = [...forestSolids(forest, map.props ?? []), ...highwaySolids(highway, graph)];
     if (highway.roads.length) {
-      const roadside = createHighwayDressing(graph, highway, opts.tier !== 'phone' && opts.tier !== 'low');
+      const roadside = createHighwayDressing(graph, highway, opts.tier !== 'phone' && opts.tier !== 'low', map.terrain?.spans);
       group.add(roadside.group);
       disposables.push(roadside);
     }

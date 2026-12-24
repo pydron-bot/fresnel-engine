@@ -350,6 +350,7 @@ for (const [id, s, out, w, d] of [['back-1', 0.62, 14, 9, 8], ['back-2', 0.18, 1
 /** Level ground for what the park's kit stands there (`parkLayout.ts`); the pads are for cars. */
 const yards = [
   [-326, 293, 0, 52, 32], [-388, 294, 0.3, 8, 9], [-406, 304, 0.55, 8, 9], [-248, 304, -0.35, 8, 9], [-231, 318, -0.6, 8, 9], // the lodge and its cabins
+  [-381, -213, 0.2, 7, 9], [-415, -168, 1.5, 7, 9], [-352, -138, 2.8, 7, 9], [-332, -178, -1.7, 7, 9], [202.2, 545, 0, 9, 5], // the campers, the motel's sign
   [-520, 492, 0, 44, 20], [752, 14, 0, 14, 14], [-770, -392, 0.5, 9, 9], [-913, -96, 0, 26, 28], // the mill, the lookout, the hermit's, the springs
 ].map(([x, z, rot, w, d]) => ({ x, z, rot, w, d }));
 pad(-318, 330, 0, 40, 17, true);

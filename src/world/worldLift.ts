@@ -246,13 +246,15 @@ export class WorldLift {
   /**
    * Raise what the material has placed. Called as each shader is built. `placed`: by its own `positionNode`, which
    * leaves nothing of last frame behind: it counts as where it is now, so only the camera and the land move it.
+   * `foot`: the x and z of the spot each thing in it stands on (the material's `userData.standsAt`). It goes up whole,
+   * where otherwise each corner goes up by the land under it and a tree on a steep bank would be drawn out down it.
    */
-  raise(builder: BuilderLike, bare = false, placed = false): void {
+  raise(builder: BuilderLike, bare = false, placed = false, foot: N = null): void {
     const up = (modelWorldMatrixInverse as N).mul(vec4(0, 1, 0, 0)).xyz;
-    const spot = (modelWorldMatrix as N).mul(vec4(positionLocal, 1)).xz;
+    const spot = foot ?? (modelWorldMatrix as N).mul(vec4(positionLocal, 1)).xz;
     if (builder.renderer.getMRT()?.has('velocity')) {
       if (placed) (positionPrevious as N).assign(positionLocal);
-      const before = (modelWorldMatrix as N).mul(vec4(positionPrevious, 1)).xz;
+      const before = foot ?? (modelWorldMatrix as N).mul(vec4(positionPrevious, 1)).xz;
       (positionPrevious as N).addAssign(up.mul(this.heightNode(before, bare).sub(this.uBefore)));
     }
     (positionLocal as N).addAssign(up.mul(this.liftNode(spot, bare)));
@@ -310,7 +312,7 @@ function patchMaterials(): void {
   node.setupPosition = function (this: THREE.NodeMaterial, builder) {
     const out = setupPosition.call(this, builder);
     const lift = liftOf(builder.scene);
-    if (lift && !this.userData.unlifted) lift.raise(builder, !!this.userData.onGround, !!this.positionNode);
+    if (lift && !this.userData.unlifted) lift.raise(builder, !!this.userData.onGround, !!this.positionNode, this.userData.standsAt as N);
     return out;
   };
   // Sprites and points place themselves in the view, past `positionLocal`.
