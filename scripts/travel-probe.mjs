@@ -122,10 +122,22 @@ function driveTo({ to, from }) {
   const start = demo.crossing;
   const goal = to;
   log.trace = [];
+  log.hits = [];
   log.drive = (t) => {
     const d = window.curbsideDemo;
     const q = d?.playerPhys;
     if (q && log.trace.length < 20000) log.trace.push([Math.round(t), window.curbsidePage.map, d.crossing?.phase, d.onFoot, +q.x.toFixed(2), +q.z.toFixed(2), +(q.y ?? 0).toFixed(2), +q.heading.toFixed(3), +Math.hypot(q.vx, q.vz).toFixed(1), here()?.off.toFixed(1)]);
+    if (q && d.carHealth !== undefined) {
+      // What the car's health fell by, and who was next to it.
+      const lost = log.health - d.carHealth;
+      if (log.healthOf === d && lost > 0.5) {
+        const near = (cars) => Math.round(Math.min(...cars.map((c) => Math.hypot(c.x - q.x, c.z - q.z))) * 10) / 10;
+        log.hits.push({ map: window.curbsidePage.map, lost: Math.round(lost), left: Math.round(d.carHealth), speed: Math.round(Math.hypot(q.vx, q.vz)), police: near(d.policeForce.slots.filter((s) => s.inDuty).map((s) => s.phys)), traffic: near(d.traffic.agents.filter((a) => !a.away)), sinceOver: Math.round((t - (log.overAt ?? t)) / 1000) });
+      }
+      if (log.healthOf && log.healthOf !== d) log.overAt = t;
+      log.health = d.carHealth;
+      log.healthOf = d;
+    }
     if (!d?.playerPhys || !d.crossing || d.crossing.phase !== 'roam') return;
     const h = here();
     if (!h || h.off > 30) return;
@@ -277,6 +289,9 @@ try {
         if (!boot && s?.next?.state === 'ready') printBoot((boot = await lastBoot()));
         if (s && s.map === to && !s.busy) break;
         if (!args.menu && !args.old && s?.map === from && !s.busy) last = await state(page);
+        if (!args.menu && !args.old && (last.health <= 0 || last.onFoot || last.ended)) {
+          throw new Error(`${leg}: the car was lost on the way (health ${last.health}, ${last.onFoot ? 'on foot' : 'in it'}); what hit it: ${JSON.stringify(await page.evaluate(() => window.__travel.hits.slice(-12)))}`);
+        }
         if (args.shots && shots++ % 6 === 5) await snap(`${from}-${to}-on-the-way`);
         if (Date.now() - started > TIMEOUT) throw new Error(`${leg}: not there after ${TIMEOUT / 1000} s (${JSON.stringify(s)}, ${JSON.stringify(await state(page))}); every 15 s: ${history.join(', ')}`);
       }
