@@ -1,0 +1,1 @@
+npm run build:tether 2>&1 | tail -1; for i in 1 2; do echo == drop; timeout 400 node /tmp/scratch/tether-land/online-probe/browser2.mjs drop; done; true

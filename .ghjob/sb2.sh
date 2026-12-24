@@ -1,0 +1,1 @@
+npm run build:tether 2>&1 | tail -1; for i in 1 2 3 4 5; do s=$SECONDS; node scripts/tether-room-smoke.mjs > /tmp/o 2>&1; e=$?; echo "branch run $i exit $e $((SECONDS-s)) s: $(grep -m2 -E "timed out|passed|Error" /tmp/o | tr "\n" " " | cut -c1-200)"; done; nproc; grep -m1 "model name" /proc/cpuinfo; true
