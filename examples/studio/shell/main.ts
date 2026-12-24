@@ -1,3 +1,4 @@
+import { delegateTaps } from '../../../src/ui/tap';
 import { FILE_TYPES } from '../project/files';
 import {
   IndexedProjectBackend,
@@ -41,6 +42,7 @@ const canvas = el<HTMLCanvasElement>('canvas'),
   docs = el<HTMLSelectElement>('docs');
 const play = el<HTMLButtonElement>('play'),
   search = el<HTMLInputElement>('search');
+delegateTaps(document.body);
 const narrow = matchMedia('(max-width:980px),(max-height:570px)');
 function drawer(id = '') {
   for (const panel of document.querySelectorAll('.panel')) panel.classList.toggle('open', panel.id === id);
