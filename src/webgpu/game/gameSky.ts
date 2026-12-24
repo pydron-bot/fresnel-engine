@@ -6,7 +6,8 @@
  * - Sun: a shadow-casting `DirectionalLight` with a camera-centred, light-space texel-snapped orthographic frustum
  *   (no shadow swimming); a dim blue moon key light takes over at night.
  * - Ambient: `HemisphereLight` + `scene.environment` — a PMREM of an analytic sky (sun disc removed so the
- *   unshadowed fill doesn't wash out shadows) re-baked whenever the sun moves more than `envRefreshDegrees`.
+ *   unshadowed fill doesn't wash out shadows) re-baked whenever the sun moves more than `envRefreshDegrees`,
+ *   a step each frame (`environmentBake.ts`).
  * - Fog: rendered by the post chain (height fog, or froxel volumetric fog on medium+ tiers). `sky.fog` (a `FogExp2`)
  *   is the control: its density (denser at dusk/night/rain) scales the post fog via `fogMul`; it is NOT attached to
  *   `scene.fog` (that would fog twice).
@@ -47,6 +48,7 @@ import {
 } from '../../world/eclipses';
 import { ContrailSim, type ContrailOptions } from '../../world/contrails';
 import { buildContrailRenderer, type ContrailRenderer } from '../sky/contrails';
+import { EnvironmentBake } from './environmentBake';
 import { LightningSystem } from '../sky/lightning';
 import { activeShowers, limitingMagnitude, MeteorSpawner, type Meteor, type MeteorShower } from '../../world/meteors';
 
@@ -80,6 +82,9 @@ export interface EclipseInfo {
  * step, about every 0.4 s of the day cycle), so between steps the shadow map's texel grid holds still.
  */
 export const SHADOW_DIR_STEP = (0.2 * Math.PI) / 180;
+
+/** Past this turn of the sun at once (a set clock, not a running one) the old light and the new have little in common: baked in one frame. */
+const ENV_JUMP_COS = Math.cos((20 * Math.PI) / 180);
 
 export interface GameSkyOptions {
   /** Time of day in hours [0, 24) (default 17.3). */
@@ -440,8 +445,7 @@ export class GameSky implements PipelineSkySource {
   );
   /** Albedo-ish colour of the ground the environment capture sees (default warm dark earth). */
   readonly envGroundColor = new THREE.Color(0x3b352c);
-  private pmrem: THREE.PMREMGenerator | null = null;
-  private envRT: THREE.RenderTarget | null = null;
+  private envBake: EnvironmentBake | null = null;
   private readonly envSunDir = new THREE.Vector3(0, -1, 0);
   private readonly envCos: number;
   private envLocal: CloudSystem['formation'];
@@ -841,9 +845,12 @@ export class GameSky implements PipelineSkySource {
     const moved = local && this.envEye.distanceToSquared(cameraPos) > (local.controls.size.value * 0.24) ** 2;
     const refresh = this.time - this.lastCaptureAt > capturePeriod &&
       (moved || Math.abs(localTime - this.envStormTime) > capturePeriod);
-    if (this.envRT === null || this.envSunDir.dot(this.sunDir) < this.envCos ||
-        local !== this.envLocal || (local && refresh)) {
-      this.bakeEnvironment();
+    const turned = this.envSunDir.dot(this.sunDir);
+    const other = this.envBake === null || turned < ENV_JUMP_COS;
+    if (this.envBake?.pending && !other) this.bakeStep();
+    else if (turned < this.envCos || other || local !== this.envLocal || (local && refresh)) {
+      // Nobody sees a waiting world's sky: always by steps there, begun again when its hour is changed meanwhile.
+      this.bakeEnvironment(this.pipeline.isWaiting || !other);
       this.envLocal = local;
       this.envStormTime = localTime;
       this.lastCaptureAt = this.time;
@@ -910,7 +917,7 @@ export class GameSky implements PipelineSkySource {
     }
   }
 
-  /** Force the IBL environment to re-bake on the next update (reuses `envRT` so lit materials never rebuild). */
+  /** Force the IBL environment to re-bake on the next update (into the same target, so lit materials never rebuild). */
   invalidateEnvironment(): void {
     this.envSunDir.set(0, -1, 0);
   }
@@ -1038,7 +1045,7 @@ export class GameSky implements PipelineSkySource {
     this.disposed = true;
     this.pipeline.attachSky(null);
     this.scene.remove(this.hemi, this.sun, this.sun.target);
-    if (this.envRT && this.scene.environment === this.envRT.texture) this.scene.environment = null;
+    if (this.envBake?.target && this.scene.environment === this.envBake.target.texture) this.scene.environment = null;
     this.atmosphere.skyMesh.removeFromParent();
     this.atmosphere.dispose();
     this.contrailRenderer.mesh.removeFromParent();
@@ -1049,17 +1056,29 @@ export class GameSky implements PipelineSkySource {
     this.lightning.dispose();
     this.cloudSystem?.reflectionDome.removeFromParent();
     this.cloudSystem?.dispose();
-    this.envRT?.dispose();
-    this.pmrem?.dispose();
+    this.envBake?.dispose();
     this.envSky.geometry.dispose();
     this.envGround.geometry.dispose();
     (this.envGround.material as THREE.Material).dispose();
     (this.envSky.material as THREE.Material).dispose();
   }
 
-  private bakeEnvironment(): void {
-    const r = this.pipeline.renderer;
-    this.pmrem ??= new THREE.PMREMGenerator(r);
+  /** The light of the sky is still being baked, a step each {@link update}. */
+  get bakingEnvironment(): boolean {
+    return !!this.envBake?.pending;
+  }
+
+  /** The next step of a bake: a face of the sky, or a part of the filtering. */
+  private bakeStep(): void {
+    const disc = this.atmosphere.sunDisc.value;
+    if (this.envSource === 'atmosphere') this.atmosphere.sunDisc.value = 0; // the sun's specular comes from the key light
+    this.envBake!.step();
+    this.atmosphere.sunDisc.value = disc;
+  }
+
+  /** Bake the sky as it is now: at once, or begun, to go on a step each {@link update}. */
+  private bakeEnvironment(steps: boolean): void {
+    const bake = (this.envBake ??= new EnvironmentBake(this.pipeline.renderer));
     const sky = this.envSky;
     sky.sunPosition.value.copy(this.sunDir).multiplyScalar(1000);
     sky.turbidity.value = 2.2 + this.rain * 6;
@@ -1078,11 +1097,16 @@ export class GameSky implements PipelineSkySource {
     this.envSky.visible = !fromSky;
     if (this.envAtmo) this.envAtmo.visible = fromSky;
     if (this.envClouds) this.envClouds.visible = !!this.cloudSystem?.formation || (fromSky && (this.cloudSystem?.uniforms.enabled.value ?? 0) > 0.5);
-    const disc = this.atmosphere.sunDisc.value;
-    if (fromSky) this.atmosphere.sunDisc.value = 0; // the sun's specular comes from the key light
-    this.envRT = this.pmrem.fromScene(this.envScene, 0, 0.1, 5000, this.envRT ? { renderTarget: this.envRT } : {});
-    this.atmosphere.sunDisc.value = disc;
-    if (this.scene.environment !== this.envRT.texture) this.scene.environment = this.envRT.texture;
+    if (steps) {
+      bake.start(this.envScene);
+      this.bakeStep();
+    } else {
+      const disc = this.atmosphere.sunDisc.value;
+      if (fromSky) this.atmosphere.sunDisc.value = 0;
+      bake.bake(this.envScene);
+      this.atmosphere.sunDisc.value = disc;
+    }
+    if (this.scene.environment !== bake.target!.texture) this.scene.environment = bake.target!.texture;
     this.envSunDir.copy(this.sunDir);
   }
 }

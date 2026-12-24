@@ -384,8 +384,8 @@ pipeline. It consists of:
   swim. At night a dim blue moon light replaces the sun. There are no cascades: shadows end beyond the span.
 - **Ambient light.** A `HemisphereLight`, plus `scene.environment` set to a PMREM of an analytic sky. The PMREM bake
   removes the sun disc and includes a ground disc. It is **re-baked whenever the sun moves more than
-  `envRefreshDegrees`** (default 2°). Each re-bake renders a cube and prefilters it, so a fast time-lapse re-bakes
-  often.
+  `envRefreshDegrees`** (default 2°), spread over some 15 frames: a face of the cube or a part of the filtering in each. When
+  the clock is set (more than 20° at once) or `invalidateEnvironment()` asks for it, it is baked in one frame.
 - **Fog.** The post chain draws the fog. `sky.fog` (a `FogExp2`) is only the control: its density drives `fogMul`.
   It is deliberately not set as `scene.fog`, which would fog the scene twice. With `froxelFog` on (Medium and up) the
   froxel volume covers the first 180 m and, since 6.25, `farFog` ray-marches the same medium past it at half
@@ -1756,7 +1756,7 @@ Hitches have different causes from frame time (§11.3 shows how to find them):
 - The first draw of a material / geometry / pass combination **compiles a pipeline**: pooled objects shown for the
   first time, objects created per spawn, a material change (`needsUpdate`, `transparent`, a new map). Prewarm them.
 - Adding a shaderfx feature recompiles that material.
-- `GameSky` re-bakes its PMREM every `envRefreshDegrees` of sun motion, into the same target (no material rebuild).
+- `GameSky` re-bakes its PMREM every `envRefreshDegrees` of sun motion, into the same target (no material rebuild), a step each frame.
 
 Make these changes at loading screens or menus, not mid-action.
 
