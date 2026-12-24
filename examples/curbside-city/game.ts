@@ -3661,6 +3661,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     const job = missionEngine.activeJob;
     m.race = activeRaceIdx >= 0 || chaosRun.active || frenzyEngine.active !== null;
     m.job = job ? missionEngine.stepIdx / Math.max(1, job.steps.length) : null;
+    m.event = events.intensity;
     m.afterHours = nightRun?.active === true;
     return m;
   }
@@ -8392,7 +8393,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         eventMoment.weekday = citizenRoster.weekday;
         eventMoment.raining = weather.rainIntensity;
         eventMoment.lightning = storm?.flash ?? 0;
-        eventMoment.radio = !onFoot && radioAudio.getNowPlaying() !== null;
+        eventMoment.radio = !onFoot && radioAudio.dial !== 'off';
         eventMoment.held = autoDemo || ended || observeMode || nightRun !== null;
         const life = livingCity.deps!;
         // Watching from the air, it is where the camera is that counts.

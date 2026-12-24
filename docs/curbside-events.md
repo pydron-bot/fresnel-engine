@@ -82,6 +82,8 @@ A power cut puts out whatever asks `powerAt(positionWorld.xz)` in its shader, or
 
 ## For the score and the rest of the game
 
+The score already listens: it tightens with `events.intensity`, and has a short figure for the moment the player first sees a big one (`Stage.hint`).
+
 ```ts
 events.intensity;                                    // 0..1, how much is going on now
 events.listen(({ kind, id }) => { /* 'started' | 'ended' */ });
