@@ -94,6 +94,23 @@ describe('the environment light in steps', () => {
     }
   });
 
+  it('gives the GPU one step at a time, however many frames go by', async () => {
+    const { draws, renderer } = recorder();
+    const finish: (() => void)[] = [];
+    const b = new EnvironmentBake(renderer, () => new Promise<void>((r) => finish.push(r)));
+    b.start(scene);
+    const all = b.pending;
+    for (let frame = 0; frame < 5; frame++) b.turn();
+    expect(b.pending).toBe(all - 1);
+    const drawn = draws.length;
+    finish.pop()!();
+    await new Promise((r) => setTimeout(r, 0));
+    b.turn();
+    b.turn();
+    expect(b.pending).toBe(all - 2);
+    expect(draws.length).toBeGreaterThan(drawn);
+  });
+
   it('bakes into the same target every time: another texture would rebuild every lit material', () => {
     const { renderer } = recorder();
     const b = new EnvironmentBake(renderer);

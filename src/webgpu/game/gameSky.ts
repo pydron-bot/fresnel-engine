@@ -7,7 +7,7 @@
  *   (no shadow swimming); a dim blue moon key light takes over at night.
  * - Ambient: `HemisphereLight` + `scene.environment` — a PMREM of an analytic sky (sun disc removed so the
  *   unshadowed fill doesn't wash out shadows) re-baked whenever the sun moves more than `envRefreshDegrees`,
- *   a step each frame (`environmentBake.ts`).
+ *   a step each frame that the GPU has finished the last one by (`environmentBake.ts`).
  * - Fog: rendered by the post chain (height fog, or froxel volumetric fog on medium+ tiers). `sky.fog` (a `FogExp2`)
  *   is the control: its density (denser at dusk/night/rain) scales the post fog via `fogMul`; it is NOT attached to
  *   `scene.fog` (that would fog twice).
@@ -1072,7 +1072,7 @@ export class GameSky implements PipelineSkySource {
   private bakeStep(): void {
     const disc = this.atmosphere.sunDisc.value;
     if (this.envSource === 'atmosphere') this.atmosphere.sunDisc.value = 0; // the sun's specular comes from the key light
-    this.envBake!.step();
+    this.envBake!.turn();
     this.atmosphere.sunDisc.value = disc;
   }
 
