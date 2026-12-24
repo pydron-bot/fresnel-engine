@@ -78,8 +78,10 @@ class TextureCheck {
 
 const checks = new WeakMap<object, TextureCheck>();
 
-/** Never throws. Costs one small draw now; the answer comes when the GPU has done it. */
+/** Never throws. Costs one small draw, and the answer comes when the GPU has done it. */
 export async function checkTexture(renderer: THREE.WebGPURenderer, of: THREE.Texture, fits?: (r: number, g: number) => boolean): Promise<Verdict> {
+  // After the frame that asks, not in the middle of it.
+  await new Promise((done) => setTimeout(done, 0));
   try {
     let check = checks.get(renderer);
     if (!check) checks.set(renderer, (check = new TextureCheck(renderer)));
