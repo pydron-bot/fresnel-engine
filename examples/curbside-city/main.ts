@@ -82,7 +82,7 @@ const services: PageServices = {
     prepare(to, need) {
       if (switching) return;
       if (next && next.map !== to) letGo();
-      if (!next && canPrepare(to)) next = getReady(to, now!.session.leaving());
+      if (!next && canPrepare(to)) next = getReady(to, () => now!.session.leaving());
       next?.hurry(need);
     },
     forget: () => !switching && letGo(),
@@ -103,8 +103,8 @@ function searchFor(to: string): string {
   return `?${q}`;
 }
 
-/** Get `to` ready behind the map on screen; `arrival`: they will come in by road. */
-function getReady(to: string, arrival: Arrival | null): NextPlace {
+/** Get `to` ready behind the map on screen; `arrival`: they will come in by road, at that hour. */
+function getReady(to: string, arrival: (() => Arrival) | null): NextPlace {
   const page = scope.prepare(pristine, pristineAttrs, cleanGlobals);
   const place = new NextPlace(to, arrival, page, searchFor(to), now!.pipeline, services, bootCurbside);
   void place.done.then(() => {
@@ -153,6 +153,7 @@ function takeOver(place: NextPlace, how: 'crossing' | 'switch', move: { dx: numb
   place.pipeline!.activate();
   now = { map: place.map, session: place.session!, pipeline: place.pipeline! };
   next = null;
+  place.standDown();
   if (carry) now.session.carryOn(carry);
   place.goLive();
   window.dispatchEvent(new Event('resize'));

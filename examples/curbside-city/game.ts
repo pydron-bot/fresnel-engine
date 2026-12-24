@@ -499,6 +499,8 @@ export interface CurbsideSession {
    * that weather (null: where and when they are). The returned function undoes it.
    */
   standAt(arrival: Arrival | null): () => void;
+  /** Its sky's light is still being baked, a step each frame. */
+  readonly settling: boolean;
   /** This place, its hour and its weather, for the next one to get ready for. */
   leaving(): Arrival;
   /** All that goes over to the next place with the player, (dx, dz) away. Saves the game. */
@@ -10027,5 +10029,5 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   void curbsideBench.runFromUrl();
 
   throughBoot();
-  return { loop, scene, ready: prewarmCurbside(), gate: (from, d) => gateOf(crossing.roads, from, d), standAt, leaving, carry: carryTo, carryOn, hush: () => audio.fadeOut(0.35), disposeDetail: () => { foliage?.dispose(); roadSigns.dispose(); observeSandbox.dispose(); flourishes.dispose(); debugDiag.dispose(); director?.dispose(); resetSportCar(); spentFilm?.dispose(); fracture?.dispose(); fronts?.dispose(); void tilePack.then(pack => pack?.dispose()); void parkPack.then(pack => pack?.dispose()); worldLight.lampColor.value.copy(initialLampColor); }, disposeStorm: () => localStorm?.dispose() };
+  return { loop, scene, ready: prewarmCurbside(), gate: (from, d) => gateOf(crossing.roads, from, d), standAt, get settling() { return sky.bakingEnvironment; }, leaving, carry: carryTo, carryOn, hush: () => audio.fadeOut(0.35), disposeDetail: () => { foliage?.dispose(); roadSigns.dispose(); observeSandbox.dispose(); flourishes.dispose(); debugDiag.dispose(); director?.dispose(); resetSportCar(); spentFilm?.dispose(); fracture?.dispose(); fronts?.dispose(); void tilePack.then(pack => pack?.dispose()); void parkPack.then(pack => pack?.dispose()); worldLight.lampColor.value.copy(initialLampColor); }, disposeStorm: () => localStorm?.dispose() };
 }

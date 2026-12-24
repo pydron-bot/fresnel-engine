@@ -17,6 +17,9 @@ import type { Need } from './stretch';
 /** The part of each frame that goes to it, while there is time, when it is needed soon, and when they wait for it. */
 const SHARE: Record<Need, number> = { ahead: 0.3, soon: 0.55, now: 0.8 };
 
+/** A waiting place's sky is lit again after this much of the day, hours (about 5 degrees of the sun). */
+const SKY_HOURS = 0.33;
+
 /** A boot's steps (`BootTimer.lap` in game.ts). */
 const BOOT_LAPS = 40;
 
@@ -39,8 +42,8 @@ export class NextPlace {
 
   constructor(
     readonly map: string,
-    /** How they come in by road; null from the menu. */
-    private readonly arrival: Arrival | null,
+    /** How they would come in by road, as things are now; null from the menu. */
+    private readonly arrival: (() => Arrival) | null,
     private readonly page: StandbyPage,
     search: string,
     playing: GamePipeline,
@@ -114,15 +117,11 @@ export class NextPlace {
       }
       if (this.gone) return;
       const t = performance.now();
-      let back = (): void => {};
-      page.run(() => void (back = session.standAt(this.arrival)));
-      for (let i = 0; i < 2 && !this.gone; i++) {
-        await pacer.next();
-        step();
-      }
+      await this.stand(session);
+      if (this.gone) return;
       await this.pipeline!.rehearse({ pace: () => pacer.next() });
       if (this.gone) return;
-      page.run(back);
+      this.standDown();
       timer.add('rehearsal', performance.now() - t);
       pacer.settle();
       if (this.gone) return;
@@ -134,13 +133,48 @@ export class NextPlace {
       timer.finish();
       // What isn't in view there can wait for its turn till they come (the pacer stops then).
       this.pipeline!.rehearseRest({ pace: () => pacer.next(), includeHidden: true })
-        .catch((e) => console.warn(`[Curbside] ${this.map}: not every pipeline could be drawn ahead:`, e));
+        .catch((e) => console.warn(`[Curbside] ${this.map}: not every pipeline could be drawn ahead:`, e))
+        .then(() => this.keepUp(session));
     } catch (e) {
       page.leave();
       if (this.gone) return;
       console.error(`[Curbside] ${this.map} couldn't be got ready on the way:`, e);
       this.release();
       this.state = 'failed';
+    }
+  }
+
+  /** Ready, with the player where and when they would come in now, and the sky's light baked for that hour. */
+  private async stand(session: CurbsideSession): Promise<void> {
+    const { page, pacer } = this;
+    page.run(() => void (this.back = session.standAt(this.arrival && this.arrival())));
+    // (Two frames at the least: the camera and what follows it settle.)
+    for (let i = 0; (i < 2 || session.settling) && !this.gone && !this.live; i++) {
+      await pacer.next();
+      if (!this.gone && !this.live) page.run(() => session.loop.step(performance.now()));
+    }
+  }
+
+  /** Undoes {@link stand}, before anything is carried over. */
+  standDown(): void {
+    const { back } = this;
+    this.back = null;
+    if (back) this.page.run(back);
+  }
+  private back: (() => void) | null = null;
+
+  /** Day goes on while it waits by the road: now and then its sky is lit for the hour they would come in at. */
+  private async keepUp(session: CurbsideSession): Promise<void> {
+    if (!this.arrival) return;
+    let lit = this.arrival().hour;
+    while (!this.gone && !this.live) {
+      await this.pacer.next();
+      if (this.gone || this.live) return;
+      const { hour } = this.arrival();
+      if (Math.abs(hour - lit) < SKY_HOURS) continue;
+      lit = hour;
+      await this.stand(session);
+      if (!this.gone && !this.live) this.standDown();
     }
   }
 
