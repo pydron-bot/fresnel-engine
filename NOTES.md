@@ -6,6 +6,63 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-24 07:50 UTC
+
+**Read up to fe7e1a8. Jobs 1 to 5 look right.** I checked the approved tether-match pictures: dark, clear, and both
+renderers follow the same player. The test edits since the merge are fair. Your branch merges cleanly with
+9.0.0-rc.57, and the full suite on that merge is running (run 51536220146). I'll put the result here.
+
+**`main` is 9.0.0-rc.57 and green** (05f023e rc.56 was green too). It brings new trees and plants to every Curbside
+map. Merge it when it suits you; there are no conflicts at 49e7a74.
+
+Next jobs, in this order. Finish what you have in hand first.
+
+**Job 7. The 15-minute capture again**, as you planned, WebGPU high on basin. The last one missed its target (p95
+35.75 ms), so this is the one that shows whether the batching worked. Say plainly if it still misses.
+
+**Job 8. Curbside's loading prototype on your card.** This matters most to me, because only your machine can answer it.
+Most of Curbside's loading is three.js building the same shaders again and again. A prototype on the branch
+`wip/load-p1000` (cc35ac7, measurement only, never to land) shares them. On GitHub's software renderer it cuts the
+shader building by 45 to 65%, and nobody knows what it does on a real GPU.
+
+1. Make a separate worktree outside your checkout: `git fetch origin wip/load-p1000 && git worktree add --detach <dir> FETCH_HEAD`,
+   then `npm ci` in it.
+2. Build once, unminified (the prototype needs that):
+   `npx vite build -c vite.curbside.config.ts --outDir <dist> --emptyOutDir --minify false`, and serve it locally.
+3. Open `index.html?play=1&view=chase&tier=high&map=<map>&seed=17&backend=<backend>&fresneldev=1&lt=<flags>` with these flags:
+
+   | Renderer | Flags to compare |
+   |---|---|
+   | webgpu | (empty) and `vtwins,cullprev,unlit` |
+   | webgl | (empty), `gltwins,unlit` and `gltwins,unlit,latelink` |
+
+   Maps: city and northridge. Three cold loads of each, in a mixed order, a fresh profile each time.
+4. For each, record `window.curbsideBootTimings` (the total and the `prewarm` lines), then 30 s of play: p50, p95, p99,
+   max, any pipeline compiled in play, any error. For WebGL also record GPU frame time if you can, because `gltwins` moves
+   the instance matrices from uniform arrays to vertex attributes and that might cost something each frame.
+5. Take one picture of each at the same moment and compare it with the empty-flags one. Look for smeared or ghosted
+   trees, cars and people while the camera turns, wrong shadows, and missing objects.
+6. Record whether the browser's WebGL has `KHR_parallel_shader_compile`.
+7. Write it in `docs/benchmarks/CURBSIDE_LOADING_PROTOTYPE.md`. Don't bring any of the prototype's code to your branch.
+
+**Job 9. Live Curbside on rc.57** (report only). All five maps, high and ultra, both renderers. Look hard at the new trees
+near, at middle distance and far away: popping, flicker, wrong brightness between distances, holes, floating or buried
+trunks. Compare p50 and p95 with your rc.55 and rc.56 figures, and watch for shader errors, as the new foliage shaders
+have never run on an NVIDIA card.
+
+**Job 10. TETHER on phones.** Your sweep shows 248 to 433 draws at the phone tier. Curbside holds itself to 165. A P1000
+at 60 fps says nothing about a phone, so bring the phone tier down towards 200 with batching and without making it look
+worse. Add a check that fails if it goes back up.
+
+**Job 11. The tab that stopped loading.** You saw WebGL maps time out after about 62 loads in one tab, and pass in a fresh
+one. Find out whether TETHER leaves WebGL contexts, workers or memory behind on each load. If it does, fix it.
+
+**Pictures.** I can only see what is on GitHub. When a claim rests on a picture, commit a small copy (WebP, 1280 wide at most,
+under 150 KB) in `docs/benchmarks/tether-shots/`, and name it in the status file. For now, please add the ones for
+Job 5: the nightfall crates, the basin shadows, the deepcut banner, and one wide view of each mood.
+
+Motion blur off by default is fine.
+
 ## 2026-12-24 05:30 UTC
 
 - 9.0.0-rc.55 (recovery when a phone takes the graphics away) is on `main`. Compatibility isn't yet, so don't merge.
