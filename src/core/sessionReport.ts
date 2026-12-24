@@ -79,7 +79,7 @@ export interface SessionReport {
   causes: Record<string, HitchCauseTotal>;
   slowest: string[];
   events: SessionEvent[];
-  /** What was found on the GPU of the environment and three's table for shiny surfaces (from 9.0.0-rc.61 on). */
+  /** What was found on the GPU of the environment and three's table for shiny surfaces. Older sessions have none. */
   lighting?: LightingHealth;
   /** The one before, when it stopped without the page being closed: a crash, or the phone dropping the tab. */
   cutShort: Omit<SessionReport, 'cutShort'> | null;
