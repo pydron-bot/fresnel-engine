@@ -6,7 +6,8 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { texture, uniform } from 'three/tsl';
-import { Fsr1Node, rcasLobe } from '../src/webgpu/post/cameraOptics';
+import { Fsr1Node } from '../src/webgpu/post/cameraOptics';
+import { rcasLobe } from '../src/webgpu/post/rcasLobe';
 
 function fakeRenderer() {
   const targets: unknown[] = [];
