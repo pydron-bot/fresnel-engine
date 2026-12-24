@@ -1785,7 +1785,9 @@ empty instanced meshes drawn with one instance — then restores them. `runtimeE
 It compiles **in parallel** (since 6.5.1): "record" frames walk the whole chain — shadow maps, pre-passes, the scene
 pass's MRT targets, the post quads — preparing each object exactly as for drawing but drawing nothing, and hand every
 pipeline to the backend's async creation (`createRenderPipelineAsync`; WebGL 2: `KHR_parallel_shader_compile`), so the
-GPU process compiles them on its worker threads while the main thread stays free. The objects are added over
+GPU process compiles them on its worker threads while the main thread stays free. Where WebGL 2 lacks that extension
+(`pipeline.parallelCompile` is false), every program is asked for first and its result only after, so the browser can
+compile while the page builds. The objects are added over
 `batches` record frames (default 6) with a yield between them, which splits the main-thread part (node builds, WGSL)
 into several tasks so a loading bar repaints; `onProgress(done, total, phase)` reports `'build'` then `'compile'`.
 Then `frames` normal frames draw with every pipeline ready, and (`awaitGpu`, default) it waits for the GPU to finish
@@ -1810,6 +1812,13 @@ catch: objects or materials created after it runs (pool them, share materials), 
 those out. Also design out instance buffers that change size: an `InstancedMesh` whose `instanceMatrix` is swapped for
 a bigger one rebuilds its material (a compile) and, with motion blur on, crashes three r186's velocity path (it keeps a
 same-size copy of the old buffer); allocate instance buffers at their maximum capacity and vary `count`.
+
+Most of a load is spent building shaders on the main thread, and most of those builds are of instanced meshes: three
+builds one for each mesh. `GamePipeline` reuses the first one for every mesh that draws the same material alike, on both
+renderers, with motion vectors too. So keep materials shared, and give meshes that share one the same settings (shadows,
+colours or none). On WebGL 2 the matrices are then vertex attributes, 4 or with motion vectors 8 of the 16 many devices
+have; a shader with no room left is built once per mesh again. The normals pre-pass is built without lights.
+`?instanceTwins=0` turns the reuse off, and `=check` also builds every shader as three does and logs any difference.
 
 **Loading progress.** `LoadProgress` (core) folds weighted stages into one bar (`begin`, `set(id, fraction, detail)`,
 `finish`, `onChange`); `trackFetchProgress(progress, stage, filter)` counts the bytes three's loaders fetch;
@@ -1857,7 +1866,8 @@ compiles). Absolute times under SwiftShader mean nothing, but compiles after war
 do not depend on the GPU. `npm run bench:ci` runs a short Curbside benchmark on both backends (phone tier), plus one
 WebGPU `high`-tier pass (`--extra=webgpu:high:idle`: SSR, motion blur and the instancing velocity path, with a crowd
 surge that grows a character batch), and fails when play compiles a pipeline or builds a node material, rebuilds the
-chain, reports 0 draws or logs an error; CI runs it after the smoke test. Intervals in which the page was paused (tab
+chain, reports 0 draws or logs an error. CI runs the same, and at `high` City and Northridge on both backends, where
+`--load-builds` and `--load-pipelines` also limit what is built and compiled before the first measured frame. Intervals in which the page was paused (tab
 hidden; or a ≥ 5 s gap with no main-thread or compile work, `isPausedInterval`) are left out of every number and
 reported as `paused (tab hidden) N s` (`paused`, `trustworthy: false` in the JSON).
 
@@ -2155,6 +2165,8 @@ its draw and triangle budget without mid-game reallocations. Compiled snippet: [
   - **Phone draw budget:** `<= 165` draws (`--draw-budget=165`).
   - **Phone triangle budget:** `<= 310,000` tris (`--tri-budget=310000`).
   - **Zero mid-game compiles:** `0` pipelines, `0` node builds, `0` post rebuilds after warm-up (`--budget=0`).
+  - **What a load builds** (at `high`, in CI): shaders written and pipelines compiled before the first measured frame
+    (`--load-builds`, `--load-pipelines`). Counts, so the same on a slow machine.
 - **Adding a scenario:** Define a `BenchScenarioDef<Ctx>` (`name`, `duration`, `setup`, `steps`, `update`, `teardown`),
   register it with `BenchScenarioRunner`, and include its name in `--scenarios=...` in `package.json`. Compiled
   snippet: [`tests/docs/perfAndBench.ts`](../tests/docs/perfAndBench.ts).
