@@ -268,8 +268,8 @@ function* flashMob(s: Stage, at: Spot): Script {
   const mob: SidewalkPed[] = [];
   let tipped = false;
   const play = (): void => {
-    if (player.mode !== 'walk') { guitar.gone = true; return; }
-    s.face(player, at);
+    if (s.quit(player, 9)) { guitar.gone = true; return; }
+    if (player.mode === 'walk') s.face(player, at);
     player.yaw += Math.sin(s.clock * 3.4) * 0.12;
     const h = s.off(player, 0.05, 0.24);
     Object.assign(guitar, { x: h.x, z: h.z, y: s.groundAt(h.x, h.z) + 1.02, yaw: player.yaw, roll: 1.15 });
@@ -282,14 +282,14 @@ function* flashMob(s: Stage, at: Spot): Script {
       hooks.toast('He nods, and turns it up');
     }
   };
-  yield* s.until(() => { play(); return s.clock > 7 || player.mode !== 'walk'; }, 12);
+  s.close(at.edge); // nobody steps into traffic
+  yield* s.until(() => { play(); return s.clock > 7 || s.quit(player, 9); }, 12);
   // One by one, people who were only walking past.
   const places = Array.from({ length: 9 }, (_, i) => s.off(at, 4.6 - Math.floor(i / 3) * 1.5, ((i % 3) - 1) * 1.7));
   const lot = s.bystanders(9, pitch, 40);
   while (lot.length < 9) { const p = s.person(s.off(at, 6.4, lot.length % 2 ? 26 : -26)); if (!p) break; lot.push(p); }
   let beat = 0;
   const end = s.clock + 44;
-  s.close(at.edge);
   yield* s.until(() => {
     play();
     if (s.every(1.7) && mob.length < lot.length) mob.push(lot[mob.length]);
@@ -306,7 +306,7 @@ function* flashMob(s: Stage, at: Spot): Script {
     });
     s.intensity = 0.35 + mob.length * 0.04;
     if (mob.length === 6 && s.every(30)) hooks.toast('Now the whole street’s dancing');
-    return s.clock > end || player.mode !== 'walk' || mob.some((p) => p.mode === 'down') || s.heard('shot', at, 40);
+    return s.clock > end || s.quit(player, 9) || mob.some((p) => p.mode === 'down') || s.heard('shot', at, 40);
   }, 50);
   for (const p of [player, ...mob]) if (p.mode === 'walk') s.model(p)?.cheer(3);
   if (s.near(at, 14)) hooks.pay(tipped ? 60 : 25, 'For being in the video');
@@ -464,7 +464,7 @@ function* arrival(s: Stage, at: Spot, limo: TrafficAgent): Script {
     }
     if (swung && pest && (pest.mode === 'down' || pest.mode === 'flee') && !signed) { signed = true; hooks.pay(300, 'She remembers a favour'); hooks.sting('pass'); hooks.remember(star, 60); }
     if (!swung && !signed && !s.deps.playerInCar && s.stopped(star, 2)) { signed = true; s.say('Star', 'For you? Of course. Who do I make it out to?', 4); hooks.pay(35, 'An autograph'); }
-    return left <= 0.6 || star.mode !== 'walk';
+    return left <= 0.6 || s.quit(star, 9);
   }, 26);
   if (star.mode === 'walk') s.vanish(star);
   else { hooks.heat(0.8, 'Assaulted a celebrity'); hooks.gossip(['Someone went for a film star by {area} {when}. It’s all over the papers.'], at.x, at.z); s.panic(at.x, at.z, 20, true); yield* s.wait(6); return; }
@@ -486,25 +486,25 @@ function* ballInRoad(s: Stage, at: Spot, who: SidewalkPed): Script {
     const p = s.off({ ...who, yaw: who.yaw }, 0, 0.6);
     ball.x = p.x;
     ball.z = p.z;
-    return who.mode !== 'walk' || (s.near(at, 14 + s.world.pace * 1.9) && s.world.ahead(at.x, at.z) > 0.4);
+    return s.quit(who) || (s.near(at, 14 + s.world.pace * 1.9) && s.world.ahead(at.x, at.z) > 0.4);
   }, 50);
-  if (!come || who.mode !== 'walk') return;
+  if (!come || s.quit(who)) return;
   s.throw(ball, Math.sin(who.yaw) * 6.2, 1.8, Math.cos(who.yaw) * 6.2, lift);
   hooks.sound('knock', ball.x, ball.z, 0.6, 1.8);
   yield* s.wait(0.5);
   const fast = s.world.pace;
   let slowest = fast;
-  yield* s.until(() => { slowest = Math.min(slowest, s.world.pace); return s.go(who, ball.x, ball.z, 3.7, 0.6) <= 0.6 || who.mode !== 'walk'; }, 9);
-  if (who.mode !== 'walk') { if (s.near(who, 14)) hooks.gossip(['Someone went after a ball by {area} {when}, and a car didn’t stop.'], at.x, at.z); return; }
+  yield* s.until(() => { slowest = Math.min(slowest, s.world.pace); return s.go(who, ball.x, ball.z, 3.7, 0.6) <= 0.6 || s.quit(who); }, 9);
+  if (s.quit(who)) { if (who.mode === 'down' && s.near(who, 14)) hooks.gossip(['Someone went after a ball by {area} {when}, and a car didn’t stop.'], at.x, at.z); return; }
   const home = s.off(at, 6.4);
-  yield* s.until(() => { const p = s.off({ ...who, yaw: who.yaw }, 0.2, 0.3); ball.x = p.x; ball.z = p.z; ball.y = s.groundAt(p.x, p.z) + 1; return s.go(who, home.x, home.z, 3.4, 0.6) <= 0.6 || who.mode !== 'walk'; }, 9);
+  yield* s.until(() => { const p = s.off({ ...who, yaw: who.yaw }, 0.2, 0.3); ball.x = p.x; ball.z = p.z; ball.y = s.groundAt(p.x, p.z) + 1; return s.go(who, home.x, home.z, 3.4, 0.6) <= 0.6 || s.quit(who); }, 9);
   if (who.mode === 'walk' && s.near(at, 30) && fast > 5 && slowest < fast * 0.45) {
     s.face(who, { x: s.deps.playerX, z: s.deps.playerZ });
     s.model(who)?.hail(1.4);
     hooks.remember(who, 15);
     s.say('Stranger', 'Thanks! Sorry! Thanks!', 3);
   }
-  yield* s.until(() => { const p = s.off({ ...who, yaw: who.yaw }, 0.2, 0.3); ball.x = p.x; ball.z = p.z; return who.mode !== 'walk'; }, 3);
+  yield* s.until(() => { const p = s.off({ ...who, yaw: who.yaw }, 0.2, 0.3); ball.x = p.x; ball.z = p.z; return s.quit(who); }, 3);
   ball.gone = true;
 }
 
@@ -525,9 +525,9 @@ function* snapshot(s: Stage, pair: SidewalkPed[]): Script {
       if (posing === 0) for (const p of pair) s.model(p)?.cheer(2.4);
       posing += s.dt;
     }
-    return posing > 2 || pair.some((p) => p.mode !== 'walk');
+    return posing > 2 || pair.some((p) => s.quit(p));
   }, 50);
-  if (!done || pair.some((p) => p.mode !== 'walk')) return;
+  if (!done || pair.some((p) => s.quit(p))) return;
   s.deps.flashes.flash(s.deps.playerX, s.groundAt(a.x, a.z) + 1.5, s.deps.playerZ, 0xffffff, 2.6, 11, 0.12);
   hooks.sound('pickup', a.x, a.z, 0.7, 1.7);
   hooks.pay(15, 'You took their picture');

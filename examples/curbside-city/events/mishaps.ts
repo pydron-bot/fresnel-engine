@@ -390,7 +390,7 @@ function* helicopterDown(s: Stage, at: Spot): Script {
   if (crew[0]) {
     crew[0].cower = 0;
     if (helped) { hooks.pay(500, 'You pulled the pilot out'); hooks.sting('pass'); hooks.remember(crew[0], 60); }
-    yield* s.until(() => s.go(crew[0], safe.x + 1, safe.z, helped ? 2.4 : 1.4, 0.6) <= 0.6 || crew[0].mode !== 'walk', 14);
+    yield* s.until(() => s.go(crew[0], safe.x + 1, safe.z, helped ? 2.4 : 1.4, 0.6) <= 0.6 || s.quit(crew[0], 9), 14);
   }
   hooks.gossip(['The police helicopter came down in the road by {area} {when}! Everyone got out.', 'You should have seen it spin. Right down in the street by {area}.'], at.x, at.z);
   if (!(yield* fireBrigade(s, at, (share) => { burn = Math.min(burn, 1 - share); return share >= 1; }))) burn = 0;
@@ -463,9 +463,9 @@ function* planeDown(s: Stage, at: Spot): Script {
   const yes = yield* s.until(() => {
     if (s.go(pilot, door.x, door.z, 1.7, 0.5) <= 0.5) { s.face(pilot, { x: s.deps.playerX, z: s.deps.playerZ }); if (s.every(2.4)) s.model(pilot)?.hail(0.8); }
     if (!asked && s.near(pilot, 26)) { asked = true; s.say('Pilot', 'Out of fuel. Could you run me to a garage and back? There’s money in it.', 5); }
-    return pilot.mode !== 'walk' || (s.deps.playerInCar && s.stopped(pilot, 12));
+    return s.quit(pilot, 9) || (s.deps.playerInCar && s.stopped(pilot, 12));
   }, 45);
-  if (!yes || pilot.mode !== 'walk') return;
+  if (!yes || s.quit(pilot, 9)) return;
   yield* s.until(() => !s.near(pilot, 18) || s.go(pilot, s.deps.playerX, s.deps.playerZ, 2.8, 2.2) <= 2.2, 8);
   if (!s.near(pilot, 12) || !s.deps.playerInCar) return;
   s.vanish(pilot);
@@ -526,7 +526,7 @@ function* breakdown(s: Stage, at: Spot, car: TrafficAgent): Script {
       mended += s.dt / 5;
       if (s.every(0.8)) { hooks.sound('knock', bonnet.x, bonnet.z, 0.5, 1.3); hooks.sparks(bonnet.x, s.groundAt(bonnet.x, bonnet.z) + 1, bonnet.z, 0.3); }
     }
-    return mended >= 1 || s.lost(car) || s.rammed(car) || (driver !== null && driver.mode !== 'walk');
+    return mended >= 1 || s.lost(car) || s.rammed(car) || (driver !== null && s.quit(driver, 9));
   };
   yield* s.until(busy, 45);
   if (mended >= 1) {
@@ -539,7 +539,7 @@ function* breakdown(s: Stage, at: Spot, car: TrafficAgent): Script {
     if (driver) yield* s.until(() => s.board(driver, car), 10);
     return;
   }
-  if (s.lost(car) || (driver !== null && driver.mode !== 'walk')) return;
+  if (s.lost(car) || (driver !== null && s.quit(driver, 9))) return;
   if (car.damage.lastPlayerHit > s.deps.simTime - 2) {
     s.say('Driver', 'That is not what I meant by a push!', 4);
     if (driver) hooks.remember(driver, -25);

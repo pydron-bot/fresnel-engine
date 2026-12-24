@@ -243,10 +243,10 @@ function* lift(s: Stage, at: Spot, who: SidewalkPed): Script {
     const h = s.off({ ...who, yaw: who.yaw }, 0.35);
     bag.x = h.x; bag.z = h.z; bag.y = s.groundAt(h.x, h.z) + 0.5; bag.yaw = who.yaw;
     if (s.near(who, 24) && s.every(7, 3)) s.say('Stranger', 'You. With the car. I’ll pay you to drive and not talk.', 4);
-    return who.mode !== 'walk' || (s.deps.playerInCar && s.stopped(who, 8));
+    return s.quit(who) || (s.deps.playerInCar && s.stopped(who, 8));
   }, 55);
   if (!asked) return;
-  if (who.mode !== 'walk') {
+  if (s.quit(who)) {
     if (s.near(who, 30)) { bag.gone = true; s.loot('bag', who, 600, 'He won’t miss it'); hooks.heat(0.6, 'Mugging'); }
     yield* s.wait(12);
     return;

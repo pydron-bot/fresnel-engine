@@ -351,3 +351,29 @@ describe('the news', () => {
     expect(news[0]).not.toMatch(/[{}]/);
   });
 });
+
+describe('Curbside events: somebody jumps out of the way of a car', () => {
+  /** As the crowd does it for a car coming at them: they leap aside, and walk again 1.5 s later. */
+  const leap = (t: Town, look: (p: Town['crowd']['pedestrians'][number]) => boolean): void => {
+    const all = t.crowd.pedestrians.filter((p) => p.sceneLocked && p.mode === 'walk' && look(p));
+    expect(all.length).toBeGreaterThan(0);
+    for (const p of all) { p.mode = 'flee'; p.timer = p.dodge = 1.5; p.fleeX = 1; p.fleeZ = 0; }
+  };
+
+  it.each([['flash-mob', 14], ['plane-down', 14], ['getaway-lift', 4], ['tourists', 4], ['breakdown', 6]] as const)('%s goes on', (id, after) => {
+    const t = staged(id);
+    t.run(after);
+    leap(t, () => true);
+    t.run(7);
+    expect(t.events.director.live.map((l) => l.id)).toContain(id);
+  });
+
+  it('the stranger who runs for good drops his bag', () => {
+    const t = staged('getaway-lift');
+    t.run(4);
+    const who = t.crowd.pedestrians.find((p) => p.suspect)!;
+    t.crowd.scare(who, who.x + 1, who.z, 30);
+    t.run(20);
+    expect(t.events.director.live).toHaveLength(0);
+  });
+});

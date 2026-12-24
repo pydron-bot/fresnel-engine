@@ -234,6 +234,8 @@ export class Stage implements EventRun<EventWorld> {
   private script: Script | null = null;
   private readonly cars: Borrowed[] = [];
   private readonly people = new Set<SidewalkPed>();
+  /** For how long each of them has been running away, s. */
+  private readonly running = new Map<SidewalkPed, number>();
   private readonly dressed = new Set<SidewalkPed>();
   private readonly closed: RoadEdge[] = [];
   private readonly things: Thing[] = [];
@@ -260,6 +262,7 @@ export class Stage implements EventRun<EventWorld> {
 
   step(dt: number): boolean {
     this.clock += dt;
+    for (const p of this.people) this.running.set(p, p.mode === 'flee' ? (this.running.get(p) ?? 0) + dt : 0);
     this.unshow();
     if (this.clock > (this.rules.limit ?? 170) || this.world.far(this.x, this.z) > (this.rules.leave ?? 230)) return false;
     if ((this.rules.blocks || this.guiding) && this.hooks.busy()) return false;
@@ -586,6 +589,14 @@ export class Stage implements EventRun<EventWorld> {
     this.enlist(best);
     if (outfit) this.dress(best, outfit);
     return best;
+  }
+
+  /**
+   * Out of it: knocked down, fighting, or running for more than `patience` seconds. Somebody who only jumped out of the
+   * way of a car (1.5 s) comes back to what they were doing, and with 9 so does somebody who was frightened.
+   */
+  quit(p: SidewalkPed, patience = 2): boolean {
+    return p.mode === 'flee' ? (this.running.get(p) ?? 0) > patience : p.mode !== 'walk';
   }
 
   has(p: SidewalkPed): boolean {

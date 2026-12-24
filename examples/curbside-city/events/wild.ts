@@ -504,7 +504,7 @@ function* wallet(s: Stage, who: SidewalkPed): Script {
   s.z = who.z;
   const seen = yield* s.until(() => {
     s.go(who, who.x + Math.sin(who.yaw) * 5, who.z + Math.cos(who.yaw) * 5, 1.3, 0.1);
-    return who.mode !== 'walk' || !s.near(purse, 60) || (!s.deps.playerInCar && s.near(purse, 1.6));
+    return s.quit(who) || !s.near(purse, 60) || (!s.deps.playerInCar && s.near(purse, 1.6));
   }, 45);
   if (!seen || !s.near(purse, 1.6)) return;
   purse.gone = true;
@@ -517,7 +517,7 @@ function* wallet(s: Stage, who: SidewalkPed): Script {
     s.z = who.z;
     s.go(who, who.x + Math.sin(who.yaw) * 5, who.z + Math.cos(who.yaw) * 5, 1.1, 0.1);
     if (s.near(who, 2.1) && who.mode === 'walk') given = true;
-    return given || who.mode !== 'walk' || !s.near(who, 45);
+    return given || s.quit(who) || !s.near(who, 45);
   }, 40);
   if (given) {
     s.face(who, { x: s.deps.playerX, z: s.deps.playerZ });
@@ -553,7 +553,7 @@ function* parcelThief(s: Stage, at: Spot, thief: SidewalkPed, owner: SidewalkPed
       s.z = thief.z;
     }
     // Knocked down, shot at, or simply caught up with.
-    dropped = thief.mode !== 'walk' || (!s.deps.playerInCar && s.near(thief, 1.5));
+    dropped = s.quit(thief) || (!s.deps.playerInCar && s.near(thief, 1.5));
     return dropped || !s.near(thief, 90);
   }, 40);
   if (!dropped) { box.gone = true; hooks.gossip(['They robbed the shop by {area} {when}, and everybody just stood there.'], owner.x, owner.z); return; }

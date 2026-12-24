@@ -100,8 +100,9 @@ export class EventProps {
     const sway = vec3(sin(y.mul(5).add(t.mul(0.9))).mul(lean), 0, cos(y.mul(4.1).add(t.mul(0.7))).mul(lean));
     m.positionNode = positionLocal.add(sway);
     // Strands winding up it one way and down it the other, thin at the edges it shows us and lost in spray at its foot.
-    const strand = (n: number, climb: number, speed: number): N => sin(uv().x.mul(n).add(y.mul(climb)).sub(t.mul(speed)).mul(Math.PI * 2)).mul(0.5).add(0.5);
-    const water = strand(4, 5, 0.9).mul(0.55).add(strand(9, -11, 1.7).mul(0.3)).add(strand(2, 17, 2.6).mul(0.15));
+    // All of it is stretched along the way the water goes: rows across it would read as a net.
+    const strand = (n: number, climb: number, speed: number): N => sin(uv().x.mul(n).add(y.mul(climb)).sub(t.mul(speed)).add(sin(uv().x.mul(Math.PI * 2 * 3).add(y.mul(4))).mul(0.12)).mul(Math.PI * 2)).mul(0.5).add(0.5);
+    const water = strand(5, 1.6, 1.1).mul(0.5).add(strand(13, 2.4, 1.7).mul(0.32)).add(strand(8, -1.1, 0.8).mul(0.18));
     const toEye = normalize(cameraPosition.xz.sub(positionWorld.xz)), out = normalize(positionGeometry.xz);
     const body = smoothstep(0, 0.65, abs(dot(toEye, out)));
     const foot = smoothstep(0, 0.07, y), top = float(1).sub(smoothstep(0.8, 1, y));
