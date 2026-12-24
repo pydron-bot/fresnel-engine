@@ -63,7 +63,7 @@ What `Stage` offers, in short:
 |---|---|
 | Where | `spot`, `off`, `along`, `near`, `stopped` (the player has stopped beside it: how one says yes) |
 | Cars | `car`, `drive` (held, on its road), `free` (as traffic, may be hit and taken), `send` (police, fire engine, ambulance, tow truck), `plough`, `rammed`, `lost`, `away` |
-| People | `person`, `bystanders`, `onlookers`, `go`, `face`, `out`, `board`, `film`, `panic` |
+| People | `person`, `bystanders`, `onlookers`, `go`, `face`, `quit` (out of it for good, not just jumping clear of a car), `out`, `board`, `film`, `panic` |
 | Things | `put`, `show` (this frame only), `throw`, `loot`, `solid`, `water`, `fire`, `smoke`, `dust` |
 | Telling | `hint`, `tell`, `say`, `guide` (the player's route), and `hooks` for pay, heat, sound, blasts, gossip and memory |
 | Undoing | `finally(fn)`. Everything taken through the stage is given back without being asked |
