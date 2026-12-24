@@ -126,14 +126,14 @@ export function resortMaterial(phone: boolean, { walls = false, afloat = false, 
     If(is('neon').greaterThan(0.5), () => {
       // A tube: white at its heart, its colour round it; a pale pipe by day.
       const hum = chase ? pow(sin(time.mul(3.2).sub(length(positionGeometry).mul(0.55)).add(atan(positionGeometry.y, positionGeometry.x).mul(2))).mul(0.5).add(0.5), 1.6).mul(1.1).add(0.25) : sin(time.mul(1.3).add(w.x.mul(0.05)).add(w.y.mul(0.07))).mul(0.07).add(0.95);
-      glow.addAssign(c.mul(night.mul(4).add(0.12)).mul(hum).mul(on));
+      glow.addAssign(c.mul(night.mul(2.2).add(0.1)).mul(hum).mul(on));
       c.assign(mix(c, vec3(0.8), 0.35).mul(0.6));
     }).ElseIf(is('lamp').greaterThan(0.5), () => {
-      glow.addAssign(c.mul(night.mul(3.4).add(0.12)).mul(on));
+      glow.addAssign(c.mul(night.mul(2.2).add(0.1)).mul(on));
     }).ElseIf(is('glass').greaterThan(0.5), () => {
-      glow.addAssign(sky.mul(1.2).add(vec3(1, 0.7, 0.4).mul(night.mul(0.22)).mul(on)));
-      c.mulAssign(0.25);
-      smooth.assign(0.92);
+      glow.addAssign(sky.mul(0.55).add(vec3(1, 0.72, 0.44).mul(night.mul(0.24)).mul(on)));
+      c.assign(mix(c.mul(0.25), vec3(0.05, 0.14, 0.18), 0.72));
+      smooth.assign(0.95);
     }).ElseIf(is('pool').greaterThan(0.5), () => {
       // Light on the floor of it, lit from under the water at night.
       const a = ubNoise(w.mul(1.5).add(vec2(time.mul(0.4), time.mul(0.23)))), b = ubNoise(w.mul(2.1).sub(vec2(time.mul(0.31), time.mul(-0.27))).add(4));
