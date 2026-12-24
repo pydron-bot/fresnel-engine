@@ -88,6 +88,16 @@ export class Character implements PhysicsCharacter {
     return new Character(world, rec.id, { position: [0, 0, 0] }, rec).restore(rec);
   }
 
+  /** Is it the one a snapshot tells of? After going back its number may belong to another. */
+  is(rec: CharacterRecord): boolean {
+    return rec.body === this.body && (Object.keys(this.build) as (keyof Build)[]).every((k) => rec.build[k] === this.build[k]);
+  }
+
+  /** Going back in time may have taken it out of the world, and given its body's ID to something else. */
+  private here(): boolean {
+    return this.world.characters().includes(this);
+  }
+
   record(): CharacterRecord {
     const { position: p, velocity: v, groundNormal: n } = this;
     return {
@@ -114,7 +124,7 @@ export class Character implements PhysicsCharacter {
   }
 
   jump(speed: number): boolean {
-    if (!this.grounded || !(speed > 0)) return false;
+    if (!this.grounded || !(speed > 0) || !this.here()) return false;
     // What carries it goes with it: a jump from a moving platform keeps the platform's speed.
     if (this.ground !== null && this.world.hasBody(this.ground)) {
       const v = this.world.velocityAt(this.ground, this.position, new Vector3());
@@ -129,6 +139,7 @@ export class Character implements PhysicsCharacter {
   }
 
   teleport(feet: PhysicsVector): void {
+    if (!this.here()) throw new RangeError('This character is no longer in the world');
     this.position.set(...toV3(feet, 'position'));
     this.fall = this.driftX = this.driftZ = 0;
     this.velocity.set(0, 0, 0);
@@ -138,12 +149,13 @@ export class Character implements PhysicsCharacter {
   }
 
   pose(out: Vector3): Vector3 {
+    if (!this.here()) return out.copy(this.position);
     this.world.pose(this.body, out, SPIN);
     return out;
   }
 
   remove(): void {
-    if (this.world.hasBody(this.body)) this.world.removeBody(this.body);
+    if (this.here()) this.world.removeBody(this.body);
   }
 
   /** What the last tick really did to the capsule: a character teleported by its body follows it. */

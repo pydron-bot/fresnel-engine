@@ -13,7 +13,10 @@ export type PhysicsRotation =
   | readonly [number, number, number, number]
   | { readonly x: number; readonly y: number; readonly z: number; readonly w: number };
 
-/** Identifies a body for as long as its world lives; an id is never used twice. */
+/**
+ * Identifies a body; an id is never used twice. `restore` goes back with the ids too: what was added after the snapshot is
+ * gone, and what is added from there on may get its id. Forget those ids when you go back.
+ */
 export type BodyId = number;
 export type JointId = number;
 /** Identifies a character. Its capsule is a body too: see {@link PhysicsCharacter.body}. */
@@ -78,7 +81,10 @@ export interface BodySpec {
   mask?: number;
   /** Touches nothing, and reports who enters and leaves. A dynamic one falls, or goes along with what it is joined to. */
   sensor?: boolean;
-  /** Can't pass through anything, however thin and fast, and nothing through it. Costs more while things are fast. */
+  /**
+   * Can't pass through anything, however thin and fast, and nothing through it. Costs more while things are fast. It may
+   * clip a corner by up to a tenth of its size, or 1 cm. Only the way it goes counts, not how it turns.
+   */
   continuous?: boolean;
   /** Set false for a body that must never sleep. */
   canSleep?: boolean;
@@ -271,6 +277,9 @@ export interface PhysicsSnapshot {
   readonly backend: string;
   /** Of the solver. A snapshot of one version of Rapier can't be restored on another. */
   readonly version: string;
+  /** Options it was made with. The world it is restored in must have the same. */
+  readonly step: number;
+  readonly substeps: number;
   readonly tick: number;
   readonly bodies: readonly unknown[];
   readonly joints: readonly unknown[];
@@ -381,7 +390,7 @@ export interface PhysicsWorld {
   ): PhysicsHit | null;
   /** Everything a box, sphere, capsule or convex shape overlaps, and the way out of each. */
   overlap(shape: PhysicsShape, position: PhysicsVector, rotation?: PhysicsRotation | null, filter?: PhysicsFilter): PhysicsOverlap[];
-  /** Who is in a sensor now. */
+  /** Who was in a sensor after the last fixed step, without those removed since. For right now use `overlap`. */
   inside(sensor: BodyId): BodyId[];
   /** Where bodies touch, for tools. */
   contacts(): PhysicsContact[];
@@ -394,7 +403,10 @@ export interface PhysicsWorld {
   on<K extends keyof PhysicsEvents>(event: K, listener: (event: PhysicsEvents[K]) => void): () => void;
 
   snapshot(): PhysicsSnapshot;
-  /** Go back (or on) to a snapshot, of this world or another with the same backend and options. Sends no events. */
+  /**
+   * Go back (or on) to a snapshot, of this world or another with the same backend and options. Sends no events. Another
+   * `step` or `substeps` is refused. Water is a function, so giving the same one is up to you.
+   */
   restore(snapshot: PhysicsSnapshot): void;
   stats(): PhysicsStats;
   dispose(): void;

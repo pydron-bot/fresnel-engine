@@ -648,7 +648,8 @@ class BuiltinWorld extends PhysicsWorldBase {
       if (far + (def.continuous ? most : driven) <= small) continue;
       let hit = 1, push: V3 | null = null, loose = false;
       for (const c of parts) {
-        const core = this.core(c, start, startQ);
+        // An ordinary body may graze things. A continuous one only as little as a body lying on the ground sinks into it.
+        const core = this.core(c, start, startQ, def.continuous ? Math.max(0.4, Math.min(0.9, 1 - 0.01 / c.solid.thin)) : 0.4);
         for (const o of this.along(c, s, far + most)) {
           const other = this.defs[o.slot]!;
           if (other.kind === 'dynamic' && !def.continuous) continue;
@@ -694,9 +695,9 @@ class BuiltinWorld extends PhysicsWorldBase {
   }
 
   /** A small copy of a shape about its middle. */
-  private core(c: Collider, start: Float64Array, startQ: Float64Array): Proxy {
-    const { hull, center, type, radius } = c.solid, verts = hull.verts.map((x, i) => center[i % 3] + (x - center[i % 3]) * 0.4);
-    const core = new Proxy(type, radius * 0.4, { ...hull, verts }, [0, 0, 0], center);
+  private core(c: Collider, start: Float64Array, startQ: Float64Array, part: number): Proxy {
+    const { hull, center, type, radius } = c.solid, verts = hull.verts.map((x, i) => center[i % 3] + (x - center[i % 3]) * part);
+    const core = new Proxy(type, radius * part, { ...hull, verts }, [0, 0, 0], center);
     core.place(start, c.slot * 3, startQ, c.slot * 4);
     return core;
   }

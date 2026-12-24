@@ -723,7 +723,9 @@ export abstract class PhysicsWorldBase implements PhysicsWorld {
   }
 
   step(dt: number): number {
+    this.open();
     if (!Number.isFinite(dt) || dt < 0) throw new RangeError('Invalid time step');
+    if (this.ticking) throw new Error('A physics world can’t be stepped from its own events');
     this.left += dt;
     let n = 0;
     while (this.left >= this.fixedStep * (1 - 1e-9) && n < this.maxSteps) {
@@ -938,7 +940,7 @@ export abstract class PhysicsWorldBase implements PhysicsWorld {
     for (const s of this.sensors) w.list(this.within[s]);
     this.save(w);
     return {
-      format: 1, backend: this.backend, version: this.version, tick: this.tick, state: w.finish(),
+      format: 1, backend: this.backend, version: this.version, step: this.fixedStep, substeps: this.substeps, tick: this.tick, state: w.finish(),
       // Free slots are null: they must come back in the same places.
       bodies: Array.from(this.defs, (d) => d ?? null),
       joints: Array.from(this.jointDefs, (d) => d ?? null),
@@ -950,6 +952,7 @@ export abstract class PhysicsWorldBase implements PhysicsWorld {
     if (snapshot.format !== 1) throw new RangeError('Not a physics snapshot this version can read');
     if (snapshot.backend !== this.backend) throw new RangeError(`This snapshot is from the ${snapshot.backend} backend, not ${this.backend}`);
     if (snapshot.version !== this.version) throw new RangeError(`This snapshot is from version ${snapshot.version} of the ${this.backend} backend, not ${this.version}`);
+    if (snapshot.step !== this.fixedStep || snapshot.substeps !== this.substeps) throw new RangeError(`This snapshot was made with steps of ${snapshot.step} s in ${snapshot.substeps} parts, not ${this.fixedStep} s in ${this.substeps}`);
     this.open();
     if (this.ticking) throw new Error('A physics world can’t be restored from its own events');
     const r = new StateReader(snapshot.state), before = { defs: this.defs.slice(), joints: this.jointDefs.slice() };
@@ -986,7 +989,7 @@ export abstract class PhysicsWorldBase implements PhysicsWorld {
     const people = new Map(this.people.map((c) => [c.id, c]));
     this.people = (snapshot.characters as CharacterRecord[]).map((rec) => {
       const c = people.get(rec.id);
-      return c ? c.restore(rec) : Character.from(this, rec);
+      return c?.is(rec) ? c.restore(rec) : Character.from(this, rec);
     });
   }
 

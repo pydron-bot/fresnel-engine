@@ -214,9 +214,10 @@ A character is a kinematic capsule moved by casts. Its body ends 12 cm above its
 - Nothing here has been timed on a phone, a tablet or a real GPU.
 - The same bits on every run were checked in Node on one machine. The rule about operations should carry that to other browsers, but nobody has compared two yet.
 - Something heavy sinks into something light that carries it: 35 mm at 100 times the weight, 0.1 m at 300 times, on both solvers. More `substeps` help on the built-in one: with 12 it is 12 mm at 300 times and 38 mm at 1000 times.
+- `continuous` follows the way a body goes, not how it turns: the end of a long bar that spins fast can jump over something thin.
 - No cylinders or cones: use a convex hull. A hull keeps at most 64 corners.
 - One thread, for both.
-- A snapshot fits only the version of the solver that made it: `restore` refuses another one and leaves the world as it is.
+- A snapshot fits only the version of the solver that made it, and the same `step` and `substeps`: `restore` refuses another one and leaves the world as it is. Going back takes IDs back too, so forget those of anything added since.
 - `RigidFragments` and `WheelDynamics` do less and cost far less than either solver. For a car or a burst of rubble that nobody stands on, they remain the better tool.
 
 ## Licence

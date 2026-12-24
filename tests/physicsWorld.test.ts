@@ -1088,6 +1088,66 @@ describe.each(backends)('physics world: %s', (name, make) => {
     });
   });
 
+  it('going back finds the right character, and one that is gone can do no harm', async () => {
+    const a = await make(), b = await make();
+    a.addBody(box([20, 1, 20], [0, -0.5, 0], { kind: 'static' }));
+    a.addCharacter({ position: [1, 0, 0], height: 1.2 });
+    const stale = b.addCharacter({ position: [2, 0, 3] });
+    b.restore(a.snapshot());
+    b.advance(30);
+    const [now] = b.characters();
+    expect(now).not.toBe(stale);
+    expect(b.characters().length).toBe(1);
+    expect(now.position.x).toBeCloseTo(1, 3);
+    expect(now.grounded).toBe(true);
+    expect(() => stale.teleport([0, 0, 0])).toThrow('no longer');
+    // An ID that belongs to something else after going back.
+    const w = await make(), empty = w.snapshot(), c = w.addCharacter({ position: [0, 0, 0] });
+    w.restore(empty);
+    const ball = w.addBody({ shape: { kind: 'sphere', radius: 1 } });
+    expect(ball).toBe(c.body);
+    c.remove();
+    expect(w.hasBody(ball)).toBe(true);
+    for (const x of [a, b, w]) x.dispose();
+  });
+
+  it('a continuous body doesn’t clip a post beside its middle, and still slides and rolls freely', async () => {
+    const w = await make({ gravity: [0, 0, 0] });
+    for (const [i, off] of [0, 0.1, 0.2, 0.27, 0.31].entries()) {
+      w.addBody({ kind: 'static', shape: { kind: 'sphere', radius: 0.1 }, position: [0, off, i * 5] });
+      const ball = w.addBody({ shape: { kind: 'sphere', radius: 0.25 }, position: [-2.5, 0, i * 5], velocity: [300, 0, 0], linearDamping: 0, continuous: true });
+      w.advance();
+      expect(at(w, ball).x, `${off} m beside the middle`).toBeLessThan(0.1);
+    }
+    w.dispose();
+    const far = async (continuous: boolean): Promise<number[]> => {
+      const g = await make();
+      ground(g, { friction: 0 });
+      const things = [box([1, 0.05, 1], [0, 0.025, 0]), { shape: { kind: 'sphere', radius: 0.25 }, position: [0, 0.25, 5] } as BodySpec].map((s) => g.addBody({ ...s, velocity: [40, 0, 0], friction: 0, linearDamping: 0, continuous }));
+      g.advance(60);
+      const out = things.map((b) => at(g, b).x);
+      g.dispose();
+      return out;
+    };
+    for (const [i, x] of (await far(true)).entries()) expect(x, `${i}`).toBeCloseTo((await far(false))[i], 1);
+  });
+
+  it('a refused step from an event costs no time, and options that don’t fit are refused', async () => {
+    const w = await make(), b = w.addBody(box([1, 1, 1], [0, 50, 0]));
+    w.on('before', () => expect(() => w.step(1 / 120)).toThrow('own events'));
+    expect(w.step(2 / 60)).toBe(2);
+    expect(w.alpha).toBeCloseTo(0, 6);
+    const y = at(w, b).y, other = await make({ step: 1 / 30 }), finer = await make({ substeps: 8 });
+    for (const x of [other, finer]) {
+      const mine = x.addBody(box([1, 1, 1], [0, 3, 0]));
+      expect(() => x.restore(w.snapshot())).toThrow('snapshot was made with');
+      expect(at(x, mine).y).toBe(3);
+      x.dispose();
+    }
+    expect(at(w, b).y).toBe(y);
+    w.dispose();
+  });
+
   it('a joint whose bodies were torn far apart pulls them together, and does not whirl them round', async () => {
     const w = await make();
     ground(w);

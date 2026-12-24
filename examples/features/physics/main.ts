@@ -54,7 +54,7 @@ scene.add(beam, spot, turret, cargo, carrier, drop, bubble);
 // ---- The world, on the solver of your choice.
 let world!: PhysicsWorld, yard!: Yard, debug!: PhysicsDebugView;
 let solver = '', wanted = '', note = '', noted = 0, speed = 1, showDebug = false, passed = 0, inside = 0, cost = 0, flash = 0, boom = 0;
-let saved: { state: PhysicsSnapshot; look: ReturnType<Painter['save']>; thrown: number[] } | null = null;
+let saved: { state: PhysicsSnapshot; look: ReturnType<Painter['save']>; thrown: number[]; passed: number } | null = null;
 
 /** Show this in place of the figures for a while. */
 function say(text: string, seconds = 3): void {
@@ -142,7 +142,7 @@ function throwAt(x: number, y: number): void {
 }
 const throwAhead = (): void => throwAt((lab.insets().left + innerWidth - lab.insets().right) / 2, innerHeight * 0.44);
 const save = (): void => {
-  saved = { state: world.snapshot(), look: painter.save(), thrown: [...yard.thrown] };
+  saved = { state: world.snapshot(), look: painter.save(), thrown: [...yard.thrown], passed };
   say('Moment saved');
 };
 const back = (): void => {
@@ -150,6 +150,8 @@ const back = (): void => {
   world.restore(saved.state);
   painter.restore(saved.look);
   yard.thrown = [...saved.thrown];
+  passed = saved.passed;
+  flash = 0;
 };
 const release = (): void => void yard.release();
 const blast = (): void => {
@@ -194,6 +196,8 @@ const fingers = new Map<number, { x: number; y: number; far: number }>();
 const canvas = renderer.domElement;
 canvas.addEventListener('pointerdown', (e) => {
   fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, far: 0 });
+  // Two fingers zoom. Neither of them throws when it is lifted.
+  if (fingers.size > 1) for (const f of fingers.values()) f.far = Infinity;
   canvas.setPointerCapture(e.pointerId);
 });
 canvas.addEventListener('pointermove', (e) => {
