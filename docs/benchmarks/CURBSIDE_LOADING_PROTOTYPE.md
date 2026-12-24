@@ -1,4 +1,57 @@
-# Curbside Loading Prototype Benchmark (`wip/load-p1000` `cc35ac7f`) — Quadro P1000
+# Curbside Loading & Travel (`origin/wip/loading` `a50b1881` vs `origin/main` `9c433e3c`) — Quadro P1000
+
+- **Date:** 2026-12-24
+- **Branches compared:** `origin/wip/loading` at `a50b1881` (`Merge branch 'wip/travel' into wip/loading`, containing `5a8fae22` `Merge main (9.0.0-rc.58) into travel`) vs `origin/main` at `9c433e3c` (`9.0.0-rc.58`, Curbside `0.99.32`). Measurement only — **no prototype or Curbside code edited or brought onto `feat/tether-aaa`**.
+- **Hardware / Browser:** NVIDIA Quadro P1000 (`4096 MiB`, Vulkan `1.4.312`), Playwright Chromium `153.0.8010.12` (`FRESNEL_GPU=1`, `xvfb-run -a`). `KHR_parallel_shader_compile`: `false`; `EXT_disjoint_timer_query_webgl2`: `true`.
+- **Build finding (`typecheck` failure):** `origin/wip/loading` (`a50b1881`) fails `npm run build:demo` during `typecheck` with:
+  ```text
+  examples/curbside-city/game.ts:9697:5 - error TS2304: Cannot find name 'districtBanner'.
+  ```
+  `d456d6e9` (on `main` `rc.58`) removed `districtBanner`, while `26de06be` (on `wip/travel`) added `districtBanner.classList.remove('show');` inside `carryOn`; the merge left that orphaned line. Measured using `npm run build:site` (which skips `typecheck`) without repairing it. `origin/main` (`9c433e3c`) built cleanly via `npm run build:demo`.
+
+## 1. Cold Loads (`city` & `northridge`, `tier=high`, 24 interleaved runs)
+
+3 rounds × 2 builds (`main`, `loading`) × 2 maps (`city`, `northridge`) × 2 renderers (`webgpu`, `webgl`), `1280×720`, `seed=17`, fresh browser context per run, `30 s` active driving after boot. Values are medians with `(min–max)`.
+
+| Renderer | Map | Build | Total (ms) | `prewarm` (ms) | `mainBuild` (ms) | Longest task (ms) | Long tasks | Pipelines | `shared` | `builds reused` | Play `p50 / p95 / p99 / max` (ms) | `inPlay` | Errs / Warns |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|:---:|
+| WebGPU | `city` | `main` (`9c433e3c`) | 24,511 (24,347–25,141) | 17,628 (17,382–18,012) | 16,997 (16,595–17,417) | 2,369 (2,362–2,370) | 93 | 412 | 59 | 197 | 16.7 / 33.4 / 33.5 / 50.1 | 0 | 0 / 2 |
+| WebGPU | `city` | `loading` (`a50b1881`) | **14,385** (14,307–14,626) | **7,193** (7,131–7,388) | **6,877** (6,746–6,983) | 2,504 (2,496–2,508) | **46** | 295 | 37 | **359** | 16.7 / 33.4 / 33.4 / 50.1 | 0 | 0 / 2 |
+| WebGL 2 | `city` | `main` (`9c433e3c`) | 36,174 (35,853–36,439) | 29,377 (28,992–29,634) | 28,486 (28,147–28,758) | 2,325 (2,315–2,359) | 144 | 780 | 0 | 0 | 33.3 / 33.4 / 50.0 / 66.7 | 0 | 0 / 0 |
+| WebGL 2 | `city` | `loading` (`a50b1881`) | **17,360** (17,081–17,690) | **10,173** (9,991–10,511) | **8,313** (8,288–8,446) | 2,468 (2,454–2,493) | **59** | 308 | 0 | **308** | **16.7** / 33.4 / **33.4** / **50.0** | 0 | 0 / 0 |
+| WebGPU | `northridge` | `main` (`9c433e3c`) | 28,193 (27,980–28,257) | 21,897 (21,735–21,916) | 21,069 (20,999–21,176) | 2,141 (2,132–2,157) | 109 | 388 | 61 | 362 | 16.7 / 33.3 / 33.4 / 50.1 | 0 | 0 / 1 |
+| WebGPU | `northridge` | `loading` (`a50b1881`) | **13,014** (12,944–13,069) | **6,496** (6,476–6,585) | **6,181** (6,141–6,234) | 2,229 (2,219–2,242) | **44** | 278 | 39 | **680** | 16.7 / **16.8** / 33.3 / 50.0 | 0 | 0 / 1 |
+| WebGL 2 | `northridge` | `main` (`9c433e3c`) | 46,385 (46,250–46,449) | 40,277 (40,155–40,323) | 39,143 (39,018–39,187) | 2,126 (2,120–2,135) | 189 | 1,085 | 0 | 0 | 16.7 / 33.4 / 33.4 / 50.1 | 0 | 0 / 0 |
+| WebGL 2 | `northridge` | `loading` (`a50b1881`) | **16,721** (16,666–16,839) | **10,337** (10,240–10,487) | **8,458** (8,420–8,529) | 2,214 (2,210–2,233) | **59** | 291 | 0 | **617** | 16.7 / 33.3 / 33.4 / 50.1 | 0 | 0 / 0 |
+
+### Key deltas (`loading` vs `main`)
+- **Total cold load:** WebGPU `city` **−41.3%**, WebGL 2 `city` **−52.0%**, WebGPU `northridge` **−53.8%**, WebGL 2 `northridge` **−64.0%**.
+- **`prewarm`:** WebGPU `city` **−59.2%**, WebGL 2 `city` **−65.4%**, WebGPU `northridge` **−70.3%**, WebGL 2 `northridge` **−74.3%** (`mainBuild` **−59.5% to −78.4%**).
+- **WebGL 2 `builds reused`:** jumped from **`0` → `308`** (`city`) and **`0` → `617`** (`northridge`), cutting WebGL 2 pipeline counts **−60.5%** (`780 → 308`) and **−73.2%** (`1,085 → 291`). (`compiled while building` was `289–304` on WebGPU `city`, `267–278` on WebGPU `northridge`, and `0` on WebGL 2 on both builds.)
+- **Longest single task (`PerformanceObserver`):** slightly **higher** on `loading` (`+88 to +143 ms`, `+4.1% to +6.2%`), while total long-task count dropped **−50.5% to −68.8%** (`93 → 46`, `144 → 59`, `109 → 44`, `189 → 59`).
+- **30 s driving:** **`0` mid-play pipeline compiles (`inPlay = 0`), `0` console errors, `0` page errors** across all 24 loads. WebGPU frame counts rose in every group (and HUD round-1 fps improved on the saved shots: `38 → 48 fps` WebGPU `city`, `33 → 43 fps` WebGL 2 `northridge`).
+- **Warnings:** identical on `main` and `loading` — WebGPU `city` logged 2 (`Draw with a vertex count of 0 is unusual`, `Draw with an index count of 0 is unusual`), WebGPU `northridge` logged 1 (`Draw with an index count of 0 is unusual`), and WebGL 2 logged `0`.
+
+## 2. Travel Probe (`scripts/travel-probe.mjs` on `a50b1881` vs `7dbb35d4`)
+
+- **Blocked at the very first crossing (`city to lowkey`) on every tested config** by the orphaned `districtBanner` line from the `rc.58` merge (`examples/curbside-city/game.ts:9697`):
+  - `webgpu phone`: `city` loaded in `11 s`, threw `ReferenceError: districtBanner is not defined` inside `carryOn`, and stayed stuck at `{"map":"lowkey","busy":true,"next":null}` until the `420 s` timeout (`problems: 2`).
+  - `webgpu high`: `city` loaded in `15 s`, threw the identical `ReferenceError: districtBanner is not defined`, and stayed stuck until the `420 s` timeout (`problems: 2`).
+  - `webgl phone`: `city` loaded in `11 s` (down from `~23 s` on `7dbb35d4`!) and threw the identical `ReferenceError: districtBanner is not defined` (cancelled instead of waiting out the `420 s` timeout; `webgl high` was skipped because `carryOn` fails unconditionally across all renderers and tiers).
+- **Cannot compare longest still moment or `lowkey -> city` `builds reused` yet** on `travel-probe.mjs` until `game.ts:9697` is fixed upstream (cold-load `builds reused` on WebGL 2 `high` already jumped from `0` to `308` / `617` as tabulated above).
+- **Code check on `a50b1881`:** `enhanceCurbsideVisualParity(...)` (`examples/curbside-city/curbsideWorld.ts:133`, called at `examples/curbside-city/game.ts:912` right after `timer.lap('(paint)')` and `await host.wait(place.kit())`) is still synchronous with no `host.rest()` checkpoints, so the `733–1,067 ms` arrival freeze reported on `7dbb35d4` remains to be sliced.
+
+## 3. Visual Comparison (Round 1, `1280×720`, `tier=high`, `seed=17`)
+
+All 8 round-1 screenshots (`city` & `northridge` × WebGPU & WebGL 2 × `main` vs `loading`) were inspected. Sky, storefronts, signage (`LUNA`, `GLASS HEIGHTS`, `NORTHRIDGE`), awnings, near palms/broadleaf trees, far mountain treeline, shrubs, pedestrians, car shaders, shadows, exhaust smoke, and asphalt skid marks match identically across `main` and `loading`. The only visible differences are ambient traffic positions (due to faster boot timing) and the higher HUD fps counter.
+
+Compact copies in `docs/benchmarks/tether-shots/`:
+- `job15-main-webgpu-city.webp` vs `job15-loading-webgpu-city.webp`
+- `job15-main-webgl-northridge.webp` vs `job15-loading-webgl-northridge.webp`
+
+---
+
+# Earlier Prototype Benchmark (`wip/load-p1000` `cc35ac7f`) — Quadro P1000
 
 - **Date:** 2026-12-24
 - **Prototype:** `origin/wip/load-p1000` at `cc35ac7f` (Curbside `v0.99.28`, unminified build via `npx vite build -c vite.curbside.config.ts --minify false`, served locally — measurement only, **no prototype code brought onto `feat/tether-aaa`**).

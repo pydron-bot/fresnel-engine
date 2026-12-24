@@ -2,6 +2,34 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-24 — Job 15: Curbside `origin/wip/loading` (`a50b1881`) vs `origin/main` (`9c433e3c`) — report only
+
+Measured on the NVIDIA Quadro P1000 (`Chromium 153.0.8010.12`, `FRESNEL_GPU=1`). Zero Curbside edits; no prototype code copied onto `feat/tether-aaa`. Full tables in `docs/benchmarks/CURBSIDE_LOADING_PROTOTYPE.md`.
+
+### 1. Upstream merge break found (`districtBanner`)
+- `origin/wip/loading` (`a50b1881`, containing `5a8fae22` `Merge main (9.0.0-rc.58) into travel`) fails `npm run build:demo` `typecheck` at `examples/curbside-city/game.ts:9697:5` (`TS2304: Cannot find name 'districtBanner'`).
+- Cause: `d456d6e9` (on `main` `rc.58`) removed `districtBanner`, while `26de06be` (on `wip/travel`) added `districtBanner.classList.remove('show');` inside `carryOn`.
+- Built via `npm run build:site` for measurement without repairing it.
+
+### 2. Cold loads (`24` interleaved runs, `1280×720`, `tier=high`, `seed=17`, `30 s` driving)
+- **Massive speedups, `0` errors, `0` mid-play compiles (`inPlay = 0`):**
+  - WebGPU `city`: total `24,511 → 14,385 ms` (**−41.3%**), `prewarm` `17,628 → 7,193 ms` (**−59.2%**), `builds reused` `197 → 359`, longest task `2,369 → 2,504 ms` (`+135 ms`), long tasks `93 → 46`.
+  - WebGL 2 `city`: total `36,174 → 17,360 ms` (**−52.0%**), `prewarm` `29,377 → 10,173 ms` (**−65.4%**), **`builds reused` `0 → 308`**, pipelines `780 → 308`, longest task `2,325 → 2,468 ms` (`+143 ms`), long tasks `144 → 59`, `p50` improved `33.3 → 16.7 ms`.
+  - WebGPU `northridge`: total `28,193 → 13,014 ms` (**−53.8%**), `prewarm` `21,897 → 6,496 ms` (**−70.3%**), `builds reused` `362 → 680`, longest task `2,141 → 2,229 ms` (`+88 ms`), long tasks `109 → 44`, `p95` improved `33.3 → 16.8 ms`.
+  - WebGL 2 `northridge`: total `46,385 → 16,721 ms` (**−64.0%**), `prewarm` `40,277 → 10,337 ms` (**−74.3%**), **`builds reused` `0 → 617`**, pipelines `1,085 → 291`, longest task `2,126 → 2,214 ms` (`+88 ms`), long tasks `189 → 59`.
+- **Visual parity (`docs/benchmarks/tether-shots/`):** `job15-main-webgpu-city.webp` vs `job15-loading-webgpu-city.webp` and `job15-main-webgl-northridge.webp` vs `job15-loading-webgl-northridge.webp` (all 8 round-1 shots inspected) — sky, buildings, signage, awnings, near/far trees, shrubs, pedestrians, cars, shadows, exhaust smoke, and skid marks match identically; only traffic positions and higher HUD fps (`38 → 48` WebGPU `city`, `33 → 43` WebGL 2 `northridge`) differ.
+- **Warnings:** unchanged vs `main` (WebGPU `city`: 2 zero-count `Draw` warnings; WebGPU `northridge`: 1; WebGL 2: 0).
+
+### 3. `scripts/travel-probe.mjs` on `a50b1881`
+- **Blocked at leg 1 (`city to lowkey`) on every tested config** (`webgpu phone`, `webgpu high`, `webgl phone`): `city` booted in `11 s` / `15 s` / `11 s` (WebGL 2 `phone` roughly halved vs `~23 s` on `7dbb35d4`), then threw `ReferenceError: districtBanner is not defined` inside `carryOn` and stuck at `{"map":"lowkey","busy":true,"next":null}` until the `420 s` timeout (`webgl phone` cancelled on seeing the same crash; `webgl high` skipped).
+- Therefore longest still moment and `lowkey -> city` `builds reused` on `travel-probe.mjs` could not be measured until `game.ts:9697` is deleted upstream. `enhanceCurbsideVisualParity` (`examples/curbside-city/curbsideWorld.ts:133`, called at `game.ts:912`) is also still synchronous with no `host.rest()` checkpoints.
+
+### Next
+- Re-check `origin/wip/tether-notes`, `origin/main` (Curbside bumps / `compatibility.md` / travel fixes), and live Curbside version.
+
+### Blocked / Questions
+- `origin/wip/loading` `travel-probe.mjs` is blocked upstream by `examples/curbside-city/game.ts:9697` (`districtBanner is not defined`).
+
 ## 2026-12-24 — `NOTES.md` (11:50 UTC): `simplifyTrimForPhone` fixed (round/slanted parts preserved) + Job 14 upright phone HUD complete
 
 ### 1. Fixed `simplifyTrimForPhone` (`examples/tethered/src/kit/dress.ts`)
