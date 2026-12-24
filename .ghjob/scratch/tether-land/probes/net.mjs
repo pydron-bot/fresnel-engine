@@ -1,0 +1,12 @@
+import { open, opt } from './lib.mjs';
+const t = await open(opt('dist', 'dist-tether'), { hasTouch: true, isMobile: true, viewport: { width: 844, height: 390 } });
+const cdp = await t.ctx.newCDPSession(t.page); await cdp.send('Network.enable');
+const kbps = Number(opt('kbps', 1600)); await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 150, downloadThroughput: kbps * 125, uploadThroughput: 90000 });
+let bytes = 0; cdp.on('Network.loadingFinished', (e) => (bytes += e.encodedDataLength));
+const t0 = Date.now(); await t.page.goto(`${t.url}index.html?seed=1&map=yard&tier=phone&backend=webgl`, { waitUntil: 'commit' });
+await t.page.waitForFunction(() => window.__tether && !document.getElementById('deploy').disabled, null, { timeout: 400000 });
+console.log(kbps, 'kbit/s: Deploy works after', ((Date.now() - t0) / 1000).toFixed(1), 's, MB loaded', (bytes / 1e6).toFixed(2));
+await t.page.evaluate(() => document.getElementById('deploy').click());
+await t.page.waitForFunction(() => window.__tether.match.world.tick > 5 && !window.__tether.renderer.busy, null, { timeout: 400000 });
+console.log('match runs after', ((Date.now() - t0) / 1000).toFixed(1), 's, MB', (bytes / 1e6).toFixed(2));
+await t.end();
