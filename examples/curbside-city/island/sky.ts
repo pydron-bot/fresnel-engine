@@ -41,6 +41,9 @@ const LUT_N = 16;
 /** The night horizon's glow: as it reaches the screen where the sky is raw, and what the grade turns into the same. */
 const HORIZON_GLOW = { raw: [0.03, 0.055, 0.14], graded: [0.0029, 0.0049, 0.01] } as const;
 
+/** The aurora's light, likewise. */
+const AURORA = { raw: 0.95, graded: 0.2 } as const;
+
 /** The view's highest ray points down at least this steeply (y of a unit ray): the sky can't show. */
 const HIDDEN_BELOW = -0.1;
 /** The dome sits this share of the far plane out (inside it, so it's never clipped). */
@@ -252,8 +255,8 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
       if (storm) uStorm.value.set(storm.bank.x, storm.bank.z, storm.bank.much, storm.cloud);
       else uStorm.value.set(0, 1, 0, 0);
       uFlash.value = storm?.flash ?? 0;
-      auroraGlow = aurora?.update(time.value as number, night.value as number, storm?.cloud ?? 0) ?? 0;
       uRaw.value = tier !== undefined && RAW_SKY_TIERS[tier] ? 1 : 0;
+      auroraGlow = aurora?.update(time.value as number, night.value as number, storm?.cloud ?? 0, uRaw.value ? AURORA.raw : AURORA.graded) ?? 0;
       mesh.visible = topOfView(camera) > HIDDEN_BELOW;
       mesh.position.copy(camera.position);
       mesh.scale.setScalar(camera.far * DOME_AT);

@@ -41,7 +41,7 @@ export function starlight(d: N, time: N): N {
     const apart = here.xy.div(here.z).sub(there.xy.div(there.z)).mul(cameraProjectionMatrix.element(1).y.mul(screenSize.y).mul(0.5));
     const rank = roll.div(STARS.share).toVar(), tint = fract(roll.mul(37)).toVar();
     const big = rank.mul(rank).mul(rank).toVar();
-    const size = big.mul(0.9).add(1.35).mul(clamp(screenSize.y.div(900), 1, 2.4));
+    const size = big.mul(0.95).add(1.5).mul(clamp(screenSize.y.div(900), 1, 2.4));
     const disc = max(float(1).sub(dot(apart, apart).div(size.mul(size))), 0).toVar();
     const bright = big.mul(big).mul(big).mul(1.1).add(big.mul(0.45)).add(0.2);
     const twinkle = sin(time.mul(tint.mul(2.2).add(1.3)).add(roll.mul(900))).mul(0.2).add(0.8);

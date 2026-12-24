@@ -51,9 +51,9 @@ function lattice(seed: number) {
  * their bends and folds are, how bright, and how soft the lower edge is.
  */
 const CURTAINS = [
-  { seed: 3, from: -15, to: 13, off: 3.1, bend: 1.5, fold: 0.75, light: 1, hem: 0.05 },
-  { seed: 11, from: -16, to: 19, off: 5.6, bend: 2.2, fold: 1.1, light: 0.8, hem: 0.05 },
-  { seed: 29, from: -2.5, to: 6.5, off: 1.9, bend: 0.9, fold: 0.5, light: 0.24, hem: 0.3 },
+  { seed: 3, from: -15, to: 13, off: 2.5, bend: 1.2, fold: 0.75, light: 1, hem: 0.05 },
+  { seed: 11, from: -16, to: 19, off: 4.6, bend: 1.9, fold: 1.1, light: 0.8, hem: 0.05 },
+  { seed: 29, from: -2.5, to: 6.5, off: 1.6, bend: 0.8, fold: 0.5, light: 0.24, hem: 0.3 },
 ] as const;
 
 /** How thick a curtain is, in the same units. */
@@ -108,7 +108,7 @@ export function auroraStrip({ width, green, violet } = AURORA_STRIP): Uint8Array
       const slow = fine(s * 2.6), quick = fine(s * 8.5 + 500);
       for (let k = 0; k < 4; k++) {
         const thin = fine(s * 21 + k * 37 + 900), more = fine(s * 6.1 + k * 91 + 300);
-        ray[k] = (0.22 + 1.1 * slow * more + 0.9 * quick * quick * thin) * (0.5 + 0.5 * Math.cos(phase - (k * TAU) / 4));
+        ray[k] = (0.36 + 1.1 * slow * more + 0.9 * quick * quick * thin) * (0.5 + 0.5 * Math.cos(phase - (k * TAU) / 4));
       }
       const tall = 0.6 + 0.5 * slow + 0.6 * quick * quick + 0.4 * edge(s * 0.45 + 77);
       const i0 = Math.floor(col), f = col - i0;
@@ -117,7 +117,7 @@ export function auroraStrip({ width, green, violet } = AURORA_STRIP): Uint8Array
       const low = foot / Math.hypot(foot, r);
       for (let part = 0; part < 2; part++) {
         const first = part ? green : 0, count = part ? violet : green;
-        const drop = 80 / ((part ? 0.8 : 0.36) * tall), soft = part ? 1 / (1.1 * tall) : 1 / c.hem;
+        const drop = 80 / ((part ? 0.85 : 0.44) * tall), soft = part ? 1 / (1.1 * tall) : 1 / c.hem;
         for (let q = Math.max(0, Math.ceil(((low - LOW) / (HIGH - LOW)) * (count - 1))); q < count; q++) {
           const h = r * slope[first + q] - foot, a = h * drop;
           if (a >= 511) break;
@@ -162,8 +162,11 @@ export function auroraWeights(time: number, out: number[] = []): number[] {
 export interface Aurora {
   /** The aurora's light toward `d` (a unit direction in the world, `up` its height, not below 0). */
   light(d: N, up: N): N;
-  /** Once a frame: the time in seconds, how dark it is and how thick the overcast is (0..1). Returns how bright it is. */
-  update(time: number, night: number, overcast: number): number;
+  /**
+   * Once a frame: the time in seconds, how dark it is and how thick the overcast is (0..1), and the light it gives at
+   * most. Returns how much of that it gives now (1 is a bright night).
+   */
+  update(time: number, night: number, overcast: number, strength: number): number;
   dispose(): void;
 }
 
@@ -193,12 +196,12 @@ export function createAurora(): Aurora {
       // Finer rays than the strip can hold, running along the curtains.
       const fine = ubNoise(vec2(bearing.mul(170).add(drift.w), drift.w.mul(0.9))).mul(0.7).add(0.65);
       const colour = vec3(0.04, 0.85, 0.56).mul(look(0, green)).add(vec3(0.5, 0.13, 0.96).mul(look(green, violet)));
-      return colour.mul(fine).mul(smoothstep(0, 0.2, up)).mul(0.8);
+      return colour.mul(fine).mul(smoothstep(0, 0.2, up));
     },
-    update(time, night, overcast) {
+    update(time, night, overcast, strength) {
       const shown = night * (1 - 0.85 * overcast);
       auroraWeights(time, now);
-      weights.value.fromArray(now).multiplyScalar(shown);
+      weights.value.fromArray(now).multiplyScalar(shown * strength);
       drift.value.set((time * 0.05) % TAU, (time * 0.083) % TAU, (time * 0.061) % TAU, (time * 0.32) % 2560);
       return ((now[0] + now[1] + now[2] + now[3]) / 4) * shown;
     },
