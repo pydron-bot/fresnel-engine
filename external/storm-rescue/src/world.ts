@@ -99,6 +99,10 @@ export class World {
       lightning: { rate: 0, groundAt: (x, z) => Math.max(0, L.heightAt(x, z)), seed: 5 },
     });
     this.sky.nightLightFloor = 0.42;
+    if (this.sky.cloudSystem) {
+      // 2×2 march amortisation keeps horizon volumetric clouds smooth instead of blocky 4×4 chunks.
+      this.sky.cloudSystem.quality.block = 2;
+    }
     if (!tier.clouds) {
       this.sheet = new CloudSheet();
       scene.add(this.sheet.mesh);
@@ -356,23 +360,23 @@ export class World {
     s.lightning.auto = false;
     s.lightning.rate = n.lightning;
     s.update(camera.position, dt);
-    s.fogMul *= 1 + storm * 0.85;
+    s.fogMul *= 1 + storm * 0.35;
     // The eye opens up as the sky darkens.
     const sky = s.skyHorizon;
     const open = 1 / (1 + 1.1 * (sky.r * 0.2126 + sky.g * 0.7152 + sky.b * 0.0722));
     // Hold heavy storm nights genuinely dark so lights, flares, and whitecaps stand out against the gale.
     const dark = dusk * Math.max(storm, Math.min(1, n.rain) * 0.82);
-    grade.setExposure(open * (1 - (this.sheet ? 0.56 : 0.64) * dark));
-    // Match sea, far fog, and lower storm sky to one moody slate haze so spray swallows the horizon cleanly.
+    grade.setExposure(open * (1 - (this.sheet ? 0.46 : 0.6) * dark));
+    // Match sea, far fog, and lower storm sky to a dark slate haze so near waves stay vivid and far silhouettes stay darker than mist.
     const haze = smooth(n.sea, 0.25, 1) * (0.28 + 0.72 * Math.min(1, n.rain * 1.15));
-    s.fogNightFloor = 0.04 + 0.48 * haze;
-    s.horizonHaze = haze * 0.94;
+    s.fogNightFloor = 0.04 + 0.11 * haze;
+    s.horizonHaze = haze * 0.86;
     if (haze > 0.01) {
-      const k = 1 - 0.36 * dusk * haze;
+      const k = 1 - 0.56 * dusk * haze;
       this.hazeColor.setRGB(
-        (sky.r / (1 + sky.r)) * 0.46 * k + 0.08 * storm * dusk,
-        (sky.g / (1 + sky.g)) * 0.49 * k + 0.105 * storm * dusk,
-        (sky.b / (1 + sky.b)) * 0.55 * k + 0.145 * storm * dusk,
+        (sky.r / (1 + sky.r)) * 0.40 * k + 0.014 * storm * dusk,
+        (sky.g / (1 + sky.g)) * 0.44 * k + 0.021 * storm * dusk,
+        (sky.b / (1 + sky.b)) * 0.50 * k + 0.036 * storm * dusk,
       );
       s.horizonHazeColor = this.hazeColor;
     } else s.horizonHazeColor = null;
@@ -381,7 +385,7 @@ export class World {
 
     const light = { sunDir: s.lightDir, sunColor: this.keyLight(), horizon: s.skyHorizon, zenith: s.skyZenith };
     this.sea.setLighting(light);
-    this.sea.setFog(haze > 0.01 ? this.hazeColor : null, 0.0008 + n.sea * 0.002 + n.rain * 0.0022);
+    this.sea.setFog(haze > 0.01 ? this.hazeColor : null, 0.0006 + n.sea * 0.0012 + n.rain * 0.0012);
     if (this.sheet) {
       this.sheet.coverage = s.cloudCoverage * 1.08;
       this.sheet.setLighting(light);

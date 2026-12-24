@@ -57,7 +57,7 @@ async function boot(): Promise<void> {
     tier: tier.engine, backend: backendFromUrl(), container, maxPixelRatioByTier: { [tier.engine]: tier.pixelRatio }, bloomStrength: 0.32,
     // A machine that can't keep up draws fewer pixels, without a hitch, and gets them back when it can.
     governor: { enabled: query.get('governor') !== '0', targetMs: tier.name === 'phone' ? 1000 / 30 : 1000 / 60 },
-    toneMapNode: (hdr) => agxGradeNode(hdr, grade), settings: { lens: false }, onFatal: lost, onLost: lost,
+    toneMapNode: (hdr) => agxGradeNode(hdr, grade), settings: { lens: false, contactShadows: false }, onFatal: lost, onLost: lost,
   });
   const pipe = pipeline;
   await files;

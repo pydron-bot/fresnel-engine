@@ -1339,8 +1339,8 @@ export function buildPost(
         const ray = wp.sub(uCamPos);
         const dist = length(ray);
         const dir = ray.div(max(dist, 1e-4));
-        const seaMist = select(isSky, float(0), smoothstep(140.0, 920.0, dist));
-        const skyBand = select(isSky, smoothstep(0.18, 0.0, max(dir.y, 0.0)), smoothstep(0.075, -0.005, dir.y).mul(smoothstep(70.0, 320.0, dist)));
+        const seaMist = select(isSky, float(0), smoothstep(220.0, 960.0, dist));
+        const skyBand = select(isSky, pow(smoothstep(0.42, 0.0, max(dir.y, 0.0)), float(2.05)), smoothstep(0.065, -0.005, dir.y).mul(smoothstep(180.0, 560.0, dist)));
         const veil = max(seaMist.mul(0.96), skyBand.mul(0.92)).mul(uHorizonHaze).mul(float(1).sub(uUnderWater)).clamp(0.0, 1.0);
         col.rgb.assign(mix(col.rgb, uHorizonHazeCol, veil));
       });
@@ -1834,8 +1834,8 @@ export function buildPost(
       if (f.horizonHazeColor) uHorizonHazeCol.value.copy(f.horizonHazeColor);
       else uHorizonHazeCol.value.copy(uFogCol.value);
       if (f.horizonHaze && f.horizonHaze > 0.001 && f.horizonHazeColor) {
-        // Keep far fog & horizon spray mist on the exact same colour so sea and sky vanish seamlessly into one haze.
-        uFogCol.value.copy(f.horizonHazeColor);
+        // Keep mid-range geometry fog darker than the horizon mist so distant islands and trees stay silhouetted.
+        uFogCol.value.copy(f.horizonHazeColor).multiplyScalar(0.56);
       }
       if (f.zenithColor) {
         const z = f.zenithColor;

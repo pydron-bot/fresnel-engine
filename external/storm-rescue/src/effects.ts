@@ -220,8 +220,10 @@ export class Effects {
     const blink = uTime.value % 1.1 < 0.12 || (uTime.value % 1.1 > 0.22 && uTime.value % 1.1 < 0.34);
     for (const [x, y, z, r, gr, b] of NAV) {
       boat.root.localToWorld(this.v.set(x, y, z));
-      const k = (b > 1 ? (blink ? 1.3 : 0) : 0.5) * (0.2 + world.dusk * 0.8);
-      if (k > 0.02) g.addFacing(this.v.x, this.v.y, this.v.z, 0, 0.55 + k, 0.55 + k, r * k, gr * k, b * k, GLOW.disc, 'both');
+      const isNav = Math.abs(x) > 0.8;
+      const k = (b > 1 ? (blink ? 1.3 : 0) : isNav ? 0.86 : 0.62) * (0.25 + world.dusk * 0.75);
+      const size = isNav ? 0.72 + k * 0.62 : 0.55 + k;
+      if (k > 0.02) g.addFacing(this.v.x, this.v.y, this.v.z, 0, size, size, r * k, gr * k, b * k, GLOW.disc, 'both');
     }
     g.end();
   }
@@ -236,5 +238,5 @@ export class Effects {
 
 /** Boat space, then colour. */
 const NAV: readonly [number, number, number, number, number, number][] = [
-  [0.98, 2.36, 1.06, 1, 0.08, 0.05], [-0.98, 2.36, 1.06, 0.05, 1, 0.25], [0, 4.1, -2.5, 1, 0.94, 0.8], [0.5, 2.6, 0.7, 0.15, 0.4, 1.2],
+  [1.12, 2.42, 0.82, 1, 0.06, 0.04], [-1.12, 2.42, 0.82, 0.04, 1, 0.22], [0, 4.1, -2.5, 1, 0.94, 0.8], [0.5, 2.6, 0.7, 0.15, 0.4, 1.2],
 ];

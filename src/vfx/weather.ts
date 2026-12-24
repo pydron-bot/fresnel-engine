@@ -107,7 +107,7 @@ export class WeatherSystem {
       const r1 = ((h1 ^ (h1 >>> 16)) >>> 0) / 4294967296;
       const r2 = ((h2 ^ (h2 >>> 16)) >>> 0) / 4294967296;
       rainVars[i * 2] = 0.16 + Math.pow(r1, 1.9) * 0.94;
-      rainVars[i * 2 + 1] = 0.36 + r2 * 0.68;
+      rainVars[i * 2 + 1] = 0.45 + r2 * 0.45;
     }
     this.rainGeo = new THREE.PlaneGeometry(1, 1);
     this.rainAttr = new THREE.InstancedBufferAttribute(this.rainPositions, 4).setUsage(THREE.DynamicDrawUsage);
@@ -148,7 +148,8 @@ export class WeatherSystem {
     this.rainMat.colorNode = Fn(() => {
       const across = abs(uv().x.mul(2).sub(1));
       // A drop right at the lens would be a white bar across the picture: it fades out over the last few metres.
-      const clear = smoothstep(1, 4, length(cameraPosition.sub(positionWorld)));
+      const dist = length(cameraPosition.sub(positionWorld));
+      const clear = mix(smoothstep(1, 4, dist), smoothstep(3.5, 9.0, dist), fine);
       const classicA = float(1).sub(across).mul(mix(float(0.15), float(2.0), t)).mul(opacity).mul(clear);
       const fineA = smoothstep(float(0), float(0.65), float(1).sub(across))
         .mul(smoothstep(float(0), float(0.28), t))
@@ -358,10 +359,10 @@ export class WeatherSystem {
       this.rainMesh.visible = true;
       this.rainMesh.count = this.rainActive;
       this.snow.count = this.snowActive;
-      this.uRainOpacity.value = (fine ? 0.54 : 0.36) * this.rainIntensity;
-      const slantX = windX * (fine ? 0.055 : 0.14);
-      const slantZ = windZ * (fine ? 0.055 : 0.14);
-      const len = fine ? 0.25 + this.rainIntensity * 0.18 : 0.72 + this.rainIntensity * 0.35;
+      this.uRainOpacity.value = (fine ? 0.44 : 0.36) * this.rainIntensity;
+      const slantX = windX * (fine ? 0.045 : 0.14);
+      const slantZ = windZ * (fine ? 0.045 : 0.14);
+      const len = fine ? 0.16 + this.rainIntensity * 0.14 : 0.72 + this.rainIntensity * 0.35;
       const box = fine ? 28 : this.rainBox;
       const height = fine ? 15 : this.rainHeight;
       const yMin = cameraPos.y - (fine ? 3.5 : 6);

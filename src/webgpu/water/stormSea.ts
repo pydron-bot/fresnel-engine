@@ -582,23 +582,23 @@ export class StormSea {
       if (field) {
         const inField: N = smoothstep(field.span * 0.5, field.span * 0.42, length(world.xz.sub(field.centre)));
         const wake: N = texture(field.texture, world.xz.div(field.span)).level(float(0)).toVar();
-        amount.addAssign(wake.r.mul(1.12).mul(inField));
+        amount.addAssign(wake.r.mul(0.85).mul(inField));
         churn.assign(wake.g.mul(inField));
       }
-      // Organic froth: thick prop wash stays frothy; thinning wake tears into irregular lacy streaks and fades softly.
+      // Organic froth: thick prop wash stays frothy only right astern; thinning wake tears quickly so water shows through.
       const fineUv: N = world.xz.mul(1 / 4.2).add(vec2(-windZ, windX).mul(uTime.mul(0.015)));
       const tearTap: N = foamTex.sample(fineUv).toVar();
       const midTap: N = foamTex.sample(world.xz.mul(1 / 8.8).add(tearTap.rg.sub(0.5).mul(0.18)).add(vec2(windX, windZ).mul(uTime.mul(-0.02)))).toVar();
-      const wisp: N = pow(clamp(midTap.r.mul(0.58).add(tearTap.g.mul(0.42)), 0, 1), 1.45).toVar();
+      const wisp: N = pow(clamp(midTap.r.mul(0.56).add(tearTap.g.mul(0.44)), 0, 1), 1.48).toVar();
       const cover: N = clamp(amount, 0, 1.35).toVar();
-      const core: N = smoothstep(0.92, 1.34, cover).mul(mix(float(0.66), float(1.0), tearTap.g));
-      const torn: N = smoothstep(float(0.94).sub(cover.mul(0.98)), float(1.12).sub(cover.mul(0.62)), wisp).mul(smoothstep(0.03, 0.28, cover));
-      const foam: N = max(core, torn.mul(0.92)).toVar();
+      const core: N = smoothstep(1.02, 1.44, cover).mul(mix(float(0.42), float(0.86), tearTap.g));
+      const torn: N = smoothstep(float(0.95).sub(cover.mul(0.95)), float(1.13).sub(cover.mul(0.68)), wisp).mul(smoothstep(0.04, 0.26, cover));
+      const foam: N = max(core, torn.mul(0.90)).toVar();
       // Too far to see individual wisps: smooth average.
-      foam.assign(mix(foam, clamp(cover, 0, 1).mul(0.54), smoothstep(140, 440, eyeDist)));
+      foam.assign(mix(foam, clamp(cover, 0, 1).mul(0.50), smoothstep(140, 440, eyeDist)));
       // Faint expanding rain-impact splash crowns right on the water surface near the boat.
       If(uRain.greaterThan(0.08).and(eyeDist.lessThan(44)), () => {
-        const ringFade: N = float(1).sub(smoothstep(18, 44, eyeDist)).mul(uRain);
+        const ringFade: N = float(1).sub(smoothstep(16, 42, eyeDist)).mul(uRain);
         const splashRing = (wxz: N, scale: number, seed: number): N => {
           const p: N = wxz.mul(scale);
           const cell: N = floor(p);
@@ -609,13 +609,13 @@ export class StormSea {
           const on: N = smoothstep(float(0.95).sub(uRain.mul(0.75)), float(1.02).sub(uRain.mul(0.75)), h3);
           const d: N = length(f.sub(vec2(0.22, 0.22).add(vec2(h1, h2).mul(0.56))));
           const age: N = fract(uTime.mul(1.45).add(h1.mul(7.1)).add(h2.mul(3.7)));
-          const front: N = d.sub(age.mul(0.32));
-          return exp(front.mul(front).negate().mul(420)).mul(smoothstep(0, 0.1, age)).mul(float(1).sub(age)).mul(on);
+          const front: N = d.sub(age.mul(0.30));
+          return exp(front.mul(front).negate().mul(760)).mul(smoothstep(0, 0.1, age)).mul(float(1).sub(age)).mul(on);
         };
         const r1: N = splashRing(world.xz, 1.45, 3.1);
         const r2: N = detail ? splashRing(world.xz.add(vec2(0.41, 0.29)), 2.25, 19.7).mul(0.75) : float(0);
         const clearWater: N = float(1).sub(clamp(cover.mul(1.6), 0, 1));
-        foam.assign(max(foam, r1.add(r2).mul(ringFade).mul(clearWater).mul(0.36)));
+        foam.assign(max(foam, r1.add(r2).mul(ringFade).mul(clearWater).mul(0.10)));
       });
       slope.mulAssign(foam.mul(-0.55).add(1));
 
@@ -679,13 +679,14 @@ export class StormSea {
       }
 
       const col: N = mix(lit, foamLight.mul(0.92), clamp(foam, 0, 1)).toVar();
-      // Blend distant water and low spray into the sky horizon so the sea never cuts a sharp line against the clouds.
-      const autoD: N = float(0.0007).add(uState.mul(0.0019)).add(uRain.mul(0.0018));
+      // Blend distant water and low spray into the sky horizon while keeping near waves dark and crisp.
+      const autoD: N = float(0.0006).add(uState.mul(0.0014)).add(uRain.mul(0.0012));
       const fogD: N = max(autoD, this.uFogDensity).toVar();
       const fogCol: N = mix(horizon, this.uFogColor, this.uFogCustom).toVar();
-      const fd: N = eyeDist.mul(fogD);
-      const expHaze: N = float(1).sub(exp(fd.mul(fd).negate().mul(0.6).sub(fd.mul(0.55)))).toVar();
-      const sprayBand: N = smoothstep(0.085, -0.005, V.y).mul(smoothstep(0.25, 1, uState)).mul(uRain.mul(0.45).add(0.55)).mul(smoothstep(70, 380, eyeDist));
+      const nearKeep: N = smoothstep(80.0, 260.0, eyeDist);
+      const fd: N = max(eyeDist.sub(70.0), float(0)).mul(fogD);
+      const expHaze: N = float(1).sub(exp(fd.mul(fd).negate().mul(0.55).sub(fd.mul(0.5)))).mul(nearKeep).toVar();
+      const sprayBand: N = smoothstep(0.075, -0.005, V.y).mul(smoothstep(0.25, 1, uState)).mul(uRain.mul(0.45).add(0.55)).mul(smoothstep(180, 560, eyeDist));
       const rimFade: N = smoothstep(820, 1460, eyeDist);
       const haze: N = clamp(max(max(expHaze, sprayBand.mul(0.92)), rimFade), 0, 1);
       const outCol: N = mix(col, fogCol, haze);
@@ -711,6 +712,8 @@ export function ringGrid(radius: number, around: number, rings: number): THREE.B
   const growth = (radius / inner) ** (1 / (rings - 1));
   const count = 1 + around * rings;
   const position = new Float32Array(count * 3);
+  const normal = new Float32Array(count * 3);
+  normal[1] = 1;
   for (let r = 0; r < rings; r++) {
     const d = inner * growth ** r;
     // Every other ring is turned half a cell: no spokes of aligned triangle edges.
@@ -720,6 +723,7 @@ export function ringGrid(radius: number, around: number, rings: number): THREE.B
       const o = (1 + r * around + a) * 3;
       position[o] = Math.cos(th) * d;
       position[o + 2] = Math.sin(th) * d;
+      normal[o + 1] = 1;
     }
   }
   const index: number[] = [];
@@ -735,6 +739,7 @@ export function ringGrid(radius: number, around: number, rings: number): THREE.B
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(position, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
   g.setIndex(count > 65535 ? new THREE.BufferAttribute(new Uint32Array(index), 1) : new THREE.BufferAttribute(new Uint16Array(index), 1));
   g.computeBoundingSphere();
   return g;

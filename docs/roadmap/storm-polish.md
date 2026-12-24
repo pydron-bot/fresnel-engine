@@ -192,3 +192,53 @@ Parity & budget: identical on WebGPU and WebGL 2, `0` errors, `0` mid-play compi
     `1.22%`), proving our opt-in engine changes introduced `0.00%` visual regression. Also replaced `Math.random()` in
     `WeatherSystem`'s new `aRainVar` attribute with a deterministic integer hash so `WeatherSystem` never perturbs seeded PRNG
     streams. No approved pictures were modified.
+
+## Round 2 (Job 24)
+
+Merged `origin/main` (`9f7e122c`, `9.0.0-rc.60`) into `feat/storm-polish` (`c9ce6459`), then captured same-moment before/after
+pairs on both WebGPU and WebGL 2 across `phone` (`844×390`) and `high` (`1280×720`) on the Quadro P1000.
+
+1. **Phone storm (`p7_clouds_storm_phone`):**
+   - Root cause: `world.ts` lifted `fogNightFloor` to `0.52` and added a bright `(0.08, 0.105, 0.145)` linear floor to `hazeColor`,
+     while `post.ts` cut `skyBand` sharply at `dir.y = 0.18` (creating a bright horizontal band against the dark upper sky and
+     washing near waves flat while turning distant pines paler than the sky behind them). Port/starboard nav lamp halos at
+     `z = 1.06, x = ±0.98` sat partly tucked behind the cabin shoulders at the chase angle.
+   - Fix: lowered `fogNightFloor` (`0.04 + 0.11 * haze`), deepened night storm `hazeColor` (`0.014, 0.021, 0.036` floor) and kept
+     mid-range geometry fog darker (`× 0.56`) than the horizon mist veil, feathered `skyBand` smoothly up to `dir.y = 0.42`
+     (`pow(..., 2.05)`), pushed `StormSea` and `post.ts` mist ramps back so near waves stay dark with crisp relief while the
+     horizon stays hidden, softened `splashRing` (`0.36 → 0.10`, tighter Gaussian), and moved port/starboard nav halos slightly
+     outboard (`±1.12, 2.42, 0.82`, `k = 0.86`, `size = 0.72 + k * 0.62`).
+2. **Wake (`p2`, `p3`, `p4`, `p7_labels`):**
+   - Verified `p2_storm_horizon` and `p3_rain` on current code: the earlier honeycomb was purely from shots taken before Point 4
+     replaced Voronoi cells with domain-warped ridged FBM.
+   - Thinned the harbour wake slab in `StormSea` (`wake.r * 0.85`, tighter `core` `1.02–1.44`, sharper `torn` cutout; keeping
+     `FoamField`'s wake contract untouched so `tests/stormSea.test.ts` passes unchanged) so bright turquoise/slate water lanes
+     clearly show through torn white V-wake ribbons in `p4_harbour`, `p7_labels`, `p2_storm_horizon`, and `p3_rain`.
+3. **Shore fine dot/slat pattern (`p6_shore`):**
+   - Root cause (isolated by controlled layer/pass bisect): `ContactShadowsNode` (`src/webgpu/post/post.ts:396-410`) uses
+     interleaved gradient noise jitter whose isolines are parallel diagonal stripes; under the low `17.5 h` sun in `p6_shore`,
+     `state = 0.52` waves sloped into the 8 contact-shadow rays (`dz > 0.02`), producing curved bands of diagonal dark ticks
+     across the near teal water (`ao: true, contactShadows: false` is 100% smooth; `ao: false, contactShadows: true` brings the
+     exact slats back).
+   - Fix: disabled `contactShadows` for Storm Rescue in `external/storm-rescue/src/main.ts` (`settings: { lens: false,
+     contactShadows: false }`, saving 1 half-res pass and 1 draw while keeping crisp PCF shadows), and added vertex `normal`
+     attributes `(0, 1, 0)` on `ringGrid` in `stormSea.ts`.
+4. **High-tier horizon clouds (`p4_harbour`, `p7_title`, `p7_labels`, `p2`, `p3`):**
+   - Root cause: `VolumetricCloudsNode`'s default `block: 'auto'` marched 1 ray per `4×4` half-res block (`~0.1875×` rays),
+     producing visible square chunks and speckles near the horizon.
+   - Fix: set `this.sky.cloudSystem.quality.block = 2` inside `external/storm-rescue/src/world.ts`, leaving Curbside and TETHER
+     untouched and eliminating all horizon cloud blocks and speckles on both renderers.
+5. **Rain streaks (`p2_storm_horizon`):**
+   - Confirmed `p2` was previously captured before Point 3; tightened `WeatherSystem`'s opt-in `fine` style further (`clear`
+     fade `3.5–9.0 m` so near-lens drops never span the screen as bright bars, `len = 0.16 + rain * 0.14`, narrower `aRainVar`
+     length range `0.45–0.90`, `opacity = 0.44 * rain`).
+
+Parity, budget & performance (Quadro P1000, `0` errors, `0` mid-play compiles across all 16 captures):
+- **`webgpu phone` (`844×390`):** `med = 16.6 ms` (`60.2 fps`), `p95 = 18.1 ms`, `maxDraws = 87`, `maxTris = 253,745`.
+- **`webgl phone` (`844×390`):** `med = 16.7 ms` (`59.9 fps`), `p95 = 17.9 ms`, `maxDraws = 87`, `maxTris = 253,837`.
+- **`webgpu high` (`1280×720`):** `med = 17.5 ms` (`57.1 fps`), `p95 = 22.2 ms`, `maxDraws = 163`, `maxTris = 944,269`.
+- **`webgl high` (`1280×720`):** `med = 17.4 ms` (`57.5 fps`), `p95 = 27.6 ms`, `maxDraws = 163`, `maxTris = 944,269`.
+  (`cloudSystem.quality.block = 2` trades ~`0.8 ms` on the P1000 for smooth horizon clouds; all phone limits remain comfortably green.)
+
+- Before: `docs/benchmarks/storm-shots/j24_before_{webgpu,webgl}_p{2_storm_horizon,3_rain,4_harbour,6_shore,7_title,7_labels,7_clouds_phone,7_clouds_storm_phone}.webp`
+- After: `docs/benchmarks/storm-shots/j24_after_{webgpu,webgl}_p{2_storm_horizon,3_rain,4_harbour,6_shore,7_title,7_labels,7_clouds_phone,7_clouds_storm_phone}.webp`
