@@ -306,6 +306,7 @@ export class Designer {
     const next = widget(uid(), type, this.page, type === 'button' ? 'Action' : type === 'meter' ? 'Energy' : 'Label');
     this.id = next.id;
     this.search.value = '';
+    this.fields.replaceChildren(make('p', 'Adding widget…'));
     this.edit('Add ' + type, (d) => d.widgets.push(next));
     this.drawer('inspector');
   }
