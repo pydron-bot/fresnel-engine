@@ -67,7 +67,9 @@ try {
   });
   await page.goto(`${server.resolvedUrls.local[0]}curbside-city/index.html?map=palmera&play=1&smoke&view=chase&seed=1234&pace=fixed&tier=${tier}&backend=${backend}`);
   await page.waitForFunction(() => window.curbsideDemo && window.__fresnel?.stats?.().frames > 3);
+  // Playing: what the loading screen compiles is not a hitch in play.
   await page.evaluate(() => window.curbsideDemo.curbsideAssetsReady);
+  await page.waitForFunction(() => document.body.dataset.scene === 'play' && window.curbsideDemo.loop.isRunning);
   console.log(backend, await page.evaluate(() => ({ ...window.__fresnel.stats(), foliage: window.curbsideDemo.foliage?.stats })));
   const measure = () => page.evaluate(async () => {
     for (let i = 0; i < 14; i++) await new Promise(requestAnimationFrame);
@@ -89,13 +91,14 @@ try {
       window.__compiled = [];
       p.getForRender = function (o, ...rest) {
         const n = this.caches.size, out = getForRender.call(this, o, ...rest);
-        if (this.caches.size > n) window.__compiled.push(`${o.object.name || o.object.type} / ${o.material.name || o.material.type}`);
+        if (this.caches.size > n) window.__compiled.push(`${o.object.name || o.object.type} / ${o.material.name || o.material.type} (${window.__at})`);
         return out;
       };
     });
     for (const [x, z, h] of stops) for (const turn of [0, Math.PI]) {
       const r = await page.evaluate(async ([px, pz, a]) => {
         const d = window.curbsideDemo;
+        window.__at = `${px | 0}, ${pz | 0}`;
         d.teleport(px, pz, a); d.setLook(a + Math.PI, 0.1); d.camRig.snap();
         for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
         const s = window.__fresnel.stats();

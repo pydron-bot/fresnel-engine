@@ -96,13 +96,14 @@ export function placePieces(group: THREE.Group, scenes: readonly ParkScene[], bo
       };
       wheel = spin('FerrisWheel', WHEEL.x, WHEEL.z, WHEEL.hub, WHEEL.rot, lit, 'wheel');
       cars = add(new THREE.InstancedMesh(join([{ model: 'FerrisCar', x: 0, z: 0, rot: 0 }], models), plain, WHEEL.cars), 'wheel-cars') as THREE.InstancedMesh;
-      cars.frustumCulled = false;
+      // Wherever they are on it, and however high it stands over the sea.
+      cars.boundingSphere = new THREE.Sphere(new THREE.Vector3(WHEEL.x, WHEEL.hub, WHEEL.z), WHEEL.radius + 12);
       horses = spin('CarouselTurn', CAROUSEL.x, CAROUSEL.z, 0, 0, plain, 'horses');
       chairs = spin('SwingTurn', SWING.x, SWING.z, 0, 0, plain, 'chairs');
       const sail = (model: string, name: string) => { const mesh = add(new THREE.Mesh(join([{ model, x: 0, z: 0, rot: 0 }], models, true), afloat), name, false); mesh.rotation.order = 'YXZ'; return mesh; };
       for (let k = 0; k < 2; k++) launches.push(sail('Launch', `launch-${k}`));
       liner = sail('CruiseShip', 'liner');
-      for (const [mesh, reach] of [[wheel, 1400], [cars, phone ? 420 : 900], [horses, 240], [chairs, 320]] as const) shown.push({ mesh, x: WHEEL.x, z: WHEEL.z, reach });
+      for (const [mesh, reach] of [[wheel, 1400], [cars, phone ? 340 : 900], [horses, 240], [chairs, 320]] as const) shown.push({ mesh, x: WHEEL.x, z: WHEEL.z, reach });
     }
     if (!gone) people = frontPeople(group, new Map((['Figure', 'Sunbather', 'Dog', 'Surfboard'] as const).map((k) => [k, join([{ model: k, x: 0, z: 0, rot: 0 }], models)])), map, phone ? { reach: 105, share: 0.5 } : { reach: 240, share: 1 });
     for (const x of models.values()) x.geometry.dispose();

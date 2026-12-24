@@ -8,6 +8,7 @@
  */
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
+import type { ViewFollower } from '../../../src/webgpu/core/instanceCuller';
 import { FOLIAGE_KINDS, type FoliageKindId, type FoliagePlant, type FoliageSeason } from '../../../src/webgpu/index';
 import { addWorldLight, worldLight, type WorldLift } from '../../../src/kits/urban/index';
 import { TERRAIN_CELL } from './terrain';
@@ -246,11 +247,16 @@ const CROWN = { lump: 0, cone: 1, palm: 2 } as const;
 export const farCrown = (kind: FoliageKindId): number =>
   kind === 'palm' || kind === 'palmTall' || kind === 'fanPalm' ? CROWN.palm : kind === 'flameTree' || FOLIAGE_KINDS[kind].leaves === 'deciduous' ? CROWN.lump : CROWN.cone;
 
-export interface FarWoods { mesh: THREE.Mesh; count: number; dispose(): void }
+export interface FarWoods extends ViewFollower { mesh: THREE.Mesh; count: number; dispose(): void }
+/** Up to this many crowns are sorted by what is in view (a phone's and a small computer's): more would be too much to send whenever the camera turns. */
+const SORTED = 4000;
+/** How far above or below the camera a crown may stand, m. */
+const HEIGHTS = 400;
 
 /**
  * Trees past where they are drawn as trees: a few thousand plain crowns, each for a clump, so ridges and shores keep a
- * tree line against the sky. One draw. Near ones shrink into the ground as the real ones take over.
+ * tree line against the sky. One draw, and where a triangle counts only of those in view (have the culler `follow` it).
+ * Near ones shrink into the ground as the real ones take over.
  */
 export function createFarWoods(plants: readonly FoliagePlant[], season: FoliageSeason, most: number): FarWoods | null {
   const trees = plants.filter((p) => FOLIAGE_KINDS[p.kind].height >= TREE && FOLIAGE_KINDS[p.kind].trunk > 0);
@@ -269,8 +275,9 @@ export function createFarWoods(plants: readonly FoliagePlant[], season: FoliageS
     place.set([p.x, p.z, k.radius * p.scale * 2 * wide * (crown === CROWN.lump ? 1.15 : 0.95), tall * (0.92 + 0.2 * p.seed)], i * 4);
     look.set([c.r, c.g, c.b, crown], i * 4);
   }
-  g.setAttribute('aPlace', new THREE.InstancedBufferAttribute(place, 4));
-  g.setAttribute('aLook', new THREE.InstancedBufferAttribute(look, 4));
+  const placed = new THREE.InstancedBufferAttribute(place, 4), looked = new THREE.InstancedBufferAttribute(look, 4);
+  g.setAttribute('aPlace', placed);
+  g.setAttribute('aLook', looked);
   g.instanceCount = count;
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: 0, flatShading: false });
   mat.name = 'curbside-far-woods';
@@ -301,7 +308,39 @@ export function createFarWoods(plants: readonly FoliagePlant[], season: FoliageS
   mesh.name = 'curbside-far-woods';
   mesh.frustumCulled = false;
   mesh.castShadow = mesh.receiveShadow = false;
-  return { mesh, count, dispose() { g.dispose(); base.dispose(); mat.dispose(); mesh.removeFromParent(); } };
+  // Every crown, to pick the ones in view from, and which are drawn now.
+  const sorted = count <= SORTED, all = sorted ? place.slice() : place, looksAll = sorted ? look.slice() : look, drawn = new Uint16Array(sorted ? count : 0);
+  let shown = count;
+  drawn.forEach((_, i) => { drawn[i] = i; });
+  if (sorted) for (const a of [placed, looked]) a.setUsage(THREE.DynamicDrawUsage);
+  return {
+    mesh, count,
+    view(frustum, eye) {
+      if (!sorted) return;
+      const near = frustum ? treesTo.value * 0.8 : 0;
+      let n = 0, same = true;
+      for (let i = 0; i < count; i++) {
+        const x = all[i * 4], z = all[i * 4 + 1], r = all[i * 4 + 2] * 0.6 + 2;
+        if (frustum) {
+          if ((x - eye.x) ** 2 + (z - eye.z) ** 2 < near * near) continue;
+          // To the left and right only, at any height the land may have.
+          let out = false;
+          for (let k = 0; k < 2 && !out; k++) { const { normal: q, constant } = frustum.planes[k]; out = q.x * x + q.z * z + constant + q.y * eye.y + Math.abs(q.y) * HEIGHTS < -r; }
+          if (out) continue;
+        }
+        if (drawn[n] !== i) { drawn[n] = i; same = false; }
+        n++;
+      }
+      if (same && n === shown) return;
+      shown = n;
+      for (let k = 0; k < n; k++) { const i = drawn[k] * 4, o = k * 4; for (let j = 0; j < 4; j++) { place[o + j] = all[i + j]; look[o + j] = looksAll[i + j]; } }
+      // (None in view: one of no size, as a draw of nothing is a warning.)
+      if (!n) place[2] = place[3] = 0;
+      g.instanceCount = Math.max(1, n);
+      for (const a of [placed, looked]) { a.clearUpdateRanges(); a.addUpdateRange(0, Math.max(1, n) * 4); a.needsUpdate = true; }
+    },
+    dispose() { g.dispose(); base.dispose(); mat.dispose(); mesh.removeFromParent(); },
+  };
 }
 
 /** The ground's cells across its middle, by tier: the middle square is this many {@link TERRAIN_CELL}s wide. */

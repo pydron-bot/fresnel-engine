@@ -1,7 +1,7 @@
 import { readFileSync, statSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import type { Mesh } from 'three/webgpu';
+import { Frustum, Matrix4, PerspectiveCamera, Vector3, type InstancedBufferGeometry, type Mesh } from 'three/webgpu';
 import type { CityMapFile } from '../src/world/cityMap';
 import { CollisionWorld } from '../src/physics/collision';
 import { RoadGraph, WorldLift } from '../src/kits/urban/index';
@@ -17,6 +17,8 @@ import { buildLot } from '../examples/curbside-city/resort/deco';
 import { CANAL_ROUND, STAGE, TOWERS, WHEEL, beachBack, moorings, resortScenes, resortSolids, waterline } from '../examples/curbside-city/resort/layout';
 import { Mesher } from '../examples/curbside-city/resort/mesher';
 import { bridges, decks, onWalk, quays, skyway } from '../examples/curbside-city/resort/shore';
+import { createFarWoods, treesTo } from '../examples/curbside-city/island/mountainLand';
+import { FAR_CROWNS } from '../examples/curbside-city/tierSizes';
 import { parseMapFile } from '../examples/curbside-city/workshop/mapFile';
 
 const base = 'examples/public/assets/curbside/';
@@ -190,6 +192,27 @@ describe('Palmera', () => {
     for (let x = -200; x < 240; x += 24) for (let z = -420; z < 300; z += 24) for (const p of plan.cover!(x, z, 24, 1)) if (paved(p.x, p.z)) throw Error(`${p.kind} on the paving at ${p.x}, ${p.z}`);
     const garden = plan.plants.filter((p) => p.x > -81 && p.x < 7 && p.z > -293 && p.z < -187);
     expect(garden.length).toBeGreaterThan(400);
+  });
+
+  it('draws of the trees far off only those the camera looks towards, and all of those', () => {
+    const plan = planFoliage(PLACES.palmera.foliage!, { map, props: map.props ?? [], graph, field, forest: null, land: lift, own: { stands: resortSolids(scenes) } });
+    treesTo.value = 100;
+    const woods = createFarWoods(plan.plants, 'summer', FAR_CROWNS.phone)!, g = woods.mesh.geometry as InstancedBufferGeometry, placed = () => { const a = g.attributes.aPlace.array; return new Set(Array.from({ length: g.instanceCount }, (_, i) => `${a[i * 4]},${a[i * 4 + 1]}`)); };
+    const all = [...placed()].map((k) => k.split(',').map(Number)), camera = new PerspectiveCamera(70, 2.17, 0.1, 1200), frustum = new Frustum();
+    expect(all.length).toBeGreaterThan(700);
+    // Along Coral Avenue both ways, from the overlook with the town at its feet, and out toward the bay.
+    for (const [x, z, turn, most] of [[-88, 144, 0, 0.65], [-88, 144, Math.PI, 0.65], [-46, 486, 0.3, 0.9], [16, -300, -1.4, 0.4]]) {
+      camera.position.set(x, 6, z);
+      camera.rotation.set(-0.14, turn, 0, 'YXZ');
+      camera.updateMatrixWorld();
+      woods.view(frustum.setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)), camera.position);
+      const kept = placed();
+      expect(kept.size).toBeLessThan(all.length * most);
+      for (const [px, pz] of all) if (Math.hypot(px - x, pz - z) > 105 && frustum.containsPoint(new Vector3(px, 3, pz))) expect(kept.has(`${px},${pz}`), `${px}, ${pz}`).toBe(true);
+    }
+    woods.view(null, camera.position);
+    expect(placed().size).toBe(all.length);
+    woods.dispose();
   });
 
   it('ships the kit in under 700 KB, every piece it places modelled and shaded', async () => {
