@@ -1437,6 +1437,7 @@ for (const ev of traffic.consumeEvents()) console.info(ev);
 
 **`RoadGraph`** builds a road network with `createGrid(opts)`, or `fromNetwork(nodes, edges)` for map data. It has
 signalled junctions (`getSignalState`) and A* pathfinding on a binary heap. Empty graphs and dead ends are handled.
+`nearestLane` finds the carriageway at a place, and `edgesNear` every road within a distance, both without trying every road.
 
 **`TrafficSystem`** drives cars along lanes:
 
@@ -1752,6 +1753,17 @@ Run these steps in order before you ship or merge. CI runs all of them.
    - `--shots=DIR` (screenshots per page and backend)
 
    SwiftShader is slow; WEBGPU_MODULES.md cites about 0.1 fps. Pages that need warm-up set `waitFrames`.
+6. **The games and the editors.** The [support matrix](roadmap/support.md) lists a command for each claim: touch, sound,
+   offline play, updates, Studio, worlds, Director and Curbside's maps. They need `build:demo` too, except the Scenes
+   and Worlds editors, and draw in software. Options:
+   - `FRESNEL_GPU=1` opens a window on the machine's own Vulkan GPU instead.
+   - `CHECK_RESULTS=DIR` saves a picture of each page as the check ends (not the offline checks). CI keeps them when a
+     job fails.
+   - `ROADMAP_SHOTS=DIR` saves the pictures a check takes on the way, at full resolution. Without it the checks draw
+     at half the resolution, which is much quicker.
+
+   In your own check, use `launchGpuBrowser()` from `scripts/headless-gpu.mjs`, and `checkScale` as the
+   page's `deviceScaleFactor`.
 
 6. **`npm run test:external`.** After `npm run build`. Packs the library, installs it in a copy of Storm Rescue outside
    the repository and builds, plays, updates and rolls back that game

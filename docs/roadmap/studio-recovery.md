@@ -23,13 +23,13 @@
 
 `tools/editor/autosave.ts` reads a small per-slot index and checks the expected revision in the same IndexedDB transaction that writes the project and index. Each tab queues its own writes. A stale save gets a private copy key. Promotion checks both displayed revisions and stores the displaced project, chosen project and index atomically. An aborted transaction leaves the previous committed state intact. The browser controls storage quota and persistence.
 
-Run these checks on a Linux host with Chromium and Xvfb installed.
+Browser checks draw in software and need no display. `FRESNEL_GPU=1` runs one in a window on the machine's own Vulkan driver instead (under `xvfb-run -a` on Linux without a desktop).
 
 ```sh
 node_modules/.bin/tsc -p tools/editor
 node_modules/.bin/vite build --config tools/editor/vite.config.ts
-xvfb-run -a node tools/editor/recovery-smoke.mjs
-xvfb-run -a node tools/editor/recovery-smoke.mjs --webgpu
+node tools/editor/recovery-smoke.mjs
+node tools/editor/recovery-smoke.mjs --webgpu
 ```
 
 The tests share one browser context across two pages. They import a Curbside crow, edit concurrently, reject a stale promotion, export a project, reload and restore its embedded model. A separate storage test writes 2,000 nodes with an 8 MiB synthetic binary payload, checks competing writes, rejects stale deletion and verifies the promoted data. The payload tests serialization and storage. The test does not render 2,000 models. Another case reads a legacy draft and checks that a failed clone leaves the old revision readable and subsequent queued writes succeed. Set `STUDIO_SHOTS` to an existing directory to save the narrow-layout recovery dialog.

@@ -1,20 +1,18 @@
 import { preview } from 'vite';
-import { chromium } from 'playwright';
+import { checkScale, launchGpuBrowser } from './headless-gpu.mjs';
 import assert from 'node:assert/strict';
 const server = process.env.GAME_BASE ? null : await preview({ preview: { host: '127.0.0.1', port: 0 } });
 const base = process.env.GAME_BASE || server.resolvedUrls.local[0];
-const browser = await chromium.launch({
-  headless: false,
-  args: ['--use-angle=vulkan', '--enable-features=Vulkan,VulkanFromANGLE', '--enable-unsafe-webgpu'],
-});
+const browser = await launchGpuBrowser();
 const page = await browser.newPage({
   viewport: { width: 390, height: 790 },
+  deviceScaleFactor: checkScale,
   isMobile: true,
   hasTouch: true,
   serviceWorkers: 'block',
 });
 const errors = [];
-page.setDefaultTimeout(100000);
+page.setDefaultTimeout(240000);
 page.on('pageerror', (e) => {
   errors.push(e.message);
   console.error(e);
@@ -68,7 +66,11 @@ try {
   await tap('+ Linked line');
   await tap('Undo');
   await tap('Cinema');
-  await page.waitForFunction(() => document.querySelector('#stage').width > 300);
+  await page.waitForFunction(() => {
+    // The preview has drawn once it has sized its canvas to the page, at whatever scale this check draws.
+    const stage = document.querySelector('#stage');
+    return stage.clientWidth > 300 && stage.width === Math.floor(stage.clientWidth * Math.min(devicePixelRatio, 1.5));
+  });
   await tap('+ Person');
   await page.getByLabel('Animation', { exact: true }).selectOption('Cheer');
   await tap('Undo');

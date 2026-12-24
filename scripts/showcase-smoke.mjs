@@ -1,7 +1,7 @@
-import { chromium } from 'playwright';
 import { preview } from 'vite';
 import { existsSync, readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
+import { launchGpuBrowser } from './headless-gpu.mjs';
 
 const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
 const server = process.env.BAY_BASE
@@ -10,7 +10,7 @@ const server = process.env.BAY_BASE
       build: { outDir: process.env.BAY_DIST ?? '../dist-demo' },
       preview: { host: '127.0.0.1', port: 0 },
     });
-const browser = await chromium.launch();
+const browser = await launchGpuBrowser();
 try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
   const errors = [];

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { verifyOffline } from './standalone-offline.mjs';
 
-const query = '?play=1&map=city&view=chase&tier=phone&backend=webgl&seed=17';
+const query = '?play=1&map=city&view=chase&tier=phone&backend=webgpu&seed=17';
 await verifyOffline({
   game: 'CURBSIDE',
   example: 'curbside-city',

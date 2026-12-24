@@ -1,5 +1,19 @@
 # Curbside
 
+## [0.99.28] - 2026-12-24 — Your runs, replayed
+
+Replay shows your own After Hours runs again. Since December 20 it had looked for them in the wrong place and showed the example route instead. The runs themselves were saved all along: open Replay and your fastest are there.
+
+## [0.99.27] - 2026-12-23 — Lighter traffic
+
+Cars, people and police take much less of the processor, most of all in busy streets. That leaves more of each frame for the picture, and fewer pauses while memory is tidied up. Everyone drives and walks as they did.
+
+## [0.99.26] - 2026-12-23 — Room for more
+
+A busy street is much less work to draw on phones. People, dogs, props and flying glass are skipped until they come into view. Kerbs, street furniture, shop signs and each weapon are now a single piece instead of many, and the streets look as they did.
+
+Dogs and wildlife have their coats back: they had all turned white.
+
 ## [0.99.25] - 2026-12-23 — Words in the street
 
 Drivers get out after a real crash and have it out: words, sometimes blows, until the police or a tow truck turn up. Hit somebody yourself and they may want a word with you. Road rage ends in an argument or a chase, and on bends the cars pull onto the verge so everyone else gets by.

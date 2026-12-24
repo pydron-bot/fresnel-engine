@@ -53,7 +53,7 @@ Preview listens on port 4179 by default. Publish all of `dist-curbside/` at a si
 
 Use HTTPS or loopback, redirect bare directories to their trailing slash, serve `sw.js` as JavaScript with revalidation enabled and `manifest.webmanifest` as `application/manifest+json`. Keep missing paths as 404 responses. The [shared build plugin](../../scripts/standalone-pwa.ts) fingerprints all shipped files and the [worker](../../src/offline/worker.ts). A changed file rotates the cache even if the version stays the same. Use separate installation directories for Curbside and TETHER.
 
-The [Chromium check](../../scripts/curbside-offline.mjs) validates installation metadata, the cache inventory, root and nested scopes, versioned asset requests and offline driving with the HTTP cache cleared and server refusing file requests. It also downloads a campaign backup and verifies editing, undo, slot persistence and an isolated test drive offline. Set `CURBSIDE_DIST` to test another directory. Use `CURBSIDE_GPU=1` with a Vulkan-capable display for GPU-assisted Chromium. Physical iPhone performance and the OS-level home-screen flow still need device testing.
+The [Chromium check](../../scripts/curbside-offline.mjs) validates installation metadata, the cache inventory, root and nested scopes, versioned asset requests and offline driving with the HTTP cache cleared and server refusing file requests. It also downloads a campaign backup and verifies editing, undo, slot persistence and an isolated test drive offline. Set `CURBSIDE_DIST` to test another directory. Use `FRESNEL_GPU=1` with a Vulkan-capable display for GPU-assisted Chromium. Physical iPhone performance and the OS-level home-screen flow still need device testing.
 
 ## Upgrade rehearsal in 0.95.0
 
