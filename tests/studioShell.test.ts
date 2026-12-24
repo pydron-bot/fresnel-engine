@@ -1,0 +1,70 @@
+import { expect, it } from 'vitest';
+import {
+  DriveTest,
+  duplicate,
+  nodes,
+  provingGround,
+  reorder,
+  setNodes,
+  subtree,
+  carAt,
+} from '../examples/studio/shell/document';
+import { emptyTile } from '../src/experimental/worldTiles';
+import { encodeScene } from '../src/experimental/scene';
+import { GameProject, MemoryProjectBackend, ProjectStore } from '../src/experimental/projectStore';
+
+it('runs the real preset on a detached test drive', () => {
+  const doc = provingGround(),
+    original = encodeScene(doc);
+  const car = nodes(doc)[0];
+  const run = (grip: number) => {
+    const test = new DriveTest({ ...car, drive: { preset: 'sedan', grip } }, Math.PI);
+    for (let i = 0; i < 100; i++) test.step();
+    return test.state.x;
+  };
+  expect(Math.abs(run(0.75) - run(1.3))).toBeGreaterThan(0.05);
+  expect(encodeScene(doc)).toBe(original);
+});
+it('duplicates a whole subtree once, preserving sibling order and new parent links', () => {
+  const doc = provingGround(),
+    [car, child] = doc.nodes;
+  const [copy] = duplicate(doc, new Set([car.id, child.id]));
+  expect(subtree(doc, new Set([copy]))).toHaveLength(subtree(doc, new Set([car.id])).length);
+  reorder(doc, new Set([car.id]), 1);
+  expect(doc.nodes.filter((n) => !n.parent)[1]).toBe(car);
+  encodeScene(doc);
+});
+it('moves children across tile boundaries and refuses absent tiles', () => {
+  const world = {
+    version: 1 as const,
+    name: 'Track',
+    spawn: [0, 0] as [number, number],
+    tiles: [emptyTile(0, 0), emptyTile(1, 0)],
+  };
+  const list = carAt([21, 0, 0]);
+  setNodes(world, list);
+  expect(world.tiles[1].nodes).toEqual(list);
+  list[0].position[0] = 100;
+  expect(() => setNodes(world, list)).toThrow(/tile/);
+});
+it('undoes across documents and reopens the redo stack', async () => {
+  const store = new ProjectStore(new MemoryProjectBackend());
+  const p: GameProject = await store.create('Workshop');
+  let a = '',
+    b = '';
+  await p.commit('Start', async (d) => {
+    a = await d.add('scene', 'Track', provingGround());
+    b = await d.add('scene', 'Garage', provingGround());
+  });
+  for (const id of [a, b])
+    await p.commit('Tune', async (d) => {
+      const data = await p.read<ReturnType<typeof provingGround>>(id);
+      nodes(data)[0].drive!.grip = 1.2;
+      await d.write(id, data);
+    });
+  const { project } = await store.open(p.id);
+  await project.undo();
+  await project.undo();
+  for (const id of [a, b]) expect(nodes(await project.read(id))[0].drive!.grip).toBe(1);
+  expect((await store.open(p.id)).project.redoLabel).toBe('Tune');
+});

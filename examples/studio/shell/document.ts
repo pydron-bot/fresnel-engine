@@ -1,0 +1,160 @@
+import { selectionRoots } from '../../../src/experimental/hierarchy';
+import { box, type SceneDocument, type SceneNode, type Triple } from '../../../src/experimental/scene';
+import type { WorldProjectDocument } from '../../../src/experimental/projectPack';
+import { tileAt, tileKey } from '../../../src/experimental/worldTiles';
+import { HANDLING_GRIP_RANGE, tuneSpec } from '../../../src/physics/handlingTuning';
+import { createVehicleState, stepVehicle, type VehicleControls } from '../../../src/physics/arcadeVehicle';
+import { VEHICLE_SPECS } from '../../curbside-city/vehicles';
+
+export type Layout = SceneDocument | WorldProjectDocument;
+export type Drive = { preset: keyof typeof VEHICLE_SPECS; grip: number };
+export type Item = SceneNode & { drive?: Drive };
+export const nodes = (doc: Layout): Item[] => ('tiles' in doc ? doc.tiles.flatMap((t) => t.nodes) : doc.nodes);
+export const uid = () => crypto.randomUUID();
+export const label = (n: SceneNode) => n.name ?? n.id;
+export function spec(drive: Drive) {
+  const [min, max] = HANDLING_GRIP_RANGE;
+  if (
+    !Object.hasOwn(VEHICLE_SPECS, drive.preset) ||
+    !Number.isFinite(drive.grip) ||
+    drive.grip < min ||
+    drive.grip > max
+  )
+    throw Error('Choose a vehicle and a valid grip.');
+  return tuneSpec(VEHICLE_SPECS[drive.preset], drive);
+}
+
+/** Both manual and repeatable cornering runs advance the same fixed-step simulation. */
+export class DriveTest {
+  readonly state;
+  readonly tuning;
+  ticks = 0;
+  constructor(car: Item, heading: number) {
+    this.state = createVehicleState(car.position[0], car.position[2], heading);
+    this.tuning = spec(car.drive!);
+  }
+  step(controls?: VehicleControls) {
+    stepVehicle(
+      this.state,
+      controls ?? { throttle: 1, steer: this.ticks >= 42 ? 0.95 : 0, handbrake: false },
+      this.tuning,
+      1 / 60,
+    );
+    this.ticks++;
+  }
+}
+
+/** Repartition by the root after a move. A child never moves into another tile by itself. */
+export function setNodes(doc: Layout, list: Item[]) {
+  if (!('tiles' in doc)) {
+    doc.nodes = list;
+    return;
+  }
+  const tiles = new Map(doc.tiles.map((t) => [tileKey(t.x, t.z), t]));
+  const byId = new Map(list.map((n) => [n.id, n]));
+  const groups = new Map(doc.tiles.map((t) => [t, [] as Item[]]));
+  for (const n of list) {
+    let root = n;
+    while (root.parent !== null) root = byId.get(root.parent)!;
+    const tile = tiles.get(tileKey(...tileAt(root.position[0], root.position[2])));
+    if (!tile) throw Error('Move inside the world. That tile does not exist.');
+    groups.get(tile)!.push(n);
+  }
+  for (const [t, items] of groups) t.nodes = items;
+}
+export function roots(doc: Layout, ids: Set<string>): Item[] {
+  return selectionRoots({ version: 1, nodes: nodes(doc) }, ids);
+}
+export function subtree(doc: Layout, ids: Set<string>) {
+  const all = nodes(doc);
+  const children = new Map<string, string[]>();
+  for (const n of all)
+    if (n.parent !== null) {
+      if (!children.has(n.parent)) children.set(n.parent, []);
+      children.get(n.parent)!.push(n.id);
+    }
+  const found = new Set(ids);
+  for (const id of found) for (const child of children.get(id) ?? []) found.add(child);
+  return all.filter((n) => found.has(n.id));
+}
+export function duplicate(doc: Layout, ids: Set<string>) {
+  const group = subtree(doc, ids);
+  const keys = new Map(group.map((n) => [n.id, uid()]));
+  const copies = structuredClone(group);
+  for (const n of copies) {
+    n.id = keys.get(n.id)!;
+    if (n.parent !== null && keys.has(n.parent)) n.parent = keys.get(n.parent)!;
+    else {
+      n.position[0] += 0.6;
+      n.name = label(n) + ' copy';
+    }
+  }
+  const chosen = roots(doc, ids).map((n) => keys.get(n.id)!);
+  setNodes(doc, [...nodes(doc), ...copies]);
+  return chosen;
+}
+export function reorder(doc: Layout, ids: Set<string>, direction: number) {
+  for (const part of 'tiles' in doc ? doc.tiles : [doc]) {
+    const list = part.nodes;
+    const siblings = new Map<string | null, number[]>();
+    list.forEach((n, i) => {
+      if (!siblings.has(n.parent)) siblings.set(n.parent, []);
+      siblings.get(n.parent)!.push(i);
+    });
+    for (const indexes of siblings.values()) {
+      if (direction > 0) indexes.reverse();
+      for (let i = 1; i < indexes.length; i++) {
+        const a = indexes[i],
+          b = indexes[i - 1];
+        if (ids.has(list[a].id) && !ids.has(list[b].id)) [list[a], list[b]] = [list[b], list[a]];
+      }
+    }
+  }
+}
+
+export function block(name: string, position: Triple, scale: Triple, color: string): Item {
+  const n = box(uid());
+  n.name = name;
+  n.position = position;
+  n.scale = scale;
+  n.surface.color = color;
+  return n;
+}
+export function carAt(position: Triple) {
+  const car: Item = { ...box(uid()), name: 'Rally car', position, group: true, drive: { preset: 'sedan', grip: 1 } };
+  const parts = [
+    block('Body', [0, 0.55, 0], [1.86, 0.56, 4.1], '#fe643a'),
+    block('Glazing', [0, 0.99, 0.08], [1.64, 0.48, 2.22], '#233851'),
+    block('Roof', [0, 1.25, 0.12], [1.66, 0.1, 2.14], '#ffc157'),
+    block('Splitter', [0, 0.3, -2.05], [1.84, 0.12, 0.14], '#182438'),
+  ];
+  for (const side of [-1, 1]) {
+    parts.push(
+      block('Headlamp', [side * 0.61, 0.64, -2.06], [0.46, 0.16, 0.04], '#fff2ca'),
+      block('Tail lamp', [side * 0.6, 0.67, 2.06], [0.52, 0.13, 0.05], '#a61230'),
+    );
+    for (const z of [-1.31, 1.27]) {
+      parts.push(
+        block('Tyre', [side * 0.91, 0.34, z], [0.25, 0.68, 0.7], '#1c2535'),
+        block('Hub', [side * 1.04, 0.34, z], [0.03, 0.34, 0.34], '#afc6cc'),
+      );
+    }
+  }
+  return [car, ...parts.map((n) => ({ ...n, parent: car.id }))];
+}
+export function provingGround(): SceneDocument {
+  const list = carAt([0, -0.44, 4]);
+  list.push(block('Test track', [0, -0.5, 0], [29, 0.09, 39], '#414f63'));
+  for (const side of [-1, 1]) {
+    list.push(block('Edge line', [side * 4, -0.44, 0], [0.12, 0.012, 39], '#ffc763'));
+    for (let i = 0; i < 10; i++) {
+      const z = i * 4 - 18;
+      list.push(block('Kerb', [side * 4.28, -0.39, z], [0.38, 0.16, 4], i % 2 ? '#f05f48' : '#fff7db'));
+      if (side === 1) list.push(block('Lane dash', [-1.85, -0.44, z], [0.12, 0.01, 2], '#ecf5fc'));
+      const tree = block('Pine', [side * (15 + (i % 3)), -0.5, z], [2, 2 + (i % 3), 2], '#337870');
+      tree.prop = 'pine';
+      list.push(tree);
+    }
+  }
+  return { version: 1, nodes: list };
+}
