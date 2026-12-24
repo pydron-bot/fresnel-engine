@@ -22,8 +22,8 @@ import {
   GLOW,
   type FxEmit,
   type ParticleSystem,
-  type RibbonKind,
 } from '../../src/index';
+import type { RibbonKind } from '../../src/kits/vehicles/index';
 import {
   isLoose,
   SURFACE,
