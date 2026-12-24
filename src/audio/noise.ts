@@ -12,3 +12,13 @@ export function getNoiseBuffer(ctx: BaseAudioContext): AudioBuffer {
   }
   return buf;
 }
+
+/**
+ * A gain that is shut until its first event. A plain one is open until then, and an event a rounding error after its
+ * source's first sample lets that sample through at full strength: a click.
+ */
+export function envelope(ctx: BaseAudioContext): GainNode {
+  const g = ctx.createGain();
+  g.gain.value = 0;
+  return g;
+}

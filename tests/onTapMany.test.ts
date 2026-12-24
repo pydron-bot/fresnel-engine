@@ -12,6 +12,9 @@ class FakeEl extends EventTarget {
   constructor(private readonly r: { left: number; top: number; right: number; bottom: number }) {
     super();
   }
+  contains(el: unknown) {
+    return el === this;
+  }
   getBoundingClientRect() {
     return { ...this.r, x: this.r.left, y: this.r.top, width: this.r.right - this.r.left, height: this.r.bottom - this.r.top };
   }
@@ -41,6 +44,23 @@ describe('onTap with many controls', () => {
     el.disabled = true;
     window.dispatchEvent(pointer('pointerup', 10, 10));
     expect(count).toBe(0);
+  });
+
+  it('keeps the mouse press a browser sends after a tap from what the tap has just opened there', () => {
+    const button = new FakeEl({ left: 0, top: 0, right: 100, bottom: 40 });
+    onTap(button as unknown as HTMLElement, () => {});
+    const press = (x = 50, y = 20) => {
+      const e = Object.assign(new Event('mousedown', { cancelable: true }), { clientX: x, clientY: y });
+      window.dispatchEvent(e); // its target is not the button
+      return e.defaultPrevented;
+    };
+    expect(press()).toBe(false);
+    tap(button, 50, 20);
+    expect(press()).toBe(true);
+    expect(press(300, 300)).toBe(false);
+    // A finger put on the slider itself moves it, however soon.
+    window.dispatchEvent(pointer('pointerdown', 50, 20, 3));
+    expect(press()).toBe(false);
   });
 
   it('a touch tap fires the control pressed, whichever was bound first', () => {

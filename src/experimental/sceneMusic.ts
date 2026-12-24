@@ -1,20 +1,31 @@
+import { COMP_TONES, KIT_DRUMS } from '../audio/bandKit';
+import { parseKey } from '../audio/chords';
 import { DRUMS } from '../audio/drums';
+import { MUSIC_LAYERS, MUSIC_OVERLAYS, MUSIC_USES, type LeadTone, type MusicDef, type MusicDrum } from '../audio/musicTypes';
 import { refuseNewer } from './formatVersion';
-import { MUSIC_USES, type MusicDef } from '../audio/musicTypes';
 
 export const MUSIC_BYTES = 256 * 1024;
+const LEADS = [
+  'flute', 'soft', 'glass', 'saw', 'piano', 'violin', 'square', 'pulse', 'trumpet', 'sax', 'fuzz', 'organ', 'whistle', 'melodica', 'harmonica',
+  'super', 'marimba', 'kalimba', 'keys', 'bell', 'nylon', 'steel', 'clean', 'muted', 'banjo',
+] as const satisfies readonly LeadTone[];
+const SOUNDS: ReadonlySet<string> = new Set([...DRUMS, ...KIT_DRUMS]);
+const LAYERS: ReadonlySet<string> = new Set([...MUSIC_LAYERS, ...MUSIC_OVERLAYS]);
 export const musicChoices = {
   use: MUSIC_USES,
   padTone: ['warm', 'soft', 'hollow', 'glass', 'strings', 'choir-ah', 'choir-oo', 'organ', 'brass'],
   bellTone: ['glass', 'soft', 'metal', 'pluck', 'marimba', 'kalimba', 'keys', 'harp', 'piano'],
-  leadTone: ['flute', 'soft', 'glass', 'saw', 'piano', 'violin'],
+  leadTone: LEADS,
+  counterTone: LEADS,
+  compTone: COMP_TONES,
   arpTone: ['pluck', 'square', 'glass', 'saw', 'string', 'marimba', 'piano', 'bowed'],
   arpMode: ['up', 'down', 'updown', 'random', 'chord'],
   arpRate: ['4ths', '8ths', 'triplets', '16ths'],
   leadStep: ['8ths', '4ths', '16ths'],
+  counterStep: ['8ths', '4ths', '16ths'],
   bellStep: ['8ths', '4ths', '16ths'],
   order: ['drift', 'cycle'],
-  basslineTone: ['synth', 'strings'],
+  basslineTone: ['synth', 'strings', 'sub', 'reese', 'acid', 'square', 'fm', 'finger', 'slap', 'double'],
   choirVowel: ['ah', 'oo'],
   scoreThen: ['repeat', 'drift'],
 } as const;
@@ -75,6 +86,12 @@ export function validateMusic(value: unknown): asserts value is MusicDef {
     'calls',
     'grit',
     'lofi',
+    'comp',
+    'counter',
+    'duck',
+    'duckRelease',
+    'feedback',
+    'echoBeats',
   ] as const)
     if (m[k] !== undefined) number(m[k], k);
   for (const k of [
@@ -92,6 +109,10 @@ export function validateMusic(value: unknown): asserts value is MusicDef {
   ] as const)
     if (m[k] !== undefined) number(m[k], k, k === 'glide' ? 1200 : 120);
   if (m.echoSync !== undefined) check(typeof m.echoSync === 'boolean', 'echo sync');
+  if (m.swingAll !== undefined) check(typeof m.swingAll === 'boolean', 'swing');
+  if (m.compPan !== undefined) number(m.compPan, 'rhythm pan', 1, -1);
+  if (m.measure !== undefined) check(Number.isInteger(m.measure) && m.measure >= 1 && m.measure <= 4, 'measure');
+  if (m.key !== undefined) check(parseKey(text(m.key, 'key', 32)), 'key');
   if (m.seed !== undefined) check(Number.isSafeInteger(m.seed), 'seed');
   if (m.pulseRate !== undefined) number(m.pulseRate, 'tempo', 300, 20);
   if (m.arpShift !== undefined) number(m.arpShift, 'arp shift', 4, -4);
@@ -102,10 +123,32 @@ export function validateMusic(value: unknown): asserts value is MusicDef {
   }
   if (m.scoreThenLayers !== undefined) text(m.scoreThenLayers, 'layers');
   if (m.bassline !== undefined) check(/^[xXoO5.\s|-]*$/.test(text(m.bassline, 'bassline')), 'bassline');
-  for (const tr of rows(m.drumTracks, 'tracks', 8)) {
-    check(DRUMS.includes(tr.sound) && /^[xXoO.\s|-]*$/.test(text(tr.steps, 'steps')), 'drum track');
-    number(tr.level, 'drum gain');
-    if (tr.pan !== undefined) number(tr.pan, 'drum pan', 1, -1);
+  const tracks = (list: MusicDrum[] | undefined): void => {
+    for (const tr of rows(list, 'tracks', 8)) {
+      check(SOUNDS.has(tr.sound) && /^[xXoO.\s|-]*$/.test(text(tr.steps, 'steps')), 'drum track');
+      number(tr.level, 'drum gain');
+      if (tr.pan !== undefined) number(tr.pan, 'drum pan', 1, -1);
+    }
+  };
+  tracks(m.drumTracks);
+  const beats = m.beats ?? {};
+  check(typeof beats === 'object' && !Array.isArray(beats) && Object.keys(beats).length <= 24, 'beats');
+  for (const beat of Object.values(beats)) tracks(beat);
+  if (m.sends !== undefined) {
+    check(m.sends && typeof m.sends === 'object' && !Array.isArray(m.sends), 'sends');
+    for (const [layer, pair] of Object.entries(m.sends)) {
+      check(LAYERS.has(layer) && Array.isArray(pair) && pair.length === 2, 'sends');
+      for (const v of pair) number(v, 'send', 2);
+    }
+  }
+  if (m.overlays !== undefined) {
+    const o = m.overlays;
+    check(o && typeof o === 'object' && !Array.isArray(o), 'overlays');
+    if (o.drive !== undefined) check(Object.hasOwn(beats, text(o.drive, 'overlay drums', 48)), 'overlay drums');
+    if (o.ostinato !== undefined) check(/^[\d.\s|-]*$/.test(text(o.ostinato, 'overlay figure')), 'overlay figure');
+    if (o.ostinatoTone !== undefined) check((musicChoices.arpTone as readonly string[]).includes(o.ostinatoTone), 'overlay tone');
+    for (const k of ['driveLevel', 'ostinatoLevel', 'pulse'] as const) if (o[k] !== undefined) number(o[k], 'overlay level');
+    if (o.ostinatoShift !== undefined) number(o.ostinatoShift, 'overlay octave', 4, -4);
   }
   for (const s of rows(m.sections, 'mood sections', 64)) {
     text(s.layers, 'layers');
@@ -132,7 +175,9 @@ export function validateMusic(value: unknown): asserts value is MusicDef {
     const bars = rows(s.bars, 'bars', 64);
     check(bars.length, 'empty section');
     for (const b of bars) {
-      for (const k of ['chord', 'bass', 'melody', 'bells'] as const) if (b[k] !== undefined) text(b[k], k);
+      for (const k of ['chord', 'bass', 'melody', 'bells', 'counter', 'line', 'comp', 'voicing', 'beat'] as const) if (b[k] !== undefined) text(b[k], k);
+      if (b.comp) check(/^[xXo.\s|-]*$/.test(b.comp), 'rhythm part');
+      if (b.beat) check(Object.hasOwn(beats, b.beat), 'beat');
       if (b.chord) check(b.chord.trim().split(/[\s,]+/).length <= 16, 'chord size');
     }
   }
