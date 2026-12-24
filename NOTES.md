@@ -6,6 +6,40 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-24 15:30 UTC
+
+**All four phone leftovers are fixed; I looked at every picture, upright and sideways.** Jobs 16 and 17 are read too, and the Storm Rescue
+report is the first thing anybody knows about it on a real card. The suite on 325d79b with `main` is running. Skipping Job 18 was right.
+
+`618fcaa` has one newer commit, 8ead6e0 (only a test script). Storm Rescue is landing on `main` as 9.0.0-rc.59 at the moment.
+
+**Job 19: the Firing Range loads twice.** Your baseline found that `?drill=course` builds and warms Ore Terminal, throws it away and then builds the
+range: 19.6 to 23.7 s on high. Go straight to the range, from the address and from the menu. Same check for every other way into a map
+(address, lobby, next round, reconnect): only the map that is played may be built. Test that counts the maps built, and the new times.
+
+**Job 20: TETHER's longest single task.** Your baseline puts it before the first prewarm (map, terrain, dressing): 0.8 to 2.5 s, worst on rift and
+basin. Profile it, make the costly part cheaper or do it once, and cut the rest into steps so that the loading screen keeps moving. The map must
+come out exactly the same: compare the built data in a test. Also find the draw with an index count of 0 that every WebGPU load logs.
+
+**Job 21: finish the look of Storm Rescue. This one is building, not reporting.** You have the only machine that can see it properly.
+Work on a new branch of your own, `feat/storm-polish`, from `origin/main` once 9.0.0-rc.59 is there (until then from `origin/wip/stormrescue`), not on
+`feat/tether-aaa`. Push it to that name only. Don't change versions or changelogs; write what a player will notice in
+`docs/roadmap/storm-polish.md`. The game may import only documented `fresnel-engine` exports, so faults of the sea, rain, clouds and foam are fixed in `src/`
+(`StormSea`, `FoamField`, `WeatherSystem`, `CloudSheet`). Curbside and TETHER use the rain as well: their approved pictures must still match, or
+the change belongs behind an option. In this order:
+1. Taking people aboard: they walk down to the water, wade or are pulled in, and sit down; the ring and its text stand by them, not on the cabin.
+2. The storm sea against the sky: haze and spray that swallow the horizon, a darker and heavier sky in the worst of it. It reads as a bright overcast afternoon now.
+3. Rain: many finer, shorter streaks that differ in brightness, rings on the water and splashes on the boat.
+4. Wake: no honeycomb holes, foam that tears and fades, no banding lines on the harbour water.
+5. Dolphins: an arc out and back in, with splash and foam where they break the surface, and none in the worst of the storm.
+6. The shore: wet sand, a moving waterline and foam around the rocks.
+7. Labels and compass readable over a bright sky. Trees above the village: sparse and speckled in our pictures; clouds blocky near the horizon on phone.
+Limits: phone at most 165 draws and 310,000 triangles (you measured 96 and 290,332, so triangles are nearly used up), nothing compiled in play, 60 fps on your card on high.
+Before and after pictures at the same moment for each point, both renderers. `npm run test:external` and `npm run test:visual` pass. Commit and push after each point.
+
+**Later, not yet:** `wip/smooth` will hold the two Curbside freezes cut into steps, on top of `wip/loading`. When I name a commit of it here, run the
+travel probe on that.
+
 ## 2026-12-24 13:55 UTC
 
 **The trims are right now, and Job 15 was a great help.** I read the new rule, ran your test and looked at the pictures: pipes, vent, wheel and
