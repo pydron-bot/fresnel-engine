@@ -181,12 +181,13 @@ export async function prepareAurora(pause: () => Promise<void>): Promise<void> {
   }
 }
 
+const swell = lattice(97), flare = lattice(131);
+
 /** The light over a valley: how much the aurora shows, and what the four sets of rays give of it, at a time in seconds. */
 export function auroraWeights(time: number, out: number[] = []): number[] {
-  const slow = lattice(97), flare = lattice(131);
   // The wave of brightness runs along the curtains, slower and faster, and always the same way.
-  const wave = time * 0.13 + 3 * slow(time * 0.031);
-  const much = 0.72 + 0.3 * slow(time * 0.017 + 9) + 0.75 * ease((flare(time * 0.041) - 0.66) / 0.3);
+  const wave = time * 0.13 + 2.5 * swell(time * 0.031);
+  const much = 0.72 + 0.3 * swell(time * 0.017 + 9) + 0.75 * ease((flare(time * 0.041) - 0.66) / 0.3);
   for (let k = 0; k < 4; k++) out[k] = much * (0.16 + 1.15 * (0.5 + 0.5 * Math.cos(wave - (k * TAU) / 4)));
   return out;
 }
