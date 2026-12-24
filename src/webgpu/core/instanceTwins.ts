@@ -9,7 +9,11 @@
  * frame's matrices where there are motion vectors. Only where that is all there is to it: the same material and
  * everything else three goes by, and nothing else of the first mesh's in the result (`range()` makes values per copy).
  * Anything else is built as three does.
- * WebGPU, where the matrices are in a storage buffer (`stableShaders.ts`).
+ *
+ * WebGPU reads the matrices from a storage buffer (`stableShaders.ts`). WebGL 2 has none, and three writes the number
+ * of copies into the code: here it reads the matrices as instanced vertex attributes, as three does for a mesh with
+ * more copies than fit a uniform buffer. That takes 4 attributes (8 with motion vectors) of the 16 many devices have,
+ * so a shader that would need more than there are is built three's own way.
  */
 import * as THREE from 'three/webgpu';
 import { STABLE, stabilizeInstances } from './stableShaders';
@@ -296,7 +300,7 @@ export function shareInstanceBuilds(renderer: THREE.WebGPURenderer, check?: (our
   const nodes = (renderer as unknown as { _nodes?: Nodes })._nodes;
   const { isWebGPUBackend, gl } = renderer.backend as unknown as { isWebGPUBackend?: boolean; gl?: WebGL2RenderingContext };
   let saved = 0;
-  if (!isWebGPUBackend || !nodes?.nodeBuilderCache || typeof nodes.getForRender !== 'function') return () => 0;
+  if (!(isWebGPUBackend || gl) || !nodes?.nodeBuilderCache || typeof nodes.getForRender !== 'function') return () => 0;
   const inputs = isWebGPUBackend ? Infinity : (gl!.getParameter(gl!.MAX_VERTEX_ATTRIBS) as number);
   watchLastFrames();
 

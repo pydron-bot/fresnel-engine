@@ -128,7 +128,7 @@ describe('shareInstanceBuilds', () => {
   ]);
   const event = (s: BuiltState, type: string) => [...s.updateBeforeNodes, ...s.updateAfterNodes].filter((n: any) => n.eventType === type) as { callback(frame?: object): void }[];
 
-  for (const language of ['wgsl'] as const) {
+  for (const language of ['wgsl', 'glsl'] as const) {
     for (const velocity of [false, true]) {
       it(`${language}${velocity ? ' with motion vectors' : ''}: builds once, each mesh reads its own, and it is what three would build`, () => {
         const r = renderer(language, { velocity });
@@ -190,7 +190,7 @@ describe('shareInstanceBuilds', () => {
     expect(r.builds()).toBe(2);
   });
 
-  it.skip('on WebGL 2, a shader with no vertex inputs left for the matrices is built as three builds it', () => {
+  it('on WebGL 2, a shader with no vertex inputs left for the matrices is built as three builds it', () => {
     const wide = geometry.clone();
     const n = wide.attributes.position.count;
     const rows = Array.from({ length: 7 }, (_, i) => `extra${i}`);
@@ -211,7 +211,7 @@ describe('shareInstanceBuilds', () => {
     }
   });
 
-  it.skip('on WebGL 2, uploads what changed since the mesh was last drawn, however its shaders take turns', () => {
+  it('on WebGL 2, uploads what changed since the mesh was last drawn, however its shaders take turns', () => {
     const r = renderer('glsl');
     const [a, b] = [fresh(4), fresh(9)];
     const states = [r.draw(a), r.draw(b)];
