@@ -191,7 +191,8 @@ if (import.meta.env.PROD) void installOffline({ onChange: (status) => showOfflin
 
 - **First visit.** Every file is stored in the background. `state` goes from `installing` to `ready`, also on the page
   as `<html data-offline="ready">`. After that the game starts without a network. `offlineText(status)` says it in
-  words, with the size: “Ready to play offline · 64 MB”. `watchOffline` follows it from a settings screen.
+  words, with the size: “Ready to play offline · 64 MB”. `watchOffline` follows the same
+  `OfflineStatus` from a settings screen.
 - **When it goes wrong.** A download that broke off goes on where it stopped, with the next connection or launch. A
   file the browser has cleared is fetched again. With no space left, `state` is `unavailable` and `why` is `full`.
 - **A new release.** Publish the new build over the old one. It is downloaded while the player plays on
