@@ -48,7 +48,8 @@ export function starlight(d: N, time: N): N {
       const tint = fract(roll.mul(37)).toVar();
       const twinkle = sin(time.mul(tint.mul(2.2).add(1.3)).add(roll.mul(900))).mul(0.2).add(0.8);
       const colour = mix(vec3(0.68, 0.81, 1), vec3(1, 0.8, 0.56), smoothstep(0.5, 1, tint));
-      light.assign(colour.mul(disc.mul(disc)).mul(bright).mul(twinkle));
+      // On a screen of few pixels a star can't be smaller than one, so it is dimmer.
+      light.assign(colour.mul(disc.mul(disc)).mul(bright).mul(twinkle).mul(clamp(screenSize.y.div(600), 0.35, 1)));
     });
   });
   return light;

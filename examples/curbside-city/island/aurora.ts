@@ -48,15 +48,17 @@ function lattice(seed: number) {
 
 /**
  * The curtains in plan, in units of their lower edge's height above the ground: how far north they pass, how wide
- * their bends and folds are, how bright, and how soft the lower edge is.
+ * their bends and folds are, how bright, how soft the lower edge is, and where they turn the corner and come south past
+ * the east, so there is some to see from a street that looks that way.
  */
 const CURTAINS = [
-  { seed: 3, from: -15, to: 13, off: 2.5, bend: 1.2, fold: 0.75, light: 1, hem: 0.09 },
-  { seed: 11, from: -16, to: 19, off: 4.6, bend: 1.9, fold: 1.1, light: 0.8, hem: 0.09 },
-  { seed: 29, from: -2.5, to: 6.5, off: 1.6, bend: 0.8, fold: 0.5, light: 0.24, hem: 0.3 },
+  { seed: 3, from: -15, to: 13, off: 2.5, bend: 1.2, fold: 0.75, light: 1, hem: 0.09, corner: 1 },
+  { seed: 11, from: -16, to: 19, off: 4.6, bend: 1.9, fold: 1.1, light: 0.8, hem: 0.09, corner: 99 },
+  { seed: 29, from: -2.5, to: 6.5, off: 1.6, bend: 0.8, fold: 0.5, light: 0.24, hem: 0.3, corner: 99 },
 ] as const;
 
-/** How thick a curtain is, in the same units. */
+/** How wide the turn at a `corner` is, and how thick a curtain, in the same units. */
+const CORNER = 4;
 const THICK = 0.13;
 const TAU = Math.PI * 2;
 const ease = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
@@ -78,9 +80,13 @@ function* drawStrip(): Generator<void, Uint8Array<ArrayBuffer>> {
     // Loops along the way, wider and narrower, so the cloth turns back over itself in places.
     const walk = (s: number): [east: number, north: number] => {
       const turn = s * 1.5 + 5 * wave2(s * 0.24), size = c.fold * (0.2 + 1.6 * wave(s * 0.37 + 40) ** 2);
+      const along = size * Math.sin(turn) + 0.3 * c.fold * Math.sin(turn * 2.3 + 1);
+      const aside = c.bend * (wave(s * 0.2) - 0.5) * 2 + size * 0.9 * Math.cos(turn) + 0.22 * c.fold * Math.cos(turn * 1.7);
+      const past = Math.max(0, s - c.corner), a = Math.min(past / CORNER, Math.PI / 2), after = past - a * CORNER;
+      const e = Math.sin(a), n = Math.cos(a);
       return [
-        s + size * Math.sin(turn) + 0.3 * c.fold * Math.sin(turn * 2.3 + 1),
-        c.off + c.bend * (wave(s * 0.2) - 0.5) * 2 + size * 0.9 * Math.cos(turn) + 0.22 * c.fold * Math.cos(turn * 1.7),
+        Math.min(s, c.corner) + CORNER * e + along * n + aside * e,
+        c.off - CORNER * (1 - n) - after - along * e + aside * n,
       ];
     };
     let [x0, n0] = walk(c.from), col0 = 0, ds = 0.01, i = 0;
@@ -102,7 +108,7 @@ function* drawStrip(): Generator<void, Uint8Array<ArrayBuffer>> {
       ds = Math.min(0.03, Math.max(0.002, ds * Math.min(1.5, Math.max(0.3, 0.62 / (moved * (1 + 2 * edgeOn) + 0.05)))));
       if (col < 2 || col > width - 4 || moved > 3) continue;
       // How much curtain this line of sight passes through: the step's width over the column's, in angle.
-      const ends = ease((s - c.from) / 3) * ease((c.to - s) / 3) * ease((SPAN - Math.abs(bearing)) / 0.12);
+      const ends = ease((s - c.from) / 3) * ease((c.to - s) / 6) * ease((SPAN - Math.abs(bearing)) / 0.2);
       const much = (step / r) * columns * 0.36 * c.light * ends;
       const phase = s * 0.55 + c.seed;
       const foot = base + 0.2 * (edge(s * 0.7) - 0.5);
