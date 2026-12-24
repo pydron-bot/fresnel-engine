@@ -112,6 +112,8 @@ await runChecks({
         ['deepcut', `seed=1&map=deepcut&tier=phone&backend=${backend}`],
         ['nightfall', `seed=1&map=nightfall&tier=phone&backend=${backend}`],
         ['course', `seed=1&drill=course&tier=phone&backend=${backend}`],
+        ['watch-yard', `watch=1&seed=7&map=yard&tier=phone&backend=${backend}`],
+        ['watch-deepcut', `watch=1&seed=7&map=deepcut&tier=phone&backend=${backend}`],
       ];
       const sizes = [
         [393, 700],
@@ -122,20 +124,25 @@ await runChecks({
         [932, 430],
       ];
       for (const [label, query] of modes) {
+        const isWatch = label.startsWith('watch-');
         await phone.turn(393, 700);
         await page.goto(`${base}index.html?${query}`);
         await page.waitForFunction(() => window.__tether && window.__tether.renderer && !window.__tether.renderer.busy);
-        if (label !== 'course') await play(phone);
-        else {
-          await screenIs(page, 'playing');
-          await page.tap('#view canvas');
+        if (isWatch) {
+          await page.waitForFunction(() => document.body.classList.contains('watching'));
+        } else {
+          if (label !== 'course') await play(phone);
+          else {
+            await screenIs(page, 'playing');
+            await page.tap('#view canvas');
+          }
+          await page.waitForFunction(() => document.body.classList.contains('touch-playing'));
         }
-        await page.waitForFunction(() => document.body.classList.contains('touch-playing'));
         await drawn(page);
         for (const [w, h] of sizes) {
           await phone.turn(w, h);
           await page.waitForTimeout(150);
-          const check = await page.evaluate((modeLabel) => {
+          const check = await page.evaluate(({ modeLabel, watchMode }) => {
             // Ensure transient callouts are measured at their live positions, then restore afterward.
             const cleanups = [];
             const banner = document.querySelector('.hud .banner');
@@ -151,6 +158,13 @@ await runChecks({
               row.textContent = 'ALPHA: Holding the line.';
               radio.appendChild(row);
               cleanups.push(() => row.remove());
+            }
+            const relay = document.getElementById('relay');
+            if (watchMode && relay && relay.hidden) {
+              const prevText = relay.textContent;
+              relay.textContent = 'RELAY · 24 ms';
+              relay.hidden = false;
+              cleanups.push(() => { relay.hidden = true; relay.textContent = prevText; });
             }
             const toast = document.querySelector('.pr-toast');
             if (modeLabel === 'course' && toast && !toast.classList.contains('show')) {
@@ -179,7 +193,8 @@ await runChecks({
               ['pr-card', '.pr-card'],
               ['pr-toast', '.pr-toast'],
             ];
-            if (landscape) {
+            if (watchMode) sels.push(['spectate', '#spectate']);
+            if (landscape && !watchMode) {
               for (const act of ['stick', 'ability', 'throw', 'throwAlt', 'ads', 'alt', 'reload', 'use', 'fire', 'swap', 'jump', 'crouch', 'dodge']) {
                 sels.push([`btn:${act}`, `#touch-controls [data-action='${act}']`]);
               }
@@ -218,10 +233,11 @@ await runChecks({
             const clipped = rects.filter((r) => r.clip).map((r) => `${r.name}(sw=${r.el.scrollWidth}>cw=${r.el.clientWidth})`);
             for (const fn of cleanups) fn();
             return { overlaps, clipped, minimapVisible, landscape };
-          }, label);
+          }, { modeLabel: label, watchMode: isWatch });
           assert(check.minimapVisible, `${label} ${w}x${h} minimap must be visible`);
           assert.deepEqual(check.overlaps, [], `${label} ${w}x${h} HUD overlaps: ${check.overlaps.join(', ')}`);
           assert.deepEqual(check.clipped, [], `${label} ${w}x${h} HUD clipped: ${check.clipped.join(', ')}`);
+          if (isWatch) assert.deepEqual(await phone.outside('#spectate button'), [], `${label} ${w}x${h} spectate controls clear of the notch and home bar`);
         }
       }
     },

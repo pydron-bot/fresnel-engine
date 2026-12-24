@@ -2,6 +2,39 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-24 — Job 26: TETHER spectator (`?watch=1`) phone HUD (upright & landscape)
+
+Minimal diff restricted to `examples/tethered/src/lobby.css` and `scripts/reliability-tether.mjs` (nothing outside Job 26 touched, so merging `TETHER 0.32.0` from `main` stays clean). Also saw the `2026-12-24 18:00 UTC` notes: Job 27 (`lowkey -> northridge` standstill trace on `origin/wip/smooth`) is next.
+
+### Root cause
+- In spectator mode (`body.watching`), `input.enabled` is `false`, so `input.touchActive` stays `false` and `Minimap.resize(false)` renders the desktop `164×164 px` (`166×166 px` with border) radar.
+- `touch.css` only styled `body.touch-playing`, so on phones watching a match the full-size minimap sat at `top: 8px; left: 8px` covering the left half of `.topbar` (score/clock) and `.objective` (see existing `tether_phone_deepcut_webgpu.webp`).
+
+### Fix (`examples/tethered/src/lobby.css`)
+- **Portrait (`@media (max-width: 600px)`, plus `max-width: 380px` tightenings):**
+  - `.topbar` centered at `max(8px, env(safe-area-inset-top))` (`scale(0.72)`, `scale(0.66)` at `<= 380px`).
+  - `.minimap` moved below `.topbar` (`+ 46px`), scaled `0.58` (`~96×96 px`), anchored `top left`.
+  - `.hud .objective` docked to the right of `.minimap` (`width: calc(100vw - safe-left - safe-right - 108px)`) with compact typography/bars matching `touch-playing`.
+  - `#relay` moved below the minimap/objective row (`+ 150px`), `.banner` at `+ 178px`, `.callout` at `+ 206px` (including `.hud.obj-on`).
+  - `.vitals` / `.weapon` kept cleanly `90px` above `#spectate`; `.squad-badge` gets ellipsis (`9px`, `8px` at `<= 380px`); `#spectate` respects `env(safe-area-inset-bottom/left/right)` with `>= 44×44 px` buttons.
+- **Landscape (`@media (max-height: 500px)`):**
+  - `.minimap` top-left (`scale(0.56)`, clear of left notch & centered `.topbar`), `.topbar` top-center (`scale(0.7)`), `.hud .objective` centered under `.topbar` (`+ 44px`, `scale(0.62)`).
+  - `.radio` top-right (`min(156px, 21vw)`), `#relay` right below `.radio` (`+ 44px`), `.killfeed` hidden (matching `touch-playing`).
+  - `.banner` at `+ 52px` (`+ 126px` with `.obj-on`), `.callout` at `34%` (`42%` with `.obj-on`).
+  - `.vitals` (`width: min(270px, 50vw)`) and `.weapon` positioned `84px` above `#spectate` clear of side notches; `#spectate` stays centered above the home bar with `>= 44×44 px` buttons.
+
+### Verification
+- **`npm run build:tether`:** passed (`6.38 s`).
+- **`npm run typecheck`:** passed (`0` errors).
+- **`scripts/reliability-tether.mjs` (`upright-hud`):** extended with `watch-yard` and `watch-deepcut` (`watch=1&seed=7`), verifying `body.watching`, visible minimap, synthetic `#relay`/`.banner`/`.radio` live positions, zero overlaps, zero clipping, and `#spectate button` clear of notch/home-bar safe areas across all 6 sizes (`393×700`, `360×640`, `430×932`, `667×375`, `844×390`, `932×430`):
+  - `webgl`: `ok upright-hud (122.0 s)` — **all passed**.
+  - `webgpu`: `ok upright-hud (97.3 s)` — **all passed**.
+- **Visual inspection (all full-size PNGs checked before encoding):**
+  - [j26_after_webgpu_deepcut_393x700.webp](../benchmarks/tether-shots/j26_after_webgpu_deepcut_393x700.webp), [j26_after_webgl_deepcut_393x700.webp](../benchmarks/tether-shots/j26_after_webgl_deepcut_393x700.webp), [j26_after_webgpu_deepcut_360x640.webp](../benchmarks/tether-shots/j26_after_webgpu_deepcut_360x640.webp), [j26_after_webgpu_yard_393x700.webp](../benchmarks/tether-shots/j26_after_webgpu_yard_393x700.webp)
+  - [j26_after_webgpu_deepcut_667x375.webp](../benchmarks/tether-shots/j26_after_webgpu_deepcut_667x375.webp), [j26_after_webgl_deepcut_667x375.webp](../benchmarks/tether-shots/j26_after_webgl_deepcut_667x375.webp), [j26_after_webgpu_deepcut_844x390.webp](../benchmarks/tether-shots/j26_after_webgpu_deepcut_844x390.webp)
+  - Worst-case crowded overlays (`banner` + `#relay` + `radio` forced visible): [j26_crowded_webgpu_deepcut_393x700.webp](../benchmarks/tether-shots/j26_crowded_webgpu_deepcut_393x700.webp), [j26_crowded_webgpu_deepcut_667x375.webp](../benchmarks/tether-shots/j26_crowded_webgpu_deepcut_667x375.webp)
+  - Note: an early `webgpu deepcut` capture triggered right before `setWorld` kicked off arena warm-up caught a `"Preparing the arena…"` frame; waiting for `world.tick > 15 && !renderer.busy` produced the clean settled picture above.
+
 ## 2026-12-24 — Job 23: `origin/wip/smooth` (`dedac5c7`) cold loads, 24 crossings, and `rc.60` stall trace (report only)
 
 Report only (zero Curbside edits). Detached worktrees built on Quadro P1000 (`Chromium 153.0.8010.12`, `FRESNEL_GPU=1`) and removed after measurement.
