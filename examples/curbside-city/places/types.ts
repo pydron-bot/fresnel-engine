@@ -50,6 +50,8 @@ export interface PlaceSky {
   show?: 'reef-dusk' | 'aurora' | 'meteors';
   /** Far from any town's light: many more stars, the Milky Way, and clouds that thin out at night. */
   dark?: boolean;
+  /** How much of its night sky's own light is left where the frame is graded, 0..1 (all of it): less, and the lights under it carry the night. */
+  night?: number;
   /** Hills round the horizon, or snow-capped mountains. */
   ridges?: 'hills' | 'alpine';
   /** Buildings round the horizon: how much of them stands at each bearing (0..1), and chimneys with red lamps. */

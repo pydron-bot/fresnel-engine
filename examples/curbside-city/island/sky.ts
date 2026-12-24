@@ -201,6 +201,7 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
     cloudCol.mulAssign(vec3(1).sub(vec3(1,.85,.62).mul(core)));
     cloudCol.addAssign(disc.mul(edge).mul(sd.mul(sd).mul(.42).add(.06)).mul(float(1).sub(night)));
     c.assign(mix(c, cloudCol, cloud.mul(.9)));
+    if (own?.night !== undefined) c.mulAssign(mix(float(1), mix(float(own.night), 1, uRaw), night));
     if (harbour) c.assign(harbourSky(d, cloud, c, harbour));
     else {
       // A storm: grey from the same noise overhead, and a dark bank standing on the horizon it comes from.

@@ -126,7 +126,7 @@ export function resortMaterial(phone: boolean, { walls = false, afloat = false, 
     If(is('neon').greaterThan(0.5), () => {
       // A tube: white at its heart, its colour round it; a pale pipe by day.
       const hum = chase ? pow(sin(time.mul(3.2).sub(length(positionGeometry).mul(0.55)).add(atan(positionGeometry.y, positionGeometry.x).mul(2))).mul(0.5).add(0.5), 1.6).mul(1.1).add(0.25) : sin(time.mul(1.3).add(w.x.mul(0.05)).add(w.y.mul(0.07))).mul(0.07).add(0.95);
-      glow.addAssign(c.mul(night.mul(3.4).add(0.12)).mul(hum).mul(on));
+      glow.addAssign(c.mul(night.mul(4).add(0.12)).mul(hum).mul(on));
       c.assign(mix(c, vec3(0.8), 0.35).mul(0.6));
     }).ElseIf(is('lamp').greaterThan(0.5), () => {
       glow.addAssign(c.mul(night.mul(3.4).add(0.12)).mul(on));

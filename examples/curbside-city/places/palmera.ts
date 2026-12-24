@@ -15,7 +15,7 @@ export const PALMERA_GRADE: Readonly<AgxGradeTuning> = {
 export const PALMERA_SKY_KEYS: readonly SkyKey[] = CURBSIDE_SKY_KEYS.map((k) => {
   // The bay is wide: the towers should show across it, most of all with the sun behind them.
   const low = k.band === 'sunset' || k.band === 'golden', far = { fogNear: k.fogNear * (low ? 2.8 : 1.7), fogFar: k.fogFar * (low ? 4.6 : 3.1) };
-  if (k.band === 'night') return { ...k, ...far, light: k.light * 0.8, hemi: k.hemi * 0.78, lightColor: rgb(0x9db4ff), sky: rgb(0x3e4390), ground: rgb(0x3c2440), fog: rgb(0x171433), exposure: 1.14 };
+  if (k.band === 'night') return { ...k, ...far, light: k.light * 0.8, hemi: k.hemi * 0.78, lightColor: rgb(0x9db4ff), sky: rgb(0x3e4390), ground: rgb(0x3c2440), fog: rgb(0x171433), exposure: 0.96 };
   if (k.band === 'dusk' || (k.band === 'dawn' && !k.light)) return { ...k, ...far, hemi: k.hemi * 0.8, sky: rgb(0x6a5cb4), ground: rgb(0x4c3050), fog: rgb(0x513c80), exposure: 1.0 };
   if (k.band === 'dawn') return { ...k, ...far, sky: rgb(0xa7a4e2), ground: rgb(0x7a5a52), lightColor: rgb(0xffb489), fog: rgb(0xe8c4b8) };
   if (k.band === 'sunset') return { ...k, ...far, sky: rgb(0x7f78d6), ground: rgb(0x7a4c50), lightColor: rgb(0xff8a4c), light: 4.2, fog: rgb(0xc98a92) };
@@ -51,7 +51,7 @@ export const palmera: CurbsidePlace = {
     keys: PALMERA_SKY_KEYS,
     grade: PALMERA_GRADE,
     // Low Key's lights lie east over the water; the west is all ocean.
-    sky: { show: 'reef-dusk', clouds: 'Fair-weather cumulus' },
+    sky: { show: 'reef-dusk', clouds: 'Fair-weather cumulus', night: 0.35 },
     view: 1250,
     // Warm rain: it shuts the view down and glows with the town at night.
     air(fog, sky) {
