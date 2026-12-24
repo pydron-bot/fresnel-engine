@@ -165,9 +165,9 @@ jobs:
           - name: regions 2
             run: REGIONS=northridge,sterling npm run test:curbside:regions
           - name: roads
-            run: npm run test:curbside:travel -- --size=320x180
+            run: npm run test:curbside:travel -- --size=320x180 --own --share=0.05
           - name: roads (WebGL 2)
-            run: npm run test:curbside:travel -- --size=320x180 --backend=webgl --route=city,lowkey --timeout=600 --lose
+            run: npm run test:curbside:travel -- --size=320x180 --backend=webgl --route=city,lowkey --timeout=600 --lose --own --share=0.05
           - name: tour
             run: npm run test:tour -- --phone
           - name: offline
