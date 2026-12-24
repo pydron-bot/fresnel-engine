@@ -51,7 +51,7 @@ Start with `script.ts` to change the words, `layout.ts` to move things, `handlin
 
 ## Models
 
-`npm run models` rebuilds `public/models/` with Blender 4 from [`blender/build.py`](blender/build.py), and `npm run people` rebuilds the three bodies with the engine's humanoid. The results are checked in, so neither is needed to build the game. All art here was made for this game. The icon is [`scripts/icon.svg`](scripts/icon.svg).
+`npm run models` rebuilds `public/models/` with Blender 4 from [`blender/build.py`](blender/build.py), and `npm run people` rebuilds the three bodies with the engine's humanoid. The results are checked in, so neither is needed to build the game. All art here was made for this game. The icon is [`scripts/icon.svg`](scripts/icon.svg), with [`scripts/icon-maskable.svg`](scripts/icon-maskable.svg) for phones that cut their own shape. The pictures in `public/screenshots/` are only for the browser's install dialog.
 
 ## Publish
 
@@ -60,7 +60,7 @@ npm run build     # typechecks, then writes dist/
 npm run preview
 ```
 
-Upload `dist/` to any static host with HTTPS. After the first visit the game starts without a network.
+Upload `dist/` to any static host with HTTPS. After the first visit the game starts without a network, and the title screen says how much it has stored. **Install** there opens the browser's dialog or shows the steps. Never change `id`, `start_url` or `scope` in `vite.config.ts`, nor the address: players would have two games.
 
 For a new release, raise `version` in `package.json`, build and upload over the old files. Players keep playing the release they have; the new one starts the next time they open the game. To roll back, upload the old build again.
 

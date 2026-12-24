@@ -17,6 +17,8 @@ The [check](../../scripts/external-game.mjs) runs on every push and pull request
 6. Publishes a second release with a new save format. It downloads behind the first, starts on the next launch and keeps the checkpoint.
 7. Puts the first release back, finds the checkpoint it left, then releases the second again and finds that one too.
 
+The site carries the game too: `npm run build:storm-rescue` builds it the same way, on the packed engine, into `dist-demo/storm-rescue`, and `npm run test:pwa` starts it from there without a network before anything is published. Its address is `https://deeek.org/fresnel-engine/storm-rescue/`. No page links to it yet.
+
 The story, the chart and the boat are also [unit tested](../../tests/stormRescue.test.ts): both endings can be sailed without a browser, no line is too long for its box, and nobody is stranded where the boat can't float.
 
 ## What the game was missing
