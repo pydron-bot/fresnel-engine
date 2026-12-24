@@ -2,6 +2,45 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-24 — `NOTES.md` (11:50 UTC): `simplifyTrimForPhone` fixed (round/slanted parts preserved) + Job 14 upright phone HUD complete
+
+### 1. Fixed `simplifyTrimForPhone` (`examples/tethered/src/kit/dress.ts`)
+- Moved `simplifyTrimForPhone` to the top level of `examples/tethered/src/kit/dress.ts` and exported it.
+- Replaced the naive `>= 20`-triangle rule with a **volume-fill + thin-bar check**: an island (`>= 20` tris) is boxed **only** when its signed volume fills `>= 88%` of its AABB (true bevelled blocks) OR its middle sorted extent is `< 6.5 cm` (thin rails/rungs/bars). Round, tubular, and slanted parts stay **verbatim as modelled**:
+  - `vent` (`376 → 312` tris): slanted fan blades (`0.16`/`0.23`), center hub (`0.77`), and round grate (`0.77`) **kept**; outer frame & strut boxed.
+  - `wall_pipes` (`440 → 280` tris): all 3 round 4 m pipes (`0.75`) and both collars (`0.75`) **kept**; brackets & tag boxed.
+  - `tank_valve` (`220 → 188` tris): handwheel (`0.77`), stem (`0.71`), pipe (`0.75`), and flange (`0.75`) **kept**; base plate boxed.
+  - `wall_light` (`180 → 148` tris): round lamp (`0.75`) and rim (`0.75`) **kept**; mounting block boxed.
+  - `roof_hatch` hinges (`0.71`, `0.08×0.08`) **kept**; bevelled `edge_cap`, `stair_nosing`, `wall_base`, `crate_corner` boxed.
+- **Unit test added:** `tests/tethered/simplifyTrim.test.ts` loads the real `examples/public/assets/tethered/kit.glb` and asserts exact preserved triangle counts for `vent`, `wall_pipes`, `tank_valve`, and `wall_light` plus boxed counts for `edge_cap`, `stair_nosing`, `wall_base`, and `crate_corner` (**`5/5` passed** in `20 ms`).
+- **3 m close-up side-by-side pairs (`docs/benchmarks/tether-shots/`):** `trim-pair-vent.webp`, `trim-pair-wall-pipes.webp`, `trim-pair-tank-valve.webp`, `trim-pair-wall-light.webp` (original `kit.glb` left vs fixed `simplifyTrimForPhone` right, identical lighting & camera distance `3.0 m`). Every round pipe, collar, fan blade, grate, hub, valve wheel, stem, flange, lamp, and rim matches verbatim.
+- **Updated `phone` (`393×700` upright, Quadro P1000, WebGPU) budgets — all `52k–194k` below `310,000`:**
+
+| Map | Draws | Triangles (fixed) | Headroom vs `310,000` |
+|---|---:|---:|---:|
+| `deepcut` | `179` | **`254,071`** | `-55,929` |
+| `rift` | `186` | **`257,763`** | `-52,237` |
+| `terminal` | `159` | **`229,935`** | `-80,065` |
+| `railhead` | `154` | **`237,185`** | `-72,815` |
+| `course` (`?drill=course`) | `124` | **`156,885`** | `-153,115` |
+| `yard` | `122` | **`116,283`** | `-193,717` |
+
+### 2. Job 14 — Upright phone HUD (`393×700`, `360×640`, `430×932`)
+- Refined `examples/tethered/src/client/touch.css`:
+  - Positioned `.pr-card` cleanly beside `.minimap` (`width: calc(100vw - 122px)`, `max-height: none`) on narrow upright phones (`<= 570px`), hid desktop `.pr-key` hint (`P practice menu`), tightened `.pr-title`/`.pr-clock`/`.pr-splits`/`.pr-line` so `FIRING RANGE · MOVEMENT COURSE` and `READY` display unclipped.
+  - Moved `.pr-toast` (`LEAVE THE START ZONE TO GO`) and `.hud .banner` below `.minimap`/`.objective`/`.pr-card` (`top: 238–242px`).
+  - Tightened `.squad-badge` on `<= 380px` (`font-size: 8px`) so `ALPHA · SCRAP 121 · N BCN` fits without truncation on `360×640`.
+  - Landscape left untouched (`.minimap` remains hidden at `<= 460px` height to keep thumb buttons clear).
+- **Automated CI check added:** `async 'upright-hud'(phone)` in `scripts/reliability-tether.mjs` checks `yard`, `deepcut`, `nightfall`, and `?drill=course` at **`393×700`**, **`360×640`**, and **`430×932`**, asserting zero pairwise overlaps and zero clipping across `board`, `pause`, `topbar`, `vitals`, `weapon`, `minimap`, `objective`, and `pr-card`.
+- **Pictures (`docs/benchmarks/tether-shots/`):** `hud-yard-393x700.webp`, `hud-nightfall-393x700.webp`, `hud-deepcut-360x640.webp`, `hud-course-393x700.webp` (plus `phone-deepcut-portrait-hud.webp` and `phone-deepcut-land-hud.webp` from `f83fee5c`).
+- **Verification:** `vitest run tests/tethered/simplifyTrim.test.ts` (`5/5`), `npm run build:tether`, `npm run test:tether:phone` (all 8 checks passed: `portrait 22.7 s`, `budgets 104.8 s`, `upright-hud 81.9 s`, `rotation 14.1 s`, `thumbs 9.3 s`, `background 2.5 s`, `loss 42.7 s`, `loss-hidden 21.7 s`), and `npm run typecheck` (run last on commit).
+
+### Next
+- **Job 15 (starting now):** Benchmark `origin/wip/loading` (`a50b1881`, includes newest `wip/travel`) against `origin/main` (`9c433e3c`) on the Quadro P1000 (`24` cold loads, `travel-probe.mjs` on `phone`/`high` × WebGPU/WebGL 2, side-by-side comparison shots). Note: `wip/loading` `a50b1881` already failed `build:demo`'s `typecheck` on `examples/curbside-city/game.ts:9697:5` (`Cannot find name 'districtBanner'`), built via `build:site` for measurement without editing it.
+
+### Blocked / Questions
+- None.
+
 ## 2026-12-24 — Fixed portrait `393×700` touch HUD overlap (`touch.css`)
 
 - **Fix (`examples/tethered/src/client/touch.css`):**

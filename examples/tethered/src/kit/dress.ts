@@ -327,6 +327,145 @@ export interface DressOptions {
   clustered?: ClusteredLightManager | null;
 }
 
+/**
+ * Replace only block-shaped trim islands (>= 20 tris whose signed volume fills >= 88% of their AABB,
+ * or thin bars/rungs thinner than 6.5 cm across in two directions) with tight 12-triangle boxes.
+ * Round, tubular, and slanted islands (vent blades/grate, wall pipes/collars, valve wheel/stem,
+ * round lamps, roof-hatch hinges) are kept as modelled.
+ */
+export function simplifyTrimForPhone(src: THREE.BufferGeometry): THREE.BufferGeometry {
+  const posAttr = src.getAttribute('position') as THREE.BufferAttribute;
+  const nrmAttr = src.getAttribute('normal') as THREE.BufferAttribute;
+  const uvAttr = src.getAttribute('uv') as THREE.BufferAttribute;
+  const nv = posAttr.count;
+  const nt = Math.floor(nv / 3);
+  if (nt < 20) return src;
+  const pos = posAttr.array as Float32Array;
+  const nrm = nrmAttr.array as Float32Array;
+  const uv = uvAttr.array as Float32Array;
+
+  const par = new Int32Array(nv);
+  for (let i = 0; i < nv; i++) par[i] = i;
+  const find = (a: number): number => {
+    while (par[a] !== a) {
+      par[a] = par[par[a]];
+      a = par[a];
+    }
+    return a;
+  };
+  const union = (a: number, b: number) => {
+    a = find(a);
+    b = find(b);
+    if (a !== b) par[b] = a;
+  };
+  const weld = new Map<string, number>();
+  for (let i = 0; i < nv; i++) {
+    const k = `${Math.round(pos[i * 3] * 1e4)},${Math.round(pos[i * 3 + 1] * 1e4)},${Math.round(pos[i * 3 + 2] * 1e4)}`;
+    const prev = weld.get(k);
+    if (prev !== undefined) union(i, prev);
+    else weld.set(k, i);
+  }
+  for (let t = 0; t < nt; t++) {
+    const i = t * 3;
+    union(i, i + 1);
+    union(i, i + 2);
+  }
+  const islands = new Map<number, number[]>();
+  for (let t = 0; t < nt; t++) {
+    const r = find(t * 3);
+    let list = islands.get(r);
+    if (!list) islands.set(r, (list = []));
+    list.push(t);
+  }
+
+  const outPos: number[] = [];
+  const outNrm: number[] = [];
+  const outUv: number[] = [];
+  const pushOriginal = (tris: number[]) => {
+    for (const t of tris) {
+      for (let k = 0; k < 3; k++) {
+        const i = t * 3 + k;
+        outPos.push(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]);
+        outNrm.push(nrm[i * 3], nrm[i * 3 + 1], nrm[i * 3 + 2]);
+        outUv.push(uv[i * 2], uv[i * 2 + 1]);
+      }
+    }
+  };
+  const pushBox = (
+    x0: number, y0: number, z0: number,
+    x1: number, y1: number, z1: number,
+    u0: number, v0: number, u1: number, v1: number,
+  ) => {
+    const faces: [number[], [number, number, number][]][] = [
+      [[1, 0, 0], [[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]]],
+      [[-1, 0, 0], [[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]]],
+      [[0, 1, 0], [[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]]],
+      [[0, -1, 0], [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]]],
+      [[0, 0, 1], [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]]],
+      [[0, 0, -1], [[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]]],
+    ];
+    const qUv = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
+    for (const [fn, c] of faces) {
+      for (const idx of [0, 1, 2, 0, 2, 3]) {
+        outPos.push(c[idx][0], c[idx][1], c[idx][2]);
+        outNrm.push(fn[0], fn[1], fn[2]);
+        outUv.push(qUv[idx][0], qUv[idx][1]);
+      }
+    }
+  };
+
+  for (const tris of islands.values()) {
+    if (tris.length < 20) {
+      pushOriginal(tris);
+      continue;
+    }
+    let x0 = Infinity, y0 = Infinity, z0 = Infinity;
+    let x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+    let u0 = Infinity, v0 = Infinity, u1 = -Infinity, v1 = -Infinity;
+    for (const t of tris) {
+      for (let k = 0; k < 3; k++) {
+        const i = t * 3 + k;
+        const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
+        const u = uv[i * 2], v = uv[i * 2 + 1];
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+        if (z < z0) z0 = z;
+        if (z > z1) z1 = z;
+        if (u < u0) u0 = u;
+        if (u > u1) u1 = u;
+        if (v < v0) v0 = v;
+        if (v > v1) v1 = v;
+      }
+    }
+    const cx = (x0 + x1) * 0.5, cy = (y0 + y1) * 0.5, cz = (z0 + z1) * 0.5;
+    let vol = 0;
+    for (const t of tris) {
+      const a = t * 9, b = a + 3, c = a + 6;
+      const ax = pos[a] - cx, ay = pos[a + 1] - cy, az = pos[a + 2] - cz;
+      const bx = pos[b] - cx, by = pos[b + 1] - cy, bz = pos[b + 2] - cz;
+      const ex = pos[c] - cx, ey = pos[c + 1] - cy, ez = pos[c + 2] - cz;
+      vol += ax * (by * ez - bz * ey) + ay * (bz * ex - bx * ez) + az * (bx * ey - by * ex);
+    }
+    const sx = x1 - x0, sy = y1 - y0, sz = z1 - z0;
+    const bvol = sx * sy * sz;
+    const fill = bvol > 1e-8 ? Math.abs(vol) / (6 * bvol) : 0;
+    const midExt = [sx, sy, sz].sort((a, b) => a - b)[1];
+    if (fill < 0.88 && midExt >= 0.065) {
+      pushOriginal(tris);
+      continue;
+    }
+    pushBox(x0, y0, z0, x1, y1, z1, u0, v0, u1, v1);
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(outPos, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(outNrm, 3));
+  out.setAttribute('uv', new THREE.Float32BufferAttribute(outUv, 2));
+  src.dispose();
+  return out;
+}
+
 /** Build the dressed map: merged surface meshes + instanced trims. */
 export function dressMap(map: GameMap, kit: Kit, opts: DressOptions = {}): THREE.Group {
   const group = new THREE.Group();
@@ -499,124 +638,6 @@ export function dressMap(map: GameMap, kit: Kit, opts: DressOptions = {}): THREE
       }
     }
   }
-
-/**
- * Replace each beveled/chamfered trim island (>= 20 tris) with its tight 12-triangle axis-aligned box,
- * keeping smaller prisms untouched and preserving exact bar positions, hollow gaps, and material UVs.
- * Cuts ~68–70% of static trim triangles on the phone tier with no visible loss at phone resolution.
- */
-function simplifyTrimForPhone(src: THREE.BufferGeometry): THREE.BufferGeometry {
-  const posAttr = src.getAttribute('position') as THREE.BufferAttribute;
-  const nrmAttr = src.getAttribute('normal') as THREE.BufferAttribute;
-  const uvAttr = src.getAttribute('uv') as THREE.BufferAttribute;
-  const nv = posAttr.count;
-  const nt = Math.floor(nv / 3);
-  if (nt < 20) return src;
-  const pos = posAttr.array as Float32Array;
-  const nrm = nrmAttr.array as Float32Array;
-  const uv = uvAttr.array as Float32Array;
-
-  const par = new Int32Array(nv);
-  for (let i = 0; i < nv; i++) par[i] = i;
-  const find = (a: number): number => {
-    while (par[a] !== a) {
-      par[a] = par[par[a]];
-      a = par[a];
-    }
-    return a;
-  };
-  const union = (a: number, b: number) => {
-    a = find(a);
-    b = find(b);
-    if (a !== b) par[b] = a;
-  };
-  const weld = new Map<string, number>();
-  for (let i = 0; i < nv; i++) {
-    const k = `${Math.round(pos[i * 3] * 1e4)},${Math.round(pos[i * 3 + 1] * 1e4)},${Math.round(pos[i * 3 + 2] * 1e4)}`;
-    const prev = weld.get(k);
-    if (prev !== undefined) union(i, prev);
-    else weld.set(k, i);
-  }
-  for (let t = 0; t < nt; t++) {
-    const i = t * 3;
-    union(i, i + 1);
-    union(i, i + 2);
-  }
-  const islands = new Map<number, number[]>();
-  for (let t = 0; t < nt; t++) {
-    const r = find(t * 3);
-    let list = islands.get(r);
-    if (!list) islands.set(r, (list = []));
-    list.push(t);
-  }
-
-  const outPos: number[] = [];
-  const outNrm: number[] = [];
-  const outUv: number[] = [];
-  const pushBox = (
-    x0: number, y0: number, z0: number,
-    x1: number, y1: number, z1: number,
-    u0: number, v0: number, u1: number, v1: number,
-  ) => {
-    const faces: [number[], [number, number, number][]][] = [
-      [[1, 0, 0], [[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]]],
-      [[-1, 0, 0], [[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]]],
-      [[0, 1, 0], [[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]]],
-      [[0, -1, 0], [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]]],
-      [[0, 0, 1], [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]]],
-      [[0, 0, -1], [[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]]],
-    ];
-    const qUv = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
-    for (const [fn, c] of faces) {
-      for (const idx of [0, 1, 2, 0, 2, 3]) {
-        outPos.push(c[idx][0], c[idx][1], c[idx][2]);
-        outNrm.push(fn[0], fn[1], fn[2]);
-        outUv.push(qUv[idx][0], qUv[idx][1]);
-      }
-    }
-  };
-
-  for (const tris of islands.values()) {
-    if (tris.length < 20) {
-      for (const t of tris) {
-        for (let k = 0; k < 3; k++) {
-          const i = t * 3 + k;
-          outPos.push(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]);
-          outNrm.push(nrm[i * 3], nrm[i * 3 + 1], nrm[i * 3 + 2]);
-          outUv.push(uv[i * 2], uv[i * 2 + 1]);
-        }
-      }
-      continue;
-    }
-    let x0 = Infinity, y0 = Infinity, z0 = Infinity;
-    let x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
-    let u0 = Infinity, v0 = Infinity, u1 = -Infinity, v1 = -Infinity;
-    for (const t of tris) {
-      for (let k = 0; k < 3; k++) {
-        const i = t * 3 + k;
-        const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
-        const u = uv[i * 2], v = uv[i * 2 + 1];
-        if (x < x0) x0 = x;
-        if (x > x1) x1 = x;
-        if (y < y0) y0 = y;
-        if (y > y1) y1 = y;
-        if (z < z0) z0 = z;
-        if (z > z1) z1 = z;
-        if (u < u0) u0 = u;
-        if (u > u1) u1 = u;
-        if (v < v0) v0 = v;
-        if (v > v1) v1 = v;
-      }
-    }
-    pushBox(x0, y0, z0, x1, y1, z1, u0, v0, u1, v1);
-  }
-  const out = new THREE.BufferGeometry();
-  out.setAttribute('position', new THREE.Float32BufferAttribute(outPos, 3));
-  out.setAttribute('normal', new THREE.Float32BufferAttribute(outNrm, 3));
-  out.setAttribute('uv', new THREE.Float32BufferAttribute(outUv, 2));
-  src.dispose();
-  return out;
-}
 
   if (opts.mergeCast) {
     // Shadowless tiers (phone): bake all trim instances into one static mesh per material (~6 draws vs ~31).

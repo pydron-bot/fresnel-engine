@@ -105,6 +105,61 @@ await runChecks({
         await sampleBudget(page, map, 200, 310_000);
       }
     },
+    async 'upright-hud'(phone) {
+      const { page, base, backend } = phone;
+      const modes = [
+        ['yard', `seed=1&map=yard&tier=phone&backend=${backend}`],
+        ['deepcut', `seed=1&map=deepcut&tier=phone&backend=${backend}`],
+        ['nightfall', `seed=1&map=nightfall&tier=phone&backend=${backend}`],
+        ['course', `seed=1&drill=course&tier=phone&backend=${backend}`],
+      ];
+      for (const [label, query] of modes) {
+        await phone.turn(393, 700);
+        await page.goto(`${base}index.html?${query}`);
+        await page.waitForFunction(() => window.__tether && window.__tether.renderer && !window.__tether.renderer.busy);
+        if (label !== 'course') await play(phone);
+        else await screenIs(page, 'playing');
+        await drawn(page);
+        for (const [w, h] of [[393, 700], [360, 640], [430, 932]]) {
+          await phone.turn(w, h);
+          await page.waitForTimeout(150);
+          const check = await page.evaluate(() => {
+            const sels = [
+              ['board', "#touch-controls [data-action='board']"],
+              ['pause', "#touch-controls [data-action='pause']"],
+              ['topbar', '.hud .topbar'],
+              ['vitals', '.hud .vitals'],
+              ['weapon', '.hud .weapon'],
+              ['minimap', '.minimap'],
+              ['objective', '.hud .objective'],
+              ['pr-card', '.pr-card'],
+            ];
+            const rects = [];
+            for (const [name, sel] of sels) {
+              const el = document.querySelector(sel);
+              if (!el) continue;
+              const st = getComputedStyle(el);
+              if (st.display === 'none' || st.visibility === 'hidden' || Number(st.opacity) === 0 || el.classList.contains('hidden')) continue;
+              const r = el.getBoundingClientRect();
+              if (r.width < 2 || r.height < 2) continue;
+              rects.push({ name, x0: r.left, y0: r.top, x1: r.right, y1: r.bottom, clip: r.left < -1 || r.right > innerWidth + 1 || el.scrollWidth > el.clientWidth + 2 });
+            }
+            const overlaps = [];
+            for (let i = 0; i < rects.length; i++) {
+              for (let j = i + 1; j < rects.length; j++) {
+                const a = rects[i], b = rects[j];
+                const ox = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0);
+                const oy = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
+                if (ox > 1 && oy > 1) overlaps.push(`${a.name}<->${b.name}(${Math.round(ox)}x${Math.round(oy)})`);
+              }
+            }
+            return { overlaps, clipped: rects.filter((r) => r.clip).map((r) => r.name) };
+          });
+          assert.deepEqual(check.overlaps, [], `${label} ${w}x${h} HUD overlaps: ${check.overlaps.join(', ')}`);
+          assert.deepEqual(check.clipped, [], `${label} ${w}x${h} HUD clipped: ${check.clipped.join(', ')}`);
+        }
+      }
+    },
     async rotation(phone) {
       const { page } = phone;
       await play(phone);
