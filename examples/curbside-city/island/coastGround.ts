@@ -49,10 +49,23 @@ export function planPaving(map: Pick<CityMapFile, 'surfaces' | 'lots'>, f: Islan
   return { kind, edge, open };
 }
 
+const plans = new WeakMap<IslandField, CoastPaving>();
+/** {@link planPaving}, worked out once for a map's ground. */
+export function pavingOf(map: Pick<CityMapFile, 'surfaces' | 'lots'>, f: IslandField): CoastPaving {
+  let plan = plans.get(f);
+  if (!plan) plans.set(f, plan = planPaving(map, f));
+  return plan;
+}
+/** Whether (x, z) is paved in it. */
+export function pavedAt({ edge }: CoastPaving, f: IslandField, x: number, z: number): boolean {
+  const c = Math.floor((x - f.minX) / f.cell), r = Math.floor((z - f.minZ) / f.cell);
+  return c >= 0 && r >= 0 && c < f.cols && r < f.rows && edge[r * f.cols + c] > -0.3;
+}
+
 export interface CoastGround { land(w: N, sand: N, wpx: N, glow: N): N; /** 1 behind a quay's wall and under a deck, where the shore keeps to its line. */ kept(w: N): N; dispose(): void }
 
 export function createCoastGround(map: CityMapFile, f: IslandField, lift: WorldLift): CoastGround {
-  const plan = planPaving(map, f), data = new Uint8Array(f.cols * f.rows * 4);
+  const plan = pavingOf(map, f), data = new Uint8Array(f.cols * f.rows * 4);
   for (let i = 0; i < f.cols * f.rows; i++) {
     data[i * 4] = Math.round(Math.max(0, Math.min(1, plan.edge[i] / (2 * EDGE) + 0.5)) * 255);
     data[i * 4 + 1] = Math.round(plan.open[i] * 255);

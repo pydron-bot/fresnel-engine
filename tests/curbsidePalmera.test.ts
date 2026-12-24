@@ -3,9 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { Mesh } from 'three/webgpu';
 import type { CityMapFile } from '../src/world/cityMap';
+import { CollisionWorld } from '../src/physics/collision';
 import { RoadGraph, WorldLift } from '../src/kits/urban/index';
 import { planFoliage } from '../examples/curbside-city/foliage/plan';
-import { planPaving } from '../examples/curbside-city/island/coastGround';
+import { pavedAt, pavingOf, planPaving } from '../examples/curbside-city/island/coastGround';
 import { bakeMapField } from '../examples/curbside-city/island/islandGround';
 import { graphFromMap } from '../examples/curbside-city/island/islandMap';
 import { coastDistance } from '../examples/curbside-city/island/islandField';
@@ -15,7 +16,7 @@ import { PLACES } from '../examples/curbside-city/places';
 import { buildLot } from '../examples/curbside-city/resort/deco';
 import { CANAL_ROUND, STAGE, TOWERS, WHEEL, beachBack, moorings, resortScenes, resortSolids, waterline } from '../examples/curbside-city/resort/layout';
 import { Mesher } from '../examples/curbside-city/resort/mesher';
-import { bridges, decks, quays, skyway } from '../examples/curbside-city/resort/shore';
+import { bridges, decks, onWalk, quays, skyway } from '../examples/curbside-city/resort/shore';
 import { parseMapFile } from '../examples/curbside-city/workshop/mapFile';
 
 const base = 'examples/public/assets/curbside/';
@@ -93,7 +94,7 @@ describe('Palmera', () => {
     const solids: ParkSolid[] = [], shore = { map, graph, field, land: lift, detail: true }, m = new Mesher();
     expect(quays(m, shore).lamps.length).toBeGreaterThan(40);
     bridges(m, shore, solids);
-    expect(skyway(m, shore).piers.length).toBeGreaterThan(20);
+    expect(skyway(m, shore, solids).piers.length).toBeGreaterThan(20);
     decks(m, shore, solids);
     expect(m.position.every(Number.isFinite)).toBe(true);
     expect(solids.length).toBeGreaterThan(14);
@@ -101,6 +102,29 @@ describe('Palmera', () => {
       const dx = s.to[0] - s.from[0], dz = s.to[1] - s.from[1], l = Math.hypot(dx, dz), x = (s.from[0] + s.to[0]) / 2, z = (s.from[1] + s.to[1]) / 2;
       for (const side of [-1, 1]) { const px = x - (dz / l) * side * (s.width / 2 - 0.45), pz = z + (dx / l) * side * (s.width / 2 - 0.45); expect(solids.some((b) => overlap(b, { x: px, z: pz, w: 0.6, d: 0.6, rot: 0 })), `${s.id} ${side}`).toBe(true); }
     }
+  });
+
+  it('holds a car on the Skyway all the way over the water', () => {
+    const solids: ParkSolid[] = [], P = { x: 0, z: 0, tx: 0, tz: 1 };
+    skyway(new Mesher(), { map, graph, field, land: lift, detail: false }, solids);
+    const world = new CollisionWorld();
+    solids.forEach((s, i) => world.addOrientedBox(`${i}`, s.x, s.z, s.w, s.d, s.rot, 'solid', s.h));
+    let sides = 0;
+    graph.edges.forEach((E, e) => {
+      if (E.kind !== 'causeway') return;
+      for (let s = 12; s < E.length - 12; s += 3) {
+        graph.centre(e, s, P);
+        // Nothing in its lanes.
+        expect(world.queryRadius(P.x, P.z, E.width / 2 - 0.9), `${s.toFixed()} m along road ${e}`).toEqual([]);
+        for (const side of [-1, 1]) {
+          const out = side * (E.width / 2 + 0.2), x = P.x - P.tz * out, z = P.z + P.tx * out;
+          if (coastDistance(field, x, z) > -8) continue;
+          sides++;
+          expect(world.queryRadius(x, z, 0.3).length, `${x.toFixed()}, ${z.toFixed()}`).toBeGreaterThan(0);
+        }
+      }
+    });
+    expect(sides).toBeGreaterThan(400);
   });
 
   it('knows what is paved with what: tiles, a wave on the Parade, boards by the sea, lawns', () => {
@@ -148,13 +172,22 @@ describe('Palmera', () => {
   });
 
   it('is green: palms by the hundred, a garden that is a jungle, and no trunk in a road', () => {
-    const props = map.props ?? [], plan = planFoliage(PLACES.palmera.foliage!, { map, props, graph, field, forest: null, land: lift, own: { stands: resortSolids(scenes) } }), count = new Map<string, number>();
+    const paving = pavingOf(map, field), paved = (x: number, z: number) => pavedAt(paving, field, x, z) || onWalk({ field, land: lift }, x, z);
+    const props = map.props ?? [], plan = planFoliage(PLACES.palmera.foliage!, { map, props, graph, field, forest: null, land: lift, own: { stands: resortSolids(scenes), paved } }), count = new Map<string, number>();
     for (const p of plan.plants) count.set(p.kind, (count.get(p.kind) ?? 0) + 1);
     const palms = ['palm', 'palmTall', 'fanPalm'].reduce((n, k) => n + (count.get(k) ?? 0), 0);
     expect(palms).toBeGreaterThan(700);
     for (const k of ['tropical', 'flowerShrub', 'agave', 'fern']) expect(count.get(k) ?? 0, k).toBeGreaterThan(60);
     for (const t of plan.solids) if (graph.onRoad(t.x, t.z)) throw Error(`a trunk in the road at ${t.x}, ${t.z}`);
     expect(plan.coverKinds.length).toBeGreaterThan(2);
+    // The trees by the shop doors stand in their tubs.
+    const tubs = props.filter((p) => p.kind === 'planter');
+    expect(tubs.length).toBeGreaterThan(40);
+    for (const t of tubs) expect(plan.plants.find((p) => p.x === t.x && p.z === t.z)?.y, `${t.x}, ${t.z}`).toBeGreaterThan(0.5);
+    // Nothing grows out of the tiles or the quays' walks but what is planted along a wall.
+    const byWall = (x: number, z: number) => map.lots.some((l) => overlap({ ...l, w: l.w + 3, d: l.d + 3 }, { x, z, w: 0.1, d: 0.1, rot: 0 }));
+    for (const p of plan.plants) if (['tropical', 'shrub', 'agave', 'flowerShrub'].includes(p.kind) && paved(p.x, p.z) && !byWall(p.x, p.z)) throw Error(`${p.kind} on the paving at ${p.x}, ${p.z}`);
+    for (let x = -200; x < 240; x += 24) for (let z = -420; z < 300; z += 24) for (const p of plan.cover!(x, z, 24, 1)) if (paved(p.x, p.z)) throw Error(`${p.kind} on the paving at ${p.x}, ${p.z}`);
     const garden = plan.plants.filter((p) => p.x > -81 && p.x < 7 && p.z > -293 && p.z < -187);
     expect(garden.length).toBeGreaterThan(400);
   });
@@ -185,7 +218,7 @@ describe('Palmera', () => {
   });
 
   it('shows every surface to the side it faces: decks from above, bridges from the water', () => {
-    const shore = { map, graph, field, land: lift, detail: true }, made: [string, (m: Mesher) => void][] = [['quays', (m) => { quays(m, shore); }], ['bridges', (m) => bridges(m, shore, [])], ['skyway', (m) => { skyway(m, shore); }], ['decks', (m) => decks(m, shore, [])]];
+    const shore = { map, graph, field, land: lift, detail: true }, made: [string, (m: Mesher) => void][] = [['quays', (m) => { quays(m, shore); }], ['bridges', (m) => bridges(m, shore, [])], ['skyway', (m) => { skyway(m, shore, []); }], ['decks', (m) => decks(m, shore, [])]];
     for (const kind of ['motel', 'shop', 'tower', 'house']) { const lot = map.lots.find((l) => l.kind === kind); if (lot) made.push([kind, (m) => { buildLot(m, lot, true); }]); }
     for (const [name, make] of made) {
       const m = new Mesher();

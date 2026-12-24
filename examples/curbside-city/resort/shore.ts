@@ -124,8 +124,14 @@ export function bridges(m: Mesher, { map, land, detail }: Shore, solids: ParkSol
   }
 }
 
-/** The Skyway: a deck with a parapet and a line of light down each side, on paired piers out of the water. */
-export function skyway(m: Mesher, { graph, field, land, detail }: Shore): { lamps: { x: number; z: number; rot: number }[]; piers: { x: number; z: number }[] } {
+/** Whether (x, z) is on the walk behind a quay's wall. */
+export function onWalk({ field, land }: Pick<Shore, 'field' | 'land'>, x: number, z: number): boolean {
+  const in_ = coastDistance(field, x, z);
+  return in_ > 0 && in_ < WALK + 0.5 && sandDistance(field, x, z) < -2 && land.height(x, z) > 1.1 && land.height(x, z) < 2.2;
+}
+
+/** The Skyway: a deck with a parapet and a line of light down each side, on paired piers out of the water. The parapets stop a car. */
+export function skyway(m: Mesher, { graph, field, land, detail }: Shore, solids: ParkSolid[]): { lamps: { x: number; z: number; rot: number }[]; piers: { x: number; z: number }[] } {
   const lamps: { x: number; z: number; rot: number }[] = [], feet: { x: number; z: number }[] = [];
   graph.edges.forEach((E, e) => {
     if (E.kind !== 'causeway') return;
@@ -148,6 +154,12 @@ export function skyway(m: Mesher, { graph, field, land, detail }: Shore): { lamp
         before = first;
         was = [x, z];
       }
+    }
+    // The parapets' blocks, in lengths short enough for its bends: the same however finely it is drawn.
+    const count = Math.ceil(E.length / 9), long = E.length / count;
+    for (const side of [-1, 1]) for (let k = 0; k < count; k++) {
+      const [ax, az] = at(k * long, side * (half - 0.16)), [bx, bz] = at((k + 1) * long, side * (half - 0.16));
+      if (wet(ax, az) && wet(bx, bz)) solids.push({ x: (ax + bx) / 2, z: (az + bz) / 2, w: 0.5, d: Math.hypot(bx - ax, bz - az) + 0.3, rot: Math.atan2(bx - ax, bz - az), h: 0.95 });
     }
     for (let s = 18, k = 0; s < E.length - 10; s += 36, k++) {
       const [x, z] = at(s, 0), [bx, bz] = at(s + 1, 0), rot = Math.atan2(bx - x, bz - z), over = land.height(x, z) - land.ground(x, z);

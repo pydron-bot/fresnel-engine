@@ -191,8 +191,10 @@ export interface PlaceKit {
   update?(time: number, night: number, x: number, z: number): void;
   /** The ground it built on: nothing is planted there. */
   stands?: readonly { x: number; z: number; w: number; d: number; rot: number }[];
+  /** The ground it paved, where no lawn or wood grows. */
+  paved?(x: number, z: number): boolean;
   /** What shines in a wet street or on the water: packed as the engine's `packNeonSources` packs them, and where it can be seen in them. */
-  neon?: { sources: Float32Array; wet(x: number, z: number): boolean; /** What shines there without rain, 0..1. */ wetAt?(x: number, z: number): number };
+  neon?: { sources: Float32Array; wet(x: number, z: number): boolean; /** What shines there without rain, 0..1. */ wetAt?(x: number, z: number): number; /** How brightly, beside the City's (1). */ bright?: number };
   /** Land it laid over the map's (a hill over a tunnel): how high at (x, z), m. What grows there grows on top. */
   over?(x: number, z: number): number;
   dispose(): void;

@@ -1,6 +1,6 @@
 import type { AgxGradeTuning, SkyKey } from '../../../src/index';
 import { CURBSIDE_GRADE_TUNING, CURBSIDE_SKY_KEYS, rgb } from '../curbsideLook';
-import { PASTELS } from '../resort/deco';
+import { PASTELS, TUB } from '../resort/deco';
 import { PALMERA_EVENTS } from '../resort/events';
 import { CAROUSEL, STAGE } from '../resort/layout';
 import { CURBSIDE_RESORT_TRAFFIC, TOWN_SERVICES } from '../trafficProfile';
@@ -145,6 +145,8 @@ export const palmera: CurbsidePlace = {
     tone: [1.36, 0.98, 1.25],
     standIns: {
       palm: { mix: [['palm', 4], ['palmTall', 3], ['fanPalm', 2]], tall: [6.6, 9.4] },
+      // In the tubs by the shop doors (`deco.ts` draws them).
+      planter: { mix: [['palm', 3], ['fanPalm', 2], ['cypress', 2]], tall: [1.9, 2.7], raise: TUB - 0.1 },
     },
     rows: [
       // Along the front, over everything. (Those down the Parade's median are the map's own.)

@@ -18,6 +18,8 @@ export interface FoliageStandIn {
   /** Hedges: metres along and across. */
   run?: readonly [number, number];
   tints?: readonly number[];
+  /** How far off the ground it grows, m: in a tub. */
+  raise?: number;
 }
 
 /**
@@ -116,8 +118,8 @@ export interface FoliageSite {
   forest?: Forest | null;
   /** The land of a map in relief (`WorldLift`). */
   land?: { height(x: number, z: number): number } | null;
-  /** What the place itself built (`PlaceKit`): where it stands, and any land it laid over the map's. */
-  own?: { stands?: readonly { x: number; z: number; w: number; d: number; rot: number }[]; over?(x: number, z: number): number } | null;
+  /** What the place itself built (`PlaceKit`): where it stands, what it paved, and any land it laid over the map's. */
+  own?: { stands?: readonly { x: number; z: number; w: number; d: number; rot: number }[]; paved?(x: number, z: number): boolean; over?(x: number, z: number): number } | null;
 }
 
 export interface FoliagePlan {
@@ -183,7 +185,7 @@ function inOutline(p: FoliageOutline, x: number, z: number): boolean {
 const outlines = (site: FoliageSite, a: FoliageArea): readonly FoliageOutline[] | null =>
   'on' in a ? null : 'inside' in a ? a.inside : site.map.surfaces.filter((s) => a.surfaces.includes((s as { id?: string }).id ?? '')).map((s) => s.poly);
 const within = (site: FoliageSite, a: FoliageArea, x: number, z: number): boolean => {
-  if ('on' in a) return a.on.includes(groundAt(site, x, z));
+  if ('on' in a) return a.on.includes(groundAt(site, x, z)) && !site.own?.paved?.(x, z);
   if (!outlines(site, a)!.some((o) => inOutline(o, x, z))) return false;
   if ('inside' in a) return true;
   // Not in the water that cuts through a wood, nor on its paths.
@@ -296,7 +298,7 @@ export function planFoliage(spec: PlaceFoliage, site: FoliageSite): FoliagePlan 
     const rand = keyedStream(seed, 0x51a7, i, Math.round(p.x * 8)), kind = pick(s.mix, rand()), roll = rand(), k = FOLIAGE_KINDS[kind], size = p.scale ?? 1;
     const tall = range(s.tall, kind, roll) * size, tint = s.tints && s.tints[Math.floor(rand() * s.tints.length)];
     if (s.run) plants.push({ kind, x: p.x, y: 0, z: p.z, turn: p.heading ?? 0, scale: s.run[0] * size, tall: tall / k.height, deep: s.run[1] * size, seed: roll, ...(tint === undefined ? {} : { tint }) });
-    else plant(kind, p.x, p.z, 0, p.heading ?? rand() * TAU, tall, roll, false, tint);
+    else plant(kind, p.x, p.z, s.raise ?? 0, p.heading ?? rand() * TAU, tall, roll, false, tint);
   });
 
   // 2. The country's woods: each stand as its own trees, on the trunks its colliders have.

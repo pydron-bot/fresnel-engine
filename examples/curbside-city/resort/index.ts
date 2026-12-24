@@ -7,12 +7,13 @@
 import * as THREE from 'three/webgpu';
 import { packNeonSources } from '../../../src/kits/urban/index';
 import { coastDistance } from '../island/islandField';
-import { straight, type ParkSolid } from '../parkLayout';
+import { pavedAt, pavingOf } from '../island/coastGround';
+import type { ParkSolid } from '../parkLayout';
 import type { PlaceKit, PlaceKitContext } from '../places/types';
-import { buildLot, type Built } from './deco';
+import { buildLot, tub, type Built } from './deco';
 import { resortMaterial } from './material';
 import { Mesher } from './mesher';
-import { bridges, decks, quays, skyway, type Shore } from './shore';
+import { bridges, decks, onWalk, quays, skyway, type Shore } from './shore';
 import { hangSigns } from './signs';
 import { moorings, resortLetters, resortScenes, resortSolids } from './layout';
 import { murals } from './murals';
@@ -57,8 +58,8 @@ export function buildResort({ parent, map, tier, collision, lift, graph, field }
   };
 
   // The town, block by block.
-  const blocks = new Map<string, typeof map.lots>(), all: Built = { signs: [], neon: [] };
-  for (const l of map.lots) { const k = `${Math.floor(l.x / BLOCK)},${Math.floor(l.z / BLOCK)}`; blocks.set(k, [...(blocks.get(k) ?? []), l]); }
+  const blocks = new Map<string, typeof map.lots>(), tubs = (map.props ?? []).filter((p) => p.kind === 'planter'), blockOf = (p: { x: number; z: number }) => `${Math.floor(p.x / BLOCK)},${Math.floor(p.z / BLOCK)}`, all: Built = { signs: [], neon: [] };
+  for (const l of map.lots) { const k = blockOf(l); blocks.set(k, [...(blocks.get(k) ?? []), l]); }
   const shown: { near: THREE.Mesh; far: THREE.Mesh; x: number; z: number; r: number }[] = [];
   for (const [k, lots] of blocks) {
     const near = new Mesher(), far = new Mesher();
@@ -68,13 +69,14 @@ export function buildResort({ parent, map, tier, collision, lift, graph, field }
       all.neon.push(...built.neon);
       buildLot(far, l, false);
     }
+    for (const p of tubs) if (blockOf(p) === k) { tub(near, p.x, p.z, true); tub(far, p.x, p.z, false); }
     const a = add(near, `palmera-block-${k}`, true), b = add(far, `palmera-far-${k}`, false);
     if (a && b) { const { center, radius } = a.geometry.boundingSphere!; shown.push({ near: a, far: b, x: center.x, z: center.z, r: Math.min(radius, BLOCK * 0.6) }); }
   }
 
   // Its edges with the water.
   const shore: Shore = { map, graph, field, land: lift, detail: !phone };
-  const parts: [string, (m: Mesher) => void][] = [['quays', (m) => { quays(m, shore); }], ['bridges', (m) => bridges(m, shore, solids)], ['skyway', (m) => { skyway(m, shore); }], ['decks', (m) => decks(m, shore, solids)]];
+  const parts: [string, (m: Mesher) => void][] = [['quays', (m) => { quays(m, shore); }], ['bridges', (m) => bridges(m, shore, solids)], ['skyway', (m) => { skyway(m, shore, solids); }], ['decks', (m) => decks(m, shore, solids)]];
   for (const [name, make] of parts) { const m = new Mesher(); make(m); m.split(name === 'skyway' ? 420 : 300).forEach((part) => add(part, `palmera-${name}`, name !== 'quays')); }
 
   const scenes = resortScenes(map);
@@ -88,10 +90,12 @@ export function buildResort({ parent, map, tier, collision, lift, graph, field }
   if (boards) group.add(boards.mesh);
 
   const keys: string[] = [];
-  if (collision) for (const s of solids) for (const b of straight(s)) { const key = `resort-${keys.length}`; collision.addBoxCenter(key, b.x, b.z, b.w, b.d, 'solid', b.h); keys.push(key); }
+  if (collision) for (const s of solids) { const key = `resort-${keys.length}`; collision.addOrientedBox(key, s.x, s.z, s.w, s.d, s.rot, 'solid', s.h); keys.push(key); }
 
   const hit = { edge: 0, s: 0, lateral: 0, dist: 0, node: -1 };
+  const paving = pavingOf(map, field);
   const neon = {
+    bright: 2.2,
     sources: packNeonSources(all.neon.map((s) => ({ x: s.x, z: s.z, height: s.y, length: s.long, color: s.colour.reduce((n, v) => n * 256 + Math.round(v * 255), 0) }))),
     // In the street's wet asphalt, and always in the water.
     wetAt: (x: number, z: number) => (coastDistance(field, x, z) < -1 ? 1 : 0),
@@ -102,6 +106,7 @@ export function buildResort({ parent, map, tier, collision, lift, graph, field }
     ready: pieces.ready,
     neon,
     stands: solids,
+    paved: (x, z) => pavedAt(paving, field, x, z) || onWalk(shore, x, z),
     update(time, night, x, z) {
       pieces.update(time, night, x, z);
       beams.visible = night > 0.02;

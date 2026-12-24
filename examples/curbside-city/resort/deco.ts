@@ -57,6 +57,21 @@ function shine(j: Job, y: number, z: number, long: number, tone = j.tone): void 
   for (let i = 0; i < n; i++) j.out.neon.push({ x: ((i + 0.5) / n - 0.5) * long, y, z, long: long / n, colour: accent(tone) });
 }
 
+/** A tub for a tree (the map's `planter`s): white plaster in two steps, a coloured band, earth. Its rim is {@link TUB} m up. */
+export const TUB = 0.66;
+export function tub(m: Mesher, x: number, z: number, detail: boolean): void {
+  const n = detail ? 12 : 6, c = hex(TRIMS[Math.abs(Math.round(x * 3 + z * 7)) % TRIMS.length]);
+  m.at(x, z);
+  m.post(0, 0, 0, TUB, 0.5, WHITE, 'plaster', n, 0.68);
+  m.cap(ring(0.6, n), TUB - (detail ? 0.08 : 0), hex('#4d3a2e'), 'stone');
+  if (detail) {
+    m.ledge(ring(0.66, n), 0.07, TUB - 0.12, TUB, WHITE, 'terrazzo', undefined, 0.09);
+    m.ledge(ring(0.58, n), 0.03, 0.26, 0.38, c, 'plaster');
+    m.ledge(ring(0.5, n), 0.1, 0, 0.09, WHITE, 'terrazzo');
+  }
+  m.at(0, 0);
+}
+
 /** A parapet: the wall carried up, its coping, a band or three of the second paint, and the roof inside it. */
 function parapet(j: Job, o: Outline, y: number, high: number, stripes: number, neon = true): void {
   const { m, wall, trim, detail } = j;

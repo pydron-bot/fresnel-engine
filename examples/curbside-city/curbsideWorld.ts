@@ -168,7 +168,7 @@ export function enhanceCurbsideVisualParity(
   /** How far into a beach's sand (x, z) is, m; null without an island. */
   sandAt: ((x: number, z: number) => number) | null;
   /** What the place's own builder stands on and lays over (`PlaceKit`). */
-  own: Pick<PlaceKit, 'stands' | 'over' | 'neon'> | null;
+  own: Pick<PlaceKit, 'stands' | 'paved' | 'over' | 'neon'> | null;
   /** Solid collision boxes for closed-road jersey barriers (e.g. Northridge's closed north road). */
   barrierSolids: readonly BarrierSolid[];
   /** A country map's trees, rocks and country props (`island/forest.ts` `forestSolids`). */
