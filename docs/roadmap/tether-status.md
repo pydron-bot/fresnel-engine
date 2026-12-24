@@ -2,6 +2,27 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-24 — Job 16: Storm Rescue on Quadro P1000 (`origin/wip/stormrescue` `618fcaa0`) — report only
+
+Report only (zero Storm Rescue or engine edits). Full tables and visual critique in `docs/benchmarks/STORM_RESCUE_REPORT.md`.
+
+- **`test:external` (packed `fresnel-engine-9.0.0-rc.58.tgz`, real GPU via `FRESNEL_GPU=1`):** **PASSED in `157 s`** (`59` engine names all public/documented; WebGL 2 `6 s` to title, `84` draws / `267,777` tris; WebGPU `7 s` to title, `84` draws / `268,004` tris; offline, `1.1.0` update, rollback, and re-release all passed). `scripts/external-game.mjs` already routes through `headless-gpu.mjs`, so `FRESNEL_GPU=1 xvfb-run -a npm run test:external -- --out=<dir>` runs on the real GPU with no changes.
+- **`?pilot&governor=0` real-time benchmark (`1280×720`, 6 configs across all 5 stages):**
+  - **Locked 60 fps everywhere:** `p50 = 16.7 ms`, `p95 = 16.7–16.8 ms` on all 6 configs — even `high` at **`1,013,088–1,018,410` tris** (`168` draws, `max 66.7 ms`).
+  - **`0` pipelines compiled after start**, **`0` console/page errors** across all 6 configs.
+  - First frame: `5.9 / 12.0 / 12.5 s` (WebGPU `phone`/`medium`/`high`) and `5.2 / 11.7 / 13.2 s` (WebGL 2). Longest boot task: **`2.7 / 4.9 / 5.3 s`** (identical across both renderers → CPU world/coast/foliage build, not shader compiles).
+  - Warnings: 1 zero-index-count `Draw` warning on every WebGPU tier (`0` on WebGL 2).
+- **Visual parity & critique (`docs/benchmarks/tether-shots/`):** `storm-webgpu-title.webp`, `storm-webgpu-harbour.webp` vs `storm-webgl-harbour.webp`, `storm-webgpu-rocks-rain.webp`, `storm-webgpu-boarding.webp`, `storm-webgpu-storm-light.webp` vs `storm-webgl-storm-light.webp`, `storm-webgpu-adrift.webp`, `storm-webgpu-dawn.webp`.
+  - WebGPU and WebGL 2 match near pixel-for-pixel; `618fcaa0`'s rear-lamp fix holds cleanly.
+  - Unfinished items noted: boarding ring/text over boat cabin while people stand far on beach; vertical dolphins with no splash collar; repetitive cellular wake holes & sharp storm horizon seam; sparse long diagonal rain streaks with no water splashes; smooth sand shoreline with minimal foam/wet darkening; low-contrast world-space labels/compass over bright sky; faint title treeline haze band and backlit dawn jetty/ship grounding.
+
+### Next
+- **Job 17:** TETHER cold load times across every map × `high`/`phone` × WebGPU/WebGL 2.
+- **Job 18:** Skipped unless `origin/wip/loading` moves past `cf164634` (both `game.ts:912` and `game.ts:3335` are still single unbroken synchronous calls).
+
+### Blocked / Questions
+- None.
+
 ## 2026-12-24 — Phone HUD leftovers fixed (`NOTES.md` 13:55 UTC)
 
 - **1. Landscape `.minimap` restored (`examples/tethered/src/client/touch.css`):** Removed `display: none` under `@media (max-height: 460px)`. Placed `.minimap` cleanly between `.vitals` and the stick (`scale(0.68)`, `origin: top left`), tightened landscape `.vitals`/`.weapon` (`min(164px, 38vw)`) and `.objective` (`scale(0.62)`), right-aligned `.radio` under `.weapon` (`min(156px, 24vw)`), slimmed `.banner`, and narrowed `.pr-card` (`min(240px, calc(100vw - 410px))`). Verified visible and clear of the stick, utility buttons, and panels at **`667×375`**, **`844×390`**, and **`932×430`**.
