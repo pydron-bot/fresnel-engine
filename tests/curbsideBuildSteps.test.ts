@@ -9,7 +9,9 @@ import { resolve } from 'node:path';
 import * as THREE from 'three/webgpu';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { allAtOnce, type Steps } from '../src/index';
-import { buildMountainReliefMesh, mountainReliefSteps, type CityMapFile } from '../src/kits/urban/index';
+import { MapCityBuilder, buildMountainReliefMesh, mountainReliefSteps, type CityMapFile } from '../src/kits/urban/index';
+import { CollisionWorld } from '../src/physics/collision';
+import { CURBSIDE_MAP_STYLE } from '../examples/curbside-city/mapStyle';
 import { CurbsideFoliage } from '../examples/curbside-city/foliage/index';
 import { mapFieldSteps } from '../examples/curbside-city/island/islandGround';
 import { islandLookSteps, type IslandLook } from '../examples/curbside-city/island/islandLook';
@@ -60,7 +62,7 @@ function* build(id: Id, tier: Tier, again: boolean): Steps<Record<string, unknow
   const look = yield* islandLookSteps(map, { ...opts, made });
   const relief = again ? yield* mountainReliefSteps(map.surfaces, tier) : buildMountainReliefMesh(map.surfaces, tier);
   const plants = yield* CurbsideFoliage.plant(PLACES[id].foliage!, { map, props: map.props ?? [], graph: look.graph, field: look.field, forest: look.forest }, tier);
-  const tiles = plants.field.tiles;
+  const tiles = plants['field']['tiles'];
   return {
     look: drawn(look.group), field: digest(look.field), solids: digest(look.barrierSolids, look.forestSolids, plants.solids),
     relief: relief && drawn(relief.mesh), plants: drawn(plants.group), tiles: digest(tiles.color.image.data, tiles.surface?.image.data, [...tiles.layer]),
@@ -94,4 +96,25 @@ describe('a map built in steps', () => {
       expect(together).toEqual(alone);
     });
   }
+
+  it.each(['city', 'northridge'] as Id[])('the streets and houses of %s: drawn, collided with and lit as when raised in one go', { timeout: 60_000 }, (id) => {
+    const site = () => ({ scene: new THREE.Scene(), solid: new CollisionWorld() });
+    const told = (at: ReturnType<typeof site>, c: MapCityBuilder) => ({
+      drawn: drawn(at.scene), solid: digest(at.solid), more: digest(c.bounds, c.buildingCount, c.steamVents, c.fountains, c.signalHeads),
+    });
+    const opts = { ...CURBSIDE_MAP_STYLE, skipFlatMountains: id === 'northridge', skipLotBuildings: id !== 'city' };
+    const once = site(), whole = new MapCityBuilder(once.scene, load(id), once.solid, opts);
+    const site2 = site(), work = MapCityBuilder.build(site2.scene, load(id), site2.solid, opts);
+    const names = new Set<string>();
+    for (;;) {
+      const r = work.next();
+      if (!r.done) {
+        names.add(r.value);
+        continue;
+      }
+      expect(told(site2, r.value)).toEqual(told(once, whole));
+      break;
+    }
+    expect(names.size).toBeGreaterThan(8);
+  });
 });

@@ -51,13 +51,14 @@ export async function upgradeCanopy(
   rest?: Rest,
 ): Promise<number> {
   const asset = (name: string) => base + name + '.glb?v=' + encodeURIComponent(version);
+  const load = (urls: string[]) => (rest ? props.upgradeFromGlb(urls, rest) : props.upgradeFromGlb(urls));
   const stock = placeFor(map).forestProps ? [asset('props'), asset('forest')] : [asset('props')];
   if (enabled) {
     try {
-      return await props.upgradeFromGlb([asset('canopy'), ...stock], rest);
+      return await load([asset('canopy'), ...stock]);
     } catch (e) {
       console.warn('[Curbside] Canopy unavailable. Retrying stock scenery.', e);
     }
   }
-  return props.upgradeFromGlb(stock, rest);
+  return load(stock);
 }

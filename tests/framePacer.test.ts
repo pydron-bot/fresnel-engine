@@ -110,6 +110,28 @@ describe('FramePacer: work between the frames of a running game', () => {
     expect(got).toEqual(['one', 'two']);
   });
 
+  it('says whether the step has time for another piece, by the work done in it and not the waiting', async () => {
+    const d = display();
+    const p = d.pacer({ share: 0.5 });
+    expect([p.hasTime, p.spent]).toEqual([false, 0]);
+    const step = p.next();
+    await d.frame();
+    expect(await step).toBeGreaterThan(7);
+    d.work(4);
+    expect([p.hasTime, p.spent]).toEqual([true, 4]);
+    p.pause();
+    d.work(500);
+    expect([p.hasTime, p.spent]).toEqual([true, 4]);
+    p.begin();
+    d.work(6);
+    expect([p.hasTime, p.spent]).toEqual([false, 10]);
+    d.endTask();
+    expect([p.hasTime, p.spent]).toEqual([false, 0]);
+    // What starts by itself was given nothing: the next piece waits for a frame.
+    p.begin();
+    expect(p.hasTime).toBe(false);
+  });
+
   it('gives the work up where it stands once stopped', async () => {
     const d = display();
     const p = d.pacer();

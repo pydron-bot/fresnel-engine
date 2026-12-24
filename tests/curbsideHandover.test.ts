@@ -67,12 +67,12 @@ describe('the cars round a hand-over', () => {
     const count = () => traffic.agents.length;
     const before = count();
     const kind = guestCars('northridge').find((k) => !traffic.agents.some((a) => a.archetype === k)) ?? 'bus';
-    const road = traffic.graph.edges.reduce((a, b) => (b.length > a.length ? b : a));
+    const road = traffic['graph'].edges.reduce((a, b) => (b.length > a.length ? b : a));
     const cars = Array.from({ length: 5 }, (_, i) => {
-      const q = traffic.graph.lanePosition(road, (i + 1) / 7, 2.6);
+      const q = traffic['graph'].lanePosition(road, (i + 1) / 7, 2.6);
       return { archetype: kind, paint: 0x123456 + i, x: q.x, z: q.z, yaw: Math.atan2(road.dx, road.dz), speed: 8 };
     });
-    const mid = traffic.graph.lanePosition(road, 0.5, 2.6);
+    const mid = traffic['graph'].lanePosition(road, 0.5, 2.6);
     expect(traffic.arrive(cars, mid.x, mid.z, CARRY_WITHIN)).toBe(5);
     expect(count()).toBe(before);
     traffic.update(1 / 60, 1, new THREE.Vector3(mid.x, 0, mid.z));
