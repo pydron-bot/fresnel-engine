@@ -685,6 +685,26 @@ describe.each(backends)('physics world: %s', (name, make) => {
       expect(p.y).toBeCloseTo(3, 3);
       w.dispose();
     });
+    it('gives way when hit asleep as it does awake', async () => {
+      const after = async (rest: number): Promise<number[]> => {
+        const w = await make();
+        w.addBody(box([60, 1, 60], [0, -0.5, 0], { kind: 'static' }));
+        const crates = [0, 1, 2].map((i) => w.addBody(box([1, 1, 1], [0, 0.5 + i, 0], { mass: 100 })));
+        w.advance(rest);
+        expect(w.asleep(crates[1])).toBe(rest > 60);
+        const ball = w.addBody({ shape: { kind: 'sphere', radius: 0.6 }, position: [0, 1.5, 3], velocity: [0, 0, -8], mass: 700, continuous: true, gravityScale: 0 });
+        w.advance(30);
+        const out = [speed(w, ball).z, speed(w, crates[1]).z];
+        w.dispose();
+        return out;
+      };
+      const awake = await after(10), asleep = await after(180);
+      // 700 kg against 100 kg: most of the speed is left, and the crate has it too.
+      for (const i of [0, 1]) {
+        expect(awake[i]).toBeLessThan(-4.5);
+        expect(asleep[i]).toBeCloseTo(awake[i], 0);
+      }
+    });
     it('stays awake while a motor turns, however slowly, and sleeps when it has arrived', async () => {
       const w = await make();
       const post = w.addBody(box([0.1, 0.1, 0.1], [0, 0, 0], { kind: 'static' }));

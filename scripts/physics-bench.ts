@@ -297,7 +297,7 @@ const scenes: Scene[] = [
       w.on('hit', (e) => {
         for (const b of [e.a, e.b]) if (bricks.has(b)) broken.add(b);
       });
-      let after = 0, slowest = 0, start = 0;
+      let after = 0;
       w.on('before', () => {
         for (const b of broken) {
           const p = at(w, b), q = w.rotation(b, new Quaternion()), v = w.velocity(b, new Vector3()), spin = w.spin(b, new Vector3());
@@ -309,15 +309,13 @@ const scenes: Scene[] = [
           }
         }
         broken.clear();
-        start = performance.now();
       });
       w.on('after', (e) => {
-        slowest = Math.max(slowest, performance.now() - start);
         if (e.tick > 30) after = Math.max(after, fastest(w, pieces));
       });
       return {
         ticks: 600,
-        result: () => ({ 'bricks broken': String(84 - bricks.size), 'fastest piece after 0.5 s': `${after.toFixed(1)} m/s`, 'deepest overlap': mm(deepest(w)), 'slowest tick': `${slowest.toFixed(1)} ms` }),
+        result: () => ({ 'bricks broken': String(84 - bricks.size), 'fastest piece after 0.5 s': `${after.toFixed(1)} m/s`, 'deepest overlap': mm(deepest(w)) }),
       };
     },
     today: {
@@ -401,20 +399,24 @@ interface Row {
 
 async function measure(scene: Scene, make: Make): Promise<Row> {
   const w = await make(scene.options), run = await scene.start(w, make);
-  const times: number[] = [];
+  const times = new Array<number>(run.ticks).fill(Infinity);
   // What the scene's own listeners do is not the solver's time, but it is the same for both; those that are heavy are few.
-  for (let i = 0; i < run.ticks; i++) {
-    const t = performance.now();
-    w.advance();
-    times.push(performance.now() - t);
-  }
+  // Every tick is run twice, doing exactly the same work: the faster time is the one nothing else got in the way of.
+  const go = (world: PhysicsWorld, from: number, to: number): void => {
+    for (let i = from; i < to; i++) {
+      const t = performance.now();
+      world.advance();
+      times[i] = Math.min(times[i], performance.now() - t);
+    }
+  };
+  go(w, 0, run.ticks);
   const memory = w.stats().memory, end = hash(w), numbers = run.result();
   w.dispose();
   // Once more, from the same start: the same bits? And from a snapshot half way?
   const again = await make(scene.options), second = await scene.start(again, make), ticks = second.ticks, half = Math.floor(ticks / 2);
-  again.advance(half);
+  go(again, 0, half);
   const saved = again.snapshot();
-  again.advance(ticks - half);
+  go(again, half, ticks);
   const repeats = hash(again) === end;
   again.dispose();
   const plain = await make(scene.options);
@@ -426,7 +428,7 @@ async function measure(scene: Scene, make: Make): Promise<Row> {
   const resumes = hash(plain) === one;
   plain.dispose();
   const sorted = times.sort((a, b) => a - b), mean = times.reduce((a, b) => a + b, 0) / times.length;
-  return { time: `${mean.toFixed(2)} (${sorted[Math.floor(sorted.length * 0.95)].toFixed(2)})`, numbers, memory, repeats, resumes };
+  return { time: `${mean.toFixed(2)} (${sorted[Math.floor(sorted.length * 0.95)].toFixed(2)}, ${sorted[sorted.length - 1].toFixed(2)})`, numbers, memory, repeats, resumes };
 }
 
 const kb = (n: number): string => (n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`);
@@ -442,7 +444,7 @@ print('| --- | --- | --- | --- |');
 for (const scene of wanted) {
   const a = await measure(scene, backends.builtin), b = await measure(scene, backends.rapier);
   all.push(a, b);
-  print(`| **${scene.name}** | ms per step (95th percentile) | ${a.time} | ${b.time} |`);
+  print(`| **${scene.name}** | ms per step (95th percentile, slowest) | ${a.time} | ${b.time} |`);
   for (const key of Object.keys(a.numbers)) print(`| | ${key} | ${a.numbers[key]} | ${b.numbers[key]} |`);
   print(`| | memory | ${kb(a.memory)} | ${kb(b.memory)} |`);
   if (scene.today) print(`| | today’s own: ${scene.today.what} | ${(scene.today.run(), scene.today.run()).toFixed(2)} ms | |`);

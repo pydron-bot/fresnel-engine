@@ -427,7 +427,8 @@ class BuiltinWorld extends PhysicsWorldBase {
             const still = this.asleepIn[t] !== 0;
             if (!this.boxesMeet(c, o, this.margin(c, o)) || !this.meets(s, t)) continue;
             push(Math.min(c.id, id) * PAIR + Math.max(c.id, id));
-            if (still && this.touch(c, o, TOUCHING)) this.rouse(t);
+            // In time for the hit: asleep it would stand like a wall.
+            if (still && this.touch(c, o, Math.min(this.margin(c, o), TOUCHING + pace[s]))) this.rouse(t);
           }
         }
       }
