@@ -37,7 +37,7 @@ const BOUNCE = 0.5;
 /** Faster ones, m/s, are stopped before the substeps, so that their force isn't carried over as if it were weight. */
 const IMPACT = 2;
 /** Something this many times heavier than what it rests on takes a second pass, or the light one chatters its way out. */
-const LADEN = 8;
+const LADEN = 10;
 /** Overlap is undone no faster than this, m/s. */
 const PUSH_OUT = 3;
 
