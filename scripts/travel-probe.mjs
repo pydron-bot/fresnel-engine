@@ -151,7 +151,7 @@ function driveTo({ to, from }) {
       const lost = log.health - d.carHealth;
       if (log.healthOf === d && lost > 0.5) {
         const near = (cars) => Math.round(Math.min(...cars.map((c) => Math.hypot(c.x - q.x, c.z - q.z))) * 10) / 10;
-        log.hits.push({ map: window.curbsidePage.map, lost: Math.round(lost), left: Math.round(d.carHealth), speed: Math.round(Math.hypot(q.vx, q.vz)), police: near(d.policeForce.slots.filter((s) => s.inDuty).map((s) => s.phys)), traffic: near(d.traffic.agents.filter((a) => !a.away)), sinceOver: Math.round((t - (log.overAt ?? t)) / 1000) });
+        log.hits.push({ map: window.curbsidePage.map, lost: Math.round(lost), left: Math.round(d.carHealth), speed: Math.round(Math.hypot(q.vx, q.vz)), police: near(d.policeForce.slots.filter((s) => s.inDuty).map((s) => s.phys)), traffic: near(d.traffic.agents.filter((a) => !a.away)), beast: near(d.wildlife?.animals ?? []), sinceOver: Math.round((t - (log.overAt ?? t)) / 1000) });
       }
       if (log.healthOf && log.healthOf !== d) log.overAt = t;
       log.health = d.carHealth;

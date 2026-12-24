@@ -57,7 +57,7 @@ The place itself has to be there first ([Curbside's places](../curbside-places.m
 npm test -- tests/curbsideTravel.test.ts
 ```
 
-It checks the directions, the straights, and that causeways stay clear of the land. Signs, traffic, buoys, fog and the name on arrival come from the link. The map file stays as it was made, and so does what stands in its yards.
+It checks the directions, the straights, and that causeways stay clear of the land. Signs, traffic, buoys, fog and the name on arrival come from the link. Animals keep off that stretch and no event starts near it. The map file stays as it was made, and so does what stands in its yards.
 
 ## Check it
 

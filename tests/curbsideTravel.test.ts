@@ -26,7 +26,7 @@ import { withFlameTrees } from '../examples/curbside-city/islandFlameTrees';
 import { LINKS, clearOfLinks, linksOf, withLinks } from '../examples/curbside-city/travel/links';
 import { moved, plain, restorePlain } from '../examples/curbside-city/travel/carry';
 import { mostForTwo, roomFor } from '../examples/curbside-city/travel/room';
-import { FOG_FROM, COME_IN_AT, HAND_OVER_FROM, LONGEST_ROAD, STEP, STEP_BACK_AT, fogAt, stepBack, worthPreparing } from '../examples/curbside-city/travel/stretch';
+import { FOG_FROM, COME_IN_AT, HAND_OVER_FROM, LONGEST_ROAD, STEP, STEP_BACK_AT, fogAt, onWayOut, stepBack, worthPreparing } from '../examples/curbside-city/travel/stretch';
 
 const load = (id: string): CityMapFile => JSON.parse(readFileSync(resolve(__dirname, `../examples/public/assets/curbside/maps/${id}.json`), 'utf8'));
 const MAPS = [...new Set(LINKS.flatMap((l) => l.ends.map((e) => e.map)))];
@@ -146,13 +146,19 @@ describe('the links between places', () => {
     }
   });
 
+  it('keeps animals and events off the way out, and leaves the rest of the map to them', () => {
+    const road = roads.get('northpass')![0];
+    for (const d of [-200, -60, 0, 100, 150]) for (const side of [-3.2, 0, 3.2]) { const p = pointIn(road, d, side); expect(onWayOut([road], p.x, p.z), `${d}, ${side}`).toBe(true); }
+    for (const [d, side] of [[-60, 14], [40, -14], [240, 0]]) { const p = pointIn(road, d, 0); expect(onWayOut([road], p.x + side, p.z), `${d}, ${side}`).toBe(false); }
+  });
+
   it('is level where Northpass and Northridge share it, and no steeper than a road before', () => {
     const map = maps.get('northpass')!, graph = graphFromMap(map), land = bakeTerrain(map, graph)!, lift = new WorldLift(land);
     const road = roads.get('northpass')![0], at = (d: number) => { const p = pointIn(road, d, 0); return lift.height(p.x, p.z); };
     for (let d = -road.runOn; d <= 0; d += 4) expect(Math.abs(at(d) - at(COME_IN_AT)), `at ${d}`).toBeLessThan(0.5);
     for (let d = 0; d < FOG_FROM; d += 4) expect(Math.abs(at(d + 4) - at(d)) / 4, `at ${d}`).toBeLessThan(ROAD_GRADE + 0.02);
-    // Room beside it: no hill in the way of the view from behind the car.
-    for (let d = -200; d < 60; d += 8) for (const side of [-12, 12]) { const p = pointIn(road, d, side); expect(lift.height(p.x, p.z) - at(d), `at ${d}`).toBeLessThan(1.5); }
+    // Room beside it (it runs along z there): no hill in the way of the view from behind the car.
+    for (let d = -200; d < 0; d += 8) for (const side of [-12, 12]) { const p = pointIn(road, d, 0); expect(lift.height(p.x + side, p.z) - at(d), `at ${d}`).toBeLessThan(1.5); }
   });
 
   it("Low Key's flame trees are the same ones", () => {
