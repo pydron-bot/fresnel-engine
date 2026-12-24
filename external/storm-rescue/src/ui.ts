@@ -1,5 +1,6 @@
 /** Everything drawn over the sea: the title, the instruments, the radio, the choice, the pause menu and the morning. */
 import { eventTime, type NavCommand } from 'fresnel-engine';
+import { InstallOffer, installSteps, offlineText, type OfflineStatus } from 'fresnel-engine/offline';
 import { Chart } from './chart';
 import type { Spot } from './layout';
 import { PEOPLE, person, type PersonId } from './people';
@@ -66,6 +67,7 @@ export class Ui {
   private touch = false;
   private version = '';
   private newer = false;
+  private readonly install = new InstallOffer('storm-rescue.install');
 
   constructor(private readonly act: UiActions) {
     this.buildStrip();
@@ -77,6 +79,17 @@ export class Ui {
     on('start', () => act.start());
     on('continue', () => act.resume());
     on('title-settings', () => this.openSettings());
+    on('install', () => (this.install.way === 'prompt' ? void this.install.install() : this.installCard(el('install-card').hidden)));
+    on('install-close', () => {
+      this.install.dismiss();
+      el('install').focus({ preventScroll: true });
+    }, 'back');
+    const offer = (): void => {
+      el('install').hidden = !this.install.way;
+      this.installCard(this.install.suggest);
+    };
+    this.install.onChange(offer);
+    offer();
     on('pause-open', () => act.pause(true));
     on('unpause', () => act.pause(false));
     on('pause-settings', () => this.openSettings());
@@ -144,8 +157,18 @@ export class Ui {
     this.updateReady(this.newer);
     this.show('title');
   }
-  /** A newer release has been stored: it opens the next time the game does. */
-  updateReady(on: boolean): void {
+  /** What to do on this phone or computer to install the game. */
+  private installCard(on: boolean): void {
+    const { way } = this.install;
+    if (way) el('install-how').innerHTML = installSteps(way);
+    el('install-card').hidden = !on || !way;
+  }
+  /** How much of the game is stored, and whether a newer release is: that one opens the next time the game does. */
+  offline(status: OfflineStatus): void {
+    this.set('offline', offlineText(status));
+    this.updateReady(status.updateReady);
+  }
+  private updateReady(on: boolean): void {
     this.newer = on;
     this.set('version', on ? `${this.version} · a new version opens next time` : this.version);
   }
@@ -176,7 +199,7 @@ export class Ui {
       else if (this.panel === 'pause') this.act.pause(false);
       return;
     }
-    const all = [...open.querySelectorAll<HTMLElement>('button:not([hidden]), input, select')];
+    const all = [...open.querySelectorAll<HTMLElement>('button, input, select')].filter((e) => e.offsetWidth > 0);
     const at = all.indexOf(document.activeElement as HTMLElement);
     const now = all[at];
     if (cmd === 'confirm') return now?.click();
