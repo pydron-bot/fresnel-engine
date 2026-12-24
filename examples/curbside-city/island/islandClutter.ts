@@ -75,6 +75,8 @@ export interface ClutterObstacle extends PowerSolidRect {
 export interface ClutterIslandInput {
   seed: number;
   graph: RoadGraph;
+  /** The roads whose junctions get signs (default: `graph`). */
+  signGraph?: RoadGraph;
   lots: readonly MapLotDef[];
   pads: readonly MapPadDef[];
   piers: readonly MapPierDef[];
@@ -283,6 +285,7 @@ export function clutterIsland(
   return out;
 
   function junctionSigns(): void {
+    const g = island.signGraph ?? island.graph;
     const signals = new GraphSignals(g);
     const P: Pose = { x: 0, z: 0, tx: 0, tz: 1 };
     const named = new Set<number>();
@@ -537,7 +540,8 @@ export function clutterIsland(
 
 /**
  * Convenience entry matching `islandWorld.ts:187-194`: plans yard clutter directly from a `CityMapFile`,
- * its `RoadGraph`, its baked `IslandField`, and any power poles / extra props already placed.
+ * its `RoadGraph`, its baked `IslandField`, and any power poles / extra props already placed. `signGraph`: the roads whose
+ * junctions get the signs, where a road was laid after the map was made (`travel/links.ts`).
  */
 export function planMapClutter(
   map: CityMapFile,
@@ -545,6 +549,7 @@ export function planMapClutter(
   field: IslandField,
   extraProps: readonly Pick<MapPropDef, 'kind' | 'x' | 'z'>[] = [],
   extraSolids: readonly ClutterObstacle[] = [],
+  signGraph?: RoadGraph,
 ): ClutterProp[] {
   const lotObbs: ClutterObstacle[] = map.lots.map((l) => {
     const s = Math.abs(Math.sin(l.rot));
@@ -570,6 +575,7 @@ export function planMapClutter(
     {
       seed: map.seed,
       graph,
+      signGraph,
       lots: map.lots,
       pads: map.pads ?? [],
       piers: map.piers ?? [],

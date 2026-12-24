@@ -17,6 +17,7 @@
  *  6. `5★`-only Helicopter (`HELI_FROM = 5`, `27 m/s` outrunnable physics, `7.5 m` wandering spotlight,
  *     `45 s / 30 s` refuel shifts, and `3.0 s` laser warning + lagging burst door gunner).
  */
+import type { CarriedUnit } from './travel/carry';
 import * as THREE from 'three/webgpu';
 import type { CollisionWorld } from '../../src/index';
 import type { SidewalkPed as PedestrianAgent, RoadEdge, RoadGraph } from '../../src/kits/urban/index';
@@ -1190,6 +1191,49 @@ export class CurbsidePoliceForce {
     }
     this.spawnTimer = 1.5;
     return spawned;
+  }
+
+  /** The cars after the player, as they are now, to go on after them elsewhere ({@link bringPursuit}). */
+  pursuing(): CarriedUnit[] {
+    return this.slots
+      .filter((s) => s.inDuty && !s.dismissed && !s.husk && !s.carLost && !s.tipped && s.officerIds.length === 0)
+      .map((s) => ({ archetype: s.archetype, paint: s.paintHex, kind: s.kind, crew: s.aboard, health: s.phys.damage.health, x: s.phys.x, z: s.phys.z, heading: s.phys.heading, vx: s.phys.vx, vz: s.phys.vz }));
+  }
+
+  /**
+   * The cars that were after the player where they came from ({@link pursuing}, moved to this map), each as it was:
+   * the chase goes on without a break. How many there was a car free for.
+   */
+  bringPursuit(units: readonly CarriedUnit[], player: { x: number; z: number; heading: number }): number {
+    let brought = 0;
+    for (const u of units) {
+      const s = this.slots.find((k) => !k.inDuty && !k.husk);
+      if (!s) break;
+      s.inDuty = true;
+      s.dismissed = false;
+      s.dismissWait = 0;
+      s.kind = u.kind as PoliceUnitKind;
+      s.role = 'pursuit';
+      s.archetype = u.archetype as VehicleArchetype;
+      s.paintHex = u.paint;
+      s.aboard = s.maxCrew = u.crew;
+      s.officerIds.length = 0;
+      s.searchTimer = s.stallTimer = s.sightTimer = 0;
+      s.phys = createPhysicsCar(s.archetype, u.x, u.z, u.heading);
+      s.phys.vx = u.vx;
+      s.phys.vz = u.vz;
+      s.phys.damage.health = Math.min(s.phys.damage.maxHealth, u.health);
+      s.ai.reset();
+      s.direct = s.seesPlayer = true;
+      s.carLost = s.tipped = s.husk = false;
+      brought++;
+    }
+    if (brought > 0) {
+      Object.assign(this.radioTarget, { x: player.x, z: player.z, heading: player.heading, known: true, seen: true });
+      this.seen = true;
+      this.spawnTimer = Math.max(this.spawnTimer, 1.5);
+    }
+    return brought;
   }
 
   constructor(poolSlots = 10, officerPoolSlots = 14) {

@@ -103,6 +103,8 @@ export interface Post {
   nodes: Record<string, unknown>;
   update(f: PostFrame): void;
   render(): void;
+  /** Every pass has drawn in full already: its first live frames need not (`GamePipeline.rehearse`). */
+  warmedUp(): void;
   dispose(): void;
 }
 
@@ -1919,6 +1921,9 @@ export function buildPost(
           camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
         }
       }
+    },
+    warmedUp() {
+      liveFrames = WARM_FRAMES;
     },
     dispose() {
       dropRenderObjects(renderer, owned);

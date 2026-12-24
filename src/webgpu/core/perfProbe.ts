@@ -83,6 +83,15 @@ export function diffPerfCounters(b: PerfCounters, a: PerfCounters): PerfCounters
   return out;
 }
 
+/** What happened since the frame began. */
+function emptyWindow() {
+  return {
+    pipelines: 0, computePipelines: 0, programs: 0, nodeBuilds: 0, compileMs: 0, postRebuilds: 0, rebuildMs: 0,
+    textures: 0, buffers: 0, uploadMs: 0, resizes: 0,
+    rebuildReasons: [] as string[], marks: [] as string[], labels: [] as string[],
+  };
+}
+
 /** One pipeline / shader / node build event (kept in {@link PerfProbe.compileLog}). */
 export interface CompileEvent {
   seq: number;
@@ -189,11 +198,11 @@ export class PerfProbe {
   private prev1 = { pipelines: 0, postRebuilds: 0, rebuildReasons: [] as string[], labels: [] as string[] };
   private prev2 = { pipelines: 0, postRebuilds: 0, rebuildReasons: [] as string[], labels: [] as string[] };
   /** Evidence collected since the current frame started. */
-  private readonly win = {
-    pipelines: 0, computePipelines: 0, programs: 0, nodeBuilds: 0, compileMs: 0, postRebuilds: 0, rebuildMs: 0,
-    textures: 0, buffers: 0, uploadMs: 0, resizes: 0,
-    rebuildReasons: [] as string[], marks: [] as string[], labels: [] as string[],
-  };
+  private readonly gameWin = emptyWindow();
+  private readonly backgroundWin = emptyWindow();
+  /** The counters in use: the game's, or {@link background}'s. */
+  private tot: PerfCounters = this.totals;
+  private win = this.gameWin;
 
   private constructor(renderer: THREE.WebGPURenderer, opts: PerfProbeOptions) {
     this.renderer = renderer;
@@ -279,16 +288,45 @@ export class PerfProbe {
     this.frameStart = 0;
   }
 
+  /** What {@link background} work has done so far (pipelines compiled for a world not on screen yet …). */
+  readonly backgroundTotals: PerfCounters = emptyPerfCounters();
+
+  /**
+   * Run `fn` (in one task) as work for something that isn't on screen yet, such as the next world prepared behind the
+   * one being played (`GamePipeline.fork`): what it compiles and uploads is counted in {@link backgroundTotals}, not in
+   * the running game's counters, so "pipelines compiled in play" goes on meaning ones a player waited for.
+   */
+  background<T>(fn: () => T): T {
+    const end = this.enterBackground();
+    try {
+      return fn();
+    } finally {
+      end();
+    }
+  }
+
+  /** {@link background} for code that can't be put in a function: until the returned function is called, in the same task. */
+  enterBackground(): () => void {
+    // (Often, and for a moment each time: nothing is copied, the counters in use change places.)
+    if (this.tot === this.backgroundTotals) return () => {};
+    this.tot = this.backgroundTotals;
+    this.win = this.backgroundWin;
+    return () => {
+      this.tot = this.totals;
+      this.win = this.gameWin;
+    };
+  }
+
   /** Record a game event (spawn, asset load, map switch …) so hitches in this frame name it. */
   mark(label: string): void {
-    this.totals.marks++;
+    this.tot.marks++;
     if (this.win.marks.length < MAX_MARKS) this.win.marks.push(label);
   }
 
   /** Called by `GamePipeline` when it rebuilds the post chain. */
   noteRebuild(reasons: readonly string[], ms: number): void {
-    this.totals.postRebuilds++;
-    this.totals.rebuildMs += ms;
+    this.tot.postRebuilds++;
+    this.tot.rebuildMs += ms;
     this.win.postRebuilds++;
     this.win.rebuildMs += ms;
     for (const r of reasons) if (this.win.rebuildReasons.length < MAX_LABELS && !this.win.rebuildReasons.includes(r)) this.win.rebuildReasons.push(r);
@@ -296,7 +334,7 @@ export class PerfProbe {
 
   /** Called by `GamePipeline` on canvas resize. */
   noteResize(): void {
-    this.totals.resizes++;
+    this.tot.resizes++;
     this.win.resizes++;
   }
 
@@ -466,19 +504,17 @@ export class PerfProbe {
     const nodes = (this.renderer as unknown as { _nodes?: Hookable })._nodes;
     // eslint-disable-next-line @typescript-eslint/no-this-alias
     const probe = this;
-    const tot = this.totals;
-    const win = this.win;
 
     this.hook(backend, 'createRenderPipeline', (orig) => function (this: unknown, renderObject: unknown, promises: unknown[] | null) {
       const t0 = now();
       const r = orig.call(this, renderObject, promises);
       const ms = now() - t0;
       const isAsync = Array.isArray(promises);
-      tot.pipelines++;
-      tot.compileMs += ms;
-      if (isAsync) tot.asyncPipelines++;
-      win.pipelines++;
-      win.compileMs += ms;
+      probe.tot.pipelines++;
+      probe.tot.compileMs += ms;
+      if (isAsync) probe.tot.asyncPipelines++;
+      probe.win.pipelines++;
+      probe.win.compileMs += ms;
       probe.logCompile('render', renderObjectLabel(renderObject as Parameters<typeof renderObjectLabel>[0]), ms, isAsync);
       return r;
     });
@@ -487,11 +523,11 @@ export class PerfProbe {
       const r = orig.call(this, pipeline, bindings, promises);
       const ms = now() - t0;
       const isAsync = Array.isArray(promises);
-      tot.computePipelines++;
-      tot.compileMs += ms;
-      if (isAsync) tot.asyncPipelines++;
-      win.computePipelines++;
-      win.compileMs += ms;
+      probe.tot.computePipelines++;
+      probe.tot.compileMs += ms;
+      if (isAsync) probe.tot.asyncPipelines++;
+      probe.win.computePipelines++;
+      probe.win.compileMs += ms;
       probe.logCompile('compute', `compute:${pipeline?.computeProgram?.name || '?'}`, ms, isAsync);
       return r;
     });
@@ -499,10 +535,10 @@ export class PerfProbe {
       const t0 = now();
       const r = orig.call(this, program);
       const ms = now() - t0;
-      tot.programs++;
-      tot.compileMs += ms;
-      win.programs++;
-      win.compileMs += ms;
+      probe.tot.programs++;
+      probe.tot.compileMs += ms;
+      probe.win.programs++;
+      probe.win.compileMs += ms;
       probe.logCompile('program', `${program?.stage ?? '?'}:${program?.name || '?'}`, ms, false);
       return r;
     });
@@ -523,10 +559,10 @@ export class PerfProbe {
         const built = probe.nodeBuildsCounter - before;
         if (built > 0) {
           const ms = now() - t0;
-          tot.nodeBuilds += built;
-          tot.compileMs += ms;
-          win.nodeBuilds += built;
-          win.compileMs += ms;
+          probe.tot.nodeBuilds += built;
+          probe.tot.compileMs += ms;
+          probe.win.nodeBuilds += built;
+          probe.win.compileMs += ms;
           probe.logCompile('node', label(a), ms, false);
         }
       }
@@ -538,10 +574,10 @@ export class PerfProbe {
       const t0 = now();
       const r = orig.apply(this, args);
       const ms = now() - t0;
-      tot[kind]++;
-      tot.uploadMs += ms;
-      win[kind]++;
-      win.uploadMs += ms;
+      probe.tot[kind]++;
+      probe.tot.uploadMs += ms;
+      probe.win[kind]++;
+      probe.win.uploadMs += ms;
       return r;
     };
     this.hook(backend, 'createTexture', upload('textures'));

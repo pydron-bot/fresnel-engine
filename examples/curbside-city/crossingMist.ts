@@ -21,6 +21,8 @@ const FOG = {
   sea: { day: [214, 224, 230], night: [44, 54, 70] },
   mountain: { day: [206, 216, 210], night: [40, 52, 54] },
 } as const;
+/** {@link CrossingMist.patch}. */
+const PATCH_MS = 1300;
 export type MistKind = keyof typeof FOG;
 
 export class CrossingMist {
@@ -44,6 +46,8 @@ export class CrossingMist {
       parent.append(el);
     }
     el.setAttribute('aria-hidden', 'true');
+    // The banks drift with the page's clock: the next place's fog goes on where this one's was.
+    el.style.setProperty('--drift', `${(-(performance.now() / 1000) % 234).toFixed(2)}s`);
     this.el = el;
     this.sub = el.querySelector('.cm-sub') as HTMLElement;
     this.name = el.querySelector('.cm-name') as HTMLElement;
@@ -70,11 +74,45 @@ export class CrossingMist {
     const n = Math.round(Math.max(0, Math.min(1, night)) * 20) / 20;
     if (n === this.tint) return;
     this.tint = n;
-    const { day, night: dark } = FOG[this.kind];
+    // (On the stretch between two places it is the same fog, whichever side it is seen from.)
+    const { day, night: dark } = FOG[this.isOpen ? 'sea' : this.kind];
     const c = day.map((d, i) => Math.round(d + (dark[i] - d) * n));
+    this.rgb = c as [number, number, number];
     this.el.style.setProperty('--mist-rgb', c.join(' '));
     this.el.classList.toggle('night', n > 0.5);
   }
+
+  /**
+   * The stretch between two places (`travel/stretch.ts`): the fog stands round the player and never closes over them.
+   * `false`: a bank to drive into, solid at its thickest.
+   */
+  open(on: boolean, chase = false): void {
+    if (on !== this.isOpen) {
+      this.isOpen = on;
+      this.tint = -1;
+      this.el.classList.toggle('open', on);
+    }
+    if (chase === this.isChase) return;
+    this.isChase = chase;
+    this.el.classList.toggle('chase', chase);
+  }
+  private isOpen = false;
+  private isChase = false;
+
+  /** A denser patch drifts by, over in {@link PATCH_MS} from its thickest now: whatever changes behind it isn't seen changing. */
+  patch(): void {
+    const veil = document.createElement('i');
+    veil.className = 'cm-veil';
+    this.el.append(veil);
+    veil.animate?.([{ opacity: 0.9 }, { opacity: 0.55, offset: 0.35 }, { opacity: 0 }], { duration: PATCH_MS, easing: 'ease-out' });
+    setTimeout(() => veil.remove(), PATCH_MS);
+  }
+
+  /** Its colour now (sRGB, 0..255). */
+  get colour(): readonly [number, number, number] {
+    return this.rgb;
+  }
+  private rgb: [number, number, number] = [214, 224, 230];
 
   /** The card in the middle of a solid mist: a small line over a name; null hides it. */
   card(sub: string | null, name = ''): void {
@@ -93,7 +131,9 @@ export class CrossingMist {
   private takeOver(): void {
     if (this.styled) return;
     this.styled = true;
+    const drift = this.el.style.getPropertyValue('--drift');
     this.el.removeAttribute('style');
+    this.el.style.setProperty('--drift', drift);
     for (const n of this.el.querySelectorAll('[style]')) n.removeAttribute('style');
   }
 }
