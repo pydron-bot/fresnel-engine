@@ -1,0 +1,34 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<title>%NAME%</title>%META%<link rel="manifest" href="./manifest.webmanifest" />
+<style>*{box-sizing:border-box;margin:0;padding:0}html,body{width:100%;height:100%;overflow:hidden;background:#090c0e;color:#fff;touch-action:none;user-select:none}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block}#t{position:fixed;left:70px;top:0;font:12px/1.3 monospace;white-space:pre;pointer-events:none;text-shadow:0 0 3px #000}
+#b{position:fixed;right:70px;bottom:20px;width:90px;height:60px;border-radius:30px;background:#0a8}</style></head><body>
+<canvas id="c"></canvas><div id="t"></div><div id="b">bottom</div>
+<div id="p" style="position:fixed;left:0;top:0;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)"></div>
+<div id="u" style="position:absolute;left:0;top:0;width:1px;visibility:hidden"></div>
+<script>
+const $=(i)=>document.getElementById(i),c=$('c'),meta=document.querySelector('meta[name=viewport]'),content=meta.content;
+const unit=(x)=>{$('u').style.height='100'+x;return Math.round($('u').getBoundingClientRect().height*10)/10};
+const post=(p,b)=>fetch(p,{method:'POST',body:b,keepalive:true}).catch(()=>{});
+const boot=performance.now(),id=Math.random().toString(36).slice(2,5);
+function look(why){const v=visualViewport,s=getComputedStyle($('p')),r=c.getBoundingClientRect(),h=document.documentElement;
+ const side=innerWidth>innerHeight,longer=Math.max(screen.width,screen.height),shorter=Math.min(screen.width,screen.height);
+ return {why,id,t:Math.round(performance.now()-boot),inner:innerWidth+'x'+innerHeight,outer:outerWidth+'x'+outerHeight,vv:[v.width,v.height,v.offsetTop,v.pageTop,v.scale].map(x=>Math.round(x*10)/10).join(' '),screen:screen.width+'x'+screen.height,avail:screen.availWidth+'x'+screen.availHeight,ori:(screen.orientation?.type)+' '+screen.orientation?.angle+' w'+window.orientation,mq:matchMedia('(orientation: landscape)').matches?'land':'port',mode:['fullscreen','standalone','browser'].filter(m=>matchMedia('(display-mode: '+m+')').matches).join()+(navigator.standalone?' nav':''),env:[s.paddingTop,s.paddingRight,s.paddingBottom,s.paddingLeft].map(parseFloat).join(' '),units:['vh','lvh','svh','dvh'].map(unit).join(' '),client:h.clientWidth+'x'+h.clientHeight,canvas:[r.x,r.y,r.width,r.height].join(' '),scroll:scrollY+' body '+document.body.getBoundingClientRect().top,sy:screenY,gap:(side?shorter:longer)-innerHeight}}
+let prev='';function say(why,force){const s=look(why);const k=JSON.stringify({...s,why:0,t:0});if(k===prev&&!force)return;prev=k;post('/state',JSON.stringify(s));$('t').textContent='\n\n\n\n\n'+Object.entries(s).map(([a,b])=>a+' '+b).join('\n');draw()}
+function draw(){const w=c.clientWidth,h=c.clientHeight;c.width=w*2;c.height=h*2;const g=c.getContext('2d');g.scale(2,2);const l=g.createLinearGradient(0,0,0,h);l.addColorStop(0,'#c33');l.addColorStop(1,'#33c');g.fillStyle=l;g.fillRect(0,0,w,h);g.fillStyle='#fff';g.font='10px monospace';for(let y=0;y<h;y+=20){g.fillRect(0,y,y%100?30:60,1);g.fillText(y,w/2,y+4)}g.strokeStyle='#ff0';g.lineWidth=4;g.strokeRect(2,2,w-4,h-4)}
+for(const e of ['resize','orientationchange','pageshow','pagehide','focus','blur','scroll'])addEventListener(e,()=>{post('/log','event '+e+' '+innerWidth+'x'+innerHeight+' '+id);say(e)});
+document.addEventListener('visibilitychange',()=>{post('/log','event visibility '+document.visibilityState+' '+id);say('visible')});
+for(const e of ['resize','scroll'])visualViewport.addEventListener(e,()=>{post('/log','event vv.'+e+' '+visualViewport.width+'x'+visualViewport.height+' off '+visualViewport.offsetTop);say('vv.'+e)});
+screen.orientation?.addEventListener('change',()=>{post('/log','event orientation.change '+innerWidth+'x'+innerHeight);say('ori')});
+new ResizeObserver(()=>{post('/log','event canvas box '+c.clientWidth+'x'+c.clientHeight);say('ro')}).observe(c);
+addEventListener('pointerdown',(e)=>post('/log','event pointerdown client '+e.clientX+','+e.clientY+' page '+e.pageX+','+e.pageY+' screen '+e.screenX+','+e.screenY+' on '+e.target.id));
+setInterval(()=>say('poll'),100);new MutationObserver(()=>post('/log','viewport tag: '+(meta.content.includes('cover')?'cover back':'cover off')+' at '+innerWidth+'x'+innerHeight+' '+id)).observe(meta,{attributes:true});say('boot',1);
+const bare=content.replace(/,\s*viewport-fit=cover/,'');
+const act={plain(){c.style.cssText='';document.documentElement.style.cssText=''},
+ over(){const g=look().gap;c.style.top=-g+'px';c.style.height='calc(100% + '+g+'px)'},
+ overabs(){const g=look().gap;c.style.position='absolute';c.style.inset='auto';c.style.left=0;c.style.width='100%';c.style.top=-g+'px';c.style.height=innerHeight+g+'px'},
+ tall(){document.documentElement.style.minHeight='100lvh'},scroll(){scrollTo(0,1);scrollTo(0,0)},rewrite(){meta.content=content+' ';meta.content=content},
+ frame(){meta.content=bare;requestAnimationFrame(()=>requestAnimationFrame(()=>{meta.content=content}))},toggle(){meta.content=bare;setTimeout(()=>{meta.content=content},50)},reload(){location.reload()}};
+setInterval(async()=>{const l=await(await fetch('/next')).json();for(const x of l){if(x.startsWith('say:'))say(x.slice(4),1);else{post('/log','do '+x);act[x]()}}},150);
+</script></body></html>

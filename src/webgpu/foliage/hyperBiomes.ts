@@ -761,13 +761,7 @@ function buildBiomeImpostor(
   const bMatA = mkBake('alb'), bMatN = mkBake('nd');
   const scA = new THREE.Scene(); scA.add(new THREE.Mesh(sg.lod[0], bMatA));
   const scN = new THREE.Scene(); scN.add(new THREE.Mesh(sg.lod[0], bMatN));
-  sg.lod[0].computeBoundingBox();
-  const bb = sg.lod[0].boundingBox!;
-  const impCenterY = (bb.min.y + bb.max.y) * 0.5;
-  const halfY = (bb.max.y - bb.min.y) * 0.5 + 0.35;
-  const halfXZ = Math.max(Math.abs(bb.min.x), Math.abs(bb.max.x), Math.abs(bb.min.z), Math.abs(bb.max.z)) + 0.35;
-  const impRadius = Math.max(halfXZ, halfY);
-  const cam = new THREE.OrthographicCamera(-impRadius, impRadius, impRadius, -impRadius, 0.1, impRadius * 6);
+  const cam = new THREE.OrthographicCamera(-sg.radius, sg.radius, sg.radius, -sg.radius, 0.1, sg.radius * 6);
   const dir = new THREE.Vector3(), prevClear = new THREE.Color();
   let baked = false;
   const bake = (renderer: THREE.WebGPURenderer) => {
@@ -780,9 +774,9 @@ function buildBiomeImpostor(
       renderer.autoClear = false; rt.scissorTest = true; renderer.setScissorTest(true);
       for (let iy = 0; iy < BIMP_GRID; iy++) for (let ix = 0; ix < BIMP_GRID; ix++) {
         hemiOctDecode(ix / (BIMP_GRID - 1), iy / (BIMP_GRID - 1), dir);
-        cam.position.set(dir.x * impRadius * 3, impCenterY + dir.y * impRadius * 3, dir.z * impRadius * 3);
+        cam.position.set(dir.x * sg.radius * 3, sg.centerY + dir.y * sg.radius * 3, dir.z * sg.radius * 3);
         cam.up.set(0, 1, 0); if (dir.y > 0.995) cam.up.set(0, 0, -1);
-        cam.lookAt(0, impCenterY, 0); cam.updateMatrixWorld();
+        cam.lookAt(0, sg.centerY, 0); cam.updateMatrixWorld();
         rt.viewport.set(ix * cellPx, iy * cellPx, cellPx, cellPx); rt.scissor.set(ix * cellPx, iy * cellPx, cellPx, cellPx);
         renderer.render(sc, cam);
       }
@@ -792,7 +786,7 @@ function buildBiomeImpostor(
     finally { renderer.setRenderTarget(prevT); renderer.setScissorTest(prevS); renderer.setClearColor(prevClear, prevA); renderer.autoClear = prevAuto; }
   };
 
-  const baseQuad = new THREE.PlaneGeometry(impRadius * 2, impRadius * 2);
+  const baseQuad = new THREE.PlaneGeometry(sg.radius * 2, sg.radius * 2);
   const quad = new THREE.InstancedBufferGeometry();
   quad.index = baseQuad.index; quad.attributes.position = baseQuad.attributes.position;
   quad.attributes.normal = baseQuad.attributes.normal; quad.attributes.uv = baseQuad.attributes.uv;
@@ -812,7 +806,7 @@ function buildBiomeImpostor(
   const mat = new THREE.MeshLambertNodeMaterial({ side: THREE.DoubleSide });
   mat.name = `biome-imp:${sg.species}`;
   mat.positionNode = Fn(() => {
-    const center = vec3(aPose.x, aPose.y.add(float(impCenterY).mul(aMeta.w)), aPose.z).toVar();
+    const center = vec3(aPose.x, aPose.y.add(float(sg.centerY).mul(aMeta.w)), aPose.z).toVar();
     const toCam = cameraPosition.sub(center).toVar(), fwd = toCam.div(max(length(toCam), 0.001)).toVar();
     const right = normalize(select(abs(fwd.y).greaterThan(0.98), vec3(1, 0, 0), vec3(fwd.z, float(0), fwd.x.negate()))).toVar();
     const up = normalize(cross(fwd, right)).toVar();

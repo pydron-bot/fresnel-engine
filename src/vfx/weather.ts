@@ -7,7 +7,7 @@
  *    (`MeshBasicNodeMaterial`, fading towards the tail); snow is a `PointSpriteCloud` with world-space flake size.
  */
 import * as THREE from 'three/webgpu';
-import { abs, attribute, cameraPosition, clamp, cross, exp, float, Fn, length, min, mix, normalize, positionGeometry, positionWorld, select, smoothstep, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { abs, attribute, cameraPosition, cross, exp, float, Fn, length, min, mix, normalize, positionGeometry, positionWorld, select, smoothstep, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { billboardCorner, PointSpriteCloud } from './particles';
 import { keepSceneVelocity } from '../webgpu/post/velocity';
 
@@ -35,24 +35,6 @@ export interface WeatherViewOptions {
   heightPx?: number;
   /** The camera's vertical field of view, degrees (with `heightPx`). */
   fovDeg?: number;
-}
-
-/** Chosen once, when a `WeatherSystem` is made. */
-export interface WeatherOptions {
-  /** 'classic' (default) or 'fine': many shorter, thinner streaks of varied brightness, for rain seen from eye height. */
-  rainStyle?: 'classic' | 'fine';
-}
-
-/** Brightness (0.16 to 1.1, mostly faint) and length (0.45 to 0.9) for each fine drop. Not from `Math.random`, which a seeded game counts on. */
-function rainVariation(drops: number): Float32Array {
-  const out = new Float32Array(drops * 2);
-  for (let i = 0; i < drops; i++) {
-    const h1 = Math.imul((i + 1) ^ 0x9e3779b9, 0x85ebca6b) >>> 0;
-    const h2 = Math.imul(h1 ^ (h1 >>> 13), 0xc2b2ae35) >>> 0;
-    out[i * 2] = 0.16 + Math.pow(((h1 ^ (h1 >>> 16)) >>> 0) / 4294967296, 1.9) * 0.94;
-    out[i * 2 + 1] = 0.45 + (((h2 ^ (h2 >>> 16)) >>> 0) / 4294967296) * 0.45;
-  }
-  return out;
 }
 
 export class WeatherSystem {
@@ -103,10 +85,7 @@ export class WeatherSystem {
   /** Set by {@link drive}: an outside weather cycle owns the intensities (the mode's easing is skipped). */
   private driven = false;
 
-  private readonly fine: boolean;
-
-  constructor(scene: THREE.Scene, rainDrops = 480, snowFlakes = 360, opts: WeatherOptions = {}) {
-    const fine = (this.fine = opts.rainStyle === 'fine');
+  constructor(scene: THREE.Scene, rainDrops = 480, snowFlakes = 360) {
     this.rainCount = rainDrops;
     this.rainSeeds = new Float32Array(rainDrops * 3);
     this.rainPositions = new Float32Array(rainDrops * 4);
@@ -120,7 +99,6 @@ export class WeatherSystem {
     this.rainGeo = new THREE.PlaneGeometry(1, 1);
     this.rainAttr = new THREE.InstancedBufferAttribute(this.rainPositions, 4).setUsage(THREE.DynamicDrawUsage);
     this.rainGeo.setAttribute('aRainHead', this.rainAttr);
-    if (fine) this.rainGeo.setAttribute('aRainVar', new THREE.InstancedBufferAttribute(rainVariation(rainDrops), 2));
     this.rainMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
     this.rainMat.name = 'rain streaks';
     keepSceneVelocity(this.rainMat);
@@ -128,22 +106,18 @@ export class WeatherSystem {
     this.rainMat.fog = false;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const head = attribute<'vec4'>('aRainHead', 'vec4') as any;
-    /** Each drop's own brightness and length. */
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const rainVar = fine ? (attribute<'vec2'>('aRainVar', 'vec2') as any) : null;
     const streak = this.uRainStreak;
     const opacity = this.uRainOpacity;
     const t = positionGeometry.y.add(0.5); // 0 tail … 1 head
     const ringR = head.w;
     this.rainMat.positionNode = Fn(() => {
       // Point along the streak (tail → head), widened along the camera's right axis.
-      const trail = streak.mul(float(1).sub(t));
-      const along = head.xyz.add(rainVar ? trail.mul(rainVar.y) : trail);
+      const along = head.xyz.add(streak.mul(float(1).sub(t)));
       // Widened across the streak as seen (seen end-on from above, a streak along the camera's right would vanish).
       const across = normalize(cross(streak, cameraPosition.sub(along)).add(billboardCorner(vec3(0, 0, 0), vec2(1e-3, 0))));
       const away = length(cameraPosition.sub(along));
-      // Near drops get no wider than three or four pixels, or they'd be planks. Fine ones never get so thin that they break into dashes.
-      const width = fine ? clamp(away.mul(0.00145), 0.0065, 0.028) : min(this.uRainWidth, away.mul(0.0035)).add(this.uRainPx.mul(away));
+      // Near drops get no wider than three or four pixels, or they'd be planks.
+      const width = min(this.uRainWidth, away.mul(0.0035)).add(this.uRainPx.mul(away));
       const drop = along.add(across.mul(positionGeometry.x.mul(width)));
       // A splash ring: the quad flat on the ground round it.
       const ring = head.xyz.add((vec3 as any)(positionGeometry.x.mul(ringR).mul(2), 0, positionGeometry.y.mul(ringR).mul(-2))); // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -152,11 +126,8 @@ export class WeatherSystem {
     this.rainMat.colorNode = Fn(() => {
       const across = abs(uv().x.mul(2).sub(1));
       // A drop right at the lens would be a white bar across the picture: it fades out over the last few metres.
-      const clear = smoothstep(fine ? 3.5 : 1, fine ? 9 : 4, length(cameraPosition.sub(positionWorld)));
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const streakA: any = rainVar
-        ? smoothstep(0, 0.65, float(1).sub(across)).mul(smoothstep(0, 0.28, t)).mul(mix(float(0.2), float(1.15), t)).mul(opacity).mul(clear).mul(rainVar.x)
-        : float(1).sub(across).mul(mix(float(0.15), float(2.0), t)).mul(opacity).mul(clear);
+      const clear = smoothstep(1, 4, length(cameraPosition.sub(positionWorld)));
+      const streakA = float(1).sub(across).mul(mix(float(0.15), float(2.0), t)).mul(opacity).mul(clear);
       // Thin, faint and fading as it grows (0.06 → 0.27 m): big white rings read as bubbles at night.
       const r = length(uv().mul(2).sub(1));
       const k = r.sub(0.75).mul(9);
@@ -243,12 +214,7 @@ export class WeatherSystem {
       this.uRainColor.value.setRGB(k * 1.25, k * 1.25 * 1.06, Math.min(1, k * 1.25 * 1.18));
       this.animateOverGround(view.ground, cameraPos, windX, windZ, view);
     } else {
-      if (this.fine) {
-        const k = 0.88 - 0.16 * night;
-        this.uRainColor.value.setRGB(k * 0.84, k * 0.91, k);
-      } else {
-        this.uRainColor.value.setRGB(0.8, 0.88, 1.0);
-      }
+      this.uRainColor.value.setRGB(0.8, 0.88, 1.0);
       this.uRainWidth.value = 0.024;
       this.uRainPx.value = 0;
       this.snow.size.value = 0.075;
@@ -345,7 +311,6 @@ export class WeatherSystem {
   }
 
   private animate(cameraPos: THREE.Vector3, windX: number, windZ: number): void {
-    const { fine } = this;
     const half = this.rainBox * 0.5;
     const wrap = (v: number, center: number, span: number) => {
       let d = (v - center) % span;
@@ -358,24 +323,20 @@ export class WeatherSystem {
       this.rainMesh.visible = true;
       this.rainMesh.count = this.rainActive;
       this.snow.count = this.snowActive;
-      this.uRainOpacity.value = (fine ? 0.44 : 0.36) * this.rainIntensity;
-      const slantX = windX * (fine ? 0.045 : 0.14);
-      const slantZ = windZ * (fine ? 0.045 : 0.14);
-      const len = fine ? 0.16 + this.rainIntensity * 0.14 : 0.72 + this.rainIntensity * 0.35;
-      const box = fine ? 28 : this.rainBox;
-      const height = fine ? 15 : this.rainHeight;
-      const yMin = cameraPos.y - (fine ? 3.5 : 6);
-      const seedScale = box / this.rainBox;
-      const yScale = height / this.rainHeight;
+      this.uRainOpacity.value = 0.36 * this.rainIntensity;
+      const slantX = windX * 0.14;
+      const slantZ = windZ * 0.14;
+      const len = 0.72 + this.rainIntensity * 0.35;
+      const yMin = cameraPos.y - 6;
 
       for (let i = 0; i < this.rainActive; i++) {
-        const sx = this.rainSeeds[i * 3] * seedScale + this.driftX * (fine ? 1.15 : 1.4);
-        const sy = this.rainSeeds[i * 3 + 1] * yScale - this.rainFall * (fine ? 0.85 : 1);
-        const sz = this.rainSeeds[i * 3 + 2] * seedScale + this.driftZ * (fine ? 1.15 : 1.4);
-        const x = wrap(sx, cameraPos.x, box);
-        const z = wrap(sz, cameraPos.z, box);
-        let y = (sy - yMin) % height;
-        if (y < 0) y += height;
+        const sx = this.rainSeeds[i * 3] + this.driftX * 1.4;
+        const sy = this.rainSeeds[i * 3 + 1] - this.rainFall;
+        const sz = this.rainSeeds[i * 3 + 2] + this.driftZ * 1.4;
+        const x = wrap(sx, cameraPos.x, this.rainBox);
+        const z = wrap(sz, cameraPos.z, this.rainBox);
+        let y = (sy - yMin) % this.rainHeight;
+        if (y < 0) y += this.rainHeight;
         y += yMin;
 
         const b = i * 4;

@@ -74,12 +74,6 @@ export interface PostFrame {
   snow?: number;
   wind?: number;
   fogMul?: number;
-  /** How bright the post fog stays at night, of its colour by day (default 0.04). */
-  fogNightFloor?: number;
-  /** How thick the mist over the horizon is, 0..1. Drawn only with the setting `horizonHaze` on (off by default). */
-  horizonHaze?: number;
-  /** The mist's colour, linear (default: the post fog's). */
-  horizonHazeColor?: THREE.Color | null;
   fireIntensity?: number;
   smokeOn?: boolean;
   smokeMoment?: boolean;
@@ -126,7 +120,7 @@ export interface PostOutputOptions {
 }
 
 /** The settings that change which passes are in the chain (anything else is a uniform). */
-export const CHAIN_KEYS = ['shadows', 'aa', 'ao', 'giMode', 'ssr', 'ssrQuality', 'dof', 'localTonemap', 'upscaler', 'pathTraceRef', 'bloom', 'clouds', 'fog', 'froxelFog', 'farFog', 'volumetric', 'volQuality', 'godrays', 'contactShadows', 'festoonLights', 'areaLights', 'sssMode', 'nightLook', 'motionBlur', 'grade', 'lens', 'horizonHaze', 'mobileBandwidth', 'softwareVrs', 'occlusion', 'view'];
+export const CHAIN_KEYS = ['shadows', 'aa', 'ao', 'giMode', 'ssr', 'ssrQuality', 'dof', 'localTonemap', 'upscaler', 'pathTraceRef', 'bloom', 'clouds', 'fog', 'froxelFog', 'farFog', 'volumetric', 'volQuality', 'godrays', 'contactShadows', 'festoonLights', 'areaLights', 'sssMode', 'nightLook', 'motionBlur', 'grade', 'lens', 'mobileBandwidth', 'softwareVrs', 'occlusion', 'view'];
 
 const GRADES: Record<string, { lift: number[]; gamma: number[]; gain: number[]; sat: number; contrast: number }> = {
   off: { lift: [0, 0, 0], gamma: [1, 1, 1], gain: [1, 1, 1], sat: 1, contrast: 1 },
@@ -849,7 +843,6 @@ export function buildPost(
   const uSunDir = uniform(new THREE.Vector3()), uFogCol = uniform(new THREE.Color()), uSunCol = uniform(new THREE.Color());
   const uSkyCol = uniform(new THREE.Color(0.35, 0.45, 0.65));
   const uDensity = uniform(0.012), uFalloff = uniform(0.09);
-  const uHorizonHaze = uniform(0.0), uHorizonHazeCol = uniform(new THREE.Color(0.12, 0.14, 0.18));
   /**
    * Optical depth of the exponential height fog (density `uDensity·e^(−falloff·y)`) along a ray of length `dist` and
    * direction height `dirY` from the camera: `D·(e^(−f·y0) − e^(−f·y1)) / (f·dirY)`, with y0 / y1 the ray's start /
@@ -1326,28 +1319,6 @@ export function buildPost(
     })();
   }
 
-  // ---- mist over the horizon, for a storm at sea. Only in the shader when a game asks for it: every other game keeps its own.
-  if (s.horizonHaze && final) {
-    const c = color;
-    color = Fn(() => {
-      const col = c.toVar();
-      If(uHorizonHaze.greaterThan(0.001), () => {
-        const d = depthOf().r;
-        const isSky = d.greaterThanEqual(CLOUD_SKY_DEPTH);
-        const vp = getViewPosition(screenUV, select(isSky, float(0.9999), d), uProjInv);
-        const wp = uCamWorld.mul(vec4(vp, 1)).xyz;
-        const ray = wp.sub(uCamPos);
-        const dist = length(ray);
-        const dir = ray.div(max(dist, 1e-4));
-        const seaMist = select(isSky, float(0), smoothstep(220.0, 960.0, dist));
-        const skyBand = select(isSky, pow(smoothstep(0.42, 0.0, max(dir.y, 0.0)), float(2.05)), smoothstep(0.065, -0.005, dir.y).mul(smoothstep(180.0, 560.0, dist)));
-        const veil = max(seaMist.mul(0.96), skyBand.mul(0.92)).mul(uHorizonHaze).mul(float(1).sub(uUnderWater)).clamp(0.0, 1.0);
-        col.rgb.assign(mix(col.rgb, uHorizonHazeCol, veil));
-      });
-      return col;
-    })();
-  }
-
   // ---- god rays: half-res 24-step radial march toward the sun on screen; skipped on GPU when sun is off-screen/night.
   let godRaysNode: GodRaysNode | null = null;
   if (s.godrays && final) {
@@ -1819,23 +1790,15 @@ export function buildPost(
       if (f.horizonColor) {
         // Tone-compress HDR sky LUT radiance into natural physical fog scattering colour (~0.35-0.62 range)
         const h = f.horizonColor;
-        const nightFloor = f.fogNightFloor ?? 0.04;
         uFogCol.value.setRGB(
           (h.r / (1 + h.r)) * 0.62,
           (h.g / (1 + h.g)) * 0.62,
           (h.b / (1 + h.b)) * 0.62,
-        ).multiplyScalar(nightFloor + (1 - nightFloor) * day);
+        ).multiplyScalar(0.04 + 0.96 * day);
       } else {
         fogA.setRGB(0.42, 0.5, 0.62);
         fogB.setRGB(0.55, 0.42, 0.33);
         uFogCol.value.copy(fogA).lerp(fogB, smooth(0.35, 0.03, el)).multiplyScalar(0.025 + 0.9 * day);
-      }
-      if (s.horizonHaze) {
-        const haze = (uHorizonHaze.value = Math.max(0, Math.min(1, f.horizonHaze ?? 0)));
-        uHorizonHazeCol.value.copy(f.horizonHazeColor ?? uFogCol.value);
-        // The fog on land in front of the mist stays darker than the mist, or islands and trees would stand out pale. It
-        // gets there gradually, as the mist does.
-        if (f.horizonHazeColor) uFogCol.value.lerp(fogA.copy(f.horizonHazeColor).multiplyScalar(0.56), smooth(0, 0.3, haze));
       }
       if (f.zenithColor) {
         const z = f.zenithColor;

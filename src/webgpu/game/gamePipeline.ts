@@ -172,12 +172,6 @@ export interface PipelineSkySource {
   readonly wind?: number;
   /** Fog density multiplier for the post fog (1 = clear day). */
   readonly fogMul?: number;
-  /** How bright the post fog stays at night, of its colour by day (default 0.04). */
-  readonly fogNightFloor?: number;
-  /** Mist over the horizon, 0..1, where a stormy sea meets the sky. Needs `settings: { horizonHaze: true }`. */
-  readonly horizonHaze?: number;
-  /** The mist's colour, linear (default: the post fog's). */
-  readonly horizonHazeColor?: THREE.Color | null;
   /** Volumetric cloud system rendered by the post chain (null = none). */
   readonly cloudSystem?: CloudSystem | null;
   /** Objects the scene pre-pass and volumetrics must skip (sky dome, cloud reflection dome …). */
@@ -1367,9 +1361,6 @@ export class GamePipeline {
       f.rain = sky.effectiveRain ?? sky.rain ?? 0;
       f.wind = sky.wind ?? 1;
       f.fogMul = sky.fogMul ?? 1;
-      f.fogNightFloor = sky.fogNightFloor;
-      f.horizonHaze = sky.horizonHaze;
-      f.horizonHazeColor = sky.horizonHazeColor;
     }
     if (sunDir) f.sunDir.copy(sunDir);
     f.focus = this.dofFocus;
