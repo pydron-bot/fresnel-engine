@@ -1,5 +1,41 @@
 # Studio work log
 
+## Job 3 · Read-only review · first findings
+
+Compared `origin/feat/physics-world` at `dd3dbb18` and `origin/feat/navigation` at `ba3c6e78` against `origin/main` at `1ef212a8`. All probes ran against unmodified branch snapshots. Coordinates in the navigation examples below are X and Z, with Y zero.
+
+### High · Restoring a character can take over a different body
+
+Both solvers. `src/physics/world/base.ts:985–990` matches the old character by person number alone. `character.ts:restore` copies motion while retaining the old body ID, capsule and collision filters.
+
+1. In A add a static 20 × 1 × 20 box at (0, −0.5, 0), then a character at (1, 0, 0). In B add only a character at (2, 0, 3). Use identical world options.
+2. Run `B.restore(A.snapshot())`. The incoming character body is 1048577. B's character still has 1048576, now the static floor.
+3. `B.advance()` throws “Only a kinematic body can be moved to a place”. Rebind the complete character definition on restore or recreate incompatible handles. Test restoration into an occupied world, including equal IDs with different builds.
+
+### High · Rollback lets a stale character remove a new object
+
+Both solvers. Take an empty snapshot, add character C, restore the empty snapshot and add a sphere. Call `C.remove()`. The sphere is gone. Both bodies got ID 1048576. Restoring generations and the free list in `base.ts:961–966` can reuse IDs despite the lifetime guarantee in `types.ts`. The guard in `character.ts:145` only checks that the body ID exists. Invalidate displaced character handles, and settle the contract for external IDs when replay branches.
+
+### High · A continuous ball passes through a post
+
+Built-in solver, default step and substeps, zero gravity. Put a static sphere of radius 0.10 at (0, 0.27, 0). Fire a sphere of radius 0.25 from (−2.5, 0, 0) with velocity (300, 0, 0), zero linear damping and `continuous: true`. A 5 m +X shape cast excluding the ball hits at 2.2773 m. After `advance()` the ball is at X = +2.5 with unchanged velocity. Centering the post stops it at −0.355. Rapier deflects the offset shot. `builtin.ts:654–666` discards the hit unless the 40% core also hits. Sweep the whole shape for continuous bodies or narrow the API guarantee. For spin alone, both solvers also miss a 10 × 0.1 × 0.1 bar rotating at 30 rad/s on Y with zero angular damping through a static sphere of radius 0.25 at (4, 0, −1) in one tick.
+
+### High · More listeners than rays disables hearing and grows the queue
+
+`src/ai/navigation/senses.ts:listen` requires enough rays for every watcher before taking even one noise. With `new Senses(() => true, { rays: 3 })`, add four watchers at the origin. For 500 frames queue a noise named horn there with radius 5, then update by 1/60. Nobody recalls it and `save().noises.length` is 500. It grows by one per frame. This also happens at 61 watchers on the default budget. Resume partway through the watchers, bound stale noise storage and reserve sight work. With one watcher, three rays and a radius-5 noise 4 m away every frame, a target first seen at Z = 1 stays “seen” at Z = 1 ten seconds after moving to Z = 10.
+
+### High · Saving immediately after an obstacle changes the route
+
+In `src/ai/navigation/agents.ts:471–510` the saved tile coordinates lose their invalidation stamps. Restore assigns the current stamps to a stale path. This changes the next steps on exactly the same mesh.
+
+1. Mount default tiles (0,0) and (1,0) on a flat 120 × 120 height field. Add one agent at (1,3), speed 4. Call `go` to (27,3) and update 0.25 s.
+2. Block a box spanning X 9–10, Z 0–6, base 0, height 3. Call `mesh.refresh()`. Before the next update, restore a JSON round-trip of the agent save into a second `NavAgents` on this mesh.
+3. Update both 15 times by 1/60. The original heads round the gate at (2.1391,3.2608). The restored agent is at (2.2333,3) going straight at it. Preserve the need to replan in the snapshot.
+
+### Medium · Pinch zoom throws a ball
+
+In the 393 × 700 playground on WebGL 2, start two fingers at (136,262) and (235,273). Keep the first still, move the second to (300,273) and lift both. Body count goes from 161 to 162. `examples/features/physics/main.ts:194–215` tracks distance per finger so the stationary finger still qualifies as a throw. Suppress both taps once a gesture has involved two pointers.
+
 ## Studio refresh and engine review underway
 
 Merged `origin/wip/project` at `566d68c2` then `origin/main` at `1ef212a8` into the shell (`6024b22d`), then the shell into the designer (`3dbbe3c3`). Both pushed. Local checks are repeating in sequence. The read-only review uses disposable copies at `dd3dbb18` (physics) and `ba3c6e78` (navigation). The [full findings and reproduction steps](https://github.com/pydron-bot/fresnel-engine/blob/feat/ui-designer/docs/roadmap/studio-status.md) go on the designer branch.
