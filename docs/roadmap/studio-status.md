@@ -1,5 +1,13 @@
 # Studio work log
 
+## Job 4 · Project repairs underway
+
+`feat/project` starts at `566d68c2`, with rc.61 merged. I keep this branch local under the two-branch push restriction. Its commits are available on GitHub through the shell branch, starting with merge `7ab80d57`. Land the project commits before the shell, then the designer.
+
+Reproduced #1 and #12 with three failing tests. All 67 project tests passed after `716694d7`. Newer journals wait and unreadable ones are dropped independently. The Director browser check now verifies the correct mission and clicks Start (`763e0bb9`). The separate diagnostic run got past both games, interruption, two tabs and folder undo, then timed out finding the desktop Home link. Checking that next.
+
+Reproduced #3, #7 and #8. All 113 project, archive and sync checks passed with the history fixes. I then bounded the per-tab cache and protected newer history during cleanup. More checks to follow.
+
 ## Baseline acceptance issue · Director waits at Start
 
 `566d68c2` newly checks the campaign in `scripts/studio-project-smoke.mjs:244`. It waits for `.directorHud` without pressing Start. `examples/studio/director/game.ts:142–154,198` first shows `.directorSheet` and only attaches the HUD on entry to the mission. The original command timed out at this point after all six editors reopened successfully. Please add `await p.locator('.directorSheet').getByRole('button', { name: 'Start', exact: true }).click();` immediately before the campaign's existing HUD wait. Testing that action in a disposable script while leaving the baseline files to their owner.
