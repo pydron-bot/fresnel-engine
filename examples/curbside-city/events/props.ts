@@ -83,9 +83,9 @@ export class EventProps {
     const ripple = sin(p.x.mul(2.3).add(t.mul(2.1))).mul(cos(p.y.mul(2.9).sub(t.mul(1.7)))).add(sin(p.x.add(p.y).mul(4.7).add(t.mul(3.3))).mul(0.5));
     const from = uv().sub(0.5).length().mul(2);
     const ragged = from.add(sin(p.x.mul(1.1).add(p.y.mul(0.7))).mul(0.07)).add(sin(p.y.mul(1.9)).mul(0.04));
-    const body = float(1).sub(smoothstep(0.72, 0.98, ragged));
-    const froth = smoothstep(0.7, 0.9, ragged).mul(smoothstep(0.2, 1.1, ripple.add(0.5)));
-    m.colorNode = vec4(mix(vec3(0.05, 0.075, 0.08), vec3(0.4, 0.46, 0.47), max(froth, smoothstep(0.95, 1.4, ripple).mul(0.3))), body.mul(0.62).add(froth.mul(body).mul(0.15)));
+    const body = float(1).sub(smoothstep(0.62, 0.97, ragged));
+    const froth = smoothstep(0.66, 0.9, ragged).mul(smoothstep(0.5, 1.3, ripple.add(0.5)));
+    m.colorNode = vec4(mix(vec3(0.05, 0.075, 0.08), vec3(0.34, 0.4, 0.42), max(froth, smoothstep(0.95, 1.4, ripple).mul(0.3))), body.mul(0.62).add(froth.mul(body).mul(0.15)));
     m.normalNode = TSL.transformNormalToView(vec3(ripple.mul(0.05), 1, ripple.mul(-0.04)).normalize()) as N;
     return m;
   }
@@ -101,7 +101,7 @@ export class EventProps {
     m.positionNode = positionLocal.add(sway);
     const turn = uv().x.mul(9).add(y.mul(6)).sub(t.mul(2.6));
     const bands = smoothstep(0.1, 0.9, fract(turn).sub(0.5).abs().mul(2)).mul(0.5).add(0.35);
-    m.colorNode = vec4(mix(vec3(0.82, 0.86, 0.88), vec3(0.42, 0.46, 0.5), bands.add(y.mul(0.2))), bands.mul(0.7).mul(float(1).sub(smoothstep(0.82, 1, y))).mul(smoothstep(0, 0.05, y).mul(0.5).add(0.5)));
+    m.colorNode = vec4(mix(vec3(0.86, 0.93, 0.97), vec3(0.45, 0.55, 0.63), bands.add(y.mul(0.1))), bands.mul(0.7).mul(float(1).sub(smoothstep(0.82, 1, y))).mul(smoothstep(0, 0.05, y).mul(0.5).add(0.5)));
     return m;
   }
 

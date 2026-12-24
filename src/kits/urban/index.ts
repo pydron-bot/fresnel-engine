@@ -169,6 +169,7 @@ export {
   setPowerCut,
   hasPower,
   addPowerCut,
+  powerAt,
   type WorldLightOptions,
 } from '../../world/worldLight';
 // Windows with rooms behind them, and the sky's light on a world's materials

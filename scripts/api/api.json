@@ -2160,6 +2160,7 @@
     "poleDamage": "function",
     "poleKeep": "function",
     "poleTwist": "function",
+    "powerAt": "function",
     "projectToRadar": "function",
     "puffShade": "function",
     "rainPace": "function",

@@ -353,7 +353,7 @@ function* helicopterDown(s: Stage, at: Spot): Script {
     const x = from.x + (at.x - from.x) * e + Math.sin(s.clock * 2) * 3 * (1 - k), z = from.z + (at.z - from.z) * e + Math.cos(s.clock * 1.7) * 3 * (1 - k);
     hooks.heli({ x, y, z, yaw, pitch: Math.sin(s.clock * 2.3) * 0.16 * (1 - k * 0.6), bank: Math.cos(s.clock * 1.9) * 0.2 * (1 - k * 0.6), rotor: 24 });
     hooks.loop('event-heli', 'heli', x, z, 1.4, 0.85 + Math.sin(s.clock * 5) * 0.08);
-    if (s.every(0.07)) s.smoke(x - Math.sin(yaw) * 4, y + 1.4, z - Math.cos(yaw) * 4, 1.3, 0x3a3836);
+    if (s.every(0.07)) s.smoke(x - Math.sin(yaw) * 5, y + 2.2, z - Math.cos(yaw) * 5, 1.6, 0x2f2d2b);
     if (k > 0.55 && s.every(0.4)) { s.panic(at.x, at.z, 24); s.dust(at.x, at.z, 2, 5); }
     return k >= 1;
   }, 20);
@@ -362,12 +362,15 @@ function* helicopterDown(s: Stage, at: Spot): Script {
   s.dust(at.x, at.z, 3, 22);
   s.solid('heli', { x: at.x, z: at.z, yaw }, 2.4, 6, 3);
   const g = s.groundAt(at.x, at.z);
+  // Down on one skid, and its fuel running out under it.
+  const spill = s.water('flood', at.x, at.z, 0.1);
   let rotor = 22, burn = 0.3;
   s.also(() => {
     rotor = Math.max(0, rotor - s.dt * 1.8);
-    hooks.heli({ x: at.x, y: g, z: at.z, yaw, pitch: 0.05, bank: 0.14, rotor });
+    hooks.heli({ x: at.x, y: g, z: at.z, yaw, pitch: 0.05, bank: 0.2, rotor });
+    spill.size = Math.min(3.4, spill.size + s.dt * 0.4);
     if (burn > 0) s.fire(at.x - Math.sin(yaw) * 2, g + 1, at.z - Math.cos(yaw) * 2, 0.4 + burn * 1.4);
-    if (burn > 0 && s.every(0.2)) s.smoke(at.x, g + 2, at.z, 1.6, 0x2f2d2b);
+    if (burn > 0 && s.every(0.12)) s.smoke(at.x - Math.sin(yaw), g + 2.4, at.z - Math.cos(yaw), 2.2, 0x2f2d2b);
   });
   barricade(s, at, 15);
   barricade(s, at, -15);

@@ -8119,7 +8119,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         const h = eventHeli;
         heliGroup.visible = true;
         heliSpotGroup.visible = false;
-        heliGroup.position.set(h.x, h.y + 1.1, h.z);
+        heliGroup.position.set(h.x, h.y, h.z);
         heliGroup.rotation.set(h.pitch, h.yaw, h.bank);
         heliGroup.scale.setScalar(0.95);
         for (const r of [heliRotor, heliGlbMainRotor]) if (r) r.rotation.y = (r.rotation.y + h.rotor * dt) % (Math.PI * 2);
