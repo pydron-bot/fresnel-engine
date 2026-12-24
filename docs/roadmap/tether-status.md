@@ -2,6 +2,25 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-24 — Job 2 complete: seeded watch-mode director (`?watch=1&seed=N`)
+
+### What's done
+- **`examples/tethered/src/main.ts`:**
+  - Added dedicated `watchRng` (`new Rng((urlSeed >>> 0) ^ 0x9e3779b9)`) when `?seed=` is present and numeric.
+  - Updated `pickAction()` to use `watchRng.next()` (falling back to `Math.random()` when unseeded) for both score tie-breaking and `directorT`.
+  - Updated `startWatch()` auto-rematch fallback seed to use `watchRng.int(1e9)` when seeded so rematches in watch mode stay deterministic too.
+
+### What was measured (Quadro P1000, Vulkan)
+- `terminal` (`?watch=1&seed=7&tier=high`): WebGPU `"Rivet · LOCAL 9 · K 0 D 0"` vs WebGL 2 `"Rivet · LOCAL 9 · K 0 D 0"` (`0` errors, matching framing visually confirmed).
+- `basin` (`?watch=1&seed=7&tier=high`): WebGPU `"Rivet · LOCAL 9 · K 0 D 0"` vs WebGL 2 `"Rivet · LOCAL 9 · K 0 D 0"` (`0` errors, matching framing visually confirmed).
+- Bonus visual defect spotted in watch screenshots (queued for Job 5): heavy **dithered/banded motion-blur ghost trails** on the fast-moving bot in chase cam (`basin` and `terminal`, both WebGPU and WebGL 2) under default `motionBlur: 0.5`.
+
+### Next
+- Job 3: fresh 15.3-minute WebGPU `high` capture covering `6720e6e` + Jobs 1 & 2.
+
+### Blocked / Questions
+- None.
+
 ## 2026-12-24 — Job 1 complete: linearize `agxGradeNode` (`pow(2.2)`), retune all moods & Nightfall
 
 ### What's done
