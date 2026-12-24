@@ -164,7 +164,7 @@ jobs:
           - name: roads
             run: npm run test:curbside:travel -- --size=320x180
           - name: roads (WebGL 2)
-            run: npm run test:curbside:travel -- --size=320x180 --backend=webgl --route=city,lowkey --timeout=600
+            run: npm run test:curbside:travel -- --size=320x180 --backend=webgl --route=city,lowkey --timeout=600 --lose
           - name: tour
             run: npm run test:tour -- --phone
           - name: offline

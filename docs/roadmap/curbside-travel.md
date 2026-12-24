@@ -66,6 +66,7 @@ npm run test:curbside:travel -- --backend=webgl
 npm run test:curbside:travel -- --laps=5 --route=city,lowkey,city  # ten crossings: does anything grow?
 npm run test:curbside:travel -- --old --route=city,lowkey          # one map after the other, to compare
 npm run test:curbside:travel -- --turnback=0.2,0.6                  # turn round twice on the way out, then go
+npm run test:curbside:travel -- --lose --route=city,lowkey         # lose the GPU after the crossing: play goes on there
 ```
 
 `--heap=DIR` with `--laps` writes a heap snapshot after the first and the last lap, for finding what grew. The probe holds the throttle, keeps the car in its lane and fails if a leg stops, goes through solid fog, or loses the car, its speed or the held key. It also says what the car was hit by, and how far along the next place was in the longest time without a new picture.

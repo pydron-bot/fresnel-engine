@@ -3,7 +3,7 @@
  * Drives Curbside's roads from place to place and says what the player would have seen (run after `npm run build:demo`).
  *
  *   node scripts/travel-probe.mjs [--route=city,lowkey,city] [--backend=webgpu|webgl] [--tier=phone] [--shots=DIR]
- *     [--json=FILE] [--query='view=chase&…'] [--trace=FILE] [--profile=FILE] [--menu] [--old] [--laps=N] [--heap=DIR] [--turnback=0.2,0.6] [--dir=dist-demo] [--page=/curbside-city/index.html]
+ *     [--json=FILE] [--query='view=chase&…'] [--trace=FILE] [--profile=FILE] [--menu] [--old] [--laps=N] [--heap=DIR] [--turnback=0.2,0.6] [--lose] [--dir=dist-demo] [--page=/curbside-city/index.html]
  *     [--url=http://host:port/curbside-city/index.html]
  *
  * For each leg of the route (default: every road, both ways) it drives the player's car out of town along the link,
@@ -21,7 +21,8 @@
  * or the hour, or when a pipeline was compiled in play. `--laps=N` goes round the route N times and compares what
  * the page and the GPU hold after each lap (`--heap=DIR`: with a heap snapshot after the first and the last).
  * `--turnback=0.2,0.6`: before each leg the next place is let go once it is that far along, each time, and must still
- * get ready afterwards. `--menu` travels by the menu instead, `--old` by the one-after-the-other
+ * get ready afterwards. `--lose`: at the end the browser takes the GPU away; play must go on in the last place, with
+ * the car where it was. `--menu` travels by the menu instead, `--old` by the one-after-the-other
  * switch (what every crossing was before), for comparison.
  *
  * Headless Chromium draws in software (SwiftShader): the figures say whether it holds together and how the work is
@@ -33,6 +34,7 @@ import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { launchGpuBrowser } from './headless-gpu.mjs';
+import { loseGpu } from './reliability-lib.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).map((a) => {
   const [k, v] = a.replace(/^--/, '').split(/=(.*)/s);
@@ -376,6 +378,19 @@ try {
       say(`after ${onRoute} crossings:`, JSON.stringify(held.at(-1)));
       if (args.heap && (lap === 0 || lap === laps - 1)) await snapshot(`after-${onRoute}`);
     }
+  }
+  if (args.lose) {
+    // Standing still, so that nothing but the loss moves the car.
+    await page.evaluate(() => { const p = window.curbsideDemo.playerPhys; p.vx = p.vz = 0; });
+    const was = await state(page);
+    const seen = errors.length;
+    await page.evaluate(`window.__before = true; (${loseGpu})(window.curbsideDemo.pipeline.renderer)`);
+    await page.waitForFunction(() => !window.__before && window.curbsideDemo?.loop?.isRunning && window.curbsidePage?.map, null, { timeout: TIMEOUT, polling: 250 });
+    await sleep(1500);
+    const now = await state(page);
+    errors.splice(seen, Infinity, ...errors.slice(seen).filter((e) => !/lost|destroy/i.test(e)));
+    say(`the GPU lost in ${was.map}: back in ${now.map}, ${Math.round(Math.hypot(now.x - was.x, now.z - was.z))} m away, health ${was.health} to ${now.health}`);
+    if (now.map !== was.map || Math.hypot(now.x - was.x, now.z - was.z) > 40 || now.onFoot !== was.onFoot || now.car !== was.car) problems.push(`the GPU lost: ${JSON.stringify(was)} came back as ${JSON.stringify(now)}`);
   }
 } catch (e) {
   problems.push(e.message);
