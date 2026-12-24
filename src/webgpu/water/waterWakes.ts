@@ -189,7 +189,7 @@ export class WaterWakes {
       t.step = EVERY * (0.75 + this.rand() * 0.5);
       t.side = -t.side;
     }
-    t.spray += dt * density * run * 230;
+    t.spray += dt * density * run * 270;
     if (wheels) {
       const drops = Math.floor(t.spray);
       for (const e of [-1, 1]) {
@@ -220,18 +220,18 @@ export class WaterWakes {
   private sheet(x: number, z: number, sx: number, sz: number, tx: number, tz: number, speed: number, run: number, full: number): void {
     const d = this.drop;
     const r = this.rand(), q = this.rand();
-    const out = speed * (0.12 + 0.34 * r) + 0.5, on = speed * (0.12 + 0.3 * q), mist = this.rand() < 0.4;
+    const out = speed * (0.12 + 0.34 * r) + 0.5, on = speed * (0.12 + 0.3 * q), mist = this.rand() < 0.35;
     d.x = x + sx * 0.12 + (this.rand() - 0.5) * 0.2;
-    d.y = this.y + 0.06;
+    d.y = this.y + (mist ? 0.3 + run * 0.15 : 0.06);
     d.z = z + sz * 0.12 + (this.rand() - 0.5) * 0.2;
     d.vx = sx * out + tx * on;
     d.vz = sz * out + tz * on;
     d.vy = (0.9 + speed * 0.17) * (0.45 + 0.75 * (1 - r)) * (0.6 + 0.4 * full);
-    d.size = mist ? 0.45 + run * 0.4 : 0.2 + this.rand() * 0.18 + run * 0.08;
-    d.grow = mist ? 0.9 + run * 1.3 : 0.14;
+    d.size = mist ? 0.45 + run * 0.25 : 0.1 + this.rand() ** 2 * 0.26 + run * 0.05;
+    d.grow = mist ? 0.6 + run * 0.5 : 0.12;
     d.life = (mist ? 0.45 : 0.4) + run * 0.35 + this.rand() * 0.15;
     // Drops hide what is behind them; the fine spray veils it.
-    d.alpha = mist ? 0.6 + 0.3 * run : 2.2;
+    d.alpha = mist ? 0.55 + 0.25 * run : 1.6;
     this.o.spray?.(d);
   }
 
@@ -345,15 +345,15 @@ export class WaterWakes {
       const ax = tx * Math.cos(a) + tz * Math.sin(a), az = tz * Math.cos(a) - tx * Math.sin(a);
       const out = (small ? 1.2 : 1.4 + speed * 0.28) * (0.4 + this.rand() * 0.8), mist = this.rand() < 0.45;
       d.x = x + ax * b.beam * 0.45 * this.rand();
-      d.y = this.y + 0.08;
+      d.y = this.y + (mist && !small ? 0.4 : 0.08);
       d.z = z + az * b.beam * 0.45 * this.rand();
       d.vx = ax * out + b.vx * 0.2;
       d.vz = az * out + b.vz * 0.2;
       d.vy = (small ? 1.8 : 2.2 + 3.4 * strength) * (0.45 + this.rand() * 0.7);
-      d.size = small ? 0.16 : mist ? 0.6 : 0.24 + this.rand() * 0.2;
-      d.grow = small ? 0.2 : mist ? 1.8 : 0.18;
+      d.size = small ? 0.16 : mist ? 0.6 : 0.12 + this.rand() ** 2 * 0.32;
+      d.grow = small ? 0.2 : mist ? 0.9 : 0.16;
       d.life = 0.5 + this.rand() * 0.3 + strength * 0.25;
-      d.alpha = mist ? 0.9 : 2.2;
+      d.alpha = mist ? 0.8 : 1.6;
       this.o.spray?.(d);
     }
     this.o.splash?.(x, z, strength, b.kind);

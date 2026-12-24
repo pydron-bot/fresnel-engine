@@ -411,9 +411,11 @@ export class CurbsidePhase6World {
 
   private readonly throwSpray = (s: WakeSpray): void => {
     this.drops++;
+    // Fine spray hangs in the air a moment; a big soft puff that fell into the water would show where it cuts it.
+    const mist = s.grow > 0.5;
     this.o.particles.emit({
       x: s.x, y: s.y, z: s.z, vx: s.vx, vy: s.vy, vz: s.vz,
-      gravity: -9.8, drag: s.grow > 0.5 ? 1.9 : 0.7, life: s.life,
+      gravity: mist ? -1.6 : -9.8, drag: mist ? 2.6 : 0.7, life: s.life,
       sizeStart: s.size, sizeEnd: s.size + s.grow, rgb: this.light, alpha: s.alpha,
     });
   };
