@@ -6097,6 +6097,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       })
     : undefined;
   if (host.rest) await host.rest();
+  /** The road repeats itself from the next frame on (`Crossing`): by how much. */
+  let moveAhead: { dx: number; dz: number } | null = null;
+  /** The next frame is the first on screen. */
+  let firstFrame = true;
   const loop = new EngineLoop({
     frameCap: pacing.frameCap,
     // Frame instrumentation: hitch reports split each long frame into JS time and waiting (`pipeline.perf`).
@@ -8248,6 +8252,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       // While applying a tier/settings change, hold the last clean frame on canvas behind the notice
       // (matches original Curbside pausing sim + audio + rendering while in Settings).
       if (tierApplying || pipeline.isApplying) return;
+      // Before anything of this frame is put where it is drawn: moved half-way through, the car would be missing from it.
+      if (moveAhead) movePlay(moveAhead);
+      const cut = moveAhead !== null || firstFrame;
+      moveAhead = null;
+      firstFrame = false;
       if (director && !paused && !worldMap.open && !parityModal.isOpen) {
         const pos = onFoot ? player.position : car.position;
         director.step(dt, { x: pos.x, z: pos.z, driving: !onFoot, speed: car.speed, stars: Math.floor(heat),
@@ -8675,7 +8684,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       // Gate SSR strictly on real road wetness (> 0.05) so clear daytime pays zero SSR cost!
       const ssrStr = weather.wetness > 0.05 ? weather.wetness * 0.56 * (0.45 + sky.night * 0.55) : 0;
       pipeline.setSsr(ssrStr);
-      pipeline.setMotionBlur(!onFoot ? THREE.MathUtils.clamp((Math.abs(car.speed) - 14) / 28, 0, 0.7) : 0);
+      // (Where the camera was a frame ago says nothing about speed after a jump along the road, or from another place.)
+      pipeline.setMotionBlur(!onFoot && !cut ? THREE.MathUtils.clamp((Math.abs(car.speed) - 14) / 28, 0, 0.7) : 0);
 
       // Sync 100% GPU-Skinned GLB Pedestrians, Officers, HeldWeapons, ContactShadows & Car Shadows BEFORE pipeline.render()!
       characterBodies.setCastShadows(pipeline.tier !== 'phone');
@@ -9531,7 +9541,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     player.resetInterpolation();
   }
   /** Play goes on (dx, dz) further along a road that repeats itself: the player, the cars round them, the camera. */
-  function movePlay(dx: number, dz: number): void {
+  function movePlay({ dx, dz }: { dx: number; dz: number }): void {
     const p = onFoot ? player.position : playerPhys;
     const { x, z } = p;
     for (const a of moved(traffic.agents.filter((t) => !t.away && !t.parked && !t.wrecked).map((agent) => ({ agent, x: agent.x, z: agent.z })), x, z, dx, dz)) {
@@ -9686,6 +9696,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     curbsideCam.setDrivingMode(!onFoot);
     curbsideCam.carryOn(c.overhead, c.dx, c.dz);
     camRig.carryOn(c.chase, c.dx, c.dz);
+    firstFrame = true;
     controls.setDriving(!onFoot);
     syncControlsUi();
     syncScoreHud();
@@ -9694,11 +9705,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     const district = city.getDistrictAt(c.x, c.z);
     lastDistrictId = district.id;
     districtLbl.textContent = district.name;
-    districtBanner.classList.remove('show');
-    {
-      const here = custom ? undefined : atlasPlace(currentMapId);
-      placeTitle.show(here?.name ?? custom?.name ?? currentMapMeta.name, sky.hour, here?.colour);
-    }
+    const here = custom ? undefined : atlasPlace(currentMapId);
+    placeTitle.show(here?.name ?? custom?.name ?? currentMapMeta.name, sky.hour, here?.colour);
   }
   if (host.rest) await host.rest();
   const crossing = createCrossing(cityData, currentMapId, {
@@ -9758,7 +9766,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         syncScoreHud();
       }
     },
-    move: movePlay,
+    move: (dx, dz) => void (moveAhead = { dx, dz }),
     chase: () => firstPerson || settings.cameraStyle !== 'overhead',
     road: host.road,
     leave: (to) => {
