@@ -114,3 +114,25 @@ Parity & budget: identical on WebGPU and WebGL 2, `0` errors, `0` mid-play compi
 
 - Before: `docs/benchmarks/storm-shots/before_webgpu_p5_dolphins.webp`, `before_webgl_p5_dolphins.webp`
 - After: `docs/benchmarks/storm-shots/after_webgpu_p5_dolphins.webp`, `after_webgl_p5_dolphins.webp`
+
+## 6. Shore: wet sand, moving waterline, and rock foam
+
+**Before:** The Teeth shoreline looked like a dry flat grey ramp meeting water with weak static foam and no wet-sand sheen.
+`layout.ts` passed `-heightAt(x, z)` directly to `StormSea`, so offshore sea stacks were absent from the coast map and drew
+no foam collars around their bases.
+
+**After:**
+- Added opt-in `TerrainSystem.setShoreSwash(time, strength)` (default `0` leaves `alpine-sandbox` and `tether-arena`
+  unchanged): animated sinusoidal/noise waterline swash, richer wet-sand darkening (`0.38` vs `0.68` static), glossy wet
+  roughness (`0.08`) that catches the sunset/sky reflection, and a delicate white swash lip along the lapping edge.
+- Added `seaDepthAt(x, z)` in `layout.ts` (without altering `heightAt` / `depthAt` / `contactAt` / `footing`) to include
+  `STACKS` perimeters in `StormSea`'s coast map, and increased `coastResolution` from `280` to `420` (`3.3 m` cells,
+  baked once at load with zero per-frame cost).
+- Upgraded `StormSea` shoreline surf with a clinging white foam collar around beaches, rocks, and stacks plus animated
+  breaking wave-lip bands rolling shoreward.
+
+Parity & budget: identical on WebGPU and WebGL 2, `0` errors, `0` mid-play compiles, `95` draws / `370,419` tris on `high`
+at `p6_shore`.
+
+- Before: `docs/benchmarks/storm-shots/before_webgpu_p6_shore.webp`, `before_webgl_p6_shore.webp`
+- After: `docs/benchmarks/storm-shots/after_webgpu_p6_shore.webp`, `after_webgl_p6_shore.webp`

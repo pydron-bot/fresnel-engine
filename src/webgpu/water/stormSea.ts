@@ -571,8 +571,12 @@ export class StormSea {
       const crest: N = smoothstep(0.2, 0.62, pinch.add(lace.b.sub(0.5).mul(0.16)));
       const amount: N = crest.mul(1.05).toVar();
       amount.addAssign(smoothstep(0.5, 0.86, streak.b).mul(smoothstep(0.4, 1, uState)).mul(open).mul(0.42));
-      const wash: N = sin(depth.mul(2.3).add(uTime.mul(0.9)).add(lace.b.mul(5)).add(world.x.add(world.z).mul(0.03))).mul(0.5).add(0.5);
-      const surf: N = smoothstep(2.6, 0.1, depth).mul(wash.mul(0.62).add(0.46)).mul(mix(float(0.55), float(1.15), uState)).mul(open.mul(0.75).add(0.25));
+      // Shoreline swash & rock/stack collar: clinging white foam right at the waterline plus rolling shoreward breakers.
+      const wavePhase: N = fract(depth.mul(0.24).add(uTime.mul(0.26)).add(lace.b.mul(0.62)));
+      const breakerLip: N = smoothstep(0.58, 0.88, wavePhase).mul(smoothstep(1.0, 0.88, wavePhase)).mul(smoothstep(6.8, 0.8, depth));
+      const wash: N = sin(depth.mul(2.1).add(uTime.mul(1.05)).add(lace.b.mul(4.5)).add(world.x.add(world.z).mul(0.04))).mul(0.5).add(0.5);
+      const collar: N = smoothstep(2.0, 0.05, depth).mul(wash.mul(0.55).add(0.75));
+      const surf: N = collar.mul(1.12).add(breakerLip.mul(0.88)).mul(mix(float(0.72), float(1.38), uState)).mul(open.mul(0.68).add(0.32));
       amount.addAssign(surf);
       const churn: N = float(0).toVar();
       if (field) {

@@ -139,6 +139,16 @@ export function rockAt(x: number, z: number): number {
 
 export const depthAt = (x: number, z: number): number => -heightAt(x, z);
 
+/** Water depth including sea stacks so the sea's coast map wraps foam collars tightly around offshore rocks. */
+export function seaDepthAt(x: number, z: number): number {
+  let d = -heightAt(x, z);
+  for (const s of STACKS) {
+    const edge = Math.hypot(x - s.x, z - s.z) - s.r * 0.85;
+    if (edge < 8) d = Math.min(d, Math.max(-2.2, edge * 0.42));
+  }
+  return d;
+}
+
 /** 1 on the open sea, nearly 0 behind the breakwaters; the island's own lee is a little calmer. */
 export function shelterAt(x: number, z: number): number {
   const basin = smooth(-4, 26, Math.min(96 - Math.abs(x), 254 - z, z - 100));

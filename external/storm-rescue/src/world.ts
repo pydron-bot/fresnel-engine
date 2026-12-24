@@ -111,7 +111,7 @@ export class World {
     });
 
     this.foam = new FoamField({ span: 170, resolution: tier.foam });
-    this.sea = new StormSea({ windAngle: WIND_ANGLE, depthAt: L.depthAt, shelterAt: L.shelterAt, coastSize: L.MAP_SIZE, coastResolution: 280 });
+    this.sea = new StormSea({ windAngle: WIND_ANGLE, depthAt: L.seaDepthAt, shelterAt: L.shelterAt, coastSize: L.MAP_SIZE, coastResolution: 420 });
     scene.add(this.sea.createMesh({ ...tier.sea, foam: this.foam, radius: 1500 }));
 
     const paint = paintMaterial();
@@ -342,6 +342,7 @@ export class World {
     const n = this.now, s = this.sky, dusk = this.dusk;
     uTime.value += dt;
     this.terrain.setWetness(uWet.value);
+    this.terrain.setShoreSwash(uTime.value, 0.65 + n.sea * 0.65);
     const storm = smooth(n.sea, 0.3, 1) * smooth(n.rain, 0.15, 1);
     s.hour = n.hour;
     s.rain = n.rain;
