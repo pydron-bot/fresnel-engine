@@ -1,5 +1,17 @@
 # Curbside
 
+## [0.99.35] - 2026-12-24 — Anything can happen
+
+The town now has a life of its own. There are 35 things that can happen while you are out: an armoured van being robbed, a runaway truck losing its load, a chase cutting across your road, a burst main, a gas leak, a helicopter coming down, a little plane that needs the road, a film shoot, a street race, a carnival, an escaped ostrich. Port Sterling has a crane that drops its container and smugglers at night. Low Key has a waterspout and a shark. Northridge has a bear at the bins, rockslides and avalanches.
+
+You can stop them, help, profit or drive past. Give the pilot a lift to a garage, shut the valve on the main, take the van for yourself, join the race. Nothing starts during a mission, roads always open again, and the same thing won't come round twice in a hurry.
+
+A power cut darkens a district block by block: street lamps, windows, shop fronts, signs and neon all go out.
+
+The everyday town is busier too. Shops put their boards out in the morning and take them in at night. People open umbrellas, run for a doorway, hurry to work, film trouble from a safe distance and remember what you did to them. Pigeons and gulls fly up at a bang. The radio and passers-by talk about what really happened.
+
+To see any of them, pause, open Observe and pick one under Street events.
+
 ## [0.99.34] - 2026-12-24 — Music all over town
 
 Every song on the radio is now its own piece: 36 of them on nine stations, with verses, breakdowns and endings. Two stations are new: CALOR 101.7 plays Latin house and HIGH PASS 90.3 plays folk and ambient. Songs keep going while you are away, so you tune in part way through. The game remembers your station.

@@ -22,6 +22,19 @@ export function onward(graph: RoadGraph, e: RoadEdge): RoadEdge | null {
   return next && next.dx * e.dx + next.dz * e.dz > 0.8 ? next : null;
 }
 
+/** The piece `e` goes straight on into, junction or not: null where there is only left and right. */
+export function straightOn(graph: RoadGraph, e: RoadEdge): RoadEdge | null {
+  let next: RoadEdge | null = null;
+  let best = 0.86;
+  for (const o of graph.outgoing.get(e.to) ?? []) {
+    const straight = o.dx * e.dx + o.dz * e.dz;
+    if (o.to === e.from || straight <= best) continue;
+    best = straight;
+    next = o;
+  }
+  return next ?? onward(graph, e);
+}
+
 /** Road from `t` on `e` to the next junction, up to `max` m. */
 export function roadLeft(graph: RoadGraph, e: RoadEdge, t: number, max: number): number {
   let left = (1 - t) * e.length;
@@ -30,9 +43,9 @@ export function roadLeft(graph: RoadGraph, e: RoadEdge, t: number, max: number):
 }
 
 /** How far along the road `b` is ahead of `a`, m; -1 when it isn't, within `max`. */
-export function gapTo(graph: RoadGraph, a: TrafficAgent, b: TrafficAgent, max: number): number {
+export function gapTo(graph: RoadGraph, a: TrafficAgent, b: TrafficAgent, max: number, next = onward): number {
   let from = -a.t * a.edge.length;
-  for (let e: RoadEdge | null = a.edge; e && from < max; e = onward(graph, e)) {
+  for (let e: RoadEdge | null = a.edge; e && from < max; e = next(graph, e)) {
     const at = from + b.t * e.length;
     if (b.edge === e && at > 0) return at <= max ? at : -1;
     from += e.length;
@@ -52,13 +65,13 @@ export function pointAhead(graph: RoadGraph, e: RoadEdge, t: number, ahead: numb
   return { ...graph.lanePosition(o, at / o.length, offset), edge: o, t: at / o.length };
 }
 
-/** Drive `c` on along its lane at `v` m/s for `dt`, round the bends, easing over to `offset` m from the middle. */
-export function driveOn(graph: RoadGraph, c: TrafficAgent, v: number, dt: number, offset = c.laneOffset): void {
+/** Drive `c` on along its lane at `v` m/s for `dt`, round the bends (and wherever `then` goes on to), easing over to `offset` m from the middle. */
+export function driveOn(graph: RoadGraph, c: TrafficAgent, v: number, dt: number, offset = c.laneOffset, then = onward): void {
   c.speed = Math.max(0, v);
   const step = c.speed * dt;
   c.t += step / Math.max(1, c.edge.length);
   while (c.t > 1) {
-    const next = onward(graph, c.edge);
+    const next = then(graph, c.edge);
     if (!next) {
       c.t = 1;
       break;

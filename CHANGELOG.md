@@ -1,5 +1,20 @@
 # Changelog
 
+## 9.0.0-rc.61
+
+### Worlds: Unexpected events
+
+- `EventDirector` decides which surprise comes next and when. It has tracks, weights, cooldowns, groups, a seed, `save` and `restore`, an `intensity` for music, and `force` for a debug menu. [Guide 6.3](docs/GUIDE.md).
+- `TrafficSystem.closedRoads` lists road edges that traffic keeps out of.
+- Urban kit: `setPowerCut(x, z, radius)` darkens a district. `hasPower(x, z)` tells you where, `powerAt(xz)` does the same in a shader, and `addPowerCut(material)` puts out a material's glow.
+- Neon road reflections take `isLit(x, z)`, so a sign without power reflects nothing.
+- Wildlife: set the predator's `lead` to swim it somewhere yourself, and give the gulls' `update` a `startled(x, z)` to send them up.
+
+### Curbside: Anything can happen
+
+- 35 street events, from a robbed van to an avalanche, and a busier everyday town. [How they work](docs/curbside-events.md).
+- The bench's new `eventview` scene measures the phone budget in the middle of four street events, on both renderers.
+
 ## 9.0.0-rc.60
 
 ### Music: Songs you write, and a score that follows the game

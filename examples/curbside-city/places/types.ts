@@ -3,6 +3,7 @@
  * the rest of the game asks the registry (`places/index.ts`) and never tests a map's name. Geometry (roads, lots, props,
  * jobs) stays in the map's JSON, which the Studio edits. docs/curbside-places.md walks through adding one.
  */
+import type { CurbsideEvent } from '../events/types';
 import type { AgxGradeTuning, CollisionWorld, LifeCycleSpawns, QualityTier, SkyKey } from '../../../src/index';
 import type { CityMapFile, TrafficProfile } from '../../../src/kits/urban/index';
 import type { PlaceFoliage } from '../foliage/plan';
@@ -117,6 +118,8 @@ export interface PlaceLife {
   barks?: BarkBank;
   /** The share of the planes over it that are water bombers. */
   bombers?: number;
+  /** Things that can happen only here, beside `events/catalogue.ts`'s. docs/curbside-events.md */
+  events?: readonly CurbsideEvent[];
 }
 
 export interface PlaceAir {
