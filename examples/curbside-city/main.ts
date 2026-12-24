@@ -32,6 +32,7 @@ import { NextPlace, type PageServices } from './travel/nextPlace';
 import { Passage } from './travel/passage';
 import { roomForTwo } from './travel/room';
 import type { Arrival } from './travel/carry';
+import { deckAsMade, deckMoved } from './travel/deck';
 import { COME_IN_AT } from './travel/stretch';
 
 const MIST_ID = 'crossing-mist';
@@ -147,6 +148,9 @@ function takeOver(place: NextPlace, how: 'crossing' | 'switch', move: { dx: numb
   const old = now!;
   old.session.loop.stop();
   const carry = move ? old.session.carry(place.map, move.dx, move.dz) : null;
+  const cuts = [old.session.gate(place.map, 0), place.session!.gate(old.map, 0)];
+  if (move && cuts[0] && cuts[1]) deckMoved(cuts[0], cuts[1], move.dx, move.dz);
+  else deckAsMade();
   old.session.hush();
   const canvas = old.pipeline.renderer.domElement;
   const keep = passage.element ? [passage.element] : [];
@@ -248,6 +252,7 @@ async function replace(to: string, how: 'crossing' | 'switch'): Promise<void> {
   restoreAttrs(document.documentElement, [...pristineAttrs.html, ...attrsOf(document.documentElement).filter(([k]) => KEEP_ATTRS.includes(k))]);
   restoreAttrs(document.body, pristineAttrs.body);
   setUrl(to);
+  deckAsMade();
   timer.lap('teardown: page markup');
 
   // The renderer: the old world freed, its compiled pipelines held for the new one.
@@ -357,7 +362,7 @@ function createPipeline(scene: THREE.Scene, camera: THREE.PerspectiveCamera, blo
     return now?.map ?? null;
   },
   get next() {
-    return next && { map: next.map, state: next.state, progress: next.progress, stats: next.pacer.stats };
+    return next && { map: next.map, state: next.state, progress: next.progress, stats: next.pacer.stats, work: Object.fromEntries(next.work) };
   },
 };
 

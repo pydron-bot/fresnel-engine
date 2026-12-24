@@ -40,9 +40,28 @@ export class PageScope {
     const self = this;
     const proto = win.EventTarget.prototype;
     const add = proto.addEventListener;
+    /**
+     * What the player does (a key, a touch, a turned phone) finds the page on screen in place, also right after a task
+     * of the next session's that hadn't said it stopped. Heard before any listener of a session, once for each type.
+     */
+    const guarded = new WeakMap<EventTarget, Set<string>>();
+    const ownPage = (e: Event): void => {
+      // (What code sends itself comes in the middle of a task, and is that code's.)
+      if (e.isTrusted) self.behind?.taskOver();
+    };
+    const guard = (target: EventTarget, type: string): void => {
+      const passesWindow = target instanceof win.Node;
+      if (!passesWindow && target !== win && target !== win.visualViewport && !('MediaQueryList' in win && target instanceof win.MediaQueryList)) return;
+      const at = passesWindow ? win : target;
+      const types = guarded.get(at) ?? new Set<string>();
+      if (types.has(type)) return;
+      guarded.set(at, types.add(type));
+      add.call(at, type, ownPage as EventListener, { capture: true, passive: true });
+    };
     proto.addEventListener = function (this: EventTarget, type: string, fn: EventListenerOrEventListenerObject | null, opts?: boolean | AddEventListenerOptions) {
       const next = self.nextPage;
       if (fn && next && next.listen(this ?? win, type, fn, opts)) return;
+      if (fn && !next) guard(this ?? win, type);
       add.call(this, type, fn, opts);
       // (The next session's page keeps count of its own.)
       if (fn && self.on && !next) self.noteListener(this, type, fn, opts);
@@ -58,16 +77,26 @@ export class PageScope {
     const clearT = win.clearTimeout.bind(win);
     const setI = win.setInterval.bind(win);
     const clearI = win.clearInterval.bind(win);
+    /**
+     * `fn`, which isn't the next session's, as a task of its own: the page is the one on screen again by then, also
+     * where the next session's code stopped to wait for something without saying so. (A frame of the game drawn in the
+     * next one's page would ask for the frame after it there too, and so on for good.)
+     */
+    const here = <A extends unknown[]>(fn: (...a: A) => unknown) => (...a: A): void => {
+      self.behind?.taskOver();
+      fn(...a);
+    };
     win.setTimeout = ((fn: TimerHandler, ms?: number, ...args: unknown[]) => {
       const next = self.nextPage;
       if (next && typeof fn === 'function') return setT(next.timeout(fn as (...a: unknown[]) => unknown), ms, ...args);
       // What outlives the session goes on doing so from its own timers.
-      if (self.away && typeof fn === 'function') return setT((...a: unknown[]) => self.outside(() => (fn as (...x: unknown[]) => void)(...a)), ms, ...args);
-      if (!self.on || typeof fn !== 'function') return setT(fn, ms, ...args);
-      const id: number = setT((...a: unknown[]) => {
+      if (self.away && typeof fn === 'function') return setT(here((...a: unknown[]) => self.outside(() => (fn as (...x: unknown[]) => void)(...a))), ms, ...args);
+      if (typeof fn !== 'function') return setT(fn, ms, ...args);
+      if (!self.on) return setT(here(fn as (...x: unknown[]) => void), ms, ...args);
+      const id: number = setT(here((...a: unknown[]) => {
         self.timeouts.delete(id);
         (fn as (...x: unknown[]) => void)(...a);
-      }, ms, ...args);
+      }), ms, ...args);
       self.timeouts.add(id);
       return id;
     }) as typeof win.setTimeout;
@@ -78,8 +107,8 @@ export class PageScope {
     win.setInterval = ((fn: TimerHandler, ms?: number, ...args: unknown[]) => {
       const next = self.nextPage;
       if (next && typeof fn === 'function') return next.interval(fn as (...a: unknown[]) => unknown, ms, args);
-      if (self.away && typeof fn === 'function') return setI((...a: unknown[]) => self.outside(() => (fn as (...x: unknown[]) => void)(...a)), ms, ...args);
-      const id = setI(fn, ms, ...args);
+      if (self.away && typeof fn === 'function') return setI(here((...a: unknown[]) => self.outside(() => (fn as (...x: unknown[]) => void)(...a))), ms, ...args);
+      const id = setI(typeof fn === 'function' ? here(fn as (...x: unknown[]) => void) : fn, ms, ...args);
       if (self.on) self.intervals.add(id);
       return id;
     }) as typeof win.setInterval;
@@ -94,12 +123,22 @@ export class PageScope {
       win.requestAnimationFrame = (fn) => {
         const next = self.nextPage;
         if (next) return raf((t) => void next.run(() => fn(t)));
-        return raf(self.away ? (t) => self.outside(() => fn(t)) : fn);
+        return raf(here(self.away ? (t: number) => self.outside(() => fn(t)) : fn));
       };
     }
+    // (A message comes sooner than any timer, which waits 4 ms once one has set another.)
+    const { port1, port2 } = 'MessageChannel' in win ? new win.MessageChannel() : { port1: null, port2: null };
+    const due: (() => void)[] = [];
+    if (port1) port1.onmessage = () => due.shift()?.();
+    const soon = (fn: () => void): void => {
+      if (!port2) return void setT(fn, 0);
+      due.push(fn);
+      port2.postMessage(null);
+    };
     this.page = {
       listen: (t, type, fn, opts) => t.addEventListener(type, fn, opts),
       setTimeout: setT as PageFunctions['setTimeout'],
+      soon,
       setInterval: (fn, ms, ...args) => {
         const id = setI(fn, ms, ...args);
         self.intervals.add(id);

@@ -183,12 +183,7 @@ export class LightningSystem {
       sceneColor: null,
       resolutionScale: 1,
       get active() { return self.mesh.visible && self.frontLit; },
-      forPrewarm: () => {
-        // Something to draw, so the pass and its material compile with the chain (zero intensity: draws black).
-        const saved = this.geo.drawRange.count;
-        if (saved === 0) this.geo.setDrawRange(0, 6);
-        return () => { this.geo.setDrawRange(0, saved); };
-      },
+      forPrewarm: () => () => {},
     };
   }
 
@@ -299,7 +294,8 @@ export class LightningSystem {
       const o = s * MAX_PTS * 2 * 3;
       P.fill(0, o, o + MAX_PTS * 2 * 3);
     }
-    this.geo.setDrawRange(0, used * (MAX_PTS - 1) * 6);
+    // (With no bolt, one collapsed ribbon: a prewarm shows the mesh to compile it, and draws something.)
+    this.geo.setDrawRange(0, Math.max(1, used) * (MAX_PTS - 1) * 6);
     this.pos.needsUpdate = true;
     this.info.needsUpdate = true;
     this.mesh.visible = used > 0;

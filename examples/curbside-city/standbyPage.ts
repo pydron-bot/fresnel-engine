@@ -22,6 +22,8 @@ const CONSOLE_METHODS = ['log', 'info', 'warn', 'error', 'debug'] as const;
 export interface PageFunctions {
   listen(t: EventTarget, type: string, fn: EventListenerOrEventListenerObject, opts?: boolean | AddEventListenerOptions): void;
   setTimeout(fn: Fn, ms?: number, ...args: unknown[]): number;
+  /** In a task of its own, right after this one. */
+  soon(fn: () => void): void;
   setInterval(fn: Fn, ms?: number, ...args: unknown[]): number;
   clearInterval(id?: number): void;
   requestAnimationFrame(fn: FrameRequestCallback): number;
@@ -56,8 +58,14 @@ export class StandbyPage {
   world: (() => () => void) | null = null;
   /** Told whenever this session's code starts to run in a task. */
   onEnter: (() => void) | null = null;
-  /** ...and when it stops. */
+  /** ...and when it stops (also when it had, if nobody had said so). */
   onLeave: (() => void) | null = null;
+  /**
+   * Has what comes back to this session (a promise it waits on has settled) wait its turn: called with what is to run,
+   * it runs it now and returns what that returned, or a promise of it for later. A hundred models arriving at once are
+   * a hundred thousand such callbacks in a row, which nothing else would get between.
+   */
+  inTurn: (<T>(fn: () => T) => T | Promise<T>) | null = null;
 
   constructor(
     private readonly win: Window & typeof globalThis,
@@ -112,10 +120,10 @@ export class StandbyPage {
     };
     if (this.leaving) return;
     this.leaving = true;
-    this.page.setTimeout(() => {
+    this.page.soon(() => {
       this.leaving = false;
       this.leave();
-    }, 0);
+    });
   }
 
   /** Stand in for the document and `then`, until the returned function is called: this page's while it is {@link entered}. */
@@ -154,6 +162,12 @@ export class StandbyPage {
     this.onLeave?.();
   }
 
+  /** What runs now is the page on screen's, in a task of its own: whatever this session was at has stopped. */
+  taskOver(): void {
+    this.leave();
+    this.onLeave?.();
+  }
+
   /** Run `fn` in this page; once it is live, just run it. A dropped session's callbacks never run (nor settle). */
   run<T>(fn: () => T): T | Promise<never> {
     if (this.state === 'live' || this.inside) return fn();
@@ -178,7 +192,11 @@ export class StandbyPage {
   }
 
   private bound(fn: unknown): unknown {
-    return typeof fn === 'function' ? (...a: unknown[]) => this.run(() => (fn as Fn)(...a)) : fn;
+    if (typeof fn !== 'function') return fn;
+    return (...a: unknown[]) => {
+      const back = () => this.run(() => (fn as Fn)(...a));
+      return this.inTurn && this.state === 'waiting' ? this.inTurn(back) : back();
+    };
   }
 
   // --- what `PageScope`'s wrappers hand over while the session's code runs ---
@@ -262,7 +280,7 @@ export class StandbyPage {
   /** The wait is over: hold on to nothing of either session (the page keeps this object, for its intervals' numbers). */
   private letGo(): void {
     for (const o of [this.theirs, this.theirConsole, this.globals, this.console]) for (const k of Object.keys(o)) delete o[k];
-    this.world = this.onEnter = this.onLeave = null;
+    this.world = this.onEnter = this.onLeave = this.inTurn = null;
   }
 }
 

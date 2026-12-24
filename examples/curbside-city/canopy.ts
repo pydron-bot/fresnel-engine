@@ -1,3 +1,4 @@
+import type { Rest } from '../../src/index';
 import type { MapPropDef } from '../../src/world/mapTypes';
 import type { PropInstancer } from '../../src/world/propInstancer';
 import { placeFor } from './places/index';
@@ -47,15 +48,17 @@ export async function upgradeCanopy(
   version: string,
   map: string,
   enabled: boolean,
+  rest?: Rest,
 ): Promise<number> {
   const asset = (name: string) => base + name + '.glb?v=' + encodeURIComponent(version);
+  const load = (urls: string[]) => (rest ? props.upgradeFromGlb(urls, rest) : props.upgradeFromGlb(urls));
   const stock = placeFor(map).forestProps ? [asset('props'), asset('forest')] : [asset('props')];
   if (enabled) {
     try {
-      return await props.upgradeFromGlb([asset('canopy'), ...stock]);
+      return await load([asset('canopy'), ...stock]);
     } catch (e) {
       console.warn('[Curbside] Canopy unavailable. Retrying stock scenery.', e);
     }
   }
-  return props.upgradeFromGlb(stock);
+  return load(stock);
 }

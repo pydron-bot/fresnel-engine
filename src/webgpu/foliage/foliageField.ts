@@ -19,12 +19,13 @@
 import * as THREE from 'three/webgpu';
 import {
   abs, asin, atan, attribute, cameraPosition, cameraViewMatrix, clamp, cos, cross, Discard, dot, float, floor, Fn, fract, length, max, min, mix,
-  mod, modelWorldMatrix, normalize, positionGeometry, positionLocal, positionWorld, pow, screenCoordinate, select, sin, smoothstep, sqrt, step,
+  mod, modelWorldMatrix, normalize, positionGeometry, positionLocal, positionPrevious, positionWorld, pow, screenCoordinate, select, sin, smoothstep, sqrt, step,
   texture, uniform, uniformArray, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
+import { allAtOnce, type Steps } from '../../core/steps';
 import { fx } from '../core/shaderfx';
 import { FOLIAGE_KINDS, layFoliageGeometry, type FoliageKind, type FoliageKindId, type FoliageLod } from './foliageKinds';
-import { bakeFoliageTiles, buildFoliageTileTextures, type FoliageTile, type FoliageTileTextures } from './foliageTiles';
+import { buildFoliageTileTextures, foliageTileSteps, type FoliageTile, type FoliageTileTextures, type PaintedFoliageTiles } from './foliageTiles';
 import { ignDither } from './hyperTrees';
 import type { WindField } from './wind';
 
@@ -51,6 +52,9 @@ export interface FoliagePlant {
   /** A colour of its own for its leaves (or flowers), in place of the season's. */
   tint?: number;
 }
+
+/** Does the pass being built write how far each pixel moved, and so ask where a corner was in the last frame? */
+const withLast = (b: THREE.NodeBuilder): boolean => (b as unknown as { needsPreviousData(): boolean }).needsPreviousData();
 
 /** What a phone can carry, and what a desktop can. Distances in metres. */
 export interface FoliageBudget {
@@ -99,6 +103,8 @@ export interface FoliageFieldOptions {
   dress?(material: THREE.NodeMaterial): void;
   /** Names the materials, for whoever looks them up in the scene. */
   name?: string;
+  /** Where painted tiles are kept from one field to the next. */
+  painted?: PaintedFoliageTiles;
 }
 
 export interface FoliageLight {
@@ -202,7 +208,7 @@ interface Layer {
 
 export class FoliageField {
   readonly group = new THREE.Group();
-  readonly materials: readonly THREE.NodeMaterial[];
+  materials: readonly THREE.NodeMaterial[] = [];
   readonly stats: FoliageStats = { plants: 0, cover: 0, meshes: 0, pictures: 0, draws: 0, triangles: 0, cells: 0, rebuilds: 0, squeeze: 1, textureBytes: 0 };
 
   private readonly kinds: FoliageKind[];
@@ -212,8 +218,8 @@ export class FoliageField {
   private readonly cells = new Map<number, Cell>();
   private readonly grown = new Map<number, Cell | null>();
   private readonly layers: Layer[] = [];
-  private readonly tiles: FoliageTileTextures;
-  private readonly atlas: Atlas | null;
+  private tiles!: FoliageTileTextures;
+  private atlas: Atlas | null = null;
   private readonly budget: FoliageBudget;
   private readonly cover: FoliageFieldOptions['cover'];
   /** How far ground cover is made: the budget's distance, or further where one of its kinds is seen from further. */
@@ -239,7 +245,8 @@ export class FoliageField {
   private stale = true;
   private disposed = false;
 
-  constructor(o: FoliageFieldOptions) {
+  /** All of it at once, or bare for {@link build} to fill. */
+  constructor(o: FoliageFieldOptions, bare = false) {
     this.budget = o.budget;
     this.cover = o.cover;
     this.coverReach = o.budget.cover <= 0 ? 0 : greater(o.budget.cover, ...(o.kinds ?? []).map((k) => FOLIAGE_KINDS[k]).filter((k) => !k.tree).map((k) => k.reach * o.budget.low + MOVE));
@@ -250,37 +257,54 @@ export class FoliageField {
     ids.sort((a, b) => Number(FOLIAGE_KINDS[b].tree) - Number(FOLIAGE_KINDS[a].tree) || (a < b ? -1 : 1));
     this.kinds = ids.map((id) => FOLIAGE_KINDS[id]);
     ids.forEach((id, i) => { this.slot.set(id, i); this.frame.push(FOLIAGE_KINDS[id].tree ? i : -1); });
-    const trees = this.kinds.filter((k) => k.tree).length;
-
-    const used = new Set<FoliageTile>(this.kinds.flatMap((k) => k.tiles));
-    if (!used.size) used.add('rock');
-    this.tiles = buildFoliageTileTextures(bakeFoliageTiles([...used], o.budget.tile), { surface: o.budget.relief, anisotropy: o.budget.relief ? 4 : 2 });
-
     // Distance bands: three for tree meshes, one for the pictures, then two per low kind.
+    const trees = this.kinds.filter((k) => k.tree).length;
     this.bands = Array.from({ length: 4 + (this.kinds.length - trees) * 2 }, () => new THREE.Vector4());
     this.far = this.bands.map(() => 0);
     this.uBands = uniformArray(this.bands, 'vec4');
     this.setBands();
+    if (!bare) allAtOnce(this.fill(o));
+  }
+
+  /**
+   * `new FoliageField(o)` in small steps, for one made while a game is being played (`allAtOnce`, `inSteps`). Nothing
+   * of it is on the GPU before the first frame that shows it, so one given up half way needs no `dispose`.
+   */
+  static *build(o: FoliageFieldOptions): Steps<FoliageField> {
+    const field = new FoliageField(o, true);
+    yield* field.fill(o);
+    return field;
+  }
+
+  private *fill(o: FoliageFieldOptions): Steps<void> {
+    const trees = this.kinds.filter((k) => k.tree).length;
+    const used = new Set<FoliageTile>(this.kinds.flatMap((k) => k.tiles));
+    if (!used.size) used.add('rock');
+    const images = yield* foliageTileSteps([...used], { size: o.budget.tile, relief: o.budget.relief, painted: o.painted });
+    this.tiles = buildFoliageTileTextures(images, { surface: o.budget.relief, anisotropy: o.budget.relief ? 4 : 2 });
+    yield 'plants: stacking the paintings';
 
     const mesh = this.meshMaterial(o);
     const materials: THREE.NodeMaterial[] = [mesh];
-    this.sow(o.plants);
+    yield 'plants: shading';
+    yield* this.sow(o.plants);
     const layerOf = (t: FoliageTile) => this.tiles.layer.get(t)!;
 
     const near: { geometry: THREE.BufferGeometry }[] = [];
-    this.kinds.forEach((kind, i) => {
+    for (const [i, kind] of this.kinds.entries()) {
       // Pictures are of the full mesh, whatever stands in front of them.
       if (kind.tree) near.push({ geometry: layFoliageGeometry(kind.build(0), layerOf, 0, 0) });
       const levels: FoliageLod[] = kind.tree ? [0, 1, 2] : kind.reach > 75 && kind.leaves === 'none' ? [0, 2] : [0];
-      levels.forEach((lod, k) => {
+      for (const [k, lod] of levels.entries()) {
         const band = kind.tree ? lod : 4 + (i - trees) * 2 + (levels.length > 1 ? k : 1);
         const source = layFoliageGeometry(kind.build(lod), layerOf, band, kind.sway);
         const layer = this.layer(source, mesh, i, band, this.room(i, band));
         layer.mesh.name = `foliage:${kind.id}:${lod}`;
         layer.mesh.castShadow = o.budget.shadows > 0 && (kind.tree || kind.reach > 75) && lod < 2;
         layer.mesh.receiveShadow = true;
-      });
-    });
+        yield `plants: ${kind.id}`;
+      }
+    }
     if (trees) {
       this.atlas = new Atlas(near, this.tiles, o.budget.picture);
       const picture = this.pictureMaterial(o, this.atlas);
@@ -289,7 +313,8 @@ export class FoliageField {
       const layer = this.layer(quad, picture, -1, 3, this.room(-1, 3));
       layer.mesh.name = 'foliage:pictures';
       quad.dispose();
-    } else this.atlas = null;
+      yield 'plants: posing for pictures';
+    }
     this.materials = materials;
     this.stats.textureBytes = this.tiles.bytes + (this.atlas?.bytes ?? 0);
   }
@@ -327,14 +352,18 @@ export class FoliageField {
   }
 
   /** Pack plants into cells. */
-  private sow(plants: readonly FoliagePlant[]): void {
+  private *sow(plants: readonly FoliagePlant[]): Steps<void> {
     const by = new Map<number, FoliagePlant[]>();
     for (const p of plants) {
       const key = cellKey(Math.floor(p.x / CELL), Math.floor(p.z / CELL));
       const list = by.get(key);
       if (list) list.push(p); else by.set(key, [p]);
     }
-    for (const [key, list] of by) this.cells.set(key, this.pack(list));
+    yield 'plants: sorting';
+    for (const [key, list] of by) {
+      this.cells.set(key, this.pack(list));
+      yield 'plants: packing';
+    }
     this.stats.plants = plants.length;
   }
 
@@ -635,7 +664,7 @@ export class FoliageField {
     fx(material).add({
       id: 'foliage',
       slots: {
-        position: () => Fn(() => {
+        position: () => Fn((builder: THREE.NodeBuilder) => {
           const local: N = (positionGeometry.mul(form.xyz) as N).toVar();
           // No two stand the same: each bows its own way.
           const height = aLeaf.x, bend = aLeaf.y;
@@ -644,17 +673,24 @@ export class FoliageField {
           local.z.addAssign(cos(seed.mul(53.3)).mul(lean));
           const world = pose.xyz.add(turn(local)).toVar();
           const gust = w.windAt(pose.xz).toVar();
-          const t = w.uTime;
           const reach = sway.mul(form.y);
-          const swing = height.mul(height).add(bend.mul(sin(t.mul(1.8).add(seed.mul(17)).add(world.y.mul(0.65))).mul(0.18).add(0.18)));
-          const shiver = bend.mul(sin(t.mul(5.6).add(world.x.mul(2.6)).add(world.z.mul(2.3)).add(seed.mul(41)))).mul(0.1).mul(gust.z.mul(0.8).add(0.35));
-          world.x.addAssign(gust.x.mul(swing).add(shiver).mul(reach));
-          world.z.addAssign(gust.y.mul(swing).add(shiver.mul(0.7)).mul(reach));
-          world.y.subAssign(length(gust.xy).mul(swing).mul(reach).mul(0.12));
+          /** Where the wind has this corner at time `t`. */
+          const blown = (t: N): N => {
+            const at: N = world.toVar();
+            const swing = height.mul(height).add(bend.mul(sin(t.mul(1.8).add(seed.mul(17)).add(at.y.mul(0.65))).mul(0.18).add(0.18)));
+            const shiver = bend.mul(sin(t.mul(5.6).add(at.x.mul(2.6)).add(at.z.mul(2.3)).add(seed.mul(41)))).mul(0.1).mul(gust.z.mul(0.8).add(0.35));
+            at.x.addAssign(gust.x.mul(swing).add(shiver).mul(reach));
+            at.z.addAssign(gust.y.mul(swing).add(shiver.mul(0.7)).mul(reach));
+            at.y.subAssign(length(gust.xy).mul(swing).mul(reach).mul(0.12));
+            return at;
+          };
+          const now = blown(w.uTime);
           // Outside its band a plant shrinks to a point, and costs no pixels.
           const there = this.fade(far, band);
           const gone = there.x.lessThanEqual(0).or(there.y.greaterThanEqual(1));
-          return select(gone, pose.xyz, world) as N;
+          // Its motion on screen is the camera's and its own sway's since the last frame. (A gust rolls by too slowly to count.)
+          if (withLast(builder)) (positionPrevious as N).assign(select(gone, pose.xyz, blown(w.uTimeBefore ?? w.uTime)));
+          return select(gone, pose.xyz, now) as N;
         })() as N,
         color: () => Fn(() => {
           const dots = ignDither(screenCoordinate.xy);
@@ -730,12 +766,15 @@ export class FoliageField {
     fx(material).add({
       id: 'foliage-pictures',
       slots: {
-        position: () => {
+        position: () => Fn((builder: THREE.NodeBuilder) => {
           const p = positionLocal as N;
           const there = this.fade(far, 3);
           const gone = there.x.lessThanEqual(0).or(there.y.greaterThanEqual(1));
-          return select(gone, pose.xyz, centre.add(right.mul(p.x.mul(size))).add(up.mul(p.y.mul(size)))) as N;
-        },
+          const at: N = (select(gone, pose.xyz, centre.add(right.mul(p.x.mul(size))).add(up.mul(p.y.mul(size)))) as N).toVar();
+          // It stands still: what moves it on screen is the camera.
+          if (withLast(builder)) (positionPrevious as N).assign(at);
+          return at;
+        })() as N,
         color: () => Fn(() => {
           const dots = ignDither(screenCoordinate.xy);
           Discard(solid.not().or(vFade.x.lessThanEqual(dots)).or(vFade.y.greaterThan(dots)));

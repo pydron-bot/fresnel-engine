@@ -3,7 +3,7 @@
  * the rest of the game asks the registry (`places/index.ts`) and never tests a map's name. Geometry (roads, lots, props,
  * jobs) stays in the map's JSON, which the Studio edits. docs/curbside-places.md walks through adding one.
  */
-import type { AgxGradeTuning, CollisionWorld, LifeCycleSpawns, QualityTier, SkyKey } from '../../../src/index';
+import type { AgxGradeTuning, CollisionWorld, LifeCycleSpawns, QualityTier, Rest, SkyKey } from '../../../src/index';
 import type { CityMapFile, TrafficProfile } from '../../../src/kits/urban/index';
 import type { PlaceFoliage } from '../foliage/plan';
 import type { BarkBank } from '../citizensAndGangs';
@@ -177,6 +177,8 @@ export interface PlaceKitContext {
   collision?: CollisionWorld;
   /** False on a map someone edited: leave out what is tied to the published streets. */
   authored: boolean;
+  /** Called between the pieces of what it loads (`inSteps`); what it returns is waited for. */
+  rest?: Rest;
 }
 
 export interface CurbsidePlace {

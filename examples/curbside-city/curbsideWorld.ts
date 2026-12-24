@@ -12,15 +12,17 @@ import {
   type QualityTier,
 } from '../../src/index';
 import {
-  buildMountainReliefMesh,
   drawPixelFontText,
   getMapLotHeight,
   type CityMapFile,
+  mountainReliefSteps,
   type MapCityBuilder,
+  type MountainReliefMesh,
 } from '../../src/kits/urban/index';
+import type { Rest, Steps } from '../../src/core/steps';
 import { ISLAND_ROOF_PALETTE } from './mapStyle';
 import { buildDistrictLandmarks } from './districtLandmarks';
-import { buildIslandLook, type IslandLook } from './island/islandLook';
+import { islandLookSteps, type IslandLook } from './island/islandLook';
 import type { ViewFollower } from '../../src/webgpu/core/instanceCuller';
 import type { Relief } from './island/relief';
 import { coastDistance, sandDistance } from './island/islandField';
@@ -38,7 +40,7 @@ function hash1(n: number): number {
 }
 
 /** Procedural tropical / valley grass CanvasTexture matching Curbside's combed grass + flowers! */
-function makeBiomeGroundTexture(mode: 'meadow' | 'forest'): THREE.CanvasTexture {
+function* makeBiomeGroundTexture(mode: 'meadow' | 'forest'): Steps<THREE.CanvasTexture> {
   const s = 512;
   const c = document.createElement('canvas');
   c.width = s; c.height = s;
@@ -58,6 +60,7 @@ function makeBiomeGroundTexture(mode: 'meadow' | 'forest'): THREE.CanvasTexture 
       ctx.fillStyle = g;
       ctx.fillRect(x - r, y - r, r * 2, r * 2);
     }
+    yield 'the land under it';
     // Combed grass blade streaks
     ctx.lineWidth = 1.4;
     for (let i = 0; i < 900; i++) {
@@ -130,7 +133,8 @@ function makeAwningAtlasTexture(): THREE.CanvasTexture {
 }
 
 /** Dress a built map as Curbside (see the module comment). */
-export function enhanceCurbsideVisualParity(
+/** In steps (`src/core/steps.ts`), for `inSteps`: the next map builds a few at a time while this one is played. */
+export function* enhanceCurbsideVisualParity(
   scene: THREE.Scene,
   city: MapCityBuilder,
   data: CityMapFile,
@@ -147,7 +151,11 @@ export function enhanceCurbsideVisualParity(
   authoredMap = true,
   /** The place's own builder, loaded (`CurbsidePlace.kit`). */
   kit: Awaited<ReturnType<NonNullable<CurbsidePlace['kit']>>> | null = null,
-): {
+  /** The map's roads and ground field, already baked. */
+  made?: Pick<IslandLook, 'graph' | 'field'>,
+  /** For what it loads, called between the pieces of taking that in (`inSteps`). */
+  rest?: Rest,
+): Steps<{
   /** Resolves once the map's models are in (await before the first frame). */
   ready: Promise<void>;
   update: (
@@ -174,7 +182,7 @@ export function enhanceCurbsideVisualParity(
   /** Its roads, ground field and woods. */
   island: Pick<IslandLook, 'graph' | 'field' | 'forest'>;
   dispose: () => void;
-} {
+}> {
   const group = new THREE.Group();
   group.name = 'curbside-visual-parity';
   scene.add(group);
@@ -190,20 +198,25 @@ export function enhanceCurbsideVisualParity(
   if (legacyCross) legacyCross.visible = false;
 
   // 0. The original's map look, ported 1:1 (`island/`): its paving on every map.
-  const islandLook = buildIslandLook(data, {
+  const islandLook = yield* islandLookSteps(data, {
     districtAt: (x, z) => city.areaMap.lookup(x, z).style,
     tier,
     assetBase: typeof window === 'undefined' ? undefined : curbsideAssetUrl('curbside/'),
     assetQuery: `?v=${CURBSIDE_VERSION}`,
     backend,
+    made,
+    rest,
   });
+  yield 'the woods: what stands in them';
   group.add(islandLook.group);
   disposables.push(islandLook);
   const landmarks = authoredMap && typeof window !== 'undefined' ? buildDistrictLandmarks(group, mapId, tier, collision) : null;
   if (landmarks) disposables.push(landmarks);
+  yield 'district landmarks';
   // What only this place has (its cottages, its cranes).
-  const own = kit?.({ parent: group, map: data, tier, collision, authored: authoredMap });
+  const own = kit?.({ parent: group, map: data, tier, collision, authored: authoredMap, rest });
   if (own) disposables.push(own);
+  yield "the place's own buildings";
   // 6.10.1: the City's ground is the original's too (its yards, then the shore and the sea out to the fog): not the
   // builder's paved plane over the whole map and its bay ring.
   for (const name of ['city-sidewalk-base', 'city-bay-ring']) {
@@ -213,10 +226,10 @@ export function enhanceCurbsideVisualParity(
   }
 
   // 1. The land under the island's ground: combed grass and wildflowers, or a forest floor.
-  let mtnRelief: ReturnType<typeof buildMountainReliefMesh> = null;
+  let mtnRelief: MountainReliefMesh | null = null;
   const { biome, relief: mountains } = place.ground;
   if (biome) {
-    const biomeTex = makeBiomeGroundTexture(biome);
+    const biomeTex = yield* makeBiomeGroundTexture(biome);
     biomeTex.repeat.set(1, 1); // biome-land-surface already has world-meter UVs (1 tile = 24m)
     disposables.push(biomeTex);
     const biomeMat = new THREE.MeshStandardNodeMaterial({
@@ -235,7 +248,7 @@ export function enhanceCurbsideVisualParity(
 
     // Task 17 Northridge 1:1 3D Mountain Relief from the 29 `mountain` polygons (1 draw, tier-scaled!)
     if (mountains) {
-      mtnRelief = buildMountainReliefMesh(data.surfaces, tier);
+      mtnRelief = yield* mountainReliefSteps(data.surfaces, tier);
       if (mtnRelief) {
         group.add(mtnRelief.mesh);
         disposables.push(mtnRelief);
@@ -243,6 +256,7 @@ export function enhanceCurbsideVisualParity(
     }
   }
 
+  yield 'the land under it';
   // 3. The overhead cable signals. (The original's paving, `island/islandPaving.ts`, paints every map's markings.)
   const cableGeos: THREE.BufferGeometry[] = [];
   const signalBoxPositions: [number, number][] = [];
@@ -279,6 +293,7 @@ export function enhanceCurbsideVisualParity(
     disposables.push(sbGeo, sbMat);
   }
 
+  yield 'overhead signals';
   // 4. Authentic Pitched Terracotta/Timber Hipped Roofs (flush on exact `getMapLotHeight`!),
   //    Rooftop HVAC Kits & Pixel-Font Shopfront Awnings!
   const roofMat = new THREE.MeshStandardNodeMaterial({ color: 0xffffff, roughness: 0.74, metalness: 0.12 });
@@ -384,6 +399,7 @@ export function enhanceCurbsideVisualParity(
 
   // 5. Parked Kerbside & Carpark Vehicles are now 100% live, stealable, smashable GLB vehicles managed by TrafficSystem (v4.7.0)!
 
+  yield 'roofs, awnings';
   // 6. Living Street Pigeon Flocks (56 birds in 8 street/plaza clusters that peck on sidewalks & scatter into flight when approached!)
   interface PigeonState {
     homeX: number;

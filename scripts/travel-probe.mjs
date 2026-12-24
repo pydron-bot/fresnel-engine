@@ -4,7 +4,7 @@
  *
  *   node scripts/travel-probe.mjs [--route=city,lowkey,city] [--backend=webgpu|webgl] [--tier=phone] [--shots=DIR]
  *     [--json=FILE] [--query='view=chase&…'] [--trace=FILE] [--profile=FILE] [--menu] [--old] [--laps=N] [--heap=DIR] [--turnback=0.2,0.6] [--stars=N] [--lose] [--dir=dist-demo] [--page=/curbside-city/index.html]
- *     [--url=http://host:port/curbside-city/index.html]
+ *     [--url=http://host:port/curbside-city/index.html] [--own] [--share=0.05] [--pieces=N]
  *
  * For each leg of the route (default: every road, both ways) it drives the player's car out of town along the link,
  * the throttle key held from start to finish, the car kept in its lane. From
@@ -24,7 +24,14 @@
  * get ready afterwards. `--stars=N`: with that many stars; the car on its rail can't dodge, so it is mended every
  * frame, and whoever is after it must be so on the other side too. `--lose`: at the end the browser takes the GPU away; play must go on in the last place, with
  * the car where it was. `--menu` travels by the menu instead, `--old` by the one-after-the-other
- * switch (what every crossing was before), for comparison.
+ * switch (what every crossing was before), for comparison. `--profile=FILE`: a CPU profile of each leg, `%` in the name
+ * standing for its two places.
+ *
+ * `--share=0.05` also fails when a single step of getting a place ready took more than that part of all the work for it:
+ * one long call among many short ones, which stands out alike on a fast machine and a slow one. With `--own` the page's
+ * clocks stop while a call to the graphics API waits (over 3 ms): in software the browser's GPU process shares the
+ * processor with the page, and a texture upload that takes half a millisecond with an idle GPU waits half a second for
+ * it. What is left is the page's own work. The frames are still timed by the real clock.
  *
  * Headless Chromium draws in software (SwiftShader): the figures say whether it holds together and how the work is
  * split, not how fast a phone or a PC is.
@@ -99,6 +106,34 @@ function watch() {
     log.drive?.(t);
   };
   raf(tick);
+}
+
+/** Runs in the page before anything else, after {@link watch}: its clocks leave out the waits for a GPU drawn in software. */
+function ownTimeOnly() {
+  const now = performance.now.bind(performance);
+  const waited = (window.__gpuWaits = { ms: 0, times: 0, by: {} });
+  performance.now = () => now() - waited.ms;
+  const raf = window.requestAnimationFrame.bind(window);
+  window.requestAnimationFrame = (fn) => raf((t) => fn(t - waited.ms));
+  for (const api of ['GPUQueue', 'GPUDevice', 'GPUCanvasContext', 'WebGL2RenderingContext']) {
+    const proto = window[api]?.prototype;
+    for (const [name, d] of Object.entries(Object.getOwnPropertyDescriptors(proto ?? {}))) {
+      if (typeof d.value !== 'function' || name === 'constructor') continue;
+      proto[name] = function (...a) {
+        const t = now();
+        try {
+          return d.value.apply(this, a);
+        } finally {
+          const ms = now() - t;
+          if (ms > 3) {
+            waited.ms += ms;
+            waited.times++;
+            waited.by[name] = (waited.by[name] ?? 0) + ms;
+          }
+        }
+      };
+    }
+  }
 }
 
 /** Runs in the page: put the car on the road to `to`, `from` m before its cut, and keep it in its lane from there. */
@@ -221,6 +256,7 @@ const held = [];
 const problems = [];
 const errors = [];
 let tab = null;
+let waits = null;
 const t0 = Date.now();
 const say = (...a) => console.log(`[${((Date.now() - t0) / 1000).toFixed(0)} s]`, ...a);
 if (args.shots) mkdirSync(args.shots, { recursive: true });
@@ -233,7 +269,14 @@ try {
     if (m.type() === 'error' || m.type() === 'warning' || args.verbose) console.error(`[console ${m.type()}]`, m.text().slice(0, 500));
   });
   tab = page;
+  // The next place's code may have just run, with its own page in place of the one on screen till the task after it.
+  const evaluate = page.evaluate.bind(page);
+  page.evaluate = (fn, arg) => typeof fn !== 'function' ? evaluate(fn, arg) : evaluate(async ([fn, arg]) => {
+    while (!document.body?.isConnected) await new Promise((r) => { const { port1, port2 } = new MessageChannel(); port1.onmessage = () => (port1.close(), r()); port2.postMessage(null); });
+    return (0, eval)(`(${fn})`)(arg);
+  }, [String(fn), arg]);
   await page.addInitScript(watch);
+  if (args.own) await page.addInitScript(ownTimeOnly);
   const q = new URLSearchParams({ map: route[0], play: '1', tier: args.tier ?? 'phone', ...(backend === 'webgl' ? { backend: 'webgl' } : {}), ...Object.fromEntries(new URLSearchParams(args.query ?? '')) });
   await page.goto(`${base}?${q}`, { waitUntil: 'load', timeout: 120_000 });
   await page.waitForFunction(() => window.curbsideDemo?.loop?.isRunning && window.curbsidePage?.map, null, { timeout: TIMEOUT, polling: 250 });
@@ -255,6 +298,11 @@ try {
     if (!b) return;
     console.log(`  ${b.map} (${b.how}): ${JSON.stringify(b.notes)}`);
     for (const [step, ms, beside] of b.steps) if (ms > 30) console.log(`    ${beside ? '|' : ' '} ${step.padEnd(40)} ${ms} ms`);
+  };
+  /** What the next place's build spent its time on: the pieces that took longest at a time. */
+  const printWork = (work) => {
+    const pieces = Object.entries(work ?? {}).sort((a, b) => b[1].most - a[1].most);
+    for (const [what, w] of pieces.slice(0, Number(args.pieces ?? 8))) console.log(`      ${String(Math.round(w.most)).padStart(5)} ms at most  ${what}${w.times > 1 ? ` (${w.times} times, ${Math.round(w.ms)} ms)` : ''}`);
   };
   const snapshot = async (file) => {
     const parts = [];
@@ -302,6 +350,7 @@ try {
       let shots = 0;
       let last = was;
       let boot = null;
+      let work = null;
       let ahead = null;
       const history = [];
       for (;;) {
@@ -309,7 +358,10 @@ try {
         const s = await page.evaluate(() => ({ map: window.curbsidePage.map, busy: window.curbsidePage.switching, next: window.curbsidePage.next })).catch(() => null);
         ahead = s?.next ?? ahead;
         if (Date.now() - started > history.length * 15_000) history.push(s?.next ? `${s.next.map} ${s.next.state} ${s.next.progress.toFixed(2)} (${s.next.stats.steps} steps, ${Math.round(s.next.stats.totalMs)} ms)` : 'none');
-        if (!boot && s?.next?.state === 'ready') printBoot((boot = await lastBoot()));
+        if (!boot && s?.next?.state === 'ready') {
+          printBoot((boot = await lastBoot()));
+          printWork((work = s.next.work));
+        }
         if (s && s.map === to && !s.busy) break;
         if (!args.menu && !args.old && s?.map === from && !s.busy) last = await state(page);
         if (!args.menu && !args.old && (last.health <= 0 || last.onFoot || last.ended)) {
@@ -318,7 +370,7 @@ try {
         if (args.shots && shots++ % 6 === 5) await snap(`${from}-${to}-on-the-way`);
         if (Date.now() - started > TIMEOUT) throw new Error(`${leg}: not there after ${TIMEOUT / 1000} s (${JSON.stringify(s)}, ${JSON.stringify(await state(page))}); every 15 s: ${history.join(', ')}`);
       }
-      if (args.profile) writeFileSync(args.profile, JSON.stringify((await cdp.send('Profiler.stop')).profile));
+      if (args.profile) writeFileSync(args.profile.replace('%', `${from}-${to}`), JSON.stringify((await cdp.send('Profiler.stop')).profile));
       await snap(`${from}-${to}-over`);
       await page.waitForFunction(() => window.curbsideDemo?.loop?.isRunning, null, { timeout: TIMEOUT });
       const now = await state(page);
@@ -366,19 +418,25 @@ try {
       }
       const r = {
         leg, seamless: !!crossing, stillMs: Math.round(still), stillOnTheWayMs: Math.round(longest.way), stillGoingOverMs: Math.round(longest.over), stillDuring: during, taskMs: Math.round(crossing?.taskMs ?? NaN), longestStepMs: Math.round(crossing?.longestStepMs ?? NaN),
+        workMs: Math.round((boot ?? (await lastBoot()))?.notes.work ?? NaN),
         readyInS: Math.round((crossing?.readyInMs ?? NaN) / 1000), frameMs: Math.round(median(gaps.free)), frameWhilePreparingMs: Math.round(median(gaps.busy)), speedBefore: last && +last.speed.toFixed(1), speedAfter: +now.speed.toFixed(1), now, later,
       };
       r.boot = boot ?? (await lastBoot());
       r.hits = hits;
+      r.work = work ?? ahead?.work;
       out.push(r);
-      say(`${leg}: ${r.seamless ? 'on the road' : 'ONE AFTER THE OTHER'}; still ${r.stillMs} ms (${r.stillOnTheWayMs} on the way, ${r.stillGoingOverMs} going over), task ${r.taskMs} ms, slice ${r.longestStepMs} ms, ready in ${r.readyInS} s, frames ${r.frameMs} / ${r.frameWhilePreparingMs} ms, speed ${r.speedBefore} to ${r.speedAfter}, cars near ${now.traffic}, police ${now.police}, compiled in play ${later.inPlay}`);
+      say(`${leg}: ${r.seamless ? 'on the road' : 'ONE AFTER THE OTHER'}; still ${r.stillMs} ms (${r.stillOnTheWayMs} on the way, ${r.stillGoingOverMs} going over), task ${r.taskMs} ms, slice ${r.longestStepMs} ms (${(100 * r.longestStepMs / r.workMs).toFixed(1)}% of ${r.workMs}), ready in ${r.readyInS} s, frames ${r.frameMs} / ${r.frameWhilePreparingMs} ms, speed ${r.speedBefore} to ${r.speedAfter}, cars near ${now.traffic}, police ${now.police}, compiled in play ${later.inPlay}`);
       if (hits.length) console.log(`  the car lost ${hits.reduce((n, h) => n + h.lost, 0)} health in ${hits.length} frames: ${JSON.stringify(hits.slice(0, 6))}`);
       if (still > 500) console.log(`  the page in the longest still time, ms into it: on the way ${during.way.slice(0, 300)}; going over ${during.over.slice(0, 300)}`);
-      if (!boot) printBoot(r.boot);
+      if (!boot) {
+        printBoot(r.boot);
+        printWork(work = ahead?.work);
+      }
       if (later.inPlay) console.log(`  compiled in play: ${later.compiled.slice(-later.inPlay).join(', ')}`);
       if (was && !r.seamless) console.log(`  last seen of the next place: ${JSON.stringify(ahead)}; the car: ${JSON.stringify(last)}`);
       if (was) {
         if (!r.seamless) problems.push(`${leg}: went through the solid mist`);
+        if (args.share && !(r.longestStepMs <= r.workMs * Number(args.share))) problems.push(`${leg}: one step of getting it ready took ${r.longestStepMs} ms of ${r.workMs}, more than ${100 * Number(args.share)}%: ${Object.entries(r.work ?? {}).sort((a, b) => b[1].most - a[1].most).slice(0, 4).map(([what, w]) => `${what} ${Math.round(w.most)}`).join(', ')}`);
         if (jump > 30) problems.push(`${leg}: the car was ${Math.round(jump)} m out of the picture for a frame`);
         if (now.car !== was.car) problems.push(`${leg}: another car (${was.car}, ${now.car})`);
         // (On the way they may cool down by themselves: what counts is the last frame here and the first there.)
@@ -405,6 +463,7 @@ try {
       if (args.heap && (lap === 0 || lap === laps - 1)) await snapshot(`after-${onRoute}`);
     }
   }
+  if (args.own) waits = await page.evaluate(() => { const w = window.__gpuWaits; return { ms: Math.round(w.ms), times: w.times, by: Object.fromEntries(Object.entries(w.by).map(([k, v]) => [k, Math.round(v)])) }; });
   if (args.lose) {
     // Standing still, so that nothing but the loss moves the car.
     await page.evaluate(() => { const p = window.curbsideDemo.playerPhys; p.vx = p.vz = 0; });
@@ -430,6 +489,7 @@ if (held.length > 1) {
   for (const k of ['geometries', 'textures', 'mb', 'pipelines', 'nodes']) if (b[k] > a[k] * 1.1 + 8) problems.push(`${k} grew from ${a[k]} to ${b[k]} over ${b.crossings - a.crossings} crossings`);
   if (b.heapMB > a.heapMB * 1.25 + 20) problems.push(`the page's memory grew from ${a.heapMB} to ${b.heapMB} MB over ${b.crossings - a.crossings} crossings`);
 }
+if (args.own) console.log(`  waits for the GPU left out: ${JSON.stringify(waits)}`);
 if (errors.length) problems.push(`${errors.length} errors in the page: ${errors[0].slice(0, 200)}`);
 if (args.json) writeFileSync(args.json, JSON.stringify({ backend, tier: args.tier ?? 'phone', legs: out, held, problems }, null, 2));
 if (problems.length) {

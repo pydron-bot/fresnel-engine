@@ -96,6 +96,8 @@ export interface GameBenchReport {
   /** Did any run compile more than `budget` pipelines after warm-up? (see {@link GameBenchmarkOptions.pipelineBudget}) */
   pass: boolean;
   pipelineBudget: number;
+  /** Everything built from the renderer's start to the first measured frame: what loading the game costs. */
+  load: { nodeBuilds: number; pipelines: number };
   totals: { pipelinesAfterWarmup: number; postRebuilds: number; hitches: HitchCounts; scenarios: number };
   scenarios: GameBenchScenarioResult[];
 }
@@ -161,6 +163,7 @@ export function formatGameBenchReport(r: GameBenchReport): string {
   L.push(`backend ${e.backend} · ${e.adapter ?? ''} · screen ${e.screen} · dpr ${e.dpr} · canvas ${e.canvas} · cores ${e.cores ?? '?'}${e.memory ? ` · ${e.memory} GB` : ''}`);
   L.push(`ua: ${e.ua}`);
   L.push(`${r.pass ? 'PASS' : 'FAIL'}: pipelines compiled after warm-up ${r.totals.pipelinesAfterWarmup} (budget ${r.pipelineBudget}/run) · post rebuilds ${r.totals.postRebuilds} · hitches >50/250/1000ms ${r.totals.hitches.over50}/${r.totals.hitches.over250}/${r.totals.hitches.over1000}`);
+  L.push(`built while loading: ${r.load.nodeBuilds} shaders written, ${r.load.pipelines} pipelines`);
   L.push('');
   L.push('scenario'.padEnd(18) + 'tier'.padEnd(7) + 'fps'.padStart(6) + 'p50'.padStart(7) + 'p95'.padStart(7) + 'p99'.padStart(7) + 'max'.padStart(8) + ' hitch>50/250/1k'.padEnd(17) + 'pipes'.padStart(6) + 'rebld'.padStart(6) + 'draws'.padStart(6) + 'ktris'.padStart(7));
   for (const s of r.scenarios) {
@@ -225,6 +228,7 @@ export class GameBenchmark<C = unknown> {
   private measure: Measure | null = null;
   private warmStartMs = 0;
   private warmStartCounters: PerfCounters | null = null;
+  private load: GameBenchReport['load'] | null = null;
   private overlay: HTMLDivElement | null = null;
   private panel: HTMLDivElement | null = null;
   private unsubFrame: (() => void) | null = null;
@@ -311,6 +315,8 @@ export class GameBenchmark<C = unknown> {
 
   private beginMeasure(run: BenchRun<C>): void {
     this.probe.markWarm();
+    const { nodeBuilds, pipelines, computePipelines } = this.probe.totals;
+    this.load ??= { nodeBuilds, pipelines: pipelines + computePipelines };
     const m: Measure = {
       counters: this.probe.snapshot(),
       compileSeq: this.probe.compileSequence,
@@ -432,6 +438,7 @@ export class GameBenchmark<C = unknown> {
       },
       pass,
       pipelineBudget: budget,
+      load: this.load ?? { nodeBuilds: 0, pipelines: 0 },
       totals: { pipelinesAfterWarmup: pipes, postRebuilds: rebuilds, hitches, scenarios: results.length },
       scenarios: results,
     };

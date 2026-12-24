@@ -3,6 +3,7 @@
  * and the map into plants and their trunks. Pure, and the same every time for the same map: tests pin it.
  */
 import { FOLIAGE_KINDS, type FoliageKindId, type FoliagePlant, type FoliageSeason } from '../../../src/webgpu/index';
+import { allAtOnce, type Steps } from '../../../src/core/steps';
 import type { CityMapFile, MapPropDef } from '../../../src/kits/urban/index';
 import { FOREST_KINDS, TREE_TRUNKS, UNDER_KINDS, keyedStream, type Forest, type ForestSolid } from '../island/forest';
 import { RURAL, coastDistance, ruralAt, sandDistance, type IslandField } from '../island/islandField';
@@ -244,9 +245,13 @@ function parkLawn(site: FoliageSite, x: number, z: number, room: number): boolea
   return true;
 }
 
-export function planFoliage(spec: PlaceFoliage, site: FoliageSite): FoliagePlan {
+export const planFoliage = (spec: PlaceFoliage, site: FoliageSite): FoliagePlan => allAtOnce(foliagePlanSteps(spec, site));
+
+/** {@link planFoliage} in small steps. */
+export function* foliagePlanSteps(spec: PlaceFoliage, site: FoliageSite): Steps<FoliagePlan> {
   const plants: FoliagePlant[] = [], solids: ForestSolid[] = [];
   const clear = new Clearings(site), seed = site.map.seed | 0;
+  yield 'plants: what stands in the way';
 
   /** Plant one, and stand its trunk in the way. */
   const plant = (kind: FoliageKindId, x: number, z: number, y: number, turn: number, tall: number, roll: number, solid: boolean, tint?: number) => {
@@ -260,19 +265,21 @@ export function planFoliage(spec: PlaceFoliage, site: FoliageSite): FoliagePlan 
   const range = (r: readonly [number, number] | undefined, kind: FoliageKindId, roll: number) => (r ? r[0] + (r[1] - r[0]) * roll : FOLIAGE_KINDS[kind].height * (0.78 + 0.44 * roll));
 
   // 1. The map's own plants, as this place grows them.
-  site.props.forEach((p, i) => {
+  for (const [i, p] of site.props.entries()) {
+    if (i % 128 === 127) yield "plants: the map's own";
     const s = spec.standIns[p.kind];
-    if (!s) return;
+    if (!s) continue;
     const rand = keyedStream(seed, 0x51a7, i, Math.round(p.x * 8)), kind = pick(s.mix, rand()), roll = rand(), k = FOLIAGE_KINDS[kind], size = p.scale ?? 1;
     const tall = range(s.tall, kind, roll) * size, tint = s.tints && s.tints[Math.floor(rand() * s.tints.length)];
     if (s.run) plants.push({ kind, x: p.x, y: 0, z: p.z, turn: p.heading ?? 0, scale: s.run[0] * size, tall: tall / k.height, deep: s.run[1] * size, seed: roll, ...(tint === undefined ? {} : { tint }) });
     else plant(kind, p.x, p.z, 0, p.heading ?? rand() * TAU, tall, roll, false, tint);
-  });
+  }
 
   // 2. The country's woods: each stand as its own trees, on the trunks its colliders have.
   if (site.forest) {
     for (const [scatter, names] of [[site.forest.trees, FOREST_KINDS], [site.forest.under, UNDER_KINDS]] as const) {
       for (let i = 0; i < scatter.count; i++) {
+        if (i % 128 === 127) yield 'plants: the woods';
         const name = names[scatter.kind[i]], s = spec.standIns[name];
         if (!s) continue;
         const trunks = name.endsWith('_stand') ? TREE_TRUNKS[name]! : ONE;
@@ -289,7 +296,7 @@ export function planFoliage(spec: PlaceFoliage, site: FoliageSite): FoliagePlan 
   const b = site.field;
   const maxX = b.minX + b.cols * b.cell, maxZ = b.minZ + b.rows * b.cell;
   /** Every spot of a jittered grid over an area. */
-  const over = (where: FoliageArea, every: number, salt: number, f: (x: number, z: number, rand: () => number) => void) => {
+  const over = function* (where: FoliageArea, every: number, salt: number, f: (x: number, z: number, rand: () => number) => void): Steps<void> {
     let x0 = b.minX, z0 = b.minZ, x1 = maxX, z1 = maxZ;
     if ('inside' in where) {
       const all = where.inside.flat();
@@ -297,6 +304,7 @@ export function planFoliage(spec: PlaceFoliage, site: FoliageSite): FoliagePlan 
       z0 = Math.min(...all.map((p) => p[1])); z1 = Math.max(...all.map((p) => p[1]));
     }
     for (let gz = Math.floor(z0 / every); gz <= z1 / every; gz++) {
+      yield 'plants: woods and beds';
       for (let gx = Math.floor(x0 / every); gx <= x1 / every; gx++) {
         const rand = keyedStream(seed, salt, gx, gz), x = (gx + rand()) * every, z = (gz + rand()) * every;
         if (within(site, where, x, z)) f(x, z, rand);
@@ -305,10 +313,11 @@ export function planFoliage(spec: PlaceFoliage, site: FoliageSite): FoliagePlan 
   };
 
   // 3. Rows along the kerbs, before the woods that keep clear of them.
-  (spec.rows ?? []).forEach((row, n) => {
+  for (const [n, row] of (spec.rows ?? []).entries()) {
     const at = { x: 0, z: 0, tx: 0, tz: 1 };
-    site.graph.edges.forEach((E, e) => {
-      if (!row.roads.includes(E.kind) || E.deck || E.access === 'closed') return;
+    for (const [e, E] of site.graph.edges.entries()) {
+      if (!row.roads.includes(E.kind) || E.deck || E.access === 'closed') continue;
+      yield 'plants: rows along the streets';
       const A = site.graph.nodes[E.a], B = site.graph.nodes[E.b];
       const from = A.radius + 7, to = E.length - B.radius - 7, count = Math.floor((to - from) / row.every);
       for (const side of row.back < 0 ? [0] : [-1, 1]) {
@@ -328,12 +337,12 @@ export function planFoliage(spec: PlaceFoliage, site: FoliageSite): FoliagePlan 
           }
         }
       }
-    });
-  });
+    }
+  }
 
   // 4. Beds and their hedges, and what grows along the walls.
-  (spec.beds ?? []).forEach((bed, n) => {
-    over({ inside: [bed.outline] }, bed.every, 0xbed + n * 7, (x, z, rand) => {
+  for (const [n, bed] of (spec.beds ?? []).entries()) {
+    yield* over({ inside: [bed.outline] }, bed.every, 0xbed + n * 7, (x, z, rand) => {
       const kind = pick(bed.mix, rand()), roll = rand();
       plant(kind, x, z, 0, rand() * TAU, range(undefined, kind, roll), roll, false, bed.tints && bed.tints[Math.floor(rand() * bed.tints.length)]);
     });
@@ -347,10 +356,11 @@ export function planFoliage(spec: PlaceFoliage, site: FoliageSite): FoliagePlan 
         solids.push({ shape: 'box', x: (ax + bx) / 2, z: (az + bz) / 2, hx: run / 2, hz: 0.3, heading: turn, h: bed.hedge! });
       });
     }
-  });
-  (spec.gardens ?? []).forEach((g, n) => {
-    site.map.lots.forEach((l, i) => {
-      if (!g.lots.includes(l.kind)) return;
+  }
+  for (const [n, g] of (spec.gardens ?? []).entries()) {
+    for (const [i, l] of site.map.lots.entries()) {
+      if (!g.lots.includes(l.kind)) continue;
+      yield 'plants: gardens';
       const rand = keyedStream(seed, 0x6a2d + n, i, 0), c = Math.cos(l.rot), s = Math.sin(l.rot);
       for (const [front, half, depth] of [[1, l.w / 2, l.d / 2], [-1, l.w / 2, l.d / 2], [2, l.d / 2, l.w / 2], [-2, l.d / 2, l.w / 2]] as const) {
         const count = Math.floor((half * 2) / g.every);
@@ -365,26 +375,26 @@ export function planFoliage(spec: PlaceFoliage, site: FoliageSite): FoliagePlan 
           clear.stand(x, z, 0.4);
         }
       }
-    });
-  });
+    }
+  }
 
   // 5. Woods.
-  (spec.woods ?? []).forEach((w, n) => {
+  for (const [n, w] of (spec.woods ?? []).entries()) {
     const open = (x: number, z: number, gaps: number, roll: number) => roll < gaps * (1 - (w.clumps ?? 0)) + gaps * (w.clumps ?? 0) * 2 * swell(x, z, 21);
-    over(w.where, w.every, 0x300d + n * 11, (x, z, rand) => {
+    yield* over(w.where, w.every, 0x300d + n * 11, (x, z, rand) => {
       const kind = pick(w.mix, rand()), roll = rand();
       if (open(x, z, w.gaps ?? 0, rand()) || clear.road(x, z, 12) < (w.road ?? 4) || !clear.free(x, z, w.wall ?? 3, w.every * 0.42) || !parkLawn(site, x, z, 0.5)) return;
       plant(kind, x, z, 0, rand() * TAU, range(w.tall, kind, roll), roll, true);
     });
     const u = w.under;
     if (u) {
-      over(w.where, u.every, 0x3011 + n * 11, (x, z, rand) => {
+      yield* over(w.where, u.every, 0x3011 + n * 11, (x, z, rand) => {
         const kind = pick(u.mix, rand()), roll = rand(), reach = kind === 'fallenLog' ? 3 : 0.7;
         if (rand() < (u.gaps ?? 0) || clear.road(x, z, 8) < 2 + reach || !clear.free(x, z, 1 + reach, reach) || !parkLawn(site, x, z, 0.3)) return;
         plant(kind, x, z, 0, rand() * TAU, range(undefined, kind, roll), roll, FOLIAGE_KINDS[kind].trunk * FOLIAGE_KINDS[kind].height > 0.25);
       });
     }
-  });
+  }
 
   // 6. The cover: grown by the cell, never kept.
   const covers = spec.cover ?? [];

@@ -39,13 +39,14 @@ import {
   type KerbLine,
   type KerbPoint,
 } from '../../../src/kits/urban/index';
+import { allAtOnce, type Steps } from '../../../src/core/steps';
 import { fx } from '../../../src/webgpu/core/shaderfx';
 import { laneOf, ruralRoad, type Pose, type RoadGraph, type RoadKind } from './roadGraph';
 import { CITY_CROSSWALK_HALF, CROSSWALK_HALF, crosswalkS, stopLineBack } from './crosswalks';
 import { armOf, junctionArms, kerbIn, outerCorner, roundPoint, walkFrom, type Arm } from './junctionShape';
 import { islandGrass } from './grassTsl';
 import { concrete } from './highwayDressing';
-import { islandEnv, srgb, ubBand, ubCloudShade, ubFbm, ubHash, ubLine, ubMist, ubMistColour, ubNoise, type N } from './ubTsl';
+import { deckAt, islandEnv, srgb, ubBand, ubCloudShade, ubFbm, ubHash, ubLine, ubMist, ubMistColour, ubNoise, type N } from './ubTsl';
 import { pavingNativeFns } from './pavingNative';
 import { roadSurfaceDetailFns } from './roadSurfaceDetail';
 
@@ -139,13 +140,16 @@ export class Builder {
 
   /** The geometry, layers bottom up (each paints over the last within the draw). */
   build(): THREE.BufferGeometry {
+    return allAtOnce(this.steps());
+  }
+
+  /** {@link build} in small steps. */
+  *steps(): Steps<THREE.BufferGeometry> {
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.pos), 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(this.nrm), 3));
-    g.setAttribute('aSurf', new THREE.BufferAttribute(new Float32Array(this.a0), 4));
-    g.setAttribute('aRoad', new THREE.BufferAttribute(new Float32Array(this.a1), 4));
-    g.setAttribute('aStops', new THREE.BufferAttribute(new Float32Array(this.a2), 4));
-    g.setAttribute('aMarks', new THREE.BufferAttribute(new Float32Array(this.a3), 4));
+    for (const [name, values, size] of [['position', this.pos, 3], ['normal', this.nrm, 3], ['aSurf', this.a0, 4], ['aRoad', this.a1, 4], ['aStops', this.a2, 4], ['aMarks', this.a3, 4]] as const) {
+      g.setAttribute(name, new THREE.BufferAttribute(new Float32Array(values), size));
+      yield 'the paving: its mesh';
+    }
     const idx = this.layers.flat();
     g.setIndex(this.pos.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(idx, 1) : new THREE.Uint16BufferAttribute(idx, 1));
     g.computeBoundingSphere();
@@ -240,13 +244,17 @@ const hash = (v: number): number => {
 export interface PavingPad { x: number; z: number; rot: number; w: number; d: number; bays?: boolean }
 
 /** The paving's geometry (`createIslandPaving`'s), for a graph, its pads, and whether its streets are the City's. */
-export function buildPavingGeometry(g: RoadGraph, pads: readonly PavingPad[], city: boolean): Builder {
+export const buildPavingGeometry = (g: RoadGraph, pads: readonly PavingPad[], city: boolean): Builder => allAtOnce(pavingSteps(g, pads, city));
+
+/** {@link buildPavingGeometry} in small steps. */
+export function* pavingSteps(g: RoadGraph, pads: readonly PavingPad[], city: boolean): Steps<Builder> {
   const b = new Builder();
   const P: Pose = { x: 0, z: 0, tx: 0, tz: 1 };
   const none = NONE;
   const stations: number[] = [];
 
   for (let e = 0; e < g.edges.length; e++) {
+    if (e % 8 === 7) yield 'the paving: roads';
     const E = g.edges[e];
     // A bridge or an overpass is drawn on its deck (`buildDecks`).
     if (E.deck) continue;
@@ -301,8 +309,10 @@ export function buildPavingGeometry(g: RoadGraph, pads: readonly PavingPad[], ci
     }
   }
 
+  yield 'the paving: roads';
   const arms = city ? junctionArms(g) : null;
   for (let n = 0; n < g.nodes.length; n++) {
+    if (n % 8 === 0) yield 'the paving: junctions';
     const N = g.nodes[n];
     if (N.radius <= 0) continue;
     const causeway = N.edges.some((e) => g.edges[e].kind === 'causeway');
@@ -353,6 +363,7 @@ export function buildPavingGeometry(g: RoadGraph, pads: readonly PavingPad[], ci
     const v3 = corner(-p.w / 2, p.d / 2);
     b.idx.push(v0, v2, v1, v0, v3, v2);
   }
+  yield 'the paving: pads';
   return b;
 }
 
@@ -379,26 +390,31 @@ export function markHighwayJunctions(b: Builder, g: RoadGraph): void {
  * The map's kerbs, for the engine's kerb stones (`createKerbs`): both sides of every street in town, round the City's
  * corners and along the boulevards' medians, flush at crossings and driveways, broken where another road runs over.
  */
-export function pavingKerbs(g: RoadGraph, pads: readonly PavingPad[], city: boolean, painted: (x: number, z: number) => boolean = () => false): KerbLine[] {
+export const pavingKerbs = (g: RoadGraph, pads: readonly PavingPad[], city: boolean, painted?: (x: number, z: number) => boolean): KerbLine[] => allAtOnce(pavingKerbSteps(g, pads, city, painted));
+
+/** {@link pavingKerbs} in small steps. */
+export function* pavingKerbSteps(g: RoadGraph, pads: readonly PavingPad[], city: boolean, painted: (x: number, z: number) => boolean = () => false): Steps<KerbLine[]> {
   const lines: KerbLine[] = [];
   const P: Pose = { x: 0, z: 0, tx: 0, tz: 1 };
   const CELL = 16;
-  const roads = new Map<string, number[]>();
-  g.edges.forEach((E, e) => {
-    if (E.deck) return;
+  const cellOf = (i: number, j: number): number => i * 0x100000 + j;
+  const roads = new Map<number, number[]>();
+  for (const [e, E] of g.edges.entries()) {
+    if (E.deck) continue;
+    if (e % 16 === 15) yield 'kerb lines';
     for (let s = 0; s <= E.length; s += 2) {
       g.centre(e, s, P);
-      const key = Math.floor(P.x / CELL) + ',' + Math.floor(P.z / CELL);
+      const key = cellOf(Math.floor(P.x / CELL), Math.floor(P.z / CELL));
       const list = roads.get(key);
       if (list) list.push(P.x, P.z, e);
       else roads.set(key, [P.x, P.z, e]);
     }
-  });
+  }
   const onRoad = (x: number, z: number, own: number): boolean => {
     const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL);
     for (let i = cx - 1; i <= cx + 1; i++) {
       for (let j = cz - 1; j <= cz + 1; j++) {
-        const list = roads.get(i + ',' + j);
+        const list = roads.get(cellOf(i, j));
         if (!list) continue;
         for (let k = 0; k < list.length; k += 3) {
           if (list[k + 2] === own) continue;
@@ -424,6 +440,7 @@ export function pavingKerbs(g: RoadGraph, pads: readonly PavingPad[], city: bool
   for (let e = 0; e < g.edges.length; e++) {
     const E = g.edges[e];
     if (E.deck || E.kind === 'causeway' || ruralRoad(E.kind)) continue;
+    yield 'kerb lines';
     const armA = city ? armOf(g, e, E.a) : null;
     const armB = city ? armOf(g, e, E.b) : null;
     const crossings = [crosswalkS(g, e, E.a), crosswalkS(g, e, E.b)].filter((s) => s > 0);
@@ -1335,7 +1352,8 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
           If(aStops.w.greaterThan(0), () => {
             zebra.assign(max(zebra, float(1).sub(smoothstep(float(CROSSWALK_HALF).sub(av), av.add(CROSSWALK_HALF), abs(v.sub(aStops.w))))));
           });
-          const c = asphaltAt(w).toVar();
+          const deck = select(causeway.greaterThan(0.5), deckAt(w), w).toVar();
+          const c = asphaltAt(deck).toVar();
           const laneW = hw.sub(med.mul(0.5)).div(lanes).mul(oneWay.add(1)).toVar();
           const acrossL = select(oneWay.greaterThan(0.5), u.add(hw).div(laneW), au.sub(med.mul(0.5)).div(laneW)).toVar();
           const inLane = fract(acrossL);
@@ -1343,13 +1361,13 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
             .sub(float(1).sub(smoothstep(0.08, 0.16, abs(inLane.sub(0.27)))).mul(0.06))
             .sub(float(1).sub(smoothstep(0.08, 0.16, abs(inLane.sub(0.73)))).mul(0.06)));
           // Streets in town, not the causeways' decks or the country's highways.
-          const nMacroR = ubNoise(w.mul(0.14).add(vec2(11.3, 4.7)));
-          const nMidR = ubNoise(w.mul(0.46).add(vec2(23.1, 9.2)));
+          const nMacroR = ubNoise(deck.mul(0.14).add(vec2(11.3, 4.7)));
+          const nMidR = ubNoise(deck.mul(0.46).add(vec2(23.1, 9.2)));
           If(flags.lessThan(7.5).and(causeway.lessThan(0.5)), () => {
             c.assign(streetWear(c, { at: w, along: v, kerb: hw.sub(au), lane: inLane.sub(0.5).mul(laneW), seed: hw, pixel: wpx }));
             c.assign(rd.shoulderDust(c, hw.sub(au), nMacroR, nMidR, snowFree));
           });
-          c.assign(rd.asphaltDetail(c, w, nMacroR, nMidR, wpx, snowFree.mul(select(causeway.greaterThan(0.5), float(0.55), float(1)))).rgb);
+          c.assign(rd.asphaltDetail(c, deck, nMacroR, nMidR, wpx, snowFree.mul(select(causeway.greaterThan(0.5), float(0.55), float(1)))).rgb);
           const paint = ubLine(au.sub(hw.sub(0.45)), 0.08, aa).toVar();
           const whiteMask = paint.toVar();
           const yellowMask = float(0).toVar();
@@ -1510,7 +1528,8 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
           If(aStops.w.greaterThan(0), () => {
             zebra.assign(max(zebra, float(1).sub(smoothstep(float(CROSSWALK_HALF).sub(av), av.add(CROSSWALK_HALF), abs(v.sub(aStops.w))))));
           });
-          const c = asphaltAt(w).toVar();
+          const deck = select(causeway.greaterThan(0.5), deckAt(w), w).toVar();
+          const c = asphaltAt(deck).toVar();
           const laneW = hw.sub(med.mul(0.5)).div(lanes).mul(oneWay.add(1)).toVar();
           const acrossL = select(oneWay.greaterThan(0.5), u.add(hw).div(laneW), au.sub(med.mul(0.5)).div(laneW)).toVar();
           const inLane = fract(acrossL);
@@ -1518,13 +1537,13 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
             .sub(float(1).sub(smoothstep(0.08, 0.16, abs(inLane.sub(0.27)))).mul(0.06))
             .sub(float(1).sub(smoothstep(0.08, 0.16, abs(inLane.sub(0.73)))).mul(0.06)));
           // Streets in town, not the causeways' decks or the country's highways.
-          const nMacroD = ubNoise(w.mul(0.14).add(vec2(11.3, 4.7)));
-          const nMidD = ubNoise(w.mul(0.46).add(vec2(23.1, 9.2)));
+          const nMacroD = ubNoise(deck.mul(0.14).add(vec2(11.3, 4.7)));
+          const nMidD = ubNoise(deck.mul(0.46).add(vec2(23.1, 9.2)));
           If(flags.lessThan(7.5).and(causeway.lessThan(0.5)), () => {
             c.assign(streetWear(c, { at: w, along: v, kerb: hw.sub(au), lane: inLane.sub(0.5).mul(laneW), seed: hw, pixel: wpx }));
             c.assign(rd.shoulderDust(c, hw.sub(au), nMacroD, nMidD, snowFree));
           });
-          c.assign(rd.asphaltDetail(c, w, nMacroD, nMidD, wpx, snowFree.mul(select(causeway.greaterThan(0.5), float(0.55), float(1)))).rgb);
+          c.assign(rd.asphaltDetail(c, deck, nMacroD, nMidD, wpx, snowFree.mul(select(causeway.greaterThan(0.5), float(0.55), float(1)))).rgb);
           const paint = ubLine(au.sub(hw.sub(0.45)), 0.08, aa).toVar();
           const whiteMask = paint.toVar();
           const yellowMask = float(0).toVar();

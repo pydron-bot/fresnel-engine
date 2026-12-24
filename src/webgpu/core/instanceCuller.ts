@@ -29,6 +29,7 @@
  *   Replacing an attribute or array rebuilds the twin on the next frame.
  */
 import * as THREE from 'three/webgpu';
+import type { Steps } from '../../core/steps';
 import { occlusionRole } from './occlusion';
 import {
   buildBoxProxyGeometry,
@@ -744,6 +745,16 @@ export class InstanceCuller {
   /** The frame is drawn: from here every camera draws the originals again. */
   end(): void {
     this.active = false;
+  }
+
+  /** Make the twins {@link prewarm} needs, one batch a step: each simplifies its mesh for the distance. */
+  *twinSteps(): Steps<void> {
+    for (const w of this.watches) this.scan(w);
+    for (const [mesh, e] of [...this.batches]) {
+      if (e.batch || e.failed || !this.batches.has(mesh)) continue;
+      this.batchOf(mesh, e);
+      yield `instances for the distance: ${mesh.name || 'unnamed'}`;
+    }
   }
 
   /** Prewarm hook: twins drawable and drawn alongside the originals until the returned undo runs. */

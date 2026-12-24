@@ -43,6 +43,7 @@ export class HizPyramid {
   private readonly downMat = new THREE.NodeMaterial();
   private lastW = 0;
   private lastH = 0;
+  private built = false;
 
   constructor(private readonly depth: N) {
     for (let i = 0; i < HIZ_MIPS; i++) {
@@ -55,6 +56,8 @@ export class HizPyramid {
 
   /** Build the mip-0 conversion and mip-k reduction shaders (call from the owning node's setup). */
   setup(shared: N): void {
+    if (this.built) return;
+    this.built = true;
     // Mip 0: reduce 2×2 full-res depth texels into positive linear view-space metres (r = minZ, g = maxZ).
     const linZ = (at: N) => {
       const d = this.depth.sample(clamp(at, 0, 1)).r.toVar();

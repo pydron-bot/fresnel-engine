@@ -14,7 +14,7 @@ Palmera joins the ring between Port Sterling and Low Key, and Northpass lies nor
 
 - Signs at the start of each bridge say where it goes. The name of the town stands on the way in.
 - Fog lies over the water and in the pass. It starts 140 m before the town's limit (`FOG_FROM`), stays clear around the car, and lifts as you come in on the other side.
-- The place's name and the time of day show for six seconds at the edge of the picture. Nothing waits for them.
+- The place's name and the time of day show for six seconds at the edge of the picture. Nothing waits for them. A district's own name shows once you are out of the mist.
 - These come with you: the car with its speed, damage, wear and dirt; health, armour, nitro, weapons and ammunition; the stars and the police cars behind you; the cars around you; the hour, the weather and the radio, which plays on; the camera; and whatever you are holding down. A short phrase in the key of the song marks the arrival.
 - With a job, race or fare on, the fog turns you round as before.
 
@@ -32,7 +32,9 @@ From the menu a short drive at dusk covers the change.
 
 **Getting ready.** Within 700 m of a way out, and heading for it, the next map starts to load. It is a complete session of its own: its page (HUD, menus) is built outside the document, and its world is a second [`GamePipeline.fork`](../../src/webgpu/game/gamePipeline.ts) on the same renderer, which shares the GPU device, compiled pipelines, programs and any texture or geometry both maps draw. [`FramePacer`](../../src/core/framePacer.ts) hands out a few milliseconds after each frame, and a step that ran long is paid back by leaving the next frames alone. At most two pipelines compile at once. Then it rehearses: with the player where they will come in, at their hour and in their weather, it draws one triangle with each pipeline in view, a few per frame ([`firstDraws.ts`](../../src/webgpu/core/firstDraws.ts)), and then two whole frames, all unseen. Many drivers finish compiling only at a pipeline's first draw. It is ready then; what is out of view gets its first triangle in the time left before you cross. While it waits, its sky is lit again every ten seconds or so for the hour you would come in at, a step at a time, each after the GPU has finished the last. Turn round and it is dropped, and everything it made is freed.
 
-**Handing over.** The last 250 m of a link's road runs the same way on both maps. Out there, between two frames, the running session stops, the prepared one gets the page and the canvas, and everything on the road moves by one offset. The old map is then freed a little each frame.
+**In small pieces.** Everything a map is made of (its city, ground, woods, plants, traffic, lights) is a generator that yields the name of each piece it has done ([`core/steps.ts`](../../src/core/steps.ts)). On a normal load it runs in one go. Behind a running map there is a rest wherever the frame's time is used up. Models and pictures that arrive wait their turn too. The boot's record keeps the longest pieces by name (`curbsideBootTimings` in the console, `longest pieces`). A new builder follows the same rule: no piece longer than a few milliseconds, and nothing another build could see half done. [A test](../../tests/curbsideBuildSteps.test.ts) builds two maps turn about and compares each with the same map built in one go, byte for byte.
+
+**Handing over.** The last 250 m of a link's road runs the same way on both maps. Out there, between two frames, the running session stops, the prepared one gets the page and the canvas, and everything on the road moves by one offset: the cars in sight, which the next map takes in as they are, and the patches painted on the bridge. The old map is then freed a little each frame.
 
 **If the next place isn't ready,** the road goes on: everything on it moves back 96 m, which looks the same, for up to 100 s; after 12 s most of each frame goes to the next place. After that, or where memory is short, the crossing works as it did before 9.0: solid fog, and one map after the other. [`travel/room.ts`](../../examples/curbside-city/travel/room.ts) decides from the device's memory (where the browser gives it) and what the current map holds on the GPU.
 
@@ -69,6 +71,7 @@ npm run test:curbside:travel -- --query=view=chase --route=city,lowkey   # the s
 npm run test:curbside:travel -- --turnback=0.2,0.6                  # turn round twice on the way out, then go
 npm run test:curbside:travel -- --stars=3 --route=lowkey,northridge # with the police behind you: they must come along
 npm run test:curbside:travel -- --lose --route=city,lowkey         # lose the GPU after the crossing: play goes on there
+npm run test:curbside:travel -- --own --share=0.05 --pieces=20     # is the building evenly divided, and what takes longest?
 ```
 
 `--heap=DIR` with `--laps` writes a heap snapshot after the first and the last lap, for finding what grew. The probe holds the throttle, keeps the car in its lane and fails if a leg stops, goes through solid fog, loses the car, its speed or the held key, or if the camera leaves the car for even one frame. It also says what the car was hit by, and how far along the next place was in the longest time without a new picture.

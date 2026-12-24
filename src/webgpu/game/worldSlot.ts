@@ -32,7 +32,7 @@ interface RendererInternals {
   _attributes?: { update?(a: THREE.BufferAttribute, type: number): unknown; delete?(a: THREE.BufferAttribute): unknown };
   _textures?: { updateTexture?(t: THREE.Texture, o?: unknown): unknown; updateRenderTarget?(rt: THREE.RenderTarget, l?: number): unknown };
   _frameBufferTargets?: Map<unknown, THREE.RenderTarget>;
-  backend?: { delete?(o: object): void };
+  backend?: { isWebGPUBackend?: boolean; delete?(o: object): void };
   info?: object;
 }
 
@@ -278,7 +278,7 @@ export class WorldSlot {
   }
 }
 
-/** Tell the current slot of each texture and storage buffer the renderer uploads and each render target it draws into. */
+/** Tell the current slot of each texture, storage buffer and instanced attribute the renderer uploads and each render target it draws into. */
 function watchUploads(renderer: THREE.WebGPURenderer): void {
   const textures = internals(renderer)._textures;
   if (!textures?.updateTexture || !textures.updateRenderTarget) return;
@@ -299,7 +299,11 @@ function watchUploads(renderer: THREE.WebGPURenderer): void {
   if (!attributes?.update) return;
   const update = attributes.update.bind(attributes);
   attributes.update = (a, type) => {
-    if (type >= STORAGE) current().noteStorage(a);
+    // An instanced mesh's matrices and colours are read as vertex attributes no geometry has. (three r186's WebGPU
+    // backend can't free the attributes of an interleaved buffer one by one; there the matrices are in storage.)
+    const x = a as THREE.BufferAttribute & { isInstancedBufferAttribute?: boolean; isInterleavedBufferAttribute?: boolean };
+    const instances = x.isInstancedBufferAttribute === true && !(x.isInterleavedBufferAttribute && internals(renderer).backend?.isWebGPUBackend);
+    if (type >= STORAGE || instances) current().noteStorage(a);
     return update(a, type);
   };
 }

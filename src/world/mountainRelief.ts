@@ -13,6 +13,7 @@ import {
   smoothstep, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { QualityTier } from '../core/quality';
+import { allAtOnce, type Steps } from '../core/steps';
 import type { Pt2 } from './mapTypes';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -80,21 +81,43 @@ export function gorgeHeight(d: number, depth = GORGE_DEPTH): number {
   return -depth * t * t * (3 - 2 * t);
 }
 
-function pointInFlat(poly: readonly number[], x: number, z: number): boolean {
-  let inside = false;
-  const n = poly.length / 2;
-  for (let i = 0, j = n - 1; i < n; j = i++) {
-    const zi = poly[i * 2 + 1], zj = poly[j * 2 + 1];
-    if (zi > z !== zj > z && x < ((poly[j * 2] - poly[i * 2]) * (z - zi)) / (zj - zi) + poly[i * 2]) inside = !inside;
+/** A polygon (x0, z0, x1, z1, …) and the square it lies in, a metre wider. */
+interface Flat { p: readonly number[]; x0: number; z0: number; x1: number; z1: number }
+function flat(poly: readonly Pt2[]): Flat {
+  const f: Flat = { p: poly.flat(), x0: Infinity, z0: Infinity, x1: -Infinity, z1: -Infinity };
+  for (const [x, z] of poly) {
+    f.x0 = Math.min(f.x0, x - 1); f.x1 = Math.max(f.x1, x + 1);
+    f.z0 = Math.min(f.z0, z - 1); f.z1 = Math.max(f.z1, z + 1);
   }
+  return f;
+}
+
+/** Where the line at `z` crosses the polygon's sides: a point is inside when an odd number lie beyond it. */
+function crossings({ p }: Flat, z: number, out: number[]): number[] {
+  out.length = 0;
+  const n = p.length / 2;
+  for (let i = 0, j = n - 1; i < n; j = i++) {
+    const zi = p[i * 2 + 1], zj = p[j * 2 + 1];
+    if (zi > z !== zj > z) out.push(((p[j * 2] - p[i * 2]) * (z - zi)) / (zj - zi) + p[i * 2]);
+  }
+  return out;
+}
+
+const CROSSED: number[] = [];
+function inFlat(f: Flat, x: number, z: number): boolean {
+  if (x < f.x0 || x > f.x1 || z < f.z0 || z > f.z1) return false;
+  let inside = false;
+  for (const at of crossings(f, z, CROSSED)) if (x < at) inside = !inside;
   return inside;
 }
 
+/** Distance to a segment, or Infinity where it is plainly past the band that is measured exactly. */
 function segDist(px: number, pz: number, ax: number, az: number, bx: number, bz: number): number {
   const dx = bx - ax, dz = bz - az;
   const l2 = dx * dx + dz * dz;
   const t = l2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2)) : 0;
-  return Math.hypot(px - ax - dx * t, pz - az - dz * t);
+  const ox = px - ax - dx * t, oz = pz - az - dz * t;
+  return ox * ox + oz * oz > BAND * BAND * 1.001 ? Infinity : Math.hypot(ox, oz);
 }
 
 /** 1D Felzenszwalb-Huttenlocher squared distance transform. */
@@ -123,7 +146,7 @@ function edt1d(f: Float32Array, d: Float32Array, v: Int32Array, z: Float32Array,
 }
 
 /** Exact 2D signed Euclidean distance transform (`+` inside mask, `−` outside), in metres. */
-function signedDistance2D(mask: Uint8Array, cols: number, rows: number, cell: number): Float32Array {
+function* signedDistance2D(mask: Uint8Array, cols: number, rows: number, cell: number): Steps<Float32Array> {
   const n = cols * rows;
   const inf = 1e12;
   const side = Math.max(cols, rows);
@@ -132,15 +155,17 @@ function signedDistance2D(mask: Uint8Array, cols: number, rows: number, cell: nu
   const v = new Int32Array(side);
   const z = new Float32Array(side + 1);
 
-  const runEdt = (target: number): Float32Array => {
+  const runEdt = function* (target: number): Steps<Float32Array> {
     const g = new Float32Array(n);
     for (let i = 0; i < n; i++) g[i] = mask[i] === target ? 0 : inf;
     for (let c = 0; c < cols; c++) {
+      if (c % 64 === 0) yield 'far mountains: distances';
       for (let r = 0; r < rows; r++) f[r] = g[r * cols + c];
       edt1d(f, d, v, z, rows);
       for (let r = 0; r < rows; r++) g[r * cols + c] = d[r];
     }
     for (let r = 0; r < rows; r++) {
+      if (r % 64 === 0) yield 'far mountains: distances';
       const off = r * cols;
       for (let c = 0; c < cols; c++) f[c] = g[off + c];
       edt1d(f, d, v, z, cols);
@@ -149,42 +174,50 @@ function signedDistance2D(mask: Uint8Array, cols: number, rows: number, cell: nu
     return g;
   };
 
-  const toOut = runEdt(0); // distance from inside pixels to nearest outside pixel
-  const toIn = runEdt(1);  // distance from outside pixels to nearest inside pixel
+  const toOut = yield* runEdt(0); // distance from inside pixels to nearest outside pixel
+  const toIn = yield* runEdt(1);  // distance from outside pixels to nearest inside pixel
   const out = new Float32Array(n);
   for (let i = 0; i < n; i++) out[i] = mask[i] ? Math.max(0, toOut[i] - cell * 0.5) : -Math.max(0, toIn[i] - cell * 0.5);
   return out;
 }
 
-function distanceToPolys(
-  polys: readonly number[][],
+function* distanceToPolys(
+  polys: readonly Flat[],
   gx: number,
   gz: number,
   cell: number,
   cols: number,
   rows: number,
   bounds: { x0: number; z0: number; x1: number; z1: number },
-): Float32Array | null {
+): Steps<Float32Array | null> {
   if (!polys.length) return null;
   const mask = new Uint8Array(cols * rows);
+  const row: number[] = [];
   for (let r = 0; r < rows; r++) {
+    if (r % 32 === 31) yield 'far mountains: outlines';
     const z = gz + (r + 0.5) * cell;
-    for (let c = 0; c < cols; c++) {
-      const x = gx + (c + 0.5) * cell;
-      for (const p of polys) {
-        if (pointInFlat(p, x, z)) { mask[r * cols + c] = 1; break; }
+    for (const p of polys) {
+      if (z < p.z0 || z > p.z1) continue;
+      crossings(p, z, row).sort((a, b) => a - b);
+      // From each odd crossing to the next: the samples at or past it, and short of the next one.
+      let c = 0;
+      for (let k = 0; k + 1 < row.length; k += 2) {
+        while (c < cols && gx + (c + 0.5) * cell < row[k]) c++;
+        for (; c < cols && gx + (c + 0.5) * cell < row[k + 1]; c++) mask[r * cols + c] = 1;
       }
     }
   }
-  const sd = signedDistance2D(mask, cols, rows, cell);
+  const sd = yield* signedDistance2D(mask, cols, rows, cell);
   const exact = new Float32Array(cols * rows).fill(Infinity);
-  const inAny = (x: number, z: number) => polys.some((p) => pointInFlat(p, x, z));
+  const inAny = (x: number, z: number) => polys.some((p) => inFlat(p, x, z));
   const onBox = (x: number, z: number) =>
     x < bounds.x0 + cell * 1.5 || x > bounds.x1 - cell * 1.5 || z < bounds.z0 + cell * 1.5 || z > bounds.z1 - cell * 1.5;
 
-  for (const p of polys) {
+  let since = 0;
+  for (const { p } of polys) {
     const n = p.length / 2;
     for (let i = 0; i < n; i++) {
+      if (++since % 64 === 0) yield 'far mountains: outlines';
       const ax = p[i * 2], az = p[i * 2 + 1];
       const bx = p[((i + 1) % n) * 2], bz = p[((i + 1) % n) * 2 + 1];
       const len = Math.hypot(bx - ax, bz - az);
@@ -212,16 +245,17 @@ function distanceToPolys(
 }
 
 /** Bake 1:1 relief grid from map `mountain` and `gorge` surfaces. */
-export function bakeMountainRelief(
-  surfaces: ReadonlyArray<{ kind: string; poly: readonly Pt2[] }>,
-  cell = RELIEF_CELL,
-): MountainReliefData | null {
-  const mountains = surfaces.filter((s) => s.kind === 'mountain' && s.poly.length >= 3).map((s) => s.poly.flat());
-  const gorges = surfaces.filter((s) => s.kind === 'gorge' && s.poly.length >= 3).map((s) => s.poly.flat());
+export function bakeMountainRelief(surfaces: ReadonlyArray<{ kind: string; poly: readonly Pt2[] }>, cell = RELIEF_CELL): MountainReliefData | null {
+  return allAtOnce(reliefSteps(surfaces, cell));
+}
+
+function* reliefSteps(surfaces: ReadonlyArray<{ kind: string; poly: readonly Pt2[] }>, cell: number): Steps<MountainReliefData | null> {
+  const mountains = surfaces.filter((s) => s.kind === 'mountain' && s.poly.length >= 3).map((s) => flat(s.poly));
+  const gorges = surfaces.filter((s) => s.kind === 'gorge' && s.poly.length >= 3).map((s) => flat(s.poly));
   if (!mountains.length && !gorges.length) return null;
 
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
-  for (const p of [...mountains, ...gorges]) {
+  for (const { p } of [...mountains, ...gorges]) {
     for (let i = 0; i < p.length; i += 2) {
       x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]);
       z0 = Math.min(z0, p[i + 1]); z1 = Math.max(z1, p[i + 1]);
@@ -232,14 +266,15 @@ export function bakeMountainRelief(
   const rows = Math.ceil((z1 - z0) / cell) + 2;
   const bounds = { x0: gx, z0: gz, x1: gx + cols * cell, z1: gz + rows * cell };
 
-  const dm = distanceToPolys(mountains, gx, gz, cell, cols, rows, bounds);
-  const dg = distanceToPolys(gorges, gx, gz, cell, cols, rows, bounds);
+  const dm = yield* distanceToPolys(mountains, gx, gz, cell, cols, rows, bounds);
+  const dg = yield* distanceToPolys(gorges, gx, gz, cell, cols, rows, bounds);
   const n = cols * rows;
   const inside = new Float32Array(n);
   const height = new Float32Array(n);
   const gorge = new Uint8Array(n);
 
   for (let r = 0; r < rows; r++) {
+    if (r % 32 === 0) yield 'far mountains: heights';
     const z = gz + (r + 0.5) * cell;
     for (let c = 0; c < cols; c++) {
       const x = gx + (c + 0.5) * cell;
@@ -285,6 +320,7 @@ export function sampleReliefInside(r: MountainReliefData, x: number, z: number):
   return (d00 + (d10 - d00) * tx) * (1 - tz) + (d01 + (d11 - d01) * tx) * tz;
 }
 
+const QUAD = [[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]] as const;
 const srgb = (r: number, g: number, b: number) => vec3(r ** 2.2, g ** 2.2, b ** 2.2);
 
 /**
@@ -295,67 +331,75 @@ export function buildMountainReliefMesh(
   surfaces: ReadonlyArray<{ kind: string; poly: readonly Pt2[] }>,
   tier: QualityTier = 'high',
 ): MountainReliefMesh | null {
+  return allAtOnce(mountainReliefSteps(surfaces, tier));
+}
+
+/** {@link buildMountainReliefMesh} in small steps. */
+export function* mountainReliefSteps(surfaces: ReadonlyArray<{ kind: string; poly: readonly Pt2[] }>, tier: QualityTier = 'high'): Steps<MountainReliefMesh | null> {
   // Phone uses 16 m cell spacing (~4x fewer tris) to keep Northridge well within the 310k tri budget.
   const cell = tier === 'phone' || tier === 'low' ? 16 : RELIEF_CELL;
-  const relief = bakeMountainRelief(surfaces, cell);
+  const relief = yield* reliefSteps(surfaces, cell);
   if (!relief) return null;
 
   const { minX, minZ, cols, rows, inside, height, gorge } = relief;
-  const pos: number[] = [];
-  const norm: number[] = [];
-  const shadeAttr: number[] = [];
-  const relDAttr: number[] = [];
+  // Each sample's normal and hill-shade, once for the up to six corners it is.
+  const n = cols * rows;
+  const normals = new Float32Array(n * 3), shades = new Float32Array(n);
+  let quads = 0;
+  for (let r = 0; r < rows; r++) {
+    if (r % 32 === 0) yield 'far mountains: slopes';
+    for (let c = 0; c < cols; c++) {
+      const i = r * cols + c;
+      const cm = Math.max(0, c - 1), cp = Math.min(cols - 1, c + 1);
+      const rm = Math.max(0, r - 1), rp = Math.min(rows - 1, r + 1);
+      const dhdx = (height[r * cols + cp] - height[r * cols + cm]) / Math.max(1, (cp - cm) * cell);
+      const dhdz = (height[rp * cols + c] - height[rm * cols + c]) / Math.max(1, (rp - rm) * cell);
+      const inv = 1 / Math.hypot(-dhdx, 1, -dhdz);
+      const nx = -dhdx * inv, ny = inv, nz = -dhdz * inv;
+      const exInv = 1 / Math.hypot(nx * SHADE_EXAGGERATE, ny, nz * SHADE_EXAGGERATE);
+      const dL = (nx * SHADE_EXAGGERATE * SHADE_L[0] + ny * SHADE_L[1] + nz * SHADE_EXAGGERATE * SHADE_L[2]) * exInv;
+      shades[i] = Math.max(0.4, Math.min(COLOUR_SCALE, 1 + (dL - 0.78) * 1.3));
+      normals[i * 3] = nx; normals[i * 3 + 1] = ny; normals[i * 3 + 2] = nz;
+      if (overlaps(c, r)) quads++;
+    }
+  }
+  if (quads === 0) return null;
+  yield 'far mountains: slopes';
 
-  const sampleNorm = (c: number, r: number): [number, number, number] => {
-    const cm = Math.max(0, c - 1), cp = Math.min(cols - 1, c + 1);
-    const rm = Math.max(0, r - 1), rp = Math.min(rows - 1, r + 1);
-    const dhdx = (height[r * cols + cp] - height[r * cols + cm]) / Math.max(1, (cp - cm) * cell);
-    const dhdz = (height[rp * cols + c] - height[rm * cols + c]) / Math.max(1, (rp - rm) * cell);
-    const inv = 1 / Math.hypot(-dhdx, 1, -dhdz);
-    return [-dhdx * inv, inv, -dhdz * inv];
-  };
-
-  const pushVert = (c: number, r: number) => {
-    const i = r * cols + c;
-    const x = minX + c * cell;
-    const z = minZ + r * cell;
-    const y = inside[i] > 0 ? height[i] : 0;
-    const [nx, ny, nz] = sampleNorm(c, r);
-    const exInv = 1 / Math.hypot(nx * SHADE_EXAGGERATE, ny, nz * SHADE_EXAGGERATE);
-    const dL = (nx * SHADE_EXAGGERATE * SHADE_L[0] + ny * SHADE_L[1] + nz * SHADE_EXAGGERATE * SHADE_L[2]) * exInv;
-    const hillShade = Math.max(0.4, Math.min(COLOUR_SCALE, 1 + (dL - 0.78) * 1.3));
-    pos.push(x, y, z);
-    norm.push(nx, ny, nz);
-    shadeAttr.push(hillShade);
-    relDAttr.push(gorge[i] ? -1 : Math.max(0, inside[i]));
-  };
-
+  const pos = new Float32Array(quads * 18), norm = new Float32Array(quads * 18);
+  const shade = new Float32Array(quads * 6), relD = new Float32Array(quads * 6);
+  let v = 0;
   for (let r = 0; r < rows - 1; r++) {
+    if (r % 32 === 31) yield 'far mountains: mesh';
     for (let c = 0; c < cols - 1; c++) {
-      const i00 = r * cols + c;
-      const i10 = i00 + 1;
-      const i01 = i00 + cols;
-      const i11 = i01 + 1;
-      // Only emit quads that overlap at least one mountain/gorge vertex
-      if (inside[i00] <= 0 && inside[i10] <= 0 && inside[i01] <= 0 && inside[i11] <= 0) continue;
+      if (!overlaps(c, r)) continue;
       // Two CCW triangles facing +Y: (00, 01, 11) and (00, 11, 10)
-      pushVert(c, r);
-      pushVert(c, r + 1);
-      pushVert(c + 1, r + 1);
-      pushVert(c, r);
-      pushVert(c + 1, r + 1);
-      pushVert(c + 1, r);
+      for (const [dc, dr] of QUAD) {
+        const i = (r + dr) * cols + c + dc;
+        pos[v * 3] = minX + (c + dc) * cell;
+        pos[v * 3 + 1] = inside[i] > 0 ? height[i] : 0;
+        pos[v * 3 + 2] = minZ + (r + dr) * cell;
+        norm[v * 3] = normals[i * 3]; norm[v * 3 + 1] = normals[i * 3 + 1]; norm[v * 3 + 2] = normals[i * 3 + 2];
+        shade[v] = shades[i];
+        relD[v++] = gorge[i] ? -1 : Math.max(0, inside[i]);
+      }
     }
   }
 
-  if (pos.length === 0) return null;
-
   const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute('normal', new THREE.Float32BufferAttribute(norm, 3));
-  geo.setAttribute('aShade', new THREE.Float32BufferAttribute(shadeAttr, 1));
-  geo.setAttribute('aRelD', new THREE.Float32BufferAttribute(relDAttr, 1));
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
+  geo.setAttribute('aShade', new THREE.BufferAttribute(shade, 1));
+  geo.setAttribute('aRelD', new THREE.BufferAttribute(relD, 1));
+  yield 'far mountains: mesh';
   geo.computeBoundingSphere();
+  yield 'far mountains: mesh';
+
+  /** Does the quad from sample (c, r) have a corner in a mountain or gorge? */
+  function overlaps(c: number, r: number): boolean {
+    const i = r * cols + c;
+    return c < cols - 1 && r < rows - 1 && (inside[i] > 0 || inside[i + 1] > 0 || inside[i + cols] > 0 || inside[i + cols + 1] > 0);
+  }
 
   const uSnow = uniform(0);
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.96, metalness: 0 });

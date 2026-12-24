@@ -19,8 +19,8 @@ class Target {
   removeEventListener(type: string, fn: (e: unknown) => void) {
     this.on.get(type)?.delete(fn);
   }
-  dispatch(type: string) {
-    for (const fn of [...(this.on.get(type) ?? [])]) fn({ type });
+  dispatch(type: string, isTrusted = false) {
+    for (const fn of [...(this.on.get(type) ?? [])]) fn({ type, isTrusted });
   }
 }
 class Node_ extends Target {
@@ -140,6 +140,44 @@ describe('a page getting ready behind the one on screen', () => {
     expect(button.on.get('click')!.size).toBe(1);
   });
 
+  it('the game on screen draws and counts in its own page, also when the next one stopped without a word', () => {
+    const heard: string[] = [];
+    const where = (what: string) => heard.push(`${what}:${p.win.curbsideDemo as string}`);
+    let entered = 0;
+    next.onEnter = () => entered++;
+    const loop = () => (where('frame'), p.win.requestAnimationFrame(loop));
+    loop();
+    p.win.setTimeout(() => where('timeout'), 5);
+    p.win.setInterval(() => where('interval'), 100);
+    scope.outside(() => p.win.setTimeout(() => where('radio'), 5));
+    next.run(() => (p.win.curbsideDemo = 'second'));
+    // Its code goes on after a rest, and then waits for a file: nothing says that it has stopped.
+    const after = entered;
+    for (const run of [() => p.frames.splice(0).forEach((f) => f(0)), () => [...p.timers.values()].forEach((f) => f()), () => [...p.intervals.values()].forEach((f) => f())]) {
+      next.enter();
+      run();
+      expect(next.entered).toBe(false);
+    }
+    expect(heard).toEqual(['frame:first', 'frame:first', 'timeout:first', 'radio:first', 'interval:first']);
+    // And its next frame isn't the other's.
+    p.frames.splice(0).forEach((f) => f(0));
+    expect(entered - after).toBe(3);
+  });
+
+  it('what the player does is heard in the page on screen; what the next one sends itself, in its own', () => {
+    const heard: string[] = [];
+    p.win.addEventListener('keydown', () => heard.push(p.win.curbsideDemo as string));
+    next.enter();
+    (p.win as unknown as Target).dispatch('keydown', true);
+    expect(next.entered).toBe(false);
+    next.run(() => {
+      p.win.curbsideDemo = 'second';
+      (p.win as unknown as Target).dispatch('keydown');
+      expect(next.entered).toBe(true);
+    });
+    expect(heard).toEqual(['first', 'second']);
+  });
+
   it('goes on screen in one go: the old one\'s things off, its own on, the same canvas', () => {
     let old = 0, now = 0;
     p.win.addEventListener('keydown', () => old++);
@@ -169,7 +207,8 @@ describe('a page getting ready behind the one on screen', () => {
 
   it('put on screen from outside the old session (by road), its things still come off when it goes', () => {
     const { win, timers, intervals, tick } = p;
-    const keys = () => (win as unknown as Target).on.get('keydown')?.size ?? 0;
+    // (One more is the page's own and stays: it puts the page on screen in place first.)
+    const keys = () => (win as unknown as Target).on.get('keydown')!.size - 1;
     next.run(() => {
       win.addEventListener('keydown', () => {});
       win.setInterval(() => {}, 100);

@@ -49,12 +49,19 @@ export function buildLampField(heads: ArrayLike<number>, minX: number, minZ: num
   const slots = new Float32Array(cols * rows * LAMP_FIELD_SLOTS * 2).fill(LAMP_FAR);
   const found: Array<{ x: number; z: number; d: number }> = [];
   const REACH = Math.sqrt(LAMP_REACH2);
+  const row: number[] = [];
   for (let r = 0; r < rows; r++) {
+    const z0 = minZ + r * cell;
+    // The heads near enough to this row of cells, in their order.
+    row.length = 0;
+    for (let i = 0; i < heads.length; i += 2) {
+      const dz = Math.max(z0 - heads[i + 1], 0, heads[i + 1] - (z0 + cell));
+      if (dz * dz < REACH * REACH) row.push(i);
+    }
     for (let c = 0; c < cols; c++) {
       const x0 = minX + c * cell;
-      const z0 = minZ + r * cell;
       found.length = 0;
-      for (let i = 0; i < heads.length; i += 2) {
+      for (const i of row) {
         const x = heads[i], z = heads[i + 1];
         // Distance from the head to the cell's square.
         const dx = Math.max(x0 - x, 0, x - (x0 + cell));
