@@ -45,7 +45,9 @@ function* heist(s: Stage, at: Spot, van: TrafficAgent, getaway: TrafficAgent): S
   s.also(() => {
     if (!s.taken(van)) return;
     gone = true;
-    hooks.pay(2600, 'An armoured van, and what was in it');
+    // Bags already taken aren't in it any more, and one lying by the door goes in with the rest.
+    for (const b of bags) if (s.near(b, 6)) b.gone = true;
+    hooks.pay(2600 - Math.min(taken, 1) * 1200, 'An armoured van, and what was in it');
     hooks.heat(2, 'Stole an armoured van');
     return false;
   });
