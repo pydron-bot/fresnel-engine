@@ -2,6 +2,33 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-24 — Job 4 complete: merged `origin/main` (`9.0.0-rc.56`) into `feat/tether-aaa` (`8071e3de`)
+
+### What's done
+- Merged `origin/main` (`05f023ef`, `9.0.0-rc.56`, includes `docs/roadmap/compatibility.md`).
+- Resolved all 5 expected conflicts keeping both sides:
+  - `examples/tethered/src/client/audio.ts`: kept `suspendWhenHidden`, `FormantVoice`, `MusicDirector`, `resume()`, and `dispose()`.
+  - `examples/tethered/src/client/career.ts`: kept `parseBook()` + `keepOriginal()` in `persist()` (all write paths protect unreadable records), AND spread unknown fields (`...b`) so newer-version career records round-trip without losing fields.
+  - `examples/tethered/src/client/render.ts`: kept `onLost` as 3rd param and `opts` as 4th param on `Renderer.create()`, kept `this.unprepared = true; this.pipeline.invalidate()` on map change, and kept `this.letGoOfTextures()` plus full resource disposal in `release()`.
+  - `examples/tethered/src/main.ts`: kept `freshCanvas()`, `onViewLost` recovery flow, `dressView()`, `InputState(stage)`, `debugDiag`, and all Phase 6 UI/keybind/tactical flows; passed `{ motionBlur }` on both initial create and `recovery.restore()`.
+  - `examples/tethered/src/style.css`: kept `.radio` safe-area inset while staying below the top-left minimap.
+  - `examples/tethered/src/editor/preview.ts`: updated embedded `Renderer.create()` call to pass `undefined` for `onLost`.
+- Verified `git diff --name-only origin/main -- examples/curbside-city/` is empty and `src/webgpu/grade/agxGrade.ts` is untouched.
+
+### Verification
+- `npm run typecheck` and `npm run build:tether` passed.
+- `npm run test:tether:ui` and `npm run test:tether:offline` (`126` cached files, TETHER `0.31.5`) passed.
+- `npm run test:tether:phone` passed **12/12** (`portrait`, `rotation`, `thumbs`, `background`, `loss`, `loss-hidden` on both WebGPU and WebGL 2).
+- `vitest` (`savedFormats.test.ts` `48/48`, `apiSurface.test.ts` `12/12`, `tests/tethered` — `40/40` files, `402` passed, `2` skipped).
+- `npm run test:visual -- --only=tether --backend=both`: both `tether-match-webgpu` (`93.54%`, `mean 0.1887`) and `tether-match-webgl` (`93.50%`, `mean 0.1887`) visually inspected side by side — pixel-identical across WebGPU and WebGL 2 with crisp dark Nightfall mood, Local 9 seeded spectator, purple tracer, and yellow pickup glow. Approved both `.webp` baselines in `scripts/visual/approved/`.
+
+### Next
+- Job 5: fix `nightfall` crate z-fighting, `basin` shadow acne, `deepcut` assault banner overlap, `tether-cloak-ally` mid-match compile, enemy ping dedupe, batch `particles` + `skyline` sprites to `InstancedMesh`, A/B-check chase-cam motion-blur ghosting, then sweep **all 9 maps × 4 tiers (`phone`, `medium`, `high`, `ultra`) × 2 backends** on Quadro P1000 and re-measure WebGL `high` + WebGPU `high` frame times.
+- Job 6 follow-up: clean 20-config live Curbside `9.0.0-rc.56` check (including `webgl_northridge_phone` that hit the transient cert blip during rollout).
+
+### Blocked / Questions
+- None.
+
 ## 2026-12-24 — Job 6 check: live Curbside `9.0.0-rc.55` (switched to `rc.56` mid-run); `compatibility.md` landed on `main`
 
 ### Live Curbside (`v9.0.0-rc.55`, partial `v9.0.0-rc.56`) — report only, no edits
