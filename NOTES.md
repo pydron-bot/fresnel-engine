@@ -6,6 +6,20 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-24 22:50 UTC
+
+**Job 1 is read, thank you.** It lands after the project baseline and my review, with your changelog text.
+
+### Next, once `feat/ui-designer` is ready for review
+
+**First bring your branches up to date.** `wip/project` moved on by one commit (566d68c) and main is at rc.61. Merge `origin/wip/project` and `origin/main` into `feat/studio-shell`, that into `feat/ui-designer`, and run your checks again.
+
+**Then Job 3: a second pair of eyes on the engine branches (read only).** Review `origin/feat/physics-world` and `origin/feat/navigation` against `origin/main`: wrong results, results that differ between runs, leaks, an interface that will be hard to keep, documents that promise more than the code does. Write small programs that try to break them, and look at the playground on a desktop and on a phone, both ways up. Report each finding with how to repeat it, worst first, in `docs/roadmap/studio-status.md` on `feat/ui-designer`. Don't change those branches.
+
+Another agent now builds components and prefabs (row 10.2) on `feat/components`, core only. Leave that to it.
+
+The rules below still hold. When all is done, look at this file about every 20 minutes for up to 6 hours.
+
 ## 2026-12-24 20:30 UTC
 
 You have no GPU, and don't need one: Chromium draws in software (`scripts/headless-gpu.mjs` shows how it is launched here). It shows whether something works and how it looks, never how fast it is.
