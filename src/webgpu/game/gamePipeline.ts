@@ -24,6 +24,8 @@
  */
 import * as THREE from 'three/webgpu';
 import { convertToTexture, sRGBTransferEOTF, sRGBTransferOETF } from 'three/tsl';
+import { FirstDraws } from '../core/firstDraws';
+import { gpuIdle } from '../core/gpuIdle';
 import { holdCanvas } from '../core/holdCanvas';
 import { installShadowCuts } from '../core/shadowCut';
 import { sharePipelines } from '../core/sharedPipelines';
@@ -1071,7 +1073,7 @@ export class GamePipeline {
     parallel?: boolean;
     /** Record frames the objects are spread over (default 6). */
     batches?: number;
-    /** After the frames, wait for the GPU queue to drain (WebGPU; default true). */
+    /** After the frames, wait for the GPU to finish them (default true). */
     awaitGpu?: boolean;
     /** Progress: `phase` 'build' (shaders built: `done` of `total` record frames) then 'compile' (pipelines ready). */
     onProgress?: (done: number, total: number, phase: 'build' | 'compile') => void;
@@ -1164,6 +1166,8 @@ export class GamePipeline {
         compileWaitMs = performanceNow() - tw;
       }
       const td = performanceNow();
+      // Between another world's frames: every pipeline's first draw, a few at a time.
+      if (opts.pace) await this.drawFirst(!!opts.includeHidden, yieldNow);
       const frames = Math.max(1, opts.frames ?? 2);
       for (let i = 0; i < frames && !this.disposed; i++) {
         if (opts.pace) await yieldNow();
@@ -1189,7 +1193,7 @@ export class GamePipeline {
       let gpuWaitMs = 0;
       if (opts.awaitGpu !== false) {
         const tg = performanceNow();
-        await this.gpuIdle();
+        await gpuIdle(this.renderer);
         gpuWaitMs = performanceNow() - tg;
       }
       this.hasPrewarmed = true;
@@ -1269,7 +1273,7 @@ export class GamePipeline {
               if (i === 0) await yieldNow();
             }
             if (this.disposed || gen !== this.applyGen) break;
-            await this.gpuIdle();
+            await gpuIdle(this.renderer);
           } finally {
             this.inPrewarm = false;
           }
@@ -1319,13 +1323,26 @@ export class GamePipeline {
     }
   }
 
-  /** Resolves when the GPU has finished the work submitted so far (WebGPU); at once on WebGL 2. */
-  private async gpuIdle(): Promise<void> {
-    const device = (this.renderer.backend as unknown as { device?: { queue?: { onSubmittedWorkDone?(): Promise<void> } } }).device;
-    try {
-      await device?.queue?.onSubmittedWorkDone?.();
-    } catch {
-      // Device lost: nothing to wait for.
+  /** Draw every pipeline once, unseen, the GPU finishing each few before the next (`FirstDraws`). */
+  private async drawFirst(includeHidden: boolean, yieldNow: () => Promise<void>): Promise<void> {
+    const first = new FirstDraws(this.renderer);
+    for (let done = false; !done && !this.disposed; ) {
+      await yieldNow();
+      if (this.disposed) return;
+      const restore = this.forcePrewarmState(includeHidden);
+      setPostPrewarming(true);
+      const showAgain = holdCanvas(this.renderer);
+      try {
+        this.advanceNodeFrame();
+        done = first.frame(() => this.renderInternal(0, undefined, PREWARM_FRAME));
+      } finally {
+        showAgain();
+        setPostPrewarming(false);
+        restore();
+      }
+      const t = performanceNow();
+      await gpuIdle(this.renderer);
+      first.took(performanceNow() - t);
     }
   }
 
