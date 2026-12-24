@@ -1,0 +1,14 @@
+import { open, opt } from './lib.mjs';
+const t = await open(opt('dist', 'dist-tether'), { hasTouch: true, isMobile: true, viewport: { width: 844, height: 390 } });
+const { page } = t;
+await page.goto(`${t.url}index.html?seed=7&map=yard&tier=phone&backend=webgl`);
+await page.waitForFunction(() => window.__tether && !window.__tether.renderer.busy);
+await page.evaluate(() => document.getElementById('deploy').click());
+await page.waitForFunction(() => !window.__tether.renderer.busy && window.__tether.match.world.tick > 30);
+const shot = (n) => page.screenshot({ path: `${opt('out')}/turn-${n}.png` });
+await shot('0');
+const list = () => page.evaluate(() => { const r = window.__tether.renderer, out = []; r.scene.traverseVisible((o) => { if (!o.isMesh || !o.geometry.attributes.position) return; if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); const e = r.camera.position; const b = (o.isInstancedMesh ? (o.computeBoundingBox(), o.boundingBox) : o.geometry.boundingBox).clone().applyMatrix4(o.matrixWorld); if (b.containsPoint(e) || b.distanceToPoint(e) < 3) out.push(`${o.name || o.parent?.name || o.type} ${[].concat(o.material).map((m) => m.name || m.type)} n${o.count ?? ''}`); }); return out; });
+console.log(JSON.stringify(await list()));
+await page.evaluate(() => { window.__tether.input.yaw += Math.PI / 2; }); await page.waitForTimeout(1500); await shot('left');
+await page.evaluate(() => { const t = window.__tether; const p = t.match.world.players[t.match.human]; t.input.yaw -= Math.PI / 2; p.pos.x += 4; p.prevPos.x += 4; }); await page.waitForTimeout(1500); await shot('forward4');
+await t.end();

@@ -1,0 +1,33 @@
+ghjob: note: uncommitted changes here are NOT part of this run
+remote: 
+remote: Create a pull request for 'wip/tether-picture-job-look2' on GitHub by visiting:        
+remote:      https://github.com/pydron-bot/fresnel-engine/pull/new/wip/tether-picture-job-look2        
+remote: 
+ghjob: wip/tether-picture-job-look2 9ab6214 https://github.com/pydron-bot/fresnel-engine/actions/runs/51642386713
+result: completed success
+---- slab: success (@@@ exit 0), log: /tmp/scratch/ci-results/job-tether-picture-look2-slab.log
+  "0.38 PerspectiveCamera/Group/Group/Group/Mesh [] 0.07,0.04,0.05",
+  "0.38 PerspectiveCamera/Group/Group/Scene/scatter_cannon/scatter_cannon_mesh/scatter_cannon_mesh_4 [glow_orange] 0.08,0.02,0.06",
+  "0.40 PerspectiveCamera/Group/Group/Group/Mesh [] 0.05,0.01,0.03",
+  "0.40 PerspectiveCamera/Group/Group/Open reflex • charge rail [] 0.03,0.02,0.03",
+  "0.40 PerspectiveCamera/Group/Group/Scene/scatter_cannon/scatter_cannon_mesh/scatter_cannon_mesh_3 [hazard] 0.01,0.02,0.05",
+  "0.41 PerspectiveCamera/Group/Group/Scene/scatter_cannon/scatter_cannon_mesh/scatter_cannon_mesh_5 [grip] 0.11,0.05,0.03"
+ ]
+}
+console: [
+ "warning Service Worker registration blocked by Playwright",
+ "warning Game offline installation unavailable TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at l (http://127.0.0.1:45031/assets/register-DuQdnsg9.js:1:1520)"
+]
+---- frontier: success (@@@ exit 0), log: /tmp/scratch/ci-results/job-tether-picture-look2-frontier.log
+    triggerUncaughtException(
+    ^
+
+page.evaluate: TypeError: Cannot read properties of null (reading 'dispatchEvent')
+    at eval (eval at evaluate (:311:30), <anonymous>:1:62)
+    at UtilityScript.evaluate (<anonymous>:313:16)
+    at UtilityScript.<anonymous> (<anonymous>:1:44)
+    at /home/runner/work/fresnel-engine/fresnel-engine/scripts/zz/frontier.mjs:46:22 {
+  log: []
+}
+
+Node.js v24.24.0

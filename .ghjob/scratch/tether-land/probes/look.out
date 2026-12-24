@@ -1,0 +1,12 @@
+heavy: 2 slots, often an hour's wait. GitHub's machines are free and the owner approved them: commit, then from your worktree, in the background, without heavy: ../../bin/ghjob <name> a.sh b.sh (your own checks, a machine each, text results back in minutes; read its header) or ../../bin/ghsuite (the full suite). Keep heavy for what you must look at. The owner's words and what they cover: /tmp/scratch/ci-results/OWNER-APPROVAL.md
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 15.78s
+yard 45 {"b":"WebGL 2","d":96,"t":116271,"m":"yard","s":"playing"}
+nightfall 41 {"b":"WebGL 2","d":106,"t":161219,"m":"nightfall","s":"playing"}
+deepcut 45 {"b":"WebGL 2","d":132,"t":258627,"m":"deepcut","s":"playing"}
+console: [
+ "warning Service Worker registration blocked by Playwright",
+ "warning Game offline installation unavailable TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at l (http://127.0.0.1:43795/assets/register-DuQdnsg9.js:1:1520)"
+]
+yard failed TimeoutError: page.waitForFunction: Timeout 200000ms exceeded.
+nightfall failed TimeoutError: page.waitForFunction: Timeout 200000ms exceeded.
