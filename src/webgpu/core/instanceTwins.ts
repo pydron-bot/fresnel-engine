@@ -207,7 +207,8 @@ export function shareInstanceBuilds(renderer: THREE.WebGPURenderer, check?: (our
     const known = first.get(key);
     const state = known?.state.deref();
     const mesh = known?.mesh.deref();
-    if (state && mesh) {
+    // (`live`: not a build three has let go of, with whatever chain it was made for.)
+    if (state && mesh && (!ltHas('live') || state.usedTimes > 0)) {
       if (backend.isWebGPUBackend) stabilizeInstances(r.object);
       const twin = ltHas('vtwins') || ltHas('gltwins') ? twinState2(state, mesh, r.object) : twinState(state, mesh, r.object);
       if (twin) {
