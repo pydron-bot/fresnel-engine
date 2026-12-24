@@ -12,7 +12,8 @@ import * as TSL from 'three/tsl';
 import { addWorldLight, worldLight, type CityMapFile } from '../../../src/kits/urban/index';
 import { cityYardColour, type CityAo } from './cityGround';
 import { islandGrass, ruralGround } from './grassTsl';
-import { bakeIslandField, RURAL, RURAL_CELL, isRuralKind, landKind, type IslandField } from './islandField';
+import { allAtOnce, type Steps } from '../../../src/core/steps';
+import { islandFieldSteps, RURAL, RURAL_CELL, isRuralKind, landKind, type IslandField } from './islandField';
 import type { RoadGraph } from './roadGraph';
 import { islandEnv, islandWake, srgb, ubBand, ubCloudShade, ubFbm, ubGlint, ubMist, ubMistColour, ubNoise, type N } from './ubTsl';
 import { placeFor } from '../places/index';
@@ -50,7 +51,7 @@ export function islandBounds(map: CityMapFile, graph: RoadGraph): { minX: number
 }
 
 /** `stampCountryGround`: a lawn round every lot, a grassy verge along every road (over forest floor and open woods). */
-export function stampCountryGround(field: IslandField, lots: CityMapFile['lots'], graph: RoadGraph): void {
+export function* stampCountryGround(field: IslandField, lots: CityMapFile['lots'], graph: RoadGraph): Steps<void> {
   const u = field.rural;
   if (!u) return;
   const LAWN_SIDE = 7, LAWN_FRONT = 12, VERGE = 4.5;
@@ -76,7 +77,8 @@ export function stampCountryGround(field: IslandField, lots: CityMapFile['lots']
       }
     }
   }
-  for (const E of graph.edges) {
+  for (const [e, E] of graph.edges.entries()) {
+    if (e % 8 === 0) yield 'the ground field: lawns, verges';
     const reach = E.width / 2 + VERGE;
     const span = Math.ceil(reach / cell);
     for (let i = 0; i < E.xs.length; i++) {
@@ -92,20 +94,25 @@ export function stampCountryGround(field: IslandField, lots: CityMapFile['lots']
 }
 
 /** The map's field (`buildIslandWorld`'s): 4 m on a country map, else 2 m; the country's grounds stamped. */
-export function bakeMapField(map: CityMapFile, graph: RoadGraph): IslandField {
+export const bakeMapField = (map: CityMapFile, graph: RoadGraph): IslandField => allAtOnce(mapFieldSteps(map, graph));
+
+/** {@link bakeMapField} in small steps. */
+export function* mapFieldSteps(map: CityMapFile, graph: RoadGraph): Steps<IslandField> {
   const shapes = map.surfaces.map((s) => {
     const poly = new Float32Array(s.poly.length * 2);
     s.poly.forEach(([x, z], i) => { poly[i * 2] = x; poly[i * 2 + 1] = z; });
     return { kind: s.kind, poly };
   });
-  const field = bakeIslandField(shapes, islandBounds(map, graph), shapes.some((s) => isRuralKind(s.kind)) ? RURAL_CELL : 2);
-  stampCountryGround(field, map.lots, graph);
+  const field = yield* islandFieldSteps(shapes, islandBounds(map, graph), shapes.some((s) => isRuralKind(s.kind)) ? RURAL_CELL : 2);
+  yield* stampCountryGround(field, map.lots, graph);
+  yield 'the ground field: lawns, verges';
   return field;
 }
 
-function fieldTexture(f: IslandField): THREE.DataTexture {
+function* fieldTexture(f: IslandField): Steps<THREE.DataTexture> {
   const data = new Uint16Array(f.cols * f.rows * 4);
   for (let i = 0; i < f.cols * f.rows; i++) {
+    if (i % 65536 === 65535) yield 'the ground';
     data[i * 4] = THREE.DataUtils.toHalfFloat(Math.max(-200, Math.min(200, f.coast[i])));
     data[i * 4 + 1] = THREE.DataUtils.toHalfFloat(Math.max(-200, Math.min(200, f.sand.length === 1 ? f.sand[0] : f.sand[i])));
     data[i * 4 + 3] = THREE.DataUtils.toHalfFloat(1);
@@ -166,10 +173,16 @@ function urbanTexture(f: IslandField): THREE.DataTexture {
  * branch draws them (`URBAN_GROUND_GLSL`).
  */
 export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: string, cityAo: CityAo | null = null): IslandGround {
-  const field = bakeMapField(map, graph);
-  const tex = fieldTexture(field);
+  return allAtOnce(islandGroundSteps(map, graph, tier, cityAo));
+}
+
+/** {@link createIslandGround} in small steps; `made`: the map's field, where someone has baked it already. */
+export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: string, cityAo: CityAo | null = null, made: IslandField | null = null): Steps<IslandGround> {
+  const field = made ?? (yield* mapFieldSteps(map, graph));
+  const tex = yield* fieldTexture(field);
   const rural = field.rural ? ruralTexture(field) : null;
   const urban = field.urban ? urbanTexture(field) : null;
+  yield 'the ground';
   const origin = vec2(field.minX, field.minZ);
   const fsize = vec2(field.cols * field.cell, field.rows * field.cell);
   const fieldCell = field.cell;
