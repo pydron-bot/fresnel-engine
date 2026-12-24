@@ -50,17 +50,19 @@ const GAMES = {
     query: 'tier=high&governor=0',
     ready: () => document.documentElement.dataset.ready === 'true',
     async moments(page, shot) {
-      const advance = (seconds) =>
-        page.evaluate(async (seconds) => {
+      // The game's own pilot sails. The camera only follows in frames that are drawn: `watched` seconds draw two each.
+      const advance = (seconds, watched = false) =>
+        page.evaluate(async ([seconds, watched]) => {
           const play = window.stormRescue;
           play.pilot(true);
-          for (let s = 0; s < seconds; s++) play.advance(1);
-          for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame);
-        }, seconds);
+          for (let s = 0; s < seconds; s++) {
+            play.advance(1);
+            for (let i = 0; watched && i < 2; i++) await new Promise(requestAnimationFrame);
+          }
+        }, [seconds, watched]);
       await page.click('#start');
       await page.waitForFunction(() => window.stormRescue.state.mode === 'play');
-      await advance(24);
-      await page.waitForTimeout(3_000);
+      await advance(26, true);
       await shot('harbour');
       const until = async (panel, stage) => {
         for (let i = 0; i < 90; i++) {
@@ -71,8 +73,7 @@ const GAMES = {
       await until('choice');
       await page.click('#choose-lanterns');
       await until('', 'wreck');
-      await advance(20);
-      await page.waitForTimeout(3_000);
+      await advance(30, true);
       await shot('storm');
     },
   },
