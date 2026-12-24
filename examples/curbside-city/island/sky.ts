@@ -58,7 +58,9 @@ function skylineWindows(angle: N, up: N, near: N): N {
   const warm = mix(vec3(1, 0.6, 0.24), vec3(0.62, 0.8, 1), step(0.86, TSL.fract(h.mul(37))));
   const p = vec2(TSL.fract(at)).sub(0.5).abs() as N;
   const pane = float(1).sub(smoothstep(0.16, 0.36, p.x)).mul(float(1).sub(smoothstep(0.14, 0.34, p.y)));
-  return warm.mul(step(mix(0.86, 0.79, near), h)).mul(pane).mul(TSL.fract(h.mul(91)).mul(0.45).add(0.2));
+  // Some towers are mostly awake, some asleep.
+  const awake = ubHash(vec2(floor(cell.x.div(9)), step(0.5, near).mul(7).add(3))).sub(0.6).mul(0.3);
+  return warm.mul(step(mix(0.87, 0.8, near).sub(awake), h)).mul(pane).mul(TSL.fract(h.mul(91)).mul(0.45).add(0.2));
 }
 
 /** The view's highest ray points down at least this steeply (y of a unit ray): the sky can't show. */

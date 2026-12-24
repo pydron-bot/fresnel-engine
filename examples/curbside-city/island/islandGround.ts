@@ -151,8 +151,17 @@ const nightLights = TSL.Fn(([w, off, n, v, waves]: [N, N, N, N, N]): N => {
   const flat = length(w.sub(cameraPosition.xz)).toVar();
   const fine = float(1).sub(smoothstep(25, 90, flat)).toVar();
   // Wavelets, longer across the view with distance so that they do not turn to grain.
-  const rip = ubNoise(w.mul(2.3).add(vec2(t.mul(0.7), t.mul(-0.4)))).mul(fine).add(ubNoise(w.mul(vec2(0.55, 0.62)).sub(vec2(t.mul(0.3), t.mul(-0.35)))).mul(float(1).sub(fine.mul(0.5)))).div(float(1).add(fine.mul(0.5))).toVar();
-  const fleck = smoothstep(0.52, 0.78, rip).toVar();
+  const long = ubNoise(w.mul(vec2(0.55, 0.62)).sub(vec2(t.mul(0.3), t.mul(-0.35)))).toVar();
+  const rip = long.toVar();
+  const fleck = smoothstep(0.52, 0.78, long).toVar();
+  // Close by, light on ripples is a net of thin bright threads that comes and goes, not patches.
+  If(fine.greaterThan(0), () => {
+    const a = ubNoise(w.mul(2.6).add(vec2(t.mul(0.7), t.mul(-0.4)))).toVar();
+    const b = ubNoise(w.mul(4.9).sub(vec2(t.mul(0.5), t.mul(0.65))));
+    const threads = float(1).sub(smoothstep(0.015, 0.13, abs(a.sub(b)))).mul(smoothstep(0.34, 0.66, long));
+    rip.assign(mix(long, a.add(long).mul(0.5), fine));
+    fleck.assign(mix(fleck, threads, fine));
+  });
   const moon = seaHorizon.light;
   const back = reflect(v.negate(), normalize(n.add(vec3(rip.sub(0.5).mul(0.24), 0, waves.sub(0.5).mul(0.24))))).toVar();
   // Spread more up and down than sideways, as a path on moving water is.
@@ -350,8 +359,8 @@ export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: str
             sea.mulAssign(c0.r.mul(0.35).add(1));
           });
         });
-        // The foam they leave (`WaterWakes`): how much of the water it covers, torn into flecks and strings by a
-        // drifting noise, so no edge of the field shows; pale with air where it was churned.
+        // The foam they leave (`WaterWakes`): fresh, it is froth full of holes; as it thins, only a net of strings is
+        // left. Both come from a drifting noise, so no edge of the field shows; pale with air where it was churned.
         const spume = float(0).toVar();
         If(islandWake.foamOn.greaterThan(0), () => {
           const far = abs(w.sub(islandWake.foamCenter)).toVar();
@@ -360,9 +369,13 @@ export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: str
           const cover = left.r.mul(inside).toVar();
           If(cover.greaterThan(0.01), () => {
             const drift = vec2(time.mul(0.13), time.mul(-0.09));
-            const tear = ubNoise(w.mul(2.1).add(drift)).mul(0.45).add(ubNoise(w.mul(5.3).sub(drift)).mul(0.35)).add(ubNoise(w.mul(12.7).add(drift.yx)).mul(0.2)).toVar();
-            const from = float(0.8).sub(cover.mul(0.68));
-            spume.assign(smoothstep(from, from.add(0.13), tear).mul(smoothstep(0, 0.14, cover)));
+            const large = ubNoise(w.mul(2.1).add(drift)).toVar();
+            const small = ubNoise(w.mul(5.3).sub(drift)).toVar();
+            const bubbles = ubNoise(w.mul(13.7).add(drift.yx)).toVar();
+            const from = float(0.8).sub(min(cover, 1).mul(0.42));
+            const froth = smoothstep(from, from.add(0.2), large.mul(0.42).add(small.mul(0.36)).add(bubbles.mul(0.22))).mul(bubbles.mul(0.5).add(0.62));
+            const strings = float(1).sub(smoothstep(0.02, 0.15, abs(large.sub(small)))).mul(smoothstep(0.02, 0.4, cover)).mul(0.62);
+            spume.assign(max(froth.mul(smoothstep(0, 0.14, cover)), strings));
             sea.assign(mix(sea, sea.mul(0.72).add(srgb(0.55, 0.76, 0.74).mul(0.34)), left.g.mul(inside).mul(0.7)));
           });
         });
