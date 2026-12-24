@@ -878,6 +878,20 @@ body:is([data-device='touch'], [data-pad='on']) #topbar {
   justify-content: flex-start;
 }
 
+/* The talk button comes and goes: last, so that the pause button stays where it is. */
+body:is([data-device='touch'], [data-pad='on']) #talk-btn {
+  order: 1;
+}
+
+/* Low screens: two by two. In a column they reach down to where the thumb steers. */
+@media (min-aspect-ratio: 1/1) and (max-height: 570px) {
+  body:is([data-device='touch'], [data-pad='on']) #topbar {
+    display: grid;
+    grid-template-columns: 44px 44px;
+    align-content: start;
+  }
+}
+
 body:is([data-device='touch'], [data-pad='on']) :is(#radar-wrap, #vitals) {
   width: 6.4rem;
 }

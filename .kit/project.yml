@@ -1,0 +1,8 @@
+name: Probe
+options: { bundleIdPrefix: dev.probe, deploymentTarget: { iOS: "17.0" } }
+settings: { base: { GENERATE_INFOPLIST_FILE: YES, CODE_SIGNING_ALLOWED: NO, SWIFT_VERSION: "5.0", CLANG_ENABLE_MODULES: YES, GCC_TREAT_WARNINGS_AS_ERRORS: NO } }
+targets:
+  Host: { type: application, platform: iOS, sources: [Host] }
+  Probe: { type: bundle.ui-testing, platform: iOS, sources: [Tests], dependencies: [{ target: Host }] }
+schemes:
+  Probe: { build: { targets: { Host: all, Probe: [test] } }, test: { targets: [Probe] } }
