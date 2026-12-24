@@ -51,17 +51,23 @@ scene.add(beam, spot, turret, cargo, carrier, drop);
 
 // ---- The world, on the solver of your choice.
 let world!: PhysicsWorld, yard!: Yard, debug!: PhysicsDebugView;
-let solver = '', wanted = '', note = '', speed = 1, showDebug = false, passed = 0, inside = 0, cost = 0, flash = 0;
+let solver = '', wanted = '', note = '', noted = 0, speed = 1, showDebug = false, passed = 0, inside = 0, cost = 0, flash = 0;
 let saved: { state: PhysicsSnapshot; look: ReturnType<Painter['save']>; thrown: number[] } | null = null;
+
+/** Show this in place of the figures for a while. */
+function say(text: string, seconds = 3): void {
+  note = text;
+  noted = performance.now() + seconds * 1000;
+}
 
 async function start(name: string): Promise<void> {
   wanted = name;
-  note = name === 'rapier' ? 'Downloading Rapier (1.7 MB)…' : '';
+  if (name === 'rapier') say('Downloading Rapier (1.6 MB)…', 600);
   let next: PhysicsWorld;
   try {
     next = name === 'rapier' ? await createRapierWorld(import('@dimforge/rapier3d-deterministic-compat')) : createPhysicsWorld();
   } catch (error) {
-    note = `Rapier did not load: ${error instanceof Error ? error.message : String(error)}`;
+    say(`Rapier did not load: ${error instanceof Error ? error.message : String(error)}`, 8);
     wanted = solver;
     lab.set('solver', solver);
     return;
@@ -134,14 +140,13 @@ function throwAt(x: number, y: number): void {
 const throwAhead = (): void => throwAt((lab.insets().left + innerWidth - lab.insets().right) / 2, innerHeight * 0.44);
 const save = (): void => {
   saved = { state: world.snapshot(), look: painter.save(), thrown: [...yard.thrown] };
-  note = 'Moment saved';
+  say('Moment saved');
 };
 const back = (): void => {
-  if (!saved) return void (note = 'Save a moment first');
+  if (!saved) return say('Save a moment first');
   world.restore(saved.state);
   painter.restore(saved.look);
   yard.thrown = [...saved.thrown];
-  note = '';
 };
 const release = (): void => void yard.release();
 const jump = (): void => void (yard.walker.grounded && yard.walker.jump(5.2));
@@ -280,6 +285,7 @@ function frame(now: number): void {
   renderer.render(scene, camera);
   if (now - told < 250) return;
   told = now;
+  if (now > noted) note = '';
   const s = world.stats();
   lab.setStats(note || `${fps.toFixed(0)} fps · ${solver === 'rapier' ? 'Rapier' : 'Built-in'} ${cost.toFixed(1)} ms a step · ${s.awake}/${s.bodies} awake · ${s.contacts} contacts · gate ${inside ? 'on' : 'off'}, ${passed} passed`);
 }
@@ -304,6 +310,6 @@ requestAnimationFrame(frame);
 await load.done();
 
 (globalThis as { __fresnel?: unknown }).__fresnel = {
-  stats: () => ({ backend: info.backendName, frames, draws: renderer.info.render.drawCalls, triangles: renderer.info.render.triangles, solver, note, passed, inside, ...world.stats() }),
+  stats: () => ({ backend: info.backendName, frames, draws: renderer.info.render.drawCalls, triangles: renderer.info.render.triangles, solver, note, passed, inside, tick: world.tick, ...world.stats() }),
   lab, go, walker: () => yard.walker.position.toArray(), look: (y: number, p: number, d: number) => { yaw = y; pitch = p; far = seen = d; },
 };

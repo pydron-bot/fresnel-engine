@@ -522,7 +522,7 @@ const tel = actor.getRagdollTelemetry(); // muscleTone, braceWeight, headTuckWei
     ],
     cost: [
       ['Built-in solver', '46 KB (gzip) with the character, the debug view and the Rapier adapter'],
-      ['Rapier', '1.7 MB (gzip), an optional dependency that only games asking for it download'],
+      ['Rapier', '1.6 MB (gzip), an optional dependency that only games asking for it download'],
       ['CPU', 'see the bar above for this yard; the comparison has the numbers for ten scenes'],
       ['Debug view', '1 draw'],
       ['Backends', 'runs on the CPU, the same on WebGPU and WebGL 2'],
