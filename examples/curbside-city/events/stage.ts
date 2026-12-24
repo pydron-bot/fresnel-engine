@@ -233,6 +233,8 @@ export class Stage implements EventRun<EventWorld> {
   private guiding = false;
   private script: Script | null = null;
   private readonly cars: Borrowed[] = [];
+  /** Those the player has driven off in. The town has put them back in its traffic somewhere else. */
+  private readonly driven = new Set<TrafficAgent>();
   private readonly people = new Set<SidewalkPed>();
   /** For how long each of them has been running away, s. */
   private readonly running = new Map<SidewalkPed, number>();
@@ -263,6 +265,7 @@ export class Stage implements EventRun<EventWorld> {
   step(dt: number): boolean {
     this.clock += dt;
     for (const p of this.people) this.running.set(p, p.mode === 'flee' ? (this.running.get(p) ?? 0) + dt : 0);
+    for (const c of [...this.cars]) if (this.world.wasTaken(c.a)) { this.driven.add(c.a); this.letGo(c.a); }
     this.unshow();
     if (this.clock > (this.rules.limit ?? 170) || this.world.far(this.x, this.z) > (this.rules.leave ?? 230)) return false;
     if ((this.rules.blocks || this.guiding) && this.hooks.busy()) return false;
@@ -448,6 +451,7 @@ export class Stage implements EventRun<EventWorld> {
 
   /** Let it drive as traffic does, at up to `top` m/s: it can be hit, shoved, shot at and taken. Still this event's. */
   free(a: TrafficAgent, top: number, hurry = 0): void {
+    if (this.driven.has(a)) return;
     a.sceneLocked = false;
     a.offRoad = false;
     a.siteAhead = 0;
@@ -458,12 +462,14 @@ export class Stage implements EventRun<EventWorld> {
 
   /** Hold it again where it is. */
   hold(a: TrafficAgent): void {
+    if (this.driven.has(a)) return;
     a.sceneLocked = true;
     a.speed = 0;
   }
 
-  /** Drive a held car on along its road and straight over the junctions, at up to `speed`, pulling up over the last metres. False at the end of the road. */
+  /** Drive a held car on along its road and straight over the junctions, at up to `speed`, pulling up over the last metres. False at the end of the road, and when the player has it. */
   drive(a: TrafficAgent, speed: number, offset = a.laneOffset): boolean {
+    if (this.driven.has(a)) return false;
     const left = (1 - a.t) * a.edge.length;
     const last = left < 14 && !straightOn(this.deps.graph, a.edge);
     const want = last ? Math.min(speed, left * 0.7) : speed;
@@ -473,7 +479,12 @@ export class Stage implements EventRun<EventWorld> {
 
   /** It is no longer there to use: wrecked, taken by the player, or put away. */
   lost(a: TrafficAgent): boolean {
-    return a.wrecked || a.away || this.world.wasTaken(a);
+    return a.wrecked || a.away || this.taken(a);
+  }
+
+  /** The player got into it, now or at any time since this began. */
+  taken(a: TrafficAgent): boolean {
+    return this.driven.has(a) || this.world.wasTaken(a);
   }
 
   /** The player drove into it. */
@@ -501,9 +512,13 @@ export class Stage implements EventRun<EventWorld> {
     return p;
   }
 
-  /** `p` makes for `a` and gets in: true once they have. */
+  /** `p` makes for `a` and gets in: true once they have, or once there is no `a` to get into (they walk off). */
   board(p: SidewalkPed, a: TrafficAgent, speed = 2.6): boolean {
     if (!this.people.has(p)) return true;
+    if (this.taken(a)) {
+      this.dismiss(p);
+      return true;
+    }
     const right = -Math.cos(a.yaw) * (p.x - a.x) + Math.sin(a.yaw) * (p.z - a.z) >= 0 ? 1 : -1;
     const door = this.off(a, right * ((a.sim.body?.halfWidth ?? 1) + 0.6));
     if (this.go(p, door.x, door.z, speed, 0.6) > 0.6) return false;
@@ -547,8 +562,8 @@ export class Stage implements EventRun<EventWorld> {
     const c = this.cars.splice(i, 1)[0];
     const { traffic } = this.deps;
     if (c.painted) this.world.paintLater(a, c.paint, c.wear);
-    if (this.world.wasTaken(a) || a.away) {
-      a.sceneLocked = false;
+    if (this.taken(a) || a.away) {
+      a.sceneLocked = a.emergency = a.hazards = false;
       return;
     }
     a.sceneLocked = false;

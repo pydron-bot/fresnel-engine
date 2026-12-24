@@ -28,18 +28,28 @@ function* arrests(s: Stage, car: TrafficAgent, who: SidewalkPed[]): Script {
 function* heist(s: Stage, at: Spot, van: TrafficAgent, getaway: TrafficAgent): Script {
   const { hooks } = s;
   s.intensity = 0.75;
+  /** Where it stood: the van itself may be driven off. */
+  const here = { x: van.x, z: van.z, yaw: van.yaw };
   const back = s.off(van, 0, -(van.sim.body?.reach ?? 2.6) - 0.9);
   const guards = [s.person(s.off(van, 2.2, 1.4), GUARD), s.person(s.off(van, 2.3, -0.6), GUARD)].filter((p) => p !== null);
   const robbers = [s.person(back, ROBBER), s.person(s.off(van, 1.6, -4.4), ROBBER), s.person(s.off(getaway, 1.9, 1), ROBBER)].filter((p) => p !== null);
   for (const r of robbers) { r.suspect = true; r.temper = 'armed'; s.model(r)?.hold('smg'); }
   s.finally(() => { for (const r of robbers) s.model(r)?.hold(null); });
   van.hazards = true;
-  hooks.loop('event-alarm', 'alarm', van.x, van.z);
-  s.panic(van.x, van.z, 26);
-  hooks.scanner(`Armoured van stopped near ${hooks.areaAt(van.x, van.z)}. Three armed.`);
+  hooks.loop('event-alarm', 'alarm', here.x, here.z);
+  s.panic(here.x, here.z, 26);
+  hooks.scanner(`Armoured van stopped near ${hooks.areaAt(here.x, here.z)}. Three armed.`);
   const bags = [s.put('bag', back.x, back.z, 0.4)];
-  let taken = 0, played = false, loaded = 0;
-  const provoked = (): boolean => robbers.some((r) => r.mode === 'down' || s.heard('shot', r, 40)) || s.rammed(getaway) || (s.near(van, 9) && s.world.pace < 9);
+  let taken = 0, played = false, loaded = 0, gone = false;
+  // Never mind the bags: the player gets in at the wheel, with all of it in the back.
+  s.also(() => {
+    if (!s.taken(van)) return;
+    gone = true;
+    hooks.pay(2600, 'An armoured van, and what was in it');
+    hooks.heat(2, 'Stole an armoured van');
+    return false;
+  });
+  const provoked = (): boolean => gone || robbers.some((r) => r.mode === 'down' || s.heard('shot', r, 40)) || s.rammed(getaway) || s.taken(getaway) || (s.near(here, 9) && s.world.pace < 9);
   const standing = (): SidewalkPed[] => robbers.filter((r) => s.up(r) || r.mode === 'shoot' || r.mode === 'fight');
   const takeBag = (): void => {
     for (const b of bags) {
@@ -57,8 +67,8 @@ function* heist(s: Stage, at: Spot, van: TrafficAgent, getaway: TrafficAgent): S
     if (trip > 0) bags.push(s.put('bag', back.x, back.z, trip));
     const bag = bags[bags.length - 1];
     yield* s.until(() => {
-      hooks.loop('event-alarm', 'alarm', van.x, van.z);
-      guards.forEach((g) => { g.cower = 1; s.face(g, van); s.model(g)?.hail(0.3); });
+      hooks.loop('event-alarm', 'alarm', here.x, here.z);
+      guards.forEach((g) => { g.cower = 1; s.face(g, here); s.model(g)?.hail(0.3); });
       s.face(robbers[2] ?? r, { x: s.deps.playerX, z: s.deps.playerZ });
       takeBag();
       if (provoked()) played = true;
@@ -72,7 +82,7 @@ function* heist(s: Stage, at: Spot, van: TrafficAgent, getaway: TrafficAgent): S
       loaded++;
       return true;
     }, 14);
-    if (!played) yield* s.until(() => { hooks.loop('event-alarm', 'alarm', van.x, van.z); return s.go(r, back.x, back.z, 3.4, 0.8) <= 0.8 || provoked(); }, 8);
+    if (!played) yield* s.until(() => { hooks.loop('event-alarm', 'alarm', here.x, here.z); return s.go(r, back.x, back.z, 3.4, 0.8) <= 0.8 || provoked(); }, 8);
   }
   if (played) {
     // Somebody is in the way: they drop what they have and shoot.
@@ -81,30 +91,31 @@ function* heist(s: Stage, at: Spot, van: TrafficAgent, getaway: TrafficAgent): S
     for (const r of standing()) s.deps.crowd.provoke(r, s.deps.playerX, s.deps.playerZ);
     const won = yield* s.until(() => {
       takeBag();
-      hooks.loop('event-alarm', 'alarm', van.x, van.z);
-      return standing().length === 0 || !s.near(van, 70);
+      hooks.loop('event-alarm', 'alarm', here.x, here.z);
+      return standing().length === 0 || !s.near(here, 70);
     }, 55);
     if (won && standing().length === 0) {
-      if (taken === 0) {
+      if (taken === 0 && !gone) {
         hooks.pay(900, 'You stopped the robbery');
         hooks.sting('pass');
         for (const g of guards) hooks.remember(g, 40);
       }
-      hooks.gossip([taken ? 'The van robbery by {area}? The robbers lost it to another robber.' : 'Somebody took on three gunmen by {area} {when}. On their own.'], van.x, van.z);
-      const cops = s.send('police', van);
+      hooks.gossip([taken || gone ? 'The van robbery by {area}? The robbers lost it to another robber.' : 'Somebody took on three gunmen by {area} {when}. On their own.'], here.x, here.z);
+      const cops = s.send('police', here);
       if (cops) {
         yield* s.until(() => { takeBag(); return cops.call?.onScene === true || s.lost(cops); }, 40);
-        if (!s.lost(cops) && cops.call) yield* arrests(s, cops, robbers.filter((r) => s.near(r, 200) && Math.hypot(r.x - van.x, r.z - van.z) < 45));
+        if (!s.lost(cops) && cops.call) yield* arrests(s, cops, robbers.filter((r) => s.near(r, 200) && Math.hypot(r.x - here.x, r.z - here.z) < 45));
       }
       return;
     }
   }
+  if (gone) hooks.gossip(['Three men stopped an armoured van by {area} {when}, and somebody else drove off in it.'], here.x, here.z);
   // Away, with whatever they have, and a police car after them.
   yield* s.until(() => standing().map((r) => s.board(r, getaway, 3.8)).every(Boolean), 9);
   for (const g of guards) g.cower = 0;
-  if (s.lost(getaway)) return;
+  if (gone || s.lost(getaway)) return;
   getaway.occupied = true;
-  hooks.gossip(['They cleaned out an armoured van by {area} {when}. Broad daylight.', 'Three with guns, one van, by {area} {when}. Gone in a minute.'], van.x, van.z);
+  hooks.gossip(['They cleaned out an armoured van by {area} {when}. Broad daylight.', 'Three with guns, one van, by {area} {when}. Gone in a minute.'], here.x, here.z);
   s.free(getaway, 20, 60);
   const cop = s.send('police', getaway, 0);
   const before = getaway.damage.lastPlayerHit;
@@ -208,8 +219,8 @@ function* joyride(s: Stage, car: TrafficAgent): Script {
     if (s.every(0.7)) s.panic(car.x, car.z, 8);
     return s.lost(car) || car.hp < car.maxHp * 0.6 || s.clock > until;
   }, 70);
-  if (s.world.wasTaken(car)) {
-    hooks.toast('A police car, and nobody to say it’s stolen twice');
+  if (s.taken(car)) {
+    hooks.toast('It was stolen already. Now it’s yours');
     return;
   }
   if (car.wrecked) return;

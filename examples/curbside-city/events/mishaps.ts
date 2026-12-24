@@ -74,7 +74,7 @@ function* runaway(s: Stage, truck: TrafficAgent): Script {
     }
     return (!going && speed < 3) || speed < 0.4 || s.lost(truck);
   }, 24);
-  if (s.world.wasTaken(truck)) return;
+  if (s.taken(truck)) return;
   truck.speed = 0;
   truck.roll = 0;
   hooks.sound(hits >= 2 ? 'skid' : 'crash_heavy', truck.x, truck.z);

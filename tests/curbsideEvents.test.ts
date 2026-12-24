@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { CATALOGUE } from '../examples/curbside-city/events/catalogue';
-import { SETTING, expectNoTrace, staged } from './helpers/curbsideTown';
+import { SETTING, expectNoTrace, staged, steal } from './helpers/curbsideTown';
 
 // Let the test runner hear from us between tests: a minute without a word and it gives this file up.
 afterEach(() => new Promise<void>((done) => setTimeout(done, 0)));
@@ -37,5 +37,22 @@ describe('the catalogue', () => {
       expectNoTrace(t);
       expect(t.events.props.things).toHaveLength(0);
     }, 30000);
+
+    it('lets go of its cars when the player drives them off, and ends without them', () => {
+      const t = staged(id);
+      t.run(3);
+      // Every few seconds they come for whatever it holds by then.
+      for (let k = 0; k < 6; k++) {
+        const held = t.traffic.agents.filter((a) => a.sceneLocked);
+        for (const a of held) steal(t, a);
+        t.run(0.2);
+        expect(held.filter((a) => a.sceneLocked)).toEqual([]);
+        const put = held.map((a) => ({ a, x: a.x, z: a.z }));
+        t.run(5);
+        if (put.length) expect(put.some(({ a, x, z }) => Math.hypot(a.x - x, a.z - z) > 1), 'left standing where the town put it').toBe(true);
+      }
+      expect(t.run(330, undefined, () => t.events.director.live.length === 0), 'still going').toBe(true);
+      expectNoTrace(t);
+    }, 60000);
   });
 });
