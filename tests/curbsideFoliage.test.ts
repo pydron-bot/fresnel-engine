@@ -54,7 +54,7 @@ describe('what grows on Curbside’s maps', () => {
   it('keeps its trunks off the bays, parked cars, telephones and jobs', () => {
     for (const id of PLACE_IDS) {
       const { site: { map }, plan } = planted(id), { places, content } = load(id), { parking = [] } = map;
-      const bays = [places.spawn, places.police, places.fire, places.hospital].flatMap((p) => (p ? [p, ...('bays' in p ? p.bays ?? [] : [])] : []));
+      const bays = [places.spawn, places.police, places.fire, places.hospital].flatMap((p) => (p ? [p, ...(p as { bays?: typeof p[] }).bays ?? []] : []));
       for (const spot of [...bays, ...places.sprays ?? [], ...parking, ...content?.payphones ?? []]) {
         for (const s of plan.solids) if (Math.hypot(s.x - spot.x, s.z - spot.z) < 2.6) throw new Error(`${id}: something grows at ${s.x}, ${s.z}, where a car or a person has to be`);
       }
