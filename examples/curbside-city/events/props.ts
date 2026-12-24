@@ -9,7 +9,7 @@ import { CASTS, MODEL_CAP, buildModel, type ModelKind } from './models';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
-const { cos, float, fract, max, mix, positionLocal, positionWorld, sin, smoothstep, uniform, uv, vec3, vec4 } = TSL as N;
+const { attribute, cos, float, fract, max, mix, positionGeometry, positionLocal, positionWorld, sin, smoothstep, uniform, uv, vec3, vec4 } = TSL as N;
 
 /** One thing standing about: move it, turn it, and take it away with `gone`. */
 export interface Thing {
@@ -24,7 +24,7 @@ export interface Thing {
 /** Water over the road, or a waterspout, `size` m across. */
 export interface Water { kind: 'flood' | 'spout'; x: number; y: number; z: number; size: number; strength: number; gone: boolean }
 
-const FLOODS = 10;
+const FLOODS = 10, SPOUTS = 2;
 
 export class EventProps {
   readonly things: Thing[] = [];
@@ -35,6 +35,8 @@ export class EventProps {
   private readonly material: THREE.MeshStandardNodeMaterial;
   private readonly flood: THREE.InstancedMesh;
   private readonly spout: THREE.InstancedMesh;
+  /** How tall each column is, m (its sway goes with it). */
+  private readonly tall = new THREE.InstancedBufferAttribute(new Float32Array(SPOUTS), 1).setUsage(THREE.DynamicDrawUsage);
   private readonly time = uniform(0);
   private readonly at = new THREE.Object3D();
   private readonly tint = new THREE.Color();
@@ -49,7 +51,9 @@ export class EventProps {
       this.byKind.set(kind, m);
     }
     this.flood = this.add(new THREE.InstancedMesh(new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2), this.floodMaterial(), FLOODS), 'event-flood');
-    this.spout = this.add(new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 0.16, 1, 20, 14, true).translate(0, 0.5, 0), this.spoutMaterial(), 1), 'event-spout');
+    const column = new THREE.CylinderGeometry(1, 0.16, 1, 20, 14, true).translate(0, 0.5, 0);
+    column.setAttribute('aTall', this.tall);
+    this.spout = this.add(new THREE.InstancedMesh(column, this.spoutMaterial(), SPOUTS), 'event-spout');
     this.flood.renderOrder = this.spout.renderOrder = 2;
   }
 
@@ -90,12 +94,14 @@ export class EventProps {
   private spoutMaterial(): THREE.MeshBasicNodeMaterial {
     const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
     m.name = 'event-spout';
-    const t = this.time as N, y = positionLocal.y as N;
-    const sway = vec3(sin(y.mul(5).add(t.mul(0.9))).mul(0.24), 0, cos(y.mul(4.1).add(t.mul(0.7))).mul(0.24)).mul(y);
+    // How far up it, 0 to 1. `positionLocal` already has the instance's size and place in it, so it bends in metres.
+    const t = this.time as N, y = positionGeometry.y as N;
+    const lean = y.mul(y).mul(attribute('aTall', 'float')).mul(0.07);
+    const sway = vec3(sin(y.mul(5).add(t.mul(0.9))).mul(lean), 0, cos(y.mul(4.1).add(t.mul(0.7))).mul(lean));
     m.positionNode = positionLocal.add(sway);
     const turn = uv().x.mul(9).add(y.mul(6)).sub(t.mul(2.6));
     const bands = smoothstep(0.1, 0.9, fract(turn).sub(0.5).abs().mul(2)).mul(0.5).add(0.35);
-    m.colorNode = vec4(mix(vec3(0.82, 0.86, 0.88), vec3(0.42, 0.46, 0.5), bands.add(y.mul(0.2))), bands.mul(0.7).mul(smoothstep(1, 0.82, y)).mul(smoothstep(0, 0.05, y).mul(0.5).add(0.5)));
+    m.colorNode = vec4(mix(vec3(0.82, 0.86, 0.88), vec3(0.42, 0.46, 0.5), bands.add(y.mul(0.2))), bands.mul(0.7).mul(float(1).sub(smoothstep(0.82, 1, y))).mul(smoothstep(0, 0.05, y).mul(0.5).add(0.5)));
     return m;
   }
 
@@ -140,6 +146,7 @@ export class EventProps {
       this.at.rotation.set(0, 0, 0);
       this.at.scale.set(w.size, w.kind === 'spout' ? w.strength : 1, w.size);
       this.at.updateMatrix();
+      if (m === this.spout) { this.tall.setX(m.count, w.strength); this.tall.needsUpdate = true; }
       m.setMatrixAt(m.count++, this.at.matrix);
     }
     this.waters.length = n;
