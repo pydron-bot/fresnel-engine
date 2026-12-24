@@ -1,0 +1,6 @@
+(()=>{const post=(p,b)=>fetch(p,{method:'POST',body:b,keepalive:true}).catch(()=>{});let prev='';
+const look=(why)=>{const c=document.querySelector('body > canvas'),r=c&&c.getBoundingClientRect(),s=getComputedStyle(document.documentElement);const short=Math.min(screen.width,screen.height),long=Math.max(screen.width,screen.height);
+return{why,t:Math.round(performance.now()),inner:innerWidth+'x'+innerHeight,meta:document.querySelector('meta[name=viewport]').content.includes('cover'),nav:navigator.standalone,canvas:c?[r.x,r.y,r.width,r.height].join(' ')+' buf '+c.width+'x'+c.height:'none',scene:document.body.dataset.scene,loading:document.getElementById('cs-loader')?.className+' '+document.getElementById('cs-loader-pct')?.textContent,frames:window.__fresnel?.stats?.().frames>0,gpu:!!navigator.gpu,gap:(innerWidth>innerHeight?short:long)-innerHeight}};
+const say=(w,f)=>{const s=look(w),k=JSON.stringify({...s,why:0,t:0});if(k===prev&&!f)return;prev=k;post('/state',JSON.stringify(s))};
+for(const e of['resize','orientationchange'])addEventListener(e,()=>say(e));addEventListener('error',e=>post('/log','error '+e.message));setInterval(()=>say('poll'),500);
+setInterval(async()=>{const l=await(await fetch('/next')).json();for(const x of l){if(x.startsWith('say:'))say(x.slice(4),1);else if(x==='reload')location.reload()}},300);say('boot',1)})()
