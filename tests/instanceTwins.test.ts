@@ -204,6 +204,10 @@ describe('shareInstanceBuilds', () => {
       states.forEach((s, i) => {
         expect(s.nodeAttributes.length).toBeLessThanOrEqual(16);
         expect(reads(s).has(all[i].instanceMatrix.array)).toBe(true);
+        // What it was last drawn with is kept for each of them.
+        const after = event(s, 'afterObject');
+        expect(after).toHaveLength(velocity ? 1 : 0);
+        after[0]?.callback({ object: all[i] });
       });
       // Without motion vectors they fit.
       expect(states[1].vertexShader.includes('[9]')).toBe(velocity);
