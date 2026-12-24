@@ -34,7 +34,7 @@ From the menu a short drive at dusk covers the change.
 
 **Handing over.** The last 250 m of a link's road runs the same way on both maps. Out there, between two frames, the running session stops, the prepared one gets the page and the canvas, and everything on the road moves by one offset. The old map is then freed a little each frame.
 
-**If the next place isn't ready,** the road goes on: everything on it moves back 96 m, which looks the same, for up to 100 s; after 12 s most of each frame goes to the next place. After that, or where memory is short, the crossing works as it did before 9.0: solid fog, and one map after the other. [`travel/room.ts`](../../examples/curbside-city/travel/room.ts) decides from the device's memory (where the browser gives it) and what the current map holds on the GPU.
+**If the next place isn't ready,** the road goes on: everything on it moves back 96 m (every car near the player, foremost first; one left where the player comes out drives elsewhere), which looks the same, for up to 100 s; after 12 s most of each frame goes to the next place. After that, or where memory is short, the crossing works as it did before 9.0: solid fog, and one map after the other. [`travel/room.ts`](../../examples/curbside-city/travel/room.ts) decides from the device's memory (where the browser gives it) and what the current map holds on the GPU.
 
 ## Add a link
 

@@ -230,7 +230,7 @@ import { SIGNS } from './island/islandBuildings';
 import { withCausewayShapeNodes } from './bridges';
 import { createCrossing, gateOf, handoffStores, waitingHandoff, type Gate, type RoadAhead } from './crossingRuntime';
 import { crossingRoads } from './crossing';
-import { moved, plain, restorePlain, type Arrival, type TravelCarry } from './travel/carry';
+import { clearRoom, moveTraffic, moved, plain, restorePlain, type Arrival, type TravelCarry } from './travel/carry';
 import { clearOfLinks, withLinks } from './travel/links';
 import { COME_IN_AT, FOG_FROM, onWayOut, stretchAir } from './travel/stretch';
 import { RoadSigns } from './travel/roadSigns';
@@ -9813,9 +9813,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   function movePlay({ dx, dz }: { dx: number; dz: number }): void {
     const p = onFoot ? player.position : playerPhys;
     const { x, z } = p;
-    for (const a of moved(traffic.agents.filter((t) => !t.away && !t.parked && !t.wrecked).map((agent) => ({ agent, x: agent.x, z: agent.z })), x, z, dx, dz)) {
-      traffic.bring(a.agent.archetype, a.agent.paintHex, a.x, a.z, a.agent.yaw, a.agent.speed, a.agent);
-    }
+    moveTraffic(traffic, x, z, dx, dz);
     for (const sl of policeForce.slots) {
       if (!sl.inDuty) continue;
       sl.phys.x += dx;
@@ -9960,6 +9958,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     heat = wantedDirector.heat;
     policeForce.bringPursuit(c.police, { x: c.x, z: c.z, heading: c.heading });
     showPursuit();
+    clearRoom(traffic, c.x, c.z);
     for (const a of c.traffic) traffic.bring(a.archetype, a.paint, a.x, a.z, a.yaw, a.speed);
     setCameraMode(c.view);
     curbsideCam.setDrivingMode(!onFoot);

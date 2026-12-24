@@ -7,7 +7,8 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { GameCameraRig } from '../src/core/camera';
-import { WorldLift, type CityMapFile } from '../src/kits/urban/index';
+import { RoadGraph, TrafficSystem, WorldLift, type CityMapFile } from '../src/kits/urban/index';
+import { CURBSIDE_COUNTRY_TRAFFIC } from '../examples/curbside-city/trafficProfile';
 import { CurbsideCameraRig } from '../examples/curbside-city/curbsideCamera';
 import { graphFromMap } from '../examples/curbside-city/island/islandMap';
 import { bakeMapField } from '../examples/curbside-city/island/islandGround';
@@ -24,7 +25,7 @@ import { planMapClutter } from '../examples/curbside-city/island/islandClutter';
 import { curbsideRampsFor, type RampMapSource } from '../examples/curbside-city/ramps';
 import { withFlameTrees } from '../examples/curbside-city/islandFlameTrees';
 import { LINKS, clearOfLinks, linksOf, withLinks } from '../examples/curbside-city/travel/links';
-import { moved, plain, restorePlain } from '../examples/curbside-city/travel/carry';
+import { clearRoom, moveTraffic, moved, plain, restorePlain } from '../examples/curbside-city/travel/carry';
 import { mostForTwo, roomFor } from '../examples/curbside-city/travel/room';
 import { FOG_FROM, COME_IN_AT, HAND_OVER_FROM, LONGEST_ROAD, STEP, STEP_BACK_AT, fogAt, onWayOut, stepBack, worthPreparing } from '../examples/curbside-city/travel/stretch';
 
@@ -223,6 +224,27 @@ describe('what goes over', () => {
     const cars = [{ x: 400, z: 0, n: 'far' }, { x: 60, z: 0, n: 'b' }, { x: 10, z: 0, n: 'a' }];
     expect(moved(cars, 0, 0, 1000, -5)).toEqual([{ x: 1010, z: -5, n: 'a' }, { x: 1060, z: -5, n: 'b' }]);
     expect(moved(cars, 0, 0, 0, 0, 1)).toHaveLength(1);
+  });
+
+  it('a full road goes on around the player: every car with them, and none where they come out', () => {
+    const map = maps.get('northridge')!;
+    const graph = RoadGraph.fromNetwork(map.roads.nodes as never, map.roads.edges as never);
+    const traffic = new TrafficSystem(new THREE.Scene(), graph, 90, () => 0, { seed: 3, profile: CURBSIDE_COUNTRY_TRAFFIC });
+    const road = roads.get('northridge')!.find((r) => r.to === 'northpass')!;
+    const cars = traffic.agents.filter((a) => !a.away && !a.parked && !a.emergency && !a.isPolice).slice(0, 24);
+    // Nose to tail both ways, with a gap for the player in the way out.
+    const on = cars.filter((a, i) => {
+      const out = i % 2 === 0, d = -112 + (Math.floor(i / 2) + 1) * 12, p = pointIn(road, d, out ? 2.6 : -2.6);
+      return traffic.bring(a.archetype, a.paintHex, p.x, p.z, p.heading + (out ? Math.PI : 0), 18, a);
+    });
+    expect(on.length).toBeGreaterThan(16);
+    const me = pointIn(road, -112, 2.6), to = pointIn(road, -112 + STEP, 2.6), was = new Map(on.map((a) => [a, { x: a.x, z: a.z }]));
+    moveTraffic(traffic, me.x, me.z, to.x - me.x, to.z - me.z);
+    for (const a of traffic.agents) if (!a.away && !a.parked) expect(Math.hypot(a.x - to.x, a.z - to.z), `car ${a.id}`).toBeGreaterThan(9);
+    const with_ = on.filter((a) => Math.hypot(a.x - was.get(a)!.x - (to.x - me.x), a.z - was.get(a)!.z - (to.z - me.z)) < 2);
+    expect(with_.length).toBeGreaterThan(on.length * 0.8);
+    clearRoom(traffic, to.x, to.z);
+    for (const a of traffic.agents) if (!a.away && !a.parked) expect(Math.hypot(a.x - to.x, a.z - to.z)).toBeGreaterThan(30);
   });
 
   it('two places at once only where there is memory for them', () => {

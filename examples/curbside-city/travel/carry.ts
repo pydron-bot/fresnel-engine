@@ -6,6 +6,7 @@
 import type { WeatherState } from '../../../src/world/weatherCycle';
 import type { CameraCarry } from '../curbsideCamera';
 import type { GameCameraRig } from '../../../src/index';
+import type { TrafficAgent, TrafficSystem } from '../../../src/kits/urban/index';
 import type { Handoff } from '../crossing';
 import type { CurbsideSettings } from '../parityUi';
 
@@ -96,4 +97,27 @@ export function moved<T extends { x: number; z: number }>(cars: readonly T[], x:
     .sort((a, b) => d2(a) - d2(b))
     .slice(0, most)
     .map((c) => ({ ...c, x: c.x + dx, z: c.z + dz }));
+}
+
+/** Clear of the player in their new place, m: longer than two cars and what they cover while either driver looks up. */
+const ROOM = 30;
+
+/**
+ * Every car driving within {@link CARRY_WITHIN} of (x, z), moved (dx, dz) further along a road that repeats itself, the
+ * foremost first so each finds its place empty. Whatever then stands where the player comes out drives elsewhere.
+ */
+export function moveTraffic(traffic: TrafficSystem, x: number, z: number, dx: number, dz: number): void {
+  const cars = moved(traffic.agents.filter((a) => !a.away && !a.parked && !a.wrecked).map((agent) => ({ agent, x: agent.x, z: agent.z })), x, z, dx, dz, Infinity)
+    .sort((a, b) => (b.x - a.x) * dx + (b.z - a.z) * dz);
+  const there = new Set<TrafficAgent>();
+  for (const { agent: a, x: ax, z: az } of cars) if (traffic.bring(a.archetype, a.paintHex, ax, az, a.yaw, a.speed, a)) there.add(a);
+  clearRoom(traffic, x + dx, z + dz, there);
+}
+
+/** Send on every car within {@link ROOM} of (x, z) but `those`. */
+export function clearRoom(traffic: TrafficSystem, x: number, z: number, those: ReadonlySet<TrafficAgent> = new Set()): void {
+  for (const a of traffic.agents) {
+    if (a.away || a.parked || a.wrecked || a.sceneLocked || those.has(a) || Math.hypot(a.x - x, a.z - z) > ROOM) continue;
+    traffic.recycleAgentNear(a, x, z, 220, 1e7);
+  }
 }
