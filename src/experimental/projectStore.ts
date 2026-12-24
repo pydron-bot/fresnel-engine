@@ -390,29 +390,40 @@ export class ProjectStore {
     const out: ProjectRecovery[] = [];
     if (!(await this.backend.keys(`journal:${id}:`)).length) return out;
     await this.backend.exclusive(lockName(id), async () => {
-      const journals: Journal[] = [];
-      for (const key of await this.backend.keys(`journal:${id}:`)) journals.push((await this.backend.get(key)) as Journal);
+      const journals: { key: string; save: Journal }[] = [];
+      for (const key of await this.backend.keys(`journal:${id}:`)) {
+        const save = (await this.backend.get(key)) as Journal | undefined;
+        if (save) journals.push({ key, save });
+      }
       const head = (await this.backend.get(headKey(id))) as Head | undefined;
-      if (head) readProjectManifest(head.manifest); // Made by a newer version: nothing here is touched.
-      for (const j of journals.sort((a, b) => a.at - b.at)) {
-        // Holding the lock means its writer is gone, where locks reach other pages.
+      for (const { key, save: j } of journals.sort((a, b) => a.save.at - b.save.at)) {
         if (!this.backend.sharedLock && Date.now() - j.at < LIVE_JOURNAL_MS) continue;
-        const have = new Set(await this.backend.keys(`asset:${id}:`));
-        const name = readProjectManifest(j.manifest).name;
-        const report = { project: id, name, label: j.label, conflicts: [], notes: [] };
-        if (j.assets.every((a) => have.has(assetKey(id, a.hash)))) {
+        const report = { project: id, name: 'Project', label: j.label, conflicts: [], notes: [] };
+        // An unreadable current version must never be overwritten, even by an older journal.
+        if (head) {
           try {
-            const { conflicts, notes } = await this.finish(j);
-            out.push({ ...report, outcome: 'finished', conflicts, notes });
+            report.name = readProjectManifest(head.manifest).name;
           } catch (e) {
-            // Never in the way of the project itself. What can't work is dropped; a full disk may have room tomorrow.
-            const drop = e instanceof ProjectError;
-            if (drop) await this.backend.write({ delete: [journalKey(id, j.commit)] });
-            out.push({ ...report, outcome: drop ? 'dropped' : 'waiting', notes: [(e as Error).message] });
+            out.push({ ...report, outcome: 'waiting', notes: [(e as Error).message] });
+            continue;
           }
-        } else {
-          await this.backend.write({ delete: [journalKey(id, j.commit)] });
-          out.push({ ...report, outcome: 'dropped' });
+        }
+        try {
+          if (j.project !== id || key !== journalKey(id, j.commit) || typeof j.manifest !== 'string' || !Array.isArray(j.assets))
+            throw new ProjectError('The interrupted save is damaged.');
+          const next = readProjectManifest(j.manifest);
+          if (next.id !== id) throw new ProjectError('This save belongs to another project.');
+          report.name = next.name;
+          const have = new Set(await this.backend.keys(`asset:${id}:`));
+          if (!Object.values(next.assets).every((a) => have.has(assetKey(id, a.hash))))
+            throw new ProjectError('The interrupted save is missing files.');
+          const { conflicts, notes } = await this.finish(j);
+          out.push({ ...report, outcome: 'finished', conflicts, notes });
+        } catch (e) {
+          // Keep newer formats and transient failures for another attempt.
+          const drop = e instanceof ProjectError && !e.newer;
+          if (drop) await this.backend.write({ delete: [key] });
+          out.push({ ...report, outcome: drop ? 'dropped' : 'waiting', notes: [(e as Error).message] });
         }
       }
     });
