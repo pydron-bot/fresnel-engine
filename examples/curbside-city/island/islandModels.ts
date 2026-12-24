@@ -8,7 +8,8 @@ import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { addWorldLight, pointInPolygon, type CityMapFile } from '../../../src/kits/urban/index';
-import type { RoadGraph } from './roadGraph';
+import type { CollisionWorld } from '../../../src/index';
+import { ruralRoad, type RoadGraph } from './roadGraph';
 
 /** A model placed. */
 export interface LandmarkPlacement { kind: string; x: number; z: number; y: number; heading: number; scale: number }
@@ -16,8 +17,9 @@ export interface LandmarkPlacement { kind: string; x: number; z: number; y: numb
 /** Solid collision box for a closed-road jersey barrier row. */
 export interface BarrierSolid { x: number; z: number; halfWidth: number; halfDepth: number; heading: number }
 
-/** 1:1 original `islandDressing.ts` / `lowKey.ts` barrier constants. */
+/** 1:1 original `islandDressing.ts` / `lowKey.ts` barrier constants. The model itself is 4 m long: each overlaps the next. */
 const ROAD_BARRIER_LEN = 3.2;
+const ROAD_BARRIER_MODEL = 4;
 const ROAD_END_OVER = 2;
 const ROAD_END_BACK = 6;
 const ROAD_SHUT_OUT = 2.2;
@@ -26,6 +28,9 @@ const ROAD_SHUT_OUT = 2.2;
  * 1:1 port of original `lowKey.ts` (`roadEnds`) + `islandDressing.ts` (road barriers):
  * places a row of `road_barrier_long` jersey barriers and 5 `traffic_barrel`s across every
  * closed/pedestrian road junction end (e.g. Northridge's closed north road) and marked dead ends.
+ * The row reaches over a country road's shoulders and from kerb to kerb of a street, whose pavements stay open; it is
+ * solid as far as it is drawn, so there is no driving through its ends. The barrels before it are street furniture a
+ * car knocks flying (`closedRoadBarrels`).
  */
 export function planClosedRoadBarriers(graph: RoadGraph): { placements: LandmarkPlacement[]; solids: BarrierSolid[] } {
   const placements: LandmarkPlacement[] = [];
@@ -38,7 +43,7 @@ export function planClosedRoadBarriers(graph: RoadGraph): { placements: Landmark
     const fx = Math.sin(heading);
     const fz = Math.cos(heading);
     const width = E.width + 2 * (over - ROAD_END_OVER);
-    const n = Math.max(1, Math.ceil((width + 4) / ROAD_BARRIER_LEN));
+    const n = Math.max(1, ruralRoad(E.kind) || E.kind === 'causeway' ? Math.ceil((width + 4) / ROAD_BARRIER_LEN) : Math.round((width - ROAD_BARRIER_MODEL + ROAD_BARRIER_LEN) / ROAD_BARRIER_LEN));
     for (let k = 0; k < n; k++) {
       const off = (k - (n - 1) / 2) * ROAD_BARRIER_LEN;
       placements.push({ kind: 'road_barrier_long', x: P.x + fz * off, z: P.z - fx * off, y: 0, heading, scale: 1 });
@@ -47,7 +52,7 @@ export function planClosedRoadBarriers(graph: RoadGraph): { placements: Landmark
       const off = (k - 2) * (Math.max(4, width) / 5);
       placements.push({ kind: 'traffic_barrel', x: P.x - fx * 1.6 + fz * off, z: P.z - fz * 1.6 - fx * off, y: 0, heading: ((k * 1.7 + e) % 6.28), scale: 1 });
     }
-    solids.push({ x: P.x, z: P.z, halfWidth: E.width / 2 + over, halfDepth: 0.65, heading });
+    solids.push({ x: P.x, z: P.z, halfWidth: ((n - 1) * ROAD_BARRIER_LEN + ROAD_BARRIER_MODEL) / 2, halfDepth: 0.35, heading });
   };
   for (let n = 0; n < graph.nodes.length; n++) {
     const N = graph.nodes[n] as { barrier?: boolean; linked?: boolean; edges: number[]; radius: number };
@@ -71,6 +76,14 @@ export function planClosedRoadBarriers(graph: RoadGraph): { placements: Landmark
     }
   }
   return { placements, solids };
+}
+
+/** The barrels before the barriers, as props of the map. */
+export const closedRoadBarrels = (graph: RoadGraph): LandmarkPlacement[] => planClosedRoadBarriers(graph).placements.filter((p) => p.kind === 'traffic_barrel');
+
+/** The barriers' solid boxes, square to their roads. */
+export function addBarrierSolids(collision: CollisionWorld, solids: readonly BarrierSolid[]): void {
+  solids.forEach((b, i) => collision.addOrientedBox(`road-barrier-${i}`, b.x, b.z, 2 * b.halfWidth, 2 * b.halfDepth, b.heading, 'prop', 1.4));
 }
 
 /** 1:1 original `propBatch.ts:642-649` buoy bob & swell rock at world `(x, z)` and time `t` (s). */
@@ -184,8 +197,6 @@ export function planIslandLandmarks(map: CityMapFile, graph: RoadGraph | null = 
         out.push({ kind: 'traffic_signal_island', x: P.x, z: P.z, y: 0, heading: Math.atan2(-P.tx, -P.tz), scale: 1 });
       }
     }
-    // Jersey barriers and barrels across closed / dead-end roads (e.g. Northridge's closed north road).
-    out.push(...planClosedRoadBarriers(graph).placements);
   }
   return out;
 }

@@ -25,6 +25,8 @@ import { curbsideAdapter } from './curbsideAdapter';
  * original's population upkeep), not all in one frame, and never onto a causeway lane heading for its dead end.
  * Curbside 0.99.21 re-captured them again: cars wait for room past a junction, go round what stands in their lane, keep
  * off doubled roads, and pull over only for a siren on their own road.
+ * Closed roads re-captured `trafficNorthridge` and `wildlife`: no lane runs over Northridge's shut bridge any more, so
+ * its cars start on other roads, and the owls, which pick a road from the same list, sit by others.
  */
 const golden = JSON.parse(
   readFileSync(resolve(__dirname, '__fixtures__/curbside-sim-golden.json'), 'utf8'),

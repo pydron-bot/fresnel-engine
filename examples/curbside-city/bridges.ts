@@ -8,7 +8,7 @@
  */
 import type { CityMapFile } from '../../src/kits/urban/index';
 import { graphFromMap } from './island/islandMap';
-import { placeFor } from './places/index';
+import { isPlaceId, placeFor } from './places/index';
 
 /** A shape node every this many metres along a causeway's centreline (bends of a few degrees between them). */
 export const SHAPE_STEP = 24;
@@ -16,8 +16,20 @@ export const SHAPE_STEP = 24;
 type Roads = CityMapFile['roads'];
 type FileEdge = Roads['edges'][number] & { id?: string; style?: string; via?: Array<[number, number]> };
 
-/** `map.roads` with every causeway (on a place with `shapeRoads`, every road) that curves (has `via` points) cut into straight pieces along its curve. */
+/**
+ * `map.roads` with every causeway (on a place with `shapeRoads`, every road) that curves (has `via` points) cut into
+ * straight pieces along its curve, and no link to a map this build does not have: a barrier stands there.
+ */
 export function withCausewayShapeNodes(map: CityMapFile): Roads {
+  const roads = shapedRoads(map);
+  const lost = (n: Roads['nodes'][number]): boolean => {
+    const { link } = n as { link?: string };
+    return link !== undefined && !isPlaceId(link);
+  };
+  return roads.nodes.some(lost) ? { ...roads, nodes: roads.nodes.map((n) => (lost(n) ? { ...n, link: undefined } : n)) } : roads;
+}
+
+function shapedRoads(map: CityMapFile): Roads {
   const edges = map.roads.edges as FileEdge[];
   // (A port's perimeter roads bend tightly between its freight depots.)
   const { shapeRoads } = placeFor(map.id).ground;
