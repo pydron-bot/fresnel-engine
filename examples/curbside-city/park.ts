@@ -59,9 +59,9 @@ function parkMaterial(standing: N): THREE.MeshStandardNodeMaterial {
     const grit = ubNoise(vec2(run.mul(1.9), p.y.mul(2.4))).mul(0.7).add(ubNoise(vec2(run.mul(7), p.y.mul(8))).mul(0.4)).add(0.42);
     const tone = float(1).toVar();
     tone.assign(mix(tone, grain.mul(0.75).add(0.6), log));
-    // Bark: plates that run up the trunk, black in between.
-    const plates = ubNoise(vec2(p.x.sub(p.z).mul(2.6), p.y.mul(0.34)).add(ubNoise(vec2(run.mul(1.3), p.y.mul(0.9))).mul(0.6)));
-    tone.assign(mix(tone, smoothstep(0.3, 0.62, plates).mul(0.75).add(0.34).mul(ubNoise(vec2(run.mul(13), p.y.mul(2.7))).mul(0.5).add(0.78)), bark));
+    // Bark: plates that run up the trunk, with a dark furrow wherever two of them meet.
+    const plates = ubNoise(vec2(p.x.sub(p.z).mul(1.9), p.y.mul(0.26)).add(ubNoise(vec2(run.mul(1.3), p.y.mul(0.9))).mul(0.6)));
+    tone.assign(mix(tone, smoothstep(0.015, 0.12, abs(plates.sub(0.5))).mul(0.8).add(0.24).mul(plates.mul(0.5).add(0.78)).mul(ubNoise(vec2(run.mul(13), p.y.mul(2.7))).mul(0.5).add(0.78)), bark));
     tone.assign(mix(tone, boards.mul(0.75).add(0.6), plank));
     tone.assign(mix(tone, shakes, shingle));
     tone.assign(mix(tone, grit, stone));
@@ -565,7 +565,7 @@ function signs(pieces: readonly ParkPiece[], lots: CityMapFile['lots']): THREE.M
   m.colorNode = vec4(paint.rgb, 1);
   // The tubes: the paint's own bright strokes. One of them has buzzed since June.
   const tube = smoothstep(0.42, 0.75, max(paint.r, paint.g)), buzz = step(0.1, fract(sin(worldLight.time.mul(9).floor()).mul(43.7))).mul(0.35).add(0.65);
-  m.emissiveNode = paint.rgb.mul(tube).mul(neon).mul(worldLight.night.mul(5.5).add(0.15)).mul(mix(float(1), buzz, step(uv().x, 0.34).mul(step(0.5, uv().y))));
+  m.emissiveNode = paint.rgb.mul(tube).mul(neon).mul(worldLight.night.mul(2.4).add(0.15)).mul(mix(float(1), buzz, step(uv().x, 0.34).mul(step(0.5, uv().y))));
   addWorldLight(m);
   const mesh = new THREE.Mesh(g, m);
   mesh.name = 'northpass-signs';
