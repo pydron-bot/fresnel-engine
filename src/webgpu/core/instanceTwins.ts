@@ -259,7 +259,7 @@ function twinKey(r: RenderObject): string {
 }
 
 const eligible = ({ object: o }: RenderObject) =>
-  o.isInstancedMesh === true && !o.morphTexture && !(o as { skeleton?: unknown }).skeleton &&
+  o.isInstancedMesh === true && o.instanceMatrix.count > 0 && !o.morphTexture && !(o as { skeleton?: unknown }).skeleton &&
   (o.instanceColor as { isStorageInstancedBufferAttribute?: boolean } | null)?.isStorageInstancedBufferAttribute !== true;
 
 /** Vertex inputs a built shader takes of the device's, counting the copy's and the vertex's number, which some drivers do. */
