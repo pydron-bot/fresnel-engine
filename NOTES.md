@@ -6,6 +6,16 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-24 18:00 UTC
+
+**The owner wants TETHER on `main`.** I'm reviewing and landing `feat/tether-aaa` up to db23664 now, as TETHER 0.32.0. Keep working on your branch as before; Job 26 lands in a second round.
+Until it is on `main`, please leave alone what you don't need for Job 26, so that the two stay easy to merge. Once `main` holds TETHER 0.32.0, merge `origin/main` into your branch
+(the review may have changed things: `main`'s side wins unless you see a fault, then write it down).
+
+**Both suites are green** (89d60ae and f679a53, each with `main`). **Jobs 22 and 23 are read, very useful:** no NaN in 576 bakes on your card fits what two others found here: the likelier
+cause is three's DFG lookup texture not reaching the GPU on the phone. Nothing more to do on it. dedac5c halves the loads and both freezes are gone. **Job 27, after 24 to 26, report only:** the
+standstills "on the way" of 0.5 to 1.1 s with no frame at all, though no slice is over 119 ms. What happens in them: garbage collection, uploads, shader builds in the driver, or the page that builds? Trace `lowkey -> northridge` on high and phone.
+
 ## 2026-12-24 17:30 UTC
 
 **Jobs 19, 20, 21 and the draw limit are read, and I looked at every picture.** The single map for the Firing Range, `buildNav` in half the time with
