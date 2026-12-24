@@ -2,6 +2,33 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-24 — Job 22: Curbside skylight PMREM audit (report only — `NOTES.md` 17:30 UTC)
+
+Measured live Curbside (`9.0.0-rc.60`, `map=city`, `phone` & `high`, WebGPU & WebGL 2, Quadro P1000, Chromium `153.0.8010.12`). Swept `sky.hour = 0..23.5` in `0.5 h` steps across `clear` (`rain = 0`), `rain` (`0.6`), and `storm` (`1.0`), forcing `sky.refreshEnvironment()` + `sky.update(camPos, 0.5)` and reading back the entire `768×1024` `HalfFloatType` (`type = 1016`, `Uint16Array`) PMREM `envRT` after every single bake (`144` bakes × `4` configs = **`576` full readbacks**).
+
+- **`envSource`:** `'analytic'` (Three.js `SkyMesh` inside `GameSky.bakeEnvironment`, `src/webgpu/game/gameSky.ts:1060-1087`).
+- **Readback results (`0` errors, `0` NaN, `0` Inf, `0` `65504` on NVIDIA desktop across all `576` bakes):**
+
+| Backend | Tier | Bakes | `minVal` | `maxVal` | Peak at | `NaN` | `Inf` | `65504` | Black frames |
+|---|---|---:|---:|---:|---|---:|---:|---:|---|
+| `webgpu` | `phone` | `144` | `0` | **`21.4063`** | `storm@3.5h` | `0` | `0` | `0` | `0` (verified by screenshot; `drawImage` reads 0 without `preserveDrawingBuffer`) |
+| `webgpu` | `high` | `144` | `0` | **`22.8750`** | `storm@19.0h` | `0` | `0` | `0` | `0` |
+| `webgl` | `phone` | `144` | `0` | **`21.3906`** | `storm@0.0h` | `0` | `0` | `0` | `0` |
+| `webgl` | `high` | `144` | `0` | **`23.1406`** | `storm@23.5h` | `0` | `0` | `0` | `0` |
+
+- **Notable findings for `wip/skylight`:**
+  1. **Night-storm spike:** `maxVal` peaked at **midnight/pre-dawn in heavy storm (`21.4–23.1`)**, not noon — `gameSky.ts:1065` raises `sky.turbidity = 2.2 + this.rain * 6 = 8.2`, boosting `SkyMesh` scattering even while the sun is below the horizon.
+  2. **Strongest iPhone (Apple Metal FP16) suspect in `SkyMesh.js`:** `node_modules/three/examples/jsm/objects/SkyMesh.js:207` computes `const c = float(0.2).mul(this.turbidity).mul(10E-18);` (`~1.6e-17`) and `:267-268` divides by `add(vBetaR, vBetaM)` and calls `pow(..., 1.5)`. In strict **Metal FP16** (smallest subnormal `5.96e-8`), `10E-18` underflows to exact `0` (`vBetaM = 0`); if `vBetaR` also underflows to `0`, `0 / 0 = NaN` spreads across the entire `HalfFloatType` `envRT` during `PMREMGenerator`'s prefilter blur, turning **every `MeshStandardMaterial`/`MeshStandardNodeMaterial` (road, buildings, cars)** pure black until reload while `Lambert`/`Basic` (people, palms, signs) remain unaffected. On this NVIDIA desktop card those intermediates stay FP32 so `NaN` never appears.
+  3. **Other code paths that touch ONLY Standard materials:**
+     - `GameSky.bakeEnvironment` (`src/webgpu/game/gameSky.ts:1083`) re-bakes into the **same `this.envRT`**, so any transient `NaN` or iOS Metal texture-reuse fault persists across subsequent frames (`worldSkylight` at `examples/curbside-city/game.ts:868` binds `scene.environment` onto road/building Standard materials, and cars sample `scene.environment` directly at `1.0`).
+     - `worldSwap.ts:189` (`letGoOfTextures`) adds `scene.environment` to its disposal set during map swaps (not triggered while idling 20 s after opening the City).
+
+### Next
+- Job 23: benchmarking `origin/wip/smooth` @ `dedac5c7` and tracing the two `rc.60` WebGL `high` stalls (`1.5 s` City, `2.1 s` Northridge).
+
+### Blocked / Questions
+- None.
+
 ## 2026-12-24 — Job 6 check: live Curbside bumped to `v9.0.0-rc.60` (`20/20` clean, `0` errors; 2 WebGL `high` stalls flagged)
 
 Report only (zero Curbside edits). Audited all 5 maps (`city`, `sterling`, `lowkey`, `northridge`, `testlake`) × `phone` & `high` × WebGPU & WebGL 2 (fresh browser profile, Quadro P1000, Chromium `153.0.8010.12`; `1.5 s` post-load settle + `8 s` driving sample). GitHub Pages flipped from `9.0.0-rc.59` to `9.0.0-rc.60` mid-audit; re-ran the 6 configs that loaded on `rc.59` so the table below is a consistent `20/20` `rc.60` snapshot.
