@@ -90,7 +90,7 @@ Northridge at night, and under snow:
 
 These come from a software renderer, so they show how it looks and not how fast it is.
 
-The kinds are in `src/webgpu/foliage/foliageKinds.ts`. New trunks, boulders, logs and hedges get colliders. `tests/curbsideFoliage.test.ts` fails if one lands in a road, a wall or the sea. A draw holds one kind at one distance, so keep a place to about eight kinds of tree and as many low plants: a phone has 165 draws for the whole game.
+The kinds are in `src/webgpu/foliage/foliageKinds.ts`. New trunks, boulders, logs and hedges get colliders, and keep clear of the map's bays, parked cars, telephones and job spots. `tests/curbsideFoliage.test.ts` fails if one lands there, in a road, a wall or the sea. On a map someone edited only `standIns` and `cover` grow: the rest is laid out for the published streets. A draw holds one kind at one distance, so keep a place to about eight kinds of tree and as many low plants: a phone has 165 draws for the whole game.
 
 ## Kits
 

@@ -147,6 +147,7 @@ export const city: CurbsidePlace = {
       tree_round: { mix: [['maple', 3], ['oakBroad', 2], ['birch', 1]], tall: [5.4, 7] },
       tree_tall: { mix: [['spruce', 1], ['cedar', 1]], tall: [5.8, 7.4] },
       palm: { mix: [['palm', 2], ['palmTall', 1]], tall: [7.4, 9] },
+      flame_tree: { mix: [['flameTree', 1]], tall: [4.8, 6] },
       hedge: { mix: [['hedge', 1]], tall: [0.95, 1.05], run: [2.8, 0.85] },
       shrub: { mix: [['shrub', 1]], tall: [0.8, 1.05] },
       shrub_flower: { mix: [['flowerShrub', 1]], tall: [0.8, 1.05] },

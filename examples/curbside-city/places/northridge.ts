@@ -160,6 +160,8 @@ export const northridge: CurbsidePlace = {
       aspen: { mix: [['aspen', 3], ['birch', 1]], tall: [6.4, 8.6] },
       cedar: { mix: [['cedar', 1]], tall: [9.4, 12.2] },
       fir_tall: { mix: [['firTall', 1]], tall: [12, 14.5] },
+      // Main Street's own trees.
+      tree_tall: { mix: [['aspen', 2], ['birch', 1]], tall: [4.6, 5.4] },
       snag: { mix: [['snag', 1]], tall: [6.4, 8.8] },
       fern: { mix: [['fern', 1]], tall: [0.45, 0.75] },
       salal: { mix: [['shrub', 1]], tall: [0.6, 1] },

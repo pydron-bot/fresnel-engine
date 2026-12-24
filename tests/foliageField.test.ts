@@ -146,6 +146,16 @@ describe('foliage field', () => {
     f.dispose();
   });
 
+  it('has tall cover standing before it can be seen', () => {
+    const cells = new Set<string>();
+    const f = make({ plants: [], kinds: ['grass', 'tallGrass'], cover: (x, z) => { cells.add(`${x},${z}`); return [{ kind: 'tallGrass', x: x + 16, y: 0, z: z + 16, turn: 0, scale: 1, seed: 0 }]; } });
+    const sees = FOLIAGE_KINDS.tallGrass.reach * FOLIAGE_BUDGETS.phone.low;
+    expect(sees).toBeGreaterThan(FOLIAGE_BUDGETS.phone.cover);
+    for (let i = 0; i < 20; i++) f.update(camera(3, 2, 3, 3, 2, 0), 390);
+    for (let z = -64; z <= 64; z += 32) for (let x = -64; x <= 64; x += 32) if (Math.hypot(x + 13, z + 13) < sees) expect(cells.has(`${x},${z}`), `${x},${z}`).toBe(true);
+    f.dispose();
+  });
+
   it('colours leaves by season, flowers by kind, and drops them in winter', () => {
     const one = (kind: FoliagePlant['kind'], season: 'summer' | 'autumn' | 'winter', extra: Partial<FoliagePlant> = {}) => {
       const f = make({ plants: [{ kind, x: 0, y: 0, z: -12, turn: 0, scale: 1, seed: 0.5, ...extra }], season });

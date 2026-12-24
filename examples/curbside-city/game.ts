@@ -103,7 +103,7 @@ import {
 import { ParityModalController, type CurbsideSettings } from './parityUi';
 import { drivingShaping, handlingTuning, sanitizeHandling } from './handlingSettings';
 import { plantedDistrict } from './districtPlanting';
-import { CurbsideFoliage, standsIn } from './foliage/index';
+import { CurbsideFoliage, editedFoliage, standsIn } from './foliage/index';
 import { enhanceCurbsideVisualParity } from './curbsideWorld';
 import { CurbsideCameraRig, CURBSIDE_FOLLOW_RATE } from './curbsideCamera';
 import {
@@ -3215,7 +3215,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   }
 
   // What grows here (`foliage/`): the map's plants and woods, and what the place plants besides.
-  const foliage = place.foliage ? new CurbsideFoliage(place.foliage, { map: cityData, props: cityBuildData.props, graph: visualParity.island.graph, field: visualParity.island.field, forest: visualParity.island.forest }, pipeline.tier) : null;
+  const foliage = place.foliage ? new CurbsideFoliage(custom ? editedFoliage(place.foliage) : place.foliage, { map: cityData, props: cityBuildData.props, graph: visualParity.island.graph, field: visualParity.island.field, forest: visualParity.island.forest }, pipeline.tier) : null;
   if (foliage) {
     scene.add(foliage.group);
     foliage.solids.forEach((f, i) => {
@@ -9625,9 +9625,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         // `ubStreetLight`); added once, before the warm-up compiles them.
         addWorldLightTo(scene);
         addWorldLightTo(weaponsPrewarm);
+        foliage?.prepare(pipeline.renderer);
         // Phase 6: the see-through cut in the City's buildings and Northridge's crowns, before they compile.
         applySeeThrough(currentMapId, [city.group, ...(cityNeon ? [cityNeon.group] : []), ...scene.children.filter((c) => c.name === 'curbside-visual-parity' || c.name === 'curbside-city-look' || c.name === 'curbside-foliage')]);
-        foliage?.prepare(pipeline.renderer);
         lightWorldFromSky();
         // 6.9.0: the effects layer's flipbook atlases, so the prewarm draws (and uploads) them.
         await loadFxAtlases();

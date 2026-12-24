@@ -216,6 +216,8 @@ export class FoliageField {
   private readonly atlas: Atlas | null;
   private readonly budget: FoliageBudget;
   private readonly cover: FoliageFieldOptions['cover'];
+  /** How far ground cover is made: the budget's distance, or further where one of its kinds is seen from further. */
+  private readonly coverReach: number;
   private readonly season: FoliageSeason;
 
   private readonly uEye = uniform(new THREE.Vector3());
@@ -240,6 +242,7 @@ export class FoliageField {
   constructor(o: FoliageFieldOptions) {
     this.budget = o.budget;
     this.cover = o.cover;
+    this.coverReach = o.budget.cover <= 0 ? 0 : greater(o.budget.cover, ...(o.kinds ?? []).map((k) => FOLIAGE_KINDS[k]).filter((k) => !k.tree).map((k) => k.reach * o.budget.low + MOVE));
     this.season = o.season ?? 'summer';
     this.group.name = 'foliage';
     const ids = [...new Set([...o.plants.map((p) => p.kind), ...(o.kinds ?? [])])];
@@ -361,7 +364,7 @@ export class FoliageField {
     let most = 0;
     for (const sum of all.values()) most = greater(most, sum);
     // Cover is made as it is reached: room for a cell's cap over the ground it can stand on.
-    if (this.cover && kind >= 0 && !this.kinds[kind].tree) most += Math.ceil(((this.budget.cover * 2 + CELL * 2) / CELL) ** 2) * COVER_PER_KIND;
+    if (this.cover && kind >= 0 && !this.kinds[kind].tree) most += Math.ceil(((this.coverReach * 2 + CELL * 2) / CELL) ** 2) * COVER_PER_KIND;
     return greater(1, most);
   }
 
@@ -415,7 +418,7 @@ export class FoliageField {
 
   /** Make the cover of cells that came near, two at most in a frame, and forget those left behind. */
   private growCover(eye: THREE.Vector3): boolean {
-    const cover = this.cover, reach = this.budget.cover;
+    const cover = this.cover, reach = this.coverReach;
     if (!cover || reach <= 0) return false;
     let made = 0;
     const x0 = Math.floor((eye.x - reach) / CELL), x1 = Math.floor((eye.x + reach) / CELL);

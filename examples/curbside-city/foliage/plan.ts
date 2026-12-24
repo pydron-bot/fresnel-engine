@@ -100,7 +100,7 @@ export interface PlaceFoliage {
 }
 
 export interface FoliageSite {
-  map: Pick<CityMapFile, 'lots' | 'pads' | 'surfaces' | 'seed'>;
+  map: Pick<CityMapFile, 'lots' | 'pads' | 'surfaces' | 'seed'> & Partial<Pick<CityMapFile, 'places' | 'content'>> & { parking?: readonly { x: number; z: number }[] };
   /** Every prop placed, the map file's and the ones the game adds. */
   props: readonly MapPropDef[];
   graph: RoadGraph;
@@ -122,6 +122,21 @@ const RURAL_NAMES = Object.entries(RURAL).reduce<string[]>((a, [name, i]) => { a
 /** The sidewalk a road has unless it is a country one. */
 const WALK = 3;
 const TAU = Math.PI * 2;
+
+/**
+ * What a place grows on a map someone edited: its plants for the map's own, and its ground cover. The rest is laid out
+ * for the published streets, and would put trees where the map's author put none.
+ */
+export const editedFoliage = ({ rows: _rows, beds: _beds, gardens: _gardens, woods: _woods, ...rest }: PlaceFoliage): PlaceFoliage => rest;
+
+/** Every spot the map's data names under `o`: where people wake, park, answer a phone or do a job. */
+function spots(o: unknown, out: { x: number; z: number }[] = []): { x: number; z: number }[] {
+  if (!o || typeof o !== 'object') return out;
+  const p = o as { x?: unknown; z?: unknown };
+  if (typeof p.x === 'number' && typeof p.z === 'number') out.push({ x: p.x, z: p.z });
+  for (const v of Object.values(o)) spots(v, out);
+  return out;
+}
 
 /** The place's plant for a prop's kind, if it has one. */
 export const standsIn = (f: PlaceFoliage | undefined, kind: string): boolean => !!f && kind in f.standIns;
@@ -162,7 +177,7 @@ function pick<T>(mix: readonly (readonly [T, number])[], roll: number): T {
   return mix[mix.length - 1][0];
 }
 
-/** What is in the way: roads and their sidewalks, lots, pads, props, and what has been planted. */
+/** What is in the way: roads and their sidewalks, lots, pads, props, parked cars, places to be, and what has been planted. */
 export class Clearings {
   private readonly boxes = new Map<number, { x: number; z: number; hx: number; hz: number; c: number; s: number }[]>();
   private readonly discs = new Map<number, { x: number; z: number; r: number }[]>();
@@ -176,6 +191,8 @@ export class Clearings {
       this.each(b.x - reach, b.z - reach, b.x + reach, b.z + reach, (k) => { const l = this.boxes.get(k); if (l) l.push(box); else this.boxes.set(k, [box]); });
     }
     for (const p of site.props) this.stand(p.x, p.z, p.kind === 'hedge' ? 1 : p.kind === 'streetlamp' || p.kind === 'hydrant' ? 0.5 : 0.8);
+    // Room for a car, a fire engine's too.
+    for (const p of [...spots(site.map.places), ...spots(site.map.parking), ...spots(site.map.content)]) this.stand(p.x, p.z, 2.6);
   }
   private each(x0: number, z0: number, x1: number, z1: number, f: (key: number) => void): void {
     for (let x = Math.floor(x0 / 16); x <= Math.floor(x1 / 16); x++) for (let z = Math.floor(z0 / 16); z <= Math.floor(z1 / 16); z++) f(x * 4096 + z);
@@ -202,7 +219,7 @@ export class Clearings {
     }
     if (props <= 0) return true;
     let clear = true;
-    this.each(x - props - 2, z - props - 2, x + props + 2, z + props + 2, (k) => {
+    this.each(x - props - 3, z - props - 3, x + props + 3, z + props + 3, (k) => {
       for (const d of this.discs.get(k) ?? []) if ((d.x - x) ** 2 + (d.z - z) ** 2 < (d.r + props) ** 2) clear = false;
     });
     return clear;

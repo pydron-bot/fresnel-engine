@@ -46,7 +46,8 @@ export class CurbsideFoliage {
   private readonly noBoat = new THREE.Vector4();
   private readonly sun = new THREE.Color();
   private field: FoliageField;
-  private pictured = false;
+  /** The tier the field was made for. */
+  private grown: QualityTier | null = null;
 
   constructor(private readonly spec: PlaceFoliage, site: FoliageSite, private tier: QualityTier) {
     this.group.name = 'curbside-foliage';
@@ -58,28 +59,28 @@ export class CurbsideFoliage {
   get stats(): FoliageStats { return this.field.stats; }
 
   private grow(): FoliageField {
+    this.grown = this.tier;
     const field = new FoliageField({
       budget: budgetFor(this.tier), plants: this.plan.plants, kinds: this.plan.coverKinds, cover: this.plan.cover,
       season: this.spec.season, wind: this.wind, dress: addWorldLight, name: MATERIAL,
     });
     field.tone(...(this.spec.tone ?? TONE));
     this.group.add(field.group);
-    this.pictured = false;
     return field;
   }
 
-  /** Another quality tier: the same plants, drawn to its budget. Before the prewarm that follows. */
-  setTier(tier: QualityTier): void {
-    if (tier === this.tier) return;
-    this.tier = tier;
-    this.field.dispose();
-    this.field = this.grow();
-  }
+  /**
+   * Another quality tier: the same plants, drawn to its budget. The next `prepare` changes over, so that until the
+   * loading screen is up the old ones stand, and no frame shows trees without their pictures or compiles new materials.
+   */
+  setTier(tier: QualityTier): void { this.tier = tier; }
 
-  /** Take the trees' pictures, behind the loading screen. */
+  /** Behind the loading screen, before anything compiles: change to the tier asked for, and take the trees' pictures. */
   prepare(renderer: THREE.WebGPURenderer): void {
-    if (this.pictured) return;
-    this.pictured = true;
+    if (this.tier !== this.grown) {
+      this.field.dispose();
+      this.field = this.grow();
+    }
     this.field.prepare(renderer);
   }
 
