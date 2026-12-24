@@ -51,9 +51,10 @@ import { CrowdNavigation } from 'fresnel-engine/urban';
 import { VehicleActor } from 'fresnel-engine/vehicles';
 import { ShieldDomes } from 'fresnel-engine/combat';
 import { PrintedConstruction } from 'fresnel-engine/stylized';
+import { installOffline } from 'fresnel-engine/offline';
 
 if (ENGINE_VERSION !== ${JSON.stringify(manifest.version)}) throw Error('Stale packaged version');
-for (const symbol of [GamePipeline, CrowdImpact, GhostTrack, MobileDetailBudget, createBayWeatherState, createReachLayer, VehicleActor, ShieldDomes, PrintedConstruction]) {
+for (const symbol of [GamePipeline, CrowdImpact, GhostTrack, MobileDetailBudget, createBayWeatherState, createReachLayer, VehicleActor, ShieldDomes, PrintedConstruction, installOffline]) {
   if (typeof symbol !== 'function') throw Error('Missing public runtime export');
 }
 const replay=new GhostTrack();
@@ -68,7 +69,7 @@ const crowd = new CrowdNavigation({minX:-4,maxX:4,minZ:-2,maxZ:2});
 crowd.add({x:-2,z:0}, {x:2,z:0});
 crowd.update(1/60);
 if (!(crowd.agents[0].x > -2)) throw Error('Packaged navigation failed');
-console.log('Fresnel', ENGINE_VERSION, 'all eight ESM entry points loaded');
+console.log('Fresnel', ENGINE_VERSION, 'runs from its ESM entry points');
 `,
   );
   // Every name in scripts/api/api.json, from every entry point: the runtime has the values and nothing else, and the
@@ -80,8 +81,7 @@ console.log('Fresnel', ENGINE_VERSION, 'all eight ESM entry points loaded');
   const packaged = Object.keys(entryPoints(manifest)).sort();
   if (packaged.join() !== entries.map((e) => e.entry).sort().join()) throw Error('api.json and package.json name different entry points');
   const total = entries.reduce((n, e) => n + e.names.length, 0);
-  writeFileSync(
-    join(consumer, 'every.mts'),
+  const every = (entries) =>
     entries.map((e, i) => `import * as e${i} from '${e.entry}';`).join('\n') +
       `
 const entries: [string, object, string[]][] = [
@@ -93,8 +93,10 @@ for (const [entry, module, names] of entries) {
   if (missing.length || extra.length) throw Error(entry + ' is missing [' + missing + '] and has unlisted [' + extra + ']');
 }
 console.log('Every listed value is there, from', entries.length, 'entry points');
-`,
-  );
+`;
+  writeFileSync(join(consumer, 'every.mts'), every(entries));
+  // The Vite plugin runs in a game's build, never in the game.
+  writeFileSync(join(consumer, 'browser.mts'), every(entries.filter((e) => e.entry !== 'fresnel-engine/vite')));
   writeFileSync(
     join(consumer, 'types.mts'),
     entries
@@ -126,7 +128,7 @@ export const native = (pipeline: GamePipeline): boolean => pipeline.isWebGPU;
       verbatimModuleSyntax: true,
       outDir: moduleResolution,
     };
-    writeFileSync(join(consumer, 'tsconfig.json'), JSON.stringify({ compilerOptions, files: ['consumer.mts', 'every.mts', 'types.mts'] }));
+    writeFileSync(join(consumer, 'tsconfig.json'), JSON.stringify({ compilerOptions, files: ['consumer.mts', 'every.mts', 'browser.mts', 'types.mts'] }));
     node('node_modules/typescript/bin/tsc', '--project', 'tsconfig.json');
     console.log('Strict type check passed with', moduleResolution);
     node(moduleResolution + '/consumer.mjs');
@@ -146,13 +148,13 @@ export const native = (pipeline: GamePipeline): boolean => pipeline.isWebGPU;
       minify: false,
       modulePreload: false,
       chunkSizeWarningLimit: Infinity,
-      rollupOptions: { input: ['consumer', 'every'].map((name) => join(consumer, 'Bundler', name + '.mjs')), output: { entryFileNames: '[name].mjs' } },
+      rollupOptions: { input: ['consumer', 'browser'].map((name) => join(consumer, 'Bundler', name + '.mjs')), output: { entryFileNames: '[name].mjs' } },
     },
   });
   // Nothing is installed here, so an import the bundler left behind fails.
   node(join(alone, 'consumer.mjs'));
-  node(join(alone, 'every.mjs'));
-  console.log('A production bundle of every entry point runs on its own');
+  node(join(alone, 'browser.mjs'));
+  console.log('A production bundle of every entry point for the browser runs on its own');
 } finally {
   for (const dir of [consumer, alone]) rmSync(dir, { recursive: true, force: true });
 }

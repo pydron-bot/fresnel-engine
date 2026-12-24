@@ -15,7 +15,7 @@ Use the scenes below for a quick functional check. For release qualification, [r
 
 ## Integrating the candidate
 
-Use Node 24. From the repository run `npm ci`, `npm run build` and `npm run test:package`. To test another project, run `npm pack` and install the resulting tarball there with matching Three.js r186 and its types. The [packaging guide](packaging9.md) covers module resolution. The candidate is distributed here through source and the showcase. Pin the revision when using preview APIs.
+Use Node 24. From the repository run `npm ci`, `npm run build` and `npm run test:package`. `npm run test:external` goes further: it [builds and plays a whole game](external-game.md) on the packed library. To test another project, run `npm pack` and install the resulting tarball there with matching Three.js r186 and its types. The [packaging guide](packaging9.md) covers module resolution. The candidate is distributed here through source and the showcase. Pin the revision when using preview APIs.
 
 The character kit owns `createReachLayer` and `createBalanceTrial`. If you tried the 8.18 development snapshot, update the reach import to `fresnel-engine/characters`. Use `fresnel-engine/urban` for `CrowdNavigation`. The experimental entry point includes `WheelDynamics`, `WorldLod`, `FrameWindow`, `createBayAuthority`, `moonDirection` and graph helpers.
 

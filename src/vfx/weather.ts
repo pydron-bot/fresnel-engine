@@ -7,7 +7,7 @@
  *    (`MeshBasicNodeMaterial`, fading towards the tail); snow is a `PointSpriteCloud` with world-space flake size.
  */
 import * as THREE from 'three/webgpu';
-import { abs, attribute, cameraPosition, cross, exp, float, Fn, length, mix, normalize, positionGeometry, select, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { abs, attribute, cameraPosition, cross, exp, float, Fn, length, min, mix, normalize, positionGeometry, positionWorld, select, smoothstep, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { SeededRandom } from '../core/random';
 import { billboardCorner, PointSpriteCloud } from './particles';
 import { keepSceneVelocity } from '../webgpu/post/velocity';
@@ -118,7 +118,9 @@ export class WeatherSystem {
       const along = head.xyz.add(streak.mul(float(1).sub(t)));
       // Widened across the streak as seen (seen end-on from above, a streak along the camera's right would vanish).
       const across = normalize(cross(streak, cameraPosition.sub(along)).add(billboardCorner(vec3(0, 0, 0), vec2(1e-3, 0))));
-      const width = this.uRainWidth.add(this.uRainPx.mul(length(cameraPosition.sub(along))));
+      const away = length(cameraPosition.sub(along));
+      // Near drops get no wider than three or four pixels, or they'd be planks.
+      const width = min(this.uRainWidth, away.mul(0.0035)).add(this.uRainPx.mul(away));
       const drop = along.add(across.mul(positionGeometry.x.mul(width)));
       // A splash ring: the quad flat on the ground round it.
       const ring = head.xyz.add((vec3 as any)(positionGeometry.x.mul(ringR).mul(2), 0, positionGeometry.y.mul(ringR).mul(-2))); // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -126,7 +128,9 @@ export class WeatherSystem {
     })();
     this.rainMat.colorNode = Fn(() => {
       const across = abs(uv().x.mul(2).sub(1));
-      const streakA = float(1).sub(across).mul(mix(float(0.15), float(2.0), t)).mul(opacity);
+      // A drop right at the lens would be a white bar across the picture: it fades out over the last few metres.
+      const clear = smoothstep(1, 4, length(cameraPosition.sub(positionWorld)));
+      const streakA = float(1).sub(across).mul(mix(float(0.15), float(2.0), t)).mul(opacity).mul(clear);
       // Thin, faint and fading as it grows (0.06 → 0.27 m): big white rings read as bubbles at night.
       const r = length(uv().mul(2).sub(1));
       const k = r.sub(0.75).mul(9);

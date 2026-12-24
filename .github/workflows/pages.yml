@@ -6,7 +6,8 @@
 #  3. `build`: the demos and both offline games, uploaded once as `dist-demo/`.
 #  4. `studio`: the editors, from source. `play`: the games and the built Studio, by touch and key, offline and through
 #     an update. `smoke`: every page on both renderers. `bench`: Curbside's phone budgets, and what `high` builds while loading.
-#  5. `deploy`: publishes `dist-demo/` to GitHub Pages on pushes to `main` once every check passes.
+#  5. `external-game`: installs the packed library outside this repository and plays Storm Rescue built on it.
+#  6. `deploy`: publishes `dist-demo/` to GitHub Pages on pushes to `main` once every check passes.
 # The browsers draw in software (scripts/headless-gpu.mjs): they say whether something works, never how fast it is or
 # how it sounds. docs/roadmap/support.md lists what each check covers and what still needs a person with a device.
 name: Build, Test & Deploy to GitHub Pages
@@ -268,6 +269,24 @@ jobs:
           ARGS: ${{ matrix.args }}
         run: node scripts/bench.mjs --page=curbside-city $ARGS
 
+  # The packed library, installed outside this repository, has to make a whole game: play, offline, update, roll back.
+  external-game:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/browser
+        with:
+          site: 'false'
+      - run: npm run build
+      - run: npm run test:external -- --out=external-shots
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: external-game-screenshots
+          path: external-shots
+          if-no-files-found: ignore
+
   pictures:
     needs: build
     runs-on: ubuntu-latest
@@ -311,7 +330,7 @@ jobs:
 
   deploy:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: [check, test, build, studio, play, upgrade, smoke, bench, pictures]
+    needs: [check, test, build, studio, play, upgrade, smoke, bench, pictures, external-game]
     runs-on: ubuntu-latest
     environment:
       name: github-pages

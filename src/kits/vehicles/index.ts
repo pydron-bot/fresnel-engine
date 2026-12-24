@@ -10,6 +10,14 @@
 export { VehicleActor, type VehicleInput, type VehiclePaintMode } from '../../physics/vehicle';
 export { BoatActor, type BoatInput } from '../../physics/boat';
 export {
+  BuoyantHull,
+  LIFEBOAT_HULL,
+  type HullInput,
+  type HullSlam,
+  type HullSpec,
+  type HullWater,
+} from '../../physics/buoyantHull';
+export {
   stepVehicle,
   launch as launchVehicle,
   createVehicleState,
