@@ -857,7 +857,7 @@ export class MapCityBuilder {
       return g;
     };
 
-    for (const e of opts.skipPaving ? [] : this.graph.edges) {
+    for (const e of opts.skipPaving ? [] : [...this.graph.edges, ...this.graph.shut]) {
       if (e.from > e.to) continue; // draw undirected segment once
       const a = this.graph.nodes[e.from];
       const b = this.graph.nodes[e.to];
