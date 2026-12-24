@@ -282,7 +282,8 @@ export function modelGeometry(gltfs: ReadonlyArray<{ scene: THREE.Object3D } | n
 
 /**
  * Many models (the forest, the mountains' foot) drawn near a focus only: one instanced mesh per kind, refilled with
- * the pieces within `radius` of the focus whenever it has moved a few metres. Draws only the kinds in reach.
+ * the pieces within `radius` of the focus whenever it has moved a few metres. Draws only the kinds in reach. `shape`
+ * may finish a model's geometry before it is drawn.
  */
 export class NearModels {
   readonly group = new THREE.Group();
@@ -291,7 +292,7 @@ export class NearModels {
   private lastZ = Number.NaN;
   private static readonly CELL = 64;
 
-  constructor(gltfs: ReadonlyArray<{ scene: THREE.Object3D } | null>, items: readonly ScaledPlacement[], private readonly radius: number, material: THREE.Material, castShadow: boolean, cap = 2048) {
+  constructor(gltfs: ReadonlyArray<{ scene: THREE.Object3D } | null>, items: readonly ScaledPlacement[], private readonly radius: number, material: THREE.Material, castShadow: boolean, cap = 2048, shape: (g: THREE.BufferGeometry, kind: string) => THREE.BufferGeometry = (g) => g) {
     this.group.name = 'island-near-models';
     const byKind = new Map<string, ScaledPlacement[]>();
     for (const p of items) {
@@ -300,8 +301,10 @@ export class NearModels {
       l.push(p);
     }
     for (const [kind, list] of byKind) {
-      const geo = modelGeometry(gltfs, kind);
-      if (!geo) continue;
+      const model = modelGeometry(gltfs, kind);
+      if (!model) continue;
+      const geo = shape(model, kind);
+      if (geo !== model) model.dispose();
       const cells = new Map<number, number[]>();
       list.forEach((p, i) => {
         const k = Math.floor(p.x / NearModels.CELL) * 8192 + Math.floor(p.z / NearModels.CELL);
