@@ -3976,6 +3976,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   let lastHour = clock.hour;
   const onDuty = (): boolean => missionEngine.activeJob !== null || activeRaceIdx >= 0 || sideJobs.taxiActive || sideJobs.serviceRole !== 'none' || chaosRun.active || frenzyEngine.active !== null;
   const eventAreaAt = (x: number, z: number): string => areaTitle(city.areaMap.lookup(x, z).name || currentMapMeta.name);
+  /** Animals an event has now. */
+  const eventBeasts = new Set<(typeof wildlife.animals)[number]>();
   const events = new CurbsideEvents({
     scene,
     life: place.life,
@@ -4046,9 +4048,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       shark: (at) => { if (livingCity.sharkSystem) livingCity.sharkSystem.lead = at; },
       hasShark: () => livingCity.sharkSystem !== null,
       beast: (kind, x, z, back) => {
-        if (back) return null;
-        const a = wildlife.animals.find((w) => w.kind === kind && w.mode !== 'down');
+        if (back) { eventBeasts.delete(back); return null; }
+        const a = wildlife.animals.find((w) => w.kind === kind && w.mode !== 'down' && !eventBeasts.has(w));
         if (!a) return null;
+        eventBeasts.add(a);
         a.x = x;
         a.z = z;
         return a;

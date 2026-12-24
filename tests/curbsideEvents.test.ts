@@ -1,18 +1,22 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { CATALOGUE } from '../examples/curbside-city/events/catalogue';
+import { PLACES } from '../examples/curbside-city/places/index';
 import { SETTING, expectNoTrace, staged, steal } from './helpers/curbsideTown';
 
 // Let the test runner hear from us between tests: a minute without a word and it gives this file up.
 afterEach(() => new Promise<void>((done) => setTimeout(done, 0)));
 
+/** The country's, and each place's own. */
+const EVENTS = [...CATALOGUE, ...Object.values(PLACES).flatMap((p) => p.life.events ?? [])];
+
 describe('the catalogue', () => {
   it('has at least twenty-four different events, every one of them for somewhere', () => {
     expect(CATALOGUE.length).toBeGreaterThanOrEqual(24);
-    expect(new Set(CATALOGUE.map((e) => e.id)).size).toBe(CATALOGUE.length);
-    for (const id of Object.keys(SETTING)) expect(CATALOGUE.some((e) => e.id === id), id).toBe(true);
+    expect(new Set(EVENTS.map((e) => e.id)).size).toBe(EVENTS.length);
+    for (const id of Object.keys(SETTING)) expect(EVENTS.some((e) => e.id === id), id).toBe(true);
   });
 
-  describe.each(CATALOGUE.map((e) => e.id))('%s', (id) => {
+  describe.each(EVENTS.map((e) => e.id))('%s', (id) => {
     it('happens, ends by itself and leaves nothing behind', () => {
       const t = staged(id);
       let most = 0;

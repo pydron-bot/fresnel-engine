@@ -1142,9 +1142,9 @@ export class WildlifeHerdSystem {
           a.z += Math.cos(a.heading) * a.speed * safeDt;
           a.scale = Math.max(0.05, a.timer / 4.0);
           if (a.timer <= 0) {
-// No branch over the lake: gone, and back elsewhere.
+            // No branch over the lake: gone, and back elsewhere.
             if (this.stands && !this.stands(a.x, a.z)) a.x += 400;
-                        a.mode = 'perch';
+            a.mode = 'perch';
             a.y = PERCH_HEIGHT;
             a.scale = 1;
             a.timer = 8.0;

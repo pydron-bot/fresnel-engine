@@ -25,9 +25,11 @@ const PITCHES: readonly (readonly [number, number, number])[] = [[-346, -198, 0.
 /** The logging line, from the trestle's end to the mill; and what is left of it across the outlet. */
 const LINE: readonly (readonly [number, number])[] = [[-764, 372], [-722, 408], [-670, 438], [-612, 462], [-562, 476]];
 const LOST_LINE: readonly (readonly [number, number])[] = [[-836, 288], [-866, 246], [-886, 200]];
+/** The way the trains went: down the west shore, over the trestle and in to the mill. */
+export const LOGGING_LINE: readonly (readonly [number, number])[] = [...[...LOST_LINE].reverse(), ...LINE];
 
 /** Points every `step` m along a line, each with the way it goes. */
-function* along(line: readonly (readonly [number, number])[], step: number): Generator<{ x: number; z: number; rot: number }> {
+export function* along(line: readonly (readonly [number, number])[], step: number): Generator<{ x: number; z: number; rot: number }> {
   let left = step / 2;
   for (let i = 0; i + 1 < line.length; i++) {
     const [ax, az] = line[i], [bx, bz] = line[i + 1], l = Math.hypot(bx - ax, bz - az);

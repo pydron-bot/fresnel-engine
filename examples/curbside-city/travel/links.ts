@@ -46,6 +46,13 @@ export const LINKS: readonly Link[] = [
       { map: 'northridge', end: 'pass-end', road: { id: 'r9-pass', from: 'r9-a', via: [[62, 735], [62, 785]], at: [62, 1090], style: 'highway', width: 14, speed: 22 } },
     ],
   },
+  {
+    // Over Northridge's gorge and up between the peaks; into Northpass from the south, by its tunnel.
+    ends: [
+      { map: 'northridge', end: 'north-end', road: { id: 'r9-runon', from: 'gorge-n', via: [[6, -850], [6, -900]], at: [6, -1212], style: 'highway', width: 14, speed: 22 } },
+      { map: 'northpass', end: 'south-end' },
+    ],
+  },
 ];
 
 /** The places `map` has a road to, each with this map's end of it. */

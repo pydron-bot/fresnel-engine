@@ -38,17 +38,25 @@ export function town(id: CurbsideMapId, seed: number, o: { shops?: readonly Shop
   const log: string[] = [];
   const solids = new Set<string>();
   const state = { power: 0, fog: 0, guide: null as { x: number; z: number } | null, heli: false, shark: false, beast: false, busy: false, cash: 0, heat: 0, hurt: 0, remembered: 0, gossip: [] as string[] };
-  const bear = { mode: 'graze', timer: 0, x: 0, z: 0, heading: 0, goalX: 0, goalZ: 0, awayX: 0, awayZ: 0 } as WildlifeAnimal;
+  // One bear, one herd of four.
+  const beasts = ['bear', 'elk', 'elk', 'elk', 'elk'].map((kind) => ({ kind, mode: 'graze', timer: 0, x: 0, z: 0, heading: 0, goalX: 0, goalZ: 0, awayX: 0, awayZ: 0 }) as WildlifeAnimal);
+  const held = new Set<WildlifeAnimal>();
   const hooks: EventHooks = {
     toast: (t) => { log.push(`toast ${t}`); }, scanner: (t) => { log.push(`scanner ${t}`); }, say: (w, t) => { log.push(`${w}: ${t}`); }, sting: (n) => { log.push(`sting ${n}`); },
     pay: (n, why) => { state.cash += n; log.push(`$${n} ${why}`); }, heat: (n, why) => { state.heat += n; log.push(`heat ${n} ${why}`); }, hurt: (n) => { state.hurt += n; },
     drag: () => {}, shake: () => {}, sound: () => {}, loop: () => {}, blast: () => {}, sparks: () => {}, firework: () => {},
     solid: (k, at) => { if (at) solids.add(k); else solids.delete(k); }, guide: (to) => { state.guide = to; }, power: (_x, _z, r) => { state.power = r; }, fog: (n) => { state.fog = n; },
     heli: (at) => { state.heli = at !== null; }, heliFree: () => true, shark: (at) => { state.shark = at !== null; }, hasShark: () => id === 'lowkey',
-    beast: (_k, x, z, back) => { state.beast = !back; if (!back) { bear.x = x; bear.z = z; } return valley ? bear : null; },
+    beast: (kind, x, z, back) => {
+      if (back) held.delete(back);
+      const b = back || !valley ? undefined : beasts.find((q) => q.kind === kind && !held.has(q));
+      if (b) { held.add(b); b.x = x; b.z = z; }
+      state.beast = held.size > 0;
+      return b ?? null;
+    },
     gossip: (lines) => { state.gossip.push(...lines); }, remember: () => { state.remembered++; }, areaAt: () => 'the Docks', busy: () => state.busy,
   };
-  const events = new CurbsideEvents({ scene, hooks, life: { ...placeFor(id).life, events: o.extra }, seed, shops: o.shops });
+  const events = new CurbsideEvents({ scene, hooks, life: { ...placeFor(id).life, events: o.extra ?? placeFor(id).life.events }, seed, shops: o.shops });
   const deps = {
     dt: DT, simTime: 0, hour: 13, night: 0, playerX: eye.x, playerZ: eye.z, playerInCar: true, playerSpeed: 0,
     playerCarArch: 'sedan', sunDir: new THREE.Vector3(0, 1, 0), graph, traffic, crowd, pedModels: [], mapId: id, mountain: valley, wanted: 0, snow: 0,
@@ -88,10 +96,11 @@ export function steal(t: Town, car: TrafficAgent): void {
 }
 
 /** Where and when each event belongs, if not in the City on a dry Saturday at one o'clock. */
-export const SETTING: Record<string, { map?: CurbsideMapId; hour?: number; raining?: number; snow?: number; shore?: boolean; foot?: boolean }> = {
+export const SETTING: Record<string, { map?: CurbsideMapId; hour?: number; raining?: number; snow?: number; shore?: boolean; foot?: boolean; at?: readonly [number, number] }> = {
   'power-cut': { hour: 22 }, 'storm-fire': { raining: 0.9 }, 'ghost-car': { hour: 2 }, 'meteor-shower': { hour: 23 }, 'street-race': { hour: 22 },
   'crane-drop': { map: 'sterling' }, smugglers: { map: 'sterling', hour: 23 }, waterspout: { map: 'lowkey', shore: true }, 'shark-sighting': { map: 'lowkey', shore: true },
   'bear-bin': { map: 'northridge' }, avalanche: { map: 'northridge', snow: 0.8 }, rockslide: { map: 'northridge' }, 'lost-wallet': { foot: true }, tourists: { foot: true }, 'film-star': { hour: 20 },
+  'elk-crossing': { map: 'northpass' }, 'lost-hiker': { map: 'northpass' }, 'lookout-smoke': { map: 'northpass' }, 'night-train': { map: 'northpass', hour: 23.5, at: [-712, 348] },
 };
 
 export function setting(id: string, seed: number): Town {
@@ -102,6 +111,7 @@ export function setting(id: string, seed: number): Town {
   t.now.raining = s.raining ?? 0;
   t.deps.snow = s.snow ?? 0;
   if (s.foot) t.deps.playerInCar = false;
+  if (s.at) t.move(...s.at);
   // A straight coast 40 m along from the player.
   if (s.shore) { const x0 = t.eye.x + 40; t.deps.shore = (x) => x0 - x; }
   t.events.director.held = true;
