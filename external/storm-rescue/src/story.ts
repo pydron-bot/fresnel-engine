@@ -407,6 +407,7 @@ export class Story {
         this.emit({ type: 'boarded', id, from: h });
         if (h.people.length) continue;
         this.holds.splice(this.holds.indexOf(h), 1);
+        this.active = null;
         if (this.stage === 'adrift') this.say(`${id}Aboard` as LineSet);
         if (!this.holds.length) this.finishStage();
       } else {
