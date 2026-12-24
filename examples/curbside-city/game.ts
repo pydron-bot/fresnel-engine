@@ -263,6 +263,7 @@ import {
   type QualityTier,
   TimeOfDay,
   CYCLE_SECONDS,
+  inSteps,
 } from '../../src/index';
 import {
   createContactShadowTexture,
@@ -462,7 +463,7 @@ import { islandFlyer } from './island/ubTsl';
 import { Fireworks, Flyovers, ParkSpray, buildSearchlightHousings, drawSearchlights, planParkWater, planSearchlights, type ParkWaterMap } from './worldFx';
 import { CURBSIDE_AMBIENT, CURBSIDE_VIGNETTE_CSS, curbsideBloomForNight, curbsideGradeExposure, curbsideLookSettings } from './curbsideLook';
 import { graphFromMap } from './island/islandMap';
-import { bakeMapField } from './island/islandGround';
+import { mapFieldSteps } from './island/islandGround';
 import { createPowerLines, planMapPowerLines } from './island/powerLines';
 import { filterClutterForTier, planMapClutter } from './island/islandClutter';
 
@@ -843,17 +844,19 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   timer.lap('world: ramps, roads');
   await rest();
   const leftoverGraph = graphFromMap(cityData);
-  const leftoverField = bakeMapField(cityData, leftoverGraph);
+  await rest('the road graph');
+  const leftoverField = await inSteps(mapFieldSteps(cityData, leftoverGraph), rest);
   const mapPower = planMapPowerLines(cityData, leftoverGraph, leftoverField);
   const powerLinesMesh = createPowerLines(mapPower);
   scene.add(powerLinesMesh);
+  await rest('power lines');
   // One run of dice places what stands in all the yards: on the map as it was made, or a road laid later (`links.ts`)
   // would change them all.
   const linked = mapAsMade !== cityData;
   const madeGraph = linked ? graphFromMap(mapAsMade) : leftoverGraph;
-  const madeField = linked ? bakeMapField(mapAsMade, madeGraph) : leftoverField;
+  if (linked) await rest('the road graph');
+  const madeField = linked ? await inSteps(mapFieldSteps(mapAsMade, madeGraph), rest) : leftoverField;
   const offLinks = linked ? clearOfLinks(currentMapId) : () => true;
-  await rest('the ground, power lines');
   const allClutter = planMapClutter(mapAsMade, madeGraph, madeField, mapPower.poles, mapPower.solids, leftoverGraph).filter((c) => offLinks(c.x, c.z));
   const activeClutter = filterClutterForTier(allClutter, pipeline.tier);
   cityBuildData.props = [
@@ -913,7 +916,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   await host.breathe();
   timer.lap('(paint)');
   const placeKit = place.kit ? await host.wait(place.kit()) : null;
-  const visualParity = enhanceCurbsideVisualParity(scene, city, cityData, currentMapId, collision, cityNeon ? new Map(cityNeon.buildings.map((b, i) => [b.lot, { roof: cityNeon.looks[i].roof, colour: parseInt(roofColour(cityNeon.looks[i]).slice(1), 16) }])) : null, pipeline.tier, pipeline.isWebGPU ? 'webgpu' : 'webgl', !custom, placeKit);
+  const visualParity = await inSteps(enhanceCurbsideVisualParity(scene, city, cityData, currentMapId, collision, cityNeon ? new Map(cityNeon.buildings.map((b, i) => [b.lot, { roof: cityNeon.looks[i].roof, colour: parseInt(roofColour(cityNeon.looks[i]).slice(1), 16) }])) : null, pipeline.tier, pipeline.isWebGPU ? 'webgpu' : 'webgl', !custom, placeKit, { graph: leftoverGraph, field: leftoverField }), rest);
   /**
    * 6.10.1: past each map's edge what the original shows: the sea out to the fog (`island/islandGround.ts`, the City's
    * too), Northridge's mountains; over it the original's sky dome (`island/sky.ts`) in place of the engine's.
@@ -3336,7 +3339,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
   await rest('solids');
   // What grows here (`foliage/`): the map's plants and woods, and what the place plants besides.
-  const foliage = place.foliage ? new CurbsideFoliage(custom ? editedFoliage(place.foliage) : place.foliage, { map: cityData, props: cityBuildData.props, graph: visualParity.island.graph, field: visualParity.island.field, forest: visualParity.island.forest }, pipeline.tier) : null;
+  const foliage = place.foliage ? await inSteps(CurbsideFoliage.plant(custom ? editedFoliage(place.foliage) : place.foliage, { map: cityData, props: cityBuildData.props, graph: visualParity.island.graph, field: visualParity.island.field, forest: visualParity.island.forest }, pipeline.tier), rest) : null;
   if (foliage) {
     scene.add(foliage.group);
     foliage.solids.forEach((f, i) => {

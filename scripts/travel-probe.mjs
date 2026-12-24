@@ -23,7 +23,8 @@
  * `--turnback=0.2,0.6`: before each leg the next place is let go once it is that far along, each time, and must still
  * get ready afterwards. `--lose`: at the end the browser takes the GPU away; play must go on in the last place, with
  * the car where it was. `--menu` travels by the menu instead, `--old` by the one-after-the-other
- * switch (what every crossing was before), for comparison.
+ * switch (what every crossing was before), for comparison. `--profile=FILE`: a CPU profile of each leg, `%` in the name
+ * standing for its two places.
  *
  * Headless Chromium draws in software (SwiftShader): the figures say whether it holds together and how the work is
  * split, not how fast a phone or a PC is.
@@ -323,7 +324,7 @@ try {
         if (args.shots && shots++ % 6 === 5) await snap(`${from}-${to}-on-the-way`);
         if (Date.now() - started > TIMEOUT) throw new Error(`${leg}: not there after ${TIMEOUT / 1000} s (${JSON.stringify(s)}, ${JSON.stringify(await state(page))}); every 15 s: ${history.join(', ')}`);
       }
-      if (args.profile) writeFileSync(args.profile, JSON.stringify((await cdp.send('Profiler.stop')).profile));
+      if (args.profile) writeFileSync(args.profile.replace('%', `${from}-${to}`), JSON.stringify((await cdp.send('Profiler.stop')).profile));
       await snap(`${from}-${to}-over`);
       await page.waitForFunction(() => window.curbsideDemo?.loop?.isRunning, null, { timeout: TIMEOUT });
       const now = await state(page);
@@ -375,12 +376,15 @@ try {
       };
       r.boot = boot ?? (await lastBoot());
       r.hits = hits;
-      r.work = work;
+      r.work = work ?? ahead?.work;
       out.push(r);
       say(`${leg}: ${r.seamless ? 'on the road' : 'ONE AFTER THE OTHER'}; still ${r.stillMs} ms (${r.stillOnTheWayMs} on the way, ${r.stillGoingOverMs} going over), task ${r.taskMs} ms, slice ${r.longestStepMs} ms, ready in ${r.readyInS} s, frames ${r.frameMs} / ${r.frameWhilePreparingMs} ms, speed ${r.speedBefore} to ${r.speedAfter}, cars near ${now.traffic}, police ${now.police}, compiled in play ${later.inPlay}`);
       if (hits.length) console.log(`  the car lost ${hits.reduce((n, h) => n + h.lost, 0)} health in ${hits.length} frames: ${JSON.stringify(hits.slice(0, 6))}`);
       if (still > 500) console.log(`  the page in the longest still time, ms into it: on the way ${during.way.slice(0, 300)}; going over ${during.over.slice(0, 300)}`);
-      if (!boot) printBoot(r.boot);
+      if (!boot) {
+        printBoot(r.boot);
+        printWork(work = ahead?.work);
+      }
       if (later.inPlay) console.log(`  compiled in play: ${later.compiled.slice(-later.inPlay).join(', ')}`);
       if (was && !r.seamless) console.log(`  last seen of the next place: ${JSON.stringify(ahead)}; the car: ${JSON.stringify(last)}`);
       if (was) {

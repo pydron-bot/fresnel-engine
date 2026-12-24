@@ -12,7 +12,8 @@
  * cars, people and shots) are both cut from the same iso-line, so what you
  * see is where you stop. Pure data.
  */
-import { fill, signedDistance, type GroundShape } from './islandField';
+import { allAtOnce, type Steps } from '../../../src/core/steps';
+import { distanceSteps, eachRun, type GroundShape } from './islandField';
 
 /** (The original's `world/city.ts`, `world/lowKey.ts` and `world/mapFile.ts` pieces this needs.) */
 type Rect = { minX: number; minZ: number; maxX: number; maxZ: number };
@@ -82,7 +83,10 @@ export function gorgeHeight(d: number, depth = GORGE_DEPTH): number {
  * The relief of a map's grounds, or null with none. `open(x, z)`: an open
  * road crosses here (a bridge over a gorge): no wall.
  */
-export function bakeRelief(shapes: readonly GroundShape[], open: (x: number, z: number) => boolean = () => false): Relief | null {
+export const bakeRelief = (shapes: readonly GroundShape[], open?: (x: number, z: number) => boolean): Relief | null => allAtOnce(reliefSteps(shapes, open));
+
+/** {@link bakeRelief} in small steps. */
+export function* reliefSteps(shapes: readonly GroundShape[], open: (x: number, z: number) => boolean = () => false): Steps<Relief | null> {
   const mountains = shapes.filter((s) => s.kind === 'mountain');
   const gorges = shapes.filter((s) => s.kind === 'gorge');
   if (!mountains.length && !gorges.length) return null;
@@ -100,15 +104,17 @@ export function bakeRelief(shapes: readonly GroundShape[], open: (x: number, z: 
   const cols = Math.ceil((x1 - x0) / cell) + 2;
   const rows = Math.ceil((z1 - z0) / cell) + 2;
   const bounds = { x0: gx, z0: gz, x1: gx + cols * cell, z1: gz + rows * cell };
-  const dm = distanceTo(mountains, gx, gz, cell, cols, rows, bounds);
+  const dm = yield* distanceTo(mountains, gx, gz, cell, cols, rows, bounds);
   // Each depth of gorge on its own (the ravine, a dry creek); where they meet the deeper wins.
   const depths = [...new Set(gorges.map((s) => s.depth ?? GORGE_DEPTH))];
-  const dgs = depths.map((dd) => distanceTo(gorges.filter((s) => (s.depth ?? GORGE_DEPTH) === dd), gx, gz, cell, cols, rows, bounds) as Float32Array);
+  const dgs: Float32Array[] = [];
+  for (const dd of depths) dgs.push((yield* distanceTo(gorges.filter((s) => (s.depth ?? GORGE_DEPTH) === dd), gx, gz, cell, cols, rows, bounds))!);
   const n = cols * rows;
   const inside = new Float32Array(n);
   const height = new Float32Array(n);
   const gorge = new Uint8Array(n);
   for (let r = 0; r < rows; r++) {
+    if (r % 32 === 0) yield 'mountains: heights';
     for (let c = 0; c < cols; c++) {
       const i = r * cols + c;
       const m = dm ? dm[i] : -1e6;
@@ -127,8 +133,10 @@ export function bakeRelief(shapes: readonly GroundShape[], open: (x: number, z: 
     }
   }
   const relief: Relief = { minX: gx + cell / 2, minZ: gz + cell / 2, cell, cols, rows, inside, height, gorge, walls: [] };
+  yield 'mountains: heights';
   const segs = reliefEdges(relief);
   for (let k = 0; k < segs.length; k += 6) {
+    if (k % 1536 === 0) yield 'mountains: walls';
     const ax = segs[k], az = segs[k + 1], bx = segs[k + 2], bz = segs[k + 3];
     const len = Math.hypot(bx - ax, bz - az);
     if (len < 0.05) continue;
@@ -201,9 +209,8 @@ export function isoPolygon(rl: Relief, c: number, r: number, out: number[]): num
 function isoSegments(rl: Relief, c: number, r: number, out: number[]): void {
   const { cols, cell, inside: f } = rl;
   const a = f[r * cols + c], b = f[r * cols + c + 1], cc = f[(r + 1) * cols + c + 1], d = f[(r + 1) * cols + c];
+  if (a > 0 === b > 0 && b > 0 === cc > 0 && cc > 0 === d > 0) return;
   const ins = [a > 0, b > 0, cc > 0, d > 0];
-  const count = ins.filter(Boolean).length;
-  if (count === 0 || count === 4) return;
   const v = [a, b, cc, d];
   const px = [0, 1, 1, 0];
   const pz = [0, 0, 1, 1];
@@ -241,18 +248,16 @@ function isoSegments(rl: Relief, c: number, r: number, out: number[]): void {
  * BAND of them (not their shared sides, nor the grid's own edge), so the
  * iso-line is the outline, not the grid's steps. Null with no polygons.
  */
-function distanceTo(polys: readonly GroundShape[], gx: number, gz: number, cell: number, cols: number, rows: number, bounds: { x0: number; z0: number; x1: number; z1: number }): Float32Array | null {
+function* distanceTo(polys: readonly GroundShape[], gx: number, gz: number, cell: number, cols: number, rows: number, bounds: { x0: number; z0: number; x1: number; z1: number }): Steps<Float32Array | null> {
   if (!polys.length) return null;
   const mask = new Uint8Array(cols * rows);
-  for (const s of polys) {
-    const m = fill(s.poly, gx, gz, cell, cols, rows);
-    for (let i = 0; i < m.length; i++) if (m[i]) mask[i] = 1;
-  }
-  const sd = signedDistance(mask, cols, rows, cell);
+  for (const s of polys) eachRun(s.poly, gx, gz, cell, cols, rows, (from, to) => mask.fill(1, from, to));
+  const sd = yield* distanceSteps(mask, cols, rows, cell);
   const exact = new Float32Array(cols * rows).fill(Infinity);
   const inAny = (x: number, z: number) => polys.some((s) => pointIn(s.poly, x, z));
   const onBox = (x: number, z: number) => x < bounds.x0 + cell * 1.5 || x > bounds.x1 - cell * 1.5 || z < bounds.z0 + cell * 1.5 || z > bounds.z1 - cell * 1.5;
   for (const s of polys) {
+    yield 'mountains: outlines';
     const p = s.poly;
     const n = p.length / 2;
     for (let i = 0; i < n; i++) {

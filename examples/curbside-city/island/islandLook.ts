@@ -6,20 +6,21 @@
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { type QualityTier } from '../../../src/index';
+import { allAtOnce, type Steps } from '../../../src/core/steps';
 import { addWorldLight, pixelGlyphRows, type CityMapFile } from '../../../src/kits/urban/index';
-import { FOREST_KINDS, UNDER_KINDS, dressMountainFoot, forestIsland, forestSolids, scatterForest, type Forest, type ForestSolid } from './forest';
-import { createHighwayDressing, highwaySolids, liftForest, planHighway } from './highwayDressing';
+import { FOREST_KINDS, UNDER_KINDS, forestIsland, forestSolidSteps, forestSteps, mountainFootSteps, type Forest, type ForestSolid } from './forest';
+import { highwayDressingSteps, highwayPlanSteps, highwaySolids, liftForestSteps } from './highwayDressing';
 import type { ViewFollower } from '../../../src/webgpu/core/instanceCuller';
-import { bakeRelief, type Relief } from './relief';
+import { reliefSteps, type Relief } from './relief';
 import { graphFromMap } from './islandMap';
-import { createKerbs } from '../../../src/kits/urban/index';
-import { buildDecks, buildPavingGeometry, markHighwayJunctions, pavingKerbs, pavingMaterials, type PavingZones } from './islandPaving';
+import { kerbSteps } from '../../../src/kits/urban/index';
+import { buildDecks, markHighwayJunctions, pavingKerbSteps, pavingMaterials, pavingSteps, type PavingZones } from './islandPaving';
 import { ruralRoad, type RoadGraph } from './roadGraph';
 import { buildCityZones } from './cityGround';
 import { parkFlowers } from './parkFlowers';
 import { planIslandBuoys } from './islandBuoys';
-import { createIslandBuildings } from './islandBuildings';
-import { createIslandGround, islandBounds } from './islandGround';
+import { islandBuildingSteps } from './islandBuildings';
+import { islandBounds, islandGroundSteps } from './islandGround';
 import type { IslandField } from './islandField';
 import {
   NearModels,
@@ -47,6 +48,8 @@ export interface IslandLookOptions {
   assetQuery?: string;
   /** Active renderer backend (`'webgpu' | 'webgl'`) for native paving shader helpers. */
   backend?: 'webgpu' | 'webgl';
+  /** The map's roads and ground field, where someone has read and baked them already. */
+  made?: { graph: RoadGraph; field: IslandField };
 }
 
 export interface IslandLook {
@@ -75,15 +78,19 @@ export interface IslandLook {
 /** Contact shadows' texel (`islandGround.ts` AO_CELL), m. */
 const AO_CELL = 1.1;
 
-export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}): IslandLook {
+export const buildIslandLook = (map: CityMapFile, opts?: IslandLookOptions): IslandLook => allAtOnce(islandLookSteps(map, opts));
+
+/** {@link buildIslandLook} in small steps. */
+export function* islandLookSteps(map: CityMapFile, opts: IslandLookOptions = {}): Steps<IslandLook> {
   const group = new THREE.Group();
   group.name = 'curbside-island-look';
   const disposables: Array<{ dispose(): void }> = [];
-  const graph = graphFromMap(map);
+  const graph = opts.made?.graph ?? graphFromMap(map);
+  yield 'roads of the island';
   const city = graph.cityStreets;
   const country = graph.edges.some((E) => ruralRoad(E.kind));
 
-  const zones = city && opts.districtAt ? cityZones(map, graph, opts.districtAt) : null;
+  const zones = city && opts.districtAt ? yield* cityZones(map, graph, opts.districtAt) : null;
   if (zones) {
     disposables.push(zones.tex);
     if (zones.ao) disposables.push(zones.ao);
@@ -91,14 +98,17 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
   const ao = zones?.ao ? { tex: zones.ao, info: zones.aoInfo } : null;
 
   // The ground (`islandGround.ts`) on every map: land (the City's: its yards), sand, the sea or a lake, the country's grounds.
-  const ground = createIslandGround(map, graph, opts.tier ?? 'high', ao);
+  const ground = yield* islandGroundSteps(map, graph, opts.tier ?? 'high', ao, opts.made?.field);
   group.add(ground.mesh);
   disposables.push(ground);
-  const b = buildPavingGeometry(graph, map.pads ?? [], city);
+  yield 'the ground';
+  const b = yield* pavingSteps(graph, map.pads ?? [], city);
   buildDecks(b, graph);
   if (country) markHighwayJunctions(b, graph);
-  const geo = b.build();
+  yield 'the paving: decks';
+  const geo = yield* b.steps();
   b.splitGroups(geo);
+  yield 'the paving: its mesh';
   const hasMedian = graph.edges.some((E) => E.median > 0.1);
   const mats = pavingMaterials({ city, country, quay: placeFor(map.id).ground.quay, zones, glyph: pixelGlyphRows, backend: opts.backend, hasMedian });
   const paving = new THREE.Mesh(geo, mats);
@@ -108,17 +118,19 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
   paving.renderOrder = 1;
   group.add(paving);
   disposables.push(geo, ...mats);
+  yield 'the paving: its materials';
   // Kerb stones over the paving, painted red where a hydrant must stay clear.
   const hydrants = (map.props ?? []).filter((p) => p.kind === 'hydrant');
   const noParking = (x: number, z: number) => hydrants.some((h) => Math.abs(h.x - x) < 4 && Math.abs(h.z - z) < 4);
-  const kerbs = createKerbs(pavingKerbs(graph, map.pads ?? [], city, noParking), {
+  const kerbs = yield* kerbSteps(yield* pavingKerbSteps(graph, map.pads ?? [], city, noParking), {
     paint: (x, z) => (noParking(x, z) ? 0xc2382f : null),
   });
   group.add(kerbs.group);
   disposables.push(kerbs);
 
   // The island buildings (`islandBuildings.ts`): every unstyled lot's walls and roofs, the piers, the shop signs.
-  const buildings = createIslandBuildings(map, country || map.surfaces.some((s) => ['woods', 'meadow', 'gravel', 'dirt', 'mountain', 'gorge'].includes(s.kind)));
+  yield 'kerb stones';
+  const buildings = yield* islandBuildingSteps(map, country || map.surfaces.some((s) => ['woods', 'meadow', 'gravel', 'dirt', 'mountain', 'gorge'].includes(s.kind)));
   if (buildings.children.length > 0) {
     group.add(buildings);
     buildings.traverse((o) => {
@@ -128,6 +140,7 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
   }
 
   // The City's grounds (`cityLotGlsl.ts`): its parks, plazas and car parks over the ground's yards.
+  yield 'houses';
   if (city) {
     const cityZonesMesh = buildCityZones(map, ao);
     if (cityZonesMesh) {
@@ -137,6 +150,7 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
     }
   }
 
+  yield 'parks and plazas';
   const flowers = city ? parkFlowers(map, opts.tier === 'phone' || opts.tier === 'low') : null;
   if (flowers) {
     group.add(flowers.mesh);
@@ -144,6 +158,7 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
     disposables.push(flowers);
   }
 
+  yield 'park flowers';
   // The original's dressing models (boats, lighthouse, firehouse, police sign, the channel buoys, closed-road barriers).
   const piers = (map.piers ?? []) as unknown as Parameters<typeof planIslandBuoys>[2];
   const buoyPlacements: LandmarkPlacement[] = planIslandBuoys(graph, ground.field, piers);
@@ -170,6 +185,7 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
       .catch((e) => console.warn('[Curbside] island models failed to load:', e)));
   }
 
+  yield 'buoys and landmarks';
   // A country map's forest and the mountains' foot (`forest.ts`), from forest.glb, drawn near the player.
   let near: NearModels | null = null;
   let solids: ForestSolid[] = [];
@@ -179,23 +195,25 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
   if (ground.field.rural && opts.assetBase) {
     const shapes = map.surfaces.map((s) => ({ kind: s.kind, poly: Float32Array.from(s.poly.flat()), ...(s as { depth?: number }).depth !== undefined ? { depth: (s as { depth?: number }).depth } : {} }));
     const decks = graph.edges.filter((E) => E.deck && E.access === 'open');
-    relief = bakeRelief(shapes, (x, z) => decks.some((E) => {
+    relief = yield* reliefSteps(shapes, (x, z) => decks.some((E) => {
       const reach = E.width / 2 + 0.5;
       for (let i = 0; i < E.xs.length; i++) if (Math.hypot(E.xs[i] - x, E.zs[i] - z) < reach) return true;
       return false;
     }));
     const bounds = islandBounds(map, graph);
     const cut = (map.props ?? []).filter((p) => p.kind === 'tunnel_portal' || p.kind === 'mine_entrance');
-    const items: ScaledPlacement[] = relief ? dressMountainFoot(relief, bounds, cut) : [];
-    forest = scatterForest(forestIsland(map, graph, bounds), ground.field, relief, map.seed);
-    const highway = planHighway(map, graph, relief);
-    if (forest) liftForest(forest, highway, graph);
-    solids = [...forestSolids(forest, map.props ?? []), ...highwaySolids(highway, graph)];
+    const items: ScaledPlacement[] = relief ? yield* mountainFootSteps(relief, bounds, cut) : [];
+    forest = yield* forestSteps(forestIsland(map, graph, bounds), ground.field, relief, map.seed);
+    const highway = yield* highwayPlanSteps(map, graph, relief);
+    if (forest) yield* liftForestSteps(forest, highway, graph);
+    yield 'highways: woods over the cuts';
+    solids = [...(yield* forestSolidSteps(forest, map.props ?? [])), ...highwaySolids(highway, graph)];
     if (highway.roads.length) {
-      const roadside = createHighwayDressing(graph, highway, opts.tier !== 'phone' && opts.tier !== 'low');
+      const roadside = yield* highwayDressingSteps(graph, highway, opts.tier !== 'phone' && opts.tier !== 'low');
       group.add(roadside.group);
       disposables.push(roadside);
     }
+    yield 'highways: cuts';
     if (forest) {
       const { foliage } = placeFor(map.id);
       for (const [t, names] of [[forest.trees, FOREST_KINDS], [forest.under, UNDER_KINDS]] as const) {
@@ -248,7 +266,7 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
 }
 
 /** A city map's per-cell district (and its paving), 4 m cells, and its buildings' contact shadows. */
-function cityZones(map: CityMapFile, graph: RoadGraph, districtAt: (x: number, z: number) => string): PavingZones {
+function* cityZones(map: CityMapFile, graph: RoadGraph, districtAt: (x: number, z: number) => string): Steps<PavingZones> {
   let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
   for (const n of graph.nodes) {
     minX = Math.min(minX, n.x); maxX = Math.max(maxX, n.x);
@@ -260,6 +278,7 @@ function cityZones(map: CityMapFile, graph: RoadGraph, districtAt: (x: number, z
   const rows = Math.ceil((maxZ - minZ) / cell);
   const data = new Uint8Array(cols * rows * 4);
   for (let r = 0; r < rows; r++) {
+    if (r % 16 === 15) yield 'districts';
     for (let c = 0; c < cols; c++) {
       const d = Math.max(0, DISTRICTS.indexOf(districtAt(minX + (c + 0.5) * cell, minZ + (r + 0.5) * cell) as (typeof DISTRICTS)[number]));
       const i = (r * cols + c) * 4;
@@ -280,12 +299,13 @@ function cityZones(map: CityMapFile, graph: RoadGraph, districtAt: (x: number, z
     const ex = (l.w / 2) * co + (l.d / 2) * s, ez = (l.w / 2) * s + (l.d / 2) * co;
     return { minX: l.x - ex, minZ: l.z - ez, maxX: l.x + ex, maxZ: l.z + ez };
   });
-  const ao = contactShadows(rects, minX, minZ, size, texels);
+  yield 'districts';
+  const ao = yield* contactShadows(rects, minX, minZ, size, texels);
   return { tex, minX, minZ, cell, cols, rows, ao, aoInfo: [minX, minZ, size] };
 }
 
 /** `contactShadows` (the original's `islandGround.ts`): footprints rasterised and box-blurred three times. */
-export function contactShadows(rects: ReadonlyArray<{ minX: number; minZ: number; maxX: number; maxZ: number }>, minX: number, minZ: number, size: number, n: number): THREE.DataTexture {
+function* contactShadows(rects: ReadonlyArray<{ minX: number; minZ: number; maxX: number; maxZ: number }>, minX: number, minZ: number, size: number, n: number): Steps<THREE.DataTexture> {
   const scale = n / size;
   const MAX = 65280;
   const a = new Uint16Array(n * n).fill(MAX);
@@ -296,15 +316,36 @@ export function contactShadows(rects: ReadonlyArray<{ minX: number; minZ: number
     const z1 = Math.min(n, Math.round((b.maxZ - minZ) * scale));
     for (let z = z0; z < z1; z++) a.fill(0, z * n + x0, z * n + x1);
   }
-  const line = new Uint16Array(n);
+  const NAME = 'shadows round the buildings';
+  yield NAME;
+  // Each pass across, then down, a row at a time: `above` and `line` hold the rows as they were.
+  let line = new Uint16Array(n), above = new Uint16Array(n);
+  const last = n - 1;
   for (let pass = 0; pass < 3; pass++) {
-    boxBlurInPlace(a, line, n, 1, n);
-    boxBlurInPlace(a, line, n, n, 1);
+    for (let z = 0; z < n; z++) {
+      if (z % 256 === 255) yield NAME;
+      const at = z * n;
+      let l = a[at], c = l;
+      for (let i = 0; i < n; i++) {
+        const r = i < last ? a[at + i + 1] : c;
+        a[at + i] = ((l + c + r + 1) / 3) | 0;
+        l = c;
+        c = r;
+      }
+    }
+    above.set(a.subarray(0, n));
+    for (let z = 0; z < n; z++) {
+      if (z % 256 === 255) yield NAME;
+      const at = z * n, below = z < last ? at + n : at;
+      line.set(a.subarray(at, at + n));
+      for (let i = 0; i < n; i++) a[at + i] = ((above[i] + line[i] + a[below + i] + 1) / 3) | 0;
+      [above, line] = [line, above];
+    }
   }
   const data = new Uint8Array(n * n * 4);
   for (let i = 0; i < n * n; i++) {
-    const v = (a[i] + 128) >> 8;
-    data[i * 4] = v;
+    if (i % 0x40000 === 0) yield NAME;
+    data[i * 4] = (a[i] + 128) >> 8;
     data[i * 4 + 3] = 255;
   }
   const tex = new THREE.DataTexture(data, n, n, THREE.RGBAFormat, THREE.UnsignedByteType);
@@ -313,17 +354,4 @@ export function contactShadows(rects: ReadonlyArray<{ minX: number; minZ: number
   tex.generateMipmaps = false;
   tex.needsUpdate = true;
   return tex;
-}
-
-function boxBlurInPlace(buf: Uint16Array, line: Uint16Array, n: number, step: number, lineStep: number): void {
-  const last = n - 1;
-  for (let k = 0; k < n; k++) {
-    const base = k * lineStep;
-    for (let i = 0; i < n; i++) line[i] = buf[base + i * step];
-    for (let i = 0; i < n; i++) {
-      const l = i > 0 ? line[i - 1] : line[0];
-      const r = i < last ? line[i + 1] : line[last];
-      buf[base + i * step] = ((l + line[i] + r + 1) / 3) | 0;
-    }
-  }
 }

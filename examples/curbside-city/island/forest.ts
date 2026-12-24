@@ -9,6 +9,7 @@
  *
  * Drawn from forest.glb's own models (`forestModels.ts`'s `ForestRenderer`), near the player only.
  */
+import { allAtOnce, type Steps } from '../../../src/core/steps';
 import type { CityMapFile } from '../../../src/kits/urban/index';
 import { RURAL, ruralAt, type IslandField } from './islandField';
 import { reliefEdges, reliefHeight, reliefInside, type Relief } from './relief';
@@ -88,10 +89,14 @@ const UNDER_BOXES: Readonly<Partial<Record<UnderKind, readonly [number, number, 
  * The colliders of a country map: its forest's trunks and rocks (`scatterForest`) and its props' COUNTRY_SOLIDS
  * (the barn, silo, fences, guard rails, car stacks …), each turned by its heading and scaled as drawn.
  */
-export function forestSolids(forest: Forest | null, props: ReadonlyArray<{ kind: string; x: number; z: number; heading?: number; scale?: number }>): ForestSolid[] {
+export const forestSolids = (forest: Forest | null, props: Parameters<typeof forestSolidSteps>[1]): ForestSolid[] => allAtOnce(forestSolidSteps(forest, props));
+
+/** {@link forestSolids} in small steps. */
+export function* forestSolidSteps(forest: Forest | null, props: ReadonlyArray<{ kind: string; x: number; z: number; heading?: number; scale?: number }>): Steps<ForestSolid[]> {
   const out: ForestSolid[] = [];
-  const place = (s: Scatter, names: readonly string[]) => {
+  const place = function* (s: Scatter, names: readonly string[]): Steps<void> {
     for (let i = 0; i < s.count; i++) {
+      if (i % 512 === 0) yield 'the woods: trunks';
       const kind = names[s.kind[i]];
       const sc = s.scale[i], h = names === FOREST_KINDS ? 8 : 1.2 * s.height[i];
       const c = Math.cos(s.heading[i]), sn = Math.sin(s.heading[i]);
@@ -104,8 +109,8 @@ export function forestSolids(forest: Forest | null, props: ReadonlyArray<{ kind:
     }
   };
   if (forest) {
-    place(forest.trees, FOREST_KINDS);
-    place(forest.under, UNDER_KINDS);
+    yield* place(forest.trees, FOREST_KINDS);
+    yield* place(forest.under, UNDER_KINDS);
   }
   for (const p of props) {
     const boxes = COUNTRY_SOLIDS[p.kind];
@@ -177,7 +182,10 @@ export function forestIsland(map: CityMapFile, graph: RoadGraph, bounds: ForestI
   return { bounds, lots: map.lots, pads: map.pads ?? [], props, obstacles, parked: parking, graph };
 }
 
-export function scatterForest(island: ForestIsland, field: IslandField, relief: Relief | null, seed: number): Forest | null {
+export const scatterForest = (island: ForestIsland, field: IslandField, relief: Relief | null, seed: number): Forest | null => allAtOnce(forestSteps(island, field, relief, seed));
+
+/** {@link scatterForest} in small steps. */
+export function* forestSteps(island: ForestIsland, field: IslandField, relief: Relief | null, seed: number): Steps<Forest | null> {
   if (!field.rural) return null;
   const b = island.bounds;
   const cols = Math.ceil((b.maxX - b.minX) / GRID);
@@ -202,6 +210,7 @@ export function scatterForest(island: ForestIsland, field: IslandField, relief: 
   };
   for (const l of island.lots) stampRect(l.x, l.z, l.w / 2 + LOT_CLEAR, l.d / 2 + LOT_CLEAR, l.rot);
   for (const p of island.pads) stampRect(p.x, p.z, p.w / 2 + PAD_CLEAR, p.d / 2 + PAD_CLEAR, p.rot);
+  yield 'the woods: clearings';
   for (const p of island.props) {
     const [hx, hz] = countryFootprint(p.kind);
     stampRect(p.x, p.z, hx * p.scale + 0.5, hz * p.scale + 0.5, p.heading);
@@ -210,12 +219,14 @@ export function scatterForest(island: ForestIsland, field: IslandField, relief: 
   for (const s of island.parked) stampRect(s.x, s.z, 2, 3.5, s.heading);
   const g = island.graph;
   for (const E of g.edges) {
+    yield 'the woods: clearings';
     const hw = E.width / 2;
     const reach = hw + 12;
     const span = Math.ceil(reach / GRID);
     const off = hw + (E.kind === 'highway' ? HIGHWAY_GAP - ROAD_GAP : 0) - 4;
     let lastX = Infinity, lastZ = Infinity;
     for (let i = 0; i < E.xs.length; i++) {
+      if (i % 64 === 63) yield 'the woods: clearings';
       const ex = E.xs[i], ez = E.zs[i];
       if (i < E.xs.length - 1 && (ex - lastX) ** 2 + (ez - lastZ) ** 2 < 9) continue;
       lastX = ex;
@@ -261,6 +272,7 @@ export function scatterForest(island: ForestIsland, field: IslandField, relief: 
   const z0 = Math.floor(b.minZ / CELL), z1 = Math.floor(b.maxZ / CELL);
   for (let cz = z0; cz <= z1; cz++) {
     for (let cx = x0; cx <= x1; cx++) {
+      if (cx % 8 === 0) yield 'the woods';
       const rand = keyedStream(seed, 0xf0e5, cx, cz);
       for (let gz = 0; gz < CELL; gz += TREE_STEP) {
         for (let gx = 0; gx < CELL; gx += TREE_STEP) {
@@ -368,7 +380,10 @@ function add(s: Scatter, x: number, z: number, y: number, heading: number, kind:
 export interface FootPiece { kind: string; x: number; z: number; y: number; heading: number; sx: number; sy: number; sz: number }
 
 /** `dressMountainFoot`: cliffs along the mountains' foot facing the valley, talus fans, the odd crag. */
-export function dressMountainFoot(relief: Relief, bounds: ForestIsland['bounds'], cut: ReadonlyArray<{ x: number; z: number }> = []): FootPiece[] {
+export const dressMountainFoot = (relief: Relief, bounds: ForestIsland['bounds'], cut?: ReadonlyArray<{ x: number; z: number }>): FootPiece[] => allAtOnce(mountainFootSteps(relief, bounds, cut));
+
+/** {@link dressMountainFoot} in small steps. */
+export function* mountainFootSteps(relief: Relief, bounds: ForestIsland['bounds'], cut: ReadonlyArray<{ x: number; z: number }> = []): Steps<FootPiece[]> {
   const SPACING = 15, CRAG_SCALE = 0.62, CUT_CLEAR = 16;
   const segs = reliefEdges(relief);
   const props: FootPiece[] = [];
@@ -387,6 +402,7 @@ export function dressMountainFoot(relief: Relief, bounds: ForestIsland['bounds']
   const hash = (x: number, z: number) => frac(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453);
   let n = 0;
   for (let k = 0; k < segs.length; k += 6) {
+    if (k % 6144 === 0) yield 'mountains: cliffs at their foot';
     const mx = (segs[k] + segs[k + 2]) / 2, mz = (segs[k + 1] + segs[k + 3]) / 2;
     const nx = segs[k + 4], nz = segs[k + 5];
     if (reliefHeight(relief, mx + nx * 8, mz + nz * 8) <= 0.5) continue;

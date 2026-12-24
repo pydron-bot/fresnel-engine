@@ -35,3 +35,12 @@ export async function inSteps<T>(steps: Steps<T>, rest?: ((done: string) => Prom
     if (wait) await wait;
   }
 }
+
+/** The same steps, all of them called `name`: for a part whose own names say nothing outside it. */
+export function* named<T>(name: string, steps: Steps<T>): Steps<T> {
+  for (;;) {
+    const r = steps.next();
+    if (r.done) return r.value;
+    yield name;
+  }
+}

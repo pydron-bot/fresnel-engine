@@ -6,6 +6,7 @@
  * layers on the CPU, only the ones a place's plants use.
  */
 import * as THREE from 'three/webgpu';
+import { allAtOnce, named, type Steps } from '../../core/steps';
 import { tileFbm } from '../core/tex';
 import { biomeBuilders } from './hyperBiomes';
 import { dilateAlphaBleed, hyperTexturePainters } from './hyperTextures';
@@ -23,13 +24,20 @@ export type FoliageTile = (typeof FOLIAGE_TILES)[number];
 /** Barks, rock and cut wood fill their layer and repeat, as a clipped hedge's face does; the rest are cut-outs. */
 export const isSolidTile = (t: FoliageTile): boolean => t === 'rock' || t === 'wood-end' || t === 'hedge' || t.startsWith('bark-');
 
-/** One layer: colour with its cut-out in alpha, and the surface (normal x, y; how much light comes through; 255). */
+/**
+ * One layer: colour with its cut-out in alpha, and the surface (normal x, y; how much light comes through; 255), empty
+ * where it was painted without.
+ */
 export interface FoliageTileImage { color: Uint8Array; surface: Uint8Array }
+/** What a painter is asked for: how many pixels a side, and whether the surface too. */
+interface Ask { size: number; relief: boolean }
 
 type Rgb = readonly [number, number, number];
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const step = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const bytes = (t: THREE.DataTexture) => t.image.data as Uint8Array;
+
+const FLAT = new Uint8Array(0);
 
 function surfaceOf(normal: Uint8Array, data: Uint8Array | null): Uint8Array {
   const out = new Uint8Array(normal.length);
@@ -44,10 +52,11 @@ function surfaceOf(normal: Uint8Array, data: Uint8Array | null): Uint8Array {
 
 // ---- Wood and rock
 
-function wood(size: number, seed: number, strength: number, paint: (u: number, v: number, out: [number, number, number]) => number): FoliageTileImage {
+function* wood({ size, relief }: Ask, seed: number, strength: number, paint: (u: number, v: number, out: [number, number, number]) => number): Steps<FoliageTileImage> {
   const color = new Uint8Array(size * size * 4), height = new Float32Array(size * size);
   const c: [number, number, number] = [0, 0, 0];
   for (let y = 0; y < size; y++) {
+    if (y % 8 === 7) yield 'bark';
     for (let x = 0; x < size; x++) {
       const u = x / size, v = y / size, o = (y * size + x) * 4;
       height[y * size + x] = paint(u, v, c);
@@ -56,13 +65,13 @@ function wood(size: number, seed: number, strength: number, paint: (u: number, v
       color[o + 3] = 255;
     }
   }
-  return { color, surface: surfaceOf(heightToNormal(height, size, strength, true), null) };
+  return { color, surface: relief ? surfaceOf(heightToNormal(height, size, strength, true), null) : FLAT };
 }
 
 /** Bark in long plates: `across` × `up` of them, dark in the cracks between. */
-function plates(size: number, seed: number, across: number, up: number, dark: Rgb, light: Rgb, crack: number): FoliageTileImage {
+function plates(ask: Ask, seed: number, across: number, up: number, dark: Rgb, light: Rgb, crack: number): Steps<FoliageTileImage> {
   const rng = makeRng(seed), at = Array.from({ length: across * up }, () => [rng(), rng(), rng()] as const);
-  return wood(size, seed, 4, (u, v, c) => {
+  return wood(ask, seed, 4, (u, v, c) => {
     const warp = (tileFbm(u, v, 6, 2, seed + 3) - 0.5) * 0.7, gx = u * across + warp, gy = v * up;
     let near = 9, next = 9, tone = 0;
     for (let j = -1; j <= 1; j++) {
@@ -79,7 +88,7 @@ function plates(size: number, seed: number, across: number, up: number, dark: Rg
 }
 
 /** Grey rock: broad facets, a few cracks, lichen. */
-const bakeRock = (size: number) => wood(size, 1201, 4, (u, v, c) => {
+const bakeRock = (ask: Ask) => wood(ask, 1201, 4, (u, v, c) => {
   const broad = tileFbm(u, v, 3, 4, 1211), fine = tileFbm(u, v, 11, 3, 1213), crack = Math.abs(tileFbm(u, v, 4, 2, 1219) - 0.5) * 2;
   const split = step(0, 0.05, crack), lichen = step(0.6, 0.78, tileFbm(u, v, 6, 3, 1217));
   const l = mix(122, 168, broad * 0.6 + fine * 0.4) * mix(0.93, 1, split);
@@ -87,7 +96,7 @@ const bakeRock = (size: number) => wood(size, 1201, 4, (u, v, c) => {
   return broad * 0.5 + fine * 0.3 + split * 0.05;
 });
 /** Aspen: chalk white with dark eyes and scars. */
-const bakeAspen = (size: number) => wood(size, 1301, 3, (u, v, c) => {
+const bakeAspen = (ask: Ask) => wood(ask, 1301, 3, (u, v, c) => {
   const cloud = tileFbm(u, v, 4, 3, 1303);
   let dark = 0;
   for (let k = 0; k < 7; k++) {
@@ -103,7 +112,7 @@ const bakeAspen = (size: number) => wood(size, 1301, 3, (u, v, c) => {
   return 0.6 - dark * 0.5 + cloud * 0.2;
 });
 /** The sawn end of a log. */
-const bakeWoodEnd = (size: number) => wood(size, 1401, 2, (u, v, c) => {
+const bakeWoodEnd = (ask: Ask) => wood(ask, 1401, 2, (u, v, c) => {
   const r = Math.hypot(u - 0.5, v - 0.5) * 2 + (tileFbm(u, v, 4, 2, 1403) - 0.5) * 0.12;
   const ring = 0.5 + 0.5 * Math.sin(r * 46), bark = step(0.86, 0.94, r);
   c[0] = mix(mix(176, 214, ring), 70, bark); c[1] = mix(mix(132, 170, ring), 50, bark); c[2] = mix(mix(82, 112, ring), 36, bark);
@@ -117,7 +126,11 @@ class Sheet {
   readonly color: Uint8Array;
   readonly data: Uint8Array;
   readonly height: Float32Array;
-  constructor(readonly size: number) {
+  readonly size: number;
+  private readonly relief: boolean;
+  constructor({ size, relief }: Ask) {
+    this.size = size;
+    this.relief = relief;
     this.color = new Uint8Array(size * size * 4);
     this.data = new Uint8Array(size * size * 4).fill(255);
     this.height = new Float32Array(size * size);
@@ -147,20 +160,24 @@ class Sheet {
     drawTwig(this.color, this.height, this.data, s, x0 * s, y0 * s, x1 * s, y1 * s, w * s, w * s * 0.5, [96, 74, 52]);
   }
   /** Leaf colour carried out past its edge (so the small mips don't darken), the edge itself left clear. */
-  done(relief = 3.5): FoliageTileImage {
+  *done(height = 3.5): Steps<FoliageTileImage> {
+    yield 'leaves';
     const s = this.size, edge = Math.max(1, Math.round(s * 0.012));
     for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) if (x < edge || y < edge || x >= s - edge || y >= s - edge) this.color[(y * s + x) * 4 + 3] = 0;
     dilateAlphaBleed(this.color, s, 16, 20);
-    return { color: this.color, surface: surfaceOf(heightToNormal(this.height, s, relief, false), this.data) };
+    if (!this.relief) return { color: this.color, surface: FLAT };
+    yield 'edges';
+    return { color: this.color, surface: surfaceOf(heightToNormal(this.height, s, height, false), this.data) };
   }
 }
 
 interface Cluster { shape: 'oak' | 'birch' | 'maple' | 'shrub'; leaves: number; length: number; width: number; dark: Rgb; light: Rgb; seed: number }
 /** A round spray of small leaves, dark at the back and bright in front. */
-function spray(sheet: Sheet, c: Cluster, reach = 0.4): void {
+function* spray(sheet: Sheet, c: Cluster, reach = 0.4): Steps<void> {
   const rng = makeRng(c.seed);
   for (let k = 0; k < 9; k++) { const a = (k / 9) * Math.PI * 2 + rng(); sheet.twig(0.5, 0.5, 0.5 + Math.cos(a) * reach * 0.75, 0.5 + Math.sin(a) * reach * 0.75, 0.006); }
   for (let k = 0; k < c.leaves; k++) {
+    if (k % 8 === 0) yield 'leaves';
     const f = k / c.leaves, a = k * 2.39996 + rng() * 0.5;
     // The back layers reach furthest: a ragged edge, a full middle.
     const out = reach * Math.sqrt((k * 0.754877) % 1) * mix(1.02, 0.8, f) * (k % 9 === 4 ? 0.15 : 1), turn = a + (rng() - 0.5) * 1.5, l = c.length * (0.8 + rng() * 0.4);
@@ -178,17 +195,18 @@ const CLUSTERS: Readonly<Record<'oak' | 'birch' | 'maple' | 'shrub', Cluster>> =
   maple: { shape: 'maple', leaves: 120, length: 0.145, width: 0.95, dark: [0.2, 0.4, 0.15], light: [0.43, 0.7, 0.29], seed: 419 },
   shrub: { shape: 'shrub', leaves: 170, length: 0.12, width: 0.52, dark: [0.18, 0.34, 0.12], light: [0.42, 0.64, 0.25], seed: 421 },
 };
-function bakeCluster(size: number, c: Cluster): FoliageTileImage {
-  const sheet = new Sheet(size);
-  spray(sheet, c);
-  return sheet.done();
+function* bakeCluster(ask: Ask, c: Cluster): Steps<FoliageTileImage> {
+  const sheet = new Sheet(ask);
+  yield* spray(sheet, c);
+  return yield* sheet.done();
 }
 
 /** A clipped hedge's face: leaves edge to edge. It repeats, so leaves that cross one side come in at the other. */
-function bakeHedge(size: number): FoliageTileImage {
-  const sheet = new Sheet(size), rng = makeRng(431), c = CLUSTERS.shrub;
+function* bakeHedge(ask: Ask): Steps<FoliageTileImage> {
+  const { size } = ask, sheet = new Sheet(ask), rng = makeRng(431), c = CLUSTERS.shrub;
   for (let i = 0; i < size * size; i++) { sheet.color.set([28, 48, 20, 255], i * 4); }
   for (let k = 0; k < 420; k++) {
+    if (k % 8 === 0) yield 'leaves';
     const f = k / 420, x = rng(), y = rng(), turn = rng() * 6.28, l = 0.1 + rng() * 0.05, lit = mix(0.45, 1, f) * (0.9 + rng() * 0.2);
     for (const ox of [-1, 0, 1]) for (const oy of [-1, 0, 1]) {
       if (x + ox < -0.2 || x + ox > 1.2 || y + oy < -0.2 || y + oy > 1.2) continue;
@@ -198,25 +216,27 @@ function bakeHedge(size: number): FoliageTileImage {
   // `drawLeaf` keeps off the outermost pixels: copy their neighbours over them.
   for (let i = 0; i < size; i++) for (const [a, b] of [[i, i + size], [(size - 1) * size + i, (size - 2) * size + i], [i * size, i * size + 1], [i * size + size - 1, i * size + size - 2]]) sheet.color.copyWithin(a * 4, b * 4, b * 4 + 4);
   for (let i = 3; i < sheet.color.length; i += 4) sheet.color[i] = 255;
-  return { color: sheet.color, surface: surfaceOf(heightToNormal(sheet.height, size, 3.5, true), sheet.data) };
+  yield 'edges';
+  return { color: sheet.color, surface: ask.relief ? surfaceOf(heightToNormal(sheet.height, size, 3.5, true), sheet.data) : FLAT };
 }
 
 /** Leaf spray under heads of five-petalled flowers. The petals are pale, so an instance's tint colours them. */
-function bakeBlossom(size: number): FoliageTileImage {
-  const sheet = new Sheet(size), rng = makeRng(9907);
-  spray(sheet, { ...CLUSTERS.shrub, leaves: 60, length: 0.15 }, 0.41);
+function* bakeBlossom(ask: Ask): Steps<FoliageTileImage> {
+  const sheet = new Sheet(ask), rng = makeRng(9907);
+  yield* spray(sheet, { ...CLUSTERS.shrub, leaves: 60, length: 0.15 }, 0.41);
   for (let k = 0; k < 46; k++) {
+    if (k % 8 === 0) yield 'leaves';
     const a = k * 2.39996, d = 0.39 * Math.sqrt((k + 0.4) / 46), x = 0.5 + Math.cos(a) * d, y = 0.5 + Math.sin(a) * d, turn = rng() * 6.28, r = 0.052 + rng() * 0.018;
     for (let p = 0; p < 5; p++) {
       sheet.leaf({ x, y, angle: turn + (p / 5) * Math.PI * 2, length: r, width: r * 0.7, shape: 'petal', baseRgb: [0.8, 0.72, 0.7], tipRgb: [1, 0.98, 0.96], veinRgb: [0.86, 0.8, 0.78], aoMul: 0.8 + 0.2 * rng() });
     }
   }
-  return sheet.done();
+  return yield* sheet.done();
 }
 
 /** A conifer's bough from above, trunk end at v = 0: side twigs swept forward, thick with needles. */
-function bakeBough(size: number, dark: Rgb, light: Rgb, seed: number, thin: number): FoliageTileImage {
-  const sheet = new Sheet(size), rng = makeRng(seed);
+function* bakeBough(ask: Ask, dark: Rgb, light: Rgb, seed: number, thin: number): Steps<FoliageTileImage> {
+  const sheet = new Sheet(ask), rng = makeRng(seed);
   const needles = (x0: number, y0: number, x1: number, y1: number, long: number, shade: number) => {
     const l = Math.hypot(x1 - x0, y1 - y0), a = Math.atan2(y1 - y0, x1 - x0), n = Math.max(3, Math.round((l * thin) / 0.0125));
     for (let i = 0; i <= n; i++) {
@@ -231,6 +251,7 @@ function bakeBough(size: number, dark: Rgb, light: Rgb, seed: number, thin: numb
   // Widest a third of the way out, then in to the tip.
   const wide = (t: number) => 0.44 * Math.min(1, 0.45 + t * 1.8) * Math.pow(1 - t, 0.72) + 0.03;
   for (let i = 0; i < 13; i++) {
+    yield 'leaves';
     const t = i / 13, y = 0.03 + t * 0.9;
     for (const s of [-1, 1]) {
       const l = wide(t) * (0.9 + rng() * 0.2), up = 0.42 + rng() * 0.16, x1 = 0.5 + s * l, y1 = Math.min(0.97, y + l * up);
@@ -240,13 +261,14 @@ function bakeBough(size: number, dark: Rgb, light: Rgb, seed: number, thin: numb
   }
   sheet.stroke(0.5, 0, 0.5, 0.95, 0.01, 0.003, [0.3, 0.21, 0.14], [0.26, 0.25, 0.14]);
   needles(0.5, 0.1, 0.5, 0.95, 0.05, 0.8);
-  return sheet.done(2.5);
+  return yield* sheet.done(2.5);
 }
 
 /** Bursts of long pine needles. */
-function bakeNeedles(size: number): FoliageTileImage {
-  const sheet = new Sheet(size), rng = makeRng(443), dark: Rgb = [0.2, 0.39, 0.2], light: Rgb = [0.49, 0.73, 0.4];
+function* bakeNeedles(ask: Ask): Steps<FoliageTileImage> {
+  const sheet = new Sheet(ask), rng = makeRng(443), dark: Rgb = [0.2, 0.39, 0.2], light: Rgb = [0.49, 0.73, 0.4];
   for (let k = 0; k < 30; k++) {
+    if (k % 2 === 0) yield 'leaves';
     const f = k / 30, a = k * 2.39996, d = 0.3 * Math.sqrt(((k * 0.618) % 1)), x = 0.5 + Math.cos(a) * d, y = 0.5 + Math.sin(a) * d, lit = mix(0.5, 1, f);
     if (k % 3 === 0) sheet.twig(0.5, 0.5, x, y, 0.007);
     for (let i = 0; i < 30; i++) {
@@ -254,52 +276,57 @@ function bakeNeedles(size: number): FoliageTileImage {
       sheet.stroke(x, y, x + Math.cos(at) * l, y + Math.sin(at) * l, 0.0058, 0.0034, dark.map((v) => v * lit) as unknown as Rgb, tip);
     }
   }
-  return sheet.done(2.5);
+  return yield* sheet.done(2.5);
 }
 
 /** One arching frond, root at v = 0. */
-function bakeFrond(size: number): FoliageTileImage {
-  const sheet = new Sheet(size), rng = makeRng(449);
+function* bakeFrond(ask: Ask): Steps<FoliageTileImage> {
+  const sheet = new Sheet(ask), rng = makeRng(449);
   sheet.stroke(0.5, 0.01, 0.5, 0.97, 0.011, 0.004, [0.3, 0.32, 0.14], [0.4, 0.52, 0.2]);
   for (let i = 0; i < 24; i++) {
+    if (i % 4 === 0) yield 'leaves';
     const t = i / 24, y = 0.07 + t * 0.89, l = 0.43 * Math.min(1, 0.4 + t * 3) * Math.pow(1 - t, 0.75) + 0.02;
     for (const s of [-1, 1]) {
       const lit = 0.8 + rng() * 0.28;
       sheet.leaf({ x: 0.5, y, angle: s > 0 ? 0.32 : Math.PI - 0.32, length: l, width: 0.036, shape: 'shrub', baseRgb: [0.22 * lit, 0.44 * lit, 0.17 * lit], tipRgb: [0.45 * lit, 0.76 * lit, 0.31 * lit], veinRgb: [0.5 * lit, 0.78 * lit, 0.34 * lit], aoMul: 1 });
     }
   }
-  return sheet.done();
+  return yield* sheet.done();
 }
 
 /** A tuft of grass, root at v = 0, leaning out from the middle. */
-function blades(sheet: Sheet, count: number, tall: number, seed: number): void {
+function* blades(sheet: Sheet, count: number, tall: number, seed: number): Steps<void> {
   const rng = makeRng(seed);
   for (let k = 0; k < count; k++) {
+    if (k % 6 === 5) yield 'leaves';
     const f = k / count, side = ((k * 0.618) % 1) * 2 - 1, x = 0.5 + side * 0.26, h = tall * (0.62 + rng() * 0.38) * (1 - 0.35 * side * side), lit = mix(0.62, 1.02, f) * (0.92 + rng() * 0.16);
     const from: Rgb = [0.27 * lit, 0.52 * lit, 0.2 * lit], to: Rgb = [0.55 * lit, 0.86 * lit, 0.38 * lit];
     sheet.stroke(x, 0.015, x + side * 0.24 + (rng() - 0.5) * 0.1, 0.015 + h, 0.0115, 0.003, from, to, -side * 0.035);
   }
 }
-function bakeBlades(size: number): FoliageTileImage {
-  const sheet = new Sheet(size);
-  blades(sheet, 42, 0.94, 8803);
-  return sheet.done(2.4);
+function* bakeBlades(ask: Ask): Steps<FoliageTileImage> {
+  const sheet = new Sheet(ask);
+  yield* blades(sheet, 42, 0.94, 8803);
+  return yield* sheet.done(2.4);
 }
 /** Meadow flowers on their stems. The petals are pale, so an instance's tint colours them. */
-function bakeFlowers(size: number): FoliageTileImage {
-  const sheet = new Sheet(size), rng = makeRng(8807);
-  blades(sheet, 26, 0.52, 8809);
+function* bakeFlowers(ask: Ask): Steps<FoliageTileImage> {
+  const sheet = new Sheet(ask), rng = makeRng(8807);
+  yield* blades(sheet, 26, 0.52, 8809);
   for (let k = 0; k < 11; k++) {
+    if (k % 3 === 0) yield 'leaves';
     const side = ((k * 0.618 + 0.3) % 1) * 2 - 1, x = 0.5 + side * 0.36, y = 0.5 + ((k * 0.414) % 1) * 0.36, r = 0.05 + rng() * 0.02, turn = rng() * 6;
     sheet.stroke(0.5 + side * 0.14, 0.02, x, y, 0.007, 0.004, [0.26, 0.38, 0.13], [0.42, 0.56, 0.22], -side * 0.03);
     for (let p = 0; p < 7; p++) sheet.leaf({ x, y, angle: turn + (p / 7) * Math.PI * 2, length: r, width: r * 0.62, shape: 'petal', baseRgb: [0.86, 0.8, 0.78], tipRgb: [1, 0.98, 0.96], veinRgb: [0.9, 0.86, 0.84], aoMul: 0.9 + 0.1 * rng() });
     sheet.stroke(x - 0.001, y, x + 0.001, y, r * 0.3, r * 0.3, [0.92, 0.68, 0.16], [0.92, 0.68, 0.16]);
   }
-  return sheet.done(2.4);
+  return yield* sheet.done(2.4);
 }
 
 /** A hyper foliage tile, lifted to the brightness of the ones painted here, and clear at its edges. */
-function borrowed(raw: { albedo: Uint8Array; normal: Uint8Array; data: Uint8Array }, size: number, gain: number, red = 1): FoliageTileImage {
+function* borrowed(painted: Steps<{ albedo: Uint8Array; normal: Uint8Array; data: Uint8Array }>, { size, relief }: Ask, gain: number, red = 1): Steps<FoliageTileImage> {
+  const raw = yield* painted;
+  yield 'normals';
   const color = new Uint8Array(raw.albedo), edge = Math.max(1, Math.round(size * 0.012));
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
@@ -308,40 +335,84 @@ function borrowed(raw: { albedo: Uint8Array; normal: Uint8Array; data: Uint8Arra
       if (x < edge || y < edge || x >= size - edge || y >= size - edge) color[o + 3] = 0;
     }
   }
-  return { color, surface: surfaceOf(raw.normal, raw.data) };
+  return { color, surface: relief ? surfaceOf(raw.normal, raw.data) : FLAT };
 }
 
-function bakeTile(t: FoliageTile, size: number): FoliageTileImage {
-  const bark = (set: { albedo: THREE.DataTexture; normal: THREE.DataTexture }, gain: number) => ({ color: bytes(set.albedo).map((v, i) => (i % 4 === 3 ? 255 : Math.min(255, v * gain))), surface: surfaceOf(bytes(set.normal), null) });
+function* bark(painted: Steps<{ albedo: THREE.DataTexture; normal: THREE.DataTexture }>, { relief }: Ask, gain: number): Steps<FoliageTileImage> {
+  const set = yield* painted;
+  yield 'normals';
+  return { color: bytes(set.albedo).map((v, i) => (i % 4 === 3 ? 255 : Math.min(255, v * gain))), surface: relief ? surfaceOf(bytes(set.normal), null) : FLAT };
+}
+
+function bakeTile(t: FoliageTile, ask: Ask): Steps<FoliageTileImage> {
+  const { size } = ask;
   switch (t) {
-    case 'bark-oak': return plates(size, 1501, 9, 3, [0.29, 0.22, 0.16], [0.61, 0.5, 0.39], 0.28);
-    case 'bark-birch': return bark(bakeBark('birch', size), 1.2);
-    case 'bark-fir': return plates(size, 1511, 8, 4, [0.3, 0.22, 0.17], [0.56, 0.44, 0.35], 0.22);
-    case 'bark-maple': return plates(size, 1523, 10, 3, [0.3, 0.26, 0.21], [0.59, 0.52, 0.44], 0.24);
-    case 'bark-pine': return plates(size, 1531, 7, 3, [0.32, 0.21, 0.14], [0.69, 0.47, 0.32], 0.26);
-    case 'bark-palm': return bark(bakeBiomeBark('palm', size), 1.25);
-    case 'bark-snag': return bark(bakeBiomeBark('snag', size), 1.7);
-    case 'bark-aspen': return bakeAspen(size);
-    case 'rock': return bakeRock(size);
-    case 'wood-end': return bakeWoodEnd(size);
-    case 'hedge': return bakeHedge(size);
-    case 'oak': case 'birch': case 'maple': case 'shrub': return bakeCluster(size, CLUSTERS[t]);
-    case 'blossom': return bakeBlossom(size);
-    case 'bough': return bakeBough(size, [0.2, 0.39, 0.22], [0.51, 0.75, 0.42], 457, 1);
-    case 'larch': return bakeBough(size, [0.42, 0.56, 0.22], [0.76, 0.88, 0.42], 461, 0.8);
-    case 'pine': return bakeNeedles(size);
-    case 'fern': return bakeFrond(size);
-    case 'flowers': return bakeFlowers(size);
-    case 'blade': return bakeBlades(size);
-    case 'groundcover': return borrowed(bakeUndergrowthTileRaw(t, size), size, 1.5);
-    case 'palm': case 'fanPalm': return borrowed(bakeBiomeTile(t, size), size, 1.5, 0.86);
-    default: return borrowed(bakeBiomeTile(t, size), size, t === 'palmSkirt' ? 1.15 : 1.45);
+    case 'bark-oak': return plates(ask, 1501, 9, 3, [0.29, 0.22, 0.16], [0.61, 0.5, 0.39], 0.28);
+    case 'bark-birch': return bark(bakeBark('birch', size), ask, 1.2);
+    case 'bark-fir': return plates(ask, 1511, 8, 4, [0.3, 0.22, 0.17], [0.56, 0.44, 0.35], 0.22);
+    case 'bark-maple': return plates(ask, 1523, 10, 3, [0.3, 0.26, 0.21], [0.59, 0.52, 0.44], 0.24);
+    case 'bark-pine': return plates(ask, 1531, 7, 3, [0.32, 0.21, 0.14], [0.69, 0.47, 0.32], 0.26);
+    case 'bark-palm': return bark(bakeBiomeBark('palm', size), ask, 1.25);
+    case 'bark-snag': return bark(bakeBiomeBark('snag', size), ask, 1.7);
+    case 'bark-aspen': return bakeAspen(ask);
+    case 'rock': return bakeRock(ask);
+    case 'wood-end': return bakeWoodEnd(ask);
+    case 'hedge': return bakeHedge(ask);
+    case 'oak': case 'birch': case 'maple': case 'shrub': return bakeCluster(ask, CLUSTERS[t]);
+    case 'blossom': return bakeBlossom(ask);
+    case 'bough': return bakeBough(ask, [0.2, 0.39, 0.22], [0.51, 0.75, 0.42], 457, 1);
+    case 'larch': return bakeBough(ask, [0.42, 0.56, 0.22], [0.76, 0.88, 0.42], 461, 0.8);
+    case 'pine': return bakeNeedles(ask);
+    case 'fern': return bakeFrond(ask);
+    case 'flowers': return bakeFlowers(ask);
+    case 'blade': return bakeBlades(ask);
+    case 'groundcover': return borrowed(bakeUndergrowthTileRaw(t, size), ask, 1.5);
+    case 'palm': case 'fanPalm': return borrowed(bakeBiomeTile(t, size), ask, 1.5, 0.86);
+    default: return borrowed(bakeBiomeTile(t, size), ask, t === 'palmSkirt' ? 1.15 : 1.45);
   }
 }
 
 /** Paint `tiles` at `size`² each. Deterministic. */
 export function bakeFoliageTiles(tiles: readonly FoliageTile[] = FOLIAGE_TILES, size = 256): Map<FoliageTile, FoliageTileImage> {
-  return new Map(tiles.map((t) => [t, bakeTile(t, size)]));
+  return allAtOnce(foliageTileSteps(tiles, { size }));
+}
+
+/**
+ * Tiles painted before, to hand to the next field that wants them (`FoliageFieldOptions.painted`): painting takes a
+ * second, and a game's places share most of theirs. It keeps one size, the last asked for: about 0.5 MB a tile at 256²
+ * in relief, 0.06 MB at 128² without.
+ */
+export class PaintedFoliageTiles {
+  private readonly images = new Map<FoliageTile, FoliageTileImage>();
+  private size = 0;
+  private relief = false;
+
+  /** The tile as painted for this size, if it was. */
+  get(tile: FoliageTile, size: number, relief: boolean): FoliageTileImage | undefined {
+    return size === this.size && relief === this.relief ? this.images.get(tile) : undefined;
+  }
+
+  keep(tile: FoliageTile, size: number, relief: boolean, image: FoliageTileImage): void {
+    if (size !== this.size || relief !== this.relief) this.images.clear();
+    this.size = size;
+    this.relief = relief;
+    this.images.set(tile, image);
+  }
+}
+
+/** {@link bakeFoliageTiles} in small steps; without `relief` no surfaces, and only what `painted` doesn't have. */
+export function* foliageTileSteps(tiles: readonly FoliageTile[], o: { size: number; relief?: boolean; painted?: PaintedFoliageTiles }): Steps<Map<FoliageTile, FoliageTileImage>> {
+  const { size, relief = true, painted } = o, out = new Map<FoliageTile, FoliageTileImage>();
+  for (const t of tiles) {
+    let image = painted?.get(t, size, relief);
+    if (!image) {
+      image = yield* named(`painting ${t}`, bakeTile(t, { size, relief }));
+      painted?.keep(t, size, relief, image);
+      yield `painting ${t}`;
+    }
+    out.set(t, image);
+  }
+  return out;
 }
 
 export interface FoliageTileTextures {
