@@ -40,7 +40,12 @@ try {
     const box = await camera.boundingBox();
     console.log(name, box, await page.evaluate(() => window.__fresnel.stats().backend));
     assert.ok(box.width >= 44 && box.height >= 44);
-    assert.equal(box.x, name === 'phone-left' || name === 'phone-weather' ? short.width - 54 : 10);
+    // Beside the radar, in the top corner over the steering thumb.
+    const radar = await page.locator('#radar-wrap').boundingBox();
+    const [first, second] = name === 'phone-left' || name === 'phone-weather' ? [box, radar] : [radar, box];
+    assert.ok(first.x + first.width <= second.x && second.x - first.x - first.width <= 16);
+    assert.ok(name === 'phone-left' || name === 'phone-weather' ? box.x > short.width / 2 : box.x < short.width / 4);
+    assert.ok(box.y >= 0 && box.y <= 24);
     for (const mode of ['firstPerson', 'overhead', 'chase']) {
       // Tap the same screen coordinates even if a label or another control moves.
       await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);

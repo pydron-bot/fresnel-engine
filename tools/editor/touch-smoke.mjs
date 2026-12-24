@@ -41,8 +41,14 @@ async function hands(page) {
   return {
     down: (...points) => send('touchStart', ...points),
     up: (...left) => send('touchEnd', ...left),
-    /** What a phone call or a system gesture does to a finger that is down. */
-    taken: () => send('touchCancel'),
+    /**
+     * What a phone call or a system gesture does to a finger that is down. The browser doesn't wait for the page to
+     * hear of it, as it does for a press or a lift (the next question was answered first in 9 of 369 tries), so wait here.
+     */
+    async taken() {
+      await send('touchCancel');
+      await frames(page);
+    },
     moves,
     async drag(from, to, end = 'up') {
       await send('touchStart', from);

@@ -1,5 +1,19 @@
 # Changelog
 
+## 9.0.0-rc.58
+
+### UI kit: Your own look and sounds
+
+- `MinimapRadar` takes a `theme` and can draw without a frame (`frameless`). Markers can carry a letter and a shape, and stay on the rim when they are out of reach.
+- `MenuNav.feedback` reports each step and press, so a game can give its menus sound in one place.
+- `classSetter` joins the writers that touch the page only when a value changes.
+- `SettingsSheet` rows can carry a line of explanation.
+
+### Curbside: One interface
+
+- Every screen of the game, from the title to the driving display, is made from one set of colours, type and parts. [How it is made](docs/CURBSIDE_INTERFACE.md).
+- `npm run test:curbside:screens` checks every screen at six sizes, without starting the game. It runs in CI.
+
 ## 9.0.0-rc.57
 
 ### Hyper foliage: a whole place from two materials

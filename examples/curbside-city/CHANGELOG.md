@@ -1,5 +1,13 @@
 # Curbside
 
+## [0.99.32] - 2026-12-24 — A new front seat
+
+The whole interface is new. The title plays over the live streets of the place you picked, with a slow camera that moves from corner to corner. Places are now on a world map with the roads between them, the time, the weather and how much you have done in each. Palmera and Northpass are on it too, with their roads still closed.
+
+While you drive, speed, health, score and weapon show when they matter and fade when they don't. The radar has moved up out of your thumb's way. The town map is drawn from the real streets and buildings: drag it, pinch it, set a route or go straight there. Every marker has its own letter and shape, so you never have to tell them apart by colour.
+
+Pause, settings, the shop, jobs, progress, dialogue, After Hours and Observe share one look, work with touch, keys or a gamepad, and fit small phones, tablets and ultrawide screens. Settings has text size, subtitles, colour-blind safe markers, reduced motion and how much to show while driving. Menus have sounds of their own, in key with the radio.
+
 ## [0.99.31] - 2026-12-24 — Real trees
 
 Every map has new trees and plants. Northridge's woods are spruce, fir and pine with ferns, boulders and fallen logs underneath. The City's parks have broadleaf trees, clipped hedges and flowering shrubs. Low Key has proper palms, cypresses and flame trees, and gardens along its houses. Port Sterling has grass and trees on its verges.

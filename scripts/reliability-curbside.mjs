@@ -60,14 +60,14 @@ await runChecks({
       }
       // Pause, and the menu it opens, with the pedal still down; then every button of the top bar.
       await phone.holding(holds['the accelerator'], async (tap) => {
-        await tap('#cs-hud .hud-pause');
+        await tap('.hud-pause');
         await pausedIs(page, true);
         await tap('#paused .pause-resume');
         await pausedIs(page, false);
       });
-      const dead = await page.evaluate(() => [...document.querySelectorAll('#topbar button, #cs-hud button, #weapon-hud')].filter((b) => b.checkVisibility()).filter((b) => getComputedStyle(b).touchAction !== 'none').map((b) => b.id || b.className));
+      const dead = await page.evaluate(() => [...document.querySelectorAll('#topbar button, #weapon-hud')].filter((b) => b.checkVisibility()).filter((b) => getComputedStyle(b).touchAction !== 'none').map((b) => b.id || b.className));
       assert.deepEqual(dead, [], 'a second finger there can start a pinch, which cancels both');
-      assert.deepEqual(await phone.outside('#topbar button, #cs-hud button, .pedal, #weapon-hud'), [], 'controls clear of the notch and home bar');
+      assert.deepEqual(await phone.outside('#topbar button, .pedal, #weapon-hud'), [], 'controls clear of the notch and home bar');
       await phone.shot('curbside-thumbs');
     },
     async rotation(phone) {

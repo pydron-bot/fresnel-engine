@@ -4,7 +4,8 @@
   left: max(6vw, calc(env(safe-area-inset-left) + 18px));
   bottom: max(15vh, calc(env(safe-area-inset-bottom) + 84px));
   z-index: 6;
-  color: #fff;
+  color: var(--ink);
+  font-family: var(--display-font);
   pointer-events: none;
   /* Read on pale fog as on the night: a soft shade of its own behind it. */
   text-shadow: 0 1px 3px rgb(8 14 22 / 0.7), 0 1px 18px rgb(8 14 22 / 0.6), 0 0 44px rgb(8 14 22 / 0.45);
@@ -15,21 +16,24 @@
   display: none;
 }
 
+#place-title .kerb {
+  width: 5.8rem;
+  margin-bottom: var(--s-2);
+}
+
 #place-title b {
   display: block;
-  font-size: clamp(17px, 3.6vmin, 30px);
-  font-weight: 600;
-  letter-spacing: 0.34em;
-  text-transform: uppercase;
+  font-size: var(--t-2xl);
+  font-weight: 800;
+  line-height: 1;
 }
 
 #place-title small {
   display: block;
-  margin-top: 0.5em;
-  font-size: clamp(11px, 2vmin, 15px);
+  margin-top: var(--s-1);
+  font-family: var(--hud-font);
+  font-size: var(--t-md);
   font-weight: 500;
-  letter-spacing: 0.14em;
-  opacity: 0.86;
 }
 
 #place-title.on {

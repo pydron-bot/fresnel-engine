@@ -35,7 +35,7 @@ export function nightBrief(run: NightCircuit, launch: (index: number) => void, f
   };
   colours(panel);
   panel.setAttribute('aria-labelledby', 'night-title');
-  panel.innerHTML = `<div class="night-copy"><div class="night-kicker"><i></i> 98.4 FM &nbsp; / &nbsp; NIGHT SERIES</div>
+  panel.innerHTML = `<div class="night-copy"><div class="night-kicker"><i></i> 98.4 FM · Night series</div>
  <h2 id="night-title">After <em>Hours</em></h2>
  <div class="night-tabs" role="group" aria-label="Select contract"></div>
  <h3></h3><p></p><div class="night-target"></div>
@@ -64,7 +64,7 @@ export function nightBrief(run: NightCircuit, launch: (index: number) => void, f
   colours(hud);
   hud.hidden = true;
   hud.innerHTML = '<span></span><b></b><strong></strong>';
-  document.body.append(hud);
+  (document.querySelector('#hud-stage .hs-obj') ?? document.body).append(hud);
   let selected = 0;
   const buttons = run.routes.map((r, i) => {
     const b = document.createElement('button');
@@ -89,10 +89,10 @@ export function nightBrief(run: NightCircuit, launch: (index: number) => void, f
     get('p').textContent = best?.ghost.length ? r.brief + ' Race the cyan ghost of your best run.' : r.brief;
     get('.night-target').textContent =
       r.limit +
-      's limit  /  ' +
+      ' s limit · ' +
       r.gold +
-      's gold  /  ' +
-      (best ? 'Best ' + best.time.toFixed(1) + 's' : '$' + r.pay + ' base');
+      ' s for gold · ' +
+      (best ? 'best ' + best.time.toFixed(1) + ' s' : '$' + r.pay);
     get('#night-go').textContent = (best ? 'Replay' : 'Drive') + '  →';
   }
   const close = () => {
