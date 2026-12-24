@@ -55,7 +55,7 @@ The two ends must point the same way: a road that leaves one map heading east ha
 npm test -- tests/curbsideTravel.test.ts
 ```
 
-It checks the directions, the straights, and that causeways stay clear of the land. Signs, traffic, buoys, fog and the name on arrival come from the link.
+It checks the directions, the straights, and that causeways stay clear of the land. Signs, traffic, buoys, fog and the name on arrival come from the link. The map file stays as it was made, and so does what stands in its yards.
 
 ## Check it
 
@@ -68,4 +68,6 @@ npm run test:curbside:travel -- --old --route=city,lowkey          # one map aft
 npm run test:curbside:travel -- --turnback=0.2,0.6                  # turn round twice on the way out, then go
 ```
 
-`--heap=DIR` with `--laps` writes a heap snapshot after the first and the last lap, for finding what grew. The probe holds the throttle, keeps the car in its lane and fails if a leg stops, goes through solid fog, or loses the car, its speed or the held key.
+`--heap=DIR` with `--laps` writes a heap snapshot after the first and the last lap, for finding what grew. The probe holds the throttle, keeps the car in its lane and fails if a leg stops, goes through solid fog, or loses the car, its speed or the held key. It also says what the car was hit by, and how far along the next place was in the longest time without a new picture.
+
+The probe draws in software, so its times say whether the work is well divided, not how a phone or a PC feels. Travel hasn't been measured on a real device yet. On WebGL 2, drivers with `KHR_parallel_shader_compile` compile beside the page; the software renderer has no such driver, so that case hasn't been seen either.
