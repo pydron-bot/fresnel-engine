@@ -2,6 +2,49 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-24 — Job 27: `lowkey → northridge` `0.5–1.1 s` standstill trace on `origin/wip/smooth` (`3a8eb55c`, report only)
+
+Report only (zero Curbside edits). Detached worktree at `origin/wip/smooth` (`3a8eb55c`, `Merge wip/travel (9.0.0-rc.60) into wip/smooth`), Quadro P1000 (`FRESNEL_GPU=1`, Chromium `153.0.8010.12`), removed and pruned after measurement.
+
+### Short answer: what happens in the `0.5–1.1 s` standstills "on the way"?
+- **Not** garbage collection (zero `MajorGC`; only a single `6.1 ms` `MinorGC` across all 12 top gaps).
+- **Not** GPU/driver uploads or shader compiles (`0` wrapped `GPUQueue` / `GPUDevice` / `WebGL2RenderingContext` calls `>= 2 ms` overlapped any top gap).
+- **Not** `StandbyPage` DOM work.
+- **Root cause: `O(n²)` `this.turns.shift()` inside `NextPlace.takeTurns()` (`examples/curbside-city/travel/nextPlace.ts:125-135`), invisible to `FramePacer`.**
+  - During `wait for assets` (lap 16 / 40 = **`prog = 0.40`**), the 8 GLB assets (`fracture`, `wildlife`, `weapons`, `pickups`, `debris`, `vehicles.glb`, `props`, `characters`) all finish unpacking within `~180 ms` of each other (`5.36–5.53 s` `high`, `6.32–6.50 s` `phone`), queuing up to **`28,909` promise callbacks** into `NextPlace.turns` via `StandbyPage.standIn()`'s `Promise.prototype.then` wrapper.
+  - `takeTurns()` drains `this.turns` with `this.turns.shift()?.(); await null;` inside a `do { ... } while (this.turns.length && this.pacer.hasTime)` loop.
+  - Because `this.turns.shift()` and `await null` execute **outside** `page.enter()` / `page.leave()`, `pacer.pause()` has set `since = NaN`: **`FramePacer.spent` never sees the `shift()` time**, so `pacer.hasTime` stays `true` for thousands of consecutive shifts while `pacer.stats.longestMs` reports only **`70–96 ms`**.
+  - The browser executes thousands of `shift()` calls back-to-back inside a single **`TimerFire` → `RunMicrotasks`** task (`493–998 ms`, zero `requestAnimationFrame` callbacks fired).
+  - The same root cause also explains the `417–717 ms` `over` standstills at `prog = 0.40` (when `northridge` starts preparing the next neighbor behind it).
+
+### Direct `Array.prototype.shift` measurement (`webgpu`, `lowkey → northridge`)
+| Tier | Peak `turns.length` | `shift()` calls (`len > 1,000`) | Total time in `shift()` | Max single `shift()` | Stack |
+|---|---:|---:|---:|---:|---|
+| `high` | **`28,909`** | **`164,034`** | **`4,048.8 ms`** | `0.3 ms` | `NextPlace.takeTurns` |
+| `phone` | **`28,909`** | **`175,907`** | **`5,134.9 ms`** | `0.7 ms` | `NextPlace.takeTurns` |
+
+### Top 3 `way` gaps (`CDP Tracing` + `500 µs` JS Profiler)
+*(Note: `gl` / `adapter` strings omitted by WebGPU canvas API; `webgl` confirmed `ANGLE (NVIDIA, Vulkan 1.4.312 (NVIDIA Quadro P1000 (0x00001CB1)), NVIDIA)`.)*
+
+| Config | `taskMs` / `longestStepMs` / `readyInMs` | Gap `dt` (`prog`) | Overlapping `CrRendererMain` task | Top JS profiler function | GPU calls `>= 2 ms` | GC `>= 5 ms` |
+|---|---|---:|---|---|---:|---|
+| `webgpu high` | `30 / 84 / 30,373 ms` | **`1,033 ms`** (`0.4`) | `TimerFire → RunMicrotasks` `998 ms` | `takeTurns` `584 ms` (`enter` `20`, `inside` `18`) | `0` | none |
+| `webgpu high` | — | **`900 ms`** (`0.4`) | `TimerFire → RunMicrotasks` `864 ms` | `takeTurns` `816 ms` (`enter` `21`, `inside` `12.5`) | `0` | none |
+| `webgpu high` | — | **`767 ms`** (`0.4`) | `TimerFire → RunMicrotasks` `736 ms` | `takeTurns` `198 ms` (`enter` `13`, `inside` `9`) | `0` | none |
+| `webgpu phone` | `22 / 70 / 22,345 ms` | **`617 ms`** (`0.4`) | `TimerFire → RunMicrotasks` `599 ms` | `takeTurns` `486 ms` (`enter` `18`, `inside` `10`) | `0` | none |
+| `webgpu phone` | — | **`617 ms`** (`0.4`) | `TimerFire → RunMicrotasks` `599 ms` | `takeTurns` `293 ms` (`enter` `14`, `inside` `8.5`) | `0` | none |
+| `webgpu phone` | — | **`600 ms`** (`0.4`) | `TimerFire → RunMicrotasks` `595 ms` | `takeTurns` `494 ms` (`inside` `11`, `enter` `8`) | `0` | none |
+| `webgl high` | `22 / 96 / 36,662 ms` | **`933 ms`** (`0.4`) | `TimerFire → RunMicrotasks` `899 ms` | `takeTurns` `558 ms` (`enter` `17`, `inside` `13.5`) | `0` | none |
+| `webgl high` | — | **`917 ms`** (`0.4`) | `TimerFire → RunMicrotasks` `883 ms` | `takeTurns` `726 ms` (`enter` `19`, `inside` `16.5`) | `0` | none |
+| `webgl high` | — | **`783 ms`** (`0.4`) | `TimerFire → RunMicrotasks` `697 ms` | `takeTurns` `243 ms` (`inside` `16.5`, `enter` `15.5`) | `0` | none |
+| `webgl phone` | `22 / 84 / 24,002 ms` | **`933 ms`** (`0.4`) | `TimerFire → RunMicrotasks` `905 ms` | `takeTurns` `618 ms` (`inside` `14.5`, `enter` `10.5`) | `0` | none |
+| `webgl phone` | — | **`783 ms`** (`0.4`) | `TimerFire → RunMicrotasks` `756 ms` | `takeTurns` `392 ms` (`enter` `17`, `inside` `15`) | `0` | none |
+| `webgl phone` | — | **`700 ms`** (`0.4`) | `TimerFire → RunMicrotasks` `680 ms` | `takeTurns` `730 ms` (`enter` `17`, `inside` `15`) | `0` | `MinorGC` `6.1 ms` |
+
+### Suggested fix for `wip/smooth` (not applied here)
+1. Replace `this.turns.shift()` with an `O(1)` head index (`let head = 0`, reset/slice once `head === turns.length` or `head > 1024 && head * 2 >= turns.length`). That alone removes **`4.0–5.1 s`** of `O(n²)` copying per crossing.
+2. Bound `takeTurns()`'s `do ... while` loop by wall clock (or call `this.pacer.begin()` around the queue drain), so `await null`, dequeue, and `enter`/`leave` overhead all count against the frame budget.
+
 ## 2026-12-24 — Job 26: TETHER spectator (`?watch=1`) phone HUD (upright & landscape)
 
 Minimal diff restricted to `examples/tethered/src/lobby.css` and `scripts/reliability-tether.mjs` (nothing outside Job 26 touched, so merging `TETHER 0.32.0` from `main` stays clean). Also saw the `2026-12-24 18:00 UTC` notes: Job 27 (`lowkey -> northridge` standstill trace on `origin/wip/smooth`) is next.
