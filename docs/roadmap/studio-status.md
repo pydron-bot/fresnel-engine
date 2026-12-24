@@ -1,5 +1,9 @@
 # Studio work log
 
+## 10.7 · Layout and runtime in progress
+
+`feat/ui-designer` starts at `cecc9524`. The runtime uses CSS pixels, anchors, device-specific overrides and browser safe insets. HUD and settings occupy separate screens of one document in the project’s UI folder. It uses the existing tap and spatial navigation code. The six layout and project tests passed, including saved undo after reopening. The shell UI, end-to-end input checks and full verification are still in progress. The 10.0 baseline is still pending on main.
+
 ## 10.1 · Ready for review at `e61ae4ae`
 
 The repeated `npm test -- --maxWorkers=2 --minWorkers=1` passed with normal timeouts, 379 files, 3,094 tests passed and one existing skip. Type-check, library, package, site and standalone editor builds passed. Every local `test:studio*` script passed, including projects, Home, recovery, worlds, portability, signals, models, authoring, touch, music and both new shell checks. The portability check initially timed out opening classic Studio under concurrent browser load. The model stress check initially reported a different geometry count. Both passed unchanged in sequence, with 81 geometries and 14 textures on the return legs of the model run. The first discrepancy remains unexplained.
