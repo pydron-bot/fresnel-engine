@@ -9,6 +9,7 @@ import type { CityMapFile, TrafficProfile } from '../../../src/kits/urban/index'
 import type { PlaceFoliage } from '../foliage/plan';
 import type { BarkBank } from '../citizensAndGangs';
 import type { Place as SoundPlace } from '../citySounds';
+import type { ScorePlace } from '../music/places';
 import type { NightRoute } from '../nightCircuit';
 import type { CurbsideTrafficArchetype } from '../trafficProfile';
 import type { MapProp } from '../workshop/mapFile';
@@ -124,6 +125,8 @@ export interface PlaceLife {
 export interface PlaceAir {
   /** What it sounds like (`citySounds.ts`). */
   sound: SoundPlace;
+  /** Its theme in the score (`music/places.ts`): its own, or the one it is nearest in spirit. */
+  score: ScorePlace;
   /** The share of its showers that fall as snow. */
   snowShare: number;
   /** What closes in at the end of a road out. */

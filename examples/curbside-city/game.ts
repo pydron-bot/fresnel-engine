@@ -53,7 +53,8 @@ import { CitySounds, CurbsideAudioBus, isDiesel, nearest, type CityHeard, type P
 import { SoundsAround } from './soundsAround';
 import { PassingStorm, wetGrip } from './passingStorm';
 import { CurbsideSound } from './sound';
-import { CurbsideAudioController } from './radioAudio';
+import { CurbsideAudioController, type MusicScene } from './radioAudio';
+import { radioSignal } from './music/signal';
 import {
   COP_OUTFIT_HEX,
   CurbsidePoliceForce,
@@ -1010,6 +1011,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     batterySaver: save.data.settings?.batterySaver === true,
     musicVol: save.data.settings?.musicVol ?? 0.42,
     sfxVol: save.data.settings?.sfxVol ?? 0.65,
+    scoreVol: save.data.settings?.scoreVol ?? 0.8,
+    radioVol: save.data.settings?.radioVol ?? 0.8,
+    voiceVol: save.data.settings?.voiceVol ?? 0.8,
+    pauseMusic: save.data.settings?.pauseMusic === true,
+    station: save.data.settings?.station,
     dayCycle: save.data.settings?.dayCycle ?? true,
     crtFilter: save.data.settings?.crtFilter ?? false,
     cameraStyle: save.data.settings?.cameraStyle ?? 'overhead',
@@ -1037,6 +1043,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   let tierApplying = false;
   const sound = new CurbsideSound(audio, radioAudio, settings, () => paused || tierApplying);
   sound.sync();
+  citySounds.voiceLevel = (settings.voiceVol ?? 0.8) / 0.8;
   // Capture even when a thumb control consumes the event. Touch browsers may only grant playback on release.
   const activateSound = (event: Event) => { if (event.isTrusted) sound.activate(); };
   for (const type of ['pointerdown', 'pointerup', 'touchend', 'keydown', 'click']) {
@@ -2377,6 +2384,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     raceRing.rotation.y = car.yaw;
     raceRing.visible = true;
     routeTimer = 0;
+    radioAudio.playSting('go');
     showToast(`Street race: ${r.name} · ${r.points.length} gates`);
   }
 
@@ -3501,6 +3509,47 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       dt,
     );
   }
+
+  // ---- What the music follows (`radioAudio.ts`) ----
+  radioAudio.lite = pipeline.tier === 'phone' || pipeline.tier === 'low';
+  radioAudio.restoreDial(settings.station);
+  radioAudio.localStation(currentMapId);
+  /** No roof to keep the radio in. */
+  const openTop: ReadonlySet<string> = new Set(['scooter', 'cop_bike', 'atv', 'snowmobile']);
+  const signalAt = radioSignal(cityData as Parameters<typeof radioSignal>[0]);
+  const inCar: NonNullable<MusicScene['car']> = { open: false, speed: 0, signal: 1 };
+  const parkedCar: NonNullable<MusicScene['parked']> = { distance: 0, pan: 0 };
+  const musicScene: MusicScene = { map: currentMapId, theme: place.air.score, hour: 12, night: 0, rain: 0, car: null, parked: null, race: false, job: null, afterHours: false };
+  /** The last second counted out loud, 0 when nothing is running out. */
+  let countedDown = 0;
+  function sceneForMusic(): MusicScene {
+    const m = musicScene;
+    m.hour = sky.hour;
+    m.night = sky.night;
+    m.rain = localStorm ? 0.5 : weather.rainIntensity;
+    inCar.open = openTop.has(currentCarArch);
+    inCar.speed = vehicleSpeed(playerPhys);
+    inCar.signal = signalAt(car.position.x, car.position.z);
+    m.car = onFoot ? null : inCar;
+    m.parked = onFoot && !ownCar.wrecked ? parkedCar : null;
+    if (m.parked) {
+      const dx = car.position.x - player.position.x, dz = car.position.z - player.position.z;
+      parkedCar.distance = Math.hypot(dx, dz);
+      // Which side it is on: along the camera's own right.
+      const e = camera.matrixWorld.elements;
+      parkedCar.pan = (dx * e[0] + dz * e[2]) / Math.max(4, parkedCar.distance);
+    }
+    const job = missionEngine.activeJob;
+    m.race = activeRaceIdx >= 0 || chaosRun.active || frenzyEngine.active !== null;
+    m.job = job ? missionEngine.stepIdx / Math.max(1, job.steps.length) : null;
+    m.afterHours = nightRun?.active === true;
+    return m;
+  }
+  citySounds.onVoice = (seconds, scanner) => radioAudio.makeRoom(scanner ? 'scanner' : 'voice', seconds);
+  audio.onBlast = (x, z) => {
+    const at = onFoot ? player.position : car.position;
+    radioAudio.makeRoom('blast', 0.35, 1 - Math.hypot((x ?? at.x) - at.x, (z ?? at.z) - at.z) / 160);
+  };
 
   // ---- What the street sounds like this frame (`citySounds.ts`) ----
   const heardEngine = { hz: 0, load: 0, diesel: false, slide: 0, speed: 0 };
@@ -4670,7 +4719,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   hudSlot('nav').prepend(areaCard.root);
   stampBanner = new StampBanner(hudSlot('obj'));
   progressHud = new CurbsideProgressHud(document.body, scoreHud.root, {
-    cash: () => radioAudio.playSting('pass'),
+    cash: () => radioAudio.playSting('cash'),
   }, { objective: hudSlot('obj'), prompt: hudSlot('msg') });
   progressHud.holdBanners = () => ended || perkCard.isOpen;
   progressHud.setCash(cash, 0);
@@ -4901,7 +4950,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     if (kind === 'WASTED') life.died();
     failActivities();
     scoreKeeper.dropChain();
-    radioAudio.playSting('wasted');
+    radioAudio.playSting(kind === 'WASTED' ? 'wasted' : 'busted');
     const fx = perkEffects(storySave.cred);
     const lifeScore = Math.max(0, Math.floor(scoreKeeper.score));
     const pointsFine = kind === 'BUSTED' ? Math.round(lifeScore * 0.25) : 0;
@@ -5207,7 +5256,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     weatherBtn.textContent = WEATHERS[wIdx][0].toUpperCase() + WEATHERS[wIdx].slice(1);
   });
 
-  const radioBtn = mkBtn('Nightdrive FM', () => cycleRadio());
+  const radioBtn = mkBtn(radioAudio.getStationLabel().split(' ')[0], () => cycleRadio());
   const carModelBtn = mkBtn(`${PLAYER_ARCHETYPES[playerCarIdx].label}`, () => {
     applyPlayerCarModel(playerCarIdx + 1);
     carModelBtn.textContent = `${PLAYER_ARCHETYPES[playerCarIdx].label}`;
@@ -5232,6 +5281,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
   function cycleRadio(): void {
     radioAudio.cycleStation();
+    settings.station = radioAudio.dial ?? undefined;
+    save.save({ settings });
     radioBtn.textContent = `${radioAudio.getStationLabel().split(' ')[0]}`;
     showRadioCard();
   }
@@ -5606,6 +5657,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     }
     save.save({ settings });
     sound.sync();
+    citySounds.voiceLevel = (settings.voiceVol ?? 0.8) / 0.8;
     if (patch.sound !== undefined) {
       if (patch.sound) sound.activate();
       audioBtn.textContent = settings.sound ? 'Sound on' : 'Sound off';
@@ -7481,6 +7533,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
               activities.event('nearMiss');
               nitro.add(NITRO_NEAR_MISS);
               const pts = awardScore('NEAR MISS', 100);
+              if (m === 0) radioAudio.playSting('nearmiss');
               showToast(`Near miss · +${pts}`);
             }
           }
@@ -7943,6 +7996,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         showToast(`Out of time. Frenzy: ${frenzyGoal(fzStep.failed.goal, fzStep.failed.target)}`);
       }
       const chStep = chaosRun.step(dt);
+      // The last three seconds of anything against the clock are counted out.
+      const clock = frenzyEngine.active ? frenzyEngine.timeLeft : chaosRun.active ? chaosRun.timeLeft : sideJobs.taxiActive ? sideJobs.taxiTimer : Infinity;
+      const secondsLeft = clock > 0 && clock <= 3 ? Math.ceil(clock) : 0;
+      if (secondsLeft && secondsLeft !== countedDown) radioAudio.playSting('countdown');
+      countedDown = secondsLeft;
       if (chStep.finished) {
         if (chStep.finished.medal !== 'NONE') save.save({ chaosMedal: true });
         earnCash(chStep.finished.bonusCash, `${chStep.finished.score.toLocaleString('en-US')} points in the chaos run`);
@@ -8108,6 +8166,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         },
       });
       if (lcStep.started && (lcStep.started.reward > 0 || Math.hypot(lcStep.started.x - pPos.x, lcStep.started.z - pPos.z) < 52)) {
+        // Something to act on, and not a busker.
+        if (lcStep.started.reward > 0) radioAudio.playSting('event');
         showToast(`${lcStep.started.title}${lcStep.started.reward > 0 ? ` (+$${lcStep.started.reward})` : ''}`);
       } else if (lcStep.resolved) {
         earnCash(lcStep.resolved.reward, lcStep.resolved.title);
@@ -8289,7 +8349,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         }
       }
       radioAudio.synthSirens = !citySounds.recorded;
-      radioAudio.update(dt, Math.max(wantedDirector.stars, Math.floor(heat)), nearestCopDist, heliGroup.visible);
+      radioAudio.update(dt, Math.max(wantedDirector.stars, Math.floor(heat)), nearestCopDist, heliGroup.visible, sceneForMusic());
       // The player car's transform is written by Curbside's own physics after car.update(): record the final pose
       car.commitVisualPose();
     },
@@ -8309,6 +8369,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       controls.pollGamepad();
       // Front-door menus (Title, Pause, Settings, Character, How to Play) take P / Esc / Start and nav first.
       frontDoor.update();
+      radioAudio.setMenu(frontDoor.inTitle ? 'title' : paused ? 'pause' : null, audio.context);
       // The pad's Select / View tunes the radio anywhere, like R or tapping the radio card.
       if (controls.consumeStation()) cycleRadio();
       // Menus: arrows / D-pad / left stick move, Enter / A confirm, Backspace / B back (B resumes).
@@ -9262,6 +9323,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       blastFlashes,
       carAudio,
       audio,
+      radio: radioAudio,
       citySounds,
       // v6.1.0: the player's car's sim, the ramps, the nitro tank and the stunt tracker.
       playerPhys,

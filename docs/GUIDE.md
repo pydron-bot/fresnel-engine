@@ -64,7 +64,7 @@ npm install fresnel-engine three
 ```
 
 `three >= 0.186.0` is a peer dependency. The package is ESM-only and ships `dist/` with type declarations. Since 7.0
-it has a core and five opt-in genre kits, each its own entry point (6.x code: [MIGRATION_7_0.md](MIGRATION_7_0.md)):
+it has a core, five opt-in genre kits and two entry points for publishing a game (6.x code: [MIGRATION_7_0.md](MIGRATION_7_0.md)):
 
 | Import | Contains |
 | --- | --- |
@@ -75,6 +75,8 @@ it has a core and five opt-in genre kits, each its own entry point (6.x code: [M
 | `fresnel-engine/characters` | The 18-bone humanoid rig and body, poses and clips, `CharacterActor`, the active ragdoll, `CharacterBatch`. |
 | `fresnel-engine/combat` | Hitscan and ballistic weapons, player health, shield domes. |
 | `fresnel-engine/stylized` | The Sign Off / Exo Genesis toolkits: banded rim and outline shaders, planar reflections, flash lights, broadcast post, printed construction, formant voice. |
+| `fresnel-engine/offline` | `installOffline`: the game starts without a network, and a new release starts on the next launch (§1.4). |
+| `fresnel-engine/vite` | `offlineApp`: the build plugin that goes with it. Runs in Node, never in the page. |
 
 Import three from `three/webgpu`, and TSL from `three/tsl`. Addons that import `'three'`, such as `GLTFLoader`, still
 work, because `three` and `three/webgpu` share `three.core.js`. Do not alias `three` to `three/webgpu`.
@@ -146,6 +148,49 @@ loop.start();
 
 Every frame does the same three steps in this order: interpolate the actors, update the sky with the camera
 position, then render.
+
+### 1.4 Publish a game that plays offline
+
+Two calls. The Vite plugin writes the web app manifest and a service worker that stores every file of the build:
+
+```ts
+// vite.config.ts
+import { defineConfig } from 'vite';
+import { offlineApp } from 'fresnel-engine/vite';
+import pkg from './package.json' with { type: 'json' };
+
+export default defineConfig({
+  base: './',
+  plugins: [
+    offlineApp({
+      id: 'my-game', // names the caches: two games on one origin need two ids
+      version: pkg.version,
+      manifest: { name: 'My Game', start_url: './', scope: './', display: 'fullscreen', icons: [{ src: './icon-512.png', sizes: '512x512', type: 'image/png' }] },
+    }),
+  ],
+});
+```
+
+```ts
+// The game, as early as possible, in the built version only.
+import { installOffline } from 'fresnel-engine/offline';
+
+if (import.meta.env.PROD) void installOffline({ onChange: ({ state, updateReady }) => showOffline(state, updateReady) });
+```
+
+- **First visit.** Every file is stored in the background. `state` goes from `installing` to `ready`, also on the page
+  as `<html data-offline="ready">`. After that the game starts without a network.
+- **A new release.** Publish the new build over the old one. It is downloaded while the player plays on
+  (`updateReady`), and starts on the next launch, a reload included. A window that is already open keeps the files of
+  the release it was opened with, so two windows can run two releases for a while.
+- **A roll back** is a release like any other: publish the old build again.
+- **Saves.** Keep them in `SaveStore` (§3.4). It carries an old save forward through `migrate`, and an older build sets
+  a newer save aside instead of overwriting it.
+
+Serve over HTTPS or localhost, let `sw.js` be revalidated, and answer missing files with a 404, not with the page.
+Another build tool can write the worker itself with `offlineWorkerSource({ id, revision, files })`.
+
+[Storm Rescue](../external/storm-rescue/README.md) is a complete game set up this way, outside this repository's build.
 
 ---
 
@@ -397,8 +442,8 @@ pipeline. It consists of:
   uses it, so ground under a thick cloud is greyer and sunlit gaps brighter. `sky.cloudSystem.quality.skyProbes =
   false` turns them off; `sky.cloudSystem.skyAmbientAt(positionWorld)` gives the factor to custom node materials.
 - **Clouds** (optional, `clouds: true` by default). Nubis-style volumetric clouds are ray-marched by the post chain
-  when the `clouds` setting is `'volumetric'`. The Medium and higher presets use that; Phone uses `'flat'` and Low
-  `'off'`. Drifting cloud shadows reach any node material that you pass to `sky.clouds?.injectCloudShadows(material)`.
+  when the `clouds` setting is `'volumetric'`. The Medium and higher presets use that; Phone (`'flat'`) and Low
+  (`'off'`) draw none in a game: add a `CloudSheet` there, one dome lit with `sky.skyHorizon` and `sky.skyZenith`. Drifting cloud shadows reach any node material that you pass to `sky.clouds?.injectCloudShadows(material)`.
   Their look beyond coverage is `sky.cloudLook` (type, density, silver, cirrus, altitude, phase, noise; 6.12; 6.13
   adds the low deck's depth / shape scale / detail, cumulonimbus `towering` + `towerTop`, a `mid` (alto) deck and the
   high layer's `cirrocumulus` / `cirrostratus`). `sky.setCloudType('Cumulonimbus')` applies one of `CLOUD_TYPES`
@@ -1036,7 +1081,7 @@ Original Curbside's control system, generalised (the Curbside demo uses it: `exa
   vector, any sprint), `readAim()` (touch aim stick, right stick, or the mouse — whose `mouse.aimX/aimY` the game
   writes with `aimToward` / `groundUnderCursor`), `isHeld(h)`. Presses are counters consumed once (`consume`,
   `consumeOnce`); auto-repeat never counts. `lastDevice` follows the device in use (a drifting stick doesn't steal
-  it); `consumeNav()` gives menu commands from keys and the D-pad / left stick with hold-to-repeat. `resetAll()`
+  it); `consumeNav()` gives menu commands (`NavCommand`) from keys and the D-pad / left stick with hold-to-repeat. `resetAll()`
   (blur, pause, resume) forgets everything held and runs reset hooks; keys still held must be pressed afresh.
   `setContext()` + `resetContextActions()` on a foot ↔ car switch drop pending presses and make held action keys and
   buttons need a fresh press (Space as handbrake must not become gunfire).
@@ -1048,7 +1093,9 @@ Original Curbside's control system, generalised (the Curbside demo uses it: `exa
   left-handed mirroring (`setLeftHanded`, mirrored to `body[data-hand]` for the HUD), safe-area insets, pointer
   capture with `pointercancel` / `lostpointercapture`, and haptics. `reset()` releases everything; a thumb still down
   takes its stick back when it moves. The layout and look are CSS (`installControllerSkin(css)`); the engine's
-  `DEFAULT_CONTROLLER_SKIN` is neutral (six `vc-slot-*` button spots), a game ships its own.
+  `DEFAULT_CONTROLLER_SKIN` is neutral (six `vc-slot-*` button spots), a game ships its own. The layer covers the whole
+  screen at `z-index: 10`: put your own buttons above it, and where a drag should still reach the canvas (a free
+  camera), add `.touch-layer { pointer-events: none } .stick-zone, .pedal-pad { pointer-events: auto }`.
 - **Pure helpers** (unit-testable, the same numbers as Curbside): `shapeStick`, `shapeAxis`, `followThumb`,
   `clampToRect`, `footScale`; `directionalControls` (point-to-steer over the arcade `VehicleState`: lifts for sharp
   turns, brakes into corners, three-point turns, backs off a wall); `pedalsAt`, `chordBetween`; `aimToward`,
@@ -1176,8 +1223,53 @@ on the GPU from per-instance roots. It exposes `treeColliders` (`[x, z, r][]`) f
 `setMode(m, instant)` skips the ramp. It draws instanced rain streaks and snow sprites, and exposes `rainIntensity`,
 `snowIntensity`, `wetness`, `snowCover` and `lightningFlash` for the other systems.
 
-For an open sea, use `CrestOcean` (§2.9). For the Render Lab lake with wake simulation and an underwater view, use
+**Colours and extent.** `TerrainSystem` takes a `palette` (`bed`, `shore`, `grass`, `meadow`, `rock`, `snow`), a
+`snowLine` (`[from, to]` metres above the water, or `null`), `rockAt(x, z)` (0–1 bare rock where slope alone gives none:
+a breakwater, a skerry) and a `floor`: cells wholly below that height are left out, so a seabed nobody sees costs no
+triangles.
+
+For an open sea, use `CrestOcean` (§2.9), or `StormSea` when the weather should change during play and a boat sails on
+it (below). For woods on a bigger scale than `FoliageSystem`, use `buildBiomeSystem`
+([WEBGPU_MODULES.md](WEBGPU_MODULES.md#biomes-hyper-foliage)). For the Render Lab lake with wake simulation and an underwater view, use
 `buildCrestWater(world, …)`.
+
+#### An open sea and a boat
+
+`StormSea` is one draw from the camera to the horizon, with a single `state` from calm (0) to storm (1). Its `sample`
+and `heightAt` give physics the surface that is drawn (any `HullWater`, an object with `heightAt(x, z)`, will do for a
+hull). `FoamField` holds the foam that boats leave, and `BuoyantHull` (`fresnel-engine/vehicles`) floats, planes, slams
+and turns on it.
+
+```ts
+import { FoamField, StormSea } from 'fresnel-engine/webgpu';
+import { BuoyantHull, LIFEBOAT_HULL } from 'fresnel-engine/vehicles';
+
+const foam = new FoamField({ span: 170 });
+const sea = new StormSea({ windAngle: -38, depthAt: (x, z) => -heightAt(x, z) });
+scene.add(sea.createMesh({ foam }));
+const hull = new BuoyantHull(LIFEBOAT_HULL);
+hull.place(0, sea.heightAt(0, 0), 0, 0);
+
+// Each fixed step.
+sea.state = stormStrength; // ease this over seconds
+sea.time += dt;
+hull.update(dt, { throttle, steer, boost }, sea, { x: windX, z: windZ });
+foam.wake({ x: hull.position.x, z: hull.position.z, yaw: hull.yaw, speed: hull.speed, length: 9.4, beam: 3.3 }, dt);
+if (hull.slam) splash(hull.slam);
+
+// Each frame.
+hull.interpolate(alpha);
+boat.position.copy(hull.renderPosition);
+boat.quaternion.copy(hull.renderQuaternion);
+sea.setLighting({ sunDir: sky.lightDir, sunColor, horizon: sky.skyHorizon, zenith: sky.skyZenith });
+sea.update(0, camera.position);
+foam.update(dt, boat.position.x, boat.position.z);
+```
+
+`depthAt` and `shelterAt` bend the sea to a coast: waves flatten in the shallows and behind a breakwater, and surf runs
+along the shore. Take contacts from any collision system and hand them to `hull.push(nx, nz, depth)`, which returns the
+speed of the hit. At night, `sea.setSpot(0 | 1, …)` lights the water with a searchlight or a lighthouse and
+`sea.setLamps(…)` mirrors a few lamps in it.
 
 ### 4.2 Cities
 
@@ -1222,6 +1314,18 @@ scene.add(embers.mesh);
 `ParticleSystem` uses two instanced batches, soft and glow. Particles are simulated on the CPU and billboarded in the
 vertex shader. Presets: `emitTireSmoke`, `emitNitroFlame`, `emitWaterSpray`. `DecalSystem` is one instanced batch
 whose decals fade out over their `life`. All three are transparent: pass their meshes to `hideFromPrePass`.
+
+`GlowSprites` draws every halo, beam and light pool of a frame in one additive batch. Fill it anew each frame:
+
+```ts
+const glows = new GlowSprites(256);
+scene.add(glows.mesh);
+// Each frame: shapes are GLOW.disc, cone, ring, chevron, bar, beam and search.
+glows.setEye(camera.position.x, camera.position.y, camera.position.z);
+glows.begin();
+glows.addFlat(x, 0.05, z, 0, 4, 4, 1, 0.6, 0.25, GLOW.disc); // a pool of light on the ground
+glows.end();
+```
 
 ---
 
@@ -1576,6 +1680,7 @@ sfx.playImpact(0.6);
 music.updateAdaptive(simTime, daylight01); // picks title/day/night/tension moods; crossfades with hysteresis
 music.reportCombat(simTime); // repeated combat escalates to a 'tension' mood
 music.setMuffled(true); // low-pass, e.g. music heard through a wall
+music.setLayer('drums', chased); // one layer on or off from game state; safe every frame (toggleLayer flips it)
 
 const ctx = music.audioContext;
 const out = music.outputNode;
@@ -1641,13 +1746,35 @@ The notation:
 
 - **Notes:** scientific pitch (`C4`, `F#3`, `Bb2`); see `parseNotes` and `noteMidi`.
 - **Drum steps:** `x` is a hit, `o` a ghost hit, `.` or `-` a rest, and spaces and `|` are ignored (`parseSteps`).
-- **Drum sounds:** the 15 synthesized drums are listed in `DRUMS`.
+- **Drum sounds:** the 15 synthesized drums are listed in `DRUMS`, and a kit rendered in script (`punch`, `snap`, `conga`, `timbale` and others) in `KIT_DRUMS`.
 - **Melodies:** a note name starts a note, `-` holds it, and `.` rests (`parsePhrase`).
-- **Written scores:** use `score` sections of `bars` instead of `chords`.
+- **Written scores:** use `score` sections of `bars` (`MusicBar`) instead of `chords`. Each bar names its `chord`,
+  `bass`, `melody` and `bells` by note. [Storm Rescue's score](../external/storm-rescue/src/music.ts) is written this way.
+  `song()` makes the bars from chord names, scale degrees and patterns;
+  [Curbside's music](roadmap/curbside-music.md#writing-a-piece) shows a sheet.
+
+**`AdaptiveScore`** follows a game with one piece at a time: `play(piece)` changes on a bar line (and at the same bar for
+another version of the same theme), `setTension(0…1)` brings the piece's `overlays` in and out, and
+`sting((key, bpm) => piece)` lands on the next beat in key. Call `step()` several times a second; raise `lookahead`
+before a long stall. **`Mixer`** gives it a channel:
+
+```ts
+const mixer = new Mixer(context, context.destination, { channels: { music: 0.8, effects: 1 } });
+const score = new AdaptiveScore(context, mixer.channel('music'), { engine: { lite: phone, maxVoices: phone ? 40 : undefined } });
+score.play(THEMES.harbour.day);
+setInterval(() => score.step(), 60);
+mixer.duck('music', 0.5, 2); // room for a two second line
+```
+
+`measureLoudness`, `measureSpectrum` and `guessKeys` measure a rendered buffer (LUFS, true peak, balance, key).
 
 **`FormantVoice`** generates vocal sounds without samples: a glottal buzz shaped by three formant filters. Each
 `say(slot, profileOrId, kind, intensity)` call interrupts only the previous sound in the same slot. Named voices,
-such as Sign Off's in `examples/signoff/voices.ts`, are passed as the fourth constructor argument.
+such as Sign Off's in `examples/signoff/voices.ts`, are passed as the fourth constructor argument, as a record of
+`VoiceProfile` (`pitch`, `tract`, `breath`, `grit`).
+
+For sounds of your own, build Web Audio nodes on the same context. `getNoiseBuffer(ctx)` returns one second of white
+noise, shared by everything on that context: the start of most wind, water and engine sounds.
 
 ---
 
@@ -1703,6 +1830,7 @@ Each demo is a complete game on the engine. They all accept `?backend=webgl`. Al
 | Open-world sandbox | [`examples/alpine-sandbox/main.ts`](../examples/alpine-sandbox/main.ts) | Terrain, lake, boat, car and character with interpolation; weather driving sky, terrain and SSR; `setQuality(tier, keep)`; exposure bias over auto-exposure; `hideFromPrePass` / `hideInReflection` |
 | Broadcast fighter | [`examples/signoff/main.ts`](../examples/signoff/main.ts) | A bare pipeline (`toneMap: 'none'`) with `BroadcastPost` as a post effect; `setView` for the TV room; `renderToTarget`; banded rim, outlines, planar reflections; `FormantVoice` |
 | Open-world city | [`examples/curbside-city/main.ts`](../examples/curbside-city/main.ts) | `MapCityBuilder`, `TrafficProfile` / `CrowdProfile` / species tables kept in the game folder, `CharacterBodies`, `VehicleGlbLibrary`, `CrestOcean`, radar and world map, `?tier=phone` budgets, load-time `prewarm` with a pool of combat FX, `GameBenchmark` scenarios (`bench.ts`, `?bench`) |
+| Boat rescue, as its own project | [`external/storm-rescue/`](../external/storm-rescue/README.md) | A game built only from the installed package: `StormSea`, `FoamField`, `BuoyantHull`, biomes on an island, `CharacterBodies` riding a boat, a `MusicDirector` score that follows the story, `SaveStore` checkpoints, offline play and updates |
 | Arena FPS | [`examples/tether-arena/main.ts`](../examples/tether-arena/main.ts) | `FirstPersonViewModelRig`, game-owned arsenal (`arsenal.ts`), hitscan and swept rockets, bots, `createWorldQuery` for height-aware fog |
 | Colony RTS | [`examples/exogenesis/main.ts`](../examples/exogenesis/main.ts) | GLB materials converted to node twins so `print-cut` and `flash-lights` stack; `PrintedConstruction`, `ShieldDomes`, `MusicDirector` |
 | Collision lab | [`examples/collision-arena/main.ts`](../examples/collision-arena/main.ts) | `CollisionWorld` raycasts, `AutopilotDriver`, `EventBus`, `SceneManager` |
@@ -1746,6 +1874,10 @@ Run these steps in order before you ship or merge. CI runs all of them.
 
    In your own check, use `launchGpuBrowser()` from `scripts/headless-gpu.mjs`, and `checkScale` as the
    page's `deviceScaleFactor`.
+
+6. **`npm run test:external`.** After `npm run build`. Packs the library, installs it in a copy of Storm Rescue outside
+   the repository and builds, plays, updates and rolls back that game
+   ([what it checks](roadmap/external-game.md)).
 
 To put a new game under the smoke test:
 

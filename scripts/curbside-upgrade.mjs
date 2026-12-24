@@ -139,7 +139,7 @@ const launch = async () => {
 let context;
 try {
   const current = bundle(resolve(process.env.CURBSIDE_DIST ?? 'dist-demo/curbside'));
-  const revision = current.worker.match(/const name = prefix \+ '([^']+)'/)?.[1];
+  const revision = current.worker.match(/const name = prefix \+ (['"])(.+?)\1/)?.[2];
   assert(revision, 'Expected the Fresnel standalone worker');
   const version = revision.split('-')[0];
   if (process.env.CURBSIDE_EXPECT_VERSION) assert.equal(version, process.env.CURBSIDE_EXPECT_VERSION);

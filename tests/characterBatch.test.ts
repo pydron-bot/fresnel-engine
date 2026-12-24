@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {
   CharacterBatch,
   CharacterBodies,
@@ -164,5 +165,21 @@ describe('Phase 1 (v4.5.0) — CharacterBatch GPU-Skinned GLBs, ClipBank & HeldW
     expect(poseForWeapon('launcher', TEST_HELD_WEAPONS)).toBe('rocket');
     expect(poseForWeapon('grenade', TEST_HELD_WEAPONS)).toBe(false);
     expect(poseForWeapon('unknown', TEST_HELD_WEAPONS)).toBe(false);
+  });
+});
+
+describe('CharacterBodies files', () => {
+  it('fetches a weapons file only for a cast that can hold something', () => {
+    const load = vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockReturnValue(new Promise(() => {}));
+    const asked = () => load.mock.calls.map(([url]) => url);
+    try {
+      new CharacterBodies(new THREE.Scene(), './people/', { bodies: ['keeper'] });
+      expect(asked()).toEqual(['./people/keeper.glb']);
+      load.mockClear();
+      new CharacterBodies(new THREE.Scene(), './people/', { bodies: ['keeper'], heldWeapons: TEST_HELD_WEAPONS });
+      expect(asked()).toEqual(['./people/keeper.glb', './people/weapons.glb']);
+    } finally {
+      load.mockRestore();
+    }
   });
 });

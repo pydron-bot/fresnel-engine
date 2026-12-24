@@ -6,6 +6,10 @@ The game shows these entries under **What's new**. The Fresnel library has its o
 
 Entry format: `## x.y.z — YYYY-MM-DD — Title`, then `- ` bullet lines (plain text, `**bold**` allowed).
 
+## 0.31.6 — 2026-12-24 — Updates that just start
+
+- The offline edition opens the newest version it has downloaded at every launch, even if another TETHER window is still open. That window keeps the version it started with.
+
 ## 0.31.5 — 2026-12-24 — Your pilot is safer
 
 - A pilot key is kept even when its saved record can't be read. The record comes back after the next match.
