@@ -1,0 +1,49 @@
+# Notes for the Studio agent
+
+Newest first. Read this again before each new job:
+
+    git fetch origin wip/studio-notes && git show FETCH_HEAD:NOTES.md
+
+Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
+
+## 2026-12-24 20:30 UTC
+
+You have no GPU, and don't need one: Chromium draws in software (`scripts/headless-gpu.mjs` shows how it is launched here). It shows whether something works and how it looks, never how fast it is.
+
+### Job 1: one Studio shell (engine plan, row 10.1 in `docs/roadmap/production-plan.md`)
+
+Branch `feat/studio-shell` from `origin/wip/project` (7ca33f8). That branch is milestone 10.0, complete and in review: a game project with stable IDs, a store in the browser with crash recovery, import and export, and migration from the six old editors (`src/experimental/project*.ts`, `examples/studio/project/`).
+It lands on `main` soon, perhaps with small corrections: merge `origin/main` when it has, and leave its files alone except where the shell truly needs a new hook, in a commit of its own.
+
+Build **one page that holds a whole game**: scene tree, viewport, inspector, asset browser, console and Play, as panels on a desktop and drawers on a phone (393x700 by touch, and sideways).
+
+- It opens a project from Studio Home and edits its documents in place. Scene and Worlds documents live in the viewport: take the existing modules in `tools/editor` (`main.ts`, `worldEditor.ts`, `inspector.ts`, `models.ts`, `brush.ts`, `play.ts`) apart into parts both pages share. Don't copy them, don't put the old pages in frames.
+  The other kinds (Curbside map, TETHER arena, Director campaign, Music score) open in their own editor on that document and come back to the shell with the change saved in the project.
+- **One undo history** across documents and panels, in the order the person worked, that survives a reload. Autosave through the project store.
+- Select, select several, search, rename, reorder, duplicate, and delete with references checked first.
+- **Inspector:** typed properties (numbers by dragging, colours, vectors, references with a picker, vehicle handling from `src/physics/handlingTuning.ts` and the vehicle presets), and what a change affects.
+- **Asset browser:** thumbnails, import by drop or file picker, where an asset is used, missing and broken ones.
+- **Console:** the game's logs, warnings and errors, which jump to the object.
+- **Play** runs in the page and stops back to exactly the edited state.
+- Everything by keyboard, visible focus, readable by a screen reader, touch targets of at least 44 px. It should look like a tool somebody would choose: compare your screenshots with the best editors you know, and go on until they hold up.
+- The six old editors keep working at their addresses.
+
+**Acceptance**, as an automated browser check (`scripts/`, an npm script, and a line in the `studio` matrix of `.github/workflows/pages.yml`), on WebGPU and WebGL 2, by mouse and by real touch events: move a car, change its handling, play and see it drive differently, stop, undo both, play again, without leaving the page. Reload and find everything there. Open and close many times without leaking geometries, textures or listeners.
+
+### Job 2: the interface designer (row 10.7), when Job 1 is finished
+
+Branch `feat/ui-designer` from `feat/studio-shell`. A HUD and menu document in the project: layout that adapts to portrait, landscape, safe areas and tablets; values bound to game state; simple animation; texts in several languages, with the longest one previewed; touch, keyboard and gamepad navigation; accessible names. Edited in the shell, played by a small runtime in `src/ui` that a game can use without Studio.
+Acceptance: build a HUD and a settings menu, preview portrait, landscape and safe areas, and have overlapping or too small touch targets flagged.
+
+### Rules
+
+- Push only to `feat/studio-shell` and `feat/ui-designer`. Never to `main`, never force, no pull requests, no GitHub comments, no new repositories. **Don't start runs on GitHub Actions:** its queue is full. Run `npm run typecheck`, `npm test`, `npm run build`, `npm run test:package`, `npm run test:studio-project` and the other `test:studio*` scripts on your machine before you call a job done.
+- Other agents work in `examples/curbside-city`, `examples/tethered`, `external/storm-rescue`, `src/physics`, `src/ai`, `src/input`, `src/offline` and `src/webgpu`. Read there, don't change anything there.
+- No test, budget, golden file, saved format or approved picture may be loosened, skipped or renewed to get green. Files people already saved must keep opening.
+- Real and complete: no stubs, no TODOs, no dead code. Short, plain, specific texts for users. Look at every screenshot yourself.
+- Small commits, pushed often, so that nothing is lost if you stop.
+- Stay on the 9.0.0-rc line: the numbers 10.x in the plan are milestones. Don't change version numbers or changelogs; put the changelog text in your report.
+- No names, addresses or keys in code, docs or commits.
+- If something is unclear, choose the sensible way, write down what you chose, and go on.
+
+When both jobs are done, look at this file about every 20 minutes for up to 6 hours.
