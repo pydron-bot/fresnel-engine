@@ -23,7 +23,7 @@ import {
   nodes,
   provingGround,
   reorder,
-  roots,
+  movedPositions,
   setNodes,
   subtree,
   uid,
@@ -193,10 +193,7 @@ async function boot() {
   function move(x: number, z: number) {
     const ids = new Set(selected);
     edit('Move selection', (d) => {
-      for (const n of roots(d, ids)) {
-        n.position[0] = +(n.position[0] + x).toFixed(4);
-        n.position[2] = +(n.position[2] + z).toFixed(4);
-      }
+      for (const { n, position } of movedPositions(d, ids, x, z)) n.position = position;
     });
   }
   function add(list: Item[]) {

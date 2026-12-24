@@ -1,4 +1,5 @@
-import { selectionRoots } from '../../../src/experimental/hierarchy';
+import { Matrix3, Vector3 } from 'three';
+import { selectionRoots, worldMatrix } from '../../../src/experimental/hierarchy';
 import { box, type SceneDocument, type SceneNode, type Triple } from '../../../src/experimental/scene';
 import type { WorldProjectDocument } from '../../../src/experimental/projectPack';
 import { tileAt, tileKey } from '../../../src/experimental/worldTiles';
@@ -65,6 +66,25 @@ export function setNodes(doc: Layout, list: Item[]) {
 export function roots(doc: Layout, ids: Set<string>): Item[] {
   return selectionRoots({ version: 1, nodes: nodes(doc) }, ids);
 }
+export function movedPositions(doc: Layout, ids: Set<string>, x: number, z: number) {
+  const scene = { version: 1 as const, nodes: nodes(doc) };
+  const transforms = new Map<string, Matrix3>();
+  return selectionRoots(scene, ids).map((n) => {
+    const delta = new Vector3(x, 0, z);
+    if (n.parent !== null) {
+      let inverse = transforms.get(n.parent);
+      if (!inverse) {
+        // Translate a direction, not a point. A scaled ancestor changes the length too.
+        inverse = new Matrix3().setFromMatrix4(worldMatrix(scene, n.parent)).invert();
+        transforms.set(n.parent, inverse);
+      }
+      delta.applyMatrix3(inverse);
+    }
+    const position = delta.add(new Vector3(...n.position)).toArray().map((v) => +v.toFixed(4)) as Triple;
+    return { n, position };
+  });
+}
+
 export function subtree(doc: Layout, ids: Set<string>) {
   const all = nodes(doc);
   const children = new Map<string, string[]>();
