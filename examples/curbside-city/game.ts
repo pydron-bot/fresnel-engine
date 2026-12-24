@@ -3632,7 +3632,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   let shoreIn = 0;
   function stepCitySounds(dt: number, live: boolean): void {
     if (!audio.isEnabled) return;
-    citySounds.load((file) => `${curbsideAssetBase}${file}?v=${CURBSIDE_VERSION}`);
+    citySounds.load((file) => `${curbsideAssetBase}${file}?v=${CURBSIDE_VERSION}`, placeFor(currentMapId).air.pack);
     carAudio.synthLevel = citySounds.recorded ? 0.3 : 1;
     const at = onFoot ? player.position : car.position;
     camera.getWorldDirection(heardDir);

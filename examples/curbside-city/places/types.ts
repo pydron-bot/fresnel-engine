@@ -133,6 +133,10 @@ export interface PlaceAir {
   /** Falling water, how far it carries, m, and the running water (by its surfaces' ids) heard from its banks. */
   falls?: { x: number; z: number; reach: number };
   brooks?: readonly string[];
+  /** Where something is always going on, and the hours it does (all day when left out; `to` may be past midnight): the nearest of each kind is heard. `reach`: how wide it is, m. */
+  haunts?: readonly { sound: HauntSound; x: number; z: number; reach?: number; from?: number; to?: number; gain?: number }[];
+  /** A sound pack only this place needs. */
+  pack?: string;
   /** The share of its showers that fall as snow. */
   snowShare: number;
   /** What closes in at the end of a road out. */

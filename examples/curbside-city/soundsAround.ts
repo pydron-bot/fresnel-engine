@@ -4,7 +4,7 @@
  */
 import type { CityMapFile } from '../../src/kits/urban/index';
 import { SURFACE, type Surface } from '../../src/kits/urban/index';
-import type { CityHeard, Footing, Place } from './citySounds';
+import type { CityHeard, Footing, HauntSound, Place } from './citySounds';
 import type { RoadGraph, RoadHit } from './island/roadGraph';
 import { placeFor } from './places/index';
 
@@ -39,6 +39,8 @@ export const barsOpen = (hour: number): boolean => hour >= 16.5 || hour < 3;
 export const firesLit = (hour: number): boolean => hour >= 16 || hour < 1.5;
 /** How near a stream is heard, m from its bank. */
 const BROOK = 45;
+/** A haunt further off than this is not heard, m. */
+const HAUNT = 160;
 
 export class SoundsAround {
   readonly place: Place;
@@ -53,9 +55,10 @@ export class SoundsAround {
   private readonly pads: readonly { x: number; z: number; rot: number; w: number; d: number }[];
   private readonly hit: RoadHit = { edge: -1, s: 0, lateral: 0, dist: 0, node: -1 };
   private readonly crowd = { x: 0, z: 0, n: 0 };
+  private readonly haunts: { sound: HauntSound; x: number; z: number; gain: number; off: number }[] = [];
   private lookIn = 0;
 
-  constructor(mapId: string, map: CityMapFile, private readonly graph: RoadGraph, private readonly ground: GroundLookups) {
+  constructor(private readonly mapId: string, map: CityMapFile, private readonly graph: RoadGraph, private readonly ground: GroundLookups) {
     const here = placeFor(mapId);
     this.place = here.air.sound;
     this.yards = here.ground.biome !== null;
@@ -89,6 +92,22 @@ export class SoundsAround {
     return this.onPad(x, z) ? 'paved' : 'grass';
   }
 
+  /** The nearest of each kind of haunt that is open: as loud all over it as at its middle, falling off outside. */
+  private atHaunts(x: number, z: number, hour: number): void {
+    this.haunts.length = 0;
+    for (const q of placeFor(this.mapId).air.haunts ?? []) {
+      const { from = 0, to = 24, reach = 0 } = q;
+      if (!(from <= to ? hour >= from && hour < to : hour >= from || hour < to)) continue;
+      const d = Math.hypot(q.x - x, q.z - z), k = Math.min(1, reach / Math.max(d, 0.01));
+      // The point of it nearest the listener.
+      const at = { sound: q.sound, x: q.x + (x - q.x) * k, z: q.z + (z - q.z) * k, gain: q.gain ?? 1, off: Math.max(0, d - reach) };
+      if (at.off > HAUNT) continue;
+      const i = this.haunts.findIndex((o) => o.sound === q.sound);
+      if (i < 0) this.haunts.push(at);
+      else if (at.off < this.haunts[i].off) this.haunts[i] = at;
+    }
+  }
+
   update(h: CityHeard, dt: number, walkers: readonly Walker[], hour: number): void {
     if ((this.lookIn -= dt) > 0) return;
     this.lookIn = 0.25;
@@ -98,6 +117,8 @@ export class SoundsAround {
     let bank = BROOK;
     for (const [x, z] of this.banks) bank = Math.min(bank, Math.hypot(x - h.x, z - h.z));
     h.brook = 1 - bank / BROOK;
+    this.atHaunts(h.x, h.z, hour);
+    h.haunts = this.haunts;
     h.hearth = null;
     if (firesLit(hour)) for (let i = 0, best = 40; i < this.fires.length; i++) {
       const d = Math.hypot(this.fires[i].x - h.x, this.fires[i].z - h.z);

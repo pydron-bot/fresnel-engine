@@ -2,6 +2,7 @@ import type { AgxGradeTuning, SkyKey } from '../../../src/index';
 import { CURBSIDE_GRADE_TUNING, CURBSIDE_SKY_KEYS, rgb } from '../curbsideLook';
 import { PASTELS } from '../resort/deco';
 import { PALMERA_EVENTS } from '../resort/events';
+import { CAROUSEL, STAGE } from '../resort/layout';
 import { CURBSIDE_RESORT_TRAFFIC, TOWN_SERVICES } from '../trafficProfile';
 import type { CurbsidePlace } from './types';
 
@@ -93,7 +94,20 @@ export const palmera: CurbsidePlace = {
       ],
     },
   },
-  air: { sound: 'island', snowShare: 0, mist: 'sea', steam: false, afar: 'towers' },
+  air: {
+    sound: 'island', snowShare: 0, mist: 'sea', steam: false, afar: 'towers', pack: 'resort.pack',
+    haunts: [
+      { sound: 'organ', x: CAROUSEL.x, z: CAROUSEL.z, reach: 7, from: 10, to: 1.5 },
+      { sound: 'band', x: STAGE.x, z: STAGE.z, reach: 5, from: 19, to: 1 },
+      // Tables on the café street, the market, the casino's court, the pier, the sand.
+      { sound: 'murmur', x: -134, z: 180, reach: 26, from: 8, to: 2 },
+      { sound: 'murmur', x: -37, z: 240, reach: 38, from: 10, to: 23 },
+      { sound: 'murmur', x: -62, z: 0, reach: 20, from: 17, to: 4 },
+      { sound: 'murmur', x: -480, z: 60, reach: 34, from: 10, to: 1.5 },
+      { sound: 'murmur', x: -236, z: -60, reach: 22, from: 9, to: 19, gain: 0.7 },
+      { sound: 'murmur', x: -240, z: 160, reach: 24, from: 9, to: 1, gain: 0.8 },
+    ],
+  },
   afterHours: {
     label: 'Palmera',
     legend: 'Parade',

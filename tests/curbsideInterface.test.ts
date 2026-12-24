@@ -152,7 +152,7 @@ describe('the camera behind the title', () => {
   });
 
   it('shows each map where its traffic and people are, not empty streets', () => {
-    for (const id of ['city', 'sterling', 'lowkey', 'northridge', 'northpass', 'testlake']) {
+    for (const id of ['city', 'sterling', 'lowkey', 'northridge', 'northpass', 'palmera', 'testlake']) {
       const map = JSON.parse(readFileSync(resolve(__dirname, `../examples/public/assets/curbside/maps/${id}.json`), 'utf8'));
       const at = new Map<string, number>(map.roads.nodes.map((n: { id: string }, i: number) => [n.id, i]));
       const start = map.places.spawn as { x: number; z: number };
