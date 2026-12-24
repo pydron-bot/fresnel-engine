@@ -1,3 +1,4 @@
+import { refuseNewer } from './formatVersion';
 import type { MusicDef } from '../audio/musicTypes';
 import { validateMusic } from './sceneMusic';
 import { validateVisualRule, type VisualRule } from './visual';
@@ -55,6 +56,7 @@ function tuple(a: unknown, n: number) {
   return Array.isArray(a) && a.length === n && a.every(Number.isFinite);
 }
 export function encodeScene(doc: SceneDocument) {
+  refuseNewer('scene', doc?.version, 1);
   if (doc?.version !== 1 || !Array.isArray(doc.nodes)) throw Error('Expected scene version 1');
   if (doc.music !== undefined) validateMusic(doc.music);
   if (doc.terrain !== undefined) validateLandscape(doc.terrain);

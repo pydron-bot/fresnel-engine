@@ -1,5 +1,13 @@
 # Curbside
 
+## [0.99.30] - 2026-12-24 — Your progress is safer
+
+Each map keeps its own packages, exports and gang respect. Before, what you had on the last map showed up on the next one and was saved there. Cash, upgrades, jobs and frenzies still come with you. Maps that were already mixed stay as they are.
+
+Money and respect are saved within about a second, so a crash costs you little.
+
+Going back to an older version no longer drops unlocks, perks or records a newer one added. A damaged wallet or After Hours record is copied before the game starts a new one, if the browser has room. A backup from a newer Curbside says so.
+
 ## [0.99.29] - 2026-12-24 — Two thumbs
 
 The camera button, and every other button, answers a second thumb while you hold the accelerator or the stick.

@@ -1,3 +1,4 @@
+import { refuseNewer } from './formatVersion';
 import { validateCampaign } from './directorCampaign';
 import { validateSound, type DirectorSound } from './directorSound';
 import { validateSequence, type DirectorSequence } from './directorSequence';
@@ -38,6 +39,7 @@ function range(n: number, max: number, min = 0) {
 export function readDirector(json: string): DirectorProject {
   if (json.length > 3_000_000) throw Error('Director project exceeds 3 million characters.');
   const p: DirectorProject = JSON.parse(json);
+  refuseNewer('Director project', p?.version, 1);
   if (p?.version !== 1 || !Array.isArray(p.missions) || !p.missions.length || p.missions.length > 64)
     throw Error('Expected a Director project with 1–64 missions.');
   directorText(p.title);

@@ -1,6 +1,7 @@
 import { readMap } from '../../curbside-city/workshop/roads';
 import { mapExtent, type MapFile } from '../../curbside-city/workshop/mapFile';
 import { readDirector, type DirectorProject, type DirectorMission } from '../../../src/experimental/director';
+import { refuseNewer } from '../../../src/experimental/formatVersion';
 import { unusedLines } from '../../../src/experimental/directorStory';
 
 export const maxBundleBytes = 8 * 1024 * 1024;
@@ -13,6 +14,7 @@ export interface DirectorBundle {
 export function readBundle(text: string) {
   if (new TextEncoder().encode(text).length > maxBundleBytes) throw Error('Campaign exceeds 8 MiB.');
   const raw = JSON.parse(text);
+  if (raw?.format === 'fresnel-director') refuseNewer('campaign', raw.version, 1);
   if (raw?.format !== 'fresnel-director' || raw.version !== 1)
     throw Error('Choose a version 1 .fdirector campaign.');
   const project = readDirector(JSON.stringify(raw.project));

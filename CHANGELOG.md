@@ -1,5 +1,29 @@
 # Changelog
 
+## 9.0.0-rc.56
+
+### Compatibility: What you can rely on
+
+- Every export is listed as supported or experimental in `scripts/api/api.json`, which ships with the package. A supported one can't go without being deprecated first. The [policy](docs/roadmap/compatibility.md) covers versions, deprecation and saved files.
+- `deprecate()` warns once, in development only. `keepOriginal()` copies a save you can't read before you write over it.
+- After adding or removing an export, run `npm run api`. A unit test fails until you do.
+
+### Saves: Fixed losses
+
+- `SaveStore.reset()` no longer destroys a save from a newer version. A save with damaged fields is copied before it is rewritten.
+- Opening a world from a newer Fresnel leaves it untouched. Replacing a world keeps the old one until the new one is saved.
+- Files from a newer Fresnel say so instead of looking damaged.
+
+### Studio: Drafts are kept
+
+- A street or music draft that can't be opened is kept, and Studio Home can export it.
+- Undo in Director no longer writes one world's project over another's draft.
+
+### Checks: Old files and the package
+
+- A saved file of every format version is opened, updated and written back, and a newer one is refused safely.
+- `npm run test:package` imports every export as a value and as a type, then runs a production bundle.
+
 ## 9.0.0-rc.55
 
 ### Phones: Losing the graphics

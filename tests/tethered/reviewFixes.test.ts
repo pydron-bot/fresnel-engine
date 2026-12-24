@@ -3,7 +3,7 @@ import * as THREE from 'three/webgpu';
 import { ARTICULATED_BODY } from '../../src/physics/articulatedBody';
 import { TetherDmsRagdollPool } from '../../examples/tethered/src/client/dmsRagdoll';
 import { InputState } from '../../examples/tethered/src/client/input';
-import { restoreAutosave, unreadableKey } from '../../examples/tethered/src/editor/autosave';
+import { restoreAutosave } from '../../examples/tethered/src/editor/autosave';
 import { blankMap, buildMap, docFromMap } from '../../examples/tethered/src/editor/doc';
 import { makeMap, MAPS } from '../../examples/tethered/src/sim/map';
 import { Match } from '../../examples/tethered/src/sim/match';
@@ -30,7 +30,7 @@ describe('map designer', () => {
     expect(r.note).toMatch(/not playable yet/);
     m.set('a', '{"doc":');
     expect(restoreAutosave('a', s)).toBeNull();
-    expect(m.get(unreadableKey('a'))).toBe('{"doc":');
+    expect(m.get('a.unreadable')).toBe('{"doc":');
   });
 });
 
