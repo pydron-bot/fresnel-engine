@@ -2,6 +2,42 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-24 — Job 6 check: live Curbside bumped to `v9.0.0-rc.61` (`20/20` clean, `0` errors, `0` stalls)
+
+Report only (zero Curbside edits). Audited all 5 maps (`city`, `sterling`, `lowkey`, `northridge`, `testlake`) × `phone` & `high` × WebGPU & WebGL 2 (fresh browser profiles, Quadro P1000, `1.5 s` settle + `8 s` driving sample). Host load crept from `2.23` at start to `5.42` at completion on the 6-core machine, which likely explains part of the modest uniform bump in load times and `high` frame times vs `rc.60`.
+
+- **Errors & stalls:** **`20/20` passed with `0` console errors, `0` page errors, `0` shader warnings, and `0` stalls `> 250 ms`.** Both `rc.60` WebGL `high` stalls (`city` `1,505.5 ms`, `northridge` `2,147.6 ms`) did NOT recur (`maxAt` was frame `0–4` across all 20 configs, `66.6–133.3 ms`).
+- **Deltas vs `v9.0.0-rc.60` (note load `2.23 → 5.42`):**
+  - Load times: `+0.0` to `+3.3 s` on 18/20 configs (`webgpu high lowkey -1.7 s`, `webgl high testlake +8.8 s`).
+  - `phone` (`10/10`): `p50 = 16.7 ms`, `p95 = 16.7–16.8 ms` unchanged; `max = 66.6–83.4 ms` (vs `16.8–33.3 ms` on `rc.60`, all at frame `0–4`).
+  - `high` (`10/10`): `p50` moved `16.7 → 33.3 ms` on `webgpu city`, `webgpu lowkey`, `webgl sterling`, `webgl northridge`; `p95` moved `33.4 → 50.0 ms` on `webgpu lowkey`, `webgl city`, `webgl sterling`, `webgl lowkey`, `webgl testlake` (`webgpu northridge` `16.8 → 33.4 ms`). `max = 83.3–133.3 ms` (all at frame `0–4`).
+
+| Backend | Map | Tier | Load (s) vs `rc.60` | `p50` (ms) | `p95` (ms) | `max` (ms) | Stalls `>250 ms` | Errs |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| `webgpu` | `city` | `phone` | `14.2` (`+2.0`) | `16.7` | `16.8` | `83.4` (`@0`) | `0` | `0` |
+| `webgpu` | `city` | `high` | `27.7` (`+2.6`) | `33.3` | `33.4` | `100.0` (`@4`) | `0` | `0` |
+| `webgpu` | `sterling` | `phone` | `12.6` (`+2.2`) | `16.7` | `16.8` | `66.7` (`@0`) | `0` | `0` |
+| `webgpu` | `sterling` | `high` | `24.6` (`+1.6`) | `16.7` | `33.4` | `83.4` (`@4`) | `0` | `0` |
+| `webgpu` | `lowkey` | `phone` | `11.6` (`+1.1`) | `16.7` | `16.8` | `66.7` (`@1`) | `0` | `0` |
+| `webgpu` | `lowkey` | `high` | `25.3` (`-1.7`) | `33.3` | `50.0` | `116.8` (`@4`) | `0` | `0` |
+| `webgpu` | `northridge` | `phone` | `12.8` (`+1.0`) | `16.7` | `16.8` | `66.6` (`@0`) | `0` | `0` |
+| `webgpu` | `northridge` | `high` | `31.7` (`+2.4`) | `16.7` | `33.4` | `83.3` (`@1`) | `0` | `0` |
+| `webgpu` | `testlake` | `phone` | `10.6` (`+1.0`) | `16.7` | `16.8` | `66.7` (`@1`) | `0` | `0` |
+| `webgpu` | `testlake` | `high` | `22.1` (`+1.5`) | `16.7` | `33.4` | `100.0` (`@4`) | `0` | `0` |
+| `webgl` | `city` | `phone` | `21.7` (`+1.3`) | `16.7` | `16.8` | `83.3` (`@0`) | `0` | `0` |
+| `webgl` | `city` | `high` | `40.1` (`+2.9`) | `33.3` | `50.0` | `100.0` (`@1`) | `0` | `0` |
+| `webgl` | `sterling` | `phone` | `17.6` (`+0.0`) | `16.7` | `16.8` | `66.8` (`@4`) | `0` | `0` |
+| `webgl` | `sterling` | `high` | `35.9` (`+3.0`) | `33.3` | `49.9` | `100.1` (`@0`) | `0` | `0` |
+| `webgl` | `lowkey` | `phone` | `18.3` (`+1.2`) | `16.7` | `16.8` | `66.7` (`@0`) | `0` | `0` |
+| `webgl` | `lowkey` | `high` | `37.0` (`+2.3`) | `33.3` | `50.1` | `100.0` (`@2`) | `0` | `0` |
+| `webgl` | `northridge` | `phone` | `25.0` (`+1.3`) | `16.7` | `16.7` | `66.6` (`@1`) | `0` | `0` |
+| `webgl` | `northridge` | `high` | `50.6` (`+3.3`) | `33.3` | `33.4` | `83.4` (`@2`) | `0` | `0` |
+| `webgl` | `testlake` | `phone` | `15.8` (`+0.9`) | `16.7` | `16.8` | `66.8` (`@0`) | `0` | `0` |
+| `webgl` | `testlake` | `high` | `38.2` (`+8.8`) | `33.3` | `50.1` | `133.3` (`@1`) | `0` | `0` |
+
+### Next
+- Executing `22:50 UTC` notes (`f7e8d53b`): **Job 35** (`feat/curbside-next`) then **Job 36** (`feat/wake-polish`).
+
 ## 2026-12-24 — Job 34: five in-play `OrthographicCamera` compiles & WebGL `high` standstills (`feat/curbside-turns` `9745596c`, ahead of `3d4932d5`)
 
 Root-caused and fixed both the `5` `NodeMaterial@Mesh [OrthographicCamera]` pipelines compiled synchronously in play on `webgl high` and the `FirstDraws` pacing blind spot behind the `104–183 ms` `first draws` slices. Pushed two small commits to **`feat/curbside-turns`** (`e1bfc8b9`, `9745596c`; `island/sky.ts` and `src/webgpu/grade/agxGrade.ts` untouched, no GitHub CI started, no test/budget/approved picture loosened).
