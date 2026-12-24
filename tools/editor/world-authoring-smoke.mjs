@@ -139,6 +139,25 @@ try {
   await page.tap('#save');
   await page.waitForFunction(() => document.querySelector('#save').textContent === 'Saved');
   assert.ok(!(await page.evaluate(() => window.__world.gpuFailed())));
+  // On any screen the footer takes the same room and stays within it, however much it has to say.
+  for (const [width, height] of [
+    [390, 798],
+    [844, 390],
+    [768, 1024],
+    [1280, 800],
+  ]) {
+    await page.setViewportSize({ width, height });
+    const sizes = await page.evaluate(() => {
+      const status = document.querySelector('#status');
+      return ['', 'saved', 'Windmill ridge · not saving: another tab saved first · '.repeat(6)].map((text) => {
+        status.textContent = text;
+        const r = document.querySelector('#viewport').getBoundingClientRect();
+        return `${r.width} x ${Math.round(r.height)}`;
+      });
+    });
+    assert.equal(new Set(sizes).size, 1, `${width} x ${height}: the view changed size: ${sizes.join(', ')}`);
+    assert(sizes[0].startsWith(`${width} x`), `${width} x ${height}: the view is ${sizes[0]}`);
+  }
   assert.deepEqual(errors, []);
   console.log(
     'Touch authoring passed on',
