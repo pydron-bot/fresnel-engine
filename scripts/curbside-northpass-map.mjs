@@ -413,7 +413,7 @@ for (const [x, z, k] of [[540, -544, 'rock_cluster'], [574, -546, 'boulder_l'], 
 
 // --- Cars, places, what there is to do -------------------------------------------------------------------------------
 
-for (const [x, z, h, a] of [[120.5, 341, S, 'police'], [-300, 330, 0, 'van'], [-312, 330, 0, 'sedan'], [-336, 330, 0, 'pickup'], [186, 508, W, 'sedan'], [186, 530, W, 'pickup'], [-356, -214, 0.6, 'van'], [-412, -166, 1.9, 'van'], [-341, -148, 2.6, 'pickup'], [748, 38, 0, 'pickup'], [560, -512, 0, 'van'], [-884, -56, 0, 'sedan'], [-552, 450, 0.3, 'pickup'], [22, 453, 1.7, 'pickup'], [-90, 354, 1.4, 'sedan'], [-770, -376, 0.3, 'pickup']]) parking.push({ x, z, heading: round(h, 4), archetype: a });
+for (const [x, z, h, a] of [[-300, 330, 0, 'van'], [-312, 330, 0, 'sedan'], [-336, 330, 0, 'pickup'], [186, 508, W, 'sedan'], [186, 530, W, 'pickup'], [-356, -214, 0.6, 'van'], [-412, -166, 1.9, 'van'], [-341, -148, 2.6, 'pickup'], [748, 38, 0, 'pickup'], [560, -512, 0, 'van'], [-884, -56, 0, 'sedan'], [-552, 450, 0.3, 'pickup'], [22, 453, 1.7, 'pickup'], [-90, 354, 1.4, 'sedan'], [-770, -376, 0.3, 'pickup']]) parking.push({ x, z, heading: round(h, 4), archetype: a });
 const phone = (id, at, s, out) => { const p = beside(at, s, out); payphones.push({ id, x: round(p.x), z: round(p.z), snap: 'pavement' }); };
 phone('phone-diner', 'main-2', 0.3, 9); phone('phone-motel', 'back-4', 0.92, 7); phone('phone-lodge', 'lodge-drive', 0.8, 6.5); phone('phone-camp', 'camp-3', 0.05, 7); phone('phone-falls', 'falls-road', 0.86, 6); phone('phone-springs', 'springs-drive', 0.5, 6);
 
