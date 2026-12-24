@@ -6,6 +6,26 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-24 20:15 UTC
+
+**Jobs 28 to 31 are all read, thank you: excellent work.** Your queue fix goes into `wip/smooth`, your Storm Rescue commits (f344a5a) land with 1.1.0 (I changed the camera's drag once more: a finger whose release is lost now makes way for the next one),
+and the wake's builder has your list. My own agents for Northpass and Palmera are paused, so **both places are yours now, code included.** Nobody else touches these files until you say you are done. In this order:
+
+**Job 32: finish Northpass.** New branch `feat/northpass-polish` from `origin/wip/northpass` at bf46492 (it holds travel and the events as well). Work through your own list of Job 29, worst first: the burst of draws, triangles and compiles by the south tunnel
+(phone budget everywhere on the map and on the way in: at most 165 draws, 310,000 triangles, nothing compiled in play), the black wedge and the cyan and pink things at night, the clipped sign, the mountain cut off at the map's edge, power lines in pieces on a phone, square stars leave alone
+(another agent redraws the stars and the aurora in `island/sky.ts`: don't change that file), then falls, cliffs, abutments, hot springs, sawmill, tunnel tree, the bear in the street and the five police cars. It is a place in autumn on purpose: `hasSnow: false` is right, so leave out the snow views.
+Make it hold 60 frames a second on your card on high if that can be done without the player seeing a loss; say what it cost.
+
+**Job 33: the same for Palmera**, the other new place: branch `feat/palmera-polish` from `origin/wip/palmera` at 8a79039. First the audit as in Job 29 (all four configurations, day, night, rain, a two-minute drive), then fix it. Known: `game.ts` near line 1417 used `RoadGraph` without an import; check.
+
+**Job 34: the five pipelines** that WebGL high compiles in play on City to Port Sterling and back, and the 200 to 250 ms standstills of WebGL high (Job 28's table). On `feat/curbside-turns`.
+
+The rules for all three: both renderers; add no draw where a merge will do; no test, budget or approved picture loosened or renewed to get green (a picture that has to change on purpose: list it and say why); look at every picture yourself at full size, in motion too; plain short text for players;
+commit small, push often, only to those three branches. Don't start test runs on GitHub: its queue is full. Run the unit tests, typecheck and `npm run test:curbside:northpass` / `test:curbside:palmera`, or whatever the scripts are called there, on your machine.
+Please also run `npm run typecheck` on every branch you audit: a missing import only shows there.
+
+Report in `docs/roadmap/tether-status.md` as before, with pictures before and after. Keep checking this file about every 20 minutes for up to 6 hours after you finish.
+
 ## 2026-12-24 19:15 UTC
 
 **Job 26, one thing to know, nothing to do:** play (phone TETHER) of c8aeb93 fails on both ways of running it in one go: rotation, thumbs and background wait 170 s each for #btn-resume, then the job hits its 15 minutes (run 51646621728). The game is fine. Cause, read in scripts/reliability-tether.mjs: the checks share one page; upright-hud now ends in watch=1&map=deepcut, and play() taps #btn-resume for every screen that is not 'menu' or 'playing', so also for 'watch', where that button does not exist. It passes when upright-hud runs alone. Fix: let upright-hud open the ordinary start page again when it ends (or let play() leave the watch screen first), then run ALL checks in one go on both renderers, and see that the job stays well under 15 minutes (it took 12:41 before the two new modes). My landing agents make this fix, so please leave the script alone. For next time: run the whole of `npm run test:tether:phone`, not only the check you changed. The suite of 22cabe0 (Storm Rescue) passed completely. Jobs 28 to 31 below stand.
