@@ -12,7 +12,7 @@ import { CROUCH_HEIGHT, HEIGHT } from '../sim/physics.ts';
 import type { GameEvent, Player, World } from '../sim/world.ts';
 import { dressMap } from '../kit/dress.ts';
 import { art, artReady, loadArt, mapKit, materialsNamed, type ArtName } from './assets.ts';
-import { traversalWeight, animateFrame, animFire, animHit, animReset, ViewSway } from './frameanim.ts';
+import { traversalWeight, animateFrame, animFire, animHit, animReset, newAnim, ViewSway } from './frameanim.ts';
 import { buildFrame, buildPickup, buildThrowable, buildViewGauntlets, buildViewWeapons, PICKUP_GLOW, TEAM_COLORS, tintViewGauntlets, type FrameModel, type ViewGauntlets, type ViewWeapon } from './models.ts';
 import { concrete, container, grating, hazard, softDot, steelPanels } from './textures.ts';
 import { heightAt, terrainMax, type Terrain } from '../sim/terrain.ts';
@@ -20,6 +20,7 @@ import { GamePipeline, GameSky } from '../../../../src/webgpu';
 import { agxGradeNode, createAgxGradeUniforms, type AgxGradeTuning, type AgxGradeUniforms } from '../../../../src/webgpu/grade/agxGrade.ts';
 import { addClusteredLighting, ClusteredLightManager, type ClusteredLightHandle } from '../../../../src/webgpu/lighting/clusteredLights.ts';
 import { DecalSystem } from '../../../../src/vfx/decals.ts';
+import { createShieldMaterial } from '../../../../src/vfx/shieldDome.ts';
 import { WeatherSystem } from '../../../../src/vfx/weather.ts';
 import { applyBayWeatherAfterSky, type BayWeatherState } from '../../../../src/experimental/bayWeather.ts';
 import { HDR, Shockwaves, Sparks } from './fx.ts';
@@ -201,6 +202,7 @@ export class Renderer {
   private prewarmSpriteMats: THREE.SpriteMaterial[] = [];
   private prewarmBeaconMats: THREE.Material[] = [];
   private prewarmGeos: THREE.BufferGeometry[] = [];
+  private frameTeam: number[] = [];
   /** Haze clouds: a clump of soft sprites each. */
   private cloudMeshes = new Map<number, { group: THREE.Group; puffs: THREE.Sprite[] }>();
   /** First person: the grenade in hand while cooking (rebuilt when the kind changes). */
@@ -564,6 +566,7 @@ export class Renderer {
   }
 
   private releaseFrames(): void {
+    this.roleFx?.resetCloak(this.frames);
     for (const frame of this.frames) {
       if (!frame) continue;
       frame.root.removeFromParent();
@@ -573,6 +576,43 @@ export class Renderer {
       (frame.shield.material as THREE.Material).dispose();
     }
     this.frames = [];
+    this.frameTeam = [];
+  }
+
+  /** Reuse existing FrameModels by team across rematches so plate/trim/shield/shadow pipelines stay resident. */
+  private reuseFramesForWorld(players: readonly Player[]): void {
+    this.roleFx.resetCloak(this.frames);
+    const pool: FrameModel[][] = [[], []];
+    for (let i = 0; i < this.frames.length; i++) {
+      const f = this.frames[i];
+      if (!f) continue;
+      const t = this.frameTeam[i] === 1 ? 1 : 0;
+      f.root.removeFromParent();
+      f.root.visible = false;
+      f.blade.visible = false;
+      f.shield.visible = false;
+      f.flash = 0;
+      f.anim = newAnim();
+      pool[t].push(f);
+    }
+    this.frames = [];
+    this.frameTeam = [];
+    for (const p of players) {
+      const t = p.team === 1 ? 1 : 0;
+      const reused = pool[t].pop();
+      if (reused) {
+        this.scene.add(reused.root);
+        this.frames[p.id] = reused;
+        this.frameTeam[p.id] = t;
+      } else {
+        this.addFrame(p);
+      }
+    }
+    for (const leftover of [...pool[0], ...pool[1]]) {
+      for (const material of leftover.mats) material.dispose();
+      (leftover.spineLight.material as THREE.Material).dispose();
+      (leftover.shield.material as THREE.Material).dispose();
+    }
   }
 
   private disposeBeaconGroup(g: THREE.Group): void {
@@ -632,10 +672,11 @@ export class Renderer {
       sp.frustumCulled = false;
       this.prewarmFX.add(sp);
     }
-    // Beacon, drop pod, repair beam, shells/projectiles, and cloak materials
+    // Beacon, drop pod, repair beam, shells/projectiles, shield dome, sentry, vehicle & cloak materials
     const bSpireMat = new THREE.MeshStandardMaterial({ color: 0x111820, emissive: 0x60d8ff, emissiveIntensity: 1.8 });
     const bRingMat = new THREE.MeshBasicMaterial({ color: 0x60d8ff, transparent: true, opacity: 0.55 });
-    this.prewarmBeaconMats.push(bSpireMat, bRingMat);
+    const shieldMat = createShieldMaterial(0x9b68ff).material;
+    this.prewarmBeaconMats.push(bSpireMat, bRingMat, shieldMat);
     for (const [geo, mat] of [
       [this.beaconBaseGeo, this.beaconBaseMat],
       [this.beaconSpireGeo, bSpireMat],
@@ -648,7 +689,10 @@ export class Renderer {
       [this.empGeo, this.empMat],
       [this.mortarGeo, this.mortarMat],
       [this.stickyGeo, this.stickyMat],
+      [this.unitBox, shieldMat],
       ...this.roleFx.getCloakMaterials().map((cm) => [this.unitBox, cm] as const),
+      ...this.roleFx.getPrewarmMaterials().map((rm) => [this.unitBox, rm] as const),
+      ...this.vehicleFx.getPrewarmMaterials().map((vm) => [this.unitBox, vm] as const),
     ] as const) {
       const m = new THREE.Mesh(geo, mat);
       m.position.set(0, -50, 0);
@@ -1090,7 +1134,6 @@ export class Renderer {
   /** Point at a new World (new match) without rebuilding the static scene. */
   setWorld(world: World): void {
     this.resetCombat();
-    this.releaseFrames();
     this.clearPhase4FX();
     for (const m of this.projMeshes.values()) this.freeProjectile(m);
     this.projMeshes.clear();
@@ -1115,7 +1158,7 @@ export class Renderer {
       this.fitFog();
       this.buildLevel();
     } else if (world.assault && this.dressedFor !== world.assault.attackers) this.buildLevel();
-    for (const p of world.players) this.addFrame(p);
+    this.reuseFramesForWorld(world.players);
   }
 
   /**
@@ -1612,6 +1655,7 @@ export class Renderer {
     const f = buildFrame(p.team, this.currentQuality === 'high');
     this.scene.add(f.root);
     this.frames[p.id] = f;
+    this.frameTeam[p.id] = p.team === 1 ? 1 : 0;
   }
 
   // ------------------------------------------------------------------ effects

@@ -742,29 +742,51 @@ export class Hud {
       }
       markers.push({ x: sp.x, y: sp.y, kind: pg.kind, cls, label: pg.label, dist, count: 1, prio });
     }
-    // Separate remaining overlapping screen-space markers vertically.
+    // Separate remaining overlapping screen-space markers vertically and keep the center crosshair clear.
     markers.sort((a, b) => a.prio - b.prio || a.y - b.y || a.dist - b.dist);
-    const placed: Marker[] = [];
-    const maxY = (typeof window !== 'undefined' ? window.innerHeight : 720) - 64;
+    const placed: (Marker & { op: number })[] = [];
+    const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
+    const vh = typeof window !== 'undefined' ? window.innerHeight : 720;
+    const cx = vw * 0.5;
+    const cy = vh * 0.5;
+    const minY = 56;
+    const maxY = vh - 72;
+    const minX = 76;
+    const maxX = vw - 76;
+    const rowStep = 38;
     for (const m of markers) {
-      let y = Math.max(48, Math.min(maxY, m.y));
-      for (let pass = 0; pass < 6; pass++) {
+      let x = Math.max(minX, Math.min(maxX, m.x));
+      let y = Math.max(minY, Math.min(maxY, m.y));
+      // Record raw distance from aim point before pushing, so center-aimed markers softly fade.
+      const rawDist = Math.hypot(m.x - cx, m.y - cy);
+      // Push markers out of the center crosshair exclusion zone so aim stays completely clear.
+      if (Math.abs(x - cx) < 96 && Math.abs(y - cy) < 58) {
+        y = y <= cy + 12 ? Math.max(minY, cy - 64) : Math.min(maxY, cy + 64);
+      }
+      for (let pass = 0; pass < 8; pass++) {
         let moved = false;
         for (const p of placed) {
-          if (Math.abs(m.x - p.x) < 112 && Math.abs(y - p.y) < 32) {
-            y = p.y + (y >= p.y ? 32 : -32);
+          if (Math.abs(x - p.x) < 126 && Math.abs(y - p.y) < rowStep) {
+            // Stack away from the center crosshair so de-overlapping never drags a marker back over aim.
+            const dir = p.y <= cy ? -1 : 1;
+            const nextY = p.y + dir * rowStep;
+            y = nextY >= minY && nextY <= maxY ? nextY : p.y - dir * rowStep;
             moved = true;
           }
         }
-        y = Math.max(48, Math.min(maxY, y));
+        // Final crosshair guard inside loop.
+        if (Math.abs(x - cx) < 96 && Math.abs(y - cy) < 58) {
+          y = y <= cy ? Math.max(minY, cy - 64) : Math.min(maxY, cy + 64);
+        }
+        y = Math.max(minY, Math.min(maxY, y));
         if (!moved) break;
       }
-      m.y = y;
-      placed.push(m);
+      const op = rawDist < 42 ? 0.36 : rawDist < 120 ? 0.36 + ((rawDist - 42) / 78) * 0.64 : 1;
+      placed.push({ ...m, x, y, op });
     }
     const items = placed.map((m) => {
-      const txt = m.count > 1 ? `${esc(m.label)} ×${m.count} ${m.dist}m` : `${esc(m.label)} ${m.dist}m`;
-      return `<div class="ping-mark ${m.cls}" style="transform:translate(${m.x.toFixed(0)}px,${m.y.toFixed(0)}px)"><i>◆</i><span>${txt}</span></div>`;
+      const txt = m.count > 1 ? `${esc(m.label)} ×${m.count} · ${m.dist}m` : `${esc(m.label)} · ${m.dist}m`;
+      return `<div class="ping-mark ${m.cls}" style="transform:translate(${Math.round(m.x)}px,${Math.round(m.y)}px) translate(-50%,-50%);opacity:${m.op.toFixed(2)}"><span class="pm-pill">${txt}</span><i class="pm-ico">◆</i></div>`;
     });
     const html = items.join('');
     if (html !== this.lastPingHtml) {

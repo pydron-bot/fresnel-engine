@@ -490,11 +490,15 @@ body.practice .topbar { display: none; }
 .squad-badge.repair { color: #3ef2b0; font-weight: 700; }
 
 .ping-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
-.ping-mark { position: absolute; left: 0; top: 0; margin: -24px 0 0 -64px; width: 128px; text-align: center; font-size: 10px; letter-spacing: 0.09em; text-shadow: 0 1px 3px #000; }
-.ping-mark i { display: block; font-style: normal; font-size: 14px; }
-.ping-mark.bad { color: #ff6256; }
-.ping-mark.rep { color: #3ef2b0; }
-.ping-mark.ally { color: #ffd666; }
+.ping-mark { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; white-space: nowrap; transform-origin: center; will-change: transform, opacity; }
+.ping-mark .pm-pill { padding: 2px 6px; border-radius: 3px; background: rgba(7, 11, 17, 0.88); border: 1px solid rgba(255, 255, 255, 0.22); color: #f5f7fa; font: 700 10.5px/1.15 system-ui, -apple-system, sans-serif; letter-spacing: 0.06em; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.65); }
+.ping-mark .pm-ico { font-style: normal; font-size: 11px; line-height: 1; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.95)); }
+.ping-mark.bad .pm-ico { color: #ff6b5e; }
+.ping-mark.bad .pm-pill { border-color: rgba(255, 107, 94, 0.72); color: #ffe5e2; }
+.ping-mark.rep .pm-ico { color: #3ef2b0; }
+.ping-mark.rep .pm-pill { border-color: rgba(62, 242, 176, 0.72); color: #d8ffef; }
+.ping-mark.ally .pm-ico { color: #ffd666; }
+.ping-mark.ally .pm-pill { border-color: rgba(255, 214, 102, 0.72); color: #fff4d1; }
 
 .quick-chat { position: absolute; bottom: 86px; left: 50%; transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; padding: 8px 10px; background: rgba(8, 12, 18, 0.86); border: 1px solid rgba(110, 180, 230, 0.45); z-index: 25; pointer-events: auto; }
 .quick-chat.hidden { display: none; }

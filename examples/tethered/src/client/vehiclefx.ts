@@ -420,6 +420,11 @@ export class VehicleFx {
     this.views.clear();
   }
 
+  /** Shared vehicle materials so the renderer can prewarm them at boot. */
+  getPrewarmMaterials(): readonly THREE.Material[] {
+    return [this.dark, this.seat, this.hazard, this.lamp];
+  }
+
   /** Dispose shared vehicle geometries and materials. */
   dispose(): void {
     this.clear();

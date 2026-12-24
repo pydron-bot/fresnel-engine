@@ -70,6 +70,27 @@ export class RoleFx {
     return this.cloakMat;
   }
 
+  /** Shared sentry materials so the renderer can prewarm them at boot (eliminates first-sentry compile stall). */
+  getPrewarmMaterials(): readonly THREE.Material[] {
+    return [this.dark, this.hazard, this.barrel, this.ventMat, ...this.teamPlates];
+  }
+
+  /** Restore any cloaked frame back to its uncloaked materials before pooling/reuse across matches. */
+  resetCloak(frames: readonly (FrameModel | undefined)[]): void {
+    for (const f of frames) {
+      if (!f) continue;
+      if ((this.cloaked.get(f) ?? 0) === 0) continue;
+      this.cloaked.set(f, 0);
+      f.root.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh || !m.userData.uncloaked) return;
+        m.material = m.userData.uncloaked;
+        m.castShadow = m.userData.castShadow;
+        delete m.userData.uncloaked;
+      });
+    }
+  }
+
   /** Dispose shared sentry and cloak GPU resources. */
   dispose(): void {
     this.clear();
