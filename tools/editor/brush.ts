@@ -31,6 +31,7 @@ export function brushTools(
     stroke: Landscape | undefined,
     last: T.Vector3 | undefined,
     pointer: number | undefined,
+    place: (() => void) | undefined,
     level = 0;
   const ray = new T.Raycaster();
   function sync(doc: SceneDocument) {
@@ -43,6 +44,7 @@ export function brushTools(
   }
   function cancel() {
     stroke = undefined;
+    place = undefined;
     pointer = undefined;
     last = undefined;
     marker.visible = false;
@@ -97,13 +99,24 @@ export function brushTools(
     if (e.pointerId === pointer) dab(p);
   });
   canvas.addEventListener('pointerleave', () => (marker.visible = false));
+  const fingers = new Set<number>();
+  for (const type of ['pointerup', 'pointercancel'] as const)
+    window.addEventListener(type, (e) => fingers.delete(e.pointerId));
   canvas.addEventListener('pointerdown', (e) => {
-    if (!mode.value || api.blocked() || e.button !== 0 || pointer !== undefined) return;
+    fingers.add(e.pointerId);
+    if (!mode.value || api.blocked()) return;
+    // A second finger is a pinch: what the first one began was not meant.
+    if (fingers.size > 1) return cancel();
+    // With a modifier held, the left button moves the camera.
+    if (e.button !== 0 || e.shiftKey || e.ctrlKey || e.metaKey) return;
     const p = hit(e);
     if (!p) return;
     const tool = mode.value;
+    pointer = e.pointerId;
+    canvas.setPointerCapture(pointer);
     if (tool === 'pine' || tool === 'rock' || tool === 'spawn') {
-      api.commit((doc) => {
+      // On release, once it is known to be a tap.
+      place = () => api.commit((doc) => {
         doc.terrain ??= flatPatch();
         if (tool === 'spawn') {
           doc.spawn = [p.x, p.z];
@@ -119,18 +132,19 @@ export function brushTools(
       return;
     }
     stroke = structuredClone(patch ?? flatPatch());
-    pointer = e.pointerId;
-    canvas.setPointerCapture(pointer);
     level = p.y;
     dab(p);
   });
   canvas.addEventListener('pointerup', (e) => {
-    if (pointer !== e.pointerId || !stroke) return;
-    const final = stroke;
+    if (pointer !== e.pointerId) return;
+    const final = stroke,
+      put = place;
     stroke = undefined;
+    place = undefined;
     last = undefined;
     pointer = undefined;
-    api.commit((d) => (d.terrain = final));
+    if (put) put();
+    else if (final) api.commit((d) => (d.terrain = final));
   });
   canvas.addEventListener('lostpointercapture', (e) => {
     if (e.pointerId === pointer) cancel();

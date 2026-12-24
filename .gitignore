@@ -10,3 +10,5 @@ dist-tether/
 dist-tether-host/
 dist-curbside/
 .takes/
+visual-diffs/
+visual-self/
