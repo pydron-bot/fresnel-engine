@@ -13,7 +13,7 @@
     "people": "node scripts/people.mjs"
   },
   "dependencies": {
-    "fresnel-engine": "^9.0.0-rc.51",
+    "fresnel-engine": "^9.0.0-rc.55",
     "three": "^0.186.1"
   },
   "devDependencies": {

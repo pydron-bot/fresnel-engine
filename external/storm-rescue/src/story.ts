@@ -166,6 +166,12 @@ export class Story {
     this.enter(stage);
   }
 
+  /** Back to the title: nobody waiting, nothing on its way. */
+  rest(): void {
+    this.reset();
+    this.stage = 'title';
+  }
+
   private reset(): void {
     this.holds = [];
     this.saved = [];
@@ -181,6 +187,11 @@ export class Story {
     this.lampOn = true;
     this.said.clear();
     this.hush();
+  }
+
+  /** Go on to the next line, or let the radio fall silent. */
+  skip(): void {
+    this.lineLeft = 0;
   }
 
   /** Drop whatever is being said. */

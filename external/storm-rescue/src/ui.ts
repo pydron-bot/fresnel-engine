@@ -17,6 +17,8 @@ export interface UiActions {
   pause(on: boolean): void;
   retry(): void;
   quit(): void;
+  /** The radio was tapped. */
+  skip(): void;
   again(): void;
   set(s: Partial<Settings>): void;
   reload(): void;
@@ -62,6 +64,8 @@ export class Ui {
   private boxes: readonly DOMRect[] = [];
   private boxWait = 0;
   private touch = false;
+  private version = '';
+  private newer = false;
 
   constructor(private readonly act: UiActions) {
     this.buildStrip();
@@ -83,6 +87,7 @@ export class Ui {
     on('choose-lanterns', () => act.choose('lanterns'));
     on('again', () => act.again());
     on('home', () => act.quit(), 'back');
+    el('radio').addEventListener('click', () => act.skip());
     on('reload', () => act.reload());
     on('apply', () => act.reload());
     for (const id of ['music', 'effects'] as const) el<HTMLInputElement>(`set-${id}`).addEventListener('input', (e) => act.set({ [id]: Number((e.target as HTMLInputElement).value) / 100 }));
@@ -120,8 +125,14 @@ export class Ui {
     el('start').textContent = o.canContinue ? 'Start over' : 'Cast off';
     el('start').classList.toggle('primary', !o.canContinue);
     this.set('title-endings', o.endings.length ? `Endings seen: ${o.endings.length} of 2` : '');
-    this.set('version', `v${o.version}`);
+    this.version = `v${o.version}`;
+    this.updateReady(this.newer);
     this.show('title');
+  }
+  /** A newer release has been stored: it opens the next time the game does. */
+  updateReady(on: boolean): void {
+    this.newer = on;
+    this.set('version', on ? `${this.version} · a new version opens next time` : this.version);
   }
   settings(s: Settings): void {
     el<HTMLInputElement>('set-music').value = String(Math.round(s.music * 100));
@@ -159,6 +170,12 @@ export class Ui {
       now.dispatchEvent(new Event('input'));
       return;
     }
+    // A browser opens a list for a finger or the keyboard only, so a pad steps through it.
+    if ((cmd === 'left' || cmd === 'right') && now instanceof HTMLSelectElement) {
+      now.selectedIndex = (now.selectedIndex + (cmd === 'right' ? 1 : -1) + now.options.length) % now.options.length;
+      now.dispatchEvent(new Event('change'));
+      return;
+    }
     const step = cmd === 'up' || cmd === 'left' ? -1 : 1;
     all[(at + step + all.length) % all.length]?.focus();
     this.act.tick('tick');
@@ -183,10 +200,14 @@ export class Ui {
     this.lineLeft = 0;
     el('radio').classList.remove('on');
   }
+  get speaking(): boolean {
+    return this.lineLeft > 0;
+  }
   /** Show the whole line now; false when it already was. */
   finishLine(): boolean {
     if (this.lineLeft <= 0 || this.lineShown >= this.lineFull.length) return false;
     this.lineShown = this.lineFull.length;
+    this.set('radio-text', this.lineFull);
     return true;
   }
   /** A short notice across the top: who is aboard, a checkpoint, a warning. */
@@ -218,7 +239,8 @@ export class Ui {
     this.strip.innerHTML = html;
   }
 
-  hud(dt: number, f: HudFrame): void {
+  /** The line being spoken and the last notice, each for its time: also when the instruments are away. */
+  radio(dt: number): void {
     if (this.lineLeft > 0) {
       this.lineLeft -= dt;
       this.lineShown = Math.min(this.lineFull.length, this.lineShown + this.lineRate * dt);
@@ -226,7 +248,9 @@ export class Ui {
       if (this.lineLeft <= 0) el('radio').classList.remove('on');
     }
     if (this.noteLeft > 0 && (this.noteLeft -= dt) <= 0) el('notice').classList.remove('on');
+  }
 
+  hud(dt: number, f: HudFrame): void {
     // Compass: 0 is north (−z), and turning right counts up.
     const heading = 180 - (f.view * 180) / Math.PI;
     for (const t of this.strip.children as HTMLCollectionOf<HTMLElement>) this.pin(t, Number(t.dataset.d) - heading);

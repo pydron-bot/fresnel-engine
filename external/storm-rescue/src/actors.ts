@@ -157,7 +157,8 @@ export class Actors {
 
   /** Put everyone where the story says they are: a new stage, or a checkpoint taken up again. */
   arrange(story: Story): void {
-    if (story.stage === 'title' || story.stage === 'ida') this.lowerLanterns();
+    // They come out during the last stage only: any other start, or that one taken up again, finds the village dark.
+    if (story.stage !== 'end') this.lowerLanterns();
     const seated = new Set(story.aboard);
     const waiting = new Set(story.holds.flatMap((h) => h.people));
     for (const [id, f] of this.figures) {

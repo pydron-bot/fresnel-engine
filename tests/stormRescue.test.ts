@@ -95,6 +95,32 @@ describe('Storm Rescue story', () => {
     expect(story.stage).toBe('return');
   });
 
+  it('goes on to the next line when one is skipped, and says no more than it has', () => {
+    const said: string[] = [];
+    const story = new Story((e) => e.type === 'line' && said.push(e.line.text));
+    story.begin();
+    const at = { x: L.START.x, z: L.START.z, yaw: 0, speed: 0 };
+    for (let i = 0; i < 40; i++) {
+      story.update(STEP, at);
+      story.skip();
+    }
+    expect(said.length).toBeGreaterThan(1);
+    expect(new Set(said).size).toBe(said.length);
+  });
+
+  it('leaves nothing on its way when the player goes back to the title', () => {
+    const story = new Story(() => {});
+    story.begin();
+    story.rogueIn = 3;
+    story.rest();
+    expect([story.stage, story.rogueIn, story.active, story.holds.length, story.aboard.length]).toEqual(['title', null, null, 0, 0]);
+    const events: StoryEvent[] = [];
+    const quiet = new Story((e) => events.push(e));
+    quiet.rest();
+    for (let i = 0; i < 600; i++) quiet.update(STEP, { x: 0, z: 0, yaw: 0, speed: 0 });
+    expect(events).toEqual([]);
+  });
+
   it('gives every speaker something to say in plain lines', () => {
     for (const lines of Object.values(LINES)) for (const l of lines) expect(l.text.length).toBeLessThan(150);
   });

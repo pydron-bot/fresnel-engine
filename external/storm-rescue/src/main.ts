@@ -16,7 +16,6 @@ declare const __VERSION__: string;
 
 async function boot(): Promise<void> {
   const query = new URLSearchParams(location.search);
-  if (import.meta.env.PROD) void installOffline({ onChange: (s) => s.updateReady && document.body.classList.add('update-ready') });
 
   const saves = new Saves();
   const tier = pickTier(saves.settings.quality);
@@ -25,8 +24,9 @@ async function boot(): Promise<void> {
   let game: Game | null = null;
   const ui = new Ui({
     start: () => game?.begin(), resume: () => game?.resume(saves.checkpoint), choose: (route) => game?.choose(route), pause: (on) => game?.pause(on), retry: () => game?.retry(),
-    quit: () => game?.toTitle(), again: () => game?.resume(saves.choice), set: (s) => game?.settings(saves.set(s)), reload: () => location.reload(), tick: (kind) => sound.chime(kind),
+    quit: () => game?.toTitle(), skip: () => game?.skipLine(), again: () => game?.resume(saves.choice), set: (s) => game?.settings(saves.set(s)), reload: () => location.reload(), tick: (kind) => sound.chime(kind),
   });
+  if (import.meta.env.PROD) void installOffline({ onChange: (s) => ui.updateReady(s.updateReady) });
   load.onChange((s) => ui.loading(s.fraction, s.text));
   ui.show('loading');
 
@@ -35,6 +35,7 @@ async function boot(): Promise<void> {
   const camera = new THREE.PerspectiveCamera(56, innerWidth / Math.max(1, innerHeight), 0.55, 4200);
   const stopped = (why: string): void => {
     ui.stopped(`${why} Your progress is kept.`);
+    sound.pause(true);
     loop?.stop();
   };
   let loop: EngineLoop | null = null;
@@ -44,6 +45,8 @@ async function boot(): Promise<void> {
   const files = kit.load(`${import.meta.env.BASE_URL}models`, ['boat', 'coast', 'sea'], __VERSION__);
   const pipeline = await GamePipeline.create(scene, camera, {
     tier: tier.engine, backend: backendFromUrl(), container, maxPixelRatioByTier: { [tier.engine]: tier.pixelRatio }, bloomStrength: 0.32,
+    // A machine that can't keep up draws fewer pixels, without a hitch, and gets them back when it can.
+    governor: { enabled: query.get('governor') !== '0', targetMs: tier.name === 'phone' ? 1000 / 30 : 1000 / 60 },
     toneMapNode: (hdr) => agxGradeNode(hdr, grade), settings: { lens: false }, onFatal: stopped, onLost: stopped,
   });
   await files;
@@ -80,7 +83,8 @@ async function boot(): Promise<void> {
     if (document.hidden) play.pause(true);
   });
   // The title has its own tune: it starts with the first tap or key, wherever that lands.
-  for (const type of ['click', 'keydown'] as const) addEventListener(type, () => sound.start(), { once: true });
+  // A phone call can stop all sound: the next tap or key brings it back.
+  for (const type of ['click', 'keydown'] as const) addEventListener(type, () => sound.start());
   play.toTitle();
   loop.start();
   if (query.has('pilot')) play.pilotOn = true;

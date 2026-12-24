@@ -18,7 +18,8 @@ const BINDINGS: ActionBindings<Hold, Press> = {
       { codes: ['Escape', 'KeyP'], press: 'pause' },
       { codes: ['KeyE', 'Enter'], press: 'skip' },
     ],
-    preventDefault: ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'],
+    // Enter and Space press the focused button through the menu commands, once: the browser would press it again.
+    preventDefault: ['Space', 'Enter', 'NumpadEnter', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'],
   },
   gamepad: {
     buttons: [
@@ -132,6 +133,7 @@ export class Controls {
 const TOUCH = matchMedia('(pointer: coarse)').matches;
 
 const SKIN = `
+.touch-layer { pointer-events: none; } .stick-zone, .pedal-pad { pointer-events: auto; }
 .touch-layer { --pad-w: 208px; --pad-h: 184px; font: 700 10px/1.1 var(--ui, system-ui), sans-serif; letter-spacing: 0.02em; }
 .stick-base { border: 1.5px solid rgb(244 239 226 / 0.45); background: radial-gradient(circle, rgb(8 24 34 / 0.12) 40%, rgb(8 24 34 / 0.42)); }
 .stick-knob { background: radial-gradient(circle at 40% 32%, #f7c65a, #e79a1f); box-shadow: 0 3px 12px rgb(0 0 0 / 0.4); opacity: 0.95; }

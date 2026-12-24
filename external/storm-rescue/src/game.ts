@@ -12,7 +12,7 @@ import type { Kit } from './kit';
 import * as L from './layout';
 import { Life } from './life';
 import type { Cue } from './music';
-import { person, type PersonId } from './people';
+import { person } from './people';
 import { Pilot } from './pilot';
 import type { Saves, Settings } from './save';
 import type { Ending } from './script';
@@ -52,7 +52,6 @@ export class Game {
   private readonly later: { at: number; do: () => void }[] = [];
   private clock = 0;
   private target: Hold | null = null;
-  private readonly picked: PersonId[] = [];
   private readonly ndc = new THREE.Vector3();
 
   constructor(
@@ -99,10 +98,9 @@ export class Game {
     this.sound.hush();
     this.ui.hush();
     this.ui.fade(false);
-    this.story.stage = 'title';
-    this.story.holds = [];
-    this.story.aboard = [];
+    this.story.rest();
     this.world.lampOn = true;
+    this.world.sea.swell = 0;
     this.world.setWreck(false);
     this.world.jump(this.story.mood);
     this.boat.place(L.START, 0.5);
@@ -149,7 +147,6 @@ export class Game {
     this.paused = false;
     this.danger = 0;
     this.hullWarned = false;
-    this.picked.length = 0;
     this.world.lampOn = true;
     this.world.setWreck(false);
     this.world.sea.swell = 0;
@@ -216,10 +213,11 @@ export class Game {
     this.after(ending === 'light' ? 12 : 4.7, () => this.rig.set('dawn'));
     this.after(ending === 'light' ? 18 : 12, () => {
       this.mode = 'results';
-      const run = { people: both.length, seconds: Math.round(this.story.elapsed) };
+      const picked = this.story.otherShip;
+      const run = { people: this.story.saved.length, seconds: Math.round(this.story.elapsed) };
       const better = this.saves.finish(ending, run);
       const { endings, best } = this.saves.data;
-      this.ui.results({ ending, saved: both.length, picked: this.picked, seconds: run.seconds, hull: this.landed, best: best[ending], better, both: endings.length === 2 });
+      this.ui.results({ ending, saved: run.people, picked, seconds: run.seconds, hull: this.landed, best: best[ending], better, both: endings.length === 2 });
     });
   }
 
@@ -260,7 +258,6 @@ export class Game {
         this.ui.notice(`${e.ids.length} safe ashore`, 'good');
         break;
       case 'picked':
-        this.picked.push(e.id);
         this.sound.chime('checkpoint');
         break;
       case 'choice':
@@ -463,11 +460,20 @@ export class Game {
     if (controls.pressed('pause') && this.mode === 'play') this.pause(!this.paused);
     let nav: NavCommand | null;
     while ((nav = controls.nav())) if (ui.panel) ui.nav(nav);
-    if (skip && this.mode === 'play' && !this.paused) ui.finishLine();
+    if (skip && this.mode === 'play' && !this.paused) this.skipLine();
+  }
+
+  /** Once for the whole line at a glance, again for the next. */
+  skipLine(): void {
+    if (this.mode !== 'play' || this.paused || this.ui.finishLine() || !this.ui.speaking) return;
+    this.ui.hush();
+    this.sound.hush();
+    this.story.skip();
   }
 
   private instruments(dt: number, width: number, height: number): void {
     const { boat, story, rig } = this;
+    this.ui.radio(dt);
     this.ui.device(this.controls.input.lastDevice, this.saves.settings.leftHanded);
     if (this.mode !== 'play' && this.mode !== 'choice') return;
     const p = boat.hull.renderPosition, look = rig.camera.matrixWorld.elements;

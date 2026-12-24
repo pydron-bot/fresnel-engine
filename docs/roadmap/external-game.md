@@ -37,6 +37,7 @@ Each of these stopped Storm Rescue from being built on the package as it was. Al
 
 ## What it doesn't show
 
+- The engine isn't on npm. The check installs the packed file, and so does anyone else who builds the game ([how](../../external/storm-rescue/README.md#play)).
 - It is played by software rendering in Chromium. Nobody has measured it on a phone, or heard it on one.
 - It lives in this repository. The [roadmap](production-plan.md#independent-game-test--storm-rescue) wants it in one of its own, made with Studio, and changed by somebody else.
 - The island is one piece, not several streamed tiles.

@@ -1038,7 +1038,9 @@ Original Curbside's control system, generalised (the Curbside demo uses it: `exa
   left-handed mirroring (`setLeftHanded`, mirrored to `body[data-hand]` for the HUD), safe-area insets, pointer
   capture with `pointercancel` / `lostpointercapture`, and haptics. `reset()` releases everything; a thumb still down
   takes its stick back when it moves. The layout and look are CSS (`installControllerSkin(css)`); the engine's
-  `DEFAULT_CONTROLLER_SKIN` is neutral (six `vc-slot-*` button spots), a game ships its own.
+  `DEFAULT_CONTROLLER_SKIN` is neutral (six `vc-slot-*` button spots), a game ships its own. The layer covers the whole
+  screen at `z-index: 10`: put your own buttons above it, and where a drag should still reach the canvas (a free
+  camera), add `.touch-layer { pointer-events: none } .stick-zone, .pedal-pad { pointer-events: auto }`.
 - **Pure helpers** (unit-testable, the same numbers as Curbside): `shapeStick`, `shapeAxis`, `followThumb`,
   `clampToRect`, `footScale`; `directionalControls` (point-to-steer over the arcade `VehicleState`: lifts for sharp
   turns, brakes into corners, three-point turns, backs off a wall); `pedalsAt`, `chordBetween`; `aimToward`,

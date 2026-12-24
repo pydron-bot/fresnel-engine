@@ -6,8 +6,16 @@ It is also a test. Storm Rescue is built the way anyone else would build a game 
 
 ## Play
 
+The engine isn't on npm yet, so pack it first, in the engine repository:
+
 ```sh
-npm install
+npm ci && npm run build && npm pack --ignore-scripts     # writes fresnel-engine-<version>.tgz
+```
+
+Then here, or in a copy of this folder anywhere else:
+
+```sh
+npm install <path to>/fresnel-engine-<version>.tgz
 npm run dev
 ```
 
