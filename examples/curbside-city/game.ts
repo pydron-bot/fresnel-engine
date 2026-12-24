@@ -3936,7 +3936,19 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       }
     },
     events: () => events.list,
-    onEvent: (id) => { if (!events.start(id)) showToast('There’s nowhere for that here'); },
+    onEvent: (id) => {
+      if (!events.start(id)) return showToast('There’s nowhere for that here');
+      const at = events.where(id);
+      if (!at) return;
+      // Over there, and a little above it.
+      const { cam } = observeSandbox;
+      const d = Math.hypot(at.x - cam.x, at.z - cam.z) || 1;
+      cam.yaw = Math.atan2(cam.x - at.x, cam.z - at.z);
+      cam.x = at.x + ((cam.x - at.x) / d) * 26;
+      cam.z = at.z + ((cam.z - at.z) / d) * 26;
+      cam.y = citySurfaceHeight(at.x, at.z) + 11;
+      cam.pitch = -0.36;
+    },
     onExit: () => {
       observeMode = false;
       observeSandbox.leave();

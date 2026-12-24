@@ -157,6 +157,12 @@ export class CurbsideEvents {
     return false;
   }
 
+  /** Where one that is running is. */
+  where(id: string): { x: number; z: number } | null {
+    const live = this.director.live.find((l) => l.id === id);
+    return live ? (live.run as Stage) : null;
+  }
+
   /** Everything over, everybody home. */
   stop(): void {
     if (!this.world.deps) return;

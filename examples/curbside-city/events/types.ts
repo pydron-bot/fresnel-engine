@@ -9,7 +9,7 @@ export interface CurbsideEvent {
   readonly size: 'big' | 'small';
   /** Events alike: not one after another. */
   readonly group?: string;
-  /** Seconds before it may come again (default 1200, small ones 420). */
+  /** Seconds before it may come again (default 1200, small ones 540). */
   readonly cooldown?: number;
   readonly rules?: StageRules;
   /** How well it suits this moment: 0 never, 1 ordinary. */
