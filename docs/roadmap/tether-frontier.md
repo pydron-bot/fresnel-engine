@@ -18,7 +18,7 @@ You start with 120 Scrap and can hold 300. It comes in by itself, 2 a second, an
 
 A vehicle arrives near you, in sight, where it has room to drive away. If no place fits, it is put at your base. If that is blocked too, the game says so and keeps your Scrap. Attack/Defend has no drop pods and no aircraft, since both would cross the gates.
 
-The **Kestrel** carries two and fires from the nose. Space or **Up** climbs, C or **Down** descends. It stays over the arena. Drivers of the Anvil and Kestrel aim with the view: on a phone the Fire button works for the driver as well.
+The **Kestrel** carries two and fires from the nose. Space or **Up** climbs, C or **Down** descends. It stays over the arena. Drivers of the Anvil and Kestrel aim with the view, and a mark shows where the shot will hit. On a phone the Fire button works for the driver as well.
 
 An engineer who holds **R** (X on a pad, the **Repair** button on a phone) mends the vehicle, sentry or gate generator in front of them.
 

@@ -11,12 +11,10 @@ import {
   addShutter,
   addVehiclePad,
   ensureTerrain,
-  loadRotation,
   removeRelay,
   removeShutter,
   removeVehiclePad,
   sculptTerrain,
-  toggleRotation,
 } from './authoredTools.ts';
 import {
   addStage,
@@ -55,6 +53,8 @@ export interface PanelHooks {
   duplicate(): void;
   remove(): void;
   frame(): void;
+  /** The middle of the plan, on the ground: where the Map tab adds things. */
+  here(): V3;
   toast(msg: string, bad?: boolean): void;
   /** Show a tab of the side panel. */
   showTab(tab: string): void;
@@ -541,11 +541,12 @@ export function renderMapTab(root: HTMLElement, st: EditorState, hooks: PanelHoo
   root.append(el('h3', '', 'World data (Terrain · Vehicles · Shutters · Relays)'));
   const tRow = el('div', 'row');
   const addTerrainBtn = document.createElement('button');
-  addTerrainBtn.textContent = d.authored?.terrain ? 'Raise center +2m' : 'Enable Terrain Grid';
+  addTerrainBtn.textContent = d.authored?.terrain ? 'Raise plan centre +2m' : 'Enable Terrain Grid';
   addTerrainBtn.addEventListener('click', () => {
+    const c = hooks.here();
     st.change((x) => {
       if (!x.authored?.terrain) ensureTerrain(x);
-      else sculptTerrain(x, 0, 0, 18, 2, 'raise');
+      else sculptTerrain(x, c.x, c.z, 18, 2, 'raise');
     });
     hooks.toast(d.authored?.terrain ? 'Raised terrain ridge' : 'Created flat terrain heightfield');
   });
@@ -553,10 +554,16 @@ export function renderMapTab(root: HTMLElement, st: EditorState, hooks: PanelHoo
   if (d.authored?.terrain) {
     const lowBtn = document.createElement('button');
     lowBtn.textContent = 'Lower −2m';
-    lowBtn.addEventListener('click', () => st.change((x) => sculptTerrain(x, 0, 0, 18, 2, 'lower')));
+    lowBtn.addEventListener('click', () => {
+      const c = hooks.here();
+      st.change((x) => sculptTerrain(x, c.x, c.z, 18, 2, 'lower'));
+    });
     const flatBtn = document.createElement('button');
     flatBtn.textContent = 'Flatten 0m';
-    flatBtn.addEventListener('click', () => st.change((x) => sculptTerrain(x, 0, 0, 24, 1, 'flatten', 0)));
+    flatBtn.addEventListener('click', () => {
+      const c = hooks.here();
+      st.change((x) => sculptTerrain(x, c.x, c.z, 24, 1, 'flatten', 0));
+    });
     tRow.append(lowBtn, flatBtn);
   }
   root.append(tRow);
@@ -583,8 +590,8 @@ export function renderMapTab(root: HTMLElement, st: EditorState, hooks: PanelHoo
   const vAddBtn = document.createElement('button');
   vAddBtn.textContent = '+ Add Vehicle Pad';
   vAddBtn.addEventListener('click', () => {
-    st.change((x) => addVehiclePad(x, vKindSel.value as VehicleKind, 0, { x: 0, y: 0, z: 0 }, 0));
-    hooks.toast(`Added ${vKindSel.value} pad at origin`);
+    st.change((x) => addVehiclePad(x, vKindSel.value as VehicleKind, st.newTeam === 1 ? 1 : 0, hooks.here(), 0));
+    hooks.toast(`Added a ${vKindSel.value} pad in the middle of the plan`);
   });
   vAddRow.append(vKindSel, vAddBtn);
   root.append(vAddRow);
@@ -602,9 +609,10 @@ export function renderMapTab(root: HTMLElement, st: EditorState, hooks: PanelHoo
   const sList = d.authored?.shutters ?? [];
   root.append(el('h4', '', `Blast shutters (${sList.length})`));
   const shAddBtn = document.createElement('button');
-  shAddBtn.textContent = '+ Add Shutter at Origin';
+  shAddBtn.textContent = '+ Add Shutter at plan centre';
   shAddBtn.addEventListener('click', () => {
-    st.change((x) => addShutter(x, { min: { x: -0.5, y: 0, z: -2.5 }, max: { x: 0.5, y: 3.5, z: 2.5 } }));
+    const c = hooks.here();
+    st.change((x) => addShutter(x, { min: { x: c.x - 0.5, y: c.y, z: c.z - 2.5 }, max: { x: c.x + 0.5, y: c.y + 3.5, z: c.z + 2.5 } }));
   });
   root.append(shAddBtn);
   sList.forEach((sh, i) => {
@@ -621,8 +629,8 @@ export function renderMapTab(root: HTMLElement, st: EditorState, hooks: PanelHoo
   const rList = d.authored?.relays ?? [];
   root.append(el('h4', '', `Relay points (${rList.length})`));
   const rAddBtn = document.createElement('button');
-  rAddBtn.textContent = '+ Add Relay at Origin';
-  rAddBtn.addEventListener('click', () => st.change((x) => addRelay(x, { x: 0, y: 0, z: 0 })));
+  rAddBtn.textContent = '+ Add Relay at plan centre';
+  rAddBtn.addEventListener('click', () => st.change((x) => addRelay(x, hooks.here())));
   root.append(rAddBtn);
   rList.forEach((rl, i) => {
     const row = el('div', 'row');
@@ -633,20 +641,6 @@ export function renderMapTab(root: HTMLElement, st: EditorState, hooks: PanelHoo
     row.append(del);
     root.append(row);
   });
-
-  // Community map rotation toggle.
-  if (st.savedId) {
-    const rot = loadRotation();
-    const inRot = rot.includes(st.savedId);
-    const rotBtn = document.createElement('button');
-    rotBtn.textContent = inRot ? '✓ In Community Rotation (Remove)' : 'Add to Community Rotation';
-    rotBtn.addEventListener('click', () => {
-      toggleRotation(st.savedId!);
-      hooks.toast(inRot ? 'Removed from rotation' : 'Added to community rotation');
-      renderMapTab(root, st, hooks);
-    });
-    root.append(rotBtn);
-  }
 }
 
 /** Mirror on/off with a confirmation when entities get dropped. */
