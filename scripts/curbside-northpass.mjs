@@ -70,7 +70,7 @@ try {
   if (has('budget')) {
     const stops = await page.evaluate(() => {
       const out = [], d = window.curbsideDemo;
-      for (const [e, E] of d.graph.edges.entries()) for (let i = 2; i < E.xs?.length; i += 12) out.push([E.xs[i], E.zs[i], Math.atan2(E.xs[i] - E.xs[i - 1], E.zs[i] - E.zs[i - 1]), e]);
+      for (const [e, E] of d.graph.edges.entries()) for (let i = 2; i < E.xs?.length; i += 20) out.push([E.xs[i], E.zs[i], Math.atan2(E.xs[i] - E.xs[i - 1], E.zs[i] - E.zs[i - 1]), e]);
       return out;
     });
     const seen = [];
