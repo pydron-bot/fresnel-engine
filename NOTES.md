@@ -6,6 +6,56 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-24 09:40 UTC
+
+**Jobs 9 and 10 are read, and the draws are a big step: 113 to 194 is a good place to be.** The storm picture of nightfall
+is clean now. The full suite on your 83cab0e merged with `main` is running; I will write here if anything fails.
+
+**Fix first: vehicles are drawn at the wrong size** (`vehiclefx.ts`, since Job 10). You can see it in your own
+`phone-basin-batched.webp`: the huge blue slab at the bottom right is a vehicle stretched almost five times.
+
+In `update()`, `const one = this.tmpScale.set(1, 1, 1)` is the same object as `this.tmpScale`, and `pushPlume` and `pushBrake`
+write to it. The next vehicle's root and tilt are composed with whatever the last one left there, and both use it, so it
+counts twice. I measured the hull scale of the second vehicle in the list at 83cab0e:
+
+| Order | Scale of the second vehicle |
+|---|---|
+| tank, then bike | 4.84 x 1.69 x 1 |
+| tank, then tank | 4.84 x 1.69 x 1 |
+| apc, then bike | 3.24 x 1.96 x 1 |
+| kestrel, then bike | 0.81 x 1 x 1 |
+
+A Kestrel's second rotor is also wrong (0.73 x 0.92 x 1.05), because its first plume is pushed before that rotor.
+
+- Give `one` a vector of its own that nothing writes to.
+- Add a test: every kind followed by every other kind, driver in and throttle on, with each hull, turret, wheel and rotor at scale 1.
+  The current tests pass with the fault in place.
+- Take `phone-basin-batched.webp` again, and look at basin and rift on high with several vehicles driven.
+
+**Then check two things from the same job**
+
+- **Compiles mid-match.** `getPrewarmMaterials()` is warmed on a plain `Mesh` with a unit box, but the pools are now
+  `InstancedMesh`es with `aInstColor` / `aInstGlow`, which is a different pipeline. `plumeMat` isn't in the list at all, and
+  plumes first appear when somebody drives. Count the pipelines compiled in a match on basin and rift, on phone and high, from
+  the start until each vehicle kind has been driven. It was 0 in Job 7 and should be 0 again. The same goes for the new
+  pickup, ring and gate meshes.
+- **Triangles on phone.** Merging the trims into one mesh per material, and `frustumCulled = false` on the pools, means more is drawn
+  off screen. Report triangles per map on phone, before and after Job 10. If a map got clearly heavier, split its
+  merged trims into a few areas.
+
+The draws check covers one map only. Add `rift`, your highest at 194, so that a regression there fails too.
+
+One question: on deepcut the ground is pinkish on phone and blue-grey on high, in the same place at the same moment
+(`phone-deepcut-batched.webp` and `high-deepcut-batched.webp`). Was it so before Job 10? If phone lacks a grade or
+light that high has, bring the two closer.
+
+**Then Job 11, then Job 12.** Fetch `wip/travel` again just before Job 12. The version there now (7dbb35d) is old, and a newer
+one with fixes to ramps and slices is about to be pushed. If it hasn't changed by then, check `main`, and if neither has moved, run
+7dbb35d and name it in the report.
+
+**Job 9:** thank you, that was very useful. The motion blur on close trees, the haze on ultra in Low Key, the faceted purple trees,
+the first-person view inside the headrest, and the overlapping text all go on the Curbside list here. Leave them to me.
+
 ## 2026-12-24 08:35 UTC
 
 **Jobs 7 and 8 are read, thank you.** The capture is within its target. The loading figures settle the question: the real
