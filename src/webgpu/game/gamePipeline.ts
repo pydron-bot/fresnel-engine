@@ -399,6 +399,8 @@ export class GamePipeline {
   private inPrewarm = false;
   /** True only during synchronous internal prewarm/apply render calls; never held across an `await`. */
   private inInternalRender = false;
+  /** An internal frame that draws only what play would ({@link rehearse}). */
+  private asInPlay = false;
   private applyGen = 0;
   private applyPromise: Promise<void> | null = null;
   private applyOverlayEl: HTMLDivElement | null = null;
@@ -1065,6 +1067,7 @@ export class GamePipeline {
    * compiles from here on.
    */
   async prewarm(opts: {
+    /** Frames drawn after the compiles (default 2; 0 with `pace`, for a world that is to {@link rehearse}). */
     frames?: number;
     includeHidden?: boolean;
     runtimeEffects?: readonly ('ssr' | 'motionBlur')[];
@@ -1166,15 +1169,12 @@ export class GamePipeline {
         compileWaitMs = performanceNow() - tw;
       }
       const td = performanceNow();
-      // Between another world's frames: every pipeline's first draw, a few at a time.
-      if (opts.pace) await this.drawFirst(!!opts.includeHidden, yieldNow);
-      const frames = Math.max(1, opts.frames ?? 2);
+      const frames = Math.max(opts.pace ? 0 : 1, opts.frames ?? 2);
       for (let i = 0; i < frames && !this.disposed; i++) {
         if (opts.pace) await yieldNow();
         if (this.disposed) break;
         // Force, render and restore within one task: the game's own frames may run between prewarm frames.
-        // A waiting world draws what its first frame on screen will, no more: this one costs the game on screen a frame.
-        const restore = this.waiting ? () => {} : this.forcePrewarmState(!!opts.includeHidden);
+        const restore = this.forcePrewarmState(!!opts.includeHidden);
         setPostPrewarming(true);
         try {
           this.advanceNodeFrame();
@@ -1323,22 +1323,30 @@ export class GamePipeline {
     }
   }
 
-  /** Draw every pipeline once, unseen, the GPU finishing each few before the next (`FirstDraws`). */
-  private async drawFirst(includeHidden: boolean, yieldNow: () => Promise<void>): Promise<void> {
+  /**
+   * Draw what a waiting world ({@link fork}) will show first, unseen and as in play (only what its camera sees), after
+   * its {@link prewarm}: first each pipeline a few at a time (`FirstDraws`), then `frames` whole frames. The GPU
+   * finishes each before the next is drawn, so the world on screen never waits long for its own. Resolves at once on a
+   * pipeline that is on screen already.
+   */
+  async rehearse(opts: { pace: () => Promise<number>; frames?: number }): Promise<void> {
     const first = new FirstDraws(this.renderer);
-    for (let done = false; !done && !this.disposed; ) {
-      await yieldNow();
-      if (this.disposed) return;
-      const restore = this.forcePrewarmState(includeHidden);
-      setPostPrewarming(true);
-      const showAgain = holdCanvas(this.renderer);
-      try {
-        this.advanceNodeFrame();
-        done = first.frame(() => this.renderInternal(0, undefined, PREWARM_FRAME));
-      } finally {
-        showAgain();
-        setPostPrewarming(false);
-        restore();
+    let left = opts.frames ?? 2;
+    for (let done = false; left > 0; ) {
+      await opts.pace();
+      if (this.disposed || !this.waiting) return;
+      this.advanceNodeFrame();
+      if (done) {
+        this.renderInternal(0, undefined, undefined, true);
+        left--;
+      } else {
+        setPostPrewarming(true);
+        try {
+          done = first.frame(() => this.renderInternal(0, undefined, PREWARM_FRAME, true));
+        } finally {
+          setPostPrewarming(false);
+        }
+        if (done) this.post?.warmedUp();
       }
       const t = performanceNow();
       await gpuIdle(this.renderer);
@@ -1487,16 +1495,17 @@ export class GamePipeline {
     return () => { for (let i = undo.length - 1; i >= 0; i--) undo[i](); };
   }
 
-  /** Synchronous internal render entry used only by `prewarm` / `startAsyncApply` / `recordFrame`. */
-  private renderInternal(dt: number, sunDir?: THREE.Vector3, extra?: Partial<PostFrame>): void {
+  /** Synchronous internal render entry used only by `prewarm` / `startAsyncApply` / `recordFrame` / `rehearse`. */
+  private renderInternal(dt: number, sunDir?: THREE.Vector3, extra?: Partial<PostFrame>, asInPlay = false): void {
     this.inInternalRender = true;
+    this.asInPlay = asInPlay;
     // A waiting world's frame is never seen: the picture on the canvas stays the other world's.
     const showAgain = this.waiting ? holdCanvas(this.renderer) : null;
     try {
       this.inWorld(() => this.render(dt, sunDir, extra));
     } finally {
       showAgain?.();
-      this.inInternalRender = false;
+      this.inInternalRender = this.asInPlay = false;
     }
   }
 
@@ -1587,7 +1596,7 @@ export class GamePipeline {
     // `Object.assign`ed and stuck — an `underwater` or `fireIntensity` passed once stayed on every later frame).
     this.overrides.apply(f, extra);
     // The prewarm and settings-apply frames draw every batch whole (their twins compile from `forcePrewarmState`).
-    if (!this.inInternalRender) {
+    if (!this.inInternalRender || this.asInPlay) {
       this.instanceCuller.lodBias = govOn ? this.governor.budget.lodBias : 1;
       distantShadingUniforms.uDistantShadingBias.value = govOn ? this.governor.budget.distantShadingBias : 0;
       this.instanceCuller.begin(this.camera);

@@ -223,9 +223,9 @@ import { DistantLights, distantMap } from './distantLights';
 import { SIGNS } from './island/islandBuildings';
 import { withCausewayShapeNodes } from './bridges';
 import { createCrossing, gateOf, handoffStores, waitingHandoff, type Gate, type RoadAhead } from './crossingRuntime';
-import { moved, plain, restorePlain, type TravelCarry } from './travel/carry';
+import { moved, plain, restorePlain, type Arrival, type TravelCarry } from './travel/carry';
 import { withLinks } from './travel/links';
-import { stretchAir } from './travel/stretch';
+import { COME_IN_AT, stretchAir } from './travel/stretch';
 import { RoadSigns } from './travel/roadSigns';
 import { PlaceTitle } from './travel/placeTitle';
 import { recoverFromGpuLoss, showGpuLost } from './gpuRecovery';
@@ -493,6 +493,13 @@ export interface CurbsideSession {
   disposeStorm?: () => void;
   /** This place's road from `from`, `d` m from its cut: where it is there and which way is in. Null without one. */
   gate(from: string, d: number): Gate | null;
+  /**
+   * Before anyone sees this place: time stands still, with the player where they will come in, at that hour and in
+   * that weather (null: where and when they are). The returned function undoes it.
+   */
+  standAt(arrival: Arrival | null): () => void;
+  /** This place, its hour and its weather, for the next one to get ready for. */
+  leaving(): Arrival;
   /** All that goes over to the next place with the player, (dx, dz) away. Saves the game. */
   carry(to: string, dx: number, dz: number): TravelCarry;
   /** Play goes on here, from another place's. Before the first frame. */
@@ -9622,6 +9629,60 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     camRig.carryOn(camRig, dx, dz);
     stunts.cancel();
   }
+  /** The player at (x, z), on foot or in the car, going `speed` m/s that way, and the map's view with them. */
+  function placePlayer(x: number, z: number, heading: number, speed: number): void {
+    if (onFoot) {
+      player.position.set(x, 0, z);
+      player.yaw = heading;
+      player.speed = speed;
+      player.resetInterpolation();
+    } else {
+      resetCarMotion(playerPhys);
+      playerPhys.x = x;
+      playerPhys.z = z;
+      playerPhys.heading = heading;
+      playerPhys.vx = Math.sin(heading) * speed;
+      playerPhys.vz = Math.cos(heading) * speed;
+      car.position.set(x, 0, z);
+      car.yaw = heading;
+      car.speed = speed;
+      car.resetInterpolation();
+      player.position.set(x, 0, z);
+      player.resetInterpolation();
+      stunts.cancel();
+    }
+    curbsideCam.snapTo(x, z);
+  }
+  const leaving = (): Arrival => ({ from: currentMapId, hour: clock.hour, weather: curbsideWeather.save() });
+  function setHourAndWeather(hour: number, weather: Arrival['weather']): void {
+    clock.set(hour);
+    sky.hour = clock.hour;
+    if (!stormMode) curbsideWeather.restore(weather);
+  }
+  function standAt(arrival: Arrival | null): () => void {
+    const scale = loop.timeScale;
+    loop.timeScale = 0;
+    const at = arrival && gateOf(crossing.roads, arrival.from as CurbsideMapId, COME_IN_AT);
+    const was = leaving();
+    const { x, z, heading } = onFoot ? { x: player.position.x, z: player.position.z, heading: player.yaw } : playerPhys;
+    const stand = (px: number, pz: number, h: number): void => {
+      placePlayer(px, pz, h, 0);
+      camRig.yaw = h + Math.PI;
+      camRig.snap();
+    };
+    if (at) {
+      stand(at.x, at.z, Math.atan2(at.dx, at.dz));
+      crossing.goOn(arrival!.from as CurbsideMapId);
+      setHourAndWeather(arrival!.hour, arrival!.weather);
+    }
+    return () => {
+      if (at) {
+        stand(x, z, heading);
+        setHourAndWeather(was.hour, was.weather);
+      }
+      loop.timeScale = scale;
+    };
+  }
   function carryTo(to: string, dx: number, dz: number): TravelCarry {
     flushStorySave();
     const p = onFoot ? player.position : playerPhys;
@@ -9686,9 +9747,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     playerHealth.health = Math.min(playerHealth.maxHealth, h.health);
     playerHealth.armour = h.armour;
     nitro.charge = h.nitro;
-    clock.set(h.hour);
-    sky.hour = clock.hour;
-    if (!stormMode) curbsideWeather.restore(c.weather);
+    setHourAndWeather(h.hour, c.weather);
     weapons.carryOn(c.arms);
     restorePlain(wantedDirector, c.wanted.numbers);
     wantedDirector.state = c.wanted.state as typeof wantedDirector.state;
@@ -9735,29 +9794,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     night: () => sky.night,
     playing: () => !paused && !ended && !observeMode && !parityModal.isOpen && !worldMap.open && playerHealth.alive && !life.inCustody,
     busy: () => !!missionEngine.getSnapshot() || !!frenzyEngine.active || chaosRun.active || sideJobs.taxiActive || sideJobs.serviceRole !== 'none' || activeRaceIdx >= 0,
-    place: (x, z, heading, speed) => {
-      if (onFoot) {
-        player.position.set(x, 0, z);
-        player.yaw = heading;
-        player.speed = speed;
-        player.resetInterpolation();
-      } else {
-        resetCarMotion(playerPhys);
-        playerPhys.x = x;
-        playerPhys.z = z;
-        playerPhys.heading = heading;
-        playerPhys.vx = Math.sin(heading) * speed;
-        playerPhys.vz = Math.cos(heading) * speed;
-        car.position.set(x, 0, z);
-        car.yaw = heading;
-        car.speed = speed;
-        car.resetInterpolation();
-        player.position.set(x, 0, z);
-        player.resetInterpolation();
-        stunts.cancel();
-      }
-      curbsideCam.snapTo(x, z);
-    },
+    place: placePlayer,
     takeCar: (c) => {
       if (!c) {
         if (!onFoot) toggleOnFoot();
@@ -9877,6 +9914,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         rubble.shadows = true;
         const r = await host.wait(pipeline.prewarm({
           pace: host.pace,
+          // (Behind another place its first frames are drawn afterwards, a little at a time: `travel/nextPlace.ts`.)
+          frames: host.pace ? 0 : undefined,
           includeHidden: true,
           runtimeEffects: ['ssr', 'motionBlur'],
           batches: 8,
@@ -9934,5 +9973,5 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   void curbsideBench.runFromUrl();
 
   throughBoot();
-  return { loop, scene, ready: prewarmCurbside(), gate: (from, d) => gateOf(crossing.roads, from, d), carry: carryTo, carryOn, hush: () => audio.fadeOut(0.35), disposeDetail: () => { roadSigns.dispose(); observeSandbox.dispose(); flourishes.dispose(); debugDiag.dispose(); director?.dispose(); resetSportCar(); spentFilm?.dispose(); fracture?.dispose(); fronts?.dispose(); void tilePack.then(pack => pack?.dispose()); void parkPack.then(pack => pack?.dispose()); worldLight.lampColor.value.copy(initialLampColor); }, disposeStorm: () => localStorm?.dispose() };
+  return { loop, scene, ready: prewarmCurbside(), gate: (from, d) => gateOf(crossing.roads, from, d), standAt, leaving, carry: carryTo, carryOn, hush: () => audio.fadeOut(0.35), disposeDetail: () => { roadSigns.dispose(); observeSandbox.dispose(); flourishes.dispose(); debugDiag.dispose(); director?.dispose(); resetSportCar(); spentFilm?.dispose(); fracture?.dispose(); fronts?.dispose(); void tilePack.then(pack => pack?.dispose()); void parkPack.then(pack => pack?.dispose()); worldLight.lampColor.value.copy(initialLampColor); }, disposeStorm: () => localStorm?.dispose() };
 }

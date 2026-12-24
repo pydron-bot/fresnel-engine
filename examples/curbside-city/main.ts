@@ -31,6 +31,7 @@ import { HeldInput } from './travel/heldInput';
 import { NextPlace, type PageServices } from './travel/nextPlace';
 import { Passage } from './travel/passage';
 import { roomForTwo } from './travel/room';
+import type { Arrival } from './travel/carry';
 import { COME_IN_AT } from './travel/stretch';
 
 const MIST_ID = 'crossing-mist';
@@ -81,7 +82,7 @@ const services: PageServices = {
     prepare(to, need) {
       if (switching) return;
       if (next && next.map !== to) letGo();
-      if (!next && canPrepare(to)) next = getReady(to);
+      if (!next && canPrepare(to)) next = getReady(to, now!.session.leaving());
       next?.hurry(need);
     },
     forget: () => !switching && letGo(),
@@ -102,10 +103,10 @@ function searchFor(to: string): string {
   return `?${q}`;
 }
 
-/** Get `to` ready behind the map on screen. */
-function getReady(to: string): NextPlace {
+/** Get `to` ready behind the map on screen; `arrival`: they will come in by road. */
+function getReady(to: string, arrival: Arrival | null): NextPlace {
   const page = scope.prepare(pristine, pristineAttrs, cleanGlobals);
-  const place = new NextPlace(to, page, searchFor(to), now!.pipeline, services, bootCurbside);
+  const place = new NextPlace(to, arrival, page, searchFor(to), now!.pipeline, services, bootCurbside);
   void place.done.then(() => {
     if (place.state !== 'failed') return;
     failed.add(to);
@@ -199,7 +200,7 @@ async function switchMap(to: string, how: 'crossing' | 'switch'): Promise<void> 
     });
   }
   if (how === 'switch' && (next || canPrepare(to))) {
-    const place = (next ??= getReady(to));
+    const place = (next ??= getReady(to, null));
     place.hurry('now');
     scope.outside(() => passage.follow(() => place.progress));
     await place.done;

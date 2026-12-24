@@ -33,6 +33,13 @@ export interface CarriedUnit {
   vz: number;
 }
 
+/** How the player comes in by road: from where, and the hour and the weather they bring. */
+export interface Arrival {
+  from: string;
+  hour: number;
+  weather: WeatherState;
+}
+
 export interface TravelCarry {
   /** The move from the one map's places to the other's, m. */
   dx: number;

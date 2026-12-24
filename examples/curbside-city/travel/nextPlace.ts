@@ -11,6 +11,7 @@ import { endMapAssets } from '../pageAssets';
 import { BootTimer } from '../bootTimings';
 import type { CurbsideHost, CurbsideSession } from '../game';
 import type { StandbyPage } from '../standbyPage';
+import type { Arrival } from './carry';
 import type { Need } from './stretch';
 
 /** The part of each frame that goes to it, while there is time, when it is needed soon, and when they wait for it. */
@@ -38,9 +39,11 @@ export class NextPlace {
 
   constructor(
     readonly map: string,
+    /** How they come in by road; null from the menu. */
+    private readonly arrival: Arrival | null,
     private readonly page: StandbyPage,
     search: string,
-    from: GamePipeline,
+    playing: GamePipeline,
     services: PageServices,
     boot: (host: CurbsideHost) => Promise<CurbsideSession>,
     share = SHARE.ahead,
@@ -51,7 +54,7 @@ export class NextPlace {
     const timer = (this.timer = new BootTimer(map, 'ahead'));
     // Let go of once it is forked: the session keeps this host, and with the last place's pipeline would keep that
     // place, whose host kept the one before it, and so on for every place they have been to.
-    let source: GamePipeline | null = from;
+    let source: GamePipeline | null = playing;
     const host: CurbsideHost = {
       ...services,
       radio: this.whileLive(services.radio),
@@ -102,11 +105,25 @@ export class NextPlace {
       this.session = session;
       await session.ready;
       page.leave();
-      // Its first frames, unseen: what its code does for the first time, it has done.
+      // Its first frames, unseen: what its code does for the first time, it has done; and then what the GPU draws
+      // for the first time, with the player where they will come in.
+      const step = () => page.run(() => session.loop.step(performance.now()));
       for (let i = 0; i < 3 && !this.gone; i++) {
         await pacer.next();
-        page.run(() => session.loop.step(performance.now()));
+        step();
       }
+      if (this.gone) return;
+      const t = performance.now();
+      let back = (): void => {};
+      page.run(() => void (back = session.standAt(this.arrival)));
+      for (let i = 0; i < 2 && !this.gone; i++) {
+        await pacer.next();
+        step();
+      }
+      await this.pipeline!.rehearse({ pace: () => pacer.next() });
+      if (this.gone) return;
+      page.run(back);
+      timer.add('rehearsal', performance.now() - t);
       pacer.settle();
       if (this.gone) return;
       this.state = 'ready';
