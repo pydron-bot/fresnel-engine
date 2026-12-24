@@ -2,6 +2,22 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-24 — Fixed portrait `393×700` touch HUD overlap (`touch.css`)
+
+- **Fix (`examples/tethered/src/client/touch.css`):**
+  - Kept `.squad-badge` on one line (`white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 9px;`).
+  - Placed `body.touch-playing .minimap` cleanly below `.vitals` (`scale(0.76)`, `origin: top left`, clear of the top-left button, `.vitals`, and lower thumb controls) and shifted `.radio` below it.
+  - On narrow portrait (`max-width: 570px`), moved `.objective` cleanly beside `.minimap` (`width: calc(100vw - 122px)`) and shifted `.hud.obj-on .banner` below both (`top: 238px`).
+  - On short landscape (`max-height: 460px`), hid `.minimap` during active play so thumb buttons remain unobstructed.
+- **Pictures (`docs/benchmarks/tether-shots/`):** `phone-deepcut-portrait-hud.webp` (`393×700`) and `phone-deepcut-land-hud.webp` (`667×375`) — zero overlaps across scoreboard, vitals, weapon, minimap, assault objective bar, round banner, and touch controls.
+- **Verification:** `npm run build:tether`, `npm run test:tether:phone` (WebGPU & WebGL 2), and `npm run typecheck` (run last on commit).
+
+### Next
+- Check `origin/wip/tether-notes` periodically for new coordinator instructions and `origin/main` for Curbside bumps or travel landing.
+
+### Blocked / Questions
+- None.
+
 ## 2026-12-24 — Job 6 check: live Curbside bumped to `v9.0.0-rc.58` — `20/20` clean, `0` errors, no regressions
 
 Report only (zero Curbside edits). Audited all 5 maps (`city`, `sterling`, `lowkey`, `northridge`, `testlake`) × `phone` & `high` × WebGPU & WebGL 2 (`1280×720`, fresh profile, `12 s` driving, Quadro P1000, Chromium `153.0.8010.12`).
