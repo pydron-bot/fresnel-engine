@@ -1,0 +1,1 @@
+npx vitest run --maxWorkers=3 tests/curbsideTravel tests/curbsideEdge tests/curbsideNorthpass tests/curbsidePlaces tests/curbsideEvents tests/worldLift tests/regional tests/curbsideInterface tests/curbsideMusic tests/frontDoor
