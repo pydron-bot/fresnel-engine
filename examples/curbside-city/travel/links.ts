@@ -69,7 +69,7 @@ export function linksOf(map: WorldId, links: readonly Link[] = LINKS): { to: Wor
 
 type Roads = CityMapFile['roads'];
 type FileNode = Roads['nodes'][number] & { barrier?: boolean; link?: string };
-type FileEdge = Roads['edges'][number] & { id?: string; via?: [number, number][]; speed?: number; major?: boolean };
+type FileEdge = Roads['edges'][number] & { id?: string; access?: string; via?: [number, number][]; speed?: number; major?: boolean };
 
 /** `map` with its links' roads laid and marked. A map with none comes back as it is; the file's data isn't touched. */
 export function withLinks(map: CityMapFile, links: readonly Link[] = LINKS): CityMapFile {

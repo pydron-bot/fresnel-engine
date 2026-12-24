@@ -14,7 +14,7 @@ import { TERRAIN_CELL } from './terrain';
 import { islandEnv, islandWake, srgb, ubCloudShade, ubGlint, ubHash, ubNoise, type N } from './ubTsl';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const { attribute, cameraPosition, clamp, dot, exp, float, floor, Fn, fract, If, Loop, max, mix, normalize, positionGeometry, positionWorld, pow, sin, smoothstep, step, texture, uniform, varying, vec2, vec3, vec4 } = TSL as any;
+const { attribute, cameraPosition, clamp, cos, dot, exp, float, floor, Fn, fract, If, Loop, max, mix, normalGeometry, normalize, normalLocal, positionGeometry, positionWorld, pow, sin, smoothstep, step, texture, uniform, varying, vec2, vec3, vec4 } = TSL as any;
 
 /** The woods' map: its cells, m. */
 const CANOPY_CELL = 12;
@@ -236,9 +236,9 @@ export function mountainWater(w: N, off: N, glow: N, o: MountainWaterOptions): N
 
 // --- The far woods ---------------------------------------------------------------------------------------------------
 
-/** A crown in 10 triangles: a fir's cone or a broadleaf's lump, both in one mesh (`aShape` picks). */
+/** A crown in 30 triangles: a fir's cone or a broadleaf's dome, both in one mesh (`aLook.w` picks). */
 function crownGeometry(): THREE.BufferGeometry {
-  const g = new THREE.CylinderGeometry(0.02, 0.5, 1, 5, 2, true);
+  const g = new THREE.CylinderGeometry(0.02, 0.5, 1, 5, 3, true);
   g.translate(0, 0.5, 0);
   g.deleteAttribute('uv');
   return g;
@@ -254,7 +254,7 @@ export function createFarWoods(plants: readonly FoliagePlant[], season: FoliageS
   const trees = plants.filter((p) => FOLIAGE_KINDS[p.kind].height >= TREE && FOLIAGE_KINDS[p.kind].trunk > 0);
   if (!trees.length || most <= 0) return null;
   const count = Math.min(most, trees.length), every = trees.length / count;
-  // A clump is as wide as the trees it stands for, no taller.
+  // A clump is as wide as the trees it stands for, no taller; wider than it is tall it would look like a tent.
   const wide = Math.min(2.1, Math.sqrt(every)), base = crownGeometry();
   const g = new THREE.InstancedBufferGeometry();
   g.index = base.index;
@@ -264,7 +264,7 @@ export function createFarWoods(plants: readonly FoliagePlant[], season: FoliageS
   for (let i = 0; i < count; i++) {
     const p = trees[Math.floor(i * every)], k = FOLIAGE_KINDS[p.kind], tall = k.height * (p.tall ?? p.scale), c = crownColour(p.kind, season, p.seed);
     const cone = k.leaves === 'deciduous' ? 0 : 1;
-    place.set([p.x, p.z, k.radius * p.scale * 2 * wide * (cone ? 0.95 : 1.15), tall * (0.92 + 0.2 * p.seed)], i * 4);
+    place.set([p.x, p.z, Math.min(k.radius * p.scale * 2 * wide * (cone ? 0.95 : 1.15), tall * (cone ? 0.8 : 1.15)), tall * (0.92 + 0.2 * p.seed)], i * 4);
     look.set([c.r, c.g, c.b, cone], i * 4);
   }
   g.setAttribute('aPlace', new THREE.InstancedBufferAttribute(place, 4));
@@ -276,11 +276,14 @@ export function createFarWoods(plants: readonly FoliagePlant[], season: FoliageS
   const away = cameraPosition.xz.sub(at.xy).length();
   const size = smoothstep(treesTo.mul(0.8), treesTo.mul(1.04), away);
   mat.positionNode = Fn(() => {
-    const p = positionGeometry.toVar(), h = p.y;
-    // A lump: pulled out at its middle, round on top.
-    const round = sin(clamp(h.mul(0.82).add(0.2), 0, 1).mul(3.05)).mul(0.56).div(max(p.xz.length(), 0.02));
-    const s = mix(round, float(1), looks.a);
-    return vec3(p.x.mul(s).mul(at.z), h.mul(at.w), p.z.mul(s).mul(at.z)).mul(size).add(vec3(at.x, 0, at.y));
+    const p = positionGeometry.toVar(), h = p.y, own = ubHash(at.xy).toVar();
+    // A dome: widest below its middle, round on top, and no two alike.
+    const bump = ubHash(vec2(p.x.add(h).mul(37).add(own.mul(91)), p.z.mul(53))).mul(0.34).add(0.86);
+    const round = sin(clamp(h.mul(0.82).add(0.2), 0, 1).mul(3.05)).mul(0.54).div(max(p.xz.length(), 0.02)).mul(bump);
+    const s = mix(round, float(1), looks.a).mul(at.z);
+    const turn = own.mul(6.283), c = cos(turn).toVar(), n = sin(turn).toVar(), out = normalGeometry;
+    normalLocal.assign(normalize(vec3(out.x.mul(c).sub(out.z.mul(n)), mix(h.mul(1.8).sub(0.35), out.y, looks.a), out.x.mul(n).add(out.z.mul(c)))));
+    return vec3(p.x.mul(c).sub(p.z.mul(n)).mul(s), h.mul(at.w), p.x.mul(n).add(p.z.mul(c)).mul(s)).mul(size).add(vec3(at.x, 0, at.y));
   })();
   const h: N = varying(positionGeometry.y, 'vCrown'), tone: N = varying(looks.rgb, 'vCrownTone');
   mat.colorNode = Fn(() => {
