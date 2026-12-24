@@ -1,6 +1,6 @@
 /**
- * Where the player has come to, in small type at the edge of the picture for a few seconds, as a film does it: the
- * place's name, and the time of day there. Nothing waits for it.
+ * Where the player has come to, at the edge of the picture for a few seconds, as a film does it: the place's name
+ * under its own kerb paint (`ui/atlas.ts`), and the time of day there. Nothing waits for it.
  */
 import './placeTitle.css';
 
@@ -26,13 +26,16 @@ export class PlaceTitle {
     el.id = 'place-title';
     el.hidden = true;
     el.setAttribute('role', 'status');
-    el.append(document.createElement('b'), document.createElement('small'));
+    const kerb = document.createElement('i');
+    kerb.className = 'kerb';
+    el.append(kerb, document.createElement('b'), document.createElement('small'));
     parent.append(el);
     this.el = el;
   }
 
-  show(name: string, hour: number): void {
-    const [b, small] = this.el.children;
+  show(name: string, hour: number, paint = 'var(--yellow)'): void {
+    const [, b, small] = this.el.children;
+    this.el.style.setProperty('--paint', paint);
     b.textContent = name;
     small.textContent = timeOfDay(hour);
     this.el.classList.remove('on');

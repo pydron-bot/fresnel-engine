@@ -51,6 +51,15 @@ export const FRONT_DOOR_ICONS = {
   bug: svg(
     '<ellipse cx="12" cy="14" rx="5" ry="6.2" fill="currentColor"/><circle cx="12" cy="6.6" r="2.6" fill="currentColor"/><path d="M7 11H3.5M7 15H3M7.6 18.8 4.5 21M17 11h3.5M17 15h4M16.4 18.8l3.1 2.2M10.3 4.6 8.6 2.6M13.7 4.6l1.7-2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
   ),
+  globe: svg(
+    '<g fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/></g>',
+  ),
+  bag: svg('<path d="M4 8h16l-1.2 13H5.200Z" fill="currentColor"/><path d="M8.5 10V7a3.5 3.5 0 0 1 7 0v3" fill="none" stroke="currentColor" stroke-width="2"/>'),
+  medal: svg('<path d="M6 2h5l1.5 5L14 2h4l-3.5 8h-5Z" fill="currentColor"/><circle cx="12" cy="15.5" r="6" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="m12 12 1 2.3 2.5.2-1.9 1.6.6 2.4-2.2-1.3-2.2 1.3.6-2.4-1.9-1.6 2.5-.2Z" fill="currentColor"/>'),
+  book: svg('<path d="M3 5c3.5-1 6-.5 8.2 1.200V20C9 18.3 6.5 17.8 3 18.800Zm18 0c-3.5-1-6-.5-8.2 1.200V20c2.2-1.7 4.7-2.2 8.2-1.200Z" fill="currentColor"/>'),
+  moon: svg('<path d="M20.5 14.500A9 9 0 0 1 9.5 3.500a9 9 0 1 0 11 11Z" fill="currentColor"/>'),
+  flame: svg('<path d="M12.5 2c.5 4 5.5 6.5 5.5 12a6 6 0 0 1-12 0c0-2.5 1.2-4.2 2.5-5.5.2 1.8.8 2.7 1.8 3.200C10 8 10.5 4.5 12.5 2Z" fill="currentColor"/>'),
+  car: svg('<path d="M5 11 7 5.500h10L19 11l2 1.500V18h-2.500v2h-3v-2h-7v2h-3v-2H3v-5.500Z" fill="currentColor"/><path d="M8.5 7.500h7l1.2 3.500H7.300Z" fill="#14110a"/>'),
 } as const;
 
 export type FrontDoorIconName = keyof typeof FRONT_DOOR_ICONS;

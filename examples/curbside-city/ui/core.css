@@ -1,9 +1,4 @@
-/* Global [hidden] rule (1:1 original src/ui/style.css:9) so [hidden] beats .mbtn { display: flex }. */
-[hidden] {
-  display: none !important;
-}
-
-/* Pause context-lost spinner (1:1 with original Curbside src/ui/core.css). */
+/* The pause overlay while the graphics come back (a lost GPU): the words and a turning ring, no menu. */
 #paused {
   touch-action: none;
 }
@@ -22,8 +17,7 @@
 }
 
 #paused.busy .pause-title {
-  font-size: 24px;
-  letter-spacing: 0.04em;
+  font-size: var(--t-xl);
 }
 
 @keyframes pause-spin {

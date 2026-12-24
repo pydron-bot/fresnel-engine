@@ -3,7 +3,7 @@
  * until the next one is ready behind it. The page's own (it stays up from the one session to the other).
  */
 import './passage.css';
-import { CURBSIDE_MAPS, type CurbsideMapId } from '../livingCity';
+import { placeName } from '../ui/atlas';
 
 /** The least it is up, ms: long enough to read. */
 const LEAST_MS = 1100;
@@ -31,7 +31,6 @@ export class Passage {
 
   open(to: string): void {
     this.remove();
-    const meta = CURBSIDE_MAPS[to as CurbsideMapId];
     const el = document.createElement('div');
     el.id = 'passage';
     el.setAttribute('role', 'status');
@@ -40,7 +39,7 @@ export class Passage {
     const [far, near] = el.querySelectorAll<HTMLElement>('.pg-hills');
     far.style.backgroundImage = hills('#39435c', [34, 62, 48, 86, 58, 74, 40, 55, 92, 66, 44, 70]);
     near.style.backgroundImage = hills('#1d2434', [48, 66, 40, 58, 82, 52, 36, 60]);
-    el.querySelector('.pg-name b')!.textContent = meta?.name ?? to;
+    el.querySelector('.pg-name b')!.textContent = placeName(to) || to;
     el.querySelector('.pg-name small')!.textContent = 'On the road';
     document.body.append(el);
     this.el = el;

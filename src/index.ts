@@ -414,7 +414,7 @@ export {
 export * as gpu from './webgpu';
 
 // Reusable UI Kit (menu stack, spatial nav, multi-touch tap, settings sheet, screen shells)
-export { textSetter, styleSetter, hiddenSetter } from './ui/domWrite';
+export { textSetter, styleSetter, hiddenSetter, classSetter } from './ui/domWrite';
 export {
   TapTracker,
   onTap,

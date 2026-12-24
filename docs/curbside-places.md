@@ -28,10 +28,11 @@ eachPlace((p) => p.names.short);      // one field of every place, keyed by id
 4. Import it in `places/index.ts` and add it to `PLACES`.
 5. Join it to the others by road: add its links to `travel/links.ts` ([how](roadmap/curbside-travel.md#add-a-link)). Without one it can only be reached from the menu.
 6. Run `node examples/replay/extract-regions.mjs` so the replay page can draw its board.
-7. Run `npx vitest run tests/curbsidePlaces.test.ts`: it checks the spawns, contracts and roads out against the map.
-8. Play it on both renderers, at noon and at night: `?play=1&map=<id>&hour=12` and `&backend=webgl`.
+7. Put it on the world map: a line in `ATLAS_PLACES` and its roads in `ATLAS_ROADS` ([`ui/atlas.ts`](CURBSIDE_INTERFACE.md#places)).
+8. Run `npx vitest run tests/curbsidePlaces.test.ts tests/frontDoor1to1.test.ts`: they check the map for a place left out, and the spawns, contracts and roads out against the map.
+9. Play it on both renderers, at noon and at night: `?play=1&map=<id>&hour=12` and `&backend=webgl`.
 
-The Studio, the title screen, the After Hours poster, the replay page and the save slots pick the new id up by themselves.
+The Studio, the After Hours poster, the replay page and the save slots pick the new id up by themselves.
 
 ## What grows there
 
