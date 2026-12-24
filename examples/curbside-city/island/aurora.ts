@@ -20,7 +20,7 @@ import { ubNoise, type N } from './ubTsl';
 const { abs, clamp, dot, length, sin, smoothstep, texture, uniform, vec2, vec3 } = TSL as any;
 
 /** Bearings across, heights up: the green light's rows, then the violet's. */
-export const AURORA_STRIP = { width: 1536, green: 176, violet: 80 } as const;
+export const AURORA_STRIP = { width: 1152, green: 136, violet: 56 } as const;
 /** The strip reaches this far each side of north (`auroraBearing`; 1 is due south) and from here to there in height. */
 const SPAN = 0.68;
 const LOW = -0.14, HIGH = 0.86;
@@ -51,8 +51,8 @@ function lattice(seed: number) {
  * their bends and folds are, how bright, and how soft the lower edge is.
  */
 const CURTAINS = [
-  { seed: 3, from: -15, to: 13, off: 2.5, bend: 1.2, fold: 0.75, light: 1, hem: 0.05 },
-  { seed: 11, from: -16, to: 19, off: 4.6, bend: 1.9, fold: 1.1, light: 0.8, hem: 0.05 },
+  { seed: 3, from: -15, to: 13, off: 2.5, bend: 1.2, fold: 0.75, light: 1, hem: 0.09 },
+  { seed: 11, from: -16, to: 19, off: 4.6, bend: 1.9, fold: 1.1, light: 0.8, hem: 0.09 },
   { seed: 29, from: -2.5, to: 6.5, off: 1.6, bend: 0.8, fold: 0.5, light: 0.24, hem: 0.3 },
 ] as const;
 
@@ -61,7 +61,7 @@ const THICK = 0.13;
 const TAU = Math.PI * 2;
 const ease = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 
-/** The strip's texels, four sets of rays in each: a byte holds the square root of the light, so the dark ends don't band. */
+/** The strip's texels, four sets of rays in each. A byte holds the square root of the light, so the dark ends don't band. */
 export function auroraStrip({ width, green, violet } = AURORA_STRIP): Uint8Array<ArrayBuffer> {
   const rows = green + violet;
   const light = new Float32Array(width * rows * 4);
@@ -195,11 +195,12 @@ export function createAurora(): Aurora {
       };
       // Finer rays than the strip can hold, running along the curtains.
       const fine = ubNoise(vec2(bearing.mul(170).add(drift.w), drift.w.mul(0.9))).mul(0.7).add(0.65);
-      const colour = vec3(0.04, 0.85, 0.56).mul(look(0, green)).add(vec3(0.5, 0.13, 0.96).mul(look(green, violet)));
+      const colour = vec3(0.05, 0.8, 0.6).mul(look(0, green)).add(vec3(0.5, 0.13, 0.96).mul(look(green, violet)));
       return colour.mul(fine).mul(smoothstep(0, 0.2, up));
     },
     update(time, night, overcast, strength) {
-      const shown = night * (1 - 0.85 * overcast);
+      // Squared: it waits until the glow of dusk has nearly gone.
+      const shown = night * night * (1 - 0.85 * overcast);
       auroraWeights(time, now);
       weights.value.fromArray(now).multiplyScalar(shown * strength);
       drift.value.set((time * 0.05) % TAU, (time * 0.083) % TAU, (time * 0.061) % TAU, (time * 0.32) % 2560);

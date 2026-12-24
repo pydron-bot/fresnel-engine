@@ -39,14 +39,17 @@ export function starlight(d: N, time: N): N {
     const star = vec3(at.x, 0, at.y).mul(sqrt(max(float(2).sub(flat), 0))).add(vec3(0, flat.oneMinus(), 0));
     const here = cameraViewMatrix.mul(vec4(d, 0)).xyz.toVar(), there = cameraViewMatrix.mul(vec4(star, 0)).xyz.toVar();
     const apart = here.xy.div(here.z).sub(there.xy.div(there.z)).mul(cameraProjectionMatrix.element(1).y.mul(screenSize.y).mul(0.5));
-    const rank = roll.div(STARS.share).toVar(), tint = fract(roll.mul(37)).toVar();
+    const rank = roll.div(STARS.share).toVar();
     const big = rank.mul(rank).mul(rank).toVar();
     const size = big.mul(0.95).add(1.5).mul(clamp(screenSize.y.div(900), 1, 2.4));
     const disc = max(float(1).sub(dot(apart, apart).div(size.mul(size))), 0).toVar();
-    const bright = big.mul(big).mul(big).mul(1.1).add(big.mul(0.45)).add(0.2);
-    const twinkle = sin(time.mul(tint.mul(2.2).add(1.3)).add(roll.mul(900))).mul(0.2).add(0.8);
-    const colour = mix(vec3(0.68, 0.81, 1), vec3(1, 0.8, 0.56), smoothstep(0.5, 1, tint));
-    light.assign(colour.mul(disc.mul(disc)).mul(bright).mul(twinkle));
+    If(disc.greaterThan(0), () => {
+      const bright = big.mul(big).mul(big).mul(1.1).add(big.mul(0.45)).add(0.2);
+      const tint = fract(roll.mul(37)).toVar();
+      const twinkle = sin(time.mul(tint.mul(2.2).add(1.3)).add(roll.mul(900))).mul(0.2).add(0.8);
+      const colour = mix(vec3(0.68, 0.81, 1), vec3(1, 0.8, 0.56), smoothstep(0.5, 1, tint));
+      light.assign(colour.mul(disc.mul(disc)).mul(bright).mul(twinkle));
+    });
   });
   return light;
 }
