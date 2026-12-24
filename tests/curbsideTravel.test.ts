@@ -26,7 +26,7 @@ import { withFlameTrees } from '../examples/curbside-city/islandFlameTrees';
 import { LINKS, clearOfLinks, linksOf, withLinks } from '../examples/curbside-city/travel/links';
 import { moved, plain, restorePlain } from '../examples/curbside-city/travel/carry';
 import { mostForTwo, roomFor } from '../examples/curbside-city/travel/room';
-import { FOG_FROM, COME_IN_AT, HAND_OVER_FROM, LONGEST_ROAD, STEP, STEP_BACK_AT, fogAt, stepBack, worthPreparing } from '../examples/curbside-city/travel/stretch';
+import { FOG_FROM, COME_IN_AT, HAND_OVER_FROM, LONGEST_ROAD, STEP, STEP_BACK_AT, fogAt, onWayOut, stepBack, worthPreparing } from '../examples/curbside-city/travel/stretch';
 
 const load = (id: string): CityMapFile => JSON.parse(readFileSync(resolve(__dirname, `../examples/public/assets/curbside/maps/${id}.json`), 'utf8'));
 const MAPS = [...new Set(LINKS.flatMap((l) => l.ends.map((e) => e.map)))];
@@ -122,23 +122,21 @@ describe('the links between places', () => {
     for (const p of gone) expect(['guard_rail', 'delineator', 'welcome_sign', 'deer_sign', 'mailbox_row', 'mailbox_rural']).toContain(p.kind);
   });
 
-  it('the yards keep what stood in them: only the new junctions get their signs', () => {
-    for (const id of ['city', 'lowkey', 'northridge', 'sterling', 'northpass'] as const) {
-      const made = load(id);
-      const linked = withLinks(made);
-      const [g0, g1] = [graphFromMap(made), graphFromMap(linked)];
-      const [f0, f1] = [bakeMapField(made, g0), bakeMapField(linked, g1)];
-      const [p0, p1] = [planMapPowerLines(made, g0, f0), planMapPowerLines(linked, g1, f1)];
-      const before = planMapClutter(made, g0, f0, p0.poles, p0.solids);
-      const off = clearOfLinks(id);
-      const after = planMapClutter(made, g0, f0, p1.poles, p1.solids, g1).filter((c) => off(c.x, c.z));
-      const at = (c: { kind: string; x: number; z: number }) => `${c.kind} ${c.x.toFixed(2)} ${c.z.toFixed(2)}`;
-      const there = new Set(after.map(at));
-      const gone = before.filter((c) => !there.has(at(c)));
-      expect(gone.filter((c) => !c.kind.endsWith('_sign')), id).toEqual([]);
-      expect(gone.length, id).toBeLessThanOrEqual(4);
-      expect(after.length - before.length, id).toBeLessThanOrEqual(4);
-    }
+  it.each(['city', 'lowkey', 'northridge', 'sterling', 'northpass'] as const)('%s: the yards keep what stood in them, only the new junctions get their signs', (id) => {
+    const made = load(id);
+    const linked = withLinks(made);
+    const [g0, g1] = [graphFromMap(made), graphFromMap(linked)];
+    const [f0, f1] = [bakeMapField(made, g0), bakeMapField(linked, g1)];
+    const [p0, p1] = [planMapPowerLines(made, g0, f0), planMapPowerLines(linked, g1, f1)];
+    const before = planMapClutter(made, g0, f0, p0.poles, p0.solids);
+    const off = clearOfLinks(id);
+    const after = planMapClutter(made, g0, f0, p1.poles, p1.solids, g1).filter((c) => off(c.x, c.z));
+    const at = (c: { kind: string; x: number; z: number }) => `${c.kind} ${c.x.toFixed(2)} ${c.z.toFixed(2)}`;
+    const there = new Set(after.map(at));
+    const gone = before.filter((c) => !there.has(at(c)));
+    expect(gone.filter((c) => !c.kind.endsWith('_sign')), id).toEqual([]);
+    expect(gone.length, id).toBeLessThanOrEqual(4);
+    expect(after.length - before.length, id).toBeLessThanOrEqual(4);
   });
 
   it('no stunt ramp of the map as it was made stands on a road laid later', () => {
@@ -148,13 +146,19 @@ describe('the links between places', () => {
     }
   });
 
+  it('keeps animals and events off the way out, and leaves the rest of the map to them', () => {
+    const road = roads.get('northpass')![0];
+    for (const d of [-200, -60, 0, 100, 150]) for (const side of [-3.2, 0, 3.2]) { const p = pointIn(road, d, side); expect(onWayOut([road], p.x, p.z), `${d}, ${side}`).toBe(true); }
+    for (const [d, side] of [[-60, 14], [40, -14], [240, 0]]) { const p = pointIn(road, d, 0); expect(onWayOut([road], p.x + side, p.z), `${d}, ${side}`).toBe(false); }
+  });
+
   it('is level where Northpass and Northridge share it, and no steeper than a road before', () => {
     const map = maps.get('northpass')!, graph = graphFromMap(map), land = bakeTerrain(map, graph)!, lift = new WorldLift(land);
     const road = roads.get('northpass')![0], at = (d: number) => { const p = pointIn(road, d, 0); return lift.height(p.x, p.z); };
     for (let d = -road.runOn; d <= 0; d += 4) expect(Math.abs(at(d) - at(COME_IN_AT)), `at ${d}`).toBeLessThan(0.5);
     for (let d = 0; d < FOG_FROM; d += 4) expect(Math.abs(at(d + 4) - at(d)) / 4, `at ${d}`).toBeLessThan(ROAD_GRADE + 0.02);
-    // Room beside it: no hill in the way of the view from behind the car.
-    for (let d = -200; d < 60; d += 8) for (const side of [-12, 12]) { const p = pointIn(road, d, side); expect(lift.height(p.x, p.z) - at(d), `at ${d}`).toBeLessThan(1.5); }
+    // Room beside it (it runs along z there): no hill in the way of the view from behind the car.
+    for (let d = -200; d < 0; d += 8) for (const side of [-12, 12]) { const p = pointIn(road, d, 0); expect(lift.height(p.x + side, p.z) - at(d), `at ${d}`).toBeLessThan(1.5); }
   });
 
   it("Low Key's flame trees are the same ones", () => {

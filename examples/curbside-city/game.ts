@@ -229,9 +229,10 @@ import { DistantLights, distantMap } from './distantLights';
 import { SIGNS } from './island/islandBuildings';
 import { withCausewayShapeNodes } from './bridges';
 import { createCrossing, gateOf, handoffStores, waitingHandoff, type Gate, type RoadAhead } from './crossingRuntime';
+import { crossingRoads } from './crossing';
 import { moved, plain, restorePlain, type Arrival, type TravelCarry } from './travel/carry';
 import { clearOfLinks, withLinks } from './travel/links';
-import { COME_IN_AT, stretchAir } from './travel/stretch';
+import { COME_IN_AT, FOG_FROM, onWayOut, stretchAir } from './travel/stretch';
 import { RoadSigns } from './travel/roadSigns';
 import { PlaceTitle } from './travel/placeTitle';
 import { keepPlay, recoverFromGpuLoss, showGpuLost } from './gpuRecovery';
@@ -1560,9 +1561,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     if (Math.hypot(d.x - ref.x, d.z - ref.z) < 28 && settings.sfxVol > 0.05) audio.playChime(2);
   };
   const seagullFlock = new SeagullFlockSystem(scene, isPhoneTier ? 8 : 12, crowdSeedOrigin.x, crowdSeedOrigin.z);
-  // Not in the water, not on the side of a cliff.
+  // Not in the water, not on the side of a cliff, not on the road in the fog between two places.
   const steep = (x: number, z: number) => !!lift && Math.hypot(lift.slope(x, z, 1, 0), lift.slope(x, z, 0, 1)) > 0.55;
-  const footing = visualParity.waterAt || lift ? (x: number, z: number) => !visualParity.waterAt?.(x, z) && !steep(x, z) : undefined;
+  const waysOut = crossingRoads({ id: currentMapId, roads: cityData.roads as unknown as { nodes: { link?: string }[] } }, leftoverGraph);
+  const footing = visualParity.waterAt || lift || waysOut.length ? (x: number, z: number) => !visualParity.waterAt?.(x, z) && !steep(x, z) && !onWayOut(waysOut, x, z) : undefined;
   const wildlife = new WildlifeHerdSystem(scene, graph, place.life.wild, { species: NORTHRIDGE_SPECIES, stands: footing });
 
   // Visible GPU-skinned riders for AI traffic scooters & ATVs (0 extra draw calls — shares CharacterBatch('ped_slim')!)
@@ -8397,7 +8399,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         eventMoment.raining = weather.rainIntensity;
         eventMoment.lightning = storm?.flash ?? 0;
         eventMoment.radio = !onFoot && radioAudio.dial !== 'off';
-        eventMoment.held = autoDemo || ended || observeMode || nightRun !== null;
+        eventMoment.held = autoDemo || ended || observeMode || nightRun !== null || onWayOut(waysOut, pPos.x, pPos.z, FOG_FROM + 110);
         const life = livingCity.deps!;
         // Watching from the air, it is where the camera is that counts.
         events.step(observeMode ? { ...life, playerX: camera.position.x, playerZ: camera.position.z, playerInCar: false } : life, eventMoment);

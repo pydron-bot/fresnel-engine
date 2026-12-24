@@ -254,6 +254,21 @@ describe('CurbsideAudioController', () => {
     expect(radio.playing.score).toBe('northpass-rain');
   });
 
+  it('goes from one place to the next with its song playing over the change, and a phrase on arriving', () => {
+    const { ctx, radio, play } = setup();
+    play(5, scene(driving));
+    const song = radio.playing.radio;
+    radio.brace(3);
+    // Written far enough ahead that nothing is missing should the first frames over there be late.
+    const at = [...new Set(ctx.started.map((s) => s.at))].filter((t) => t >= ctx.currentTime).sort((a, b) => a - b);
+    expect(at.at(-1)! - ctx.currentTime).toBeGreaterThan(2);
+    expect(Math.max(...at.slice(1).map((t, i) => t - at[i]))).toBeLessThan(1.2);
+    radio.playSting('crossing');
+    expect(radio.stings).toEqual({ crossing: 1 });
+    play(1, scene({ ...driving, map: 'lowkey', theme: 'lowkey' }));
+    expect(radio.playing.radio).toBe(song);
+  });
+
   it('names the song that is on, not the one readied to follow it', () => {
     const { radio, play } = setup();
     play(3, scene(driving));

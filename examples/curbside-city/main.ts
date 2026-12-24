@@ -134,6 +134,8 @@ function go(to: string, at: Gate): boolean {
   // The roads have to run the same way: the car, the cars round it and the camera go over as they are.
   if (!gate || gate.dx * at.dx + gate.dz * at.dz < 0.999) return false;
   switching = true;
+  // Should the first frames over there come late, the song goes on over them.
+  services.radio.brace(3);
   // Out of the frame that asked: nothing of it runs after this.
   scope.outside(() => setTimeout(() => takeOver(place, 'crossing', { dx: gate.x - at.x, dz: gate.z - at.z }), 0));
   return true;
@@ -158,6 +160,7 @@ function takeOver(place: NextPlace, how: 'crossing' | 'switch', move: { dx: numb
   // By road the song goes on; put down somewhere else, a dial nobody has turned is on the local station.
   else services.radio.localStation(place.map);
   place.goLive();
+  if (carry) services.radio.playSting('crossing');
   window.dispatchEvent(new Event('resize'));
   held.press();
   switching = false;
@@ -197,6 +200,7 @@ async function switchMap(to: string, how: 'crossing' | 'switch'): Promise<void> 
     // Once it covers the town, the town stops: all the time goes to the next one.
     const { session } = now;
     session.hush();
+    services.radio.brace();
     scope.outside(() => {
       passage.open(to);
       setTimeout(() => switching && session.loop.stop(), COVERED_MS);
@@ -276,6 +280,7 @@ async function replace(to: string, how: 'crossing' | 'switch'): Promise<void> {
   document.getElementById(MIST_ID)?.classList.remove('cover');
   passage.close();
   timer.finish();
+  if (how === 'crossing') services.radio.playSting('crossing');
   switching = false;
 }
 

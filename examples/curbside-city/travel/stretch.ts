@@ -11,6 +11,8 @@
  * Pure: distances are metres from the cut, negative out on the stretch.
  */
 
+import { onRoad, type CrossingRoad } from '../crossing';
+
 /** The next place starts getting ready when the player is this near the way to it, m, and coming its way... */
 export const PREPARE_WITHIN = 700;
 /** ...or this near, unless they are driving off. */
@@ -75,4 +77,13 @@ export function worthPreparing(x: number, z: number, vx: number, vz: number, cx:
 /** How far back everything goes, m, for a player `d` out on a stretch whose far side isn't ready (0: not yet). */
 export function stepBack(d: number): number {
   return d <= STEP_BACK_AT ? STEP : 0;
+}
+
+const spot = { d: 0, lateral: 0, ox: 0, oz: 0 };
+/**
+ * Is (x, z) on a road out, less than `within` m in from its cut or past it? Animals keep off it there and no event
+ * starts: nobody brakes in time for an elk in the fog.
+ */
+export function onWayOut(roads: readonly CrossingRoad[], x: number, z: number, within = FOG_FROM + 20): boolean {
+  return roads.some((r) => onRoad(r, x, z, spot, within) !== null && spot.d <= within);
 }
