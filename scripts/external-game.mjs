@@ -168,10 +168,9 @@ async function sail(page, until) {
   const got = await page.evaluate((until) => {
     const play = window.stormRescue;
     play.pilot(true);
-    for (let s = 0; s < 700; s++) {
-      if (play.state.stage === until || play.state.mode === until) break;
-      play.advance(1);
-    }
+    // The choice opens once the talking is over, which a slow renderer would take minutes to draw.
+    const there = (s) => (until === 'choice' ? s.panel === 'choice' : s.stage === until || s.mode === until);
+    for (let s = 0; s < 700 && !there(play.state); s++) play.advance(1);
     play.pilot(false);
     return play.state;
   }, until);
