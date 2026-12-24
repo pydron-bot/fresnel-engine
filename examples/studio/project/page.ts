@@ -270,15 +270,21 @@ function drawNotices() {
   }
   el('notices').replaceChildren(...out);
 }
-function drawActions() {
-  const undo = button('Undo', () => act(async () => {
+const stepBack = () =>
+  act(async () => {
     const what = project.undoLabel;
+    if (!what) return;
     return (await project.undo()) ? `Undone: ${what}` : 'Another tab changed this project just now. Look at it first, then undo.';
-  }), `Undo: ${project.undoLabel ?? 'nothing'}`);
-  const redo = button('Redo', () => act(async () => {
+  });
+const stepForward = () =>
+  act(async () => {
     const what = project.redoLabel;
-    return (await project.redo()) ? `Done again: ${what}` : 'Another tab changed this project just now.';
-  }), `Redo: ${project.redoLabel ?? 'nothing'}`);
+    if (!what) return;
+    return (await project.redo()) ? `Done again: ${what}` : 'Another tab changed this project just now. Look at it first, then redo.';
+  });
+function drawActions() {
+  const undo = button('Undo', stepBack, `Undo: ${project.undoLabel ?? 'nothing'}`);
+  const redo = button('Redo', stepForward, `Redo: ${project.redoLabel ?? 'nothing'}`);
   undo.disabled = !project.undoLabel;
   redo.disabled = !project.redoLabel;
   const start = project.manifest.entry && parseProjectRef(project.manifest.entry);
@@ -409,6 +415,13 @@ async function start() {
   };
   store.backend.listen?.((changed) => {
     if (changed === project.id && !busy) void project.refresh().then((newer) => (newer ? draw() : undefined)).catch((e: Error) => say(e.message));
+  });
+  addEventListener('keydown', (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || document.querySelector('dialog')) return;
+    const key = e.key.toLowerCase();
+    if (key !== 'z' && key !== 'y') return;
+    e.preventDefault();
+    void (key === 'y' || e.shiftKey ? stepForward() : stepBack());
   });
   // Back from an editor, or an editor saved something in another tab.
   addEventListener('pageshow', (e) => e.persisted && look());

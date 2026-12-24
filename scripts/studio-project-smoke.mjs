@@ -13,8 +13,9 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
 import { createServer } from 'vite';
-import { launchGpuBrowser } from './headless-gpu.mjs';
+import { gpuLaunchOptions, launchGpuBrowser } from './headless-gpu.mjs';
 
 const repo = fileURLToPath(new URL('../', import.meta.url));
 const shots = process.argv.find((a) => a.startsWith('--shots='))?.slice(8);
@@ -24,7 +25,7 @@ const started = Date.now();
 const step = (text) => console.log(`${((Date.now() - started) / 1000).toFixed(0).padStart(4)}s  ${text}`);
 const server = await createServer({ root: join(repo, 'examples'), configFile: join(repo, 'vite.config.ts'), logLevel: 'error', server: { host: '127.0.0.1', port: 0, hmr: false } });
 const errors = [];
-let browser;
+let browser, second;
 try {
   await server.listen();
   const studio = server.resolvedUrls.local[0] + 'studio/';
@@ -35,7 +36,7 @@ try {
     const page = await context.newPage();
     page.setDefaultTimeout(60_000);
     page.on('pageerror', (e) => errors.push(`${name}: ${e.message}`));
-    page.on('dialog', (d) => d.accept());
+    page.on('dialog', (d) => d.accept(d.defaultValue()));
     await page.goto(url);
     return page;
   }
@@ -55,11 +56,12 @@ try {
   /** Everything the six editors keep, to prove that nothing was touched. */
   const stores = (page) =>
     page.evaluate(async () => {
-      const out = { local: Object.fromEntries(Object.entries(localStorage).sort()) };
+      const out = {};
       const digest = async (v) => {
         const plain = JSON.stringify(v, (_, x) => (x instanceof Map ? [...x] : x instanceof ArrayBuffer ? [...new Uint8Array(x.slice(0, 64)), x.byteLength] : x));
         return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(plain))), (b) => b.toString(16)).join('');
       };
+      for (const [key, value] of Object.entries(localStorage)) out[key] = await digest(value);
       for (const name of ['fresnel-studio', 'fresnel-worlds', 'fresnel-studio-prefabs']) {
         if (!(await indexedDB.databases()).some((d) => d.name === name)) continue;
         const db = await new Promise((ok, no) => Object.assign(indexedDB.open(name), { onsuccess: (e) => ok(e.target.result), onerror: no }));
@@ -67,7 +69,8 @@ try {
           const all = db.transaction(table).objectStore(table);
           const read = (r) => new Promise((ok) => (r.onsuccess = () => ok(r.result)));
           const [keys, values] = await Promise.all([read(all.getAllKeys()), read(all.getAll())]);
-          out[`${name}/${table}`] = await digest([keys, values]);
+          // Looking for prefabs makes an empty library, as opening Worlds does.
+          if (keys.length) out[`${name}/${table}`] = await digest([keys, values]);
         }
         db.close();
       }
@@ -148,7 +151,6 @@ try {
   // ---- into one project ----------------------------------------------------------------------
   const page = await tab(first, studio + 'home.html', 'Studio home');
   await page.getByText('No projects yet').waitFor();
-  await page.locator('#world-projects li').first().waitFor({ state: 'attached' }).catch(() => {});
   await comfortable(page, 'Home');
   await shot(page, 'home-phone-empty');
   const before = await stores(page);
@@ -184,7 +186,8 @@ try {
   };
   const file = await exported(page);
   assert.match(file, /Harbour Nights\.fresnel\.zip$/);
-  const second = await browser.newContext({ ...DESK, acceptDownloads: true });
+  // A profile of its own on disk: a private window can't remember a folder.
+  second = await chromium.launchPersistentContext(join(files, 'profile'), { ...gpuLaunchOptions(), ...DESK, acceptDownloads: true });
   const desk = await tab(second, studio + 'home.html', 'second browser');
   await desk.getByText('No projects yet').waitFor();
   const choose = async (p, path, press) => {
@@ -367,13 +370,11 @@ try {
 
   // ---- a real folder -------------------------------------------------------------------------
   await desk.evaluate(async () => {
+    // A real folder needs a person to choose it. This one belongs to the page.
     const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('Harbour', { create: true });
     window.showDirectoryPicker = async () => root;
     window.folder = root;
-    // Only a person can allow a real one. This one belongs to the page.
-    FileSystemDirectoryHandle.prototype.requestPermission ??= async () => 'granted';
   });
-  // Drawn again so the page notices that it can open folders.
   const folderButton = async (name) => {
     await desk.getByRole('button', { name: 'More', exact: true }).click();
     await desk.getByRole('button', { name }).click();
@@ -397,6 +398,10 @@ try {
   await ready(desk);
   assert.equal(await tempo(desk, names.music.id), 123);
   await shot(desk, 'project-desktop-folder');
+  await desk.keyboard.press('Control+z');
+  await status(desk, 'Undone: Took over changes from the folder');
+  await ready(desk);
+  assert.equal(await tempo(desk, names.music.id), 96);
   await desk.goto(studio + 'home.html');
   await desk.getByRole('link', { name: 'Open Harbour Nights' }).waitFor();
   await comfortable(desk, 'Home on a desktop');
@@ -409,6 +414,7 @@ try {
   if (errors.length) console.error('Page errors:\n' + errors.join('\n'));
   throw e;
 } finally {
+  await second?.close();
   await browser?.close();
   await server.close();
   rmSync(files, { recursive: true, force: true });
