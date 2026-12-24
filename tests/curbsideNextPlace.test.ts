@@ -99,4 +99,147 @@ describe('a map got ready behind the running one', () => {
     expect(p.next.work.get('after houses')).toMatchObject({ most: 21 });
     p.next.drop();
   });
+
+  it('a callback that throws rejects only itself and the rest still run in order', async () => {
+    const p = place();
+    await frame();
+    const seen: number[] = [];
+    const results: Promise<unknown>[] = [];
+    for (let i = 0; i < 6; i++) {
+      results.push(Promise.resolve(p.page.inTurn!(() => {
+        seen.push(i);
+        now += 4;
+        if (i === 2) throw new Error('boom');
+        return i;
+      })));
+    }
+    const settled = Promise.allSettled(results);
+    for (let i = 0; i < 20 && seen.length < 6; i++) await frame();
+    expect(seen).toEqual([0, 1, 2, 3, 4, 5]);
+    const out = await settled;
+    expect(out.map((r) => r.status)).toEqual(['fulfilled', 'fulfilled', 'rejected', 'fulfilled', 'fulfilled', 'fulfilled']);
+    expect((out[2] as PromiseRejectedResult).reason).toMatchObject({ message: 'boom' });
+    p.next.drop();
+  });
+
+  it('goLive after partial drain runs each remaining callback once and in order', async () => {
+    const p = place();
+    await frame();
+    const seen: number[] = [];
+    const count = 2500;
+    for (let i = 0; i < count; i++) {
+      void p.page.inTurn!(() => {
+        seen.push(i);
+        if (i % 100 === 0) now += 1;
+      });
+    }
+    // Drain partway across a few frames, then go live mid-queue (crossing past compaction threshold too).
+    await frame();
+    await frame();
+    const beforeLive = seen.length;
+    expect(beforeLive).toBeGreaterThan(0);
+    expect(beforeLive).toBeLessThan(count);
+    p.next.goLive();
+    expect(seen.length).toBe(count);
+    for (let i = 0; i < count; i++) expect(seen[i]).toBe(i);
+  });
+
+  it('30,000 callbacks arriving together keep every task within the frame budget', async () => {
+    vi.restoreAllMocks();
+    const realNow = performance.now.bind(performance);
+    const realSetTimeout = globalThis.setTimeout;
+    let maxTaskMs = 0;
+    let shiftCost = 0;
+    const origShift = Array.prototype.shift;
+    // Measure every macrotask (including FramePacer's afterFrame/afterTask timers) directly.
+    vi.stubGlobal('setTimeout', ((fn: (...a: unknown[]) => void, ms?: number, ...args: unknown[]) =>
+      realSetTimeout(() => {
+        const s = realNow();
+        try {
+          fn(...args);
+        } finally {
+          const d = realNow() - s;
+          if (d > maxTaskMs) maxTaskMs = d;
+        }
+      }, ms)) as typeof setTimeout);
+    Array.prototype.shift = function (this: unknown[]) {
+      if (this.length <= 1000) return origShift.call(this);
+      const s = realNow();
+      try {
+        return origShift.call(this);
+      } finally {
+        shiftCost += realNow() - s;
+      }
+    };
+    try {
+      let t = realNow();
+      const p = place();
+      const pump = async () => {
+        const fns = frames.splice(0);
+        t = Math.max(t + 16, realNow());
+        for (const fn of fns) fn(t);
+        await new Promise((r) => realSetTimeout(r, 1));
+      };
+      await pump();
+      p.next.pacer.settle();
+      const initial = 20_000;
+      const count = 30_000;
+      let nextIdx = initial;
+      const seen: number[] = [];
+      const enqueue = (idx: number) => {
+        void p.page.inTurn!(() => {
+          seen.push(idx);
+          // Interleave pushes while draining (matching GLB promise chains chaining new .then callbacks).
+          if (nextIdx < count) enqueue(nextIdx++);
+          return idx;
+        });
+      };
+      for (let i = 0; i < initial; i++) enqueue(i);
+      const t0 = realNow();
+      for (let i = 0; i < 600 && seen.length < count; i++) {
+        await pump();
+        await new Promise((r) => realSetTimeout(r, 0));
+      }
+      const totalMs = realNow() - t0;
+      expect(seen.length).toBe(count);
+      const sorted = [...seen].sort((a, b) => a - b);
+      expect(sorted[0]).toBe(0);
+      expect(sorted[count - 1]).toBe(count - 1);
+      // Old code uses O(n^2) shift() outside FramePacer.spent, burning hundreds of ms across a huge queue.
+      expect(shiftCost, `shiftCost=${shiftCost.toFixed(1)}ms maxTaskMs=${maxTaskMs.toFixed(1)}ms totalMs=${totalMs.toFixed(1)}ms`).toBeLessThan(20);
+      expect(maxTaskMs, `maxTaskMs=${maxTaskMs.toFixed(1)}ms totalMs=${totalMs.toFixed(1)}ms`).toBeLessThan(50);
+      p.next.drop();
+    } finally {
+      Array.prototype.shift = origShift;
+    }
+  });
+
+  it('bounds takeTurns by wall clock even when overhead happens outside page.run', async () => {
+    const p = place();
+    await frame();
+    // Mirror StandbyPage.run (enter -> fn -> leave) and advance the clock right after pacer.pause()
+    // so the overhead sits completely outside FramePacer.spent.
+    p.page.run = <T>(fn: () => T): T => {
+      p.page.enter();
+      try {
+        return fn();
+      } finally {
+        p.page.leave();
+        now += 2;
+      }
+    };
+    const seen: number[] = [];
+    for (let i = 0; i < 40; i++) {
+      void p.page.inTurn!(() => p.page.run(() => {
+        seen.push(i);
+        return i;
+      }));
+    }
+    await frame();
+    // Budget for a 16 ms frame at 0.3 share is ~4.8 ms; old code ignores the 2 ms outside pacer.spent and runs all 40!
+    expect(seen.length).toBeLessThan(10);
+    for (let i = 0; i < 40 && seen.length < 40; i++) await frame();
+    expect(seen.length).toBe(40);
+    p.next.drop();
+  });
 });

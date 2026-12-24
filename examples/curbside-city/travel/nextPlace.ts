@@ -107,7 +107,7 @@ export class NextPlace {
    * under way has time, and otherwise when its turn comes: in the order they came, as many as fit in a frame.
    */
   private inTurn<T>(fn: () => T): T | Promise<T> {
-    if (this.live || (!this.turns.length && this.pacer.hasTime)) return this.arrived(fn);
+    if (this.live || (this.turnHead >= this.turns.length && this.pacer.hasTime)) return this.arrived(fn);
     return new Promise<T>((resolve, reject) => {
       this.turns.push(() => {
         try {
@@ -119,19 +119,42 @@ export class NextPlace {
       if (!this.taking) void this.takeTurns();
     });
   }
-  private readonly turns: (() => void)[] = [];
+  private turns: ((() => void) | undefined)[] = [];
+  private turnHead = 0;
   private taking = false;
+
+  /** Dequeue in O(1) amortized time, clearing drained slots so closures can be collected right away. */
+  private nextTurn(): (() => void) | undefined {
+    if (this.turnHead >= this.turns.length) return undefined;
+    const fn = this.turns[this.turnHead];
+    this.turns[this.turnHead++] = undefined;
+    if (this.turnHead >= this.turns.length) {
+      this.turns.length = 0;
+      this.turnHead = 0;
+    } else if (this.turnHead > 1024 && this.turnHead * 2 >= this.turns.length) {
+      this.turns = this.turns.slice(this.turnHead);
+      this.turnHead = 0;
+    }
+    return fn;
+  }
 
   private async takeTurns(): Promise<void> {
     this.taking = true;
-    while (this.turns.length) {
-      await this.pacer.next();
-      do {
-        this.turns.shift()?.();
-        await null;
-      } while (this.turns.length && this.pacer.hasTime);
+    try {
+      while (this.turnHead < this.turns.length && !this.live && !this.gone) {
+        const budget = await this.pacer.next();
+        const start = performance.now();
+        do {
+          const fn = this.nextTurn();
+          if (!fn) break;
+          fn();
+          await null;
+          // Count dequeue, await-null microtask, and enter/leave overhead against the frame budget.
+        } while (this.turnHead < this.turns.length && !this.live && !this.gone && this.pacer.hasTime && performance.now() - start < budget);
+      }
+    } finally {
+      this.taking = false;
     }
-    this.taking = false;
   }
 
   private arrived<T>(fn: () => T): T {
@@ -296,7 +319,10 @@ export class NextPlace {
   goLive(): void {
     this.live = true;
     this.pacer.stop();
-    for (const fn of [...this.turns.splice(0), ...this.atLive.splice(0)]) fn();
+    const rest = this.turns.slice(this.turnHead);
+    this.turns.length = 0;
+    this.turnHead = 0;
+    for (const fn of [...rest, ...this.atLive.splice(0)]) fn?.();
   }
 
   /** Not needed: stop where it is, and free what it made. */
@@ -309,6 +335,7 @@ export class NextPlace {
   private release(): FreedWorld | null {
     this.pacer.stop();
     this.turns.length = 0;
+    this.turnHead = 0;
     const { session } = this;
     if (session) {
       this.page.run(() => {
