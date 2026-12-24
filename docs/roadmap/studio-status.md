@@ -1,5 +1,13 @@
 # Studio work log
 
+## 10.1 · Ready for review at `e61ae4ae`
+
+The repeated `npm test -- --maxWorkers=2 --minWorkers=1` passed with normal timeouts, 379 files, 3,094 tests passed and one existing skip. Type-check, library, package, site and standalone editor builds passed. Every local `test:studio*` script passed, including projects, Home, recovery, worlds, portability, signals, models, authoring, touch, music and both new shell checks. The portability check initially timed out opening classic Studio under concurrent browser load. The model stress check initially reported a different geometry count. Both passed unchanged in sequence, with 81 geometries and 14 textures on the return legs of the model run. The first discrepancy remains unexplained.
+
+The [guide](studio-shell.md) covers use and limits. Play tests handling on an open course and streams worlds. Full game rules and the specialist tools remain in their editors. The Music round trip was tested directly from the shell. All six editors were also exercised by the project check. These results use software graphics. Physical phones, GPUs and screen readers remain unverified. Project 10.0 has not landed on main yet. Beginning 10.7 from this branch.
+
+**Suggested changelog** · Open a game from Studio Home to edit scenes and tiled worlds together. Follow asset references, tune and test vehicles, return from specialist editors and undo changes across documents after reloading.
+
 ## 10.1 · Acceptance passed on both backends
 
 `npm run test:studio-shell` passed on software WebGPU and WebGL 2 by mouse and by touch at 393 × 700 and 700 × 393. Each backend reproduced the same coordinates. With the shared touch handler, listeners held at 301, geometries at 43 and textures at 3 between cycles 3 and 10 on both backends. `npm run test:studio-shell-files` passed too, including the Music return, world movement, streamed walking and driving over terrain. The standalone 256-tile smoke passed at 12 resident tiles peak.
