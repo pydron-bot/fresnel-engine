@@ -72,6 +72,7 @@ export default defineConfig({
         curbsideStudio: resolve(__dirname, "examples/studio/curbside.html"),
         musicStudio: resolve(__dirname, "examples/studio/music.html"),
         studioHome: resolve(__dirname, 'examples/studio/home.html'),
+        studioProject: resolve(__dirname, 'examples/studio/project.html'),
         worlds: resolve(__dirname, 'examples/studio/world.html'),
         studio: resolve(__dirname, 'examples/studio/index.html'),
         roadmap: resolve(__dirname, 'examples/features/roadmap/index.html'),

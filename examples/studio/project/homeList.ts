@@ -1,0 +1,105 @@
+/** Studio home's projects: make, open, rename, duplicate, export, import and delete them. */
+import { IndexedProjectBackend, type GameProject, type ProjectInfo } from 'fresnel-engine/experimental';
+import { studioStore } from './kinds';
+import { canUseFolders, exportFile, importFile, openFolder, type Arrival } from './portable';
+import { ask, button, choose, make, pickFile, size, when } from './sheet';
+
+const el = (id: string) => document.getElementById(id)!;
+const store = studioStore(new IndexedProjectBackend());
+const pageOf = (id: string) => './project.html?id=' + id;
+
+export function projectsHome(status: (text: string) => void) {
+  const act = async (work: () => Promise<string | void>) => {
+    status('');
+    try {
+      const done = await work();
+      if (done) status(done);
+    } catch (e) {
+      status((e as Error).message);
+    }
+    await draw();
+  };
+  const go = (project: GameProject) => location.assign(pageOf(project.id));
+  function arrive(a: Arrival | undefined) {
+    if (!a) return;
+    if (a.notes.length) sessionStorage.setItem('studio:project:notes', JSON.stringify(a.notes));
+    go(a.project);
+  }
+  const create = async () => {
+    const name = await ask('New project', 'Name', 'My game', 'Create');
+    if (name) await act(async () => go(await store.create(name)));
+  };
+  const bring = (file: File) => act(async () => arrive(await importFile(store, file)));
+
+  async function menu(p: ProjectInfo) {
+    const what = await choose(p.name, '', [
+      { label: 'Rename', value: 'rename' },
+      { label: 'Duplicate', value: 'duplicate' },
+      { label: 'Delete', note: 'You can bring it back for 30 days', value: 'delete', danger: true },
+    ]);
+    const open = async () => (await store.open(p.id)).project;
+    if (what === 'rename') {
+      const name = await ask('Rename the project', 'Name', p.name, 'Rename');
+      if (name) await act(async () => void (await (await open()).commit('Renamed the project', (d) => d.set({ name }))));
+    } else if (what === 'duplicate') await act(async () => `Made “${(await store.copy((await open()).contents())).manifest.name}”.`);
+    else if (what === 'delete')
+      await act(async () => {
+        await store.remove(p.id);
+        return `Deleted “${p.name}”. It is under Deleted projects for 30 days.`;
+      });
+  }
+  async function deleted(bin: ProjectInfo[]) {
+    const p = await choose('Deleted projects', 'Choose one to bring back or to delete for good.', bin.map((b) => ({ label: b.name, note: `Deleted ${when(b.deleted!)}`, value: b })));
+    const what = p && (await choose(p.name, '', [{ label: 'Bring it back', value: 'back' }, { label: 'Delete for good', note: 'This can’t be undone', value: 'gone', danger: true }]));
+    if (what === 'back') await act(async () => (await store.restore(p!.id), `“${p!.name}” is back.`));
+    if (what === 'gone') await act(async () => (await store.purge(p!.id), `“${p!.name}” is deleted for good.`));
+  }
+
+  async function draw() {
+    const all = await store.list();
+    const live = all.filter((p) => p.deleted === undefined);
+    const items: HTMLElement[] = live.map((p) => {
+      const li = make('li');
+      const text = make('div');
+      const parts = [`${p.documents} ${p.documents === 1 ? 'document' : 'documents'}`, ...(p.assets ? [`${p.assets} ${p.assets === 1 ? 'file' : 'files'}, ${size(p.assetBytes)}`] : []), `saved ${when(p.savedAt)}`];
+      text.append(make('strong', p.name), make('small', p.problem ?? parts.join(' · ')));
+      const row = make('div', '', 'row');
+      if (!p.problem) {
+        const link = make('a', 'Open', 'button primary');
+        link.href = pageOf(p.id);
+        link.setAttribute('aria-label', 'Open ' + p.name);
+        row.append(link, button('Export', () => act(async () => `Exported as ${await exportFile((await store.open(p.id)).project)}.`), 'Export ' + p.name), button('⋯', () => menu(p), 'More for ' + p.name, 'dots'));
+      }
+      li.append(text, row);
+      return li;
+    });
+    if (!live.length) items.push(make('li', 'No projects yet. Make one, and add what you have made below to it.', 'empty'));
+    const bin = all.filter((p) => p.deleted !== undefined);
+    if (bin.length) {
+      const li = make('li');
+      li.append(button(`Deleted projects (${bin.length})`, () => deleted(bin), '', 'quiet'));
+      items.push(li);
+    }
+    el('projects').replaceChildren(...items);
+  }
+
+  el('project-new').onclick = () => void create();
+  el('project-import').onclick = async () => {
+    const file = await pickFile('.zip,application/zip,application/x-zip-compressed');
+    if (file) await bring(file);
+  };
+  if (canUseFolders()) {
+    el('project-folder').hidden = false;
+    el('project-folder').onclick = () => void act(async () => arrive(await openFolder(store)));
+  }
+  const refresh = () => void draw().catch(() => (el('projects').replaceChildren(make('li', 'This browser is blocking site storage, so projects can’t be kept here.', 'empty'))));
+  void store
+    .recoverAll()
+    .then((r) => {
+      for (const { outcome, name } of r) if (outcome === 'finished') status(`The last save of “${name}” was cut off, and has been finished.`);
+    })
+    .catch(() => {})
+    .then(refresh);
+  store.backend.listen?.(refresh);
+  return { refresh, bring };
+}
