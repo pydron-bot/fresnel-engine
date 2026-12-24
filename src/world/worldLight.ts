@@ -14,12 +14,13 @@
  *   puts them out 20:00–04:00, some flicker like a TV).
  * - `addMorningMist(material, weight)`: the dawn mist (05:00–08:15) lying low in the streets.
  * - CPU side: `useLampField` (the table's texture), `setLampsOut` (knocked-down lamps, `uOutLamps`), `SirenSlots`
- *   (the nearest light bars), `BlastFlashes` (the flashes' slots and fade).
+ *   (the nearest light bars), `BlastFlashes` (the flashes' slots and fade), `setPowerCut` (a district going dark block
+ *   by block: lamps, windows, neon and traffic lights).
  */
 import * as THREE from 'three/webgpu';
 import {
   dot, float, floor, Fn, fract, If, inverseSqrt, ivec2, Loop, Break, max, min, mix, normalWorld, normalWorldGeometry, positionWorld,
-  select, smoothstep, step, texture, uniform, uniformArray, uv, vec2, vec3, vec4, diffuseColor, sin,
+  select, smoothstep, sqrt, step, texture, uniform, uniformArray, uv, vec2, vec3, vec4, diffuseColor, sin,
 } from 'three/tsl';
 import { fx, fxHash } from '../webgpu/core/shaderfx';
 import { LAMP_FAR, LAMP_FIELD_CELL, LAMP_FIELD_SLOTS, LAMP_HEIGHT, LAMP_REACH2, type LampField } from './lampField';
@@ -96,6 +97,8 @@ export const worldLight = {
   outLampValues,
   /** How many of `outLamps`' heads are in use (0: every lamp lit, and the check is skipped): `uOutCount`. */
   outCount: uniform(0, 'int'),
+  /** A power cut (`setPowerCut`): its middle (x, z) and how far it has spread, m; 0, and the lights are on. */
+  powerCut: uniform(new THREE.Vector4(0, 0, 0, 0)),
   /** The map's lamp table (`LampField`): per cell, LAMP_FIELD_SLOTS heads as RGBA (x, z, x, z) texels. */
   lampGrid: texture(emptyLampGrid()) as N,
   /** The table's origin (x, z) and size in cells (cols, rows). */
@@ -138,7 +141,48 @@ export function setLampsOut(heads: ArrayLike<number>, n: number): void {
   worldLight.outCount.value = count;
 }
 
+/** A power cut puts out squares of the town this wide, one after another, m. */
+export const POWER_CELL = 46;
+/** The last of the way to a square, m, over which its lights stutter. */
+const POWER_FLICKER = 9;
+
+/** The power is out as far as `radius` m round (x, z): grow it and the town goes dark block by block. 0: all lit. */
+export function setPowerCut(x: number, z: number, radius: number): void {
+  (worldLight.powerCut.value as THREE.Vector4).set(x, z, Math.max(0, radius), 0);
+}
+
+/** Is there power at (x, z)? What the shaders ask, for traffic signals and shop fronts. */
+export function hasPower(x: number, z: number): boolean {
+  const c = worldLight.powerCut.value as THREE.Vector4;
+  if (c.z <= 0) return true;
+  const i = Math.floor(x / POWER_CELL), k = Math.floor(z / POWER_CELL);
+  const h = i * 0.754877 + k * 0.56984;
+  return Math.hypot((i + 0.5) * POWER_CELL - c.x, (k + 0.5) * POWER_CELL - c.y) + (h - Math.floor(h)) * 30 > c.z;
+}
+
 // ---- Shared TSL (original UB_COMMON / UB_STREET_LIGHT) ----
+
+/** 1 where there is power, 0 in a power cut, stuttering as it reaches a square (`hasPower`). Inline: it reads uniforms. */
+export function powerAt(xz: N): N {
+  return Fn(() => {
+    const on = float(1).toVar();
+    const c = worldLight.powerCut as N;
+    If(c.z.greaterThan(0), () => {
+      const cell = floor(vec2(xz).mul(1 / POWER_CELL)).toVar();
+      const h = fract(cell.x.mul(0.754877).add(cell.y.mul(0.56984))).toVar();
+      const to = cell.add(0.5).mul(POWER_CELL).sub(c.xy).toVar();
+      const left = sqrt(dot(to, to)).add(h.mul(30)).sub(c.z).toVar();
+      const stutter = step(0.45, fract(sin(floor(worldLight.time.mul(11)).add(h.mul(50))).mul(43.7)));
+      on.assign(select(left.lessThanEqual(0), float(0), select(left.lessThan(POWER_FLICKER), stutter, float(1))));
+    });
+    return on;
+  })();
+}
+
+/** A material's own glow goes out with the power where it stands (lamp bulbs, neon). */
+export function addPowerCut(material: THREE.NodeMaterial): void {
+  fx(material).add({ id: 'power-cut', slots: { emissive: (prev) => (prev as N).mul(powerAt(positionWorld.xz)) } });
+}
 
 /** Smoothstepped tileable UV for `worldNoise` (laid-out function so every `ubNoise` call adds 3 nodes instead of 16). */
 const worldNoiseUvFn = Fn(([p]: [N]) => {
@@ -251,9 +295,9 @@ export function streetLight(wpIn: N, nIn: N): N {
               });
             });
           });
-          sum.addAssign(lampTerm(wp, n, h.xy).mul(float(1).sub(out0)));
+          sum.addAssign(lampTerm(wp, n, h.xy).mul(float(1).sub(out0)).mul(powerAt(h.xy)));
           If(h.z.lessThan(9.0e4), () => {
-            sum.addAssign(lampTerm(wp, n, h.zw).mul(float(1).sub(out1)));
+            sum.addAssign(lampTerm(wp, n, h.zw).mul(float(1).sub(out1)).mul(powerAt(h.zw)));
           });
         });
       });
@@ -419,7 +463,7 @@ export function addLivingWindows(material: THREE.NodeMaterial, cellsPerTile = 16
         const p = prev as N;
         const lum = dot(p, vec3(0.2126, 0.7152, 0.0722));
         const glow = select(kind.lessThan(0.13), vec3(0.45, 0.62, 1.0).mul(lum).mul(tv).mul(1.6), p);
-        return glow.mul(lit).mul(worldLight.night);
+        return glow.mul(lit).mul(worldLight.night).mul(powerAt(positionWorld.xz));
       },
     },
   });

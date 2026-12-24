@@ -16,7 +16,7 @@ import type { DistrictId } from './city';
 import type { MapPropDef, MapSlipDef, Pt2 } from './mapTypes';
 export type { MapPropDef, MapSlipDef, Pt2 } from './mapTypes';
 import { PropInstancer } from './propInstancer';
-import { addLivingWindows, addMorningMist } from './worldLight';
+import { addLivingWindows, addMorningMist, addPowerCut, hasPower } from './worldLight';
 import { fx } from '../webgpu/core/shaderfx';
 import { footprintSpecularAaFeature } from '../webgpu/materials/surfaceFx';
 import { addBreaches } from './breachScars';
@@ -1238,6 +1238,7 @@ export class MapCityBuilder {
     this.neonMat = new THREE.MeshStandardNodeMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 1.35, roughness: 0.25 });
     this.neonMat.name = 'fe-neon-instance-colored';
     addColourTintedEmissive(this.neonMat);
+    addPowerCut(this.neonMat);
     if (neonItems.length > 0) {
       const nm = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), this.neonMat, neonItems.length);
       const col = new THREE.Color();
@@ -1577,10 +1578,15 @@ export class MapCityBuilder {
     for (let i = 0; i < this.signalHeads.length; i++) {
       const s = this.signalHeads[i];
       const st = this.graph.getSignalState(s.nodeId, s.dx, s.dz, simTime);
-      const light = st === 'green' ? 3 : st === 'yellow' ? 2 : 1;
+      const light = !hasPower(s.x, s.z) ? 0 : st === 'green' ? 3 : st === 'yellow' ? 2 : 1;
       if (light === s.light) continue;
       s.light = light;
       changed = true;
+      if (light === 0) {
+        // No power: no lens is lit.
+        mesh.setMatrixAt(i, this.signalAt.makeScale(0, 0, 0));
+        continue;
+      }
       this.signalAt.makeRotationY(s.dx ? Math.PI / 2 : 0).setPosition(s.x, SIGNAL_LENS_Y[light - 1], s.z);
       mesh.setMatrixAt(i, this.signalAt);
       const c = SIGNAL_LENS[light - 1];

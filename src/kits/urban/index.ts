@@ -165,6 +165,10 @@ export {
   WORLD_LIGHT_FEATURE,
   OUT_LAMP_SLOTS,
   setLampsOut,
+  POWER_CELL,
+  setPowerCut,
+  hasPower,
+  addPowerCut,
   type WorldLightOptions,
 } from '../../world/worldLight';
 // Windows with rooms behind them, and the sky's light on a world's materials

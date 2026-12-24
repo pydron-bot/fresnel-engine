@@ -1,0 +1,167 @@
+/**
+ * Everything events put in the street, in a handful of instanced draws: a kind costs nothing until one of it is out.
+ * All the solid kinds share one material, made ready with the map (`meshes`, for `pipeline.registerPrewarm`), so
+ * nothing compiles when an event starts. The two waters (a flood in the road, a waterspout) have their own.
+ */
+import * as THREE from 'three/webgpu';
+import * as TSL from 'three/tsl';
+import { CASTS, MODEL_CAP, buildModel, type ModelKind } from './models';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type N = any;
+const { cos, float, fract, max, mix, positionLocal, positionWorld, sin, smoothstep, uniform, uv, vec3, vec4 } = TSL as N;
+
+/** One thing standing about: move it, turn it, and take it away with `gone`. */
+export interface Thing {
+  kind: ModelKind;
+  x: number; y: number; z: number;
+  yaw: number; pitch: number; roll: number;
+  /** Across, up, along. */
+  w: number; h: number; l: number;
+  color: number;
+  gone: boolean;
+}
+/** Water over the road, or a waterspout, `size` m across. */
+export interface Water { kind: 'flood' | 'spout'; x: number; y: number; z: number; size: number; strength: number; gone: boolean }
+
+const FLOODS = 10;
+
+export class EventProps {
+  readonly things: Thing[] = [];
+  readonly waters: Water[] = [];
+  /** Every mesh, for the prewarm. */
+  readonly meshes: THREE.InstancedMesh[] = [];
+  private readonly byKind = new Map<ModelKind, THREE.InstancedMesh>();
+  private readonly material: THREE.MeshStandardNodeMaterial;
+  private readonly flood: THREE.InstancedMesh;
+  private readonly spout: THREE.InstancedMesh;
+  private readonly time = uniform(0);
+  private readonly at = new THREE.Object3D();
+  private readonly tint = new THREE.Color();
+
+  constructor(private readonly scene: THREE.Scene) {
+    this.material = new THREE.MeshStandardNodeMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.72, metalness: 0.04 });
+    this.material.name = 'event-props';
+    for (const kind of Object.keys(MODEL_CAP) as ModelKind[]) {
+      const m = this.add(new THREE.InstancedMesh(buildModel(kind), this.material, MODEL_CAP[kind]), `event-${kind}`);
+      m.castShadow = CASTS.has(kind);
+      m.receiveShadow = true;
+      this.byKind.set(kind, m);
+    }
+    this.flood = this.add(new THREE.InstancedMesh(new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2), this.floodMaterial(), FLOODS), 'event-flood');
+    this.spout = this.add(new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 0.16, 1, 20, 14, true).translate(0, 0.5, 0), this.spoutMaterial(), 1), 'event-spout');
+    this.flood.renderOrder = this.spout.renderOrder = 2;
+  }
+
+  /** The see-through ones: they stay out of the depth pass. */
+  get clear(): THREE.Object3D[] {
+    return [this.flood, this.spout];
+  }
+
+  private add(m: THREE.InstancedMesh, name: string): THREE.InstancedMesh {
+    m.name = name;
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    m.setColorAt(0, this.tint.set(0xffffff));
+    m.instanceColor!.setUsage(THREE.DynamicDrawUsage);
+    m.frustumCulled = false;
+    m.count = 0;
+    m.visible = false;
+    this.scene.add(m);
+    this.meshes.push(m);
+    return m;
+  }
+
+  /** Brown water running over the road: thin and ragged at the edge, rippling, bright where it turns to the sky. */
+  private floodMaterial(): THREE.MeshStandardNodeMaterial {
+    const m = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false, roughness: 0.12, metalness: 0 });
+    m.name = 'event-flood';
+    const p = positionWorld.xz as N, t = this.time as N;
+    const ripple = sin(p.x.mul(2.3).add(t.mul(2.1))).mul(cos(p.y.mul(2.9).sub(t.mul(1.7)))).add(sin(p.x.add(p.y).mul(4.7).add(t.mul(3.3))).mul(0.5));
+    const from = uv().sub(0.5).length().mul(2);
+    const ragged = from.add(sin(p.x.mul(1.1).add(p.y.mul(0.7))).mul(0.07)).add(sin(p.y.mul(1.9)).mul(0.04));
+    const body = float(1).sub(smoothstep(0.72, 0.98, ragged));
+    const froth = smoothstep(0.7, 0.9, ragged).mul(smoothstep(0.2, 1.1, ripple.add(0.5)));
+    m.colorNode = vec4(mix(vec3(0.15, 0.17, 0.16), vec3(0.55, 0.6, 0.6), max(froth, smoothstep(0.95, 1.4, ripple).mul(0.4))), body.mul(0.72).add(froth.mul(body).mul(0.2)));
+    m.normalNode = TSL.transformNormalToView(vec3(ripple.mul(0.05), 1, ripple.mul(-0.04)).normalize()) as N;
+    return m;
+  }
+
+  /** A column of water and cloud turning on itself: wide at the sky, narrow at the sea. */
+  private spoutMaterial(): THREE.MeshBasicNodeMaterial {
+    const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    m.name = 'event-spout';
+    const t = this.time as N, y = positionLocal.y as N;
+    const sway = vec3(sin(y.mul(5).add(t.mul(0.9))).mul(0.24), 0, cos(y.mul(4.1).add(t.mul(0.7))).mul(0.24)).mul(y);
+    m.positionNode = positionLocal.add(sway);
+    const turn = uv().x.mul(9).add(y.mul(6)).sub(t.mul(2.6));
+    const bands = smoothstep(0.1, 0.9, fract(turn).sub(0.5).abs().mul(2)).mul(0.5).add(0.35);
+    m.colorNode = vec4(mix(vec3(0.82, 0.86, 0.88), vec3(0.42, 0.46, 0.5), bands.add(y.mul(0.2))), bands.mul(0.7).mul(smoothstep(1, 0.82, y)).mul(smoothstep(0, 0.05, y).mul(0.5).add(0.5)));
+    return m;
+  }
+
+  put(kind: ModelKind, x: number, y: number, z: number, yaw = 0, color = 0xffffff): Thing {
+    const t: Thing = { kind, x, y, z, yaw, pitch: 0, roll: 0, w: 1, h: 1, l: 1, color, gone: false };
+    this.things.push(t);
+    return t;
+  }
+
+  water(kind: Water['kind'], x: number, y: number, z: number, size: number): Water {
+    const w: Water = { kind, x, y, z, size, strength: 1, gone: false };
+    this.waters.push(w);
+    return w;
+  }
+
+  /** Draw what is there now: once a frame, after everything has moved. */
+  flush(time: number): void {
+    if (this.things.length === 0 && this.waters.length === 0 && !this.drew) return;
+    this.time.value = time % 1000;
+    for (const m of this.meshes) m.count = 0;
+    let n = 0;
+    for (const t of this.things) {
+      if (t.gone) continue;
+      this.things[n++] = t;
+      const m = this.byKind.get(t.kind)!;
+      if (m.count >= MODEL_CAP[t.kind]) continue;
+      this.at.position.set(t.x, t.y, t.z);
+      this.at.rotation.set(t.pitch, t.yaw, t.roll, 'YXZ');
+      this.at.scale.set(t.w, t.h, t.l);
+      this.at.updateMatrix();
+      m.setMatrixAt(m.count, this.at.matrix);
+      m.setColorAt(m.count++, this.tint.set(t.color));
+    }
+    this.things.length = n;
+    n = 0;
+    for (const w of this.waters) {
+      if (w.gone) continue;
+      this.waters[n++] = w;
+      const m = w.kind === 'flood' ? this.flood : this.spout;
+      if (m.count >= m.instanceMatrix.count || w.size <= 0.05) continue;
+      this.at.position.set(w.x, w.y, w.z);
+      this.at.rotation.set(0, 0, 0);
+      this.at.scale.set(w.size, w.kind === 'spout' ? w.strength : 1, w.size);
+      this.at.updateMatrix();
+      m.setMatrixAt(m.count++, this.at.matrix);
+    }
+    this.waters.length = n;
+    this.drew = false;
+    for (const m of this.meshes) {
+      m.visible = m.count > 0;
+      if (!m.visible) continue;
+      this.drew = true;
+      m.instanceMatrix.needsUpdate = true;
+      m.instanceColor!.needsUpdate = true;
+    }
+  }
+  private drew = false;
+
+  dispose(): void {
+    for (const m of this.meshes) {
+      m.removeFromParent();
+      m.geometry.dispose();
+      m.dispose();
+    }
+    this.material.dispose();
+    (this.flood.material as THREE.Material).dispose();
+    (this.spout.material as THREE.Material).dispose();
+  }
+}
