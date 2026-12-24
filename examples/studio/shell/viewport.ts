@@ -62,6 +62,7 @@ export async function viewport(
     width = 0,
     height = 0;
   let play: PlaySession | undefined, walk: WorldRuntime | undefined, worldView: WorldView | undefined;
+  const wheels: T.Object3D[] = [];
   let drive: DriveTest | undefined,
     driver: Item | undefined,
     test = false,
@@ -208,7 +209,7 @@ export async function viewport(
     play?.sim.keys.clear();
   };
   window.addEventListener('blur', clear, { signal });
-  function start() {
+  function start(score?: import('../../../src/audio/musicTypes').MusicDef) {
     cancel();
     controls.enabled = false;
     clear();
@@ -230,12 +231,18 @@ export async function viewport(
     } else {
       for (const n of copy.nodes)
         if (n.model && !models.has(n.model)) throw Error('Repair the missing models before playing.');
+      copy.music = score;
       play = new PlaySession(copy, models, canvas);
       activeScene = play.scene;
       activeCamera = play.camera;
       const cars = nodes(copy).filter((n) => n.drive && n.parent === null);
       driver = cars.find((n) => selected.has(n.id)) ?? cars[0];
-      if (driver) restart(false);
+      if (driver) {
+        play.object(driver.id)?.traverse((o) => {
+          if (o.name.includes('_wheel_')) wheels.push(o);
+        });
+        restart(false);
+      }
     }
     canvas.focus();
     invalidate();
@@ -259,6 +266,7 @@ export async function viewport(
     if (activeScene !== scene) activeScene.clear();
     play = undefined;
     walk = undefined;
+    wheels.length = 0;
     drive = undefined;
     driver = undefined;
     worldView = undefined;
@@ -293,6 +301,7 @@ export async function viewport(
       drive.step(
         test ? undefined : { throttle: k('KeyW') - k('KeyS'), steer: k('KeyD') - k('KeyA'), handbrake: !!k('Space') },
       );
+      for (const wheel of wheels) wheel.rotateX(speed(drive.state) / (60 * 0.31));
       if (test && drive.ticks === 96)
         log('Bend finished · X ' + drive.state.x.toFixed(3) + ' m · Z ' + drive.state.z.toFixed(3) + ' m', driver!.id);
     }

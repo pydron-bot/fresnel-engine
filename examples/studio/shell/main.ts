@@ -5,6 +5,8 @@ import {
   projectRef,
   type ProjectDraft,
 } from 'fresnel-engine/experimental';
+import { SceneMusic } from '../../../tools/editor/music/playback';
+import type { MusicDef } from '../../../src/audio/musicTypes';
 import { box } from '../../../src/experimental/scene';
 import { sampleWorld } from '../../../tools/editor/worldSamples';
 import { sceneRows } from '../../../tools/editor/sceneTools';
@@ -226,9 +228,9 @@ async function boot() {
     );
     if (ok)
       edit('Delete selection', (d) => {
-        const removed = new Set(subtree(d, ids));
+        const removed = subtree(d, ids);
         // Use stable IDs because the editor reads a fresh snapshot for every commit.
-        const gone = new Set([...removed].map((n) => n.id));
+        const gone = new Set(removed.map((n) => n.id));
         setNodes(
           d,
           nodes(d).filter((n) => !gone.has(n.id)),
@@ -412,7 +414,14 @@ async function boot() {
     play.disabled = !layout;
     el<HTMLButtonElement>('focus').disabled = !layout;
     el<HTMLButtonElement>('add').disabled = !layout;
+    score = undefined;
     if (layout) {
+      if (!('tiles' in layout) && layout.music) {
+        const r = parseProjectRef(layout.music);
+        if (!r) score = layout.music;
+        else if (p.manifest.documents[r.id]) score = await p.read<MusicDef>(r.id);
+        else log('Scene score missing', undefined, 'warning');
+      }
       const all = nodes(layout);
       if (changed) {
         search.value = '';
@@ -431,9 +440,12 @@ async function boot() {
     if (restore)
       fields.querySelector<HTMLElement>('[aria-label="' + CSS.escape(restore) + '"]')?.focus({ preventScroll: true });
   }
+  let score: MusicDef | undefined, soundtrack: SceneMusic | undefined;
   function stop() {
     if (!playing) return;
     view.stop();
+    soundtrack?.dispose();
+    soundtrack = undefined;
     playing = false;
     document.body.classList.remove('playing');
     play.textContent = '▶ Play';
@@ -455,7 +467,11 @@ async function boot() {
     try {
       drawer();
       playing = true;
-      const car = view.start();
+      const car = view.start(score);
+      if (score) {
+        soundtrack = new SceneMusic(score);
+        void soundtrack.pause(false).catch(error);
+      }
       play.textContent = '■ Stop';
       document.body.classList.add('playing');
       for (const id of ['tree', 'inspector', 'assets', 'toolbar']) el(id).inert = true;
@@ -508,7 +524,23 @@ async function boot() {
   search.oninput = tree;
   docs.onchange = () => visit(docs.value);
   el('clear').onclick = () => el('logs').replaceChildren();
-  const track = () => create('scene', 'Test track', provingGround());
+  function track() {
+    run(async () => {
+      const response = await fetch('../studio-samples/rally.glb');
+      if (!response.ok) throw Error('The track car could not load.');
+      const data = await response.arrayBuffer();
+      await commit('Create test track', async (draft) => {
+        const model = await draft.addAsset('model', 'Rally GT', data, 'glb');
+        const scene = provingGround();
+        const car = scene.nodes[0];
+        delete car.group;
+        car.model = projectRef('model', model);
+        scene.nodes = scene.nodes.filter((n) => n.parent !== car.id);
+        current = await draft.add('scene', 'Test track', scene);
+        if (!draft.manifest.entry) draft.set({ entry: projectRef('scene', current) });
+      });
+    });
+  }
   el('sample').onclick = track;
   el('new').onclick = async () => {
     const kind = await choose('New document', '', [
