@@ -7,7 +7,7 @@
  *    (`MeshBasicNodeMaterial`, fading towards the tail); snow is a `PointSpriteCloud` with world-space flake size.
  */
 import * as THREE from 'three/webgpu';
-import { abs, attribute, cameraPosition, cross, exp, float, Fn, length, mix, normalize, positionGeometry, positionWorld, select, smoothstep, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { abs, attribute, cameraPosition, cross, exp, float, Fn, length, min, mix, normalize, positionGeometry, positionWorld, select, smoothstep, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { billboardCorner, PointSpriteCloud } from './particles';
 import { keepSceneVelocity } from '../webgpu/post/velocity';
 
@@ -115,7 +115,9 @@ export class WeatherSystem {
       const along = head.xyz.add(streak.mul(float(1).sub(t)));
       // Widened across the streak as seen (seen end-on from above, a streak along the camera's right would vanish).
       const across = normalize(cross(streak, cameraPosition.sub(along)).add(billboardCorner(vec3(0, 0, 0), vec2(1e-3, 0))));
-      const width = this.uRainWidth.add(this.uRainPx.mul(length(cameraPosition.sub(along))));
+      const away = length(cameraPosition.sub(along));
+      // Near drops get no wider than three or four pixels, or they'd be planks.
+      const width = min(this.uRainWidth, away.mul(0.0035)).add(this.uRainPx.mul(away));
       const drop = along.add(across.mul(positionGeometry.x.mul(width)));
       // A splash ring: the quad flat on the ground round it.
       const ring = head.xyz.add((vec3 as any)(positionGeometry.x.mul(ringR).mul(2), 0, positionGeometry.y.mul(ringR).mul(-2))); // eslint-disable-line @typescript-eslint/no-explicit-any

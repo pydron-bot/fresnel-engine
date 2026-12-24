@@ -37,6 +37,8 @@ export interface Lamp {
   position: THREE.Vector3;
   color: THREE.Color;
   level: () => number;
+  /** Its share on the water (default 1). A signal is seen from miles off and lights very little round it. */
+  onWater?: number;
 }
 
 export class World {
@@ -176,7 +178,7 @@ export class World {
       this.lampSpots.push({ position: new THREE.Vector3(l.x + Math.sin(l.yaw) * 0.5, y, l.z + Math.cos(l.yaw) * 0.5), color: warm, level: () => 1.1 });
     }
     for (const p of L.PIERHEADS) {
-      this.lampSpots.push({ position: new THREE.Vector3(p.x, L.PIER_TOP + 3.86, p.z), color: p.red ? new THREE.Color(1, 0.08, 0.04) : new THREE.Color(0.06, 1, 0.25), level: () => (Math.sin(uTime.value * 1.9) > -0.2 ? 2.2 : 0.15) });
+      this.lampSpots.push({ position: new THREE.Vector3(p.x, L.PIER_TOP + 3.86, p.z), color: p.red ? new THREE.Color(1, 0.08, 0.04) : new THREE.Color(0.06, 1, 0.25), level: () => (Math.sin(uTime.value * 1.9) > -0.2 ? 2.2 : 0.15), onWater: 0.4 });
     }
     this.scene.add(assemble(kit.merge(L.PIERHEADS.map((p) => ({ name: 'pier_head', matrix: placeMatrix(p.x, L.PIER_TOP, p.z) }))), { paint, glass, glow: glowMaterial(this.buoyLevel) }, 'pierheads'));
     const pier: { name: string; matrix: THREE.Matrix4 }[] = [];
@@ -429,7 +431,7 @@ export class World {
       this.lampOrder.length = 0;
       for (const l of this.lampSpots) if (l.level() > 0.02) this.lampOrder.push(l);
       this.lampOrder.sort((a, b) => a.position.distanceToSquared(eye) - b.position.distanceToSquared(eye));
-      for (const l of this.lampOrder.slice(0, this.tier.sea.lamps)) this.lamps.push({ position: l.position, color: l.color, intensity: Math.min(1.7, l.level()) * dusk * 2.2 });
+      for (const l of this.lampOrder.slice(0, this.tier.sea.lamps)) this.lamps.push({ position: l.position, color: l.color, intensity: Math.min(1.7, l.level()) * (l.onWater ?? 1) * dusk * 2.2 });
     }
     this.sea.setLamps(this.lamps);
   }
