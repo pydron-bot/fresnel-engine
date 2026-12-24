@@ -15,6 +15,7 @@ import { keepSceneVelocity } from '../../src/webgpu/post/velocity';
 import type { CityMapFile } from '../../src/kits/urban/index';
 import { reliefInside, reliefHeight, type Relief } from './island/relief';
 import type { Pose, RoadGraph } from './island/roadGraph';
+import { placeFor } from './places/index';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -133,7 +134,8 @@ export function planDistantLights(input: DistantInput): DistantPlan {
     const reach = Math.hypot(n.x - mx, n.z - mz) || 1;
     const ox = (n.x - mx) / reach, oz = (n.z - mz) / reach;
     const at = (across: number, out: number) => ({ x: n.x + ox * (BEYOND + out) - oz * across, z: n.z + oz * (BEYOND + out) + ox * across });
-    if (n.link === 'city') {
+    const { afar } = placeFor(n.link).air;
+    if (afar === 'towers') {
       for (let k = 0; k < 64; k++) {
         const u = (rand() + rand() - 1) * 950;
         const p = at(u, rand() * 260);
@@ -146,7 +148,7 @@ export function planDistantLights(input: DistantInput): DistantPlan {
         }
         if (h > 170) add(p.x, h + 6, p.z, 4, [1, 0.06, 0.03], 3, BEACON);
       }
-    } else if (n.link === 'lowkey') {
+    } else if (afar === 'beach') {
       for (let k = 0; k < 90; k++) {
         const p = at((rand() + rand() - 1) * 800, rand() * 200);
         add(p.x, 3 + rand() * 9, p.z, 2.4, rand() < 0.16 ? [0.9, 0.2, 0.55] : WARM[Math.floor(rand() * 3)], 0.5 + rand() * 0.6);

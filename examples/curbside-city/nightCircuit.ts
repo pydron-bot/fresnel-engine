@@ -1,5 +1,6 @@
+import { keepOriginal } from '../../src/core/storage';
 import { GhostTrack } from '../../src/experimental/ghostTrack';
-import type { CurbsideMapId } from './story/curbsideSpawns';
+import type { CurbsideMapId } from './places/ids';
 import { regionalRoutes } from './regionalRoutes';
 
 /** Coordinates are world metres. Gate speeds are in km/h and seal is a fraction. */
@@ -9,63 +10,14 @@ export interface NightRoute {
   limit: number;
   gold: number;
   pay: number;
-  gates: [number, number][];
+  gates: readonly [number, number][];
   start?: [number, number];
   minSpeed?: number;
   maxSpeed?: number;
   seal?: number;
 }
-export const nightRoutes: NightRoute[] = [
-  {
-    name: 'Signal Run',
-    brief: 'Carry a pirate radio feed through five towers. Pass through every lit gate before the signal fades.',
-    limit: 105,
-    gold: 49,
-    pay: 650,
-    gates: [
-      [0, -128],
-      [128, -128],
-      [128, 0],
-      [128, 128],
-      [0, 128],
-    ],
-  },
-  {
-    name: 'Flash Point',
-    minSpeed: 50,
-    brief:
-      'Trip three speed cameras above 50 km/h. Punch the throttle through the pink gates to keep the broadcast live.',
-    limit: 145,
-    gold: 69,
-    pay: 1050,
-    gates: [
-      [-128, 128],
-      [-256, 128],
-      [-256, -64],
-      [-256, -192],
-      [-64, -192],
-      [64, -192],
-    ],
-  },
-  {
-    name: 'Last Transmission',
-    seal: 0.5,
-    brief:
-      'Bring the master tape home with at least half its seal intact. Impacts damage the seal. Repairs cannot restore it.',
-    limit: 180,
-    gold: 91,
-    pay: 1800,
-    gates: [
-      [192, -192],
-      [320, -192],
-      [320, 0],
-      [192, 0],
-      [192, 192],
-      [0, 192],
-      [0, 0],
-    ],
-  },
-];
+/** The City's three contracts. */
+export const nightRoutes = regionalRoutes.city;
 export const nightSaveKey = 'curbside.night.v1';
 export function nightKey(mapId: CurbsideMapId) {
   // Preserve existing City progress, including profiles written before the regional series.
@@ -93,16 +45,20 @@ export class NightCircuit {
   reason = '';
   private previousHealth = 1;
   private carId = '';
+  /** What is in storage when this version can't read all of it: kept before the next win is written. */
+  private unread: string | null = null;
   private storage?: StorageLike;
-  readonly routes: NightRoute[];
+  readonly routes: readonly NightRoute[];
   constructor(
     storage?: StorageLike,
     readonly mapId: CurbsideMapId = 'city',
   ) {
-    this.routes = mapId === 'city' ? nightRoutes : regionalRoutes[mapId];
+    this.routes = regionalRoutes[mapId];
     try {
       this.storage = storage ?? localStorage;
-      const rows = JSON.parse(this.storage.getItem(nightKey(mapId)) ?? '[]');
+      const text = this.storage.getItem(nightKey(mapId));
+      this.unread = text;
+      const rows = JSON.parse(text ?? '[]');
       if (Array.isArray(rows))
         for (const r of rows.slice(0, this.routes.length)) {
           if (!(
@@ -114,6 +70,7 @@ export class NightCircuit {
             break;
           this.records.push({ time: r.time, stars: r.stars, ghost: GhostTrack.read(r.ghost, r.time) });
         }
+      if (Array.isArray(rows) && rows.length === this.records.length) this.unread = null;
       this.saved = true;
     } catch {}
     this.route = Math.min(this.routes.length - 1, this.records.length);
@@ -209,6 +166,8 @@ export class NightCircuit {
       ghost: prev && prev.time <= this.elapsed ? prev.ghost : this.trace,
     };
     try {
+      if (this.storage && this.unread !== null) keepOriginal(this.storage, nightKey(this.mapId), this.unread);
+      this.unread = null;
       this.storage?.setItem(nightKey(this.mapId), JSON.stringify(this.records));
       this.saved = !!this.storage;
     } catch {

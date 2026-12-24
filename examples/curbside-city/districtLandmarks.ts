@@ -4,46 +4,18 @@ import { attribute, max, smoothstep, uniform } from 'three/tsl';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { CollisionWorld, QualityTier } from '../../src/index';
-import type { CurbsideMapId } from './livingCity';
+import { eachPlace, placeFor, type CurbsideMapId, type DistrictSite } from './places/index';
 import { CURBSIDE_VERSION, curbsideAssetUrl } from './curbsideRelease';
-
-const kits = {
-  city: { model: 'City', plant: 'Heath', halfSpan: 8.74 },
-  sterling: { model: 'City', plant: 'Rushes', halfSpan: 8.74 },
-  testlake: { model: 'Lake', plant: 'Rushes', halfSpan: 12.74 },
-  lowkey: { model: 'Key', plant: 'Yucca', halfSpan: 12.74 },
-  northridge: { model: 'Ridge', plant: 'Heath', halfSpan: 8.74 },
-} as const;
-
-interface Site {
-  x: number;
-  z: number;
-  heading: number;
-  label: string;
-  accent: string;
-  base: string;
-}
 
 // At each entrance the two posts sit on clear sections of pavement, 74 cm past
 // the road width. These placements are deliberately excluded from edited maps.
-export const districtSites: Record<CurbsideMapId, Site[]> = {
-  city: [
-    { x: 0, z: -44, heading: 0, label: 'GLASS HEIGHTS', accent: '#62fafa', base: '#112a44' },
-    { x: -192, z: -227, heading: 0, label: 'COBBLE ROW', accent: '#ffbe73', base: '#482331' },
-    { x: 192, z: -221, heading: 0, label: 'NEON MILE', accent: '#ff65ba', base: '#310353' },
-    { x: -192, z: 221, heading: 0, label: 'MAPLE FLATS', accent: '#b5e99c', base: '#0f433a' },
-    { x: 192, z: 226, heading: 0, label: 'RUSTWATER DOCKS', accent: '#ff8c49', base: '#2c3347' },
-  ],
-  sterling: [{ x: -202, z: -95, heading: Math.PI / 2, label: 'PORT STERLING', accent: '#ffbb52', base: '#113849' }],
-  testlake: [{ x: -24, z: 0, heading: Math.PI / 2, label: 'TEST LAKE', accent: '#6ce0be', base: '#194247' }],
-  lowkey: [{ x: -6.44, z: -10.95, heading: 1.428, label: 'LOW KEY', accent: '#ff819f', base: '#0d4a5b' }],
-  northridge: [{ x: -20, z: 60, heading: Math.PI / 2, label: 'NORTHRIDGE', accent: '#ffc767', base: '#452b27' }],
-};
+export const districtSites = eachPlace((p) => p.districts.sites);
 
-export function postPosition(id: CurbsideMapId, site: Site, side: number, distance = 0) {
+export function postPosition(id: CurbsideMapId, site: DistrictSite, side: number, distance = 0) {
   const c = Math.cos(site.heading);
   const s = Math.sin(site.heading);
-  return { x: site.x + c * side * kits[id].halfSpan + s * distance, z: site.z - s * side * kits[id].halfSpan + c * distance };
+  const { halfSpan } = placeFor(id).districts.kit;
+  return { x: site.x + c * side * halfSpan + s * distance, z: site.z - s * side * halfSpan + c * distance };
 }
 
 export function districtPlanting(id: CurbsideMapId) {
@@ -55,44 +27,11 @@ export function districtPlanting(id: CurbsideMapId) {
       }
     }
   }
-  // Break up the two broad avenue medians. Leave the junctions clear.
-  if (id === 'lowkey' || id === 'testlake') {
-    for (const anchor of [-93, -70, -47, 31, 62]) {
-      for (let j = -3; j <= 3; j++) {
-        const x = anchor + j * 1.17;
-        const centre = id === 'testlake' ? 0 : -13.48 + (x + 24.25) * (x < -24 ? 0.115 : x < 5 ? 0.144 : 0.178);
-        beds.push({ x, z: centre + Math.sin(j * 2.61) * 0.36, scale: 0.69 + Math.cos(x * 2.31) * 0.25 });
-      }
-    }
-  }
-  if (id === 'northridge') {
-    // Heather and granite at the base of the trading post and saloon windows.
-    for (const x of [-48, -37, -29, -22]) {
-      for (const z of [49.5, 70.7]) {
-        for (let k = 0; k < 3; k++) beds.push({ x: x + k, z, scale: 0.76 + 0.19 * k });
-      }
-    }
-  }
-  // The ellipse follows Test Lake's inner beach. Clear both bridgeheads.
-  if (id === 'testlake') {
-    for (let j = 0; j < 54; j++) {
-      const a = j * Math.PI / 27;
-      if (Math.abs(Math.cos(a)) < 0.28 || j % 5 === 0) continue;
-      for (let k = 0; k < 3; k++) {
-        const t = a + k * 0.021;
-        const offset = 0.45 + 0.96 * Math.sin(j * 23 + k * 2);
-        beds.push({
-          x: 75 + (48 + offset) * Math.cos(t),
-          z: 75 + (38 + offset) * Math.sin(t),
-          scale: 0.95 + Math.sin(13 * j + k) * 0.37,
-        });
-      }
-    }
-  }
+  beds.push(...(placeFor(id).districts.beds?.() ?? []));
   return beds;
 }
 
-function legend(site: Site, rich: boolean) {
+function legend(site: DistrictSite, rich: boolean) {
   const canvas = document.createElement('canvas');
   canvas.width = rich ? 1024 : 512;
   canvas.height = rich ? 192 : 96;
@@ -130,14 +69,14 @@ function legend(site: Site, rich: boolean) {
 /** One opaque draw for the enamel and beams, one for both faces of the
  * illuminated lettering, and one nearby plant batch shared by the whole map. */
 export function buildDistrictLandmarks(parent: T.Group, id: CurbsideMapId, tier: QualityTier, collision?: CollisionWorld) {
-  const kit = kits[id];
+  const { kit } = placeFor(id).districts;
   const rich = tier === 'high' || tier === 'ultra';
   const group = new T.Group();
   group.name = 'district-landmarks';
   const resources = new Set<{ dispose(): void }>();
   const colliders: string[] = [];
   const night = uniform(0);
-  const signs: { site: Site; root: T.Group; face: T.MeshBasicMaterial }[] = [];
+  const signs: { site: DistrictSite; root: T.Group; face: T.MeshBasicMaterial }[] = [];
   const beds = districtPlanting(id);
   const tmp = new T.Object3D();
   const limit = rich ? 72 : 28;
@@ -184,7 +123,7 @@ export function buildDistrictLandmarks(parent: T.Group, id: CurbsideMapId, tier:
         for (const material of [mesh.material].flat()) resources.add(material);
       });
       if (disposed) return dispose();
-      const arch = scene.getObjectByName(kit.model) as T.Mesh;
+      const arch = scene.getObjectByName(kit.arch) as T.Mesh;
       const shrub = scene.getObjectByName(kit.plant) as T.Mesh;
       if (!arch?.isMesh || !shrub?.isMesh) throw Error('Incomplete district kit');
       const frame = new T.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.64 });
