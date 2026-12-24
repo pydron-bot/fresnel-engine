@@ -3285,7 +3285,27 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         if (city.props?.hasGlbKind('ramp') || city.props?.hasGlbKind('kicker')) rampMesh.useGlbModels();
         // v6.6.0: what props.glb draws can now be knocked flying or snapped (the original's `look.props.loaded`).
         streetDamage.propsLoaded();
-        if (city.props) canopyWind?.attach(city.props.glbGroup);
+        if (city.props) {
+          canopyWind?.attach(city.props.glbGroup);
+          if (currentMapId === 'northpass') {
+            // Soften raw bright cut-log end caps (wood_end) on sawmill decks/piles so they don't blow out white in sunlight.
+            city.props.glbGroup.traverse((o) => {
+              const kind = o.userData?.propKind;
+              if (kind !== 'log_deck' && kind !== 'log_pile') return;
+              const col = (o as THREE.InstancedMesh).geometry?.getAttribute('color') as THREE.BufferAttribute | undefined;
+              const pos = (o as THREE.InstancedMesh).geometry?.getAttribute('position') as THREE.BufferAttribute | undefined;
+              if (!col || !pos) return;
+              for (let i = 0; i < col.count; i++) {
+                const r = col.getX(i), g = col.getY(i), b = col.getZ(i);
+                if (r > 0.55 && g > 0.35 && r - b > 0.25) {
+                  const ring = 0.85 + 0.15 * Math.sin((pos.getY(i) * 14 + pos.getX(i) * 9) * 2.1);
+                  col.setXYZ(i, r * 0.42 * ring, g * 0.34 * ring, b * 0.26 * ring);
+                }
+              }
+              col.needsUpdate = true;
+            });
+          }
+        }
       })
       .catch((e) => console.warn('[Curbside] props.glb load failed, keeping procedural props:', e)) ?? Promise.resolve()),
     timer.span('asset: wildlife', wildlife.upgradeFromGlb(`${curbsideAssetBase}${WILDLIFE_GLB}?v=${CURBSIDE_VERSION}`)),
