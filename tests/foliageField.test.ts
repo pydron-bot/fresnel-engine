@@ -217,6 +217,41 @@ describe('foliage field', () => {
   });
 });
 
+describe("the trees' pictures", () => {
+  it('are taken in small steps, each view once on both sheets, and only the first on a sheet wipes it', () => {
+    const f = make({ plants: forest(200, ['fir', 'aspen', 'oak']) });
+    const shots: { sheet: THREE.RenderTarget; places: string[]; wipes: boolean }[] = [];
+    let target: THREE.RenderTarget | null = null;
+    const r = {
+      autoClear: true,
+      getRenderTarget: () => target, setRenderTarget: (t: THREE.RenderTarget | null) => void (target = t),
+      getClearAlpha: () => 1, getScissorTest: () => false, setScissorTest: () => {}, getClearColor: (c: THREE.Color) => c, setClearColor: () => {},
+      render: (scene: THREE.Scene) => shots.push({ sheet: target!, places: scene.children.map((m) => `${m.matrixWorld.elements[12].toFixed(1)},${m.matrixWorld.elements[13].toFixed(1)}`), wipes: r.autoClear }),
+    };
+    const steps = f.prepareSteps(r as unknown as THREE.WebGPURenderer);
+    expect(steps.length).toBeGreaterThan(18);
+    for (const step of steps) {
+      const before = shots.length;
+      step();
+      expect(shots.length - before).toBeLessThanOrEqual(1);
+      expect([target, r.autoClear]).toEqual([null, true]);
+    }
+    const sheets = [...new Set(shots.map((s) => s.sheet))];
+    expect(sheets).toHaveLength(2);
+    for (const sheet of sheets) {
+      const mine = shots.filter((s) => s.sheet === sheet);
+      const places = mine.flatMap((s) => s.places);
+      // Three trees, from eight sides at three heights.
+      expect(places).toHaveLength(3 * 8 * 3);
+      expect(new Set(places).size).toBe(places.length);
+      expect(mine.map((s) => s.wipes)).toEqual(mine.map((_, i) => i === 0));
+      expect(Math.max(...mine.map((s) => s.places.length))).toBe(8);
+    }
+    expect(f.prepareSteps(r as unknown as THREE.WebGPURenderer)).toHaveLength(0);
+    f.dispose();
+  });
+});
+
 describe('the wind', () => {
   const dir = (w: ReturnType<typeof buildWind>, x: number, z: number, seconds: number) => {
     const eye = new THREE.PerspectiveCamera(), still = new THREE.Vector4();

@@ -1518,6 +1518,48 @@ export class TrafficSystem {
     return null;
   }
 
+  /**
+   * A car that was already on the road when the player came in from somewhere else (`archetype`, `paint`, going
+   * `speed` m/s along `yaw` at (x, z)): one of this town's own takes its place there, in the lane nearest that way,
+   * and drives on. `car`: this one, and no other (moved along a road that repeats itself). Null, and nothing changed,
+   * when none is free, the road is too far off, or something stands there.
+   */
+  bring(archetype: TrafficArchetype, paint: number, x: number, z: number, yaw: number, speed: number, car: TrafficAgent | null = null): TrafficAgent | null {
+    const given = car !== null;
+    const sin = Math.sin(yaw), cos = Math.cos(yaw);
+    let edge: RoadEdge | null = null;
+    let t = 0;
+    let near = 6;
+    for (const e of this.graph.edges) {
+      if (e.dx * sin + e.dz * cos < 0.8) continue;
+      const a = this.graph.nodes[e.from];
+      const along = (x - a.x) * e.dx + (z - a.z) * e.dz;
+      const off = Math.abs((z - a.z) * e.dx - (x - a.x) * e.dz) + Math.max(0, -along, along - e.length);
+      if (off >= near) continue;
+      near = off;
+      edge = e;
+      t = THREE.MathUtils.clamp(along / Math.max(1e-6, e.length), 0, 1);
+    }
+    if (!edge || this.agents.some((b) => b !== car && !b.away && (b.x - x) ** 2 + (b.z - z) ** 2 < 25)) return null;
+    let best = -1;
+    for (let i = 0; !given && i < this.agents.length; i++) {
+      const a = this.agents[i];
+      if (a.archetype !== archetype || a.parked || a.home || a.sceneLocked || a.call || a.emergency || a.isPolice) continue;
+      if (a.away && !this.dormant[i]) continue;
+      const d = a.away ? 0 : Math.hypot(a.x - x, a.z - z);
+      if ((a.away || d > 150) && d > best) {
+        best = d;
+        car = a;
+      }
+    }
+    if (!car) return null;
+    this.placeOnLane(car, edge, t);
+    car.away = false;
+    car.speed = Math.min(Math.max(0, speed), car.maxSpeed);
+    this.updateAgentPaint(car, paint);
+    return car;
+  }
+
   /** Send a car already on a call on to (x, z) from where it is. False, and nothing changed, when there is no way. */
   redirect(a: TrafficAgent, x: number, z: number, short = 0, maxOff = 18): boolean {
     const lane = this.graph.nearestLane(x, z, maxOff);

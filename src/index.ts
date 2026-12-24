@@ -5,6 +5,7 @@ export { ENGINE_VERSION } from './version';
 
 // Core Runtime
 export { EngineLoop, type EngineLoopOptions, type FrameProbe } from './core/loop';
+export { FramePacer, type FramePacerOptions } from './core/framePacer';
 export { LoadProgress, trackFetchProgress, yieldToPaint, type LoadProgressState, type LoadStage } from './core/loadProgress';
 export {
   HITCH_THRESHOLDS_MS,
@@ -403,6 +404,7 @@ export {
   holdShaderCaches,
   freeWorld,
   logGpuUse,
+  WorldSlot,
   type ShaderCacheHold,
   type FreedWorld,
   type GpuUse,

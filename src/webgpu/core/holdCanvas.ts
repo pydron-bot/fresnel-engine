@@ -8,21 +8,23 @@ interface Context {
   getConfiguration?(): { format: string; usage?: number; viewFormats?: string[] } | null;
 }
 const RENDER_ATTACHMENT = 16;
+const UNSEEN = ['clear', 'drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'blitFramebuffer'] as const;
 
 /**
- * Keep the picture on the canvas while passes run that draw nothing (shaders being recorded): starting a pass clears
- * what it draws to, and the player would look at that. Until the returned function is called, the canvas is left
- * alone: on WebGPU its passes go to a texture nobody sees, on WebGL 2 it isn't cleared. Call it in the same task.
+ * Keep the picture on the canvas while passes run that the player shouldn't see (shaders being recorded, a frame of a
+ * world still getting ready). Until the returned function is called, the canvas is left alone: on WebGPU its passes go
+ * to a texture nobody sees, on WebGL 2 it is neither cleared nor drawn to. Call it in the same task.
  */
 export function holdCanvas(renderer: THREE.WebGPURenderer): () => void {
   const backend = renderer.backend as unknown as { device?: Device; context?: Context; gl?: WebGL2RenderingContext; isWebGLBackend?: boolean };
   if (backend.isWebGLBackend) {
     const gl = backend.gl;
     if (!gl) return () => {};
-    gl.clear = function (mask) {
-      if (gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING)) WebGL2RenderingContext.prototype.clear.call(gl, mask);
-    };
-    return () => { delete (gl as { clear?: unknown }).clear; };
+    const own = gl as unknown as Record<string, unknown>;
+    const proto = WebGL2RenderingContext.prototype as unknown as Record<string, (...a: unknown[]) => void>;
+    // Cleared or drawn to (a frame drawn off screen for a world still getting ready): only where it isn't the canvas.
+    for (const m of UNSEEN) own[m] = (...a: unknown[]) => void (gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING) && proto[m].apply(gl, a));
+    return () => { for (const m of UNSEEN) delete own[m]; };
   }
   const { context, device } = backend;
   const canvas = renderer.domElement;

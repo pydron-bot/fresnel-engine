@@ -32,6 +32,34 @@
     radial-gradient(closest-side at 30% 40%, rgb(var(--mist-rgb) / 0.9), transparent),
     radial-gradient(closest-side at 70% 65%, rgb(var(--mist-rgb) / 0.75), transparent);
   animation: cm-drift 9s linear infinite alternate;
+  animation-delay: var(--drift, 0s);
+}
+
+/* On the road between two places: fog all round, the car and the road ahead of it clear enough to drive by. */
+#crossing-mist.open {
+  background:
+    radial-gradient(ellipse 78% 74% at 50% 50%, rgb(var(--mist-rgb) / 0) 0%, rgb(var(--mist-rgb) / 0.1) 26%, rgb(var(--mist-rgb) / 0.66) 58%, rgb(var(--mist-rgb) / 0.97) 86%);
+}
+
+/* From behind the car the road runs up the picture: the fog hangs over it (the 3D view has its own, `stretchAir`). */
+#crossing-mist.open.chase {
+  background: linear-gradient(rgb(var(--mist-rgb) / 0.94) 0%, rgb(var(--mist-rgb) / 0.82) 34%, rgb(var(--mist-rgb) / 0.34) 50%, rgb(var(--mist-rgb) / 0) 68%);
+}
+
+.cm-veil {
+  position: absolute;
+  inset: 0;
+  background: rgb(var(--mist-rgb));
+  opacity: 0;
+}
+
+#crossing-mist.open::before,
+#crossing-mist.open::after {
+  opacity: 0.34;
+}
+
+#crossing-mist.open::after {
+  opacity: 0.24;
 }
 
 #crossing-mist::after {
