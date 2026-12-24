@@ -93,6 +93,9 @@ const TOUCH = typeof matchMedia !== 'undefined' && !matchMedia('(pointer: fine)'
 
 export type Quality = 'low' | 'medium' | 'high';
 
+/** Wait at most this long for the art before preparing the arena with its stand-ins, ms. */
+const ART_WAIT = 6000;
+
 export class Renderer {
   readonly pipeline: GamePipeline;
   readonly sky: GameSky;
@@ -213,7 +216,7 @@ export class Renderer {
   aimScale = 1;
 
   /** Create a Fresnel WebGPU/TSL Renderer (automatic WebGL 2 fallback) bound to `canvas`. */
-  static async create(canvas: HTMLCanvasElement, world: World): Promise<Renderer> {
+  static async create(canvas: HTMLCanvasElement, world: World, onLost?: (why: string) => void): Promise<Renderer> {
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(75, 16 / 9, 0.04, 900);
     camera.rotation.order = 'YXZ';
@@ -230,7 +233,10 @@ export class Renderer {
       },
       maxPixelRatioByTier:{phone:1.15,low:1.25,medium:1.5,high:1.75,ultra:2},
       exposure: 1.05,
+      onLost,
       onFatal: (m) => {
+        // The game says what happened itself, and starts the renderer again.
+        if (onLost) return console.error(m);
         document.body.insertAdjacentHTML(
           'beforeend',
           `<pre style="position:fixed;inset:auto 10px 10px 10px;z-index:999;color:#fca5a5;background:#0f172ae6;padding:8px 12px;border-radius:6px;white-space:pre-wrap;font-size:11px">${m}</pre>`,
@@ -289,6 +295,45 @@ export class Renderer {
     if (!artReady()) void loadArt().then(() => this.refreshArt());
   }
 
+  /** Resolves with the preparation under way, if any. */
+  private preparing: Promise<void> | null = null;
+  /** Something changed that brings its own shaders: a first build, another map, another quality, the art arriving. */
+  private unprepared = true;
+
+  /** Nothing is drawn meanwhile: the shaders are being built, for the first picture or for new settings. */
+  get busy(): boolean {
+    return this.preparing !== null || this.pipeline.isApplying;
+  }
+
+  /** A call to {@link prepare} has work to do. */
+  get needsPrepare(): boolean {
+    return this.unprepared && !this.preparing && !this.disposed && !this.pipeline.failed;
+  }
+
+  /**
+   * Build every shader the match draws with, off the frame: built by the first frame instead, a phone shows nothing
+   * for seconds after Deploy, and iOS can drop a page that holds its main thread that long.
+   */
+  prepare(): Promise<void> {
+    if (!this.needsPrepare) return this.preparing ?? Promise.resolve();
+    this.unprepared = false;
+    return (this.preparing = (async () => {
+      try {
+        // Its models replace the stand-ins, with other materials: prepare once, with them in. A slow connection doesn't
+        // hold the match: it starts with the stand-ins, and is prepared again when the art arrives.
+        await Promise.race([loadArt(), new Promise((r) => setTimeout(r, ART_WAIT))]);
+        this.unprepared = false;
+        if (this.disposed || this.pipeline.failed) return;
+        await this.pipeline.prewarm({ includeHidden: true, frames: 1 });
+      } catch (e) {
+        // The frames build what is missing as they come.
+        console.warn('Preparing the view failed', e);
+      } finally {
+        this.preparing = null;
+      }
+    })());
+  }
+
   private resetFlashLights(): void {
     for (const { light } of this.flashLights) {
       light.removeFromParent();
@@ -318,6 +363,7 @@ export class Renderer {
   /** Rebuild everything that has GLB art (the level, frames, viewmodels). */
   private refreshArt(): void {
     if (this.disposed || this.pipeline.failed) return; // a renderer that was thrown away (map designer preview)
+    this.unprepared = true;
     this.buildLevel();
     this.releaseFrames();
     // Spares made before the art arrived are stand-ins.
@@ -726,6 +772,7 @@ export class Renderer {
       this.buildLights();
       this.fitFog();
       this.buildLevel();
+      this.unprepared = true;
       this.pipeline.invalidate();
     } else if (world.assault && this.dressedFor !== world.assault.attackers) this.buildLevel();
     for (const p of world.players) this.addFrame(p);
@@ -840,7 +887,24 @@ export class Renderer {
     this.beacon?.dispose();
     this.stormRain?.dispose();
     this.stormRain = null;
+    this.letGoOfTextures();
     await this.pipeline.release();
+  }
+
+  /**
+   * The art's textures outlive a renderer, and each keeps a listener that holds every renderer it was drawn with.
+   * Disposing them drops this one's copies and listeners. The next renderer uploads them again from their pictures.
+   */
+  private letGoOfTextures(): void {
+    this.dot.dispose();
+    this.scene.traverse((o) => {
+      const material = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+      for (const m of Array.isArray(material) ? material : material ? [material] : []) {
+        for (const value of Object.values(m)) {
+          if (value instanceof THREE.Texture && !value.isRenderTargetTexture) value.dispose();
+        }
+      }
+    });
   }
 
   // ------------------------------------------------------------- static scene

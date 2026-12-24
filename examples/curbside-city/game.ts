@@ -228,7 +228,7 @@ import { clearOfLinks, withLinks } from './travel/links';
 import { COME_IN_AT, stretchAir } from './travel/stretch';
 import { RoadSigns } from './travel/roadSigns';
 import { PlaceTitle } from './travel/placeTitle';
-import { recoverFromGpuLoss, showGpuLost } from './gpuRecovery';
+import { keepPlay, recoverFromGpuLoss, showGpuLost } from './gpuRecovery';
 import { LOAD_SIZES, PHONE_DRAW_DISTANCE, PHONE_PICKUP_DISTANCE, PHONE_PROP_DISTANCE, PHONE_PROP_REACH, PhoneWeatherBudget, loadSizesOf } from './tierSizes';
 import { CurbsideRampMesh } from './rampMesh';
 import { CurbsideStreetDamage, KNOCKABLE, type CarKnockContext } from './streetDamage';
@@ -9857,17 +9857,47 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // Arriving over the bridge: on the far road once the car models are in (before the warm-up, which compiles the car).
   const arrival = waitingHandoff(currentMapId, crossingStores, (a) => a in VEHICLE_SPECS);
   let arrivalDone = !arrival;
-  if (arrival) void curbsideAssetsReady.then(() => ((arrivalDone = true), crossing.arrive(arrival)));
+  /** The title is still to come, so there is no play to keep yet. Whoever arrives goes straight on playing instead. */
+  let titleAhead = !skipFrontDoor;
+  if (arrival) void curbsideAssetsReady.then(() => {
+    arrivalDone = true;
+    if (crossing.arrive(arrival)) titleAhead = false;
+  });
   // 6.14.1: the GPU lost (or a frame threw): stop, and reload once into this map with play kept (`gpuRecovery.ts`).
-  onGpuLost = (why) => recoverFromGpuLoss(why, {
-    loop, pipeline, stores: crossingStores,
-    snapshot: () => (arrivalDone ? crossing.snapshot() : arrival),
+  const kept = {
+    stores: crossingStores,
+    // Lost at the title, or on the way to it: that is where to go back to.
+    snapshot: () => (!arrivalDone ? arrival : titleAhead || frontDoor.inTitle ? null : crossing.snapshot()),
     save: () => flushStorySave(),
+  };
+  onGpuLost = (why) => recoverFromGpuLoss(why, {
+    loop, pipeline, ...kept,
     cover: () => (document.querySelectorAll('.curbside-fatal').forEach((e) => e.remove()), loader.show('renderer')),
     reload: () => location.reload(),
-    giveUp: (w) => showGpuLost(document, w, () => location.reload()),
+    giveUp: (w) => {
+      document.querySelectorAll('.curbside-fatal').forEach((e) => e.remove());
+      flushStorySave();
+      showGpuLost(document, w, () => {
+        keepPlay(kept, Date.now());
+        location.reload();
+      }, () => {
+        keepPlay(kept, Date.now());
+        const url = new URL(location.href);
+        url.searchParams.set('tier', 'phone');
+        url.searchParams.set('backend', 'webgl');
+        location.replace(url);
+      });
+    },
   });
   if (pipeline.failed) onGpuLost(pipeline.failed);
+  // To the background in play (a call, another app, the lock screen): play waits at the pause menu, where coming back
+  // used to drop the player straight into moving traffic. So does a countdown back into play (`openPause` stops it). A
+  // card already open waits by itself.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'hidden' || autoDemo || ended || parityModal.isOpen) return;
+    if (urlParams.has('smoke') || urlParams.has('bench') || dialogueCard.isOpen || crossing.busy) return;
+    frontDoor.openPause();
+  });
   // A page restored from the back/forward cache after it let its GPU go (a crossing, then Back) starts afresh.
   window.addEventListener('pageshow', (e) => e.persisted && !pipeline.renderer.domElement.isConnected && location.reload());
 
@@ -9957,12 +9987,15 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         loader.hide();
         if (wasFirst) {
           bootDone(timer);
-          if (!skipFrontDoor) {
+          if (titleAhead) {
+            titleAhead = false;
             document.body.dataset.scene = 'title';
             frontDoor.showTitle(save.data.bestCred);
           } else {
             document.body.dataset.scene = 'play';
           }
+          // Opened (or reloaded, or back from a lost GPU) with the phone upright: no change event follows to say so.
+          frontDoor.rotate.check();
         }
         if (nightRun?.phase==='brief'&&!broadcast?.open)broadcast?.show();
         host.whenLive(() => loop.start());

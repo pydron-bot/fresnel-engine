@@ -7,6 +7,7 @@
  * wanted/sim speed, jump to landmarks, and launch live city scenarios on demand.
  */
 import * as THREE from 'three/webgpu';
+import { delegateTaps } from '../../src/index';
 import type { CurbsideWeatherMode } from './curbsidePhase6';
 
 export interface ObserveCamState {
@@ -322,6 +323,8 @@ export class ObserveSandbox {
     dnBtn.addEventListener('pointercancel', clrUp);
     this.elevEl.append(upBtn, dnBtn);
     document.body.appendChild(this.elevEl);
+    // The drawer answers while the other thumb flies.
+    this.cleanups.push(delegateTaps(this.root));
 
     this.attachListeners();
   }

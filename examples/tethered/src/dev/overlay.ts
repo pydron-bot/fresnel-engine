@@ -308,6 +308,12 @@ export class DebugOverlays {
 
   // ------------------------------------------------------------ hooks
 
+  /** The renderer was built again (the GPU was lost): draw in its scene. */
+  attach(renderer: Renderer): void {
+    this.renderer = renderer;
+    if (this.built) renderer.scene.add(this.group);
+  }
+
   /** Top of the frame (before the sim steps). */
   begin(now: number): void {
     if (!on.perf) return;

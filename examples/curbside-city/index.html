@@ -20,7 +20,8 @@
         /* The left half only: the ❚❚ pause button (#cs-hud .hud-pause, 44px) owns the top centre on every device. */
         max-width: calc(50vw - 34px - max(10px, env(safe-area-inset-left, 10px)));
       }
-      #topbar button { pointer-events: auto; touch-action: manipulation; }
+      /* `none`: with `manipulation` a second finger can start a pinch, which cancels both thumbs' presses. */
+      #topbar button { pointer-events: auto; touch-action: none; }
       body:not([data-engine-tools]) .engine-tool,
       body:not([data-engine-tools]) #auto-btn:not(.auto-on) { display: none; }
       #topbar .action svg { width: 22px; height: 22px; pointer-events: none; }
@@ -118,6 +119,7 @@
         display: none !important;
       }
       #weapon-hud {
+        touch-action: none;
         position: fixed;
         right: max(10px, env(safe-area-inset-right, 10px));
         /* Under #speedo, whatever its height (game.ts measures it into --speedo-bottom). */

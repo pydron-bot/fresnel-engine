@@ -1,5 +1,13 @@
 # Curbside
 
+## [0.99.29] - 2026-12-24 — Two thumbs
+
+The camera button, and every other button, answers a second thumb while you hold the accelerator or the stick.
+
+The game pauses when you switch away, and asks you to turn the phone if you open it upright. Sound comes back after a call.
+
+If your phone takes the graphics away in the background, Curbside waits until you come back, then picks up where you were, even when loading is slow. If it happens twice in a row, choose between starting again and lighter graphics. Both bring you back where you were.
+
 ## [0.99.28] - 2026-12-24 — Your runs, replayed
 
 Replay shows your own After Hours runs again. Since December 20 it had looked for them in the wrong place and showed the example route instead. The runs themselves were saved all along: open Replay and your fastest are there.
