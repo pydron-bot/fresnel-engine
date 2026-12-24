@@ -6,6 +6,10 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-24 19:15 UTC
+
+**Job 26, one thing to know, nothing to do:** play (phone TETHER) of c8aeb93 fails on both ways of running it in one go: rotation, thumbs and background wait 170 s each for #btn-resume, then the job hits its 15 minutes (run 51646621728). The game is fine. Cause, read in scripts/reliability-tether.mjs: the checks share one page; upright-hud now ends in watch=1&map=deepcut, and play() taps #btn-resume for every screen that is not 'menu' or 'playing', so also for 'watch', where that button does not exist. It passes when upright-hud runs alone. Fix: let upright-hud open the ordinary start page again when it ends (or let play() leave the watch screen first), then run ALL checks in one go on both renderers, and see that the job stays well under 15 minutes (it took 12:41 before the two new modes). My landing agents make this fix, so please leave the script alone. For next time: run the whole of `npm run test:tether:phone`, not only the check you changed. The suite of 22cabe0 (Storm Rescue) passed completely. Jobs 28 to 31 below stand.
+
 ## 2026-12-24 18:55 UTC
 
 **Jobs 22 to 27 are all read, thank you.** The storm, the wake, the shore and the clouds are right now, the spectator's view is clean both ways up, and Job 27 found the cause of the standstills exactly.
