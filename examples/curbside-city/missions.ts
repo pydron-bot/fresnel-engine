@@ -445,6 +445,8 @@ export class ActivityProgress {
 
 /** The vehicle each Borrowed Blues duty is driven in; duty ends on leaving it. */
 export const SERVICE_VEHICLES = { fire: 'firetruck', tow: 'tow_truck', icecream: 'ice_cream_van', garbage: 'garbage_truck' } as const;
+/** What each round is called while you are on it. */
+export const SERVICE_NAMES = { none: '', fire: 'Fire duty', tow: 'Tow round', icecream: 'Ice cream round', garbage: 'Bin round' } as const;
 
 /** Side Jobs (Taxi Fares, Borrowed Blues Fire/Tow/IceCream/Garbage, VIPERS Turf Respect). */
 export class SideJobsEngine {

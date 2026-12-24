@@ -59,9 +59,12 @@ export * from './sky/lightning';
 export { buildContrailRenderer, type ContrailRenderer, type ContrailDrawState } from './sky/contrails';
 export { decodeStarCatalog, STAR_COUNT, type StarCatalog } from './sky/starCatalog';
 
-// ---- Water: Crest lake, planar mirror water, stream, ripples, mud, 3D fluid
+// ---- Water: Crest lake, open sea, storm sea and wakes, stream, ripples, mud, 3D fluid
 export * from './water/water';
 export * from './water/ocean';
+export * from './sky/cloudSheet';
+export * from './water/stormSea';
+export * from './water/foamField';
 export * from './water/waterMesh';
 export * from './water/stream';
 export * from './water/ripples';
@@ -85,6 +88,9 @@ export * from './foliage/hyperTextures';
 export * from './foliage/hyperTrees';
 export * from './foliage/hyperUndergrowth';
 export * from './foliage/hyperBiomes';
+export * from './foliage/foliageTiles';
+export * from './foliage/foliageKinds';
+export * from './foliage/foliageField';
 
 // ---- Lighting: probe GI, area/festoon lights, clustered forward lights, virtual shadow maps
 export * from './lighting/gi';
