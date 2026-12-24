@@ -215,6 +215,8 @@ export interface CityLifeStepDeps {
   collide?: (x: number, z: number) => { x: number; z: number };
   /** The player's stars: the police have no time for anybody else. */
   wanted?: number;
+  /** Something bigger is going on (`events/`): no new street scene beside it. */
+  eventful?: boolean;
   /** A valley of country roads, not a town. */
   mountain?: boolean;
   mapId?: CurbsideMapId;
@@ -488,7 +490,7 @@ export class LivingCityDirector {
     this.placeLife.stepPlaces(deps);
 
     // 2. Street life: each kind on a clock of its own, up to two at once.
-    this.nextAmbientTimer -= dt;
+    this.nextAmbientTimer = deps.eventful ? Math.max(this.nextAmbientTimer, 5) : this.nextAmbientTimer - dt;
     if (this.nextAmbientTimer <= 0 && deps.graph.edges.length > 0) {
       const on = this.activeScenes.filter((s) => !BACKGROUND.has(s.kind) && AMBIENT.some((k) => k.kind === s.kind));
       const due = on.length >= 2 ? [] : AMBIENT.filter((k) =>

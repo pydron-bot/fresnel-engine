@@ -415,7 +415,7 @@ export const CRIME: readonly CurbsideEvent[] = [
       const at = s.spot({ min: 50, max: 105, length: 30 });
       if (!at) return null;
       const second = pointAhead(s.deps.graph, at.edge, at.t, -6.5) ?? at;
-      const racers = [s.car(['sports', 'muscle'], at, 3.4), s.car(['muscle', 'sports', 'compact'], second.edge === at.edge && second.t > 0 ? second : { edge: at.edge, t: Math.max(0.02, at.t - 6.5 / at.edge.length) }, 0.4)].filter((r) => r !== null);
+      const racers = [s.car(['sports', 'muscle', 'compact'], at, 3.4), s.car(['muscle', 'sports', 'compact', 'sedan'], second.edge === at.edge && second.t > 0 ? second : { edge: at.edge, t: Math.max(0.02, at.t - 6.5 / at.edge.length) }, 0.4)].filter((r) => r !== null);
       return racers.length === 2 ? streetRace(s, at, racers) : null;
     },
   },

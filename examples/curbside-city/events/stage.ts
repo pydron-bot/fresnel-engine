@@ -76,7 +76,7 @@ export interface SpotWish {
 
 /** Further off than this nobody makes out a car appearing, m. */
 const TOO_FAR_TO_SEE = 95;
-const FAR_CAR = 36;
+const FAR_CAR = 28;
 /** Leftovers are cleared out of sight, or after this long whether or not, s. */
 const LITTER_SECONDS = 45;
 

@@ -140,6 +140,11 @@ export class CurbsideEvents {
     return this.director.intensity;
   }
 
+  /** A big one is on. */
+  get eventful(): boolean {
+    return this.director.live.some((l) => l.track === 'big');
+  }
+
   /** Hear of every start and end (the score, the achievements, a mission). */
   listen(fn: (n: EventNotice) => void): () => void {
     return this.director.listen(fn);

@@ -3783,6 +3783,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         if (!scannerBarEl) return;
         scannerBarEl.textContent = text;
         scannerBarEl.style.display = 'block';
+        wantedDirector.lastScannerLine = text;
+        wantedDirector.scannerTimer = 7;
         radioAudio.playScannerPip();
       },
       say: (who, text, seconds) => showDialogue(who, text, seconds),
@@ -8118,6 +8120,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         clearWalk,
         collide: (x, z) => collision.resolveCircle(x, z, 0.3),
         wanted: wantedDirector.stars,
+        eventful: events.eventful,
         mountain: place.life.wild,
         mapId: currentMapId,
         places: lifePlaces,
