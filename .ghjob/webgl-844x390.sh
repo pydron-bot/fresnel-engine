@@ -1,0 +1,2 @@
+mkdir -p /tmp/scratch/wide; npm run build:demo > /tmp/scratch/wide/build.log 2>&1 || { tail -30 /tmp/scratch/wide/build.log; exit 9; }
+node scripts/bench.mjs --page=curbside-city --backend=webgl --tiers=phone --scenarios=idle,combat,chase,fpview,hoodview,chaseview,fpboom --quick --ci --budget=0 --draw-budget=165 --tri-budget=310000 --viewport=844x390 --timeout=1500 --out=/tmp/scratch/wide 2>&1 | grep -E 'phone|budget|over|FAIL|fail' | cut -c1-170 | tail -40; exit ${PIPESTATUS[0]}
