@@ -1,0 +1,1 @@
+git fetch -q origin main; git worktree add -q /tmp/m FETCH_HEAD; ln -s $PWD/node_modules /tmp/m/node_modules; cd /tmp/m; npm run build:tether 2>&1 | tail -1; echo MAIN; node /tmp/scratch/tether-land/online-probe/browser.mjs solo

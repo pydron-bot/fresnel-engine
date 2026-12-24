@@ -1,0 +1,1 @@
+npm run build:tether 2>&1 | tail -1; echo == drop; node /tmp/scratch/tether-land/online-probe/browser.mjs drop; echo == pace; node /tmp/scratch/tether-land/online-probe/browser.mjs pace; echo == rooms; SKEY=tethered.settings node /tmp/scratch/tether-land/online-probe/browser.mjs rooms
