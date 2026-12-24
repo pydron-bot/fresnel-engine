@@ -58,10 +58,10 @@ def ferris_frame():
             for t in (.3, .55, .78):
                 tube((x*(1-t), 1.2+(HUB-1.2)*t, z*(1.9-.9*t)), (-x*(1-t), 1.2+(HUB-1.2)*t, z*(1.9-.9*t)), .12, 'steel', 4)
             # A line of light up each leg.
-            tube((x*1.0, 1.4, z*1.9+(.55 if z > 0 else -.55)), (0, HUB, z+(.36 if z > 0 else -.36)), .08, 'npink' if x < 0 else 'ncyan', 4)
+            tube((x*1.0, 1.4, z*1.9+(.55 if z > 0 else -.55)), (0, HUB, z+(.36 if z > 0 else -.36)), .16, 'npink' if x < 0 else 'ncyan', 4)
         tube((0, HUB, z), (0, HUB, z*1.35), 1.3, 'gold', 14, 1.0, True)
         for k in range(3):
-            ring((0, HUB, z*1.36), 1.7+k*.8, .13, NEONS[k], 20)
+            ring((0, HUB, z*1.36), 1.7+k*.8, .22, NEONS[k], 20)
     tube((0, HUB, -2.8), (0, HUB, 2.8), .55, 'dark', 10)
     # The platform: two steps, the gates, a booth with a striped roof.
     lathe(0, 0, [(9, 0), (9, .3), (8.4, .3), (8.4, .6), (0, .6)], 'marble', 24, False)
@@ -82,8 +82,8 @@ def ferris_wheel():
     for z in (-1.5, 1.5):
         ring((0, 0, z), WHEEL, .34, 'steel', n)
         ring((0, 0, z), WHEEL-2.6, .2, 'steel', n)
-        ring((0, 0, z*1.16), WHEEL, .15, 'npink', n)
-        ring((0, 0, z*1.16), WHEEL-2.6, .13, 'ncyan', n)
+        ring((0, 0, z*1.16), WHEEL, .34, 'npink', n)
+        ring((0, 0, z*1.16), WHEEL-2.6, .26, 'ncyan', n)
         for i in range(CARS):
             a, b = 2*pi*i/CARS, 2*pi*(i+.5)/CARS
             tube((cos(a)*1.1, sin(a)*1.1, z*1.1), (cos(a)*WHEEL, sin(a)*WHEEL, z), .1, 'steel', 4)
@@ -91,7 +91,7 @@ def ferris_wheel():
             tube((cos(b)*WHEEL, sin(b)*WHEEL, z), (cos(a+2*pi/CARS)*(WHEEL-2.6), sin(a+2*pi/CARS)*(WHEEL-2.6), z), .07, 'steel', 4)
             for k in range(6):
                 r = 3.6+k*2.6
-                pane(cos(a)*r, sin(a)*r, z*1.16, .34, .34, NEONS[(i+k) % 4], 0 if z > 0 else pi)
+                pane(cos(a)*r, sin(a)*r, z*1.16, .6, .6, NEONS[(i+k) % 4], 0 if z > 0 else pi)
     for i in range(CARS):
         a = 2*pi*i/CARS
         tube((cos(a)*WHEEL, sin(a)*WHEEL, -1.7), (cos(a)*WHEEL, sin(a)*WHEEL, 1.7), .12, 'dark', 6)
