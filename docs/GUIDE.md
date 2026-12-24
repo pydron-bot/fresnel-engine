@@ -1785,7 +1785,9 @@ empty instanced meshes drawn with one instance — then restores them. `runtimeE
 It compiles **in parallel** (since 6.5.1): "record" frames walk the whole chain — shadow maps, pre-passes, the scene
 pass's MRT targets, the post quads — preparing each object exactly as for drawing but drawing nothing, and hand every
 pipeline to the backend's async creation (`createRenderPipelineAsync`; WebGL 2: `KHR_parallel_shader_compile`), so the
-GPU process compiles them on its worker threads while the main thread stays free. The objects are added over
+GPU process compiles them on its worker threads while the main thread stays free. Where WebGL 2 lacks that extension
+(`pipeline.parallelCompile` is false), every program is asked for first and its result only after, so the browser can
+compile while the page builds. The objects are added over
 `batches` record frames (default 6) with a yield between them, which splits the main-thread part (node builds, WGSL)
 into several tasks so a loading bar repaints; `onProgress(done, total, phase)` reports `'build'` then `'compile'`.
 Then `frames` normal frames draw with every pipeline ready, and (`awaitGpu`, default) it waits for the GPU to finish

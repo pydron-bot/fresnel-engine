@@ -9993,6 +9993,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           timer.note('compiled while building', r.compiledDuringBuild);
           timer.note('tier', pipeline.tier);
           timer.note('backend', pipeline.isWebGPU ? 'webgpu' : 'webgl');
+          timer.note('parallel compile', pipeline.parallelCompile ? 'yes' : 'no');
         }
       } finally {
         const wasFirst = firstPrewarm;
