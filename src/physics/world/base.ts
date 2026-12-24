@@ -54,6 +54,9 @@ export interface JointDef {
   force: number;
 }
 
+/** A motor going slower than this, m/s or rad/s, has arrived. */
+const CREEP = 0.002;
+
 export interface MassInfo {
   mass: number;
   volume: number;
@@ -571,7 +574,11 @@ export abstract class PhysicsWorldBase implements PhysicsWorld {
   }
 
   jointState(joint: JointId): JointState {
-    const d = this.jointDefs[this.jointSlot(joint)]!, ka = d.a * 7, kb = d.b * 7, q = this.poses;
+    return this.stateOf(this.jointDefs[this.jointSlot(joint)]!);
+  }
+
+  private stateOf(d: JointDef): JointState {
+    const ka = d.a * 7, kb = d.b * 7, q = this.poses;
     if (d.kind === 'fixed' || d.kind === 'ball') return { position: 0, speed: 0 };
     const pa: V3 = [0, 0, 0], pb: V3 = [0, 0, 0], u: V3 = [0, 0, 0], va = new Vector3(), vb = new Vector3();
     rotate(q, ka + 3, d.anchorA[0], d.anchorA[1], d.anchorA[2], pa, 0);
@@ -731,6 +738,7 @@ export abstract class PhysicsWorldBase implements PhysicsWorld {
     this.kinematics();
     for (const c of [...this.people].sort((a, b) => a.id - b.id)) c.update(this.fixedStep);
     this.float();
+    this.motors();
     this.solve();
     for (const slot of this.pushed) this.force.fill(0, slot * 6, slot * 6 + 6);
     this.pushed.length = 0;
@@ -743,6 +751,15 @@ export abstract class PhysicsWorldBase implements PhysicsWorld {
     this.report();
     for (const c of this.people) c.settle();
     for (const f of this.listeners.after) f({ tick: this.tick, time: this.time, step: this.fixedStep });
+  }
+
+  /** A motor that is still turning something keeps it awake, however slowly it goes. */
+  private motors(): void {
+    for (const d of this.jointDefs) {
+      if (!d || (d.kind !== 'hinge' && d.kind !== 'slider') || !d.motor) continue;
+      const awake = [d.a, d.b].filter((s) => this.defs[s]!.kind === 'dynamic' && !this.isAsleep(s));
+      if (awake.length && Math.abs(this.stateOf(d).speed) > CREEP) for (const s of awake) this.rouse(s);
+    }
   }
 
   private kinematics(): void {

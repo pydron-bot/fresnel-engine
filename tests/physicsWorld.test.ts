@@ -1,4 +1,6 @@
 /** One suite of behaviour for the common physics interface, run against every backend. */
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import * as Rapier from '@dimforge/rapier3d-deterministic-compat';
 import { Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
@@ -241,6 +243,35 @@ describe.each(backends)('physics world: %s', (name, make) => {
       expect(inside[0].normal.y).toBeCloseTo(1, 2);
       expect(w.overlap(ball, [5, 2.6, 0])).toEqual([]);
       expect(w.overlap(box1, [2, 1, 0], null, { sensors: true }).map((o) => o.body)).toEqual([ids.zone]);
+      w.dispose();
+    });
+    it('agree with each other: a shape swept to where it touches is clear just before and overlaps just after', async () => {
+      const w = await make();
+      let seed = 5;
+      const r = (from: number, to: number): number => from + ((seed = (seed * 16807) % 2147483647) / 2147483647) * (to - from);
+      const shape = (k: number): PhysicsShape =>
+        [
+          { kind: 'box', size: [r(0.2, 1), r(0.2, 1), r(0.2, 1)] } as const, { kind: 'sphere', radius: r(0.1, 0.6) } as const, { kind: 'capsule', radius: r(0.1, 0.3), height: r(0.7, 1.4) } as const,
+          { kind: 'convex', points: Array.from({ length: 36 }, () => r(-0.6, 0.6)) } as const,
+        ][k % 4];
+      const quat = (): [number, number, number, number] => [r(-1, 1), r(-1, 1), r(-1, 1), r(0.1, 1)];
+      let hits = 0;
+      for (let i = 0; i < 160; i++) {
+        const target = w.addBody({ kind: 'static', shape: shape(i), position: [r(-0.3, 0.3), r(-0.3, 0.3), r(-0.3, 0.3)], rotation: quat() });
+        const mover = shape(Math.floor(i / 4)), turn = quat(), from = new Vector3(r(-1, 1), r(-1, 1), r(-1, 1)).setLength(4), d = from.clone().negate().normalize();
+        const hit = w.castShape(mover, from, turn, d, 8);
+        if (hit) {
+          hits++;
+          expect(hit.body).toBe(target);
+          expect(hit.normal.dot(d), `pair ${i}`).toBeLessThan(0.001);
+          expect(w.overlap(mover, from.clone().addScaledVector(d, hit.distance - 0.01), turn), `pair ${i} before`).toEqual([]);
+          const deep = w.overlap(mover, from.clone().addScaledVector(d, hit.distance + 0.05), turn);
+          expect(deep.length + Number(hit.normal.dot(d) > -0.2), `pair ${i} after`).toBeGreaterThan(0);
+          for (const o of deep) expect(w.overlap(mover, from.clone().addScaledVector(d, hit.distance + 0.05).addScaledVector(o.normal, o.depth + 0.002), turn), `pair ${i} parted`).toEqual([]);
+        }
+        w.removeBody(target);
+      }
+      expect(hits).toBeGreaterThan(120);
       w.dispose();
     });
     it('see a body where it was just put, and not where it was removed', async () => {
@@ -654,6 +685,19 @@ describe.each(backends)('physics world: %s', (name, make) => {
       expect(p.y).toBeCloseTo(3, 3);
       w.dispose();
     });
+    it('stays awake while a motor turns, however slowly, and sleeps when it has arrived', async () => {
+      const w = await make();
+      const post = w.addBody(box([0.1, 0.1, 0.1], [0, 0, 0], { kind: 'static' }));
+      const lift = w.addBody(box([1, 1, 1], [0, 2, 0])), arm = w.addBody(box([1, 0.1, 0.1], [5, 2, 0]));
+      w.addJoint({ kind: 'slider', a: post, b: lift, anchor: [0, 2, 0], axis: [0, 1, 0], limits: [0, 0.2], motor: { speed: 0.04, force: 1e5 } });
+      const hinge = w.addJoint({ kind: 'hinge', a: post, b: arm, anchor: [5, 2, 0], axis: [0, 0, 1], motor: { speed: 0.05, force: 1e5 } });
+      w.advance(240);
+      expect(at(w, lift).y).toBeCloseTo(2.16, 1);
+      w.advance(360);
+      expect(w.jointState(hinge).position).toBeCloseTo(0.5, 2);
+      expect([at(w, lift).y > 2.19, w.asleep(lift), w.asleep(arm)]).toEqual([true, true, false]);
+      w.dispose();
+    });
     it('sleeps, and wakes for a touch, a push or a change underneath', async () => {
       const w = await make();
       ground(w);
@@ -790,5 +834,23 @@ describe.each(backends)('physics world: %s', (name, make) => {
     const w = await make();
     expect(w.backend).toBe(name);
     w.dispose();
+  });
+});
+
+describe('physics world', () => {
+  it('needs no backend it was not given, and says so when it gets something else', async () => {
+    await expect(createRapierWorld({} as never)).rejects.toThrow(/rapier/i);
+    await expect(createRapierWorld(Promise.reject(new Error('offline')))).rejects.toThrow('offline');
+  });
+
+  it('names Rapier only as a type, so no package that leaves it out pays for it', () => {
+    const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? files(join(dir, f.name)) : [join(dir, f.name)]));
+    const src = join(__dirname, '../src');
+    for (const f of files(src)) {
+      const text = readFileSync(f, 'utf8');
+      for (const line of text.replace(/\/\*[^]*?\*\//g, '').split('\n')) if (/(from|import)\s*\(?\s*['"]@dimforge/.test(line)) expect(line, f).toMatch(/^import type |^ .*new TypeError/);
+      // Browsers may round these differently, which would end replays and lockstep.
+      if (f.includes('physics/world') && !f.endsWith('debugView.ts')) expect(text.match(/Math\.(sin|cos|tan|a?sinh?|a?cosh?|atan2?|hypot|pow|exp|log\w*|cbrt|random)\(/), f).toBeNull();
+    }
   });
 });

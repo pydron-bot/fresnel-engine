@@ -503,6 +503,7 @@ function alongX(a: V3): Q4 {
  */
 export async function createRapierWorld(rapier: RapierModule | Promise<RapierModule>, options?: PhysicsWorldOptions): Promise<PhysicsWorld> {
   const module = await rapier;
+  if (typeof module?.World !== 'function' || typeof module.RigidBodyDesc !== 'function') throw new TypeError('This is not a Rapier module: pass import(\'@dimforge/rapier3d-deterministic-compat\')');
   await module.init?.();
   return new RapierWorld(module as unknown as R, options);
 }

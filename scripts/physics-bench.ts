@@ -65,7 +65,7 @@ const yes = (ok: boolean): string => (ok ? 'yes' : 'no');
 interface Running {
   /** Ticks to run and time. */
   ticks: number;
-  /** The numbers this scene is about, once it has run. */
+  /** The numbers this scene is about, once it has run. It may run on, untimed. */
   result(): Record<string, string>;
 }
 interface Scene {
@@ -135,7 +135,14 @@ const scenes: Scene[] = [
           { kind: 'convex', points: [0, e, 0, e, 0, 0, -e, 0, 0, 0, 0, e, 0, 0, -e, 0, -e, 0] } as const,
         ][i % 4],
       }));
-      return { ticks: 600, result: () => ({ 'deepest overlap': mm(deepest(w)), 'fastest at the end': `${fastest(w, list).toFixed(3)} m/s`, asleep: `${list.filter((b) => w.asleep(b)).length} of 400` }) };
+      return {
+        ticks: 600,
+        result: () => {
+          const now = { 'deepest overlap': mm(deepest(w)), 'fastest after 10 s': `${fastest(w, list).toFixed(3)} m/s` };
+          while (w.tick < 1800 && !list.every((b) => w.asleep(b))) w.advance(6);
+          return { ...now, 'all asleep after': w.tick < 1800 ? `${(w.tick / 60).toFixed(0)} s` : 'more than 30 s' };
+        },
+      };
     },
   },
   {
@@ -401,7 +408,7 @@ async function measure(scene: Scene, make: Make): Promise<Row> {
     w.advance();
     times.push(performance.now() - t);
   }
-  const numbers = run.result(), memory = w.stats().memory, end = hash(w);
+  const memory = w.stats().memory, end = hash(w), numbers = run.result();
   w.dispose();
   // Once more, from the same start: the same bits? And from a snapshot half way?
   const again = await make(scene.options), second = await scene.start(again, make), ticks = second.ticks, half = Math.floor(ticks / 2);

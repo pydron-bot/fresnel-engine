@@ -18,7 +18,8 @@ import type { PhysicsWorld, PhysicsWorldOptions } from './types';
 const MARGIN = 0.02;
 /** Closer than this counts as touching. */
 const TOUCHING = 0.002;
-const REST_SPEED = 0.08;
+/** A body whose fastest part stays below this, m/s, for so long, s, may sleep. */
+const REST_SPEED = 0.12;
 const REST_TIME = 0.5;
 const PAIR = 2 ** 21;
 const GROUPS = 8;

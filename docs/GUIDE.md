@@ -1472,6 +1472,28 @@ for (const h of splash ?? []) console.info(h.targetId, h.damage);
 Hitscan respects collider heights for colliders that have a `baseY` (§5.1). Rockets are swept, so they cannot
 tunnel through walls.
 
+### 5.5 `PhysicsWorld`: rigid bodies in 3D
+
+`createPhysicsWorld` (`fresnel-engine/experimental`) simulates boxes, spheres, capsules, convex hulls, height fields and
+meshes, with joints, casts, sensors, water and a walking character. It keeps `CollisionWorld` company, it doesn't replace
+it: use this one for things that tumble, stack, hang or float.
+
+```ts
+const world = createPhysicsWorld({ water: { heightAt: (x, _z, time) => 0.3 * Math.sin(x + time) - 2 } });
+world.addBody({ kind: 'static', shape: { kind: 'box', size: [40, 1, 40] }, position: [0, -0.5, 0] });
+const crate = world.addBody({ shape: { kind: 'box', size: [1, 1, 1] }, position: [0, 4, 0], hitImpulse: 200 });
+const walker = world.addCharacter({ position: [3, 0, 0] });
+world.on('hit', (e) => console.info('hit with', e.impulse, 'N·s'));
+
+// every frame:
+walker.walk(stick.x * 4, stick.y * 4);
+world.step(dt);
+world.pose(crate, mesh.position, mesh.quaternion);
+```
+
+The same calls run on Rapier with `await createRapierWorld(import('@dimforge/rapier3d-deterministic-compat'))`.
+[Physics world](roadmap/physics-world.md) compares the two and says when to pick which.
+
 ---
 
 ## 6. AI
