@@ -1,0 +1,95 @@
+remote: 
+remote: Create a pull request for 'wip/tether-picture-job-probes' on GitHub by visiting:        
+remote:      https://github.com/pydron-bot/fresnel-engine/pull/new/wip/tether-picture-job-probes        
+remote: 
+ghjob: wip/tether-picture-job-probes 47f241c https://github.com/pydron-bot/fresnel-engine/actions/runs/51639451716
+result: completed failure
+---- phone: success (@@@ exit 0), log: /tmp/scratch/ci-results/job-tether-picture-probes-phone.log
+@@@ start
+webgl: open after 5.5 s
+ok   portrait (19.2 s)
+ok   budgets (61.3 s)
+ok   upright-hud (65.2 s)
+ok   rotation (7.9 s)
+ok   thumbs (12.5 s)
+ok   background (2.9 s)
+ok   loss (30.5 s)
+ok   loss-hidden (16.3 s)
+webgl: all passed
+---- leakhigh: success (@@@ exit 0), log: /tmp/scratch/ci-results/job-tether-picture-probes-leakhigh.log
+match 2 {"meshes":0,"geos":490,"heapMB":26.6,"map":"yard","geometries":209,"textures":100,"attributes":628,"total":216798523,"programs":233,"live":309,"L":{"shellGeo":4,"beaconBaseGeo":4,"beaconSpireGeo":4,"podShellGeo":4,"podNoseGeo":4,"unitBox":35,"rocketGeo":4,"empGeo":4,"mortarGeo":4,"stickyGeo"
+match 3 {"meshes":0,"geos":535,"heapMB":33.3,"map":"deepcut","geometries":237,"textures":109,"attributes":717,"total":237698153,"programs":221,"live":440,"L":{"shellGeo":4,"beaconBaseGeo":4,"beaconSpireGeo":4,"podShellGeo":4,"podNoseGeo":4,"unitBox":35,"rocketGeo":4,"empGeo":4,"mortarGeo":4,"stickyG
+match 4 {"meshes":0,"geos":538,"heapMB":33.4,"map":"smelter","geometries":217,"textures":110,"attributes":678,"total":237426403,"programs":225,"live":359,"L":{"shellGeo":4,"beaconBaseGeo":4,"beaconSpireGeo":4,"podShellGeo":4,"podNoseGeo":4,"unitBox":35,"rocketGeo":4,"empGeo":4,"mortarGeo":4,"stickyG
+match 5 {"meshes":0,"geos":545,"heapMB":33.4,"map":"yard","geometries":217,"textures":110,"attributes":654,"total":236585603,"programs":221,"live":315,"L":{"shellGeo":4,"beaconBaseGeo":4,"beaconSpireGeo":4,"podShellGeo":4,"podNoseGeo":4,"unitBox":35,"rocketGeo":4,"empGeo":4,"mortarGeo":4,"stickyGeo"
+match 6 {"meshes":0,"geos":584,"heapMB":36.7,"map":"deepcut","geometries":249,"textures":111,"attributes":748,"total":238754277,"programs":221,"live":445,"L":{"shellGeo":4,"beaconBaseGeo":4,"beaconSpireGeo":4,"podShellGeo":4,"podNoseGeo":4,"unitBox":35,"rocketGeo":4,"empGeo":4,"mortarGeo":4,"stickyG
+match 7 {"meshes":0,"geos":578,"heapMB":35.4,"map":"smelter","geometries":229,"textures":111,"attributes":709,"total":238133553,"programs":225,"live":359,"L":{"shellGeo":4,"beaconBaseGeo":4,"beaconSpireGeo":4,"podShellGeo":4,"podNoseGeo":4,"unitBox":35,"rocketGeo":4,"empGeo":4,"mortarGeo":4,"stickyG
+match 8 {"meshes":0,"geos":585,"heapMB":35.7,"map":"yard","geometries":222,"textures":111,"attributes":667,"total":237272401,"programs":221,"live":304,"L":{"shellGeo":4,"beaconBaseGeo":4,"beaconSpireGeo":4,"podShellGeo":4,"podNoseGeo":4,"unitBox":35,"rocketGeo":4,"empGeo":4,"mortarGeo":4,"stickyGeo"
+match 9 {"meshes":0,"geos":624,"heapMB":38.5,"map":"deepcut","geometries":249,"textures":111,"attributes":748,"total":239071989,"programs":221,"live":440,"L":{"shellGeo":4,"beaconBaseGeo":4,"beaconSpireGeo":4,"podShellGeo":4,"podNoseGeo":4,"unitBox":35,"rocketGeo":4,"empGeo":4,"mortarGeo":4,"stickyG
+console: [
+ "warning Service Worker registration blocked by Playwright",
+ "warning Game offline installation unavailable TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at l (http://127.0.0.1:34147/assets/register-DuQdnsg9.js:1:1520)"
+]
+---- leakgl: success (@@@ exit 0), log: /tmp/scratch/ci-results/job-tether-picture-probes-leakgl.log
+match 1 {"meshes":0,"geos":442,"heapMB":26.8,"map":"yard","geometries":329,"textures":88,"attributes":824,"total":163650661,"programs":84,"live":1252,"L":{"pickupRingGeo":33},"prewarm":0,"draws":448,"tris":132437,"pipelines":49}
+match 2 {"meshes":0,"geos":454,"heapMB":27.9,"map":"yard","geometries":335,"textures":88,"attributes":836,"total":163739637,"programs":84,"live":1263,"L":{"unitBox":4,"pickupRingGeo":33},"prewarm":0,"draws":622,"tris":146815,"pipelines":49}
+match 3 {"meshes":0,"geos":472,"heapMB":32.4,"map":"yard","geometries":335,"textures":88,"attributes":836,"total":163778245,"programs":84,"live":1263,"L":{"unitBox":4,"pickupRingGeo":33},"prewarm":0,"draws":479,"tris":135345,"pipelines":49}
+match 4 {"meshes":0,"geos":484,"heapMB":30.7,"map":"yard","geometries":335,"textures":88,"attributes":836,"total":163829781,"programs":84,"live":1273,"L":{"unitBox":4,"pickupRingGeo":33},"prewarm":0,"draws":505,"tris":137853,"pipelines":49}
+match 5 {"meshes":0,"geos":499,"heapMB":31.7,"map":"yard","geometries":335,"textures":88,"attributes":836,"total":163875749,"programs":84,"live":1253,"L":{"unitBox":4,"pickupRingGeo":33},"prewarm":0,"draws":449,"tris":132437,"pipelines":49}
+match 6 {"meshes":0,"geos":511,"heapMB":33.1,"map":"yard","geometries":335,"textures":88,"attributes":836,"total":163967413,"programs":84,"live":1263,"L":{"unitBox":4,"pickupRingGeo":33},"prewarm":0,"draws":644,"tris":149363,"pipelines":49}
+match 7 {"meshes":0,"geos":532,"heapMB":35.1,"map":"yard","geometries":335,"textures":88,"attributes":836,"total":164015253,"programs":84,"live":1253,"L":{"unitBox":4,"pickupRingGeo":33},"prewarm":0,"draws":556,"tris":142063,"pipelines":49}
+match 8 {"meshes":0,"geos":547,"heapMB":36.1,"map":"yard","geometries":335,"textures":88,"attributes":836,"total":164089813,"programs":84,"live":1253,"L":{"unitBox":4,"pickupRingGeo":33},"prewarm":0,"draws":606,"tris":146313,"pipelines":49}
+console: [
+ "warning Service Worker registration blocked by Playwright",
+ "warning Game offline installation unavailable TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at l (http://127.0.0.1:45465/assets/register-DuQdnsg9.js:1:1520)"
+]
+---- sound: success (@@@ exit 0), log: /tmp/scratch/ci-results/job-tether-picture-probes-sound.log
+  left 3 m, standing at 60,60 {"left":-27.2,"right":-45.8}
+--- /tmp/main firefox
+firefox 155.0 positionX in AudioListener false in PannerNode true
+  own {"left":-25.2,"right":-25.2}
+  right 10 m {"left":-49.3,"right":-30.8}
+  left 10 m {"left":-30.8,"right":-49.3}
+  ahead 5 m {"left":-31.1,"right":-31.1}
+  ahead 20 m {"left":-37.2,"right":-37.2}
+  ahead 40 m {"left":-41.7,"right":-41.7}
+  ahead 80 m {"left":-46.9,"right":-46.9}
+  left 3 m, standing at the origin {"left":-27.3,"right":-45.8}
+  left 3 m, standing at 60,60 {"left":-27.3,"right":-45.8}
+---- boot: failure (@@@ exit 1), log: /tmp/scratch/ci-results/job-tether-picture-probes-boot.log
+    triggerUncaughtException(
+    ^
+
+page.evaluate: TypeError: Cannot read properties of null (reading 'dispatchEvent')
+    at eval (eval at evaluate (:311:30), <anonymous>:1:62)
+    at UtilityScript.evaluate (<anonymous>:313:16)
+    at UtilityScript.<anonymous> (<anonymous>:1:44)
+    at /home/runner/work/fresnel-engine/fresnel-engine/scripts/zz/frontier.mjs:39:22 {
+  log: []
+}
+
+Node.js v24.24.0
+---- leakmaps: success (@@@ exit 0), log: /tmp/scratch/ci-results/job-tether-picture-probes-leakmaps.log
+match 5 {"meshes":0,"geos":482,"heapMB":29.7,"map":"yard","geometries":189,"textures":91,"attributes":544,"total":193785470,"programs":127,"live":252,"L":{"unitBox":21,"muzzleStarMat":4},"prewarm":20,"draws":101,"tris":124623,"pipelines":74}
+match 6 {"meshes":0,"geos":509,"heapMB":30.6,"map":"deepcut","geometries":221,"textures":92,"attributes":636,"total":205073688,"programs":127,"live":329,"L":{"unitBox":21,"muzzleStarMat":4},"prewarm":20,"draws":139,"tris":262767,"pipelines":74}
+match 7 {"meshes":0,"geos":487,"heapMB":30.8,"map":"smelter","geometries":199,"textures":92,"attributes":595,"total":196008503,"programs":129,"live":274,"L":{"unitBox":21,"muzzleStarMat":4},"prewarm":20,"draws":115,"tris":154177,"pipelines":75}
+match 8 {"meshes":0,"geos":482,"heapMB":30,"map":"yard","geometries":194,"textures":92,"attributes":557,"total":194155300,"programs":127,"live":252,"L":{"unitBox":21,"muzzleStarMat":4},"prewarm":20,"draws":101,"tris":120111,"pipelines":74}
+match 9 {"meshes":0,"geos":509,"heapMB":30.9,"map":"deepcut","geometries":221,"textures":92,"attributes":636,"total":205075192,"programs":127,"live":334,"L":{"unitBox":21,"muzzleStarMat":4},"prewarm":20,"draws":149,"tris":276755,"pipelines":74}
+match 10 {"meshes":0,"geos":487,"heapMB":31.4,"map":"smelter","geometries":199,"textures":92,"attributes":595,"total":196008503,"programs":129,"live":274,"L":{"unitBox":21,"muzzleStarMat":4},"prewarm":20,"draws":108,"tris":145023,"pipelines":75}
+match 11 {"meshes":0,"geos":482,"heapMB":30.5,"map":"yard","geometries":194,"textures":92,"attributes":557,"total":194155300,"programs":127,"live":241,"L":{"unitBox":21,"muzzleStarMat":4},"prewarm":20,"draws":104,"tris":124637,"pipelines":74}
+match 12 {"meshes":0,"geos":509,"heapMB":32.2,"map":"deepcut","geometries":221,"textures":92,"attributes":636,"total":205075192,"programs":127,"live":334,"L":{"unitBox":21,"muzzleStarMat":4},"prewarm":20,"draws":152,"tris":281335,"pipelines":74}
+console: [
+ "warning Service Worker registration blocked by Playwright",
+ "warning Game offline installation unavailable TypeError: Cannot read properties of undefined (reading 'addEventListener')\n    at l (http://127.0.0.1:46745/assets/register-DuQdnsg9.js:1:1520)"
+]
+---- phonegpu: success (@@@ exit 0), log: /tmp/scratch/ci-results/job-tether-picture-probes-phonegpu.log
+@@@ start
+webgpu: open after 9.6 s
+ok   portrait (14.0 s)
+ok   budgets (62.5 s)
+ok   upright-hud (66.2 s)
+ok   rotation (9.7 s)
+ok   thumbs (14.4 s)
+ok   background (2.6 s)
+ok   loss (31.7 s)
+ok   loss-hidden (15.5 s)
+webgpu: all passed

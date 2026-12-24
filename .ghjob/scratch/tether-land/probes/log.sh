@@ -1,0 +1,1 @@
+for n in "$@"; do j=$(gh run view ${RUN:-51639451716} -R pydron-bot/fresnel-engine --json jobs -q ".jobs[]|select(.name==\"check ($n)\")|.databaseId"); echo "##### $n"; gh api repos/pydron-bot/fresnel-engine/actions/jobs/$j/logs | cut -c30- | sed -n '/##\[group\]Run cp .ghjob/,$p' | grep -vE '^(shell|env)|gzip|kB' | cut -c1-1100 | tail -${T:-60}; done
