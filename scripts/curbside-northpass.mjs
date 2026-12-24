@@ -80,13 +80,14 @@ try {
     }));
     assert.ok(stops.length > 150, `only ${stops.length} stops on the park's roads`);
     const seen = [];
-    // What is compiled from here on would have been a hitch in play.
+    // What is compiled from here on would have been a hitch in play. (Not what is compiled beside it: near the road to
+    // Northridge that place is got ready, in the same renderer, `travel/nextPlace.ts`.)
     await page.evaluate(() => {
       const p = window.curbsideDemo.pipeline.renderer._pipelines, { getForRender } = p;
       window.__compiled = [];
       p.getForRender = function (o, ...rest) {
         const n = this.caches.size, out = getForRender.call(this, o, ...rest);
-        if (this.caches.size > n) window.__compiled.push(`${o.object.name || o.object.type} / ${o.material.name || o.material.type} (${window.__at})`);
+        if (this.caches.size > n && !Array.isArray(rest[0])) window.__compiled.push(`${o.object.name || o.object.type} / ${o.material.name || o.material.type} (${window.__at})`);
         return out;
       };
     });

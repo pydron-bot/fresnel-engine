@@ -1072,8 +1072,11 @@ export class WildlifeHerdSystem {
           a.x = playerCar.x + Math.cos(ang) * rad;
           a.z = playerCar.z + Math.sin(ang) * rad;
           if (!this.stands || this.stands(a.x, a.z)) break;
-          // Nowhere to stand that way: out of sight, and again next step.
-          if (tries === 7) a.x = playerCar.x - hdx * 400;
+          // Nowhere to stand that way: out of sight behind, and again next step.
+          if (tries === 7) {
+            a.x = playerCar.x - hdx * 400;
+            a.z = playerCar.z - hdz * 400;
+          }
         }
         a.goalX = a.x + (this.rand() - 0.5) * 16;
         a.goalZ = a.z + (this.rand() - 0.5) * 16;
@@ -1206,8 +1209,9 @@ export class WildlifeHerdSystem {
           }
         }
       }
-      // At the water's edge: back off the way it came, along the shore if it is running.
-      if (this.stands && !sp.flier && (a.x !== wasX || a.z !== wasZ) && !this.stands(a.x, a.z)) {
+      // At the water's edge: back off the way it came, along the shore if it is running. (One already where it may not
+      // stand is let go, or it would never get off.)
+      if (this.stands && !sp.flier && (a.x !== wasX || a.z !== wasZ) && !this.stands(a.x, a.z) && this.stands(wasX, wasZ)) {
         a.x = wasX;
         a.z = wasZ;
         const turn = a.id % 2 ? 0.9 : -0.9, ax = a.awayX * Math.cos(turn) - a.awayZ * Math.sin(turn);
