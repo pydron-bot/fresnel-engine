@@ -195,7 +195,7 @@ const state = (page) => page.evaluate(() => {
     gpu: { geometries: mem.geometries, textures: mem.textures, mb: Math.round((mem.total ?? 0) / 1048576), kinds: Object.fromEntries(Object.entries(mem).filter(([k, v]) => k !== 'total' && v).map(([k, v]) => [k, k.endsWith('Size') ? +(v / 1048576).toFixed(1) : v])), pipelines: d.pipeline.renderer._pipelines?.caches?.size ?? null },
     nodes: document.getElementsByTagName('*').length,
     // The song on the radio, once there is sound.
-    radio: d.audio.context?.state === 'running' ? { station: d.radio.getStationLabel(), song: d.radio.playing.radio } : null,
+    radio: d.audio.context?.state === 'running' ? { station: d.radio.getStationLabel(), song: d.radio.playing.radio, arrivals: d.radio.stings.crossing ?? 0 } : null,
   };
 });
 /** Runs in the page: how much of the road in is left before the car, m (Infinity: not on one). */
@@ -387,6 +387,7 @@ try {
         if (Math.abs(now.hour - last.hour) > 0.5) problems.push(`${leg}: the hour jumped`);
         // (A song may have ended just then: another of the same station's is as good.)
         if (last.radio?.song && (last.radio.station !== now.radio?.station || !now.radio.song)) problems.push(`${leg}: the radio didn't play on (${JSON.stringify(last.radio)} to ${JSON.stringify(now.radio)})`);
+        if (last.radio?.song && now.radio && now.radio.arrivals !== last.radio.arrivals + 1) problems.push(`${leg}: ${now.radio.arrivals - last.radio.arrivals} stings on arriving, not one`);
         console.log(`  the radio: ${last.radio?.song ?? 'silent'}, then ${now.radio?.song ?? 'silent'}`);
       }
       onRoute++;

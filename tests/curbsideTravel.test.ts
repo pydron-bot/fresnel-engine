@@ -122,23 +122,21 @@ describe('the links between places', () => {
     for (const p of gone) expect(['guard_rail', 'delineator', 'welcome_sign', 'deer_sign', 'mailbox_row', 'mailbox_rural']).toContain(p.kind);
   });
 
-  it('the yards keep what stood in them: only the new junctions get their signs', () => {
-    for (const id of ['city', 'lowkey', 'northridge', 'sterling', 'northpass'] as const) {
-      const made = load(id);
-      const linked = withLinks(made);
-      const [g0, g1] = [graphFromMap(made), graphFromMap(linked)];
-      const [f0, f1] = [bakeMapField(made, g0), bakeMapField(linked, g1)];
-      const [p0, p1] = [planMapPowerLines(made, g0, f0), planMapPowerLines(linked, g1, f1)];
-      const before = planMapClutter(made, g0, f0, p0.poles, p0.solids);
-      const off = clearOfLinks(id);
-      const after = planMapClutter(made, g0, f0, p1.poles, p1.solids, g1).filter((c) => off(c.x, c.z));
-      const at = (c: { kind: string; x: number; z: number }) => `${c.kind} ${c.x.toFixed(2)} ${c.z.toFixed(2)}`;
-      const there = new Set(after.map(at));
-      const gone = before.filter((c) => !there.has(at(c)));
-      expect(gone.filter((c) => !c.kind.endsWith('_sign')), id).toEqual([]);
-      expect(gone.length, id).toBeLessThanOrEqual(4);
-      expect(after.length - before.length, id).toBeLessThanOrEqual(4);
-    }
+  it.each(['city', 'lowkey', 'northridge', 'sterling', 'northpass'] as const)('%s: the yards keep what stood in them, only the new junctions get their signs', (id) => {
+    const made = load(id);
+    const linked = withLinks(made);
+    const [g0, g1] = [graphFromMap(made), graphFromMap(linked)];
+    const [f0, f1] = [bakeMapField(made, g0), bakeMapField(linked, g1)];
+    const [p0, p1] = [planMapPowerLines(made, g0, f0), planMapPowerLines(linked, g1, f1)];
+    const before = planMapClutter(made, g0, f0, p0.poles, p0.solids);
+    const off = clearOfLinks(id);
+    const after = planMapClutter(made, g0, f0, p1.poles, p1.solids, g1).filter((c) => off(c.x, c.z));
+    const at = (c: { kind: string; x: number; z: number }) => `${c.kind} ${c.x.toFixed(2)} ${c.z.toFixed(2)}`;
+    const there = new Set(after.map(at));
+    const gone = before.filter((c) => !there.has(at(c)));
+    expect(gone.filter((c) => !c.kind.endsWith('_sign')), id).toEqual([]);
+    expect(gone.length, id).toBeLessThanOrEqual(4);
+    expect(after.length - before.length, id).toBeLessThanOrEqual(4);
   });
 
   it('no stunt ramp of the map as it was made stands on a road laid later', () => {

@@ -15,7 +15,7 @@ Palmera joins the ring between Port Sterling and Low Key once its map is in. Tes
 - Signs at the start of each bridge say where it goes. The name of the town stands on the way in.
 - Fog lies over the water and in the pass. It starts 140 m before the town's limit (`FOG_FROM`), stays clear around the car, and lifts as you come in on the other side.
 - The place's name and the time of day show for six seconds at the edge of the picture. Nothing waits for them.
-- These come with you: the car with its speed, damage, wear and dirt; health, armour, nitro, weapons and ammunition; the stars and the police cars behind you; the cars around you; the hour, the weather and the radio; the camera; and whatever you are holding down.
+- These come with you: the car with its speed, damage, wear and dirt; health, armour, nitro, weapons and ammunition; the stars and the police cars behind you; the cars around you; the hour, the weather and the radio, which plays on; the camera; and whatever you are holding down. A short phrase in the key of the song marks the arrival.
 - With a job, race or fare on, the fog turns you round as before.
 
 From the menu a short drive at dusk covers the change.
