@@ -4,7 +4,8 @@ import type { Pt } from '../curbside-city/workshop/mapFile';
 const activities = new Activities();
 let placement: ((m: MapFile, p: Pt) => void) | undefined;
 import { plantedDistrict } from '../curbside-city/districtPlanting';
-import type { CurbsideMapId } from '../curbside-city/livingCity';
+import type { CurbsideMapId } from '../curbside-city/places/ids';
+import { listWorlds } from './projects';
 let viewer: ReturnType<typeof import('./propPreview').makeViewer> | undefined;
 import { CurbsideDocument } from './curbsideDocument';
 import { STREET_PROP_KINDS, mapExtent, type MapProp, type MapFile } from '../curbside-city/workshop/mapFile';
@@ -16,6 +17,8 @@ const canvas = el<HTMLCanvasElement>('map'),
 const world = el<HTMLSelectElement>('world'),
   search = el<HTMLInputElement>('search'),
   inspector = el('inspector');
+listWorlds(world);
+world.value = 'sterling';
 const status = (message: string) => (el('status').textContent = message);
 type Kind = MapProp['kind'];
 type Selection = { group: 'props' | 'lots' | 'nodes'; index: number };

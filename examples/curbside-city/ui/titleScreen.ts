@@ -7,6 +7,7 @@ import './tokens.css';
 import './menu.css';
 import './title.css';
 import { installOnTitle, offerInstall } from '../install';
+import { placeList, type CurbsideMapId } from '../places/index';
 import { MenuNav, menuButton, onTap, textSetter, type NavItem, type Panel } from '../../../src/index';
 import { FRONT_DOOR_ICONS, type FrontDoorIconName } from './icons';
 import { NOOP_FRONT_DOOR_AUDIO, type FrontDoorAudio, type InputDevice } from './types';
@@ -34,36 +35,18 @@ export interface ShippedWorldEntry {
   place: string;
 }
 
-/** 1:1 with original Curbside `src/world/mapChoice.ts` `WORLDS`. */
-export const SHIPPED_WORLDS: readonly ShippedWorldEntry[] = [
-  { id: 'city', name: 'THE CITY', place: 'the city' },
-  { id: 'lowkey', name: 'LOW KEY', place: 'the island' },
-  { id: 'testlake', name: 'TEST LAKE', hidden: true, place: 'the lake' },
-  { id: 'sterling', name: 'PORT STERLING', place: 'the docks' },
-  { id: 'northridge', name: 'NORTHRIDGE', place: 'the valley' },
-];
+const byTitle = [...placeList].sort((a, b) => a.title.order - b.title.order);
+
+/** 1:1 with original Curbside `src/world/mapChoice.ts` `WORLDS`, and the places added since (`places/`). */
+export const SHIPPED_WORLDS: readonly ShippedWorldEntry[] = byTitle.map(({ id, meta, title }) => ({
+  id, name: meta.name, place: title.place, ...(title.hidden ? { hidden: true } : {}),
+}));
 
 /** 1:1 with original Curbside `src/world/mapChoice.ts` `titleWorlds(here)`. */
 export function titleWorlds(here: string): TitleWorldOffer[] {
-  const SUB: Record<string, string> = {
-    city: here === 'lowkey' ? 'To the mainland' : 'Back to the city',
-    lowkey: 'To the island',
-    sterling: 'To the docks',
-    northridge: 'To the mountains',
-  };
-  const ICON: Record<string, 'sun' | 'peak' | 'map'> = {
-    city: 'map',
-    lowkey: 'sun',
-    northridge: 'peak',
-  };
-  return SHIPPED_WORLDS
-    .filter((w) => !w.hidden && w.id !== here)
-    .map((w) => ({
-      id: w.id,
-      name: w.name,
-      sub: SUB[w.id] ?? 'Another map',
-      icon: ICON[w.id] ?? 'map',
-    }));
+  return byTitle
+    .filter(({ id, title }) => !title.hidden && id !== here)
+    .map(({ id, meta, title }) => ({ id, name: meta.name, sub: title.subFrom?.[here as CurbsideMapId] ?? title.sub, icon: title.icon }));
 }
 
 /** 1:1 with original Curbside `src/ui/scoreHud.ts` `fmt()`. */

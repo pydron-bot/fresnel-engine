@@ -1,14 +1,7 @@
 /**
- * Authentic Curbside Per-Map & Per-District Visual Parity Builder (`examples/curbside-city/curbsideWorld.ts`):
- * Brings Fresnel Engine's Curbside port to true visual parity with Original Curbside across all 4 maps:
- *  - THE CITY: RAINBOW Neon Mile zebra crosswalks, crisp double-yellow road lines,
- *    dense 9-bar zebra crosswalks + white stop bars + painted lane arrows, suspended overhead wire signals,
- *    pitched terracotta hipped roofs (Old Town & Maple Flats), rooftop HVAC/vents/dishes/murals,
- *    and pixel-font striped shopfront awnings (`CAFE`, `PIZZA`, `BAR`, `DINER`, `CLUB`, `PAWN`)!
- *  - LOW KEY ISLAND: Replaces concrete slab with lush tropical combed grass + flowers + sandy beach +
- *    pastel gable/hipped Keys roofs!
- *  - NORTHRIDGE VALLEY: Replaces concrete slab with dark pine forest floor + green town lawns +
- *    3D snow-capped Mountain Relief perimeter ridges + 3,000+ instanced valley conifers + pitched timber roofs!
+ * What Curbside puts over the engine's `MapCityBuilder` on every map: its own paving, ground, sea, forest and island
+ * buildings (`island/`), the arches into its districts, pitched roofs, rooftop kit, awnings, overhead signals and
+ * pigeons. How a map differs is in its place (`places/`), and what only it has is its kit's.
  */
 import { CURBSIDE_VERSION, curbsideAssetUrl } from './curbsideRelease';
 import * as THREE from 'three/webgpu';
@@ -20,29 +13,23 @@ import {
 } from '../../src/index';
 import {
   buildMountainReliefMesh,
-  buildPixelWordQuads,
   drawPixelFontText,
   getMapLotHeight,
   type CityMapFile,
   type MapCityBuilder,
 } from '../../src/kits/urban/index';
 import { ISLAND_ROOF_PALETTE } from './mapStyle';
-import { buildIslandShore } from './islandShore';
 import { buildDistrictLandmarks } from './districtLandmarks';
-import { buildLowKeyFidelity } from './lowKeyBuilder';
-import { buildMapLakeWater } from './mapWater';
-import { buildHarbor } from './sterling';
-import { buildIslandLook } from './island/islandLook';
+import { buildIslandLook, type IslandLook } from './island/islandLook';
 import type { ViewFollower } from '../../src/webgpu/core/instanceCuller';
 import type { Relief } from './island/relief';
 import { coastDistance, sandDistance } from './island/islandField';
 import { waterAt as islandWaterAt } from './island/islandBuoys';
 import type { BarrierSolid } from './island/islandModels';
 import type { ForestSolid } from './island/forest';
-import type { CurbsideMapId } from './livingCity';
+import { placeFor, type CurbsideMapId, type CurbsidePlace } from './places/index';
 
 const SHOP_WORDS = ['CAFE', 'PIZZA', 'BAR', 'DINER', 'CLUB', 'PAWN', 'DELI', 'BOOKS', 'MUSIC', 'HOTEL'];
-const RAINBOW_HEX = [0xff4d88, 0xff9233, 0xffdf33, 0x3ee07b, 0x33d6ff, 0xa855f7];
 
 function hash1(n: number): number {
   let h = Math.imul(n | 0, 1597334677);
@@ -51,13 +38,13 @@ function hash1(n: number): number {
 }
 
 /** Procedural tropical / valley grass CanvasTexture matching Curbside's combed grass + flowers! */
-function makeBiomeGroundTexture(mode: 'lowkey' | 'northridge'): THREE.CanvasTexture {
+function makeBiomeGroundTexture(mode: 'meadow' | 'forest'): THREE.CanvasTexture {
   const s = 512;
   const c = document.createElement('canvas');
   c.width = s; c.height = s;
   const ctx = c.getContext('2d')!;
 
-  if (mode === 'lowkey') {
+  if (mode === 'meadow') {
     ctx.fillStyle = '#5f9c42';
     ctx.fillRect(0, 0, s, s);
     // Warm sunlit grass patches
@@ -142,13 +129,7 @@ function makeAwningAtlasTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-/**
- * Apply authentic Curbside visual parity onto a `MapCityBuilder` scene:
- *  - Replaces concrete ground slab on Low Key / Northridge with true tropical grass or forest/meadow ground
- *  - Upgrades road markings (double-yellow centerlines, dense 9-bar zebra + rainbow Neon Mile crossings, stop bars, lane arrows)
- *  - Adds suspended cable traffic lights, pitched hipped terracotta/timber roofs, rooftop HVAC/mural kits,
- *    pixel-font shop awnings, and Northridge's 3D snow-capped mountain relief + dense valley pine forest!
- */
+/** Dress a built map as Curbside (see the module comment). */
 export function enhanceCurbsideVisualParity(
   scene: THREE.Scene,
   city: MapCityBuilder,
@@ -164,6 +145,8 @@ export function enhanceCurbsideVisualParity(
   tier: QualityTier = 'high',
   backend?: 'webgpu' | 'webgl',
   authoredMap = true,
+  /** The place's own builder, loaded (`CurbsidePlace.kit`). */
+  kit: Awaited<ReturnType<NonNullable<CurbsidePlace['kit']>>> | null = null,
 ): {
   /** Resolves once the map's models are in (await before the first frame). */
   ready: Promise<void>;
@@ -188,6 +171,8 @@ export function enhanceCurbsideVisualParity(
   forestSolids: readonly ForestSolid[];
   /** A country map's mountains and gorges (`island/relief.ts`). */
   relief: Relief | null;
+  /** Its roads, ground field and woods. */
+  island: Pick<IslandLook, 'graph' | 'field' | 'forest'>;
   dispose: () => void;
 } {
   const group = new THREE.Group();
@@ -195,10 +180,9 @@ export function enhanceCurbsideVisualParity(
   scene.add(group);
   const disposables: { dispose: () => void }[] = [];
 
-  // Keep curved yellow centerlines from `MapCityBuilder` on Low Key & Northridge (which have `edge.via` curves);
-  // only replace with straight double-yellow on grid maps (City / Test Lake).
-  const hasCurvedRoads = mapId === 'lowkey' || mapId === 'northridge' || mapId === 'sterling';
-  if (!hasCurvedRoads) {
+  const place = placeFor(mapId);
+  // The builder's own centre lines follow bends; on a grid the paving's double yellow replaces them.
+  if (!place.ground.bends) {
     const legacyYellow = city.group.getObjectByName('city-yellow-lines');
     if (legacyYellow) legacyYellow.visible = false;
   }
@@ -217,8 +201,9 @@ export function enhanceCurbsideVisualParity(
   disposables.push(islandLook);
   const landmarks = authoredMap && typeof window !== 'undefined' ? buildDistrictLandmarks(group, mapId, tier, collision) : null;
   if (landmarks) disposables.push(landmarks);
-  const harbor = authoredMap && mapId === 'sterling' && typeof window !== 'undefined' ? buildHarbor(group, data.lots, collision) : null;
-  if (harbor) disposables.push(harbor);
+  // What only this place has (its cottages, its cranes).
+  const own = kit?.({ parent: group, map: data, tier, collision, authored: authoredMap });
+  if (own) disposables.push(own);
   // 6.10.1: the City's ground is the original's too (its yards, then the shore and the sea out to the fog): not the
   // builder's paved plane over the whole map and its bay ring.
   for (const name of ['city-sidewalk-base', 'city-bay-ring']) {
@@ -227,14 +212,11 @@ export function enhanceCurbsideVisualParity(
     o?.geometry.dispose();
   }
 
-  // 1. Apply lush authentic combed grass + wildflowers / pine-needle forest texture to Low Key / Northridge land polygon!
-  let shore: ReturnType<typeof buildIslandShore> = null;
-  let lakeWater: ReturnType<typeof buildMapLakeWater> = null;
-  let lowKeyFid: ReturnType<typeof buildLowKeyFidelity> | null = null;
+  // 1. The land under the island's ground: combed grass and wildflowers, or a forest floor.
   let mtnRelief: ReturnType<typeof buildMountainReliefMesh> = null;
-
-  if (mapId === 'lowkey' || mapId === 'northridge' || mapId === 'testlake' || mapId === 'sterling') {
-    const biomeTex = makeBiomeGroundTexture(mapId === 'northridge' ? 'northridge' : 'lowkey');
+  const { biome, relief: mountains } = place.ground;
+  if (biome) {
+    const biomeTex = makeBiomeGroundTexture(biome);
     biomeTex.repeat.set(1, 1); // biome-land-surface already has world-meter UVs (1 tile = 24m)
     disposables.push(biomeTex);
     const biomeMat = new THREE.MeshStandardNodeMaterial({
@@ -249,190 +231,23 @@ export function enhanceCurbsideVisualParity(
       landMesh.material = biomeMat;
     }
     // The original's ground draws the land, the beach, the sea and the lakes now (`island/islandGround.ts`).
-    const ownGround = islandLook.ground !== null;
-    if (ownGround) city.group.getObjectByName('island-sea-plane')?.removeFromParent();
-
-    // 6.8.0 + Task 17 water addendum: Low Key beach + animated sea (waves, swash, foam, sun glints, shallows caustics)
-    shore = mapId === 'lowkey' && !ownGround ? buildIslandShore(data.surfaces as unknown as Parameters<typeof buildIslandShore>[0], tier) : null;
-    if (shore) {
-      const builderSand = city.group.getObjectByName('biome-sand-surface');
-      builderSand?.removeFromParent();
-      group.add(shore.sand);
-      const sea = city.group.getObjectByName('island-sea-plane') as THREE.Mesh | undefined;
-      if (sea?.isMesh) sea.material = shore.seaMaterial;
-      disposables.push(shore);
-    }
-
-    // Task 17 Low Key fidelity: white sidewalks & kerbs, 200 Key West cottages (walls + roofs), 23 neon signs, bunting
-    if (mapId === 'lowkey') {
-      lowKeyFid = buildLowKeyFidelity(data);
-      group.add(lowKeyFid.group);
-      disposables.push(lowKeyFid);
-    }
-
-    // Task 17 water addendum: Engine lake water for any map `water` polygon (Test Lake central lake, harbours, etc.)
-    lakeWater = ownGround ? null : buildMapLakeWater(data.surfaces, tier);
-    if (lakeWater) {
-      group.add(lakeWater.group);
-      disposables.push(lakeWater);
-    }
+    city.group.getObjectByName('island-sea-plane')?.removeFromParent();
 
     // Task 17 Northridge 1:1 3D Mountain Relief from the 29 `mountain` polygons (1 draw, tier-scaled!)
-    if (mapId === 'northridge') {
+    if (mountains) {
       mtnRelief = buildMountainReliefMesh(data.surfaces, tier);
       if (mtnRelief) {
         group.add(mtnRelief.mesh);
         disposables.push(mtnRelief);
       }
-
-      // 2,400 Instanced Alpine Conifers (1 trunk + 1 crown draw call!) avoiding roads & buildings!
-      const trunkGeo = new THREE.CylinderGeometry(0.18, 0.28, 3.2, 5);
-      trunkGeo.translate(0, 1.6, 0);
-      const crownGeo = new THREE.ConeGeometry(2.2, 8.8, 6);
-      crownGeo.translate(0, 6.4, 0);
-      const trunkMat = new THREE.MeshStandardNodeMaterial({ color: 0x4a3525, roughness: 0.95 });
-      const crownMat = new THREE.MeshStandardNodeMaterial({ color: 0x264b2c, roughness: 0.88 });
-      const treeSpots: [number, number, number][] = [];
-      // The original's forest (`island/forest.ts`) grows the valley's trees now: none of these.
-      for (let i = 0; i < (islandLook.ground ? 0 : 4200) && treeSpots.length < 2400; i++) {
-        const tx = (hash1(i * 19 + 7) - 0.5) * 1400;
-        const tz = (hash1(i * 23 + 13) - 0.5) * 1400;
-        if (Math.abs(tx) < 130 && Math.abs(tz - 60) < 130) continue;
-        const nn = city.graph.nearestNode(tx, tz);
-        if (nn && Math.hypot(tx - nn.x, tz - nn.z) < 26) continue;
-        const sc = 0.72 + hash1(i * 31 + 5) * 0.75;
-        treeSpots.push([tx, tz, sc]);
-      }
-      const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, treeSpots.length);
-      const crowns = new THREE.InstancedMesh(crownGeo, crownMat, treeSpots.length);
-      const dm = new THREE.Object3D();
-      const tc = new THREE.Color();
-      for (let i = 0; i < treeSpots.length; i++) {
-        const [tx, tz, sc] = treeSpots[i];
-        dm.position.set(tx, 0, tz);
-        dm.rotation.set(0, hash1(i * 41) * Math.PI * 2, 0);
-        dm.scale.setScalar(sc);
-        dm.updateMatrix();
-        trunks.setMatrixAt(i, dm.matrix);
-        crowns.setMatrixAt(i, dm.matrix);
-        tc.setHex(i % 4 === 0 ? 0x204226 : i % 4 === 1 ? 0x2d5832 : i % 4 === 2 ? 0x366439 : 0x456b38);
-        crowns.setColorAt(i, tc);
-      }
-      trunks.instanceMatrix.needsUpdate = true;
-      crowns.instanceMatrix.needsUpdate = true;
-      if (crowns.instanceColor) crowns.instanceColor.needsUpdate = true;
-      if (treeSpots.length > 0) group.add(trunks, crowns);
-      disposables.push(trunkGeo, crownGeo, trunkMat, crownMat);
     }
   }
 
-  // 3. Authentic Curbside Road Markings: Double-Yellow Centerlines, Dense 9-Bar Crosswalks (+ Rainbow in Neon Mile!),
-  //    Stop Bars, Lane Arrows & Suspended Overhead Cable Traffic Signals!
-  const doubleYellowGeos: THREE.BufferGeometry[] = [];
-  const markWhiteGeos: THREE.BufferGeometry[] = [];
-  const rainbowBars: { x: number; z: number; horiz: boolean; hex: number }[] = [];
+  // 3. The overhead cable signals. (The original's paving, `island/islandPaving.ts`, paints every map's markings.)
   const cableGeos: THREE.BufferGeometry[] = [];
   const signalBoxPositions: [number, number][] = [];
-
-  const ROAD_WORDS = ['STOP', 'SLOW', 'BUS', 'ONLY', 'XING'] as const;
-  let edgeIdx = 0;
-  // The original's paving (`island/islandPaving.ts`) paints every map's markings now: none of these.
-  for (const e of islandLook ? [] : city.graph.edges) {
-    if (e.from > e.to) continue;
-    edgeIdx++;
-    if (hasCurvedRoads) continue; // curved road markings handled along `edge.via` by `MapCityBuilder`
-    const a = city.graph.nodes[e.from];
-    const b = city.graph.nodes[e.to];
-    const mx = (a.x + b.x) * 0.5;
-    const mz = (a.z + b.z) * 0.5;
-    const ang = Math.atan2(e.dx, e.dz);
-    const len = Math.max(2, e.length - e.roadWidth - 2.5);
-    // Double-yellow parallel centerlines
-    for (const off of [-0.18, 0.18]) {
-      const g = new THREE.PlaneGeometry(0.13, len);
-      g.rotateX(-Math.PI / 2);
-      g.translate(off, 0, 0);
-      g.rotateY(ang);
-      g.translate(mx, 0.062, mz);
-      doubleYellowGeos.push(g);
-    }
-    // Painted white lane turn arrow + 5×7 pixel-font road legend (`BUS`, `STOP`, `SLOW`, `ONLY`, `XING`)
-    if (mapId === 'city' && len > 24) {
-      const laneOff = e.roadWidth * 0.24;
-      const h = hash1(edgeIdx * 13 + 5);
-      // Turn arrow (72% share matching `ARROW_SHARE = 0.72` in `islandPaving.ts:209`)
-      if (h < 0.72) {
-        const shaft = new THREE.PlaneGeometry(0.30, 3.0);
-        shaft.rotateX(-Math.PI / 2);
-        shaft.translate(laneOff, 0, len * 0.30);
-        shaft.rotateY(ang);
-        shaft.translate(mx, 0.064, mz);
-        markWhiteGeos.push(shaft);
-        const head = new THREE.PlaneGeometry(1.15, 1.05);
-        head.rotateX(-Math.PI / 2);
-        head.translate(laneOff, 0, len * 0.30 + 1.85);
-        head.rotateY(ang);
-        head.translate(mx, 0.064, mz);
-        markWhiteGeos.push(head);
-        // Optional left/right turn arm
-        if (h > 0.38) {
-          const turnSide = h > 0.55 ? 1 : -1;
-          const arm = new THREE.PlaneGeometry(1.05, 0.30);
-          arm.rotateX(-Math.PI / 2);
-          arm.translate(laneOff + turnSide * 0.55, 0, len * 0.30 + 0.45);
-          arm.rotateY(ang);
-          arm.translate(mx, 0.064, mz);
-          markWhiteGeos.push(arm);
-        }
-      }
-      // 5×7 pixel-font road word (`BUS`, `STOP`, `SLOW`, `ONLY`, `XING`) on 50% of city approaches
-      const hw = hash1(edgeIdx * 29 + 7);
-      if (hw < 0.50) {
-        const word = ROAD_WORDS[Math.floor(hash1(edgeIdx * 43 + 11) * ROAD_WORDS.length)];
-        const quads = buildPixelWordQuads(word, 0.17, 0.36);
-        const zWord = len * 0.30 - 5.2;
-        for (const q of quads) {
-          const wg = new THREE.PlaneGeometry(q.w, q.h);
-          wg.rotateX(-Math.PI / 2);
-          wg.translate(laneOff + q.x, 0, zWord + q.z);
-          wg.rotateY(ang);
-          wg.translate(mx, 0.065, mz);
-          markWhiteGeos.push(wg);
-        }
-      }
-    }
-  }
-
   for (const n of city.graph.nodes) {
     if (!n.hasSignal || n.shape) continue;
-    const areaStyle = city.areaMap.lookup(n.x, n.z).style;
-    const isRainbow = mapId === 'city' && areaStyle === 'arts';
-
-    // Stop bars + dense 9-bar zebra crosswalks (rainbow bars in Neon Mile!)
-    for (const s of islandLook ? [] : [-1, 1]) {
-      const sb1 = new THREE.PlaneGeometry(0.42, 6.2);
-      sb1.rotateX(-Math.PI / 2);
-      sb1.translate(n.x + s * 11.4, 0.064, n.z + s * 2.5);
-      markWhiteGeos.push(sb1);
-
-      for (let bi = 0; bi < 8; bi++) {
-        const bar = -4.9 + bi * 1.4;
-        if (isRainbow) {
-          rainbowBars.push({ x: n.x + s * 9.5, z: n.z + bar, horiz: true, hex: RAINBOW_HEX[bi % RAINBOW_HEX.length] });
-          rainbowBars.push({ x: n.x + bar, z: n.z + s * 9.5, horiz: false, hex: RAINBOW_HEX[bi % RAINBOW_HEX.length] });
-        } else {
-          const g1 = new THREE.PlaneGeometry(2.4, 0.58);
-          g1.rotateX(-Math.PI / 2);
-          g1.translate(n.x + s * 9.5, 0.064, n.z + bar);
-          markWhiteGeos.push(g1);
-          const g2 = new THREE.PlaneGeometry(0.58, 2.4);
-          g2.rotateX(-Math.PI / 2);
-          g2.translate(n.x + bar, 0.064, n.z + s * 9.5);
-          markWhiteGeos.push(g2);
-        }
-      }
-    }
-
     // Overhead suspended wire cable + yellow center signal box (signature Curbside intersection detail!)
     const wire = new THREE.BoxGeometry(18, 0.04, 0.04);
     wire.translate(n.x, 6.4, n.z);
@@ -440,45 +255,6 @@ export function enhanceCurbsideVisualParity(
     signalBoxPositions.push([n.x, n.z]);
   }
 
-  if (doubleYellowGeos.length > 0) {
-    const dyGeo = mergeGeometries(doubleYellowGeos, false)!;
-    const dyMat = new THREE.MeshStandardNodeMaterial({ color: 0xefc028, roughness: 0.65 });
-    const dyMesh = new THREE.Mesh(dyGeo, dyMat);
-    dyMesh.receiveShadow = true;
-    group.add(dyMesh);
-    doubleYellowGeos.forEach((g) => g.dispose());
-    disposables.push(dyGeo, dyMat);
-  }
-  if (markWhiteGeos.length > 0) {
-    const mwGeo = mergeGeometries(markWhiteGeos, false)!;
-    const mwMat = new THREE.MeshStandardNodeMaterial({ color: 0xe6ebf2, roughness: 0.68 });
-    const mwMesh = new THREE.Mesh(mwGeo, mwMat);
-    mwMesh.receiveShadow = true;
-    group.add(mwMesh);
-    markWhiteGeos.forEach((g) => g.dispose());
-    disposables.push(mwGeo, mwMat);
-  }
-  if (rainbowBars.length > 0) {
-    const rbGeo = new THREE.PlaneGeometry(2.4, 0.68);
-    rbGeo.rotateX(-Math.PI / 2);
-    const rbMat = new THREE.MeshStandardNodeMaterial({ color: 0xffffff, roughness: 0.6 });
-    const rbMesh = new THREE.InstancedMesh(rbGeo, rbMat, rainbowBars.length);
-    const dm = new THREE.Object3D();
-    const rc = new THREE.Color();
-    for (let i = 0; i < rainbowBars.length; i++) {
-      const b = rainbowBars[i];
-      dm.position.set(b.x, 0.066, b.z);
-      dm.rotation.set(0, b.horiz ? 0 : Math.PI / 2, 0);
-      dm.scale.set(1, 1, 1);
-      dm.updateMatrix();
-      rbMesh.setMatrixAt(i, dm.matrix);
-      rbMesh.setColorAt(i, rc.setHex(b.hex));
-    }
-    rbMesh.instanceMatrix.needsUpdate = true;
-    if (rbMesh.instanceColor) rbMesh.instanceColor.needsUpdate = true;
-    group.add(rbMesh);
-    disposables.push(rbGeo, rbMat);
-  }
   if (cableGeos.length > 0) {
     const cGeo = mergeGeometries(cableGeos, false)!;
     const cMat = new THREE.MeshBasicMaterial({ color: 0x1e293b });
@@ -530,6 +306,7 @@ export function enhanceCurbsideVisualParity(
   const awningMats: THREE.Matrix4[] = [];
   const dm = new THREE.Object3D();
 
+  const { pitched, awnings } = place.buildings;
   for (let i = 0; i < data.lots.length; i++) {
     const lot = data.lots[i];
     if (lot.w < 4 || lot.d < 4 || lot.kind === 'lighthouse') continue;
@@ -537,14 +314,14 @@ export function enhanceCurbsideVisualParity(
     const h = getMapLotHeight(lot);
     const heading = lot.rot || 0;
 
-    // Pitched hipped terracotta/tin/cedar roofs on Old Town, Maple Flats & Northridge (Low Key uses `lowKeyBuilder.ts`)!
+    // Pitched hipped terracotta/tin/cedar roofs on Old Town, Maple Flats, and all of Northridge's.
     const planned = cityRoofs?.get(i);
     const wantsPitched =
-      mapId !== 'lowkey' &&
+      pitched !== 'none' &&
       lot.kind !== 'trailer' &&
       (planned !== undefined
         ? planned.roof === 'terracotta'
-        : mapId === 'northridge' || lot.style === 'oldtown' || lot.style === 'residential');
+        : pitched === 'all' || lot.style === 'oldtown' || lot.style === 'residential');
     if (wantsPitched) {
       dm.position.set(lot.x, h - 0.04, lot.z);
       dm.rotation.set(0, heading, 0);
@@ -569,7 +346,7 @@ export function enhanceCurbsideVisualParity(
     }
 
     // Pixel-font striped shopfront awnings (`CAFE`, `PIZZA`, `BAR`, `DINER`) on street-facing ground floors!
-    if (mapId !== 'lowkey' && planned === undefined && (style === 'oldtown' || style === 'arts' || lot.kind === 'shop' || lot.kind === 'motel') && i % 2 === 0) {
+    if (awnings && planned === undefined && (style === 'oldtown' || style === 'arts' || lot.kind === 'shop' || lot.kind === 'motel') && i % 2 === 0) {
       const fx = Math.sin(heading), fz = Math.cos(heading);
       dm.position.set(lot.x + fx * (lot.d * 0.5 + 0.72), Math.min(2.9, h * 0.76), lot.z + fz * (lot.d * 0.5 + 0.72));
       dm.rotation.set(0, heading, 0);
@@ -652,11 +429,8 @@ export function enhanceCurbsideVisualParity(
   ) => {
     if (env) {
       islandLook.update({ sunDir: env.sunDir, rain: env.rain, wetness: env.wetness, snow: env.snow, x: px, z: pz, time: simTime });
-      shore?.update(simTime, env.sunDir, env.night, env.skyZenith, env.rain ?? 0);
-      lakeWater?.update(simTime, env.sunDir, env.night, env.skyZenith, env.rain ?? 0);
-      lowKeyFid?.update(simTime, env.night);
+      own?.update?.(env.still ? 0 : simTime, env.night, px, pz);
       landmarks?.update(px, pz, env.night);
-      harbor?.update(env.still ? 0 : simTime, env.night, px, pz);
       if (env.snow !== undefined) mtnRelief?.setSnow(env.snow);
     }
     uAwnTime.value = simTime;
@@ -723,7 +497,7 @@ export function enhanceCurbsideVisualParity(
   const shoreAt = field ? (x: number, z: number) => coastDistance(field, x, z) : null;
 
   return {
-    ready: Promise.all([islandLook.ready, landmarks?.ready, harbor?.ready]).then(() => undefined),
+    ready: Promise.all([islandLook.ready, landmarks?.ready, own?.ready]).then(() => undefined),
     update,
     waterAt,
     shoreAt,
@@ -731,6 +505,7 @@ export function enhanceCurbsideVisualParity(
     barrierSolids: islandLook.barrierSolids,
     forestSolids: islandLook.forestSolids,
     relief: islandLook.relief,
+    island: islandLook,
     kerbs: islandLook.kerbs,
     dispose: () => {
       group.removeFromParent();

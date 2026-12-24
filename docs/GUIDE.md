@@ -698,7 +698,8 @@ and by options. `docs/WEBGPU_MODULES.md` has the module map. The groups:
 - **Water:** `buildCrestWater` (the lake, with wake sim and underwater view), `CrestOcean` (open sea, one draw, CPU
   `sample()` for physics), `WaterMesh`, `buildStream`, `buildMud`, `buildFluid3D`.
 - **Terrain:** `buildQuadtreeTerrain` (CDLOD), `buildTerrainVT`, `attachTerrainSurface`, `buildPbrLibraryAsync`.
-- **Foliage:** `buildForest`, `buildGrass`, `buildOctImpostor`, `buildWind`, `buildHeroClusters`.
+- **Foliage:** `FoliageField` (a place's plants, see below), `buildHyperForest`, `buildForest`, `buildGrass`,
+  `buildOctImpostor`, `buildWind`, `buildHeroClusters`.
 - **Lighting:** `buildGiSystem`, `buildExtraLights` / `RestirDiNode`, `buildVirtualShadowMap`.
 - **Materials:** `buildBatchG`, `buildCarShowcase`, `buildClothSystem`, `buildCharacterSystem`, `toNodeMaterial`.
 - **Compute:** `buildComputeGpu`, `buildTriangleBvh` / `traceBvhCpu`, `buildBatchH` / `SoftwareVrsNode`.
@@ -720,6 +721,32 @@ tracer, the white-furnace test and the debug views.
 const ocean = new CrestOcean({ waterLevel: -0.35, chopScale: 0.45 });
 return ocean.sample(boatX, boatZ, time).height;
 ```
+
+**A place's plants.** `FoliageField` draws any mix of the kinds in `FOLIAGE_KINDS`, by the tens of thousands, with
+two materials on both renderers. Trees go from three meshes to one picture as they get further off, ground cover grows
+near the camera, and the distances draw in when a view holds more triangles than its budget:
+
+```ts
+const wind = buildWind();
+const field = new FoliageField({
+  budget: FOLIAGE_BUDGETS.phone, // or low, medium, high, ultra
+  plants: [{ kind: 'maple', x: 4, y: 0, z: -12, turn: 0.6, scale: 1, seed: 0.42 }],
+  season: 'autumn',
+  wind,
+});
+scene.add(field.group);
+field.prepare(renderer); // the trees' pictures: once, behind the loading screen, before the prewarm
+
+// Each frame, before rendering:
+wind.update(dt, time, 0.8, camera, new THREE.Vector4());
+field.light({ dir: sunDir, color: sunColor });
+field.weather(snowCover, wetness);
+field.update(camera, renderer.domElement.height);
+```
+
+A `scale` of 1 is the height in `FOLIAGE_KINDS[kind].height`. `cover` returns the grass, ferns and flowers of one 32 m
+cell when it is asked for, so they are never stored. `field.stats` has the draws, triangles and texture bytes. Trees
+throw shadows from `medium` up.
 
 **Stylized toolkits.** These are exported from both entry points, except `ShieldDomes`, which is in the main entry
 only.
