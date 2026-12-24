@@ -16,7 +16,8 @@ const state = (page) => page.evaluate(() => {
     aspect: r.camera.aspect,
     window: innerWidth / innerHeight,
     backend: r.pipeline.backendName,
-    calls: r.pipeline.renderer.info.render.drawCalls ?? r.pipeline.renderer.info.render.calls,
+    calls: r.pipeline.stats.draws,
+    triangles: r.pipeline.stats.triangles,
     canvases: document.querySelectorAll('#view canvas').length,
   };
 });
@@ -39,6 +40,25 @@ async function play(phone) {
 async function moving(page) {
   const { tick } = await state(page);
   await page.waitForFunction((t) => window.__tether.match.world.tick > t + 5, tick);
+}
+
+async function sampleBudget(page, label, maxDraws, maxTris = 0) {
+  await moving(page);
+  const sample = await page.evaluate(async () => {
+    const r = window.__tether.renderer;
+    let maxD = 0;
+    let maxT = 0;
+    for (let i = 0; i < 6; i++) {
+      await new Promise((res) => requestAnimationFrame(res));
+      const { draws, triangles } = r.pipeline.stats;
+      if (draws > maxD) maxD = draws;
+      if (triangles > maxT) maxT = triangles;
+    }
+    return { maxD, maxT };
+  });
+  assert(sample.maxD > 0 && sample.maxD <= maxDraws, `${label} phone draws regression: ${sample.maxD} > ${maxDraws}`);
+  if (maxTris > 0) assert(sample.maxT > 0 && sample.maxT <= maxTris, `${label} phone tris regression: ${sample.maxT} > ${maxTris}`);
+  return sample;
 }
 
 async function survived(phone, label) {
@@ -72,9 +92,18 @@ await runChecks({
       await page.waitForTimeout(3200);
       assert(await page.locator('#picture').isHidden(), 'no blank-picture warning');
       assert.equal(await page.evaluate(() => sessionStorage.getItem('tether.gpuRecovered')), null, 'the first renderer drew it: none was built again');
-      assert(s.calls > 0 && s.calls <= 200, `phone tier draw calls regression: ${s.calls} > 200`);
+      await sampleBudget(page, 'yard', 200, 310_000);
       assert.deepEqual(await phone.outside('#touch-controls button'), [], 'controls clear of the notch and home bar');
       await phone.shot('tether-portrait');
+    },
+    async budgets(phone) {
+      const { page, base, backend } = phone;
+      for (const map of ['rift', 'deepcut', 'terminal', 'railhead']) {
+        await page.goto(`${base}index.html?seed=1&map=${map}&tier=phone&backend=${backend}`);
+        await page.waitForFunction(() => window.__tether);
+        await play(phone);
+        await sampleBudget(page, map, 200, 310_000);
+      }
     },
     async rotation(phone) {
       const { page } = phone;

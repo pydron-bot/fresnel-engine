@@ -610,28 +610,33 @@ export function buildViewGauntlets(team = 0): ViewGauntlets {
 
   const makeArm = (side: -1 | 1): THREE.Group => {
     const g = new THREE.Group();
-    const noShadow = (m: THREE.Mesh) => {
+    const bake = (w: number, h: number, d: number, x: number, y: number, z: number) => {
+      const geo = new THREE.BoxGeometry(w, h, d).toNonIndexed();
+      geo.translate(x, y, z);
+      return geo;
+    };
+    const addMerged = (geos: THREE.BufferGeometry[], mat: THREE.Material) => {
+      const merged = mergeGeometries(geos, false);
+      for (const geo of geos) geo.dispose();
+      if (!merged) return;
+      const m = new THREE.Mesh(merged, mat);
       m.castShadow = m.receiveShadow = false;
       g.add(m);
-      return m;
     };
-    // Forearm sleeve extending back toward the shoulder.
-    const sleeve = noShadow(new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.105, 0.56), sleeveMat));
-    sleeve.position.set(0, -0.02, 0.25);
-    // Dorsal armor cuff plate.
-    const cuff = noShadow(new THREE.Mesh(new THREE.BoxGeometry(0.132, 0.048, 0.34), plateMat));
-    cuff.position.set(0, 0.028, 0.21);
+    // Forearm sleeve + hand block merged (1 draw per arm).
+    addMerged([bake(0.115, 0.105, 0.56, 0, -0.02, 0.25), bake(0.102, 0.088, 0.125, 0, -0.005, -0.045)], sleeveMat);
+    // Dorsal armor cuff plate + knuckle armor merged (1 draw per arm).
+    addMerged([bake(0.132, 0.048, 0.34, 0, 0.028, 0.21), bake(0.112, 0.036, 0.072, 0, 0.032, -0.065)], plateMat);
     // Outer forearm guard.
-    const guard = noShadow(new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.095, 0.28), trimMat));
+    const guard = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.095, 0.28), trimMat);
     guard.position.set(side * 0.068, 0.002, 0.18);
+    guard.castShadow = guard.receiveShadow = false;
+    g.add(guard);
     // Subtle faction status strip along the wrist cuff.
-    const strip = noShadow(new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.014, 0.18), glowMat));
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.014, 0.18), glowMat);
     strip.position.set(side * 0.081, 0.025, 0.16);
-    // Hand block & knuckle armor wrapping onto the weapon grip/forend.
-    const hand = noShadow(new THREE.Mesh(new THREE.BoxGeometry(0.102, 0.088, 0.125), sleeveMat));
-    hand.position.set(0, -0.005, -0.045);
-    const knuckle = noShadow(new THREE.Mesh(new THREE.BoxGeometry(0.112, 0.036, 0.072), plateMat));
-    knuckle.position.set(0, 0.032, -0.065);
+    strip.castShadow = strip.receiveShadow = false;
+    g.add(strip);
     return g;
   };
 

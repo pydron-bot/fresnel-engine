@@ -2,6 +2,51 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-24 — Job 13 & `NOTES.md` (10:05 UTC) complete: `phone` triangles cut `42–59%` (`113k–249k`), `budgets` guard & `reliability-tether.mjs` fixed, `?drill=course` measured, `deepcut` phone concrete cooled
+
+### 1. Why the `83cab0e` draws check failed on WebGL (`501 > 200`) & `reliability-tether.mjs` fix
+- Cause: reading `renderer.info.render.drawCalls` right after warm-up catches the **`prewarm()` frame** (`GamePipeline.prewarm()` renders all forced-visible prewarm objects, leaving `pipeline.stats` at e.g. `505` / `548,839` tris on `terminal` and `476` / `304,799` on `basin` before the first live frame resets `lastDraws`).
+- `yard` WebGL 2 on Quadro P1000 (`393×700` upright `phone`): steady at **`125–129` draws** (`112,909–112,965` tris after Job 13; `129` / `193,645` before) from frame 1 onward after `play` — confirming CI's `398` on software WebGL hadn't stepped past its prewarm/initial frame yet.
+- Fix (`scripts/reliability-tether.mjs`): switched to `pipeline.stats.draws` and `pipeline.stats.triangles`, waited for `moving(page)`, sampled the max over `6` animation frames (`<= 200` draws, `<= 310,000` tris), and added `async budgets(phone)` covering **`rift`**, **`deepcut`**, **`terminal`**, and **`railhead`**. Also merged each gauntlet arm's sleeve+hand and cuff+knuckle (`examples/tethered/src/client/models.ts`: `12 -> 8` draws across all maps/tiers), bringing `rift` WebGL 2 upright `phone` safely down from `199` to **`184`** (`181–188` WebGPU).
+
+### 2. Job 13 — `phone` triangles cut `42–59%` (`113k–249k`, all well under `310,000`)
+- Profile finding: **`63–87%`** of all `phone` triangles were `dressing` trims from `kit.glb` (`deepcut`: `374,220` of `487,143` = `76.8%`; `rift`: `349,120` = `76.2%`; `terminal`: `300,432` = `71.7%`; `railhead`: `252,448` = `62.7%`; `?drill=course`: `301,256` of `344,629` = `87.4%`). Every beveled box/bar/slat/flange in `kit.glb` was a `44`-tri chamfered island (plus `20–76`-tri flanges/grate/wheel) instead of a `12`-tri box.
+- Fix (`examples/tethered/src/kit/dress.ts`, `opts.mergeCast` / `phone` only — `medium`/`high`/`ultra` untouched): added `simplifyTrimForPhone()`, grouping each trim material's non-indexed geometry into connected vertex-position islands and replacing each `>= 20`-tri island with its tight `12`-tri axis-aligned box (preserving smaller prisms, hollow rail/slat gaps, exact bounds, outward normals, and island UV bounds).
+- Real-GPU measurements (`393×700` upright `phone`, Quadro P1000, WebGPU; WebGL 2 noted where different):
+
+| Map | Before Tris | After Tris | Delta | After Draws |
+|---|---:|---:|---:|---:|
+| `deepcut` | `486,815–487,167` | **`235,511–244,559`** (WebGL `249,171`) | **`-51.6%`** | `179–187` (WebGL `189–193`) |
+| `rift` | `457,923–466,523` (WebGL `466,967`) | **`231,199–235,499`** (WebGL `235,499`) | **`-49.6%`** | `181–188` (WebGL `184`) |
+| `terminal` | `419,133–419,245` | **`221,253–221,309`** | **`-47.2%`** | `156–158` |
+| `railhead` | `402,885–402,985` | **`228,127–228,183`** | **`-43.4%`** | `157–159` |
+| `course` (`?drill=course`) | `344,629` | **`140,949`** (both backends) | **`-59.1%`** | `124` (both backends) |
+| `nightfall` | `261,787–269,875` | **`139,933–149,141`** | **`-44.7%`** | `122–137` |
+| `smelter` | `241,649–241,693` | **`139,685–139,741`** | **`-42.2%`** | `141–143` |
+| `yard` | `193,645` | **`112,891`** (WebGL `112,909–112,949`) | **`-41.7%`** | `122` (WebGL `125–127`) |
+| `basin` | `185,599–185,643` | **`138,013–142,565`** | **`-23.2%`** | `172–177` |
+
+- Note: `?map=range` indeed fell back to Ore Terminal; the real Firing Range (`?drill=course`) is now measured directly above.
+- Pictures (`docs/benchmarks/tether-shots/`): `phone-deepcut-tris-before.webp`, `phone-deepcut-tris-after.webp`, `phone-rift-tris-after.webp`, `phone-terminal-tris-after.webp`, `phone-course.webp`, updated `phone-deepcut-batched.webp` — railings, stair nosings, wall pipes, crates, minecarts, lights, and edge caps remain visually crisp and indistinguishable at phone resolution.
+- Separate UI observation spotted in the `393×700` portrait screenshots: the top-left minimap overlaps the `PLATING`/`INTEGRITY` bars and `ASSAULT` / `RANGE` header text in upright portrait mode (not changed in this commit).
+
+### 3. Why `deepcut` looked pinkish on `phone` vs blue-grey on `high` (`NOTES.md` `09:40 UTC`)
+- Root cause (pre-existed Job 10): `sky` pixels match (`[3, 46, 108]` vs `[7, 48, 108]`), proving `agxGradeNode` runs identically on both tiers. On `phone`, `GameSky` sets `sun.castShadow = false` (leaving `shadowMapSize: 512` unused), `PRESETS.Phone` disables `ao`/`giMode`, and `dress.ts` skips `addMacroVariation()` (which lifts clean concrete cool at `vec3(1.13, 1.15, 1.18)`). Full unshadowed warm peach sunlight (`#ffd0a6`) + twilight rose/pink grading (`roseHighlights: 0.14`, `pinkMids: 0.02`) shifted `floor_right` to pinkish `[138, 124, 144]` vs `high`'s shadowed `[83, 100, 138]`.
+- Fix (`examples/tethered/src/kit/dress.ts`): when `phone && look.surface === 'concrete'`, multiply albedo by `vec3(0.76, 0.89, 1.0)`. Sampled `deepcut` RGB moved `floor_right` `[138, 124, 144] → [119, 119, 147]` (`R - G = 0`, neutral cool slate) and `back_wall` `[58, 61, 82] → [49, 60, 86]` (vs `high` `[38, 54, 83]`), leaving `high`/`ultra` untouched (updated `phone-deepcut-batched.webp`).
+
+### Verification
+- `vitest run tests/tethered`: `39/39` files passed (`343` passed, `2` skipped).
+- `npm run test:tether:phone` (software WebGPU + WebGL 2, incl. new `budgets` check on `rift`, `deepcut`, `terminal`, `railhead`): all passed (`portrait 19.1 s`, `budgets 88.1 s`, `rotation 7.2 s`, `thumbs 11.6 s`, `background 2.6 s`, `loss 44.9 s`, `loss-hidden 26.1 s`).
+- `npm run test:tether:ui`: passed.
+- `npx vite build && npm run test:visual -- --only=tether --backend=both`: `every picture matches` (`tether-match-webgpu` `0.02%`, `tether-match-webgl` `0.03%`, `mean 0.0049`).
+- `npm run typecheck`: run last on commit.
+
+### Next
+- Check `origin/wip/tether-notes` and `origin/main` for new notes or a Curbside bump; optionally fix portrait `393×700` minimap/vitals overlap.
+
+### Blocked / Questions
+- None.
+
 ## 2026-12-24 — Job 12 complete: Curbside `wip/travel` (`7dbb35d4`) benchmarked on Quadro P1000 (report only)
 
 - **Report:** `docs/benchmarks/CURBSIDE_TRAVEL_REPORT.md` (zero edits to Curbside or travel code; detached worktree removed after testing).

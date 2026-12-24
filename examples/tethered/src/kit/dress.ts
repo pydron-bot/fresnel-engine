@@ -127,6 +127,7 @@ function surfaceMaterial(
   cache: Map<string, SurfaceMaterial>,
   detailed: boolean,
   clustered?: ClusteredLightManager | null,
+  phone = false,
 ): SurfaceMaterial {
   const key = `${look.surface}:${look.tint ?? 'none'}`;
   let m = cache.get(key);
@@ -150,7 +151,12 @@ function surfaceMaterial(
     if (look.tint !== undefined && !s.info.tint) m.color.setHex(look.tint).lerp(new THREE.Color(1, 1, 1), 0.4);
     if (m instanceof THREE.MeshStandardNodeMaterial) {
       if (detailed) addMacroVariation(m);
-      else m.roughnessNode = specularAaRoughness(materialRoughness, normalWorldGeometry);
+      else {
+        m.roughnessNode = specularAaRoughness(materialRoughness, normalWorldGeometry);
+        // Phone skips sun shadows, GTAO, and macro variation's cool lift (1.13, 1.15, 1.18), so
+        // unshadowed warm sunlight + twilight rose grading shifts bare concrete pinkish; balance it slightly cool.
+        if (phone && look.surface === 'concrete') m.colorNode = materialColor.rgb.mul(vec3(0.76, 0.89, 1.0));
+      }
       if (clustered) addClusteredLighting(m, clustered);
     }
     cache.set(key, m);
@@ -346,7 +352,7 @@ export function dressMap(map: GameMap, kit: Kit, opts: DressOptions = {}): THREE
     const cast = b.kind !== 'floor' && (b.kind !== 'wall' || (map.id === 'nightfall' && b.max.y < 10));
     for (const grp of g.groups) {
       if (map.id === 'nightfall' && b.kind === 'floor' && grp.materialIndex === 3) continue;
-      const mat = surfaceMaterial(kit, faceLooks[grp.materialIndex ?? 0], cache, !!opts.detailed, opts.clustered);
+      const mat = surfaceMaterial(kit, faceLooks[grp.materialIndex ?? 0], cache, !!opts.detailed, opts.clustered, !!opts.mergeCast);
       const part = new THREE.BufferGeometry();
       for (const name of ['position', 'normal', 'uv', 'color'] as const) {
         const src = g.getAttribute(name);
@@ -494,6 +500,124 @@ export function dressMap(map: GameMap, kit: Kit, opts: DressOptions = {}): THREE
     }
   }
 
+/**
+ * Replace each beveled/chamfered trim island (>= 20 tris) with its tight 12-triangle axis-aligned box,
+ * keeping smaller prisms untouched and preserving exact bar positions, hollow gaps, and material UVs.
+ * Cuts ~68–70% of static trim triangles on the phone tier with no visible loss at phone resolution.
+ */
+function simplifyTrimForPhone(src: THREE.BufferGeometry): THREE.BufferGeometry {
+  const posAttr = src.getAttribute('position') as THREE.BufferAttribute;
+  const nrmAttr = src.getAttribute('normal') as THREE.BufferAttribute;
+  const uvAttr = src.getAttribute('uv') as THREE.BufferAttribute;
+  const nv = posAttr.count;
+  const nt = Math.floor(nv / 3);
+  if (nt < 20) return src;
+  const pos = posAttr.array as Float32Array;
+  const nrm = nrmAttr.array as Float32Array;
+  const uv = uvAttr.array as Float32Array;
+
+  const par = new Int32Array(nv);
+  for (let i = 0; i < nv; i++) par[i] = i;
+  const find = (a: number): number => {
+    while (par[a] !== a) {
+      par[a] = par[par[a]];
+      a = par[a];
+    }
+    return a;
+  };
+  const union = (a: number, b: number) => {
+    a = find(a);
+    b = find(b);
+    if (a !== b) par[b] = a;
+  };
+  const weld = new Map<string, number>();
+  for (let i = 0; i < nv; i++) {
+    const k = `${Math.round(pos[i * 3] * 1e4)},${Math.round(pos[i * 3 + 1] * 1e4)},${Math.round(pos[i * 3 + 2] * 1e4)}`;
+    const prev = weld.get(k);
+    if (prev !== undefined) union(i, prev);
+    else weld.set(k, i);
+  }
+  for (let t = 0; t < nt; t++) {
+    const i = t * 3;
+    union(i, i + 1);
+    union(i, i + 2);
+  }
+  const islands = new Map<number, number[]>();
+  for (let t = 0; t < nt; t++) {
+    const r = find(t * 3);
+    let list = islands.get(r);
+    if (!list) islands.set(r, (list = []));
+    list.push(t);
+  }
+
+  const outPos: number[] = [];
+  const outNrm: number[] = [];
+  const outUv: number[] = [];
+  const pushBox = (
+    x0: number, y0: number, z0: number,
+    x1: number, y1: number, z1: number,
+    u0: number, v0: number, u1: number, v1: number,
+  ) => {
+    const faces: [number[], [number, number, number][]][] = [
+      [[1, 0, 0], [[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]]],
+      [[-1, 0, 0], [[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]]],
+      [[0, 1, 0], [[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]]],
+      [[0, -1, 0], [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]]],
+      [[0, 0, 1], [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]]],
+      [[0, 0, -1], [[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]]],
+    ];
+    const qUv = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
+    for (const [fn, c] of faces) {
+      for (const idx of [0, 1, 2, 0, 2, 3]) {
+        outPos.push(c[idx][0], c[idx][1], c[idx][2]);
+        outNrm.push(fn[0], fn[1], fn[2]);
+        outUv.push(qUv[idx][0], qUv[idx][1]);
+      }
+    }
+  };
+
+  for (const tris of islands.values()) {
+    if (tris.length < 20) {
+      for (const t of tris) {
+        for (let k = 0; k < 3; k++) {
+          const i = t * 3 + k;
+          outPos.push(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]);
+          outNrm.push(nrm[i * 3], nrm[i * 3 + 1], nrm[i * 3 + 2]);
+          outUv.push(uv[i * 2], uv[i * 2 + 1]);
+        }
+      }
+      continue;
+    }
+    let x0 = Infinity, y0 = Infinity, z0 = Infinity;
+    let x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+    let u0 = Infinity, v0 = Infinity, u1 = -Infinity, v1 = -Infinity;
+    for (const t of tris) {
+      for (let k = 0; k < 3; k++) {
+        const i = t * 3 + k;
+        const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
+        const u = uv[i * 2], v = uv[i * 2 + 1];
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+        if (z < z0) z0 = z;
+        if (z > z1) z1 = z;
+        if (u < u0) u0 = u;
+        if (u > u1) u1 = u;
+        if (v < v0) v0 = v;
+        if (v > v1) v1 = v;
+      }
+    }
+    pushBox(x0, y0, z0, x1, y1, z1, u0, v0, u1, v1);
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(outPos, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(outNrm, 3));
+  out.setAttribute('uv', new THREE.Float32BufferAttribute(outUv, 2));
+  src.dispose();
+  return out;
+}
+
   if (opts.mergeCast) {
     // Shadowless tiers (phone): bake all trim instances into one static mesh per material (~6 draws vs ~31).
     const trimBuckets = new Map<string, { mat: THREE.Material; geos: THREE.BufferGeometry[] }>();
@@ -517,14 +641,15 @@ export function dressMap(map: GameMap, kit: Kit, opts: DressOptions = {}): THREE
         }
         if (!base.getAttribute('normal')) base.computeVertexNormals();
         if (!base.getAttribute('uv')) base.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(base.getAttribute('position').count * 2), 2));
+        const simplified = simplifyTrimForPhone(base);
         let bk = trimBuckets.get(mat.uuid);
         if (!bk) trimBuckets.set(mat.uuid, (bk = { mat, geos: [] }));
         for (const m of list) {
-          const g = base.clone();
+          const g = simplified.clone();
           g.applyMatrix4(m);
           bk.geos.push(g);
         }
-        base.dispose();
+        simplified.dispose();
       }
       raw.dispose();
     }
