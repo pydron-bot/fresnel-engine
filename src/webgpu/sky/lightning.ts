@@ -183,6 +183,7 @@ export class LightningSystem {
       sceneColor: null,
       resolutionScale: 1,
       get active() { return self.mesh.visible && self.frontLit; },
+      forPrewarm: () => () => {},
     };
   }
 
