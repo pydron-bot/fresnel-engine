@@ -2020,7 +2020,8 @@ export class CharacterBodies {
     this.batches = batches;
     this.batchList = opts.bodies.map((k) => batches[k]);
     this.heldWeapons = new HeldWeapons(
-      prefix ? `${prefix}${opts.weaponsGlb ?? 'weapons.glb'}${suffix}` : '',
+      // Nothing to hold: no file to fetch.
+      prefix && (heldDefs.length || opts.weaponsGlb) ? `${prefix}${opts.weaponsGlb ?? 'weapons.glb'}${suffix}` : '',
       opts.weaponCapacity ?? 64,
       heldDefs,
     );

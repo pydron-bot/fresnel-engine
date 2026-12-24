@@ -1,5 +1,11 @@
 # Curbside
 
+## [0.99.33] - 2026-12-24 — Updates that just start
+
+The offline edition now opens the newest version it has downloaded every time you launch it, even if another Curbside window is still open. That window carries on with the version it started with.
+
+Raindrops close to the camera are finer and fade out, so they no longer cross the picture as pale bars.
+
 ## [0.99.32] - 2026-12-24 — A new front seat
 
 The whole interface is new. The title plays over the live streets of the place you picked, with a slow camera that moves from corner to corner. Places are now on a world map with the roads between them, the time, the weather and how much you have done in each. Palmera and Northpass are on it too, with their roads still closed.

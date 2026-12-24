@@ -1,0 +1,532 @@
+/** Puts it together: the story decides, the sea does what it likes, and everything else follows. */
+import * as THREE from 'three/webgpu';
+import type { NavCommand } from 'fresnel-engine';
+import type { GamePipeline } from 'fresnel-engine/webgpu';
+import { Actors } from './actors';
+import { Boat } from './boat';
+import { Rig } from './camera';
+import { Effects } from './effects';
+import type { Helm } from './handling';
+import type { Controls } from './input';
+import type { Kit } from './kit';
+import * as L from './layout';
+import { Life } from './life';
+import type { Cue } from './music';
+import { person } from './people';
+import { Pilot } from './pilot';
+import type { Saves, Settings } from './save';
+import type { Ending } from './script';
+import type { GameSound } from './sound';
+import { Story, type Checkpoint, type Hold, type Stage, type StoryEvent } from './story';
+import type { Tier } from './tiers';
+import type { Ui } from './ui';
+import { WIND } from './wind';
+import { World } from './world';
+
+export const STEP = 1 / 60;
+const STILL: Helm = { throttle: 0, steer: 0, boost: false };
+/** Where the boat is put when a checkpoint is taken up again. */
+const BERTHS: Partial<Record<Stage, L.Spot>> = {
+  ida: L.START, teeth: { x: 190, z: 440 }, home: L.TEETH_LANDING, choice: L.DROP_OFF, light: L.DROP_OFF, wreck: L.DROP_OFF, adrift: L.LIGHT_LANDING, edda: { x: 96, z: -420 },
+};
+type Mode = 'title' | 'play' | 'choice' | 'ending' | 'results';
+
+export class Game {
+  readonly story = new Story((e) => this.hear(e));
+  readonly world: World;
+  readonly boat: Boat;
+  readonly rig = new Rig();
+  mode: Mode = 'title';
+  paused = false;
+  /** Set to let the pilot steer (`?pilot=1`, and the automated session). */
+  pilotOn = false;
+  private readonly actors: Actors;
+  private readonly life: Life;
+  private readonly effects: Effects;
+  private readonly pilot = new Pilot();
+  private simTime = 0;
+  private danger = 0;
+  private hullWarned = false;
+  private last: Checkpoint | null = null;
+  /** Something to do in a moment, in seconds of game time. */
+  private readonly later: { at: number; do: () => void }[] = [];
+  private clock = 0;
+  private target: Hold | null = null;
+  private readonly ndc = new THREE.Vector3();
+
+  constructor(
+    scene: THREE.Scene, readonly pipeline: GamePipeline, private readonly tier: Tier, kit: Kit, private readonly saves: Saves,
+    private readonly controls: Controls, private readonly ui: Ui, private readonly sound: GameSound, base: string, private readonly version: string,
+  ) {
+    this.world = new World(scene, pipeline, kit, tier);
+    this.boat = new Boat(scene, pipeline, kit, this.world);
+    this.actors = new Actors(scene, kit, this.world, this.boat, base, version, tier.name === 'phone');
+    this.effects = new Effects(scene, pipeline, tier);
+    this.life = new Life(scene, kit, this.world, (x, y, z) => {
+      this.effects.splash(x, y, z, 0.5);
+      if (Math.random() < 0.4) this.sound.splash(0.25);
+    });
+    this.world.sky.lightning.onStrike = (s) => this.sound.thunder(s.distance);
+    this.world.jump(this.story.mood);
+    this.boat.place(L.START, 0.5);
+    this.boat.present(0, 1, null);
+    this.actors.arrange(this.story);
+    this.rig.set('title');
+    this.settings(saves.settings);
+  }
+
+  /** The bodies' files, so the first frame has people in it. */
+  get peopleReady(): boolean {
+    return this.actors.bodies.batchList.every((b) => b.loaded);
+  }
+
+  settings(s: Settings): void {
+    this.sound.levels(s.music, s.effects);
+    this.rig.shakeOn = s.shake;
+    this.controls.haptics.enabled = s.haptics;
+    this.controls.pad.setLeftHanded(s.leftHanded);
+    this.ui.settings(s);
+  }
+
+  // ---------------------------------------------------------------- the shape of a game
+  toTitle(): void {
+    this.later.length = 0;
+    this.paused = false;
+    this.mode = 'title';
+    this.ui.scene(false);
+    this.sound.pause(false);
+    this.sound.hush();
+    this.ui.hush();
+    this.ui.fade(false);
+    this.story.rest();
+    this.world.lampOn = true;
+    this.world.sea.swell = 0;
+    this.life.settle();
+    this.world.setWreck(false);
+    this.world.jump(this.story.mood);
+    this.boat.place(L.START, 0.5);
+    this.actors.arrange(this.story);
+    this.rig.set('title');
+    this.sound.score('title', 2);
+    this.ui.title({ canContinue: !!this.saves.checkpoint, endings: this.saves.data.endings, version: this.version });
+  }
+
+  begin(): void {
+    this.sound.start();
+    this.prepare();
+    this.boat.place(L.START, 0.12);
+    this.world.jump(this.story.mood);
+    this.story.begin();
+    this.rig.set('chase', 3);
+  }
+
+  resume(c: Checkpoint | null): void {
+    if (!c) return this.begin();
+    this.sound.start();
+    this.prepare();
+    this.last = c;
+    // Taken up after an ending, it is the checkpoint again.
+    this.saves.keep(c);
+    this.world.setWreck(c.stage === 'adrift' || c.stage === 'edda' || c.stage === 'return');
+    this.story.resume(c);
+    this.world.jump(this.story.mood);
+    const berth = c.stage === 'return' ? (c.route === 'light' ? { x: 150, z: -430 } : L.LIGHT_LANDING) : BERTHS[c.stage] ?? L.START;
+    const to = this.story.holds[0];
+    this.boat.place(berth, c.stage === 'choice' || !to ? 0 : this.faceSea(berth, to));
+    this.rig.set(c.stage === 'choice' ? 'ashore' : 'chase');
+  }
+
+  /** Point her the way the pilot would go, so nobody starts by looking at a cliff. */
+  private faceSea(from: L.Spot, to: L.Spot): number {
+    if (from === L.LIGHT_LANDING) return -Math.PI / 2 - 0.5;
+    if (from === L.TEETH_LANDING) return 1.35;
+    return Math.atan2(to.x - from.x, to.z - from.z);
+  }
+
+  private prepare(): void {
+    this.life.settle();
+    this.later.length = 0;
+    this.mode = 'play';
+    this.ui.scene(false);
+    this.paused = false;
+    this.danger = 0;
+    this.hullWarned = false;
+    this.world.lampOn = true;
+    this.world.setWreck(false);
+    this.world.sea.swell = 0;
+    this.sound.pause(false);
+    this.sound.hush();
+    this.controls.reset();
+    this.ui.hush();
+    this.ui.fade(false);
+    this.ui.show(null);
+  }
+
+  choose(route: Ending): void {
+    if (this.mode !== 'choice') return;
+    this.mode = 'play';
+    this.ui.scene(false);
+    this.controls.reset();
+    this.ui.show(null);
+    this.rig.set('chase', 2.4);
+    this.story.choose(route);
+  }
+
+  pause(on: boolean): void {
+    if (this.mode !== 'play' || on === this.paused) return;
+    this.paused = on;
+    this.controls.reset();
+    this.sound.pause(on);
+    this.ui.show(on ? 'pause' : null);
+  }
+  retry(): void {
+    this.resume(this.last);
+  }
+
+  private sunk(): void {
+    this.mode = 'ending';
+    this.story.hush();
+    this.sound.chime('warn');
+    this.ui.fade(true);
+    this.after(1.6, () => {
+      this.resume(this.last);
+      this.story.hush();
+      this.story.say('sunk', true);
+    });
+  }
+
+  /** The hull as the boat last came in, before the harbour patched it. */
+  private landed = 1;
+
+  private finish(ending: Ending): void {
+    this.mode = 'ending';
+    this.sound.score('dawn', 4);
+    this.ui.objective('');
+    const both = [...this.story.saved, ...this.story.otherShip];
+    this.after(3.2, () => this.ui.fade(true));
+    this.after(4.6, () => {
+      this.world.setWreck(true);
+      this.world.jump(this.story.mood);
+      this.world.lampOn = ending === 'light';
+      this.boat.place(L.DROP_OFF, 0.02);
+      this.actors.gather(ending === 'light' ? both.filter((id) => id !== 'edda') : both);
+      this.rig.set(ending === 'light' ? 'dawnLight' : 'dawn');
+      this.ui.scene(true);
+      this.ui.fade(false);
+    });
+    this.after(ending === 'light' ? 12 : 4.7, () => this.rig.set('dawn'));
+    this.after(ending === 'light' ? 18 : 12, () => {
+      this.mode = 'results';
+      const picked = this.story.otherShip;
+      const run = { people: this.story.saved.length, seconds: Math.round(this.story.elapsed) };
+      const better = this.saves.finish(ending, run);
+      const { endings, best } = this.saves.data;
+      this.ui.results({ ending, saved: run.people, picked, seconds: run.seconds, hull: this.landed, best: best[ending], better, both: endings.length === 2 });
+    });
+  }
+
+  private after(seconds: number, run: () => void): void {
+    this.later.push({ at: this.clock + seconds, do: run });
+  }
+
+  // ---------------------------------------------------------------- the story's events
+  private hear(e: StoryEvent): void {
+    switch (e.type) {
+      case 'line':
+        this.ui.say(e.line, e.seconds);
+        this.sound.speak(e.line, e.seconds);
+        break;
+      case 'stage':
+        if (e.stage === 'adrift') this.world.sinkWreck();
+        if (e.stage === 'choice') this.rig.set('ashore', 2.8);
+        this.actors.arrange(this.story);
+        this.sound.score(this.cue());
+        break;
+      case 'objective':
+        this.ui.objective(e.text);
+        break;
+      case 'boarded': {
+        this.actors.board(e.id, this.story.aboard.length - 1);
+        this.ui.notice(`${person(e.id).name.split(' ')[0]} is aboard`, 'good');
+        this.sound.chime('aboard');
+        this.sound.call(e.id, 'effort');
+        this.controls.haptics.pulse(0.35, 90);
+        break;
+      }
+      case 'ashore':
+        this.actors.ashore(e.ids);
+        this.landed = this.boat.hull.health;
+        this.boat.hull.health = 1;
+        this.hullWarned = false;
+        this.sound.chime('done');
+        this.ui.notice(`${e.ids.length} safe ashore`, 'good');
+        break;
+      case 'picked':
+        this.sound.chime('checkpoint');
+        break;
+      case 'choice':
+        this.mode = 'choice';
+        this.controls.reset();
+        this.ui.show('choice');
+        break;
+      case 'checkpoint':
+        this.last = e.data;
+        this.saves.keep(e.data);
+        if (e.data.stage !== 'ida') this.ui.notice('Progress kept');
+        break;
+      case 'lamp':
+        this.world.lampOn = e.on;
+        if (e.on && this.story.stage === 'light') this.sound.chime('done');
+        this.sound.score(this.cue());
+        break;
+      case 'strike':
+        this.strikeLight();
+        break;
+      case 'dolphins':
+        this.life.race();
+        break;
+      case 'flare':
+        this.effects.flare(this.world, e.x, e.z);
+        this.sound.flare();
+        this.after(9, () => {
+          if (this.story.stage !== 'wreck') return;
+          this.effects.flare(this.world, e.x, e.z);
+          this.sound.flare();
+        });
+        break;
+      case 'rogue':
+        this.rogue(e.phase);
+        break;
+      case 'wreckSinks':
+        this.world.sinkWreck();
+        this.sound.crunch(9);
+        break;
+      case 'lanterns':
+        this.actors.raiseLanterns(this.tier.name === 'phone' ? 20 : 34);
+        this.sound.score('lanterns', 3);
+        break;
+      case 'edge':
+        break;
+      case 'end':
+        this.finish(e.ending);
+        break;
+    }
+  }
+
+  private strikeLight(): void {
+    const cam = this.rig.camera.position, top = this.world.lightAt;
+    // Azimuth as the sky measures it: from +x toward +z.
+    this.world.sky.lightning.strike(cam, { azimuth: Math.atan2(top.z - cam.z, top.x - cam.x), distance: Math.hypot(top.x - cam.x, top.z - cam.z) });
+    this.sound.thunder(260);
+    this.rig.shake(0.5);
+    this.controls.haptics.pulse(0.8, 240);
+  }
+
+  private rogue(phase: 'warn' | 'hit' | 'gone'): void {
+    if (phase === 'warn') {
+      this.sound.chime('warn');
+      this.danger = 1;
+      return;
+    }
+    if (phase !== 'hit') return;
+    this.danger = 1;
+    this.sound.slam(9);
+    this.rig.shake(0.8);
+    this.controls.haptics.pulse(1, 420);
+    const h = this.boat.hull, near = Math.hypot(h.position.x - L.TRAWLER.x, h.position.z - L.TRAWLER.z);
+    this.effects.splash(L.TRAWLER.x + 6, 2, L.TRAWLER.z + 4, 2.4);
+    if (near > 70) return;
+    // Bow into it and she rides over; caught side on, or close to the rock, it hurts.
+    const into = -(Math.sin(h.yaw) * WIND.x + Math.cos(h.yaw) * WIND.z);
+    const hurt = 0.22 * (1 - Math.max(0, into)) * (near < 26 ? 1.4 : 0.8);
+    h.health = Math.max(0, h.health - hurt);
+    h.velocity.x += WIND.x * 5 * (1 - into * 0.4);
+    h.velocity.z += WIND.z * 5 * (1 - into * 0.4);
+    this.effects.splash(h.position.x, h.position.y + 1, h.position.z, 1.8, WIND.x * 6, WIND.z * 6);
+    if (hurt > 0.12) this.ui.notice('That one hurt', 'bad');
+  }
+
+  private cue(): Cue {
+    const s = this.story;
+    switch (s.stage) {
+      case 'title': return 'title';
+      case 'ida': case 'teeth': return 'outbound';
+      case 'home': return s.lampOn ? 'outbound' : 'storm';
+      case 'choice': return 'search';
+      case 'light': case 'wreck': case 'edda': return 'storm';
+      case 'adrift': return 'search';
+      case 'return': return s.route === 'light' ? 'home' : 'search';
+      case 'end': return 'dawn';
+    }
+  }
+
+  // ---------------------------------------------------------------- time
+  /** One step of the world, a sixtieth of a second. */
+  fixed(dt: number): void {
+    if (this.paused) return;
+    this.simTime += dt;
+    this.clock += dt;
+    const { story, boat, world } = this;
+    world.sea.time = this.simTime;
+    world.simulate(dt, story.mood);
+    // A big set lifts the whole sea for a few seconds before it breaks.
+    const rogue = story.rogueIn;
+    const swell = rogue !== null && rogue < 3 && rogue > -5 ? 2.1 : 0;
+    world.sea.swell += (swell - world.sea.swell) * dt * 0.7;
+
+    const p = boat.hull.position;
+    this.target = story.target(p);
+    let helm = STILL;
+    if (this.mode === 'play') {
+      const at = { x: p.x, z: p.z, yaw: boat.hull.yaw, speed: boat.hull.speed };
+      const goal = this.target ?? story.holds[0] ?? null;
+      helm = this.pilotOn ? this.pilot.steer(dt, at, goal, rogue !== null) : this.controls.helm(boat.hull, dt);
+      if (story.active && !this.pilotOn && Math.abs(helm.throttle) < 0.05) helm = this.keepStation(helm);
+    } else if (this.mode === 'choice' || this.mode === 'results' || this.mode === 'title') helm = { throttle: -Math.max(-1, Math.min(1, boat.hull.speed * 0.4)), steer: 0, boost: false };
+    boat.step(dt, helm, world.now.sea, this.contacts, world.wreckGone < 0.3);
+    if (this.mode === 'play' || this.mode === 'choice') {
+      story.update(dt, { x: p.x, z: p.z, speed: boat.hull.speed, yaw: boat.hull.yaw });
+      story.reveal((h) => world.beamOn(h.x, h.z));
+    }
+    this.danger = Math.max(0, this.danger - dt * 0.12);
+    if (this.mode === 'play') {
+      if (boat.hull.health < 0.35 && !this.hullWarned) {
+        this.hullWarned = true;
+        story.say('hullLow', true);
+        this.sound.chime('warn');
+      }
+      if (boat.hull.health <= 0) this.sunk();
+    }
+    for (let i = 0; i < this.later.length; i++) {
+      if (this.later[i].at > this.clock) continue;
+      const [job] = this.later.splice(i--, 1);
+      job.do();
+      if (!this.later.length) break;
+    }
+  }
+
+  /** Hands off beside somebody: the crew hold her there against the drift. */
+  private keepStation(helm: Helm): Helm {
+    return { ...helm, throttle: Math.max(-0.7, Math.min(0.7, -this.boat.hull.speed * 0.5)) };
+  }
+
+  private readonly contacts = {
+    slam: (speed: number, x: number, z: number): void => {
+      if (speed < 1.6) return;
+      const k = Math.min(1.7, speed / 5);
+      this.effects.splash(x, this.boat.hull.position.y + 0.2, z, k, this.boat.hull.velocity.x, this.boat.hull.velocity.z);
+      this.world.foam.splash(x, z, 1.6 + k * 1.6, Math.min(1, k));
+      this.sound.slam(speed);
+      if (this.mode !== 'play') return;
+      this.rig.shake(Math.min(0.55, speed * 0.055));
+      if (speed > 3) this.controls.haptics.pulse(Math.min(0.8, speed * 0.09), 60);
+    },
+    hit: (speed: number): void => {
+      if (this.mode !== 'play') return;
+      this.sound.crunch(speed);
+      this.rig.shake(Math.min(0.9, 0.2 + speed * 0.08));
+      this.controls.haptics.pulse(Math.min(1, 0.3 + speed * 0.1), 130);
+      this.danger = Math.min(1, this.danger + 0.4);
+      if (speed > 2.6) this.ui.notice('Hull hit', 'bad');
+      else if (!this.story.talking) this.story.say('bump');
+    },
+  };
+
+  /** Play on without drawing: how the automated session gets through a night in a minute. */
+  advance(seconds: number): void {
+    for (let t = 0; t < seconds; t += STEP) this.fixed(STEP);
+  }
+
+  render(dt: number, alpha: number, width: number, height: number): void {
+    const { world, boat, story, rig, controls } = this;
+    const playing = this.mode === 'play' && !this.paused;
+    controls.poll(dt, playing);
+    this.commands();
+    if (this.paused) dt = 0;
+    // The sea is drawn at the same moment as the boat: between the last two steps.
+    world.sea.time = this.simTime - STEP * (1 - alpha);
+    const looking = this.mode === 'play' ? this.target : null;
+    boat.present(dt, alpha, looking);
+    rig.update(dt, width / Math.max(1, height), boat, world, story.active ?? (looking && looking.kind === 'pickup' ? looking : null));
+    world.present(dt, rig.camera);
+    this.actors.update(dt, story);
+    this.life.update(dt, boat);
+    this.effects.update(dt, rig.camera, world, boat, height);
+    this.actors.draw(rig.camera);
+    this.pipeline.render(dt, world.sky.lightDir);
+    this.instruments(dt, width, height);
+    this.listen(dt);
+  }
+
+  private commands(): void {
+    const { controls, ui } = this;
+    const skip = controls.pressed('skip');
+    if (controls.pressed('pause') && this.mode === 'play') this.pause(!this.paused);
+    let nav: NavCommand | null;
+    while ((nav = controls.nav())) if (ui.panel) ui.nav(nav);
+    if (skip && this.mode === 'play' && !this.paused) this.skipLine();
+  }
+
+  /** Once for the whole line at a glance, again for the next. */
+  skipLine(): void {
+    if (this.mode !== 'play' || this.paused || this.ui.finishLine() || !this.ui.speaking) return;
+    this.ui.hush();
+    this.sound.hush();
+    this.story.skip();
+  }
+
+  private instruments(dt: number, width: number, height: number): void {
+    const { boat, story, rig } = this;
+    this.ui.radio(dt);
+    this.ui.device(this.controls.input.lastDevice, this.saves.settings.leftHanded);
+    if (this.mode !== 'play' && this.mode !== 'choice') return;
+    const p = boat.hull.renderPosition, look = rig.camera.matrixWorld.elements;
+    this.ui.hud(dt, {
+      boat: { x: p.x, z: p.z, yaw: boat.hull.renderYaw, speed: boat.hull.speed },
+      view: Math.atan2(-look[8], -look[10]), hull: boat.hull.health, sprint: boat.sprint, holds: story.holds, target: this.target, active: story.active, aboard: story.aboard,
+      saved: story.saved.length, repair: story.repair, warn: this.warning(), beam: this.world.lightLevel > 0.4 ? this.world.beamYaw : null, marker: this.project(width, height),
+    });
+  }
+
+  private warning(): string {
+    if (this.story.rogueIn !== null && this.story.rogueIn > -4) return this.story.rogueIn > 0 ? 'Big set coming. Stand clear' : 'Bow into it';
+    if (this.boat.hull.health < 0.25) return 'Taking water';
+    return this.boat.inShoal && this.boat.hull.speed > 3 ? 'Shallow water' : '';
+  }
+
+  /** The target on the screen, or the edge nearest to it. */
+  private project(width: number, height: number): { x: number; y: number; onScreen: boolean } | null {
+    const t = this.target;
+    if (!t) return null;
+    const v = this.ndc.set(t.x, 3.2, t.z).project(this.rig.camera);
+    const behind = v.z > 1;
+    if (behind) {
+      v.x = -v.x;
+      v.y = -1;
+    }
+    const inset = Math.min(0.86, 1 - 90 / width);
+    const onScreen = !behind && Math.abs(v.x) < inset && Math.abs(v.y) < 0.8;
+    const x = Math.max(-inset, Math.min(inset, behind ? Math.sign(v.x || 1) * inset : v.x));
+    const y = Math.max(-0.35, Math.min(0.52, v.y));
+    return { x: (x * 0.5 + 0.5) * width, y: (0.5 - y * 0.5) * height, onScreen };
+  }
+
+  private listen(dt: number): void {
+    const { boat, world, story } = this, h = boat.hull, n = world.now;
+    const p = h.renderPosition;
+    let buoy = 1e3;
+    for (const b of L.BUOYS) buoy = Math.min(buoy, Math.hypot(b.x - p.x, b.z - p.z));
+    let surf = 1e3;
+    for (const s of L.STACKS) surf = Math.min(surf, Math.hypot(s.x - p.x, s.z - p.z) - s.r);
+    // Depth is a fair stand-in for the distance to the nearest beach.
+    surf = Math.min(surf, Math.max(0, L.depthAt(p.x, p.z)) * 9 * (0.4 + L.shelterAt(p.x, p.z) * 0.6));
+    const light = world.lightAt, look = this.rig.camera.matrixWorld.elements;
+    const dx = light.x - p.x, dz = light.z - p.z, far = Math.hypot(dx, dz);
+    const cold = Math.max(0, ...story.holds.map((o) => (o.cold !== undefined ? 1 - o.cold / o.coldMax! : 0)));
+    this.sound.update(dt, {
+      power: this.mode === 'play' ? h.power : 0.08, speed: Math.abs(h.speed) / h.spec.topSpeed, propWet: h.propWet, sea: n.sea * L.shelterAt(p.x, p.z), rain: n.rain,
+      wind: 0.15 + n.sea * 1.35, surf, buoy, gulls: this.life.gullsNear(p), hornPan: (dx * look[0] + dz * look[2]) / Math.max(1, far), hornDistance: far,
+      tension: Math.min(1, n.sea * 0.42 + (Math.abs(h.speed) / h.spec.boostSpeed) * 0.24 + this.danger * 0.5 + cold * 0.3),
+    });
+  }
+}

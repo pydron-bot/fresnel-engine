@@ -95,8 +95,11 @@ export const rock = (w: N, y: N): N => {
   const beds = fract(y.div(3.4).add(ubNoise(w.mul(0.05)).mul(2.2)));
   const base = mix(srgb(0.36, 0.36, 0.37), srgb(0.56, 0.54, 0.5), ubNoise(w.mul(0.13).add(vec2(0, y.mul(0.21)))));
   const warm = mix(base, srgb(0.5, 0.42, 0.33), smoothstep(0.55, 0.85, ubNoise(w.mul(0.021).add(3))).mul(0.55));
-  const crack = smoothstep(0, 0.1, beds).mul(0.4).add(0.6);
-  return warm.mul(crack).mul(ubNoise(w.mul(1.7).add(y)).mul(0.35).add(0.82));
+  // Its beds part here and there, never in one line round the hill, and water has stained it on its way down.
+  const crack = float(1).sub(float(1).sub(smoothstep(0, 0.12, beds)).mul(smoothstep(0.46, 0.72, ubNoise(w.mul(0.16).add(vec2(y.mul(0.4), 7))))).mul(0.42));
+  const stain = smoothstep(0.5, 0.8, ubNoise(vec2(w.x.sub(w.y).mul(0.31), w.x.add(w.y).mul(0.31)).add(vec2(0, y.mul(0.05))))).mul(0.26);
+  const lumps = ubNoise(w.mul(0.42).add(y.mul(0.31))).mul(0.34).add(ubNoise(w.mul(1.7).add(y)).mul(0.3)).add(0.68);
+  return warm.mul(crack).mul(float(1).sub(stain)).mul(lumps);
 };
 
 /** A country ground (`c`) as it lies on the hills. `bed`: how much of it is river bed. `litter`: strew leaves under the woods that turned. */

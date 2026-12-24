@@ -16,8 +16,8 @@ export const NORTHPASS_SKY_KEYS: readonly SkyKey[] = CURBSIDE_SKY_KEYS.map((k) =
   };
   if (k.band === 'dusk' || (k.band === 'dawn' && !k.light)) return { ...k, ...far, sky: rgb(0x54699c), ground: rgb(0x322f3e), fog: rgb(0x4a5478), fogFar: k.fogFar * 3 };
   if (k.band === 'dawn') return { ...k, ...far, fogNear: 30, fogFar: 640, sky: rgb(0x93a6d2), fog: rgb(0xd9b7a4), lightColor: rgb(0xffb27a) };
-  if (k.band === 'sunset') return { ...k, ...far, sky: rgb(0x8a93c4), ground: rgb(0x66483a), lightColor: rgb(0xff9a55), fog: rgb(0xd99a78) };
-  if (k.band === 'golden') return { ...k, ...far, sky: rgb(0x86a6dc), ground: rgb(0x7c5c3c), lightColor: rgb(0xffc27c), light: 4.7, fog: rgb(0xd8b898) };
+  if (k.band === 'sunset') return { ...k, ...far, fogNear: k.fogNear * 3.2, fogFar: k.fogFar * 7.5, sky: rgb(0x8a93c4), ground: rgb(0x66483a), lightColor: rgb(0xff9a55), fog: rgb(0xd99a78) };
+  if (k.band === 'golden') return { ...k, ...far, fogNear: k.fogNear * 3.2, fogFar: k.fogFar * 7, sky: rgb(0x86a6dc), ground: rgb(0x7c5c3c), lightColor: rgb(0xffc27c), light: 4.7, fog: rgb(0xd8b898) };
   return { ...k, ...far, sky: rgb(0x86aeee), ground: rgb(0x77643f), fog: rgb(0xa6c3e2) };
 });
 
