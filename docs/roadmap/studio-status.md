@@ -1,5 +1,13 @@
 # Studio work log
 
+## 10.7 · Ready for review at `2dd532b4`
+
+The clean one-worker run passed all 380 files, 3,101 tests passed and one existing skip. The DMS rise probe passed in 2.68 s with the default five-second timeout. All builds, package checks and 14 Studio scripts passed locally. Review `feat/studio-shell` first, then `feat/ui-designer` which starts from `cecc9524`. The later shell commits just update this report. The project baseline has not landed on main as of this check.
+
+The template covers text, meters, buttons, two screens and per-device placement. Games supply the state, action handling and persistence for settings. The shell can preview vehicle telemetry, pause and an assigned score. It logs custom actions. Diagnostics cover the selected screen and device. Text clipping still needs visual review. Browser evidence comes from Chromium with software rendering, touch emulation and a simulated gamepad. Physical devices, controller hardware, screen readers and real GPU performance are unverified.
+
+**Suggested changelog** · Build game HUDs and settings in Studio. Preview safe areas and long translations, flag overlapping or undersized buttons and try the result on live scenes and worlds. Use the same runtime in a game with touch, keyboard and gamepad input.
+
 ## 10.7 · Compatibility check and final browser run
 
 `2dd532b4` uses `new ProjectKinds().with(hudKind)` through the workspace store. Adding HUDs to the base registry conflicted with the test that the original archive contains every built-in kind. The original registry, test and archive are unchanged. The new test compares both writers on this release, checks the old documents against their original text, then reopens an archive containing every kind including the HUD and checks all references. All 70 HUD, saved format and API tests passed.
