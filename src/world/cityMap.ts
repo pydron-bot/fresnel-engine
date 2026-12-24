@@ -1351,25 +1351,22 @@ export class MapCityBuilder {
       this.civicFleetFallbackMesh = null;
     }
 
-    // Glowing Civic Rooftop Beacons (Police Blue, Fire Red, Hospital Cross!)
-    if (map.places.police) {
-      const pb = new THREE.Mesh(new THREE.BoxGeometry(8, 1.4, 0.6), new THREE.MeshStandardNodeMaterial({ color: 0x3b82f6, emissive: 0x3b82f6, emissiveIntensity: 5.0 }));
-      pb.position.set(map.places.police.x, 12.5, map.places.police.z);
-      this.group.add(pb);
-    }
-    if (map.places.fire) {
-      const fb = new THREE.Mesh(new THREE.BoxGeometry(9, 1.4, 0.6), new THREE.MeshStandardNodeMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 5.0 }));
-      fb.position.set(map.places.fire.x, 11.0, map.places.fire.z);
-      this.group.add(fb);
-    }
-    if (map.places.hospital) {
-      const hMat = new THREE.MeshStandardNodeMaterial({ color: 0xef4444, emissive: 0xff3b4e, emissiveIntensity: 5.2 });
-      const hc1 = new THREE.Mesh(new THREE.BoxGeometry(5.2, 1.5, 0.6), hMat);
-      const hc2 = new THREE.Mesh(new THREE.BoxGeometry(1.5, 5.2, 0.6), hMat);
-      hc1.position.set(map.places.hospital.x, 14.5, map.places.hospital.z);
-      hc2.position.set(map.places.hospital.x, 14.5, map.places.hospital.z);
-      this.group.add(hc1, hc2);
-    }
+    // Glowing civic beacons, each on the roof of its building; over the place itself where the map has no such building.
+    const beacon = (kind: 'police' | 'fire' | 'hospital', y: number, over: number, color: number, emissive: number, glow: number, bars: readonly (readonly [number, number])[]) => {
+      const place = map.places[kind];
+      if (!place) return;
+      const lot = map.lots.filter((l) => l.kind === kind).sort((p, q) => Math.hypot(p.x - place.x, p.z - place.z) - Math.hypot(q.x - place.x, q.z - place.z))[0];
+      const material = new THREE.MeshStandardNodeMaterial({ color, emissive, emissiveIntensity: glow });
+      for (const [w, h] of bars) {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.6), material);
+        if (lot) { mesh.position.set(lot.x, lot.h + over, lot.z); mesh.rotation.y = lot.rot; }
+        else mesh.position.set(place.x, y, place.z);
+        this.group.add(mesh);
+      }
+    };
+    beacon('police', 12.5, 3.2, 0x3b82f6, 0x3b82f6, 5, [[8, 1.4]]);
+    beacon('fire', 11, 3.2, 0xef4444, 0xef4444, 5, [[9, 1.4]]);
+    beacon('hospital', 14.5, 5, 0xef4444, 0xff3b4e, 5.2, [[5.2, 1.5], [1.5, 5.2]]);
 
     // 5. Traffic lights: the lit lens on each face of the box hung over a signalled junction, in the phase its traffic obeys.
     for (const n of this.graph.nodes) {

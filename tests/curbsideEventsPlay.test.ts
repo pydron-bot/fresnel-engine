@@ -411,3 +411,40 @@ describe('Curbside events: somebody jumps out of the way of a car', () => {
     expect(t.events.director.live).toHaveLength(0);
   });
 });
+
+describe('taking part in Northpass', () => {
+  it('waiting for the elk pays, and leaning on the horn sends them running for nothing', () => {
+    for (const horn of [false, true]) {
+      const t = staged('elk-crossing');
+      const m = t.events.mark ?? running(t);
+      t.run(4, (w) => w.towards(m, 20, 25));
+      if (horn) t.events.noise('horn', t.eye.x, t.eye.z, true);
+      expect(t.run(90, undefined, () => over(t))).toBe(true);
+      expect(said(t, 'You waited for the elk')).toBe(!horn);
+      expect(t.state.gossip.some((l) => l.includes('leaned on the horn'))).toBe(horn);
+      expectNoTrace(t);
+    }
+  });
+
+  it('the lost hiker follows on foot, and is home at the road', () => {
+    const t = staged('lost-hiker');
+    t.deps.playerInCar = false;
+    const m = running(t);
+    expect(t.run(60, (w) => w.towards(m, 5, 2), () => t.state.guide !== null), 'never found').toBe(true);
+    const home = { ...t.state.guide! };
+    expect(t.run(80, (w) => w.towards(home, 2.8, 1), () => t.state.cash > 0), 'never home').toBe(true);
+    expect(said(t, 'You found the hiker')).toBe(true);
+    expect(t.run(30, undefined, () => over(t))).toBe(true);
+    expectNoTrace(t);
+  });
+
+  it('smoke seen from the lookout: stamped out in time, it is one for the logbook', () => {
+    const t = staged('lookout-smoke');
+    t.deps.playerInCar = false;
+    const m = running(t);
+    expect(t.run(90, (w) => w.towards(m, 6, 2), () => t.state.cash > 0), 'never out').toBe(true);
+    expect(said(t, 'You put the fire out')).toBe(true);
+    expect(t.run(60, undefined, () => over(t))).toBe(true);
+    expectNoTrace(t);
+  });
+});

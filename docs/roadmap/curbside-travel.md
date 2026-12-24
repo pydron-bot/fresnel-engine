@@ -1,14 +1,14 @@
 # Travelling between Curbside's places
 
-Curbside's places are one country. The City, Port Sterling, Low Key and Northridge are joined by roads, and you drive from one to the next without stopping: same car, same speed, same song.
+Curbside's places are one country. The City, Port Sterling, Low Key, Northridge and Northpass are joined by roads, and you drive from one to the next without stopping: same car, same speed, same song.
 
 ```text
 City — Port Sterling
  |
-Low Key — Northridge
+Low Key — Northridge — Northpass
 ```
 
-Palmera joins the ring between Port Sterling and Low Key, and Northpass lies north of Northridge, once their maps are in. Test Lake stays on its own.
+Palmera joins the ring between Port Sterling and Low Key once its map is in. Test Lake stays on its own.
 
 ## On the road
 
@@ -49,7 +49,9 @@ Add it to `LINKS` in `travel/links.ts`:
 },
 ```
 
-The two ends must point the same way: a road that leaves one map heading east has to enter the other heading east. Make the last 250 m of each straight, with one more point 50 m before that so the curve has settled. The place itself has to be there first ([Curbside's places](../curbside-places.md#add-a-place)). Then run:
+The two ends must point the same way: a road that leaves one map heading east has to enter the other heading east. Make the last 250 m of each straight, with one more point 50 m before that so the curve has settled. A road of the map that was shut because it led nowhere opens with `opens: ['its-id']` (Northridge's gorge bridge). On a map with hills (`terrain`), lay the last 300 m level in the map's land: past the map's edge too, the road is still there.
+
+The place itself has to be there first ([Curbside's places](../curbside-places.md#add-a-place)). Then run:
 
 ```sh
 npm test -- tests/curbsideTravel.test.ts

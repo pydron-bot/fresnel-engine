@@ -1,6 +1,7 @@
 import type { AgxGradeTuning, SkyKey } from '../../../src/index';
 import { CURBSIDE_GRADE_TUNING, CURBSIDE_SKY_KEYS, rgb } from '../curbsideLook';
 import { CURBSIDE_COUNTRY_TRAFFIC, TOWN_SERVICES } from '../trafficProfile';
+import { PARK_EVENTS } from '../events/park';
 import type { CurbsidePlace } from './types';
 
 /** Clear mountain air: a mile of it, blue in the shade and amber where the sun gets in. */
@@ -71,6 +72,7 @@ export const northpass: CurbsidePlace = {
       { x: -623.6, z: -286, heading: 0.8 }, { x: 744, z: 38.6, heading: -0.4 }, { x: -331, z: -227.4, heading: 0.7 },
     ],
     bombers: 0.5,
+    events: PARK_EVENTS,
     barks: {
       hello: [
         { text: 'Morning! Is this the trail, or a deer’s idea of one?', role: 'tourist' },
