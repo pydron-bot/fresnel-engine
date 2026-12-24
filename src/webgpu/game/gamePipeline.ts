@@ -172,11 +172,11 @@ export interface PipelineSkySource {
   readonly wind?: number;
   /** Fog density multiplier for the post fog (1 = clear day). */
   readonly fogMul?: number;
-  /** Optional minimum night multiplier for post fog colour (default 0.04). */
+  /** How bright the post fog stays at night, of its colour by day (default 0.04). */
   readonly fogNightFloor?: number;
-  /** Optional storm horizon mist & spray veil blending sea and lower sky (0 = off). */
+  /** Mist over the horizon, 0..1, where a stormy sea meets the sky. Needs `settings: { horizonHaze: true }`. */
   readonly horizonHaze?: number;
-  /** Optional linear colour for the horizon mist veil (defaults to post fog colour). */
+  /** The mist's colour, linear (default: the post fog's). */
   readonly horizonHazeColor?: THREE.Color | null;
   /** Volumetric cloud system rendered by the post chain (null = none). */
   readonly cloudSystem?: CloudSystem | null;

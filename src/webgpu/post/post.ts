@@ -74,11 +74,11 @@ export interface PostFrame {
   snow?: number;
   wind?: number;
   fogMul?: number;
-  /** Optional minimum night multiplier for post fog colour (default 0.04). */
+  /** How bright the post fog stays at night, of its colour by day (default 0.04). */
   fogNightFloor?: number;
-  /** Optional storm horizon mist & spray veil blending sea and lower sky (0 = off). */
+  /** How thick the mist over the horizon is, 0..1. Drawn only with the setting `horizonHaze` on (off by default). */
   horizonHaze?: number;
-  /** Optional linear colour for the horizon mist veil (defaults to post fog colour). */
+  /** The mist's colour, linear (default: the post fog's). */
   horizonHazeColor?: THREE.Color | null;
   fireIntensity?: number;
   smokeOn?: boolean;
@@ -126,7 +126,7 @@ export interface PostOutputOptions {
 }
 
 /** The settings that change which passes are in the chain (anything else is a uniform). */
-export const CHAIN_KEYS = ['shadows', 'aa', 'ao', 'giMode', 'ssr', 'ssrQuality', 'dof', 'localTonemap', 'upscaler', 'pathTraceRef', 'bloom', 'clouds', 'fog', 'froxelFog', 'farFog', 'volumetric', 'volQuality', 'godrays', 'contactShadows', 'festoonLights', 'areaLights', 'sssMode', 'nightLook', 'motionBlur', 'grade', 'lens', 'mobileBandwidth', 'softwareVrs', 'occlusion', 'view'];
+export const CHAIN_KEYS = ['shadows', 'aa', 'ao', 'giMode', 'ssr', 'ssrQuality', 'dof', 'localTonemap', 'upscaler', 'pathTraceRef', 'bloom', 'clouds', 'fog', 'froxelFog', 'farFog', 'volumetric', 'volQuality', 'godrays', 'contactShadows', 'festoonLights', 'areaLights', 'sssMode', 'nightLook', 'motionBlur', 'grade', 'lens', 'horizonHaze', 'mobileBandwidth', 'softwareVrs', 'occlusion', 'view'];
 
 const GRADES: Record<string, { lift: number[]; gamma: number[]; gain: number[]; sat: number; contrast: number }> = {
   off: { lift: [0, 0, 0], gamma: [1, 1, 1], gain: [1, 1, 1], sat: 1, contrast: 1 },
@@ -1326,8 +1326,8 @@ export function buildPost(
     })();
   }
 
-  // ---- Optional horizon mist & spray veil (used by open-sea storm scenes; 0 ALU when unused).
-  if (final) {
+  // ---- mist over the horizon, for a storm at sea. Only in the shader when a game asks for it: every other game keeps its own.
+  if (s.horizonHaze && final) {
     const c = color;
     color = Fn(() => {
       const col = c.toVar();
@@ -1830,12 +1830,12 @@ export function buildPost(
         fogB.setRGB(0.55, 0.42, 0.33);
         uFogCol.value.copy(fogA).lerp(fogB, smooth(0.35, 0.03, el)).multiplyScalar(0.025 + 0.9 * day);
       }
-      uHorizonHaze.value = Math.max(0, Math.min(1, f.horizonHaze ?? 0));
-      if (f.horizonHazeColor) uHorizonHazeCol.value.copy(f.horizonHazeColor);
-      else uHorizonHazeCol.value.copy(uFogCol.value);
-      if (f.horizonHaze && f.horizonHaze > 0.001 && f.horizonHazeColor) {
-        // Keep mid-range geometry fog darker than the horizon mist so distant islands and trees stay silhouetted.
-        uFogCol.value.copy(f.horizonHazeColor).multiplyScalar(0.56);
+      if (s.horizonHaze) {
+        const haze = (uHorizonHaze.value = Math.max(0, Math.min(1, f.horizonHaze ?? 0)));
+        uHorizonHazeCol.value.copy(f.horizonHazeColor ?? uFogCol.value);
+        // The fog on land in front of the mist stays darker than the mist, or islands and trees would stand out pale. It
+        // gets there gradually, as the mist does.
+        if (f.horizonHazeColor) uFogCol.value.lerp(fogA.copy(f.horizonHazeColor).multiplyScalar(0.56), smooth(0, 0.3, haze));
       }
       if (f.zenithColor) {
         const z = f.zenithColor;

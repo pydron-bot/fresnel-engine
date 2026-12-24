@@ -33,7 +33,6 @@ type Mode = 'title' | 'play' | 'choice' | 'ending' | 'results';
 
 export class Game {
   readonly story = new Story((e) => this.hear(e));
-  readonly world: World;
   readonly boat: Boat;
   readonly rig = new Rig();
   mode: Mode = 'title';
@@ -56,11 +55,9 @@ export class Game {
   private readonly holdV = new THREE.Vector3();
 
   constructor(
-    scene: THREE.Scene, readonly pipeline: GamePipeline, private readonly tier: Tier, kit: Kit, private readonly saves: Saves,
+    scene: THREE.Scene, readonly pipeline: GamePipeline, private readonly tier: Tier, kit: Kit, readonly world: World, private readonly saves: Saves,
     private readonly controls: Controls, private readonly ui: Ui, private readonly sound: GameSound, base: string, private readonly version: string,
-    world?: World,
   ) {
-    this.world = world ?? new World(scene, pipeline, kit, tier);
     this.boat = new Boat(scene, pipeline, kit, this.world);
     this.actors = new Actors(scene, kit, this.world, this.boat, base, version, tier.name === 'phone');
     this.effects = new Effects(scene, pipeline, tier);
@@ -439,9 +436,10 @@ export class Game {
     for (let t = 0; t < seconds; t += STEP) this.fixed(STEP);
   }
 
-  /** Sync camera, boat, sea, sky, actors, and effects without invoking `pipeline.render` (used before `prewarm`). */
+  /** Everything in its place for a picture: all of `render` but the picture (also for the warm-up before the first one). */
   prepareFrame(dt: number, alpha: number, width: number, height: number): void {
     const { world, boat, story, rig } = this;
+    // The sea is drawn at the same moment as the boat: between the last two steps.
     world.sea.time = this.simTime - STEP * (1 - alpha);
     const looking = this.mode === 'play' ? this.target : null;
     boat.present(dt, alpha, looking);
@@ -454,22 +452,11 @@ export class Game {
   }
 
   render(dt: number, alpha: number, width: number, height: number): void {
-    const { world, boat, story, rig, controls } = this;
-    const playing = this.mode === 'play' && !this.paused;
-    controls.poll(dt, playing);
+    this.controls.poll(dt, this.mode === 'play' && !this.paused);
     this.commands();
     if (this.paused) dt = 0;
-    // The sea is drawn at the same moment as the boat: between the last two steps.
-    world.sea.time = this.simTime - STEP * (1 - alpha);
-    const looking = this.mode === 'play' ? this.target : null;
-    boat.present(dt, alpha, looking);
-    rig.update(dt, width / Math.max(1, height), boat, world, story.active ?? (looking && looking.kind === 'pickup' ? looking : null));
-    world.present(dt, rig.camera);
-    this.actors.update(dt, story);
-    this.life.update(dt, boat);
-    this.effects.update(dt, rig.camera, world, boat, height);
-    this.actors.draw(rig.camera);
-    this.pipeline.render(dt, world.sky.lightDir);
+    this.prepareFrame(dt, alpha, width, height);
+    this.pipeline.render(dt, this.world.sky.lightDir);
     this.instruments(dt, width, height);
     this.listen(dt);
   }
