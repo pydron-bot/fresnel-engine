@@ -443,7 +443,7 @@ export function mergeProjects(base: ProjectManifest, mine: ProjectManifest, thei
       if (y.hash !== z.hash && y.hash !== x?.hash) {
         if (z.hash === x?.hash) {
           next.hash = y.hash;
-          if ('bytes' in y) (next as ProjectAssetEntry).bytes = y.bytes;
+          if ('bytes' in y) (next as ProjectAssetEntry).bytes = (y as ProjectAssetEntry).bytes;
         } else {
           const copy = newProjectId(section === 'assets' ? 'a' : 'd');
           const name = `${y.name.slice(0, PROJECT_LIMITS.nameLength - 16)} (other version)`;
