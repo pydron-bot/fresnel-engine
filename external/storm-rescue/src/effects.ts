@@ -28,6 +28,7 @@ export class Effects {
   private readonly v = new THREE.Vector3();
   private readonly sample = { height: 0, normal: new THREE.Vector3(), foam: 0 };
   private bow = 0;
+  private boatRain = 0;
   private drift = 0;
   private smoke = 0;
 
@@ -64,13 +65,14 @@ export class Effects {
     const n = world.now;
     this.lightSpray(world);
     this.boatSpray(dt, boat, n.sea);
+    this.boatRainSplashes(dt, boat, n.rain);
     this.spindrift(dt, world, n.sea);
     this.chimneys(dt, world);
     for (let i = this.flares.length - 1; i >= 0; i--) this.burn(this.flares[i], dt, world, i);
     const blow = 2 + n.sea * 9;
     this.particles.update(dt, WIND.x * blow * 0.5, WIND.z * blow * 0.5);
     this.weather.drive({ rain: n.rain, snow: 0, wetness: 0, cover: 0 });
-    this.weather.update(dt, this.eye, WIND.x * blow, WIND.z * blow, { night: world.dusk, heightPx, fovDeg: camera.fov });
+    this.weather.update(dt, this.eye, WIND.x * blow, WIND.z * blow, { night: world.dusk, heightPx, fovDeg: camera.fov, rainStyle: 'fine' });
     this.glow(world, boat);
   }
 
@@ -101,6 +103,36 @@ export class Effects {
       this.particles.emit({
         x: this.v.x, y: this.v.y, z: this.v.z, vx: s * h.speed * 0.55 + c * out, vy: (0.9 + Math.random() * 2.3) * pace, vz: c * h.speed * 0.55 - s * out,
         gravity: 8.5, drag: 1, life: 0.42 + Math.random() * 0.4, sizeStart: 0.18, sizeEnd: 0.95, rgb: this.spray, alpha: 0.42, spinSpeed: 1.2,
+      });
+    }
+  }
+
+  /** Crisp rain splashes kicking off the cabin roof, side tubes, and deck. */
+  private boatRainSplashes(dt: number, boat: Boat, rain: number): void {
+    if (rain < 0.08) return;
+    this.boatRain += dt * rain * (this.tier.name === 'phone' ? 22 : 62);
+    const h = boat.hull;
+    while (this.boatRain > 1) {
+      this.boatRain--;
+      const spot = Math.random();
+      if (spot < 0.32) {
+        // Cabin roof.
+        this.v.set((Math.random() - 0.5) * 1.4, 2.52, 0.3 + Math.random() * 1.15);
+      } else if (spot < 0.68) {
+        // Inflatable side tubes.
+        const side = Math.random() < 0.5 ? -1 : 1;
+        this.v.set(side * (1.28 + Math.random() * 0.2), 0.92, -2.5 + Math.random() * 4.8);
+      } else {
+        // Foredeck and aft deck.
+        this.v.set((Math.random() - 0.5) * 1.6, 0.98, -2.5 + Math.random() * 1.5);
+      }
+      boat.root.localToWorld(this.v);
+      const a = Math.random() * Math.PI * 2;
+      const out = 0.25 + Math.random() * 0.7;
+      this.particles.emit({
+        x: this.v.x, y: this.v.y, z: this.v.z,
+        vx: h.velocity.x * 0.35 + Math.cos(a) * out, vy: 0.75 + Math.random() * 1.1, vz: h.velocity.z * 0.35 + Math.sin(a) * out,
+        gravity: 7.5, drag: 0.8, life: 0.16 + Math.random() * 0.14, sizeStart: 0.07, sizeEnd: 0.24, rgb: this.spray, alpha: 0.52 * rain, spinSpeed: 2,
       });
     }
   }

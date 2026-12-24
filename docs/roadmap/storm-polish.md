@@ -48,3 +48,24 @@ Parity & budget: identical on WebGPU and WebGL 2, `0` errors, `0` mid-play compi
 
 - Before: `docs/benchmarks/storm-shots/before_webgpu_p2_storm_horizon.webp`, `before_webgl_p2_storm_horizon.webp`
 - After: `docs/benchmarks/storm-shots/after_webgpu_p2_storm_horizon.webp`, `after_webgl_p2_storm_horizon.webp`
+
+## 3. Rain
+
+**Before:** Sparse, long, uniform bright-white streaks (some breaking into dashed pixels at distance), weak water ripples, and
+no splashes hitting the boat.
+
+**After:**
+- Added opt-in `rainStyle: 'fine'` on `WeatherSystem` (default `'classic'` leaves Curbside and TETHER untouched): static
+  per-drop brightness (`0.16–1.1`) and length (`0.36–1.04×`) variation, shorter hairlines in a denser curtain around the
+  boat, soft horizontal falloff, and a minimum screen-space width so streaks never break into dashes.
+- Raised Storm Rescue's instanced rain pool (`phone: 960`, `medium: 2200`, `high: 3600` — still 1 draw call; phone stays
+  well under budget).
+- In `StormSea`, extended rain ripple normals to `42 m` (`× 1.5` slope) and added faint expanding rain-impact splash rings on
+  open water around the boat (suppressed inside thick wake foam).
+- Added rain splash puffs bouncing off the boat's cabin roof, inflatable tubes, and decks in `Effects`.
+
+Parity & budget: identical on WebGPU and WebGL 2, `0` errors, `0` mid-play compiles, `103` draws / `380,079` tris on `high`
+at `light` (`+8,830` tris, `0` extra draws).
+
+- Before: `docs/benchmarks/storm-shots/before_webgpu_p3_rain.webp`, `before_webgl_p3_rain.webp`
+- After: `docs/benchmarks/storm-shots/after_webgpu_p3_rain.webp`, `after_webgl_p3_rain.webp`

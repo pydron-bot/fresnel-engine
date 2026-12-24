@@ -17,9 +17,10 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  cameraPosition, clamp, cos, dot, exp, float, Fn, length, max, mix, normalize, positionGeometry, pow, reflect, sin,
+  cameraPosition, clamp, cos, dot, exp, float, floor, Fn, fract, If, length, max, mix, normalize, positionGeometry, pow, reflect, sin,
   smoothstep, sqrt, texture, uniform, uniformArray, varying, vec2, vec3, vec4,
 } from 'three/tsl';
+import { fxHash } from '../core/shaderfx';
 import { hash2, makeWaterNormals, tileFbm } from '../core/tex';
 import { rainRippleSlope } from './ripples';
 import type { FoamField } from './foamField';
@@ -526,7 +527,7 @@ export class StormSea {
       if (detail) ripple.addAssign(normalTex.sample(world.xz.mul(1 / 2.1).add(vec2(drift.mul(-2.6), drift.mul(1.9)))).xy.mul(2).sub(1).mul(smoothstep(60, 8, eyeDist).mul(0.8)));
       const near: N = smoothstep(420, 20, eyeDist).mul(0.8).add(0.2);
       slope.addAssign(ripple.mul(chop).mul(near));
-      slope.addAssign(rainRippleSlope(world.xz, uTime, uRain, eyeDist, 26, detail ? 2 : 1));
+      slope.addAssign(rainRippleSlope(world.xz, uTime, uRain, eyeDist, 42, detail ? 2 : 1).mul(1.5));
 
       // ---- Foam: breaking crests, streaks torn off by the wind, surf and wakes, all through the same lace.
       const lace: N = foamTex.sample(world.xz.mul(1 / 11.5).add(vec2(windX, windZ).mul(uTime.mul(-0.012)))).toVar();
@@ -550,6 +551,27 @@ export class StormSea {
       const foam: N = smoothstep(float(1.02).sub(cover), float(1.36).sub(cover), holes).mul(smoothstep(0.02, 0.16, cover)).toVar();
       // Too far to see the lace: its average.
       foam.assign(mix(foam, clamp(cover, 0, 1).mul(0.62), smoothstep(120, 420, eyeDist)));
+      // Faint expanding rain-impact splash crowns right on the water surface near the boat.
+      If(uRain.greaterThan(0.08).and(eyeDist.lessThan(44)), () => {
+        const ringFade: N = float(1).sub(smoothstep(18, 44, eyeDist)).mul(uRain);
+        const splashRing = (wxz: N, scale: number, seed: number): N => {
+          const p: N = wxz.mul(scale);
+          const cell: N = floor(p);
+          const f: N = fract(p);
+          const h1: N = fxHash(cell.add(vec2(seed, seed * 1.9)));
+          const h2: N = fxHash(cell.mul(1.7).add(vec2(31.2 + seed, 17.1)));
+          const h3: N = fxHash(cell.mul(2.3).add(vec2(7.7, 53.3 + seed)));
+          const on: N = smoothstep(float(0.95).sub(uRain.mul(0.75)), float(1.02).sub(uRain.mul(0.75)), h3);
+          const d: N = length(f.sub(vec2(0.22, 0.22).add(vec2(h1, h2).mul(0.56))));
+          const age: N = fract(uTime.mul(1.45).add(h1.mul(7.1)).add(h2.mul(3.7)));
+          const front: N = d.sub(age.mul(0.32));
+          return exp(front.mul(front).negate().mul(420)).mul(smoothstep(0, 0.1, age)).mul(float(1).sub(age)).mul(on);
+        };
+        const r1: N = splashRing(world.xz, 1.45, 3.1);
+        const r2: N = detail ? splashRing(world.xz.add(vec2(0.41, 0.29)), 2.25, 19.7).mul(0.75) : float(0);
+        const clearWater: N = float(1).sub(clamp(cover.mul(1.6), 0, 1));
+        foam.assign(max(foam, r1.add(r2).mul(ringFade).mul(clearWater).mul(0.36)));
+      });
       slope.mulAssign(foam.mul(-0.55).add(1));
 
       const Nn: N = normalize(vec3(slope.x.negate(), 1, slope.y.negate())).toVar();
