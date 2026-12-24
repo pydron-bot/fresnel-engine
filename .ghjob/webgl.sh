@@ -1,0 +1,2 @@
+cd /home/runner/work/fresnel-engine/fresnel-engine; mkdir -p /tmp/scratch/travel; npx vite build -c vite.curbside.config.ts --outDir /tmp/scratch/travel/dist4 --emptyOutDir --minify false 2>&1 | tail -1
+timeout 500 node scripts/travel-probe.mjs --dir=/tmp/scratch/travel/dist4 --page=/index.html --size=256x144 --timeout=400 --backend=webgl --route=city,lowkey --profile=/tmp/scratch/travel/gl-prof.json --json=/tmp/scratch/travel/gl.json; python3 /tmp/scratch/travel/prof.py /tmp/scratch/travel/gl-prof.json 4 26
