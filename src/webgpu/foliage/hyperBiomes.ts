@@ -889,8 +889,8 @@ function buildAgaveGeo(): THREE.BufferGeometry {
 }
 
 /** Build 3 distinct welded-normal granite boulder archetypes: tall slab, wide shelf, rounded cobble. */
-export function buildBoulderVariant(variant: 0 | 1 | 2): THREE.BufferGeometry {
-  const raw = new THREE.IcosahedronGeometry(1.0, 2);
+export function buildBoulderVariant(variant: 0 | 1 | 2, detail = 2): THREE.BufferGeometry {
+  const raw = new THREE.IcosahedronGeometry(1.0, detail);
   raw.deleteAttribute('normal'); raw.deleteAttribute('uv');
   const g = mergeVertices(raw, 1e-4); raw.dispose();
   const p = g.attributes.position as THREE.BufferAttribute;
@@ -1227,3 +1227,8 @@ export function buildBiomeSystem(
     },
   };
 }
+
+/** @internal The builders behind the biomes, for `foliageTiles.ts` and `foliageKinds.ts`. */
+export const biomeBuilders = {
+  bakeBiomeBark, bakeBiomeTile, buildSagebrushGeo, buildAgaveGeo,
+};

@@ -54,11 +54,13 @@ describe('Documentation code snippets (`tests/docs/*.ts`)', () => {
     host.readFile = (file) => source.get(file) ?? read(file);
     snippetFiles.push(...source.keys());
     const program = ts.createProgram(snippetFiles, parsed.options, host);
-    for (const name of source.keys()) expect(program.getSourceFile(name), name).toBeDefined();
 
-    const diagnostics = ts
-      .getPreEmitDiagnostics(program)
-      .filter((d) => d.file && snippetFiles.includes(resolve(d.file.fileName)));
+    // Only the snippets: the engine they import has its own typecheck, and checking all of it here takes most of the limit.
+    const diagnostics = snippetFiles.flatMap((name) => {
+      const file = program.getSourceFile(name);
+      expect(file, name).toBeDefined();
+      return ts.getPreEmitDiagnostics(program, file).filter((d) => d.file === file);
+    });
 
     if (diagnostics.length > 0) {
       const formatted = diagnostics.map((d) => {
