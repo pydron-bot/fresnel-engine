@@ -79,6 +79,8 @@ async function boot(): Promise<void> {
   addEventListener('visibilitychange', () => {
     if (document.hidden) play.pause(true);
   });
+  // The title has its own tune: it starts with the first tap or key, wherever that lands.
+  for (const type of ['click', 'keydown'] as const) addEventListener(type, () => sound.start(), { once: true });
   play.toTitle();
   loop.start();
   if (query.has('pilot')) play.pilotOn = true;

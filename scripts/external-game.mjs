@@ -150,7 +150,8 @@ async function open(context) {
 }
 const state = (page) => page.evaluate(() => window.stormRescue.state);
 async function ready(page) {
-  await page.waitForFunction(() => document.documentElement.dataset.ready === 'true' || document.querySelector('[data-panel="stopped"].open'));
+  const step = setInterval(() => page.textContent('#load-text').then((t) => say(`loading: ${t}`), () => {}), 30_000);
+  await page.waitForFunction(() => document.documentElement.dataset.ready === 'true' || document.querySelector('[data-panel="stopped"].open')).finally(() => clearInterval(step));
   const s = await state(page);
   assert.equal(s.failed, null);
   return s;
