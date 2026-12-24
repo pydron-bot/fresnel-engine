@@ -97,7 +97,8 @@ try {
   // Effects, radio and the menus' own sounds have an output each by now; the sound check brings one of its own.
   const outputs = (await levels()).length;
   await test.tap();
-  await page.waitForFunction((n) => window.levels()[n] > 0.001, outputs);
+  // By the clock: the chime is over in 0.6 s, and software frames can be further apart than that.
+  await page.waitForFunction((n) => window.levels()[n] > 0.001, outputs, { polling: 50 });
   console.log('Paused preview', await levels());
   const history = page.locator('[data-setting="versions"] button');
   assert.equal(await history.textContent(), 'v' + version);

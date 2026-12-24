@@ -4,6 +4,7 @@ import { SceneHistory, decodeScene, encodeScene } from '../src/experimental/scen
 import { exportProject, importProject } from '../src/experimental/project';
 import { worldFromScene, sceneFromTile, encodeTile, decodeTile } from '../src/experimental/worldTiles';
 import { scoreBars } from '../src/audio/musicEngine';
+import { song } from '../src/audio/songSheet';
 import { EXO_MUSIC_PRESETS } from '../examples/exogenesis/musicPresets';
 import { barSeconds, formSections, starterScore } from '../tools/editor/music/score-editor';
 import ferry from '../tools/editor/music/night-ferry.json';
@@ -22,6 +23,19 @@ describe('Fresnel Studio music', () => {
       const score = starterScore(track);
       expect(score[0].bars[0].chord).toBe(track.chords![0].notes);
       validateMusic({ ...track, score, form: 'A' });
+    }
+  });
+  it('round trips a piece written for a band, and refuses one that names what it has not got', () => {
+    const track = song({
+      id: 'b', title: 'Band', key: 'A minor', bpm: 100,
+      play: { basslineTone: 'slap', basslineLevel: 0.8, comp: 0.5, compTone: 'clav', lead: 0.5, leadTone: 'sax', counter: 0.3, counterTone: 'banjo', duck: 0.3, sends: { comp: [0.1, 0.4] }, overlays: { drive: 'a', ostinato: '1..2', ostinatoTone: 'bowed' } },
+      beats: { a: 'punch x...x... .9, conga ..x...x. .3 @-0.3' },
+      parts: { a: { chords: 'Am | F', bass: '1...5...1...5...', comp: 'x..o....x..o....', lead: '1 - 3 - 5 - - -', beat: 'a' } },
+      form: 'a a',
+    });
+    expect(readMusic(JSON.stringify(track))).toEqual(track);
+    for (const bad of [{ beats: {} }, { overlays: { drive: 'z' } }, { compTone: 'kazoo' }, { sends: { nothing: [0, 0] } }, { key: 'H minor' }, { duck: 'x' }]) {
+      expect(() => validateMusic({ ...track, ...bad })).toThrow(/Invalid music/);
     }
   });
   it('preserves music through scene history, project export and a world tile round trip', () => {

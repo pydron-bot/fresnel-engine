@@ -54,9 +54,32 @@ export function settingsSections(port: SettingsPort): SettingsSectionSpec[] {
           format: (v) => `${Math.round(v * 100)}%`,
         },
         {
+          kind: 'slider', id: 'radioVol', label: 'Car radio', min: 0, max: 1, step: 0.05,
+          get: () => port.settings.radioVol ?? 0.8,
+          set: (v) => port.apply({ radioVol: v }),
+          format: (v) => `${Math.round(v * 100)}%`,
+        },
+        {
+          kind: 'slider', id: 'scoreVol', label: 'Score', min: 0, max: 1, step: 0.05,
+          get: () => port.settings.scoreVol ?? 0.8,
+          set: (v) => port.apply({ scoreVol: v }),
+          format: (v) => `${Math.round(v * 100)}%`,
+        },
+        {
+          kind: 'toggle', id: 'pauseMusic', label: 'Music when paused',
+          get: () => port.settings.pauseMusic === true,
+          set: (v) => port.apply({ pauseMusic: v }),
+        },
+        {
           kind: 'slider', id: 'sfxVol', label: 'Effects', min: 0, max: 1, step: 0.05,
           get: () => port.settings.sfxVol,
           set: (v) => port.apply({ sfxVol: v }),
+          format: (v) => `${Math.round(v * 100)}%`,
+        },
+        {
+          kind: 'slider', id: 'voiceVol', label: 'Voices', min: 0, max: 1, step: 0.05,
+          get: () => port.settings.voiceVol ?? 0.8,
+          set: (v) => port.apply({ voiceVol: v }),
           format: (v) => `${Math.round(v * 100)}%`,
         },
       ],

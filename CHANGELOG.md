@@ -1,5 +1,53 @@
 # Changelog
 
+## 9.0.0-rc.60
+
+### Music: Songs you write, and a score that follows the game
+
+- `song()` turns a song sheet (chord names, scale degrees, patterns, form) into music for `ProceduralMusicEngine`.
+- `AdaptiveScore` changes piece at the bar, adds and removes layers with tension, and plays stings in key and on the beat. `Mixer` has channels, ducking and a limiter. See the [Guide](docs/GUIDE.md).
+- The music engine has named beats, a second melody, sidechain, swing and a cap on voices. New sounds: a drum kit, guitar, brass, organ and string basses. Held notes take less audio work.
+- `measureLoudness`, `measureSpectrum` and `guessKeys` measure a rendered piece.
+- Studio's music editor offers the new sounds, beats and parts.
+
+### Fixed
+
+- A drum could let one sample of noise through at full strength, heard as a click.
+- The mouse press a browser sends after a tap no longer lands on something the tap has just uncovered, such as a slider on a sheet that opened.
+
+### Curbside: Its own music
+
+- 36 songs on nine stations and a theme for every place. [How it is written](docs/roadmap/curbside-music.md). `npm run test:curbside:music` renders and measures every piece.
+
+## 9.0.0-rc.59
+
+### Storm Rescue: a whole game on the published package
+
+- Storm Rescue is a complete boat rescue game in `external/storm-rescue`, built only on the published package: a rising storm, eight people to bring in, a choice, two endings, and keyboard, touch and gamepad controls. [What it checks](docs/roadmap/external-game.md).
+- `npm run test:external` packs the engine, builds the game outside the repository, plays it to an ending on WebGL 2 and WebGPU, then checks offline play, an update and a roll back with the checkpoint kept. It runs in CI.
+
+### Sea, boats and sky
+
+- `StormSea` is an open sea that goes from calm to storm, breaks on a coast and takes searchlights and lamps at night. `FoamField` leaves wakes and foam on the water.
+- `BuoyantHull` and `HullWater` float boats of any size on any water with a height.
+- `CloudSheet` is a cheap sky of clouds for phones.
+- `TerrainSystem` takes `palette`, `snowLine`, `rockAt` and `floor`.
+
+### Offline play for any game
+
+- `fresnel-engine/offline` and `fresnel-engine/vite` give any game offline play and safe updates. A downloaded release opens at the next launch, and a window that is already open keeps its own files. Curbside and TETHER use them too.
+
+### Music
+
+- `MusicDirector.setLayer` turns one layer of the score on or off from game state.
+
+### Fixes
+
+- Volumetric clouds at night are no longer tinted pink by a sun that has set.
+- Rain close to the camera fades out and stays thin.
+- A cast of characters that holds nothing no longer requests `weapons.glb`.
+- Prewarming skips a hidden mesh that has no geometry yet, instead of logging warnings.
+
 ## 9.0.0-rc.58
 
 ### UI kit: Your own look and sounds
