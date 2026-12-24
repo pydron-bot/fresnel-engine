@@ -67,7 +67,7 @@ export class Character implements PhysicsCharacter {
         radius: spec.radius ?? 0.3, height: spec.height ?? 1.8, slope: cos(((spec.maxSlope ?? 50) * Math.PI) / 180), stepHeight: spec.stepHeight ?? 0.35,
         mass: spec.mass ?? 75, push: spec.push ?? 400, gravityScale: spec.gravityScale ?? 1, layer: spec.layer ?? 0, mask: spec.mask ?? 0xffff,
       });
-      if (!(b.stepHeight >= 0) || !(b.mass > 0) || !(b.push >= 0) || !((spec.maxSlope ?? 50) >= 0 && (spec.maxSlope ?? 50) < 90)) throw new RangeError('Invalid character');
+      if (!Object.values(b).every(Number.isFinite) || b.stepHeight < 0 || b.mass <= 0 || b.push < 0 || (spec.maxSlope ?? 50) < 0 || (spec.maxSlope ?? 50) >= 90) throw new RangeError('Invalid character');
     }
     const { radius, height, layer, mask } = this.build;
     const capsule = { kind: 'capsule', radius, height, offset: [0, height / 2, 0] } as const;

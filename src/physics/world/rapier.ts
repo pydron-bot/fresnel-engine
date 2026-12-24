@@ -35,6 +35,7 @@ const SOFT_CCD = 10;
 
 class RapierWorld extends PhysicsWorldBase {
   readonly backend = 'rapier';
+  protected readonly version: string;
   private raw: Rapier.World;
   private readonly bodyOf: (Rapier.RigidBody | undefined)[] = [];
   private readonly partsOf: (Rapier.Collider[] | undefined)[] = [];
@@ -48,6 +49,7 @@ class RapierWorld extends PhysicsWorldBase {
 
   constructor(private readonly R: R, options?: PhysicsWorldOptions) {
     super(options);
+    this.version = R.version();
     this.raw = new R.World(this.gravity);
     this.tune();
   }

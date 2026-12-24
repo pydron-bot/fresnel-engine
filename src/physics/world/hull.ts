@@ -1,5 +1,5 @@
 /** Convex hulls with whole polygons for faces, and the mass of a solid made of triangles. */
-import type { V3 } from './math';
+import { square, type V3 } from './math';
 
 export interface Hull {
   /** x, y, z per corner. */
@@ -75,7 +75,7 @@ function distinct(points: ArrayLike<number>): Float64Array {
     if (!Number.isFinite(points[i])) throw new RangeError('Invalid convex corner');
     size = Math.max(size, Math.abs(points[i]));
   }
-  const eps = (size * 1e-6) ** 2;
+  const eps = square(size * 1e-6);
   for (let i = 0; i < points.length; i += 3) {
     let same = false;
     for (let j = 0; j < out.length && !same; j += 3) {
@@ -106,12 +106,12 @@ function triangles(p: Float64Array): Tri[] {
   // The first four corners: two far apart, the furthest from their line, the furthest from that plane.
   let i0 = 0, i1 = 0, i2 = -1, i3 = -1, best = -1;
   for (let i = 1; i < n; i++) if (p[i * 3] < p[i0 * 3]) i0 = i;
-  const far = (from: number, to: number): number => (p[from * 3] - p[to * 3]) ** 2 + (p[from * 3 + 1] - p[to * 3 + 1]) ** 2 + (p[from * 3 + 2] - p[to * 3 + 2]) ** 2;
+  const far = (from: number, to: number): number => square(p[from * 3] - p[to * 3]) + square(p[from * 3 + 1] - p[to * 3 + 1]) + square(p[from * 3 + 2] - p[to * 3 + 2]);
   for (let i = 0; i < n; i++) if (far(i0, i) > far(i0, i1)) i1 = i;
   for (let i = 0; i < n; i++) {
     const ux = p[i1 * 3] - p[i0 * 3], uy = p[i1 * 3 + 1] - p[i0 * 3 + 1], uz = p[i1 * 3 + 2] - p[i0 * 3 + 2];
     const vx = p[i * 3] - p[i0 * 3], vy = p[i * 3 + 1] - p[i0 * 3 + 1], vz = p[i * 3 + 2] - p[i0 * 3 + 2];
-    const s = (uy * vz - uz * vy) ** 2 + (uz * vx - ux * vz) ** 2 + (ux * vy - uy * vx) ** 2;
+    const s = square(uy * vz - uz * vy) + square(uz * vx - ux * vz) + square(ux * vy - uy * vx);
     if (s > best) {
       best = s;
       i2 = i;
@@ -173,7 +173,7 @@ function polygons(p: Float64Array, tris: Tri[]): Hull {
       const t = tris[j];
       const ux = p[t.b * 3] - p[t.a * 3], uy = p[t.b * 3 + 1] - p[t.a * 3 + 1], uz = p[t.b * 3 + 2] - p[t.a * 3 + 2];
       const vx = p[t.c * 3] - p[t.a * 3], vy = p[t.c * 3 + 1] - p[t.a * 3 + 1], vz = p[t.c * 3 + 2] - p[t.a * 3 + 2];
-      const s = (uy * vz - uz * vy) ** 2 + (uz * vx - ux * vz) ** 2 + (ux * vy - uy * vx) ** 2;
+      const s = square(uy * vz - uz * vy) + square(uz * vx - ux * vz) + square(ux * vy - uy * vx);
       if (s > area) {
         area = s;
         seed = j;

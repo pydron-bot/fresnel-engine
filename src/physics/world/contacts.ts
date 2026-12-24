@@ -4,7 +4,7 @@
  */
 import type { Patch } from './collide';
 import type { BodyArrays, Softness } from './joints';
-import { matrix, rotateInverse, tangents } from './math';
+import { matrix, rotateInverse, square, tangents } from './math';
 
 /**
  * Numbers kept per patch: pair key, slots a and b, point count, normal (a to b), friction impulses (two ways across and
@@ -119,7 +119,7 @@ export class ContactList {
           const k = from + POINTS + j * POINT;
           if (used & (1 << j)) continue;
           if (!turn && old[k + 4] !== rec[at + 4]) continue;
-          const d = turn ? (old[k] - rec[at]) ** 2 + (old[k + 1] - rec[at + 1]) ** 2 + (old[k + 2] - rec[at + 2]) ** 2 : 0;
+          const d = turn ? square(old[k] - rec[at]) + square(old[k + 1] - rec[at + 1]) + square(old[k + 2] - rec[at + 2]) : 0;
           if (d >= best) continue;
           best = d;
           match = j;
@@ -177,7 +177,7 @@ export class ContactList {
       let lever = 0;
       for (let i = 0; i < count; i++) {
         const at = o + POINTS + i * POINT;
-        if (rec[at + 3] <= close + 0.005) lever += Math.sqrt((rec[at] - x) ** 2 + (rec[at + 1] - y) ** 2 + (rec[at + 2] - z) ** 2) / m;
+        if (rec[at + 3] <= close + 0.005) lever += Math.sqrt(square(rec[at] - x) + square(rec[at + 1] - y) + square(rec[at + 2] - z)) / m;
       }
       dirs[d + LEVER] = lever;
       let k = 0;
@@ -469,7 +469,7 @@ export class ContactList {
 const PICK = new Int32Array(4);
 /** The four points that cover the most: the deepest, the furthest from it, then the widest to each side. */
 function best(p: Patch): number {
-  const at = p.p, far = (i: number, j: number): number => (at[i * 3] - at[j * 3]) ** 2 + (at[i * 3 + 1] - at[j * 3 + 1]) ** 2 + (at[i * 3 + 2] - at[j * 3 + 2]) ** 2;
+  const at = p.p, far = (i: number, j: number): number => square(at[i * 3] - at[j * 3]) + square(at[i * 3 + 1] - at[j * 3 + 1]) + square(at[i * 3 + 2] - at[j * 3 + 2]);
   const a = p.deepest();
   let b = -1, top = 1e-10;
   for (let i = 0; i < p.count; i++) {

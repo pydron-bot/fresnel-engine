@@ -38,12 +38,15 @@ export class StateReader {
 
   constructor(bytes: Uint8Array) {
     this.bytes = new Uint8Array(bytes); // On an 8-byte boundary, and nobody else's.
+    // All of it is there, before anything is changed by it.
+    for (const head = new DataView(this.bytes.buffer); this.at < this.bytes.length; this.next(head.getUint32(this.at, true)));
+    this.at = 0;
   }
 
   private next(type: number): Numbers {
     if (this.at + 8 > this.bytes.length) throw new RangeError('This physics snapshot is cut short');
     const head = new DataView(this.bytes.buffer, this.at, 8), count = head.getUint32(4, true);
-    if (head.getUint32(0, true) !== type) throw new RangeError('This physics snapshot is damaged');
+    if (head.getUint32(0, true) !== type || type >= TYPES.length) throw new RangeError('This physics snapshot is damaged');
     const Type = TYPES[type], size = count * Type.BYTES_PER_ELEMENT;
     if (this.at + 8 + size > this.bytes.length) throw new RangeError('This physics snapshot is cut short');
     const out = new Type(this.bytes.buffer, this.at + 8, count);

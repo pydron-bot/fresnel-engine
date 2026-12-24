@@ -21,7 +21,7 @@ const TOUCHING = 0.002;
 /** A body whose fastest part stays below this, m/s, for so long, s, may sleep. */
 const REST_SPEED = 0.12;
 const REST_TIME = 0.5;
-const PAIR = 2 ** 21;
+const PAIR = 2097152;
 const GROUPS = 8;
 
 interface Collider {
@@ -51,6 +51,7 @@ const byNumber = (a: number, b: number): number => a - b;
 
 class BuiltinWorld extends PhysicsWorldBase {
   readonly backend = 'builtin';
+  protected readonly version = '1';
   private B: BodyArrays = { com: new Float64Array(0), q: new Float64Array(0), v: new Float64Array(0), w: new Float64Array(0), im: new Float64Array(0), iw: new Float64Array(0) };
   /** By slot: inverse mass and inertia (own frame), 0 unless dynamic. */
   private readonly inverse: (number[] | undefined)[] = [];
@@ -403,7 +404,7 @@ class BuiltinWorld extends PhysicsWorldBase {
     this.pace.fill(0);
     for (let s = 0; s < this.defs.length; s++) {
       const d = this.defs[s];
-      if (!d || d.sensor || !(d.kind === 'dynamic' ? !this.asleepIn[s] : d.kind === 'kinematic' && this.drives(s))) continue;
+      if (!d || !(d.kind === 'dynamic' ? !this.asleepIn[s] : d.kind === 'kinematic' && !d.sensor && this.drives(s))) continue;
       this.active.push(s);
       this.hurry(s);
     }
@@ -411,6 +412,8 @@ class BuiltinWorld extends PhysicsWorldBase {
     const { im } = this.B, { pace } = this;
     for (let i = 0; i < this.active.length; i++) {
       const s = this.active[i], dynamic = this.defs[s]!.kind === 'dynamic';
+      if (this.defs[s]!.sensor) continue;
+      if (!dynamic) this.warn(s);
       for (const c of this.parts[s]!) {
         const m = MARGIN + Math.min(0.5 * c.thin, 2 * pace[s]), b = c.proxy.box;
         for (let k = 0; k < (dynamic ? 2 : 1); k++) {
@@ -436,6 +439,16 @@ class BuiltinWorld extends PhysicsWorldBase {
     this.collecting = false;
     this.keys.subarray(0, n).sort();
     return n;
+  }
+
+  /** Wake what a driven body is about to jump over: nothing can stop it, so they must get out of its way. */
+  private warn(s: number): void {
+    const d = this.drive.slice(s * 6, s * 6 + 3), speed = Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]), far = speed * this.fixedStep;
+    for (const c of this.parts[s]!) {
+      if (c.solid.set || far <= 0.5 * c.thin) continue;
+      for (const o of this.along(c, s, far))
+        if (this.asleepIn[o.slot] && this.castAt(c.proxy, [d[0] / speed, d[1] / speed, d[2] / speed], far, o, 0) !== null) this.rouse(o.slot);
+    }
   }
 
   private drives(s: number): boolean {
@@ -617,21 +630,27 @@ class BuiltinWorld extends PhysicsWorldBase {
   /** Stop what would have gone through something. Shapes are still where the tick began. */
   private sweep(live: number[], start: Float64Array, startQ: Float64Array): void {
     const { com, q } = this.B;
-    let most = 0;
-    for (const s of this.active) most = Math.max(most, this.far(s));
+    let most = 0, driven = 0;
+    for (const s of this.active) {
+      const far = this.far(s);
+      most = Math.max(most, far);
+      if (this.defs[s]!.kind === 'kinematic') driven = Math.max(driven, far);
+    }
     for (const s of live) {
       const def = this.defs[s]!, parts = this.parts[s]!, far = this.far(s);
       let thin = Infinity;
       for (const c of parts) thin = Math.min(thin, c.solid.thin);
-      if (far <= (def.continuous ? 0.25 : 0.5) * thin) continue;
-      let hit = 1, push: V3 | null = null;
+      // What comes at it counts as much as what it does itself.
+      const small = (def.continuous ? 0.25 : 0.5) * thin;
+      if (far + (def.continuous ? most : driven) <= small) continue;
+      let hit = 1, push: V3 | null = null, loose = false;
       for (const c of parts) {
         const core = this.core(c, start, startQ);
         for (const o of this.along(c, s, far + most)) {
           const other = this.defs[o.slot]!;
           if (other.kind === 'dynamic' && !def.continuous) continue;
           const d: V3 = [0, 1, 2].map((k) => this.moved[s * 6 + k] - this.moved[o.slot * 6 + k]) as V3, len = Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
-          if (len < 1e-9) continue;
+          if (len <= small) continue;
           for (let k = 0; k < 3; k++) d[k] /= len;
           // The middle of the shape decides whether it would go through; the whole of it where to stop.
           const inner = this.castAt(core, d, len, o, 0);
@@ -640,13 +659,30 @@ class BuiltinWorld extends PhysicsWorldBase {
           if (t >= hit) continue;
           hit = t;
           push = [0, 1, 2].map((k) => this.moved[o.slot * 6 + k] * (1 - t)) as V3;
+          loose = other.kind === 'dynamic';
         }
       }
       if (!push) continue;
-      for (let k = 0; k < 3; k++) com[s * 3 + k] = start[s * 3 + k] + this.moved[s * 6 + k] * hit + push[k];
+      for (let k = 0; k < 3; k++) com[s * 3 + k] = start[s * 3 + k] + this.moved[s * 6 + k] * hit;
       for (let k = 0; k < 4; k++) q[s * 4 + k] = startQ[s * 4 + k];
       spinQ(q, s * 4, this.moved[s * 6 + 3], this.moved[s * 6 + 4], this.moved[s * 6 + 5], hit);
+      const part = loose ? this.space(s, push, far + most) : 1;
+      for (let k = 0; k < 3; k++) com[s * 3 + k] += push[k] * part;
     }
+  }
+
+  /** How much of a shove from another loose body there is room for before something fixed is in the way, 0 to 1. */
+  private space(s: number, push: V3, far: number): number {
+    const len = Math.sqrt(push[0] * push[0] + push[1] * push[1] + push[2] * push[2]);
+    if (len < 1e-9) return 1;
+    let free = len;
+    for (const c of this.parts[s]!) {
+      const there = Proxy.of(c.solid);
+      there.place(this.B.com, s * 3, this.B.q, s * 4);
+      for (const o of this.along(c, s, far))
+        if (this.defs[o.slot]!.kind === 'static') free = Math.min(free, this.castAt(there, [push[0] / len, push[1] / len, push[2] / len], len, o, 0.005) ?? len);
+    }
+    return Math.max(0, free / len);
   }
 
   private far(s: number): number {
@@ -709,9 +745,12 @@ class BuiltinWorld extends PhysicsWorldBase {
     const { v, w } = this.B, { rest, defs } = this, h = this.fixedStep, { rec, count } = this.last;
     let any = false;
     for (const s of live) {
-      const k = s * 3, reach = this.infos[s]!.reach;
-      const speed = v[k] * v[k] + v[k + 1] * v[k + 1] + v[k + 2] * v[k + 2], spin = (w[k] * w[k] + w[k + 1] * w[k + 1] + w[k + 2] * w[k + 2]) * reach * reach;
-      if (!defs[s]!.canSleep || speed > REST_SPEED * REST_SPEED || spin > REST_SPEED * REST_SPEED) rest[s] = 0;
+      const k = s * 3, [ex, ey, ez] = this.infos[s]!.span;
+      const speed = v[k] * v[k] + v[k + 1] * v[k + 1] + v[k + 2] * v[k + 2];
+      // How fast its corners go round: a rod that rolls about its length hardly moves them.
+      rotateInverse(this.B.q, s * 4, w[k], w[k + 1], w[k + 2], T3, 0);
+      const x = Math.abs(T3[0]), y = Math.abs(T3[1]), z = Math.abs(T3[2]), a = y * ez + z * ey, b = z * ex + x * ez, c = x * ey + y * ex;
+      if (!defs[s]!.canSleep || speed > REST_SPEED * REST_SPEED || a * a + b * b + c * c > REST_SPEED * REST_SPEED) rest[s] = 0;
       else if ((rest[s] += h) >= REST_TIME) any = true;
     }
     if (!any) return;

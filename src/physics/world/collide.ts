@@ -3,7 +3,7 @@
  * by clipping faces. Shapes arrive as {@link Proxy}s: corners and faces already in world space.
  */
 import type { Hull } from './hull';
-import { matrix, rotate } from './math';
+import { matrix, rotate, square } from './math';
 import type { TriangleSet } from './mesh';
 import { BOX, CAPSULE, HULL, SPHERE, type Solid } from './shapes';
 
@@ -184,7 +184,7 @@ function nearest(): boolean {
         const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
         const so = -(nx * SX[i * 3] + ny * SX[i * 3 + 1] + nz * SX[i * 3 + 2]);
         const sf = nx * (SX[f * 3] - SX[i * 3]) + ny * (SX[f * 3 + 1] - SX[i * 3 + 1]) + nz * (SX[f * 3 + 2] - SX[i * 3 + 2]);
-        const flat = sf * sf <= 1e-24 * (nx * nx + ny * ny + nz * nz) * (1 + SX[f * 3] ** 2 + SX[f * 3 + 1] ** 2 + SX[f * 3 + 2] ** 2);
+        const flat = sf * sf <= 1e-24 * (nx * nx + ny * ny + nz * nz) * (1 + square(SX[f * 3]) + square(SX[f * 3 + 1]) + square(SX[f * 3 + 2]));
         if (!flat && so * sf >= 0) continue;
         const d = onTriangle(i, j, k);
         if (d < best) {
@@ -528,7 +528,8 @@ function hullHull(a: Proxy, b: Proxy, margin: number, out: Patch): void {
     out.nx = S.x;
     out.ny = S.y;
     out.nz = S.z;
-    out.add((E[0] + E[3]) / 2, (E[1] + E[4]) / 2, (E[2] + E[5]) / 2, S.sep, 1023);
+    const { sep } = S;
+    if (!lying(a, b, margin, out)) out.add((E[0] + E[3]) / 2, (E[1] + E[4]) / 2, (E[2] + E[5]) / 2, sep, 1023);
     return;
   }
   if (sb > sa + FACE_WINS) {
@@ -543,6 +544,40 @@ function hullHull(a: Proxy, b: Proxy, margin: number, out: Patch): void {
     out.nz = a.n[fa * 3 + 2];
     clip(a, fa, b, margin, out);
   }
+}
+
+/** A side this square to the push, or squarer, counts as lying on the other shape. */
+const FACING = 0.97;
+
+/** The side of `a` most square to a direction, into {@link S}: its number and the cosine. */
+function lookAlong(a: Proxy, x: number, y: number, z: number): void {
+  S.sep = -1;
+  for (let f = 0; f < a.faces; f++) {
+    const s = a.n[f * 3] * x + a.n[f * 3 + 1] * y + a.n[f * 3 + 2] * z;
+    if (s <= S.sep) continue;
+    S.sep = s;
+    S.at = f;
+  }
+}
+
+/**
+ * Two rods that cross touch edge to edge by the numbers, but really where one's side lies on the other. One point there
+ * would jump from edge to edge as they rock, and they would never lie still.
+ */
+function lying(a: Proxy, b: Proxy, margin: number, out: Patch): boolean {
+  lookAlong(a, out.nx, out.ny, out.nz);
+  const sa = S.sep, fa = S.at;
+  lookAlong(b, -out.nx, -out.ny, -out.nz);
+  const flip = S.sep > sa + FACE_WINS, facing = flip ? S.sep : sa;
+  if (facing < FACING) return false;
+  if (flip) clip(b, S.at, a, margin, out);
+  else clip(a, fa, b, margin, out);
+  for (let i = 0; i < out.count; i++) {
+    // Measured along the push, not along the side: never more than the whole overlap.
+    out.sep[i] /= facing;
+    if (flip) out.id[i] |= 1024;
+  }
+  return out.count > 0;
 }
 
 /** The nine edge-by-edge axes of two boxes. Leaves the best in S and the touching points of those edges in E. */
@@ -943,7 +978,7 @@ export function castRay(ox: number, oy: number, oz: number, dx: number, dy: numb
       return k < 0 ? 0 : k > 1 ? 1 : k;
     };
     let k = along(mx, my, mz);
-    if ((mx - k * ax) ** 2 + (my - k * ay) ** 2 + (mz - k * az) ** 2 > r2) {
+    if (square(mx - k * ax) + square(my - k * ay) + square(mz - k * az) > r2) {
       // The round side first, then whichever end the ray would pass it by.
       let hit = false;
       const ball = (cx: number, cy: number, cz: number): void => {

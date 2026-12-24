@@ -20,6 +20,7 @@ const positive = (v: number, what: string): number => {
 };
 
 export function shapeDef(s: PhysicsShape): ShapeDef {
+  if (!s) throw new RangeError('A body needs a shape');
   const at = { offset: s.offset ? toV3(s.offset, 'shape offset') : ([0, 0, 0] as V3), rotation: toQ4(s.rotation) };
   switch (s.kind) {
     case 'box': {
@@ -142,7 +143,7 @@ export function shapeVolume(d: ShapeDef): SolidMass {
       return { volume: v, center: [0, 0, 0], inertia: [(v * (y * y + z * z)) / 12, (v * (x * x + z * z)) / 12, (v * (x * x + y * y)) / 12, 0, 0, 0] };
     }
     case 'sphere': {
-      const v = (4 / 3) * Math.PI * d.radius ** 3, i = 0.4 * v * d.radius * d.radius;
+      const v = (4 / 3) * Math.PI * d.radius * d.radius * d.radius, i = 0.4 * v * d.radius * d.radius;
       return { volume: v, center: [0, 0, 0], inertia: [i, i, i, 0, 0, 0] };
     }
     case 'capsule': {

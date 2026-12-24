@@ -5,7 +5,7 @@
  */
 import { Quaternion, Vector3 } from 'three';
 import { Character, type CharacterRecord } from './character';
-import { atan2, mulQ, rotate, spinQ, toQ4, toV3, unit, type V3 } from './math';
+import { atan2, mulQ, rotate, spinQ, square, toQ4, toV3, unit, type V3 } from './math';
 import { bodyMass, FLOAT_STRIDE, floatPoints, shapeDef, type ShapeDef } from './shapes';
 import { StateReader, StateWriter } from './state';
 import type {
@@ -64,8 +64,9 @@ export interface MassInfo {
   /** kg·m² about the centre: xx, yy, zz, xy, xz, yz. */
   inertia: number[];
   points: Float64Array;
-  /** Furthest any part reaches from the centre of mass. */
+  /** Furthest any part reaches from the centre of mass, and along each of the body's own axes. */
   reach: number;
+  span: V3;
 }
 
 export interface HitRecord {
@@ -92,7 +93,7 @@ export interface Found {
   nz: number;
 }
 
-const SLOTS = 2 ** 20;
+const SLOTS = 1048576;
 const infos = new WeakMap<BodyDef, MassInfo>();
 const finite = (v: number | undefined, fallback: number, what: string, min = -Infinity, max = Infinity): number => {
   const r = v ?? fallback;
@@ -105,11 +106,15 @@ export function massInfo(def: BodyDef): MassInfo {
   if (info) return info;
   const m = bodyMass(def.shapes), k = m.volume > 0 ? def.mass / m.volume : 0;
   let reach = 0;
-  const p: V3 = [0, 0, 0];
+  const p: V3 = [0, 0, 0], span: V3 = [0, 0, 0];
   for (const d of def.shapes) {
     const at = (x: number, y: number, z: number, r = 0): void => {
       rotate(d.rotation, 0, x, y, z, p, 0);
-      reach = Math.max(reach, r + Math.sqrt(p.reduce((s, v, i) => s + (v + d.offset[i] - m.center[i]) ** 2, 0)));
+      for (let k = 0; k < 3; k++) {
+        p[k] += d.offset[k] - m.center[k];
+        span[k] = Math.max(span[k], r + Math.abs(p[k]));
+      }
+      reach = Math.max(reach, r + Math.sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]));
     };
     if (d.kind === 'sphere') at(0, 0, 0, d.radius);
     else if (d.kind === 'capsule') for (const s of [-1, 1]) at(0, s * (d.height / 2 - d.radius), 0, d.radius);
@@ -117,7 +122,7 @@ export function massInfo(def: BodyDef): MassInfo {
     else if (d.kind === 'convex') for (let i = 0; i < d.points.length; i += 3) at(d.points[i], d.points[i + 1], d.points[i + 2]);
   }
   info = {
-    mass: def.mass, volume: m.volume, center: m.center, inertia: m.inertia.map((v) => v * k), reach,
+    mass: def.mass, volume: m.volume, center: m.center, inertia: m.inertia.map((v) => v * k), reach, span,
     points: def.kind === 'dynamic' && def.floats ? floatPoints(def.shapes) : new Float64Array(0),
   };
   infos.set(def, info);
@@ -135,6 +140,8 @@ const P: V3 = [0, 0, 0];
 
 export abstract class PhysicsWorldBase implements PhysicsWorld {
   abstract readonly backend: string;
+  /** Of the solver: its snapshots fit no other. */
+  protected abstract readonly version: string;
   readonly gravity: Vector3;
   readonly fixedStep: number;
   protected readonly substeps: number;
@@ -142,6 +149,8 @@ export abstract class PhysicsWorldBase implements PhysicsWorld {
   protected water: PhysicsWater | null;
   tick = 0;
   private left = 0;
+  /** Gravity of the last tick: what sleeps must wake when it changes. */
+  private pull: V3;
 
   /** By slot. A free slot has no def. */
   protected readonly defs: (BodyDef | undefined)[] = [];
@@ -176,7 +185,8 @@ export abstract class PhysicsWorldBase implements PhysicsWorld {
   private parted: number[] = [];
 
   constructor(options: PhysicsWorldOptions = {}) {
-    this.gravity = new Vector3(...toV3(options.gravity ?? [0, -9.81, 0], 'gravity'));
+    this.pull = toV3(options.gravity ?? [0, -9.81, 0], 'gravity');
+    this.gravity = new Vector3(...this.pull);
     this.fixedStep = finite(options.step, 1 / 60, 'step', 1e-4, 0.1);
     this.substeps = finite(options.substeps, 4, 'substeps', 1, 32) | 0;
     this.maxSteps = finite(options.maxSteps, 5, 'maxSteps', 1, 1000) | 0;
@@ -216,6 +226,10 @@ export abstract class PhysicsWorldBase implements PhysicsWorld {
   protected abstract measure(): { awake: number; contacts: number; memory: number };
   protected abstract close(): void;
 
+  private open(): void {
+    if (this.gone) throw new Error('This physics world was disposed');
+  }
+
   // ---- Ids ----
 
   protected idOf(slot: number): BodyId {
@@ -237,6 +251,7 @@ export abstract class PhysicsWorldBase implements PhysicsWorld {
   // ---- Bodies ----
 
   addBody(spec: BodySpec): BodyId {
+    this.open();
     const kind = spec.kind ?? 'dynamic';
     if (kind !== 'dynamic' && kind !== 'static' && kind !== 'kinematic') throw new RangeError(`Unknown body kind ${kind as string}`);
     const shapes = (Array.isArray(spec.shape) ? (spec.shape as PhysicsShape[]) : [spec.shape as PhysicsShape]).map(shapeDef);
@@ -257,7 +272,7 @@ export abstract class PhysicsWorldBase implements PhysicsWorld {
       angularDamping: finite(spec.angularDamping, 0.1, 'angular damping', 0),
       gravityScale: finite(spec.gravityScale, 1, 'gravity scale'),
       layer,
-      mask: (spec.mask ?? 0xffff) & 0xffff,
+      mask: finite(spec.mask, 0xffff, 'mask') & 0xffff,
       sensor: spec.sensor ?? false,
       continuous: spec.continuous ?? false,
       canSleep: spec.canSleep ?? true,
@@ -523,7 +538,7 @@ export abstract class PhysicsWorldBase implements PhysicsWorld {
       axis: turns ? local(a, unit(toV3(spec.axis, 'axis'), 'A joint axis'), false) : [1, 0, 0],
       turn: mulQ([-qa[0], -qa[1], -qa[2], qa[3]], [qb[0], qb[1], qb[2], qb[3]]),
       motor: turns ? checkMotor(spec.motor ?? null) : null,
-      length: spec.kind === 'spring' ? finite(spec.length, Math.sqrt((pa[0] - pb[0]) ** 2 + (pa[1] - pb[1]) ** 2 + (pa[2] - pb[2]) ** 2), 'spring length', 0) : 0,
+      length: spec.kind === 'spring' ? finite(spec.length, Math.sqrt(square(pa[0] - pb[0]) + square(pa[1] - pb[1]) + square(pa[2] - pb[2])), 'spring length', 0) : 0,
       stiffness: finite(hold?.stiffness, 0, 'stiffness', 0),
       damping: finite(hold?.damping, 0, 'damping', 0),
       force: hold ? (hold.force === Infinity ? Number.MAX_VALUE : finite(hold.force, 0, 'force', 0)) : 0,
@@ -609,6 +624,7 @@ export abstract class PhysicsWorldBase implements PhysicsWorld {
   // ---- Queries ----
 
   private passer(f: PhysicsFilter | undefined): (slot: number) => boolean {
+    this.open();
     const mask = f?.mask ?? 0xffff, sensors = f?.sensors ?? false, test = f?.test, ex = f?.exclude;
     const out = ex === undefined ? [] : typeof ex === 'number' ? [ex] : ex;
     return (slot) => {
@@ -721,7 +737,8 @@ export abstract class PhysicsWorldBase implements PhysicsWorld {
   }
 
   advance(ticks = 1): void {
-    if (this.gone) throw new Error('This physics world was disposed');
+    this.open();
+    if (!Number.isInteger(ticks) || ticks < 0) throw new RangeError('Invalid number of ticks');
     if (this.ticking) throw new Error('A physics world can’t be stepped from its own events');
     this.ticking = true;
     try {
@@ -734,6 +751,7 @@ export abstract class PhysicsWorldBase implements PhysicsWorld {
   private one(): void {
     const about = { tick: this.tick + 1, time: this.time, step: this.fixedStep };
     for (const f of this.listeners.before) f(about);
+    this.gravitate();
     this.before.set(this.poses);
     this.kinematics();
     for (const c of [...this.people].sort((a, b) => a.id - b.id)) c.update(this.fixedStep);
@@ -751,6 +769,17 @@ export abstract class PhysicsWorldBase implements PhysicsWorld {
     this.report();
     for (const c of this.people) c.settle();
     for (const f of this.listeners.after) f({ tick: this.tick, time: this.time, step: this.fixedStep });
+  }
+
+  private gravitate(): void {
+    const g = toV3(this.gravity, 'gravity'), old = this.pull;
+    if (g[0] === old[0] && g[1] === old[1] && g[2] === old[2]) return;
+    this.pull = g;
+    this.rouseAll();
+  }
+
+  private rouseAll(): void {
+    for (let s = 0; s < this.defs.length; s++) if (this.defs[s]?.kind === 'dynamic') this.rouse(s);
   }
 
   /** A motor that is still turning something keeps it awake, however slowly it goes. */
@@ -805,7 +834,7 @@ export abstract class PhysicsWorldBase implements PhysicsWorld {
 
   setWater(water: PhysicsWater | null): void {
     this.water = water;
-    for (let s = 0; s < this.defs.length; s++) if (this.defs[s]?.kind === 'dynamic') this.rouse(s);
+    this.rouseAll();
   }
 
   private float(): void {
@@ -901,14 +930,15 @@ export abstract class PhysicsWorldBase implements PhysicsWorld {
   // ---- Snapshots ----
 
   snapshot(): PhysicsSnapshot {
+    this.open();
     const n = this.defs.length, w = new StateWriter();
-    w.list([this.left, this.nextPerson, n, this.jointDefs.length]).list(this.gens).list(this.free).list(this.jointGens).list(this.jointFree);
+    w.list([this.left, this.nextPerson, n, this.jointDefs.length, ...this.gravity.toArray(), ...this.pull]).list(this.gens).list(this.free).list(this.jointGens).list(this.jointFree);
     w.put(this.poses, n * 7).put(this.before, n * 7).put(this.own, n * 6).put(this.drive, n * 6).put(this.goal, n * 7).put(this.asked, n);
     w.put(this.force, n * 6).list(this.pushed).list(this.parted).list(this.sensors);
     for (const s of this.sensors) w.list(this.within[s]);
     this.save(w);
     return {
-      format: 1, backend: this.backend, tick: this.tick, state: w.finish(),
+      format: 1, backend: this.backend, version: this.version, tick: this.tick, state: w.finish(),
       // Free slots are null: they must come back in the same places.
       bodies: Array.from(this.defs, (d) => d ?? null),
       joints: Array.from(this.jointDefs, (d) => d ?? null),
@@ -919,11 +949,15 @@ export abstract class PhysicsWorldBase implements PhysicsWorld {
   restore(snapshot: PhysicsSnapshot): void {
     if (snapshot.format !== 1) throw new RangeError('Not a physics snapshot this version can read');
     if (snapshot.backend !== this.backend) throw new RangeError(`This snapshot is from the ${snapshot.backend} backend, not ${this.backend}`);
+    if (snapshot.version !== this.version) throw new RangeError(`This snapshot is from version ${snapshot.version} of the ${this.backend} backend, not ${this.version}`);
+    this.open();
     if (this.ticking) throw new Error('A physics world can’t be restored from its own events');
     const r = new StateReader(snapshot.state), before = { defs: this.defs.slice(), joints: this.jointDefs.slice() };
-    const [left, person, n, joints] = r.list();
+    const [left, person, n, joints, gx, gy, gz, ...pull] = r.list();
     if (n !== snapshot.bodies.length || joints !== snapshot.joints.length) throw new RangeError('This physics snapshot is damaged');
     this.left = left;
+    this.gravity.set(gx, gy, gz);
+    this.pull = pull as V3;
     this.nextPerson = person;
     this.tick = snapshot.tick;
     this.gens = r.list();
@@ -957,6 +991,7 @@ export abstract class PhysicsWorldBase implements PhysicsWorld {
   }
 
   stats(): PhysicsStats {
+    this.open();
     const m = this.measure();
     const own = [this.poses, this.before, this.force, this.own, this.goal, this.drive].reduce((s, a) => s + a.byteLength, 0);
     return { bodies: this.defs.filter(Boolean).length, joints: this.jointDefs.filter(Boolean).length, awake: m.awake, contacts: m.contacts, memory: m.memory + own };

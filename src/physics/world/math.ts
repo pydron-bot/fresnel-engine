@@ -1,11 +1,14 @@
 /**
  * Arithmetic both physics backends share. Only +, −, ×, ÷ and square root are used: IEEE 754 fixes those bit for bit,
- * while Math.sin, Math.atan2 or Math.hypot may differ between browsers and would break replays.
+ * while Math.sin, Math.hypot or a power (`**`, even a square) may differ between browsers and would break replays.
  */
 import type { PhysicsRotation, PhysicsVector } from './types';
 
 export type V3 = [number, number, number];
 export type Q4 = [number, number, number, number];
+
+/** x², which `x ** 2` need not be to the last bit. */
+export const square = (x: number): number => x * x;
 
 export function toV3(v: PhysicsVector, what = 'vector'): V3 {
   const t = v as readonly number[];

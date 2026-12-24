@@ -76,9 +76,9 @@ export interface BodySpec {
   layer?: number;
   /** The layers it touches, one bit each ({@link layerMask}). Both bodies must agree. Default all. */
   mask?: number;
-  /** Touches nothing, and reports who enters and leaves. */
+  /** Touches nothing, and reports who enters and leaves. A dynamic one falls, or goes along with what it is joined to. */
   sensor?: boolean;
-  /** Can't pass through anything, however thin and fast, moving bodies included. Costs more while it is fast. */
+  /** Can't pass through anything, however thin and fast, and nothing through it. Costs more while things are fast. */
   continuous?: boolean;
   /** Set false for a body that must never sleep. */
   canSleep?: boolean;
@@ -269,6 +269,8 @@ export interface PhysicsCharacter {
 export interface PhysicsSnapshot {
   readonly format: 1;
   readonly backend: string;
+  /** Of the solver. A snapshot of one version of Rapier can't be restored on another. */
+  readonly version: string;
   readonly tick: number;
   readonly bodies: readonly unknown[];
   readonly joints: readonly unknown[];
@@ -287,7 +289,7 @@ export interface PhysicsStats {
 }
 
 export interface PhysicsWorldOptions {
-  /** Default 0, −9.81, 0. */
+  /** Default 0, −9.81, 0. Change `world.gravity` later as you like: it wakes what sleeps, and snapshots keep it. */
   gravity?: PhysicsVector;
   /** Seconds per fixed step (default 1/60). */
   step?: number;
@@ -385,7 +387,10 @@ export interface PhysicsWorld {
   contacts(): PhysicsContact[];
 
   setWater(water: PhysicsWater | null): void;
-  /** Called during `step`, in the same order every time. Returns a function that stops listening. */
+  /**
+   * Called during `step`, in the same order every time. Returns a function that stops listening. Bodies may be added and
+   * removed in a listener; an event that was already on its way still comes, so ask `hasBody` first if others remove too.
+   */
   on<K extends keyof PhysicsEvents>(event: K, listener: (event: PhysicsEvents[K]) => void): () => void;
 
   snapshot(): PhysicsSnapshot;
