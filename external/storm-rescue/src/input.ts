@@ -3,6 +3,7 @@ import {
   ActionInput, createTouchTuning, DEFAULT_CONTROLLER_SKIN, Haptics, installControllerSkin, PAD, VirtualController, type ActionBindings, type NavCommand,
 } from 'fresnel-engine';
 import type { BuoyantHull } from 'fresnel-engine/vehicles';
+import { LookDrag } from './drag';
 import type { Helm } from './handling';
 
 type Hold = 'power';
@@ -42,10 +43,7 @@ export class Controls {
   readonly haptics = new Haptics({ device: () => this.input.lastDevice, pad: () => this.input.pad });
   private readonly skin: (HTMLStyleElement | null)[];
   private readonly state = { x: 0, z: 0, heading: 0, slide: 0, vx: 0, vz: 0 };
-  private dragging = -1;
-  private lastX = 0;
-  private lastY = 0;
-  private readonly undo: (() => void)[] = [];
+  private readonly drag: LookDrag;
 
   constructor(root: HTMLElement, canvas: HTMLElement, private readonly turn: (dx: number, dy: number) => void) {
     this.skin = [installControllerSkin(DEFAULT_CONTROLLER_SKIN, 'controller-skin'), installControllerSkin(SKIN, 'storm-rescue-skin')];
@@ -60,29 +58,10 @@ export class Controls {
     });
     this.pad.setMode('boat');
     // Drag anywhere the pad isn't to look around.
-    const listen = <K extends keyof HTMLElementEventMap>(type: K, fn: (e: HTMLElementEventMap[K]) => void): void => {
-      canvas.addEventListener(type, fn);
-      this.undo.push(() => canvas.removeEventListener(type, fn));
-    };
-    listen('pointerdown', (e) => {
-      if (this.dragging !== -1) return;
-      this.dragging = e.pointerId;
-      this.lastX = e.clientX;
-      this.lastY = e.clientY;
-      canvas.setPointerCapture(e.pointerId);
-    });
-    listen('pointermove', (e) => {
-      if (e.pointerId !== this.dragging) return;
+    this.drag = new LookDrag(canvas, (dx, dy) => {
       const k = 3.4 / Math.max(480, innerWidth);
-      this.turn((e.clientX - this.lastX) * k, (e.clientY - this.lastY) * k * 0.6);
-      this.lastX = e.clientX;
-      this.lastY = e.clientY;
+      this.turn(dx * k, dy * k * 0.6);
     });
-    const drop = (e: PointerEvent): void => {
-      if (e.pointerId === this.dragging) this.dragging = -1;
-    };
-    listen('pointerup', drop);
-    listen('pointercancel', drop);
   }
 
   /** Once a frame. */
@@ -120,10 +99,11 @@ export class Controls {
   reset(): void {
     this.input.resetAll();
     this.pad.reset();
+    this.drag.reset();
   }
 
   dispose(): void {
-    for (const f of this.undo) f();
+    this.drag.dispose();
     this.pad.dispose();
     this.input.dispose();
     this.haptics.dispose();
