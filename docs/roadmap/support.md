@@ -30,7 +30,7 @@ The file holds the browser, GPU, screen size, page address, quality tier, timing
 |---|---|---|
 | Every page of the showcase starts, takes input and logs no error, on WebGPU and on WebGL 2 | Checked: `npm run test:smoke` | Software rendering at 640×360, about six seconds a page |
 | There is a picture on the 3D canvas, not only a HUD | Checked: `npm run test:smoke`, and the check itself by `npm run test:scene` | Finds a flat canvas. For a wrong picture, see the next row. |
-| Thirteen scenes look as approved: Render Lab, both hyper-foliage scenes, the five Curbside maps by day and by night, TETHER, Bay and three Studio viewports, on both renderers | By hand: `npm run test:visual`, and the check itself by `npm run test:visual:self`, with [unit tests](../../tests/visualCompare.test.ts) of the comparison | Fixed views at 480 pixels, software rendering. The HUD is not in the pictures. [How to use it](#compare-pictures) |
+| Thirteen scenes look as approved: Render Lab, both hyper-foliage scenes, the five Curbside maps by day and by night, TETHER, Bay and three Studio viewports, on both renderers | Checked: `npm run test:visual`, and the check itself by `npm run test:visual:self`, with [unit tests](../../tests/visualCompare.test.ts) of the comparison | Fixed views at 480 pixels, software rendering. The HUD is not in the pictures. [How to use it](#compare-pictures) |
 | Curbside on `phone` draws at most 165 calls and 310k triangles, and compiles nothing in play | Checked: `scripts/bench.mjs`, seven scenes on both renderers | |
 | What traffic, people, police and DMS characters cost the processor, by system | By hand: `npm run bench:sim` | One build machine, nothing drawn. [Figures](simulation-cost.md) compare two versions, not phones. |
 | Curbside comes back after losing the renderer | Checked: [unit tests](../../tests/curbsideGpuRecovery.test.ts) of the decision | TETHER and the other pages only show the error. RC50. |
@@ -52,7 +52,7 @@ npm run test:visual:self                                   # does the check noti
 
 The clock and `Math.random` are held from outside the page, then a fixed number of frames is played, so two runs draw the same moment. [scenes.mjs](../../scripts/visual/scenes.mjs) lists each scene's address, camera, hour and frame count. The comparison ignores grain, compression and edges that move by a pixel. It fails when more than 1.2% of the picture changed, or when most of one 12-pixel block did, which is how a small missing object shows.
 
-A failure leaves the approved picture, the new one and the difference side by side in `visual-diffs/`. If the change is meant, approve it and commit the pictures from `scripts/visual/approved/`. Pictures that still match are left alone; `--approve=all` renews those too, for a scene that has drifted by small steps.
+A failure leaves the approved picture, the new one and the difference side by side in `visual-diffs/`. If the change is meant, approve it and commit the pictures from `scripts/visual/approved/`. After a failure in CI there is no need to run it yourself: the run's `pictures` files hold the comparison and, as `.webp`, the new picture to copy there. Pictures that still match are left alone; `--approve=all` renews those too, for a scene that has drifted by small steps.
 
 Baseline for RC47, `phone` tier, software rendering: the busiest scene peaked at 140 draw calls and 301k triangles on WebGL 2, 137 and 278k on WebGPU. `high` idles at 214 calls and 1,377k triangles and has no budget.
 

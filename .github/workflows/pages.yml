@@ -240,9 +240,42 @@ jobs:
       - name: Curbside benchmark (${{ matrix.name }})
         run: node scripts/bench.mjs --page=curbside-city ${{ matrix.args }}
 
+  pictures:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: webgpu 1
+            run: npm run test:visual -- --backend=webgpu --shard=1/2
+          - name: webgpu 2
+            run: npm run test:visual -- --backend=webgpu --shard=2/2
+          - name: webgl 1
+            run: npm run test:visual -- --backend=webgl --shard=1/2
+          - name: webgl 2
+            run: npm run test:visual -- --backend=webgl --shard=2/2
+          - name: self-check
+            run: npm run test:visual:self
+    name: pictures (${{ matrix.name }})
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/browser
+      - run: ${{ matrix.run }}
+      # Approved, now and the difference, side by side, and the new picture ready to approve.
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pictures-${{ matrix.name }}
+          path: |
+            visual-diffs
+            visual-self
+          if-no-files-found: ignore
+
   deploy:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: [check, test, build, studio, play, upgrade, smoke, bench]
+    needs: [check, test, build, studio, play, upgrade, smoke, bench, pictures]
     runs-on: ubuntu-latest
     environment:
       name: github-pages

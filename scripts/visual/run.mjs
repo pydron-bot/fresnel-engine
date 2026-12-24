@@ -6,8 +6,9 @@
  *                          [--approve[=all]] [--out=visual-diffs] [--dist=dist-demo] [--keep=dir: every picture, as PNG]
  *
  * A picture that differs fails the run and leaves `<out>/<scene>-<renderer>.png`: approved, now and where they differ,
- * side by side. Look at it. If the change is meant, run again with `--approve` and commit the new picture. Pictures that
- * still match are kept; `--approve=all` renews those too, when small changes have added up.
+ * side by side, and the new picture next to it as `.webp`. Look at it. If the change is meant, run again with
+ * `--approve`, or copy the `.webp` to `scripts/visual/approved/`, and commit it. Pictures that still match are kept;
+ * `--approve=all` renews those too, when small changes have added up.
  * `npm run test:visual:self` proves the comparison notices a missing model and a broken material.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -163,6 +164,8 @@ async function main() {
     failed++;
     console.log(`FAIL ${name}: ${why}`);
   };
+  /** The form pictures are approved in. */
+  const keep = (pictures, path, picture) => pictures.write(path, picture, 'image/webp', 0.86);
   try {
     for (const backend of backends)
       for (const scene of pages) {
@@ -193,17 +196,19 @@ async function main() {
             } else if (approve) {
               if (result?.same && args.approve !== 'all') console.log(`ok   ${name}: ${numbers}, kept`);
               else {
-                await pictures.write(path, now, 'image/webp', 0.86);
+                await keep(pictures, path, now);
                 console.log(`new  ${name}: ${numbers}`);
               }
             } else if (!result) {
               mkdirSync(out, { recursive: true });
               await pictures.write(`${out}/${name}.png`, now);
+              await keep(pictures, `${out}/${name}.webp`, now);
               fail(name, `${numbers}; see ${out}/${name}.png`);
             } else if (!result.same) {
               mkdirSync(out, { recursive: true });
               const { area, block } = { ...LIMITS, ...scene.limits };
               await pictures.sheet(`${out}/${name}.png`, `${name} · ${numbers} (limits ${percent(area)} and ${percent(block)})`, before, now, result);
+              await keep(pictures, `${out}/${name}.webp`, now);
               fail(name, `${numbers}; see ${out}/${name}.png`);
             } else console.log(`ok   ${name}: ${numbers}`);
             if (args.keep) {
