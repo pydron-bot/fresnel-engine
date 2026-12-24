@@ -1,0 +1,4 @@
+npx playwright install-deps chromium > /dev/null 2>&1
+for m in northridge city sterling lowkey testlake; do npm run -s test:visual -- --only=curbside-$m --backend=webgpu --approve; done
+for f in scripts/visual/approved/curbside-*-webgpu.webp; do git diff --quiet -- $f || { echo "@@@pic $(basename $f)"; base64 -w 900 $f; echo "@@@endpic"; }; done
+git status -s
