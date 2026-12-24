@@ -49,7 +49,7 @@ npm run test:visual:self                                   # does the check noti
 
 The clock and `Math.random` are held from outside the page, then a fixed number of frames is played, so two runs draw the same moment. [scenes.mjs](../../scripts/visual/scenes.mjs) lists each scene's address, camera, hour and frame count. The comparison ignores grain, compression and edges that move by a pixel. It fails when more than 1.2% of the picture changed, or when most of one 12-pixel block did, which is how a small missing object shows.
 
-A failure leaves the approved picture, the new one and the difference side by side in `visual-diffs/`. If the change is meant, approve it and commit the pictures from `scripts/visual/approved/`. Pictures that still match are left alone.
+A failure leaves the approved picture, the new one and the difference side by side in `visual-diffs/`. If the change is meant, approve it and commit the pictures from `scripts/visual/approved/`. Pictures that still match are left alone; `--approve=all` renews those too, for a scene that has drifted by small steps.
 
 Baseline for RC47, `phone` tier, software rendering: the busiest scene peaked at 140 draw calls and 301k triangles on WebGL 2, 137 and 278k on WebGPU. `high` idles at 214 calls and 1,377k triangles and has no budget.
 

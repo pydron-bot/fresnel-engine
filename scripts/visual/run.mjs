@@ -3,10 +3,11 @@
  * Compare fixed scenes with their approved pictures (after `npm run build:demo`).
  *
  *   npm run test:visual -- [--only=curbside-city,bay] [--backend=webgpu|webgl|both] [--shard=1/2]
- *                          [--approve] [--out=visual-diffs] [--dist=dist-demo] [--keep=dir: every picture, as PNG]
+ *                          [--approve[=all]] [--out=visual-diffs] [--dist=dist-demo] [--keep=dir: every picture, as PNG]
  *
  * A picture that differs fails the run and leaves `<out>/<scene>-<renderer>.png`: approved, now and where they differ,
- * side by side. Look at it. If the change is meant, run again with `--approve` and commit the new picture.
+ * side by side. Look at it. If the change is meant, run again with `--approve` and commit the new picture. Pictures that
+ * still match are kept; `--approve=all` renews those too, when small changes have added up.
  * `npm run test:visual:self` proves the comparison notices a missing model and a broken material.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -154,7 +155,7 @@ async function main() {
   const pages = PAGES.filter((p) => !only || only.some((o) => p.name.startsWith(o))).filter((_, i) => i % parts === part - 1);
   if (!pages.length) throw new Error(`no scene matches --only=${args.only ?? ''} --shard=${args.shard ?? ''}`);
   const out = resolve(args.out ?? 'visual-diffs');
-  const approve = args.approve === 'true';
+  const approve = args.approve !== undefined;
   mkdirSync(APPROVED, { recursive: true });
   const server = await serve(args.dist);
   let failed = 0;
@@ -190,7 +191,7 @@ async function main() {
               else await pictures.write(`${out}/${name}.png`, now);
               fail(name, `the picture is blank; see ${out}/${name}.png`);
             } else if (approve) {
-              if (result?.same) console.log(`ok   ${name}: ${numbers}, kept`);
+              if (result?.same && args.approve !== 'all') console.log(`ok   ${name}: ${numbers}, kept`);
               else {
                 await pictures.write(path, now, 'image/webp', 0.86);
                 console.log(`new  ${name}: ${numbers}`);
