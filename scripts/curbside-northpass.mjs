@@ -9,6 +9,8 @@
  * Serves the sources; no build needed. NORTHPASS_CACHE: where Vite keeps its work.
  */
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import { launchGpuBrowser } from './headless-gpu.mjs';
 
@@ -68,11 +70,13 @@ try {
     return { draws: s.draws, triangles: s.triangles };
   });
   if (has('budget')) {
-    const stops = await page.evaluate(() => {
-      const out = [], d = window.curbsideDemo;
-      for (const [e, E] of d.graph.edges.entries()) for (let i = 2; i < E.xs?.length; i += 20) out.push([E.xs[i], E.zs[i], Math.atan2(E.xs[i] - E.xs[i - 1], E.zs[i] - E.zs[i - 1]), e]);
-      return out;
-    });
+    const { graphFromMap } = await server.ssrLoadModule(fileURLToPath(new URL('../examples/curbside-city/island/islandMap.ts', import.meta.url)));
+    const map = JSON.parse(readFileSync(new URL('../examples/public/assets/curbside/maps/northpass.json', import.meta.url), 'utf8'));
+    const stops = graphFromMap(map).edges.flatMap((E) => Array.from({ length: Math.ceil((E.xs.length - 2) / 20) }, (_, k) => {
+      const i = 2 + k * 20;
+      return [E.xs[i], E.zs[i], Math.atan2(E.xs[i] - E.xs[i - 1], E.zs[i] - E.zs[i - 1])];
+    }));
+    assert.ok(stops.length > 150, `only ${stops.length} stops on the park's roads`);
     const seen = [];
     // What is compiled from here on would have been a hitch in play.
     await page.evaluate(() => {
