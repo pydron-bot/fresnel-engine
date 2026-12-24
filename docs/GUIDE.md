@@ -1366,6 +1366,7 @@ for (const ev of traffic.consumeEvents()) console.info(ev);
 
 **`RoadGraph`** builds a road network with `createGrid(opts)`, or `fromNetwork(nodes, edges)` for map data. It has
 signalled junctions (`getSignalState`) and A* pathfinding on a binary heap. Empty graphs and dead ends are handled.
+`nearestLane` finds the carriageway at a place, and `edgesNear` every road within a distance, both without trying every road.
 
 **`TrafficSystem`** drives cars along lanes:
 
