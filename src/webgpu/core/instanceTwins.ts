@@ -385,7 +385,11 @@ function plain(state: BuiltState): { lines: string[]; uniforms: string[] } {
     return names.get(n)!;
   }).split('\n');
   const values = new Map<string, unknown>();
-  const kept = new Set<unknown>([...state.updateNodes, ...state.updateBeforeNodes].flatMap((n) => [n, (n as { node?: unknown }).node]));
+  // (A reference sets the uniform in it, a texture those for its own matrix and which way up it is.)
+  const kept = new Set<unknown>([...state.updateNodes, ...state.updateBeforeNodes].flatMap((n) => {
+    const { node, _matrixUniform, _flipYUniform } = n as Record<string, unknown>;
+    return [n, node, _matrixUniform, _flipYUniform];
+  }));
   for (const group of state.bindings) {
     for (const b of group.bindings as (Binding & { uniforms?: { name: string; nodeUniform?: { node?: ValueNode } }[] })[]) {
       for (const u of b.uniforms ?? []) values.set(u.name, kept.has(u.nodeUniform?.node) ? 'set again' : u.nodeUniform?.node?.value);
