@@ -803,12 +803,304 @@ describe.each(backends)('physics world: %s', (name, make) => {
       w.addBody(box([1, 1, 1], [0, 5, 0]));
       const s = w.snapshot();
       expect(() => w.restore({ ...s, backend: 'another' })).toThrow(/another/);
+      expect(() => w.restore({ ...s, version: '0.0.1' })).toThrow(/0\.0\.1/);
+      expect(() => w.restore({ ...s, state: s.state.slice(0, s.state.length >> 1) })).toThrow(/cut short/);
       const text = encodePhysicsSnapshot(s);
       expect(() => decodePhysicsSnapshot(text.slice(0, text.length - 9))).toThrow();
       expect(() => decodePhysicsSnapshot('{"format":7}')).toThrow();
       w.advance(2);
+      expect(w.tick).toBe(2);
       w.dispose();
     });
+  });
+
+  describe('under attack', () => {
+    const deepest = (w: PhysicsWorld): number => Math.max(0, ...w.contacts().map((c) => -c.separation));
+    const random = (seed: number) => (from: number, to: number): number => from + ((seed = (seed * 16807) % 2147483647) / 2147483647) * (to - from);
+    const spin = (r: (a: number, b: number) => number): [number, number, number, number] => [r(-1, 1), r(-1, 1), r(-1, 1), r(-1, 1)];
+
+    it('piles of crates, rods, plates, needles and splinters come to rest on top of each other', async () => {
+      const needle = [-1, 0, 0, 1, 0, 0, 0, 0.05, 0.05, 0, -0.05, 0.05, 0, 0, -0.06];
+      const kinds: Record<string, (r: (a: number, b: number) => number) => PhysicsShape> = {
+        crates: (r) => ({ kind: 'box', size: [r(0.3, 0.8), r(0.3, 0.8), r(0.3, 0.8)] }),
+        rods: () => ({ kind: 'box', size: [2, 0.06, 0.06] }),
+        plates: () => ({ kind: 'box', size: [1, 0.05, 1] }),
+        needles: () => ({ kind: 'convex', points: needle }),
+        splinters: (r) => ({ kind: 'convex', points: Array.from({ length: 24 }, (_, i) => r(-0.5, 0.5) * [1.6, 0.2, 0.8][i % 3]) }),
+      };
+      for (const [kind, shape] of Object.entries(kinds)) {
+        const w = await make(), r = random(3);
+        ground(w);
+        const bodies = Array.from({ length: 30 }, (_, i) => w.addBody({ shape: shape(r), position: [r(-0.5, 0.5), 1 + i * 0.2, r(-0.5, 0.5)], rotation: spin(r) }));
+        w.advance(1200);
+        expect(w.stats().awake, kind).toBe(0);
+        // Thinner than any of them: nothing has sunk into another.
+        expect(deepest(w), kind).toBeLessThan(0.025);
+        for (const b of bodies) expect(at(w, b).y, kind).toBeGreaterThan(-0.02);
+        w.dispose();
+      }
+    });
+
+    it('holds a hundred times its weight, and more with more substeps', async () => {
+      for (const [ratio, substeps, sinks] of [[10, 4, 0.01], [100, 4, 0.05], [300, 12, 0.12]] as const) {
+        const w = await make({ substeps });
+        ground(w);
+        const light = w.addBody(box([1, 1, 1], [0, 0.5, 0], { mass: 10 })), heavy = w.addBody(box([1, 1, 1], [0, 1.5, 0], { mass: 10 * ratio }));
+        w.advance(600);
+        expect(1.5 - at(w, heavy).y, `1:${ratio}`).toBeLessThan(sinks);
+        expect(Math.hypot(at(w, light).x, at(w, light).z), `1:${ratio}`).toBeLessThan(0.05);
+        w.dispose();
+      }
+    });
+
+    it('needs only one point to stand a spike on its flat tip', async () => {
+      const w = await make();
+      ground(w);
+      const spike = w.addBody({ shape: { kind: 'convex', points: [-0.1, -1, -0.1, 0.1, -1, -0.1, 0.1, -1, 0.1, -0.1, -1, 0.1, -0.6, 1, -0.6, 0.6, 1, -0.6, 0.6, 1, 0.6, -0.6, 1, 0.6] }, position: [0, 1.02, 0] });
+      w.advance(400);
+      expect(at(w, spike).y).toBeCloseTo(1, 1);
+      expect(w.asleep(spike)).toBe(true);
+      w.dispose();
+    });
+
+    it('a crowd of bouncing bullets stays inside a corner of two thin walls', async () => {
+      const w = await make({ gravity: [0, 0, 0] });
+      w.addBody(box([0.02, 4, 10], [5, 0, 0], { kind: 'static' }));
+      w.addBody(box([5, 4, 0.02], [2.5, 0, 5], { kind: 'static' }));
+      const bullets = Array.from({ length: 30 }, (_, i) => w.addBody({ shape: { kind: 'sphere', radius: 0.03 }, position: [i * 0.05, 0, i * 0.05], velocity: [250, 0, 260], continuous: true, restitution: 0.9 }));
+      w.advance(60);
+      expect(bullets.filter((b) => at(w, b).z > 5 && at(w, b).x < 5 && at(w, b).x > 0)).toEqual([]);
+      expect(bullets.filter((b) => at(w, b).x > 5 && Math.abs(at(w, b).z) < 5)).toEqual([]);
+      w.dispose();
+    });
+
+    it('stops bullets at a mesh one triangle thick and at a compound, wherever they hit', async () => {
+      const w = await make({ gravity: [0, 0, 0] });
+      w.addBody({ kind: 'static', shape: { kind: 'mesh', vertices: [0, -9, -30, 0, 9, -30, 0, 9, 30, 0, -9, 30], indices: [0, 3, 2, 0, 2, 1] }, position: [5, 0, 0] });
+      w.addBody({ kind: 'static', shape: [{ kind: 'box', size: [0.02, 2, 30], offset: [0, 0, -15] }, { kind: 'box', size: [0.02, 2, 30], offset: [0, 0, 15] }], position: [5, 20, 0] });
+      const bullets = Array.from({ length: 80 }, (_, i) =>
+        w.addBody({ shape: { kind: 'sphere', radius: 0.02 }, position: [(i % 13) * 0.09, i % 2 ? 0 : 20, (i >> 1) - 20], velocity: [390, 0, 0], continuous: true }));
+      w.advance(30);
+      expect(bullets.filter((b) => at(w, b).x > 5)).toEqual([]);
+      w.dispose();
+    });
+
+    it('a fast driven body takes along what is in its way, asleep or not', async () => {
+      const w = await make();
+      ground(w);
+      const crate = w.addBody(box([1, 1, 1], [0, 0.5, 0]));
+      w.advance(120);
+      expect(w.asleep(crate)).toBe(true);
+      const ram = w.addBody(box([0.2, 2, 2], [-10, 1, 0], { kind: 'kinematic', velocity: [120, 0, 0] }));
+      w.advance(20);
+      expect(at(w, crate).x).toBeGreaterThan(at(w, ram).x);
+      expect(speed(w, crate).x).toBeGreaterThan(100);
+      w.dispose();
+    });
+
+    it('slides over the seams of a mesh with every shape', async () => {
+      const w = await make(), n = 20, vertices: number[] = [], indices: number[] = [];
+      for (let i = 0; i < (n + 1) ** 2; i++) vertices.push((i % (n + 1)) - 10, 0, Math.floor(i / (n + 1)) - 10);
+      for (let z = 0; z < n; z++)
+        for (let x = 0; x < n; x++) {
+          const i = z * (n + 1) + x;
+          indices.push(i, i + n + 1, i + 1, i + 1, i + n + 1, i + n + 2);
+        }
+      w.addBody({ kind: 'static', shape: { kind: 'mesh', vertices, indices }, friction: 0 });
+      const shapes: [PhysicsShape, number][] = [
+        [{ kind: 'sphere', radius: 0.3 }, 0.3], [{ kind: 'capsule', radius: 0.2, height: 1 }, 0.5], [{ kind: 'box', size: [0.8, 0.4, 0.8] }, 0.2],
+        [{ kind: 'convex', points: [-0.4, -0.2, -0.4, 0.4, -0.2, -0.4, 0.4, -0.2, 0.4, -0.4, -0.2, 0.4, 0, 0.4, 0] }, 0.2],
+      ];
+      for (const [shape, height] of shapes) {
+        const b = w.addBody({ shape, position: [-9, height, 0.37], velocity: [7, 0, 0.13], friction: 0, linearDamping: 0, angularDamping: 0 });
+        let off = 0;
+        const stop = w.on('after', () => (off = Math.max(off, Math.abs(at(w, b).y - height), Math.abs(speed(w, b).z - 0.13))));
+        w.advance(120);
+        stop();
+        expect(off, shape.kind).toBeLessThan(0.002);
+        w.removeBody(b);
+      }
+      w.dispose();
+    });
+
+    it('sensors on moving bodies go with them', async () => {
+      const w = await make({ gravity: [0, 0, 0] });
+      const still = { linearDamping: 0, angularDamping: 0 };
+      const car = w.addBody(box([2, 1, 1], [0, 0, 0], { mass: 100, velocity: [5, 0, 0], ...still }));
+      const nose = w.addBody(box([1, 1, 1], [2, 0, 0], { mass: 0.1, sensor: true, velocity: [5, 0, 0], ...still }));
+      w.addJoint({ kind: 'fixed', a: car, b: nose, anchor: [1.5, 0, 0] });
+      const wall = w.addBody(box([1, 1, 1], [8, 0, 0], { kind: 'kinematic' })), seen: BodyId[] = [];
+      w.on('enter', (e) => e.sensor === nose && seen.push(e.other));
+      w.advance(30);
+      expect(at(w, nose).x).toBeCloseTo(4.5, 1);
+      expect(seen).toEqual([]);
+      w.advance(40);
+      expect(seen).toEqual([wall]);
+      w.dispose();
+    });
+
+    it('bodies may come and go inside any event', async () => {
+      const w = await make();
+      ground(w);
+      const zone = w.addBody(box([4, 4, 4], [20, 2, 0], { kind: 'static', sensor: true }));
+      for (let i = 0; i < 8; i++) {
+        w.addBody(box([1, 1, 1], [0, 1 + i * 1.2, 0], { hitImpulse: 1, tag: 'glass' }));
+        w.addBody(box([0.5, 0.5, 0.5], [20, 5 + i, 0]));
+      }
+      let entered = 0, left = 0, broken = 0;
+      w.on('hit', (e) => {
+        for (const b of [e.a, e.b])
+          if (w.hasBody(b) && w.bodyTag(b) === 'glass') {
+            const p = at(w, b);
+            w.removeBody(b);
+            broken++;
+            w.addBody(box([0.3, 0.3, 0.3], p.toArray()));
+          }
+      });
+      w.on('enter', (e) => {
+        entered++;
+        if (w.hasBody(e.other)) w.removeBody(e.other);
+      });
+      w.on('exit', () => left++);
+      w.on('before', (e) => e.tick === 200 && w.removeBody(zone));
+      w.advance(300);
+      expect([broken, entered, left]).toEqual([8, 8, 8]);
+      expect(w.bodies().length).toBe(9);
+      w.dispose();
+    });
+
+    it('one bad listener does not break the world', async () => {
+      const w = await make();
+      const b = w.addBody(box([1, 1, 1], [0, 50, 0]));
+      const stop = w.on('before', () => {
+        throw new Error('oops');
+      });
+      expect(() => w.advance()).toThrow('oops');
+      stop();
+      const again = w.on('after', () => expect(() => w.advance()).toThrow(/own events/));
+      w.advance(30);
+      again();
+      expect(at(w, b).y).toBeLessThan(49);
+      w.dispose();
+    });
+
+    it('gravity can change: sleepers wake, and a snapshot keeps it', async () => {
+      const w = await make();
+      ground(w);
+      const b = w.addBody(box([1, 1, 1], [0, 0.5, 0]));
+      w.advance(120);
+      expect(w.asleep(b)).toBe(true);
+      const saved = w.snapshot();
+      w.gravity.set(0, 5, 0);
+      w.advance(60);
+      expect(at(w, b).y).toBeGreaterThan(2);
+      w.restore(saved);
+      expect(w.gravity.y).toBe(-9.81);
+      expect(w.asleep(b)).toBe(true);
+      w.dispose();
+    });
+
+    it('refuses numbers that are not numbers, sizes of nothing and use after dispose, and is none the worse for it', async () => {
+      const w = await make();
+      ground(w);
+      const b = w.addBody(box([1, 1, 1], [0, 0.5, 0])), k = w.addBody(box([1, 1, 1], [9, 5, 0], { kind: 'kinematic' }));
+      const a = w.addBody(box([1, 1, 1], [0, 9, 0], { kind: 'static' })), c = w.addCharacter({ position: [5, 0, 0] });
+      const count = w.bodies().length, solid = (shape: unknown): (() => unknown) => () => w.addBody({ kind: 'static', shape: shape as PhysicsShape });
+      const bad: (() => unknown)[] = [
+        () => w.setVelocity(b, [NaN, 0, 0]), () => w.setSpin(b, [0, Infinity, 0]), () => w.applyImpulse(b, [NaN, 0, 0]), () => w.applyImpulse(b, [1, 0, 0], [NaN, 0, 0]),
+        () => w.applyForce(b, [0, NaN, 0]), () => w.applyTorque(b, [0, NaN, 0]), () => w.teleport(b, [NaN, 0, 0]), () => w.teleport(b, [0, 0, 0], [0, 0, 0, 0]), () => w.moveTo(k, [NaN, 0, 0]),
+        () => w.raycast([0, 0, 0], [0, 0, 0], 1), () => w.raycast([NaN, 0, 0], [1, 0, 0], 1), () => w.raycast([0, 0, 0], [1, 0, 0], NaN), () => w.step(NaN), () => w.step(-1), () => w.advance(-1), () => w.advance(1.5),
+        solid(undefined), solid([]), solid({ kind: 'cone' }), solid({ kind: 'sphere', radius: 0 }), solid({ kind: 'sphere', radius: NaN }), solid({ kind: 'box', size: [1, -1, 1] }),
+        solid({ kind: 'capsule', radius: 0.5, height: 1 }), solid({ kind: 'capsule', radius: 0.5, height: Infinity }), solid({ kind: 'convex', points: [0, 0, 0] }), solid({ kind: 'convex', points: Array(12).fill(1) }),
+        solid({ kind: 'mesh', vertices: [], indices: [] }), solid({ kind: 'mesh', vertices: [0, 0, 0, 1, 0, 0, 0, 0, 1], indices: [0, 1, 3] }), solid({ kind: 'mesh', vertices: [0, 0, NaN, 1, 0, 0, 0, 0, 1], indices: [0, 1, 2] }),
+        solid({ kind: 'heightfield', columns: 1, rows: 2, heights: [0, 0], size: [1, 1] }), solid({ kind: 'heightfield', columns: 2, rows: 2, heights: [0, 0, 0, NaN], size: [1, 1] }), solid({ kind: 'heightfield', columns: 2, rows: 2, heights: [0, 0, 0, 0], size: [0, 1] }),
+        () => w.addBody(box([1, 1, 1], [0, 0, 0], { mask: NaN })), () => w.addBody(box([1, 1, 1], [0, 0, 0], { layer: 16 })), () => w.addBody(box([1, 1, 1], [0, 0, 0], { friction: -1 })), () => w.addBody(box([1, 1, 1], [0, 0, 0], { mass: Infinity })),
+        ...[{ radius: NaN }, { mass: 0 }, { gravityScale: NaN }, { stepHeight: Infinity }, { push: -1 }, { maxSlope: 90 }].map((more) => () => w.addCharacter({ position: [0, 0, 0], ...more })), () => c.walk(NaN, 0),
+        () => w.addJoint({ kind: 'hinge', a, b, anchor: [0, 1, 0], axis: [0, 0, 0] }), () => w.addJoint({ kind: 'hinge', a, b, anchor: [0, 1, 0], axis: [0, 0, 1], limits: [1, -1] }), () => w.addJoint({ kind: 'ball', a, b, anchor: [0, NaN, 0] }),
+        () => w.addJoint({ kind: 'spring', a, b, anchorA: [0, 1, 0], anchorB: [0, 1, 0], stiffness: NaN, damping: 0 }),
+      ];
+      bad.forEach((f, i) => expect(f, `${i}: ${f}`).toThrow(RangeError));
+      expect(c.jump(NaN)).toBe(false);
+      w.gravity.set(NaN, 0, 0);
+      expect(() => w.advance()).toThrow(RangeError);
+      w.gravity.set(0, -9.81, 0);
+      expect([w.bodies().length, w.joints().length]).toEqual([count, 0]);
+      w.advance(60);
+      expect(at(w, b).y).toBeCloseTo(0.5, 2);
+      w.dispose();
+      for (const f of [() => w.addBody(box([1, 1, 1], [0, 0, 0])), () => w.advance(), () => w.raycast([0, 0, 0], [1, 0, 0], 1), () => w.snapshot(), () => w.stats()]) expect(f).toThrow(/disposed/);
+      w.dispose();
+    });
+
+    it('triangles with no area do no harm', async () => {
+      const w = await make();
+      w.addBody({ kind: 'static', shape: { kind: 'mesh', vertices: [-5, 0, -5, 5, 0, -5, 5, 0, 5, -5, 0, 5, 1, 0, 1], indices: [0, 3, 1, 1, 3, 2, 4, 4, 4, 0, 0, 1, 0, 1, 0] } });
+      const b = w.addBody(box([1, 1, 1], [1, 1, 1]));
+      w.advance(200);
+      expect(at(w, b).distanceTo(new Vector3(1, 0.5, 1))).toBeLessThan(0.02);
+      w.dispose();
+    });
+
+    it('stays true to the bit through a storm of random orders, rollbacks and saves', async () => {
+      const storm = async (seed: number, how: 'plain' | 'saved' | 'back'): Promise<number[]> => {
+        const w = await make({ water: { heightAt: (x) => (x > 4 ? 0.8 : -Infinity) } }), r = random(seed);
+        ground(w);
+        const loose = (): BodyId[] => w.bodies().filter((b) => w.bodyKind(b) === 'dynamic');
+        const some = (): BodyId | undefined => loose()[Math.floor(r(0, loose().length))];
+        const orders: (() => void)[] = [
+          () => void w.addBody({
+            shape: ([{ kind: 'box', size: [r(0.2, 1), r(0.2, 1), r(0.2, 1)] }, { kind: 'sphere', radius: r(0.1, 0.5) }, { kind: 'capsule', radius: 0.2, height: r(0.6, 1.4) }, { kind: 'convex', points: Array.from({ length: 30 }, () => r(-0.5, 0.5)) }] as PhysicsShape[])[Math.floor(r(0, 4))],
+            position: [r(-3, 6), r(1, 5), r(-3, 3)], rotation: spin(r), velocity: [r(-9, 9), 0, r(-9, 9)], continuous: r(0, 1) > 0.7, restitution: r(0, 0.6), hitImpulse: 5, sensor: r(0, 1) > 0.9,
+          }),
+          () => loose().length > 12 && w.removeBody(some()!),
+          () => some() && w.applyImpulse(some()!, [r(-200, 200), r(0, 300), r(-200, 200)], [r(-1, 1), r(0, 1), r(-1, 1)]),
+          () => some() && w.teleport(some()!, [r(-3, 6), r(0, 4), r(-3, 3)], spin(r)),
+          () => {
+            const a = some(), b = some();
+            if (a && b && a !== b) w.addJoint(r(0, 1) > 0.5 ? { kind: 'ball', a, b, anchor: at(w, a) } : { kind: 'spring', a, b, anchorA: at(w, a), anchorB: at(w, b), stiffness: 200, damping: 5 });
+          },
+          () => w.joints().length > 0 && w.removeJoint(w.joints()[0]),
+        ];
+        for (let i = 0; i < 150; i++) {
+          orders[Math.floor(r(0, orders.length))]();
+          const saved = how !== 'plain' && i % 10 === 0 ? w.snapshot() : null;
+          if (saved && how === 'back') {
+            // Go on, change our mind, and go back.
+            w.advance(5);
+            if (loose().length) w.removeBody(loose()[0]);
+            w.addBody(box([1, 1, 1], [0, 3, 0]));
+            w.advance(5);
+            w.restore(i % 20 ? saved : decodePhysicsSnapshot(encodePhysicsSnapshot(saved)));
+          }
+          w.advance(3);
+        }
+        const out = all(w);
+        w.dispose();
+        return out;
+      };
+      for (const seed of [11, 222, 3333, 1221]) {
+        const straight = await storm(seed, 'saved');
+        expect(straight.every(Number.isFinite)).toBe(true);
+        expect(await storm(seed, 'back'), `seed ${seed}`).toEqual(straight);
+        // With Rapier taking a snapshot counts as an input once there have been joints.
+        if (name === 'builtin') expect(await storm(seed, 'plain'), `seed ${seed}`).toEqual(straight);
+      }
+    });
+  });
+
+  it('a joint whose bodies were torn far apart pulls them together, and does not whirl them round', async () => {
+    const w = await make();
+    ground(w);
+    const a = w.addBody(box([1, 0.4, 0.4], [0, 2, 0])), b = w.addBody(box([1, 0.4, 0.4], [1.2, 2, 0]));
+    const j = w.addJoint({ kind: 'ball', a, b, anchor: [0.6, 2, 0] }), p = new Vector3(), q = new Vector3();
+    w.teleport(b, [8, 3, 5], about([0, 1, 0], 2));
+    let most = 0;
+    w.on('after', () => (most = Math.max(most, speed(w, a).length(), speed(w, b).length())));
+    w.advance(300);
+    w.jointAnchors(j, p, q);
+    expect(p.distanceTo(q)).toBeLessThan(0.01);
+    expect(most).toBeLessThan(name === 'builtin' ? 25 : 400);
+    w.dispose();
   });
 
   it('says what is wrong with a bad body or joint', async () => {
@@ -870,7 +1162,7 @@ describe('physics world', () => {
       const text = readFileSync(f, 'utf8');
       for (const line of text.replace(/\/\*[^]*?\*\//g, '').split('\n')) if (/(from|import)\s*\(?\s*['"]@dimforge/.test(line)) expect(line, f).toMatch(/^import type |^ .*new TypeError/);
       // Browsers may round these differently, which would end replays and lockstep.
-      if (f.includes('physics/world') && !f.endsWith('debugView.ts')) expect(text.match(/Math\.(sin|cos|tan|a?sinh?|a?cosh?|atan2?|hypot|pow|exp|log\w*|cbrt|random)\(/), f).toBeNull();
+      if (f.includes('physics/world') && !f.endsWith('debugView.ts')) expect(text.replace(/\/\*[^]*?\*\//g, '').match(/ \*\*=? |Math\.(sin|cos|tan|a?sinh?|a?cosh?|atan2?|hypot|pow|exp|log\w*|cbrt|random)\(/), f).toBeNull();
     }
   });
 });

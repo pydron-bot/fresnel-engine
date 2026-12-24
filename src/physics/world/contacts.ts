@@ -36,6 +36,8 @@ const SAME = 0.05;
 const BOUNCE = 0.5;
 /** Faster ones, m/s, are stopped before the substeps, so that their force isn't carried over as if it were weight. */
 const IMPACT = 2;
+/** Something this many times heavier than what it rests on takes a second pass, or the light one chatters its way out. */
+const LADEN = 8;
 /** Overlap is undone no faster than this, m/s. */
 const PUSH_OUT = 3;
 
@@ -47,6 +49,7 @@ export class ContactList {
   /** Friction, restitution, and whether one side can't move. */
   private mat = new Float64Array(3 * 64);
   private readonly struck: number[] = [];
+  private readonly laden: number[] = [];
   /** How every body is turned, as {@link matrix} gives it. */
   private turns = new Float64Array(0);
 
@@ -137,6 +140,7 @@ export class ContactList {
   prepare(B: BodyArrays, tick: number): void {
     const { rec, rows, dirs, mat } = this, { com, q, v, w, im, iw } = B;
     this.struck.length = 0;
+    this.burdened(im);
     for (let n = 0; n < this.count; n++) {
       const o = n * RECORD, a = rec[o + 1], b = rec[o + 2], d = n * PATCH, count = rec[o + 3];
       const nx = (dirs[d] = rec[o + 4]), ny = (dirs[d + 1] = rec[o + 5]), nz = (dirs[d + 2] = rec[o + 6]);
@@ -184,6 +188,19 @@ export class ContactList {
       for (const s of [a * 6, b * 6]) k += nx * nx * iw[s] + ny * ny * iw[s + 1] + nz * nz * iw[s + 2] + 2 * (nx * ny * iw[s + 3] + nx * nz * iw[s + 4] + ny * nz * iw[s + 5]);
       dirs[d + TWIST] = k > 0 ? 1 / k : 0;
     }
+  }
+
+  /** Find the patches of light bodies that carry heavy ones. */
+  private burdened(im: Float64Array): void {
+    const { rec, laden } = this, light = new Set<number>();
+    laden.length = 0;
+    for (let n = 0; n < this.count; n++) {
+      const a = rec[n * RECORD + 1], b = rec[n * RECORD + 2];
+      if (!im[a] || !im[b]) continue;
+      if (im[a] >= LADEN * im[b]) light.add(a);
+      else if (im[b] >= LADEN * im[a]) light.add(b);
+    }
+    if (light.size) for (let n = 0; n < this.count; n++) if (light.has(rec[n * RECORD + 1]) || light.has(rec[n * RECORD + 2])) laden.push(n);
   }
 
   /** What a push along (x, y, z) at a point does to two bodies: 13 numbers. */
@@ -283,7 +300,10 @@ export class ContactList {
   solve(B: BodyArrays, h: number, push: Softness | null, pushFixed: Softness | null): void {
     const rate = 1 / h, { mat } = this;
     if (push) for (let n = 0; n < this.count; n++) this.one(B, rate, mat[n * 3 + 2] ? pushFixed : push, n, false);
-    else for (let n = this.count; n--; ) this.one(B, rate, null, n, true);
+    else {
+      for (let n = this.count; n--; ) this.one(B, rate, null, n, true);
+      for (const n of this.laden) this.one(B, rate, null, n, false);
+    }
   }
 
   /** How far apart every point is, now that the bodies have moved. */

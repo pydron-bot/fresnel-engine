@@ -18,6 +18,8 @@ import type { PhysicsWorld, PhysicsWorldOptions } from './types';
 const MARGIN = 0.02;
 /** Closer than this counts as touching. */
 const TOUCHING = 0.002;
+/** The most a body turns in a substep, rad: further than this a joint or a contact would lose track of it. */
+const MOST_TURN = 0.5;
 /** A body whose fastest part stays below this, m/s, for so long, s, may sleep. */
 const REST_SPEED = 0.12;
 const REST_TIME = 0.5;
@@ -616,7 +618,8 @@ class BuiltinWorld extends PhysicsWorldBase {
   private travel(h: number): void {
     const { com, q, v, w } = this.B, { moved } = this;
     for (const s of this.active) {
-      const k = s * 3, o = s * 6;
+      const k = s * 3, o = s * 6, turn = Math.sqrt(w[k] * w[k] + w[k + 1] * w[k + 1] + w[k + 2] * w[k + 2]) * h;
+      if (turn > MOST_TURN && this.defs[s]!.kind === 'dynamic') for (let a = 0; a < 3; a++) w[k + a] *= MOST_TURN / turn;
       for (let a = 0; a < 3; a++) {
         const d = v[k + a] * h, t = w[k + a] * h;
         com[k + a] += d;

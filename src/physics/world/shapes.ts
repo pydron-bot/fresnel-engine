@@ -32,7 +32,7 @@ export function shapeDef(s: PhysicsShape): ShapeDef {
       return { ...at, kind: 'sphere', radius: positive(s.radius, 'Sphere radius') };
     case 'capsule':
       positive(s.radius, 'Capsule radius');
-      if (!(s.height > s.radius * 2)) throw new RangeError('A capsule must be taller than it is wide; use a sphere');
+      if (!Number.isFinite(s.height) || !(s.height > s.radius * 2)) throw new RangeError('A capsule must be taller than it is wide; use a sphere');
       return { ...at, kind: 'capsule', radius: s.radius, height: s.height };
     case 'convex':
       // Only the hull's own corners are kept, so both backends get the same solid.

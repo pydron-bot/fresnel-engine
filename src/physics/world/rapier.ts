@@ -32,6 +32,8 @@ const TOUCHING = 0.02;
  * collision, which only `continuous` bodies get: two bodies that both have it pass through each other in 0.21.
  */
 const SOFT_CCD = 10;
+/** A driven body that goes further than this in a tick, m, wakes what is ahead of it. */
+const AHEAD = 0.05;
 
 class RapierWorld extends PhysicsWorldBase {
   readonly backend = 'rapier';
@@ -45,6 +47,8 @@ class RapierWorld extends PhysicsWorldBase {
   /** Bodies Rapier's own tree doesn't know yet: it learns of them in the next step. */
   private fresh: number[] = [];
   private stale = false;
+  /** There has been a joint: see {@link save}. */
+  private jointed = false;
   private awake: number[] = [];
 
   constructor(private readonly R: R, options?: PhysicsWorldOptions) {
@@ -91,7 +95,7 @@ class RapierWorld extends PhysicsWorldBase {
     const body = this.raw.createRigidBody(
       d.setTranslation(this.poses[k], this.poses[k + 1], this.poses[k + 2]).setRotation(quat(this.poses, k + 3)).setLinearDamping(def.linearDamping)
         .setAngularDamping(def.angularDamping).setGravityScale(def.gravityScale).setCanSleep(def.canSleep)
-        .setCcdEnabled(def.continuous).setSoftCcdPrediction(def.kind === 'dynamic' ? SOFT_CCD : 0),
+        .setCcdEnabled(def.continuous).setSoftCcdPrediction(def.kind === 'static' ? 0 : SOFT_CCD),
     );
     this.bodyOf[slot] = body;
     this.slotOfBody.set(body.handle, slot);
@@ -168,6 +172,7 @@ class RapierWorld extends PhysicsWorldBase {
     const joint = this.raw.createImpulseJoint(data, this.bodyOf[def.a]!, this.bodyOf[def.b]!, true);
     joint.setContactsEnabled(def.collide);
     this.links[slot] = joint;
+    this.jointed = true;
     if (def.kind === 'ball') {
       joint.setLocalFrame1(a, quat(def.turn));
       joint.setLocalFrame2(b, one);
@@ -205,6 +210,44 @@ class RapierWorld extends PhysicsWorldBase {
 
   // ---- Moving ----
 
+  /** Go on with a stored state of Rapier. */
+  private adopt(bytes: Uint8Array, handles: readonly (readonly number[])[], joints: readonly (number | undefined)[]): void {
+    const raw = this.R.World.restoreSnapshot(bytes);
+    if (!raw) throw new RangeError('Rapier can’t read this snapshot');
+    this.raw.free();
+    this.raw = raw;
+    this.tune();
+    this.slotOfBody.clear();
+    this.slotOfPart.clear();
+    this.bodyOf.length = this.partsOf.length = this.links.length = 0;
+    this.stale = true;
+    this.defs.forEach((d, s) => {
+      if (!d) return;
+      const [body, ...parts] = handles[s];
+      this.bodyOf[s] = raw.getRigidBody(body);
+      this.slotOfBody.set(body, s);
+      this.partsOf[s] = parts.map((p) => {
+        this.slotOfPart.set(p, s);
+        return raw.getCollider(p);
+      });
+    });
+    this.jointDefs.forEach((d, j) => {
+      if (d) this.links[j] = raw.getImpulseJoint(joints[j]!);
+    });
+  }
+
+  /** Wake what a fast driven body is about to reach: Rapier looks ahead only for what is awake. */
+  private warn(slot: number): void {
+    const k = slot * 6, h = this.fixedStep, d = this.drive, r = massInfo(this.defs[slot]!).reach;
+    const x = d[k] * h, y = d[k + 1] * h, z = d[k + 2] * h, c = this.centre(slot, [0, 0, 0]);
+    if (this.defs[slot]!.sensor || x * x + y * y + z * z < AHEAD * AHEAD) return;
+    this.ready();
+    const middle = { x: c[0] + x / 2, y: c[1] + y / 2, z: c[2] + z / 2 }, half = { x: r + Math.abs(x) / 2, y: r + Math.abs(y) / 2, z: r + Math.abs(z) / 2 };
+    const near: number[] = [];
+    this.raw.collidersWithAabbIntersectingAabb(middle, half, (o) => near.push(this.slotOfPart.get(o.handle)!) > 0);
+    for (const s of near.sort((a, b) => a - b)) if (this.defs[s]!.kind === 'dynamic' && this.isAsleep(s)) this.rouse(s);
+  }
+
   protected solve(): void {
     const { raw, poses } = this;
     raw.gravity = this.gravity;
@@ -218,6 +261,7 @@ class RapierWorld extends PhysicsWorldBase {
       let moves = false;
       for (let k = s * 6; k < s * 6 + 6; k++) if (this.drive[k]) moves = true;
       if (!moves) return;
+      this.warn(s);
       this.bodyOf[s]!.setNextKinematicTranslation(vec(this.goal, s * 7));
       this.bodyOf[s]!.setNextKinematicRotation(quat(this.goal, s * 7 + 3));
     });
@@ -421,39 +465,27 @@ class RapierWorld extends PhysicsWorldBase {
 
   // ---- Snapshots ----
 
+  /**
+   * Rapier's snapshots leave out part of how it groups bodies for sleeping. With joints that part comes to decide
+   * the order they are solved in, so a restored world would drift from this one by the last bits. This one then
+   * goes on from the snapshot too: both do the same from here.
+   */
   protected save(out: StateWriter): void {
-    out.put(this.raw.takeSnapshot());
-    this.defs.forEach((d, s) => d && out.list([this.bodyOf[s]!.handle, ...this.partsOf[s]!.map((p) => p.handle)]));
-    out.list(this.jointDefs.flatMap((d, j) => (d ? [this.links[j]!.handle] : [])));
-    out.list(this.fresh).list(this.awake);
+    const bytes = this.raw.takeSnapshot(), handles = this.defs.map((d, s) => (d ? [this.bodyOf[s]!.handle, ...this.partsOf[s]!.map((p) => p.handle)] : []));
+    const joints = this.jointDefs.map((d, j) => (d ? this.links[j]!.handle : undefined));
+    out.put(bytes);
+    this.defs.forEach((d, s) => d && out.list(handles[s]));
+    out.list(joints.filter((h) => h !== undefined));
+    out.list(this.fresh).list(this.awake).list([+this.jointed]);
+    if (this.jointed) this.adopt(bytes, handles, joints);
   }
 
   protected load(from: StateReader): void {
-    const raw = this.R.World.restoreSnapshot(from.bytesOf().slice());
-    if (!raw) throw new RangeError('This physics snapshot is from another version of Rapier');
-    this.raw.free();
-    this.raw = raw;
-    this.tune();
-    this.slotOfBody.clear();
-    this.slotOfPart.clear();
-    this.bodyOf.length = this.partsOf.length = this.links.length = 0;
-    this.defs.forEach((d, s) => {
-      if (!d) return;
-      const [body, ...parts] = from.list();
-      this.bodyOf[s] = raw.getRigidBody(body);
-      this.slotOfBody.set(body, s);
-      this.partsOf[s] = parts.map((p) => {
-        this.slotOfPart.set(p, s);
-        return raw.getCollider(p);
-      });
-    });
-    const joints = from.list();
-    this.jointDefs.forEach((d, j) => {
-      if (d) this.links[j] = raw.getImpulseJoint(joints.shift()!);
-    });
+    const bytes = from.bytesOf().slice(), handles = this.defs.map((d) => (d ? from.list() : [])), joints = from.list();
+    this.adopt(bytes, handles, this.jointDefs.map((d) => (d ? joints.shift() : undefined)));
     this.fresh = from.list();
     this.awake = from.list();
-    this.stale = true;
+    this.jointed = from.list()[0] === 1;
   }
 
   protected measure(): { awake: number; contacts: number; memory: number } {

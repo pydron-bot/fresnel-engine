@@ -28,6 +28,14 @@ export function soft(hertz: number, ratio: number, h: number): Softness {
 const R = new Float64Array(9);
 const M = new Float64Array(6);
 const X = new Float64Array(3);
+/** A joint that was pulled apart closes no faster than this, m/s and rad/s, or it would whirl its bodies round. */
+const CLOSE = 10;
+const CLOSE_TURN = 20;
+/** `bias`, or less where the gap is so wide that it would close too fast. */
+function pull(bias: number, x: number, y: number, z: number, most: number): number {
+  const v = bias * Math.sqrt(x * x + y * y + z * z);
+  return v > most ? (bias * most) / v : bias;
+}
 const RIGID: Softness = { bias: 0, mass: 1, impulse: 0 };
 
 /** x = M⁻¹·b for the symmetric matrix in M. */
@@ -143,11 +151,11 @@ export class SolverJoint {
     M[3] = M[4] = M[5] = 0;
     arm(iw, a, rax, ray, raz);
     arm(iw, b, rbx, rby, rbz);
-    const i = a * 3, j = b * 3;
+    const i = a * 3, j = b * 3, bias = pull(sf.bias, cx, cy, cz, CLOSE);
     const x = v[j] + w[j + 1] * rbz - w[j + 2] * rby - v[i] - w[i + 1] * raz + w[i + 2] * ray;
     const y = v[j + 1] + w[j + 2] * rbx - w[j] * rbz - v[i + 1] - w[i + 2] * rax + w[i] * raz;
     const z = v[j + 2] + w[j] * rby - w[j + 1] * rbx - v[i + 2] - w[i] * ray + w[i + 1] * rax;
-    solve3(x + sf.bias * cx, y + sf.bias * cy, z + sf.bias * cz);
+    solve3(x + bias * cx, y + bias * cy, z + bias * cz);
     const px = -sf.mass * X[0] - sf.impulse * sum[0], py = -sf.mass * X[1] - sf.impulse * sum[1], pz = -sf.mass * X[2] - sf.impulse * sum[2];
     sum[0] += px;
     sum[1] += py;
@@ -169,9 +177,9 @@ export class SolverJoint {
 
   /** Keep all three angles. */
   private angles(B: BodyArrays, sf: Softness): void {
-    const { a, b, sum } = this, { w } = B, e = this.error(B, [0, 0, 0]), i = a * 3, j = b * 3;
+    const { a, b, sum } = this, { w } = B, e = this.error(B, [0, 0, 0]), i = a * 3, j = b * 3, bias = pull(sf.bias, e[0], e[1], e[2], CLOSE_TURN);
     this.both(B);
-    solve3(w[j] - w[i] + sf.bias * e[0], w[j + 1] - w[i + 1] + sf.bias * e[1], w[j + 2] - w[i + 2] + sf.bias * e[2]);
+    solve3(w[j] - w[i] + bias * e[0], w[j + 1] - w[i + 1] + bias * e[1], w[j + 2] - w[i + 2] + bias * e[2]);
     const x = -sf.mass * X[0] - sf.impulse * sum[3], y = -sf.mass * X[1] - sf.impulse * sum[4], z = -sf.mass * X[2] - sf.impulse * sum[5];
     sum[3] += x;
     sum[4] += y;
@@ -302,7 +310,8 @@ export class SolverJoint {
   private line(B: BodyArrays, n: 0 | 1, sf: Softness): void {
     const { sum } = this, u = this.dir(B, this.side, n * 3, [0, 0, 0]), l = this.along(B, u);
     if (!(l.k > 0)) return;
-    const p = (-sf.mass * (l.speed() + sf.bias * (R[6] * u[0] + R[7] * u[1] + R[8] * u[2]))) / l.k - sf.impulse * sum[n];
+    const off = Math.min(CLOSE, Math.max(-CLOSE, sf.bias * (R[6] * u[0] + R[7] * u[1] + R[8] * u[2])));
+    const p = (-sf.mass * (l.speed() + off)) / l.k - sf.impulse * sum[n];
     sum[n] += p;
     l.give(p);
   }
