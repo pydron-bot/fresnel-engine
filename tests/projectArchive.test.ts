@@ -113,9 +113,15 @@ describe('a project file', () => {
     const whole = Buffer.from(await (await archive(await game())).arrayBuffer());
     const read = (b: Uint8Array<ArrayBuffer>) => readProjectArchive(new Blob([b]));
     await expect(read(Buffer.from(whole.subarray(0, whole.length - 400)))).rejects.toThrow('damaged or incomplete');
-    const flipped = Buffer.from(whole);
-    flipped[whole.length >> 1] ^= 0x10;
-    await expect(read(flipped)).rejects.toThrow(/damaged/);
+    // One bit, anywhere in the packed model. What it breaks differs: the packing, the size or only the checksum.
+    const name = whole.indexOf('Assets/Models/windmill');
+    const data = name + whole.readUInt16LE(name - 4);
+    const packed = whole.readUInt32LE(name - 12);
+    for (let i = 0; i < 24; i++) {
+      const flipped = Buffer.from(whole);
+      flipped[data + Math.floor((packed * i) / 24)] ^= 0x10;
+      await expect(read(flipped)).rejects.toThrow(/damaged|unpacks to more than it says/);
+    }
     await expect(read(Buffer.from('hello'))).rejects.toThrow('not a project file');
     await expect(read(Buffer.from('{"format":"fresnel-project-v2","scene":{}}'))).rejects.toThrow('not a project file');
   });
