@@ -147,10 +147,13 @@ const everyFrame = (draw: () => void): void => {
   requestAnimationFrame(() => everyFrame(draw));
 };
 
+/** Where the player is, and what was last picked on the map. */
+let here = at;
+let picked: { x: number; z: number } | null = null;
 const town = new ui.TownMap(document.body, {
   name: ui.atlasPlace(map)!.name, streets, areas: data.areas, surfaces: data.surfaces, lots: data.lots,
   bounds: { minX: Math.min(...xs) - 60, maxX: Math.max(...xs) + 60, minZ: Math.min(...zs) - 60, maxZ: Math.max(...zs) + 60 },
-  markers: () => markers, onPick: () => {}, onWorldMap: () => {}, onOpen: () => {}, onClose: () => {},
+  at: () => here, markers: () => markers, onPick: (x, z) => { picked = { x, z }; }, onWorldMap: () => {}, onOpen: () => {}, onClose: () => {},
 });
 
 const jobs = (data.content?.jobs ?? []) as never[];
@@ -190,17 +193,16 @@ function play(patch: Partial<ui.HudState>): void {
 }
 
 const loader = createCurbsideLoader('Port Sterling');
-let hudOn = true;
 const observe = new ObserveSandbox({
   getHour: () => 17.5, setHour: () => {}, getDayCycle: () => true, setDayCycle: () => {}, setWeather: () => {}, setWanted: () => {},
-  getHudVisible: () => hudOn, setHudVisible: (on) => { hudOn = on; },
+  getWanted: () => 0,
   teleportTargets: () => data.areas.slice(0, 5).map((a: { name: string }) => ({ label: ui.properName(a.name), x: 0, y: 18, z: 0 })), onScenario: () => {}, onExit: () => {},
 });
 const night = nightBrief(new NightCircuit({ getItem: () => null, setItem: () => {}, removeItem: () => {} }, map as CurbsideMapId), () => {}, () => {});
 
 const SCREENS: Record<string, () => void> = {
   loading: () => { loader.show('compile'); loader.progress.set('compile', 0.4, '61 / 152'); },
-  observe: () => { document.body.dataset.scene = 'play'; byId('hud-stage').style.visibility = 'hidden'; pad.setMode('car', false); observe.enter(new THREE.PerspectiveCamera()); },
+  observe: () => { document.body.dataset.scene = 'play'; pad.setMode('car', false); observe.enter(new THREE.PerspectiveCamera()); },
   night: () => { document.body.dataset.scene = 'pause'; night.show(); },
   title: () => { front.showTitle(18420); front.title.showCaption('Neon Row · The City'); },
   world: () => { front.showTitle(18420); front.openWorldMap(); },
@@ -245,7 +247,28 @@ const SCREENS: Record<string, () => void> = {
 };
 const over: ui.WastedSummary = { score: 18420, best: 40100, newBest: true, stats: { timeAlive: 431, knockouts: 12, carsWrecked: 7 }, respawnIn: 600 };
 
+/** What a picture can't show. Returns what went wrong. */
+function behaviour(): string[] {
+  const wrong: string[] = [];
+  // The town map opens on the player, wherever they were the last time it was open.
+  const clear = streets.nodes.filter((n) => markers.every((m) => Math.hypot(m.x - n.x, m.z - n.z) > 150) && Math.hypot(n.x - at.x, n.z - at.z) > 200);
+  const middle = (n: { x: number; z: number }): number => Math.hypot(n.x - (Math.min(...xs) + Math.max(...xs)) / 2, n.z - (Math.min(...zs) + Math.max(...zs)) / 2);
+  here = clear.sort((a, b) => middle(a) - middle(b))[0];
+  town.show();
+  town.root.querySelector<HTMLElement>('.tm-buttons button')!.click();
+  if (!picked || Math.hypot(picked.x - here.x, picked.z - here.z) > 1) wrong.push(`the town map opened on ${JSON.stringify(picked)}, the player is at ${here.x},${here.z}`);
+  here = at;
+  // Using a button in Story & Modes draws the list again: the keys stay on it.
+  hub.open('settings');
+  const reset = [...document.querySelectorAll<HTMLElement>('#pm-body button')].find((b) => b.textContent === 'Reset handling')!;
+  reset.focus();
+  reset.click();
+  if (document.activeElement?.textContent !== 'Reset handling') wrong.push('Story & Modes lost the focus when its list was drawn again');
+  hub.close();
+  return wrong;
+}
+
 const names = Object.keys(SCREENS);
-(window as unknown as { screens: unknown }).screens = { names, show: (name: string) => { SCREENS[name](); paused = true; }, nav: (cmd: NavCommand) => { nav.push(cmd); front.update(); } };
+(window as unknown as { screens: unknown }).screens = { names, behaviour, show: (name: string) => { SCREENS[name](); paused = true; }, nav: (cmd: NavCommand) => { nav.push(cmd); front.update(); } };
 loader.hide();
 document.documentElement.dataset.ready = '1';

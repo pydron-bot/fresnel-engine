@@ -107,7 +107,10 @@ const GOAL_WORDS: Record<Exclude<MapFrenzyDef['goal'], 'combo'>, string> = {
   smash: 'things smashed',
 };
 
-/** How far along a rampage is: "3 of 10 cars wrecked". */
+/** What a frenzy asks for: "10 cars wrecked". */
+export const frenzyGoal = (goal: MapFrenzyDef['goal'], target: number): string => (goal === 'combo' ? `a ×${target} chain` : `${target} ${GOAL_WORDS[goal]}`);
+
+/** How far along a frenzy is: "3 of 10 cars wrecked". */
 export const frenzyProgress = (goal: MapFrenzyDef['goal'], done: number, target: number): string =>
   goal === 'combo' ? `Chain ×${done}, ×${target} wins it` : `${done} of ${target} ${GOAL_WORDS[goal]}`;
 
@@ -189,7 +192,17 @@ export class ParityModalController {
       b.classList.toggle('on', on);
       if (on) b.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
     }
+    // Bought something: the keys and the pad stay where they were on the list.
+    const controls = (): HTMLButtonElement[] => [...this.bodyEl.querySelectorAll('button')];
+    const at = controls().indexOf(document.activeElement as HTMLButtonElement);
     this.bodyEl.replaceChildren();
+    this.renderTab();
+    if (at < 0) return;
+    const now = controls();
+    (now.slice(at).find((b) => !b.disabled) ?? now.slice(0, at).reverse().find((b) => !b.disabled))?.focus();
+  }
+
+  private renderTab(): void {
     switch (this.activeTab) {
       case 'modes': return this.renderModes();
       case 'maps': return this.renderMaps();
@@ -305,7 +318,7 @@ export class ParityModalController {
       this.heading('Frenzies', `${beaten.size} of ${frenzies.length} beaten`);
       this.grid(
         frenzies.map((fz) => ({
-          title: fz.goal === 'combo' ? `A ×${fz.target} chain` : `${fz.target} ${GOAL_WORDS[fz.goal]}`,
+          title: frenzyGoal(fz.goal, fz.target).replace(/^a /, 'A '),
           text: `In ${fz.seconds} seconds · ${fz.gift ? `${sentence(fz.gift.toUpperCase())} supplied` : 'any weapon'} · $1,000`,
           done: beaten.has(fz.id),
           action: { label: 'Start', run: go(() => this.ctx.onStartFrenzy(fz)) },

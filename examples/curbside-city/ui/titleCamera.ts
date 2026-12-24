@@ -27,8 +27,10 @@ export interface TitleShot {
 export const SHOT_SECONDS = 13;
 /** Fade out at the end of a shot, and in at the start of the next, s. */
 export const SHOT_FADE = 0.7;
-/** How far from the start a shot may be, m. */
-export const SHOT_REACH = 210;
+/** How far from the start a shot may be, m: traffic keeps within some 130 m of the player and people within 80, so past this the streets are empty. */
+export const SHOT_REACH = 120;
+/** From this far out a shot looks back towards the start, where the people are, m. */
+const LOOK_BACK = 35;
 
 const ease = (t: number): number => t * t * (3 - 2 * t);
 
@@ -41,7 +43,7 @@ interface Stretch {
   length: number;
 }
 
-/** Straight stretches of road near the start, longest first. */
+/** Straight stretches of road near the start: the long ones and the close ones first. */
 function stretches(streets: TitleStreet, x: number, z: number): Stretch[] {
   const out: Stretch[] = [];
   for (const e of streets.edges) {
@@ -55,7 +57,8 @@ function stretches(streets: TitleStreet, x: number, z: number): Stretch[] {
     if (length < 24 || Math.hypot(mx - x, mz - z) > SHOT_REACH) continue;
     out.push({ x: mx, z: mz, dx: (b.x - a.x) / length, dz: (b.z - a.z) / length, length });
   }
-  return out.sort((p, q) => q.length - p.length);
+  const worth = (r: Stretch): number => Math.min(r.length, 100) - Math.hypot(r.x - x, r.z - z);
+  return out.sort((p, q) => worth(q) - worth(p));
 }
 
 /** Up to `count` shots on different streets, each of another kind: along the road low, across it, and rising. */
@@ -70,8 +73,9 @@ export function planTitleShots(streets: TitleStreet, start: { x: number; z: numb
   }
   return chosen.map((r, i) => {
     const run = Math.min(r.length * 0.45, 34);
-    // Down the middle of the road the way it runs from the start, so the buildings open up ahead.
-    const way = r.dx * (r.x - start.x) + r.dz * (r.z - start.z) < 0 ? -1 : 1;
+    // Down the middle of the road: out from the start when it is close by, else back towards it.
+    const outward = r.dx * (r.x - start.x) + r.dz * (r.z - start.z) < 0 ? -1 : 1;
+    const way = Math.hypot(r.x - start.x, r.z - start.z) > LOOK_BACK ? -outward : outward;
     const dx = r.dx * way;
     const dz = r.dz * way;
     const along = (s: number, side: number, y: number): [number, number, number] => [r.x + dx * s - dz * side, y, r.z + dz * s + dx * side];

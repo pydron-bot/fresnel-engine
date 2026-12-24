@@ -55,6 +55,8 @@ export interface TownMapOptions {
   lots?: readonly TownMapLot[];
   /** What the map shows now; read as it opens. */
   markers(): Marker[];
+  /** Where the player is: the map opens there. */
+  at(): { x: number; z: number };
   /** A point on a road was picked: a route there, or straight there. */
   onPick(x: number, z: number, travel: boolean): void;
   onWorldMap?(): void;
@@ -219,6 +221,8 @@ export class TownMap implements Panel {
     this.colour = tokenColours();
     this.fillLegend();
     this.root.hidden = false;
+    const { x, z } = this.opts.at();
+    this.input = { ...this.input, playerX: x, playerZ: z };
     this.nav.toMap();
     this.nav.showFocus(showFocus);
     this.opts.onOpen();

@@ -79,8 +79,7 @@ export interface ObserveSandboxCallbacks {
   setDayCycle(on: boolean): void;
   setWeather(mode: CurbsideWeatherMode): void;
   setWanted(stars: number): void;
-  getHudVisible(): boolean;
-  setHudVisible(on: boolean): void;
+  getWanted(): number;
   teleportTargets(): { label: string; x: number; y: number; z: number }[];
   onScenario(id: 'blast' | 'chase' | 'firefight' | 'fireworks' | 'rainyDusk' | 'race', aim: { x: number; y: number; z: number; fx: number; fz: number }): void;
   onExit(): void;
@@ -100,6 +99,10 @@ export class ObserveSandbox {
   private readonly drawer: HTMLDivElement;
   private readonly elevEl: HTMLDivElement;
   private readonly keys = new Set<string>();
+  private readonly wantRow: HTMLElement;
+  private display = false;
+  private shownMinute = -1;
+  private shownStars = -1;
   private readonly hourVal: HTMLSpanElement;
   private readonly hourInput: HTMLInputElement;
   private readonly speedVal: HTMLSpanElement;
@@ -131,11 +134,11 @@ export class ObserveSandbox {
     };
     const hudBtn = document.createElement('button');
     hudBtn.className = 'obs-pill';
-    hudBtn.textContent = 'Hide display';
+    hudBtn.textContent = 'Show display';
     hudBtn.onclick = () => {
-      const next = !this.cb.getHudVisible();
-      this.cb.setHudVisible(next);
-      hudBtn.textContent = next ? 'Hide display' : 'Show display';
+      this.display = !this.display;
+      this.markPage();
+      hudBtn.textContent = this.display ? 'Hide display' : 'Show display';
     };
     const exitBtn = document.createElement('button');
     exitBtn.className = 'obs-pill exit';
@@ -206,13 +209,10 @@ export class ObserveSandbox {
       const b = document.createElement('button');
       b.className = 'obs-chip';
       b.textContent = st === 0 ? 'None' : `${st}★`;
-      b.classList.toggle('on', st === 0);
-      b.onclick = () => {
-        this.cb.setWanted(st);
-        choose(wantRow, b);
-      };
+      b.onclick = () => this.cb.setWanted(st);
       wantRow.append(b);
     }
+    this.wantRow = wantRow;
     wantSec.append(wantRow);
 
     // Sim speed
@@ -329,6 +329,26 @@ export class ObserveSandbox {
     this.hourVal.textContent = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
   }
 
+  /** The driving display is out of the way until it is asked for (observe.css). */
+  private markPage(): void {
+    document.body.dataset.observe = this.display ? 'display' : 'clear';
+  }
+
+  /** The panel says how things are, whoever changed them: the running clock, a chase that was started or got away. */
+  private follow(): void {
+    const minute = Math.floor(this.cb.getHour() * 60);
+    if (minute !== this.shownMinute) {
+      this.shownMinute = minute;
+      this.hourInput.value = String(minute / 60);
+      this.syncHourLabel(minute / 60 + 1e-6);
+    }
+    const stars = this.cb.getWanted();
+    if (stars !== this.shownStars) {
+      this.shownStars = stars;
+      choose(this.wantRow, this.wantRow.children[stars] as HTMLElement);
+    }
+  }
+
   private aimPoint(dist: number): { x: number; y: number; z: number; fx: number; fz: number } {
     const fx = -Math.sin(this.cam.yaw);
     const fz = -Math.cos(this.cam.yaw);
@@ -404,7 +424,7 @@ export class ObserveSandbox {
 
   enter(camera: THREE.Camera): void {
     this.active = true;
-    document.body.dataset.observe = '1';
+    this.markPage();
     this.cam.x = camera.position.x;
     this.cam.y = Math.max(4, camera.position.y);
     this.cam.z = camera.position.z;
@@ -413,9 +433,7 @@ export class ObserveSandbox {
     this.cam.yaw = Math.atan2(-dir.x, -dir.z);
     this.cam.pitch = clampObservePitch(Math.asin(Math.max(-1, Math.min(1, dir.y))));
 
-    const h = this.cb.getHour();
-    this.hourInput.value = String(h);
-    this.syncHourLabel(h);
+    this.follow();
 
     // Refresh landmark teleport chips
     this.tpWrap.replaceChildren();
@@ -450,6 +468,7 @@ export class ObserveSandbox {
 
   update(camera: THREE.Camera, dt: number, touchMoveX: number, touchMoveY: number): void {
     if (!this.active) return;
+    this.follow();
     const kFwd = (this.keys.has('KeyW') || this.keys.has('ArrowUp') ? 1 : 0) - (this.keys.has('KeyS') || this.keys.has('ArrowDown') ? 1 : 0);
     const kRight = (this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0) - (this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? 1 : 0);
     const kUp = (this.keys.has('KeyE') || this.keys.has('Space') ? 1 : 0) - (this.keys.has('KeyQ') || this.keys.has('KeyC') ? 1 : 0);

@@ -7,13 +7,14 @@ import { ATLAS_PLACES, ATLAS_ROADS, ATLAS_SIZE, atlasPlace, formatHour, progress
 import { Attention } from '../examples/curbside-city/ui/attention';
 import { barTransform, toastSeconds } from '../examples/curbside-city/ui/hud';
 import { MARKERS, type Marker } from '../examples/curbside-city/ui/markers';
-import { settingsSections, type SettingsPort } from '../examples/curbside-city/ui/settingsSections';
+import { savedReading, settingsSections, type SettingsPort } from '../examples/curbside-city/ui/settingsSections';
 import { SHOT_FADE, SHOT_REACH, SHOT_SECONDS, TitleCamera, planTitleShots } from '../examples/curbside-city/ui/titleCamera';
 import { underCross } from '../examples/curbside-city/ui/townMap';
 import { RADAR_LEGEND } from '../examples/curbside-city/ui/types';
 import { UiAudio, UI_SOUNDS } from '../examples/curbside-city/ui/uiAudio';
 import { properName, sentence } from '../examples/curbside-city/ui/words';
-import { frenzyProgress, type CurbsideSettings } from '../examples/curbside-city/parityUi';
+import { bubbleBottom } from '../examples/curbside-city/citizensAndGangs';
+import { frenzyGoal, frenzyProgress, type CurbsideSettings } from '../examples/curbside-city/parityUi';
 
 const ui = resolve(__dirname, '../examples/curbside-city/ui');
 
@@ -150,6 +151,24 @@ describe('the camera behind the title', () => {
     expect(new Set(shots.map((s) => `${s.at.x},${s.at.z}`)).size).toBe(5);
   });
 
+  it('shows each map where its traffic and people are, not empty streets', () => {
+    for (const id of ['city', 'sterling', 'lowkey', 'northridge', 'testlake']) {
+      const map = JSON.parse(readFileSync(resolve(__dirname, `../examples/public/assets/curbside/maps/${id}.json`), 'utf8'));
+      const at = new Map<string, number>(map.roads.nodes.map((n: { id: string }, i: number) => [n.id, i]));
+      const start = map.places.spawn as { x: number; z: number };
+      const plan = planTitleShots({ nodes: map.roads.nodes, edges: map.roads.edges.map((e: { a: string; b: string }) => ({ from: at.get(e.a)!, to: at.get(e.b)! })) }, start);
+      expect(plan.length, id).toBeGreaterThan(1);
+      for (const s of plan) {
+        // 40 m in front of the eye: inside the ring the traffic is kept to.
+        const [ex, , ez] = s.from;
+        const reach = Math.hypot(s.lookFrom[0] - ex, s.lookFrom[2] - ez);
+        const x = ex + ((s.lookFrom[0] - ex) / reach) * 40;
+        const z = ez + ((s.lookFrom[2] - ez) / reach) * 40;
+        expect(Math.hypot(x - start.x, z - start.z), id).toBeLessThan(126);
+      }
+    }
+  });
+
   it('cuts through black, and never jumps while the picture is up', () => {
     const camera = new PerspectiveCamera();
     let black = 0;
@@ -284,9 +303,11 @@ describe('words for what is going on', () => {
     expect(properName('THE PASS')).toBe('The Pass');
     expect(properName('Lakeside')).toBe('Lakeside');
   });
-  it('says how far along a rampage is, whatever it counts', () => {
+  it('says how far along a frenzy is, whatever it counts', () => {
     expect(frenzyProgress('wreck', 3, 10)).toBe('3 of 10 cars wrecked');
     expect(frenzyProgress('combo', 4, 12)).toBe('Chain ×4, ×12 wins it');
+    expect(frenzyGoal('wreck', 10)).toBe('10 cars wrecked');
+    expect(frenzyGoal('combo', 12)).toBe('a ×12 chain');
     for (const goal of ['knockdown', 'nearMiss', 'carjack', 'drift', 'hitAndRun', 'smash'] as const) expect(frenzyProgress(goal, 1, 5)).toMatch(/^1 of 5 [a-z ]+$/);
   });
 });
@@ -306,4 +327,41 @@ it('hands the sound to the browser the way a browser insists on being called', a
   }
   await Promise.resolve();
   expect(asked).toHaveBeenCalledOnce();
+});
+
+describe('settings survive a reload and a change of map', () => {
+  it('reads back what the player chose, and nothing a broken save made up', () => {
+    const chosen = { textSize: 'larger', subtitles: 'off', safeColours: true, hud: 'minimal' } as const;
+    expect(savedReading(JSON.parse(JSON.stringify(chosen)))).toEqual(chosen);
+    const defaults = { textSize: 'normal', subtitles: 'on', safeColours: false, hud: 'smart' };
+    expect(savedReading(undefined)).toEqual(defaults);
+    expect(savedReading({ textSize: 'huge', subtitles: 3, safeColours: 'yes', hud: null })).toEqual(defaults);
+  });
+
+  it('the game reads every setting the sheet can change', () => {
+    const src = (file: string): string => readFileSync(resolve(__dirname, '../examples/curbside-city', file), 'utf8');
+    const changed = new Set([...src('ui/settingsSections.ts').matchAll(/apply\(\{ (\w+)/g)].map((m) => m[1]));
+    expect(changed.size).toBeGreaterThan(12);
+    const game = src('game.ts');
+    const start = game.indexOf('const settings: CurbsideSettings = {');
+    const read = game.slice(start, game.indexOf('\n  };', start));
+    expect(read).toContain('...savedReading(save.data.settings)');
+    const reading = savedReading(undefined);
+    for (const key of changed) expect(key in reading || new RegExp(`\\b${key}:`).test(read), key).toBe(true);
+  });
+});
+
+describe('what people say in the street', () => {
+  const score = { left: 700, right: 840, top: 0, bottom: 90 };
+  const gas = { left: 740, right: 840, top: 280, bottom: 385 };
+  it('stands over its speaker, clear of the display', () => {
+    expect(bubbleBottom(400, 200, 80, 50, [score], [gas])).toBe(200);
+    expect(bubbleBottom(760, 120, 60, 50, [score], [gas])).toBe(146); // pushed down under the score
+    expect(bubbleBottom(760, 40, 60, 50, [score], [gas])).toBeNull(); // too far from its speaker to follow
+  });
+  it('is left out where a thumb covers it', () => {
+    expect(bubbleBottom(760, 330, 60, 50, [score], [gas])).toBeNull();
+    expect(bubbleBottom(760, 275, 60, 50, [score], [gas])).toBe(275);
+    expect(bubbleBottom(500, 330, 60, 50, [score], [gas])).toBe(330);
+  });
 });

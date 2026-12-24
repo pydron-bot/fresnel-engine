@@ -102,7 +102,7 @@ import {
   type BarkCue,
   type MapGangJson,
 } from './citizensAndGangs';
-import { ParityModalController, frenzyProgress, type CurbsideSettings } from './parityUi';
+import { ParityModalController, frenzyGoal, frenzyProgress, type CurbsideSettings } from './parityUi';
 import { drivingShaping, handlingTuning, sanitizeHandling } from './handlingSettings';
 import { plantedDistrict } from './districtPlanting';
 import { enhanceCurbsideVisualParity } from './curbsideWorld';
@@ -431,6 +431,7 @@ import {
   placeName,
   planTitleShots,
   settingsSections,
+  savedReading,
   progressFromSave,
   TitleCamera,
   tokenColours,
@@ -952,7 +953,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const activities = new ActivityProgress(missionEngine, frenzyEngine, chaosRun, (def, payout) => {
     storySave.frenzies = [...frenzyEngine.passedIds];
     save.save({ passedFrenzies: storySave.frenzies });
-    earnCash(payout, 'FRENZY PASSED · ' + def.goal.toUpperCase());
+    earnCash(payout, 'frenzy beaten: ' + frenzyGoal(def.goal, def.target));
     flushStorySave();
     radioAudio.playSting('pass');
   });
@@ -1013,6 +1014,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     handling: sanitizeHandling(save.data.settings?.handling),
     driving: driveMode(save.data.settings?.driving),
     horizontalStick: save.data.settings?.horizontalStick === true,
+    ...savedReading(save.data.settings),
   };
   let pacing = new PhonePacing(urlParams, settings.batterySaver);
   if (importedSettings) {
@@ -3796,8 +3798,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       heat = wantedDirector.heat;
       syncScoreHud();
     },
-    getHudVisible: () => hudEl.style.visibility !== 'hidden',
-    setHudVisible: (on) => { hudEl.style.visibility = on ? '' : 'hidden'; },
+    getWanted: () => wantedDirector.stars,
     teleportTargets: () => {
       const p = onFoot ? player.position : car.position;
       const out = [
@@ -3853,19 +3854,19 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         timeBtn.textContent = 'Sunset';
         showToast('Rain at dusk');
       } else if (id === 'race') {
-        observeMode = false;
-        observeSandbox.leave();
-        hudEl.style.visibility = '';
+        leaveObserve();
         startRace(activeRaceIdx + 1);
       }
     },
     onExit: () => {
-      observeMode = false;
-      observeSandbox.leave();
-      hudEl.style.visibility = '';
-      showToast('Exited Observe Mode');
+      leaveObserve();
+      showToast('Back to the street');
     },
   });
+  function leaveObserve(): void {
+    observeMode = false;
+    observeSandbox.leave();
+  }
   if (urlParams.get('observe') === '1') {
     observeMode = true;
     // The camera has yet to be placed: start behind the car, looking a little down (dead level, the island's ground
@@ -3945,6 +3946,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       surfaces: cityData.surfaces,
       lots: cityData.lots,
       markers: placeMarkers,
+      at: () => (onFoot ? player.position : car.position),
       onWorldMap: () => frontDoor.openWorldMap(),
       onOpen: () => {
         mapOverPlay = !paused;
@@ -3983,7 +3985,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   );
   function toggleTownMap(): void {
     if (worldMap.open) worldMap.back();
-    else if (!ended && !frontDoor.inTitle && !parityModal.isOpen && (!paused || frontDoor.pauseMenuOpen)) worldMap.show(controls.lastDevice !== 'touch');
+    else if (!ended && !frontDoor.inTitle && !parityModal.isOpen && (!paused || frontDoor.stack.top === frontDoor.pause)) worldMap.show(controls.lastDevice !== 'touch');
   }
   mapBtn.insertAdjacentHTML('afterbegin', ICONS.map);
   onTap(mapBtn, toggleTownMap);
@@ -4129,13 +4131,13 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   function cycleWeapon(dir: 1 | -1 = 1): void {
     const w = weapons.cycle(dir, !onFoot);
     syncControlsUi();
-    showToast(`${w.icon} ${w.label}${w.id === 'fists' ? '' : ` · ${weapons.getAmmo(w.id)}`}`);
+    showToast(`${w.label}${w.id === 'fists' ? '' : ` · ${weapons.getAmmo(w.id)}`}`);
   }
 
   function selectWeaponSlot(idx: number): void {
     const w = weapons.selectIndex(idx, !onFoot);
     syncControlsUi();
-    showToast(`${w.icon} ${w.label}${w.id === 'fists' ? '' : ` · ${weapons.getAmmo(w.id)}`}`);
+    showToast(`${w.label}${w.id === 'fists' ? '' : ` · ${weapons.getAmmo(w.id)}`}`);
   }
 
   function honkCarHorn(): void {
@@ -4322,7 +4324,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     save.save({ cash });
     progressHud?.setCash(cash, amount);
     syncScoreHud();
-    if (reason && amount > 0) showToast(`+$${amount} · ${reason}`);
+    if (reason && amount > 0) showToast(`+$${amount.toLocaleString('en-US')} · ${reason}`);
   }
 
   function awardStamp(id: string): void {
@@ -4520,6 +4522,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const wantedHud = new WantedHudWidget(hudSlot('mid'));
   const hudAreas = [...document.querySelectorAll<HTMLElement>('#hud-stage .hs')];
   speechOverlay.hud = () => hudAreas;
+  speechOverlay.thumbs = () => pad.layer.querySelectorAll('.tbtn, .pedal-pad, .stick-base');
   const escapeMeter = document.createElement('div');
   escapeMeter.className = 'escape-meter';
   escapeMeter.hidden = true;
@@ -4890,7 +4893,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     curbsideBustMeter.reset();
     cityPilot.reset();
     syncScoreHud();
-    showToast(kind === 'BUSTED' ? 'Released from Police HQ — keep it clean!' : 'Discharged from Hospital — back on the streets!');
+    showToast(kind === 'BUSTED' ? 'Out of the police station. Keep it clean' : 'Out of hospital and back on the street');
   }
 
   function mkBtn(label: string, onClick: () => void): HTMLButtonElement {
@@ -5064,7 +5067,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const avatarBtn = mkBtn('Avatar A', () => {
     applyPlayerAvatar(playerAvatarIdx + 1);
     avatarBtn.textContent = playerAvatarIdx === 0 ? 'Avatar A' : 'Avatar B';
-    showToast(`Switched character to ${playerAvatarIdx === 0 ? 'Avatar A' : 'Avatar B'}!`);
+    showToast(`Now playing: ${playerAvatarIdx === 0 ? 'Avatar A' : 'Avatar B'}`);
   });
   mkBtn('Next weapon (Q)', () => cycleWeapon(1));
   mkBtn('Refill weapons', () => {
@@ -5095,7 +5098,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     const np = radioAudio.getNowPlaying();
     const coarse = window.matchMedia?.('(pointer: coarse)').matches;
     radioHint.textContent = `Now playing · ${coarse ? 'tap to tune' : 'R to tune'}`;
-    radioName.textContent = np ? np.station : 'RADIO OFF';
+    radioName.textContent = np ? np.station : 'Radio off';
     radioSong.textContent = np ? `${np.title} — ${np.artist}` : '';
     radioSong.hidden = !np;
     window.clearTimeout(radioHideTimer);
@@ -5164,7 +5167,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       frenzyEngine.start(fz);
       if (fz.gift) weapons.refillAll();
       radioAudio.playSting('go');
-      showToast(`Rampage: ${fz.target} ${fz.goal} in ${fz.seconds} s`);
+      showToast(`Frenzy: ${frenzyGoal(fz.goal, fz.target)} in ${fz.seconds} seconds`);
     },
     onStartChaosRun: () => {
       chaosRun.start();
@@ -5190,17 +5193,15 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       routeMission(n);
       if (role === 'icecream') radioAudio.playIceCreamChime();
       awardStamp('van-nicked');
-      showToast(`On duty: ${role}. Go to the marked call`);
+      showToast(`${SERVICE_NAMES[role]}: go to the marked call`);
     },
     onToggleObserve: () => {
       observeMode = !observeMode;
       if (observeMode) {
         observeSandbox.enter(camera);
-        showToast(controls.lastDevice === 'touch' ? 'Drag to look. The panel sets the scene' : 'WASD to fly, Q and E for height, drag to look');
       } else {
-        observeSandbox.leave();
-        hudEl.style.visibility = '';
-        showToast('Exited Observe Mode');
+        leaveObserve();
+        showToast('Back to the street');
       }
     },
     currentMap: cityData,
@@ -5607,6 +5608,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       },
       enterTitle: () => {
         document.body.dataset.scene = 'title';
+        leaveObserve();
         setFrontDoorPaused(false);
         titleCamera.reset();
         frontDoor.showTitle(save.data.bestCred);
@@ -6963,7 +6965,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             const val = Math.round(100 * credMultiplier());
             cred += val;
             earnCash(val);
-            showToast(`+$${val} Street Cash collected!`);
+            showToast(`+$${val}`);
           } else if (pk.kind === 'nitro') {
             // Fresnel's ⚡ pickups stay: a full tank.
             nitro.charge = 1;
@@ -6984,7 +6986,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             const spec = WEAPON_SPECS.find((w) => w.id === wId);
             if (spec) {
               weapons.addAmmo(wId, spec.pickupAmmo);
-              showToast(`${spec.icon} +${spec.pickupAmmo} ${spec.label} picked up!`);
+              showToast(`${spec.label} · +${spec.pickupAmmo}`);
             }
           }
           syncScoreHud();
@@ -7658,7 +7660,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       // 1. Score Combo Banking
       const banked = scoreKeeper.step(dt, wantedDirector.stars, save.data.perks?.banker ?? 0);
       if (banked.bankedCash > 0) {
-        earnCash(banked.bankedCash, `COMBO BANKED (${banked.bankedPts} pts)`);
+        earnCash(banked.bankedCash, `chain banked for ${banked.bankedPts.toLocaleString('en-US')} points`);
         if (scoreKeeper.peakMult >= 8) awardStamp('chain-reaction');
       }
 
@@ -7758,7 +7760,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           storySave.unlocks.push(CURBSIDE_SIDE_MODES_UNLOCK);
         }
         save.save({ passedJobs: [...missionEngine.passedIds] });
-        earnCash(mRes.completed.reward, `JOB PASSED: ${doneJob.title}`);
+        earnCash(mRes.completed.reward, `job done: ${sentence(doneJob.title)}`);
         flushStorySave();
         radioAudio.playSting('pass');
         const outroLines = doneJob.outro && doneJob.outro.length > 0
@@ -7787,12 +7789,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       const fzStep = frenzyEngine.step(dt);
       if (fzStep.failed) {
         radioAudio.playSting('fail');
-        showToast(`Rampage over: ${fzStep.failed.goal}`);
+        showToast(`Out of time. Frenzy: ${frenzyGoal(fzStep.failed.goal, fzStep.failed.target)}`);
       }
       const chStep = chaosRun.step(dt);
       if (chStep.finished) {
         if (chStep.finished.medal !== 'NONE') save.save({ chaosMedal: true });
-        earnCash(chStep.finished.bonusCash, `CHAOS RUN ${chStep.finished.medal} (${chStep.finished.score} pts)`);
+        earnCash(chStep.finished.bonusCash, `${chStep.finished.score.toLocaleString('en-US')} points in the chaos run`);
         radioAudio.playSting(chStep.finished.medal === 'NONE' ? 'fail' : 'pass');
         const medalVal: Medal | null =
           chStep.finished.medal === 'GOLD' ? 'gold'
@@ -7811,7 +7813,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             newBest: isNewBest,
             medal: medalVal,
             why: '',
-            note: chStep.finished.bonusCash > 0 ? `+$${chStep.finished.bonusCash.toLocaleString()} BANKED` : 'NO CASH BONUS',
+            note: chStep.finished.bonusCash > 0 ? `+$${chStep.finished.bonusCash.toLocaleString('en-US')} banked` : 'No cash bonus',
             rows: [
               { label: 'Total score', count: 1, points: chStep.finished.score },
               { label: 'Cash bonus', count: chStep.finished.bonusCash > 0 ? 1 : 0, points: chStep.finished.bonusCash },
@@ -7838,7 +7840,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       const txStep = sideJobs.stepTaxi(dt, pPos.x, pPos.z, Math.floor(heat));
       if (txStep.arrived) {
         save.save({ taxiCompleted: (save.data.taxiCompleted ?? 0) + 1 });
-        earnCash(txStep.arrived.pay, `TAXI FARE #${txStep.arrived.streak}`);
+        earnCash(txStep.arrived.pay, `taxi fare ${txStep.arrived.streak}`);
         radioAudio.playSting('pass');
         const n = realRoadNodes[Math.floor(Math.random() * realRoadNodes.length)];
         sideJobs.startTaxiFare(n.x, n.z, Math.hypot(n.x - pPos.x, n.z - pPos.z));
@@ -7856,7 +7858,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       if (sideJobs.serviceRole !== 'none' && sideJobs.serviceTarget) {
         if (Math.hypot(pPos.x - sideJobs.serviceTarget.x, pPos.z - sideJobs.serviceTarget.z) < 10) {
           sideJobs.serviceCount++;
-          earnCash(180 + (sideJobs.serviceCount % 3 === 0 ? 120 : 0), `BORROWED BLUES (${sideJobs.serviceRole.toUpperCase()})`);
+          earnCash(180 + (sideJobs.serviceCount % 3 === 0 ? 120 : 0), SERVICE_NAMES[sideJobs.serviceRole].toLowerCase());
           radioAudio.playSting('pass');
           const n = realRoadNodes[Math.floor(Math.random() * realRoadNodes.length)];
           sideJobs.serviceTarget = { x: n.x, z: n.z };
@@ -7873,13 +7875,13 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           exportsDoneSet.add(match.id);
           const pay = Math.round(match.basePrice * Math.min(1, ownCar.health / ownCar.maxHealth));
           if (exportsDoneSet.size >= exportList.length) {
-            earnCash(pay + EXPORT_LIST_BONUS, `EXPORTS COMPLETE! +$${EXPORT_LIST_BONUS} BONUS`);
+            earnCash(pay + EXPORT_LIST_BONUS, `the whole export list, with a $${EXPORT_LIST_BONUS.toLocaleString('en-US')} bonus`);
             exportsDoneSet.clear();
             const nextSeed = (save.data.exportSeed ?? 1) + 1;
             exportList = generateExportList(nextSeed);
             save.save({ exportsDone: [], exportSeed: nextSeed });
           } else {
-            earnCash(pay, `EXPORTED ${match.label} (${exportsDoneSet.size}/8)`);
+            earnCash(pay, `${sentence(match.label)} exported, ${exportsDoneSet.size} of 8`);
             save.save({ exportsDone: [...exportsDoneSet] });
           }
           radioAudio.playSting('pass');
@@ -8411,7 +8413,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           progressHud?.timer(null);
           progressHud?.goal(mSnap.goalText);
         } else if (frenzyEngine.active) {
-          progressHud?.activity('Rampage');
+          progressHud?.activity('Frenzy');
           progressHud?.timer(frenzyEngine.timeLeft, frenzyEngine.timeLeft <= 10);
           progressHud?.goal(frenzyProgress(frenzyEngine.active.goal, Math.floor(frenzyEngine.progress), frenzyEngine.active.target));
         } else if (chaosRun.active) {
@@ -9310,7 +9312,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         if (doneJob.id === CITY_SIDE_MODES_AFTER && !storySave.unlocks.includes(CURBSIDE_SIDE_MODES_UNLOCK)) {
           storySave.unlocks.push(CURBSIDE_SIDE_MODES_UNLOCK);
         }
-        earnCash(doneJob.reward, `JOB PASSED: ${doneJob.title}`);
+        earnCash(doneJob.reward, `job done: ${sentence(doneJob.title)}`);
         flushStorySave();
         const outroLines = doneJob.outro && doneJob.outro.length > 0
           ? doneJob.outro

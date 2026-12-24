@@ -8,7 +8,8 @@
  *   node scripts/curbside-screens.mjs --query text=larger    with a setting on (text, markers, subtitles, hand, map)
  *
  * On a touch screen every control has to be at least 44 px each way and clear of the others, and at every size nothing
- * may hang off the side or lie on top of another part of the display.
+ * may hang off the side or lie on top of another part of the display. A run of them all also checks where the town map
+ * opens and that a menu keeps the focus.
  */
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -100,6 +101,12 @@ try {
     await first.goto(url);
     await first.waitForSelector('html[data-ready]', { state: 'attached', timeout: 60000 });
     const names = (await first.evaluate(() => window.screens.names)).filter((n) => !only.length || only.includes(n));
+    if (!only.length) {
+      for (const f of await first.evaluate(() => window.screens.behaviour())) {
+        bad++;
+        console.error(`${device}: ${f}`);
+      }
+    }
     const queue = [...names];
     const work = async (page) => {
       for (let screen = queue.shift(); screen; screen = queue.shift()) {

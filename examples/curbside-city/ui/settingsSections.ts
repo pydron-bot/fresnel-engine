@@ -20,6 +20,17 @@ export interface SettingsPort {
   openVersions(): void;
 }
 
+/** The reading settings a save holds; anything it doesn't know is left at its default. */
+export function savedReading(saved: Partial<Record<keyof CurbsideSettings, unknown>> | undefined): Pick<CurbsideSettings, 'textSize' | 'subtitles' | 'safeColours' | 'hud'> {
+  const one = <T extends string>(value: unknown, of: readonly T[]): T => (of.includes(value as T) ? (value as T) : of[0]);
+  return {
+    textSize: one(saved?.textSize, ['normal', 'large', 'larger'] as const),
+    subtitles: one(saved?.subtitles, ['on', 'large', 'off'] as const),
+    safeColours: saved?.safeColours === true,
+    hud: one(saved?.hud, ['smart', 'always', 'minimal'] as const),
+  };
+}
+
 export function settingsSections(port: SettingsPort): SettingsSectionSpec[] {
   return [
     {

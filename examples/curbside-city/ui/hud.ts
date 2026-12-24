@@ -21,7 +21,7 @@ export interface HudState {
   /** The car's health, 0 to 1. */
   carHealth: number;
   stars: number;
-  /** A job, rampage or run is on. */
+  /** A job, frenzy or run is on. */
   busy: boolean;
 }
 

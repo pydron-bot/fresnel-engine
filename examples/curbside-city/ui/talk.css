@@ -1,3 +1,44 @@
+/* What people say as you go by, over their heads. */
+#fe-speech-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 26;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+html[data-subtitles='off'] #fe-speech-layer { visibility: hidden; }
+
+.fe-say { position: absolute; left: 0; top: 0; will-change: transform, opacity; }
+
+.fe-say-box {
+  width: max-content;
+  max-width: 15rem;
+  padding: 0.35rem 0.6rem 0.4rem;
+  border-radius: var(--r-md);
+  color: var(--ink);
+  font: 500 var(--t-sm) / 1.25 var(--hud-font);
+  background: var(--road-1);
+  box-shadow: var(--shadow-2);
+  transform: translate(-50%, -100%);
+}
+
+html[data-subtitles='large'] .fe-say-box { max-width: 18rem; font-size: var(--t-md); }
+
+/* Its point, over the speaker. */
+.fe-say-box::after {
+  content: '';
+  position: absolute;
+  left: calc(50% - 0.3rem);
+  bottom: -0.28rem;
+  width: 0.6rem;
+  height: 0.6rem;
+  background: inherit;
+  transform: rotate(45deg);
+}
+
+.fe-say-box b { display: block; font: 800 var(--t-sm) / 1.1 var(--display-font); color: var(--yellow); }
+
 /* Talking to someone in the street: small, low, and out of the way of them. */
 #talk {
   position: fixed;

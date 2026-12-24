@@ -84,6 +84,12 @@ body[data-hand='left'] .obs-sandbox { right: auto; left: var(--edge-l); }
 body[data-hand='left'] .obs-bar { justify-content: flex-start; }
 body[data-hand='left'] .obs-elev { left: auto; right: calc(var(--edge-r) + 200px); }
 
+/* Nothing but the town, until the display is asked for. */
+body[data-observe='clear'] :is(#hud-stage, #threats, #act-banner, #crosshair) {
+  opacity: 0;
+  visibility: hidden;
+}
+
 /* The left thumb still flies; there is nothing to drive. */
 body[data-observe] .touch-layer :is(.tbtn, .pedal-pad) { display: none; }
 
