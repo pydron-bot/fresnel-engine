@@ -8,8 +8,8 @@ export class CurbsideSound {
 
   constructor(
     private readonly bus: Pick<AudioBus, 'context' | 'isEnabled' | 'toggle' | 'setVolume'>,
-    private readonly radio: Pick<CurbsideAudioController, 'setVolumes' | 'setPlayback'>,
-    private readonly settings: Pick<CurbsideSettings, 'sound' | 'musicVol' | 'sfxVol'>,
+    private readonly radio: Pick<CurbsideAudioController, 'setVolumes' | 'setPlayback'> & Partial<Pick<CurbsideAudioController, 'setMix'>>,
+    private readonly settings: Pick<CurbsideSettings, 'sound' | 'musicVol' | 'sfxVol' | 'scoreVol' | 'radioVol' | 'pauseMusic'>,
     private readonly paused: () => boolean,
   ) {}
 
@@ -19,6 +19,7 @@ export class CurbsideSound {
     if (!sound && this.bus.isEnabled) this.bus.toggle();
     this.bus.setVolume(playing ? sfxVol / 0.65 : 0);
     this.radio.setVolumes(musicVol, sfxVol);
+    this.radio.setMix?.({ score: this.settings.scoreVol ?? 0.8, radio: this.settings.radioVol ?? 0.8, paused: this.settings.pauseMusic === true });
     this.radio.setPlayback(playing ? this.bus.context : null);
     if (!sound || !sfxVol) this.stopPreview();
   }

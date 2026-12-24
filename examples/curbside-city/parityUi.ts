@@ -32,6 +32,14 @@ export interface CurbsideSettings {
   batterySaver?: boolean;
   musicVol: number;
   sfxVol: number;
+  /** The score, the car radio and people's voices on their own, 0 to 1; 0.8 is as mixed. */
+  scoreVol?: number;
+  radioVol?: number;
+  voiceVol?: number;
+  /** The station the player last tuned to, or `off`; unset, the radio starts on the local one. */
+  station?: string;
+  /** Music behind the pause sheet. */
+  pauseMusic?: boolean;
   dayCycle: boolean;
   crtFilter: boolean;
   cameraStyle: 'chase' | 'overhead';

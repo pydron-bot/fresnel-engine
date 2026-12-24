@@ -2,7 +2,7 @@
  * 15 Synthesized Web Audio Percussion Instruments + Step Sequencer Parser (`src/audio/drums.ts`),
  * ported from Exo Genesis. Zero audio files; self-disconnects all nodes on `onended`.
  */
-import { getNoiseBuffer } from './noise';
+import { envelope, getNoiseBuffer } from './noise';
 
 export const DRUMS = [
   'kick', 'thud', 'tom', 'snare', 'rim', 'hat', 'shaker',
@@ -26,7 +26,7 @@ export function parseSteps(s: string | undefined): { steps: number[]; bad: strin
 type Hit = (c: BaseAudioContext, out: AudioNode, t: number, v: number, step?: number, bar?: number) => number;
 
 function env(c: BaseAudioContext, out: AudioNode, t: number, peak: number, attack: number, dur: number): GainNode {
-  const g = c.createGain();
+  const g = envelope(c);
   g.gain.setValueAtTime(0.0001, t);
   g.gain.linearRampToValueAtTime(Math.max(0.0001, peak), t + attack);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
@@ -176,7 +176,7 @@ export const DRUM_HITS: Record<Drum, Hit> = {
     flt.Q.value = 0.7;
     flt.frequency.setValueAtTime(9000, t);
     flt.frequency.exponentialRampToValueAtTime(3800, t + bar);
-    const g = c.createGain();
+    const g = envelope(c);
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(Math.max(0.0001, v * 0.55), t + bar - 0.01);
     g.gain.linearRampToValueAtTime(0, t + bar);

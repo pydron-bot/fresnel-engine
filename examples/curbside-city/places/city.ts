@@ -68,7 +68,7 @@ export const city: CurbsidePlace = {
       ],
     },
   },
-  air: { sound: 'city', snowShare: 0, mist: 'sea', steam: true, afar: 'towers' },
+  air: { sound: 'city', score: 'city', snowShare: 0, mist: 'sea', steam: true, afar: 'towers' },
   afterHours: {
     label: 'The City',
     legend: 'City',
