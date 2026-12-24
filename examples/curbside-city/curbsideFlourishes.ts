@@ -13,6 +13,7 @@
  * 10. Subtle awning cloth sway (`applyAwningSway` in `curbsideWorld.ts`, 0 new draws)
  */
 import * as THREE from 'three/webgpu';
+import { materialOpacity, smoothstep, uv } from 'three/tsl';
 import { planSteamVents, SteamVentRenderer } from '../../src/kits/urban/index';
 import type { QualityTier } from '../../src/core/quality';
 import type { FlatGlows } from './curbsidePhase6';
@@ -287,7 +288,7 @@ export class CurbsideFlourishes {
 
     // ---- 7. Drifting sun motes / night lamp bugs (1 instanced draw)
     const moteCount = isPhone ? 28 : 68;
-    const moteGeo = new THREE.PlaneGeometry(0.075, 0.075);
+    const moteGeo = new THREE.PlaneGeometry(0.1, 0.1);
     const moteMat = new THREE.MeshBasicNodeMaterial({
       color: 0xffdf9e,
       transparent: true,
@@ -296,6 +297,8 @@ export class CurbsideFlourishes {
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
     });
+    // Round, with a soft edge: a bare square looks like a square star against the night sky.
+    moteMat.opacityNode = materialOpacity.mul(smoothstep(0.2, 0.5, uv().sub(0.5).length()).oneMinus());
     this.motesMesh = new THREE.InstancedMesh(moteGeo, moteMat, moteCount);
     this.motesMesh.frustumCulled = false;
     this.motesMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
