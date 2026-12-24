@@ -78,11 +78,11 @@ const services: PageServices = {
   heard: () => audioContext?.state === 'running',
   radio: scope.keep(new CurbsideAudioController()),
   road: {
-    prepare(to, soon) {
+    prepare(to, need) {
       if (switching) return;
       if (next && next.map !== to) letGo();
       if (!next && canPrepare(to)) next = getReady(to);
-      if (soon) next?.hurry();
+      next?.hurry(need);
     },
     forget: () => !switching && letGo(),
     state: (to) => (switching ? 'preparing' : next?.map === to ? (next.ready ? 'ready' : next.state === 'preparing' ? 'preparing' : 'closed') : canPrepare(to) ? 'preparing' : 'closed'),
@@ -103,9 +103,9 @@ function searchFor(to: string): string {
 }
 
 /** Get `to` ready behind the map on screen. */
-function getReady(to: string, share?: number): NextPlace {
+function getReady(to: string): NextPlace {
   const page = scope.prepare(pristine, pristineAttrs, cleanGlobals);
-  const place = new NextPlace(to, page, searchFor(to), now!.pipeline, services, bootCurbside, share);
+  const place = new NextPlace(to, page, searchFor(to), now!.pipeline, services, bootCurbside);
   void place.done.then(() => {
     if (place.state !== 'failed') return;
     failed.add(to);
@@ -199,8 +199,8 @@ async function switchMap(to: string, how: 'crossing' | 'switch'): Promise<void> 
     });
   }
   if (how === 'switch' && (next || canPrepare(to))) {
-    const place = (next ??= getReady(to, 0.8));
-    place.hurry(0.8);
+    const place = (next ??= getReady(to));
+    place.hurry('now');
     scope.outside(() => passage.follow(() => place.progress));
     await place.done;
     if (place.ready) {

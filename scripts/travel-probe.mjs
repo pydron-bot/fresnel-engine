@@ -27,7 +27,7 @@
  * split, not how fast a phone or a PC is.
  */
 import { createServer } from 'node:http';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { closeSync, mkdirSync, openSync, writeFileSync, writeSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -227,7 +227,10 @@ try {
     await cdp.send('HeapProfiler.takeHeapSnapshot', { reportProgress: false });
     cdp.off('HeapProfiler.addHeapSnapshotChunk', take);
     mkdirSync(args.heap, { recursive: true });
-    writeFileSync(`${args.heap}/${file}.heapsnapshot`, parts.join(''));
+    // (Together they can be longer than a string may be.)
+    const out = openSync(`${args.heap}/${file}.heapsnapshot`, 'w');
+    for (const p of parts) writeSync(out, p);
+    closeSync(out);
   };
   let onRoute = 0;
   for (let lap = 0; lap < laps; lap++) {
@@ -272,7 +275,7 @@ try {
         if (Date.now() - started > history.length * 15_000) history.push(s?.next ? `${s.next.map} ${s.next.state} ${s.next.progress.toFixed(2)} (${s.next.stats.steps} steps, ${Math.round(s.next.stats.totalMs)} ms)` : 'none');
         if (!boot && s?.next?.state === 'ready') printBoot((boot = await lastBoot()));
         if (s && s.map === to && !s.busy) break;
-        if (!args.menu && !args.old && s?.map === from) last = await state(page);
+        if (!args.menu && !args.old && s?.map === from && !s.busy) last = await state(page);
         if (args.shots && shots++ % 6 === 5) await snap(`${from}-${to}-on-the-way`);
         if (Date.now() - started > TIMEOUT) throw new Error(`${leg}: not there after ${TIMEOUT / 1000} s (${JSON.stringify(s)}, ${JSON.stringify(await state(page))}); every 15 s: ${history.join(', ')}`);
       }

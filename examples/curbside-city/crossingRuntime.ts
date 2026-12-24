@@ -38,7 +38,7 @@ import {
   type WorldId,
 } from './crossing';
 import { CrossingMist } from './crossingMist';
-import { FORGET_BEYOND, HAND_OVER_FROM, LONGEST_ROAD, fogAt, stepBack, worthPreparing } from './travel/stretch';
+import { FORGET_BEYOND, HAND_OVER_FROM, LONGEST_ROAD, NOW_AFTER, fogAt, stepBack, worthPreparing, type Need } from './travel/stretch';
 import { crossingRoads } from './crossing';
 import { graphFromMap } from './island/islandMap';
 import type { CityMapFile } from '../../src/kits/urban/index';
@@ -77,8 +77,8 @@ export interface Gate {
 
 /** The next place, as the page gets it ready behind this one (`main.ts`). */
 export interface RoadAhead {
-  /** Start on `to`, or keep at it; whatever else was being got ready is let go. `soon`: the player is almost there. */
-  prepare(to: WorldId, soon: boolean): void;
+  /** Start on `to`, or keep at it; whatever else was being got ready is let go. */
+  prepare(to: WorldId, need: Need): void;
   /** They turned round for good. */
   forget(): void;
   /** Can't be: no memory for two places, or it failed. */
@@ -223,7 +223,7 @@ export class Crossing {
       near = d;
       next = r;
     }
-    if (next) road.prepare(next.to, near < SOON_WITHIN);
+    if (next) road.prepare(next.to, near < SOON_WITHIN ? 'soon' : 'ahead');
     else if (nearest > FORGET_BEYOND) road.forget();
   }
   private readonly cuts: Record<number, { x: number; z: number }> = {};
@@ -297,8 +297,9 @@ export class Crossing {
         if (s.d <= CROSS_AT) this.cross(road, s, p);
         return mistAt(s.d);
       }
-      d.road!.prepare(road.to, true);
+      d.road!.prepare(road.to, this.out > NOW_AFTER ? 'now' : 'soon');
       if (s.d <= HAND_OVER_FROM) this.onStretch(road, s, p, dt);
+      else this.out = 0;
       return fogAt(s.d);
     }
     this.told = this.stretch = false;

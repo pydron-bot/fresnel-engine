@@ -11,10 +11,10 @@ import { endMapAssets } from '../pageAssets';
 import { BootTimer } from '../bootTimings';
 import type { CurbsideHost, CurbsideSession } from '../game';
 import type { StandbyPage } from '../standbyPage';
+import type { Need } from './stretch';
 
-/** The part of each frame that goes to it, while there is time, and when it is needed soon. */
-const SHARE = 0.3;
-const SHARE_SOON = 0.55;
+/** The part of each frame that goes to it, while there is time, when it is needed soon, and when they wait for it. */
+const SHARE: Record<Need, number> = { ahead: 0.3, soon: 0.55, now: 0.8 };
 
 /** A boot's steps (`BootTimer.lap` in game.ts). */
 const BOOT_LAPS = 40;
@@ -43,7 +43,7 @@ export class NextPlace {
     from: GamePipeline,
     services: PageServices,
     boot: (host: CurbsideHost) => Promise<CurbsideSession>,
-    share = SHARE,
+    share = SHARE.ahead,
   ) {
     this.pacer = new FramePacer({ share, onStep: (ms) => this.note(ms) });
     page.onEnter = () => this.pacer.begin();
@@ -55,7 +55,7 @@ export class NextPlace {
     const host: CurbsideHost = {
       ...services,
       radio: this.whileLive(services.radio),
-      road: { ...services.road, prepare: (to, soon) => this.live && services.road.prepare(to, soon), forget: () => this.live && services.road.forget() },
+      road: { ...services.road, prepare: (to, need) => this.live && services.road.prepare(to, need), forget: () => this.live && services.road.forget() },
       skipTitle: true,
       search,
       timer: () => timer,
@@ -137,9 +137,9 @@ export class NextPlace {
     return this.state === 'ready';
   }
 
-  /** The player is almost there. */
-  hurry(share = SHARE_SOON): void {
-    this.pacer.hurry(share);
+  /** How much the player needs it by now. */
+  hurry(need: Need): void {
+    this.pacer.hurry(SHARE[need]);
   }
 
   /** On screen from here: what waited for it runs. (The page and the pipeline are the caller's to swap first.) */

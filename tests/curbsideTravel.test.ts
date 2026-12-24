@@ -18,7 +18,7 @@ import type { CrossingMist } from '../examples/curbside-city/crossingMist';
 import { LINKS, linksOf, withLinks } from '../examples/curbside-city/travel/links';
 import { moved, plain, restorePlain } from '../examples/curbside-city/travel/carry';
 import { mostForTwo, roomFor } from '../examples/curbside-city/travel/room';
-import { FOG_FROM, COME_IN_AT, HAND_OVER_FROM, STEP, STEP_BACK_AT, fogAt, stepBack, worthPreparing } from '../examples/curbside-city/travel/stretch';
+import { FOG_FROM, COME_IN_AT, HAND_OVER_FROM, LONGEST_ROAD, STEP, STEP_BACK_AT, fogAt, stepBack, worthPreparing } from '../examples/curbside-city/travel/stretch';
 
 const load = (id: string): CityMapFile => JSON.parse(readFileSync(resolve(__dirname, `../examples/public/assets/curbside/maps/${id}.json`), 'utf8'));
 const MAPS = [...new Set(LINKS.flatMap((l) => l.ends.map((e) => e.map)))];
@@ -181,7 +181,7 @@ describe('driving out of town and into the next', () => {
   function drive(state: ReturnType<RoadAhead['state']>, over: Partial<CrossingDeps> = {}) {
     const road = roads.get('city')!.find((r) => r.to === 'lowkey')!;
     const me = { driving: true, x: 0, z: 0, heading: 0, speed: 20 };
-    const log = { prepared: [] as string[], forgot: 0, went: [] as Gate[], left: [] as string[], cards: 0, levels: [] as number[], moved: [] as [number, number][], back: 0, open: [] as boolean[] };
+    const log = { prepared: [] as string[], needs: [] as string[], forgot: 0, went: [] as Gate[], left: [] as string[], cards: 0, levels: [] as number[], moved: [] as [number, number][], back: 0, open: [] as boolean[] };
     const at = (d: number, out = true) => {
       Object.assign(me, pointIn(road, d, 0));
       if (out) me.heading += Math.PI;
@@ -200,7 +200,7 @@ describe('driving out of town and into the next', () => {
         me.z += dz;
       },
       road: {
-        prepare: (to) => void log.prepared.push(to), forget: () => void log.forgot++, state: () => ahead.state,
+        prepare: (to, need) => (log.needs.push(need), void log.prepared.push(to)), forget: () => void log.forgot++, state: () => ahead.state,
         go: (_to, gate) => (ahead.accept ? (log.went.push(gate), true) : false),
       },
       ...over,
@@ -238,13 +238,16 @@ describe('driving out of town and into the next', () => {
     t.at(-20);
     let steps = 0;
     const o = { x: Math.sin(t.me.heading), z: Math.cos(t.me.heading) };
-    for (; steps < 3000 && t.log.cards === 0; steps++) {
+    for (; steps < 6000 && t.log.cards === 0; steps++) {
       t.me.x += (o.x * 20) / 30;
       t.me.z += (o.z * 20) / 30;
       t.c.update(1 / 30);
     }
-    expect(steps / 30).toBeGreaterThan(30);
-    expect(steps / 30).toBeLessThan(60);
+    expect(steps / 30).toBeGreaterThan(LONGEST_ROAD - 5);
+    expect(steps / 30).toBeLessThan(LONGEST_ROAD + 5);
+    // Needed soon, and once they have waited a while, now: never the other way round.
+    expect(t.log.needs[0]).toBe('soon');
+    expect(t.log.needs.lastIndexOf('soon')).toBeLessThan(t.log.needs.indexOf('now'));
     expect(t.log.moved.length).toBeGreaterThan(5);
     for (const [dx, dz] of t.log.moved) expect(Math.hypot(dx, dz)).toBeCloseTo(STEP, 3);
     expect(t.log.went).toHaveLength(0);

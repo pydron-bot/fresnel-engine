@@ -33,8 +33,16 @@ export const STEP_BACK_AT = -112;
 export const STEP = 96;
 /** Where the player comes in on the far side, m from its cut: its town as far behind the fog as this one's. */
 export const COME_IN_AT = -60;
-/** How long the road goes on for a place that isn't ready, s. */
-export const LONGEST_ROAD = 45;
+/** This long out on the stretch and the far side not ready, s: from here on it comes before the frame rate. */
+export const NOW_AFTER = 12;
+/**
+ * How long the road goes on for a place that isn't ready, s. Longer than giving up would take: the old way starts from
+ * nothing, behind a card.
+ */
+export const LONGEST_ROAD = 100;
+
+/** How much a place on the way is needed: some time, soon (the player is near the way out), or now (they wait for it). */
+export type Need = 'ahead' | 'soon' | 'now';
 
 /** How thick the fog is at `d` m from the cut, 0..1. */
 export function fogAt(d: number): number {
