@@ -1,0 +1,1 @@
+{"pages": [{"map": "northridge", "backend": "webgl", "tier": "high", "tag": "higl-", "shots": [{"name": "ne", "hour": 23, "at": [-42, 57, 1.5708], "eye": {"from": [-42, 15, 57], "at": [-34.5671035070418, 17.419218955996676, 50.763059294179875]}, "frames": 2, "skip": 3, "q": 0.82, "width": 1329}], "view": {"width": 1278, "height": 590}, "dpr": 1}]}
