@@ -12,6 +12,7 @@ import { createServer } from 'node:http';
 import { homedir, tmpdir } from 'node:os';
 import { extname, join, relative, resolve } from 'node:path';
 import { chromium } from 'playwright';
+import { checkScale, gpuLaunchOptions } from './headless-gpu.mjs';
 
 const scope = '/curbside/';
 const scratch = mkdtempSync(join(tmpdir(), 'curbside-upgrade-'));
@@ -125,14 +126,13 @@ const server = createServer((req, res) => {
 });
 const launch = async () => {
   const context = await chromium.launchPersistentContext(profile, {
-    ...(process.env.CURBSIDE_GPU === '1'
-      ? { headless: false, args: ['--use-angle=vulkan', '--enable-features=Vulkan,VulkanFromANGLE'] }
-      : { args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'] }),
+    ...gpuLaunchOptions(),
     viewport: { width: 640, height: 320 },
+    deviceScaleFactor: checkScale,
     hasTouch: true,
     isMobile: true,
   });
-  context.setDefaultTimeout(120000);
+  context.setDefaultTimeout(240000);
   return context;
 };
 
@@ -216,7 +216,7 @@ try {
 
   const play = async (route) => {
     const page = await open();
-    const response = await page.goto(base + route + '?play=1&backend=webgl&tier=phone&view=chase&seed=17');
+    const response = await page.goto(base + route + '?play=1&backend=webgpu&tier=phone&view=chase&seed=17');
     assert(response.fromServiceWorker(), 'An HTTP response bypassed the installed worker');
     await page.waitForFunction(() => window.curbsideDemo && window.__fresnel?.stats?.().frames >= 2);
     await page.evaluate(() => window.curbsideDemo.curbsideAssetsReady);

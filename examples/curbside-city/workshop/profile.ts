@@ -5,6 +5,8 @@ type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 const maps = ['city', 'lowkey', 'northridge', 'testlake', 'sterling'] as const;
 const legacy = 'fresnel-curbside-v5';
 const keys = [...maps.map(nightKey), legacy, 'curbside.player', ...maps.map(worldSaveKey)];
+/** Where the showcase site's Curbside keeps its saves; the game and the replay page read the same place. */
+export const showcaseSaves = 'fresnel:curbside-city:';
 export function profileStore(target: Store, prefix: string): Store {
   return {
     getItem: (key) => target.getItem(prefix + key),

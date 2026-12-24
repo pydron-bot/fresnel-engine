@@ -1,5 +1,5 @@
 // Browser verification of the 8.x showcase. Run after build:demo.
-import { chromium } from 'playwright';
+import { checkScale, launchGpuBrowser } from './headless-gpu.mjs';
 import { preview } from 'vite';
 import assert from 'node:assert/strict';
 
@@ -12,22 +12,16 @@ const server = process.env.BAY_BASE
       preview: { host: '127.0.0.1', port: 0 },
     });
 const base = process.env.BAY_BASE || server.resolvedUrls.local[0];
-const browser = await chromium.launch({
-  headless: false,
-  args: [
-    '--use-angle=vulkan',
-    '--enable-features=Vulkan,VulkanFromANGLE',
-    '--disable-features=Vaapi,VaapiVideoDecoder',
-  ],
-});
+const browser = await launchGpuBrowser();
 try {
   const page = await browser.newPage({
     viewport: phone ? { width: 852, height: 320 } : { width: 1152, height: 640 },
+    deviceScaleFactor: checkScale,
     hasTouch: true,
   });
   const errors = [],
     textures = new Set();
-  page.setDefaultTimeout(75000);
+  page.setDefaultTimeout(240000);
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text().slice(0, 500));

@@ -56,8 +56,8 @@ The [unit tests](../../tests/studio8.test.ts) cover nested transforms, asset col
 
 ```sh
 npx vitest run tests/studio8.test.ts
+node tools/editor/smoke.mjs
 node tools/editor/smoke.mjs --webgpu
-node tools/editor/smoke.mjs --vulkan
 ```
 
-On Linux with Vulkan but no display, prefix each browser command with `xvfb-run -a`.
+Browser checks draw in software and need no display. `FRESNEL_GPU=1` runs one in a window on the machine's own Vulkan driver instead (under `xvfb-run -a` on Linux without a desktop).

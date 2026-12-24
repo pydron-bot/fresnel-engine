@@ -1,8 +1,10 @@
 import { readFile } from 'node:fs/promises';
-import { chromium } from 'playwright';
 import { createServer } from 'vite';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
+import { launchGpuBrowser, realGpu } from '../../scripts/headless-gpu.mjs';
+
+// WebGL 2 by default, `--webgpu` for WebGPU. FRESNEL_GPU=1 uses the machine's own GPU (scripts/headless-gpu.mjs).
 const root = fileURLToPath(new URL('.', import.meta.url));
 const server = await createServer({
   root,
@@ -19,18 +21,7 @@ const expected = webgpu ? 'WebGPU' : 'WebGL 2';
 let browser;
 try {
   await server.listen();
-  browser = await chromium.launch(
-    webgpu || process.argv.includes('--vulkan')
-      ? {
-          headless: false,
-          args: [
-            '--use-angle=vulkan',
-            '--enable-features=Vulkan,VulkanFromANGLE',
-            '--disable-features=Vaapi,VaapiVideoDecoder',
-          ],
-        }
-      : { args: ['--enable-unsafe-swiftshader'] },
-  );
+  browser = await launchGpuBrowser();
   const page = await browser.newPage({ deviceScaleFactor: 1.5 });
   page.setDefaultTimeout(30000);
   page.on('console', (m) => {
@@ -54,7 +45,7 @@ try {
       return info && { vendor: info.vendor, architecture: info.architecture, fallback: info.isFallbackAdapter };
     });
     console.log(adapter);
-    assert.equal(adapter?.fallback, false);
+    if (realGpu) assert.equal(adapter?.fallback, false);
   }
   page.on('dialog', (d) => (d.type() === 'prompt' ? d.accept('Copper') : d.accept()));
   const grip = await page.locator('#leftGrip').boundingBox();
