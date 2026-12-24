@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#0b0c10" />
+    <meta name="theme-color" content="#081420" />
     <title>TETHER · Orbital combat</title>
     <link rel="icon" href="../assets/tethered/icons/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="../assets/tethered/icons/apple-touch-icon.png" />
@@ -138,6 +138,13 @@
             <button class="link-btn" id="btn-log">Flight log</button>
           </footer>
         </div>
+        <aside id="install-card" aria-label="Install TETHER" hidden>
+          <div>
+            <strong>Play full screen, online or off</strong>
+            <p id="install-how"></p>
+          </div>
+          <button id="install-close" aria-label="Dismiss">×</button>
+        </aside>
       </main>
       <div id="options" class="panel hidden" role="dialog" aria-label="Options">
         <header class="heading">
@@ -407,8 +414,9 @@
             >
               Install app
             </button></span
-          >
+          ><span id="offline-state" role="status"></span>
         </div>
+        <p id="install-steps" hidden></p>
         <div class="dev-links">
           <a href="../index.html" title="Back to Fresnel Hub">Fresnel hub</a
           ><a class="editor-link" href="editor.html" title="Level editor (desktop)">Map designer</a
