@@ -22,6 +22,7 @@ import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { evalAgxGradeCpu, packAgxGradeUniforms, type AgxGradeTuning, type AgxGradeUniforms, type QualityTier } from '../../../src/index';
 import { worldLight } from '../../../src/kits/urban/index';
+import { allAtOnce, type Steps } from '../../../src/core/steps';
 import { NO_DEPTH } from '../../../src/webgpu/core/world';
 import { skylineStrip } from '../coastalSky';
 import { cloudColumn, islandEnv, ubHash, type N } from './ubTsl';
@@ -64,7 +65,9 @@ export interface StormSky { cloud: number; bank: { x: number; z: number; much: n
  * colour (u, v, w)^2.2 (indexed in a gamma so the dark night sky gets its share of the entries). Solved per entry by
  * a few dozen multiplicative steps (the grade is monotone per channel, its saturation coupling mild).
  */
-export function gradeInverseTable(tuning: Partial<AgxGradeTuning>, n = LUT_N): Float32Array {
+export const gradeInverseTable = (tuning: Partial<AgxGradeTuning>, n = LUT_N): Float32Array => allAtOnce(gradeInverseSteps(tuning, n));
+
+function* gradeInverseSteps(tuning: Partial<AgxGradeTuning>, n: number): Steps<Float32Array> {
   const packed = packAgxGradeUniforms({ ...tuning, exposure: 1 });
   const out = new Float32Array(n * n * n * 4);
   const g: [number, number, number] = [0, 0, 0];
@@ -88,15 +91,27 @@ export function gradeInverseTable(tuning: Partial<AgxGradeTuning>, n = LUT_N): F
         out[o + 3] = 1;
       }
     }
+    yield 'the sky: its colours behind the grade';
   }
   return out;
 }
 
+/** The tables solved so far (33 kB each): a district has the grade of the one before. */
+const solved = new Map<string, Uint16Array<ArrayBuffer>>();
+
+/** Solve `grade`'s table in steps, ready for the sky that asks for it (`createIslandSky`, which else does so in one go). */
+export function* skyGradeSteps(tuning: Partial<AgxGradeTuning>): Steps<Uint16Array<ArrayBuffer>> {
+  const key = packAgxGradeUniforms({ ...tuning, exposure: 1 }).join();
+  let half = solved.get(key);
+  if (!half) {
+    half = Uint16Array.from(yield* gradeInverseSteps(tuning, LUT_N), (v) => THREE.DataUtils.toHalfFloat(v));
+    solved.set(key, half);
+  }
+  return half;
+}
+
 function gradeInverseLut(tuning: Partial<AgxGradeTuning>): THREE.Data3DTexture {
-  const n = LUT_N;
-  const f = gradeInverseTable(tuning, n);
-  const half = new Uint16Array(f.length);
-  for (let i = 0; i < f.length; i++) half[i] = THREE.DataUtils.toHalfFloat(f[i]);
+  const n = LUT_N, half = allAtOnce(skyGradeSteps(tuning));
   const tex = new THREE.Data3DTexture(half, n, n, n);
   tex.format = THREE.RGBAFormat;
   tex.type = THREE.HalfFloatType;

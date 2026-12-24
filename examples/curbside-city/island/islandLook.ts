@@ -6,7 +6,7 @@
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { type QualityTier } from '../../../src/index';
-import { allAtOnce, type Steps } from '../../../src/core/steps';
+import { allAtOnce, inSteps, type Rest, type Steps } from '../../../src/core/steps';
 import { addWorldLight, pixelGlyphRows, type CityMapFile } from '../../../src/kits/urban/index';
 import { FOREST_KINDS, UNDER_KINDS, forestIsland, forestSolidSteps, forestSteps, mountainFootSteps, type Forest, type ForestSolid } from './forest';
 import { highwayDressingSteps, highwayPlanSteps, highwaySolids, liftForestSteps } from './highwayDressing';
@@ -50,6 +50,8 @@ export interface IslandLookOptions {
   backend?: 'webgpu' | 'webgl';
   /** The map's roads and ground field, where someone has read and baked them already. */
   made?: { graph: RoadGraph; field: IslandField };
+  /** The rest between the pieces of what is done once a file has arrived (see `core/steps`). */
+  rest?: Rest;
 }
 
 export interface IslandLook {
@@ -168,7 +170,7 @@ export function* islandLookSteps(map: CityMapFile, opts: IslandLookOptions = {})
   const q = opts.assetQuery ?? '';
   const loads: Promise<void>[] = [];
   if (placements.length > 0 && opts.assetBase) {
-    loads.push(loadIslandModels([`${opts.assetBase}props.glb${q}`, `${opts.assetBase}island.glb${q}`], placements)
+    loads.push(loadIslandModels([`${opts.assetBase}props.glb${q}`, `${opts.assetBase}island.glb${q}`], placements, opts.rest)
       .then((models) => {
         group.add(models);
         models.traverse((o) => {
@@ -229,8 +231,9 @@ export function* islandLookSteps(map: CityMapFile, opts: IslandLookOptions = {})
     addWorldLight(mat);
     disposables.push(mat);
     loads.push(new GLTFLoader().loadAsync(`${opts.assetBase}forest.glb${q}`)
-      .then((gltf) => {
-        near = new NearModels([gltf], items, phone ? 110 : 190, mat, !phone, phone ? 1024 : 2048);
+      .then((gltf) => inSteps(NearModels.build([gltf], items, phone ? 110 : 190, mat, !phone, phone ? 1024 : 2048), opts.rest))
+      .then((woods) => {
+        near = woods;
         near.update(focus.x, focus.z);
         group.add(near.group);
         disposables.push(near);

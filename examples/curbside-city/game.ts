@@ -219,7 +219,7 @@ import {
 } from './story/index';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { createEngine } from './engineProfiles';
-import { createCurbsideSky, lowViewFar } from './island/sky';
+import { createCurbsideSky, lowViewFar, skyGradeSteps } from './island/sky';
 import { AfterHours } from './afterHours';
 import { harbourFinish } from './afterHoursSky';
 import { DistantLights, distantMap } from './distantLights';
@@ -466,7 +466,7 @@ import { CURBSIDE_AMBIENT, CURBSIDE_VIGNETTE_CSS, curbsideBloomForNight, curbsid
 import { graphFromMap } from './island/islandMap';
 import { mapFieldSteps } from './island/islandGround';
 import { createPowerLines, planMapPowerLines } from './island/powerLines';
-import { filterClutterForTier, planMapClutter } from './island/islandClutter';
+import { filterClutterForTier, mapClutterSteps } from './island/islandClutter';
 
 /** The renderer options a session asks for (the rest are the host's). */
 export type CurbsidePipelineOptions = Pick<GamePipelineOptions, 'renderer' | 'bloomStrength' | 'bloomThreshold' | 'toneMapNode' | 'onFatal' | 'onLost'>;
@@ -859,7 +859,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   if (linked) await rest('the road graph');
   const madeField = linked ? await inSteps(mapFieldSteps(mapAsMade, madeGraph), rest) : leftoverField;
   const offLinks = linked ? clearOfLinks(currentMapId) : () => true;
-  const allClutter = planMapClutter(mapAsMade, madeGraph, madeField, mapPower.poles, mapPower.solids, leftoverGraph).filter((c) => offLinks(c.x, c.z));
+  const allClutter = (await inSteps(mapClutterSteps(mapAsMade, madeGraph, madeField, mapPower.poles, mapPower.solids, leftoverGraph), rest)).filter((c) => offLinks(c.x, c.z));
   const activeClutter = filterClutterForTier(allClutter, pipeline.tier);
   cityBuildData.props = [
     ...(cityBuildData.props ?? []),
@@ -930,6 +930,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   if (nightCity) {
     scene.add(nightCity.group);
   }
+  await inSteps(skyGradeSteps(tuning), rest);
   const islandSky = createCurbsideSky(scene, sky.atmosphere.skyMesh, { tuning, uniforms: curbsideGrade }, nightCity?.sky, currentMapId);
   await rest('the sky dome');
   // What lies past the fog at night: lamps, windows, traffic, the places the roads out lead to (`distantLights.ts`).

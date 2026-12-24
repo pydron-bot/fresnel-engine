@@ -16,6 +16,7 @@
  * filtered for `phone` tier via `filterClutterForTier` to stay well inside the 165-draw / 310k-tri budget.
  */
 import type { QualityTier } from '../../../src/index';
+import { allAtOnce, type Steps } from '../../../src/core/steps';
 import type { CityMapFile, MapLotDef, MapPadDef, MapPierDef, MapPropDef } from '../../../src/kits/urban/index';
 import { coastDistance, type IslandField } from './islandField';
 import { createMapWetCheck, isUrbanCell, lotObstacleRects, type PowerSolidRect } from './powerLines';
@@ -129,12 +130,16 @@ function insidePoly(poly: ArrayLike<number>, x: number, z: number): boolean {
 }
 
 /** 1:1 port of Original Curbside `clutterIsland(island, ground, taken, solids)` (`world/islandClutter.ts:112-529`). */
-export function clutterIsland(
+export const clutterIsland = (island: ClutterIslandInput, ground: ClutterGround, taken: readonly ClutterTaken[], solids: readonly ClutterObstacle[]): ClutterProp[] =>
+  allAtOnce(clutterIslandSteps(island, ground, taken, solids));
+
+/** The same in steps, with a rest between. */
+export function* clutterIslandSteps(
   island: ClutterIslandInput,
   ground: ClutterGround,
   taken: readonly ClutterTaken[],
   solids: readonly ClutterObstacle[],
-): ClutterProp[] {
+): Steps<ClutterProp[]> {
   const rand = mulberry32((island.seed ^ 0x11fe5) >>> 0);
   const g = island.graph;
   const out: ClutterProp[] = [];
@@ -273,15 +278,23 @@ export function clutterIsland(
     return r < 0.35 ? 'shrub' : r < 0.7 ? 'shrub_flower' : 'palmetto';
   };
 
+  yield 'yards: where nothing may stand';
   junctionSigns();
-  for (const l of island.lots) {
+  yield 'signs at the junctions';
+  for (let i = 0; i < island.lots.length; i++) {
+    const l = island.lots[i];
+    if (i % 24 === 23) yield 'yards';
     if (l.kind === 'house' || l.kind === 'trailer') yard(l);
     else if (l.kind === 'shop' || l.kind === 'motel') shop(l);
     else if (l.kind === 'boathouse') marina(l);
   }
+  yield 'yards';
   beach();
+  yield 'the beach';
   verges();
+  yield 'verges';
   junk();
+  yield 'litter';
   return out;
 
   function junctionSigns(): void {
@@ -543,14 +556,17 @@ export function clutterIsland(
  * its `RoadGraph`, its baked `IslandField`, and any power poles / extra props already placed. `signGraph`: the roads whose
  * junctions get the signs, where a road was laid after the map was made (`travel/links.ts`).
  */
-export function planMapClutter(
+export const planMapClutter = (...of: Parameters<typeof mapClutterSteps>): ClutterProp[] => allAtOnce(mapClutterSteps(...of));
+
+/** {@link planMapClutter} in steps, with a rest between. */
+export function* mapClutterSteps(
   map: CityMapFile,
   graph: RoadGraph,
   field: IslandField,
   extraProps: readonly Pick<MapPropDef, 'kind' | 'x' | 'z'>[] = [],
   extraSolids: readonly ClutterObstacle[] = [],
   signGraph?: RoadGraph,
-): ClutterProp[] {
+): Steps<ClutterProp[]> {
   const lotObbs: ClutterObstacle[] = map.lots.map((l) => {
     const s = Math.abs(Math.sin(l.rot));
     const c = Math.abs(Math.cos(l.rot));
@@ -570,8 +586,9 @@ export function planMapClutter(
   const taken: ClutterTaken[] = baseProps.map((p) => ({ x: p.x, z: p.z, r: TREES.has(p.kind) ? 1.2 : 0.8 }));
 
   const wet = createMapWetCheck(map, graph, field);
+  yield 'where it is wet';
 
-  return clutterIsland(
+  return yield* clutterIslandSteps(
     {
       seed: map.seed,
       graph,

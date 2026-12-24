@@ -205,6 +205,7 @@ export function* enhanceCurbsideVisualParity(
     assetQuery: `?v=${CURBSIDE_VERSION}`,
     backend,
     made,
+    rest,
   });
   yield 'the woods: what stands in them';
   group.add(islandLook.group);

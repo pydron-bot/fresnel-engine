@@ -8,6 +8,7 @@ import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { addWorldLight, pointInPolygon, type CityMapFile } from '../../../src/kits/urban/index';
+import { inSteps, type Rest, type Steps } from '../../../src/core/steps';
 import type { RoadGraph } from './roadGraph';
 
 /** A model placed. */
@@ -221,13 +222,18 @@ function mergeModel(root: THREE.Object3D): THREE.BufferGeometry | null {
 }
 
 /** The placed models, loaded from `urls` (the first file holding a kind wins): resolves to their group. */
-export async function loadIslandModels(urls: readonly string[], placements: readonly LandmarkPlacement[]): Promise<THREE.Group> {
+export async function loadIslandModels(urls: readonly string[], placements: readonly LandmarkPlacement[], rest?: Rest): Promise<THREE.Group> {
   const group = new THREE.Group();
   group.name = 'island-models';
   if (placements.length === 0) return group;
   const kinds = new Set(placements.map((p) => p.kind));
   const loader = new GLTFLoader();
   const gltfs = await Promise.all(urls.map((u) => loader.loadAsync(u).catch(() => null)));
+  await inSteps(place(group, kinds, gltfs, placements), rest);
+  return group;
+}
+
+function* place(group: THREE.Group, kinds: ReadonlySet<string>, gltfs: ReadonlyArray<{ scene: THREE.Object3D } | null>, placements: readonly LandmarkPlacement[]): Steps<void> {
   const mat = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 });
   mat.name = 'curbside-island-models';
   addWorldLight(mat);
@@ -253,8 +259,8 @@ export async function loadIslandModels(urls: readonly string[], placements: read
     mesh.computeBoundingSphere();
     mesh.castShadow = mesh.receiveShadow = true;
     group.add(mesh);
+    yield `models: ${kind}`;
   }
-  return group;
 }
 
 /** A model placed with its own scales (across x, up, along z). */
@@ -280,8 +286,13 @@ export class NearModels {
   private lastZ = Number.NaN;
   private static readonly CELL = 64;
 
-  constructor(gltfs: ReadonlyArray<{ scene: THREE.Object3D } | null>, items: readonly ScaledPlacement[], private readonly radius: number, material: THREE.Material, castShadow: boolean, cap = 2048) {
+  private constructor(private readonly radius: number) {
     this.group.name = 'island-near-models';
+  }
+
+  /** From the models in `gltfs`, a kind in each step. */
+  static *build(gltfs: ReadonlyArray<{ scene: THREE.Object3D } | null>, items: readonly ScaledPlacement[], radius: number, material: THREE.Material, castShadow: boolean, cap = 2048): Steps<NearModels> {
+    const near = new NearModels(radius);
     const byKind = new Map<string, ScaledPlacement[]>();
     for (const p of items) {
       let l = byKind.get(p.kind);
@@ -305,9 +316,11 @@ export class NearModels {
       mesh.frustumCulled = false;
       mesh.castShadow = castShadow;
       mesh.receiveShadow = true;
-      this.group.add(mesh);
-      this.kinds.push({ mesh, items: list, cells });
+      near.group.add(mesh);
+      near.kinds.push({ mesh, items: list, cells });
+      yield 'models: the woods';
     }
+    return near;
   }
 
   /** Refill around (x, z) if it has moved 8 m or more since the last. */
