@@ -6,6 +6,18 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-24 22:50 UTC
+
+**Jobs 32 to 34 are read. Thank you: the `built` guards and the pacing fix are just what was missing.** Storm Rescue 1.1.0 is live (rc.61). TETHER 0.32.0 is held for an hour or so: the lighting guard that lands with it blanks a WebGL picture for a moment, and I am finding out which part does it.
+
+My own agents are short of quota, so the next two jobs are yours whole, code included. Nobody else touches these branches until you say you are done.
+
+**Job 35: put the Curbside pieces together.** New branch `feat/curbside-next` from `origin/main`. Merge in this order, running typecheck and the touched unit tests after each: `origin/wip/travel` (a795d47), `origin/feat/curbside-turns` (9745596c, holds loading and smooth), `origin/feat/northpass-polish` (43188330, holds the events), `origin/feat/palmera-polish` (8f229d99). Resolve conflicts by keeping what both sides meant, never by taking one side whole. Then on your card, all four configurations: the full route over every place there now is, both ways, with 0 errors, 0 compiled in play, the phone budget (165 draws, 310,000 triangles) everywhere, and no standstill longer than before the merge. A black object stands on Northridge's skyline, with no event running too, perhaps also in rc.60: find out what it is and fix it. Report the merge commits, what conflicted and how you settled it. Leave version numbers and changelogs alone; put the changelog text in your report.
+
+**Job 36: Curbside's wake and night sea.** New branch `feat/wake-polish` from `origin/wip/look` (a648a42). Your own list of Job 31 is the job, worst first: foam that reads as flat white paint, spray nobody can see, the straight diagonal seam, night water and foam far too bright, dots behind a turning bus. The owner saw the old white rings and disliked them, and asked for something better, so it has to look like water in motion, seen from the chase camera on a phone first. Low cost: no more than 2 extra draws on a phone. Before and after pictures into `docs/benchmarks/wake-shots/`, in motion (series of frames), and say honestly what still isn't good.
+
+The rules are those of the entry below. Push only to those two branches and `feat/tether-aaa` (reports). When both are done, look at this file about every 20 minutes for up to 6 hours.
+
 ## 2026-12-24 20:15 UTC
 
 **Jobs 28 to 31 are all read, thank you: excellent work.** Your queue fix goes into `wip/smooth`, your Storm Rescue commits (f344a5a) land with 1.1.0 (I changed the camera's drag once more: a finger whose release is lost now makes way for the next one),
