@@ -29,8 +29,10 @@ export interface FramePacerOptions {
   afterTask?: (fn: () => void) => void;
 }
 
-/** A frame longer than this says nothing about the frame rate (a tab in the background), ms. */
+/** One frame longer than this says nothing about the frame rate (a tab in the background), ms. */
 const LONGEST = 1000;
+/** Where frames are so slow that this part of one is more than `maxMs`, a step may take that much: it isn't noticed. */
+const SLOW_SHARE = 0.15;
 /** With no frames at all (a hidden page) the work goes on this often, ms. */
 const HIDDEN_EVERY = 250;
 
@@ -47,6 +49,7 @@ export class FramePacer {
   /** Smoothed frame interval, ms. */
   private interval = 1000 / 60;
   private lastFrame = NaN;
+  private lastWasLong = false;
   /** Work done beyond what the frames so far allowed, ms. */
   private debt = 0;
   /** A step is under way; what it has taken, and since when it is at work now (NaN: paused). */
@@ -145,7 +148,9 @@ export class FramePacer {
     if (this.stopped) return;
     if (!Number.isNaN(this.lastFrame) && t > this.lastFrame) {
       const dt = t - this.lastFrame;
-      if (dt < LONGEST) this.interval += (dt - this.interval) * 0.2;
+      const long = dt >= LONGEST;
+      if (!long || this.lastWasLong) this.interval += (Math.min(dt, LONGEST) - this.interval) * 0.2;
+      this.lastWasLong = long;
       this.debt -= Math.min(dt, LONGEST) * this.share;
     }
     this.lastFrame = t;
@@ -158,7 +163,7 @@ export class FramePacer {
       this.asking = false;
       const resolve = this.waiting.shift();
       this.begin();
-      resolve?.(Math.max(this.minMs, Math.min(this.maxMs, room)));
+      resolve?.(Math.max(this.minMs, Math.min(Math.max(this.maxMs, this.interval * SLOW_SHARE), room)));
       this.ask();
     });
   };
