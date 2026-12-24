@@ -354,8 +354,8 @@ describe('the news', () => {
 
 describe('Curbside events: somebody jumps out of the way of a car', () => {
   /** As the crowd does it for a car coming at them: they leap aside, and walk again 1.5 s later. */
-  const leap = (t: Town, look: (p: Town['crowd']['pedestrians'][number]) => boolean): void => {
-    const all = t.crowd.pedestrians.filter((p) => p.sceneLocked && p.mode === 'walk' && look(p));
+  const leap = (t: Town): void => {
+    const all = t.crowd.pedestrians.filter((p) => p.sceneLocked && p.mode === 'walk');
     expect(all.length).toBeGreaterThan(0);
     for (const p of all) { p.mode = 'flee'; p.timer = p.dodge = 1.5; p.fleeX = 1; p.fleeZ = 0; }
   };
@@ -363,8 +363,8 @@ describe('Curbside events: somebody jumps out of the way of a car', () => {
   it.each([['flash-mob', 14], ['plane-down', 14], ['getaway-lift', 4], ['tourists', 4], ['breakdown', 6]] as const)('%s goes on', (id, after) => {
     const t = staged(id);
     t.run(after);
-    leap(t, () => true);
-    t.run(7);
+    leap(t);
+    t.run(14);
     expect(t.events.director.live.map((l) => l.id)).toContain(id);
   });
 
