@@ -31,6 +31,11 @@ try {
     () => window.__world?.metrics.firstFrameMs !== undefined && window.__world.memory().standIns === 0,
   );
   assert.match(await page.evaluate(() => window.__world.backend()), gpu ? /WebGPU/ : /WebGL/);
+  // The view keeps its size whatever the footer says: one that resizes under a finger puts things beside the tap.
+  await page.evaluate(() => {
+    window.__heights = [];
+    new ResizeObserver(([e]) => window.__heights.push(Math.round(e.contentRect.height))).observe(document.querySelector('#viewport'));
+  });
   const read = () => page.evaluate(() => window.__world.doc.node('windmill-east'));
   const point = async (x, z, h = 0) => {
     const p = await page.evaluate(
@@ -94,6 +99,8 @@ try {
   assert.equal(await trees(), count);
   await page.tap('#save');
   await page.waitForFunction(() => document.querySelector('#save').textContent === 'Saved');
+  const heights = await page.evaluate(() => window.__heights);
+  assert.equal(new Set(heights).size, 1, `the view changed size: ${heights.join(', ')} px`);
   // Place the saved pair in a different world after closing the source.
   await page.goto(server.resolvedUrls.local[0] + 'world.html?world=sample&reset' + (gpu ? '' : '&webgl'));
   await page.waitForFunction(() => window.__world?.metrics.firstFrameMs !== undefined);
@@ -132,6 +139,25 @@ try {
   await page.tap('#save');
   await page.waitForFunction(() => document.querySelector('#save').textContent === 'Saved');
   assert.ok(!(await page.evaluate(() => window.__world.gpuFailed())));
+  // On any screen the footer takes the same room and stays within it, however much it has to say.
+  for (const [width, height] of [
+    [390, 798],
+    [844, 390],
+    [768, 1024],
+    [1280, 800],
+  ]) {
+    await page.setViewportSize({ width, height });
+    const sizes = await page.evaluate(() => {
+      const status = document.querySelector('#status');
+      return ['', 'saved', 'Windmill ridge · not saving: another tab saved first · '.repeat(6)].map((text) => {
+        status.textContent = text;
+        const r = document.querySelector('#viewport').getBoundingClientRect();
+        return `${r.width} x ${Math.round(r.height)}`;
+      });
+    });
+    assert.equal(new Set(sizes).size, 1, `${width} x ${height}: the view changed size: ${sizes.join(', ')}`);
+    assert(sizes[0].startsWith(`${width} x`), `${width} x ${height}: the view is ${sizes[0]}`);
+  }
   assert.deepEqual(errors, []);
   console.log(
     'Touch authoring passed on',
