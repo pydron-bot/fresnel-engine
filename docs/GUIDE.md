@@ -1309,8 +1309,10 @@ flat();
 
 `height(x, z)` and `slope(x, z, dx, dz)` read the land for physics, and `at(x, z)` says where a thing there is drawn,
 for labels on screen. Pass `ground` as well where a bridge leaves the land below it. A material opts out with
-`userData.unlifted`. Limits: a large flat triangle follows the land only at its corners, a box on a slope leans with
-it, and one road can't cross over another. Curbside's Northpass is the reference (`island/terrain.ts`).
+`userData.unlifted`. Only corners are raised, so pass long flat geometry such as a street through
+`lift.drape(geometry)`: it cuts the triangles until they lie on the land. A box on a slope leans with it, unless its
+material says where it stands: `userData.standsAt`, a node with the x and z of its foot. Trees do this already. Limit:
+one road can't cross over another. Curbside's Northpass is the reference (`island/terrain.ts`).
 
 ### 4.3 Wildlife
 

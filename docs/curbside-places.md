@@ -117,6 +117,7 @@ The simulation stays flat. Cars, people, traffic and collisions work in plan, as
 
 * Give a material that lies on the ground `userData.onGround = true`: it follows the bare land instead of the road's deck.
 * Give a material `userData.unlifted = true` when its shader puts vertices somewhere of its own (a billboard, the sky). Add `lift.liftNode(centre)` where it should still follow the land.
+* Give a material `userData.standsAt`, a node with the x and z of a thing's foot, when it holds things that must stay upright on a slope: `park.ts` does so for its cabins and signs.
 * Marks drawn on screen over the world go by `lift.at(x, z)`.
 
 The Studio edits the roads, lots and props of such a map from above and keeps its `terrain` as it is. A new road is cut into the hills when the map loads.
