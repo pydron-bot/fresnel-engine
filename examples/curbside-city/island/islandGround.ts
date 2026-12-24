@@ -15,6 +15,7 @@ import { islandGrass, ruralGround } from './grassTsl';
 import { bakeIslandField, RURAL, RURAL_CELL, isRuralKind, landKind, type IslandField } from './islandField';
 import type { RoadGraph } from './roadGraph';
 import { islandEnv, islandWake, srgb, ubBand, ubCloudShade, ubFbm, ubGlint, ubMist, ubMistColour, ubNoise, type N } from './ubTsl';
+import { placeFor } from '../places/index';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const { abs, cameraPosition, clamp, dot, exp, float, floor, fract, fwidth, If, ivec2, max, mix, normalize, pow, positionWorld, property, select, sin, smoothstep, step, texture, textureLoad, vec2, vec3, vec4 } = TSL as any;
@@ -176,7 +177,8 @@ export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: str
 
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: 0 });
   mat.name = 'curbside-island-ground';
-  if (map.id === 'sterling') mat.userData.quaySurface = true;
+  const { quay } = placeFor(map.id).ground;
+  if (quay) mat.userData.quaySurface = true;
   const glow = property('vec3', 'islGroundGlow');
   const night = worldLight.night;
   const time = worldLight.time;
@@ -200,7 +202,7 @@ export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: str
       });
       return c;
     }
-    if (map.id === 'sterling') {
+    if (quay) {
       const wear = ubNoise(w.mul(0.21)).toVar();
       const verge = smoothstep(124, 143, abs(w.y).add(wear.mul(9)));
       const grit = ubNoise(w.mul(7.2)).sub(0.5).mul(float(1).sub(smoothstep(0.07, 0.25, wpx)));
@@ -328,7 +330,7 @@ export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: str
       glow.addAssign(float(1).sub(seaK).mul(sheen).mul(skyTint.mul(0.05).mul(day).add(vec3(1, 0.95, 0.85).mul(ubGlint(vec3(w.x, 0, w.y), vec3(0, 1, 0), 60)).mul(0.5))));
       out.assign(mix(c, sea, seaK));
     });
-    if (map.id === 'sterling') {
+    if (quay) {
       // Keep the working channel deep grey-green, including the wake at the waterline.
       out.mulAssign(mix(vec3(1), vec3(.57,.65,.74), water));
       If(worldLight.mist.greaterThan(.01), () => {

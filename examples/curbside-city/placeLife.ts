@@ -11,6 +11,7 @@ import type { ActiveCityScene, CityLifeStepDeps, CurbsideMapId } from './livingC
 import { walkTo, type CityServices } from './cityServices';
 import { ROOM_TO_PASS, VERGE } from './laneTrack';
 import { face, passerBy, stand0, within } from './streetRows';
+import { placeFor } from './places/index';
 
 type Look = NonNullable<CharacterOutfit['look']>;
 const look = (o: Partial<Look>): Look => ({ hair: 0, hat: 0, back: 0, pattern: 0, ...o });
@@ -118,7 +119,7 @@ export function placesOf(map: { props?: { kind: string; x: number; z: number; he
     food_cart_hotdog: 'stall', food_cart_coffee: 'stall', fruit_stand: 'stall', campfire: 'camp', picnic_table: 'picnic', log_deck: 'mill', lumber_stack: 'mill',
   };
   for (const p of map.props ?? []) if (KIND[p.kind]) out.push({ kind: KIND[p.kind], x: p.x, z: p.z, heading: p.heading ?? 0 });
-  if (id === 'sterling') for (const p of map.piers ?? []) out.push({ kind: 'dock', x: p.x, z: p.z, heading: p.rot ?? 0 });
+  if (placeFor(id).life.docks) for (const p of map.piers ?? []) out.push({ kind: 'dock', x: p.x, z: p.z, heading: p.rot ?? 0 });
   return out;
 }
 
@@ -131,10 +132,6 @@ const OPEN: Record<SpotKind, (h: number) => boolean> = {
   dock: () => true,
   angler: (h) => h > 5 && h < 21,
   beach: (h) => h > 9 && h < 18.8,
-};
-/** What a map's waterside is for. */
-const WATERSIDE: Record<CurbsideMapId, readonly SpotKind[]> = {
-  city: ['angler'], lowkey: ['beach', 'angler', 'beach'], northridge: ['angler'], sterling: ['angler'], testlake: ['angler', 'beach'],
 };
 
 interface Spot {
@@ -289,7 +286,7 @@ export class PlaceLife {
   private waterside(deps: CityLifeStepDeps, room: number, free: (x: number, z: number, apart: number) => boolean): void {
     const { shore } = deps;
     if (!shore) return;
-    const kinds = WATERSIDE[deps.mapId ?? 'city'];
+    const kinds = placeFor(deps.mapId).life.waterside;
     const kind = kinds[Math.floor(this.rand() * kinds.length)];
     if (!OPEN[kind](deps.hour)) return;
     const [lo, hi] = kind === 'angler' ? [0.9, 2.2] : [4, 9];

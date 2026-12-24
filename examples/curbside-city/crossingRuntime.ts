@@ -37,6 +37,7 @@ import { CrossingMist } from './crossingMist';
 import { crossingRoads } from './crossing';
 import { graphFromMap } from './island/islandMap';
 import type { CityMapFile } from '../../src/kits/urban/index';
+import { placeFor } from './places/index';
 
 /** The mist closes this fast before the reload, s. */
 const CLOSE_TIME = 0.35;
@@ -323,12 +324,12 @@ export class Crossing {
 
 /**
  * The crossing for this map: its linked roads (the original's road graph, `island/islandMap.ts`, so the run-on and
- * the cut sit where the original's do), the mist (Northridge's a mountain fog, the others' the sea's) and the
+ * the cut sit where the original's do), the mist (the sea's, or a mountain fog) and the
  * runtime. With no linked road it's idle (Test Lake).
  */
 export function createCrossing(map: CityMapFile, world: WorldId, deps: Omit<CrossingDeps, 'world' | 'roads' | 'mist'>): Crossing {
   const roads = crossingRoads({ id: world, roads: map.roads as unknown as { nodes: Array<{ link?: string }> } }, graphFromMap(map));
-  const mist = new CrossingMist(document.body, world === 'northridge' ? 'mountain' : 'sea');
+  const mist = new CrossingMist(document.body, placeFor(world).air.mist);
   return new Crossing({ ...deps, world, roads, mist });
 }
 
