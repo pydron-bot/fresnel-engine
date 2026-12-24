@@ -1,0 +1,50 @@
+import { createRequire } from 'node:module';
+const root = process.env.ROOT ?? '/home/runner/work/fresnel-engine/fresnel-engine';
+const req = createRequire(root + '/package.json');
+const { chromium } = req('playwright');
+const { createServer } = await import(req.resolve('vite').replace('index.cjs','dist/node/index.js'));
+const server = await createServer({ configFile: false, root, logLevel: 'error', cacheDir: '/tmp/scratch/sticks/vc', optimizeDeps: { entries: ['scripts/curbside-screens/index.html'] }, define: { 'import.meta.env.VITE_APP_VERSION': '"9.0.0"' }, server: { host: '127.0.0.1', port: 0, hmr: false, watch: null, fs: { strict: false } } });
+await server.listen();
+const base = `http://127.0.0.1:${server.httpServer.address().port}/scripts/curbside-screens/index.html?device=touch`;
+const browser = await chromium.launch();
+const ctx = await browser.newContext({ viewport: { width: 852, height: 393 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
+const page = await ctx.newPage();
+page.on('pageerror', (e) => console.log('page error', e.message));
+const cdp = await ctx.newCDPSession(page);
+const S = { x: 120, y: 300 };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const touch = (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts });
+const at = async (sel) => { const b = await page.locator(sel).first().boundingBox(); return { x: Math.round(b.x + b.width / 2), y: Math.round(b.y + b.height / 2) }; };
+const ev = (f, a) => page.evaluate(f, a);
+const f1 = (x, y) => ({ id: 1, x, y }), f2 = (x, y) => ({ id: 2, x, y });
+async function run(name, screen, fn) {
+  if (process.argv[2] && !name.includes(process.argv[2])) return;
+  await page.goto(base); await page.waitForSelector('html[data-ready]', { state: 'attached', timeout: 90000 });
+  await ev((s) => { window.screens.show(s); document.documentElement.style.setProperty('--safe-l', '59px'); document.documentElement.style.setProperty('--safe-r', '59px'); document.documentElement.style.setProperty('--safe-b', '20px');
+    window.log = [];
+    let last = '';
+    for (const t of ['pointerdown','pointermove','pointerup','pointercancel','lostpointercapture','touchstart','touchend','touchcancel','blur','click'])
+      addEventListener(t, (e) => { const el = e.target; const n = t + (e.pointerId !== undefined ? '#' + e.pointerId : e.touches ? '[' + [...e.touches].map((q) => q.identifier) + ']' : '') + '@' + (el.id || String(el.className ?? '').split(' ').slice(-1)[0] || el.nodeName || 'win'); if (n !== last) window.log.push(n); last = n; }, true); }, screen);
+  await wait(150);
+  try { await fn(); } catch (e) { console.log('  threw', e.message.slice(0, 200)); }
+  await wait(120);
+  const st = await ev(() => { const c = window.screens.pad.controller, o = window.screens.out; return { stick: c.stickPointer, parked: c.stickParked, aim: c.aimPointer, fingers: c.fingers.size, held: Object.entries(o.held).filter((h) => h[1]).map((h) => h[0]), move: [o.moveX, o.moveY].map((v) => +v.toFixed(2)), log: window.log }; });
+  const bad = st.stick !== null || st.aim !== null || st.fingers || st.held.length || st.move.some(Boolean);
+  console.log(`${bad ? 'STUCK' : 'ok   '} ${name}\n   ${JSON.stringify({ ...st, log: undefined })}\n   ${st.log.join(' ')}`);
+}
+const hold = async (x = S.x, y = S.y) => { await touch('touchStart', f1(x, y)); await touch('touchMove', f1(x + 10, y - 50)); };
+await run('lift-on-pause', 'hud-foot', async () => { const p = await at('.hud-pause'); await hold(); await touch('touchMove', f1(p.x, p.y)); await wait(80); await touch('touchEnd'); });
+await run('second-taps-talk', 'talk', async () => { await hold(); const p = await at('.talk-choices button'); await touch('touchStart', f1(130, 250), f2(p.x, p.y)); await touch('touchMove', f1(131, 249), f2(p.x + 6, p.y + 6)); await touch('touchMove', f1(131, 230), f2(p.x + 40, p.y + 16)); await touch('touchEnd', f2(p.x, p.y)); await touch('touchEnd'); });
+await run('layer-hidden-lift', 'hud-foot', async () => { await hold(); await ev(() => (document.body.dataset.scene = 'pause')); await wait(100); await touch('touchEnd'); await wait(50); await ev(() => (document.body.dataset.scene = 'play')); });
+await run('layer-hidden-move', 'hud-foot', async () => { await hold(); await ev(() => (document.body.dataset.device = 'keyboard')); await wait(100); await touch('touchMove', f1(140, 200)); await wait(50); await ev(() => (document.body.dataset.device = 'touch')); await wait(50); await touch('touchMove', f1(150, 210)); await touch('touchEnd'); });
+await run('one-frame-both', 'hud-foot', async () => { await touch('touchStart', f1(100, 250), f2(200, 300)); await touch('touchMove', f1(100, 200), f2(210, 260)); await touch('touchEnd'); });
+await run('one-frame-with-button', 'hud-foot', async () => { const p = await at('#talk-btn'); await touch('touchStart', f1(100, 250), f2(p.x, p.y)); await touch('touchMove', f1(100, 200), f2(p.x + 3, p.y)); await touch('touchEnd'); });
+await run('cancel', 'hud-foot', async () => { await hold(); await touch('touchCancel'); });
+await run('aim-mode-change', 'hud-foot', async () => { await ev(() => window.screens.pad.setWeapon('smg', true, false)); await touch('touchStart', f1(560, 200)); await touch('touchMove', f1(600, 200)); await ev(() => { window.screens.pad.setMode('car', false); }); await wait(60); await touch('touchEnd'); });
+await run('fire-becomes-hidden', 'hud-foot', async () => { const p = await at('.btn-fire'); await touch('touchStart', f1(p.x, p.y)); await ev(() => { document.body.dataset.talking = '1'; }); await wait(60); await touch('touchEnd'); });
+await run('button-vanishes', 'hud-foot', async () => { const p = await at('#talk-btn'); await touch('touchStart', f1(p.x, p.y)); await ev(() => { document.body.dataset.foot = '0'; }); await wait(60); await touch('touchMove', f1(p.x, p.y + 60)); await touch('touchEnd'); });
+await run('slow-page', 'hud-foot', async () => { await hold(); const b = ev(() => { const t = performance.now(); while (performance.now() - t < 3000); }); await wait(200); const a = touch('touchEnd'); await wait(100); const c = touch('touchStart', f1(200, 260)); await wait(100); const d = touch('touchEnd'); await Promise.all([a, b, c, d]); });
+await run('hand-change', 'hud-foot', async () => { await hold(); await ev(() => window.screens.pad.setLeftHanded(true)); await touch('touchMove', f1(140, 200)); await touch('touchEnd'); });
+await run('modal-inert', 'hud-foot', async () => { await hold(); await ev(() => { document.body.inert = true; }); await wait(60); await touch('touchEnd'); await ev(() => { document.body.inert = false; }); });
+await run('focus-iframe-blur', 'hud-foot', async () => { await hold(); await ev(() => window.dispatchEvent(new Event('blur'))); await ev(() => window.screens.pad.reset()); await touch('touchMove', f1(140, 200)); await touch('touchEnd'); });
+await browser.close(); await server.close();

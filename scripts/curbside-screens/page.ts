@@ -66,7 +66,8 @@ radio.id = 'radio';
 radio.hidden = true;
 radio.innerHTML = '<div class="radio-eq" aria-hidden="true"><i></i><i></i><i></i><i></i></div><div class="radio-text"><small>Now playing · tap to tune</small><b>Nightdrive FM</b><span class="radio-song">Chrome Halo · Sodium Lights</span></div>';
 ui.hudSlot('obj').append(radio);
-const pad = mountCurbsidePad({ root: document.body, out: emptyControlSource(CURBSIDE_BINDINGS.holds, CURBSIDE_BINDINGS.presses), tuning: createTouchTuning('screens'), walkSpeed: 4.2, runSpeed: 7.4, leftHanded: params.get('hand') === 'left', steering: 'point' });
+const out = emptyControlSource(CURBSIDE_BINDINGS.holds, CURBSIDE_BINDINGS.presses);
+const pad = mountCurbsidePad({ root: document.body, out, tuning: createTouchTuning('screens'), walkSpeed: 4.2, runSpeed: 7.4, leftHanded: params.get('hand') === 'left', steering: 'point' });
 blockBrowserGestures([pad.layer]);
 const radar = document.createElement('canvas');
 radar.width = radar.height = 400;
@@ -269,6 +270,6 @@ function behaviour(): string[] {
 }
 
 const names = Object.keys(SCREENS);
-(window as unknown as { screens: unknown }).screens = { names, behaviour, show: (name: string) => { SCREENS[name](); paused = true; }, nav: (cmd: NavCommand) => { nav.push(cmd); front.update(); } };
+(window as unknown as { screens: unknown }).screens = { names, behaviour, pad, out, show: (name: string) => { SCREENS[name](); paused = true; }, nav: (cmd: NavCommand) => { nav.push(cmd); front.update(); } };
 loader.hide();
 document.documentElement.dataset.ready = '1';
