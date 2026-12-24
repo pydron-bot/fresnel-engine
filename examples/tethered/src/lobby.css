@@ -859,3 +859,53 @@ body.watching .hud .vpanel {
     flex: 1;
   }
 }
+
+/* How to install the game: on the menu only, over the picture beside the briefing. */
+#install-card:not([hidden]) {
+  position: absolute;
+  z-index: 2;
+  right: var(--safe-r);
+  bottom: calc(max(14px, env(safe-area-inset-bottom)) + 52px); /* above the footer */
+  display: flex;
+  align-items: start;
+  gap: 6px;
+  width: min(300px, 36vw);
+  padding: 10px 4px 12px 14px;
+  background: #091620f0;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--mint);
+  font-size: 14px;
+  line-height: 1.4;
+}
+#install-card strong {
+  color: var(--mint);
+}
+#install-card p,
+#install-steps {
+  margin: 4px 0 0;
+}
+#install-close {
+  flex: none;
+  width: 44px;
+  margin-top: -8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: 24px/1 system-ui;
+}
+#install-steps {
+  font-size: 14px;
+}
+@media (max-height: 520px) {
+  #install-card:not([hidden]) {
+    bottom: max(14px, env(safe-area-inset-bottom));
+  }
+}
+@media (orientation: portrait) {
+  #install-card:not([hidden]) {
+    top: calc(max(15px, env(safe-area-inset-top)) + 62px);
+    bottom: auto;
+    left: var(--safe-l);
+    width: auto;
+  }
+}
