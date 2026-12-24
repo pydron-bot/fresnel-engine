@@ -1,0 +1,2 @@
+node /tmp/scratch/ghjob-jobs/tap/patch.mjs || exit 7; npm run build:demo > /tmp/scratch/build.log 2>&1 || exit 8
+bad=0; for i in $(seq 24); do node tools/editor/world-authoring-smoke.mjs > /tmp/scratch/a.log 2>&1 && { [ $i -le 2 ] && grep FINE /tmp/scratch/a.log | cut -c1-1500; } || { grep -q LOST /tmp/scratch/a.log && bad=$((bad+1)); grep -E 'LOST|rror|!==' /tmp/scratch/a.log | cut -c1-1500; }; done; echo "lost $bad of 24"
