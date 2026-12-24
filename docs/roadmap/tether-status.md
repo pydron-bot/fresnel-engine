@@ -2,6 +2,78 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-24 — Job 34: five in-play `OrthographicCamera` compiles & WebGL `high` standstills (`feat/curbside-turns` `9745596c`, ahead of `3d4932d5`)
+
+Root-caused and fixed both the `5` `NodeMaterial@Mesh [OrthographicCamera]` pipelines compiled synchronously in play on `webgl high` and the `FirstDraws` pacing blind spot behind the `104–183 ms` `first draws` slices. Pushed two small commits to **`feat/curbside-turns`** (`e1bfc8b9`, `9745596c`; `island/sky.ts` and `src/webgpu/grade/agxGrade.ts` untouched, no GitHub CI started, no test/budget/approved picture loosened).
+
+### Commits & root cause
+- **`e1bfc8b9` — `fix(post): guard one-time setup() builds in SSR, Hi-Z, history, bloom, and AO`**
+  - **Root cause:** All 11 unnamed `OrthographicCamera` `NodeMaterial` passes on Curbside `high` are `GodRaysNode` (`1`), `RefinedSSRNode` (`5`: `hiz.initMat`, `hiz.downMat`, `ssr.traceMat`, `history.colorMat`, `history.metaMat`), `BilateralAoNode` (`2`: `matH`, `matV`), and `EnergyBloomNode` (`3`: `downKarisMat`, `downMat`, `upMat`). `GodRaysNode` already had `private built = false;`, so it compiled once. The other five lacked a `built` guard, so repeated `setup()` calls reassigned `contextNode`/`fragmentNode` and set `needsUpdate = true`, bumping `material.version` and changing `renderObject.getCacheKey()`. Three r186's `RenderObjects.get()` then disposed the old `renderObject`, releasing its compiled pipeline (`usedTimes → 0`) and forcing synchronous in-play recompiles (`bg: false, warm: true, async: false`) on map handover (`northridge → lowkey` / `city → sterling`).
+  - **Note on Job 28's `sterling → city` repeating `compiled in play 5`:** `PerfProbe` is shared on the renderer; once the 5 non-async entries aged out of the 256-entry `compileLog` during `sterling → city`'s prewarm, `later.inPlay` stayed `5` with an empty label list.
+  - **Fix:** Added `private built = false;` guards to `HizPyramid.setup` (`src/webgpu/post/hiz.ts`), `TemporalHistory.setup` (`src/webgpu/post/history.ts`), `RefinedSSRNode.setup` (`src/webgpu/post/ssr.ts`), `EnergyBloomNode.setup` (`src/webgpu/post/bloom.ts`), and `BilateralAoNode.setup` (`src/webgpu/post/post.ts`), plus regression tests in `tests/postSetupIdempotent.test.ts` (`4/4` passed).
+- **`9745596c` — `fix(pipeline): count synchronous CPU draw time in FirstDraws pacing`**
+  - **Root cause:** `GamePipeline.unseen()` (`src/webgpu/game/gamePipeline.ts`) only passed `gpuIdle` wait time to `first.took(...)`. On WebGL 2, `frame(first)` blocks synchronously on CPU draw/compile work even when `gpuIdle` returns quickly, letting `FirstDraws` grow `most` up to `64`.
+  - **Fix:** Pass `Math.max(cpuMs, performanceNow() - t)` to `first.took(...)`.
+
+### Before / after (`webgl high`, instrumented `j34_diag`)
+- `OrthographicCamera` pipeline creations across the full 6-leg route: **`40 → 11`** (`city: 11`, **`0` on `lowkey`, `northridge`, `sterling`**).
+- `SSR`/`AO`/`Bloom` pipeline releases: **`29 → 0`** (was `city: 24`, `lowkey: 5`; `0` across all 4 maps now).
+- Synchronous in-play compiles: **`5 → 0`** across all 6 legs.
+- `first draws` peak / total per leg on `webgl high`:
+  - Before (`3d4932d5`): `183/381 (x7)`, `79/192 (x10)`, `70/253 (x11)`, `146/281 (x10)`, `61/332 (x19)`, `116/276 (x7)` ms
+  - After `e1bfc8b9` only: `98/202 (x9)`, `96/136 (x8)`, `65/85 (x5)`, `65/109 (x10)`, `46/218 (x24)`, `6/19 (x4)` ms
+  - After `9745596c` (load avg `16.25` on 6 cores): `99/153 (x13)`, `57/72 (x4)`, `56/88 (x8)`, `45/105 (x11)`, `46/101 (x10)`, `56/88 (x8)` ms
+  - After `9745596c` (diag run, lower load `~8.0` on 6 cores): **`55/81 (x8)`, `50/58 (x3)`, `49/58 (x3)`, `50/66 (x4)`, `49/71 (x6)`, `—`** ms
+
+### 24-crossing verification (`9745596c`, Quadro P1000, `FRESNEL_GPU=1`)
+> External CPU contention was present from other host jobs (`load average` `16.25` → `11.43` → `11.14` → `8.00` on a 6-core CPU), so wall-clock `still`/`slice`/`ready in` values are elevated relative to a quiet box. **All 24 crossings + the 6-leg instrumented `webgl high` run passed with `0` console errors and `0` compiled in play.**
+
+| Config | Leg | `still` (`way / over`) ms | `task` ms | `slice` ms (`%`) | `ready in` | `frames` ms | `inPlay` |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `webgl high` (load `16.25`) | `city → lowkey` | `367` (`367 / 133`) | `24` | `222` (`1.2%`) | `49 s` | `17 / 50` | **`0`** |
+| `webgl high` | `lowkey → northridge` | `233` (`233 / 133`) | `46` | `146` (`0.8%`) | `44 s` | `33 / 33` | **`0`** |
+| `webgl high` | `northridge → lowkey` | `333` (`333 / 100`) | `20` | `91` (`0.7%`) | `34 s` | `17 / 50` | **`0`** |
+| `webgl high` | `lowkey → city` | `433` (`433 / 133`) | `42` | `174` (`0.9%`) | `43 s` | `17 / 50` | **`0`** |
+| `webgl high` | `city → sterling` | `217` (`217 / 167`) | `14` | `179` (`1.2%`) | `39 s` | `17 / 50` | **`0`** |
+| `webgl high` | `sterling → city` | `400` (`400 / 117`) | `24` | `131` (`0.8%`) | `40 s` | `17 / 33` | **`0`** |
+| `webgl high` diag (load `~8`) | `city → lowkey` | `150` (`150 / 83`) | `28` | `121` (`0.9%`) | `33 s` | `17 / 33` | **`0`** |
+| `webgl high` diag | `lowkey → northridge` | `167` (`167 / 100`) | `28` | `97` (`0.6%`) | `36 s` | `17 / 17` | **`0`** |
+| `webgl high` diag | `northridge → lowkey` | `267` (`267 / 50`) | `16` | `212` (`1.7%`) | `31 s` | `17 / 50` | **`0`** |
+| `webgl high` diag | `lowkey → city` | `300` (`300 / 67`) | `24` | `163` (`1.1%`) | `33 s` | `17 / 33` | **`0`** |
+| `webgl high` diag | `city → sterling` | `150` (`150 / 83`) | `21` | `99` (`0.8%`) | `30 s` | `17 / 33` | **`0`** |
+| `webgl high` diag | `sterling → city` | `550` (`550 / 67`) | `14` | `99` (`0.7%`) | `31 s` | `17 / 33` | **`0`** |
+| `webgpu high` (load `11.43`) | `city → lowkey` | `333` (`333 / 267`) | `63` | `321` (`2.5%`) | `38 s` | `17 / 50` | **`0`** |
+| `webgpu high` | `lowkey → northridge` | `450` (`250 / 450`) | `49` | `181` (`1.2%`) | `39 s` | `33 / 33` | **`0`** |
+| `webgpu high` | `northridge → lowkey` | `450` (`450 / 83`) | `17` | `158` (`1.5%`) | `31 s` | `17 / 50` | **`0`** |
+| `webgpu high` | `lowkey → city` | `350` (`350 / 100`) | `33` | `273` (`2.0%`) | `35 s` | `33 / 33` | **`0`** |
+| `webgpu high` | `city → sterling` | `250` (`250 / 100`) | `16` | `136` (`1.2%`) | `30 s` | `17 / 50` | **`0`** |
+| `webgpu high` | `sterling → city` | `250` (`250 / 150`) | `37` | `168` (`1.2%`) | `37 s` | `17 / 33` | **`0`** |
+| `webgl phone` (load `11.14`) | `city → lowkey` | `233` (`233 / 117`) | `51` | `172` (`1.8%`) | `25 s` | `17 / 33` | **`0`** |
+| `webgl phone` | `lowkey → northridge` | `167` (`167 / 117`) | `42` | `96` (`0.9%`) | `26 s` | `17 / 17` | **`0`** |
+| `webgl phone` | `northridge → lowkey` | `167` (`167 / 67`) | `24` | `90` (`1.4%`) | `16 s` | `17 / 17` | **`0`** |
+| `webgl phone` | `lowkey → city` | `150` (`150 / 67`) | `23` | `99` (`1.3%`) | `19 s` | `17 / 17` | **`0`** |
+| `webgl phone` | `city → sterling` | `83` (`83 / 33`) | `14` | `74` (`1.3%`) | `16 s` | `17 / 17` | **`0`** |
+| `webgl phone` | `sterling → city` | `100` (`100 / 50`) | `13` | `55` (`0.8%`) | `18 s` | `17 / 17` | **`0`** |
+| `webgpu phone` (load `8.00`) | `city → lowkey` | `100` (`100 / 50`) | `23` | `70` (`1.1%`) | `18 s` | `17 / 17` | **`0`** |
+| `webgpu phone` | `lowkey → northridge` | `150` (`150 / 133`) | `29` | `96` (`1.2%`) | `22 s` | `17 / 17` | **`0`** |
+| `webgpu phone` | `northridge → lowkey` | `117` (`117 / 50`) | `13` | `74` (`1.2%`) | `15 s` | `17 / 17` | **`0`** |
+| `webgpu phone` | `lowkey → city` | `133` (`133 / 67`) | `14` | `74` (`0.9%`) | `20 s` | `17 / 17` | **`0`** |
+| `webgpu phone` | `city → sterling` | `133` (`133 / 50`) | `16` | `95` (`1.5%`) | `17 s` | `17 / 17` | **`0`** |
+| `webgpu phone` | `sterling → city` | `133` (`133 / 50`) | `13` | `76` (`1.0%`) | `20 s` | `17 / 33` | **`0`** |
+
+### Remaining WebGL `high` standstill causes & follow-ups (left unchanged deliberately)
+1. **`shaders: checking on them` (`43–170 ms` in these runs, up to `529 ms` under heavier contention):** On WebGL 2 without `KHR_parallel_shader_compile`, `gamePipeline.ts:1166-1169` (`PACED_COMPILES = 2`) calls `this.links.check(1)`, which runs `waiting.shift()?.()` in `src/webgpu/core/lateLinks.ts:38`, blocking synchronously in `gl.getProgramParameter(LINK_STATUS)` until the driver finishes linking that program. Raising `PACED_COMPILES` was deferred because it affects GPU-process queue depth on WebGPU too and should be benchmarked on a quiet machine.
+2. **Single-object TSL→GLSL builds inside `recordFrame`:** `shaders: fe-glb-traffic-dec` (`91–197 ms`), `shaders: none` (`92–222 ms`), `shaders: StreetFronts 6` (`99–174 ms`), `shaders: curbside-paving-roads` (`78–179 ms`). `recordFrame` can only yield between objects, not inside `getForRender`.
+3. **Going-over spikes dropped sharply in the cleaner `webgl high` diag run (`50–100 ms` vs `117–483 ms` before).** The lone `550 ms` `on the way` spike in `diag` `sterling → city` happened at `prog = 0.2` while the largest work item in that leg was only `99 ms` (`StreetFronts 6`), pointing to compositor/GC pause or host CPU contention rather than a single engine step.
+4. **Other unguarded `setup()` sites spotted (not touched to keep diff minimal):** `src/webgpu/post/volumetric.ts:206` (calls `this.history.setup(shared)`, which is now guarded by `e1bfc8b9`, though `volumetric.ts` itself has no `built` flag), `src/webgpu/post/vrs.ts:85`, and `src/webgpu/post/cameraOptics.ts:89,253,436,629` (`src/webgpu/sky/clouds.ts:2129` already has `private built = false`).
+5. **Tracking checks (`22:00 UTC`):** `origin/wip/tether-notes` is still `6d19dd66`; `origin/main` moved to `1ef212a8` (`9.0.0-rc.61` — Storm Rescue `1.1.0`; TETHER `0.32.0` not landed yet); live Curbside is still `9.0.0-rc.60`.
+
+### Verification
+- `npm run typecheck`: **passed (`0` errors)**.
+- `tests/postSetupIdempotent.test.ts`: **4/4 passed**; 12 related suites (`firstDraws`, `lateLinks`, `postIdleEffects6173`, `postPasses6172`, `postPasses6210`, `ssrSurfaceAndVolShadow`, `worldSlot`, `gamePipelineEffects`, `curbsideNextPlace`, `curbsideStandbyPage`, `curbsideTravel`, `framePacer`): **96/96 passed**; `tests/firstDraws.test.ts` re-run after compaction: **9/9 passed**.
+- `npm run build:site`: **passed (`0` errors)**.
+- `travel-probe.mjs` across all 4 configs + `j34_diag.mjs` (`webgl high`): **30/30 legs passed (`0` errors, `0` compiled in play)**.
+
 ## 2026-12-24 — Job 33: Palmera audit & polish (`feat/palmera-polish` `8f229d99`, ahead of `8a79039d`)
 
 Audited `origin/wip/palmera` @ **`8a79039d`** (`RoadGraph` is already imported at `game.ts:280`; baseline `npm run typecheck` passed `0` errors), then completed and pushed `6` small polish commits on **`feat/palmera-polish`** (`ed1c10aa..8f229d99`, `0` extra draws, `island/sky.ts` untouched, no GitHub CI started, no test/budget/approved picture loosened).
