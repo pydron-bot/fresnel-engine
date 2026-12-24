@@ -1192,8 +1192,33 @@ and ground AO, and both are updated with `update(simTime, wetness, night)`.
 The procedural PBR texture generators (`createAsphaltPbrMaps`, `createFacadePbrMaps`, … ,
 `createAlienRegolithPbr`) build textures on a canvas at load time; they need no asset files.
 
-`examples/curbside-city/` is the reference. It covers four maps (`?map=`), district styles in `mapStyle.ts`, and
+`examples/curbside-city/` is the reference. It covers six maps (`?map=`), district styles in `mapStyle.ts`, and
 traffic and crowd profiles.
+
+#### Hills under a flat game
+
+`WorldLift` (`fresnel-engine/urban`) draws a flat world as land in relief. Traffic, crowds and physics stay on their
+plane; every vertex of the scene is raised by the land's height at its own x and z, so what is on the land rides it.
+
+```ts
+const lift = new WorldLift({ minX: -500, minZ: -500, cell: 4, cols: 251, rows: 251, heights });
+lift.install(scene, renderer);                       // before anything in the scene is compiled
+lift.asGround(groundMaterial);
+const ground = new THREE.Mesh(liftedGroundGeometry(), groundMaterial);
+ground.frustumCulled = false;
+scene.add(ground);
+
+const flat = cullOn(lift);                           // culling follows the land while this scene draws
+lift.focus(player.x, player.z);                      // each frame: the land here is drawn at 0
+lift.carry(camera);                                  // the camera climbs with it, and stays out of the hillside
+renderer.render(scene, camera);
+flat();
+```
+
+`height(x, z)` and `slope(x, z, dx, dz)` read the land for physics, and `at(x, z)` says where a thing there is drawn,
+for labels on screen. Pass `ground` as well where a bridge leaves the land below it. A material opts out with
+`userData.unlifted`. Limits: a large flat triangle follows the land only at its corners, a box on a slope leans with
+it, and one road can't cross over another. Curbside's Northpass is the reference (`island/terrain.ts`).
 
 ### 4.3 Wildlife
 

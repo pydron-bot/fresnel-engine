@@ -1,0 +1,99 @@
+import { describe, expect, it } from 'vitest';
+import * as THREE from 'three/webgpu';
+import { WorldLift, cullOn, liftOf } from '../src/kits/urban/index';
+
+/** A ramp up to the east, 1 in 4, with a pit in its middle that a bridge crosses. */
+const COLS = 41, ROWS = 41, CELL = 4;
+const heights = new Float32Array(COLS * ROWS), ground = new Float32Array(COLS * ROWS);
+for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+  heights[r * COLS + c] = c * CELL * 0.25;
+  ground[r * COLS + c] = c * CELL * 0.25 - (c > 18 && c < 22 ? 12 : 0);
+}
+const hill = () => new WorldLift({ minX: -80, minZ: -80, cell: CELL, cols: COLS, rows: ROWS, heights, ground });
+
+describe('WorldLift', () => {
+  it('reads the land between its samples, and beyond its edge as at the edge', () => {
+    const l = hill();
+    expect(l.height(-80, 0)).toBeCloseTo(0);
+    expect(l.height(0, 13)).toBeCloseTo(20);
+    expect(l.height(2, 13)).toBeCloseTo(20.5);
+    expect(l.height(500, 0)).toBeCloseTo(40);
+    expect(l.ground(0, 0)).toBeCloseTo(8);
+    expect(l.slope(10, 0, 1, 0)).toBeCloseTo(0.25);
+    expect(l.slope(10, 0, 0, 1)).toBeCloseTo(0);
+    expect(l.slope(10, 0, -3, 0)).toBeCloseTo(-0.25);
+  });
+
+  it('draws the land under the focus at nothing', () => {
+    const l = hill();
+    l.focus(0, 0);
+    expect(l.at(0, 0)).toBeCloseTo(0);
+    expect(l.at(40, 0)).toBeCloseTo(10);
+    expect(l.at(-40, 0)).toBeCloseTo(-10);
+  });
+
+  it('knows the lowest and highest land about a point, the bare ground with it', () => {
+    const l = hill(), out = { low: 0, high: 0 };
+    l.range(0, 0, 10, out);
+    expect(out.low).toBeLessThanOrEqual(7);
+    expect(out.high).toBeGreaterThanOrEqual(22.5);
+    for (const [x, z, reach] of [[-60, 20, 6], [33, -41, 25], [70, 70, 80], [0, 0, 1]]) {
+      l.range(x, z, reach, out);
+      for (let a = 0; a < 6.28; a += 0.4) {
+        const h = l.height(x + Math.cos(a) * reach, z + Math.sin(a) * reach);
+        expect(h).toBeGreaterThanOrEqual(out.low - 1e-3);
+        expect(h).toBeLessThanOrEqual(out.high + 1e-3);
+      }
+    }
+  });
+
+  it('sets a camera on the land once, however often a paused game asks', () => {
+    const l = hill(), camera = new THREE.PerspectiveCamera();
+    l.focus(0, 0);
+    camera.position.set(-20, 3, 0);
+    camera.lookAt(0, 1, 0);
+    l.carry(camera, 9);
+    const y = camera.position.y;
+    expect(y).toBeCloseTo(3 - 5, 4);
+    l.carry(camera, 9);
+    l.carry(camera, 9);
+    expect(camera.position.y).toBeCloseTo(y, 4);
+    // Up the slope: it looks up by the slope's angle.
+    const d = camera.getWorldDirection(new THREE.Vector3());
+    expect(d.y).toBeGreaterThan(0.1);
+  });
+
+  it('keeps the camera out of a hillside', () => {
+    const l = hill(), camera = new THREE.PerspectiveCamera();
+    l.focus(-60, 0);
+    camera.position.set(60, -20, 0);
+    l.carry(camera, 9, 0.5);
+    expect(camera.position.y).toBeGreaterThanOrEqual(l.at(60, 0) + 0.5 - 1e-6);
+  });
+
+  it('culls by where things are drawn, only while its scene is', () => {
+    const l = hill(), scene = new THREE.Scene();
+    l.install(scene, { _nodes: null } as unknown as THREE.WebGPURenderer);
+    expect(liftOf(scene)).toBe(l);
+    l.focus(-80, 0);
+    // A level view that sees 3 m up at 160 m along: the hilltop there stands 40 m up.
+    const camera = new THREE.PerspectiveCamera(10, 1, 0.1, 400);
+    camera.position.set(-80, 1, 0);
+    camera.lookAt(80, 1, 0);
+    camera.updateMatrixWorld();
+    const eye = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const flat = new THREE.Sphere(new THREE.Vector3(80, 1, 0), 0.5), sunk = new THREE.Sphere(new THREE.Vector3(80, -39, 0), 0.5);
+    expect(eye.intersectsSphere(flat)).toBe(true);
+    const stop = cullOn(l);
+    expect(eye.intersectsSphere(flat)).toBe(false);
+    expect(eye.intersectsSphere(sunk)).toBe(true);
+    stop();
+    expect(eye.intersectsSphere(flat)).toBe(true);
+    l.dispose();
+    expect(liftOf(scene)).toBeNull();
+  });
+
+  it('refuses a grid that is short of heights', () => {
+    expect(() => new WorldLift({ minX: 0, minZ: 0, cell: 1, cols: 3, rows: 3, heights: new Float32Array(8) })).toThrow();
+  });
+});
