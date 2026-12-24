@@ -108,12 +108,12 @@ export const palmera: CurbsidePlace = {
       {
         name: 'Last Launch', brief: 'Over four bridges to the marina before the boat goes. Stop on the quay at 14 km/h or less.',
         start: [16, 60], gates: [[222, 60], [222, -60], [16, -60], [16, -180], [222, -180]],
-        limit: 140, gold: 68, pay: 1800, maxSpeed: 14,
+        limit: 140, gold: 68, pay: 1400, maxSpeed: 14,
       },
       {
         name: 'Ocean Drive', brief: 'The band is late for its own concert. All of the Parade, and the turn at the end, at 52 km/h or faster.',
         start: [-194.9, -420], gates: [[-186, -300], [-180, -180], [-180, -60], [-180, 60], [-180.5, 180], [-189.9, 300], [-88, 300]],
-        limit: 115, gold: 53, pay: 1400, minSpeed: 52,
+        limit: 115, gold: 53, pay: 1800, minSpeed: 52,
       },
       {
         name: 'Champagne, Unshaken', brief: 'Forty bottles for the villa on the hill. Keep 72% of the seal, and pull up at 12 km/h or less.',
