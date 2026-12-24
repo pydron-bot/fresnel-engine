@@ -94,6 +94,21 @@ describe('WorldSlot', () => {
     expect(freed).toEqual([bones, shared]);
   });
 
+  it('frees the instanced attributes no geometry has: a mesh\'s matrices and colours', () => {
+    for (const isWebGPUBackend of [true, false]) {
+      const { renderer, r } = fake();
+      const freed: object[] = [];
+      const attributes = { update: (_a: object, _type: number) => {}, delete: (a: object) => void freed.push(a) };
+      Object.assign(r, { _attributes: attributes, backend: { isWebGPUBackend, delete: () => {} } });
+      const first = WorldSlot.current(renderer);
+      const colours = { isInstancedBufferAttribute: true }, column = { isInstancedBufferAttribute: true, isInterleavedBufferAttribute: true };
+      for (const a of [colours, column, {}]) attributes.update(a, 1);
+      WorldSlot.open(renderer).adopt();
+      first.free();
+      expect(freed).toEqual(isWebGPUBackend ? [colours] : [colours, column]);
+    }
+  });
+
   it('frees the storage buffers even when the collector runs while it rests', () => {
     // What a weak reference points at, until the "collector" takes it.
     const weak = { collected: false };

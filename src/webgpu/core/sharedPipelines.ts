@@ -19,8 +19,8 @@ interface Device {
  * also those that change nothing (blend factors on an opaque material, a polygon offset that is off), so materials
  * with the same shaders and state were each compiled: 19 of the 146 Curbside loads with on a phone.
  *
- * Same shader modules, same bind group layouts, same state: the same `GPURenderPipeline`. WebGL 2 already shares its
- * programs. Returns the number shared so far.
+ * Same shader modules, same bind group layouts, same state: the same `GPURenderPipeline`. (WebGL 2's have no such
+ * state in them: there three makes one program for the same code.) Returns the number shared so far.
  */
 export function sharePipelines(renderer: THREE.WebGPURenderer): () => number {
   const device = (renderer.backend as unknown as { device?: Device }).device;
