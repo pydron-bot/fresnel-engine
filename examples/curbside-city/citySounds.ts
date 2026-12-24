@@ -152,6 +152,11 @@ export interface CityHeard {
   bar: { x: number; z: number } | null;
   /** 0 inland … 1 at the water's edge. */
   shore: number;
+  /** Running water: 0 … 1 at a stream's bank, and at the foot of a waterfall. */
+  brook: number;
+  falls: number;
+  /** The nearest campfire that is lit. */
+  hearth: { x: number; z: number } | null;
   /** The car being driven: its engine's firing rate (Hz) and load, and how hard its tyres are sliding (m/s). */
   engine: { hz: number; load: number; diesel: boolean; slide: number; speed: number } | null;
   /** Metres a second on foot, 0 when not on the ground. */
@@ -242,7 +247,15 @@ export class CitySounds {
     const bed = h.place === 'island' && !kit.has('island_day') ? 'city' : h.place;
     if (day > 0.03) kit.loop('bed-day', bed + '_day', { gain: day * dry * 0.95 });
     if (h.night > 0.03) kit.loop('bed-night', bed + '_night', { gain: h.night * dry * 0.95 });
-    if (h.shore > 0.03) kit.loop('sea', 'sea', { gain: h.shore * 1.1 });
+    // The sea's surf; on a mountain lake only its lapping, under the streams.
+    const lap = h.shore * (h.place === 'country' ? 0.35 : 1.1) * (1 - h.falls);
+    if (lap > 0.03) kit.loop('sea', 'sea', { gain: lap });
+    if (h.brook > 0.03) kit.loop('brook', 'rain', { gain: h.brook * 0.55, rate: 1.25 });
+    if (h.falls > 0.02) {
+      kit.loop('falls', 'hose', { gain: h.falls * 0.95, rate: 0.55 });
+      kit.loop('falls-low', 'rain', { gain: h.falls * 1.1, rate: 0.5 });
+    }
+    if (h.hearth) kit.loop('hearth', 'fire', { x: h.hearth.x, z: h.hearth.z, gain: 0.5, rate: 1.2 });
     if (h.rain > 0.03) kit.loop('rain', 'rain', { gain: 0.25 + 0.9 * h.rain });
 
     if (h.gust > 0.5 && !this.thunderReady && kit.has('thunder')) {

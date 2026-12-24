@@ -27,6 +27,7 @@ export {
   type MapPlaceBay,
   type MapPropDef,
   type Pt2,
+  type MapTerrain, type MapTerrainSpan,
 } from '../../world/cityMap';
 export { PropInstancer, DYNAMIC_SPARE, type PropInstancerOptions } from '../../world/propInstancer';
 export {
@@ -167,6 +168,8 @@ export {
   setLampsOut,
   type WorldLightOptions,
 } from '../../world/worldLight';
+// Hills under a flat simulation
+export { WorldLift, cullOn, liftOf, liftedGroundGeometry, standingPosition, type LiftGrid, type LiftedGroundOptions } from '../../world/worldLift';
 // Windows with rooms behind them, and the sky's light on a world's materials
 export {
   FACADE_FEATURE,

@@ -22,7 +22,7 @@ async function jams(name: string, cars: number, metresPerCar: number): Promise<{
       seed: 11 + k,
       always: TOWN_SERVICES,
       metresPerCar,
-      profile: name === 'northridge' ? CURBSIDE_COUNTRY_TRAFFIC : name === 'sterling' ? CURBSIDE_PORT_TRAFFIC : CURBSIDE_CITY_TRAFFIC,
+      profile: name === 'northridge' || name === 'northpass' ? CURBSIDE_COUNTRY_TRAFFIC : name === 'sterling' ? CURBSIDE_PORT_TRAFFIC : CURBSIDE_CITY_TRAFFIC,
       physics: {
         specFor: (a) => VEHICLE_SPECS[a as VehicleArchetype],
         bodyFor: (a) => VEHICLE_BODIES[a as VehicleArchetype],

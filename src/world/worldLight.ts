@@ -22,6 +22,7 @@ import {
   select, smoothstep, step, texture, uniform, uniformArray, uv, vec2, vec3, vec4, diffuseColor, sin,
 } from 'three/tsl';
 import { fx, fxHash } from '../webgpu/core/shaderfx';
+import { standingPosition } from './worldLift';
 import { LAMP_FAR, LAMP_FIELD_CELL, LAMP_FIELD_SLOTS, LAMP_HEIGHT, LAMP_REACH2, type LampField } from './lampField';
 
 /** TSL node graphs mix many node types; typed loosely, checked by building them on both backends. */
@@ -381,7 +382,7 @@ export function addWorldLight(material: THREE.NodeMaterial, opts: WorldLightOpti
     id: WORLD_LIGHT_FEATURE,
     slots: {
       emissive: (prev) => {
-        const wp = positionWorld;
+        const wp = standingPosition;
         const n = normalWorld;
         let light: N = streetLight(wp, n);
         if (opts.sirens) light = light.add(sirenWash(wp, n));
@@ -430,7 +431,7 @@ export function addLivingWindows(material: THREE.NodeMaterial, cellsPerTile = 16
  * a faint glow), `weight` the district weight (1 in the old town and the residential streets, 0.2 elsewhere).
  */
 export function addMorningMist(material: THREE.NodeMaterial, weight: number): void {
-  const m = (): N => worldMist(positionWorld.xz, positionWorld.y, float(weight));
+  const m = (): N => worldMist(positionWorld.xz, standingPosition.y, float(weight));
   fx(material).add({
     id: 'morning-mist',
     slots: {

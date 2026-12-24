@@ -119,6 +119,30 @@ export interface CityMapContent {
   races?: readonly MapContentRace[];
 }
 
+/** A road carried straight from one point to another, over a gorge or through a hill: the land under (or over) it stays. */
+export interface MapTerrainSpan {
+  id: string;
+  from: readonly [number, number];
+  to: readonly [number, number];
+  /** How wide it is carried, m. */
+  width: number;
+  /** How high its ends are, m. Default: the land there. */
+  y?: readonly [number, number];
+}
+
+/** Land in relief: heights in decimetres every `cell` m, row by row from (minX, minZ). Roads and lots are cut into it at load. */
+export interface MapTerrain {
+  cell: number;
+  minX: number;
+  minZ: number;
+  cols: number;
+  rows: number;
+  heights: readonly number[];
+  spans?: readonly MapTerrainSpan[];
+  /** Ground kept level for what a place's own kit stands there, m: as a pad, with nothing drawn. */
+  yards?: readonly { x: number; z: number; rot: number; w: number; d: number }[];
+}
+
 export interface CityMapFile {
   id: string;
   name: string;
@@ -144,6 +168,8 @@ export interface CityMapFile {
   props?: readonly MapPropDef[];
   fountains?: readonly { x: number; z: number }[];
   sprinklers?: readonly { x: number; z: number; heading?: number }[];
+  /** Hills. Without it the map is flat. */
+  terrain?: MapTerrain;
   content?: CityMapContent;
 }
 

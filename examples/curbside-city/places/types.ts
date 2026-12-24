@@ -59,6 +59,8 @@ export interface PlaceLook {
   keys: readonly SkyKey[];
   grade: Readonly<AgxGradeTuning>;
   sky: PlaceSky;
+  /** The farthest anything is drawn from the street, m (400). The fog should be done by then. */
+  view?: number;
   /** The last word on the frame's fog (its colour, near and far), after the hour and the weather have set it. */
   air?(fog: { color: { r: number; g: number; b: number }; near: number; far: number }, sky: { hour: number; mist: number }): void;
 }
@@ -112,6 +114,8 @@ export interface PlaceLife {
   waterside: readonly ('angler' | 'beach')[];
   /** Crews work the piers. */
   docks?: boolean;
+  /** Where a ranger stands by day. (Hikers go by the map's own trails: `trailLines`.) */
+  posts?: readonly { x: number; z: number; heading: number }[];
   /** Said only here, beside what people say everywhere. */
   barks?: BarkBank;
   /** The share of the planes over it that are water bombers. */
@@ -121,10 +125,15 @@ export interface PlaceLife {
 export interface PlaceAir {
   /** What it sounds like (`citySounds.ts`). */
   sound: SoundPlace;
+  /** Falling water, how far it carries, m, and the running water (by its surfaces' ids) heard from its banks. */
+  falls?: { x: number; z: number; reach: number };
+  brooks?: readonly string[];
   /** The share of its showers that fall as snow. */
   snowShare: number;
   /** What closes in at the end of a road out. */
   mist: 'sea' | 'mountain';
+  /** The leaves in its wind, by colour, in place of a street's litter. */
+  leaves?: readonly number[];
   /** Steam from the street grates. */
   steam?: boolean;
   /** What shows of it at night from the end of a road that leads to it. */
@@ -164,6 +173,10 @@ export interface PlaceKit {
   /** The models are in. */
   ready?: Promise<unknown>;
   update?(time: number, night: number, x: number, z: number): void;
+  /** The ground it built on: nothing is planted there. */
+  stands?: readonly { x: number; z: number; w: number; d: number; rot: number }[];
+  /** Land it laid over the map's (a hill over a tunnel): how high at (x, z), m. What grows there grows on top. */
+  over?(x: number, z: number): number;
   dispose(): void;
 }
 export interface PlaceKitContext {
@@ -172,6 +185,9 @@ export interface PlaceKitContext {
   map: CityMapFile;
   tier: QualityTier;
   collision?: CollisionWorld;
+  /** The hills, and the woods as they look from afar, on a map in relief. */
+  lift?: import('../../../src/kits/urban/index').WorldLift | null;
+  canopy?: import('../island/mountainLand').Canopy | null;
   /** False on a map someone edited: leave out what is tied to the published streets. */
   authored: boolean;
 }
