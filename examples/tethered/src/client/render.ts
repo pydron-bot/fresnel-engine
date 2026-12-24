@@ -1,7 +1,7 @@
 // three.js view of a World. Reads sim state and per-tick events; never changes the sim.
 
 import * as THREE from 'three/webgpu';
-import { uniform } from 'three/tsl';
+import { uniform, vec4 } from 'three/tsl';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { GameMap, MapBox } from '../sim/map.ts';
 import { boxDist, OBJECTIVES } from '../sim/assault.ts';
@@ -90,15 +90,25 @@ interface Debris {
 }
 
 const MOOD_GRADE: Record<SceneMood, Partial<AgxGradeTuning>> = {
-  twilight: { exposure: 0.92, contrast: 1.15, saturation: 1.12, darkSaturation: 0.96, violetShadows: 0.95, roseHighlights: 0.45, pinkMids: 0.10 },
-  dust: { exposure: 0.94, contrast: 1.12, saturation: 1.12, darkSaturation: 0.95, violetShadows: 0.35, roseHighlights: 0.85, pinkMids: 0.16 },
-  storm: { exposure: 1.02, contrast: 1.16, saturation: 1.04, darkSaturation: 0.92, violetShadows: 1.0, roseHighlights: 0.12, pinkMids: 0.08 },
+  twilight: { exposure: 0.96, contrast: 1.12, saturation: 1.02, darkSaturation: 0.92, violetShadows: 0.55, roseHighlights: 0.14, pinkMids: 0.02 },
+  dust: { exposure: 0.98, contrast: 1.10, saturation: 0.98, darkSaturation: 0.90, violetShadows: 0.15, roseHighlights: 0.22, pinkMids: 0.03 },
+  storm: { exposure: 1.14, contrast: 1.10, saturation: 1.00, darkSaturation: 0.90, violetShadows: 0.50, roseHighlights: 0.06, pinkMids: 0.02 },
+};
+
+const NIGHT_GRADE: Partial<AgxGradeTuning> = {
+  exposure: 1.02, contrast: 1.14, saturation: 1.06, darkSaturation: 0.90, violetShadows: 0.60, roseHighlights: 0.08, pinkMids: 0.01,
 };
 
 const MOOD_ENV: Record<SceneMood, { fog: number; fogMul: number; hemiSky: number; hemiGround: number; hemiInt: number; sun: number; sunInt: number; shaft: number; shaftLevel: number }> = {
-  twilight: { fog: 0x56718a, fogMul: 0.36, hemiSky: 0x7cb3ea, hemiGround: 0x4b424c, hemiInt: 0.96, sun: 0xffba7e, sunInt: 1.16, shaft: 0xffd79c, shaftLevel: 0.62 },
-  dust: { fog: 0x82553a, fogMul: 0.65, hemiSky: 0xd99a6c, hemiGround: 0x3e2d23, hemiInt: 0.95, sun: 0xff9850, sunInt: 1.24, shaft: 0xffbe7d, shaftLevel: 0.72 },
-  storm: { fog: 0x2e4154, fogMul: 0.80, hemiSky: 0x5e82a6, hemiGround: 0x212933, hemiInt: 0.88, sun: 0x99bce0, sunInt: 0.72, shaft: 0xc2e0ff, shaftLevel: 0.88 },
+  twilight: { fog: 0x3b536b, fogMul: 0.34, hemiSky: 0x7aa8d9, hemiGround: 0x3e3c45, hemiInt: 1.02, sun: 0xffd0a6, sunInt: 1.18, shaft: 0xffd79c, shaftLevel: 0.65 },
+  dust: { fog: 0x70543e, fogMul: 0.58, hemiSky: 0xc29e7e, hemiGround: 0x3d3026, hemiInt: 1.04, sun: 0xffbe88, sunInt: 1.24, shaft: 0xffc88f, shaftLevel: 0.72 },
+  storm: { fog: 0x2f4358, fogMul: 0.68, hemiSky: 0x7096bd, hemiGround: 0x2c3642, hemiInt: 1.15, sun: 0xaac8e8, sunInt: 0.88, shaft: 0xc8e4ff, shaftLevel: 0.92 },
+};
+
+const NIGHT_ENV: Record<SceneMood, { fog: number; fogMul: number; hemiSky: number; hemiGround: number; hemiInt: number; sun: number; sunInt: number; shaft: number; shaftLevel: number }> = {
+  twilight: { fog: 0x0e1926, fogMul: 0.48, hemiSky: 0x456b96, hemiGround: 0x161c26, hemiInt: 0.44, sun: 0x8eb8e8, sunInt: 0.40, shaft: 0xffcf8f, shaftLevel: 0.92 },
+  dust: { fog: 0x1c1714, fogMul: 0.62, hemiSky: 0x5c4f46, hemiGround: 0x171412, hemiInt: 0.46, sun: 0xb0967f, sunInt: 0.42, shaft: 0xffc07a, shaftLevel: 0.95 },
+  storm: { fog: 0x0d1520, fogMul: 0.72, hemiSky: 0x3b5978, hemiGround: 0x141b24, hemiInt: 0.48, sun: 0x7fa4cc, sunInt: 0.36, shaft: 0xc2e0ff, shaftLevel: 1.05 },
 };
 
 function parseSceneMood(): SceneMood {
@@ -305,14 +315,15 @@ export class Renderer {
     scene.add(camera);
     const bay = new URLSearchParams(location.search).get('bay') === '1';
     const mood = parseSceneMood();
-    const gradeUniforms = createAgxGradeUniforms(MOOD_GRADE[mood]);
+    const isNight = world.map.id === 'nightfall';
+    const gradeUniforms = createAgxGradeUniforms(isNight ? NIGHT_GRADE : MOOD_GRADE[mood]);
     const pipeline = await GamePipeline.create(scene, camera, {
       renderer: { rendererParams: { canvas, antialias: false } },
       container: null,
       autoResize: !opts?.embedded,
       asyncApply: true,
       bloomStrength: 0.28,
-      toneMapNode: (hdr) => agxGradeNode(hdr, gradeUniforms),
+      toneMapNode: (hdr) => { const g = agxGradeNode(hdr, gradeUniforms); return vec4(g.rgb.max(0).pow(2.2), g.a); },
       // A hand-lit refinery skyline and camera-relative orbit replace terrestrial aerial perspective.
       settings: bay ? { lens: false } : {
         lens: false, fog: false, froxelFog: false, farFog: false, volumetric: false, godrays: false, flare: false,
@@ -328,7 +339,7 @@ export class Renderer {
       },
     });
     const isPhone = pipeline.tier === 'phone';
-    const env = MOOD_ENV[mood];
+    const env = (isNight ? NIGHT_ENV : MOOD_ENV)[mood];
     const sky = new GameSky(scene, pipeline, {
       hour: bay ? 16.85 : mood === 'storm' ? 18.4 : 17.2,
       clouds: bay && !isPhone,
@@ -337,8 +348,8 @@ export class Renderer {
       shadowMapSize: isPhone ? 0 : pipeline.tier === 'high' || pipeline.tier === 'ultra' ? 2048 : 1024,
     });
     sky.sunIntensity = bay ? 1.15 : env.sunInt;
-    sky.hemiIntensity = bay ? 1.25 : 1.05;
-    sky.envIntensity = bay ? 1.1 : mood === 'storm' ? 0.62 : 0.73;
+    sky.hemiIntensity = bay ? 1.25 : env.hemiInt;
+    sky.envIntensity = bay ? 1.1 : isNight ? (mood === 'storm' ? 0.22 : 0.28) : mood === 'storm' ? 0.68 : 0.72;
     sky.atmosphere.skyMesh.visible = bay;
     // Load GLB art & match viewport size before prewarming so GamePipeline compiles the final
     // materials & exact swapchain dimensions once (prevents the post-boot "Applying graphics settings…" stall).
@@ -1298,10 +1309,20 @@ export class Renderer {
 
   // ------------------------------------------------------------- static scene
 
+  private isNightMap(): boolean {
+    return this.world.map.id === 'nightfall';
+  }
+
+  private activeEnv() {
+    return (this.isNightMap() ? NIGHT_ENV : MOOD_ENV)[this.mood];
+  }
+
   /** Size and place the refinery skyline ring around the map (GameSky owns fog, sky, clouds & IBL). */
   private fitFog(): void {
     const mb = mapBounds(this.world.map);
     const diag = Math.hypot(mb.maxX - mb.minX, mb.maxZ - mb.minZ);
+    const night = this.isNightMap();
+    this.gradeUniforms.apply(night ? NIGHT_GRADE : MOOD_GRADE[this.mood]);
     if (this.skyline) {
       this.skyline.group.removeFromParent();
       this.skyline.dispose();
@@ -1310,8 +1331,9 @@ export class Renderer {
     this.orbit?.dispose();
     this.orbit = null;
     if (!this.sky.atmosphere.skyMesh.visible) {
-      const env = MOOD_ENV[this.mood];
-      this.orbit = new OrbitalBackdrop(this.currentQuality === 'high', this.mood);
+      const env = this.activeEnv();
+      this.sky.envIntensity = night ? (this.mood === 'storm' ? 0.22 : 0.28) : this.mood === 'storm' ? 0.68 : 0.72;
+      this.orbit = new OrbitalBackdrop(this.currentQuality === 'high', this.mood, night);
       this.prePassHidden.add(this.orbit.group);
       this.scene.fog = new THREE.FogExp2(env.fog, env.fogMul / Math.max(95, diag));
     }
@@ -1324,6 +1346,7 @@ export class Renderer {
     // All local lights (bases, lamps, slag, generator cores, relay beacon, vehicles, flashes)
     // live inside ClusteredLightManager: zero shader recompiles, scaled by CLUSTERED_TIER_BUDGETS.
     const mb = mapBounds(this.world.map);
+    const night = this.isNightMap();
     for (const end of [0, 1]) {
       const x = end === 0 ? mb.minX + 5 : mb.maxX - 5;
       this.mapLights.push(
@@ -1331,14 +1354,14 @@ export class Renderer {
           kind: 'point',
           position: [x, 7, 0],
           color: TEAM_COLORS[this.endTeam(end)].light,
-          intensity: 26,
-          radius: 26,
+          intensity: night ? 42 : 26,
+          radius: night ? 32 : 26,
         }),
       );
     }
     // Map work lamps: warm sodium clustered point lights + anchored industrial fixtures + soft volumetric shafts.
     const showShafts = this.pipeline.tier !== 'phone';
-    const env = MOOD_ENV[this.mood];
+    const env = this.activeEnv();
     this.floodlights.uColor.value.setHex(env.shaft);
     this.floodlights.uLevel.value = env.shaftLevel;
     const fixtures: { head: THREE.Vector3; target: THREE.Vector3; mastToY: number | null }[] = [];
@@ -1351,8 +1374,8 @@ export class Renderer {
           kind: 'point',
           position: [lamp.x, Math.max(floorY + 1.5, lamp.y - 0.3), lamp.z],
           color: this.mood === 'storm' ? 0xcce0ff : 0xffbe7a,
-          intensity: h * h * 0.42,
-          radius: Math.max(15, drop * 2.4),
+          intensity: h * h * (night ? 0.68 : 0.42),
+          radius: Math.max(15, drop * (night ? 2.9 : 2.4)),
         }),
       );
       if (showShafts && drop <= 16) {
@@ -2591,7 +2614,7 @@ export class Renderer {
     if (this.disposed || this.pipeline.failed) return;
     this.sky.update(cam.position, dt);
     if (this.orbit) {
-      const env = MOOD_ENV[this.mood];
+      const env = this.activeEnv();
       this.sky.hemi.color.setHex(env.hemiSky);
       this.sky.hemi.groundColor.setHex(env.hemiGround);
       this.sky.hemi.intensity = env.hemiInt;

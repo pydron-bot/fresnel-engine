@@ -28,31 +28,69 @@ const MOOD_PALETTES: Record<SceneMood, {
   starsOpacity: number;
 }> = {
   twilight: {
-    horizonA: 0x265c80,
-    horizonB: 0xfc6629,
-    upperA: 0x091b37,
-    upperB: 0x02040c,
-    glow: 0x732e14,
-    giantScale: 1.0,
+    horizonA: 0x1e405e,
+    horizonB: 0x8f563e,
+    upperA: 0x09192e,
+    upperB: 0x03060f,
+    glow: 0x3b2416,
+    giantScale: 0.86,
+    starsOpacity: 0.88,
+  },
+  dust: {
+    horizonA: 0x4f4036,
+    horizonB: 0x8f6647,
+    upperA: 0x241d19,
+    upperB: 0x0e0c0b,
+    glow: 0x4a311e,
+    giantScale: 0.72,
+    starsOpacity: 0.25,
+  },
+  storm: {
+    horizonA: 0x213142,
+    horizonB: 0x3b536b,
+    upperA: 0x0b1521,
+    upperB: 0x050a11,
+    glow: 0x1b2c3d,
+    giantScale: 0.58,
+    starsOpacity: 0.06,
+  },
+};
+
+const NIGHT_PALETTES: Record<SceneMood, {
+  horizonA: number;
+  horizonB: number;
+  upperA: number;
+  upperB: number;
+  glow: number;
+  giantScale: number;
+  starsOpacity: number;
+}> = {
+  twilight: {
+    horizonA: 0x0a1829,
+    horizonB: 0x2b2c3d,
+    upperA: 0x030710,
+    upperB: 0x010205,
+    glow: 0x111926,
+    giantScale: 0.44,
     starsOpacity: 1.0,
   },
   dust: {
-    horizonA: 0x6e432b,
-    horizonB: 0xd97336,
-    upperA: 0x261812,
-    upperB: 0x0e0a09,
-    glow: 0x9e4b1c,
-    giantScale: 0.78,
+    horizonA: 0x1a1715,
+    horizonB: 0x382820,
+    upperA: 0x090809,
+    upperB: 0x030304,
+    glow: 0x1c140e,
+    giantScale: 0.36,
     starsOpacity: 0.35,
   },
   storm: {
-    horizonA: 0x233344,
-    horizonB: 0x3f586f,
-    upperA: 0x0c1520,
-    upperB: 0x05080d,
-    glow: 0x1b2c3b,
-    giantScale: 0.55,
-    starsOpacity: 0.15,
+    horizonA: 0x0c1622,
+    horizonB: 0x192838,
+    upperA: 0x04080e,
+    upperB: 0x020408,
+    glow: 0x0c1520,
+    giantScale: 0.32,
+    starsOpacity: 0.04,
   },
 };
 
@@ -107,12 +145,12 @@ function giantMaterial(uTint: ColorUniform) {
   const lit = dot(normalLocal, vec3(0.84, 0.34, 0.33).normalize());
   const sunset = smoothstep(-0.22, 0.88, lit);
   const bands = texture(gasGiant(), uv()).rgb;
-  const limb = mix(vec3(0.09, 0.31, 0.48), vec3(2.6, 1.24, 0.52), sunset);
+  const limb = mix(vec3(0.08, 0.27, 0.44), vec3(1.55, 0.92, 0.56), sunset);
   m.colorNode = bands
-    .mul(sunset.mul(1.34).add(0.065))
-    .add(vec3(0.018, 0.046, 0.102))
+    .mul(sunset.mul(1.08).add(0.06))
+    .add(vec3(0.015, 0.040, 0.090))
     .add(limb.mul(edge.pow(3.9)))
-    .add(vec3(0.11, 0.28, 0.41).mul(edge.pow(1.8)))
+    .add(vec3(0.09, 0.23, 0.36).mul(edge.pow(1.9)))
     .mul(uTint);
   return m;
 }
@@ -185,7 +223,7 @@ export class OrbitalBackdrop {
   private readonly uGlow = uniform(new T.Color(MOOD_PALETTES.twilight.glow));
   private readonly uGiantTint = uniform(new T.Color(1, 1, 1));
 
-  constructor(detailed: boolean, mood: SceneMood = 'twilight') {
+  constructor(detailed: boolean, mood: SceneMood = 'twilight', night = false) {
     this.group.name = 'Cassius orbit';
     const pivot = new T.Group(),
       tilt = new T.Group();
@@ -210,10 +248,10 @@ export class OrbitalBackdrop {
       moon.rotateZ(2.7);
       this.group.add(moon);
     }
-    this.setMood(mood);
+    this.setMood(mood, night);
   }
-  setMood(mood: SceneMood): void {
-    const p = MOOD_PALETTES[mood];
+  setMood(mood: SceneMood, night = false): void {
+    const p = (night ? NIGHT_PALETTES : MOOD_PALETTES)[mood];
     this.uHorizonA.value.setHex(p.horizonA);
     this.uHorizonB.value.setHex(p.horizonB);
     this.uUpperA.value.setHex(p.upperA);
