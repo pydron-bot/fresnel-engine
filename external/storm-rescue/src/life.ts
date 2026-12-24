@@ -3,7 +3,7 @@ import * as THREE from 'three/webgpu';
 import { abs, instanceIndex, positionLocal, sin, vec3 } from 'three/tsl';
 import type { Boat } from './boat';
 import { assemble, instanced, paintMaterial, uTime, type Kit } from './kit';
-import { heightAt } from './layout';
+import { depthAt, heightAt, shelterAt } from './layout';
 import type { World } from './world';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -23,10 +23,11 @@ export class Life {
   private readonly e = new THREE.Euler(0, 0, 0, 'YXZ');
   private readonly p = new THREE.Vector3();
   private readonly one = new THREE.Vector3(1, 1, 1);
+  private readonly none = new THREE.Vector3(0, 0, 0);
   private readonly sample = { height: 0, normal: new THREE.Vector3(), foam: 0 };
   /** Seconds the dolphins have been alongside; negative when they are elsewhere. */
   private pod = -1;
-  private readonly leaps = [0, 0, 0, 0].map((_, i) => ({ t: i * 0.7, x: 0, z: 0, yaw: 0, up: false }));
+  private readonly leaps = [0, 0, 0, 0].map((_, i) => ({ t: i * 0.7, x: 0, z: 0, yaw: 0, up: false, there: false }));
   /** Seconds since the Nordlys left the southern horizon. */
   private voyage = 60;
 
@@ -45,6 +46,12 @@ export class Life {
 
   race(): void {
     this.pod = 0;
+  }
+
+  /** Nobody alongside: a new game, or back to the title. */
+  settle(): void {
+    this.pod = -1;
+    for (const d of this.leaps) d.there = false;
   }
 
   /** 0 … 1: gulls within earshot. */
@@ -74,17 +81,16 @@ export class Life {
     this.sail(dt);
   }
 
-  /** Four of them, arcing out of the bow wave in turn, for as long as you keep your speed up. */
+  /** Four of them, arcing out of the bow wave in turn, for as long as you keep your speed up in open water. */
   private leap(dt: number, boat: Boat): void {
-    const on = this.pod >= 0;
+    if (this.pod >= 0) this.pod += dt;
+    if (this.pod > 38) this.pod = -1;
+    const on = this.pod >= 0 || this.leaps.some((d) => d.there);
     for (const mesh of this.dolphins) mesh.visible = on;
     if (!on) return;
-    this.pod += dt;
     const h = boat.hull, s = Math.sin(h.renderYaw), c = Math.cos(h.renderYaw);
-    if (this.pod > 38) {
-      this.pod = -1;
-      return;
-    }
+    const px = h.renderPosition.x, pz = h.renderPosition.z;
+    const join = this.pod >= 0 && h.speed > 4 && shelterAt(px, pz) > 0.7;
     this.leaps.forEach((d, i) => {
       d.t += dt;
       const span = 1.9 + (i % 3) * 0.24;
@@ -95,6 +101,8 @@ export class Life {
         d.z = h.renderPosition.z + c * ahead - s * side * out;
         d.yaw = h.renderYaw;
         d.up = false;
+        // Whoever is in the air finishes the leap, then they are gone.
+        d.there = join && depthAt(d.x, d.z) > 3;
       }
       const pace = Math.max(4, h.speed * 1.02), k = d.t / span;
       d.x += Math.sin(d.yaw) * pace * dt;
@@ -102,14 +110,14 @@ export class Life {
       const arc = Math.sin(k * Math.PI);
       const water = this.world.sea.sample(d.x, d.z, this.sample).height;
       const y = water - 0.75 + arc * 2.1;
-      const out = y > water;
+      const out = d.there && y > water;
       if (out !== d.up) {
         d.up = out;
         this.onLeap(d.x, water, d.z);
         this.world.foam.splash(d.x, d.z, 1.1, 0.7);
       }
       this.e.set(-Math.cos(k * Math.PI) * 0.85, d.yaw, 0);
-      this.m.compose(this.p.set(d.x, y, d.z), this.q.setFromEuler(this.e), this.one);
+      this.m.compose(this.p.set(d.x, y, d.z), this.q.setFromEuler(this.e), d.there ? this.one : this.none);
       for (const mesh of this.dolphins) mesh.setMatrixAt(i, this.m);
     });
     for (const mesh of this.dolphins) mesh.instanceMatrix.needsUpdate = true;

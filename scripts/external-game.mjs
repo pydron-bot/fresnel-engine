@@ -4,7 +4,7 @@
  *
  *   1. every engine import is a public entry point, and every name it takes is in the documentation that ships;
  *   2. typecheck and build, against the installed package only;
- *   3. a whole game to the results screen, on WebGL 2 and on WebGPU, one ending each;
+ *   3. a whole game to the results screen, on WebGL 2 and on WebGPU, one ending each, within the phone budget all the way;
  *   4. offline: reload without a network and carry on from the checkpoint;
  *   5. publish a second release with a new save format: it installs in the background, starts on the next launch and
  *      keeps the checkpoint;
@@ -164,30 +164,40 @@ async function picture(page, name) {
     await page.screenshot({ path: join(args.out, name + '.png') });
   }
 }
-/** Let the game's own pilot sail, without drawing, until `stage` or `mode` is reached. */
+/** Let the game's own pilot sail, drawing two frames in every ten seconds, until `stage` or `mode` is reached. */
 async function sail(page, until) {
-  const got = await page.evaluate((until) => {
+  const got = await page.evaluate(async (until) => {
     const play = window.stormRescue;
     play.pilot(true);
     // The choice opens once the talking is over, which a slow renderer would take minutes to draw.
     const there = (s) => (until === 'choice' ? s.panel === 'choice' : s.stage === until || s.mode === until);
     let cameIn = 1;
+    const over = [], most = { draws: 0, triangles: 0 };
     for (let s = 0; s < 700 && !there(play.state); s++) {
       if (play.state.mode === 'play') cameIn = play.state.hull;
       play.advance(1);
+      if (s % 10) continue;
+      for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
+      const { draws, triangles, stage, x, z } = play.state;
+      most.draws = Math.max(most.draws, draws);
+      most.triangles = Math.max(most.triangles, triangles);
+      if (draws > 165 || triangles > 310_000) over.push(`${stage} at ${Math.round(x)}, ${Math.round(z)}: ${draws} draws, ${triangles} triangles`);
     }
     play.pilot(false);
-    return { ...play.state, cameIn };
+    return { ...play.state, cameIn, over, most };
   }, until);
   assert.ok(got.stage === until || got.mode === until, `never got to “${until}”: ${JSON.stringify(got)}`);
+  assert.deepEqual(got.over, [], 'over the phone budget');
   return got;
 }
 
 async function wholeGame(browser, url, backend, call, ending) {
-  const context = await browser.newContext({ viewport: { width: 640, height: 360 } });
+  // A phone's own shape: wider pictures hold more of the village.
+  const context = await browser.newContext({ viewport: { width: 844, height: 390 } });
   const page = await open(context);
   const t = Date.now();
-  await page.goto(`${url}?tier=phone&backend=${backend}`);
+  // Software rendering is always slow, so the game would thin its scene out: count the whole of it.
+  await page.goto(`${url}?tier=phone&backend=${backend}&governor=0`);
   await ready(page);
   assert.match(await page.evaluate(() => window.stormRescue.backend), backend === 'webgl' ? /webgl/i : /webgpu/i, 'the wrong renderer started');
   say(`${backend}: title screen after ${((Date.now() - t) / 1000).toFixed(0)} s`);
@@ -205,17 +215,15 @@ async function wholeGame(browser, url, backend, call, ending) {
   await sail(page, 'teeth');
   await page.waitForTimeout(1500);
   await picture(page, `${backend}-sea`);
-  let s = await state(page);
-  assert.ok(s.draws <= 165 && s.triangles <= 310_000, `over the phone budget: ${s.draws} draws, ${s.triangles} triangles`);
-  await sail(page, 'choice');
+  const out = await sail(page, 'choice');
   await page.click(`#choose-${call}`);
-  s = await sail(page, 'results');
+  const s = await sail(page, 'results');
   assert.deepEqual(s.endings, [ending]);
   assert.ok(Math.abs(parseInt(await page.textContent('#end-hull')) - s.cameIn * 100) < 3, 'the results show the hull as it came in, before the harbour patched it');
   await page.waitForTimeout(1500);
   await picture(page, `${backend}-results`);
   assert.match(await page.textContent('#end-people'), /\d/);
-  say(`${backend}: played to “${await page.textContent('#end-title')}” in ${Math.floor(s.elapsed / 60)} min ${Math.round(s.elapsed % 60)} s of game time`);
+  say(`${backend}: played to “${await page.textContent('#end-title')}” in ${Math.floor(s.elapsed / 60)} min ${Math.round(s.elapsed % 60)} s of game time, at most ${Math.max(out.most.draws, s.most.draws)} draws and ${Math.max(out.most.triangles, s.most.triangles)} triangles`);
   await context.close();
 }
 

@@ -101,6 +101,7 @@ export class Game {
     this.story.rest();
     this.world.lampOn = true;
     this.world.sea.swell = 0;
+    this.life.settle();
     this.world.setWreck(false);
     this.world.jump(this.story.mood);
     this.boat.place(L.START, 0.5);
@@ -141,6 +142,7 @@ export class Game {
   }
 
   private prepare(): void {
+    this.life.settle();
     this.later.length = 0;
     this.mode = 'play';
     this.ui.scene(false);

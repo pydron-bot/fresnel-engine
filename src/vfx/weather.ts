@@ -7,7 +7,7 @@
  *    (`MeshBasicNodeMaterial`, fading towards the tail); snow is a `PointSpriteCloud` with world-space flake size.
  */
 import * as THREE from 'three/webgpu';
-import { abs, attribute, cameraPosition, cross, exp, float, Fn, length, mix, normalize, positionGeometry, select, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { abs, attribute, cameraPosition, cross, exp, float, Fn, length, mix, normalize, positionGeometry, positionWorld, select, smoothstep, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { billboardCorner, PointSpriteCloud } from './particles';
 import { keepSceneVelocity } from '../webgpu/post/velocity';
 
@@ -123,7 +123,9 @@ export class WeatherSystem {
     })();
     this.rainMat.colorNode = Fn(() => {
       const across = abs(uv().x.mul(2).sub(1));
-      const streakA = float(1).sub(across).mul(mix(float(0.15), float(2.0), t)).mul(opacity);
+      // A drop right at the lens would be a white bar across the picture: it fades out over the last few metres.
+      const clear = smoothstep(1, 4, length(cameraPosition.sub(positionWorld)));
+      const streakA = float(1).sub(across).mul(mix(float(0.15), float(2.0), t)).mul(opacity).mul(clear);
       // Thin, faint and fading as it grows (0.06 → 0.27 m): big white rings read as bubbles at night.
       const r = length(uv().mul(2).sub(1));
       const k = r.sub(0.75).mul(9);

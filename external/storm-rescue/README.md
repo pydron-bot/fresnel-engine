@@ -30,7 +30,7 @@ npm run dev
 
 Come alongside slowly to take someone aboard. Rocks cost hull, and a bare hull costs speed. The lifeboat never sinks: at the worst you go back to the last checkpoint.
 
-Address options: `?tier=phone|medium|high`, `?backend=webgl`, `?pilot` to watch it sail itself.
+Address options: `?tier=phone|medium|high`, `?backend=webgl`, `?governor=0` to keep full resolution however slow it gets, `?pilot` to watch it sail itself.
 
 ## Where things are
 
