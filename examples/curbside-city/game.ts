@@ -21,6 +21,7 @@
  */
 import { uniformUploadMerge } from '../../src/webgpu/core/uniformUploads';
 import * as THREE from 'three/webgpu';
+import { uv } from 'three/tsl';
 import { NightCircuit } from './nightCircuit';
 import { nightGhost } from './nightGhost';
 import { nightBrief } from './nightBrief';
@@ -901,6 +902,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     skipFlatMountains: !!place.ground.relief,
     // The original's island buildings (`island/islandBuildings.ts`) draw every map's unstyled lots.
     skipLotBuildings: !place.buildings.blocks,
+    skipCivicBeacons: currentMapId === 'northpass',
   });
   if (host.rest) await host.rest();
   // Set-back windows with rooms behind them (`src/world/facadeRooms.ts`); `?walls=0` keeps the tiled window texture.
@@ -3792,17 +3794,19 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   if (host.rest) await host.rest();
   // Glowing Delivery / Drop-Off Beacon Column
   const beaconGroup = new THREE.Group();
+  beaconGroup.name = 'delivery-beacon';
   const beaconRing = new THREE.Mesh(
     new THREE.TorusGeometry(3.4, 0.16, 10, 32),
-    new THREE.MeshStandardMaterial({ color: 0xff4fd8, emissive: 0xff4fd8, emissiveIntensity: 5.5 }),
+    new THREE.MeshStandardMaterial({ color: 0xff4fd8, emissive: 0xff4fd8, emissiveIntensity: 3.2 }),
   );
   beaconRing.rotation.x = Math.PI * 0.5;
   beaconRing.position.y = 0.22;
-  const beaconBeam = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.1, 2.6, 24, 16, 1, true),
-    new THREE.MeshBasicMaterial({ color: 0xff4fd8, transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }),
-  );
-  beaconBeam.position.y = 12;
+  const beaconBeamMat = new THREE.MeshBasicNodeMaterial({
+    color: 0xff4fd8, transparent: true, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+  beaconBeamMat.opacityNode = uv().y.oneMinus().pow(2.2).mul(0.24);
+  const beaconBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 2.5, 14, 16, 1, true), beaconBeamMat);
+  beaconBeam.position.y = 7;
   beaconGroup.add(beaconRing, beaconBeam);
   scene.add(beaconGroup);
 
@@ -6846,8 +6850,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         aimOrigin.set(baseActorPos.x + liveAimDir.x * (onFoot ? 0.45 : 0.9), baseActorPos.y + (onFoot ? 1.32 : 1.15), baseActorPos.z + liveAimDir.z * (onFoot ? 0.45 : 0.9));
       }
 
-      // Update live Ground Aim Laser Sight & Target Lock Ring!
-      if (showRangedAim && !firstPerson && (onFoot || isTriggerDown || aim.active)) {
+      // Update live Ground Aim Laser Sight & Target Lock Ring (only while aiming, firing, or locked so idle views stay clean)!
+      if (showRangedAim && !firstPerson && (isTriggerDown || aim.active || !Number.isNaN(lockedTargetX))) {
         const aimLen = !Number.isNaN(lockedTargetX)
           ? Math.hypot(lockedTargetX - aimOrigin.x, lockedTargetZ - aimOrigin.z)
           : Math.min(22, activeWeaponForAim?.range ?? 18);
