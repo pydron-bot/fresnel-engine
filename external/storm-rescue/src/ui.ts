@@ -40,6 +40,8 @@ export interface HudFrame {
   beam: number | null;
   /** Screen position of the target, or null when it is behind. */
   marker: { x: number; y: number; onScreen: boolean } | null;
+  /** Screen position for the boarding/drop/repair ring beside the person/edge. */
+  holdAt?: { x: number; y: number } | null;
 }
 
 const KNOTS = 1.944;
@@ -66,6 +68,7 @@ export class Ui {
   private touch = false;
   private version = '';
   private newer = false;
+  private bootQuality: Settings['quality'] | null = null;
 
   constructor(private readonly act: UiActions) {
     this.buildStrip();
@@ -93,9 +96,19 @@ export class Ui {
     for (const id of ['music', 'effects'] as const) el<HTMLInputElement>(`set-${id}`).addEventListener('input', (e) => act.set({ [id]: Number((e.target as HTMLInputElement).value) / 100 }));
     for (const id of ['haptics', 'shake', 'leftHanded'] as const) el<HTMLInputElement>(`set-${id}`).addEventListener('change', (e) => act.set({ [id]: (e.target as HTMLInputElement).checked }));
     el<HTMLSelectElement>('set-quality').addEventListener('change', (e) => {
-      act.set({ quality: (e.target as HTMLSelectElement).value as Settings['quality'] });
-      el('apply').hidden = false;
+      const quality = (e.target as HTMLSelectElement).value as Settings['quality'];
+      act.set({ quality });
+      el('apply').hidden = this.bootQuality !== null && quality === this.bootQuality;
     });
+    // ActionInput ignores keys on range/select/checkbox inputs, so handle Esc here for both title and pause settings.
+    addEventListener('keydown', (e) => {
+      if (e.code === 'Escape' && this.panel === 'settings') {
+        e.preventDefault();
+        e.stopPropagation();
+        act.tick('back');
+        this.closeSettings();
+      }
+    }, { capture: true });
   }
 
   /** A quick tap on the radio. It lies over the thumbs' area, so it takes nothing away from the stick or the camera. */
@@ -150,6 +163,7 @@ export class Ui {
     this.set('version', on ? `${this.version} · a new version opens next time` : this.version);
   }
   settings(s: Settings): void {
+    if (this.bootQuality === null) this.bootQuality = s.quality;
     el<HTMLInputElement>('set-music').value = String(Math.round(s.music * 100));
     el<HTMLInputElement>('set-effects').value = String(Math.round(s.effects * 100));
     el<HTMLSelectElement>('set-quality').value = s.quality;
@@ -192,7 +206,8 @@ export class Ui {
       return;
     }
     const step = cmd === 'up' || cmd === 'left' ? -1 : 1;
-    all[(at + step + all.length) % all.length]?.focus();
+    const cur = at < 0 ? (step > 0 ? -1 : 0) : at;
+    all[(cur + step + all.length) % all.length]?.focus();
     this.act.tick('tick');
   }
 
@@ -340,12 +355,24 @@ export class Ui {
 
   private holdRing(f: HudFrame): void {
     const h = f.active;
-    el('hold').classList.toggle('on', !!h);
+    const node = el('hold');
+    node.classList.toggle('on', !!h);
     if (!h) return;
     const slow = Math.abs(f.boat.speed) < HOLD_SPEED;
     el('hold-arc').style.strokeDashoffset = String(1 - Math.min(1, h.progress));
-    el('hold').dataset.slow = String(slow);
+    node.dataset.slow = String(slow);
     this.set('hold-text', !slow ? 'Slow down' : h.kind === 'drop' ? 'Setting them down' : h.kind === 'repair' ? 'Hold steady for Edda' : `Taking ${person(h.people[0]).name.split(' ')[0]} aboard`);
+    let x = f.holdAt ? f.holdAt.x : innerWidth * 0.5;
+    let y = f.holdAt ? f.holdAt.y : innerHeight * 0.42;
+    for (const b of this.boxes) {
+      if (x + 68 < b.left || x - 68 > b.right || y + 58 < b.top || y - 50 > b.bottom) continue;
+      if (b.left < innerWidth * 0.22) x = b.right + 76;
+      else if (b.right > innerWidth * 0.78) x = b.left - 76;
+      else y = b.bottom + 62;
+    }
+    x = Math.max(82, Math.min(innerWidth - 82, x));
+    y = Math.max(96, Math.min(innerHeight - 110, y));
+    node.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
   }
 
   private marker(f: HudFrame): void {

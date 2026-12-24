@@ -11,6 +11,7 @@ import { GameSound } from './sound';
 import { grade } from './look';
 import { pickTier } from './tiers';
 import { Ui } from './ui';
+import { World } from './world';
 
 declare const __VERSION__: string;
 
@@ -57,7 +58,7 @@ async function boot(): Promise<void> {
     tier: tier.engine, backend: backendFromUrl(), container, maxPixelRatioByTier: { [tier.engine]: tier.pixelRatio }, bloomStrength: 0.32,
     // A machine that can't keep up draws fewer pixels, without a hitch, and gets them back when it can.
     governor: { enabled: query.get('governor') !== '0', targetMs: tier.name === 'phone' ? 1000 / 30 : 1000 / 60 },
-    toneMapNode: (hdr) => agxGradeNode(hdr, grade), settings: { lens: false }, onFatal: lost, onLost: lost,
+    toneMapNode: (hdr) => agxGradeNode(hdr, grade), settings: { lens: false, contactShadows: false, horizonHaze: true }, onFatal: lost, onLost: lost,
   });
   const pipe = pipeline;
   await files;
@@ -68,7 +69,11 @@ async function boot(): Promise<void> {
 
   const canvas = pipe.renderer.domElement;
   const controls = new Controls(document.body, canvas, (dx, dy) => game?.rig.turn(dx, dy));
-  game = new Game(scene, pipe, tier, kit, saves, controls, ui, sound, import.meta.env.BASE_URL, __VERSION__);
+  const world = await World.create(scene, pipe, kit, tier, async (f) => {
+    load.set('world', f);
+    await yieldToPaint();
+  });
+  game = new Game(scene, pipe, tier, kit, world, saves, controls, ui, sound, import.meta.env.BASE_URL, __VERSION__);
   const play = game;
   pipe.setView(scene, play.rig.camera);
   let width = innerWidth, height = innerHeight;
@@ -79,10 +84,11 @@ async function boot(): Promise<void> {
   // The people arrive after the kits; a few steps of the sea settle the boats before anyone sees them.
   for (let i = 0; i < 300 && !play.peopleReady; i++) await new Promise((r) => setTimeout(r, 20));
   play.advance(1);
-  play.render(STEP, 1, width, height);
+  play.prepareFrame(STEP, 1, width, height);
   load.complete('world');
   load.begin('warm');
   await pipe.prewarm({ includeHidden: true, sliceMs: 60, onProgress: (done, total) => load.set('warm', done / Math.max(1, total)) });
+  play.render(STEP, 1, width, height);
   load.finish();
 
   loop = new EngineLoop({
@@ -93,8 +99,8 @@ async function boot(): Promise<void> {
   addEventListener('visibilitychange', () => {
     if (document.hidden) play.pause(true);
   });
-  // The title has its own tune: it starts with the first tap or key, wherever that lands.
-  for (const type of ['click', 'keydown'] as const) addEventListener(type, () => sound.start(), { once: true });
+  // The title has its own tune: it starts with the first tap, drag or key, wherever that lands.
+  for (const type of ['pointerdown', 'click', 'keydown'] as const) addEventListener(type, () => sound.start(), { once: true });
   // Every button answers while the other thumb steers.
   delegateTaps(document.body);
   play.toTitle();
