@@ -1,0 +1,19 @@
+remote: 
+remote: Create a pull request for 'wip/tether-review-game-job-ui2' on GitHub by visiting:        
+remote:      https://github.com/pydron-bot/fresnel-engine/pull/new/wip/tether-review-game-job-ui2        
+remote: 
+ghjob: wip/tether-review-game-job-ui2 e175b5f https://github.com/pydron-bot/fresnel-engine/actions/runs/51640195883
+result: completed success
+---- uidesk: success (@@@ exit 0), log: /tmp/scratch/ci-results/job-tether-review-game-ui2-uidesk.log
+UI typed mike in #room-name -> mike tactical map open: true
+UI at the close button [960.703125,322.5,74.296875,"",1280,760]
+UI closed true
+UI typed mike in #auth-room -> mike tactical map open: true
+UI at the close button [960.703125,322.5,74.296875,"",1280,760]
+UI closed true
+UI frontier open true map before terminal
+UI FAILED STEP frontier locator.boundingBox: Timeout 60000ms exceeded. Call log: - waiting for locator('.lat-node[data-map=yard] circle') 
+UI coach {"shown":true,"text":"FIRST SORTIE · 0/5SkipJump or Vault CoverPress SPACE near lo","screen":"playing","cls":"in-game"}
+UI coach after quitting to the menu {"shown":true,"text":"FIRST SORTIE · 0/5SkipJump or Vault CoverPress SPACE near lo","screen":"menu","cls":""}
+UI bound forward to T: {"forward":"KeyT","back":"KeyS","left":"KeyA","right":"KeyD","jump":"Space","crouch":"KeyC","reload":"KeyR","throw":"KeyG","throwAlt":"KeyB","ability":"KeyF","use":"KeyE","ping":"KeyT","beacon":"KeyN","quickChat":"KeyV","tacticalMap":"KeyM"} any warning Move forwardTMove backS
+UI options mentions dodge on keyboard false weapon keys false

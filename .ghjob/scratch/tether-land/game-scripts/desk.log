@@ -1,0 +1,259 @@
+﻿2026-12-24T17:56:46.9472711Z Current runner version: '2.338.2'
+2026-12-24T17:56:46.9507163Z ##[group]Runner Image Provisioner
+2026-12-24T17:56:46.9508524Z Hosted Compute Agent
+2026-12-24T17:56:46.9509666Z Version: 20261207.648
+2026-12-24T17:56:46.9510736Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+2026-12-24T17:56:46.9512104Z Build Date: 2026-12-07T12:11:09Z
+2026-12-24T17:56:46.9513384Z Worker ID: {73bc5037-89e1-4796-9f32-8149b52a8ae3}
+2026-12-24T17:56:46.9514939Z Region: centralus
+2026-12-24T17:56:46.9516091Z Cloud: Azure
+2026-12-24T17:56:46.9517127Z ##[endgroup]
+2026-12-24T17:56:46.9519961Z ##[group]Operating System
+2026-12-24T17:56:46.9520993Z Ubuntu
+2026-12-24T17:56:46.9521870Z 26.04.1
+2026-12-24T17:56:46.9522868Z LTS
+2026-12-24T17:56:46.9523795Z ##[endgroup]
+2026-12-24T17:56:46.9525065Z ##[group]Runner Image
+2026-12-24T17:56:46.9526238Z Image: ubuntu-26.04
+2026-12-24T17:56:46.9527197Z Version: 20261214.36.1
+2026-12-24T17:56:46.9529511Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md
+2026-12-24T17:56:46.9532491Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36
+2026-12-24T17:56:46.9534342Z ##[endgroup]
+2026-12-24T17:56:46.9536622Z ##[group]GITHUB_TOKEN Permissions
+2026-12-24T17:56:46.9539580Z Contents: read
+2026-12-24T17:56:46.9540812Z Metadata: read
+2026-12-24T17:56:46.9541863Z ##[endgroup]
+2026-12-24T17:56:46.9545384Z Secret source: Actions
+2026-12-24T17:56:46.9547046Z Cache mode: write
+2026-12-24T17:56:46.9548822Z Prepare workflow directory
+2026-12-24T17:56:46.9906955Z Prepare all required actions
+2026-12-24T17:56:46.9976502Z Getting action download info
+2026-12-24T17:56:47.2716033Z Download action repository 'actions/checkout@v4' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+2026-12-24T17:56:47.3842069Z Download action repository 'actions/setup-node@v4' (SHA:49933ea5288caeca8642d1e84afbd3f7d6820020)
+2026-12-24T17:56:47.5622827Z Complete job name: check (uidesk)
+2026-12-24T17:56:47.6487551Z ##[group]Run actions/checkout@v4
+2026-12-24T17:56:47.6488458Z with:
+2026-12-24T17:56:47.6488885Z   fetch-depth: 100
+2026-12-24T17:56:47.6489375Z   repository: pydron-bot/fresnel-engine
+2026-12-24T17:56:47.6493414Z   token: ***
+2026-12-24T17:56:47.6493849Z   ssh-strict: true
+2026-12-24T17:56:47.6494297Z   ssh-user: git
+2026-12-24T17:56:47.6494906Z   persist-credentials: true
+2026-12-24T17:56:47.6495409Z   clean: true
+2026-12-24T17:56:47.6495849Z   sparse-checkout-cone-mode: true
+2026-12-24T17:56:47.6496368Z   fetch-tags: false
+2026-12-24T17:56:47.6496813Z   show-progress: true
+2026-12-24T17:56:47.6497251Z   lfs: false
+2026-12-24T17:56:47.6497657Z   submodules: false
+2026-12-24T17:56:47.6498099Z   set-safe-directory: true
+2026-12-24T17:56:47.6498600Z   allow-unsafe-pr-checkout: false
+2026-12-24T17:56:47.6499352Z ##[endgroup]
+2026-12-24T17:56:47.7603650Z Syncing repository: pydron-bot/fresnel-engine
+2026-12-24T17:56:47.7605872Z ##[group]Getting Git version info
+2026-12-24T17:56:47.7606788Z Working directory is '/home/runner/work/fresnel-engine/fresnel-engine'
+2026-12-24T17:56:47.7607898Z [command]/usr/bin/git version
+2026-12-24T17:56:47.7628792Z git version 2.56.1
+2026-12-24T17:56:47.7653543Z ##[endgroup]
+2026-12-24T17:56:47.7670105Z Temporarily overriding HOME='/home/runner/work/_temp/f5a7c9c8-23c7-4e81-931d-7e3472fd68dc' before making global git config changes
+2026-12-24T17:56:47.7672478Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-24T17:56:47.7675002Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/fresnel-engine/fresnel-engine
+2026-12-24T17:56:47.7745169Z Deleting the contents of '/home/runner/work/fresnel-engine/fresnel-engine'
+2026-12-24T17:56:47.7750423Z ##[group]Initializing the repository
+2026-12-24T17:56:47.7755552Z [command]/usr/bin/git init /home/runner/work/fresnel-engine/fresnel-engine
+2026-12-24T17:56:47.7876263Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-24T17:56:47.7878470Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-24T17:56:47.7880356Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-24T17:56:47.7881618Z hint: call:
+2026-12-24T17:56:47.7882293Z hint:
+2026-12-24T17:56:47.7883111Z hint: 	git config --global init.defaultBranch <name>
+2026-12-24T17:56:47.7884125Z hint:
+2026-12-24T17:56:47.7885307Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-24T17:56:47.7886844Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-24T17:56:47.7888106Z hint:
+2026-12-24T17:56:47.7888822Z hint: 	git branch -m <name>
+2026-12-24T17:56:47.7889787Z hint:
+2026-12-24T17:56:47.7891174Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-24T17:56:47.7893665Z Initialized empty Git repository in /home/runner/work/fresnel-engine/fresnel-engine/.git/
+2026-12-24T17:56:47.7906213Z [command]/usr/bin/git remote add origin https://github.com/pydron-bot/fresnel-engine
+2026-12-24T17:56:47.7968360Z ##[endgroup]
+2026-12-24T17:56:47.7969695Z ##[group]Disabling automatic garbage collection
+2026-12-24T17:56:47.7972723Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-24T17:56:47.8011637Z ##[endgroup]
+2026-12-24T17:56:47.8013027Z ##[group]Setting up auth
+2026-12-24T17:56:47.8021024Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-24T17:56:47.8077408Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-24T17:56:47.8546441Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-24T17:56:47.8586161Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-24T17:56:47.8868223Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-24T17:56:47.8907368Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-24T17:56:47.9194106Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-24T17:56:47.9242683Z ##[endgroup]
+2026-12-24T17:56:47.9257487Z ##[group]Fetching the repository
+2026-12-24T17:56:47.9259195Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=100 origin +c06f9581cd7fbdc2e13f7876592fea07650ff0be:refs/remotes/origin/wip/tether-review-game-job-ui
+2026-12-24T17:56:52.7649395Z From https://github.com/pydron-bot/fresnel-engine
+2026-12-24T17:56:52.7651948Z  * [new ref]         c06f9581cd7fbdc2e13f7876592fea07650ff0be -> origin/wip/tether-review-game-job-ui
+2026-12-24T17:56:52.7656380Z ##[endgroup]
+2026-12-24T17:56:52.7665089Z ##[group]Determining the checkout info
+2026-12-24T17:56:52.7666964Z ##[endgroup]
+2026-12-24T17:56:52.7667608Z [command]/usr/bin/git sparse-checkout disable
+2026-12-24T17:56:52.7725640Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-24T17:56:52.7759811Z ##[group]Checking out the ref
+2026-12-24T17:56:52.7768639Z [command]/usr/bin/git checkout --progress --force -B wip/tether-review-game-job-ui refs/remotes/origin/wip/tether-review-game-job-ui
+2026-12-24T17:56:53.3750468Z Switched to a new branch 'wip/tether-review-game-job-ui'
+2026-12-24T17:56:53.3766276Z branch 'wip/tether-review-game-job-ui' set up to track 'origin/wip/tether-review-game-job-ui'.
+2026-12-24T17:56:53.3852323Z ##[endgroup]
+2026-12-24T17:56:53.3903833Z [command]/usr/bin/git log -1 --format=%H
+2026-12-24T17:56:53.3930388Z c06f9581cd7fbdc2e13f7876592fea07650ff0be
+2026-12-24T17:56:53.4191146Z ##[group]Run actions/setup-node@v4
+2026-12-24T17:56:53.4191533Z with:
+2026-12-24T17:56:53.4191789Z   node-version: 24
+2026-12-24T17:56:53.4192043Z   cache: npm
+2026-12-24T17:56:53.4192488Z   always-auth: false
+2026-12-24T17:56:53.4192771Z   check-latest: false
+2026-12-24T17:56:53.4195960Z   token: ***
+2026-12-24T17:56:53.4196231Z ##[endgroup]
+2026-12-24T17:56:53.5641841Z Found in cache @ /opt/hostedtoolcache/node/24.24.0/x64
+2026-12-24T17:56:53.5646248Z (node:2405) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-24T17:56:53.5647054Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-24T17:56:53.5649650Z ##[group]Environment details
+2026-12-24T17:56:53.9588819Z node: v24.24.0
+2026-12-24T17:56:53.9589380Z npm: 11.21.3
+2026-12-24T17:56:53.9589788Z yarn: 1.22.22
+2026-12-24T17:56:53.9591170Z ##[endgroup]
+2026-12-24T17:56:53.9613942Z [command]/opt/hostedtoolcache/node/24.24.0/x64/bin/npm config get cache
+2026-12-24T17:56:54.1218854Z /home/runner/.npm
+2026-12-24T17:56:54.2916116Z Cache hit for: node-cache-Linux-x64-npm-ffac253a0cabefcb07170bf54cc84a7e17f32a2d03aad6ab7315a5e60a497350
+2026-12-24T17:56:54.3020663Z (node:2405) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+2026-12-24T17:56:55.1378972Z Received 25971555 of 25971555 (100.0%), 36.4 MBs/sec
+2026-12-24T17:56:55.1380923Z Cache Size: ~25 MB (25971555 B)
+2026-12-24T17:56:55.1415567Z [command]/usr/bin/tar -xf /home/runner/work/_temp/efa62042-7394-410f-8ddb-9bc1392be47b/cache.tzst -P -C /home/runner/work/fresnel-engine/fresnel-engine --use-compress-program unzstd
+2026-12-24T17:56:55.2024287Z Cache restored successfully
+2026-12-24T17:56:55.2039980Z Cache restored from key: node-cache-Linux-x64-npm-ffac253a0cabefcb07170bf54cc84a7e17f32a2d03aad6ab7315a5e60a497350
+2026-12-24T17:56:55.2345594Z ##[group]Run npm ci
+2026-12-24T17:56:55.2345942Z [36;1mnpm ci[0m
+2026-12-24T17:56:55.2396298Z shell: /usr/bin/bash -e {0}
+2026-12-24T17:56:55.2396605Z ##[endgroup]
+2026-12-24T17:56:58.0429063Z 
+2026-12-24T17:56:58.0436768Z added 65 packages, and audited 66 packages in 3s
+2026-12-24T17:56:58.0437160Z 
+2026-12-24T17:56:58.0437422Z 15 packages are looking for funding
+2026-12-24T17:56:58.0437785Z   run `npm fund` for details
+2026-12-24T17:56:58.0510745Z 
+2026-12-24T17:56:58.0511431Z 4 vulnerabilities (1 moderate, 1 high, 2 critical)
+2026-12-24T17:56:58.0511958Z 
+2026-12-24T17:56:58.0512448Z To address all issues (including breaking changes), run:
+2026-12-24T17:56:58.0513134Z   npm audit fix --force
+2026-12-24T17:56:58.0513423Z 
+2026-12-24T17:56:58.0513672Z Run `npm audit` for details.
+2026-12-24T17:56:58.0522433Z npm warn install-scripts 1 package has install scripts not yet covered by allowScripts:
+2026-12-24T17:56:58.0523910Z npm warn install-scripts   esbuild@0.25.12 (postinstall: node install.js)
+2026-12-24T17:56:58.0525053Z npm warn install-scripts
+2026-12-24T17:56:58.0526326Z npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
+2026-12-24T17:56:58.1090171Z ##[group]Run npx playwright install chromium
+2026-12-24T17:56:58.1090611Z [36;1mnpx playwright install chromium[0m
+2026-12-24T17:56:58.1091229Z [36;1mprobe() { node --input-type=module -e "import {chromium} from 'playwright'; await (await chromium.launch()).close()"; }[0m
+2026-12-24T17:56:58.1091907Z [36;1mprobe || { npx playwright install-deps chromium; probe; }[0m
+2026-12-24T17:56:58.1131718Z shell: /usr/bin/bash -e {0}
+2026-12-24T17:56:58.1132005Z ##[endgroup]
+2026-12-24T17:56:58.9149816Z Downloading Chrome for Testing 153.0.8010.12 (playwright chromium v1243) from https://cdn.playwright.dev/builds/cft/153.0.8010.12/linux64/chrome-linux64.zip
+2026-12-24T17:56:59.3315586Z |                                                                                |   0% of 186.8 MiB
+2026-12-24T17:56:59.6382680Z |■■■■■■■■                                                                        |  10% of 186.8 MiB
+2026-12-24T17:56:59.8124582Z |■■■■■■■■■■■■■■■■                                                                |  20% of 186.8 MiB
+2026-12-24T17:57:00.1655510Z |■■■■■■■■■■■■■■■■■■■■■■■■                                                        |  30% of 186.8 MiB
+2026-12-24T17:57:00.4250909Z |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                                                |  40% of 186.8 MiB
+2026-12-24T17:57:00.7397659Z |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                                        |  50% of 186.8 MiB
+2026-12-24T17:57:01.0142043Z |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                                |  60% of 186.8 MiB
+2026-12-24T17:57:01.4415611Z |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                        |  70% of 186.8 MiB
+2026-12-24T17:57:01.7279893Z |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                |  80% of 186.8 MiB
+2026-12-24T17:57:02.0991420Z |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■        |  90% of 186.8 MiB
+2026-12-24T17:57:02.4077561Z |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■| 100% of 186.8 MiB
+2026-12-24T17:57:05.1910574Z Chrome for Testing 153.0.8010.12 (playwright chromium v1243) downloaded to /home/runner/.cache/ms-playwright/chromium-1243
+2026-12-24T17:57:05.1915385Z Downloading FFmpeg (playwright ffmpeg v1011) from https://cdn.playwright.dev/dbazure/download/playwright/builds/ffmpeg/1011/ffmpeg-linux.zip
+2026-12-24T17:57:05.5716259Z |                                                                                |   0% of 2.3 MiB
+2026-12-24T17:57:05.6046836Z |■■■■■■■■                                                                        |  10% of 2.3 MiB
+2026-12-24T17:57:05.6175087Z |■■■■■■■■■■■■■■■■                                                                |  20% of 2.3 MiB
+2026-12-24T17:57:05.6266923Z |■■■■■■■■■■■■■■■■■■■■■■■■                                                        |  30% of 2.3 MiB
+2026-12-24T17:57:05.6314212Z |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                                                |  40% of 2.3 MiB
+2026-12-24T17:57:05.6342303Z |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                                        |  50% of 2.3 MiB
+2026-12-24T17:57:05.6410369Z |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                                |  60% of 2.3 MiB
+2026-12-24T17:57:05.6441757Z |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                        |  70% of 2.3 MiB
+2026-12-24T17:57:05.6455122Z |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                |  80% of 2.3 MiB
+2026-12-24T17:57:05.6475974Z |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■        |  90% of 2.3 MiB
+2026-12-24T17:57:05.6486359Z |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■| 100% of 2.3 MiB
+2026-12-24T17:57:05.7062621Z FFmpeg (playwright ffmpeg v1011) downloaded to /home/runner/.cache/ms-playwright/ffmpeg-1011
+2026-12-24T17:57:05.7066788Z Downloading Chrome Headless Shell 153.0.8010.12 (playwright chromium-headless-shell v1243) from https://cdn.playwright.dev/builds/cft/153.0.8010.12/linux64/chrome-headless-shell-linux64.zip
+2026-12-24T17:57:06.1324152Z |                                                                                |   0% of 114.3 MiB
+2026-12-24T17:57:06.2431496Z |■■■■■■■■                                                                        |  10% of 114.3 MiB
+2026-12-24T17:57:06.3210186Z |■■■■■■■■■■■■■■■■                                                                |  20% of 114.3 MiB
+2026-12-24T17:57:06.3807565Z |■■■■■■■■■■■■■■■■■■■■■■■■                                                        |  30% of 114.3 MiB
+2026-12-24T17:57:06.4461783Z |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                                                |  40% of 114.3 MiB
+2026-12-24T17:57:06.5240375Z |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                                        |  50% of 114.3 MiB
+2026-12-24T17:57:06.5809586Z |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                                |  60% of 114.3 MiB
+2026-12-24T17:57:06.6934198Z |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                        |  70% of 114.3 MiB
+2026-12-24T17:57:06.7387037Z |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                |  80% of 114.3 MiB
+2026-12-24T17:57:06.8173800Z |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■        |  90% of 114.3 MiB
+2026-12-24T17:57:06.8903152Z |■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■| 100% of 114.3 MiB
+2026-12-24T17:57:08.9946372Z Chrome Headless Shell 153.0.8010.12 (playwright chromium-headless-shell v1243) downloaded to /home/runner/.cache/ms-playwright/chromium_headless_shell-1243
+2026-12-24T17:57:10.5252202Z ##[group]Run cp .ghjob/pages.yml .github/workflows/pages.yml; mkdir -p /tmp/scratch; [ ! -d .ghjob/scratch ] || cp -r .ghjob/scratch/. /tmp/scratch/; touch /tmp/started; sleep 1
+2026-12-24T17:57:10.5253426Z [36;1mcp .ghjob/pages.yml .github/workflows/pages.yml; mkdir -p /tmp/scratch; [ ! -d .ghjob/scratch ] || cp -r .ghjob/scratch/. /tmp/scratch/; touch /tmp/started; sleep 1[0m
+2026-12-24T17:57:10.5254310Z [36;1mecho "@@@ start"; code=0; bash .ghjob/uidesk.sh 2>&1 || code=$?; echo "@@@ exit $code"[0m
+2026-12-24T17:57:10.5255359Z [36;1mfind /tmp/scratch -newer /tmp/started -type f \( -name '*.log' -o -name '*.txt' -o -name '*.json' \) | sort | head -60 | while read -r f; do[0m
+2026-12-24T17:57:10.5256017Z [36;1m  echo "@@@ file $f"; tail -n 150 "$f" | cut -c1-1000; done[0m
+2026-12-24T17:57:10.5256359Z [36;1mexit $code[0m
+2026-12-24T17:57:10.5293067Z shell: /usr/bin/bash -e {0}
+2026-12-24T17:57:10.5293341Z ##[endgroup]
+2026-12-24T17:57:11.5469127Z @@@ start
+2026-12-24T17:57:18.6431625Z - Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+2026-12-24T17:57:18.6433614Z - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+2026-12-24T17:57:18.6435036Z [32m✓ built in 6.62s[39m
+2026-12-24T18:01:49.3762696Z UI typed mike in #room-name -> mike tactical map open: true
+2026-12-24T18:01:49.3763339Z UI FAILED STEP typing page.click: Timeout 60000ms exceeded.
+2026-12-24T18:01:49.3763949Z Call log:
+2026-12-24T18:01:49.3764381Z   - waiting for locator('.tac-close')
+2026-12-24T18:01:49.3765677Z     - locator resolved to <button type="button" class="tac-close" aria-label="Close">ESC / M</button>
+2026-12-24T18:01:49.3766525Z   - attempting click action
+2026-12-24T18:01:49.3767472Z     2 × waiting for element to be visible, enabled and stable
+2026-12-24T18:01:49.3768048Z       - element is vis
+2026-12-24T18:01:49.3768741Z UI FAILED STEP frontier page.click: Timeout 60000ms exceeded.
+2026-12-24T18:01:49.3769438Z Call log:
+2026-12-24T18:01:49.3769916Z   - waiting for locator('#frontier-open')
+2026-12-24T18:01:49.3771247Z     - locator resolved to <button id="frontier-open" title="Cassius Frontier sector war map">…</button>
+2026-12-24T18:01:49.3772276Z   - attempting click action
+2026-12-24T18:01:49.3773163Z     2 × waiting for element to be visible, enabled and stable
+2026-12-24T18:01:49.3773850Z       - element 
+2026-12-24T18:01:49.3774591Z UI FAILED STEP sortie page.click: Timeout 60000ms exceeded.
+2026-12-24T18:01:49.3775576Z Call log:
+2026-12-24T18:01:49.3776084Z   - waiting for locator('#btn-sortie')
+2026-12-24T18:01:49.3777426Z     - locator resolved to <button id="btn-sortie" title="60-second playable first-sortie guide">…</button>
+2026-12-24T18:01:49.3778407Z   - attempting click action
+2026-12-24T18:01:49.3779152Z     2 × waiting for element to be visible, enabled and stable
+2026-12-24T18:01:49.3779772Z       - element 
+2026-12-24T18:01:49.3780555Z UI FAILED STEP m while paused etc page.click: Timeout 60000ms exceeded.
+2026-12-24T18:01:49.3781251Z Call log:
+2026-12-24T18:01:49.3781712Z   - waiting for locator('#settings-open')
+2026-12-24T18:01:49.3782806Z     - locator resolved to <button id="settings-open" aria-label="Options">…</button>
+2026-12-24T18:01:49.3783637Z   - attempting click action
+2026-12-24T18:01:49.3784445Z     2 × waiting for element to be visible, enabled and stable
+2026-12-24T18:01:49.3785387Z       - element is not visible
+2026-12-24T18:01:49.3785849Z     
+2026-12-24T18:01:49.3786215Z @@@ exit 0
+2026-12-24T18:01:49.3933947Z Post job cleanup.
+2026-12-24T18:01:49.5193383Z (node:2820) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-24T18:01:49.5194250Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-24T18:01:49.5198371Z Cache hit occurred on the primary key node-cache-Linux-x64-npm-ffac253a0cabefcb07170bf54cc84a7e17f32a2d03aad6ab7315a5e60a497350, not saving cache.
+2026-12-24T18:01:49.5386661Z Post job cleanup.
+2026-12-24T18:01:49.6285003Z [command]/usr/bin/git version
+2026-12-24T18:01:49.6334220Z git version 2.56.1
+2026-12-24T18:01:49.6376090Z Temporarily overriding HOME='/home/runner/work/_temp/dbbf586e-468b-4c5d-8d00-59872f70c794' before making global git config changes
+2026-12-24T18:01:49.6377722Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-24T18:01:49.6381667Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/fresnel-engine/fresnel-engine
+2026-12-24T18:01:49.6422460Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-24T18:01:49.6459398Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-24T18:01:49.6776866Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-24T18:01:49.6808623Z http.https://github.com/.extraheader
+2026-12-24T18:01:49.6824495Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+2026-12-24T18:01:49.6877253Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-24T18:01:49.7377439Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-24T18:01:49.7444428Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-24T18:01:49.7977724Z Cleaning up orphan processes
+2026-12-24T18:01:49.8379669Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/

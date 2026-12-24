@@ -1,0 +1,19 @@
+remote: 
+remote: Create a pull request for 'wip/tether-review-game-job-sim3' on GitHub by visiting:        
+remote:      https://github.com/pydron-bot/fresnel-engine/pull/new/wip/tether-review-game-job-sim3        
+remote: 
+ghjob: wip/tether-review-game-job-sim3 d559742 https://github.com/pydron-bot/fresnel-engine/actions/runs/51640153978
+result: completed success
+---- sim3: success (@@@ exit 0), log: /tmp/scratch/ci-results/job-tether-review-game-sim3-sim3.log
+PROBE TANKBOT seed 1 shells 39 kills 0 aimed within 3.4 deg of any enemy 6 mean angle off deg 11
+PROBE TANKBOT seed 2 shells 39 kills 0 aimed within 3.4 deg of any enemy 11 mean angle off deg 8
+PROBE TANKBOT seed 3 shells 46 kills 0 aimed within 3.4 deg of any enemy 5 mean angle off deg 15
+ [32m✓[39m tests/tethered/zzprobe3.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 30306[2mms[22m[39m
+   [33m[2m✓[22m[39m pings [33m 7225[2mms[22m[39m
+   [33m[2m✓[22m[39m tank bots [33m 23080[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m1 passed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[32m2 passed[39m[22m[90m (2)[39m
+[2m   Start at [22m 18:08:31
+[2m   Duration [22m 31.01s[2m (transform 373ms, setup 0ms, collect 440ms, tests 30.31s, environment 0ms, prepare 56ms)[22m
+
