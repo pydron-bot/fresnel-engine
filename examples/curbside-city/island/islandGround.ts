@@ -3,23 +3,25 @@
  * Lake): one big plane painted from the map's baked distance fields (`islandField.ts`): lush patchy grass with a pale
  * rim at the shore, the beach's sand going dark and wet at the waterline, the swash and its lace of foam, breakers,
  * the sea (or a lake) from turquoise shallows over a rippled sandy bed with seagrass and dancing caustics to deep
- * blue, the sky's sheen and the sun's glitter on it; on a country map the grounds of `ruralGlsl.ts` (forest floor,
- * open woods, meadow, gravel, packed dirt, the lawns round the homes and the verges stamped by `countryGround.ts`).
+ * blue, the sky's sheen and the sun's glitter on it; by night dark, with the moon's path and
+ * the town's lights lying on it, and at its far edge the sky's own colour there (`seaHorizon`), so no line shows; on a
+ * country map the grounds of `ruralGlsl.ts` (forest floor, open woods, meadow, gravel, packed dirt, the lawns round the homes and the verges stamped by `countryGround.ts`).
  * The paving draws over it (`islandPaving.ts`).
  */
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { addWorldLight, worldLight, type CityMapFile } from '../../../src/kits/urban/index';
+import { lampGlints } from '../../../src/world/lampStreaks';
 import { cityYardColour, type CityAo } from './cityGround';
 import { islandGrass, ruralGround } from './grassTsl';
 import { bakeIslandField, RURAL, RURAL_CELL, isRuralKind, landKind, type IslandField } from './islandField';
 import type { RoadGraph } from './roadGraph';
-import { islandEnv, islandWake, srgb, ubBand, ubCloudShade, ubFbm, ubGlint, ubMist, ubMistColour, ubNoise, type N } from './ubTsl';
+import { islandEnv, islandWake, seaHorizon, srgb, ubBand, ubCloudShade, ubFbm, ubGlint, ubMist, ubMistColour, ubNoise, type N } from './ubTsl';
 import { WAVE_PERIOD } from './waterline';
 import { placeFor } from '../places/index';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const { abs, cameraPosition, clamp, dot, exp, float, floor, fract, fwidth, If, ivec2, max, mix, normalize, pow, positionWorld, property, select, sin, smoothstep, step, texture, textureLoad, vec2, vec3, vec4 } = TSL as any;
+const { abs, cameraPosition, clamp, dot, exp, float, floor, fract, fwidth, If, ivec2, length, max, min, mix, normalize, pow, positionView, positionWorld, property, reflect, select, sin, smoothstep, step, texture, textureLoad, vec2, vec3, vec4 } = TSL as any;
 
 /** The plane's side, m: well past the fog in every view, so the sea meets the sky. */
 const SEA_SIZE = 6000;
@@ -139,6 +141,41 @@ function foamLace(w: N): N {
   return smoothstep(0.32, 0.72, a.mul(0.65).add(b.mul(0.35)));
 }
 
+/**
+ * The lights that lie on the sea at night at `w`, `off` metres from the shore, its surface tilted by `n`, seen along
+ * `v`: the moon's broken path, the lamps along the quay, drawn out toward the viewer, and the lit town across the
+ * water, whose columns of light reach in from the horizon.
+ */
+const nightLights = TSL.Fn(([w, off, n, v, waves]: [N, N, N, N, N]): N => {
+  const t = worldLight.time;
+  const flat = length(w.sub(cameraPosition.xz)).toVar();
+  const fine = float(1).sub(smoothstep(25, 90, flat)).toVar();
+  // Wavelets, longer across the view with distance so that they do not turn to grain.
+  const rip = ubNoise(w.mul(2.3).add(vec2(t.mul(0.7), t.mul(-0.4)))).mul(fine).add(ubNoise(w.mul(vec2(0.55, 0.62)).sub(vec2(t.mul(0.3), t.mul(-0.35)))).mul(float(1).sub(fine.mul(0.5)))).div(float(1).add(fine.mul(0.5))).toVar();
+  const fleck = smoothstep(0.52, 0.78, rip).toVar();
+  const moon = seaHorizon.light;
+  const back = reflect(v.negate(), normalize(n.add(vec3(rip.sub(0.5).mul(0.24), 0, waves.sub(0.5).mul(0.24))))).toVar();
+  // Spread more up and down than sideways, as a path on moving water is.
+  const side = back.x.mul(moon.z).sub(back.z.mul(moon.x)).toVar();
+  const rise = back.y.sub(moon.y).toVar();
+  const ahead = step(0, back.x.mul(moon.x).add(back.z.mul(moon.z)));
+  const path = exp(side.mul(side).mul(-26).sub(rise.mul(rise).mul(5))).mul(ahead).mul(step(0.02, moon.y));
+  const sum = vec3(0.5, 0.64, 0.95).mul(path).mul(fleck.mul(0.62).add(0.05)).toVar();
+  If(off.lessThan(20).and(flat.lessThan(80)), () => {
+    const q = w.add(vec2(rip.sub(0.5).mul(1.3), waves.sub(0.5).mul(1.3)));
+    sum.addAssign(worldLight.lampColor.mul(min(lampGlints(q), 1.2)).mul(fleck.mul(0.75).add(0.3)));
+  });
+  If(seaHorizon.clear.greaterThan(0.02), () => {
+    const to = w.sub(cameraPosition.xz).div(max(flat, 0.1));
+    const angle = (TSL.atan as N)(to.x, to.y).toVar();
+    const column = ubNoise(vec2(angle.mul(46).add(rip.mul(0.5)), 3.7)).mul(0.6).add(ubNoise(vec2(angle.mul(131).add(rip), 9.1)).mul(0.4)).toVar();
+    const reachIn = smoothstep(26, 190, flat);
+    const tint = mix(vec3(1, 0.56, 0.24), vec3(0.6, 0.62, 1), smoothstep(0.5, 0.6, ubNoise(vec2(angle.mul(23), 21.5))));
+    sum.addAssign(tint.mul(smoothstep(0.5, 0.82, column)).mul(reachIn).mul(fleck.mul(0.5).add(0.22)).mul(seaHorizon.clear).mul(0.55));
+  });
+  return sum;
+});
+
 export interface IslandGround {
   mesh: THREE.Mesh;
   field: IslandField;
@@ -180,6 +217,9 @@ export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: str
   const { quay } = placeFor(map.id).ground;
   if (quay) mat.userData.quaySurface = true;
   const glow = property('vec3', 'islGroundGlow');
+  /** How much of the pixel is water, and the lights that lie on it (added over the haze: they carry through it). */
+  const isSea = property('float', 'islSea');
+  const lights = property('vec3', 'islSeaLights');
   const night = worldLight.night;
   const time = worldLight.time;
   const skyTint = worldLight.skyTint;
@@ -215,6 +255,8 @@ export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: str
   const colour = TSL.Fn(() => {
     const w = positionWorld.xz.toVar();
     glow.assign(vec3(0));
+    isSea.assign(0);
+    lights.assign(vec3(0));
     const uv = w.sub(origin).div(fsize);
     const inField = uv.x.greaterThan(0).and(uv.y.greaterThan(0)).and(uv.x.lessThan(1)).and(uv.y.lessThan(1));
     const fd = select(inField, texture(tex, uv).rg, vec2(-200, -200)).toVar();
@@ -291,6 +333,9 @@ export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: str
         sea.assign(mix(sea, mix(wetSand, srgb(0.45, 0.78, 0.7), 0.3), float(1).sub(smoothstep(0, 1.5, off)).mul(beachK).mul(0.6)));
         const waves = ubNoise(w.mul(0.3).add(vec2(time.mul(0.22), time.mul(0.08)))).mul(0.6).add(ubNoise(w.mul(0.9).sub(vec2(time.mul(0.35), time.mul(-0.12)))).mul(0.4)).toVar();
         sea.mulAssign(waves.mul(0.12).add(0.93));
+        // At night the water is dark, what little it shows of the bottom only by the shore; the light on it is the
+        // sky's, the moon's and the town's (below).
+        sea.mulAssign(mix(vec3(1), mix(vec3(0.34, 0.27, 0.32), vec3(0.2, 0.13, 0.2), smoothstep(2, 26, off)), night));
         // Phase 6: the bodies' wake (`WaterDisturbers`): its slope tilts the surface, its height shades it.
         const wake = vec2(0).toVar();
         If(islandWake.on.greaterThan(0), () => {
@@ -337,6 +382,9 @@ export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: str
         const fres = pow(float(1).sub(max(dot(n, v), 0)), 5).mul(0.5).add(0.03);
         const calm = float(1).sub(foam);
         glow.addAssign(seaK.mul(calm).mul(skyTint).mul(waves.mul(0.03).add(0.03).add(fres)).mul(float(1).sub(night.mul(0.85))));
+        If(night.greaterThan(0.02), () => {
+          lights.assign(nightLights(w, off, n, v, waves).mul(night).mul(calm).mul(seaK));
+        });
         If(night.lessThan(0.98), () => {
           const rip = vec2(ubNoise(w.mul(3.1).add(vec2(time.mul(0.9), 0))), ubNoise(w.mul(3.7).sub(vec2(0, time.mul(0.8))).add(7))).sub(0.5);
           const ns = normalize(n.add(vec3(rip.x, 0, rip.y).mul(0.35)));
@@ -355,10 +403,21 @@ export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: str
       });
     }
     out.mulAssign(mix(ubCloudShade(w), 1, water.mul(0.5)));
+    isSea.assign(water);
     return vec4(out, 1);
   });
   mat.colorNode = colour();
   mat.emissiveNode = glow;
+  // The land fades into the fog as everything does; the sea into what the sky shows where the two meet.
+  mat.setupFog = (builder: THREE.NodeBuilder, lit: N): N => {
+    if (!(builder as N).fogNode) return lit;
+    const c = vec4(lit).toVar();
+    const f = smoothstep(seaHorizon.near, seaHorizon.reach, positionView.z.negate()).toVar();
+    const to = normalize(positionWorld.xz.sub(cameraPosition.xz));
+    const sun = max(dot(to, seaHorizon.sun), 0).toVar();
+    const far = mix(seaHorizon.land, mix(seaHorizon.away, seaHorizon.toward, sun.mul(sun)), isSea);
+    return vec4(mix(c.rgb, far, f).add(lights.mul(float(1).sub(f.mul(0.45)))), c.a);
+  };
   addWorldLight(mat, { sirens: true, blasts: true });
   // In cells (6.10.1): one quad 6 km across lost the depth across it in the low views' clipping, so the paving 7 cm
   // above it (no depth writes, drawn after it) failed its depth test and the bridges vanished into the sea.

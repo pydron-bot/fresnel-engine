@@ -1,0 +1,1 @@
+{"pages": [{"map": "city", "backend": "webgpu", "tier": "high", "shots": [{"name": "n-sea", "hour": 22, "car": "sedan", "at": [532, -60, 1.5707963267948966], "pitch": 0.12, "skip": 20}, {"name": "n-dusk", "hour": 18.8, "car": "sedan", "at": [532, -60, 1.5707963267948966], "pitch": 0.12, "skip": 20}], "tag": "hi-", "dpr": 1}]}
