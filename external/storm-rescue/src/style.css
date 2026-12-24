@@ -127,10 +127,19 @@ select { font: inherit; color: var(--paper); background: #12303f; border: 1px so
 body[data-device='touch'] #instruments { top: calc(var(--t) + 56px); bottom: auto; width: 128px; padding: 8px 10px; gap: 3px; border-radius: 13px; }
 body[data-device='touch'] #speed b { font-size: 23px; } body[data-device='touch'] .gauge { grid-template-columns: 40px 1fr; font-size: 11px; }
 body[data-device='touch'] #aboard span { width: 23px; height: 23px; } body[data-device='touch'] #chart, body[data-device='touch'] #cold { width: 108px; } body[data-device='touch'] #chart { height: 108px; } body[data-device='touch'] #cold { top: calc(var(--t) + 118px); }
-body[data-device='touch'] #radio { width: min(400px, calc(100vw - 440px)); grid-template-columns: 46px 1fr; gap: 10px; padding: 8px 12px 8px 8px; border-radius: 14px; }
+body[data-device='touch'] #radio { min-width: 0; width: min(380px, calc(100vw - 448px)); grid-template-columns: 46px 1fr; gap: 10px; padding: 8px 12px 8px 8px; border-radius: 14px; }
 body[data-device='touch'] #radio-face { width: 46px; height: 46px; border-radius: 11px; } body[data-device='touch'] #radio p { font-size: 13.5px; }
 @media (max-height: 460px) {
-  body[data-device='touch'] #cold { top: var(--t); right: calc(var(--r) + 118px); width: 96px; }
+  #compass { width: min(320px, 42vw); }
+  body[data-device='touch'] #cold { top: calc(var(--t) + 74px); left: 50%; right: auto; transform: translateX(-50%); width: auto; max-width: calc(100vw - var(--l) - var(--r) - 240px); display: flex; gap: 6px; }
+  body[data-device='touch'] #cold div { padding: 3px 8px 4px; font-size: 10.5px; white-space: nowrap; }
+  body[data-device='touch'] #hud:has(#cold:not([hidden])) #notice { top: calc(var(--t) + 112px); }
+  body[data-device='touch'] #radio { width: min(340px, calc(100vw - 520px)); grid-template-columns: 40px 1fr; gap: 8px; padding: 6px 10px 6px 6px; }
+  body[data-device='touch'] #radio-face { width: 40px; height: 40px; }
+  body[data-device='touch'] #radio p { font-size: 12px; min-height: 2.2em; }
+  @media (max-width: 740px) {
+    body[data-device='touch'] #radio { bottom: calc(var(--b) + 92px); width: min(290px, calc(100vw - 2 * var(--l) - 210px)); }
+  }
   .panel { gap: 11px; } h1 { font-size: 50px; } .brand p { margin-top: 6px; } #objective { font-size: 14px; top: calc(var(--t) + 40px); } #notice { top: calc(var(--t) + 72px); font-size: 13px; }
   .panel[data-panel='choice'] { padding-top: 14px; } .cards svg { height: 74px; } .cards { grid-template-columns: repeat(2, minmax(0, 290px)); } .cards button { padding: 9px 14px 11px; gap: 4px; border-radius: 15px; } .cards span { font-size: 13px; line-height: 1.3; } .cards b { font-size: 18px; }
   .rows label { min-height: 38px; } .panel nav button { min-height: 44px; font-size: 15px; } #hold svg { width: 58px; height: 58px; } .panel[data-panel='title'], .panel[data-panel='loading'] { padding-bottom: calc(var(--b) + 12px); }
@@ -140,11 +149,19 @@ body[data-device='touch'] #radio-face { width: 46px; height: 46px; border-radius
 /* Too narrow for the instruments beside the radio. */
 @media (max-width: 760px) { #instruments { top: calc(var(--t) + 56px); bottom: auto; width: 150px; padding: 8px 10px; gap: 3px; } #aboard span { width: 26px; height: 26px; } }
 @media (orientation: portrait) and (max-width: 720px) {
-  #compass { width: 46vw; } #objective { top: calc(var(--t) + 186px); max-width: 88vw; width: max-content; font-size: 15px; } #chart, body[data-device='touch'] #chart { width: 92px; height: 92px; } #cold, body[data-device='touch'] #cold { width: 104px; top: calc(var(--t) + 102px); } #instruments, body[data-device='touch'] #instruments { width: 116px; }
+  #compass { left: calc(50% - 18px); width: calc(100vw - 204px); max-width: 240px; }
+  #objective { top: calc(var(--t) + 148px); max-width: 88vw; width: max-content; font-size: 14px; }
+  #chart, body[data-device='touch'] #chart { width: 92px; height: 92px; }
+  #cold, body[data-device='touch'] #cold { width: 108px; top: calc(var(--t) + 98px); gap: 3px; }
+  #cold div { padding: 3px 8px 4px; font-size: 10.5px; }
+  #instruments, body[data-device='touch'] #instruments { width: 116px; }
   /* Below the three people in the water, while they are listed. */
-  #hud:has(#cold:not([hidden])) { --down: 42px; } #objective, #notice { margin-top: var(--down, 0); }
-  #notice { top: calc(var(--t) + 220px); max-width: 88vw; white-space: normal; text-align: center; } #warn { top: 34%; font-size: 15px; }
-  #radio, body[data-device='touch'] #radio { width: calc(100vw - 28px); bottom: calc(var(--b) + 214px); } body[data-device='keyboard'] #radio { bottom: calc(var(--b) + 12px); } body[data-device='keyboard'] #instruments { top: calc(var(--t) + 56px); bottom: auto; }
+  #hud:has(#cold:not([hidden])) { --down: 52px; } #objective, #notice { margin-top: var(--down, 0); }
+  #notice { top: calc(var(--t) + 184px); max-width: 88vw; white-space: normal; text-align: center; font-size: 13px; padding: 5px 12px; }
+  #warn { top: 34%; font-size: 15px; }
+  #radio, body[data-device='touch'] #radio { width: calc(100vw - 28px); bottom: calc(var(--b) + 214px); }
+  body[data-panel='choice'] #radio { bottom: calc(var(--b) + 12px); }
+  body[data-device='keyboard'] #radio { bottom: calc(var(--b) + 12px); } body[data-device='keyboard'] #instruments { top: calc(var(--t) + 56px); bottom: auto; }
   .panel[data-panel='title'] { background: linear-gradient(transparent 20%, rgb(5 16 24 / 0.82) 78%); } .cards { grid-template-columns: 1fr; width: 100%; max-width: 420px; } .cards svg { height: 84px; } .panel[data-panel='choice'] { padding-top: calc(var(--t) + 20px); }
   .panel[data-panel='results'] { justify-content: flex-end; background: linear-gradient(transparent, rgb(5 16 24 / 0.86) 26%); } #end-crew { gap: 7px 10px; } #end-crew svg { width: 32px; height: 32px; } #end-crew b { font-size: 13px; } #end-crew span { font-size: 11.5px; } .end dl { gap: 22px; } .end dd { font-size: 24px; } .end { gap: 10px; }
 }

@@ -65,6 +65,7 @@ export class Controls {
       this.undo.push(() => canvas.removeEventListener(type, fn));
     };
     listen('pointerdown', (e) => {
+      if (this.dragging !== -1) return;
       this.dragging = e.pointerId;
       this.lastX = e.clientX;
       this.lastY = e.clientY;

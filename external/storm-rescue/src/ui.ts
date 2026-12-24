@@ -68,6 +68,7 @@ export class Ui {
   private touch = false;
   private version = '';
   private newer = false;
+  private bootQuality: Settings['quality'] | null = null;
 
   constructor(private readonly act: UiActions) {
     this.buildStrip();
@@ -95,9 +96,19 @@ export class Ui {
     for (const id of ['music', 'effects'] as const) el<HTMLInputElement>(`set-${id}`).addEventListener('input', (e) => act.set({ [id]: Number((e.target as HTMLInputElement).value) / 100 }));
     for (const id of ['haptics', 'shake', 'leftHanded'] as const) el<HTMLInputElement>(`set-${id}`).addEventListener('change', (e) => act.set({ [id]: (e.target as HTMLInputElement).checked }));
     el<HTMLSelectElement>('set-quality').addEventListener('change', (e) => {
-      act.set({ quality: (e.target as HTMLSelectElement).value as Settings['quality'] });
-      el('apply').hidden = false;
+      const quality = (e.target as HTMLSelectElement).value as Settings['quality'];
+      act.set({ quality });
+      el('apply').hidden = this.bootQuality !== null && quality === this.bootQuality;
     });
+    // ActionInput ignores keys on range/select/checkbox inputs, so handle Esc here for both title and pause settings.
+    addEventListener('keydown', (e) => {
+      if (e.code === 'Escape' && this.panel === 'settings') {
+        e.preventDefault();
+        e.stopPropagation();
+        act.tick('back');
+        this.closeSettings();
+      }
+    }, { capture: true });
   }
 
   /** A quick tap on the radio. It lies over the thumbs' area, so it takes nothing away from the stick or the camera. */
@@ -152,6 +163,7 @@ export class Ui {
     this.set('version', on ? `${this.version} · a new version opens next time` : this.version);
   }
   settings(s: Settings): void {
+    if (this.bootQuality === null) this.bootQuality = s.quality;
     el<HTMLInputElement>('set-music').value = String(Math.round(s.music * 100));
     el<HTMLInputElement>('set-effects').value = String(Math.round(s.effects * 100));
     el<HTMLSelectElement>('set-quality').value = s.quality;
@@ -194,7 +206,8 @@ export class Ui {
       return;
     }
     const step = cmd === 'up' || cmd === 'left' ? -1 : 1;
-    all[(at + step + all.length) % all.length]?.focus();
+    const cur = at < 0 ? (step > 0 ? -1 : 0) : at;
+    all[(cur + step + all.length) % all.length]?.focus();
     this.act.tick('tick');
   }
 

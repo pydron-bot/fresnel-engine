@@ -99,8 +99,8 @@ async function boot(): Promise<void> {
   addEventListener('visibilitychange', () => {
     if (document.hidden) play.pause(true);
   });
-  // The title has its own tune: it starts with the first tap or key, wherever that lands.
-  for (const type of ['click', 'keydown'] as const) addEventListener(type, () => sound.start(), { once: true });
+  // The title has its own tune: it starts with the first tap, drag or key, wherever that lands.
+  for (const type of ['pointerdown', 'click', 'keydown'] as const) addEventListener(type, () => sound.start(), { once: true });
   // Every button answers while the other thumb steers.
   delegateTaps(document.body);
   play.toTitle();
