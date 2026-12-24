@@ -1281,6 +1281,22 @@ export class GamePipeline {
         im.count = 1;
         undo.push(() => { im.count = 0; });
       }
+      // A hidden mesh revealed for prewarm with drawRange.count === 0 (e.g. Lightning) emits a WebGPU
+      // zero-index-count draw warning. Temporarily draw a minimal primitive so the shader still compiles.
+      const geo = m.geometry;
+      if (geo && geo.drawRange.count === 0 && (m.isMesh || (o as THREE.Line).isLine || (o as THREE.Points).isPoints)) {
+        const start = geo.drawRange.start;
+        const avail = (geo.index ? geo.index.count : (geo.attributes.position?.count ?? 0)) - start;
+        const step = m.isMesh ? 3 : 1;
+        const next = avail >= step ? Math.min(avail - (avail % step), m.isMesh ? 6 : 1) : 0;
+        if (next > 0) {
+          geo.setDrawRange(start, next);
+          undo.push(() => { geo.setDrawRange(start, 0); });
+        } else {
+          o.visible = false;
+          undo.push(() => { o.visible = true; });
+        }
+      }
       for (const c of o.children) visit(c);
     };
     visit(scene);
