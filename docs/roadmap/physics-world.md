@@ -50,16 +50,17 @@ world.dispose(); // its memory is outside JavaScript's: nothing frees it for you
 | Bodies | `addBody` with `kind` static, kinematic or dynamic. Shapes: box, sphere, capsule, convex hull, height field, triangle mesh, each with an offset and rotation; a list makes a compound. Height fields and meshes can't be dynamic. |
 | Moving platforms | A kinematic body and `moveTo` in the `before` event. It carries what stands on it, characters too. |
 | Joints | `fixed`, `ball` (with a `hold` that acts like a muscle), `hinge` and `slider` (limits and a motor for speed or position), `spring` |
-| Thin walls and bullets | `continuous: true` on the fast body |
+| Thin walls and bullets | `continuous: true` on the fast body, or on one that nothing may pass through |
 | Who touches whom | `layer` (0 to 15) and `mask` (`layerMask(0, 3)`). Both sides must agree. |
-| Events | `enter` and `exit` of a sensor, `hit` for bodies with a `hitImpulse`, `before` and `after` each fixed step. They come during `step`, in the same order every time. |
+| Sensors | `sensor: true` on any kind of body. A dynamic one joined to a car goes where the car goes. |
+| Events | `enter` and `exit` of a sensor, `hit` for bodies with a `hitImpulse`, `before` and `after` each fixed step. They come during `step`, in the same order every time. Bodies may be added and removed inside them. |
 | Questions | `raycast`, `raycastAll`, `castShape`, `overlap`, `inside`, `contacts` |
 | Water | `setWater({ heightAt })`: any height function, such as a `HullWater`. `flowAt` adds a current. |
 | A character | `addCharacter`: slopes, steps, platforms, pushing and a jump |
 | Save, replay, roll back | `snapshot` and `restore`. `encodePhysicsSnapshot` turns one into text for a save file. |
 | See it | `createPhysicsDebugView`: one draw. Orange is awake, green asleep, blue moved by you, grey static, violet a sensor. |
 
-The same inputs give the same result to the last bit, and so does going on from a snapshot. Tests check both on both solvers. Inputs include the order in which bodies are added and the calls between steps, so change the world in the `before` event or between calls to `advance`, never by the length of a frame.
+The same inputs give the same result to the last bit, and so does going on from a snapshot. Tests check both on both solvers. Inputs include the order in which bodies are added and the calls between steps, so change the world in the `before` event or between calls to `advance`, never by the length of a frame. On Rapier `snapshot` counts as one of those calls once the world has had a joint: two machines that must stay the same take theirs at the same ticks.
 
 ## Which solver
 
@@ -188,9 +189,11 @@ The interface hides most differences. These are left:
 | | Built-in | Rapier |
 |---|---|---|
 | Fastest a body can go | No limit | 400 m/s, for bodies and what hits them |
+| Fastest it can turn | Half a radian a substep: 120 rad/s at the default 4 | No limit |
 | Triangle meshes | Solid from the front only: triangles are counter-clockwise seen from outside | Rays stop from both sides |
 | Two `continuous` bodies meeting | Stop each other | Usually stop each other, by looking 10 m ahead |
-| Falling asleep | Under 0.08 m/s for half a second | At a higher speed, so sooner |
+| Falling asleep | When its corners move under 0.12 m/s for half a second | At a higher speed, so sooner |
+| Taking a snapshot | Changes nothing | With joints, the world goes on from the snapshot itself, which costs a restore (3 ms with 200 bodies on the build machine) |
 
 ## How the built-in solver works
 
@@ -203,7 +206,7 @@ It is new code in `src/physics/world/`. The simulations the engine already had w
 
 What was sound is kept: separating-axis tests for boxes, floating by probes, water as a height function, fixed steps with a remainder for drawing.
 
-Each step finds pairs with a bounding volume tree, builds up to four contacts a pair, and solves in four substeps with soft constraints followed by a pass without them, so that being pushed apart adds no speed. Resting groups sleep together. A `continuous` body, and any body that moves more than its own size in a step, is swept against what lies ahead. Only `+ − × ÷` and square roots are used, never `Math.sin` and the like, which browsers round differently.
+Each step finds pairs with a bounding volume tree, builds up to four contacts a pair, and solves in four substeps with soft constraints followed by a pass without them, so that being pushed apart adds no speed. A body that carries ten times its own weight or more gets a second pass. Resting groups sleep together. A `continuous` body, and any body that moves more than its own size in a step, is swept against what lies ahead. Only `+ − × ÷` and square roots are used, never `Math.sin`, `**` and the like, which browsers may round differently.
 
 A character is a kinematic capsule moved by casts. Its body ends 12 cm above its feet, so it doesn't pin down what it stands on, and its weight presses there instead.
 
@@ -211,8 +214,10 @@ A character is a kinematic capsule moved by casts. Its body ends 12 cm above its
 
 - Nothing here has been timed on a phone, a tablet or a real GPU.
 - The same bits on every run were checked in Node on one machine. The rule about operations should carry that to other browsers, but nobody has compared two yet.
-- No cylinders or cones: use a convex hull.
+- Something heavy sinks into something light that carries it: 35 mm at 100 times the weight, 0.1 m at 300 times, on both solvers. More `substeps` help on the built-in one: with 12 it is 12 mm at 300 times and 38 mm at 1000 times.
+- No cylinders or cones: use a convex hull. A hull keeps at most 64 corners.
 - One thread, for both.
+- A snapshot fits only the version of the solver that made it: `restore` refuses another one and leaves the world as it is.
 - `RigidFragments` and `WheelDynamics` do less and cost far less than either solver. For a car or a burst of rubble that nobody stands on, they remain the better tool.
 
 ## Licence
