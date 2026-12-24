@@ -1829,7 +1829,7 @@ bench.start(
 | `TouchControls` | Virtual stick and action buttons (§3.5). |
 | `VirtualController`, `ActionInput` | The full virtual-controller system: floating sticks, point-to-steer, pedal pad, per-device bindings, tuning (§3.5). |
 | `EngineProfiler` | F3 (or `` ` ``) overlay: frame-time sparkline, FPS, draws and triangles from `pipeline.stats`, GPU memory, a photo-mode DoF toggle, and PNG capture (`captureSnapshot`). |
-| `DebugDiagnostics` | Collects console errors and frame p50/p95, and produces a clipboard or downloadable report: backend, device limits, draws, your `getState()`. With a `GamePipeline` it reads the raw frame intervals from `pipeline.perf` and also reports hitches (> 50 / 250 / 1000 ms) and pipelines compiled since start and after warm-up, with the worst hitches attributed (§11.3). |
+| `DebugDiagnostics` | Collects console errors and frame p50/p95, and produces a clipboard or downloadable report: backend, device limits, draws, your `getState()`. With a `GamePipeline` it reads the raw frame intervals from `pipeline.perf` and also reports hitches (> 50 / 250 / 1000 ms) and pipelines compiled since start and after warm-up, with the worst hitches attributed (§11.3), and what was found of the textures the lighting depends on (§11.7). |
 | `GameBenchmark` | **Benchmark mode** for games: scripted scenarios, warm-up / prewarm, hitches with attribution, pipelines compiled after warm-up, post rebuilds; overlay, report, `?bench` (§11.3). |
 | `BenchmarkRunner` | Legacy frame-time runner: warm-up plus measurement per scenario. Reports avg/1% low FPS, p50/p95/max ms and average draws, formatted by `formatBenchmarkTable`. |
 
@@ -2158,6 +2158,21 @@ per gap between changed uniforms: ~1,500 calls a frame in Render Lab, ~300 after
 the renderer options turns it off; `uniformUploadMerge.enabled` switches it live. `scripts/uniform-upload-check.mjs`
 measures it. Measure at a canvas size the GPU keeps up with: when the GPU is the bottleneck, the main thread waits
 inside these calls and their time is the GPU's.
+
+### 11.7 Textures the lighting depends on
+
+Every standard and physical material is lit through two textures: `scene.environment`, and a 16 × 16 table (`DFG_LUT`)
+three sends to the GPU once per page. If either holds nothing usable, those materials are drawn black, with no error.
+Safari can drop GPU work without saying so, so the engine looks:
+
+- `createGpuRenderer` reads the table back after it was sent and sends it again if it isn't there. Until then the
+  shaders use the table's average (`src/webgpu/core/dfgGuard.ts`).
+- `GameSky` and `buildProbe` bake each new environment into a spare target, read it back without waiting, and only then
+  copy it over the one in use (`src/webgpu/core/checkedEnvironment.ts`). So a re-bake shows a few frames after it was
+  asked for. A bad one is refused and made again. The very first is used at once, and wiped if it was bad.
+
+`pipeline.lighting` has the counts. The debug panel and a saved session show them, with each fault and when it
+happened. `npm run test:lighting` breaks both on purpose, on both renderers.
 
 ## 12. Migrating from 4.x / 5.0
 

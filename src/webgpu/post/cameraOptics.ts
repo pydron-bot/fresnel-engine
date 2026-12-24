@@ -633,7 +633,7 @@ export class TaauNode extends THREE.TempNode {
       const tx = this.uSrcTexel.x, ty = this.uSrcTexel.y;
       const curUv = clamp(screenUV.sub(this.uJitterUv), vec2(0.001), vec2(0.999)).toVar();
       const sAt = (dx: number, dy: number) => {
-        const rgb = this.srcColor.sample(clamp(curUv.add(vec2(tx.mul(dx), ty.mul(dy))), vec2(0.001), vec2(0.999))).level(float(0)).rgb;
+        const rgb = this.srcColor.sample(clamp(curUv.add(vec2(tx.mul(dx), ty.mul(dy))), vec2(0.001), vec2(0.999))).level(float(0)).rgb.toVar();
         // Tonemap-compress HDR into perceptual space during temporal accumulation so bright highlights don't alias/ring
         const lum = max(rgb.r, max(rgb.g, rgb.b));
         return rgb.div(float(1.0).add(lum));
@@ -665,13 +665,13 @@ export class TaauNode extends THREE.TempNode {
         .and(prevUv.x.lessThanEqual(0.999)).and(prevUv.y.lessThanEqual(0.999));
 
       // Lightweight 5-tap sharpening Catmull-Rom history filter to counteract repeated bilinear softening
-      const hC = this.histTex.sample(clamp(prevUv, vec2(0.001), vec2(0.999))).rgb;
-      const hN = this.histTex.sample(clamp(prevUv.add(vec2(0.0, this.uOutTexel.y.negate())), vec2(0.001), vec2(0.999))).rgb;
-      const hS = this.histTex.sample(clamp(prevUv.add(vec2(0.0, this.uOutTexel.y)), vec2(0.001), vec2(0.999))).rgb;
-      const hW = this.histTex.sample(clamp(prevUv.add(vec2(this.uOutTexel.x.negate(), 0.0)), vec2(0.001), vec2(0.999))).rgb;
-      const hE = this.histTex.sample(clamp(prevUv.add(vec2(this.uOutTexel.x, 0.0)), vec2(0.001), vec2(0.999))).rgb;
+      const hC = this.histTex.sample(clamp(prevUv, vec2(0.001), vec2(0.999))).rgb.toVar();
+      const hN = this.histTex.sample(clamp(prevUv.add(vec2(0.0, this.uOutTexel.y.negate())), vec2(0.001), vec2(0.999))).rgb.toVar();
+      const hS = this.histTex.sample(clamp(prevUv.add(vec2(0.0, this.uOutTexel.y)), vec2(0.001), vec2(0.999))).rgb.toVar();
+      const hW = this.histTex.sample(clamp(prevUv.add(vec2(this.uOutTexel.x.negate(), 0.0)), vec2(0.001), vec2(0.999))).rgb.toVar();
+      const hE = this.histTex.sample(clamp(prevUv.add(vec2(this.uOutTexel.x, 0.0)), vec2(0.001), vec2(0.999))).rgb.toVar();
       const hAvg = hN.add(hS).add(hW).add(hE).mul(0.25);
-      const hSharp = hC.add(hC.sub(hAvg).mul(0.28));
+      const hSharp = hC.add(hC.sub(hAvg).mul(0.28)).toVar();
       const hLum = max(hSharp.r, max(hSharp.g, hSharp.b));
       const hComp = clamp(hSharp.div(float(1.0).add(max(hLum, 0.0))), mn, mx);
 

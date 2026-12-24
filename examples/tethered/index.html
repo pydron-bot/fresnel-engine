@@ -41,6 +41,10 @@
                 <svg viewBox="0 0 24 24"><path d="m3 5 9 5 9-5v6l-9 6-9-6zM4 16l8 5 8-5" /></svg
                 ><span id="rank-name">Recruit</span>
               </button>
+              <button id="frontier-open" title="Cassius Frontier sector war map">
+                <svg viewBox="0 0 24 24"><path d="M4 6l5 3 6-4 5 3v10l-5-3-6 4-5-3z" /></svg
+                ><span id="war-status">War 4-4</span>
+              </button>
               <button id="quick-open" aria-label="Quick play" title="Find an online opponent">
                 <svg viewBox="0 0 24 24">
                   <circle cx="12" cy="12" r="9" />
@@ -123,6 +127,9 @@
                   <circle cx="12" cy="12" r="8" />
                   <path d="M12 1v7m0 8v7M1 12h7m8 0h7" /></svg
                 >Range
+              </button>
+              <button id="btn-sortie" title="60-second playable first-sortie guide">
+                <svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6" /></svg>Sortie
               </button>
               <button id="btn-watch" title="Spectate a bot match">
                 <svg viewBox="0 0 24 24">
@@ -215,6 +222,32 @@
           <button id="join-room">Join room</button>
           <span role="status" id="room-status"></span>
         </details>
+        <details id="auth-net" hidden>
+          <summary>Shared server · in testing</summary>
+          <p>
+            A server you start yourself (npm run tether:server) that runs one big match for everyone who joins. Not
+            finished: shots in flight, vehicles and the match clock don't show yet. For a match with a friend, use a
+            private room.
+          </p>
+          <label
+            >Server
+            <input
+              type="url"
+              id="auth-server"
+              value="ws://127.0.0.1:8791"
+              autocapitalize="none"
+              spellcheck="false"
+          /></label>
+          <label
+            >Room <input id="auth-room" value="frontier-1" maxlength="32" autocapitalize="none" spellcheck="false"
+          /></label>
+          <label
+            >Party code (optional)
+            <input id="auth-party" placeholder="alpha" maxlength="16" autocapitalize="none" spellcheck="false"
+          /></label>
+          <button id="join-auth">Join authoritative server</button>
+          <span role="status" id="auth-status"></span>
+        </details>
         <div class="settings">
           <label class="check" id="left-label"><input type="checkbox" id="set-left" />Left-handed touch</label>
           <label class="mouse"
@@ -230,6 +263,15 @@
           ></label>
           <label
             class="desk"
+            title="Movement pace: Standard keeps current tuning; Classic UT is ~15% faster (offline only)"
+            >Pace
+            <select id="set-pace">
+              <option value="standard">Standard</option>
+              <option value="classicUt">Classic UT</option>
+            </select>
+          </label>
+          <label
+            class="desk"
             title="High: ambient occlusion + bloom. Medium: bloom. Low: no post-processing (weak devices)"
             >Graphics
             <select id="set-gfx">
@@ -240,7 +282,7 @@
           </label>
           <label
             class="desk"
-            title="Smears the world as you move and turn (your gun and enemies you track stay sharp). Needs Medium or High graphics"
+            title="Smears the world as you move and turn (your gun and enemies you track stay sharp). Needs High graphics"
             >Motion blur <input id="set-blur" type="range" min="0" max="1" step="0.05" />
             <output id="out-blur"></output
           ></label>
@@ -250,6 +292,15 @@
             <output id="out-combat-motion"></output>
           </label>
           <label>Volume <input id="set-vol" type="range" min="0" max="1" step="0.05" /></label>
+          <label title="Adaptive industrial-synth soundtrack volume">Music <input id="set-music" type="range" min="0" max="1" step="0.05" /></label>
+          <label title="Colorblind-safe faction palette">Palette
+            <select id="set-palette">
+              <option value="default">Standard (Cyan / Orange)</option>
+              <option value="deuteranopia">Deuteranopia (Cobalt / Gold)</option>
+              <option value="protanopia">Protanopia (Sky / Yellow)</option>
+              <option value="tritanopia">Tritanopia (Teal / Coral)</option>
+            </select>
+          </label>
           <label class="check desk"><input id="set-invert" type="checkbox" /> Invert Y</label>
           <label class="check awake" title="Stops the screen dimming or locking while you play or watch"
             ><input id="set-awake" type="checkbox" /> Keep screen on</label
@@ -263,79 +314,33 @@
           cover to vault or mantle.
         </p>
         <details class="controls">
-          <summary>Controls</summary>
-          <table>
-            <tr>
-              <td>WASD</td>
-              <td>Move</td>
-            </tr>
-            <tr>
-              <td>Mouse</td>
-              <td>Aim · Left fire · Right (hold) aim down sights · Middle alt-fire (or E)</td>
-            </tr>
-            <tr>
-              <td>Double-tap WASD / Shift+dir</td>
-              <td>Dodge (push off walls in mid-air too)</td>
-            </tr>
-            <tr>
-              <td>Space</td>
-              <td>Jump · forward near cover to vault or mantle</td>
-            </tr>
-            <tr>
-              <td>C</td>
-              <td>Crouch · tap to slide at speed, hold for longer</td>
-            </tr>
-            <tr>
-              <td>1–8 / wheel / Q</td>
-              <td>
-                Carbine · Scatter · Hydra · Coil Pistol · Arc Blade · Flechette SMG · Rail Rifle · Arc Mortar ·
-                last
-              </td>
-            </tr>
-            <tr>
-              <td>G (hold to cook) / B</td>
-              <td>Throw grenade / alt throw (roll, chaff haze, Tripmine wire)</td>
-            </tr>
-            <tr>
-              <td>F</td>
-              <td>Role ability: Bulwark · Sentry · Cloak · Nanite pulse</td>
-            </tr>
-            <tr>
-              <td>E (by a vehicle)</td>
-              <td>
-                Get on / off a Runner bike or Bastion APC · W throttle · S brake / reverse · steer with the mouse
-              </td>
-            </tr>
-            <tr>
-              <td>F (Bastion driver)</td>
-              <td>
-                Deploy when stopped (a spawn point for your side) / pack up · gunner: mouse aims, fire shoots
-              </td>
-            </tr>
-            <tr>
-              <td>1–4 while down</td>
-              <td>Pick your next frame's role: Assault · Engineer · Infiltrator · Support</td>
-            </tr>
-            <tr>
-              <td>R</td>
-              <td>Reload the Coil Pistol</td>
-            </tr>
-            <tr>
-              <td>Tab</td>
-              <td>Scores</td>
-            </tr>
-            <tr>
-              <td>P</td>
-              <td>Practice menu (Firing Range)</td>
-            </tr>
-            <tr>
-              <td>Esc</td>
-              <td>Pause</td>
-            </tr>
-          </table>
-          <p>
-            Alt-fires: Carbine EMP charge strips plating and shields · Scatter breach slug · Hydra: hold to load up
-            to 3, release to fire (hold fire too for a tight cluster).
+          <summary>Crosshair Editor</summary>
+          <div class="ch-editor">
+            <label>Style
+              <select id="ch-style">
+                <option value="cross">Cross</option>
+                <option value="dot">Dot</option>
+                <option value="circle">Circle</option>
+                <option value="tshape">T-Shape</option>
+              </select>
+            </label>
+            <label>Size <input id="ch-size" type="range" min="6" max="22" step="1" /></label>
+            <label>Gap <input id="ch-gap" type="range" min="2" max="10" step="1" /></label>
+            <label>Width <input id="ch-thick" type="range" min="1" max="4" step="1" /></label>
+            <label>Color <input id="ch-color" type="color" value="#e8f8ff" /></label>
+            <div id="ch-preview" aria-label="Crosshair preview"><div class="crosshair"></div></div>
+          </div>
+        </details>
+        <details class="controls">
+          <summary>Controls &amp; Keybind Remapping</summary>
+          <p>Click any action below and press a key to rebind. A key that is taken swaps with the old one. The hints on screen follow your keys.</p>
+          <div id="keybind-list"></div>
+          <button type="button" id="keybind-reset">Reset Default Keys</button>
+          <p id="live-controls" style="margin-top:8px;font-size:12px;opacity:.82"></p>
+          <p style="font-size:12px;opacity:.82">
+            Fixed: left click fires, right click aims, middle click (or your vehicle key, with none near) is the weapon's
+            second fire. 1-8 or the wheel change weapon, Q goes back to the last one. Double-tap a direction, or Shift
+            with a direction, to dodge; do it against a wall in mid-air to kick off it. Tab holds the scores.
           </p>
         </details>
         <details class="controls pad-controls">
@@ -371,7 +376,7 @@
             </tr>
             <tr>
               <td>X</td>
-              <td>Reload the Coil Pistol</td>
+              <td>Reload the Coil Pistol · hold by something damaged to repair it</td>
             </tr>
             <tr>
               <td>Y</td>
@@ -379,7 +384,7 @@
             </tr>
             <tr>
               <td>X (by a vehicle)</td>
-              <td>Get on / off a Runner bike or Bastion APC · LS throttle / brake · steer with RS</td>
+              <td>Get in / out · LS throttle / brake · steer with RS · Kestrel: A up, B down</td>
             </tr>
             <tr>
               <td>Y (Bastion driver)</td>
@@ -438,6 +443,7 @@
       <div id="pause" class="panel hidden">
         <div class="logo small">PAUSED</div>
         <button id="btn-resume" class="big">Resume</button>
+        <button id="btn-tactical">Tactical map</button>
         <button id="btn-practice-menu" class="hidden">Practice menu</button>
         <button id="btn-quit">Leave match</button>
       </div>

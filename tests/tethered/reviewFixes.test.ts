@@ -41,12 +41,23 @@ describe('ragdolls', () => {
     const pool = new TetherDmsRagdollPool(scene, (_x, y) => (y >= 6 ? 6 : 0));
     pool.spawn({ pos: { x: 60, y: 6, z: 40 }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, team: 0 } as Player);
     for (let t = 0; t < 6.3; t += 1 / 60) pool.update(1 / 60);
-    const group = scene.children[0];
-    const pelvis = group.children[ARTICULATED_BODY.PELVIS];
-    expect(group.visible).toBe(true);
-    expect(pelvis.position.y).toBeGreaterThan(5.9);
-    for (const limb of group.children) expect(limb.position.distanceTo(pelvis.position)).toBeLessThan(1);
-    expect(Math.hypot(pelvis.position.x - 60, pelvis.position.z - 40)).toBeLessThan(6);
+    const boxes = scene.getObjectByName('ragdoll_boxes') as THREE.InstancedMesh;
+    expect(boxes.visible).toBe(true);
+    const m = new THREE.Matrix4();
+    const pelvis = new THREE.Vector3();
+    const pos = new THREE.Vector3();
+    boxes.getMatrixAt(0, m);
+    pelvis.setFromMatrixPosition(m);
+    expect(pelvis.y).toBeGreaterThan(5.9);
+    for (const name of ['ragdoll_boxes', 'ragdoll_limbs', 'ragdoll_heads', 'ragdoll_glows']) {
+      const inst = scene.getObjectByName(name) as THREE.InstancedMesh;
+      for (let i = 0; i < inst.count; i++) {
+        inst.getMatrixAt(i, m);
+        pos.setFromMatrixPosition(m);
+        expect(pos.distanceTo(pelvis)).toBeLessThan(1);
+      }
+    }
+    expect(Math.hypot(pelvis.x - 60, pelvis.z - 40)).toBeLessThan(6);
     pool.dispose();
   });
 });

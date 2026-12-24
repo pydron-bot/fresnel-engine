@@ -197,7 +197,17 @@ export class TouchControls {
     span.textContent = text;
     btn.setAttribute('aria-label', text);
   }
-  frame(p: TouchPlayer, roles: boolean, pad: boolean, left: boolean, canUse: boolean, deployable: boolean) {
+  /** `rig`: what the driver of this vehicle can do besides steering. `repair`: something of yours to mend is in front of you. */
+  frame(
+    p: TouchPlayer,
+    roles: boolean,
+    pad: boolean,
+    left: boolean,
+    canUse: boolean,
+    deployable: boolean,
+    rig: { gun: boolean; flies: boolean } = { gun: false, flies: false },
+    repair = false,
+  ) {
     if (!this.ready) {
       this.ready = true;
       document.body.classList.add('touch-ready');
@@ -228,17 +238,23 @@ export class TouchControls {
       c[key].hidden = !visible;
     };
     set('stick', p.alive && !gunner);
-    set('fire', foot || (p.alive && gunner));
-    for (const key of ['jump', 'crouch', 'dodge', 'swap', 'alt'] as const) set(key, foot);
+    const driver = p.alive && seated && !gunner;
+    set('fire', foot || (p.alive && gunner) || (driver && rig.gun));
+    for (const key of ['jump', 'crouch'] as const) set(key, foot || (driver && rig.flies));
+    for (const key of ['dodge', 'swap', 'alt'] as const) set(key, foot);
     set('ads', foot && p.weapon !== W.Blade);
     set('use', canUse && p.alive);
-    set('reload', foot && !canUse && p.weapon === W.Pistol);
+    // Mending has its own place: a damaged vehicle is one you can also get into.
+    set('reload', foot && (repair || (!canUse && p.weapon === W.Pistol)));
+    c.reload.classList.toggle('tt-repair', foot && repair);
+    this.label('reload', foot && repair ? 'Repair' : 'Load');
     set('throw', foot && p.nades > 0);
     set('throwAlt', foot && p.nades > 0);
     set('ability', foot ? roles : p.alive && seated && !gunner && deployable);
     const technique = p.traversal?.kind ?? p.traversalHint;
-    this.label('jump', technique === 'vault' ? 'Vault' : technique === 'mantle' ? 'Climb' : 'Jump');
-    c.jump.classList.toggle('tt-selected', !!technique);
+    this.label('jump', driver ? 'Up' : technique === 'vault' ? 'Vault' : technique === 'mantle' ? 'Climb' : 'Jump');
+    this.label('crouch', driver ? 'Down' : 'Slide');
+    c.jump.classList.toggle('tt-selected', foot && !!technique);
     c.crouch.classList.toggle('tt-selected', p.slideT > 0);
     this.label('use', seated ? 'Exit' : 'Enter');
     this.label('throw', p.nade === T.Mine ? 'Plant' : 'Throw');

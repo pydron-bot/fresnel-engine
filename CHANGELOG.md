@@ -1,5 +1,41 @@
 # Changelog
 
+## 9.0.0-rc.62
+
+### TETHER 0.32.0: The Frontier
+
+- Squad orders on a tactical map, vehicles you call in, a Kestrel to fly, and a war across the eight arenas. [How it plays](docs/roadmap/tether-frontier.md).
+
+### Lighting that can't be lost
+
+- Standard and physical materials no longer turn black when the browser loses three's table for shiny surfaces. An average stands in, and the table is read back and sent again. This guards against the likely cause of Curbside's black streets on an iPhone, which is not proven.
+- `GameSky` and the reflection probe check a new environment on the GPU before the materials get it. A broken one is refused and baked again.
+- `lightingHealth`, `GamePipeline.lighting`, the debug panel and the session report say what was found. `npm run test:lighting` makes the faults on purpose.
+
+### Pipeline and music
+
+- `GamePipeline` takes a `ClusteredLightManager` with `attachClusteredLights()`, and `unhideFromPrePass()` undoes `hideFromPrePass()`. Preparing shaders no longer draws empty meshes.
+- `MusicDirector.resetCombat()` forgets the last match.
+
+### Curbside
+
+- Opened from an iPhone's Home Screen and turned, it fills the whole screen.
+
+## 9.0.0-rc.61
+
+### Storm Rescue 1.1.0
+
+- Storm Rescue has an address: [deeek.org/fresnel-engine/storm-rescue/](https://deeek.org/fresnel-engine/storm-rescue/). `npm run build:storm-rescue` builds it on the packed engine, the way `npm run test:external` checks it.
+- People in the water swim to the boat and climb in, and people ashore run and swim to it. Nobody jumps across any more, and taking someone from the water no longer stops the game.
+- The storm darkens sky and sea together, the wake is torn foam, waves wash up the shore, and rain is fine and uneven. The game starts faster.
+- On a phone nothing overlaps any more, upright or sideways, for right and left hands. Esc and the gamepad work all through the settings, and looking round never sticks to a finger that is gone.
+
+### Sea, sky and terrain
+
+- `StormSea` takes the weather's fog with `setFog()` and mists towards the horizon. `StormSea` and `FoamField` draw tighter foam round rocks, and calmer rings.
+- `GamePipeline` and `GameSky` take `fogNightFloor`, `horizonHaze` and `horizonHazeColor`. Only a game that asks for the haze pays for it, with the pipeline setting `horizonHaze`.
+- `TerrainSystem` takes `swash`: waves run up the shore and leave wet sand (`setShoreSwash`). Generated textures and terrain heights are computed faster.
+
 ## 9.0.0-rc.60
 
 ### Music: Songs you write, and a score that follows the game

@@ -7,18 +7,39 @@ import { RendererRecovery, recoveryStores, releaseGpu, showRendererLost } from '
 import { delegateTaps } from '../../../src/ui/tap.ts';
 import { pilotPanel } from './client/quick.ts';
 import { connectTetherRoom } from './client/room.ts';
+import { connectAuthSession } from './client/authSession.ts';
 import { GhostTrack } from '../../../src/experimental/ghostTrack.ts';
+import { FirstSortieGuide } from './client/firstSortie.ts';
+import {
+  applyCrosshairCss,
+  applyCertCss,
+  applyPaletteCss,
+  defaultKeybinds,
+  DEFAULT_CROSSHAIR,
+  KEYBIND_DEFS,
+  prettyKey,
+  sanitizeCrosshair,
+  sanitizeKeybinds,
+  type BindAction,
+  type CrosshairPrefs,
+  type KeybindMap,
+  type PaletteId,
+  paletteById,
+  rebind,
+} from './client/prefs.ts';
 import { Career, rank } from './client/career.ts';
 import { Audio } from './client/audio.ts';
 import { Callouts, tension } from './client/callouts.ts';
 import { BTN, Pad, type PadLike } from './client/gamepad.ts';
 import { Hud } from './client/hud.ts';
 import { InputState } from './client/input.ts';
+import { Minimap, setTeamHex } from './client/minimap.ts';
+import { TacticalMap } from './client/tacticalMap.ts';
 import { PadNav } from './client/padnav.ts';
 import type { PracticeHud } from './client/practicehud.ts';
 import type { PracticeMenu, PracticePrefs } from './client/practicemenu.ts';
 import { Renderer, type ViewSpec } from './client/render.ts';
-import { QUALITIES, type Quality } from './client/post.ts';
+import { QUALITIES, type Quality } from './client/qualities.ts';
 import { ScreenAwake } from './client/wakelock.ts';
 import { FreeCam } from './dev/freecam.ts';
 import type { DebugOverlays } from './dev/overlay.ts';
@@ -29,10 +50,14 @@ import { bindInstall } from './client/installcard.ts';
 import { bayLaunchWeather } from '../../../src/experimental/bayWeather.ts';
 import { createStormFrontFromSearch } from '../../../src/experimental/stormFront.ts';
 import type { Difficulty } from './sim/bot.ts';
+import { createCampaign, loadCampaign, recordSectorResult, saveCampaign, sectorCounts, type CampaignState } from './sim/campaign.ts';
 import { DEFAULT_MAP, MAP_META, MAPS, PRACTICE_MAPS } from './sim/map.ts';
-import { Match, setDefaultMap, type MatchOptions } from './sim/match.ts';
+import { getBuiltMaps, Match, prepareMatchMap, resolveBootTarget, setDefaultMap, type MatchOptions } from './sim/match.ts';
+import { applyPacePreset, type PacePreset } from './sim/physics.ts';
+import { Rng } from './sim/rng.ts';
 import type { Practice } from './sim/practice.ts';
 import { diffTuning, getValue, setValue } from './sim/tuning.ts';
+import { VEHICLES } from './sim/vehicles.ts';
 import { idleInput, TICK, type Input } from './sim/world.ts';
 
 declare const __BUILD__: string;
@@ -61,6 +86,7 @@ interface Settings {
   sens: number;
   fov: number;
   volume: number;
+  musicVolume?: number;
   invertY: boolean;
   /** Controller right-stick look speed. */
   stickSens: number;
@@ -71,6 +97,12 @@ interface Settings {
   /** Motion blur strength, 0 (off) … 1 (Medium and High graphics only). */
   motionBlur: number;
   combatMotion: number;
+  /** Movement pace preset (offline only; online rooms use 'standard'). */
+  pace?: PacePreset;
+  /** Phase 6: custom keybinds, crosshair prefs, colorblind palette. */
+  keybinds?: KeybindMap;
+  crosshair?: CrosshairPrefs;
+  palette?: PaletteId;
   /** Map id picked on the menu (?map= overrides it for that visit). */
   map?: string;
   /** Role key (roles.ts) for your frame. */
@@ -87,12 +119,13 @@ const settings: Settings = {
   sens: 1,
   fov: 90,
   volume: 0.7,
+  musicVolume: 0.4,
   combatMotion: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1,
   invertY: false,
   stickSens: 1,
   keepAwake: true,
   graphics: matchMedia('(pointer: fine)').matches ? 'high' : 'low',
-  motionBlur: matchMedia('(pointer: fine)').matches ? 0.5 : 0,
+  motionBlur: 0,
 };
 let chosenGraphics = false;
 try {
@@ -131,6 +164,8 @@ function showCredit(amount: number) {
   $('round-xp').textContent = '+' + amount + ' online XP';
 }
 let room: ReturnType<typeof connectTetherRoom> | undefined;
+let auth: ReturnType<typeof connectAuthSession> | undefined;
+let authEvents: Match['world']['events'] = [];
 function leaveRoom() {
   room?.close();
   room = undefined;
@@ -157,7 +192,11 @@ const roadmapCapture = isRoadmapCaptureEnabled(location.search)
   : null;
 // ?autoplay: watch a bot's first-person view (no menu). Used for screenshots and as a demo.
 const autoplay = params.has('autoplay');
-const seed = Number(params.get('seed') ?? Math.floor(Math.random() * 1e9));
+const urlSeedRaw = params.get('seed');
+const urlSeed = urlSeedRaw !== null && Number.isFinite(Number(urlSeedRaw)) ? Number(urlSeedRaw) : null;
+const seed = urlSeed ?? Math.floor(Math.random() * 1e9);
+// Dedicated PRNG for watch-mode director picks when ?seed= is provided so WebGPU and WebGL follow the same player.
+const watchRng = urlSeed !== null ? new Rng((urlSeed >>> 0) ^ 0x9e3779b9) : null;
 // Lazy-load custom map storage and saved dev tuning only when actually present in localStorage.
 try {
   if (localStorage.getItem('tethered.maps')) {
@@ -167,7 +206,8 @@ try {
 } catch {
   // ignore storage errors
 }
-setDefaultMap(params.get('map') ?? settings.map);
+const bootTarget = resolveBootTarget(params, settings.map);
+setDefaultMap(bootTarget.mode === 'course' ? params.get('map') ?? settings.map : bootTarget.map);
 try {
   if (localStorage.getItem('tethered.tuning')) {
     const { applyStoredTuning } = await import('./dev/presets.ts');
@@ -203,42 +243,54 @@ interface PracticeBundle {
 }
 let practiceMod: PracticeBundle | null = null;
 let practiceLoading: Promise<PracticeBundle> | null = null;
-function loadPractice(): Promise<PracticeBundle> {
-  if (practiceMod) return Promise.resolve(practiceMod);
-  if (practiceLoading) return practiceLoading;
-  practiceLoading = Promise.all([
+let bootPracticeMods: [typeof import('./sim/practice.ts'), typeof import('./client/practicehud.ts'), typeof import('./client/practicemenu.ts')] | null = null;
+if (bootTarget.mode === 'course') {
+  bootPracticeMods = await Promise.all([
     import('./sim/practice.ts'),
     import('./client/practicehud.ts'),
     import('./client/practicemenu.ts'),
-  ]).then(([prMod, hudMod, menuMod]) => {
-    const prefs = menuMod.loadPrefs();
-    if (params.get('drill') === 'course') prefs.settings.drill = 'course';
-    const pHud = new hudMod.PracticeHud(hud.root, renderer.scene, renderer.camera);
-    pHud.damageNumbers = prefs.damageNumbers;
-    const pMenu = new menuMod.PracticeMenu(
-      ui,
-      {
-        get practice() {
-          return practice();
-        },
-        changed(moved) {
-          const pr = practice();
-          if (moved && pr) input.reset(pr.me.yaw);
-        },
-        damageNumbers(on) {
-          pHud.damageNumbers = on;
-        },
-        close: () => setPracticeMenu(false),
-        leave() {
-          setPracticeMenu(false);
-          toMenu();
-        },
+  ]);
+}
+function attachPracticeBundle([prMod, hudMod, menuMod]: NonNullable<typeof bootPracticeMods>): PracticeBundle {
+  const prefs = menuMod.loadPrefs();
+  if (params.get('drill') === 'course') prefs.settings.drill = 'course';
+  const pHud = new hudMod.PracticeHud(hud.root, renderer.scene, renderer.camera);
+  pHud.damageNumbers = prefs.damageNumbers;
+  const pMenu = new menuMod.PracticeMenu(
+    ui,
+    {
+      get practice() {
+        return practice();
       },
-      prefs,
-    );
-    practiceMod = { Practice: prMod.Practice, hud: pHud, menu: pMenu, prefs, savePrefs: menuMod.savePrefs };
-    return practiceMod;
-  });
+      changed(moved) {
+        const pr = practice();
+        if (moved && pr) input.reset(pr.me.yaw);
+      },
+      damageNumbers(on) {
+        pHud.damageNumbers = on;
+      },
+      close: () => setPracticeMenu(false),
+      leave() {
+        setPracticeMenu(false);
+        toMenu();
+      },
+    },
+    prefs,
+  );
+  practiceMod = { Practice: prMod.Practice, hud: pHud, menu: pMenu, prefs, savePrefs: menuMod.savePrefs };
+  return practiceMod;
+}
+function loadPractice(): Promise<PracticeBundle> {
+  if (practiceMod) return Promise.resolve(practiceMod);
+  if (practiceLoading) return practiceLoading;
+  practiceLoading = (bootPracticeMods
+    ? Promise.resolve(bootPracticeMods)
+    : Promise.all([
+        import('./sim/practice.ts'),
+        import('./client/practicehud.ts'),
+        import('./client/practicemenu.ts'),
+      ])
+  ).then(attachPracticeBundle);
   return practiceLoading;
 }
 
@@ -255,10 +307,27 @@ function createMatch(o: MatchOptions): Match {
 const practice = (): Practice | null => (practiceMod && match instanceof practiceMod.Practice ? match : null);
 const practiceMenuOpen = (): boolean => !!practiceMod?.menu.open;
 
-let match = createMatch({ difficulty: settings.difficulty, humanTeam: -1, seed });
+let match: Match;
+await prepareMatchMap(bootPracticeMods ? 'range' : undefined);
+if (bootPracticeMods) {
+  const [prMod, , menuMod] = bootPracticeMods;
+  const bootPrefs = menuMod.loadPrefs();
+  bootPrefs.settings.drill = 'course';
+  matchOpts = { difficulty: settings.difficulty, humanTeam: 0, map: 'range', seed };
+  const pr = new prMod.Practice({ seed, settings: bootPrefs.settings });
+  if (bootPrefs.courseBest !== null) pr.course.best = bootPrefs.courseBest;
+  match = pr;
+} else {
+  match = createMatch({ difficulty: settings.difficulty, humanTeam: -1, seed });
+}
 /** The GPU is gone, or a frame threw. Until the page is wired up, only remembered. */
 let onViewLost: (why: string) => void = () => {};
-let renderer = await Renderer.create(freshCanvas(), match.world, (why) => onViewLost(why)).catch((error) => {
+let renderer = await Renderer.create(
+  freshCanvas(),
+  match.world,
+  (why) => onViewLost(why),
+  { motionBlur: Number(settings.motionBlur) || 0 },
+).catch((error) => {
   $('sector-name').textContent = 'Renderer unavailable';
   $('deploy').textContent = 'Retry';
   ($('deploy') as HTMLButtonElement).disabled = false;
@@ -270,6 +339,33 @@ function dressView(): void {
   if (stormFront) renderer.enableStormPrecipitation();
 }
 dressView();
+// Mount Fresnel's DebugDiagnostics (F3 → "Save session") when `?fresneldev=1` is set so real-device
+// 15-minute measurements follow docs/roadmap/support.md using the engine's own SessionRecorder.
+let debugDiag: import('../../../src/ui/debugDiagnostics.ts').DebugDiagnostics | null = null;
+if (params.has('fresneldev')) {
+  const { DebugDiagnostics } = await import('../../../src/ui/debugDiagnostics.ts');
+  debugDiag = new DebugDiagnostics({
+    appName: 'TETHER',
+    version: __VERSION__,
+    pipeline: renderer.pipeline,
+    open: params.get('debug') === '1',
+    getState: () => ({
+      state,
+      map: match.world.map.id,
+      tier: renderer.pipeline.tier,
+      backend: renderer.pipeline.backendName,
+      time: Number(match.world.time.toFixed(1)),
+      players: match.world.players.length,
+      vehicles: match.world.vehicles.length,
+    }),
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'F3') {
+      e.preventDefault();
+      debugDiag?.setOpen(!debugDiag.open);
+    }
+  });
+}
 // GamePipeline has already resolved this visit's tier. Keep it out of stored preferences.
 const launchTier = renderer.pipeline.tier;
 let useLaunchTier = (params.get('tier') ?? params.get('preset'))?.toLowerCase() === launchTier;
@@ -288,13 +384,216 @@ function modeNote(): void {
   $('sector-name').textContent = w.map.name;
   $('sector-status').textContent = 'Sector  /  ' + career.sector(w.map.id);
   $('rank-name').textContent = rank(career.book.xp).name;
+  const [wc0, wc1] = sectorCounts(campaign);
+  $('war-status').textContent = `War ${wc0}-${wc1}`;
   $('btn-watch').title = `Spectate a live ${teamFormat} bot match`;
 }
+let campaign: CampaignState = loadCampaign();
 modeNote();
 const hud = new Hud(ui);
 const callouts = new Callouts(hud.root);
 hud.project = (p) => renderer.project(p);
 const input = new InputState(stage);
+const firstSortie = new FirstSortieGuide(ui, (first) => {
+  // Paid once: later runs are for practice.
+  if (first) career.awardXp(150);
+  modeNote();
+});
+/** The certificates in use: the visor, the trim and the badge are style, the tag is on the small map. */
+function showCerts(): void {
+  applyCertCss(career.book.equipped);
+  minimap.tagBastions = career.book.equipped.utility === 'util-radar';
+}
+let listeningBind: BindAction | null = null;
+function applyPhase6Prefs(): void {
+  const kb = sanitizeKeybinds(settings.keybinds);
+  settings.keybinds = kb;
+  input.keybinds = kb;
+  const ch = sanitizeCrosshair(settings.crosshair);
+  settings.crosshair = ch;
+  applyCrosshairCss(ch);
+  const pal: PaletteId = settings.palette ?? 'default';
+  applyPaletteCss(pal);
+  const sides = paletteById(pal);
+  setTeamHex(sides.union, sides.company);
+  hud.keys = {
+    use: prettyKey(kb.use),
+    ability: prettyKey(kb.ability),
+    beacon: prettyKey(kb.beacon),
+    jump: prettyKey(kb.jump),
+    crouch: prettyKey(kb.crouch),
+  };
+  const live = document.getElementById('live-controls');
+  if (live) {
+    live.textContent =
+      `Active: ${prettyKey(kb.forward)}${prettyKey(kb.left)}${prettyKey(kb.back)}${prettyKey(kb.right)} Move · ` +
+      `${prettyKey(kb.jump)} Jump/Vault · ${prettyKey(kb.crouch)} Slide/Crouch · ${prettyKey(kb.use)} Vehicle · ` +
+      `${prettyKey(kb.reload)} Reload/Repair · ${prettyKey(kb.ping)} Ping · ${prettyKey(kb.beacon)} Beacon · ` +
+      `${prettyKey(kb.quickChat)} Quick-Chat · ${prettyKey(kb.tacticalMap)} Tactical Map`;
+  }
+}
+function renderKeybinds(): void {
+  const host = document.getElementById('keybind-list');
+  if (!host) return;
+  host.replaceChildren();
+  const kb = sanitizeKeybinds(settings.keybinds);
+  for (const def of KEYBIND_DEFS) {
+    const row = document.createElement('div');
+    row.className = 'kb-row';
+    const label = document.createElement('span');
+    label.textContent = def.label;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = listeningBind === def.action ? 'Press key…' : prettyKey(kb[def.action]);
+    btn.classList.toggle('listening', listeningBind === def.action);
+    btn.onclick = () => {
+      listeningBind = def.action;
+      renderKeybinds();
+    };
+    row.append(label, btn);
+    host.append(row);
+  }
+}
+window.addEventListener('keydown', (e) => {
+  if (!listeningBind) return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (e.code !== 'Escape') {
+    settings.keybinds = rebind(sanitizeKeybinds(settings.keybinds), listeningBind, e.code);
+    save();
+  }
+  listeningBind = null;
+  applyPhase6Prefs();
+  renderKeybinds();
+}, true);
+$('keybind-reset').addEventListener('click', () => {
+  settings.keybinds = defaultKeybinds();
+  save();
+  applyPhase6Prefs();
+  renderKeybinds();
+});
+const palSel = $('set-palette') as HTMLSelectElement;
+palSel.value = settings.palette ?? 'default';
+palSel.addEventListener('change', () => {
+  settings.palette = palSel.value as PaletteId;
+  save();
+  applyPhase6Prefs();
+});
+const chStyle = $('ch-style') as HTMLSelectElement;
+const chSize = $('ch-size') as HTMLInputElement;
+const chGap = $('ch-gap') as HTMLInputElement;
+const chThick = $('ch-thick') as HTMLInputElement;
+const chColor = $('ch-color') as HTMLInputElement;
+const syncCrosshairInputs = () => {
+  const ch = sanitizeCrosshair(settings.crosshair ?? DEFAULT_CROSSHAIR);
+  chStyle.value = ch.style;
+  chSize.value = String(ch.size);
+  chGap.value = String(ch.gap);
+  chThick.value = String(ch.thickness);
+  chColor.value = ch.color;
+};
+syncCrosshairInputs();
+for (const el of [chStyle, chSize, chGap, chThick, chColor]) {
+  el.addEventListener('input', () => {
+    settings.crosshair = sanitizeCrosshair({
+      style: chStyle.value,
+      size: Number(chSize.value),
+      gap: Number(chGap.value),
+      thickness: Number(chThick.value),
+      color: chColor.value,
+    });
+    save();
+    applyPhase6Prefs();
+  });
+}
+$('btn-sortie').addEventListener('click', () => {
+  startMatch(settings.team, { difficulty: 'easy', humanTeam: settings.team, map: 'basin', teamSize: 4, seed: 42 });
+  firstSortie.start();
+  lesson = true;
+});
+applyPhase6Prefs();
+renderKeybinds();
+const minimap = new Minimap(ui, () => setTacticalOpen(true, 'sector'));
+career.onEquip = showCerts;
+showCerts();
+/** An online match replays plain controls on both machines: spawn picks, calls and callouts are not among them. */
+const linked = () => !!room?.active || !!auth?.active;
+/** Back to the match for an order that the running match has to carry out. */
+function backToMatch(): void {
+  setTacticalOpen(false);
+  if (state === 'paused') resume();
+}
+const tactical = new TacticalMap(ui, {
+  onClose: () => setTacticalOpen(false),
+  onSelectSpawn: (target, dropPos) => {
+    if (linked()) return;
+    input.setSpawnTarget(target, dropPos);
+    const p = me >= 0 ? match.world.players[me] : null;
+    if (p) {
+      p.spawnTarget = target;
+      if (dropPos) p.dropPos = { ...dropPos };
+    }
+  },
+  onCallVehicle: (kind) => {
+    if (linked()) return;
+    input.queueCallVehicle(kind);
+    backToMatch();
+  },
+  onPing: () => {
+    if (linked()) return;
+    input.queuePing();
+    backToMatch();
+  },
+  onBeacon: () => {
+    if (linked()) return;
+    input.queueBeacon();
+    backToMatch();
+  },
+  onQuickChat: (i) => {
+    if (linked()) return;
+    input.queueQuickChat(i);
+    backToMatch();
+  },
+  onSelectSector: (mapId) => {
+    if (!MAPS[mapId]) return;
+    if (linked() && !confirm('Leave the online match for this sector?')) return;
+    settings.map = mapId;
+    save();
+    setDefaultMap(mapId);
+    setTacticalOpen(false);
+    if (state === 'playing' || state === 'paused') startMatch(settings.team, { difficulty: settings.difficulty, humanTeam: settings.team, humanRole: myRole(), humanLoadout: myLoadout(), map: mapId, seed: Math.floor(Math.random() * 1e9) });
+    else toMenu();
+  },
+  onResetCampaign: () => {
+    campaign = createCampaign();
+    saveCampaign(campaign);
+    modeNote();
+    drawTactical();
+  },
+});
+input.onQuickChatToggle = (open) => hud.setQuickChatOpen(open);
+hud.onQuickChatSelect = (i) => input.queueQuickChat(i);
+$('frontier-open').addEventListener('click', () => setTacticalOpen(true, 'frontier'));
+function setTacticalOpen(on: boolean, tab?: 'sector' | 'frontier'): void {
+  const inMatch = state === 'playing' || state === 'paused' || state === 'watch';
+  if (on && inMatch && match.world.over) return;
+  if (on === tactical.open && (!tab || tab === tactical.tab)) return;
+  tactical.show(on, tab ?? (inMatch ? 'sector' : 'frontier'));
+  if (on) {
+    drawTactical();
+    input.enabled = false;
+    if (document.pointerLockElement) document.exitPointerLock();
+  } else if (state === 'playing' && !match.world.over && !devProxy.isOpen && !practiceMenuOpen()) {
+    input.enabled = true;
+    input.lock();
+  }
+}
+/** This match is the first sortie. */
+let lesson = false;
+function drawTactical(): void {
+  const inMatch = state === 'playing' || state === 'paused' || state === 'watch';
+  tactical.update(match.world, me >= 0 ? match.world.players[me] : null, campaign, match.world.map.id, inMatch, linked());
+}
 // Game controllers (src/client/gamepad.ts): play with a pad, menus included; on phones a pad unlocks playing.
 const pad = new Pad(() => (navigator.getGamepads?.() ?? []) as unknown as readonly (PadLike | null)[]);
 const padNav = new PadNav();
@@ -472,10 +771,17 @@ function applySettings(): void {
   renderer.fov = vFov(settings.fov);
   renderer.combatMotion = settings.combatMotion;
   audio.setVolume(settings.volume);
+  audio.setMusicVolume(settings.musicVolume ?? 0.4);
   awake.enabled = settings.keepAwake;
   if (!useLaunchTier) renderer.setQuality(QUALITIES.includes(settings.graphics) ? settings.graphics : 'high');
   renderer.setMotionBlur(Number(settings.motionBlur) || 0);
+  applyPace();
   awake.sync();
+}
+
+/** The pace setting is for matches against bots: whoever else plays runs at the standard one. */
+function applyPace(online = linked()): void {
+  applyPacePreset(!online && settings.pace === 'classicUt' ? 'classicUt' : 'standard');
 }
 
 /** Horizontal FOV setting → vertical FOV for the camera (at the current aspect). */
@@ -541,6 +847,18 @@ function checkSize(now: number): void {
   sizeCheck = now + 500;
   if (sized.w !== window.innerWidth || sized.h !== window.innerHeight) resize();
 }
+// Let go of GPU, Web Audio, sockets, and gamepad polling immediately on unload so repeated navigations don't pile up resources.
+window.addEventListener('pagehide', (e) => {
+  if (e.persisted) return;
+  if (padTimer !== null) {
+    clearInterval(padTimer);
+    padTimer = null;
+  }
+  leaveRoom();
+  audio.dispose();
+  void renderer.release();
+});
+
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && state !== 'menu') lookForPicture();
 });
@@ -579,7 +897,12 @@ const recovery = new RendererRecovery({
     let early = '';
     let placed = false;
     const world = match.world;
-    renderer = await Renderer.create(freshCanvas(), world, (why) => (placed ? onViewLost(why) : (early = why)));
+    renderer = await Renderer.create(
+      freshCanvas(),
+      world,
+      (why) => (placed ? onViewLost(why) : (early = why)),
+      { motionBlur: Number(settings.motionBlur) || 0 },
+    );
     // The pilot left the match, or the room began another, meanwhile.
     if (match.world !== world) renderer.setWorld(match.world);
     dressView();
@@ -611,9 +934,22 @@ const recovery = new RendererRecovery({
   },
 });
 
-function startMatch(team: number, opts?: MatchOptions): void {
+/** Leave the shared server, if on one. */
+function leaveServer(): void {
+  const was = auth;
+  auth = undefined;
+  was?.close();
+  $('join-auth').textContent = 'Join shared server';
+}
+
+/** `served`: the shared server owns this match, and `player` is this pilot in it. */
+function startMatch(team: number, opts?: MatchOptions, served?: { player: number }): void {
   if (!opts?.paired) leaveRoom();
-  if (!opts?.paired && (!opts?.map || !PRACTICE_MAPS[opts.map])) {
+  if (!served && auth) leaveServer();
+  firstSortie.stop();
+  lesson = false;
+  applyPace(!!opts?.paired || !!served);
+  if (!opts?.paired && !served && (!opts?.map || !PRACTICE_MAPS[opts.map])) {
     settings.team = team;
     save();
   }
@@ -627,16 +963,19 @@ function startMatch(team: number, opts?: MatchOptions): void {
       seed: Math.floor(Math.random() * 1e9),
     },
   );
-  me = match.human;
+  me = served ? served.player : match.human;
   flightPath = match.world.map.id === 'nightfall' && !opts?.paired ? new GhostTrack() : undefined;
   renderer.setWorld(match.world);
   hud.reset();
   callouts.reset();
   hud.show(true);
+  minimap.show(true);
+  tactical.show(false);
   input.reset(match.world.players[me].yaw);
   // With the dev panel open the mouse stays free until it closes.
   input.enabled = !devProxy.isOpen;
   devProxy.clock.acc = 0;
+  $('round-xp').textContent = '';
   setState('playing');
   syncPractice();
   // Direct links have no mouse gesture for pointer lock. Resume on click.
@@ -691,8 +1030,30 @@ function setPracticeMenu(on: boolean): void {
   });
 }
 
+function enterBootCourse(): void {
+  if (bootPracticeMods && !practiceMod) attachPracticeBundle(bootPracticeMods);
+  me = match.human;
+  hud.reset();
+  callouts.reset();
+  hud.show(true);
+  minimap.show(true);
+  tactical.show(false);
+  input.reset(match.world.players[me].yaw);
+  input.enabled = !devProxy.isOpen;
+  devProxy.clock.acc = 0;
+  setState('playing');
+  syncPractice();
+  // Direct links have no mouse gesture for pointer lock or audio. Resume on click.
+  if (!input.touchEnabled && !input.padActive) pause();
+  else {
+    audio.start();
+    if (!devProxy.isOpen) input.lock();
+  }
+}
+
 /** Back into play from the pause menu (closing the dev panel re-locks the mouse). */
 function resume(): void {
+  audio.start();
   input.enabled = !devProxy.isOpen;
   setState('playing');
   if (devProxy.isOpen) devProxy.setOpen(false);
@@ -701,6 +1062,7 @@ function resume(): void {
 
 /** Pause from the controller (Start): the mouse lock goes too. */
 function pause(): void {
+  tactical.show(false);
   input.enabled = false;
   if (document.pointerLockElement) document.exitPointerLock();
   setState('paused');
@@ -709,6 +1071,9 @@ function pause(): void {
 function toMenu(): void {
   saveFlightPath();
   leaveRoom();
+  leaveServer();
+  firstSortie.stop();
+  applyPace(false);
   $('relay').hidden = true;
   input.enabled = false;
   if (document.pointerLockElement) document.exitPointerLock();
@@ -716,6 +1081,8 @@ function toMenu(): void {
   me = -1;
   renderer.setWorld(match.world);
   hud.show(false);
+  minimap.show(false);
+  tactical.show(false);
   setState('menu');
   syncPractice();
   menuChanged = performance.now();
@@ -745,9 +1112,11 @@ function setState(s: State): void {
 /** Spectate the bots. Picks up the match already running behind the menu. */
 function startWatch(view: 'chase' | 'first' = watchView, opts?: MatchOptions): void {
   audio.start();
+  tactical.show(false);
+  firstSortie.stop();
   if (opts || match.world.over || match.human >= 0) {
     match = createMatch(
-      opts ?? { difficulty: settings.difficulty, humanTeam: -1, seed: Math.floor(Math.random() * 1e9) },
+      opts ?? { difficulty: settings.difficulty, humanTeam: -1, seed: watchRng ? watchRng.int(1e9) : Math.floor(Math.random() * 1e9) },
     );
     renderer.setWorld(match.world);
   }
@@ -769,11 +1138,12 @@ function startWatch(view: 'chase' | 'first' = watchView, opts?: MatchOptions): v
 /** Auto-director: the frame most likely to be in a fight right now. */
 function pickAction(): number {
   const w = match.world;
+  const rand = () => (watchRng ? watchRng.next() : Math.random());
   let best = watchId;
   let bestScore = -Infinity;
   for (const p of w.players) {
     if (!p.alive) continue;
-    let sc = Math.random() * 2;
+    let sc = rand() * 2;
     if (w.time - p.lastFireT < 1.5) sc += 10;
     if (w.time - p.hurtT < 1.5) sc += 5;
     if (p.has[2]) sc += 2;
@@ -785,7 +1155,7 @@ function pickAction(): number {
       best = p.id;
     }
   }
-  directorT = 7 + Math.random() * 5;
+  directorT = 7 + rand() * 5;
   deadT = 0;
   return best;
 }
@@ -867,7 +1237,70 @@ function openQuick() {
 }
 $('quick-open').onclick = openQuick;
 $('quick-find').onclick = () => join(true);
-$('join-room').onclick = () => join(false);
+  $('join-room').onclick = () => join(false);
+$('join-auth').onclick = () => {
+  if (auth) {
+    leaveServer();
+    $('auth-status').textContent = '';
+    return;
+  }
+  const info = $('auth-status');
+  audio.start();
+  const conn = connectAuthSession({
+    url: ($('auth-server') as HTMLInputElement).value.trim(),
+    room: ($('auth-room') as HTMLInputElement).value.trim() || 'frontier-1',
+    map: match.world.map.id,
+    name: 'Pilot',
+    role: myRole(),
+    loadout: myLoadout(),
+    partyCode: ($('auth-party') as HTMLInputElement).value.trim() || undefined,
+    status(text) {
+      info.textContent = text;
+    },
+    start(opts, playerId) {
+      closePanel();
+      startMatch(0, opts, { player: playerId });
+      conn.bindWorld(match.world);
+    },
+    roundStart(opts, playerId) {
+      document.getElementById('lobby-vote')?.remove();
+      startMatch(0, opts, { player: playerId });
+      conn.bindWorld(match.world);
+    },
+    lobby(msg) {
+      const box = $('round-actions');
+      let bar = document.getElementById('lobby-vote');
+      if (!bar) {
+        bar = document.createElement('div');
+        bar.id = 'lobby-vote';
+        bar.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:8px';
+        box.appendChild(bar);
+      }
+      bar.innerHTML = `<span style="width:100%;font-size:11px;letter-spacing:.1em;color:#8ad8ff;text-align:center">NEXT ROUND IN ${msg.secondsLeft}s · VOTE MAP</span>`;
+      for (const id of msg.options) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = `${MAP_META[id]?.name ?? id} (${msg.votes[id] ?? 0})`;
+        b.onclick = () => conn.voteMap(id);
+        bar.appendChild(b);
+      }
+    },
+    events(evs) {
+      authEvents.push(...evs);
+    },
+    end(reason) {
+      if (auth !== conn) return;
+      leaveServer();
+      if (state !== 'menu') {
+        toMenu();
+        openPanel('options', $('settings-open'));
+      }
+      info.textContent = reason;
+    },
+  });
+  auth = conn;
+  $('join-auth').textContent = 'Disconnect';
+};
 function join(find: boolean) {
   if (room) {
     leaveRoom();
@@ -884,6 +1317,7 @@ function join(find: boolean) {
         quick.receive(profile, issued);
         if (onlineStart === undefined) {
           onlineStart = profile.xp;
+          career.setIdentity('cloud', profile.callsign);
           $('round-xp').textContent = 'Saving…';
         } else showCredit(profile.xp - onlineStart);
       },
@@ -932,11 +1366,13 @@ for (const id of Object.keys(MAPS)) {
   let label = id;
   const meta = MAP_META[id];
   if (meta) {
-    label = `${meta.name}${meta.assault ? ' · Attack/Defend' : ''}`;
+    const mode = meta.assault ? ' · Attack/Defend' : meta.relay ? ' · Relay Control' : '';
+    label = `${meta.name}${mode}`;
   } else {
     try {
       const m = MAPS[id]();
-      label = `${m.name}${m.assault ? ' · Attack/Defend' : ''}`;
+      const mode = m.assault ? ' · Attack/Defend' : m.relays?.length ? ' · Relay Control' : '';
+      label = `${m.name}${mode}`;
     } catch {
       // a broken custom map still gets listed by id
     }
@@ -991,7 +1427,10 @@ loadSel.addEventListener('change', () => {
   settings[ROLES[myRole()].key === 'support' ? 'duplex' : 'marksman'] = loadSel.value === '1';
   save();
   showRole();
-  if (me >= 0 && match.world.settings.roles) match.world.players[me].nextLoadout = myLoadout();
+  if (me >= 0 && match.world.settings.roles) {
+    match.world.players[me].nextLoadout = myLoadout();
+    auth?.switchRole(match.world.players[me].nextRole, myLoadout());
+  }
 });
 /** While down: the role your next frame re-tethers as (also kept as your menu choice). */
 function pickRole(i: number): void {
@@ -1000,6 +1439,7 @@ function pickRole(i: number): void {
   match.world.players[me].nextRole = i;
   settings.role = ROLES[i].key;
   match.world.players[me].nextLoadout = myLoadout();
+  auth?.switchRole(i, myLoadout());
   roleSel.value = settings.role;
   save();
   showRole();
@@ -1012,6 +1452,7 @@ roleSel.addEventListener('change', () => {
   if (me >= 0 && match.world.settings.roles) {
     match.world.players[me].nextRole = myRole();
     match.world.players[me].nextLoadout = myLoadout();
+    auth?.switchRole(myRole(), myLoadout());
   }
 });
 const diff = $('set-diff') as HTMLSelectElement;
@@ -1020,6 +1461,7 @@ const fov = $('set-fov') as HTMLInputElement;
 const combatMotion = $('set-combat-motion') as HTMLInputElement;
 combatMotion.value = String(settings.combatMotion);
 const vol = $('set-vol') as HTMLInputElement;
+const musicVol = $('set-music') as HTMLInputElement;
 const left = $('set-left') as HTMLInputElement;
 left.checked = !!settings.leftHanded;
 $('left-label').classList.toggle('hidden', !TOUCH);
@@ -1027,11 +1469,14 @@ const inv = $('set-invert') as HTMLInputElement;
 const stick = $('set-stick') as HTMLInputElement;
 const keepAwake = $('set-awake') as HTMLInputElement;
 const gfx = $('set-gfx') as HTMLSelectElement;
+const pace = $('set-pace') as HTMLSelectElement;
 const blur = $('set-blur') as HTMLInputElement;
 diff.value = settings.difficulty;
+pace.value = settings.pace === 'classicUt' ? 'classicUt' : 'standard';
 sens.value = String(settings.sens);
 fov.value = String(settings.fov);
 vol.value = String(settings.volume);
+musicVol.value = String(settings.musicVolume ?? 0.4);
 inv.checked = settings.invertY;
 stick.value = String(settings.stickSens);
 keepAwake.checked = settings.keepAwake;
@@ -1049,15 +1494,18 @@ const showVals = () => {
   $('out-fov').textContent = fov.value;
   $('out-stick').textContent = Number(stick.value).toFixed(2);
   $('out-blur').textContent = Number(blur.value) > 0 ? `${Math.round(Number(blur.value) * 100)}%` : 'off';
-  blur.disabled = gfx.value === 'low';
+  blur.disabled = gfx.value !== 'high';
+  pace.disabled = !!room?.active;
 };
 showVals();
 const onSet = (event: Event) => {
   settings.difficulty = diff.value as Difficulty;
+  settings.pace = pace.value === 'classicUt' ? 'classicUt' : 'standard';
   settings.sens = Number(sens.value);
   settings.fov = Number(fov.value);
   settings.combatMotion = Number(combatMotion.value);
   settings.volume = Number(vol.value);
+  settings.musicVolume = Number(musicVol.value);
   settings.leftHanded = left.checked;
   settings.invertY = inv.checked;
   settings.stickSens = Number(stick.value);
@@ -1071,12 +1519,24 @@ const onSet = (event: Event) => {
   applySettings();
   save();
 };
-for (const el of [diff, sens, fov, vol, inv, stick, keepAwake, gfx, blur, left, combatMotion])
+for (const el of [diff, pace, sens, fov, vol, musicVol, inv, stick, keepAwake, gfx, blur, left, combatMotion])
   el.addEventListener('input', onSet);
-$('btn-resume').addEventListener('click', resume);
-$('btn-quit').addEventListener('click', toMenu);
-$('btn-watch').addEventListener('click', () => startWatch());
-$('btn-range').addEventListener('click', startPractice);
+$('btn-resume').addEventListener('click', () => {
+  audio.uiClick();
+  resume();
+});
+$('btn-quit').addEventListener('click', () => {
+  audio.uiClick();
+  toMenu();
+});
+$('btn-watch').addEventListener('click', () => {
+  audio.uiDeploy();
+  startWatch();
+});
+$('btn-range').addEventListener('click', () => {
+  audio.uiDeploy();
+  startPractice();
+});
 $('btn-practice-menu').addEventListener('click', () => setPracticeMenu(true));
 $('spec-prev').addEventListener('click', () => cycleWatch(-1));
 $('spec-next').addEventListener('click', () => cycleWatch(1));
@@ -1122,7 +1582,8 @@ document.addEventListener('pointerlockchange', () => {
     !input.locked &&
     !match.world.over &&
     !devProxy.isOpen &&
-    !practiceMenuOpen()
+    !practiceMenuOpen() &&
+    !tactical.open
   )
     setState('paused');
 });
@@ -1133,11 +1594,22 @@ stage.addEventListener('click', () => {
     !input.locked &&
     !match.world.over &&
     !devProxy.isOpen &&
-    !practiceMenuOpen()
+    !practiceMenuOpen() &&
+    !tactical.open
   )
     input.lock();
 });
+/** Typing in a field, or picking from a list by its first letter. */
+const typing = (e: KeyboardEvent) => e.target instanceof Element && !!e.target.closest('input:not([type=range]):not([type=checkbox]), textarea, select');
 window.addEventListener('keydown', (e) => {
+  if (e.code === sanitizeKeybinds(settings.keybinds).tacticalMap && !e.repeat && !devProxy.isOpen && !typing(e)) {
+    setTacticalOpen(!tactical.open, state === 'menu' ? 'frontier' : undefined);
+    return;
+  }
+  if (tactical.open && e.code === 'Escape') {
+    setTacticalOpen(false);
+    return;
+  }
   if (state === 'menu' && e.code === 'Escape') {
     if (!$('changelog').classList.contains('hidden')) $('btn-changes-close').click();
     else if ($('menu').classList.contains('hidden')) closePanel();
@@ -1169,8 +1641,11 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (state === 'playing' && match.world.over) {
-    if (e.code === 'Enter') startMatch(settings.team);
-    else if (e.code === 'Escape') toMenu();
+    if (e.code === 'Enter') {
+      if (auth?.active) return; // stay in lobby to vote next map
+      if (room?.active) toMenu();
+      else startMatch(settings.team);
+    } else if (e.code === 'Escape') toMenu();
   } else if (state === 'paused' && e.code === 'Enter') resume();
 });
 
@@ -1181,6 +1656,7 @@ addEventListener('mousedown', () => (input.padActive = false), true);
 /** The menu screen on top, if any (a controller drives it with PadNav). */
 function padLayer(): HTMLElement | null {
   if (!$('changelog').classList.contains('hidden')) return $('changelog');
+  if (tactical.open) return tactical.root;
   if (practiceMod?.menu.open) return practiceMod.menu.root;
   if (state === 'paused') return $('pause');
   if (state === 'menu')
@@ -1204,6 +1680,7 @@ function padFrame(dt: number): void {
   const padActive = on && input.padActive;
   if (hud.pad !== padActive) {
     hud.pad = padActive;
+    syncMapKey();
     document.body.classList.toggle('pad-active', padActive);
   }
   if (!on || devProxy.isOpen) {
@@ -1219,6 +1696,8 @@ function padFrame(dt: number): void {
     const back = pad.pressed(BTN.B);
     if (layer.id === 'options' || layer.id === 'career') {
       if (back) closePanel();
+    } else if (layer === tactical.root) {
+      if (back || pad.pressed(BTN.Start)) setTacticalOpen(false);
     } else if (layer.id === 'changelog') {
       if (back) $('btn-changes-close').click();
     } else if (practiceMod && layer === practiceMod.menu.root) {
@@ -1235,8 +1714,11 @@ function padFrame(dt: number): void {
       if (pad.pressed(BTN.B) || pad.pressed(BTN.Start)) toMenu();
     } else if (state === 'playing') {
       if (match.world.over) {
-        if (pad.pressed(BTN.A) || pad.pressed(BTN.Start)) startMatch(settings.team);
-        else if (pad.pressed(BTN.B)) toMenu();
+        if (pad.pressed(BTN.A) || pad.pressed(BTN.Start)) {
+          if (auth?.active) return; // stay in post-match lobby to vote
+          if (room?.active) toMenu();
+          else startMatch(settings.team);
+        } else if (pad.pressed(BTN.B)) toMenu();
       } else if (pad.pressed(BTN.Start)) pause();
       else if (practice() && pad.pressed(BTN.Back)) setPracticeMenu(true);
       // Down in a match with roles: D-pad ← → choose the next frame's role.
@@ -1252,12 +1734,22 @@ function padFrame(dt: number): void {
   if (`${state}|${padLayer()?.id}` !== before) pad.swallow();
 }
 
+$('btn-tactical').onclick = () => setTacticalOpen(true, 'sector');
+/** The small map names its key, where there is one to press. */
+function syncMapKey(): void {
+  minimap.setKey(hud.pad || input.touchEnabled ? '' : prettyKey(sanitizeKeybinds(settings.keybinds).tacticalMap));
+}
+hud.touch = input.touchEnabled;
+syncMapKey();
+// The shared server is still being built: its panel is for those who start one themselves.
+$('auth-net').hidden = !(params.has('server') || params.has('dev'));
+
 // Touch and controller input are both available on phones.
 document.body.classList.toggle('touch', input.touchEnabled);
 if (autoplay) startWatch('first');
 // ?watch: straight into watch mode (the map designer's "Watch bots").
 else if (params.has('watch')) startWatch();
-else if (params.get('drill') === 'course') startPractice();
+else if (bootTarget.mode === 'course') enterBootCourse();
 else if (params.get('online') === '1') openQuick();
 
 // Resize before applySettings so Post allocates its render targets once at the actual viewport size.
@@ -1297,6 +1789,7 @@ function frame(now: number): void {
     padFrame(dt);
     // Behind it, get the arena ready, once the pilot stops leafing through the maps.
     if (renderer.needsPrepare && now - menuChanged > 400) void renderer.prepare();
+    if (tactical.open) drawTactical();
     requestAnimationFrame(frame);
     return;
   }
@@ -1323,12 +1816,17 @@ function frame(now: number): void {
   // Vehicles: E / pad X get on or off only with a free one in reach or while riding (else alt-fire / reload).
   const mine = state === 'playing' && me >= 0 ? world.players[me] : null;
   input.canUse = !!mine && mine.alive && (mine.vehicle >= 0 || world.vehicleInReach(mine) !== null);
+  input.canRepair = !!mine && !linked() && world.repairTarget(mine) !== null;
+  hud.touch = input.touchEnabled && !hud.pad;
+  hud.linked = linked();
+  const rig = mine && mine.vehicle >= 0 && mine.seat === 0 ? world.vehicleById(mine.vehicle) : null;
   input.touchFrame(
-    state === 'playing' && !world.over && !free,
+    state === 'playing' && !world.over && !free && !tactical.open,
     mine,
     !!world.settings.roles && !room?.active,
     pad.present && input.padActive,
-    !!mine && mine.vehicle >= 0 && mine.seat === 0 && world.vehicleById(mine.vehicle)?.kind === 'apc',
+    rig?.kind === 'apc',
+    { gun: !!rig && !!VEHICLES[rig.kind].driverGun, flies: !!rig && !!VEHICLES[rig.kind].airborne },
   );
   // Through whose eyes (first person: viewmodel, own frame hidden).
   const eyesId = free ? -1 : me >= 0 ? me : state === 'watch' && watchView === 'first' ? watchId : -1;
@@ -1353,7 +1851,13 @@ function frame(now: number): void {
         if (!p.alive && world.settings.roles && inp.weapon >= 0 && inp.weapon < ROLES.length) pickRole(inp.weapon);
       }
       const simT0 = overlays || roadmapCapture ? performance.now() : 0;
-      if (room?.active && inp) {
+      if (auth?.active && inp) {
+        auth.sendTick(inp, TICK);
+        auth.interpolate();
+        world.events = authEvents;
+        authEvents = [];
+        stalled = false;
+      } else if (room?.active && inp) {
         stalled = !room.step(match, inp);
         if (stalled) continue;
       } else {
@@ -1390,6 +1894,9 @@ function frame(now: number): void {
       hud.consume(ev, world, viewId);
       callouts.consume(ev, world, viewId, eyesId >= 0 && eyesId === viewId);
       audio.consume(ev, world, viewId);
+      if (firstSortie.active && me >= 0) {
+        firstSortie.step(ev, world.players[me], tactical.open, sanitizeKeybinds(settings.keybinds), hud.pad ? 'pad' : input.touchEnabled ? 'touch' : 'keys');
+      }
       if (world.over && me >= 0 && document.pointerLockElement) document.exitPointerLock();
     }
   }
@@ -1399,8 +1906,19 @@ function frame(now: number): void {
     document.body.classList.add('round-end');
     $('replay').textContent = room?.active ? 'Play solo' : 'Rematch';
     saveFlightPath();
-    const award = career.record(world, me);
-    if (onlineStart === undefined) $('round-xp').textContent = award ? '+' + award.xp + ' XP' : '';
+    tactical.show(false);
+    // The shared server's match runs over there: what this page knows of it is not a record.
+    if (!auth?.active) {
+      const award = career.record(world, me);
+      if (onlineStart === undefined) $('round-xp').textContent = award ? '+' + award.xp + ' XP' : '';
+      // The war is fought against the bots, at the front. The first sortie is a lesson, on whatever map it is.
+      if (!room?.active && !practice() && !lesson && (world.winner === 0 || world.winner === 1)) {
+        const res = recordSectorResult(campaign, world.map.id, world.winner, world.settings.seed);
+        campaign = res.state;
+        saveCampaign(campaign);
+        modeNote();
+      }
+    }
     $('round-actions').classList.remove('hidden');
     input.enabled = false;
   }
@@ -1417,7 +1935,7 @@ function frame(now: number): void {
     beacon = $('relay');
   beacon.hidden = !relay;
   if (relay) {
-    const p = world.players[me];
+    const p = world.players[me >= 0 ? me : viewId];
     const dist = p ? Math.round(Math.hypot(p.pos.x - relay.x, p.pos.z - relay.z)) : 0;
     const status =
       relay.owner === -2
@@ -1461,10 +1979,7 @@ function frame(now: number): void {
   input.aimScale = renderer.aimScale;
   overlays?.end(renderer.camera, match, dt);
   const cam = renderer.camera;
-  audio.listener.x = cam.position.x;
-  audio.listener.y = cam.position.y;
-  audio.listener.z = cam.position.z;
-  audio.listener.yaw = cam.rotation.y;
+  audio.setListener(cam.position.x, cam.position.y, cam.position.z, cam.rotation.y, cam.rotation.x);
   const active = state === 'playing' || state === 'watch';
   if (state !== 'menu') {
     hud.update(
@@ -1475,13 +1990,28 @@ function frame(now: number): void {
     );
     hud.root.classList.toggle('chase', state === 'watch' && watchView === 'chase');
     callouts.update(world, viewId, gdt);
+    const vp = viewId >= 0 ? world.players[viewId] : null;
+    const showMm = (state === 'playing' || state === 'watch') && !world.over && !tactical.open;
+    minimap.show(showMm);
+    if (showMm) minimap.update(world, vp, input.touchActive);
     const pr = practice();
     if (pr && me >= 0 && practiceMod) {
       practiceMod.hud.update(pr, input.yaw, input.pitch, gdt);
       practiceMod.menu.update(dt);
     }
+  } else {
+    minimap.show(false);
   }
-  audio.setTension(active ? tension(world) : 0);
+  if (tactical.open) {
+    drawTactical();
+  }
+  const tens = active ? tension(world) : 0;
+  audio.setTension(tens);
+  audio.setAmbience(world, active);
+  audio.stepFootsteps(world, viewId, active ? gdt : 0);
+  const viewPlayer = active && viewId >= 0 ? world.players[viewId] : null;
+  audio.updateRailCharge(viewPlayer && viewPlayer.alive && viewPlayer.vehicle < 0 && viewPlayer.weapon === 6 ? viewPlayer.railCharge : 0);
+  audio.updateMusic(world.time, active, tens, world.map.id);
   audio.setEngines(world, viewId, active);
   if (state === 'watch' && Math.floor(now / 500) !== Math.floor((now - dt * 1000) / 500)) updateSpecBar();
   requestAnimationFrame(frame);
@@ -1495,8 +2025,14 @@ if (renderer.pipeline.failed) onViewLost(renderer.pipeline.failed);
   get room() {
     return room?.report();
   },
+  get auth() {
+    return auth?.stats();
+  },
   get match() {
     return match;
+  },
+  get builtMaps() {
+    return getBuiltMaps();
   },
   get renderer() {
     return renderer;

@@ -25,6 +25,9 @@ import { checkScene, watchScene } from './scene-check.mjs';
 const args = Object.fromEntries(process.argv.slice(2).map((a) => a.replace(/^--/, '').split('=')));
 const root = fileURLToPath(new URL('..', import.meta.url));
 const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+// The release in the repository, and the one after it that the check makes up.
+const FIRST = JSON.parse(readFileSync(join(root, 'external/storm-rescue/package.json'), 'utf8')).version;
+const SECOND = FIRST.replace(/^(\d+)\.(\d+)\..*$/, (_, major, minor) => `${major}.${Number(minor) + 1}.0`);
 const work = mkdtempSync(join(tmpdir(), 'storm-rescue-'));
 const game = join(work, 'game');
 /** The version in the repository, and the update that is made of it here. */
