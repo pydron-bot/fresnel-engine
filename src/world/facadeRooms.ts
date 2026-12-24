@@ -13,7 +13,7 @@ import {
   abs, attribute, cameraPosition, clamp, dot, float, floor, Fn, fract, fwidth, int, mat4, max, min, mix, mod,
   normalWorldGeometry, normalize, positionWorld, pow, round, select, sin, smoothstep, step, vec2, vec3, vec4, vertexColor,
 } from 'three/tsl';
-import { worldLight, worldNoise } from './worldLight';
+import { powerAt, worldLight, worldNoise } from './worldLight';
 import { fx, fxHash, type Feature } from '../webgpu/core/shaderfx';
 
 /** TSL graphs mix node types; typed loosely, checked by building them on both backends. */
@@ -217,7 +217,7 @@ function facade(kind: FacadeKind, small: boolean): N {
     const day = float(1).sub(night);
     const hour = step(h1, night.mul(0.34).add(0.1)).mul(step(late.mul(0.85), h2));
     const shopLit = ground.mul(street).mul(step(late.mul(0.8), h2.add(0.25)));
-    const lit = max(hour.mul(above), shopLit).mul(smoothstep(0.02, 0.35, night)).toVar();
+    const lit = max(hour.mul(above), shopLit).mul(smoothstep(0.02, 0.35, night)).mul(powerAt(positionWorld.xz)).toVar();
     const tv = step(h3, 0.13).mul(above);
     const flicker = sin(time.mul(9).add(h1.mul(40))).mul(sin(time.mul(3.7).add(h1.mul(11)))).mul(0.3).add(0.6);
     const lampHue = mix(mix(vec3(1, 0.64, 0.33), vec3(1, 0.8, 0.55), h3), vec3(0.32, 0.5, 1).mul(flicker), tv);

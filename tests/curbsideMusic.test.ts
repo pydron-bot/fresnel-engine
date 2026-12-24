@@ -125,6 +125,9 @@ describe('what the music follows', () => {
     expect(tensionOf(0, 999, { race: true, job: null })).toBeGreaterThan(0.6);
     expect(tensionOf(0, 999, { race: false, job: 1 })).toBeGreaterThan(tensionOf(0, 999, { race: false, job: 0 }));
     expect(tensionOf(0, 999, calm, 0.3)).toBeCloseTo(0.3);
+    // What is going on in the street: more than nothing, less than a race.
+    expect(tensionOf(0, 999, { ...calm, event: 1 })).toBeGreaterThan(tensionOf(0, 999, { ...calm, event: 0.4 }));
+    expect(tensionOf(0, 999, { ...calm, event: 1 })).toBeLessThan(tensionOf(0, 999, { race: true, job: null }));
     expect(tensionOf(5, 5, { race: true, job: 1 }, 0.3)).toBe(1);
   });
 

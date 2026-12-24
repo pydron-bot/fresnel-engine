@@ -1320,7 +1320,8 @@ one road can't cross over another. Curbside's Northpass is the reference (`islan
 
 `DogPackSystem`, `SeagullFlockSystem`, `OffshorePredatorSystem` and `WildlifeHerdSystem` are instanced ambient
 fauna. The species data comes from your game: `WildlifeHerdSystem(scene, graph, enabled, { species })` takes
-`WildlifeSpeciesDef[]`. Curbside's species table is in `examples/curbside-city/wildlifeProfile.ts`.
+`WildlifeSpeciesDef[]`. Curbside's species table is in `examples/curbside-city/wildlifeProfile.ts`. Set the predator's
+`lead` to swim it somewhere yourself, and give the gulls' `update` a `startled(x, z)` to have a bang send them up.
 
 ### 4.4 Particles, decals, sprites
 
@@ -1579,6 +1580,37 @@ for (const b of bots) {
 ```
 
 The other steering primitives are `steerSeek`, `steerArrive`, `steerFlee` and `steerPursuit`.
+
+### 6.3 Unexpected events: `EventDirector`
+
+`EventDirector` decides which surprise comes next and when. It knows nothing about three.js or your game: you register
+events with a `weight` for this moment and a `start` that stages them.
+
+```ts
+const events = new EventDirector<Game>({
+  seed: 7,
+  tracks: [{ name: 'big', gap: [70, 160] }, { name: 'small', gap: [40, 90] }],
+});
+events.register({
+  id: 'power-cut', track: 'big', group: 'utilities', cooldown: 1200,
+  weight: (game) => (game.night ? 1 : 0),
+  start: (game, rand) => (game.hasDistrict() ? new PowerCut(game, rand) : null), // null: nowhere for it, try another
+});
+
+events.held = game.missionRunning;   // the clocks stand still
+events.excite(0.8);                  // a chase: no big surprise on top of it
+events.step(dt, game);               // every frame; an event's own `step` returns false when it is over
+music.set(events.intensity);
+const memory = events.save();        // restore() it on the next map
+```
+
+An event keeps off for its `cooldown`, one of the same `group` is unlikely straight after another, and one never seen
+is favoured. `end` is called exactly once however an event stops, so put everything back there. `force(id, ctx)` starts
+one now, for a debug menu. [Curbside's 35 events](curbside-events.md) are built on it.
+
+To keep cars out of a road while something goes on, add its edges to `TrafficSystem.closedRoads`. To darken a district,
+call `setPowerCut(x, z, radius)` from `fresnel-engine/urban`: windows, neon, signals and lamps within it go out, and
+`hasPower(x, z)` tells you which.
 
 ---
 
@@ -2302,7 +2334,7 @@ its draw and triangle budget without mid-game reallocations. Compiled snippet: [
   licence, and source or generator script. `npm test` fails if any asset is undocumented or any backticked asset path
   does not exist.
 - **`bench:ci` budgets (`scripts/bench.mjs` + `BenchScenarioRunner`):** `npm run bench:ci` runs Curbside across
-  `idle`, `combat`, `chase`, `fpview`, `hoodview`, `chaseview`, and `fpboom` on `phone` (WebGPU + WebGL 2) plus
+  `idle`, `combat`, `chase`, `fpview`, `hoodview`, `chaseview`, `fpboom` and `eventview` on `phone` (WebGPU + WebGL 2) plus
   `webgpu:high:idle`, enforcing:
   - **Phone draw budget:** `<= 165` draws (`--draw-budget=165`).
   - **Phone triangle budget:** `<= 310,000` tris (`--tri-budget=310000`).

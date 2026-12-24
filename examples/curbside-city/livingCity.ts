@@ -215,6 +215,8 @@ export interface CityLifeStepDeps {
   collide?: (x: number, z: number) => { x: number; z: number };
   /** The player's stars: the police have no time for anybody else. */
   wanted?: number;
+  /** Something bigger is going on (`events/`): no new street scene beside it. */
+  eventful?: boolean;
   /** A valley of country roads, not a town. */
   mountain?: boolean;
   mapId?: CurbsideMapId;
@@ -253,6 +255,8 @@ export interface CityLifeStepDeps {
 export class LivingCityDirector {
   activeIncident: ActiveCityScene | null = null;
   readonly activeScenes: ActiveCityScene[] = [];
+  /** What the last step was given: whoever steps after the town's life uses the same. */
+  deps: CityLifeStepDeps | null = null;
   private nextAmbientTimer = 9;
   private readonly lastOf = new Map<CitySceneKind, number>();
   /** Ambulances, fire engines, tow trucks and patrol cars, and what they are out on. */
@@ -286,7 +290,7 @@ export class LivingCityDirector {
       (traffic, x, z, archetype) => this.borrowFarCar(traffic, x, z, archetype, true), () => this.rand());
     this.suspectRing = new THREE.Mesh(
       new THREE.RingGeometry(0.55, 0.78, 24).rotateX(-Math.PI * 0.5),
-      new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false, forceSinglePass: true }),
     );
     this.suspectRing.visible = false;
     scene.add(this.suspectRing);
@@ -452,6 +456,7 @@ export class LivingCityDirector {
     resolved?: { title: string; reward: number; fondnessPedId?: number };
     photographerFlashed?: boolean;
   } {
+    this.deps = deps;
     const { dt, simTime, hour, night, playerX, playerZ, traffic, crowd, pedModels, particles, flashes, surfaceY, restorePedLook } = deps;
 
     if (this.waterUniforms) {
@@ -485,7 +490,7 @@ export class LivingCityDirector {
     this.placeLife.stepPlaces(deps);
 
     // 2. Street life: each kind on a clock of its own, up to two at once.
-    this.nextAmbientTimer -= dt;
+    this.nextAmbientTimer = deps.eventful ? Math.max(this.nextAmbientTimer, 5) : this.nextAmbientTimer - dt;
     if (this.nextAmbientTimer <= 0 && deps.graph.edges.length > 0) {
       const on = this.activeScenes.filter((s) => !BACKGROUND.has(s.kind) && AMBIENT.some((k) => k.kind === s.kind));
       const due = on.length >= 2 ? [] : AMBIENT.filter((k) =>
