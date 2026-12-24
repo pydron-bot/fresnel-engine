@@ -1930,7 +1930,7 @@ const city = await inSteps(MapCityBuilder.build(scene, map, collision, opts), re
 
 `pacer.hasTime` says whether the step under way has some of its time left, so pieces of a millisecond cost no frame
 each. The large builders come in both forms: `MapCityBuilder.build`, `PropInstancer.build`, `FoliageField.build`,
-`mountainReliefSteps`, `kerbSteps`, `finishBuildingSteps`, `foliageTileSteps`. `VehicleGlbFleet.load(…, { rest })` and
+`mountainReliefSteps`, `kerbSteps`, `finishBuildingSteps`, `foliageTileSteps`. `VehicleGlbLibrary.load(…, { rest })` and
 `PropInstancer.upgradeFromGlb(urls, rest)` take their models in the same way. Keep a piece under a few milliseconds, and
 keep what it makes out of the running game until the last one is done: another build may run between two of them.
 
