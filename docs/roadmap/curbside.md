@@ -137,8 +137,8 @@ The radio and game effects share the engine's Web Audio context. The game retrie
 
 ```sh
 npm run build:demo
-xvfb-run -a npm run test:curbside:sound
-xvfb-run -a npm run test:curbside:sound -- --webgl --standalone
+npm run test:curbside:sound
+npm run test:curbside:sound -- --webgl --standalone
 ```
 
 ### Blender cars on every route
@@ -238,11 +238,11 @@ From the repository root, run the following with Blender 5.2.3. The mesh scripts
 npm run blender:curbside -- --check
 npm test -- tests/curbsideCoachwork.test.ts tests/curbsideSuspension.test.ts tests/curbsideFinishes.test.ts
 npm run build:demo
-xvfb-run -a npm run test:curbside:detail
-xvfb-run -a npm run test:curbside:detail -- --webgl
+npm run test:curbside:detail
+npm run test:curbside:detail -- --webgl
 ```
 
-Use a desktop with Vulkan-capable Chromium for these browser checks. Set `ROADMAP_SHOTS` to a directory for captures. The test checks loading, wheels, impact fragments, touch acceleration and camera input. To compare against stock assets, repeat the same map, hour, weather, camera and seed with `detail=0&play=1&view=chase`. Align the camera before collecting timings.
+Browser checks draw in software and need no display. `FRESNEL_GPU=1` runs one in a window on the machine's own Vulkan driver instead (under `xvfb-run -a` on Linux without a desktop). Set `ROADMAP_SHOTS` to a directory for captures. The test checks loading, wheels, impact fragments, touch acceleration and camera input. To compare against stock assets, repeat the same map, hour, weather, camera and seed with `detail=0&play=1&view=chase`. Align the camera before collecting timings.
 
 | Kit | Integration and limits |
 |---|---|
@@ -339,8 +339,8 @@ Run from the engine root with Node 24. The browser checks use an isolated Chromi
 ```sh
 npx vitest run tests/curbsideCampaign.test.ts tests/curbsideMissionPoints.test.ts tests/pursuitClearance.test.ts
 npm run build:demo
-xvfb-run -a npm run test:curbside:campaign
-BACKEND=webgl xvfb-run -a npm run test:curbside:campaign
+npm run test:curbside:campaign
+BACKEND=webgl npm run test:curbside:campaign
 ```
 
 The simulation checks all 31 jobs twice and all 15 frenzies, including payouts, wrong targets, duplicates and replay. The browser takes two jobs through the payphone UI and injects damage into real actors. It checks that the wrong wreck earns no mission credit, the limo objective saves, and both wardens can be completed in reverse order.

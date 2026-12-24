@@ -1,5 +1,20 @@
 # Changelog
 
+## 9.0.0-rc.53
+
+### CI: The game and Studio checks run on every change
+
+- Touch, sound, offline play, updates, Studio, worlds, Director, music and Curbside's maps were checked by hand. They now run on every push to `main` and every pull request, and nothing is published until they pass. A full run takes 10 to 13 minutes, from 16.
+- One job updates the original Curbside 0.74.2 to this one, offline too, with its saves.
+- The browser checks draw in software and need no display. `FRESNEL_GPU=1` runs one on the machine's own GPU, and `CHECK_RESULTS=dir` saves a picture of each page as the check ends.
+- The second-thumb check on Curbside's camera button taps at a finger's pace. It used to wait for the page between touches, which on a slow frame made the tap a long press.
+- `npm run build:site` builds the showcase and both offline games without the typecheck. `npm run test:studio-signals` and `npm run test:studio-authoring` name two Studio checks that had no command.
+- The [support matrix](docs/roadmap/support.md) lists what is still left to a person: listening, speed and heat over time, installing on a phone, and Safari.
+
+### Replay: Your own After Hours runs again
+
+- The page looked for Curbside's saves in the wrong place and always showed the example route.
+
 ## 9.0.0-rc.52
 
 ### Traffic, crowds and bodies cost the processor less

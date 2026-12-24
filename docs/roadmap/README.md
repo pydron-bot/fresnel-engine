@@ -192,8 +192,8 @@ node scripts/bench-hierarchy.mjs
 npm run build:studio
 npm run build:demo
 npx playwright install chromium
-xvfb-run -a npm run test:studio -- --webgpu
-xvfb-run -a npm run test:studio -- --vulkan
+npm run test:studio
+npm run test:studio -- --webgpu
 xvfb-run -a npm run test:roadmap -- --webgpu --cycles --games
 xvfb-run -a npm run test:roadmap -- --cycles --games
 xvfb-run -a node scripts/game-controls.mjs
@@ -206,6 +206,6 @@ The visual lab check opens Wet streets, Cloud Lab and Render Lab in clean contex
 
 The `--cycles` check switches to High and records six Studio Play and Stop cycles. After warm-up it compares the texture, geometry and render target counts in the same mode and resolution. The `--games` check runs a full 240-frame Tethered sample, explicitly triggers a phone-tier flash and checks Curbside weather progression.
 
-The last four commands target Linux with a working Vulkan driver. Run the default `npm run test:studio` for headless WebGL 2. The roadmap check needs the production showcase under `dist-demo`. To save browser evidence, set `ROADMAP_SHOTS` to an output directory. Build the library before launching Workbench.
+The last four commands target Linux with a working Vulkan driver. `npm run test:studio` draws in software and needs neither; `FRESNEL_GPU=1` puts it on that driver. The roadmap check needs the production showcase under `dist-demo`. To save browser evidence, set `ROADMAP_SHOTS` to an output directory. Build the library before launching Workbench.
 
 See [remaining production checks](../../plan.md#next-work-for-90). The research gate for strict walking handoff is marked as an expected failure. A passing test suite does not certify unassisted balance.

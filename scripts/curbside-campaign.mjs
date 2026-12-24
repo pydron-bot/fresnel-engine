@@ -1,18 +1,16 @@
 // Production build. Accept a payphone job through the UI, inject vehicle and character
 // damage, then let the live traffic, scoring and save paths run.
 import { preview } from 'vite';
-import { chromium } from 'playwright';
+import { checkScale, launchGpuBrowser } from './headless-gpu.mjs';
 import assert from 'node:assert/strict';
 const server = process.env.GAME_BASE ? null : await preview({ preview: { host: '127.0.0.1', port: 0 } });
 const base = process.env.GAME_BASE || server.resolvedUrls.local[0];
 let browser;
 try {
-  browser = await chromium.launch({
-    headless: false,
-    args: ['--use-angle=vulkan', '--enable-features=Vulkan,VulkanFromANGLE', '--enable-unsafe-webgpu'],
-  });
+  browser = await launchGpuBrowser();
   const page = await browser.newPage({
     viewport: { width: 812, height: 390 },
+    deviceScaleFactor: checkScale,
     hasTouch: true,
     isMobile: true,
     serviceWorkers: 'block',
@@ -22,7 +20,7 @@ try {
     errors.push(error.message);
     console.error(error.message);
   });
-  page.setDefaultTimeout(90000);
+  page.setDefaultTimeout(240000);
   await page.goto(
     base +
       'curbside-city/index.html?play=1&view=chase&tier=phone&seed=17&backend=' +
