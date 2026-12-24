@@ -5,7 +5,7 @@
 #  2. `test`: the Vitest suite in 3 shards.
 #  3. `build`: the demos and both offline games, uploaded once as `dist-demo/`.
 #  4. `studio`: the editors, from source. `play`: the games and the built Studio, by touch and key, offline and through
-#     an update. `smoke`: every page on both renderers. `bench`: Curbside's phone budgets.
+#     an update. `smoke`: every page on both renderers. `bench`: Curbside's phone budgets, and what `high` builds while loading.
 #  5. `deploy`: publishes `dist-demo/` to GitHub Pages on pushes to `main` once every check passes.
 # The browsers draw in software (scripts/headless-gpu.mjs): they say whether something works, never how fast it is or
 # how it sounds. docs/roadmap/support.md lists what each check covers and what still needs a person with a device.
@@ -244,14 +244,27 @@ jobs:
             args: --backend=webgpu --tiers=phone --scenarios=idle,combat,chase,fpview,hoodview,chaseview,fpboom --quick --ci --budget=0 --draw-budget=165 --tri-budget=310000 --viewport=640x360
           - name: webgl-phone
             args: --backend=webgl --tiers=phone --scenarios=idle,combat,chase,fpview,hoodview,chaseview,fpboom --quick --ci --budget=0 --draw-budget=165 --tri-budget=310000 --viewport=640x360
-          - name: webgpu-high
-            args: --backend=webgpu --tiers=high --scenarios=idle --quick --ci --budget=0 --viewport=640x360
+          - name: webgpu-high-city
+            args: --query=map=city --backend=webgpu --load-builds=500 --load-pipelines=335 --tiers=high --scenarios=idle,combat,chase --quick --ci --budget=0 --viewport=640x360
+          - name: webgpu-high-northridge
+            args: --query=map=northridge --backend=webgpu --load-builds=455 --load-pipelines=300 --tiers=high --scenarios=idle,combat,chase --quick --ci --budget=0 --viewport=640x360
+          - name: webgl-high-city
+            args: --query=map=city --backend=webgl --load-builds=545 --load-pipelines=345 --tiers=high --scenarios=idle,combat,chase --quick --ci --budget=0 --viewport=640x360
+          - name: webgl-high-northridge
+            args: --query=map=northridge --backend=webgl --load-builds=530 --load-pipelines=330 --tiers=high --scenarios=idle,combat,chase --quick --ci --budget=0 --viewport=640x360
+          # Each shader reused for another instanced mesh, against the one three writes for that mesh.
+          - name: webgpu-reused-shaders
+            args: --query=map=city&instanceTwins=check --backend=webgpu --tiers=high --scenarios=idle --quick --ci --budget=0 --viewport=640x360
+          - name: webgl-reused-shaders
+            args: --query=map=city&instanceTwins=check --backend=webgl --tiers=high --scenarios=idle --quick --ci --budget=0 --viewport=640x360
     name: bench (${{ matrix.name }})
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/browser
       - name: Curbside benchmark (${{ matrix.name }})
-        run: node scripts/bench.mjs --page=curbside-city ${{ matrix.args }}
+        env:
+          ARGS: ${{ matrix.args }}
+        run: node scripts/bench.mjs --page=curbside-city $ARGS
 
   pictures:
     needs: build
@@ -262,13 +275,21 @@ jobs:
       matrix:
         include:
           - name: webgpu 1
-            run: npm run test:visual -- --backend=webgpu --shard=1/2
+            run: npm run test:visual -- --backend=webgpu --shard=1/2 --skip=curbside-city-high,curbside-northridge-high
           - name: webgpu 2
-            run: npm run test:visual -- --backend=webgpu --shard=2/2
+            run: npm run test:visual -- --backend=webgpu --shard=2/2 --skip=curbside-city-high,curbside-northridge-high
           - name: webgl 1
-            run: npm run test:visual -- --backend=webgl --shard=1/2
+            run: npm run test:visual -- --backend=webgl --shard=1/2 --skip=curbside-city-high,curbside-northridge-high
           - name: webgl 2
-            run: npm run test:visual -- --backend=webgl --shard=2/2
+            run: npm run test:visual -- --backend=webgl --shard=2/2 --skip=curbside-city-high,curbside-northridge-high
+          - name: webgpu city high
+            run: npm run test:visual -- --backend=webgpu --only=curbside-city-high
+          - name: webgpu northridge high
+            run: npm run test:visual -- --backend=webgpu --only=curbside-northridge-high
+          - name: webgl city high
+            run: npm run test:visual -- --backend=webgl --only=curbside-city-high
+          - name: webgl northridge high
+            run: npm run test:visual -- --backend=webgl --only=curbside-northridge-high
           - name: self-check
             run: npm run test:visual:self
     name: pictures (${{ matrix.name }})
