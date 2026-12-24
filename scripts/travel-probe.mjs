@@ -265,6 +265,12 @@ try {
     if (m.type() === 'error' || m.type() === 'warning' || args.verbose) console.error(`[console ${m.type()}]`, m.text().slice(0, 500));
   });
   tab = page;
+  // The next place's code may have just run, with its own page in place of the one on screen till the task after it.
+  const evaluate = page.evaluate.bind(page);
+  page.evaluate = (fn, arg) => typeof fn !== 'function' ? evaluate(fn, arg) : evaluate(async ([fn, arg]) => {
+    while (!document.body?.isConnected) await new Promise((r) => { const { port1, port2 } = new MessageChannel(); port1.onmessage = () => (port1.close(), r()); port2.postMessage(null); });
+    return (0, eval)(`(${fn})`)(arg);
+  }, [String(fn), arg]);
   await page.addInitScript(watch);
   if (args.own) await page.addInitScript(ownTimeOnly);
   const q = new URLSearchParams({ map: route[0], play: '1', tier: args.tier ?? 'phone', ...(backend === 'webgl' ? { backend: 'webgl' } : {}), ...Object.fromEntries(new URLSearchParams(args.query ?? '')) });

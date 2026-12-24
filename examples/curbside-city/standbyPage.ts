@@ -22,6 +22,8 @@ const CONSOLE_METHODS = ['log', 'info', 'warn', 'error', 'debug'] as const;
 export interface PageFunctions {
   listen(t: EventTarget, type: string, fn: EventListenerOrEventListenerObject, opts?: boolean | AddEventListenerOptions): void;
   setTimeout(fn: Fn, ms?: number, ...args: unknown[]): number;
+  /** In a task of its own, right after this one. */
+  soon(fn: () => void): void;
   setInterval(fn: Fn, ms?: number, ...args: unknown[]): number;
   clearInterval(id?: number): void;
   requestAnimationFrame(fn: FrameRequestCallback): number;
@@ -118,10 +120,10 @@ export class StandbyPage {
     };
     if (this.leaving) return;
     this.leaving = true;
-    this.page.setTimeout(() => {
+    this.page.soon(() => {
       this.leaving = false;
       this.leave();
-    }, 0);
+    });
   }
 
   /** Stand in for the document and `then`, until the returned function is called: this page's while it is {@link entered}. */

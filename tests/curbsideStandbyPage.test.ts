@@ -19,8 +19,8 @@ class Target {
   removeEventListener(type: string, fn: (e: unknown) => void) {
     this.on.get(type)?.delete(fn);
   }
-  dispatch(type: string) {
-    for (const fn of [...(this.on.get(type) ?? [])]) fn({ type });
+  dispatch(type: string, isTrusted = false) {
+    for (const fn of [...(this.on.get(type) ?? [])]) fn({ type, isTrusted });
   }
 }
 class Node_ extends Target {
@@ -164,6 +164,20 @@ describe('a page getting ready behind the one on screen', () => {
     expect(entered - after).toBe(3);
   });
 
+  it('what the player does is heard in the page on screen; what the next one sends itself, in its own', () => {
+    const heard: string[] = [];
+    p.win.addEventListener('keydown', () => heard.push(p.win.curbsideDemo as string));
+    next.enter();
+    (p.win as unknown as Target).dispatch('keydown', true);
+    expect(next.entered).toBe(false);
+    next.run(() => {
+      p.win.curbsideDemo = 'second';
+      (p.win as unknown as Target).dispatch('keydown');
+      expect(next.entered).toBe(true);
+    });
+    expect(heard).toEqual(['first', 'second']);
+  });
+
   it('goes on screen in one go: the old one\'s things off, its own on, the same canvas', () => {
     let old = 0, now = 0;
     p.win.addEventListener('keydown', () => old++);
@@ -193,7 +207,8 @@ describe('a page getting ready behind the one on screen', () => {
 
   it('put on screen from outside the old session (by road), its things still come off when it goes', () => {
     const { win, timers, intervals, tick } = p;
-    const keys = () => (win as unknown as Target).on.get('keydown')?.size ?? 0;
+    // (One more is the page's own and stays: it puts the page on screen in place first.)
+    const keys = () => (win as unknown as Target).on.get('keydown')!.size - 1;
     next.run(() => {
       win.addEventListener('keydown', () => {});
       win.setInterval(() => {}, 100);
