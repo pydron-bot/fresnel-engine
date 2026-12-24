@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { CurbsideEvent, Stage } from '../examples/curbside-city/events/index';
-import { DT, expectNoTrace, staged, town, type Town } from './helpers/curbsideTown';
+import { DT, expectNoTrace, setting, staged, town, type Town } from './helpers/curbsideTown';
 
 // Let the test runner hear from us between tests: a minute without a word and it gives this file up.
 afterEach(() => new Promise<void>((done) => setTimeout(done, 0)));
@@ -34,6 +34,19 @@ describe('taking part', () => {
     t.run(3, (w) => w.move(bag.x, bag.z), () => t.state.cash > 0);
     expect(t.state.cash).toBe(1200);
     expect(t.state.heat).toBeGreaterThan(1);
+  });
+
+  it('a borrowed car is painted and cleaned for its part, and its own again once nobody sees it', () => {
+    const t = setting('van-heist', 1);
+    const was = new Map(t.traffic.agents.map((a) => [a, [a.paintHex, a.wear]]));
+    t.run(20, undefined, () => t.events.start('van-heist'));
+    const van = t.traffic.agents.find((a) => a.sceneLocked && a.archetype === 'van')!;
+    expect(van.paintHex).toBe(0x3c4f45);
+    expect(van.wear).toBeLessThanOrEqual(0.12);
+    t.events.stop();
+    t.move(van.x + 600, van.z);
+    t.run(1);
+    expect([van.paintHex, van.wear]).toEqual(was.get(van));
   });
 
   it('chase: wrecking the car they are after ends it and pays', () => {

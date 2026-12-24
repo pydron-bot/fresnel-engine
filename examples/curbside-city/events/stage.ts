@@ -98,7 +98,7 @@ export class EventWorld {
   private lastZ = 0;
   private readonly litter: { things: Thing[]; waters: Water[]; x: number; z: number; age: number }[] = [];
   private readonly redress: { p: SidewalkPed; age: number }[] = [];
-  private readonly repaint: { a: TrafficAgent; hex: number; age: number }[] = [];
+  private readonly repaint: { a: TrafficAgent; hex: number; wear: number; age: number }[] = [];
   private readonly taken: TrafficAgent[] = [];
 
   constructor(readonly hooks: EventHooks, readonly props: EventProps, readonly life: Pick<PlaceLife, 'wild' | 'docks' | 'beachwear'>) {}
@@ -166,8 +166,8 @@ export class EventWorld {
     this.redress.push({ p, age: 0 });
   }
 
-  paintLater(a: TrafficAgent, hex: number): void {
-    this.repaint.push({ a, hex, age: 0 });
+  paintLater(a: TrafficAgent, hex: number, wear: number): void {
+    this.repaint.push({ a, hex, wear, age: 0 });
   }
 
   /** Everything still lying about, gone at once (the map is being left). */
@@ -203,7 +203,7 @@ export class EventWorld {
     for (let i = this.repaint.length - 1; i >= 0; i--) {
       const r = this.repaint[i];
       if (r.a.sceneLocked || (!r.a.away && !this.hidden(r.a.x, r.a.z) && !r.a.wrecked)) continue;
-      if (!r.a.wrecked) this.deps.traffic.updateAgentPaint(r.a, r.hex);
+      if (!r.a.wrecked) { this.deps.traffic.updateAgentPaint(r.a, r.hex); r.a.wear = r.wear; }
       this.repaint.splice(i, 1);
     }
   }
@@ -220,7 +220,7 @@ export interface StageRules {
   readonly blocks?: boolean;
 }
 
-interface Borrowed { a: TrafficAgent; paint: number; painted: boolean }
+interface Borrowed { a: TrafficAgent; paint: number; wear: number; painted: boolean }
 
 export class Stage implements EventRun<EventWorld> {
   /** The middle of it: what the radar shows and distances are taken from. The player, until it is somewhere. */
@@ -421,9 +421,13 @@ export class Stage implements EventRun<EventWorld> {
       }
       if (!best) continue;
       this.clearLane(at, offset);
-      this.cars.push({ a: best, paint: best.paintHex, painted: paint !== undefined });
+      this.cars.push({ a: best, paint: best.paintHex, wear: best.wear, painted: paint !== undefined });
       traffic.standOnLane(best, at.edge, at.t, offset);
-      if (paint !== undefined) traffic.updateAgentPaint(best, paint);
+      if (paint !== undefined) {
+        traffic.updateAgentPaint(best, paint);
+        // Under a coat of dust it could be any colour.
+        best.wear = Math.min(best.wear, 0.12);
+      }
       return best;
     }
     return null;
@@ -479,7 +483,7 @@ export class Stage implements EventRun<EventWorld> {
   send(kind: 'police' | 'firetruck' | 'ambulance' | 'tow_truck', to: { x: number; z: number }, short = 8, siren = true): TrafficAgent | null {
     const { traffic, playerX, playerZ } = this.deps;
     const a = traffic.dispatch(kind, to.x, to.z, { fromX: playerX, fromZ: playerZ, minR: 60, maxR: 190, short, emergency: siren, maxOff: 30 });
-    if (a) this.cars.push({ a, paint: a.paintHex, painted: false });
+    if (a) this.cars.push({ a, paint: a.paintHex, wear: a.wear, painted: false });
     return a;
   }
 
@@ -539,7 +543,7 @@ export class Stage implements EventRun<EventWorld> {
     if (i < 0) return;
     const c = this.cars.splice(i, 1)[0];
     const { traffic } = this.deps;
-    if (c.painted) this.world.paintLater(a, c.paint);
+    if (c.painted) this.world.paintLater(a, c.paint, c.wear);
     if (this.world.wasTaken(a) || a.away) {
       a.sceneLocked = false;
       return;
