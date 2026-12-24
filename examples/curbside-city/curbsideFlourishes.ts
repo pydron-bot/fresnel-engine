@@ -13,11 +13,23 @@
  * 10. Subtle awning cloth sway (`applyAwningSway` in `curbsideWorld.ts`, 0 new draws)
  */
 import * as THREE from 'three/webgpu';
+import { float, materialOpacity, positionView, smoothstep, uv } from 'three/tsl';
 import { planSteamVents, SteamVentRenderer } from '../../src/kits/urban/index';
 import type { QualityTier } from '../../src/core/quality';
 import type { FlatGlows } from './curbsidePhase6';
 import type { CurbsideFxSink } from './curbsideFx';
 import { placeFor } from './places/index';
+
+/** A leaf, from its stalk to its tip, cupped along the middle. */
+function leafShape(): THREE.BufferGeometry {
+  const half = [[-0.09, 0], [-0.055, 0.034], [0, 0.055], [0.055, 0.036], [0.125, 0]];
+  const rim = [...half, ...half.slice(1, -1).reverse().map(([x, y]) => [x, -y])];
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, ...rim.flatMap(([x, y]) => [x, y, Math.abs(y) * 0.38])], 3));
+  g.setIndex(rim.flatMap((_, i) => [0, ((i + 1) % rim.length) + 1, i + 1]));
+  g.computeVertexNormals();
+  return g;
+}
 
 export interface ShellCasingState {
   active: boolean;
@@ -235,9 +247,7 @@ export class CurbsideFlourishes {
     const { leaves } = placeFor(opts.mapId).air;
     const litterCount = (isPhone ? 36 : isLow ? 56 : 96) * (leaves && !isPhone ? 2 : 1);
     this.litterHalfSpan = isPhone ? 18 : 26;
-    // A leaf is a card's four corners: its tip, its stalk and its widest, a little cupped.
-    const litterGeo = new THREE.PlaneGeometry(0.24, 0.16);
-    if (leaves) (litterGeo.attributes.position as THREE.BufferAttribute).copyArray([-0.02, 0.07, 0.025, 0.11, 0, 0, -0.1, 0, 0, -0.02, -0.07, 0.025]);
+    const litterGeo = leaves ? leafShape() : new THREE.PlaneGeometry(0.24, 0.16);
     const litterMat = new THREE.MeshStandardNodeMaterial({ vertexColors: false, roughness: 0.82, side: THREE.DoubleSide });
     this.litterMesh = new THREE.InstancedMesh(litterGeo, litterMat, litterCount);
     this.litterMesh.frustumCulled = false;
@@ -299,6 +309,8 @@ export class CurbsideFlourishes {
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
     });
+    // Round and soft, and gone before one drifts across the lens.
+    moteMat.opacityNode = materialOpacity.mul(smoothstep(0.5, 0.12, uv().sub(0.5).length())).mul(smoothstep(float(0.8), 2.4, positionView.z.negate()));
     this.motesMesh = new THREE.InstancedMesh(moteGeo, moteMat, moteCount);
     this.motesMesh.frustumCulled = false;
     this.motesMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);

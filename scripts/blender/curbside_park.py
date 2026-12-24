@@ -761,7 +761,7 @@ def giant():
             if all(within):
                 continue
             # Cut finely where the way through meets the bark.
-            f = 4 if any(within) or (a[i].y < tall and min(abs(p.x) for p in q) < gate) else 1
+            f = 3 if any(within) or (a[i].y < tall and min(abs(p.x) for p in q) < gate) else 1
             at = lambda u, v: (q[0]*(1-u)+q[1]*u)*(1-v)+(q[3]*(1-u)+q[2]*u)*v
             for g in range(f*f):
                 u, v = (g % f)/f, (g//f)/f

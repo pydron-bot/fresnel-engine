@@ -1559,7 +1559,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     if (Math.hypot(d.x - ref.x, d.z - ref.z) < 28 && settings.sfxVol > 0.05) audio.playChime(2);
   };
   const seagullFlock = new SeagullFlockSystem(scene, isPhoneTier ? 8 : 12, crowdSeedOrigin.x, crowdSeedOrigin.z);
-  const wildlife = new WildlifeHerdSystem(scene, graph, place.life.wild, { species: NORTHRIDGE_SPECIES, stands: visualParity.waterAt ? (x, z) => !visualParity.waterAt!(x, z) : undefined });
+  // Not in the water, not on the side of a cliff.
+  const steep = (x: number, z: number) => !!lift && Math.hypot(lift.slope(x, z, 1, 0), lift.slope(x, z, 0, 1)) > 0.55;
+  const footing = visualParity.waterAt || lift ? (x: number, z: number) => !visualParity.waterAt?.(x, z) && !steep(x, z) : undefined;
+  const wildlife = new WildlifeHerdSystem(scene, graph, place.life.wild, { species: NORTHRIDGE_SPECIES, stands: footing });
 
   // Visible GPU-skinned riders for AI traffic scooters & ATVs (0 extra draw calls — shares CharacterBatch('ped_slim')!)
   const scooterRiders: CharacterModel[] = Array.from({ length: 6 }, () => {

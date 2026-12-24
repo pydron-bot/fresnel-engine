@@ -111,13 +111,14 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
   const paving = new THREE.Mesh(geo, mats);
   paving.name = 'island-paving';
   paving.receiveShadow = true;
-  if (opts.lift) for (const m of mats) {
-    // On hills: lit as the road lies, and a little nearer than the land it is cut into (1 cm at 20 m, 25 cm at 100).
-    // No slope factor: from a low camera it would bring a far road metres nearer, over the wheels on it.
-    opts.lift.layOn(m);
-    m.polygonOffset = true;
-    m.polygonOffsetFactor = 0;
-    m.polygonOffsetUnits = -40;
+  if (opts.lift) {
+    // On hills the paving is lit as the road lies.
+    for (const m of mats) opts.lift.layOn(m);
+    // The land's own cells grow with the distance and cut corners: it counts as a little farther than it is (1 cm at
+    // 20 m, 25 cm at 100), under all that is laid on it.
+    const land = ground.mesh.material as THREE.Material;
+    land.polygonOffset = true;
+    land.polygonOffsetUnits = 40;
   }
   // After the ground (it writes no depth: each layer paints over the last, all over the ground).
   paving.renderOrder = 1;

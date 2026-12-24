@@ -9,6 +9,8 @@
  * Serves the sources; no build needed. NORTHPASS_CACHE: where Vite keeps its work.
  */
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import { launchGpuBrowser } from './headless-gpu.mjs';
 
@@ -36,7 +38,7 @@ const VIEWS = {
   grove: { eye: [-592, -372, 2.4], at: [-560, -392, 6], hour: 17 },
   birch: { eye: [-206, -408, 2.2], at: [-120, -360, 4], hour: 16.2 },
   burnt: { eye: [664, -210, 3], at: [670, -300, 6], hour: 18.6 },
-  camp: { eye: [-344, -178, 3], at: [-386, -188, 1.5], hour: 19.4 },
+  camp: { eye: [-361.5, -191.5, 1.9], at: [-369.5, -201, 1.2], hour: 20.3 },
   mill: { eye: [-560, 452, 5], at: [-520, 492, 4], hour: 17.1 },
   trestle: { eye: [-742, 286, 3], at: [-800, 332, 4], hour: 16.9 },
   springs: { eye: [-890, -78, 3], at: [-914, -98, 1], hour: 6.7 },
@@ -68,11 +70,13 @@ try {
     return { draws: s.draws, triangles: s.triangles };
   });
   if (has('budget')) {
-    const stops = await page.evaluate(() => {
-      const out = [], d = window.curbsideDemo;
-      for (const [e, E] of d.graph.edges.entries()) for (let i = 2; i < E.xs?.length; i += 12) out.push([E.xs[i], E.zs[i], Math.atan2(E.xs[i] - E.xs[i - 1], E.zs[i] - E.zs[i - 1]), e]);
-      return out;
-    });
+    const { graphFromMap } = await server.ssrLoadModule(fileURLToPath(new URL('../examples/curbside-city/island/islandMap.ts', import.meta.url)));
+    const map = JSON.parse(readFileSync(new URL('../examples/public/assets/curbside/maps/northpass.json', import.meta.url), 'utf8'));
+    const stops = graphFromMap(map).edges.flatMap((E) => Array.from({ length: Math.ceil((E.xs.length - 2) / 20) }, (_, k) => {
+      const i = 2 + k * 20;
+      return [E.xs[i], E.zs[i], Math.atan2(E.xs[i] - E.xs[i - 1], E.zs[i] - E.zs[i - 1])];
+    }));
+    assert.ok(stops.length > 150, `only ${stops.length} stops on the park's roads`);
     const seen = [];
     // What is compiled from here on would have been a hitch in play.
     await page.evaluate(() => {
@@ -110,6 +114,8 @@ try {
         const up = ([x, z, h]) => [x, Math.max(d.lift.at(x, z), d.lift.ground(x, z) - d.lift.base) + h, z];
         camera.position.set(...up(v.eye));
         camera.lookAt(...up(v.at));
+        // The hand and what it holds hang on the camera, for the first-person view.
+        for (const o of camera.children) o.traverse((q) => q.layers.disableAll());
         camera.updateMatrixWorld();
       };
     });

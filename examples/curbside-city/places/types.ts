@@ -48,6 +48,8 @@ export interface PlaceTitle {
 export interface PlaceSky {
   /** The light show: a red reef dusk, green and violet curtains at night, or meteors. */
   show?: 'reef-dusk' | 'aurora' | 'meteors';
+  /** Far from any town's light: many more stars, the Milky Way, and clouds that thin out at night. */
+  dark?: boolean;
   /** Hills round the horizon, or snow-capped mountains. */
   ridges?: 'hills' | 'alpine';
   /** Buildings round the horizon: how much of them stands at each bearing (0..1), and chimneys with red lamps. */

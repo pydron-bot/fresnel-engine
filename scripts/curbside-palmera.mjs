@@ -9,6 +9,8 @@
  * Serves the sources; no build needed. PALMERA_CACHE: where Vite keeps its work.
  */
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import { launchGpuBrowser } from './headless-gpu.mjs';
 
@@ -73,12 +75,24 @@ try {
     return { draws: s.draws, triangles: s.triangles };
   });
   if (has('budget')) {
-    const stops = await page.evaluate(() => {
-      const out = [], d = window.curbsideDemo;
-      for (const [e, E] of d.graph.edges.entries()) for (let i = 2; i < E.xs?.length; i += 12) out.push([E.xs[i], E.zs[i], Math.atan2(E.xs[i] - E.xs[i - 1], E.zs[i] - E.zs[i - 1]), e]);
-      return out;
-    });
+    const { graphFromMap } = await server.ssrLoadModule(fileURLToPath(new URL('../examples/curbside-city/island/islandMap.ts', import.meta.url)));
+    const map = JSON.parse(readFileSync(new URL('../examples/public/assets/curbside/maps/palmera.json', import.meta.url), 'utf8'));
+    const stops = graphFromMap(map).edges.flatMap((E) => Array.from({ length: Math.ceil((E.xs.length - 2) / 20) }, (_, k) => {
+      const i = 2 + k * 20;
+      return [E.xs[i], E.zs[i], Math.atan2(E.xs[i] - E.xs[i - 1], E.zs[i] - E.zs[i - 1])];
+    }));
+    assert.ok(stops.length > 150, `only ${stops.length} stops on Palmera's roads`);
     const seen = [];
+    // What is compiled from here on would have been a hitch in play.
+    await page.evaluate(() => {
+      const p = window.curbsideDemo.pipeline.renderer._pipelines, { getForRender } = p;
+      window.__compiled = [];
+      p.getForRender = function (o, ...rest) {
+        const n = this.caches.size, out = getForRender.call(this, o, ...rest);
+        if (this.caches.size > n) window.__compiled.push(`${o.object.name || o.object.type} / ${o.material.name || o.material.type}`);
+        return out;
+      };
+    });
     for (const [x, z, h] of stops) for (const turn of [0, Math.PI]) {
       const r = await page.evaluate(async ([px, pz, a]) => {
         const d = window.curbsideDemo;
@@ -91,6 +105,9 @@ try {
     }
     const worst = [...new Set([...[...seen].sort((a, b) => b.triangles - a.triangles).slice(0, 10), ...[...seen].sort((a, b) => b.draws - a.draws).slice(0, 10)])];
     console.table(worst);
+    const compiled = await page.evaluate(() => window.__compiled);
+    console.log(`${stops.length * 2} views, ${compiled.length} pipelines compiled in play`, compiled);
+    if (phone) assert.deepEqual(compiled, []);
     if (phone) for (const w of worst) assert.ok(w.draws <= DRAWS && w.triangles <= TRIANGLES, `over budget at ${w.x}, ${w.z}: ${w.draws} draws, ${w.triangles} triangles`);
   } else {
     await page.evaluate(() => {

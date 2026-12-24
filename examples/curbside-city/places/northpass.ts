@@ -12,7 +12,7 @@ export const NORTHPASS_SKY_KEYS: readonly SkyKey[] = CURBSIDE_SKY_KEYS.map((k) =
   // Fog in the shared keys ends at 340 m, a city's view. Here the far wall of the valley is a mile off.
   const far = { fogNear: k.fogNear * 2.2, fogFar: k.fogFar * 5.2 };
   if (k.band === 'night') return {
-    ...k, ...far, lightColor: rgb(0xa9c4f2), sky: rgb(0x3c5680), ground: rgb(0x1f2632), fog: rgb(0x0d1a30), exposure: 1.18,
+    ...k, ...far, lightColor: rgb(0xa9c4f2), light: k.light * 0.8, sky: rgb(0x34486c), ground: rgb(0x1a2029), fog: rgb(0x0a1426), exposure: k.exposure * 0.8,
   };
   if (k.band === 'dusk' || (k.band === 'dawn' && !k.light)) return { ...k, ...far, sky: rgb(0x54699c), ground: rgb(0x322f3e), fog: rgb(0x4a5478), fogFar: k.fogFar * 3 };
   if (k.band === 'dawn') return { ...k, ...far, fogNear: 30, fogFar: 640, sky: rgb(0x93a6d2), fog: rgb(0xd9b7a4), lightColor: rgb(0xffb27a) };
@@ -47,7 +47,7 @@ export const northpass: CurbsidePlace = {
   look: {
     keys: NORTHPASS_SKY_KEYS,
     grade: NORTHPASS_GRADE,
-    sky: { show: 'meteors', clouds: 'Fair-weather cumulus' },
+    sky: { show: 'meteors', dark: true, clouds: 'Fair-weather cumulus' },
     view: 2100,
     // At first light the valley fills with fog, and the ridges stand out of it.
     air(fog, sky) {
