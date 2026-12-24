@@ -7,6 +7,7 @@
  *   without power lines, e.g. `city`).
  */
 import * as THREE from 'three/webgpu';
+import { attribute, cameraPosition, max, positionLocal, vec3 } from 'three/tsl';
 import { stopLineBack } from './crosswalks';
 import { coastDistance, type IslandField } from './islandField';
 import type { CityMapFile, MapPropDef } from '../../../src/kits/urban/index';
@@ -279,13 +280,16 @@ export function planMapPowerLines(
  */
 export function createPowerLines(power: PowerLines): THREE.Mesh {
   const pos: number[] = [];
+  const off: number[] = [];
   const quad = (
     ax: number, ay: number, az: number,
     bx: number, by: number, bz: number,
     ox: number, oy: number, oz: number,
   ) => {
-    pos.push(ax - ox, ay - oy, az - oz, bx - ox, by - oy, bz - oz, bx + ox, by + oy, bz + oz);
-    pos.push(ax - ox, ay - oy, az - oz, bx + ox, by + oy, bz + oz, ax + ox, ay + oy, az + oz);
+    pos.push(ax, ay, az, bx, by, bz, bx, by, bz);
+    off.push(-ox, -oy, -oz, -ox, -oy, -oz, ox, oy, oz);
+    pos.push(ax, ay, az, bx, by, bz, ax, ay, az);
+    off.push(-ox, -oy, -oz, ox, oy, oz, ox, oy, oz);
   };
   for (const [i, j] of power.spans) {
     const a = power.poles[i];
@@ -314,9 +318,16 @@ export function createPowerLines(power: PowerLines): THREE.Mesh {
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('aWireOff', new THREE.Float32BufferAttribute(off, 3));
   g.computeBoundingSphere();
   const mat = new THREE.MeshBasicNodeMaterial({ color: '#1c1e22', side: THREE.DoubleSide });
   mat.name = 'island: power-lines';
+  // Keep catenary ribbons at least ~1.1 px wide at distance so phone viewports don't break wires into floating dashes.
+  // Use horizontal distance so lifted terrain height does not inflate wire thickness.
+  const wireOff = attribute('aWireOff', 'vec3');
+  const dist = cameraPosition.xz.sub(positionLocal.xz).length();
+  const minHalf = dist.mul(0.0022);
+  mat.positionNode = positionLocal.add(wireOff.normalize().mul(max(wireOff.length(), minHalf)));
   const mesh = new THREE.Mesh(g, mat);
   mesh.name = 'power lines';
   mesh.visible = pos.length > 0;
