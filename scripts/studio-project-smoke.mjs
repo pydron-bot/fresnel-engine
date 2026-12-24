@@ -35,7 +35,7 @@ try {
     const page = await context.newPage();
     page.setDefaultTimeout(60_000);
     page.on('pageerror', (e) => errors.push(`${name}: ${e.message}`));
-    page.on('dialog', (d) => d.accept());
+    page.on('dialog', (d) => d.accept(d.defaultValue()));
     await page.goto(url);
     return page;
   }
