@@ -241,13 +241,13 @@ WebGL 2 backend of it is the fallback) and compose through `core/shaderfx` featu
 
 | Module | TSL approach | Reused / extracted |
 | --- | --- | --- |
-| `world/terrain.ts` `TerrainSystem` | `'terrain-surface'` feature: biome vertex colours, hex-tiled grain, wet shore, rain wetness + puddles, snow cover, Kaplanyan roughness; `setWetness()`, `setSnowCover()` | `sampleHexTiled` / `hexTileTaps` (extracted from `terrain/surface`), `applySpecularAa` |
+| `world/terrain.ts` `TerrainSystem` | `'terrain-surface'` feature: biome vertex colours, hex-tiled grain, wet shore, rain wetness + puddles, snow cover, Kaplanyan roughness; `setWetness()`, `setSnowCover()`; option `swash` with `setShoreSwash()` | `sampleHexTiled` / `hexTileTaps` (extracted from `terrain/surface`), `applySpecularAa` |
 | `world/foliage.ts` `FoliageSystem` | `'conifer-wind'` / `'grass-wind'` position features (world-space wind from per-instance roots), `'conifer-lit'` / `'grass-lit'` (AO, backlit transmission); `setLighting()` | grass B6 transmission from `foliage/grass` |
 | `world/wind.ts` `WindField` | `uniforms` are TSL uniform nodes (still `{ value }`-shaped) | — |
 | `world/water.ts` `WaterSurface` | `GERSTNER_WAVES` + generic `evalGerstner(math, …)` run with `NUMBER_WAVE_MATH` (CPU `waveHeightAt`) and `NODE_WAVE_MATH` (GPU displacement); `reflector` planar mirror, optional baked depth (`heightAt`) | `rainRippleSlope`, `holdShadows`, `NO_DEPTH` |
 | `vfx/decals.ts`, `vfx/particles.ts` | `MeshBasicNodeMaterial`, per-instance attributes read with `attribute()`, camera billboards (`billboardCorner`) | — |
 | `vfx/particles.ts` `PointSpriteCloud` | world-size point sprites (WebGPU draws `Points` 1 px wide) | — |
-| `vfx/weather.ts` `WeatherSystem` | instanced rain streak quads, snow `PointSpriteCloud`, new `snowCover` | — |
+| `vfx/weather.ts` `WeatherSystem` | instanced rain streak quads (`WeatherOptions.rainStyle`: classic or fine), snow `PointSpriteCloud`, new `snowCover` | — |
 | `webgpu/stylized/printedConstruction.ts` `PrintedConstruction` (re-exported at `render/webgl/printShader.ts`) | `'print-cut'` feature on node-material copies (discard above the cut, cut band + back-face interior glow via `frontFacing`), additive wireframe twin, `PointSpriteCloud` sparks; shared `uniforms` (`cut`, `base`, `up`, `time`, `color`, `glow`) | `toNodeMaterial` |
 | `vfx/shieldDome.ts` `ShieldDomes` | `createShieldMaterial`: additive two-sided `MeshBasicNodeMaterial`, world-space Fresnel + object-space lat/long lattice; `hitLevel()`, `uniformsOf()` | — |
 | `vfx/swarmField.ts` `ComputeSwarmField` (moved from `render/webgpu/webgpuPipeline.ts`, re-exported there) | one instanced additive `MeshBasicNodeMaterial` (`material.opacity`) | — |
