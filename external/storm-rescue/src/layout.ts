@@ -79,21 +79,25 @@ export function heightAt(x: number, z: number): number {
   // Seabed falls away from any shore; the lowest part is never seen.
   let best = -26;
 
-  const wobble = fbm(x / 74, z / 74);
-  let d = inside(x, z, -8, -14, 262, 176) + wobble * 40 + fbm(x / 29 + 3, z / 29) * 9;
-  // The harbour: a bay cut into the south shore, with a straight waterfront.
-  const bay = Math.min(150 - z, 88 - Math.abs(x)) * -1;
-  if (z > 90 && z < 240 && Math.abs(x) < 130) d = Math.min(d, z > 146 ? -(z - 146) * 1.1 : lerp(d, Math.max(8, 150 - z), smooth(90, 128, z) * smooth(20, -14, bay - 20)));
-  if (d > -90) {
-    const south = smooth(-10, 120, z);
-    const cliff = smooth(0, lerp(20, 54, south), d) * lerp(17, 5.4, south) + smooth(0, 6, d) * 1.7;
-    const hill = 46 * smooth(1, 0, Math.hypot((x + 78) / 172, (z + 52) / 104)) + 22 * smooth(1, 0, Math.hypot((x - 104) / 128, (z + 46) / 84));
-    const rough = fbm(x / 31 + 4, z / 31) * 3.4 * smooth(14, 60, d);
-    let h = d < 0 ? d * 0.42 : cliff + (hill + rough) * smooth(4, 70, d);
-    // The village green and the quay behind the waterfront.
-    const level = smooth(120, 88, Math.abs(x)) * smooth(74, 122, z) * smooth(0, 5, d);
-    h = lerp(h, 2.5 + smooth(136, 92, z) * 3.2, level * 0.92);
-    best = Math.max(best, h);
+  // `|fbm| <= 1`, so main-island noise shifts `d` by at most 49 m; skip noise and shaping far out at sea.
+  const baseD = inside(x, z, -8, -14, 262, 176);
+  if (baseD > -139) {
+    const wobble = fbm(x / 74, z / 74);
+    let d = baseD + wobble * 40 + fbm(x / 29 + 3, z / 29) * 9;
+    // The harbour: a bay cut into the south shore, with a straight waterfront.
+    const bay = Math.min(150 - z, 88 - Math.abs(x)) * -1;
+    if (z > 90 && z < 240 && Math.abs(x) < 130) d = Math.min(d, z > 146 ? -(z - 146) * 1.1 : lerp(d, Math.max(8, 150 - z), smooth(90, 128, z) * smooth(20, -14, bay - 20)));
+    if (d > -90) {
+      const south = smooth(-10, 120, z);
+      const cliff = smooth(0, lerp(20, 54, south), d) * lerp(17, 5.4, south) + smooth(0, 6, d) * 1.7;
+      const hill = 46 * smooth(1, 0, Math.hypot((x + 78) / 172, (z + 52) / 104)) + 22 * smooth(1, 0, Math.hypot((x - 104) / 128, (z + 46) / 84));
+      const rough = fbm(x / 31 + 4, z / 31) * 3.4 * smooth(14, 60, d);
+      let h = d < 0 ? d * 0.42 : cliff + (hill + rough) * smooth(4, 70, d);
+      // The village green and the quay behind the waterfront.
+      const level = smooth(120, 88, Math.abs(x)) * smooth(74, 122, z) * smooth(0, 5, d);
+      h = lerp(h, 2.5 + smooth(136, 92, z) * 3.2, level * 0.92);
+      best = Math.max(best, h);
+    }
   }
   // Level ground behind the quay wall, right to its edge.
   if (z > 118 && z < 146.4 && Math.abs(x) < 90) best = Math.max(best, lerp(best, QUAY.y - 0.05, smooth(118, 128, z)));
@@ -101,17 +105,23 @@ export function heightAt(x: number, z: number): number {
   if (z > 146 && z < 262 && Math.abs(x) < 96) best = Math.min(best, Math.max(-6.5, -(z - 146) * 0.8));
 
   for (const isle of ISLES) {
-    const e = inside(x, z, isle.x, isle.z, isle.rx, isle.rz) + (fbm(x / 33 + isle.x, z / 33) * 0.95 + fbm(x / 13, z / 13 + isle.x) * 0.3) * isle.bank;
+    const rawE = inside(x, z, isle.x, isle.z, isle.rx, isle.rz);
+    if (rawE < -60 - isle.bank * 1.25) continue;
+    const e = rawE + (fbm(x / 33 + isle.x, z / 33) * 0.95 + fbm(x / 13, z / 13 + isle.x) * 0.3) * isle.bank;
     if (e < -60) continue;
     const h = e < 0 ? e * 0.55 : smooth(0, isle.bank, e) * isle.height * (0.9 + fbm(x / 13, z / 13 + isle.z) * 0.22);
     best = Math.max(best, h);
   }
-  const landing = Math.hypot(x - TEETH_LANDING.x, (z - TEETH_LANDING.z) * 0.7);
-  if (landing < 12) best = Math.min(best, lerp(-4.5, 4, smooth(5.5, 11, landing)));
-  for (const arm of BREAKWATERS) {
-    for (let i = 0; i < arm.length - 1; i++) {
-      const s = segmentDistance(x, z, arm[i], arm[i + 1]);
-      if (s < 22) best = Math.max(best, lerp(2.7, -7, smooth(3.4, 15, s)));
+  if (Math.abs(x - TEETH_LANDING.x) < 12 && Math.abs(z - TEETH_LANDING.z) < 18) {
+    const landing = Math.hypot(x - TEETH_LANDING.x, (z - TEETH_LANDING.z) * 0.7);
+    if (landing < 12) best = Math.min(best, lerp(-4.5, 4, smooth(5.5, 11, landing)));
+  }
+  if (z > 123 && z < 285 && Math.abs(x) < 125) {
+    for (const arm of BREAKWATERS) {
+      for (let i = 0; i < arm.length - 1; i++) {
+        const s = segmentDistance(x, z, arm[i], arm[i + 1]);
+        if (s < 22) best = Math.max(best, lerp(2.7, -7, smooth(3.4, 15, s)));
+      }
     }
   }
   return best;
@@ -129,7 +139,9 @@ export function footing(x: number, z: number): number {
 /** Where the ground is bare rock: the breakwaters, the skerries, the edges of the smaller islands. */
 export function rockAt(x: number, z: number): number {
   let r = 0;
-  for (const arm of BREAKWATERS) for (let i = 0; i < arm.length - 1; i++) r = Math.max(r, smooth(17, 13, segmentDistance(x, z, arm[i], arm[i + 1])));
+  if (z > 125 && z < 285 && Math.abs(x) < 125) {
+    for (const arm of BREAKWATERS) for (let i = 0; i < arm.length - 1; i++) r = Math.max(r, smooth(17, 13, segmentDistance(x, z, arm[i], arm[i + 1])));
+  }
   for (const isle of ISLES) {
     const e = inside(x, z, isle.x, isle.z, isle.rx, isle.rz);
     if (e > -20) r = Math.max(r, smooth(isle.bank * (isle.height < 5 ? 1.7 : 0.8), isle.bank * 0.2, e + fbm(x / 9, z / 9) * 9));
@@ -138,6 +150,18 @@ export function rockAt(x: number, z: number): number {
 }
 
 export const depthAt = (x: number, z: number): number => -heightAt(x, z);
+
+/** Water depth including sea stacks so the sea's coast map wraps foam collars tightly around offshore rocks. */
+export function seaDepthAt(x: number, z: number): number {
+  let d = -heightAt(x, z);
+  for (const s of STACKS) {
+    const lim = s.r * 0.85 + 8;
+    if (Math.abs(x - s.x) >= lim || Math.abs(z - s.z) >= lim) continue;
+    const edge = Math.hypot(x - s.x, z - s.z) - s.r * 0.85;
+    if (edge < 8) d = Math.min(d, Math.max(-2.2, edge * 0.42));
+  }
+  return d;
+}
 
 /** 1 on the open sea, nearly 0 behind the breakwaters; the island's own lee is a little calmer. */
 export function shelterAt(x: number, z: number): number {

@@ -1229,7 +1229,9 @@ on the GPU from per-instance roots. It exposes `treeColliders` (`[x, z, r][]`) f
 **Colours and extent.** `TerrainSystem` takes a `palette` (`bed`, `shore`, `grass`, `meadow`, `rock`, `snow`), a
 `snowLine` (`[from, to]` metres above the water, or `null`), `rockAt(x, z)` (0–1 bare rock where slope alone gives none:
 a breakwater, a skerry) and a `floor`: cells wholly below that height are left out, so a seabed nobody sees costs no
-triangles.
+triangles. With `swash: true` waves run up the shore: call `terrain.setShoreSwash(time, strength)` each frame, from 0 (still)
+to 1.5 (heavy surf). `new WeatherSystem(scene, drops, flakes, { rainStyle: 'fine' })` draws shorter, thinner streaks of
+varied brightness for rain at eye height; use two or three times the drops.
 
 For an open sea, use `CrestOcean` (§2.9), or `StormSea` when the weather should change during play and a boat sails on
 it (below). For woods on a bigger scale than `FoliageSystem`, use `buildBiomeSystem`
@@ -1272,7 +1274,9 @@ foam.update(dt, boat.position.x, boat.position.z);
 `depthAt` and `shelterAt` bend the sea to a coast: waves flatten in the shallows and behind a breakwater, and surf runs
 along the shore. Take contacts from any collision system and hand them to `hull.push(nx, nz, depth)`, which returns the
 speed of the hit. At night, `sea.setSpot(0 | 1, …)` lights the water with a searchlight or a lighthouse and
-`sea.setLamps(…)` mirrors a few lamps in it.
+`sea.setLamps(…)` mirrors a few lamps in it. Far water fades into the sky's horizon; `sea.setFog(color)` gives it another
+colour. To hide the line where a stormy sea meets the sky, create the pipeline with `settings: { horizonHaze: true }`
+and set `sky.horizonHaze` (0 to 1) and `sky.horizonHazeColor`.
 
 ### 4.2 Cities
 
