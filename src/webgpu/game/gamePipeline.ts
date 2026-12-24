@@ -29,7 +29,7 @@ import { gpuIdle } from '../core/gpuIdle';
 import { holdCanvas } from '../core/holdCanvas';
 import { installShadowCuts } from '../core/shadowCut';
 import { sharePipelines } from '../core/sharedPipelines';
-import { shareInstanceBuilds, twinDifferences } from '../core/instanceTwins';
+import { installLoadTrace, ltHas, shareInstanceBuilds, twinDifferences } from '../core/instanceTwins';
 import { bindViewportResize, computeSafePixelRatio, detectDevice, type QualityTier } from '../../core/quality';
 import { cappedPixelRatio, GpuBudgetGovernor, type GpuBudgetGovernorOptions } from '../../core/gpuGovernor';
 import { DEFAULTS, PRESETS, type Settings } from '../core/features';
@@ -678,6 +678,7 @@ export class GamePipeline {
     if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('fresneldev')) {
       (globalThis as { __fresnelPipeline?: GamePipeline }).__fresnelPipeline = this;
     }
+    installLoadTrace(info.renderer, this);
     this.scene = scene;
     this.camera = camera;
     this.onFatal = onFatal;
@@ -1126,7 +1127,7 @@ export class GamePipeline {
         // Paced slices show every object from the first and go on where the last one stopped: one batch.
         const batches = opts.pace ? 1 : Math.max(1, Math.round(opts.batches ?? 6));
         // What is ready is passed over: each slice goes on where the last one stopped.
-        const settled = opts.pace ? new WeakSet<object>() : null;
+        const settled = opts.pace || ltHas('settle') ? new WeakSet<object>() : null;
         if (opts.pace) await yieldNow();
         // Nobody draws a waiting world in between: shown once for all its slices, not once for each.
         const shown = opts.pace && this.waiting ? this.forcePrewarmState(!!opts.includeHidden) : null;
@@ -1163,6 +1164,7 @@ export class GamePipeline {
         let ready = 0;
         const total = promises.length;
         opts.onProgress?.(0, total, 'compile');
+        void (this as unknown as { __drainLinks?: () => void }).__drainLinks?.();
         await Promise.all(promises.map((p) => Promise.resolve(p).catch(() => undefined).then(() => {
           ready++;
           // Coalesced by the caller's UI; cheap.
