@@ -98,7 +98,7 @@ export function gantries(map: GameMap, detailed: boolean) {
       }
     }
     plates.add(x, b.min.y + 0.18, z, w + 0.11, 0.35, d + 0.11, black);
-    plates.add(x, b.max.y - 0.08, z, w + 0.1, 0.16, d + 0.1, edge);
+    plates.add(x, b.max.y - 0.065, z, w + 0.1, 0.16, d + 0.1, edge);
   }
   // Two service roads and the landing marks around each relay.
   for (const side of [-1, 1]) {

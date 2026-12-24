@@ -1,7 +1,7 @@
 // three.js view of a World. Reads sim state and per-tick events; never changes the sim.
 
 import * as THREE from 'three/webgpu';
-import { uniform, vec4 } from 'three/tsl';
+import { attribute, texture, uniform, uv, vec4 } from 'three/tsl';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { GameMap, MapBox } from '../sim/map.ts';
 import { boxDist, OBJECTIVES } from '../sim/assault.ts';
@@ -47,9 +47,11 @@ export interface ViewSpec {
 }
 
 interface Particle {
-  sprite: THREE.Sprite;
-  mat: THREE.SpriteMaterial;
+  pos: THREE.Vector3;
   vel: THREE.Vector3;
+  r: number;
+  g: number;
+  b: number;
   life: number;
   max: number;
   s0: number;
@@ -57,7 +59,10 @@ interface Particle {
   gravity: number;
   drag: number;
   alpha: number;
+  additive: boolean;
 }
+
+const MAX_PARTICLES = 600;
 
 interface Beam {
   mesh: THREE.Mesh;
@@ -223,7 +228,13 @@ export class Renderer {
   private vmNades = new Map<number, { kind: number; root: THREE.Object3D; light: THREE.MeshStandardMaterial | null }>();
   private particles: Particle[] = [];
   private freeParticles: Particle[] = [];
-  private particleGroup = new THREE.Group();
+  private normalParticles!: THREE.InstancedMesh;
+  private normalParticleRgba!: THREE.InstancedBufferAttribute;
+  private addParticles!: THREE.InstancedMesh;
+  private addParticleRgba!: THREE.InstancedBufferAttribute;
+  private readonly partMat4 = new THREE.Matrix4();
+  private readonly partScale = new THREE.Vector3();
+  private readonly partColor = new THREE.Color();
   private beams: Beam[] = [];
   private debris: Debris[] = [];
   private debrisMesh: THREE.InstancedMesh;
@@ -380,6 +391,8 @@ export class Renderer {
       renderer.floodlights.fixtureGroup,
       renderer.gauntlets.group,
       renderer.muzzleFlash,
+      renderer.normalParticles,
+      renderer.addParticles,
       renderer.prewarmFX,
       ...renderer.viewWeapons.map((v) => v.group),
     ];
@@ -506,7 +519,7 @@ export class Renderer {
       ragSlots,
       (p, r) => this.pushOutSphere(p, r),
     );
-    this.scene.add(this.particleGroup);
+    this.initParticleBatches();
     this.buildPrewarmFX();
     this.resetFlashLights();
     // The GLB art streams in after the first frames: swap it in when it lands.
@@ -713,6 +726,42 @@ export class Renderer {
     for (const g of this.prewarmGeos) g.dispose();
     this.prewarmGeos.length = 0;
     this.prewarmFX.removeFromParent();
+    for (const m of [this.normalParticles, this.addParticles]) {
+      m.geometry.dispose();
+      (m.material as THREE.Material).dispose();
+      m.removeFromParent();
+    }
+  }
+
+  private initParticleBatches(): void {
+    const make = (additive: boolean) => {
+      const geo = new THREE.PlaneGeometry(1, 1);
+      const rgba = new THREE.InstancedBufferAttribute(new Float32Array(MAX_PARTICLES * 4), 4);
+      geo.setAttribute('aColorAlpha', rgba);
+      const mat = new THREE.MeshBasicNodeMaterial({
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+        fog: !additive,
+      });
+      const inst = attribute('aColorAlpha', 'vec4');
+      const dotTex = texture(this.dot, uv());
+      mat.colorNode = dotTex.rgb.mul(inst.rgb);
+      mat.opacityNode = dotTex.a.mul(inst.a);
+      const mesh = new THREE.InstancedMesh(geo, mat, MAX_PARTICLES);
+      mesh.name = additive ? 'tether-particles-add' : 'tether-particles-normal';
+      mesh.count = 0;
+      mesh.frustumCulled = false;
+      this.scene.add(mesh);
+      return { mesh, rgba };
+    };
+    const norm = make(false);
+    this.normalParticles = norm.mesh;
+    this.normalParticleRgba = norm.rgba;
+    const add = make(true);
+    this.addParticles = add.mesh;
+    this.addParticleRgba = add.rgba;
   }
 
   private buildPrewarmFX(): void {
@@ -761,25 +810,50 @@ export class Renderer {
       m.frustumCulled = false;
       this.prewarmFX.add(m);
     }
-    // Prewarm cloak shaders on a SkinnedMesh too (defines differ from static Mesh → eliminates mid-match cloak compile).
-    const skGeo = this.unitBox.clone();
-    const vc = skGeo.getAttribute('position').count;
-    const si = new Uint16Array(vc * 4);
-    const sw = new Float32Array(vc * 4);
-    for (let i = 0; i < vc; i++) sw[i * 4] = 1;
-    skGeo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
-    skGeo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
-    const skBone = new THREE.Bone();
-    const skSkeleton = new THREE.Skeleton([skBone]);
-    this.prewarmFX.add(skBone);
-    this.prewarmGeos.push(skGeo);
-    for (const cm of this.roleFx.getCloakMaterials()) {
-      const sm = new THREE.SkinnedMesh(skGeo, cm);
-      sm.position.set(0, -50, 0);
-      sm.scale.setScalar(0.01);
-      sm.frustumCulled = false;
-      sm.bind(skSkeleton, new THREE.Matrix4());
-      this.prewarmFX.add(sm);
+    // Prewarm cloak shaders using actual frame SkinnedMesh layouts (vertexColors + castShadow variants)
+    // so both Union and Company teams hit the compiled pipeline cache with zero mid-match cloak hitch.
+    const seenKeys = new Set<string>();
+    let addedRealSkinned = false;
+    for (const f of this.frames) {
+      if (!f) continue;
+      f.root.traverse((o) => {
+        const sm = o as THREE.SkinnedMesh;
+        if (!sm.isSkinnedMesh) return;
+        const key = `${sm.geometry.hasAttribute('color') ? 1 : 0}:${sm.castShadow ? 1 : 0}:${sm.skeleton.bones.length}`;
+        if (seenKeys.has(key)) return;
+        seenKeys.add(key);
+        addedRealSkinned = true;
+        for (const cm of this.roleFx.getCloakMaterials()) {
+          const clone = new THREE.SkinnedMesh(sm.geometry, cm);
+          clone.position.set(0, -50, 0);
+          clone.scale.setScalar(0.01);
+          clone.castShadow = sm.castShadow;
+          clone.frustumCulled = false;
+          clone.bind(sm.skeleton, sm.bindMatrix);
+          this.prewarmFX.add(clone);
+        }
+      });
+    }
+    if (!addedRealSkinned) {
+      const skGeo = this.unitBox.clone();
+      const vc = skGeo.getAttribute('position').count;
+      const si = new Uint16Array(vc * 4);
+      const sw = new Float32Array(vc * 4);
+      for (let i = 0; i < vc; i++) sw[i * 4] = 1;
+      skGeo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
+      skGeo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
+      const skBone = new THREE.Bone();
+      const skSkeleton = new THREE.Skeleton([skBone]);
+      this.prewarmFX.add(skBone);
+      this.prewarmGeos.push(skGeo);
+      for (const cm of this.roleFx.getCloakMaterials()) {
+        const sm = new THREE.SkinnedMesh(skGeo, cm);
+        sm.position.set(0, -50, 0);
+        sm.scale.setScalar(0.01);
+        sm.frustumCulled = false;
+        sm.bind(skSkeleton, new THREE.Matrix4());
+        this.prewarmFX.add(sm);
+      }
     }
     this.scene.add(this.prewarmFX);
   }
@@ -1299,7 +1373,7 @@ export class Renderer {
   /** Motion blur strength, 0 (off) … 1 (active on high/ultra tiers per GamePipeline.RUNTIME_EFFECT_TIERS). */
   setMotionBlur(s: number): void {
     this.blur = Math.max(0, Math.min(1, s));
-    if (this.pipeline.tier === 'high' || this.pipeline.tier === 'ultra') this.pipeline.setMotionBlur(this.blur * 0.34);
+    if (this.pipeline.tier === 'high' || this.pipeline.tier === 'ultra') this.pipeline.setMotionBlur(this.blur * 0.12);
   }
 
   resize(w: number, h: number): void {
@@ -1392,6 +1466,9 @@ export class Renderer {
     const mb = mapBounds(this.world.map);
     const diag = Math.hypot(mb.maxX - mb.minX, mb.maxZ - mb.minZ);
     const night = this.isNightMap();
+    // Broad grazing terrain (e.g. Tailings Basin) needs a slightly higher normalBias to eliminate shadow-acne stripes.
+    this.sky.sun.shadow.normalBias = this.world.map.terrain ? 0.095 : 0.045;
+    this.sky.sun.shadow.bias = this.world.map.terrain ? -0.00065 : -0.00045;
     this.gradeUniforms.apply(night ? NIGHT_GRADE : MOOD_GRADE[this.mood]);
     if (this.skyline) {
       this.skyline.group.removeFromParent();
@@ -1764,13 +1841,10 @@ export class Renderer {
   ): void {
     let p = this.freeParticles.pop();
     if (!p) {
-      if (this.particles.length > 600) return;
-      const mat = new THREE.SpriteMaterial({ map: this.dot, transparent: true, depthWrite: false });
-      const sprite = new THREE.Sprite(mat);
-      this.particleGroup.add(sprite);
-      p = { sprite, mat, vel: new THREE.Vector3(), life: 0, max: 1, s0: 1, s1: 1, gravity: 0, drag: 0, alpha: 1 };
+      if (this.particles.length >= MAX_PARTICLES) return;
+      p = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), r: 1, g: 1, b: 1, life: 0, max: 1, s0: 1, s1: 1, gravity: 0, drag: 0, alpha: 1, additive: true };
     }
-    p.sprite.position.copy(pos);
+    p.pos.copy(pos);
     p.vel.copy(vel);
     p.life = p.max = life;
     p.s0 = s0;
@@ -1778,13 +1852,13 @@ export class Renderer {
     p.gravity = opts.gravity ?? 0;
     p.drag = opts.drag ?? 0;
     p.alpha = opts.alpha ?? 1;
-    p.mat.color.setHex(color);
+    this.partColor.setHex(color);
+    p.additive = opts.additive !== false;
     // Additive sparks and flashes go over the bloom threshold; smoke stays matte.
-    if (opts.additive !== false) p.mat.color.multiplyScalar(HDR);
-    p.mat.blending = opts.additive === false ? THREE.NormalBlending : THREE.AdditiveBlending;
-    p.mat.opacity = p.alpha;
-    p.sprite.scale.setScalar(s0);
-    p.sprite.visible = true;
+    if (p.additive) this.partColor.multiplyScalar(HDR);
+    p.r = this.partColor.r;
+    p.g = this.partColor.g;
+    p.b = this.partColor.b;
     this.particles.push(p);
   }
 
@@ -2675,7 +2749,7 @@ export class Renderer {
 
     if (this.tug) patrol(this.tug, this.time);
     this.orbit?.update(cam, this.time);
-    this.skyline?.update(dt, this.time);
+    this.skyline?.update(dt, this.time, cam.quaternion);
     // Rail Rifle optics: through the scope, no gun in the way.
     const gun = !!me && me.alive && me.vehicle < 0 && !(me.weapon === W.Rail && me.ads > 0.6);
     this.vmRoot.visible = gun;
@@ -3128,11 +3202,15 @@ export class Renderer {
       this.casingMesh.instanceMatrix.needsUpdate = true;
       if (this.casingMesh.instanceColor) this.casingMesh.instanceColor.needsUpdate = true;
     }
+    const q = this.camera.quaternion;
+    const normArr = this.normalParticleRgba.array as Float32Array;
+    const addArr = this.addParticleRgba.array as Float32Array;
+    let normN = 0;
+    let addN = 0;
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
       p.life -= dt;
       if (p.life <= 0) {
-        p.sprite.visible = false;
         this.particles[i] = this.particles[this.particles.length - 1];
         this.particles.pop();
         this.freeParticles.push(p);
@@ -3141,9 +3219,40 @@ export class Renderer {
       const t = 1 - p.life / p.max;
       p.vel.y -= p.gravity * dt;
       p.vel.multiplyScalar(Math.max(0, 1 - p.drag * dt));
-      p.sprite.position.addScaledVector(p.vel, dt);
-      p.sprite.scale.setScalar(lerp(p.s0, p.s1, t));
-      p.mat.opacity = p.alpha * (1 - t);
+      p.pos.addScaledVector(p.vel, dt);
+      const sz = lerp(p.s0, p.s1, t);
+      const op = p.alpha * (1 - t);
+      this.partScale.set(sz, sz, 1);
+      this.partMat4.compose(p.pos, q, this.partScale);
+      if (p.additive) {
+        if (addN < MAX_PARTICLES) {
+          this.addParticles.setMatrixAt(addN, this.partMat4);
+          const k = addN * 4;
+          addArr[k] = p.r;
+          addArr[k + 1] = p.g;
+          addArr[k + 2] = p.b;
+          addArr[k + 3] = op;
+          addN++;
+        }
+      } else if (normN < MAX_PARTICLES) {
+        this.normalParticles.setMatrixAt(normN, this.partMat4);
+        const k = normN * 4;
+        normArr[k] = p.r;
+        normArr[k + 1] = p.g;
+        normArr[k + 2] = p.b;
+        normArr[k + 3] = op;
+        normN++;
+      }
+    }
+    this.normalParticles.count = normN;
+    if (normN > 0) {
+      this.normalParticles.instanceMatrix.needsUpdate = true;
+      this.normalParticleRgba.needsUpdate = true;
+    }
+    this.addParticles.count = addN;
+    if (addN > 0) {
+      this.addParticles.instanceMatrix.needsUpdate = true;
+      this.addParticleRgba.needsUpdate = true;
     }
     for (const b of this.beams) {
       if (b.life <= 0) continue;

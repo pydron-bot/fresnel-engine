@@ -421,10 +421,10 @@ body.watching .weapon { bottom: 110px; }
 .objective b.t0, .rounds b.t0, .center-msg b.t0 { color: var(--union); }
 .objective b.t1, .rounds b.t1, .center-msg b.t1 { color: var(--company); }
 /* The objective panel takes the banner's slot: banners and callouts move down under it. */
-.hud.obj-on .banner { top: 142px; }
+.hud.obj-on .banner { top: 172px; }
 .hud.obj-on .callout { top: 25%; }
 @media (max-width: 900px), (max-height: 500px) {
-  .hud.obj-on .banner { top: 100px; }
+  .hud.obj-on .banner { top: 128px; }
 }
 @media (max-height: 500px) { #changelog .logo.small { font-size: 26px; margin-bottom: 0; } #changelog .changelog { max-height: calc(94vh - 120px); margin: 6px 0 8px; } }
 

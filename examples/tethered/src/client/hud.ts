@@ -727,18 +727,16 @@ export class Hud {
       const dist = Math.round(Math.hypot(me.pos.x - pg.pos.x, me.pos.z - pg.pos.z));
       const cls = pg.kind === 'enemy' || pg.kind === 'vehicle' ? 'bad' : pg.kind === 'repair' ? 'rep' : 'ally';
       const prio = pg.kind === 'enemy' || pg.kind === 'vehicle' ? 0 : pg.kind === 'repair' ? 1 : pg.kind === 'attack' || pg.kind === 'defend' ? 2 : 3;
-      // Cluster identical nearby rally/objective markers so overlapping diamonds collapse into one clean pill.
-      if (prio >= 2) {
-        const hit = markers.find((m) => m.kind === pg.kind && m.label === pg.label && Math.hypot(m.x - sp.x, m.y - sp.y) < 38);
-        if (hit) {
-          hit.count++;
-          if (dist < hit.dist) {
-            hit.dist = dist;
-            hit.x = sp.x;
-            hit.y = sp.y;
-          }
-          continue;
+      // Cluster identical nearby markers so duplicate enemy/rally pings collapse cleanly into one pill.
+      const hit = markers.find((m) => m.kind === pg.kind && m.label === pg.label && Math.hypot(m.x - sp.x, m.y - sp.y) < 38);
+      if (hit) {
+        if (prio >= 2) hit.count++;
+        if (dist < hit.dist) {
+          hit.dist = dist;
+          hit.x = sp.x;
+          hit.y = sp.y;
         }
+        continue;
       }
       markers.push({ x: sp.x, y: sp.y, kind: pg.kind, cls, label: pg.label, dist, count: 1, prio });
     }

@@ -120,7 +120,7 @@ const settings: Settings = {
   stickSens: 1,
   keepAwake: true,
   graphics: matchMedia('(pointer: fine)').matches ? 'high' : 'low',
-  motionBlur: matchMedia('(pointer: fine)').matches ? 0.5 : 0,
+  motionBlur: 0,
 };
 let chosenGraphics = false;
 try {
