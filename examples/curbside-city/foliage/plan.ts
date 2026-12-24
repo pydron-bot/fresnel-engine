@@ -100,12 +100,14 @@ export interface PlaceFoliage {
   beds?: readonly FoliageBed[];
   gardens?: readonly FoliageGardens[];
   cover?: readonly FoliageCover[];
+  /** How many times the ground cover a computer that can take it (high, ultra) grows. Default 1. */
+  lush?: number;
   /** Its woods stand on the map's own grounds, so they are kept, and follow, when the map is edited. */
   wild?: boolean;
 }
 
 export interface FoliageSite {
-  map: Pick<CityMapFile, 'lots' | 'pads' | 'surfaces' | 'seed'> & Partial<Pick<CityMapFile, 'places' | 'content'>> & { parking?: readonly { x: number; z: number }[] };
+  map: Pick<CityMapFile, 'lots' | 'pads' | 'surfaces' | 'seed'> & Partial<Pick<CityMapFile, 'places' | 'content' | 'terrain'>> & { parking?: readonly { x: number; z: number }[] };
   /** Every prop placed, the map file's and the ones the game adds. */
   props: readonly MapPropDef[];
   graph: RoadGraph;
@@ -215,7 +217,7 @@ export class Clearings {
       this.each(b.x - reach, b.z - reach, b.x + reach, b.z + reach, (k) => { const l = this.boxes.get(k); if (l) l.push(box); else this.boxes.set(k, [box]); });
     }
     for (const p of site.props) this.stand(p.x, p.z, p.kind === 'hedge' ? 1 : p.kind === 'streetlamp' || p.kind === 'hydrant' ? 0.5 : 0.8);
-    for (const t of trailLines(site.map.surfaces as { id?: string; poly: readonly (readonly number[])[] }[])) {
+    for (const t of trailLines(site.map.surfaces as readonly { id?: string; poly: readonly (readonly number[])[] }[])) {
       for (let i = 1; i < t.length; i++) for (let k = 0; k < 1; k += 0.125) this.stand(t[i - 1][0] + (t[i][0] - t[i - 1][0]) * k, t[i - 1][1] + (t[i][1] - t[i - 1][1]) * k, 1.2);
     }
     // Room for a car, a fire engine's too.

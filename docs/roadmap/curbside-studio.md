@@ -52,7 +52,7 @@ By day hikers walk the eight footpaths and rangers stand at the trailheads. Camp
 |---|---|
 | Land, roads, lots, props, jobs | `scripts/curbside-northpass-map.mjs`, which writes `maps/northpass.json`. An export from the Studio replaces that file, and the script would overwrite it |
 | Where the park's models stand | `parkLayout.ts` |
-| The models | `scripts/blender/curbside_park.py`, then `node scripts/blender/build-curbside.mjs park` |
+| The models | `scripts/blender/curbside_park.py`, then `blender --background --factory-startup --python scripts/blender/curbside_park.py` |
 | Falls, steam, leaves, shafts of light, signs | `park.ts` |
 | Woods, sky, colour, contracts | `places/northpass.ts` |
 

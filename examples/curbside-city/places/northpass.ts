@@ -94,7 +94,7 @@ export const northpass: CurbsidePlace = {
       ],
     },
   },
-  air: { sound: 'country', falls: { x: 452, z: -590, reach: 420 }, brooks: ['silver-fork', 'outlet'], snowShare: 0, mist: 'mountain', afar: 'hills' },
+  air: { sound: 'country', falls: { x: 452, z: -590, reach: 420 }, brooks: ['silver-fork', 'outlet'], leaves: [0xe0a526, 0xd9882a, 0xf0c244, 0xb8472a, 0xc99a3a, 0x96512a], snowShare: 0, mist: 'mountain', afar: 'hills' },
   afterHours: {
     label: 'Northpass',
     legend: 'Park',
@@ -161,11 +161,12 @@ export const northpass: CurbsidePlace = {
         under: { every: 9.5, gaps: 0.5, mix: [['fern', 6], ['shrub', 5], ['fallenLog', 0.5], ['stump', 0.6], ['boulderRound', 1], ['boulderTall', 0.7]] },
       },
     ],
+    lush: 2.6,
     cover: [
       { where: { surfaces: ['old-growth'] }, density: 0.34, patches: 0.3, mix: [['fern', 8], ['groundcover', 5]] },
       { where: { surfaces: ['birch-wood', 'maple-shore', 'larch-east', 'aspen-west'] }, density: 0.4, patches: 0.4, mix: [['grass', 9], ['fern', 3], ['flowers', 0.6], ['groundcover', 2]] },
       { where: { surfaces: ['burnt'] }, density: 0.34, patches: 0.7, mix: [['tallGrass', 5], ['grass', 4], ['flowers', 3]] },
-      { where: { on: ['forest'] }, density: 0.18, patches: 0.6, mix: [['fern', 4], ['grass', 5], ['groundcover', 3]] },
+      { where: { on: ['forest'] }, density: 0.28, patches: 0.5, mix: [['fern', 4], ['grass', 5], ['groundcover', 3]] },
       { where: { on: ['meadow', 'lawn'] }, density: 0.5, patches: 0.35, mix: [['grass', 10], ['tallGrass', 5], ['flowers', 1.2]] },
     ],
   },

@@ -185,11 +185,11 @@ describe('Northpass', () => {
     for (const name of new Set(pieces.map((p) => p.model))) {
       const mesh = scene.getObjectByName(name) as Mesh | undefined;
       expect(mesh?.isMesh, name).toBe(true);
-      const { position, normal, color } = mesh!.geometry.attributes;
+      const { position, color } = mesh!.geometry.attributes;
       expect(color.itemSize).toBe(4);
-      expect(normal.count).toBe(position.count);
+      expect(color.count).toBe(position.count);
       expect(new Set(Array.from({ length: color.count }, (_, i) => Math.round(color.getX(i) * 255))).size, name).toBeGreaterThan(6);
-      triangles.set(name, mesh!.geometry.index!.count / 3);
+      triangles.set(name, (mesh!.geometry.index!.count / 3) * (mesh!.userData.half ? 2 : 1));
     }
     // No spot in the park has more than this of it within its reach.
     for (const s of scenes) expect(s.pieces.reduce((n, p) => n + triangles.get(p.model)!, 0), s.id).toBeLessThan(26_000);

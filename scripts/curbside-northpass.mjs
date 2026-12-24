@@ -62,7 +62,7 @@ try {
   await page.evaluate(() => window.curbsideDemo.curbsideAssetsReady);
   console.log(backend, await page.evaluate(() => ({ ...window.__fresnel.stats(), foliage: window.curbsideDemo.foliage?.stats })));
   const measure = () => page.evaluate(async () => {
-    for (let i = 0; i < 10; i++) await new Promise(requestAnimationFrame);
+    for (let i = 0; i < 14; i++) await new Promise(requestAnimationFrame);
     const s = window.__fresnel.stats();
     return { draws: s.draws, triangles: s.triangles };
   });
@@ -106,9 +106,16 @@ try {
         const d = window.curbsideDemo;
         d.setWeather(view.weather ?? 'clear');
         d.setTime(view.hour);
-        // The player waits behind the camera.
-        const [ex, ez] = view.eye, dx = ex - view.at[0], dz = ez - view.at[1], l = Math.hypot(dx, dz);
-        d.teleport(ex + (dx / l) * 9, ez + (dz / l) * 9, Math.atan2(-dx, -dz));
+        // The player waits behind the camera, or as near to there as is dry.
+        const [ex, ez] = view.eye, dx = ex - view.at[0], dz = ez - view.at[1], back = Math.atan2(dz, dx), wet = (px, pz) => d.waterQuery.wet(px, pz);
+        let x = ex, z = ez;
+        for (let i = 0; i < 40; i++) {
+          const a = back + Math.ceil(i / 2) * (i % 2 ? 0.45 : -0.45), r = 9 + Math.floor(i / 7) * 6;
+          x = ex + Math.cos(a) * r;
+          z = ez + Math.sin(a) * r;
+          if (!wet(x, z)) break;
+        }
+        d.teleport(x, z, Math.atan2(-dx, -dz));
         window.__view = view;
       }, v);
       const s = await measure();

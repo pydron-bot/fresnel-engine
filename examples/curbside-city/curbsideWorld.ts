@@ -211,7 +211,8 @@ export function enhanceCurbsideVisualParity(
   if (own) disposables.push(own);
   // 6.10.1: the City's ground is the original's too (its yards, then the shore and the sea out to the fog): not the
   // builder's paved plane over the whole map and its bay ring.
-  for (const name of ['city-sidewalk-base', 'city-bay-ring']) {
+  // On hills the ground is one mesh that follows the land: the builder's sea would cut through it.
+  for (const name of ['city-sidewalk-base', 'city-bay-ring', ...(liftOf(scene) ? ['island-sea-plane'] : [])]) {
     const o = city.group.getObjectByName(name) as THREE.Mesh | undefined;
     o?.removeFromParent();
     o?.geometry.dispose();

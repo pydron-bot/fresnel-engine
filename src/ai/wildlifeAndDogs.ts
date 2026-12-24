@@ -843,6 +843,7 @@ export class WildlifeHerdSystem {
   private readonly col = new THREE.Color();
   private rng = 0x7711d1fe;
   private readonly externalRng: (() => number) | null;
+  private readonly stands: ((x: number, z: number) => boolean) | null;
   private disposed = false;
   readonly enabled: boolean;
 
@@ -856,9 +857,12 @@ export class WildlifeHerdSystem {
       species?: readonly WildlifeSpeciesDef[];
       /** Distinct GLB pose meshes required before switching from the procedural fallback (default 6). */
       minModelPoses?: number;
+      /** Can one stand at (x, z)? False on water, a cliff: they are never put there, and turn back from it. Default: anywhere. */
+      stands?: (x: number, z: number) => boolean;
     } = {},
   ) {
     this.externalRng = opts.rng ?? null;
+    this.stands = opts.stands ?? null;
     this.enabled = enabled;
     this.species = opts.species ?? [];
     for (const sp of this.species) this.speciesById.set(sp.id, sp);
@@ -896,8 +900,10 @@ export class WildlifeHerdSystem {
       const hx = Math.cos(ang) * 78;
       const hz = Math.sin(ang) * 78;
       for (let m = 0; m < cnt; m++) {
-        const ax = hx + (this.rand() - 0.5) * 12;
+        let ax = hx + (this.rand() - 0.5) * 12;
         const az = hz + (this.rand() - 0.5) * 12;
+        // In the lake: far off, to be found a place by the first step.
+        if (this.stands && !this.stands(ax, az)) ax += 4000;
         this.animals.push({
           id: this.animals.length,
           kind,
@@ -1044,10 +1050,15 @@ export class WildlifeHerdSystem {
       if (pDist > 130) {
         // Respawn ahead of the player's HEADING (not along the world-origin -> player bearing, which
         // biased every herd to one side of the map wherever the player happened to be).
-        const ang = Math.atan2(hdz, hdx) + (this.rand() - 0.5) * 2.2;
-        const rad = 58 + this.rand() * 44;
-        a.x = playerCar.x + Math.cos(ang) * rad;
-        a.z = playerCar.z + Math.sin(ang) * rad;
+        for (let tries = 0; tries < 8; tries++) {
+          const ang = Math.atan2(hdz, hdx) + (this.rand() - 0.5) * 2.2;
+          const rad = 58 + this.rand() * 44;
+          a.x = playerCar.x + Math.cos(ang) * rad;
+          a.z = playerCar.z + Math.sin(ang) * rad;
+          if (!this.stands || this.stands(a.x, a.z)) break;
+          // Nowhere to stand that way: out of sight, and again next step.
+          if (tries === 7) a.x = playerCar.x - hdx * 400;
+        }
         a.goalX = a.x + (this.rand() - 0.5) * 16;
         a.goalZ = a.z + (this.rand() - 0.5) * 16;
         a.mode = sp.flier ? 'perch' : 'graze';
@@ -1099,6 +1110,7 @@ export class WildlifeHerdSystem {
 
       // Step animal state machine
       a.timer -= safeDt;
+      const wasX = a.x, wasZ = a.z;
       if (a.mode === 'down') {
         a.tumble = Math.min(1, a.tumble + safeDt * 6);
         if (a.timer <= 0) {
@@ -1114,7 +1126,9 @@ export class WildlifeHerdSystem {
           a.z += Math.cos(a.heading) * a.speed * safeDt;
           a.scale = Math.max(0.05, a.timer / 4.0);
           if (a.timer <= 0) {
-            a.mode = 'perch';
+// No branch over the lake: gone, and back elsewhere.
+            if (this.stands && !this.stands(a.x, a.z)) a.x += 400;
+                        a.mode = 'perch';
             a.y = PERCH_HEIGHT;
             a.scale = 1;
             a.timer = 8.0;
@@ -1175,6 +1189,15 @@ export class WildlifeHerdSystem {
             }
           }
         }
+      }
+      // At the water's edge: back off the way it came, along the shore if it is running.
+      if (this.stands && !sp.flier && (a.x !== wasX || a.z !== wasZ) && !this.stands(a.x, a.z)) {
+        a.x = wasX;
+        a.z = wasZ;
+        const turn = a.id % 2 ? 0.9 : -0.9, ax = a.awayX * Math.cos(turn) - a.awayZ * Math.sin(turn);
+        a.awayZ = a.awayX * Math.sin(turn) + a.awayZ * Math.cos(turn);
+        a.awayX = ax;
+        if (a.mode !== 'flee') a.timer = 0;
       }
       a.stride = (a.stride + (a.speed * safeDt) / 0.85) % 1;
       a.onRoad = a.mode === 'cross' || a.mode === 'freeze';

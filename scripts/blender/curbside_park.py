@@ -1,7 +1,8 @@
 """Northpass park kit: the lodge, the bridges, the mill, the lookout and what stands about the trails.
 
-Built in the game's own axes (Y up, metres, fronts face +z). Written as a quantized GLB, sixteen bytes a corner, so the
-whole park fits in the space of one car. Each corner's colour has baked occlusion; its alpha says what the surface is
+Built in the game's own axes (Y up, metres, fronts face +z). Written as a quantized GLB, twelve bytes a corner: normals
+are left out for the game to work out (corners that share one are smooth), and a bridge is stored as the half with z > 0
+(`half` in its node's extras; the rest is the same turned about). Each corner's colour has baked occlusion; its alpha says what the surface is
 (FINISH below), for the game's shader to grain, course and light.
 """
 from math import cos, pi, sin
@@ -43,8 +44,8 @@ def face(points, paint, soft=False):
     smooth.append(soft)
 
 
-def spar(a, b, w, d, paint, up=(0, 1, 0), ends=True):
-    """A squared timber from a to b, w across and d deep."""
+def spar(a, b, w, d, paint, up=(0, 1, 0), ends=True, hide=None):
+    """A squared timber from a to b, w across and d deep. The side towards `hide` is against something: left out."""
     a, b = Vector(a), Vector(b)
     t = (b-a).normalized()
     ref = Vector(up)
@@ -55,7 +56,8 @@ def spar(a, b, w, d, paint, up=(0, 1, 0), ends=True):
     c = paint if isinstance(paint, tuple) else tint(paint, random.uniform(-.09, .07))
     p = [q + u*(i*w/2) + v*(j*d/2) for q in (a, b) for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
     for k in ((0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)) + (((3, 2, 1, 0), (4, 5, 6, 7)) if ends else ()):
-        face([p[i] for i in k], c)
+        if hide is None or (p[k[1]]-p[k[0]]).cross(p[k[2]]-p[k[0]]).normalized().dot(hide) < .9:
+            face([p[i] for i in k], c)
 
 
 def box(x, y, z, w, h, d, paint, turn=0.0):
@@ -67,8 +69,8 @@ def box(x, y, z, w, h, d, paint, turn=0.0):
         face([p[i] for i in k], col)
 
 
-def log(a, b, r, paint='log', sides=6, r2=None, ends=True):
-    """A round timber, sides smooth."""
+def log(a, b, r, paint='log', sides=6, r2=None, ends=True, hide=None):
+    """A round timber, sides smooth. Those towards `hide` are indoors: left out."""
     a, b = Vector(a), Vector(b)
     t = (b-a).normalized()
     u = t.orthogonal().normalized()
@@ -78,7 +80,9 @@ def log(a, b, r, paint='log', sides=6, r2=None, ends=True):
     ring = [[q + (u*cos(2*pi*i/sides) + v*sin(2*pi*i/sides))*rr for i in range(sides)] for q, rr in ((a, r), (b, r2))]
     for i in range(sides):
         j = (i+1) % sides
-        face([ring[0][i], ring[0][j], ring[1][j], ring[1][i]], c, True)
+        way = 2*pi*(i+.5)/sides
+        if hide is None or (u*cos(way)+v*sin(way)).dot(hide) < .35:
+            face([ring[0][i], ring[0][j], ring[1][j], ring[1][i]], c, True)
     if ends:
         cut = tint('cut' if paint in ('log', 'darklog') else paint, -.15)
         face(ring[1], cut)
@@ -118,11 +122,12 @@ def window(x, y, z, w, h, turn=0.0, paint='cream', bars=1):
         return Vector((x+lx*c+lz*s, y+ly, z-lx*s+lz*c))
     face([at(-w/2, -h/2, .04), at(w/2, -h/2, .04), at(w/2, h/2, .04), at(-w/2, h/2, .04)], 'glass')
     t = .13
+    wall = Vector((-s, 0, -c))
     for a, b in (((-w/2, -h/2), (w/2, -h/2)), ((-w/2, h/2), (w/2, h/2)), ((-w/2, -h/2), (-w/2, h/2)), ((w/2, -h/2), (w/2, h/2))):
-        spar(at(a[0], a[1], .06), at(b[0], b[1], .06), t, t, paint, ends=False)
+        spar(at(a[0], a[1], .06), at(b[0], b[1], .06), t, t, paint, ends=False, hide=wall)
     for i in range(1, bars+1):
         lx = -w/2 + w*i/(bars+1)
-        spar(at(lx, -h/2, .06), at(lx, h/2, .06), .06, .06, paint, ends=False)
+        spar(at(lx, -h/2, .06), at(lx, h/2, .06), .06, .06, paint, ends=False, hide=wall)
 
 
 def rock(x, y, z, rx, ry, rz, seed, paint='rock', rings=4, sides=7, rough=.34):
@@ -160,8 +165,8 @@ def rail(a, b, h=1.1, every=2.2, paint='log', rails=(1, .55), r=.07):
         spar(a+Vector((0, h*k, 0)), b+Vector((0, h*k, 0)), r*1.8, r*1.8, paint, ends=False)
 
 
-def bake(name, reach=3.0, floor=True):
-    """Shade each corner by what stands over it, and keep the model."""
+def bake(name, reach=3.0, floor=True, half=False):
+    """Shade each corner by what stands over it, and keep the model. `half`: only its z > 0 end, the other being the same turned about."""
     points = [Vector(v) for v in verts]
     polys = [list(f) for f in faces]
     if floor:
@@ -185,8 +190,12 @@ def bake(name, reach=3.0, floor=True):
             for i in f:
                 key = tuple(round(c, 3) for c in points[i])
                 round_[key] = round_.get(key, Vector((0, 0, 0)))+n
+    shaded = {}
     for f, n, s, col in zip(faces, normals, smooth, colors):
         centre = sum((points[i] for i in f), Vector((0, 0, 0)))/len(f)
+        # What runs the whole length turns onto its other side: keep one.
+        if half and (centre.z < -.01 or (centre.z < .01 and centre.x < -.01)):
+            continue
         u = n.orthogonal().normalized()
         v = n.cross(u)
         corner = []
@@ -203,11 +212,15 @@ def bake(name, reach=3.0, floor=True):
             if col[3] < .05:
                 shade = 1
             m = round_[tuple(round(c, 3) for c in points[i])].normalized() if s else n
-            key = (tuple(round(c, 3) for c in points[i]), tuple(round(c*127) for c in m), tuple(round(c*shade*255) for c in col[:3])+(round(col[3]*255),))
+            place = tuple(round(c, 3) for c in points[i])
+            if s:
+                # One shade where smooth faces meet, or they would no longer share the corner.
+                shade = shaded.setdefault((place, tuple(col)), shade)
+            key = (place, tuple(round(c*127) for c in m), tuple(round(c*shade*255) for c in col[:3])+(round(col[3]*255),))
             corner.append(out.setdefault(key, len(out)))
         for i in range(1, len(corner)-1):
             index += [corner[0], corner[i], corner[i+1]]
-    models.append((name, list(out), index))
+    models.append((name, list(out), index, half))
     print(f'{name}: {len(out)} corners, {len(index)//3} triangles')
     for keep in (verts, faces, colors, smooth):
         keep.clear()
@@ -223,9 +236,9 @@ def lodge():
         for i in range(n):
             y = y0+step*(i+.5)
             for sz in (-1, 1):
-                log((x-w/2-.35, y, z+sz*d/2), (x+w/2+.35, y, z+sz*d/2), step*.53, paint, 5, ends=True)
+                log((x-w/2-.35, y, z+sz*d/2), (x+w/2+.35, y, z+sz*d/2), step*.53, paint, 5, ends=True, hide=Vector((0, 0, -sz)))
             for sx in (-1, 1):
-                log((x+sx*w/2, y-step*.4, z-d/2-.35), (x+sx*w/2, y-step*.4, z+d/2+.35), step*.53, paint, 5, ends=True)
+                log((x+sx*w/2, y-step*.4, z-d/2-.35), (x+sx*w/2, y-step*.4, z+d/2+.35), step*.53, paint, 5, ends=True, hide=Vector((-sx, 0, 0)))
     def footing(x, z, w, d, h):
         box(x, h/2, z, w+.7, h, d+.7, 'stone')
     # The hall in the middle, tall and glazed to the water; a wing each side.
@@ -400,7 +413,7 @@ def arch(length=140.0, half=5.9, drop=27.0):
 
 
 arch()
-bake('Arch', 5, False)
+bake('Arch', 5, False, True)
 
 
 def covered(length=52.0, half=4.25, tall=5.4):
@@ -449,7 +462,7 @@ def covered(length=52.0, half=4.25, tall=5.4):
 
 
 covered()
-bake('Covered', 4, False)
+bake('Covered', 4, False, True)
 
 
 def trestle(length=114.0, tall=19.0):
@@ -479,12 +492,12 @@ def trestle(length=114.0, tall=19.0):
             continue
         box(random.uniform(-.06, .06), -.05, -length/2+.4+i*.82, 2.7, .16, .24, 'grey', random.uniform(-.05, .05))
     for s in (-1, 1):
-        spar((s*.72, .09, -length/2), (s*.72, .09, length/2-34), .08, .14, 'rust')
+        spar((s*.72, .09, 34-length/2), (s*.72, .09, length/2-34), .08, .14, 'rust')
         spar((s*.72, .09, length/2-33), (s*(.72+(.3 if s > 0 else 0)), .09, length/2), .08, .14, 'rust')
 
 
 trestle()
-bake('Trestle', 4, False)
+bake('Trestle', 4, False, True)
 for i in range(15):
     box(random.uniform(-.05, .05), .03, -6+.4+i*.8, 2.5, .13, .24, 'grey', random.uniform(-.06, .06))
 for s in (-1, 1):
@@ -883,7 +896,7 @@ box(0, .35, 0, 5.2, .7, 1.3, 'stone')
 bake('MotelSign', 2)
 
 
-# ---------------------------------------------------------------- Written out: int16 places, int8 normals, byte colours
+# ---------------------------------------------------------------- Written out: int16 places, byte colours
 def write(path):
     body, views, access, meshes, nodes = bytearray(), [], [], [], []
 
@@ -893,27 +906,24 @@ def write(path):
         views.append({'buffer': 0, 'byteOffset': len(body), 'byteLength': len(data), 'target': kind, **({'byteStride': stride} if stride else {})})
         body.extend(data)
         return len(views)-1
-    for name, corners, index in models:
+    for name, corners, index, half in models:
         lo = [min(c[0][i] for c in corners) for i in range(3)]
         hi = [max(c[0][i] for c in corners) for i in range(3)]
         mid = [(a+b)/2 for a, b in zip(lo, hi)]
-        half = [max(1e-3, (b-a)/2) for a, b in zip(lo, hi)]
-        scale = max(half)
+        scale = max(max(1e-3, (b-a)/2) for a, b in zip(lo, hi))
         q = [[round((c[0][i]-mid[i])/scale*32767) for i in range(3)] for c in corners]
         place = b''.join(struct.pack('<4h', *p, 0) for p in q)
-        norm = b''.join(struct.pack('<4b', *c[1], 0) for c in corners)
         col = b''.join(struct.pack('<4B', *c[2]) for c in corners)
         wide = len(corners) > 65535
         ind = struct.pack(f'<{len(index)}{"I" if wide else "H"}', *index)
         at = len(access)
         access.extend([
             {'bufferView': view(place, 34962, 8), 'componentType': 5122, 'normalized': True, 'count': len(corners), 'type': 'VEC3', 'min': [max(-1, min(p[i] for p in q)/32767) for i in range(3)], 'max': [max(p[i] for p in q)/32767 for i in range(3)]},
-            {'bufferView': view(norm, 34962, 4), 'componentType': 5120, 'normalized': True, 'count': len(corners), 'type': 'VEC3'},
             {'bufferView': view(col, 34962, 4), 'componentType': 5121, 'normalized': True, 'count': len(corners), 'type': 'VEC4'},
             {'bufferView': view(ind, 34963), 'componentType': 5125 if wide else 5123, 'count': len(index), 'type': 'SCALAR'},
         ])
-        meshes.append({'name': name, 'primitives': [{'attributes': {'POSITION': at, 'NORMAL': at+1, 'COLOR_0': at+2}, 'indices': at+3}]})
-        nodes.append({'name': name, 'mesh': len(meshes)-1, 'translation': [round(m, 5) for m in mid], 'scale': [scale]*3})
+        meshes.append({'name': name, 'primitives': [{'attributes': {'POSITION': at, 'COLOR_0': at+1}, 'indices': at+2}]})
+        nodes.append({'name': name, 'mesh': len(meshes)-1, 'translation': [round(m, 5) for m in mid], 'scale': [scale]*3, **({'extras': {'half': True}} if half else {})})
     while len(body) % 4:
         body.append(0)
     doc = {

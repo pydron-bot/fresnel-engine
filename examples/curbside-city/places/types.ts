@@ -132,6 +132,8 @@ export interface PlaceAir {
   snowShare: number;
   /** What closes in at the end of a road out. */
   mist: 'sea' | 'mountain';
+  /** The leaves in its wind, by colour, in place of a street's litter. */
+  leaves?: readonly number[];
   /** Steam from the street grates. */
   steam?: boolean;
   /** What shows of it at night from the end of a road that leads to it. */

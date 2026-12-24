@@ -92,7 +92,7 @@ export function roadProfiles(t: MapTerrain, graph: RoadGraph): RoadProfiles {
         a[i] = mean + (L[i] - mean) * hold[e][i];
       }
       // What a junction hears from each road: its height just out of the disc.
-      const first = E.cum.findIndex((s) => s >= ra && s > 0), last = E.cum.findLastIndex((s) => E.length - s >= rb && s < E.length);
+      const first = E.cum.findIndex((s) => s >= ra && s > 0), last = E.cum.findIndex((s) => E.length - s < rb || s >= E.length) - 1;
       if (first > 0) { sum[E.a] += a[Math.min(first, n - 1)]; count[E.a]++; }
       if (last > 0) { sum[E.b] += a[last]; count[E.b]++; }
     });

@@ -232,15 +232,18 @@ export class CurbsideFlourishes {
     const isLow = opts.tier === 'low';
 
     // ---- 2. Wind-blown street litter & leaves (1 instanced draw)
-    const litterCount = isPhone ? 36 : isLow ? 56 : 96;
+    const { leaves } = placeFor(opts.mapId).air;
+    const litterCount = (isPhone ? 36 : isLow ? 56 : 96) * (leaves && !isPhone ? 2 : 1);
     this.litterHalfSpan = isPhone ? 18 : 26;
+    // A leaf is a card's four corners: its tip, its stalk and its widest, a little cupped.
     const litterGeo = new THREE.PlaneGeometry(0.24, 0.16);
+    if (leaves) (litterGeo.attributes.position as THREE.BufferAttribute).copyArray([-0.02, 0.07, 0.025, 0.11, 0, 0, -0.1, 0, 0, -0.02, -0.07, 0.025]);
     const litterMat = new THREE.MeshStandardNodeMaterial({ vertexColors: false, roughness: 0.82, side: THREE.DoubleSide });
     this.litterMesh = new THREE.InstancedMesh(litterGeo, litterMat, litterCount);
     this.litterMesh.frustumCulled = false;
     this.litterMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.litterMesh.name = 'flourish:litter';
-    const palette = [0xc27a34, 0xa8582a, 0xd8c8a0, 0x8e7240, 0xe8e4dc, 0xb88628];
+    const palette = leaves ?? [0xc27a34, 0xa8582a, 0xd8c8a0, 0x8e7240, 0xe8e4dc, 0xb88628];
     for (let i = 0; i < litterCount; i++) {
       this.litter.push({
         x: ((i * 37.3) % (this.litterHalfSpan * 2)) - this.litterHalfSpan,

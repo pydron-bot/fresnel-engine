@@ -1466,7 +1466,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     if (Math.hypot(d.x - ref.x, d.z - ref.z) < 28 && settings.sfxVol > 0.05) audio.playChime(2);
   };
   const seagullFlock = new SeagullFlockSystem(scene, isPhoneTier ? 8 : 12, crowdSeedOrigin.x, crowdSeedOrigin.z);
-  const wildlife = new WildlifeHerdSystem(scene, graph, place.life.wild, { species: NORTHRIDGE_SPECIES });
+  const wildlife = new WildlifeHerdSystem(scene, graph, place.life.wild, { species: NORTHRIDGE_SPECIES, stands: visualParity.waterAt ? (x, z) => !visualParity.waterAt!(x, z) : undefined });
 
   // Visible GPU-skinned riders for AI traffic scooters & ATVs (0 extra draw calls — shares CharacterBatch('ped_slim')!)
   const scooterRiders: CharacterModel[] = Array.from({ length: 6 }, () => {
@@ -6221,7 +6221,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             bail: () => {
               if (!onFoot) {
                 toggleOnFoot();
-                showToast('The car is sinking. You are in the sea');
+                showToast(`The car is sinking. You are in the ${place.air.mist === 'mountain' ? 'water' : 'sea'}`);
               }
             },
             gone: () => {
@@ -9075,7 +9075,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   Object.assign(window, {
     curbsideDemo: {
       get foliage() { return foliage; },
-      lift,
+      lift, waterQuery,
       scene, camera, pipeline, sky, city, cityNeon, graph, collision, traffic, crowd, particles, weather, car, player, radar, debugDiag,
       controls,
       // 6.10.1: per-step times of the last tier change, and the change itself (await it).

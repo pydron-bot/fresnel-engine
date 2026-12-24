@@ -169,7 +169,7 @@ export function mountainWater(w: N, off: N, glow: N, o: MountainWaterOptions): N
   const eye = cameraPosition.sub(positionWorld).toVar(), v = normalize(eye).toVar();
   const facing = max(dot(n, v), 0.02).toVar();
   const fres = pow(float(1).sub(facing), 5).mul(0.93).add(0.045).toVar();
-  const r = TSL.reflect(v.negate(), n).toVar();
+  const r: N = TSL.reflect(v.negate(), n).toVar();
   r.y.assign(max(r.y, 0.012));
   r.assign(normalize(r));
   const up = r.y, sky = worldLight.skyTint;

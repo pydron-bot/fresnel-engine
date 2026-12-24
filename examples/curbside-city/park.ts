@@ -90,8 +90,9 @@ function parkMaterial(standing: N): THREE.MeshStandardNodeMaterial {
   return m;
 }
 
-/** Models put down where they stand, in one mesh. */
-function join(pieces: readonly ParkPiece[], models: ReadonlyMap<string, THREE.Mesh>): THREE.BufferGeometry {
+/** Models put down where they stand, in one mesh. A bridge comes as its half: the other is the same, turned about. */
+function join(put: readonly ParkPiece[], models: ReadonlyMap<string, THREE.Mesh>): THREE.BufferGeometry {
+  const pieces = put.flatMap((p) => (models.get(p.model)!.userData.half ? [p, { ...p, rot: p.rot + Math.PI }] : [p]));
   let corners = 0, turns = 0;
   for (const p of pieces) { const g = models.get(p.model)!.geometry; corners += g.attributes.position.count; turns += g.index!.count; }
   const place = new Float32Array(corners * 3), facing = new Int8Array(corners * 4), paint = new Uint8Array(corners * 4), index = corners > 65535 ? new Uint32Array(turns) : new Uint16Array(turns);
@@ -484,7 +485,7 @@ export function buildPark({ parent, map, tier, collision, lift, canopy }: ParkCo
   const ready = new GLTFLoader().loadAsync(curbsideAssetUrl('curbside/park.glb') + '?v=' + CURBSIDE_GAME_VERSION).then(({ scene }) => {
     const models = new Map<string, THREE.Mesh>();
     scene.updateMatrixWorld(true);
-    scene.traverse((o) => { if (o instanceof THREE.Mesh) { models.set(o.name, o); for (const m of [o.material].flat() as THREE.Material[]) m.dispose(); } });
+    scene.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.computeVertexNormals(); models.set(o.name, o); for (const m of [o.material].flat() as THREE.Material[]) m.dispose(); } });
     if (!gone) {
       for (const s of scenes) {
         const mesh = new THREE.Mesh(join(s.pieces, models), wood);

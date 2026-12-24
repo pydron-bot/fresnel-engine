@@ -64,8 +64,10 @@ export class CurbsideFoliage {
 
   private grow(): FoliageField {
     this.grown = this.tier;
+    const { cover } = this.plan, lush = this.tier === 'high' || this.tier === 'ultra' ? this.spec.lush ?? 1 : 1;
     const field = new FoliageField({
-      budget: budgetFor(this.tier), plants: this.plan.plants, kinds: this.plan.coverKinds, cover: this.plan.cover,
+      budget: budgetFor(this.tier), plants: this.plan.plants, kinds: this.plan.coverKinds,
+      cover: cover && lush > 1 ? (x, z, side, density) => cover(x, z, side, density * lush) : cover, coverPerKind: Math.round(240 * lush),
       season: this.spec.season, wind: this.wind, dress: addWorldLight, name: MATERIAL,
     });
     field.tone(...(this.spec.tone ?? TONE));

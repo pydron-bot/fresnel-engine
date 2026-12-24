@@ -244,11 +244,15 @@ export class WorldLift {
     this.layOn(material);
   }
 
-  /** Raise what the material has placed. Called as each shader is built. */
-  raise(builder: BuilderLike, bare = false): void {
+  /**
+   * Raise what the material has placed. Called as each shader is built. `placed`: by its own `positionNode`, which
+   * leaves nothing of last frame behind: it counts as where it is now, so only the camera and the land move it.
+   */
+  raise(builder: BuilderLike, bare = false, placed = false): void {
     const up = (modelWorldMatrixInverse as N).mul(vec4(0, 1, 0, 0)).xyz;
     const spot = (modelWorldMatrix as N).mul(vec4(positionLocal, 1)).xz;
     if (builder.renderer.getMRT()?.has('velocity')) {
+      if (placed) (positionPrevious as N).assign(positionLocal);
       const before = (modelWorldMatrix as N).mul(vec4(positionPrevious, 1)).xz;
       (positionPrevious as N).addAssign(up.mul(this.heightNode(before, bare).sub(this.uBefore)));
     }
@@ -289,7 +293,7 @@ export const liftOf = (scene: THREE.Object3D | null | undefined): WorldLift | nu
 export const standingPosition: N = /* @__PURE__ */ (Fn as N)((builder: N) => {
   const lift = liftOf((builder as BuilderLike).scene);
   if (!lift) return positionWorld;
-  const rise = varying(lift.liftNode((modelWorldMatrix as N).mul(vec4(positionLocal, 1)).xz), 'vWorldLift');
+  const rise: N = varying(lift.liftNode((modelWorldMatrix as N).mul(vec4(positionLocal, 1)).xz), 'vWorldLift');
   return (positionWorld as N).sub(vec3(0, rise, 0));
 }, 'vec3').once()();
 
@@ -314,7 +318,7 @@ function patchMaterials(): void {
   node.setupPosition = function (this: THREE.NodeMaterial, builder) {
     const out = setupPosition.call(this, builder);
     const lift = liftOf(builder.scene);
-    if (lift && !this.userData.unlifted) lift.raise(builder, !!this.userData.onGround);
+    if (lift && !this.userData.unlifted) lift.raise(builder, !!this.userData.onGround, !!this.positionNode);
     return out;
   };
   // Sprites and points place themselves in the view, past `positionLocal`.
