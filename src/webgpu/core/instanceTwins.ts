@@ -117,6 +117,13 @@ const buffers = new WeakMap<object, any>();
 const interleaved = (m: any) => { let b = buffers.get(m); if (!b) buffers.set(m, (b = new (THREE as any).InstancedInterleavedBuffer(m.array, 16, 1))); return b; };
 const twinWide = new Set<string>();
 const glUbo = { on: false };
+/** One copy of a mesh's last matrices, whoever builds for it: three keeps the one `clone` gives it. */
+function withLast<T>(mesh: any, build: () => T): T {
+  const m = mesh.instanceMatrix;
+  if (!(ltHas('vtwins') || ltHas('gltwins')) || Object.hasOwn(m, 'clone')) return build();
+  m.clone = () => { let l = lastMatrices.get(mesh); if (!l) lastMatrices.set(mesh, (l = Object.getPrototypeOf(m).clone.call(m))); return l; };
+  try { return build(); } finally { delete m.clone; }
+}
 export const twinWhy: Record<string, number> = {};
 export function twinState2(state: any, from: any, to: any): any {
   const no = (why: string) => { twinWhy[why] = (twinWhy[why] ?? 0) + 1; return null; };
@@ -190,7 +197,8 @@ export function shareInstanceBuilds(renderer: THREE.WebGPURenderer, check?: (our
   if ((!backend.isWebGPUBackend && !ltHas('gltwins')) || !nodes?.nodeBuilderCache || typeof nodes.getForRender !== 'function') return () => 0;
   // Weakly: a build lasts as long as three keeps it, and the mesh it was made for.
   const first = new Map<string, { state: WeakRef<BuiltState>; mesh: WeakRef<THREE.InstancedMesh> }>();
-  const original = nodes.getForRender;
+  const three = nodes.getForRender;
+  const original: typeof three = function (this: Nodes, r, useAsync) { return r.object.isInstancedMesh ? withLast(r.object, () => three.call(this, r, useAsync)) : three.call(this, r, useAsync); };
   nodes.getForRender = function (r, useAsync) {
     if (this.get(r).nodeBuilderState !== undefined || !eligible(r)) return original.call(this, r, useAsync);
     const cacheKey = this.getForRenderCacheKey(r);
