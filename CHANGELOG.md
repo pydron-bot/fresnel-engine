@@ -1,5 +1,30 @@
 # Changelog
 
+## 9.0.0-rc.53
+
+### CI: The game and Studio checks run on every change
+
+- Touch, sound, offline play, updates, Studio, worlds, Director, music and Curbside's maps were checked by hand. They now run on every push to `main` and every pull request, and nothing is published until they pass. A full run takes 10 to 13 minutes, from 16.
+- One job updates the original Curbside 0.74.2 to this one, offline too, with its saves.
+- The browser checks draw in software and need no display. `FRESNEL_GPU=1` runs one on the machine's own GPU, and `CHECK_RESULTS=dir` saves a picture of each page as the check ends.
+- The second-thumb check on Curbside's camera button taps at a finger's pace. It used to wait for the page between touches, which on a slow frame made the tap a long press.
+- `npm run build:site` builds the showcase and both offline games without the typecheck. `npm run test:studio-signals` and `npm run test:studio-authoring` name two Studio checks that had no command.
+- The [support matrix](docs/roadmap/support.md) lists what is still left to a person: listening, speed and heat over time, installing on a phone, and Safari.
+
+### Replay: Your own After Hours runs again
+
+- The page looked for Curbside's saves in the wrong place and always showed the example route.
+
+## 9.0.0-rc.52
+
+### Traffic, crowds and bodies cost the processor less
+
+- `TrafficSystem` takes 62–79 % less time a step on Curbside's maps, and everything the simulation does in a phone's City street about two thirds less. Measured on a build machine, not a phone. Every car and person ends up in exactly the same place as before.
+- Two thirds less garbage a step in scenes with people, and 88 % less for DMS characters.
+- `RoadGraph.edgesNear` finds the roads within a distance without trying them all, and `nearestLane` uses it. `SpatialHash2D.gather` fills a list you keep.
+- `hypot2` and `hypot3` (`src/core/math2d.ts`, inside the engine) give the same bits as `Math.hypot`, faster.
+- `npm run bench:sim` times traffic, people, police, street scenes and DMS characters in about half a minute. With `--against` it compares two checkouts and fails if they simulate something different. [Figures and what was slow](docs/roadmap/simulation-cost.md).
+
 ## 9.0.0-rc.51
 
 ### Hyper foliage: biomes, undergrowth and cross-faded trees

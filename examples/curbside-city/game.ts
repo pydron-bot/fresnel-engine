@@ -27,7 +27,7 @@ import { nightBrief } from './nightBrief';
 import { CUSTOM_MAP_KEY, readMap } from './workshop/roads';
 import { MissionCast } from './missionCast';
 import { carryClassicProgress } from './workshop/upgrade';
-import { profileStore, exportProfile, importProfile } from './workshop/profile';
+import { profileStore, exportProfile, importProfile, showcaseSaves } from './workshop/profile';
 import { CURBSIDE_STANDALONE, CURBSIDE_GAME_VERSION, CURBSIDE_VERSION, CURBSIDE_BUILD, curbsideAssetUrl } from './curbsideRelease';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { CurbsideWeapons, WEAPON_SPECS, type WeaponId } from './weapons';
@@ -130,6 +130,7 @@ import { PlayerKnockdown } from './knockdown';
 import { ARREST_HAUL_SECONDS, CurbsideLife, curbsideLifeSpawns } from './lifeRespawn';
 import { BIG_STUNT_FLASH, BIG_STUNT_POINTS, FxOverlay, HurtVignette, WantedEdge, comboFlash, wantedEdgeState } from './hudEdges';
 import { FirstPersonLook, chaseFraming, hoodEye, orbitHoldsFollow, stepChaseOrbit, stepLook, type EyeOffset, type LookState } from './firstPersonLook';
+import { Refilled } from './refilled';
 import { AT_DOOR, DOOR_STILL, DRAG_STUN, DRAG_THROW, RAGE_REACH, RAGER_RUN, RUN_FOR, YANK_AFTER, RoadRageDoor, rageDragOutcome, rageGoesForDoor } from './roadRageDoor';
 import { CurbsideCarDamage, nearestPart, type DamageCar } from './carDamage';
 import { chaseRate, cornerLead, driveMode, DRIVE_MODES, RoadFeedback, stickStyle } from './driving';
@@ -287,6 +288,7 @@ import {
   BlastFlashes,
 } from '../../src/kits/urban/index';
 import {
+  bodiesMayTouch,
   AutopilotDriver,
   PitCredit,
   PIT_COP_BONUS,
@@ -647,7 +649,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const radioAudio = new CurbsideAudioController();
   const bus = new EventBus<CityEvents>();
   // Custom test drives and independent installations must not overwrite campaign saves.
-  const namespace = CURBSIDE_STANDALONE ? 'curbside:' + new URL('./', location.href).pathname + ':' : 'fresnel:curbside-city:';
+  const namespace = CURBSIDE_STANDALONE ? 'curbside:' + new URL('./', location.href).pathname + ':' : showcaseSaves;
   const savePrefix = namespace + (custom ? 'workshop:' + custom.id + ':' : '');
   const profile = (() => {
     try { return profileStore(localStorage, savePrefix); } catch { return null; }
@@ -1907,6 +1909,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     return dx * lifeLook.x + dz * lifeLook.z > d * flat * 0.45;
   };
 
+  /** What the sims are told about the cars each step: sirens for traffic, vehicles for the crowd, cars for the police to steer round. */
+  const sirens = new Refilled(() => ({ x: 0.5, z: 0.5, vx: 0.5, vz: 0.5 }));
+  const crowdCars = new Refilled<CrossingVehicleView>(() => ({ x: 0.5, z: 0.5, vx: 0.5, vz: 0.5, halfWidth: 1.5, halfLength: 2.5, heading: 0.5, body: undefined }));
+  const dogRunners = new Refilled<DogRunnerView>(() => ({ x: 0.5, z: 0.5, vx: 0.5, vz: 0.5 }));
+  const swerveCars = new Refilled(() => ({ x: 0.5, z: 0.5 }));
+
   const sceneCarWas = { x: 0, z: 0, heading: 0, vx: 0, vz: 0, yawRate: 0, spin: 0, slide: 0 };
   /**
    * `s` against a car a street scene holds (an ice-cream van at the kerb, a wreck on the hook): it stands like a wall,
@@ -1914,6 +1922,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
    */
   function hitSceneCar(s: PhysicsCarState, a: TrafficAgent): number {
     const t = a.sim;
+    if (!bodiesMayTouch(s, t)) return -1;
     const x = s.x, z = s.z;
     for (const k of Object.keys(sceneCarWas) as (keyof typeof sceneCarWas)[]) sceneCarWas[k] = t[k];
     const hit = collideCurbsideCars(s, t, carContact, (a.archetype in VEHICLE_SPECS ? a.archetype : 'sedan') as VehicleArchetype);
@@ -6665,14 +6674,19 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       };
 
       // Traffic (15 City / 18 Country vehicles, live parked cars, driver traits, siren pull-over & road rage!)
-      traffic.sirenSources.length = 0;
+      sirens.clear();
       if (wantedDirector.stars > 0) {
         for (let pi = 0; pi < policeUnits.length; pi++) {
           const pu = policeUnits[pi];
           if (!pu.active || policeForce.slots[pu.slotIndex]?.dismissed) continue;
-          traffic.sirenSources.push({ x: pu.pos.x, z: pu.pos.z, vx: pu.phys.vx, vz: pu.phys.vz });
+          const siren = sirens.next();
+          siren.x = pu.pos.x;
+          siren.z = pu.pos.z;
+          siren.vx = pu.phys.vx;
+          siren.vz = pu.phys.vz;
         }
       }
+      traffic.sirenSources = sirens.list;
       // 6.6.1: lane traffic stops short of the player's car (driven or left) and the police instead of driving into them.
       trafficBodies.length = 0;
       trafficBodies.push(playerPhys);
@@ -6725,46 +6739,44 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       const smokeForCrowd = weapons.getSmokeView();
       crowd.applySmokeCheck((sx, sz) => smokeForCrowd.inCloud(sx, sz));
 
-      const crowdVehicles: CrossingVehicleView[] = [
-        {
-          x: car.position.x,
-          z: car.position.z,
-          vx: Math.sin(car.yaw) * car.speed,
-          vz: Math.cos(car.yaw) * car.speed,
-          halfWidth: 1.04,
-          halfLength: 2.25,
-          // 6.6.1: their real footprints (people are struck by and pushed out of a car's circles: a bus's whole length).
-          heading: playerPhys.heading,
-          body: playerPhys.body,
-        },
-      ];
+      crowdCars.clear();
+      {
+        const v = crowdCars.next();
+        v.x = car.position.x;
+        v.z = car.position.z;
+        v.vx = Math.sin(car.yaw) * car.speed;
+        v.vz = Math.cos(car.yaw) * car.speed;
+        v.halfWidth = 1.04;
+        v.halfLength = 2.25;
+        // 6.6.1: their real footprints (people are struck by and pushed out of a car's circles: a bus's whole length).
+        v.heading = playerPhys.heading;
+        v.body = playerPhys.body;
+      }
       for (let ti = 0; ti < traffic.agents.length; ti++) {
         const ta = traffic.agents[ti];
         if (Math.abs(ta.x - activePos.x) > 75 || Math.abs(ta.z - activePos.z) > 75) continue;
-        crowdVehicles.push({
-          x: ta.x,
-          z: ta.z,
-          vx: Math.sin(ta.yaw) * ta.speed,
-          vz: Math.cos(ta.yaw) * ta.speed,
-          halfWidth: 1.0,
-          halfLength: 2.2,
-          heading: ta.yaw,
-          body: ta.sim.body,
-        });
+        const v = crowdCars.next();
+        v.x = ta.x;
+        v.z = ta.z;
+        v.vx = Math.sin(ta.yaw) * ta.speed;
+        v.vz = Math.cos(ta.yaw) * ta.speed;
+        v.halfWidth = 1.0;
+        v.halfLength = 2.2;
+        v.heading = ta.yaw;
+        v.body = ta.sim.body;
       }
       for (let pi = 0; pi < policeUnits.length; pi++) {
         const pu = policeUnits[pi];
         if (!pu.active && !pu.husk) continue;
-        crowdVehicles.push({
-          x: pu.pos.x,
-          z: pu.pos.z,
-          vx: pu.phys.vx,
-          vz: pu.phys.vz,
-          halfWidth: 1.05,
-          halfLength: 2.25,
-          heading: pu.phys.heading,
-          body: pu.phys.body,
-        });
+        const v = crowdCars.next();
+        v.x = pu.pos.x;
+        v.z = pu.pos.z;
+        v.vx = pu.phys.vx;
+        v.vz = pu.phys.vz;
+        v.halfWidth = 1.05;
+        v.halfLength = 2.25;
+        v.heading = pu.phys.heading;
+        v.body = pu.phys.body;
       }
 
       const crowdEvents = crowd.update(
@@ -6773,7 +6785,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         sky.hour,
         weather.rainIntensity,
         { x: activePos.x, z: activePos.z, inCar: !onFoot, alive: !ended },
-        crowdVehicles,
+        crowdCars.list,
         { minX: activePos.x - 36, maxX: activePos.x + 36, minZ: activePos.z - 32, maxZ: activePos.z + 32 },
         collision,
         refreshPedModelAppearance,
@@ -7092,15 +7104,20 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         carFxView = hits >= 3 ? viewRect : { minX: activePos.x - 110, maxX: activePos.x + 110, minZ: activePos.z - 110, maxZ: activePos.z + 110 };
       }
 
-      const otherCarsForSwerve: { x: number; z: number }[] = [];
+      swerveCars.clear();
       for (let u = 0; u < policeForce.slots.length; u++) {
         const s = policeForce.slots[u];
-        if (s.inDuty && !s.carLost) otherCarsForSwerve.push({ x: s.phys.x, z: s.phys.z });
+        if (!s.inDuty || s.carLost) continue;
+        const o = swerveCars.next();
+        o.x = s.phys.x;
+        o.z = s.phys.z;
       }
       for (let i = 0; i < traffic.agents.length; i++) {
         const a = traffic.agents[i];
         if (Math.abs(a.x - activePos.x) < 75 && Math.abs(a.z - activePos.z) < 75) {
-          otherCarsForSwerve.push({ x: a.x, z: a.z });
+          const o = swerveCars.next();
+          o.x = a.x;
+          o.z = a.z;
         }
       }
 
@@ -7128,7 +7145,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         graph,
         collision,
         smoke: smokeView,
-        otherCars: otherCarsForSwerve,
+        otherCars: swerveCars.list,
       });
       // 6.6.1 (1:1 original `collidePedVehicle`): officers on foot don't stand inside a car's body either.
       if (policeForce.officers.length > 0) {
@@ -7195,7 +7212,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           slot.phys.spin = Math.max(slot.phys.spin, 0.78);
           copLanded = stepCurbsideCar(slot.phys, { throttle: 0, steer: 0, handbrake: true }, dt, slot.phys.damage, copGround);
         } else {
-          const ctrl = policeForce.driveSlot(slot, wantedDirector.stars, dt, graph, otherCarsForSwerve, onFoot ? undefined : playerPhys.body);
+          const ctrl = policeForce.driveSlot(slot, wantedDirector.stars, dt, graph, swerveCars.list, onFoot ? undefined : playerPhys.body);
           copLanded = stepCurbsideCar(slot.phys, ctrl, dt, slot.phys.damage, copGround);
           pol.steerAngle += (ctrl.steer - pol.steerAngle) * Math.min(1, dt * 8);
         }
@@ -8041,22 +8058,25 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       }
 
       // Step Stray Dogs & Leashed Dog Walkers, Coastal Seagulls & Northridge 8-Species Wildlife Herds
-      const dogRunners: DogRunnerView[] = [];
+      dogRunners.clear();
       if (onFoot) {
-        dogRunners.push({
-          x: player.position.x,
-          z: player.position.z,
-          vx: Math.sin(player.yaw) * player.speed,
-          vz: Math.cos(player.yaw) * player.speed,
-        });
+        const r = dogRunners.next();
+        r.x = player.position.x;
+        r.z = player.position.z;
+        r.vx = Math.sin(player.yaw) * player.speed;
+        r.vz = Math.cos(player.yaw) * player.speed;
       }
       for (let pi = 0; pi < crowd.pedestrians.length; pi++) {
         const cp = crowd.pedestrians[pi];
         if (cp.speed > 3.2 && Math.abs(cp.x - pPos.x) < 60 && Math.abs(cp.z - pPos.z) < 60) {
-          dogRunners.push({ x: cp.x, z: cp.z, vx: Math.sin(cp.yaw) * cp.speed, vz: Math.cos(cp.yaw) * cp.speed });
+          const r = dogRunners.next();
+          r.x = cp.x;
+          r.z = cp.z;
+          r.vx = Math.sin(cp.yaw) * cp.speed;
+          r.vz = Math.cos(cp.yaw) * cp.speed;
         }
       }
-      dogPack.update(dt, pPos.x, pPos.z, dogRunners, crowdVehicles, crowd.pedestrians, citySurfaceHeight);
+      dogPack.update(dt, pPos.x, pPos.z, dogRunners.list, crowdCars.list, crowd.pedestrians, citySurfaceHeight);
       seagullFlock.update(simTime, pPos.x, pPos.z);
       wildlife.update(
         dt,

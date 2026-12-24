@@ -76,8 +76,8 @@ A custom host applies rendering changes in `onRule`. Studio Play handles this au
 ```sh
 npm test -- tests/studioShaderPreview.test.ts tests/studio20.test.ts tests/studio8.test.ts tests/studioMaterials.test.ts tests/project.test.ts
 npx tsc -p tools/editor
-node tools/editor/signals-smoke.mjs --webgpu
-node tools/editor/signals-smoke.mjs --vulkan
+npm run test:studio-signals
+npm run test:studio-signals -- --webgpu
 ```
 
-The last two commands require Playwright Chromium and a display. Use `xvfb-run -a` on Linux without a desktop. The second browser run forces WebGL 2 over Vulkan. Both simulate a 393 × 852 touch viewport. They do not measure performance on a physical phone.
+The last two commands require Playwright Chromium. The first draws with WebGL 2. Both simulate a 393 × 852 touch viewport. They do not measure performance on a physical phone.

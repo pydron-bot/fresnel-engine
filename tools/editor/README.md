@@ -26,12 +26,12 @@ node tools/editor/world-smoke.mjs
 
 ```bash
 npm run test:studio-portability
-xvfb-run -a npm run test:studio-portability -- --webgpu
+npm run test:studio-portability -- --webgpu
 ```
 
 ```bash
 node tools/editor/world-models-smoke.mjs
-xvfb-run -a node tools/editor/world-models-smoke.mjs --webgpu
+node tools/editor/world-models-smoke.mjs --webgpu
 ```
 
 ## Shader graphs and action sequences
@@ -116,11 +116,11 @@ Click the CPU readout in the footer to download the latest 600 frames of update 
 
 ## Renderer verification
 
-The footer reports the active backend. On a Linux Vulkan host with Xvfb, use the following checks. Both fail on browser console errors, including pipeline compilation failures.
+The footer reports the active backend. Both checks draw in software and need no display. `FRESNEL_GPU=1` puts them on the machine's own Vulkan driver, in a window (under `xvfb-run -a` on Linux without a desktop). Both fail on browser console errors, including pipeline compilation failures.
 
 ```bash
-xvfb-run -a node tools/editor/smoke.mjs --webgpu
-xvfb-run -a node tools/editor/smoke.mjs --vulkan
+node tools/editor/smoke.mjs
+node tools/editor/smoke.mjs --webgpu
 ```
 
-The first uses automatic selection and requires WebGPU and a non-fallback adapter. The second forces WebGL 2 via ANGLE on Vulkan. The plain smoke command still targets headless WebGL 2. Set EDITOR_SCREENSHOT to a PNG path to capture the authored terrain checkpoint.
+The first forces WebGL 2. The second uses automatic selection and requires WebGPU, with a non-fallback adapter when it runs on the real driver. Set EDITOR_SCREENSHOT to a PNG path to capture the authored terrain checkpoint.

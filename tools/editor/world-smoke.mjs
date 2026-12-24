@@ -1,10 +1,11 @@
-// Browser check for Studio worlds. Headless WebGL 2 by default; pass --webgpu under xvfb-run for WebGPU.
+// Browser check for Studio worlds. WebGL 2 by default, --webgpu for WebGPU. FRESNEL_GPU=1 uses the
+// machine's own GPU (scripts/headless-gpu.mjs).
 // WORLD_PROOF=dir saves screenshots. WORLD_STRESS_N picks the stress size (default 16).
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright';
 import { createServer } from 'vite';
+import { launchGpuBrowser } from '../../scripts/headless-gpu.mjs';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const gpu = process.argv.includes('--webgpu');
@@ -29,13 +30,7 @@ const step = (name) => console.log('·', name, new Date().toISOString().slice(11
 try {
   await server.listen();
   const base = server.resolvedUrls.local[0];
-  browser = await chromium.launch({
-    headless: !gpu,
-    args: [
-      '--enable-precise-memory-info',
-      ...(gpu ? ['--use-angle=vulkan', '--enable-features=Vulkan,VulkanFromANGLE', '--enable-unsafe-webgpu'] : []),
-    ],
-  });
+  browser = await launchGpuBrowser('vulkan', { extraArgs: ['--enable-precise-memory-info'] });
   const watch = (page) => {
     page.on('dialog', (d) => d.accept());
     page.on('pageerror', (e) => errors.push(e.message));
