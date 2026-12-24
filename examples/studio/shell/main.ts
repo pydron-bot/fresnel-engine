@@ -1,3 +1,6 @@
+import { Designer } from './designer';
+import { rallyHud } from './hudSample';
+import type { HudDocument } from 'fresnel-engine/experimental';
 import { delegateTaps } from '../../../src/ui/tap';
 import { FILE_TYPES } from '../project/files';
 import {
@@ -175,7 +178,7 @@ async function boot() {
   });
   const commit = async (title: string, change: (d: ProjectDraft) => Promise<void>) => {
     const save = await p.commit(title, change);
-    if (save.changed) log(title, selected.values().next().value);
+    if (save.changed) log(title, designer.active ? designer.current : selected.values().next().value);
     if (save.conflicts.length) warn('Both versions were saved. Review the copies in project files.');
     for (const s of save.notes) log(s, undefined, 'warning');
   };
@@ -190,6 +193,24 @@ async function boot() {
       }),
     );
   };
+  const designer = new Designer(
+    el('view'),
+    el('rows'),
+    fields,
+    search,
+    (title, change) => {
+      const id = current;
+      run(() =>
+        commit(title, async (draft) => {
+          const d = (await draft.read(id)) as HudDocument;
+          change(d);
+          await draft.write(id, d);
+        }),
+      );
+    },
+    drawer,
+    log,
+  );
   function move(x: number, z: number) {
     const ids = new Set(selected);
     edit('Move selection', (d) => {
@@ -355,7 +376,7 @@ async function boot() {
       return;
     }
     drawer();
-    if (!['scene', 'world'].includes(entry.kind)) {
+    if (!['scene', 'world', 'hud'].includes(entry.kind)) {
       run(async () => {
         const r = await sync.open(p, id);
         if (!('url' in r)) throw Error('This editor has other changes. Open project files to review them.');
@@ -383,7 +404,7 @@ async function boot() {
     run(() =>
       commit('Create ' + name, async (draft) => {
         current = await draft.add(kind, name, data);
-        if (!draft.manifest.entry) draft.set({ entry: projectRef(kind, current) });
+        if (kind !== 'hud' && !draft.manifest.entry) draft.set({ entry: projectRef(kind, current) });
       }),
     );
   }
@@ -402,9 +423,9 @@ async function boot() {
       b.title = title ?? 'Nothing here';
     }
     const entries = Object.entries(m.documents).filter(
-      ([, d]) => ['scene', 'world'].includes(d.kind) || sync.editorFor(d.kind),
+      ([, d]) => ['scene', 'world', 'hud'].includes(d.kind) || sync.editorFor(d.kind),
     );
-    const local = entries.filter(([, d]) => ['scene', 'world'].includes(d.kind));
+    const local = entries.filter(([, d]) => ['scene', 'world', 'hud'].includes(d.kind));
     if (!local.some(([id]) => id === current)) current = local[0]?.[0] ?? '';
     const changed = lastId !== current;
     lastId = current;
@@ -414,12 +435,25 @@ async function boot() {
     params.set('doc', current);
     history.replaceState(null, '', url);
     await shelf.sync();
-    layout = current ? await p.read<Layout>(current) : undefined;
-    el('welcome').hidden = !!layout;
+    const hud = current && m.documents[current].kind === 'hud' ? await p.read<HudDocument>(current) : undefined;
+    layout = current && !hud ? await p.read<Layout>(current) : undefined;
+    multiple.hidden = !!hud;
+    el('backend').hidden = !!hud;
+    el('focus').hidden = !!hud;
+    el('add').setAttribute('aria-label', hud ? 'Add widget' : 'Add object');
+    if (changed) search.value = '';
+    const restoreWidget =
+      focused instanceof HTMLElement && el('view').contains(focused) ? focused.dataset.widget : undefined;
+    designer.show(hud, changed, jump);
+    if (restoreWidget && !changed)
+      el('view')
+        .querySelector<HTMLElement>('[data-widget="' + CSS.escape(restoreWidget) + '"]')
+        ?.focus({ preventScroll: true });
+    el('welcome').hidden = !!current;
     canvas.hidden = !layout;
-    play.disabled = !layout;
+    play.disabled = !current;
     el<HTMLButtonElement>('focus').disabled = !layout;
-    el<HTMLButtonElement>('add').disabled = !layout;
+    el<HTMLButtonElement>('add').disabled = !current;
     score = undefined;
     if (layout) {
       if (!('tiles' in layout) && layout.music) {
@@ -441,15 +475,21 @@ async function boot() {
       for (const n of all) if (n.model && !view.models.has(n.model)) log('Missing model · ' + label(n), n.id, 'error');
     }
     for (const r of shelf.refs.filter(isBroken)) log('Broken reference · ' + r.name, undefined, 'warning');
-    tree();
-    inspect();
+    if (!hud) {
+      tree();
+      inspect();
+    } else {
+      selected.clear();
+      jump = '';
+    }
     if (restore)
       fields.querySelector<HTMLElement>('[aria-label="' + CSS.escape(restore) + '"]')?.focus({ preventScroll: true });
   }
   let score: MusicDef | undefined, soundtrack: SceneMusic | undefined;
   function stop() {
     if (!playing) return;
-    view.stop();
+    if (designer.active) designer.stop();
+    else view.stop();
     soundtrack?.dispose();
     soundtrack = undefined;
     playing = false;
@@ -469,18 +509,23 @@ async function boot() {
       void queue.then(start);
       return;
     }
-    if (!layout) return;
+    if (!layout && !designer.active) return;
     try {
       drawer();
       playing = true;
+      play.textContent = '■ Stop';
+      document.body.classList.add('playing');
+      for (const id of ['tree', 'inspector', 'assets', 'toolbar']) el(id).inert = true;
+      if (designer.active) {
+        designer.play();
+        log('Play interface');
+        return;
+      }
       const car = view.start(score);
       if (score) {
         soundtrack = new SceneMusic(score);
         void soundtrack.pause(false).catch(error);
       }
-      play.textContent = '■ Stop';
-      document.body.classList.add('playing');
-      for (const id of ['tree', 'inspector', 'assets', 'toolbar']) el(id).inert = true;
       const pad = el('pad');
       pad.hidden = false;
       pad.replaceChildren();
@@ -518,7 +563,7 @@ async function boot() {
             canvas.focus();
           }),
         );
-      else if (!('tiles' in layout)) pad.append(button('Probe', view.inspect));
+      else if (layout && !('tiles' in layout)) pad.append(button('Probe', view.inspect));
       log('Play · ' + p.manifest.documents[current].name);
     } catch (e) {
       stop();
@@ -527,7 +572,7 @@ async function boot() {
   }
   play.onclick = start;
   el('focus').onclick = () => view.focus();
-  search.oninput = tree;
+  search.oninput = () => (designer.active ? designer.tree() : tree());
   docs.onchange = () => visit(docs.value);
   el('clear').onclick = () => el('logs').replaceChildren();
   function track() {
@@ -553,8 +598,13 @@ async function boot() {
       { label: 'Test track', value: 'track' },
       { label: 'Blank scene', value: 'scene' },
       { label: 'Trail valley', value: 'world' },
+      { label: 'HUD & menu', value: 'hud', note: 'Race display and settings' },
+      { label: 'Blank interface', value: 'blank' },
     ]);
-    if (kind === 'track') track();
+    if (kind === 'hud' || kind === 'blank') {
+      const name = await ask('New interface', 'Name', kind === 'hud' ? 'Rally HUD' : 'Interface', 'Create');
+      if (name) create('hud', name, kind === 'hud' ? rallyHud() : { version: 1, widgets: [] });
+    } else if (kind === 'track') track();
     else if (kind) {
       const name = await ask('New ' + kind, 'Name', kind === 'world' ? 'Trail valley' : 'Scene', 'Create');
       if (name)
@@ -562,6 +612,7 @@ async function boot() {
     }
   };
   el('add').onclick = async () => {
+    if (designer.active) return designer.add();
     const kind = await choose(
       'Add object',
       '',
@@ -599,7 +650,7 @@ async function boot() {
       const touched = Object.keys(p.manifest.documents).filter(
         (id) => p.manifest.documents[id].hash !== before.documents[id]?.hash,
       );
-      if (touched.length === 1 && ['scene', 'world'].includes(p.manifest.documents[touched[0]].kind))
+      if (touched.length === 1 && ['scene', 'world', 'hud'].includes(p.manifest.documents[touched[0]].kind))
         current = touched[0];
       log(redo ? 'Redid change' : 'Undid change');
     });
