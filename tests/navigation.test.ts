@@ -693,7 +693,7 @@ describe('an officer', () => {
       time += 1 / 60;
     };
     /** Target, route and decision, as a debug view would show them. */
-    const inspect = () => ({ target: last() && { id: last()!.id, seen: last()!.seen, at: [last()!.x, last()!.z] }, route: officer.route, status: officer.status, why: officer.why, ...tree.inspect() });
+    const inspect = () => ({ target: last() && { id: last()!.id, seen: last()!.seen, at: [last()!.x, last()!.z] }, route: officer.route, status: officer.status, ...tree.inspect() });
     return { mesh, agents, senses, officer, runner, tree, tick, inspect, clear: clearIn(world), time: () => time };
   };
 
