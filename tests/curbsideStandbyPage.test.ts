@@ -140,6 +140,30 @@ describe('a page getting ready behind the one on screen', () => {
     expect(button.on.get('click')!.size).toBe(1);
   });
 
+  it('the game on screen draws and counts in its own page, also when the next one stopped without a word', () => {
+    const heard: string[] = [];
+    const where = (what: string) => heard.push(`${what}:${p.win.curbsideDemo as string}`);
+    let entered = 0;
+    next.onEnter = () => entered++;
+    const loop = () => (where('frame'), p.win.requestAnimationFrame(loop));
+    loop();
+    p.win.setTimeout(() => where('timeout'), 5);
+    p.win.setInterval(() => where('interval'), 100);
+    scope.outside(() => p.win.setTimeout(() => where('radio'), 5));
+    next.run(() => (p.win.curbsideDemo = 'second'));
+    // Its code goes on after a rest, and then waits for a file: nothing says that it has stopped.
+    const after = entered;
+    for (const run of [() => p.frames.splice(0).forEach((f) => f(0)), () => [...p.timers.values()].forEach((f) => f()), () => [...p.intervals.values()].forEach((f) => f())]) {
+      next.enter();
+      run();
+      expect(next.entered).toBe(false);
+    }
+    expect(heard).toEqual(['frame:first', 'frame:first', 'timeout:first', 'radio:first', 'interval:first']);
+    // And its next frame isn't the other's.
+    p.frames.splice(0).forEach((f) => f(0));
+    expect(entered - after).toBe(3);
+  });
+
   it('goes on screen in one go: the old one\'s things off, its own on, the same canvas', () => {
     let old = 0, now = 0;
     p.win.addEventListener('keydown', () => old++);

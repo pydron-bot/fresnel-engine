@@ -56,7 +56,7 @@ export class StandbyPage {
   world: (() => () => void) | null = null;
   /** Told whenever this session's code starts to run in a task. */
   onEnter: (() => void) | null = null;
-  /** ...and when it stops. */
+  /** ...and when it stops (also when it had, if nobody had said so). */
   onLeave: (() => void) | null = null;
   /**
    * Has what comes back to this session (a promise it waits on has settled) wait its turn: called with what is to run,
@@ -157,6 +157,12 @@ export class StandbyPage {
     this.inside = null;
     if (!undo) return;
     undo();
+    this.onLeave?.();
+  }
+
+  /** What runs now is the page on screen's, in a task of its own: whatever this session was at has stopped. */
+  taskOver(): void {
+    this.leave();
     this.onLeave?.();
   }
 
