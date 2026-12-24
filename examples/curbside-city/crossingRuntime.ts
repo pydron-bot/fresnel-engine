@@ -43,6 +43,7 @@ import { crossingRoads } from './crossing';
 import { graphFromMap } from './island/islandMap';
 import type { CityMapFile } from '../../src/kits/urban/index';
 import { placeFor } from './places/index';
+import { deckMoved } from './travel/deck';
 
 /** The mist closes this fast before the reload, s. */
 const CLOSE_TIME = 0.35;
@@ -335,6 +336,8 @@ export class Crossing {
     const back = stepBack(s.d);
     if (back > 0 && d.move) {
       d.move(-s.ox * back, -s.oz * back);
+      const cut = gateOf(d.roads, road.to, 0)!;
+      deckMoved(cut, cut, -s.ox * back, -s.oz * back);
       this.wasX -= s.ox * back;
       this.wasZ -= s.oz * back;
     }

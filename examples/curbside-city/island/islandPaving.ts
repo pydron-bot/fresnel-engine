@@ -46,7 +46,7 @@ import { CITY_CROSSWALK_HALF, CROSSWALK_HALF, crosswalkS, stopLineBack } from '.
 import { armOf, junctionArms, kerbIn, outerCorner, roundPoint, walkFrom, type Arm } from './junctionShape';
 import { islandGrass } from './grassTsl';
 import { concrete } from './highwayDressing';
-import { islandEnv, srgb, ubBand, ubCloudShade, ubFbm, ubHash, ubLine, ubMist, ubMistColour, ubNoise, type N } from './ubTsl';
+import { deckAt, islandEnv, srgb, ubBand, ubCloudShade, ubFbm, ubHash, ubLine, ubMist, ubMistColour, ubNoise, type N } from './ubTsl';
 import { pavingNativeFns } from './pavingNative';
 import { roadSurfaceDetailFns } from './roadSurfaceDetail';
 
@@ -1352,7 +1352,8 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
           If(aStops.w.greaterThan(0), () => {
             zebra.assign(max(zebra, float(1).sub(smoothstep(float(CROSSWALK_HALF).sub(av), av.add(CROSSWALK_HALF), abs(v.sub(aStops.w))))));
           });
-          const c = asphaltAt(w).toVar();
+          const deck = select(causeway.greaterThan(0.5), deckAt(w), w).toVar();
+          const c = asphaltAt(deck).toVar();
           const laneW = hw.sub(med.mul(0.5)).div(lanes).mul(oneWay.add(1)).toVar();
           const acrossL = select(oneWay.greaterThan(0.5), u.add(hw).div(laneW), au.sub(med.mul(0.5)).div(laneW)).toVar();
           const inLane = fract(acrossL);
@@ -1360,13 +1361,13 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
             .sub(float(1).sub(smoothstep(0.08, 0.16, abs(inLane.sub(0.27)))).mul(0.06))
             .sub(float(1).sub(smoothstep(0.08, 0.16, abs(inLane.sub(0.73)))).mul(0.06)));
           // Streets in town, not the causeways' decks or the country's highways.
-          const nMacroR = ubNoise(w.mul(0.14).add(vec2(11.3, 4.7)));
-          const nMidR = ubNoise(w.mul(0.46).add(vec2(23.1, 9.2)));
+          const nMacroR = ubNoise(deck.mul(0.14).add(vec2(11.3, 4.7)));
+          const nMidR = ubNoise(deck.mul(0.46).add(vec2(23.1, 9.2)));
           If(flags.lessThan(7.5).and(causeway.lessThan(0.5)), () => {
             c.assign(streetWear(c, { at: w, along: v, kerb: hw.sub(au), lane: inLane.sub(0.5).mul(laneW), seed: hw, pixel: wpx }));
             c.assign(rd.shoulderDust(c, hw.sub(au), nMacroR, nMidR, snowFree));
           });
-          c.assign(rd.asphaltDetail(c, w, nMacroR, nMidR, wpx, snowFree.mul(select(causeway.greaterThan(0.5), float(0.55), float(1)))).rgb);
+          c.assign(rd.asphaltDetail(c, deck, nMacroR, nMidR, wpx, snowFree.mul(select(causeway.greaterThan(0.5), float(0.55), float(1)))).rgb);
           const paint = ubLine(au.sub(hw.sub(0.45)), 0.08, aa).toVar();
           const whiteMask = paint.toVar();
           const yellowMask = float(0).toVar();
@@ -1527,7 +1528,8 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
           If(aStops.w.greaterThan(0), () => {
             zebra.assign(max(zebra, float(1).sub(smoothstep(float(CROSSWALK_HALF).sub(av), av.add(CROSSWALK_HALF), abs(v.sub(aStops.w))))));
           });
-          const c = asphaltAt(w).toVar();
+          const deck = select(causeway.greaterThan(0.5), deckAt(w), w).toVar();
+          const c = asphaltAt(deck).toVar();
           const laneW = hw.sub(med.mul(0.5)).div(lanes).mul(oneWay.add(1)).toVar();
           const acrossL = select(oneWay.greaterThan(0.5), u.add(hw).div(laneW), au.sub(med.mul(0.5)).div(laneW)).toVar();
           const inLane = fract(acrossL);
@@ -1535,13 +1537,13 @@ function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads
             .sub(float(1).sub(smoothstep(0.08, 0.16, abs(inLane.sub(0.27)))).mul(0.06))
             .sub(float(1).sub(smoothstep(0.08, 0.16, abs(inLane.sub(0.73)))).mul(0.06)));
           // Streets in town, not the causeways' decks or the country's highways.
-          const nMacroD = ubNoise(w.mul(0.14).add(vec2(11.3, 4.7)));
-          const nMidD = ubNoise(w.mul(0.46).add(vec2(23.1, 9.2)));
+          const nMacroD = ubNoise(deck.mul(0.14).add(vec2(11.3, 4.7)));
+          const nMidD = ubNoise(deck.mul(0.46).add(vec2(23.1, 9.2)));
           If(flags.lessThan(7.5).and(causeway.lessThan(0.5)), () => {
             c.assign(streetWear(c, { at: w, along: v, kerb: hw.sub(au), lane: inLane.sub(0.5).mul(laneW), seed: hw, pixel: wpx }));
             c.assign(rd.shoulderDust(c, hw.sub(au), nMacroD, nMidD, snowFree));
           });
-          c.assign(rd.asphaltDetail(c, w, nMacroD, nMidD, wpx, snowFree.mul(select(causeway.greaterThan(0.5), float(0.55), float(1)))).rgb);
+          c.assign(rd.asphaltDetail(c, deck, nMacroD, nMidD, wpx, snowFree.mul(select(causeway.greaterThan(0.5), float(0.55), float(1)))).rgb);
           const paint = ubLine(au.sub(hw.sub(0.45)), 0.08, aa).toVar();
           const whiteMask = paint.toVar();
           const yellowMask = float(0).toVar();

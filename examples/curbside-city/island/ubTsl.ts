@@ -11,7 +11,7 @@ import * as TSL from 'three/tsl';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const {
   abs, cameraPosition, cos, dot, float, Fn, fract, ivec2, max, min, mix, normalize, pow, reflect, select, sin,
-  smoothstep, texture, uint, uniform, uvec2, vec2, vec3,
+  smoothstep, step, texture, uint, uniform, uvec2, vec2, vec3,
 } = TSL as any;
 import { worldFbm, worldLight, worldNoise } from '../../../src/kits/urban/index';
 
@@ -27,6 +27,19 @@ export const islandEnv = {
   rain: uniform(0),
   snow: uniform(0),
 };
+
+/**
+ * The bridge between two places is one road on both their maps, but its patches and stains are painted by where they
+ * lie on each. Past the cut (`cut`: a point of the road, and the way out) they are looked up `shift` further on: the
+ * ones under the car stay there when the road goes over to the other map (`travel/deck.ts`). None by default.
+ */
+export const bridgeDeck = {
+  cut: uniform(new THREE.Vector4()),
+  shift: uniform(new THREE.Vector2()),
+};
+
+/** Where on the map the bridge deck at `w` has its patches from. */
+export const deckAt = (w: N): N => w.add(bridgeDeck.shift.mul(step(1e-3, dot(w.sub(bridgeDeck.cut.xy), bridgeDeck.cut.zw))));
 
 /** A calm 1×1 wake (half float, as `WaterDisturbers`' field) until a map's disturbers are in. */
 function calmWake(): THREE.DataTexture {

@@ -2,10 +2,12 @@
  * The road from one place to the next is the same road in both: the cars on it round the player must be the same cars
  * before and after the hand-over, each where it was. (They were eight before it and four others after it.)
  */
+import { deckAsMade, deckMoved } from '../examples/curbside-city/travel/deck';
+import { bridgeDeck } from '../examples/curbside-city/island/ubTsl';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import * as THREE from 'three/webgpu';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { RoadGraph } from '../src/ai/roadGraph';
 import { TrafficSystem, type TrafficAgent } from '../src/ai/traffic';
 import type { CityMapFile } from '../src/kits/urban/index';
@@ -117,5 +119,40 @@ describe('a car put down somewhere else', () => {
     const { run, sim } = drive();
     run(60);
     expect(run(60, () => (sim.vz = Math.max(0, sim.vz - 0.6)))).toBeGreaterThan(0);
+  });
+});
+
+describe('the patches of the bridge between two places', () => {
+  /** Where the deck at (x, z) has them from (`deckAt` in the paving's shader). */
+  const from = (x: number, z: number): [number, number] => {
+    const { cut: { value: c }, shift: { value: s } } = bridgeDeck;
+    return (x - c.x) * c.z + (z - c.y) * c.w > 1e-3 ? [x + s.x, z + s.y] : [x, z];
+  };
+  const city = { x: 300, z: 830, dx: 0, dz: -1 }, sterling = { x: -30, z: -530, dx: 0, dz: 1 };
+  afterEach(() => deckAsMade());
+
+  it('stay under the car when the road goes on a step, and when it goes over to the other map and back', () => {
+    deckAsMade();
+    let car: [number, number] = [303, 942];
+    const under = from(...car);
+    expect(under).toEqual(car);
+    const move = (a: typeof city, b: typeof city, dx: number, dz: number) => {
+      deckMoved(a, b, dx, dz);
+      car = [car[0] + dx, car[1] + dz];
+      expect(from(...car)).toEqual(under);
+    };
+    move(city, city, 0, -96);
+    move(city, sterling, -330, -1436);
+    move(sterling, city, 330, 1500);
+  });
+
+  it('are the map\'s own in town, on any other bridge, and after coming in another way', () => {
+    deckMoved(city, sterling, -330, -1436);
+    expect(from(-30, -400)).toEqual([-30, -400]);
+    const other = { x: 700, z: 0, dx: -1, dz: 0 };
+    deckMoved(other, other, -96, 0);
+    expect(from(710, 3)).toEqual([806, 3]);
+    deckAsMade();
+    expect(from(710, 3)).toEqual([710, 3]);
   });
 });
