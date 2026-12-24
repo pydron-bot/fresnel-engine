@@ -10,7 +10,8 @@
  * the throttle key held from start to finish, the car kept in its lane. From
  * outside both sessions it notes every frame the page draws. It reports, for each leg:
  *
- *   still     the longest time without a new picture of the game (frozen, a card, a loading screen), ms
+ *   still     the longest time without a new picture of the game (frozen, a card, a loading screen), ms; and the
+ *             longest before the hand-over (while the next place got ready) and from it on
  *   task      the hand-over itself, one task between two frames, ms
  *   slice     the longest single step of getting the next place ready while the last one was played, ms
  *   ready in  how long that took altogether, s
@@ -76,7 +77,7 @@ function watch() {
     const loading = !!document.querySelector('#cs-loader:not([hidden]):not(.done)') && getComputedStyle(document.getElementById('cs-loader')).display !== 'none' && getComputedStyle(document.getElementById('cs-loader')).opacity !== '0';
     const live = drawn !== lastDrawn && !solid && !loading && !!demo?.loop?.isRunning;
     lastDrawn = drawn;
-    if (log.frames.length < 60000) log.frames.push([t, live ? 1 : 0, page?.next?.state === 'preparing' ? 1 : 0]);
+    if (log.frames.length < 60000) log.frames.push([t, live ? 1 : 0, page?.next?.state === 'preparing' ? 1 : 0, page?.map]);
     log.drive?.(t);
   };
   raf(tick);
@@ -303,23 +304,27 @@ try {
       if (!args.menu && !args.old) await page.keyboard.up('KeyW');
       const { frames, crossing } = await page.evaluate((n) => ({ frames: window.__travel.frames.slice(), crossing: window.curbsidePage.crossings.slice(n)[0] ?? null }), before);
       let still = 0;
+      // The same for the way there, while the next place got ready, and from the hand-over on.
+      const longest = { way: 0, over: 0 };
       let since = frames[0]?.[0] ?? 0;
       const gaps = { free: [], busy: [] };
       for (let i = 1; i < frames.length; i++) {
-        const [t, live, busy] = frames[i];
+        const [t, live, busy, map] = frames[i];
         if (live) {
           still = Math.max(still, t - since);
+          const part = map === from ? 'way' : 'over';
+          longest[part] = Math.max(longest[part], t - since);
           since = t;
         }
         (busy ? gaps.busy : gaps.free).push(t - frames[i - 1][0]);
       }
       const r = {
-        leg, seamless: !!crossing, stillMs: Math.round(still), taskMs: Math.round(crossing?.taskMs ?? NaN), longestStepMs: Math.round(crossing?.longestStepMs ?? NaN),
+        leg, seamless: !!crossing, stillMs: Math.round(still), stillOnTheWayMs: Math.round(longest.way), stillGoingOverMs: Math.round(longest.over), taskMs: Math.round(crossing?.taskMs ?? NaN), longestStepMs: Math.round(crossing?.longestStepMs ?? NaN),
         readyInS: Math.round((crossing?.readyInMs ?? NaN) / 1000), frameMs: Math.round(median(gaps.free)), frameWhilePreparingMs: Math.round(median(gaps.busy)), speedBefore: last && +last.speed.toFixed(1), speedAfter: +now.speed.toFixed(1), now, later,
       };
       r.boot = boot ?? (await lastBoot());
       out.push(r);
-      say(`${leg}: ${r.seamless ? 'on the road' : 'ONE AFTER THE OTHER'}; still ${r.stillMs} ms, task ${r.taskMs} ms, slice ${r.longestStepMs} ms, ready in ${r.readyInS} s, frames ${r.frameMs} / ${r.frameWhilePreparingMs} ms, speed ${r.speedBefore} to ${r.speedAfter}, cars near ${now.traffic}, police ${now.police}, compiled in play ${later.inPlay}`);
+      say(`${leg}: ${r.seamless ? 'on the road' : 'ONE AFTER THE OTHER'}; still ${r.stillMs} ms (${r.stillOnTheWayMs} on the way, ${r.stillGoingOverMs} going over), task ${r.taskMs} ms, slice ${r.longestStepMs} ms, ready in ${r.readyInS} s, frames ${r.frameMs} / ${r.frameWhilePreparingMs} ms, speed ${r.speedBefore} to ${r.speedAfter}, cars near ${now.traffic}, police ${now.police}, compiled in play ${later.inPlay}`);
       if (!boot) printBoot(r.boot);
       if (later.inPlay) console.log(`  compiled in play: ${later.compiled.slice(-later.inPlay).join(', ')}`);
       if (was && !r.seamless) console.log(`  last seen of the next place: ${JSON.stringify(ahead)}; the car: ${JSON.stringify(last)}`);

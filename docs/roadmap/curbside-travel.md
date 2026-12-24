@@ -34,7 +34,7 @@ From the menu a short drive at dusk covers the change.
 
 **Handing over.** The last 250 m of a link's road runs the same way on both maps. Out there, between two frames, the running session stops, the prepared one gets the page and the canvas, and everything on the road moves by one offset. The old map is then freed a little each frame.
 
-**If the next place isn't ready,** the road goes on: everything on it moves back 96 m, which looks the same, for up to 100 s. After that, or where memory is short, the crossing works as it did before 9.0: solid fog, and one map after the other. [`travel/room.ts`](../../examples/curbside-city/travel/room.ts) decides from the device's memory (where the browser gives it) and what the current map holds on the GPU.
+**If the next place isn't ready,** the road goes on: everything on it moves back 96 m, which looks the same, for up to 100 s; after 12 s most of each frame goes to the next place. After that, or where memory is short, the crossing works as it did before 9.0: solid fog, and one map after the other. [`travel/room.ts`](../../examples/curbside-city/travel/room.ts) decides from the device's memory (where the browser gives it) and what the current map holds on the GPU.
 
 ## Add a link
 
@@ -65,6 +65,7 @@ npm run test:curbside:travel                                       # every link,
 npm run test:curbside:travel -- --backend=webgl
 npm run test:curbside:travel -- --laps=5 --route=city,lowkey,city  # ten crossings: does anything grow?
 npm run test:curbside:travel -- --old --route=city,lowkey          # one map after the other, to compare
+npm run test:curbside:travel -- --turnback=0.2,0.6                  # turn round twice on the way out, then go
 ```
 
-The probe holds the throttle, keeps the car in its lane and fails if a leg stops, goes through solid fog, or loses the car, its speed or the held key.
+`--heap=DIR` with `--laps` writes a heap snapshot after the first and the last lap, for finding what grew. The probe holds the throttle, keeps the car in its lane and fails if a leg stops, goes through solid fog, or loses the car, its speed or the held key.
