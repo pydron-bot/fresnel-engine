@@ -44,7 +44,8 @@ The Studio, the After Hours poster, the replay page and the save slots pick the 
 
 | Field | Plants |
 |---|---|
-| `standIns` | What stands for each plant kind in the map file and the country's woods. The colliders stay the map's. Kinds not named keep their models. `raise` lifts them, for the ones a kit draws a tub or a bed under. |
+| `standIns` | What stands for each plant kind in the map file and the country's woods. The colliders stay the map's. Kinds not named keep their models. |
+| `tubs` | What grows in the map's planters, `raise` metres up, where the kit draws the tubs |
 | `woods` | Trees over a ground (`on`), inside outlines (`inside`) or on some of the map's surfaces by their ids (`surfaces`), so far apart, with gaps or clearings, clear of roads, walls and paths. On hills `slope` and `below` keep them off cliffs and peaks. `under` adds ferns, boulders, logs and stumps between them. |
 | `rows` | Trees along the kerbs of some road kinds, or down a median |
 | `beds` | Flowers in an outline, with a clipped hedge round it |

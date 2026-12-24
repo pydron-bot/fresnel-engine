@@ -18,8 +18,6 @@ export interface FoliageStandIn {
   /** Hedges: metres along and across. */
   run?: readonly [number, number];
   tints?: readonly number[];
-  /** How far off the ground it grows, m: in a tub. */
-  raise?: number;
 }
 
 /**
@@ -97,6 +95,8 @@ export interface PlaceFoliage {
   tone?: readonly [number, number, number];
   /** What stands for the plants in the map file and in `island/forest.ts`' woods. Those not named keep their models. */
   standIns: Readonly<Record<string, FoliageStandIn>>;
+  /** What grows in the map's planters, `raise` m off the ground, where the place's kit draws the tubs. Left out, planters keep their model. */
+  tubs?: FoliageStandIn & { raise: number };
   woods?: readonly FoliageWood[];
   rows?: readonly FoliageRow[];
   beds?: readonly FoliageBed[];
@@ -157,7 +157,7 @@ export const trailLines = (surfaces: readonly { id?: string; poly: readonly (rea
   surfaces.filter((s) => s.id?.startsWith('trail-')).map(({ poly }) => poly.slice(0, poly.length >> 1).map(([x, z], i) => { const [bx, bz] = poly[poly.length - 1 - i]; return [(x + bx) / 2, (z + bz) / 2] as const; }));
 
 /** The place's plant for a prop's kind, if it has one. */
-export const standsIn = (f: PlaceFoliage | undefined, kind: string): boolean => !!f && kind in f.standIns;
+export const standsIn = (f: PlaceFoliage | undefined, kind: string): boolean => !!f && (kind in f.standIns || (kind === 'planter' && !!f.tubs));
 
 export function groundAt(site: Pick<FoliageSite, 'map' | 'field'>, x: number, z: number): FoliageGround {
   const f = site.field;
@@ -293,12 +293,12 @@ export function planFoliage(spec: PlaceFoliage, site: FoliageSite): FoliagePlan 
 
   // 1. The map's own plants, as this place grows them.
   site.props.forEach((p, i) => {
-    const s = spec.standIns[p.kind];
+    const tub = p.kind === 'planter' ? spec.tubs : undefined, s = tub ?? spec.standIns[p.kind];
     if (!s) return;
     const rand = keyedStream(seed, 0x51a7, i, Math.round(p.x * 8)), kind = pick(s.mix, rand()), roll = rand(), k = FOLIAGE_KINDS[kind], size = p.scale ?? 1;
     const tall = range(s.tall, kind, roll) * size, tint = s.tints && s.tints[Math.floor(rand() * s.tints.length)];
     if (s.run) plants.push({ kind, x: p.x, y: 0, z: p.z, turn: p.heading ?? 0, scale: s.run[0] * size, tall: tall / k.height, deep: s.run[1] * size, seed: roll, ...(tint === undefined ? {} : { tint }) });
-    else plant(kind, p.x, p.z, s.raise ?? 0, p.heading ?? rand() * TAU, tall, roll, false, tint);
+    else plant(kind, p.x, p.z, tub?.raise ?? 0, p.heading ?? rand() * TAU, tall, roll, false, tint);
   });
 
   // 2. The country's woods: each stand as its own trees, on the trunks its colliders have.

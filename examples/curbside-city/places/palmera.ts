@@ -145,9 +145,9 @@ export const palmera: CurbsidePlace = {
     tone: [1.36, 0.98, 1.25],
     standIns: {
       palm: { mix: [['palm', 4], ['palmTall', 3], ['fanPalm', 2]], tall: [6.6, 9.4] },
-      // In the tubs by the shop doors (`deco.ts` draws them).
-      planter: { mix: [['palm', 3], ['fanPalm', 2], ['cypress', 2]], tall: [1.9, 2.7], raise: TUB - 0.1 },
     },
+    // By the shop doors (`deco.ts` draws the tubs).
+    tubs: { mix: [['palm', 3], ['fanPalm', 2], ['cypress', 2]], tall: [1.9, 2.7], raise: TUB - 0.1 },
     rows: [
       // Along the front, over everything. (Those down the Parade's median are the map's own.)
       { roads: ['boulevard'], every: 15, back: 2.1, share: 0.86, mix: [['palmTall', 3], ['fanPalm', 1]], tall: [8.5, 12] },
