@@ -213,7 +213,7 @@ try {
         if (gone) await page.evaluate(() => window.nextLost++, lost++);
         await lift(any([...down.keys()]));
         if (gone) await page.evaluate(() => (window.nextLost = 0));
-      } else if (what < 0.9) {
+      } else if (what < 0.9 && down.size) {
         down.clear();
         await send('touchCancel', []);
       } else {
