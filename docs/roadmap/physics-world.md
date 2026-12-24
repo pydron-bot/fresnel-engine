@@ -69,10 +69,9 @@ The same inputs give the same result to the last bit, and so does going on from 
 | | Built-in | Rapier |
 |---|---|---|
 | Download | Under 50 KB | 1.6 MB more, and its start-up |
-| Up to about a hundred moving bodies | Under half a millisecond a step | Between half of that and twice as much |
-| Hundreds moving at once | 8 ms a step for 400 in a pile | **3 ms** |
-| A big mixed pile falling asleep | 15 s | **10 s** |
-| Straight stacks | **Stay exactly where they were put** | Creep by millimetres |
+| Up to about a hundred moving bodies | Under a millisecond a step | Between half of that and twice as much |
+| Hundreds moving at once | 5.4 ms a step for 400 in a pile, 12 ms for a wall in 672 pieces | **3.1 ms** and 9.5 ms |
+| Straight stacks | **Stay exactly where they were put** | Creep, by 20 mm at 30 boxes |
 | Tall towers of 20 or more boxes placed carelessly | Fall over at 4 substeps, stand at 12 | **Stand** |
 | Heavy loads on chains and bridges | **Joints open up to 77 mm** | Up to 289 mm |
 | Fast things and thin walls | **Nothing gets through** | A few bullets do |
