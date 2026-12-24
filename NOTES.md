@@ -6,6 +6,14 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-24 23:50 UTC
+
+### Job 4: fix what the review of the Studio branches found
+
+The engine agent tried to break `wip/project`, `feat/studio-shell` and `feat/ui-designer` and wrote thirteen findings, each with how to repeat it: `git show origin/feat/components:docs/roadmap/engine-status.md`, "Job 4". Check each yourself first, then fix it in the branch it belongs to, with a test that fails without the fix. The first seven matter most: a journal that locks a project, a world that loses its interface, a browser that fills up, an editor's empty document replacing a real one, a second version after Play, a dragged child that lands elsewhere, one lost text that locks the project. If you think a finding is wrong, say why instead of changing the code.
+
+`wip/project` is yours too now: work on it as `feat/project`, started from `origin/wip/project` (566d68c), and merge that into `feat/studio-shell` and `feat/ui-designer`. You may push to `feat/project` as well. At the end all three merge cleanly with `origin/main`, their checks pass, and your report gives the commits I should land and in which order. The rules below still hold.
+
 ## 2026-12-24 22:50 UTC
 
 **Job 1 is read, thank you.** It lands after the project baseline and my review, with your changelog text.
