@@ -36,6 +36,10 @@ export async function spread({ THREE, TSL, r, sky, scene, camera, bake, look, ha
   clear(65000); await shot('environment 65000');
   clear(1e9); say('inf env', JSON.stringify(await look(sky.envRT))); await shot('environment infinite');
   bake(15.2); await shot('baked again');
+  // 2b. Rubbish left in the bake's second target, where no pass ever draws or clears: does a bake read it?
+  { const pp = sky.pmrem._pingPongRenderTarget, keep = sky.envRT; sky.envRT = pp; clear(1e9); sky.envRT = keep; say('second target filled', JSON.stringify(await look(pp))); bake(15.2); say('bake beside rubbish', JSON.stringify(await look(sky.envRT))); await shot('bake beside rubbish');
+    bake(15.4); say('and the next bake', JSON.stringify(await look(sky.envRT))); clear(0); }
+  bake(15.2);
   // 3. Three's own DFG table reading zero (only standard and physical materials read it, sun light included).
   const lut = grabbed.lut; say('dfg table found', !!lut);
   if (lut) {
