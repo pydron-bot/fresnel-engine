@@ -659,7 +659,7 @@ export class CurbsideCarFx {
   }
 
   private readonly look: import('../../src/vfx/carLights').CarLightLook = {
-    headlights: 0.48, underglow: 0.22, wetness: 0, twinTail: true,
+    headlights: 0.48, underglow: 0.09, wetness: 0, twinTail: true,
   };
 
   /** The shade each car keeps on the road under it. */

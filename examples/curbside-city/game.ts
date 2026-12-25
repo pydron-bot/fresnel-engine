@@ -4789,8 +4789,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     if (!inPreview()) areaCard?.show(properName(name), '');
   }
 
-  // Closed on touch screens, with `?play=1`, and across map crossings (toggleable via `Menu` / `H`).
-  let menuOpen = !isCompact && !window.matchMedia?.('(pointer: coarse)').matches && !urlParams.has('play') && !host.skipTitle;
+  // Closed by default on every screen (including the title screen); toggleable via `Menu` / `H`.
+  let menuOpen = false;
   function setMenuOpen(open: boolean): void {
     if (!engineTools) open = false;
     menuOpen = open;
@@ -10049,7 +10049,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           const st = pipeline.stats;
           const fpsStr = `${(1000 / Math.max(1, emaMs)).toFixed(0)} fps`;
           miniFpsEl.textContent = `${fpsStr} · ${cred} cr`;
-          statsEl.textContent = `${fpsStr} · ${emaMs.toFixed(1)} ms · ${st.draws} draws · ${(st.triangles / 1000).toFixed(0)}k tris · ${city.buildingCount} bldgs · ${traffic.agents.length} cars${glbModelsLoaded ? ' · GLB' : ''}`;
+          statsEl.textContent = urlParams.has('fresneldev')
+            ? `${fpsStr} · ${emaMs.toFixed(1)} ms · ${st.draws} draws · ${(st.triangles / 1000).toFixed(0)}k tris · ${city.buildingCount} bldgs · ${traffic.agents.length} cars${glbModelsLoaded ? ' · GLB' : ''}`
+            : `${place.meta.name} · ${fpsStr}`;
         }
       }
     },
