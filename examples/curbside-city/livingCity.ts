@@ -32,7 +32,6 @@ import {
 import {
   type DynamicFlashLights,
 } from '../../src/kits/stylized/index';
-import type { SeaLamp } from '../../src/webgpu/water/stormSea';
 import type { SeaField } from './seaField';
 import { CityServices, walkTo } from './cityServices';
 import { FootLife, runOff } from './footLife';
@@ -284,8 +283,6 @@ export class LivingCityDirector {
   // Ambient harbour boats & `island.glb` Offshore Shark (water surface is now `CurbsideSea` / `StormSea`).
   sharkSystem: OffshorePredatorSystem | null = null;
   private waterLevel = -2.2;
-  private boatMeshes: { mesh: THREE.Object3D; cx: number; cz: number; r: number; speed: number; phase: number }[] = [];
-  readonly boatLamps: SeaLamp[] = [];
 
   constructor(private readonly scene: THREE.Scene) {
     this.placeLife = new PlaceLife(scene, this.activeScenes, this.services, (crowd, x, z) => this.borrowFarPed(crowd, x, z),
@@ -335,28 +332,6 @@ export class LivingCityDirector {
   setupMapBiome(meta: CurbsideMapMeta, assetBaseUrl?: string): void {
     this.waterLevel = meta.waterLevel;
     if (!meta.hasWater) return;
-
-    const boatGeo = new THREE.BoxGeometry(2.4, 0.9, 6.2);
-    const boatMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 });
-    for (let i = 0; i < 6; i++) {
-      const bm = new THREE.Mesh(boatGeo, boatMat);
-      this.scene.add(bm);
-      this.boatMeshes.push({
-        mesh: bm,
-        cx: 0,
-        cz: 0,
-        r: 230 + i * 38,
-        speed: (i % 2 === 0 ? 1 : -1) * (0.045 + i * 0.008),
-        phase: i * 1.1,
-      });
-      if (i < 2) {
-        this.boatLamps.push({
-          position: new THREE.Vector3(),
-          color: new THREE.Color(1.0, 0.78, 0.48),
-          intensity: 1.5,
-        });
-      }
-    }
 
     if (meta.hasShark) {
       this.sharkSystem = new OffshorePredatorSystem(this.scene, meta.waterLevel, true, { safeDistance: SHARK_WATERS });
@@ -457,18 +432,6 @@ export class LivingCityDirector {
     this.deps = deps;
     const { dt, simTime, hour, night, playerX, playerZ, traffic, crowd, pedModels, particles, flashes, surfaceY, restorePedLook } = deps;
 
-    for (let i = 0; i < this.boatMeshes.length; i++) {
-      const b = this.boatMeshes[i];
-      const a = simTime * b.speed + b.phase;
-      const bx = b.cx + Math.cos(a) * b.r;
-      const bz = b.cz + Math.sin(a) * b.r;
-      const wy = deps.seaField ? deps.seaField.heightAt(bx, bz) : this.waterLevel;
-      b.mesh.position.set(bx, wy + 0.25, bz);
-      b.mesh.rotation.y = -a + (b.speed > 0 ? 0 : Math.PI);
-      if (i < this.boatLamps.length) {
-        this.boatLamps[i].position.set(bx, wy + 2.2, bz);
-      }
-    }
     if (this.sharkSystem) {
       // Distance from the coast, never from the map's origin: on Low Key the hospital is far enough from (0, 0)
       // that an origin-radius test bit the player on dry land after every respawn.

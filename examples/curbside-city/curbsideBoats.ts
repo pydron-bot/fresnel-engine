@@ -1,0 +1,307 @@
+/**
+ * The boats in the game (`CurbsideBoats`): the harbour's fleet with its pictures, its traffic, and the player at a
+ * helm. To the rest of the game somebody at the helm is on foot, only that the boat says where they are, so health,
+ * police and saves need to know nothing of it.
+ */
+import * as THREE from 'three/webgpu';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import type { SeaLamp } from '../../src/webgpu/water/stormSea';
+import { BoatFleet, SINK_SECONDS, type Boat, type BoatEvents, type BoatKind, type BoatSave } from './boats';
+import { boatModel } from './boatModels';
+import { Harbour, Helmsman, type HarbourInput } from './harbour';
+import { BuoyRace, ManOverboard, planSeaGames, type SeaGameNews, type Spot } from './seaGames';
+
+export const BOAT_NAMES: Readonly<Record<BoatKind, string>> = { rescue: 'rescue boat', speedboat: 'speedboat', jetski: 'jet ski', fishing: 'fishing boat', police: 'police launch' };
+/** From how far one can step or climb aboard, m from the hull's side. */
+const REACH = 2.6;
+const KINDS: readonly BoatKind[] = ['rescue', 'speedboat', 'jetski', 'fishing', 'police'];
+/** Room for this many of a kind. */
+const MOST = 8;
+
+export interface CurbsideBoatsOptions {
+  scene: THREE.Scene;
+  harbour: HarbourInput;
+  /** From the save; anything that makes no sense is left out. */
+  saved?: unknown;
+  /** Boats that sail by themselves. */
+  traffic: number;
+  /** Beyond this nobody sees one, m. */
+  range: number;
+  shadows: boolean;
+  /** What the player has done at sea before. */
+  record: { bestRace: () => number | undefined; rescued: () => boolean };
+  news?: (game: 'race' | 'rescue', n: SeaGameNews) => void;
+  events?: BoatEvents;
+}
+
+export class CurbsideBoats {
+  readonly harbour: Harbour;
+  readonly fleet: BoatFleet;
+  aboard: Boat | null = null;
+  /** Lamps at the masts of the boats nearest to the view, for the sea to mirror. */
+  readonly lamps: SeaLamp[] = Array.from({ length: 3 }, () => ({ position: new THREE.Vector3(0, -999, 0), color: new THREE.Color(1, 0.78, 0.48), intensity: 0 }));
+  /** Moves with the boat the player steers; they sit on it at `seatAt`. */
+  readonly seat = new THREE.Group();
+  readonly seatAt = new THREE.Vector3();
+  readonly race: BuoyRace | null = null;
+  readonly rescue: ManOverboard | null = null;
+  /** The police launch after the player, and how long it has held them. */
+  private chase: { crew: Helmsman; look: number; held: number } | null = null;
+  private readonly marks: THREE.InstancedMesh;
+  private readonly crews: Helmsman[] = [];
+  private readonly meshes = new Map<BoatKind, THREE.InstancedMesh>();
+  private readonly material = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.46, side: THREE.DoubleSide });
+  private readonly m = new THREE.Matrix4();
+  private readonly one = new THREE.Vector3(1, 1, 1);
+  private readonly v = new THREE.Vector3();
+  private readonly size = new THREE.Vector3();
+  private readonly still = new THREE.Quaternion();
+  private readonly tint = new THREE.Color();
+
+  constructor(private readonly o: CurbsideBoatsOptions) {
+    this.harbour = new Harbour(o.harbour);
+    this.fleet = new BoatFleet(this.harbour.world(), o.events);
+    if (!this.fleet.load(o.saved)) for (const m of this.harbour.moorings) this.fleet.add(m.kind, m.x, m.z, m.yaw, { paint: m.paint, tied: true });
+    this.harbour.lanes(o.traffic).forEach((way, i) => {
+      // Each starts elsewhere on its way.
+      const from = way[Math.min(way.length - 1, i)], kind = (['fishing', 'speedboat', 'rescue'] as const)[i % 3];
+      this.crews.push(new Helmsman(this.fleet.add(kind, from.x, from.z, 0), way, [0.8, 0.5, 0.6][i % 3]));
+    });
+    this.material.name = 'curbside-boats';
+    for (const kind of KINDS) {
+      const mesh = new THREE.InstancedMesh(boatModel(kind).geometry, this.material, MOST);
+      mesh.name = `curbside-boats-${kind}`;
+      mesh.count = 0;
+      mesh.frustumCulled = false;
+      mesh.castShadow = o.shadows;
+      mesh.receiveShadow = true;
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      this.meshes.set(kind, mesh);
+      o.scene.add(mesh);
+    }
+    const plan = planSeaGames(this.harbour);
+    if (plan) {
+      this.race = new BuoyRace(plan.gates, o.record.bestRace);
+      this.rescue = new ManOverboard(plan.start, plan.people, plan.home, o.record.rescued);
+    }
+    // Buoys to sail to, and people in the water: the same ring and float, in other colours.
+    this.marks = new THREE.InstancedMesh(markGeometry(), new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.5 }), 10);
+    this.marks.name = 'curbside-boats-marks';
+    this.marks.frustumCulled = false;
+    this.marks.count = 0;
+    this.marks.setColorAt(0, new THREE.Color(1, 1, 1));
+    o.scene.add(this.marks);
+    this.seat.name = 'curbside-boat-seat';
+    o.scene.add(this.seat);
+  }
+
+  /** The boat somebody at (x, z) can step or climb into, or null. */
+  near(x: number, z: number): Boat | null {
+    let best: Boat | null = null, least = REACH;
+    for (const b of this.fleet.boats) {
+      if (!b.alive || b.burning >= 0) continue;
+      for (const i of [0, 1, 2]) {
+        const s = b.reach(i), d = Math.hypot(b.hull.position.x + Math.sin(b.hull.yaw) * s - x, b.hull.position.z + Math.cos(b.hull.yaw) * s - z) - b.radius;
+        if (d < least) {
+          least = d;
+          best = b;
+        }
+      }
+    }
+    return best;
+  }
+
+  /** Take the helm. Returns whether somebody had to be thrown off for it. */
+  board(b: Boat): boolean {
+    this.aboard = b;
+    b.ropes = null;
+    const i = this.crews.findIndex((c) => c.boat === b);
+    if (i >= 0) this.crews.splice(i, 1);
+    this.seatAt.copy(boatModel(b.kind).helm);
+    return i >= 0;
+  }
+
+  /** Leave the helm: onto something dry beside the boat if there is, else into the water. `dry` says what is dry. */
+  leave(dry: (x: number, z: number) => boolean): { x: number; z: number; dry: boolean; yaw: number } | null {
+    const b = this.aboard;
+    if (!b) return null;
+    this.aboard = null;
+    b.input = { throttle: 0, steer: 0 };
+    const { position: p, yaw } = b.hull, spots: { x: number; z: number }[] = [];
+    for (const out of [1, 1.8]) for (const along of [0, 0.25, -0.25, 0.5, -0.5]) for (const side of [1, -1]) {
+      const l = b.spec.hull.length * along, w = (b.radius + out) * side;
+      spots.push({ x: p.x + Math.sin(yaw) * l + Math.cos(yaw) * w, z: p.z + Math.cos(yaw) * l - Math.sin(yaw) * w });
+    }
+    const land = spots.find((s) => dry(s.x, s.z)), at = land ?? spots.find((s) => this.harbour.input.sea.depthAt(s.x, s.z) > 0) ?? spots[0];
+    // Left beside a pier and nearly at rest, it is made fast.
+    if (land && Math.hypot(b.hull.velocity.x, b.hull.velocity.z) < 2) this.fleet.tie(b);
+    return { ...at, dry: !!land, yaw };
+  }
+
+  /** Where to sail next, with a colour for the radar: the two starts, or what the running game wants. */
+  goals(): { at: Spot; color: string; person: boolean }[] {
+    const { race, rescue } = this, out: { at: Spot; color: string; person: boolean }[] = [];
+    if (race && !rescue?.running) out.push(...race.goals.map((at) => ({ at, color: '#fbbf24', person: false })));
+    if (rescue && !race?.running) out.push(...rescue.goals.map((at) => ({ at, color: '#fb7185', person: rescue.running && rescue.waiting.length > 0 })));
+    return out;
+  }
+
+  /**
+   * The police by sea, once a step: a launch comes for somebody afloat who is wanted, and turns away when they aren't
+   * any more. True when it has them: it lay alongside while they hardly moved.
+   */
+  pursue(dt: number, who: { x: number; z: number; speed: number } | null, wanted: boolean): boolean {
+    const { harbour, fleet } = this;
+    if (!this.chase) {
+      if (!who || !wanted) return false;
+      const from = this.launchSpot(who);
+      if (!from) return false;
+      const b = fleet.add('police', from.x, from.z, Math.atan2(who.x - from.x, who.z - from.z));
+      this.chase = { crew: new Helmsman(b, [], 1, false), look: 0, held: 0 };
+      this.crews.push(this.chase.crew);
+    }
+    const c = this.chase, b = c.crew.boat, p = b.hull.position;
+    if (!b.alive || b === this.aboard) {
+      this.chase = null;
+      return false;
+    }
+    if (!who || !wanted) {
+      // Home, and out of the world once nobody sees it.
+      c.held = 0;
+      if (!who || Math.hypot(who.x - p.x, who.z - p.z) > this.o.range) this.remove(b);
+      else if ((c.look -= dt) <= 0) {
+        c.look = 20;
+        const away = this.launchSpot(who);
+        if (away) c.crew.follow(harbour.route(p.x, p.z, away.x, away.z));
+      }
+      return false;
+    }
+    const d = Math.hypot(who.x - p.x, who.z - p.z);
+    if ((c.look -= dt) <= 0) {
+      c.look = d < 60 ? 0.4 : 1.6;
+      c.crew.follow(d < 60 ? [{ x: who.x, z: who.z }] : [...harbour.route(p.x, p.z, who.x, who.z).slice(1), { x: who.x, z: who.z }]);
+    }
+    c.held = d < b.spec.hull.length / 2 + 6 && who.speed < 2.5 ? c.held + dt : Math.max(0, c.held - dt);
+    if (c.held < 2.2) return false;
+    c.held = 0;
+    return true;
+  }
+  private launchSpot(who: Spot): Spot | null {
+    const { harbour } = this, home = harbour.openNear(who.x, who.z);
+    if (home < 0) return null;
+    let best: Spot | null = null, near = Infinity;
+    for (let i = 0; i < harbour.water.length; i++) {
+      if (harbour.water[i] !== harbour.water[home]) continue;
+      const m = harbour.middle(i), d = Math.abs(Math.hypot(m.x - who.x, m.z - who.z) - 170);
+      if (d < near) {
+        near = d;
+        best = m;
+      }
+    }
+    return near < 90 ? best : null;
+  }
+  private remove(b: Boat): void {
+    const i = this.fleet.boats.indexOf(b), k = this.crews.findIndex((c) => c.boat === b);
+    if (i >= 0) this.fleet.boats.splice(i, 1);
+    if (k >= 0) this.crews.splice(k, 1);
+    if (this.chase?.crew.boat === b) this.chase = null;
+  }
+
+  /** One of the game's fixed steps. `helm`: what the player does, when aboard. */
+  step(dt: number, helm?: { throttle: number; steer: number; boost: boolean }): void {
+    if (this.aboard && helm) this.aboard.input = helm;
+    for (const c of this.crews) c.update(dt, this.fleet);
+    const h = this.aboard?.hull, sailor = h ? { x: h.position.x, z: h.position.z, speed: Math.hypot(h.velocity.x, h.velocity.z) } : null;
+    // One at a time.
+    for (const [name, game, other] of [['race', this.race, this.rescue], ['rescue', this.rescue, this.race]] as const) {
+      if (!game || other?.running) continue;
+      const n = game.step(dt, sailor);
+      if (n.started || n.gate || n.picked || n.end) this.o.news?.(name, n);
+    }
+    this.fleet.update(dt);
+    for (let i = this.crews.length - 1; i >= 0; i--) if (!this.crews[i].boat.alive) this.crews.splice(i, 1);
+  }
+
+  /** One drawn frame, seen from `eye`; `night` 0 … 1. */
+  draw(dt: number, eye: THREE.Vector3Like, night: number): void {
+    const { fleet, o } = this, foam = this.harbour.input.sea.foam;
+    for (const mesh of this.meshes.values()) mesh.count = 0;
+    const lit: { d: number; b: Boat }[] = [];
+    for (const b of fleet.boats) {
+      const { hull } = b;
+      hull.interpolate(fleet.alpha);
+      const p = hull.renderPosition, d = Math.hypot(p.x - eye.x, p.z - eye.z);
+      if (b === this.aboard) {
+        this.seat.position.copy(p);
+        this.seat.quaternion.copy(hull.renderQuaternion);
+        this.seat.updateMatrixWorld(true);
+      }
+      if (d > o.range) continue;
+      const mesh = this.meshes.get(b.kind)!;
+      if (mesh.count < MOST) mesh.setMatrixAt(mesh.count++, this.m.compose(p, hull.renderQuaternion, this.one));
+      if (b.alive) lit.push({ d, b });
+      if (dt > 0 && b.sinking < SINK_SECONDS * 0.5) foam?.wake({ x: p.x, z: p.z, yaw: hull.renderYaw, speed: hull.speed * Math.min(1, hull.wet * 1.4), length: b.spec.hull.length, beam: b.spec.hull.beam, thrust: hull.propWet ? Math.abs(hull.power) : 0 }, dt);
+    }
+    for (const mesh of this.meshes.values()) {
+      mesh.visible = mesh.count > 0;
+      if (mesh.visible) mesh.instanceMatrix.needsUpdate = true;
+    }
+    this.marks.count = 0;
+    for (const g of this.goals()) {
+      if (this.marks.count >= 10 || Math.hypot(g.at.x - eye.x, g.at.z - eye.z) > o.range) continue;
+      const sea = this.harbour.input.sea, k = g.person ? 0.32 : 1;
+      this.v.set(g.at.x, sea.heightAt(g.at.x, g.at.z), g.at.z);
+      this.marks.setColorAt(this.marks.count, this.tint.set(g.person ? 0xff7a2e : g.color));
+      this.marks.setMatrixAt(this.marks.count++, this.m.compose(this.v, this.still, this.size.setScalar(k)));
+    }
+    this.marks.visible = this.marks.count > 0;
+    this.marks.instanceMatrix.needsUpdate = true;
+    if (this.marks.instanceColor) this.marks.instanceColor.needsUpdate = true;
+    lit.sort((a, b) => a.d - b.d);
+    this.lamps.forEach((l, i) => {
+      const b = lit[i]?.b;
+      l.intensity = b ? 1.5 * night : 0;
+      if (b) b.hull.toWorld(this.v.copy(boatModel(b.kind).lamp), l.position);
+    });
+  }
+
+  /** Shows one of each once, so that nothing compiles later. Put `draw` after it. */
+  showAll(): void {
+    for (const mesh of [...this.meshes.values(), this.marks]) {
+      mesh.count = 1;
+      mesh.visible = true;
+    }
+  }
+
+  /** For the save: all but the traffic, which starts anew. */
+  save(): BoatSave[] {
+    const sailing = new Set(this.crews.map((c) => c.boat.id));
+    return this.fleet.save().filter((s) => !sailing.has(s.id));
+  }
+
+  dispose(): void {
+    for (const mesh of this.meshes.values()) {
+      mesh.removeFromParent();
+      mesh.dispose();
+    }
+    this.marks.removeFromParent();
+    this.marks.geometry.dispose();
+    (this.marks.material as THREE.Material).dispose();
+    this.marks.dispose();
+    this.seat.removeFromParent();
+    this.material.dispose();
+  }
+}
+
+/** A float with a mast and a flag, about 3 m high; whoever swims is a small one. */
+function markGeometry(): THREE.BufferGeometry {
+  const parts = [new THREE.CylinderGeometry(0.9, 1.1, 0.7, 14).translate(0, 0.15, 0), new THREE.ConeGeometry(0.7, 1.7, 14).translate(0, 1.3, 0), new THREE.SphereGeometry(0.42, 14, 10).translate(0, 2.5, 0)];
+  const g = mergeGeometries(parts.map((p, k) => {
+    const n = p.getAttribute('position').count;
+    p.deleteAttribute('uv');
+    p.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(k === 1 ? 0.95 : 0.75), 3));
+    return p;
+  }))!;
+  for (const p of parts) p.dispose();
+  return g;
+}

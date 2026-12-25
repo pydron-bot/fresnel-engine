@@ -203,13 +203,26 @@ export class Harbour {
     return this.moorings.every((m) => Math.hypot(m.x - x, m.z - z) > (BOAT_SPECS[m.kind].hull.length + length) / 2 + 1);
   }
 
+  /** Whether a boat can go straight on from there for some lengths. */
+  clearAhead(kind: BoatKind, x: number, z: number, yaw: number): boolean {
+    const { length, beam, draft } = BOAT_SPECS[kind].hull;
+    for (let d = length / 2; d <= length / 2 + 18; d += 2) {
+      const px = x + Math.sin(yaw) * d, pz = z + Math.cos(yaw) * d;
+      if (this.input.sea.depthAt(px, pz) < draft + 0.1 || this.walls.resolveCircle(px, pz, beam / 2).hit) return false;
+    }
+    return true;
+  }
+
   private moor(): void {
     const { map, boats, spawn, sea } = this.input;
     const next = (): BoatKind => KINDS[this.moorings.length % KINDS.length];
     const put = (x: number, z: number, yaw: number): boolean => {
       const kind = next();
       if (this.moorings.length >= MOORINGS || !this.fits(kind, x, z, yaw)) return false;
-      this.moorings.push({ kind, x, z, yaw, paint: this.moorings.length });
+      // Bow to open water, or nobody would get away from there.
+      const bow = this.clearAhead(kind, x, z, yaw) ? yaw : this.clearAhead(kind, x, z, yaw + Math.PI) ? yaw + Math.PI : null;
+      if (bow === null) return false;
+      this.moorings.push({ kind, x, z, yaw: wrap(bow), paint: this.moorings.length });
       return true;
     };
     for (const b of boats) put(b.x, b.z, b.heading);
@@ -232,6 +245,8 @@ const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** How far ahead a helmsman looks for others in the way, s. */
 const AHEAD = 9;
+
+const ahead: BoatContact = { nx: 0, nz: 0, depth: 0 };
 
 /** Steers a boat along a way, round whoever is in it. */
 export class Helmsman {
@@ -279,7 +294,8 @@ export class Helmsman {
       boat.input = { throttle: -1, steer: 0.6 };
       return;
     }
-    let off = wrap(Math.atan2(dx, dz) - h.yaw), slow = 1;
+    const course = wrap(Math.atan2(dx, dz) - h.yaw);
+    let off = course, slow = 1, giving = false;
     for (const o of fleet.boats) {
       if (o === boat) continue;
       const ox = o.hull.position.x - h.position.x, oz = o.hull.position.z - h.position.z, room = (o.spec.hull.length + boat.spec.hull.length) / 2 + 5;
@@ -290,8 +306,20 @@ export class Helmsman {
       if (Math.abs(side) > 1.9) continue;
       // To starboard, as the rule of the road has it, unless it already lies well to that side.
       const hurry = 1 - when / AHEAD;
+      giving = true;
       off = (side < -0.7 ? 1 : -1) * (0.5 + 0.8 * hurry);
       slow = Math.min(slow, 1 - 0.6 * hurry);
+    }
+    if (giving) {
+      // Not onto the shore to be polite: then it holds its course and all but stops.
+      const { sea, solidAt } = fleet.world, a = h.yaw + off, room = (d: number): boolean => {
+        const l = boat.spec.hull.length * 0.5 + d, x = h.position.x + Math.sin(a) * l, z = h.position.z + Math.cos(a) * l;
+        return sea.depthAt(x, z) > boat.spec.hull.draft + 0.6 && !solidAt(x, z, boat.radius + 1, ahead);
+      };
+      if (!room(5) || !room(5 + speed)) {
+        off = course;
+        slow = 0.15;
+      }
     }
     const steer = Math.max(-1, Math.min(1, -off * 1.8));
     boat.input = { throttle: this.pace * slow * (Math.abs(off) > 1 ? 0.45 : 1), steer };

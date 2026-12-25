@@ -6,6 +6,7 @@ import { bakeMapField, islandBounds } from '../examples/curbside-city/island/isl
 import { coastDistance, sandDistance } from '../examples/curbside-city/island/islandField';
 import { graphFromMap } from '../examples/curbside-city/island/islandMap';
 import { planIslandLandmarks } from '../examples/curbside-city/island/islandModels';
+import { planSeaGames } from '../examples/curbside-city/seaGames';
 import { coastalSea } from '../examples/curbside-city/seaField';
 import type { CityMapFile } from '../src/world/cityMap';
 
@@ -23,6 +24,7 @@ describe.each(['city', 'lowkey', 'palmera', 'sterling', 'testlake'])('the harbou
     expect(new Set(harbour.moorings.map((m) => m.kind)).size).toBe(5);
     expect(harbour.moorings.length).toBeLessThanOrEqual(MOORINGS);
     for (const m of harbour.moorings) expect(sea.depthAt(m.x, m.z)).toBeGreaterThan(BOAT_SPECS[m.kind].hull.draft);
+    for (const m of harbour.moorings) expect(harbour.clearAhead(m.kind, m.x, m.z, m.yaw)).toBe(true);
     expect(new Harbour(input).moorings).toEqual(harbour.moorings);
   });
 
@@ -34,6 +36,14 @@ describe.each(['city', 'lowkey', 'palmera', 'sterling', 'testlake'])('the harbou
       expect(sea.depthAt(x, z)).toBeGreaterThan(1);
       expect(harbour.walls.resolveCircle(x, z, 3).hit).toBe(false);
     }
+  });
+
+  it('has room for a race and a rescue, every place of them reached by water', () => {
+    const plan = planSeaGames(harbour);
+    if (id === 'testlake' && !plan) return;
+    expect(plan!.gates.length).toBeGreaterThanOrEqual(4);
+    expect(Math.hypot(plan!.start.x - plan!.gates[0].x, plan!.start.z - plan!.gates[0].z)).toBeGreaterThan(22);
+    for (const g of [...plan!.gates.slice(1), plan!.start, ...plan!.people]) expect(harbour.route(plan!.home.x, plan!.home.z, g.x, g.z).length).toBeGreaterThan(0);
   });
 
   it('keeps ten minutes of traffic moving, whole and on the map', () => {
