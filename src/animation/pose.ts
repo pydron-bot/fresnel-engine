@@ -248,6 +248,33 @@ export function blendPose(pose: AnimPose, to: AnimPose, k: number, mask?: ArrayL
 const t4 = new Float64Array(4);
 const u4 = new Float64Array(4);
 
+/**
+ * {@link blendPose} for a layer that stays on while both poses move. An arm held up is half a turn from one that hangs,
+ * and the shorter way between them is now on one side and now on the other. `sides` keeps four numbers for each bone in
+ * `mask`, so that the way stays where it was, also when it becomes a little the longer one.
+ */
+export function blendSided(pose: AnimPose, to: AnimPose, k: number, mask: ArrayLike<number>, sides: Float64Array): void {
+  const between = k > 0 && k < 1;
+  for (let m = 0; m < mask.length; m++) {
+    const o = mask[m] * S, s = m * 4;
+    quatMulInv(t4, 0, pose, o + 3, to, o + 3);
+    const was = sides[s] * t4[0] + sides[s + 1] * t4[1] + sides[s + 2] * t4[2] + sides[s + 3] * t4[3];
+    // Fully one or the other, both ways are the same and it may choose again.
+    if ((between && was !== 0 ? was : t4[3]) < 0) for (let i = 0; i < 4; i++) t4[i] = -t4[i];
+    for (let i = 0; i < 4; i++) sides[s + i] = t4[i];
+    if (!(k > 0)) continue;
+    for (let i = 0; i < 3; i++) pose[o + i] += (to[o + i] - pose[o + i]) * k;
+    // Part of the turn by its angle: straight between the two would pass through nothing at half a turn.
+    const l = Math.sqrt(t4[0] * t4[0] + t4[1] * t4[1] + t4[2] * t4[2]), half = Math.atan2(l, t4[3]) * k, f = l > 1e-9 ? Math.sin(half) / l : 0;
+    u4[0] = t4[0] * f;
+    u4[1] = t4[1] * f;
+    u4[2] = t4[2] * f;
+    u4[3] = Math.cos(half);
+    quatMul(pose, o + 3, pose, o + 3, u4, 0);
+    quatNormalize(pose, o + 3);
+  }
+}
+
 /** What `pose` changes against `from`, `k` of it, on top of `out`: breathing over any stance, recoil over any aim. */
 export function addPose(out: AnimPose, pose: AnimPose, from: AnimPose, k: number, mask?: ArrayLike<number>): void {
   if (!(k > 0)) return;

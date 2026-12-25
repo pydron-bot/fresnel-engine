@@ -83,6 +83,13 @@ const STEP_HEIGHT = 0.06;
 /** Seconds in which somebody who steps off something moving comes to rest. */
 const COAST = 0.5;
 
+/** The middle of where a left hand reaches, and which way its elbow points there: unit ways across each other. */
+const REACH = [0.2, -0.45, Math.sqrt(1 - 0.2 ** 2 - 0.45 ** 2)] as const;
+const ELBOW = ((): readonly number[] => {
+  const way = [0.45, -0.8, -0.3], along = way[0] * REACH[0] + way[1] * REACH[1] + way[2] * REACH[2], v = way.map((x, k) => x - REACH[k] * along), l = Math.hypot(...v);
+  return v.map((x) => x / l);
+})();
+
 const a3 = new Float64Array(3);
 const b3 = new Float64Array(3);
 const c3 = new Float64Array(3);
@@ -92,6 +99,7 @@ const c4 = new Float64Array(4);
 const world = new Float64Array(S);
 const hand = new Float64Array(S);
 const aim = new Float64Array(3);
+const lean = new Float64Array(4);
 const left: AnimTravel = { x: 0, z: 0, yaw: 0 };
 const spot: AnimTravel = { x: 0, z: 0, yaw: 0 };
 const ahead: AnimTravel = { x: 0, z: 0, yaw: 0 };
@@ -149,15 +157,16 @@ class Numbers {
       this.list.push(v);
       return v;
     }
-    if (this.i >= this.list.length) throw new RangeError('This save is too short');
     return this.list[this.i++];
   }
   all(a: Float64Array): void {
     for (let k = 0; k < a.length; k++) a[k] = this.one(a[k]);
   }
-  get done(): boolean {
-    return this.i === this.list.length;
-  }
+}
+
+function apart(p: ArrayLike<number>, a: number, q: ArrayLike<number>, b: number): number {
+  const x = p[a] - q[b], y = p[a + 1] - q[b + 1], z = p[a + 2] - q[b + 2];
+  return Math.sqrt(x * x + y * y + z * z);
 }
 
 class Leg {
@@ -213,9 +222,68 @@ class Arm {
   readonly before = new Float64Array(S);
   /** How the body bows toward the target, ahead and to the side, each with its speed. */
   readonly bow = new Float64Array(4);
-  readonly pole: Float64Array;
+  /** How far round the elbow's way when reaching is from the motion's, rad. */
+  private round = 0;
+  private readonly out: number;
   constructor(readonly limb: AnimLimb, side: number) {
-    this.pole = new Float64Array([side * 0.5, -0.86, -0.25]);
+    this.out = side;
+  }
+  /**
+   * Which way the elbow of an arm that reaches from the shoulder to `goal` points: down and a little out for one held
+   * ahead, back for one that hangs, ahead for one over the head. It turns with the arm by the shortest way, so that it
+   * is only undecided where no hand gets to, up behind the back.
+   */
+  elbow(model: AnimModel, goal: Float64Array, o: Float64Array): void {
+    const m = model.at, u = this.limb.upper * S;
+    let x = goal[0] - m[u], y = goal[1] - m[u + 1], z = goal[2] - m[u + 2];
+    const l = Math.sqrt(x * x + y * y + z * z) || 1;
+    x /= l;
+    y /= l;
+    z /= l;
+    // The turn from the middle of where hands go (REACH) to there, on the elbow's way in the middle.
+    const rx = REACH[0] * this.out, ry = REACH[1], rz = REACH[2], w = 1 + rx * x + ry * y + rz * z;
+    a4[0] = ry * z - rz * y;
+    a4[1] = rz * x - rx * z;
+    a4[2] = rx * y - ry * x;
+    a4[3] = w;
+    quatNormalize(a4, 0);
+    o[0] = ELBOW[0] * this.out;
+    o[1] = ELBOW[1];
+    o[2] = ELBOW[2];
+    quatApply(o, 0, a4, 0, o, 0);
+  }
+  /**
+   * Turn the elbow's way `from` toward the way `to` round the line from the shoulder to `goal`, as far as it helps. The
+   * two can be half a turn apart: it goes on round the side it began on.
+   */
+  swingElbow(model: AnimModel, goal: Float64Array, from: Float64Array, to: Float64Array): void {
+    const m = model.at, u = this.limb.upper * S, w = this.helping;
+    let x = goal[0] - m[u], y = goal[1] - m[u + 1], z = goal[2] - m[u + 2];
+    const l = Math.sqrt(x * x + y * y + z * z) || 1;
+    x /= l;
+    y /= l;
+    z /= l;
+    // The motion has the hand somewhere else: its way comes along by the shortest turn from there to the goal.
+    const e = this.limb.end * S;
+    let hx = m[e] - m[u], hy = m[e + 1] - m[u + 1], hz = m[e + 2] - m[u + 2];
+    const h = Math.sqrt(hx * hx + hy * hy + hz * hz) || 1;
+    hx /= h;
+    hy /= h;
+    hz /= h;
+    a4[0] = hy * z - hz * y;
+    a4[1] = hz * x - hx * z;
+    a4[2] = hx * y - hy * x;
+    a4[3] = 1 + hx * x + hy * y + hz * z;
+    quatNormalize(a4, 0);
+    quatApply(from, 0, a4, 0, from, 0);
+    const cx = y * from[2] - z * from[1], cy = z * from[0] - x * from[2], cz = x * from[1] - y * from[0];
+    let turn = Math.atan2(cx * to[0] + cy * to[1] + cz * to[2], from[0] * to[0] + from[1] * to[1] + from[2] * to[2]);
+    if (w > 0 && w < 1) turn += 2 * Math.PI * Math.round((this.round - turn) / (2 * Math.PI));
+    this.round = turn;
+    const c = Math.cos(turn * w), n = Math.sin(turn * w);
+    from[0] = from[0] * c + cx * n;
+    from[1] = from[1] * c + cy * n;
+    from[2] = from[2] * c + cz * n;
   }
   get helping(): number {
     const h = this.help;
@@ -237,6 +305,7 @@ class Arm {
     n.all(this.was);
     n.all(this.before);
     n.all(this.bow);
+    this.round = n.one(this.round);
   }
 }
 
@@ -332,8 +401,14 @@ export class AnimCharacter {
   /** Whether something else moves it now. */
   get driven(): boolean { return this.driver !== null; }
 
-  /** Put it somewhere at once. */
+  /** Put it somewhere at once. A body that something else moves comes back to the animator for it. */
   place(at: AnimSpot, frame: AnimFrame | null = null): void {
+    if (![at.x, at.z, at.yaw, at.y ?? 0].every(Number.isFinite)) throw new RangeError('A place needs numbers');
+    if (this.driver) this.hand(null, 0);
+    this.put(at, frame);
+  }
+
+  private put(at: AnimSpot, frame: AnimFrame | null): void {
     this.carrier = frame;
     this.root[0] = at.x;
     this.root[1] = at.y ?? (frame ? 0 : this.groundAt(at.x, at.z));
@@ -369,6 +444,7 @@ export class AnimCharacter {
   /** Be carried by something from now on, or by nothing. Nobody moves by it. */
   ride(frame: AnimFrame | null, seconds = 0.35): void {
     if (frame === this.carrier) return;
+    if (this.driver) throw new RangeError('Nothing carries a body that something else moves: take it back first');
     this.settle();
     // What the feet stand on, in the world, and then in the new frame.
     for (const l of this.legs) for (const v of [l.was, l.held]) {
@@ -476,6 +552,7 @@ export class AnimCharacter {
 
   /** Go on by `dt` seconds. */
   update(dt: number): void {
+    if (!(dt >= 0 && dt < Infinity)) throw new RangeError('Time goes on by 0 seconds or more');
     const driver = this.driver;
     if (driver && !driver.drive(dt, this.draft) && this.driver === driver) this.hand(null);
     if (!this.driver) this.compose(dt);
@@ -548,7 +625,7 @@ export class AnimCharacter {
   moveRoot(at: AnimSpot): void {
     this.settle();
     world.set(this.at);
-    this.place(at);
+    this.put(at, null);
     // One turn and shift that takes what was measured from the old root to the new one.
     for (let k = 0; k < 3; k++) a3[k] = world[k] - this.at[k];
     for (let k = 0; k < 3; k++) b4[k] = -this.at[3 + k];
@@ -587,10 +664,11 @@ export class AnimCharacter {
   private settle(): void {
     quatYaw(this.root, 3, this.heading);
     if (this.tilt.active) {
-      a3.fill(0);
-      this.tilt.add(a3, 0);
-      quatFromVector(a4, 0, a3, 0);
-      quatMul(this.root, 3, this.root, 3, a4, 0);
+      // In numbers of its own: whoever calls this may still need theirs.
+      lean.fill(0);
+      this.tilt.add(lean, 0);
+      quatFromVector(lean, 0, lean, 0);
+      quatMul(this.root, 3, this.root, 3, lean, 0);
     }
     this.toWorld(this.root, this.at);
   }
@@ -690,7 +768,7 @@ export class AnimCharacter {
       for (const l of this.legs) l.let();
       return;
     }
-    const m = this.model.at;
+    const m = this.model.at, fresh = !this.legs[0].known;
     for (let i = 0; i < this.legs.length; i++) this.standOn(this.legs[i], this.legs[1 - i], dt);
     const w = easeInOut(this.feetIn);
     let sink = 0;
@@ -703,7 +781,7 @@ export class AnimCharacter {
       sink = Math.max(sink, Math.min(0.3 * l.scale, up - Math.sqrt(Math.max(0, far * far - dx * dx - dz * dz))));
     }
     sink *= w;
-    this.sink = dt > 0 ? this.sink + (sink - this.sink) * (1 - Math.exp(-dt / 0.035)) : sink;
+    this.sink = dt > 0 ? this.sink + (sink - this.sink) * (1 - Math.exp(-dt / 0.035)) : fresh ? sink : this.sink;
     if (this.sink > 1e-6) {
       this.draft[1] -= this.sink;
       for (let i = 0; i < this.animator.skeleton.size; i++) m[i * S + 1] -= this.sink;
@@ -711,7 +789,7 @@ export class AnimCharacter {
     for (const l of this.legs) {
       const g = l.goal, e = l.limb.end * S;
       if (Math.abs(g[0] - m[e]) + Math.abs(g[1] - m[e + 1]) + Math.abs(g[2] - m[e + 2]) < 1e-9 && Math.abs(quatHeading(g, 3) - quatHeading(m, e + 3)) < 1e-9) continue;
-      if (!l.limb.bend(this.model, b3)) b3.set(AHEAD);
+      l.limb.hinge(this.model, b3);
       l.limb.soft = 0.025 * w;
       l.limb.solve(this.draft, this.model, g, 0, b3, true);
     }
@@ -738,7 +816,10 @@ export class AnimCharacter {
     const down = high < DOWN * l.scale && vx * vx + vz * vz < SETTLES * SETTLES, lifted = high > LIFTED * l.scale;
     if (l.mode === Foot.Held) {
       const dx = l.held[0] - x, dz = l.held[1] - z, turn = wrapAngle(l.held[2] - yaw), far = Math.sqrt(dx * dx + dz * dz);
-      if (lifted || far > LET_GO * l.scale) {
+      if (fresh && far > LET_GO * l.scale) {
+        // Put down far from under the body, such as by somebody who lies: nobody can stand on it.
+        l.mode = Foot.Free;
+      } else if (lifted || far > LET_GO * l.scale) {
         l.mode = Foot.Free;
         l.drift.begin(dx, dz, turn, -vx, -vz, -vy, 0.22, 0.15);
       } else if ((far > STEP_AT * l.scale || Math.abs(turn) > TURN_AT) && (!other || other.mode === Foot.Held)) {
@@ -924,14 +1005,23 @@ export class AnimCharacter {
     a.place.go(dt);
     a.turn.go(dt);
     if (!a.target && !a.place.active) return;
+    b3[0] = g[0];
+    b3[1] = g[1];
+    b3[2] = g[2];
     a.place.add(g, 0);
+    if (a.place.active) {
+      // On its way it passes ahead of the shoulder, not through it: there the elbow would have to flip.
+      const near = 0.4 * a.limb.length, k = 1 - apart(g, 0, m, a.limb.upper * S) / near;
+      if (k > 0) g[2] += near * easeInOut(k) * easeInOut(Math.min(1, apart(g, 0, b3, 0) / near));
+    }
     a3.fill(0);
     a.turn.add(a3, 0);
     quatFromVector(a4, 0, a3, 0);
     quatMul(g, 3, a4, 0, g, 3);
     // The elbow goes from where the motion points it to where a reaching one hangs.
-    const w = a.limb.bend(this.model, b3) ? a.helping : 1;
-    for (let k = 0; k < 3; k++) b3[k] += (a.pole[k] - b3[k]) * w;
+    a.elbow(this.model, g, c3);
+    a.limb.bend(this.model, c3, b3);
+    a.swingElbow(this.model, g, b3, c3);
     a.limb.soft = 0.06 * a.helping;
     a.limb.solve(this.draft, this.model, g, 0, b3, true);
   }
@@ -1000,10 +1090,12 @@ export class AnimCharacter {
   /** Go on from a save. Whatever carried it, was reached for or looked at comes with `ties`. */
   restore(from: AnimCharacterSave, ties: { frame?: AnimFrame | null; left?: AnimTarget | null; right?: AnimTarget | null; look?: AnimTarget | null } = {}): void {
     if (from.version !== 1) throw new RangeError('This save is of another version');
+    // Looked at first: a save that doesn't fit changes nothing.
+    const now = new Numbers([], false);
+    this.numbers(now);
+    if (!Array.isArray(from.numbers) || from.numbers.length !== now.list.length || !from.numbers.every(Number.isFinite)) throw new RangeError('This save is of another character, or damaged');
     this.animator.restore(from.animator);
-    const n = new Numbers(from.numbers, true);
-    this.numbers(n);
-    if (!n.done) throw new RangeError('This save is of another character');
+    this.numbers(new Numbers(from.numbers, true));
     this.driver = null;
     this.changing = -1;
     this.carrier = ties.frame ?? null;
@@ -1034,7 +1126,6 @@ export class AnimCharacter {
   }
 }
 
-const AHEAD = new Float64Array([0, 0, 1]);
 
 /** A value and its speed, drawn to `goal[k]` without swinging past it, for `goal[2]` seconds. */
 function spring(s: Float64Array, i: number, goal: Float64Array, k: number, seconds: number): void {

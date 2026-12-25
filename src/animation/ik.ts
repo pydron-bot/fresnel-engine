@@ -55,6 +55,8 @@ export class AnimLimb {
   private readonly belowUpper: number[];
   private readonly belowMid: number[];
   private readonly belowEnd: number[];
+  /** The way the middle joint bends, in the first bone's axes: as in the rest pose, or ahead for a limb that is straight there. */
+  private readonly front = new Float64Array([0, 0, 1]);
 
   constructor(private readonly skeleton: AnimSkeleton, upper: string, mid: string, end: string) {
     this.upper = skeleton.bone(upper);
@@ -66,10 +68,16 @@ export class AnimLimb {
     this.belowEnd = skeleton.under(this.end).slice(1);
     const r = skeleton.rest, of = (i: number): number => Math.hypot(r[i * S], r[i * S + 1], r[i * S + 2]);
     this.length = of(this.mid) + of(this.end);
+    const rest = new AnimModel(skeleton);
+    rest.update(r);
+    if (this.off(rest, v3) > 0.02 * this.length) this.front.set(v3);
+    r4.set([0, 0, 0, 1]);
+    quatMulInv(r4, 0, rest.at, this.upper * S + 3, r4, 0);
+    quatApply(this.front, 0, r4, 0, this.front, 0);
   }
 
-  /** The way the middle joint points now, across the line from the first to the last; false when the limb is straight. */
-  bend(model: AnimModel, out: Float64Array): boolean {
+  /** How far the middle joint is off the line from the first to the last, m, and which way. */
+  private off(model: AnimModel, out: Float64Array): number {
     const m = model.at, a = this.upper * S, b = this.mid * S, c = this.end * S;
     let x = m[c] - m[a], y = m[c + 1] - m[a + 1], z = m[c + 2] - m[a + 2];
     const l = Math.sqrt(x * x + y * y + z * z) || 1;
@@ -80,12 +88,24 @@ export class AnimLimb {
     out[0] = bx - x * along;
     out[1] = by - y * along;
     out[2] = bz - z * along;
-    const h = Math.sqrt(out[0] * out[0] + out[1] * out[1] + out[2] * out[2]);
-    if (h < 1e-4) return false;
-    out[0] /= h;
-    out[1] /= h;
-    out[2] /= h;
-    return true;
+    return Math.sqrt(out[0] * out[0] + out[1] * out[1] + out[2] * out[2]);
+  }
+
+  /**
+   * The way a knee points now. It bends one way only: a leg that is straight, or that a change of motion has bent a
+   * little backwards, keeps it in front instead of throwing it from one side to the other.
+   */
+  hinge(model: AnimModel, out: Float64Array): void {
+    this.off(model, out);
+    quatApply(v3, 0, model.at, this.upper * S + 3, this.front, 0);
+    const back = Math.min(0, out[0] * v3[0] + out[1] * v3[1] + out[2] * v3[2]), add = 0.03 * this.length - back;
+    for (let k = 0; k < 3; k++) out[k] += v3[k] * add;
+  }
+
+  /** The way the middle joint points now, and more and more `straight` the nearer the limb is to that. */
+  bend(model: AnimModel, straight: ArrayLike<number>, out: Float64Array): void {
+    const h = this.off(model, out), add = 0.02 * this.length * Math.exp(-h / (0.02 * this.length));
+    for (let k = 0; k < 3; k++) out[k] = (out[k] + straight[k] * add) / (h + add);
   }
 
   /** The last share of its length over which the limb slows down instead of snapping straight. */

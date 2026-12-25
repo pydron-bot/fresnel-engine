@@ -36,7 +36,7 @@ const who = person(names), vehicle = car(), goal = marker();
 const library = makeLibrary(who.asset.dims, who.asset.ground), visit = new Visit(library, who.asset.dims, { x: 4.2, z: -3.4, yaw: -0.7 }), bones = new Bones(library.skeleton.parents);
 scene.add(yard(), vehicle.root, vehicle.door, who.holder, goal.mesh, bones.object);
 
-let time = 1, showBones = false, note = '', noted = 0, cost = 0, saved: { character: AnimCharacterSave; door: number } | null = null;
+let time = 1, showBones = false, note = '', noted = 0, cost = 0, saved: AnimCharacterSave | null = null;
 const say = (text: string): void => {
   note = text;
   noted = performance.now() + 2500;
@@ -59,13 +59,13 @@ const lab = createLab('animation', [
     { id: 'car', label: 'Get in, or out', hotkey: 'KeyE', onClick: inOut }, { id: 'push', label: 'Push', hotkey: 'KeyF', onClick: push }, { id: 'wave', label: 'Wave', hotkey: 'KeyQ', onClick: wave },
     { id: 'save', label: 'Save this moment', hotkey: 'KeyK', onClick: () => {
       if (visit.step !== 'free') return say('Only while nothing else is going on');
-      saved = { character: visit.character.save(), door: visit.door };
+      saved = visit.character.save();
       say('Moment saved');
     } },
     { id: 'back', label: 'Go back to it', hotkey: 'KeyL', onClick: () => {
       if (!saved) return say('Save a moment first');
       if (visit.step !== 'free') return say('Only while nothing else is going on');
-      visit.character.restore(saved.character);
+      visit.goBack(saved);
     } },
   ] },
   { kind: 'toggle', id: 'bones', label: 'Bones', value: false, hotkey: 'KeyG', onChange: (v) => { showBones = v; } },

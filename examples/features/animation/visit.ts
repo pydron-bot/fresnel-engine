@@ -5,7 +5,7 @@
 import { Quaternion, Vector3 } from 'three';
 import { AnimPhysics, buildHumanoidClips, HUMANOID_BODY, humanoidDims, HumanoidPoser, humanoidSkeleton, type BodyPoint, type HumanoidDims, type PoseKey } from 'fresnel-engine/characters';
 import {
-  AnimCharacter, Animator, AnimLibrary, clipOfPoses, type AnimFrame, type AnimGraph, type AnimSpot, type AnimTarget,
+  AnimCharacter, Animator, AnimLibrary, clipOfPoses, type AnimCharacterSave, type AnimFrame, type AnimGraph, type AnimSpot, type AnimTarget,
 } from 'fresnel-engine/experimental';
 
 export const WALK = 1.3;
@@ -101,6 +101,24 @@ export function makeLibrary(dims: HumanoidDims, ground: readonly BodyPoint[] = [
   });
 }
 
+type Point = { x: number; z: number };
+const CORNERS: Point[] = [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([x, z]) => ({ x: x * (CAR.width / 2 + 0.6), z: z * (CAR.length / 2 + 0.6) }));
+const apart = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.z - b.z);
+/** Whether the straight way from one place to another keeps a shoulder's breadth from the car. */
+function clear(a: Point, b: Point): boolean {
+  let from = 0, to = 1;
+  for (const [p, q, most] of [[a.x, b.x, CAR.width / 2 + 0.35], [a.z, b.z, CAR.length / 2 + 0.35]]) {
+    if (p === q) {
+      if (Math.abs(p) >= most) return true;
+      continue;
+    }
+    const s = (-most - p) / (q - p), t = (most - p) / (q - p);
+    from = Math.max(from, Math.min(s, t));
+    to = Math.min(to, Math.max(s, t));
+  }
+  return from >= to;
+}
+
 export type Step = 'walk' | 'reach' | 'open' | 'board' | 'seated' | 'alight' | 'close' | 'free' | 'body';
 
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
@@ -125,7 +143,13 @@ export class Visit {
   constructor(library: AnimLibrary, readonly dims = humanoidDims(), start: AnimSpot = { x: 5, z: -4.5, yaw: -0.6 }) {
     this.animator = new Animator(library, GRAPH);
     this.character = new AnimCharacter(this.animator, { body: HUMANOID_BODY });
-    this.physics = new AnimPhysics(this.character, { standing: 'ground', proportions: { height: dims.h } });
+    this.physics = new AnimPhysics(this.character, {
+      standing: 'ground', proportions: { height: dims.h },
+      world: { boxes: [
+        { cx: 0, cy: 0.52, cz: 0, hx: CAR.width / 2, hy: 0.36, hz: CAR.length / 2 },
+        { cx: 0, cy: 1.12, cz: -0.35, hx: CAR.width / 2 - 0.15, hy: 0.24, hz: 1.05 },
+      ] },
+    });
     this.car = { position: new Vector3(0, 0, 0), quaternion: new Quaternion() };
     this.handle = { x: 0.05, y: CAR.handle.y, z: CAR.handle.z - CAR.hinge.z, on: this.leaf };
     this.character.place(start);
@@ -144,7 +168,14 @@ export class Visit {
 
   /** Walk to a place, when nothing else is going on. */
   walkTo(x: number, z: number, speed = WALK): void {
-    if (this.step === 'free') this.wanted = { x, z, speed };
+    if (this.step !== 'free') return;
+    // A place in or right at the car is beside it.
+    const w = CAR.width / 2 + 0.5, l = CAR.length / 2 + 0.5;
+    if (Math.abs(x) < w && Math.abs(z) < l) {
+      if (w - Math.abs(x) < l - Math.abs(z)) x = x < 0 ? -w : w;
+      else z = z < 0 ? -l : l;
+    }
+    this.wanted = { x, z, speed };
   }
 
   /** N·s, in the world. */
@@ -154,6 +185,13 @@ export class Visit {
     this.animator.set('speed', 0);
     this.physics.push({ x, y: 0, z });
     this.go('body');
+  }
+
+  /** Go on from a moment saved while nothing else was going on. */
+  goBack(to: AnimCharacterSave): void {
+    this.character.restore(to);
+    this.wanted = null;
+    this.go('free');
   }
 
   private go(step: Step): void {
@@ -176,9 +214,25 @@ export class Visit {
     this.leaf.position.copy(CAR.hinge).applyQuaternion(this.car.quaternion).add(this.car.position);
   }
 
+  /** Where to walk to first on the way to a place on the ground, so as not to walk through the car, and how far it is from there. */
+  private way(x: number, z: number): { x: number; z: number; more: number } {
+    const c = this.character, to = { x, z }, from = { x: c.x, z: c.z };
+    if (clear(from, to)) return { x, z, more: 0 };
+    let best = { x, z, more: 0 }, least = Infinity;
+    for (const p of CORNERS) {
+      if (!clear(from, p)) continue;
+      const more = Math.min(clear(p, to) ? apart(p, to) : Infinity, ...CORNERS.filter((q) => clear(p, q) && clear(q, to)).map((q) => apart(p, q) + apart(q, to)));
+      if (apart(from, p) + more < least) {
+        least = apart(from, p) + more;
+        best = { ...p, more };
+      }
+    }
+    return best;
+  }
+
   /** Walks toward a place; true when it is `near` or closer. */
   private steer(x: number, z: number, cruise: number, near: number, dt: number): boolean {
-    const c = this.character, dx = x - c.x, dz = z - c.z, far = Math.hypot(dx, dz);
+    const c = this.character, first = this.way(x, z), dx = first.x - c.x, dz = first.z - c.z, far = Math.hypot(dx, dz) + first.more;
     if (far <= near) return true;
     const off = wrap(Math.atan2(dx, dz) - c.yaw);
     const speed = Math.min(cruise, 0.5 + Math.max(0, far - near) * 1.6) * Math.max(0, Math.cos(Math.min(Math.PI / 2, Math.abs(off) * 1.1)));
@@ -192,6 +246,7 @@ export class Visit {
     this.time += dt;
     switch (this.step) {
       case 'free':
+        this.moveDoor(dt, 0);
         if (this.wanted && this.steer(this.wanted.x, this.wanted.z, this.wanted.speed, 0.15, dt)) {
           this.wanted = null;
           a.set('speed', 0);

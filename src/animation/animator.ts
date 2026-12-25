@@ -9,7 +9,7 @@
  */
 import { compileGraph, type AnimGraph, type AnimParams, type GraphPlan, type LayerPlan, type NodePlan, type StatePlan } from './graph';
 import { addTravel, sampleMotion, travelOf, type AnimLibrary, type AnimTravel } from './motion';
-import { addPose, AnimOffset, blendPose, easeInOut, type AnimPose, type AnimSkeleton } from './pose';
+import { addPose, AnimOffset, blendPose, blendSided, easeInOut, type AnimPose, type AnimSkeleton } from './pose';
 
 export interface AnimEvent {
   readonly layer: string;
@@ -37,6 +37,7 @@ export interface AnimatorSave {
     readonly out: number[];
     readonly before: number[];
     readonly h: number;
+    readonly sides: number[];
   }[];
 }
 
@@ -84,6 +85,9 @@ class LayerRun {
   h = 0;
   ready = false;
 
+  /** Per bone of an upper layer: how it was turned against the ones below, four numbers. A last one of 0: not known. */
+  readonly sides: Float64Array;
+
   readonly weights: Float64Array;
   readonly rates: Float64Array;
   readonly shares: Float64Array;
@@ -100,6 +104,7 @@ class LayerRun {
     this.rates = new Float64Array(plan.maxLeaves);
     this.shares = new Float64Array(plan.maxLeaves);
     this.offset = new AnimOffset(bones);
+    this.sides = new Float64Array(plan.mask && !plan.add ? plan.mask.length * 4 : 0);
     this.deepWeight = new Float64Array(plan.depth + 1);
     this.deepRate = new Float64Array(plan.depth + 1);
     this.out = run.skeleton.pose();
@@ -526,6 +531,7 @@ export class Animator<P extends AnimParams = AnimParams> {
       }
       if (l.visible <= 0) {
         l.ready = false;
+        l.sides.fill(0);
         continue;
       }
       l.evaluate(dt);
@@ -595,7 +601,7 @@ export class Animator<P extends AnimParams = AnimParams> {
         show: [l.show[0], l.show[1], l.show[2], l.show[3]],
         offset: [l.offset.time, l.offset.seconds, l.offset.active ? [...l.offset.data] : []],
         carry: [l.carry[0], l.carry[1], l.carry[2]], speed: [l.speed[0], l.speed[1], l.speed[2]],
-        out: l.ready ? [...l.out] : [], before: l.ready ? [...l.before] : [], h: l.h,
+        out: l.ready ? [...l.out] : [], before: l.ready ? [...l.before] : [], h: l.h, sides: [...l.sides],
       })),
     };
   }
@@ -603,6 +609,15 @@ export class Animator<P extends AnimParams = AnimParams> {
   /** Go on from a save of an animator with the same graph and skeleton. */
   restore(from: AnimatorSave): void {
     if (from.version !== 1 || from.shape !== this.plan.shape) throw new RangeError('This save is of another graph, skeleton or version');
+    // Looked at first: a save that doesn't fit changes nothing.
+    const list = (a: unknown, n: number, none = false): boolean => Array.isArray(a) && (a.length === n || (none && !a.length)) && a.every(Number.isFinite);
+    const fits = list(from.params, this.values.length) && Array.isArray(from.layers) && from.layers.length === this.layers.length && from.layers.every((s, i) => {
+      const l = this.layers[i], n = this.pose.length;
+      return [s.state, s.shown].every((v) => Number.isInteger(v) && v >= -1 && v < l.plan.states.length) && list([s.phase, s.passed, s.h], 3) && list(s.clocks, l.clocks.length) &&
+        list(s.slots, l.slots.length) && list(s.show, l.show.length) && Array.isArray(s.offset) && list(s.offset.slice(0, 2), 2) && list(s.offset[2], l.offset.data.length, true) &&
+        list(s.carry, l.carry.length) && list(s.speed, l.speed.length) && list(s.out, n, true) && list(s.before, s.out.length) && list(s.sides, l.sides.length);
+    });
+    if (!fits) throw new RangeError('This save is damaged');
     this.values.set(from.params);
     this.travel.x = this.travel.z = this.travel.yaw = 0;
     from.layers.forEach((s, i) => {
@@ -625,6 +640,7 @@ export class Animator<P extends AnimParams = AnimParams> {
         l.before.set(s.before);
       }
       l.h = s.h;
+      l.sides.set(s.sides);
       l.weigh();
     });
     // The pose shown when it was saved, from the layers' own.
@@ -637,7 +653,7 @@ export class Animator<P extends AnimParams = AnimParams> {
     if (l.visible <= 0) return;
     const k = l.visible * (l.plan.weightParam >= 0 ? Math.min(1, Math.max(0, this.values[l.plan.weightParam])) : l.plan.weight);
     const mask = l.plan.mask ?? undefined;
-    if (!l.plan.add) return blendPose(this.pose, l.out, k, mask);
+    if (!l.plan.add) return mask ? blendSided(this.pose, l.out, k, mask, l.sides) : blendPose(this.pose, l.out, k);
     l.sample(0, this.next, true);
     addPose(this.pose, l.out, this.next, k, mask);
   }

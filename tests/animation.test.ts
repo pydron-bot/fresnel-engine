@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { AnimationClip, AnimationMixer, Euler, Quaternion, QuaternionKeyframeTrack, Vector3, VectorKeyframeTrack } from 'three';
+import { AnimationClip, AnimationMixer, Bone, Euler, Group, type Object3D, Quaternion, QuaternionKeyframeTrack, Vector3, VectorKeyframeTrack } from 'three';
 import { BVHLoader } from 'three/examples/jsm/loaders/BVHLoader.js';
 import {
   AnimCharacter, Animator, AnimLibrary, AnimModel, AnimSkeleton, retargetClip, type AnimatorSave, type AnimGraph, type AnimPose,
@@ -399,6 +399,40 @@ describe('changes', () => {
     expect(w.change, w.where).toBeLessThan(own + 5);
   });
 
+  it('never throw a hand, an elbow or a knee, whatever is asked in the middle of what, at any frame rate', () => {
+    const mixes: [string, string[]][] = [
+      ['motions', ['speed', 'stop', 'wave', 'seated', 'go']], ['carried', ['speed', 'stop', 'ride']], ['hands', ['reach', 'let']], ['forces', ['speed', 'stop', 'push', 'release']],
+      ['all', ['speed', 'stop', 'wave', 'seated', 'go', 'ride', 'look', 'feet', 'glide', 'push', 'release']],
+    ];
+    for (const [mix, kinds] of mixes) for (const dt of [1 / 30, 1 / 60, 1 / 144]) for (let seed = 1; seed <= 6; seed++) {
+      const random = seeded(seed * 7919), c = person(), a = c.animator as Animator<Params>, w = new Watch(), body = new AnimPhysics(c, { standing: 'ground', proportions: { height: dims.h } });
+      const car = { position: new Vector3(), quaternion: new Quaternion() };
+      for (let t = 0; t < 8; t += dt) {
+        car.position.set(3 * Math.sin(t), 0.02 * Math.sin(3 * t), 2 * Math.cos(t));
+        car.quaternion.setFromAxisAngle(new Vector3(0.005, 1, 0).normalize(), t * 0.4);
+        if (random() < 2.5 * dt) {
+          const kind = kinds[Math.floor(random() * kinds.length)], n = random(), m = random(), side = n < 0.5 ? 'left' : 'right';
+          const ahead = 0.15 + 0.4 * m, out = (n < 0.5 ? 1 : -1) * (0.6 * random() - 0.1);
+          if (kind === 'speed') a.set('speed', n * 5.5);
+          else if (kind === 'stop') a.set('speed', 0);
+          else if (kind === 'wave' || kind === 'seated') a.set(kind, n < 0.5);
+          else if (kind === 'go') a.go('ground', { fade: 0.2 });
+          else if (kind === 'reach') c.reach(side, { x: c.x + ahead * Math.sin(c.yaw) + out * Math.cos(c.yaw), y: 0.6 + random(), z: c.z + ahead * Math.cos(c.yaw) - out * Math.sin(c.yaw) }, 0.3 + 0.3 * m);
+          else if (kind === 'let') c.reach(side, null);
+          else if (kind === 'ride' && !c.driven) c.ride(c.frame ? null : car);
+          else if (kind === 'look') c.look(m < 0.3 ? null : { x: c.x + 3 * n - 1.5, y: 1, z: c.z + 2 });
+          else if (kind === 'feet') c.feet = n < 0.7;
+          else if (kind === 'glide' && !c.driven) c.glide(c.frame ? { x: n, z: m, yaw: 6 * m } : { x: c.x + n - 0.5, z: c.z + m - 0.5, yaw: 6 * m }, 0.4 + m);
+          else if (kind === 'push') body.push({ x: 50 * n - 25, y: 0, z: 50 * m - 25 });
+          else if (kind === 'release') body.release();
+        }
+        c.update(dt);
+        w.see(c.worldPose(), dt);
+      }
+      expect(w.change, `${mix} at ${Math.round(1 / dt)}, run ${seed}: ${w.where}`).toBeLessThan(9);
+    }
+  }, 60_000);
+
   it('carry the speed over the ground along', () => {
     const a = new Animator(library, GRAPH);
     a.set('speed', WALK);
@@ -445,6 +479,24 @@ describe('repeating and saving', () => {
       expect(back.pose).toEqual(plain.pose);
     }
     expect(changing).toBeGreaterThan(40);
+  });
+
+  it('changes nothing when a save doesn’t fit', () => {
+    const c = person(), a = c.animator as Animator<Params>;
+    a.set('speed', 2);
+    for (let i = 0; i < 40; i++) c.update(DT);
+    const good = JSON.parse(JSON.stringify(c.save())), text = JSON.stringify(good), edit = (f: (s: typeof good) => void): typeof good => {
+      const s = JSON.parse(text);
+      f(s);
+      return s;
+    };
+    for (const bad of [
+      edit((s) => s.numbers.pop()), edit((s) => s.numbers.push(0)), edit((s) => { s.numbers[3] = null; }), edit((s) => { delete s.numbers; }), edit((s) => { s.animator.layers[0].state = 40; }),
+      edit((s) => { s.animator.layers[1].clocks = []; }), edit((s) => { s.animator.params = [1]; }), edit((s) => { s.animator.layers[0].out.length = 9; }), edit((s) => { s.version = 2; }),
+    ]) expect(() => c.restore(bad)).toThrow(RangeError);
+    expect(JSON.stringify(c.save())).toBe(text);
+    c.restore(good);
+    expect(JSON.stringify(c.save())).toBe(text);
   });
 
   it('goes on exactly like the one that was never saved', () => {
@@ -572,6 +624,23 @@ describe('hands, feet and eyes', () => {
 });
 
 describe('places', () => {
+  it('put somebody down who is under forces, and say no to what cannot be', () => {
+    const c = person(), body = new AnimPhysics(c, { standing: 'ground', proportions: { height: dims.h } }), car = { position: new Vector3(), quaternion: new Quaternion() }, hips = new Vector3();
+    c.update(DT);
+    body.push({ x: 60, y: 0, z: 0 });
+    for (let i = 0; i < 30; i++) c.update(DT);
+    expect(() => c.ride(car)).toThrow(/take it back/);
+    c.place({ x: 10, z: -4, yaw: 1 });
+    c.update(DT);
+    expect(c.driven).toBe(false);
+    expect(c.boneAt('hips', hips).distanceTo(new Vector3(10, dims.hipY, -4))).toBeLessThan(0.1);
+    const was = c.worldPose();
+    for (const dt of [NaN, -1, Infinity]) expect(() => c.update(dt)).toThrow(/Time/);
+    expect(() => c.place({ x: NaN, z: 0, yaw: 0 })).toThrow(/place/);
+    for (let i = 0; i < 20; i++) c.update(0);
+    expect(c.worldPose()).toEqual(was);
+  });
+
   it('a glide ends exactly there, also with a motion that travels, and at any frame rate', () => {
     for (const hz of [24, 60, 144]) {
       const c = person();
@@ -732,6 +801,71 @@ describe('retargeting', () => {
     }
   });
 
+  it('goes to a skeleton that shares nothing with ours but two arms and two legs, and back to a child', () => {
+    // As bought ones often are: lying on its back in centimetres under a node that turns and shrinks it, arms spread,
+    // every bone rolled another way, with shoulders, toes and a longer back, and long legs.
+    const plain = humanoidSkeleton(dims), rest = new AnimModel(plain), random = seeded(77);
+    rest.update(plain.rest);
+    const spot = (n: string): Vector3 => new Vector3().fromArray(rest.at as unknown as number[], plain.bone(n) * S);
+    const tall = (v: Vector3): Vector3 => v.setY(v.y < dims.hipY ? v.y * 1.2 : v.y + dims.hipY * 0.2);
+    const at: [name: string, parent: string | null, ours: string | null, place: Vector3][] = [['mixamorigHips', null, 'hips', tall(spot('hips'))]];
+    const put = (name: string, parent: string, ours: string | null, place: Vector3): void => { at.push([`mixamorig${name}`, `mixamorig${parent}`, ours, place]); };
+    put('Spine', 'Hips', null, tall(spot('spine').lerp(spot('hips'), 0.5)));
+    put('Spine1', 'Spine', 'spine', tall(spot('spine')));
+    put('Spine2', 'Spine1', 'chest', tall(spot('chest')));
+    put('Neck', 'Spine2', 'neck', tall(spot('neck')));
+    put('Head', 'Neck', 'head', tall(spot('head')));
+    for (const [side, k, n] of [['Left', 'L', 1], ['Right', 'R', -1]] as const) {
+      const shoulder = tall(spot(`upperArm${k}`)), upper = spot(`upperArm${k}`).distanceTo(spot(`lowerArm${k}`)), lower = spot(`lowerArm${k}`).distanceTo(spot(`hand${k}`));
+      put(`${side}Shoulder`, 'Spine2', null, shoulder.clone().setX(0.04 * n));
+      put(`${side}Arm`, `${side}Shoulder`, `upperArm${k}`, shoulder);
+      put(`${side}ForeArm`, `${side}Arm`, `lowerArm${k}`, shoulder.clone().setX(shoulder.x + upper * n));
+      put(`${side}Hand`, `${side}ForeArm`, `hand${k}`, shoulder.clone().setX(shoulder.x + (upper + lower) * n));
+      put(`${side}UpLeg`, 'Hips', `thigh${k}`, tall(spot(`thigh${k}`)));
+      put(`${side}Leg`, `${side}UpLeg`, `shin${k}`, tall(spot(`shin${k}`)));
+      put(`${side}Foot`, `${side}Leg`, `foot${k}`, tall(spot(`foot${k}`)));
+      put(`${side}ToeBase`, `${side}Foot`, null, tall(spot(`foot${k}`)).add(new Vector3(0, -0.05, 0.13)));
+    }
+    const top = new Group(), made = new Map<string, Object3D>();
+    top.name = 'Armature';
+    top.rotation.x = Math.PI / 2;
+    top.scale.setScalar(0.01);
+    top.updateMatrixWorld(true);
+    for (const [name, parent, , place] of at) {
+      const b = new Bone(), on = parent ? made.get(parent)! : top;
+      b.name = name;
+      on.add(b);
+      b.quaternion.setFromEuler(new Euler(random() * 6, random() * 6, random() * 6));
+      b.position.copy(on.worldToLocal(place.clone()));
+      b.updateMatrixWorld(true);
+      made.set(name, b);
+    }
+    const theirs = AnimSkeleton.from(top), clip = buildHumanoidClips(dims, []).find((c) => c.name === 'Walk')!;
+    const map = humanoidRetarget(theirs).bones, name = (n: string): string => map[n];
+    expect(Object.fromEntries(at.filter((b) => b[2]).map((b) => [b[2], b[0]]))).toEqual(map);
+    const there = retargetClip(plain, clip, theirs, {
+      bones: Object.fromEntries(Object.entries(map).map(([a, b]) => [b, a])), hips: name('hips'),
+      limbs: Object.values(HUMANOID_LIMBS).map((l) => l.map(name) as [string, string, string]), feet: [HUMANOID_LIMBS.legL, HUMANOID_LIMBS.legR].map((l) => l.map(name) as [string, string, string]),
+    });
+    const child = humanoidSkeleton(humanoidDims({ height: 0.75 })), back = retargetClip(theirs, there, child, humanoidRetarget(theirs));
+    const poses = ([[plain, clip], [theirs, there], [child, back]] as const).map(([sk, c]) => ({
+      a: new Animator(new AnimLibrary(sk, [c]), { params: {}, layers: [{ name: 'a', start: 's', states: { s: { motion: 'Walk' } } }] }), m: new AnimModel(sk),
+    }));
+    const way = (m: AnimModel, a: string, b: string): Vector3 => new Vector3().fromArray(m.at as unknown as number[], m.skeleton.bone(b) * S).sub(new Vector3().fromArray(m.at as unknown as number[], m.skeleton.bone(a) * S)).normalize();
+    let worst = 0;
+    for (let i = 0; i < 90; i++) {
+      for (const p of poses) {
+        p.a.update(DT);
+        p.m.update(p.a.pose);
+      }
+      for (const [a, b] of [['thighL', 'shinL'], ['shinL', 'footL'], ['thighR', 'shinR'], ['shinR', 'footR'], ['upperArmL', 'lowerArmL'], ['lowerArmL', 'handL'], ['upperArmR', 'lowerArmR'], ['chest', 'neck'], ['neck', 'head']]) {
+        const want = way(poses[0].m, a, b);
+        worst = Math.max(worst, want.angleTo(way(poses[1].m, name(a), name(b))), want.angleTo(way(poses[2].m, a, b)));
+      }
+    }
+    expect(worst, 'rad between the same limb on the three').toBeLessThan(0.2);
+  });
+
   it('lays hanging arms along spread ones', () => {
     // The same person with a T for a rest pose and rolled arm bones.
     const roll = new Quaternion().setFromEuler(new Euler(0, 0.9, 0)), t = new Quaternion().setFromEuler(new Euler(0, 0, Math.PI / 2)).multiply(roll);
@@ -795,6 +929,28 @@ describe('the visit to the car', () => {
     }
     const hips = library.skeleton.bone('hips') * S;
     expect(run.end[hips + 1]).toBeGreaterThan(0.85);
+  });
+
+  it('walks round the car, not through it, from any side', () => {
+    for (let k = 0; k < 12; k++) {
+      const at = (k * Math.PI) / 6, v = new Visit(library, dims, { x: 5 * Math.sin(at), z: 5 * Math.cos(at), yaw: at });
+      const outside = (): void => {
+        const { x, z } = v.character;
+        expect(Math.abs(x) < 1.1 && Math.abs(z) < 2.3, `${x.toFixed(2)}, ${z.toFixed(2)} from ${k}`).toBe(false);
+      };
+      v.walkTo(-5 * Math.sin(at), -5 * Math.cos(at), RUN);
+      for (let i = 0; i < 700; i++) {
+        v.update(DT);
+        outside();
+      }
+      expect(Math.hypot(v.character.x + 5 * Math.sin(at), v.character.z + 5 * Math.cos(at))).toBeLessThan(0.4);
+      v.enter();
+      for (let i = 0; i < 1200 && v.step === 'walk'; i++) {
+        v.update(DT);
+        outside();
+      }
+      expect(v.step).toBe('reach');
+    }
   });
 
   it('comes to the same end at 30 and 120 frames a second', () => {

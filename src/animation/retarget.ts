@@ -108,7 +108,7 @@ export function retargetClip(source: AnimSkeleton, clip: AnimationClip, target: 
     }
     for (const l of feet) {
       const e = l.end * S, s = from[l.end] * S;
-      if (!l.bend(model, pole)) pole.set([0, 0, 1]);
+      l.hinge(model, pole);
       for (let k = 0; k < 3; k++) goal[k] = our[e + k] + (t[s + k] - their[s + k]) * scale;
       l.solve(pose, model, goal, 0, pole);
     }

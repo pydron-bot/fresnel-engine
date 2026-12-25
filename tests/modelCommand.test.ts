@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -10,7 +11,7 @@ const dir = mkdtempSync(join(tmpdir(), 'fresnel-model-')), root = resolve(import
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 const run = (...args: string[]): Promise<{ code: number; out: string }> =>
   new Promise((done) => {
-    execFile(process.execPath, [join(root, 'node_modules/vite-node/vite-node.mjs'), join(root, 'scripts/import-model.ts'), '--', ...args], { cwd: root }, (e, out, err) => done({ code: e ? Number(e.code) : 0, out: out + err }));
+    execFile(process.execPath, [createRequire(import.meta.url).resolve('vite-node/vite-node.mjs'), join(root, 'scripts/import-model.ts'), '--', ...args], { cwd: root }, (e, out, err) => done({ code: e ? Number(e.code) : 0, out: out + err }));
   });
 
 describe('npm run model', () => {
