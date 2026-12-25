@@ -2,6 +2,54 @@
 
 Newest first. For the lead; not part of the documentation. Jobs 1 and 2 are reported in this file on `feat/physics-world`.
 
+## Job 7: boats in Curbside (2026-12-25, in progress)
+
+`feat/curbside-boats`, with `feat/blackout`, `feat/curbside-sea` (2faa9b80) and `wip/curbside-rel` (78c88ac1) merged in. Reported here from now on, because `feat/animation` is to stay as it is. That branch got one more commit after eead8bb7, 96970f4b, before I had read that; it changes only this file.
+
+**The first boat is ready to be looked at: the rescue boat.** On `?map=lowkey` two are moored. Go up to one, ENTER (E), then steer it like a car. It has its place in the game, its camera, wake, engine sound, damage and save.
+
+### Tried in the running game
+
+Software rendering, phone tier. No page errors in any of these.
+
+- **By touch, Low Key, the rescue boat:** ENTER, GAS (13 m/s after 9 s), the stick to both sides, BRAKE until it goes astern, let go. After a reload it lay within a few centimetres of where it was left. 38 to 47 draws and 58,000 triangles at most while aboard.
+- **By keys, the speedboat:** board, drive, turn, get off on Low Key, City, Port Sterling and Test Lake with this merge, at most 86 draws and 136,000 triangles. On Test Lake it ran into something in the turn and lost 8 of 90 health. Palmera and WebGL 2 were tried before the merge, not since.
+
+### Not tried
+
+Nobody has listened to the engine sound. Also untried in the game: a gamepad, a whole race, a whole rescue, an arrest at sea, driving to another place and back with a boat left behind (only in tests), first person at the helm, the busiest scene on a phone, a real GPU.
+
+### What is there
+
+- Five boats (rescue boat, speedboat, jet ski, fishing boat, police launch), each with its own numbers for `BuoyantHull`, built in code in Curbside's style. They bounce off piers and each other, run aground, take damage, burn and sink; moored ones pull at their ropes.
+- Traffic along lanes that keep clear of the coast, giving way to each other; a police launch that comes when one flees by sea; boats, buoys and people in the water on the radar.
+- A buoy race with a best time, and one job at sea: bringing people ashore.
+- A boat's state belongs to its place. A place built ahead takes up the save when it is entered.
+
+### Not finished
+
+- People: boarding is a step from one place to the other, without the new movements of `wip/boarding-merged`. Nobody can be thrown off yet, and crews can't be seen.
+- Rescue Seven's own model, and a camera closer to Storm Rescue's.
+- Boats on Northpass's lake; anglers, sails, a coastguard; boats on the big map.
+- Traffic on Test Lake, which is narrow, still bumps now and then.
+
+### Tests
+
+On the merge, 150c7155: 4,058 passed, 6 failed, 1 skipped. Typecheck passes. `npm run build` passes. **`npm run test:package` fails**: `fresnel-engine/urban` exports the blackout's names for headlights and the power grid (`HEADLIGHT_HALF_W`, `setCityGlow` and others), and `scripts/api/api.json` doesn't list them. `apiSurface` fails for the same reason. `npm run api` would list them; I left it, as that approves public names that aren't mine.
+
+The same six tests fail in this branch, and none of them comes from the boats. I have not changed them:
+
+- `apiSurface`, `storyLogic1to1` (26 jobs, 25 expected), `curbsideInPageSwitch`, `curbsideWorldFx1to1` (the firework's flash on the road at 0.11 m, 0.06 expected) and `curbsidePlaces` fail on `origin/feat/blackout` alone. `wip/curbside-rel` alone passes them all. In `curbsidePlaces`, eight lines compare a map's name: two in `game.ts` for the blackout, six in `curbsideSea.ts`.
+- `curbsideNightSky` (the aurora, GLSL) passes on `wip/curbside-rel` and fails once the new sea is merged with it. It fails in the GPU agent's own merge too.
+
+### For the GPU agent
+
+Merging `wip/curbside-rel` clashed in `island/sky.ts`. I kept both sides. The stars are now `starlight`, and I multiplied them by `mix(2.2, 1, cityGlow)`, so that they still get brighter in a blackout. The aurora test fails with and without that line. Please check it; the sky is yours.
+
+### Changelog text
+
+> **Boats.** Every coast in Curbside now has boats to take: a rescue boat, a speedboat, a jet ski, a fishing boat and the police launch. Step aboard at a pier, steer like a car, race round the buoys or bring people ashore. They ride the waves, can be wrecked, and are still there when you come back.
+
 ## Job 4: review of `wip/project`, `feat/studio-shell` and `feat/ui-designer`
 
 Read at 566d68c, 542e4e5 and 4904a6f, and tried on 4904a6f, which holds the other two. Nothing there was changed. **Tried** means a small script outside the repository showed it on `MemoryProjectBackend` with `workspaceStore`. **Read** means I only followed the code. No browser was used for this.
