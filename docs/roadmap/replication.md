@@ -110,9 +110,11 @@ Two of 25 seeds I tried had a larger correction while driving, 0.33 m and 1.1 m:
 | 32 | 400 | 79 | 2.5 ms | 5.4 ms | 3.4 kB/s | 0.4 kB/s |
 | 64 | 1,000 | 182 | 10.9 ms | 17.2 ms | 7.4 kB/s | 0.4 kB/s |
 
-Three runs differed by up to a third. A tick may take 16.7 ms at 60 a second, and your game needs a share of it, so the last row is the limit. Most of it is asking who gets to know what, players times things. Bytes are messages only: what the connection adds to each of them comes on top.
+Three runs there differed by up to a third. A quiet core of a newer EPYC took 0.2, 1.8 and 7.8 ms. A tick may take 16.7 ms at 60 a second, and your game needs a share of it, so the last row is the limit. Most of it is asking who gets to know what, players times things. Bytes are messages only: what the connection adds to each of them comes on top.
 
 `npx vitest run tests/netHostile.test.ts` sends what no client should, cut short, bent and out of order, and then plays whole games at random with fixed seeds, after which everybody must have the same picture.
+
+A player's side adds 6 kB to a page (compressed, with what it needs of the components), and a game that doesn't import it gets none of it.
 
 ## Not there
 
