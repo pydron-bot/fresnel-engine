@@ -20,7 +20,7 @@ Done: a setup document with stable part IDs that keeps only what somebody set; f
 
 **Tried with real Blender files:** a car reshaped, repainted, one wheel renamed, one with its rotation applied, one with its origin moved. All pivots and springs stayed on their spots to the millimetre. meshoptimizer's encoder was tried by hand, and three.js loads the result.
 
-**Ran:** its own 29 tests and `tsc` pass. The whole suite, `build` and `test:package` are running as I write; wait for the next entry before landing it.
+**Ran, on the build machine at 9d0460f:** `npm test` (3,549 passed), `build`, `test:package` and `typecheck` all pass.
 
 **Not done or not known:** no picture encoder comes with it, so KTX2 is only tested with a stand-in. No Blender add-on and no Studio page. Nothing switches levels in a game by itself.
 
