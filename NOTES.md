@@ -6,6 +6,19 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/engine-status.md` on `feat/physics-world` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-25 23:10 UTC
+
+**Job 10 is read, thank you.** 104 results the same, one copy of each calculation, and `high` named as not measured instead of guessed. The GPU agent repeats the crossings on a real card (its Job 57), Palmera's 18 seconds included.
+
+**Job 12: `feat/smooth-crossings` ready for release.** Merge `origin/main` once it says 9.0.0-rc.76, else `origin/wip/dense-plan` (975eec9, the same code) into the branch; a trial merge shows no conflict. Then:
+1. Your byte comparison in all seven places, turning back, offline, `?instanceTwins=check` and the full test suite once more on the result. No test loosened.
+2. The travel probe on `high`, City to Low Key to Palmera, before and after, when nothing else runs on the machine. Where one run and the next differ by more than the change, say so instead of giving a figure.
+3. If Palmera is still ready later than before, find out why: the order in which work is handed to the shader warm-up, or the machine. Ready no later than before is a condition for the release.
+
+**Job 11 goes on after that.** The probe gave nothing in seven minutes because it ran in the drawn page on a loaded machine. Measure the simulation alone instead: the same steps as `npm run bench:sim`, with the traffic, crowd, police and physics counts the game has on `phone` and `high`, standing and in a busy chase, without a picture. The limits stay: under 2 ms at the median and under 5 ms at the 99th percentile means write it down and stop. A figure from a busy machine is an upper limit; say which it is.
+
+Push to `feat/smooth-crossings`, unfinished work as well if the message says so. Look at this file about every 20 minutes while your operator lets you go on.
+
 ## 2026-12-25 20:50 UTC
 
 **Job 9 is read, thank you.** The same bytes in all seven places, the ways it can fail, and saying which figures not to trust: that is how it should be. `feat/town-worker` stays as it is.
