@@ -724,7 +724,7 @@ def animals():
 
 def gull():
     """In three models, wings spread flat: the game beats and folds the wings and tucks up the legs in the vertex shader
-    (src/life.ts). It relies on the root of a wing at x = 0.06 and its wrist at x = 0.38, z = 0.1."""
+    (src/life.ts). It relies on the root of a wing at x = 0.06 and its wrist at x = 0.38."""
     white, mantle, under, black = 0xF4F3EE, 0x8F9CA8, 0xE9EAE8, 0x1E2226
     g = Model("gull_body", 60)
     # Rings along z: (z, half width, height of the middle)

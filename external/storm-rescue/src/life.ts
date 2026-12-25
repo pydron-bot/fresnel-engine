@@ -45,7 +45,7 @@ class GullFlock {
     const at: N = attribute('aAt', 'vec4'), turn: N = attribute('aTurn', 'vec4'), wing: N = attribute('aWing', 'vec4'), legs: N = attribute('aLegs', 'float');
     const paint: N = attribute('color', 'vec4'), isWing: N = step(0.5, paint.w).mul(step(paint.w, 1.5)), isLeg: N = step(1.5, paint.w);
     const rotate = (v: N): N => v.add(cross(turn.xyz, cross(turn.xyz, v).add(v.mul(turn.w))).mul(2));
-    const ROOT = 0.06, WRIST = 0.38, WRIST_Z = 0.1;
+    const ROOT = 0.06, WRIST = 0.38;
     const p: N = positionGeometry, n: N = attribute('normal', 'vec3'), side: N = p.x.sign();
     // Worked out for a wing on the left; the right one is its mirror image.
     const spread = p.x.abs(), along = spread.sub(ROOT).div(0.85), hand = smoothstep(WRIST - 0.02, WRIST + 0.02, spread);
