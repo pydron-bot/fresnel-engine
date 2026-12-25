@@ -1501,21 +1501,23 @@ export class GamePipeline {
     // on a Quadro P1000 (tier change trace, docs/tier-freeze-trace).
     const start = performanceNow();
     const deadline = start + budgetMs;
-    let prepared = 0;
+    // Count completed (settled) objects rather than entered ones: an outer pass (post quad, shadow caster) enters
+    // `updateBefore` before any inner draw runs, so checking `entered > 0` could let `deadline` expire during
+    // traversal of already-settled objects and skip every unsettled inner object forever (leaving `longest === 'none'`).
+    let completed = 0;
     let skipped = false;
     let longest = 0;
     let ended = start;
     this.longestBuild = 'none';
     const pipeline = this;
     const record: Handle = function (this: R, object, material, scene, camera, lightsNode, group, clippingContext, passId) {
-      if (prepared > 0 && performanceNow() > deadline) {
+      if (completed > 0 && performanceNow() > deadline) {
         skipped = true;
         return;
       }
       const ro = this._objects.get(object, material, scene, camera, lightsNode, this._currentRenderContext, clippingContext, passId);
       if (settled?.has(ro)) return;
       const began = performanceNow();
-      prepared++;
       ro.drawRange = (object as THREE.Mesh).geometry.drawRange;
       ro.group = group;
       this._nodes.updateBefore(ro);
@@ -1526,7 +1528,8 @@ export class GamePipeline {
       this._pipelines.getForRender(ro, promises);
       this._nodes.updateAfter(ro);
       // Ready, and so is everything drawn on the way to it (a pass draws its scene from here, a lit object its shadows).
-      if (!skipped) settled?.add(ro);
+      settled?.add(ro);
+      completed++;
       // (Without what was prepared on the way to it.)
       const now = performanceNow();
       const took = now - Math.max(began, ended);
