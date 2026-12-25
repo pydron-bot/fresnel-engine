@@ -178,9 +178,9 @@ const nightLights = TSL.Fn(([w, off, n, v, waves]: [N, N, N, N, N]): N => {
     const to = w.sub(cameraPosition.xz).div(max(flat, 0.1));
     const angle = (TSL.atan as N)(to.x, to.y).toVar();
     const column = ubNoise(vec2(angle.mul(46).add(rip.mul(0.5)), 3.7)).mul(0.6).add(ubNoise(vec2(angle.mul(131).add(rip), 9.1)).mul(0.4)).toVar();
-    const reachIn = smoothstep(26, 190, flat);
+    const reachIn = smoothstep(45, 220, flat);
     const tint = mix(vec3(1, 0.56, 0.24), vec3(0.6, 0.62, 1), smoothstep(0.5, 0.6, ubNoise(vec2(angle.mul(23), 21.5))));
-    sum.addAssign(tint.mul(smoothstep(0.5, 0.82, column)).mul(reachIn).mul(fleck.mul(0.5).add(0.22)).mul(seaHorizon.clear).mul(0.55));
+    sum.addAssign(tint.mul(smoothstep(0.42, 0.9, column)).mul(reachIn).mul(fleck.mul(0.45).add(0.18)).mul(seaHorizon.clear).mul(0.28));
   });
   return sum;
 });
@@ -342,54 +342,70 @@ export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: str
         sea.assign(mix(sea, mix(wetSand, srgb(0.45, 0.78, 0.7), 0.3), float(1).sub(smoothstep(0, 1.5, off)).mul(beachK).mul(0.6)));
         const waves = ubNoise(w.mul(0.3).add(vec2(time.mul(0.22), time.mul(0.08)))).mul(0.6).add(ubNoise(w.mul(0.9).sub(vec2(time.mul(0.35), time.mul(-0.12)))).mul(0.4)).toVar();
         sea.mulAssign(waves.mul(0.12).add(0.93));
-        // At night the water is dark, what little it shows of the bottom only by the shore; the light on it is the
-        // sky's, the moon's and the town's (below).
-        sea.mulAssign(mix(vec3(1), mix(vec3(0.34, 0.27, 0.32), vec3(0.2, 0.13, 0.2), smoothstep(2, 26, off)), night));
-        // Phase 6: the bodies' wake (`WaterDisturbers`): its slope tilts the surface, its height shades it.
+        // At night the ocean stays dark with faint moonlight & shore translucency instead of glowing cyan.
+        sea.mulAssign(mix(vec3(1), mix(vec3(0.14, 0.14, 0.18), vec3(0.05, 0.06, 0.095), smoothstep(2, 26, off)), night));
+        // Phase 6: the bodies' wake (`WaterDisturbers`): break up its smooth linear wave-grid shock cone with
+        // animated choppy wavelets and soft amplitude clamping so V-arms read as frothy sea, not painted rails.
         const wake = vec2(0).toVar();
+        const wakeFoam = float(0).toVar();
         If(islandWake.on.greaterThan(0), () => {
           const q = w.sub(islandWake.center).div(islandWake.span).add(0.5).toVar();
-          If(q.x.greaterThan(0.02).and(q.y.greaterThan(0.02)).and(q.x.lessThan(0.98)).and(q.y.lessThan(0.98)), () => {
+          const edgeW = smoothstep(0.04, 0.2, min(min(q.x, q.y), min(float(1).sub(q.x), float(1).sub(q.y)))).toVar();
+          If(edgeW.greaterThan(0), () => {
             const e = islandWake.texel;
             const at = (o: N): N => islandWake.tex.sample(q.add(o)).level(0);
             const c0 = at(vec2(0, 0)).toVar();
             const hx = at(vec2(e, 0)).r.sub(at(vec2(e.negate(), 0)).r);
             const hz = at(vec2(0, e)).r.sub(at(vec2(0, e.negate())).r);
-            wake.assign(vec2(hx, hz));
-            sea.mulAssign(c0.r.mul(0.35).add(1));
+            const chopA = ubNoise(w.mul(1.15).add(vec2(time.mul(0.55), time.mul(-0.4)))).toVar();
+            const chopB = ubNoise(w.mul(3.4).sub(vec2(time.mul(0.7), time.mul(-0.5)))).toVar();
+            const chop = chopA.mul(0.6).add(chopB.mul(0.4)).mul(0.85).add(0.22).toVar();
+            const rawSlope = vec2(hx, hz).mul(edgeW).toVar();
+            const hClamped = clamp(c0.r, -0.32, 0.32);
+            wake.assign(rawSlope.mul(0.5).mul(chop));
+            // Keep trough darkening subtle and broken up; let crests catch choppy foam lace instead of a smooth rail.
+            sea.mulAssign(hClamped.mul(0.14).mul(edgeW).mul(chop).add(1));
+            const crest = smoothstep(0.08, 0.28, length(rawSlope).add(max(hClamped, 0).mul(0.5))).mul(edgeW);
+            wakeFoam.assign(crest.mul(smoothstep(0.42, 0.84, chopA.mul(0.55).add(chopB.mul(0.45)))).mul(0.52));
           });
         });
-        // The foam they leave (`WaterWakes`): fresh, it is froth full of holes; as it thins, only a net of strings is
-        // left. Both come from a drifting noise, so no edge of the field shows; pale with air where it was churned.
-        const spume = float(0).toVar();
+        // The foam they leave (`WaterWakes`): soft aerated seafoam under a lacy bubble net so thick trails never read as
+        // flat opaque white paint; both tint down naturally at night with the water.
+        const spume = float(wakeFoam).toVar();
+        const airTint = mix(srgb(0.48, 0.72, 0.74), srgb(0.07, 0.1, 0.15), night).toVar();
         If(islandWake.foamOn.greaterThan(0), () => {
           const far = abs(w.sub(islandWake.foamCenter)).toVar();
-          const inside = float(1).sub(smoothstep(0.42, 0.49, max(far.x, far.y).div(islandWake.foamSpan)));
+          const inside = float(1).sub(smoothstep(0.36, 0.48, max(far.x, far.y).div(islandWake.foamSpan)));
           const left = (islandWake.foam.sample(w.div(islandWake.foamSpan)).level(0) as N).toVar();
           const cover = left.r.mul(inside).toVar();
           If(cover.greaterThan(0.01), () => {
             const drift = vec2(time.mul(0.13), time.mul(-0.09));
-            const large = ubNoise(w.mul(2.1).add(drift)).toVar();
-            const small = ubNoise(w.mul(5.3).sub(drift)).toVar();
-            const bubbles = ubNoise(w.mul(13.7).add(drift.yx)).toVar();
-            const from = float(0.8).sub(min(cover, 1).mul(0.48));
-            const froth = smoothstep(from, from.add(0.2), large.mul(0.42).add(small.mul(0.36)).add(bubbles.mul(0.22))).mul(bubbles.mul(0.5).add(0.62));
-            const strings = float(1).sub(smoothstep(0.01, 0.12, abs(large.sub(small)))).mul(smoothstep(0.3, 0.62, bubbles)).mul(smoothstep(0.02, 0.5, cover)).mul(0.5);
-            spume.assign(max(froth.mul(smoothstep(0, 0.14, cover)), strings));
-            sea.assign(mix(sea, sea.mul(0.72).add(srgb(0.55, 0.76, 0.74).mul(0.34)), left.g.mul(inside).mul(0.7)));
+            const large = ubNoise(w.mul(1.85).add(drift)).toVar();
+            const small = ubNoise(w.mul(4.9).sub(drift)).toVar();
+            const bubbles = ubNoise(w.mul(13.1).add(drift.yx)).toVar();
+            const web = large.mul(0.4).add(small.mul(0.35)).add(bubbles.mul(0.25)).toVar();
+            const from = float(0.84).sub(min(cover, 1).mul(0.5));
+            const froth = smoothstep(from, from.add(0.26), web).mul(bubbles.mul(0.55).add(0.45));
+            const strings = float(1).sub(smoothstep(0.01, 0.14, abs(large.sub(small)))).mul(smoothstep(0.28, 0.64, bubbles)).mul(smoothstep(0.02, 0.45, cover)).mul(0.48);
+            const thick = smoothstep(0.04, 0.65, cover);
+            spume.assign(max(spume, max(froth.mul(smoothstep(0, 0.18, cover)).mul(0.88), strings).mul(mix(0.62, 1, thick))));
+            const aerated = clamp(left.g.mul(inside).mul(0.6).add(smoothstep(0.03, 0.48, cover).mul(large.mul(0.45).add(0.15)).mul(0.42)), 0, 0.72);
+            sea.assign(mix(sea, sea.mul(0.65).add(airTint.mul(0.42)), aerated));
           });
         });
         const lace = foamLace(w).toVar();
-        const u = fract(off.div(WAVE_SPACING).add(wave));
+        const offW = off.add(ubNoise(w.mul(0.045)).sub(0.5).mul(4.0)).add(ubNoise(w.mul(0.13).add(3.1)).sub(0.5).mul(1.1));
+        const u = fract(offW.div(WAVE_SPACING).add(wave));
         const breakK = smoothstep(-26, -8, coast).mul(float(1).sub(smoothstep(-1, 0.5, coast))).mul(mix(0.25, 1, beachK));
-        const face = smoothstep(0.93, 0.995, u).mul(float(1).sub(smoothstep(0.995, 1, u)));
-        const trail = float(1).sub(smoothstep(0, 0.2, u));
-        const breakers = face.add(trail.mul(0.7).mul(lace)).mul(breakK).mul(smoothstep(0.25, 0.6, ubNoise(w.mul(0.11).add(vec2(time.mul(0.05), 0)))));
-        const lip = float(1).sub(smoothstep(0, beachK.mul(0.6).add(0.5), edge.sub(coast))).mul(mix(0.6, 1, lace));
-        const left = select(wave.greaterThan(0.2), float(1).sub(smoothstep(0, 2.5, edge.sub(coast))).mul(lace).mul(float(1).sub(smoothstep(0.4, 0.9, wave))).mul(beachK), float(0));
-        const surf = float(1).sub(smoothstep(0, 2, off)).mul(lace).mul(float(1).sub(beachK)).mul(0.6);
+        const face = smoothstep(0.88, 0.99, u).mul(float(1).sub(smoothstep(0.99, 1, u))).mul(mix(0.42, 1, lace));
+        const trail = float(1).sub(smoothstep(0, 0.22, u));
+        const breakers = face.mul(0.85).add(trail.mul(0.62).mul(lace)).mul(breakK).mul(smoothstep(0.25, 0.62, ubNoise(w.mul(0.11).add(vec2(time.mul(0.05), 0)))));
+        const lip = float(1).sub(smoothstep(0, beachK.mul(0.75).add(0.55), edge.sub(coast))).mul(mix(0.28, 0.88, lace));
+        const left = select(wave.greaterThan(0.2), float(1).sub(smoothstep(0, 2.8, edge.sub(coast))).mul(lace).mul(float(1).sub(smoothstep(0.36, 0.88, wave))).mul(beachK).mul(0.78), float(0));
+        const surf = float(1).sub(smoothstep(0, 2.2, off)).mul(lace).mul(float(1).sub(beachK)).mul(0.52);
         const foam = clamp(max(max(max(breakers, lip), max(left, surf)), spume), 0, 1).toVar();
-        sea.assign(mix(sea, srgb(0.93, 0.97, 0.96), foam.mul(0.85)));
+        const foamTint = mix(srgb(0.93, 0.97, 0.96), srgb(0.17, 0.21, 0.28), night);
+        sea.assign(mix(sea, foamTint, foam.mul(mix(0.84, 0.6, night))));
         const n = normalize(vec3(waves.sub(0.5).mul(0.3).sub(wake.x.mul(2)), 1, ubNoise(w.mul(0.5).add(time.mul(0.3))).sub(0.5).mul(0.3).sub(wake.y.mul(2)))).toVar();
         const v = normalize(cameraPosition.sub(vec3(w.x, 0, w.y)));
         const fres = pow(float(1).sub(max(dot(n, v), 0)), 5).mul(0.5).add(0.03);

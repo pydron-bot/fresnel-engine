@@ -298,8 +298,9 @@ export function waterBodyCap(tier: QualityTier): number {
  * clear noon. The particles are unlit, and spray that is white by day would glow at night. `sky` and `sun`: sRGB,
  * as the time of day has them.
  */
-export function sprayLight(sky: readonly number[], fill: number, sun: readonly number[], strength: number, out: { r: number; g: number; b: number }): { r: number; g: number; b: number } {
-  const lit = (i: number, water: number): number => Math.min(1, (water * (sky[i] ** 2.2 * fill + sun[i] ** 2.2 * strength * 0.45)) / 1.6);
+export function sprayLight(sky: readonly number[], fill: number, sun: readonly number[], strength: number, out: { r: number; g: number; b: number }, night = 0): { r: number; g: number; b: number } {
+  const dim = 1 - 0.76 * Math.max(0, Math.min(1, night));
+  const lit = (i: number, water: number): number => Math.min(1.45, (water * (sky[i] ** 2.2 * fill * 0.45 + sun[i] ** 2.2 * strength * 0.42)) / 1.1) * dim;
   out.r = lit(0, 0.9);
   out.g = lit(1, 0.95);
   out.b = lit(2, 0.97);
@@ -412,10 +413,10 @@ export class CurbsidePhase6World {
   private readonly throwSpray = (s: WakeSpray): void => {
     this.drops++;
     // Fine spray hangs in the air a moment; a big soft puff that fell into the water would show where it cuts it.
-    const mist = s.grow > 0.5;
+    const mist = s.grow > 0.2;
     this.o.particles.emit({
       x: s.x, y: s.y, z: s.z, vx: s.vx, vy: s.vy, vz: s.vz,
-      gravity: mist ? -1.6 : -9.8, drag: mist ? 2.6 : 0.7, life: s.life,
+      gravity: mist ? -1.4 : -9.8, drag: mist ? 2.8 : 0.75, life: s.life,
       sizeStart: s.size, sizeEnd: s.size + s.grow, rgb: this.light, alpha: s.alpha,
     });
   };
