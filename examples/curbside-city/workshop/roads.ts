@@ -1,5 +1,5 @@
 import { parseMapFile, type MapFile, type MapNode } from './mapFile';
-import { readJson } from './profile';
+import { readJson } from './json';
 
 export const CUSTOM_MAP_KEY = 'fresnel-curbside-custom-map';
 export const encodeMap = (map: MapFile) =>
