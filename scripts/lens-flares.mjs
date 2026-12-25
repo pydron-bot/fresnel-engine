@@ -47,6 +47,7 @@ const PALMERA = {
 };
 /** Storm Rescue. `beam`: degrees the lighthouse points off the camera. */
 const STORM = {
+  title: { title: true, mood: { hour: 17.6, sea: 0.2, rain: 0 } },
   'light-1': { eye: [60, 260], light: true, beam: 24, mood: { hour: 18.6, sea: 0.4, rain: 0.1 } },
   'light-2': { eye: [60, 260], light: true, beam: 8, mood: { hour: 18.6, sea: 0.4, rain: 0.1 } },
   'light-3': { eye: [60, 260], light: true, beam: 0, mood: { hour: 18.6, sea: 0.4, rain: 0.1 }, need: true },
@@ -54,7 +55,6 @@ const STORM = {
   sunset: { sun: true, mood: { hour: 16.6, sea: 0.16, rain: 0 } },
   searchlight: { bow: true, mood: { hour: 19, sea: 0.3, rain: 0.1 }, need: true },
   distress: { flare: true, mood: { hour: 19.6, sea: 0.6, rain: 0.4 }, need: true },
-  title: { title: true, mood: { hour: 17.6, sea: 0.2, rain: 0 } },
 };
 
 const server = await createServer({
@@ -86,6 +86,8 @@ try {
     await page.evaluate(() => window.curbsideDemo.curbsideAssetsReady);
     await page.waitForFunction(() => document.body.dataset.scene === 'play' && window.curbsideDemo.loop.isRunning);
   }
+  // The title card would hide half of what there is to see.
+  if (storm) await page.addStyleTag({ content: 'body > :not(#game) { visibility: hidden !important }' });
   console.log(what, backend, tier, `loaded in ${Math.round((Date.now() - began) / 1000)} s`);
 
   await page.evaluate((isStorm) => {
@@ -174,10 +176,13 @@ try {
       d.setTime(view.hour);
       if (view.weather === 'rain') d.weather.wetness = 1;
       if (view.dark && !w.dark) { w.dark = true; d.powerGrid.failAll(car0().x, car0().z, 9999); for (let i = 0; i < 80; i++) d.powerGrid.step(0.1); }
-      const { player, car } = d, here = car.position;
+      const here = (w.home ??= d.car.position.clone());
+      if (!view.car && !view.eye) d.teleport(here.x, here.z, 0);
       if (view.car) {
         const { agents } = d.traffic, far = (a) => Math.hypot(a.x - here.x, a.z - here.z);
-        w.car = agents.filter((a) => a.occupied && !a.parked && !a.wrecked && !a.away && a.archetype !== 'motorbike').sort((a, b) => far(a) - far(b))[0];
+        w.car = agents.filter((a) => a.occupied && !a.parked && !a.wrecked && !a.away && !a.lightsOut && a.archetype !== 'motorbike').sort((a, b) => far(a) - far(b))[0];
+        // The player beside it: the lights of cars far from them are not worked out.
+        d.teleport(w.car.x + 7, w.car.z + 7, 0);
       }
       if (view.eye) d.teleport(view.eye[0] + 6, view.eye[1] + 6, 0);
       d.setCameraMode(view.above ? 'overhead' : view.drive ?? 'chase');
@@ -186,28 +191,36 @@ try {
       if (view.sunward !== undefined && !view.eye) {
         // The sky's light is the strongest there is, so it has the first quad's slot.
         const sky = async () => { await w.frames(9); const f = w.flares(), i = Array.from({ length: f.drawn }, (_, k) => k).find((k) => f.quadAt(k).slot === f.slotOf.get('sky')); return i === undefined ? 0 : w.pixel(f.slotOf.get('sky')); };
+        const look = async (x, z) => { view.eye = [x, z, 1.7]; d.setTime(view.hour); d.teleport(x, z, 0); return sky(); };
         if (!w.open) {
-          const tries = d.traffic.agents.map((a) => [a.x, a.z, 1.6]).slice(0, 40);
-          for (const eye of tries) {
-            d.teleport(eye[0], eye[1] + 0.1, 0);
-            view.eye = eye;
-            if ((await sky()) > 0.9) { w.open = eye; break; }
+          // A street where the sun is in the open, and further along it a house in front of it: the first car's that has both.
+          for (const c of d.traffic.agents.filter((a) => !a.away && !a.parked).slice(0, 14)) {
+            const h = c.sim?.heading ?? c.yaw, on = { free: null, half: null, hidden: null };
+            const x0 = c.x, z0 = c.z;
+            for (let m = -48; m <= 48; m += 4) {
+              const eye = [x0 + Math.sin(h) * m, z0 + Math.cos(h) * m], s = await look(...eye);
+              if (s > 0.95) on.free ??= eye;
+              else if (s < 0.02) on.hidden ??= eye;
+              else if (s > 0.25 && s < 0.75) on.half ??= eye;
+            }
+            // Half behind an edge lasts a few centimetres: halve the way between the two.
+            if (on.free && on.hidden && !on.half) {
+              let [p, q] = [on.free, on.hidden];
+              for (let i = 0; i < 9 && !on.half; i++) {
+                const at = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], s = await look(...at);
+                if (s > 0.25 && s < 0.75) on.half = at;
+                else if (s >= 0.75) p = at;
+                else q = at;
+              }
+            }
+            if (on.free && (!w.open || on.hidden)) w.open = on;
+            if (on.free && on.hidden) break;
           }
-          w.open ??= tries[0];
+          w.open ??= { free: [here.x, here.z] };
         }
-        view.eye = w.open;
-        if (view.slide) {
-          const l = d.sky.skyState.lightDir, a = Math.atan2(l[0], l[2]) + Math.PI / 2;
-          let best = null;
-          for (let k = 1; k <= 24; k++) for (const side of [1, -1]) {
-            const m = side * k * 1.5;
-            view.eye = [w.open[0] + Math.sin(a) * m, w.open[1] + Math.cos(a) * m, 1.6];
-            const off = Math.abs((await sky()) - (1 - view.slide));
-            if (!best || off < best.off) best = { off, eye: view.eye };
-            if (off < 0.13) { k = 99; break; }
-          }
-          view.eye = best.eye;
-        }
+        view.eye = [...((view.slide === 1 ? w.open.hidden : view.slide ? w.open.half : null) ?? w.open.free), 1.7];
+        d.setTime(view.hour);
+        d.teleport(view.eye[0], view.eye[1], 0);
       }
       await w.frames(view.dark ? 60 : 24);
     }, v);
@@ -224,11 +237,12 @@ try {
         await page.screenshot({ path });
       }
     }
-    const s = await page.evaluate(async () => ({ ...window.__lens.stats(), seen: await window.__lens.seen() }));
+    const s = await page.evaluate(async () => ({ ...window.__lens.stats(), seen: await window.__lens.seen(), power: window.curbsideDemo?.powerGrid?.powerFraction(), eye: window.__lens.view?.eye?.map((n) => +n.toFixed(2)).join(' ') }));
     console.log(name, JSON.stringify(s));
     costs.push({ name, ...s, seen: s.seen.join(' ') });
     if (v.need === true && !(s.on && Math.max(...s.seen) > 0.05)) wrong.push(`${name}: no glare`);
     if (v.need === false && s.on && Math.max(...s.seen) > 0.05) wrong.push(`${name}: a glare that shouldn't be there`);
+    if (v.dark && s.power > 0.1) wrong.push(`${name}: the power is still on`);
     if (v.same && s.on) wrong.push(`${name}: the picture from above has a glare`);
     if (phone && !storm && (s.draws > DRAWS || s.triangles > TRIANGLES)) wrong.push(`${name} is over the phone's budget`);
   }
