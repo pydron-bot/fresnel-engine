@@ -18,6 +18,7 @@
  * --profile samples the main thread, and says which code the slow frames were in and the others weren't. Names need a
  * build that wasn't minified (`npx vite build --config vite.curbside.config.ts --minify false --outDir DIR`, with
  * `--dir=DIR --page=/index.html`).
+ * With --profile a frame's time is what the page's thread did in it; without, it includes any stall of the machine's.
  * --budget exits 1 when a pipeline is made in play, the phone's draws or triangles are passed, or a place is got ready
  * and thrown away on the way.
  */
@@ -291,6 +292,20 @@ function readProfile(profile, offset, frames, slow) {
   return { total: rows(total), self: rows(self), all: [...total[1]].map(([f, v]) => ({ f, ms: v / count[1] })).sort((a, b) => b.ms - a.ms) };
 }
 
+/** Time the page's thread had nothing to do isn't its work: in software the browser's own processes hold it up. */
+function takeIdleOut(profile, offset, frames) {
+  const idle = new Set(profile.nodes.filter((d) => d.callFrame.functionName === '(idle)').map((d) => d.id));
+  let t = profile.startTime / 1000 + offset, k = 0;
+  profile.samples.forEach((id, i) => {
+    const dt = profile.timeDeltas[i] / 1000;
+    t += dt;
+    while (k < frames.length && frames[k].end < t) k++;
+    const f = frames[k];
+    if (f && t >= f.real && idle.has(id)) f.idle = (f.idle ?? 0) + Math.min(dt, t - f.real);
+  });
+  for (const f of frames) if (f.idle) f.after = Math.max(0, f.after - Math.max(0, f.idle - f.waited));
+}
+
 /** What ran in one frame, by the function on top, `(idle)` (nothing: the machine) and `(program)` (the browser) too, ms. */
 function inFrame(profile, offset, f) {
   const nodes = new Map(profile.nodes.map((d) => [d.id, d]));
@@ -347,6 +362,8 @@ try {
     }
     const after = await metrics();
     const { frames } = r;
+    // With a profile, what a frame spent doing nothing (the machine was busy with something else) is left out.
+    if (profile) takeIdleOut(profile, offset, frames);
     const work = frames.map((f) => f.frame + f.after);
     const slow = frames.filter((f) => f.frame + f.after > SLOW);
     const km = frames.at(-1).s / 1000;
