@@ -431,7 +431,8 @@ export class ContactShadows {
   private count = 0;
   strength = 1;
 
-  constructor(private readonly capacity = 256) {
+  /** `lift`: metres over the ground they lie at. */
+  constructor(private readonly capacity = 256, private readonly lift = 0.032) {
     const geo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
     this.shape = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('aShape', this.shape);
@@ -476,7 +477,7 @@ export class ContactShadows {
     const sz = 2 * (halfLength + soft);
     const c = Math.cos(heading);
     const s = Math.sin(heading);
-    this.m.set(c * sx, 0, s * sz, x, 0, 1, 0, y + 0.032, -s * sx, 0, c * sz, z, 0, 0, 0, 1);
+    this.m.set(c * sx, 0, s * sz, x, 0, 1, 0, y + this.lift, -s * sx, 0, c * sz, z, 0, 0, 0, 1);
     this.mesh.setMatrixAt(i, this.m);
     this.shape.setXYZW(i, halfWidth, halfLength, soft, Math.min(1, opacity * this.strength));
   }
@@ -1982,6 +1983,8 @@ export interface CharacterBodiesOptions {
   weaponsGlb?: string;
   castShadows?: boolean;
   shadowCapacity?: number;
+  /** Metres over a person's feet their soft shadow lies at (default 0.032): more where paving that writes depth lies over the ground. */
+  shadowLift?: number;
   weaponCapacity?: number;
   cacheBust?: string;
   /** RNG for per-character animation desync; defaults to `Math.random`. */
@@ -2025,7 +2028,7 @@ export class CharacterBodies {
       heldDefs,
     );
     scene.add(this.heldWeapons.mesh);
-    this.contactShadows = new ContactShadows(opts.shadowCapacity ?? 256);
+    this.contactShadows = new ContactShadows(opts.shadowCapacity ?? 256, opts.shadowLift);
     scene.add(this.contactShadows.mesh);
   }
 

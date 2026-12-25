@@ -151,7 +151,7 @@ import { CurbsideEvents, shopsOf, type NoiseKind } from './events/index';
 import { trafficYieldFactor } from './lifeReactions';
 import { PhonePacing } from './phonePacing';
 import { setParkTiles } from './island/cityGround';
-import { Y_STREET_LIGHT } from './island/islandPaving';
+import { Y_STREET_LIGHT, Y_STREET_SHADOW } from './island/islandPaving';
 import { applyStreetMaterials, loadStreetTiles, parkSurfaces } from './streetMaterials';
 import { portFronts, StreetFronts } from './facades';
 import { WorldLift, cullOn, finishBuildingSteps, hasPower, setPowerCut, worldSkylight, type MapPropDef } from '../../src/kits/urban/index';
@@ -473,7 +473,7 @@ import { withFlameTrees } from './islandFlameTrees';
 import { roofColour, wallColour } from './cityPlan';
 import { islandFlyer } from './island/ubTsl';
 import { Fireworks, Flyovers, ParkSpray, buildSearchlightHousings, drawSearchlights, planParkWater, planSearchlights, type ParkWaterMap } from './worldFx';
-import { CURBSIDE_AMBIENT, CURBSIDE_VIGNETTE_CSS, curbsideBloomForNight, curbsideGradeExposure, curbsideLookSettings, CURBSIDE_RUNTIME_EFFECTS } from './curbsideLook';
+import { CURBSIDE_AMBIENT, CURBSIDE_NEON_NEAR, CURBSIDE_VIGNETTE_CSS, curbsideBloomForNight, curbsideGradeExposure, curbsideLookSettings, CURBSIDE_RUNTIME_EFFECTS } from './curbsideLook';
 import { graphFromMap } from './island/islandMap';
 import { cliffWalls, hillPull, terrainSteps } from './island/terrain';
 import { createFarWoods, treesTo } from './island/mountainLand';
@@ -1569,6 +1569,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     lod: curbsideCharacterLod(pipeline.tier),
     castShadows: !isPhoneTier,
     shadowCapacity: 320,
+    shadowLift: Y_STREET_SHADOW,
     weaponCapacity: 64,
     cacheBust: CURBSIDE_VERSION,
     rng: () => strides.next(),
@@ -9447,7 +9448,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         if (lift >= 5) return;
         const fadeScale = 1 - lift * 0.2;
         const mid = (d.front - d.rear) * 0.5;
-        carShadowDummy.position.set(x + Math.sin(yaw) * mid, groundY + 0.098, z + Math.cos(yaw) * mid);
+        carShadowDummy.position.set(x + Math.sin(yaw) * mid, groundY + Y_STREET_SHADOW, z + Math.cos(yaw) * mid);
         carShadowDummy.rotation.set(0, yaw, 0);
         carShadowDummy.scale.set(fadeScale * d.halfWidth / 0.95, 1, fadeScale * (d.front + d.rear) / 4.4);
         carShadowDummy.updateMatrix();
@@ -9486,7 +9487,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         nextImpact = 6;
       }
       fronts?.update(camera.position, sky.night, isPhoneTier || pipeline.tier === 'low', streetDamage.breaches.slots, paused ? 0 : dt);
-      neonReflect.update(cityNeon?.sources ?? ownNeon?.sources ?? NO_NEON, camera.position, sky.night, streetSheen, ownNeon?.bright ?? 1, { isOnRoad: ownNeon?.wet ?? onGridRoad, wetAt: ownNeon?.wetAt, isLit: hasPower, maxDist: budget?.reflections ?? 140, y: Y_STREET_LIGHT });
+      neonReflect.update(cityNeon?.sources ?? ownNeon?.sources ?? NO_NEON, camera.position, sky.night, streetSheen, ownNeon?.bright ?? 1, { isOnRoad: ownNeon?.wet ?? onGridRoad, wetAt: ownNeon?.wetAt, isLit: hasPower, maxDist: budget?.reflections ?? 140, y: Y_STREET_LIGHT, near: CURBSIDE_NEON_NEAR });
       {
         const fog = scene.fog as THREE.Fog;
         const ks = sky.skyState;

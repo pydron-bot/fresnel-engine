@@ -16,6 +16,7 @@ import {
   curbsideGradeExposure,
   curbsideGradeFor,
   curbsideLookSettings,
+  CURBSIDE_NEON_NEAR,
   CURBSIDE_RUNTIME_EFFECTS,
 } from '../examples/curbside-city/curbsideLook';
 import { DEFAULTS, PRESETS } from '../src/webgpu/core/features';
@@ -137,5 +138,25 @@ describe('Curbside grade wiring', () => {
     const red = (wet: number) => (neon.update(sources, new THREE.Vector3(0, 3, 0), 1, wet, 1, { isOnRoad: () => true }), neon.mesh.geometry.getAttribute('aStreakColor').getX(0));
     expect(red(1) / red(0)).toBeCloseTo(0.199 / 0.009, 1);
     neon.dispose();
+  });
+
+  it('softens the neon’s streaks right behind the car, by values alone', () => {
+    const neon = new NeonReflectRenderer(16), material = neon.mesh.material as THREE.Material;
+    const values = () => { const n = neon as unknown as Record<'nearRate' | 'nearKeep', { value: number }>; return [n.nearRate.value, n.nearKeep.value]; };
+    const sources = packNeonSources([{ x: 0, z: 30, height: 4, length: 6, color: 0xff2d95 }]), eye = new THREE.Vector3(0, 3, 0);
+    const update = (near?: { within: number; keep: number }) => neon.update(sources, eye, 1, 1, 1, { isOnRoad: () => true, near });
+    // Any other game: as bright and as rough a hand's breadth away as down the street.
+    update();
+    expect(values()[0] * 0.05).toBeGreaterThan(1);
+    expect(values()[1]).toBe(1);
+    const version = material.version;
+    update(CURBSIDE_NEON_NEAR);
+    expect(values()).toEqual([1 / CURBSIDE_NEON_NEAR.within, CURBSIDE_NEON_NEAR.keep]);
+    update();
+    expect(values()[1]).toBe(1);
+    expect(material.version).toBe(version); // nothing to compile
+    neon.dispose();
+    expect(CURBSIDE_NEON_NEAR.keep).toBeLessThan(0.6);
+    expect(game).toMatch(/neonReflect\.update\([^;]*near: CURBSIDE_NEON_NEAR \}\)/);
   });
 });

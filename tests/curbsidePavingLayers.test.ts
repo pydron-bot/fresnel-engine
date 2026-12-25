@@ -2,10 +2,11 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import * as THREE from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
+import { ContactShadows } from '../src/assets/characterBatch';
 import type { CityMapFile } from '../src/kits/urban/index';
 import { HeadlightCones } from '../examples/curbside-city/headlightCones';
 import { graphFromMap } from '../examples/curbside-city/island/islandMap';
-import { buildDecks, buildPavingGeometry, padRises, pavingMaterials, Y_STREET_LIGHT, type PavingPad } from '../examples/curbside-city/island/islandPaving';
+import { buildDecks, buildPavingGeometry, padRises, pavingMaterials, Y_STREET_LIGHT, Y_STREET_SHADOW, type PavingPad } from '../examples/curbside-city/island/islandPaving';
 import type { Pose } from '../examples/curbside-city/island/roadGraph';
 import { placeFor } from '../examples/curbside-city/places';
 import { PLACE_IDS } from '../examples/curbside-city/places/ids';
@@ -67,7 +68,36 @@ describe('the paving’s layers', () => {
     expect(top).toBeGreaterThan(0.05);
     expect(Y_STREET_LIGHT - top, `the top of the streets is at ${top}`).toBeGreaterThan(0.01);
     const game = readFileSync(resolve(ROOT, 'examples/curbside-city/game.ts'), 'utf8');
-    expect(game).toMatch(/neonReflect\.update\([^;]*y: Y_STREET_LIGHT \}\)/);
+    expect(game).toMatch(/neonReflect\.update\([^;]*y: Y_STREET_LIGHT, /);
+  });
+
+  // People's shadows lay at 3 cm, under the paving of every town whose paving writes depth.
+  const flat = PLACE_IDS.filter((id) => !load(id).terrain && !placeFor(id).ground.roadsOverlap);
+  it.each(flat)('keeps people’s and cars’ soft shadows over the streets of %s, and under the neon’s light', (id) => {
+    // What is walked and driven on, bridges too; not the parapets beside them (concrete, kind 5).
+    const { g, b } = paving(id, false), y = g.getAttribute('position');
+    const top = Array.from({ length: y.count }, (_, i) => (b.a0[i * 4] < 5 ? y.getY(i) : 0)).reduce((a, c) => Math.max(a, c), 0);
+    expect(Y_STREET_SHADOW - top, `the top of the streets is at ${top}`).toBeGreaterThan(0.005);
+    expect(Y_STREET_LIGHT - Y_STREET_SHADOW).toBeGreaterThan(0.005);
+  });
+
+  it('puts the shadows of people at that height, and leaves other games theirs', () => {
+    expect(flat).toEqual(expect.arrayContaining(['city', 'lowkey', 'testlake', 'sterling']));
+    const at = (shadows: ContactShadows): number => {
+      const m = new THREE.Matrix4();
+      shadows.begin();
+      shadows.add(0, 0, 0, 0.3, 0.3, 0.25, 0.5, 2);
+      shadows.end();
+      shadows.mesh.getMatrixAt(0, m);
+      shadows.dispose();
+      return m.elements[13] - 2;
+    };
+    expect(at(new ContactShadows(2))).toBeCloseTo(0.032, 5);
+    expect(at(new ContactShadows(2, Y_STREET_SHADOW))).toBeCloseTo(Y_STREET_SHADOW, 5);
+    const has = (name: string, text: string) => expect(readFileSync(resolve(ROOT, `examples/curbside-city/${name}.ts`), 'utf8').includes(text), text).toBe(true);
+    has('game', 'shadowLift: Y_STREET_SHADOW');
+    has('game', 'groundY + Y_STREET_SHADOW');
+    has('curbsideFlourishes', 'd.position.set(p.x, p.y + Y_STREET_SHADOW, p.z)');
   });
 
   it('lays a drive that crosses another a hair over it, and under the road', () => {

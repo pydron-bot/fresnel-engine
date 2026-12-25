@@ -18,6 +18,7 @@ import { planSteamVents, SteamVentRenderer } from '../../src/kits/urban/index';
 import type { QualityTier } from '../../src/core/quality';
 import type { FlatGlows } from './curbsidePhase6';
 import type { CurbsideFxSink } from './curbsideFx';
+import { Y_STREET_SHADOW } from './island/islandPaving';
 import { placeFor } from './places/index';
 
 /** A leaf, from its stalk to its tip, cupped along the middle. */
@@ -696,7 +697,7 @@ export class CurbsideFlourishes {
     for (let i = 0; i < opts.pedShadows.length && psi < psMax; i++) {
       const p = opts.pedShadows[i];
       const sc = p.scale ?? 1;
-      d.position.set(p.x, p.y + 0.035, p.z);
+      d.position.set(p.x, p.y + Y_STREET_SHADOW, p.z);
       d.rotation.set(0, 0, 0);
       d.scale.set(sc, 1, sc);
       d.updateMatrix();

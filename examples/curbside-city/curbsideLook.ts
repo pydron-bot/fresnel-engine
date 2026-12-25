@@ -137,6 +137,12 @@ export function curbsideLookSettings(tier: QualityTier): Record<string, string |
 /** Effects play fades in and out, compiled behind the loading screen (`GamePipeline.prewarm`). No 'ssr': see above. */
 export const CURBSIDE_RUNTIME_EFFECTS: readonly 'motionBlur'[] = ['motionBlur'];
 
+/**
+ * The neon's streaks close to the camera (`NeonReflectRenderer`): beside a big sign three to nine of them overlap right
+ * behind the car, and at full strength and grain they looked like frost on the road.
+ */
+export const CURBSIDE_NEON_NEAR = { within: 20, keep: 0.35 };
+
 /** The original's CSS vignette over the game view (`look.css` `.look-vignette`): free on the GPU. */
 export const CURBSIDE_VIGNETTE_CSS = 'radial-gradient(ellipse 72% 78% at 50% 50%, transparent 58%, rgba(6, 8, 18, 0.34) 100%)';
 

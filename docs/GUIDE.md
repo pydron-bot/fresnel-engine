@@ -2466,6 +2466,9 @@ scene.add(neonReflect.mesh);
 neonReflect.update(packed, camera.position, 1.0, 0.85);
 ```
 
+Lay the streaks over whatever writes depth on your road (`y`, 0.05 m unless told otherwise). For a camera low over the
+road beside big signs, `near: { within: 20, keep: 0.35 }` softens the light and its grain close by.
+
 ### 13.4 Water Systems and Map Water (`core`)
 
 The engine ships three complementary water layers:
