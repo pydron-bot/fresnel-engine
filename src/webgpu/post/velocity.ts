@@ -32,8 +32,31 @@ export function sceneVelocityOutput(): THREE.Node {
 const size = new THREE.Vector2();
 let state = {} as ReturnType<typeof THREE.RendererUtils.resetRendererState>;
 
+/** The materials that stand in for others where only the place of a thing counts, by side. */
+const plain = new Map<THREE.Side, THREE.MeshBasicNodeMaterial>();
+
 /**
- * The screen motion of what moves by itself (`PostOutputOptions.movers`), drawn with its own materials into a target of
+ * What to draw a thing with where only its place counts: one shared material for all that neither cut holes nor move
+ * their own vertices, so that a dozen paints need one program between them. The rest keep their own.
+ */
+export function placeMaterial(own: THREE.Material): THREE.Material {
+  const m = own as THREE.NodeMaterial & { alphaMap?: unknown; displacementMap?: unknown; wireframe?: boolean };
+  // (A kind of its own may turn wheels where it places the vertex: `CarPartMaterial`.)
+  if ((m.isNodeMaterial && m.setupPosition !== THREE.NodeMaterial.prototype.setupPosition) || m.alphaTest || m.alphaHash || m.alphaTestNode || m.maskNode || m.alphaMap || m.displacementMap || m.positionNode || m.vertexNode || m.geometryNode || m.depthNode || m.fragmentNode || m.wireframe
+    || !m.depthWrite || !m.depthTest || m.polygonOffset || m.clippingPlanes?.length || m.userData.unlifted || m.userData.onGround || (own as { isLineBasicMaterial?: boolean }).isLineBasicMaterial || (own as { isSpriteMaterial?: boolean }).isSpriteMaterial || (own as { isPointsMaterial?: boolean }).isPointsMaterial) return own;
+  let shared = plain.get(m.side);
+  if (!shared) {
+    plain.set(m.side, (shared = new THREE.MeshBasicNodeMaterial({ side: m.side })));
+    shared.name = 'place';
+    shared.fog = false;
+  }
+  return shared;
+}
+
+type RenderObject = NonNullable<Parameters<THREE.Renderer['setRenderObjectFunction']>[0]>;
+
+/**
+ * The screen motion of what moves by itself (`PostOutputOptions.movers`), drawn with {@link placeMaterial} into a target of
  * its own: `.xy` as {@link sceneVelocityOutput} has it, `.z` how far in front of the camera it is, m (0: nothing here).
  * Only on frames where it is {@link due}: with nothing blurred, nothing is drawn.
  */
@@ -73,7 +96,8 @@ export class MoverVelocity {
     const r = renderer as THREE.Renderer & { lighting: THREE.Lighting; transparent: boolean; _nodes: { nodeFrame: { frameId: number } } };
     const { lighting: lit, transparent } = r;
     // Which half of a culled batch is drawn is decided there (`InstanceCuller`).
-    renderer.setRenderObjectFunction(state.renderObjectFunction as Parameters<THREE.Renderer['setRenderObjectFunction']>[0]);
+    const draw = (state.renderObjectFunction as RenderObject | null) ?? (renderer.renderObject.bind(renderer) as RenderObject);
+    renderer.setRenderObjectFunction(((object, scene, camera, geometry, material, ...rest) => draw(object, scene, camera, geometry, placeMaterial(material), ...rest)) as RenderObject);
     // Three only takes the camera down when something is drawn, and there may have been no mover in the last picture.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (velocity as any).update({ frameId: r._nodes.nodeFrame.frameId, camera: this.camera, object: this.scene });

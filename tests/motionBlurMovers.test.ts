@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
+import { positionLocal } from 'three/tsl';
 import { buildPost } from '../src/webgpu/post/post';
-import { MoverVelocity } from '../src/webgpu/post/velocity';
+import { MoverVelocity, placeMaterial } from '../src/webgpu/post/velocity';
 import { createWorldQuery } from '../src/webgpu/core/world';
 import { DEFAULTS, PRESETS } from '../src/webgpu/core/features';
 import { GAME_SETTING_OVERRIDES } from '../src/webgpu/game/gamePipeline';
@@ -13,19 +14,20 @@ import type { PostFrame } from '../src/webgpu/post/post';
 /** A renderer that notes what each scene it is given holds. */
 function fakeRenderer() {
   const drawn: { of: THREE.Object3D[]; mrt: THREE.MRTNode | null; cull: unknown; transparent: boolean }[] = [];
-  const now = { target: null as THREE.RenderTarget | null, mrt: null as THREE.MRTNode | null, cull: 'the culler' as unknown };
+  const given: unknown[] = [];
+  const now = { target: null as THREE.RenderTarget | null, mrt: null as THREE.MRTNode | null, cull: ((...a: unknown[]) => { given.push(a[4]); }) as unknown };
   const r = {
     toneMapping: 0, toneMappingExposure: 1, outputColorSpace: 'srgb', autoClear: true, transparent: true, lighting: 'its own',
     _nodes: { nodeFrame: { frameId: 1 } },
     getDrawingBufferSize: (v: THREE.Vector2) => v.set(640, 360),
     getRenderTarget: () => now.target, setRenderTarget: (t: THREE.RenderTarget | null) => { now.target = t; },
     getMRT: () => now.mrt, setMRT: (m: THREE.MRTNode | null) => { now.mrt = m; },
-    getRenderObjectFunction: () => now.cull, setRenderObjectFunction: (f: unknown) => { now.cull = f; },
+    getRenderObjectFunction: () => now.cull, setRenderObjectFunction: (f: unknown) => { now.cull = f; }, renderObject: () => {},
     getClearColor: (c: THREE.Color) => c, getClearAlpha: () => 1, setClearColor: () => {}, getActiveCubeFace: () => 0, getActiveMipmapLevel: () => 0,
     getPixelRatio: () => 1, setPixelRatio: () => {}, getScissorTest: () => false, setScissorTest: () => {},
-    render: (scene: THREE.Scene) => { drawn.push({ of: [...scene.children], mrt: now.mrt, cull: now.cull, transparent: r.transparent }); },
+    render: (scene: THREE.Scene) => { drawn.push({ of: [...scene.children], mrt: now.mrt, cull: now.cull, transparent: r.transparent }); for (const o of scene.children) (now.cull as (...a: unknown[]) => void)(o, scene, null, null, (o as THREE.Mesh).material); },
   };
-  return { r: r as unknown as THREE.WebGPURenderer, now, drawn };
+  return { r: r as unknown as THREE.WebGPURenderer, now, drawn, given };
 }
 
 describe('motion of the movers', () => {
@@ -43,16 +45,18 @@ describe('motion of the movers', () => {
   });
 
   it('draws the movers and nothing else, through the culler, and leaves everything as it was', () => {
-    const { scene, car, motion, r, now, drawn } = setup();
+    const { scene, car, motion, r, now, drawn, given } = setup();
+    const culler = now.cull;
     motion.due = true;
     motion.render(r, true);
     expect(drawn).toHaveLength(1);
     expect(drawn[0].of).toEqual([car]);
     expect(drawn[0].mrt!.has('velocity')).toBe(true); // Three keeps a mover's last place for a target of that name only.
-    expect(drawn[0]).toMatchObject({ cull: 'the culler', transparent: false });
+    expect(drawn[0].transparent).toBe(false);
+    expect(given).toEqual([placeMaterial(car.material as THREE.Material)]);
     expect(car.parent).toBe(scene);
     expect(scene.children).toHaveLength(2);
-    expect(now).toEqual({ target: null, mrt: null, cull: 'the culler' });
+    expect(now).toEqual({ target: null, mrt: null, cull: culler });
     expect(r).toMatchObject({ transparent: true, lighting: 'its own' });
   });
 
@@ -64,6 +68,24 @@ describe('motion of the movers', () => {
     motion.due = false;
     motion.render(r, true);
     expect(motion.fresh).toBe(false);
+  });
+});
+
+describe('what a mover is drawn with', () => {
+  it('is one material for all paints of a side', () => {
+    const a = placeMaterial(new THREE.MeshStandardNodeMaterial({ color: 1 })), b = placeMaterial(new THREE.MeshPhysicalNodeMaterial({ color: 2, clearcoat: 1 }));
+    expect(a).toBe(b);
+    const both = placeMaterial(new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }));
+    expect(both).not.toBe(a);
+    expect(both.side).toBe(THREE.DoubleSide);
+  });
+
+  it('is its own where that has holes, or moves the surface', () => {
+    const holes = new THREE.MeshStandardNodeMaterial({ alphaTest: 0.5 }), waves = new THREE.MeshStandardNodeMaterial(), dome = new THREE.MeshStandardNodeMaterial();
+    waves.positionNode = positionLocal.add(1);
+    dome.userData.unlifted = true;
+    class Wheels extends THREE.MeshStandardNodeMaterial { setupPosition(b: THREE.NodeBuilder) { return super.setupPosition(b); } }
+    for (const m of [holes, waves, dome, new Wheels()]) expect(placeMaterial(m)).toBe(m);
   });
 });
 
