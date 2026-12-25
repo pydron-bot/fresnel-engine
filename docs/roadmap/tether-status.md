@@ -24,7 +24,24 @@ Branched `feat/curbside-smooth-roads-2` from `origin/wip/twins` (`058ecc47`; `fe
 - **`?instanceTwins=check` (Pass 2, identical shader graphs to Pass 3):** **8/8 `err=0`, zero `twins differing`** (`city=611`, `city→lowkey=632`, `sterling=597`, `lowkey=632`, `northridge=927`, `northpass=716`, `palmera=683`, `testlake=484`).
 - **Visual check (`058ecc47` vs Pass 2, `high`, `city`/`lowkey`/`palmera` × day/night, 1.5 s live play):** `0` errors; side-by-side contact sheet visually indistinguishable (`city_day` MAE `0.89`, `city_night` `1.89`, `lowkey_day` `2.54`, `lowkey_night` `1.51`, `palmera_day` `3.21`, `palmera_night` `3.06`; diffs come from moving traffic/clouds/peds during the 1.5 s settle).
 
-### Crossing benchmark (`j53_bench.mjs` — **note host contention**)
+### Quiet-host A/B confirmation (`058ecc47` vs `40328a22`, Quadro P1000 WebGPU `1280×720`)
+Caught a quiet window (`loadavg 0.04` → `1.70–3.41` for `40328a22`; `2.98–4.86` for `high` baseline, then another agent started during `phone` baseline so those 3 rows rose to `6.90–12.54`). All 12 legs had **`pipes=0, err=0`**:
+
+| Tier | Leg | `058ecc47` `ready` | `40328a22` `ready` | `058ecc47` `stepMax` | `40328a22` `stepMax` | `058ecc47` `over100` / `max` | `40328a22` `over100` / `max` | `40328a22` `p50 / p95` | `40328a22` `loadavg` |
+|---|---|---|---|---|---|---|---|---|---|
+| `high` | `city→lowkey` | `21.94 s` | **`21.34 s`** | `230.3 ms` (`small effects`) | **`61.0 ms`** | `2` / `243.6 ms` | **`0` / `80.9 ms`** | `17.6 / 40.5` | `1.70 → 1.57` |
+| `high` | `lowkey→city` | `24.18 s` | **`23.85 s`** | `230.2 ms` (`small effects`) | **`86.5 ms`** | `3` / `229.1 ms` | **`0` / `99.7 ms`** | `18.4 / 40.3` | `2.12 → 2.12` |
+| `high` | `lowkey→palmera` | `34.62 s` | **`29.41 s`** | `270.4 ms` (`small effects`) | `105.7 ms` (`what has arrived`) | `7` / `277.1 ms` | `2` / `222.8 ms` | `17.9 / 36.7` | `2.80 → 2.73` |
+| `phone` | `city→lowkey` | `18.85 s`* | **`16.43 s`** | `173.6 ms`* (`small effects`) | **`55.7 ms`** | `2`* / `187.2 ms`* | **`0` / `54.1 ms`** | `8.4 / 23.2` | `3.18 → 2.86` |
+| `phone` | `lowkey→city` | `21.88 s`* | **`17.72 s`** | `205.7 ms`* (`small effects`) | **`79.4 ms`** | `4`* / `226.8 ms`* | **`0` / `86.0 ms`** | `7.5 / 22.4` | `3.41 → 3.26` |
+| `phone` | `lowkey→palmera` | `28.10 s`* | **`22.89 s`** | `178.1 ms`* (`small effects`) | **`74.5 ms`** | `2`* / `174.6 ms`* | `1` / `125.6 ms` | `7.6 / 21.8` | `3.07 → 3.01` |
+
+`*` Host load climbed to `6.90–12.54` during the `phone` baseline legs (`058ecc47`).
+
+- **4 of 6 legs hit `over100 = 0` (`max 54.1–99.7 ms`, `stepMax 55.7–86.5 ms`), and all 6 are faster to ready (`21.34–29.41 s` `high`, `16.43–22.89 s` `phone`, `pipes=0`, `err=0`).**
+- **Only remaining `>100 ms` event (quiet host):** `what has arrived` on `lowkey→palmera` (`105.4 ms` / `222.8 ms` `high`, `74.2 ms` / `125.6 ms` `phone`, occurring around `progress=0.28` — a single callback in `NextPlace.arrived`, likely GLB/texture arrival during Palmera's `resort.glb` / scene load). Not yet fixed because host load jumped back to `12.56` right after the run.
+
+### Earlier contended crossing benchmark (`j53_bench.mjs`, `loadavg 11.5–21.3`)
 Another agent's SwiftShader Chrome + `vitest` jobs kept **`loadavg` at `11.5–21.3`** throughout Job 53 (no quiet window occurred), inflating single-frame shader compiles ~2–4×. All 6 legs had **`pipes=0, err=0`**:
 
 | Tier | Leg | Baseline / Pass 1 `ready` | Pass 3 `ready` | Baseline / Pass 1 `stepMax` | Pass 3 `stepMax` | Baseline / Pass 1 `over100` | Pass 3 `over100` | Pass 3 `p50 / p95 / max` | `loadavg` |
@@ -37,7 +54,7 @@ Another agent's SwiftShader Chrome + `vitest` jobs kept **`loadavg` at `11.5–2
 | `phone` | `lowkey→palmera` | `45.35 s` (p1) | **`35.72 s`** | `215.9 ms` (p1; p2 `murals 299.6`) | **`121.9 ms`** | `27` (p1) | **`17`** | `13.2 / 41.4 / 181.5` | `14.1 → 14.2` |
 
 - **Original targets eliminated from every top-12 list on all 6 legs:** `small effects`, `distant lights`, Palmera's ground, plus Pass 1/2 follow-ups (`people`, `the helicopter, pickups`, `boats`/`Harbour`, `palmera: quays`, `palmera: murals & show`, `the ground field: shapes`).
-- **Caveat / open item:** Re-measure `feat/curbside-smooth-roads-2` once the host is quiet (`loadavg < 2`) to confirm the remaining `>100 ms` entries (single shader compiles such as `flourish:casings 309.7 ms`, `storm-sea 182.3 ms`, `street-signs 119.2 ms`, `MeshStandardNodeMaterial 170.2 ms`, plus `world light on scene 115.3 ms` and `the crowd 114.1 ms` on `phone lowkey→city`) are under `100 ms` on an idle machine.
+- **Caveat / open item:** Only `what has arrived` on `lowkey→palmera` (`progress=0.28`) still exceeded `100 ms` on a quiet host (`2` frames `high`, `1` frame `phone`; see quiet table above). All original targets and single shader builds stay `< 87 ms` when quiet.
 - Note: `origin/wip/twins` advanced by one docs commit (`8810d9ed`); `origin/main` is still `fd528305`.
 
 ## 2026-12-25 — Job 52 complete: Curbside sea & boats real-GPU report (`docs/benchmarks/CURBSIDE_BOATS_REPORT.md`)
