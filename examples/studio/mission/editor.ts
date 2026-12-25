@@ -32,9 +32,12 @@ async function create(project: GameProject) {
   const choices = Object.entries(project.manifest.documents).filter(([, d]) =>
     ['scene', 'world', 'entities'].includes(d.kind),
   );
+  const keepStory = parseProjectRef(project.manifest.entry)?.kind === 'studio-story';
   const sceneId = await choose(
     'New mission',
-    'Choose a scene or world. The new mission becomes the start of this game.',
+    keepStory
+      ? 'Choose a scene or world. Your story stays the start of this game.'
+      : 'Choose a scene or world. The new mission becomes the start of this game.',
     [
       { label: 'Signal Ridge', note: 'Add a scene with a guide and a radio tower', value: 'sample' },
       ...choices.map(([value, d]) => ({ label: d.name, note: d.path, value })),
@@ -53,7 +56,7 @@ async function create(project: GameProject) {
         : (project.manifest.documents[sceneId].kind as 'scene' | 'entities' | 'world'),
     );
     id = await d.add(missionKind.kind, data.mission.title, await packMission(d, data));
-    d.set({ entry: projectRef(missionKind.kind, id) });
+    if (!keepStory) d.set({ entry: projectRef(missionKind.kind, id) });
   });
   return id;
 }

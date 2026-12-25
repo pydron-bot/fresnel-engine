@@ -78,7 +78,10 @@ export function escort(
   body.groundAt = ground;
   const nav = navigation(ground, loaded, collision),
     agents = new NavAgents(nav.mesh);
-  const start = saved ?? { x: player.x + 1.2, z: player.z - 2, yaw: 0 };
+  const start = saved ?? { x: player.x + 0.48, z: player.z - Math.min(2.45, config.wait - 0.32), yaw: 0 };
+  let target: Point | undefined,
+    shoulder: Point = { x: 0, z: 0 };
+  const avoid = agents.avoid({ x: player.x, y: ground(player.x, player.z), z: player.z, radius: 0.4 });
   const agent = agents.add({ position: { x: start.x, y: ground(start.x, start.z), z: start.z }, speed: 2.2 });
   body.place({ ...start, y: agent.y });
   scene.add(model);
@@ -89,7 +92,17 @@ export function escort(
     const dx = player.x - agent.x,
       dz = player.z - agent.z;
     const distance = Math.hypot(dx, dz);
-    waiting = distance > config.wait - (waiting ? 0.75 : 0);
+    // Keep the player’s sight line clear as they pass or catch up.
+    model.visible = distance > 0.68;
+    Object.assign(avoid, { x: player.x, y: ground(player.x, player.z), z: player.z });
+    if (goal && goal !== target) {
+      target = goal;
+      const x = goal.x - player.x,
+        z = goal.z - player.z;
+      const k = 0.7 / Math.max(0.01, Math.hypot(x, z));
+      shoulder = { x: -z * k, z: x * k };
+    }
+    waiting = distance > config.wait - (waiting ? 0.55 : 0);
     // Do not outrun a slower player. When overtaken, catch up instead of waiting behind.
     const ahead = goal && (goal.x - agent.x) * dx + (goal.z - agent.z) * dz > 0;
     const hold = !goal || (waiting && !ahead);
@@ -98,13 +111,14 @@ export function escort(
       const retry = elapsed >= 1 && agent.status === 'waiting';
       nav.center(agent, retry);
       if (retry) elapsed = 0;
-      const x = goal.x - agent.x,
-        z = goal.z - agent.z,
+      const side = loaded(goal.x + shoulder.x, goal.z + shoulder.z);
+      const x = goal.x + (side ? shoulder.x : 0) - agent.x,
+        z = goal.z + (side ? shoulder.z : 0) - agent.z,
         k = Math.min(1, 6 / Math.max(0.01, Math.hypot(x, z)));
       const tx = agent.x + x * k,
         tz = agent.z + z * k;
       agent.speed = ahead ? 5.5 : 2.2;
-      agent.go({ x: tx, z: tz, y: ground(tx, tz) }, k < 1 ? 0.3 : 0.85);
+      agent.go({ x: tx, z: tz, y: ground(tx, tz) }, k < 1 ? 0.3 : 0.25);
     }
     if (!hold) agents.update(dt);
     const v = hold ? 0 : Math.hypot(agent.vx, agent.vz);

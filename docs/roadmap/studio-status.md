@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 12 · checking · feat/studio-stories
+
+Project files → Stories → Beacon Pass creates an editable world, guide graph and three linked missions. The browser test published the first pass from an empty project in desktop and touch Chromium. Both played to +300 through the relay and +150 by the shortcut, with one save, a reload after the choice and identical HTML from Studio and the CLI in each case. All seven story tests passed, including navigation around a wall, a component scene with gate code and checkpoint validation.
+
+I found the guide clipped in portrait and too close to the camera near the finish. I moved the starting point in and the route to the side of the player. Team review and publish now use the same branch checks. The branch still needs the full verification run and a fresh look at both views. Job 11's checks continue on its branch.
+
 ## Job 12 · starting · feat/studio-stories
 
 Starting at the Job 11 push 8561f59d. I will keep one setting per story so that following a branch can keep the player, camera and actors in place. A story references editable mission documents, chooses the next by a reply, time or reward, and saves the route and active checkpoint in one slot. Scenes, component scenes and tiled worlds will be selectable from Missions. The sample will cross a tile seam and use a graph-driven guide who waits for the player and walks by navigation. I will check both paths and a reload from the published game.

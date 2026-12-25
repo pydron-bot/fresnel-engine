@@ -22,6 +22,15 @@ export interface StoryGame {
   guide?: { graph: MotionFile; name: string; wait: number };
 }
 
+/** Apply the same link checks during team review and publish. */
+export function checkChapter(story: StoryFile, c: Chapter, file: import('./document').MissionFile) {
+  if (file.scene !== story.scene) throw Error('Choose missions set in the same scene or world.');
+  const mission = file.script.missions[0];
+  const w = c.when;
+  if (w?.test === 'reply' && !mission.story?.some((line) => line.choices[w.value - 1]?.next === null))
+    throw Error('Choose an exit reply in “' + mission.title + '”.');
+}
+
 export const storyKind: ProjectDocumentKind = {
   kind: 'studio-story',
   label: 'story',

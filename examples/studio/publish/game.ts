@@ -26,7 +26,7 @@ import { studioTypes } from '../project/components';
 import { nodes, spec, type Layout } from '../shell/document';
 import { entityLayout } from '../shell/entityLayout';
 
-import { storyKind,type StoryFile,type StoryGame } from '../mission/story';
+import { checkChapter,storyKind,type StoryFile,type StoryGame } from '../mission/story';
 import { checkRoute, missionKind, type MissionFile } from '../mission/document';
 import type { MissionGame } from '../mission/session';
 import { unpackCampaign } from '../../../src/experimental/projectPack';
@@ -186,7 +186,6 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
   if (file || story) {
     try {
       const read = async (f: MissionFile) => {
-        if (f.scene!==setting) throw Error('Choose missions set in the same scene or world.');
         const { missions: [script] } = await unpackCampaign(f.script, {
           document: async (ref) => documents.get(ref),
           asset: async (ref) => recordings.get(ref)!,
@@ -198,11 +197,9 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
       if(story){
         route={chapters:[]};
         for(const c of story.chapters){
-          const part=await read(documents.get(c.mission) as MissionFile);
-          const w=c.when;
-          if(w?.test==='reply'&&!part.script.story?.some(line=>line.choices[w.value-1]?.next===null))
-            throw Error('Choose an exit reply in “'+part.script.title+'”.');
-          route.chapters.push({...c,...part});
+          const linked=documents.get(c.mission) as MissionFile;
+          checkChapter(story,c,linked);
+          route.chapters.push({...c,...await read(linked)});
         }
         if(story.guide){
           const graph=documents.get(story.guide.graph) as import('../motion/document').MotionFile;

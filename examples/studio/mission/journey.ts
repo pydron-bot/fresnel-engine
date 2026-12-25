@@ -57,6 +57,7 @@ export class Journey {
     return JSON.stringify({
       version: 2,
       revision: this.data.revision,
+      chapter: this.index,
       trail: this.trail,
       guide: this.guide,
       ...(s.mode === 'play' ? { step: s.checkpoint() } : { start: this.pawn }),
@@ -92,6 +93,7 @@ export class Journey {
         )
           return false;
       }
+      if (check.index !== c.chapter) return false;
       const spot = c.guide;
       if (
         spot !== undefined &&
