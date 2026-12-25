@@ -2,6 +2,51 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-25 — Job 48: `feat/curbside-night-gpu` — Lights Out on the P1000 (`rc.69` vs `origin/main` `rc.67`)
+
+Branched from `origin/wip/rc69` (`5effced2`, Curbside `0.101.0`). Shared `src/` fix is in its own commit (`f7ee9883`), docs/sheets in `9bfda683` (`docs/benchmarks/curbside-night-gpu-shots/`).
+
+### 1. `high` at night, all 7 places + `city_rain` (Quadro P1000, WebGPU `1280×720`, `?gputime=1`, `0` errors, `0` frames `> 33 ms`)
+| Place | `main` `rc.67` GPU / wall / draws / tris | `rc.69` GPU / wall / draws / tris | `after` (`f7ee9883`) GPU / wall / draws / tris |
+|---|---|---|---|
+| `city` | `15.26` / `17.4` / `317` / `993k` | `14.22` / `18.5` / `368` / `1,404k` | **`14.08`** / `18.1` / `352` / `1,289k` (`-16d`, `-115k`) |
+| `city_rain` | `16.75` / `18.7` / `323` / `994k` | `15.25` / `19.8` / `372` / `1,392k` | **`14.93`** / `23.7`* / `356` / `1,276k` (`-16d`, `-116k`) |
+| `lowkey` | `11.46` / `17.3` / `323` / `1,035k` | `10.68` / `18.1` / `370` / `1,418k` | **`10.63`** / `18.2` / `362` / `1,364k` (`-8d`, `-54k`) |
+| `sterling` | `10.56` / `15.3` / `284` / `763k` | `9.73` / `16.4` / `328` / `998k` | **`9.67`** / **`16.0`** / `308` / `896k` (`-20d`, `-102k`) |
+| `northridge` | `11.91` / `14.2` / `253` / `852k` | `11.53` / `16.2` / `291` / `1,067k` | **`11.53`** / **`15.0`** / `274` / `981k` (`-17d`, `-86k`) |
+| `testlake` | `11.40` / `14.8` / `271` / `841k` | `10.57` / `17.4` / `317` / `1,182k` | **`10.46`** / **`15.6`** / `298` / `985k` (`-19d`, `-197k`) |
+| `palmera` | `11.11` / `16.5` / `254` / `990k` | `10.43` / `19.1` / `300` / `1,355k` | **`10.29`** / `17.8` / `280` / `1,228k` (`-20d`, `-127k`) |
+| `northpass` | `14.00` / `17.5` / `323` / `1,212k` | `13.03` / `18.6` / `380` / `1,384k` | **`12.77`** / `19.5`* / `354` / `1,104k` (`-26d`, `-280k`) |
+
+\* Host load average was `3.47–4.71` during `after` `city_rain`/`northpass` vs `1.19–2.24` on `main`. Every single place is **faster on GPU than `origin/main` (`-0.38` to `-1.82 ms`)**, including `northpass` (`12.77 ms`) and `northridge` (`11.53 ms`) with `painted` paving!
+- **Why draws jumped from `main` (`317 → 368` in `city`) and `wall` ran ~`4–8 ms` above GPU:** `HeadlightShadow` re-drew `49` shadow casters (`405k` tris, `40` of them `frustumCulled = false` `InstancedMesh` batches — `22` of those `49` had zero instances inside the `40 m` cone!), costing `0.00–0.21 ms` GPU but **`1.5–2.2 ms` CPU/wall** per frame (`city`: `18.5 ms` on vs `16.3 ms` off).
+- **Fix (`f7ee9883`, `src/world/headlightShadow.ts`):** cone-cull non-frustum-culled `castShadow` `InstancedMesh` batches during `BeamShadowNode.updateBefore` (1 s cached list, `CONE_TAN = 1.25`, `CONE_MARGIN = 10 m` + geometry bounding radius, restored in `finally`), initialize `camera.far = reach`, and add an `active` uniform so `shadow.on = false` returns `1` instead of sampling stale depth. `HeadlightShadow` delta dropped `31 → 8` draws (`-74%`, `-273k` tris) on `northpass` and `49 → 33` (`-115k` tris) on `city`.
+
+### 2. Lights Out mission (`city`, `high`, `rc.69 → after`)
+- `01_failing`: `14.95 → 14.89 ms` GPU, `21.0 → 18.2 ms` wall, `371 → 352` draws, `0` over `33 ms`.
+- `02_chase_dark_van`: `13.85 → 13.83 ms` GPU, `19.3 → 16.3 ms` wall (**`63 fps`**), `346 → 322` draws (`-213k` tris), `0` over `33 ms`.
+- `03_chase_blackout_rain`: `15.67 → 15.58 ms` GPU, `20.4 → 18.5 ms` wall, `335 → 317` draws (`-184k` tris), `0` over `33 ms`.
+- `04_restore_substation`: `11.08 → 11.04 ms` GPU, `27.6 → 25.5 ms` wall, `334 → 309` draws, `5` over `33 ms`.
+- `05_finale_restored`: `12.43 → 12.39 ms` GPU, `26.4 → 25.7 ms` wall, `353 → 328` draws, `over33` `8 → 1`.
+
+### 3. Crossing `city ↔ lowkey` (`rc.69`, `NextPlace` background prepare)
+| Tier | Leg | `readyMs` | Frame med / p95 / max (ms) | `> 33 ms` | Main-thread build / work (ms) |
+|---|---|---|---|---|---|
+| `high` | `city → lowkey` | `19,352` | `18.8 / 49.8 / 101.6` | **`210 / 779`** | `5,061 / 7,701` (`87` compiled in build) |
+| `high` | `lowkey → city` | `26,089` | `19.0 / 52.5 / 116.6` | **`274 / 1,014`** | `6,614 / 10,029` (`123` compiled in build) |
+| `ultra` | `city → lowkey` | `22,840` | `24.2 / 57.5 / 101.6` | **`275 / 780`** | `6,352 / 8,943` (`95` compiled in build) |
+| `ultra` | `lowkey → city` | `28,403` | `20.5 / 54.9 / 118.0` | **`268 / 1,067`** | `7,619 / 11,056` (`133` compiled in build) |
+| `phone` | `city → lowkey` | `14,995` | `9.6 / 36.3 / 81.0` | **`79 / 1,008`** | `3,786 / 6,127` (`73` compiled in build) |
+| `phone` | `lowkey → city` | `19,028` | `7.1 / 31.6 / 74.2` | **`70 / 1,713`** | `4,558 / 7,668` (`95` compiled in build) |
+
+- Nearly all `> 33 ms` spikes (`151/210`, `197/274`, `205/275`, `211/268`, `71/79`, `60/70`) happen during **`prewarm: main-thread build`**, where individual synchronous shader builds take `40–101 ms` each (e.g. `curbside-zones-park`, `curbside-island-ground`, `curbside-island-walls`, `fe-single-car-dec`, `fe-glb-traffic-dec`, `pickups`, `curbside-paving-walks`). Moving straight into **Job 49** (`feat/curbside-loading`) to address this.
+
+### 4. Player-eye visual check (`j48_main_vs_after.webp`, `j48_mission_and_beams.webp`, `j48_wall_bleed.webp`)
+- Player's own beam reads warmly and clearly from behind the car on dry roads, wet roads, walls, and pedestrians in all 7 places and Lights Out.
+- **Wall-bleed test** (`shadow.on = true` vs `false` via new `active` uniform): `378,055` pixels change (`maxDiff 98/255`), confirming solid buildings block the player's headlight beam (no bleed onto the far sidewalk, cart, bin, or facade).
+- **Remaining notes (known / outside scope of Job 48):** oncoming cars (`slots 1..5`) don't cast headlight shadows (only slot 0 does), `rc.69` still has the tipped Main St dumpster in `northpass` (same in `main`), and `palmera` portico spawn + stronger magenta underglow (`0.22`) are already fixed on `wip/coast` (`feat/curbside-closeup`).
+- **Verification:** `typecheck` PASS (all 3 tsconfigs); `curbsideCarHeadlights` **17/17** (+ new cone-cull test), `curbsidePavingLayers` **10/10**, `recordFrame` **2/2**; `vite build` PASS (`16.85 s`).
+
 ## 2026-12-25 — Job 47: `feat/curbside-closeup` — 12 close-up moments audited, top 5 cross-game fixes landed
 
 Branched from `feat/curbside-coast` (`430821d1`). Shared `src/` changes are in their own separate commit. Full giveaway list, table, and before/after sheets (`j47_moments_1_6.webp`, `j47_moments_7_12.webp`) live in `docs/benchmarks/curbside-closeup-shots/`.
