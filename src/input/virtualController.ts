@@ -750,9 +750,12 @@ export class VirtualController<H extends string = string, P extends string = str
     this.padTop = r.top;
     this.padWidth = r.width;
     this.padHeight = r.height;
+    // The size it is laid out at, times the pad's own scale: one just let go of is still springing back from being
+    // pressed, and measured as drawn it would stay that much smaller until the last finger lifts.
+    const scale = r.width / this.pad!.offsetWidth || 1;
     const circle = (p: HTMLElement): PedalCircle => {
       const b = p.getBoundingClientRect();
-      return { x: b.left + b.width / 2 - r.left, y: b.top + b.height / 2 - r.top, r: Math.max(b.width, b.height) / 2 };
+      return { x: b.left + b.width / 2 - r.left, y: b.top + b.height / 2 - r.top, r: (Math.max(p.offsetWidth, p.offsetHeight) * scale || Math.max(b.width, b.height)) / 2 };
     };
     const els = this.pedalEls!;
     const gas = circle(els.gas);

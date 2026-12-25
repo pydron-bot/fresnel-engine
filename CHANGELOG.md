@@ -11,6 +11,7 @@
 
 - `VirtualController` draws a stick where it answers. Over the controller's buttons, and over what `avoid` names, the stick's base has the class `over`. Its centre keeps clear of the edges of the glass only, not of the safe areas.
 - The pedals are read out to the glass beside and below them, up to 72 px past the pad, where a skin lets those touches reach it. The default skin does.
+- A pedal pressed again while it springs back from the last press answers as far out as ever.
 
 ### Checks
 

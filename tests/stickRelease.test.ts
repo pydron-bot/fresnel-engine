@@ -24,9 +24,14 @@ class El extends EventTarget {
   append() {}
   remove() {}
   box = [0, 0, 0, 0];
+  /** Drawn at this scale: its box shrinks, the size it is laid out at stays. */
+  scale = 1;
+  get offsetWidth() { return this.box[2]!; }
+  get offsetHeight() { return this.box[3]!; }
   getBoundingClientRect() {
     const [left, top, width, height] = this.box;
-    return { left, top, width, height };
+    const k = this.scale, inset = (1 - k) / 2;
+    return { left: left! + width! * inset, top: top! + height! * inset, width: width! * k, height: height! * k };
   }
 }
 
@@ -359,6 +364,16 @@ describe('a control answers where it is touched', () => {
     expect(tap(630, 388)).toEqual([-1, false]);
     for (const [x, y] of [[785, 226], [795, 226], [820, 200], [850, 226], [850, 250]]) expect(tap(x!, y!), `${x},${y}`).toEqual([0, true]);
   });
+});
+
+it('a pedal pressed again while it springs back answers as far as ever', () => {
+  p.pad.setMode('car');
+  p.el('pedal-hand').scale = 0.9;
+  // 1.4 radii of HAND from its middle, on the inner side.
+  p.lift(p.press(744 - 46, 226));
+  const f = p.press(744 - 46, 226);
+  expect(p.out.held.handbrake).toBe(true);
+  p.lift(f);
 });
 
 it('a thumb that rests keeps the stick through any number of other touches', () => {
