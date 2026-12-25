@@ -1,5 +1,6 @@
 import { beforeAll, beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
-import { TAP_BUTTON, TAP_HUD, TAP_IN_LIST, TAP_PRESSED_CLASS, TapTracker, onTap, tapCounts, type TapRule } from '../src/ui/tap';
+import { TAP_BUTTON, TAP_HUD, TAP_IN_LIST, TAP_PRESSED_CLASS, TapTracker, onTap, tapCounts, type TapCount, type TapRule } from '../src/ui/tap';
+import { pressLines } from '../src/ui/debugDiagnostics';
 
 /**
  * What a person would call a press. Curbside's owner: "I am still having ui press detection issues related to the pause,
@@ -182,6 +183,103 @@ describe('onTap on the display', () => {
     send('pointerup', 270, 140);
   });
 
+  it('a finger that lands beside a button and rolls on to it presses it, whatever the way', () => {
+    for (const [x, y, dx, dy] of [[270, 70, 0, -22], [270, 70, 6, -34], [306, 38, -26, 0], [304, 68, -24, -24]]) {
+      send('pointerdown', x, y, map);
+      for (const k of [0.4, 0.7, 1]) send('pointermove', x + dx * k, y + dy * k);
+      clock += 90;
+      send('pointerup', x + dx, y + dy);
+      expect(pressed.splice(0), `${x},${y} by ${dx},${dy}`).toEqual(['map']);
+    }
+    expect(stick.heard).toEqual([]);
+  });
+
+  it('a thumb that stays beside a button has what lies there after a moment, and presses nothing', () => {
+    const lost = () => tapCounts().find((c) => c.control === 'map')?.lost.passed ?? 0;
+    const before = lost();
+    for (const dy of [0, 12, -14]) {
+      send('pointerdown', 270, 70, map);
+      if (dy) send('pointermove', 270, 70 + dy);
+      clock += 400;
+      vi.advanceTimersByTime(400);
+      expect(stick.heard).toEqual([]);
+      clock += 200;
+      vi.advanceTimersByTime(200);
+      expect(stick.heard.splice(0)).toEqual(['pointerdown 270,70', ...(dy ? [`pointermove 270,${70 + dy}`] : [])]);
+      expect(map.on.has(TAP_PRESSED_CLASS)).toBe(false);
+      clock += 900;
+      send('pointerup', 270, 70 + dy);
+    }
+    expect(pressed).toEqual([]);
+    // Lifted at the button, 0 and 14 px towards it: perhaps a press after all, so the report has it.
+    expect(lost()).toBe(before + 2);
+  });
+
+  it('a quick tap beside a button is no hold because the frame was slow', () => {
+    send('pointerdown', 270, 70, map);
+    const down = clock;
+    clock += 900;
+    vi.advanceTimersByTime(600); // the timer runs, late, before the release that waits behind it
+    const e = new Pointer('pointerup', { pointerId: 7, clientX: 270, clientY: 70 });
+    Object.defineProperty(e, 'timeStamp', { value: down + 80 });
+    win.dispatchEvent(e);
+    expect(pressed).toEqual(['map']);
+    vi.advanceTimersByTime(1000);
+    expect(stick.heard).toEqual([]);
+  });
+
+  it('a finger the phone takes away between the button and the edge pressed nothing', () => {
+    send('pointerdown', 270, 8, map);
+    clock += 70;
+    send('pointercancel', 270, 12);
+    expect(pressed).toEqual([]);
+    send('pointerdown', 270, 30, map);
+    clock += 70;
+    send('pointercancel', 270, 34);
+    expect(pressed).toEqual(['map']);
+  });
+
+  it('a button that has gone from the display under the finger presses nothing', () => {
+    const el = map as El & { checkVisibility?: () => boolean };
+    send('pointerdown', 270, 38, map);
+    el.checkVisibility = () => false;
+    send('pointerup', 270, 38);
+    delete el.checkVisibility;
+    expect(pressed).toEqual([]);
+  });
+
+  it('a finger that leaves without a word doesn’t leave its button lit', () => {
+    const touch = (type: string, on: [number, number, number][]) => {
+      const list = on.map(([identifier, clientX, clientY]) => ({ identifier, clientX, clientY }));
+      win.dispatchEvent(Object.assign(new Event(type), { touches: list, changedTouches: list }));
+    };
+    const down = new Pointer('pointerdown', { pointerId: 7, clientX: 270, clientY: 38 });
+    Object.defineProperty(down, 'target', { value: map });
+    Object.defineProperty(down, 'timeStamp', { value: clock });
+    win.dispatchEvent(down);
+    send('pointerdown', 270, 38, map);
+    touch('touchstart', [[1, 270, 38]]);
+    expect(map.on.has(TAP_PRESSED_CLASS)).toBe(true);
+    clock += 3000;
+    touch('touchstart', [[2, 600, 300]]);
+    vi.advanceTimersByTime(300);
+    expect(map.on.has(TAP_PRESSED_CLASS)).toBe(false);
+    send('pointerup', 270, 38);
+    expect(pressed).toEqual([]);
+  });
+
+  it('the report has every button of the display, however much was scrolled, and where near misses fell', () => {
+    const of = (control: string, display: boolean, lost: TapCount['lost']): TapCount => ({ control, pressed: 1, lost, offX: 0, offY: 1, missX: 2, missY: 47, display });
+    const lines = pressLines([
+      ...Array.from({ length: 20 }, (_, i) => of(`row ${i}`, false, { scrolled: 4 })),
+      of('sheet', false, { travel: 1 }), of('map-btn', true, {}), of('view-btn', true, { beside: 3 }),
+    ]);
+    expect(lines[1]).toBe('  view-btn: 1, lost beside 3 at 2,47 (0,1)');
+    expect(lines[2]).toBe('  map-btn: 1 (0,1)');
+    expect(lines[3]).toContain('sheet');
+    expect(lines).toHaveLength(15);
+  });
+
   it('counts what was lost, a tap that just missed too', () => {
     const of = (id: string) => tapCounts().find((c) => c.control === id);
     const before = of('map')?.lost.beside ?? 0;
@@ -193,6 +291,7 @@ describe('onTap on the display', () => {
     clock += 90;
     send('pointerup', 271, 81);
     expect(of('map')!.lost.beside).toBe(before + 1);
+    expect(of('map')).toMatchObject({ display: true, missX: -4, missY: 42 });
     expect(of('view')!.pressed).toBeGreaterThanOrEqual(2);
     expect(of('view')!.lost.cancelled).toBe(1);
   });

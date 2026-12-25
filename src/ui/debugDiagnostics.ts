@@ -15,7 +15,7 @@ import { SessionRecorder, describeSpot, type SessionPlace } from '../core/sessio
 import { safeInsets } from '../input/safeArea';
 import type { GpuTimer } from '../webgpu/core/timing';
 import { copyText, downloadText, shareFile } from './shareText';
-import { tapCounts } from './tap';
+import { tapCounts, type TapCount } from './tap';
 
 /**
  * What the diagnostics read from a renderer facade: the engine's
@@ -185,7 +185,20 @@ function programCount(info: unknown): number {
   return (info as { programs?: unknown[] | null }).programs?.length ?? 0;
 }
 
-const lost = (t: ReturnType<typeof tapCounts>[number]): number => Object.values(t.lost).reduce((a, b) => a + b, 0);
+/** Presses that should have done something: not a list that was scrolled. */
+const lost = (t: TapCount): number => Object.values(t.lost).reduce((a, b) => a + b, 0) - (t.lost.scrolled ?? 0);
+/** The presses for the report: the display's own buttons always, then those of the menus with the most lost. */
+export function pressLines(counts: readonly TapCount[]): string[] {
+  if (!counts.length) return [];
+  const all = [...counts].sort((a, b) => lost(b) - lost(a));
+  return [
+    'presses (and those that did nothing, by why; fingers from the middle, px):',
+    ...[...all.filter((t) => t.display), ...all.filter((t) => !t.display).slice(0, 12)].map((t) => {
+      const why = Object.entries(t.lost).map(([k, n]) => `${k} ${n}${k === 'beside' ? ` at ${t.missX},${t.missY}` : ''}`).join(', ');
+      return `  ${t.control}: ${t.pressed}${why ? `, lost ${why}` : ''} (${t.offX},${t.offY})`;
+    }),
+  ];
+}
 const f1 = (v: number) => (Number.isFinite(v) ? v.toFixed(0) : '–');
 
 function formatArgs(args: unknown[]): string {
@@ -377,13 +390,7 @@ export class DebugDiagnostics {
     const lines = [
       `page: ${window.innerWidth}×${window.innerHeight}, margins ${s.top} ${s.right} ${s.bottom} ${s.left}, scrolled ${Math.round(window.scrollX)},${Math.round(window.scrollY)}, seen from ${Math.round(v?.offsetLeft ?? 0)},${Math.round(v?.offsetTop ?? 0)} at ${(v?.scale ?? 1).toFixed(2)}×${(navigator as Navigator & { standalone?: boolean }).standalone ? ', from the Home Screen' : ''}`,
     ];
-    const taps = tapCounts().sort((a, b) => lost(b) - lost(a)).slice(0, 14);
-    if (taps.length) lines.push('presses (and those that did nothing, by why; fingers from the middle, px):');
-    for (const t of taps) {
-      const why = Object.entries(t.lost).map(([k, n]) => `${k} ${n}`).join(', ');
-      lines.push(`  ${t.control}: ${t.pressed}${why ? `, lost ${why}` : ''} (${t.offX},${t.offY})`);
-    }
-    return lines;
+    return [...lines, ...pressLines(tapCounts())];
   }
 
   /** Build a complete copy-pasteable diagnostics report (plaintext summary + JSON snapshot). */

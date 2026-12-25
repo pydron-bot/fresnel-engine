@@ -16,6 +16,7 @@
  * it answers beside itself too, and gives a thumb that turns out to steer to what lies beneath.
  */
 import { eventTime } from '../core/eventTime';
+import { FingerWatch } from '../input/fingers';
 
 export interface TapRect {
   left: number;
@@ -60,17 +61,27 @@ export const TAP_BUTTON: Readonly<TapRule> = { slop: Infinity, edge: 32, maxMs: 
 export const TAP_IN_LIST: Readonly<TapRule> = { slop: 18, across: 32, edge: 12, maxMs: Infinity };
 /** A button on the display of a game in play. */
 export const TAP_HUD: Readonly<TapRule> = { slop: 44, edge: 32, maxMs: Infinity, cancelMs: 500, steer: 24 };
+/**
+ * The same button, for a finger that went down beside it. That may as well be a thumb that wants the stick there, so a
+ * press is short (after {@link BESIDE_MS} what lies beneath has the finger), and one the phone takes away is none:
+ * between the button and the glass begins the swipe that opens the phone's own panels.
+ */
+const TAP_HUD_BESIDE: Readonly<TapRule> = { slop: TAP_HUD.slop, edge: TAP_HUD.edge, maxMs: 600 };
+const BESIDE_MS = TAP_HUD_BESIDE.maxMs;
 /** How far beside itself a button on the display answers (CSS px; to where its neighbour is nearer). */
 export const TAP_HUD_REACH = 12;
 /** Longer than this, a finger that has also travelled was no press but a thumb that steers (ms). */
 const STEER_MS = 700;
 /** A finger the phone takes away has moved less than this if it was a press; one that swipes has moved more (CSS px). */
 const CANCEL_SLOP = 8;
-/** A thumb that went down beside a button and has come this far wants what is under it, the stick (CSS px). */
+/** A thumb that went down beside a button and has come this far, not towards it, wants what is under it, the stick (CSS px). */
 const PASS_ON_PX = 20;
 
-/** Why a press was none: it moved, took too long, was taken away by the phone, scrolled its list, or came with another. */
-export type TapLoss = 'travel' | 'time' | 'cancelled' | 'scrolled' | 'other';
+/**
+ * Why a press was none: it moved, took too long, was taken away by the phone, scrolled its list, came with another, or
+ * (`passed`) went down beside a button on the display and was given to what lies there, but ended at the button.
+ */
+export type TapLoss = 'travel' | 'time' | 'cancelled' | 'scrolled' | 'other' | 'passed';
 
 const MAX_PRESSES = 4;
 
@@ -187,6 +198,18 @@ export class TapTracker<T, C = unknown> {
     return p.still && this.near(p, x, y) && this.within(p, x, y);
   }
 
+  /** Where and when the finger went down. */
+  origin(pointerId: number): { x: number; y: number; t: number } | null {
+    const p = this.find(pointerId);
+    return p && { x: p.x, y: p.y, t: p.t };
+  }
+
+  /** Does any finger press `target`? */
+  holds(target: T): boolean {
+    for (const p of this.presses) if (p.target === target) return true;
+    return false;
+  }
+
   /** How far the finger has been from where it went down. */
   travel(pointerId: number): number {
     return this.find(pointerId)?.far ?? 0;
@@ -296,7 +319,7 @@ export interface OnTapOptions {
    * A button on the display of a game in play, pressed by a thumb in motion ({@link TAP_HUD}). It answers
    * {@link TAP_HUD_REACH} px beside itself (`--tap-reach` in CSS, or `--tap-top`, `-right`, `-bottom` and `-left`), the
    * nearest of several answers, and the phone's own gestures are kept off it. A thumb that goes down beside it and
-   * pushes away goes to what lies there, the stick. The element must be positioned; its `::after` is used.
+   * pushes away, or stays, goes to what lies there, the stick. The element must be positioned; its `::after` is used.
    */
   hud?: boolean;
   /** The finger has gone down: the place for a haptic tick. Touch and pen. */
@@ -308,7 +331,7 @@ export const TAP_PRESSED_CLASS = 'tap-pressed';
 /** A quick press shows this long, ms: in a slow frame its down and up are handled together, before anything is drawn. */
 const PRESSED_SHOW_MS = 120;
 /** A quick, still tap within this of a button on the display that it missed is counted for the diagnostics (CSS px, ms). */
-const STRAY_PX = 34;
+const STRAY_PX = 44;
 const STRAY_MS = 350;
 const HUD_CLASS = 'tap-hud';
 const HUD_CSS = `:where(.${HUD_CLASS}){position:relative;touch-action:none}
@@ -326,8 +349,21 @@ const domTapHandlers = new WeakMap<HTMLElement, Set<(e: Event) => void>>();
 /** What a button on the display does as a finger goes down on it. The buttons themselves are the page's `.tap-hud`. */
 const hudPress = new WeakMap<HTMLElement, () => void>();
 let hudButtons: HTMLCollectionOf<Element> | null = null;
-/** Fingers that went down beside a button on the display, on the way to what they may turn out to want. */
-const beside = new Map<number, { x: number; y: number }>();
+/** A finger that went down beside a button on the display, `d` px from it, on the way to what it may turn out to want. */
+interface Beside {
+  el: HTMLElement;
+  x: number;
+  y: number;
+  d: number;
+  /** Its latest event. */
+  last: PointerEvent;
+  timer: ReturnType<typeof setTimeout>;
+}
+const beside = new Map<number, Beside>();
+/** Those that were passed on, with the button they had gone down beside. */
+const passed = new Map<number, HTMLElement>();
+/** While {@link passOn} hands a finger over: these events are ours. */
+let passing = false;
 const strays = new Map<number, { el: HTMLElement; x: number; y: number; t: number }>();
 
 // ------------------------------------------------------------------ what was pressed and what was lost
@@ -340,9 +376,14 @@ export interface TapCount {
   /** Where the fingers went down, from the middle of the control, on average (CSS px): the same everywhere, and the page is shifted against its touches. */
   offX: number;
   offY: number;
+  /** The same for the taps that just missed it (`lost.beside`), which the average of the others would hide. */
+  missX: number;
+  missY: number;
+  /** A button on the driving display (`hud`). */
+  display: boolean;
 }
 
-const counts = new Map<string, TapCount & { n: number }>();
+const counts = new Map<string, TapCount & { n: number; misses: number }>();
 
 function nameOf(el: HTMLElement): string {
   const text = el.tagName === 'BUTTON' ? el.textContent?.trim().replace(/\s+/g, ' ').slice(0, 24) : '';
@@ -353,22 +394,32 @@ function count(el: HTMLElement, x: number, y: number, why: TapLoss | 'beside' | 
   const control = nameOf(el);
   let c = counts.get(control);
   if (!c) {
-    if (counts.size >= 60) return;
-    counts.set(control, (c = { control, pressed: 0, lost: {}, offX: 0, offY: 0, n: 0 }));
+    const display = !!el.classList?.contains(HUD_CLASS);
+    if (counts.size >= 60 && !display) return;
+    counts.set(control, (c = { control, pressed: 0, lost: {}, offX: 0, offY: 0, missX: 0, missY: 0, display, n: 0, misses: 0 }));
   }
   if (why) c.lost[why] = (c.lost[why] ?? 0) + 1;
   else c.pressed++;
   const r = el.getBoundingClientRect();
   // A control that its own press has taken off the screen has no middle any more.
   if (!(r.right > r.left)) return;
+  const dx = x - (r.left + r.right) / 2, dy = y - (r.top + r.bottom) / 2;
+  if (why === 'beside') {
+    c.misses++;
+    c.missX += (dx - c.missX) / c.misses;
+    c.missY += (dy - c.missY) / c.misses;
+    return;
+  }
   c.n++;
-  c.offX += (x - (r.left + r.right) / 2 - c.offX) / c.n;
-  c.offY += (y - (r.top + r.bottom) / 2 - c.offY) / c.n;
+  c.offX += (dx - c.offX) / c.n;
+  c.offY += (dy - c.offY) / c.n;
 }
 
 /** The presses on every {@link onTap} control so far, those that did nothing too. Kept in memory only. */
 export function tapCounts(): TapCount[] {
-  return [...counts.values()].map(({ control, pressed, lost, offX, offY }) => ({ control, pressed, lost: { ...lost }, offX: Math.round(offX), offY: Math.round(offY) }));
+  return [...counts.values()].map(({ control, pressed, lost, offX, offY, missX, missY, display }) => ({
+    control, pressed, lost: { ...lost }, offX: Math.round(offX), offY: Math.round(offY), missX: Math.round(missX), missY: Math.round(missY), display,
+  }));
 }
 
 // ------------------------------------------------------------------ how a pressed control looks
@@ -393,15 +444,21 @@ function distance(r: TapRect, x: number, y: number): number {
   return Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
 }
 
-/** The button on the display nearest to the finger, and how far it is; `within` px at most. */
+/** On the screen, and to be pressed. */
+function live(el: HTMLElement): boolean {
+  const r = el.getBoundingClientRect();
+  return r.right > r.left && !('disabled' in el && el.disabled) && el.checkVisibility?.({ visibilityProperty: true }) !== false;
+}
+
+/** The button on the display nearest to the finger, `within` px at most. */
 function nearestHud(x: number, y: number, within: number): HTMLElement | null {
   let best: HTMLElement | null = null;
   let least = within;
   let middle = Infinity;
   for (let i = 0; hudButtons && i < hudButtons.length; i++) {
     const el = hudButtons[i] as HTMLElement;
+    if (!live(el)) continue;
     const r = el.getBoundingClientRect();
-    if (!(r.right > r.left) || ('disabled' in el && el.disabled) || el.checkVisibility?.({ visibilityProperty: true }) === false) continue;
     const d = distance(r, x, y);
     const m = Math.hypot(x - (r.left + r.right) / 2, y - (r.top + r.bottom) / 2);
     if (d < least || (d === least && m < middle)) (best = el), (least = d), (middle = m);
@@ -416,23 +473,74 @@ function uncovered(el: HTMLElement): boolean {
   return !top || el.contains(top);
 }
 
-/** A thumb that went down beside a button pushes away: give it to what lies there, from where it went down. */
-function passOn(e: PointerEvent, from: { x: number; y: number }): void {
-  const under = document.elementsFromPoint?.(from.x, from.y).find((el) => !el.closest(`.${HUD_CLASS}`));
+/** The finger went down beside a button on the display: see what it wants. */
+function watchBeside(id: number, el: HTMLElement, d: number, e: PointerEvent): void {
+  const due = performance.now() + BESIDE_MS;
+  const over = (): void => {
+    const b = beside.get(id);
+    if (!b) return;
+    // After a slow frame the finger's release may still be waiting behind this timer.
+    if (performance.now() > due + 40 && !late) {
+      late = true;
+      b.timer = setTimeout(over, 60);
+    } else passOn(id, b);
+  };
+  let late = false;
+  beside.set(id, { el, x: e.clientX, y: e.clientY, d, last: e, timer: setTimeout(over, BESIDE_MS) });
+}
+
+function leaveBeside(id: number): void {
+  const b = beside.get(id);
+  if (!b) return;
+  clearTimeout(b.timer);
+  beside.delete(id);
+}
+
+/** A thumb that went down beside a button pushes away or stays: give it to what lies there, from where it went down. */
+function passOn(id: number, b: Beside): void {
+  leaveBeside(id);
+  domTracker.cancel(id);
+  const spent = domTracker.loss === 'other';
+  if (!domTracker.holds(b.el)) showPressed(b.el, false);
+  // Another press, or the game itself, has put something else here since: that is not what the thumb went down on.
+  if (spent || !live(b.el) || !uncovered(b.el)) return;
+  const under = document.elementsFromPoint?.(b.x, b.y).find((el) => !el.closest(`.${HUD_CLASS}`));
   if (!under) return;
-  const { pointerId, pointerType, isPrimary, width, height, pressure } = e;
+  const { pointerId, pointerType, isPrimary, width, height, pressure, clientX, clientY } = b.last;
   const like = { bubbles: true, cancelable: true, composed: true, pointerId, pointerType, isPrimary, width, height, pressure, buttons: 1 };
-  under.dispatchEvent(new PointerEvent('pointerdown', { ...like, clientX: from.x, clientY: from.y }));
-  under.dispatchEvent(new PointerEvent('pointermove', { ...like, clientX: e.clientX, clientY: e.clientY }));
+  passing = true;
+  under.dispatchEvent(new PointerEvent('pointerdown', { ...like, clientX: b.x, clientY: b.y }));
+  if (clientX !== b.x || clientY !== b.y) under.dispatchEvent(new PointerEvent('pointermove', { ...like, clientX, clientY }));
+  passing = false;
+  passed.set(id, b.el);
+}
+
+/** A finger left without a word (a system gesture, an alert): its control must not stay lit, nor fire at a later touch. */
+function fingerGone(id: number): void {
+  strays.delete(id);
+  passed.delete(id);
+  const el = domTracker.pressing(id);
+  const from = domTracker.origin(id);
+  if (!el || !from) return;
+  // A moment later: should the browser tell the touch before the pointer, the release still counts.
+  setTimeout(() => {
+    if (domTracker.origin(id)?.t === from.t) {
+      leaveBeside(id);
+      domTracker.cancel(id);
+      if (domTracker.loss) count(el, from.x, from.y, domTracker.loss);
+    }
+    if (!domTracker.holds(el)) showPressed(el, false);
+  }, 100);
 }
 
 /** The press is over: how the control looks, what it does, and the count. `hit`: what was pressed, if anything. */
-function finish(e: PointerEvent, was: HTMLElement | null, hit: HTMLElement | null): void {
-  beside.delete(e.pointerId);
+function finish(e: PointerEvent, was: HTMLElement | null, from: { x: number; y: number } | null, hit: HTMLElement | null): void {
+  leaveBeside(e.pointerId);
   if (was) showPressed(was, false);
-  const live = hit && !('disabled' in hit && hit.disabled);
-  if (was && (live || domTracker.loss)) count(was, e.clientX, e.clientY, live ? null : domTracker.loss);
-  if (live) {
+  // A button on the display that has gone from it under the finger presses nothing; the finger may have stayed long.
+  const fires = hit && !('disabled' in hit && hit.disabled) && (!hit.classList?.contains(HUD_CLASS) || live(hit));
+  if (was && from && (hit ? fires : domTracker.loss)) count(was, from.x, from.y, hit ? null : domTracker.loss);
+  if (fires) {
     tapped = hit;
     const fns = domTapHandlers.get(hit);
     if (fns) for (const fn of [...fns]) fn(e);
@@ -454,27 +562,33 @@ export function bindTapListeners(): void {
     document.head.append(style);
     hudButtons = document.getElementsByClassName(HUD_CLASS);
   }
+  new FingerWatch(window, fingerGone);
   window.addEventListener('pointermove', (e) => {
-    if (e.pointerType === 'mouse' || !domTracker.active) return;
+    if (passing || e.pointerType === 'mouse' || !domTracker.active) return;
     const el = domTracker.pressing(e.pointerId);
     if (!el) return;
     const on = domTracker.move(e.pointerId, e.clientX, e.clientY);
     if (on !== el.classList?.contains(TAP_PRESSED_CLASS)) showPressed(el, on);
-    const from = beside.get(e.pointerId);
-    if (!from || domTracker.travel(e.pointerId) <= PASS_ON_PX) return;
-    beside.delete(e.pointerId);
-    domTracker.cancel(e.pointerId);
-    showPressed(el, false);
-    passOn(e, from);
+    const b = beside.get(e.pointerId);
+    if (!b) return;
+    b.last = e;
+    const far = domTracker.travel(e.pointerId);
+    if (far <= PASS_ON_PX) return;
+    // One that rolls onto the button means it. Less than a quarter of the way towards it is along it, or away.
+    const d = distance(el.getBoundingClientRect(), e.clientX, e.clientY);
+    if (far > TAP_HUD_BESIDE.slop || (d > 0 && b.d - d < far / 4)) passOn(e.pointerId, b);
   }, { passive: true });
   window.addEventListener('pointercancel', (e) => {
     strays.delete(e.pointerId);
     if (e.pointerType === 'mouse') return;
+    passed.delete(e.pointerId);
     const was = domTracker.pressing(e.pointerId);
+    const from = domTracker.origin(e.pointerId);
     // Taken away because the game itself went to the background: nobody pressed that.
-    if (was) finish(e, was, domTracker.cancel(e.pointerId, document.hidden ? Infinity : eventTime(e)));
+    if (was) finish(e, was, from, domTracker.cancel(e.pointerId, document.hidden ? Infinity : eventTime(e)));
   }, { passive: true });
   window.addEventListener('pointerdown', (e) => {
+    if (passing) return;
     tapped = null;
     if (e.pointerType === 'mouse') return domTracker.releaseClick();
     if (!hudButtons?.length || !(e.target instanceof Element) || e.target.closest('button, a, input, [role="button"], .tbtn')) return;
@@ -496,9 +610,15 @@ export function bindTapListeners(): void {
       strays.delete(e.pointerId);
       if (eventTime(e) - stray.t < STRAY_MS && !beyond(e.clientX - stray.x, e.clientY - stray.y, CANCEL_SLOP)) count(stray.el, stray.x, stray.y, 'beside');
     }
+    const near = passed.get(e.pointerId);
+    if (near) {
+      passed.delete(e.pointerId);
+      if (distance(near.getBoundingClientRect(), e.clientX, e.clientY) <= TAP_HUD_REACH) count(near, e.clientX, e.clientY, 'passed');
+    }
     const was = domTracker.pressing(e.pointerId);
+    const from = domTracker.origin(e.pointerId);
     const list = domTracker.listOf(e.pointerId);
-    finish(e, was, domTracker.up(e.pointerId, e.clientX, e.clientY, eventTime(e), list?.scrollTop ?? 0));
+    finish(e, was, from, domTracker.up(e.pointerId, e.clientX, e.clientY, eventTime(e), list?.scrollTop ?? 0));
   }, { passive: true });
 }
 
@@ -515,7 +635,7 @@ function findScrollParent(el: HTMLElement): HTMLElement | null {
 const BUTTONS = 'button, a, summary, label, [role="button"]';
 
 function pressDown(el: HTMLElement, e: PointerEvent, rule?: Readonly<TapRule>): void {
-  const list = rule === TAP_HUD ? null : findScrollParent(el);
+  const list = rule ? null : findScrollParent(el);
   rule ??= !el.matches?.(BUTTONS) ? TAP_STILL : list ? TAP_IN_LIST : TAP_BUTTON;
   domTracker.down(el, e.pointerId, e.clientX, e.clientY, eventTime(e), el.getBoundingClientRect(), list, list?.scrollTop ?? 0, rule);
   if (domTracker.pressing(e.pointerId) === el) showPressed(el, true);
@@ -607,9 +727,10 @@ export function onTap(el: HTMLElement, fn: (e: Event) => void, opts: OnTapOption
     }
     // The areas of two buttons overlap: the nearer one is meant.
     const at = nearestHud(e.clientX, e.clientY, Infinity) ?? el;
-    pressDown(at, e, TAP_HUD);
-    if (distance(at.getBoundingClientRect(), e.clientX, e.clientY) > 0) beside.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    else beside.delete(e.pointerId);
+    const d = distance(at.getBoundingClientRect(), e.clientX, e.clientY);
+    leaveBeside(e.pointerId);
+    pressDown(at, e, d > 0 ? TAP_HUD_BESIDE : TAP_HUD);
+    if (d > 0) watchBeside(e.pointerId, at, d, e);
     hudPress.get(at)?.();
   };
   el.addEventListener('pointerdown', onDown, { passive: true });

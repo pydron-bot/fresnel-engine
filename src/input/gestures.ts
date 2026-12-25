@@ -5,7 +5,7 @@
  * buttons) is exactly when an accidental pinch happens.
  *
  * `surfaces` are the elements played on (canvas, virtual controller): their touchstart is cancelled
- * outright (pointer events still fire). Anything inside `[data-scroll]` keeps one-finger scrolling.
+ * outright (pointer events still fire). Anything inside `[data-scroll]` keeps one-finger scrolling while it has something to scroll.
  * Returns a function that removes every listener.
  */
 export function blockBrowserGestures(surfaces: HTMLElement[]): () => void {
@@ -34,7 +34,17 @@ export function blockBrowserGestures(surfaces: HTMLElement[]): () => void {
   };
 }
 
-/** Inside something that's meant to scroll (a settings list)? */
+/**
+ * Inside something that's meant to scroll (a settings list) and has something to scroll? A sheet that fits keeps the
+ * finger: the browser would take it for a scroll that goes nowhere, and a thumb that rolls on a button lose its press.
+ */
 function scrollableTarget(t: EventTarget | null): boolean {
-  return t instanceof Element && t.closest('[data-scroll]') !== null;
+  const list = t instanceof Element ? t.closest('[data-scroll]') : null;
+  if (!list) return false;
+  // A slider or a text field moves by the browser's own hand.
+  if ((t as Element).matches('input, select, textarea')) return true;
+  for (let el = t as Element; ; el = el.parentElement!) {
+    if (el.scrollHeight > el.clientHeight + 2 || el.scrollWidth > el.clientWidth + 2) return true;
+    if (el === list) return false;
+  }
 }

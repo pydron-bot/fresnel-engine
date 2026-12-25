@@ -4,7 +4,8 @@
  * each of them a press, so each must press its button, once. On the page of scripts/curbside-screens.
  *
  *   node scripts/curbside-press.mjs                          check it all
- *   node scripts/curbside-press.mjs --only hud,menus         `hud`: the driving display's buttons, `menus`: the rest
+ *   node scripts/curbside-press.mjs --only hud,menus         `hud`: the driving display's buttons, `menus`: the rest,
+ *                                                            `runtime`: those of a HUD made in Studio (`mountHud`)
  *   node scripts/curbside-press.mjs --sizes owner,small      some of the sizes
  *   node scripts/curbside-press.mjs --shots out              and pictures of the buttons with their felt areas
  *   node scripts/curbside-press.mjs --count                  only count what is lost
@@ -54,6 +55,8 @@ try {
   });
   // A frame that takes `slow` ms, as when the game builds something.
   await page.addInitScript(() => {
+    // Releases that never get to the page, as after one of the phone's own gestures.
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture', 'touchend', 'touchcancel']) window.addEventListener(type, (e) => { if (window.block) e.stopImmediatePropagation(); }, { capture: true });
     window.slow = 0;
     const frame = () => {
       if (window.slow) for (const end = performance.now() + window.slow; performance.now() < end;);
@@ -135,12 +138,18 @@ try {
           if (x < 1 || y < 1 || x > width - 2 || y > height - 2) continue;
           const order = buttons.map((o) => ({ o, d: far(o, Math.round(x), Math.round(y)) })).sort((p, q) => p.d - q.d);
           if (order[1] && order[1].d - order[0].d < 2) continue;
-          await on(`${by} px beside`, {}, order[0].o.name, x, y);
+          const o = order[0].o;
+          await on(`${by} px beside`, {}, o.name, x, y);
+          // And from there on to the button.
+          const l = Math.hypot(o.x - x, o.y - y);
+          for (const by of [22, 30]) await on('beside, then rolls onto it', { dx: ((o.x - x) / l) * by, dy: ((o.y - y) / l) * by, ms: 60 }, o.name, x, y);
         }
         if (n === 0) {
           await on('taken away by the phone', { ms: 80, cancel: true });
           await on('dragged well away', { dx: inner * 60, dy: 70, ms: 60 }, '');
           await on('a swipe the phone takes', { dy: 40, ms: 80, cancel: true }, '');
+          // From the glass above it, for the phone's own panels: taken before it has gone far.
+          for (const y of [1, 3]) if (b.t > y + 2 && b.t < 30) await on('a finger from the top edge that the phone takes', { dy: 5, ms: 70, cancel: true }, '', b.x, y);
         }
         if (n < 2 && (name === 'owner' || name === 'tiny')) await on('held 1.7 s', { ms: 1700 });
         // A thumb that steers from there: pushed out and kept there.
@@ -161,6 +170,20 @@ try {
       });
       if (got) wrong(`a push that starts beside a button pressed ${got}`);
       if (await page.evaluate(() => !!window.screens.out.moveY)) wrong('the stick stays held after such a push');
+      // A gentle one, or a thumb that only rests there: the stick's as well, up over the button too.
+      if (['owner', 'tiny', 'home'].includes(name)) for (const dy of [0, 12, 18, -14]) {
+        let out = 0;
+        const got = await taps(async () => {
+          await send('touchStart', [{ id: 1, ...from }]);
+          if (dy) for (const k of [1 / 2, 1]) await send('touchMove', [{ id: 1, x: from.x, y: Math.round(from.y + dy * k) }]);
+          await wait(1500);
+          out = await page.evaluate(() => window.screens.out.moveY);
+          await send('touchEnd', [{ id: 1, x: from.x, y: from.y + dy }]);
+        });
+        tried++;
+        if (got) wrong(`a gentle push of 1.5 s beside a button pressed ${got}`), notes.push(`${dy} px from ${from.x},${from.y} (${where})`);
+        if (dy && !(out * dy < 0)) wrong('a gentle push beside a button does not steer'), notes.push(`${dy} px from ${from.x},${from.y}: moveY ${out} (${where})`);
+      }
     }
     // A thumb on the stick that comes by.
     const got = await taps(async () => {
@@ -170,6 +193,27 @@ try {
       await send('touchEnd', [{ id: 1, x: Math.round(buttons[0].x), y: Math.round(buttons[0].y) }]);
     });
     if (got) wrong(`the steering thumb going across pressed ${got}`);
+    // Gone from the display under the finger; and a release the phone keeps to itself.
+    for (const b of buttons) {
+      const at = [{ id: 1, x: Math.round(b.x), y: Math.round(b.y) }];
+      const show = (v) => page.evaluate(([v, name]) => { [...document.querySelectorAll('#topbar button')].find((el) => (el.id || el.className.split(' ')[0]) === name).style.visibility = v; }, [v, b.name]);
+      const got = await taps(async () => {
+        await send('touchStart', at);
+        await show('hidden');
+        await send('touchEnd', at);
+        await show('');
+      });
+      if (got) wrong(`a button gone under the finger: pressed ${got}`);
+      await send('touchStart', at);
+      await page.evaluate(() => { window.block = true; });
+      await send('touchEnd', at);
+      await page.evaluate(() => { window.block = false; });
+      const aside = [{ id: 1, x: Math.round(width / 2), y: Math.round(height * 0.6) }];
+      const later = await taps(async () => { await send('touchStart', aside); await send('touchEnd', aside); await wait(260); });
+      tried += 2;
+      if (later) wrong(`a release that never came: pressed ${later} at the next touch`);
+      if (await page.evaluate(() => !!document.querySelector('#topbar .tap-pressed'))) wrong('a button whose release never came stays lit');
+    }
     if (shots && (name === 'owner' || name === 'small')) await picture(`hud-${name}-${hand}-${mode}`);
   };
   const notes = [];
@@ -230,22 +274,28 @@ try {
         const b = el.getBoundingClientRect();
         window.target = el;
         window.screens.activated.length = 0;
+        // What scrolls under it takes a push up or down.
+        let scrolls = false;
+        for (let c = el.parentElement; c; c = c.parentElement) scrolls ||= /auto|scroll/.test(getComputedStyle(c).overflowY) && c.scrollHeight > c.clientHeight + 2;
         window.choice = el.classList.contains('ui-choice-btn') ? el.getAttribute('aria-pressed') : null;
-        return { x: b.left + b.width / 2, y: b.top + b.height / 2, w: b.width, h: b.height, name: (el.getAttribute('aria-label') || el.textContent).trim().slice(0, 30), choice: window.choice };
+        return { x: b.left + b.width / 2, y: b.top + b.height / 2, w: b.width, h: b.height, name: (el.getAttribute('aria-label') || el.textContent).trim().slice(0, 30), choice: window.choice, scrolls };
       }, i);
-      for (const [what, how, want] of [
+      for (const [what, how, want, fits] of [
         ['quick', {}, 1],
         ['in a slow frame', { slow: 300 }, 1],
         ['beside a finger that stays', { stay: true }, 1],
         ['rolls 18 px along', { dx: 18, ms: 60 }, 1],
         ['rolls 28 px along', { dx: -28, ms: 60 }, 1],
         ['rolls 11 px down', { dy: 11, ms: 60 }, 1],
+        ['rolls 20 px down', { dy: 20, ms: 60 }, 1, true],
+        ['rolls 26 px up', { dy: -26, ms: 60 }, 1, true],
         ...(i % 4 === 1 ? [['held 1.7 s', { ms: 1700 }, 1]] : []),
         ['dragged well away', { dx: 40, dy: 130, ms: 60 }, 0],
       ]) {
         await open();
         const b = await box();
         if (!b || b.choice === 'true') break;
+        if (fits && b.scrolls) continue;
         const { stay, ...rest } = how;
         // In the margin of the screen, where there is nothing.
         const other = stay ? { x: width - 3, y: height - 3 } : null;
@@ -263,6 +313,34 @@ try {
   if (!only.length || only.includes('hud')) {
     for (const s of sizes) for (const hand of ['right', 'left']) for (const mode of ['foot', 'car']) await hud(s, hand, mode);
     console.log(`hud: ${tried} presses in ${sizes.length} sizes`);
+  }
+  if (!only.length || only.includes('runtime')) {
+    // A HUD made in Studio, on a bare page over a layer that is touched too.
+    await page.setViewportSize({ width: 852, height: 393 });
+    const spots = await page.evaluate(async () => {
+      const { mountHud } = await import('/src/ui/hudRuntime.ts');
+      const host = document.createElement('div');
+      host.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#234';
+      document.body.append(host);
+      window.hudPressed = 0;
+      const button = { id: 'go', type: 'button', page: 'hud', box: { horizontal: 'center', vertical: 'center', x: 0, y: 0, width: 120, height: 48 }, text: { en: 'A caption far too long for the button it is on, which must not run out of it' }, animation: 'none', color: '#ffc629', action: 'emit' };
+      window.hudMount = mountHud(host, { version: 1, widgets: [button] }, { gamepad: false, onAction: () => { window.hudPressed++; } });
+      const el = host.querySelector('button'), b = el.getBoundingClientRect(), c = el.firstElementChild.getBoundingClientRect();
+      return { l: b.left, t: b.top, r: b.right, b: b.bottom, clipped: c.top >= b.top - 1 && c.bottom <= b.bottom + 1 && c.left >= b.left - 1 && c.right <= b.right + 1 };
+    });
+    if (!spots.clipped) wrong('a HudRuntime caption runs out of its button');
+    const x = (spots.l + spots.r) / 2, y = (spots.t + spots.b) / 2;
+    for (const [px, py] of [[x, y], ...[3, 6, 10].flatMap((d) => [[x, spots.b + d], [x, spots.t - d], [spots.l - d, y], [spots.r + d, y]])]) for (const other of [null, { x: 40, y: 340 }]) {
+      await page.evaluate(() => { window.hudPressed = 0; });
+      if (other) await send('touchStart', [{ id: 9, ...other }]);
+      await press(px, py, { other });
+      if (other) await send('touchEnd', [{ id: 9, ...other }]);
+      const n = await page.evaluate(() => window.hudPressed);
+      if (n !== 1) wrong(`a HudRuntime button: ${n} instead of 1`), notes.push(`HudRuntime at ${Math.round(px - x)},${Math.round(py - y)} from its middle`);
+    }
+    await page.evaluate(() => window.hudMount.dispose());
+    await page.evaluate(() => [...document.body.children].at(-1).remove());
+    console.log('runtime: a button made with mountHud');
   }
   if (shots) for (const [name, [width, height, side, foot]] of sizes) {
     // The rows of Settings that copy the performance report and save the session.
