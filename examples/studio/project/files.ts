@@ -1,0 +1,73 @@
+/** Files into a project: whatever any editor exports, and models and recordings by themselves. */
+import {
+  decodeMaterialPreset,
+  importProject,
+  importWorld,
+  MemoryWorldStore,
+  packCampaign,
+  packScene,
+  packWorld,
+  projectPacker,
+  readMusic,
+  type GameProject,
+  type ProjectDraft,
+} from 'fresnel-engine/experimental';
+import { maxBundleBytes, readBundle } from '../director/release';
+import { gameOf } from './kinds';
+
+export const FILE_TYPES = '.json,.fworld,.fdirector,.glb,.wav,application/json,model/gltf-binary,audio/wav';
+const LARGEST = 256 << 20;
+const isObject = (v: unknown): v is Record<string, any> => typeof v === 'object' && v !== null && !Array.isArray(v);
+/** Whether it is a ZIP, whatever it is called. A phone may drop the end of the name. */
+export const isArchive = async (file: Blob) => (await file.slice(0, 4).text()) === 'PK\x03\x04';
+
+/** Add one file. Throws, with nothing added, when it is none a project can hold. */
+export async function addFile(project: GameProject, file: File): Promise<string> {
+  if (await isArchive(file)) throw Error('That is a whole project. Import it from Studio home.');
+  if (!file.size || file.size > LARGEST) throw Error('That file is empty or too large.');
+  const name = (file.name.replace(/\.[^.]+$/, '').trim() || 'Untitled').slice(0, 100);
+  let added = name;
+  await project.commit(`Added “${name}”`, async (draft) => void (added = await fill(draft, file, name)));
+  return added;
+}
+async function fill(draft: ProjectDraft, file: File, name: string): Promise<string> {
+  const to = projectPacker(draft);
+  const add = async (kind: string, title: string, data: unknown) => {
+    await draft.add(kind, title.trim().slice(0, 100) || name, data);
+    if (gameOf[kind]) draft.needs(gameOf[kind]);
+    return title;
+  };
+  const asset = /\.glb$/i.test(file.name) ? 'model' : /\.wav$/i.test(file.name) ? 'audio' : undefined;
+  if (asset) {
+    await draft.addAsset(asset, name, await file.arrayBuffer(), asset === 'model' ? 'glb' : 'wav');
+    return name;
+  }
+  if (/\.fworld$/i.test(file.name)) {
+    const store = new MemoryWorldStore();
+    const { manifest } = await importWorld(file, store);
+    return add('world', manifest.name, await packWorld(store, to));
+  }
+  const text = await file.text();
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    throw Error('A project can’t hold that kind of file.');
+  }
+  if (!isObject(raw)) throw Error('A project can’t hold that kind of file.');
+  if (raw.format === 'fresnel-director') {
+    if (file.size > maxBundleBytes) throw Error('Choose a campaign under 8 MB.');
+    const bundle = readBundle(text);
+    const map = JSON.parse(bundle.streets) as { name?: string };
+    const ref = await to.document('curbside-map', map.name?.trim().slice(0, 100) || bundle.project.title, map);
+    return add('campaign', bundle.project.title, await packCampaign(bundle.project, ref, to));
+  }
+  if (isObject(raw.roads)) return add('curbside-map', String(raw.name ?? name), raw);
+  if (Array.isArray(raw.boxes)) return add('tether-map', String(raw.name ?? name), raw);
+  if (Array.isArray(raw.nodes) || String(raw.format).startsWith('fresnel-project-')) return add('scene', name, await packScene(importProject(text), to));
+  if (String(raw.format).startsWith('fresnel-material')) {
+    const preset = decodeMaterialPreset(text);
+    return add('material', preset.id, preset);
+  }
+  return add('music', String(raw.name ?? name), readMusic(text));
+}

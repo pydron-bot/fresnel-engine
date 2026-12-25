@@ -1,3 +1,4 @@
+import { aimAt } from './sceneTools';
 import * as T from 'three/webgpu';
 import { Ground } from './ground';
 import { flatPatch, groundAt, stamp, type Brush, type Landscape } from '../../src/experimental/landscape';
@@ -61,11 +62,7 @@ export function brushTools(
   };
   el('done').onclick = off;
   function hit(e: PointerEvent) {
-    const r = canvas.getBoundingClientRect();
-    ray.setFromCamera(
-      new T.Vector2(((e.clientX - r.left) * 2) / r.width - 1, 1 - ((e.clientY - r.top) * 2) / r.height),
-      camera,
-    );
+    aimAt(ray, canvas, camera, e);
     return ray.intersectObject(ground.terrain.mesh, false)[0]?.point;
   }
   function dab(p: T.Vector3) {
