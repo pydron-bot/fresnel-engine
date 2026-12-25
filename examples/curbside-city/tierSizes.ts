@@ -58,3 +58,15 @@ export class PhoneWeatherBudget {
 
 /** Plain crowns drawn past where trees are trees, on a map in relief (`island/mountainLand.ts`): one draw, ten triangles each on a phone's worth. */
 export const FAR_CROWNS: Readonly<Record<QualityTier, number>> = { phone: 2400, low: 3600, medium: 7000, high: 11000, ultra: 16000 };
+
+/** Can this tier's machine pay for looks that cost a little? */
+const strong = (t: QualityTier): boolean => t === 'high' || t === 'ultra';
+
+/**
+ * The sun's shadow map, texels a side, and how far ahead of the camera its box is moved, m: 40 of the 72 it reaches each
+ * way (`GameSky.shadowAhead`). Every tier has shadows, loaded with or changed to.
+ */
+export const sunShadowOf = (t: QualityTier): { size: number; ahead: number } => (strong(t) ? { size: 2048, ahead: 40 } : { size: 1024, ahead: 0 });
+
+/** How many times a street's pictures are read along a road seen at a low angle: the grain reaches further before it smears. */
+export const streetFilterOf = (t: QualityTier, side: number): number => (strong(t) ? 8 : side === 512 ? 2 : 4);

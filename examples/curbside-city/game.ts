@@ -251,7 +251,7 @@ import { COME_IN_AT, FOG_FROM, onWayOut, stretchAir } from './travel/stretch';
 import { RoadSigns } from './travel/roadSigns';
 import { PlaceTitle } from './travel/placeTitle';
 import { keepPlay, recoverFromGpuLoss, showGpuLost } from './gpuRecovery';
-import { LOAD_SIZES, PHONE_DRAW_DISTANCE, PHONE_PICKUP_DISTANCE, PHONE_PROP_DISTANCE, PHONE_PROP_REACH, PhoneWeatherBudget, loadSizesOf, FAR_CROWNS } from './tierSizes';
+import { LOAD_SIZES, PHONE_DRAW_DISTANCE, PHONE_PICKUP_DISTANCE, PHONE_PROP_DISTANCE, PHONE_PROP_REACH, PhoneWeatherBudget, loadSizesOf, FAR_CROWNS, sunShadowOf } from './tierSizes';
 import { CurbsideRampMesh } from './rampMesh';
 import { CurbsideStreetDamage, KNOCKABLE, type CarKnockContext } from './streetDamage';
 import {
@@ -858,8 +858,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   timer.lap('(paint)');
   const sky = await inSteps(GameSky.build(scene, pipeline, {
     hour: currentMapMeta.defaultHour,
-    shadowMapSize: pipeline.tier === 'high' || pipeline.tier === 'ultra' ? 2048 : 1024,
+    shadowMapSize: sunShadowOf(pipeline.tier).size,
     shadowHalfSpan: 72,
+    shadowAhead: sunShadowOf(pipeline.tier).ahead,
     // Curbside's 12 keyframes light the scene (sun / moon, fill, shadows, IBL, exposure).
     timeOfDay: 'keyframes',
     skyKeys,
@@ -3259,13 +3260,13 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const civicFleetMeshes: THREE.InstancedMesh[] = [];
   const materialSize = isPhoneTier || pipeline.tier === 'low' ? 512 : 1024;
   const parkPack = place.parks && urlParams.get('materials') !== '0' && cityBuildData.surfaces.some(s => s.kind === 'park')
-    ? timer.span('asset: park materials', loadStreetTiles(curbsideAssetBase, materialSize, CURBSIDE_VERSION, undefined, parkSurfaces))
+    ? timer.span('asset: park materials', loadStreetTiles(curbsideAssetBase, materialSize, CURBSIDE_VERSION, undefined, parkSurfaces, pipeline.tier))
     : Promise.resolve(null);
   // Use normal map lighting outside the staged previews as well. Mobile
   // keeps the lighter original shader for dry runs unless explicitly enabled.
   const roadFinish = portDetail || detail || (useCoachwork && (!isPhoneTier || !!stormMode || urlParams.get('rain') === '1'));
   const tilePack = roadFinish && urlParams.get('materials') !== '0'
-    ? timer.span('asset: street materials', loadStreetTiles(curbsideAssetBase, materialSize, CURBSIDE_VERSION))
+    ? timer.span('asset: street materials', loadStreetTiles(curbsideAssetBase, materialSize, CURBSIDE_VERSION, undefined, undefined, pipeline.tier))
     : Promise.resolve(null);
   let finishes: ReturnType<typeof applyStreetMaterials> | null = null;
   /**
@@ -6715,7 +6716,6 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   async function applyTier(t: QualityTier): Promise<void> {
     const changed = t !== pipeline.tier;
     tierBtns.forEach((b, i) => b.classList.toggle('on', tiers[i] === t));
-    const shadowSize = t === 'low' ? 0 : t === 'high' || t === 'ultra' ? 2048 : 1024;
     if (!changed) {
       pipeline.setQuality(t, tierLook(t));
       return;
@@ -6733,7 +6733,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         ['ragdolls', () => { pedRagdolls.setTier(t); playerRagdollClaimed = false; }],
         ['pools', () => applyLoadSizes(t)],
         ['foliage', () => foliage?.setTier(t)],
-        ['shadows', () => sky.setShadowMapSize(shadowSize)],
+        ['shadows', () => {
+          const { size, ahead } = sunShadowOf(t);
+          sky.setShadowMapSize(t === 'low' ? 0 : size);
+          sky.shadowAhead = ahead;
+        }],
+        ['streets', () => { for (const pack of [tilePack, parkPack]) void pack.then((p) => p?.setTier(t)); }],
       ];
       for (const [name, run] of steps) {
         if (gen !== tierApplyGen) return; // a newer pill press took over

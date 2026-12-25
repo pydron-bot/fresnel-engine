@@ -36,7 +36,7 @@ import type { StormFront } from '../sky/stormFront';
 import { buildCloudSystem, CLOUD_TYPES, type CloudLayerLook, type CloudSystem } from '../sky/clouds';
 import type { GamePipeline, PipelineSkySource } from './gamePipeline';
 import { createSkyState, lateness, morningMist, sampleSky, skySunDirection, type SkyKey, type SkyState } from '../../world/timeOfDay';
-import { applyShadowBox, createShadowBox, fitShadowBox, type GroundRect } from '../../world/sunShadow';
+import { applyShadowBox, createShadowBox, fitShadowBox, shadowCentre, type GroundRect } from '../../world/sunShadow';
 import { computeSkyEphemeris, createSkyEphemeris, ephemerisDay, moonPhaseName, type SkyEphemeris } from '../../world/astronomy';
 import { SUN_DRAWN_RADIUS, type NightSkyComet, type NightSkyPlanet, type NightSkySolarEclipse, type NightSkyUpdate } from '../sky/nightSky';
 import {
@@ -95,6 +95,8 @@ export interface GameSkyOptions {
   shadowMapSize?: number;
   /** Half-extent in metres of the camera-centred sun shadow frustum (default 58). */
   shadowHalfSpan?: number;
+  /** How far that frustum reaches ahead of the camera instead of behind it, m ({@link GameSky.shadowAhead}, default 0). */
+  shadowAhead?: number;
   /** Build the volumetric cloud system (default true). */
   clouds?: boolean;
   /** Cloud coverage 0..1 (default 0.5). */
@@ -438,6 +440,11 @@ export class GameSky implements PipelineSkySource {
   private readonly pipeline: GamePipeline;
   private readonly scene: THREE.Scene;
   private readonly shadowHalfSpan: number;
+  /**
+   * The camera's sun shadow box is moved this far along the view, m: shadows reach as much further ahead. At most half
+   * of `shadowHalfSpan` or a little over, or what is beside the camera loses its own. May change at any time.
+   */
+  shadowAhead: number;
   private readonly envScene = new THREE.Scene();
   private readonly envSky = new SkyMesh();
   /** Aerosol (haze) in the air, × Mie scattering (6.14; default 1): more = bigger orange glow round a low sun. */
@@ -470,7 +477,7 @@ export class GameSky implements PipelineSkySource {
   /** Daytime clear-weather fog density; `fog.density / BASE_FOG_DENSITY` is the post-fog multiplier. */
   static readonly BASE_FOG_DENSITY = 0.00145;
   private readonly lightView = new THREE.Matrix4();
-  private readonly lightViewInv = new THREE.Matrix4();
+  private readonly viewDir = new THREE.Vector3();
   private readonly cSunDusk = new THREE.Color(0xff9244);
   private readonly cMoon = new THREE.Color(0.55, 0.65, 1.0);
   private readonly cGroundDay = new THREE.Color(0x3a372f);
@@ -500,6 +507,7 @@ export class GameSky implements PipelineSkySource {
     this.env = new CheckedEnvironment(pipeline.renderer, (into) => this.bakeEnvironment(into), (fn) => pipeline.inWorld(fn));
     this.hour = opts.hour ?? 17.3;
     this.shadowHalfSpan = opts.shadowHalfSpan ?? 58;
+    this.shadowAhead = opts.shadowAhead ?? 0;
     this.cloudCoverage = opts.cloudCoverage ?? 0.5;
     this.autoExposure = opts.autoExposure ?? false;
     this.envCos = Math.cos(THREE.MathUtils.degToRad(opts.envRefreshDegrees ?? 2));
@@ -907,11 +915,7 @@ export class GameSky implements PipelineSkySource {
       const texel = (this.shadowHalfSpan * 2) / this.sun.shadow.mapSize.x;
       const dist = 160;
       this.lightView.lookAt(keyDir, GameSky.ORIGIN, THREE.Object3D.DEFAULT_UP);
-      this.lightViewInv.copy(this.lightView).invert();
-      const p = this.snap.copy(cameraPos).applyMatrix4(this.lightViewInv);
-      p.x = Math.round(p.x / texel) * texel;
-      p.y = Math.round(p.y / texel) * texel;
-      p.applyMatrix4(this.lightView);
+      const p = shadowCentre(this.snap, cameraPos, this.viewDir.set(0, 0, -1).applyQuaternion(this.pipeline.camera.quaternion), this.shadowAhead, this.lightView, texel);
       this.sun.target.position.copy(p);
       this.sun.position.copy(p).addScaledVector(keyDir, dist);
       this.sun.target.updateMatrixWorld();
