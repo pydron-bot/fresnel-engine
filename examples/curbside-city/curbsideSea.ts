@@ -455,9 +455,15 @@ export class CurbsideSea {
     const edge = u.seaEdge ?? { away: seaHorizon.away.value, toward: seaHorizon.toward.value, sun: seaHorizon.sun.value };
     this.baseSunDir.copy(u.sunDir).normalize();
     // No sun on the water under a storm's sky, however long the waves take to rise.
-    this.sunNow.copy(u.sunColor).multiplyScalar(Math.min(2.6, u.lightIntensity * (night > 0.5 ? 0.55 : 1.45) * (1 - Math.max(stormTone, stormDrive) * 0.86)));
+    this.sunNow.copy(u.sunColor).multiplyScalar(Math.min(2.6, u.lightIntensity * (night > 0.5 ? 0.55 : 1.45) * (1 - Math.max(stormTone, stormDrive) * 0.9)));
     this.horizonNow.copy(edge.away).multiplyScalar(THREE.MathUtils.lerp(0.72, 0.94, night));
     this.zenithNow.copy(u.skyZenith).multiplyScalar(THREE.MathUtils.lerp(0.56, 0.88, night));
+    // Whatever colour the evening has behind it, what a storm's clouds send down to the water is grey.
+    const dull = Math.max(stormTone, stormDrive) * 0.75;
+    for (const c of [this.horizonNow, this.zenithNow]) {
+      const grey = c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722;
+      c.setRGB(THREE.MathUtils.lerp(c.r, grey * 0.94, dull), THREE.MathUtils.lerp(c.g, grey, dull), THREE.MathUtils.lerp(c.b, grey * 1.08, dull));
+    }
     if (flash > 0.01) {
       this.sunNow.lerp(LIGHTNING_COL, flash * 0.7).addScalar(flash * 1.4);
       this.horizonNow.lerp(LIGHTNING_COL, flash * 0.55);
@@ -598,7 +604,7 @@ export class CurbsideSea {
         out[count].position.set(l.x, l.y, l.z);
         if (l.r !== undefined && l.g !== undefined && l.b !== undefined) out[count].color.setRGB(l.r, l.g, l.b);
         else out[count].color.copy(LAMP_WARM);
-        out[count].intensity = (l.intensity ?? 1.6) * night;
+        out[count].intensity = (l.intensity ?? 0.8) * night;
         count++;
       }
     }

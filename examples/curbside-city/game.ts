@@ -8906,7 +8906,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         },
         onPlayChime: (n) => { if (settings.sfxVol > 0.05) audio.playChime(n); },
         swimmer: playerSwimming && playerHealth.alive ? { x: pPos.x, z: pPos.z } : null,
-        offshore: playerSwimming && waterQuery ? -waterQuery.shore(pPos.x, pPos.z) : 0,
+        offshore: playerSwimming && waterQuery ? boats?.sharkSees(pPos.x, pPos.z, -waterQuery.shore(pPos.x, pPos.z)) ?? -waterQuery.shore(pPos.x, pPos.z) : 0,
         seaField: curbsideSea?.field ?? null,
         onSharkBite: (sx, sz) => {
           townNews.note('shark', sx, sz);

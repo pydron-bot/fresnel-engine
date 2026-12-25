@@ -12,11 +12,14 @@ import { BoatCrew, type CrewBody } from './boatCrew';
 import { boatModel, rescueSeven } from './boatModels';
 import { Harbour, Helmsman, type HarbourInput } from './harbour';
 import { BuoyRace, ManOverboard, planSeaGames, type SeaGameNews, type Spot } from './seaGames';
+import { SHARK_WATERS } from './wildlifeProfile';
 import type { SoftEmit } from './curbsidePhase6';
 
 export const BOAT_NAMES: Readonly<Record<BoatKind, string>> = { rescue: 'rescue boat', speedboat: 'speedboat', jetski: 'jet ski', fishing: 'fishing boat', police: 'police launch' };
 /** How high each engine sings. */
 const PITCH: Readonly<Record<BoatKind, number>> = { rescue: 1.15, speedboat: 1.55, jetski: 2.1, fishing: 0.7, police: 1.4 };
+/** The shark comes no nearer to a boat than this, m. */
+const KEEPS_OFF = 24;
 /** From how far one can step or climb aboard, m from the hull's side. */
 const REACH = 2.6;
 /** How hard a blow has to be to throw whoever steers over the side, m/s: a cabin holds them. */
@@ -166,6 +169,15 @@ export class CurbsideBoats {
       loop(`boat-${b.id}`, 'truck_idle', p.x, p.z, 0.35 + 0.5 * work, PITCH[b.kind] * (0.8 + 0.45 * work + 0.35 * pace + (propWet ? 0 : 0.5)));
       if (b === this.aboard && pace > 0.08) loop('boat-bow', 'hose', p.x, p.z, 0.55 * pace * b.hull.wet, 0.55 + 0.4 * pace);
     }
+  }
+
+  /**
+   * How far out a swimmer at (x, z), `shore` m from land, is to the shark: a boat beside them keeps it off, so that
+   * whoever jumps can climb back; and it takes its time over them however far out they are.
+   */
+  sharkSees(x: number, z: number, shore: number): number {
+    const beside = this.fleet.boats.some((b) => b.alive && Math.hypot(b.hull.position.x - x, b.hull.position.z - z) < b.radius + KEEPS_OFF);
+    return beside ? 0 : Math.min(shore, SHARK_WATERS + 12);
   }
 
   /** The boat somebody at (x, z) can step or climb into, or null. */

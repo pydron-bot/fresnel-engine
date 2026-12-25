@@ -957,15 +957,17 @@ export class SidewalkCrowdSim {
 
     const n = Math.max(1, count);
     for (let i = 0; i < n; i++) {
-      let { wk, wIdx, ptIdx, x, z } = this.somewhere();
-      if (opts.spread && wk) {
+      let at = this.somewhere();
+      let { x, z } = at;
+      if (opts.spread && at.wk) {
         // Not where somebody stands already, and not all on the walk's middle line.
-        for (let tries = 0; tries < 8 && this.pedestrians.some((o) => Math.hypot(o.x - x, o.z - z) < SPREAD_APART); tries++) ({ wk, wIdx, ptIdx, x, z } = this.somewhere());
-        const a = Math.max(0, ptIdx - 1), b = Math.min(wk.xs.length - 1, ptIdx + 1), tx = wk.xs[b] - wk.xs[a], tz = wk.zs[b] - wk.zs[a];
+        for (let tries = 0; tries < 8 && this.pedestrians.some((o) => Math.hypot(o.x - at.x, o.z - at.z) < SPREAD_APART); tries++) at = this.somewhere();
+        const { xs, zs } = at.wk!, a = Math.max(0, at.ptIdx - 1), b = Math.min(xs.length - 1, at.ptIdx + 1), tx = xs[b] - xs[a], tz = zs[b] - zs[a];
         const aside = ((this.rand() - 0.5) * 0.85) / (Math.hypot(tx, tz) || 1);
-        x -= tz * aside;
-        z += tx * aside;
+        x = at.x - tz * aside;
+        z = at.z + tx * aside;
       }
+      const { wIdx, ptIdx } = at;
       const dir: 1 | -1 = this.rand() < 0.5 ? 1 : -1;
       const pace = 0.45 + this.rand() * 0.28;
       this.pedestrians.push({

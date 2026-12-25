@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { Scene } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import { CurbsideBoats } from '../examples/curbside-city/curbsideBoats';
+import { SHARK_WATERS } from '../examples/curbside-city/wildlifeProfile';
 import type { Boat, BoatKind } from '../examples/curbside-city/boats';
 import { bakeMapField, islandBounds } from '../examples/curbside-city/island/islandGround';
 import { coastDistance, sandDistance } from '../examples/curbside-city/island/islandField';
@@ -58,6 +59,18 @@ describe('boats that belong to a place', () => {
     for (let i = 0; i < 60; i++) p.pursue(1 / 60, null, false);
     expect(p.fleet.boats.length).toBe(n - 1);
   });
+});
+
+it('the shark leaves whoever is beside a boat alone, and is no quicker for somebody far out', () => {
+  const p = place('lowkey'), at = { x: p.race!.start.x + 80, z: p.race!.start.z };
+  const alone = p.sharkSees(at.x, at.z, 400);
+  expect(alone).toBeGreaterThan(SHARK_WATERS);
+  expect(alone).toBeLessThan(SHARK_WATERS + 20);
+  expect(p.sharkSees(at.x, at.z, 10)).toBe(10);
+  const b = p.fleet.add('speedboat', at.x + 8, at.z, 0);
+  expect(p.sharkSees(at.x, at.z, 400)).toBe(0);
+  b.sinking = 0;
+  expect(p.sharkSees(at.x, at.z, 400)).toBe(alone);
 });
 
 describe('a hard blow', () => {
