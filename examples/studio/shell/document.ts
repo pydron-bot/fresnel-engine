@@ -9,7 +9,7 @@ import { VEHICLE_SPECS } from '../../curbside-city/vehicles';
 
 export type Layout = (SceneDocument | WorldProjectDocument) & { hud?: string };
 export type Drive = { preset: keyof typeof VEHICLE_SPECS; grip: number };
-export type Item = SceneNode & { drive?: Drive };
+export type Item = SceneNode & { drive?: Drive; visualOf?: string };
 export const nodes = (doc: Layout): Item[] => ('tiles' in doc ? doc.tiles.flatMap((t) => t.nodes) : doc.nodes);
 export const uid = () => crypto.randomUUID();
 export const label = (n: SceneNode) => n.name ?? n.id;
