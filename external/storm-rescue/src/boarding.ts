@@ -324,6 +324,8 @@ export class Boarding {
   // ---------------------------------------------------------------- every frame
   /** `root` is the boat as drawn. `calls` has an entry for everybody still waiting. */
   update(dt: number, root: THREE.Matrix4, calls: ReadonlyMap<PersonId, Call>): void {
+    // Paused: everybody stays exactly as drawn.
+    if (dt <= 0) return;
     this.frames(dt, root);
     this.load = 0;
     for (const p of this.people.values()) {
@@ -356,11 +358,9 @@ export class Boarding {
       this.boatWas.copy(P);
       this.seen = true;
     }
-    if (dt > 0) {
-      const ease = 1 - Math.exp(-dt * 12);
-      this.boatVelocity.lerp(V.subVectors(P, this.boatWas).multiplyScalar(1 / dt), ease);
-      this.boatWas.copy(P);
-    }
+    const ease = 1 - Math.exp(-dt * 12);
+    this.boatVelocity.lerp(V.subVectors(P, this.boatWas).multiplyScalar(1 / dt), ease);
+    this.boatWas.copy(P);
     for (const l of this.locals) l.frame.set(V.copy(l.at).applyMatrix4(root), Q.multiplyQuaternions(this.boatTurn, l.turn));
     for (const s of [1, -1] as const) {
       const rail = this.shared[`rail${s}`];
@@ -479,7 +479,7 @@ export class Boarding {
       // Down a steep place no faster than the water lets them sink.
       const was = p.y;
       p.y = Math.max(this.shore.footing(p.x, p.z), p.y - 1.8 * dt);
-      p.sink = dt > 0 ? (p.y - was) / dt : 0;
+      p.sink = (p.y - was) / dt;
     }
     if (come && !p.edges.length && !there && Math.abs(off) < 0.4) {
       // Where the rock drops away they jump.
