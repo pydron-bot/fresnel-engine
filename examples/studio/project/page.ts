@@ -145,7 +145,7 @@ async function menu(id: string) {
   const choices: Choice<string>[] = [{ label: 'Rename', value: 'rename' }];
   if (isDocument) choices.push({ label: 'Duplicate', value: 'duplicate' });
   choices.push({ label: 'Move to a folder', note: e.path, value: 'move' });
-  if (isDocument && playable.concat('scene', 'world').includes(e.kind) && !starts) choices.push({ label: 'Start the game here', value: 'start' });
+  if (isDocument && playable.concat('scene', 'world', 'entities').includes(e.kind) && !starts) choices.push({ label: 'Start the game here', value: 'start' });
   if (!isDocument) choices.push({ label: 'Replace the file', note: 'Everything that uses it gets the new one', value: 'replace' });
   choices.push({ label: 'Remove from the project', note: users.length ? `${listed(users)} will miss it` : 'You can undo it', value: 'remove', danger: true });
   const what = await choose(e.name, users.length ? `Used by ${listed(users)}.` : 'Nothing in the project uses it.', choices);
@@ -298,6 +298,7 @@ function drawActions() {
   el('actions').replaceChildren(
     button('Edit in Studio', () => location.assign('./shell.html?id=' + project.id)),
     ...(start && first && playable.includes(first.kind) ? [button('Play', () => play(start.id), `Play ${first.name}`, 'primary')] : []),
+    button('Publish game', () => act(async () => (await import('../publish/dialog')).publish(project))),
     button('Export', () => act(async () => `Exported as ${await exportFile(project)}.`)),
     undo,
     redo,

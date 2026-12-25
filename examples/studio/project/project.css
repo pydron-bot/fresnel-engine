@@ -52,3 +52,6 @@ li small { overflow-wrap: anywhere; }
   .wide { width: auto; justify-self: start; }
   .sheet { width: 440px; margin: auto; padding: 24px; border: 1px solid var(--line); border-radius: 16px; }
 }
+.sheet details { margin: 16px 0; color: var(--dim); overflow-wrap: anywhere; }
+.sheet summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; text-decoration: underline; }
+.sheet > .primary { width: 100%; overflow-wrap: anywhere; }
