@@ -303,7 +303,14 @@ const missions = (id?: string) => act(async () => (await import('../mission/edit
 async function publishGame() {
   // Finish the export check before the repair sheet starts its own project transaction.
   let missing: ProjectRef | undefined;
-  await act(async () => (await import('../publish/dialog')).publish(project, (ref) => { missing = ref; }));
+  await act(async () => {
+    say('Preparing the game…');
+    try {
+      return await (await import('../publish/dialog')).publish(project, (ref) => { missing = ref; });
+    } finally {
+      say('');
+    }
+  });
   if (!missing) return;
   const where = references.filter(r => r.ref === missing && isBroken(r));
   if (where.length) await mend(missing, where);
@@ -316,12 +323,12 @@ function drawActions() {
   const start = project.manifest.entry && parseProjectRef(project.manifest.entry);
   const first = start && !start.dependency && documentOf(project.manifest, start.id);
   el('actions').replaceChildren(
-    button('Edit in Studio', () => location.assign('./shell.html?id=' + project.id)),
+    button('Edit in Studio', () => location.assign('./shell.html?id=' + project.id), '', 'primary'),
     ...(start && first && playable.includes(first.kind) ? [button('Play', () => play(start.id), `Play ${first.name}`, 'primary')] : []),
+    button('Publish game', publishGame, '', 'publish'),
+    button('Export ZIP', () => act(async () => `Exported as ${await exportFile(project)}.`), 'Export'),
     button('Missions', () => missions()),
     button('Stories', () => stories()),
-    button('Publish game', publishGame),
-    button('Export', () => act(async () => `Exported as ${await exportFile(project)}.`)),
     undo,
     redo,
     button('Teamwork', () => act(async () => (await import('../team/panel')).teamwork(project))),
@@ -403,7 +410,7 @@ async function drawContents() {
       ),
     );
   if (!documents.length && !files.length)
-    box.append(make('p', report.loose.length ? 'Nothing yet. Add what you have above, or a file.' : 'Nothing yet. Make something in an editor and come back, or add a file.', 'empty'));
+    box.append(make('p', report.loose.length ? 'Nothing yet. Add what you have above, or a file.' : 'Choose Stories for Beacon Pass. For Park walk, choose Edit in Studio, then New.', 'empty'));
   box.append(
     button('Add a file', async () => {
       const file = await pickFile(FILE_TYPES);

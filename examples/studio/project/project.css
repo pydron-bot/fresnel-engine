@@ -55,3 +55,14 @@ li small { overflow-wrap: anywhere; }
 .sheet details { margin: 16px 0; color: var(--dim); overflow-wrap: anywhere; }
 .sheet summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; text-decoration: underline; }
 .sheet > .primary { width: 100%; overflow-wrap: anywhere; }
+
+.sheet .templateHint { margin: 0; min-height: 3em; line-height: 1.45; color: var(--dim); font-size: 14px; }
+#actions .publish { border-color: var(--accent); color: var(--accent); }
+#actions .primary { flex: 1 0 auto; }
+@media (max-width: 520px) {
+  .projects .starts > button { flex: 1; padding-inline: 8px; }
+  #actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .project #actions button { white-space: normal; padding: 4px; font-size: 14px; }
+  #actions .primary { grid-column: span 2; }
+  #actions button:last-child { grid-column: span 2; }
+}

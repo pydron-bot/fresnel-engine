@@ -66,20 +66,14 @@ export async function publish(project: GameProject, repair: (ref: ProjectRef) =>
   }
   const bytes = game.used.reduce((total, f) => total + f.bytes, 0);
   const notes = {
-    web: 'Unzip onto a static host',
-    pwa: 'Install and play offline after the first visit over HTTPS',
-    single: 'One HTML file that opens offline',
+    web: 'Download a ZIP. Unzip it and upload the folder to your website.',
+    pwa: 'Host on an HTTPS website. Players can install it and play offline.',
+    single: 'Open the HTML file in a browser to play offline. No hosting needed.',
   };
   const answer = await choose(
     'Publish game',
-    'Starts with “' +
-      first[1].name +
-      '” · ' +
-      size(bytes) +
-      ' of project content · ' +
-      game.skipped +
-      (game.skipped === 1 ? ' unused file' : ' unused files') +
-      ' left out. Nothing is uploaded.',
+    `Starts with “${first[1].name}” · ${size(bytes)}. Nothing is uploaded.` +
+      (game.skipped ? ` Leaves out ${game.skipped} unused file${game.skipped === 1 ? '' : 's'}.` : ''),
     [
       ...[...presets, ...studioExtensions.map((e) => e.output)].map((p) => ({
         label: p.label,
@@ -105,10 +99,7 @@ export async function publish(project: GameProject, repair: (ref: ProjectRef) =>
   const name = fileNameFor(m.name) + site.extension;
   const saved = await sheet<boolean>(
     preset.label,
-    size(game.used.reduce((total, f) => total + f.bytes, 0)) +
-      ' of content · ' +
-      size(site.blob.size) +
-      ' with player',
+    `Download size ${size(site.blob.size)}, including the player and ${size(game.used.reduce((total, f) => total + f.bytes, 0))} of game files.`,
     (box, done) => {
       const details = make('details');
       details.append(make('summary', 'Included files (' + game.used.length + ')'));
