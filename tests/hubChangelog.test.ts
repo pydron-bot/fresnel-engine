@@ -37,4 +37,16 @@ describe('hub changelog', () => {
   it('escapes HTML, then applies `code` and **bold** (not inside code)', () => {
     expect(inlineMarkdown('a <b> & `x < **y**` **z**')).toBe('a &lt;b&gt; &amp; <code>x &lt; **y**</code> <b>z</b>');
   });
+
+  it('turns links to documents and secure pages into links, and leaves any other address as text', () => {
+    expect(inlineMarkdown('See [the **plan**](docs/roadmap/plan.md#a).')).toBe(
+      'See <a href="https://github.com/pydron-bot/fresnel-engine/blob/main/docs/roadmap/plan.md#a" target="_blank" rel="noopener">the <b>plan</b></a>.',
+    );
+    expect(inlineMarkdown('[x](https://example.com/a?b=1&c="d")')).toBe(
+      '<a href="https://example.com/a?b=1&amp;c=&quot;d&quot;" target="_blank" rel="noopener">x</a>',
+    );
+    for (const text of ['[x](javascript:alert)', '[x](//example.com)', '[x](http://example.com)', '`[x](docs/a.md)`']) {
+      expect(inlineMarkdown(text)).not.toContain('<a ');
+    }
+  });
 });
