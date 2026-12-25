@@ -149,7 +149,14 @@ function takeOver() {
   window.__beach = {
     big,
     n, now,
-    hold() { held = true; tick = now(); began = tick; waited = 0; },
+    /** From here on the probe has the frames: once the one the game had already asked the browser for has come over. */
+    async hold() {
+      held = true;
+      while (!queue.size) await new Promise((r) => later(r, 1));
+      tick = now();
+      began = tick;
+      waited = 0;
+    },
     seed(k) { state = Math.imul(k, 2654435761) | 0; },
     /** One frame, and what it (and everything that has arrived meanwhile) leaves to do before the next. */
     async frame(before, real) {
@@ -397,7 +404,7 @@ try {
   await page.goto(`${base}?${params}`, { waitUntil: 'load', timeout: 120_000 });
   await page.waitForFunction(() => window.curbsideDemo?.loop?.isRunning && window.curbsidePage?.map, null, { timeout: 600_000, polling: 500 });
   await page.waitForTimeout(1500);
-  await page.evaluate((view) => { window.__beach.hold(); window.curbsideDemo.setCameraMode(view); }, view);
+  await page.evaluate(async (view) => { await window.__beach.hold(); window.curbsideDemo.setCameraMode(view); }, view);
   const cdp = await context.newCDPSession(page);
   await cdp.send('Performance.enable');
   for (const name of args.cross ? [`to ${args.cross}`] : (args.routes ?? 'beach,inland').split(',')) {
@@ -493,6 +500,7 @@ try {
         if (steps > 3) wrong.push(`${steps} steps at another place with nobody on the way there`);
         if (late > SLOW) wrong.push(`one frame in twenty over ${ms(late)} ms where nothing is to be built`);
       }
+      if (!sum('writes')) wrong.push('the game never drew a frame: nothing was measured');
       if (wrong.length) { failed++; console.log(`  FAILED: ${wrong.join('; ')}`); }
     }
   }
