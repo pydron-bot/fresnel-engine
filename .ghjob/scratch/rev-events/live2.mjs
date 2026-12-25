@@ -1,0 +1,24 @@
+import { createServer } from 'vite';
+import { launchGpuBrowser } from './headless-gpu.mjs';
+const server = await createServer({ configFile: 'vite.config.ts', logLevel: 'error', server: { host: '127.0.0.1', port: 0, strictPort: false, hmr: false, watch: null, fs: { strict: false } } });
+await server.listen();
+const browser = await launchGpuBrowser('swiftshader');
+const page = await browser.newPage({ isMobile: true, hasTouch: true, viewport: { width: 420, height: 200 }, serviceWorkers: 'block' });
+page.setDefaultTimeout(900000);
+page.on('pageerror', (e) => console.log('PAGEERROR', e.message.slice(0, 300)));
+await page.goto(`${server.resolvedUrls.local[0]}curbside-city/index.html?map=city&play=1&smoke&view=chase&seed=1234&pace=fixed&tier=phone&backend=webgl`);
+await page.waitForFunction(() => window.curbsideDemo && window.__fresnel?.stats?.().frames > 3);
+await page.evaluate(() => window.curbsideDemo.curbsideAssetsReady);
+await page.waitForFunction(() => document.body.dataset.scene === 'play' && window.curbsideDemo.loop.isRunning);
+await page.evaluate(() => {
+  const d = window.curbsideDemo, e = d.events;
+  window.F = async (n) => { for (let i = 0; i < n; i++) await new Promise(requestAnimationFrame); };
+  window.go = (sec) => { const l = { ...d.livingCity.deps, dt: 1 / 60 }; for (let t = 0; t < sec; t += 1 / 60) { l.simTime += 1 / 60; e.world.deps = l; e.director.step(1 / 60, e.world); } };
+  window.solids = new Set(); const h = e.world.hooks, was = h.solid; h.solid = (id, at) => { if (at) window.solids.add(id); else window.solids.delete(id); was(id, at); };
+  window.S = () => ({ live: e.director.live.map((l) => l.id), closed: d.traffic.closedRoads.size, solids: [...window.solids], heldCars: d.traffic.agents.filter((a) => a.sceneLocked).length, heli: d.heliGroup.visible, p: [d.car.position.x | 0, d.car.position.z | 0] });
+  window.begin = async (id, sec) => { d.setTime(13); for (let i = 0; i < 12; i++) { if (e.start(id)) { window.go(sec); await window.F(3); return true; } await window.F(3); } return false; };
+});
+const T = async (name, fn) => { try { console.log('LIVE', name, JSON.stringify(await page.evaluate(fn))); } catch (x) { console.log('LIVE', name, 'THREW', String(x).slice(0, 300)); } };
+await T('dying in the middle', async () => { const d = curbsideDemo, out = {}; for (const id of ['plane-down', 'rockslide', 'getaway-lift']) { const ok = await begin(id, id === 'plane-down' ? 20 : 12), a = S(); d.triggerWasted(); await F(30); const b = S(); d.respawnRun(); await F(20); const c = S(); const w = d.events.where(id); out[id] = { ok, a, b, c, far: w && Math.round(Math.hypot(w.x - d.car.position.x, w.z - d.car.position.z)) }; d.events.stop(); await F(3); out[id].stopped = S(); } return out; });
+await T('in the car where the rocks come down', async () => { const d = curbsideDemo; const ok = await begin('rockslide', 3), w = d.events.where('rockslide'); if (!w) return { ok }; const at = { x: w.x, z: w.z }; d.teleport(at.x, at.z, 0); go(6); await F(12); const r = d.collision.resolveCircle(d.car.position.x, d.car.position.z, 0.4); const x = d.car.position.x, z = d.car.position.z; return { ok, pushed: Math.hypot(x - at.x, z - at.z).toFixed(1), stillInside: r.hit, hitId: r.hitId, ...S() }; });
+await browser.close(); await server.close(); process.exit(0);
