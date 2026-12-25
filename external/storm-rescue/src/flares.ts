@@ -18,12 +18,6 @@ export const GLARE = {
   sun: FLARES.sun,
 } as const satisfies Record<string, FlareKind>;
 
-/** How strongly the lighthouse shines at `eye`: by the angle on the chart alone, for its beam is a tall one. */
-export function beamAt(beamYaw: number, dx: number, dz: number): number {
-  const far = Math.hypot(dx, dz);
-  return far < 1 ? 0 : (Math.sin(beamYaw) * dx + Math.cos(beamYaw) * dz) / far;
-}
-
 export class Glare {
   readonly lens: LensFlares;
   /** `?flares=0`: none. */
@@ -56,6 +50,7 @@ export class Glare {
     const up = THREE.MathUtils.smoothstep(sunDir.y, -0.03, 0.03) * (1 - THREE.MathUtils.smoothstep(Math.max(now.rain, (now.sea - 0.3) * 1.4), 0.05, 0.6));
     this.offer('sun', GLARE.sun, sunDir.x, sunDir.y, sunDir.z, up, 0.4 + 0.6 * sunColor.r, 0.4 + 0.6 * sunColor.g, 0.4 + 0.6 * sunColor.b, true);
 
+    // By the angle on the chart alone: its beam is a tall one.
     const top = world.lightAt, dx = eye.x - top.x, dy = eye.y - top.y, dz = eye.z - top.z, far = Math.hypot(dx, dz) || 1, all = Math.hypot(far, dy);
     const l = this.light;
     l.dx = (Math.sin(world.beamYaw) * far) / all;
