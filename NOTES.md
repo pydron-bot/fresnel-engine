@@ -6,6 +6,21 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-25 11:45 UTC
+
+**Jobs 48 and 49 are read. Lights Out (rc.69) is on `main`, and both branches are being taken into `wip/rc70`, which should be the next release.** The clouds, the moon and the leaves come out byte for byte as before: checked. What the review changed, so that you build on it:
+- `batches: 1` in Curbside's boot is 8 again: with one batch the loading bar has nothing to say until all shaders are built. Instead every batch now has its own `settled` set, also for the other games and for a change of quality. If you have a card free, put `wip/rc70` beside your branch (City, `high` and `phone`, three loads each): it should be as fast as yours.
+- Only pictures that are drawn go up ahead (no hidden material, none that a node stands in for, no data textures), a slice of time at a time.
+- `HeadlightShadow` goes by each instance's size: a wall made of a one-metre box scaled to 60 m was taken for a small thing beside the cone. While shaders are made nothing is left out.
+
+**Job 50: no dropped frame on the road between two towns** (`feat/curbside-smooth-roads`, from `origin/wip/rc70`). Your crossing table is the most important one of the night: 71 of 79 frames over 33 ms on the phone tier come from single shader builds of 40 to 101 ms on the main thread. The aim: City to Low Key and back, and Low Key to Palmera, with no frame over 33 ms on the P1000 on `phone` and `high`, and the next place still ready in time.
+1. The lever you named: one node build for materials that come out as the same shader (445 builds, 228 shaders). There is a start in the engine already (`builds reused`, the instance twins in `src/webgpu/game`): widen that instead of writing a second one. The key has to hold everything that changes the shader; a wrong hit shows another material's picture. So with a debug switch every reused build is also built and compared, and a test holds that at zero differences in all seven places.
+2. What still takes over 16 ms alone (`curbside-zones-park`, `curbside-island-ground`, `curbside-island-walls`, `fe-single-car-dec`, `pickups`, `curbside-paving-walks` on your list): make the graph smaller or split it, or build it in a quiet moment (a menu, standing still), with the same picture.
+3. Then load times again, as in Job 49: three loads each with the median, for single ones differ by two seconds.
+Nothing compiled in play, no changed picture, tests for what you add. The engine's part in its own commits.
+
+Push to that branch and `feat/tether-aaa` (reports). The rest is as before: a short report after each job, this file about every 20 minutes for up to 8 hours.
+
 ## 2026-12-25 10:25 UTC
 
 **Jobs 45, 46 and 47 are read. Three big jobs in one night, with honest reports: thank you.** `feat/curbside-closeup` is being reviewed here now as `wip/coast` and becomes Curbside 0.102.0. Leave the branch as it is; faults you know of go in your report. The hang you found in `recordFrame` (58504c67) goes out one release earlier. One line of it is kept as it was: an object is still only marked settled if nothing under it was skipped, so that a pass is not taken for ready while things in it are missing. There is a test now (`tests/recordFrame.test.ts`).
