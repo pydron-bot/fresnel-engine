@@ -2,6 +2,17 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-25 — Job 51 complete: Curbside `high` and `ultra` cost report (`docs/benchmarks/CURBSIDE_TIERS_REPORT.md`)
+
+Measured `origin/main` @ `fd528305` (includes `9.0.0-rc.72` / `8c311506`), built and minified, **measure only (no code changes)**, on the **quiet** host (`loadavg` `3.24 → 1.67`, Quadro P1000 4096 MiB WebGPU, Chromium 153 / Dawn / Vulkan). **No second or faster GPU exists on this host.** Full tables, pass breakdowns, caveats, and 8 WebP proofs are in [CURBSIDE_TIERS_REPORT.md](../benchmarks/CURBSIDE_TIERS_REPORT.md).
+
+Key takeaways:
+- **`1280×720` (`high` vs `ultra`):** `high` overhead `8.48–11.25 ms` GPU (`12.2–16.3 ms` frame), `high` chase `10.74–15.64 ms` GPU (`18.4–20.7 ms` frame). `ultra` (`renderScale: 0.9`, `TAAU`, `volumetric: true`) is nearly identical (`8.63–11.07 ms` overhead, `10.96–14.56 ms` chase) because `0.9×` frees `~1.1 ms` that `volumetric` + `TAAU` spend.
+- **`1920×1080`:** Fill-rate limited past `60 fps` budget (`17.4–23.3 ms` overhead, `20.1–31.5 ms` chase GPU; note `timestampQueryPool` drops/rolls over at `1080p`, so `gpu` vs `gt` can diverge `1–6 ms`).
+- **Why earlier shots showed `39–46 fps` beside `10–14 ms` GPU:** Not the HUD, readout, or timestamps (`vsync-on` `16.6–16.7 ms` with/without HUD and `fresneldev`; timestamps add only `~0.2 ms`). Quiet `overhead` runs at `60 fps` vsync / `77–78 fps` unlocked (`cpu=8.3 ms, gpu=8.5 ms`), whereas `chase` pushes JS `pipeline.render()` to `11.2–12.2 ms` CPU alongside `12.0–12.9 ms` GPU — and under 6-core background `vitest` contention (`load=6–14`), CPU + vsync slips to `22–25 ms` (`40–46 fps`).
+- **Top 5 dearest features on `high` `1280×720` chase (fresh page each, hardware GPU ms):** `ao` (`-1.63 ms` day / `-1.63 ms` night-rain), `motionBlur` (`-1.40 ms` / `-1.36 ms` — **still runs when parked at `speed=0`!**), `shadows` (`-1.28 ms` / `-1.43 ms`, plus `-1.4 ms` CPU & `-469k` tris), `aa`/SMAA (`-1.15 ms` / `-1.19 ms`), `bloom` (`-0.96 ms` / `-0.99 ms`); `ssr` alone saves `-0.84 ms` / `-0.47 ms` (full pre-pass costs `1.43–1.60 ms`).
+- **Two trials (`city-day` `high` `720p` chase):** Road anisotropy `4 → 8` (3 sites incl. `street-*`): **`+0.07 ms` GPU** (`12.75 → 12.82 ms`, subtly sharper grazing marks). Sun shadow box `+40 m` forward: **`+0.03 ms` GPU** (`12.84 → 12.87 ms`, preserves foreground shadows while extending reach ahead). Both essentially free on P1000.
+
 ## 2026-12-25 — Job 50 complete: `feat/curbside-smooth-roads` @ `c147c2d2` (merged `origin/wip/coast`, dropped duplicate native shaders & cross-frame slicer)
 
 Pushed final state of `feat/curbside-smooth-roads` (`c147c2d2`):
