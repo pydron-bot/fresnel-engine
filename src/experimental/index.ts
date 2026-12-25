@@ -10,6 +10,7 @@ export * from '../ai/navigation';
 export * from './panel';
 export * from './project';
 export * from '../physics/world';
+export * from './components';
 export * from './propCells';
 export * from './canopyWind';
 export * from './supportGraph';
