@@ -57,10 +57,14 @@ export interface BrakePoolParams {
   backZ: number;
   width: number;
   length: number;
+  floorY: number;
   r: number; g: number; b: number;
 }
 
-/** Pure helper: compute world-space red brake-light ground pool behind a braking car. */
+/**
+ * Pure helper: compute elongated rear-aligned red brake-light ground wash behind a braking vehicle.
+ * Longer than wide and soft/dim so it trails across dry ground, sand, or water with no oval blob or hard edge.
+ */
 export function brakePoolParams(
   x: number,
   z: number,
@@ -69,17 +73,23 @@ export function brakePoolParams(
   wetness: number,
   night: number,
   rearOffset = 2.45,
+  halfWidth = 0.95,
+  floorY = 0,
 ): BrakePoolParams | null {
   if (brakeIntensity < 0.12) return null;
-  const dist = rearOffset + 0.9;
+  const width = Math.max(0.85, halfWidth * 1.65);
+  const length = Math.max(width * 1.85, 3.8 + wetness * 1.8 + night * 1.2);
+  // GLOW.beam runs from uv.y = 0 (starts right behind bumper) toward uv.y = 1 (fades out softly astern).
+  const dist = rearOffset + length * 0.5 - 0.2;
   const backX = x - Math.sin(yaw) * dist;
   const backZ = z - Math.cos(yaw) * dist;
-  const gain = brakeIntensity * (0.28 + night * 0.65 + wetness * 0.52);
+  const gain = brakeIntensity * (0.04 + night * 0.08 + wetness * 0.14);
   return {
     backX,
     backZ,
-    width: 2.3 + wetness * 0.5,
-    length: 2.8 + wetness * 1.4 + night * 0.8,
+    width,
+    length,
+    floorY,
     r: 1.05 * gain,
     g: 0.08 * gain,
     b: 0.06 * gain,
@@ -187,6 +197,8 @@ export interface CurbsideFlourishesOptions {
   mapId: string;
   citySeed: number;
   groundAt: (x: number, z: number) => number;
+  /** Optional water mask so floating lamp bugs never drift out across open sea. */
+  waterAt?: ((x: number, z: number) => boolean) | null;
 }
 
 export interface PedShadowInput {
@@ -200,6 +212,7 @@ export class CurbsideFlourishes {
   readonly group = new THREE.Group();
   private readonly tier: QualityTier;
   private readonly groundAt: (x: number, z: number) => number;
+  private readonly waterAt: ((x: number, z: number) => boolean) | null;
 
   // 2. Wind-blown street litter & leaves (1 instanced draw)
   private readonly litter: LitterPieceState[] = [];
@@ -239,6 +252,7 @@ export class CurbsideFlourishes {
   constructor(opts: CurbsideFlourishesOptions) {
     this.tier = opts.tier;
     this.groundAt = opts.groundAt;
+    this.waterAt = opts.waterAt ?? null;
     this.group.name = 'curbside-flourishes';
     const isPhone = opts.tier === 'phone';
     const isLow = opts.tier === 'low';
@@ -472,19 +486,20 @@ export class CurbsideFlourishes {
     fx.puff(x + (Math.random() - 0.5) * 0.28, y + 0.08, z + (Math.random() - 0.5) * 0.28, size, darkness, 0.38);
   }
 
-  /** Add red brake-light ground pools to existing `FlatGlows` batch (0 new draws). */
+  /** Add soft elongated red brake-light ground washes to existing `FlatGlows` batch (0 new draws). */
   addBrakeGlows(
     g: FlatGlows,
-    discShape: number,
-    vehicles: { x: number; z: number; yaw: number; brake: number }[],
+    beamShape: number,
+    vehicles: { x: number; z: number; yaw: number; brake: number; rear?: number; halfWidth?: number; y?: number }[],
     wetness: number,
     night: number,
   ): void {
     for (let i = 0; i < vehicles.length; i++) {
       const v = vehicles[i];
-      const p = brakePoolParams(v.x, v.z, v.yaw, v.brake, wetness, night);
+      const p = brakePoolParams(v.x, v.z, v.yaw, v.brake, wetness, night, v.rear, v.halfWidth, v.y);
       if (!p) continue;
-      g.addFlat(p.backX, 0.05, p.backZ, v.yaw, p.width, p.length, p.r, p.g, p.b, discShape);
+      // Point beam astern (+Math.PI) so uv.y fades in softly under the tail and trails backward smoothly.
+      g.addFlat(p.backX, p.floorY + 0.04, p.backZ, v.yaw + Math.PI, p.width, p.length, p.r, p.g, p.b, beamShape);
     }
   }
 
@@ -554,10 +569,10 @@ export class CurbsideFlourishes {
       });
     }
 
-    // 7. Sun motes (golden hour) / lamp bugs (night)
+    // 7. Sun motes (golden hour) / lamp bugs (night, kept off open sea)
     const moteMat = this.motesMesh.material as THREE.MeshBasicNodeMaterial;
     const golden = Math.max(0, 1 - Math.abs(opts.sunDir.y - 0.22) * 3.5);
-    const moteVis = Math.max(golden * 0.55, opts.night * 0.72) * (1 - opts.rain * 0.8);
+    const moteVis = Math.max(golden * 0.45, opts.night * 0.34) * (1 - opts.rain * 0.8);
     moteMat.opacity = moteVis;
     this.motesMesh.visible = moteVis > 0.04;
     if (this.motesMesh.visible) {
@@ -567,10 +582,14 @@ export class CurbsideFlourishes {
         const t = opts.time * m.speed + m.phase;
         const mx = opts.focusX + m.x + Math.sin(t * 0.7) * 1.4;
         const mz = opts.focusZ + m.z + Math.cos(t * 0.55) * 1.4;
-        const my = this.groundAt(mx, mz) + m.y + Math.sin(t * 1.3) * 0.45;
-        d.position.set(mx, my, mz);
-        d.quaternion.copy(opts.camera.quaternion);
-        d.scale.setScalar(0.75 + Math.sin(t * 2.5) * 0.35);
+        if (this.waterAt?.(mx, mz)) {
+          d.scale.setScalar(0);
+        } else {
+          const my = this.groundAt(mx, mz) + m.y + Math.sin(t * 1.3) * 0.45;
+          d.position.set(mx, my, mz);
+          d.quaternion.copy(opts.camera.quaternion);
+          d.scale.setScalar(0.65 + Math.sin(t * 2.5) * 0.28);
+        }
         d.updateMatrix();
         this.motesMesh.setMatrixAt(i, d.matrix);
       }

@@ -3475,7 +3475,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // (The original's vents replace the map builder's own road steam.)
   city.group.getObjectByName('city-steam-vents')?.removeFromParent();
   await rest('plants in the scene');
-  const phase6 = new CurbsidePhase6World({ mapId: currentMapId, seed: cityData.seed || 1337, tier: pipeline.tier, particles, waterAt: visualParity.waterAt,
+  const phase6 = new CurbsidePhase6World({ mapId: currentMapId, seed: cityData.seed || 1337, tier: pipeline.tier, scene, particles, waterAt: visualParity.waterAt,
     ...(depthAt && { depthAt }), floaters: visualParity.island.floaters,
     onSplash: (x, z, strength, kind) => audio.playSound('splash', 0, { x, z, gain: (kind === 'swimmer' ? 0.3 : 0.35) + 0.65 * strength, rate: kind === 'swimmer' ? 1.3 : 1.08 - 0.15 * strength }),
   });
@@ -3486,8 +3486,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     mapId: currentMapId,
     citySeed: cityData.seed || 1337,
     groundAt: citySurfaceHeight,
+    waterAt: visualParity.waterAt,
   });
-  const brakeScratch: { x: number; z: number; yaw: number; brake: number }[] = [];
+  const brakeScratch: { x: number; z: number; yaw: number; brake: number; rear: number; halfWidth: number; y: number }[] = [];
   const pedShadowScratch: PedShadowInput[] = [];
   // The midnight fireworks over downtown (`worldFx.ts`): streaks in the effects particles, flashes in the glows.
   const fireworks = new Fireworks({ firework: (x, y, z, r, gr, b) => curbsideFx.firework(x, y, z, r, gr, b) });
@@ -3499,20 +3500,36 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     drawSearchlights(g, GLOW, searchlights, simTime, sky.night, 1, weather.rainIntensity);
     fireworks.glows(g, GLOW, weather.wetness);
     city.signalGlows(g, camera.position.x, camera.position.z, pipeline.tier === 'phone' ? 95 : 160, sky.night);
-    // Red brake-light ground pools (0 new draws via FlatGlows)
+    // Soft elongated red brake-light ground washes for every vehicle class (0 new draws via FlatGlows)
     brakeScratch.length = 0;
     if (!onFoot) {
       const pb = carFx.lamps(playerPhys, ownCar.wrecked, true).brake;
-      if (pb > 0.12) brakeScratch.push({ x: playerPhys.x, z: playerPhys.z, yaw: playerPhys.heading, brake: pb });
+      if (pb > 0.12) {
+        const d = carFx.dimsOf(currentCarArch);
+        brakeScratch.push({ x: playerPhys.x, z: playerPhys.z, yaw: playerPhys.heading, brake: pb, rear: d.rear, halfWidth: d.halfWidth, y: citySurfaceHeight(playerPhys.x, playerPhys.z) });
+      }
     }
     for (let i = 0; i < traffic.agents.length; i++) {
       const a = traffic.agents[i];
       if (!a.away && a.sim && a.occupied && !a.parked) {
         const tb = carFx.lamps(a, a.wrecked, true).brake;
-        if (tb > 0.12) brakeScratch.push({ x: a.x, z: a.z, yaw: a.yaw, brake: tb });
+        if (tb > 0.12) {
+          const d = carFx.dimsOf(a.archetype);
+          brakeScratch.push({ x: a.x, z: a.z, yaw: a.yaw, brake: tb, rear: d.rear, halfWidth: d.halfWidth, y: citySurfaceHeight(a.x, a.z) });
+        }
       }
     }
-    flourishes.addBrakeGlows(g, GLOW.disc, brakeScratch, weather.wetness, sky.night);
+    for (let i = 0; i < policeUnits.length; i++) {
+      const pol = policeUnits[i];
+      if (!pol.active) continue;
+      const pSim = policeForce.slots[pol.slotIndex].phys;
+      const pb = carFx.lamps(pSim, pol.husk, true).brake;
+      if (pb > 0.12) {
+        const d = carFx.dimsOf(pol.archetype);
+        brakeScratch.push({ x: pSim.x, z: pSim.z, yaw: pSim.heading, brake: pb, rear: d.rear, halfWidth: d.halfWidth, y: citySurfaceHeight(pSim.x, pSim.z) });
+      }
+    }
+    flourishes.addBrakeGlows(g, GLOW.beam, brakeScratch, weather.wetness, sky.night);
   };
   const sprayRgb = { r: 1, g: 1, b: 1 };
   /** A car near the view, if it is in the water: by its own size and wheels. */
