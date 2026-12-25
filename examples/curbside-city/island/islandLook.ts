@@ -57,6 +57,8 @@ export interface IslandLookOptions {
   rest?: Rest;
   /** The hills, on a map that has them (`terrain.ts`). */
   lift?: WorldLift | null;
+  /** True when `StormSea` renders the map's sea/lake surface (suppresses flat painted sea + discards submerged seabed). */
+  hasStormSea?: boolean;
 }
 
 export interface IslandLook {
@@ -109,7 +111,7 @@ export function* islandLookSteps(map: CityMapFile, opts: IslandLookOptions = {})
   const ao = zones?.ao ? { tex: zones.ao, info: zones.aoInfo } : null;
 
   // The ground (`islandGround.ts`) on every map: land (the City's: its yards), sand, the sea or a lake, the country's grounds.
-  const ground = yield* islandGroundSteps(map, graph, opts.tier ?? 'high', ao, opts.made?.field, opts.lift);
+  const ground = yield* islandGroundSteps(map, graph, opts.tier ?? 'high', ao, opts.made?.field, opts.lift, opts.hasStormSea === true);
   // After the opaque buildings, cars, kerbs and trees (0), so early-Z skips hidden ground pixels, and after the paving
   // (0.15), which writes depth; still before the highway verge (0.5).
   ground.mesh.renderOrder = 0.2;

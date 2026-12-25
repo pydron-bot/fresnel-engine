@@ -32,7 +32,8 @@ import {
 import {
   type DynamicFlashLights,
 } from '../../src/kits/stylized/index';
-import { CrestOcean, type OceanUniforms } from '../../src/webgpu/water/ocean';
+import type { SeaLamp } from '../../src/webgpu/water/stormSea';
+import type { SeaField } from './seaField';
 import { CityServices, walkTo } from './cityServices';
 import { FootLife, runOff } from './footLife';
 import { ROOM_TO_PASS, VERGE } from './laneTrack';
@@ -250,6 +251,8 @@ export interface CityLifeStepDeps {
   swimmer?: { x: number; z: number } | null;
   /** How far out the swimmer is from the coast, m (≤ 0 on land): original `world.water.offshore()`. */
   offshore?: number;
+  /** Live water surface (from `StormSea`) so harbour boats ride real waves. */
+  seaField?: SeaField | null;
 }
 
 export class LivingCityDirector {
@@ -278,12 +281,11 @@ export class LivingCityDirector {
   private readonly phoneZombieMesh: THREE.InstancedMesh;
   private readonly dummy = new THREE.Object3D();
 
-  // Coastal Crest ocean, ambient boats & `island.glb` Offshore Shark
-  private waveField: CrestOcean | null = null;
-  private waterUniforms: OceanUniforms | null = null;
+  // Ambient harbour boats & `island.glb` Offshore Shark (water surface is now `CurbsideSea` / `StormSea`).
   sharkSystem: OffshorePredatorSystem | null = null;
   private waterLevel = -2.2;
   private boatMeshes: { mesh: THREE.Object3D; cx: number; cz: number; r: number; speed: number; phase: number }[] = [];
+  readonly boatLamps: SeaLamp[] = [];
 
   constructor(private readonly scene: THREE.Scene) {
     this.placeLife = new PlaceLife(scene, this.activeScenes, this.services, (crowd, x, z) => this.borrowFarPed(crowd, x, z),
@@ -329,21 +331,10 @@ export class LivingCityDirector {
     return this.rng / 4294967296;
   }
 
-  /** Spawn coastal Crest ocean, ambient boats & `OffshorePredatorSystem` shark on water maps! */
+  /** Spawn ambient harbour boats & `OffshorePredatorSystem` shark on water maps (`StormSea` replaces `CrestOcean`). */
   setupMapBiome(meta: CurbsideMapMeta, assetBaseUrl?: string): void {
     this.waterLevel = meta.waterLevel;
     if (!meta.hasWater) return;
-    const { sea } = placeFor(meta.id).ground;
-    this.waveField = new CrestOcean({ waterLevel: meta.waterLevel, chopScale: sea.chop });
-    const { mesh, uniforms } = this.waveField.createMesh({
-      size: 1600,
-      segments: 72,
-      deepColor: sea.deep,
-      shallowColor: sea.shallow,
-    });
-    mesh.position.set(0, meta.waterLevel, 0);
-    this.waterUniforms = uniforms;
-    this.scene.add(mesh);
 
     const boatGeo = new THREE.BoxGeometry(2.4, 0.9, 6.2);
     const boatMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 });
@@ -358,6 +349,13 @@ export class LivingCityDirector {
         speed: (i % 2 === 0 ? 1 : -1) * (0.045 + i * 0.008),
         phase: i * 1.1,
       });
+      if (i < 2) {
+        this.boatLamps.push({
+          position: new THREE.Vector3(),
+          color: new THREE.Color(1.0, 0.78, 0.48),
+          intensity: 1.5,
+        });
+      }
     }
 
     if (meta.hasShark) {
@@ -459,17 +457,17 @@ export class LivingCityDirector {
     this.deps = deps;
     const { dt, simTime, hour, night, playerX, playerZ, traffic, crowd, pedModels, particles, flashes, surfaceY, restorePedLook } = deps;
 
-    if (this.waterUniforms) {
-      this.waterUniforms.uTime.value = simTime;
-      this.waterUniforms.uSunDir.value.copy(deps.sunDir);
-    }
-    for (const b of this.boatMeshes) {
+    for (let i = 0; i < this.boatMeshes.length; i++) {
+      const b = this.boatMeshes[i];
       const a = simTime * b.speed + b.phase;
       const bx = b.cx + Math.cos(a) * b.r;
       const bz = b.cz + Math.sin(a) * b.r;
-      const wy = this.waveField ? this.waveField.sample(bx, bz, simTime).height : this.waterLevel;
+      const wy = deps.seaField ? deps.seaField.heightAt(bx, bz) : this.waterLevel;
       b.mesh.position.set(bx, wy + 0.25, bz);
       b.mesh.rotation.y = -a + (b.speed > 0 ? 0 : Math.PI);
+      if (i < this.boatLamps.length) {
+        this.boatLamps[i].position.set(bx, wy + 2.2, bz);
+      }
     }
     if (this.sharkSystem) {
       // Distance from the coast, never from the map's origin: on Low Key the hospital is far enough from (0, 0)

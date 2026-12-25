@@ -163,6 +163,7 @@ import { boulevardPlants, upgradeCanopy } from './canopy';
 import { CurbsideFracture } from './fracture';
 import { CurbsideStorm, localStormMode, stormGrip, windForce } from './localStorm';
 import { CurbsidePhase6World, CurbsideWeather, aimSeeThrough, applySeeThrough, rainAfterSky, rainBeforeSky, seeThroughOn, sprayLight, type CurbsideWeatherMode } from './curbsidePhase6';
+import { CurbsideSea, usesStormSea, type CurbsideSeaLamp } from './curbsideSea';
 import { waterDepth, WAVES_REACH } from './island/waterline';
 import {
   RoadmapWeatherController,
@@ -2983,6 +2984,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         showToast(`Police helicopter down · +${bonus} cred`);
       }
     },
+    onWaterHit: (x, z) => {
+      if (!curbsideSea || !visualParity.waterAt?.(x, z, 0)) return false;
+      curbsideSea.splash(x, z, 0.58, 0.65);
+      return true;
+    },
   });
   camera.add(weapons.fpRoot);
   weapons.fpRoot.visible = false;
@@ -3568,6 +3574,26 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     ...(depthAt && { depthAt }), floaters: visualParity.island.floaters,
     onSplash: (x, z, strength, kind) => audio.playSound('splash', 0, { x, z, gain: (kind === 'swimmer' ? 0.3 : 0.35) + 0.65 * strength, rate: kind === 'swimmer' ? 1.3 : 1.08 - 0.15 * strength }),
   });
+  // Storm Rescue's sea (`StormSea` + `FoamField`) on every coastal/flat-lake Curbside map (0 extra draws on water maps).
+  const seaLamps: CurbsideSeaLamp[] = [];
+  for (let i = 0; i < farLamps.length; i += 2) {
+    const lx = farLamps[i], lz = farLamps[i + 1];
+    seaLamps.push({ x: lx, y: citySurfaceHeight(lx, lz) + 6.2, z: lz });
+  }
+  const curbsideSea: CurbsideSea | null = usesStormSea(currentMapId, cityData)
+    ? new CurbsideSea({
+        mapId: currentMapId,
+        map: cityData,
+        graph: visualParity.island.graph,
+        field: visualParity.island.field,
+        tier: pipeline.tier,
+        scene,
+        foam: phase6.wakes?.field ?? null,
+        lamps: seaLamps,
+      })
+    : null;
+  const seaSpotDir = new THREE.Vector3();
+  const seaSpotColor = new THREE.Color(1.0, 0.9, 0.72);
   // Inexpensive visual flourishes (litter, shell casings, brake pools, exhaust, footstep splashes, steam, motes, lens drops, ped shadows).
   const flourishes = new CurbsideFlourishes({
     scene,
@@ -4322,6 +4348,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       loop: (key, name, x, z, gain, rate) => { audio.kit.loop(key, name, { x, z, gain, rate }); },
       blast: (size, x, z) => {
         curbsideFx.blast(size === 'car' ? 'rocket' : size, x, citySurfaceHeight(x, z), z, size === 'grenade' ? 5 : 9);
+        curbsideSea?.splash(x, z, size === 'grenade' ? 0.85 : 1.0, size === 'grenade' ? 1.6 : 2.5);
         audio.playWeaponSfx('explosion', x, z);
         weapons.blastPeople(x, z, size, false);
         pedAi?.emit('explosion', x, z, { isPlayerSource: false });
@@ -8702,6 +8729,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         onPlayChime: (n) => { if (settings.sfxVol > 0.05) audio.playChime(n); },
         swimmer: playerSwimming && playerHealth.alive ? { x: pPos.x, z: pPos.z } : null,
         offshore: playerSwimming && waterQuery ? -waterQuery.shore(pPos.x, pPos.z) : 0,
+        seaField: curbsideSea?.field ?? null,
         onSharkBite: (sx, sz) => {
           townNews.note('shark', sx, sz);
           particles.burst({ x: sx, y: 0.2, z: sz, count: 28, speedMax: 7, colorStart: 0xef4444, colorEnd: 0x38bdf8, additive: true });
@@ -9562,6 +9590,40 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           if (!isOverheadNow) stretchAir(fog, air.level);
         }
         islandSky.update(camera, fog, ks.lightDir, pipeline.tier, stormSky);
+        if (curbsideSea) {
+          curbsideSea.syncFoam(phase6.wakes?.field ?? null);
+          const seaSpot = !onFoot && !ownCar.wrecked && sky.night > 0.1 && headlightMaskFor(ownCar.health, ownCar.wrecked, 0) !== 0
+            ? {
+                position: hlOrigin,
+                direction: seaSpotDir.copy(hlFwd).setY(hlFwd.y - 0.08).normalize(),
+                color: seaSpotColor,
+                intensity: sky.night * (highBeamsOn ? 2.6 : 1.6) * (1 + 0.45 * (1 - worldLight.cityGlow.value)),
+                angle: highBeamsOn ? 38 : 30,
+                range: highBeamsOn ? 92 : 62,
+              }
+            : null;
+          const stormDrive = Math.max(
+            curbsideWeather.mode === 'storm' ? 1 : 0,
+            storm?.here.rain ?? 0,
+            (storm?.here.cloud ?? 0) * 0.7,
+            localStorm ? Math.max(localStorm.sample.rain, 0.55) : 0,
+          );
+          curbsideSea.update({
+            dt: paused || ended ? 0 : dt,
+            camera: camera.position,
+            sunDir: sky.sunDir,
+            sunColor: sky.sunColor,
+            skyZenith: sky.skyZenith,
+            night: sky.night,
+            rain: weather.rainIntensity,
+            storm: stormDrive,
+            lightIntensity: ks.lightIntensity,
+            fog,
+            hasPower,
+            extraLamps: livingCity.boatLamps,
+            spot: seaSpot,
+          });
+        }
         nightCity?.update(camera, pipeline.tier, isOverheadNow);
         distantLights?.update(paused || ended ? 0 : dt, camera, fog, sky.night, !isOverheadNow, pipeline.renderer.domElement.height);
       }
@@ -9874,7 +9936,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       get blastAge() { return blastAt < 0 ? -1 : simTime - blastAt; },
       previewImpact: () => streetDamage.previewWall(camera, car.position.x, car.position.z),
       // Phase 6: the weather cycle and the world effects (steam, water bodies).
-      curbsideWeather, storm, phase6,
+      curbsideWeather, storm, phase6, curbsideSea, seaField: curbsideSea?.field ?? null,
       ...(localStorm ? { localWeather: {
         sample: localStorm.sample,
         seek: (seconds: number) => {
@@ -10655,5 +10717,5 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   void curbsideBench.runFromUrl();
 
   throughBoot();
-  return { loop, scene, ready: prewarmCurbside(), gate: (from, d) => gateOf(crossing.roads, from, d), standAt, get settling() { return sky.bakingEnvironment; }, leaving, carry: carryTo, carryOn, hush: () => audio.fadeOut(0.35), disposeDetail: () => { lightsOut.cleanup('left'); powerGrid.restoreAll(); clearPowerGrid(); setCityGlow(1); setDeferredHeadlights(false); syncBlackoutEnv(0); blackoutEnvMats.clear(); scene.environmentIntensity = 1; ambientFill.intensity = CURBSIDE_AMBIENT.intensity; headlightSlots.clear(); headlightCones.dispose(); if (playerBeamSpot) { playerBeamSpot.removeFromParent(); playerBeamSpot.target.removeFromParent(); playerBeamSpot.dispose(); } events.dispose(); foliage?.dispose(); roadSigns.dispose(); observeSandbox.dispose(); flourishes.dispose(); debugDiag.dispose(); director?.dispose(); resetSportCar(); spentFilm?.dispose(); fracture?.dispose(); fronts?.dispose(); void tilePack.then(pack => pack?.dispose()); void parkPack.then(pack => pack?.dispose()); worldLight.lampColor.value.copy(initialLampColor); }, disposeStorm: () => localStorm?.dispose() };
+  return { loop, scene, ready: prewarmCurbside(), gate: (from, d) => gateOf(crossing.roads, from, d), standAt, get settling() { return sky.bakingEnvironment; }, leaving, carry: carryTo, carryOn, hush: () => audio.fadeOut(0.35), disposeDetail: () => { curbsideSea?.dispose(); lightsOut.cleanup('left'); powerGrid.restoreAll(); clearPowerGrid(); setCityGlow(1); setDeferredHeadlights(false); syncBlackoutEnv(0); blackoutEnvMats.clear(); scene.environmentIntensity = 1; ambientFill.intensity = CURBSIDE_AMBIENT.intensity; headlightSlots.clear(); headlightCones.dispose(); if (playerBeamSpot) { playerBeamSpot.removeFromParent(); playerBeamSpot.target.removeFromParent(); playerBeamSpot.dispose(); } events.dispose(); foliage?.dispose(); roadSigns.dispose(); observeSandbox.dispose(); flourishes.dispose(); debugDiag.dispose(); director?.dispose(); resetSportCar(); spentFilm?.dispose(); fracture?.dispose(); fronts?.dispose(); void tilePack.then(pack => pack?.dispose()); void parkPack.then(pack => pack?.dispose()); worldLight.lampColor.value.copy(initialLampColor); }, disposeStorm: () => localStorm?.dispose() };
 }

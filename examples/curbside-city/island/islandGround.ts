@@ -222,12 +222,12 @@ function urbanTexture(f: IslandField): THREE.DataTexture {
  * buildings by `cityAo`); its parks, plazas and car parks draw over it (`buildCityZones`), as the original's urban
  * branch draws them (`URBAN_GROUND_GLSL`).
  */
-export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: string, cityAo: CityAo | null = null, lift: WorldLift | null = null): IslandGround {
-  return allAtOnce(islandGroundSteps(map, graph, tier, cityAo, null, lift));
+export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: string, cityAo: CityAo | null = null, lift: WorldLift | null = null, hasStormSea = false): IslandGround {
+  return allAtOnce(islandGroundSteps(map, graph, tier, cityAo, null, lift, hasStormSea));
 }
 
 /** {@link createIslandGround} in small steps; `made`: the map's field, where someone has baked it already. */
-export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: string, cityAo: CityAo | null = null, made: IslandField | null = null, lift: WorldLift | null = null): Steps<IslandGround> {
+export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: string, cityAo: CityAo | null = null, made: IslandField | null = null, lift: WorldLift | null = null, hasStormSea = false): Steps<IslandGround> {
   const field = made ?? (yield* mapFieldSteps(map, graph));
   const tex = yield* fieldTexture(field);
   const rural = field.rural ? ruralTexture(field) : null;
@@ -305,6 +305,12 @@ export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: str
     const reach = float(0.5).toVar();
     const edge = float(0).toVar();
     const seaK = float(0).toVar();
+    if (hasStormSea) {
+      // StormSea renders the moving water surface below/past coast = -0.15 m; discard submerged ground so troughs never clip or Z-fight.
+      If(isInland.not().and(fd.x.lessThan(-0.15)), () => {
+        (TSL.Discard as N)();
+      });
+    }
     If(isInland.not(), () => {
       const ragged = ubFbm(w.mul(0.09)).sub(0.5).mul(3).add(ubNoise(w.mul(0.6)).sub(0.5).mul(0.8));
       // A quay's edge is its wall's: the water comes right up under it.
@@ -315,7 +321,7 @@ export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: str
       const run = select(wave.lessThan(0.2), sin(wave.div(0.2).mul(1.5708)), float(1).sub(smoothstep(0.2, 0.95, wave)));
       reach.assign(mix(0.5, 4, beachK));
       edge.assign(reach.mul(run).sub(0.6).add(ubNoise(w.mul(0.9).add(vec2(0, time.mul(0.15)))).sub(0.5).mul(0.7).mul(beachK)));
-      seaK.assign(smoothstep(px.negate(), px, edge.sub(coast)));
+      seaK.assign(hasStormSea ? float(0) : smoothstep(px.negate(), px, edge.sub(coast)));
       water.assign(seaK);
     });
     const landC = vec3(0).toVar();
