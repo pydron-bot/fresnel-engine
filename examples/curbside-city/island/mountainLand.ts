@@ -238,8 +238,11 @@ export function mountainWater(w: N, off: N, glow: N, o: MountainWaterOptions): N
   If(islandWake.foamOn.greaterThan(0), () => {
     const to = abs(w.sub(islandWake.foamCenter)).toVar();
     const left = (islandWake.foam.sample(w.div(islandWake.foamSpan)).level(0) as N).r.mul(float(1).sub(smoothstep(0.36, 0.48, max(to.x, to.y).div(islandWake.foamSpan)))).min(1).toVar();
-    const net = ubNoise(w.mul(2.1)).mul(0.55).add(ubNoise(w.mul(5.3).add(3)).mul(0.45));
-    foam.assign(max(foam, smoothstep(float(0.8).sub(left.mul(0.6)), float(1.05).sub(left.mul(0.6)), net).mul(smoothstep(0, 0.25, left)).mul(mix(0.9, 0.45, night))));
+    const wide = ubNoise(w.mul(2.3)).toVar(), fine = ubNoise(w.mul(7.1).add(3)).toVar();
+    // Threads where two noises cross, and froth closing between them where there is most of it.
+    const threads = float(1).sub(smoothstep(0.02, 0.2, abs(wide.sub(fine)))).mul(smoothstep(0.02, 0.4, left)).mul(0.55);
+    const froth = smoothstep(float(0.86).sub(left.mul(0.5)), float(1.2).sub(left.mul(0.5)), wide.mul(0.45).add(fine.mul(0.3)).add(ubNoise(w.mul(15.7)).mul(0.25))).mul(smoothstep(0, 0.25, left));
+    foam.assign(max(foam, max(threads, froth).mul(mix(0.85, 0.42, night))));
   });
   body.assign(mix(body, srgb(0.9, 0.95, 0.96), foam.mul(0.9)));
   const calm = float(1).sub(foam);
