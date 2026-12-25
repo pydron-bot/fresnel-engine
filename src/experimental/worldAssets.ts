@@ -195,7 +195,8 @@ export function sha256Sync(data: ArrayBuffer | Uint8Array) {
   }
   return [...h].map((v) => v.toString(16).padStart(8, '0')).join('');
 }
-async function sha256(data: ArrayBuffer) {
+/** The SHA-256 of some bytes, in hex. Works without WebCrypto, more slowly. */
+export async function sha256Hex(data: ArrayBuffer) {
   const subtle = globalThis.crypto?.subtle;
   if (subtle)
     try {
@@ -208,7 +209,7 @@ async function sha256(data: ArrayBuffer) {
 }
 /** Content ID of a GLB. */
 export async function assetId(data: ArrayBuffer) {
-  return 'glb-' + (await sha256(data));
+  return 'glb-' + (await sha256Hex(data));
 }
 
 /**
