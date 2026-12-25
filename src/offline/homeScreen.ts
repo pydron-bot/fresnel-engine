@@ -152,8 +152,9 @@ export function fillHomeScreen(win: Window & typeof globalThis = window): void {
     const missing = missingHeight({ installed: true, width: win.innerWidth, height: win.innerHeight, screenWidth: win.screen.width, screenHeight: win.screen.height });
     if (doc.hidden) return;
     if (!missing) {
-      // Now, and once more when iOS has long finished; in between only if the page is seen to have moved.
-      if (looks === 0 || looks === LOOKS || movedBy(win)) lineUp();
+      // At every look but the last but one: iOS may still be busy with the turn at the first, and nothing tells the page
+      // when a position it can't see has gone wrong.
+      if (looks !== LOOKS - 1 || movedBy(win)) lineUp();
       if (looks < LOOKS) wait(SETTLED * 2 ** ++looks);
       return;
     }
@@ -181,8 +182,9 @@ export function fillHomeScreen(win: Window & typeof globalThis = window): void {
     settle();
   };
 
-  // The page fills the screen, so a finger's place on the one is its place on the other. When they differ, the touches
-  // are off, and are lined up as soon as the finger is gone. Twice at most between turns: if that is no help, it's no use.
+  // When iOS gives a finger one place on the screen and another on the page, the touches are off, and are lined up as soon
+  // as the finger is gone. Twice at most between turns: if that is no help, it's no use. An iPhone counts both from the
+  // page (seen on iOS 27.2), so this finds a page that has been scrolled and not a position only iOS knows.
   const touched = (e: TouchEvent): void => {
     fingers = e.touches.length;
     if (corrected >= 2 || win.innerHeight !== Math.min(win.screen.width, win.screen.height)) return;

@@ -160,9 +160,15 @@ describe('fillHomeScreen', () => {
       expect(p.root.style.minHeight).toBe('');
     }
     expect(p.written).toEqual([]);
-    // Once more when iOS has long finished, and then never again.
+    // iOS may still be busy with the turn at the first look, so again within a second, and a few times more.
+    p.win.fingerOff = 59;
+    vi.advanceTimersByTime(700);
+    expect(p.win.fingerOff).toBe(0);
     vi.advanceTimersByTime(60_000);
-    expect(p.went).toEqual([1, 0, 1, 0]);
+    expect(p.went).toEqual([1, 0, 1, 0, 1, 0, 1, 0, 1, 0]);
+    // And then never again.
+    vi.advanceTimersByTime(600_000);
+    expect(p.went).toHaveLength(10);
   });
 
   it('lines them up after a return from the background, and after the height has been given back', () => {
@@ -225,7 +231,7 @@ describe('fillHomeScreen', () => {
     p.turn(852, 334);
     vi.advanceTimersByTime(3000);
     const said = homeScreenReport(p.win as unknown as Window & typeof globalThis);
-    expect(said).toMatch(/page 852x393, screen 393x852, scrolled 0, .*1 turns, height given back 1x, touches lined up 1x/);
+    expect(said).toMatch(/page 852x393, screen 393x852, scrolled 0, .*1 turns, height given back 1x, touches lined up 3x/);
     const tab = phone({ standalone: false });
     expect(homeScreenReport(tab.win as unknown as Window & typeof globalThis)).toBe('');
   });
