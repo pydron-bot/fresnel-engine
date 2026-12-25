@@ -168,6 +168,8 @@ jobs:
             run: REGIONS=northridge,sterling,northpass,palmera npm run test:curbside:regions
           - name: roads
             run: npm run test:curbside:travel -- --size=320x180 --own --share=0.05
+          - name: roads to the park and the Parade
+            run: npm run test:curbside:travel -- --size=320x180 --own --share=0.05 --route=northridge,northpass,northridge,lowkey,palmera,sterling,palmera,lowkey
           - name: roads (WebGL 2)
             run: npm run test:curbside:travel -- --size=320x180 --backend=webgl --route=city,lowkey --timeout=600 --lose --own --share=0.05
           - name: tour
@@ -247,7 +249,6 @@ jobs:
         include:
           - name: webgpu-phone
             args: --backend=webgpu --tiers=phone --scenarios=idle,combat,chase,fpview,hoodview,chaseview,fpboom,eventview --quick --ci --budget=0 --draw-budget=165 --tri-budget=310000 --viewport=640x360
-          - name: webgl-phone
           - name: webgl-phone
             args: --backend=webgl --tiers=phone --scenarios=idle,combat,chase,fpview,hoodview,chaseview,fpboom,eventview --quick --ci --budget=0 --draw-budget=165 --tri-budget=310000 --viewport=640x360
           - name: webgpu-high-city

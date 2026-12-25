@@ -99,6 +99,10 @@ export interface PlaceBuildings {
   pitched: 'all' | 'old' | 'none';
   /** Shops' striped awnings. */
   awnings: boolean;
+  /** False: no blinking beacons on the station's and the hospital's roofs. */
+  beacons?: boolean;
+  /** Its respray shop has a front and a sign of its own: only the ring on the ground marks the bay. */
+  ownSpray?: boolean;
   /** Modelled shopfronts. */
   fronts?: 'neon' | 'port';
 }
@@ -247,6 +251,8 @@ export interface CurbsidePlace {
   parks?: boolean;
   /** Its props include `forest.glb`'s. */
   forestProps?: boolean;
+  /** Its log piles' cut ends are weathered: the model's fresh wood is glaring in low sun. */
+  weatheredLogs?: boolean;
   /** Low Key's flame trees among the yards' and medians' palms. */
   flameTrees?: boolean;
   kit?(): Promise<(ctx: PlaceKitContext) => PlaceKit | null | import('../../../src/index').Steps<PlaceKit | null>>;

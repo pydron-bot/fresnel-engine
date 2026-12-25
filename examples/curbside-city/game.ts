@@ -231,7 +231,7 @@ import { SIGNS } from './island/islandBuildings';
 import { withCausewayShapeNodes } from './bridges';
 import { crossingRoads } from './crossing';
 import { createCrossing, gateOf, handoffStores, waitingHandoff, type Gate, type RoadAhead } from './crossingRuntime';
-import { CARRIED_CARS, CARRY_WITHIN, guestCars, moved, plain, restorePlain, type Arrival, type TravelCarry } from './travel/carry';
+import { CARRIED_CARS, CARRY_WITHIN, guestCars, moved, moveTraffic, plain, restorePlain, type Arrival, type TravelCarry } from './travel/carry';
 import { clearOfLinks, withLinks } from './travel/links';
 import { COME_IN_AT, FOG_FROM, onWayOut, stretchAir } from './travel/stretch';
 import { RoadSigns } from './travel/roadSigns';
@@ -914,7 +914,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     skipFlatMountains: !!place.ground.relief,
     // The original's island buildings (`island/islandBuildings.ts`) draw every map's unstyled lots.
     skipLotBuildings: !place.buildings.blocks,
-    skipCivicBeacons: currentMapId === 'northpass',
+    skipCivicBeacons: place.buildings.beacons === false,
   }), rest);
   await rest('the city');
   // Set-back windows with rooms behind them (`src/world/facadeRooms.ts`); `?walls=0` keeps the tiled window texture.
@@ -1288,7 +1288,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       d.updateMatrix();
       pads.setMatrixAt(i, d.matrix);
     });
-    for (const m of [arches, canopies, pads]) {
+    for (const m of place.buildings.ownSpray ? [pads] : [arches, canopies, pads]) {
       m.count = SPRAY_BAYS.length;
       m.computeBoundingSphere();
       scene.add(m);
@@ -3319,7 +3319,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         streetDamage.propsLoaded();
         if (city.props) {
           canopyWind?.attach(city.props.glbGroup);
-          if (currentMapId === 'northpass') {
+          if (place.weatheredLogs) {
             // Soften raw bright cut-log end caps (wood_end) on sawmill decks/piles so they don't blow out white in sunlight.
             city.props.glbGroup.traverse((o) => {
               const kind = o.userData?.propKind;
@@ -9870,9 +9870,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   function movePlay({ dx, dz }: { dx: number; dz: number }): void {
     const p = onFoot ? player.position : playerPhys;
     const { x, z } = p;
-    for (const a of moved(traffic.agents.filter((t) => !t.away && !t.parked && !t.wrecked).map((agent) => ({ agent, x: agent.x, z: agent.z })), x, z, dx, dz)) {
-      traffic.shift(a.agent, a.x, a.z, a.agent.yaw, a.agent.speed);
-    }
+    moveTraffic(traffic, x, z, dx, dz);
     for (const sl of policeForce.slots) {
       if (!sl.inDuty) continue;
       sl.phys.x += dx;
@@ -10194,7 +10192,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         addWorldLightTo(scene);
         addWorldLightTo(weaponsPrewarm);
         for (const step of foliage?.prepareSteps(pipeline.renderer) ?? []) {
-          step();
+          const ready = step();
+          if (ready) await host.wait(ready);
           await rest('tree pictures');
         }
         // Phase 6: the see-through cut in the City's buildings and Northridge's crowns, before they compile.

@@ -23,6 +23,7 @@ import {
   texture, uniform, uniformArray, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { allAtOnce, type Steps } from '../../core/steps';
+import { compileAhead } from '../core/compileAhead';
 import { fx } from '../core/shaderfx';
 import { FOLIAGE_KINDS, layFoliageGeometry, type FoliageKind, type FoliageKindId, type FoliageLod } from './foliageKinds';
 import { buildFoliageTileTextures, foliageTileSteps, type FoliageTile, type FoliageTileTextures, type PaintedFoliageTiles } from './foliageTiles';
@@ -322,15 +323,16 @@ export class FoliageField {
 
   /** Take the trees' pictures. Once, before the first frame that shows the field. */
   prepare(renderer: THREE.WebGPURenderer): void {
-    for (const step of this.prepareSteps(renderer)) step();
+    for (const step of this.atlas?.steps(renderer, false) ?? []) step();
   }
 
   /**
    * {@link prepare} in steps, for a field made while a game is being played: run them in order, a frame or more apart.
-   * Every tree is drawn close up from all sides for this, which can take longer than a frame lasts.
+   * Every tree is drawn close up from all sides for this, which can take longer than a frame lasts. Wait for what a
+   * step returns before the next: the first has the pictures' pipelines compiled, beside the game and not in it.
    */
-  prepareSteps(renderer: THREE.WebGPURenderer): (() => void)[] {
-    return this.atlas?.steps(renderer) ?? [];
+  prepareSteps(renderer: THREE.WebGPURenderer): (() => void | Promise<void>)[] {
+    return this.atlas?.steps(renderer, true) ?? [];
   }
 
   private setBands(): void {
@@ -872,14 +874,18 @@ class Atlas {
     return m;
   }
 
-  /** The pictures still to take, a strip of one tree's in each step (its views from one height). */
-  steps(renderer: THREE.WebGPURenderer): (() => void)[] {
+  /**
+   * The pictures still to take, a strip of one tree's in each step (its views from one height). `ahead`: first a step
+   * that compiles what they are taken with, to be waited for.
+   */
+  steps(renderer: THREE.WebGPURenderer, ahead: boolean): (() => void | Promise<void>)[] {
     if (this.taken) return [];
     this.taken = true;
     this.camera.updateMatrixWorld();
     this.scene.updateMatrixWorld(true);
     const sitters = [...this.scene.children] as THREE.Mesh[];
-    const out: (() => void)[] = [];
+    const out: (() => void | Promise<void>)[] = [];
+    if (ahead) out.push(() => compileAhead(renderer, () => this.targets.forEach((t, i) => this.shoot(renderer, t, sitters.slice(0, 1), this.materials[i], true))));
     this.targets.forEach((t, i) => {
       for (let at = 0; at < sitters.length; at += ROUND) out.push(() => this.shoot(renderer, t, sitters.slice(at, at + ROUND), this.materials[i], at === 0));
     });

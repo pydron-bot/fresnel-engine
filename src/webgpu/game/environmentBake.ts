@@ -65,10 +65,11 @@ export class EnvironmentBake {
     return p._allocateTarget(true);
   }
 
-  /** All of `scene`'s light, now. */
+  /** All of `scene`'s light, now: by the same steps, so that neither way ever compiles what the other hasn't. */
   bake(scene: THREE.Scene, into = this.target): THREE.RenderTarget {
-    this.left = [];
-    return (this.target = this.pmrem.fromScene(scene, 0, NEAR, FAR, into ? { renderTarget: into } : {}));
+    this.start(scene, into);
+    while (this.left.length) this.step();
+    return this.target!;
   }
 
   /** Begin again with `scene` as it is now: {@link step} does the work. */

@@ -8,7 +8,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { type QualityTier } from '../../../src/index';
 import { allAtOnce, inSteps, type Rest, type Steps } from '../../../src/core/steps';
 import { addWorldLight, pixelGlyphRows, type CityMapFile, type WorldLift } from '../../../src/kits/urban/index';
-import { FOREST_KINDS, UNDER_KINDS, forestIsland, forestSolidSteps, forestSteps, mountainFootSteps, type Forest, type ForestSolid } from './forest';
+import { FOREST_KINDS, UNDER_KINDS, forestIsland, forestSolids, forestSolidSteps, forestSteps, mountainFootSteps, type Forest, type ForestSolid } from './forest';
 import { highwayDressingSteps, highwayPlanSteps, highwaySolids, liftForestSteps } from './highwayDressing';
 import type { ViewFollower } from '../../../src/webgpu/core/instanceCuller';
 import { reliefSteps, type Relief } from './relief';
@@ -207,7 +207,8 @@ export function* islandLookSteps(map: CityMapFile, opts: IslandLookOptions = {})
   yield 'buoys and landmarks';
   // A country map's forest and the mountains' foot (`forest.ts`), from forest.glb, drawn near the player.
   let near: NearModels | null = null;
-  let solids: ForestSolid[] = [];
+  // Elsewhere only what the map itself stands by the road (Palmera's rails and pumps).
+  let solids: ForestSolid[] = ground.field.rural ? [] : forestSolids(null, map.props ?? []);
   let relief: Relief | null = null;
   let forest: Forest | null = null;
   const focus = { x: map.places.spawn.x, z: map.places.spawn.z };

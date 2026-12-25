@@ -62,7 +62,7 @@ export const palmera: CurbsidePlace = {
     },
   },
   ground: { biome: null, bends: true, shapeRoads: true, sea: { chop: 0.5, deep: 0x07415c, shallow: 0x1fb0ac } },
-  buildings: { kit: true, blocks: false, walls: PASTELS, pitched: 'none', awnings: false },
+  buildings: { kit: true, blocks: false, walls: PASTELS, pitched: 'none', awnings: false, ownSpray: true },
   streets: { traffic: CURBSIDE_RESORT_TRAFFIC, metresPerCar: 44, always: TOWN_SERVICES },
   life: {
     wild: false,
@@ -183,5 +183,7 @@ export const palmera: CurbsidePlace = {
     hospitalSteps: { x: -76.4, z: 118, heading: -1.5708 },
   },
   exportBay: { x: -160, z: -550 },
+  // The rails along the hill roads, SOL GAS and the rocks.
+  forestProps: true,
   kit: () => import('../resort/index').then((m) => m.buildResortSteps),
 };

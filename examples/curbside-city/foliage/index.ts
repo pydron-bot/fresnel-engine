@@ -90,9 +90,9 @@ export class CurbsideFoliage {
 
   /**
    * Behind the loading screen, before anything compiles: change to the tier asked for, and take the trees' pictures,
-   * in steps that can go between the frames of the place on screen.
+   * in steps that can go between the frames of the place on screen (each waited for before the next).
    */
-  prepareSteps(renderer: THREE.WebGPURenderer): (() => void)[] {
+  prepareSteps(renderer: THREE.WebGPURenderer): (() => void | Promise<void>)[] {
     if (this.tier !== this.grown) {
       this.field.dispose();
       allAtOnce(this.grow());
