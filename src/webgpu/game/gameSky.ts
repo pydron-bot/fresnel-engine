@@ -549,8 +549,9 @@ export class GameSky implements PipelineSkySource {
     sc.near = 2;
     sc.far = 320;
     sc.updateProjectionMatrix();
-    this.sun.shadow.bias = -0.00045;
-    this.sun.shadow.normalBias = 0.035;
+    this.sun.shadow.bias = -0.0005;
+    this.sun.shadow.normalBias = 0.045;
+    this.sun.shadow.radius = 2.6;
     scene.add(this.hemi, this.sun, this.sun.target);
 
     this.fog = new THREE.FogExp2(0x9ab0c8, GameSky.BASE_FOG_DENSITY);

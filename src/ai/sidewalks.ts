@@ -952,12 +952,41 @@ export class SidewalkCrowdSim {
 
     const n = Math.max(1, count);
     const walks = this.network.walks;
+    const minSpace2 = 3.2 * 3.2;
     for (let i = 0; i < n; i++) {
-      const wIdx = walks.length > 0 ? Math.floor(this.rand() * walks.length) : 0;
-      const wk = walks[wIdx];
-      const ptIdx = wk ? Math.floor(this.rand() * wk.xs.length) : 0;
-      const x = wk ? wk.xs[ptIdx] : 0;
-      const z = wk ? wk.zs[ptIdx] : 0;
+      let wIdx = walks.length > 0 ? Math.floor(this.rand() * walks.length) : 0;
+      let wk = walks[wIdx];
+      let ptIdx = wk ? Math.floor(this.rand() * wk.xs.length) : 0;
+      let x = wk ? wk.xs[ptIdx] : 0;
+      let z = wk ? wk.zs[ptIdx] : 0;
+      // Spread initial spawns across sidewalks (avoid clumping shoulder-to-shoulder at the same node).
+      for (let attempt = 0; attempt < 8 && wk; attempt++) {
+        let crowded = false;
+        for (let k = 0; k < this.pedestrians.length; k++) {
+          const other = this.pedestrians[k];
+          const dx = other.x - x, dz = other.z - z;
+          if (dx * dx + dz * dz < minSpace2) {
+            crowded = true;
+            break;
+          }
+        }
+        if (!crowded) break;
+        wIdx = Math.floor(this.rand() * walks.length);
+        wk = walks[wIdx];
+        ptIdx = wk ? Math.floor(this.rand() * wk.xs.length) : 0;
+        x = wk ? wk.xs[ptIdx] : 0;
+        z = wk ? wk.zs[ptIdx] : 0;
+      }
+      if (wk && wk.xs.length >= 2) {
+        const nextIdx = Math.min(wk.xs.length - 1, ptIdx + 1);
+        const prevIdx = Math.max(0, ptIdx - 1);
+        const tx = wk.xs[nextIdx] - wk.xs[prevIdx];
+        const tz = wk.zs[nextIdx] - wk.zs[prevIdx];
+        const tl = Math.hypot(tx, tz) || 1;
+        const side = (this.rand() - 0.5) * 0.85;
+        x += (-tz / tl) * side;
+        z += (tx / tl) * side;
+      }
       const dir: 1 | -1 = this.rand() < 0.5 ? 1 : -1;
       const pace = 0.45 + this.rand() * 0.28;
       this.pedestrians.push({
