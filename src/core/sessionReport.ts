@@ -2,6 +2,7 @@
  * A play session on a real device, as numbers someone else can read: what it ran on, how the frame time held up from
  * one half minute to the next (a phone slows down as it warms), what each long frame was waiting for, and what
  * happened when. Nothing is sent anywhere: `DebugDiagnostics` saves it as a file, `scripts/session-report.mjs` reads it.
+ * With {@link SessionRecorder.where} set it also says where: each long frame's place, and the parts of a map that ran worst.
  *
  * What a browser won't tell is given as `{ unavailable: why }`, never as 0.
  */
@@ -49,6 +50,35 @@ export interface LoadStep {
   parallel?: boolean;
 }
 
+/** Where the player is and how it is there: the map, a position in metres, and whatever else tells one moment from another. */
+export interface SessionPlace {
+  map: string;
+  x: number;
+  z: number;
+  /** Such as speed, view, weather or hour. */
+  [detail: string]: string | number;
+}
+
+/** A square of a map, {@link SPOT_M} m wide, and how it ran there. */
+export interface SessionSpot {
+  map: string;
+  /** Its middle. */
+  x: number;
+  z: number;
+  seconds: number;
+  frames: number;
+  /** Frames over {@link SLOW_MS} ms. */
+  slow: number;
+  /** All their time, ms. */
+  slowMs: number;
+  max: number;
+  /** The most drawn there, of a look a second. */
+  draws: number;
+  triangles: number;
+  /** Long frames (over 50 ms) by what they waited for. */
+  causes: Record<string, number>;
+}
+
 export interface SessionEvent {
   at: number;
   kind: string;
@@ -78,6 +108,8 @@ export interface SessionReport {
   /** Long frames by what they waited for. */
   causes: Record<string, HitchCauseTotal>;
   slowest: string[];
+  /** The squares of the map with the most time in slow frames, the worst first, from a game that says where it is. */
+  spots?: SessionSpot[];
   events: SessionEvent[];
   /** What was found on the GPU of the environment and three's table for shiny surfaces. Older sessions have none. */
   lighting?: LightingHealth;
@@ -111,6 +143,14 @@ const SEGMENT_MS = 30_000;
 const MAX_SEGMENTS = 240;
 const MAX_EVENTS = 200;
 const SLOWEST = 20;
+/** The width of a square of the map, m, and how many are kept and reported. */
+export const SPOT_M = 64;
+const MAX_SPOTS = 600;
+const SPOTS = 20;
+/** Slower than this is seen as a stutter also at 30 frames a second. */
+export const SLOW_MS = 40;
+/** How often a frame that is not slow asks where it is, ms. */
+const LOOK_MS = 1000;
 /** Whole-session percentiles come from quarter-millisecond bins, so hours of play take no more room than minutes. */
 const BIN_MS = 0.25;
 const BINS = 8000;
@@ -120,7 +160,10 @@ const round = (v: number, d = 1): number => Math.round(v * 10 ** d) / 10 ** d;
 export class SessionRecorder {
   private readonly segments: SessionSegment[] = [];
   private readonly events: SessionEvent[] = [];
-  private readonly slowest: HitchRecord[] = [];
+  private readonly slowest: { hitch: HitchRecord; place: string }[] = [];
+  private readonly spots = new Map<string, SessionSpot>();
+  /** Since the last look at where the player is. */
+  private readonly since = { ms: 0, frames: 0, slow: 0, slowMs: 0, max: 0 };
   private readonly causes: Record<string, HitchCauseTotal> = {};
   private readonly bins = new Uint32Array(BINS + 1);
   private readonly over = [0, 0, 0];
@@ -146,6 +189,9 @@ export class SessionRecorder {
 
   /** Where the time went until play could start, from a game that times it. */
   loading: (() => { steps: readonly LoadStep[]; notes?: Record<string, number | string> }) | null = null;
+
+  /** Where the player is now, from a game with places. Asked once a second, and when a frame took long. */
+  where: (() => SessionPlace) | null = null;
 
   private constructor(private readonly app: string, private readonly version: string, private readonly source: SessionSource, private readonly gpu: string, private readonly kept: Kept | null) {
     this.key = `fresnel.session:${app}`;
@@ -203,6 +249,15 @@ export class SessionRecorder {
     if (ms > 1000) this.over[2]++;
     this.intervals.push(ms);
     this.cpu.push(this.source.perf!.lastJsMs ?? 0);
+    const n = this.since;
+    n.ms += ms;
+    n.frames++;
+    if (ms > SLOW_MS) {
+      n.slow++;
+      n.slowMs += ms;
+      if (ms > n.max) n.max = ms;
+    }
+    if (n.ms >= LOOK_MS) this.look();
     if (this.segmentMs >= SEGMENT_MS) {
       this.segments.push(this.segment());
       if (this.segments.length > MAX_SEGMENTS) this.segments.shift();
@@ -213,14 +268,52 @@ export class SessionRecorder {
     }
   }
 
+  /** Put down the time since the last look to the square the player is in. */
+  private look(place = this.where?.()): SessionSpot | null {
+    const n = this.since;
+    let spot: SessionSpot | undefined;
+    if (place && Number.isFinite(place.x) && Number.isFinite(place.z)) {
+      const x = Math.floor(place.x / SPOT_M), z = Math.floor(place.z / SPOT_M);
+      const key = `${place.map}:${x}:${z}`;
+      spot = this.spots.get(key);
+      if (!spot && this.spots.size < MAX_SPOTS) {
+        spot = { map: place.map, x: (x + 0.5) * SPOT_M, z: (z + 0.5) * SPOT_M, seconds: 0, frames: 0, slow: 0, slowMs: 0, max: 0, draws: 0, triangles: 0, causes: {} };
+        this.spots.set(key, spot);
+      }
+      if (spot) {
+        spot.seconds += n.ms / 1000;
+        spot.frames += n.frames;
+        spot.slow += n.slow;
+        spot.slowMs += n.slowMs;
+        spot.max = Math.max(spot.max, n.max);
+        spot.draws = Math.max(spot.draws, this.source.stats.draws);
+        spot.triangles = Math.max(spot.triangles, this.source.stats.triangles);
+      }
+    }
+    n.ms = n.frames = n.slow = n.slowMs = n.max = 0;
+    return spot ?? null;
+  }
+
+  private worstSpots(): SessionSpot[] {
+    return [...this.spots.values()]
+      .filter((s) => s.slow > 0)
+      .sort((a, b) => b.slowMs - a.slowMs)
+      .slice(0, SPOTS)
+      .map((s) => ({ ...s, seconds: round(s.seconds), slowMs: round(s.slowMs, 0), max: round(s.max), causes: { ...s.causes } }));
+  }
+
   private hitch(h: HitchRecord): void {
     if (!this.source.perf!.warm) return;
+    // The player still stands where the frame was long; the frame itself is counted a moment later, to the same square.
+    const place = this.where?.();
+    const spot = place ? this.look(place) : null;
+    if (spot) spot.causes[hitchCause(h)] = (spot.causes[hitchCause(h)] ?? 0) + 1;
     const t = (this.causes[hitchCause(h)] ??= { count: 0, totalMs: 0, maxMs: 0 });
     t.count++;
     t.totalMs = round(t.totalMs + h.intervalMs);
     t.maxMs = round(Math.max(t.maxMs, h.intervalMs));
-    this.slowest.push(h);
-    this.slowest.sort((a, b) => b.intervalMs - a.intervalMs);
+    this.slowest.push({ hitch: h, place: place ? describePlace(place) : '' });
+    this.slowest.sort((a, b) => b.hitch.intervalMs - a.hitch.intervalMs);
     if (this.slowest.length > SLOWEST) this.slowest.length = SLOWEST;
   }
 
@@ -294,7 +387,8 @@ export class SessionRecorder {
       },
       segments: this.intervals.length > 0 ? [...this.segments, this.segment()] : [...this.segments],
       causes: { ...this.causes },
-      slowest: this.slowest.map(describeHitch),
+      slowest: this.slowest.map(({ hitch, place }) => describeHitch(hitch) + (place && ` · ${place}`)),
+      ...(this.where ? { spots: this.worstSpots() } : {}),
       events: [...this.events],
       lighting: { ...lightingHealth, hidden: [...lightingHealth.hidden] },
       cutShort: this.cutShort,
@@ -330,6 +424,17 @@ export class SessionRecorder {
     this.keep(true);
     for (const fn of this.cleanups.splice(0)) fn();
   }
+}
+
+/** "city 512,-300 · driving · 84 km/h · …" */
+export function describePlace({ map, x, z, ...more }: SessionPlace): string {
+  return [`${map} ${Math.round(x)},${Math.round(z)}`, ...Object.entries(more).map(([k, v]) => (typeof v === 'number' ? `${k} ${round(v)}` : v))].join(' · ');
+}
+
+/** A square of the map in one line. */
+export function describeSpot(s: SessionSpot): string {
+  const why = Object.entries(s.causes).sort((a, b) => b[1] - a[1]).map(([c, n]) => `${c} ${n}×`).join(', ');
+  return `${s.map} around ${s.x},${s.z}: ${s.slow} of ${s.frames} frames over ${SLOW_MS} ms (${Math.round((100 * s.slow) / Math.max(1, s.frames))}%, ${(s.slowMs / 1000).toFixed(1)} s of ${s.seconds.toFixed(0)} s) · worst ${s.max.toFixed(0)} ms · up to ${s.draws} draws, ${Math.round(s.triangles / 1000)}k triangles${why && ` · long ones waited for: ${why}`}`;
 }
 
 function clock(): number {

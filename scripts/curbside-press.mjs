@@ -181,7 +181,9 @@ try {
       c.height = innerHeight;
       c.style.cssText = 'position:fixed;inset:0;z-index:99999;pointer-events:none;opacity:.55';
       const g = c.getContext('2d'), all = [...document.querySelectorAll('#topbar button')], ink = ['#ffc629', '#4db4ff', '#35d186', '#ff9a3d'];
-      const of = window.screens.feltAt ?? ((x, y) => document.elementFromPoint(x, y)?.closest('#topbar button'));
+      // Where two areas overlap, the nearer button.
+      const far = (el, x, y) => { const b = el.getBoundingClientRect(); return b.width ? Math.hypot(Math.max(b.left - x, 0, x - b.right), Math.max(b.top - y, 0, y - b.bottom)) : Infinity; };
+      const of = (x, y) => document.elementFromPoint(x, y)?.closest('#topbar button') && all.reduce((a, b) => (far(b, x, y) < far(a, x, y) ? b : a));
       for (let y = 0; y < innerHeight; y += 2) for (let x = 0; x < innerWidth; x += 2) {
         const n = all.indexOf(of(x, y));
         if (n >= 0) { g.fillStyle = ink[n]; g.fillRect(x, y, 2, 2); }

@@ -16,6 +16,9 @@ export interface SettingsPort {
   testSound(): void;
   practice(): void;
   replayOpening(): void;
+  /** The performance report to the clipboard, and the whole session as a file; each says what became of it. */
+  copyReport(): Promise<string>;
+  shareSession(): Promise<string>;
   version: string;
   openVersions(): void;
 }
@@ -229,6 +232,16 @@ export function settingsSections(port: SettingsPort): SettingsSectionSpec[] {
         {
           kind: 'action', id: 'replayOpening', label: 'Opening', buttonText: 'Play it again',
           onAction: () => port.replayOpening(),
+        },
+        {
+          kind: 'action', id: 'report', label: 'Performance report', note: 'Where it ran slowly and why. Nothing is sent: paste it where you like.', buttonText: 'Copy',
+          needsClick: true,
+          onAction: () => port.copyReport(),
+        },
+        {
+          kind: 'action', id: 'session', label: 'Session file', note: 'This session in full.', buttonText: 'Share or save',
+          needsClick: true,
+          onAction: () => port.shareSession(),
         },
         {
           kind: 'action', id: 'versions', label: 'Version history', buttonText: `v${port.version}`,

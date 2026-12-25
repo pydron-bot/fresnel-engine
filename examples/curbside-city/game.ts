@@ -275,6 +275,7 @@ import {
   aimToward,
   blockBrowserGestures,
   onTap,
+  type OnTapOptions,
   createTouchTuning,
   createTuningPanel,
   groundUnderCursor,
@@ -1230,6 +1231,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   controls.steering = settings.touchSteering;
   controls.addResetHook(() => pad.reset());
   blockBrowserGestures([pipeline.renderer.domElement, pad.layer]);
+  /** How the display's own buttons are pressed: like the round ones, with the same tick. */
+  const hudTap: OnTapOptions = { hud: true, press: () => haptics.touch(true) };
   // The pause button and the radio's "now playing" card.
   const pauseBtn = document.createElement('button');
   pauseBtn.type = 'button';
@@ -4695,7 +4698,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     else if (!ended && !frontDoor.inTitle && !parityModal.isOpen && (!paused || frontDoor.stack.top === frontDoor.pause)) worldMap.show(controls.lastDevice !== 'touch');
   }
   mapBtn.insertAdjacentHTML('afterbegin', ICONS.map);
-  onTap(mapBtn, toggleTownMap);
+  onTap(mapBtn, toggleTownMap, hudTap);
   const viewBtn = document.getElementById('view-btn')!;
   let firstPerson = false;
   function syncViewButton(): void {
@@ -4743,7 +4746,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     }
   }
   syncViewButton();
-  onTap(viewBtn, () => cycleCameraMode());
+  onTap(viewBtn, () => cycleCameraMode(), hudTap);
   window.addEventListener('keydown', (e) => {
     if (e.key.toLowerCase() === 'v') cycleCameraMode();
   });
@@ -4778,6 +4781,17 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       glb: glbModelsLoaded,
       propsGlb: city.props?.glbKindsLoaded ?? 0,
     }),
+    where: () => {
+      const at = onFoot ? player.position : car.position;
+      return {
+        map: currentMapId, x: at.x, z: at.z,
+        by: onFoot ? 'on foot' : 'driving',
+        'km/h': Math.round(Math.abs(onFoot ? player.speed : car.speed) * 3.6),
+        view: firstPerson ? 'first-person' : settings.cameraStyle === 'overhead' ? 'top-down' : 'chase',
+        weather: weather.snowIntensity > 0.05 ? 'snow' : weather.rainIntensity > 0.05 ? 'rain' : 'dry',
+        hour: `${String(Math.floor(clock.hour)).padStart(2, '0')}:${String(Math.floor((clock.hour % 1) * 60)).padStart(2, '0')}`,
+      };
+    },
     onErrorCountChange: (errs) => {
       debugBtn.classList.toggle('err', errs > 0);
       debugBtn.textContent = errs > 0 ? `Debug (${errs})` : 'Debug';
@@ -4883,7 +4897,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     }
   }
 
-  onTap(weaponHudEl, () => cycleWeapon(1));
+  onTap(weaponHudEl, () => cycleWeapon(1), hudTap);
 
   // The demo's 🕹️ Pad button forces the touch controls on a desktop (they show by themselves on touch).
   const syncPadBtn = () => {
@@ -6454,6 +6468,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       flushStorySave();
       showToast('The opening plays next time you press Drive');
     },
+    copyReport: async () => ((await debugDiag.copyReport()) ? 'Copied' : 'Not allowed'),
+    shareSession: async () => ({ shared: 'Shared', saved: 'Saved', closed: '', nothing: 'Nothing yet' })[await debugDiag.saveSession()],
     version: CURBSIDE_GAME_VERSION,
     openVersions: () => frontDoor.openVersions(),
   });
@@ -6638,8 +6654,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
   onTap(pauseBtn, () => {
     if (!ended && !frontDoor.inTitle) frontDoor.openPause();
-  });
-  onTap(document.getElementById('talk-btn')!, () => openNearestCitizenTalk());
+  }, hudTap);
+  onTap(document.getElementById('talk-btn')!, () => openNearestCitizenTalk(), hudTap);
 
   const tiers: QualityTier[] = ['phone', 'low', 'medium', 'high', 'ultra'];
   /**

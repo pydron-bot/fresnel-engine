@@ -104,6 +104,7 @@ body[data-scene='pause'] #hud-stage {
   flex-direction: column;
   justify-content: flex-end;
   gap: var(--s-2);
+  isolation: isolate;
 }
 
 /* touch-action none, not manipulation: with a thumb already down, a second finger here is a pinch to the browser, and
@@ -111,6 +112,11 @@ body[data-scene='pause'] #hud-stage {
 #topbar button {
   pointer-events: auto;
   touch-action: none;
+}
+
+/* What each takes beside itself (`onTap`, `hud`) lies under its neighbours; where two overlap the nearer one is pressed. */
+#topbar button::after {
+  z-index: -1;
 }
 
 #topbar .action,
@@ -131,14 +137,6 @@ body[data-scene='pause'] #hud-stage {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* A thumb between two of them, or on a corner of one, means the nearest. */
-#topbar .action::before,
-.hud-pause::before {
-  content: '';
-  position: absolute;
-  inset: -3px;
-}
-
 #topbar .action svg,
 .hud-pause svg {
   width: 22px;
@@ -152,6 +150,14 @@ body[data-scene='pause'] #hud-stage {
 
 #topbar .action:active svg,
 .hud-pause:active svg { transform: scale(0.86); }
+
+/* Under a finger, which hides the middle: the rim lights up. */
+#topbar button.tap-pressed,
+#weapon-hud.tap-pressed {
+  color: var(--on-paint);
+  background: var(--yellow);
+  box-shadow: 0 0 0 4px rgb(255 198 41 / 0.45);
+}
 
 /* The key it stands for, at its shoulder; a thumb has no use for it. */
 #topbar .action kbd {
@@ -312,6 +318,8 @@ body[data-foot='0'] #talk-btn {
   cursor: pointer;
   pointer-events: auto;
   touch-action: none;
+  /* The round buttons are close. */
+  --tap-reach: 4px;
 }
 
 #weap-icon {
@@ -898,6 +906,11 @@ body:is([data-device='touch'], [data-pad='on']) #talk-btn {
     grid-template-columns: 44px 44px;
     align-content: start;
   }
+}
+
+/* Sideways there is nothing but glass above them. */
+@media (min-aspect-ratio: 1/1) {
+  #topbar button { --tap-top: 60px; }
 }
 
 body:is([data-device='touch'], [data-pad='on']) :is(#radar-wrap, #vitals) {

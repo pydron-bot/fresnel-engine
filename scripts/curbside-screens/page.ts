@@ -64,7 +64,7 @@ byId('topbar').append(pause);
 byId('map-btn').insertAdjacentHTML('afterbegin', ICONS.map ?? '');
 /** Which of the game's own buttons were tapped. */
 const taps: string[] = [];
-for (const b of byId('topbar').querySelectorAll('button')) onTap(b, () => taps.push(b.id || b.className));
+for (const b of byId('topbar').querySelectorAll('button')) onTap(b, () => taps.push(b.id || b.className), { hud: true });
 /** The menus' controls that were used, by finger, key or pad. */
 const activated: string[] = [];
 MenuNav.feedback = (event) => { if (event === 'activate') activated.push(event); };
@@ -92,6 +92,8 @@ const sections = ui.settingsSections({
   testSound: () => {},
   practice: () => {},
   replayOpening: () => {},
+  copyReport: async () => 'Copied',
+  shareSession: async () => 'Saved',
   version: '9.0.0',
   openVersions: () => {},
 });
