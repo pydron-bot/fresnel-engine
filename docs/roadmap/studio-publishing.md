@@ -4,7 +4,7 @@ Start with the [fifteen-minute game](studio-first-game.md). Studio and the `fres
 
 ## Project files
 
-Open **Publish game**. Studio follows the start scene, tiled world, component scene or [mission](studio-missions.md). Choose **Change start** if several are available. You can also use the file’s **⋯ → Start the game here**. Choose **Repair link** if a referenced file is missing. Restore the file or choose a replacement, then publish again.
+Open **Publish game**. Studio follows the start scene, tiled world, component scene, [mission](studio-missions.md) or [story](studio-stories.md). Choose **Change start** if several are available. You can also use the file’s **⋯ → Start the game here**. Choose **Repair link** if a referenced file is missing. Restore the file or choose a replacement, then publish again.
 
 The review shows the content size, how many files were left out and the final size with the player. Expand **Included files** to see the input paths and sizes. Presets from [extensions](studio-extensions.md) can add their own settings to that review.
 
@@ -18,7 +18,7 @@ Use a separate folder per game. Keep all filenames unchanged. Serve JavaScript a
 
 To update an installable game, publish the same project again and replace the whole folder. A window that is open keeps the version it started with and says that an update is ready. The next launch opens it, with or without a network. Browsers know the installed game by its project. A copy of the project in a second folder of the same address counts as the same app, so make a new project for a different game.
 
-Models and recordings can come to 200 MB together. A phone gives up much earlier: Studio warns from 60 MB. Names and texts may hold any characters. They never run as code in the game.
+Models and recordings can come to 200 MB together. A phone gives up much earlier: Studio warns from 60 MB. Names and dialogue are displayed as text. [Behaviors](studio-behaviors.md) are project code. Publishing type-checks them and includes their compiled instructions.
 
 ## Command line and CI
 
