@@ -1,0 +1,170 @@
+import { decodeAsset } from '../../../src/experimental/worldAssets';
+import { tileAt, tileKey } from '../../../src/experimental/worldTiles';
+import { mountHud } from '../../../src/ui/hudRuntime';
+import { SceneMusic } from '../../../tools/editor/music/playback';
+import { nodes } from '../shell/document';
+import { viewport } from '../shell/viewport';
+import type { Game } from './game';
+
+const el = (id: string) => document.getElementById(id)!;
+const cover = el('cover'),
+  start = el('start'),
+  pad = el('pad'),
+  hud = el('hud'),
+  hint = el('hint'),
+  tag = el('tag');
+const canvas = document.querySelector('canvas')!;
+function failed(e: unknown) {
+  cover.hidden = false;
+  tag.textContent = 'COULD NOT PLAY';
+  hint.textContent = String(e);
+  start.hidden = false;
+  start.textContent = 'Try WebGL 2';
+  start.onclick = () => {
+    const url = new URL(location.href);
+    url.searchParams.set('backend', 'webgl');
+    location.assign(url);
+  };
+}
+
+async function boot() {
+  const game = JSON.parse(el('data').textContent!) as Game;
+  el('data').remove();
+  const view = await viewport(
+    canvas,
+    document.createElement('output'),
+    (msg, _, level) => {
+      if (level === 'error') failed(msg);
+    },
+    () => {},
+    () => {},
+  );
+  for (const [id, model] of Object.entries(game.models)) {
+    await view.models.add(id, { name: model.name, data: decodeAsset(model.bytes) });
+    delete game.models[id];
+  }
+  const items = nodes(game.layout);
+  const finish = items.find((n) => n.parent === null && n.name === 'Finish');
+  const car = items.some((n) => n.parent === null && n.drive);
+  tag.textContent = car ? 'TIME TRIAL' : 'ON FOOT';
+  hint.textContent =
+    (finish ? 'Reach the gold gate. ' : '') +
+    (car ? 'Hold ↑ to drive. Steer with ◀ and ▶.' : 'Hold ↑ to walk. Turn with ◀ and ▶.') +
+    ' On a keyboard use W and S, ' +
+    (car ? 'A and D.' : '← and →.');
+  start.hidden = false;
+  let playing = false,
+    menu = false,
+    music = true,
+    vibration = false,
+    overlay: ReturnType<typeof mountHud> | undefined;
+  let track: SceneMusic | undefined;
+  const scores = new Map(
+    ('tiles' in game.layout ? game.layout.tiles : []).map((t) => [tileKey(t.x, t.z), t.music]),
+  );
+  let current: Game['music'];
+  function soundtrack(next?: Game['music']) {
+    if (current === next) return;
+    track?.dispose();
+    track = undefined;
+    current = next;
+    if (next) {
+      try {
+        track = new SceneMusic(next);
+        void track.pause(!music).catch(() => {});
+      } catch {
+        console.warn('Music unavailable on this device.');
+      }
+    }
+  }
+  function controls() {
+    pad.hidden = menu || !playing;
+    hud.style.bottom = pad.hidden ? '0' : Math.ceil(innerHeight - pad.getBoundingClientRect().top + 6) + 'px';
+  }
+  window.addEventListener('resize', controls);
+  function end(message: string) {
+    if (!playing) return;
+    playing = false;
+    overlay?.dispose();
+    overlay = undefined;
+    soundtrack();
+    view.stop();
+    controls();
+    cover.hidden = false;
+    tag.textContent = message;
+    start.textContent = 'Play again';
+    start.focus();
+  }
+  for (const [symbol, label, code] of [
+    ['◀', 'Left', car ? 'KeyA' : 'ArrowLeft'],
+    ['▶', 'Right', car ? 'KeyD' : 'ArrowRight'],
+    ['↻', 'Restart', ''],
+    ['↓', 'Back', 'KeyS'],
+    ['↑', 'Forward', 'KeyW'],
+  ]) {
+    const button = document.createElement('button');
+    button.textContent = symbol;
+    button.setAttribute('aria-label', label);
+    pad.append(button);
+    if (!code) {
+      button.onclick = () => end('READY TO RESTART');
+      continue;
+    }
+    const press = (down: boolean) => {
+      if (down && vibration) navigator.vibrate?.(12);
+      button.setAttribute('aria-pressed', String(down));
+      view.key(code, down);
+    };
+    button.onpointerdown = (e) => {
+      e.preventDefault();
+      button.setPointerCapture(e.pointerId);
+      press(true);
+    };
+    button.onlostpointercapture = button.onpointercancel = button.onpointerup = () => press(false);
+    button.onkeydown = (e) => {
+      if (e.key === ' ' || e.key === 'Enter') press(true);
+    };
+    button.onkeyup = button.onblur = () => press(false);
+  }
+  const update = (values: Record<string, number>) => {
+    overlay?.update(values);
+    const { x, z, seconds } = values;
+    if (scores.size) soundtrack(scores.get(tileKey(...tileAt(x, z))));
+    if (finish && Math.abs(finish.position[0] - x) <= finish.scale[0] / 2 && Math.abs(finish.position[2] - z) <= 1)
+      queueMicrotask(() => end('FINISH · ' + seconds + ' S'));
+  };
+  start.onclick = () => {
+    try {
+      playing = true;
+      menu = false;
+      cover.hidden = true;
+      const score = 'tiles' in game.layout ? scores.get(tileKey(...tileAt(...game.layout.spawn))) : game.music;
+      soundtrack(score);
+      view.start(score, update, game.layout);
+      controls();
+      if (game.hud)
+        overlay = mountHud(hud, game.hud, {
+          state: { music, vibration },
+          onPage: (page) => {
+            menu = page === 'menu';
+            controls();
+            view.pause(menu);
+            if (!menu) canvas.focus();
+          },
+          onAction: (widget, state) => {
+            if (widget.binding === 'music') {
+              music = !!state.music;
+              void track?.pause(!music).catch(() => {});
+            }
+            if (widget.binding === 'vibration') vibration = !!state.vibration;
+          },
+        });
+    } catch (e) {
+      failed(e);
+    }
+  };
+  start.focus();
+}
+if (document.querySelector('link[rel="manifest"]') && 'serviceWorker' in navigator)
+  void navigator.serviceWorker.register('./sw.js').catch(() => console.warn('Offline installation unavailable.'));
+void boot().catch(failed);

@@ -220,7 +220,12 @@ export async function viewport(
     clear();
     last = performance.now();
   }
-  function start(score?: import('../../../src/audio/musicTypes').MusicDef, update?: typeof report) {
+  function start(score?: import('../../../src/audio/musicTypes').MusicDef, update?: typeof report, game?: Layout) {
+    // Published games have no edit graph. Start directly from the shipped document.
+    if (game) {
+      doc = game;
+      selected.clear();
+    }
     report = update;
     elapsed = 0;
     paused = false;
@@ -377,7 +382,7 @@ export async function viewport(
       }
       if (report) {
         const v = drive ? speed(drive.state) : 0;
-        const position = drive?.state ?? walk?.player ?? activeCamera.position;
+        const position = drive?.state ?? walk?.player ?? play?.sim.player ?? activeCamera.position;
         report({
           speed: Math.round(v * 3.6),
           pace: drive ? Math.round((100 * v) / drive.tuning.maxSpeed) : 0,

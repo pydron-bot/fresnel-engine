@@ -1,0 +1,128 @@
+import type { MusicDef } from '../../../src/audio/musicTypes';
+import { canonicalJson, hashText } from '../../../src/experimental/canonicalJson';
+import {
+  EntityResolver,
+  readEntities,
+  type ComponentTypes,
+  type EntitiesDocument,
+} from '../../../src/experimental/components';
+import {
+  findProjectRefs,
+  parseProjectRef,
+  projectRef,
+  type ProjectRef,
+} from '../../../src/experimental/projectManifest';
+import { ProjectKinds, hudKind } from '../../../src/experimental/projectKinds';
+import type { ProjectContents } from '../../../src/experimental/projectStore';
+import { encodeAsset, sha256Hex } from '../../../src/experimental/worldAssets';
+import type { HudDocument } from '../../../src/ui/hudLayout';
+import { studioTypes } from '../project/components';
+import { nodes, spec, type Layout } from '../shell/document';
+import { entityLayout } from '../shell/entityLayout';
+
+export interface Game {
+  name: string;
+  layout: Layout;
+  hud?: HudDocument;
+  music?: MusicDef;
+  models: Record<string, { name: string; bytes: string }>;
+}
+export class PublishError extends Error {
+  constructor(
+    message: string,
+    readonly document?: string,
+  ) {
+    super(message);
+  }
+}
+export const playable = ['scene', 'world', 'entities'];
+const kinds = new ProjectKinds().with(hudKind);
+
+/** Traverse a single immutable snapshot. Resolve instances once, leaving no editor or history data in the game. */
+export async function prepareGame(source: ProjectContents, types: ComponentTypes = studioTypes) {
+  const { manifest: m } = source;
+  const start = parseProjectRef(m.entry);
+  if (!start || !playable.includes(start.kind))
+    throw new PublishError('Choose a scene, world or component scene as the start of the game.', start?.id);
+  const pending = new Map<ProjectRef, string | undefined>([[m.entry!, undefined]]);
+  const documents = new Map<string, unknown>();
+  const entities = new Map<string, EntitiesDocument>();
+  const models: Game['models'] = Object.create(null);
+  const used: { name: string; bytes: number }[] = [];
+  for (const [ref, from] of pending) {
+    const { id, kind, dependency } = parseProjectRef(ref)!;
+    const record = m.documents[id] ?? m.assets[id];
+    if (dependency || !record || record.kind !== kind) {
+      const owner = from ? '“' + m.documents[from].name + '”' : 'The start of the game';
+      throw new PublishError(
+        owner + ' needs a ' + kind + ' that is missing. Repair the link or choose another start.',
+        from,
+      );
+    }
+    try {
+      if (kind === 'model') {
+        const data = await source.asset(id);
+        if ((await sha256Hex(data)) !== record.hash) throw Error('The model changed. Check it and try again.');
+        kinds.assets.get(kind)!.check!(data);
+        models[ref] = { name: record.name, bytes: encodeAsset(data) };
+        used.push({ name: record.path, bytes: data.byteLength });
+        continue;
+      }
+      const text = await source.text(id);
+      if ((await hashText(text)) !== record.hash) throw Error('The document changed. Check it and try again.');
+      const data = JSON.parse(text);
+      if (kind === 'entities') entities.set(id, readEntities(data, types));
+      else {
+        if (!['scene', 'world', 'music', 'hud'].includes(kind))
+          throw Error('This file needs its own game player.');
+        kinds.documents.get(kind)!.check(data);
+      }
+      documents.set(ref, data);
+      used.push({ name: record.path, bytes: new TextEncoder().encode(text).length });
+      for (const found of findProjectRefs(data)) if (!pending.has(found.ref)) pending.set(found.ref, id);
+    } catch (e) {
+      throw new PublishError('Check “' + record.name + '”. ' + (e as Error).message, id);
+    }
+  }
+  let layout: Layout;
+  if (start.kind === 'entities') {
+    const resolved = new EntityResolver((id) => entities.get(id), types).resolve(start.id);
+    const problem = resolved.issues[0];
+    if (problem)
+      throw new PublishError(
+        'Repair “' +
+          m.documents[problem.document]?.name +
+          '” at ' +
+          problem.at +
+          ' (' +
+          problem.kind.replaceAll('-', ' ') +
+          '). Check installed extensions and prefabs.',
+        problem.document,
+      );
+    layout = entityLayout(resolved);
+  } else layout = documents.get(projectRef(start.kind, start.id)) as Layout;
+  try {
+    for (const item of nodes(layout)) if (item.drive) spec(item.drive);
+    if (layout.hud && parseProjectRef(layout.hud)?.kind !== 'hud') throw Error('Choose a valid interface.');
+  } catch (e) {
+    throw new PublishError((e as Error).message, start.id);
+  }
+  const resolveMusic = (value?: MusicDef) =>
+    typeof value === 'string' ? (documents.get(value) as MusicDef) : value;
+  const game: Game = {
+    name: m.name,
+    layout,
+    models,
+    hud: layout.hud ? (documents.get(layout.hud) as HudDocument) : undefined,
+  };
+  if ('tiles' in layout) {
+    for (const tile of layout.tiles) if (tile.music) tile.music = resolveMusic(tile.music);
+  } else {
+    game.music = resolveMusic(layout.music);
+    delete layout.music;
+  }
+  delete layout.hud;
+  // Stored project text and hand-edited folder JSON may use different key order or whitespace.
+  const json = JSON.stringify(JSON.parse(canonicalJson(game))).replaceAll('<', '\\u003c');
+  return { json, used, skipped: Object.keys(m.documents).length + Object.keys(m.assets).length - used.length };
+}
