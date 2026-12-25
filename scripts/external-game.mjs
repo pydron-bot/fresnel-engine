@@ -30,9 +30,6 @@ const FIRST = JSON.parse(readFileSync(join(root, 'external/storm-rescue/package.
 const SECOND = FIRST.replace(/^(\d+)\.(\d+)\..*$/, (_, major, minor) => `${major}.${Number(minor) + 1}.0`);
 const work = mkdtempSync(join(tmpdir(), 'storm-rescue-'));
 const game = join(work, 'game');
-/** The version in the repository, and the update that is made of it here. */
-const FIRST = JSON.parse(readFileSync(join(root, 'external/storm-rescue/package.json'), 'utf8')).version;
-const SECOND = FIRST.replace(/\d+\.\d+$/, (rest) => Number(rest.split('.')[0]) + 1 + '.0');
 const started = Date.now();
 const say = (text) => console.log(`${String(Math.round((Date.now() - started) / 1000)).padStart(4)} s  ${text}`);
 
