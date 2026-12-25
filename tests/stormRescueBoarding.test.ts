@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { buildHumanoidRig, humanoidDims, HUMANOID_LIMB_NAMES, HumanoidFrame, HumanoidPuppet, HumanoidStance } from 'fresnel-engine/characters';
 import { StormSea } from 'fresnel-engine/webgpu';
 import { Boarding, type Passenger } from '../external/storm-rescue/src/boarding';
-import { Crew } from '../external/storm-rescue/src/crew';
+import { Crew, fendOff } from '../external/storm-rescue/src/crew';
 import { DECK } from '../external/storm-rescue/src/deck';
 import { Handling, type Helm } from '../external/storm-rescue/src/handling';
 import * as L from '../external/storm-rescue/src/layout';
@@ -114,6 +114,7 @@ function night(o: Options) {
       landing = true;
     } else if (e.type === 'wreckSinks') wreckGone = true;
   });
+  const afloat = { ...L.IDA_START };
   const place = (): void => {
     const surge = sea.sample(L.TRAWLER.x, L.TRAWLER.z + 8, sample).height;
     wreck.position.set(L.TRAWLER.x, 0.9 + surge * 0.16, L.TRAWLER.z);
@@ -121,8 +122,9 @@ function night(o: Options) {
     wreck.updateMatrixWorld();
     const h = story?.stage === 'ida' ? story.holds[0] : null;
     if (!h) return;
-    const s = sea.sample(h.x, h.z, sample);
-    dinghy.position.set(h.x, s.height - 0.12, h.z);
+    fendOff(afloat, { x: boat.hull.position.x, z: boat.hull.position.z, yaw: boat.hull.yaw }, STEP);
+    const s = sea.sample(afloat.x, afloat.z, sample);
+    dinghy.position.set(afloat.x, s.height - 0.12, afloat.z);
     dinghy.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.7 + Math.sin(t * 0.2) * 0.2).premultiply(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), s.normal));
     dinghy.updateMatrixWorld();
     crew.dinghy.from(dinghy);
@@ -311,6 +313,18 @@ describe('Storm Rescue boarding', () => {
     expect(arrive(31, 203, 3.1)).toBe(1);
     sea.dispose();
   }, 60_000);
+
+  it('pushes what floats out from under the boat, and leaves alone what is clear of her', () => {
+    const boat = { x: 10, z: 20, yaw: 0.6 }, clear = { x: 20, z: 20 };
+    fendOff(clear, boat, STEP);
+    expect(clear).toEqual({ x: 20, z: 20 });
+    for (const [x, z] of [[10, 20], [11, 21], [9, 16], [12, 23]]) {
+      const at = { x, z };
+      for (let t = 0; t < 4; t += STEP) fendOff(at, boat, STEP);
+      const s = Math.sin(boat.yaw), c = Math.cos(boat.yaw), side = (at.x - boat.x) * c - (at.z - boat.z) * s, ahead = (at.x - boat.x) * s + (at.z - boat.z) * c;
+      expect(Math.abs(side) > 3.5 || Math.abs(ahead) > 6.5, `${side.toFixed(2)} beside, ${ahead.toFixed(2)} ahead`).toBe(true);
+    }
+  });
 
   it('keeps a slow one and a quick one out of each other’s way between the benches', () => {
     const boarding = new Boarding({ surface: () => 0, footing: L.footing, splash: () => {}, drip: () => {} }), root = new THREE.Matrix4(), calls = new Map();

@@ -101,5 +101,19 @@ export class Crew {
   }
 }
 
+/** Half her length between the rounded ends, and how far from her keel something that floats beside her has its middle:
+ * room for whoever is in the water between them. */
+const KEEL = 3.1, CLEAR = 4;
+/** What floats makes way for the boat rather than lie under her: `at` is moved out from under her side or her bow. */
+export function fendOff(at: L.Spot, boat: L.Placed, dt: number): void {
+  const s = Math.sin(boat.yaw), c = Math.cos(boat.yaw), x = at.x - boat.x, z = at.z - boat.z;
+  const along = THREE.MathUtils.clamp(x * s + z * c, -KEEL, KEEL), dx = x - s * along, dz = z - c * along, d = Math.hypot(dx, dz);
+  if (d >= CLEAR) return;
+  const push = Math.min((CLEAR - d) * 3, 6) * dt;
+  // Right under her keel: out to one side.
+  at.x += (d > 1e-3 ? dx / d : c) * push;
+  at.z += (d > 1e-3 ? dz / d : -s) * push;
+}
+
 /** The lighthouse's landing stage over the water, as {@link L.footing} has it. */
 const STAGE = 1.5;

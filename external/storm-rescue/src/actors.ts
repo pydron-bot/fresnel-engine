@@ -3,7 +3,7 @@ import * as THREE from 'three/webgpu';
 import { CharacterBodies, HumanoidPuppet, type CharacterModel } from 'fresnel-engine/characters';
 import { Boarding, type Passenger } from './boarding';
 import type { Boat } from './boat';
-import { Crew } from './crew';
+import { Crew, fendOff } from './crew';
 import { assemble, instanced, uTime, type Kit } from './kit';
 import * as L from './layout';
 import { person, type Look, type PersonId } from './people';
@@ -60,6 +60,8 @@ export class Actors {
   private readonly crew: Crew;
   private readonly jackets: THREE.InstancedMesh[];
   private readonly dinghy: THREE.Group;
+  /** Where Ida's dinghy floats, and where the story had her when it was last moved. */
+  private readonly drifting = { x: 0, z: 0, wasX: 0, wasZ: 0 };
   private readonly raft: THREE.Group;
   private readonly v = new THREE.Vector3();
   private readonly m = new THREE.Matrix4();
@@ -189,6 +191,10 @@ export class Actors {
     this.world.wreck.updateMatrixWorld();
     this.crew.arrange(story);
     this.dinghy.visible = story.stage === 'ida' || story.stage === 'teeth';
+    if (story.stage === 'ida') {
+      const { x, z } = story.holds[0];
+      Object.assign(this.drifting, { x, z, wasX: x, wasZ: z });
+    }
     this.raft.visible = story.stage === 'adrift' || (story.stage === 'return' && story.route === 'light');
   }
 
@@ -240,7 +246,7 @@ export class Actors {
   }
 
   update(dt: number, story: Story): void {
-    this.props(story);
+    this.props(dt, story);
     this.dinghy.updateMatrixWorld();
     this.crew.dinghy.from(this.dinghy);
     this.world.wreck.updateMatrixWorld();
@@ -331,7 +337,7 @@ export class Actors {
   }
 
   /** Ida's dinghy on its side, and the Solveig's raft, both at the mercy of the sea. */
-  private props(story: Story): void {
+  private props(dt: number, story: Story): void {
     const drift = (group: THREE.Group, x: number, z: number, yaw: number, roll: number, sink: number): void => {
       const s = this.world.sea.sample(x, z, this.sample);
       group.position.set(x, s.height - sink, z);
@@ -339,12 +345,15 @@ export class Actors {
       group.quaternion.setFromEuler(EULER.set(0, yaw, roll, 'YXZ')).premultiply(this.q);
     };
     if (this.dinghy.visible) {
-      const h = story.stage === 'ida' ? story.holds[0] : null;
+      const h = story.stage === 'ida' ? story.holds[0] : null, d = this.drifting, { hull } = this.boat;
       if (h) {
-        this.dinghy.userData.x = h.x;
-        this.dinghy.userData.z = h.z;
+        d.x += h.x - d.wasX;
+        d.z += h.z - d.wasZ;
+        d.wasX = h.x;
+        d.wasZ = h.z;
       }
-      drift(this.dinghy, (this.dinghy.userData.x as number) ?? L.IDA_START.x, (this.dinghy.userData.z as number) ?? L.IDA_START.z, 0.7 + Math.sin(uTime.value * 0.2) * 0.2, 0, 0.12);
+      fendOff(d, { x: hull.renderPosition.x, z: hull.renderPosition.z, yaw: hull.renderYaw }, dt);
+      drift(this.dinghy, d.x, d.z, 0.7 + Math.sin(uTime.value * 0.2) * 0.2, 0, 0.12);
     }
     // What the sea has taken off the Solveig.
     const gear = story.stage === 'adrift' || story.stage === 'wreck' || story.stage === 'edda';
