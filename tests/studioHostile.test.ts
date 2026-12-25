@@ -22,6 +22,7 @@ import { prepareGame } from '../examples/studio/publish/game';
 import { buildSite, presets } from '../examples/studio/publish/site';
 import { setups } from '../examples/studio/motion/models';
 import { walkingGraph, checkMotion, seatHeight } from '../examples/studio/motion/document';
+import { readBvh } from '../examples/studio/motion/borrow';
 import { walker } from '../examples/studio/motion/runtime';
 import { addPass } from '../examples/studio/mission/pass';
 import { Journey } from '../examples/studio/mission/journey';
@@ -329,6 +330,14 @@ it('starts afresh from any damaged save and leaves the player alone', async () =
   for (const text of ['', 'null', '[]', '{"__proto__":{"version":2}}', good.slice(0, -9), 'x'.repeat(300000)])
     expect(new Journey(data, start()).restore(text)).toBe(false);
   expect(({} as { version?: number }).version).toBeUndefined();
+});
+
+it('says that a BVH file is damaged, whatever is wrong with it', () => {
+  const whole =
+    'HIERARCHY\nROOT Hips\n{\nOFFSET 0 90 0\nCHANNELS 3 Xposition Yposition Zposition\nEnd Site\n{\nOFFSET 0 5 0\n}\n}\nMOTION\nFrames: 2\nFrame Time: 0.033\n0 0 0\n0 1 0\n';
+  expect(readBvh(whole).skeleton.bones[0].name).toBe('Hips');
+  for (const text of ['', 'hello\nworld', whole.slice(0, 60), whole.replace('Frames: 2', 'Frames: 1000000000')])
+    expect(() => readBvh(text)).toThrow(/damaged or incomplete/);
 });
 
 it('refuses graphs with names of the language, and keeps a character out of what blocks it', () => {

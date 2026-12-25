@@ -19,6 +19,15 @@ export function transfer(source: AnimSkeleton, clip: AnimationClip, name: string
   return AnimationClip.toJSON(moved);
 }
 
+/** The loader reads line by line and fails in the middle of a file that ends early or is none. Say it as that. */
+export function readBvh(text: string) {
+  try {
+    if (!/^\s*HIERARCHY\s/.test(text)) throw Error();
+    return new BVHLoader().parse(text);
+  } catch {
+    throw Error('This BVH file is damaged or incomplete. Export it again.');
+  }
+}
 export async function borrow(names: string[]) {
   const file = await pickFile('.glb,.bvh');
   if (!file) return;
@@ -26,7 +35,7 @@ export async function borrow(names: string[]) {
   try {
     let root: Object3D, clips: AnimationClip[];
     if (/\.bvh$/i.test(file.name)) {
-      const { clip, skeleton } = new BVHLoader().parse(await file.text());
+      const { clip, skeleton } = readBvh(await file.text());
       root = skeleton.bones[0];
       clip.name = file.name.slice(0, -4);
       clips = [clip];
