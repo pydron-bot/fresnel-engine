@@ -26,7 +26,6 @@
  */
 import * as THREE from 'three/webgpu';
 import { attribute, cameraViewMatrix, float, floor, Fn, min, modelWorldMatrix, modelWorldMatrixInverse, normalize, positionGeometry, positionLocal, positionPrevious, positionWorld, step, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
-
 import { allAtOnce } from '../core/steps';
 import { gridHeight, LIFT_BLOCK, liftTexelSteps, type LiftGrid, type LiftTexels } from './liftGrid';
 export type { LiftGrid } from './liftGrid';
@@ -71,7 +70,7 @@ export class WorldLift {
     this.blockCols = texels.blockCols;
   }
 
-  /** The constructor in steps, resting every ~`sliceMs` ms, so large hill grids never stall a running frame. */
+  /** The constructor in steps of about `sliceMs` ms, so that a large grid doesn't hold up a running frame. */
   static *buildSteps(grid: LiftGrid, sliceMs = 4): Generator<string, WorldLift, void> {
     return new WorldLift(grid, yield* liftTexelSteps(grid, sliceMs));
   }
@@ -116,11 +115,7 @@ export class WorldLift {
    * corners are raised, so a long one would cut through rises and hang over dips. Order, groups and attributes stay.
    */
   drape(geometry: THREE.BufferGeometry, off = 0.03): THREE.BufferGeometry {
-    const steps = this.drapeSteps(geometry, off, Infinity);
-    for (;;) {
-      const r = steps.next();
-      if (r.done) return r.value;
-    }
+    return allAtOnce(this.drapeSteps(geometry, off, Infinity));
   }
 
   /**

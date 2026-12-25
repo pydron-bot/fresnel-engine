@@ -100,6 +100,7 @@ describe('getting a world ready before play', () => {
     scene.matrixWorldAutoUpdate = true;
     const seenAuto: boolean[] = [];
     let fail = false;
+    let hidden = 0;
     const origBefore = pipeline.renderer._nodes.updateBefore;
     pipeline.renderer._nodes.updateBefore = (ro: { object: object }) => {
       seenAuto.push(scene.matrixWorldAutoUpdate);
@@ -112,7 +113,7 @@ describe('getting a world ready before play', () => {
       instanceCuller: { twinSteps: () => [] }, inWorld: (fn: () => unknown) => fn(),
       perf: { snapshot: () => ({ pipelines: 0, computePipelines: 0, postRebuilds: 0 }) },
       setApplyingUi() {}, sharedPipelines: () => 0, reusedBuilds: () => 0,
-      forcePrewarmState: () => () => {},
+      forcePrewarmState: () => { hidden--; return () => { hidden++; }; },
     });
     await pipeline.prewarm({ pace: async () => 8, batches: 1, sliceMs: 3, frames: 0, awaitGpu: false });
     expect(seenAuto[0]).toBe(false);
@@ -120,5 +121,10 @@ describe('getting a world ready before play', () => {
     fail = true;
     await expect(pipeline.prewarm({ pace: async () => 8, batches: 1, sliceMs: 3, frames: 0, awaitGpu: false })).rejects.toThrow('boom');
     expect(scene.matrixWorldAutoUpdate).toBe(true);
+    // Also where the scene itself can't be brought up to date: nothing in it stays shown.
+    scene.updateMatrixWorld = () => { throw new Error('no matrices'); };
+    await expect(pipeline.prewarm({ pace: async () => 8, batches: 1, sliceMs: 3, frames: 0, awaitGpu: false })).rejects.toThrow('no matrices');
+    expect(scene.matrixWorldAutoUpdate).toBe(true);
+    expect(hidden).toBe(0);
   });
 });

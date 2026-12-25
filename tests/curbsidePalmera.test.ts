@@ -7,7 +7,7 @@ import { CollisionWorld } from '../src/physics/collision';
 import { RoadGraph, WorldLift, buildSidewalkNetwork } from '../src/kits/urban/index';
 import { planFoliage } from '../examples/curbside-city/foliage/plan';
 import { pavedAt, pavingOf, planPaving } from '../examples/curbside-city/island/coastGround';
-import { bakeMapField } from '../examples/curbside-city/island/islandGround';
+import { bakeMapField, islandGroundSteps } from '../examples/curbside-city/island/islandGround';
 import { graphFromMap } from '../examples/curbside-city/island/islandMap';
 import { coastDistance } from '../examples/curbside-city/island/islandField';
 import { ROAD_GRADE, bakeTerrain } from '../examples/curbside-city/island/terrain';
@@ -41,6 +41,27 @@ const overlap = (p: Box, q: Box): boolean => {
 const SIZE = { Yacht: [6.4, 27], Cruiser: [4.2, 14], Sloop: [3.1, 10.5], Launch: [2.2, 7.4] } as const;
 
 describe('Palmera', () => {
+  it('lays its shore a piece at a time while they drive there, and the same paving as at once', () => {
+    // A clock on which every look is another 5 ms: each place that would rest, does.
+    let t = 0;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => (t += 5));
+    const mine = { ...field };
+    try {
+      let rests = 0;
+      const steps = islandGroundSteps(map, graph, 'phone', null, mine, lift);
+      let step = steps.next();
+      for (; !step.done; step = steps.next()) rests++;
+      step.value.dispose();
+      expect(rests).toBeGreaterThan(100);
+    } finally { clock.mockRestore(); }
+    expect(pavingOf(map, mine)).toEqual(planPaving(map, field));
+    // Turned back half way: nothing of it is kept.
+    const given = { ...field }, half = islandGroundSteps(map, graph, 'phone', null, given, lift);
+    for (let i = 0; i < 3; i++) half.next();
+    half.return(undefined as never);
+    expect(pavingOf(map, given)).toEqual(planPaving(map, field));
+  }, 60_000);
+
   it('reads as a map file with nothing to report, its sea and its bridges’ rise with it', () => {
     const { map: read, problems } = parseMapFile(text);
     expect(problems).toEqual([]);

@@ -24,6 +24,9 @@ describe('DualWorldLightNode', () => {
       if (lang === 'glsl') {
         expect(fragment).not.toMatch(/\btextureLoad\b|->\s*f32/);
         expect(fragment).toContain('texelFetch');
+        // The lamp table and the power grid reach the function as the uniforms themselves: GLSL has no separate sampler.
+        expect(fragment).toMatch(/feStreetLight\([^;]*\bnodeUniform\d+,/);
+        expect(fragment).not.toContain('_sampler');
       } else {
         expect(fragment).not.toContain('texelFetch');
         expect(fragment).toContain('textureLoad');

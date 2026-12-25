@@ -304,6 +304,19 @@ const FN_KEY: Record<string, number> = {
 };
 
 /**
+ * A texture as an argument of a GLSL function. three answers every parameter whose type starts with "sampler" with
+ * WebGPU's name for a sampler of its own (`…_sampler`), which GLSL has not: a `sampler2D` must get the uniform itself.
+ */
+class GlslTextureArgument extends THREE.Node {
+  constructor(private readonly textureNode: N) {
+    super('vec4');
+  }
+  override generate(builder: THREE.NodeBuilder): string {
+    return this.textureNode.build(builder, 'property');
+  }
+}
+
+/**
  * Picks the native WGSL or GLSL `FunctionNode` matching the active backend at build time. Emits a single
  * `FunctionNode` with zero nested TSL `StackNode`/`VarNode` expansion (saves ~16,000 `getDataFromNode` calls on
  * every lit material in Curbside).
@@ -330,7 +343,8 @@ class DualWorldLightNode extends THREE.Node {
     const isWgsl = b.constructor?.name === 'GLSLNodeBuilder'
       ? false
       : Boolean(b.constructor?.name === 'WGSLNodeBuilder' || b.renderer?.backend?.isWebGPUBackend);
-    return (isWgsl ? this.wFn : this.gFn)(...this.args);
+    if (isWgsl) return this.wFn(...this.args);
+    return this.gFn(...this.args.map((arg) => (arg.isTextureNode ? new GlslTextureArgument(arg) : arg)));
   }
 }
 
@@ -973,12 +987,11 @@ export const WORLD_LIGHT_FEATURE = 'world-light';
 export function addWorldLight(material: THREE.NodeMaterial, opts: WorldLightOptions = {}): void {
   const set = fx(material);
   if (set.has(WORLD_LIGHT_FEATURE)) return;
-  // Marked so a `material.clone()` (which keeps the composed nodes, and copies `userData`) isn't lit twice, and so
-  // `instanceTwins` knows the exact shader shape added by `worldLight`.
+  // Marked so a `material.clone()` (which keeps the composed nodes, and copies `userData`) isn't lit twice.
   material.userData.worldLight = true;
-  material.userData.worldLightKey = `${opts.sirens ? 1 : 0}${opts.blasts ? 1 : 0}${opts.headlightTake ? 't' : '0'}`;
   set.add({
     id: WORLD_LIGHT_FEATURE,
+    shape: () => (opts.headlightTake ? null : `${opts.sirens ? 'sirens ' : ''}${opts.blasts ? 'blasts ' : ''}${headlights === 'surface' ? 'headlights' : ''}`),
     slots: {
       emissive: (prev) => {
         const wp = standingPosition;

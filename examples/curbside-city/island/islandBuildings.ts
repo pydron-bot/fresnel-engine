@@ -14,7 +14,7 @@ import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { allAtOnce, type Steps } from '../../../src/core/steps';
 import { addWorldLight, powerAt, worldLight, type CityMapFile } from '../../../src/kits/urban/index';
-import { setShadowCut } from '../../../src/webgpu/core/shadowCut';
+import { NO_CUT, setShadowCut } from '../../../src/webgpu/core/shadowCut';
 import { islandEnv, srgb, ubCloudShade, ubHash, ubNoise, type N } from './ubTsl';
 import { placeFor } from '../places/index';
 
@@ -592,7 +592,7 @@ function wallMaterial(country: boolean, port: boolean): THREE.MeshStandardNodeMa
   mat.emissiveNode = glowOut.mul(powerAt(I.world.xz));
   if (!port) mat.userData.prePassSkipColor = true;
   addWorldLight(mat, { sirens: true, blasts: true });
-  setShadowCut(mat, () => {});
+  setShadowCut(mat, NO_CUT);
   return mat;
 }
 
@@ -659,7 +659,7 @@ function roofMaterial(country: boolean): THREE.MeshStandardNodeMaterial {
   })();
   mat.userData.prePassSkipColor = true;
   addWorldLight(mat, { sirens: true, blasts: true });
-  setShadowCut(mat, () => {});
+  setShadowCut(mat, NO_CUT);
   return mat;
 }
 
@@ -725,7 +725,7 @@ function signMaterial(atlas: THREE.Texture, rows: number): THREE.MeshStandardNod
   mat.emissiveNode = neon.mul(signText).mul(night.mul(2.6).add(0.25)).mul(flick).mul(powerAt(I.world.xz));
   mat.userData.prePassSkipColor = true;
   addWorldLight(mat, { sirens: true, blasts: true });
-  setShadowCut(mat, () => {});
+  setShadowCut(mat, NO_CUT);
   return mat;
 }
 

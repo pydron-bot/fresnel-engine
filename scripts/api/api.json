@@ -1969,7 +1969,6 @@
     "immediateModeGpu": "function",
     "installAttributeUploadSkip": "function",
     "installGpuLeakWorkarounds": "function",
-    "installPrePassSlim": "function",
     "installSsrProgramCacheKey": "function",
     "installStableShaderCode": "function",
     "installUniformUploadMerge": "function",

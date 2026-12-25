@@ -1233,15 +1233,15 @@ export class GamePipeline {
         if (opts.pace) for (const made of this.instanceCuller.twinSteps()) await yieldNow(made);
         // Nobody draws a waiting world in between: shown once for all its slices, and its world matrices updated once.
         const shown = opts.pace && this.waiting ? this.forcePrewarmState(!!opts.includeHidden) : null;
-        const prevMatrixAuto = shown ? this.scene.matrixWorldAutoUpdate : true;
-        if (shown) {
-          this.scene.updateMatrixWorld();
-          this.scene.matrixWorldAutoUpdate = false;
-        }
+        const { matrixWorldAutoUpdate } = this.scene;
         const promises: Promise<unknown>[] = [];
         let counted = 0;
         let finished = 0;
         try {
+          if (shown) {
+            this.scene.updateMatrixWorld();
+            this.scene.matrixWorldAutoUpdate = false;
+          }
           for (let b = 0; b < batches && !this.disposed; b++) {
             // What is ready is passed over: each slice goes on where the last one stopped. Only within a batch, for a pass
             // that is ready with this batch's objects still has the next one's to prepare.
@@ -1270,7 +1270,7 @@ export class GamePipeline {
             opts.onProgress?.(b + 1, batches, 'build');
           }
         } finally {
-          if (shown) this.scene.matrixWorldAutoUpdate = prevMatrixAuto;
+          if (shown) this.scene.matrixWorldAutoUpdate = matrixWorldAutoUpdate;
           shown?.();
         }
         compiledDuringBuild = finished;

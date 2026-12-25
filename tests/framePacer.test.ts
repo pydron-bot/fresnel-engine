@@ -165,5 +165,11 @@ describe('FramePacer: work between the frames of a running game', () => {
     const clamped = p.next();
     await d.frame();
     expect(await clamped).toBeGreaterThanOrEqual(0.5);
+    p.hurry(0.8, 24);
+    p.relax();
+    p.hurry(0.8);
+    const back = p.next();
+    await d.frame();
+    expect(await back).toBe(8);
   });
 });
