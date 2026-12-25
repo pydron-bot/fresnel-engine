@@ -13,7 +13,7 @@ await build({
   target: 'node22',
   format: 'esm',
   outfile,
-  banner: { js: '#!/usr/bin/env node\nimport {createRequire as studioRequire} from "node:module";const require=studioRequire(import.meta.url);' },
+  banner: { js: '#!/usr/bin/env node\nimport {createRequire as studioRequire} from "node:module";const require=studioRequire(import.meta.url), __filename=import.meta.filename, __dirname=import.meta.dirname;' },
   plugins: [
     {
       name: 'studio-runtime',

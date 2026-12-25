@@ -65,3 +65,18 @@ it('rejects broken source with object, file and line before publishing', async (
   );
   await expect(prepareGame(p.contents())).rejects.toThrow(/Key gate.*Gate.*Line 9/);
 });
+
+import { combine, differences, type Question } from '../examples/studio/team/fields';
+it('merges independent source edits with an insertion and asks about overlapping lines', () => {
+  const file = (source: string) => ({ format: 'fresnel-behavior-v1', source });
+  const base = file('first\nmiddle\nlast'),
+    left = file('first\nleft\nlast'),
+    right = file('start\nfirst\nmiddle\nend');
+  const q: Question[] = [];
+  expect(combine(base, left, right, 'Gate', '/gate', {}, q)).toEqual(file('start\nfirst\nleft\nend'));
+  expect(q).toHaveLength(0);
+  expect(differences(base, left, 'Gate')[0]).toMatchObject({ path: '/source/2', before: 'middle', after: 'left' });
+  const other = file('first\nright\nlast');
+  expect(combine(base, left, other, 'Gate', '/gate', { '/gate/source/2': 'theirs' }, q)).toEqual(other);
+  expect(q.map((x) => x.path)).toEqual(['/gate/source/2']);
+});
