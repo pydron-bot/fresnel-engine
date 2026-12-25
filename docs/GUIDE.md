@@ -2273,12 +2273,12 @@ up onto a quay, say where hands, feet and hips are instead, on what, and when:
   the body gives way to keep it so (`gave` says how far). `read(bone, stance)` takes the pose over from a clip.
 - **`HumanoidFrame`** is a thing to hold on to: `from(object)` or `set(position, quaternion)`, every frame.
 - **`HumanoidMove`** is a timed movement. `body`, `back`, `hand`, `foot`, `look` and `rest` write keys, each in a named
-  frame, and `walk` plants steps through a list of `WalkPoint`s. `sample(t, frames, puppet, stance)` works the stance out
+  frame, and `walk` plants steps through a list of `HumanoidWalkPoint`s. `sample(t, frames, puppet, stance)` works the stance out
   from where the frames are now, so a hand stays on a rail that heaves. Points are `HumanoidPoint`s, in metres; bones go by
   their `HumanoidBone` names.
 - **Passages** write the keys for you, for any size of person and for a `ClimbRail`, `ClimbLedge` or `ClimbSeat` you
-  describe: `hang` (on a grab line in the water), `moveAlong` (hand over hand), `haulOut` (out of the water, over the
-  rail, onto the feet), `stepOver`, `stepUp`, `sitDown`, `standUp` and `dropIn` (a jump, or sitting on the edge first with
+  describe: `hangOnLine` (on a grab line in the water), `moveAlongLine` (hand over hand), `haulOut` (out of the water, over the
+  rail, onto the feet), `stepOver`, `stepUp`, `sitDown`, `standUp` and `dropIntoWater` (a jump, or sitting on the edge first with
   `careful`). `tempo`, `lead` and `breath` make two people do the same thing differently.
 - **`HumanoidSwimmer`** swims, treads water and waves; **`HumanoidSitter`** sits on a seat that moves, leans against it,
   takes hold when it gets rough and looks about.

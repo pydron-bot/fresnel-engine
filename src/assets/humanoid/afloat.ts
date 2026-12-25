@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { seatedFoot, type ClimbSeat } from './climb';
 import { bendBack, footTurn, handTurn, HumanoidFrame, type HumanoidPoint } from './moves';
-import { HumanoidStance, type HumanoidPuppet, type StanceLimb } from './stance';
+import { HumanoidStance, type HumanoidPuppet, type HumanoidStanceLimb } from './stance';
 
 const smooth = THREE.MathUtils.smoothstep;
 const D2R = Math.PI / 180;
@@ -80,7 +80,7 @@ export class HumanoidSwimmer {
     }
   }
 
-  private leg(l: StanceLimb, s: number, ph: number, out: HumanoidStance): void {
+  private leg(l: HumanoidStanceLimb, s: number, ph: number, out: HumanoidStance): void {
     const c = this.crawl, k = this.p.scale;
     const x = s * (0.2 - 0.1 * c) + s * 0.05 * Math.cos(ph) * (1 - c), y = -0.66 - 0.2 * c + 0.07 * Math.sin(ph) * (1 - c), z = 0.12 * (1 - c) + 0.15 * Math.cos(ph) * (1 - c) + 0.13 * Math.sin(ph * 3) * c;
     l.at.set(x, y, z).multiplyScalar(k).applyQuaternion(out.turn).add(out.hips);

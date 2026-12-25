@@ -18,8 +18,12 @@ export * from './head';
 export * from './body';
 export * from './pose';
 export * from './stance';
-export * from './moves';
-export * from './climb';
+export {
+  HumanoidFrame, HumanoidMove, type HumanoidBodyFrame, type HumanoidFootKey, type HumanoidFrames, type HumanoidHandKey, type HumanoidPoint, type HumanoidWalk, type HumanoidWalkPoint,
+} from './moves';
+export {
+  dropIntoWater, hangOnLine, haulOut, moveAlongLine, sitDown, standUp, stepOver, stepUp, type ClimbLedge, type ClimbLine, type ClimbPassage, type ClimbRail, type ClimbSeat, type ClimbStyle,
+} from './climb';
 export * from './afloat';
 export * from './clips';
 export * from './glb';

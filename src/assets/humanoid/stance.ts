@@ -12,13 +12,14 @@
  * Nothing here allocates once built, so a phone can hold half a dozen people up every frame.
  */
 import * as THREE from 'three';
-import { axesQuat, HUMANOID_LIMBS, twoBoneJoint, type HumanoidLimb } from './pose';
+import { axesQuat, twoBoneJoint } from './ik';
+import { HUMANOID_LIMBS, type HumanoidLimb } from './pose';
 import { HUMANOID_BONES, type HumanoidBone } from './rig';
 
 export const HUMANOID_LIMB_NAMES = ['armL', 'armR', 'legL', 'legR'] as const satisfies readonly HumanoidLimb[];
 
 /** What one hand or foot is doing. */
-export interface StanceLimb {
+export interface HumanoidStanceLimb {
   /** The middle of the grip, or the sole under the ankle. World. */
   readonly at: THREE.Vector3;
   /** The hand's or foot's rotation, world. */
@@ -104,7 +105,7 @@ export class HumanoidStance {
   }
 }
 
-function limb(): StanceLimb {
+function limb(): HumanoidStanceLimb {
   return { at: new THREE.Vector3(), turn: new THREE.Quaternion(), pole: new THREE.Vector3(0, 0, 1), hold: 0 };
 }
 
@@ -262,7 +263,7 @@ export class HumanoidPuppet {
   private readonly v2 = new THREE.Vector3();
 
   /** Wrist or ankle for a grip or sole at `l.at`. */
-  private endOf(l: StanceLimb, c: Chain, out: THREE.Vector3): THREE.Vector3 {
+  private endOf(l: HumanoidStanceLimb, c: Chain, out: THREE.Vector3): THREE.Vector3 {
     return out.copy(c.tip).applyQuaternion(l.turn).negate().add(l.at);
   }
   private rootOf(s: HumanoidStance, c: Chain, out: THREE.Vector3): THREE.Vector3 {
@@ -322,7 +323,7 @@ export class HumanoidPuppet {
     this.b.head.quaternion.copy(s.head).multiply(this.q.setFromEuler(this.e.set(this.gazePitch * 0.65, this.gazeYaw * 0.65, 0, 'YXZ')));
   }
 
-  private reach(s: HumanoidStance, l: StanceLimb, c: Chain): void {
+  private reach(s: HumanoidStance, l: HumanoidStanceLimb, c: Chain): void {
     const from = this.rootOf(s, c, this.w), to = this.endOf(l, c, this.v);
     twoBoneJoint(c.l1, c.l2, from, to, l.pole, this.joint, this.bend);
     const parent = c.arm ? this.qChest : s.turn;

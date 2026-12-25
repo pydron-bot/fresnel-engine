@@ -5,8 +5,8 @@
  */
 import * as THREE from 'three';
 import {
-  dropIn, hang, haulOut, HumanoidFrame, HumanoidHandover, HumanoidMove, HumanoidSitter, HumanoidStance, HumanoidSwimmer, moveAlong, sitDown, standUp, stepOver, stepUp,
-  type ClimbRail, type HumanoidBone, type HumanoidPuppet, type HumanoidPoint, type WalkPoint,
+  dropIntoWater, hangOnLine, haulOut, HumanoidFrame, HumanoidHandover, HumanoidMove, HumanoidSitter, HumanoidStance, HumanoidSwimmer, moveAlongLine, sitDown, standUp, stepOver, stepUp,
+  type ClimbRail, type HumanoidBone, type HumanoidPuppet, type HumanoidPoint, type HumanoidWalkPoint,
 } from 'fresnel-engine/characters';
 import { BENCH, DECK, GATE, HANDRAIL, lineAt, SEATS, STATIONS, TUBE } from './deck';
 import type { Berth } from './handling';
@@ -553,9 +553,9 @@ export class Boarding {
     this.drop(p, p.x + Math.sin(p.yaw) * 1.2, p.z + Math.cos(p.yaw) * 1.2, { tempo: 1.15, over: 0.3 }, p.velocity);
   }
   /** From `own.edge` into the water about (x, z). */
-  private drop(p: Passenger, x: number, z: number, how: Parameters<typeof dropIn>[6], drift?: THREE.Vector3): void {
+  private drop(p: Passenger, x: number, z: number, how: Parameters<typeof dropIntoWater>[6], drift?: THREE.Vector3): void {
     const m = new HumanoidMove(), top = W.setFromMatrixPosition(p.own.edge.matrix), height = Math.max(0.2, top.y - this.water(p, top.x, top.z, p.own.edge.turn, x, z));
-    const into = dropIn(m, 0, p.body.puppet, 'edge', 'sea', height, how);
+    const into = dropIntoWater(m, 0, p.body.puppet, 'edge', 'sea', height, how);
     this.begin(p, m, 0.35, this.still, () => {
       p.velocity.set(0, 0, 0);
       p.handover.start(p.stance, this.still, 0.6);
@@ -710,7 +710,7 @@ export class Boarding {
 
   private takeHold(p: Passenger, dt: number): void {
     const m = new HumanoidMove(), s = p.side;
-    hang(m, 0, p.body.puppet, this.rail(p, s, p.station), s * (STATIONS[p.station] - GATE));
+    hangOnLine(m, 0, p.body.puppet, this.rail(p, s, p.station), s * (STATIONS[p.station] - GATE));
     // The hands get there while the body drifts in. The boat has gone on since they were last seen.
     p.stance.shift(D.copy(this.boatVelocity).multiplyScalar(dt));
     p.handover.start(p.stance, this.shared.boat, 0.6, D.subVectors(p.velocity, this.boatVelocity).setY(0));
@@ -743,10 +743,10 @@ export class Boarding {
       const next = p.station - 1;
       for (const o of this.people.values()) if (o !== p && o.side === p.side && o.station === next && (o.doing === 'hang' || o.doing === 'swim' || (o.doing === 'move' && o.t < o.clear))) return;
       const m = new HumanoidMove(), s = p.side, x0 = s * (STATIONS[p.station] - GATE), x1 = s * (STATIONS[next] - GATE);
-      moveAlong(m, 0, p.body.puppet, this.rail(p, s), (side, x) => this.grip(p, s, side, x), x0, x1, p.manner);
+      moveAlongLine(m, 0, p.body.puppet, this.rail(p, s), (side, x) => this.grip(p, s, side, x), x0, x1, p.manner);
       this.begin(p, m, 0.2, this.shared.boat, () => {
         const h = new HumanoidMove();
-        hang(h, 0, p.body.puppet, this.rail(p, s, next), x1);
+        hangOnLine(h, 0, p.body.puppet, this.rail(p, s, next), x1);
         p.move = h;
         p.t = 0;
         p.doing = 'hang';
@@ -785,7 +785,7 @@ export class Boarding {
   /** From just inside the tube to their seat. */
   private toSeat(m: HumanoidMove, t0: number, p: Passenger, s: Side, inside: number): number {
     const seat = SEATS[p.seat], face = -Math.sign(seat.x), { tempo } = p.manner, k = p.size;
-    const from: WalkPoint = { x: s * (TUBE.x - inside), z: GATE, yaw: -s * HALF_PI }, to: WalkPoint = { x: seat.x + face * 0.42 * k, z: seat.z, yaw: face * HALF_PI };
+    const from: HumanoidWalkPoint = { x: s * (TUBE.x - inside), z: GATE, yaw: -s * HALF_PI }, to: HumanoidWalkPoint = { x: seat.x + face * 0.42 * k, z: seat.z, yaw: face * HALF_PI };
     const path = [from];
     // Down the middle, past the knees of whoever sits further forward.
     if (seat.z < -2) path.push({ x: face * 0.02, z: -1.45, yaw: Math.PI });
@@ -826,7 +826,7 @@ export class Boarding {
     const m = new HumanoidMove(), puppet = p.body.puppet, seat = SEATS[p.seat], face = -Math.sign(seat.x), k = p.size, manner = p.manner;
     const seatFrame = { on: `seat${p.seat}`, floor: DECK - seat.y, edge: BENCH };
     let t = standUp(m, 0, puppet, seatFrame, manner).end;
-    const path: WalkPoint[] = [{ x: seat.x + face * 0.42 * k, z: seat.z, yaw: face * HALF_PI }];
+    const path: HumanoidWalkPoint[] = [{ x: seat.x + face * 0.42 * k, z: seat.z, yaw: face * HALF_PI }];
     if (seat.z < -2) path.push({ x: face * 0.02, z: -1.5, yaw: 0 });
     path.push({ x: s * (TUBE.x - TUBE.radius - 0.42 * k - 0.08), z: GATE, yaw: s * HALF_PI });
     m.rest(t, 'back');

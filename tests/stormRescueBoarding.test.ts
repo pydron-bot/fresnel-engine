@@ -139,7 +139,6 @@ function night(o: Options) {
         continue;
       }
       if (p.boarded && p.doing === 'seated' && !took.has(p.id)) took.set(p.id, t);
-      if (p.doing === 'gone') continue;
       const s = d.read(p), was0 = doing.get(p.id), what = `${p.id} ${was0 && was0 !== p.doing ? `${was0}>` : ''}${p.doing}`, when = `${t.toFixed(2)} (${p.t.toFixed(2)})`;
       doing.set(p.id, p.doing);
       if (p.posed) watch.gave.add(`${what} ${Math.floor(p.t * 4) / 4}`, d.puppet.gave, when);

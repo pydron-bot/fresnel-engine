@@ -42,7 +42,8 @@ Address options: `?tier=phone|medium|high`, `?backend=webgl`, `?governor=0` to k
 | `src/layout.ts` | The chart: island, shoals, harbour, where people wait |
 | `src/handling.ts`, `src/boat.ts` | The boat's physics, then its looks |
 | `src/world.ts`, `src/life.ts`, `src/effects.ts` | Sea, weather, island, lights, birds, spray |
-| `src/actors.ts`, `src/people.ts` | Who is who, where they stand, how they climb aboard |
+| `src/actors.ts`, `src/people.ts` | Who is who, the village, and drawing everybody |
+| `src/boarding.ts`, `src/crew.ts`, `src/deck.ts` | How people climb aboard, sit down and step ashore, and what there is to hold on to. No graphics |
 | `src/music.ts`, `src/sound.ts` | The score and everything else you hear. No audio files |
 | `src/save.ts` | Settings and checkpoints |
 | `src/pilot.ts` | Sails the game for tests |

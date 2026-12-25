@@ -2,8 +2,8 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import {
-  buildHumanoidRig, dropIn, hang, haulOut, HUMANOID_LIMB_NAMES, humanoidDims, HumanoidFrame, HumanoidHandover, HumanoidMove, HumanoidPuppet, HumanoidSitter, HumanoidStance,
-  HumanoidSwimmer, moveAlong, sitDown, standUp, stepOver, stepUp, type ClimbRail, type HumanoidFrames, type HumanoidPoint,
+  buildHumanoidRig, dropIntoWater, hangOnLine, haulOut, HUMANOID_LIMB_NAMES, humanoidDims, HumanoidFrame, HumanoidHandover, HumanoidMove, HumanoidPuppet, HumanoidSitter, HumanoidStance,
+  HumanoidSwimmer, moveAlongLine, sitDown, standUp, stepOver, stepUp, type ClimbRail, type HumanoidFrames, type HumanoidPoint,
 } from 'fresnel-engine/characters';
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -57,7 +57,7 @@ function standing(m: HumanoidMove, p: HumanoidPuppet, on: string, x: number, y: 
 
 const PASSAGES: Record<string, (m: HumanoidMove, p: HumanoidPuppet, b: Boat) => number> = {
   haulOut: (m, p, b) => haulOut(m, 0, p, b.rail).end,
-  moveAlong: (m, p, b) => moveAlong(m, 0, p, b.rail, b.grip, 1, 0).end,
+  moveAlongLine: (m, p, b) => moveAlongLine(m, 0, p, b.rail, b.grip, 1, 0).end,
   stepOver: (m, p, b) => stepOver(m, 0, p, b.rail, 'edge').end,
   stepUp: (m, p, b) => {
     const k = p.scale, high = 0.86 - (1 - k) * 0.9;
@@ -69,8 +69,8 @@ const PASSAGES: Record<string, (m: HumanoidMove, p: HumanoidPuppet, b: Boat) => 
     return sitDown(m, 0, p, { on: 'seat', floor: -0.505, edge: 0.21 }).end;
   },
   standUp: (m, p) => standUp(m, 0, p, { on: 'seat', floor: -0.505, edge: 0.21 }).end,
-  'dropIn, a jump': (m, p) => dropIn(m, 0, p, 'quay', 'sea', 1.5, { over: 0.3 }).end,
-  'dropIn, careful': (m, p) => dropIn(m, 0, p, 'quay', 'sea', 1.5, { over: 0.3, careful: true }).end,
+  'dropIntoWater, a jump': (m, p) => dropIntoWater(m, 0, p, 'quay', 'sea', 1.5, { over: 0.3 }).end,
+  'dropIntoWater, careful': (m, p) => dropIntoWater(m, 0, p, 'quay', 'sea', 1.5, { over: 0.3, careful: true }).end,
 };
 
 describe('humanoid passages', () => {
@@ -100,7 +100,7 @@ describe('humanoid passages', () => {
     }
   });
 
-  it('ends haulOut on the feet inside the rail, and moveAlong where hang waits', () => {
+  it('ends haulOut on the feet inside the rail, and moveAlongLine where hang waits', () => {
     const p = puppetOf(1), b = new Boat(0, 1), s = new HumanoidStance(), h = new HumanoidStance();
     const m = new HumanoidMove(), up = haulOut(m, 0, p, b.rail);
     m.sample(up.end, b.frames, p, s);
@@ -108,8 +108,8 @@ describe('humanoid passages', () => {
     expect(s.legR.at.y).toBeCloseTo(0.45, 2);
     expect(s.hips.x).toBeCloseTo(1.42 - up.inside, 2);
     expect(up.wet!).toBeGreaterThan(0);
-    const along = new HumanoidMove(), wait = new HumanoidMove(), end = moveAlong(along, 0, p, b.rail, b.grip, 1, 0).end;
-    hang(wait, 0, p, b.rail);
+    const along = new HumanoidMove(), wait = new HumanoidMove(), end = moveAlongLine(along, 0, p, b.rail, b.grip, 1, 0).end;
+    hangOnLine(wait, 0, p, b.rail);
     along.sample(end, b.frames, p, s);
     wait.sample(0, b.frames, p, h);
     for (const l of HUMANOID_LIMB_NAMES.slice(0, 2)) expect(s[l].at.distanceTo(h[l].at)).toBeLessThan(1e-3);

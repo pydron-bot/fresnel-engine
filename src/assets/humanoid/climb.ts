@@ -6,11 +6,11 @@
  * | passage | what it is |
  * |---|---|
  * | {@link haulOut} | out of the water over a rail: hang, bob, heave, chest over, a leg up, hands and knees, on the feet |
- * | {@link hang} / {@link moveAlong} | waiting on the grab line in the water, and hand over hand along it |
+ * | {@link hangOnLine} / {@link moveAlongLine} | waiting on the grab line in the water, and hand over hand along it |
  * | {@link stepOver} | over a rail standing: a hand on it, a foot on it, the other one down inside |
  * | {@link sitDown} / {@link standUp} | onto a seat behind them, and up from it |
  * | {@link stepUp} | up onto a ledge as high as their hip: a hand on a post, a big step; the small ones on hands and knees |
- * | {@link dropIn} | off an edge into water |
+ * | {@link dropIntoWater} | off an edge into water |
  *
  * Each takes a move, the second it starts and the body, writes its keys and returns when it ends. `tempo` 1 is somebody
  * in a hurry who can; 0.8 is old, cold or careful.
@@ -52,7 +52,7 @@ const FLAT = { fingers: [0, -0.1, 1] as HumanoidPoint, palm: [0, -1, -0.1] as Hu
 const KNEELING = { toe: [0, -1, 0.2] as HumanoidPoint, up: [0, 0.2, 1] as HumanoidPoint };
 
 /** What there is to hang on to outside. */
-export type GrabLine = Pick<ClimbRail, 'on' | 'water' | 'floor' | 'top' | 'radius' | 'grips'>;
+export type ClimbLine = Pick<ClimbRail, 'on' | 'water' | 'floor' | 'top' | 'radius' | 'grips'>;
 /** As deep as they like to hang, or as their arms let them. */
 const hipsIn = (p: HumanoidPuppet, rail: Pick<ClimbRail, 'floor'>, grip: HumanoidPoint, depth: number, reach: number): number => Math.max(-depth * p.scale, rail.floor + grip[1] - p.armReach * reach - p.shoulderHeight * 0.97);
 
@@ -60,7 +60,7 @@ const hipsIn = (p: HumanoidPuppet, rail: Pick<ClimbRail, 'floor'>, grip: Humanoi
  * They hang from the grab line in the water, ready to climb: the first keys of {@link haulOut}, and a pose to wait in.
  * `x` is how far along the rail, for somebody waiting beside the way in.
  */
-export function hang(m: HumanoidMove, t: number, p: HumanoidPuppet, rail: GrabLine, x0 = 0): void {
+export function hangOnLine(m: HumanoidMove, t: number, p: HumanoidPuppet, rail: ClimbLine, x0 = 0): void {
   const k = p.scale;
   m.body(t, rail.water, [x0, hipsIn(p, rail, rail.grips.L, 0.27, 0.8), -(rail.radius + 0.34 * k)], [10, 0, 0]).back(t, [4, 0, 0], [-10, 0, 0]);
   for (const s of ['L', 'R'] as const) {
@@ -75,9 +75,9 @@ export function hang(m: HumanoidMove, t: number, p: HumanoidPuppet, rail: GrabLi
  * Hand over hand along the grab line from `x0` to `x1`. `grip` is where a hand finds the line when the body hangs at
  * `x`. Reaches no further at a time than their arms allow.
  */
-export function moveAlong(m: HumanoidMove, t0: number, p: HumanoidPuppet, rail: Omit<GrabLine, 'grips'>, grip: (side: 'L' | 'R', x: number) => HumanoidPoint, x0: number, x1: number, style: ClimbStyle = {}): Passage {
+export function moveAlongLine(m: HumanoidMove, t0: number, p: HumanoidPuppet, rail: Omit<ClimbLine, 'grips'>, grip: (side: 'L' | 'R', x: number) => HumanoidPoint, x0: number, x1: number, style: ClimbStyle = {}): ClimbPassage {
   const k = p.scale, n = Math.ceil(Math.abs(x1 - x0) / (0.42 * k)), step = 0.52 / (style.tempo ?? 1), at = (u: number): number => t0 + u * step;
-  hang(m, t0, p, { ...rail, grips: { L: grip('L', x0), R: grip('R', x0) } }, x0);
+  hangOnLine(m, t0, p, { ...rail, grips: { L: grip('L', x0), R: grip('R', x0) } }, x0);
   // The hand on the side they are going to reaches first, the other one follows.
   const first = x1 > x0 ? 'L' : 'R', second = other(first);
   for (let i = 0; i < n; i++) {
@@ -90,7 +90,7 @@ export function moveAlong(m: HumanoidMove, t0: number, p: HumanoidPuppet, rail: 
   return { end: at(n + 0.2) };
 }
 
-export interface Passage {
+export interface ClimbPassage {
   /** When it is over. */
   end: number;
   /** When the feet leave the water (or meet it). */
@@ -98,12 +98,12 @@ export interface Passage {
 }
 
 /** Out of the water and over the rail. Ends on the feet, `inside` metres past the middle of the rail. */
-export function haulOut(m: HumanoidMove, t0: number, p: HumanoidPuppet, rail: ClimbRail, style: ClimbStyle = {}): Passage & { inside: number } {
+export function haulOut(m: HumanoidMove, t0: number, p: HumanoidPuppet, rail: ClimbRail, style: ClimbStyle = {}): ClimbPassage & { inside: number } {
   const k = p.scale, { top, radius: r, on } = rail, tempo = style.tempo ?? 1, lead = style.lead ?? 'L', trail = other(lead), s = lead === 'L' ? 1 : -1;
   const breath = style.breath ?? 0.15;
   const at = (t: number): number => t0 + (t > 2 ? t + breath : t) / tempo;
   const inside = r + 0.86 * k;
-  hang(m, t0, p, rail);
+  hangOnLine(m, t0, p, rail);
   // Down for the swing, then up with the arms and one great kick.
   m.body(at(0.32), rail.water, [0, hipsIn(p, rail, rail.grips.L, 0.46, 0.94), -(r + 0.27 * k)], [4, 0, 0]);
   m.body(at(0.62), on, [0, top - 0.48 * k, -(r + 0.2 * k)], [24, 0, 0]);
@@ -175,7 +175,7 @@ export interface ClimbLedge {
  * `rail` here leads outward: its frame's +Z points at the ledge. Start `r + 0.42` of their size inside the rail's middle.
  * Ends standing straight on the ledge, 0.4 of their size from its edge.
  */
-export function stepUp(m: HumanoidMove, t0: number, p: HumanoidPuppet, rail: Pick<ClimbRail, 'on' | 'top' | 'radius' | 'inside'>, ledge: ClimbLedge, style: ClimbStyle = {}): Passage {
+export function stepUp(m: HumanoidMove, t0: number, p: HumanoidPuppet, rail: Pick<ClimbRail, 'on' | 'top' | 'radius' | 'inside'>, ledge: ClimbLedge, style: ClimbStyle = {}): ClimbPassage {
   const k = p.scale, hip = p.hipHeight, { top, radius: r, on } = rail, tempo = style.tempo ?? 1, lead = style.lead ?? 'L', trail = other(lead), s = lead === 'L' ? 1 : -1;
   const at = (t: number): number => t0 + t / tempo;
   const tread = ledge.tread ?? [0, -0.3, -0.1];
@@ -223,7 +223,7 @@ export function stepUp(m: HumanoidMove, t0: number, p: HumanoidPuppet, rail: Pic
  * From a ledge down over a rail, standing: a hand on the hold inside, a foot on the rail, the other down on the floor.
  * `edge` is a frame at their feet, +Z toward the rail. Ends on the feet, `inside` metres past the middle of the rail.
  */
-export function stepOver(m: HumanoidMove, t0: number, p: HumanoidPuppet, rail: ClimbRail, edge: string, style: ClimbStyle = {}): Passage & { inside: number } {
+export function stepOver(m: HumanoidMove, t0: number, p: HumanoidPuppet, rail: ClimbRail, edge: string, style: ClimbStyle = {}): ClimbPassage & { inside: number } {
   const k = p.scale, hip = p.hipHeight, { top, radius: r, on } = rail, tempo = style.tempo ?? 1, lead = style.lead ?? 'L', trail = other(lead), s = lead === 'L' ? 1 : -1;
   const at = (t: number): number => t0 + t / tempo, inside = r + 0.5 * k;
   const steady: 'L' | 'R' = rail.inside?.L ? 'L' : 'R', free = other(steady), sf = free === 'L' ? 1 : -1, hold = rail.inside?.[steady];
@@ -265,7 +265,7 @@ export function seatedFoot(p: HumanoidPuppet, seat: ClimbSeat, side: 'L' | 'R'):
 }
 
 /** From standing in front of the seat, facing away from it (0.42 of their size ahead of where the hips will be). */
-export function sitDown(m: HumanoidMove, t0: number, p: HumanoidPuppet, seat: ClimbSeat, style: ClimbStyle = {}): Passage {
+export function sitDown(m: HumanoidMove, t0: number, p: HumanoidPuppet, seat: ClimbSeat, style: ClimbStyle = {}): ClimbPassage {
   const k = p.scale, tempo = style.tempo ?? 1, at = (t: number): number => t0 + t / tempo, hip = p.hipHeight, { on, floor, edge } = seat;
   m.body(at(0.3), on, [0, floor + (0.1 * k - floor) * 0.4 + hip * 0.5, 0.2 * k], [30, 0, 0]);
   m.body(at(0.58), on, [0, 0.085 * k, 0], [16, 0, 0]);
@@ -284,7 +284,7 @@ export function sitDown(m: HumanoidMove, t0: number, p: HumanoidPuppet, seat: Cl
 }
 
 /** Up from the seat, from the pose {@link sitDown} ends in. Ends standing where that began. */
-export function standUp(m: HumanoidMove, t0: number, p: HumanoidPuppet, seat: ClimbSeat, style: ClimbStyle = {}): Passage {
+export function standUp(m: HumanoidMove, t0: number, p: HumanoidPuppet, seat: ClimbSeat, style: ClimbStyle = {}): ClimbPassage {
   const k = p.scale, tempo = style.tempo ?? 1, at = (t: number): number => t0 + t / tempo, hip = p.hipHeight, { on, floor, edge } = seat;
   m.body(t0, on, [0, 0.1 * k, -0.02], [-2, 0, 0]).back(t0, [6, 0, 0]);
   m.body(at(0.34), on, [0, 0.115 * k, 0.07 * k], [34, 0, 0]).body(at(0.68), on, [0, floor + hip * 0.76, 0.3 * k], [32, 0, 0]).body(at(1.05), on, [0, floor + hip * 0.95, 0.42 * k], [5, 0, 0]);
@@ -306,7 +306,7 @@ export function standUp(m: HumanoidMove, t0: number, p: HumanoidPuppet, seat: Cl
  * sits down on the edge first; `floor` (negative) is what they stand on when the edge is a bulwark to get over. Ends up
  * to the shoulders, `out` metres from where they stood.
  */
-export function dropIn(m: HumanoidMove, t0: number, p: HumanoidPuppet, edge: string, water: string, drop: number, style: ClimbStyle & { careful?: boolean; over?: number; floor?: number } = {}): Passage & { out: number } {
+export function dropIntoWater(m: HumanoidMove, t0: number, p: HumanoidPuppet, edge: string, water: string, drop: number, style: ClimbStyle & { careful?: boolean; over?: number; floor?: number } = {}): ClimbPassage & { out: number } {
   const k = p.scale, hip = p.hipHeight, tempo = style.tempo ?? 1, careful = style.careful ?? false, over = style.over ?? 0.35, floor = style.floor ?? 0;
   let t = t0;
   const both = (fn: (side: 'L' | 'R', x: number) => void): void => {

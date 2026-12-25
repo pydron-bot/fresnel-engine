@@ -15,8 +15,9 @@
  * through the keys without overshooting them. Longer passages built of these: `climb.ts`.
  */
 import * as THREE from 'three';
-import { axesQuat, degQuat, type Deg3 } from './pose';
-import type { HumanoidPuppet, HumanoidStance, StanceLimb } from './stance';
+import { axesQuat } from './ik';
+import { degQuat, type Deg3 } from './pose';
+import type { HumanoidPuppet, HumanoidStance, HumanoidStanceLimb } from './stance';
 
 /** Metres or a direction in some frame: right-handed, +Y up. */
 export type HumanoidPoint = readonly [number, number, number];
@@ -43,9 +44,9 @@ const P = new THREE.Vector3(), S = new THREE.Vector3(), ONE = new THREE.Vector3(
 export type HumanoidFrames = Readonly<Record<string, HumanoidFrame>>;
 
 /** The body itself as a frame: a hand kept by the chest, a foot hanging from the hips. Distances are the body's size. */
-export type BodyFrame = 'chest' | 'hips';
+export type HumanoidBodyFrame = 'chest' | 'hips';
 
-export interface HandKey {
+export interface HumanoidHandKey {
   /** Where the fingers and the palm point, in the frame the hand is on. Default: hanging, palm to the thigh. */
   fingers?: HumanoidPoint;
   palm?: HumanoidPoint;
@@ -56,7 +57,7 @@ export interface HandKey {
   /** Rises this far on its way here, m. */
   lift?: number;
 }
-export interface FootKey {
+export interface HumanoidFootKey {
   /** Where the toes and the top of the foot point, in the frame the foot is on. Default +Z and +Y. */
   toe?: HumanoidPoint;
   up?: HumanoidPoint;
@@ -208,7 +209,7 @@ export function bendBack(out: HumanoidStance, back: ArrayLike<number>, head: Arr
 }
 const D3: [number, number, number] = [0, 0, 0];
 
-export interface WalkOptions {
+export interface HumanoidWalk {
   /** Longest step, m (default 0.62 for a grown-up, less for the smaller). */
   stride?: number;
   /** Seconds a step takes. Default 0.42. */
@@ -225,7 +226,7 @@ export interface WalkOptions {
   up?: HumanoidPoint;
 }
 /** A place to walk through: `yaw` in radians, 0 facing +Z. */
-export interface WalkPoint {
+export interface HumanoidWalkPoint {
   x: number;
   z: number;
   yaw: number;
@@ -253,14 +254,14 @@ export class HumanoidMove {
     return this.until(t);
   }
 
-  hand(side: 'L' | 'R', t: number, on: string, at: HumanoidPoint, k: HandKey = {}): this {
+  hand(side: 'L' | 'R', t: number, on: string, at: HumanoidPoint, k: HumanoidHandKey = {}): this {
     const s = side === 'L' ? 1 : -1;
     const q = handTurn(side, k.fingers ?? [0, -1, 0.12], k.palm ?? [-s, 0, 0], Q), e = k.elbow ?? (side === 'L' ? ELBOW_L : ELBOW_R);
     this.limbs[`arm${side}`].add(t, on, [...at, q.x, q.y, q.z, q.w, ...e], k.hold ?? 0, k.lift ?? 0);
     return this.until(t);
   }
 
-  foot(side: 'L' | 'R', t: number, on: string, at: HumanoidPoint, k: FootKey = {}): this {
+  foot(side: 'L' | 'R', t: number, on: string, at: HumanoidPoint, k: HumanoidFootKey = {}): this {
     const s = side === 'L' ? 1 : -1;
     const q = footTurn(k.toe ?? [0, 0, 1], k.up ?? [0, 1, 0], Q);
     this.limbs[`leg${side}`].add(t, on, [...at, q.x, q.y, q.z, q.w, ...(k.knee ?? [0.12 * s, 0, 1])], k.hold ?? 0, k.lift ?? 0);
@@ -293,7 +294,7 @@ export class HumanoidMove {
    * planted and stays put on the frame `on` until its next. Sets hips and feet; the caller keys arms and back. Returns
    * when both feet are down again.
    */
-  walk(t: number, on: string, path: readonly WalkPoint[], p: HumanoidPuppet, o: WalkOptions = {}): number {
+  walk(t: number, on: string, path: readonly HumanoidWalkPoint[], p: HumanoidPuppet, o: HumanoidWalk = {}): number {
     const stride = o.stride ?? 0.62 * p.scale, beat = o.beat ?? 0.42, up = p.hipHeight * (o.crouch ?? 0.95), floor = o.floor ?? ((): number => 0);
     // Turning on the spot takes steps as well: a radian counts as most of one.
     const legs: number[] = [0];
@@ -302,7 +303,7 @@ export class HumanoidMove {
       legs.push(legs[i - 1] + Math.max(Math.hypot(b.x - a.x, b.z - a.z), Math.abs(turnTo(a.yaw, b.yaw)) * stride * 0.75));
     }
     const length = legs[legs.length - 1], n = Math.max(1, Math.ceil(length / stride - 0.15));
-    const on3 = (u: number): WalkPoint => {
+    const on3 = (u: number): HumanoidWalkPoint => {
       const d = Math.min(1, Math.max(0, u)) * length;
       let i = 1;
       while (i < path.length - 1 && legs[i] < d) i++;
@@ -355,7 +356,7 @@ export class HumanoidMove {
     this.limb(this.limbs.armR, t, p, out, out.armR, 'chest');
   }
 
-  private limb(track: Track, t: number, p: HumanoidPuppet, s: HumanoidStance, out: StanceLimb, body: BodyFrame): void {
+  private limb(track: Track, t: number, p: HumanoidPuppet, s: HumanoidStance, out: HumanoidStanceLimb, body: HumanoidBodyFrame): void {
     const f = body === 'chest' ? CHEST : HIPS;
     p.frame(body, s, f.matrix).decompose(W, f.turn, S);
     track.at(t, world);

@@ -105,6 +105,7 @@ const KIT_CHARACTERS = new Set([
   'assets/humanoid/clips.ts',
   'assets/humanoid/glb.ts',
   'assets/humanoid/head.ts',
+  'assets/humanoid/ik.ts',
   'assets/humanoid/index.ts',
   'assets/humanoid/moves.ts',
   'assets/humanoid/pose.ts',
