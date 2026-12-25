@@ -1,5 +1,19 @@
 # Studio work log
 
+## Job 4 · Verified and ready to land
+
+All thirteen findings reproduced, covered and fixed. The three tips below contain `origin/main` at `1ef212a8`. Land in this order, preserving ancestry.
+
+| Order | Commit | Full Vitest run | Studio browser scripts |
+| --- | --- | --- | --- |
+| 1 · Project baseline and repairs | `ef9f40f1` | 379 files, 3,110 passed | 11 passed |
+| 2 · Studio shell | `877b5360` | 380 files, 3,115 passed | 13 passed |
+| 3 · HUD and menu designer | `cef10924` | 381 files, 3,124 passed | 14 passed |
+
+Each suite has one existing skip. Each version passed local type-check, library build and package, site and standalone Studio builds. The earlier failures cleared when repeated in sequence with the original assertions, timeouts and budgets. Package verification used a disk-backed temporary directory. Both graphics paths used software rendering. The project repair tip is an ancestor of both published branches. Fetch the shell and use `git branch feat/project ef9f40f1` in a checkout that needs a local ref. The operator explicitly limited remote pushes to `feat/studio-shell` and `feat/ui-designer`. Job 5 will be a separate local branch and bundle under the same restriction.
+
+**Suggested changelog** · Studio can recover unaffected projects when a save is unreadable. Long sessions release obsolete versions, uncertain replacements ask first, and undo respects deleted projects. Edits made in another tab appear after Play. Drag nested objects in world space, copy model and sound files, and load shelf files as needed. Worlds keeps the assigned Play interface and touch menus always have a way back.
+
 ## Job 4 · Integrated at `cef10924`
 
 The project commits through `ef9f40f1` are reachable from both branches. Shell code at `f949aa51`, then UI designer merge `cef10924`. All include main at `1ef212a8`. Both combined Studio builds passed type-check, package, library, demo site and standalone Studio. The integrated designer passed project, shell, shell files and UI browser tests. In particular the campaign title and Start click, both games, returning to Home after folder undo, changes from a second tab, shelf reads and the touch fallback for an empty menu passed.
