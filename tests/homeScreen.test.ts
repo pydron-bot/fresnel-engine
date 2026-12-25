@@ -1,7 +1,7 @@
 /** An iPhone's Home Screen app opened upright and turned stays a status bar short until `viewport-fit` changes. */
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fillHomeScreen, missingHeight, withoutViewportFit } from '../examples/curbside-city/homeScreen';
+import { fillHomeScreen, missingHeight, withoutViewportFit } from '../src/offline';
 
 const PAGE = readFileSync('examples/curbside-city/index.html', 'utf8');
 const CONTENT = /<meta name="viewport" content="([^"]*)"/.exec(PAGE)![1];
@@ -45,7 +45,8 @@ function phone(opts: { standalone?: boolean; deaf?: number } = {}) {
       else if (deaf-- <= 0) resize(734, 393);
     },
   };
-  Object.assign(doc, { hidden: false, querySelector: () => meta });
+  const root = { style: {} as { minHeight?: string } };
+  Object.assign(doc, { hidden: false, querySelector: () => meta, documentElement: root });
   Object.assign(win, {
     document: doc,
     navigator: { standalone: opts.standalone ?? true },
@@ -61,7 +62,7 @@ function phone(opts: { standalone?: boolean; deaf?: number } = {}) {
     win.dispatchEvent(new Event('orientationchange'));
   };
   fillHomeScreen(win as unknown as Window & typeof globalThis);
-  return { win, written, turn, meta };
+  return { win, written, turn, meta, root };
 }
 
 describe('fillHomeScreen', () => {
@@ -80,6 +81,16 @@ describe('fillHomeScreen', () => {
     expect(p.written[0]).toContain('user-scalable=no');
   });
 
+  it('sees the height go after a game was opened sideways, though the page is not told', () => {
+    const p = phone();
+    p.turn(852, 393);
+    vi.advanceTimersByTime(1500);
+    p.win.innerHeight = 334;
+    vi.advanceTimersByTime(10_000);
+    expect(p.win.innerHeight).toBe(393);
+    expect(p.written).toEqual([withoutViewportFit(CONTENT), CONTENT]);
+  });
+
   it('tries again when iOS was not listening, but not for ever', () => {
     const late = phone({ deaf: 2 });
     late.turn(852, 334);
@@ -96,8 +107,13 @@ describe('fillHomeScreen', () => {
     expect(never.written.length).toBe(tried * 2);
   });
 
+  it('makes an upright page as tall as the screen under a see-through status bar', () => {
+    expect(phone().root.style.minHeight).toContain('env(safe-area-inset-top)');
+  });
+
   it('does nothing in a browser tab', () => {
     const p = phone({ standalone: false });
+    expect(p.root.style).toEqual({});
     p.turn(852, 334);
     vi.advanceTimersByTime(5000);
     expect(p.written).toEqual([]);
