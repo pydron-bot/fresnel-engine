@@ -2,6 +2,46 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-25 — Job 36: `feat/wake-polish` (`fec2fc80`) — wake, foam, spray & night sea polish
+
+Branched **`feat/wake-polish`** from `origin/wip/look` (`a648a423`) and pushed 3 small commits (no push to `main`, no version bumps, no `CHANGELOG.md` edits, no GitHub CI runs). **`examples/curbside-city/island/sky.ts` and `src/webgpu/grade/agxGrade.ts` are untouched.** Captured on a hardware Quadro P1000 (`FRESNEL_GPU=1`, WebGPU) along Low Key's south shore (`Sunset Beach`, `seed=17`, chase camera, `rain=clear`, day `hour=13.5`, night `hour=23.0`).
+
+### Commits (`feat/wake-polish`)
+1. **`9b5d0858` — `fix(water): interpolate slow-frame wake rows and soften spray droplets`** (`src/webgpu/water/waterWakes.ts`)
+   - Added `prevX`/`prevZ` tracking and a `while (t.step <= 0 && rows < 4)` segment interpolation loop so slow frames never drop dots behind moving/turning vehicles (kept `EVERY = 0.55` and `1` alternating left/right stern patch/row so wide hulls fill within the `130`-patch phone ring buffer without evicting older trail patches).
+   - Tightened `sheet()` and `enter()` mist puffs (`size 0.22 + run * 0.15`, `grow 0.28 + run * 0.24`, `alpha 0.20 + 0.14 * run`) and lowered crisp droplet `alpha` from `1.15–1.6` down to `0.58 + 0.24 * run` (`0.68` on `enter`) with smaller droplets (`0.10 + ds^1.7 * 0.14 + run * 0.05`, `ds = this.rand()` drawn unconditionally to keep RNG deterministic across `mist`).
+   - Raised spray rate `270 → 330`.
+2. **`75b4edf1` — `fix(curbside): break up wake shock rail, lace foam, and dim night sea/spray`** (`islandGround.ts`, `curbsidePhase6.ts`, `game.ts`)
+   - **`islandGround.ts`:**
+     - Replaced flat white-paint foam with a two-layer aerated water + lacy bubble net (`spume` + `airTint`) and softer `edgeW` (`0.04..0.20`) / `foam` (`0.36..0.48`) fades.
+     - Domain-warped `breakers` (`offW`) to break up the ruler-straight shore breaker line and softened `lip`/`left`/`surf` opacity.
+     - Broke up the `WaterDisturbers` linear Mach shock rail with two-scale animated chop (`chopA`, `chopB`), soft amplitude clamping (`±0.32`), gentler trough darkening (`0.32 → 0.14 * chop`), softer normal slope (`0.5 * chop`), and chopped crest lace (`wakeFoam`).
+     - Softened `nightLights` horizon columns (`smoothstep(0.42, 0.9, column)`, reach `45..220`, strength `0.55 → 0.28`), deepened night water attenuation (`mix(vec3(0.14,0.14,0.18), vec3(0.05,0.06,0.095), smoothstep(2,26,off))`), and tinted night foam down (`srgb(0.17, 0.21, 0.28)` at `0.60` opacity).
+   - **`curbsidePhase6.ts` & `game.ts`:** Updated `sprayLight(..., out, night = 0)` to unclamp daytime radiance to `1.45` (far below day bloom threshold `4.3`, fixing dim grey spray under `exposure = 0.42`) and attenuate at night (`1 - 0.76 * night`, fixing bright glowing lavender polka-dot orbs under `exposure = 1.38`). Passed `sky.night` from `game.ts:3361` and updated `throwSpray` `mist = s.grow > 0.2`.
+3. **`fec2fc80` — `docs(benchmarks): add Job 36 wake before/after motion shots`** (`docs/benchmarks/wake-shots/`, 6 labeled WebP contact sheets + `README.md`, `672 KB` total):
+   - `phone_day_beach_sedan_walk.webp`, `phone_day_beach_sedan_60.webp`, `phone_night_beach_sedan_60.webp`, `phone_night_deep_bus_turn.webp`, `high_day_deep_bus_turn.webp`, `high_night_deep_bus_60_r1_vs_r2.webp`.
+
+### Verification & Phone Draw Cost
+- **Tests & build:** `npm run typecheck` (`0` errors), `tests/waterWakes.test.ts` (`12/12`), `tests/curbsidePhase6.test.ts` (`17/17`), `tests/curbsideSeaHorizon.test.ts` (`4/4`, WGSL + GLSL), `tests/phase6ModuleFixes.test.ts` (`7/7`), `tests/phase6More1to1.test.ts` (`10/10`), and `npm run build:site` succeeded.
+- **P1000 WebGPU captures (`0` console/page/shader errors across all 7 cases):** All wake, foam, and spray work runs inside the existing island ground shader and shared `ParticleSystem` batch (**`0` added wake passes/draws**; peak draw variance `0–1` from dynamic culling/traffic, within `≤ 2` phone limit):
+
+| Case | Calm draws | Before peak | After peak | Errors |
+| --- | ---: | ---: | ---: | ---: |
+| `phone_day_beach_sedan_walk` | 73 | 78 | 78 | 0 |
+| `phone_day_beach_sedan_60` | 73 | 82 | 83 | 0 |
+| `phone_night_beach_sedan_60` | 56 | 59 | 60 | 0 |
+| `phone_night_deep_bus_turn` | 54–55 | 64 | 65 | 0 |
+
+### What still isn't good (honest list)
+- **Daytime wheel spray is still subtle over sunlit pale sand** (`phone_day_beach_sedan_60`): unclamping `sprayLight` helps near the fenders, but making a dramatic rooster-tail sheet read in bright noon light needs dedicated ribbon/flipbook VFX rather than the shared soft-smoke billboard pool.
+- **Dry beach sand reads bright/chalky at night on `high`** (`high_night_deep_bus_60_r1_vs_r2.webp`): `MeshStandardNodeMaterial` still receives Curbside's unchanged night exposure (`1.38`) and moon/hemi (`0.77`/`1.44`); only water, foam, and spray were darkened.
+- **Bright red oval behind the sedan at night** (`phone_night_beach_sedan_60.webp`): comes from the vehicle's brake/taillight glow sprite, not the wake system.
+- **Very faint smooth diagonal flank shadow beside the bus at `high` night** (`high_night_deep_bus_60_r1_vs_r2.webp`): far softer than Round 1's hard dark-trough Mach rail, though a subtle shadow edge from `WaterDisturbers` remains right alongside the hull.
+- **Deep-water bus turns eject the player after ~1 s** (`playerSinking` rule), cutting `phone`/`high` `deep_bus_turn` motion shots short after `f0–f1`.
+
+### Polling status
+- Checked `origin/wip/tether-notes` (`f7e8d53b`, unchanged) and `origin/main` (`1ef212a8`, `9.0.0-rc.61`, unchanged). Resuming ~20-min autonomous poll loop until `2026-12-25 04:50 UTC` if no new notes arrive.
+
 ## 2026-12-25 — Job 35: `feat/curbside-next` (`adfcbce2`), Northridge black skyline fix, `lowkey → palmera` hang fix & draft changelog
 
 Merged all four branches in order onto `origin/main` (`1ef212a8`, `9.0.0-rc.61`) on **`feat/curbside-next`** (pushed to `origin/feat/curbside-next`, no push to `main`, no version bumps, no `CHANGELOG.md` edits, no GitHub CI runs, `island/sky.ts` and `src/webgpu/grade/agxGrade.ts` untouched). Verified on Quadro P1000 (`FRESNEL_GPU=1`) with **`0` console/page errors**, **`0` compiled in play**, and phone budgets passing on `city`, `northpass`, and `palmera`.
