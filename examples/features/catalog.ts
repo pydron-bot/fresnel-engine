@@ -427,6 +427,7 @@ gi.update({ sunDir: sky.sunDir, sunColor: sky.sunColor, skyZenith: sky.skyZenith
       '<b>Screen-space reflections</b> trace the depth buffer at half resolution. They walk a 5-level min-depth pyramid (Hi-Z), refine each hit, and blend the result over 8 frames. A surface takes part through <code>material.userData.reflectivity</code>, a TSL node from 0 to 1. Only what is on screen can be reflected, so the reflections fade at the screen edges. <b>Trace</b> compares the refined trace with three.js\'s <code>SSRNode</code>.',
       '<b>God rays</b> march 24 steps from each pixel toward the sun on screen at half resolution, looking for open sky in the depth buffer. They cost nothing while the sun is off screen. <b>Volumetric light</b> marches the first 60 m of air against a depth map drawn from the sun, so the gate\'s bars cast real shadows through the haze, even with the sun off screen. <b>Haze density</b> is the frame\'s <code>fogMul</code>.',
       '<b>Depth of field</b> works out a physical circle of confusion from the focus distance and f-stop. It blurs the near and far layers apart and shapes highlights with 5 to 8 aperture blades. The <b>lens</b> pass adds a vignette, chromatic aberration toward the edges and film grain. <b>Split</b> is the chain\'s own before/after wipe: on the left the raw scene pass (Reinhard), on the right the full chain.',
+      '<b>Lens flares</b> are what a strong light does to a camera: a glow, a few uneven rays, a thin streak and some faint reflections. The sun and the searchlight on the left share one draw, <code>LensFlares</code>, and so would a hundred more lights. The GPU looks at the depth round each one, so the wall between the slots hides the sun and the glare fades in a tenth of a second. The heart of each glare is brighter than white, which is what feeds the bloom.',
       'The strength sliders, focus, aperture, blades and haze are uniforms: changing them never rebuilds anything. The volumetric, DoF, lens and trace-quality switches rebuild the chain once, behind a short "Applying graphics settings…" notice. AgX grading, the bloom\'s day/night energy and neon road reflections are on the <a href="../colour-grade/index.html">Colour grade &amp; neon</a> page.',
     ],
     cost: [
@@ -437,6 +438,7 @@ gi.update({ sunDir: sky.sunDir, sunColor: sky.sunColor, skyZenith: sky.skyZenith
       ['Depth of field', '1 half-res gather pass (24 golden-angle taps) and a full-res composite (cameraOptics.ts CinematicDofNode)'],
       ['Lens', '1 full-screen pass. With SMAA on, it also keeps SMAA\'s blend out of the output pass, which adds one more pass (CHANGELOG 6.21.0).'],
       ['Bloom', '0.43 ms at 1280×720 on High (P1000; OPTIMIZATION_BACKLOG item 0). 7 half-size levels down and back up (bloom.ts).'],
+      ['Lens flares', '2 draw calls for all lights together: a strip a few pixels long that looks at the depth, and the flares\' quads (2 triangles each, up to 7 a light). They cover at most 0.4 of the picture on phone and 1.2 on High. Not timed on its own (lensFlares.ts).'],
       ['Default tiers', 'SSR and volumetric light: Ultra · god rays and lens: Medium and up · DoF: off on every tier (features.ts PRESETS)'],
     ],
     snippet: `const pipeline = await GamePipeline.create(scene, camera, {
@@ -461,10 +463,11 @@ pipeline.render(dt, undefined, { fogMul: 1.2, splitWipe: false });`,
       { label: 'ssr.ts (refined SSR)', href: GH + 'src/webgpu/post/ssr.ts' },
       { label: 'volumetric.ts', href: GH + 'src/webgpu/post/volumetric.ts' },
       { label: 'cameraOptics.ts (bokeh DoF)', href: GH + 'src/webgpu/post/cameraOptics.ts' },
+      { label: 'lensFlares.ts', href: GH + 'src/vfx/lensFlares.ts' },
       { label: 'Optimization backlog item 0 (post-pass timings)', href: GH + 'docs/archive/engine/OPTIMIZATION_BACKLOG.md' },
       { label: 'Colour grade & neon (AgX, bloom energy)', href: '../colour-grade/index.html' },
     ],
-    keywords: ['ssr', 'reflections', 'god rays', 'light shafts', 'volumetric', 'depth of field', 'bokeh', 'dof', 'lens', 'vignette', 'chromatic aberration', 'grain', 'bloom', 'hi-z'],
+    keywords: ['ssr', 'reflections', 'god rays', 'light shafts', 'volumetric', 'depth of field', 'bokeh', 'dof', 'lens', 'vignette', 'chromatic aberration', 'grain', 'bloom', 'hi-z', 'lens flare', 'glare', 'sun', 'headlights'],
   },
   {
     slug: 'active-ragdoll',

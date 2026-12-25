@@ -1450,6 +1450,35 @@ glows.addFlat(x, 0.05, z, 0, 4, 4, 1, 0.6, 0.25, GLOW.disc); // a pool of light 
 glows.end();
 ```
 
+`LensFlares` is what a strong light does to the camera: a soft glow with a few uneven rays, a thin streak for
+headlights, and for the strongest a few faint reflections. Any number of lights share one draw. Offer every light each
+frame; the strongest are drawn, and none of them pops in or out:
+
+```ts
+const flares = new LensFlares({ tier: pipeline.tier });
+pipeline.setLateLayer(flares); // before prewarm()
+// Each frame, before pipeline.render():
+flares.begin();
+flares.offer({ key: 'sun', kind: FLARES.sun, far: true, x: sun.x, y: sun.y, z: sun.z, level: clearSky, r: 1, g: 0.9, b: 0.75 });
+flares.offer({ key: car, kind: FLARES.headlight, x, y: 0.7, z, dx: dirX, dy: 0, dz: dirZ, level: 1, r: 1, g: 0.92, b: 0.8 });
+flares.update(dt, camera);
+```
+
+- **Kinds.** `FLARES` has `sun`, `headlight`, `lamp` and `spotlight`. Spread one and change what you like: size, glow,
+  rays, streak, reflections, how far it carries, how wide its beam is.
+- **Hidden lights.** The GPU looks at the scene's depth round each light. A house or a car in front hides the glare in
+  about 0.1 s, and a light half hidden glares half as much. `clear` is the room its own glass and body need. Give `sky`
+  a node to let clouds count for the sun.
+- **Bloom.** The heart of a glare is brighter than white, so bloom takes it up where it is on. Without bloom the glare
+  gives the same impression for a fraction of a full-screen pass.
+- **Settings.** `strength` is the player's, `calm` is for reduced motion, `air` for rain and mist, `exposure` for a
+  grade whose exposure moves. `setCameraStrength(camera, 0)` keeps one view clean. Lights seen from high above, from
+  behind their beam or from far off have no glare.
+- **With other effects.** A pipeline has one late layer. Beside an `EffectsSystem`, make the flares with
+  `sceneDepth: effects.sceneDepth` and call `effects.addExtra(flares, flares.mesh)`; it then updates them for you.
+- **Cost.** Two draw calls, one of them a strip of a few pixels. `FLARE_TIERS` holds the lights and the share of the
+  picture their quads may cover on each quality level; past that they all shrink a little.
+
 ---
 
 ## 5. Physics, actors and combat

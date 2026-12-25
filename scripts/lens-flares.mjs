@@ -32,10 +32,10 @@ const CITY = {
   'oncoming-near': { car: 6.5, side: 2.2, hour: 22, need: true },
   'oncoming-rain': { car: 13, side: 2.6, hour: 22, weather: 'rain', need: true },
   lamps: { car: -9, side: 1.5, hour: 22 },
-  'lights-out': { car: 13, side: 2.6, hour: 22, dark: true, need: true },
   chase: { hour: 22 },
   above: { above: true, hour: 22, same: true },
   'above-day': { above: true, hour: 17.5, same: true },
+  'lights-out': { car: 13, side: 2.6, hour: 22, dark: true, need: true },
 };
 const PALMERA = {
   sunset: { eye: [-243, -28, 2.8], sunward: 8, hour: 18.9, need: true },
@@ -55,7 +55,7 @@ const STORM = {
 };
 
 const server = await createServer({
-  configFile: storm ? false : `${root}vite.config.ts`, root: storm ? `${root}external/storm-rescue` : root + 'examples', cacheDir: process.env.LENS_CACHE, logLevel: 'error',
+  configFile: storm ? false : `${root}vite.config.ts`, ...(storm ? { root: `${root}external/storm-rescue` } : {}), cacheDir: process.env.LENS_CACHE, logLevel: 'error',
   server: { host: '127.0.0.1', port: 0, strictPort: false, hmr: false, watch: null, fs: { strict: false } },
   ...(storm ? { define: { __VERSION__: '"0"' }, build: { target: 'es2022' }, optimizeDeps: { esbuildOptions: { target: 'es2022' } }, resolve: { alias: [
     ...['webgpu', 'offline'].map((n) => ({ find: `fresnel-engine/${n}`, replacement: src(`${n}/index.ts`) })),
@@ -164,11 +164,11 @@ try {
       await w.frames(6);
     }, v);
     else await page.evaluate(async (view) => {
-      const d = window.curbsideDemo, w = window.__lens;
+      const d = window.curbsideDemo, w = window.__lens, car0 = () => d.car.position;
       d.setWeather(view.weather ?? 'clear');
       d.setTime(view.hour);
       if (view.weather === 'rain') d.weather.wetness = 1;
-      if (view.dark !== undefined && !w.dark) { w.dark = true; d.startLightsOut?.(); }
+      if (view.dark && !w.dark) { w.dark = true; d.powerGrid.failAll(car0().x, car0().z, 9999); for (let i = 0; i < 80; i++) d.powerGrid.step(0.1); }
       const { player, car } = d, here = car.position;
       if (view.car) {
         const { agents } = d.traffic, far = (a) => Math.hypot(a.x - here.x, a.z - here.z);
@@ -176,7 +176,7 @@ try {
       }
       if (view.eye) d.teleport(view.eye[0] + 6, view.eye[1] + 6, 0);
       if (view.sunward !== undefined && !view.eye) view.eye = [here.x + (view.slide ?? 0) * 7, here.z + (view.slide ?? 0) * 7, 1.4];
-      if (view.above) d.setCameraMode?.('overhead');
+      d.setCameraMode(view.above ? 'overhead' : 'chase');
       w.view = view;
       await w.frames(view.dark ? 60 : 24);
     }, v);
