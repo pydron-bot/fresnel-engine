@@ -130,11 +130,12 @@ try {
   if (!prod) await studio.listen();
   browser = await launchGpuBrowser();
   for (const phone of [true, false]) {
-    const page = await browser.newPage({
+    const context = await browser.newContext({
       viewport: phone ? { width: 390, height: 760 } : { width: 1180, height: 800 },
       hasTouch: phone,
       isMobile: phone,
     });
+    const page = await context.newPage();
     const errors = [];
     page.setDefaultTimeout(40000);
     page.on('pageerror', (e) => {
@@ -217,7 +218,7 @@ try {
     await page.getByText('Apply merge', { exact: true }).waitFor();
     await page.getByText('<img src=x').first().waitFor();
     await shot('names');
-    const other = await page.context().newPage();
+    const other = await context.newPage();
     await other.goto(page.url());
     await other.getByRole('button', { name: 'Redo: Merge projects' }).click();
     await other.getByRole('button', { name: 'Undo: Merge projects' }).waitFor();
@@ -304,7 +305,7 @@ try {
       await apply('Apply merge');
     }
     assert.deepEqual(errors, []);
-    await page.close();
+    await context.close();
   }
 } finally {
   await browser?.close();
