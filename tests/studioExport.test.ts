@@ -1,3 +1,4 @@
+import { applyTemplate } from '../examples/studio/publish/templates';
 import { expect, it } from 'vitest';
 import {
   EntityEditor,
@@ -91,4 +92,16 @@ it('points to a missing link and catches a stale browser snapshot', async () => 
     document: id,
     message: expect.stringContaining('missing'),
   });
+});
+
+it.each(['drive', 'walk', 'empty'] as const)('publishes the editable %s template', async (key) => {
+  const p = await project();
+  await applyTemplate(p, key);
+  const game = JSON.parse((await prepareGame(p.contents())).json);
+  expect(game.layout.nodes.some((n: { name: string }) => n.name === 'Finish')).toBe(true);
+  expect(game.layout.nodes.some((n: { drive?: unknown }) => n.drive)).toBe(key === 'drive');
+  if (key !== 'empty') {
+    expect(game.music.score.length).toBeGreaterThan(0);
+    expect(game.hud.widgets.length).toBeGreaterThan(0);
+  }
 });
