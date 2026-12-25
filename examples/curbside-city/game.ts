@@ -193,7 +193,7 @@ import {
   type BayWeatherState,
 } from '../../src/experimental/bayWeather';
 import { createStormFrontFromSearch } from '../../src/experimental/stormFront';
-import { SINK_DEPTH, Sinking, SWIM, WADE, standHeight, swimsAt, wadesAt, type WaterQuery } from './waterPhysics';
+import { SINK_DEPTH, Sinking, SWIM, SWIM_DEPTH, WADE, standHeight, swimsAt, wadesAt, type WaterQuery } from './waterPhysics';
 import {
   PLAYER_RAGDOLL_PRIORITY,
   PedRagdolls,
@@ -5760,6 +5760,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const modeBtn = mkBtn('Driving (E)', () => toggleOnFoot(true));
   /** Something to stand on beside a boat. */
   const dryAt = (x: number, z: number): boolean => !!waterQuery && !waterQuery.wet(x, z) && !collision.resolveCircle(x, z, 0.4).hit;
+  /** Where the feet of whoever wades or swims are: up and down with the waves once they float. */
+  function inSea(x: number, z: number): number {
+    if (!waterQuery) return 0;
+    const still = standHeight(waterQuery, 0, x, z, 0);
+    return still + (curbsideSea?.field.heightAt(x, z) ?? 0) * Math.min(1, -still / SWIM_DEPTH) - (raisedAt?.(x, z) ?? 0);
+  }
   /** Off the boat: onto the pier or the sand beside it, else into the water. `climb`: seen to climb out, not just gone from the helm. */
   function leaveBoat(climb = false, thrown: { x: number; z: number } | null = null): void {
     if (!thrown) boarding?.stop();
@@ -5767,7 +5773,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     if (!boat || !left) return;
     const to = thrown ? { ...thrown, yaw: Math.atan2(thrown.x - boat.hull.position.x, thrown.z - boat.hull.position.z), dry: false } : left;
     const seen = climb && boat.alive && !!boarding && !!playerModel;
-    if (seen) boarding!.leave(boat, playerModel!, { ...to, y: to.dry ? footHeight(to.x, to.z) : (waterQuery ? standHeight(waterQuery, 0, to.x, to.z, 0) : 0) - (raisedAt?.(to.x, to.z) ?? 0) });
+    if (seen) boarding!.leave(boat, playerModel!, { ...to, y: to.dry ? footHeight(to.x, to.z) : inSea(to.x, to.z) });
     player.dismount();
     player.position.set(to.x, to.dry ? footHeight(to.x, to.z) : 0, to.z);
     player.yaw = to.yaw;
@@ -7260,7 +7266,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         collision,
       );
       if (onFoot && waterQuery && (playerSwimming || playerWading)) {
-        player.position.y = standHeight(waterQuery, 0, player.position.x, player.position.z, 0) - (raisedAt?.(player.position.x, player.position.z) ?? 0);
+        player.position.y = inSea(player.position.x, player.position.z);
         player.group.position.y = player.position.y;
       } else {
         // CharacterActor already positions the body on ramps and in jumps. Only water offsets its parent.
