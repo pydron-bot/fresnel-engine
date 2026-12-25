@@ -136,6 +136,14 @@ export function seeThroughKNode(u: SeeThroughUniforms): N {
 }
 
 /**
+ * A colour that discards has to run in the normals pre-pass as well (`installPrePassSlim`): what is cut away would
+ * otherwise stay in the depth and normals that ambient occlusion, reflections and headlights are worked out from.
+ */
+function holesInPrePass(material: THREE.Material): void {
+  if (material.userData.prePassSkipColor) material.userData.prePassSkipColor = false;
+}
+
+/**
  * Cut `material` with the see-through (`ubSeeThroughCut`, first thing in the fragment shader): the fragment is
  * discarded where the 4×4 Bayer threshold is under its cut, so the surface stays opaque (no sorting, no blending).
  * Off (`w <= 0`) nothing is cut. A shader feature (`fx`, id 'see-through'); add before the material compiles.
@@ -145,6 +153,7 @@ export function seeThroughKNode(u: SeeThroughUniforms): N {
 export function addSeeThrough(material: THREE.NodeMaterial, u: SeeThroughUniforms, opts: { opaqueShadow?: boolean } = {}): void {
   const set = fx(material);
   if (set.has('see-through')) return;
+  holesInPrePass(material);
   const cut = (): void => {
     If((u.uSeeThrough as N).w.greaterThan(0), () => {
       Discard(seeThroughKNode(u).mul(16).greaterThan(bayer4x4Node().add(0.5)));
@@ -174,6 +183,7 @@ export function addSeeThrough(material: THREE.NodeMaterial, u: SeeThroughUniform
 export function addCanopyCut(material: THREE.NodeMaterial, uCanopy: N, leafFrom = 1.8, uCanopyEye?: N): void {
   const set = fx(material);
   if (set.has('canopy-cut')) return;
+  holesInPrePass(material);
   set.add({
     id: 'canopy-cut',
     slots: {

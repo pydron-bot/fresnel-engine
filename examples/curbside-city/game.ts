@@ -239,7 +239,7 @@ import {
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { createEngine } from './engineProfiles';
 import { prepareAurora } from './island/aurora';
-import { createCurbsideSky, lowViewFar, skyGradeSteps } from './island/sky';
+import { createCurbsideSky, hazeUnder, lowViewFar, skyGradeSteps } from './island/sky';
 import { AfterHours } from './afterHours';
 import { harbourFinish } from './afterHoursSky';
 import { DistantLights, distantMap } from './distantLights';
@@ -899,7 +899,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
    * Installed before anything compiles.
    */
   const terrain = await inSteps(terrainSteps(cityData, leftoverGraph, leftoverField), rest);
-  const lift = terrain ? new WorldLift(terrain) : null;
+  const lift = terrain ? await inSteps(WorldLift.buildSteps(terrain), rest) : null;
   if (terrain) await rest('hills');
   // The roads over the water: their decks, rails, lamps and towers, and the feet the sea foams round.
   const causewayPlan = planCauseways(leftoverGraph, leftoverField, place.ground.ownCauseways ? (x, z) => (lift ? lift.height(x, z) - lift.ground(x, z) : 0) : null);
@@ -2115,6 +2115,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     car.position.z = playerPhys.z;
     car.yaw = playerPhys.heading;
     car.speed = 0;
+    // `update` eases it toward the ground from where it is, and a sinking one is drawn under that.
+    if (ownCarSinking()) car.position.y = playerPhys.y;
     car.update(dt, null, sky.lightDir, sky.sunColor, sky.night, [], collision);
     playerPhys.x = car.position.x;
     playerPhys.z = car.position.z;
@@ -3532,6 +3534,31 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         return waterDepth(x, z, coast, visualParity.sandAt?.(x, z) ?? -100, worldLight.time.value);
       }
     : null;
+  /** The own car out of the sea again: where the map starts. */
+  function salvageOwnCar(): void {
+    const sp = cityData.places.spawn ?? { x: 0, z: 0 };
+    playerSinking?.forget(playerSinkBody);
+    resetCarMotion(playerPhys);
+    playerPhys.x = sp.x;
+    playerPhys.z = sp.z;
+    car.position.set(sp.x, citySurfaceHeight(sp.x, sp.z), sp.z);
+    car.resetInterpolation();
+  }
+  /** The own car in deep water, once a step, whether anybody still sits in it or not. How far down it is, m. */
+  function sinkOwnCar(dt: number): number {
+    if (!playerSinking) return 0;
+    playerSinking.step([playerSinkBody], dt, {
+      splash: () => { audio.playSound('splash', 0.75); },
+      bail: () => {
+        if (onFoot) return;
+        toggleOnFoot();
+        showToast(`The car is sinking. You are in the ${place.air.mist === 'mountain' ? 'water' : 'sea'}`);
+      },
+      gone: salvageOwnCar,
+    });
+    return playerSinking.depth(playerSinkBody);
+  }
+  const ownCarSinking = (): boolean => !!playerSinking?.sinking(playerSinkBody);
   let playerSwimming = false;
   let playerWading = false;
   let wasPlayerSwimming = false;
@@ -4939,7 +4966,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     if (boats && (boats.aboard || boats.near(player.position.x, player.position.z))) return 'car';
     const px = player.position.x;
     const pz = player.position.z;
-    if (!ownCar.wrecked && Math.hypot(px - car.position.x, pz - car.position.z) < OWN_CAR_REACH) return 'car';
+    if (!ownCar.wrecked && !ownCarSinking() && Math.hypot(px - car.position.x, pz - car.position.z) < OWN_CAR_REACH) return 'car';
     for (const ag of traffic.agents) if (!ag.wrecked && Math.abs(ag.x - px) < 5.8 && Math.abs(ag.z - pz) < 5.8 && Math.hypot(ag.x - px, ag.z - pz) < 5.8) return 'car';
     for (const pol of policeUnits) if (pol.active && Math.hypot(pol.pos.x - px, pol.pos.z - pz) < 5.8) return 'car';
     for (const p of crowd.pedestrians) if (p.mode !== 'down' && Math.abs(p.x - px) < 2.2 && Math.abs(p.z - pz) < 2.2 && Math.hypot(p.x - px, p.z - pz) < 2.2) return 'talk';
@@ -5949,6 +5976,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     }
     // Never back into the own car from across the map (after a bust, from the police station's steps).
     if (!stolenLabel && byPlayer && distOwnCar > OWN_CAR_REACH) return;
+    if (!stolenLabel && ownCarSinking()) {
+      // Nobody gets back into a car that is going down; the game puts them into it once it is out.
+      if (byPlayer) return;
+      salvageOwnCar();
+    }
 
     onFoot = false;
     player.group.visible = false;
@@ -7075,6 +7107,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       let playerBikeCrash = 0;
       playerLanded = 0;
       let playerJumped = false;
+      const carLeft = onFoot;
       // Step the player's car with the 1:1 unified `stepVehicle` (`VEHICLE_SPECS`) + swept multi-circle walls.
       if (playerPhys.archetype !== currentCarArch) setCarArchetype(playerPhys, currentCarArch);
       if (!onFoot) {
@@ -7143,28 +7176,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         }
 
         // Height from the physics: up a ramp's slope (`rideRamps`) and in flight (`stepVehicle`'s ballistic `stepAir`).
-        if (playerSinking) {
-          playerSinking.step([playerSinkBody], dt, {
-            splash: () => {
-              audio.playSound('splash', 0.75);
-            },
-            bail: () => {
-              if (!onFoot) {
-                toggleOnFoot();
-                showToast(`The car is sinking. You are in the ${place.air.mist === 'mountain' ? 'water' : 'sea'}`);
-              }
-            },
-            gone: () => {
-              const sp = cityData.places.spawn ?? { x: 0, z: 0 };
-              resetCarMotion(playerPhys);
-              playerPhys.x = sp.x;
-              playerPhys.z = sp.z;
-              car.position.set(sp.x, citySurfaceHeight(sp.x, sp.z), sp.z);
-              car.resetInterpolation();
-            },
-          });
-        }
-        const sinkDrop = playerSinking ? playerSinking.depth(playerSinkBody) : 0;
+        const sinkDrop = sinkOwnCar(dt);
         const fwdSpd = forwardSpeed(playerPhys);
         car.position.y = playerPhys.y - sinkDrop;
         car.velY = playerPhys.vy;
@@ -7227,6 +7239,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         // Idle parked car gently decays velocity. 6.6.1: on its own sim (a shove from traffic or the police slides and
         // turns it, its walls stop it), drawn where that leaves it.
         stepLeftCar(dt);
+      }
+      // Whoever was in it got out: it goes on sinking without them.
+      const drowned = carLeft ? sinkOwnCar(dt) : 0;
+      if (drowned > 0) {
+        car.position.y = playerPhys.y - drowned;
+        car.group.position.y = car.position.y;
       }
 
       if (boats) {
@@ -9850,6 +9868,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           stormSky.flash = settings.reduceMotion ? 0 : storm.flash;
         }
         place.look.air?.(fog, sky);
+        hazeUnder(fog.color, stormSky.cloud, sky.night, stormSky.flash);
         // Out between two places the air is neither's.
         const air = crossing.air;
         const stormDrive = Math.max(
@@ -10956,6 +10975,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           const pack = await host.wait(tilePack);
           // A clear coat and glass that mirror the street, on every tier (`src/assets/carFinish.ts`).
           if (useCoachwork) finishCars(scene, worldLight);
+          await rest('finish cars');
           if (pack) finishes = applyStreetMaterials(scene, pack.tiles, { tier: pipeline.tier });
           untrackDownloads();
           timer.lap('wait for assets');
@@ -10969,6 +10989,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         boats?.showAll();
         causeways.showAll();
         addWorldLightTo(scene);
+        await rest('world light on scene');
         addWorldLightTo(weaponsPrewarm);
         for (const step of foliage?.prepareSteps(pipeline.renderer) ?? []) {
           const ready = step();
@@ -10977,6 +10998,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         }
         // Phase 6: the see-through cut in the City's buildings and Northridge's crowns, before they compile.
         applySeeThrough(currentMapId, [city.group, ...(cityNeon ? [cityNeon.group] : []), ...scene.children.filter((c) => c.name === 'curbside-visual-parity' || c.name === 'curbside-city-look' || c.name === 'curbside-foliage')]);
+        await rest('see-through cuts');
         lightWorldFromSky();
         // 6.9.0: the effects layer's flipbook atlases, so the prewarm draws (and uploads) them.
         await host.wait(loadFxAtlases());

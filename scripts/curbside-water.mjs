@@ -80,6 +80,20 @@ try {
   }, start);
   await page.waitForFunction(() => !window.curbsideDemo.waterState().swimming);
   await checkDry();
+  // A car that comes down in the sea: its driver gets out, it goes on sinking without them, and the map has it again.
+  await page.evaluate(([x, z]) => {
+    const d = window.curbsideDemo;
+    if (d.onFoot) d.toggleOnFoot();
+    d.teleport(x, z);
+  }, sea);
+  await page.waitForFunction(() => window.curbsideDemo.onFoot && window.curbsideDemo.waterState().swimming);
+  const afloat = await page.evaluate(() => window.curbsideDemo.waterState().carY);
+  await page.waitForFunction(() => window.curbsideDemo.waterState().carY < -1.5);
+  await page.waitForFunction(() => {
+    const { car, spawn, waterState } = window.curbsideDemo;
+    return !waterState().carSinking && Math.hypot(car.position.x - spawn.x, car.position.z - spawn.z) < 3;
+  });
+  console.log('Car', { afloat }, 'sank and is back');
   assert.deepEqual(errors, []);
   console.log(game, map, await page.evaluate(() => window.__fresnel.stats().backend), 'respawn, walking and leaving water passed');
 } finally {

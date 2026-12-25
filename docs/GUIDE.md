@@ -213,13 +213,14 @@ Another build tool can write the worker itself with `offlineWorkerSource({ id, r
 ```ts
 import { drawLaunchImages, fillHomeScreen, InstallOffer, installSteps } from 'fresnel-engine/offline';
 
-fillHomeScreen(); // the strips an iPhone leaves free when a game is turned, and under a see-through status bar
+fillHomeScreen(); // the strips an iPhone leaves free when a game is turned, and touches that land beside their button after a turn
 void drawLaunchImages(); // the game's colour and icon while an iPhone opens it, instead of white
 
 const offer = new InstallOffer('my-game.install'); // as the page starts: browsers make their offer once
 offer.onChange(() => showInstall(offer.way, offer.suggest));
 ```
 
+- `homeScreenReport()` says in one line how often either was put right, for a bug report. It is empty in a browser tab.
 - `offer.way` is null when there is nothing to offer: hide the button. For `prompt`, the button calls
   `offer.install()`, which opens the browser's dialog. For every other way show `installSteps(offer.way)`: Share and
   Add to Home Screen on an iPhone or iPad, Add to Dock in Safari on a Mac, the menu in Firefox on Android, and “open
@@ -1796,6 +1797,12 @@ character over the ground to an exact spot, keep hands and feet where they belon
 and hand the body to DMS and back, all without a jump. Start with [Animation](roadmap/animation.md).
 `AnimationStateMachine` below is enough for one model with a few clips, `CharacterBatch` draws crowds.
 
+### 6.5 Several players
+
+`ReplicationServer` and `ReplicationClient` (`fresnel-engine/experimental`) keep a game's components in step over any
+connection: the own entity answers at once, the others move evenly, and the server believes nobody. Start with
+[Replication](roadmap/replication.md).
+
 ## 7. Assets and animation
 
 ### 7.1 `AssetLibrary`, animation, viewmodels
@@ -2210,8 +2217,14 @@ same-size copy of the old buffer); allocate instance buffers at their maximum ca
 Most of a load is spent building shaders on the main thread, and most of those builds are of instanced meshes: three
 builds one for each mesh. `GamePipeline` reuses the first one for every mesh that draws the same material alike, on both
 renderers, with motion vectors too. So keep materials shared, and give meshes that share one the same settings (shadows,
-colours or none). On WebGL 2 the matrices are then vertex attributes, 4 or with motion vectors 8 of the 16 many devices
-have; a shader with no room left is built once per mesh again. The normals pre-pass is built without lights.
+colours or none). Two materials of three's own classes without nodes of their own count as one where only colours,
+numbers or pictures of the same kind differ. Two materials with nodes or shader features normally do not, even if they
+were made by the same code: three tells them apart by their node objects, and each has its own. That goes for
+`addWorldLight` too. For such materials, one shared material is the way to save builds. (A feature's `shape` text
+is a condition for sharing, but does not bring it about: the slots must also return the very same node objects. The
+engine's own cars and crowds are the exception.) On WebGL 2 the matrices are then vertex attributes, 4 or with motion
+vectors 8 of the 16 many devices have; a shader with no room left is built once per mesh again. The normals pre-pass is
+built without lights.
 `?instanceTwins=0` turns the reuse off, and `=check` also builds every shader as three does and logs any difference.
 
 **Downloads that fail.** `retryFetch()`, called once before any loader runs, tries a GET to the page's own origin again

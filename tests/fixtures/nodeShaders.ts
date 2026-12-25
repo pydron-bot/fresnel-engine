@@ -97,7 +97,10 @@ export function buildNodeMaterial(
     const names = Object.keys(outputs);
     target = new THREE.RenderTarget(1, 1, { count: names.length });
     names.forEach((n, i) => { target!.textures[i].name = n; });
-    r.setMRT(mrt(outputs));
+    const builtMrt = mrt(outputs);
+    const ud = (opts.mrt as { isMRTNode?: boolean; userData?: Record<string, unknown> });
+    if (ud.isMRTNode && ud.userData) (builtMrt as { userData?: Record<string, unknown> }).userData = ud.userData;
+    r.setMRT(builtMrt);
     r.setRenderTarget(target);
   }
   try {
@@ -136,6 +139,9 @@ function buildWith(
   b.material = material ?? ((object as THREE.Mesh).material as THREE.Material);
   b.lightsNode = (r as unknown as { lighting: { getNode(s: THREE.Scene, c: THREE.Camera): unknown } }).lighting.getNode(scene, camera);
   b.build();
+  // three names a WebGPU sampler of its own for a `sampler2D` parameter too; GLSL has none, so the shader can't compile.
+  const stray = backend === 'glsl' ? /\bnodeUniform\d+_sampler\b/.exec(b.vertexShader + b.fragmentShader) : null;
+  if (stray) throw new Error(`GLSL with a sampler WebGL 2 does not have: ${stray[0]}`);
   return { vertex: b.vertexShader, fragment: b.fragmentShader, updateAfterNodes: b.updateAfterNodes, builder: b };
 }
 

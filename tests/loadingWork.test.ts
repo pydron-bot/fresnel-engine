@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { sharePipelines } from '../src/webgpu/core/sharedPipelines';
-import { installShadowCuts, setShadowCut } from '../src/webgpu/core/shadowCut';
+import { installShadowCuts, NO_CUT, setShadowCut } from '../src/webgpu/core/shadowCut';
 import { bakeMoonTexture } from '../src/webgpu/sky/nightSky';
 
 function fakeDevice() {
@@ -77,6 +77,21 @@ describe('setShadowCut', () => {
     expect(a.colorNode).not.toBe(whole.colorNode);
     expect(a).toMatchObject({ depthNode: 'depth', positionNode: 'position' });
     expect(b).toBe(a);
+  });
+
+  it('gives all materials that discard nothing one and the same colour, and none to one that had none', () => {
+    const colourOf = (nodes: typeof whole, cut: () => void) => {
+      const material = new THREE.MeshStandardNodeMaterial();
+      setShadowCut(material, cut);
+      const renderer = { _getShadowNodes: (_: THREE.Material) => nodes };
+      installShadowCuts(renderer as unknown as THREE.WebGPURenderer);
+      return renderer._getShadowNodes(material).colorNode;
+    };
+    const other = { ...whole };
+    expect(colourOf(other, NO_CUT)).not.toBe(whole.colorNode);
+    expect(colourOf({ ...whole }, NO_CUT)).toBe(colourOf(other, NO_CUT));
+    expect(colourOf({ ...whole }, () => {})).not.toBe(colourOf(other, NO_CUT));
+    expect(colourOf({ ...whole, colorNode: null as unknown as string }, NO_CUT)).toBeNull();
   });
 
   it('leaves a material alone whose alpha shapes its shadow, or that never asked', () => {

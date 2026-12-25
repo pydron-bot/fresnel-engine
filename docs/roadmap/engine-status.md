@@ -2,6 +2,33 @@
 
 Newest first. For the lead; not part of the documentation. Jobs 1 and 2 are reported in this file on `feat/physics-world`.
 
+## Job 8: replication (2026-12-25)
+
+`feat/replication`, from `origin/main` (fd528305). [Guide](replication.md), `src/experimental/net/`, exported from `fresnel-engine/experimental`. TETHER is untouched, and so is the older `SceneReplicator`.
+
+**Ready for review: ef86c19d.** 4,325 tests passed, none failed, 1 skipped; typecheck, `npm run build` and `npm run test:package` pass. `scripts/api/api.json` gained these 14 names and nothing else.
+
+**Every point of the job is there:** fields of components with step, range and rate; snapshots and differences against what the other side confirmed; prediction and reconciliation for the own entity; interpolation for the rest; lag compensation for hits; joining late and coming back with a token; interest, by distance or by a function of the game's; checks and limits on all that a client sends; a seeded line in memory with delay, jitter, loss and doubles.
+
+**Acceptance** (`tests/netAcceptance.test.ts`): two players and a server, 75 ms each way and up to 25 ms more, 5 % loss, seven seeds. One car goes through a gate and into a crate at up to 23 m/s.
+
+- The others and the crate are within 0.35 m of the server, at the tick they are shown at, for more than 99 % of all ticks. At worst 1.6 m, when three snapshots in a row are lost.
+- The own car is corrected by less than 0.3 m while driving and by up to 1.8 m when it hits the crate, because the player sees the crate where it was a little earlier.
+- At rest all three agree to 0.05 m.
+- Under 700 bytes a second to each player and under 600 from each.
+
+I first set the limit for the others at 0.4 m for every tick. A sweep over 24 seeds had one with 1.4 m (seed 5, now in the test), so the test says 99 % and a worst case instead.
+
+**Other tests** (`tests/netReplication.test.ts`): among them that nothing hidden from a player is ever in the bytes sent to them, that three times as many inputs make nobody faster, that noise and bent messages harm nobody, and that shots are still judged right on a server that has run for a month (that one was a fault of mine).
+
+**Load** is in the guide: 32 players and 400 things take 3.4 ms a tick, 64 and 1,000 take 14.9 ms, which is the limit at 60 ticks a second.
+
+**Not there:** a transport and a server program, matchmaking, events that aren't fields, lists and maps, and automatic replication of an `EntityScene`. No game uses it yet.
+
+**Changelog text**
+
+> **Several players (preview).** `ReplicationServer` and `ReplicationClient` keep a game's components in step over any connection: name the fields, how finely and how often. Your own character answers at once, everybody else moves evenly, shots are judged by what the shooter saw, and players only learn what they may know.
+
 ## For 0.102.0: Palmera's piers (2026-12-25)
 
 **Landed (638cc2f8).** It was one commit on `wip/coast` (282223e8), also contained in `feat/curbside-boats-next`. A place whose own kit draws the piers now says how high its planks lie (`buildings.deck`, 0.04 m in Palmera), and the player stands there and not at 0.75 m. The test builds the resort's decks and compares with their planks: it fails without the fix (0.75 against 0.04) and passes with it. Low Key and Sterling are tested as well. `curbsideHarbour`: 25 passed; typecheck passes. The whole suite has not run on that commit alone.

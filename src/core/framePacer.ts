@@ -42,12 +42,13 @@ const HIDDEN_EVERY = 250;
 export class FramePacer {
   share: number;
   private readonly minMs: number;
-  private readonly maxMs: number;
+  private maxMs: number;
   private readonly now: () => number;
   private readonly requestFrame: (fn: (t: number) => void) => unknown;
   private readonly afterFrame: (fn: () => void) => void;
   private readonly afterTask: (fn: () => void) => void;
   private readonly baseShare: number;
+  private readonly baseMaxMs: number;
   private readonly onStep?: (ms: number) => void;
   /** Smoothed frame interval, ms. */
   private interval = 1000 / 60;
@@ -72,7 +73,7 @@ export class FramePacer {
     this.share = this.baseShare = Math.max(0.02, Math.min(1, o.share ?? 0.3));
     this.onStep = o.onStep;
     this.minMs = o.minMs ?? 3;
-    this.maxMs = o.maxMs ?? 24;
+    this.maxMs = this.baseMaxMs = o.maxMs ?? 24;
     this.now = o.now ?? (() => performance.now());
     this.requestFrame = o.requestFrame ?? ((fn) => {
       // A hidden page gets no frames; the work still finishes.
@@ -90,14 +91,19 @@ export class FramePacer {
     this.afterTask = o.afterTask ?? ((fn) => void setTimeout(fn, 0));
   }
 
-  /** The work is needed soon: give it this share of the time from now on (never less than it had). */
-  hurry(share: number): void {
+  /**
+   * The work is needed soon: give it this share of the time from now on (never less than it had), at most `maxMs` at
+   * once (never less than `minMs`; default: as before).
+   */
+  hurry(share: number, maxMs?: number): void {
     this.share = Math.max(this.baseShare, Math.min(1, share));
+    if (maxMs !== undefined) this.maxMs = Math.max(this.minMs, maxMs);
   }
 
-  /** Back to the share it started with. */
+  /** Back to the share and the longest step it started with. */
   relax(): void {
     this.share = this.baseShare;
+    this.maxMs = this.baseMaxMs;
   }
 
   /** Work starts now, for this task: one step more (or part of the one under way). */
