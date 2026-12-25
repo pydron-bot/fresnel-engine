@@ -1,5 +1,9 @@
 # Studio work log
 
+## Job 8 · starting · 270de88c
+
+Use this branch for review, CLI and libraries. It starts at 7dc80e98 with origin/main at 77c93d57 merged. No changes to the export branch. The review will compare local archives, folders and project history. An explicit common base and stable project IDs let us merge independent fields. Keep the existing two-tab safety path and the original formats. A review only writes after validation and confirmation, as one undo step. For the CLI, use an explicit output path or a Git driver switch, with an unresolved review leaving the input files alone. Keep library versions in an optional document, so referenced data travels with the project and can be used offline.
+
 ## Job 7 · finished · 885bf002
 
 **Release note** — Add a mission to a Studio scene. Stage a conversation and a cutscene, choose the actor that emits sound, and set objectives for a walk or drive. Continue with the same cast, then resume from a checkpoint with your route, player motion, mixer and musical bar. Includes Signal Ridge and a phone walkthrough.
