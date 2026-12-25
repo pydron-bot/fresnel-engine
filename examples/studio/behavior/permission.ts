@@ -26,7 +26,6 @@ export async function permit(project: string, items: { behavior?: Pick<Binding, 
       '. These behaviors read player distance, keys and time. They can move their objects and show text. No browser or network calls. Allow these versions on this device?',
     [
       { label: 'Allow and play', value: true },
-      { label: 'Keep editing', value: false },
     ],
   );
   if (!ok) return false;

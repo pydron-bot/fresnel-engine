@@ -58,7 +58,7 @@ export const missionKind: ProjectDocumentKind = {
       throw Error('Select an existing actor as the sound source.');
   },
   describe: (file: MissionFile) =>
-    file.script.missions[0].goals.length + ' objectives · ' + file.script.missions[0].title,
+    file.script.missions[0].goals.length + (file.script.missions[0].goals.length === 1 ? ' objective · ' : ' objectives · ') + file.script.missions[0].title,
 };
 export function checkRoute(m: DirectorMission, scene: Layout) {
   const driving = nodes(scene).some((n: Item) => !n.parent && n.drive);

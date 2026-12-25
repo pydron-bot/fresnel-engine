@@ -90,7 +90,7 @@ try {
       await act(frame.locator('#start'));
       await frame.getByRole('button', { name: 'Repair the relay' }).waitFor();
       await shot('trial');
-      await act(btn('Back to mission'));
+      await act(btn('Back to story'));
       await act(btn('Done'));
       console.log(device, 'edited and previewed');
       await download(btn('Export'), device + '.zip');

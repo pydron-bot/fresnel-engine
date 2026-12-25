@@ -111,7 +111,7 @@ try {
       await ready();
       await page.context().setOffline(false);
       await act('#play');
-      await act(btn('Keep editing'));
+      await act(btn('Cancel'));
       assert.equal(await page.locator('#pad').isVisible(), false);
       await act('#play');
       await act(btn('Allow and play'));

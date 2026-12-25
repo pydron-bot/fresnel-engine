@@ -31,6 +31,7 @@ export function checkChapter(story: StoryFile, c: Chapter, file: import('./docum
     throw Error('Choose an exit reply in “' + mission.title + '”.');
 }
 
+const count = (n: number, one: string, many: string) => n + ' ' + (n === 1 ? one : many);
 export const storyKind: ProjectDocumentKind = {
   kind: 'studio-story',
   label: 'story',
@@ -87,5 +88,5 @@ export const storyKind: ProjectDocumentKind = {
     }
   },
   describe: (f: StoryFile) =>
-    f.chapters.length + ' missions · ' + f.chapters.filter((c) => c.when).length + ' branches',
+    count(f.chapters.length, 'mission', 'missions') + ' · ' + count(f.chapters.filter((c) => c.when).length, 'branch', 'branches'),
 };

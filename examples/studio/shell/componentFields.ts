@@ -18,6 +18,7 @@ type Next = Json | ((now: Json) => Json);
 function display(v: Json): string {
   if (Array.isArray(v)) return v.map(display).join(', ');
   if (typeof v === 'boolean') return v ? 'On' : 'Off';
+  if (v === null) return 'None';
   return String(v);
 }
 
