@@ -1,5 +1,9 @@
 # Curbside
 
+## [0.101.1] - 2026-12-25 — Controls where your thumbs are
+
+The joystick comes up exactly under your thumb and at rest, wherever you put it down. The pedals answer out to the edges of the screen, and the round buttons a little past their rims.
+
 ## [0.101.0] - 2026-12-25 — Lights Out
 
 The power fails in the City, one district after the other, until only headlights are left. In **Lights Out** you stop a van that drives without lights, then switch on five substations before the time runs out. A payphone offers the job at night once side work is open. After that it is under Activities.

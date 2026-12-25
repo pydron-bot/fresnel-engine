@@ -1,5 +1,17 @@
 # Changelog
 
+## 9.0.0-rc.70
+
+### Curbside 0.101.1: controls where your thumbs are
+
+- The joystick comes up exactly under your thumb and at rest. Since 0.99.36 it could be drawn up to 114 px lower, to keep clear of the radar and the buttons; now it stays under the thumb and is fainter over them. Beside the notch it no longer starts partly pushed.
+- GAS, BRAKE and HAND answer beside them too, out to the edges of the screen, and the round buttons a little past their rims.
+
+### Touch controls
+
+- `VirtualController` draws a stick where it answers. Over the controller's buttons, and over what `avoid` names, the stick's base has the class `over`. Its centre keeps clear of the edges of the glass only, not of the safe areas.
+- The pedals are read up to 72 px past the pad's outer edges, where a skin lets those touches reach it.
+
 ## 9.0.0-rc.69
 
 ### Curbside 0.101.0: Lights Out
