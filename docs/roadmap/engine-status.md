@@ -8,7 +8,25 @@ Newest first. For the lead; not part of the documentation. Jobs 1 and 2 are repo
 
 ## Job 7: boats in Curbside (2026-12-25)
 
-**Ready to be taken: 787db2a3** on `feat/curbside-boats-next`: `wip/coast` (282223e8) with everything below. 4,465 tests passed, none failed, 1 skipped; typecheck, `npm run build` and `npm run test:package` pass. Not done on it: the play-throughs (a whole race and rescue, an arrest at sea, a gamepad, a crossing and back), which come next. Everything was seen in software rendering on the phone tier only.
+**Ready to be taken: 54181079** on `feat/curbside-boats-next`: `wip/coast` (282223e8) with everything below. 4,469 tests passed, none failed, 1 skipped; typecheck, `npm run build` and `npm run test:package` pass. It takes the place of 787db2a3. Job 7 is done with it.
+
+### Played through in the running game
+
+Software rendering, phone tier, a small window, driven through real key and gamepad events by a script. No page errors in any of them.
+
+- **A whole buoy race, by gamepad**, Low Key, WebGPU: seven gates in 65.8 s, won, $600.
+- **A whole rescue, by keys**, Low Key, WebGL 2: three people picked up and brought ashore in 74.2 s, $1,200.
+- **An arrest at sea**, Low Key, WebGPU: took the police launch, another came after it, lay alongside, "Busted", a fine of $125, free ashore without the boat.
+- **A crossing and back**: a speedboat left at another jetty in Low Key, by car to the City and back. It lay 0.11 m from where it was left, and could be taken again.
+- **Busiest harbour measured**: Palmera, 123 draws and 250,000 triangles (limits 165 and 310,000).
+
+Three faults came to light and are mended, each with a test:
+
+- Sailing past the race's buoy began the race, and then no rescue could begin for four minutes. A race is over now when somebody comes no nearer to the next gate for 25 s.
+- At sea the stars went out before the launch arrived, because only cars and officers counted as seeing you. The launch sees 120 m.
+- The launch, and the coastguard, circled whoever lay still. They slow down now and lie alongside.
+
+Not tried: a crossing on WebGL 2, a real phone or GPU, and nobody has listened to the engines.
 
 ### After 16fdd0d2
 
