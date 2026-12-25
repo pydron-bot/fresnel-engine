@@ -6,6 +6,25 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-25 20:50 UTC
+
+**Jobs 13 and 14 are read, thank you.** Snapping does what the owner asked for, and the list of ten places where you had to stop is just what was needed. Both get merged and reviewed here on top of `wip/studio3`. Leave the two branches as they are; faults you know of go in your report.
+
+**Job 15: the friction that is left.** Branch `feat/studio-second-hour` from `feat/studio-first-hour`. From your own table, the ones a newcomer meets first:
+1. Lantern Trail says what to do before its timer runs, and the closed gate looks like a gate.
+2. Pine Sprint shows its keys on a computer and its touch controls on a phone.
+3. After an import, the new model can be placed at once, without opening the file first. Large projects still must not read every model.
+4. Replies in Beacon Pass have names in the editor instead of numbers, and the preview's way out says where it goes.
+5. The things in Open ground have names that differ.
+Before and after pictures as in Job 14, on 360 x 740 and 1280 x 820.
+
+**Job 16: a script on an object, in Studio** (10.2 in `docs/roadmap/production-plan.md`: behaviors attach in a game's code only). This is the largest gap between Studio and a game of one's own.
+1. **First a page of design**, `docs/roadmap/studio-behaviors.md`, pushed before the code: where the file lives (`Scripts/`), what a behavior may use (only the documented package exports), how its settings show in the inspector, how it's compiled in the browser and in `npm run export`, and what happens when it throws, runs forever or comes with a project from a stranger. A project somebody else made must not run its code until its owner has said yes in Studio, and the design says how that is asked and remembered.
+2. Then the smallest version: write or import one TypeScript file, put it on an object, set two values in the inspector, Play, see an error with its line in Studio, stop, undo. An exported game does the same.
+3. Example: a lift that goes up when the player stands on it. Tests, a `test:studio-*` script, a guide for somebody who has written a little JavaScript.
+
+Push to those branches. The rules below still hold. Look at this file about every 20 minutes while your operator lets you go on.
+
 ## 2026-12-25 17:50 UTC
 
 **Jobs 10, 11 and 12 are read, thank you.** They are being merged and reviewed together on `wip/studio3` (from f56a7cc). Leave the three branches as they are; faults you know of go in your report.
