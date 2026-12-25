@@ -542,6 +542,7 @@ export class CharacterActor {
 
   update(dt: number, time: number, ctrl: CharacterControlInput | null, collisionWorld?: CollisionWorld): void {
     const safeDt = Math.min(Math.max(dt, 0.001), 0.04);
+    this.unpose();
     this.capturePrevious();
     if (this.mountParent) {
       // Riding: the vehicle carries the model; only the Ride clip plays.
@@ -882,6 +883,7 @@ export class CharacterActor {
       this.dismount();
       this.skinnedRoot.removeFromParent();
     }
+    this.posedBy = null;
     this.mixer?.stopAllAction();
     this.mixer = null;
     this.actions = {};
@@ -970,6 +972,7 @@ export class CharacterActor {
   mount(parent: THREE.Object3D, x: number, y: number, z: number, visible = true): boolean {
     const root = this.skinnedRoot;
     if (!root) return false;
+    this.unpose();
     if (this.mountParent !== parent) {
       if (!this.mountParent) {
         this.mountShadows.clear();
@@ -997,6 +1000,7 @@ export class CharacterActor {
   /** Off the vehicle: the skinned model goes back to the character (stood at `position`, facing `yaw`). */
   dismount(): void {
     const root = this.skinnedRoot;
+    this.unpose();
     if (!this.mountParent || !root) {
       this.mountParent = null;
       return;
@@ -1008,6 +1012,47 @@ export class CharacterActor {
     root.position.copy(this.position);
     root.quaternion.setFromAxisAngle(this.upAxis, this.yaw);
     this.snapNext = true;
+  }
+
+  /**
+   * Show the skinned model as `rig` stands in the world, not as its clips have it: a `HumanoidPuppet`'s rig, for hands
+   * and feet on things that move (climbing into a boat). Call it every rendered frame after `interpolate`; the next
+   * `update` gives the body back to the clips. Changes nothing but the picture. False without a humanoid model, and
+   * while it tumbles.
+   */
+  poseAs(rig: THREE.Object3D): boolean {
+    const root = this.skinnedRoot;
+    if (!root?.parent || !this.humanoid || this.ragdoll) return false;
+    if (!this.posed.length) for (const o of [root, ...this.humanoid.values()]) this.posed.push({ o, at: o.position.clone(), turn: o.quaternion.clone() });
+    if (this.posedBy !== rig) {
+      this.posedBy = rig;
+      this.posedFrom.length = 0;
+      for (const [name, bone] of this.humanoid) {
+        const from = rig.name === name ? rig : rig.getObjectByName(name);
+        if (from && from !== rig && bone !== root) this.posedFrom.push([bone, from]);
+      }
+    }
+    for (const [bone, from] of this.posedFrom) {
+      bone.position.copy(from.position);
+      bone.quaternion.copy(from.quaternion);
+    }
+    root.parent.updateWorldMatrix(true, false);
+    this.rotM.copy(root.parent.matrixWorld).invert().multiply(this.poseM.compose(rig.position, rig.quaternion, root.scale));
+    this.rotM.decompose(root.position, root.quaternion, this.poseScale);
+    return true;
+  }
+  private readonly posed: { o: THREE.Object3D; at: THREE.Vector3; turn: THREE.Quaternion }[] = [];
+  private readonly posedFrom: [THREE.Object3D, THREE.Object3D][] = [];
+  private posedBy: THREE.Object3D | null = null;
+  private readonly poseM = new THREE.Matrix4();
+  private readonly poseScale = new THREE.Vector3();
+  /** The bones as the clips left them: the mixer doesn't write again what it thinks hasn't changed. */
+  private unpose(): void {
+    for (const p of this.posed) {
+      p.o.position.copy(p.at);
+      p.o.quaternion.copy(p.turn);
+    }
+    this.posed.length = 0;
   }
 
   /** Set or clear an upper-body aim stance (`'aim' | 'aimboth' | 'aimrocket' | null`) that layers over Walk/Run. */
@@ -1099,6 +1144,7 @@ export class CharacterActor {
   }
 
   private restoreClipRotations(): void {
+    this.unpose();
     if (!this.overlayActive) return;
     for (const [bone, q] of this.clipRotations) bone.quaternion.copy(q);
     this.overlayActive = false;
