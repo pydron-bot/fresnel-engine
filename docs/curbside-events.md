@@ -79,13 +79,15 @@ New shapes go in `models.ts` with a cap in `MODEL_CAP`. All of a kind are one in
 
 A power cut puts out whatever asks `powerAt(positionWorld.xz)` in its shader, or `addPowerCut(material)` for its glow. Street lamps, windows, shops, signs and neon do. A new sign or lit window needs it too.
 
+`tests/curbsideEvents.test.ts` runs every event, the places' own too, to its end, cuts each short with the player in the middle, drives each of its cars off, and checks that nothing is left behind. `tests/curbsideEventsPlay.test.ts` plays the ways of joining in. `tests/helpers/curbsideTown.ts` is the town both use.
+
 ## Lights Out
 
 The City's blackout job is not an event but uses the same power. `lightsOut.ts` has the rules, `powerGrid.ts` the City's blocks, `crewVan.ts` the van, `carHeadlights.ts` the headlights and `blackoutLook.ts` what the night loses. A payphone offers it at night once side work is open, until it is done. After that it is under **Activities, Side work**. `?mission=lightsout` starts it at once.
 
-It counts as being busy, like any job: no event starts, and the roads out of town turn the player round. Changing the map, another activity or getting caught ends it and puts back the power, the hour and the van. A failed try starts again at the van, or at the substations once the van is stopped.
+It counts as being busy, like any job: no event starts, and the roads out of town turn the player round. Changing the map, another activity or getting caught ends it and puts back the power, the hour and the van. A failed try starts again at the van, or at the substations once the van is stopped. [What the headlights and the darkness cost](benchmarks/CURBSIDE_NIGHT_REPORT.md).
 
-`tests/curbsideEvents.test.ts` runs every event, the places' own too, to its end, cuts each short with the player in the middle, drives each of its cars off, and checks that nothing is left behind. `tests/curbsideEventsPlay.test.ts` plays the ways of joining in. `tests/helpers/curbsideTown.ts` is the town both use.
+`tests/headlightsAndBlackout.test.ts` and `tests/curbsideCarHeadlights.test.ts` play its rules, the van, the beams and the dark without a renderer.
 
 ## For the score and the rest of the game
 

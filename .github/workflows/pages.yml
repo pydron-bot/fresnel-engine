@@ -278,6 +278,11 @@ jobs:
             args: --query=map=city --backend=webgl --load-builds=545 --load-pipelines=345 --tiers=high --scenarios=idle,combat,chase --quick --ci --budget=0 --viewport=640x360
           - name: webgl-high-northridge
             args: --query=map=northridge --backend=webgl --load-builds=530 --load-pipelines=330 --tiers=high --scenarios=idle,combat,chase --quick --ci --budget=0 --viewport=640x360
+          # The City without power, its cars' headlights on.
+          - name: webgl-phone-blackout
+            args: --query=mission=lightsout --backend=webgl --tiers=phone --scenarios=night --quick --ci --budget=0 --draw-budget=165 --tri-budget=310000 --viewport=640x360
+          - name: webgpu-high-blackout
+            args: --query=mission=lightsout --backend=webgpu --tiers=high --scenarios=night --quick --ci --budget=0 --viewport=640x360
           # Each shader reused for another instanced mesh, against the one three writes for that mesh.
           - name: webgpu-reused-shaders
             args: --query=map=city&instanceTwins=check --backend=webgpu --tiers=high --scenarios=idle --quick --ci --budget=0 --viewport=640x360
