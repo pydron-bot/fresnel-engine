@@ -19,7 +19,7 @@ import { allAtOnce, type Steps } from '../../../src/core/steps';
 import { Canopy, groundCells, mountainLand, mountainWater, rock } from './mountainLand';
 import { islandFieldSteps, RURAL, RURAL_CELL, isRuralKind, landKind, type IslandField } from './islandField';
 import type { RoadGraph } from './roadGraph';
-import { islandEnv, islandWake, seaHorizon, srgb, ubBand, ubCloudShade, ubFbm, ubGlint, ubMist, ubMistColour, ubNoise, type N } from './ubTsl';
+import { LOW_SUN, islandEnv, islandWake, seaHorizon, srgb, ubBand, ubCloudShade, ubFbm, ubGlint, ubMist, ubMistColour, ubNoise, type N } from './ubTsl';
 import { WAVE_PERIOD } from './waterline';
 import { placeFor } from '../places/index';
 
@@ -548,7 +548,9 @@ export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: str
     const f = smoothstep(seaHorizon.near, seaHorizon.reach, positionView.z.negate()).toVar();
     const to = normalize(positionWorld.xz.sub(cameraPosition.xz));
     const sun = max(dot(to, seaHorizon.sun), 0).toVar();
-    const far = mix(seaHorizon.land, mix(seaHorizon.away, seaHorizon.toward, sun.mul(sun)), isSea);
+    // (On a phone the held light leaves next to nothing of the band, and the land has never had it.)
+    const land = phone ? seaHorizon.land : mix(seaHorizon.land, vec3(...LOW_SUN), seaHorizon.low.mul(sun.mul(sun).mul(0.65).add(0.35)));
+    const far = mix(land, mix(seaHorizon.away, seaHorizon.toward, sun.mul(sun)), isSea);
     return vec4(mix(c.rgb, far, f).add(lights.mul(float(1).sub(f.mul(0.45)))), c.a);
   };
   // A beam goes into the sea more than it lies on it.

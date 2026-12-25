@@ -30,6 +30,9 @@ export const islandEnv = {
   stormSurge: uniform(0),
 };
 
+/** A low sun's band along the horizon. */
+export const LOW_SUN = [1, 0.42, 0.12] as const;
+
 /**
  * Where the sea ends, for the sea (`islandGround.ts`): the sky's own colour at the horizon this frame, away from and
  * toward a low sun, as the ground has to draw it to come out the same (`sky.ts` sets it with the fog's range and
@@ -42,6 +45,8 @@ export const seaHorizon = {
   /** Toward the sun, or the moon at night, where the sky draws it. */
   light: uniform(new THREE.Vector3(0, 1, 0)),
   land: uniform(new THREE.Color()),
+  /** How much of a low sun's band (`LOW_SUN`) lies over what the land ends in, 0 … 1. */
+  low: uniform(0),
   near: uniform(0),
   reach: uniform(0),
   /** How far the skyline over the water shows, 0 (mist) … 1. */

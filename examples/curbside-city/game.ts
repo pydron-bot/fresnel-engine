@@ -1018,6 +1018,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   }
   if (place.look.sky.show === 'aurora') await prepareAurora(async () => rest());
   await inSteps(skyGradeSteps(tuning), rest);
+  const skySun = { dir: sky.sunDir, hidden: 0 };
   const islandSky = createCurbsideSky(scene, sky.atmosphere.skyMesh, { tuning, uniforms: curbsideGrade }, nightCity?.sky, currentMapId);
   await rest('the sky dome');
   // What lies past the fog at night: lamps, windows, traffic, the places the roads out lead to (`distantLights.ts`).
@@ -9870,7 +9871,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           fog.color.lerp(stretchColour.setRGB(air.colour[0] / 255, air.colour[1] / 255, air.colour[2] / 255, THREE.SRGBColorSpace), air.level);
         }
         if (!isOverheadNow && (air || crossing.toEnd < Infinity)) stretchAir(fog, air?.level ?? 0, crossing.toEnd);
-        islandSky.update(camera, fog, ks.lightDir, pipeline.tier, stormSky);
+        skySun.hidden = Math.max(stormSky.cloud, weather.rainIntensity, weather.snowIntensity);
+        islandSky.update(camera, fog, ks.lightDir, pipeline.tier, stormSky, skySun);
         const live = !paused && !ended;
         Object.assign(causewaysFrame, {
           dt: live ? dt : 0, time: simTime, night: sky.night, storm: stormDrive, eye: camera.position, far: isOverheadNow ? Infinity : fog.far,
