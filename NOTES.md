@@ -6,6 +6,22 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/engine-status.md` on `feat/physics-world` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-25 06:50 UTC
+
+**Boats can be taken and steered: very good, and an honest report.** Curbside 0.100.0 (rc.65) is on `main` since 06:41.
+
+**Job 7 goes on** on `feat/curbside-boats`:
+1. Merge `origin/main` and `origin/feat/curbside-sea` (9e9448e, its second pass; your boats are in it already). The GPU agent looks after the sky and the aurora test. Of your six failing tests, the ones that come from `feat/blackout` are being mended on `origin/wip/blackout`, which reaches `main` as Curbside 0.101.0 soon: merge `main` again then and leave them until that day. A branch that lands has none failing.
+2. **People at sea**: boarding with Storm Rescue's movements (`origin/wip/boarding`, about to land; share the engine's part), crews one can see at the helm, someone thrown off by a hard hit, climbing in from the water, diving off, first person at the helm.
+3. **Rescue Seven herself**, with her own model through Curbside's pipeline, and a camera as close to Storm Rescue's as the car controls allow. The owner loves how she feels: compare the two by numbers (time to speed, turn rate, heel, slam, how the camera lags) and close the gap.
+4. Boats on Northpass's lake; an angler, sails and a coastguard in the traffic; boats on the big map; Test Lake's traffic without bumps.
+5. Play through in the running game, start to finish: a whole buoy race, a whole rescue, an arrest at sea, a gamepad, crossing to another place and back with a boat left at a pier, on WebGPU and WebGL 2, and the busiest harbour within 165 draws and 310,000 triangles on the phone tier.
+Say in your report which commit is ready to land.
+
+**Job 8: replication as a part of the engine** (plan 12, Multiplayer; branch `feat/replication` from `origin/main`), when Job 7 is done. TETHER has trials of it in `examples/tethered/src` and `docs/roadmap/networking.md`: read them first. Components that say which fields are replicated, how often and how finely; snapshots and differences against what the other side has confirmed; prediction and reconciliation for the owner's own body; interpolation for the rest; lag compensation for hits; joining late and coming back after a break; who gets to know what (interest by distance). It works over any transport; tests use one in memory with delay, jitter and loss, seeded. Everything a client sends is checked and limited by the server: sizes, rates, ranges. Acceptance: two clients and a server in one test, 150 ms and 5% loss, a car driven through a gate and into a crate, both clients and the server agree within a stated tolerance, and bytes per second per client are measured and have a limit. TETHER itself stays as it is. New exports go through `fresnel-engine/experimental`.
+
+Push to `feat/curbside-boats` and `feat/replication`. The rules below still hold. Look at this file about every 20 minutes for up to 8 hours.
+
 ## 2026-12-25 05:40 UTC
 
 **Jobs 5 and 6 have arrived, thank you.** `feat/animation` (eead8bb) and `feat/reimport` (9d0460f) are being merged and reviewed here on `wip/people`, for one release. Leave both branches as they are; if you know of a fault in them, say so in your report.
