@@ -1,20 +1,28 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { BoatFleet, BOAT_SPECS } from '../examples/curbside-city/boats';
-import { Harbour, Helmsman, MOORINGS, pierHeight } from '../examples/curbside-city/harbour';
+import { Harbour, type HarbourInput, Helmsman, MOORINGS, pierHeight } from '../examples/curbside-city/harbour';
 import { bakeMapField, islandBounds } from '../examples/curbside-city/island/islandGround';
 import { coastDistance, sandDistance } from '../examples/curbside-city/island/islandField';
+import { terrainSteps } from '../examples/curbside-city/island/terrain';
+import { HULLS, moorings } from '../examples/curbside-city/resort/layout';
+import { allAtOnce } from '../src/index';
+import { WorldLift } from '../src/world/worldLift';
 import { graphFromMap } from '../examples/curbside-city/island/islandMap';
 import { planIslandLandmarks } from '../examples/curbside-city/island/islandModels';
 import { planSeaGames } from '../examples/curbside-city/seaGames';
 import { coastalSea } from '../examples/curbside-city/seaField';
 import type { CityMapFile } from '../src/world/cityMap';
 
-const load = (id: string) => {
+const load = (id: string, relief = false) => {
   const map = JSON.parse(readFileSync(`examples/public/assets/curbside/maps/${id}.json`, 'utf8')) as CityMapFile, graph = graphFromMap(map), field = bakeMapField(map, graph), clock = { t: 0 };
   const sea = coastalSea({ shoreAt: (x, z) => coastDistance(field, x, z), sandAt: (x, z) => sandDistance(field, x, z), quay: !!map.terrain?.sea, time: () => clock.t, chop: 0.8 });
   const input = { map, graph, sea, bounds: islandBounds(map, graph), boats: planIslandLandmarks(map).filter((p) => p.kind.startsWith('boat_')), spawn: map.places.spawn };
-  return { harbour: new Harbour(input), input, clock, sea };
+  if (relief) {
+    const lift = new WorldLift(allAtOnce(terrainSteps(map, graph, field))!);
+    Object.assign(input, { raised: (x: number, z: number) => (coastDistance(field, x, z) < 0 ? lift.height(x, z) - lift.ground(x, z) : 0), berths: moorings(map).map(({ model, x, z, rot }) => ({ x, z, rot, w: HULLS[model][0], d: HULLS[model][1] })) } satisfies Partial<HarbourInput>);
+  }
+  return { harbour: new Harbour(input), input: input as HarbourInput, clock, sea, field };
 };
 
 describe.each(['city', 'lowkey', 'palmera', 'sterling', 'testlake'])('the harbour of %s', (id) => {
@@ -86,5 +94,36 @@ describe('a pier’s planks', () => {
       last = y;
     }
     expect(last).toBe(0.75);
+  });
+});
+
+describe('the harbour of Palmera, whose piers and bridges stand high over the sea', () => {
+  const { harbour, input, field } = load('palmera', true), raised = input.raised!, { x, z } = input.spawn;
+
+  it('moors boats of every kind on the water and not in the air, clear of those that belong to the place, two of them near the start', () => {
+    expect(new Set(harbour.moorings.map((m) => m.kind)).size).toBe(5);
+    for (const m of harbour.moorings) {
+      expect(raised(m.x, m.z)).toBeLessThan(0.8);
+      expect(harbour.clearAhead(m.kind, m.x, m.z, m.yaw)).toBe(true);
+      for (const o of input.berths!) expect(Math.hypot(o.x - m.x, o.z - m.z)).toBeGreaterThan((o.w + BOAT_SPECS[m.kind].hull.beam) / 2);
+    }
+    expect(harbour.moorings.filter((m) => Math.hypot(m.x - x, m.z - z) < 350).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('lets nobody sail to where the pleasure pier or the high bridge would lift them', () => {
+    let high = 0;
+    const b = input.bounds;
+    for (let px = b.minX; px < b.maxX; px += 6) for (let pz = b.minZ; pz < b.maxZ; pz += 6) {
+      // The edge of a quay reaches a step out over the water.
+      if (raised(px, pz) < 1.2 || coastDistance(field, px, pz) > -2.5) continue;
+      high++;
+      expect(harbour.walls.resolveCircle(px, pz, 1).hit, `${px}, ${pz}`).toBe(true);
+    }
+    expect(high).toBeGreaterThan(50);
+  });
+
+  it('still has its lanes, its race and its rescue', () => {
+    expect(harbour.lanes(3).length).toBe(3);
+    expect(planSeaGames(harbour)).not.toBeNull();
   });
 });

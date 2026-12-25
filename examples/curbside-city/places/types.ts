@@ -217,6 +217,8 @@ export interface PlaceKit {
   views?: readonly Pick<import('../../../src/world/indexBatch').IndexBatch, 'view'>[];
   /** The ground it built on: nothing is planted there. */
   stands?: readonly { x: number; z: number; w: number; d: number; rot: number }[];
+  /** Boats lying at its moorings, that never sail (`HarbourInput.berths`). */
+  berths?: readonly { x: number; z: number; w: number; d: number; rot: number }[];
   /** The ground it paved, where no lawn or wood grows. */
   paved?(x: number, z: number): boolean;
   /** What shines in a wet street or on the water: packed as the engine's `packNeonSources` packs them, and where it can be seen in them. */

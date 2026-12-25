@@ -23,6 +23,8 @@ export interface BoardingShore {
   dry(x: number, z: number): boolean;
   ground(x: number, z: number): number;
   water(x: number, z: number): number;
+  /** How far over the water whoever is at (x, z) is drawn, m, on a map in relief (`HarbourInput.raised`). */
+  raised?(x: number, z: number): number;
 }
 
 /** Somebody in a hurry, who still takes their time over a high side. */
@@ -89,7 +91,7 @@ export class BoatBoarding {
   throw(model: THREE.Object3D, vx: number, vy: number, vz: number): { x: number; z: number } {
     this.stop();
     read(model, this.puppet, this.stance);
-    const { hips } = this.stance, t = airTime(hips.y - this.shore.water(hips.x, hips.z), vy) + 0.3;
+    const { hips } = this.stance, t = airTime(hips.y - this.water(hips.x, hips.z), vy) + 0.3;
     this.overboard.throw(this.stance, vx, vy, vz);
     return (this.falling = { x: hips.x + vx * t, z: hips.z + vz * t });
   }
@@ -199,7 +201,7 @@ export class BoatBoarding {
 
   private fall(dt: number, to: { x: number; z: number }): THREE.Object3D | null {
     const o = this.overboard;
-    if (o.update(dt, (x, z) => this.shore.water(x, z))) this.splash(o.at.x, o.at.z);
+    if (o.update(dt, this.water)) this.splash(o.at.x, o.at.z);
     // Up again, and on with whatever the player does.
     const k = o.wet ? THREE.MathUtils.smoothstep(o.swum, 1, 1.6) : 0;
     if (k >= 1) {
@@ -221,9 +223,12 @@ export class BoatBoarding {
     }
     return null;
   }
+  /** The boat and the water as they lie under a body that is drawn as high as the land there has it. */
+  private readonly water = (x: number, z: number): number => this.shore.water(x, z) - (this.shore.raised?.(x, z) ?? 0);
   private world(boat: Boat): void {
     const { hull, kind } = boat, { helm } = boatModel(kind);
-    this.frames.boat.set(hull.renderPosition, hull.renderQuaternion);
+    const { x, y, z } = hull.renderPosition;
+    this.frames.boat.set(P.set(x, y - (this.shore.raised?.(x, z) ?? 0), z), hull.renderQuaternion);
     this.frames.seat.set(P.set(helm.x, helm.y - this.hip, helm.z).applyMatrix4(this.frames.boat.matrix), hull.renderQuaternion);
   }
   /** Every frame where it is now. */
@@ -233,7 +238,7 @@ export class BoatBoarding {
     // Heading across the boat: inboard and out over the side, tilting with it; and the same on the level.
     const across = Q.setFromAxisAngle(UP, (-n.side * Math.PI) / 2), edge = P.set(n.side * rim.rail, rim.floor, gate).applyMatrix4(f.boat.matrix);
     f.rail.set(edge, R.copy(hull.renderQuaternion).multiply(across));
-    const x = edge.x, y = edge.y, z = edge.z, level = hull.renderYaw - (n.side * Math.PI) / 2, h = this.shore.water(x, z);
+    const x = edge.x, y = edge.y, z = edge.z, level = hull.renderYaw - (n.side * Math.PI) / 2, h = this.water(x, z);
     f.water.set(P.set(x, h, z), Q.setFromAxisAngle(UP, level));
     if (n.aboard) {
       f.pier.set(P.set(n.pier.x, this.shore.ground(n.pier.x, n.pier.z), n.pier.z), Q);
@@ -246,7 +251,7 @@ export class BoatBoarding {
     Q.setFromAxisAngle(UP, level + Math.PI);
     f.pier.set(P.set(x, n.to.y, z), Q);
     f.quay.set(P.set(n.pier.x, n.to.y, n.pier.z), Q);
-    f.sea.set(P.setFromMatrixPosition(f.edge.matrix).setY(this.shore.water(x, z)), Q);
+    f.sea.set(P.setFromMatrixPosition(f.edge.matrix).setY(h), Q);
   }
   /** On their feet somewhere: where a passage begins. */
   private standing(on: string, x: number, y: number, z: number, yaw: number): void {

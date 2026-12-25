@@ -2587,6 +2587,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const start = (custom ? undefined : place.start) ?? startPos;
   const car = new VehicleActor(scene, citySurfaceHeight, new THREE.Vector3(start.x, 0, start.z), -5);
   car.setPaintColor(0x0b6b66, 0.88);
+  /** How far over the water a quay, a pier or a bridge lifts whatever is drawn beside it, m, on a map in relief. */
+  const raisedAt = lift ? (x: number, z: number): number => ((visualParity.shoreAt?.(x, z) ?? 0) < 0 ? lift.height(x, z) - lift.ground(x, z) : 0) : undefined;
   /** What the player stands on: the street, or a pier's planks. */
   const footHeight = (x: number, z: number): number => Math.max(citySurfaceHeight(x, z), pierHeight(cityData.piers ?? [], x, z));
   const player = new CharacterActor(scene, footHeight, new THREE.Vector3(startPos.x, 0, startPos.z));
@@ -3168,7 +3170,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     // A skeleton of their own to climb in and out of boats with.
     const climber = boats && charAssets.cloneSkinned(name);
     boarding = climber ? new BoatBoarding({ rig: climber, clips: charAssets.getAnimations(name) }, {
-      dry: dryAt, ground: footHeight, water: (x, z) => curbsideSea?.field.heightAt(x, z) ?? 0,
+      dry: dryAt, ground: footHeight, water: (x, z) => curbsideSea?.field.heightAt(x, z) ?? 0, raised: raisedAt,
     }, RIDE_HIP, (x, z) => {
       curbsideSea?.splash(x, z, 0.6, 1);
       audio.playSound('splash', 0.45, { gain: 0.5, rate: 1.25 });
@@ -3587,6 +3589,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     harbour: {
       map: cityData, graph: visualParity.island.graph, sea: curbsideSea.field, bounds: islandBounds(cityData, visualParity.island.graph),
       boats: planIslandLandmarks(cityData).filter((p) => p.kind.startsWith('boat_')), spawn: cityData.places.spawn ?? { x: 0, z: 0 },
+      berths: visualParity.own?.berths, raised: raisedAt,
     },
     saved: storySave.boats,
     traffic: pipeline.tier === 'phone' ? 2 : 3,
@@ -7199,10 +7202,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           helm = { throttle: c.throttle, steer: c.steer, boost: 'boost' in c && !!c.boost };
         }
         boats.step(dt, helm);
-        // By sea the police come in a launch.
-        const afloat = boats.aboard ? boats.aboard.hull.position : playerSwimming ? player.position : null;
-        const slow = boats.aboard ? Math.hypot(boatSim.vx, boatSim.vz) : 0;
-        if (boats.pursue(dt, afloat && !custody ? { x: afloat.x, z: afloat.z, speed: slow } : null, wantedDirector.stars > 0) && !autoDemo) startArrest();
+        // By sea the police come in a launch, and go home once nobody is there to be had.
+        const { x, z } = boats.aboard?.hull.position ?? (onFoot ? player : car).position, speed = boats.aboard ? Math.hypot(boatSim.vx, boatSim.vz) : 0;
+        if (boats.pursue(dt, custody ? null : { x, z, speed }, wantedDirector.stars > 0 && (!!boats.aboard || playerSwimming)) && !autoDemo) startArrest();
       }
       const atHelm = boats?.aboard ?? null;
 
@@ -7249,7 +7251,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         collision,
       );
       if (onFoot && waterQuery && (playerSwimming || playerWading)) {
-        player.position.y = standHeight(waterQuery, 0, player.position.x, player.position.z, 0);
+        player.position.y = standHeight(waterQuery, 0, player.position.x, player.position.z, 0) - (raisedAt?.(player.position.x, player.position.z) ?? 0);
         player.group.position.y = player.position.y;
       } else {
         // CharacterActor already positions the body on ramps and in jumps. Only water offsets its parent.

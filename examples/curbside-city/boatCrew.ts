@@ -26,6 +26,8 @@ export interface BoatCrewOptions {
   water(x: number, z: number): number;
   /** Depth of the bottom, m. */
   depth(x: number, z: number): number;
+  /** How far over the water whoever is at (x, z) would be drawn, m (`HarbourInput.raised`). */
+  sunk?(x: number, z: number): number;
   /** The `Ride` clip's hips over its root, m. */
   hip: number;
   range: number;
@@ -43,6 +45,8 @@ export class BoatCrew {
   private readonly afloat: Swimmer[] = [];
 
   constructor(private readonly o: BoatCrewOptions) {}
+  /** The water where it has to be asked for, for a body to be drawn at its surface. */
+  private readonly water = (x: number, z: number): number => this.o.water(x, z) - (this.o.sunk?.(x, z) ?? 0);
 
   /** How many are in the water. */
   get swimming(): number { return this.afloat.length; }
@@ -102,7 +106,7 @@ export class BoatCrew {
         s.look = 2;
         way.yaw = this.ashore(way.at.x, way.at.z, way.yaw);
       }
-      if (way.update(dt, o.water, !s.waits && o.depth(way.at.x, way.at.z) > 1.1 ? 1.1 : 0, s.waits || way.swum < 6 ? 1 : 0)) o.splash?.(way.at.x, way.at.z);
+      if (way.update(dt, this.water, !s.waits && o.depth(way.at.x, way.at.z) > 1.1 ? 1.1 : 0, s.waits || way.swum < 6 ? 1 : 0)) o.splash?.(way.at.x, way.at.z);
       s.puppet.pose(way.stance, dt);
       s.puppet.rig.updateMatrixWorld(true);
       s.body.root.position.set(way.stance.hips.x, way.stance.hips.y - s.puppet.hipHeight, way.stance.hips.z);
@@ -131,6 +135,7 @@ export class BoatCrew {
   private place(boat: Boat, body: CrewBody): void {
     const { hull } = boat, { helm } = boatModel(boat.kind);
     hull.toWorld(P.set(helm.x, helm.y - this.o.hip, helm.z), body.root.position);
+    body.root.position.y -= this.o.sunk?.(body.root.position.x, body.root.position.z) ?? 0;
     body.root.quaternion.copy(hull.renderQuaternion);
     body.root.updateMatrixWorld(true);
   }

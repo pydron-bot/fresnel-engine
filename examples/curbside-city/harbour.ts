@@ -21,6 +21,13 @@ export interface HarbourInput {
   boats: readonly { x: number; z: number; heading: number }[];
   /** Near whom at least a few must lie. */
   spawn: { x: number; z: number };
+  /** Boats that are part of the place and never sail (`PlaceKit.berths`): nobody goes through them. */
+  berths?: readonly { x: number; z: number; w: number; d: number; rot: number }[];
+  /**
+   * How far over the bare ground, here the water, whatever is at (x, z) is drawn, m: on a map in relief a quay, a pier
+   * and a high bridge carry what is on them, and what comes near. 0 out on the water.
+   */
+  raised?: (x: number, z: number) => number;
 }
 interface Pier { x: number; z: number; rot: number; length: number; width: number }
 
@@ -40,6 +47,11 @@ export function pierHeight(piers: readonly Pier[], x: number, z: number): number
   return 0;
 }
 
+/** A pier or a road this high over the water, m, has nobody alongside: they stay clear of all it would lift. */
+const HIGH = 0.8;
+/** Two boats at least within this of where people start, m, where there is water. */
+const NEAR_START = 350;
+
 /** The shortest way worth sailing up and down, m. */
 const SHORTEST = 120;
 
@@ -54,16 +66,35 @@ export class Harbour {
 
   constructor(readonly input: HarbourInput) {
     const { map, graph, sea, bounds: b } = input;
+    /** How far from its middle a thing `half` m wide keeps boats off, that runs `long` m along (dx, dz) about (x, z). */
+    const keeps = (x: number, z: number, dx: number, dz: number, long: number, half: number): number => {
+      const { raised } = input;
+      let most = half;
+      if (raised) for (const k of [-0.5, -0.25, 0, 0.25, 0.5]) {
+        const mx = x + dx * long * k, mz = z + dz * long * k, high = raised(mx, mz) >= HIGH;
+        for (const side of [1, -1]) {
+          const beside = (out: number): number => raised(mx - dz * out * side, mz + dx * out * side);
+          let out = half;
+          // Off land too, where the road itself is over the shore.
+          if (high || beside(half + 1) >= HIGH) while (out < half + 20 && beside(out) > 0.05) out += 0.5;
+          most = Math.max(most, out);
+        }
+      }
+      return most;
+    };
     ((map.piers ?? []) as readonly Pier[]).forEach((p, i) => {
-      const mid = (p.length - 1) / 2;
-      this.walls.addOrientedBox(`pier-${i}`, p.x + Math.sin(p.rot) * mid, p.z + Math.cos(p.rot) * mid, p.width, p.length + 1, p.rot, 'solid', 3, 0);
+      const mid = (p.length - 1) / 2, s = Math.sin(p.rot), c = Math.cos(p.rot), x = p.x + s * mid, z = p.z + c * mid, half = keeps(x, z, s, c, p.length - 1, p.width / 2);
+      this.walls.addOrientedBox(`pier-${i}`, x, z, half * 2, p.length + 1 + (half * 2 - p.width), p.rot, 'solid', 3, 0);
     });
+    (input.berths ?? []).forEach((o, i) => this.walls.addOrientedBox(`berth-${i}`, o.x, o.z, o.w, o.d, o.rot, 'solid', 3, 0));
     // Roads on the water lie low: nobody sails under them.
     graph.edges.forEach((e, k) => {
       for (let i = 1; i < e.xs.length; i++) {
         const ax = e.xs[i - 1], az = e.zs[i - 1], dx = e.xs[i] - ax, dz = e.zs[i] - az, l = Math.hypot(dx, dz);
-        if (l < 0.01 || Math.max(sea.depthAt(ax, az), sea.depthAt(ax + dx / 2, az + dz / 2), sea.depthAt(ax + dx, az + dz)) <= 0) continue;
-        this.walls.addOrientedBox(`road-${k}-${i}`, ax + dx / 2, az + dz / 2, e.width, l + 1, Math.atan2(dx, dz), 'solid', 3, 0);
+        if (l < 0.01) continue;
+        const half = keeps(ax + dx / 2, az + dz / 2, dx / l, dz / l, l, e.width / 2);
+        if (half === e.width / 2 && Math.max(sea.depthAt(ax, az), sea.depthAt(ax + dx / 2, az + dz / 2), sea.depthAt(ax + dx, az + dz)) <= 0) continue;
+        this.walls.addOrientedBox(`road-${k}-${i}`, ax + dx / 2, az + dz / 2, 2 * half, l + 1, Math.atan2(dx, dz), 'solid', 3, 0);
       }
     });
     this.cols = Math.max(1, Math.floor((b.maxX - b.minX) / CELL));
@@ -208,7 +239,7 @@ export class Harbour {
     if (x - length < b.minX || z - length < b.minZ || x + length > b.maxX || z + length > b.maxZ) return false;
     for (const k of [-0.5, -0.25, 0, 0.25, 0.5]) {
       const px = x + Math.sin(yaw) * length * k, pz = z + Math.cos(yaw) * length * k;
-      if (sea.depthAt(px, pz) < draft + 0.25 || this.walls.resolveCircle(px, pz, beam / 2 + 0.1).hit) return false;
+      if (sea.depthAt(px, pz) < draft + 0.25 || (this.input.raised?.(px, pz) ?? 0) > HIGH || this.walls.resolveCircle(px, pz, beam / 2 + 0.1).hit) return false;
     }
     return this.moorings.every((m) => Math.hypot(m.x - x, m.z - z) > (BOAT_SPECS[m.kind].hull.length + length) / 2 + 1);
   }
@@ -236,18 +267,27 @@ export class Harbour {
       return true;
     };
     for (const b of boats) put(b.x, b.z, b.heading);
-    const piers = [...((map.piers ?? []) as readonly Pier[])].sort((a, b) => Math.hypot(a.x - spawn.x, a.z - spawn.z) - Math.hypot(b.x - spawn.x, b.z - spawn.z));
-    for (const p of piers) for (const side of [1, -1]) for (let d = p.length - 3; d > 4; d -= 7) {
-      const out = p.width / 2 + BOAT_SPECS[next()].hull.beam / 2 + 0.6;
-      if (put(p.x + Math.sin(p.rot) * d + Math.cos(p.rot) * out * side, p.z + Math.cos(p.rot) * d - Math.sin(p.rot) * out * side, p.rot)) break;
-    }
-    // No pier, or none with room: off the shore nearest to where people start, near enough to wade to.
-    for (let r = 20; r <= 900 && this.moorings.length < KINDS.length; r += 8) for (let a = 0; a < 48 && this.moorings.length < KINDS.length; a++) {
-      const x = spawn.x + Math.sin((a / 48) * 2 * Math.PI) * r, z = spawn.z + Math.cos((a / 48) * 2 * Math.PI) * r, d = sea.depthAt(x, z);
-      if (d < 0.6 || d > 2.6) continue;
-      const gx = sea.depthAt(x + 1, z) - sea.depthAt(x - 1, z), gz = sea.depthAt(x, z + 1) - sea.depthAt(x, z - 1);
-      put(x, z, Math.atan2(-gz, gx));
-    }
+    const far = (p: { x: number; z: number }): number => Math.hypot(p.x - spawn.x, p.z - spawn.z), near = (): number => this.moorings.filter((m) => far(m) < NEAR_START).length;
+    // Off the shore nearest to where people start, near enough to wade to.
+    const wade = (reach: number, enough: () => boolean): void => {
+      for (let r = 20; r <= reach && !enough(); r += 8) for (let a = 0; a < 48 && !enough(); a++) {
+        const x = spawn.x + Math.sin((a / 48) * 2 * Math.PI) * r, z = spawn.z + Math.cos((a / 48) * 2 * Math.PI) * r, d = sea.depthAt(x, z);
+        if (d < 0.6 || d > 2.6) continue;
+        const gx = sea.depthAt(x + 1, z) - sea.depthAt(x - 1, z), gz = sea.depthAt(x, z + 1) - sea.depthAt(x, z - 1);
+        put(x, z, Math.atan2(-gz, gx));
+      }
+    };
+    const alongside = (p: Pier): void => {
+      for (const side of [1, -1]) for (let d = p.length - 3; d > 4; d -= 7) {
+        const out = p.width / 2 + BOAT_SPECS[next()].hull.beam / 2 + 0.6;
+        if (put(p.x + Math.sin(p.rot) * d + Math.cos(p.rot) * out * side, p.z + Math.cos(p.rot) * d - Math.sin(p.rot) * out * side, p.rot)) break;
+      }
+    };
+    const piers = [...((map.piers ?? []) as readonly Pier[])].sort((a, b) => far(a) - far(b));
+    for (const p of piers) if (far(p) < NEAR_START) alongside(p);
+    if (near() < 2) wade(NEAR_START, () => near() >= 2);
+    for (const p of piers) if (far(p) >= NEAR_START) alongside(p);
+    wade(900, () => this.moorings.length >= KINDS.length);
   }
 }
 

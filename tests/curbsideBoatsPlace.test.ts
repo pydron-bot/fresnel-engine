@@ -59,6 +59,52 @@ describe('boats that belong to a place', () => {
     for (let i = 0; i < 60; i++) p.pursue(1 / 60, null, false);
     expect(p.fleet.boats.length).toBe(n - 1);
   });
+
+  it('the launch doesn’t vanish before the eyes of somebody who climbs ashore: it sails away, and goes when it is far', () => {
+    const p = place('lowkey'), at = p.race!.start, who = { x: at.x, z: at.z, speed: 8 };
+    for (let i = 0; i < 60 * 20; i++) {
+      p.pursue(1 / 60, who, true);
+      p.step(1 / 60);
+    }
+    const launch = p.fleet.boats[p.fleet.boats.length - 1], away = () => Math.hypot(launch.hull.position.x - at.x, launch.hull.position.z - at.z), near = away();
+    expect(launch.kind).toBe('police');
+    expect(near).toBeLessThan(200);
+    let seconds = 0;
+    for (; seconds < 240 && p.fleet.boats.includes(launch); seconds += 1 / 60) {
+      p.pursue(1 / 60, who, false);
+      p.step(1 / 60);
+    }
+    expect(seconds).toBeGreaterThan(5);
+    expect(away()).toBeGreaterThan(near + 100);
+  });
+
+  it('a boat that sank lies at its berth again another day, and strays don’t pile up', () => {
+    const p = place('lowkey'), kinds = (c: CurbsideBoats) => (JSON.parse(JSON.stringify(c.save())) as { kind: string }[]).map((b) => b.kind).sort(), all = kinds(p), lost = p.fleet.boats.findIndex((b) => b.kind === 'jetski');
+    p.fleet.boats.splice(lost, 1);
+    expect(kinds(p)).not.toEqual(all);
+    expect(kinds(place('lowkey', p.save()))).toEqual(all);
+    const at = p.race!.start;
+    for (let i = 0; i < 6; i++) p.fleet.add('fishing', at.x + i * 25, at.z, 0);
+    const own = all.filter((k) => k === 'fishing').length;
+    expect(kinds(place('lowkey', p.save())).filter((k) => k === 'fishing').length).toBeLessThanOrEqual(own + 1);
+  });
+
+  it('a boat on fire is seen to burn, one that is hurt smokes, and a whole one does neither', () => {
+    const p = place('lowkey'), at = p.race!.start, b = p.fleet.add('speedboat', at.x, at.z, 0), eye = new Vector3(at.x, 4, at.z - 20);
+    const puffs = () => {
+      let smoke = 0, flames = 0;
+      const spray = { emit: (o: { rgb?: { r: number; b: number } }) => void (o.rgb!.r > 0.9 && o.rgb!.b < 0.2 ? flames++ : smoke++) };
+      for (let i = 0; i < 120; i++) p.draw(1 / 20, eye, 0, spray);
+      return { smoke, flames };
+    };
+    expect(puffs()).toEqual({ smoke: 0, flames: 0 });
+    b.health = b.spec.health * 0.2;
+    const hurt = puffs();
+    expect(hurt.smoke).toBeGreaterThan(10);
+    expect(hurt.flames).toBe(0);
+    b.burning = 1;
+    expect(puffs().flames).toBeGreaterThan(50);
+  });
 });
 
 it('the shark leaves whoever is beside a boat alone, and is no quicker for somebody far out', () => {
