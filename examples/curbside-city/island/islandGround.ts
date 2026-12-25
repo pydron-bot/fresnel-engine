@@ -142,12 +142,12 @@ function ruralTexture(f: IslandField): THREE.DataTexture {
   return tex;
 }
 
-/** `foamLace`. */
-function foamLace(w: N): N {
+/** `foamLace`: calm high-frequency stipple at night so open water never reads as scattered white confetti. */
+function foamLace(w: N, night: N): N {
   const t = worldLight.time;
-  const a = ubNoise(w.mul(1.9).add(vec2(t.mul(0.31), t.mul(-0.17))));
-  const b = ubNoise(w.mul(4.3).sub(vec2(t.mul(0.23), t.mul(0.29))).add(11));
-  return smoothstep(0.32, 0.72, a.mul(0.65).add(b.mul(0.35)));
+  const a = ubNoise(w.mul(1.85).add(vec2(t.mul(0.31), t.mul(-0.17))));
+  const b = ubNoise(w.mul(4.1).sub(vec2(t.mul(0.23), t.mul(0.29))).add(11));
+  return smoothstep(0.28, 0.76, a.mul(mix(0.65, 0.88, night)).add(b.mul(mix(0.35, 0.12, night))));
 }
 
 /**
@@ -162,14 +162,14 @@ const nightLights = TSL.Fn(([w, off, n, v, waves]: [N, N, N, N, N]): N => {
   // Wavelets, longer across the view with distance so that they do not turn to grain.
   const long = ubNoise(w.mul(vec2(0.55, 0.62)).sub(vec2(t.mul(0.3), t.mul(-0.35)))).toVar();
   const rip = long.toVar();
-  const fleck = smoothstep(0.52, 0.78, long).toVar();
-  // Close by, light on ripples is a net of thin bright threads that comes and goes, not patches.
+  const fleck = smoothstep(0.46, 0.82, long).toVar();
+  // Close by, keep moonlight ribbons smooth and continuous rather than high-frequency confetti specks.
   If(fine.greaterThan(0), () => {
-    const a = ubNoise(w.mul(vec2(2.9, 3.3)).add(vec2(t.mul(0.7), t.mul(-0.4)))).toVar();
-    const b = ubNoise(w.mul(7.3).sub(vec2(t.mul(0.5), t.mul(0.65)))).toVar();
-    const threads = float(1).sub(smoothstep(0.02, 0.12, abs(a.sub(long)))).mul(smoothstep(0.5, 0.78, b));
+    const a = ubNoise(w.mul(vec2(1.9, 2.2)).add(vec2(t.mul(0.55), t.mul(-0.32)))).toVar();
+    const b = ubNoise(w.mul(2.8).sub(vec2(t.mul(0.4), t.mul(0.5)))).toVar();
+    const threads = float(1).sub(smoothstep(0.05, 0.28, abs(a.sub(long)))).mul(smoothstep(0.34, 0.8, b));
     rip.assign(mix(long, a.add(long).mul(0.5), fine));
-    fleck.assign(mix(fleck, threads, fine));
+    fleck.assign(mix(fleck, threads, fine.mul(0.7)));
   });
   const moon = seaHorizon.light;
   const back = reflect(v.negate(), normalize(n.add(vec3(rip.sub(0.5).mul(0.24), 0, waves.sub(0.5).mul(0.24))))).toVar();
@@ -178,10 +178,10 @@ const nightLights = TSL.Fn(([w, off, n, v, waves]: [N, N, N, N, N]): N => {
   const rise = back.y.sub(moon.y).toVar();
   const ahead = step(0, back.x.mul(moon.x).add(back.z.mul(moon.z)));
   const path = exp(side.mul(side).mul(-40).sub(rise.mul(rise).mul(7))).mul(ahead).mul(step(0.02, moon.y));
-  const sum = vec3(0.5, 0.64, 0.95).mul(path).mul(fleck.mul(0.62).add(0.05)).toVar();
+  const sum = vec3(0.5, 0.64, 0.95).mul(path).mul(fleck.mul(0.42).add(0.06)).toVar();
   If(off.lessThan(20).and(flat.lessThan(80)), () => {
     const q = w.add(vec2(rip.sub(0.5).mul(1.3), waves.sub(0.5).mul(1.3)));
-    sum.addAssign(worldLight.lampColor.mul(min(lampGlints(q), 1.2)).mul(fleck.mul(0.75).add(0.3)));
+    sum.addAssign(worldLight.lampColor.mul(min(lampGlints(q), 0.55)).mul(fleck.mul(0.45).add(0.28)));
   });
   If(seaHorizon.clear.greaterThan(0.02), () => {
     const to = w.sub(cameraPosition.xz).div(max(flat, 0.1));
@@ -189,7 +189,7 @@ const nightLights = TSL.Fn(([w, off, n, v, waves]: [N, N, N, N, N]): N => {
     const column = ubNoise(vec2(angle.mul(46).add(rip.mul(0.5)), 3.7)).mul(0.6).add(ubNoise(vec2(angle.mul(131).add(rip), 9.1)).mul(0.4)).toVar();
     const reachIn = smoothstep(45, 220, flat);
     const tint = mix(vec3(1, 0.56, 0.24), vec3(0.6, 0.62, 1), smoothstep(0.5, 0.6, ubNoise(vec2(angle.mul(23), 21.5))));
-    sum.addAssign(tint.mul(smoothstep(0.42, 0.9, column)).mul(reachIn).mul(fleck.mul(0.45).add(0.18)).mul(seaHorizon.clear).mul(0.28));
+    sum.addAssign(tint.mul(smoothstep(0.42, 0.9, column)).mul(reachIn).mul(fleck.mul(0.28).add(0.14)).mul(seaHorizon.clear).mul(0.26));
   });
   return sum;
 });
@@ -327,11 +327,12 @@ export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: str
     }).Else(() => {
       const day = float(1).sub(night);
       const c = vec3(landC).toVar();
-      const wetSand = srgb(0.76, 0.66, 0.47);
+      const wetSand = srgb(0.76, 0.66, 0.47).mul(mix(vec3(1), vec3(0.23, 0.26, 0.32), night));
       const sheen = float(0).toVar();
       If(seaK.lessThan(1), () => {
         const ripple = sin(dot(w, vec2(0.83, 0.55)).mul(4).add(ubNoise(w.mul(0.35)).mul(6))).mul(0.5).add(0.5);
-        const dry = srgb(0.93, 0.84, 0.6).mul(float(0.93).add(ubNoise(w.mul(1.7).add(vec2(0, ubNoise(w.mul(0.4)).mul(3)))).mul(0.07)).add(ripple.mul(0.03)));
+        // Darken beach sand material itself at night so it stops glowing chalk-white (exposure untouched).
+        const dry = srgb(0.93, 0.84, 0.6).mul(float(0.93).add(ubNoise(w.mul(1.7).add(vec2(0, ubNoise(w.mul(0.4)).mul(3)))).mul(0.07)).add(ripple.mul(0.03))).mul(mix(vec3(1), vec3(0.3, 0.32, 0.38), night));
         const rim = float(1).sub(smoothstep(1.5, 4.5, coast));
         const beach = max(smoothstep(px.negate(), px, sand), rim).toVar();
         // Away from the beach the shore is rock, green and dark where the water reaches.
@@ -398,10 +399,11 @@ export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: str
             wakeFoam.assign(crest.mul(smoothstep(0.42, 0.84, chopA.mul(0.55).add(chopB.mul(0.45)))).mul(0.52));
           });
         });
-        // The foam they leave (`WaterWakes`): soft aerated seafoam under a lacy bubble net so thick trails never read as
-        // flat opaque white paint; both tint down naturally at night with the water.
+        // The foam they leave (`WaterWakes`): by day a crisp lacy net over aerated water; at night a clearly visible
+        // soft grey-blue continuous wake ribbon following the car (never glowing white, never sparse confetti).
         const spume = float(wakeFoam).toVar();
-        const airTint = mix(srgb(0.48, 0.72, 0.74), srgb(0.07, 0.1, 0.15), night).toVar();
+        const wakeRibbon = float(wakeFoam.mul(0.55)).toVar();
+        const airTint = mix(srgb(0.48, 0.72, 0.74), srgb(0.24, 0.3, 0.39), night).toVar();
         If(islandWake.foamOn.greaterThan(0), () => {
           const far = abs(w.sub(islandWake.foamCenter)).toVar();
           const inside = float(1).sub(smoothstep(0.36, 0.48, max(far.x, far.y).div(islandWake.foamSpan)));
@@ -418,23 +420,31 @@ export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: str
             const strings = float(1).sub(smoothstep(0.01, 0.14, abs(large.sub(small)))).mul(smoothstep(0.28, 0.64, bubbles)).mul(smoothstep(0.02, 0.45, cover)).mul(0.48);
             const thick = smoothstep(0.04, 0.65, cover);
             spume.assign(max(spume, max(froth.mul(smoothstep(0, 0.18, cover)).mul(0.88), strings).mul(mix(0.62, 1, thick))));
-            const aerated = clamp(left.g.mul(inside).mul(0.6).add(smoothstep(0.03, 0.48, cover).mul(large.mul(0.45).add(0.15)).mul(0.42)), 0, 0.72);
-            sea.assign(mix(sea, sea.mul(0.65).add(airTint.mul(0.42)), aerated));
+            const softSheet = smoothstep(0.03, 0.52, cover).mul(large.mul(0.32).add(0.68)).mul(inside);
+            wakeRibbon.assign(max(wakeRibbon, softSheet));
+            const aerated = clamp(left.g.mul(inside).mul(0.62).add(softSheet.mul(0.48)), 0, 0.78);
+            sea.assign(mix(sea, sea.mul(mix(0.65, 0.52, night)).add(airTint.mul(mix(0.42, 0.68, night))), aerated));
           });
         });
-        const lace = foamLace(w).toVar();
+        const lace = foamLace(w, night).toVar();
         const offW = off.add(ubNoise(w.mul(0.045)).sub(0.5).mul(4.0)).add(ubNoise(w.mul(0.13).add(3.1)).sub(0.5).mul(1.1));
         const u = fract(offW.div(WAVE_SPACING).add(wave));
         const breakK = smoothstep(-26, -8, coast).mul(float(1).sub(smoothstep(-1, 0.5, coast))).mul(mix(0.25, 1, beachK));
         const face = smoothstep(0.88, 0.99, u).mul(float(1).sub(smoothstep(0.99, 1, u))).mul(mix(0.42, 1, lace));
         const trail = float(1).sub(smoothstep(0, 0.22, u));
-        const breakers = face.mul(0.85).add(trail.mul(0.62).mul(lace)).mul(breakK).mul(smoothstep(0.25, 0.62, ubNoise(w.mul(0.11).add(vec2(time.mul(0.05), 0)))));
-        const lip = float(1).sub(smoothstep(0, beachK.mul(0.75).add(0.55), edge.sub(coast))).mul(mix(0.28, 0.88, lace));
-        const left = select(wave.greaterThan(0.2), float(1).sub(smoothstep(0, 2.8, edge.sub(coast))).mul(lace).mul(float(1).sub(smoothstep(0.36, 0.88, wave))).mul(beachK).mul(0.78), float(0));
-        const surf = float(1).sub(smoothstep(0, 2.2, off)).mul(lace).mul(float(1).sub(beachK)).mul(0.52);
-        const foam = clamp(max(max(max(breakers, lip), max(left, surf)), spume), 0, 1).toVar();
-        const foamTint = mix(srgb(0.93, 0.97, 0.96), srgb(0.17, 0.21, 0.28), night);
-        sea.assign(mix(sea, foamTint, foam.mul(mix(0.84, 0.6, night))));
+        const breakers = face.mul(0.85).add(trail.mul(0.62).mul(lace)).mul(breakK).mul(smoothstep(0.25, 0.62, ubNoise(w.mul(0.11).add(vec2(time.mul(0.05), 0))))).mul(mix(1, 0.45, night));
+        const lip = float(1).sub(smoothstep(0, beachK.mul(0.75).add(0.55), edge.sub(coast))).mul(mix(0.28, 0.88, lace)).mul(mix(1, 0.72, night));
+        const left = select(wave.greaterThan(0.2), float(1).sub(smoothstep(0, 2.8, edge.sub(coast))).mul(lace).mul(float(1).sub(smoothstep(0.36, 0.88, wave))).mul(beachK).mul(mix(0.78, 0.5, night)), float(0));
+        const surf = float(1).sub(smoothstep(0, 2.2, off)).mul(lace).mul(float(1).sub(beachK)).mul(mix(0.52, 0.36, night));
+        const shoreFoam = clamp(max(max(breakers, lip), max(left, surf)), 0, 1).toVar();
+        const foam = clamp(max(shoreFoam, spume), 0, 1).toVar();
+        // Keep distant shoreline surf calm at night; lift the car's own wake to a soft moonlit grey-blue ribbon.
+        const shoreTint = mix(srgb(0.93, 0.97, 0.96), srgb(0.16, 0.2, 0.26), night);
+        sea.assign(mix(sea, shoreTint, shoreFoam.mul(mix(0.82, 0.52, night))));
+        const wakeNight = srgb(0.32, 0.39, 0.48);
+        const wakeTint = mix(srgb(0.93, 0.97, 0.96), wakeNight, night);
+        sea.assign(mix(sea, wakeTint, wakeRibbon.mul(night).mul(0.72)));
+        sea.assign(mix(sea, mix(srgb(0.94, 0.98, 0.97), srgb(0.38, 0.46, 0.56), night), spume.mul(mix(0.84, 0.68, night))));
         const n = normalize(vec3(waves.sub(0.5).mul(0.3).sub(wake.x.mul(2)), 1, ubNoise(w.mul(0.5).add(time.mul(0.3))).sub(0.5).mul(0.3).sub(wake.y.mul(2)))).toVar();
         // At night a coast town's water is its dark mirror, whatever the moon would make of it.
         if (shore) sea.mulAssign(mix(vec3(1), vec3(0.2, 0.25, 0.42), night));
