@@ -58,12 +58,13 @@ export function planSearchlights(
  * along where the lamp points, 2 m above it, and the lamp's own glare. `k` is the original's SEARCHLIGHTS tuning (1).
  * Optional `rain` (0..1) adds subtle atmospheric scatter to the beam haze on rainy nights (0 keeps exact 1:1 output).
  */
-export function drawSearchlights(g: FlatGlows, shapes: WorldFxShapes, lights: readonly SearchlightSpec[], time: number, night: number, k = 1, rain = 0): void {
+export function drawSearchlights(g: FlatGlows, shapes: WorldFxShapes, lights: readonly SearchlightSpec[], time: number, night: number, k = 1, rain = 0, power?: (x: number, z: number) => boolean): void {
   if (night < 0.05) return;
   const rClamped = rain > 0 ? Math.min(1, rain) : 0;
   const beamW = 16 * (1 + 0.25 * rClamped);
   const scatter = 1 + 0.35 * rClamped;
   for (const s of lights) {
+    if (power && !power(s.x, s.z)) continue;
     const h = searchlightHeading(s, time);
     const b = 0.3 * night * k * scatter;
     const r = SEARCHLIGHT_REACH * 0.5;
@@ -152,7 +153,7 @@ export class Fireworks {
       const a = 1.4 * k;
       g.addFlat(d[o], d[o + 1], d[o + 2], 0, 9, 9, d[o + 3] * a, d[o + 4] * a, d[o + 5] * a, shapes.disc);
       const q = k * (0.35 + 0.45 * wetness);
-      g.addFlat(d[o], 0.06, d[o + 2], 0, 22, 22, d[o + 3] * q, d[o + 4] * q, d[o + 5] * q, shapes.disc);
+      g.addFlat(d[o], 0.11, d[o + 2], 0, 22, 22, d[o + 3] * q, d[o + 4] * q, d[o + 5] * q, shapes.disc);
     }
   }
 }

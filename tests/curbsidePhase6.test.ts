@@ -3,7 +3,7 @@
  * rain / snow meshes and the wet streets, snow only on Northridge, the rain's light, the see-through picks the
  * buildings (and Northridge's crowns), night-only effects cost nothing by day, and the water field's body caps.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three/webgpu';
 import {
   CAR_REACH,
@@ -14,18 +14,17 @@ import {
   aimSeeThrough,
   applySeeThrough,
   canopyUniform,
-  drawWaterRings,
   rainAfterSky,
   rainBeforeSky,
   rainLight,
   seeThroughOn,
   seeThroughUniforms,
   snowShareFor,
-  splashSpray,
+  sprayLight,
   waterBodyCap,
   type SoftEmit,
 } from '../examples/curbside-city/curbsidePhase6';
-import { SNOW_SHARE, WATER_DISTURBER_CAPS, WeatherSystem } from '../src/index';
+import { createSkyState, sampleSky, SNOW_SHARE, WATER_DISTURBER_CAPS, WeatherSystem } from '../src/index';
 import { planSteamVents } from '../src/kits/urban/index';
 import { fx } from '../src/webgpu/core/shaderfx';
 import { readFileSync } from 'node:fs';
@@ -35,6 +34,7 @@ import { graphFromMap } from '../examples/curbside-city/island/islandMap';
 import { bakeMapField } from '../examples/curbside-city/island/islandGround';
 import { coastDistance } from '../examples/curbside-city/island/islandField';
 import { waterAt as islandWaterAt } from '../examples/curbside-city/island/islandBuoys';
+import { islandWake } from '../examples/curbside-city/island/ubTsl';
 
 /** A seeded stream (mulberry32). */
 function seeded(seed: number): () => number {
@@ -60,6 +60,10 @@ class CountingFx implements SoftEmit {
     this.last = o;
   }
 }
+
+/** A saloon at (x, z) heading `yaw` at `speed` m/s. */
+const car = (w: CurbsidePhase6World, id: string, x: number, z: number, yaw: number, speed: number): boolean =>
+  w.addCar(id, x, z, yaw, Math.sin(yaw) * speed, Math.cos(yaw) * speed, 4.6, 1.9, 1.35, 0.78);
 
 describe('CurbsideWeather: the original cycle runs by itself', () => {
   it('starts dry, rains within the first dry spell (110–210 s), eases in over 7 s and wets the streets behind it', () => {
@@ -268,17 +272,15 @@ describe('Night-only and water-only effects cost nothing otherwise', () => {
     expect(fxs.last!.sizeEnd).toBeGreaterThanOrEqual(4.2);
   });
 
-  it('the world effects add no meshes of their own; rings and spray only with bodies on the water', () => {
+  it('the world effects add no meshes of their own; foam and spray only with bodies on the water', () => {
     const fxs = new CountingFx();
     const world = new CurbsidePhase6World({ mapId: 'city', seed: 1337, tier: 'phone', particles: fxs, waterAt: null });
     expect(world.meshes.length).toBe(0);
     world.beginBodies();
-    expect(world.addBody('player', 0, 0.35, 0, 0.55, 1)).toBe(false);
+    expect(world.addSwimmer('player', 0, 0, 0, 1)).toBe(false);
     world.frame({ dt: 0.016, time: 1, night: 0, tier: 'phone', particleScale: 0.5, view, focusX: 0, focusZ: 0, windX: 1, windZ: 0 });
     expect(fxs.n).toBe(0);
-    const rings: number[] = [];
-    world.glows({ addFlat: () => rings.push(1) }, view);
-    expect(rings.length).toBe(0);
+    expect(world.wakes).toBe(null);
   });
 
   it('the rain and snow meshes are hidden when dry', () => {
@@ -300,8 +302,8 @@ describe('Bodies on the water', () => {
       expect(waterBodyCap(tier)).toBe(WATER_DISTURBER_CAPS[tier]);
       const world = new CurbsidePhase6World({ mapId: 'lowkey', seed: 1, tier, particles: new CountingFx(), waterAt: (x) => sea(x) });
       world.beginBodies();
-      for (let i = 0; i < 40; i++) world.addBody(`b${i}`, 12 + (i % 8), 0.5, Math.floor(i / 8) * 3, 1.45, 3);
-      expect(world.addBody('dry', 0, 0.5, 0, 1.45, 3)).toBe(false);
+      for (let i = 0; i < 40; i++) car(world, `b${i}`, 12 + (i % 8), Math.floor(i / 8) * 3, 0, 0);
+      expect(car(world, 'dry', 0, 0, 0, 0)).toBe(false);
       world.frame({ dt: 1 / 60, time: 0, night: 0, tier, particleScale: 1, view, focusX: 15, focusZ: 5, windX: 0, windZ: 0 });
       world.frame({ dt: 1 / 60, time: 0, night: 0, tier, particleScale: 1, view, focusX: 15, focusZ: 5, windX: 0, windZ: 0 });
       expect(world.water!.activeBodyCount).toBe(WATER_DISTURBER_CAPS[tier]);
@@ -309,21 +311,16 @@ describe('Bodies on the water', () => {
     }
   });
 
-  it('draws the original\'s two rings per body (faint by day, brighter at night) and splashes as spray', () => {
-    const flat: number[][] = [];
-    const g = { addFlat: (...a: number[]) => flat.push(a) };
-    const n = drawWaterRings(g, 2, [{ id: 'p', x: 0, y: 0, z: 0, radius: 0.5, ring: 1 }], view, 0, 0);
-    expect(n).toBe(2);
-    // u = 0 and 0.5: 1.2× and 2.5× the size, alpha 0.12 × (1 − u).
-    expect(flat[0][4]).toBeCloseTo(1.2, 9);
-    expect(flat[1][4]).toBeCloseTo(2.5, 9);
-    expect(flat[0][8]).toBeCloseTo(0.12, 9);
-    flat.length = 0;
-    drawWaterRings(g, 2, [{ id: 'p', x: 0, y: 0, z: 0, radius: 0.5, ring: 1 }], view, 0, 1);
-    expect(flat[0][8]).toBeCloseTo(0.37, 9);
-    const fxs = new CountingFx();
-    expect(splashSpray(fxs, { id: 'p', x: 0, y: 0, z: 0, intensity: 1, kind: 'entry' }, 1)).toBe(14);
-    expect(fxs.n).toBe(14);
+  it('white water is as bright as the hour: near white at noon, dim and blue at night, warm at sunset', () => {
+    const at = (hour: number) => {
+      const k = sampleSky(hour, createSkyState());
+      return sprayLight(k.skyColor, k.hemiIntensity, k.lightColor, k.lightIntensity, { r: 0, g: 0, b: 0 });
+    };
+    const noon = at(12.5), night = at(0), sunset = at(18.8);
+    expect(Math.min(noon.r, noon.g, noon.b)).toBeGreaterThan(0.7);
+    expect(night.g).toBeLessThan(0.2);
+    expect(night.b).toBeGreaterThan(night.r * 2);
+    expect(sunset.r).toBeGreaterThan(sunset.b);
   });
 
   it('a car ploughing through the sea disturbs the field and throws wake spray', () => {
@@ -331,12 +328,13 @@ describe('Bodies on the water', () => {
     const world = new CurbsidePhase6World({ mapId: 'lowkey', seed: 1, tier: 'high', particles: fxs, waterAt: (x) => sea(x) });
     for (let i = 0; i < 40; i++) {
       world.beginBodies();
-      world.addBody('car', 12 + i * 0.3, 0.5, 0, 1.45, 3);
+      car(world, 'car', 12 + i * 0.3, 0, Math.PI / 2, 18);
       world.frame({ dt: 1 / 60, time: i / 60, night: 0, tier: 'high', particleScale: 1, view, focusX: 15, focusZ: 0, windX: 0, windZ: 0 });
     }
     expect(world.splashes).toBeGreaterThan(0);
     expect(fxs.n).toBeGreaterThan(0);
-    expect(world.water!.sampleFoam(20, 0) + world.water!.sampleFoam(18, 0)).toBeGreaterThan(0);
+    expect(Math.max(...[16, 17, 18, 19, 20].map((x) => world.wakes!.field.at(x, 0)))).toBeGreaterThan(0.2);
+    expect(islandWake.foamOn.value).toBe(1);
     world.dispose();
   });
 });
@@ -345,7 +343,7 @@ describe('Bodies on a bridge are on the road, not in the water (6.14.1)', () => 
   const load = (id: string): CityMapFile =>
     JSON.parse(readFileSync(resolve(__dirname, '..', `examples/public/assets/curbside/maps/${id}.json`), 'utf8'));
   for (const id of ['city', 'lowkey'] as const) {
-    it(`${id}: every car on a causeway over the sea gets no rings or wake; one beside it in the sea does`, () => {
+    it(`${id}: every car on a causeway over the sea gets no wake; one beside it in the sea does`, () => {
       const map = load(id);
       const g = graphFromMap(map);
       const f = bakeMapField(map, g);
@@ -364,7 +362,7 @@ describe('Bodies on a bridge are on the road, not in the water (6.14.1)', () => 
           world.beginBodies();
           // Down the middle and in either lane (the cars' 1.45 m bulk to the kerb).
           for (const lat of [0, E.width / 2 - 1.45, -(E.width / 2 - 1.45)]) {
-            expect(world.addBody('car', P.x - P.tz * lat, 0.5, P.z + P.tx * lat, 1.45, 3), `${id} edge ${e} s=${s} lateral ${lat}`).toBe(false);
+            expect(car(world, 'car', P.x - P.tz * lat, P.z + P.tx * lat, 0, 0), `${id} edge ${e} s=${s} lateral ${lat}`).toBe(false);
           }
           expect(world.bodies.length).toBe(0);
           // Off the side, out in the sea: in the water.
@@ -372,7 +370,7 @@ describe('Bodies on a bridge are on the road, not in the water (6.14.1)', () => 
           const x = P.x - P.tz * off, z = P.z + P.tx * off;
           if (coastDistance(f, x, z) < -2 && wet(x, z)) {
             beside++;
-            expect(world.addBody('swimmer', x, 0.35, z, 0.55, 1)).toBe(true);
+            expect(world.addSwimmer('swimmer', x, z, 0, 1)).toBe(true);
           }
         }
       }
@@ -393,32 +391,34 @@ describe('Bodies on a bridge are on the road, not in the water (6.14.1)', () => 
     let s = E.length / 2;
     g.centre(e, s, P);
     const view = { minX: P.x - 60, maxX: P.x + 60, minZ: P.z - 60, maxZ: P.z + 60 };
+    const dice = vi.spyOn(Math, 'random').mockImplementation(seeded(5));
     const run = (lat: number) => {
       const world = new CurbsidePhase6World({ mapId: 'city', seed: 1, tier: 'high', particles: new CountingFx(), waterAt: wet });
-      const flat: number[][] = [];
       let x = 0, z = 0;
       for (let i = 0; i < 40; i++) {
         g.centre(e, s + i * 0.3, P);
         x = P.x - P.tz * lat;
         z = P.z + P.tx * lat;
         world.beginBodies();
-        world.addBody('car', x, 0.5, z, 1.45, 3);
+        car(world, 'car', x, z, Math.atan2(P.tx, P.tz), 18);
         world.frame({ dt: 1 / 60, time: i / 60, night: 1, tier: 'high', particleScale: 1, view, focusX: x, focusZ: z, windX: 0, windZ: 0 });
       }
-      world.glows({ addFlat: (...a: number[]) => flat.push(a) }, view);
       let foam = 0;
-      for (let d = -6; d <= 6; d += 1) foam += world.water!.sampleFoam(x - P.tx * d, z - P.tz * d);
-      const out = { rings: flat.length, splashes: world.splashes, foam, active: world.water!.activeBodyCount };
+      for (let d = -6; d <= 6; d += 1) foam += world.wakes!.field.at(x - P.tx * d, z - P.tz * d);
+      const out = { drops: world.drops, splashes: world.splashes, foam, active: world.water!.activeBodyCount };
       world.dispose();
       return out;
     };
     s = E.length / 2;
     const deck = run(0);
-    expect(deck).toEqual({ rings: 0, splashes: 0, foam: 0, active: 0 });
+    expect(deck).toEqual({ drops: 0, splashes: 0, foam: 0, active: 0 });
     s = E.length / 2;
     const sea = run(E.width / 2 + 12);
-    expect(sea.rings).toBe(2);
+    expect(sea.drops).toBeGreaterThan(20);
     expect(sea.active).toBe(1);
-    expect(sea.foam + sea.splashes).toBeGreaterThan(0);
+    expect(sea.splashes).toBeGreaterThan(0);
+    // White along the hull and just behind it, not on every metre.
+    expect(sea.foam).toBeGreaterThan(0.5);
+    dice.mockRestore();
   });
 });

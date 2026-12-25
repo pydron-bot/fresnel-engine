@@ -5,7 +5,8 @@
  *  - body motion (`CarBodyMotion`: pitch / roll / squash springs from each car's acceleration, crash jolts, landing
  *    slams, blast hops), also for far cars so they don't snap when they come into view;
  *  - a stitched rubber ribbon from each rear wheel (per-archetype wheel tracks: `WHEELS`; one down the middle on a
- *    bike or snowmobile) whenever it skids, brown ruts on loose ground, rubber streaks off burst tyres then rim sparks;
+ *    bike or snowmobile) whenever it skids, brown ruts on loose ground, damp tracks out of the water, rubber streaks
+ *    off burst tyres then rim sparks;
  *  - tyre smoke on a real slide (the player's warming grey → gold → hot pink with the drift's points), dust off dry
  *    loose ground and park lawns, spray rooster-tails off a wet road, wind streaks past the player's car at speed;
  *  - at night 13 m headlight cones and lamp flares, tail and brake lights, light trails and wet-road smears; light
@@ -22,11 +23,13 @@ import {
   type FxEmit,
   type ParticleSystem,
 } from '../../src/index';
+import type { RibbonKind } from '../../src/kits/vehicles/index';
 import {
   isLoose,
   SURFACE,
   type Surface,
   type SirenSlots,
+  worldLight,
 } from '../../src/kits/urban/index';
 import {
   CarBodyMotion,
@@ -124,6 +127,8 @@ export const UNDERGLOW_ODDS: Readonly<Partial<Record<VehicleArchetype, number>>>
 export const BLAST_HOP_RADIUS = 12;
 /** Cars this far outside the visible ground still draw their lights (their pools reach in), m. */
 const VIEW_MARGIN = 10;
+/** Metres a tyre runs before the water is out of it. */
+const DRIES = 26;
 /** Speed streaks: most alive at once. */
 const STREAKS = 48;
 
@@ -156,6 +161,10 @@ export interface FxCar {
   driven: boolean;
   /** v6.6.2: someone sits at the wheel (the player in their car): its lamps stay on standing still (`lampsOn`). */
   atWheel?: boolean;
+  /** Bitmask for left (1) / right (2) headlights (0 = both smashed/out, 3 = both lit). */
+  headlightMask?: number;
+  /** Driving completely dark (no headlights/cones, e.g. blackout crew van). */
+  lightsOut?: boolean;
 }
 
 /** Further than this in a frame (beyond what it drives) is not driving, m. */
@@ -171,6 +180,8 @@ interface CarRecord {
   /** Accel along the car (smoothed like the body's), m/s². */
   accel: number;
   svF: number;
+  /** How wet its tyres still are from the sea or a lake, 0 … 1: it runs off over {@link DRIES} m. */
+  wet: number;
   /** Seconds of shredded-rubber streaks left; −1 until its tyres burst. */
   rim: number;
   lights: CarLightTrack;
@@ -205,7 +216,11 @@ export interface CarFxFrame {
   lawnAt: ((x: number, z: number) => boolean) | null;
   /** In the sea (no marks). */
   wetAt: ((x: number, z: number) => boolean) | null;
-  /** More glows this frame (Phase 6: the rings on the water round swimmers and cars), drawn with the cars'. */
+  /** Metres of water over the ground now, the wash on a beach included, or null. */
+  depthAt?: ((x: number, z: number) => number) | null;
+  /** Where the waves run up a beach and back: no mark stays there. */
+  washAt?: ((x: number, z: number) => boolean) | null;
+  /** More glows this frame (searchlights, signals, fireworks), drawn with the cars'. */
   extraGlows?: ((g: GlowSprites, view: CarFxFrame['view']) => void) | null;
   /** v6.5.0: the light bars nearest the view for the wash on walls and road (`uSirens`), or null. */
   sirens?: SirenSlots | null;
@@ -242,6 +257,10 @@ export class CurbsideCarFx {
   private readonly dims = new Map<string, CarDims>();
   private streakDebt = 0;
   private ownView: object | null = null;
+  private liftFy = 0;
+  // Keeps ground-hugging additive pools (underglow 0.05, wet smear 0.06, beam 0.07, washes 0.08) above paving that writes
+  // depth (K_ROAD 0.072, K_JUNCTION 0.086, L_DECK 0.095) without changing shared carLights.ts numbers or facing flares.
+  private readonly liftedGlows: GlowSprites;
   private dustLeft = 0;
   private readonly streaks: { x: number; y: number; z: number; h: number; len: number; alpha: number; age: number; life: number }[] = [];
 
@@ -252,8 +271,32 @@ export class CurbsideCarFx {
     glowCapacity = 640,
   ) {
     this.glows = new GlowSprites(glowCapacity);
+    const glows = this.glows;
+    const self = this;
+    this.liftedGlows = {
+      addFlat(x, y, z, heading, w, l, r, g, b, shape) {
+        const lift = y - self.liftFy < 0.2 || y < 0.2 ? 0.055 : 0;
+        glows.addFlat(x, y + lift, z, heading, w, l, r, g, b, shape);
+      },
+      addFacing(x, y, z, heading, w, l, r, g, b, shape, mode) {
+        glows.addFacing(x, y, z, heading, w, l, r, g, b, shape, mode);
+      },
+      addUpright(x, y, z, yaw, w, h, r, g, b, shape) {
+        glows.addUpright(x, y, z, yaw, w, h, r, g, b, shape);
+      },
+      lampFacing(x, y, z, dx, dz) {
+        return glows.lampFacing(x, y, z, dx, dz);
+      },
+      nearness(x, y, z) {
+        return glows.nearness(x, y, z);
+      },
+      faceAmount(x, y, z) {
+        return glows.faceAmount(x, y, z);
+      },
+    } as GlowSprites;
     this.ribbons = new GroundRibbons();
-    this.ribbons.heightAt = heightAt;
+    this.ribbons.heightAt = (x, z) => heightAt(x, z) + 0.085;
+    this.ribbons.mesh.renderOrder = 0.35;
     scene.add(this.glows.mesh, this.ribbons.mesh, this.shade.mesh);
     for (let i = 0; i < STREAKS; i++) this.streaks.push({ x: 0, y: 0, z: 0, h: 0, len: 0, alpha: 0, age: 1, life: 0 });
   }
@@ -332,6 +375,7 @@ export class CurbsideCarFx {
     this.look.lamps = f.scale <= 0.5 ? 'phone' : 'desktop';
     this.look.wetness = f.wetness;
     glows.begin();
+    glows.setTime(this.time);
     this.shade.begin();
     if (f.eye) glows.setEye(f.eye.x, f.eye.y, f.eye.z);
     this.ownView = f.ownView ?? null;
@@ -396,6 +440,7 @@ export class CurbsideCarFx {
       if (c.wrecked || s.y > 0.05 || (s.floor ?? 0) > 0.05 || (f.wetAt !== null && f.wetAt(s.x, s.z))) {
         rec.left.reset();
         rec.right.reset();
+        if (f.wetAt?.(s.x, s.z) && s.y <= 0.05) rec.wet = 1;
         continue;
       }
       this.tyres(c, rec, f, sin, cos, fwd);
@@ -441,10 +486,23 @@ export class CurbsideCarFx {
     const ground = f.surfaceAt ? f.surfaceAt(rx, rz) : SURFACE.paved;
     const loose = isLoose(ground as Surface);
     // Off the tarmac the tyres churn the ground: ruts, and a slide throws its colour, not tyre smoke.
-    const kind = ground !== SURFACE.paved ? RIBBON.rut : RIBBON.skid;
-    rec.left.step(lx, lz, amount, this.ribbons, kind);
+    let kind: RibbonKind = ground !== SURFACE.paved ? RIBBON.rut : RIBBON.skid;
+    let mark = amount;
+    // In the wash at the water's edge: no marks (the next wave takes them), no dust; past it, damp tracks for a while.
+    const wash = f.washAt?.(rx, rz) ?? false;
+    if (wash) {
+      if (f.depthAt && f.depthAt(rx, rz) > 0) rec.wet = 1;
+      mark = 0;
+    } else if (rec.wet > 0) {
+      rec.wet = Math.max(0, rec.wet - (sp * dt) / DRIES);
+      if (rec.wet > mark && f.wetness < DUST_DRY) {
+        mark = rec.wet;
+        kind = RIBBON.wet;
+      }
+    }
+    rec.left.step(lx, lz, mark, this.ribbons, kind);
     // A bike has one rear wheel: one trail.
-    rec.right.step(qx, qz, w.track > 0 ? amount : 0, this.ribbons, kind);
+    rec.right.step(qx, qz, w.track > 0 ? mark : 0, this.ribbons, kind);
     const gy = c.ground;
     if (amount > 0.3) {
       driftTint(isPlayer ? this.drift.points : 0, this.tint);
@@ -489,7 +547,7 @@ export class CurbsideCarFx {
         });
       }
     }
-    if (loose && sp > 4 && this.dustLeft > 0 && f.wetness < DUST_DRY && f.rain < DUST_DRY && f.snow < DUST_DRY) {
+    if (loose && !wash && sp > 4 && this.dustLeft > 0 && f.wetness < DUST_DRY && f.rain < DUST_DRY && f.snow < DUST_DRY) {
       rec.dustDebt += dt * dustRate(sp) * scale;
       dustTint(ground, this.tint);
       while (rec.dustDebt >= 1 && this.dustLeft > 0) {
@@ -601,7 +659,7 @@ export class CurbsideCarFx {
   }
 
   private readonly look: import('../../src/vfx/carLights').CarLightLook = {
-    headlights: 1, underglow: 0.54, wetness: 0,
+    headlights: 0.48, underglow: 0.22, wetness: 0, twinTail: true,
   };
 
   /** The shade each car keeps on the road under it. */
@@ -609,14 +667,22 @@ export class CurbsideCarFx {
 
   private drawLights(c: FxCar, rec: CarRecord, sin: number, cos: number, night: number, time: number): void {
     const s = c.sim;
-    const glows = this.glows;
+    const glows = this.liftedGlows;
     const d = this.dimsOf(c.archetype);
-    const lights = lampsOn(rec.lights, c.charred, c.driven || c.atWheel === true);
+    const lights = c.lightsOut ? 0 : lampsOn(rec.lights, c.charred, c.driven || c.atWheel === true);
     const fy = c.ground + (s.floor ?? 0);
-    drawCarLights(glows, { dims: d, x: s.x, z: s.z, sin, cos, heading: s.heading, floor: fy, beams: night * lights, brake: c.charred ? 0 : rec.lights.brake, speed: rec.lights.speed, siren: c.siren && !c.charred, ownView: c.key === this.ownView }, time, night, this.look);
-    this.shade.add(s.x, fy, s.z, s.heading, d.halfWidth * 2, d.front + d.rear, s.y);
-    // A neon tube is lost in daylight.
-    if (rec.underglow >= 0 && !c.charred && night > 0.02) drawUnderglow(glows, rec.underglow, d, s.x, s.z, sin, cos, s.heading, fy, night, time, this.look);
+    this.liftFy = fy;
+    const mask = c.headlightMask ?? 3;
+    const beamFactor = mask === 0 ? 0 : mask < 3 ? 0.5 : 1;
+    drawCarLights(glows, { dims: d, x: s.x, z: s.z, sin, cos, heading: s.heading, floor: fy, beams: night * lights * beamFactor, brake: c.charred ? 0 : rec.lights.brake, speed: rec.lights.speed, siren: c.siren && !c.charred, ownView: c.key === this.ownView }, time, night, this.look);
+    this.shade.add(s.x, fy + 0.055, s.z, s.heading, d.halfWidth * 2, d.front + d.rear, s.y);
+    // A neon tube is lost in daylight, and dims down with the grid during blackouts so headlights own the street.
+    if (rec.underglow >= 0 && !c.charred && night > 0.02) {
+      const prevUg = this.look.underglow;
+      this.look.underglow = prevUg * (0.14 + 0.86 * (worldLight.cityGlow.value as number));
+      drawUnderglow(glows, rec.underglow, d, s.x, s.z, sin, cos, s.heading, fy, night, time, this.look);
+      this.look.underglow = prevUg;
+    }
     if (c.charred) return;
     const reach = s.body?.reach ?? 2.3;
     const half = s.body?.halfWidth ?? 0.95;
@@ -699,6 +765,7 @@ export class CurbsideCarFx {
         dustDebt: 0,
         accel: 0,
         svF: 0,
+        wet: 0,
         rim: -1,
         lights: createCarLightTrack(),
         underglow: -1,

@@ -32,7 +32,9 @@ import {
   type BarrierSolid,
   type LandmarkPlacement,
   type ScaledPlacement,
+  floatersOf,
 } from './islandModels';
+import { forestMaterial, settleCliffs, shapeForestModel } from './mountainRock';
 import { setIslandEnv } from './ubTsl';
 import { placeFor } from '../places/index';
 import { standsIn } from '../foliage/plan';
@@ -74,6 +76,8 @@ export interface IslandLook {
   readonly forest: Forest | null;
   /** The mountains and gorges, on a map that has them. */
   readonly relief: Relief | null;
+  /** The boats at their moorings and the buoys, for the foam that laps round them. */
+  readonly floaters: ReturnType<typeof floatersOf>;
   /** The town's kerb stones, one draw, for the pipeline's culler to follow. */
   readonly kerbs: ViewFollower;
   /** Resolves once the dressing models are in (await before the first frame: no compiles mid-game). */
@@ -106,6 +110,9 @@ export function* islandLookSteps(map: CityMapFile, opts: IslandLookOptions = {})
 
   // The ground (`islandGround.ts`) on every map: land (the City's: its yards), sand, the sea or a lake, the country's grounds.
   const ground = yield* islandGroundSteps(map, graph, opts.tier ?? 'high', ao, opts.made?.field, opts.lift);
+  // After the opaque buildings, cars, kerbs and trees (0), so early-Z skips hidden ground pixels, and after the paving
+  // (0.15), which writes depth; still before the highway verge (0.5).
+  ground.mesh.renderOrder = 0.2;
   group.add(ground.mesh);
   disposables.push(ground);
   yield 'the ground';
@@ -132,8 +139,9 @@ export function* islandLookSteps(map: CityMapFile, opts: IslandLookOptions = {})
     land.polygonOffset = true;
     land.polygonOffsetUnits = 40;
   }
-  // After the ground (it writes no depth: each layer paints over the last, all over the ground).
-  paving.renderOrder = 1;
+  // Top-down layers with depth writes (islandPaving.ts) after buildings/cars/trees (0) and before the ground (0.2),
+  // so early-Z skips both paving layers underneath and the ground underneath roads and sidewalks.
+  paving.renderOrder = 0.15;
   group.add(paving);
   disposables.push(geo, ...mats);
   yield 'the paving: its materials';
@@ -222,7 +230,7 @@ export function* islandLookSteps(map: CityMapFile, opts: IslandLookOptions = {})
     }));
     const bounds = islandBounds(map, graph);
     const cut = (map.props ?? []).filter((p) => p.kind === 'tunnel_portal' || p.kind === 'mine_entrance');
-    const items: ScaledPlacement[] = relief ? yield* mountainFootSteps(relief, bounds, cut) : [];
+    const items: ScaledPlacement[] = relief ? settleCliffs(yield* mountainFootSteps(relief, bounds, cut), relief) : [];
     // In relief the place's own `foliage` plants the woods: these know no slopes.
     if (!opts.lift) forest = yield* forestSteps(forestIsland(map, graph, bounds), ground.field, relief, map.seed);
     const highway = yield* highwayPlanSteps(map, graph, relief);
@@ -247,12 +255,10 @@ export function* islandLookSteps(map: CityMapFile, opts: IslandLookOptions = {})
       }
     }
     const phone = opts.tier === 'phone' || opts.tier === 'low';
-    const mat = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 });
-    mat.name = 'curbside-forest';
-    addWorldLight(mat);
+    const mat = forestMaterial();
     disposables.push(mat);
     loads.push(new GLTFLoader().loadAsync(`${opts.assetBase}forest.glb${q}`)
-      .then((gltf) => inSteps(NearModels.build([gltf], items, phone ? 110 : 190, mat, !phone, phone ? 1024 : 2048), opts.rest))
+      .then((gltf) => inSteps(NearModels.build([gltf], items, phone ? 110 : 190, mat, !phone, phone ? 1024 : 2048, shapeForestModel), opts.rest))
       .then((woods) => {
         near = woods;
         near.update(focus.x, focus.z);
@@ -273,6 +279,7 @@ export function* islandLookSteps(map: CityMapFile, opts: IslandLookOptions = {})
     forestSolids: solids,
     forest,
     relief,
+    floaters: floatersOf(placements),
     canopy: ground.canopy,
     kerbs: kerbs.batch,
     update(env) {

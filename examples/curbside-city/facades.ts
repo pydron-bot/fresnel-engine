@@ -120,8 +120,8 @@ function lettering(panel: T.BufferGeometry, capacity: number) {
   material.name = 'street-signs';
   const at = uv();
   const u = at.x.mul(128).add(SIGN_EDGE).add(attribute<'float'>('signWord', 'float').mul(SIGN_CELL)).div(512);
-  // Lit from inside: in a power cut it is paint, and dark at night.
-  const glow = mix(mix(float(0.85), float(0.1), worldLight.night), float(1), powerAt(positionWorld.xz));
+  // Lit from inside: in a power cut it is unlit paint, dark at night.
+  const glow = mix(mix(float(0.85), float(0.03), worldLight.night), float(1), powerAt(positionWorld.xz));
   material.colorNode = materialColor.mul(texture(map, vec2(u, at.y))).mul(vec4(vec3(glow), 1));
   return { material, map, word };
 }

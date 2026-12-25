@@ -9,7 +9,7 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  attribute, clamp, dot, float, Fn, fract, mix, mx_noise_float, normalWorld, positionWorld,
+  attribute, clamp, Discard, dot, float, Fn, fract, fwidth, mix, mx_noise_float, normalWorld, positionWorld,
   smoothstep, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { QualityTier } from '../core/quality';
@@ -407,7 +407,8 @@ export function* mountainReliefSteps(surfaces: ReadonlyArray<{ kind: string; pol
   const aShade = attribute<'float'>('aShade', 'float');
   const aRelD = attribute<'float'>('aRelD', 'float');
 
-  // 1:1 port of Original Curbside `reliefMesh.ts:41-89`
+  // After Original Curbside's `reliefMesh.ts`: its forest, ledges, scree and snow. The open slope above the trees is
+  // alpine turf with rock coming through it in patches (all of it was one brown with a line every 3 m).
   mat.colorNode = Fn(() => {
     const p = positionWorld.xz as N;
     const wy = positionWorld.y as N;
@@ -417,6 +418,8 @@ export function* mountainReliefSteps(surfaces: ReadonlyArray<{ kind: string; pol
     const nLarge = mx_noise_float(vec3(p.mul(0.011), 3.0)).mul(0.5).add(0.5);
     const nMid = mx_noise_float(vec3(p.mul(0.045), 7.1)).mul(0.5).add(0.5);
     const nTree = mx_noise_float(vec3(p.mul(0.28), 11.4)).mul(0.5).add(0.5);
+    // The foot runs out raggedly over the land it stands on, not along the edges of its triangles.
+    Discard(d.greaterThanEqual(0).and(wy.lessThan(nTree.mul(0.9).sub(0.1))));
 
     // Treeline & conifer canopy on lower mountain slopes
     const line = float(22.0).add(nLarge.mul(24.0));
@@ -430,12 +433,22 @@ export function* mountainReliefSteps(surfaces: ReadonlyArray<{ kind: string; pol
     // Rock + 3 m contour ledges + scree foot bank
     const rockBase = mix(srgb(0.30, 0.29, 0.27), srgb(0.45, 0.43, 0.39), nMid);
     const warmRock = mix(rockBase, srgb(0.38, 0.35, 0.29), smoothstep(0.45, 0.78, nLarge).mul(0.45));
-    const band = fract(wy.div(3.0).add(nMid.mul(1.4)));
-    const ledgeShade = float(0.5).add(smoothstep(0.0, 0.12, band).mul(0.5));
-    const rockCol = warmRock.mul(ledgeShade);
+    const lift = wy.div(3.0).add(nMid.mul(1.4));
+    const band = fract(lift);
+    // Ledges, softer where a pixel covers more of them.
+    const wide = clamp(fwidth(lift), 0.0, 1.0);
+    const ledge = float(1.0).sub(smoothstep(0.0, wide.add(0.14), band)).mul(float(1.0).sub(smoothstep(0.25, 0.8, wide)));
+    const rockCol = warmRock.mul(float(1.0).sub(ledge.mul(0.45))).mul(nTree.mul(0.3).add(0.88));
+
+    // Turf: olive in the hollows, straw on the shoulders; dwarf pine in dark tufts, fewer the higher.
+    const turf = mix(srgb(0.33, 0.37, 0.19), srgb(0.47, 0.43, 0.25), smoothstep(0.3, 0.7, nLarge.mul(0.6).add(nMid.mul(0.4)))).mul(nTree.mul(0.4).add(0.8));
+    const tuft = smoothstep(0.6, 0.68, nTree.add(nMid.sub(0.5).mul(0.5)).sub(smoothstep(20.0, 130.0, d).mul(0.14)));
+    const open = mix(turf, srgb(0.13, 0.2, 0.11), tuft.mul(0.85));
+    const outcrop = clamp(smoothstep(0.5, 0.62, nMid.mul(0.6).add(nLarge.mul(0.4))).add(steep).add(smoothstep(42.0, 74.0, wy)), 0.0, 1.0);
+    const above = mix(open, rockCol, outcrop);
 
     const screeMask = smoothstep(0.4, 1.2, d).mul(float(1.0).sub(smoothstep(1.8, 3.2, d)));
-    const slopeCol = mix(mix(rockCol, forestCol, forestMask), srgb(0.27, 0.24, 0.20), screeMask.mul(0.55));
+    const slopeCol = mix(mix(above, forestCol, forestMask), srgb(0.27, 0.24, 0.20), screeMask.mul(0.55));
 
     // Snowline (> ~64 m dry, drops to ~6 m with snow cover)
     const snowH = wy.sub(64.0).add(uSnow.mul(58.0)).sub(nMid.mul(12.0));

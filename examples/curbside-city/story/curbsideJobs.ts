@@ -41,6 +41,8 @@ export const CURBSIDE_CITY_JOBS: readonly StoryJobDef[] = [
   { id: 'm11-towaway', title: 'TOW-AWAY ZONE', arc: 'night', reward: 2000, stepCount: 2 },
   { id: 'm12-papertrail', title: 'PAPER TRAIL', arc: 'night', reward: 2500, stepCount: 2 },
   { id: 'm13-noparking', title: 'NO PARKING', arc: 'night', reward: 5000, stepCount: 4 },
+  // Blackout event-mission (City, night)
+  { id: 'b1-lightsout', title: 'LIGHTS OUT', arc: 'night', reward: 6000, stepCount: 3 },
 ];
 
 export const CURBSIDE_OPENING_JOB_ID = 's1-wrongstop';
