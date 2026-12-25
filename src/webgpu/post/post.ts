@@ -9,6 +9,7 @@
  * (ssr.ts), fog, god rays, motion blur, grade, lens, depth view, volumetric light (volumetric.ts) and
  * energy-conserving bloom in TSL.
  */
+import { warming } from '../core/warming';
 import * as THREE from 'three/webgpu';
 import {
   abs, clamp, context, convertToTexture, cos, dFdx, dFdy, dot, exp, Fn, float, fract, getViewPosition, If, length, log2, Loop, max, min, mix, mrt, normalView, normalize,
@@ -201,11 +202,10 @@ let postState = undefined as unknown as THREE.RendererUtils.RendererState;
  * While `GamePipeline.prewarm` renders: passes that skip their draw when idle (god rays with the sun off-screen)
  * draw anyway, so their pipelines compile behind the loading screen, not the first time the sun comes into view
  * (6.5.0: a 1-pipeline compile after warm-up when Curbside's chase camera first looked at the sun).
+ * Set by `GamePipeline.prewarm` around its frames.
  */
-let postPrewarming = false;
-/** Set by `GamePipeline.prewarm` around its frames. */
 export function setPostPrewarming(on: boolean): void {
-  postPrewarming = on;
+  warming.on = on;
 }
 
 /** Names a texture copy's target (`convertToTexture`), so profilers (`scripts/post-pass-probe.mjs`) can say which pass is which. */
@@ -556,7 +556,7 @@ class GodRaysNode extends THREE.TempNode {
   }
 
   render(renderer: THREE.Renderer): void {
-    if (this.uGodStrength.value <= 0.001 && !postPrewarming) return;
+    if (this.uGodStrength.value <= 0.001 && !warming.on) return;
     if (!this.built) this.buildMaterial();
     postState = THREE.RendererUtils.resetRendererState(renderer, postState);
     renderer.getDrawingBufferSize(this.size);
@@ -906,7 +906,7 @@ export function buildPost(
    */
   let liveFrames = 0;
   const WARM_FRAMES = 8;
-  const warmingUp = () => postPrewarming || liveFrames < WARM_FRAMES;
+  const warmingUp = () => warming.on || liveFrames < WARM_FRAMES;
   let prePassDoneSeq = -1;
   if (needDepth && !skipPrePass) {
     prePass = own(pass(scene, camera));
@@ -1372,7 +1372,7 @@ export function buildPost(
     // including the deck far behind it. Its part in front of the clouds (below their base) is drawn again into its own
     // texture (sky/lightning.ts `front`; only while a bolt is lit) and added back as `front · (1 − T)`, which makes it
     // `front` in full; the in-cloud part stays dimmed by the cloud.
-    const boltPass = final && clouds!.boltsFront ? own(new LateLayerPassNode(clouds!.boltsFront, camera, () => postPrewarming)) : null;
+    const boltPass = final && clouds!.boltsFront ? own(new LateLayerPassNode(clouds!.boltsFront, camera, () => warming.on)) : null;
     if (boltPass) (boltPass as N).diagName = 'lightning in front of clouds';
     const boltTex = boltPass ? boltPass.getTextureNode('output') as N : null;
     const c = color, cl = cloudsNode as N;
@@ -1720,7 +1720,7 @@ export function buildPost(
       late.sceneColor.value = src.value;
       color = src;
     }
-    const latePass = own(new LateLayerPassNode(late, camera, () => postPrewarming));
+    const latePass = own(new LateLayerPassNode(late, camera, () => warming.on));
     const lt = latePass.getTextureNode('output') as N;
     const on = latePass.uOn;
     const base = color;
@@ -2056,7 +2056,7 @@ export function buildPost(
         const sunUp = f.sunDir.y > -0.02 && f.night < 0.5;
         if (sunUp) volShadow.render(renderer, scene, ahead, f.sunDir, uVolMat.value, volHide);
         // A prewarm frame may not really draw the map (record frames draw nothing): draw it again on the first live frame.
-        if (postPrewarming) volShadow.invalidate();
+        if (warming.on) volShadow.invalidate();
         uVolStrength.value = sunUp ? 1 : 0;
       }
       if (froxelNode) froxelNode.render(renderer);
@@ -2102,7 +2102,7 @@ export function buildPost(
       // Execute prePass and depth-only screen-space passes sequentially at nesting depth 0 before RenderPipeline
       // so WebGPU command encoders stay flat (critical for Safari / iPadOS WebGPU stability!).
       frameSeq++;
-      if (!postPrewarming) liveFrames++;
+      if (!warming.on) liveFrames++;
       // When TAAU is active, apply 16-sample Halton(2, 3) sub-pixel projection jitter for scene/prePass, then restore.
       const savedM8 = camera.projectionMatrix.elements[8];
       const savedM9 = camera.projectionMatrix.elements[9];

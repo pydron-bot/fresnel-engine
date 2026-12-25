@@ -270,10 +270,10 @@ export function attachShaderBuildMonitor(
     const ms = perfNow() - t0;
     const mat = ro?.material;
     const name = mat?.name || ro?.object?.name || mat?.type || 'unnamed';
-    if (state && typeof state === 'object' && hashed.has(state)) {
-      cache.recordBuild(name, ms);
-    } else {
-      if (state && typeof state === 'object') hashed.add(state);
+    // Hashing the source is the slow part, and most objects share a build that has been through here.
+    if (state && hashed.has(state)) cache.recordBuild(name, ms);
+    else {
+      if (state) hashed.add(state);
       cache.recordBuild(name, ms, state?.vertexShader, state?.fragmentShader);
     }
     return state;

@@ -9,6 +9,7 @@
 import * as THREE from 'three/webgpu';
 import { context, float, select, uniform } from 'three/tsl';
 import { shadowLights } from '../webgpu/core/shadowLights';
+import { warming } from '../webgpu/core/warming';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -28,71 +29,67 @@ type Cascaded = THREE.LightShadow & { shadowNode?: { lights?: THREE.Light[] } };
 const shadowMaterialOf = (node: { light: THREE.Light }): THREE.NodeMaterial =>
   (THREE.ShadowBaseNode.prototype as unknown as { getShadowMaterial(this: { light: THREE.Light }): THREE.NodeMaterial }).getShadowMaterial.call(node);
 
-const INST_CACHE_MS = 1000;
-/** Slightly wider than `tan(HALF_ANGLE)` (~1.16) to keep wide meshes and shadows at the cone rim intact. */
-const CONE_TAN = 1.25;
-/** Margin around instance origins for vehicles, props, and character bounds when cone-culling. */
-const CONE_MARGIN = 10;
+/** How often the scene is looked through for batches, in ms. */
+const LOOK_AGAIN_MS = 1000;
+/** Metres a shader may move a corner away from where its instance puts it (wind, a walk, a wheel). */
+const LOOSE = 10;
 
-interface InstCache { at: number; meshes: THREE.InstancedMesh[] }
-const instCache = new WeakMap<THREE.Scene, InstCache>();
+/** The scene's batches that cast shadows and that three never culls: one instance in reach, or a whole city of others. */
+class Batches {
+  private at = -Infinity;
+  private readonly list: THREE.InstancedMesh[] = [];
+  constructor(private readonly scene: THREE.Object3D) {}
 
-function shadowInstancedMeshes(scene: THREE.Scene): THREE.InstancedMesh[] {
-  if (typeof scene?.traverse !== 'function') return [];
-  const now = performance.now();
-  let entry = instCache.get(scene);
-  if (!entry) {
-    entry = { at: -Infinity, meshes: [] };
-    instCache.set(scene, entry);
+  get(): readonly THREE.InstancedMesh[] {
+    const now = performance.now();
+    if (now - this.at > LOOK_AGAIN_MS) {
+      this.at = now;
+      this.list.length = 0;
+      this.scene.traverse((o) => {
+        const m = o as THREE.InstancedMesh;
+        // (What hangs from a batch would be hidden with it.)
+        if (m.isInstancedMesh && m.castShadow && !m.frustumCulled && !m.children.length) this.list.push(m);
+      });
+    }
+    return this.list;
   }
-  if (now - entry.at > INST_CACHE_MS) {
-    const list = entry.meshes;
-    list.length = 0;
-    scene.traverse((o) => {
-      const im = o as THREE.InstancedMesh;
-      if (im.isInstancedMesh && im.castShadow && !im.frustumCulled) list.push(im);
-    });
-    entry.at = now;
-  }
-  return entry.meshes;
 }
 
-function anyInstanceInCone(
-  im: THREE.InstancedMesh,
-  ox: number, oy: number, oz: number,
-  fx: number, fy: number, fz: number,
-  reach: number,
-): boolean {
-  const n = im.count;
-  if (n <= 0) return false;
-  const arr = im.instanceMatrix?.array;
-  if (!arr || arr.length < n * 16) return true;
-  const mw = im.matrixWorld?.elements;
-  const transformed = mw && (mw[0] !== 1 || mw[5] !== 1 || mw[10] !== 1 || mw[12] !== 0 || mw[13] !== 0 || mw[14] !== 0 || mw[1] !== 0 || mw[2] !== 0 || mw[4] !== 0 || mw[6] !== 0 || mw[8] !== 0 || mw[9] !== 0);
-  const pad = Math.max(CONE_MARGIN, (im.geometry?.boundingSphere?.radius ?? 0) + 2);
-  const minAlong = -Math.min(pad, 12);
-  const maxAlong = reach + pad;
-  for (let i = 0; i < n; i++) {
-    const o = i * 16;
-    const lx = arr[o + 12], ly = arr[o + 13], lz = arr[o + 14];
-    const wx = transformed ? mw[0] * lx + mw[4] * ly + mw[8] * lz + mw[12] : lx;
-    const wy = transformed ? mw[1] * lx + mw[5] * ly + mw[9] * lz + mw[13] : ly;
-    const wz = transformed ? mw[2] * lx + mw[6] * ly + mw[10] * lz + mw[14] : lz;
-    const dx = wx - ox, dy = wy - oy, dz = wz - oz;
-    const along = dx * fx + dy * fy + dz * fz;
-    if (along < minAlong || along > maxAlong) continue;
-    const perp2 = dx * dx + dy * dy + dz * dz - along * along;
-    const rad = Math.max(0, along) * CONE_TAN + pad;
-    if (perp2 <= rad * rad) return true;
+const cone = { x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: 0, reach: 0 };
+/** To the corners of the map, which is square. */
+const TAN = Math.tan(HALF_ANGLE) * Math.SQRT2, COS = Math.cos(Math.atan(TAN));
+
+/** Can any instance of `m` throw a shadow in the lamps' cone? By the sphere round each one, at the size it is drawn. */
+function reaches(m: THREE.InstancedMesh): boolean {
+  const a = m.instanceMatrix.array, w = m.matrixWorld.elements;
+  if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
+  const s = m.geometry.boundingSphere!, own = s.center.length() + s.radius;
+  if (!Number.isFinite(own)) return true;
+  const big = m.matrixWorld.getMaxScaleOnAxis();
+  for (let i = 0, o = 0; i < m.count; i++, o += 16) {
+    const x = a[o + 12], y = a[o + 13], z = a[o + 14];
+    const dx = w[0] * x + w[4] * y + w[8] * z + w[12] - cone.x;
+    const dy = w[1] * x + w[5] * y + w[9] * z + w[13] - cone.y;
+    const dz = w[2] * x + w[6] * y + w[10] * z + w[14] - cone.z;
+    const size = Math.max(a[o] ** 2 + a[o + 1] ** 2 + a[o + 2] ** 2, a[o + 4] ** 2 + a[o + 5] ** 2 + a[o + 6] ** 2, a[o + 8] ** 2 + a[o + 9] ** 2 + a[o + 10] ** 2);
+    if (!size) continue;
+    const r = own * Math.sqrt(size) * big + LOOSE;
+    const along = dx * cone.fx + dy * cone.fy + dz * cone.fz;
+    if (along < -r || along > cone.reach + r) continue;
+    // From the cone's side: how far out it is there, and the sphere's share of that.
+    const out = Math.sqrt(Math.max(0, dx * dx + dy * dy + dz * dz - along * along));
+    if (out <= Math.max(0, along) * TAN + r / COS) return true;
   }
   return false;
 }
 
 /** Three's own shadow map, drawn from inside a full-screen pass: of the game's scene, and only when it is on. */
 class BeamShadowNode extends THREE.ShadowNode {
+  private readonly batches: Batches;
   private readonly hidden: THREE.InstancedMesh[] = [];
   constructor(private readonly owner: HeadlightShadow) {
     super(owner.light, owner.light.shadow);
+    this.batches = new Batches(owner.scene);
   }
   /** Three keeps one shadow material a light, and builds every caster's shader again for each: the sun's has them all. */
   getShadowMaterial(): THREE.NodeMaterial {
@@ -103,28 +100,22 @@ class BeamShadowNode extends THREE.ShadowNode {
     // (The frame is the pass's, whose scene is one quad.)
     const f = frame as unknown as { scene: unknown; renderer: { _callDepth: number } };
     const quad = f.scene, depth = f.renderer._callDepth;
-    const hidden = this.hidden;
-    hidden.length = 0;
-    const l = this.owner.light;
-    const lp = l.position, tp = l.target.position;
-    let fx = tp.x - lp.x, fy = tp.y - lp.y, fz = tp.z - lp.z;
-    const fl = Math.hypot(fx, fy, fz);
-    if (fl > 1e-4) {
-      fx /= fl; fy /= fl; fz /= fl;
-      for (const im of shadowInstancedMeshes(this.owner.scene)) {
-        if (!im.visible) continue;
-        if (!anyInstanceInCone(im, lp.x, lp.y, lp.z, fx, fy, fz, l.distance)) {
-          im.visible = false;
-          hidden.push(im);
-        }
-      }
+    const { hidden, owner: { light } } = this;
+    cone.x = light.position.x; cone.y = light.position.y; cone.z = light.position.z;
+    cone.fx = light.target.position.x - cone.x; cone.fy = light.target.position.y - cone.y; cone.fz = light.target.position.z - cone.z;
+    cone.reach = light.distance;
+    // (All of them while a loading screen is up: then each is to have what drawing it takes.)
+    if (light.shadow.needsUpdate && !warming.on) for (const m of this.batches.get()) {
+      if (!m.visible || reaches(m)) continue;
+      m.visible = false;
+      hidden.push(m);
     }
     f.scene = this.owner.scene;
     f.renderer._callDepth = SCENE_DEPTH;
     try {
       super.updateBefore(frame);
     } finally {
-      for (let i = 0; i < hidden.length; i++) hidden[i].visible = true;
+      for (const m of hidden) m.visible = true;
       hidden.length = 0;
       f.scene = quad;
       f.renderer._callDepth = depth;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { GamePipeline } from '../src/webgpu/game/gamePipeline';
+import * as THREE from 'three/webgpu';
+import { drawnPictures, GamePipeline } from '../src/webgpu/game/gamePipeline';
 
 /** A renderer that draws a post quad whose pass draws `inner` objects; looking an object up takes a millisecond. */
 function chain(inner: number) {
@@ -22,7 +23,7 @@ function chain(inner: number) {
     advanceNodeFrame() {}, renderInternal() { renderer._renderObjectDirect(objects[0], { name: 'quad' }); },
   });
   Object.defineProperty(pipeline, 'renderer', { value: renderer });
-  return { built, record: (ms: number, settled: WeakSet<object>) => pipeline.recordFrame([], ms, settled) as boolean };
+  return { built, pipeline, record: (ms: number, settled: WeakSet<object>) => pipeline.recordFrame([], ms, settled) as boolean };
 }
 
 describe('preparing the chain a slice of time a frame', () => {
@@ -44,5 +45,52 @@ describe('preparing the chain a slice of time a frame', () => {
     const { built, record } = chain(5);
     expect(record(Infinity, new WeakSet())).toBe(true);
     expect(built).toHaveLength(6);
+  });
+});
+
+describe('getting a world ready before play', () => {
+  it('shows it a share at a time, prepares each object once, and says how far along it is', async () => {
+    const { built, pipeline } = chain(24);
+    let share = 1;
+    // Only this batch's share of the world is there to be drawn.
+    const { renderer } = pipeline;
+    const objects = Array.from({ length: 24 }, (_, i) => ({ name: `o${i + 1}`, geometry: { drawRange: {} } }));
+    renderer._nodes.updateBefore = (ro: { object: { name: string } }) => {
+      if (ro.object.name === 'quad') for (const o of objects.slice(0, Math.ceil(24 * share))) renderer._renderObjectDirect(o, { name: o.name });
+    };
+    // (The frames after it are drawn.)
+    renderer._renderObjectDirect = () => {};
+    Object.assign(pipeline, {
+      scene: new THREE.Scene(), links: { check: () => true }, shaderCache: { commit() {} }, waiting: true, disposed: false,
+      perf: { snapshot: () => ({ pipelines: 0, computePipelines: 0, postRebuilds: 0 }) },
+      setApplyingUi() {}, sharedPipelines: () => 0, reusedBuilds: () => 0,
+      forcePrewarmState(_: boolean, slice?: { batch: number; batches: number }) { share = slice ? (slice.batch + 1) / slice.batches : 1; return () => {}; },
+    });
+    const told: string[] = [];
+    await pipeline.prewarm({ batches: 4, sliceMs: 3, frames: 1, awaitGpu: false, onProgress: (d: number, t: number, phase: string) => { if (phase === 'build') told.push(`${d}/${t}`); } });
+    expect(told).toEqual(['1/4', '2/4', '3/4', '4/4']);
+    const count = new Map<string, number>();
+    for (const name of built) count.set(name, (count.get(name) ?? 0) + 1);
+    expect([...count.keys()].filter((n) => n !== 'quad')).toHaveLength(24);
+    // Gone over again once for every batch after its own, not once for every slice of time.
+    expect(count.get('o1')).toBeLessThanOrEqual(4);
+    expect(count.get('o24')).toBe(1);
+  });
+
+  it('sends up the pictures that are drawn, and no others', () => {
+    const picture = (name: string, ready = true) => { const t = new THREE.Texture({ width: 4, height: 4 } as never); t.name = name; if (ready) t.needsUpdate = true; return t; };
+    const mesh = (m: THREE.Material) => new THREE.Mesh(new THREE.BoxGeometry(), m);
+    const shared = picture('shared');
+    const plain = new THREE.MeshStandardNodeMaterial({ map: shared, normalMap: picture('bumps') });
+    const again = new THREE.MeshBasicNodeMaterial({ map: shared, alphaMap: picture('not here yet', false) });
+    const own = new THREE.MeshStandardNodeMaterial({ map: picture('never read') });
+    own.colorNode = new THREE.Node() as never;
+    const data = new THREE.MeshBasicNodeMaterial({ map: new THREE.DataTexture(new Uint8Array(4), 1, 1) });
+    data.map!.needsUpdate = true;
+    const hidden = mesh(new THREE.MeshBasicNodeMaterial({ map: picture('hidden') }));
+    hidden.visible = false;
+    const scene = new THREE.Scene();
+    scene.add(mesh(plain), mesh(again), mesh(own), mesh(data), hidden);
+    expect(drawnPictures(scene).map((t) => t.name)).toEqual(['shared', 'bumps']);
   });
 });

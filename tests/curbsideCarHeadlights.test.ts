@@ -6,6 +6,7 @@ import { RoadGraph, TrafficSystem } from '../src/kits/urban';
 import { CURBSIDE_CITY_TRAFFIC } from '../examples/curbside-city/trafficProfile';
 import { addWorldLight, headlightMode, setCityGlow, setHeadlightMode, worldLight } from '../src/world/worldLight';
 import { HeadlightShadow } from '../src/world/headlightShadow';
+import { warming } from '../src/webgpu/core/warming';
 import { BlackoutLook } from '../examples/curbside-city/blackoutLook';
 import { CarHeadlights, headlightCars, lampsWorking, type HeadlightCar } from '../examples/curbside-city/carHeadlights';
 import { CrewVan } from '../examples/curbside-city/crewVan';
@@ -110,33 +111,58 @@ describe('the cars’ headlights', () => {
     alone.dispose();
   });
 
-  it('culls out-of-cone InstancedMeshes during headlight shadow updates and restores visibility', () => {
-    const scene = new THREE.Scene();
-    const far = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial(), 1);
-    far.castShadow = true;
-    far.frustumCulled = false;
-    far.setMatrixAt(0, new THREE.Matrix4().makeTranslation(0, 0, -90));
-    const near = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial(), 1);
-    near.castShadow = true;
-    near.frustumCulled = false;
-    near.setMatrixAt(0, new THREE.Matrix4().makeTranslation(0, 0, 15));
-    scene.add(far, near);
+  describe('what the shadow map leaves out', () => {
+    const batch = (...at: THREE.Matrix4[]) => {
+      const m = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial(), at.length);
+      m.castShadow = true;
+      m.frustumCulled = false;
+      at.forEach((x, i) => m.setMatrixAt(i, x));
+      return m;
+    };
+    const spot = (x: number, y: number, z: number) => new THREE.Matrix4().makeTranslation(x, y, z);
+    /** Which of them are drawn into the map of lamps at the origin that shine along +z. */
+    const drawn = (meshes: THREE.InstancedMesh[], ahead = false): boolean[] => {
+      const scene = new THREE.Scene();
+      scene.add(...meshes);
+      scene.updateMatrixWorld();
+      const shadow = new HeadlightShadow(scene, 512, 40);
+      shadow.aim(0, 1, 0, 0, 0, 1);
+      shadow.on = true;
+      let seen: boolean[] = [];
+      const draw = vi.spyOn(THREE.ShadowNode.prototype, 'updateBefore').mockImplementation(() => { seen = meshes.map((m) => m.visible); return undefined; });
+      warming.on = ahead;
+      try {
+        (shadow as unknown as { node: { updateBefore(f: unknown): void } }).node.updateBefore({ scene: 'quad', renderer: { _callDepth: 4 } });
+      } finally {
+        warming.on = false;
+        draw.mockRestore();
+        shadow.dispose();
+      }
+      expect(meshes.every((m) => m.visible)).toBe(true);
+      return seen;
+    };
 
-    const shadow = new HeadlightShadow(scene, 512, 40);
-    expect(shadow.light.shadow.camera.far).toBe(40);
-    shadow.aim(0, 1, 0, 0, 0, 1);
-    shadow.on = true;
-    const seen: [boolean, boolean][] = [];
-    const draw = vi.spyOn(THREE.ShadowNode.prototype, 'updateBefore').mockImplementation(() => {
-      seen.push([near.visible, far.visible]);
-      return undefined;
+    it('is a batch with nothing in the lamps’ cone, and it is back for the picture', () => {
+      expect(drawn([batch(spot(0, 0, 15)), batch(spot(0, 0, -90)), batch(spot(0, 0, 90)), batch(spot(120, 0, 10)), batch(spot(0, 0, -90), spot(3, 0, 30))]))
+        .toEqual([true, false, false, false, true]);
     });
-    const own = (shadow as unknown as { node: { updateBefore(f: unknown): void } }).node;
-    own.updateBefore({ scene: 'quad', renderer: { _callDepth: 4 } });
-    draw.mockRestore();
-    expect(seen).toEqual([[true, false]]);
-    expect([near.visible, far.visible]).toEqual([true, true]);
-    shadow.dispose();
+
+    it('is no wall made of a small box, whose middle is far to the side', () => {
+      const wall = new THREE.Matrix4().makeScale(140, 20, 1).setPosition(75, 0, 12);
+      expect(drawn([batch(wall), batch(spot(75, 0, 12))])).toEqual([true, false]);
+    });
+
+    it('goes by where the batch itself stands and by its size', () => {
+      const moved = batch(spot(0, 0, 0)), grown = batch(spot(0, 0, -9));
+      moved.position.set(0, 0, -200);
+      grown.scale.setScalar(30);
+      grown.position.set(0, 0, 250);
+      expect(drawn([moved, grown])).toEqual([false, true]);
+    });
+
+    it('is nothing while shaders are made ahead of play', () => {
+      expect(drawn([batch(spot(0, 0, -90))], true)).toEqual([true]);
+    });
   });
 
   it('go out by day', () => {
