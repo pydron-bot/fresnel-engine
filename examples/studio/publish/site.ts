@@ -52,7 +52,7 @@ export async function buildSite(name: string, json: string, preset: Preset, play
     : '';
   const page = `<!doctype html><html lang="en"><meta charset="utf-8"><title>${html(name)}</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#101c29">${head}
+<link rel="icon" href="data:,"><meta name="theme-color" content="#101c29">${head}
 <style>
 *{box-sizing:border-box}body{margin:0;background:#101c29;color:#eefaff;font:600 16px system-ui;touch-action:none;user-select:none;overflow:hidden;--accent:${accent}}
 canvas,#hud,#cover{position:absolute;inset:0;width:100%;height:100%;outline:none}

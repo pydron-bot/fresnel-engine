@@ -38,8 +38,8 @@ export function projectsHome(status: (text: string) => void) {
       const starter = make('label', 'Template'), select = make('select');
       select.add(new Option('Blank project · no files', ''));
       for (const [id, name] of Object.entries(templates)) select.add(new Option(name, id));
-      starter.append(select);
-      form.append(label, starter, make('button', 'Create', 'primary'));
+      starter.htmlFor = select.id = 'project-template';
+      form.append(label, starter, select, make('button', 'Create', 'primary'));
       form.onsubmit = (event) => {
         event.preventDefault();
         if (input.value.trim()) done({name: input.value.trim(), template: select.value as Template | ''});
