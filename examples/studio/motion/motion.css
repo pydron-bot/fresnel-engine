@@ -161,6 +161,9 @@
   background: #1b2530;
 }
 .motionSide nav {
+  position: static;
+  width: auto;
+  flex-direction: row;
   padding: 8px;
   gap: 4px;
   background: #131b25;

@@ -29,7 +29,10 @@ export const builtins = new ComponentTypes([
   }),
   component('walker', {
     label: 'Character',
-    fields: { graph: field.ref('motion', { label: 'Motion graph', hint: 'Speed follows movement. A seat sets the seated switch.' }) },
+    fields: {
+      graph: field.ref('motion', { label: 'Motion graph', hint: 'Speed follows movement. A seat sets the seated switch.' }),
+      path: field.boolean(false, { label: 'Park path', hint: 'Use a gravel path and lawn for the scene.' }),
+    },
   }),
   component('prop', {
     label: 'Model',

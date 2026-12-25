@@ -33,7 +33,7 @@ export function walker(file: MotionFile, from: Spot, places: Spot[]) {
   const distance = (spot: Spot) => Math.hypot(spot.x - body.x, spot.z - body.z);
   const nearest = () =>
     places.reduce<Spot | undefined>((a, b) => (!a || distance(a) > distance(b) ? b : a), undefined);
-  const sit = typeof file.params.seated === 'boolean';
+  const sit = typeof file.params.seated === 'boolean' && file.layers[0].transitions.some(t=>'seated' in t.when);
   const speed = typeof file.params.speed === 'number';
   function action() {
     if (!sit) return '';
@@ -137,9 +137,9 @@ export const cast = {
     const control = document.createElement('button');
     control.type = 'button';
     control.style.cssText =
-      'position:fixed;z-index:5;left:50%;transform:translateX(-50%);bottom:calc(100px + env(safe-area-inset-bottom));background:#0c252ced;color:#a5ffe9;border:1px solid #7edbc9;padding:10px 16px;border-radius:24px;min-height:44px;font:600 15px system-ui;white-space:nowrap';
+      'position:absolute;z-index:5;left:50%;transform:translateX(-50%);bottom:calc(100px + env(safe-area-inset-bottom));background:#0c252ced;color:#a5ffe9;border:1px solid #7edbc9;padding:10px 16px;border-radius:24px;min-height:44px;font:600 15px system-ui;white-space:nowrap';
     control.onclick = lead.use;
-    document.body.append(control);
+    (document.getElementById('pad')?.parentElement ?? document.body).append(control);
     const offset = new Vector3(),
       target = new Vector3();
     let first = true,

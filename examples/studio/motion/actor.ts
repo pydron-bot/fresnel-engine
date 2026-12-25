@@ -1,7 +1,12 @@
 import { Group, Mesh, MeshStandardMaterial, type Object3D } from 'three';
 import { Animator, AnimCharacter } from '../../../src/animation';
 import { HUMANOID_BODY } from '../../../src/kits/characters/animatedPerson';
-import { buildHumanoidBody, buildHumanoidRig, type HumanoidSlot } from '../../../src/assets/humanoid';
+import {
+  buildHumanoidBody,
+  buildHumanoidRig,
+  mergeRigidParts,
+  type HumanoidSlot,
+} from '../../../src/assets/humanoid';
 import { dims, motions, skeleton, type MotionFile } from './document';
 
 const palette: Record<HumanoidSlot, number> = {
@@ -31,6 +36,8 @@ export function person(file: MotionFile) {
     mesh.name = part.name;
     rig.bones[part.bone].add(mesh);
   }
+  const skin = mergeRigidParts(model);
+  for (const part of parts) part.geometry.dispose();
   const bones = skeleton.bind(model);
   const animator = new Animator(motions(file), file);
   const body = new AnimCharacter(animator, { body: HUMANOID_BODY });
@@ -49,7 +56,8 @@ export function person(file: MotionFile) {
     dispose() {
       model.removeFromParent();
       for (const m of materials.values()) m.dispose();
-      for (const part of parts) part.geometry.dispose();
+      for (const mesh of skin) mesh.geometry.dispose();
+      skin[0]?.skeleton.dispose();
     },
   };
 }

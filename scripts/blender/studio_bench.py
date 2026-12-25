@@ -10,9 +10,10 @@ def make(revised):
 
     def finish(name, rgb, metal=0):
         material = bpy.data.materials.new(name)
-        material.diffuse_color = (*rgb, 1)
-        material.metallic = metal
-        material.roughness = .48
+        shader = material.node_tree.nodes.get("Principled BSDF")
+        shader.inputs["Base Color"].default_value = (*rgb, 1)
+        shader.inputs["Metallic"].default_value = metal
+        shader.inputs["Roughness"].default_value = .48
         return material
 
     timber = finish("Oak", (.62, .25, .07) if not revised else (.3, .12, .042))

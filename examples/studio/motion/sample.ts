@@ -35,7 +35,10 @@ export async function park(edit: EntityEdit, bytes: ArrayBuffer) {
   const instance = scene.place(bench.id);
   scene.set(instance, 'transform.position', [0, 0, -1]);
   const character = scene.add('Walker', {
-    components: { walker: { graph: projectRef('motion', graph) }, transform: { position: [0, 0, 2.2], yaw: 180 } },
+    components: {
+      walker: { graph: projectRef('motion', graph), path: true },
+      transform: { position: [0, 0, 2.2], yaw: 180 },
+    },
   });
   if (!d.manifest.entry) d.set({ entry: projectRef('entities', scene.id) });
   return { scene: scene.id, graph, bench: bench.id, model: id, instance, character, setup };
