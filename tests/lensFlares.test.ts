@@ -188,6 +188,25 @@ describe('many lights', () => {
   });
 });
 
+describe('when they would cover too much', () => {
+  it('the strongest keeps its size longest, and none jumps in size', () => {
+    const cam = camera(0, 1.4, 0, 2.16), size = (n: number, far: number) => {
+      const f = new LensFlares({ tier: 'phone', cover: 0.45 });
+      frame(f, cam, [sun(0.05, 0.05, -1), ...Array.from({ length: n }, (_, i) => headlight(i, far + i, 0, i - 3))]);
+      return glows(f);
+    };
+    const alone = size(0, 0)[0].h, [first, ...others] = size(6, 40);
+    expect(first.h).toBeGreaterThan(alone * 0.75);
+    expect(others[0].h).toBeLessThan(first.h);
+    let last = 0;
+    for (let d = 150; d > 6; d -= 0.5) {
+      const now = size(5, d)[0].h;
+      if (last) expect(Math.abs(now - last)).toBeLessThan(0.03);
+      last = now;
+    }
+  });
+});
+
 describe('what a player and a game can ask for', () => {
   it('respects the strength, one camera without flares, and reduced motion', () => {
     const cam = camera(), other = camera();

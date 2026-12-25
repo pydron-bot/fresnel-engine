@@ -19,14 +19,15 @@ const root = fileURLToPath(new URL('..', import.meta.url)), storm = what === 'st
 const src = (f) => `${root}src/${f}`;
 
 /**
- * Curbside. `eye`/`at`: x, z, height over the ground. `sunward`: look toward the sky's disc, `turn` degrees off it.
+ * Curbside. `eye`/`at`: x, z, height over the ground. `sunward`: look toward the sky's disc, so many degrees off it;
+ * without an `eye` from a street where neither cloud nor house hides it, or for a `slide` further to one side until a
+ * house hides this share of it.
  * `drive`: the game's own camera, the car turned toward it. `car`: this far in front of a car of the traffic, `side` m off its line. `need`: glare expected (false: none).
  */
 const CITY = {
   sun: { sunward: 10, hour: 18.3, need: true },
-  'sun-house-1': { sunward: 14, hour: 18.3, slide: 0 },
-  'sun-house-2': { sunward: 14, hour: 18.3, slide: 1 },
-  'sun-house-3': { sunward: 14, hour: 18.3, slide: 2 },
+  'sun-half': { sunward: 10, hour: 18.3, slide: 0.5 },
+  'sun-hidden': { sunward: 10, hour: 18.3, slide: 1 },
   'drive-sun': { drive: 'chase', hour: 18.3 },
   'drive-sun-first': { drive: 'firstPerson', hour: 18.3 },
   noon: { sunward: 180, hour: 12.5, need: false },
@@ -100,9 +101,11 @@ try {
         return { on: f.active, lights: quads.filter((q) => q.shape === 0).length, quads: f.drawn, most: Math.max(0, ...quads.map((q) => q.r)), coverage: +f.coverage.toFixed(3), draws: s.draws, triangles: s.triangles };
       },
       /** How much of each light in use the strip says is seen. */
+      pixel: async (slot) => { await w.seen(); return w.strip[slot]; },
       seen: async () => {
         const f = w.flares(), a = await pipeline.renderer.readRenderTargetPixelsAsync(f.strip, 0, 0, f.strip.width, 1), half = (h) => { const e = (h >> 10) & 31, m = h & 1023; return e ? 2 ** (e - 15) * (1 + m / 1024) : 2 ** -14 * (m / 1024); };
-        return [...new Set(Array.from({ length: f.drawn }, (_, i) => f.quadAt(i).slot))].map((s) => +(a instanceof Uint16Array ? half(a[s * 4]) : a[s * 4]).toFixed(3));
+        w.strip = Array.from({ length: f.strip.width }, (_, s) => +(a instanceof Uint16Array ? half(a[s * 4]) : a[s * 4]).toFixed(3));
+        return [...new Set(Array.from({ length: f.drawn }, (_, i) => f.quadAt(i).slot))].map((s) => w.strip[s]);
       },
     });
     p.getForRender = function (o, ...rest) {
@@ -177,10 +180,35 @@ try {
         w.car = agents.filter((a) => a.occupied && !a.parked && !a.wrecked && !a.away && a.archetype !== 'motorbike').sort((a, b) => far(a) - far(b))[0];
       }
       if (view.eye) d.teleport(view.eye[0] + 6, view.eye[1] + 6, 0);
-      if (view.sunward !== undefined && !view.eye) view.eye = [here.x + (view.slide ?? 0) * 7, here.z + (view.slide ?? 0) * 7, 1.4];
       d.setCameraMode(view.above ? 'overhead' : view.drive ?? 'chase');
       if (view.drive) { await w.frames(2); const l = d.sky.skyState.lightDir; d.teleport(here.x, here.z, Math.atan2(l[0], l[2])); d.camRig.snap(); }
       w.view = view;
+      if (view.sunward !== undefined && !view.eye) {
+        // The sky's light is the strongest there is, so it has the first quad's slot.
+        const sky = async () => { await w.frames(9); const f = w.flares(), i = Array.from({ length: f.drawn }, (_, k) => k).find((k) => f.quadAt(k).slot === f.slotOf.get('sky')); return i === undefined ? 0 : w.pixel(f.slotOf.get('sky')); };
+        if (!w.open) {
+          const tries = d.traffic.agents.map((a) => [a.x, a.z, 1.6]).slice(0, 40);
+          for (const eye of tries) {
+            d.teleport(eye[0], eye[1] + 0.1, 0);
+            view.eye = eye;
+            if ((await sky()) > 0.9) { w.open = eye; break; }
+          }
+          w.open ??= tries[0];
+        }
+        view.eye = w.open;
+        if (view.slide) {
+          const l = d.sky.skyState.lightDir, a = Math.atan2(l[0], l[2]) + Math.PI / 2;
+          let best = null;
+          for (let k = 1; k <= 24; k++) for (const side of [1, -1]) {
+            const m = side * k * 1.5;
+            view.eye = [w.open[0] + Math.sin(a) * m, w.open[1] + Math.cos(a) * m, 1.6];
+            const off = Math.abs((await sky()) - (1 - view.slide));
+            if (!best || off < best.off) best = { off, eye: view.eye };
+            if (off < 0.13) { k = 99; break; }
+          }
+          view.eye = best.eye;
+        }
+      }
       await w.frames(view.dark ? 60 : 24);
     }, v);
     const files = [];

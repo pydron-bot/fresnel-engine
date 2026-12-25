@@ -438,7 +438,7 @@ gi.update({ sunDir: sky.sunDir, sunColor: sky.sunColor, skyZenith: sky.skyZenith
       ['Depth of field', '1 half-res gather pass (24 golden-angle taps) and a full-res composite (cameraOptics.ts CinematicDofNode)'],
       ['Lens', '1 full-screen pass. With SMAA on, it also keeps SMAA\'s blend out of the output pass, which adds one more pass (CHANGELOG 6.21.0).'],
       ['Bloom', '0.43 ms at 1280×720 on High (P1000; OPTIMIZATION_BACKLOG item 0). 7 half-size levels down and back up (bloom.ts).'],
-      ['Lens flares', '2 draw calls for all lights together: a strip a few pixels long that looks at the depth, and the flares\' quads (2 triangles each, up to 7 a light). They cover at most 0.4 of the picture on phone and 1.2 on High. Not timed on its own (lensFlares.ts).'],
+      ['Lens flares', '2 draw calls for all lights together: a strip a few pixels long that looks at the depth, and the flares\' quads (2 triangles each, up to 7 a light). They cover at most 0.55 of the picture on phone, drawn at half its size, and 1.2 on High. Not timed on its own (lensFlares.ts).'],
       ['Default tiers', 'SSR and volumetric light: Ultra · god rays and lens: Medium and up · DoF: off on every tier (features.ts PRESETS)'],
     ],
     snippet: `const pipeline = await GamePipeline.create(scene, camera, {

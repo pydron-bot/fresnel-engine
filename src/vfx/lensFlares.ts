@@ -114,11 +114,11 @@ export interface FlareLight {
 
 /** What each quality level draws: lights at most, and how much of the picture their quads may cover (1: all of it, once). */
 export const FLARE_TIERS: Record<QualityTier, { lights: number; cover: number; resolutionScale: number }> = {
-  phone: { lights: 6, cover: 0.4, resolutionScale: 0.5 },
-  low: { lights: 8, cover: 0.5, resolutionScale: 0.5 },
-  medium: { lights: 12, cover: 0.8, resolutionScale: 0.75 },
-  high: { lights: 16, cover: 1.2, resolutionScale: 1 },
-  ultra: { lights: 24, cover: 1.6, resolutionScale: 1 },
+  phone: { lights: 10, cover: 0.55, resolutionScale: 0.5 },
+  low: { lights: 10, cover: 0.6, resolutionScale: 0.5 },
+  medium: { lights: 14, cover: 0.8, resolutionScale: 0.75 },
+  high: { lights: 20, cover: 1.2, resolutionScale: 1 },
+  ultra: { lights: 28, cover: 1.6, resolutionScale: 1 },
 };
 
 export interface LensFlaresOptions {
@@ -235,6 +235,9 @@ export class LensFlares implements LateLayer {
   private readonly muted = new WeakMap<THREE.Camera, number>();
   private count = 0;
   private covered = 0;
+  /** Per slot: how much of the picture its quads would cover, and what is left of their size. */
+  private readonly wants: Float32Array;
+  private readonly share: Float32Array;
   private cleared = false;
   /** The camera's zoom: half picture heights a unit of slope makes. */
   private scale = 1;
@@ -251,6 +254,8 @@ export class LensFlares implements LateLayer {
     // Room for lights that are fading out while others come in.
     const slots = (this.slots = Math.ceil(this.lights * 1.5));
     this.bySlot = new Array(slots).fill(undefined);
+    this.wants = new Float32Array(slots);
+    this.share = new Float32Array(slots);
     this.aim = Array.from({ length: slots }, () => new THREE.Vector4());
     this.way = Array.from({ length: slots }, () => new THREE.Vector4());
     for (let i = 0; i < slots; i++) this.kept.push({ x: 0, y: 0, z: 0, far: false, kind: FLARES.lamp, s: 0, level: 0, r: 0, g: 0, b: 0, seen: false, fresh: true });
@@ -460,6 +465,7 @@ export class LensFlares implements LateLayer {
     }
     this.count = 0;
     this.covered = 0;
+    this.wants.fill(0);
     for (let slot = 0; slot < this.slots; slot++) {
       if (this.bySlot[slot] === undefined) {
         this.way[slot].w = 0;
@@ -557,20 +563,44 @@ export class LensFlares implements LateLayer {
     this.place.setXYZW(i, x, y, w, h);
     this.look.setXYZW(i, r, g, b, shape);
     this.more.setXYZW(i, slot, core, rays, 0);
-    this.covered += onScreen(x, w) * onScreen(y, h);
+    const area = onScreen(x, w) * onScreen(y, h);
+    this.covered += area;
+    this.wants[slot] += area;
   }
 
-  /** Too much of the picture covered: all of them a little smaller. */
+  /** What a light may claim of the picture beside the others: more than its strength, the strong ones matter most. */
+  private due(slot: number): number {
+    return Math.max(1e-4, this.kept[slot].s ** 2);
+  }
+
+  /**
+   * Too much of the picture covered: each light gets a share by its strength, and those that would cover more than
+   * theirs shrink to it. The strongest keep their size longest, and nothing jumps as a light comes or goes.
+   */
   private fit(): void {
+    if (this.covered <= this.cover) return;
+    const { share, wants } = this, slotOf = (i: number) => this.more.getX(i);
+    let most = 0;
+    for (let slot = 0; slot < this.slots; slot++) if (wants[slot] > 0) most = Math.max(most, wants[slot] / this.due(slot));
+    let low = 0;
+    for (let round = 0; round < 14; round++) {
+      const each = (low + most) / 2;
+      let sum = 0;
+      for (let slot = 0; slot < this.slots; slot++) sum += Math.min(wants[slot], each * this.due(slot));
+      if (sum > this.cover) most = each;
+      else low = each;
+    }
+    for (let slot = 0; slot < this.slots; slot++) share[slot] = wants[slot] > 0 ? Math.sqrt(Math.min(1, (low * this.due(slot)) / wants[slot])) : 1;
     // (More than once: of a quad that is half outside the picture less is saved than its size says.)
-    for (let round = 0; round < 8 && this.covered > this.cover; round++) {
-      const k = Math.sqrt(this.cover / this.covered) * 0.995;
+    for (let round = 0; round < 8; round++) {
       this.covered = 0;
       for (let i = 0; i < this.count; i++) {
-        const w = this.place.getZ(i) * k, h = this.place.getW(i) * k;
+        const k = share[slotOf(i)], w = this.place.getZ(i) * k, h = this.place.getW(i) * k;
         this.place.setZ(i, w).setW(i, h);
         this.covered += onScreen(this.place.getX(i), w) * onScreen(this.place.getY(i), h);
       }
+      if (this.covered <= this.cover) return;
+      share.fill(Math.sqrt(this.cover / this.covered) * 0.995);
     }
   }
 
