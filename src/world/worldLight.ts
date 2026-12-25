@@ -73,9 +73,17 @@ function emptyLampGrid(): THREE.DataTexture {
   return tex;
 }
 
-/** An empty 1×1 power grid texture (all powered) until a district blackout writes to it. */
+/** Pre-allocated 16×16 power grid mask (`RGBAFormat, UnsignedByteType`, 1 KB) so `setPowerGrid` never swaps GPU texture objects. */
+const DEFAULT_POWER_COLS = 16;
+const DEFAULT_POWER_ROWS = 16;
 function emptyPowerGrid(): THREE.DataTexture {
-  const tex = new THREE.DataTexture(new Uint8Array([255]), 1, 1, THREE.RedFormat, THREE.UnsignedByteType);
+  const tex = new THREE.DataTexture(
+    new Uint8Array(DEFAULT_POWER_COLS * DEFAULT_POWER_ROWS * 4).fill(255),
+    DEFAULT_POWER_COLS,
+    DEFAULT_POWER_ROWS,
+    THREE.RGBAFormat,
+    THREE.UnsignedByteType,
+  );
   tex.minFilter = tex.magFilter = THREE.NearestFilter;
   tex.generateMipmaps = false;
   tex.needsUpdate = true;
@@ -230,15 +238,34 @@ export function setPowerGrid(minX: number, minZ: number, cell: number, cols: num
   worldLight.powerGridCell.value = cell;
   let tex = worldLight.powerGrid.value as THREE.DataTexture;
   const img = tex?.image as { width: number; height: number; data: Uint8Array } | undefined;
-  if (!tex || !img || img.width !== cols || img.height !== rows || img.data !== data) {
-    const next = new THREE.DataTexture(data, cols, rows, THREE.RedFormat, THREE.UnsignedByteType);
+  if (tex && img && img.width === cols && img.height === rows && img.data.length === cols * rows * 4) {
+    // Write straight into the pre-allocated RGBA buffer so cached WebGPU/WebGL2 bind groups always see updates immediately.
+    const dst = img.data;
+    for (let i = 0, n = cols * rows; i < n; i++) {
+      const b = data[i];
+      const o = i * 4;
+      dst[o] = b;
+      dst[o + 1] = b;
+      dst[o + 2] = b;
+      dst[o + 3] = 255;
+    }
+    tex.needsUpdate = true;
+  } else {
+    const rgba = new Uint8Array(cols * rows * 4);
+    for (let i = 0, n = cols * rows; i < n; i++) {
+      const b = data[i];
+      const o = i * 4;
+      rgba[o] = b;
+      rgba[o + 1] = b;
+      rgba[o + 2] = b;
+      rgba[o + 3] = 255;
+    }
+    const next = new THREE.DataTexture(rgba, cols, rows, THREE.RGBAFormat, THREE.UnsignedByteType);
     next.minFilter = next.magFilter = THREE.NearestFilter;
     next.generateMipmaps = false;
     next.needsUpdate = true;
     worldLight.powerGrid.value = next;
     if (tex && tex !== next) tex.dispose();
-  } else {
-    tex.needsUpdate = true;
   }
   worldLight.powerGridOn.value = 1;
 }
@@ -248,7 +275,11 @@ export function clearPowerGrid(): void {
   worldLight.powerGridOn.value = 0;
   if (powerGridCpu) powerGridCpu.fill(255);
   const tex = worldLight.powerGrid.value as THREE.DataTexture | undefined;
-  if (tex) tex.needsUpdate = true;
+  const img = tex?.image as { data: Uint8Array } | undefined;
+  if (tex && img?.data) {
+    img.data.fill(255);
+    tex.needsUpdate = true;
+  }
   powerGridCpu = null;
 }
 
@@ -528,13 +559,14 @@ export function evalHeadlightBeam(
   const high = mode > 0.5;
   const reach = high ? HEADLIGHT_REACH_HIGH : HEADLIGHT_REACH_LOW;
   const reach2 = reach * reach;
-  // Low beam tilts down slightly with a crisp horizontal cut-off; high beam opens wider and higher.
-  const aimY = high ? 0.08 : -0.055;
-  const cutHi = high ? 0.28 : 0.025;
-  const cutLo = high ? 0.04 : -0.065;
-  const cosOuter = high ? 0.52 : 0.62;
-  const cosInner = high ? 0.88 : 0.90;
-  const gain = high ? 68 : 48;
+  // Low beam keeps a crisp horizontal cut-off just above lamp horizon (lighting the full 46 m road without drowning upper floors);
+  // high beam opens higher and wider out to 64 m.
+  const aimY = high ? 0.06 : 0.0;
+  const cutHi = high ? 0.34 : 0.055;
+  const cutLo = high ? 0.08 : -0.015;
+  const cosOuter = high ? 0.50 : 0.58;
+  const cosInner = high ? 0.86 : 0.88;
+  const gain = high ? 30 : 18;
   // Derive lamp up perpendicular to fwd & right so upside-down/pitched cars still cut off in car frame!
   const ux = fy * rz;
   const uy = fz * rx - fx * rz;
@@ -575,12 +607,12 @@ export function evalHeadlightBeam(
 const headlightLampFn = Fn(([wp, n, p, d, ext]: [N, N, N, N, N]) => {
   const high = step(0.5, d.w).toVar();
   const reach2 = mix(float(HEADLIGHT_REACH_LOW * HEADLIGHT_REACH_LOW), float(HEADLIGHT_REACH_HIGH * HEADLIGHT_REACH_HIGH), high).toVar();
-  const aimY = mix(float(-0.055), float(0.08), high).toVar();
-  const cutHi = mix(float(0.025), float(0.28), high).toVar();
-  const cutLo = mix(float(-0.065), float(0.04), high).toVar();
-  const cosOuter = mix(float(0.62), float(0.52), high).toVar();
-  const cosInner = mix(float(0.90), float(0.88), high).toVar();
-  const gain = mix(float(48), float(68), high).toVar();
+  const aimY = mix(float(0.0), float(0.06), high).toVar();
+  const cutHi = mix(float(0.055), float(0.34), high).toVar();
+  const cutLo = mix(float(-0.015), float(0.08), high).toVar();
+  const cosOuter = mix(float(0.58), float(0.50), high).toVar();
+  const cosInner = mix(float(0.88), float(0.86), high).toVar();
+  const gain = mix(float(18), float(30), high).toVar();
   const fwd = d.xyz.toVar();
   const r = vec3(ext.x, float(0), ext.y).toVar();
   // Local car up = cross(fwd, right) so a car on its roof or nose aims its cut-off in its own frame.
@@ -683,7 +715,7 @@ export function headlightWetStreak(wpIn: N, camPosIn: N): N {
             const stretch = smoothstep(float(0.65), float(0.95), fwdDot);
             const fade = max(float(1).sub(d2.div(float(HEADLIGHT_REACH_LOW * HEADLIGHT_REACH_LOW))), float(0));
             const tint = mix(vec3(1.0, 0.92, 0.78), vec3(0.86, 0.94, 1.0), clamp(e.w, float(0), float(1)));
-            col.addAssign(tint.mul(spec.mul(stretch).mul(fade).mul(p.w).mul(float(1.6))));
+            col.addAssign(tint.mul(spec.mul(stretch).mul(fade).mul(p.w).mul(float(0.35))));
           });
         });
       });
