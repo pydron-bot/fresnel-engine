@@ -5,19 +5,22 @@ import { createServer as staticServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { createServer } from 'vite';
+import { createServer, preview } from 'vite';
 import { launchGpuBrowser } from './headless-gpu.mjs';
 
 const work = mkdtempSync(join(tmpdir(), 'publish-game-'));
 const shots = process.env.ROADMAP_SHOTS;
 if (shots) mkdirSync(shots, { recursive: true });
-const cli = resolve('dist/cli.mjs');
-const studio = await createServer({
-  configFile: 'vite.config.ts',
-  cacheDir: 'node_modules/.vite-publish',
-  logLevel: 'error',
-  server: { host: '127.0.0.1', port: 0, hmr: false },
-});
+const cli = resolve(process.env.FRESNEL_CLI ?? 'dist/cli.mjs');
+const published = process.argv.includes('--preview');
+const studio = published
+  ? await preview({ configFile: 'vite.config.ts', preview: { host: '127.0.0.1', port: 0 } })
+  : await createServer({
+      configFile: 'vite.config.ts',
+      cacheDir: 'node_modules/.vite-publish',
+      logLevel: 'error',
+      server: { host: '127.0.0.1', port: 0, hmr: false },
+    });
 const types = {
   html: 'text/html',
   js: 'text/javascript',
@@ -41,7 +44,7 @@ const host = staticServer((req, res) => {
 });
 let browser;
 try {
-  await studio.listen();
+  if (!published) await studio.listen();
   await new Promise((done) => host.listen(0, '127.0.0.1', done));
   browser = await launchGpuBrowser();
   const page = await browser.newPage({ viewport: { width: 390, height: 760 }, hasTouch: true, isMobile: true });
@@ -88,6 +91,31 @@ try {
     if (key === 'drive') await shot('new');
     await action('Create');
     await page.waitForURL('**/project.html?id=p-*');
+    if (key === 'drive') {
+      await action('Edit in Studio');
+      await page.waitForFunction(() => document.getElementById('saved')?.textContent === '✓ Saved');
+      await page.tap('[data-for=tree]');
+      await page.locator('#rows button', { hasText: 'Rally car' }).first().tap();
+      const grip = page.getByLabel('Grip', { exact: true });
+      await grip.fill('1.15');
+      await grip.press('Enter');
+      await page.waitForFunction(
+        () =>
+          document.getElementById('saved')?.textContent === '✓ Saved' && !document.body.hasAttribute('aria-busy'),
+      );
+      assert.equal(Number(await grip.inputValue()), 1.15);
+      await page.tap('#play');
+      await page.locator('#pad').waitFor();
+      await page.keyboard.down('w');
+      await page.keyboard.down('d');
+      await page.waitForFunction(() => /^[1-9]/.test(document.getElementById('telemetry')?.textContent ?? ''));
+      await page.keyboard.up('d');
+      await page.keyboard.up('w');
+      await page.tap('#play');
+      await page.tap('#project');
+      await page.waitForURL('**/project.html?id=p-*');
+      console.log('First-game guide: edited grip, drove and returned to project files');
+    }
     await save(input, () => action('Export'));
     await action('Publish game');
     await page.locator('dialog button', { hasText: label }).tap();
@@ -105,6 +133,7 @@ try {
     console.log(preset, expected.length, 'identical bytes');
     if (key !== 'empty') {
       extract(key + suffix, key);
+      if (key === 'drive') assert.ok(readFileSync(join(work, key, 'index.html'), 'utf8').includes('"grip":1.15'));
       exportGame(input, preset, key + '-folder');
       assert.ok(
         readFileSync(join(work, key, 'index.html')).equals(
