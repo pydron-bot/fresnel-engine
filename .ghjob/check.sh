@@ -1,0 +1,1 @@
+npm run typecheck; a=$?; npx vitest run tests/studio*.test.ts tests/savedFormats.test.ts tests/project*.test.ts tests/apiSurface.test.ts 2>&1 | grep -a "FAIL\|Tests\|Test Files\|rror" ; b=${PIPESTATUS[0]}; exit $((a+b))
