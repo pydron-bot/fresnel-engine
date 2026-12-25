@@ -178,7 +178,7 @@ export function formatGameBenchReport(r: GameBenchReport): string {
   for (const s of r.scenarios) {
     const detail: string[] = [];
     if (s.worstHitches.length) detail.push(...s.worstHitches.map((h) => `  hitch ${h.text}`));
-    if (s.afterWarmup.compiled.length) detail.push(`  compiled after warm-up: ${s.afterWarmup.compiled.slice(0, 12).map((c) => `${c.label}${c.count > 1 ? ` ×${c.count}` : ''}`).join(', ')}`);
+    if (s.afterWarmup.compiled.length) detail.push(`  compiled after warm-up: ${s.afterWarmup.compiled.slice(0, 12).map((c) => `${c.kind === 'node' ? 'shader ' : ''}${c.label}${c.count > 1 ? ` ×${c.count}` : ''}`).join(', ')}`);
     if (s.afterWarmup.rebuildReasons.length) detail.push(`  post rebuilds: ${s.afterWarmup.rebuildReasons.join(', ')}`);
     if (s.errors.length) detail.push(`  errors: ${s.errors.join(' | ')}`);
     if (s.paused?.count) detail.push(`  ${formatPaused(s.paused)} mid-measurement: excluded from every number above; re-run it in the foreground to be sure`);
@@ -193,7 +193,7 @@ export function formatGameBenchReport(r: GameBenchReport): string {
 function groupCompiles(events: { kind: string; label: string }[]): BenchAfterWarmup['compiled'] {
   const m = new Map<string, { label: string; kind: string; count: number }>();
   for (const e of events) {
-    if (e.kind !== 'render' && e.kind !== 'compute') continue;
+    if (e.kind === 'program') continue;
     const k = `${e.kind}|${e.label}`;
     const g = m.get(k) ?? { label: e.label, kind: e.kind, count: 0 };
     g.count++;
