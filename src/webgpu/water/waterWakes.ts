@@ -77,6 +77,8 @@ interface Track {
   deep: boolean;
   side: number;
   seen: number;
+  prevX: number;
+  prevZ: number;
 }
 
 const clamp = (v: number, a = 0, b = 1): number => Math.min(b, Math.max(a, v));
@@ -150,7 +152,7 @@ export class WaterWakes {
     let t = this.tracks.get(b.id);
     if (wet <= 0.004) return 0;
     if (!t) {
-      t = { step: 0, lap: 0, roll: 0, spray: 0, dry: 0, deep: false, side: 1, seen: 0 };
+      t = { step: 0, lap: 0, roll: 0, spray: 0, dry: 0, deep: false, side: 1, seen: 0, prevX: b.x, prevZ: b.z };
       this.tracks.set(b.id, t);
       if (speed > 1.2) this.enter(b, clamp(speed / 15), tx, tz, density);
     }
@@ -183,27 +185,37 @@ export class WaterWakes {
       if (speed < 0.5) return 0;
     }
 
-    t.step -= speed * dt;
-    const row = t.step <= 0;
-    if (row) {
-      t.step = EVERY * (0.75 + this.rand() * 0.5);
+    const prevX = t.prevX, prevZ = t.prevZ;
+    t.prevX = b.x;
+    t.prevZ = b.z;
+    const travel = speed * dt;
+    t.step -= travel;
+    let rows = 0;
+    while (t.step <= 0 && rows < 4) {
+      rows++;
+      t.step += EVERY * (0.8 + this.rand() * 0.4);
       t.side = -t.side;
     }
-    t.spray += dt * density * run * 270;
+    if (t.step < 0) t.step = 0;
+    t.spray += dt * density * run * 330;
     if (wheels) {
       const drops = Math.floor(t.spray);
       for (const e of [-1, 1]) {
         for (const s of half > 0 ? [-1, 1] : [t.side]) {
-          const x = b.x + fx * axle * e + fz * half * s, z = b.z + fz * axle * e - fx * half * s;
+          const ox = fx * axle * e + fz * half * s, oz = fz * axle * e - fx * half * s;
+          const x = b.x + ox, z = b.z + oz;
           const d = this.o.depth(x, z);
           if (d <= 0.004) continue;
           const full = clamp(d / 0.12, 0.25);
-          if (row) {
+          for (let ri = 0; ri < rows; ri++) {
+            // Interpolate along this frame's motion segment so slow frames never break into dots behind tyres.
+            const frac = rows === 1 ? 1 : (ri + 1) / rows;
+            const px = prevX + (b.x - prevX) * frac + ox, pz = prevZ + (b.z - prevZ) * frac + oz;
             this.field.patch({
-              x: x - tx * 0.25, z: z - tz * 0.25,
-              vx: fz * s * (0.2 + speed * 0.09) + tx * speed * 0.06, vz: -fx * s * (0.2 + speed * 0.09) + tz * speed * 0.06,
-              radius: 0.24 + run * 0.24 + this.rand() * 0.12, grow: 0.12 + run * 0.12,
-              life: (0.8 + run * 1.7) * (0.7 + this.rand() * 0.6), strength: (0.42 + 0.5 * run) * full, churn: 0.5 * full,
+              x: px - tx * 0.2, z: pz - tz * 0.2,
+              vx: fz * s * (0.18 + speed * 0.08) + tx * speed * 0.05, vz: -fx * s * (0.18 + speed * 0.08) + tz * speed * 0.05,
+              radius: 0.25 + run * 0.24 + this.rand() * 0.1, grow: 0.12 + run * 0.12,
+              life: (0.8 + run * 1.7) * (0.75 + this.rand() * 0.5), strength: (0.4 + 0.48 * run) * full, churn: 0.48 * full,
             });
           }
           // A quarter each, and the front tyres throw the most.
@@ -212,31 +224,39 @@ export class WaterWakes {
       }
       t.spray -= drops;
     }
-    if (deep > 0.02 && speed > 0.6) this.plough(b, t, dt, row, speed, run, deep, tx, tz, wheels);
+    if (deep > 0.02 && speed > 0.6) {
+      if (rows === 0) this.plough(b, t, dt, false, speed, run, deep, tx, tz, wheels, b.x, b.z, t.side);
+      for (let ri = 0; ri < rows; ri++) {
+        const frac = rows === 1 ? 1 : (ri + 1) / rows;
+        const sideSign = ((rows - 1 - ri) & 1) ? -t.side : t.side;
+        this.plough(b, t, ri === 0 ? dt : 0, true, speed, run, deep, tx, tz, wheels, prevX + (b.x - prevX) * frac, prevZ + (b.z - prevZ) * frac, sideSign);
+      }
+    }
     return clamp(run * 1.2) * clamp(wet / 0.12, 0.3);
   }
 
-  /** One drop of the sheet a tyre throws: out to its side, a little forward, and falling behind the car. */
+  /** One drop of the sheet a tyre throws: tighter crisp droplets plus a softer, smaller mist veil. */
   private sheet(x: number, z: number, sx: number, sz: number, tx: number, tz: number, speed: number, run: number, full: number): void {
     const d = this.drop;
     const r = this.rand(), q = this.rand();
-    const out = speed * (0.12 + 0.34 * r) + 0.5, on = speed * (0.12 + 0.3 * q), mist = this.rand() < 0.35;
-    d.x = x + sx * 0.12 + (this.rand() - 0.5) * 0.2;
-    d.y = this.y + (mist ? 0.3 + run * 0.15 : 0.06);
-    d.z = z + sz * 0.12 + (this.rand() - 0.5) * 0.2;
+    const out = speed * (0.1 + 0.3 * r) + 0.45, on = speed * (0.1 + 0.28 * q), mist = this.rand() < 0.35;
+    d.x = x + sx * 0.1 + (this.rand() - 0.5) * 0.18;
+    d.y = this.y + (mist ? 0.15 + run * 0.08 : 0.06);
+    d.z = z + sz * 0.1 + (this.rand() - 0.5) * 0.18;
     d.vx = sx * out + tx * on;
     d.vz = sz * out + tz * on;
-    d.vy = (0.9 + speed * 0.17) * (0.45 + 0.75 * (1 - r)) * (0.6 + 0.4 * full);
-    d.size = mist ? 0.45 + run * 0.25 : 0.1 + this.rand() ** 2 * 0.26 + run * 0.05;
-    d.grow = mist ? 0.6 + run * 0.5 : 0.12;
-    d.life = (mist ? 0.45 : 0.4) + run * 0.35 + this.rand() * 0.15;
-    // Drops hide what is behind them; the fine spray veils it.
-    d.alpha = mist ? 0.55 + 0.25 * run : 1.6;
+    d.vy = (mist ? 0.6 + speed * 0.085 : 1.0 + speed * 0.16) * (0.45 + 0.7 * (1 - r)) * (0.6 + 0.4 * full);
+    const ds = this.rand();
+    d.size = mist ? 0.22 + run * 0.15 : 0.1 + ds ** 1.7 * 0.14 + run * 0.05;
+    d.grow = mist ? 0.28 + run * 0.24 : 0.08;
+    d.life = (mist ? 0.32 : 0.34) + run * 0.22 + this.rand() * 0.12;
+    // Soft translucent mist veil + feathered droplets (alpha <= ~0.82 avoids hard round polka-dot clipping).
+    d.alpha = mist ? 0.2 + 0.14 * run : 0.58 + 0.24 * run;
     this.o.spray?.(d);
   }
 
   /** The bow wave, the two arms of the V and the churned water behind. */
-  private plough(b: WakeBody, t: Track, dt: number, row: boolean, speed: number, run: number, deep: number, tx: number, tz: number, wheels: boolean): void {
+  private plough(b: WakeBody, t: Track, dt: number, row: boolean, speed: number, run: number, deep: number, tx: number, tz: number, wheels: boolean, bx = b.x, bz = b.z, sideSign = t.side): void {
     const sx = tz, sz = -tx;
     // Half its length and width as the water meets them, however it is turned.
     const c = Math.abs(Math.sin(b.yaw) * tx + Math.cos(b.yaw) * tz), k = Math.sqrt(Math.max(0, 1 - c * c));
@@ -246,28 +266,29 @@ export class WaterWakes {
       t.roll = 0.07;
       const u = this.rand() * 2 - 1;
       this.field.patch({
-        x: b.x + tx * (nose + 0.12 - 0.3 * u * u) + sx * side * u, z: b.z + tz * (nose + 0.12 - 0.3 * u * u) + sz * side * u,
+        x: bx + tx * (nose + 0.12 - 0.3 * u * u) + sx * side * u, z: bz + tz * (nose + 0.12 - 0.3 * u * u) + sz * side * u,
         vx: b.vx * 0.95 + sx * u * speed * 0.3, vz: b.vz * 0.95 + sz * u * speed * 0.3,
-        radius: 0.26 + 0.3 * run, grow: 0.5, life: 0.34, strength: (0.6 + 0.5 * run) * deep, churn: 0.6 * deep,
+        radius: 0.26 + 0.28 * run, grow: 0.45, life: 0.34, strength: (0.52 + 0.44 * run) * deep, churn: 0.58 * deep,
       });
     }
     if (!row) return;
     for (const s of [-1, 1]) {
-      const out = speed * V * (0.75 + this.rand() * 0.4) + 0.25;
+      const out = speed * V * (0.75 + this.rand() * 0.35) + 0.22;
       this.field.patch({
-        x: b.x + tx * nose * 0.7 + sx * s * side, z: b.z + tz * nose * 0.7 + sz * s * side,
+        x: bx + tx * nose * 0.7 + sx * s * side, z: bz + tz * nose * 0.7 + sz * s * side,
         vx: sx * s * out + tx * speed * 0.1, vz: sz * s * out + tz * speed * 0.1,
-        radius: 0.2 + run * 0.22 + this.rand() * 0.14, grow: 0.16,
-        life: (1.1 + run * 2.6) * (0.7 + this.rand() * 0.6), strength: (0.4 + 0.55 * run) * deep, churn: 0.25 * deep,
+        radius: 0.2 + run * 0.22 + this.rand() * 0.12, grow: 0.16,
+        life: (1.1 + run * 2.5) * (0.75 + this.rand() * 0.5), strength: (0.38 + 0.5 * run) * deep, churn: 0.25 * deep,
       });
-      if (!wheels && run > 0.15) this.sheet(b.x + tx * nose * 0.8 + sx * s * side, b.z + tz * nose * 0.8 + sz * s * side, sx * s, sz * s, tx, tz, speed, run, 1);
+      if (!wheels && run > 0.15) this.sheet(bx + tx * nose * 0.8 + sx * s * side, bz + tz * nose * 0.8 + sz * s * side, sx * s, sz * s, tx, tz, speed, run, 1);
     }
-    const u = (this.rand() - 0.5) * 1.3;
+    // Alternate left/right across the stern within one patch budget so wide hulls fill smoothly without evicting the trail.
+    const u = sideSign * 0.28 + (this.rand() - 0.5) * 0.28;
     this.field.patch({
-      x: b.x - tx * nose + sx * side * u, z: b.z - tz * nose + sz * side * u,
-      vx: tx * speed * 0.12 + sx * u * 0.5, vz: tz * speed * 0.12 + sz * u * 0.5,
-      radius: side * (0.3 + this.rand() * 0.25), grow: 0.3,
-      life: (1.4 + run * 3) * (0.7 + this.rand() * 0.6), strength: (0.32 + 0.5 * run) * deep, churn: (0.6 + 0.4 * run) * deep,
+      x: bx - tx * nose + sx * side * u, z: bz - tz * nose + sz * side * u,
+      vx: tx * speed * 0.12 + sx * u * 0.4, vz: tz * speed * 0.12 + sz * u * 0.4,
+      radius: side * (0.3 + this.rand() * 0.2), grow: 0.26,
+      life: (1.4 + run * 2.8) * (0.75 + this.rand() * 0.5), strength: (0.32 + 0.48 * run) * deep, churn: (0.58 + 0.38 * run) * deep,
     });
   }
 
@@ -350,10 +371,10 @@ export class WaterWakes {
       d.vx = ax * out + b.vx * 0.2;
       d.vz = az * out + b.vz * 0.2;
       d.vy = (small ? 1.8 : 2.2 + 3.4 * strength) * (0.45 + this.rand() * 0.7);
-      d.size = small ? 0.16 : mist ? 0.6 : 0.12 + this.rand() ** 2 * 0.32;
-      d.grow = small ? 0.2 : mist ? 0.9 : 0.16;
-      d.life = 0.5 + this.rand() * 0.3 + strength * 0.25;
-      d.alpha = mist ? 0.8 : 1.6;
+      d.size = small ? 0.14 : mist ? 0.34 : 0.12 + this.rand() ** 1.6 * 0.22;
+      d.grow = small ? 0.18 : mist ? 0.5 : 0.12;
+      d.life = 0.45 + this.rand() * 0.25 + strength * 0.2;
+      d.alpha = mist ? 0.26 : 0.68;
       this.o.spray?.(d);
     }
     this.o.splash?.(x, z, strength, b.kind);
