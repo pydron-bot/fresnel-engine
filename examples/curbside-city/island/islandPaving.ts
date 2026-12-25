@@ -899,6 +899,7 @@ const cityStreetLinesFn = Fn(([u, v, b, hw, lanes, oneWay, aa, av, px, edgeIn, h
 function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads' | 'streets' | 'decks'): THREE.MeshStandardNodeMaterial {
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: 0 });
   mat.name = mode === 'all' ? 'curbside-island-paving' : `curbside-paving-${mode}`;
+  mat.userData.prePassSkipColor = true;
   mat.depthWrite = false;
   const wantCityStreet = opts.city && (mode === 'all' || mode === 'roads' || mode === 'streets');
   const wantNonCityRoads = mode === 'all' || mode === 'roads' || mode === 'decks';

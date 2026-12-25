@@ -197,6 +197,7 @@ export function buildCityZones(map: CityMapFile, ao: CityAo | null, y = 0.058): 
   const makeZoneMat = (name: string, park: boolean): THREE.MeshStandardNodeMaterial => {
     const mat = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: 0 });
     mat.name = name;
+    mat.userData.prePassSkipColor = true;
     const aZone = attribute('aZone', 'vec4') as N;
     const aKind = attribute('aZoneKind', 'vec4') as N;
     const aFount = attribute('aZoneFount', 'vec4') as N;

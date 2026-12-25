@@ -285,6 +285,7 @@ export function createFarWoods(plants: readonly FoliagePlant[], season: FoliageS
   g.instanceCount = count;
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: 0, flatShading: false });
   mat.name = 'curbside-far-woods';
+  mat.userData.prePassSkipColor = true;
   const at: N = attribute('aPlace', 'vec4'), looks: N = attribute('aLook', 'vec4');
   const away = cameraPosition.xz.sub(at.xy).length();
   const size = smoothstep(treesTo.mul(0.8), treesTo.mul(1.04), away);

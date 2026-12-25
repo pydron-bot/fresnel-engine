@@ -196,6 +196,7 @@ export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: str
 
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: 0 });
   mat.name = 'curbside-island-ground';
+  mat.userData.prePassSkipColor = true;
   const { quay } = placeFor(map.id).ground;
   if (quay) mat.userData.quaySurface = true;
   const glow = property('vec3', 'islGroundGlow');
