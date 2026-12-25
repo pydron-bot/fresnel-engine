@@ -263,13 +263,19 @@ export function attachShaderBuildMonitor(
   const rawOrig = nodes.getForRender;
   const orig = rawOrig.bind(nodes);
   const perfNow = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+  const hashed = new WeakSet<object>();
   nodes.getForRender = (ro) => {
     const t0 = perfNow();
     const state = orig(ro);
     const ms = perfNow() - t0;
     const mat = ro?.material;
     const name = mat?.name || ro?.object?.name || mat?.type || 'unnamed';
-    cache.recordBuild(name, ms, state?.vertexShader, state?.fragmentShader);
+    if (state && typeof state === 'object' && hashed.has(state)) {
+      cache.recordBuild(name, ms);
+    } else {
+      if (state && typeof state === 'object') hashed.add(state);
+      cache.recordBuild(name, ms, state?.vertexShader, state?.fragmentShader);
+    }
     return state;
   };
   return () => {

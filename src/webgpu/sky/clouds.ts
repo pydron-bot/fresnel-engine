@@ -135,23 +135,44 @@ const GRAD3 = [[1, 1, 0], [-1, 1, 0], [1, -1, 0], [-1, -1, 0], [1, 0, 1], [-1, 0
  * Tileable 3D gradient (true Perlin) noise on integer period `p`, quintic fade, mapped to ~0..1 (6.13; 6.11 used
  * value noise here, which is blockier and grid-aligned).
  */
+function wrapCell(v: number, p: number): number {
+  const r = v % p;
+  return r < 0 ? r + p : r;
+}
+
+function gradDot(ix: number, iy: number, iz: number, p: number, seed: number, dx: number, dy: number, dz: number): number {
+  const wx = ix < 0 ? ix + p : ix >= p ? ix - p : ix;
+  const wy = iy < 0 ? iy + p : iy >= p ? iy - p : iy;
+  const wz = iz < 0 ? iz + p : iz >= p ? iz - p : iz;
+  const g = GRAD3[Math.floor(hash3(wx, wy, wz, seed) * 12) % 12];
+  return g[0] * dx + g[1] * dy + g[2] * dz;
+}
+
 function tileGrad3(x: number, y: number, z: number, p: number, seed: number): number {
   const gx = x * p, gy = y * p, gz = z * p;
   const x0 = Math.floor(gx), y0 = Math.floor(gy), z0 = Math.floor(gz);
   const fx = gx - x0, fy = gy - y0, fz = gz - z0;
-  const fade = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
-  const ux = fade(fx), uy = fade(fy), uz = fade(fz);
-  const corner = (ix: number, iy: number, iz: number, dx: number, dy: number, dz: number) => {
-    const g = GRAD3[Math.floor(hash3(((ix % p) + p) % p, ((iy % p) + p) % p, ((iz % p) + p) % p, seed) * 12) % 12];
-    return g[0] * dx + g[1] * dy + g[2] * dz;
-  };
-  const n000 = corner(x0, y0, z0, fx, fy, fz), n100 = corner(x0 + 1, y0, z0, fx - 1, fy, fz);
-  const n010 = corner(x0, y0 + 1, z0, fx, fy - 1, fz), n110 = corner(x0 + 1, y0 + 1, z0, fx - 1, fy - 1, fz);
-  const n001 = corner(x0, y0, z0 + 1, fx, fy, fz - 1), n101 = corner(x0 + 1, y0, z0 + 1, fx - 1, fy, fz - 1);
-  const n011 = corner(x0, y0 + 1, z0 + 1, fx, fy - 1, fz - 1), n111 = corner(x0 + 1, y0 + 1, z0 + 1, fx - 1, fy - 1, fz - 1);
-  const l = (a: number, b: number, t: number) => a + (b - a) * t;
-  const n = l(l(l(n000, n100, ux), l(n010, n110, ux), uy), l(l(n001, n101, ux), l(n011, n111, ux), uy), uz);
-  return Math.min(1, Math.max(0, 0.5 + n * 0.62));
+  const ux = fx * fx * fx * (fx * (fx * 6 - 15) + 10);
+  const uy = fy * fy * fy * (fy * (fy * 6 - 15) + 10);
+  const uz = fz * fz * fz * (fz * (fz * 6 - 15) + 10);
+  const x1 = x0 + 1, y1 = y0 + 1, z1 = z0 + 1;
+  const fx1 = fx - 1, fy1 = fy - 1, fz1 = fz - 1;
+  const n000 = gradDot(x0, y0, z0, p, seed, fx, fy, fz);
+  const n100 = gradDot(x1, y0, z0, p, seed, fx1, fy, fz);
+  const n010 = gradDot(x0, y1, z0, p, seed, fx, fy1, fz);
+  const n110 = gradDot(x1, y1, z0, p, seed, fx1, fy1, fz);
+  const n001 = gradDot(x0, y0, z1, p, seed, fx, fy, fz1);
+  const n101 = gradDot(x1, y0, z1, p, seed, fx1, fy, fz1);
+  const n011 = gradDot(x0, y1, z1, p, seed, fx, fy1, fz1);
+  const n111 = gradDot(x1, y1, z1, p, seed, fx1, fy1, fz1);
+  const x00 = n000 + (n100 - n000) * ux;
+  const x10 = n010 + (n110 - n010) * ux;
+  const x01 = n001 + (n101 - n001) * ux;
+  const x11 = n011 + (n111 - n011) * ux;
+  const y0v = x00 + (x10 - x00) * uy;
+  const y1v = x01 + (x11 - x01) * uy;
+  const n = y0v + (y1v - y0v) * uz;
+  return n < -0.5 / 0.62 ? 0 : n > 0.5 / 0.62 ? 1 : Math.min(1, Math.max(0, 0.5 + n * 0.62));
 }
 
 /** Tileable 3D fBm of true Perlin (gradient) noise (6.13; was value noise). */
@@ -182,33 +203,46 @@ function makeCellGrid(p: number, seed: number): Float32Array {
   return pts;
 }
 
-/** Tileable 3D Worley F1 and F2-F1 (Alligator billow ridge) on period `p`. */
-function sampleWorley3(x: number, y: number, z: number, p: number, pts: Float32Array): [number, number] {
+/** Scratch outputs for zero-allocation {@link sampleWorley3} during volume bakes. */
+let worleyF1 = 0;
+let worleyAlli = 0;
+
+/** Tileable 3D Worley F1 and F2-F1 (Alligator billow ridge) on period `p` (writes {@link worleyF1}, {@link worleyAlli}). */
+function evalWorley3(x: number, y: number, z: number, p: number, pts: Float32Array, needAlli: boolean): void {
   const gx = x * p, gy = y * p, gz = z * p;
   const ix = Math.floor(gx), iy = Math.floor(gy), iz = Math.floor(gz);
+  const p2 = p * p;
   let d1 = 9, d2 = 9;
   for (let dz = -1; dz <= 1; dz++) {
-    const cz = ((iz + dz) % p + p) % p;
-    const oz = (iz + dz) - cz;
+    const rz = iz + dz;
+    const cz = rz < 0 ? wrapCell(rz, p) : rz >= p ? rz - p : rz;
+    const oz = rz - cz - gz;
+    const zBase = cz * p2;
     for (let dy = -1; dy <= 1; dy++) {
-      const cy = ((iy + dy) % p + p) % p;
-      const oy = (iy + dy) - cy;
+      const ry = iy + dy;
+      const cy = ry < 0 ? wrapCell(ry, p) : ry >= p ? ry - p : ry;
+      const oy = ry - cy - gy;
+      const yBase = zBase + cy * p;
       for (let dx = -1; dx <= 1; dx++) {
-        const cx = ((ix + dx) % p + p) % p;
-        const ox = (ix + dx) - cx;
-        const base = ((cz * p + cy) * p + cx) * 3;
-        const px = pts[base] + ox - gx;
-        const py = pts[base + 1] + oy - gy;
-        const pz = pts[base + 2] + oz - gz;
+        const rx = ix + dx;
+        const cx = rx < 0 ? wrapCell(rx, p) : rx >= p ? rx - p : rx;
+        const base = (yBase + cx) * 3;
+        const px = pts[base] + (rx - cx) - gx;
+        const py = pts[base + 1] + oy;
+        const pz = pts[base + 2] + oz;
         const d = px * px + py * py + pz * pz;
         if (d < d1) { d2 = d1; d1 = d; }
         else if (d < d2) { d2 = d; }
       }
     }
   }
-  const f1 = Math.min(1, Math.sqrt(d1));
-  const f2 = Math.min(1.5, Math.sqrt(d2));
-  return [1 - f1, Math.min(1, Math.max(0, (f2 - f1) * 1.55))];
+  const f1 = d1 >= 1 ? 1 : Math.sqrt(d1);
+  worleyF1 = 1 - f1;
+  if (needAlli) {
+    const f2 = d2 >= 2.25 ? 1.5 : Math.sqrt(d2);
+    const a = (f2 - f1) * 1.55;
+    worleyAlli = a < 0 ? 0 : a > 1 ? 1 : a;
+  }
 }
 
 function clamp01(v: number): number { return v < 0 ? 0 : v > 1 ? 1 : v; }
@@ -237,10 +271,14 @@ function bakeShapeVolumeUncached(): THREE.Data3DTexture {
       for (let x = 0; x < S; x++) {
         const fx = (x + 0.5) / S;
         const perlin = tileFbm3(fx, fy, fz, 4, 3, 7);
-        const [w4, a4] = sampleWorley3(fx, fy, fz, 4, g4);
-        const [w8, a8] = sampleWorley3(fx, fy, fz, 8, g8);
-        const [w12, a12] = sampleWorley3(fx, fy, fz, 12, g12);
-        const [w16] = sampleWorley3(fx, fy, fz, 16, g16);
+        evalWorley3(fx, fy, fz, 4, g4, true);
+        const w4 = worleyF1, a4 = worleyAlli;
+        evalWorley3(fx, fy, fz, 8, g8, true);
+        const w8 = worleyF1, a8 = worleyAlli;
+        evalWorley3(fx, fy, fz, 12, g12, true);
+        const w12 = worleyF1, a12 = worleyAlli;
+        evalWorley3(fx, fy, fz, 16, g16, false);
+        const w16 = worleyF1;
 
         const worleyFbm = w4 * 0.625 + w8 * 0.25 + w16 * 0.125;
         // Cohesive Horizon Perlin-Worley: broad connected cloud domes dilated by Worley lobes (never fragmented pebbles!).
@@ -287,9 +325,12 @@ function bakeDetailVolumeUncached(): THREE.Data3DTexture {
       const fy = (y + 0.5) / S;
       for (let x = 0; x < S; x++) {
         const fx = (x + 0.5) / S;
-        const [w4, a4] = sampleWorley3(fx, fy, fz, 4, g4);
-        const [w8, a8] = sampleWorley3(fx, fy, fz, 8, g8);
-        const [w16, a16] = sampleWorley3(fx, fy, fz, 16, g16);
+        evalWorley3(fx, fy, fz, 4, g4, true);
+        const w4 = worleyF1, a4 = worleyAlli;
+        evalWorley3(fx, fy, fz, 8, g8, true);
+        const w8 = worleyF1, a8 = worleyAlli;
+        evalWorley3(fx, fy, fz, 16, g16, true);
+        const w16 = worleyF1, a16 = worleyAlli;
         const alli = clamp01(a4 * 0.48 + a8 * 0.34 + a16 * 0.18);
         data[idx++] = Math.round(w4 * 255);
         data[idx++] = Math.round(w8 * 255);

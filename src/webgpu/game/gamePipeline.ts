@@ -1179,8 +1179,27 @@ export class GamePipeline {
       if (opts.parallel !== false) {
         // Paced slices show every object from the first and go on where the last one stopped: one batch.
         const batches = opts.pace ? 1 : Math.max(1, Math.round(opts.batches ?? 6));
-        // What is ready is passed over: each slice goes on where the last one stopped.
-        const settled = opts.pace ? new WeakSet<object>() : null;
+        // Only reuse `settled` when every object is shown from the first slice (otherwise a pass prepared during an earlier batch skips later batches' objects).
+        const settled = batches === 1 ? new WeakSet<object>() : null;
+        // Upload scene textures while the GPU process is idle, before async pipeline compiles IPC-block CanvasTexture uploads.
+        if (!opts.pace && typeof this.renderer.initTexture === 'function') {
+          const uploaded = new Set<THREE.Texture>();
+          const uploadMat = (mat: THREE.Material | THREE.Material[] | undefined) => {
+            const list = Array.isArray(mat) ? mat : mat ? [mat] : [];
+            for (const m of list) {
+              const rec = m as unknown as Record<string, unknown>;
+              for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'alphaMap', 'bumpMap', 'clearcoatNormalMap']) {
+                const t = rec[k] as THREE.Texture | undefined;
+                if (!t?.isTexture || uploaded.has(t) || !t.image) continue;
+                if ((t as { isRenderTargetTexture?: boolean }).isRenderTargetTexture || (t as { isDepthTexture?: boolean }).isDepthTexture) continue;
+                uploaded.add(t);
+                try { this.renderer.initTexture(t); } catch { /* uploaded on first bind */ }
+              }
+            }
+          };
+          this.scene.traverse((o) => uploadMat((o as THREE.Mesh).material));
+          for (const root of this.prewarmObjects) root.traverse((o) => uploadMat((o as THREE.Mesh).material));
+        }
         if (opts.pace) await yieldNow();
         if (opts.pace) for (const made of this.instanceCuller.twinSteps()) await yieldNow(made);
         // Nobody draws a waiting world in between: shown once for all its slices, not once for each.
