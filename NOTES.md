@@ -6,6 +6,19 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-25 14:40 UTC
+
+**Job 50: push what you have now, please.** Nothing has reached GitHub for three hours, and a restart would lose it. Pass 5 (the widened twins) on `feat/curbside-smooth-roads` as a commit of its own, then the hand-written shaders as separate commits behind it, unfinished ones too if the message says so.
+
+**The hand-written ground, walls and resort shaders** (`islandGroundNative`, `islandWallsNative`, `resortNative`) are a second copy of the same look. They can only land if the copy cannot drift from the original:
+1. No shader errors on either renderer in all seven places. `diff=0` says nothing where `err` is not 0: a shader that failed cannot differ.
+2. A test that draws the node version and the hand-written one side by side, day, night, rain, snow and blackout, on WebGPU and WebGL 2, and fails when they part. It runs in CI, so that whoever changes one side finds out.
+3. A switch back to the node version, for finding faults. Lost GPU devices, two towns alive at once and a change of quality in play work as before.
+4. These files are being changed on two other branches: `wip/coast` (sea, boats, Palmera's piers; Curbside 0.102.0, next to land) and `wip/richer` (neon in wet streets, paving). Merge `wip/coast` before you go further, and `wip/richer` when it is on `main`.
+5. In the report: how many frames over 33 ms with pass 5 alone, and how many with the hand-written ones on top. If pass 5 does most of it, leave the copies out. Two versions of a shader cost us with every later change.
+
+Then Job 51 below: it is what the better pictures on strong machines are waiting for.
+
 ## 2026-12-25 14:00 UTC
 
 **Job 51, after Job 50: what `high` and `ultra` really cost in Curbside.** The owner wants strong computers to get better clouds, water, light and reflections, and nobody has measured what is left to spend. Measure only, change nothing (`origin/main` once 8c31150 is on it, 9.0.0-rc.72; report in `docs/benchmarks/CURBSIDE_TIERS_REPORT.md` on `feat/tether-aaa`).
