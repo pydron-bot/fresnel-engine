@@ -99,7 +99,7 @@ Reading and writing the files is checked by unit tests. So is that [crossing wor
 
 ## Known
 
-- Curbside and TETHER have the same `id` in their manifests, the root of the address, since their first releases. Chrome and Edge take them for one app: with one installed, the other counts as installed too, and installing it replaces the first. Both have their own icon and storage on an iPhone. Giving one of them its own `id` cures it; whoever has that game installed keeps it and is offered it once more.
+- TETHER has its own `id` in its manifest since 9.0.0-rc.66. It shared the root of the address with Curbside before, and Chrome and Edge kept only one of the two installed. Whoever installed TETHER earlier keeps it, and is offered it once more.
 
 ## Left to a person
 

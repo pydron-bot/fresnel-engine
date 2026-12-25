@@ -2,7 +2,7 @@
   "name": "TETHER",
   "short_name": "TETHER",
   "description": "Choose a faction, pilot a combat frame and fight for the colony against bots.",
-  "id": "./",
+  "id": "/fresnel-engine/tether/",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",

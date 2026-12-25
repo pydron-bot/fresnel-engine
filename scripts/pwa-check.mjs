@@ -27,13 +27,13 @@ const site = resolve(args.site ?? 'dist-demo');
 const prefix = '/fresnel-engine/';
 /**
  * How each game is opened, when there is something to look at, and what a player does first. Curbside also changes its
- * map. `identity` is what browsers tell installed apps apart by, as players have them: never change one. Curbside and
- * TETHER went out with the same one, so Chrome and Edge keep only one of the two installed; that is said at the end.
+ * map. `identity` is what browsers tell installed apps apart by, as players have them: never change one, and no
+ * two may be the same, or Chrome and Edge keep only one of the two installed.
  */
 const GAMES = {
   curbside: { identity: '/', card: '.a2hs', queries: ['map=city&view=chase&play=1&seed=17', 'map=lowkey&view=chase&play=1&seed=17'], drawn: () => window.__fresnel?.stats?.().frames >= 2 },
   tether: {
-    identity: '/',
+    identity: prefix + 'tether/',
     card: '#install-card',
     queries: ['seed=17'],
     drawn: () => Boolean(window.__tether),
@@ -231,9 +231,6 @@ async function checkBrowser() {
     await context.close();
   }
   assert.deepEqual(errors, []);
-  for (const identity of new Set(games.map((game) => GAMES[game].identity))) {
-    const same = games.filter((game) => GAMES[game].identity === identity);
-    if (same.length > 1) say(`note: ${same.join(' and ')} are one app to Chrome and Edge (id ${identity}): installing one replaces the other`);
-  }
+  assert.equal(new Set(Object.values(GAMES).map((game) => game.identity)).size, Object.keys(GAMES).length, 'two games are one app to the browser');
   say(`${games.join(', ')} passed: ${(Object.values(sizes).reduce((a, b) => a + b) / 1e6).toFixed(0)} MB for all`);
 }
