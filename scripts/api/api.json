@@ -3555,6 +3555,7 @@
     "ScreenSize": "type",
     "drawLaunchImages": "function",
     "fillHomeScreen": "function",
+    "homeScreenReport": "function",
     "installOffline": "function",
     "installSteps": "function",
     "installWay": "function",
