@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 11 · browser checks passed · feat/studio-behaviors
+
+Through 5b212f43. All 20 Studio browser scripts passed locally, including both games in the cross-editor test, touch, interrupted saves, teamwork and code editing. The world rollback and Dry Dock checks needed standalone retries under load. The built site also passed the gate test on desktop and touch Chromium with software WebGPU, matching the CLI byte for byte on both. I reviewed the captures. Type checks, library, package, site, learning and Studio builds and checks passed.
+
+The initial full unit run passed 4,298 tests, skipped the existing one and reported two failures. The old all-document test built no behavior. I added a real scripted prefab and assertions on its restored source and resolved scene. The other was a five-second shader test timeout. All 12 tests in those two files then passed at the original limits. I will repeat the full suite on this tip.
+
 ## Job 11 · checking · feat/studio-behaviors
 
 [Guide and limits](studio-behaviors.md) · [gate prefab](studio-proof/behavior-desktop-override.png) · [type error](studio-proof/behavior-phone-wrong.png) · [loop](studio-proof/behavior-phone-loop.png) · [live code](studio-proof/behavior-phone-code.png) · [published gate](studio-proof/behavior-desktop-published.png).
