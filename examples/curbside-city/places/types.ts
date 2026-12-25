@@ -109,6 +109,8 @@ export interface PlaceGround {
 export interface PlaceBuildings {
   /** The place's own kit draws every lot and pier (`PlaceKit`): no walls, roofs, awnings or decks but its. */
   kit?: boolean;
+  /** Where the kit lays the planks of the map's piers, m; left out: where the map builder has them (`DECK_TOP`). */
+  deck?: number;
   /** City blocks: the map builder draws the lots (at their full heights), and cameras see through them. */
   blocks: boolean;
   /** Paints for the walls of plain lots (left out: the pastel set, or the country set on a country map). */
@@ -280,6 +282,6 @@ export interface CurbsidePlace {
   /** Low Key's flame trees among the yards' and medians' palms. */
   flameTrees?: boolean;
   /** Piers and things afloat that its kit brings and the map file doesn't know. */
-  waterside?(map: CityMapFile, graph: RoadGraph): Pick<HarbourInput, 'solids'> & { piers: readonly Pier[]; /** Where the kit lays the planks of the map's own piers, m. */ deck?: number };
+  waterside?(map: CityMapFile, graph: RoadGraph): Pick<HarbourInput, 'solids'> & { piers: readonly Pier[] };
   kit?(): Promise<(ctx: PlaceKitContext) => PlaceKit | null | import('../../../src/index').Steps<PlaceKit | null>>;
 }

@@ -168,7 +168,7 @@ import { BoatBoarding } from './boatBoarding';
 import { BoatChase } from './boatChase';
 import { coastalSea, lakeOf, lakeShore, type SeaField } from './seaField';
 import { boatModel } from './boatModels';
-import { pierHeight, type Pier } from './harbour';
+import { pierHeight, piersOf } from './harbour';
 import { BOAT_NAMES, CurbsideBoats } from './curbsideBoats';
 import { planIslandLandmarks } from './island/islandModels';
 import { islandBounds } from './island/islandGround';
@@ -2590,7 +2590,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   car.setPaintColor(0x0b6b66, 0.88);
   /** The place's own jetties, and every pier there is. */
   const waterside = place.waterside?.(cityData, visualParity.island.graph);
-  const piers = [...((cityData.piers ?? []) as readonly Pier[]).map((p) => ({ ...p, ...(waterside?.deck !== undefined && { top: waterside.deck }) })), ...(waterside?.piers ?? [])];
+  const piers = [...piersOf(cityData, place.buildings.deck), ...(waterside?.piers ?? [])];
   /** What the player stands on: the street, or a pier's planks. */
   const footHeight = (x: number, z: number): number => Math.max(citySurfaceHeight(x, z), pierHeight(piers, x, z));
   const player = new CharacterActor(scene, footHeight, new THREE.Vector3(startPos.x, 0, startPos.z));

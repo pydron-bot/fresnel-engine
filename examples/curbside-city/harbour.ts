@@ -24,7 +24,7 @@ export interface HarbourInput {
   /** Near whom at least a few must lie. */
   spawn: { x: number; z: number };
 }
-/** `top`: how high its planks lie, if not where the maps' own piers have them. */
+/** `top`: how high its planks lie, if not where the map builder has them. */
 export interface Pier { x: number; z: number; rot: number; length: number; width: number; top?: number }
 
 /** Boats lie at most here on one map. */
@@ -34,6 +34,9 @@ const KINDS: readonly BoatKind[] = ['speedboat', 'rescue', 'jetski', 'fishing', 
 const CELL = 24;
 const LANE_DEPTH = 2.2;
 const LANE_CLEAR = 9;
+/** A map's piers as its place has them. */
+export const piersOf = (map: { piers?: unknown }, deck?: number): Pier[] => ((map.piers ?? []) as readonly Pier[]).map((p) => (deck === undefined ? { ...p } : { ...p, top: deck }));
+
 /** How high the planks of a pier lie at (x, z), m, with a step up where they begin; 0 beside them. */
 export function pierHeight(piers: readonly Pier[], x: number, z: number): number {
   for (const p of piers) {

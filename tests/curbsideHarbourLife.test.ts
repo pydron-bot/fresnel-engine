@@ -122,7 +122,6 @@ it('boats to take are those nobody is in', () => {
 
 it('Palmera’s marina: our boats lie clear of the yachts its kit moors, and leave', () => {
   const { boats, step } = water('palmera', 4), side = placeFor('palmera').waterside!(load('palmera'), graphFromMap(load('palmera')));
-  expect(side.deck).toBeLessThan(0.1);
   expect(side.solids!.length).toBeGreaterThan(10);
   const { harbour } = boats, touch = { nx: 0, nz: 0, depth: 0 };
   expect(harbour.moorings.length).toBeGreaterThanOrEqual(5);
