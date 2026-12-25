@@ -1,27 +1,5 @@
 # Changelog
 
-## 9.0.0-rc.75
-
-### Curbside 0.102.2: calm lights, sinking cars, smoother roads between towns
-
-- Distant lamps hide behind roofs, dim when they are drawn larger than they are, and show the brightest where they overlap instead of the sum.
-- A storm's haze takes the colour of its clouds and of the lightning.
-- A car left in the water sinks and goes back to the map's start.
-- `?instanceTwins=check` also compares what reused shaders read from.
-
-### Shaders used again
-
-- `GamePipeline` reuses a shader between two instanced meshes with different materials, if both are three's own material classes without nodes and differ only in colours, numbers or pictures of the same kind. Materials with nodes or shader features are normally still built one by one, so sharing one material stays the way to save builds.
-- `shape` on a shader feature says what its code depends on. It is a condition for sharing and does not bring it about by itself.
-- `FramePacer.hurry()` takes a longest step as well. See-through walls and tree crowns keep their holes in the normals pre-pass.
-- [What Curbside's quality levels cost on a Quadro P1000](docs/benchmarks/CURBSIDE_TIERS_REPORT.md).
-
-### Several players (preview)
-
-- `ReplicationServer` and `ReplicationClient` in `fresnel-engine/experimental` keep a game's components in step over any connection. You name the fields, how finely and how often they are sent, and give both sides the function that moves a player. Your own character answers at once, everybody else moves evenly, shots are judged by what the shooter saw, and nothing about hidden things is sent to a player.
-- The server checks and limits every message and reads it completely before anything happens. A player who drops out can come back to their place. You bring the connection itself. It has not been tried over a real network yet.
-- [Guide](docs/roadmap/replication.md). `npm run bench:replication` shows what it costs on your machine.
-
 ## 9.0.0-rc.74
 
 ### Curbside 0.102.1: neon in wet streets
