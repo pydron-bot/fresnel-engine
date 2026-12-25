@@ -43,15 +43,12 @@ const LUT_N = 16;
 /** The night horizon's glow: as it reaches the screen where the sky is raw, and what the grade turns into the same. */
 const HORIZON_GLOW = { raw: [0.03, 0.055, 0.14], graded: [0.0029, 0.0049, 0.01] } as const;
 
-<<<<<<< HEAD
 /** The aurora's light, likewise. */
 const AURORA = { raw: 0.95, graded: 0.2 } as const;
 
 /** The stars', likewise: the grade lifts the faint ones, so at full light they all come out the same white. */
 const STARLIGHT = { raw: 1, graded: 0.3 } as const;
 
-=======
->>>>>>> origin/feat/curbside-boats
 /** A low sun's band along the horizon. */
 const LOW_SUN = [1, 0.42, 0.12] as const;
 const LOW = new THREE.Color(...LOW_SUN);
@@ -74,15 +71,6 @@ function skylineWindows(angle: N, up: N, near: N): N {
   const awake = ubHash(vec2(floor(cell.x.div(9)), step(0.5, near).mul(7).add(3))).sub(0.6).mul(0.3);
   return warm.mul(step(mix(0.87, 0.8, near).sub(awake), h)).mul(pane).mul(TSL.fract(h.mul(91)).mul(0.45).add(0.2));
 }
-<<<<<<< HEAD
-=======
-
-/** The aurora's light, likewise. */
-const AURORA = { raw: 0.95, graded: 0.2 } as const;
-
-/** The stars', likewise: the grade lifts the faint ones, so at full light they all come out the same white. */
-const STARLIGHT = { raw: 1, graded: 0.3 } as const;
->>>>>>> origin/feat/curbside-boats
 
 /** The view's highest ray points down at least this steeply (y of a unit ray): keep dome visible during aerial/jump/heli views. */
 const HIDDEN_BELOW = -0.55;

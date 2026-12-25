@@ -3748,7 +3748,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     });
     fireworks.update(dt, sky.hour, carFxView);
     flyovers.update(dt, sky.hour, focus.x, focus.z);
-    phase6.frame({ dt, time: simTime, night: sky.night, tier: pipeline.tier, particleScale: loadSizesOf(pipeline.tier).fx, view: carFxView, focusX: focus.x, focusZ: focus.z, spray: sprayLight(sky.skyState.skyColor, sky.skyState.hemiIntensity, sky.skyState.lightColor, sky.skyState.lightIntensity, sprayRgb, sky.night), windX: ((localStorm?.sample.windX ?? 2.2) + (storm?.here.windX ?? 0)) * 0.5, windZ: ((localStorm?.sample.windZ ?? 0.8) + (storm?.here.windZ ?? 0)) * 0.5 });
+    phase6.frame({ dt, time: simTime, night: sky.night, tier: pipeline.tier, particleScale: loadSizesOf(pipeline.tier).fx, view: carFxView, focusX: focus.x, focusZ: focus.z, spray: sprayLight(sky.skyState.skyColor, sky.skyState.hemiIntensity, sky.skyState.lightColor, sky.skyState.lightIntensity, sprayRgb, sky.night), windX: ((localStorm?.sample.windX ?? 2.2) + (storm?.here.windX ?? 0)) * 0.5, windZ: ((localStorm?.sample.windZ ?? 0.8) + (storm?.here.windZ ?? 0)) * 0.5, bindWake: !pipeline.isWaiting });
   }
   const shining: HeadlightCar = { key: playerPhys, x: 0, y: 0, z: 0, front: 0, mask: 3, high: false, cool: 0, strength: 1 };
   /** What the cars' headlights light this frame (`carHeadlights.ts`): the player's and the nearest others'. */
@@ -4780,8 +4780,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     if (!inPreview()) areaCard?.show(properName(name), '');
   }
 
-  // Closed on touch screens: the panel would sit over the move stick's half (Original Curbside has no such panel).
-  let menuOpen = !isCompact && !window.matchMedia?.('(pointer: coarse)').matches;
+  // Closed on touch screens, with `?play=1`, and across map crossings (toggleable via `Menu` / `H`).
+  let menuOpen = !isCompact && !window.matchMedia?.('(pointer: coarse)').matches && !urlParams.has('play') && !host.skipTitle;
   function setMenuOpen(open: boolean): void {
     if (!engineTools) open = false;
     menuOpen = open;
@@ -10926,5 +10926,5 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   void curbsideBench.runFromUrl();
 
   throughBoot();
-  return { loop, scene, ready: prewarmCurbside(), gate: (from, d) => gateOf(crossing.roads, from, d), standAt, get settling() { return sky.bakingEnvironment; }, leaving, store, takeUpSave, carry: carryTo, carryOn, hush: () => audio.fadeOut(0.35), disposeDetail: () => { headlights.dispose(); boats?.dispose(); curbsideSea?.dispose(); events.dispose(); foliage?.dispose(); roadSigns.dispose(); observeSandbox.dispose(); flourishes.dispose(); debugDiag.dispose(); director?.dispose(); resetSportCar(); spentFilm?.dispose(); fracture?.dispose(); fronts?.dispose(); void tilePack.then(pack => pack?.dispose()); void parkPack.then(pack => pack?.dispose()); worldLight.lampColor.value.copy(initialLampColor); }, disposeStorm: () => localStorm?.dispose() };
+  return { loop, scene, ready: prewarmCurbside(), gate: (from, d) => gateOf(crossing.roads, from, d), standAt, get settling() { return sky.bakingEnvironment; }, leaving, store, takeUpSave, carry: carryTo, carryOn, hush: () => audio.fadeOut(0.35), disposeDetail: () => { headlights.dispose(); boats?.dispose(); curbsideSea?.dispose(); events.dispose(); phase6.dispose(); foliage?.dispose(); roadSigns.dispose(); observeSandbox.dispose(); flourishes.dispose(); debugDiag.dispose(); director?.dispose(); resetSportCar(); spentFilm?.dispose(); fracture?.dispose(); fronts?.dispose(); void tilePack.then(pack => pack?.dispose()); void parkPack.then(pack => pack?.dispose()); worldLight.lampColor.value.copy(initialLampColor); }, disposeStorm: () => localStorm?.dispose() };
 }

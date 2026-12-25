@@ -47,7 +47,7 @@ export const lowkey: CurbsidePlace = {
     sky: { show: 'reef-dusk', clouds: 'Fair-weather cumulus', skyline: { coast: (a) => Math.max(0, Math.cos(a) * 2 - 1) } },
   },
   ground: { biome: 'meadow', bends: true, sea: { chop: 0.95, deep: 0x053a54, shallow: 0x16a3a8 } },
-  buildings: { blocks: false, pitched: 'none', awnings: false },
+  buildings: { blocks: false, pitched: 'none', awnings: false, beacons: false },
   streets: { traffic: CURBSIDE_CITY_TRAFFIC, metresPerCar: 50, always: TOWN_SERVICES },
   life: {
     wild: false,
