@@ -81,6 +81,16 @@ describe('fillHomeScreen', () => {
     expect(p.written[0]).toContain('user-scalable=no');
   });
 
+  it('sees the height go after a game was opened sideways, though the page is not told', () => {
+    const p = phone();
+    p.turn(852, 393);
+    vi.advanceTimersByTime(1500);
+    p.win.innerHeight = 334;
+    vi.advanceTimersByTime(10_000);
+    expect(p.win.innerHeight).toBe(393);
+    expect(p.written).toEqual([withoutViewportFit(CONTENT), CONTENT]);
+  });
+
   it('tries again when iOS was not listening, but not for ever', () => {
     const late = phone({ deaf: 2 });
     late.turn(852, 334);

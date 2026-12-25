@@ -18,6 +18,8 @@
 const SETTLED = 300;
 /** How often to try after a turn, a start or a return, each time after twice the wait: iOS may not listen while it opens a game. */
 const TRIES = 4;
+/** How often to look again when nothing is missing: opened sideways, iOS takes the height away a second or two later, without a `resize`. */
+const LOOKS = 5;
 
 export interface ScreenSize {
   /** Opened from an iPhone's or iPad's Home Screen (`navigator.standalone`). */
@@ -61,9 +63,12 @@ export function fillHomeScreen(win: Window & typeof globalThis = window): void {
   const bare = withoutViewportFit(content);
   let timer = 0;
   let tries = 0;
+  let looks = 0;
   const check = (): void => {
     const missing = missingHeight({ installed: true, width: win.innerWidth, height: win.innerHeight, screenWidth: win.screen.width, screenHeight: win.screen.height });
-    if (!missing || tries >= TRIES || win.document.hidden) return;
+    if (win.document.hidden) return;
+    if (!missing && looks < LOOKS) return wait(SETTLED * 2 ** ++looks);
+    if (!missing || tries >= TRIES) return;
     tries++;
     meta.content = bare;
     win.requestAnimationFrame(() =>
@@ -74,15 +79,17 @@ export function fillHomeScreen(win: Window & typeof globalThis = window): void {
     );
   };
   // A game may drop the page's timers when it changes maps: nothing here waits for one to have run.
-  const settle = (): void => {
+  const wait = (ms: number): void => {
     win.clearTimeout(timer);
-    timer = win.setTimeout(check, SETTLED * 2 ** tries);
+    timer = win.setTimeout(check, ms);
   };
+  const settle = (): void => wait(SETTLED * 2 ** tries);
   const start = (): void => {
-    tries = 0;
+    tries = looks = 0;
     settle();
   };
   win.addEventListener('resize', settle);
+  win.visualViewport?.addEventListener('resize', settle);
   win.addEventListener('orientationchange', start);
   win.addEventListener('pageshow', start);
   win.document.addEventListener('visibilitychange', start);
