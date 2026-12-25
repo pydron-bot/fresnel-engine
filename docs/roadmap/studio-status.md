@@ -1,5 +1,17 @@
 # Studio work log
 
+## Job 18 · script limits and consent · feat/studio-release
+
+Added 36 cases on top of the reviewed interpreter checks. The 29 input and language cases pass, as do 7 consent and live-edit cases. The guide lists the allowed data, actions and limits. Unsupported expressions are tested as compiler input only. The tests use local fixtures and a simulated decision sheet.
+
+- 8e2c7a79 counts bare CR, line separator and paragraph separator towards 500 lines, as TypeScript does. Only an instance’s own plain settings can override defaults. No inherited value or getter is read. Text length and finite numbers are checked again at binding.
+- a428c5b3 distinguishes files with identical names and code in the permission question. Clearing a stored decision takes effect on the next Play. A change in files, versions or earlier approvals during the question cancels the start. A live test changes the running instance, leaving the reviewed scene intact.
+- Test coverage includes loops, deep nesting, recursion, arrays, text growth, unavailable browser and object names, errors, a real source edit and a copied project. Both the editor and the exported player still run inside the page. These are language limits, with no separate process.
+
+## Job 17 · rc.75 compatibility check · feat/studio-release
+
+At abbc3b3a all four compatibility tests passed with fixtures written using main at 9a26bbe4. Reopened saved content, undid and redid, resumed and finished a mission, compared both world tiles, imported a shared HUD library twice and compared exported documents and binary assets including a recording. Only the new save’s engine stamp changed. Typecheck, build, package check, site build, Studio build and learning passed. The first learning process ended with signal 15 during dependency installation. The unmodified rerun passed. Full local checks are continuing on separate checkouts so changes for Job 18 do not affect the Job 17 results.
+
 ## Job 17 · Studio release integration · feat/studio-release
 
 GitHub main was 9a26bbe4 (rc.75), so I used the requested fallback origin/wip/dense-plan at 975eec91 (rc.76). Merged origin/wip/studio3 at 2129b3d4 first in ff8a019e. The docs index keeps the motion, behavior and story links plus the base's multiplayer link. Then merged origin/feat/studio-second-hour at 03ce7d11 in ad0e6d43.

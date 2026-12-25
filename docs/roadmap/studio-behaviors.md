@@ -107,9 +107,24 @@ Studio supports a subset of TypeScript. Use a plain fields object with numeric, 
 
 To try failure recovery use `throw new Error("Check the gate");` or `while (true) {}` as the body of update. The affected instance stops with a behavior, object and source line. Other instances continue. Repair the file with **Code**. Compilation failures keep the last saved copy. Drafts stay in the current tab’s session storage when available and reopen against the same saved revision. Use **Reset draft** to start again. After loading the editor and compiler, checking, completing, saving and repairing code work with the network disconnected. Reloading a hosted page or loading a feature for the first time still requires its files.
 
+## What a behavior can do
+
+A gate can ask whether the player has the brass key. It cannot list the inventory or reach into another gate. Each instance gets its own settings and one number of state. A lift can move its block and carry someone standing on top. It cannot set the player’s position directly.
+
+| Area | Allowed | Outside the language |
+| --- | --- | --- |
+| Inputs | The values in the table above, literal defaults and this object’s own overrides | Other objects, the scene tree, inherited settings, getters and computed property names |
+| Output | A lift target in metres, a turn in degrees, a plain message or a reported error | Markup, page elements, storage, files, sockets and network requests |
+| Data | Finite numbers, switches and text | Arrays, additional objects, constructors, prototypes and dynamic calls |
+| Control flow | Branches, bounded work in a loop, early return and a message with `throw` | Recursion, callbacks, imports, asynchronous work, catching errors or reading a stack |
+
+The compiler recognizes `throw new Error("Stop")` as a request to report the message. It never gives the script an error object. A message can display up to 160 characters. A string literal or text setting can hold 160, and a combined string can hold 256. Building a longer string stops the instance. Text limits count UTF-16 code units. A script compiles to at most 1,024 instructions before execution, even if a loop would only run once.
+
 ## Trust and publication
 
 Opening a project can read, parse and type-check code to display fields. It never calls update. Workspace Play and teamwork trial runs request permission for new versions by project, file ID and source digest. Decline to keep editing. A new digest needs a new decision. Permissions remain in browser storage on that origin or in memory if storage is unavailable. Clearing site data also removes locally stored projects, so export them first.
+
+A repeated placement of the same file needs one decision. When two files in the scene have the same display name, use the document IDs in the question to tell them apart. Studio shows a short revision but checks the entire digest. If the selection changes while the question is open, press Play again to review it. A project copy gets its own ID and asks again. Reopening the same project ID with identical file IDs and code can reuse its decisions on this device. A compatible live edit stays in the current Play session until Stop. It does not change the code attached to an older approval.
 
 Studio compiles the supported syntax to data for its interpreter. The interpreter calls only the operations above. It exposes no DOM, network, file system, browser storage, arbitrary JavaScript calls or project editor. Each update has a budget of 2,048 instructions, a scene has at most 128 behavior instances, and all of them together may take 32,768 instructions in one sixtieth of a second. The behavior that exceeds either budget stops. Brackets and blocks nest up to 512 deep. This is an application-level restriction inside the page. It provides no separate browser process or security sandbox. Treat unknown files with care. Large or malformed projects can still consume resources during parsing and type checking.
 
@@ -118,7 +133,7 @@ A published game runs the compiled instructions after Start. Names, line numbers
 ## Local checks
 
 ```sh
-npm test -- tests/studioBehavior.test.ts
+npm test -- tests/studioBehavior.test.ts tests/studioHostile.test.ts tests/studioScript*.test.ts
 npm run test:studio-lift
 npm run test:studio-behaviors
 npm run build:site
