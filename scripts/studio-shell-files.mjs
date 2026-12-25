@@ -12,7 +12,8 @@ let browser;
 try {
   await server.listen();
   browser = await launchGpuBrowser();
-  const page = await browser.newPage({ viewport: { width: 1160, height: 710 }, deviceScaleFactor: 0.5 });
+  const context = await browser.newContext({ viewport: { width: 1160, height: 710 }, deviceScaleFactor: 0.5 });
+  const page = await context.newPage();
   page.setDefaultTimeout(60000);
   const errors = [];
   page.on('pageerror', (e) => {
@@ -22,7 +23,10 @@ try {
   const ready = () =>
     page.waitForFunction(
       () => document.getElementById('saved')?.textContent === '✓ Saved' && !document.body.hasAttribute('aria-busy'),
-    );
+    ).catch(async (error) => {
+      console.error(page.url(), (await page.locator('body').innerText()).slice(0, 900));
+      throw error;
+    });
   const action = async (name) => page.getByRole('button', { name, exact: true }).click();
   await page.goto(server.resolvedUrls.local[0] + 'studio/home.html');
   await page.click('#project-new');
@@ -96,6 +100,62 @@ try {
   await action('■ Stop');
   assert.equal(await x.inputValue(), '0');
   console.log('Vehicle Play on world terrain passed');
+  // Editing in a second tab during Play must refresh the existing document on Stop.
+  const other = await page.context().newPage();
+  await other.goto(await page.locator('#project').evaluate((a) => a.href));
+  await other.waitForFunction(() => window.__project?.current() && !document.body.classList.contains('busy'));
+  const editElsewhere = (silent) => other.evaluate(async (silent) => {
+    const p = window.__project.current();
+    const id = Object.keys(p.manifest.documents).find((id) => p.manifest.documents[id].kind === 'world');
+    // Model a delivery delayed past the Undo click.
+    const backend = p.store.backend, notify = backend.announce;
+    if (silent) backend.announce = () => {};
+    try {
+      await p.commit('Other tab', async (draft) => {
+        const d = await draft.read(id);
+        const car = d.tiles.flatMap((t) => t.nodes).find((n) => n.drive);
+        car.position[0] = silent ? 3 : 2;
+        await draft.write(id, d);
+      });
+    } finally {
+      backend.announce = notify;
+    }
+  }, silent);
+  await action('▶ Play');
+  await editElsewhere(false);
+  await page.locator('#notice', { hasText: 'another tab' }).waitFor();
+  await action('■ Stop');
+  await ready();
+  const afterPlay = await x.inputValue();
+  await page.evaluate(() => { document.getElementById('notice').hidden = true; });
+  await editElsewhere(true);
+  await page.click('#undo');
+  await ready();
+  const explained = await page.locator('#notice').isVisible() && /undo/i.test(await page.locator('#notice').innerText());
+  assert.equal(await x.inputValue(), '3');
+  await other.close();
+  // A file on the shelf is metadata until requested by a scene or by the author.
+  const upload = page.waitForEvent('filechooser');
+  await page.click('#import');
+  await (await upload).setFiles('examples/public/studio-samples/trail-windmill.glb');
+  await page.locator('#files button', { hasText: 'trail-windmill' }).waitFor();
+  await ready();
+  await page.addInitScript(() => {
+    window.assetReads = 0;
+    const get = IDBObjectStore.prototype.get;
+    IDBObjectStore.prototype.get = function (key) {
+      if (String(key).startsWith('asset:')) window.assetReads++;
+      return get.call(this, key);
+    };
+  });
+  await page.reload();
+  await ready();
+  const onOpen = await page.evaluate(() => window.assetReads);
+  await page.locator('#files button', { hasText: 'trail-windmill' }).click();
+  await page.getByRole('button', { name: 'Place in scene' }).waitFor();
+  assert.equal(await page.evaluate(() => window.assetReads), 1);
+  assert.deepEqual({ afterPlay, explained, onOpen }, { afterPlay: '2', explained: true, onOpen: 0 });
+  console.log('Cross-tab Play, Undo feedback and on-demand asset loading passed');
   assert.deepEqual(errors, []);
 } finally {
   await browser?.close();

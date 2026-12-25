@@ -88,6 +88,7 @@ async function boot() {
     selected = new Set<string>(),
     multi = false,
     playing = false;
+  let changedDuringPlay = false;
   let nextPage: URL | undefined;
   let pending = 0,
     queue = Promise.resolve(),
@@ -410,7 +411,7 @@ async function boot() {
     docs.value = current;
     params.set('doc', current);
     history.replaceState(null, '', url);
-    await shelf.sync();
+    await shelf.sync(current);
     layout = current ? await p.read<Layout>(current) : undefined;
     el('welcome').hidden = !!layout;
     canvas.hidden = !layout;
@@ -440,6 +441,7 @@ async function boot() {
     for (const r of shelf.refs.filter(isBroken)) log('Broken reference · ' + r.name, undefined, 'warning');
     tree();
     inspect();
+    shelf.showRequested();
     if (restore)
       fields.querySelector<HTMLElement>('[aria-label="' + CSS.escape(restore) + '"]')?.focus({ preventScroll: true });
   }
@@ -454,6 +456,10 @@ async function boot() {
     play.textContent = '▶ Play';
     el('pad').hidden = true;
     for (const id of ['tree', 'inspector', 'assets', 'toolbar']) el(id).inert = false;
+    if (changedDuringPlay) {
+      changedDuringPlay = false;
+      run(() => p.refresh());
+    }
     log('Stopped · returned to edit');
     play.focus();
   }
@@ -592,7 +598,15 @@ async function boot() {
     if (playing) return;
     run(async () => {
       const before = p.manifest;
-      if (!(await (redo ? p.redo() : p.undo()))) return;
+      const previous = p.commitId;
+      if (!(await (redo ? p.redo() : p.undo()))) {
+        if (p.commitId !== previous) {
+          const message = 'Loaded changes from another tab. Review them before you ' + (redo ? 'redo.' : 'undo.');
+          warn(message);
+          log(message, undefined, 'warning');
+        }
+        return;
+      }
       const touched = Object.keys(p.manifest.documents).filter(
         (id) => p.manifest.documents[id].hash !== before.documents[id]?.hash,
       );
@@ -652,8 +666,10 @@ async function boot() {
   });
   backend.listen((id) => {
     if (id === p.id) {
-      if (playing) warn('Changes in another tab. Stop and reopen the project.');
-      else run(() => p.refresh());
+      if (playing) {
+        changedDuringPlay = true;
+        warn('Changes in another tab will appear when you stop.');
+      } else run(() => p.refresh());
     }
   });
   window.addEventListener('pageshow', (e) => {

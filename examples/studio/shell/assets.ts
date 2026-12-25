@@ -20,11 +20,16 @@ export class Shelf {
     private inspect: () => void,
     private warn: (s: string) => void,
   ) {}
-  async sync() {
+  private preview?: string;
+  async sync(current: string) {
     const m = this.p.manifest;
     this.refs = await this.p.references();
+    // The shelf shows metadata for every file. Decode models for the active document
+    // and at most one other file the author explicitly asked to inspect.
+    const needed = new Set(this.refs.filter((r) => r.from === current && r.kind === 'model').map((r) => r.target));
+    if (this.preview) needed.add(this.preview);
     for (const [id, hash] of this.loaded)
-      if (m.assets[id]?.hash !== hash) {
+      if (!needed.has(id) || m.assets[id]?.hash !== hash) {
         this.models.remove(projectRef('model', id));
         this.loaded.delete(id);
         this.errors.delete(id);
@@ -32,7 +37,7 @@ export class Shelf {
     const items: HTMLElement[] = [];
     for (const [id, a] of Object.entries(m.assets)) {
       const ref = projectRef(a.kind, id);
-      if (!this.loaded.has(id)) {
+      if (needed.has(id) && !this.loaded.has(id)) {
         try {
           const data = await this.p.asset(id);
           if ((await sha256Hex(data)) !== a.hash) throw Error('File contents changed.');
@@ -48,8 +53,12 @@ export class Shelf {
       img.alt = '';
       const model = this.models.has(ref);
       if (model) img.src = this.models.thumbnail(ref);
-      const b = button(a.name, () => this.show(id), a.name, this.errors.has(id) ? 'error' : '');
-      b.prepend(model ? img : make('b', this.errors.has(id) ? '!' : '♫'));
+      const open = () => {
+        if (this.loaded.has(id)) this.show(id);
+        else this.act(async () => { this.preview = id; });
+      };
+      const b = button(a.name, open, a.name, this.errors.has(id) ? 'error' : '');
+      b.prepend(model ? img : make('b', this.errors.has(id) ? '!' : a.kind === 'model' ? '◇' : '♫'));
       items.push(b);
     }
     const missing = new Set<string>();
@@ -85,6 +94,11 @@ export class Shelf {
       this.models.remove(projectRef('model', replace));
       this.errors.delete(replace);
     }
+  }
+  showRequested() {
+    const id = this.preview;
+    this.preview = undefined;
+    if (id && this.p.manifest.assets[id]) this.show(id);
   }
   private show(id: string) {
     const m = this.p.manifest,
