@@ -799,7 +799,7 @@ export function deferredHeadlightsNode(depthTex: N, normalTex: N, uProjInv: N, u
         const nW = uCamWorld.mul(vec4(nView.mul(inverseSqrt(nLen2)), 0.0)).xyz.toVar();
         const n = nW.mul(inverseSqrt(max(dot(nW, nW), float(1e-5)))).toVar();
         const beam = headlightWashCore(wp, n, open).toVar();
-        const shine = smoothstep(float(0.75), float(0.96), n.y).mul(clamp(float(opts.wetness ?? 0), float(0), float(1)).mul(0.65).add(0.18)).toVar();
+        const shine = smoothstep(float(0.75), float(0.96), n.y).mul(clamp(float(opts.wetness ?? 0), float(0), float(1)).mul(0.75).add(0.08)).toVar();
         const streak = float(0).toVar();
         If(shine.greaterThan(0.01), () => {
           streak.assign(dot(headlightWetStreakCore(wp, uCamPos).mul(shine), vec3(0.333)));
@@ -816,6 +816,8 @@ export interface WorldLightOptions {
   sirens?: boolean;
   /** Explosions' flashes (walls and road only in the original: default false). */
   blasts?: boolean;
+  /** Node: how much of the headlights' light the surface gives back, 0 to 1. Water keeps most of it. Default all. */
+  headlightTake?: N;
 }
 
 /** The feature id `addWorldLight` adds (once per material). */
@@ -838,7 +840,7 @@ export function addWorldLight(material: THREE.NodeMaterial, opts: WorldLightOpti
         const wp = standingPosition;
         const n = normalWorld;
         let light: N = streetLight(wp, n);
-        if (headlights === 'surface') light = light.add(headlightWash(wp, n));
+        if (headlights === 'surface') light = light.add(opts.headlightTake ? headlightWash(wp, n).mul(opts.headlightTake) : headlightWash(wp, n));
         if (opts.sirens) light = light.add(sirenWash(wp, n));
         if (opts.blasts) light = light.add(blastFlash(wp, n));
         return (prev as N).add((diffuseColor as N).rgb.mul(light));
