@@ -953,6 +953,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     // The original's island buildings (`island/islandBuildings.ts`) draw every map's unstyled lots.
     skipLotBuildings: !place.buildings.blocks,
     skipCivicBeacons: place.buildings.beacons === false,
+    // Curbside's own are soft, stand on the port's roofs and go out with the power (`drawSearchlights`).
+    skipSearchlights: true,
   }), rest);
   await rest('the city');
   // Set-back windows with rooms behind them (`src/world/facadeRooms.ts`); `?walls=0` keeps the tiled window texture.
