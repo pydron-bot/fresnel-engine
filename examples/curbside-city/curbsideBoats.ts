@@ -389,8 +389,15 @@ export class CurbsideBoats {
     const d = Math.hypot(who.x - p.x, who.z - p.z);
     c.left = d < IN_SIGHT ? 0 : c.left - dt;
     if ((c.look -= dt) <= 0) {
-      c.look = d < 60 ? 0.4 : 1.6;
-      c.crew.follow(d < 60 ? [{ x: who.x, z: who.z }] : [...harbour.route(p.x, p.z, who.x, who.z).slice(1), { x: who.x, z: who.z }]);
+      const at = { x: who.x, z: who.z }, near = d < 60 && harbour.straight(p.x, p.z, at.x, at.z);
+      c.look = near ? 0.4 : 1.6;
+      if (near) c.crew.follow([at]);
+      else {
+        // Round what lies between; from where it is by now, so not back to where the way begins.
+        const way = [...harbour.route(p.x, p.z, at.x, at.z), at];
+        while (way.length > 1 && harbour.straight(p.x, p.z, way[1].x, way[1].z)) way.shift();
+        c.crew.follow(way);
+      }
     }
     // Full ahead from afar, then off the throttle in time to come alongside and lie there.
     const { length } = b.spec.hull;

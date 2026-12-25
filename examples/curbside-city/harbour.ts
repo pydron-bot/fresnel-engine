@@ -41,6 +41,8 @@ export const MOORINGS = 8;
 const KINDS: readonly BoatKind[] = ['speedboat', 'rescue', 'jetski', 'fishing', 'police'];
 /** The grid of open water, m, and how deep and clear it has to be. */
 const CELL = 24;
+/** Half as wide as the boats that sail by themselves, and a little, m. */
+const HALF_BEAM = 2;
 const LANE_DEPTH = 2.2;
 const LANE_CLEAR = 9;
 /** A map's piers as its place has them. */
@@ -209,9 +211,39 @@ export class Harbour {
     return best;
   }
 
+  /** Whether a boat gets from one place to another in a straight line. */
+  straight(x: number, z: number, tx: number, tz: number): boolean {
+    const n = Math.ceil(Math.hypot(tx - x, tz - z) / 2);
+    // The ends are where boats are already, alongside something perhaps.
+    for (let i = 1; i < n; i++) {
+      const px = x + ((tx - x) * i) / n, pz = z + ((tz - z) * i) / n, near = Math.min(i, n - i) * 2;
+      if (this.input.sea.depthAt(px, pz) < 0.9 || this.walls.resolveCircle(px, pz, Math.min(HALF_BEAM, near)).hit) return false;
+    }
+    return true;
+  }
+  /** As `openNear`, but not on the far side of a pier while there is one on this side. */
+  private openFrom(x: number, z: number): number {
+    const near = this.openNear(x, z), cell = this.cellAt(x, z);
+    if (near < 0) return near;
+    const m = this.middle(near);
+    if (this.straight(x, z, m.x, m.z) || cell < 0) return near;
+    let best = near, d = Infinity;
+    const c = cell % this.cols, r = Math.floor(cell / this.cols);
+    for (let i = Math.max(0, r - 4); i <= Math.min(this.rows - 1, r + 4); i++) for (let k = Math.max(0, c - 4); k <= Math.min(this.cols - 1, c + 4); k++) {
+      const at = i * this.cols + k;
+      if (this.water[at] !== this.water[near]) continue;
+      const q = this.middle(at), e = (q.x - x) ** 2 + (q.z - z) ** 2;
+      if (e < d && this.straight(x, z, q.x, q.z)) {
+        d = e;
+        best = at;
+      }
+    }
+    return best;
+  }
+
   /** The way by water from one place to another, corner by corner; empty when there is none. */
   route(x: number, z: number, tx: number, tz: number): { x: number; z: number }[] {
-    const a = this.openNear(x, z), b = this.openNear(tx, tz);
+    const a = this.openFrom(x, z), b = this.openFrom(tx, tz);
     if (a < 0 || b < 0 || this.water[a] !== this.water[b]) return [];
     this.from.fill(-1);
     this.from[b] = b;

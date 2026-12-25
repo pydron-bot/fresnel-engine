@@ -177,6 +177,20 @@ it('one star taken with the launch’s own boat lasts until the police get there
   expect(p.sees(at.x, at.z)).toBe(false);
 });
 
+it('comes round the pier between them', () => {
+  for (const [id, x, z] of [['lowkey', 148, -138], ['sterling', -260, 31], ['sterling', 234, -24], ['palmera', 328, -69], ['palmera', 298, -70]] as const) {
+    const p = place(id), b = p.fleet.add('speedboat', x, z, 0.7);
+    p.board(b);
+    let caught = false;
+    for (let i = 0; i < 60 * 90 && !caught; i++) {
+      const q = b.hull.position;
+      caught = p.pursue(1 / 60, { x: q.x, z: q.z, speed: Math.hypot(b.hull.velocity.x, b.hull.velocity.z) }, true);
+      p.step(1 / 60, { throttle: 0, steer: 0, boost: false });
+    }
+    expect(caught, `${id} ${x}, ${z}`).toBe(true);
+  }
+});
+
 describe('a hard blow', () => {
   /** At this speed into the side of a fishing boat, out where there is room. */
   const crash = (kind: BoatKind, speed: number) => {
