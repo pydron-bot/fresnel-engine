@@ -8,7 +8,7 @@ import { fillGroup } from '../components/fields';
 import type { ComponentType } from '../components/types';
 import { BitReader, BitWriter } from './bits';
 import { keepFields, packComponent, readComponent, replicationKey, unpackComponent, type PackedComponent, type ReplicatedComponent } from './fields';
-import { BYE, HELLO, INPUT, kind, NET_VERSION, REASONS, REFUSED, SNAPSHOT, WELCOME, writeEntity, type NetView, type PackedEntity, type RefusedReason } from './protocol';
+import { BYE, HELLO, INPUT, kind, NET_VERSION, REASONS, REFUSED, SEEN, SNAPSHOT, WELCOME, writeEntity, type NetView, type PackedEntity, type RefusedReason } from './protocol';
 
 /** Somebody who plays, connected or expected back. */
 export interface ReplicationPlayer {
@@ -104,7 +104,15 @@ interface Player extends ReplicationPlayer {
   debt: Map<number, number>;
   count: { out: number; in: number };
 }
-interface Entry { id: number; entity: EntityId; now: PackedEntity }
+interface Entry {
+  id: number;
+  entity: EntityId;
+  now: PackedEntity;
+  /** The tick of `now`. */
+  at: number;
+  /** This tick's changes as they are sent, by what a player knew: many know the same. */
+  told: Map<PackedEntity | null, BitWriter>;
+}
 
 export class ReplicationServer<Input = any> {
   /** The tick that was played last. */
@@ -115,12 +123,14 @@ export class ReplicationServer<Input = any> {
   private readonly lines = new Set<Line>();
   private readonly entries = new Map<EntityId, Entry>();
   private readonly past: { tick: number; at: Map<EntityId, PackedEntity> }[] = [];
+  private readonly rewinds: boolean;
   private nextPlayer = 1;
   private nextEntity = 1;
 
   constructor(private readonly o: ReplicationServerOptions<Input>) {
     this.tickRate = o.tickRate ?? 60;
     this.key = replicationKey(o.components, o.input);
+    this.rewinds = o.components.some((c) => c.rewinds);
   }
 
   /** Everybody who has a place. */
@@ -131,7 +141,7 @@ export class ReplicationServer<Input = any> {
   /** From now on this entity is replicated: its components of the list, whichever it has. */
   add(entity: EntityId): void {
     if (this.entries.has(entity)) return;
-    const e: Entry = { id: this.nextEntity++, entity, now: [] };
+    const e: Entry = { id: this.nextEntity++, entity, now: [], at: this.tick, told: new Map() };
     this.entries.set(entity, e);
     this.look(e);
   }
@@ -218,7 +228,7 @@ export class ReplicationServer<Input = any> {
     this.send(line, w);
   }
   private input(p: Player, r: BitReader): void {
-    const acked = r.whole(), all = r.flag(), newest = r.whole(), view = r.bits(32) / 256, n = r.bits(4) + 1;
+    const acked = r.whole(), all = r.flag(), newest = r.whole(), view = acked + SEEN - r.whole() / 256, n = r.bits(4) + 1;
     const read: Waiting[] = [];
     let last: PackedComponent | null = null;
     for (let i = 0; i < n; i++) read.push({ seq: newest - i, view: view - i, input: (last = readComponent(r, this.o.input, last)) });
@@ -288,12 +298,14 @@ export class ReplicationServer<Input = any> {
       else this.play(p, dt);
     }
     step?.(dt);
-    for (const e of this.entries.values()) {
+    // Players are told by turns, so that no tick has all the work. Nobody's turn, and no shot that may ask: no need to look.
+    const turn = [...this.players.values()].filter((p) => p.line && (this.tick + p.id) % (this.o.sendEvery ?? 3) === 0);
+    if (turn.length || this.rewinds) for (const e of this.entries.values()) {
       if (this.o.world.hasEntity(e.entity)) this.look(e);
       else this.entries.delete(e.entity);
     }
     this.remember();
-    if (this.tick % (this.o.sendEvery ?? 3) === 0) for (const p of this.players.values()) if (p.line) this.snapshot(p, p.line);
+    for (const p of turn) this.snapshot(p, p.line!);
     if (this.tick % this.tickRate === 0)
       for (const p of this.players.values()) {
         p.rate.out = p.count.out;
@@ -328,18 +340,20 @@ export class ReplicationServer<Input = any> {
     this.o.move(world, p.entity, data as Input, dt);
   }
   private look(e: Entry): void {
+    e.told.clear();
     const { world, components } = this.o;
     let same = e.now.length > 0;
     const now = components.map((c, i) => {
-      const data = world.getComponent(e.entity, c.type), p = data === undefined ? undefined : packComponent(c, data, e.now[i], this.tick + e.id);
+      const data = world.getComponent(e.entity, c.type), p = data === undefined ? undefined : packComponent(c, data, e.now[i], this.tick + e.id, e.at + e.id);
       if (p !== e.now[i]) same = false;
       return p;
     });
+    e.at = this.tick;
     if (!same) e.now = now;
   }
 
   private snapshot(p: Player, line: Line): void {
-    const { o } = this, base = p.acked ? (p.sent.get(p.acked) ?? null) : null, view = new Map<number, PackedEntity>(), changed: { e: Entry; before: PackedEntity | null; weight: number }[] = [];
+    const { o } = this, base = p.acked ? (p.sent.get(p.acked) ?? null) : null, view = new Map<number, PackedEntity>(), late = new Set<number>(), changed: { e: Entry; before: PackedEntity | null; weight: number }[] = [];
     const own = p.entity === null ? undefined : this.entries.get(p.entity);
     for (const e of this.entries.values()) {
       const before = base?.get(e.id) ?? null, matters = e === own ? Infinity : o.interest ? o.interest(p, e.entity, before !== null) : 1;
@@ -353,9 +367,10 @@ export class ReplicationServer<Input = any> {
         const weight = (p.debt.get(e.id) ?? 0) + matters;
         p.debt.set(e.id, weight);
         changed.push({ e, before, weight });
+        late.add(e.id);
       }
     }
-    const gone = base ? [...base.keys()].filter((id) => !view.has(id) && !changed.some((c) => c.e.id === id)) : [];
+    const gone = base ? [...base.keys()].filter((id) => !view.has(id) && !late.has(id)) : [];
     const w = new BitWriter();
     kind(w, SNAPSHOT);
     w.whole(this.tick);
@@ -372,8 +387,11 @@ export class ReplicationServer<Input = any> {
     const room = (o.maxBytes ?? 1200) * 8 - 8, fits: { id: number; bits: BitWriter }[] = [];
     let used = w.length;
     for (const { e, before } of changed.sort((a, b) => b.weight - a.weight || a.e.id - b.e.id)) {
-      const bits = new BitWriter();
-      writeEntity(bits, o.components, e.now, before);
+      let bits = e.told.get(before);
+      if (!bits) {
+        writeEntity((bits = new BitWriter(32)), o.components, e.now, before);
+        e.told.set(before, bits);
+      }
       const size = bits.length + 1 + 5 * Math.ceil(Math.log2(e.id + 2) / 4);
       if (used + size > room && fits.length) {
         // They go on knowing what they knew.
@@ -400,7 +418,7 @@ export class ReplicationServer<Input = any> {
 
   // ---- as they saw it ------------------------------------------------------------------------
   private remember(): void {
-    if (!this.o.components.some((c) => c.rewinds)) return;
+    if (!this.rewinds) return;
     const at = new Map<EntityId, PackedEntity>();
     for (const e of this.entries.values()) at.set(e.entity, e.now);
     this.past.push({ tick: this.tick, at });
@@ -438,16 +456,7 @@ export class ReplicationServer<Input = any> {
 
 /** The later input, with every button either of them pressed. */
 function pressed(c: ReplicatedComponent, a: PackedComponent, b: PackedComponent): PackedComponent {
-  let at = c.type.fields;
-  return b.map((v, i) => {
-    at = c.type.fields;
-    let field = null as null | { kind: string };
-    for (const k of c.codecs[i].keys) {
-      field = at[k];
-      at = at[k].fields ?? at;
-    }
-    return field?.kind === 'boolean' && a[i][0] === 1 ? a[i] : v;
-  });
+  return b.map((v, i) => (c.codecs[i].button && a[i][0] === 1 ? a[i] : v));
 }
 /** All it takes to come back as somebody: nothing else in the game may give it away. */
 const secret = (): string => Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');

@@ -8,7 +8,7 @@ import { fillGroup } from '../components/fields';
 import type { ComponentData, ComponentType } from '../components/types';
 import { BitReader, BitWriter } from './bits';
 import { between, eachField, packComponent, replicationKey, unpackComponent, writeComponent, type PackedComponent, type ReplicatedComponent } from './fields';
-import { BYE, HELLO, INPUT, kind, NET_VERSION, readEntity, REASONS, REFUSED, SNAPSHOT, WELCOME, type NetView, type PackedEntity, type RefusedReason } from './protocol';
+import { BYE, HELLO, INPUT, kind, NET_VERSION, readEntity, REASONS, REFUSED, SEEN, SNAPSHOT, WELCOME, type NetView, type PackedEntity, type RefusedReason } from './protocol';
 
 export interface ReplicationClientOptions<Input = any> {
   /** A world for what the server shows. Entities of the game's own may live in it too. */
@@ -299,7 +299,7 @@ export class ReplicationClient<Input = any> {
     w.whole(this.newest);
     w.flag(this.all);
     w.whole(last[0].seq);
-    w.bits(Math.max(0, Math.round(this.play * 256)), 32);
+    w.whole(Math.max(0, Math.round((this.newest + SEEN - this.play) * 256)));
     w.bits(last.length - 1, 4);
     last.forEach((p, i) => writeComponent(w, this.o.input, p.input, i ? last[i - 1].input : null));
     this.out(w);

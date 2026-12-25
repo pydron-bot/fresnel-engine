@@ -73,11 +73,11 @@ Numbers, vectors, rotations, booleans, choices, colours, texts and entity paths 
 ## What the server does
 
 - **Input.** One a tick for each player, never two, so sending more makes nobody faster. If one is late their entity waits for up to 12 ticks. After a pause several become one, and no button pressed in between is lost.
-- **Snapshots** every third tick (`sendEvery`), at most 1200 bytes (`maxBytes`). Each holds the differences to the last one the player has confirmed, or everything if there is none. What doesn't fit follows, the most important first, and nothing waits for ever.
+- **Snapshots** to each player every third tick (`sendEvery`), to a third of them at a time, at most 1200 bytes (`maxBytes`). Each holds the differences to the last one the player has confirmed, or everything if there is none. What doesn't fit follows, the most important first, and nothing waits for ever.
 - **`interest(player, entity, known)`** says how much an entity matters to a player. 0 means that no byte about it leaves the server, so it can't be cheated out of the client. `interestByDistance` does it by distance.
 - **`asSeenBy(playerId, look)`** calls `look` with everything else where that player saw it when they pulled the trigger, at most `maxRewind` back (0.25 s). Afterwards all is as it was. Call it from `move` or from `update`'s function, on the server only.
 - **Joining** (`join`) and **leaving** (`leave`). Somebody who stops answering keeps their place for `keepFor` seconds (30) and gets it back with `client.token`. A second window with the same token takes over from the first.
-- **Limits.** 400 bytes a message, 90 messages a second, every number checked against its range, and a line that keeps sending nonsense is closed.
+- **Limits.** How many connections an address may open is for the transport to say. Here it is 400 bytes a message, 90 messages a second and every number within its range, and a line that keeps sending nonsense is closed.
 
 ## What a client does
 
@@ -98,6 +98,16 @@ Numbers, vectors, rotations, booleans, choices, colours, texts and entity paths 
 | At rest | all three within 0.05 m |
 | To each player | under 700 bytes a second for two cars and a crate |
 | From each player | under 600 bytes a second |
+
+The server's work, on a six-year-old desktop processor that was busy with other things (one run each):
+
+| Players | Things | A tick | Worst tick | To each player |
+|---:|---:|---:|---:|---:|
+| 8 | 100 | 0.4 ms | 4 ms | 0.7 kB/s |
+| 32 | 400 | 3.4 ms | 8 ms | 2.3 kB/s |
+| 64 | 1,000 | 14.9 ms | 21 ms | 3.8 kB/s |
+
+A tick may take 16.7 ms at 60 a second, so the last row is the limit. Most of it is asking who gets to know what, players times things.
 
 ## Not there
 

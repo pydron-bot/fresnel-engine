@@ -3,9 +3,12 @@
 const text = new TextEncoder(), words = new TextDecoder('utf-8', { fatal: true });
 
 export class BitWriter {
-  private bytes = new Uint8Array(256);
+  private bytes: Uint8Array;
   /** Bits written. */
   length = 0;
+  constructor(size = 256) {
+    this.bytes = new Uint8Array(size);
+  }
 
   /** The lowest `count` bits (0 … 32) of a whole number from 0. */
   bits(value: number, count: number): void {

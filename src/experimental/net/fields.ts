@@ -32,6 +32,8 @@ interface Codec {
   readonly between: 'mix' | 'angle' | 'older' | 'rotation';
   /** The finest difference that is sent; 0 where there is none. */
   readonly step: number;
+  /** On or off: pressed once counts, even if it is let go before anybody looks. */
+  readonly button?: true;
   pack(value: Json): Packed;
   unpack(packed: Packed): Json;
   write(w: BitWriter, now: Packed, before: Packed | null): void;
@@ -93,7 +95,7 @@ function codec(field: Field, path: string, o: ReplicatedFieldOptions, where: str
       if (field.size !== 4) return ranged(field.size!, (v) => v as number[], (v) => v);
       return { ...plain, between: 'rotation', step: o.step ?? 0.002, ...rotation(o.step ?? 0.002) };
     case 'boolean':
-      return { ...plain, pack: (v) => [v ? 1 : 0], unpack: (p) => p[0] === 1, write: (w, now) => w.bits(now[0] as number, 1), read: (r) => [r.bits(1)] };
+      return { ...plain, button: true, pack: (v) => [v ? 1 : 0], unpack: (p) => p[0] === 1, write: (w, now) => w.bits(now[0] as number, 1), read: (r) => [r.bits(1)] };
     case 'choice': {
       const all = field.options!, n = bitsFor(all.length);
       return {
@@ -200,11 +202,14 @@ const same = (a: Packed, b: Packed): boolean => a.length === b.length && a.every
 /** What is known of one component: a packed value for each field. Never changed, only replaced. */
 export type PackedComponent = readonly Packed[];
 
-/** @internal What the component holds now. `before`: keeps a field that isn't due, and the same object if nothing changed. */
-export function packComponent(c: ReplicatedComponent, data: unknown, before: PackedComponent | undefined, tick: number): PackedComponent {
+/**
+ * @internal What the component holds now. `before`: keeps a field that wasn't due since `last`, and the same object if
+ * nothing changed.
+ */
+export function packComponent(c: ReplicatedComponent, data: unknown, before: PackedComponent | undefined, tick: number, last = tick - 1): PackedComponent {
   let changed = !before;
   const out = c.codecs.map((f, i) => {
-    if (before && tick % f.every) return before[i];
+    if (before && f.every > 1 && Math.floor(tick / f.every) === Math.floor(last / f.every)) return before[i];
     const now = f.pack(reach(data, f.keys));
     if (before && same(now, before[i])) return before[i];
     changed = true;

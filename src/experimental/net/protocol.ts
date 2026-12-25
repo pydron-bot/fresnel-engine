@@ -5,6 +5,8 @@ import { readComponent, writeComponent, type PackedComponent, type ReplicatedCom
 /** Raised when a message changes shape. */
 export const NET_VERSION = 1;
 export const HELLO = 1, INPUT = 2, BYE = 3, WELCOME = 4, REFUSED = 5, SNAPSHOT = 6;
+/** What a player sees now is told as so many ticks before this many after the newest snapshot, in 1/256: never negative, and short however long a server runs. */
+export const SEEN = 64;
 export const kind = (w: BitWriter, k: number): void => w.bits(k, 3);
 
 /** Why somebody isn't let in, or no longer. */

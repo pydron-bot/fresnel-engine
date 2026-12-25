@@ -284,8 +284,11 @@ describe('coming and going', () => {
 });
 
 describe('a shot', () => {
-  it('is judged by what whoever fired it saw, and leaves everything as it was', () => {
-    const s = new Session({}, { delay: 75, seed: 4 }), a = s.join();
+  // The second: on a server that has been running for a month.
+  it.each([0, 155_000_000])('is judged by what whoever fired it saw, and leaves everything as it was (from tick %s)', (begin) => {
+    const s = new Session({}, { delay: 75, seed: 4 });
+    s.server.tick = begin;
+    const a = s.join();
     s.run(60);
     s.join(() => full);
     s.run(150);
