@@ -27,6 +27,8 @@ export interface HarbourInput {
 /** `top`: how high its planks lie, if not where the map builder has them. */
 export interface Pier { x: number; z: number; rot: number; length: number; width: number; top?: number }
 
+/** A pier wider than this isn't for boats, m. */
+const PROMENADE = 8;
 /** Boats lie at most here on one map. */
 export const MOORINGS = 8;
 const KINDS: readonly BoatKind[] = ['speedboat', 'rescue', 'jetski', 'fishing', 'police'];
@@ -245,7 +247,8 @@ export class Harbour {
       return true;
     };
     for (const b of boats) put(b.x, b.z, b.heading);
-    const piers = [...((map.piers ?? []) as readonly Pier[])].sort((a, b) => Math.hypot(a.x - spawn.x, a.z - spawn.z) - Math.hypot(b.x - spawn.x, b.z - spawn.z));
+    // A broad one is a promenade with a rail round it: nobody gets ashore there.
+    const piers = ((map.piers ?? []) as readonly Pier[]).filter((p) => p.width <= PROMENADE).sort((a, b) => Math.hypot(a.x - spawn.x, a.z - spawn.z) - Math.hypot(b.x - spawn.x, b.z - spawn.z));
     for (const p of piers) for (const side of [1, -1]) for (let d = p.length - 3; d > 4; d -= 7) {
       const out = p.width / 2 + BOAT_SPECS[next()].hull.beam / 2 + 0.6;
       if (put(p.x + Math.sin(p.rot) * d + Math.cos(p.rot) * out * side, p.z + Math.cos(p.rot) * d - Math.sin(p.rot) * out * side, p.rot)) break;

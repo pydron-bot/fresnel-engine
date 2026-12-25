@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { Scene } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
+import { BOAT_SPECS } from '../examples/curbside-city/boats';
 import { CurbsideBoats } from '../examples/curbside-city/curbsideBoats';
 import { bakeMapField, islandBounds } from '../examples/curbside-city/island/islandGround';
 import { coastDistance, sandDistance } from '../examples/curbside-city/island/islandField';
@@ -125,7 +126,10 @@ it('Palmera’s marina: our boats lie clear of the yachts its kit moors, and lea
   expect(side.solids!.length).toBeGreaterThan(10);
   const { harbour } = boats, touch = { nx: 0, nz: 0, depth: 0 };
   expect(harbour.moorings.length).toBeGreaterThanOrEqual(5);
-  for (const m of harbour.moorings) for (const d of [-3, 0, 3]) expect(harbour.solidAt(m.x + Math.sin(m.yaw) * d, m.z + Math.cos(m.yaw) * d, 0.5, touch), m.kind).toBe(false);
+  for (const m of harbour.moorings) for (const k of [-0.45, -0.2, 0, 0.2, 0.45]) {
+    const d = BOAT_SPECS[m.kind].hull.length * k;
+    expect(harbour.solidAt(m.x + Math.sin(m.yaw) * d, m.z + Math.cos(m.yaw) * d, 0.5, touch), m.kind).toBe(false);
+  }
   for (let i = 0; i < 60 * 120; i++) step();
   for (const b of boats.fleet.boats) expect(b.health, b.kind).toBeGreaterThan(b.spec.health * 0.9);
 });
