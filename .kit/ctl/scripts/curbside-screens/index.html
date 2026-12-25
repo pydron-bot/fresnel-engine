@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Curbside screens</title>
+    <style>
+      /* A street at night, near enough: what the interface has to read against. */
+      html, body { background: none !important; }
+      #street {
+        position: fixed;
+        inset: 0;
+        z-index: -1;
+        background:
+          radial-gradient(ellipse 9% 5% at 22% 58%, #ffd28acc, transparent),
+          radial-gradient(ellipse 7% 4% at 78% 55%, #ffe9c4aa, transparent),
+          radial-gradient(ellipse 30% 12% at 50% 74%, #d8dee088, transparent),
+          linear-gradient(#141b33 0 18%, #6d5560 44%, #9b8a78 50%, #4a4c4f 52%, #2c2f33 100%);
+      }
+    </style>
+    <script type="module" crossorigin src="../../assets/index-D_VjrVe2.js"></script>
+    <link rel="modulepreload" crossorigin href="../../assets/terrain-BlTQi2gB.js">
+    <link rel="modulepreload" crossorigin href="../../assets/parkLayout-DIXVoXhU.js">
+    <link rel="modulepreload" crossorigin href="../../assets/layout-S2CH6PvA.js">
+    <link rel="modulepreload" crossorigin href="../../assets/curbsideRelease-C2YKHXMx.js">
+    <link rel="modulepreload" crossorigin href="../../assets/three.core-Bzi-YmyR.js">
+    <link rel="stylesheet" crossorigin href="../../assets/index-DBG6562N.css">
+  </head>
+  <body>
+    <div id="street"></div>
+  </body>
+</html>

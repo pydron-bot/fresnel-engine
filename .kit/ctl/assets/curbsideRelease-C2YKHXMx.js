@@ -1,0 +1,1 @@
+const n="0.101.0",_={version:n},s=typeof __CURBSIDE_BUILD__<"u",o=_.version;s&&__CURBSIDE_BUILD__;function t(e){return new URL((s?"./assets/":"../assets/")+e,window.location.href).href}export{s as C,o as a,t as c};
