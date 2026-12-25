@@ -333,18 +333,25 @@ export function settle(
 ) {
   const { ours, theirs } = sides;
   const asked = new Set(questions.map((q) => q.path));
+  /** There are two versions to choose from, and nobody has yet. */
+  const differs = (id: string) => {
+    const [l, r] = [file(ours, id), file(theirs, id)];
+    return !!l && !!r && !same(l, r) && !asked.has(path(id));
+  };
   for (;;) {
     separate(result, ours);
     noteMissing(result, [ours, theirs]);
     const { fresh, notes } = judge(result, [ours, theirs]);
     const before = asked.size;
     for (const p of fresh) {
-      const id = p.target ?? p.doc;
+      let id = p.target ?? p.doc;
+      if (!id) continue;
+      if (!p.target && !differs(id)) id = uses(result, id).find(differs) ?? null;
       if (!id || asked.has(path(id))) continue;
       const has = (['ours', 'theirs'] as const).filter((side) => entryOf(sides[side].manifest, id));
       const lost = !!p.target && !entryOf(result.manifest, id) && has.length > 0;
       const [l, r] = [file(ours, id), file(theirs, id)];
-      if (!lost && (p.target || !l || !r || same(l, r))) continue;
+      if (!lost && p.target) continue;
       const name = entryOf(sides[has[0]].manifest, id)!.name,
         user = p.doc ? result.manifest.documents[p.doc].name : 'The project';
       const choice = Object.hasOwn(answers, path(id)) ? answers[path(id)] : undefined;
@@ -353,7 +360,9 @@ export function settle(
         label: name,
         message: lost
           ? user + ' uses ' + name + ', which ' + gone[has[0] === 'ours' ? 'theirs' : 'ours'] + '. Keep it or leave it out?'
-          : 'The two versions of ' + name + ' do not fit together: ' + p.reason.replace(/\.$/, '') + '. Which should stay whole?',
+          : id === p.doc
+            ? 'The two versions of ' + name + ' do not fit together: ' + p.reason.replace(/\.$/, '') + '. Which should stay whole?'
+            : user + ' does not work with the merged ' + name + ': ' + p.reason.replace(/\.$/, '') + '. Which version of ' + name + ' should stay whole?',
         ancestor: undefined,
         before: l ?? ours.manifest.assets[id],
         after: r ?? theirs.manifest.assets[id],
@@ -375,6 +384,17 @@ export function settle(
       issues: [...new Set(fresh.filter((p) => !open.has(path(p.target ?? p.doc ?? ''))).map(explain))],
     };
   }
+}
+/** The documents one works with, nearest first: its prefabs and theirs, or a mission's scene. */
+function uses(s: Snapshot, id: string) {
+  const all = new Set([id]);
+  for (const key of all)
+    for (const { ref } of findProjectRefs(JSON.parse(s.texts[key]))) {
+      const r = parseProjectRef(ref)!;
+      if (!r.dependency && s.manifest.documents[r.id]) all.add(r.id);
+    }
+  all.delete(id);
+  return [...all];
 }
 /** What is still referred to and gone, by the last name anybody knew. */
 function noteMissing(result: Snapshot, inputs: Snapshot[]) {

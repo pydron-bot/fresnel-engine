@@ -247,6 +247,27 @@ it('asks for the whole prefab when one took out the part the other built on', as
   expect(done.result.texts[id]).toBe(inputs[2].texts[id]);
 });
 
+it('asks about a prefab that no longer works where the other person put it to use', async () => {
+  const base = await teamStore().create('Crane');
+  let crane = '';
+  await new EntityEditor(base, studioTypes).edit('Crane', async (edit) => {
+    const doc = await edit.create('Crane');
+    doc.add('Tower', { components: { transform: {} } });
+    crane = doc.id;
+  });
+  const [ours, theirs] = [await copy(base), await copy(base)];
+  await new EntityEditor(ours, studioTypes).edit('Yard', async (edit) => void (await edit.create('Yard', 'Scenes')).place(crane));
+  // Fine by itself while nothing places it: a second object beside the first.
+  await new EntityEditor(theirs, studioTypes).edit('Hook', (edit) => void edit.open(crane).add('Hook', { components: { transform: {} } }));
+  const [b, o, t] = await all(base, ours, theirs);
+  const path = '/documents/' + crane;
+  const { questions } = await merge(b, o, t);
+  expect(questions.map((q) => [q.path, q.message])).toEqual([[path, expect.stringMatching(/^Yard does not work with the merged Crane: no single root/)]]);
+  const kept = await merge(b, o, t, { [path]: 'ours' });
+  expect([kept.issues, kept.changes]).toEqual([[], []]);
+  expect((await merge(b, o, t, { [path]: 'theirs' })).issues).toEqual([expect.stringMatching(/^Yard · no single root/)]);
+});
+
 it('says what was broken before and merges all the same, into a file that opens again', async () => {
   const { base, dock, mill, yard } = await town();
   await base.commit('Lose a model', (d) => d.remove(mill));
