@@ -122,6 +122,12 @@ jobs:
             run: npm run test:studio-missions
           - name: teamwork
             run: npm run test:studio-teamwork
+          - name: motion
+            run: npm run test:studio-motion
+          - name: behaviors and stories
+            run: |
+              npm run test:studio-behaviors
+              npm run test:studio-stories
           - name: world files and touch
             run: |
               npm run test:studio-portability

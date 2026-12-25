@@ -29,7 +29,7 @@ Use [the wider bench](../../examples/public/studio-samples/park-bench-wide.glb) 
 - Use Tab, Enter, Space, the arrow keys and the native field controls. **Undo** inside the graph restores an earlier draft edit. Save puts the graph into project history as one change. Close discards the unsaved draft.
 - In a **Component scene**, add an **Empty entity**, then add **Character** in the inspector and select the saved graph. On a separate entity add **Model**, select its GLB and enable **Seat**. Use **Parts and points** on its model to add a point named exactly `seat` at the centre of the sitting surface. Local +Z faces out of the seat. Leave room in front. The standard seat is 0.47 m high. Use **Park path** on the character for the lawn and path.
 
-The first character in the scene takes input. The automatic approach follows a straight line on level ground. Use an unobstructed approach and a stationary seat. The character uses Studio’s humanoid rig and the supplied seat timing. Importing a clip changes the motion on that rig. Other body shapes, custom controllers and paths around obstacles need game code.
+The first character in the scene takes input. It stops at the edge of a 40 metre scene and at a closed gate with **Block walking**. Other objects do not block it. The automatic approach follows a straight line on level ground. Use an unobstructed approach and a stationary seat. The character uses Studio’s humanoid rig and the supplied seat timing. Importing a clip changes the motion on that rig. Other body shapes, custom controllers and paths around obstacles need game code.
 
 ## Verify a build
 
