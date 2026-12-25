@@ -4,7 +4,7 @@
 
 import { BTN, PadRepeat, type Pad } from './gamepad.ts';
 
-const SELECTOR = 'button, select, input, summary, a[href]';
+const SELECTOR = 'button, select, input, summary, a[href], [role="button"]';
 
 function visible(el: HTMLElement): boolean {
   if ((el as HTMLButtonElement).disabled) return false;
@@ -66,7 +66,8 @@ export class PadNav {
       const el = this.focus!;
       if (adjustable(el)) {
         if (el instanceof HTMLSelectElement) adjust(el, 1, true);
-      } else el.click();
+      } else if (el.click) el.click();
+      else el.dispatchEvent(new MouseEvent('click', { bubbles: true })); // a drawn control (SVG)
     }
   }
 

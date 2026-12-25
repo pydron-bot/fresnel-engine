@@ -1,0 +1,26 @@
+<!-- icon.svg with sky, sea and light going on to every edge: Android cuts its own shape out of the middle. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-72 -58 656 656">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b1a26" /><stop offset=".62" stop-color="#2b5566" /><stop offset="1" stop-color="#4d7f8a" /></linearGradient>
+  </defs>
+  <rect x="-72" y="-58" width="656" height="656" fill="url(#sky)" />
+  <path d="M376 146L-100 74v181z" fill="#ffe9ae" opacity=".28" />
+  <path d="M376 146L140 118v64z" fill="#ffe9ae" opacity=".4" />
+  <path d="M352 330l14-158h38l14 158z" fill="#efe7d6" />
+  <path d="M359.500 246h51l4 40h-59z" fill="#d8452c" />
+  <path d="M358 172h54v-14h-54z" fill="#1c2a33" />
+  <rect x="366" y="130" width="38" height="30" fill="#fff1c0" />
+  <path d="M360 130h50l-25-26z" fill="#1c2a33" />
+  <path d="M296 352c24-34 50-40 90-42s110 24 200 62v60H280z" fill="#1b2d35" />
+  <g transform="rotate(-9 210 330)">
+    <path d="M70 318h270c-8 46-34 74-66 82H118c-26-14-42-44-48-82z" fill="#e8622a" />
+    <path d="M66 304h280l-6 22H72z" fill="#f3eee2" />
+    <path d="M128 304l18-62h104l34 62z" fill="#f3eee2" />
+    <path d="M152 292l11-38h32v38zM206 292v-38h38l22 38z" fill="#17303d" />
+    <path d="M176 242v-40h10v40zM166 202h48v9h-48z" fill="#cfd6d6" />
+    <circle cx="146" cy="348" r="13" fill="none" stroke="#f3eee2" stroke-width="7" />
+  </g>
+  <path d="M-150 378c60 18 98 28 150-6s92 22 150 6 86-44 146-22 88 32 134 14 54-20 82-18 60 20 130 10v300h-792z" fill="#1f5263" />
+  <path d="M-150 378c60 18 98 28 150-6s92 22 150 6 86-44 146-22 88 32 134 14 54-20 82-18 60 20 130 10" fill="none" stroke="#e9f4f2" stroke-width="11" stroke-linecap="round" />
+  <path d="M-150 446c60 16 90 24 150-6s108 16 176 2 96-34 162-16 110 22 174 0 80-10 130 4v260h-792z" fill="#153b4a" />
+</svg>
