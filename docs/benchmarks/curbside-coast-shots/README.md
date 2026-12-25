@@ -85,3 +85,44 @@ Note: `high_city` cold start had `136 tex / 580 geos / 420.45 MB`; return is fla
 - `j45_vis_day_diffs.webp` — 7 WebGPU day diffs (`approved | now | diff`).
 - `j45_vis_night_diffs.webp` — 7 WebGPU night diffs (`approved | now | diff`).
 - `j45_vis_high_diffs.webp` — 4 WebGPU high diffs (`approved | now | diff`).
+
+---
+
+# Job 46 — Roads Over the Water (`feat/curbside-coast`)
+
+## What Was Added
+- **`examples/curbside-city/causewayPlan.ts`** (pure planner, zero Three.js): shared `planCausewayPiers` (used by both `curbsideSea.ts` `collarAt` and `causeways.ts` concrete columns so **every foam collar wraps a real concrete pier**, zero orphan patches), deck edge fascia girders, transverse expansion joints every `22 m`, modular `5.5 m` breakable parapet panels, coastal road lamps every `44 m` (fed directly into `lampHeads` / `buildLampField` so they light the asphalt at night), perched gull slots, fishing lay-bys (`26 × 4.8 m`, 3 anglers with bent rods), distance boards, twin cable-stayed A-frame Skyway towers (`48 m` tall, wider `hw + 1.85` weathered-grey pylons outside parapets), and windward storm spray spots.
+- **`examples/curbside-city/causeways.ts`** (5 batched/instanced draws total, stock `MeshStandardNodeMaterial` / `MeshBasicNodeMaterial`, zero custom shaders, zero in-play compiles):
+  1. `curbside-causeway-concrete` (piers, wet tidal collars, pile caps, **full-width `depthWrite: true` deck slab** fixing Palmera Skyway's missing asphalt under `StormSea`, fascia girders, overhang lip, expansion joint dark steel strips, lay-by deck, Skyway A-frame pylons & crossbeams).
+  2. `curbside-causeway-steel` (lamp poles/arms, stay cables, timber lay-by rail, distance board posts).
+  3. `curbside-causeway-glow` / `beacons` (warm lamp heads dimming in blackout; pulsing crimson aviation warning beacons).
+  4. `curbside-causeway-parapets` (instanced `5.5 m` jersey/steel rail panels — **holds car at `60 km/h` (`< 29 m/s`), snaps & tumbles into sea with splash at `150 km/h` (`>= 34.5 m/s`)**).
+  5. `curbside-causeway-anglers` & `curbside-causeway-gulls` (anglers with bent rods; lamp gulls bobbing and scattering when blasted past).
+  - Double-axle expansion joint wheel thumps via `audio.playImpact`.
+  - Wind-driven storm spray over windward parapets via the shared soft particle pool (`0` extra draws).
+- **`examples/curbside-city/coastalSky.ts`**: upgraded `skylineStrip` from `1024×1 LinearFilter` to `2048×1 NearestFilter` with spires & crimson beacons (eliminates hazy pyramid silhouettes over the water).
+- **`examples/curbside-city/travel/stretch.ts`**: lowered `FOG_FROM` (`140 → 82`, `FOG_FULL` `-8 → -14`) and made `stretchAir` weather/night-aware (`day clear: near 68 / far 310 m` so you can see across; `night/storm: near 24 / far 132 m`); kept `onWayOut` default `Math.max(160, FOG_FROM + 20)`.
+
+## Verification (Quadro P1000, WebGPU `?gputime=1`)
+- Tests: `typecheck` PASS; `curbsidePlaces` **9/9**, `curbsideCauseways` **3/3**, `curbsideTravel` **40/40**; `vite build` PASS (`16.59 s`).
+- Live physics check (`palmera_skyway_day_high`): `60 km/h` hold **`hit:true, broke:false, bouncedInward:true`**; `150 km/h` break **`hit:true, broke:true`**; expansion joint **`jointThumps: 1`**.
+
+| View | Before GPU (ms) | After GPU (ms) | Draws (Before → After) | Tris (Before → After) | Compiles | Errors |
+|---|---:|---:|---:|---:|---:|---:|
+| `palmera_skyway_day_high` | 7.59 | **8.31** | 102 → 123 | 554k → 780k | 0 | 0 |
+| `palmera_skyway_night_high` | 8.08 | **9.01** | 119 → 143 | 434k → 736k | 0 | 0 |
+| `city_bridge_storm_high` | 7.92 | **9.37** | 110 → 139 | 243k → 401k | 0 | 0 |
+| `lowkey_bridge_day_high` | 6.94 | **8.49** | 82 → 104 | 154k → 417k | 0 | 0 |
+| `palmera_skyway_day_phone` | 1.02 | **1.15** | 37 → **43** | 68k → **139k** | 0 | 0 |
+| `city_bridge_night_phone` | 1.10 | **1.40** | 45 → **52** | 124k → **173k** | 0 | 0 |
+
+### While Next Place (`lowkey`) Builds Behind `city`
+- `phone` (`844×390`): **`52` draws med (`60` max ≤ 165), `156,259` tris med (`166,251` max ≤ 310k), `2.07 ms` GPU med (`3.26 ms` p95), `0` errors**.
+- `high` (`1280×720`): **`9.62 ms` GPU med (`13.34 ms` p95, `13.98 ms` max ≤ 16.7 ms), `142` draws med, `378,677` tris med, `0` errors**.
+
+## Key Fix Found Visually
+- **Palmera Skyway missing asphalt (pre-existing):** `islandPaving` draws `painted` (`depthWrite: false`) on `WorldLift` terrain maps, so transparent `StormSea` (`renderOrder: -2`, `NO_DEPTH`) overwrote the Skyway asphalt after the opaque pass. The full-width `depthWrite: true` deck slab in `curbside-causeway-concrete` (`topY - 0.50`, below `islandPaving`) restores solid painted Skyway asphalt with yellow lane lines on both `high` and `phone`.
+
+## Sheets
+- `j46_causeways_high.webp` — before/after day, night, storm on `high`.
+- `j46_causeways_phone.webp` — before/after day & night on `phone`.

@@ -22,10 +22,10 @@ export const FORGET_BEYOND = 950;
 /** Coming its way: this much of their way is toward it (the cosine); driving off: that much away from it. */
 const TOWARD = 0.35;
 
-/** The fog starts this far in from the cut, m... */
-export const FOG_FROM = 140;
+/** The fog starts this far in from the cut, m (close enough that daytime drives see cleanly across the water)... */
+export const FOG_FROM = 82;
 /** ...and is as thick as it gets from here on out, m. */
-export const FOG_FULL = -8;
+export const FOG_FULL = -14;
 
 /** The far map can take over once the player is past this, m: nothing but the stretch in view. */
 export const HAND_OVER_FROM = -14;
@@ -54,15 +54,21 @@ export function fogAt(d: number): number {
   return t * t * (3 - 2 * t);
 }
 
-/** The air on the stretch in place of the town's own, for the 3D view: `level` (0..1) of it, `near` and `far` in m. */
-export function stretchAir(fog: { near: number; far: number }, level: number): void {
+/** The air on the stretch in place of the town's own, for the 3D view: `level` (0..1) of it, `near` and `far` in m.
+ * By day in good weather you see cleanly across the bridge to the far towers; night and storms bring the fog in. */
+export function stretchAir(fog: { near: number; far: number }, level: number, night = 0, storm = 0): void {
+  const thick = Math.max(0, Math.min(1, night * 0.7 + storm * 0.85));
+  const near = AIR_NEAR_CLEAR + (AIR_NEAR_THICK - AIR_NEAR_CLEAR) * thick;
+  const far = AIR_FAR_CLEAR + (AIR_FAR_THICK - AIR_FAR_CLEAR) * thick;
   const l = level * level;
-  fog.near += (Math.min(fog.near, AIR_NEAR) - fog.near) * l;
-  fog.far += (Math.min(fog.far, AIR_FAR) - fog.far) * l;
+  fog.near += (Math.min(fog.near, near) - fog.near) * l;
+  fog.far += (Math.min(fog.far, far) - fog.far) * l;
 }
-/** At its thickest: the car and the road before it are clear, and nothing past a few lengths, m. */
-const AIR_NEAR = 16;
-const AIR_FAR = 92;
+/** Clear daytime sightlines down the causeway vs thicker night/storm mist at handover, m. */
+const AIR_NEAR_CLEAR = 68;
+const AIR_FAR_CLEAR = 310;
+const AIR_NEAR_THICK = 24;
+const AIR_FAR_THICK = 132;
 
 /** Should the place past the cut at (cx, cz) be got ready for a player at (x, z) going (vx, vz)? */
 export function worthPreparing(x: number, z: number, vx: number, vz: number, cx: number, cz: number): boolean {
@@ -84,6 +90,6 @@ const spot = { d: 0, lateral: 0, ox: 0, oz: 0 };
  * Is (x, z) on a road out, less than `within` m in from its cut or past it? Animals keep off it there and no event
  * starts: nobody brakes in time for an elk in the fog.
  */
-export function onWayOut(roads: readonly CrossingRoad[], x: number, z: number, within = FOG_FROM + 20): boolean {
+export function onWayOut(roads: readonly CrossingRoad[], x: number, z: number, within = Math.max(160, FOG_FROM + 20)): boolean {
   return roads.some((r) => onRoad(r, x, z, spot, within) !== null && spot.d <= within);
 }

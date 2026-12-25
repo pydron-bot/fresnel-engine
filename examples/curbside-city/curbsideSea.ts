@@ -16,6 +16,7 @@ import type { FoamField } from '../../src/webgpu/water/foamField';
 import type { QualityTier } from '../../src/index';
 import { liftOf, type CityMapFile, type WorldLift } from '../../src/kits/urban/index';
 import { coastDistance, sandDistance, type IslandField } from './island/islandField';
+import { planCausewayPiers } from './causewayPlan';
 import type { RoadGraph } from './island/roadGraph';
 import { islandBounds } from './island/islandGround';
 import { islandEnv, seaHorizon } from './island/ubTsl';
@@ -75,20 +76,8 @@ export function planWaterCollars(
       }
     }
   }
-  const pt = { x: 0, z: 0, tx: 0, tz: 1 };
-  for (let e = 0; e < graph.edges.length; e++) {
-    const E = graph.edges[e];
-    if (E.length < 18) continue;
-    const count = Math.max(1, Math.floor(E.length / 22));
-    for (let i = 1; i <= count; i++) {
-      graph.centre(e, (i / (count + 1)) * E.length, pt);
-      if (coastDistance(field, pt.x, pt.z) >= -1) continue;
-      const off = E.width * 0.5 + 0.6;
-      for (const side of [-1, 1]) {
-        const cx = pt.x - pt.tz * off * side, czp = pt.z + pt.tx * off * side;
-        if (coastDistance(field, cx, czp) < 0) collars.push({ x: cx, z: czp, r: 2.0 });
-      }
-    }
+  for (const p of planCausewayPiers(graph, field)) {
+    collars.push({ x: p.x, z: p.z, r: p.collarR });
   }
   for (const prop of (map.props ?? []) as readonly { kind?: string; x: number; z: number }[]) {
     if (prop.kind && /rock|boulder|pile|stack/i.test(prop.kind) && coastDistance(field, prop.x, prop.z) < 0.5) {
