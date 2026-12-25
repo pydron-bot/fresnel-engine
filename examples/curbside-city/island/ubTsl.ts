@@ -26,6 +26,8 @@ export const islandEnv = {
   wetness: uniform(0),
   rain: uniform(0),
   snow: uniform(0),
+  /** Extra storm swash climb up the beach sand, m (keeps calm beaches unchanged at 0). */
+  stormSurge: uniform(0),
 };
 
 /**
@@ -72,14 +74,17 @@ function calmWake(wrap: THREE.Wrapping = THREE.ClampToEdgeWrapping): THREE.DataT
  * The bodies' wake on the island's sea and lakes (`WaterDisturbers`, Phase 6): its height field (r), the field's centre and span (m), one texel in uv, and whether anything moves in it. Set by
  * {@link useIslandWake} and each frame by the disturbers; the ground's water reads it (no compiles: uniforms).
  */
+const CALM_WAKE = calmWake();
+const CALM_FOAM = calmWake(THREE.RepeatWrapping);
+
 export const islandWake = {
-  tex: texture(calmWake()) as N,
+  tex: texture(CALM_WAKE) as N,
   center: uniform(new THREE.Vector2()),
   span: uniform(48),
   texel: uniform(1),
   on: uniform(0),
   /** The foam bodies leave (`WaterWakes`: r how white, g the air under it), stored by world position. */
-  foam: texture(calmWake(THREE.RepeatWrapping)) as N,
+  foam: texture(CALM_FOAM) as N,
   foamCenter: uniform(new THREE.Vector2()),
   foamSpan: uniform(48),
   foamOn: uniform(0),
@@ -96,6 +101,22 @@ export function useIslandWake(tex: THREE.Texture, span: number, res: number): vo
 export function useIslandFoam(tex: THREE.Texture, span: number): void {
   islandWake.foam.value = tex;
   islandWake.foamSpan.value = span;
+}
+
+/** Release `tex` from the shared island wake slot if it is still bound, restoring the calm 1×1 wake. */
+export function resetIslandWake(tex: THREE.Texture): void {
+  if (islandWake.tex.value === tex) {
+    islandWake.tex.value = CALM_WAKE;
+    islandWake.on.value = 0;
+  }
+}
+
+/** Release `tex` from the shared island foam slot if it is still bound, restoring the calm 1×1 foam field. */
+export function resetIslandFoam(tex: THREE.Texture): void {
+  if (islandWake.foam.value === tex) {
+    islandWake.foam.value = CALM_FOAM;
+    islandWake.foamOn.value = 0;
+  }
 }
 
 /**

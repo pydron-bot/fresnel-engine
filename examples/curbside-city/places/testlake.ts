@@ -54,7 +54,7 @@ export const testlake: CurbsidePlace = {
     grade: CURBSIDE_GRADE_TUNING,
     sky: { show: 'meteors', ridges: 'hills', clouds: 'Fair-weather cumulus' },
   },
-  ground: { biome: 'meadow', bends: false, sea: { chop: 0.45, deep: 0x0b2938, shallow: 0x265d6e } },
+  ground: { biome: 'meadow', bends: false, sea: { chop: 0.45, deep: 0x0b2938, shallow: 0x265d6e, bottom: 0x9f8f69, calmBase: 0.03, waveScale: 0.35, deepLerp: 0.32, surfScale: 0.28, facetScale: 1.55, shelter: 0.28 } },
   buildings: { blocks: false, pitched: 'old', awnings: true },
   streets: { traffic: CURBSIDE_CITY_TRAFFIC, metresPerCar: 50, always: TOWN_SERVICES },
   life: {

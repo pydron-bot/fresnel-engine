@@ -17,20 +17,25 @@ const wearFn = Fn(([colour, at, along, kerb, lane, seg, px, noise]: [N, N, N, N,
   const c = vec3(colour).toVar();
   const near = float(1).sub(smoothstep(0.02, 0.07, px)).toVar();
 
-  // Aggregate: pale and dark chips, gone before they are smaller than a pixel.
-  const stones = at.mul(30).toVar();
+  // Aggregate: pale and dark mineral chips, gently tapered with distance so wide roads never go flat grey.
+  const stones = at.mul(28).toVar();
   const chip = hash(floor(stones)).toVar();
   const spot = length(fract(stones).sub(0.5).sub(vec2(chip.sub(0.5), fract(chip.mul(37)).sub(0.5)).mul(0.5)));
-  const round = float(1).sub(smoothstep(0.16, float(0.3).add(px.mul(20)), spot));
-  const chips = round.mul(step(0.78, chip).mul(0.5).sub(step(chip, 0.3).mul(0.34)));
-  c.mulAssign(float(1).add(chips.mul(float(1).sub(smoothstep(0.012, 0.035, px)))));
+  const round = float(1).sub(smoothstep(0.15, float(0.3).add(px.mul(18)), spot));
+  const chips = round.mul(step(0.76, chip).mul(0.54).sub(step(chip, 0.32).mul(0.36)));
+  c.mulAssign(float(1).add(chips.mul(float(1).sub(smoothstep(0.018, 0.055, px)))));
 
-  // Broad patches and the polish tyres leave, so a street is not one flat grey.
+  // Broad patches, twin tyre-path polish tracks, oil centreline, and occasional hairline tar seams.
   const broad = noise.x.sub(0.5);
-  c.mulAssign(float(1).add(broad.mul(0.3)));
-  const oil = float(1).sub(smoothstep(0.1, 0.75, abs(lane)));
-  const drips = smoothstep(0.58, 0.8, noise.y);
-  c.mulAssign(float(1).sub(oil.mul(drips).mul(0.3)));
+  c.mulAssign(float(1).add(broad.mul(0.42)));
+  const wheelTrack = float(1).sub(smoothstep(0.12, 0.52, abs(abs(lane).sub(0.82))));
+  c.mulAssign(float(1).sub(wheelTrack.mul(0.14).mul(float(0.6).add(noise.z.mul(0.4)))));
+  const oil = float(1).sub(smoothstep(0.08, 0.72, abs(lane)));
+  const drips = smoothstep(0.56, 0.8, noise.y);
+  c.mulAssign(float(1).sub(oil.mul(drips).mul(0.28)));
+  const seamBand = float(1).sub(smoothstep(0.01, 0.032, abs(fract(along.div(18).add(noise.x.mul(0.2))).sub(0.5))));
+  const seamVis = smoothstep(0.45, 0.72, noise.w).mul(float(1).sub(smoothstep(0.025, 0.09, px)));
+  c.mulAssign(float(1).sub(seamBand.mul(seamVis).mul(0.22)));
 
   // Grime washed to the gutter, uneven along it.
   const wash = noise.z.mul(0.6).add(0.25);

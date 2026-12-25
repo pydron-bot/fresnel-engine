@@ -19,6 +19,7 @@ Original meshes generated in Blender 5.2.3. The source scripts in `scripts/blend
 - `curbside/harbor.glb` from `curbside_harbor.py`
 - `curbside/park.glb` from `curbside_park.py`
 - `curbside/resort.glb` from `curbside_palmera.py`
+- `curbside/rescue_seven.glb` from `external/storm-rescue/blender/build.py`: a copy of that game's `boat.glb`
 
 ## Third-party packs
 
