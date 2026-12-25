@@ -542,6 +542,7 @@ async function boot() {
     await calm();
     const m = p.manifest;
     manager.textContent = m.name;
+    manager.title = 'Project files · ' + m.name;
     document.title = m.name + ' · Fresnel Studio';
     for (const [id, title] of [
       ['undo', p.undoLabel],
@@ -640,7 +641,7 @@ async function boot() {
       if (jump) selected = new Set([jump]);
       const present = new Set(all.map((n) => n.id));
       selected = new Set([...selected].filter((id) => present.has(id)));
-      view.show(layout, selected, changed || !!jump);
+      view.show(layout, selected, changed || !!jump, changed && !jump);
       jump = '';
       for (const n of all)
         if (n.model && !view.models.has(n.model)) log('Missing model · ' + label(n), n.id, 'error');
@@ -823,7 +824,8 @@ async function boot() {
   el('sample').onclick = track;
   el('new').onclick = async () => {
     const kind = await choose('New document', '', [
-      { label: 'Test track', value: 'track' },
+      { label: 'Test track', value: 'track', note: 'Drive a rally car' },
+      { label: 'Park walk', value: 'park', note: 'Animate a character and replace the bench' },
       { label: 'Blank scene', value: 'scene' },
       { label: 'Trail valley', value: 'world' },
       { label: 'HUD & menu', value: 'hud', note: 'Race display and settings' },
@@ -832,7 +834,6 @@ async function boot() {
       { label: 'Key walk', value:'keygate',note:'A gate prefab, a key and editable TypeScript' },
       { label: 'TypeScript behavior', value:'behavior',note:'Write a component in the project' },
       { label: 'Motion graph', value: 'motion', note: 'States, blends and imported clips' },
-      { label: 'Park walk', value: 'park', note: 'Animate a character and replace the bench' },
       { label: 'Component scene', value: 'entities' },
     ]);
     if (kind === 'motion') return run(async () => (await import('../motion/editor')).editMotion(p));

@@ -216,8 +216,7 @@ h2 button {
   text-transform: none;
   color: var(--accent);
 }
-#add,
-#new {
+#add {
   font-size: 20px;
 }
 #stage {
@@ -503,17 +502,26 @@ body.playing #play {
     gap: 4px;
     padding: 4px;
   }
-  .brand b,
-  #saved {
+  .brand b {
     display: none;
   }
   .brand {
     padding: 0;
   }
+  .projectInfo { position: relative; flex: 1; min-width: 0; }
   #project {
-    max-width: 31vw;
+    max-width: 100%;
     font-size: 13px;
-    padding: 0 6px;
+    line-height: 23px;
+    padding: 0 6px 18px;
+  }
+  #saved {
+    position: absolute;
+    left: 7px;
+    right: 0;
+    bottom: 2px;
+    pointer-events: none;
+    font-size: 11px;
   }
   #play {
     padding: 0 11px;
@@ -682,3 +690,21 @@ body.playing #play {
 }
 
 #files .dropModel { outline: 2px solid #56e2ca; background: #113733; }
+
+.projectInfo { display: flex; gap: 10px; align-items: center; min-width: 0; }
+#project::before { content: '‹ Files · '; color: var(--accent); }
+#toolbar { gap: 5px; }
+#toolbar button { background: var(--panel); border-color: var(--line); white-space: nowrap; }
+#toolbar button:hover { border-color: var(--accent); }
+#toolbar #new { color: var(--accent); }
+#toolbar #docs { min-width: 0; flex: 1; }
+#toolbar i { display: none; }
+#new { margin-right: auto; }
+#toolbar button[aria-pressed=true] { background: #205352; border-color: var(--accent); }
+.sheet .choices button { align-items: flex-start; height: auto; text-align: left; padding: 8px 12px; gap: 2px; }
+.sheet .choices small { color: var(--weak); font-size: 13px; }
+@media (max-width: 620px) {
+  #toolbar { padding-inline: 5px; gap: 4px; }
+  #toolbar button { font-size: 13px; padding-inline: 7px; }
+  #docs { padding-inline: 5px; font-size: 14px; }
+}

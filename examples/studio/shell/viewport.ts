@@ -119,12 +119,26 @@ export async function viewport(
     if (selection.visible) selection.box.expandByScalar(0.06);
     invalidate();
   }
-  function focus() {
+  function focus(opening = false) {
     const center = new T.Vector3(...([doc.spawn?.[0] ?? 0, 0, doc.spawn?.[1] ?? 0] as const));
     let r = 'tiles' in doc ? 24 : 9;
     if (selection.visible) {
-      selection.box.getCenter(center);
-      r = Math.max(6, selection.box.getSize(new T.Vector3()).length() * 1.55);
+      let box = selection.box;
+      // On first open a post alone says little about the gate it belongs to.
+      // Include the whole arrangement for small scenes. Frame still isolates the selection.
+      if (opening && !('tiles' in doc) && doc.nodes.length <= 24) {
+        const all = boundsOf(view.root, [...objects.values()]);
+        if (!all.isEmpty() && all.getSize(new T.Vector3()).length() <= 12) box = all;
+      }
+      box.getCenter(center);
+      const diagonal = box.getSize(new T.Vector3()).length();
+      r = Math.max(6, diagonal * 1.55);
+      const aspect = canvas.clientWidth / Math.max(canvas.clientHeight, 1);
+      if (aspect > 0 && aspect < 1) {
+        const halfFov = Math.atan(Math.tan(camera.fov * Math.PI / 360) * aspect);
+        const fit = 0.58 * diagonal / Math.sin(halfFov);
+        r = Math.max(r, fit / Math.hypot(0.67, 0.59, 0.92));
+      }
     }
     controls.target.copy(center);
     camera.position.copy(center).addScaledVector(new T.Vector3(0.67, 0.59, 0.92), r);
@@ -135,7 +149,7 @@ export async function viewport(
   let actors: ReturnType<NonNullable<typeof cast>['play']>;
   const posed:(()=>void)[]=[];
   function clearPoses(){for(const remove of posed.splice(0))remove();}
-  function show(data: Layout, ids: Set<string>, reset: boolean) {
+  function show(data: Layout, ids: Set<string>, reset: boolean, opening = false) {
     doc = data;
     selected = ids;
     clearPoses();
@@ -156,7 +170,7 @@ export async function viewport(
       if(n.person&&parent)posed.push(cast.rest(n.person,parent));
     }
     highlight();
-    if (reset) focus();
+    if (reset) focus(opening);
   }
   function mark(ids: Set<string>) {
     selected = ids;
