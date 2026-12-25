@@ -414,7 +414,7 @@ async function drawContents() {
   box.append(
     button('Add a file', async () => {
       const file = await pickFile(FILE_TYPES);
-      if (file) await act(async () => `Added “${await addFile(project, file)}”.`);
+      if (file) await act(async () => `Added “${(await addFile(project, file)).name}”.`);
     }, '', 'wide'),
   );
   out.push(box);

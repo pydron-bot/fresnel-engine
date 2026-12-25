@@ -111,18 +111,23 @@ export class Shelf {
       return;
     }
     if (!replace && files.length === 1) {
-      await addFile(this.p, files[0]);
+      this.preview = (await addFile(this.p, files[0])).model;
       return;
     }
+    let lastModel: string | undefined;
     await this.p.commit(replace ? 'Replace file' : 'Import files', async (d) => {
       for (const file of files) {
         const ext = file.name.split('.').pop()!.toLowerCase();
         if (!['glb', 'wav'].includes(ext)) throw Error('Choose a GLB model or WAV recording.');
         const data = await file.arrayBuffer();
         if (replace) await d.replaceAsset(replace, data, ext);
-        else await d.addAsset(ext === 'glb' ? 'model' : 'audio', file.name, data, ext);
+        else {
+          const id = await d.addAsset(ext === 'glb' ? 'model' : 'audio', file.name, data, ext);
+          if (ext === 'glb') lastModel = id;
+        }
       }
     });
+    this.preview = lastModel;
     if (replace) {
       this.loaded.delete(replace);
       this.models.remove(projectRef('model', replace));

@@ -22,13 +22,19 @@ const isObject = (v: unknown): v is Record<string, any> => typeof v === 'object'
 export const isArchive = async (file: Blob) => (await file.slice(0, 4).text()) === 'PK\x03\x04';
 
 /** Add one file. Throws, with nothing added, when it is none a project can hold. */
-export async function addFile(project: GameProject, file: File): Promise<string> {
+export async function addFile(project: GameProject, file: File): Promise<{ name: string; model?: string }> {
   if (await isArchive(file)) throw Error('That is a whole project. Import it from Studio home.');
   if (!file.size || file.size > LARGEST) throw Error('That file is empty or too large.');
   const name = (file.name.replace(/\.[^.]+$/, '').trim() || 'Untitled').slice(0, 100);
-  let added = name;
-  await project.commit(`Added “${name}”`, async (draft) => void (added = await fill(draft, file, name)));
-  return added;
+  const result: { name: string; model?: string } = { name };
+  await project.commit(`Added “${name}”`, async (draft) => {
+    const asset = /\.glb$/i.test(file.name) ? 'model' : /\.wav$/i.test(file.name) ? 'audio' : undefined;
+    if (asset) {
+      const id = await draft.addAsset(asset, name, await file.arrayBuffer(), asset === 'model' ? 'glb' : 'wav');
+      if (asset === 'model') result.model = id;
+    } else result.name = await fill(draft, file, name);
+  });
+  return result;
 }
 async function fill(draft: ProjectDraft, file: File, name: string): Promise<string> {
   const to = projectPacker(draft);
@@ -37,11 +43,6 @@ async function fill(draft: ProjectDraft, file: File, name: string): Promise<stri
     if (gameOf[kind]) draft.needs(gameOf[kind]);
     return title;
   };
-  const asset = /\.glb$/i.test(file.name) ? 'model' : /\.wav$/i.test(file.name) ? 'audio' : undefined;
-  if (asset) {
-    await draft.addAsset(asset, name, await file.arrayBuffer(), asset === 'model' ? 'glb' : 'wav');
-    return name;
-  }
   if (/\.fworld$/i.test(file.name)) {
     const store = new MemoryWorldStore();
     const { manifest } = await importWorld(file, store);
