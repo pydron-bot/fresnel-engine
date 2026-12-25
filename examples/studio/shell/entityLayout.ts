@@ -1,3 +1,4 @@
+import { flatPatch, stride } from '../../../src/experimental/landscape';
 import { box, type SceneDocument, type Triple } from '../../../src/experimental/scene';
 import type { ResolvedEntities } from 'fresnel-engine/experimental';
 import { block, carAt, type Drive, type Item } from './document';
@@ -16,12 +17,24 @@ export function entityLayout(resolved: ResolvedEntities): SceneDocument {
       group: true,
       rotation: [0, Math.sin(angle), 0, Math.cos(angle)],
     };
+    // A zero-height root rests on the work surface. Children stay in parent space.
+    if (parent === null) root.position[1] -= 0.5;
     nodes.push(root);
     const paint = String(c.paint?.color ?? '#a4b5c6');
     const parts: Item[] = [];
     if (c.vehicle) {
       root.drive = { preset: c.vehicle.preset as Drive['preset'], grip: Number(c.vehicle.grip) };
       parts.push(...carAt([0, 0, 0]).slice(1));
+      parts.push(
+        block('Rear trim', [0, 0.48, 2.065], [1.7, 0.13, 0.06], '#182438'),
+        block('Plate', [0, 0.55, 2.11], [0.45, 0.15, 0.025], '#eef4e4'),
+        block('Rear bumper', [0, 0.31, 2.06], [1.82, 0.1, 0.09], '#182438'),
+      );
+      for (const side of [-1, 1]) {
+        parts.push(block('Mirror', [side * 0.96, 0.91, -0.86], [0.23, 0.13, 0.21], '#19283b'));
+        if (c.equipment?.bar === 'patrol')
+          parts.push(block('Patrol stripe', [side * 0.934, 0.66, 0.04], [0.02, 0.19, 1.8], '#edf6ff'));
+      }
       if (c.vehicle.wing) {
         for (const side of [-1, 1])
           parts.push(block('Stay', [side * 0.56, 0.99, 1.8], [0.08, 0.32, 0.1], '#17233a'));
@@ -60,5 +73,11 @@ export function entityLayout(resolved: ResolvedEntities): SceneDocument {
       nodes.push(part);
     }
   }
-  return { version: 1, nodes };
+  // The neutral apron and its edge bands use the existing terrain mesh.
+  const terrain = flatPatch();
+  for (let i = 0; i < terrain.paint.length; i++) {
+    const x = Math.abs((i % stride) - Math.floor(stride / 2));
+    terrain.paint[i] = x === 10 ? 0x7c5e25 : x < 10 ? 0x151c26 : 0x283640;
+  }
+  return { version: 1, nodes, terrain };
 }

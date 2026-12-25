@@ -43,7 +43,10 @@ export class Components {
   }
   async load(id: string) {
     this.id = id;
-    if (!id) return;
+    if (!id) {
+      this.last = '';
+      return;
+    }
     this.doc = await this.editor.read(id);
     this.resolved = await this.editor.resolve(id);
     return entityLayout(this.resolved);
@@ -81,24 +84,35 @@ export class Components {
       for (const { n, position } of positions) {
         if (!snapshot.entities.find((e) => e.path === n.id)?.components.transform)
           doc.addComponent(n.id, 'transform');
+        // Horizontal drags leave the stored elevation unchanged, including the root's floor offset.
+        position[1] = (doc.field(n.id, 'transform.position').value as number[])[1];
         doc.set(n.id, 'transform.position', position);
       }
     });
   }
   async remove(path: string) {
     const name = this.resolved.entities.find((e) => e.path === path)?.name;
+    const message =
+      path === this.defaultParent()
+        ? 'This empties the prefab. Its instances will have no contents until it has a root again.'
+        : 'This removes the selected entity and all its children.';
     if (
       name &&
-      (await choose('Delete ' + name + '?', 'Nested entities go with it. The prefab file stays in Assets.', [
-        { label: 'Delete entity', value: true, danger: true },
-      ]))
+      (await choose('Delete ' + name + '?', message, [{ label: 'Delete entity', value: true, danger: true }]))
     )
       this.edit('Delete ' + name, (doc, t) => {
         doc.remove(path);
         t.select = path.split('/').length > 1 ? path.split('/')[0] : '';
       });
   }
-  async add(parent: string | null = null) {
+  /** Preserve the single root that all placements of this prefab depend on. */
+  private defaultParent() {
+    const roots = this.resolved.entities.filter((e) => e.parent === null);
+    return this.project.manifest.documents[this.id].path.startsWith('Prefabs/') && roots.length === 1
+      ? roots[0].path
+      : null;
+  }
+  async add(parent: string | null = this.defaultParent()) {
     const choices = [
       { label: 'Vehicle', value: 'car' },
       { label: 'Block', value: 'block' },
@@ -127,7 +141,7 @@ export class Components {
     while (used.has(x)) x += 3;
     return x;
   }
-  async place(parent: string | null = null) {
+  async place(parent: string | null = this.defaultParent()) {
     const options = [];
     for (const [id, d] of Object.entries(this.project.manifest.documents)) {
       if (id === this.id || d.kind !== 'entities') continue;
