@@ -46,6 +46,7 @@ import type { DebugOverlays } from './dev/overlay.ts';
 import type { DevHost, devPanel as DevPanelType } from './dev/panel.ts';
 import { newClock, stepsFor } from './dev/timestep.ts';
 import { RoadmapCapture, isRoadmapCaptureEnabled, parseRoadmapCaptureCapacity } from './dev/roadmapCapture.ts';
+import { bindInstall } from './client/installcard.ts';
 import { bayLaunchWeather } from '../../../src/experimental/bayWeather.ts';
 import { createStormFrontFromSearch } from '../../../src/experimental/stormFront.ts';
 import type { Difficulty } from './sim/bot.ts';
@@ -1565,29 +1566,7 @@ changesBtn.addEventListener('click', () => {
   $('changelog').classList.remove('hidden');
   void import('./client/changelog.ts').then((m) => m.renderChangelog($('changelog-body'), __VERSION__));
 });
-// Install app: shown when the browser offers to install the PWA (Chrome, Edge, Android); hidden once installed
-// or when already running as the app. iOS has no prompt: Share → Add to Home Screen.
-interface InstallPrompt extends Event {
-  prompt(): Promise<void>;
-}
-let installPrompt: InstallPrompt | null = null;
-addEventListener('beforeinstallprompt', (e) => {
-  e.preventDefault();
-  installPrompt = e as InstallPrompt;
-  $('install-wrap').classList.remove('hidden');
-});
-addEventListener('appinstalled', () => {
-  installPrompt = null;
-  $('install-wrap').classList.add('hidden');
-});
-$('btn-install').addEventListener('click', () => {
-  const p = installPrompt;
-  if (!p) return;
-  // A prompt can be shown once; if it's dismissed the browser fires beforeinstallprompt again later.
-  void p.prompt().catch(() => {});
-  installPrompt = null;
-  $('install-wrap').classList.add('hidden');
-});
+bindInstall();
 $('btn-changes-close').addEventListener('click', () => {
   $('changelog').classList.add('hidden');
   if (state === 'menu') {

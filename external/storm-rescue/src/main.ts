@@ -1,7 +1,7 @@
 /** Starts the game: files, renderer, world, first frame, title. */
 import * as THREE from 'three/webgpu';
 import { agxGradeNode, bindViewportResize, delegateTaps, EngineLoop, LoadProgress, recoveryStores, releaseThenGo, RendererRecovery, trackFetchProgress, yieldToPaint } from 'fresnel-engine';
-import { installOffline } from 'fresnel-engine/offline';
+import { drawLaunchImages, fillHomeScreen, installOffline } from 'fresnel-engine/offline';
 import { backendFromUrl, GamePipeline } from 'fresnel-engine/webgpu';
 import { Controls } from './input';
 import { Game, STEP } from './game';
@@ -27,7 +27,11 @@ async function boot(): Promise<void> {
     start: () => game?.begin(), resume: () => game?.resume(saves.checkpoint), choose: (route) => game?.choose(route), pause: (on) => game?.pause(on), retry: () => game?.retry(),
     quit: () => game?.toTitle(), skip: () => game?.skipLine(), again: () => game?.resume(saves.choice), set: (s) => game?.settings(saves.set(s)), reload: () => location.reload(), tick: (kind) => sound.chime(kind),
   });
-  if (import.meta.env.PROD) void installOffline({ onChange: (s) => ui.updateReady(s.updateReady) });
+  if (import.meta.env.PROD) {
+    fillHomeScreen();
+    void drawLaunchImages();
+    void installOffline({ onChange: (s) => ui.offline(s) });
+  }
   load.onChange((s) => ui.loading(s.fraction, s.text));
   ui.show('loading');
 

@@ -1,3 +1,4 @@
+import { Components } from './entities';
 import { Designer } from './designer';
 import { rallyHud } from './hudSample';
 import type { HudDocument } from 'fresnel-engine/experimental';
@@ -47,6 +48,7 @@ const canvas = el<HTMLCanvasElement>('canvas'),
 const play = el<HTMLButtonElement>('play'),
   search = el<HTMLInputElement>('search');
 delegateTaps(document.body);
+const localKinds = ['scene', 'world', 'hud', 'entities'];
 const narrow = matchMedia('(max-width:980px),(max-height:570px)');
 function drawer(id = '') {
   for (const panel of document.querySelectorAll('.panel')) panel.classList.toggle('open', panel.id === id);
@@ -176,6 +178,7 @@ async function boot() {
     });
   }
   window.addEventListener('beforeunload', (e) => {
+    enter();
     if (pending) e.preventDefault();
   });
   const commit = async (title: string, change: (d: ProjectDraft) => Promise<void>) => {
@@ -212,14 +215,32 @@ async function boot() {
     },
     drawer,
     log,
+    panel,
+  );
+  const components = new Components(
+    p,
+    run,
+    (target) => {
+      if (target.document) current = target.document;
+      if (target.select !== undefined) {
+        jump = target.select;
+        selected = new Set(jump ? [jump] : []);
+      }
+      if (target.document || target.select) drawer();
+    },
+    visit,
+    warn,
+    log,
   );
   function move(x: number, z: number) {
+    if (components.active && layout) return components.move(new Set(selected), x, z);
     const ids = new Set(selected);
     edit('Move selection', (d) => {
       for (const { n, position } of movedPositions(d, ids, x, z)) n.position = position;
     });
   }
   function add(list: Item[]) {
+    if (components.active) return warn('Open a scene or world to place models.');
     if (!layout) {
       warn('Open a scene or world first.');
       return;
@@ -243,6 +264,7 @@ async function boot() {
   }
   async function remove() {
     if (!layout || !selected.size) return;
+    if (components.active) return components.remove([...selected][0]);
     const ids = new Set(selected),
       all = subtree(layout, ids);
     const children = all.length - ids.size;
@@ -266,7 +288,7 @@ async function boot() {
   }
   function select(id: string, more = false) {
     if (!layout || playing) return;
-    const extend = more || multi;
+    const extend = !components.active && (more || multi);
     if (!extend) selected.clear();
     if (extend && selected.has(id)) selected.delete(id);
     else selected.add(id);
@@ -285,11 +307,15 @@ async function boot() {
       rows = el('rows'),
       top = el('tree').scrollTop;
     const buttons: HTMLButtonElement[] = [];
-    for (const { node: n, depth } of sceneRows(layout ? nodes(layout) : [])) {
+    for (const { node: n, depth } of sceneRows(layout ? nodes(layout).filter((n) => !n.visualOf) : [])) {
       if (![label(n), n.id].join(' ').toLowerCase().includes(needle)) continue;
       const b = make('button', label(n));
-      const icon = make('span', (n as Item).drive ? '◉' : n.group ? '▾' : n.light ? '☼' : n.model ? '◆' : '◇');
+      const { instance } = n as Item;
+      const kind = (n as Item).drive ? '◉' : n.group ? '▾' : n.light ? '☼' : n.model ? '◆' : '◇';
+      const icon = make('span', instance === 'missing' ? '!' : instance ? '◈' : kind);
       icon.ariaHidden = 'true';
+      if (instance) b.title = instance === 'missing' ? 'Its prefab is missing' : 'Instance of a prefab';
+      if (instance === 'missing') b.classList.add('warning');
       b.prepend(icon);
       b.style.paddingLeft = 8 + Math.min(7, depth) * 14 + 'px';
       b.setAttribute('aria-pressed', String(selected.has(n.id)));
@@ -307,14 +333,16 @@ async function boot() {
     }
     rows.replaceChildren(...buttons);
     el('tree').scrollTop = top;
-    if (!buttons.length) rows.append(make('p', needle ? 'No matching objects.' : 'Add an object to begin.', 'inset'));
+    if (!buttons.length)
+      rows.append(make('p', needle ? 'No matching objects.' : unread ? 'Nothing to show.' : 'Add an object to begin.', 'inset'));
   }
   function inspect() {
     fields.replaceChildren();
     if (!layout) {
-      fields.append(make('p', 'Choose a scene or world.'));
+      fields.append(make('p', unread || 'Choose a scene or world.'));
       return;
     }
+    if (components.active) return components.inspect(fields, selected.values().next().value);
     const ids = new Set(selected);
     if (!ids.size) {
       fields.append(
@@ -386,8 +414,9 @@ async function boot() {
       warn('This document is no longer in the project.');
       return;
     }
+    enter();
     drawer();
-    if (!['scene', 'world', 'hud'].includes(entry.kind)) {
+    if (!localKinds.includes(entry.kind)) {
       run(async () => {
         const r = await sync.open(p, id);
         if (!('url' in r)) throw Error('This editor has other changes. Open project files to review them.');
@@ -419,9 +448,59 @@ async function boot() {
       }),
     );
   }
+  /** Why the current document can't be shown, when it can't. */
+  let unread = '';
+  const shown = () => [current, designer.active ? designer.current : [...selected].join()].join('/');
+  /** The field somebody is typing in, until the text is entered. */
+  let typing: { input: Element; at: string } | undefined;
+  /** The inspector has something newer to show once they are done. */
+  let stale = false;
+  fields.addEventListener('input', (e) => (typing = { input: e.target as Element, at: shown() }));
+  fields.addEventListener('change', () => (typing = undefined), { capture: true });
+  fields.addEventListener('focusout', () => {
+    typing = undefined;
+    if (stale)
+      setTimeout(async () => {
+        await calm();
+        if (stale && !pending) panel();
+      });
+  });
+  /** Enter what is in the field now. The page may be about to go. */
+  function enter() {
+    if (typing) (typing.input as HTMLElement).blur();
+  }
+  /** Draw the inspector again. A field stays as it is while somebody types in it, and the focus where it is. */
+  function panel() {
+    const was = document.activeElement;
+    stale = typing?.input === was && typing.at === shown();
+    if (stale) return;
+    const name = was && fields.contains(was) ? was.getAttribute('aria-label') : null;
+    if (designer.active) designer.inspect();
+    else inspect();
+    if (name) fields.querySelector<HTMLElement>('[aria-label="' + CSS.escape(name) + '"]')?.focus({ preventScroll: true });
+  }
+  // A click is lost when its button is replaced between the press and the release.
+  let pressed = false,
+    released: (() => void)[] = [];
+  const release = () => {
+    if (!pressed) return;
+    pressed = false;
+    // After the click that follows it.
+    setTimeout(() => {
+      for (const go of released.splice(0)) go();
+    });
+  };
+  window.addEventListener('pointerdown', (e) => (pressed = e.button === 0), { capture: true });
+  for (const type of ['pointerup', 'pointercancel', 'dragend']) window.addEventListener(type, release, { capture: true });
+  window.addEventListener('blur', release);
+  // The list of a select may keep the release to itself.
+  window.addEventListener('change', (e) => e.target instanceof HTMLSelectElement && release(), { capture: true });
+  window.addEventListener('pointermove', (e) => !e.buttons && release(), { capture: true });
+  /** When nobody holds a button or drags. */
+  const calm = () => (pressed ? new Promise<void>((go) => released.push(go)) : undefined);
+  let knownBroken = new Set<string>();
   async function draw() {
-    const focused = document.activeElement;
-    const restore = focused && fields.contains(focused) ? focused.getAttribute('aria-label') : null;
+    await calm();
     const m = p.manifest;
     manager.textContent = m.name;
     document.title = m.name + ' · Fresnel Studio';
@@ -434,24 +513,53 @@ async function boot() {
       b.title = title ?? 'Nothing here';
     }
     const entries = Object.entries(m.documents).filter(
-      ([, d]) => ['scene', 'world', 'hud'].includes(d.kind) || sync.editorFor(d.kind),
+      ([, d]) => localKinds.includes(d.kind) || sync.editorFor(d.kind),
     );
-    const local = entries.filter(([, d]) => ['scene', 'world', 'hud'].includes(d.kind));
+    const local = entries.filter(([, d]) => localKinds.includes(d.kind));
     if (!local.some(([id]) => id === current)) current = local[0]?.[0] ?? '';
     const changed = lastId !== current;
     lastId = current;
-    docs.replaceChildren(...entries.map(([id, d]) => new Option(d.name, id)));
+    docs.replaceChildren(
+      ...entries
+        .sort(([, a], [, b]) => a.name.localeCompare(b.name, undefined, { numeric: true }))
+        .map(([id, d]) => new Option(d.name, id)),
+    );
     if (!current) docs.prepend(new Option('Select document', ''));
     docs.value = current;
     params.set('doc', current);
     history.replaceState(null, '', url);
     await shelf.sync(current);
-    const hud = current && m.documents[current].kind === 'hud' ? await p.read<HudDocument>(current) : undefined;
-    layout = current && !hud ? await p.read<Layout>(current) : undefined;
-    multiple.hidden = !!hud;
+    const kind = current ? m.documents[current].kind : '';
+    let hud: HudDocument | undefined, next: Layout | undefined;
+    unread = '';
+    try {
+      next = await components.load(kind === 'entities' ? current : '');
+      if (kind === 'hud') hud = await p.read<HudDocument>(current);
+      else if (current) next ??= await p.read<Layout>(current);
+    } catch (e) {
+      await components.load('');
+      next = undefined;
+      unread = e instanceof Error ? e.message : String(e);
+      if (changed) log(m.documents[current].name + ' · ' + unread, undefined, 'error');
+    }
+    await calm();
+    const focused = document.activeElement;
+    layout = next;
+    el('unread').hidden = !unread;
+    if (unread)
+      el('unread').replaceChildren(
+        make('h1', m.documents[current].name + ' can’t be shown'),
+        make('p', unread),
+        make('p', 'It is kept as it is. Undo, or choose another document.'),
+      );
+    if (changed) {
+      multi = false;
+      multiple.setAttribute('aria-pressed', 'false');
+    }
+    multiple.hidden = !!hud || components.active;
     el('backend').hidden = !!hud;
     el('focus').hidden = !!hud;
-    el('add').setAttribute('aria-label', hud ? 'Add widget' : 'Add object');
+    el('add').setAttribute('aria-label', hud ? 'Add widget' : components.active ? 'Add entity' : 'Add object');
     if (changed) search.value = '';
     const restoreWidget =
       focused instanceof HTMLElement && el('view').contains(focused) ? focused.dataset.widget : undefined;
@@ -462,9 +570,9 @@ async function boot() {
         ?.focus({ preventScroll: true });
     el('welcome').hidden = !!current;
     canvas.hidden = !layout;
-    play.disabled = !current;
+    play.disabled = !layout && !hud;
     el<HTMLButtonElement>('focus').disabled = !layout;
-    el<HTMLButtonElement>('add').disabled = !current;
+    el<HTMLButtonElement>('add').disabled = !layout && !hud;
     score = undefined;
     playHud = undefined;
     if (layout) {
@@ -489,19 +597,21 @@ async function boot() {
       selected = new Set([...selected].filter((id) => present.has(id)));
       view.show(layout, selected, changed || !!jump);
       jump = '';
-      for (const n of all) if (n.model && !view.models.has(n.model)) log('Missing model · ' + label(n), n.id, 'error');
+      for (const n of all)
+        if (n.model && !view.models.has(n.model)) log('Missing model · ' + label(n), n.id, 'error');
     }
-    for (const r of shelf.refs.filter(isBroken)) log('Broken reference · ' + r.name, undefined, 'warning');
+    // Once, not again with every change that leaves it as it is.
+    const broken = new Set(shelf.refs.filter(isBroken).map((r) => r.name));
+    for (const name of broken) if (!knownBroken.has(name)) log('Broken reference · ' + name, undefined, 'warning');
+    knownBroken = broken;
     if (!hud) {
       tree();
-      inspect();
+      panel();
     } else {
       selected.clear();
       jump = '';
     }
     shelf.showRequested();
-    if (restore)
-      fields.querySelector<HTMLElement>('[aria-label="' + CSS.escape(restore) + '"]')?.focus({ preventScroll: true });
   }
   const layer = make('div', '', 'gameHud');
   el('view').append(layer);
@@ -650,7 +760,10 @@ async function boot() {
       { label: 'Trail valley', value: 'world' },
       { label: 'HUD & menu', value: 'hud', note: 'Race display and settings' },
       { label: 'Blank interface', value: 'blank' },
+      { label: 'Fleet workshop', value: 'fleet', note: 'Shared vehicle and police variant' },
+      { label: 'Component scene', value: 'entities' },
     ]);
+    if (kind === 'fleet' || kind === 'entities') return components.create(kind === 'fleet');
     if (kind === 'hud' || kind === 'blank') {
       const name = await ask('New interface', 'Name', kind === 'hud' ? 'Rally HUD' : 'Interface', 'Create');
       if (name) create('hud', name, kind === 'hud' ? rallyHud() : { version: 1, widgets: [] });
@@ -663,6 +776,7 @@ async function boot() {
   };
   el('add').onclick = async () => {
     if (designer.active) return designer.add();
+    if (components.active) return components.add();
     const kind = await choose(
       'Add object',
       '',
@@ -708,8 +822,7 @@ async function boot() {
       const touched = Object.keys(p.manifest.documents).filter(
         (id) => p.manifest.documents[id].hash !== before.documents[id]?.hash,
       );
-      if (touched.length === 1 && ['scene', 'world', 'hud'].includes(p.manifest.documents[touched[0]].kind))
-        current = touched[0];
+      if (touched.length === 1 && localKinds.includes(p.manifest.documents[touched[0]].kind)) current = touched[0];
       log(redo ? 'Redid change' : 'Undid change');
     });
   }
@@ -752,7 +865,8 @@ async function boot() {
     if (e.key === 'Delete') void remove();
     if (mod && e.code === 'KeyD' && selected.size) {
       e.preventDefault();
-      copy();
+      if (components.active) void components.place();
+      else copy();
     }
     if (e.target === canvas && e.key.startsWith('Arrow') && selected.size) {
       e.preventDefault();
@@ -767,8 +881,19 @@ async function boot() {
       if (playing) {
         changedDuringPlay = true;
         warn('Changes in another tab will appear when you stop.');
-      } else run(() => p.refresh());
+      } else
+        run(async () => {
+          const open = p.manifest.documents[current];
+          await p.refresh();
+          if (!open || p.manifest.documents[current]) return;
+          const message = '“' + open.name + '” was taken out of the project in another tab.';
+          warn(message);
+          log(message, undefined, 'warning');
+        });
     }
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') enter();
   });
   window.addEventListener('pageshow', (e) => {
     if (e.persisted) {

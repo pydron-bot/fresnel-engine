@@ -1,5 +1,11 @@
 # Curbside
 
+## [0.100.1] - 2026-12-25 — Curbside as an app
+
+Curbside tells you how to install it. **Install** on the title screen opens your browser's dialog, or shows the steps on an iPhone, iPad or Mac. The title screen counts along while the game is saved, and the version history says when it is ready to play offline.
+
+Opened sideways from an iPhone's Home Screen, the game fills the whole screen. A newly added icon opens with Curbside's own picture instead of a white screen.
+
 ## [0.100.0] - 2026-12-25 — Northpass, Palmera, and the roads between
 
 Two new places. Northpass is a national park in the mountains: old forest, waterfalls, hot springs, a gorge bridge, a small town with shops and murals, and stars you can see. Palmera is a resort by the sea: pastel hotels, neon, a fairground with a big wheel, piers, canals and a long beach. Each has its own jobs, After Hours races, sounds and theme.

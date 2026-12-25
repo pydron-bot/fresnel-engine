@@ -1,5 +1,7 @@
+import { BoxGeometry, Group, Mesh, Vector3 } from 'three';
 import { expect, it } from 'vitest';
 import {
+  boundsOf,
   DriveTest,
   movedPositions,
   duplicate,
@@ -85,4 +87,16 @@ it('undoes across documents and reopens the redo stack', async () => {
   await project.undo();
   for (const id of [a, b]) expect(nodes(await project.read(id))[0].drive!.grip).toBe(1);
   expect((await store.open(p.id)).project.redoLabel).toBe('Tune');
+});
+
+it('frames a nested object where it stands, before anything was drawn', () => {
+  const root = new Group(), car = new Group(), crate = new Mesh(new BoxGeometry(1, 1, 1));
+  car.position.set(3, -0.5, 0);
+  crate.position.set(0, 1.5, 0);
+  root.add(car);
+  car.add(crate);
+  expect(boundsOf(root, [crate]).getCenter(new Vector3()).toArray()).toEqual([3, 1, 0]);
+  car.position.x = 5;
+  expect(boundsOf(root, [crate]).getCenter(new Vector3()).toArray()).toEqual([5, 1, 0]);
+  expect(boundsOf(root, []).isEmpty()).toBe(true);
 });

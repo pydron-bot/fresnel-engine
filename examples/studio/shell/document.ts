@@ -1,4 +1,4 @@
-import { Matrix3, Vector3 } from 'three';
+import { Box3, Matrix3, Vector3, type Object3D } from 'three';
 import { selectionRoots, worldMatrix } from '../../../src/experimental/hierarchy';
 import { box, type SceneDocument, type SceneNode, type Triple } from '../../../src/experimental/scene';
 import type { WorldProjectDocument } from '../../../src/experimental/projectPack';
@@ -9,7 +9,7 @@ import { VEHICLE_SPECS } from '../../curbside-city/vehicles';
 
 export type Layout = (SceneDocument | WorldProjectDocument) & { hud?: string };
 export type Drive = { preset: keyof typeof VEHICLE_SPECS; grip: number };
-export type Item = SceneNode & { drive?: Drive };
+export type Item = SceneNode & { drive?: Drive; visualOf?: string; instance?: 'linked' | 'missing' };
 export const nodes = (doc: Layout): Item[] => ('tiles' in doc ? doc.tiles.flatMap((t) => t.nodes) : doc.nodes);
 export const uid = () => crypto.randomUUID();
 export const label = (n: SceneNode) => n.name ?? n.id;
@@ -85,6 +85,13 @@ export function movedPositions(doc: Layout, ids: Set<string>, x: number, z: numb
   });
 }
 
+/** Around objects of a view, also before it has been drawn: `Box3` alone takes their parents to be where they last were. */
+export function boundsOf(root: Object3D, objects: Object3D[]) {
+  root.updateMatrixWorld();
+  const box = new Box3();
+  for (const o of objects) box.expandByObject(o);
+  return box;
+}
 export function subtree(doc: Layout, ids: Set<string>) {
   const all = nodes(doc);
   const children = new Map<string, string[]>();

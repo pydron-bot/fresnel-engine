@@ -6,6 +6,7 @@ import type { Match, MatchOptions } from '../sim/match.ts';
 import type { Input } from '../sim/world.ts';
 import { AuthNetClient, type NetStats } from '../net/netClient.ts';
 import type { ControlMessage, Snapshot } from '../net/protocol.ts';
+import { noAnswer } from './room.ts';
 
 export interface AuthSessionOptions {
   url: string;
@@ -125,7 +126,7 @@ export function connectAuthSession(opts: AuthSessionOptions) {
       if (!closed) fail(e.reason || 'Server disconnected');
     });
     socket.addEventListener('error', () => {
-      fail('Shared server unavailable');
+      fail(noAnswer('Shared server unavailable'));
     });
     opts.status('Connecting to the shared server…');
   } catch {
