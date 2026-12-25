@@ -178,16 +178,24 @@ try {
       if (view.dark && !w.dark) { w.dark = true; d.powerGrid.failAll(car0().x, car0().z, 9999); for (let i = 0; i < 80; i++) d.powerGrid.step(0.1); }
       const here = (w.home ??= d.car.position.clone());
       if (!view.car && !view.eye) d.teleport(here.x, here.z, 0);
+      w.view = view;
       if (view.car) {
         const { agents } = d.traffic, far = (a) => Math.hypot(a.x - here.x, a.z - here.z);
-        w.car = agents.filter((a) => a.occupied && !a.parked && !a.wrecked && !a.away && !a.lightsOut && a.archetype !== 'motorbike').sort((a, b) => far(a) - far(b))[0];
-        // The player beside it: the lights of cars far from them are not worked out.
-        d.teleport(w.car.x + 7, w.car.z + 7, 0);
+        // The nearest car with nothing in front of its lamps.
+        for (const a of agents.filter((a) => a.occupied && !a.parked && !a.wrecked && !a.away && !a.lightsOut && a.archetype !== 'motorbike').sort((a, b) => far(a) - far(b)).slice(0, 8)) {
+          w.car = a;
+          // The player beside it: the lights of cars far from them are not worked out.
+          d.teleport(a.x + 7, a.z + 7, 0);
+          await w.frames(12);
+          const f = w.flares();
+          if (!view.need) break;
+          const seen = await w.seen(), mine = Array.from({ length: f.drawn }, (_, i) => f.quadAt(i)).reduce((m, q) => (q.shape === 0 && q.r > (m?.r ?? 0.03) ? q : m), null);
+          if (mine && seen.length && w.strip[mine.slot] > 0.8) break;
+        }
       }
       if (view.eye) d.teleport(view.eye[0] + 6, view.eye[1] + 6, 0);
       d.setCameraMode(view.above ? 'overhead' : view.drive ?? 'chase');
       if (view.drive) { await w.frames(2); const l = d.sky.skyState.lightDir; d.teleport(here.x, here.z, Math.atan2(l[0], l[2])); d.camRig.snap(); }
-      w.view = view;
       if (view.sunward !== undefined && !view.eye) {
         // The sky's light is the strongest there is, so it has the first quad's slot.
         const sky = async () => { await w.frames(9); const f = w.flares(), i = Array.from({ length: f.drawn }, (_, k) => k).find((k) => f.quadAt(k).slot === f.slotOf.get('sky')); return i === undefined ? 0 : w.pixel(f.slotOf.get('sky')); };
