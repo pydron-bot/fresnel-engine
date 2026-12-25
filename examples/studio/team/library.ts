@@ -7,7 +7,7 @@ import {
   type ProjectManifest,
 } from '../../../src/experimental/projectManifest';
 import { libraryKind, checkCatalog, type Catalog } from './catalog';
-import { compare, inspect, type Review, type Snapshot } from './review';
+import { compare, inspect, settle, type Review, type Snapshot } from './review';
 import type { Answers, Question } from './fields';
 
 export const shareable = ['prefab', 'entities', 'hud', 'music'];
@@ -74,6 +74,7 @@ export async function packLibrary(s: Snapshot, roots: string[], version: string)
   if (issues.length) throw Error(issues.join(' '));
   return out;
 }
+/** The version of a library in another project's hands. Files edited there, and files it dropped that are in use, are asked about. */
 export function updateLibrary(current: Snapshot, pack: Snapshot, answers: Answers = {}): Review {
   const all = catalogs(pack);
   if (all.length !== 1 || all[0].source !== pack.manifest.id)
@@ -101,19 +102,23 @@ export function updateLibrary(current: Snapshot, pack: Snapshot, answers: Answer
       local = keep(id),
       original = prev?.members[id];
     if (next.members[id] !== incoming?.hash) throw Error('The library changed after export. Export it again.');
-    if ((!original && local) || known.some((c) => c !== prev && Object.hasOwn(c.members, id)))
-      throw Error('This ID is already in use by another file or library. ' + (local?.name ?? id));
+    if (known.some((c) => c !== prev && Object.hasOwn(c.members, id)))
+      throw Error((local?.name ?? incoming!.name) + ' already belongs to another library in this project.');
     if (local?.hash !== original && local?.hash !== incoming?.hash) {
       if (original === incoming?.hash) continue;
       const path = '/library/' + id,
-        choice = answers[path];
+        choice = Object.hasOwn(answers, path) ? answers[path] : undefined;
       const label = local?.name ?? incoming?.name ?? id;
       questions.push({
         path,
         choice,
         label,
-        ancestor: original,
-        message: 'Keep local changes to ' + label + ' or use the shared file?',
+        ancestor: undefined,
+        message: !local
+          ? label + ' was deleted here and changed in the library. Leave it out or take the shared file?'
+          : !incoming
+            ? label + ' was changed here and is no longer in the library. Keep it or delete it?'
+            : 'Keep local changes to ' + label + ' or use the shared file?',
         before: current.texts[id] ? JSON.parse(current.texts[id]) : local,
         after: pack.texts[id] ? JSON.parse(pack.texts[id]) : incoming,
       });
@@ -121,20 +126,25 @@ export function updateLibrary(current: Snapshot, pack: Snapshot, answers: Answer
     }
     omit(result, id);
     if (!incoming) continue;
+    // A file moved to another folder here stays there. Its own name follows the library.
     const path = local?.path ?? 'Libraries/' + next.source + '/' + incoming.path;
     if (source.documents[id]) {
       m.documents[id] = { ...source.documents[id], path };
       result.texts[id] = pack.texts[id];
     } else m.assets[id] = { ...source.assets[id], path };
-    delete m.missing[id];
   }
   m.documents[key] = source.documents[key];
   result.texts[key] = pack.texts[key];
-  delete m.missing[key];
   for (const [name, version] of Object.entries(source.dependencies)) {
     const value = m.dependencies[name];
     if (!value || compareEngineVersions(value, version)! < 0) m.dependencies[name] = version;
   }
   if (compareEngineVersions(m.engine.min, source.engine.min)! < 0) m.engine.min = source.engine.min;
-  return { result, questions, changes: compare(current, result), issues: inspect(result) };
+  const { issues, notes } = settle(result, { ours: current, theirs: pack }, answers, questions, (id) => '/library/' + id, {
+    ours: 'this project deleted',
+    theirs: 'the library no longer has',
+  });
+  if (prev && compareEngineVersions(next.version, prev.version)! < 0)
+    notes.unshift('This is an older version than the one here: ' + next.version + ' instead of ' + prev.version + '.');
+  return { result, questions, changes: compare(current, result), issues, notes, left: [] };
 }

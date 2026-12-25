@@ -12,6 +12,7 @@ import { loadExtensions } from '../project/extensions';
 import { prepareGame, extensionPreset } from './game';
 import { buildSite, presets } from './site';
 import { merge, compare, snapshot, contents } from '../team/review';
+import { joinedHistory } from '../../../src/experimental/projectStore';
 import { display, type Change, type Answers } from '../team/fields';
 
 async function source(path: string, strict = true) {
@@ -76,15 +77,16 @@ async function review(
     if (!match) throw Error('Use --pick /path=ours or --pick /path=theirs.');
     answers[match[1]] = match[2] as 'ours' | 'theirs';
   }
-  const { result, questions, issues, changes } = await merge(snapshots[0], snapshots[1], snapshots[2], answers);
+  const { result, questions, issues, changes, notes, left } = await merge(snapshots[0], snapshots[1], snapshots[2], answers);
   for (const key of Object.keys(answers))
     if (!questions.some((q) => q.path === key)) throw Error('No question for ' + key);
   const open = questions.filter((q) => !q.choice);
-  if (options.json) console.log(JSON.stringify({ changes, questions, issues }));
+  if (options.json) console.log(JSON.stringify({ changes, questions, issues, notes, left }));
   else {
     for (const c of changes) console.log(describe(c));
+    for (const c of left) console.log(c.message + ' · deleted in ours, still in theirs');
     for (const q of open) console.log(describe(q) + '\n  --pick ' + q.path + '=ours or =theirs');
-    for (const issue of issues) console.log(issue);
+    for (const line of [...issues, ...notes]) console.log(line);
     console.log(changes.length + ' changes · ' + open.length + ' open questions · ' + issues.length + ' issues');
   }
   if (open.length || issues.length) {
@@ -93,16 +95,18 @@ async function review(
   }
   if (!options.driver && !options.out) return;
   if (options.driver && !(await lstat(args[1])).isFile()) throw Error('The Git driver needs project archives.');
-  const { blob } = await writeProjectArchive(contents(result, inputs));
+  // Whoever has one of the three versions can then see that this one is newer.
+  const earlier = await joinedHistory(result.manifest, inputs);
+  const { blob } = await writeProjectArchive({ ...contents(result, inputs), earlier });
   const data = new Uint8Array(await blob.arrayBuffer());
   if (options.driver) {
     // Git passes temporary filenames without extensions. Replace ours atomically only after a clean review.
     const tmp = args[1] + '.' + crypto.randomUUID();
-    await writeFile(tmp, data, { flag: 'wx' });
     try {
+      await writeFile(tmp, data, { flag: 'wx' });
       await rename(tmp, args[1]);
     } catch (e) {
-      await unlink(tmp);
+      await unlink(tmp).catch(() => {});
       throw e;
     }
   } else await writeFile(options.out!, data, { flag: 'wx' });

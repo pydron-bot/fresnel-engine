@@ -19,5 +19,5 @@ it('links the manifest for a Vite build', () => {
     version: '1',
     manifest: { name: 'Trail', start_url: './', display: 'standalone' },
   });
-  expect(plugin.transformIndexHtml()[0].attrs.href).toBe('./manifest.webmanifest');
+  expect(plugin.transformIndexHtml('<html></html>')[0].attrs.href).toBe('./manifest.webmanifest');
 });

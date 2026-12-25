@@ -6,6 +6,9 @@ import {
   isBroken,
   resolveProjectRef,
   validateProjectManifest,
+  entryOf,
+  freePath,
+  pathKey,
   compareEngineVersions,
   type ProjectManifest,
   type ProjectDocumentEntry,
@@ -14,16 +17,18 @@ import {
 import { ProjectKinds, hudKind } from '../../../src/experimental/projectKinds';
 import { sha256Hex } from '../../../src/experimental/worldAssets';
 import type { ProjectContents } from '../../../src/experimental/projectStore';
-import { libraryKind } from './catalog';
+import { libraryKind, type Catalog } from './catalog';
 import { missionKind, checkRoute, type MissionFile } from '../mission/document';
 import type { SceneDocument } from '../../../src/experimental/scene';
 import { studioTypes } from '../project/components';
 import { parseProjectRef } from '../../../src/experimental/projectManifest';
-import { combine, differences, type Answers, type Question, type Change } from './fields';
+import { combine, differences, same, type Answers, type Question, type Change, type Side } from './fields';
 
 export interface Snapshot {
   manifest: ProjectManifest;
   texts: Record<string, string>;
+  /** Checksums of what each file was before, when the project came with them. */
+  earlier?: Record<string, string[]>;
 }
 export async function snapshot(p: ProjectContents): Promise<Snapshot> {
   const texts: Record<string, string> = Object.create(null);
@@ -35,7 +40,7 @@ export async function snapshot(p: ProjectContents): Promise<Snapshot> {
         texts[id] = await p.text(id);
       }),
     );
-  return { manifest, texts };
+  return { manifest, texts, ...(p.earlier && { earlier: p.earlier }) };
 }
 /** Keep binaries out of the worker. Fetch only the chosen version, and check for a changed source. */
 export function contents(result: Snapshot, sources: ProjectContents[]): ProjectContents {
@@ -130,27 +135,41 @@ export function compare(a: Snapshot, b: Snapshot) {
 }
 
 const kinds = new ProjectKinds().with(hudKind, missionKind, libraryKind);
-export function inspect(result: Snapshot) {
+interface Problem {
+  /** The document it is in, or null for the project itself. */
+  doc: string | null;
+  /** Stays the same while the document around it changes. */
+  key: string;
+  reason: string;
+  text: string;
+  /** The ID of what is missing. */
+  target?: string;
+}
+function problems(result: Snapshot): Problem[] {
   const m = result.manifest;
-  const issues: string[] = [];
+  const out: Problem[] = [];
   const entities = new Map<string, EntitiesDocument>();
-  const problem = (name: string, error: unknown) =>
-    issues.push(name + ' · ' + (error instanceof Error ? error.message : String(error)));
+  const problem = (doc: string | null, error: unknown, key?: string, target?: string) => {
+    const reason = error instanceof Error ? error.message : String(error);
+    const text = (doc ? m.documents[doc].name : 'Project') + ' · ' + reason;
+    out.push({ doc, reason, text, key: doc + ' ' + (key ?? reason), target });
+  };
   try {
     validateProjectManifest(m);
   } catch (e) {
-    problem('Project', e);
-    return issues;
+    problem(null, e);
+    return out;
   }
-  if (m.entry && isBroken(resolveProjectRef(m, null, { ref: m.entry, at: 'entry' })))
-    problem('Project', 'Choose an existing start.');
+  const start = m.entry && resolveProjectRef(m, null, { ref: m.entry, at: 'entry' });
+  if (start && isBroken(start)) problem(null, 'Choose an existing start.', start.ref, start.target);
   for (const [id, d] of Object.entries(m.documents)) {
     try {
       const data = JSON.parse(result.texts[id]);
       kinds.documents.get(d.kind)?.check(data);
       for (const r of findProjectRefs(data)) {
         const link = resolveProjectRef(m, id, r);
-        if (isBroken(link)) problem(d.name, 'Repair ' + r.at + ' (' + (link.name || link.kind) + ').');
+        if (isBroken(link))
+          problem(id, 'Repair ' + r.at + ' (' + (link.name || link.kind) + ').', r.ref, link.target);
       }
       if (d.kind === 'entities') entities.set(id, readEntities(data, studioTypes));
       if (d.kind === missionKind.kind) {
@@ -160,23 +179,226 @@ export function inspect(result: Snapshot) {
           checkRoute(mission.script.missions[0], JSON.parse(result.texts[scene]) as SceneDocument);
       }
     } catch (e) {
-      problem(d.name, e);
+      problem(id, e);
     }
   }
+  const resolver = new EntityResolver((key) => entities.get(key), studioTypes);
   for (const id of entities.keys()) {
-    const resolved = new EntityResolver((key) => entities.get(key), studioTypes).resolve(id);
-    for (const issue of resolved.issues)
-      if (issue.kind !== 'unknown-component')
-        problem(m.documents[id].name, issue.kind.replaceAll('-', ' ') + ' at ' + issue.at);
+    try {
+      for (const issue of resolver.resolve(id).issues)
+        // A missing prefab is already listed as a broken reference.
+        if (issue.kind !== 'unknown-component' && issue.kind !== 'missing-prefab')
+          problem(id, issue.kind.replaceAll('-', ' ') + ' at ' + issue.at);
+    } catch (e) {
+      problem(id, e);
+    }
   }
-  return issues;
+  return out;
 }
+export const inspect = (result: Snapshot) => problems(result).map((p) => p.text);
 
 export interface Review {
   result: Snapshot;
   changes: Change[];
   questions: Question[];
+  /** What the result would break. It can't be applied while there is one. */
   issues: string[];
+  /** Worth knowing before applying: a doubtful starting point, or something that was broken already. */
+  notes: string[];
+  /** What the incoming project has and the result does not, because this project deleted it. */
+  left: Change[];
+}
+/** Problems neither version had, and a line for each that one of them brought along. */
+export function judge(result: Snapshot, before: Snapshot[]) {
+  const known = new Set(before.flatMap(problems).map((p) => p.key));
+  const all = problems(result);
+  return {
+    fresh: all.filter((p) => !known.has(p.key)),
+    notes: all.filter((p) => known.has(p.key)).map((p) => 'Already broken before this: ' + p.text),
+  };
+}
+const filesOf = (s: Snapshot) => [...Object.keys(s.manifest.documents), ...Object.keys(s.manifest.assets)];
+/** Two versions of one project share its ID or at least some files. Anything else would come in twice or go out whole. */
+function related(a: Snapshot, b: Snapshot) {
+  const [x, y] = [filesOf(a), filesOf(b)];
+  return a.manifest.id === b.manifest.id || !x.length || !y.length || x.some((id) => entryOf(b.manifest, id));
+}
+function doubts(base: Snapshot, ours: Snapshot, theirs: Snapshot) {
+  if (!related(ours, theirs)) throw Error('These projects have no file in common. Choose two versions of the same project.');
+  for (const [side, name] of [
+    [ours, 'this project'],
+    [theirs, 'the incoming project'],
+  ] as const)
+    if (!related(base, side))
+      throw Error('The starting point has no file in common with ' + name + '. Choose the version that both were made from.');
+  const notes: string[] = [];
+  const equal = (a: Snapshot, b: Snapshot) => {
+    const of = ({ manifest: m }: Snapshot) => ({ ...settings(m), documents: m.documents, assets: m.assets });
+    return same(of(a), of(b));
+  };
+  if (equal(base, theirs) && !equal(ours, theirs))
+    notes.push('The incoming project is the starting point itself, so it brings nothing. Check that you chose the right file.');
+  // The starting point knows an older version of a file. Whoever has that one did not start from here.
+  for (const [side, name] of [
+    [ours, 'this project'],
+    [theirs, 'the incoming project'],
+  ] as const) {
+    const older = Object.keys(base.earlier ?? {}).filter((id) => {
+      const [a, b] = [entryOf(side.manifest, id), entryOf(base.manifest, id)];
+      return a && b && a.hash !== b.hash && base.earlier![id].includes(a.hash) && !side.earlier?.[id]?.includes(b.hash);
+    });
+    if (older.length)
+      notes.push(
+        'The starting point is newer than ' + name + ': ' +
+          older.slice(0, 3).map((id) => entryOf(side.manifest, id)!.name).join(', ') +
+          (older.length > 3 ? ' and ' + (older.length - 3) + ' more' : '') +
+          '. Unless those were taken back on purpose, choose the version that both were made from.',
+      );
+  }
+  return notes;
+}
+const versionOf = (s: Snapshot, id: string) => {
+  const { name, version, members } = JSON.parse(s.texts[id]) as Catalog;
+  return { name, version, members };
+};
+/** Two versions of one library are chosen between as a whole: its files belong together. Files edited here are merged. */
+function libraries(base: Snapshot, ours: Snapshot, theirs: Snapshot, answers: Answers, questions: Question[]) {
+  const follow = new Map<string, Side>();
+  for (const [id, l] of Object.entries(ours.manifest.documents)) {
+    const r = theirs.manifest.documents[id],
+      b = base.manifest.documents[id];
+    if (l.kind !== libraryKind.kind || r?.kind !== l.kind || l.hash === r.hash || l.hash === b?.hash || r.hash === b?.hash)
+      continue;
+    const [x, y] = [versionOf(ours, id), versionOf(theirs, id)],
+      path = '/documents/' + id,
+      choice = answers[path];
+    questions.push({
+      path,
+      label: x.name,
+      message: 'Which version of the library ' + x.name + ' should stay?',
+      ancestor: b && versionOf(base, id).version,
+      before: x.version,
+      after: y.version,
+      choice,
+    });
+    follow.set(id, choice ?? 'ours');
+    for (const member of new Set([...Object.keys(x.members), ...Object.keys(y.members)]))
+      if (
+        entryOf(ours.manifest, member)?.hash === x.members[member] &&
+        entryOf(theirs.manifest, member)?.hash === y.members[member]
+      )
+        follow.set(member, choice ?? 'ours');
+  }
+  return follow;
+}
+function put(result: Snapshot, id: string, from: Snapshot) {
+  const { documents, assets } = result.manifest;
+  delete documents[id];
+  delete assets[id];
+  delete result.texts[id];
+  if (from.manifest.assets[id]) assets[id] = { ...from.manifest.assets[id] };
+  else if (from.manifest.documents[id]) {
+    documents[id] = { ...from.manifest.documents[id] };
+    result.texts[id] = from.texts[id];
+  }
+}
+/** Two people may give different files the same name. The one that is here keeps its place in the folder. */
+function separate(result: Snapshot, ours: Snapshot) {
+  const m = result.manifest,
+    taken = new Set<string>();
+  const entries = [...Object.entries(m.documents), ...Object.entries(m.assets)];
+  const stays = ([id, e]: (typeof entries)[number]) => entryOf(ours.manifest, id)?.path === e.path;
+  for (const [id, e] of [...entries.filter(stays), ...entries.filter((x) => !stays(x))]) {
+    if (taken.has(pathKey(e.path))) {
+      const slash = e.path.lastIndexOf('/'),
+        dot = e.path.indexOf('.', slash + 2);
+      e.path = freePath(m, e.path.slice(0, Math.max(0, slash)), e.path.slice(slash + 1, dot), e.path.slice(dot + 1), id);
+    }
+    taken.add(pathKey(e.path));
+  }
+}
+/**
+ * Ask about what each version had right by itself and the two together do not: something in use that the other one
+ * deleted, and a document whose parts no longer fit. `path` names the question about a file.
+ */
+export function settle(
+  result: Snapshot,
+  sides: Record<Side, Snapshot>,
+  answers: Answers,
+  questions: Question[],
+  path: (id: string) => string,
+  gone: Record<Side, string>,
+) {
+  const { ours, theirs } = sides;
+  const asked = new Set(questions.map((q) => q.path));
+  for (;;) {
+    separate(result, ours);
+    noteMissing(result, [ours, theirs]);
+    const { fresh, notes } = judge(result, [ours, theirs]);
+    const before = asked.size;
+    for (const p of fresh) {
+      const id = p.target ?? p.doc;
+      if (!id || asked.has(path(id))) continue;
+      const has = (['ours', 'theirs'] as const).filter((side) => entryOf(sides[side].manifest, id));
+      const lost = !!p.target && !entryOf(result.manifest, id) && has.length > 0;
+      const [l, r] = [file(ours, id), file(theirs, id)];
+      if (!lost && (p.target || !l || !r || same(l, r))) continue;
+      const name = entryOf(sides[has[0]].manifest, id)!.name,
+        user = p.doc ? result.manifest.documents[p.doc].name : 'The project';
+      const choice = Object.hasOwn(answers, path(id)) ? answers[path(id)] : undefined;
+      questions.push({
+        path: path(id),
+        label: name,
+        message: lost
+          ? user + ' uses ' + name + ', which ' + gone[has[0] === 'ours' ? 'theirs' : 'ours'] + '. Keep it or leave it out?'
+          : 'The two versions of ' + name + ' do not fit together: ' + p.reason.replace(/\.$/, '') + '. Which should stay whole?',
+        ancestor: undefined,
+        before: l ?? ours.manifest.assets[id],
+        after: r ?? theirs.manifest.assets[id],
+        choice,
+      });
+      asked.add(path(id));
+      // Until it is answered nothing is taken away.
+      put(result, id, sides[choice ?? (lost ? has[0] : 'ours')]);
+    }
+    if (asked.size > before) continue;
+    const open = new Set(questions.filter((q) => !q.choice).map((q) => q.path));
+    return {
+      notes,
+      issues: fresh.filter((p) => !open.has(path(p.target ?? p.doc ?? ''))).map((p) => p.text),
+    };
+  }
+}
+/** What is still referred to and gone, by the last name anybody knew. */
+function noteMissing(result: Snapshot, inputs: Snapshot[]) {
+  const m = result.manifest,
+    before = m.missing;
+  m.missing = {};
+  const refs = Object.values(result.texts).flatMap((text) => findProjectRefs(JSON.parse(text)).map((r) => r.ref));
+  for (const ref of m.entry ? [m.entry, ...refs] : refs) {
+    const r = parseProjectRef(ref)!;
+    if (r.dependency || entryOf(m, r.id)) continue;
+    const last =
+      inputs.map((s) => entryOf(s.manifest, r.id)).find(Boolean) ??
+      [before, ...inputs.map((s) => s.manifest.missing)].map((x) => x[r.id]).find(Boolean);
+    m.missing[r.id] = { kind: last?.kind ?? r.kind, name: last?.name ?? '' };
+  }
+}
+/** Whole things the incoming project has and the result does not. Answered questions are not repeated. */
+function leftOut(theirs: Snapshot, result: Snapshot, questions: Question[]) {
+  const out: Change[] = [];
+  for (const id of filesOf(theirs)) {
+    const e = entryOf(theirs.manifest, id)!,
+      now = result.manifest.documents[id];
+    const where = theirs.manifest.assets[id] ? '/assets/' : '/documents/';
+    if (!entryOf(result.manifest, id)) out.push({ path: where + id, label: e.name, message: '', before: e, after: undefined });
+    else if (now && now.hash !== e.hash)
+      for (const c of differences(described(theirs, id), described(result, id), e.name, where + id))
+        if (c.after === undefined && typeof c.before === 'object' && c.before) out.push(c);
+  }
+  return out
+    .filter((c) => !questions.some((q) => c.path === q.path || c.path.startsWith(q.path + '/')))
+    .map((c) => ({ ...c, message: 'Left out ' + c.label }));
 }
 export async function merge(
   base: Snapshot,
@@ -184,18 +406,33 @@ export async function merge(
   theirs: Snapshot,
   answers: Answers = {},
 ): Promise<Review> {
+  const doubtful = doubts(base, ours, theirs);
   const questions: Question[] = [];
   const m = structuredClone(ours.manifest);
   const result: Snapshot = { manifest: m, texts: Object.create(null) };
   const inputs = [base, ours, theirs];
+  const sides = { ours, theirs };
+  const follow = libraries(base, ours, theirs, answers, questions);
   const join = (b: unknown, l: unknown, r: unknown, label: string, path: string) =>
     combine(b, l, r, label, path, answers, questions);
   Object.assign(m, join(settings(base.manifest), settings(m), settings(theirs.manifest), 'Project', '/project'));
   if (compareEngineVersions(m.engine.min, theirs.manifest.engine.min)! < 0)
     m.engine.min = theirs.manifest.engine.min;
+  // A renamed file is renamed on disk as well. That is one decision.
+  const together = <T extends { name: string; path: string }>(rows: (T | undefined)[], path: string) => {
+    const [b, l, r] = rows;
+    if (b && l && r && l.name !== r.name && l.name !== b.name && r.name !== b.name)
+      b.path = l.path = r.path = (answers[path + '/name'] === 'theirs' ? r : l).path;
+    return rows;
+  };
   for (const id of documents(...inputs)) {
-    const [b, l, r] = inputs.map((p) => file(p, id));
-    const next = join(b, l, r, (l ?? r ?? b)!.name, '/documents/' + id) as FileData | undefined;
+    if (follow.has(id)) {
+      put(result, id, sides[follow.get(id)!]);
+      continue;
+    }
+    const path = '/documents/' + id;
+    const [b, l, r] = together(inputs.map((p) => file(p, id)), path);
+    const next = join(b, l, r, (l ?? r ?? b)!.name, path) as FileData | undefined;
     if (!next) {
       delete m.documents[id];
       continue;
@@ -207,8 +444,13 @@ export async function merge(
   }
   const ids = new Set(inputs.flatMap((p) => Object.keys(p.manifest.assets)));
   for (const id of [...ids].sort()) {
-    const [b, l, r] = inputs.map((p) => metadata(p.manifest.assets[id]));
-    const asset = join(b, l, r, (l ?? r ?? b)!.name, '/assets/' + id) as ProjectAssetEntry | undefined;
+    if (follow.has(id)) {
+      put(result, id, sides[follow.get(id)!]);
+      continue;
+    }
+    const path = '/assets/' + id;
+    const [b, l, r] = together(inputs.map((p) => metadata(p.manifest.assets[id])), path);
+    const asset = join(b, l, r, (l ?? r ?? b)!.name, path) as ProjectAssetEntry | undefined;
     if (!asset) {
       delete m.assets[id];
       continue;
@@ -220,7 +462,20 @@ export async function merge(
       bytes: from.bytes,
     };
   }
-  m.missing = { ...ours.manifest.missing, ...theirs.manifest.missing };
-  for (const id of Object.keys(m.missing)) if (m.assets[id] || m.documents[id]) delete m.missing[id];
-  return { result, changes: compare(ours, result), questions, issues: inspect(result) };
+  const { issues, notes } = settle(
+    result,
+    sides,
+    answers,
+    questions,
+    (id) => (inputs.some((p) => p.manifest.assets[id]) ? '/assets/' : '/documents/') + id,
+    { ours: 'this project deleted', theirs: 'the incoming project deleted' },
+  );
+  return {
+    result,
+    changes: compare(ours, result),
+    questions,
+    issues,
+    notes: [...doubtful, ...notes],
+    left: leftOut(theirs, result, questions),
+  };
 }

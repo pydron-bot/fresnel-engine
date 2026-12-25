@@ -14,12 +14,13 @@ export interface Reply {
   error?: string;
   ms: number;
 }
+const none = { changes: [], questions: [], issues: [], notes: [], left: [] };
 async function review({ operation, items: [a, b, c], answers, roots, version }: Request): Promise<Review> {
   if (operation === 'merge') return merge(a, b, c, answers);
   if (operation === 'library') return updateLibrary(a, b, answers);
   if (operation === 'pack')
-    return { result: await packLibrary(a, roots!, version!), questions: [], issues: [], changes: [] };
-  return { changes: compare(a, b), issues: inspect(b), questions: [], result: b };
+    return { ...none, result: await packLibrary(a, roots!, version!) };
+  return { ...none, changes: compare(a, b), issues: inspect(b), result: b };
 }
 self.onmessage = async ({ data }: MessageEvent<Request>) => {
   const start = performance.now();

@@ -919,6 +919,20 @@ function* states(m: ProjectManifest): Generator<[id: string, value: string]> {
   for (const section of ['dependencies', 'builds'] as const) for (const [key, v] of Object.entries(m[section])) yield ['project', state(`${section} ${key}`, v)];
 }
 /**
+ * {@link ProjectContents.earlier} for a project put together from others: everything any of them held or knew of that it
+ * does not hold itself. A device that has one of those versions then sees that this one is newer.
+ */
+export async function joinedHistory(result: ProjectManifest, from: readonly Pick<ProjectContents, 'manifest' | 'earlier'>[]): Promise<Record<string, string[]>> {
+  const seen = new Map<string, Set<string>>();
+  const note = (id: string, hash: string) => void (seen.get(id) ?? seen.set(id, new Set()).get(id)!).add(hash);
+  for (const { manifest, earlier = {} } of from) {
+    for (const [id, hashes] of Object.entries(earlier)) for (const hash of hashes) note(id, hash);
+    for (const [id, value] of states(manifest)) note(id, await stateHash(value));
+  }
+  for (const [id, value] of states(result)) seen.get(id)?.delete(await stateHash(value));
+  return Object.fromEntries([...seen].sort(([a], [b]) => (a < b ? -1 : 1)).map(([id, hashes]) => [id, [...hashes].sort()]));
+}
+/**
  * A starting point for merging a copy of a project that went its own way, for example edited on another device: for each
  * file and setting, the version both knew. Where neither history says, it is one that neither has, so a merge keeps both
  * versions of a document, and of a name the one that is here with a note of the other.

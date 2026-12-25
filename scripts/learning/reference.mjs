@@ -81,7 +81,8 @@ export function reference() {
   const rows = [],
     pages = {},
     files = {},
-    topics = {};
+    topics = {},
+    gaps = [];
   for (const record of records) {
     const { entry, name, standing, kind, source, symbol } = record;
     const id = (pages[entry] ??= entry.split('/')[1] ?? 'core');
@@ -95,10 +96,19 @@ export function reference() {
         .replace(/\s+/g, ' ');
       topics[source] = paragraph.length < 600 && !/copyright|©|@license|https?:/i.test(paragraph) ? paragraph : '';
     }
-    const sample = example(record, checker, uses.get(symbol));
+    let sample, limit;
+    try {
+      sample = example(record, checker, uses.get(symbol));
+      limit = limitation(record);
+    } catch (error) {
+      gaps.push(error.message);
+      continue;
+    }
     const detail = describe(record, checker);
     rows.push([name, entry, standing, kind, clip(detail.description.replace(/\s+/g, ' '), 135), source]);
-    page[name] = { ...detail, standing, limit: limitation(record), example: sample };
+    page[name] = { ...detail, standing, limit, example: sample };
   }
+  // All of them at once, so one release does not take one build for each.
+  if (gaps.length) throw Error(gaps.join('\n') + '\nSee “Add an export” in docs/roadmap/learning.md.');
   return { ...files, topics, index: { rows, pages, version } };
 }

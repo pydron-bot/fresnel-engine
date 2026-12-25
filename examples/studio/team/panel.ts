@@ -11,6 +11,9 @@ import { playable } from '../publish/game';
 import { tryGame } from './preview';
 import './team.css';
 
+/** With its history, which tells a starting point that is too new. */
+const here = async (p: GameProject): Promise<ProjectContents> => ({ ...p.contents(), earlier: await p.earlier() });
+
 async function selectSource(p: GameProject, title: string, now = true) {
   const points = p.restorePoints();
   const source = await choose(title, 'Only local files are read.', [
@@ -20,7 +23,7 @@ async function selectSource(p: GameProject, title: string, now = true) {
     ...points.map((point) => ({ label: 'Before ' + point.label, note: when(point.at), value: point.hash })),
   ]);
   if (!source) return;
-  if (source === 'current') return p.contents();
+  if (source === 'current') return here(p);
   if (source === 'file') {
     const file = await pickFile('.zip');
     if (file) return readProjectArchive(file, { kinds: p.store.kinds });
@@ -118,7 +121,7 @@ function values(change: Change, left: string, right: string, sources: ProjectCon
   }
   return row;
 }
-function reviewList(box: HTMLElement, changes: Change[], sources: ProjectContents[]) {
+function reviewList(box: HTMLElement, changes: Change[], sources: ProjectContents[], sides = ['Before', 'After']) {
   const search = make('input'),
     list = make('div', '', 'teamList');
   search.type = 'search';
@@ -132,7 +135,7 @@ function reviewList(box: HTMLElement, changes: Change[], sources: ProjectContent
     list.replaceChildren();
     for (const item of items.slice(start, start + 20)) {
       const section = make('article');
-      section.append(make('strong', item.message), values(item, 'Before', 'After', sources));
+      section.append(make('strong', item.message), values(item, sides[0], sides[1], sources));
       list.append(section);
     }
     if (!items.length) list.append(make('p', query ? 'No matches.' : 'No changes.'));
@@ -249,15 +252,16 @@ async function review(p: GameProject, operation: Operation, sources: ProjectCont
         if (q) {
           box.append(
             make('strong', q.message),
-            make('p', 'Original · ' + display(q.ancestor).slice(0, 200)),
+            ...(q.ancestor === undefined ? [] : [make('p', 'Original · ' + display(q.ancestor).slice(0, 200))]),
             values(q, 'Here', 'Incoming', sources),
           );
           const buttons = make('div', '', 'teamPair');
           for (const side of ['ours', 'theirs'] as const) {
             const wrap = make('div'),
-              name = side === 'ours' ? 'ours' : 'theirs';
+              name = side === 'ours' ? 'ours' : 'theirs',
+              value = side === 'ours' ? q.before : q.after;
             wrap.append(
-              button('Use ' + name, () => done(side), '', 'primary'),
+              button('Use ' + name + (value === undefined ? ' · leave out' : ''), () => done(side), '', 'primary'),
               button('Try ' + name, () => trial(side)),
             );
             buttons.append(wrap);
@@ -266,17 +270,36 @@ async function review(p: GameProject, operation: Operation, sources: ProjectCont
           if (result.questions.length > picked.length + 1)
             box.append(make('small', 'Trial runs use this project for unanswered questions.'));
         } else {
-          if (result.issues.length) box.append(make('p', result.issues.join(' · '), 'issue'));
+          for (const line of [...result.issues, ...result.notes]) box.append(make('p', line, 'issue'));
           if (operation !== 'compare' && result.changes.length && !result.issues.length)
             box.append(button(library ? 'Apply library' : 'Apply merge', () => done('apply'), '', 'primary'));
           if (canPlay && !result.issues.length) box.append(button('Try result', () => trial()));
         }
         if (picked.length) box.append(button('Previous answer', () => done('back')));
         box.append(error);
-        if (!q) reviewList(box, result.changes, sources);
+        if (!q) {
+          if (result.left.length) {
+            const more = make('details');
+            more.append(make('summary', 'Left out: ' + result.left.length + ' of the incoming project’s things, deleted here'));
+            more.ontoggle = () => {
+              if (more.childElementCount === 1) reviewList(more, result.left, sources, ['Incoming', 'Result']);
+            };
+            box.append(more);
+          }
+          reviewList(box, result.changes, sources);
+        }
       },
     );
-    if (!decision) return;
+    if (!decision) {
+      if (!picked.length) return;
+      // A tap beside the sheet closes it. That must not take the answers with it.
+      const go = await choose('Stop this review?', 'Your answers so far are not kept.', [
+        { label: 'Continue the review', value: true },
+        { label: 'Stop', value: false, danger: true },
+      ]);
+      if (go === false) return;
+      continue;
+    }
     if (decision === 'back') {
       delete answers[picked.pop()!];
       continue;
@@ -328,7 +351,7 @@ export async function teamwork(p: GameProject) {
       if (!base) return;
       sources.push(base);
     }
-    sources.push(p.contents());
+    sources.push(await here(p));
     const incoming = await selectSource(p, mode === 'merge' ? 'Incoming project' : 'Choose a library', false);
     if (!incoming) return;
     sources.push(incoming);

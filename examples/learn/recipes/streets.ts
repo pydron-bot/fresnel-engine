@@ -1,7 +1,7 @@
 import * as city from 'fresnel-engine/urban';
 import { allAtOnce, ParticleSystem } from 'fresnel-engine';
-import { BoxGeometry, Mesh, MeshStandardNodeMaterial, PerspectiveCamera, Scene } from 'three/webgpu';
-import { vec3, positionWorld, normalWorld, float } from 'three/tsl';
+import { BoxGeometry, DepthTexture, Mesh, MeshStandardNodeMaterial, PerspectiveCamera, Scene, Texture } from 'three/webgpu';
+import { cameraPosition, vec3, positionWorld, normalWorld, float, texture, uniform } from 'three/tsl';
 
 /** Clamp a walk to the closest pavement, then pick a route at the next corner. */
 export function crossroads() {
@@ -235,4 +235,43 @@ export function lamp() {
   const glints = [city.lampGlint(positionWorld, vec3(1, 5, -4)), city.lampGlints(positionWorld)];
   overlay.dispose();
   return { term: city.lampTerm(0, 0, 0, 0, 1, 0, 1, -4), tint, nodes: glints.map((g) => g.isNode) };
+}
+
+/** Cut the power to the north side of a district, then restore it. One byte for each square: 0 dark, 255 lit. */
+export function powerCut() {
+  const cols = 8,
+    rows = 8;
+  const power = new Uint8Array(cols * rows).fill(255);
+  power.fill(0, 0, cols * 4);
+  const half = (cols * city.POWER_CELL) / 2;
+  city.setPowerGrid(-half, -half, city.POWER_CELL, cols, rows, power);
+  city.setCityGlow(0.5);
+  const cut = { north: city.hasPower(0, -half / 2), south: city.hasPower(0, half / 2) };
+  city.clearPowerGrid();
+  city.setCityGlow(1);
+  return { cut, restored: city.hasPower(0, -half / 2) };
+}
+
+/** Light a road from headlights. Choose the mode before making materials. The game fills the light slots each frame. */
+export function headlights() {
+  city.setHeadlightMode('surface');
+  const road = new MeshStandardNodeMaterial();
+  const wash = city.headlightWash(positionWorld, normalWorld);
+  const shine = city.headlightWetStreak(positionWorld, cameraPosition);
+  road.emissiveNode = wash.mul(0.4).add(shine.mul(0.2));
+  road.dispose();
+  // On a fast computer light the finished picture once, from its depth and normals.
+  city.setHeadlightMode('deferred');
+  const camera = new PerspectiveCamera();
+  const light = city.deferredHeadlightsNode(
+    texture(new DepthTexture(64, 64)),
+    texture(new Texture()),
+    uniform(camera.projectionMatrixInverse),
+    uniform(camera.matrixWorld),
+    uniform(camera.position),
+    { wetness: float(0.6) },
+  );
+  const mode = city.headlightMode();
+  city.setHeadlightMode('off');
+  return { mode, surface: wash.isNode, wet: shine.isNode, picture: light.isNode };
 }

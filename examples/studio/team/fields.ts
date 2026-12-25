@@ -4,7 +4,7 @@ type RecordValue = Record<string, Value>;
 const record = (v: Value): v is RecordValue => !!v && typeof v === 'object' && !Array.isArray(v);
 const read = (r: RecordValue, k: string) => (Object.hasOwn(r, k) ? r[k] : undefined);
 const keys = (...maps: RecordValue[]) => [...new Set(maps.flatMap((m) => Object.keys(m)))].sort();
-function same(a: Value, b: Value): boolean {
+export function same(a: Value, b: Value): boolean {
   if (a === b) return true;
   if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((v, i) => same(v, b[i]));
   if (!record(a) || !record(b)) return false;
@@ -47,13 +47,30 @@ function message(label: string, field: string, a: Value, b: Value) {
   if (b === undefined) return 'Removed ' + label;
   return label + ' changed';
 }
-function idMap(values: Value[]) {
+/** Rows by what identifies them for good: an ID, or for a tile its place in the world. Undefined when a row has neither. */
+function idMap(values: Value[], key: string) {
   const map = new Map<string, Value>();
   for (const v of values) {
-    if (!record(v) || typeof v.id !== 'string' || map.has(v.id)) return;
-    map.set(v.id, v);
+    if (!record(v)) return;
+    const id = key === 'tiles' && Number.isInteger(v.x) && Number.isInteger(v.z) ? v.x + '_' + v.z : v.id;
+    if (typeof id !== 'string' || map.has(id)) return;
+    map.set(id, v);
   }
   return map;
+}
+/**
+ * Rows without an ID are matched by their place in the list. False once a row of `before` stands in another place:
+ * then the place no longer says which row it is, and merging by place would give one row the other's changes.
+ */
+function inPlace(before: Value[], after: Value[]) {
+  if (before.every((v) => typeof v === 'number' || typeof v === 'boolean')) return true;
+  const rows = new Set(before.map((v) => JSON.stringify(v))),
+    names = new Set(before.map(nameOf));
+  return after.every((v, i) => {
+    if (same(v, before[i])) return true;
+    const name = nameOf(v);
+    return !rows.has(JSON.stringify(v)) && (name === undefined || name === nameOf(before[i]) || !names.has(name));
+  });
 }
 function itemName(key: string, i: number, v: Value) {
   const kind =
@@ -70,6 +87,8 @@ function itemName(key: string, i: number, v: Value) {
   return kind + ' ' + (i + 1) + (nameOf(v) ? ' · ' + nameOf(v) : '');
 }
 function childLabel(parent: string, key: string, v: Value) {
+  const tile = /^(-?\d+)_(-?\d+)$/.exec(key);
+  if (tile) return parent + ' · Tile ' + tile[1] + ', ' + tile[2];
   if (['data', 'script', 'missions', 'changes', '.', 'story', 'line'].includes(key)) return parent;
   if (key === 'entities' || key === 'nodes') return parent;
   if (key === 'components' || key === 'added') return parent + ' · Component';
@@ -93,8 +112,8 @@ export function differences(before: Value, after: Value, label: string, path = '
       return;
     }
     if (Array.isArray(a) && Array.isArray(b) && key !== 'position') {
-      const left = idMap(a),
-        right = idMap(b);
+      const left = idMap(a, key),
+        right = idMap(b, key);
       if (left && right) {
         const ids = [...new Set([...left.keys(), ...right.keys()])];
         for (const id of ids)
@@ -152,12 +171,18 @@ export function combine(
   answers: Answers,
   questions: Question[],
 ): Value {
-  function ask(b: Value, l: Value, r: Value, name: string, p: string) {
+  function ask(b: Value, l: Value, r: Value, name: string, p: string, message?: string) {
     const choice = Object.hasOwn(answers, p) ? answers[p] : undefined;
     questions.push({
       path: p,
       label: name,
-      message: 'Which version of ' + name + ' should stay?',
+      message:
+        message ??
+        (l === undefined
+          ? name + ' was deleted in this project and changed in the incoming one. Which should stay?'
+          : r === undefined
+            ? name + ' was changed in this project and deleted in the incoming one. Which should stay?'
+            : 'Which version of ' + name + ' should stay?'),
       ancestor: b,
       before: l,
       after: r,
@@ -199,9 +224,9 @@ export function combine(
       return result;
     }
     if (Array.isArray(b) && Array.isArray(l) && Array.isArray(r)) {
-      const left = idMap(l),
-        right = idMap(r),
-        old = idMap(b);
+      const left = idMap(l, key),
+        right = idMap(r, key),
+        old = idMap(b, key);
       if (left && right && old) {
         const merged = new Map<string, Value>();
         for (const id of new Set([...old.keys(), ...left.keys(), ...right.keys()])) {
@@ -246,7 +271,16 @@ export function combine(
         }
         return out;
       }
-      if (b.length === l.length && b.length === r.length && key !== 'rotation') {
+      // A sculpted hill or painted ground is thousands of numbers. Where both changed the same ones, that is one question.
+      if (b.length > 4 && b.length === l.length && b.length === r.length && b.every((v) => typeof v === 'number')) {
+        const both = b.flatMap((v, i) => (l[i] !== v && r[i] !== v && l[i] !== r[i] ? [i] : []));
+        const out = b.map((v, i) => (l[i] === v ? r[i] : l[i]));
+        if (!both.length) return out;
+        const chosen = ask(b, l, r, name, p, 'Both changed ' + both.length + ' of the same values in ' + name + '. Whose should stay there?') as Value[];
+        for (const i of both) out[i] = chosen[i];
+        return out;
+      }
+      if (b.length === l.length && b.length === r.length && key !== 'rotation' && inPlace(b, l) && inPlace(b, r)) {
         return b.map((a, i) =>
           visit(
             a,

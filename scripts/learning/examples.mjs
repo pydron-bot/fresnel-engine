@@ -26,17 +26,19 @@ const hand = {
     "const lowPower: GpuRendererOptions = { powerPreference: 'low-power' };\nconsole.log(lowPower);",
   HumanoidDims:
     "import { humanoidDims } from 'fresnel-engine/characters';\nconst dims: HumanoidDims = humanoidDims({ height: 1.7 });\nconsole.log(dims.hipY);",
+  HumanoidFrames:
+    "import { HumanoidFrame } from 'fresnel-engine/characters';\nconst places: HumanoidFrames = { boat: new HumanoidFrame() };\nconsole.log(Object.keys(places));",
   PoseKey: 'const nod: PoseKey = { rot: { head: [15, 0, 0] } };\nconsole.log(nod.rot?.head);',
   OfflineOptions:
     "const options: OfflineOptions = { worker: './sw.js', scope: './' };\nconsole.log(options.scope);",
   OfflineWorkerOptions:
     "const site: OfflineWorkerOptions = { id: 'trail', revision: 'v1', files: ['index.html'] };\nconsole.log(site.files);",
   OfflineStatus:
-    "const cached: OfflineStatus = { state: 'ready', updateReady: false };\nconsole.log(cached.state === 'ready');",
+    "const cached: OfflineStatus = { state: 'ready', updateReady: false, stored: 64e6, size: 64e6 };\nconsole.log(cached.state === 'ready');",
   OfflineAppOptions:
     "const app: OfflineAppOptions = { id: 'trail', version: '1', manifest: { name: 'Trail' } };\nconsole.log(app.manifest);",
   OfflineAppPlugin:
-    "import { offlineApp } from 'fresnel-engine/vite';\nconst site: OfflineAppPlugin = offlineApp({ id: 'trail', version: '1', manifest: { name: 'Trail' } });\nconsole.log(site.transformIndexHtml());",
+    "import { offlineApp } from 'fresnel-engine/vite';\nconst site: OfflineAppPlugin = offlineApp({ id: 'trail', version: '1', manifest: { name: 'Trail' } });\nconsole.log(site.transformIndexHtml('<html></html>'));",
   Reading:
     "const values: Reading[] = [16, { unavailable: 'No timer' }];\nconsole.log(values.map(x => typeof x === 'number' ? x + ' ms' : x.unavailable));",
   EventHandler: 'const receive: EventHandler<number> = score => console.log(score);\nreceive(100);',
