@@ -1,6 +1,7 @@
 /**
  * A project as a real folder, for browsers that let a page open one, so its files can be in Git and in other programs.
  */
+import { documentText } from './projectScript';
 import { sameJson } from './canonicalJson';
 import { readProjectFiles } from './projectFiles';
 import type { ProjectKinds } from './projectKinds';
@@ -88,7 +89,7 @@ export async function writeProjectFolder(root: Directory, contents: ProjectConte
   for (const path of old) if (keys.has(pathKey(path))) await remove(path);
   for (const [id, e] of Object.entries(now)) {
     if (Object.hasOwn(was, id) && was[id].path === e.path && was[id].hash === e.hash) continue;
-    await write(root, e.path, 'bytes' in e ? await contents.asset(id) : await contents.text(id));
+    await write(root, e.path, 'bytes' in e ? await contents.asset(id) : await documentText(contents, id));
   }
   await write(root, PROJECT_FILE, writeProjectManifest(manifest));
   for (const path of old) if (!keys.has(pathKey(path))) await remove(path);

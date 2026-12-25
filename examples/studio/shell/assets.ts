@@ -100,7 +100,7 @@ export class Shelf {
       b.prepend(make('b', d.kind === 'music' ? '♫' : d.kind === 'world' ? '◎' : '◇'));
       items.push(b);
     }
-    if (!Object.keys(m.assets).length) items.push(make('p', 'Choose Import or drop a GLB model, WAV recording or editor file here.'));
+    if (!Object.keys(m.assets).length) items.push(make('p', 'Choose Import or drop a TypeScript file, GLB model, WAV recording or editor file here.'));
     this.list.replaceChildren(...items);
   }
   async import(files: File[], replace?: string) {

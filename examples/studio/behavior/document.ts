@@ -7,8 +7,8 @@ export interface BehaviorFile {
 export const behaviorKind: ProjectDocumentKind = {
   kind: 'behavior',
   label: 'TypeScript behavior',
-  folder: 'Behaviors',
-  extension: 'behavior.json',
+  folder: 'Scripts',
+  extension: 'ts',
   check(raw) {
     const f = raw as BehaviorFile;
     if (f?.format !== 'fresnel-behavior-v1' || typeof f.source !== 'string' || f.source.length > 16000)
