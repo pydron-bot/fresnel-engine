@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import * as THREE from 'three/webgpu';
 import { shadowCentre } from '../src/world/sunShadow';
 import { streetFilterOf, sunShadowOf } from '../examples/curbside-city/tierSizes';
@@ -54,6 +55,12 @@ describe('the shadow box ahead of the camera', () => {
     const light = lightOf(suns[0]), eye = new THREE.Vector3(1, 60, 2), down = new THREE.Vector3(0, -1, 0);
     const a = shadowCentre(new THREE.Vector3(), eye, down, AHEAD, light, TEXEL), b = shadowCentre(new THREE.Vector3(), eye, down, 0, light, TEXEL);
     expect(a.distanceTo(b)).toBe(0);
+  });
+
+  it('no tier goes without shadows, loaded with or changed to', () => {
+    const game = readFileSync(new URL('../examples/curbside-city/game.ts', import.meta.url), 'utf8');
+    expect(game).toContain('shadowMapSize: sunShadowOf(pipeline.tier).size');
+    expect(game.match(/setShadowMapSize\(.*?\)/g)).toEqual(['setShadowMapSize(size)']);
   });
 
   it('is for the strong tiers, as is the finer reading of the road', () => {

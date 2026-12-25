@@ -6735,7 +6735,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         ['foliage', () => foliage?.setTier(t)],
         ['shadows', () => {
           const { size, ahead } = sunShadowOf(t);
-          sky.setShadowMapSize(t === 'low' ? 0 : size);
+          sky.setShadowMapSize(size);
           sky.shadowAhead = ahead;
         }],
         ['streets', () => { for (const pack of [tilePack, parkPack]) void pack.then((p) => p?.setTier(t)); }],
