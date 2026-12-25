@@ -169,6 +169,7 @@ import { BoatBoarding } from './boatBoarding';
 import { BoatChase } from './boatChase';
 import { coastalSea, lakeOf, lakeShore, type SeaField } from './seaField';
 import { boatModel } from './boatModels';
+import type { HelmInput } from './boats';
 import { pierHeight, piersOf } from './harbour';
 import { BOAT_NAMES, CurbsideBoats } from './curbsideBoats';
 import { planIslandLandmarks } from './island/islandModels';
@@ -3175,8 +3176,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     // One skinned mesh per material instead of a mesh per body part: ~7 draws for the player, not ~30.
     mergeRigidParts(sk);
     player.attachSkinnedModel(sk, charAssets.getAnimations(name));
-    // A skeleton of their own to climb in and out of boats with.
-    const climber = boats && charAssets.cloneSkinned(name);
+    // A skeleton of their own to climb in and out of boats with, and to swim.
+    const climber = (boats || waterQuery) && charAssets.cloneSkinned(name);
     boarding = climber ? new BoatBoarding({ rig: climber, clips: charAssets.getAnimations(name) }, {
       dry: dryAt, ground: footHeight, water: (x, z) => seaField?.heightAt(x, z) ?? 0, raised: raisedAt,
     }, RIDE_HIP, (x, z) => {
@@ -4974,7 +4975,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     pad.setMode(onFoot && !boats?.aboard ? 'foot' : 'car', target !== 'none', target === 'talk' ? 'TALK' : undefined);
     const dbw = onFoot ? null : weapons.getDriveByWeapon();
     const helm = boats?.aboard;
-    pad.updateCar(dbw ? (dbw.id as IconWeapon) : null, helm ? helm.sprint : nitro.charge, helm ? helm.sprint > 0.3 : nitro.ready, onFoot ? null : serviceToolFor(currentCarArch));
+    pad.updateCar(dbw ? (dbw.id as IconWeapon) : null, helm ? helm.sprint : nitro.charge, helm ? helm.sprint > 0.3 : nitro.ready, onFoot ? null : serviceToolFor(currentCarArch), !!helm);
   }
 
   // In the pause hub, Enter / Space confirm through `controls` (navigateMenu): stop the browser activating the
@@ -7230,7 +7231,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
       if (boats) {
         const at = boats.aboard?.hull;
-        let helm: { throttle: number; steer: number; boost: boolean } | undefined;
+        let helm: HelmInput | undefined;
         if (at) {
           boatSim.x = at.position.x;
           boatSim.z = at.position.z;
@@ -7238,7 +7239,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           boatSim.vx = at.velocity.x;
           boatSim.vz = at.velocity.z;
           const c = custody || frontDoor.inTitle || boarding?.outside ? NO_PEDALS : controls.readVehicle(boatSim, dt);
-          helm = { throttle: c.throttle, steer: c.steer, boost: 'boost' in c && !!c.boost };
+          const stop = 'handbrake' in c && !!c.handbrake;
+          // A thumb that points the stick asks for power with it: only the GAS pedal means it while STOP is down.
+          helm = { throttle: stop && controls.steering === 'point' && controls.touch.held.handbrake && controls.touch.throttle <= 0 ? 0 : c.throttle, steer: c.steer, boost: 'boost' in c && !!c.boost, stop };
         }
         lakeClock += dt;
         boats.step(dt, helm);
@@ -9211,7 +9214,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       }
       boats?.draw(paused || ended ? 0 : dt, camera.position, sky.night, particles, boatFrustum.setFromProjectionMatrix(boatViewM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)));
       if (player.ragdoll) boarding?.stop();
-      const climber = boarding?.update(paused || ended ? 0 : dt);
+      const { renderPosition: feet } = player, climber = boarding?.update(paused || ended ? 0 : dt, onFoot && !boats?.aboard && !player.ragdoll && playerModel
+        ? { x: feet.x, z: feet.z, yaw: player.renderYaw, speed: Math.abs(player.speed), swims: playerSwimming && playerHealth.alive, model: playerModel } : null);
       if (climber) player.poseAs(climber);
       const helmHull = boats?.aboard?.hull ?? null;
       if (boats && !paused && !ended) boats.sound(boats.aboard?.hull.position ?? player.position, (id, name, x, z, gain, rate) => { audio.kit.loop(id, name, { x, z, gain, rate }); });

@@ -7,7 +7,7 @@ import * as THREE from 'three/webgpu';
 import { attribute, uniform } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { SeaLamp } from '../../src/webgpu/water/stormSea';
-import { BOAT_SPECS, BoatFleet, SINK_SECONDS, type Boat, type BoatEvents, type BoatKind, type BoatSave } from './boats';
+import { BOAT_SPECS, BoatFleet, SINK_SECONDS, type Boat, type BoatEvents, type BoatKind, type BoatSave, type HelmInput } from './boats';
 import { BoatCrew, type CrewBody } from './boatCrew';
 import { boatModel, rescueSeven } from './boatModels';
 import { Harbour, Helmsman, type HarbourInput } from './harbour';
@@ -423,7 +423,7 @@ export class CurbsideBoats {
   }
 
   /** One of the game's fixed steps. `helm`: what the player does, when aboard. */
-  step(dt: number, helm?: { throttle: number; steer: number; boost: boolean }): void {
+  step(dt: number, helm?: HelmInput): void {
     if (this.aboard && helm) this.aboard.input = helm;
     for (const c of this.crews) c.update(dt, this.fleet);
     const h = this.aboard?.hull, sailor = h ? { x: h.position.x, z: h.position.z, speed: Math.hypot(h.velocity.x, h.velocity.z) } : null;
