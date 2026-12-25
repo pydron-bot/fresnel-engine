@@ -397,6 +397,25 @@ describe('building the file a game loads', () => {
     }
   });
 
+  it('makes them for parts with hard edges too, facing the right way', async () => {
+    // Every triangle has corners of its own, as with flat shading.
+    const flat = (s: Shape): Shape => ({ points: s.faces.flatMap((f) => f.map((i) => s.points[i])), faces: s.faces.map((_, i) => [i * 3, i * 3 + 1, i * 3 + 2]) });
+    const bytes = glb([{ name: 'rock', shape: flat(ball([1, 1, 1], 32, 48)) }]), built = await buildModel(bytes, firstImport(bytes, REF, 'x.glb'), { cache: new MemoryBuildCache() });
+    expect(built.triangles[1]).toBeLessThan(built.triangles[0] * 0.55);
+    const [{ levels }] = await modelLevels(await load(built.glb)), g = levels[1], pos = g.getAttribute('position'), nor = g.getAttribute('normal'), v = [new Vector3(), new Vector3(), new Vector3()], n = new Vector3();
+    let fit = 0;
+    for (let i = 0; i < g.index!.count; i += 3) {
+      v.forEach((p, k) => p.fromBufferAttribute(pos as never, g.index!.getX(i + k)));
+      const face = v[1].clone().sub(v[0]).cross(v[2].clone().sub(v[0])).normalize();
+      for (let k = 0; k < 3; k++) {
+        const d = n.fromBufferAttribute(nor as never, g.index!.getX(i + k)).dot(face);
+        expect(d).toBeGreaterThan(0);
+        fit += d / g.index!.count;
+      }
+    }
+    expect(fit).toBeGreaterThan(0.95);
+  });
+
   it('does again only what changed', async () => {
     const cache = new MemoryBuildCache(), s = tuned(), first = await buildModel(glb(car(), PAINTS), s, { cache });
     expect(first.made).toEqual({ model: 1, collision: 3, lod: 4 }); // Two meshes with two levels; the hood is too simple.

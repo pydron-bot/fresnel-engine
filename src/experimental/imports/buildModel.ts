@@ -55,6 +55,9 @@ export interface BuiltModel {
   keys: string[];
 }
 
+/** Raise a step's number when it gives something else for the same input. The whole model is made anew with any of them. */
+const STEPS = { model: 1, collision: 1, lod: 2, texture: 1 };
+
 const FLOAT = 5126, SHORT = 5122, USHORT = 5123, UINT = 5125, BYTE = 5120, UBYTE = 5121;
 /** Extensions whose own data this builder knows how to carry over. */
 const KNOWN = new Set(['KHR_materials_emissive_strength', 'KHR_materials_clearcoat', 'KHR_materials_transmission', 'KHR_materials_ior', 'KHR_materials_volume', 'KHR_materials_specular', 'KHR_materials_sheen', 'KHR_materials_unlit', 'KHR_materials_iridescence', 'KHR_materials_anisotropy', 'KHR_materials_dispersion', 'KHR_materials_variants', 'KHR_texture_transform', 'KHR_lights_punctual', 'KHR_mesh_quantization', 'EXT_texture_webp', 'EXT_texture_avif', 'KHR_texture_basisu']);
@@ -210,7 +213,7 @@ const LEAST = 48;
 export async function buildModel(bytes: ArrayBuffer, setup: ModelSetup, options: BuildModelOptions): Promise<BuiltModel> {
   const steps = new BuildSteps(options.cache), { meshopt, textures } = options, sourceHash = await hashBytes(new Uint8Array(bytes));
   const { file: _, source: __, ...matters } = setup;
-  const whole = await steps.run('model', 1, { source: sourceHash, setup: matters, meshopt: !!(setup.build.meshopt && meshopt), textures: (setup.build.textures?.format && textures?.id) ?? null }, () => assemble(bytes, setup, steps, options));
+  const whole = await steps.run('model', STEPS.model, { steps: STEPS, source: sourceHash, setup: matters, meshopt: !!(setup.build.meshopt && meshopt), textures: (setup.build.textures?.format && textures?.id) ?? null }, () => assemble(bytes, setup, steps, options));
   const at = new DataView(whole).getUint32(0, true), told = JSON.parse(new TextDecoder().decode(new Uint8Array(whole, 4, at))) as Pick<BuiltModel, 'extras' | 'triangles' | 'issues'>;
   return { glb: whole.slice(4 + at), ...told, made: steps.made, kept: steps.kept, keys: [...steps.keys] };
 }
@@ -269,7 +272,7 @@ async function assemble(bytes: ArrayBuffer, setup: ModelSetup, steps: BuildSteps
       continue;
     }
     const scale = scaleOf(p), pivot = pivots.get(p.node) ?? [0, 0, 0], hash = await hashBytes(u8(surface.points)), order = kind === 'mesh' ? await hashBytes(u8(surface.indices)) : '';
-    const made = await steps.run('collision', 1, { kind, hash, order, scale: scale.map(near), pivot }, async () => {
+    const made = await steps.run('collision', STEPS.collision, { kind, hash, order, scale: scale.map(near), pivot }, async () => {
       const at = surface.points.map((v, i) => (v - pivot[i % 3]) * scale[i % 3]);
       return new TextEncoder().encode(JSON.stringify(collisionShape(kind, at, surface.indices))).buffer as ArrayBuffer;
     });
@@ -482,6 +485,49 @@ function shortIndices(g: GlbData, writer: Writer, index: number, corners?: numbe
   return a && corners !== undefined ? addIndices(writer, Uint32Array.from(a.array), corners) : null;
 }
 
+/**
+ * Simplify a surface whose corners are split along hard edges, as Blender writes them. The simplifier keeps such edges
+ * whole, and a box or a bevelled part is nothing else. So it gets the joined surface, and each corner of the result
+ * then takes the one of the original corners there that faces the way its triangle does.
+ */
+function simplifyJoined(s: Simplifier, indices: Uint32Array, points: Float32Array, normals: Float32Array | null, target: number, error: number): Uint32Array {
+  // Corners a millionth of the size apart are one.
+  const grain = Math.max(1e-12, s.getScale(points, 3) * 1e-6);
+  // The simplifier looks at every corner in the list, used or not, so the joined ones need a list of their own.
+  const known = new Map<string, number>(), join = new Uint32Array(points.length / 3), at: number[][] = [], places: number[] = [];
+  for (let i = 0; i < join.length; i++) {
+    const spot = [points[i * 3], points[i * 3 + 1], points[i * 3 + 2]], key = spot.map((v) => Math.round(v / grain) + 0).join();
+    let one = known.get(key);
+    if (one === undefined) {
+      known.set(key, (one = at.length));
+      at.push([]);
+      places.push(...spot);
+    }
+    join[i] = one;
+    at[one].push(i);
+  }
+  const whole: number[] = [];
+  for (let i = 0; i < indices.length; i += 3) {
+    const [a, b, c] = [join[indices[i]], join[indices[i + 1]], join[indices[i + 2]]];
+    if (a !== b && b !== c && c !== a) whole.push(a, b, c);
+  }
+  const p = Float32Array.from(places), [out] = s.simplify(Uint32Array.from(whole), p, 3, target, error);
+  return Uint32Array.from(out, (corner, i) => {
+    if (!normals) return at[corner][0];
+    const [a, b, c] = [0, 1, 2].map((k) => out[i - (i % 3) + k] * 3), u = [0, 1, 2].map((k) => p[b + k] - p[a + k]), v = [0, 1, 2].map((k) => p[c + k] - p[a + k]);
+    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    let best = at[corner][0], most = -Infinity;
+    for (const j of at[corner]) {
+      const d = normals[j * 3] * n[0] + normals[j * 3 + 1] * n[1] + normals[j * 3 + 2] * n[2];
+      if (d > most) {
+        most = d;
+        best = j;
+      }
+    }
+    return best;
+  });
+}
+
 /** The triangles of each coarser level of one surface; a level that wouldn't save enough is the one before. */
 async function coarser(g: GlbData, prim: Obj, pos: ReturnType<typeof readAccessor>, scale: number, steps: BuildSteps, lods: readonly { share: number; error: number }[]): Promise<Uint32Array[] | null> {
   if ((prim.mode ?? 4) !== 4 || !pos || pos.size !== 3) return null;
@@ -489,12 +535,14 @@ async function coarser(g: GlbData, prim: Obj, pos: ReturnType<typeof readAccesso
   if (prim.indices !== undefined && !from) return null;
   const indices = Uint32Array.from({ length: from ? from.count : pos.count }, (_, i) => (from ? from.array[i] : i)), points = Float32Array.from(pos.array);
   if (indices.length < LEAST * 3) return null;
-  const input = { points: await hashBytes(u8(points)), indices: await hashBytes(u8(indices)) }, out: Uint32Array[] = [];
+  const facing = prim.attributes.NORMAL === undefined ? null : readAccessor(g, prim.attributes.NORMAL), normals = facing?.size === 3 && facing.count === pos.count ? Float32Array.from(facing.array) : null;
+  const input = { points: await hashBytes(u8(points)), indices: await hashBytes(u8(indices)), normals: normals && (await hashBytes(u8(normals))) }, out: Uint32Array[] = [];
   let last = indices;
   for (const l of lods) {
-    const data = await steps.run('lod', 1, { ...input, share: l.share, error: near(l.error / Math.max(1e-9, scale)) }, async () => {
+    const data = await steps.run('lod', STEPS.lod, { ...input, share: l.share, error: near(l.error / Math.max(1e-9, scale)) }, async () => {
       const s = await simplifier(), size = s.getScale(points, 3), target = Math.max(LEAST, Math.floor((indices.length / 3) * l.share)) * 3;
-      const [made] = s.simplify(indices, points, 3, target, size > 0 ? l.error / Math.max(1e-9, scale) / size : 0);
+      const off = size > 0 ? l.error / Math.max(1e-9, scale) / size : 0, [plain] = s.simplify(indices, points, 3, target, off);
+      const joined = plain.length > target * 1.2 ? simplifyJoined(s, indices, points, normals, target, off) : plain, made = joined.length < plain.length * 0.9 ? joined : plain;
       return made.slice().buffer as ArrayBuffer;
     });
     const list = new Uint32Array(data);
@@ -535,7 +583,7 @@ async function pictures(g: GlbData, doc: Obj, writer: Writer, steps: BuildSteps,
     if (packer && type !== `image/${want!.format}`) {
       const use = { type, format: want!.format!, ...(want!.size && { size: want!.size }), color: color.has(i), normal: normal.has(i) }, was = data;
       try {
-        data = new Uint8Array(await steps.run('texture', 1, { picture: await hashBytes(was), by: packer.id, ...use }, async () => (await packer.pack(was, use)).slice().buffer as ArrayBuffer));
+        data = new Uint8Array(await steps.run('texture', STEPS.texture, { picture: await hashBytes(was), by: packer.id, ...use }, async () => (await packer.pack(was, use)).slice().buffer as ArrayBuffer));
         img.mimeType = `image/${want!.format}`;
         const extension = want!.format === 'ktx2' ? 'KHR_texture_basisu' : 'EXT_texture_webp';
         for (const t of doc.textures ?? []) {
