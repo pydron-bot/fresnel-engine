@@ -1,10 +1,14 @@
 # Studio work log
 
-## Job 7 · in verification · 6a7bd869
+## Job 7 · finished · 885bf002
+
+**Release note** — Add a mission to a Studio scene. Stage a conversation and a cutscene, choose the actor that emits sound, and set objectives for a walk or drive. Continue with the same cast, then resume from a checkpoint with your route, player motion, mixer and musical bar. Includes Signal Ridge and a phone walkthrough.
+
+**Local verification** — Typecheck, library, site and Studio builds, package check and all 17 Studio browser scripts passed. The first full suite found that the all-document archive test lacked the new mission type. Added a real mission and verified its restored contents too, retaining the old archive and every comparison. All 15 focused tests passed, then typecheck and the full suite passed again (409 files, 3,539 passed, one existing skip, 753 s). The production preview also passed the mission walkthrough and byte comparison below. Software Chromium only. No physical phone, sound quality or frame rate claim.
 
 **Try it** — Start in Project files with **Missions → Signal Ridge**. The [mission guide](studio-missions.md) covers both routes, opening shots, mixing, preview and checkpoint restore. See the [route editor](studio-proof/mission-route.png), [dialogue](studio-proof/mission-dialogue.png), [next objective](studio-proof/mission-handoff.png) and [driving preview](studio-proof/mission-drive.png).
 
-**Evidence so far** — 23 focused tests passed. The latest local Chromium walkthrough saved edits to all four panels, skipped to the last goal in preview and played the complete opening from the offline HTML. The CLI and Studio gave identical 1,650,332-byte files. The player restored the guide, car, walker, reply, goal, pressure music at bar 1 and a changed mixer level after page reload. Touch finished the mission for 325 points. A separate driving preview reached the relay after opening and closing Settings. That check caught the HUD taking focus away from driving. The fix and the focus assertion are in the branch. Full gates are running again after two interrupted local processes.
+**Browser evidence** — 23 focused tests passed. The latest local Chromium walkthrough saved edits to all four panels, skipped to the last goal in preview and played the complete opening from the offline HTML. The CLI and Studio gave identical 1,650,332-byte files. The player restored the guide, car, walker, reply, goal, pressure music at bar 1 and a changed mixer level after page reload. Touch finished the mission for 325 points. A separate driving preview reached the relay after opening and closing Settings. That check caught the HUD taking focus away from driving. The fix and the focus assertion are in the branch.
 
 **Scope** — One optional mission linked to a classic scene. Cast members stay visible at their last shot poses. They do not take on collision or AI. Checkpoint storage is local to this browser, with a separate preview slot. Changing the mission or its dependencies starts fresh. Unrelated scene rules and dynamic props restart. The current campaign editor and game releases stay unchanged.
 
