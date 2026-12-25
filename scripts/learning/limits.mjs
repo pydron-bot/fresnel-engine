@@ -169,6 +169,17 @@ const specific = {
     'Needs HTTPS or localhost. Registration alone does not mean the download finished. Wait for the ready state.',
   GameProject: 'Commit changes through the project. The memory backend disappears when the process ends.',
   writeProjectArchive: 'Writes an archive in memory. Keep or download the returned Blob before closing the page.',
+  drawLaunchImages:
+    'Only iPhones and iPads use these pictures, and only as they were when the game was added to the Home Screen. It cannot change them afterwards.',
+  watchOffline: 'Reports nothing until installOffline has run. It cannot start a download.',
+  retryFetch:
+    'Covers GET requests that use fetch, by default to the page’s own address. Pictures that load through an image element are not tried again.',
+  setPowerGrid:
+    'Darkens lights that the shared world light draws. Traffic signals, sound and people need their own reaction.',
+  headlightWash: 'Black unless the headlight mode is surface. It has no shadows, so the light passes through walls.',
+  headlightWetStreak: 'Black unless the headlight mode is surface. Mix it in by how wet the ground is.',
+  deferredHeadlightsNode:
+    'Needs a finished depth and normal picture, so it cannot light glass or particles. Only the first slot can have a shadow.',
   vehicleSpeed: 'Reports the magnitude of the velocity. Use forwardSpeed for signed travel.',
   Reading: 'A missing sample carries a reason. Treating it as zero distorts averages.',
 };
