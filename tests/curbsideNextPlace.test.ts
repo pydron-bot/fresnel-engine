@@ -122,6 +122,30 @@ describe('a map got ready behind the running one', () => {
     p.next.drop();
   });
 
+  it('compiles nothing while they are only in the street that leads to the bridge, and goes on once they are on it', async () => {
+    let built = false, compiled = 0;
+    const p = place(async (h) => {
+      await h.rest!('houses');
+      built = true;
+      for (let i = 0; i < 3; i++) {
+        await h.pace!('shaders: a wall');
+        compiled++;
+      }
+    });
+    p.next.hurry('street');
+    for (let i = 0; i < 40; i++) await frame();
+    expect([built, compiled]).toEqual([true, 0]);
+    p.next.rest();
+    for (let i = 0; i < 10; i++) await frame();
+    p.next.hurry('street');
+    for (let i = 0; i < 10; i++) await frame();
+    expect(compiled).toBe(0);
+    p.next.hurry('ahead');
+    for (let i = 0; i < 40; i++) await frame();
+    expect(compiled).toBe(3);
+    p.next.drop();
+  });
+
   it('a callback that throws rejects only itself and the rest still run in order', async () => {
     const p = place();
     await frame();

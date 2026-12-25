@@ -51,8 +51,11 @@ export const NOW_AFTER = 12;
  */
 export const LONGEST_ROAD = 100;
 
-/** How much a place on the way is needed: some time, soon (the player is near the way out), or now (they wait for it). */
-export type Need = 'ahead' | 'soon' | 'now';
+/**
+ * How much a place on the way is needed: perhaps (the player is still in the street that leads to its road, and may well
+ * turn off), some time, soon (they are near the way out), or now (they wait for it).
+ */
+export type Need = 'street' | 'ahead' | 'soon' | 'now';
 
 /** How thick the fog is at `d` m from the cut, 0..1. */
 export function fogAt(d: number): number {

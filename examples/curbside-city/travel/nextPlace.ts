@@ -15,9 +15,9 @@ import type { Arrival } from './carry';
 import type { Need } from './stretch';
 
 /** The part of each frame that goes to it, while there is time, when it is needed soon, and when they wait for it. */
-const SHARE: Record<Need, number> = { ahead: 0.25, soon: 0.45, now: 0.8 };
+const SHARE: Record<Need, number> = { street: 0.25, ahead: 0.25, soon: 0.45, now: 0.8 };
 /** ...and the most of it at once, ms: the player is still driving. */
-const MAX_MS: Record<Need, number> = { ahead: 6, soon: 8, now: 24 };
+const MAX_MS: Record<Need, number> = { street: 6, ahead: 6, soon: 8, now: 24 };
 
 /** A waiting place's sky is lit again after this much of the day, hours (about 5 degrees of the sun). */
 const SKY_HOURS = 0.33;
@@ -104,10 +104,16 @@ export class NextPlace {
   }
 
   /** A turn of the warm-up or the rehearsal, which says what it did with the last one. */
-  private pace(done?: string): Promise<number> {
+  private async pace(done?: string): Promise<number> {
     if (done) this.did(done);
+    // A shader can't be compiled a piece at a time, and on some phones each takes a quarter of a second of the main
+    // thread: not for someone who may yet turn off.
+    if (this.street) await new Promise<void>((resolve) => (this.onTheRoad = resolve));
     return this.pacer.next();
   }
+  /** They are only in the street that leads there. */
+  private street = false;
+  private onTheRoad: (() => void) | null = null;
 
   /**
    * What a promise of the session's brings back (a model unpacked, a picture decoded) runs at once while the step
@@ -332,6 +338,10 @@ export class NextPlace {
   /** How much the player needs it by now. */
   hurry(need: Need): void {
     this.pacer.hurry(SHARE[need], MAX_MS[need]);
+    this.street = need === 'street';
+    if (this.street) return;
+    this.onTheRoad?.();
+    this.onTheRoad = null;
   }
 
   /** They have turned off: it stays as far as it is, and takes no more time until {@link hurry}. */

@@ -238,15 +238,17 @@ export class Crossing {
     let next: CrossingRoad | null = null;
     let near = Infinity;
     let nearest = Infinity;
+    let street = false;
     for (const r of roads) {
       const { left, off, coming } = wayOut(r, p.x, p.z, vx, vz, this.way);
       nearest = Math.min(nearest, off);
       // Just come from there (and still on its road): only if they are going back.
       if (!coming || left >= near || r.to === this.from) continue;
       near = left;
+      street = off > 0;
       next = r;
     }
-    if (next && (free ?? !this.d.busy())) road.prepare(next.to, near < SOON_WITHIN ? 'soon' : 'ahead');
+    if (next && (free ?? !this.d.busy())) road.prepare(next.to, street ? 'street' : near < SOON_WITHIN ? 'soon' : 'ahead');
     else if (nearest > FORGET_BEYOND) road.forget();
     else road.rest();
   }

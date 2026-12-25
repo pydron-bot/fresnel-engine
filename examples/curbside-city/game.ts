@@ -1009,6 +1009,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // What lies past the fog at night: lamps, windows, traffic, the places the roads out lead to (`distantLights.ts`).
   // (After Hours' City has its own skyline.)
   const causeways = new CurbsideCauseways({ scene, plan: causewayPlan, tier: pipeline.tier, collision, lift });
+  await rest('the bridges');
   const farLamps = lampHeads([...(city.props?.lampPositions ?? []), ...causewayPlan.posts]);
   const distantLights = nightCity ? null : new DistantLights({
     map: distantMap(cityData),
@@ -1018,11 +1019,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     signColour: (name) => SIGNS.find((s) => s.name === name)?.colour,
   }, leftoverGraph, pipeline.tier === 'phone' || pipeline.tier === 'low');
   if (distantLights) scene.add(distantLights.group);
+  await rest('distant lights');
   // v6.5.0 (1:1 original `LampField` + `ubStreetLight`): every street lamp's head into the lamp table, read by the
   // shaders of the ground, walls, props, cars and people at night (no lights, no draws; on from dusk to dawn).
   const lampField = buildLampField(farLamps, city.bounds.minX, city.bounds.minZ, city.bounds.maxX, city.bounds.maxZ);
   host.whenLive(() => useLampField(lampField));
-  await rest('distant lights');
+  await rest('the lamp table');
   // Walls and road also take the light bars' red / blue wash and the blasts' orange flash (original `cityMesh.ts`).
   addWorldLightTo(city.group, { sirens: true, blasts: true });
   for (const o of scene.children) if (o.name === 'curbside-visual-parity' || o.name === 'curbside-city-look') addWorldLightTo(o, { sirens: true, blasts: true });
@@ -3551,6 +3553,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     ...(depthAt && { depthAt }), floaters: visualParity.island.floaters,
     onSplash: (x, z, strength, kind) => audio.playSound('splash', 0, { x, z, gain: (kind === 'swimmer' ? 0.3 : 0.35) + 0.65 * strength, rate: kind === 'swimmer' ? 1.3 : 1.08 - 0.15 * strength }),
   });
+  await rest('swimmers, wakes, things afloat');
   // Storm Rescue's sea (`StormSea` + `FoamField`) on every coastal/flat-lake Curbside map (0 extra draws on water maps).
   const seaLamps: CurbsideSeaLamp[] = [];
   for (let i = 0; i < farLamps.length; i += 2) {
@@ -3570,6 +3573,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         lamps: seaLamps,
       })
     : null;
+  await rest('the sea near the shore');
   /** The view behind the boat the player steers, and whether it was in use the frame before. */
   const boatView = new BoatChase(camera, (x, z) => curbsideSea?.field.heightAt(x, z) ?? 0, citySurfaceHeight);
   let boatViewOn = false;
@@ -3684,6 +3688,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     groundAt: citySurfaceHeight,
     waterAt: visualParity.waterAt,
   });
+  await rest('flourishes');
   const brakeScratch: { x: number; z: number; yaw: number; brake: number; rear: number; halfWidth: number; y: number }[] = [];
   const pedShadowScratch: PedShadowInput[] = [];
   // The midnight fireworks over downtown (`worldFx.ts`): streaks in the effects particles, flashes in the glows.
