@@ -192,6 +192,7 @@ export function* islandLookSteps(map: CityMapFile, opts: IslandLookOptions = {})
   const piers = (map.piers ?? []) as unknown as Parameters<typeof planIslandBuoys>[2];
   const buoyPlacements: LandmarkPlacement[] = planIslandBuoys(graph, ground.field, piers);
   const barriers = planClosedRoadBarriers(graph);
+  const barrierSolids: BarrierSolid[] = city ? [] : barriers.solids;
   // Boats are afloat now, where there is a sea for them (`curbsideBoats.ts`).
   const placements = [...planIslandLandmarks(map, city ? null : graph).filter((p) => !p.kind.startsWith('boat_')), ...barriers.placements.filter((p) => p.kind === 'road_barrier_long'), ...buoyPlacements];
   let buoyMesh: THREE.InstancedMesh | null = null;

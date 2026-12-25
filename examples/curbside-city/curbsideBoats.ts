@@ -10,6 +10,7 @@ import { BoatFleet, SINK_SECONDS, type Boat, type BoatEvents, type BoatKind, typ
 import { boatModel } from './boatModels';
 import { Harbour, Helmsman, type HarbourInput } from './harbour';
 import { BuoyRace, ManOverboard, planSeaGames, type SeaGameNews, type Spot } from './seaGames';
+import type { SoftEmit } from './curbsidePhase6';
 
 export const BOAT_NAMES: Readonly<Record<BoatKind, string>> = { rescue: 'rescue boat', speedboat: 'speedboat', jetski: 'jet ski', fishing: 'fishing boat', police: 'police launch' };
 /** How high each engine sings. */
@@ -59,6 +60,8 @@ export class CurbsideBoats {
   private readonly size = new THREE.Vector3();
   private readonly still = new THREE.Quaternion();
   private readonly tint = new THREE.Color();
+  private sprayTimer = 0;
+  private readonly sprayRgb = { r: 0.90, g: 0.95, b: 0.98 };
 
   constructor(private readonly o: CurbsideBoatsOptions) {
     this.harbour = new Harbour(o.harbour);
@@ -251,9 +254,17 @@ export class CurbsideBoats {
     for (let i = this.crews.length - 1; i >= 0; i--) if (!this.crews[i].boat.alive) this.crews.splice(i, 1);
   }
 
-  /** One drawn frame, seen from `eye`; `night` 0 … 1. */
-  draw(dt: number, eye: THREE.Vector3Like, night: number): void {
+  /** One drawn frame, seen from `eye`; `night` 0 … 1. Optional shared `spray` emits bow plumes at speed (0 extra draws). */
+  draw(dt: number, eye: THREE.Vector3Like, night: number, spray?: SoftEmit | null): void {
     const { fleet, o } = this, foam = this.harbour.input.sea.foam;
+    const emitSpray = !!spray && dt > 0 && (this.sprayTimer -= dt) <= 0;
+    if (emitSpray) this.sprayTimer = 0.045;
+    if (emitSpray) {
+      const k = 1 - night * 0.58;
+      this.sprayRgb.r = 0.88 * k;
+      this.sprayRgb.g = 0.95 * k;
+      this.sprayRgb.b = 0.99 * k;
+    }
     for (const mesh of this.meshes.values()) mesh.count = 0;
     const lit: { d: number; b: Boat }[] = [];
     for (const b of fleet.boats) {
@@ -269,7 +280,34 @@ export class CurbsideBoats {
       const mesh = this.meshes.get(b.kind)!;
       if (mesh.count < MOST) mesh.setMatrixAt(mesh.count++, this.m.compose(p, hull.renderQuaternion, this.one));
       if (b.alive) lit.push({ d, b });
-      if (dt > 0 && b.sinking < SINK_SECONDS * 0.5) foam?.wake({ x: p.x, z: p.z, yaw: hull.renderYaw, speed: hull.speed * Math.min(1, hull.wet * 1.4), length: b.spec.hull.length, beam: b.spec.hull.beam, thrust: hull.propWet ? Math.abs(hull.power) : 0 }, dt);
+      const wetSpeed = hull.speed * Math.min(1, hull.wet * 1.4);
+      if (dt > 0 && b.sinking < SINK_SECONDS * 0.5) {
+        foam?.wake({ x: p.x, z: p.z, yaw: hull.renderYaw, speed: wetSpeed, length: b.spec.hull.length, beam: b.spec.hull.beam, thrust: hull.propWet ? Math.abs(hull.power) : 0 }, dt);
+        if (emitSpray && wetSpeed > 3.2 && d < 120) {
+          const sx = Math.sin(hull.renderYaw), cz = Math.cos(hull.renderYaw);
+          const rx = cz, rz = -sx;
+          const bow = b.spec.hull.length * 0.36;
+          const halfB = b.spec.hull.beam * 0.42;
+          const power = Math.min(1, (wetSpeed - 3.2) / 14);
+          for (const side of [-1, 1]) {
+            spray!.emit({
+              x: p.x + sx * bow + rx * halfB * side,
+              y: p.y + 0.25,
+              z: p.z + cz * bow + rz * halfB * side,
+              vx: rx * side * (1.8 + power * 2.6) - sx * wetSpeed * 0.12,
+              vy: 1.5 + power * 2.8 + Math.random() * 0.7,
+              vz: rz * side * (1.8 + power * 2.6) - cz * wetSpeed * 0.12,
+              gravity: -8.2,
+              drag: 0.9,
+              life: 0.42 + Math.random() * 0.24,
+              sizeStart: 0.38 + power * 0.32,
+              sizeEnd: 1.35 + power * 1.25,
+              rgb: this.sprayRgb,
+              alpha: 0.36 + power * 0.28,
+            });
+          }
+        }
+      }
     }
     for (const mesh of this.meshes.values()) {
       mesh.visible = mesh.count > 0;

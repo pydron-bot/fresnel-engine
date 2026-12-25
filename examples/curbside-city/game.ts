@@ -9074,7 +9074,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       lastSnap.lookY += polled.lookY;
       syncTouchHud();
 
-      boats?.draw(paused || ended ? 0 : dt, camera.position, sky.night);
+      boats?.draw(paused || ended ? 0 : dt, camera.position, sky.night, particles);
       const helmHull = boats?.aboard?.hull ?? null;
       if (boats && !paused && !ended) boats.sound(boats.aboard?.hull.position ?? player.position, (id, name, x, z, gain, rate) => { audio.kit.loop(id, name, { x, z, gain, rate }); });
       const active: CameraTargetState = helmHull
@@ -9728,6 +9728,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             storm: stormDrive,
             lightIntensity: ks.lightIntensity,
             fog,
+            seaEdge: islandSky.seaEdge,
+            lightning: stormSky.flash,
+            spray: paused || ended ? null : particles,
             hasPower,
             extraLamps: boats?.lamps ?? [],
             spot: seaSpot,

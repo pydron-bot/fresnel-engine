@@ -81,6 +81,8 @@ const ORIGINAL_FAR = 400;
 
 export interface IslandSky {
   readonly mesh: THREE.Mesh;
+  /** Per-instance horizon edge colors for this world's sea (prevents two simultaneously loaded places bleeding into each other). */
+  readonly seaEdge: { away: THREE.Color; toward: THREE.Color; sun: THREE.Vector2 };
   /**
    * Centre on the camera, take the fog's colour and the key light's direction (toward the sun, or the moon at
    * night); call once the fog is set for the frame, before rendering.
@@ -206,11 +208,10 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
     const sd = max(dot(d, sun), 0).toVar();
     const disc = mix(vec3(1, 0.85, 0.55), vec3(0.8, 0.85, 1), night);
     c.addAssign(disc.mul(smoothstep(0.9993, 0.9997, sd).mul(3).add(pow(sd, 60).mul(0.5).mul(float(1).sub(night.mul(0.7))))));
-    // Stars, and the northern lights: by day neither is worked out. An overcast hides both.
+    // Stars (brighter when cityGlow drops in a blackout), Milky Way, and the northern lights: skipped by day and hidden by overcast.
     If(night.greaterThan(0), () => {
-      c.addAssign(starlight(d, time).mul(smoothstep(0, 0.25, up)).mul(night).mul(uStorm.w.mul(0.9).oneMinus()).mul(mix(STARLIGHT.graded, STARLIGHT.raw, uRaw))
-        // Brighter over a city without power.
-        .mul(mix(float(2.2), float(1), worldLight.cityGlow)));
+      const starBoost = mix(float(2.2), float(1.0), worldLight.cityGlow);
+      c.addAssign(starlight(d, time).mul(smoothstep(0, 0.25, up)).mul(night).mul(starBoost).mul(uStorm.w.mul(0.9).oneMinus()).mul(mix(STARLIGHT.graded, STARLIGHT.raw, uRaw)));
       if (own?.dark) {
         const sp = d.xz.div(d.y.add(0.3)).mul(160).toVar();
         // The Milky Way over the valley, thick with small stars and split by its dark lane; bright ones all over.
@@ -334,8 +335,10 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
   mesh.renderOrder = -10;
   mesh.layers.set(NO_DEPTH);
   mesh.name = 'curbside-sky';
+  const seaEdge = { away: new THREE.Color(), toward: new THREE.Color(), sun: new THREE.Vector2(0, 1) };
   return {
     mesh,
+    seaEdge,
     update(camera, fog, lightDir, tier, storm) {
       if (storm) uStorm.value.set(storm.bank.x, storm.bank.z, storm.bank.much, storm.cloud);
       else uStorm.value.set(0, 1, 0, 0);
@@ -367,6 +370,9 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
       }
       h.light.value.copy(uSun.value);
       h.sun.value.set(lightDir[0], lightDir[2]).normalize();
+      seaEdge.away.copy(h.away.value);
+      seaEdge.toward.copy(h.toward.value);
+      seaEdge.sun.copy(h.sun.value);
       h.land.value.copy(fog.color);
       h.near.value = fog.near;
       h.reach.value = fog.far;
