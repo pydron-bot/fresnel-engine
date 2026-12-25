@@ -1,3 +1,4 @@
+import { aimAt, sceneRows } from './sceneTools';
 /// <reference types="vite/client" />
 import * as T from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -337,32 +338,23 @@ async function boot() {
   }
   nodeFilter.oninput = filterTree;
   function treeRows(nodes: SceneNode[]) {
-    const branches = new Map<string | null, SceneNode[]>();
-    for (const n of nodes) {
-      if (!branches.has(n.parent)) branches.set(n.parent, []);
-      branches.get(n.parent)!.push(n);
-    }
     const tree = el('nodes');
-    function append(parent: string | null, depth: number) {
-      for (const n of branches.get(parent) ?? []) {
-        const b = document.createElement('button');
-        b.textContent = (n.group ? '▾ ' : n.light ? '☀ ' : n.model ? '◇ ' : '▫ ') + (n.name ?? n.id);
-        b.dataset.search = [n.id, n.name, n.parent].join(' ').toLowerCase();
-        b.style.paddingLeft = 6 + depth * 13 + 'px';
-        b.title = (n.name ?? n.id) + ' · Ctrl or Shift to select more. Drag onto a parent.';
-        b.setAttribute('aria-pressed', String(picks.has(n.id)));
-        b.onclick = (e) => {
-          choose(n.id, e.ctrlKey || e.metaKey || e.shiftKey);
-          refresh();
-        };
-        b.draggable = true;
-        b.ondragstart = (e) => e.dataTransfer?.setData('application/x-fresnel', n.id);
-        dropTarget(b, n.id);
-        tree.append(b);
-        append(n.id, depth + 1);
-      }
+    for (const { node: n, depth } of sceneRows(nodes)) {
+      const b = document.createElement('button');
+      b.textContent = (n.group ? '▾ ' : n.light ? '☀ ' : n.model ? '◇ ' : '▫ ') + (n.name ?? n.id);
+      b.dataset.search = [n.id, n.name, n.parent].join(' ').toLowerCase();
+      b.style.paddingLeft = 6 + depth * 13 + 'px';
+      b.title = (n.name ?? n.id) + ' · Ctrl or Shift to select more. Drag onto a parent.';
+      b.setAttribute('aria-pressed', String(picks.has(n.id)));
+      b.onclick = (e) => {
+        choose(n.id, e.ctrlKey || e.metaKey || e.shiftKey);
+        refresh();
+      };
+      b.draggable = true;
+      b.ondragstart = (e) => e.dataTransfer?.setData('application/x-fresnel', n.id);
+      dropTarget(b, n.id);
+      tree.append(b);
     }
-    append(null, 0);
     filterTree();
   }
   const outlines: T.Box3Helper[] = [];
@@ -1169,11 +1161,7 @@ async function boot() {
     // Lifting the fingers of a pinch is not a tap on what is under them.
     if (preview || manipulating || busy || pinched || brush.active()) return;
     if (down.distanceTo(new T.Vector2(e.clientX, e.clientY)) > 4) return;
-    const b = canvas.getBoundingClientRect();
-    ray.setFromCamera(
-      new T.Vector2(((e.clientX - b.left) * 2) / b.width - 1, 1 - ((e.clientY - b.top) * 2) / b.height),
-      camera,
-    );
+    aimAt(ray, canvas, camera, e);
     const hit = ray.intersectObjects(
       [...meshes.values()].filter((o) => o.parent === world),
       true,

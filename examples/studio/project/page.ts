@@ -296,6 +296,7 @@ function drawActions() {
   const start = project.manifest.entry && parseProjectRef(project.manifest.entry);
   const first = start && !start.dependency && documentOf(project.manifest, start.id);
   el('actions').replaceChildren(
+    button('Edit in Studio', () => location.assign('./shell.html?id=' + project.id)),
     ...(start && first && playable.includes(first.kind) ? [button('Play', () => play(start.id), `Play ${first.name}`, 'primary')] : []),
     button('Export', () => act(async () => `Exported as ${await exportFile(project)}.`)),
     undo,

@@ -241,7 +241,11 @@ try {
     await p.waitForURL((u) => !u.href.includes('project.html'));
     if (kind === 'tether-map') await p.getByText('Dry Dock').first().waitFor({ state: 'attached' });
     else await p.waitForFunction(() => window.__fresnel?.stats?.().frames > 4, null, { timeout: 240_000 });
-    if (kind === 'campaign') await p.locator('.directorHud').waitFor({ state: 'attached' });
+    if (kind === 'campaign') {
+      assert.equal(await p.locator('.directorSheet h2').innerText(), 'Late shift');
+      await p.locator('.directorSheet').getByRole('button', { name: 'Start', exact: true }).click();
+      await p.locator('.directorHud').waitFor({ state: 'attached' });
+    }
     await shot(p, 'play-' + kind);
     await p.close();
   }

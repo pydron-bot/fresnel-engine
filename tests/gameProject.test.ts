@@ -166,6 +166,10 @@ describe('merging', () => {
     readProjectManifest(JSON.stringify(out.manifest));
     return out;
   };
+  it('numbers extensionless files inside their original folder', () => {
+    const r = merge((m) => (m.documents[A].path = 'Other/README'), (t) => (t.documents[B].path = 'Other/README'));
+    expect(r.manifest.documents[A].path).toBe('Other/README 2');
+  });
   it('takes each side’s changes when they are to different things', () => {
     const r = merge(
       (m) => {
@@ -252,6 +256,21 @@ describe('a kept project', () => {
     const texts = (await backend.keys('text:')).length;
     await store(backend).open(p.id);
     expect((await backend.keys('text:')).length).toBeLessThan(texts);
+  });
+  it('copies a binary asset with a fresh ID and path while sharing the file until replacement', async () => {
+    const backend = new MemoryProjectBackend();
+    const p = await store(backend).create('Game');
+    let original = '', copy = '';
+    await p.commit('Import', async (d) => { original = await d.addAsset('model', 'Mill', windmill(), 'glb'); });
+    await p.commit('Copy', (d) => { copy = d.duplicate(original); });
+    expect(copy).not.toBe(original);
+    expect(p.manifest.assets[copy].name).toBe('Mill copy');
+    expect(p.manifest.assets[copy].path).not.toBe(p.manifest.assets[original].path);
+    expect(await backend.keys('asset:')).toHaveLength(1);
+    await p.commit('Replace', (d) => d.replaceAsset(copy, windmill('Wind'), 'glb'));
+    expect(p.manifest.assets[copy].hash).not.toBe(p.manifest.assets[original].hash);
+    await p.undo();
+    expect(p.manifest.assets[copy].hash).toBe(p.manifest.assets[original].hash);
   });
   it('saves nothing when a change throws or changes nothing', async () => {
     const backend = new MemoryProjectBackend();
@@ -348,6 +367,65 @@ describe('a save that is cut off', () => {
   };
   const tick = () => new Promise((r) => setTimeout(r, 30));
 
+  it.each(['newer', 'damaged'])('isolates a %s journal and recovers the next project', async (why) => {
+    const { backend, id, doc } = await setup();
+    const other = await store(backend).create('Other');
+    const first = (await dying(backend, 'commit').open(id)).project;
+    const second = (await dying(backend, 'commit').open(other.id)).project;
+    void first.commit('Two', (d) => d.write(doc, scene('b')));
+    void second.commit('Other edit', async (d) => void (await d.add('scene', 'Map', scene('c'))));
+    await tick();
+    const [key] = await backend.keys('journal:' + id + ':');
+    const j = backend.data.get(key) as { manifest: string };
+    const m = JSON.parse(j.manifest);
+    m.engine.min = '99.0.0';
+    j.manifest = why === 'newer' ? JSON.stringify(m) : '{';
+    const s = next(backend);
+    const results = await s.recoverAll();
+    expect(results.find((r) => r.project === id)?.outcome).toBe(why === 'newer' ? 'waiting' : 'dropped');
+    expect(results.find((r) => r.project === other.id)?.outcome).toBe('finished');
+    expect(backend.data.has(key)).toBe(why === 'newer');
+    expect(await (await s.open(id)).project.read(doc)).toEqual(scene('a'));
+  });
+
+
+  it('collects unreachable text and cached facts during a long open session without losing 50 undos', async () => {
+    const { backend, id, doc } = await setup();
+    const s = store(backend);
+    const { project } = await s.open(id);
+    for (let i = 0; i < 125; i++) {
+      await project.commit('Move', (d) => d.write(doc, scene('point' + i)));
+      await project.references();
+    }
+    expect((await backend.keys('text:')).length).toBeLessThan(120);
+    expect(s['facts'].size).toBeLessThan(60);
+    for (let i = 0; i < 50; i++) expect(await project.undo()).toBe(true);
+    expect(await project.read(doc)).toEqual(scene('point74'));
+    expect(await project.undo()).toBe(false);
+  });
+  it('discards a missing undo record without losing the current document or older steps', async () => {
+    const { backend, id, doc } = await setup();
+    const { project } = await store(backend).open(id);
+    await project.commit('Two', (d) => d.write(doc, scene('b')));
+    const head = backend.data.get('head:' + id) as { past: { manifest: string }[] };
+    backend.data.delete('text:' + id + ':' + head.past.at(-1)!.manifest);
+    const reopened = (await store(backend).open(id)).project;
+    expect(await reopened.read(doc)).toEqual(scene('b'));
+    expect(reopened.undoLabel).toBe('One');
+    expect(await reopened.undo()).toBe(true);
+    expect(reopened.manifest.documents).toEqual({});
+    expect(await reopened.redo()).toBe(true);
+    expect(await reopened.read(doc)).toEqual(scene('b'));
+  });
+  it('cannot restore a project from the bin with undo in another tab', async () => {
+    const { backend, id } = await setup();
+    const { project } = await store(backend).open(id);
+    await store(backend).remove(id);
+    expect(await project.undo()).toBe(false);
+    expect((await store(backend).list())[0].deleted).toEqual(expect.any(Number));
+    await store(backend).restore(id);
+    expect(await project.undo()).toBe(true);
+  });
   it('leaves the project as it was before the journal is written', async () => {
     const { backend, id, doc } = await setup();
     const p = (await dying(backend, 'journal').open(id)).project;

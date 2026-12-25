@@ -1,3 +1,4 @@
+import { aimAt } from './sceneTools';
 /// <reference types="vite/client" />
 import * as T from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -489,11 +490,7 @@ export async function startWorlds() {
   const raycaster = new T.Raycaster();
   const plane = new T.Plane(new T.Vector3(0, 1, 0), 0.5);
   function aim(e: PointerEvent) {
-    const r = canvas.getBoundingClientRect();
-    raycaster.setFromCamera(
-      new T.Vector2(((e.clientX - r.left) * 2) / r.width - 1, 1 - ((e.clientY - r.top) * 2) / r.height),
-      camera,
-    );
+    aimAt(raycaster, canvas, camera, e);
   }
   function groundHit() {
     const hit = raycaster.intersectObjects(view.terrainMeshes(), false)[0]?.point;

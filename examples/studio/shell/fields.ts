@@ -1,0 +1,239 @@
+import * as T from 'three/webgpu';
+import { HANDLING_GRIP_RANGE } from '../../../src/physics/handlingTuning';
+import { VEHICLE_ARCHETYPE_SPECS } from '../../curbside-city/vehicles';
+import { projectRef, type GameProject } from 'fresnel-engine/experimental';
+import { button, make } from '../project/sheet';
+import { label, nodes, spec, subtree, type Drive, type Item, type Layout } from './document';
+
+export function line(...items: HTMLElement[]) {
+  const row = make('div', '', 'line');
+  row.append(...items);
+  return row;
+}
+export function field(title: string, input: HTMLElement) {
+  const l = make('label', title);
+  l.append(input);
+  return l;
+}
+export function textField(title: string, value: string, write: (v: string) => void) {
+  const input = make('input');
+  input.value = value;
+  input.onchange = () => write(input.value.trim());
+  input.onkeydown = (e) => {
+    if (e.key === 'Enter') input.blur();
+  };
+  return field(title, input);
+}
+export function choice(title: string, options: [string, string][], value: string, write: (v: string) => void) {
+  const input = make('select');
+  for (const [id, name] of options) input.add(new Option(name, id));
+  input.value = value;
+  input.onchange = () => write(input.value);
+  return field(title, input);
+}
+export function numberField(
+  title: string,
+  value: number,
+  write: (v: number) => void,
+  step = 0.1,
+  min = -100000,
+  max = 100000,
+  short = title,
+) {
+  const wrap = make('label', '', 'number'),
+    handle = make('span', short);
+  const input = make('input');
+  input.type = 'number';
+  input.setAttribute('aria-label', title);
+  input.min = String(min);
+  input.max = String(max);
+  input.step = String(step);
+  input.value = String(+value.toFixed(4));
+  const clamp = (n: number) => Math.min(max, Math.max(min, n));
+  const apply = () => {
+    if (!Number.isFinite(input.valueAsNumber)) {
+      input.value = String(value);
+      return;
+    }
+    const next = clamp(input.valueAsNumber);
+    input.value = String(next);
+    if (next !== value) write(next);
+  };
+  input.onchange = apply;
+  input.onkeydown = (e) => {
+    if (e.key === 'Enter') input.blur();
+  };
+  handle.title = 'Drag to adjust ' + title;
+  let x: number | undefined;
+  handle.onpointerdown = (e) => {
+    e.preventDefault();
+    handle.setPointerCapture(e.pointerId);
+    x = e.clientX;
+  };
+  handle.onpointermove = (e) => {
+    if (x !== undefined) input.value = String(+clamp(value + Math.round((e.clientX - x) / 3) * step).toFixed(4));
+  };
+  handle.onpointerup = (e) => {
+    if (x !== undefined) {
+      x = undefined;
+      apply();
+      e.preventDefault();
+    }
+  };
+  handle.onpointercancel = () => {
+    x = undefined;
+    input.value = String(value);
+  };
+  wrap.append(handle, input);
+  return wrap;
+}
+export type Edit = (title: string, change: (d: Layout) => void) => void;
+export function properties(panel: HTMLElement, project: GameProject, doc: Layout, n: Item, edit: Edit) {
+  function change(title: string, update: (target: Item, d: Layout) => void) {
+    edit(title, (d) =>
+      update(
+        nodes(d).find((m) => m.id === n.id)!,
+        d,
+      ),
+    );
+  }
+  const count = subtree(doc, new Set([n.id])).length - 1;
+  panel.append(
+    textField('Name', label(n), (v) => change('Rename object', (m) => (m.name = v))),
+    make('h3', 'Transform'),
+    make(
+      'small',
+      count
+        ? 'Also moves ' + count + ' nested objects.'
+        : n.parent
+          ? 'Relative to its parent.'
+          : 'World coordinates in metres.',
+    ),
+  );
+  for (const key of ['position', 'rotation', 'scale'] as const) {
+    const angle = key === 'rotation';
+    const values = angle
+      ? (new T.Euler().setFromQuaternion(new T.Quaternion().fromArray(n.rotation)).toArray().slice(0, 3) as number[])
+      : n[key];
+    const name = key[0].toUpperCase() + key.slice(1);
+    panel.append(
+      make('p', name + (angle ? ' · degrees' : '')),
+      line(
+        ...values.map((v, i) =>
+          numberField(
+            name + ' ' + 'XYZ'[i],
+            angle ? T.MathUtils.radToDeg(v) : v,
+            (next) =>
+              change('Change ' + key, (m) => {
+                if (angle) {
+                  const e = new T.Euler().setFromQuaternion(new T.Quaternion().fromArray(m.rotation));
+                  e[(['x', 'y', 'z'] as const)[i]] = T.MathUtils.degToRad(next);
+                  m.rotation = new T.Quaternion().setFromEuler(e).toArray();
+                } else m[key][i] = next;
+              }),
+            angle ? 1 : 0.1,
+            key === 'scale' ? 0.01 : undefined,
+            undefined,
+            'XYZ'[i],
+          ),
+        ),
+      ),
+    );
+  }
+  if (n.parent === null && !n.light) {
+    panel.append(
+      make('h3', 'Handling'),
+      choice(
+        'Vehicle preset',
+        [['', 'No driver'], ...Object.values(VEHICLE_ARCHETYPE_SPECS).map((v) => [v.id, v.label] as [string, string])],
+        n.drive?.preset ?? '',
+        (v) =>
+          change('Change vehicle', (m) => {
+            if (v) m.drive = { preset: v as Drive['preset'], grip: m.drive?.grip ?? 1 };
+            else delete m.drive;
+          }),
+      ),
+    );
+    if (n.drive) {
+      const tuning = spec(n.drive);
+      panel.append(
+        numberField(
+          'Grip',
+          n.drive.grip,
+          (v) => change('Tune grip', (m) => (m.drive!.grip = v)),
+          0.01,
+          ...HANDLING_GRIP_RANGE,
+        ),
+        make(
+          'p',
+          'Grip changes cornering and drift for this vehicle. Limit ' +
+            tuning.latAccel.toFixed(1) +
+            ' m/s² · top speed ' +
+            Math.round(tuning.maxSpeed * 3.6) +
+            ' km/h.',
+        ),
+      );
+    }
+  }
+  if (!n.group && !n.model) {
+    const input = make('input');
+    input.type = 'color';
+    input.value = (n.light ?? n.surface).color;
+    const shared = nodes(doc).filter((m) => n.preset && n.preset === m.preset).length;
+    input.onchange = () =>
+      change('Change colour', (m, d) => {
+        if (m.light) m.light.color = input.value;
+        else
+          for (const other of nodes(d))
+            if (m === other || (m.preset && m.preset === other.preset)) other.surface.color = input.value;
+      });
+    panel.append(make('h3', n.light ? 'Light' : 'Surface'), field('Colour', input));
+    if (shared) panel.append(make('p', 'Shared by ' + shared + ' objects using ' + n.preset + '.'));
+    if (n.light)
+      panel.append(
+        numberField(
+          'Intensity',
+          n.light.intensity,
+          (v) => change('Change intensity', (m) => (m.light!.intensity = v)),
+          0.1,
+          0,
+        ),
+      );
+    else
+      for (const key of ['roughness', 'metalness'] as const)
+        panel.append(
+          numberField(
+            key,
+            n.surface[key],
+            (v) =>
+              change('Change ' + key, (m, d) => {
+                for (const other of nodes(d))
+                  if (m === other || (m.preset && m.preset === other.preset)) other.surface[key] = v;
+              }),
+            0.01,
+            0,
+            1,
+          ),
+        );
+  }
+  if (n.model) {
+    const options = Object.entries(project.manifest.assets)
+      .filter(([, a]) => a.kind === 'model')
+      .map(([id, a]) => [projectRef(a.kind, id), a.name] as [string, string]);
+    if (!options.some(([id]) => id === n.model)) options.unshift([n.model, 'Missing model']);
+    panel.append(choice('Model', options, n.model, (v) => change('Replace model', (m) => (m.model = v))));
+  }
+  if (!n.light && !n.prop && !n.group)
+    panel.append(
+      button(
+        n.collider ? 'Remove collider' : 'Add collider',
+        () =>
+          change('Change collision', (m) => {
+            if (m.collider) delete m.collider;
+            else m.collider = { size: [1, 1, 1], offset: [0, 0, 0] };
+          }),
+        '',
+        'subtle',
+      ),
+    );
+}
