@@ -2,6 +2,8 @@
 
 Start the showcase with `npm run dev` and open `/studio/home.html`. Make a project and choose **Edit in Studio**, or choose **Edit** beside a saved project. The project name opens file management, export, recovery and conflict resolution. The Fresnel mark goes home.
 
+The **＋** beside the document picker also opens [Fleet workshop and component scenes](components.md#try-the-fleet-in-studio) and the [HUD and menu designer](studio-ui.md).
+
 ## Try the handling loop
 
 1. From an empty project choose **Create test track**. The plus beside the document picker offers the same track, a blank scene and a nine-tile world.
