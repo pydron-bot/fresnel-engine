@@ -14,6 +14,7 @@
 - `WorldLift` draws a flat game's world as land in relief: roads, buildings, cars and people stand on hills, while the rules stay flat.
 - `addPowerCut`, `setPowerCut` and `powerAt` switch off lamps, windows and signs in part of a city.
 - Instanced meshes share their shader builds on both renderers, and a depth pass is built without lights, so a detailed city compiles far fewer programs.
+- Taking a prefab apart keeps its parts in the order they stood in, also when another copy was taken apart there before (experimental components).
 - WebGL 2: a lost context during a change of map is noticed, and a mesh's matrices are freed with the mesh.
 - The picture comparison is stricter for city streets, on every tier.
 
