@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 10 · starting · feat/studio-motion
+
+Base 5effced2 with 4957f608 merged. RC69 has its own finish crossing fix that also handles rotation. Kept that implementation and both regression sets. The earlier branches stay unchanged.
+
+I will use model setups keyed by source asset, with a dry run for each replacement and one checked commit after review. Old models get a setup at that point. A motion document will drive the preview, a component scene in Play and the published game through the same animation code. Start with a small editable walking scene and a seat point on a replaceable bench, plus tools to build another graph, set conditions, preview a transition and bring in clips. The report here will include local checks, limits and phone and desktop views.
+
 ## Job 9 · finished · feat/learning
 
 **Land after 5e8ed6d5.** [Reference guide](learning.md) · [tutorial](first-release.md) · [desktop](studio-proof/learn-desktop.png) · [phone search](studio-proof/learn-results.png) · [entry](studio-proof/learn-detail.png) · [game](studio-proof/learn-trail.png).
