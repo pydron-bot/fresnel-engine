@@ -4185,7 +4185,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   let eventHeli: { x: number; y: number; z: number; yaw: number; pitch: number; bank: number; rotor: number } | null = null;
   const eventMoment = { weekday: 0, raining: 0, lightning: 0, radio: false, held: false };
   let lastHour = clock.hour;
-  const onDuty = (): boolean => lightsOut?.active === true || missionEngine.activeJob !== null || activeRaceIdx >= 0 || sideJobs.taxiActive || sideJobs.serviceRole !== 'none' || chaosRun.active || frenzyEngine.active !== null;
+  /** At a job, a race or side work other than Lights Out. */
+  const elsewhereOnDuty = (): boolean => missionEngine.activeJob !== null || activeRaceIdx >= 0 || sideJobs.taxiActive || sideJobs.serviceRole !== 'none' || chaosRun.active || frenzyEngine.active !== null;
+  const onDuty = (): boolean => lightsOut?.active === true || elsewhereOnDuty();
   const eventAreaAt = (x: number, z: number): string => areaTitle(city.areaMap.lookup(x, z).name || currentMapMeta.name);
   /** Animals an event has now. */
   const eventBeasts = new Set<(typeof wildlife.animals)[number]>();
@@ -5269,7 +5271,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const crewVan = new CrewVan(traffic);
   const lightsOut = powerGrid && new LightsOutController({
     powerGrid,
-    getHour: () => clock.hour,
+    getHour: () => clock.bound,
     setHour: (hour, now) => {
       if (now) clock.set(hour);
       else clock.slewTo(hour, 3);
@@ -5324,8 +5326,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     },
     onSpawnCrewVan: (round) => crewVan.start(round, onFoot ? player.position : car.position),
     onStepCrewVan: () => {
-      const stopped = crewVan.step(), v = crewVan.car;
-      return v && { x: v.x, z: v.z, hp: crewVan.health, stopped };
+      const stopped = crewVan.step();
+      return { x: crewVan.at.x, z: crewVan.at.z, hp: crewVan.health, stopped };
     },
     onReleaseCrewVan: () => crewVan.release(),
   });
@@ -5339,6 +5341,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   }
   function startLightsOut(): void {
     if (!lightsOut) return;
+    if (elsewhereOnDuty()) {
+      showToast('Finish what you have started first, then start Lights Out');
+      return;
+    }
+    if (nightRun?.active) leaveNight();
     lightsOut.retry();
     radioAudio.playSting('go');
     showToast(controls.lastDevice === 'touch' ? 'Lights Out: your high beams come on in the dark' : 'Lights Out: your high beams come on in the dark, L switches them');
@@ -5346,7 +5353,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   /** Each step: the job itself, and where it sends them. Anything else begun meanwhile ends it. */
   function stepLightsOut(dt: number, x: number, z: number): void {
     if (!lightsOut?.active) return;
-    if (missionEngine.activeJob || activeRaceIdx >= 0 || sideJobs.taxiActive || sideJobs.serviceRole !== 'none' || chaosRun.active || frenzyEngine.active) {
+    if (elsewhereOnDuty()) {
       lightsOut.cleanup('left');
       showToast('Lights Out is off. Answer a payphone at night to try again');
       return;
@@ -5650,6 +5657,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         addHeat(0.18, false, 'Grand Theft Auto', 'carTheft');
       }
       events.took(ag);
+      crewVan.took(ag);
       if (wasParked) {
         // A map's own (Northridge's snowmobiles) leaves the world: the player has it now.
         traffic.takeParked(ag, player.position.x, player.position.z, 62, 138);

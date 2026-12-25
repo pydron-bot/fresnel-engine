@@ -276,6 +276,11 @@ export class TimeOfDay {
     this.slewDur = seconds;
   }
 
+  /** The hour a glide is bound for; the hour it is when none is under way. */
+  get bound(): number {
+    return this.slewDur > 0 ? wrapHour(this.slewFrom + this.slewSpan) : this.hour;
+  }
+
   /** Is a glide in progress? */
   get slewing(): boolean {
     return this.slewDur > 0;

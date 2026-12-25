@@ -491,6 +491,9 @@ export class CurbsidePhase6World {
       this.buildWater(f.tier);
     }
     const w = this.water!, k = this.wakes!;
+    // The next place, built behind this one, has pointed the water at its own.
+    if (islandWake.tex.value !== w.texture) useIslandWake(w.texture, w.span, w.res);
+    if (islandWake.foam.value !== k.field.texture) useIslandFoam(k.field.texture, WAKE_SPAN);
     if (f.dt > 0) {
       w.step(f.dt, f.focusX, f.focusZ, this.bodies);
       if ((this.lookAgain -= f.dt) <= 0) {

@@ -1,6 +1,9 @@
 import * as THREE from 'three/webgpu';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
 import type { TrafficAgent } from '../src/ai/traffic';
+import { RoadGraph, TrafficSystem } from '../src/kits/urban';
+import { CURBSIDE_CITY_TRAFFIC } from '../examples/curbside-city/trafficProfile';
 import { addWorldLight, headlightMode, setCityGlow, setHeadlightMode, worldLight } from '../src/world/worldLight';
 import { HeadlightShadow } from '../src/world/headlightShadow';
 import { BlackoutLook } from '../examples/curbside-city/blackoutLook';
@@ -220,10 +223,23 @@ describe('the van without lights', () => {
     expect([crew.car, van.sceneLocked, ended()]).toEqual([null, false, 1]);
   });
 
-  it('counts as stopped when the player drives off in it', () => {
-    const { crew, van } = town(['van']);
-    crew.start(CITY_SUBSTATIONS, { x: 0, z: 0 });
-    van.away = true;
-    expect(crew.step()).toBe(true);
+  it('counts as stopped when the player drives off in it, and the town has an ordinary car back', () => {
+    const map = JSON.parse(readFileSync('examples/public/assets/curbside/maps/city.json', 'utf8'));
+    const traffic = new TrafficSystem(new THREE.Scene(), RoadGraph.fromNetwork(map.roads.nodes, map.roads.edges), 40, () => 0, { seed: 5, profile: CURBSIDE_CITY_TRAFFIC });
+    for (const told of [true, false]) {
+      const crew = new CrewVan(traffic);
+      expect(crew.start(CITY_SUBSTATIONS, { x: 0, z: 0 })).toBe(true);
+      const van = crew.car!;
+      expect(crew.step()).toBe(false);
+      const was = { ...crew.at };
+      if (told) crew.took(van);
+      // Its agent comes back at once, on another road.
+      traffic.takeAgent(van, van.x, van.z, 64, 132);
+      expect(van.away).toBeFalsy();
+      expect(crew.step()).toBe(true);
+      expect([crew.car, crew.health, crew.at]).toEqual([null, 0, was]);
+      expect([van.lightsOut, van.sceneLocked]).toEqual([false, false]);
+      crew.release();
+    }
   });
 });

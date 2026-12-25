@@ -26,6 +26,8 @@ export class CrewVan {
   private round: readonly Spot[] = [];
   private to = 0;
   private stopped = false;
+  /** Where it was last seen. */
+  readonly at: Spot = { x: 0, z: 0 };
 
   constructor(private readonly traffic: Pick<TrafficSystem, 'dispatch' | 'redirect' | 'endCall' | 'updateAgentPaint'>) {}
 
@@ -40,6 +42,8 @@ export class CrewVan {
         this.round = round;
         this.to = i;
         this.stopped = false;
+        this.at.x = a.x;
+        this.at.z = a.z;
         a.lightsOut = true;
         a.maxSpeed = TOP;
         this.traffic.updateAgentPaint(a, PAINT);
@@ -60,13 +64,19 @@ export class CrewVan {
   /** Drive on. True once it is beaten: it stands where it is, hazards on. */
   step(): boolean {
     const a = this.car;
-    if (!a) return true;
-    if (this.stopped) return true;
+    if (!a || this.stopped) return true;
+    // Taken by somebody: its agent is another car of the town's by now, and somewhere else.
+    if (a.away || !a.call) {
+      this.took(a);
+      return true;
+    }
+    this.at.x = a.x;
+    this.at.z = a.z;
     if (this.health <= 0) {
       this.stopped = true;
       a.speed = 0;
       a.lightsOut = false;
-      if (!a.away && !a.wrecked) {
+      if (!a.wrecked) {
         a.sceneLocked = true;
         a.hazards = true;
       }
@@ -81,6 +91,14 @@ export class CrewVan {
       if (this.traffic.redirect(a, this.round[next].x, this.round[next].z, 0, 40)) this.to = next;
     }
     return false;
+  }
+
+  /** Somebody else is at the wheel of car `a` now: if it is the van, that is the end of it. Call it before the town has its agent back. */
+  took(a: TrafficAgent): void {
+    if (a !== this.car) return;
+    this.car = null;
+    a.lightsOut = false;
+    a.sceneLocked = false;
   }
 
   /** Back to being one of the town's. */

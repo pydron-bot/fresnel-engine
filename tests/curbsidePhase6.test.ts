@@ -337,6 +337,21 @@ describe('Bodies on the water', () => {
     expect(islandWake.foamOn.value).toBe(1);
     world.dispose();
   });
+
+  it('the water shows the wakes of the place being played, not of the next one built behind it', () => {
+    const at = { mapId: 'lowkey', seed: 1, tier: 'phone', particles: new CountingFx(), waterAt: (x: number) => sea(x) } as const;
+    const frame = (w: CurbsidePhase6World): void => w.frame({ dt: 1 / 60, time: 1, night: 0, tier: 'phone', particleScale: 1, view, focusX: 15, focusZ: 0, windX: 0, windZ: 0 });
+    const here = new CurbsidePhase6World(at);
+    frame(here);
+    const next = new CurbsidePhase6World(at);
+    frame(here);
+    expect([islandWake.tex.value, islandWake.foam.value]).toEqual([here.water!.texture, here.wakes!.field.texture]);
+    // They turned back: it is let go of, and the water stays theirs.
+    next.dispose();
+    frame(here);
+    expect(islandWake.foam.value).toBe(here.wakes!.field.texture);
+    here.dispose();
+  });
 });
 
 describe('Bodies on a bridge are on the road, not in the water (6.14.1)', () => {

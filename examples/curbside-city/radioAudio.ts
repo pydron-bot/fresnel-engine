@@ -57,6 +57,8 @@ export interface MusicMix {
 const WRITTEN = 0.8;
 /** How far the music as a whole comes up for the slider: at its usual 0.42 it sits under the effects. */
 const MUSIC = 1.7;
+/** The hiss on the air while the city has no power. */
+const STATIC_LEVEL = 0.04;
 /** Metres and seconds the radio of a car just left is heard for. */
 const PARKED_FAR = 26, PARKED_LONG = 40;
 
@@ -179,7 +181,8 @@ export class CurbsideAudioController {
     bp.frequency.value = 1850;
     bp.Q.value = 1.1;
     this.staticGain = context.createGain();
-    this.staticGain.gain.value = 0;
+    // (A job can begin before the page may make a sound.)
+    this.staticGain.gain.value = this.blackout ? STATIC_LEVEL : 0;
     src.connect(bp).connect(this.staticGain).connect(mixer.channel('effects'));
     src.start();
     this.staticSrc = src;
@@ -410,7 +413,7 @@ export class CurbsideAudioController {
       }
     }
     if (this.staticGain) {
-      this.staticGain.gain.setTargetAtTime(active && !this.muted ? 0.04 : 0, now, 0.35);
+      this.staticGain.gain.setTargetAtTime(active ? STATIC_LEVEL : 0, now, 0.35);
     }
   }
 
@@ -520,7 +523,6 @@ export class CurbsideAudioController {
     for (const m of [this.score, this.radio, this.menu, this.mixer]) m?.dispose();
     this.sirenOsc = this.rotorOsc = this.humOsc = this.staticSrc = null;
     this.sirenGain = this.rotorGain = this.humGain = this.staticGain = null;
-    this.blackout = false;
     this.score = this.menu = null;
     this.radio = null;
     this.mixer = null;
