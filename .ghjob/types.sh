@@ -1,0 +1,1 @@
+npm run -s typecheck && npm run -s api && node scripts/codemod-7.0/build-map.mjs && git status --short -- scripts/api scripts/codemod-7.0 && git diff --exit-code -- scripts/api scripts/codemod-7.0 && npm run -s build && npm run -s test:package
