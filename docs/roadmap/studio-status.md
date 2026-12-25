@@ -1,6 +1,6 @@
 # Studio work log
 
-## Job 9 · learning checks passed, Studio and full suite running · feat/learning
+## Job 9 · finished · feat/learning
 
 **Land after 5e8ed6d5.** [Reference guide](learning.md) · [tutorial](first-release.md) · [desktop](studio-proof/learn-desktop.png) · [phone search](studio-proof/learn-results.png) · [entry](studio-proof/learn-detail.png) · [game](studio-proof/learn-trail.png).
 
@@ -8,7 +8,7 @@
 
 **Coverage** — 3,360 exports on ten import paths, counting re-exports on each path. 720 are experimental. Of 2,640 supported entries, 1,520 have compiled and executed TypeScript snippets, 435 use browser examples and 685 point to test cases in 165 files. The catalog resolves direct calls, constructors and factories with the TypeScript checker. The reference and test read the same tutorial. The learning check joins the existing Studio matrix. No workflow was dispatched.
 
-**Local checks** — Typecheck, package, library, site and Studio builds passed. The final `npm run test:learning` passed with 94 standalone browser examples and the typed examples above. It packed the library, installed it with Three.js in an empty folder, built a 1,564,091-byte PWA, served it under `/trail/` and played through the finish offline by touch. Search showed results in 203 ms on localhost with a 113,244-byte gzipped index. Phone touch, landscape, desktop keyboard search, filters, deep links and fresh entry loads after disconnect passed. I checked the screenshots. Software Chromium only. Times describe this host.
+**Local checks** — Typecheck, package checks, library, site and Studio builds passed. All 18 Studio scripts passed. The full suite passed across 436 files with 3,993 tests passed and one existing skip in 856 s. The final `npm run test:learning` passed with 94 standalone browser examples and the typed examples above. It packed the library, installed it with Three.js in an empty folder, built a 1,564,091-byte PWA, served it under `/trail/` and played through the finish offline by touch. Search showed results in 203 ms on localhost with a 113,244-byte gzipped index. Phone touch, landscape, desktop keyboard search, filters, deep links and fresh entry loads after disconnect passed. I checked the screenshots. Software Chromium only. Times describe this host.
 
 **Limits** — Search uses names, paths, kind, status and the start of the description. Detailed pages load by entry point. The reader caches text, including examples, on HTTPS or localhost. To execute code, install the dependencies and use the displayed command. Examples drawn from tests need the whole fixture. Some type demos select valid keys for an inspector. Limits include shared module constraints. Constructing a shader graph cannot establish rendering quality or timing on a phone. Project authoring in the tutorial is experimental. Publication writes local files and leaves hosting to the author.
 
