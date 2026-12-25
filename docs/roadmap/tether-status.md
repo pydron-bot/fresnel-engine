@@ -2,6 +2,35 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-25 — Job 43: `feat/curbside-sea` (`1c2e3013`) — Plants verified solid, phone storm wash, grey-green storm, pier collar channel, `52 m` sky dome, GLSL aurora fix, steady WebGL 2 & dry causeway crossings
+
+Merged **`origin/main`** (`77c93d57`, Curbside `0.100.0` / `9.0.0-rc.65`) cleanly (`2a2ff7cd`). Shared `src/` changes kept in their own separate commit (`11b1ed56`). Note: `origin/main` is still `9.0.0-rc.65`; will re-merge once `0.101.0` lands.
+
+### Commits (`feat/curbside-sea`)
+- **`2a2ff7cd`**: merged `origin/main` (`77c93d57`).
+- **`11b1ed56`** (shared `src/world/worldLight.ts`, `src/webgpu/water/stormSea.ts`):
+  - Reverted only `.level(0)` on `worldLight.noise.sample(...)` (commit `bfb6abc7` emitted GLSL `textureLod(...)` instead of `texture(...)`, causing untouched `tests/curbsideNightSky.test.ts` GLSL regex to count `2` instead of `3`; puddle-mask early-out kept). `curbsideNightSky` passes **11/11** on both WGSL and GLSL untouched.
+  - Added opt-in `collarAt` (`coastTexture.b`) for piling/rock foam without raising seabed depth under piers, and opt-in `deckMaskAt` (`coastTexture.a`) depressing waves to `y = -0.24 m` beneath low flat causeways/bridges (`y ≈ 0.04 m`) so the hardware depth buffer clips cleanly along the white curb (zero extra memory or texture taps; Storm Rescue defaults untouched).
+  - Softened `softShore` beach surf: capped below solid opaque `core`, widened organic `raggedEdge`, added `drainBreak` modulation.
+- **`5a7cce2e`** (`examples/curbside-city/curbsideSea.ts`, `examples/curbside-city/island/sky.ts`):
+  - Switched piling collars to `collarAt` (zero pale sandbank halo under deep piers).
+  - Added `causewayDeckMask` covering low over-water roads (`deck === null || deck.height < 1.8`).
+  - Smoothly eased storm palette toward moody dark slate grey-green (`STORM_DEEP`, `STORM_SCATTER`, `STORM_BOTTOM`) and lowered sun intensity as `seaState` rises. Reduced surge `2.4 → 1.25 m`.
+  - Lowered `HIDDEN_BELOW` from `-0.1` to `-0.55` in `island/sky.ts` so `52 m` aerial/jump/helicopter views keep the sky dome drawn on both WebGPU and WebGL 2.
+- **`1c2e3013`** (`docs/benchmarks/curbside-sea-shots/`): updated `README.md` + 3 inspected WebP sheets (`j43_fixes_sheet.webp`, `j43_plants_solid_series.webp`, `j43_crossings_dry.webp`).
+
+### Quadro P1000 verification (all `0` compiles in play, `0` errors)
+- **Item #1 (plants popping):** verified unmodified in-game play holds foliage completely constant across all 6 Low Key storm frames (`cover: 2055, draws: 27, tris: 20396`); the Job 42 flicker was caused by `eval_j42_final.mjs`'s camera override running behind `foliage.update`.
+- **Item #2 (phone storm):** `7.7 ms` (`diffP50: +1.0 ms`; Round 1: `6.3 ms`, `diffP50: −0.4 ms`), `93` draws (`≤165`), `72.2k` tris (`≤310k`), `130–141 fps`, broken-up lacy wash draining on dark wet sand.
+- **Item #3 (storm colour):** grey-green moody water under grey storm sky (`j43_fixes_sheet.webp`, `39 fps`).
+- **Item #4 (pier end):** deep clear turquoise water right under the pier with white collar foam round pilings; both moored boats (speedboat + police launch) sit dry inside.
+- **Item #5 (`52 m` aerial):** black strip completely gone on WebGPU (`47 fps`) and WebGL 2 (`56 fps`).
+- **Item #6 (`curbsideNightSky` + stars):** `tests/curbsideNightSky.test.ts` passes **11/11** on WGSL & GLSL; normal night stars balanced. *(Honest note: `powerGrid.failAll(0, 0, 5000)` did not complete sweeping before the `900 ms` test screenshot, so blackout star shot wasn't fully dark.)*
+- **Item #7 (Low Key `high` WebGL 2, 2×80 paired runs, 24 warmup):** Run 1 `22.5 vs 22.7 ms` (`diffP50: +0.2 ms`, R1 `−0.7 ms`), Run 2 `22.0 vs 21.8 ms` (`diffP50: +0.8 ms`, R1 `+0.5 ms`), `0` errors. Earlier `+4.2 ms` was startup jitter.
+- **Item #8 (causeway crossings):** first live drive caught waves flooding straight over flat `y ≈ 0.04 m` causeways on **City → Port Sterling** and **Skyway → Palmera**; fixed via `deckMaskAt` (`coastTexture.a`). Re-verified bone-dry asphalt with razor-sharp white curbs, `seaCount: 1, seaY: 0`, `0` errors across all 5 crossings (`City → Sterling` day/night, `Skyway → Palmera` day/night, `Low Key → Palmera` day). *(Starting **Job 44** on `feat/curbside-gpu` next!)*
+
+---
+
 ## 2026-12-25 — Job 42: `feat/curbside-sea` (`9e9448e3`) — Sea second pass: soft sand beaches, `NO_DEPTH` cost fix (`≤ 0.8 ms`), storm swell/spray, Storm Rescue side-by-side & merged `feat/curbside-boats`
 
 Merged **`origin/wip/curbside-rel`** (`78c88ac1` -> `66f920d2`) and **`origin/feat/curbside-boats`** (`a3bb2302` -> `19004d23`, visible steerable boats: `rescue`, `speedboat`, `jetski`, `fishing`, `police`). Shared `src/webgpu/water/stormSea.ts` changes kept in their own separate commit (`d6019bcc`), all opt-in so Storm Rescue defaults are unchanged. Left `feat/blackout` untouched as requested. No pushes to `main`, `feat/blackout`, `feat/curbside-boats`, or `wip/*`; no version bumps or `CHANGELOG.md` edits.
