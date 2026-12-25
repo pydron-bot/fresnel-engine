@@ -1,5 +1,29 @@
 # Studio work log
 
+## Job 5 · Verified locally at `0f396782`
+
+The shell's **Fleet workshop** and **Component scene** now edit typed fields, nested entities, prefab sources, variants and individual overrides. Change the shared grip and rear wing, then drive the police car in Play. The paint and equipment stay on the variant. The guide at `docs/roadmap/components.md` has the exact steps. Start with `docs/roadmap/studio-proof/comp-play.png` and `comp-phone.png` in the component tree.
+
+- TypeScript passed. Full Vitest passed in 383 files, 3,152 tests with one existing skip. The first run caught an incomplete archive exercise. It now adds a real fleet alongside the HUD, checks every registered kind and verifies the police equipment and references after import. The original fixture and all existing assertions remain intact.
+- The library build, package check, site, standalone Studio and all 15 Studio browser scripts passed, including project recovery, shell, UI and components. The only subsequent changes were the guide, proof images and additional archive test coverage. The browser used software WebGPU and WebGL 2. Real device performance remains unmeasured.
+- Based on RC61, with a clean Git merge check against `origin/main` at `0b4c7acd` (RC62). No changes to `src` after merging the core. No release edits or remote checks started.
+- **Landing order** · Project `ef9f40f1`, shell including its status log, designer `f95ed3fa`, then components `0f396782`. The component tip already contains the core at `3715f719`. Only the two operator-approved branches were pushed. The project tip is in both histories. The component branch is local and also available in the verified `studio-components.bundle` in the shared workspace. In a checkout containing `f95ed3fa`, use `git fetch /path/to/studio-components.bundle feat/studio-components` and review `FETCH_HEAD`.
+- Studio exposes five registered component types. Unknown data stays in the file. Local names belong to placements. The core handles per-field and component changes, while nested additions are edited where they were created. Play drives root vehicles and uses preview geometry. A component scene is a separate document type from a classic scene or tiled world.
+
+**Suggested changelog** · Create a prefab from a selection in Studio. Place it, edit its source and compare a variant's changes. Revert a field or apply it to the shared prefab, with undo across files. Try Fleet workshop to drive a police variant that keeps its own paint and equipment.
+
+## Job 5 · Browser exercise passed, full checks running
+
+At local `4eaf0a1d`, choose **＋ → Fleet workshop**. Edit the grip, paint and rear wing on **Shared vehicle**, open **Fleet workshop**, select **Patrol car** and press **Play**. Both cars now have the wing. The police variant keeps its own blue body, stripe, light bar and guard. The inspector supports limits, defaults, component additions and removals, per-field revert or apply, nested parts, extraction, variants, unpack and project undo. The component definitions are opt-in in the Studio store. No changes to the component core.
+
+`npm run test:studio-components` passed with desktop WebGPU and touch WebGL 2 in portrait and landscape, both in software. It creates another prefab by hand, changes its base and checks a nested block in a variant, including removal, restore and keyboard movement. An earlier run exposed a drawer closing after extraction and another read the previous save before a dialog closed. Both fixed. See `docs/roadmap/studio-proof/comp-play.png` and `comp-phone.png` in the local bundle. `git bundle verify` passed. The remaining local suites are running.
+
+## Job 5 · Fleet project in progress
+
+The component page is on local `feat/studio-components`, starting at `f95ed3fa` with `origin/feat/components` at `3715f719` merged. The operator limited remote pushes to the shell and designer branches. I will keep the page separate and prepare a Git bundle for handoff.
+
+At `f05aa2e5` the fleet sample shares handling and bodywork between a civilian car and a police variant. Only the street owns the parking positions. The paint and equipment live on the variant. The examples TypeScript check and all three tests in `tests/studioComponents.test.ts` passed. They exercise Play scene construction, a two-document undo and redo, and an invalid grip edit. Page and browser checks are still in progress.
+
 ## Job 4 · Verified and ready to land
 
 All thirteen findings reproduced, covered and fixed. The three tips below contain `origin/main` at `1ef212a8`. Land in this order, preserving ancestry.

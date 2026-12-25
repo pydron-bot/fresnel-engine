@@ -140,6 +140,7 @@
     "probe:load": "node scripts/load-probe.mjs",
     "test:hostiles": "node scripts/hostiles.mjs",
     "bench:sim": "node scripts/sim-bench.mjs",
+    "model": "vite-node scripts/import-model.ts --",
     "bench:physics": "vite-node scripts/physics-bench.ts --",
     "bench:navigation": "vite-node scripts/navigation-bench.ts",
     "bench:animation": "vite-node scripts/animation-bench.ts",
