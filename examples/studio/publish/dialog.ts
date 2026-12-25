@@ -76,7 +76,8 @@ export async function publish(project: GameProject, repair: (ref: ProjectRef) =>
       size(bytes) +
       ' of project content · ' +
       game.skipped +
-      ' unused files left out. Nothing is uploaded.',
+      (game.skipped === 1 ? ' unused file' : ' unused files') +
+      ' left out. Nothing is uploaded.',
     [
       ...[...presets, ...studioExtensions.map((e) => e.output)].map((p) => ({
         label: p.label,

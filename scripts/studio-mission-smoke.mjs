@@ -166,6 +166,32 @@ try {
   assert.ok((await saved()).pawn.z < after.pawn.z);
   console.log('Kept without being asked at', (await saved()).pawn.z);
 
+  // Turned while it is paused, and then the browser takes the graphics away: the picture keeps its shape, the player is
+  // told, and the walk so far is there after a reload.
+  await act('Resume checkpoint');
+  await mode('play');
+  await act('Pause');
+  await page.setViewportSize({ width: 760, height: 390 });
+  await page.waitForFunction(() => {
+    const c = document.querySelector('canvas');
+    return Math.abs(c.width / c.height - 760 / 390) < 0.01;
+  });
+  await page.setViewportSize({ width: 390, height: 760 });
+  await act('Continue');
+  const kept = await saved();
+  await page.keyboard.down('ArrowUp');
+  await page.waitForTimeout(400);
+  await page.keyboard.up('ArrowUp');
+  await page.evaluate(() => document.querySelector('canvas').getContext('webgl2').getExtension('WEBGL_lose_context').loseContext());
+  await page.getByText('The browser stopped the graphics.').waitFor();
+  const lost = errors.splice(0);
+  assert.ok(lost.length === 1 && lost[0].includes('Device Lost'), lost.join());
+  assert.ok(await page.getByRole('button', { name: 'Resume checkpoint' }).isHidden());
+  await Promise.all([page.waitForEvent('load'), act('Try again')]);
+  await page.getByRole('button', { name: 'Resume checkpoint' }).waitFor();
+  assert.ok((await saved()).pawn.z < kept.pawn.z);
+  console.log('Lost the graphics and kept the walk');
+
   // The same mission, changed since: its checkpoint no longer fits, and the player is told. No sound here, a gamepad.
   writeFileSync(join(work, 'changed.html'), readFileSync(join(work, 'game.html'), 'utf8').replace(/"revision":"[^"]+"/, '"revision":"changed"'));
   const other = await context.newPage();

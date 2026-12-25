@@ -82,8 +82,9 @@ export async function missions(project: GameProject, existing?: string) {
   await editMission(project, id);
 }
 async function editMission(project: GameProject, id: string) {
+  /** The mission and what is written back with it. The scene is only read, so it may be edited in another tab meanwhile. */
   const linkedHashes = async () => {
-    const refs = findProjectRefs(await project.read(id));
+    const refs = findProjectRefs(await project.read(id)).filter(({ ref }) => parseProjectRef(ref)!.kind !== 'scene');
     const { assets, documents } = project.manifest;
     return [id, ...refs.map(({ ref }) => parseProjectRef(ref)!.id)]
       .map((key) => (documents[key] ?? assets[key])?.hash)

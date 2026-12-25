@@ -29,6 +29,8 @@ export interface Direction {
 
 /** Whole numbers for a display, and the exact place and time beside them. */
 export type Report = (values: Record<string, number>, at: { x: number; z: number; seconds: number }) => void;
+/** The browser took the graphics away, as a phone may while a game is out of sight. Only a fresh page gets them back. */
+export const GRAPHICS_LOST = 'The browser stopped the graphics. Load the page again.';
 type Log = (message: string, id?: string, level?: 'error' | 'warning' | 'info') => void;
 const sky = () => {
   const scene = new T.Scene();
@@ -54,6 +56,11 @@ export async function viewport(
   });
   await renderer.init();
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+  const lost = renderer.onDeviceLost;
+  renderer.onDeviceLost = (info) => {
+    lost.call(renderer, info);
+    log(GRAPHICS_LOST, undefined, 'error');
+  };
   const backend = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL 2';
   const scene = sky(),
     camera = new T.PerspectiveCamera(44, 1, 0.05, 900);
@@ -391,10 +398,12 @@ export async function viewport(
     if (fired && before !== fired.size) for (const id of [...fired].slice(before)) log('Rule triggered · ' + id, id);
   }
   function render(time: number) {
-    if (paused || (!dirty && activeScene === scene)) return;
+    const resized = width !== canvas.clientWidth || height !== canvas.clientHeight;
+    // A phone turned round while the game is paused still gets its picture in the new shape.
+    if (paused ? !resized : !dirty && activeScene === scene) return;
     dirty = false;
     if (canvas.clientWidth === 0 || canvas.clientHeight === 0) return;
-    if (width !== canvas.clientWidth || height !== canvas.clientHeight) {
+    if (resized) {
       width = canvas.clientWidth;
       height = canvas.clientHeight;
       renderer.setSize(width, height, false);
@@ -403,7 +412,7 @@ export async function viewport(
       activeCamera.aspect = width / height;
       activeCamera.updateProjectionMatrix();
     }
-    if (activeScene !== scene) {
+    if (activeScene !== scene && !paused) {
       acc += Math.min(0.2, (time - last) / 1000);
       last = time;
       while (acc >= 1 / 60) {

@@ -48,7 +48,7 @@ export function createMission(
     focus: () => void;
     end: (message: string) => void;
   },
-): Direction & { music: (enabled: boolean) => void; toggle: () => void } {
+): Direction & { music: (enabled: boolean) => void; toggle: () => void; keep: () => void } {
   const { mission } = data;
   const root = tag('div'),
     style = tag('style', css),
@@ -92,8 +92,11 @@ export function createMission(
     details.textContent = notice;
   }
   // A phone may end a game that is out of sight, and says nothing before it does.
+  const keep = () => {
+    if (session.mode === 'play') store();
+  };
   const away = () => {
-    if (document.visibilityState === 'hidden' && session.mode === 'play') store();
+    if (document.visibilityState === 'hidden') keep();
   };
   // Its line grows and shrinks with the objective, and the scene's displays make room for it.
   const fit = new ResizeObserver(() => host.controls(root.dataset.mode !== 'play'));
@@ -204,6 +207,7 @@ export function createMission(
       draw();
     },
     toggle,
+    keep,
     music(value) {
       enabled = value;
       levels();

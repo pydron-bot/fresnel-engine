@@ -3,7 +3,7 @@ import { tileAt, tileKey } from '../../../src/experimental/worldTiles';
 import { mountHud } from '../../../src/ui/hudRuntime';
 import { SceneMusic } from '../../../tools/editor/music/playback';
 import { nodes } from '../shell/document';
-import { viewport, type Report } from '../shell/viewport';
+import { GRAPHICS_LOST, viewport, type Report } from '../shell/viewport';
 import { createMission, checkpoint } from '../mission/runtime';
 declare const __STUDIO_MISSION__: boolean;
 import { installable } from './app';
@@ -24,7 +24,7 @@ function failed(e: unknown) {
   tag.textContent = 'COULD NOT PLAY';
   hint.textContent = e instanceof Error ? e.message : String(e);
   start.hidden = false;
-  const simpler = !new URLSearchParams(location.search).has('backend');
+  const simpler = e !== GRAPHICS_LOST && !new URLSearchParams(location.search).has('backend');
   start.textContent = simpler ? 'Try WebGL 2' : 'Try again';
   start.onclick = () => {
     if (!simpler) return location.reload();
@@ -156,7 +156,9 @@ async function boot() {
     button.onkeyup = button.onblur = () => press(false);
   }
   broken = (e) => {
+    if (e === GRAPHICS_LOST) director?.keep();
     end('PLAY STOPPED');
+    resume.hidden = true; // Nothing here can go on. The next page offers it.
     failed(e);
   };
   let from: Spot | undefined;
@@ -182,7 +184,7 @@ async function boot() {
     note.hidden = !stale;
     if (!save) return;
     resume.textContent = 'Resume checkpoint';
-    resume.style.marginTop = '8px';
+    resume.style.cssText = 'margin-top:8px;padding:0 22px;justify-self:center;min-width:180px';
     resume.onclick = () => begin(save);
     start.after(resume);
   }
