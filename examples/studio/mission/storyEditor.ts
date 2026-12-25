@@ -210,10 +210,23 @@ export async function stories(project: GameProject, existing?: string) {
         );
         if (c.when) {
           const w = c.when;
+          // Saves contain the exit's position, shared by every line with a reply in that slot.
+          const replies = new Map<number, string>();
+          for (const line of choices.get(c.mission)?.script.missions[0].story ?? [])
+            line.choices.forEach((reply, index) => {
+              if (reply.next !== null) return;
+              const other = replies.get(index + 1);
+              replies.set(index + 1, other ? other + ' / ' + reply.text : reply.text);
+            });
+          const exits = Array.from(replies, ([key, label]) => [String(key), label]);
+          if (w.test === 'reply' && !replies.has(w.value))
+            exits.unshift([String(w.value), 'Missing reply · edit mission']);
           group.append(
             row(
-              input(
-                w.test === 'reply' ? 'Reply number' : w.test === 'seconds' ? 'Seconds' : 'Total reward',
+              w.test === 'reply'
+                ? pick('Reply', String(w.value), exits, (v) => set((a) => (a.when!.value = Number(v))))
+                : input(
+                w.test === 'seconds' ? 'Seconds' : 'Total reward',
                 w.value,
                 (v) => set((a) => (a.when!.value = v)),
               ),
@@ -223,17 +236,10 @@ export async function stories(project: GameProject, existing?: string) {
             ),
           );
           const destination = (ref: MissionRef | null) => ref ? name(ref) : 'End story';
-          const match = w.test === 'reply' ? 'Reply ' + w.value
+          const match = w.test === 'reply' ? replies.get(w.value) ?? 'Missing reply'
             : w.test === 'seconds' ? 'At most ' + w.value + ' s' : 'At least ' + w.value + ' total reward';
           group.append(tag('small', match + ' → ' + destination(w.then) + ' · Otherwise → ' + destination(c.next)));
-          if (w.test === 'reply') {
-            const exits = choices
-              .get(c.mission)
-              ?.script.missions[0].story?.flatMap((line) =>
-                line.choices.flatMap((r, j) => (r.next === null ? [j + 1 + ' · ' + r.text] : [])),
-              );
-            group.append(tag('small', exits?.join('  /  ') || 'Add replies in Edit mission.'));
-          }
+          if (w.test === 'reply' && !replies.size) group.append(tag('small', 'Add replies in Edit mission.'));
         }
       } else group.append(tag('small', 'End of story'));
       group.append(

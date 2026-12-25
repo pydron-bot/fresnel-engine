@@ -83,7 +83,7 @@ export async function preview(project: GameProject, id: string, seconds: number)
   frame.srcdoc = await site.blob.text();
   dialog.append(
     frame,
-    button('Back to mission', () => dialog.close()),
+    button(game.mission.story ? 'Back to story' : 'Back to mission', () => dialog.close()),
   );
   document.body.append(dialog);
   dialog.showModal();
