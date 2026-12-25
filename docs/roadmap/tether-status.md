@@ -2,6 +2,24 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-25 — Job 57 complete (`origin/feat/smooth-crossings` `428d2b79` vs `origin/wip/rc75` `f656db3e`)
+
+Three interleaved drives each per tier (`rc75`, `smooth`, `rc75`, `smooth`, `rc75`, `smooth`), standalone Curbside (`vite build --config vite.curbside.config.ts`), NVIDIA **Quadro P1000** WebGPU `1280×720`, `dpr=1`, **`err=0`** on all 12 runs (`loadavg 3.78–9.29`; started quiet on `phone`, rose slightly on `high #2/#3` — alternating runs kept pairs matched).
+
+| Tier | Leg | Branch | Trial 1 / 2 / 3 `ready` (s) | **Med `ready`** | Trial 1 / 2 / 3 `max` (ms) | **Med `max`** | Med `>33 ms` | Trials `>100 ms` (med) |
+|---|---|---|---|---:|---|---:|---:|---:|
+| `phone` | `city→lowkey` | `rc75` (`f656db3e`) | `24.80 / 24.85 / 23.86` | `24.80 s` | `174.0 / 172.8 / 157.6` | `172.8 ms` | `27` | `2 / 2 / 2` (`2`) |
+| `phone` | `city→lowkey` | **`smooth`** (`428d2b79`) | `23.77 / 22.91 / 23.16` | **`23.16 s`** | `61.6 / 56.9 / 72.6` | **`61.6 ms`** | `26` | **`0 / 0 / 0` (`0`)** |
+| `phone` | `lowkey→palmera` | `rc75` (`f656db3e`) | `20.86 / 21.34 / 20.97` | `20.97 s` | `197.7 / 207.1 / 212.0` | `207.1 ms` | `57` | `2 / 2 / 2` (`2`) |
+| `phone` | `lowkey→palmera` | **`smooth`** (`428d2b79`) | `19.27 / 18.91 / 19.16` | **`19.16 s`** | `140.4 / 136.1 / 115.3` | **`136.1 ms`** | `53` | `1 / 1 / 2` (`1`) |
+| `high` | `city→lowkey` | `rc75` (`f656db3e`) | `36.46 / 38.17 / 39.13` | `38.17 s` | `231.8 / 260.2 / 252.1` | `252.1 ms` | `94` | `2 / 2 / 2` (`2`) |
+| `high` | `city→lowkey` | **`smooth`** (`428d2b79`) | `38.36 / 36.88 / 37.36` | **`37.36 s`** | `81.3 / 84.9 / 81.1` | **`81.3 ms`** | `102` | **`0 / 0 / 0` (`0`)** |
+| `high` | `lowkey→palmera` | `rc75` (`f656db3e`) | `34.34 / 34.81 / 35.37` | `34.81 s` | `268.0 / 292.8 / 308.9` | `292.8 ms` | `215` | `3 / 5 / 5` (`5`) |
+| `high` | `lowkey→palmera` | **`smooth`** (`428d2b79`) | `32.67 / 33.38 / 32.76` | **`32.76 s`** | `218.9 / 220.2 / 221.8` | **`220.2 ms`** | `214` | `5 / 3 / 1` (`3`) |
+
+- **Does the +18 s Palmera readiness regression happen on the Quadro P1000?** **No.** On real hardware, `smooth-crossings` gets Palmera ready **`1.81 s` faster on `phone` (`20.97 → 19.16 s`) and `2.05 s` faster on `high` (`34.81 → 32.76 s`)** across every single pair.
+- **Frame-time spikes:** `city→lowkey` drops from `172.8 → 61.6 ms` (`phone`, **`-64%`**, `0` frames `>100 ms`) and `252.1 → 81.3 ms` (`high`, **`-68%`**, `0` frames `>100 ms`). `lowkey→palmera` drops from `207.1 → 136.1 ms` (`phone`) and `292.8 → 220.2 ms` (`high`, `1–5` frames `>100 ms`, consistent with Job 53's `what has arrived` callback).
+
 ## 2026-12-25 — Job 55 complete (`origin/wip/rc75` @ `f656db3e` verified on Quadro P1000)
 
 Tested unmodified standalone Curbside (`vite build --config vite.curbside.config.ts`) from `origin/wip/rc75` (`f656db3e`, `9.0.0-rc.75` / Curbside `0.102.2`) on NVIDIA **Quadro P1000** (`1280×720`, `dpr=1`, Chromium 153 / Dawn / Vulkan, `loadavg 7.6–9.0` at capture; wait fixed on `#cs-loader.done` so every frame is live in-world after shader compile).
