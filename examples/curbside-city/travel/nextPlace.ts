@@ -69,6 +69,7 @@ export class NextPlace {
     let source: GamePipeline | null = playing;
     const host: CurbsideHost = {
       ...services,
+      gone: this.over.signal,
       radio: this.whileLive(services.radio),
       road: { ...services.road, prepare: (to, need) => this.live && services.road.prepare(to, need), forget: () => this.live && services.road.forget() },
       skipTitle: true,
@@ -338,7 +339,9 @@ export class NextPlace {
     return this.release();
   }
 
+  private readonly over = new AbortController();
   private release(): FreedWorld | null {
+    this.over.abort();
     this.pacer.stop();
     this.turns.length = 0;
     this.turnHead = 0;
