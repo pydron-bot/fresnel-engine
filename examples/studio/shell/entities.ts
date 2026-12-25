@@ -16,7 +16,7 @@ import { ask, button, choose, make } from '../project/sheet';
 import { line, textField } from './fields';
 import { componentFields } from './componentFields';
 import { entityLayout } from './entityLayout';
-import { issueLines, type IssueLine } from './entityIssues';
+import { issueLines, prefabName, type IssueLine } from './entityIssues';
 import { movedPositions, nodes } from './document';
 
 type Target = { document?: string; select?: string };
@@ -66,7 +66,9 @@ export class Components {
       if (!isInstance(e)) continue;
       const prefab = parseProjectRef(e.prefab)!.id;
       const here = !!this.project.manifest.documents[prefab];
-      nodes(layout).find((n) => n.id === key)!.instance = here ? 'linked' : 'missing';
+      const node = nodes(layout).find((n) => n.id === key)!;
+      node.instance = here ? 'linked' : 'missing';
+      if (!here) node.name = e.name ?? prefabName(this.project, e) ?? node.name;
       if (!here) {
         if (await this.project.lost(prefab)) this.lost.add(prefab);
         continue;
@@ -277,7 +279,7 @@ export class Components {
       const variant = here.path.startsWith('Prefabs/') && entity.parent === null;
       panel.append(make('strong', (variant ? 'Variant' : 'Instance') + ' · ' + (source ?? 'Missing prefab')));
       if (missing) {
-        const name = this.project.manifest.missing[missing]?.name;
+        const name = prefabName(this.project, instance);
         panel.append(make('p', (name ? '“' + name + '” is' : 'Its prefab is') + ' no longer in the project. What was changed here is kept.', 'warning'));
         const actions = line();
         if (this.lost.has(missing))

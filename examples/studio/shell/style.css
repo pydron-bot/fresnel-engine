@@ -669,3 +669,14 @@ body.playing #play {
   padding-top: 10px;
   font-size: 14px;
 }
+#fields > details:not(.component) {
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+#fields > details:not(.component) > summary {
+  padding: 11px 0;
+  min-height: 44px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}

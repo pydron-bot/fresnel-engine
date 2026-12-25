@@ -47,12 +47,16 @@ async function hands(context, address) {
     async open(name) {
       await page.selectOption('#docs', { label: name });
       await me.ready();
+      await me.panel('inspector');
     },
-    async row(name) {
-      const row = page.locator('#rows button', { hasText: name }).first();
-      if (!(await page.locator('#tree').isVisible())) await page.locator('[data-for=tree]').click();
-      await row.click();
-      if (!(await page.locator('#inspector').isVisible())) await page.locator('[data-for=inspector]').click();
+    /** Bring up a panel, which on a phone is a drawer. */
+    async panel(id) {
+      if (!(await page.locator('#' + id).isVisible())) await page.locator(`[data-for=${id}]`).click();
+    },
+    async row(name, nth = 0) {
+      await me.panel('tree');
+      await page.locator('#rows button', { hasText: name }).nth(nth).click();
+      await me.panel('inspector');
     },
     value: (name) => page.getByLabel(name, { exact: true }).inputValue(),
     async set(name, value) {
@@ -151,6 +155,25 @@ const cases = {
     assert.deepEqual([await me.value('Position X'), await me.value('Position Y'), await me.value('Position Z')], ['6', '1.5', '-2']);
   },
 
+  async 'a button pressed right after typing still answers'({ context }) {
+    const p = await project(context, yard), me = await hands(context, p.url);
+    await me.row('One');
+    const { mouse } = me.page, slow = async (name) => {
+      const target = me.btn(name);
+      await target.scrollIntoViewIfNeeded();
+      const box = await target.boundingBox();
+      await mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await mouse.down();
+      await me.page.waitForTimeout(500); // Long enough for the save of what was typed.
+      await mouse.up();
+    };
+    await me.page.getByLabel('Grip', { exact: true }).fill('0.95');
+    await slow('Rear wing');
+    await me.ready();
+    assert.equal(await me.value('Grip'), '0.95');
+    assert.equal(await me.btn('Rear wing').getAttribute('aria-pressed'), 'true');
+  },
+
   async 'another tab’s change arrives under the hands of somebody typing'({ context }) {
     const p = await project(context, yard), me = await hands(context, p.url), other = await hands(context, p.url);
     await me.page.bringToFront();
@@ -171,6 +194,7 @@ const cases = {
     // The car both use, changed in the other tab, is there without a reload.
     await other.press('Open prefab');
     await other.ready();
+    await other.panel('inspector');
     await other.set('Body colour hex', '#22aa55');
     await me.page.waitForFunction(() => document.querySelector('[aria-label="Body colour hex"]')?.value === '#22aa55');
     await me.row('Two');
@@ -200,14 +224,17 @@ const cases = {
     await me.ready();
     assert.deepEqual([await me.value('Position X'), await me.value('Position Z'), await me.value('Heading')], ['6', '2', '90']);
     for (let i = 0; i < 3; i++) {
+      await me.panel('inspector');
       await me.press('Place prefab');
       await me.choose('Van prefab');
       await me.ready();
     }
     assert.equal(await me.page.locator('#rows button', { hasText: 'Van' }).count(), 4);
     await me.shot('prefab-three');
+    await me.panel('inspector');
     await me.press('Open prefab');
     await me.ready();
+    await me.panel('inspector');
     assert.deepEqual([await me.value('Position X'), await me.value('Position Z'), await me.value('Heading')], ['0', '0', '0']);
     // The base changes, and every place follows but the one that said otherwise.
     await me.open('Street');
@@ -215,12 +242,13 @@ const cases = {
     await me.set('Body colour hex', '#112233');
     await me.press('Open prefab');
     await me.ready();
+    await me.panel('inspector');
     await me.set('Body colour hex', '#ffbf24');
     await me.set('Grip', '1.25');
     await me.open('Street');
-    const vans = me.page.locator('#rows button', { hasText: 'Van' }), colours = [], grips = [];
+    const colours = [], grips = [];
     for (let i = 0; i < 4; i++) {
-      await vans.nth(i).click();
+      await me.row('Van', i);
       colours.push(await me.value('Body colour hex'));
       grips.push(await me.value('Grip'));
     }
@@ -248,7 +276,7 @@ const cases = {
     await me.row('One');
     assert.equal(await me.value('Body colour hex'), '#101010');
     // A child that is taken out here is named, not numbered.
-    await me.page.locator('#rows button', { hasText: 'Roof box' }).first().click();
+    await me.row('Roof box');
     await me.press('Delete');
     await me.press('Delete entity');
     await me.ready();
@@ -324,6 +352,7 @@ const cases = {
     await me.ready();
     await me.press('Open prefab');
     await me.ready();
+    await me.panel('inspector');
     const prefab = await read(me, new URL(me.page.url()).searchParams.get('doc'));
     assert.equal(prefab.versions.siren, 7);
     assert.deepEqual(Object.values(prefab.entities)[0].components.siren, p.siren);
@@ -381,7 +410,7 @@ const cases = {
     await me.page.getByText('is inside itself').first().waitFor({ state: 'attached' });
     await me.row('Shed');
     await me.set('Size X', '2');
-    await me.page.locator('#rows button', { hasText: 'Crate' }).first().click();
+    await me.row('Crate');
     await me.press('Delete');
     await me.press('Delete entity');
     await me.ready();
@@ -407,7 +436,7 @@ const cases = {
     await me.page.bringToFront();
     await me.page.getByText('“Car” is no longer in the project').waitFor();
     await me.shot('prefab-gone');
-    await me.page.getByText('Changed here · Position, Body colour').waitFor();
+    await me.page.getByText('Changed here · Body colour, Position').waitFor();
     assert.equal(await me.btn('Unpack').count(), 0);
     assert.equal(await me.btn('Add component').count(), 0);
     // Moving something that can't be seen would write over the place it has.
@@ -439,7 +468,7 @@ const cases = {
     assert.equal(await me.page.locator('#rows button').count(), 2);
     assert.equal(await me.page.locator('#inspector .warning').count(), 0);
     await me.open('Gate');
-    await me.page.locator('#rows button', { hasText: 'Gate' }).click();
+    await me.row('Gate');
     await me.press('Delete');
     await me.page.getByText('It is placed in Street').waitFor();
     await me.press('Cancel');
@@ -465,6 +494,7 @@ const cases = {
     assert.deepEqual([await copy.value('Body colour hex'), await copy.value('Position X')], ['#335577', '3']);
     await copy.press('Open prefab');
     await copy.ready();
+    await copy.panel('inspector');
     await copy.set('Grip', '1.3');
     await copy.open('Street');
     await copy.row('Two');

@@ -110,7 +110,8 @@ jobs:
               npm run test:studio-shell
               npm run test:studio-shell-files
               npm run test:studio-ui
-              npm run test:studio-components
+          - name: components
+            run: npm run test:studio-components
           - name: world files and touch
             run: |
               npm run test:studio-portability

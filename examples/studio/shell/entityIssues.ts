@@ -20,7 +20,8 @@ export async function issueLines(project: GameProject, editor: EntityEditor, res
   for (const issue of resolved.issues) {
     const e = (await editor.read(issue.document)).entities[issue.entity];
     const mine = issue.document === id;
-    const name = `“${(mine && names.get(issue.entity)) || e?.name || prefabName(project, e) || 'Entity'}”`;
+    const known = e?.name ?? (issue.kind === 'missing-prefab' ? undefined : (mine && names.get(issue.entity)) || prefabName(project, e));
+    const name = known ? `“${known}”` : 'an instance of it';
     const where = mine ? '' : ` (in ${project.manifest.documents[issue.document].name})`;
     const text = say(issue, name, e && 'prefab' in e ? prefabName(project, e) : undefined) + where;
     lines.set(text, { text, document: issue.document, entity: issue.entity });
@@ -30,7 +31,7 @@ export async function issueLines(project: GameProject, editor: EntityEditor, res
 function say({ kind, at }: EntityIssue, name: string, prefab = ''): string {
   switch (kind) {
     case 'missing-prefab':
-      return prefab ? `${name} can’t show its prefab “${prefab}”.` : `The prefab of ${name} is not in the project.`;
+      return `${prefab ? `The prefab “${prefab}”` : 'A prefab'} is missing, so ${name} is empty here.`;
     case 'prefab-loop':
       return `The prefab of ${name} is inside itself. Take one of the two out.`;
     case 'no-single-root':
@@ -53,7 +54,7 @@ function say({ kind, at }: EntityIssue, name: string, prefab = ''): string {
       return `The fields of ${componentLabel(at)} in ${name} don’t go together. The defaults are used.`;
   }
 }
-const prefabName = (project: GameProject, e: object | undefined) => {
+export const prefabName = (project: GameProject, e: object | undefined) => {
   const id = (e && 'prefab' in e && parseProjectRef(e.prefab)?.id) || '';
   return project.manifest.documents[id]?.name ?? project.manifest.missing[id]?.name;
 };

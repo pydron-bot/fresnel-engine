@@ -215,6 +215,7 @@ async function boot() {
     },
     drawer,
     log,
+    panel,
   );
   const components = new Components(
     p,
@@ -447,37 +448,54 @@ async function boot() {
   }
   /** Why the current document can't be shown, when it can't. */
   let unread = '';
+  const shown = () => [current, designer.active ? designer.current : [...selected].join()].join('/');
   /** The field somebody is typing in, until the text is entered. */
-  let typing: { input: HTMLInputElement; about: string } | undefined;
-  const about = () => [current, designer.active ? designer.current : [...selected].join()].join('/');
-  fields.addEventListener('input', ({ target }) => {
-    if (target instanceof HTMLInputElement) typing = { input: target, about: about() };
-  });
+  let typing: { input: Element; at: string } | undefined;
+  /** The inspector has something newer to show once they are done. */
+  let stale = false;
+  fields.addEventListener('input', (e) => (typing = { input: e.target as Element, at: shown() }));
   fields.addEventListener('change', () => (typing = undefined), { capture: true });
-  /** Drawing the panel again takes neither the focus nor what is typed and not entered yet. */
-  function hold() {
-    const was = document.activeElement;
-    const name = was && fields.contains(was) ? was.getAttribute('aria-label') : null;
-    const text = typing?.input === was ? typing : undefined;
-    return () => {
-      const now = name && fields.querySelector<HTMLElement>('[aria-label="' + CSS.escape(name) + '"]');
-      if (!now) return;
-      now.focus({ preventScroll: true });
-      if (!text || !(now instanceof HTMLInputElement) || text.about !== about()) return;
-      now.value = text.input.value;
-      typing = { input: now, about: text.about };
-      // The browser only reports what was typed into this very field, which may be nothing more.
-      now.addEventListener('blur', () => {
-        if (typing?.input === now) now.dispatchEvent(new Event('change', { bubbles: true }));
+  fields.addEventListener('focusout', () => {
+    typing = undefined;
+    if (stale)
+      setTimeout(async () => {
+        await calm();
+        if (stale && !pending) panel();
       });
-    };
-  }
+  });
   /** Enter what is in the field now. The page may be about to go. */
   function enter() {
-    if (typing?.input.isConnected) typing.input.blur();
+    if (typing) (typing.input as HTMLElement).blur();
   }
+  /** Draw the inspector again. A field stays as it is while somebody types in it, and the focus where it is. */
+  function panel() {
+    const was = document.activeElement;
+    stale = typing?.input === was && typing.at === shown();
+    if (stale) return;
+    const name = was && fields.contains(was) ? was.getAttribute('aria-label') : null;
+    if (designer.active) designer.inspect();
+    else inspect();
+    if (name) fields.querySelector<HTMLElement>('[aria-label="' + CSS.escape(name) + '"]')?.focus({ preventScroll: true });
+  }
+  // A click is lost when its button is replaced between the press and the release.
+  let pressed = false,
+    released: (() => void)[] = [];
+  const release = () => {
+    if (!pressed) return;
+    pressed = false;
+    // After the click that follows it.
+    setTimeout(() => {
+      for (const go of released.splice(0)) go();
+    });
+  };
+  window.addEventListener('pointerdown', () => (pressed = true), { capture: true });
+  for (const type of ['pointerup', 'pointercancel', 'dragend']) window.addEventListener(type, release, { capture: true });
+  window.addEventListener('blur', release);
+  window.addEventListener('pointermove', (e) => !e.buttons && release(), { capture: true });
+  /** When nobody holds a button or drags. */
+  const calm = () => (pressed ? new Promise<void>((go) => released.push(go)) : undefined);
   async function draw() {
-    const focused = document.activeElement;
+    await calm();
     const m = p.manifest;
     manager.textContent = m.name;
     document.title = m.name + ' · Fresnel Studio';
@@ -515,6 +533,8 @@ async function boot() {
       unread = e instanceof Error ? e.message : String(e);
       if (changed) log(m.documents[current].name + ' · ' + unread, undefined, 'error');
     }
+    await calm();
+    const focused = document.activeElement;
     layout = next;
     el('unread').hidden = !unread;
     if (unread) el('unread').replaceChildren(make('h1', m.documents[current].name + ' can’t be shown'), make('p', unread), make('p', 'It is kept as it is. Undo, or choose another document.'));
@@ -527,11 +547,9 @@ async function boot() {
     el('focus').hidden = !!hud;
     el('add').setAttribute('aria-label', hud ? 'Add widget' : components.active ? 'Add entity' : 'Add object');
     if (changed) search.value = '';
-    const release = hud ? hold() : undefined;
     const restoreWidget =
       focused instanceof HTMLElement && el('view').contains(focused) ? focused.dataset.widget : undefined;
     designer.show(hud, changed, jump);
-    release?.();
     if (restoreWidget && !changed)
       el('view')
         .querySelector<HTMLElement>('[data-widget="' + CSS.escape(restoreWidget) + '"]')
@@ -570,10 +588,8 @@ async function boot() {
     }
     for (const r of shelf.refs.filter(isBroken)) log('Broken reference · ' + r.name, undefined, 'warning');
     if (!hud) {
-      const back = hold();
       tree();
-      inspect();
-      back();
+      panel();
     } else {
       selected.clear();
       jump = '';

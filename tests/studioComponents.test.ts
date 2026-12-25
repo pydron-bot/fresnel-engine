@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import { EntityEditor, MemoryProjectBackend } from 'fresnel-engine/experimental';
 import { fleetWorkshop, studioTypes } from '../examples/studio/project/components';
 import { workspaceStore } from '../examples/studio/project/kinds';
+import { issueLines } from '../examples/studio/shell/entityIssues';
 import { entityLayout } from '../examples/studio/shell/entityLayout';
 import { nodes, spec } from '../examples/studio/shell/document';
 import { encodeScene } from '../src/experimental/scene';
@@ -68,4 +69,22 @@ it('refuses out-of-range edits without changing the scene or history', async () 
   const prior = project.commitId;
   await expect(editor.edit('Tune', (e) => e.open(street).set(car, 'vehicle.grip', 1.4))).rejects.toThrow();
   expect(project.commitId).toBe(prior);
+});
+
+it('says what has no effect in words, once for each thing and with the names people gave', async () => {
+  const { editor, project, street, base, police, car, unit } = await fleet();
+  const lines = async (id = street) => (await issueLines(project, editor, await editor.resolve(id), id)).map((l) => l.text);
+  expect(await lines()).toEqual([]);
+  const root = (await editor.resolve(base)).entities[0].path;
+  await editor.edit('Paint', (e) => e.open(street).set(car, 'paint.color', '#123456'));
+  await editor.edit('No paint', (e) => e.open(base).removeComponent(root, 'paint'));
+  expect((await lines()).sort()).toEqual([
+    '“Patrol car” changes Paint, which its prefab no longer has. The change is kept. (in Police variant)',
+    '“Road car” changes Paint, which its prefab no longer has. The change is kept.',
+  ]);
+  await project.undo();
+  await project.commit('Remove', (d) => d.remove(police));
+  expect(await lines()).toEqual(['The prefab “Police variant” is missing, so an instance of it is empty here.']);
+  await editor.edit('Name', (e) => e.open(street).rename(unit, 'Unit 7'));
+  expect(await lines()).toEqual(['The prefab “Police variant” is missing, so “Unit 7” is empty here.']);
 });
