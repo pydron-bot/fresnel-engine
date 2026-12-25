@@ -120,6 +120,8 @@ jobs:
             run: npm run test:studio-export
           - name: missions
             run: npm run test:studio-missions
+          - name: teamwork
+            run: npm run test:studio-teamwork
           - name: world files and touch
             run: |
               npm run test:studio-portability

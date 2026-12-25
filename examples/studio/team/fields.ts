@@ -89,7 +89,7 @@ function itemName(key: string, i: number, v: Value) {
 function childLabel(parent: string, key: string, v: Value) {
   const tile = /^(-?\d+)_(-?\d+)$/.exec(key);
   if (tile) return parent + ' · Tile ' + tile[1] + ', ' + tile[2];
-  if (['data', 'script', 'missions', 'changes', '.', 'story', 'line'].includes(key)) return parent;
+  if (['data', 'script', 'missions', 'changes', '.', 'story', 'line', 'tiles', 'terrain'].includes(key)) return parent;
   if (key === 'entities' || key === 'nodes') return parent;
   if (key === 'components' || key === 'added') return parent + ' · Component';
   if (key === 'equipment' && parent.endsWith(' · Component'))

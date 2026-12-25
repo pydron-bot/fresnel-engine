@@ -179,10 +179,11 @@ it('keeps the original game project whole, then transports a HUD alongside all i
   await library.commit('Dashboard', async (draft) => { shared = await draft.add('hud', 'Road', doc); });
   const pack = await packLibrary(await snapshot(library.contents()), [shared], '1.0.0');
   const review = updateLibrary(await snapshot(p.contents()), pack);
-  // This old fixture deliberately lost a score. The review must find it before and after installation.
+  // This old fixture deliberately lost a score. The review must find it before and after installation, and say it was so.
   expect(inspect(pack)).toEqual([]);
   expect(inspect(await snapshot(p.contents()))).toEqual(['Dead Air · Repair missions[0].sound.pressure (Lost tune).']);
-  expect(review.issues).toEqual(['Dead Air · Repair missions[0].sound.pressure (Lost tune).']);
+  expect(review.issues).toEqual([]);
+  expect(review.notes).toEqual(['Already broken before this: Dead Air · Repair missions[0].sound.pressure (Lost tune).']);
   await p.replace(contents(review.result, [p.contents(), library.contents()]), 'Install library');
   const { blob } = await writeProjectArchive(p.contents());
   const other = workspaceStore(new MemoryProjectBackend());

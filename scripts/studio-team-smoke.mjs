@@ -60,6 +60,32 @@ try {
   assert.match(run(['diff', 'ours.zip', 'result.zip']), /reward/);
   run([...args, '--pick', choice, '--driver']);
   assert.ok(readFileSync(join(work, 'ours.zip')).equals(readFileSync(join(work, 'result.zip'))));
+  // A damaged or empty input, a file from elsewhere, and a question about a deleted file: the local file stays as it was.
+  const intact = readFileSync(join(work, 'ours.zip'));
+  const sent = readFileSync(join(work, 'theirs.zip'));
+  writeFileSync(join(work, 'torn.zip'), sent.subarray(0, sent.length / 2));
+  writeFileSync(join(work, 'empty.zip'), '');
+  await write('elsewhere.zip', (await teamStore().create('Elsewhere')).contents());
+  const nasty = '<img src=x onerror="window.pwned=1"><script>window.pwned=1</script>';
+  await theirs.commit('Names', async (d) => {
+    d.rename(police, nasty);
+    d.set({ name: nasty });
+    await d.add('scene', nasty, { version: 1, nodes: [{ ...box('n'), name: nasty }] });
+  });
+  await write('nasty.zip', theirs.contents());
+  const tidy = await teamStore().add(base.contents());
+  await tidy.commit('Tidy', (d) => d.remove(police));
+  await write('tidy.zip', tidy.contents());
+  for (const [files, status] of [
+    [['base.zip', 'ours.zip', 'torn.zip'], 2],
+    [['empty.zip', 'ours.zip', 'theirs.zip'], 2],
+    [['base.zip', 'ours.zip', 'tidy.zip'], 1],
+    [['base.zip', 'ours.zip', 'missing.zip'], 2],
+  ]) {
+    run(['merge', ...files, '--driver'], status);
+    assert.ok(readFileSync(join(work, 'ours.zip')).equals(intact), files.join(' '));
+  }
+  assert.match(run(['merge', 'base.zip', 'ours.zip', 'tidy.zip'], 1), /Police variant was changed in this project and deleted/);
   console.log('Git driver preserves conflicted file. Resolved folder and archive agree.');
   const big = await teamStore().create('Grove');
   const nodes = Array.from({ length: 5000 }, (_, i) => ({ ...box('n' + i), name: 'Tree ' + i }));
@@ -181,6 +207,48 @@ try {
     await tap(page.getByRole('button', { name: 'Undo: Merge projects' }));
     await exported('undo.zip', 'untouched.zip');
     console.log(phone ? 'Phone' : 'Desktop', 'trial, merge, compare restore point and undo agree with CLI');
+    // Names from somebody else's project are text, and another tab's save is never overwritten.
+    await act('Teamwork');
+    await choose('Merge into');
+    await archive('base.zip');
+    await archive('nasty.zip');
+    await page.getByText(/Which version.*reward/).waitFor();
+    await act('Use ours');
+    await page.getByText('Apply merge', { exact: true }).waitFor();
+    await page.getByText('<img src=x').first().waitFor();
+    await shot('names');
+    const other = await page.context().newPage();
+    await other.goto(page.url());
+    await other.getByRole('button', { name: 'Redo: Merge projects' }).click();
+    await other.getByRole('button', { name: 'Undo: Merge projects' }).waitFor();
+    await other.close();
+    await act('Apply merge');
+    await page.getByText(/Another tab changed this project/).waitFor();
+    await tap(page.getByRole('button', { name: 'Undo: Merge projects' }));
+    await page.locator('body:not(.busy) #actions button').first().waitFor();
+    await exported('undone.zip', 'untouched.zip');
+    await act('Teamwork');
+    await choose('Merge into');
+    await archive('base.zip');
+    await archive('nasty.zip');
+    await act('Use ours');
+    await apply('Apply merge');
+    await act('Teamwork');
+    await act('Cancel');
+    assert.equal(await page.evaluate(() => window.pwned), undefined);
+    await tap(page.getByRole('button', { name: 'Undo: Merge projects' }));
+    await exported('undone.zip', 'untouched.zip');
+    // A prefab the other person deleted: keep it here.
+    await act('Teamwork');
+    await choose('Merge into');
+    await archive('base.zip');
+    await archive('tidy.zip');
+    await page.getByText(/deleted in the incoming one/).waitFor();
+    await shot('deleted');
+    await act('Use ours');
+    await page.getByText('No changes.').waitFor();
+    await act('Cancel');
+    await act('Stop');
     if (phone) {
       await act('Teamwork');
       await choose('Compare versions');

@@ -398,7 +398,8 @@ function leftOut(theirs: Snapshot, result: Snapshot, questions: Question[]) {
   }
   return out
     .filter((c) => !questions.some((q) => c.path === q.path || c.path.startsWith(q.path + '/')))
-    .map((c) => ({ ...c, message: 'Left out ' + c.label }));
+    .map((c) => ({ ...c, message: 'Left out ' + c.label }))
+    .sort((a, b) => (a.message < b.message ? -1 : 1));
 }
 export async function merge(
   base: Snapshot,

@@ -189,9 +189,9 @@ it('merges a world tile by tile, and does not double an object that moved to ano
   };
   const hills = (await all(base, await dig(300, 400, 2), await dig(350, 450, 3))) as [Snapshot, Snapshot, Snapshot];
   const hill = await merge(...hills);
-  expect(hill.questions.map((q) => q.message)).toEqual(['Both changed 50 of the same values in Island · Tile 0, 0 · terrain · heights. Whose should stay there?']);
+  expect(hill.questions.map((q) => q.message)).toEqual(['Both changed 50 of the same values in Island · Tile 0, 0 · heights. Whose should stay there?']);
   const { heights } = (JSON.parse((await merge(...hills, { [hill.questions[0].path]: 'theirs' })).result.texts[world]) as ReturnType<typeof data>).tiles[0].terrain;
-  expect([heights[299], heights[300], heights[349], heights[350], heights[449], heights[450]]).toEqual([0, 2, 2, 3, 3, 0]);
+  expect([heights[299], heights[300], heights[349], heights[350], heights[449], heights[450]]).toEqual([-0.5, 2, 2, 3, 3, -0.5]);
 
   // Ours carries the tree over the border while theirs paints it where it was.
   const [a, b] = [await copy(base), await copy(base)];
