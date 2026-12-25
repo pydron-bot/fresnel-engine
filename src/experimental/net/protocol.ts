@@ -4,6 +4,15 @@ import { readComponent, writeComponent, type PackedComponent, type ReplicatedCom
 
 /** Raised when a message changes shape. */
 export const NET_VERSION = 1;
+/** The longest message a player may send, bytes. */
+export const LONGEST = 400;
+/** The most bits of an INPUT before its first input. */
+const INPUT_HEAD = 3 + 40 + 1 + 40 + 40 + 4;
+/** An input has to fit in one message whatever a player does: better said when the game starts than when somebody types a long text. */
+export function checkInput(input: ReplicatedComponent): void {
+  const most = Math.ceil((input.codecs.reduce((n, f) => n + f.most, 0) + INPUT_HEAD) / 8);
+  if (most > LONGEST) throw new Error(`${input.type.name}: an input may take ${most} bytes, and only ${LONGEST} fit. Give its texts a smaller max.`);
+}
 export const HELLO = 1, INPUT = 2, BYE = 3, WELCOME = 4, REFUSED = 5, SNAPSHOT = 6;
 /** What a player sees now is told as so many ticks before this many after the newest snapshot, in 1/256: never negative, and short however long a server runs. */
 export const SEEN = 64;

@@ -386,6 +386,10 @@ describe('what a player sends is not believed', () => {
     expect(p.client.stats.unusable).toBeGreaterThan(1000);
     s.run(200);
     expect(p.client.state).toBe('playing');
+    // And hears the truth again.
+    s.world.getComponent(carOf(s.world, 'P1').e, Car)!.position = [3, 0, 4];
+    s.run(60);
+    expect(carOf(p.world, 'P1').position).toEqual([3, 0, 4]);
   });
 });
 

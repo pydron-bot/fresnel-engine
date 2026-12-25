@@ -1,6 +1,6 @@
 /** Numbers packed bit by bit, for messages that go out many times a second. */
 
-const text = new TextEncoder(), words = new TextDecoder('utf-8', { fatal: true });
+const text = /* @__PURE__ */ new TextEncoder(), words = /* @__PURE__ */ new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
 export class BitWriter {
   private bytes: Uint8Array;
