@@ -15,7 +15,8 @@ import type { Arrival } from './carry';
 import type { Need } from './stretch';
 
 /** The part of each frame that goes to it, while there is time, when it is needed soon, and when they wait for it. */
-const SHARE: Record<Need, number> = { ahead: 0.3, soon: 0.55, now: 0.8 };
+const SHARE: Record<Need, number> = { ahead: 0.25, soon: 0.45, now: 0.8 };
+const MAX_MS: Record<Need, number> = { ahead: 6, soon: 8, now: 24 };
 
 /** A waiting place's sky is lit again after this much of the day, hours (about 5 degrees of the sun). */
 const SKY_HOURS = 0.33;
@@ -57,7 +58,7 @@ export class NextPlace {
     boot: (host: CurbsideHost) => Promise<CurbsideSession>,
     share = SHARE.ahead,
   ) {
-    this.pacer = new FramePacer({ share, onStep: (ms) => this.stepDone(ms) });
+    this.pacer = new FramePacer({ share, maxMs: 8, onStep: (ms) => this.stepDone(ms) });
     page.onEnter = () => this.pacer.begin();
     page.onLeave = () => this.pacer.pause();
     page.inTurn = (fn) => this.inTurn(fn);
@@ -317,7 +318,7 @@ export class NextPlace {
 
   /** How much the player needs it by now. */
   hurry(need: Need): void {
-    this.pacer.hurry(SHARE[need]);
+    this.pacer.hurry(SHARE[need], MAX_MS[need]);
   }
 
   /** On screen from here: what waited for it runs. (The page and the pipeline are the caller's to swap first.) */
