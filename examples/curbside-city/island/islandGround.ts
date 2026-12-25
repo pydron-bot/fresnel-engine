@@ -13,9 +13,8 @@ import * as TSL from 'three/tsl';
 import { addWorldLight, liftedGroundGeometry, worldLight, type CityMapFile, type WorldLift } from '../../../src/kits/urban/index';
 import { lampGlints } from '../../../src/world/lampStreaks';
 import { cityYardColour, type CityAo } from './cityGround';
-import { createCoastGroundSteps } from './coastGround';
+import { createCoastGround } from './coastGround';
 import { islandGrass, ruralGround } from './grassTsl';
-import { islandGroundNative } from './islandGroundNative';
 import { allAtOnce, type Steps } from '../../../src/core/steps';
 import { Canopy, groundCells, mountainLand, mountainWater, rock } from './mountainLand';
 import { islandFieldSteps, RURAL, RURAL_CELL, isRuralKind, landKind, type IslandField } from './islandField';
@@ -66,10 +65,7 @@ export function* stampCountryGround(field: IslandField, lots: CityMapFile['lots'
     const i = r * cols + c;
     if (u[i] === RURAL.forest || u[i] === RURAL.woods || (code === RURAL.lawn && u[i] === RURAL.meadow)) u[i] = code;
   };
-  const now = () => (typeof performance !== 'undefined' ? performance.now() : 0);
-  let since = now();
-  for (let li = 0; li < lots.length; li++) {
-    const l = lots[li];
+  for (const l of lots) {
     const fx = Math.sin(l.rot), fz = Math.cos(l.rot);
     const tx = fz, tz = -fx;
     const hw = l.w / 2 + LAWN_SIDE;
@@ -84,10 +80,9 @@ export function* stampCountryGround(field: IslandField, lots: CityMapFile['lots'
         if (Math.abs(a) <= hw && b >= back && b <= front) set(c, r, RURAL.lawn);
       }
     }
-    if ((li & 7) === 7 && now() - since >= 4) { yield 'the ground field: lawns, verges'; since = now(); }
   }
   for (const [e, E] of graph.edges.entries()) {
-    if (e % 8 === 0 || now() - since >= 4) { yield 'the ground field: lawns, verges'; since = now(); }
+    if (e % 8 === 0) yield 'the ground field: lawns, verges';
     const reach = E.width / 2 + VERGE;
     const span = Math.ceil(reach / cell);
     for (let i = 0; i < E.xs.length; i++) {
@@ -119,11 +114,9 @@ export function* mapFieldSteps(map: CityMapFile, graph: RoadGraph): Steps<Island
 }
 
 function* fieldTexture(f: IslandField): Steps<THREE.DataTexture> {
-  const now = () => (typeof performance !== 'undefined' ? performance.now() : 0);
-  let since = now();
   const data = new Uint16Array(f.cols * f.rows * 4);
   for (let i = 0; i < f.cols * f.rows; i++) {
-    if ((i & 4095) === 4095 && now() - since >= 4) { yield 'the ground'; since = now(); }
+    if (i % 65536 === 65535) yield 'the ground';
     data[i * 4] = THREE.DataUtils.toHalfFloat(Math.max(-200, Math.min(200, f.coast[i])));
     data[i * 4 + 1] = THREE.DataUtils.toHalfFloat(Math.max(-200, Math.min(200, f.sand.length === 1 ? f.sand[0] : f.sand[i])));
     data[i * 4 + 3] = THREE.DataUtils.toHalfFloat(1);
@@ -136,14 +129,11 @@ function* fieldTexture(f: IslandField): Steps<THREE.DataTexture> {
   return tex;
 }
 
-function* ruralTextureSteps(f: IslandField): Steps<THREE.DataTexture> {
-  const now = () => (typeof performance !== 'undefined' ? performance.now() : 0);
-  let since = now();
+function ruralTexture(f: IslandField): THREE.DataTexture {
   const data = new Uint8Array(f.cols * f.rows * 4);
   for (let i = 0; i < f.cols * f.rows; i++) {
     data[i * 4] = f.rural![i];
     data[i * 4 + 3] = 255;
-    if ((i & 16383) === 16383 && now() - since >= 4) { yield 'the ground'; since = now(); }
   }
   const tex = new THREE.DataTexture(data, f.cols, f.rows, THREE.RGBAFormat, THREE.UnsignedByteType);
   tex.minFilter = tex.magFilter = THREE.NearestFilter;
@@ -213,14 +203,11 @@ export interface IslandGround {
 }
 
 /** Which field cells are a city ground (`IslandField.urban`), read unfiltered. */
-function* urbanTextureSteps(f: IslandField): Steps<THREE.DataTexture> {
-  const now = () => (typeof performance !== 'undefined' ? performance.now() : 0);
-  let since = now();
+function urbanTexture(f: IslandField): THREE.DataTexture {
   const data = new Uint8Array(f.cols * f.rows * 4);
   for (let i = 0; i < f.cols * f.rows; i++) {
     data[i * 4] = f.urban![i] > 0 ? 255 : 0;
     data[i * 4 + 3] = 255;
-    if ((i & 16383) === 16383 && now() - since >= 4) { yield 'the ground'; since = now(); }
   }
   const tex = new THREE.DataTexture(data, f.cols, f.rows, THREE.RGBAFormat, THREE.UnsignedByteType);
   tex.minFilter = tex.magFilter = THREE.NearestFilter;
@@ -243,10 +230,10 @@ export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: str
 export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: string, cityAo: CityAo | null = null, made: IslandField | null = null, lift: WorldLift | null = null): Steps<IslandGround> {
   const field = made ?? (yield* mapFieldSteps(map, graph));
   const tex = yield* fieldTexture(field);
-  const rural = field.rural ? yield* ruralTextureSteps(field) : null;
+  const rural = field.rural ? ruralTexture(field) : null;
   // By the sea in relief: this shader's water and sand on lifted ground, a resort's land between.
-  const shore = lift && map.terrain?.sea ? yield* createCoastGroundSteps(map, field, lift) : null;
-  const urban = field.urban && !shore ? yield* urbanTextureSteps(field) : null;
+  const shore = lift && map.terrain?.sea ? createCoastGround(map, field, lift) : null;
+  const urban = field.urban && !shore ? urbanTexture(field) : null;
   yield 'the ground';
   const origin = vec2(field.minX, field.minZ);
   const fsize = vec2(field.cols * field.cell, field.rows * field.cell);
@@ -527,47 +514,20 @@ export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: str
     out.mulAssign(ubCloudShade(w));
     return vec4(out, 1);
   }) : null;
-  const nativeFlat = !lift && !shore && !rural
-    ? (() => {
-        const w = positionWorld.xz;
-        const uv = w.sub(origin).div(fsize);
-        const inField = select(uv.x.greaterThan(0).and(uv.y.greaterThan(0)).and(uv.x.lessThan(1)).and(uv.y.lessThan(1)), float(1), float(0));
-        const fd = texture(tex, uv).rg;
-        const dw = fwidth(w);
-        const wpx = max(dw.x, dw.y);
-        const lenDw = length(dw);
-        const coastPx = clamp(fwidth(fd.x), 0.02, 1);
-        const aoVal = cityAo ? texture(cityAo.tex, w.sub(vec2(cityAo.info[0], cityAo.info[1])).div(cityAo.info[2])).r : float(1);
-        const flags = vec4(urban ? 1 : 0, quay ? 1 : 0, caustics ? 1 : 0, 0);
-        const packed = islandGroundNative(
-          w, fd, inField, wpx, lenDw, coastPx,
-          flags, origin, float(fieldCell), vec2(field.cols, field.rows), aoVal,
-          urban ? TSL.texture(urban) : null,
-        ).toVar('islGroundOut');
-        return {
-          color: packed.element(0),
-          glow: packed.element(1).xyz,
-          isSea: packed.element(1).w,
-          lights: packed.element(2).xyz,
-        };
-      })()
-    : null;
-  mat.colorNode = nativeFlat ? nativeFlat.color : (mountainColour ?? colour)();
-  mat.emissiveNode = nativeFlat ? nativeFlat.glow : glow;
+  mat.colorNode = (mountainColour ?? colour)();
+  mat.emissiveNode = glow;
   // The land fades into the fog as everything does; the sea into what the sky shows where the two meet.
-  const seaRef = nativeFlat ? nativeFlat.isSea : isSea;
-  const lightsRef = nativeFlat ? nativeFlat.lights : lights;
   mat.setupFog = (builder: THREE.NodeBuilder, lit: N): N => {
     if (!(builder as N).fogNode) return lit;
     const c = vec4(lit).toVar();
     const f = smoothstep(seaHorizon.near, seaHorizon.reach, positionView.z.negate()).toVar();
     const to = normalize(positionWorld.xz.sub(cameraPosition.xz));
     const sun = max(dot(to, seaHorizon.sun), 0).toVar();
-    const far = mix(seaHorizon.land, mix(seaHorizon.away, seaHorizon.toward, sun.mul(sun)), seaRef);
-    return vec4(mix(c.rgb, far, f).add(lightsRef.mul(float(1).sub(f.mul(0.45)))), c.a);
+    const far = mix(seaHorizon.land, mix(seaHorizon.away, seaHorizon.toward, sun.mul(sun)), isSea);
+    return vec4(mix(c.rgb, far, f).add(lights.mul(float(1).sub(f.mul(0.45)))), c.a);
   };
   // A beam goes into the sea more than it lies on it.
-  addWorldLight(mat, { sirens: true, blasts: true, headlightTake: mix(float(1), float(0.3), seaRef) });
+  addWorldLight(mat, { sirens: true, blasts: true, headlightTake: mix(float(1), float(0.3), isSea) });
   // In cells (6.10.1): one quad 6 km across lost the depth across it in the low views' clipping, so the paving 7 cm
   // above it (no depth writes, drawn after it) failed its depth test and the bridges vanished into the sea.
   const geo = lift ? liftedGroundGeometry(groundCells(phone)) : new THREE.PlaneGeometry(SEA_SIZE, SEA_SIZE, SEA_CELLS, SEA_CELLS);

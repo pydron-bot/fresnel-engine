@@ -13,9 +13,8 @@
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { allAtOnce, type Steps } from '../../../src/core/steps';
-import { setShadowCut } from '../../../src/webgpu/core/shadowCut';
-import { islandWallNative } from './islandWallsNative';
 import { addWorldLight, powerAt, worldLight, type CityMapFile } from '../../../src/kits/urban/index';
+import { setShadowCut } from '../../../src/webgpu/core/shadowCut';
 import { islandEnv, srgb, ubCloudShade, ubHash, ubNoise, type N } from './ubTsl';
 import { placeFor } from '../places/index';
 
@@ -267,16 +266,333 @@ function snowed(c: N, world: N): N {
 function wallMaterial(country: boolean, port: boolean): THREE.MeshStandardNodeMaterial {
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: 0 });
   mat.name = 'curbside-island-walls';
+  const masonry = (TSL.property as N)('float', 'portMasonry');
+  if (port) mat.userData.portMasonry = masonry;
   const I = boxInputs();
-  const snowUp = country ? abs(normalize(cross(dFdx(I.world), dFdy(I.world))).y) : float(0);
-  const packed = islandWallNative(country, port, I.box, I.roofC, I.wallC, I.local, I.localN, I.size, I.world, snowUp).toVar('islWallOut');
-  mat.colorNode = packed.element(0);
-  mat.emissiveNode = packed.element(1).xyz.mul(powerAt(I.world.xz));
-  if (port) mat.userData.portMasonry = packed.element(1).w;
-  else mat.userData.prePassSkipColor = true;
+  const night = worldLight.night;
+  const late = worldLight.late;
+  const skyTint = worldLight.skyTint;
+  const glowOut = vec3(0).toVar('islGlow');
+  const facade = TSL.Fn(() => {
+    const kind = I.box.x.toVar();
+    const seed = I.box.y.toVar();
+    const n = I.localN;
+    const vLocal = I.local;
+    const vSize = I.size;
+    const wall = I.wallC;
+    const roofC = I.roofC;
+    const h = vLocal.y.mul(vSize.y).toVar();
+    const out = vec3(0).toVar();
+    const done = float(0).toVar();
+    const winHash = (p: N) => ubHash(p.add(floor(seed.mul(997))));
+    const accent = (hsh: N): N => country
+      ? select(hsh.lessThan(0.22), vec3(0.5, 0.14, 0.1), select(hsh.lessThan(0.42), vec3(0.14, 0.26, 0.17), select(hsh.lessThan(0.58), vec3(0.13, 0.17, 0.28), select(hsh.lessThan(0.7), vec3(0.7, 0.52, 0.18), roofC.mul(0.85)))))
+      : select(hsh.lessThan(0.18), vec3(0.1, 0.42, 0.45), select(hsh.lessThan(0.34), vec3(0.14, 0.2, 0.36), select(hsh.lessThan(0.5), vec3(0.17, 0.33, 0.22), select(hsh.lessThan(0.64), vec3(0.85, 0.42, 0.35), select(hsh.lessThan(0.74), vec3(0.95, 0.78, 0.3), roofC.mul(0.85))))));
+    glowOut.assign(vec3(0));
+    if (port) masonry.assign(0);
+
+    If(kind.greaterThan(12.5), () => {
+      // Stone (a chimney): rough courses, a dark flue on top.
+      const qx = select(abs(n.x).greaterThan(0.5), vLocal.z.mul(vSize.z), vLocal.x.mul(vSize.x));
+      const row = floor(h.div(0.32));
+      const st = ubHash(vec2(floor(qx.div(0.42).add(row.mul(0.5))), row));
+      const c = wall.mul(st.mul(0.3).add(0.78)).mul(float(1).sub(max(step(0.86, fract(h.div(0.32))), step(fract(qx.div(0.42).add(row.mul(0.5))), 0.07)).mul(0.35))).toVar();
+      If(n.y.greaterThan(0.5), () => {
+        c.assign(mix(c, vec3(0.05), step(length(vLocal.xz.mul(vSize.xz)), 0.25)));
+      });
+      out.assign(c);
+      done.assign(1);
+    }).ElseIf(kind.greaterThan(11.5), () => {
+      // A false front.
+      const width = select(abs(n.z).greaterThan(0.5), vSize.x, vSize.z);
+      const u = vLocal.x.mul(width);
+      const c = wall.mul(ubHash(vec2(floor(u.div(0.3)), 2)).mul(0.1).add(0.9)).mul(float(1).sub(step(fract(u.div(0.3)), 0.06).mul(0.18))).toVar();
+      If(abs(n.y).greaterThan(0.5), () => {
+        out.assign(wall.mul(0.8));
+      }).ElseIf(n.z.lessThan(0.5), () => {
+        out.assign(c.mul(0.8));
+      }).Else(() => {
+        c.assign(mix(c, vec3(0.93, 0.9, 0.84), max(step(vSize.y.sub(0.28), h), step(width.mul(0.5).sub(0.16), abs(u)))));
+        out.assign(c.mul(float(1).sub(step(abs(h.sub(vSize.y).add(0.33)), 0.04).mul(0.3))));
+      });
+      done.assign(1);
+    }).ElseIf(kind.greaterThan(9.5), () => {
+      // Rooftop units, vent pipes, skylights.
+      const metal = vec3(0.7, 0.72, 0.74).mul(ubNoise(I.world.xz.mul(2)).mul(0.06).add(0.94)).toVar();
+      const p = vLocal.xz.mul(vSize.xz).toVar();
+      If(vSize.x.lessThan(0.5), () => {
+        out.assign(metal.mul(select(n.y.greaterThan(0.5), float(0.25), float(0.62))));
+      }).ElseIf(n.y.lessThan(-0.5), () => {
+        out.assign(metal.mul(0.5));
+      }).ElseIf(kind.greaterThan(10.5), () => {
+        const inner = step(abs(p.x), vSize.x.mul(0.5).sub(0.1)).mul(step(abs(p.y), vSize.z.mul(0.5).sub(0.1)));
+        const glass = mix(vec3(0.12, 0.17, 0.22), skyTint.mul(0.7), float(0.45).sub(vLocal.x.mul(0.2)));
+        out.assign(select(n.y.lessThan(0.5), metal.mul(0.85), mix(metal, glass, inner)));
+      }).ElseIf(n.y.greaterThan(0.5), () => {
+        const f = p.sub(vec2(vSize.x.mul(0.15), 0));
+        const r = length(f);
+        const blade = step(0.5, fract(atan(f.y, f.x).div(6.2832).mul(3).add(worldLight.time.mul(seed.add(1.5)))));
+        const c = mix(metal, vec3(0.1).add(blade.mul(0.1)), step(r, 0.38)).toVar();
+        c.assign(mix(c, metal.mul(0.6), step(abs(r.sub(0.4)), 0.03)));
+        out.assign(c.mul(float(1).sub(step(fract(p.y.div(0.12)), 0.3).mul(step(0.45, r)).mul(step(p.x, -0.15)).mul(0.15))));
+      }).Else(() => {
+        out.assign(metal.mul(step(0.4, fract(h.div(0.07))).mul(0.22).add(0.78)).mul(step(0.1, h).mul(0.15).add(0.85)));
+      });
+      done.assign(1);
+    }).ElseIf(n.y.greaterThan(0.5), () => {
+      // Roof tops (flat roofs).
+      const edge = min(float(0.5).sub(abs(vLocal.x)), float(0.5).sub(abs(vLocal.z))).mul(min(vSize.x, vSize.z)).toVar();
+      If(kind.greaterThan(5.5).and(kind.lessThan(6.5)), () => {
+        out.assign(wall.mul(step(0.5, fract(vLocal.x.mul(vSize.x).div(0.3).add(0.5))).mul(0.15).add(0.85)));
+      }).ElseIf(kind.greaterThan(2.5).and(kind.lessThan(3.5)), () => {
+        const t = mix(roofC, vec3(0.86, 0.87, 0.88), 0.6).mul(step(0.5, fract(vLocal.z.mul(vSize.z).div(0.6))).mul(0.1).add(0.9));
+        out.assign(t.mul(mix(0.8, 1, smoothstep(0, 0.3, edge))));
+      }).Else(() => {
+        const r = mix(roofC, vec3(0.8, 0.8, 0.78), 0.4).mul(ubNoise(I.world.xz.mul(0.7)).mul(0.1).add(0.9)).toVar();
+        r.mulAssign(float(1).sub(step(fract(vLocal.z.mul(vSize.z).div(1.5)), 0.04).mul(0.07)));
+        r.mulAssign(float(1).sub(step(0.86, ubHash(floor(I.world.xz.div(2.3)).add(7))).mul(0.08)));
+        r.mulAssign(mix(0.72, 1, smoothstep(0.3, 0.75, edge)));
+        If(kind.greaterThan(8.5), () => {
+          const p = vec2(vLocal.x.mul(vSize.x), vLocal.z.mul(vSize.z).add(vSize.z.mul(0.18)));
+          const rr = length(p);
+          const hx = abs(p.x), hz = abs(p.y);
+          const mark = max(step(abs(rr.sub(3)), 0.16), max(step(abs(hx.sub(0.75)), 0.17).mul(step(hz, 1.2)), step(hx, 0.75).mul(step(hz, 0.15))));
+          r.assign(mix(r, mix(vec3(0.24, 0.26, 0.28), vec3(0.95), mark), step(rr, 3.4)));
+        });
+        out.assign(mix(r, wall.mul(1.05), step(edge, 0.3)));
+      });
+      done.assign(1);
+    }).ElseIf(n.y.lessThan(-0.5), () => {
+      out.assign(wall.mul(0.5));
+      done.assign(1);
+    });
+
+    If(done.lessThan(0.5), () => {
+      const front = n.z.greaterThan(0.5);
+      const back = n.z.lessThan(-0.5);
+      const width = select(abs(n.z).greaterThan(0.5), vSize.x, vSize.z).toVar();
+      const u = select(abs(n.z).greaterThan(0.5), vLocal.x.mul(sign(n.z)), vLocal.z.negate().mul(sign(n.x))).mul(width).toVar();
+      const v = h;
+      const c = wall.mul(ubNoise(I.world.xz.mul(1.3).add(I.world.y)).mul(0.06).add(0.94)).toVar();
+      If(kind.greaterThan(5.5).and(kind.lessThan(6.5)), () => {
+        // Wood: planks across a deck.
+        const plank = fract(vLocal.z.mul(vSize.z).div(0.32));
+        out.assign(wall.mul(ubHash(vec2(floor(vLocal.z.mul(vSize.z).div(0.32)), 3)).mul(0.18).add(0.82)).mul(step(0.1, plank).mul(0.15).add(0.85)));
+      }).Else(() => {
+        const gGlass = float(0).toVar();
+        const gFrame = float(0).toVar();
+        const gShut = float(0).toVar();
+        const gLocal = vec2(0).toVar();
+        const glass = float(0).toVar();
+        const door = float(0).toVar();
+        const idx = float(0).toVar();
+        const trim = select(wall.x.add(wall.y).add(wall.z).mul(0.333).greaterThan(0.92), min(roofC.mul(1.15), vec3(1)), vec3(0.95, 0.94, 0.9)).toVar();
+        const doorC = accent(fract(seed.mul(23.7))).toVar();
+        const half = width.mul(0.5);
+        const pane = (cu: N, cv: N, hw: number, hh: number, uu: N = u, vv: N = v): N => step(abs(uu.sub(cu)), hw).mul(step(abs(vv.sub(cv)), hh));
+        const addWindow = (uu: N, vv: N, cu: N, cv: number, hw: number, hh: number, bars: number, shutters: N) => {
+          const du = uu.sub(cu).toVar();
+          const dv = vv.sub(cv).toVar();
+          const inner = step(abs(du), hw).mul(step(abs(dv), hh)).toVar();
+          const outer = step(abs(du), hw + 0.08).mul(step(abs(dv), hh + 0.08));
+          const sill = step(abs(du), hw + 0.16).mul(step(abs(dv.add(hh + 0.13)), 0.05));
+          const bar = inner.mul(bars).mul(max(step(abs(du), 0.03), step(abs(dv), 0.03)));
+          gGlass.assign(max(gGlass, inner.sub(bar)));
+          gFrame.assign(max(gFrame, max(max(outer.sub(inner), sill), bar)));
+          gShut.assign(max(gShut, float(shutters).mul(step(abs(abs(du).sub(hw + 0.3)), 0.2)).mul(step(abs(dv), hh + 0.08))));
+          If(inner.greaterThan(0.5), () => {
+            gLocal.assign(vec2(du.div(hw), dv.div(hh)));
+          });
+        };
+        If(kind.lessThan(0.5), () => {
+          // House.
+          const sid = fract(seed.mul(37)).toVar();
+          const isLog = country ? sid.lessThan(0.45) : float(0).greaterThan(1);
+          if (country) {
+            If(isLog, () => {
+              c.assign(logs(I.world.y, seed));
+            });
+            If(sid.greaterThanEqual(0.45).and(sid.lessThan(0.6)), () => {
+              sid.assign(0.7);
+            });
+          }
+          If(isLog.not(), () => {
+            If(sid.lessThan(0.6), () => {
+              const f = fract(v.div(0.2));
+              c.mulAssign(f.mul(0.04).add(0.96).mul(float(1).sub(smoothstep(0.8, 1, f).mul(0.13))));
+            }).ElseIf(sid.lessThan(0.85), () => {
+              const b = abs(fract(u.div(0.6)).sub(0.5)).mul(0.6);
+              c.mulAssign(float(1).add(step(b, 0.035).mul(0.07)).sub(step(0.035, b).mul(step(b, 0.06)).mul(0.08)));
+            }).Else(() => {
+              const row = floor(v.div(0.24));
+              const t = u.div(0.22).add(row.mul(0.5));
+              c.mulAssign(ubHash(vec2(floor(t), row)).mul(0.08).add(0.92).mul(float(1).sub(step(0.85, fract(v.div(0.24))).mul(0.12)).sub(step(fract(t), 0.06).mul(0.08))));
+            });
+          });
+          const shutters = step(fract(seed.mul(11.3)), 0.55);
+          c.mulAssign(float(1).sub(smoothstep(vSize.y.sub(0.7), vSize.y.sub(0.2), v).mul(0.18)));
+          c.assign(mix(c, trim, max(step(half.sub(0.14), abs(u)), step(vSize.y.sub(0.2), v))));
+          If(v.lessThan(0.45), () => {
+            if (country) {
+              const st = ubHash(floor(vec2(u.div(0.5).add(step(0.22, v).mul(0.5)), v.div(0.22))));
+              c.assign(vec3(0.5, 0.49, 0.46).mul(st.mul(0.35).add(0.75)).mul(float(1).sub(step(fract(v.div(0.22)), 0.12).mul(0.3))));
+            } else {
+              const lat = max(step(fract(u.add(v).div(0.2)), 0.25), step(fract(u.sub(v).div(0.2)), 0.25));
+              c.assign(mix(vec3(0.07), trim.mul(0.8), max(lat, step(0.38, v))));
+            }
+          });
+          If(front, () => {
+            door.assign(pane(float(0), float(1.1), 0.48, 1.05));
+            gFrame.assign(pane(float(0), float(1.15), 0.58, 1.15).sub(door));
+            addWindow(u, v, width.mul(-0.28), 1.6, 0.55, 0.55, 1, shutters);
+            addWindow(u, v, width.mul(0.28), 1.6, 0.55, 0.55, 1, shutters);
+            idx.assign(step(0, u));
+          }).Else(() => {
+            const cell = floor(u.div(3).add(0.5));
+            If(abs(u).lessThan(half.sub(1)), () => {
+              addWindow(fract(u.div(3).add(0.5)).mul(3).sub(1.5), v, float(0), 1.6, 0.42, 0.5, 1, float(0));
+            });
+            idx.assign(cell.add(select(back, float(10), float(20))).add(n.x.mul(5)));
+          });
+        }).ElseIf(kind.lessThan(1.5).or(kind.greaterThan(3.5).and(kind.lessThan(4.5))), () => {
+          // Shop / boathouse.
+          if (country) {
+            const bb = abs(fract(u.div(0.5)).sub(0.5)).mul(0.5);
+            c.mulAssign(ubHash(vec2(floor(u.div(0.5)), 4)).mul(0.08).add(0.92).mul(float(1).add(step(bb, 0.03).mul(0.06)).sub(step(0.03, bb).mul(step(bb, 0.05)).mul(0.08))));
+          } else c.mulAssign(ubNoise(vec2(u, v).mul(5)).mul(0.08).add(0.95));
+          c.assign(mix(c, trim, step(vSize.y.sub(0.4), v)));
+          c.mulAssign(float(1).sub(step(abs(v.sub(vSize.y).add(0.44)), 0.04).mul(0.2)));
+          If(front, () => {
+            const bay = fract(u.div(3.2).add(0.5));
+            glass.assign(step(0.07, bay).mul(step(bay, 0.93)).mul(step(0.35, v)).mul(step(v, 2.8)).mul(step(abs(u), half.sub(0.5))));
+            glass.mulAssign(float(1).sub(step(abs(v.sub(2.2)), 0.03)));
+            door.assign(pane(float(0), float(1.15), 0.75, 1.15));
+            const awning = step(2.9, v).mul(step(v, 3.3)).mul(step(abs(u), half.sub(0.3)));
+            c.assign(mix(c, mix(roofC, vec3(0.95), step(0.5, fract(u.div(0.9)))).mul(float(1).sub(step(3.22, v).mul(0.25))), awning));
+            If(kind.greaterThan(3.5), () => {
+              door.assign(pane(float(0), float(1.8), 2.2, 1.8));
+              glass.assign(0);
+              doorC.assign(wall.mul(step(0.5, fract(v.div(0.3))).mul(0.1).add(0.75)));
+            });
+          }).ElseIf(back, () => {
+            door.assign(pane(half.mul(0.45), float(1.05), 0.5, 1.05));
+            doorC.assign(vec3(0.45, 0.47, 0.5));
+          }).Else(() => {
+            If(abs(u).lessThan(half.sub(1.5)), () => {
+              addWindow(fract(u.div(4).add(0.5)).mul(4).sub(2), v, float(0), 1.9, 0.45, 0.5, 1, float(0));
+            });
+            idx.assign(floor(u.div(4)).add(30));
+          });
+        }).ElseIf(kind.lessThan(2.5), () => {
+          // Motel: two floors of doors and windows, a walkway with a railing.
+          c.mulAssign(ubNoise(vec2(u, v).mul(5)).mul(0.08).add(0.95));
+          const floor_ = step(3.3, v);
+          const lv = v.sub(floor_.mul(3.3)).toVar();
+          const bay = fract(u.div(3.6).add(0.5)).mul(3.6).sub(1.8).toVar();
+          doorC.assign(accent(fract(seed.mul(23.7).add(0.3))));
+          If(front, () => {
+            If(abs(u).lessThan(half.sub(0.8)), () => {
+              door.assign(pane(float(-0.9), float(1), 0.45, 1, bay, lv));
+              addWindow(bay, lv, float(0.6), 1.5, 0.55, 0.45, 0, float(0));
+            });
+            idx.assign(floor(u.div(3.6).add(0.5)).add(floor_.mul(40)));
+            c.assign(mix(c, vec3(0.85), step(abs(v.sub(3.25)), 0.12)));
+            const rail = max(step(abs(v.sub(4.2)), 0.04), step(fract(u.div(0.16)), 0.22).mul(step(3.37, v)).mul(step(v, 4.2)));
+            c.assign(mix(c, trim, rail));
+            door.mulAssign(float(1).sub(rail));
+            gGlass.mulAssign(float(1).sub(rail));
+            gFrame.mulAssign(float(1).sub(rail));
+          }).Else(() => {
+            If(back, () => {
+              addWindow(bay, lv, float(0), 1.65, 0.55, 0.42, 1, float(0));
+            });
+            idx.assign(floor(u.div(3.6).add(0.5)).add(floor_.mul(40)).add(80));
+          });
+        }).ElseIf(kind.greaterThan(6.5).and(kind.lessThan(7.5)).or(kind.greaterThan(8.5)), () => {
+          // Police station / hospital.
+          c.mulAssign(float(1).sub(step(fract(v.div(1.4)), 0.03).mul(0.06)).sub(step(fract(u.div(2.4)), 0.02).mul(0.05)));
+          const band = step(abs(v.sub(3.35)), 0.22);
+          c.assign(mix(c, select(kind.greaterThan(8.5), vec3(0.72, 0.08, 0.1), vec3(0.1, 0.22, 0.55)), band));
+          trim.assign(vec3(0.32, 0.34, 0.37));
+          If(front, () => {
+            glass.assign(pane(float(0), float(1.2), 1.1, 1.2).mul(float(1).sub(step(abs(u), 0.03))));
+            If(abs(u).greaterThan(1.9).and(abs(u).lessThan(half.sub(0.9))), () => {
+              addWindow(fract(u.div(3).add(0.5)).mul(3).sub(1.5), v, float(0), 1.6, 1.2, 0.55, 0, float(0));
+            });
+            idx.assign(floor(u.div(3).add(0.5)).add(50));
+          }).Else(() => {
+            If(back.not().and(abs(u).lessThan(half.sub(1))), () => {
+              addWindow(fract(u.div(3).add(0.5)).mul(3).sub(1.5), v, float(0), 1.7, 1.0, 0.45, 0, float(0));
+            });
+            idx.assign(floor(u.div(3).add(0.5)).add(60).add(n.x.mul(5)));
+          });
+        }).ElseIf(kind.lessThan(3.5), () => {
+          // Trailer.
+          c.mulAssign(step(0.5, fract(u.div(0.12))).mul(0.06).add(0.94));
+          c.assign(mix(c, roofC, step(abs(v.sub(1.6)), 0.18).mul(0.9)));
+          trim.assign(vec3(0.78, 0.8, 0.82));
+          doorC.assign(c.mul(0.8));
+          If(abs(n.x).greaterThan(0.5), () => {
+            addWindow(fract(u.div(3.5).add(0.5)).mul(3.5).sub(1.75), v, float(0), 1.55, 0.6, 0.35, 0, float(0));
+            door.assign(pane(float(0), float(1), 0.4, 1).mul(step(0, n.x)));
+            idx.assign(floor(u.div(3.5).add(0.5)).add(n.x.mul(7)));
+          }).ElseIf(front, () => {
+            addWindow(u, v, float(0), 1.55, 0.6, 0.4, 0, float(0));
+          });
+        });
+        if (port) {
+          // Upper floors on the port's tall lots. Building-local coordinates
+          // keep window spacing and mullions stable across camera movement.
+          const start = select(kind.equal(2), float(6.6), float(3.46));
+          const row = floor(v.sub(start).div(3.08));
+          const rowBase = start.add(row.mul(3.08));
+          const columns = max(1, floor(width.div(3.15)));
+          const bay = u.div(width).add(0.5).mul(columns);
+          const local = fract(bay).sub(0.5).mul(width.div(columns));
+          If(v.greaterThan(start).and(rowBase.add(2.44).lessThan(vSize.y)), () => {
+            const tall = v.sub(rowBase);
+            addWindow(local, tall, float(0), 1.42, 0.98, 0.77, 1, float(0));
+            idx.assign(floor(bay).add(row.mul(41)).add(n.x.mul(15)));
+            c.mulAssign(mix(0.68, 1, smoothstep(0, 0.23, tall)));
+          });
+          // Soot under the coping and damp rising out of the plinth.
+          c.mulAssign(smoothstep(0, 1.28, v).mul(.34).add(.66));
+          c.mulAssign(smoothstep(0, .66, vSize.y.sub(v)).mul(.29).add(.71));
+          masonry.assign(float(1).sub(max(max(gGlass, glass), max(gFrame, door))));
+        }
+        If(kind.greaterThan(0.5), () => {
+          c.mulAssign(float(1).sub(float(1).sub(smoothstep(0.25, 0.35, v)).mul(0.18)));
+        });
+        c.assign(mix(c, trim, gFrame));
+        c.assign(mix(c, accent(fract(seed.mul(5.1).add(0.6))).mul(step(0.5, fract(v.div(0.09))).mul(0.15).add(0.85)), gShut.mul(float(1).sub(gFrame))));
+        const doorIn = door.mul(float(1).sub(glass));
+        c.assign(mix(c, doorC.mul(step(0.5, fract(v.div(0.7))).mul(0.08).add(0.92)), doorIn));
+        const wid = winHash(vec2(idx, kind));
+        const lit = step(wid, float(1).sub(late).mul(0.5).add(0.25));
+        const upv = gLocal.y.mul(0.5).add(0.5);
+        const paneC = mix(vec3(0.1, 0.14, 0.19), skyTint.mul(0.75), upv.mul(0.35).add(0.2).mul(float(1).sub(night))).toVar();
+        paneC.addAssign(step(fract(u.mul(0.6).add(v.mul(0.9)).div(2.3)), 0.09).mul(0.16).mul(float(1).sub(night)));
+        const blind = step(winHash(vec2(idx, kind.add(3))), 0.35).mul(step(float(1).sub(winHash(vec2(idx, 5)).mul(0.7)), upv)).mul(gGlass);
+        const slats = vec3(0.84, 0.8, 0.72).mul(step(0.5, fract(v.div(0.06))).mul(0.15).add(0.85));
+        c.assign(mix(c, paneC, max(gGlass, glass)));
+        c.assign(mix(c, slats.mul(mix(1, 0.25, night)), blind));
+        const lamp = select(winHash(vec2(idx, kind.add(7))).greaterThan(0.82), vec3(0.45, 0.62, 1), mix(vec3(1, 0.68, 0.34), vec3(1, 0.85, 0.6), winHash(vec2(idx, 11))));
+        const curtain = step(winHash(vec2(idx, 13)), 0.6).mul(step(0.55, abs(gLocal.x)));
+        glowOut.addAssign(gGlass.mul(lit).mul(lamp).mul(night).mul(port ? 0.42 : 0.9).mul(float(1).sub(curtain.mul(0.6))).mul(mix(1, step(0.5, fract(v.div(0.06))).mul(0.45).add(0.55), blind)));
+        glowOut.addAssign(glass.mul(port ? vec3(0.34, 0.21, 0.12) : vec3(0.9, 0.95, 1)).mul(night.mul(0.85).add(0.15)).mul(0.5).mul(winHash(vec2(floor(u.div(3.2)), 9)).mul(0.4).add(0.6)));
+        out.assign(c);
+      });
+    });
+    // Approximate light reflected up from the street on low walls and soffits.
+    const bounce = float(1).sub(smoothstep(0.3, 4.8, I.world.y)).mul(float(1).sub(night));
+    const col = out.mul(ubCloudShade(I.world.xz)).add(vec3(0.055, 0.034, 0.016).mul(bounce));
+    return vec4(country ? snowed(col, I.world) : col, 1);
+  });
+  mat.colorNode = facade();
+  mat.emissiveNode = glowOut.mul(powerAt(I.world.xz));
+  if (!port) mat.userData.prePassSkipColor = true;
   addWorldLight(mat, { sirens: true, blasts: true });
   setShadowCut(mat, () => {});
-  void logs; void snowed;
   return mat;
 }
 
