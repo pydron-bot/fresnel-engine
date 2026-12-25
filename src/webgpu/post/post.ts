@@ -669,7 +669,7 @@ let prePassSlimInstalled = false;
  * properties) — the entire `colorNode` (56 noise fetches on Curbside's ground, 35 on its paving) and throws them away.
  * Only activates when `renderer.getMRT()` carries `slimPrePass`.
  */
-function installPrePassSlim(): void {
+export function installPrePassSlim(): void {
   if (prePassSlimInstalled) return;
   prePassSlimInstalled = true;
   type NMP = {

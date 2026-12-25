@@ -224,4 +224,29 @@ describe('WorldLift', () => {
   it('refuses a grid that is short of heights', () => {
     expect(() => new WorldLift({ minX: 0, minZ: 0, cell: 1, cols: 3, rows: 3, heights: new Float32Array(8) })).toThrow();
   });
+
+  it('builds and drapes identically via buildSteps and drapeSteps', () => {
+    const N = 21, rolling = new Float32Array(N * N);
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) rolling[r * N + c] = Math.sin(c * 0.5) * 3 + Math.cos(r * 0.6) * 2;
+    const grid = { minX: -40, minZ: -40, cell: 4, cols: N, rows: N, heights: rolling };
+    const syncLift = new WorldLift(grid);
+    const gen = WorldLift.buildSteps(grid, 0);
+    let yielded = 0;
+    let res = gen.next();
+    while (!res.done) { yielded++; res = gen.next(); }
+    const asyncLift = res.value;
+    expect(yielded).toBeGreaterThan(0);
+    for (let z = -30; z <= 30; z += 15) for (let x = -30; x <= 30; x += 15) {
+      expect(asyncLift.height(x, z)).toBeCloseTo(syncLift.height(x, z), 5);
+    }
+    const road = new THREE.PlaneGeometry(60, 8, 2, 1);
+    road.rotateX(-Math.PI / 2);
+    const syncGeo = syncLift.drape(road);
+    const dGen = asyncLift.drapeSteps(road, 0.03, 0);
+    let dRes = dGen.next();
+    while (!dRes.done) dRes = dGen.next();
+    const asyncGeo = dRes.value;
+    expect(Array.from(asyncGeo.index!.array)).toEqual(Array.from(syncGeo.index!.array));
+    expect(Array.from(asyncGeo.attributes.position.array)).toEqual(Array.from(syncGeo.attributes.position.array));
+  });
 });

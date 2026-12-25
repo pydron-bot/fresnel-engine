@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
-import { attribute, Fn, OnAfterObjectUpdate, positionLocal, vec3 } from 'three/tsl';
+import { attribute, Fn, ivec2, mrt, normalView, OnAfterObjectUpdate, positionLocal, texture, uniform, vec3 } from 'three/tsl';
 import { shareInstanceBuilds, twinDifferences, twinState, type BuiltState } from '../src/webgpu/core/instanceTwins';
+import { fx } from '../src/webgpu/core/shaderfx';
 import { installStableShaderCode, stabilizeInstances } from '../src/webgpu/core/stableShaders';
+import { installPrePassSlim, installSsrProgramCacheKey } from '../src/webgpu/post/post';
 import { buildNodeMaterial } from './fixtures/nodeShaders';
 
 class Binding {
@@ -178,15 +180,100 @@ describe('shareInstanceBuilds', () => {
     });
   }
 
-  it('builds again for another pass, another material, other settings, or colours', () => {
+  it('builds again for another pass, another material shape, other settings, or colours', () => {
     const r = renderer('wgsl');
     r.draw(fresh(4));
     r.draw(fresh(4), material, 'shadow');
-    r.draw(fresh(4), new THREE.MeshStandardNodeMaterial());
+    r.draw(fresh(4), new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }));
+    r.draw(fresh(4), new THREE.MeshStandardNodeMaterial({ alphaTest: 0.5 }));
+    r.draw(fresh(4), new THREE.MeshStandardNodeMaterial()); // identical plain shape: reused
     r.draw(Object.assign(fresh(4), { receiveShadow: true }));
     r.draw(fresh(4, true));
-    expect(r.builds()).toBe(5);
-    expect(r.saved()).toBe(0);
+    expect(r.builds()).toBe(6);
+    expect(r.saved()).toBe(1);
+  });
+
+  it('reuses plain materials across uuid and refuses custom nodes, different flags, or different texture formats', () => {
+    const differences: string[] = [];
+    let checked = 0;
+    const r = renderer('wgsl', { check: (ours, built) => { checked++; differences.push(...twinDifferences(ours, built)); } });
+    const a = new THREE.MeshLambertNodeMaterial({ color: 0xff0000 });
+    const b = new THREE.MeshLambertNodeMaterial({ color: 0x00ff00 });
+    const c = new THREE.MeshLambertNodeMaterial({ color: 0x0000ff, transparent: true });
+    const d = new THREE.MeshLambertNodeMaterial({ color: 0x112233 });
+    d.colorNode = vec3(1, 0, 0) as any;
+    const tLin = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+    tLin.minFilter = THREE.LinearFilter;
+    const tNear = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+    tNear.minFilter = THREE.NearestFilter;
+    const e = new THREE.MeshLambertNodeMaterial({ map: tLin });
+    const f = new THREE.MeshLambertNodeMaterial({ map: tNear });
+    r.draw(fresh(3), a);
+    r.draw(fresh(5), b);
+    r.draw(fresh(5), c);
+    r.draw(fresh(5), d);
+    r.draw(fresh(5), e);
+    r.draw(fresh(5), f);
+    expect(checked).toBe(1);
+    expect(differences).toEqual([]);
+    expect(r.builds()).toBe(6); // check mode also builds the twin
+    expect(r.saved()).toBe(1);
+  });
+
+  it('rebinds declared twinSlots uniforms and textures without mutating the first build', () => {
+    const r = renderer('wgsl');
+    const make = (v: number, texData: Uint8Array) => {
+      const m = new THREE.MeshLambertNodeMaterial();
+      const t = new THREE.DataTexture(texData, 1, 1);
+      const u = uniform(v);
+      m.colorNode = texture(t).rgb.mul(u) as any;
+      m.userData.twinShape = 'test-slot-shape';
+      m.userData.twinSlots = { nodes: [u], textures: [t] };
+      return { m, u, t };
+    };
+    const a = make(11, new Uint8Array([10, 20, 30, 255]));
+    const b = make(22, new Uint8Array([40, 50, 60, 255]));
+    const sa = r.draw(Object.assign(fresh(3), { material: a.m }), a.m);
+    const sb = r.draw(Object.assign(fresh(5), { material: b.m }), b.m);
+    expect(r.builds()).toBe(1);
+    expect(r.saved()).toBe(1);
+    const texOf = (s: BuiltState) => s.bindings.flatMap((g) => g.bindings).map((x: any) => x.textureNode?.value).find(Boolean);
+    const rawTexOf = (s: BuiltState) => s.bindings.flatMap((g) => g.bindings).map((x: any) => x._texture).find(Boolean);
+    const valOf = (s: BuiltState) => s.bindings.flatMap((g) => g.bindings).flatMap((x: any) => x.uniforms ?? []).map((u: any) => u.nodeUniform?.value);
+    expect(texOf(sa)).toBe(a.t);
+    expect(rawTexOf(sa)).toBe(a.t);
+    expect(texOf(sb)).toBe(b.t);
+    expect(rawTexOf(sb)).toBe(b.t);
+    expect(valOf(sa)).toContain(11);
+    expect(valOf(sa)).not.toContain(22);
+    expect(valOf(sb)).toContain(22);
+    expect(valOf(sb)).not.toContain(11);
+  });
+
+  it('follows cloned texture().load() nodes via referenceNode live when resized', () => {
+    const r = renderer('wgsl');
+    const make = (texData: Uint8Array) => {
+      const m = new THREE.MeshLambertNodeMaterial();
+      const t = new THREE.DataTexture(texData, 1, 1);
+      const tn = texture(t);
+      m.colorNode = tn.load(ivec2(0, 0)).rgb as any;
+      m.userData.twinShape = 'test-load-slot';
+      m.userData.twinSlots = { nodes: [tn] };
+      return { m, t, tn };
+    };
+    const a = make(new Uint8Array([1, 2, 3, 255]));
+    const b = make(new Uint8Array([4, 5, 6, 255]));
+    const sa = r.draw(Object.assign(fresh(3), { material: a.m }), a.m);
+    const sb = r.draw(Object.assign(fresh(5), { material: b.m }), b.m);
+    expect(r.builds()).toBe(1);
+    expect(r.saved()).toBe(1);
+    const texOf = (s: BuiltState) => s.bindings.flatMap((g) => g.bindings).map((x: any) => x.textureNode?.value).find(Boolean);
+    expect(texOf(sa)).toBe(a.t);
+    expect(texOf(sb)).toBe(b.t);
+    const bResized = new THREE.DataTexture(new Uint8Array([7, 8, 9, 255]), 2, 2);
+    b.tn.value = bResized;
+    expect(texOf(sb)).toBe(bResized);
+    expect(texOf(sa)).toBe(a.t);
   });
 
   it('takes nothing from a build no mesh uses any more', () => {
@@ -314,5 +401,83 @@ describe('shareInstanceBuilds', () => {
     r.draw(fresh(4), counting);
     r.draw(fresh(9), counting);
     expect(r.builds()).toBe(2);
+  });
+
+  it('ignores instanced buffer usage on WebGPU, but keeps it separate on WebGL 2', () => {
+    const a = fresh(4);
+    const b = fresh(9);
+    a.instanceMatrix.setUsage(THREE.StaticDrawUsage);
+    b.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    const wg = renderer('wgsl');
+    wg.draw(a);
+    wg.draw(b);
+    expect(wg.builds()).toBe(1);
+    const gl = renderer('glsl');
+    gl.draw(fresh(4));
+    const dyn = fresh(9);
+    dyn.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    gl.draw(dyn);
+    expect(gl.builds()).toBe(2);
+  });
+
+  it('allows car-coat only on declared twinShape materials and separates coated vs uncoated', () => {
+    const make = (shape: string | null, coated: boolean) => {
+      const m = new THREE.MeshStandardNodeMaterial();
+      if (shape) m.userData.twinShape = shape;
+      if (coated) fx(m).add({ id: 'car-coat', slots: {} });
+      return m;
+    };
+    const r = renderer('wgsl');
+    r.draw(fresh(2), make(null, true));
+    r.draw(fresh(3), make(null, true)); // no twinShape -> refused
+    r.draw(fresh(2), make('test-coat', true));
+    r.draw(fresh(3), make('test-coat', true)); // shared
+    r.draw(fresh(4), make('test-coat', false)); // different coat flag
+    expect(r.builds()).toBe(4);
+    expect(r.saved()).toBe(1);
+  });
+
+  it('produces identical WGSL for StaticDrawUsage vs DynamicDrawUsage (and separates on GLSL)', () => {
+    const a = fresh(6);
+    const b = fresh(6);
+    a.instanceMatrix.setUsage(THREE.StaticDrawUsage);
+    b.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    const sa = buildNodeMaterial(a, scene, camera, 'wgsl', { material });
+    const sb = buildNodeMaterial(b, scene, camera, 'wgsl', { material });
+    expect(sa.vertex).toBe(sb.vertex);
+    expect(sa.fragment).toBe(sb.fragment);
+  });
+
+  it('keeps prePassSkipColor separate even on declared twinShape materials when slimPrePass changes the shader', () => {
+    installPrePassSlim();
+    installSsrProgramCacheKey();
+    const slimMrt = mrt({ normalView });
+    (slimMrt as unknown as { userData: Record<string, unknown> }).userData = { slimPrePass: true, needAlbedo: false };
+    const make = (skip: boolean) => {
+      const m = new THREE.MeshStandardNodeMaterial();
+      m.userData.twinShape = 'test-psc';
+      if (skip) m.userData.prePassSkipColor = true;
+      const tint = uniform(new THREE.Color(0x4488cc));
+      m.colorNode = Fn(() => tint.mul(positionLocal.y.add(1.0)))() as any;
+      return m;
+    };
+    const mKeep = make(false);
+    const mSkip = make(true);
+    const sKeep = buildNodeMaterial(fresh(4), scene, camera, 'wgsl', { material: mKeep, mrt: slimMrt });
+    const sSkip = buildNodeMaterial(fresh(4), scene, camera, 'wgsl', { material: mSkip, mrt: slimMrt });
+    expect(sKeep.fragment).not.toBe(sSkip.fragment);
+    const r = renderer('wgsl');
+    r.draw(fresh(4), mKeep);
+    r.draw(fresh(8), mSkip);
+    expect(r.builds()).toBe(2);
+    // Matching prePassSkipColor still shares.
+    r.draw(fresh(9), make(true));
+    expect(r.builds()).toBe(2);
+    expect(r.saved()).toBe(1);
+    // Dynamic node reflectivity also prevents twinShape sharing.
+    const dynRefl = make(true);
+    dynRefl.userData.reflectivity = positionLocal.y;
+    r.draw(fresh(10), dynRefl);
+    expect(r.builds()).toBe(3);
   });
 });

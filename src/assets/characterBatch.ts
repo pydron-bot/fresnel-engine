@@ -29,6 +29,7 @@ import {
   positionWorld, pow, select, smoothstep, step, texture, uniform, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { setShadowCut } from '../webgpu/core/shadowCut';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { bakeTrack, type BakedTrack } from '../animation/bakedTrack';
 import { HUMANOID_BLEND } from './humanoid/body';
@@ -813,6 +814,9 @@ export class CharacterBatch {
     material.colorNode = nodes.color;
     (material as N).emissiveNode = nodes.emissive;
     material.name = `characters-${kind}`;
+    material.userData.twinShape = 'fe-crowd-lambert';
+    material.userData.twinSlots = { nodes: [this.crowdTex, this.uBoneCount, this.uRowOffset] };
+    setShadowCut(material, () => {});
 
     // The instance matrices are allocated at `maxCapacity` once and never replaced: three's velocity path (motion
     // blur) caches a per-mesh clone of `instanceMatrix` at node-build time and copies the live array into it after

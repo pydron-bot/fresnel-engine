@@ -13,6 +13,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { createCarDetailPbrMaps, createUrbanMetalPbrMaps, type PbrTextureSet } from './carPbrMaps';
 import { inSteps, type Rest, type Steps } from '../core/steps';
 import { fx } from '../webgpu/core/shaderfx';
+import { setShadowCut } from '../webgpu/core/shadowCut';
 import { CarPartMaterial, carPartColor, PART, perPart, perPartEmissive, rollWheels, steerWheels } from './carShading';
 import { applyCarWear } from './carWear';
 
@@ -396,6 +397,8 @@ export class VehicleGlbLibrary {
       [PART.sirenRed]: vec3(1.0, 0.14, 0.14).mul(u.red),
     });
     applyCarWear(mat, u.wear, decalsTex !== null);
+    mat.userData.prePassSkipColor = true;
+    setShadowCut(mat, () => {});
     this.singleCar = { mat, u };
     return this.singleCar;
   }
@@ -591,7 +594,12 @@ export class VehicleGlbLibrary {
       metalness: 0.24,
     });
     mat.name = `fe-civic-batch-${decalsTex ? 'dec' : 'plain'}`;
-    mat.colorNode = carPartColor(uniform(new THREE.Color(paintHex)), decalsTex);
+    const paintUniform = uniform(new THREE.Color(paintHex));
+    mat.colorNode = carPartColor(paintUniform, decalsTex);
+    mat.userData.twinShape = mat.name;
+    mat.userData.twinSlots = { nodes: [paintUniform], textures: decalsTex ? [decalsTex] : [] };
+    mat.userData.prePassSkipColor = true;
+    setShadowCut(mat, () => {});
     return mat;
   }
 

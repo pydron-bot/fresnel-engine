@@ -93,4 +93,32 @@ describe('getting a world ready before play', () => {
     scene.add(mesh(plain), mesh(again), mesh(own), mesh(data), hidden);
     expect(drawnPictures(scene).map((t) => t.name)).toEqual(['shared', 'bumps']);
   });
+
+  it('restores scene.matrixWorldAutoUpdate after paced prewarm even when a build throws', async () => {
+    const { pipeline } = chain(2);
+    const scene = new THREE.Scene();
+    scene.matrixWorldAutoUpdate = true;
+    const seenAuto: boolean[] = [];
+    let fail = false;
+    const origBefore = pipeline.renderer._nodes.updateBefore;
+    pipeline.renderer._nodes.updateBefore = (ro: { object: object }) => {
+      seenAuto.push(scene.matrixWorldAutoUpdate);
+      if (fail) throw new Error('boom');
+      return origBefore(ro);
+    };
+    Object.assign(pipeline, {
+      scene, links: { check: () => true }, shaderCache: { commit() {} }, waiting: true, disposed: false,
+      info: { isWebGPU: false },
+      instanceCuller: { twinSteps: () => [] }, inWorld: (fn: () => unknown) => fn(),
+      perf: { snapshot: () => ({ pipelines: 0, computePipelines: 0, postRebuilds: 0 }) },
+      setApplyingUi() {}, sharedPipelines: () => 0, reusedBuilds: () => 0,
+      forcePrewarmState: () => () => {},
+    });
+    await pipeline.prewarm({ pace: async () => 8, batches: 1, sliceMs: 3, frames: 0, awaitGpu: false });
+    expect(seenAuto[0]).toBe(false);
+    expect(scene.matrixWorldAutoUpdate).toBe(true);
+    fail = true;
+    await expect(pipeline.prewarm({ pace: async () => 8, batches: 1, sliceMs: 3, frames: 0, awaitGpu: false })).rejects.toThrow('boom');
+    expect(scene.matrixWorldAutoUpdate).toBe(true);
+  });
 });

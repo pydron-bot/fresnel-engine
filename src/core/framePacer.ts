@@ -42,7 +42,7 @@ const HIDDEN_EVERY = 250;
 export class FramePacer {
   share: number;
   private readonly minMs: number;
-  private readonly maxMs: number;
+  private maxMs: number;
   private readonly now: () => number;
   private readonly requestFrame: (fn: (t: number) => void) => unknown;
   private readonly afterFrame: (fn: () => void) => void;
@@ -91,8 +91,9 @@ export class FramePacer {
   }
 
   /** The work is needed soon: give it this share of the time from now on (never less than it had). */
-  hurry(share: number): void {
+  hurry(share: number, maxMs?: number): void {
     this.share = Math.max(this.baseShare, Math.min(1, share));
+    if (maxMs !== undefined) this.maxMs = Math.max(this.minMs, maxMs);
   }
 
   /** Back to the share it started with. */
