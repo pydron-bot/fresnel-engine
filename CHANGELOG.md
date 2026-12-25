@@ -1,5 +1,17 @@
 # Changelog
 
+## 9.0.0-rc.64
+
+### Studio: one project for a whole game
+
+- **Projects.** Studio home keeps a game's maps, missions, scenes, worlds, scores, models and recordings together, with what uses what. Undo covers the last 50 steps, also after a reload. A project travels as one `.fresnel.zip` file, or as a folder in Chrome and Edge on a computer. Two tabs, or an editor and a project that both changed, never overwrite each other without asking. [Projects](docs/roadmap/studio-project.md).
+- **Workspace.** Hierarchy, inspector, assets, console and Play in one page, on a computer or a phone. [Workspace](docs/roadmap/studio-shell.md).
+- **HUD and menu designer.** Text, meters and buttons with anchors for portrait, landscape and tablet, safe areas, translations with the longest one checked, and warnings for buttons too small or on top of each other. Bind them to a game and drive the example to see them work. [Interfaces](docs/roadmap/studio-ui.md).
+
+### Components and prefabs (experimental)
+
+- Entities with typed components, prefabs, variants and instances that keep their own changes when the prefab changes, kept in a project with undo and references. The core is in `fresnel-engine/experimental`; its page in Studio comes later. [Guide](docs/roadmap/components.md).
+
 ## 9.0.0-rc.63
 
 ### Physics: one interface, two solvers (experimental)

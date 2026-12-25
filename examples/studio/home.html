@@ -6,6 +6,7 @@
     <link rel="icon" href="data:," />
     <title>Fresnel Studio</title>
     <link rel="stylesheet" href="./home.css" />
+    <link rel="stylesheet" href="./project/project.css" />
   </head>
   <body>
     <header>
@@ -16,6 +17,18 @@
     </header>
     <main>
       <p id="status" role="status"></p>
+      <section class="game projects" aria-labelledby="projects-title">
+        <div class="lead">
+          <h2 id="projects-title">Projects</h2>
+          <p>A whole game in one place: its maps, missions, scenes, music and models, and what uses what.</p>
+          <div class="starts">
+            <button class="primary" id="project-new">New project</button>
+            <button id="project-import">Import</button>
+            <button id="project-folder" hidden>Open a folder</button>
+          </div>
+        </div>
+        <ul id="projects"></ul>
+      </section>
       <section class="game curbside" aria-labelledby="curbside-title">
         <div class="lead">
           <h2 id="curbside-title">Curbside</h2>
@@ -60,7 +73,7 @@
           </article>
         </div>
       </section>
-      <p class="note">Projects are kept in this browser, on this device. Export the ones you want to keep safe.</p>
+      <p class="note">Everything is kept in this browser, on this device. Export what you want to keep safe.</p>
     </main>
     <script type="module" src="./home.ts"></script>
   </body>
