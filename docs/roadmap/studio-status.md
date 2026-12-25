@@ -1,5 +1,13 @@
 # Studio work log
 
+## Job 16 · finished · feat/studio-second-hour
+
+[Guide and example](studio-behaviors.md) · [Two settings on a phone](studio-proof/lift/phone-fields.png) · [Exported view at the top](studio-proof/lift/desktop-game-top.png). Job 15 ends at af5fa50f. The design landed separately at 6cd7dc27, then the implementation and tests through d580cac2. Both jobs are on the branch named in the 20:50 entry.
+
+The completed branch passed 4,336 tests in 460 files with one existing skip and all 23 Studio scripts. Typecheck, build, test:package and build:site passed again after the published player fix. The Studio build and learning checks passed as well. A few local processes ended with signal 15, all rerun successfully. No baseline, timeout or limit changed for a pass. Chromium used software rendering. A phone profile does not measure performance on a real phone.
+
+The new test:studio-lift covered approval after import in a separate browser and a deliberate error in a CLI export as well as the two complete rides on each screen. Browser and CLI HTML were identical at 1,659,215 bytes per game. The interpreter is limited to the documented subset. Lift support is vertical and for a walking player on a level top-level block. No release or changelog edits. Suggested release text and the earlier results follow below.
+
 ## Job 15 · finished · feat/studio-second-hour
 
 [The five changes in pictures](studio-second-hour.md). At 6cd7dc27, before the script implementation, all 22 Studio checks passed, including zero reads for the unused GLB on reopen, selecting a reply by name, undo and both preview destinations. The separate full run finished with 459 test files, 4,329 passes and one existing skip. Typecheck, build, test:package, build:site, build:studio and test:learning passed. The two terminated unit runs and a terminated Worlds run passed on retry with no assertion or budget changes.
