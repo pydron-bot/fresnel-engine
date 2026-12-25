@@ -8,6 +8,10 @@ import { SPAWN_HAS, W, WEAPONS } from '../sim/weapons.ts';
 import { BTN, dodgeDir, lookRate, turning, type Pad } from './gamepad.ts';
 import { TouchControls, type TouchPlayer } from './touch.ts';
 import { Dodge, idleInput, type Input } from '../sim/world.ts';
+import { defaultKeybinds, type KeybindMap } from './prefs.ts';
+import type { SpawnTarget } from '../sim/squad.ts';
+import type { VehicleKind } from '../sim/vehicles.ts';
+import type { V3 } from '../sim/math.ts';
 
 const DOUBLE_TAP = 0.25;
 
@@ -33,12 +37,26 @@ export class InputState {
    * press from also firing the alt while E stays held.
    */
   canUse = false;
+  /** Something of yours to mend is in front of you (main.ts, each frame): hold R, pad X or the touch button. */
+  canRepair = false;
   private useQueued = false;
+  /** Pad X next to a damaged vehicle: a tap gets in, a hold mends. Seconds held, -1 while up. */
+  private useHeldT = -1;
   private eUse = false;
+  private pingQueued = false;
+  private beaconQueued = false;
+  private quickChatQueued = -1;
+  private callVehicleQueued: VehicleKind | null = null;
+  private spawnTargetQueued: SpawnTarget | null = null;
+  private dropPosQueued: V3 | null = null;
+  /** Quick-chat V-menu open state (main.ts renders the strip). */
+  quickChatOpen = false;
+  onQuickChatToggle?: (open: boolean) => void;
   private lastTap: Record<string, number> = {};
   private lastWeapon = 0;
   currentWeapon = 0;
   scoreboard = false;
+  keybinds: KeybindMap = defaultKeybinds();
   private live = false;
   private touch?: TouchControls;
   touchEnabled = false;
@@ -58,7 +76,7 @@ export class InputState {
   }
 
   /** Called after the game resolves the current seat and world interaction prompt. */
-  touchFrame(live: boolean, player: TouchPlayer | null | undefined, roles: boolean, padActive: boolean, deployable = true): void {
+  touchFrame(live: boolean, player: TouchPlayer | null | undefined, roles: boolean, padActive: boolean, deployable = true, rig?: { gun: boolean; flies: boolean }): void {
     if (!live || !this.enabled || !this.touchEnabled || !player) {
       this.touch?.hide();
       return;
@@ -69,7 +87,7 @@ export class InputState {
       () => this.onTouchPause(),
       (x, y) => this.touchLook(x, y),
     );
-    this.touch.frame(player, roles, padActive, this.leftHanded, this.canUse, deployable);
+    this.touch.frame(player, roles, padActive, this.leftHanded, this.canUse, deployable, rig, this.canRepair);
   }
 
   private touchLook(x: number, y: number): void {
@@ -85,7 +103,7 @@ export class InputState {
   /** The player's last input came from a controller (hints show pad buttons; no pointer lock needed). */
   padActive = false;
   /** What the controller holds this frame (padFrame), merged with the keyboard in sample(). */
-  private pad = { mx: 0, mz: 0, fire: false, alt: false, ads: false, jump: false, crouch: false, reload: false, throw: false, throwAlt: false, board: false };
+  private pad = { mx: 0, mz: 0, fire: false, alt: false, ads: false, jump: false, crouch: false, reload: false, repair: false, throw: false, throwAlt: false, board: false };
   private boostT = 0;
 
   constructor(private target: HTMLElement) {
@@ -159,8 +177,9 @@ export class InputState {
     }
     if (!live || !this.enabled || !pad.present) {
       P.mx = P.mz = 0;
-      P.fire = P.alt = P.ads = P.jump = P.crouch = P.reload = P.throw = P.throwAlt = P.board = false;
+      P.fire = P.alt = P.ads = P.jump = P.crouch = P.reload = P.repair = P.throw = P.throwAlt = P.board = false;
       this.boostT = 0;
+      this.useHeldT = -1;
       return;
     }
     if (pad.active()) this.padActive = true;
@@ -179,7 +198,18 @@ export class InputState {
     P.jump = pad.down(BTN.A);
     P.crouch = pad.down(BTN.B);
     P.reload = pad.down(BTN.X) && !this.canUse;
-    if (pad.pressed(BTN.X) && this.canUse) this.useQueued = true;
+    P.repair = pad.down(BTN.X) && this.canRepair;
+    if (pad.pressed(BTN.X) && this.canUse) {
+      if (this.canRepair) this.useHeldT = 0;
+      else this.useQueued = true;
+    }
+    if (this.useHeldT >= 0) {
+      if (pad.down(BTN.X)) this.useHeldT += dt;
+      else {
+        if (this.useHeldT < 0.3) this.useQueued = true;
+        this.useHeldT = -1;
+      }
+    }
     P.throw = pad.down(BTN.LB);
     P.throwAlt = pad.down(BTN.Down);
     P.board = pad.down(BTN.Back);
@@ -226,6 +256,13 @@ export class InputState {
         if (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')) this.dodgeQueued = dir;
       }
       if (c === 'ShiftLeft' || c === 'ShiftRight') this.dodgeQueued = this.heldDir() || Dodge.Forward;
+      // The callout menu takes the number keys while it is open: they don't also change weapons.
+      if (this.quickChatOpen && /^Digit[1-6]$/.test(c)) {
+        this.quickChatQueued = Number(c.slice(5)) - 1;
+        this.quickChatOpen = false;
+        this.onQuickChatToggle?.(false);
+        return;
+      }
       if (c === 'Digit1') this.weaponQueued = 0;
       if (c === 'Digit2') this.weaponQueued = 1;
       if (c === 'Digit3') this.weaponQueued = 2;
@@ -235,16 +272,23 @@ export class InputState {
       if (c === 'Digit7') this.weaponQueued = 6;
       if (c === 'Digit8') this.weaponQueued = 7;
       if (c === 'KeyQ') this.weaponQueued = this.lastWeapon;
-      if (c === 'KeyF') this.abilityQueued = true;
-      if (c === 'KeyE' && this.canUse) {
+      if (c === this.keybinds.ability) this.abilityQueued = true;
+      if (c === this.keybinds.ping) this.pingQueued = true;
+      if (c === this.keybinds.beacon) this.beaconQueued = true;
+      if (c === this.keybinds.quickChat) {
+        this.quickChatOpen = !this.quickChatOpen;
+        this.onQuickChatToggle?.(this.quickChatOpen);
+        return;
+      }
+      if (c === this.keybinds.use && this.canUse) {
         this.useQueued = true;
         this.eUse = true;
       }
     }
-    if (!down && c === 'KeyE') this.eUse = false;
+    if (!down && c === this.keybinds.use) this.eUse = false;
     if (down) {
       this.keys.add(c);
-      if (!e.repeat && !(c === 'KeyE' && this.eUse)) this.tapped.add(c);
+      if (!e.repeat && !(c === this.keybinds.use && this.eUse)) this.tapped.add(c);
     } else this.keys.delete(c);
   }
 
@@ -257,19 +301,19 @@ export class InputState {
   }
 
   private dirOf(c: string): number {
-    if (c === 'KeyW' || c === 'ArrowUp') return Dodge.Forward;
-    if (c === 'KeyS' || c === 'ArrowDown') return Dodge.Back;
-    if (c === 'KeyA' || c === 'ArrowLeft') return Dodge.Left;
-    if (c === 'KeyD' || c === 'ArrowRight') return Dodge.Right;
+    if (c === this.keybinds.forward || c === 'ArrowUp') return Dodge.Forward;
+    if (c === this.keybinds.back || c === 'ArrowDown') return Dodge.Back;
+    if (c === this.keybinds.left || c === 'ArrowLeft') return Dodge.Left;
+    if (c === this.keybinds.right || c === 'ArrowRight') return Dodge.Right;
     return 0;
   }
 
   private heldDir(): number {
     const k = this.keys;
-    if (k.has('KeyA') || k.has('ArrowLeft')) return Dodge.Left;
-    if (k.has('KeyD') || k.has('ArrowRight')) return Dodge.Right;
-    if (k.has('KeyS') || k.has('ArrowDown')) return Dodge.Back;
-    if (k.has('KeyW') || k.has('ArrowUp')) return Dodge.Forward;
+    if (k.has(this.keybinds.left) || k.has('ArrowLeft')) return Dodge.Left;
+    if (k.has(this.keybinds.right) || k.has('ArrowRight')) return Dodge.Right;
+    if (k.has(this.keybinds.back) || k.has('ArrowDown')) return Dodge.Back;
+    if (k.has(this.keybinds.forward) || k.has('ArrowUp')) return Dodge.Forward;
     return 0;
   }
 
@@ -280,17 +324,18 @@ export class InputState {
     const k = { has: (c: string) => this.keys.has(c) || this.tapped.has(c) };
     const buttons = this.buttons | this.tappedButtons;
     const P = this.pad;
-    inp.mz = clamp((k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) + P.mz, -1, 1);
-    inp.mx = clamp((k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0) + P.mx, -1, 1);
-    inp.jump = k.has('Space') || P.jump;
-    inp.crouch = k.has('KeyC') || P.crouch;
+    inp.mz = clamp((k.has(this.keybinds.forward) || k.has('ArrowUp') ? 1 : 0) - (k.has(this.keybinds.back) || k.has('ArrowDown') ? 1 : 0) + P.mz, -1, 1);
+    inp.mx = clamp((k.has(this.keybinds.right) || k.has('ArrowRight') ? 1 : 0) - (k.has(this.keybinds.left) || k.has('ArrowLeft') ? 1 : 0) + P.mx, -1, 1);
+    inp.jump = k.has(this.keybinds.jump) || P.jump;
+    inp.crouch = k.has(this.keybinds.crouch) || P.crouch;
     // Button bits: 1 left, 2 middle, 4 right.
     inp.fire = (buttons & 1) !== 0 || P.fire;
-    inp.alt = (buttons & 2) !== 0 || (k.has('KeyE') && !this.eUse) || P.alt;
+    inp.alt = (buttons & 2) !== 0 || (k.has(this.keybinds.use) && !this.eUse) || P.alt;
     inp.ads = (buttons & 4) !== 0 || P.ads;
-    inp.reload = k.has('KeyR') || P.reload;
-    inp.throw = k.has('KeyG') || P.throw;
-    inp.throwAlt = k.has('KeyB') || P.throwAlt;
+    inp.reload = k.has(this.keybinds.reload) || P.reload;
+    inp.repair = k.has(this.keybinds.reload) || P.reload || P.repair;
+    inp.throw = k.has(this.keybinds.throw) || P.throw;
+    inp.throwAlt = k.has(this.keybinds.throwAlt) || P.throwAlt;
     this.tapped.clear();
     this.tappedButtons = 0;
     inp.dodge = this.dodgeQueued;
@@ -299,13 +344,59 @@ export class InputState {
     this.abilityQueued = false;
     inp.use = this.useQueued;
     this.useQueued = false;
-    if (this.touch?.visible) this.touch.state.sample(inp, (direction) => this.cycleWeapon(direction));
+    inp.ping = this.pingQueued;
+    this.pingQueued = false;
+    inp.beacon = this.beaconQueued;
+    this.beaconQueued = false;
+    if (this.quickChatQueued >= 0) {
+      inp.quickChat = this.quickChatQueued;
+      this.quickChatQueued = -1;
+    }
+    if (this.callVehicleQueued) {
+      inp.callVehicle = this.callVehicleQueued;
+      this.callVehicleQueued = null;
+    }
+    if (this.spawnTargetQueued) {
+      inp.spawnTarget = this.spawnTargetQueued;
+      this.spawnTargetQueued = null;
+    }
+    if (this.dropPosQueued) {
+      inp.dropPos = this.dropPosQueued;
+      this.dropPosQueued = null;
+    }
+    if (this.touch?.visible) {
+      this.touch.state.sample(inp, (direction) => this.cycleWeapon(direction));
+      inp.repair ||= inp.reload;
+    }
     if (this.weaponQueued >= 0) {
       if (this.weaponQueued !== this.currentWeapon) this.lastWeapon = this.currentWeapon;
       inp.weapon = this.weaponQueued;
       this.weaponQueued = -1;
     }
     return inp;
+  }
+
+  queueCallVehicle(kind: VehicleKind): void {
+    this.callVehicleQueued = kind;
+  }
+
+  queuePing(): void {
+    this.pingQueued = true;
+  }
+
+  queueBeacon(): void {
+    this.beaconQueued = true;
+  }
+
+  queueQuickChat(index: number): void {
+    this.quickChatQueued = index;
+    this.quickChatOpen = false;
+    this.onQuickChatToggle?.(false);
+  }
+
+  setSpawnTarget(target: SpawnTarget, dropPos?: V3): void {
+    this.spawnTargetQueued = target;
+    if (dropPos) this.dropPosQueued = { ...dropPos };
   }
 
   reset(yaw: number): void {
@@ -319,5 +410,11 @@ export class InputState {
     this.abilityQueued = false;
     this.useQueued = false;
     this.eUse = false;
+    this.pingQueued = false;
+    this.beaconQueued = false;
+    this.quickChatQueued = -1;
+    this.quickChatOpen = false;
+    this.callVehicleQueued = null;
+    this.onQuickChatToggle?.(false);
   }
 }

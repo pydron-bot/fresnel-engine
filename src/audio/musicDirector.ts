@@ -164,6 +164,12 @@ export class MusicDirector {
     }
   }
 
+  /** The game's clock starts over (a new match): what was fought before it is over too. */
+  resetCombat(): void {
+    this.combatEvents.length = 0;
+    this.tensionUntil = -1;
+  }
+
   /** Lock onto a specific mood by ID (overrides automatic day/night/tension switching until released). */
   holdMood(id: string, fadeSec = 2.0): void {
     if (!this.moods.has(id)) return;

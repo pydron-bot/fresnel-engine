@@ -11,6 +11,7 @@ import { TEAM_NAMES } from '../sim/world.ts';
 import { mapToTS } from './codegen.ts';
 import { blankMap, buildMap, cloneEnt, docFromMap, entBounds, entKey, findEnt, parseKey, removeEnts, translate, upgradeDoc, type AnyEnt, type EditorDoc, type EntKey, type EntType, type EPad, type ESpawn, type GenRef } from './doc.ts';
 import { fmt, heightColor, snap } from './geom.ts';
+import { heightAt } from '../sim/terrain.ts';
 import { renderInspector, renderMapTab, renderStagesTab, toggleMirror, type PanelHooks } from './panels.ts';
 import { PlanView } from './plan.ts';
 import type { PlaytestOptions, PlaytestResult } from './playtest.ts';
@@ -562,7 +563,12 @@ function frame(): void {
   preview.lookAt({ x: (b.x0 + b.x1) / 2, y, z: (b.z0 + b.z1) / 2 }, Math.max(14, Math.hypot(b.x1 - b.x0, b.z1 - b.z0) * 1.6));
 }
 
-const hooks: PanelHooks = { duplicate, remove, frame, toast, showTab: (t) => showTab(t) };
+const here = () => {
+  const [x, z] = [snap(plan.cx, st.snapStep), snap(plan.cz, st.snapStep)];
+  const t = st.doc.authored?.terrain;
+  return { x, y: snap(Math.max(plan.groundAt(x, z), t ? heightAt(t, x, z) : 0), 0.05), z };
+};
+const hooks: PanelHooks = { duplicate, remove, frame, here, toast, showTab: (t) => showTab(t) };
 
 // ---------------------------------------------------------------- validation
 
