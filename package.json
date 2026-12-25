@@ -115,6 +115,7 @@
     "test:curbside:water": "node scripts/curbside-water.mjs",
     "test:curbside:night": "node scripts/night-circuit-smoke.mjs",
     "test:curbside:offline": "node scripts/curbside-offline.mjs",
+    "test:pwa": "node scripts/pwa-check.mjs",
     "test:offline:update": "node scripts/offline-update.mjs",
     "test:curbside:upgrade": "CHECK_MIGRATION=1 node scripts/curbside-upgrade.mjs",
     "build:games": "vite build --config vite.tether.config.ts --outDir ../../dist-demo/tether && vite build --config vite.curbside.config.ts --outDir ../../dist-demo/curbside",

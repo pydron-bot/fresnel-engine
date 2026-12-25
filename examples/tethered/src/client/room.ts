@@ -126,7 +126,9 @@ export function connectTetherRoom(options: TetherRoomOptions) {
       });
     socket.addEventListener('message', receive);
     socket.addEventListener('error', () => {
-      failure = 'Room server unavailable';
+      failure = navigator.onLine
+        ? 'Room server unavailable'
+        : 'You are offline. Online play needs a connection; matches against bots do not.';
     });
     socket.addEventListener('close', (event) => {
       // The final authoritative frame can still be queued behind a slow phone renderer.

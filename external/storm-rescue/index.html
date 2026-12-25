@@ -10,7 +10,8 @@
     <meta name="description" content="Take the lifeboat out into a rising storm and bring everyone home." />
     <title>Storm Rescue</title>
     <link rel="icon" href="./icons/icon-192.png" />
-    <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+    <meta name="apple-mobile-web-app-title" content="Storm Rescue" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body data-panel="loading" data-device="keyboard">
@@ -59,8 +60,15 @@
         <button id="continue" class="primary" hidden>Continue</button>
         <button id="start" class="primary" data-first>Cast off</button>
         <button id="title-settings">Settings</button>
+        <button id="install" hidden>Install</button>
       </nav>
-      <footer><span id="title-endings"></span><span id="version"></span></footer>
+      <aside id="install-card" aria-label="Install Storm Rescue" hidden>
+        <div><b>Keep Storm Rescue aboard</b><p id="install-how"></p></div>
+        <button id="install-close" aria-label="Dismiss">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" /></svg>
+        </button>
+      </aside>
+      <footer><span id="title-endings"></span><span id="version"></span><span id="offline" role="status"></span></footer>
       <div class="keys">
         <span><kbd>W</kbd><kbd>S</kbd> ahead and astern</span><span><kbd>A</kbd><kbd>D</kbd> steer</span><span><kbd>Shift</kbd> full power</span><span>Drag to look round</span>
       </div>
