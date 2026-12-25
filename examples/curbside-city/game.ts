@@ -3428,7 +3428,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     visualParity.island.canopy?.paint(foliage.plants, place.foliage!.season);
     treesTo.value = foliage.reach;
     const far = createFarWoods(foliage.plants, place.foliage!.season, FAR_CROWNS[pipeline.tier]);
-    if (far) { scene.add(far.mesh); pipeline.instanceCuller?.follow(far); }
+    if (far) { scene.add(far.root ?? far.mesh); pipeline.instanceCuller?.follow(far); }
   }
   if (foliage) {
     scene.add(foliage.group);

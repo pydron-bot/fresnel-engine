@@ -104,13 +104,24 @@ export const rock = (w: N, y: N): N => {
 };
 
 /** A country ground (`c`) as it lies on the hills. `bed`: how much of it is river bed. `litter`: strew leaves under the woods that turned. */
-export function mountainLand(c: N, w: N, lift: WorldLift, canopy: Canopy, bed: N, litter = false): N {
-  const y = lift.heightNode(w, true).toVar(), up = lift.normalNode(w, true).y.toVar();
+export function mountainLand(c: N, w: N, lift: WorldLift, canopy: Canopy, bed: N, litter = false, cached?: { y?: N; n?: N; lazyBase?: () => N }): N {
+  const y = (cached?.y ?? lift.heightNode(w, true)).toVar(), up = (cached?.n ? cached.n.y : lift.normalNode(w, true).y).toVar();
   const far = cameraPosition.xz.sub(w).length().toVar();
-  const out = vec3(c).toVar();
   // The crowns from afar: clumps lit from above, dark between.
   const woods = canopy.at(w).toVar();
   const wooded = smoothstep(3, 8, woods.a).mul(smoothstep(treesTo.mul(0.72), treesTo.mul(1.02), far)).toVar();
+  const steep = float(1).sub(smoothstep(0.7, 0.8, up.add(ubNoise(w.mul(0.12)).sub(0.5).mul(0.1)))).mul(float(1).sub(bed)).toVar();
+  const above = smoothstep(150, 190, y.add(ubNoise(w.mul(0.02)).mul(36))).toVar();
+  const snow = select(above.greaterThan(0.003), smoothstep(0, 16, y.sub(212).add(ubNoise(w.mul(0.03)).mul(40)).sub(20)).mul(smoothstep(0.62, 0.84, up)), float(0)).toVar();
+  const out = vec3(0).toVar();
+  if (cached?.lazyBase) {
+    // Skip the expensive rural/grass ground stack whenever rock, snow, river bed, or distant canopy covers the pixel.
+    If(bed.lessThan(0.999).and(wooded.lessThan(0.999)).and(steep.lessThan(0.999)).and(snow.lessThan(0.999)), () => {
+      out.assign(cached.lazyBase!());
+    });
+  } else {
+    out.assign(c);
+  }
   If(wooded.greaterThan(0.003), () => {
     const clump = ubNoise(w.mul(0.19)).mul(0.6).add(ubNoise(w.mul(0.47).add(5)).mul(0.4)).toVar();
     out.assign(mix(out, woods.rgb.mul(smoothstep(0.25, 0.75, clump).mul(1.05).add(0.38)), wooded));
@@ -128,20 +139,17 @@ export function mountainLand(c: N, w: N, lift: WorldLift, canopy: Canopy, bed: N
     });
   }
   // Bare where nothing holds: rock, with scree at its foot.
-  const steep = float(1).sub(smoothstep(0.7, 0.8, up.add(ubNoise(w.mul(0.12)).sub(0.5).mul(0.1)))).mul(float(1).sub(bed)).toVar();
   If(steep.greaterThan(0.003), () => {
     out.assign(mix(out, rock(w, y), steep));
   });
-  const above = smoothstep(150, 190, y.add(ubNoise(w.mul(0.02)).mul(36))).toVar();
   If(above.greaterThan(0.003), () => {
     out.assign(mix(out, rock(w, y).mul(1.1), above.mul(0.85)));
-    const snow = smoothstep(0, 16, y.sub(212).add(ubNoise(w.mul(0.03)).mul(40)).sub(20)).mul(smoothstep(0.62, 0.84, up));
     out.assign(mix(out, srgb(0.93, 0.95, 0.98), snow));
   });
   return out;
 }
 
-export interface MountainWaterOptions { lift: WorldLift; canopy: Canopy; phone: boolean }
+export interface MountainWaterOptions { lift: WorldLift; canopy: Canopy; phone: boolean; y?: N; n?: N }
 
 /**
  * Mountain water at `w`, `off` m out from the shore (negative on land). Returns its colour (rgb) and how much is water
@@ -150,9 +158,9 @@ export interface MountainWaterOptions { lift: WorldLift; canopy: Canopy; phone: 
  */
 export function mountainWater(w: N, off: N, glow: N, o: MountainWaterOptions): N {
   const { lift, canopy } = o, time = worldLight.time, night = worldLight.night;
-  const y = lift.heightNode(w, true).toVar();
+  const y = (o.y ?? lift.heightNode(w, true)).toVar();
   // How the water falls here: a lake lies level.
-  const fall = lift.normalNode(w, true).xz.toVar(), run = fall.length().toVar();
+  const fall = (o.n ? o.n.xz : lift.normalNode(w, true).xz).toVar(), run = fall.length().toVar();
   const rough = smoothstep(0.004, 0.05, run).toVar();
   const flow = fall.div(max(run, 1e-4)).mul(rough).toVar();
   const depth = off.mul(0.16).min(9).toVar();
@@ -250,7 +258,7 @@ const CROWN = { lump: 0, cone: 1, palm: 2 } as const;
 export const farCrown = (kind: FoliageKindId): number =>
   kind === 'palm' || kind === 'palmTall' || kind === 'fanPalm' ? CROWN.palm : kind === 'flameTree' || FOLIAGE_KINDS[kind].leaves === 'deciduous' ? CROWN.lump : CROWN.cone;
 
-export interface FarWoods extends ViewFollower { mesh: THREE.Mesh; count: number; dispose(): void }
+export interface FarWoods extends ViewFollower { mesh: THREE.Mesh; root?: THREE.Object3D; count: number; dispose(): void }
 /** Up to this many crowns are sorted by what is in view (a phone's and a small computer's): more would be too much to send whenever the camera turns. */
 const SORTED = 4000;
 /** How far above or below the camera a crown may stand, m. */
@@ -312,19 +320,86 @@ export function createFarWoods(plants: readonly FoliagePlant[], season: FoliageS
     return vec4(tone.mul(leaf).mul(smoothstep(-0.1, 0.75, h).mul(0.75).add(0.35)).mul(ubCloudShade(w)), 1);
   })();
   addWorldLight(mat);
+  const sorted = count <= SORTED;
+  if (!sorted) {
+    // High/ultra have more crowns than are worth re-uploading every camera turn: split into a static 4×4 spatial grid
+    // so Three's frustum culling drops behind-camera and side cells in both scenePass and prePass with zero CPU upload.
+    const GRID = 4;
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (let i = 0; i < count; i++) {
+      const x = place[i * 4], z = place[i * 4 + 1];
+      if (x < minX) minX = x; if (x > maxX) maxX = x;
+      if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+    }
+    const spanX = Math.max(1, maxX - minX), spanZ = Math.max(1, maxZ - minZ);
+    const buckets: number[][] = Array.from({ length: GRID * GRID }, () => []);
+    for (let i = 0; i < count; i++) {
+      const cx = Math.min(GRID - 1, Math.max(0, Math.floor(((place[i * 4] - minX) / spanX) * GRID)));
+      const cz = Math.min(GRID - 1, Math.max(0, Math.floor(((place[i * 4 + 1] - minZ) / spanZ) * GRID)));
+      buckets[cz * GRID + cx].push(i);
+    }
+    const group = new THREE.Group();
+    group.name = 'curbside-far-woods';
+    const geos: THREE.InstancedBufferGeometry[] = [];
+    const meshes: THREE.Mesh[] = [];
+    for (const ids of buckets) {
+      if (!ids.length) continue;
+      const n = ids.length;
+      const cp = new Float32Array(n * 4), cl = new Float32Array(n * 4);
+      let bx0 = Infinity, bx1 = -Infinity, bz0 = Infinity, bz1 = -Infinity, maxH = 0;
+      for (let k = 0; k < n; k++) {
+        const i = ids[k], o = i * 4, d = k * 4;
+        const x = place[o], z = place[o + 1], w = place[o + 2], h = place[o + 3];
+        const r = w * 1.15;
+        cp[d] = x; cp[d + 1] = z; cp[d + 2] = w; cp[d + 3] = h;
+        cl[d] = look[o]; cl[d + 1] = look[o + 1]; cl[d + 2] = look[o + 2]; cl[d + 3] = look[o + 3];
+        if (x - r < bx0) bx0 = x - r; if (x + r > bx1) bx1 = x + r;
+        if (z - r < bz0) bz0 = z - r; if (z + r > bz1) bz1 = z + r;
+        if (h > maxH) maxH = h;
+      }
+      const cg = new THREE.InstancedBufferGeometry();
+      cg.index = base.index;
+      cg.attributes.position = base.attributes.position;
+      cg.attributes.normal = base.attributes.normal;
+      cg.setAttribute('aPlace', new THREE.InstancedBufferAttribute(cp, 4));
+      cg.setAttribute('aLook', new THREE.InstancedBufferAttribute(cl, 4));
+      cg.instanceCount = n;
+      const cx = (bx0 + bx1) * 0.5, cy = maxH * 0.5, cz = (bz0 + bz1) * 0.5;
+      cg.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, cy, cz), Math.hypot(bx1 - cx, cy, bz1 - cz));
+      const cm = new THREE.Mesh(cg, mat);
+      cm.name = 'curbside-far-woods';
+      cm.frustumCulled = true;
+      cm.castShadow = cm.receiveShadow = false;
+      geos.push(cg);
+      meshes.push(cm);
+      group.add(cm);
+    }
+    g.dispose();
+    return {
+      mesh: meshes[0],
+      root: group,
+      count,
+      view() {},
+      dispose() {
+        for (const cg of geos) cg.dispose();
+        base.dispose();
+        mat.dispose();
+        group.removeFromParent();
+      },
+    };
+  }
   const mesh = new THREE.Mesh(g, mat);
   mesh.name = 'curbside-far-woods';
   mesh.frustumCulled = false;
   mesh.castShadow = mesh.receiveShadow = false;
   // Every crown, to pick the ones in view from, and which are drawn now.
-  const sorted = count <= SORTED, all = sorted ? place.slice() : place, looksAll = sorted ? look.slice() : look, drawn = new Uint16Array(sorted ? count : 0);
+  const all = place.slice(), looksAll = look.slice(), drawn = new Uint16Array(count);
   let shown = count;
   drawn.forEach((_, i) => { drawn[i] = i; });
-  if (sorted) for (const a of [placed, looked]) a.setUsage(THREE.DynamicDrawUsage);
+  for (const a of [placed, looked]) a.setUsage(THREE.DynamicDrawUsage);
   return {
     mesh, count,
     view(frustum, eye) {
-      if (!sorted) return;
       const near = frustum ? treesTo.value * 0.8 : 0;
       let n = 0, same = true;
       for (let i = 0; i < count; i++) {
