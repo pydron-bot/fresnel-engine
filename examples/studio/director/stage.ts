@@ -170,22 +170,15 @@ export class DirectorStage {
     if (!this.assets.has(key)) this.assets.set(key, buildHumanoid(key, { ...costume(actor), variants: false }));
     return person(this.assets.get(key)!, actor);
   }
-  show(
-    sequence: DirectorSequence,
-    seconds: number,
-    ground: (x: number, z: number) => number,
-    directCamera = true,
-  ) {
-    if (directCamera) {
-      const k = sampleDirectorCamera(sequence, seconds);
-      const camera = this.camera;
-      camera.up.set(0, 1, 0);
-      camera.position.set(k.x, ground(k.x, k.z) + k.y, k.z);
-      camera.lookAt(k.targetX, ground(k.targetX, k.targetZ) + k.targetY, k.targetZ);
-      camera.fov = k.fov;
-      camera.updateProjectionMatrix();
-      camera.updateMatrixWorld();
-    }
+  show(sequence: DirectorSequence, seconds: number, ground: (x: number, z: number) => number) {
+    const k = sampleDirectorCamera(sequence, seconds);
+    const camera = this.camera;
+    camera.up.set(0, 1, 0);
+    camera.position.set(k.x, ground(k.x, k.z) + k.y, k.z);
+    camera.lookAt(k.targetX, ground(k.targetX, k.targetZ) + k.targetY, k.targetZ);
+    camera.fov = k.fov;
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
     while (this.cast.length > sequence.actors.length) release(this.cast.pop()!.performer.root);
     sequence.actors.forEach((a, i) => {
       const id = a.kind + a.color + (a.costume ?? '');

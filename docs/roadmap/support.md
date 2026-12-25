@@ -125,6 +125,8 @@ Every version of every format has a file in [tests/fixtures/formats](../../tests
 |---|---|---|---|
 | Game project, `fresnel-manifest-v1`, as a file, a folder or in this browser | 1 | Refused, as is one that needs a newer engine | [store](../../tests/gameProject.test.ts), [files](../../tests/projectArchive.test.ts), [editors](../../tests/projectPack.test.ts) |
 | Entities and prefabs, `fresnel-entities-v1`, in a project | 1 | Refused, as is one with a newer component. Components have versions of their own. | [components](../../tests/components.test.ts) |
+| Studio mission, in a project, and a player's checkpoint in it | 1 | Refused. A checkpoint is set aside when the mission or anything it is made of has changed. | [mission](../../tests/studioMission.test.ts) |
+| Studio extension, `.studio.json`, and its settings in a project | 1 | Refused, and kept in the browser until it is removed. A project keeps the settings of an extension that isn't there. | [extensions](../../tests/studioExtension.test.ts) |
 | Studio project, `fresnel-project-v2`: one scene and its models | 1, 2 | Refused | [project](../../tests/project.test.ts) |
 | Material preset, `fresnel-material-v1` | 1 | Refused | [materials](../../tests/studioMaterials.test.ts) |
 | World, `fresnel-world-v1`, in this browser | 1 | Refused, and nothing of it is touched | [worlds](../../tests/studioWorlds.test.ts) |

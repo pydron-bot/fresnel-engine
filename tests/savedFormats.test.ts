@@ -26,7 +26,11 @@ import {
 } from '../src/experimental/worldTiles';
 import { component, ComponentTypes, decodeEntities, encodeEntities, ENTITIES_FORMAT, EntityResolver, field, migration, MemoryProjectBackend, PROJECT_FORMAT, projectUnpacker, readProjectArchive, readProjectManifest, unpackScene, unpackWorld, writeProjectArchive } from '../src/experimental/index';
 import { ENGINE_VERSION } from '../src/version';
-import { studioStore } from '../examples/studio/project/kinds';
+import { studioStore, workspaceStore } from '../examples/studio/project/kinds';
+import { missionKind, readMission } from '../examples/studio/mission/document';
+import { Session } from '../examples/studio/mission/session';
+import { readExtension } from '../examples/studio/project/extensions';
+import { prepareGame } from '../examples/studio/publish/game';
 import { ARCHIVE_VERSION, exportWorld, importWorld, inspectArchive } from '../src/experimental/worldArchive';
 import { publishBundle, readBundle } from '../examples/studio/director/release';
 import { CurbsideDocument } from '../examples/studio/curbsideDocument';
@@ -66,6 +70,8 @@ class Memory implements StorageLike {
 const READS: Record<string, Record<number, string[]>> = {
   'Entities and prefabs': { 1: ['entities-v1.json', 'entities-v1-prefab.json'] },
   'Game project': { 1: ['game-project-v1.fresnel.zip'] },
+  'Studio mission': { 1: ['studio-mission-v1.fresnel.zip', 'studio-checkpoint-v1.json'] },
+  'Studio extension': { 1: ['studio-extension-v1.json'] },
   'Studio project': { 1: ['project-v1.json', 'scene-v1.json'], 2: ['project-v2.json'] },
   'Material preset': { 1: ['material-v1.json'] },
   World: { 1: ['world-v1.store.json.gz', 'world-v1-models.store.json.gz'] },
@@ -665,5 +671,40 @@ describe('TETHER saves', () => {
     const { key, profile } = JSON.parse(raw);
     expect(readPilotLogin(JSON.stringify({ key, profile: { ...profile, callsign: 'New Style 7' }, clan: 'K' }))).toEqual({ key, profile: undefined, clan: 'K' });
     for (const bad of [null, '', '{"key"', '{"key":"short"}', '[]']) expect(readPilotLogin(bad)).toBeNull();
+  });
+});
+
+describe('Studio mission', () => {
+  const open = async () => {
+    const s = workspaceStore(new MemoryProjectBackend());
+    return s.add(await readProjectArchive(new Blob([readFileSync(file('studio-mission-v1.fresnel.zip'))]), { kinds: s.kinds }));
+  };
+  it('opens with its scene, scores and recording, and goes on from a checkpoint of then', async () => {
+    const p = await open();
+    const [id] = Object.entries(p.manifest.documents).find(([, d]) => d.kind === missionKind.kind)!;
+    const { mission } = await readMission(p, id);
+    expect(mission).toMatchObject({ title: 'Last signal', goals: [{ kind: 'walk' }, { kind: 'walk' }], sound: { cues: [{ voice: { name: 'Ping' } }, {}] } });
+    const game = JSON.parse((await prepareGame(p.contents())).json).mission;
+    // The game's own version decides whether a checkpoint fits; the player's progress in it has to be readable.
+    const run = new Session({ ...game, revision: 'fixture' }, { x: 0, y: 0, z: 5, vy: 0, yaw: 0, pitch: 0 });
+    expect(run.restore(text('studio-checkpoint-v1.json'))).toBe(true);
+    expect(run.checkpoint()).toBe(JSON.stringify(json('studio-checkpoint-v1.json')));
+    expect(run.run.index).toBe(1);
+  });
+  it('refuses a newer one', async () => {
+    const p = await open();
+    const [id] = Object.entries(p.manifest.documents).find(([, d]) => d.kind === missionKind.kind)!;
+    const data = await p.read<Record<string, unknown>>(id);
+    expect(() => missionKind.check({ ...data, version: 2 })).toThrow('newer Fresnel (version 2)');
+  });
+});
+
+describe('Studio extension', () => {
+  it('opens with its settings, and refuses a newer one', () => {
+    const { extension, settings } = json('studio-extension-v1.json');
+    const e = readExtension(JSON.stringify(extension));
+    expect(e.apply(e.read(settings))).toMatchObject({ base: 'web', seconds: 35, subtitle: 'High noon', accent: '#ffc55e' });
+    expect(() => readExtension(JSON.stringify({ ...extension, api: 2 }))).toThrow(/API 1/);
+    expect(() => e.read({ ...settings, version: 2 })).toThrow('newer Fresnel (version 2)');
   });
 });

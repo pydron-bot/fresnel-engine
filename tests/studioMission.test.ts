@@ -1,13 +1,14 @@
-import { expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { MemoryProjectBackend, projectRef } from 'fresnel-engine/experimental';
 import { createVehicleState } from '../src/physics/arcadeVehicle';
 import { workspaceStore } from '../examples/studio/project/kinds';
 import { prepareGame } from '../examples/studio/publish/game';
 import { checkRoute, packMission, sampleMission, readMission } from '../examples/studio/mission/document';
+import { checkpoint } from '../examples/studio/mission/runtime';
 import { Session, type Pawn } from '../examples/studio/mission/session';
 
 const scene = { version: 1 as const, nodes: [], spawn: [0, 5] as [number, number] };
-const sample = () => ({ ...sampleMission('d-0123456789012345', scene), revision: 'v1' });
+const sample = () => ({ ...sampleMission('d-0123456789012345', scene), slot: 'p/m', revision: 'v1' });
 const foot = () => ({ x: 0, y: 0, z: 5, vy: 0, yaw: 0, pitch: 0 });
 const session = (pawn: Pawn = foot()) => new Session(sample(), pawn);
 it('keeps cast poses through a cut, a dialogue loop and either exit', () => {
@@ -126,4 +127,32 @@ it('refuses impossible objectives', () => {
   mission.goals[0].kind = 'reach';
   mission.goals[0].x = 40;
   expect(() => checkRoute(mission, scene)).toThrow(/walking/);
+});
+
+afterEach(() => vi.unstubAllGlobals());
+it('keeps one checkpoint for a mission, whatever becomes of the game, and says when it no longer fits', () => {
+  const data = new Map<string, string>();
+  vi.stubGlobal('localStorage', { getItem: (k: string) => data.get(k) ?? null });
+  const a = session();
+  expect(checkpoint(a.data, false)).toEqual({});
+  a.skip();
+  a.choose(0);
+  data.set('studio:mission:p/m', a.checkpoint());
+  expect(checkpoint(a.data, false)).toEqual({ save: a.checkpoint() });
+  expect(checkpoint({ ...a.data, revision: 'v2' }, false)).toEqual({ stale: true });
+  expect(checkpoint(a.data, true)).toEqual({ stale: true }); // on foot then, by car now
+  expect(checkpoint({ ...a.data, previewAt: 0 }, false)).toEqual({});
+  expect(checkpoint({ ...a.data, slot: 'p/other' }, false)).toEqual({});
+  data.set('studio:mission:p/m', '{ half');
+  expect(checkpoint(a.data, false)).toEqual({ stale: true });
+  vi.stubGlobal('localStorage', { getItem: () => { throw Error('blocked'); } });
+  expect(checkpoint(a.data, false)).toEqual({});
+});
+it('starts again when it is left in a shot or a conversation, which hold no progress', () => {
+  const a = session();
+  a.tick(1);
+  expect(() => a.checkpoint()).toThrow();
+  a.skip();
+  expect(a.mode).toBe('story');
+  expect(() => a.checkpoint()).toThrow();
 });

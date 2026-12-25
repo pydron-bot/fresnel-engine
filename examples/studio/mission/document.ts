@@ -1,4 +1,5 @@
 import { sampleSequence } from '../../../src/experimental/directorSequence';
+import { refuseNewer } from '../../../src/experimental/formatVersion';
 import { sampleSound } from '../../../src/experimental/directorSound';
 import type { DirectorMission, DirectorProject } from '../../../src/experimental/director';
 import type { ProjectDocumentKind } from '../../../src/experimental/projectKinds';
@@ -33,6 +34,7 @@ export const missionKind: ProjectDocumentKind = {
   extension: 'mission.json',
   check(value) {
     const file = value as MissionFile;
+    refuseNewer('mission', file?.version, 1);
     if (
       file?.version !== 1 ||
       parseProjectRef(file.scene)?.kind !== 'scene' ||

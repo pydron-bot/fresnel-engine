@@ -1,11 +1,14 @@
 /** Studio extension API 1. Read data only. Packages cannot run code in the editor or its games. */
 import { component, field, type Field, type ProjectDocumentKind } from 'fresnel-engine/experimental';
 import { readGroup, fillGroup } from '../../../src/experimental/components/fields';
+import { refuseNewer } from '../../../src/experimental/formatVersion';
 import type { Preset } from '../publish/site';
 
 const storageKey = 'studio:extensions:1';
+const MOST = 24;
+const REFUSED = 'Cannot install this extension. ';
 const invalid = (why: string): never => {
-  throw Error('Cannot install this extension. ' + why);
+  throw Error(REFUSED + why);
 };
 function label(value: unknown) {
   if (typeof value !== 'string' || !value.trim() || value.length > 64)
@@ -46,7 +49,13 @@ function checkedField(value: unknown): Field {
 
 export function readExtension(text: string) {
   if (text.length > 32768) return invalid('Choose a file under 32 KB.');
-  const spec = record(JSON.parse(text));
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return invalid('This is not an extension file.');
+  }
+  const spec = record(data);
   if (spec.api !== 1 || spec.engine !== 9) return invalid('This Studio supports API 1 for engine 9.');
   const version = label(spec.version);
   if (!/^\d+\.\d+\.\d+$/.test(version)) return invalid('Use a three-part version.');
@@ -84,6 +93,7 @@ export function readExtension(text: string) {
   const values = (data: unknown) => fillGroup(fields, readGroup(fields, data, title));
   function read(data: unknown) {
     const doc = record(data);
+    refuseNewer('settings file', doc.version, 1);
     if (doc.version !== 1) throw Error('Check the version of ' + title + '.');
     return values(doc.values);
   }
@@ -106,32 +116,55 @@ export function readExtension(text: string) {
   return { id, title, version, text, type, command, document, read, apply, output, defaults: values({}) };
 }
 export type Extension = ReturnType<typeof readExtension>;
-export function loadExtensions(texts: readonly string[], strict = true) {
+export function loadExtensions(texts: readonly string[]) {
   const found = new Map<string, Extension>();
-  if (texts.length > 24) throw Error('Studio supports up to 24 extensions.');
+  if (texts.length > MOST) throw Error('Studio takes up to ' + MOST + ' extensions.');
   for (const text of texts) {
-    try {
-      const item = readExtension(text);
-      if (found.has(item.id)) throw Error('Already installed: ' + item.title);
-      found.set(item.id, item);
-    } catch (e) {
-      if (strict) throw e;
-    }
+    const item = readExtension(text);
+    if (found.has(item.id)) throw Error('Already installed: ' + item.title);
+    found.set(item.id, item);
   }
   return [...found.values()];
 }
-export function installedExtensions(): Extension[] {
+
+/** What this browser keeps: the packages this Studio can use, and the ones it can't, such as one for another engine. */
+export interface Installed {
+  usable: Extension[];
+  unusable: { name: string; why: string; text: string }[];
+}
+export function sortExtensions(texts: readonly string[]): Installed {
+  const list: Installed = { usable: [], unusable: [] };
+  for (const text of texts) {
+    try {
+      list.usable = loadExtensions([...list.usable.map((e) => e.text), text]);
+    } catch (e) {
+      let name = 'Unreadable extension';
+      try {
+        name = label(JSON.parse(text).label);
+      } catch {
+        /* Not even a name. */
+      }
+      list.unusable.push({ name, why: (e as Error).message.replace(REFUSED, ''), text });
+    }
+  }
+  return list;
+}
+function kept(): string[] {
   try {
     const list = JSON.parse(localStorage.getItem(storageKey) ?? '[]');
-    return Array.isArray(list)
-      ? loadExtensions(list.filter((v) => typeof v === 'string').slice(0, 24), false)
-      : [];
+    return Array.isArray(list) ? list.filter((v) => typeof v === 'string') : [];
   } catch {
     return [];
   }
 }
-export function saveExtensions(list: Extension[]) {
-  const texts = list.map((e) => e.text);
-  loadExtensions(texts);
-  localStorage.setItem(storageKey, JSON.stringify(texts));
+export const installedExtensions = () => sortExtensions(kept());
+/** Another tab may have installed one since this page was opened, so the list is read again for every change. */
+export function installExtension(item: Extension) {
+  const list = kept();
+  const { usable } = sortExtensions(list);
+  loadExtensions([...usable.map((e) => e.text), item.text]);
+  localStorage.setItem(storageKey, JSON.stringify([...list, item.text]));
+}
+export function removeExtension(text: string) {
+  localStorage.setItem(storageKey, JSON.stringify(kept().filter((t) => t !== text)));
 }

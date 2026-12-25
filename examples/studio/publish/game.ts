@@ -45,6 +45,9 @@ export class PublishError extends Error {
 export const playable = ['scene', 'world', 'entities', missionKind.kind];
 const kinds = new ProjectKinds().with(hudKind, missionKind);
 
+/** Models and recordings together, in bytes. They travel inside the page as text, and a browser can't open one much longer. */
+const GAME_LIMIT = 200 << 20;
+
 /** Traverse a single immutable snapshot. Resolve instances once, leaving no editor or history data in the game. */
 export async function prepareGame(source: ProjectContents, types: ComponentTypes = studioTypes) {
   const { manifest: m } = source;
@@ -61,6 +64,7 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
   const entities = new Map<string, EntitiesDocument>();
   const models: Game['models'] = Object.create(null);
   const used: { name: string; bytes: number }[] = [];
+  let heavy = 0;
   for (const [ref, from] of pending) {
     const { id, kind, dependency } = parseProjectRef(ref)!;
     const record = m.documents[id] ?? m.assets[id];
@@ -75,6 +79,8 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
     try {
       hashes.set(ref, record.hash);
       if (kind === 'model' || kind === 'audio') {
+        heavy += (record as { bytes: number }).bytes;
+        if (heavy > GAME_LIMIT) throw Error('With it, the models and recordings come to more than 200 MB, the most one game can hold. Use smaller ones.');
         const data = await source.asset(id);
         if ((await sha256Hex(data)) !== record.hash) throw Error('The asset changed. Check it and try again.');
         kinds.assets.get(kind)!.check!(data);
@@ -131,10 +137,9 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
   }
   const resolveMusic = (value?: MusicDef) =>
     typeof value === 'string' ? (documents.get(value) as MusicDef) : value;
-  const game: Game = {
+  const game: Omit<Game, 'models'> = {
     name: m.name,
     layout,
-    models,
     hud: layout.hud ? (documents.get(layout.hud) as HudDocument) : undefined,
   };
   if ('tiles' in layout) {
@@ -153,14 +158,19 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
       });
       checkRoute(mission, layout);
       const revision = await hashText(canonicalJson([m.id, m.entry, Object.fromEntries(hashes)]));
-      game.mission = { revision, mission, mix: file.mix };
+      game.mission = { slot: m.id + '/' + start.id, revision, mission, mix: file.mix };
     } catch (e) {
       throw new PublishError((e as Error).message, start.id);
     }
   }
   delete layout.hud;
-  // Stored project text and hand-edited folder JSON may use different key order or whitespace.
-  const json = JSON.stringify(JSON.parse(canonicalJson(game))).replaceAll('<', '\\u003c');
+  // Stored project text and hand-edited folder JSON may use different key order or whitespace. Models are joined on
+  // afterwards: they are most of the game, and their text needs no sorting and holds nothing to escape.
+  const text = (value: unknown) => JSON.stringify(value).replaceAll('<', '\\u003c');
+  const shipped = Object.keys(models)
+    .sort()
+    .map((ref) => text(ref) + ':{"name":' + text(models[ref].name) + ',"bytes":"' + models[ref].bytes + '"}');
+  const json = '{"models":{' + shipped.join() + '},' + text(JSON.parse(canonicalJson(game))).slice(1);
   return {
     json,
     hasMission: !!game.mission,

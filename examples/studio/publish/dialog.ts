@@ -10,6 +10,9 @@ import { studioExtensions } from '../project/components';
 import { prepareGame, extensionPreset, PublishError, playable } from './game';
 import { buildSite, presets } from './site';
 
+/** From here on the reader is told that a phone may give up. */
+const HEAVY = 60e6;
+
 export async function publish(project: GameProject, repair: (ref: ProjectRef) => void): Promise<string | void> {
   const source = project.contents();
   const { manifest: m } = source;
@@ -93,7 +96,7 @@ export async function publish(project: GameProject, repair: (ref: ProjectRef) =>
   const { default: player } = game.hasMission
     ? await import('virtual:studio-mission')
     : await import('virtual:studio-player');
-  const site = await buildSite(m.name, game.json, preset, player);
+  const site = await buildSite(m, game.json, preset, player);
   const name = fileNameFor(m.name) + site.extension;
   const saved = await sheet<boolean>(
     preset.label,
@@ -105,8 +108,9 @@ export async function publish(project: GameProject, repair: (ref: ProjectRef) =>
       const details = make('details');
       details.append(make('summary', 'Included files (' + game.used.length + ')'));
       for (const f of game.used) details.append(make('p', f.name + ' · ' + size(f.bytes)));
+      box.append(details);
+      if (site.blob.size > HEAVY) box.append(make('p', 'A phone may not have the memory for a game of this size. Smaller models help.'));
       box.append(
-        details,
         button(
           'Download ' + name,
           () => {

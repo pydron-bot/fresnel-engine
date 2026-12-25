@@ -3,9 +3,12 @@ import { tileAt, tileKey } from '../../../src/experimental/worldTiles';
 import { mountHud } from '../../../src/ui/hudRuntime';
 import { SceneMusic } from '../../../tools/editor/music/playback';
 import { nodes } from '../shell/document';
-import { viewport } from '../shell/viewport';
+import { viewport, type Report } from '../shell/viewport';
 import { createMission, checkpoint } from '../mission/runtime';
 declare const __STUDIO_MISSION__: boolean;
+import { installable } from './app';
+import { gamepad } from './gamepad';
+import { reached, type Spot } from './gate';
 import type { Game } from './game';
 
 const el = (id: string) => document.getElementById(id)!;
@@ -19,15 +22,20 @@ const canvas = document.querySelector('canvas')!;
 function failed(e: unknown) {
   cover.hidden = false;
   tag.textContent = 'COULD NOT PLAY';
-  hint.textContent = String(e);
+  hint.textContent = e instanceof Error ? e.message : String(e);
   start.hidden = false;
-  start.textContent = 'Try WebGL 2';
+  const simpler = !new URLSearchParams(location.search).has('backend');
+  start.textContent = simpler ? 'Try WebGL 2' : 'Try again';
   start.onclick = () => {
+    if (!simpler) return location.reload();
     const url = new URL(location.href);
     url.searchParams.set('backend', 'webgl');
     location.assign(url);
   };
 }
+
+/** Something gave way while the game ran. Until it has started there is nothing to stop. */
+let broken: (e: unknown) => void = failed;
 
 async function boot() {
   const game = JSON.parse(el('data').textContent!) as Game;
@@ -36,7 +44,7 @@ async function boot() {
     canvas,
     document.createElement('output'),
     (msg, _, level) => {
-      if (level === 'error') failed(msg);
+      if (level === 'error') broken(msg);
     },
     () => {},
     () => {},
@@ -63,7 +71,8 @@ async function boot() {
     (limit && Number.isFinite(limit) ? 'Time limit · ' + limit + ' s. ' : '') +
     (car ? 'Hold ↑ to drive. Steer with ◀ and ▶.' : 'Hold ↑ to walk. Turn with ◀ and ▶.') +
     ' On a keyboard use W and S, ' +
-    (car ? 'A and D.' : '← and →.');
+    (car ? 'A and D.' : '← and →.') +
+    ' A gamepad works, too.';
   start.hidden = false;
   let playing = false,
     menu = false,
@@ -102,7 +111,7 @@ async function boot() {
     overlay = undefined;
     soundtrack();
     view.stop();
-    blocked = false;
+    blocked = menu = false;
     director = undefined;
     offerResume();
     controls();
@@ -142,19 +151,31 @@ async function boot() {
     };
     button.onkeyup = button.onblur = () => press(false);
   }
-  const update = (values: Record<string, number>) => {
+  broken = (e) => {
+    end('PLAY STOPPED');
+    failed(e);
+  };
+  let from: Spot | undefined;
+  const update: Report = (values, { x, z, seconds }) => {
     if (director && blocked) return;
     overlay?.update(values);
-    const { x, z, seconds } = values;
     if (scores.size) soundtrack(scores.get(tileKey(...tileAt(x, z))));
-    if (finish && Math.abs(finish.position[0] - x) <= finish.scale[0] / 2 && Math.abs(finish.position[2] - z) <= 1)
-      queueMicrotask(() => end('FINISH · ' + seconds + ' S'));
+    const there = finish && reached(finish, (from ??= { x, z }), { x, z });
+    from = { x, z };
+    if (there) queueMicrotask(() => end('FINISH · ' + seconds.toFixed(1) + ' S'));
     else if (!director && limit && seconds >= limit) queueMicrotask(() => end('TIME UP · ' + limit + ' S'));
   };
   const resume = document.createElement('button');
+  const note = document.createElement('p');
+  note.textContent = 'This game has changed since your checkpoint, so the mission starts from the beginning.';
+  note.style.marginBottom = '0';
+  start.after(note);
   function offerResume() {
     resume.remove();
-    const save = __STUDIO_MISSION__ && mission ? checkpoint(mission, car) : undefined;
+    note.hidden = true;
+    if (!__STUDIO_MISSION__ || !mission) return;
+    const { save, stale } = checkpoint(mission, car);
+    note.hidden = !stale;
     if (!save) return;
     resume.textContent = 'Resume checkpoint';
     resume.style.marginTop = '8px';
@@ -167,6 +188,7 @@ async function boot() {
     try {
       playing = true;
       menu = false;
+      from = undefined;
       cover.hidden = true;
       const score = 'tiles' in game.layout ? scores.get(tileKey(...tileAt(...game.layout.spawn))) : game.music;
       if (__STUDIO_MISSION__ && mission) {
@@ -188,6 +210,7 @@ async function boot() {
       if (game.hud)
         overlay = mountHud(hud, game.hud, {
           state: { music, vibration },
+          gamepad: false, // The game reads it, for the HUD as well.
           onPage: (page) => {
             menu = page === 'menu';
             controls();
@@ -207,12 +230,29 @@ async function boot() {
           },
         });
     } catch (e) {
-      end('PLAY STOPPED');
-      failed(e);
+      broken(e);
     }
   }
+  function pause() {
+    if (!playing) return;
+    if (menu) overlay!.navigate('back');
+    else if (director) director.toggle();
+    else if (hasMenu) overlay!.show('menu', true);
+  }
+  const hasMenu = !!game.hud?.widgets.some((w) => w.page === 'menu');
+  gamepad({ car, steering: () => playing && !menu && !blocked, key: view.key, pause });
+  // The scene hears its keys only while the canvas has the focus, and a tap or a click can take that away.
+  const moves: Record<string, string> = { ArrowUp: 'KeyW', ArrowDown: 'KeyS', KeyW: 'KeyW', KeyS: 'KeyS', KeyA: 'KeyA', KeyD: 'KeyD' };
+  for (const [arrow, turn] of [['ArrowLeft', 'KeyA'], ['ArrowRight', 'KeyD']]) moves[arrow] = car ? turn : arrow;
+  window.addEventListener('keydown', (e) => {
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || !playing) return;
+    if (e.code === 'Escape') pause();
+    else if (moves[e.code] && !menu && !blocked) view.key(moves[e.code], true);
+    else return;
+    e.preventDefault();
+  });
+  window.addEventListener('keyup', (e) => moves[e.code] && view.key(moves[e.code], false));
   start.focus();
+  installable(cover);
 }
-if (document.querySelector('link[rel="manifest"]') && 'serviceWorker' in navigator)
-  void navigator.serviceWorker.register('./sw.js').catch(() => console.warn('Offline installation unavailable.'));
 void boot().catch(failed);

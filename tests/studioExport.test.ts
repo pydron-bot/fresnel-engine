@@ -1,4 +1,5 @@
 import { applyTemplate } from '../examples/studio/publish/templates';
+import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import {
   EntityEditor,
@@ -11,13 +12,20 @@ import { workspaceStore } from '../examples/studio/project/kinds';
 import { fleetWorkshop, studioTypes } from '../examples/studio/project/components';
 import { rallyHud } from '../examples/studio/shell/hudSample';
 import { prepareGame } from '../examples/studio/publish/game';
-import { buildSite, presets } from '../examples/studio/publish/site';
+import { buildSite, presets, shortName } from '../examples/studio/publish/site';
+import { reached } from '../examples/studio/publish/gate';
+import { padKeys } from '../examples/studio/publish/gamepad';
+import { icon } from '../scripts/studio-player.mjs';
+import { manifestProblems } from '../src/vite/manifest';
 import { box } from '../src/experimental/scene';
 import { emptyTile, tileSize } from '../src/experimental/worldTiles';
 import { score, windmill, unzip } from './helpers/projects';
 
 const project = () => workspaceStore(new MemoryProjectBackend()).create('Race </script><script>alert(1)</script>');
-const player = { script: 'console.log("play")', icons: { '192.png': 'YQ==', '512.png': 'Yg==' } };
+const player = {
+  script: 'console.log("play")',
+  icons: Object.fromEntries([180, 192, 512].map((n) => [n + '.png', icon(n)])),
+};
 it('follows the start through models, music and HUD once, excluding unused documents and model bytes', async () => {
   const p = await project();
   await p.commit('Add files', async (d) => {
@@ -50,11 +58,11 @@ it('follows the start through models, music and HUD once, excluding unused docum
   const copy = await prepareGame(archived);
   expect(copy.json).toEqual(json);
   for (const preset of presets) {
-    const site = await buildSite(p.manifest.name, json, preset, player);
+    const site = await buildSite(p.manifest, json, preset, player);
     const bytes = Buffer.from(await site.blob.arrayBuffer());
     expect(
       bytes.equals(
-        Buffer.from(await (await buildSite(archived.manifest.name, copy.json, preset, player)).blob.arrayBuffer()),
+        Buffer.from(await (await buildSite(archived.manifest, copy.json, preset, player)).blob.arrayBuffer()),
       ),
     ).toBe(true);
     expect(bytes.toString()).not.toContain('<script>alert');
@@ -126,4 +134,107 @@ it('includes a tiled map, its per-tile score and its distant model once', async 
   expect(data.layout.tiles[1].music.name).toBe('Second tile');
   expect(Object.keys(data.models)).toEqual([data.layout.tiles[1].nodes[0].model]);
   expect(data.hud).toEqual(rallyHud());
+});
+
+const text = (bytes?: ArrayBuffer) => new TextDecoder().decode(bytes);
+const pwa = presets.find((p) => p.id === 'pwa')!;
+it('installs as a whole app, with the engine\u2019s own worker, and is told apart from every other game', async () => {
+  const one = await project(),
+    two = await project();
+  const build = (p: typeof one, json = '{}') => buildSite(p.manifest, json, pwa, player);
+  const { files } = await build(one);
+  const manifest = JSON.parse(text(files.get('game.webmanifest')));
+  expect(manifestProblems(manifest, (path) => (files.has(path) ? new Uint8Array(files.get(path)!) : null))).toEqual([]);
+  expect(manifest.name).toBe(one.manifest.name);
+  expect(manifest.id).not.toBe(JSON.parse(text((await build(two)).files.get('game.webmanifest'))).id);
+  const page = text(files.get('index.html'));
+  for (const tag of ['rel="manifest"', 'rel="apple-touch-icon" href="./180.png"', 'name="apple-mobile-web-app-capable"', 'viewport-fit=cover']) expect(page).toContain(tag);
+  const worker = text(files.get('sw.js'));
+  const listed = JSON.parse(/const files = (\[.*?\])\.map/.exec(worker)![1]);
+  expect(listed.sort()).toEqual([...files.keys()].filter((f) => f !== 'sw.js').sort());
+  expect(worker).toContain('fresnel-launches:');
+  expect(text((await build(one)).files.get('sw.js'))).toBe(worker);
+  expect(text((await build(one, '{"name":"changed"}')).files.get('sw.js'))).not.toBe(worker);
+});
+it('writes any name and text into the page without letting it out of its place', async () => {
+  const nasty = '</title></script><script>alert(1)</script><!--<script> "Über\u2028 \'Käse\'" &amp; \u{1f980}';
+  const p = await project();
+  await p.commit('Scene', async (d) => {
+    const hud = rallyHud();
+    hud.widgets[0].text = { en: nasty.slice(0, 60) };
+    const id = await d.add('scene', nasty.slice(0, 90).replace('\u2028', ''), {
+      version: 1,
+      nodes: [{ ...box('a'), name: '</script><script>alert(2)</script>' }],
+      hud: projectRef('hud', await d.add('hud', 'Dash', hud)),
+    });
+    d.set({ entry: projectRef('scene', id) });
+  });
+  const { json } = await prepareGame(p.contents());
+  for (const preset of presets) {
+    const site = await buildSite({ id: 'p-1', name: nasty }, json, { ...preset, subtitle: nasty }, { ...player, script: 'a="</script><!--"' });
+    const page = text(site.files.get('index.html'));
+    expect(page.match(/<script/g)).toHaveLength(2);
+    expect(page.match(/<\/script/g)).toHaveLength(2);
+    expect(page).not.toContain('<!--');
+    const data = JSON.parse(/id="data">(.*?)<\/script>/s.exec(page)![1]);
+    expect(data.layout.nodes[0].name).toBe('</script><script>alert(2)</script>');
+    if (preset.id === 'pwa') expect(JSON.parse(text(site.files.get('game.webmanifest'))).name).toBe(nasty);
+  }
+  await expect(buildSite({ id: 'p-1', name: 'A' }, json, { ...pwa, accent: 'red}</style>' }, player)).rejects.toThrow(/colour/);
+});
+it('shortens a name to what fits under an icon, at a word where it can', () => {
+  expect(shortName('Sunrise')).toBe('Sunrise');
+  expect(shortName('Night shift at the relay')).toBe('Night shift');
+  expect(shortName('Nachtschichtrelais')).toBe('Nachtschicht');
+  expect(shortName('🦀'.repeat(9))).toBe('🦀'.repeat(6));
+});
+it('names a missing model and the file that needs it, and stops before a game no browser could open', async () => {
+  const p = await project();
+  let model = '';
+  await p.commit('Scene', async (d) => {
+    model = await d.addAsset('model', 'mill.glb', windmill(), 'glb');
+    const id = await d.add('scene', 'Yard', { version: 1, nodes: [{ ...box('a'), model: projectRef('model', model) }] });
+    d.set({ entry: projectRef('scene', id) });
+  });
+  const lost = p.contents();
+  delete lost.manifest.assets[model];
+  await expect(prepareGame(lost)).rejects.toMatchObject({ message: expect.stringContaining('Yard'), missing: projectRef('model', model) });
+  const huge = p.contents();
+  huge.manifest.assets[model].bytes = 201 << 20;
+  huge.asset = () => Promise.reject(Error('read it all the same'));
+  await expect(prepareGame(huge)).rejects.toThrow(/200 MB/);
+});
+it('sees a gate reached between two pictures, from either side, turned, and not beside it', () => {
+  const gate = { position: [10, 3, -12], scale: [8, 1, 1], rotation: [0, 0, 0, 1] };
+  const at = (x: number, z: number) => ({ x, z });
+  expect(reached(gate, at(10, 0), at(10, -5))).toBe(false);
+  expect(reached(gate, at(10, -5), at(10, -11))).toBe(true);
+  expect(reached(gate, at(8, -5), at(12, -30))).toBe(true);
+  expect(reached(gate, at(8, -30), at(12, -5))).toBe(true);
+  expect(reached(gate, at(20, -5), at(20, -30))).toBe(false);
+  expect(reached(gate, at(20, -12), at(20, -12))).toBe(false);
+  const turned = { ...gate, rotation: [0, Math.SQRT1_2, 0, Math.SQRT1_2] };
+  expect(reached(turned, at(0, -12), at(30, -13))).toBe(true);
+  expect(reached(turned, at(10, 0), at(10, -5))).toBe(false);
+  expect(reached(turned, at(0, 0), at(30, 0))).toBe(false);
+});
+it('drives and walks with a gamepad', () => {
+  const pad = (axes: number[], ...down: number[]) => ({ axes, buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: down.includes(i) })) });
+  expect(padKeys(pad([0.1, -0.2]), true)).toEqual([]);
+  expect(padKeys(pad([-0.8, -0.9], 7), true)).toEqual(['KeyA', 'KeyW']);
+  expect(padKeys(pad([0, 0], 6, 15), true)).toEqual(['KeyD', 'KeyS']);
+  expect(padKeys(pad([0.8, -0.9]), false)).toEqual(['ArrowRight', 'KeyW']);
+});
+it('publishes a project that an earlier release saved, once it has a start', async () => {
+  const s = workspaceStore(new MemoryProjectBackend());
+  const p = await s.add(await readProjectArchive(new Blob([readFileSync('tests/fixtures/formats/game-project-v1.fresnel.zip')]), { kinds: s.kinds }));
+  const of = (kind: string) => Object.entries(p.manifest.documents).find(([, d]) => d.kind === kind)![0];
+  for (const [kind, files] of [['scene', 3], ['world', 2]] as const) {
+    await p.commit('Start', (d) => d.set({ entry: projectRef(kind, of(kind)) }));
+    const game = await prepareGame(p.contents());
+    expect(game.used).toHaveLength(files);
+    expect(Object.keys(JSON.parse(game.json).models)).toHaveLength(1);
+  }
+  await p.commit('Start', (d) => d.set({ entry: projectRef('curbside-map', of('curbside-map')) }));
+  await expect(prepareGame(p.contents())).rejects.toThrow(/Choose a scene/);
 });

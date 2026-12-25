@@ -1,21 +1,24 @@
 import * as T from 'three/webgpu';
 import { createVehicleState } from '../../../src/physics/arcadeVehicle';
 import { DirectorStage } from '../director/stage';
-import { DirectorAudio } from '../director/sound';
+import { MissionAudio } from './audio';
 import { button, tag } from '../director/ui';
 import type { Direction } from '../shell/viewport';
 import { Session, type MissionGame } from './session';
 
+/** One place in this browser's storage for a mission, whatever becomes of the mission. */
 function slot(data: MissionGame) {
-  return 'studio:mission:' + (data.previewAt !== undefined ? 'preview:' : '') + data.revision;
+  return 'studio:mission:' + (data.previewAt !== undefined ? 'preview:' : '') + data.slot;
 }
-export function checkpoint(data: MissionGame, car: boolean) {
+/** The checkpoint this game can go on from, or whether there is one from before the game was changed. */
+export function checkpoint(data: MissionGame, car: boolean): { save?: string; stale?: boolean } {
   try {
-    const value = localStorage.getItem(slot(data));
+    const save = localStorage.getItem(slot(data));
+    if (!save) return {};
     const pawn = car ? createVehicleState(0, 0, 0) : { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, vy: 0 };
-    if (value && new Session(data, pawn).restore(value)) return value;
+    return new Session(data, pawn).restore(save) ? { save } : { stale: true };
   } catch {
-    /* A game can run entirely in memory. */
+    return {}; // Storage is blocked. The game runs in memory.
   }
 }
 const css = `
@@ -44,7 +47,7 @@ export function createMission(
     focus: () => void;
     end: (message: string) => void;
   },
-): Direction & { music: (enabled: boolean) => void } {
+): Direction & { music: (enabled: boolean) => void; toggle: () => void } {
   const { mission } = data;
   const root = tag('div'),
     style = tag('style', css),
@@ -54,12 +57,13 @@ export function createMission(
     details = tag('span');
   root.id = 'mission';
   root.append(style, panel);
-  const audio = new DirectorAudio();
+  const audio = new MissionAudio();
   const ring = new T.Mesh(
     new T.RingGeometry(0.91, 1, 48),
     new T.MeshBasicMaterial({ color: 0xffc84a, side: T.DoubleSide }),
   );
   ring.rotation.x = -Math.PI / 2;
+  const behind = new T.PerspectiveCamera();
   let session: Session,
     stage: DirectorStage,
     camera: T.PerspectiveCamera,
@@ -73,16 +77,23 @@ export function createMission(
     shown = '',
     lastPose = -1;
   const levels = () => audio.levels(enabled ? session.mix.music : 0, session.mix.effects);
-  function saveNow() {
+  function store() {
     try {
       localStorage.setItem(slot(data), session.checkpoint());
-      notice = 'Checkpoint saved';
+      return 'Checkpoint saved';
     } catch {
-      notice = 'No save space on this device';
+      return 'This browser keeps no checkpoints';
     }
+  }
+  function saveNow() {
+    notice = store();
     until = performance.now() + 2400;
     details.textContent = notice;
   }
+  // A phone may end a game that is out of sight, and says nothing before it does.
+  const away = () => {
+    if (document.visibilityState === 'hidden' && session.mode === 'play') store();
+  };
   function toggle() {
     ownPause = !ownPause;
     host.pause(ownPause);
@@ -158,14 +169,15 @@ export function createMission(
     session.bar = audio.bar();
   }
   function pose() {
-    if (mission.sequence && lastPose !== session.time) {
-      lastPose = session.time;
-      stage.show(mission.sequence, session.time, ground, session.mode !== 'play');
-    } else if (mission.sequence && session.mode !== 'play') {
-      // The scene camera has just been updated for the player. Reapply the held shot during dialogue.
+    const directed = session.mode !== 'play';
+    // The scene has just put its own camera behind the player: a shot is shown again over it, until the last one ends.
+    if (mission.sequence && (directed || lastPose !== session.time)) {
+      if (!directed) behind.copy(camera, false);
       stage.show(mission.sequence, session.time, ground);
+      if (!directed) camera.copy(behind, false);
+      lastPose = session.time;
     }
-    if (session.mode === 'play' && camera.fov !== fov) {
+    if (!directed && camera.fov !== fov) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
     }
@@ -181,11 +193,13 @@ export function createMission(
       scene.add(ring);
       ring.visible = false;
       document.body.append(root);
+      document.addEventListener('visibilitychange', away);
       root.dataset.cast = String(session.cast.length);
       audio.unlock();
       levels();
       draw();
     },
+    toggle,
     music(value) {
       enabled = value;
       levels();
@@ -251,6 +265,7 @@ export function createMission(
       if (details.textContent !== status) details.textContent = status;
     },
     dispose() {
+      document.removeEventListener('visibilitychange', away);
       stage?.dispose();
       audio.dispose();
       ring.removeFromParent();

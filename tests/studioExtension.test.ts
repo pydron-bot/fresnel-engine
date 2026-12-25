@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import {
   ComponentTypes,
   EntityEditor,
@@ -12,7 +12,7 @@ import {
   projectRef,
 } from 'fresnel-engine/experimental';
 import { builtins } from '../examples/studio/project/components';
-import { readExtension, loadExtensions } from '../examples/studio/project/extensions';
+import { installedExtensions, installExtension, loadExtensions, readExtension, removeExtension, sortExtensions } from '../examples/studio/project/extensions';
 import { prepareGame, extensionPreset } from '../examples/studio/publish/game';
 
 const pack = readFileSync('external/pit-kit/pit-kit.studio.json', 'utf8');
@@ -37,7 +37,11 @@ it('isolates invalid packages, rejects incompatible versions and limits preset b
     pack.replace('web', 'javascript'),
   ];
   for (const text of bad) expect(() => readExtension(text)).toThrow();
-  expect(loadExtensions([...bad, pack], false).map((p) => p.id)).toEqual(['pit-kit']);
+  const { usable, unusable } = sortExtensions([...bad, pack]);
+  expect(usable.map((p) => p.id)).toEqual(['pit-kit']);
+  expect(unusable).toHaveLength(bad.length);
+  expect(unusable[0]).toMatchObject({ name: 'Unreadable extension', why: 'This is not an extension file.' });
+  expect(unusable[2]).toMatchObject({ name: 'Pit Kit', why: 'This Studio supports API 1 for engine 9.' });
   expect(() => loadExtensions([pack, pack])).toThrow(/Already/);
   expect(() => readExtension(' '.repeat(32769))).toThrow(/32 KB/);
   expect(() => item.apply({ goal: 0 })).toThrow(/at least/);
@@ -84,4 +88,33 @@ it('includes a settings document only for the preset that uses it and never chan
   expect(game.skipped).toBe(0);
   expect(game.used).toHaveLength(2);
   expect(p.undoLabel).toBe('Race');
+});
+
+afterEach(() => vi.unstubAllGlobals());
+it('keeps a package it cannot use until somebody removes it, and what another tab installed meanwhile', () => {
+  const data = new Map<string, string>();
+  vi.stubGlobal('localStorage', { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) });
+  const newer = pack.replace('"engine": 9', '"engine": 10');
+  data.set('studio:extensions:1', JSON.stringify([newer]));
+  expect(installedExtensions().usable).toEqual([]);
+  const other = readExtension(pack.replace('"id": "pit-kit"', '"id": "night-kit"'));
+  installExtension(other); // another tab
+  installExtension(item);
+  expect(installedExtensions().usable.map((e) => e.id)).toEqual(['night-kit', 'pit-kit']);
+  expect(installedExtensions().unusable.map((e) => e.text)).toEqual([newer]);
+  expect(() => installExtension(item)).toThrow(/Already/);
+  removeExtension(newer);
+  removeExtension(other.text);
+  expect(installedExtensions()).toMatchObject({ usable: [{ id: 'pit-kit' }], unusable: [] });
+  data.set('studio:extensions:1', '{"not":"a list"}');
+  expect(installedExtensions().usable).toEqual([]);
+});
+it('takes labels and texts as they are, never as markup or as code', () => {
+  const nasty = '<img src=x onerror=alert(1)>';
+  const text = pack.replaceAll('Sunset challenge', nasty).replace('"Pit Kit"', JSON.stringify(nasty));
+  const e = readExtension(text);
+  expect(e.title).toBe(nasty);
+  expect(e.apply({}).subtitle).toBe(nasty); // Escaped where the page is written: studioExport.test.ts.
+  for (const accent of ['red;}</style><script>', 'url(//example.com)']) expect(() => e.apply({ paint: accent })).toThrow();
+  expect(() => readExtension(pack.replace('"fields": {', '"fields": { "__proto__x": {},'))).toThrow(/field names/);
 });

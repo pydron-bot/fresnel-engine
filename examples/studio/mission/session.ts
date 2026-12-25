@@ -6,6 +6,9 @@ import type { Mix } from './document';
 
 export type Pawn = VehicleState | SceneRuntime['player'];
 export interface MissionGame {
+  /** Names the mission's checkpoint among those of every other game at this address. */
+  slot: string;
+  /** Changes with the mission and everything it is made of. */
   revision: string;
   mission: DirectorMission;
   mix: Mix;

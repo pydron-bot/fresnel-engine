@@ -79,7 +79,7 @@ async function run() {
   console.log(
     used.length + ' files · ' + used.reduce((n, v) => n + v.bytes, 0) + ' source bytes · ' + skipped + ' unused',
   );
-  const site = await buildSite(project.manifest.name, json, preset, game.hasMission ? missionPlayer : player);
+  const site = await buildSite(project.manifest, json, preset, game.hasMission ? missionPlayer : player);
   const out = values.out ?? (preset.base === 'single' ? 'game.html' : 'game');
   if (out.endsWith(site.extension)) {
     await writeFile(out, new Uint8Array(await site.blob.arrayBuffer()), { flag: 'wx' });

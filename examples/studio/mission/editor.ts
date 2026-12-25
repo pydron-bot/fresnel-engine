@@ -44,7 +44,7 @@ async function preview(project: GameProject, id: string, seconds: number) {
   const json = JSON.stringify(game).replaceAll('<', '\\u003c');
   const { default: player } = await import('virtual:studio-mission');
   const site = await buildSite(
-    game.mission.mission.title,
+    { id: source.manifest.id, name: game.mission.mission.title },
     json,
     presets.find((p) => p.id === 'single')!,
     player,

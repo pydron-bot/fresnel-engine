@@ -27,6 +27,8 @@ export interface Direction {
   dispose(): void;
 }
 
+/** Whole numbers for a display, and the exact place and time beside them. */
+export type Report = (values: Record<string, number>, at: { x: number; z: number; seconds: number }) => void;
 type Log = (message: string, id?: string, level?: 'error' | 'warning' | 'info') => void;
 const sky = () => {
   const scene = new T.Scene();
@@ -227,7 +229,7 @@ export async function viewport(
   let direction: Direction | undefined;
   let paused = false;
   let elapsed = 0;
-  let report: ((values: Record<string, number>) => void) | undefined;
+  let report: Report | undefined;
   function pause(value: boolean) {
     paused = value;
     direction?.pause(value);
@@ -237,7 +239,7 @@ export async function viewport(
   }
   function start(
     score?: import('../../../src/audio/musicTypes').MusicDef,
-    update?: typeof report,
+    update?: Report,
     game?: Layout,
     controller?: Direction,
   ) {
@@ -310,11 +312,7 @@ export async function viewport(
   }
   function groundInWorld(world: Extract<Layout, { tiles: unknown }>, x: number, z: number) {
     const [tx, tz] = tileAt(x, z);
-    return groundAt(
-      world.tiles.find((t) => t.x === tx && t.z === tz)?.terrain,
-      x - tx * tileSize,
-      z - tz * tileSize,
-    );
+    return groundAt(world.tiles.find((t) => t.x === tx && t.z === tz)?.terrain, x - tx * tileSize, z - tz * tileSize);
   }
   function restart(auto: boolean) {
     if (!driver) return;
@@ -376,28 +374,21 @@ export async function viewport(
       const k = (code: string) => Number(keys.has(code));
       const { x, z } = drive.state;
       drive.step(
-        test
-          ? undefined
-          : { throttle: k('KeyW') - k('KeyS'), steer: k('KeyD') - k('KeyA'), handbrake: !!k('Space') },
+        test ? undefined : { throttle: k('KeyW') - k('KeyS'), steer: k('KeyD') - k('KeyA'), handbrake: !!k('Space') },
       );
       if (walk) {
-        if (walk.ground(drive.state.x, drive.state.z) === undefined)
-          Object.assign(drive.state, { x, z, vx: 0, vz: 0 });
+        if (walk.ground(drive.state.x, drive.state.z) === undefined) Object.assign(drive.state, { x, z, vx: 0, vz: 0 });
         walk.teleport(drive.state.x, drive.state.z);
       }
       for (const wheel of wheels) wheel.rotateX(speed(drive.state) / (60 * 0.31));
       if (test && drive.ticks === 96)
-        log(
-          'Bend finished · X ' + drive.state.x.toFixed(3) + ' m · Z ' + drive.state.z.toFixed(3) + ' m',
-          driver!.id,
-        );
+        log('Bend finished · X ' + drive.state.x.toFixed(3) + ' m · Z ' + drive.state.z.toFixed(3) + ' m', driver!.id);
     }
     if (!play) return;
     const fired = play.sim.rules?.fired;
     const before = fired?.size;
     play.sim.step();
-    if (fired && before !== fired.size)
-      for (const id of [...fired].slice(before)) log('Rule triggered · ' + id, id);
+    if (fired && before !== fired.size) for (const id of [...fired].slice(before)) log('Rule triggered · ' + id, id);
   }
   function render(time: number) {
     if (paused || (!dirty && activeScene === scene)) return;
@@ -428,13 +419,15 @@ export async function viewport(
       if (report) {
         const v = drive ? speed(drive.state) : 0;
         const position = drive?.state ?? walk?.player ?? play?.sim.player ?? activeCamera.position;
-        report({
+        const seconds = direction?.elapsed() ?? elapsed;
+        const readings = {
           speed: Math.round(v * 3.6),
           pace: drive ? Math.round((100 * v) / drive.tuning.maxSpeed) : 0,
           x: Math.round(position.x),
           z: Math.round(position.z),
-          seconds: Math.floor(direction?.elapsed() ?? elapsed),
-        });
+          seconds: Math.floor(seconds),
+        };
+        report(readings, { x: position.x, z: position.z, seconds });
       }
       if (drive && body && driver) {
         const s = drive.state,

@@ -51,4 +51,4 @@ export const studioStore = (backend: ProjectBackend, ...extensions: ProjectDocum
   });
 
 /** Home, project files and the workspace must agree on every optional editor extension. */
-export const workspaceStore = (backend: ProjectBackend) => studioStore(backend, hudKind, missionKind, entitiesKind(studioTypes), ...studioExtensions.map(e => e.document));
+export const workspaceStore = (backend: ProjectBackend) => studioStore(backend, hudKind, missionKind, entitiesKind(studioTypes), ...studioExtensions.map((e) => e.document));

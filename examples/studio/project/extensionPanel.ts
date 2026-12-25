@@ -1,9 +1,9 @@
 import type { GameProject } from 'fresnel-engine/experimental';
-import { installedExtensions, readExtension, saveExtensions, type Extension } from './extensions';
+import { installedExtensions, installExtension, readExtension, removeExtension, type Extension } from './extensions';
 import { choose, make, pickFile, sheet } from './sheet';
 
 export async function extensionPanel(project: GameProject) {
-  const list = installedExtensions();
+  const { usable: list, unusable } = installedExtensions();
   const action = await choose(
     'Extensions',
     'Installed in this browser. Removing an extension keeps its project data.',
@@ -13,6 +13,7 @@ export async function extensionPanel(project: GameProject) {
         { label: e.command, note: e.title + ' · ' + e.version, value: e.id + '/command' },
         { label: 'Remove ' + e.title, value: e.id + '/remove' },
       ]),
+      ...unusable.map((e, i) => ({ label: 'Remove ' + e.name, note: 'Not in use. ' + e.why, value: '/' + i })),
     ],
   );
   if (!action) return;
@@ -35,14 +36,14 @@ export async function extensionPanel(project: GameProject) {
       ))
     )
       return;
-    saveExtensions([...list, next]);
+    installExtension(next);
     location.reload();
     return;
   }
   const [id, what] = action.split('/');
-  const item = list.find((e) => e.id === id)!;
-  if (what === 'remove') {
-    saveExtensions(list.filter((e) => e.id !== id));
+  const item = list.find((e) => e.id === id);
+  if (!item || what === 'remove') {
+    removeExtension(item ? item.text : unusable[Number(what)].text);
     location.reload();
   } else {
     const existing = Object.keys(project.manifest.documents).find(
@@ -53,10 +54,19 @@ export async function extensionPanel(project: GameProject) {
 }
 
 export async function settings(project: GameProject, item: Extension, id?: string) {
-  const values = id ? item.read(await project.read(id)) : item.defaults;
+  let values = item.defaults,
+    text = 'Used by ' + item.output.label + '.';
+  if (id) {
+    const saved = await project.read(id);
+    try {
+      values = item.read(saved);
+    } catch (e) {
+      text += ' The saved settings don’t fit version ' + item.version + ', so these are its own. ' + (e as Error).message;
+    }
+  }
   const data = await sheet<Record<string, unknown>>(
     item.title,
-    'Used by ' + item.output.label + '.',
+    text,
     (box, done) => {
       const form = make('form');
       for (const [name, f] of Object.entries(item.type.fields)) {
