@@ -194,10 +194,11 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
     const sd = max(dot(d, sun), 0).toVar();
     const disc = mix(vec3(1, 0.85, 0.55), vec3(0.8, 0.85, 1), night);
     c.addAssign(disc.mul(smoothstep(0.9993, 0.9997, sd).mul(3).add(pow(sd, 60).mul(0.5).mul(float(1).sub(night.mul(0.7))))));
-    // Stars.
+    // Stars (brighter & denser only when `worldLight.cityGlow < 1`, i.e. blackout dark sky; byte-identical at 1).
     const sp = d.xz.div(d.y.add(0.3)).mul(160).toVar();
-    const star = step(0.9975, ubHash(floor(sp))).mul(smoothstep(0, 0.25, up));
-    c.addAssign(vec3(0.85, 0.9, 1).mul(star).mul(night).mul(sin(time.mul(2).add(ubHash(floor(sp).add(3)).mul(30))).mul(0.5).add(0.5)));
+    const starBoost = mix(float(2.2), float(1.0), worldLight.cityGlow);
+    const star = step(mix(float(0.992), float(0.9975), worldLight.cityGlow), ubHash(floor(sp))).mul(smoothstep(0, 0.25, up));
+    c.addAssign(vec3(0.85, 0.9, 1).mul(star).mul(night).mul(starBoost).mul(sin(time.mul(2).add(ubHash(floor(sp).add(3)).mul(30))).mul(0.5).add(0.5)));
     if (own?.dark) {
       // The Milky Way over the valley, thick with small stars and split by its dark lane; bright ones all over.
       const across = dot(d, normalize(vec3(0.62, 0.42, -0.66))).toVar();
@@ -267,7 +268,7 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
     }
     // At night the horizon keeps a glow, so whatever stands before it (hills, roofs, the far shore) reads dark on it.
     // (After Hours has a night sky of its own.)
-    if (!harbour) c.addAssign(mix(vec3(...HORIZON_GLOW.graded), vec3(...HORIZON_GLOW.raw), uRaw).mul(exp(up.mul(-6))).mul(night).mul(uClarity.mul(0.5).add(0.5)));
+    if (!harbour) c.addAssign(mix(vec3(...HORIZON_GLOW.graded), vec3(...HORIZON_GLOW.raw), uRaw).mul(exp(up.mul(-6))).mul(night).mul(worldLight.cityGlow).mul(uClarity.mul(0.5).add(0.5)));
     if (own?.ridges) {
       // Two distant ridgelines on the existing sky dome. Project on the unit
       // circle to close the azimuth seam, then fade to the exact waterline fog.
@@ -341,7 +342,7 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
       // The dome's own sums at the horizon (its low sun's band and night glow), on the CPU for the sea's far edge.
       const dark = night.value as number, raw = uRaw.value as number;
       const low = harbour ? 0 : (1 - THREE.MathUtils.smoothstep(Math.abs(lightDir[1]), 0.05, 0.45)) * (1 - 0.85 * dark);
-      const glow = harbour ? 0 : dark * (uClarity.value * 0.5 + 0.5);
+      const glow = harbour ? 0 : dark * (worldLight.cityGlow.value as number) * (uClarity.value * 0.5 + 0.5);
       const h = seaHorizon;
       for (const [to, sea, share] of [[uAway.value, h.away.value, 0.35], [uToward.value, h.toward.value, 1]] as const) {
         to.copy(fog.color).lerp(LOW, low * share);

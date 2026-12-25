@@ -93,6 +93,12 @@ export class CurbsideAudioController {
   private sirenGain: GainNode | null = null;
   private rotorOsc: OscillatorNode | null = null;
   private rotorGain: GainNode | null = null;
+  // Emergency blackout radio static & dying 60 Hz mains hum
+  private blackout = false;
+  private humOsc: OscillatorNode | null = null;
+  private humGain: GainNode | null = null;
+  private staticGain: GainNode | null = null;
+  private staticSrc: AudioBufferSourceNode | null = null;
 
   /** On the dial; one past the last is OFF. */
   stationIndex = 0;
@@ -159,6 +165,36 @@ export class CurbsideAudioController {
     this.rotorGain.gain.value = 0;
     this.rotorOsc.connect(this.rotorGain).connect(mixer.channel('effects'));
     this.rotorOsc.start();
+
+    // Soft filtered radio static (active only during citywide blackout)
+    const len = context.sampleRate * 2;
+    const nbuf = context.createBuffer(1, len, context.sampleRate);
+    const ch = nbuf.getChannelData(0);
+    for (let i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
+    const src = context.createBufferSource();
+    src.buffer = nbuf;
+    src.loop = true;
+    const bp = context.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 1850;
+    bp.Q.value = 1.1;
+    this.staticGain = context.createGain();
+    this.staticGain.gain.value = 0;
+    src.connect(bp).connect(this.staticGain).connect(mixer.channel('effects'));
+    src.start();
+    this.staticSrc = src;
+
+    // Dying low 60 Hz mains hum (sweeps down when power cuts out)
+    this.humOsc = context.createOscillator();
+    this.humOsc.type = 'sawtooth';
+    this.humOsc.frequency.value = 60;
+    const humLp = context.createBiquadFilter();
+    humLp.type = 'lowpass';
+    humLp.frequency.value = 160;
+    this.humGain = context.createGain();
+    this.humGain.gain.value = 0;
+    this.humOsc.connect(humLp).connect(this.humGain).connect(mixer.channel('effects'));
+    this.humOsc.start();
 
     if (this.muted) this.hush(true, 0);
     this.timer = setInterval(() => this.step(), 60);
@@ -292,7 +328,7 @@ export class CurbsideAudioController {
     // Paused: nothing more is written, and it goes on from the same bar afterwards.
     if (this.muted) return;
     const s = this.scene;
-    const radioOn = this.radioOn;
+    const radioOn = this.radioOn && !this.blackout;
     if (s) {
       const mood = moodOf(s.hour, s.night, s.rain, this.mood);
       if (mood !== this.wanting.mood) this.wanting = { mood, since: t };
@@ -303,7 +339,7 @@ export class CurbsideAudioController {
     }
     radio.tune(radioOn ? this.station : null);
     // The score stands aside for the radio, and stops costing anything once it has.
-    mixer.hold('score', 'radio', radioOn ? 1 : 0, radioOn ? 0.5 : 2);
+    mixer.hold('score', 'radio', radioOn || this.blackout ? 1 : 0, radioOn || this.blackout ? 0.5 : 2);
     if (!radioOn) this.quietSince = t;
     const wanted = !s || this.menuMode === 'title' || (radioOn && (!score.piece || t - this.quietSince > 2.5)) || this.musicVolume === 0 || this.mix.score === 0 ? null : levelled(s.afterHours ? AFTER_HOURS : PLACE_THEMES[s.theme][this.mood]);
     if (wanted !== score.piece) score.play(wanted, wanted ? 1.6 : 0.6);
@@ -352,6 +388,61 @@ export class CurbsideAudioController {
         this.rotorGain.gain.setTargetAtTime(0, now, 0.15);
       }
     }
+  }
+
+  /** Blackout audio mode: dips radio to filtered emergency static & winds down the 60 Hz city hum. */
+  setBlackout(active: boolean): void {
+    if (this.blackout === active) return;
+    this.blackout = active;
+    if (!this.ctx || !this.mixer) return;
+    const now = this.ctx.currentTime;
+    if (this.humGain && this.humOsc) {
+      if (active) {
+        this.humOsc.frequency.setValueAtTime(60, now);
+        this.humOsc.frequency.exponentialRampToValueAtTime(22, now + 2.2);
+        this.humGain.gain.setValueAtTime(0.09, now);
+        this.humGain.gain.exponentialRampToValueAtTime(0.001, now + 2.4);
+      } else {
+        this.humOsc.frequency.setValueAtTime(28, now);
+        this.humOsc.frequency.exponentialRampToValueAtTime(60, now + 1.2);
+        this.humGain.gain.setValueAtTime(0.05, now);
+        this.humGain.gain.exponentialRampToValueAtTime(0.001, now + 1.4);
+      }
+    }
+    if (this.staticGain) {
+      this.staticGain.gain.setTargetAtTime(active && !this.muted ? 0.04 : 0, now, 0.35);
+    }
+  }
+
+  /** Synthesized spatial transformer bang + electrical arc crackle (works even without sound pack). */
+  playTransformerBang(): void {
+    if (!this.ctx || !this.mixer || this.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(115, now);
+    osc.frequency.exponentialRampToValueAtTime(26, now + 0.45);
+    g.gain.setValueAtTime(0.28, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+    osc.connect(g).connect(this.mixer.channel('effects'));
+    osc.start(now);
+    osc.stop(now + 0.55);
+
+    const len = Math.floor(this.ctx.sampleRate * 0.28);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.22));
+    const n = this.ctx.createBufferSource();
+    n.buffer = buf;
+    const hp = this.ctx.createBiquadFilter();
+    hp.type = 'bandpass';
+    hp.frequency.value = 1400;
+    hp.Q.value = 0.9;
+    const ng = this.ctx.createGain();
+    ng.gain.value = 0.22;
+    n.connect(hp).connect(ng).connect(this.mixer.channel('effects'));
+    n.start(now);
   }
 
   /** Play Police Scanner squelch + roger pip. */
@@ -422,13 +513,14 @@ export class CurbsideAudioController {
   dispose(): void {
     if (this.timer !== null) clearInterval(this.timer);
     this.timer = null;
-    for (const o of [this.sirenOsc, this.rotorOsc]) {
+    for (const o of [this.sirenOsc, this.rotorOsc, this.humOsc, this.staticSrc]) {
       try { o?.stop(); } catch { /* its context is gone */ }
       o?.disconnect();
     }
     for (const m of [this.score, this.radio, this.menu, this.mixer]) m?.dispose();
-    this.sirenOsc = this.rotorOsc = null;
-    this.sirenGain = this.rotorGain = null;
+    this.sirenOsc = this.rotorOsc = this.humOsc = this.staticSrc = null;
+    this.sirenGain = this.rotorGain = this.humGain = this.staticGain = null;
+    this.blackout = false;
     this.score = this.menu = null;
     this.radio = null;
     this.mixer = null;

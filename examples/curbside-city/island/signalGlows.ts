@@ -141,16 +141,17 @@ export function createSignalGlows(
   signals: GraphSignals,
 ): {
   readonly heads: readonly SignalHeadPose[];
-  emit(glows: GlowSprites, view: SignalViewRect, night: number): number;
+  emit(glows: GlowSprites, view: SignalViewRect, night: number, hasPower?: (x: number, z: number) => boolean): number;
 } {
   const heads = collectSignalHeads(g, signals);
   return {
     heads,
-    emit(glows: GlowSprites, view: SignalViewRect, night: number): number {
+    emit(glows: GlowSprites, view: SignalViewRect, night: number, hasPower?: (x: number, z: number) => boolean): number {
       const lit = 0.8 + 0.4 * night;
       let emitted = 0;
       for (const h of heads) {
         if (h.x < view.minX - 6 || h.x > view.maxX + 6 || h.z < view.minZ - 6 || h.z > view.maxZ + 6) continue;
+        if (hasPower && !hasPower(h.x, h.z)) continue;
         const light = signals.light(h.lane);
         if (!light) continue;
         const [r, gg, b] = SIGNAL_LENS_COLOURS[light];

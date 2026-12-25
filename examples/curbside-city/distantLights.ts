@@ -12,7 +12,7 @@
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { keepSceneVelocity } from '../../src/webgpu/post/velocity';
-import type { CityMapFile } from '../../src/kits/urban/index';
+import { worldLight, type CityMapFile } from '../../src/kits/urban/index';
 import { reliefInside, reliefHeight, type Relief } from './island/relief';
 import type { Pose, RoadGraph } from './island/roadGraph';
 import { placeFor } from './places/index';
@@ -240,6 +240,7 @@ export class DistantLights {
   private readonly look: THREE.InstancedBufferAttribute;
   private readonly u = {
     reach: uniform(140), from: uniform(70), to: uniform(120), night: uniform(0), time: uniform(0), pixel: uniform(0.002), clear: uniform(1),
+    cityGlow: uniform(1),
     haze: uniform(new THREE.Color()),
   };
   private readonly disposables: { dispose(): void }[] = [];
@@ -314,7 +315,9 @@ export class DistantLights {
       const blink = smoothstep(0.2, 0.75, sin(u.time.mul(2.4).add(seed)));
       const sweep = exp(sin(u.time.mul(0.62)).sub(1).mul(26)).mul(1.4).add(0.08);
       const beat = mix(mix(shimmer, blink, step(0.5, look.w)), sweep, step(1.5, look.w));
-      const shown = smoothstep(u.from, u.to, dist).mul(exp(dist.div(-2600))).mul(u.night).mul(u.clear).mul(beat).toVar();
+      // Fixed city lamps/windows (`look.w >= 0`) dim with `cityGlow`; moving traffic (`look.w == -1`) keeps shining.
+      const powMask = mix(float(1), u.cityGlow, step(float(-0.5), look.w));
+      const shown = smoothstep(u.from, u.to, dist).mul(exp(dist.div(-2600))).mul(u.night).mul(u.clear).mul(beat).mul(powMask).toVar();
       vLight.assign(look.xyz.mul(shown));
       // Nothing to show: no triangle.
       return at.add(right.mul(positionGeometry.x).add(up.mul(positionGeometry.y)).mul(radius).mul(step(0.004, shown)));
@@ -377,6 +380,7 @@ export class DistantLights {
     u.from.value = fog.far * FADE_IN[0];
     u.to.value = fog.far * FADE_IN[1];
     u.night.value = night;
+    u.cityGlow.value = worldLight.cityGlow.value;
     u.clear.value = clear;
     u.time.value = (u.time.value + dt) % 10000;
     u.pixel.value = (2 * Math.tan((camera.fov / camera.zoom) * (Math.PI / 360))) / Math.max(1, height);
@@ -400,7 +404,7 @@ export class DistantLights {
       look[i * 4] = 1.1 + 1.1 * coming;
       look[i * 4 + 1] = 0.06 + 1.94 * coming;
       look[i * 4 + 2] = 0.03 + 1.6 * coming;
-      look[i * 4 + 3] = STEADY;
+      look[i * 4 + 3] = -1; // moving traffic stays lit during city blackouts
     }
     for (const a of [this.place, this.look]) {
       a.clearUpdateRanges();

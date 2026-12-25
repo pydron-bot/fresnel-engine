@@ -160,6 +160,10 @@ export interface FxCar {
   driven: boolean;
   /** v6.6.2: someone sits at the wheel (the player in their car): its lamps stay on standing still (`lampsOn`). */
   atWheel?: boolean;
+  /** Bitmask for left (1) / right (2) headlights (0 = both smashed/out, 3 = both lit). */
+  headlightMask?: number;
+  /** Driving completely dark (no headlights/cones, e.g. blackout crew van). */
+  lightsOut?: boolean;
 }
 
 /** Further than this in a frame (beyond what it drives) is not driving, m. */
@@ -625,7 +629,7 @@ export class CurbsideCarFx {
   }
 
   private readonly look: import('../../src/vfx/carLights').CarLightLook = {
-    headlights: 1, underglow: 0.54, wetness: 0,
+    headlights: 0.48, underglow: 0.54, wetness: 0,
   };
 
   /** The shade each car keeps on the road under it. */
@@ -635,9 +639,11 @@ export class CurbsideCarFx {
     const s = c.sim;
     const glows = this.glows;
     const d = this.dimsOf(c.archetype);
-    const lights = lampsOn(rec.lights, c.charred, c.driven || c.atWheel === true);
+    const lights = c.lightsOut ? 0 : lampsOn(rec.lights, c.charred, c.driven || c.atWheel === true);
     const fy = c.ground + (s.floor ?? 0);
-    drawCarLights(glows, { dims: d, x: s.x, z: s.z, sin, cos, heading: s.heading, floor: fy, beams: night * lights, brake: c.charred ? 0 : rec.lights.brake, speed: rec.lights.speed, siren: c.siren && !c.charred, ownView: c.key === this.ownView }, time, night, this.look);
+    const mask = c.headlightMask ?? 3;
+    const beamFactor = mask === 0 ? 0 : mask < 3 ? 0.5 : 1;
+    drawCarLights(glows, { dims: d, x: s.x, z: s.z, sin, cos, heading: s.heading, floor: fy, beams: night * lights * beamFactor, brake: c.charred ? 0 : rec.lights.brake, speed: rec.lights.speed, siren: c.siren && !c.charred, ownView: c.key === this.ownView }, time, night, this.look);
     this.shade.add(s.x, fy, s.z, s.heading, d.halfWidth * 2, d.front + d.rear, s.y);
     // A neon tube is lost in daylight.
     if (rec.underglow >= 0 && !c.charred && night > 0.02) drawUnderglow(glows, rec.underglow, d, s.x, s.z, sin, cos, s.heading, fy, night, time, this.look);

@@ -31,6 +31,8 @@ import {
 import {
   addWorldLight,
   blastFlash,
+  headlightWash,
+  headlightWetStreak,
   lampGlints,
   sirenWash,
   streetLight,
@@ -1719,7 +1721,7 @@ function addWalkPuddleLight(mat: THREE.MeshStandardNodeMaterial, pGlow: N): void
       emissive: (prev: N) => Fn(() => {
         const wp = positionWorld;
         const n = normalWorld;
-        const light = streetLight(wp, n).add(sirenWash(wp, n)).add(blastFlash(wp, n));
+        const light = streetLight(wp, n).add(headlightWash(wp, n)).add(sirenWash(wp, n)).add(blastFlash(wp, n));
         return vec3(prev).add(pGlow).add((diffuseColor as N).rgb.mul(light));
       })(),
     },
@@ -1752,12 +1754,13 @@ function addWetStreetLight(mat: THREE.MeshStandardNodeMaterial, pSheen: N, pGlow
         const wp = positionWorld;
         const n = normalWorld;
         const lamp = streetLight(wp, n).toVar();
-        const flash = sirenWash(wp, n).add(blastFlash(wp, n)).toVar();
+        const flash = sirenWash(wp, n).add(blastFlash(wp, n)).add(headlightWash(wp, n)).toVar();
         const sheen = pSheen.toVar();
         const e = vec3(prev).add(pGlow).add((diffuseColor as N).rgb.mul(lamp)).add(lamp.mul(sheen.mul(0.3)))
           .add((diffuseColor as N).rgb.add(sheen.mul(0.25)).mul(flash)).toVar();
         If(sheen.greaterThan(0), () => {
           e.addAssign(worldLight.lampColor.mul(lampGlints(wp.xz).mul(sheen).mul(islandEnv.wetness.mul(0.6).add(0.55))));
+          e.addAssign(headlightWetStreak(wp, cameraPosition).mul(sheen).mul(islandEnv.wetness.mul(0.55).add(0.35)));
         });
         return e;
       })(),

@@ -13,7 +13,7 @@
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { allAtOnce, type Steps } from '../../../src/core/steps';
-import { addWorldLight, worldLight, type CityMapFile } from '../../../src/kits/urban/index';
+import { addWorldLight, powerAt, worldLight, type CityMapFile } from '../../../src/kits/urban/index';
 import { islandEnv, srgb, ubCloudShade, ubHash, ubNoise, type N } from './ubTsl';
 import { placeFor } from '../places/index';
 
@@ -588,7 +588,7 @@ function wallMaterial(country: boolean, port: boolean): THREE.MeshStandardNodeMa
     return vec4(country ? snowed(col, I.world) : col, 1);
   });
   mat.colorNode = facade();
-  mat.emissiveNode = glowOut;
+  mat.emissiveNode = glowOut.mul(powerAt(I.world.xz));
   addWorldLight(mat, { sirens: true, blasts: true });
   return mat;
 }
@@ -717,7 +717,7 @@ function signMaterial(atlas: THREE.Texture, rows: number): THREE.MeshStandardNod
   const ink = mix(neon.mul(0.8), mix(neon, vec3(1), 0.35), night);
   mat.colorNode = vec4(mix(board, ink, signText), 1);
   const flick = float(1).sub(step(0.985, fract(sin(floor(worldLight.time.mul(9)).add(row.mul(7.1))).mul(43758.5))).mul(0.7));
-  mat.emissiveNode = neon.mul(signText).mul(night.mul(2.6).add(0.25)).mul(flick);
+  mat.emissiveNode = neon.mul(signText).mul(night.mul(2.6).add(0.25)).mul(flick).mul(powerAt(I.world.xz));
   addWorldLight(mat, { sirens: true, blasts: true });
   return mat;
 }
