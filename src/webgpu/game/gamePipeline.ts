@@ -29,8 +29,7 @@ import { gpuIdle } from '../core/gpuIdle';
 import { holdCanvas } from '../core/holdCanvas';
 import { installShadowCuts } from '../core/shadowCut';
 import { sharePipelines } from '../core/sharedPipelines';
-import { shareInstanceBuilds, twinCacheFor, twinDifferences, type BuiltState } from '../core/instanceTwins';
-import { stabilizeInstances } from '../core/stableShaders';
+import { shareInstanceBuilds, twinDifferences } from '../core/instanceTwins';
 import { lightingHealth, type LightingHealth } from '../../core/lightingHealth';
 import { bindViewportResize, computeSafePixelRatio, detectDevice, type QualityTier } from '../../core/quality';
 import { cappedPixelRatio, GpuBudgetGovernor, type GpuBudgetGovernorOptions } from '../../core/gpuGovernor';
@@ -52,26 +51,6 @@ import type { FreedWorld } from './worldSwap';
 import { installSingleBranchBuilds } from '../core/branchBuilds';
 import { installStableShaderCode } from '../core/stableShaders';
 import { linkLate, type LateLinks } from '../core/lateLinks';
-
-interface SavedRenderContext {
-  _currentRenderContext: unknown;
-  _mrt: unknown;
-  _renderTarget: unknown;
-  _outputRenderTarget: unknown;
-  _activeCubeFace: number;
-  _activeMipmapLevel: number;
-  contextNode: unknown;
-}
-
-interface PendingNodeBuild {
-  cacheKey: unknown;
-  twinKey: string | null;
-  builder: unknown;
-  gen: Generator<string, void, void>;
-  ro: object;
-  label: string;
-  ctx: SavedRenderContext;
-}
 
 /** Render Lab preset name for each engine quality tier. */
 /** Post inputs of `prewarm`'s real frames: the faded runtime effects at full strength. */
@@ -1255,7 +1234,6 @@ export class GamePipeline {
         const promises: Promise<unknown>[] = [];
         let counted = 0;
         let finished = 0;
-        const pendingBuild: { holder: PendingNodeBuild | null } = { holder: null };
         try {
           for (let b = 0; b < batches && !this.disposed; b++) {
             // What is ready is passed over: each slice goes on where the last one stopped. Only within a batch, for a pass
@@ -1267,7 +1245,7 @@ export class GamePipeline {
               const restore = shown ? null : this.forcePrewarmState(!!opts.includeHidden, { batch: b, batches });
               setPostPrewarming(true);
               try {
-                done = this.recordFrame(promises, sliceMs, settled, opts.pace ? pendingBuild : null);
+                done = this.recordFrame(promises, sliceMs, settled);
               } finally {
                 setPostPrewarming(false);
                 restore?.();
@@ -1285,10 +1263,8 @@ export class GamePipeline {
             opts.onProgress?.(b + 1, batches, 'build');
           }
         } finally {
-          if (shown) {
-            this.scene.matrixWorldAutoUpdate = prevMatrixAuto;
-            shown();
-          }
+          if (shown) this.scene.matrixWorldAutoUpdate = prevMatrixAuto;
+          shown?.();
         }
         compiledDuringBuild = finished;
         const tw = performanceNow();
@@ -1544,38 +1520,13 @@ export class GamePipeline {
    * per-object draw hook (three r186 `_renderObjectDirect`, the seam `compileAsync` swaps; this does its synchronous
    * preparation with an async pipeline). Falls back to a normal frame on a renderer without it.
    */
-  private recordFrame(
-    promises: Promise<unknown>[],
-    budgetMs = Infinity,
-    settled: WeakSet<object> | null = null,
-    pendingBuild: { holder: PendingNodeBuild | null } | null = null,
-  ): boolean {
+  private recordFrame(promises: Promise<unknown>[], budgetMs = Infinity, settled: WeakSet<object> | null = null): boolean {
     type Handle = (...a: unknown[]) => void;
-    interface BuilderLike {
-      context: { position?: { isNode?: boolean } };
-      flowNodes: Record<string, { build(b: BuilderLike): void }[]>;
-      prebuild(): void;
-      setBuildStage(s: string | null): void;
-      setShaderStage(s: string | null): void;
-      flowNodeFromShaderStage(stage: string, node: unknown): void;
-      flowNode(node: unknown): void;
-      buildCode(): void;
-      buildUpdateNodes(): void;
-    }
-    interface NodesLike {
-      nodeBuilderCache?: Map<unknown, BuiltState>;
-      get?(ro: unknown): { nodeBuilderState?: BuiltState };
-      getForRenderCacheKey?(ro: unknown): unknown;
-      _createNodeBuilder?(ro: unknown, mat: unknown): BuilderLike;
-      _createNodeBuilderState?(b: BuilderLike): BuiltState;
-      updateBefore(ro: unknown): void;
-      updateForRender(ro: unknown): void;
-      updateAfter(ro: unknown): void;
-    }
-    interface R extends SavedRenderContext {
+    interface R {
       _renderObjectDirect?: Handle;
-      _objects: { get(...a: unknown[]): { object: THREE.InstancedMesh; material: THREE.Material; drawRange: unknown; group: unknown; getCacheKey(): number } };
-      _nodes: NodesLike;
+      _currentRenderContext: unknown;
+      _objects: { get(...a: unknown[]): { drawRange: unknown; group: unknown } };
+      _nodes: { updateBefore(ro: unknown): void; updateForRender(ro: unknown): void; updateAfter(ro: unknown): void };
       _geometries: { updateForRender(ro: unknown): void };
       _bindings: { updateForRender(ro: unknown): void };
       _pipelines: { getForRender(ro: unknown, promises: Promise<unknown>[] | null): unknown };
@@ -1594,107 +1545,6 @@ export class GamePipeline {
     // on a Quadro P1000 (tier change trace, docs/tier-freeze-trace).
     const start = performanceNow();
     const deadline = start + budgetMs;
-    const nodes = r._nodes;
-    const twinHook = pendingBuild && this.isWebGPU ? twinCacheFor(this.renderer) : undefined;
-    const canSliceBuilder = Boolean(
-      pendingBuild && this.isWebGPU && nodes.nodeBuilderCache && typeof nodes.get === 'function' &&
-      typeof nodes.getForRenderCacheKey === 'function' && typeof nodes._createNodeBuilder === 'function' &&
-      typeof nodes._createNodeBuilderState === 'function',
-    );
-    const captureCtx = (): SavedRenderContext => ({
-      _currentRenderContext: r._currentRenderContext,
-      _mrt: r._mrt,
-      _renderTarget: r._renderTarget,
-      _outputRenderTarget: r._outputRenderTarget,
-      _activeCubeFace: r._activeCubeFace,
-      _activeMipmapLevel: r._activeMipmapLevel,
-      contextNode: r.contextNode,
-    });
-    const withCtx = <T>(ctx: SavedRenderContext, fn: () => T): T => {
-      const saved = captureCtx();
-      r._currentRenderContext = ctx._currentRenderContext;
-      r._mrt = ctx._mrt;
-      r._renderTarget = ctx._renderTarget;
-      r._outputRenderTarget = ctx._outputRenderTarget;
-      r._activeCubeFace = ctx._activeCubeFace;
-      r._activeMipmapLevel = ctx._activeMipmapLevel;
-      r.contextNode = ctx.contextNode;
-      try {
-        return fn();
-      } finally {
-        r._currentRenderContext = saved._currentRenderContext;
-        r._mrt = saved._mrt;
-        r._renderTarget = saved._renderTarget;
-        r._outputRenderTarget = saved._outputRenderTarget;
-        r._activeCubeFace = saved._activeCubeFace;
-        r._activeMipmapLevel = saved._activeMipmapLevel;
-        r.contextNode = saved.contextNode;
-      }
-    };
-    const makeSteps = function* (builder: BuilderLike, obj: THREE.Object3D): Generator<string, void, void> {
-      stabilizeInstances(obj);
-      builder.prebuild();
-      for (const buildStage of ['setup', 'analyze', 'generate']) {
-        builder.setBuildStage(buildStage);
-        if (builder.context.position?.isNode) builder.flowNodeFromShaderStage('vertex', builder.context.position);
-        // Match three r186 `shaderStages = ['fragment', 'vertex', 'compute']` exactly so variable numbering is byte-identical.
-        for (const shaderStage of ['fragment', 'vertex', 'compute']) {
-          builder.setShaderStage(shaderStage);
-          const flowNodes = builder.flowNodes[shaderStage] ?? [];
-          for (const node of flowNodes) {
-            if (buildStage === 'generate') builder.flowNode(node);
-            else node.build(builder);
-          }
-          if (shaderStage !== 'compute' || flowNodes.length > 0) yield `${buildStage}:${shaderStage}`;
-        }
-      }
-      builder.setBuildStage(null);
-      builder.setShaderStage(null);
-      builder.buildCode();
-      builder.buildUpdateNodes();
-    };
-    const advancePending = (): boolean => {
-      const p = pendingBuild?.holder;
-      if (!p) return true;
-      return withCtx(p.ctx, () => {
-        for (;;) {
-          let step;
-          try {
-            step = twinHook ? twinHook.withLending(p.ro as never, () => p.gen.next()) : p.gen.next();
-          } catch (e) {
-            console.error('TSL:', e);
-            const fallback = nodes._createNodeBuilder!(p.ro, new THREE.NodeMaterial());
-            (fallback as BuilderLike & { build(): void }).build();
-            const state = nodes._createNodeBuilderState!(fallback);
-            state.usedTimes++;
-            nodes.nodeBuilderCache!.set(p.cacheKey, state);
-            nodes.get!(p.ro).nodeBuilderState = state;
-            pendingBuild!.holder = null;
-            this.longestBuild = p.label;
-            return true;
-          }
-          if (step.done) {
-            const state = nodes._createNodeBuilderState!(p.builder as BuilderLike);
-            // Attach and increment `usedTimes` immediately so `instanceTwins` treats this build as live.
-            state.usedTimes++;
-            nodes.nodeBuilderCache!.set(p.cacheKey, state);
-            nodes.get!(p.ro).nodeBuilderState = state;
-            twinHook?.remember(p.ro as never, state, p.twinKey);
-            pendingBuild!.holder = null;
-            this.longestBuild = p.label;
-            return true;
-          }
-          this.longestBuild = `${p.label} (${step.value})`;
-          if (performanceNow() > deadline) return false;
-        }
-      });
-    };
-    // Finish any in-progress node build inside this world's slot before walking the frame again so nested passes hit
-    // the cache and `twinHook.remember` computes keys against the waiting world's `contextNode` / environment.
-    if (pendingBuild?.holder) {
-      const finished = this.inWorld(() => advancePending());
-      if (!finished || performanceNow() > deadline) return false;
-    }
     // Objects finished, not objects begun: a pass is an object too, and is begun before anything in it. Counting that one
     // let the time run out on the way through what is ready already, and then nothing new was prepared, in any frame.
     let completed = 0;
@@ -1713,26 +1563,9 @@ export class GamePipeline {
       const began = performanceNow();
       ro.drawRange = (object as THREE.Mesh).geometry.drawRange;
       ro.group = group;
-      // Slice before `geometries.updateForRender(ro)` and `nodes.updateBefore(ro)`: in three r186 both call
-      // `renderObject.getNodeBuilderState()`, which synchronously builds the full node graph and bypasses the slicer.
-      if (pendingBuild && canSliceBuilder && nodes.get!(ro).nodeBuilderState === undefined) {
-        const cacheKey = nodes.getForRenderCacheKey!(ro);
-        if (!nodes.nodeBuilderCache!.has(cacheKey) && !twinHook?.hasTwin(ro)) {
-          // Capture the twin key right now (same frame/render-state as `hasTwin` above) because `advancePending`
-          // finishes on a later frame after `node.build` / `renderer.info.calls` may alter dynamic cache keys.
-          const tKey = twinHook?.keyOf(ro) ?? null;
-          const builder = nodes._createNodeBuilder!(ro, ro.material);
-          const label = (material as THREE.Material).name || (object as THREE.Object3D).name || (material as THREE.Material).type;
-          pendingBuild.holder = { cacheKey, twinKey: tKey, builder, gen: makeSteps(builder, ro.object), ro, label, ctx: captureCtx() };
-          if (!advancePending()) {
-            skipped = true;
-            return;
-          }
-        }
-      }
-      this._geometries.updateForRender(ro);
       this._nodes.updateBefore(ro);
       if (skipped) return;
+      this._geometries.updateForRender(ro);
       this._nodes.updateForRender(ro);
       this._bindings.updateForRender(ro);
       this._pipelines.getForRender(ro, promises);

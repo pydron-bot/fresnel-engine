@@ -574,18 +574,6 @@ function goWith(renderer: Freeing): (mesh: THREE.InstancedMesh) => void {
   };
 }
 
-/** Optional control seam for callers that stage-slice node builds outside `nodes.getForRender`. */
-export interface TwinCacheHook {
-  hasTwin(r: RenderObject): boolean;
-  keyOf(r: RenderObject): string | null;
-  withLending<T>(r: RenderObject, fn: () => T): T;
-  remember(r: RenderObject, state: BuiltState, key?: string | null): void;
-}
-const twinHooks = new WeakMap<object, TwinCacheHook>();
-export function twinCacheFor(renderer: THREE.WebGPURenderer): TwinCacheHook | undefined {
-  return twinHooks.get(renderer);
-}
-
 /**
  * Reuse builds between instanced meshes on `renderer`. Returns how many builds that saved so far. `check` is given
  * each reused state with the one three builds for the same mesh (which then costs what it saves: for tests).
@@ -661,36 +649,6 @@ export function shareInstanceBuilds(renderer: THREE.WebGPURenderer, check?: (our
     const built = buildFor(r, key, useAsync);
     return built instanceof Promise ? built.then(remember) : remember(built);
   };
-  twinHooks.set(renderer, {
-    hasTwin(r) {
-      if (!isWebGPUBackend || !eligible(r)) return false;
-      stabilizeInstances(r.object);
-      const known = first.get(twinKey(r, true));
-      const state = known?.state.deref();
-      const mesh = known?.mesh.deref();
-      const mat = known?.mat.deref();
-      return Boolean(state && mesh && mat && state.usedTimes > 0);
-    },
-    keyOf(r) {
-      if (!isWebGPUBackend || !eligible(r)) return null;
-      stabilizeInstances(r.object);
-      return twinKey(r, true);
-    },
-    withLending(r, fn) {
-      if (!isWebGPUBackend || !eligible(r)) return fn();
-      stabilizeInstances(r.object);
-      return lending(r.object, false, fn);
-    },
-    remember(r, s, preKey) {
-      if (!isWebGPUBackend || !eligible(r)) return;
-      stabilizeInstances(r.object);
-      const key = preKey ?? twinKey(r, true);
-      if (!first.has(key)) {
-        useViews(s, r.object);
-        first.set(key, { state: new WeakRef(s), mesh: new WeakRef(r.object), mat: new WeakRef(r.material) });
-      }
-    },
-  });
   return () => saved;
 }
 

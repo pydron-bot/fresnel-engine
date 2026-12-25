@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { attribute, Fn, ivec2, mrt, normalView, OnAfterObjectUpdate, positionLocal, texture, uniform, vec3 } from 'three/tsl';
-import { shareInstanceBuilds, twinCacheFor, twinDifferences, twinState, type BuiltState } from '../src/webgpu/core/instanceTwins';
+import { shareInstanceBuilds, twinDifferences, twinState, type BuiltState } from '../src/webgpu/core/instanceTwins';
 import { fx } from '../src/webgpu/core/shaderfx';
 import { installStableShaderCode, stabilizeInstances } from '../src/webgpu/core/stableShaders';
 import { installPrePassSlim, installSsrProgramCacheKey } from '../src/webgpu/post/post';
@@ -437,44 +437,6 @@ describe('shareInstanceBuilds', () => {
     expect(r.saved()).toBe(1);
   });
 
-  it('exposes twinCacheFor(renderer) so sliced builders reuse a pre-captured key', () => {
-    let builds = 0;
-    const data = new WeakMap<object, any>();
-    const nodes: any = {
-      nodeBuilderCache: new Map(),
-      get: (o: object) => data.get(o) ?? data.set(o, {}).get(o),
-      getForRenderCacheKey: (r: any) => r.getCacheKey(),
-      _createNodeBuilderState: (b: any) => new State(b.vertexShader, b.fragmentShader, '', b.getAttributesArray(), b.getBindings(), b.updateNodes, b.updateBeforeNodes, b.updateAfterNodes, {}, false, []),
-      getForRender(r: any) {
-        const key = this.getForRenderCacheKey(r);
-        let state = this.nodeBuilderCache.get(key);
-        if (!state) {
-          builds++;
-          state = this._createNodeBuilderState(buildNodeMaterial(r.object, scene, camera, 'wgsl', { material: r.material }).builder);
-          this.nodeBuilderCache.set(key, state);
-        }
-        state.usedTimes++;
-        return (this.get(r).nodeBuilderState = state);
-      },
-    };
-    const fakeRenderer = { _nodes: nodes, _attributes: { delete() {} }, _geometries: { attributeCall: new WeakMap() }, backend: { isWebGPUBackend: true } } as never;
-    const saved = shareInstanceBuilds(fakeRenderer);
-    const hook = twinCacheFor(fakeRenderer)!;
-    expect(hook).toBeDefined();
-    const m1 = fresh(3);
-    const ro1 = { object: m1, material, getCacheKey: () => `main ${m1.uuid}` } as never;
-    const k1 = hook.keyOf(ro1);
-    expect(hook.hasTwin(ro1)).toBe(false);
-    const s1 = nodes.getForRender(ro1);
-    hook.remember(ro1, s1, k1);
-    const m2 = fresh(7);
-    const ro2 = { object: m2, material, getCacheKey: () => `main ${m2.uuid}` } as never;
-    expect(hook.hasTwin(ro2)).toBe(true);
-    nodes.getForRender(ro2);
-    expect(builds).toBe(1);
-    expect(saved()).toBe(1);
-  });
-
   it('produces identical WGSL for StaticDrawUsage vs DynamicDrawUsage (and separates on GLSL)', () => {
     const a = fresh(6);
     const b = fresh(6);
@@ -517,28 +479,5 @@ describe('shareInstanceBuilds', () => {
     dynRefl.userData.reflectivity = positionLocal.y;
     r.draw(fresh(10), dynRefl);
     expect(r.builds()).toBe(3);
-  });
-
-  it('exposes withLending on twinCacheFor so sliced builders keep last-frame matrix sharing', () => {
-    const fakeRenderer = {
-      _nodes: { nodeBuilderCache: new Map(), get: () => ({}), getForRenderCacheKey: (r: any) => r.getCacheKey(), getForRender: (r: any) => r },
-      _attributes: { delete() {} },
-      _geometries: { attributeCall: new WeakMap() },
-      backend: { isWebGPUBackend: true },
-    } as never;
-    shareInstanceBuilds(fakeRenderer);
-    const hook = twinCacheFor(fakeRenderer)!;
-    const m = fresh(5);
-    const ro = { object: m, material, getCacheKey: () => `v ${m.uuid}` };
-    const origClone = m.instanceMatrix.clone;
-    let first: unknown = null;
-    let second: unknown = null;
-    hook.withLending(ro as never, () => {
-      first = m.instanceMatrix.clone();
-      second = m.instanceMatrix.clone();
-    });
-    expect(first).toBe(second);
-    expect(first).not.toBe(m.instanceMatrix);
-    expect(m.instanceMatrix.clone).toBe(origClone);
   });
 });
