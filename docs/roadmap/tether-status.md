@@ -2,6 +2,34 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-25 — Job 40: `feat/blackout` (`eeb6a517`) — `HalfResLightNode` cuts `-5.00 ms` (`13.68 ms ≤ 14 ms`), darker `high` blackout, underglow dim, full mission series
+
+### Root-cause bisect (`city_rain_night`, WebGPU `high`, `1280×720`, Quadro P1000)
+
+| Build | GPU ms | `r:3:7` (`scenePass`) | `r:1:4` (`prePass`) | `r:5:9` (output) | Draws | Tris | Notes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| `feat/high-60` (`09176ae4`) | **`13.18`** | `7.008` | `1.516` | `0.275` | `323` | `999,608` | Baseline |
+| `feat/wake-polish` (`9949ef8b`) | `15.24` | `8.677` | `1.898` | `0.275` | `323` | `999,586` | Before `high-60` merge (`+0.20 ms` vs `adfcbce2`) |
+| Job 39 `feat/blackout` (`06dd9346`, `?nospot=1`) | `18.68` | `12.504` | `1.513` | `0.275` | `324` | `1,002,102` | Inline headlight loop caused `+5.50 ms` GP107 register pressure |
+| Job 40 pass 1 (full-res deferred pre-bloom) | `14.21` | `7.145` | `1.515` | `0.275` | `325` | `1,015,616` | Extra full-res RGBA16F `copyOf` (`r:6:12 = 1.162 ms`) |
+| Job 40 pass 2 (full-res deferred post-bloom) | `14.38` | `7.148` | `1.517` | `1.406` | `328` | `1,029,576` | Loop moved into full-res output pass (`r:5:9 = 1.406 ms`) |
+| **Job 40 final (`HalfResLightNode`, `?nospot=1`)** | **`13.68`** | **`7.181`** | **`1.520`** | **`0.386`** | **`327`** | **`1,027,289`** | **`-5.00 ms` vs Job 39; `≤ 14.0 ms` (`+0.50 ms` vs `high-60` w/ 6 full slots)** |
+
+### Final measurements (`0` compiles in play, `0` console/page errors)
+- **`high` (`?nospot=1`):** `hl0 = 13.66 ms` → `hl6 = 13.68 ms` (`+0.02 ms`), `327` draws, `1,027,289` tris.
+- **`high` (smart-gated `playerBeamSpot`, `far=36`, `autoUpdate=false`, active at night while moving / high-beam / blackout):** `ord0 = 13.67 ms`, `ord6 = 13.69 ms` (`327` draws, `1,027,321` tris), `ordHigh = 14.70 ms`, `fail = 15.47 ms`, **`chaseMove = 13.20 ms`** (`328` draws, `849,253` tris).
+- **`phone` (`844×390`, `3` slots):** `p0 = 2.92 ms` → `p3 = 2.93 ms` (`+0.01 ms`), `pBlk = 2.97 ms`, **`96`–`111` draws** (`≤ 165`), **`169,636`–`198,132` tris** (`≤ 310k`).
+- **WebGL 2 playthrough:** `["failing","chase","restore","finale","passed"]`, `policeGen=1`, `hospitalGen=1`, `darkDowntown=0`, `score=5477`, `activeAfter=false`, `blackoutAfter=false`, `glowAfter=1`, `0` errors.
+
+### Commits (`feat/blackout`)
+- **`98c30c3a`** (shared `src/`): `HalfResLightNode` (`0.5×` `HalfFloatType` pass) in `src/webgpu/post/post.ts`, `deferredLightNode` plumbing in `src/webgpu/game/gamePipeline.ts`, `setDeferredHeadlights` + `deferredHeadlightsNode` in `src/world/worldLight.ts`, exports in `src/kits/urban/index.ts`.
+- **`07d09b90`** (`examples/curbside-city/`): wired `deferredLightNode` through `game.ts` & `main.ts` (`setDeferredHeadlights(high/ultra)`), smart-gated `playerBeamSpot`, darkened `high` blackout (`blackoutDim 0.68`, `hemi 0.86`, `sun 0.58`, `ambientFill 0.90`, `envScale 0.88`, bloom threshold `+0.45`), dropped magenta underglow (`0.54 → 0.22`) scaled with `cityGlow`, raised ordinary night `headlightGain` (`1.35×`, `2.78×` blackout), fixed `'High beams: H'` → **`L`**, added `crewVan` demo getter.
+- **`eeb6a517`** (`docs/benchmarks/blackout-shots/`): updated `README.md` + 3 visually inspected WebP sheets (`j40_high_ord_contrast.webp`, `j40_mission_series.webp`, `j40_phone_blackout.webp`).
+- Tests: `npm run typecheck`, `npx vite build`, and `5/5` vitest suites (`57/57` tests including `dependencyRules`, `headlightsAndBlackout`, `curbsideLamps`, `vehicleVisualsAudio`, `curbsideFlourishesAndTouch`) all PASS.
+
+### Next
+- Starting **Job 41 (`feat/curbside-sea`)**: replacing Curbside's flat sea plane / `CrestOcean` with `StormSea` + `FoamField` + `seaField.ts` interface (shared with `feat/curbside-boats`).
+
 ## 2026-12-25 — Job 39: `feat/blackout` (`06dd9346`) — Real analytic headlights, blackout power grid, "LIGHTS OUT", and twin-lamp tail wash
 
 Branched **`feat/blackout`** from `origin/feat/wake-polish` (`9949ef8b`) and merged **`origin/feat/high-60`** (`09176ae4`, merge commit `85c0f95b`) first as instructed by the `03:20 UTC` note (keeping paving/ground lifts and wake polish intact). Also resolved the shallow-water red brake bar flagged in `j37_phone_night_beach_sedan_60.webp`. Shared `src/` commits kept separate from `examples/`/`tests/` and `docs/`; no pushes to `main`, `feat/curbside-next`, or `feat/high-60`; no version bumps or `CHANGELOG.md` edits.
