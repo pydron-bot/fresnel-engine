@@ -1,3 +1,5 @@
+import { prepareModel, setups } from '../motion/models';
+import { replaceModel } from '../motion/review';
 import { addFile } from '../project/files';
 import { entryOf, isBroken, projectRef, type GameProject, type ProjectReference } from 'fresnel-engine/experimental';
 import { sha256Hex } from '../../../src/experimental/worldAssets';
@@ -26,10 +28,19 @@ export class Shelf {
     this.refs = await this.p.references();
     // The shelf shows metadata for every file. Decode models for the active document
     // and at most one other file the author explicitly asked to inspect.
-    const needed = new Set(this.refs.filter((r) => r.from === current && r.kind === 'model').map((r) => r.target));
+    const files = await setups(this.p.contents());
+    const needed = new Set<string>();
+    const owners = new Set([current]);
+    for (const id of owners)
+      for (const r of this.refs) {
+        if (r.from !== id) continue;
+        if (r.kind === 'model') needed.add(r.target);
+        if (r.kind === 'entities') owners.add(r.target);
+      }
+    const key = (id: string) => m.assets[id]?.hash + (files.get(projectRef('model', id))?.hash ?? '');
     if (this.preview) needed.add(this.preview);
     for (const [id, hash] of this.loaded)
-      if (!needed.has(id) || m.assets[id]?.hash !== hash) {
+      if (!needed.has(id) || key(id) !== hash) {
         this.models.remove(projectRef('model', id));
         this.loaded.delete(id);
         this.errors.delete(id);
@@ -41,13 +52,13 @@ export class Shelf {
         try {
           const data = await this.p.asset(id);
           if ((await sha256Hex(data)) !== a.hash) throw Error('File contents changed.');
-          if (a.kind === 'model') await this.models.add(ref, { name: a.name, data });
+          if (a.kind === 'model') await this.models.add(ref, { name: a.name, data: await prepareModel(data, files.get(ref)) });
           else this.p.store.kinds.assets.get(a.kind)?.check?.(data);
         } catch (e) {
           this.errors.set(id, String(e));
           this.warn(a.name + ' · ' + String(e));
         }
-        this.loaded.set(id, a.hash);
+        this.loaded.set(id, key(id));
       }
       const img = make('img');
       img.alt = '';
@@ -58,6 +69,21 @@ export class Shelf {
         else this.act(async () => { this.preview = id; });
       };
       const b = button(a.name, open, a.name, this.errors.has(id) ? 'error' : '');
+      if (a.kind === 'model') {
+        b.ondragover = (event) => {
+          event.preventDefault();
+          b.classList.add('dropModel');
+        };
+        b.ondragleave = () => b.classList.remove('dropModel');
+        b.ondrop = (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          b.classList.remove('dropModel');
+          const files = Array.from(event.dataTransfer?.files ?? []);
+          if (files.length !== 1) return this.warn('Drop one GLB file on this model.');
+          this.act(() => this.import(files, id));
+        };
+      }
       b.prepend(model ? img : make('b', this.errors.has(id) ? '!' : a.kind === 'model' ? '◇' : '♫'));
       items.push(b);
     }
@@ -76,6 +102,12 @@ export class Shelf {
     this.list.replaceChildren(...items);
   }
   async import(files: File[], replace?: string) {
+    if (replace && (this.p.manifest.assets[replace]?.kind ?? this.p.manifest.missing[replace]?.kind) === 'model') {
+      if (files.length !== 1) throw Error('Choose one model.');
+      await replaceModel(this.p, replace, files[0]);
+      this.preview = replace;
+      return;
+    }
     if (!replace && files.length === 1) {
       await addFile(this.p, files[0]);
       return;

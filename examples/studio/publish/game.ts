@@ -1,3 +1,4 @@
+import { prepareModel, setups } from '../motion/models';
 import type { MusicDef } from '../../../src/audio/musicTypes';
 import { canonicalJson, hashText } from '../../../src/experimental/canonicalJson';
 import {
@@ -64,6 +65,7 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
   const entities = new Map<string, EntitiesDocument>();
   const models: Game['models'] = Object.create(null);
   const used: { name: string; bytes: number }[] = [];
+  const setupFiles = await setups(source);
   let heavy = 0;
   for (const [ref, from] of pending) {
     const { id, kind, dependency } = parseProjectRef(ref)!;
@@ -85,7 +87,17 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
         if ((await sha256Hex(data)) !== record.hash) throw Error('The asset changed. Check it and try again.');
         kinds.assets.get(kind)!.check!(data);
         if (kind === 'audio') recordings.set(ref, { name: record.name, data });
-        else models[ref] = { name: record.name, bytes: encodeAsset(data) };
+        else {
+          const file = setupFiles.get(ref);
+          const glb = await prepareModel(data, file);
+          heavy += glb.byteLength - data.byteLength;
+          if (heavy > GAME_LIMIT) throw Error('The built models and recordings exceed 200 MB.');
+          models[ref] = { name: record.name, bytes: encodeAsset(glb) };
+          if (file) {
+            used.push({ name: m.documents[file.id].path, bytes: new TextEncoder().encode(await source.text(file.id)).length });
+            hashes.set(projectRef('model-setup', file.id), file.hash);
+          }
+        }
         used.push({ name: record.path, bytes: data.byteLength });
         continue;
       }
