@@ -211,7 +211,7 @@ try {
   await ready();
   assert.equal(await page.locator('#rows button').count(), 1);
   await page.tap('[data-for=inspector]');
-  await btn('Restore child').tap();
+  await btn('Restore Block').tap();
   await ready();
   assert.equal(await page.locator('#rows button').count(), 2);
   await page.tap('[data-for=inspector]');
@@ -220,7 +220,7 @@ try {
   await ready();
   await page.tap('[data-for=inspector]');
   await check('Position Y', '0');
-  await check('Position X', '2.75');
+  await check('Position X', '-0.25'); // The variant itself. Where its instance stands is the scene's.
   await btn('Unpack').tap();
   await btn('Unpack instance').tap();
   await ready();

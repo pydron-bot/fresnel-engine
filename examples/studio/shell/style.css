@@ -280,7 +280,7 @@ canvas {
 #telemetry:empty {
   display: none;
 }
-#welcome {
+#view > .cover {
   position: absolute;
   inset: 0;
   display: grid;
@@ -590,7 +590,7 @@ body.playing #play {
   #toolbar {
     height: 46px;
   }
-  #welcome {
+  #view > .cover {
     padding: 8px;
   }
 }
@@ -652,4 +652,20 @@ body.playing #play {
   color: var(--weak);
   font-size: 12px;
   min-height: 44px;
+}
+#fields .issue {
+  display: block;
+  width: 100%;
+  padding: 10px 0;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--weak);
+}
+#fields section.component p {
+  margin: 4px 0 8px;
+}
+#fields section.component strong {
+  padding-top: 10px;
+  font-size: 14px;
 }

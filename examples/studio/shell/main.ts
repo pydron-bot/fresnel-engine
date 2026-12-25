@@ -178,6 +178,7 @@ async function boot() {
     });
   }
   window.addEventListener('beforeunload', (e) => {
+    enter();
     if (pending) e.preventDefault();
   });
   const commit = async (title: string, change: (d: ProjectDraft) => Promise<void>) => {
@@ -231,7 +232,7 @@ async function boot() {
     log,
   );
   function move(x: number, z: number) {
-    if (components.active && layout) return components.move(layout, selected, x, z);
+    if (components.active && layout) return components.move(new Set(selected), x, z);
     const ids = new Set(selected);
     edit('Move selection', (d) => {
       for (const { n, position } of movedPositions(d, ids, x, z)) n.position = position;
@@ -308,8 +309,11 @@ async function boot() {
     for (const { node: n, depth } of sceneRows(layout ? nodes(layout).filter((n) => !n.visualOf) : [])) {
       if (![label(n), n.id].join(' ').toLowerCase().includes(needle)) continue;
       const b = make('button', label(n));
-      const icon = make('span', (n as Item).drive ? '◉' : n.group ? '▾' : n.light ? '☼' : n.model ? '◆' : '◇');
+      const { instance } = n as Item;
+      const icon = make('span', instance === 'missing' ? '!' : instance ? '◈' : (n as Item).drive ? '◉' : n.group ? '▾' : n.light ? '☼' : n.model ? '◆' : '◇');
       icon.ariaHidden = 'true';
+      if (instance) b.title = instance === 'missing' ? 'Its prefab is missing' : 'Instance of a prefab';
+      if (instance === 'missing') b.classList.add('warning');
       b.prepend(icon);
       b.style.paddingLeft = 8 + Math.min(7, depth) * 14 + 'px';
       b.setAttribute('aria-pressed', String(selected.has(n.id)));
@@ -328,12 +332,12 @@ async function boot() {
     rows.replaceChildren(...buttons);
     el('tree').scrollTop = top;
     if (!buttons.length)
-      rows.append(make('p', needle ? 'No matching objects.' : 'Add an object to begin.', 'inset'));
+      rows.append(make('p', needle ? 'No matching objects.' : unread ? 'Nothing to show.' : 'Add an object to begin.', 'inset'));
   }
   function inspect() {
     fields.replaceChildren();
     if (!layout) {
-      fields.append(make('p', 'Choose a scene or world.'));
+      fields.append(make('p', unread || 'Choose a scene or world.'));
       return;
     }
     if (components.active) return components.inspect(fields, selected.values().next().value);
@@ -441,9 +445,39 @@ async function boot() {
       }),
     );
   }
+  /** Why the current document can't be shown, when it can't. */
+  let unread = '';
+  /** The field somebody is typing in, until the text is entered. */
+  let typing: { input: HTMLInputElement; about: string } | undefined;
+  const about = () => [current, designer.active ? designer.current : [...selected].join()].join('/');
+  fields.addEventListener('input', ({ target }) => {
+    if (target instanceof HTMLInputElement) typing = { input: target, about: about() };
+  });
+  fields.addEventListener('change', () => (typing = undefined), { capture: true });
+  /** Drawing the panel again takes neither the focus nor what is typed and not entered yet. */
+  function hold() {
+    const was = document.activeElement;
+    const name = was && fields.contains(was) ? was.getAttribute('aria-label') : null;
+    const text = typing?.input === was ? typing : undefined;
+    return () => {
+      const now = name && fields.querySelector<HTMLElement>('[aria-label="' + CSS.escape(name) + '"]');
+      if (!now) return;
+      now.focus({ preventScroll: true });
+      if (!text || !(now instanceof HTMLInputElement) || text.about !== about()) return;
+      now.value = text.input.value;
+      typing = { input: now, about: text.about };
+      // The browser only reports what was typed into this very field, which may be nothing more.
+      now.addEventListener('blur', () => {
+        if (typing?.input === now) now.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    };
+  }
+  /** Enter what is in the field now. The page may be about to go. */
+  function enter() {
+    if (typing?.input.isConnected) typing.input.blur();
+  }
   async function draw() {
     const focused = document.activeElement;
-    const restore = focused && fields.contains(focused) ? focused.getAttribute('aria-label') : null;
     const m = p.manifest;
     manager.textContent = m.name;
     document.title = m.name + ' · Fresnel Studio';
@@ -468,9 +502,22 @@ async function boot() {
     params.set('doc', current);
     history.replaceState(null, '', url);
     await shelf.sync(current);
-    const hud = current && m.documents[current].kind === 'hud' ? await p.read<HudDocument>(current) : undefined;
-    const assembly = await components.load(current && m.documents[current].kind === 'entities' ? current : '');
-    layout = assembly ?? (current && !hud ? await p.read<Layout>(current) : undefined);
+    const kind = current ? m.documents[current].kind : '';
+    let hud: HudDocument | undefined, next: Layout | undefined;
+    unread = '';
+    try {
+      next = await components.load(kind === 'entities' ? current : '');
+      if (kind === 'hud') hud = await p.read<HudDocument>(current);
+      else if (current) next ??= await p.read<Layout>(current);
+    } catch (e) {
+      await components.load('');
+      next = undefined;
+      unread = e instanceof Error ? e.message : String(e);
+      if (changed) log(m.documents[current].name + ' · ' + unread, undefined, 'error');
+    }
+    layout = next;
+    el('unread').hidden = !unread;
+    if (unread) el('unread').replaceChildren(make('h1', m.documents[current].name + ' can’t be shown'), make('p', unread), make('p', 'It is kept as it is. Undo, or choose another document.'));
     if (changed) {
       multi = false;
       multiple.setAttribute('aria-pressed', 'false');
@@ -480,18 +527,20 @@ async function boot() {
     el('focus').hidden = !!hud;
     el('add').setAttribute('aria-label', hud ? 'Add widget' : components.active ? 'Add entity' : 'Add object');
     if (changed) search.value = '';
+    const release = hud ? hold() : undefined;
     const restoreWidget =
       focused instanceof HTMLElement && el('view').contains(focused) ? focused.dataset.widget : undefined;
     designer.show(hud, changed, jump);
+    release?.();
     if (restoreWidget && !changed)
       el('view')
         .querySelector<HTMLElement>('[data-widget="' + CSS.escape(restoreWidget) + '"]')
         ?.focus({ preventScroll: true });
     el('welcome').hidden = !!current;
     canvas.hidden = !layout;
-    play.disabled = !current;
+    play.disabled = !layout && !hud;
     el<HTMLButtonElement>('focus').disabled = !layout;
-    el<HTMLButtonElement>('add').disabled = !current;
+    el<HTMLButtonElement>('add').disabled = !layout && !hud;
     score = undefined;
     playHud = undefined;
     if (layout) {
@@ -521,17 +570,15 @@ async function boot() {
     }
     for (const r of shelf.refs.filter(isBroken)) log('Broken reference · ' + r.name, undefined, 'warning');
     if (!hud) {
+      const back = hold();
       tree();
       inspect();
+      back();
     } else {
       selected.clear();
       jump = '';
     }
     shelf.showRequested();
-    if (restore)
-      fields
-        .querySelector<HTMLElement>('[aria-label="' + CSS.escape(restore) + '"]')
-        ?.focus({ preventScroll: true });
   }
   const layer = make('div', '', 'gameHud');
   el('view').append(layer);
@@ -803,6 +850,9 @@ async function boot() {
         warn('Changes in another tab will appear when you stop.');
       } else run(() => p.refresh());
     }
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') enter();
   });
   window.addEventListener('pageshow', (e) => {
     if (e.persisted) {

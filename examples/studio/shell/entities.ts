@@ -16,7 +16,8 @@ import { ask, button, choose, make } from '../project/sheet';
 import { line, textField } from './fields';
 import { componentFields } from './componentFields';
 import { entityLayout } from './entityLayout';
-import { movedPositions, type Layout } from './document';
+import { issueLines, type IssueLine } from './entityIssues';
+import { movedPositions, nodes } from './document';
 
 type Target = { document?: string; select?: string };
 type Change = (edit: EntityEdit, target: Target) => void | Promise<void>;
@@ -25,6 +26,13 @@ export class Components {
   private editor: EntityEditor;
   private doc!: EntitiesDocument;
   private resolved!: ResolvedEntities;
+  private issues: IssueLine[] = [];
+  /** What each instance took out of its prefab, by path. */
+  private removed = new Map<string, string>();
+  /** Prefabs that are gone and could be brought back. */
+  private lost = new Set<string>();
+  /** The documents that have an instance of this one. */
+  private users: string[] = [];
   private closed = new Set<string>();
   private last = '';
   private id = '';
@@ -35,7 +43,7 @@ export class Components {
     private project: GameProject,
     private run: (f: () => Promise<unknown>) => void,
     private update: (target: Target) => void,
-    private visit: (id: string) => void,
+    private visit: (id: string, at?: string, entity?: string) => void,
     private warn: (message: string) => void,
     private log: (message: string, id?: string, level?: string) => void,
   ) {
@@ -49,7 +57,26 @@ export class Components {
     }
     this.doc = await this.editor.read(id);
     this.resolved = await this.editor.resolve(id);
-    return entityLayout(this.resolved);
+    this.issues = await issueLines(this.project, this.editor, this.resolved, id);
+    this.users = [...new Set((await this.project.references()).filter((r) => r.target === id && r.from && r.from !== id).map((r) => r.from!))];
+    this.removed.clear();
+    this.lost.clear();
+    const layout = entityLayout(this.resolved);
+    for (const [key, e] of Object.entries(this.doc.entities)) {
+      if (!isInstance(e)) continue;
+      const prefab = parseProjectRef(e.prefab)!.id;
+      const here = !!this.project.manifest.documents[prefab];
+      nodes(layout).find((n) => n.id === key)!.instance = here ? 'linked' : 'missing';
+      if (!here) {
+        if (await this.project.lost(prefab)) this.lost.add(prefab);
+        continue;
+      }
+      const out = Object.keys(e.changes).filter((k) => e.changes[k].removed);
+      if (!out.length) continue;
+      const names = new Map((await this.editor.resolve(prefab).catch(() => undefined))?.entities.map((x) => [x.path, x.name]));
+      for (const k of out) this.removed.set(key + '/' + k, names.get(k) ?? 'A part that is gone');
+    }
+    return layout;
   }
 
   private step(title: string, change: Change) {
@@ -77,24 +104,34 @@ export class Components {
       }
     });
   }
-  move(layout: Layout, ids: Set<string>, x: number, z: number) {
-    const positions = movedPositions(layout, ids, x, z);
-    const snapshot = this.resolved;
-    this.edit('Move selection', (doc) => {
-      for (const { n, position } of positions) {
-        if (!snapshot.entities.find((e) => e.path === n.id)?.components.transform)
-          doc.addComponent(n.id, 'transform');
+  move(ids: Set<string>, x: number, z: number) {
+    const chosen = new Set([...ids].filter((path) => !this.missing(path)));
+    if (!chosen.size) return this.warn('Its prefab is missing, so it can’t be moved now.');
+    this.edit('Move selection', async (doc) => {
+      // From where it is by now: earlier moves may still have been on their way when this one was made.
+      const now = await this.editor.resolve(doc.id);
+      for (const { n, position } of movedPositions(entityLayout(now), chosen, x, z)) {
+        if (!now.entities.find((e) => e.path === n.id)?.components.transform) doc.addComponent(n.id, 'transform');
         // Horizontal drags leave the stored elevation unchanged, including the root's floor offset.
         position[1] = (doc.field(n.id, 'transform.position').value as number[])[1];
         doc.set(n.id, 'transform.position', position);
       }
     });
   }
+  /** The prefab of an instance, when the project doesn't have it. */
+  private missing(path: string) {
+    const e = this.doc.entities[path];
+    const id = e && isInstance(e) ? parseProjectRef(e.prefab)!.id : '';
+    return id && !this.project.manifest.documents[id] ? id : '';
+  }
   async remove(path: string) {
     const name = this.resolved.entities.find((e) => e.path === path)?.name;
     const message =
       path === this.defaultParent()
-        ? 'This empties the prefab. Its instances will have no contents until it has a root again.'
+        ? 'This empties the prefab. ' +
+          (this.users.length
+            ? 'It is placed in ' + this.usersText() + ', where it will have no contents until it has a root again.'
+            : 'It can’t be placed until it has a root again.')
         : 'This removes the selected entity and all its children.';
     if (
       name &&
@@ -105,12 +142,15 @@ export class Components {
         t.select = path.split('/').length > 1 ? path.split('/')[0] : '';
       });
   }
+  private usersText() {
+    const names = this.users.map((id) => this.project.manifest.documents[id].name);
+    return names.length > 3 ? names.slice(0, 2).join(', ') + ' and ' + (names.length - 2) + ' more' : names.join(', ');
+  }
   /** Preserve the single root that all placements of this prefab depend on. */
   private defaultParent() {
     const roots = this.resolved.entities.filter((e) => e.parent === null);
-    return this.project.manifest.documents[this.id].path.startsWith('Prefabs/') && roots.length === 1
-      ? roots[0].path
-      : null;
+    const prefab = this.users.length || this.project.manifest.documents[this.id].path.startsWith('Prefabs/');
+    return prefab && roots.length === 1 ? roots[0].path : null;
   }
   async add(parent: string | null = this.defaultParent()) {
     const choices = [
@@ -147,14 +187,14 @@ export class Components {
       if (id === this.id || d.kind !== 'entities') continue;
       try {
         const roots = Object.values((await this.editor.read(id)).entities).filter((e) => e.parent === null);
-        if (roots.length === 1)
+        if (roots.length === 1 && !(await this.holds(id, this.id)))
           options.push({ label: d.name, value: id, note: isInstance(roots[0]) ? 'Variant' : 'Prefab' });
       } catch (e) {
         this.log(String(e), undefined, 'warning');
       }
     }
     if (!options.length) {
-      this.warn('Make a prefab from an entity first.');
+      this.warn('There is no other prefab to place here. Make one from an entity first.');
       return;
     }
     const prefab = await choose('Place prefab', 'Choose a document with one root entity.', options);
@@ -172,12 +212,30 @@ export class Components {
       }
     });
   }
+  /** Whether a document has another one in it, however deep. */
+  private async holds(id: string, other: string, seen = new Set<string>()): Promise<boolean> {
+    if (id === other) return true;
+    if (seen.has(id) || !this.project.manifest.documents[id]) return false;
+    seen.add(id);
+    for (const e of Object.values((await this.editor.read(id)).entities))
+      if (isInstance(e) && (await this.holds(parseProjectRef(e.prefab)!.id, other, seen))) return true;
+    return false;
+  }
   private async extract(path: string, initial: string, variant: boolean) {
     const action = variant ? 'Make variant' : 'Make prefab';
     const name = await ask(action, 'Name', initial + (variant ? ' variant' : ' prefab'), 'Create');
     if (name)
       this.edit(action, async (doc) => {
-        await doc.extract(path, name);
+        const placed = !!(await this.editor.resolve(doc.id)).entities.find((e) => e.path === path)?.components.transform;
+        const at = (field: string) => doc.field(path, 'transform.' + field).value;
+        const [position, yaw] = placed ? [at('position'), at('yaw')] : [];
+        const prefab = await doc.extract(path, name);
+        if (!placed) return;
+        // Where it stands belongs to this document. In the prefab it would move every other placement with it.
+        prefab.set(path, 'transform.position', [0, 0, 0]);
+        prefab.set(path, 'transform.yaw', 0);
+        doc.set(path, 'transform.position', position);
+        doc.set(path, 'transform.yaw', yaw);
       });
   }
 
@@ -190,12 +248,11 @@ export class Components {
       this.closed.clear();
       panel.closest('.panel')?.scrollTo(0, 0);
     }
-    const issues = this.resolved.issues;
-    if (issues.length) {
+    if (this.issues.length) {
       const info = make('details');
-      info.append(make('summary', issues.length + ' issues in this document', 'warning'));
-      for (const issue of issues.slice(0, 20))
-        info.append(make('p', issue.kind.replaceAll('-', ' ') + ' · ' + issue.at));
+      info.append(make('summary', this.issues.length === 1 ? '1 thing to look at' : this.issues.length + ' things to look at', 'warning'));
+      for (const issue of this.issues.slice(0, 20)) info.append(button(issue.text, () => this.visit(issue.document, undefined, issue.entity), '', 'issue'));
+      if (this.issues.length > 20) info.append(make('p', 'And ' + (this.issues.length - 20) + ' more.'));
       panel.append(info);
     }
     if (!entity || !path) {
@@ -214,10 +271,22 @@ export class Components {
     const instance = isInstance(raw) ? raw : undefined;
     const sourceId = instance ? parseProjectRef(instance.prefab)!.id : '';
     const source = this.project.manifest.documents[sourceId]?.name;
+    const missing = this.missing(top);
     const change = instance?.changes[path === top ? INSTANCE_ROOT : path.slice(top.length + 1)];
     if (instance) {
       const variant = here.path.startsWith('Prefabs/') && entity.parent === null;
       panel.append(make('strong', (variant ? 'Variant' : 'Instance') + ' · ' + (source ?? 'Missing prefab')));
+      if (missing) {
+        const name = this.project.manifest.missing[missing]?.name;
+        panel.append(make('p', (name ? '“' + name + '” is' : 'Its prefab is') + ' no longer in the project. What was changed here is kept.', 'warning'));
+        const actions = line();
+        if (this.lost.has(missing))
+          actions.append(button('Bring it back', () => this.step('Bring back ' + (name || 'prefab'), async (edit) => void (await edit.draft.bringBack(missing)))));
+        const files = make('a', 'Mend in project files', 'subtle');
+        files.href = './project.html?id=' + this.project.id;
+        actions.append(files);
+        panel.append(actions);
+      }
       if (source) panel.append(button('Open prefab', () => this.visit(sourceId), '', 'subtle'));
       const summary = Object.entries(change?.components ?? {}).flatMap(([name, fields]) =>
         Object.keys(fields).map((k) => studioTypes.get(name)?.fields[k]?.label ?? name + '.' + k),
@@ -226,39 +295,41 @@ export class Components {
       summary.push(...(change?.without ?? []).map((k) => '−' + (studioTypes.get(k)?.label ?? k)));
       if (summary.length) panel.append(make('p', 'Changed here · ' + summary.join(', '), 'delta'));
       if (path === top)
-        for (const [child, delta] of Object.entries(instance.changes)) {
-          if (delta.removed) {
-            const removed = top + '/' + child;
-            panel.append(
-              make('small', 'Removed child · ' + child),
-              line(
-                button('Restore child', () => this.edit('Restore child', (d) => d.reset(removed))),
-                button('Apply removal', async () => {
+        for (const [removed, name] of this.removed) {
+          if (!removed.startsWith(top + '/')) continue;
+          panel.append(
+            make('p', 'Removed here · ' + name, 'delta'),
+            line(
+              button('Restore', () => this.edit('Restore ' + name, (d) => d.reset(removed)), 'Restore ' + name),
+              button(
+                'Apply removal',
+                async () => {
                   if (
-                    await choose('Remove from ' + source + '?', 'Every instance loses this child.', [
-                      { label: 'Remove child', value: true, danger: true },
+                    await choose('Remove from ' + source + '?', 'Every instance loses ' + name + '.', [
+                      { label: 'Remove ' + name, value: true, danger: true },
                     ])
                   )
-                    this.edit('Apply removal', (d) => d.apply(removed));
-                }),
+                    this.edit('Apply removal of ' + name, (d) => d.apply(removed));
+                },
+                'Apply removal of ' + name,
               ),
-            );
-          }
+            ),
+          );
         }
     }
-    if (!path.includes('/'))
-      panel.append(
-        textField(instance ? 'Local name' : 'Entity name', entity.name, (name) =>
-          this.edit('Rename entity', (d) => d.rename(path, name)),
-        ),
-      );
-    else panel.append(make('strong', entity.name));
+    if (path !== top) panel.append(make('strong', entity.name));
+    else if (!instance) panel.append(textField('Entity name', entity.name, (name) => this.edit('Rename entity', (d) => d.rename(path, name))));
+    else {
+      const field = textField('Local name', instance.name ?? '', (name) => this.edit(name ? 'Rename entity' : 'Use the prefab’s name', (d) => d.rename(path, name || null)));
+      field.querySelector('input')!.placeholder = instance.name ? 'As in the prefab' : entity.name;
+      panel.append(field);
+    }
     const actions = line();
-    if (path === top)
+    if (path === top && !missing)
       actions.append(
         button(instance ? 'Make variant' : 'Make prefab', () => this.extract(path, entity.name, !!instance)),
       );
-    if (instance && path === top)
+    if (instance && path === top && !missing)
       actions.append(
         button('Unpack', async () => {
           if (
@@ -269,11 +340,12 @@ export class Components {
             this.edit('Unpack instance', (d) => d.unpack(path));
         }),
       );
-    actions.append(button('Add child', () => this.add(path)));
-    panel.append(actions);
-    componentFields(
+    if (!missing) actions.append(button('Add child', () => this.add(path)));
+    if (actions.childElementCount) panel.append(actions);
+    if (!missing) componentFields(
       panel,
       entity,
+      this.resolved.issues.filter((i) => i.kind === 'unknown-component' && i.at.startsWith(path + ': ')).map((i) => i.at.slice(path.length + 2)),
       change,
       instance ? (source ?? 'Missing prefab') : '',
       (title, change) => this.edit(title, change),

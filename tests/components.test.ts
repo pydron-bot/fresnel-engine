@@ -209,6 +209,43 @@ describe('prefabs', () => {
     expect(r.entities.length).toBe(3);
   });
 
+  it('two tabs can make a loop together, and everything in it can still be edited until one side is taken out', async () => {
+    const { store, project, editor } = await setup(), ids = {} as Record<'a' | 'b' | 'rootA' | 'rootB', string>;
+    await editor.edit('Two prefabs', async (e) => {
+      const a = await e.create('Shed'), b = await e.create('Crate');
+      Object.assign(ids, { a: a.id, b: b.id, rootA: a.add('Shed', { components: { paint: {} } }), rootB: b.add('Crate') });
+    });
+    const there = new EntityEditor((await store.open(project.id)).project, types);
+    let inA = '';
+    await editor.edit('Crate in the shed', (e) => void (inA = e.open(ids.a).place(ids.b, { parent: ids.rootA })));
+    await there.edit('Shed in the crate', (e) => void e.open(ids.b).place(ids.a, { parent: ids.rootB }));
+    await project.refresh();
+    expect((await editor.resolve(ids.a)).issues.map((i) => i.kind)).toContain('prefab-loop');
+    await editor.edit('Paint it', (e) => e.open(ids.a).set(ids.rootA, 'paint.color', '#123456'));
+    await expect(editor.edit('Another', async (e) => void (await e.create('Yard')).place(ids.a))).rejects.toThrow('inside itself');
+    await editor.edit('Out again', (e) => e.open(ids.a).remove(inA));
+    expect((await editor.resolve(ids.a)).issues).toEqual([]);
+    expect((await editor.resolve(ids.b)).entities.map((e) => e.name)).toEqual(['Crate', 'Shed']);
+  });
+
+  it('an instance can go by its prefab’s name again', async () => {
+    const { editor, id } = await garage(), names = async () => (await editor.resolve(id.street)).entities.map((e) => e.name);
+    await editor.edit('Names', (e) => {
+      e.open(id.car).rename(id.root, 'Saloon');
+      e.open(id.street).rename(`${id.taxi}/${id.body}`, 'Shell');
+    });
+    expect(await names()).toContain('Shell');
+    expect(await names()).toContain('Taxi');
+    await editor.edit('As the prefab', (e) => {
+      e.open(id.street).rename(id.taxi, null);
+      e.open(id.street).rename(`${id.taxi}/${id.body}`, null);
+    });
+    expect(await names()).toContain('Saloon');
+    expect(await names()).not.toContain('Shell');
+    expect((await editor.read(id.street)).entities[id.taxi]).toMatchObject({ changes: {} });
+    await expect(editor.edit('Nothing to go by', (e) => e.open(id.car).rename(id.root, null))).rejects.toThrow('Only an instance');
+  });
+
   it('refuses more than a game could hold, before it is built', () => {
     // Twenty documents, each with ten of the one before.
     const id = (i: number) => 'd-' + 'a'.repeat(14) + String.fromCharCode(97 + Math.floor(i / 26), 97 + (i % 26)), e = (i: number) => 'e-' + 'a'.repeat(14) + String.fromCharCode(97 + Math.floor(i / 26), 97 + (i % 26));
@@ -411,6 +448,25 @@ describe('versions', () => {
     const now = await editor.read(id.street);
     expect(now.entities[id.unit]).toEqual(was.entities[id.unit]);
     expect(now.versions).toEqual({ car: 1, paint: 1 });
+  });
+  it('go along when what this game doesn’t know moves into a prefab or out of one', async () => {
+    const { editor, id, backend, project } = await garage(), few = new ComponentTypes([Paint]), store = new ProjectStore(backend, { kinds: new ProjectKinds().with(entitiesKind(few)) });
+    const poor = new EntityEditor((await store.open(project.id)).project, few);
+    const was = await editor.resolve(id.street);
+    let kit = '';
+    // The light bar holds a siren this game has never heard of.
+    await poor.edit('Bar', async (e) => void (kit = (await e.open(id.police).extract(id.bar, 'Light bar')).id));
+    expect((await poor.read(kit)).versions).toEqual({ siren: 1 });
+    await project.refresh();
+    expect(comp(await editor.resolve(id.street), 'Light bar', 'siren').pattern).toBe('yelp');
+    await poor.edit('Back', (e) => e.open(id.police).unpack(id.bar));
+    await project.refresh();
+    expect(await editor.resolve(id.street)).toEqual(was);
+    // Two sets of changes in one can't be put together unseen, and nothing is lost by trying.
+    const before = await docs(project);
+    await poor.project.refresh();
+    await expect(poor.edit('Apart', (e) => e.open(id.street).unpack(id.unit))).rejects.toThrow('doesn’t know the component car');
+    expect(await docs(project)).toEqual(before);
   });
   it('are named when a migration fails', () => {
     const Broken = component('paint', { version: 2, fields: { color: field.color() }, migrate: { 1: migration.change('color', () => { throw Error('oops'); }) } });

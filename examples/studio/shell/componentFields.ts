@@ -10,6 +10,8 @@ import { button, choose, make } from '../project/sheet';
 import { choice, line, numberField } from './fields';
 
 type Edit = (title: string, update: (doc: EntitiesEdit) => void) => void;
+/** A new value, or how to get it from the one there is when it is this change's turn. */
+type Next = Json | ((now: Json) => Json);
 
 function display(v: Json): string {
   if (Array.isArray(v)) return v.map(display).join(', ');
@@ -18,7 +20,7 @@ function display(v: Json): string {
 }
 
 /** The control and the limits beside it come from the same schema as the file check. */
-function control(f: Field, label: string, value: Json, write: (next: Json) => void) {
+function control(f: Field, label: string, value: Json, write: (next: Next) => void) {
   if (f.kind === 'number') return numberField(label, Number(value), write, f.whole ? 1 : 0.01, f.min, f.max);
   if (f.kind === 'choice')
     return choice(
@@ -28,7 +30,7 @@ function control(f: Field, label: string, value: Json, write: (next: Json) => vo
       write,
     );
   if (f.kind === 'boolean') {
-    const b = button(label + ' · ' + display(value), () => write(!value), label, 'flag');
+    const b = button(label + ' · ' + display(value), () => write((now) => !now), label, 'flag');
     b.setAttribute('aria-pressed', String(value));
     return b;
   }
@@ -64,11 +66,7 @@ function control(f: Field, label: string, value: Json, write: (next: Json) => vo
           numberField(
             label + ' ' + 'XYZ'[i],
             v,
-            (next) => {
-              const copy = values.slice();
-              copy[i] = next;
-              write(copy);
-            },
+            (next) => write((now) => (now as number[]).map((old, axis) => (axis === i ? next : old))),
             0.1,
             f.min,
             f.max,
@@ -85,6 +83,7 @@ function control(f: Field, label: string, value: Json, write: (next: Json) => vo
 export function componentFields(
   panel: HTMLElement,
   entity: ResolvedEntity,
+  unknown: string[],
   change: EntityChange | undefined,
   source: string,
   edit: Edit,
@@ -158,7 +157,11 @@ export function componentFields(
         title = f.label ?? key,
         value = data[key];
       const row = make('div', '', 'property');
-      row.append(control(f, title, value, (next) => edit('Set ' + title, (d) => d.set(path, at, next))));
+      row.append(
+        control(f, title, value, (next) =>
+          edit('Set ' + title, (d) => d.set(path, at, typeof next === 'function' ? next(d.field(path, at).value) : next)),
+        ),
+      );
       const limit = f.min !== undefined && f.max !== undefined ? ' · ' + f.min + ' to ' + f.max : '';
       row.append(make('small', 'Default ' + display(f.default) + limit + (f.unit ? ' ' + f.unit : '')));
       if (f.hint) row.append(make('small', f.hint));
@@ -194,5 +197,10 @@ export function componentFields(
         ),
       );
     panel.append(group);
+  }
+  for (const name of unknown) {
+    const box = make('section', '', 'component');
+    box.append(make('strong', name), make('p', 'This Studio doesn’t know this component. It is kept as it is.'));
+    panel.append(box);
   }
 }

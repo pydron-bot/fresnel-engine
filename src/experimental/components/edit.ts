@@ -26,6 +26,9 @@ const partsOf = (path: string): [component: string, field: string] => {
 };
 const hasMap = (f: Field): boolean => f.kind === 'map' || (f.kind === 'group' && Object.values(f.fields!).some(hasMap));
 
+/** Every record of components in some entities, their own and what they change in a prefab. */
+const componentsIn = (entities: EntitiesDocument['entities']) => Object.values(entities).flatMap((e) => (isInstance(e) ? Object.values(e.changes).flatMap((c) => [c.components, c.added]) : [e.components]));
+
 export interface FieldState {
   value: Json;
   /** Who says so: this document, a prefab it comes from, or nobody. */
@@ -168,9 +171,22 @@ export class EntityEdit {
     return Object.fromEntries(Object.entries(components).map(([name, data]) => [name, this.types.get(name) ? mapGroupEntities(this.types.get(name)!.fields, data, to) : data]));
   }
 
+  /** @internal Components have come from another document. One this game doesn't know brings its version along. */
+  carry(from: EntitiesDocument, to: string, maps: Iterable<ComponentMap | undefined>) {
+    for (const map of maps)
+      for (const name of Object.keys(map ?? {})) {
+        if (this.types.get(name)) continue;
+        const { versions } = this.write(to);
+        if (own(versions, name) && versions[name] !== from.versions[name]) fail(`The component ${name} has another version there, and this game doesn’t know it.`);
+        versions[name] = from.versions[name];
+      }
+  }
+
   /** @internal Check everything together, and hand it to the project. */
   async finish() {
-    for (const id of this.changed.keys()) this.noLoop(id);
+    // One that two tabs or a file made together stays editable, so that it can be taken out.
+    for (const id of this.changed.keys())
+      if (this.loops(id, (other) => this.changed.get(other) ?? usable(this.before.get(other))) && !this.loops(id, (other) => usable(this.before.get(other)))) fail('A prefab can’t be inside itself.');
     for (const [id, d] of this.changed) {
       if (!documentOf(this.draft.manifest, id)) continue; // Taken out again in the same step.
       for (const e of Object.values(d.entities)) for (const map of isInstance(e) ? Object.values(e.changes).flatMap((c) => [c.components ?? {}, c.added ?? {}]) : [e.components]) for (const name of Object.keys(map)) d.versions[name] ??= this.types.need(name).version;
@@ -188,15 +204,17 @@ export class EntityEdit {
       for (const at of wrong((other) => this.changed.get(other) ?? usable(this.before.get(other)), id)) if (!old.has(at)) fail(`The fields of ${at} don’t go together.`);
     }
   }
-  private noLoop(id: string) {
-    const visit = (at: string, way: readonly string[]) => {
-      if (way.includes(at)) fail('A prefab can’t be inside itself.');
-      const d = this.changed.get(at) ?? usable(this.before.get(at));
-      if (d && !seen.has(at)) for (const next of prefabsIn(d)) visit(next, [...way, at]);
-      seen.add(at);
+  /** Whether a document leads back to itself, or to others that do. */
+  private loops(id: string, docs: (id: string) => EntitiesDocument | undefined): boolean {
+    const clear = new Set<string>();
+    const visit = (at: string, way: readonly string[]): boolean => {
+      if (way.includes(at)) return true;
+      const d = docs(at);
+      if (d && !clear.has(at)) for (const next of prefabsIn(d)) if (visit(next, [...way, at])) return true;
+      clear.add(at);
+      return false;
     };
-    const seen = new Set<string>();
-    visit(id, []);
+    return visit(id, []);
   }
 }
 
@@ -249,12 +267,18 @@ export class EntitiesEdit {
     this.edit.write(this.id).entities[id] = { ...(o.name !== undefined && { name: o.name.trim() }), parent, order, prefab: projectRef(ENTITIES_KIND, prefab), changes: {} };
     return id;
   }
-  rename(path: string, name: string) {
-    checkEntityName(name);
+  /** `null`: an instance, or something inside one, goes by its prefab's name again. */
+  rename(path: string, name: string | null) {
+    if (name !== null) checkEntityName(name);
     this.need(path);
     const e = entityOf(this.edit.write(this.id), path);
-    if (e) e.name = name.trim();
-    else this.change(path).name = name.trim();
+    if (e && !isInstance(e)) e.name = name?.trim() ?? fail('Only an instance has a prefab to take its name from.');
+    else {
+      const at: { name?: string } = e ?? this.change(path);
+      if (name === null) delete at.name;
+      else at.name = name.trim();
+      this.tidy(path);
+    }
   }
   /** Under another entity, or to another place among its siblings. What comes from a prefab only changes its order. */
   move(path: string, to: { parent?: string | null; order?: number }) {
@@ -468,6 +492,7 @@ export class EntitiesEdit {
     const to = (link: string) => (link === top ? root : link.startsWith(top + '/') ? link.slice(top.length + 1) : fail('It leads to an entity outside the instance, which the prefab can’t know.'));
     if (part.components) part.components = this.edit.linked(part.components, to);
     if (part.added) part.added = this.edit.linked(part.added, to);
+    this.edit.carry(this.doc, prefab, [part.components, part.added]);
     if (own(e.changes, key)) this.tidy(path);
     new EntitiesEdit(this.edit, prefab).take(key === ROOT ? root : key, part);
   }
@@ -492,8 +517,11 @@ export class EntitiesEdit {
     const out = { ...components };
     for (const n of c.without ?? []) delete out[n];
     Object.assign(out, c.added);
-    for (const [n, d] of Object.entries(c.components ?? {})) if (own(out, n)) out[n] = overlayGroup(this.types.need(n).fields, out[n], d, n, () => {});
+    for (const [n, d] of Object.entries(c.components ?? {})) if (own(out, n)) out[n] = overlayGroup(this.together(n), out[n], d, n, () => {});
     return out;
+  }
+  private together(name: string) {
+    return (this.types.get(name) ?? fail(`This game doesn’t know the component ${name}, so it can’t put the changes in it together with the prefab’s.`)).fields;
   }
   /** Two changes to the same entity as one, the second over the first. */
   private merged(a: EntityChange, b: EntityChange): EntityChange {
@@ -510,9 +538,8 @@ export class EntitiesEdit {
       delete components[n];
     }
     for (const [n, d] of Object.entries(b.components ?? {})) {
-      const { fields } = this.types.need(n);
-      if (own(added, n)) added[n] = overlayGroup(fields, added[n], d, n, () => {});
-      else if (!without.has(n)) components[n] = overlayGroup(fields, components[n] ?? {}, d, n, () => {}, 'change');
+      if (own(added, n)) added[n] = overlayGroup(this.together(n), added[n], d, n, () => {});
+      else if (!without.has(n)) components[n] = own(components, n) ? overlayGroup(this.together(n), components[n], d, n, () => {}, 'change') : d;
     }
     return { ...out, components, added, without: [...without].sort() };
   }
@@ -536,6 +563,7 @@ export class EntitiesEdit {
     }
     const prefab = await this.edit.create(name, folder);
     this.edit.write(prefab.id).entities = part;
+    this.edit.carry(d, prefab.id, componentsIn(part));
     const now = this.edit.write(this.id), { parent, order } = now.entities[id];
     for (const key of Object.keys(part)) delete now.entities[key];
     now.entities[id] = { parent, order, prefab: projectRef(ENTITIES_KIND, prefab.id), changes: {} };
@@ -553,6 +581,7 @@ export class EntitiesEdit {
     const names = new Map<string, string>(), d = this.edit.write(this.id), into = (path: string) => (path === root ? id : `${id}/${path}`);
     for (const key of Object.keys(from.entities)) if (there.has(into(key))) names.set(key, key === root ? id : own(d.entities, key) ? newEntityId() : key);
     const changes = (key: string): EntityChange => (own(e.changes, key) ? e.changes[key] : {});
+    this.edit.carry(from, this.id, componentsIn(from.entities));
     for (const [key, name] of names) {
       const was = structuredClone(from.entities[key]), c = structuredClone(changes(key === root ? ROOT : key)), { name: _, order: __, ...rest } = c;
       const base = {
