@@ -22,6 +22,7 @@ export function entityLayout(resolved: ResolvedEntities, graphs?: ReadonlyMap<st
     nodes.push(root);
     const paint = String(c.paint?.color ?? '#a4b5c6');
     const parts: Item[] = [];
+    if (c.pickup) root.pickup={key:String(c.pickup.key),radius:Number(c.pickup.radius)};
     if (c.walker?.graph) root.person = graphs?.get(String(c.walker.graph)) as Item['person'];
     if (c.prop?.model) {
       const prop = block('Model', [0, 0, 0], [1, 1, 1], paint);

@@ -192,6 +192,10 @@ async function boot() {
     start.after(resume);
   }
   offerResume();
+  if(game.behaviors) {
+    const names = [...new Set(items.flatMap(n=>n.behavior?[n.behavior.name]:[]))];
+    if(names.length) hint.append(document.createTextNode(' Start runs project behaviors · '+names.join(', ')));
+  }
   start.onclick = () => begin();
   function begin(save?: string) {
     try {
@@ -213,7 +217,7 @@ async function boot() {
           end,
         });
       } else soundtrack(score);
-      view.start(score, update, game.layout, director);
+      view.start(score, update, game.layout, director, !!game.behaviors);
       director?.music(music);
       controls();
       if (game.hud)

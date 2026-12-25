@@ -51,7 +51,7 @@ async function source(path: string, strict = true) {
 }
 
 const usage =
-  'fresnel export <project folder or .fresnel.zip> --preset web|pwa|single [--out folder|game.zip|game.html] [--extension pack.studio.json]\n' +
+  'fresnel export <project folder or .fresnel.zip> --preset web|pwa|single [--out folder|game.zip|game.html] [--extension pack.studio.json] [--source]\n' +
   'fresnel diff <a> <b> [--json]\n' +
   'fresnel merge <base> <ours> <theirs> [--pick /path=ours|theirs] [--rest ours|theirs] [--out result.fresnel.zip | --driver] [--json]';
 const brief = (v: unknown) => {
@@ -139,6 +139,7 @@ async function run() {
       pick: { type: 'string', multiple: true },
       rest: { type: 'string' },
       extension: { type: 'string', multiple: true },
+      source: { type: 'boolean', default:false },
       preset: { type: 'string', default: 'web' },
       out: { type: 'string' },
       help: { type: 'boolean' },
@@ -160,7 +161,7 @@ async function run() {
     ),
   );
   const project = await source(input);
-  const game = await prepareGame(project, new ComponentTypes([...builtins, ...packages.map((p) => p.type)]));
+  const game = await prepareGame(project, new ComponentTypes([...builtins, ...packages.map((p) => p.type)]),values.source);
   const item = packages.find((e) => e.output.id === values.preset);
   const preset = item ? await extensionPreset(project, game, item) : presets.find((p) => p.id === values.preset);
   if (!preset) throw Error('Unknown preset. ' + usage);

@@ -1,3 +1,5 @@
+import {playBehaviors} from "../behavior/runtime";
+import type {Program} from "../behavior/document";
 import * as T from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { flatPatch, groundAt } from '../../../src/experimental/landscape';
@@ -127,6 +129,7 @@ export async function viewport(
     controls.update();
     invalidate();
   }
+  let behaviors: ReturnType<typeof playBehaviors>;
   let actors: ReturnType<NonNullable<typeof cast>['play']>;
   const posed:(()=>void)[]=[];
   function clearPoses(){for(const remove of posed.splice(0))remove();}
@@ -260,6 +263,7 @@ export async function viewport(
     update?: Report,
     game?: Layout,
     controller?: Direction,
+    runBehaviors=false,
   ) {
     // Published games have no edit graph. Start directly from the shipped document.
     if (game) {
@@ -304,6 +308,7 @@ export async function viewport(
       play = new PlaySession(copy, models, canvas);
       activeScene = play.scene;
       activeCamera = play.camera;
+      if(runBehaviors) behaviors=playBehaviors(nodes(copy),id=>play!.object(id),log);
       if(cast) actors=cast.play(nodes(copy),id=>play!.object(id),activeScene,activeCamera);
     }
     if (driver) {
@@ -353,6 +358,7 @@ export async function viewport(
     mounted?.dispose();
     mounted = undefined;
     body = undefined;
+    behaviors?.dispose(); behaviors=undefined;
     actors?.dispose(); actors=undefined;
     play?.dispose();
     walk?.dispose();
@@ -434,6 +440,7 @@ export async function viewport(
         if (direction?.blocked()) clear();
         else {
           tick();
+          behaviors?.step(drive?.state ?? actors?.body ?? play!.sim.player);
           elapsed += 1 / 60;
         }
         direction?.step(1 / 60);
@@ -493,6 +500,7 @@ export async function viewport(
     mark,
     models,
     backend,
+    replaceBehavior:(ref:string,program:Program)=>behaviors?.replace(ref,program)??'Stop and play again to start this behavior.',
     start,
     pause,
     stop,

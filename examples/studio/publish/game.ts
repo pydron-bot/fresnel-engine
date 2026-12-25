@@ -1,3 +1,6 @@
+import { bind } from '../behavior/bind';
+import type { BehaviorFile } from '../behavior/document';
+import { behaviorKind } from '../behavior/document';
 import { motionKind } from '../motion/document';
 import { prepareModel, setups } from '../motion/models';
 import type { MusicDef } from '../../../src/audio/musicTypes';
@@ -28,6 +31,7 @@ import type { MissionGame } from '../mission/session';
 import { unpackCampaign } from '../../../src/experimental/projectPack';
 
 export interface Game {
+  behaviors?: boolean;
   mission?: MissionGame;
   name: string;
   layout: Layout;
@@ -45,13 +49,13 @@ export class PublishError extends Error {
   }
 }
 export const playable = ['scene', 'world', 'entities', missionKind.kind];
-const kinds = new ProjectKinds().with(hudKind, missionKind, motionKind);
+const kinds = new ProjectKinds().with(hudKind, missionKind, motionKind, behaviorKind);
 
 /** Models and recordings together, in bytes. They travel inside the page as text, and a browser can't open one much longer. */
 const GAME_LIMIT = 200 << 20;
 
 /** Traverse a single immutable snapshot. Resolve instances once, leaving no editor or history data in the game. */
-export async function prepareGame(source: ProjectContents, types: ComponentTypes = studioTypes) {
+export async function prepareGame(source: ProjectContents, types: ComponentTypes = studioTypes, includeSource=false) {
   const { manifest: m } = source;
   const start = parseProjectRef(m.entry);
   if (!start || !playable.includes(start.kind))
@@ -107,7 +111,7 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
       const data = JSON.parse(text);
       if (kind === 'entities') entities.set(id, readEntities(data, types));
       else {
-        if (!['scene', 'world', 'music', 'hud', 'motion', missionKind.kind].includes(kind))
+        if (!['scene', 'world', 'music', 'hud', 'motion', 'behavior', missionKind.kind].includes(kind))
           throw Error('This file needs its own game player.');
         kinds.documents.get(kind)!.check(data);
       }
@@ -151,6 +155,9 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
       }
     }
     layout = entityLayout(resolved, documents);
+    try{
+      await bind(nodes(layout),resolved,m,async ref=>documents.get(ref) as BehaviorFile,includeSource);
+    }catch(error){throw new PublishError((error as Error).message,start.id);}
   } else layout = documents.get(file?.scene ?? projectRef(start.kind, start.id)) as Layout;
   try {
     for (const item of nodes(layout)) if (item.drive) spec(item.drive);
@@ -162,6 +169,7 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
     typeof value === 'string' ? (documents.get(value) as MusicDef) : value;
   const game: Omit<Game, 'models'> = {
     name: m.name,
+    ...(start.kind==='entities' && nodes(layout).some(n=>n.behavior||n.pickup) && {behaviors:true}),
     layout,
     hud: layout.hud ? (documents.get(layout.hud) as HudDocument) : undefined,
   };
@@ -196,6 +204,7 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
   const json = '{"models":{' + shipped.join() + '},' + text(JSON.parse(canonicalJson(game))).slice(1);
   return {
     json,
+    hasBehaviors: !!game.behaviors,
     hasMission: !!game.mission,
     hasMotion: nodes(layout).some(n=>!!n.person),
     used,

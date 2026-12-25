@@ -27,6 +27,22 @@ export const builtins = new ComponentTypes([
       guard: field.boolean(true, { label: 'Front guard' }),
     },
   }),
+  component('behavior', {
+    label: 'Behavior',
+    fields: {
+      script: field.ref('behavior', { label: 'TypeScript file' }),
+      numbers: field.map(field.number(0)),
+      flags: field.map(field.boolean(false)),
+      words: field.map(field.text('', { max: 160 })),
+    },
+  }),
+  component('pickup', {
+    label: 'Key pickup',
+    fields: {
+      key: field.text('brass', { label: 'Key name', max: 40 }),
+      radius: field.number(1, {label: 'Pickup radius', min: 0.1, max: 50, unit: 'm'}),
+    },
+  }),
   component('walker', {
     label: 'Character',
     fields: {

@@ -22,6 +22,7 @@ export async function tryGame(source: ProjectContents) {
     manifest: { ...source.manifest, entry: projectRef(source.manifest.documents[id].kind, id) },
   });
   const game = JSON.parse(compiled.json);
+  if(game.behaviors && !(await (await import('../behavior/permission')).permit(source.manifest.id,game.layout.nodes)))return;
   if (game.mission) game.mission.previewAt = 0;
   const { default: player } = compiled.hasMission
     ? await import('virtual:studio-mission')
