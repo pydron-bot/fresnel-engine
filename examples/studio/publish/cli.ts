@@ -1,7 +1,7 @@
-import { lstat, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { rename, unlink, lstat, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { readProjectArchive } from '../../../src/experimental/projectArchive';
+import { writeProjectArchive, readProjectArchive } from '../../../src/experimental/projectArchive';
 import { readProjectFiles } from '../../../src/experimental/projectFiles';
 import { PROJECT_LIMITS } from '../../../src/experimental/projectManifest';
 import missionPlayer from 'virtual:studio-mission';
@@ -11,8 +11,10 @@ import { builtins } from '../project/components';
 import { loadExtensions } from '../project/extensions';
 import { prepareGame, extensionPreset } from './game';
 import { buildSite, presets } from './site';
+import { merge, compare, snapshot, contents } from '../team/review';
+import { display, type Change, type Answers } from '../team/fields';
 
-async function source(path: string) {
+async function source(path: string, strict = true) {
   const info = await lstat(path);
   if (info.isFile()) {
     if (info.size > PROJECT_LIMITS.totalBytes) throw Error('Choose a project archive smaller than 1 GB.');
@@ -40,16 +42,76 @@ async function source(path: string) {
         return new Uint8Array(await readFile(file)).buffer;
       },
     },
-    { strict: true },
+    { strict },
   );
 }
 
 const usage =
-  'fresnel export <project folder or .fresnel.zip> --preset web|pwa|single [--out folder|game.zip|game.html] [--extension pack.studio.json]';
+  'fresnel export <project folder or .fresnel.zip> --preset web|pwa|single [--out folder|game.zip|game.html] [--extension pack.studio.json]\n' +
+  'fresnel diff <a> <b> [--json]\n' +
+  'fresnel merge <base> <ours> <theirs> [--pick /path=ours|theirs] [--out result.fresnel.zip | --driver] [--json]';
+const brief = (v: unknown) => {
+  const s = display(v);
+  return s.length > 140 ? s.slice(0, 137) + '…' : s;
+};
+const describe = (v: Change) => v.message + ' · ' + brief(v.before) + ' → ' + brief(v.after);
+async function review(
+  paths: string[],
+  options: { json?: boolean; pick?: string[]; out?: string; driver?: boolean },
+) {
+  const [cmd, ...args] = paths;
+  if (args.length !== (cmd === 'merge' ? 3 : 2) || (options.out && options.driver)) throw Error(usage);
+  const inputs = await Promise.all(args.map((path) => source(path, false)));
+  const snapshots = await Promise.all(inputs.map(snapshot));
+  if (cmd === 'diff') {
+    const changes = compare(snapshots[0], snapshots[1]);
+    console.log(options.json ? JSON.stringify(changes) : changes.map(describe).join('\n') || 'No changes.');
+    return;
+  }
+  const answers: Answers = Object.create(null);
+  for (const option of options.pick ?? []) {
+    const match = /^(\/.*)=(ours|theirs)$/.exec(option);
+    if (!match) throw Error('Use --pick /path=ours or --pick /path=theirs.');
+    answers[match[1]] = match[2] as 'ours' | 'theirs';
+  }
+  const { result, questions, issues, changes } = await merge(snapshots[0], snapshots[1], snapshots[2], answers);
+  for (const key of Object.keys(answers))
+    if (!questions.some((q) => q.path === key)) throw Error('No question for ' + key);
+  const open = questions.filter((q) => !q.choice);
+  if (options.json) console.log(JSON.stringify({ changes, questions, issues }));
+  else {
+    for (const c of changes) console.log(describe(c));
+    for (const q of open) console.log(describe(q) + '\n  --pick ' + q.path + '=ours or =theirs');
+    for (const issue of issues) console.log(issue);
+    console.log(changes.length + ' changes · ' + open.length + ' open questions · ' + issues.length + ' issues');
+  }
+  if (open.length || issues.length) {
+    process.exitCode = 1;
+    return;
+  }
+  if (!options.driver && !options.out) return;
+  if (options.driver && !(await lstat(args[1])).isFile()) throw Error('The Git driver needs project archives.');
+  const { blob } = await writeProjectArchive(contents(result, inputs));
+  const data = new Uint8Array(await blob.arrayBuffer());
+  if (options.driver) {
+    // Git passes temporary filenames without extensions. Replace ours atomically only after a clean review.
+    const tmp = args[1] + '.' + crypto.randomUUID();
+    await writeFile(tmp, data, { flag: 'wx' });
+    try {
+      await rename(tmp, args[1]);
+    } catch (e) {
+      await unlink(tmp);
+      throw e;
+    }
+  } else await writeFile(options.out!, data, { flag: 'wx' });
+}
 async function run() {
   const { positionals, values } = parseArgs({
     allowPositionals: true,
     options: {
+      json: { type: 'boolean' },
+      driver: { type: 'boolean' },
+      pick: { type: 'string', multiple: true },
       extension: { type: 'string', multiple: true },
       preset: { type: 'string', default: 'web' },
       out: { type: 'string' },
@@ -61,6 +123,7 @@ async function run() {
     return;
   }
   const [command, input] = positionals;
+  if (command === 'diff' || command === 'merge') return review(positionals, values);
   if (command !== 'export' || positionals.length !== 2) throw Error(usage);
   const packages = loadExtensions(
     await Promise.all(
@@ -102,5 +165,5 @@ async function run() {
 }
 run().catch((error) => {
   console.error(error.message);
-  process.exitCode = 1;
+  process.exitCode = ['merge', 'diff'].includes(process.argv[2]) ? 2 : 1;
 });
