@@ -1,0 +1,1 @@
+git checkout -q 4d4d210 || git fetch -q --depth=1 origin 4d4d210 && git checkout -q 4d4d210; git log --oneline -1; npm run -s build:site > /tmp/b.log 2>&1 || (tail -20 /tmp/b.log; exit 1); npm run -s test:visual -- --only=curbside-city,curbside-northridge 2>&1 | tail -40; true
