@@ -230,6 +230,7 @@ const state = (page) => page.evaluate(() => {
   const v = d.playerPhys;
   const mem = d.pipeline.renderer.info.memory;
   return {
+    map: window.curbsidePage.map,
     map: window.curbsidePage.map, x: v.x, z: v.z, speed: Math.hypot(v.vx, v.vz), heading: v.heading, car: v.archetype, health: Math.round(d.carHealth),
     onFoot: d.onFoot, ended: d.ended, stars: d.wantedDirector.stars, hour: d.clock.hour, throttle: d.controls.throttle ?? null,
     police: d.policeForce.slots.filter((s) => s.inDuty).length, traffic: d.traffic.agents.filter((a) => !a.away && Math.hypot(a.x - v.x, a.z - v.z) < 170).length,
@@ -378,7 +379,11 @@ try {
           printWork((work = s.next.work));
         }
         if (s && s.map === to && !s.busy) break;
-        if (!args.menu && !args.old && s?.map === from && !s.busy) last = await state(page);
+        if (!args.menu && !args.old && s?.map === from && !s.busy) {
+          // (They may have gone over since `s` was read: then this is the other side already.)
+          const here = await state(page);
+          if (here.map === from) last = here;
+        }
         if (!args.menu && !args.old && (last.health <= 0 || last.onFoot || last.ended)) {
           throw new Error(`${leg}: the car was lost on the way (health ${last.health}, ${last.onFoot ? 'on foot' : 'in it'}); what hit it: ${JSON.stringify(await page.evaluate(() => window.__travel.hits.slice(-12)))}`);
         }
