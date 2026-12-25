@@ -121,4 +121,18 @@ describe('Weather on a moving front', () => {
     expect((p[0] - x + 44) % 44).toBeCloseTo(0.28, 3);
     w.dispose();
   });
+  it('rains in the same places each time, whatever else drew random numbers before', () => {
+    const drops = () => {
+      Math.random();
+      const w = new WeatherSystem(new THREE.Scene(), 40, 40);
+      w.drive({ rain: 1, snow: 1, wetness: 1, cover: 1 });
+      w.update(0.05, new THREE.Vector3(3, 2, 1));
+      const { rainPositions, snowPositions } = w as unknown as Record<string, Float32Array>;
+      w.dispose();
+      return [...rainPositions, ...snowPositions];
+    };
+    const once = drops();
+    expect(new Set(once).size).toBeGreaterThan(100);
+    expect(drops()).toEqual(once);
+  });
 });

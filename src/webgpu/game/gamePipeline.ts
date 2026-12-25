@@ -24,6 +24,8 @@
  */
 import * as THREE from 'three/webgpu';
 import { convertToTexture, sRGBTransferEOTF, sRGBTransferOETF } from 'three/tsl';
+import { FirstDraws } from '../core/firstDraws';
+import { gpuIdle } from '../core/gpuIdle';
 import { holdCanvas } from '../core/holdCanvas';
 import { installShadowCuts } from '../core/shadowCut';
 import { sharePipelines } from '../core/sharedPipelines';
@@ -42,7 +44,11 @@ import { attachShaderBuildMonitor, ShaderWarmupCache } from '../core/shaderCache
 import type { LateLayer } from '../post/lateLayer';
 import type { CloudSystem } from '../sky/clouds';
 import { FrameOverrides } from './frameOverrides';
+import { WorldSlot } from './worldSlot';
+import type { FreedWorld } from './worldSwap';
+import { installSingleBranchBuilds } from '../core/branchBuilds';
 import { installStableShaderCode } from '../core/stableShaders';
+import { linkLate, type LateLinks } from '../core/lateLinks';
 
 /** Render Lab preset name for each engine quality tier. */
 /** Post inputs of `prewarm`'s real frames: the faded runtime effects at full strength. */
@@ -90,6 +96,8 @@ export interface PrewarmResult {
 }
 
 const performanceNow = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+/** Pipelines a paced prewarm has compiling at once, while another world is played. */
+const PACED_COMPILES = 2;
 /**
  * 6.10.1: the main-thread budget of one prewarm record slice, ms. A record frame past it skips the rest of its objects
  * and records again after a yield (`recordFrame`), so no single task builds more than about this much: the page keeps
@@ -172,6 +180,12 @@ export interface PipelineSkySource {
   readonly wind?: number;
   /** Fog density multiplier for the post fog (1 = clear day). */
   readonly fogMul?: number;
+  /** How bright the post fog stays at night, of its colour by day (default 0.04). */
+  readonly fogNightFloor?: number;
+  /** Mist over the horizon, 0..1, where a stormy sea meets the sky. Needs `settings: { horizonHaze: true }`. */
+  readonly horizonHaze?: number;
+  /** The mist's colour, linear (default: the post fog's). */
+  readonly horizonHazeColor?: THREE.Color | null;
   /** Volumetric cloud system rendered by the post chain (null = none). */
   readonly cloudSystem?: CloudSystem | null;
   /** Objects the scene pre-pass and volumetrics must skip (sky dome, cloud reflection dome …). */
@@ -316,6 +330,23 @@ export interface GamePipelineOptions {
   renderer?: Omit<GpuRendererOptions, 'forceWebGL' | 'onFatal' | 'onLost'>;
 }
 
+/** What a {@link GamePipeline.fork} takes besides its world: a session's own look and what it hears of the GPU. */
+export type ForkOptions = Pick<GamePipelineOptions, 'settings' | 'exposure' | 'bloomStrength' | 'toneMapNode' | 'bloomThreshold' | 'world' | 'deps' | 'onFatal' | 'onLost' | 'onApplyingChange' | 'maxPixelRatioByTier'>;
+
+/** One turn of {@link GamePipeline.retireSlowly}, ms. */
+const RETIRE_SLICE_MS = 2;
+/** For a renderer that holds one world only. */
+const NOTHING_FREED = function* (): Generator<void, FreedWorld> {
+  return { renderObjects: 0, geometries: 0, textures: 0, renderTargets: 0 };
+};
+
+/** What every pipeline on one renderer shares: which of them is on screen (a lost GPU is its to report). */
+interface OnRenderer {
+  live: GamePipeline | null;
+  /** The GPU went before there was a pipeline to tell. */
+  early: string | null;
+}
+
 export class GamePipeline {
   readonly renderer: THREE.WebGPURenderer;
   readonly info: GpuRendererInfo;
@@ -376,6 +407,8 @@ export class GamePipeline {
   private inPrewarm = false;
   /** True only during synchronous internal prewarm/apply render calls; never held across an `await`. */
   private inInternalRender = false;
+  /** An internal frame that draws only what play would ({@link rehearse}). */
+  private asInPlay = false;
   private applyGen = 0;
   private applyPromise: Promise<void> | null = null;
   private applyOverlayEl: HTMLDivElement | null = null;
@@ -402,8 +435,13 @@ export class GamePipeline {
   /** Persistent shader warmup manifest & WGSL determinism / compile-stall monitor (Item 4). */
   readonly shaderCache: ShaderWarmupCache;
   private readonly detachShaderMonitor: () => void;
+  /** This world's own books in the renderer; null where the renderer can only hold one world. */
+  private readonly slot: WorldSlot | null;
+  private readonly shared: OnRenderer;
+  /** Getting ready behind another pipeline's world: nothing it does reaches the screen or that world. */
+  private waiting = false;
   private lastRenderTs = 0;
-  private readonly unbindResize: () => void;
+  private unbindResize: () => void = () => {};
   private readonly onFatal: (m: string) => void;
   private readonly onLost: ((m: string) => void) | undefined;
   private readonly overrides = new FrameOverrides<PostFrame>();
@@ -427,8 +465,9 @@ export class GamePipeline {
       if (!Number.isFinite(cap) || cap <= 0) throw new RangeError('Pixel ratio caps must be positive and finite');
     }
     const onFatal = opts.onFatal ?? ((m: string) => console.error(m));
-    const holder: { pipeline: GamePipeline | null; early: string | null } = { pipeline: null, early: null };
+    const holder: OnRenderer = { live: null, early: null };
     const urlParams = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
+    installSingleBranchBuilds();
     if ((opts.stableShaders ?? true) && urlParams?.get('stableShaders') !== '0') installStableShaderCode();
     const urlGovOn = urlParams?.get('governor') === '1' || urlParams?.get('governor') === 'true';
     const wantTimestamps = opts.renderer?.trackTimestamp ?? (urlGovOn || opts.governor?.enabled === true ? true : false);
@@ -441,12 +480,131 @@ export class GamePipeline {
       forceWebGL: (opts.backend ?? backendFromUrl()) === 'webgl',
       onFatal,
       // Before the pipeline exists (a loss during the first awaits), `fail` is reached through the holder.
-      onLost: (m) => holder.pipeline ? holder.pipeline.fail(m, false) : (holder.early ??= m),
+      onLost: (m) => holder.live ? holder.live.fail(m, false) : (holder.early ??= m),
     });
-    const p = new GamePipeline(info, scene, camera, opts, onFatal);
-    holder.pipeline = p;
+    const p = new GamePipeline(info, scene, camera, opts, onFatal, holder);
+    holder.live = p;
     if (holder.early) p.fail(holder.early, false);
     return p;
+  }
+
+  /**
+   * Can a second world be prepared on this renderer while this one plays ({@link fork})?
+   */
+  get canFork(): boolean {
+    return !this.disposed && !this.failedWhy && WorldSlot.supported(this.renderer);
+  }
+
+  /**
+   * Another world on the same renderer, to be prepared while this one goes on playing: a pipeline of its own (its own
+   * scene, settings, sky, effects and post chain, its own render objects), on the same canvas, GPU device, compiled
+   * pipelines and tier. It draws nothing until {@link activate}: `render` does nothing, a resize is only noted, and
+   * {@link prewarm} works off screen, in the slices its `pace` allows. When it is ready:
+   *
+   *   next.activate();              // the next frame is the new world's
+   *   const freed = old.retire();   // the old world's GPU memory goes; the renderer and what both use stay
+   *
+   * Or `next.retire()` if the player turned back. Whatever else draws with the renderer for the new world meanwhile
+   * (an environment baked while it is built) goes through {@link inWorld}. With this world already retired, the same
+   * call starts the next one in its place.
+   */
+  fork(scene: THREE.Scene, camera: THREE.PerspectiveCamera, opts: ForkOptions = {}): GamePipeline {
+    return new GamePipeline(this.info, scene, camera, { ...opts, tier: this._tier, container: null, autoResize: false }, opts.onFatal ?? this.onFatal, this.shared, this);
+  }
+
+  /** Is this a world still getting ready ({@link fork}), not the one on screen? */
+  get isWaiting(): boolean {
+    return this.waiting;
+  }
+
+  /** Run `fn` (in one task) with what the renderer draws and uploads counted as this world's. */
+  inWorld<T>(fn: () => T): T {
+    if (!this.waiting || !this.slot) return fn();
+    return this.perf.background(() => this.slot!.run(fn));
+  }
+
+  /**
+   * As {@link inWorld}, for code that can't be put in a function: until the returned function is called (in the same
+   * task), what the renderer draws and uploads is this world's.
+   */
+  enterWorld(): () => void {
+    if (!this.waiting || !this.slot) return () => {};
+    const counted = this.perf.enterBackground();
+    const leave = this.slot.enter();
+    return () => {
+      leave();
+      counted();
+    };
+  }
+
+  /** Put a forked world on screen: from the next {@link render}, the canvas is this pipeline's. */
+  activate(): void {
+    if (!this.waiting || this.disposed) return;
+    this.waiting = false;
+    this.slot?.adopt();
+    this.shared.live = this;
+    this.applyRendererSettings();
+    if (typeof window !== 'undefined') this.unbindResize = bindViewportResize(this.renderer.domElement, (w, h) => this.resize(w, h));
+  }
+
+  /**
+   * This world is over: free everything on the GPU that was only its own, and keep the renderer. `roots`: its scene,
+   * and anything else it drew. The pipeline can't be used after (but {@link fork}s, for a world in its place).
+   */
+  retire(roots: readonly THREE.Object3D[] = []): FreedWorld {
+    return this.end(roots, (steps) => {
+      for (;;) {
+        const s = steps.next();
+        if (s.done) return s.value;
+      }
+    });
+  }
+
+  /**
+   * As {@link retire}, a little at a time, with `rest()` awaited in between (a `FramePacer`'s `next`): for the world
+   * the player has just left, while the next one plays. The pipeline can't be used from the call on.
+   */
+  retireSlowly(roots: readonly THREE.Object3D[], rest: () => Promise<unknown>): Promise<FreedWorld> {
+    return this.end(roots, async (steps) => {
+      for (;;) {
+        const until = performance.now() + RETIRE_SLICE_MS;
+        do {
+          const s = steps.next();
+          if (s.done) return s.value;
+        } while (performance.now() < until);
+        await rest();
+      }
+    });
+  }
+
+  private end<T>(roots: readonly THREE.Object3D[], free: (steps: Generator<void, FreedWorld>) => T): T {
+    if (this.disposed) return free(NOTHING_FREED());
+    this.disposed = true;
+    this.applyGen++;
+    this.applying = false;
+    this.applyOverlayEl?.remove();
+    this.applyOverlayEl = null;
+    this.unbindResize();
+    const registered = [...this.prewarmObjects];
+    const steps = this.slot?.freeing([this.scene, ...registered, ...roots]) ?? NOTHING_FREED();
+    const end = (): void => {
+      this.disposeEffects();
+      this.post?.dispose();
+      this.post = null;
+      this.instanceCuller.detach();
+      this.prewarmObjects.clear();
+      this.sky = null;
+      this.deps = null;
+      this.lateLayer = null;
+    };
+    if (this.slot && !this.slot.active) this.slot.run(end);
+    else end();
+    if (this.shared.live === this) this.shared.live = null;
+    const freed = free(steps);
+    // Nothing of the old world held through a pipeline someone still has.
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera();
+    return freed;
   }
 
   private failedWhy: string | null = null;
@@ -458,6 +616,8 @@ export class GamePipeline {
 
   /** The GPU is gone or broken: draw nothing more, and tell the game once (`onLost`). */
   private fail(message: string, report: boolean): void {
+    // Whichever world drew the frame that failed, the game on screen is the one that has to know.
+    if (this.waiting && this.shared.live) this.shared.live.fail(message, report);
     if (this.failedWhy) return;
     this.failedWhy = message || 'GPU lost';
     if (report) this.onFatal(message);
@@ -480,25 +640,38 @@ export class GamePipeline {
   private releasing: Promise<void> | null = null;
   private readonly sharedPipelines: () => number;
   private readonly reusedBuilds: () => number;
+  private readonly links: LateLinks;
 
-  private constructor(info: GpuRendererInfo, scene: THREE.Scene, camera: THREE.PerspectiveCamera, opts: GamePipelineOptions, onFatal: (m: string) => void) {
+  private constructor(info: GpuRendererInfo, scene: THREE.Scene, camera: THREE.PerspectiveCamera, opts: GamePipelineOptions, onFatal: (m: string) => void, shared: OnRenderer, from?: GamePipeline) {
     this.info = info;
     this.renderer = info.renderer;
-    this.sharedPipelines = sharePipelines(info.renderer);
-    // `?instanceTwins=0`: every instanced mesh built by three; `=check`: also compared with what would be reused.
-    const twins = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('instanceTwins') : null;
-    this.reusedBuilds = twins === '0' ? () => 0 : shareInstanceBuilds(info.renderer, twins === 'check' ? (ours, built, mesh) => {
-      const differences = twinDifferences(ours, built);
-      console.log(`[instanceTwins] ${differences.length ? 'DIFFERENT' : 'same'} ${mesh.name || mesh.type}: ${differences.join('; ')}`);
-    } : undefined);
-    installShadowCuts(info.renderer);
+    this.shared = shared;
+    if (from) {
+      // The renderer's own instruments are on it already: this world only reads them.
+      this.sharedPipelines = from.sharedPipelines;
+      this.reusedBuilds = from.reusedBuilds;
+      this.links = from.links;
+      this.waiting = true;
+      this.slot = WorldSlot.supported(info.renderer) ? WorldSlot.open(info.renderer) : null;
+    } else {
+      this.sharedPipelines = sharePipelines(info.renderer);
+      // `?instanceTwins=0`: every instanced mesh built by three; `=check`: also compared with what would be reused.
+      const twins = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('instanceTwins') : null;
+      this.reusedBuilds = twins === '0' ? () => 0 : shareInstanceBuilds(info.renderer, twins === 'check' ? (ours, built, mesh) => {
+        const differences = twinDifferences(ours, built);
+        console.log(`[instanceTwins] ${differences.length ? 'DIFFERENT' : 'same'} ${mesh.name || mesh.type}: ${differences.join('; ')}`);
+      } : undefined);
+      this.links = linkLate(info.renderer);
+      installShadowCuts(info.renderer);
+      this.slot = WorldSlot.supported(info.renderer) ? WorldSlot.current(info.renderer) : null;
+    }
     this.perf = PerfProbe.attach(info.renderer);
     this.instanceCuller = new InstanceCuller(info.renderer);
-    this.gpuTimer = new GpuTimer(info.renderer);
+    this.gpuTimer = from ? from.gpuTimer : new GpuTimer(info.renderer);
     this._tier = opts.tier ?? tierFromUrlOrDevice();
-    this.maxPixelRatioByTier = { ...opts.maxPixelRatioByTier };
-    this.shaderCache = new ShaderWarmupCache({ backend: info.backendName, tier: this._tier });
-    this.detachShaderMonitor = attachShaderBuildMonitor(info.renderer, this.shaderCache);
+    this.maxPixelRatioByTier = { ...(from?.maxPixelRatioByTier ?? {}), ...opts.maxPixelRatioByTier };
+    this.shaderCache = from ? from.shaderCache : new ShaderWarmupCache({ backend: info.backendName, tier: this._tier });
+    this.detachShaderMonitor = from ? from.detachShaderMonitor : attachShaderBuildMonitor(info.renderer, this.shaderCache);
     const urlP = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
     const urlGov = urlP?.get('governor') === '1' || urlP?.get('governor') === 'true';
     const urlBudget = Number(urlP?.get('budgetMs') ?? NaN);
@@ -536,6 +709,15 @@ export class GamePipeline {
     camera.layers.enable(TRANSMISSIVE);
 
     const r = this.renderer;
+    if (from) {
+      // As big as the canvas is now; nothing of the renderer's own changes until this world is on screen.
+      this.phoneFraction = from.phoneFraction;
+      this.sizeW = from.sizeW;
+      this.sizeH = from.sizeH;
+      camera.aspect = Math.max(1, from.sizeW) / Math.max(1, from.sizeH);
+      camera.updateProjectionMatrix();
+      return;
+    }
     r.outputColorSpace = THREE.SRGBColorSpace;
     this.applyRendererSettings();
     const container = opts.container === undefined ? (typeof document !== 'undefined' ? document.body : null) : opts.container;
@@ -550,6 +732,11 @@ export class GamePipeline {
 
   get isWebGPU(): boolean {
     return this.info.isWebGPU;
+  }
+
+  /** Does the browser say when a pipeline made ahead is ready (WebGPU; WebGL 2 with `KHR_parallel_shader_compile`)? */
+  get parallelCompile(): boolean {
+    return this.info.isWebGPU || !!(this.renderer.backend as unknown as { parallel?: object | null }).parallel;
   }
 
   get tier(): QualityTier {
@@ -826,7 +1013,8 @@ export class GamePipeline {
    * has been stable for 250 ms (a rotation fires several resizes: one rebuild, not one per event).
    */
   resize(w = typeof window !== 'undefined' ? window.innerWidth : this.renderer.domElement.width, h = typeof window !== 'undefined' ? window.innerHeight : this.renderer.domElement.height): void {
-    if (this.disposed) return;
+    // A world still getting ready takes the canvas as it is; it measures it when it goes on screen.
+    if (this.disposed || this.waiting) return;
     const vw = Math.max(1, Math.round(w));
     const vh = Math.max(1, Math.round(h));
     // Re-detect DPR every time: window moved to another monitor, browser zoom, orientation change.
@@ -896,6 +1084,7 @@ export class GamePipeline {
    * compiles from here on.
    */
   async prewarm(opts: {
+    /** Frames drawn after the compiles (default 2; 0 with `pace`, for a world that is to {@link rehearse}). */
     frames?: number;
     includeHidden?: boolean;
     runtimeEffects?: readonly ('ssr' | 'motionBlur')[];
@@ -904,7 +1093,7 @@ export class GamePipeline {
     parallel?: boolean;
     /** Record frames the objects are spread over (default 6). */
     batches?: number;
-    /** After the frames, wait for the GPU queue to drain (WebGPU; default true). */
+    /** After the frames, wait for the GPU to finish them (default true). */
     awaitGpu?: boolean;
     /** Progress: `phase` 'build' (shaders built: `done` of `total` record frames) then 'compile' (pipelines ready). */
     onProgress?: (done: number, total: number, phase: 'build' | 'compile') => void;
@@ -916,6 +1105,12 @@ export class GamePipeline {
      * loading, not play. 0 marks once, at the end of the prewarm.
      */
     settleFrames?: number;
+    /**
+     * Between slices, wait for this instead of one task, and work for as many ms as it resolves to (in place of
+     * `sliceMs`): how a waiting world ({@link fork}) is warmed between the frames of the one being played. Give it a
+     * `FramePacer`'s `next`. It is told what the last slice did (`shaders: car-paint`: the longest one built in it).
+     */
+    pace?: (done?: string) => Promise<number>;
   } = {}): Promise<PrewarmResult> {
     if (this.disposed) return { ms: 0, pipelines: 0, postRebuilds: 0, buildMs: 0, compileWaitMs: 0, drawMs: 0, gpuWaitMs: 0, shared: 0, reusedBuilds: 0, compiledDuringBuild: 0 };
     // Explicit prewarm supersedes any automatic background apply transition.
@@ -933,15 +1128,24 @@ export class GamePipeline {
         else this.motionBlurStrength = 0;
         this.latchRuntimeEffect(key, true, true);
       }
-      const yieldNow = () => new Promise<void>((r) => setTimeout(r, 0));
+      let sliceMs = Math.max(1, opts.sliceMs ?? RECORD_SLICE_MS);
+      const yieldNow = opts.pace
+        ? async (done?: string) => void (sliceMs = Math.max(1, await opts.pace!(done)))
+        : () => new Promise<void>((r) => setTimeout(r, 0));
       let buildMs = 0;
       let compileWaitMs = 0;
       let compiledDuringBuild = 0;
       const sharedBefore = this.sharedPipelines();
       const reusedBefore = this.reusedBuilds();
       if (opts.parallel !== false) {
-        const batches = Math.max(1, Math.round(opts.batches ?? 6));
-        const sliceMs = Math.max(1, opts.sliceMs ?? RECORD_SLICE_MS);
+        // Paced slices show every object from the first and go on where the last one stopped: one batch.
+        const batches = opts.pace ? 1 : Math.max(1, Math.round(opts.batches ?? 6));
+        // What is ready is passed over: each slice goes on where the last one stopped.
+        const settled = opts.pace ? new WeakSet<object>() : null;
+        if (opts.pace) await yieldNow();
+        if (opts.pace) for (const made of this.instanceCuller.twinSteps()) await yieldNow(made);
+        // Nobody draws a waiting world in between: shown once for all its slices, not once for each.
+        const shown = opts.pace && this.waiting ? this.forcePrewarmState(!!opts.includeHidden) : null;
         const promises: Promise<unknown>[] = [];
         let counted = 0;
         let finished = 0;
@@ -949,36 +1153,49 @@ export class GamePipeline {
           // A batch records until a frame gets through within the slice budget, yielding between slices.
           for (let done = false; !done && !this.disposed; ) {
             const tb = performanceNow();
-            const restore = this.forcePrewarmState(!!opts.includeHidden, { batch: b, batches });
+            const restore = shown ? null : this.forcePrewarmState(!!opts.includeHidden, { batch: b, batches });
             setPostPrewarming(true);
             try {
-              done = this.recordFrame(promises, sliceMs);
+              done = this.recordFrame(promises, sliceMs, settled);
+            } catch (e) {
+              shown?.();
+              throw e;
             } finally {
               setPostPrewarming(false);
-              restore();
+              restore?.();
             }
             buildMs += performanceNow() - tb;
             for (; counted < promises.length; counted++) promises[counted].then(() => finished++, () => finished++);
             // Let the page repaint (loading bar) between the main-thread chunks; the GPU process keeps compiling.
-            await yieldNow();
+            await yieldNow(`shaders: ${this.longestBuild}`);
+            // Its frames wait in line behind whatever the GPU process was given: a paced world gives it little at a time.
+            while (opts.pace && counted - finished > PACED_COMPILES && !this.disposed) {
+              this.links.check(1);
+              await yieldNow('shaders: checking on them');
+            }
           }
           opts.onProgress?.(b + 1, batches, 'build');
         }
+        shown?.();
         compiledDuringBuild = finished;
         const tw = performanceNow();
         let ready = 0;
         const total = promises.length;
         opts.onProgress?.(0, total, 'compile');
-        await Promise.all(promises.map((p) => Promise.resolve(p).catch(() => undefined).then(() => {
+        const allReady = Promise.all(promises.map((p) => Promise.resolve(p).catch(() => undefined).then(() => {
           ready++;
           // Coalesced by the caller's UI; cheap.
           opts.onProgress?.(ready, total, 'compile');
         })));
+        while (!this.links.check(sliceMs)) await yieldNow('shaders: checking on them');
+        await allReady;
         compileWaitMs = performanceNow() - tw;
       }
       const td = performanceNow();
-      const frames = Math.max(1, opts.frames ?? 2);
+      const frames = Math.max(opts.pace ? 0 : 1, opts.frames ?? 2);
       for (let i = 0; i < frames && !this.disposed; i++) {
+        if (opts.pace) await yieldNow();
+        if (this.disposed) break;
         // Force, render and restore within one task: the game's own frames may run between prewarm frames.
         const restore = this.forcePrewarmState(!!opts.includeHidden);
         setPostPrewarming(true);
@@ -991,7 +1208,7 @@ export class GamePipeline {
           setPostPrewarming(false);
           restore();
         }
-        if (opts.yieldBetweenFrames !== false && i + 1 < frames) await yieldNow();
+        if (!opts.pace && opts.yieldBetweenFrames !== false && i + 1 < frames) await yieldNow();
       }
       // Wait for the GPU to finish the warm-up frames (and any pipeline the driver compiles lazily on first use), so a
       // loading screen covers that wait too instead of the first game frame.
@@ -999,12 +1216,14 @@ export class GamePipeline {
       let gpuWaitMs = 0;
       if (opts.awaitGpu !== false) {
         const tg = performanceNow();
-        await this.gpuIdle();
+        await gpuIdle(this.renderer);
         gpuWaitMs = performanceNow() - tg;
       }
       this.hasPrewarmed = true;
-      this.perf.markWarm();
-      this.warmSettleFrames = Math.max(0, Math.round(opts.settleFrames ?? 3));
+      if (!this.waiting) {
+        this.perf.markWarm();
+        this.warmSettleFrames = Math.max(0, Math.round(opts.settleFrames ?? 3));
+      }
       const d = this.perf.snapshot();
       const totalMs = performanceNow() - t0;
       this.shaderCache.commit(totalMs);
@@ -1059,10 +1278,12 @@ export class GamePipeline {
             let ready = 0;
             const total = promises.length;
             this.onApplyingChange?.(true, { done: 0, total, phase: 'compile' });
-            await Promise.all(promises.map((p) => Promise.resolve(p).catch(() => undefined).then(() => {
+            const allReady = Promise.all(promises.map((p) => Promise.resolve(p).catch(() => undefined).then(() => {
               ready++;
               if (gen === this.applyGen) this.onApplyingChange?.(true, { done: ready, total, phase: 'compile' });
             })));
+            while (!this.links.check(RECORD_SLICE_MS)) await yieldNow();
+            await allReady;
             if (this.disposed || gen !== this.applyGen) break;
             for (let i = 0; i < 2 && !this.disposed && gen === this.applyGen; i++) {
               const restore = this.forcePrewarmState(false);
@@ -1077,7 +1298,7 @@ export class GamePipeline {
               if (i === 0) await yieldNow();
             }
             if (this.disposed || gen !== this.applyGen) break;
-            await this.gpuIdle();
+            await gpuIdle(this.renderer);
           } finally {
             this.inPrewarm = false;
           }
@@ -1127,14 +1348,68 @@ export class GamePipeline {
     }
   }
 
-  /** Resolves when the GPU has finished the work submitted so far (WebGPU); at once on WebGL 2. */
-  private async gpuIdle(): Promise<void> {
-    const device = (this.renderer.backend as unknown as { device?: { queue?: { onSubmittedWorkDone?(): Promise<void> } } }).device;
-    try {
-      await device?.queue?.onSubmittedWorkDone?.();
-    } catch {
-      // Device lost: nothing to wait for.
+  /**
+   * Draw what a waiting world ({@link fork}) will show first, unseen, after its {@link prewarm}: a triangle with each
+   * pipeline its camera sees, a few at a time (`FirstDraws`), then `frames` whole frames as in play. The GPU finishes
+   * each before the next is drawn, so the world on screen never waits long for its own. Resolves at once on a pipeline
+   * that is on screen already.
+   */
+  async rehearse(opts: { pace: () => Promise<number>; frames?: number }): Promise<void> {
+    this.first = new FirstDraws(this.renderer);
+    if (!(await this.drawFirst(opts.pace, () => this.renderInternal(0, undefined, PREWARM_FRAME, true)))) return;
+    this.post?.warmedUp();
+    for (let i = opts.frames ?? 2; i > 0; i--) if (!(await this.unseen(opts.pace, () => this.renderInternal(0, undefined, undefined, true)))) return;
+  }
+
+  /**
+   * After {@link rehearse}, for as long as the world still waits: a triangle with each pipeline that nothing in view
+   * used, hidden objects' too with `includeHidden`. The world may go on screen at any time meanwhile.
+   */
+  async rehearseRest(opts: { pace: () => Promise<number>; includeHidden?: boolean }): Promise<void> {
+    this.first?.nextRound();
+    await this.drawFirst(opts.pace, () => {
+      const restore = this.forcePrewarmState(!!opts.includeHidden);
+      try {
+        this.renderInternal(0, undefined, PREWARM_FRAME);
+      } finally {
+        restore();
+      }
+    });
+  }
+
+  /** Which pipelines have drawn, while this world waits. */
+  private first: FirstDraws | null = null;
+
+  /** `frame` again and again until every pipeline in it has drawn. False: the world was dropped, or is on screen. */
+  private async drawFirst(pace: () => Promise<number>, frame: () => void): Promise<boolean> {
+    for (let done = false; !done; ) {
+      const went = await this.unseen(pace, (first) => {
+        setPostPrewarming(true);
+        try {
+          done = first.frame(frame);
+        } finally {
+          setPostPrewarming(false);
+        }
+      });
+      if (!went) return false;
     }
+    return true;
+  }
+
+  /** Draw with `frame` in a turn of the pace, and wait for the GPU. False: the world was dropped, or is on screen. */
+  private async unseen(pace: () => Promise<number>, frame: (first: FirstDraws) => void): Promise<boolean> {
+    await pace();
+    const { first } = this;
+    if (this.disposed || !this.waiting || !first) return false;
+    this.advanceNodeFrame();
+    const t0 = performanceNow();
+    frame(first);
+    const cpuMs = performanceNow() - t0;
+    const t = performanceNow();
+    await gpuIdle(this.renderer);
+    // Include synchronous CPU draw/compile time (WebGL first draws can block inside draw calls even when gpuIdle is quick).
+    first.took(Math.max(cpuMs, performanceNow() - t));
+    return true;
   }
 
   /**
@@ -1145,6 +1420,9 @@ export class GamePipeline {
     (this.renderer as unknown as { _nodes?: { nodeFrame?: { update?(): void } } })._nodes?.nodeFrame?.update?.();
   }
 
+  /** What took the last {@link recordFrame} the longest, by the name of its material. */
+  private longestBuild = 'none';
+
   /**
    * One frame of the real chain in which every object is prepared exactly as for drawing (nodes built, bindings and
    * geometry set up, `updateBefore` run — so shadow maps and passes nested in it are walked too) but not drawn, its
@@ -1152,7 +1430,7 @@ export class GamePipeline {
    * per-object draw hook (three r186 `_renderObjectDirect`, the seam `compileAsync` swaps; this does its synchronous
    * preparation with an async pipeline). Falls back to a normal frame on a renderer without it.
    */
-  private recordFrame(promises: Promise<unknown>[], budgetMs = Infinity): boolean {
+  private recordFrame(promises: Promise<unknown>[], budgetMs = Infinity, settled: WeakSet<object> | null = null): boolean {
     type Handle = (...a: unknown[]) => void;
     interface R {
       _renderObjectDirect?: Handle;
@@ -1175,16 +1453,23 @@ export class GamePipeline {
     // builds the next ones. At least one object is prepared per frame, so it always makes progress. Unbounded, one
     // record frame built the whole post chain, the shadow passes and a share of the materials in a single 7–8.6 s task
     // on a Quadro P1000 (tier change trace, docs/tier-freeze-trace).
-    const deadline = performanceNow() + budgetMs;
+    const start = performanceNow();
+    const deadline = start + budgetMs;
     let prepared = 0;
     let skipped = false;
+    let longest = 0;
+    let ended = start;
+    this.longestBuild = 'none';
+    const pipeline = this;
     const record: Handle = function (this: R, object, material, scene, camera, lightsNode, group, clippingContext, passId) {
       if (prepared > 0 && performanceNow() > deadline) {
         skipped = true;
         return;
       }
-      prepared++;
       const ro = this._objects.get(object, material, scene, camera, lightsNode, this._currentRenderContext, clippingContext, passId);
+      if (settled?.has(ro)) return;
+      const began = performanceNow();
+      prepared++;
       ro.drawRange = (object as THREE.Mesh).geometry.drawRange;
       ro.group = group;
       this._nodes.updateBefore(ro);
@@ -1194,6 +1479,16 @@ export class GamePipeline {
       this._bindings.updateForRender(ro);
       this._pipelines.getForRender(ro, promises);
       this._nodes.updateAfter(ro);
+      // Ready, and so is everything drawn on the way to it (a pass draws its scene from here, a lit object its shadows).
+      if (!skipped) settled?.add(ro);
+      // (Without what was prepared on the way to it.)
+      const now = performanceNow();
+      const took = now - Math.max(began, ended);
+      if (took > longest) {
+        longest = took;
+        pipeline.longestBuild = (material as THREE.Material).name || (object as THREE.Object3D).name || (material as THREE.Material).type;
+      }
+      ended = now;
     };
     // Every `render()` sets `_handleObjectFunction = this._renderObjectDirect` (r186 `_renderScene`): shadow the
     // prototype method on the instance for this frame, so nested renders (passes, shadow maps) record too.
@@ -1278,13 +1573,17 @@ export class GamePipeline {
     return () => { for (let i = undo.length - 1; i >= 0; i--) undo[i](); };
   }
 
-  /** Synchronous internal render entry used only by `prewarm` / `startAsyncApply` / `recordFrame`. */
-  private renderInternal(dt: number, sunDir?: THREE.Vector3, extra?: Partial<PostFrame>): void {
+  /** Synchronous internal render entry used only by `prewarm` / `startAsyncApply` / `recordFrame` / `rehearse`. */
+  private renderInternal(dt: number, sunDir?: THREE.Vector3, extra?: Partial<PostFrame>, asInPlay = false): void {
     this.inInternalRender = true;
+    this.asInPlay = asInPlay;
+    // A waiting world's frame is never seen: the picture on the canvas stays the other world's.
+    const showAgain = this.waiting ? holdCanvas(this.renderer) : null;
     try {
-      this.render(dt, sunDir, extra);
+      this.inWorld(() => this.render(dt, sunDir, extra));
     } finally {
-      this.inInternalRender = false;
+      showAgain?.();
+      this.inInternalRender = this.asInPlay = false;
     }
   }
 
@@ -1294,7 +1593,7 @@ export class GamePipeline {
    */
   render(dt: number, sunDir?: THREE.Vector3, extra?: Partial<PostFrame>): void {
     // Lost or broken: nothing more to draw (one report, not one per frame).
-    if (this.disposed || this.failedWhy) return;
+    if (this.disposed || this.failedWhy || (this.waiting && !this.inInternalRender)) return;
     // While an async settings-change prewarm (or explicit prewarm) is running, hold the last clean frame on screen
     // instead of synchronously stalling the main thread on uncompiled pipelines.
     if ((this.applying || this.inPrewarm) && !this.inInternalRender) return;
@@ -1302,7 +1601,8 @@ export class GamePipeline {
       void this.startAsyncApply();
       return;
     }
-    this.perf.renderBegin();
+    // (A waiting world's frames are not frames of the game on screen.)
+    if (!this.waiting) this.perf.renderBegin();
     const info = this.renderer.info.render;
     const d0 = info.drawCalls;
     const t0 = info.triangles;
@@ -1317,7 +1617,7 @@ export class GamePipeline {
       const t1 = info.triangles;
       this.lastDraws = d1 >= d0 ? d1 - d0 : d1;
       this.lastTriangles = t1 >= t0 ? t1 - t0 : t1;
-      this.perf.renderEnd();
+      if (!this.waiting) this.perf.renderEnd();
       // The first game frames after a prewarm are still loading (see `prewarm`'s `settleFrames`): warm after them.
       if (this.warmSettleFrames > 0 && --this.warmSettleFrames === 0) this.perf.markWarm();
     }
@@ -1361,6 +1661,9 @@ export class GamePipeline {
       f.rain = sky.effectiveRain ?? sky.rain ?? 0;
       f.wind = sky.wind ?? 1;
       f.fogMul = sky.fogMul ?? 1;
+      f.fogNightFloor = sky.fogNightFloor;
+      f.horizonHaze = sky.horizonHaze;
+      f.horizonHazeColor = sky.horizonHazeColor;
     }
     if (sunDir) f.sunDir.copy(sunDir);
     f.focus = this.dofFocus;
@@ -1374,7 +1677,7 @@ export class GamePipeline {
     // `Object.assign`ed and stuck — an `underwater` or `fireIntensity` passed once stayed on every later frame).
     this.overrides.apply(f, extra);
     // The prewarm and settings-apply frames draw every batch whole (their twins compile from `forcePrewarmState`).
-    if (!this.inInternalRender) {
+    if (!this.inInternalRender || this.asInPlay) {
       this.instanceCuller.lodBias = govOn ? this.governor.budget.lodBias : 1;
       distantShadingUniforms.uDistantShadingBias.value = govOn ? this.governor.budget.distantShadingBias : 0;
       this.instanceCuller.begin(this.camera);
@@ -1413,6 +1716,8 @@ export class GamePipeline {
   }
 
   dispose(): void {
+    // A world still waiting goes alone: the renderer is another's.
+    if (this.waiting) return void this.retire();
     if (this.disposed) return;
     this.disposed = true;
     this.applyGen++;
@@ -1491,6 +1796,8 @@ export class GamePipeline {
   }
 
   private applyRendererSettings(): void {
+    // The renderer's settings are the world's on screen; a waiting one applies its own when it gets there.
+    if (this.waiting) return;
     const r = this.renderer;
     const s = this.settings;
     r.toneMapping = TONE[String(s.toneMap)] ?? THREE.AgXToneMapping;

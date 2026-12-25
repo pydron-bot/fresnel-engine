@@ -56,6 +56,7 @@ export class TemporalHistory {
   private cur = 0;
   private width = 0;
   private height = 0;
+  private built = false;
 
   /**
    * `current`: the noisy signal (a texture node of the same size as the history). `depth`: the scene's depth
@@ -70,6 +71,8 @@ export class TemporalHistory {
 
   /** Build both passes' graphs (call from the owning node's setup, with its shared context). */
   setup(shared: N): void {
+    if (this.built) return;
+    this.built = true;
     const graph = (which: 'color' | 'meta') => Fn(() => {
       const luma = (c: N) => dot(c, vec3(0.2126, 0.7152, 0.0722));
       const cur = this.current.sample(screenUV).toVar();

@@ -16,10 +16,11 @@ import type { DistrictId } from './city';
 import type { MapPropDef, MapSlipDef, Pt2 } from './mapTypes';
 export type { MapPropDef, MapSlipDef, Pt2 } from './mapTypes';
 import { PropInstancer } from './propInstancer';
-import { addLivingWindows, addMorningMist } from './worldLight';
+import { addLivingWindows, addMorningMist, addPowerCut, hasPower } from './worldLight';
 import { fx } from '../webgpu/core/shaderfx';
 import { footprintSpecularAaFeature } from '../webgpu/materials/surfaceFx';
 import { addBreaches } from './breachScars';
+import { allAtOnce, type Steps } from '../core/steps';
 import { BREACH_DISTRICTS, type AwningSpan, type BreachBuilding, type BreachDistrict } from './breaches';
 import {
   addColourTintedEmissive, addGroundAo, addWetAsphalt, createCityShadingUniforms, createPointSprites,
@@ -31,7 +32,7 @@ import {
   createAsphaltPbrMaps,
   createAwningCanvasPbrMaps,
   createBrickFacadePbrMaps,
-  createFacadePbrMaps,
+  facadePbrSteps,
   createGlassTowerFacadePbrMaps,
   createGrassPbrMaps,
   createOceanRipplePbrMaps,
@@ -119,6 +120,34 @@ export interface CityMapContent {
   races?: readonly MapContentRace[];
 }
 
+/** A road carried straight from one point to another, over a gorge or through a hill: the land under (or over) it stays. */
+export interface MapTerrainSpan {
+  id: string;
+  from: readonly [number, number];
+  to: readonly [number, number];
+  /** How wide it is carried, m. */
+  width: number;
+  /** How high its ends are, m. Default: the land there. */
+  y?: readonly [number, number];
+  /** How much higher than its ends a bridge humps in the middle, m. */
+  rise?: number;
+}
+
+/** Land in relief: heights in decimetres every `cell` m, row by row from (minX, minZ). Roads and lots are cut into it at load. */
+export interface MapTerrain {
+  cell: number;
+  minX: number;
+  minZ: number;
+  cols: number;
+  rows: number;
+  heights: readonly number[];
+  /** Open water lies at 0. Where the land still stands over it at the water's edge the shore is a quay: a wall, not a slope. */
+  sea?: boolean;
+  spans?: readonly MapTerrainSpan[];
+  /** Ground kept level for what a place's own kit stands there, m: as a pad, with nothing drawn. */
+  yards?: readonly { x: number; z: number; rot: number; w: number; d: number }[];
+}
+
 export interface CityMapFile {
   id: string;
   name: string;
@@ -144,6 +173,8 @@ export interface CityMapFile {
   props?: readonly MapPropDef[];
   fountains?: readonly { x: number; z: number }[];
   sprinklers?: readonly { x: number; z: number; heading?: number }[];
+  /** Hills. Without it the map is flat. */
+  terrain?: MapTerrain;
   content?: CityMapContent;
 }
 
@@ -189,6 +220,8 @@ export interface MapCityBuilderOptions {
   styledLotDressing?: boolean;
   /** Skip flat `mountain` polygons at y = 0.01 when a 3D `mountainRelief.ts` mesh is rendered instead. */
   skipFlatMountains?: boolean;
+  /** Skip floating glowing rooftop civic beacon boxes (police, fire, hospital). */
+  skipCivicBeacons?: boolean;
   /** Skip default building box meshes (still registers CollisionWorld OBBs & breachBuildings) when a custom cottage/building builder draws them. */
   skipLotBuildings?: boolean;
   /**
@@ -270,12 +303,23 @@ export class AreaMap {
       return [cx / Math.max(1, a.poly.length), cz / Math.max(1, a.poly.length)];
     });
 
+    // (Most areas are nowhere near a cell: their boxes say so.)
+    const boxes = areas.map((a) => {
+      const b = { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity };
+      for (const [px, pz] of a.poly) {
+        b.minX = Math.min(b.minX, px); b.maxX = Math.max(b.maxX, px);
+        b.minZ = Math.min(b.minZ, pz); b.maxZ = Math.max(b.maxZ, pz);
+      }
+      return b;
+    });
     for (let r = 0; r < this.rows; r++) {
       const wz = this.minZ + (r + 0.5) * cellSize;
       for (let c = 0; c < this.cols; c++) {
         const wx = this.minX + (c + 0.5) * cellSize;
         let idx = -1;
         for (let i = 0; i < areas.length; i++) {
+          const b = boxes[i];
+          if (wx < b.minX || wx > b.maxX || wz < b.minZ || wz > b.maxZ) continue;
           if (pointInPolygon(areas[i].poly, wx, wz)) { idx = i; break; }
         }
         if (idx < 0) {
@@ -353,16 +397,16 @@ export class MapCityBuilder {
    */
   static readonly WINDOW_GLOW = 1.07;
   readonly group = new THREE.Group();
-  readonly graph: RoadGraph;
-  readonly areaMap: AreaMap;
-  readonly bounds: { minX: number; minZ: number; maxX: number; maxZ: number };
-  readonly buildingCount: number;
-  readonly civicVehicleCount: number;
-  readonly civicFleetFallbackMesh: THREE.Mesh | null;
-  readonly awningCount: number;
-  readonly fountainCount: number;
-  readonly sprinklerCount: number;
-  readonly steamVentCount: number;
+  readonly graph!: RoadGraph;
+  readonly areaMap!: AreaMap;
+  readonly bounds!: { minX: number; minZ: number; maxX: number; maxZ: number };
+  readonly buildingCount!: number;
+  readonly civicVehicleCount!: number;
+  readonly civicFleetFallbackMesh!: THREE.Mesh | null;
+  readonly awningCount!: number;
+  readonly fountainCount!: number;
+  readonly sprinklerCount!: number;
+  readonly steamVentCount!: number;
   readonly props: PropInstancer | null = null;
   /**
    * v6.6.0: the buildings as the wall breaches see them (`Breaches`): each box lot's axis-aligned box (a rotated
@@ -373,32 +417,47 @@ export class MapCityBuilder {
   readonly breachAwnings: AwningSpan[][] = [];
 
   private readonly shading = createCityShadingUniforms(0.35, 0.6);
-  private readonly bldgMat: THREE.MeshStandardNodeMaterial;
+  private bldgMat!: THREE.MeshStandardNodeMaterial;
   private readonly bldgMats: THREE.MeshStandardNodeMaterial[] = [];
-  private readonly neonMat: THREE.MeshStandardNodeMaterial;
-  private readonly windowTex: THREE.DataTexture;
-  private readonly windowEmiTex: THREE.DataTexture;
+  private neonMat!: THREE.MeshStandardNodeMaterial;
+  private windowTex!: THREE.DataTexture;
+  private windowEmiTex!: THREE.DataTexture;
   private readonly extraTextures: THREE.DataTexture[] = [];
   private readonly signalHeads: { nodeId: number; dx: number; dz: number; x: number; z: number; light: number }[] = [];
   private readonly signalAt = new THREE.Matrix4();
-  private readonly signalMesh: THREE.InstancedMesh | null = null;
+  private signalMesh: THREE.InstancedMesh | null = null;
   private readonly sigCol = new THREE.Color();
   private readonly searchlights: THREE.Mesh[] = [];
-  private readonly searchMat: THREE.MeshBasicNodeMaterial;
-  private readonly spraySprites: THREE.Sprite | null = null;
-  private readonly sprayPos: Float32Array | null = null;
-  private readonly fountains: readonly { x: number; z: number }[];
-  private readonly sprinklers: readonly { x: number; z: number; heading: number; phase: number }[];
+  private searchMat!: THREE.MeshBasicNodeMaterial;
+  private spraySprites: THREE.Sprite | null = null;
+  private sprayPos: Float32Array | null = null;
+  private fountains!: readonly { x: number; z: number }[];
+  private sprinklers!: readonly { x: number; z: number; heading: number; phase: number }[];
   private readonly steamVents: { x: number; z: number }[] = [];
-  private readonly steamSprites: THREE.Sprite | null = null;
-  private readonly steamPos: Float32Array | null = null;
-  private readonly steamMat: THREE.PointsNodeMaterial | null = null;
+  private steamSprites: THREE.Sprite | null = null;
+  private steamPos: Float32Array | null = null;
+  private steamMat: THREE.PointsNodeMaterial | null = null;
   private lastSignalBucket = -1;
 
-  constructor(scene: THREE.Scene, readonly map: CityMapFile, collisionWorld?: CollisionWorld, opts: MapCityBuilderOptions = {}) {
+  constructor(scene: THREE.Scene, map: CityMapFile, collisionWorld?: CollisionWorld, opts?: MapCityBuilderOptions);
+  constructor(scene: THREE.Scene, readonly map: CityMapFile, collisionWorld?: CollisionWorld, opts: MapCityBuilderOptions = {}, later = false) {
+    if (!later) allAtOnce(this.raise(scene, collisionWorld, opts));
+  }
+
+  /** `new MapCityBuilder` in small steps: whole when the last one is done, and in `scene` by then. */
+  static *build(scene: THREE.Scene, map: CityMapFile, collisionWorld?: CollisionWorld, opts: MapCityBuilderOptions = {}): Steps<MapCityBuilder> {
+    const Later = MapCityBuilder as unknown as new (...a: unknown[]) => MapCityBuilder;
+    const city = new Later(scene, map, collisionWorld, opts, true);
+    yield* city.raise(scene, collisionWorld, opts);
+    return city;
+  }
+
+  private *raise(scene: THREE.Scene, collisionWorld: CollisionWorld | undefined, opts: MapCityBuilderOptions): Steps<void> {
+    const { map } = this;
+    const made = this as { -readonly [K in keyof this]: this[K] };
     const styles: Record<DistrictId, MapDistrictStyle> = { ...DEFAULT_MAP_DISTRICT_STYLES, ...opts.districtStyles };
     const lotWallPalette = opts.lotWallPalette ?? styles.residential.walls;
-    this.graph = RoadGraph.fromNetwork(map.roads.nodes, map.roads.edges);
+    made.graph = RoadGraph.fromNetwork(map.roads.nodes, map.roads.edges);
 
     let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
     for (const n of this.graph.nodes) {
@@ -407,8 +466,8 @@ export class MapCityBuilder {
       if (n.z < minZ) minZ = n.z;
       if (n.z > maxZ) maxZ = n.z;
     }
-    this.bounds = { minX: minX - 24, minZ: minZ - 24, maxX: maxX + 24, maxZ: maxZ + 24 };
-    this.areaMap = new AreaMap(map.areas, this.bounds, 8, styles);
+    made.bounds = { minX: minX - 24, minZ: minZ - 24, maxX: maxX + 24, maxZ: maxZ + 24 };
+    made.areaMap = new AreaMap(map.areas, this.bounds, 8, styles);
 
     // World outer perimeter colliders just outside outer ring road
     if (collisionWorld) {
@@ -421,16 +480,26 @@ export class MapCityBuilder {
 
     // 1. Complete Photorealistic PBR Urban Texture Suite (zero extra passes, 60 fps mobile!)
     const sidewalkMaps = createSidewalkPbrMaps(256);
+    yield 'the city: its textures';
     const asphaltMaps = createAsphaltPbrMaps(256);
+    yield 'the city: its textures';
     const grassMaps = createGrassPbrMaps(256);
+    yield 'the city: its textures';
     // v6.5.0: every pane carries its room's light; `addLivingWindows` decides per window which are on (1:1 original).
-    const facadeMaps = createFacadePbrMaps(map.seed || 1337, 512, true);
+    const facadeMaps = yield* facadePbrSteps(map.seed || 1337, 512, true);
+    yield 'the city: its textures';
     const glassFacadeMaps = createGlassTowerFacadePbrMaps((map.seed || 1337) + 17, 256, true);
+    yield 'the city: its textures';
     const brickFacadeMaps = createBrickFacadePbrMaps((map.seed || 1337) + 31, 256, true);
+    yield 'the city: its textures';
     const roofMaps = createRooftopPbrMaps(128);
+    yield 'the city: its textures';
     const awningMaps = createAwningCanvasPbrMaps(128);
+    yield 'the city: its textures';
     const roadPaintMaps = createRoadPaintPbrMaps(128);
+    yield 'the city: its textures';
     const oceanMaps = createOceanRipplePbrMaps(128);
+    yield 'the city: its textures';
     oceanMaps.map.repeat.set(28, 28);
     oceanMaps.roughnessMap.repeat.set(28, 28);
     oceanMaps.bumpMap.repeat.set(28, 28);
@@ -562,6 +631,7 @@ export class MapCityBuilder {
       this.group.add(seaMesh);
     }
 
+    yield 'the city: the ground round it';
     // 2. Exact Map Surfaces (City: park/plaza/carpark; Coast: land/sand; Valley: land/woods/meadow/gravel/dirt/gorge/mountain)
     const parkGeos: THREE.BufferGeometry[] = [];
     const plazaGeos: THREE.BufferGeometry[] = [];
@@ -634,6 +704,7 @@ export class MapCityBuilder {
     }
     addMergedPbrSurf(biomeFlatGeos, grassMaps, 0.06, 'biome-detail-surfaces');
 
+    yield 'the city: parks, squares, beaches';
     // 2b. Map Pads (driveways & shop carparks on rural/coastal maps), Wooden Piers & Moored Boats!
     if (!opts.skipPaving && map.pads && map.pads.length > 0) {
       const padGeos: THREE.BufferGeometry[] = [];
@@ -782,6 +853,7 @@ export class MapCityBuilder {
       boatGeos.forEach((g) => g.dispose());
     }
 
+    yield 'the city: piers, boats';
     // 3. Exact Road Segments (curved Catmull-Rom when `edge.via` is present on Low Key / Northridge; 2-tri quads on City)
     const roadGeos: THREE.BufferGeometry[] = [];
     const yellowGeos: THREE.BufferGeometry[] = [];
@@ -857,7 +929,9 @@ export class MapCityBuilder {
       return g;
     };
 
+    let laid = 0;
     for (const e of opts.skipPaving ? [] : this.graph.edges) {
+      if (++laid % 60 === 0) yield 'the city: roads';
       if (e.from > e.to) continue; // draw undirected segment once
       const a = this.graph.nodes[e.from];
       const b = this.graph.nodes[e.to];
@@ -888,6 +962,7 @@ export class MapCityBuilder {
       yellowGeos.push(prepWorldUv(yg, 2.8, 0xd8a228));
     }
     for (const n of opts.skipPaving ? [] : this.graph.nodes) {
+      if (++laid % 60 === 0) yield 'the city: roads';
       if (n.shape) continue;
       const pad = new THREE.PlaneGeometry(16.4, 16.4);
       pad.rotateX(-Math.PI / 2);
@@ -920,6 +995,7 @@ export class MapCityBuilder {
     });
     roadMat.color.setScalar(opts.asphaltGain ?? 1);
     addWetAsphalt(roadMat, this.shading, MAP_ROAD_WET);
+    yield 'the city: roads';
     if (roadGeos.length > 0) {
       const rm = new THREE.Mesh(mergeGeometries(roadGeos, false)!, roadMat);
       rm.receiveShadow = true;
@@ -951,6 +1027,7 @@ export class MapCityBuilder {
       whiteGeos.forEach((g) => g.dispose());
     }
 
+    yield 'the city: road lines';
     // 4. All Real Buildings (City Glass/Brick/Cladding + unstyled Pastel Cottages & Lighthouse!)
     const bldgGeos: THREE.BufferGeometry[] = [];
     const glassBldgGeos: THREE.BufferGeometry[] = [];
@@ -962,6 +1039,7 @@ export class MapCityBuilder {
     const upAxis = new THREE.Vector3(0, 1, 0);
 
     for (let i = 0; i < map.lots.length; i++) {
+      if (i % 24 === 23) yield 'the city: buildings';
       const lot = map.lots[i];
       const isCottageLot = !lot.style;
       const pal = lot.style ? (styles[lot.style] ?? styles.downtown) : styles.residential;
@@ -1118,8 +1196,8 @@ export class MapCityBuilder {
         neonItems.push({ mat: m, hex });
       }
     }
-    this.buildingCount = map.lots.length;
-    this.awningCount = awningItems.length;
+    made.buildingCount = map.lots.length;
+    made.awningCount = awningItems.length;
 
     this.windowTex = facadeMaps.map;
     this.windowEmiTex = facadeMaps.emissiveMap!;
@@ -1168,6 +1246,7 @@ export class MapCityBuilder {
     mountBuildings(bldgGeos, this.bldgMat);
     mountBuildings(glassBldgGeos, glassBldgMat);
     mountBuildings(brickBldgGeos, brickBldgMat);
+    yield 'the city: buildings';
     if (cottageBldgGeos.length > 0) {
       // Pastel Keys stucco / timber cottage walls with crisp sky-tinted framed residential windows!
       const cw = 64, ch = 64;
@@ -1214,6 +1293,7 @@ export class MapCityBuilder {
       mountBuildings(cottageBldgGeos, cottageMat);
     }
 
+    yield 'the city: buildings';
     if (roofGeos.length > 0) {
       const rfm = new THREE.Mesh(
         mergeGeometries(roofGeos, false)!,
@@ -1238,6 +1318,8 @@ export class MapCityBuilder {
     this.neonMat = new THREE.MeshStandardNodeMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 1.35, roughness: 0.25 });
     this.neonMat.name = 'fe-neon-instance-colored';
     addColourTintedEmissive(this.neonMat);
+    addPowerCut(this.neonMat);
+    yield 'the city: roofs';
     if (neonItems.length > 0) {
       const nm = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), this.neonMat, neonItems.length);
       const col = new THREE.Color();
@@ -1276,6 +1358,7 @@ export class MapCityBuilder {
       this.group.add(awMesh);
     }
 
+    yield 'the city: neon, awnings';
     // 4b. 3D Civic Landmarks (Police HQ Beacon, Fire Station Arch, Hospital Cross + Parked Fleet Bays!)
     const civicVehGeos: THREE.BufferGeometry[] = [];
     const addParkedVehicle = (bay: MapPlaceBay, bodyHex: number, roofHex: number, len = 4.4, wid = 1.95, hgt = 1.15) => {
@@ -1304,7 +1387,7 @@ export class MapCityBuilder {
       collisionWorld?.addOrientedBox(`civic-hosp-${civicCount}`, b.x, b.z, 2.2, 5.2, b.heading, 'vehicle', 2.1);
       civicCount++;
     }
-    this.civicVehicleCount = civicCount;
+    made.civicVehicleCount = civicCount;
 
     if (civicVehGeos.length > 0) {
       const vm = new THREE.Mesh(
@@ -1314,32 +1397,32 @@ export class MapCityBuilder {
       vm.castShadow = true;
       vm.receiveShadow = true;
       this.group.add(vm);
-      this.civicFleetFallbackMesh = vm;
+      made.civicFleetFallbackMesh = vm;
       civicVehGeos.forEach((g) => g.dispose());
     } else {
-      this.civicFleetFallbackMesh = null;
+      made.civicFleetFallbackMesh = null;
     }
 
-    // Glowing Civic Rooftop Beacons (Police Blue, Fire Red, Hospital Cross!)
-    if (map.places.police) {
-      const pb = new THREE.Mesh(new THREE.BoxGeometry(8, 1.4, 0.6), new THREE.MeshStandardNodeMaterial({ color: 0x3b82f6, emissive: 0x3b82f6, emissiveIntensity: 5.0 }));
-      pb.position.set(map.places.police.x, 12.5, map.places.police.z);
-      this.group.add(pb);
-    }
-    if (map.places.fire) {
-      const fb = new THREE.Mesh(new THREE.BoxGeometry(9, 1.4, 0.6), new THREE.MeshStandardNodeMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 5.0 }));
-      fb.position.set(map.places.fire.x, 11.0, map.places.fire.z);
-      this.group.add(fb);
-    }
-    if (map.places.hospital) {
-      const hMat = new THREE.MeshStandardNodeMaterial({ color: 0xef4444, emissive: 0xff3b4e, emissiveIntensity: 5.2 });
-      const hc1 = new THREE.Mesh(new THREE.BoxGeometry(5.2, 1.5, 0.6), hMat);
-      const hc2 = new THREE.Mesh(new THREE.BoxGeometry(1.5, 5.2, 0.6), hMat);
-      hc1.position.set(map.places.hospital.x, 14.5, map.places.hospital.z);
-      hc2.position.set(map.places.hospital.x, 14.5, map.places.hospital.z);
-      this.group.add(hc1, hc2);
+    // Glowing civic beacons, each on the roof of its building; over the place itself where the map has no such building.
+    const beacon = (kind: 'police' | 'fire' | 'hospital', y: number, over: number, color: number, emissive: number, glow: number, bars: readonly (readonly [number, number])[]) => {
+      const place = map.places[kind];
+      if (!place) return;
+      const lot = map.lots.filter((l) => l.kind === kind).sort((p, q) => Math.hypot(p.x - place.x, p.z - place.z) - Math.hypot(q.x - place.x, q.z - place.z))[0];
+      const material = new THREE.MeshStandardNodeMaterial({ color, emissive, emissiveIntensity: glow });
+      for (const [w, h] of bars) {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.6), material);
+        if (lot) { mesh.position.set(lot.x, lot.h + over, lot.z); mesh.rotation.y = lot.rot; }
+        else mesh.position.set(place.x, y, place.z);
+        this.group.add(mesh);
+      }
+    };
+    if (!opts.skipCivicBeacons) {
+      beacon('police', 12.5, 3.2, 0x3b82f6, 0x3b82f6, 5, [[8, 1.4]]);
+      beacon('fire', 11, 3.2, 0xef4444, 0xef4444, 5, [[9, 1.4]]);
+      beacon('hospital', 14.5, 5, 0xef4444, 0xff3b4e, 5.2, [[5.2, 1.5], [1.5, 5.2]]);
     }
 
+    yield 'the city: civic landmarks';
     // 5. Traffic lights: the lit lens on each face of the box hung over a signalled junction, in the phase its traffic obeys.
     for (const n of this.graph.nodes) {
       if (!n.hasSignal || n.shape) continue;
@@ -1357,11 +1440,13 @@ export class MapCityBuilder {
       this.group.add(sm);
     }
 
+    yield 'the city: traffic lights';
     // 6. All 7,788+ Placed Street Props, Streetlamps, Trees & Palms via PropInstancer!
     if (map.props && map.props.length > 0) {
-      this.props = new PropInstancer(scene, map.props, collisionWorld, undefined, { knockable: opts.knockable, modelPaints: opts.propModelPaints, drawnElsewhere: opts.propsDrawnElsewhere });
+      made.props = yield* PropInstancer.build(scene, map.props, collisionWorld, undefined, { knockable: opts.knockable, modelPaints: opts.propModelPaints, drawnElsewhere: opts.propsDrawnElsewhere });
     }
 
+    yield 'the city: street furniture';
     // 7. 11 Exact Plaza Fountains + 13 Cycling Lawn Sprinklers (stone basins + shimmering animated water arcs!)
     this.fountains = map.fountains ?? [];
     this.sprinklers = (map.sprinklers ?? []).map((s, i) => ({
@@ -1370,8 +1455,8 @@ export class MapCityBuilder {
       heading: s.heading ?? 0,
       phase: (i * 19.3) % 75,
     }));
-    this.fountainCount = this.fountains.length;
-    this.sprinklerCount = this.sprinklers.length;
+    made.fountainCount = this.fountains.length;
+    made.sprinklerCount = this.sprinklers.length;
 
     if (this.fountains.length > 0) {
       const fGeos: THREE.BufferGeometry[] = [];
@@ -1423,6 +1508,7 @@ export class MapCityBuilder {
       this.group.add(this.spraySprites);
     }
 
+    yield 'the city: fountains, sprinklers';
     // 8. Night Road Steam Vents (soft feathered cloud puffs rising from street vents — zero hard squares!)
     for (let i = 0; i < this.graph.edges.length; i += 8) {
       const e = this.graph.edges[i];
@@ -1431,7 +1517,7 @@ export class MapCityBuilder {
       const b = this.graph.nodes[e.to];
       this.steamVents.push({ x: (a.x + b.x) * 0.5 + 3.2, z: (a.z + b.z) * 0.5 - 3.2 });
     }
-    this.steamVentCount = this.steamVents.length;
+    made.steamVentCount = this.steamVents.length;
     if (this.steamVents.length > 0) {
       this.steamPos = new Float32Array(this.steamVents.length * 6 * 3);
       this.steamSprites = createPointSprites(this.steamPos, {
@@ -1577,10 +1663,15 @@ export class MapCityBuilder {
     for (let i = 0; i < this.signalHeads.length; i++) {
       const s = this.signalHeads[i];
       const st = this.graph.getSignalState(s.nodeId, s.dx, s.dz, simTime);
-      const light = st === 'green' ? 3 : st === 'yellow' ? 2 : 1;
+      const light = !hasPower(s.x, s.z) ? 0 : st === 'green' ? 3 : st === 'yellow' ? 2 : 1;
       if (light === s.light) continue;
       s.light = light;
       changed = true;
+      if (light === 0) {
+        // No power: no lens is lit.
+        mesh.setMatrixAt(i, this.signalAt.makeScale(0, 0, 0));
+        continue;
+      }
       this.signalAt.makeRotationY(s.dx ? Math.PI / 2 : 0).setPosition(s.x, SIGNAL_LENS_Y[light - 1], s.z);
       mesh.setMatrixAt(i, this.signalAt);
       const c = SIGNAL_LENS[light - 1];

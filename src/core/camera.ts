@@ -120,6 +120,28 @@ export class GameCameraRig {
     this.initialized = false;
   }
 
+  /**
+   * The view goes on where `from`'s is, `dx`, `dz` away: the same framing, still easing the same way (a road that
+   * carries on in another world, a floating origin). `from` may be this rig itself.
+   */
+  carryOn(from: GameCameraRig, dx = 0, dz = 0): void {
+    if (from !== this) {
+      for (const k of ['mode', 'yaw', 'pitch', 'distance', 'lastSpeed', 'lastYaw', 'push', 'lean', 'clock', 'trauma', 'bobPhase', 'initialized', 'frameScale', 'frameLookH', 'frameAhead', 'framed', 'holdFollow'] as const) (this as Record<typeof k, unknown>)[k] = from[k];
+      for (const k of ['joltX', 'joltY', 'joltZ'] as const) Object.assign(this[k], from[k]);
+      this.offset.copy(from.offset);
+      this.currentLook.copy(from.currentLook);
+      this.camera.position.copy(from.camera.position);
+      this.camera.quaternion.copy(from.camera.quaternion);
+      this.camera.up.copy(from.camera.up);
+      this.camera.fov = from.camera.fov;
+      this.camera.updateProjectionMatrix();
+    }
+    this.camera.position.x += dx;
+    this.camera.position.z += dz;
+    this.currentLook.x += dx;
+    this.currentLook.z += dz;
+  }
+
   addShake(amount: number): void {
     this.trauma = Math.min(1, this.trauma + amount);
   }

@@ -65,7 +65,7 @@ interface Patch {
   churn: number;
 }
 
-const MAX_PATCHES = 160;
+const MAX_PATCHES = 220;
 const STEP = 1 / 30;
 
 export class FoamField {
@@ -84,6 +84,7 @@ export class FoamField {
   private cz = 0;
   private wait = 0;
   private trail = 0;
+  private stampIdx = 0;
   private quiet = true;
 
   constructor(opts: FoamFieldOptions = {}) {
@@ -148,25 +149,33 @@ export class FoamField {
     const speed = Math.abs(w.speed);
     const thrust = THREE.MathUtils.clamp(w.thrust ?? speed / 8, 0, 1);
     this.trail += Math.max(speed, thrust * 2.5) * Math.min(dt, 0.1);
-    if (this.trail < 1.3) return;
+    if (this.trail < 0.78) return;
     this.trail = 0;
+    this.stampIdx++;
+    const j1 = Math.sin(this.stampIdx * 12.9898) * 0.5;
+    const j2 = Math.cos(this.stampIdx * 78.233) * 0.5;
     const fx = Math.sin(w.yaw), fz = Math.cos(w.yaw);
     const sx = fz, sz = -fx;
     const run = THREE.MathUtils.clamp(speed / 13, 0, 1);
     const stern = w.length * 0.48;
     if (thrust > 0.05 || speed > 1) {
       this.add({
-        x: w.x - fx * stern, z: w.z - fz * stern, vx: -fx * thrust * 0.8, vz: -fz * thrust * 0.8,
-        radius: w.beam * 0.42, grow: 0.42, age: 0, life: 2.4 + run * 4.6, strength: 0.4 + 0.6 * Math.max(run, thrust * 0.7), churn: 0.55 + run * 0.45,
+        x: w.x - fx * stern + sx * j1 * 0.55, z: w.z - fz * stern + sz * j1 * 0.55,
+        vx: -fx * thrust * 0.8 + sx * j2 * 0.45, vz: -fz * thrust * 0.8 + sz * j2 * 0.45,
+        radius: w.beam * (0.38 + Math.abs(j2) * 0.18), grow: 0.48, age: 0,
+        life: 2.2 + run * 4.4 + Math.abs(j1) * 1.1,
+        strength: 0.38 + 0.58 * Math.max(run, thrust * 0.7), churn: 0.52 + run * 0.45,
       });
     }
     if (speed > 2.2) {
       for (const side of [-1, 1]) {
-        const out = 0.9 + run * 2.4;
+        const out = 0.85 + run * 2.4 + side * j1 * 0.25;
         this.add({
           x: w.x + fx * w.length * 0.18 + sx * side * w.beam * 0.55, z: w.z + fz * w.length * 0.18 + sz * side * w.beam * 0.55,
           vx: sx * side * out, vz: sz * side * out,
-          radius: 0.55 + run * 0.5, grow: 0.16, age: 0, life: 1.6 + run * 4, strength: 0.3 + run * 0.65, churn: 0.12,
+          radius: 0.52 + run * 0.48 + Math.abs(j1) * 0.2, grow: 0.22, age: 0,
+          life: 1.5 + run * 3.8 + Math.abs(j2) * 0.8,
+          strength: 0.28 + run * 0.62, churn: 0.12,
         });
       }
     }

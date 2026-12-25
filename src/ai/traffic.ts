@@ -455,6 +455,19 @@ class Agent implements TrafficAgent {
   }
 }
 
+/** A car that was already on the road when the player came in from somewhere else ({@link TrafficSystem.arrive}). */
+export interface ArrivingCar {
+  archetype: TrafficArchetype;
+  paint: number;
+  x: number;
+  z: number;
+  /** The way it is going, and how fast, m/s. */
+  yaw: number;
+  speed: number;
+  /** On a call, with its siren on. */
+  emergency?: boolean;
+}
+
 /** Per-archetype physics for woken traffic (a game's handling tables); defaults to the reference sedan. */
 export interface TrafficPhysicsTables {
   /** Return `undefined` for an archetype you have no data for: it falls back to a generic sedan. */
@@ -829,6 +842,9 @@ export class TrafficSystem {
   private readonly sideTracks: ReadonlySet<RoadEdge>;
   private readonly armsClear = new Map<RoadEdge, number>();
   private readonly metresPerCar: number;
+  private readonly guests: { readonly archetypes: readonly TrafficArchetype[]; readonly each: number } | null;
+  /** The last this many moving cars are the `always` ones. */
+  private readonly services: number;
   private laneAtX = Number.NaN;
   private laneAtZ = Number.NaN;
   private laneNear = 0;
@@ -869,6 +885,11 @@ export class TrafficSystem {
   /** Optional driver response to a wreck ahead, before the ordinary hard stop. */
   wreckApproach?: (distance: number, speed: number, caution: number) => number;
   crossingBusyPredicate: ((edgeId: number) => boolean) | null = null;
+  /**
+   * Roads shut for now (a parade, a fallen crane): ordinary traffic turns off before them and nothing new appears on
+   * them. What is on one already drives on out; cars on a call go through. Where there is no other way, the road is used.
+   */
+  readonly closedRoads = new Set<RoadEdge>();
   /** External siren vehicles (e.g. active duty police cruisers) that AI traffic pulls over for within `40 m`! */
   sirenSources: SirenSource[] = [];
   /**
@@ -952,6 +973,11 @@ export class TrafficSystem {
        * map's own `parkingSpots` are taken as they are.
        */
       parkingBlocked?: (x: number, z: number, heading: number) => boolean;
+      /**
+       * Archetypes that may come in by road with the player ({@link arrive}), and how many of one kind at most: room
+       * is kept to draw them, whatever this town's own mix is. Costs nothing drawn until they come.
+       */
+      guests?: { readonly archetypes: readonly TrafficArchetype[]; readonly each: number };
       /** Archetypes there is always one of on the road (a town's ambulance, its fire engine), for {@link dispatch}. */
       always?: readonly TrafficArchetype[];
       seed?: number;
@@ -1042,6 +1068,8 @@ export class TrafficSystem {
     }
     this.sideTracks = this.findSideTracks();
     this.metresPerCar = opts.metresPerCar ?? 0;
+    this.guests = opts.guests ?? null;
+    this.services = opts.always?.length ?? 0;
 
     const bodyGeo = buildFallbackCarBodyGeo();
     const bodyMat = new THREE.MeshStandardNodeMaterial({ color: 0xffffff, roughness: 0.26, metalness: 0.62 });
@@ -1241,6 +1269,7 @@ export class TrafficSystem {
       list.push(i);
     }
     if (buckets.size === 0) return;
+    for (const kind of this.guests?.archetypes ?? []) if (geometries.has(kind) && !buckets.has(kind)) buckets.set(kind, []);
 
     this.bodyMesh.visible = false;
     this.cabinMesh.visible = false;
@@ -1252,7 +1281,7 @@ export class TrafficSystem {
     for (const [arch, agentIndices] of buckets) {
       const baseGeo = geometries.get(arch)!;
       const geo = baseGeo.clone();
-      const count = agentIndices.length;
+      const count = agentIndices.length + (this.guests?.archetypes.includes(arch) ? this.guests.each : 0);
 
       // Per-instance car state interleaved in ONE instanced buffer: (brake, siren, steer, headlight) and the wear
       // shader's (wear, damage, seed, charred), plus wheel cosine/sine/hub height.
@@ -1277,8 +1306,7 @@ export class TrafficSystem {
       mesh.frustumCulled = false;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       for (let k = 0; k < count; k++) {
-        const ag = this.agents[agentIndices[k]];
-        this.col.setHex(ag.paintHex);
+        this.col.setHex(k < agentIndices.length ? this.agents[agentIndices[k]].paintHex : 0xffffff);
         mesh.setColorAt(k, this.col);
       }
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
@@ -1513,6 +1541,109 @@ export class TrafficSystem {
     return null;
   }
 
+  /**
+   * The player has come in from somewhere else with `cars` round them, on a road that is the same in both places:
+   * they take the place of this town's own within `within` m of (x, z), each where it was, in the lane nearest that
+   * way, and drive on. One of this town's plays each of them, become that kind of car if none of the kind is free
+   * (`guests`). Returns how many made it; the rest had no road, or no room to be drawn.
+   */
+  arrive(cars: readonly ArrivingCar[], x: number, z: number, within: number): number {
+    const free = (a: TrafficAgent, i: number): boolean =>
+      i < this.movingCapacity && !a.parked && !a.home && !a.sceneLocked && !a.call && (!a.away || this.dormant[i] === 1);
+    const theirs: TrafficAgent[] = [];
+    for (let i = 0; i < this.movingCapacity; i++) {
+      const a = this.agents[i];
+      if (a.away || !free(a, i) || hypot2(a.x - x, a.z - z) >= within) continue;
+      this.putAway(a);
+      theirs.push(a);
+    }
+    // (Nor do others of this town's come in at once to make up the numbers.)
+    this.farRespawnTokens = 0;
+    const taken = new Set<TrafficAgent>();
+    let made = 0;
+    for (const c of cars) {
+      const lane = this.laneAlong(c.x, c.z, c.yaw);
+      if (!lane) continue;
+      let same: TrafficAgent | null = null, other: TrafficAgent | null = null;
+      let sameBy = 0, otherBy = 0;
+      for (let i = 0; i < this.movingCapacity; i++) {
+        const a = this.agents[i];
+        if (taken.has(a) || !(theirs.includes(a) || free(a, i))) continue;
+        // One nobody sees go: off the road already, or the furthest away.
+        const by = a.away ? Infinity : hypot2(a.x - x, a.z - z);
+        if (by <= within) continue;
+        if (a.archetype === c.archetype) {
+          if (by > sameBy) [same, sameBy] = [a, by];
+        } else if (i < this.movingCapacity - this.services && by > otherBy) [other, otherBy] = [a, by];
+      }
+      const car = same ?? (other && this.become(other, c.archetype) ? other : null);
+      if (!car) continue;
+      taken.add(car);
+      car.emergency = c.emergency === true;
+      this.placeOnLane(car, lane.edge, lane.t);
+      car.away = false;
+      car.speed = Math.min(Math.max(0, c.speed), car.maxSpeed);
+      this.updateAgentPaint(car, c.paint);
+      made++;
+    }
+    for (const a of theirs) {
+      if (taken.has(a)) continue;
+      // This town's own go on elsewhere in it.
+      if (this.recycleAgentNear(a, x, z, within, 1e9)) a.away = false;
+      else this.dormant[a.id] = 1;
+    }
+    return made;
+  }
+
+  /** Make `a`, off the road or out of sight, another kind of car. False, and nothing changed, with no room to draw one. */
+  private become(a: TrafficAgent, archetype: TrafficArchetype): boolean {
+    if (this.archetypeBatches.length > 0) {
+      const from = this.archetypeBatches.find((b) => b.agentIndices.includes(a.id));
+      const to = this.archetypeBatches.find((b) => b.archetype === archetype);
+      if (!to || to.agentIndices.length >= to.wheelAngles.length) return false;
+      if (from) {
+        const k = from.agentIndices.indexOf(a.id);
+        from.agentIndices.splice(k, 1);
+        from.wheelAngles.copyWithin(k, k + 1);
+      }
+      to.wheelAngles[to.agentIndices.length] = 0;
+      to.agentIndices.push(a.id);
+    }
+    a.archetype = archetype;
+    a.isPolice = this.profile.archetypes[archetype]?.police === true;
+    a.sim.body = this.bodyFor(archetype);
+    return true;
+  }
+
+  /** The road at (x, z) running the way of `yaw`, and where along it (null: none within 6 m). */
+  private laneAlong(x: number, z: number, yaw: number): { edge: RoadEdge; t: number } | null {
+    const sin = Math.sin(yaw), cos = Math.cos(yaw);
+    let found: { edge: RoadEdge; t: number } | null = null;
+    let near = 6;
+    for (const e of this.graph.edges) {
+      if (e.dx * sin + e.dz * cos < 0.8) continue;
+      const a = this.graph.nodes[e.from];
+      const along = (x - a.x) * e.dx + (z - a.z) * e.dz;
+      const off = Math.abs((z - a.z) * e.dx - (x - a.x) * e.dz) + Math.max(0, -along, along - e.length);
+      if (off >= near) continue;
+      near = off;
+      found = { edge: e, t: THREE.MathUtils.clamp(along / Math.max(1e-6, e.length), 0, 1) };
+    }
+    return found;
+  }
+
+  /**
+   * `car` goes on at (x, z) as it was, in the lane there nearest `yaw`: moved along a road that repeats itself. False,
+   * and nothing changed, when the road is too far off or something stands there.
+   */
+  shift(car: TrafficAgent, x: number, z: number, yaw: number, speed: number): boolean {
+    const lane = this.laneAlong(x, z, yaw);
+    if (!lane || this.agents.some((b) => b !== car && !b.away && (b.x - x) ** 2 + (b.z - z) ** 2 < 25)) return false;
+    this.placeOnLane(car, lane.edge, lane.t);
+    car.speed = Math.min(Math.max(0, speed), car.maxSpeed);
+    return true;
+  }
+
   /** Send a car already on a call on to (x, z) from where it is. False, and nothing changed, when there is no way. */
   redirect(a: TrafficAgent, x: number, z: number, short = 0, maxOff = 18): boolean {
     const lane = this.graph.nearestLane(x, z, maxOff);
@@ -1660,7 +1791,11 @@ export class TrafficSystem {
   private pickNextEdge(a: TrafficAgent, simTime: number): RoadEdge | null {
     const called = a.call ? this.callEdge(a, a.call) : null;
     if (called) return called;
-    const outs = this.graph.outgoing.get(a.edge.to) ?? [];
+    let outs = this.graph.outgoing.get(a.edge.to) ?? [];
+    if (this.closedRoads.size > 0) {
+      const open = outs.filter((e) => !this.closedRoads.has(e));
+      if (open.length > 0) outs = open;
+    }
     if (outs.length === 0) return null;
     const nonUturn = outs.filter((e) => e.to !== a.edge.from);
     let choices = nonUturn.length > 0 ? nonUturn : outs;
@@ -3473,7 +3608,7 @@ export class TrafficSystem {
       // The original's `laneHooks.spawn`: never onto a causeway heading for its barrier (the far end of a crossing's
       // road): cars spawned there drove out to it, turned and came back, piling up on the bridge.
       if (edge.style === 'causeway' && this.runsIntoDeadEnd(edge)) continue;
-      if (this.sideTracks.has(edge)) continue;
+      if (this.sideTracks.has(edge) || this.closedRoads.has(edge)) continue;
       const t = 0.18 + (((a.id * 31 + k * 13) % 58) / 100);
       // Kept off the junctions: there it would stand in the way of whoever is turning.
       if ((1 - t) * edge.length < SPAWN_JUNCTION_GAP && this.isArbitrated(edge.to)) continue;

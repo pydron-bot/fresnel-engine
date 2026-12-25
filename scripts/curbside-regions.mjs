@@ -8,7 +8,7 @@ const base = process.env.GAME_BASE || server.resolvedUrls.local[0];
 const standalone = process.argv.includes('--standalone');
 const folder = standalone ? 'curbside/' : 'curbside-city/';
 const backend = process.argv.includes('--webgl') ? '&backend=webgl' : '';
-const regions = (process.env.REGIONS || 'testlake,lowkey,northridge,sterling').split(',');
+const regions = (process.env.REGIONS || 'testlake,lowkey,northridge,sterling,northpass,palmera').split(',');
 let browser;
 try {
   browser = await launchGpuBrowser();
@@ -45,7 +45,7 @@ try {
     await page.waitForSelector('#night-go');
     await shot(map);
     assert.equal(await page.locator('.night-tabs button:disabled').count(), 2);
-    assert.equal(await page.locator('.night-regions a').count(), 5);
+    assert.equal(await page.locator('.night-regions a').count(), 6);
     assert.equal(await page.evaluate(() => window.curbsideDemo.nightRun.mapId), map);
     await page.evaluate(() => window.curbsideDemo.curbsideAssetsReady);
     assert.equal(await page.evaluate(() => window.curbsideDemo.detail.coachwork), true, map + ' Blender cars');
@@ -122,7 +122,7 @@ try {
       await page.goto(base + 'replay/index.html?game=city&map=' + map + backend);
       await page.waitForSelector('#load', { state: 'hidden' });
       await page.waitForSelector('canvas');
-      const region = { city: 'City', lowkey: 'Low Key', northridge: 'Northridge', testlake: 'Test Lake', sterling: 'Port Sterling' }[map];
+      const region = { city: 'City', lowkey: 'Low Key', northridge: 'Northridge', testlake: 'Test Lake', sterling: 'Port Sterling', northpass: 'Northpass', palmera: 'Palmera' }[map];
       assert.equal(await page.textContent('#source'), region + ' · Your fastest run');
       await page.waitForTimeout(700);
       await shot(map + '-replay');

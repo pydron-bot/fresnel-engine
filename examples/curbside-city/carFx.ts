@@ -162,6 +162,9 @@ export interface FxCar {
   atWheel?: boolean;
 }
 
+/** Further than this in a frame (beyond what it drives) is not driving, m. */
+const JUMP = 4;
+
 interface CarRecord {
   body: CarBodyMotion;
   left: SkidTrail;
@@ -369,9 +372,21 @@ export class CurbsideCarFx {
       carBodyPose(rec.body, rec.pose);
       const sin = Math.sin(s.heading);
       const cos = Math.cos(s.heading);
+      const fwd = s.vx * sin + s.vz * cos;
+      if (!rec.lights.tracked || Math.hypot(s.x - rec.lights.x, s.z - rec.lights.z) > JUMP + Math.abs(fwd) * dt) {
+        // Just come into being, or put down somewhere else: it has been driving like this all along. (Its speed before
+        // was another car's: a slower one smoked its tyres here, on an empty road, as if it had braked hard.)
+        rec.svF = fwd;
+        if (rec.lights.tracked) {
+          rec.lights.x = s.x - s.vx * dt;
+          rec.lights.z = s.z - s.vz * dt;
+          rec.lights.speed = fwd;
+        }
+        rec.left.reset();
+        rec.right.reset();
+      }
       if (c.key === f.player && dt > 0) this.drift.step(s.spin > 0 || s.airborne ? 0 : Math.abs(s.vx * cos - s.vz * sin), Math.sqrt(s.vx * s.vx + s.vz * s.vz), dt);
       trackCarLights(rec.lights, s.x, s.z, sin, cos, dt);
-      const fwd = s.vx * sin + s.vz * cos;
       if (dt > 0) {
         const k = 1 - Math.exp(-9 * dt);
         rec.accel = (fwd - rec.svF) * 9;

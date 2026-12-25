@@ -429,8 +429,8 @@ pipeline. It consists of:
   swim. At night a dim blue moon light replaces the sun. There are no cascades: shadows end beyond the span.
 - **Ambient light.** A `HemisphereLight`, plus `scene.environment` set to a PMREM of an analytic sky. The PMREM bake
   removes the sun disc and includes a ground disc. It is **re-baked whenever the sun moves more than
-  `envRefreshDegrees`** (default 2°). Each re-bake renders a cube and prefilters it, so a fast time-lapse re-bakes
-  often.
+  `envRefreshDegrees`** (default 2°), spread over some 15 frames: a face of the cube or a part of the filtering in each. When
+  the clock is set (more than 20° at once) or `invalidateEnvironment()` asks for it, it is baked in one frame.
 - **Fog.** The post chain draws the fog. `sky.fog` (a `FogExp2`) is only the control: its density drives `fogMul`.
   It is deliberately not set as `scene.fog`, which would fog the scene twice. With `froxelFog` on (Medium and up) the
   froxel volume covers the first 180 m and, since 6.25, `farFog` ray-marches the same medium past it at half
@@ -781,6 +781,7 @@ const field = new FoliageField({
 });
 scene.add(field.group);
 field.prepare(renderer); // the trees' pictures: once, behind the loading screen, before the prewarm
+// (while a game is being played: `for (const step of field.prepareSteps(renderer)) { step(); await nextFrame(); }`)
 
 // Each frame, before rendering:
 wind.update(dt, time, 0.8, camera, new THREE.Vector4());
@@ -1226,7 +1227,9 @@ on the GPU from per-instance roots. It exposes `treeColliders` (`[x, z, r][]`) f
 **Colours and extent.** `TerrainSystem` takes a `palette` (`bed`, `shore`, `grass`, `meadow`, `rock`, `snow`), a
 `snowLine` (`[from, to]` metres above the water, or `null`), `rockAt(x, z)` (0–1 bare rock where slope alone gives none:
 a breakwater, a skerry) and a `floor`: cells wholly below that height are left out, so a seabed nobody sees costs no
-triangles.
+triangles. With `swash: true` waves run up the shore: call `terrain.setShoreSwash(time, strength)` each frame, from 0 (still)
+to 1.5 (heavy surf). `new WeatherSystem(scene, drops, flakes, { rainStyle: 'fine' })` draws shorter, thinner streaks of
+varied brightness for rain at eye height; use two or three times the drops.
 
 For an open sea, use `CrestOcean` (§2.9), or `StormSea` when the weather should change during play and a boat sails on
 it (below). For woods on a bigger scale than `FoliageSystem`, use `buildBiomeSystem`
@@ -1269,7 +1272,9 @@ foam.update(dt, boat.position.x, boat.position.z);
 `depthAt` and `shelterAt` bend the sea to a coast: waves flatten in the shallows and behind a breakwater, and surf runs
 along the shore. Take contacts from any collision system and hand them to `hull.push(nx, nz, depth)`, which returns the
 speed of the hit. At night, `sea.setSpot(0 | 1, …)` lights the water with a searchlight or a lighthouse and
-`sea.setLamps(…)` mirrors a few lamps in it.
+`sea.setLamps(…)` mirrors a few lamps in it. Far water fades into the sky's horizon; `sea.setFog(color)` gives it another
+colour. To hide the line where a stormy sea meets the sky, create the pipeline with `settings: { horizonHaze: true }`
+and set `sky.horizonHaze` (0 to 1) and `sky.horizonHazeColor`.
 
 `WaterWakes` covers whatever else gets wet: cars at the water's edge, hulls, swimmers, buoys. You give it the depth
 of the water and a list of bodies; it lays the foam (its `field` is a `FoamField`) and throws the spray to you. Where
@@ -1302,8 +1307,35 @@ and ground AO, and both are updated with `update(simTime, wetness, night)`.
 The procedural PBR texture generators (`createAsphaltPbrMaps`, `createFacadePbrMaps`, … ,
 `createAlienRegolithPbr`) build textures on a canvas at load time; they need no asset files.
 
-`examples/curbside-city/` is the reference. It covers four maps (`?map=`), district styles in `mapStyle.ts`, and
+`examples/curbside-city/` is the reference. It covers six maps (`?map=`), district styles in `mapStyle.ts`, and
 traffic and crowd profiles.
+
+#### Hills under a flat game
+
+`WorldLift` (`fresnel-engine/urban`) draws a flat world as land in relief. Traffic, crowds and physics stay on their
+plane; every vertex of the scene is raised by the land's height at its own x and z, so what is on the land rides it.
+
+```ts
+const lift = new WorldLift({ minX: -500, minZ: -500, cell: 4, cols: 251, rows: 251, heights });
+lift.install(scene, renderer);                       // before anything in the scene is compiled
+lift.asGround(groundMaterial);
+const ground = new THREE.Mesh(liftedGroundGeometry(), groundMaterial);
+ground.frustumCulled = false;
+scene.add(ground);
+
+const flat = cullOn(lift);                           // culling follows the land while this scene draws
+lift.focus(player.x, player.z);                      // each frame: the land here is drawn at 0
+lift.carry(camera);                                  // the camera climbs with it, and stays out of the hillside
+renderer.render(scene, camera);
+flat();
+```
+
+`height(x, z)` and `slope(x, z, dx, dz)` read the land for physics, and `at(x, z)` says where a thing there is drawn,
+for labels on screen. Pass `ground` as well where a bridge leaves the land below it. A material opts out with
+`userData.unlifted`. Only corners are raised, so pass long flat geometry such as a street through
+`lift.drape(geometry)`: it cuts the triangles until they lie on the land. A box on a slope leans with it, unless its
+material says where it stands: `userData.standsAt`, a node with the x and z of its foot. Trees do this already. Limit:
+one road can't cross over another. Curbside's Northpass is the reference (`island/terrain.ts`).
 
 ### 4.3 Wildlife
 
@@ -1311,7 +1343,8 @@ traffic and crowd profiles.
 
 `DogPackSystem`, `SeagullFlockSystem`, `OffshorePredatorSystem` and `WildlifeHerdSystem` are instanced ambient
 fauna. The species data comes from your game: `WildlifeHerdSystem(scene, graph, enabled, { species })` takes
-`WildlifeSpeciesDef[]`. Curbside's species table is in `examples/curbside-city/wildlifeProfile.ts`.
+`WildlifeSpeciesDef[]`. Curbside's species table is in `examples/curbside-city/wildlifeProfile.ts`. Set the predator's
+`lead` to swim it somewhere yourself, and give the gulls' `update` a `startled(x, z)` to have a bang send them up.
 
 ### 4.4 Particles, decals, sprites
 
@@ -1571,6 +1604,37 @@ for (const b of bots) {
 
 The other steering primitives are `steerSeek`, `steerArrive`, `steerFlee` and `steerPursuit`.
 
+### 6.3 Unexpected events: `EventDirector`
+
+`EventDirector` decides which surprise comes next and when. It knows nothing about three.js or your game: you register
+events with a `weight` for this moment and a `start` that stages them.
+
+```ts
+const events = new EventDirector<Game>({
+  seed: 7,
+  tracks: [{ name: 'big', gap: [70, 160] }, { name: 'small', gap: [40, 90] }],
+});
+events.register({
+  id: 'power-cut', track: 'big', group: 'utilities', cooldown: 1200,
+  weight: (game) => (game.night ? 1 : 0),
+  start: (game, rand) => (game.hasDistrict() ? new PowerCut(game, rand) : null), // null: nowhere for it, try another
+});
+
+events.held = game.missionRunning;   // the clocks stand still
+events.excite(0.8);                  // a chase: no big surprise on top of it
+events.step(dt, game);               // every frame; an event's own `step` returns false when it is over
+music.set(events.intensity);
+const memory = events.save();        // restore() it on the next map
+```
+
+An event keeps off for its `cooldown`, one of the same `group` is unlikely straight after another, and one never seen
+is favoured. `end` is called exactly once however an event stops, so put everything back there. `force(id, ctx)` starts
+one now, for a debug menu. [Curbside's 35 events](curbside-events.md) are built on it.
+
+To keep cars out of a road while something goes on, add its edges to `TrafficSystem.closedRoads`. To darken a district,
+call `setPowerCut(x, z, radius)` from `fresnel-engine/urban`: windows, neon, signals and lamps within it go out, and
+`hasPower(x, z)` tells you which.
+
 ---
 
 ## 7. Assets and animation
@@ -1789,7 +1853,7 @@ bench.start(
 
 | Tool | What it does |
 | --- | --- |
-| `MinimapRadar` | Canvas 2D radar, heading-up by default. Roads are drawn once into a cached canvas; route, blips and a search circle are drawn on top. |
+| `MinimapRadar` | Canvas 2D radar, heading-up by default. Roads (and lakes and rivers, given `water` outlines) are drawn once into a cached canvas; route, blips and a search circle are drawn on top. |
 | `WorldMapOverlay` | Full-screen map with districts, roads, markers, click-to-waypoint and fast travel. |
 | `TouchControls` | Virtual stick and action buttons (§3.5). |
 | `VirtualController`, `ActionInput` | The full virtual-controller system: floating sticks, point-to-steer, pedal pad, per-device bindings, tuning (§3.5). |
@@ -1906,7 +1970,7 @@ Hitches have different causes from frame time (§11.3 shows how to find them):
 - The first draw of a material / geometry / pass combination **compiles a pipeline**: pooled objects shown for the
   first time, objects created per spawn, a material change (`needsUpdate`, `transparent`, a new map). Prewarm them.
 - Adding a shaderfx feature recompiles that material.
-- `GameSky` re-bakes its PMREM every `envRefreshDegrees` of sun motion, into the same target (no material rebuild).
+- `GameSky` re-bakes its PMREM every `envRefreshDegrees` of sun motion, into the same target (no material rebuild), at most a step a frame, and none before the GPU has finished the last.
 
 Make these changes at loading screens or menus, not mid-action.
 
@@ -1935,12 +1999,38 @@ empty instanced meshes drawn with one instance — then restores them. `runtimeE
 It compiles **in parallel** (since 6.5.1): "record" frames walk the whole chain — shadow maps, pre-passes, the scene
 pass's MRT targets, the post quads — preparing each object exactly as for drawing but drawing nothing, and hand every
 pipeline to the backend's async creation (`createRenderPipelineAsync`; WebGL 2: `KHR_parallel_shader_compile`), so the
-GPU process compiles them on its worker threads while the main thread stays free. The objects are added over
+GPU process compiles them on its worker threads while the main thread stays free. Where WebGL 2 lacks that extension
+(`pipeline.parallelCompile` is false), every program is asked for first and its result only after, so the browser can
+compile while the page builds. The objects are added over
 `batches` record frames (default 6) with a yield between them, which splits the main-thread part (node builds, WGSL)
 into several tasks so a loading bar repaints; `onProgress(done, total, phase)` reports `'build'` then `'compile'`.
-Then `frames` normal frames draw with every pipeline ready, and (`awaitGpu`, default) it waits for the GPU queue to
-drain. It resolves with `{ ms, pipelines, postRebuilds, buildMs, compileWaitMs }`. `parallel: false` is the old
+Then `frames` normal frames draw with every pipeline ready, and (`awaitGpu`, default) it waits for the GPU to finish
+(on WebGL 2 by a fence). It resolves with `{ ms, pipelines, postRebuilds, buildMs, compileWaitMs }`. `parallel: false` is the old
 all-synchronous path.
+
+To warm a second world while the first is played (`pipeline.fork()`, `worldSlot.ts`), pass `pace`: a function that
+resolves to the milliseconds the next slice may take (`FramePacer.next`). At most two pipelines then compile at once.
+Pass `frames: 0` as well, put the waiting world's camera where play will start, and call `pipeline.rehearse({ pace })`:
+it draws one triangle with each pipeline that camera sees, a few per frame, then two whole frames, all unseen, and waits
+for the GPU between frames. Many drivers finish compiling only at a pipeline's first draw. The world is ready then;
+`pipeline.rehearseRest({ pace })` does the same for everything out of view until it goes on screen.
+
+**Building beside a running game.** Write long work once, as a generator that yields the name of each piece it has done
+(`Steps<T>`, `core/steps`), and run it either way: `allAtOnce(steps)` behind a loading screen, or
+`await inSteps(steps, rest)`, which calls `rest(name)` after each piece and waits if it gets a promise back.
+
+```ts
+const pacer = new FramePacer({ share: 0.3 });
+const rest = (done: string) => (pacer.hasTime ? undefined : pacer.next().then(() => {}));
+await pacer.next();
+const city = await inSteps(MapCityBuilder.build(scene, map, collision, opts), rest);
+```
+
+`pacer.hasTime` says whether the step under way has some of its time left, so pieces of a millisecond cost no frame
+each. The large builders come in both forms: `GameSky.build`, `MapCityBuilder.build`, `PropInstancer.build`, `FoliageField.build`,
+`mountainReliefSteps`, `kerbSteps`, `finishBuildingSteps`, `foliageTileSteps`. `VehicleGlbLibrary.load(…, { rest })` and
+`PropInstancer.upgradeFromGlb(urls, rest)` take their models in the same way. Keep a piece under a few milliseconds, and
+keep what it makes out of the running game until the last one is done: another build may run between two of them.
 
 Why not `renderer.compileAsync(scene, camera)`: in three r186 it skips invisible and frustum-culled objects, compiles
 for the canvas's render context while the game draws into the post chain's targets, and never reaches the shadow and
@@ -1953,6 +2043,13 @@ catch: objects or materials created after it runs (pool them, share materials), 
 those out. Also design out instance buffers that change size: an `InstancedMesh` whose `instanceMatrix` is swapped for
 a bigger one rebuilds its material (a compile) and, with motion blur on, crashes three r186's velocity path (it keeps a
 same-size copy of the old buffer); allocate instance buffers at their maximum capacity and vary `count`.
+
+Most of a load is spent building shaders on the main thread, and most of those builds are of instanced meshes: three
+builds one for each mesh. `GamePipeline` reuses the first one for every mesh that draws the same material alike, on both
+renderers, with motion vectors too. So keep materials shared, and give meshes that share one the same settings (shadows,
+colours or none). On WebGL 2 the matrices are then vertex attributes, 4 or with motion vectors 8 of the 16 many devices
+have; a shader with no room left is built once per mesh again. The normals pre-pass is built without lights.
+`?instanceTwins=0` turns the reuse off, and `=check` also builds every shader as three does and logs any difference.
 
 **Loading progress.** `LoadProgress` (core) folds weighted stages into one bar (`begin`, `set(id, fraction, detail)`,
 `finish`, `onChange`); `trackFetchProgress(progress, stage, filter)` counts the bytes three's loaders fetch;
@@ -2000,7 +2097,8 @@ compiles). Absolute times under SwiftShader mean nothing, but compiles after war
 do not depend on the GPU. `npm run bench:ci` runs a short Curbside benchmark on both backends (phone tier), plus one
 WebGPU `high`-tier pass (`--extra=webgpu:high:idle`: SSR, motion blur and the instancing velocity path, with a crowd
 surge that grows a character batch), and fails when play compiles a pipeline or builds a node material, rebuilds the
-chain, reports 0 draws or logs an error; CI runs it after the smoke test. Intervals in which the page was paused (tab
+chain, reports 0 draws or logs an error. CI runs the same, and at `high` City and Northridge on both backends, where
+`--load-builds` and `--load-pipelines` also limit what is built and compiled before the first measured frame. Intervals in which the page was paused (tab
 hidden; or a ≥ 5 s gap with no main-thread or compile work, `isPausedInterval`) are left out of every number and
 reported as `paused (tab hidden) N s` (`paused`, `trustworthy: false` in the JSON).
 
@@ -2293,11 +2391,13 @@ its draw and triangle budget without mid-game reallocations. Compiled snippet: [
   licence, and source or generator script. `npm test` fails if any asset is undocumented or any backticked asset path
   does not exist.
 - **`bench:ci` budgets (`scripts/bench.mjs` + `BenchScenarioRunner`):** `npm run bench:ci` runs Curbside across
-  `idle`, `combat`, `chase`, `fpview`, `hoodview`, `chaseview`, and `fpboom` on `phone` (WebGPU + WebGL 2) plus
+  `idle`, `combat`, `chase`, `fpview`, `hoodview`, `chaseview`, `fpboom` and `eventview` on `phone` (WebGPU + WebGL 2) plus
   `webgpu:high:idle`, enforcing:
   - **Phone draw budget:** `<= 165` draws (`--draw-budget=165`).
   - **Phone triangle budget:** `<= 310,000` tris (`--tri-budget=310000`).
   - **Zero mid-game compiles:** `0` pipelines, `0` node builds, `0` post rebuilds after warm-up (`--budget=0`).
+  - **What a load builds** (at `high`, in CI): shaders written and pipelines compiled before the first measured frame
+    (`--load-builds`, `--load-pipelines`). Counts, so the same on a slow machine.
 - **Adding a scenario:** Define a `BenchScenarioDef<Ctx>` (`name`, `duration`, `setup`, `steps`, `update`, `teardown`),
   register it with `BenchScenarioRunner`, and include its name in `--scenarios=...` in `package.json`. Compiled
   snippet: [`tests/docs/perfAndBench.ts`](../tests/docs/perfAndBench.ts).

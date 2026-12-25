@@ -806,6 +806,31 @@ describe('edge cases', () => {
     wild.dispose();
   });
 
+  it('wildlife with nowhere to stand waits out of sight behind, not on the road ahead', () => {
+    const wild = new WildlifeHerdSystem(new THREE.Scene(), RoadGraph.createGrid({ cols: 2, rows: 2 }), true, { species: TEST_SPECIES, stands: () => false });
+    for (const yaw of [0, Math.PI, Math.PI / 2]) {
+      const player = { x: 1000, z: 500, yaw, speed: 20, inCar: true };
+      for (let i = 0; i < 5; i++) wild.update(0.016, 12, 0, player, () => 0);
+      for (const a of wild.animals) expect(Math.hypot(a.x - player.x, a.z - player.z)).toBeGreaterThan(300);
+    }
+    wild.dispose();
+  });
+
+  it('wildlife already where it may not stand can walk off, and does not come back', () => {
+    const wild = new WildlifeHerdSystem(new THREE.Scene(), RoadGraph.createGrid({ cols: 2, rows: 2 }), true, { species: TEST_SPECIES, stands: (x) => Math.abs(x) > 6 });
+    const a = wild.animals.find((w) => w.y === 0)!;
+    Object.assign(a, { x: 0, z: 40, mode: 'flee', timer: 4, awayX: 1, awayZ: 0 });
+    const player = { x: -20, z: 0, yaw: 0, speed: 0, inCar: true };
+    let left = false;
+    for (let i = 0; i < 1200; i++) {
+      wild.update(0.05, 12, 0, player, () => 0);
+      left ||= Math.abs(a.x) > 6;
+      if (left) expect(Math.abs(a.x)).toBeGreaterThan(6);
+    }
+    expect(left).toBe(true);
+    wild.dispose();
+  });
+
   it('VehicleGlbLibrary.load degrades to an empty library on 404 (typed error with strict)', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockRejectedValue(new Error('404 Not Found'));

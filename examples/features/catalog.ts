@@ -226,7 +226,7 @@ steam.update(dt, camera.position.x, camera.position.z, night, { windX: 0.9, wind
       ['Sky dome', '1 draw, written before the scene with no depth. Its sky-view LUT (128×64, half float) is re-baked on the CPU and uploaded only when the sun moves (atmosphere.ts: TRANS_W/SKY_W)'],
       ['Night sky', 'stars, planets, comets and meteors: one draw each, drawn just after the dome (nightSky.ts). The moon is part of the dome shader'],
       ['Clouds', 'ray-marched in the post chain on Medium and above (one ray per 4×4 block per frame, 2×2 near the deck). 64³ shape and 32³ detail RGBA8 3D noise textures. Phone tier: flat clouds; Low: none (GUIDE §2.4)'],
-      ['Ambient light', 'a PMREM cube bake each time the sun moves more than 2° (<code>envRefreshDegrees</code>), so a fast time-lapse re-bakes often (GUIDE §2.4)'],
+      ['Ambient light', 'a PMREM cube bake each time the sun moves more than 2° (<code>envRefreshDegrees</code>), spread over some 15 frames (GUIDE §2.4)'],
       ['Shadows', 'one camera-centred sun/moon shadow map, 2048² (1024² on Phone and Low)'],
       ['Contrails', '3 draws (trails, heads, aircraft), at most 32 trails. Trail bodies age on the GPU; the CPU builds only the heads, 0.15 ms a frame for a full sky (GUIDE, 6.19)'],
       ['Lightning', '1 draw; up to 3 bolts at once, 12 polylines each (lightning.ts). Under volumetric clouds, while a bolt is lit, 1 more draw of its part below the cloud base into a full-res RGBA16F texture, added back over the clouds'],

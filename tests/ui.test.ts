@@ -1,10 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   SaveStore,
   computeStickAxes,
   DebugDiagnostics,
 } from '../src/index';
 import {
+  MinimapRadar,
+  RoadGraph,
   projectToRadar,
   worldToMapPixel,
   mapPixelToWorld,
@@ -60,6 +62,28 @@ describe('Fresnel Engine v0.8.0 — SaveStore & MinimapRadar projection', () => 
     const aheadEast = projectToRadar(50, 0, 0, 0, Math.PI * 0.5, 100, 80, true);
     expect(aheadEast.px).toBeCloseTo(80, 4);
     expect(aheadEast.py).toBeCloseTo(40, 4);
+  });
+
+  it('draws the water it is given under the roads', () => {
+    const drawn: string[] = [];
+    const canvas = () => ({
+      width: 0, height: 0, style: {},
+      getContext: () => new Proxy({ fillStyle: '', strokeStyle: '' }, {
+        get: (c, k: 'fillStyle') => k === 'fillStyle' ? c[k] : () => { if (String(k) === 'fill') drawn.push(`fill ${c.fillStyle}`); if (String(k) === 'stroke') drawn.push('road'); },
+      }),
+    });
+    vi.stubGlobal('document', { createElement: canvas });
+    try {
+      const graph = new RoadGraph();
+      graph.addEdge(graph.addNode(0, 0).id, graph.addNode(100, 0).id);
+      const theme = { water: 'blue', roadEdge: 'transparent' };
+      new MinimapRadar(graph, { theme });
+      expect(drawn).toEqual(['road']);
+      new MinimapRadar(graph, { theme, water: [[[10, 10], [40, 10], [40, 40]]] });
+      expect(drawn).toEqual(['road', 'fill blue', 'road']);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('computes clamped analog joystick axes with deadzone in TouchControls', () => {
@@ -120,6 +144,23 @@ describe('Fresnel Engine v0.8.0 — SaveStore & MinimapRadar projection', () => 
     dbg.clear();
     expect(dbg.errorCount).toBe(0);
     dbg.dispose();
+  });
+
+  it('asks a WebGL context about its GPU once, however many games run on it', () => {
+    let asked = 0;
+    const gl = { getExtension: () => null, getParameter: () => (asked++, 'MockGPU'), VENDOR: 1, RENDERER: 2, MAX_TEXTURE_SIZE: 3 };
+    const pipeline = {
+      tier: 'phone', stats: {},
+      renderer: { domElement: {}, info: { memory: {} }, backend: { isWebGLBackend: true, gl } },
+    } as unknown as DiagnosticsPipeline;
+    const open = () => new DebugDiagnostics({ appName: 'Test', version: '1.0.0', pipeline });
+    open().dispose();
+    const first = asked;
+    const again = open();
+    expect(first).toBeGreaterThan(0);
+    expect(asked).toBe(first);
+    expect(again.buildReport()).toContain('gpu: MockGPU');
+    again.dispose();
   });
 
   it('generates valid mipmapped PBR sets for every Curbside urban surface & material', () => {

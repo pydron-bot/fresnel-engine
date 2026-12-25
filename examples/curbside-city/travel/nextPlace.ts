@@ -1,0 +1,364 @@
+/**
+ * The next place, got ready while the player is still on the way to it: a whole session of its map (`game.ts`),
+ * booted on a page of its own (`standbyPage.ts`) and in a world of its own on the same renderer
+ * (`GamePipeline.fork`), in slices between the frames of the one being played (`FramePacer`). When it is
+ * {@link NextPlace.ready}, the page can put it on screen between two frames (`main.ts`); should they turn back,
+ * {@link NextPlace.drop} lets it go.
+ */
+import { FramePacer } from '../../../src/index';
+import type { FreedWorld, GamePipeline } from '../../../src/webgpu';
+import { endMapAssets } from '../pageAssets';
+import { BootTimer } from '../bootTimings';
+import type { CurbsideHost, CurbsideSession } from '../game';
+import type { StandbyPage } from '../standbyPage';
+import type { Arrival } from './carry';
+import type { Need } from './stretch';
+
+/** The part of each frame that goes to it, while there is time, when it is needed soon, and when they wait for it. */
+const SHARE: Record<Need, number> = { ahead: 0.3, soon: 0.55, now: 0.8 };
+
+/** A waiting place's sky is lit again after this much of the day, hours (about 5 degrees of the sun). */
+const SKY_HOURS = 0.33;
+
+/** A piece of the boot worth a line in its record, ms: longer than a frame lasts. */
+const LONG_MS = 16;
+
+/** A boot's steps (`BootTimer.lap` in game.ts). */
+const BOOT_LAPS = 40;
+
+/** What the page gives every session alike. */
+export type PageServices = Pick<CurbsideHost, 'audio' | 'heard' | 'radio' | 'road' | 'switchMap'>;
+
+export class NextPlace {
+  readonly pacer: FramePacer;
+  pipeline: GamePipeline | null = null;
+  session: CurbsideSession | null = null;
+  state: 'preparing' | 'ready' | 'failed' | 'dropped' = 'preparing';
+  /** Settles when it is ready or never will be. */
+  readonly done: Promise<void>;
+  private readonly atLive: (() => void)[] = [];
+  private live = false;
+  private readonly since = performance.now();
+  private readonly timer: BootTimer;
+  /** How long it took to get ready, ms (0: not yet). */
+  readyInMs = 0;
+
+  constructor(
+    readonly map: string,
+    /** How they would come in by road, as things are now; null from the menu. */
+    private readonly arrival: (() => Arrival) | null,
+    private readonly page: StandbyPage,
+    search: string,
+    playing: GamePipeline,
+    services: PageServices,
+    boot: (host: CurbsideHost) => Promise<CurbsideSession>,
+    share = SHARE.ahead,
+  ) {
+    this.pacer = new FramePacer({ share, onStep: (ms) => this.stepDone(ms) });
+    page.onEnter = () => this.pacer.begin();
+    page.onLeave = () => this.pacer.pause();
+    page.inTurn = (fn) => this.inTurn(fn);
+    const timer = (this.timer = new BootTimer(map, 'ahead'));
+    timer.onDone = (what) => this.did(what);
+    // Let go of once it is forked: the session keeps this host, and with the last place's pipeline would keep that
+    // place, whose host kept the one before it, and so on for every place they have been to.
+    let source: GamePipeline | null = playing;
+    const host: CurbsideHost = {
+      ...services,
+      radio: this.whileLive(services.radio),
+      road: { ...services.road, prepare: (to, need) => this.live && services.road.prepare(to, need), forget: () => this.live && services.road.forget() },
+      skipTitle: true,
+      search,
+      timer: () => timer,
+      breathe: () => this.slice(),
+      rest: (done) => {
+        if (done) this.did(done);
+        if (!this.pacer.hasTime) return this.slice();
+        // (What follows is the session's, also where a promise brought it back here outside its page.)
+        page.enter();
+      },
+      wait: (p) => page.wait(p),
+      pace: (done) => this.pace(done),
+      whenLive: (fn) => (this.live ? fn() : void this.atLive.push(fn)),
+      pipeline: (scene, camera, opts) => {
+        const p = source!.fork(scene, camera, { bloomStrength: opts.bloomStrength, bloomThreshold: opts.bloomThreshold, toneMapNode: opts.toneMapNode, onFatal: opts.onFatal, onLost: opts.onLost });
+        source = null;
+        this.pipeline = p;
+        page.world = () => p.enterWorld();
+        return Promise.resolve(p);
+      },
+    };
+    this.done = this.run(host, boot, timer);
+  }
+
+  /** The frame that waits is drawn; on with the boot after it, in its own page. */
+  private async slice(): Promise<void> {
+    await this.page.wait(this.pacer.next());
+  }
+
+  /** A turn of the warm-up or the rehearsal, which says what it did with the last one. */
+  private pace(done?: string): Promise<number> {
+    if (done) this.did(done);
+    return this.pacer.next();
+  }
+
+  /**
+   * What a promise of the session's brings back (a model unpacked, a picture decoded) runs at once while the step
+   * under way has time, and otherwise when its turn comes: in the order they came, as many as fit in a frame.
+   */
+  private inTurn<T>(fn: () => T): T | Promise<T> {
+    if (this.live || (this.turnHead >= this.turns.length && this.pacer.hasTime)) return this.arrived(fn);
+    return new Promise<T>((resolve, reject) => {
+      this.turns.push(() => {
+        try {
+          resolve(this.arrived(fn));
+        } catch (e) {
+          reject(e);
+        }
+      });
+      if (!this.taking) void this.takeTurns();
+    });
+  }
+  private turns: ((() => void) | undefined)[] = [];
+  private turnHead = 0;
+  private taking = false;
+
+  /** Dequeue in O(1) amortized time, clearing drained slots so closures can be collected right away. */
+  private nextTurn(): (() => void) | undefined {
+    if (this.turnHead >= this.turns.length) return undefined;
+    const fn = this.turns[this.turnHead];
+    this.turns[this.turnHead++] = undefined;
+    if (this.turnHead >= this.turns.length) {
+      this.turns.length = 0;
+      this.turnHead = 0;
+    } else if (this.turnHead > 1024 && this.turnHead * 2 >= this.turns.length) {
+      this.turns = this.turns.slice(this.turnHead);
+      this.turnHead = 0;
+    }
+    return fn;
+  }
+
+  private async takeTurns(): Promise<void> {
+    this.taking = true;
+    try {
+      while (this.turnHead < this.turns.length && !this.live && !this.gone) {
+        const budget = await this.pacer.next();
+        const start = performance.now();
+        do {
+          const fn = this.nextTurn();
+          if (!fn) break;
+          fn();
+          await null;
+          // Count dequeue, await-null microtask, and enter/leave overhead against the frame budget.
+        } while (this.turnHead < this.turns.length && !this.live && !this.gone && this.pacer.hasTime && performance.now() - start < budget);
+      }
+    } finally {
+      this.taking = false;
+    }
+  }
+
+  private arrived<T>(fn: () => T): T {
+    this.tell(`after ${this.last}`);
+    try {
+      return fn();
+    } finally {
+      this.tell('what has arrived');
+    }
+  }
+
+  /** What the code has just done, since it last said so in this step (or since the step began). */
+  private did(what: string): void {
+    this.tell(what);
+    this.last = what;
+  }
+
+  private tell(what: string): void {
+    const ms = this.pacer.spent;
+    this.count(what, ms - this.told);
+    this.told = ms;
+  }
+  private told = 0;
+  private last = 'the start';
+  /** What the steps are for that say nothing themselves. */
+  private doing: string | null = null;
+
+  /** A step is over: what nobody has said a word about is known by what came before it. */
+  private stepDone(ms: number): void {
+    this.count(this.doing ?? `after ${this.last}`, ms - this.told);
+    this.told = 0;
+  }
+
+  private count(what: string, ms: number): void {
+    if (ms <= 0) return;
+    const was = this.work.get(what);
+    if (was) {
+      was.ms += ms;
+      was.most = Math.max(was.most, ms);
+      was.times++;
+    } else this.work.set(what, { ms, most: ms, times: 1 });
+  }
+  /** What the boot has spent its time on, by name: altogether, the longest single piece of it, and how many. */
+  readonly work = new Map<string, { ms: number; most: number; times: number }>();
+
+  /** The longest pieces, for the boot's record. */
+  private longPieces(): string {
+    return [...this.work].filter(([, w]) => w.most >= LONG_MS).sort((a, b) => b[1].most - a[1].most).slice(0, 12).map(([what, w]) => `${Math.round(w.most)} ms ${what}`).join(', ') || 'none';
+  }
+
+  private async run(host: CurbsideHost, boot: (host: CurbsideHost) => Promise<CurbsideSession>, timer: BootTimer): Promise<void> {
+    const { page, pacer } = this;
+    try {
+      await pacer.next();
+      if (this.gone) return;
+      page.enter();
+      const booted = boot(host);
+      page.leave();
+      const session = await booted;
+      page.leave();
+      if (this.gone) return;
+      this.session = session;
+      await session.ready;
+      page.leave();
+      // Its first frames, unseen: what its code does for the first time, it has done; and then what the GPU draws
+      // for the first time, with the player where they will come in.
+      const step = () => page.run(() => session.loop.step(performance.now()));
+      for (let i = 0; i < 3 && !this.gone; i++) {
+        await pacer.next();
+        step();
+        this.did('first frames');
+      }
+      if (this.gone) return;
+      const t = performance.now();
+      await this.stand(session);
+      if (this.gone) return;
+      this.doing = 'first draws';
+      await this.pipeline!.rehearse({ pace: () => pacer.next() });
+      if (this.gone) return;
+      this.standDown();
+      timer.add('rehearsal', performance.now() - t);
+      pacer.settle();
+      if (this.gone) return;
+      this.state = 'ready';
+      this.readyInMs = performance.now() - this.since;
+      timer.note('longest step', Math.round(pacer.stats.longestMs));
+      timer.note('work', Math.round(pacer.stats.totalMs));
+      timer.note('longest pieces', this.longPieces());
+      timer.finish();
+      this.doing = 'first draws out of view';
+      // What isn't in view there can wait for its turn till they come (the pacer stops then).
+      this.pipeline!.rehearseRest({ pace: () => pacer.next(), includeHidden: true })
+        .catch((e) => console.warn(`[Curbside] ${this.map}: not every pipeline could be drawn ahead:`, e))
+        .then(() => {
+          this.doing = 'keeping up with the day';
+          return this.keepUp(session);
+        });
+    } catch (e) {
+      page.leave();
+      if (this.gone) return;
+      console.error(`[Curbside] ${this.map} couldn't be got ready on the way:`, e);
+      this.release();
+      this.state = 'failed';
+    }
+  }
+
+  /** Ready, with the player where and when they would come in now, and the sky's light baked for that hour. */
+  private async stand(session: CurbsideSession): Promise<void> {
+    const { page, pacer } = this;
+    page.run(() => void (this.back = session.standAt(this.arrival && this.arrival())));
+    this.did('standing where they come in');
+    // (Two frames at the least: the camera and what follows it settle.)
+    for (let i = 0; (i < 2 || session.settling) && !this.gone && !this.live; i++) {
+      await pacer.next();
+      if (!this.gone && !this.live) page.run(() => session.loop.step(performance.now()));
+      this.did('settling frames');
+    }
+  }
+
+  /** Undoes {@link stand}, before anything is carried over. */
+  standDown(): void {
+    const { back } = this;
+    this.back = null;
+    if (back) this.page.run(back);
+  }
+  private back: (() => void) | null = null;
+
+  /** Day goes on while it waits by the road: now and then its sky is lit for the hour they would come in at. */
+  private async keepUp(session: CurbsideSession): Promise<void> {
+    if (!this.arrival) return;
+    let lit = this.arrival().hour;
+    while (!this.gone && !this.live) {
+      await this.pacer.next();
+      if (this.gone || this.live) return;
+      const { hour } = this.arrival();
+      if (Math.abs(hour - lit) < SKY_HOURS) continue;
+      lit = hour;
+      await this.stand(session);
+      if (!this.gone && !this.live) this.standDown();
+    }
+  }
+
+  private get gone(): boolean {
+    return this.state === 'dropped';
+  }
+
+  /** How far along it is, 0..1, by the steps of a boot. */
+  get progress(): number {
+    return this.ready ? 1 : Math.min(0.96, this.timer.laps / BOOT_LAPS);
+  }
+
+  get ready(): boolean {
+    return this.state === 'ready';
+  }
+
+  /** How much the player needs it by now. */
+  hurry(need: Need): void {
+    this.pacer.hurry(SHARE[need]);
+  }
+
+  /** On screen from here: what waited for it runs. (The page and the pipeline are the caller's to swap first.) */
+  goLive(): void {
+    this.live = true;
+    this.pacer.stop();
+    const rest = this.turns.slice(this.turnHead);
+    this.turns.length = 0;
+    this.turnHead = 0;
+    for (const fn of [...rest, ...this.atLive.splice(0)]) fn?.();
+  }
+
+  /** Not needed: stop where it is, and free what it made. */
+  drop(): FreedWorld | null {
+    if (this.live || this.state === 'dropped') return null;
+    this.state = 'dropped';
+    return this.release();
+  }
+
+  private release(): FreedWorld | null {
+    this.pacer.stop();
+    this.turns.length = 0;
+    this.turnHead = 0;
+    const { session } = this;
+    if (session) {
+      this.page.run(() => {
+        session.loop.stop();
+        session.disposeStorm?.();
+        session.disposeDetail?.();
+      });
+    }
+    this.page.drop();
+    this.session = null;
+    if (!this.pipeline) return null;
+    endMapAssets(this.pipeline);
+    return this.pipeline.retire();
+  }
+
+  /** `o`, whose calls do nothing (but tell: `get…`) until this place is on screen. */
+  private whileLive<T extends object>(o: T): T {
+    return new Proxy(o, {
+      get: (t, k) => {
+        const v = Reflect.get(t, k, t);
+        return typeof v === 'function' && !this.live && !String(k).startsWith('get') ? () => undefined : v;
+      },
+      set: (t, k, v) => !this.live || Reflect.set(t, k, v, t),
+    });
+  }
+}

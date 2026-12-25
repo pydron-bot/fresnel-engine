@@ -1,7 +1,7 @@
-// Curbside's recorded sounds: generate the takes (ElevenLabs), master them, and pack them into three files.
+// Curbside's recorded sounds: generate the takes (ElevenLabs), master them, and pack them into four files.
 //
 //   node scripts/audio/curbside-sounds.mjs generate [sfx|voices|ambient]   # only what isn't in the take folder yet
-//   node scripts/audio/curbside-sounds.mjs pack [sfx|voices|ambient]       # takes -> examples/public/assets/curbside/*.pack
+//   node scripts/audio/curbside-sounds.mjs pack [sfx|voices|ambient|resort] # takes -> examples/public/assets/curbside/*.pack (`resort` needs no takes)
 //
 // Name a pack to leave the others (and the credits their takes cost) alone.
 //
@@ -11,7 +11,8 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AMBIENT, SOUNDS, VOICES, voiceLines } from './curbside-sound-list.mjs';
+import { AMBIENT, RESORT, SOUNDS, VOICES, voiceLines } from './curbside-sound-list.mjs';
+import * as tunes from './curbside-tunes.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const takes = process.env.CURBSIDE_TAKES ?? join(root, '.takes');
@@ -20,7 +21,7 @@ const RATE = 44100;
 mkdirSync(takes, { recursive: true });
 
 const only = process.argv[3];
-if (only && !['sfx', 'voices', 'ambient'].includes(only)) throw Error('sfx | voices | ambient');
+if (only && !['sfx', 'voices', 'ambient', 'resort'].includes(only)) throw Error('sfx | voices | ambient | resort');
 const wanted = (name) => !only || only === name;
 
 const jobs = [];
@@ -200,6 +201,7 @@ function pack() {
   };
   if (wanted('sfx')) write('sfx.pack', soundsOf(SOUNDS));
   if (wanted('ambient')) write('ambient.pack', soundsOf(AMBIENT));
+  if (wanted('resort')) write('resort.pack', soundsOf(RESORT));
   if (!wanted('voices')) return;
   write(
     'voices.pack',
@@ -213,9 +215,9 @@ function pack() {
 function soundsOf(list) {
   const sfx = [];
   for (const [name, s] of Object.entries(list)) {
-    if (s.siren) {
-      const l = siren(s);
-      sfx.push({ name, data: encode(l.pcm, 48, 32000), loop: l.loop });
+    if (s.siren || s.tune) {
+      const l = s.tune ? padded(level(tunes[s.tune](), s.level)) : siren(s);
+      sfx.push({ name, data: encode(l.pcm, s.kbps ?? 48, 32000), loop: l.loop });
       continue;
     }
     for (let i = 0; i < (s.takes ?? 1); i++) {

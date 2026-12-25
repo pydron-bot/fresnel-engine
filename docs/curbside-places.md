@@ -26,12 +26,17 @@ eachPlace((p) => p.names.short);      // one field of every place, keyed by id
 2. Add the id to `PLACE_IDS` in `places/ids.ts`. The compiler now lists what is missing.
 3. Write `places/<id>.ts` with a `CurbsidePlace`, starting from the nearest existing one. `places/types.ts` says what each field does. Fields marked optional can wait.
 4. Import it in `places/index.ts` and add it to `PLACES`.
-5. Run `node examples/replay/extract-regions.mjs` so the replay page can draw its board.
-6. Put it on the world map: a line in `ATLAS_PLACES` and its roads in `ATLAS_ROADS` ([`ui/atlas.ts`](CURBSIDE_INTERFACE.md#places)).
-7. Run `npx vitest run tests/curbsidePlaces.test.ts tests/frontDoor1to1.test.ts`: they check the map for a place left out, and the spawns, contracts and roads out against the map.
-8. Play it on both renderers, at noon and at night: `?play=1&map=<id>&hour=12` and `&backend=webgl`.
+5. Join it to the others by road: add its links to `travel/links.ts` ([how](roadmap/curbside-travel.md#add-a-link)). Without one it can only be reached from the menu.
+6. Run `node examples/replay/extract-regions.mjs` so the replay page can draw its board.
+7. Put it on the world map: a line in `ATLAS_PLACES` and its roads in `ATLAS_ROADS` ([`ui/atlas.ts`](CURBSIDE_INTERFACE.md#places)).
+8. Run `npx vitest run tests/curbsidePlaces.test.ts tests/frontDoor1to1.test.ts`: they check the map for a place left out, and the spawns, contracts and roads out against the map.
+9. Play it on both renderers, at noon and at night: `?play=1&map=<id>&hour=12` and `&backend=webgl`.
 
 The Studio, the After Hours poster, the replay page and the save slots pick the new id up by themselves.
+
+## What happens there
+
+`life.events` holds events only this place has. The town's own (`events/catalogue.ts`) come by themselves, each where it suits: `life.wild` brings bears and rockslides, `life.docks` the crane, `life.beachwear` the sea. [How to write one](curbside-events.md#add-one-to-a-place).
 
 ## What grows there
 
@@ -40,11 +45,13 @@ The Studio, the After Hours poster, the replay page and the save slots pick the 
 | Field | Plants |
 |---|---|
 | `standIns` | What stands for each plant kind in the map file and the country's woods. The colliders stay the map's. Kinds not named keep their models. |
-| `woods` | Trees over a ground (`on`) or inside outlines (`inside`), so far apart, with gaps or clearings, clear of roads and walls. `under` adds ferns, boulders, logs and stumps between them. |
+| `tubs` | What grows in the map's planters, `raise` metres up, where the kit draws the tubs |
+| `woods` | Trees over a ground (`on`), inside outlines (`inside`) or on some of the map's surfaces by their ids (`surfaces`), so far apart, with gaps or clearings, clear of roads, walls and paths. On hills `slope` and `below` keep them off cliffs and peaks. `under` adds ferns, boulders, logs and stumps between them. |
 | `rows` | Trees along the kerbs of some road kinds, or down a median |
 | `beds` | Flowers in an outline, with a clipped hedge round it |
 | `gardens` | Shrubs and flowers along the walls of some lots, clear of the door |
 | `cover` | Grass, ferns and flowers, grown as they come near and never stored |
+| `wild` | Its woods go by the map's own grounds, so they are kept when someone edits the map |
 | `season`, `tone` | Leaf colour (autumn turns the broadleaves and larches, winter bares them) and how it sits in the place's palette |
 
 ```ts
@@ -91,7 +98,43 @@ Northridge at night, and under snow:
 
 These come from a software renderer, so they show how it looks and not how fast it is.
 
-The kinds are in `src/webgpu/foliage/foliageKinds.ts`. New trunks, boulders, logs and hedges get colliders, and keep clear of the map's bays, parked cars, telephones and job spots. `tests/curbsideFoliage.test.ts` fails if one lands there, in a road, a wall or the sea. On a map someone edited only `standIns` and `cover` grow: the rest is laid out for the published streets. A draw holds one kind at one distance, so keep a place to about eight kinds of tree and as many low plants: a phone has 165 draws for the whole game.
+The kinds are in `src/webgpu/foliage/foliageKinds.ts`. New trunks, boulders, logs and hedges get colliders, and keep clear of the map's bays, parked cars, telephones and job spots. `tests/curbsideFoliage.test.ts` fails if one lands there, in a road, a wall or the sea. On a map someone edited only `standIns` and `cover` grow, and `woods` when the place is `wild`: the rest is laid out for the published streets. A draw holds one kind at one distance, so keep a place to about eight kinds of tree and as many low plants: a phone has 165 draws for the whole game.
+
+## Paths and rangers
+
+A surface whose id starts with `trail-` is a footpath. List one side's points out and the other's back, as a ribbon. Trees keep off it, and by day hikers walk it from end to end (`trailLines` in `foliage/plan.ts`). `life.posts` says where rangers stand.
+
+## Hills
+
+A map with a `terrain` block has relief: Northpass runs from 6 m below its datum to 461 m above.
+
+```json
+"terrain": {
+  "cell": 16, "minX": -1392, "minZ": -1392, "cols": 175, "rows": 175,
+  "heights": [1840, 1852],
+  "spans": [{ "id": "arch-bridge", "from": [262, -418.6], "to": [398, -401], "width": 21 }],
+  "yards": [{ "x": -326, "z": 293, "rot": 0, "w": 52, "d": 32 }]
+}
+```
+
+`heights` is the rough land in decimetres, row by row. At load `island/terrain.ts` cuts the roads into it at a grade every car climbs, levels them at junctions, and flattens the ground under lots, pads and `yards`. A `span` is a stretch of road that leaves the ground: a bridge over it, or a tunnel under it when `y` gives the road's own heights.
+
+The simulation stays flat. Cars, people, traffic and collisions work in plan, as on every other map, and [`WorldLift`](GUIDE.md#hills-under-a-flat-game) raises what is drawn. Hills do two things to play: a slope pulls on a car's speed, and ground too steep to drive has walls along it.
+
+* Give a material that lies on the ground `userData.onGround = true`: it follows the bare land instead of the road's deck.
+* Give a material `userData.unlifted = true` when its shader puts vertices somewhere of its own (a billboard, the sky). Add `lift.liftNode(centre)` where it should still follow the land.
+* Give a material `userData.standsAt`, a node with the x and z of a thing's foot, when it holds things that must stay upright on a slope: `park.ts` does so for its cabins and signs.
+* Marks drawn on screen over the world go by `lift.at(x, z)`.
+
+### Hills that meet the sea
+
+With `"sea": true` the land also slopes down into the water, as in Palmera: a beach you walk down, a quay wall, canals. `heights` are then above the sea, which lies at 0. A road over a canal takes a `span` with a `rise`, m: the deck humps up that far in the middle and comes down level at both ends. Boats are drawn on the bare ground (`userData.onGround`) with their waterline at 0, because there the bare ground is the water.
+
+The Studio edits the roads, lots and props of such a map from above and keeps its `terrain` as it is. A new road is cut into the hills when the map loads.
+
+## Sounds
+
+`air.sound` picks the bed: a city, an island or the country. `air.haunts` adds what is always going on somewhere, each with its hours: a fair's `organ`, a `band`, tables full of people (`murmur`), a bar (`bar_music`). `reach` is how wide it is, so that you stand among the tables and not off to one side of them. `air.pack` names a sound pack only that place downloads. Palmera's organ waltz and beach band are written note by note in `scripts/audio/curbside-tunes.mjs`; `node scripts/audio/curbside-sounds.mjs pack resort` makes the pack again.
 
 ## Kits
 
@@ -103,3 +146,5 @@ kit: () => import('../sterling').then((m) => ({ parent, map, collision, authored
 ```
 
 `authored` is false on a map someone edited. Leave out anything tied to the published streets then. A kit must free everything it made in `dispose()`: maps change without a page load.
+
+A kit also gets the road `graph` and the coast's `field`. With `buildings: { kit: true }` it draws every building on the map itself and the game's own street fronts stay out: Palmera's hotels are made that way, in `resort/deco.ts`, from the lots' sizes, seeds and signs, so moving a lot in the Studio moves its hotel. `neon` hands back the signs that wet streets should mirror, where the ground is wet enough to do it, and how `bright` they are. `paved(x, z)` says where the kit laid paving, so that woods and grass keep off it.
