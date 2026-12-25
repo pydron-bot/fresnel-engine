@@ -97,7 +97,7 @@ async function project(context, make) {
   return { ...made, url: `${base}studio/shell.html?id=${made.id}&doc=${made.doc ?? ''}` };
 }
 /** A scene with one car, and a prefab of it placed twice: `Street`, `Car`. */
-const yard = async ({ project, editor }) => {
+const yard = async ({ editor }) => {
   const ids = {};
   await editor.edit('A yard', async (edit) => {
     const car = await edit.create('Car');
@@ -110,7 +110,6 @@ const yard = async ({ project, editor }) => {
     street.set(ids.two, 'transform.position', [3, 0, 0]);
     ids.doc = street.id;
   });
-  void project;
   return ids;
 };
 const read = (me, id) =>

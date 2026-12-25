@@ -244,7 +244,8 @@ export class Components {
     if (this.issues.length) {
       const info = make('details');
       info.append(make('summary', this.issues.length === 1 ? '1 thing to look at' : this.issues.length + ' things to look at', 'warning'));
-      for (const issue of this.issues.slice(0, 20)) info.append(button(issue.text, () => this.visit(issue.document, undefined, issue.entity), '', 'issue'));
+      for (const { text, document, entity } of this.issues.slice(0, 20))
+        info.append(button(text, () => this.visit(document, undefined, entity), '', 'issue'));
       if (this.issues.length > 20) info.append(make('p', 'And ' + (this.issues.length - 20) + ' more.'));
       panel.append(info);
     }
@@ -271,10 +272,17 @@ export class Components {
       panel.append(make('strong', (variant ? 'Variant' : 'Instance') + ' · ' + (source ?? 'Missing prefab')));
       if (missing) {
         const name = prefabName(this.project, instance);
-        panel.append(make('p', (name ? '“' + name + '” is' : 'Its prefab is') + ' no longer in the project. What was changed here is kept.', 'warning'));
+        const gone = (name ? '“' + name + '”' : 'Its prefab') + ' is no longer in the project.';
+        panel.append(make('p', gone + ' What was changed here is kept.', 'warning'));
         const actions = line();
         if (this.lost.has(missing))
-          actions.append(button('Bring it back', () => this.step('Bring back ' + (name || 'prefab'), async (edit) => void (await edit.draft.bringBack(missing)))));
+          actions.append(
+            button('Bring it back', () =>
+              this.step('Bring back ' + (name || 'prefab'), async (edit) => {
+                await edit.draft.bringBack(missing);
+              }),
+            ),
+          );
         const files = make('a', 'Mend in project files', 'subtle');
         files.href = './project.html?id=' + this.project.id;
         actions.append(files);
@@ -313,7 +321,9 @@ export class Components {
     if (path !== top) panel.append(make('strong', entity.name));
     else if (!instance) panel.append(textField('Entity name', entity.name, (name) => this.edit('Rename entity', (d) => d.rename(path, name))));
     else {
-      const field = textField('Local name', instance.name ?? '', (name) => this.edit(name ? 'Rename entity' : 'Use the prefab’s name', (d) => d.rename(path, name || null)));
+      const field = textField('Local name', instance.name ?? '', (name) =>
+        this.edit(name ? 'Rename entity' : 'Use the prefab’s name', (d) => d.rename(path, name || null)),
+      );
       field.querySelector('input')!.placeholder = instance.name ? 'As in the prefab' : entity.name;
       panel.append(field);
     }

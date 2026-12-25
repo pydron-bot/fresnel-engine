@@ -311,7 +311,8 @@ async function boot() {
       if (![label(n), n.id].join(' ').toLowerCase().includes(needle)) continue;
       const b = make('button', label(n));
       const { instance } = n as Item;
-      const icon = make('span', instance === 'missing' ? '!' : instance ? '◈' : (n as Item).drive ? '◉' : n.group ? '▾' : n.light ? '☼' : n.model ? '◆' : '◇');
+      const kind = (n as Item).drive ? '◉' : n.group ? '▾' : n.light ? '☼' : n.model ? '◆' : '◇';
+      const icon = make('span', instance === 'missing' ? '!' : instance ? '◈' : kind);
       icon.ariaHidden = 'true';
       if (instance) b.title = instance === 'missing' ? 'Its prefab is missing' : 'Instance of a prefab';
       if (instance === 'missing') b.classList.add('warning');
@@ -488,9 +489,11 @@ async function boot() {
       for (const go of released.splice(0)) go();
     });
   };
-  window.addEventListener('pointerdown', () => (pressed = true), { capture: true });
+  window.addEventListener('pointerdown', (e) => (pressed = e.button === 0), { capture: true });
   for (const type of ['pointerup', 'pointercancel', 'dragend']) window.addEventListener(type, release, { capture: true });
   window.addEventListener('blur', release);
+  // The list of a select may keep the release to itself.
+  window.addEventListener('change', (e) => e.target instanceof HTMLSelectElement && release(), { capture: true });
   window.addEventListener('pointermove', (e) => !e.buttons && release(), { capture: true });
   /** When nobody holds a button or drags. */
   const calm = () => (pressed ? new Promise<void>((go) => released.push(go)) : undefined);
@@ -537,7 +540,12 @@ async function boot() {
     const focused = document.activeElement;
     layout = next;
     el('unread').hidden = !unread;
-    if (unread) el('unread').replaceChildren(make('h1', m.documents[current].name + ' can’t be shown'), make('p', unread), make('p', 'It is kept as it is. Undo, or choose another document.'));
+    if (unread)
+      el('unread').replaceChildren(
+        make('h1', m.documents[current].name + ' can’t be shown'),
+        make('p', unread),
+        make('p', 'It is kept as it is. Undo, or choose another document.'),
+      );
     if (changed) {
       multi = false;
       multiple.setAttribute('aria-pressed', 'false');
