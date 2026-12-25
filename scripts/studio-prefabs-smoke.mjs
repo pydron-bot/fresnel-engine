@@ -154,6 +154,36 @@ const cases = {
     assert.deepEqual([await me.value('Position X'), await me.value('Position Y'), await me.value('Position Z')], ['6', '1.5', '-2']);
   },
 
+  async 'what is typed goes into the document it was typed in, or says that it can’t'({ context }) {
+    const p = await project(context, yard), me = await hands(context, p.url), other = await hands(context, p.url);
+    await me.page.bringToFront();
+    await me.row('One');
+    await me.set('Body colour hex', 'FB2');
+    assert.equal(await me.value('Body colour hex'), '#ffbb22');
+    // On to another document while the field still has the focus.
+    await me.page.getByLabel('Grip', { exact: true }).fill('1.07');
+    await me.open('Car');
+    assert.equal(await me.value('Grip'), '1');
+    await me.open('Street');
+    await me.row('One');
+    assert.equal(await me.value('Grip'), '1.07');
+    // The document goes away under somebody's hands.
+    await me.open('Car');
+    await me.page.getByLabel('Grip', { exact: true }).fill('1.2');
+    await other.page.evaluate(
+      async ([engine, project, id]) => {
+        const { IndexedProjectBackend } = await import('/@fs' + engine);
+        const { workspaceStore } = await import('/studio/project/kinds.ts');
+        await (await workspaceStore(new IndexedProjectBackend()).open(project)).project.commit('Remove', (d) => d.remove(id));
+      },
+      [join(process.cwd(), 'src/experimental/index.ts'), p.id, p.car],
+    );
+    await me.page.getByText('“Car” was taken out of the project in another tab.').first().waitFor({ state: 'attached' });
+    await me.page.locator('#logs').getByText('That document is not in the project.').first().waitFor({ state: 'attached' });
+    await me.ready(true);
+    assert.equal(await me.page.locator('#docs option:checked').innerText(), 'Street');
+  },
+
   async 'a button pressed right after typing still answers'({ context }) {
     const p = await project(context, yard), me = await hands(context, p.url);
     await me.row('One');

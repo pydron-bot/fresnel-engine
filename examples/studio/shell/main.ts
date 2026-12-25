@@ -414,6 +414,7 @@ async function boot() {
       warn('This document is no longer in the project.');
       return;
     }
+    enter();
     drawer();
     if (!localKinds.includes(entry.kind)) {
       run(async () => {
@@ -497,6 +498,7 @@ async function boot() {
   window.addEventListener('pointermove', (e) => !e.buttons && release(), { capture: true });
   /** When nobody holds a button or drags. */
   const calm = () => (pressed ? new Promise<void>((go) => released.push(go)) : undefined);
+  let knownBroken = new Set<string>();
   async function draw() {
     await calm();
     const m = p.manifest;
@@ -517,7 +519,11 @@ async function boot() {
     if (!local.some(([id]) => id === current)) current = local[0]?.[0] ?? '';
     const changed = lastId !== current;
     lastId = current;
-    docs.replaceChildren(...entries.map(([id, d]) => new Option(d.name, id)));
+    docs.replaceChildren(
+      ...entries
+        .sort(([, a], [, b]) => a.name.localeCompare(b.name, undefined, { numeric: true }))
+        .map(([id, d]) => new Option(d.name, id)),
+    );
     if (!current) docs.prepend(new Option('Select document', ''));
     docs.value = current;
     params.set('doc', current);
@@ -594,7 +600,10 @@ async function boot() {
       for (const n of all)
         if (n.model && !view.models.has(n.model)) log('Missing model · ' + label(n), n.id, 'error');
     }
-    for (const r of shelf.refs.filter(isBroken)) log('Broken reference · ' + r.name, undefined, 'warning');
+    // Once, not again with every change that leaves it as it is.
+    const broken = new Set(shelf.refs.filter(isBroken).map((r) => r.name));
+    for (const name of broken) if (!knownBroken.has(name)) log('Broken reference · ' + name, undefined, 'warning');
+    knownBroken = broken;
     if (!hud) {
       tree();
       panel();
@@ -872,7 +881,15 @@ async function boot() {
       if (playing) {
         changedDuringPlay = true;
         warn('Changes in another tab will appear when you stop.');
-      } else run(() => p.refresh());
+      } else
+        run(async () => {
+          const open = p.manifest.documents[current];
+          await p.refresh();
+          if (!open || p.manifest.documents[current]) return;
+          const message = '“' + open.name + '” was taken out of the project in another tab.';
+          warn(message);
+          log(message, undefined, 'warning');
+        });
     }
   });
   document.addEventListener('visibilitychange', () => {

@@ -50,34 +50,45 @@ export class Components {
     this.editor = new EntityEditor(project, studioTypes);
   }
   async load(id: string) {
-    this.id = id;
     if (!id) {
-      this.last = '';
+      this.id = this.last = '';
       return;
     }
-    this.doc = await this.editor.read(id);
-    this.resolved = await this.editor.resolve(id);
-    this.issues = await issueLines(this.project, this.editor, this.resolved, id);
-    this.users = [...new Set((await this.project.references()).filter((r) => r.target === id && r.from && r.from !== id).map((r) => r.from!))];
-    this.removed.clear();
-    this.lost.clear();
-    const layout = entityLayout(this.resolved);
-    for (const [key, e] of Object.entries(this.doc.entities)) {
-      if (!isInstance(e)) continue;
-      const prefab = parseProjectRef(e.prefab)!.id;
-      const here = !!this.project.manifest.documents[prefab];
-      const node = nodes(layout).find((n) => n.id === key)!;
-      node.instance = here ? 'linked' : 'missing';
-      if (!here) node.name = e.name ?? prefabName(this.project, e) ?? node.name;
-      if (!here) {
-        if (await this.project.lost(prefab)) this.lost.add(prefab);
-        continue;
+    const { project, editor } = this;
+    const doc = await editor.read(id);
+    const resolved = await editor.resolve(id);
+    const issues = await issueLines(project, editor, resolved, id);
+    const users = new Set((await project.references()).filter((r) => r.target === id && r.from && r.from !== id).map((r) => r.from!));
+    const layout = entityLayout(resolved);
+    const items = new Map(nodes(layout).map((n) => [n.id, n]));
+    const instances = Object.entries(doc.entities).flatMap(([key, e]) => (isInstance(e) ? [{ key, e, prefab: parseProjectRef(e.prefab)!.id }] : []));
+    const removed = new Map<string, string>(), lost = new Set<string>();
+    for (const prefab of new Set(instances.map((i) => i.prefab))) {
+      const here = !!project.manifest.documents[prefab];
+      if (!here && (await project.lost(prefab))) lost.add(prefab);
+      let names: Map<string, string> | undefined;
+      for (const { key, e } of instances.filter((i) => i.prefab === prefab)) {
+        const node = items.get(key)!;
+        node.instance = here ? 'linked' : 'missing';
+        if (!here) {
+          node.name = e.name ?? prefabName(project, e) ?? node.name;
+          continue;
+        }
+        for (const [path, c] of Object.entries(e.changes)) {
+          if (!c.removed) continue;
+          names ??= new Map((await editor.resolve(prefab).catch(() => undefined))?.entities.map((x) => [x.path, x.name]));
+          removed.set(key + '/' + path, names.get(path) ?? 'A part that is gone');
+        }
       }
-      const out = Object.keys(e.changes).filter((k) => e.changes[k].removed);
-      if (!out.length) continue;
-      const names = new Map((await this.editor.resolve(prefab).catch(() => undefined))?.entities.map((x) => [x.path, x.name]));
-      for (const k of out) this.removed.set(key + '/' + k, names.get(k) ?? 'A part that is gone');
     }
+    // All at once: until here the inspector still shows, and edits, the document before.
+    this.id = id;
+    this.doc = doc;
+    this.resolved = resolved;
+    this.issues = issues;
+    this.users = [...users];
+    this.removed = removed;
+    this.lost = lost;
     return layout;
   }
 
@@ -85,14 +96,17 @@ export class Components {
     this.run(async () => {
       const target: Target = {};
       const result = await this.editor.edit(title, (edit) => change(edit, target));
-      if (result.conflicts.length) this.warn('Both versions saved. Open project files to review the copies.');
-      else this.update(target);
+      if (result.conflicts.length) {
+        const message = 'Both versions saved. Open project files to review the copies.';
+        this.warn(message);
+        this.log(message, undefined, 'warning');
+      } else this.update(target);
       if (result.changed) this.log(title, target.select);
       for (const note of result.notes) this.log(note, undefined, 'warning');
     });
   }
-  private edit(title: string, change: (d: EntitiesEdit, t: Target) => void | Promise<void>) {
-    const id = this.id;
+  /** `id`: the document to change, for a field that may outlast its place on the screen. */
+  private edit(title: string, change: (d: EntitiesEdit, t: Target) => void | Promise<void>, id = this.id) {
     this.step(title, (edit, target) => change(edit.open(id), target));
   }
   async create(sample: boolean) {
@@ -173,14 +187,12 @@ export class Components {
       t.select = doc.add(name, { parent, components: { ...parts, transform: x ? { position: [x, 0, 0] } : {} } });
     });
   }
-  private freeX(parent: string | null) {
-    const used = new Set(
-      this.resolved.entities
-        .filter((e) => e.parent === parent)
-        .map((e) => Number((e.components.transform?.position as number[])?.[0] ?? 0)),
-    );
-    let x = 0;
-    while (used.has(x)) x += 3;
+  /** An X coordinate with room beside the others under a parent, at one Z coordinate. The one asked for, if it is free. */
+  private freeX(parent: string | null, x = 0, z = 0) {
+    const others = this.resolved.entities
+      .filter((e) => e.parent === parent)
+      .map((e) => (e.components.transform?.position as number[] | undefined) ?? [0, 0, 0]);
+    while (others.some((p) => Math.abs(p[0] - x) < 2.5 && Math.abs(p[2] - z) < 4.5)) x += 3;
     return x;
   }
   async place(parent: string | null = this.defaultParent()) {
@@ -199,16 +211,16 @@ export class Components {
       this.warn('There is no other prefab to place here. Make one from an entity first.');
       return;
     }
+    options.sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
     const prefab = await choose('Place prefab', 'Choose a document with one root entity.', options);
     if (!prefab) return;
-    const x = this.freeX(parent);
-    const siblings = this.resolved.entities.filter((e) => e.parent === parent);
     this.edit('Place prefab', async (doc, t) => {
       const root = (await this.editor.resolve(prefab)).entities.find((e) => e.parent === null);
       if (!root) throw Error('The prefab needs a root entity.');
       t.select = doc.place(prefab, { parent });
       const p = (root.components.transform?.position as number[] | undefined) ?? [0, 0, 0];
-      if (siblings.some((e) => Number((e.components.transform?.position as number[])?.[0] ?? 0) === p[0])) {
+      const x = this.freeX(parent, p[0], p[2]);
+      if (x !== p[0]) {
         if (!root.components.transform) doc.addComponent(t.select, 'transform');
         doc.set(t.select, 'transform.position', [x, p[1], p[2]]);
       }
@@ -233,9 +245,10 @@ export class Components {
   }
 
   inspect(panel: HTMLElement, path?: string) {
-    const here = this.project.manifest.documents[this.id];
+    const { id } = this;
+    const here = this.project.manifest.documents[id];
     const entity = this.resolved.entities.find((e) => e.path === path);
-    const key = this.id + '/' + path;
+    const key = id + '/' + path;
     if (this.last !== key) {
       this.last = key;
       this.closed.clear();
@@ -319,12 +332,12 @@ export class Components {
         }
     }
     if (path !== top) panel.append(make('strong', entity.name));
-    else if (!instance) panel.append(textField('Entity name', entity.name, (name) => this.edit('Rename entity', (d) => d.rename(path, name))));
+    else if (!instance) panel.append(textField('Entity name', entity.name, (name) => this.edit('Rename entity', (d) => d.rename(path, name), id)));
     else {
       const field = textField('Local name', instance.name ?? '', (name) =>
-        this.edit(name ? 'Rename entity' : 'Use the prefab’s name', (d) => d.rename(path, name || null)),
+        this.edit(name ? 'Rename entity' : 'Use the prefab’s name', (d) => d.rename(path, name || null), id),
       );
-      field.querySelector('input')!.placeholder = instance.name ? 'As in the prefab' : entity.name;
+      field.querySelector('input')!.placeholder = instance.name ? 'As in the prefab' : missing ? (prefabName(this.project, instance) ?? entity.name) : entity.name;
       panel.append(field);
     }
     const actions = line();
@@ -351,7 +364,7 @@ export class Components {
       this.resolved.issues.filter((i) => i.kind === 'unknown-component' && i.at.startsWith(path + ': ')).map((i) => i.at.slice(path.length + 2)),
       change,
       instance ? (source ?? 'Missing prefab') : '',
-      (title, change) => this.edit(title, change),
+      (title, change) => this.edit(title, change, id),
       this.closed,
     );
     panel.append(

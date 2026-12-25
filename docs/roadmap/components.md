@@ -18,7 +18,7 @@ Open the [Studio workspace](studio-shell.md) to edit these documents. The core A
 
 Choose **Component scene** in the new document menu. Use **＋** in the tree to add a vehicle, block or empty entity. **Add child** puts a part under the selection. Positions are in metres relative to the parent. A root at zero rests on the ground. Enter coordinates directly or focus the canvas and move the selection with arrow keys. **Add component** offers the components the entity can still take.
 
-**Make prefab** moves the selection and its children to a file in `Prefabs/` and leaves a linked instance. Where the selection stood stays with the instance, and the prefab starts at zero. **Place prefab** offers other documents with one root, except those that already hold this one. A second placement on the same X coordinate starts in a free slot. Change its position in **Transform**. **Make variant** makes a prefab out of an instance, including the changes on that instance. **Unpack** detaches it one level. A prefab should keep one root, so new parts added inside a prefab file, or in a scene that is placed elsewhere, start as children.
+**Make prefab** moves the selection and its children to a file in `Prefabs/` and leaves a linked instance. Where the selection stood stays with the instance, and the prefab starts at zero. **Place prefab** offers other documents with one root, except those that already hold this one. It stands where the prefab says, or beside what is already there. Change its position in **Transform**. **Make variant** makes a prefab out of an instance, including the changes on that instance. **Unpack** detaches it one level. A prefab should keep one root, so new parts added inside a prefab file, or in a scene that is placed elsewhere, start as children.
 
 The inspector shows defaults and limits beside each control. Apply or revert an inherited field separately. A locally added or removed component moves as one change. A removed inherited child can be restored or its removal applied from the instance root. Local names are labels on the placement. Clear one to use the prefab's name again. Rename the source to change the names of placements without local labels.
 
@@ -28,7 +28,7 @@ The tree marks an instance with **◈** and one without its prefab with **!**. *
 
 - **A deleted prefab that is still in use.** The instance is empty and keeps what was changed in it. **Bring it back** works while a step that can be undone still has it. Project files also offers another prefab in its place.
 - **A component this Studio doesn't know.** It is named and kept, also through **Make prefab** and **Unpack**. **Unpack** is refused when an instance changes a field of such a component.
-- **A document with a newer version of a component.** It isn't shown and can't be edited. The rest of the project works.
+- **A document with a newer version of a component.** It isn't shown and can't be edited. The rest of the project works, but **Make prefab** and **Unpack** are refused for what that document has an instance of.
 - **A prefab inside itself.** It can't be made in one tab. Two tabs or a merged file can make one together. Everything in it stays editable, so delete one of the two.
 - **A page that closes.** What is typed in a field is entered when the page goes to the background, and kept in the field when another save or tab redraws the inspector.
 

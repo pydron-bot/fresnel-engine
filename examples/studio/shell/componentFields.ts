@@ -19,6 +19,9 @@ function display(v: Json): string {
   return String(v);
 }
 
+/** `#fb2` and `ffbb22` as `#ffbb22`. */
+const sixDigits = (hex: string) => '#' + hex.replace('#', '').toLowerCase().replace(/^(.)(.)(.)$/, '$1$1$2$2$3$3');
+
 /** The control and the limits beside it come from the same schema as the file check. */
 function control(f: Field, label: string, value: Json, write: (next: Next) => void) {
   if (f.kind === 'number') return numberField(label, Number(value), write, f.whole ? 1 : 0.01, f.min, f.max);
@@ -44,9 +47,11 @@ function control(f: Field, label: string, value: Json, write: (next: Next) => vo
     hex.value = String(value);
     hex.setAttribute('aria-label', label + ' hex');
     hex.maxLength = 7;
-    hex.pattern = '#[0-9A-Fa-f]{6}';
+    hex.pattern = '#?([0-9A-Fa-f]{3}){1,2}';
+    hex.title = 'Such as #ffbf24';
+    hex.required = true;
     hex.onchange = () => {
-      if (hex.reportValidity()) write(hex.value.toLowerCase());
+      if (hex.reportValidity()) write(sixDigits(hex.value));
       else hex.value = String(value);
     };
     hex.onkeydown = (e) => {
