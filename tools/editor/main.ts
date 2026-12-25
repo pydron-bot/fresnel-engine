@@ -1,3 +1,4 @@
+import { pierScene, framePier } from './pier';
 import { surfaceTool } from './surfaceTool';
 import { applyPoses } from './surfacePlacement';
 import { aimAt, sceneRows } from './sceneTools';
@@ -50,7 +51,8 @@ async function boot() {
   const signals = query.get('sample') === 'signals';
   const gateDemo = signals || query.get('sample') === 'gate';
   const wallSample = query.get('sample') === 'wall';
-  const slot = signals
+  const pier = query.get('sample') === 'pier';
+  const slot = pier ? 'pier-draft' : signals
     ? 'signals-draft'
     : baySample
       ? 'bay-draft'
@@ -68,6 +70,7 @@ async function boot() {
     (el('rain') as HTMLInputElement).value = String(Number(query.get('rain') ?? 0) * 100);
     el('bayPreview').hidden = false;
   }
+  if (pier) initial = pierScene();
   if (gateDemo) {
     const { gateSample, signalsSample } = await import('./gateSample');
     initial = signals ? signalsSample() : gateSample();
@@ -1455,7 +1458,10 @@ async function boot() {
       if (!e.persisted) observe.disconnect();
     });
     refresh();
-    if (baySample) {
+    if (pier) {
+      framePier(camera, orbit.target, canvas, () => history.read().nodes);
+      notify('Choose Surface to drop the crates onto the pier');
+    } else if (baySample) {
       assetBrowser();
       notify('Fresnel Bay · Edit the district, then Save & explore Bay');
     } else if (gateDemo) {

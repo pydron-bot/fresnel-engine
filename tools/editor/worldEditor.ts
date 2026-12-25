@@ -1,3 +1,4 @@
+import { pierWorld, framePier } from './pier';
 import { surfaceTool } from './surfaceTool';
 import { placeAcrossTiles } from './surfacePlacement';
 import { aimAt } from './sceneTools';
@@ -73,7 +74,7 @@ const mib = (b: number) => Math.round((b / 1048576) * 100) / 100;
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 /** World slots made by Import world or Save a copy. */
 const userSlot = (s: string) => /^w-[0-9a-z-]{4,40}$/.test(s);
-const BUILT_IN = ['sample', 'models', 'stress', 'imported'];
+const BUILT_IN = ['sample', 'models', 'stress', 'pier', 'imported'];
 
 /** A bottom sheet with large buttons: progress, confirmations and the World menu. One at a time. */
 interface SheetAction {
@@ -184,7 +185,7 @@ export async function startWorlds() {
       metrics.initialSaveMs = Math.round(created.report.ms);
     } else {
       const g0 = performance.now();
-      const s = which === 'stress' ? stressWorld(stressN) : sampleWorld();
+      const s = which === 'stress' ? stressWorld(stressN) : which === 'pier' ? pierWorld() : sampleWorld();
       metrics.generateMs = Math.round(performance.now() - g0);
       const created = await createWorld(store, s.name, s.tiles, s.spawn);
       metrics.initialSaveMs = Math.round(created.report.ms);
@@ -231,6 +232,8 @@ export async function startWorlds() {
   const [sx, sz] = doc.manifest.spawn;
   orbit.target.set(sx, 0, sz);
   camera.position.set(sx + 26, 30, sz + 34);
+  if (which === 'pier')
+    framePier(camera, orbit.target, canvas, () => [...doc.tiles.values()].flatMap(t => t.nodes), 20);
   orbit.update();
 
   // One catalog and one residency for the editor and Play: a model used by several tiles, or by
