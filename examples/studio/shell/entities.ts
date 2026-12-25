@@ -16,7 +16,7 @@ import { ask, button, choose, make } from '../project/sheet';
 import { line, textField } from './fields';
 import { componentFields } from './componentFields';
 import { park } from '../motion/sample';
-import { entityLayout } from './entityLayout';
+import { entityLayout, setSurfacePose } from './entityLayout';
 import { issueLines, prefabName, type IssueLine } from './entityIssues';
 import { movedPositions, nodes } from './document';
 
@@ -153,6 +153,13 @@ export class Components {
         t.document = (await edit.create(name, 'Scenes')).id;
         if (!edit.draft.manifest.entry) edit.draft.set({ entry: projectRef('entities', t.document) });
       }
+    });
+  }
+  placeOnSurface(poses: import('../../../src/experimental/surfaceSnap').SnapPose[]) {
+    const parents = new Map(this.resolved.entities.map(e => [e.path, e.parent]));
+    if (poses.some(p => this.missing(p.id) || !parents.has(p.id))) throw Error('Restore the missing prefab first.');
+    this.edit('Place on surface', (doc) => {
+      for (const pose of poses) setSurfacePose(doc, pose, parents.get(pose.id)!);
     });
   }
   move(ids: Set<string>, x: number, z: number) {

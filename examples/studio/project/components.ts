@@ -69,6 +69,13 @@ export const builtins = new ComponentTypes([
       yaw: field.number(0, { label: 'Heading', min: -360, max: 360, unit: '°' }),
     },
   }),
+  component('tilt', {
+    label: 'Surface tilt',
+    fields: {
+      pitch: field.number(0, { label: 'Pitch', min: -180, max: 180, unit: '°' }),
+      roll: field.number(0, { label: 'Roll', min: -180, max: 180, unit: '°' }),
+    },
+  }),
 ]);
 
 export const studioTypes = new ComponentTypes([...builtins, ...studioExtensions.map((e) => e.type)]);
@@ -98,16 +105,17 @@ export async function extractPrefab(doc: EntitiesEdit, path: string, name: strin
   const fields = [
     ['transform.position', [0, 0, 0]],
     ['transform.yaw', 0],
+    ['tilt.pitch', 0],
+    ['tilt.roll', 0],
   ] as const;
-  const placed = doc.has(path, 'transform');
-  const was = placed ? fields.map(([at]) => doc.field(path, at).value) : [];
+  const placed = fields.filter(([key]) => doc.has(path, key.split('.')[0]));
+  const was = placed.map(([at]) => doc.field(path, at).value);
   const variant = doc.isInstance(path);
   const prefab = await doc.extract(path, name);
-  if (placed)
-    fields.forEach(([at, zero], i) => {
-      if (variant) prefab.reset(path, at);
-      if (prefab.field(path, at).from === 'here') prefab.set(path, at, zero);
-      if (JSON.stringify(doc.field(path, at).value) !== JSON.stringify(was[i])) doc.set(path, at, was[i]);
-    });
+  placed.forEach(([at, zero], i) => {
+    if (variant) prefab.reset(path, at);
+    if (prefab.field(path, at).from === 'here') prefab.set(path, at, zero);
+    if (JSON.stringify(doc.field(path, at).value) !== JSON.stringify(was[i])) doc.set(path, at, was[i]);
+  });
   return prefab;
 }

@@ -11,7 +11,7 @@ interface Editor {
   terrain: () => Object3D[];
   selection: () => string[];
   choose: (ids: string[]) => void;
-  grid: () => number;
+  grid?: () => number;
   allowed: () => boolean;
   toggle: (on: boolean) => void;
   show: () => void;
@@ -57,12 +57,15 @@ export function surfaceTool(editor: Editor) {
       finish();
     }
   });
+  drop.dataset.hold = 'true';
   drop.title = 'Drop to surface (D)';
   const lean = flag('Lean'),
     together = flag('Group', 'Each'),
     edges = flag('Edges'),
     multi = flag('Multi'),
     once = flag('Free once');
+  const gridToggle = editor.grid ? undefined : flag('Grid');
+  const grid = editor.grid ?? (() => (gridToggle?.get() ? 0.25 : 0));
   panel.append(message);
   const raycaster = new Raycaster();
   type Drag = ReturnType<typeof placement> & {
@@ -153,7 +156,7 @@ export function surfaceTool(editor: Editor) {
         poses = snapSurface(index, {
           bodies,
           ray,
-          grid: editor.grid(),
+          grid: grid(),
           edges: edges.get() ? 0.14 : 0,
           lean: lean.get(),
           together: together.get(),
@@ -310,7 +313,7 @@ export function surfaceTool(editor: Editor) {
       e.stopImmediatePropagation();
       if (!drag && !begin()) return;
       const d = drag!;
-      const step = editor.grid() || 0.25;
+      const step = grid() || 0.25;
       d.offset.x += step * (Number(key === 'ArrowRight') - Number(key === 'ArrowLeft'));
       d.offset.z += step * (Number(key === 'ArrowDown') - Number(key === 'ArrowUp'));
       const from = new Vector3().setFromMatrixPosition(d.bodies[0].world).add(d.offset);

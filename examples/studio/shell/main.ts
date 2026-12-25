@@ -1,3 +1,5 @@
+import { surfaceTool } from '../../../tools/editor/surfaceTool';
+import { applyPoses } from '../../../tools/editor/surfacePlacement';
 import { cast } from '../motion/runtime';
 import { Components } from './entities';
 import { Designer } from './designer';
@@ -48,7 +50,7 @@ const canvas = el<HTMLCanvasElement>('canvas'),
   docs = el<HTMLSelectElement>('docs');
 const play = el<HTMLButtonElement>('play'),
   search = el<HTMLInputElement>('search');
-delegateTaps(document.body);
+delegateTaps(document.body, 'button:not([data-hold])');
 const missionKind = 'studio-mission';
 const localKinds = ['scene', 'world', 'hud', 'entities'];
 const narrow = matchMedia('(max-width:980px),(max-height:570px)');
@@ -234,6 +236,21 @@ async function boot() {
     warn,
     log,
   );
+  const surface = surfaceTool({
+    ...view.surface,
+    allowed: () => !!layout && !playing && !pending && !designer.active,
+    selection: () => [...selected],
+    choose(ids) {
+      selected = new Set(ids);
+      tree();
+      inspect();
+      view.mark(selected);
+    },
+    commit(poses) {
+      if (components.active) components.placeOnSurface(poses);
+      else edit('Place on surface', (d) => applyPoses(nodes(d), poses));
+    },
+  });
   function move(x: number, z: number) {
     if (components.active && layout) return components.move(new Set(selected), x, z);
     const ids = new Set(selected);
@@ -569,6 +586,8 @@ async function boot() {
     }
     await calm();
     const focused = document.activeElement;
+    if (changed || !next) surface.off();
+    else surface.cancel();
     layout = next;
     el('unread').hidden = !unread;
     if (unread)
@@ -584,6 +603,7 @@ async function boot() {
     multiple.hidden = !!hud || components.active;
     el('backend').hidden = !!hud;
     el('focus').hidden = !!hud;
+    el('surface').hidden = !layout || !!hud;
     el('add').setAttribute('aria-label', hud ? 'Add widget' : components.active ? 'Add entity' : 'Add object');
     if (changed) search.value = '';
     const restoreWidget =
@@ -701,6 +721,7 @@ async function boot() {
         liveCode.hidden=false;
       }
       drawer();
+      surface.off();
       playing = true;
       play.textContent = '■ Stop';
       document.body.classList.add('playing');

@@ -513,6 +513,14 @@ export async function viewport(
   }
   await renderer.setAnimationLoop(render);
   return {
+    surface: {
+      canvas,
+      camera,
+      items: () => view.surfaceItems().filter(({node}) => !(node as Item).visualOf),
+      terrain: () => view.terrainMeshes(),
+      show: highlight,
+      toggle: cancel,
+    },
     show,
     focus,
     mark,
