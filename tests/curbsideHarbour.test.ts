@@ -1,15 +1,19 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { BoatFleet, BOAT_SPECS } from '../examples/curbside-city/boats';
-import { Harbour, type HarbourInput, Helmsman, MOORINGS, pierHeight } from '../examples/curbside-city/harbour';
+import { Harbour, type HarbourInput, Helmsman, MOORINGS, pierHeight, piersOf } from '../examples/curbside-city/harbour';
 import { bakeMapField, islandBounds } from '../examples/curbside-city/island/islandGround';
 import { coastDistance, sandDistance } from '../examples/curbside-city/island/islandField';
 import { terrainSteps } from '../examples/curbside-city/island/terrain';
 import { HULLS, moorings } from '../examples/curbside-city/resort/layout';
 import { allAtOnce } from '../src/index';
 import { WorldLift } from '../src/world/worldLift';
+import { DECK_TOP } from '../examples/curbside-city/island/islandBuildings';
 import { graphFromMap } from '../examples/curbside-city/island/islandMap';
 import { planIslandLandmarks } from '../examples/curbside-city/island/islandModels';
+import { placeFor } from '../examples/curbside-city/places/index';
+import { decks } from '../examples/curbside-city/resort/shore';
+import { Mesher } from '../examples/curbside-city/resort/mesher';
 import { planSeaGames } from '../examples/curbside-city/seaGames';
 import { coastalSea } from '../examples/curbside-city/seaField';
 import type { CityMapFile } from '../src/world/cityMap';
@@ -22,7 +26,7 @@ const load = (id: string, relief = false) => {
     const lift = new WorldLift(allAtOnce(terrainSteps(map, graph, field))!);
     Object.assign(input, { raised: (x: number, z: number) => (coastDistance(field, x, z) < 0 ? lift.height(x, z) - lift.ground(x, z) : 0), berths: moorings(map).map(({ model, x, z, rot }) => ({ x, z, rot, w: HULLS[model][0], d: HULLS[model][1] })) } satisfies Partial<HarbourInput>);
   }
-  return { harbour: new Harbour(input), input: input as HarbourInput, clock, sea, field };
+  return { harbour: new Harbour(input), input: input as HarbourInput, clock, sea, map, graph, field };
 };
 
 describe.each(['city', 'lowkey', 'palmera', 'sterling', 'testlake'])('the harbour of %s', (id) => {
@@ -125,5 +129,32 @@ describe('the harbour of Palmera, whose piers and bridges stand high over the se
   it('still has its lanes, its race and its rescue', () => {
     expect(harbour.lanes(3).length).toBe(3);
     expect(planSeaGames(harbour)).not.toBeNull();
+  });
+});
+
+describe('whoever stands on a pier stands on its planks', () => {
+  const middle = (p: { x: number; z: number; rot: number; length: number }): [number, number] => [p.x + Math.sin(p.rot) * p.length * 0.6, p.z + Math.cos(p.rot) * p.length * 0.6];
+  it.each(['lowkey', 'sterling'] as const)('in %s, where the map builder draws them', (id) => {
+    const { map } = load(id), piers = piersOf(map, placeFor(id).buildings.deck);
+    expect(placeFor(id).buildings.kit).toBeFalsy();
+    expect(piers.length).toBeGreaterThan(4);
+    for (const p of piers) expect(pierHeight(piers, ...middle(p))).toBe(DECK_TOP);
+  });
+  it('in Palmera, where the resort’s kit draws them', () => {
+    const { map, graph, field } = load('palmera'), m = new Mesher(), piers = piersOf(map, placeFor('palmera').buildings.deck);
+    decks(m, { map, graph, field, land: { height: () => 0, ground: () => -3 } as never, detail: true }, []);
+    // The planks: what faces up along both edges of each deck.
+    let planks = 0;
+    for (const p of piers) {
+      const s = Math.sin(p.rot), c = Math.cos(p.rot), stood = pierHeight(piers, ...middle(p));
+      for (let i = 0; i < m.normal.length / 3; i++) {
+        if (m.normal[i * 3 + 1] < 0.99) continue;
+        const x = m.position[i * 3] - p.x, z = m.position[i * 3 + 2] - p.z, along = x * s + z * c, out = x * c - z * s;
+        if (Math.abs(Math.abs(out) - p.width / 2) > 1e-6 || along < -1e-6 || along > p.length + 1e-6) continue;
+        planks++;
+        expect(m.position[i * 3 + 1]).toBeCloseTo(stood, 6);
+      }
+    }
+    expect(planks).toBeGreaterThan(piers.length * 3);
   });
 });

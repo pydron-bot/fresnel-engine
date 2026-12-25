@@ -29,7 +29,8 @@ export interface HarbourInput {
    */
   raised?: (x: number, z: number) => number;
 }
-interface Pier { x: number; z: number; rot: number; length: number; width: number }
+/** `top`: how high its planks lie, if not where the map builder has them. */
+export interface Pier { x: number; z: number; rot: number; length: number; width: number; top?: number }
 
 /** Boats lie at most here on one map. */
 export const MOORINGS = 8;
@@ -38,11 +39,14 @@ const KINDS: readonly BoatKind[] = ['speedboat', 'rescue', 'jetski', 'fishing', 
 const CELL = 24;
 const LANE_DEPTH = 2.2;
 const LANE_CLEAR = 9;
+/** A map's piers as its place has them. */
+export const piersOf = (map: { piers?: unknown }, deck?: number): Pier[] => ((map.piers ?? []) as readonly Pier[]).map((p) => (deck === undefined ? { ...p } : { ...p, top: deck }));
+
 /** How high the planks of a pier lie at (x, z), m, with a step up where they begin; 0 beside them. */
 export function pierHeight(piers: readonly Pier[], x: number, z: number): number {
   for (const p of piers) {
     const s = Math.sin(p.rot), c = Math.cos(p.rot), along = (x - p.x) * s + (z - p.z) * c;
-    if (along > -1.7 && along < p.length && Math.abs((x - p.x) * c - (z - p.z) * s) <= p.width / 2) return DECK_TOP * Math.min(1, (along + 1.7) / 0.7);
+    if (along > -1.7 && along < p.length && Math.abs((x - p.x) * c - (z - p.z) * s) <= p.width / 2) return (p.top ?? DECK_TOP) * Math.min(1, (along + 1.7) / 0.7);
   }
   return 0;
 }
