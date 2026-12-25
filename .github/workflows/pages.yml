@@ -323,11 +323,9 @@ jobs:
           - name: webgpu 2
             run: npm run test:visual -- --backend=webgpu --shard=2/2 --skip=curbside-city-high,curbside-northridge-high
           - name: webgl 1
-            run: npm run test:visual -- --backend=webgl --shard=1/3 --skip=curbside-city-high,curbside-northridge-high
+            run: npm run test:visual -- --backend=webgl --shard=1/2 --skip=curbside-city-high,curbside-northridge-high
           - name: webgl 2
-            run: npm run test:visual -- --backend=webgl --shard=2/3 --skip=curbside-city-high,curbside-northridge-high
-          - name: webgl 3
-            run: npm run test:visual -- --backend=webgl --shard=3/3 --skip=curbside-city-high,curbside-northridge-high
+            run: npm run test:visual -- --backend=webgl --shard=2/2 --skip=curbside-city-high,curbside-northridge-high
           - name: webgpu city high
             run: npm run test:visual -- --backend=webgpu --only=curbside-city-high
           - name: webgpu northridge high

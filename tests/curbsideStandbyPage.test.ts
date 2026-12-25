@@ -140,6 +140,27 @@ describe('a page getting ready behind the one on screen', () => {
     expect(button.on.get('click')!.size).toBe(1);
   });
 
+  it('what waited its turn has had it: a few promises in the queue don\'t keep each other there', async () => {
+    const turns: (() => void)[] = [];
+    let taken = 0;
+    next.inTurn = (fn) => new Promise((done) => turns.push(() => done(fn())));
+    const seen: string[] = [];
+    // (The test runner waits for this function too: with the page in place, that would queue as well.)
+    await null;
+    next.enter();
+    for (const name of ['road', 'house', 'tree', 'lamp']) void Promise.resolve(name).then((n) => n.length).then((n) => seen.push(`${name} ${n}`));
+    // All in one task, with the page in place throughout, as a boot leaves it between two waits.
+    for (let i = 0; i < 200; i++) {
+      await null;
+      const turn = turns.shift();
+      if (turn) next.enter(), taken++, turn();
+      next.enter();
+    }
+    next.leave();
+    expect(seen).toEqual(['road 4', 'house 5', 'tree 4', 'lamp 4']);
+    expect(taken).toBe(8);
+  });
+
   it('the game on screen draws and counts in its own page, also when the next one stopped without a word', () => {
     const heard: string[] = [];
     const where = (what: string) => heard.push(`${what}:${p.win.curbsideDemo as string}`);
