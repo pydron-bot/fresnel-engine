@@ -84,6 +84,15 @@ try {
     const pack = await packLibrary(await snapshot(p.contents()), [police], version);
     await write(version + '.zip', contents(pack, [p.contents()]));
   }
+  const models = await teamStore().create('Workshop');
+  const bytes = (name) => new Uint8Array(readFileSync('examples/public/studio-samples/' + name + '.glb')).buffer;
+  let model;
+  await models.commit('Add', async (d) => {
+    model = await d.addAsset('model', 'Display', bytes('trail-windmill'), 'glb');
+  });
+  await write('old.zip', models.contents());
+  await models.commit('Replace', (d) => d.replaceAsset(model, bytes('rally'), 'glb'));
+  await write('new.zip', models.contents());
   studio = prod
     ? await preview({ configFile: 'vite.config.ts', preview: { host: '127.0.0.1', port: 0 } })
     : await createServer({
@@ -173,6 +182,20 @@ try {
     await exported('undo.zip', 'untouched.zip');
     console.log(phone ? 'Phone' : 'Desktop', 'trial, merge, compare restore point and undo agree with CLI');
     if (phone) {
+      await act('Teamwork');
+      await choose('Compare versions');
+      await archive('old.zip');
+      await archive('new.zip');
+      const show = page.getByRole('button', { name: 'Show model' });
+      await tap(show.first());
+      await tap(show.last());
+      await page.waitForFunction(
+        () =>
+          document.querySelectorAll('.teamPair img').length === 2 &&
+          [...document.querySelectorAll('.teamPair img')].every((i) => i.naturalWidth > 0),
+      );
+      await shot('models');
+      await act('Cancel');
       await open('east.zip');
       for (const version of ['1.0.0', '2.0.0']) {
         await act('Teamwork');

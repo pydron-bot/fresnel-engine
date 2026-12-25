@@ -94,6 +94,16 @@ function described(s: Snapshot, id: string) {
   }
   return item;
 }
+// The store derives the size and the checksum suffix from the bytes. Deciding on a model decides both.
+function metadata(entry?: ProjectAssetEntry) {
+  if (!entry) return;
+  const { bytes, ...meta } = entry;
+  const suffix = '-' + entry.hash.slice(0, 12);
+  const end = entry.path.lastIndexOf('.');
+  if (end >= suffix.length && entry.path.slice(end - suffix.length, end) === suffix)
+    meta.path = entry.path.slice(0, end - suffix.length) + ':hash' + entry.path.slice(end);
+  return meta;
+}
 export function compare(a: Snapshot, b: Snapshot) {
   const list = differences(settings(a.manifest), settings(b.manifest), 'Project', '/project');
   for (const id of documents(a, b)) {
@@ -114,12 +124,6 @@ export function compare(a: Snapshot, b: Snapshot) {
   for (const id of [...new Set([a, b].flatMap((d) => Object.keys(d.manifest.assets)))].sort()) {
     const left = a.manifest.assets[id],
       right = b.manifest.assets[id];
-    const metadata = (entry?: ProjectAssetEntry) => {
-      if (entry) {
-        const { bytes, ...rest } = entry;
-        return rest;
-      }
-    };
     differences(metadata(left), metadata(right), (right ?? left).name, '/assets/' + id, list);
   }
   return list;
@@ -203,20 +207,18 @@ export async function merge(
   }
   const ids = new Set(inputs.flatMap((p) => Object.keys(p.manifest.assets)));
   for (const id of [...ids].sort()) {
-    const [b, l, r] = inputs.map((p) => {
-      const value = p.manifest.assets[id];
-      if (value) {
-        const { bytes, ...meta } = value;
-        return meta;
-      }
-    });
+    const [b, l, r] = inputs.map((p) => metadata(p.manifest.assets[id]));
     const asset = join(b, l, r, (l ?? r ?? b)!.name, '/assets/' + id) as ProjectAssetEntry | undefined;
     if (!asset) {
       delete m.assets[id];
       continue;
     }
     const from = inputs.map((p) => p.manifest.assets[id]).find((x) => x?.hash === asset.hash)!;
-    m.assets[id] = { ...asset, bytes: from.bytes };
+    m.assets[id] = {
+      ...asset,
+      path: asset.path.replace(':hash', '-' + asset.hash.slice(0, 12)),
+      bytes: from.bytes,
+    };
   }
   m.missing = { ...ours.manifest.missing, ...theirs.manifest.missing };
   for (const id of Object.keys(m.missing)) if (m.assets[id] || m.documents[id]) delete m.missing[id];

@@ -180,3 +180,22 @@ it('asks before overwriting locally edited library content', async () => {
     upgrade.texts[police],
   );
 });
+
+import { windmill } from './helpers/projects';
+it('chooses bytes, their length and the derived filename together in one model decision', async () => {
+  const p = await teamStore().create('Models');
+  let id = '';
+  await p.commit('Add', async (d) => {
+    id = await d.addAsset('model', 'Building', windmill(), 'glb');
+  });
+  const a = await snapshot(p.contents());
+  await p.commit('Change', (d) => d.replaceAsset(id, windmill('Brick'), 'glb'));
+  const b = await snapshot(p.contents());
+  await p.commit('Change', (d) => d.replaceAsset(id, windmill('Glass'), 'glb'));
+  const c = await snapshot(p.contents());
+  const review = await merge(a, b, c, { ['/assets/' + id + '/hash']: 'theirs' });
+  expect(review.questions).toHaveLength(1);
+  expect(review.changes).toHaveLength(1);
+  expect(review.changes[0].message).toContain('Building was replaced');
+  expect(review.result.manifest.assets[id]).toEqual(c.manifest.assets[id]);
+});

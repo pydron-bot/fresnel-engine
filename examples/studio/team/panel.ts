@@ -53,7 +53,7 @@ async function compute(request: Request): Promise<Review & { ms: number }> {
   }
 }
 
-function values(change: Change, left: string, right: string) {
+function values(change: Change, left: string, right: string, sources: ProjectContents[]) {
   const row = make('div', '', 'teamPair');
   for (const [label, v] of [
     [left, change.before],
@@ -62,6 +62,32 @@ function values(change: Change, left: string, right: string) {
     const cell = make('div'),
       text = display(v);
     cell.append(make('small', label));
+    const id = /^\/assets\/(a-[a-z0-9]{16})\/hash$/.exec(change.path)?.[1];
+    const source =
+      id && sources.find((p) => p.manifest.assets[id]?.hash === v && p.manifest.assets[id].kind === 'model');
+    if (id && source) {
+      const preview = button('Show model', async () => {
+        preview.disabled = true;
+        try {
+          const { ModelCatalog } = await import('../../../tools/editor/models');
+          const catalog = new ModelCatalog();
+          try {
+            const asset = source.manifest.assets[id];
+            await catalog.add(id, { name: asset.name, data: await source.asset(id) });
+            const image = make('img');
+            image.alt = label + ' · ' + asset.name;
+            image.src = catalog.thumbnail(id);
+            if (image.src === 'data:,') throw Error('No preview');
+            preview.replaceWith(image);
+          } finally {
+            catalog.dispose();
+          }
+        } catch {
+          preview.textContent = 'No preview';
+        }
+      });
+      cell.append(preview);
+    }
     if (/^#[0-9a-f]{6}$/i.test(text)) {
       const color = make('div', '', 'swatch');
       color.style.background = text;
@@ -91,7 +117,7 @@ function values(change: Change, left: string, right: string) {
   }
   return row;
 }
-function reviewList(box: HTMLElement, changes: Change[]) {
+function reviewList(box: HTMLElement, changes: Change[], sources: ProjectContents[]) {
   const search = make('input'),
     list = make('div', '', 'teamList');
   search.type = 'search';
@@ -105,7 +131,7 @@ function reviewList(box: HTMLElement, changes: Change[]) {
     list.replaceChildren();
     for (const item of items.slice(start, start + 20)) {
       const section = make('article');
-      section.append(make('strong', item.message), values(item, 'Before', 'After'));
+      section.append(make('strong', item.message), values(item, 'Before', 'After', sources));
       list.append(section);
     }
     if (!items.length) list.append(make('p', query ? 'No matches.' : 'No changes.'));
@@ -221,7 +247,7 @@ async function review(p: GameProject, operation: Operation, sources: ProjectCont
           box.append(
             make('strong', q.message),
             make('p', 'Original · ' + display(q.ancestor).slice(0, 200)),
-            values(q, 'Here', 'Incoming'),
+            values(q, 'Here', 'Incoming', sources),
           );
           const buttons = make('div', '', 'teamPair');
           for (const side of ['ours', 'theirs'] as const) {
@@ -244,7 +270,7 @@ async function review(p: GameProject, operation: Operation, sources: ProjectCont
         }
         if (picked.length) box.append(button('Previous answer', () => done('back')));
         box.append(error);
-        if (!q) reviewList(box, result.changes);
+        if (!q) reviewList(box, result.changes, sources);
       },
     );
     if (!decision) return;
