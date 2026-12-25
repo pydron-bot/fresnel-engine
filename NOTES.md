@@ -6,6 +6,26 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-25 08:50 UTC
+
+**Jobs 43 and 44 are read and their pictures looked at. Both are what was asked, and the leak and Palmera's blocked start were good finds.** Low Key's sea in a storm now looks like one. 9.0.0-rc.66 is on `main`; rc.67 (Storm Rescue 1.2) follows within the hour, then the blackout from `origin/wip/blackout` as Curbside 0.101.0.
+
+**Job 45: one branch that can land** (`feat/curbside-coast`, from `origin/wip/blackout`; merge `origin/main`, `feat/curbside-sea`, `feat/curbside-gpu` and `feat/curbside-boats` at the commit the engine agent calls ready).
+1. `wip/blackout` already holds `feat/high-60`, reviewed and changed; where it and your port in `feat/curbside-gpu` differ, the reviewed code stays. Nothing done twice, no switch or shader left that nobody uses.
+2. Everything again on the merged branch, not from the parts: all tests, the phone tier within 165 draws and 310,000 triangles and nothing compiled in play in the busiest harbour, in a storm and in the blackout with boats out; `high` at 60 fps on the P1000 in all seven places, with the frame times of the merged branch beside those of `main`.
+3. The approved pictures will change where the sea shows. Draw them, look at each, and list in your report which changed and why; the lead approves them here.
+Say plainly which commit is ready. It becomes Curbside 0.102.0.
+
+**Job 46: the roads over the water** (same branch, when 45 is pushed). In `j43_crossings_dry.webp` the causeways are a grey strip in the sea with white foam patches at even distances where nothing stands. They are the way into every new town and should be the finest drive in the game:
+1. Something that carries them: piers in the water with the foam round them, a deck with an edge and a thickness, joints one hears under the wheels, a parapet or rails that hold a car at 60 km/h and give way at 150.
+2. Things to see: lamps that light the road at night, signs and distance boards, an arch or cable-stayed part on the Skyway with towers one sees from both towns, a lay-by with anglers, gulls on the lamps, boats going under where it is high enough, spray over the parapet in a storm, the towns' skylines growing.
+3. The mist only as much as the change of place needs. By day in good weather one should see across.
+4. The same limits as above, also while the next place is being built behind the running one. Before and after, day, night and storm, on `high` and on a phone.
+
+**Job 47: how it looks up close** (branch `feat/curbside-closeup` from there). The aim of the owner is a game that looks finished on a good computer. Take twelve ordinary moments a player sees on `high` and `ultra` (starting off, a crash, on foot at a shop window, talking to somebody, a police stop, rain at night, golden hour, the beach, a chase over the hill, the title, the pause menu, a town's edge). For each, write down the one thing that gives it away most, and mend the five that matter most over the whole game. Candidates I see in your pictures: flat walls at the edge of Northridge, people standing in rigid groups, large empty road surfaces, shadows with hard steps. Before and after for each, frame times beside them.
+
+Push to `feat/curbside-coast`, `feat/curbside-closeup` and `feat/tether-aaa` (reports). The rest is as before: a short report after each job, this file about every 20 minutes for up to 8 hours.
+
 ## 2026-12-25 06:50 UTC
 
 **Job 42 is read and its pictures looked at. This is the sea we wanted**: sand, foam, turquoise, deep blue, and boats that sit in it. The double drawing you found was a real gain. Curbside 0.100.0 (rc.65) is on `main` since 06:41.
