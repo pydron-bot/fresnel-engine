@@ -3,6 +3,8 @@
  * messages nobody should send, clients that don't confirm, tokens, texts that are too long, transports that throw, and
  * the edges of ranges. The fuzz test at the end has fixed seeds and compares what everybody has in the end.
  */
+import { readFileSync } from 'node:fs';
+import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { component, field, interestByDistance, MemoryLink, replicated, ReplicationClient, ReplicationServer, type ReplicatedComponent } from '../src/experimental/index';
 import { BitReader, BitWriter } from '../src/experimental/net/bits';
@@ -592,4 +594,15 @@ it('what a game says about its input is what its `move` gets', () => {
   new ReplicationServer({ ...o, move: (_w, _e, i) => void i.brake });
   // @ts-expect-error Nor in a component.
   expect(() => replicated(Car, { wings: {} })).toThrow('no field wings');
+});
+
+it('the guide’s example runs as it is printed', async () => {
+  const text = readFileSync('docs/roadmap/replication.md', 'utf8').match(/^```ts\n([\s\S]+?)^```/m)![1];
+  const engine = { ...(await import('../src/experimental/index')), GameWorld };
+  const code = ts.transpileModule(text.replace(/^import .*$/gm, ''), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+  const names = [...text.matchAll(/^import \{(.*)\} from/gm)].flatMap((m) => m[1].split(',').map((n) => n.trim()));
+  const { mine, client, server } = new Function(...names, `${code}\nreturn { mine, client, server };`)(...names.map((n) => inside(engine)[n]));
+  expect([client.state, server.tick]).toEqual(['playing', 120]);
+  expect(mine.speed).toBeGreaterThan(5);
+  expect(mine.fuel).toBe(1);
 });

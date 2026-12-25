@@ -1783,6 +1783,12 @@ character over the ground to an exact spot, keep hands and feet where they belon
 and hand the body to DMS and back, all without a jump. Start with [Animation](roadmap/animation.md).
 `AnimationStateMachine` below is enough for one model with a few clips, `CharacterBatch` draws crowds.
 
+### 6.5 Several players
+
+`ReplicationServer` and `ReplicationClient` (`fresnel-engine/experimental`) keep a game's components in step over any
+connection: the own entity answers at once, the others move evenly, and the server believes nobody. Start with
+[Replication](roadmap/replication.md).
+
 ## 7. Assets and animation
 
 ### 7.1 `AssetLibrary`, animation, viewmodels
