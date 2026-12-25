@@ -118,6 +118,8 @@ try {
         await page.evaluate((n) => window.screens.show(n), screen);
         for (const [size, [width, height, , side, foot]] of group) {
           if (screen === 'rotate' && size !== 'portrait') continue;
+          // The narrowest there is, for Settings: the game itself is played on its side.
+          if (size === 'narrow' && screen !== 'settings') continue;
           await page.setViewportSize({ width, height });
           await page.evaluate(([side, foot]) => {
             for (const [k, v] of [['l', side], ['r', side], ['b', foot]]) document.documentElement.style.setProperty('--safe-' + k, v + 'px');
