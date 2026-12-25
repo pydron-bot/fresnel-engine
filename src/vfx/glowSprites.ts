@@ -14,7 +14,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { keepSceneVelocity } from '../webgpu/post/velocity';
-import { abs, attribute, cameraPosition, exp, float, Fn, If, length, max, mix, positionWorld, pow, smoothstep, step, uv, varying, vec2, vec4 } from 'three/tsl';
+import { abs, attribute, cameraPosition, exp, float, Fn, If, length, max, mix, positionWorld, pow, sin, smoothstep, step, uniform, uv, varying, vec2, vec4 } from 'three/tsl';
 
 /** Where a headlight cone's two lamps sit, as a fraction of its half-width (callers size the cone to put them on the model's). */
 export const BEAM_LAMP = 0.16;
@@ -35,6 +35,8 @@ export const GLOW = {
   beam: 5,
   /** One soft cone from a point at v = 0 widening to the far end: a searchlight's beam. */
   search: 6,
+  /** Two rear tail/brake lamp washes widening and fading quickly astern with organic ripple breakup (never a straight bar). */
+  tailWash: 7,
 } as const;
 export type GlowShape = (typeof GLOW)[keyof typeof GLOW];
 
@@ -55,8 +57,8 @@ export const GLOW_GRAZE: readonly [number, number] = [0.03, 0.2];
 /** Typed loosely: TSL graphs mix many node types (checked by compiling them on both backends). */
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
-/** The shape's alpha at the quad's uv (the original fragment shader, shape for shape). */
-export function glowShapeAlpha(shape: N, uvNode: N): N {
+/** The shape's alpha at the quad's uv (the original fragment shader, shape for shape, plus optional twin-lamp tail wash). */
+export function glowShapeAlpha(shape: N, uvNode: N, timeNode?: N): N {
   return Fn(() => {
     // A var declared before the branches: built inline, TSL declared it in the first branch that read it (the disc),
     // so every later shape read it as 0 there (rings drew nothing, bars filled their whole quad).
@@ -98,11 +100,29 @@ export function glowShapeAlpha(shape: N, uvNode: N): N {
         // v6.6.1: soft start (v = 0 used to be full strength right at the quad's edge).
         a.assign(f.mul(f).mul(float(1).sub(smoothstep(0.2, 1.0, abs(p.x)))).mul(smoothstep(0, 0.12, uvNode.y)));
       })
-      .Else(() => {
+      .ElseIf(shape.lessThan(6.5), () => {
         // Searchlight: a cone from the lamp, soft-edged, fading with distance.
         const v = uvNode.y.clamp(0, 1);
         const x = abs(p.x).div(float(0.06).add(v.mul(0.94)));
         a.assign(float(1).sub(smoothstep(0.3, 1.0, x)).mul(pow(float(1).sub(v), 1.2)).mul(smoothstep(0, 0.03, v)));
+      })
+      .Else(() => {
+        // Twin tail/brake wash: two distinct lamps widening outward and fading quickly astern with water-ripple breakup.
+        const v = uvNode.y.clamp(0, 1);
+        const ax = abs(p.x);
+        const cx = float(0.36).add(v.mul(0.24));
+        const w = float(0.14).add(v.mul(0.26));
+        const d1 = ax.sub(cx).div(w);
+        const d2 = ax.add(cx).div(w);
+        const lamps = exp(d1.mul(d1).mul(-1.9)).add(exp(d2.mul(d2).mul(-1.9))).min(1.0);
+        const along = smoothstep(0.0, 0.14, v).mul(pow(float(1).sub(v), 2.2));
+        const edge = float(1).sub(smoothstep(0.62, 1.0, ax));
+        const t = timeNode ?? float(0);
+        const wp = positionWorld.xz;
+        const w1 = float(0.5).add(sin(wp.y.mul(9.5).add(sin(wp.x.mul(3.1).add(t.mul(1.7))).mul(2.0)).add(t.mul(3.2))).mul(0.5));
+        const w2 = float(0.5).add(sin(wp.x.mul(10.8).sub(wp.y.mul(5.2)).sub(t.mul(2.3))).mul(0.5));
+        const breakup = float(0.42).add(w1.mul(0.64).add(w2.mul(0.36)).mul(0.58));
+        a.assign(lamps.mul(along).mul(edge).mul(breakup).mul(1.15));
       });
     return a;
   })();
@@ -123,6 +143,7 @@ export class GlowSprites {
   readonly material: THREE.MeshBasicNodeMaterial;
   /** Per instance: linear colour (rgb) and shape (w). */
   private readonly look: THREE.InstancedBufferAttribute;
+  private readonly uTime = uniform(0);
   private readonly m = new THREE.Matrix4();
   private count = 0;
   private areaNow = 0;
@@ -144,7 +165,7 @@ export class GlowSprites {
     mat.lights = false;
     const glow = varying(attribute('aGlow', 'vec4'), 'vGlow');
     const facing = step(FACING_FLAG - 0.5, glow.w);
-    const a = glowShapeAlpha(glow.w.sub(facing.mul(FACING_FLAG)), uv());
+    const a = glowShapeAlpha(glow.w.sub(facing.mul(FACING_FLAG)), uv(), this.uTime);
     // Light lying on the road fades toward a grazing view (a flat quad seen edge-on reads as a hard-edged slab).
     const toEye = cameraPosition.sub(positionWorld);
     const graze = abs(toEye.y).div(max(length(toEye), 1e-3));
@@ -166,6 +187,11 @@ export class GlowSprites {
   begin(): void {
     this.count = 0;
     this.areaNow = 0;
+  }
+
+  /** Current simulation time (s) for shimmering ripple breakup on `GLOW.tailWash`. */
+  setTime(t: number): void {
+    this.uTime.value = t;
   }
 
   /** Where the camera is this frame (facing glows turn toward it); without one they lie flat. */

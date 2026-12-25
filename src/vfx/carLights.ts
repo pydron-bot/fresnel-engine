@@ -180,6 +180,8 @@ export interface CarLightLook {
   lamps?: 'desktop' | 'phone';
   /** Surface water (0–1). Omit for the legacy night sheen. */
   wetness?: number;
+  /** Opt-in shorter, wider twin-lamp rear wet wash (`GLOW.tailWash`) with ripple breakup (keeps default `GLOW.beam` 1:1). */
+  twinTail?: boolean;
 }
 
 export const DEFAULT_CAR_LIGHT_LOOK: Readonly<CarLightLook> = { headlights: 1, underglow: 1 };
@@ -326,11 +328,16 @@ export function drawCarLights(glows: GlowSprites, c: LitCar, time: number, night
       const k = 0.22 * lit * tail * look.underglow;
       glows.addFacing(x - sin * (d.rear + trail / 2), fy + 0.72, z - cos * (d.rear + trail / 2), heading + Math.PI, d.halfWidth * 1.7, trail, k, 0.02 * k, 0.06 * k, GLOW.beam, 'along');
     }
-    // At night, their red smeared on the damp road behind.
+    // At night, their red smeared on the damp road / water behind (twin broken-up washes when `twinTail` is set).
     const wet = tail * lit * (look.wetness === undefined ? 1 : 0.08 + 0.92 * Math.min(1, Math.max(0, look.wetness)));
     if (wet > 0.02) {
-      const len = 2.6 + 1.6 * c.brake;
-      glows.addFlat(x - sin * (d.rear + len / 2), fy + 0.06, z - cos * (d.rear + len / 2), heading + Math.PI, d.halfWidth * 1.9, len, 0.22 * wet, 0.015 * wet, 0.04 * wet, GLOW.beam);
+      if (look.twinTail) {
+        const len = 1.9 + 0.9 * c.brake;
+        glows.addFlat(x - sin * (d.rear + len / 2), fy + 0.06, z - cos * (d.rear + len / 2), heading + Math.PI, d.halfWidth * 2.75, len, 0.2 * wet, 0.014 * wet, 0.03 * wet, GLOW.tailWash);
+      } else {
+        const len = 2.6 + 1.6 * c.brake;
+        glows.addFlat(x - sin * (d.rear + len / 2), fy + 0.06, z - cos * (d.rear + len / 2), heading + Math.PI, d.halfWidth * 1.9, len, 0.22 * wet, 0.015 * wet, 0.04 * wet, GLOW.beam);
+      }
     }
   }
   if (c.siren) drawSirenBar(glows, d, x, z, sin, cos, heading, fy, time, night);

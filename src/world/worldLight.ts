@@ -404,6 +404,7 @@ export function streetLight(wpIn: N, nIn: N): N {
     const n = vec3(nIn).toVar();
     const info = worldLight.lampGridInfo;
     const sum = float(0).toVar();
+    const anyOutage = worldLight.powerCut.z.greaterThan(0).or(worldLight.powerGridOn.greaterThan(0)).toVar();
     If(worldLight.night.greaterThanEqual(0.01), () => {
       const c = (floor(wp.xz.sub(info.xy).mul(1 / LAMP_FIELD_CELL)) as N).toVar();
       If(c.x.greaterThanEqual(0).and(c.y.greaterThanEqual(0)).and(c.x.lessThan(info.z)).and(c.y.lessThan(info.w)), () => {
@@ -434,9 +435,17 @@ export function streetLight(wpIn: N, nIn: N): N {
               });
             });
           });
-          sum.addAssign(lampTerm(wp, n, h.xy).mul(float(1).sub(out0)).mul(powerAt(h.xy)));
+          const p0 = float(1).toVar();
+          const p1 = float(1).toVar();
+          If(anyOutage, () => {
+            p0.assign(powerAt(h.xy));
+          });
+          sum.addAssign(lampTerm(wp, n, h.xy).mul(float(1).sub(out0)).mul(p0));
           If(h.z.lessThan(9.0e4), () => {
-            sum.addAssign(lampTerm(wp, n, h.zw).mul(float(1).sub(out1)).mul(powerAt(h.zw)));
+            If(anyOutage, () => {
+              p1.assign(powerAt(h.zw));
+            });
+            sum.addAssign(lampTerm(wp, n, h.zw).mul(float(1).sub(out1)).mul(p1));
           });
         });
       });
@@ -638,7 +647,9 @@ const headlightLampFn = Fn(([wp, n, p, d, ext]: [N, N, N, N, N]) => {
           const upProj = dot(v, upV).sub(aimY);
           const cut = smoothstep(cutHi, cutLo, upProj);
           const ndl = max(dot(n, v.negate()), float(0)).mul(0.85).add(0.15);
-          const hot = float(0.65).add(pow(max(fwdDot, float(0)), float(6)).mul(0.7));
+          const fd = max(fwdDot, float(0)).toVar();
+          const fd2 = fd.mul(fd);
+          const hot = float(0.65).add(fd2.mul(fd2).mul(fd2).mul(0.7));
           sum.addAssign(reach.mul(reach).mul(cone).mul(cut).mul(ndl).mul(hot).mul(gain).div(d2.add(float(8))));
         });
       });
@@ -711,11 +722,15 @@ export function headlightWetStreak(wpIn: N, camPosIn: N): N {
             const L = D.negate().mul(inverseSqrt(d2)).toVar();
             const fwdDot = dot(L.negate(), d.xyz);
             const H = L.add(V);
-            const spec = pow(max(H.y.mul(inverseSqrt(max(dot(H, H), float(1e-4)))), float(0)), float(26));
+            const hy = max(H.y.mul(inverseSqrt(max(dot(H, H), float(1e-4)))), float(0)).toVar();
+            const hy2 = hy.mul(hy).toVar();
+            const hy4 = hy2.mul(hy2).toVar();
+            const hy8 = hy4.mul(hy4).toVar();
+            const spec = hy8.mul(hy8).mul(hy8).mul(hy2);
             const stretch = smoothstep(float(0.65), float(0.95), fwdDot);
             const fade = max(float(1).sub(d2.div(float(HEADLIGHT_REACH_LOW * HEADLIGHT_REACH_LOW))), float(0));
             const tint = mix(vec3(1.0, 0.92, 0.78), vec3(0.86, 0.94, 1.0), clamp(e.w, float(0), float(1)));
-            col.addAssign(tint.mul(spec.mul(stretch).mul(fade).mul(p.w).mul(float(0.35))));
+            col.addAssign(tint.mul(spec.mul(stretch).mul(fade).mul(p.w).mul(float(0.24))));
           });
         });
       });
