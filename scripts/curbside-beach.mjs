@@ -280,6 +280,21 @@ function readProfile(profile, offset, frames, slow) {
   return { total: rows(total), self: rows(self), all: [...total[1]].map(([f, v]) => ({ f, ms: v / count[1] })).sort((a, b) => b.ms - a.ms) };
 }
 
+/** What ran in one frame, by the function on top, `(idle)` (nothing: the machine) and `(program)` (the browser) too, ms. */
+function inFrame(profile, offset, f) {
+  const nodes = new Map(profile.nodes.map((d) => [d.id, d]));
+  const by = new Map();
+  let t = profile.startTime / 1000 + offset;
+  profile.samples.forEach((id, i) => {
+    const dt = profile.timeDeltas[i] / 1000;
+    t += dt;
+    if (t < f.real || t > f.end) return;
+    const { functionName: n, lineNumber } = nodes.get(id).callFrame, k = n || `(anonymous):${lineNumber + 1}`;
+    by.set(k, (by.get(k) ?? 0) + dt);
+  });
+  return [...by].sort((a, b) => b[1] - a[1]);
+}
+
 const browser = await launchGpuBrowser('vulkan', { extraArgs: ['--enable-precise-memory-info'] });
 const result = { backend, tier, view, rain: !!args.rain, routes: {} };
 let failed = 0;
@@ -343,7 +358,11 @@ try {
     console.log(`  frames that wrote a large buffer (over 128 KB): ${large.length}`);
     for (const f of large.slice(0, 5)) console.log(`    ${(f.bytes / 1024).toFixed(0).padStart(7)} KB at (${f.x}, ${f.z}): ${f.big.slice(0, 6).join(', ')}`);
     console.log('  the longest frames:');
-    for (const f of [...frames].sort((a, b) => b.frame + b.after - a.frame - a.after).slice(0, LIST)) console.log(`    ${ms(f.frame + f.after).padStart(7)} ms (${ms(f.frame)} + ${ms(f.after)}) at (${f.x}, ${f.z}) ${(f.at / 1000).toFixed(1)} s · ${f.draws} draws ${Math.round(f.tris / 1000)}k · ${(f.bytes / 1024).toFixed(0)} KB, ${f.pictures} pictures, ${f.buffers} buffers, ${f.binds} binds, ${f.pipelines} pipelines · heap ${(f.heap / 1048576).toFixed(1)} MB${f.next ? ` · ${f.next}` : ''}`);
+    let at = 0;
+    for (const f of [...frames].sort((a, b) => b.frame + b.after - a.frame - a.after).slice(0, LIST)) {
+      console.log(`    ${ms(f.frame + f.after).padStart(7)} ms (${ms(f.frame)} + ${ms(f.after)}) at (${f.x}, ${f.z}) ${(f.at / 1000).toFixed(1)} s · ${f.draws} draws ${Math.round(f.tris / 1000)}k · ${(f.bytes / 1024).toFixed(0)} KB, ${f.pictures} pictures, ${f.buffers} buffers, ${f.binds} binds, ${f.pipelines} pipelines · heap ${(f.heap / 1048576).toFixed(1)} MB${f.next ? ` · ${f.next}` : ''}`);
+      if (profile && at++ < 5) console.log(`              ${inFrame(profile, offset, f).slice(0, 7).map(([n, t]) => `${ms(t)} ${n}`).join(', ')}`);
+    }
     if (profile) {
       const own = frames.filter((f) => !f.next.endsWith('preparing'));
       const cut = q(own.map((f) => f.frame), 0.97);
