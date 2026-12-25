@@ -79,7 +79,7 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
     try {
       hashes.set(ref, record.hash);
       if (kind === 'model' || kind === 'audio') {
-        heavy += (record as { bytes: number }).bytes;
+        heavy += m.assets[id].bytes;
         if (heavy > GAME_LIMIT) throw Error('With it, the models and recordings come to more than 200 MB, the most one game can hold. Use smaller ones.');
         const data = await source.asset(id);
         if ((await sha256Hex(data)) !== record.hash) throw Error('The asset changed. Check it and try again.');

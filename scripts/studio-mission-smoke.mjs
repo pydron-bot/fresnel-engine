@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -23,7 +23,8 @@ let browser;
 try {
   if (!prod) await studio.listen();
   browser = await launchGpuBrowser();
-  const page = await browser.newPage({ viewport: { width: 390, height: 760 }, hasTouch: true, isMobile: true });
+  const context = await browser.newContext({ viewport: { width: 390, height: 760 }, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
   page.setDefaultTimeout(60000);
   const errors = [];
   page.on('pageerror', (e) => {
@@ -156,6 +157,54 @@ try {
   assert.ok(after.bar >= before.bar && after.elapsed >= before.elapsed);
   console.log('Resumed at', after.pawn.z, 'bar', after.bar);
   await act('Continue');
+
+  // Left without a word: the browser hides the page before it takes it away, and the walk so far is kept.
+  await page.keyboard.down('ArrowUp');
+  await page.waitForFunction((z) => Number(/(\d+) m/.exec(document.querySelector('#mission strong').textContent)?.[1]) < z, Math.ceil(after.pawn.z + 8) - 1);
+  await page.keyboard.up('ArrowUp');
+  await page.goto(pathToFileURL(join(work, 'game.html')).href + '?backend=webgl');
+  assert.ok((await saved()).pawn.z < after.pawn.z);
+  console.log('Kept without being asked at', (await saved()).pawn.z);
+
+  // The same mission, changed since: its checkpoint no longer fits, and the player is told. No sound here, a gamepad.
+  writeFileSync(join(work, 'changed.html'), readFileSync(join(work, 'game.html'), 'utf8').replace(/"revision":"[^"]+"/, '"revision":"changed"'));
+  const other = await context.newPage();
+  await other.addInitScript(() => {
+    delete window.AudioContext;
+    const pad = { connected: true, axes: [0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) };
+    window.pad = pad;
+    navigator.getGamepads = () => [pad];
+  });
+  other.on('pageerror', (e) => errors.push(e.message));
+  await other.goto(pathToFileURL(join(work, 'changed.html')).href + '?backend=webgl');
+  await other.getByText('has changed since your checkpoint').waitFor();
+  assert.equal(await other.getByRole('button', { name: 'Resume checkpoint' }).count(), 0);
+  const press = async (n) => {
+    await other.evaluate((n) => (pad.buttons[n].pressed = true), n);
+    await other.waitForTimeout(120);
+    await other.evaluate((n) => (pad.buttons[n].pressed = false), n);
+    await other.waitForTimeout(120);
+  };
+  await press(0); // Play
+  await other.locator('#mission[data-mode=intro]').waitFor();
+  await press(13);
+  await press(0); // Skip
+  await other.locator('#mission[data-mode=story]').waitFor();
+  await press(13);
+  await press(13);
+  await press(0); // The second reply
+  await other.locator('#mission[data-goal="1"]').waitFor();
+  await press(9);
+  await other.locator('#mission[data-mode=paused]').waitFor();
+  await press(1);
+  await other.locator('#mission[data-mode=play]').waitFor();
+  await other.close();
+  await page.reload();
+  await page.getByText('has changed since your checkpoint').waitFor();
+  console.log('A changed mission starts again. Played with a gamepad and without sound');
+  await act('Play');
+  await act('Skip');
+  await act('Straight to the relay');
   await page.setViewportSize({ width: 760, height: 390 });
   await shot('resumed');
   const cdp = await page.context().newCDPSession(page);

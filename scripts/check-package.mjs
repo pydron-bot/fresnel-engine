@@ -1,7 +1,7 @@
 // Exercise exactly what ships to consumers. The fixture has no path aliases,
 // build-tree symlinks, ambient test types or access to this repo's node_modules.
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { build } from 'vite';
@@ -137,6 +137,14 @@ export const native = (pipeline: GamePipeline): boolean => pipeline.isWebGPU;
       throw Error('Type-only imports reached the JavaScript');
     console.log('All', total, 'names import as types, and leave nothing in the JavaScript');
   }
+  // The command that publishes a Studio project, as a build machine runs it, and an extension's own build.
+  copyFileSync('tests/fixtures/formats/studio-mission-v1.fresnel.zip', join(consumer, 'mission.fresnel.zip'));
+  execFileSync(join(consumer, 'node_modules/.bin/fresnel'), ['export', 'mission.fresnel.zip', '--preset', 'single', '--out', 'game.html'], { cwd: consumer, stdio: 'inherit' });
+  if (!readFileSync(join(consumer, 'game.html'), 'utf8').startsWith('<!doctype html>')) throw Error('The packaged command wrote no game');
+  copyFileSync('external/pit-kit/build.mjs', join(consumer, 'build.mjs'));
+  node('build.mjs');
+  if (readFileSync(join(consumer, 'pit-kit.studio.json'), 'utf8') !== readFileSync('external/pit-kit/pit-kit.studio.json', 'utf8')) throw Error('Pit Kit builds something else than it ships');
+  console.log('The packaged command publishes a game, and Pit Kit builds from the package');
   // A game's production build, by a bundler that knows only the package. It has to run too.
   await build({
     root: consumer,

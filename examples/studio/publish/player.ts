@@ -70,9 +70,9 @@ async function boot() {
     (finish ? 'Reach the gold gate. ' : '') +
     (limit && Number.isFinite(limit) ? 'Time limit · ' + limit + ' s. ' : '') +
     (car ? 'Hold ↑ to drive. Steer with ◀ and ▶.' : 'Hold ↑ to walk. Turn with ◀ and ▶.') +
-    ' On a keyboard use W and S, ' +
-    (car ? 'A and D.' : '← and →.') +
-    ' A gamepad works, too.';
+    (matchMedia('(any-pointer: fine)').matches
+      ? ' On a keyboard use W and S, ' + (car ? 'A and D.' : '← and →.') + ' A gamepad works, too.'
+      : '');
   start.hidden = false;
   let playing = false,
     menu = false,

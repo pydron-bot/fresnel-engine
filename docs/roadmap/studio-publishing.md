@@ -11,10 +11,14 @@ The review shows the content size, how many files were left out and the final si
 | Preset | Download | How to play |
 | --- | --- | --- |
 | Web page (`web`) | ZIP with HTML and a player script | Extract the files together and serve the folder at any depth. |
-| Installable web app (`pwa`) | ZIP with the same game, icons, manifest and service worker | Serve over HTTPS or localhost. Visit online first, wait for installation, then reopen on that device offline. Use the browser’s install or Add to Home Screen command if offered. |
+| Installable web app (`pwa`) | ZIP with the same game, icons, manifest and offline worker | Serve over HTTPS or localhost. The start screen says when the game is **Ready to play offline**, and offers **Install** where the browser can. On an iPhone it shows the way through **Share**. |
 | Single file (`single`) | HTML with the player and game embedded | Open locally in a browser that permits scripts in downloaded HTML, or host the file. Mobile file preview apps may only show the markup. |
 
-Use a separate folder per game. Keep all filenames unchanged. Serve JavaScript as JavaScript and `.webmanifest` as `application/manifest+json`. Avoid a host that rewrites every file to HTML or forbids the inline data, styles or scripts your preset uses. For a PWA update, replace the whole folder together and close the old game tabs. Each scope owns its cache. Clearing site data removes offline copies.
+Use a separate folder per game. Keep all filenames unchanged. Serve JavaScript as JavaScript and `.webmanifest` as `application/manifest+json`. Avoid a host that rewrites every file to HTML or forbids the inline data, styles or scripts your preset uses. Clearing site data removes offline copies.
+
+To update an installable game, publish the same project again and replace the whole folder. A window that is open keeps the version it started with and says that an update is ready. The next launch opens it, with or without a network. Browsers know the installed game by its project. A copy of the project in a second folder of the same address counts as the same app, so make a new project for a different game.
+
+Models and recordings can come to 200 MB together. A phone gives up much earlier: Studio warns from 60 MB. Names and texts may hold any characters. They never run as code in the game.
 
 ## Command line and CI
 
@@ -38,6 +42,6 @@ For a byte check against Studio, compare the game ZIP from **Publish game** to t
 ## What runs
 
 - A scene, a tiled world, or a component scene with resolved instances and variant changes. Project histories and unrelated files stay behind. Embedded GLB models, linked HUDs and scores travel with the game. World music changes on entry to a scored tile.
-- The first top-level vehicle drives. Without one you walk. W and S move, A and D steer a car, left and right arrows turn on foot. Touch controls have the same functions. A top-level object named exactly `Finish` marks the goal at its X and Z position. Its width sets the gate span. Remove or rename it for free play.
+- The first top-level vehicle drives. Without one you walk. W and S move, A and D steer a car, and the arrow keys do the same. On foot the left and right arrows turn. Touch controls have the same functions. On a gamepad the left stick steers and walks, the triggers drive, A chooses and Start pauses. A top-level object named exactly `Finish` marks the goal: a line as wide as the object, turned the way it is turned. Remove or rename it for free play.
 - Existing Studio Play limits still apply. Standalone Curbside and TETHER maps need those games. The driving preview does not simulate traffic. HUD buttons with game-specific custom actions need their game integration.
 - To diagnose a graphics problem on a hosted build, try `?backend=webgl`. For a headless regression run, use `npm run test:studio-export` with Playwright Chromium and Python 3 available. The test compares the actual downloads with CLI output from both kinds of input, runs a nested host and exercises offline reload, touch and replay.

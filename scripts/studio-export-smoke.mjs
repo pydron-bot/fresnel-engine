@@ -1,12 +1,17 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer as staticServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { createServer, preview } from 'vite';
+import { createServer, preview, transformWithEsbuild } from 'vite';
 import { launchGpuBrowser } from './headless-gpu.mjs';
+
+const rules = readFileSync(new URL('../src/vite/manifest.ts', import.meta.url), 'utf8');
+const { manifestProblems } = await import(
+  'data:text/javascript,' + encodeURIComponent((await transformWithEsbuild(rules, 'manifest.ts', { sourcemap: false })).code)
+);
 
 const work = mkdtempSync(join(tmpdir(), 'publish-game-'));
 const shots = process.env.ROADMAP_SHOTS;
@@ -47,7 +52,8 @@ try {
   if (!published) await studio.listen();
   await new Promise((done) => host.listen(0, '127.0.0.1', done));
   browser = await launchGpuBrowser();
-  const page = await browser.newPage({ viewport: { width: 390, height: 760 }, hasTouch: true, isMobile: true });
+  const context = await browser.newContext({ viewport: { width: 390, height: 760 }, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
   page.setDefaultTimeout(60000);
   const errors = [];
   page.on('requestfailed', (req) =>
@@ -77,16 +83,17 @@ try {
       cwd: work,
       stdio: 'inherit',
     });
-  for (const [key, preset, label] of [
-    ['drive', 'web', 'Web page'],
-    ['walk', 'pwa', 'Installable web app'],
-    ['empty', 'single', 'Single file'],
+  // One of the names tries to leave its place in the page, in a file name and in the manifest.
+  for (const [key, preset, label, name] of [
+    ['drive', 'web', 'Web page', 'Sunrise'],
+    ['walk', 'pwa', 'Installable web app', 'Zoë’s "Käse" </script><script>window.escaped=1</script>'],
+    ['empty', 'single', 'Single file', "Ground 'zero' & more"],
   ]) {
     const suffix = key === 'empty' ? '.html' : '.zip';
     const input = key + '.fresnel.zip';
     await page.goto(studio.resolvedUrls.local[0] + 'studio/home.html');
     await page.tap('#project-new');
-    await page.getByLabel('Name', { exact: true }).fill('Sunrise');
+    await page.getByLabel('Name', { exact: true }).fill(name);
     await page.getByLabel('Template', { exact: true }).selectOption(key);
     if (key === 'drive') await shot('new');
     await action('Create');
@@ -209,13 +216,67 @@ try {
     console.log('Opening', key);
     await page.goto(url + (key === 'drive' ? '?backend=webgl' : ''));
     await page.getByRole('button', { name: 'Play', exact: true }).waitFor();
+    assert.equal(await page.title(), name);
+    assert.equal(await page.locator('h1').textContent(), name);
     if (key === 'walk') {
-      await page.evaluate(async () => {
-        await navigator.serviceWorker.ready;
-      });
-      await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+      const read = (path) => (existsSync(join(work, key, path)) ? readFileSync(join(work, key, path)) : null);
+      assert.deepEqual(manifestProblems(JSON.parse(read('game.webmanifest')), read), []);
+      const stored = (p) => p.waitForFunction(() => document.documentElement.dataset.offline === 'ready');
+      await stored(page);
+      assert.match(await page.locator('.app').textContent(), /Ready to play offline/);
+      await shot('installable');
       await page.context().setOffline(true);
       await page.reload();
+      await page.getByRole('button', { name: 'Play', exact: true }).waitFor();
+      await page.context().setOffline(false);
+
+      // A new release arrives while the game is open: this window keeps its own, the next one opens the new one.
+      const next = join(work, 'next.fresnel');
+      extract(input, 'next.fresnel');
+      const file = join(next, 'project.fresnel');
+      writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), name: 'Second edition' }));
+      exportGame('next.fresnel', preset, 'next');
+      rmSync(join(work, key), { recursive: true });
+      renameSync(join(work, 'next'), join(work, key));
+      await page.evaluate(async () => (await navigator.serviceWorker.getRegistration()).update());
+      await page.waitForFunction(() => document.documentElement.dataset.update === 'ready');
+      assert.match(await page.locator('.app').textContent(), /update is ready/);
+      assert.equal(await page.locator('h1').textContent(), name);
+      const later = await context.newPage();
+      await page.context().setOffline(true);
+      await later.goto(url);
+      assert.equal(await later.locator('h1').textContent(), 'Second edition');
+      await later.close();
+      console.log('Whole app, stored, opened without a network, updated while it was open');
+
+      // A gamepad starts it and walks to the end.
+      await page.evaluate(() => {
+        const pad = { connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) };
+        window.pad = pad;
+        navigator.getGamepads = () => [pad];
+        pad.buttons[0].pressed = true;
+      });
+      await page.locator('#pad').waitFor();
+      await page.waitForTimeout(1100);
+      await shot(key);
+      await page.evaluate(() => {
+        pad.buttons[0].pressed = false;
+        pad.buttons[9].pressed = true;
+      });
+      await page.locator('#hud [data-page=menu]').waitFor();
+      await page.evaluate(() => (pad.buttons[9].pressed = false));
+      await page.waitForTimeout(100);
+      await page.evaluate(() => (pad.buttons[1].pressed = true));
+      await page.locator('#hud [data-page=hud]').waitFor();
+      await page.evaluate(() => ((pad.buttons[1].pressed = false), (pad.axes[1] = -1)));
+      await page.getByText(/^FINISH · \d+\.\d S$/).waitFor();
+      await page.evaluate(() => (navigator.getGamepads = () => []));
+      assert.equal(await page.evaluate(() => window.escaped), undefined);
+      await action('Play again');
+      await page.locator('#pad').waitFor();
+      await page.context().setOffline(false);
+      console.log('walk: started, paused and finished with a gamepad, offline');
+      continue;
     }
     await action('Play');
     await page.locator('#pad').waitFor();
@@ -232,7 +293,7 @@ try {
       type: 'touchStart',
       touchPoints: [{ x: rect.x + 20, y: rect.y + 20 }],
     });
-    await page.getByText(/^FINISH · /).waitFor();
+    await page.getByText(/^FINISH · \d+\.\d S$/).waitFor();
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await action('Play again');
     await page.locator('#pad').waitFor();

@@ -58,7 +58,7 @@ export async function buildSite({ id, name }: { id: string; name: string }, json
 <style>
 *{box-sizing:border-box}body{margin:0;background:#101c29;color:#eefaff;font:600 16px system-ui;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:none;overflow:hidden;--accent:${accent}}
 canvas,#hud,#cover{position:absolute;inset:0;width:100%;height:100%;outline:none}
-#cover{display:grid;place-content:center;text-align:center;background:radial-gradient(ellipse at top,#214958,#101c29 76%);padding:max(24px,env(safe-area-inset-top)) max(24px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(24px,env(safe-area-inset-left));overflow:auto;touch-action:pan-y}
+#cover{display:grid;place-content:safe center;text-align:center;background:radial-gradient(ellipse at top,#214958,#101c29 76%);padding:max(24px,env(safe-area-inset-top)) max(24px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(24px,env(safe-area-inset-left));overflow:auto;touch-action:pan-y}
 h1{font-size:clamp(2rem,7vw,5rem);line-height:1;letter-spacing:-.05em;overflow-wrap:anywhere;margin:.3em 0}
 p{max-width:38rem;margin:.5rem auto 1.2rem;line-height:1.6;color:#c3d6df}
 button{border:1px solid #ffffff4d;border-radius:18px;color:white;background:#101c29d9;font:inherit;min-width:48px;min-height:48px;touch-action:none}
