@@ -966,6 +966,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   await rest();
   const neonReflect = new NeonReflectRenderer(512);
   neonReflect.mesh.name = 'curbside-neon-reflect';
+  // (Palmera's paving is painted and hides nothing, and its streaks are lit and placed for themselves.)
+  const CITY_STREAKS = { y: Y_STREET_LIGHT, near: CURBSIDE_NEON_NEAR };
   (neonReflect.mesh.material as THREE.Material).userData.keepSceneVelocity = true;
   scene.add(neonReflect.mesh);
   timer.lap('world: neon reflect');
@@ -9487,7 +9489,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         nextImpact = 6;
       }
       fronts?.update(camera.position, sky.night, isPhoneTier || pipeline.tier === 'low', streetDamage.breaches.slots, paused ? 0 : dt);
-      neonReflect.update(cityNeon?.sources ?? ownNeon?.sources ?? NO_NEON, camera.position, sky.night, streetSheen, ownNeon?.bright ?? 1, { isOnRoad: ownNeon?.wet ?? onGridRoad, wetAt: ownNeon?.wetAt, isLit: hasPower, maxDist: budget?.reflections ?? 140, y: Y_STREET_LIGHT, near: CURBSIDE_NEON_NEAR });
+      neonReflect.update(cityNeon?.sources ?? ownNeon?.sources ?? NO_NEON, camera.position, sky.night, streetSheen, ownNeon?.bright ?? 1, { isOnRoad: ownNeon?.wet ?? onGridRoad, wetAt: ownNeon?.wetAt, isLit: hasPower, maxDist: budget?.reflections ?? 140, ...(ownNeon ? null : CITY_STREAKS) });
       {
         const fog = scene.fog as THREE.Fog;
         const ks = sky.skyState;

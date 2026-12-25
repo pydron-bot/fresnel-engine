@@ -157,6 +157,6 @@ describe('Curbside grade wiring', () => {
     expect(material.version).toBe(version); // nothing to compile
     neon.dispose();
     expect(CURBSIDE_NEON_NEAR.keep).toBeLessThan(0.6);
-    expect(game).toMatch(/neonReflect\.update\([^;]*near: CURBSIDE_NEON_NEAR \}\)/);
+    expect(game).toMatch(/const CITY_STREAKS = \{ [^}]*near: CURBSIDE_NEON_NEAR \}/);
   });
 });
