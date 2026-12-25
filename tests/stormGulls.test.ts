@@ -103,6 +103,31 @@ describe('the gulls of Skarv', () => {
     });
   }
 
+  it('clear the tops of the pines and the crests of the waves', () => {
+    // Along the wooded islets, in a sea that stands a metre high.
+    let time = 0, overWoods = 0, low = Infinity, wet = 0, looks = 0;
+    const o: Outside = { ...FINE, sea: 0.4, water: (x, z) => Math.sin(x * 0.12 + z * 0.09 - time * 1.1) };
+    const sim = new GullSim(), at = { ...MOORED };
+    for (let i = 0; i < 200 * 60; i++) {
+      time = i / 60;
+      const v = 11 * Math.min(1, time / 8), a = -time * 0.02;
+      at.vx = Math.sin(a) * v; at.vz = Math.cos(a) * v;
+      at.x += at.vx / 60; at.z += at.vz / 60;
+      sim.update(1 / 60, o, at);
+      if (i % 5) continue;
+      for (const b of sim.birds) {
+        if (b.mode !== 'fly') continue;
+        const ground = heightAt(b.x, b.z);
+        looks++;
+        if (ground > 5.2) { overWoods++; low = Math.min(low, b.y - ground); }
+        if (ground < 0 && b.y < o.water(b.x, b.z)) wet++;
+      }
+    }
+    expect(overWoods).toBeGreaterThan(20);
+    expect(low).toBeGreaterThan(13);
+    expect(wet / looks).toBeLessThan(0.001);
+  });
+
   it('fly the same at every frame rate', () => {
     const at60 = watch(() => FINE, 60, 60), at24 = watch(() => FINE, 60, 24), at144 = watch(() => FINE, 60, 144);
     for (let k = 0; k < at60.length; k++) {

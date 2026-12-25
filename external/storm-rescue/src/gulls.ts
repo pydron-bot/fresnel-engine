@@ -338,7 +338,7 @@ class Gull implements Pose {
     this.yaw = wrap(this.yaw + this.yawPace * dt);
     this.speed += (pace - this.speed) * ease(dt, 0.9);
 
-    // Beat until it is high enough, then glide until it has sunk too far.
+    // Beat until it is high enough, then glide until it has sunk too far. Over the woods that is above the crowns.
     this.lookout -= dt;
     if (this.lookout <= 0) {
       this.lookout = 0.12;
@@ -346,12 +346,14 @@ class Gull implements Pose {
       this.ground = Math.max(0, heightAt(this.x, this.z), heightAt(ax, az), heightAt(this.x + sx * 3.6, this.z + sz * 3.6));
       this.over = Math.min(Math.hypot(this.x - boat.x, this.z - boat.z), Math.hypot(ax - boat.x, az - boat.z)) < 7 ? 5.4 : 0;
     }
-    const low = this.errand === 'seat' ? 3 : 3.4, floor = Math.max(this.over, this.ground + (this.ground > 1.2 && this.errand !== 'seat' ? 11 : low));
+    const low = this.errand === 'seat' ? 3 : 3.4, floor = Math.max(this.over, this.ground + (this.errand === 'seat' ? low : this.ground > 4.4 ? 19 : this.ground > 1.2 ? 11 : low));
     let climb: number;
     if (dive) {
-      const water = o.water(this.x, this.z), far = Math.hypot(this.tx - this.x, this.tz - this.z);
+      // The crest it is coming to counts as well as the water under it.
+      const sx = Math.sin(this.yaw) * this.speed + wx, sz = Math.cos(this.yaw) * this.speed + wz, far = Math.hypot(this.tx - this.x, this.tz - this.z);
+      const water = Math.max(o.water(this.x, this.z), o.water(this.x + sx * 0.4, this.z + sz * 0.4), o.water(this.x + sx * 0.8, this.z + sz * 0.8));
       const under = this.y - water - 0.55;
-      climb = this.errand === 'stoop' ? clamp(Math.max((-under / Math.max(2, far - 5)) * this.speed, -1.3 * under - 0.25), -7, 1) : clamp(-under * 2.2, -2, 2.5);
+      climb = this.errand === 'stoop' ? clamp(Math.max((-under / Math.max(2, far - 5)) * this.speed, -1.3 * under - 0.25), -7, 3.5) : clamp(-under * 2.4, -2, 4);
       this.beating = this.errand === 'skim' && this.left < 0.35;
     } else {
       if (this.beating && this.y > this.high) {
