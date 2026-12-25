@@ -6,6 +6,25 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-25 13:10 UTC
+
+**Job 10 is read, thank you.** The two Blender files that really move the seat, and conflicts asked instead of guessed, are what was wanted. It is reviewed here after teamwork, which is ready on `origin/wip/teamwork` and lands next. Leave `feat/studio-motion` as it is; faults you know of go in your report.
+
+### Job 11: a game's own code in Studio (what plan 10.2 and 10.9 still lack)
+
+Branch `feat/studio-behaviors` from `origin/wip/teamwork`, with `origin/feat/studio-motion` merged in. Say in your report what the merge had to decide.
+1. **Write it:** a behavior in TypeScript is a document of the project: its fields show in the inspector like those of a built-in component, it works in prefabs, variants and overrides, and `fresnel diff` and `merge` treat it as text. An editor in the page with completion for the supported API and errors at the line, usable by keyboard and on a phone, offline.
+2. **Try it:** in Play a saved change comes in without starting over where its fields allow it, and says so where not. A mistake, a throw or an endless loop names the behavior, the object and the line, and never takes Studio or unsaved work with it.
+3. **Whose code it is:** a project from somebody else never runs code just by being opened: it says what is in it and asks first, once for each version. Write down plainly what a behavior can reach and what not. Do not promise a sandbox that isn't one.
+4. **Publish it:** the same bytes from Studio and the command line, types checked in both, no source in the game unless asked for.
+Acceptance: from an empty project, on a computer and on a phone's screen, a gate that opens for whoever comes near with a key: written, wrong once, mended while playing, put on a prefab with one override, published and played.
+
+### Job 12: stories of more than one mission (what 10.8 still lacks), when Job 11 is pushed
+
+Branch `feat/studio-stories` from there. Missions in a row with conditions between them and one save that survives a reload; missions in tiled worlds and in component scenes; actors that walk by the navigation, act by a motion graph and react to the player. Acceptance: three missions with one branch in a tiled world, played through both ways and published.
+
+Push to those two branches. Run your checks on your own machine; GitHub's are busy with releases. The rules below still hold. Look at this file about every 20 minutes for up to 8 hours.
+
 ## 2026-12-25 10:25 UTC
 
 **Jobs 8 and 9 are read, thank you: both are what was asked, and the finish line missed between two frames was a good find.** They are being reviewed here now as `wip/teamwork`. Publishing, missions and extensions (Jobs 6 and 7) are reviewed and go out in 9.0.0-rc.68 today. Leave `feat/learning` and `feat/studio-teamwork` as they are; faults you know of go in your report.
