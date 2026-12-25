@@ -152,7 +152,7 @@ export class Builder {
       // `WorldLift.drape()` subdivides triangles across curved terrain, while staying strictly between decks (0.08) and
       // city zones (0.058) / highway verges (0.055).
       if (name === 'position') {
-        const yOff = [0.002, 0.006, -0.004, 0, 0, 0]; // K_ROAD, K_JUNCTION, K_WALK, K_PARK, K_DRIVE, K_CONCRETE
+        const yOff = [0.002, 0.016, -0.004, 0, 0, 0]; // K_ROAD, K_JUNCTION, K_WALK, K_PARK, K_DRIVE, K_CONCRETE
         for (let v = 0, n = arr.length / 3; v < n; v++) {
           const k = this.a0[v * 4] | 0;
           if (k >= 0 && k < 5) arr[v * 3 + 1] += yOff[k];
@@ -633,7 +633,7 @@ export function buildDecks(b: Builder, g: RoadGraph): void {
     for (let i = 0; i < n; i++) {
       const s = s0 + ((s1 - s0) * i) / (n - 1);
       g.centre(e, s, P);
-      const y = Y_PAVE + 0.01;
+      const y = Y_PAVE + 0.025;
       // Parapets where the deck is up (flat here: they stand where the original's stand over its gap).
       const lift = Math.min(1, Math.max(0, (g.heightAt(e, s) - 0.6) / 1.2));
       const top = y + PARAPET_H * lift * Math.min(1, Math.max(0, Math.min(s - ra, E.length - rb - s) / 1.5));

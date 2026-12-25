@@ -484,7 +484,7 @@ export class CurbsideFlourishes {
       const v = vehicles[i];
       const p = brakePoolParams(v.x, v.z, v.yaw, v.brake, wetness, night);
       if (!p) continue;
-      g.addFlat(p.backX, 0.05, p.backZ, v.yaw, p.width, p.length, p.r, p.g, p.b, discShape);
+      g.addFlat(p.backX, 0.105, p.backZ, v.yaw, p.width, p.length, p.r, p.g, p.b, discShape);
     }
   }
 

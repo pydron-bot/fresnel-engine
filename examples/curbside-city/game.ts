@@ -1284,7 +1284,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       d.position.set(sb.x, 4.35, sb.z);
       d.updateMatrix();
       canopies.setMatrixAt(i, d.matrix);
-      d.position.set(sb.x, 0.06, sb.z);
+      d.position.set(sb.x, 0.10, sb.z);
       d.updateMatrix();
       pads.setMatrixAt(i, d.matrix);
     });
@@ -2465,7 +2465,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       d.position.set(ph.x, 1.18, ph.z);
       d.updateMatrix();
       booths.setMatrixAt(i, d.matrix);
-      d.position.set(ph.x, 0.06, ph.z);
+      d.position.set(ph.x, 0.10, ph.z);
       d.updateMatrix();
       rings.setMatrixAt(i, d.matrix);
       collision.addBoxCenter(`phone-${ph.id}`, ph.x, ph.z, 1.15, 1.15, 'prop', 2.4);
@@ -2706,7 +2706,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     new THREE.MeshBasicMaterial({ color: 0xbfdbfe, transparent: true, opacity: 0.42, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }),
   );
   heliSpotGroup.add(heliSpotDisc, heliSpotRing);
-  heliSpotGroup.position.y = 0.085;
+  heliSpotGroup.position.y = 0.11;
   heliSpotGroup.visible = false;
   scene.add(heliSpotGroup);
 
@@ -3829,6 +3829,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const totalShadowCars = 1 + policeUnits.length + traffic.agents.length;
   const carShadowMesh = new THREE.InstancedMesh(contactShadowGeo, contactShadowMat, totalShadowCars);
   carShadowMesh.frustumCulled = false;
+  carShadowMesh.renderOrder = 0.55;
   carShadowMesh.name = 'car-shadows';
   scene.add(carShadowMesh);
 
@@ -6914,7 +6915,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         aimLaserMat.color.setHex(!Number.isNaN(lockedTargetX) || isTriggerDown ? 0xff4d6d : 0x38e8ff);
         aimLaserLine.visible = true;
         if (!Number.isNaN(lockedTargetX)) {
-          aimLockRing.position.set(lockedTargetX, 0.08, lockedTargetZ);
+          aimLockRing.position.set(lockedTargetX, 0.105, lockedTargetZ);
           aimLockRing.scale.setScalar(1 + Math.sin(simTime * 12) * 0.08);
           aimLockRing.visible = true;
         } else {
@@ -7916,7 +7917,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         // Ground Spotlight Pool (`SPOT_RADIUS = 7.5m`)
         heliSpotGroup.visible = !hSim.leaving;
         if (heliSpotGroup.visible) {
-          heliSpotGroup.position.set(hSim.spotX, 0.085, hSim.spotZ);
+          heliSpotGroup.position.set(hSim.spotX, 0.11, hSim.spotZ);
           heliSpotRing.rotation.z = simTime * 0.7;
           const nightBoost = 0.22 + 0.36 * sky.night;
           (heliSpotDisc.material as THREE.MeshBasicMaterial).opacity = nightBoost;
@@ -9139,7 +9140,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         if (lift >= 5) return;
         const fadeScale = 1 - lift * 0.2;
         const mid = (d.front - d.rear) * 0.5;
-        carShadowDummy.position.set(x + Math.sin(yaw) * mid, groundY + 0.048, z + Math.cos(yaw) * mid);
+        carShadowDummy.position.set(x + Math.sin(yaw) * mid, groundY + 0.098, z + Math.cos(yaw) * mid);
         carShadowDummy.rotation.set(0, yaw, 0);
         carShadowDummy.scale.set(fadeScale * d.halfWidth / 0.95, 1, fadeScale * (d.front + d.rear) / 4.4);
         carShadowDummy.updateMatrix();
