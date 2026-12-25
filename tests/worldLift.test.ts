@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { attribute } from 'three/tsl';
 import { WorldLift, cullOn, liftOf } from '../src/kits/urban/index';
+import { GameCameraRig } from '../src/core/camera';
 import { compileNodeMaterial } from './fixtures/nodeShaders';
 
 /** A ramp up to the east, 1 in 4, with a pit in its middle that a bridge crosses. */
@@ -76,6 +77,22 @@ describe('WorldLift', () => {
     l.focus(0, 0, true);
     expect(l.at(0, 0)).toBeCloseTo(12);
     expect(at(-2)).toBeCloseTo(3 - 0.5, 4);
+  });
+
+  it('keeps a camera that glides at its height over the road, uphill and downhill, at any frame rate', () => {
+    const h = new Float32Array(303).map((_, i) => (i % 101) * 0.4);
+    for (const hz of [60, 20]) for (const way of [1, -1]) {
+      const l = new WorldLift({ minX: -200, minZ: -4, cell: 4, cols: 101, rows: 3, heights: h }), camera = new THREE.PerspectiveCamera(), rig = new GameCameraRig(camera, () => 0), yaw = (way * Math.PI) / 2;
+      Object.assign(rig, { mode: 'chase', pitch: 0.24, yaw: yaw + Math.PI });
+      for (let i = 0, x = -100 * way; i < hz * 6; i++) {
+        x += (way * 15) / hz;
+        l.release(camera);
+        rig.update(1 / hz, { position: new THREE.Vector3(x, 0, 0), yaw, speed: 15 }, 0, 0, 0);
+        l.focus(x, 0);
+        l.carry(camera, 9);
+      }
+      expect(camera.position.y - l.at(camera.position.x, 0)).toBeCloseTo(1.35 + Math.sin(0.24) * rig.distance, 1);
+    }
   });
 
   it('keeps the camera from dropping over the edge of a pier', () => {

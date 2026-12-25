@@ -8,7 +8,8 @@
  *
  *   const lift = new WorldLift({ minX, minZ, cell: 4, cols, rows, heights });
  *   lift.install(scene, renderer);        // before anything in the scene is compiled
- *   lift.focus(player.x, player.z);       // each frame, before it is drawn
+ *   lift.release(camera);                 // each frame, before the game moves its camera
+ *   lift.focus(player.x, player.z);       // and before it is drawn, with lift.carry(camera)
  *   lift.at(x, z);                        // where something drawn at (x, z) stands now, for labels and marks on screen
  *   lift.height(x, z); lift.slope(x, z, dx, dz);   // the land itself, for physics
  *
@@ -267,11 +268,7 @@ export class WorldLift {
   carry(camera: THREE.Camera, ahead = 10, clear = 0.5): void {
     const p = camera.position;
     // Nobody placed it again since (a paused game): from where it was placed, or it would climb.
-    if (this.carried && p.equals(this.carried.to)) {
-      p.copy(this.carried.from);
-      camera.quaternion.copy(this.carried.facing);
-      camera.updateMatrixWorld();
-    }
+    this.release(camera);
     const carried = (this.carried ??= { from: new THREE.Vector3(), facing: new THREE.Quaternion(), to: new THREE.Vector3() });
     carried.from.copy(p);
     carried.facing.copy(camera.quaternion);
@@ -283,6 +280,18 @@ export class WorldLift {
     p.y = Math.max(p.y + land, Math.max(land, this.ground(p.x, p.z) - this.base) + clear);
     if (far) camera.lookAt(_aim);
     carried.to.copy(p);
+    camera.updateMatrixWorld();
+  }
+
+  /**
+   * Put the camera back where the game placed it before {@link carry}. Ahead of a camera that goes on from where it was
+   * last frame (`GameCameraRig`): it would add the land up again each frame, and end on the road uphill and in the sky
+   * downhill.
+   */
+  release(camera: THREE.Camera): void {
+    if (!this.carried || !camera.position.equals(this.carried.to)) return;
+    camera.position.copy(this.carried.from);
+    camera.quaternion.copy(this.carried.facing);
     camera.updateMatrixWorld();
   }
 

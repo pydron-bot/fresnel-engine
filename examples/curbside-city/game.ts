@@ -3633,7 +3633,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           boatView.shake(Math.min(0.9, 0.2 + speed * 0.08));
         }
       },
-      turnedBack: (b, bridge) => { if (b === boats?.aboard) showToast(bridge ? 'The current under the bridge is too strong. Turn back' : 'Nothing but open sea out there. Turn back'); },
+      turnedBack: (b, bridge) => { if (b === boats?.aboard) showToast(bridge ? 'The current under there is too strong. Turn back' : 'Nothing but open sea out there. Turn back'); },
       burning: (b) => { if (b === boats?.aboard) showToast(`The ${BOAT_NAMES[b.kind]} is on fire. Get off!`); },
       sinking: (b) => {
         if (b === boats?.aboard) leaveBoat();
@@ -9214,6 +9214,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         }
       }
 
+      lift?.release(camera);
       const titleView = inTitleView() && titleCamera.update(camera, dt);
       if (titleView) {
         player.group.visible = onFoot;
