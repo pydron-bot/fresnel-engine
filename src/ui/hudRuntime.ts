@@ -149,7 +149,7 @@ export function mountHud(host: HTMLElement, doc: HudDocument, options: HudOption
         Object.assign(el.style, {
           pointerEvents: 'auto',
           cursor: 'pointer',
-          touchAction: 'manipulation',
+          touchAction: page === 'hud' ? 'none' : 'manipulation',
           borderColor: w.color,
           background: '#122538',
         });
@@ -163,7 +163,7 @@ export function mountHud(host: HTMLElement, doc: HudDocument, options: HudOption
         };
         if (!options.design) {
           controls.push(el);
-          cleanup.push(onTap(el, () => activate(w)));
+          cleanup.push(onTap(el, () => activate(w), { hud: page === 'hud' }));
         }
       } else if (w.type === 'meter') {
         el.setAttribute('role', 'progressbar');

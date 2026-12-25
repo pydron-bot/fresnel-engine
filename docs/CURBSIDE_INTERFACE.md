@@ -45,6 +45,8 @@ node scripts/curbside-screens.mjs --query text=larger --sizes phone
 ```sh
 npm run test:curbside:touch                                    # the sticks and buttons under real fingers
 node scripts/curbside-touch.mjs --shots out                    # and save pictures
+npm run test:curbside:press                                    # presses that roll, last, miss a little or are taken away
+node scripts/curbside-press.mjs --shots out --only hud         # and pictures of what each button on the display takes
 ```
 
 `test:curbside:screens` mounts the real markup and classes with made-up numbers, no game and no GPU, and fails on a control under 44 px on touch, two controls or driving elements that overlap, or anything off the screen.
