@@ -16,6 +16,7 @@ import { CATALOGUE } from '../../examples/curbside-city/events/catalogue';
 import { createCurbsideLoader } from '../../examples/curbside-city/loader';
 import { nightBrief } from '../../examples/curbside-city/nightBrief';
 import { NightCircuit } from '../../examples/curbside-city/nightCircuit';
+import { PictureQuality } from '../../examples/curbside-city/pictureQuality';
 import { ObserveSandbox } from '../../examples/curbside-city/observeSandbox';
 import '../../examples/curbside-city/ui/hud.css';
 import * as ui from '../../examples/curbside-city/ui/index';
@@ -78,12 +79,16 @@ radar.width = radar.height = 400;
 byId('radar-wrap').append(radar);
 
 // --- Menus
+const picture = new PictureQuality({ search: '', home: 'high', pixels: () => innerWidth * innerHeight, storage: null });
 const sections = ui.settingsSections({
   settings,
   apply: (patch) => Object.assign(settings, patch),
   vibration: () => true,
   setVibration: () => {},
   handling: () => 'balanced',
+  quality: () => picture.choice,
+  setQuality: (choice) => picture.choose(choice),
+  qualityLine: () => picture.line('high'),
   batterySaver: () => false,
   setBatterySaver: () => {},
   testSound: () => {},

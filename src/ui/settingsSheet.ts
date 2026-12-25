@@ -103,8 +103,8 @@ export class SettingsStore<T extends object> {
 }
 
 export type SettingsControlSpec = {
-  /** One short line under the label: what it changes, where the label alone doesn't say. */
-  note?: string;
+  /** One short line under the label: what it changes, where the label alone doesn't say. A function: of the choice made. */
+  note?: string | (() => string);
 } & (
   | {
       kind: 'slider';
@@ -223,16 +223,25 @@ export class SettingsSheet implements Panel {
     row.className = 'ui-setting-row';
     row.dataset.setting = ctrl.id;
 
+    let renote = (): void => {};
     const label = document.createElement('span');
     label.className = 'ui-setting-label';
     label.textContent = ctrl.label;
     if (ctrl.note) {
       const note = document.createElement('small');
       note.className = 'ui-setting-note';
-      note.textContent = ctrl.note;
+      const { note: text } = ctrl;
+      if (typeof text === 'function') {
+        note.setAttribute('aria-live', 'polite');
+        renote = () => { note.textContent = text(); };
+        this.refreshers.push(renote);
+        renote();
+      } else note.textContent = text;
       label.append(note);
     }
     row.append(label);
+    // Too many to stand beside the label on a phone: a line of their own.
+    if (ctrl.kind === 'choice' && ctrl.options.length > 3) row.classList.add('is-wide');
 
     if (ctrl.kind === 'slider') {
       const right = document.createElement('div');
@@ -252,6 +261,7 @@ export class SettingsSheet implements Panel {
         input.value = String(v);
         valEl.textContent = ctrl.format ? ctrl.format(v) : `${Math.round(v * 100)}%`;
         input.setAttribute('aria-valuetext', valEl.textContent);
+        renote();
       };
       input.addEventListener('input', () => {
         ctrl.set(parseFloat(input.value));
@@ -281,6 +291,7 @@ export class SettingsSheet implements Panel {
         btn.textContent = on ? (ctrl.onLabel ?? 'On') : (ctrl.offLabel ?? 'Off');
         btn.classList.toggle('is-on', on);
         btn.setAttribute('aria-pressed', String(on));
+        renote();
       };
       const flip = () => {
         ctrl.set(!ctrl.get());
@@ -314,6 +325,7 @@ export class SettingsSheet implements Panel {
           b.el.classList.toggle('is-selected', b.value === cur);
           b.el.setAttribute('aria-pressed', String(b.value === cur));
         }
+        renote();
       };
       this.refreshers.push(sync);
       sync();

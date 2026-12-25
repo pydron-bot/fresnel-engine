@@ -622,6 +622,23 @@ kbd.pad {
   border-radius: var(--r-sm);
 }
 
+.ui-setting-row.is-wide {
+  flex-wrap: wrap;
+  padding-block: var(--s-2);
+}
+
+.ui-setting-row.is-wide > * {
+  flex: 1 0 100%;
+}
+
+.ui-setting-row.is-wide .ui-choice-group {
+  flex-wrap: wrap;
+}
+
+.ui-setting-row.is-wide .ui-choice-btn {
+  flex: 1 0 auto;
+}
+
 .ui-setting-note {
   display: block;
   color: var(--ink-dim);

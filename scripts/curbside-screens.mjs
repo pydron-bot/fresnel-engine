@@ -26,6 +26,7 @@ const list = (name) => arg(name).split(',').filter(Boolean);
 
 /** Name: width, height, device, safe area at the sides, at the bottom. */
 const SIZES = {
+  narrow: [320, 568, 'touch', 0, 0],
   portrait: [390, 844, 'touch', 0, 34],
   phone: [852, 393, 'touch', 59, 21],
   small: [640, 360, 'touch', 0, 0],

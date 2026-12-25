@@ -470,6 +470,7 @@ export class GamePipeline {
   /**
    * 6.19 (backlog item 6): zero-compile GPU budget governor scaling resolution, idle-capable effects
    * (SSR, motion blur, bloom), LOD bias and distant shading to hold a target frame time using `GpuTimer`.
+   * It is the renderer's: every {@link fork} has the same one, so what it has learnt outlives a change of world.
    */
   readonly governor: GpuBudgetGovernor;
   /** GPU timestamp query reader (active when `renderer.trackTimestamp` is true). */
@@ -591,6 +592,9 @@ export class GamePipeline {
     // The GPU may have gone while no world was on screen: the last one retired, this one not up yet.
     if (this.shared.early) this.fail(this.shared.early, false);
     this.applyRendererSettings();
+    // Its own scale, at the level the last world played at; its first frames are no measure of it.
+    this.governor.setBaseRenderScale(Number(this.settings.renderScale ?? 1));
+    this.governor.pause();
     if (typeof window !== 'undefined') this.unbindResize = bindViewportResize(this.renderer.domElement, (w, h) => this.resize(w, h));
   }
 
@@ -723,18 +727,22 @@ export class GamePipeline {
     this.maxPixelRatioByTier = { ...(from?.maxPixelRatioByTier ?? {}), ...opts.maxPixelRatioByTier };
     this.shaderCache = from ? from.shaderCache : new ShaderWarmupCache({ backend: info.backendName, tier: this._tier });
     this.detachShaderMonitor = from ? from.detachShaderMonitor : attachShaderBuildMonitor(info.renderer, this.shaderCache);
-    const urlP = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
-    const urlGov = urlP?.get('governor') === '1' || urlP?.get('governor') === 'true';
-    const urlBudget = Number(urlP?.get('budgetMs') ?? NaN);
-    this.governor = new GpuBudgetGovernor({
-      ...opts.governor,
-      enabled: opts.governor?.enabled ?? urlGov,
-      targetMs: Number.isFinite(urlBudget) && urlBudget >= 4 ? urlBudget : opts.governor?.targetMs,
-      onChange: (budget, level, reason) => {
-        this.resizeDue = true;
-        opts.governor?.onChange?.(budget, level, reason);
-      },
-    });
+    if (from) this.governor = from.governor;
+    else {
+      const urlP = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
+      const urlGov = urlP?.get('governor') === '1' || urlP?.get('governor') === 'true';
+      const urlBudget = Number(urlP?.get('budgetMs') ?? NaN);
+      this.governor = new GpuBudgetGovernor({
+        ...opts.governor,
+        enabled: opts.governor?.enabled ?? urlGov,
+        targetMs: Number.isFinite(urlBudget) && urlBudget >= 4 ? urlBudget : opts.governor?.targetMs,
+        onChange: (budget, level, reason) => {
+          // The world on screen by then, which may be a fork.
+          (shared.live ?? this).resizeDue = true;
+          opts.governor?.onChange?.(budget, level, reason);
+        },
+      });
+    }
     // `?fresneldev`: expose only the live pipeline (a forked background world takes it over in `activate()`).
     if (!from && typeof location !== 'undefined' && new URLSearchParams(location.search).has('fresneldev')) {
       (globalThis as { __fresnelPipeline?: GamePipeline }).__fresnelPipeline = this;
@@ -753,7 +761,7 @@ export class GamePipeline {
     this.settings = { ...DEFAULTS, ...PRESETS[TIER_PRESET[this._tier]], ...GAME_SETTING_OVERRIDES, ...this.userOverrides };
     if (opts.exposure !== undefined) this.settings.exposure = opts.exposure;
     if (this.bloomStrength <= 0) this.settings.bloom = 'off';
-    this.governor.setBaseRenderScale(Number(this.settings.renderScale ?? 1));
+    if (!from) this.governor.setBaseRenderScale(Number(this.settings.renderScale ?? 1));
 
     // The sky dome and water surfaces live on NO_DEPTH, transmissive glass on TRANSMISSIVE: the camera must see them.
     camera.layers.enable(NO_DEPTH);
@@ -841,12 +849,17 @@ export class GamePipeline {
    */
   setQuality(tier: QualityTier, keep: Settings = {}): void {
     if (tier === this._tier && Object.keys(keep).length === 0) return;
+    // Another tier starts from the defaults, as `create` does: a preset that says nothing of motion blur (Medium's)
+    // left on what High had latched.
+    if (tier !== this._tier) Object.assign(this.settings, DEFAULTS);
     this._tier = tier;
     Object.assign(this.userOverrides, keep);
     Object.assign(this.settings, PRESETS[TIER_PRESET[tier]], GAME_SETTING_OVERRIDES, this.userOverrides);
     if (this.bloomStrength <= 0) this.settings.bloom = 'off';
-    this.governor.setBaseRenderScale(Number(this.settings.renderScale ?? 1));
-    this.governor.reset();
+    if (!this.waiting) {
+      this.governor.setBaseRenderScale(Number(this.settings.renderScale ?? 1));
+      this.governor.reset();
+    }
     this.shaderCache.setTier(this._tier);
     this._clusteredLights?.setTier(this._tier);
     this.applyRendererSettings();
@@ -859,7 +872,7 @@ export class GamePipeline {
     this.userOverrides[key] = value;
     if (this.settings[key] === value) return;
     this.settings[key] = value;
-    if (key === 'renderScale') this.governor.setBaseRenderScale(Number(value));
+    if (key === 'renderScale' && !this.waiting) this.governor.setBaseRenderScale(Number(value));
     if (key === 'renderScale' || key === 'upscaler' || key === 'aa') this.resize();
     if (key === 'shadows' || key === 'toneMap' || key === 'exposure') this.applyRendererSettings();
     if ((CHAIN_KEYS as readonly string[]).includes(key)) this.markDirty(key);
@@ -871,8 +884,10 @@ export class GamePipeline {
     for (const k of ks) delete this.userOverrides[k];
     Object.assign(this.settings, PRESETS[TIER_PRESET[this._tier]], GAME_SETTING_OVERRIDES, this.userOverrides);
     if (this.bloomStrength <= 0) this.settings.bloom = 'off';
-    this.governor.setBaseRenderScale(Number(this.settings.renderScale ?? 1));
-    this.governor.reset();
+    if (!this.waiting) {
+      this.governor.setBaseRenderScale(Number(this.settings.renderScale ?? 1));
+      this.governor.reset();
+    }
     this.shaderCache.setTier(this._tier);
     this._clusteredLights?.setTier(this._tier);
     this.applyRendererSettings();

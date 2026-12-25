@@ -1,0 +1,162 @@
+import { describe, expect, it } from 'vitest';
+import * as THREE from 'three/webgpu';
+import type { QualityTier } from '../src/index';
+import { GamePipeline } from '../src/webgpu/game/gamePipeline';
+import { curbsideLookSettings } from '../examples/curbside-city/curbsideLook';
+import { PictureQuality, automaticLevel, type QualityChoice } from '../examples/curbside-city/pictureQuality';
+import { exportProfile } from '../examples/curbside-city/workshop/profile';
+
+const DAY = 24 * 3600 * 1000, FULL_HD = 1920 * 1080;
+function machine(home: QualityTier = 'high') {
+  const kept = new Map<string, string>();
+  const m = {
+    now: 1e12, pixels: FULL_HD, kept,
+    storage: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) },
+    open: (search = '') => new PictureQuality({ search, home, pixels: () => m.pixels, storage: m.storage, now: () => m.now }),
+    /** Open the game, play a minute at `ms` a frame, close it. The level it ran on. */
+    play(ms: number | ((t: QualityTier) => number), scale = 1): QualityTier {
+      const q = m.open(), tier = q.start();
+      q.playing();
+      const each = typeof ms === 'number' ? ms : ms(tier);
+      for (let t = 0; t < 60_000; t += each) q.frame(each, tier, scale, true);
+      m.now += DAY;
+      return tier;
+    },
+  };
+  return m;
+}
+
+describe('Automatic', () => {
+  it('stays where it runs smoothly, and steps down where it does not', () => {
+    const quick = machine();
+    expect([quick.play(16.7), quick.play(16.7), quick.play(16.7)]).toEqual(['high', 'high', 'high']);
+    const slow = machine(), ms = (t: QualityTier) => ({ high: 31, medium: 24, low: 15, phone: 9, ultra: 60 })[t];
+    expect([slow.play(ms), slow.play(ms), slow.play(ms), slow.play(ms)]).toEqual(['high', 'medium', 'low', 'low']);
+  });
+
+  it('counts a level as too slow when only a much smaller picture kept it smooth', () => {
+    const m = machine();
+    expect([m.play(16.7, 0.62), m.play(16.7)]).toEqual(['high', 'medium']);
+    const near = machine();
+    expect([near.play(16.7, 0.86), near.play(16.7)]).toEqual(['high', 'high']);
+  });
+
+  it('goes up again: in a smaller window, and after some weeks', () => {
+    const m = machine(), ms = (t: QualityTier) => (t === 'high' ? 28 : 16.7);
+    m.play(ms);
+    expect(m.play(ms)).toBe('medium');
+    m.pixels = 1280 * 720;
+    expect(m.play(16.7)).toBe('high');
+    m.pixels = FULL_HD;
+    expect(m.play(ms)).toBe('high');
+    expect(m.play(ms)).toBe('medium');
+    m.now += 30 * DAY;
+    expect(m.play(ms)).toBe('high');
+  });
+
+  it('keeps the better picture where a level less is no quicker: a display of 50 a second, a slow processor', () => {
+    const m = machine();
+    expect([m.play(20), m.play(20), m.play(20), m.play(20)]).toEqual(['high', 'medium', 'high', 'high']);
+  });
+
+  it('never picks Ultra, starts a tablet on Medium and leaves a phone on its own level', () => {
+    expect(automaticLevel('high', { ultra: { ms: 8, scale: 1, pixels: FULL_HD, at: 1 } }, FULL_HD, 1)).toBe('high');
+    const pad = machine('medium');
+    expect([pad.play(30), pad.play(30)]).toEqual(['medium', 'low']);
+    const phone = machine('phone');
+    expect([phone.play(40), phone.play(40), phone.play(8)]).toEqual(['phone', 'phone', 'phone']);
+  });
+
+  it('leaves out the first frames, pauses and hitches', () => {
+    const m = machine(), q = m.open();
+    q.start();
+    for (let i = 0; i < 4000; i++) q.frame(i % 40 < 8 ? 200 : 16, 'high', 1, i % 40 !== 39);
+    for (let i = 0; i < 200; i++) q.frame(900, 'high', 1, true);
+    expect(JSON.parse(m.kept.get('curbside.quality')!).ran.high.ms).toBe(16);
+  });
+});
+
+describe('a choice', () => {
+  it('is what the next start uses; an address that asks for a level wins, and nothing there is remembered', () => {
+    const m = machine();
+    m.open().choose('low');
+    expect(m.open().start()).toBe('low');
+    for (const key of ['tier', 'preset']) expect(m.open(`?map=city&${key}=ultra`).start()).toBe('ultra');
+    const there = m.open('?tier=high');
+    expect(there.adapts).toBe(false);
+    for (let i = 0; i < 6000; i++) there.frame(40, 'high', 1, true);
+    expect(JSON.parse(m.kept.get('curbside.quality')!).ran).toEqual({});
+    expect(m.open('?tier=nonsense').start()).toBe('low');
+  });
+
+  it('is taken when Settings closes, once', () => {
+    const q = machine().open();
+    q.start();
+    expect(q.settle()).toBeNull();
+    for (const c of ['low', 'medium', 'high', 'ultra'] as QualityChoice[]) q.choose(c);
+    expect(q.line('high')).toMatch(/When you close Settings/);
+    expect(q.settle()).toBe('ultra');
+    expect(q.settle()).toBeNull();
+  });
+
+  it('does not lock anyone out: after two starts that never got to play, a start without it', () => {
+    const m = machine();
+    m.open().choose('ultra');
+    expect([m.open().start(), m.open().start()]).toEqual(['ultra', 'ultra']);
+    const q = m.open();
+    expect(q.start()).toBe('high');
+    expect(q.line('high')).toMatch(/Ultra didn’t finish loading twice/);
+    q.playing();
+    expect(m.open().start()).toBe('ultra');
+  });
+
+  it('belongs to the machine: no part of a save, and a phone’s stays its own', () => {
+    const m = machine();
+    m.open().choose('ultra');
+    expect(JSON.stringify(exportProfile({ ...m.storage, removeItem() {} }))).not.toContain('ultra');
+    expect(machine('phone').open().start()).toBe('phone');
+  });
+
+  it('speaks of speed only where it was measured, in a short line', () => {
+    const m = machine(), fresh = m.open();
+    for (const c of ['auto', 'low', 'medium', 'high', 'ultra'] as QualityChoice[]) {
+      fresh.choose(c);
+      expect(fresh.line('high').length).toBeLessThan(100);
+      expect(fresh.line('high')).not.toMatch(/pictures a second/);
+    }
+    m.open().choose('high');
+    m.play(20);
+    expect(m.open().line('high')).toMatch(/Ran here at 50 pictures a second\.$/);
+  });
+
+  it('reads what is not its own as nothing', () => {
+    const m = machine();
+    for (const text of ['x', '[]', '7', '{"choice":"best","ran":{"high":{"ms":"4"}},"starts":-3}', '{"ran":null}']) {
+      m.kept.set('curbside.quality', text);
+      const q = m.open();
+      expect([q.choice, q.start()]).toEqual(['auto', 'high']);
+    }
+  });
+});
+
+describe('a change of level in play', () => {
+  it('ends with the settings of a fresh start on that level, whatever was played before', () => {
+    const tiers: QualityTier[] = ['phone', 'low', 'medium', 'high', 'ultra'];
+    const look = (t: QualityTier) => ({ ...curbsideLookSettings(t), shadows: t === 'low' ? 'hard' : 'soft (PCF)' });
+    const make = (tier: QualityTier) => {
+      const renderer = new THREE.WebGPURenderer({ canvas: { style: {}, addEventListener() {}, removeEventListener() {}, remove() {} } as never });
+      const Pipeline = GamePipeline as unknown as new (...a: unknown[]) => GamePipeline;
+      const p = new Pipeline({ renderer, backendName: 'WebGPU', isWebGPU: true }, new THREE.Scene(), new THREE.PerspectiveCamera(), { tier, container: null, autoResize: false }, () => {}, { live: null, early: null });
+      p.setQuality(tier, look(tier));
+      return p;
+    };
+    const fresh = Object.fromEntries(tiers.map((t) => [t, { ...make(t).settings }]));
+    for (const from of tiers) for (const to of tiers) {
+      if (from === to) continue;
+      const p = make(from);
+      p.setMotionBlur(0.5); // driving fast
+      p.setQuality(to, look(to));
+      expect(p.settings, `${from} to ${to}`).toEqual(fresh[to]);
+    }
+  });
+});

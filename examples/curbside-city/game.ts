@@ -495,6 +495,7 @@ import { CarHeadlights, lampsWorking, type HeadlightCar } from './carHeadlights'
 import { PowerGridController } from './powerGrid';
 import { LightsOutController, LIGHTS_OUT_ID, LIGHTS_OUT_REWARD, LIGHTS_OUT_TITLE } from './lightsOut';
 import { CrewVan } from './crewVan';
+import { SMOOTH_MS, type PictureQuality } from './pictureQuality';
 import { BlackoutLook } from './blackoutLook';
 
 /** The renderer options a session asks for (the rest are the host's). */
@@ -534,6 +535,8 @@ export interface CurbsideHost {
   readonly radio: CurbsideAudioController;
   /** The next place, got ready behind this one while the player drives to it. */
   readonly road: RoadAhead;
+  /** The picture's quality: the player's choice, and how each level ran on this machine. */
+  readonly picture: PictureQuality;
   /** This boot's step timings (a map switch's already holds the old map's teardown); else the session starts one. */
   readonly timer?: (map: string) => BootTimer;
 }
@@ -727,7 +730,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
    * and (6.8.0) the original's bloom per quality with every post stage that would grade over its grade off.
    */
   function tierLook(t: QualityTier): Record<string, string | boolean | number> {
-    return { ...curbsideLookSettings(t), ...(t === 'phone' ? { shadows: 'soft (PCF)' } : {}) };
+    // Every key for every tier: an override stays through a change, and nothing of one level's may.
+    return { ...curbsideLookSettings(t), shadows: t === 'low' ? 'hard' : 'soft (PCF)' };
   }
   for (const [k, v] of Object.entries(tierLook(pipeline.tier))) pipeline.set(k, v);
   {
@@ -1203,6 +1207,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   });
   const settings = savedSettings();
   let pacing = new PhonePacing(urlParams, settings.batterySaver);
+  /** What a frame may take: the display's 60 a second, or half that to save the battery, and a little. */
+  const setPace = () => {
+    if (host.picture.adapts) pipeline.governor.targetMs = (SMOOTH_MS * 60) / (pacing.frameCap || 60);
+  };
+  setPace();
   if (importedSettings) {
     settings.leftHanded = importedSettings.leftHanded;
     settings.touchSteering = importedSettings.steering === 'classic' ? 'classic' : 'point';
@@ -6391,6 +6400,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     if (patch.batterySaver !== undefined) {
       pacing = new PhonePacing(urlParams, patch.batterySaver);
       loop.setFrameCap(pacing.frameCap);
+      setPace();
     }
     save.save({ settings });
     sound.sync();
@@ -6438,6 +6448,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     vibration: () => frontDoorSettingsStore.current.haptics,
     setVibration: (on) => { haptics.enabled = on; frontDoorSettingsStore.update({ haptics: on }); },
     handling: () => driver.mode,
+    quality: () => host.picture.choice,
+    setQuality: (choice) => host.picture.choose(choice),
+    qualityLine: () => host.picture.line(pipeline.tier),
     batterySaver: () => pacing.frameCap === 30,
     setBatterySaver: (on) => {
       urlParams.delete('pace');
@@ -6477,7 +6490,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const frontDoorSettingsSheet = new SettingsSheet(document.body, {
     title: 'Settings',
     sections: frontDoorSettingsSections,
-    onClose: () => frontDoor.closePanel(frontDoorSettingsSheet),
+    onClose: () => {
+      frontDoor.closePanel(frontDoorSettingsSheet);
+      // Once, on what they left it at: a press at a time goes past levels nobody wants loaded.
+      const level = host.picture.settle();
+      if (level && level !== pipeline.tier) void applyTier(level);
+    },
   });
 
   const frontDoorInput: FrontDoorInputSource = {
@@ -6749,6 +6767,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       }
       if (gen !== tierApplyGen) return;
       curbsidePrewarmed = null;
+      // A phone's picture has a pacing of its own (`phonePacing.ts`).
+      if (host.picture.adapts) pipeline.governor.enabled = t !== 'phone';
       // The pipeline's own badge takes over for its background apply.
       headlights.setTier(t);
       const applying = pipeline.setQualityAsync(t, tierLook(t));
@@ -9391,6 +9411,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         pipeline.perf.lastIntervalMs,
       );
       pipeline.setPhoneResolution(fraction);
+      const { governor, settings: drawn } = pipeline;
+      host.picture.frame(
+        pipeline.perf.lastIntervalMs, pipeline.tier, governor.enabled ? governor.budget.renderScale / Number(drawn.renderScale || 1) : 1,
+        !(paused || ended || pacing.frameCap || firstFrame || tierApplying || pipeline.isApplying || pipeline.perf.lastPaused || document.hidden || frontDoor.inTitle),
+      );
       const previousBudget = phoneWeather?.current;
       const budget = phoneWeather?.update(
         pipeline.tier === 'phone' && !isOverheadNow,

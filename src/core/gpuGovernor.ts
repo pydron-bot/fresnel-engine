@@ -58,6 +58,11 @@ export interface GpuBudgetGovernorOptions {
   maxScale?: number;
   /** Minimum render scale floor (default 0.60). */
   minScale?: number;
+  /**
+   * Give up the effects first and the resolution only after them (default false: both at once). What was given up for
+   * nothing (the processor is what takes long, or the display shows no more pictures a second) is taken back.
+   */
+  effectsFirst?: boolean;
   /** Render scale increment per resolution step (default 0.05). */
   scaleStep?: number;
   /** Optional callback fired whenever the active budget changes. */
@@ -101,6 +106,23 @@ const DEFAULT_LADDER: readonly LadderStep[] = [
   { scaleDrop: 1.00, ssrScale: 0.0, motionBlurScale: 0.0, bloomScale: 0.40, lodBias: 1.95, distantShadingBias: 1.00 }, // L5: floor
 ];
 
+/** `effectsFirst`: everything but the resolution goes in the first {@link EFFECT_LEVELS}. */
+const EFFECTS_FIRST: readonly LadderStep[] = [
+  DEFAULT_LADDER[0],
+  { scaleDrop: 0.00, ssrScale: 1.0, motionBlurScale: 0.0, bloomScale: 1.00, lodBias: 1.25, distantShadingBias: 0.35 }, // L1: motion blur, far detail
+  { scaleDrop: 0.00, ssrScale: 0.0, motionBlurScale: 0.0, bloomScale: 0.80, lodBias: 1.50, distantShadingBias: 0.70 }, // L2: all effects
+  { scaleDrop: 0.35, ssrScale: 0.0, motionBlurScale: 0.0, bloomScale: 0.80, lodBias: 1.65, distantShadingBias: 0.80 }, // L3: resolution
+  { scaleDrop: 0.70, ssrScale: 0.0, motionBlurScale: 0.0, bloomScale: 0.60, lodBias: 1.80, distantShadingBias: 0.90 }, // L4
+  { scaleDrop: 1.00, ssrScale: 0.0, motionBlurScale: 0.0, bloomScale: 0.40, lodBias: 1.95, distantShadingBias: 1.00 }, // L5: floor
+];
+const EFFECT_LEVELS = 2;
+/** A lower resolution has to take at least this share off the frame, or it is given back. */
+const WORTH_IT = 0.08;
+/** For how long it isn't tried again then, s of play; twice as long each time, at most eight times. */
+const FUTILE_SEC = 120;
+/** A step up that had to be taken back this soon came too early, s: the next one waits twice as long, at most 16 times. */
+const TOO_SOON_SEC = 10;
+
 /** Keep the governor effective when the chosen tier already caps the display density.
  * Only shrink the cap below the preset's scale. Temporal upscaling owns its output size. */
 export function cappedPixelRatio(scaled: number, cap: number | undefined, preset: number, current: number, temporal: boolean) {
@@ -125,6 +147,18 @@ export class GpuBudgetGovernor {
   private _level = 0;
   private _emaMs = 0;
   private _source: 'gpu' | 'frame' = 'frame';
+  private readonly ladder: readonly LadderStep[];
+  /** The last level that keeps the resolution, or none on a ladder that mixes them. */
+  private readonly effectLevels: number;
+  /** How long a frame took before the first effect went, and before the resolution was touched, ms. */
+  private beforeEffects = 0;
+  private beforeScaling = 0;
+  /** Seconds left in which no more is given up than the level it is at, because that did nothing. */
+  private futile = 0;
+  private futileWait = FUTILE_SEC;
+  private recoverWait: number;
+  /** Seconds since the last step up, while it is on trial; else -1. */
+  private sinceRecover = -1;
   private overSec = 0;
   private underSec = 0;
   private cooldown = 0;
@@ -147,6 +181,9 @@ export class GpuBudgetGovernor {
     this.lowWatermark = Math.min(0.98, Math.max(0.4, opts.lowWatermark ?? 0.78));
     this.degradeWindowSec = Math.max(0.1, opts.degradeWindowSec ?? 1.0);
     this.recoverWindowSec = Math.max(0.25, opts.recoverWindowSec ?? 3.5);
+    this.recoverWait = this.recoverWindowSec;
+    this.ladder = opts.effectsFirst ? EFFECTS_FIRST : DEFAULT_LADDER;
+    this.effectLevels = opts.effectsFirst ? EFFECT_LEVELS : -1;
     this.cooldownSec = Math.max(0.1, opts.cooldownSec ?? 0.75);
     this.maxScale = Math.max(0.5, Math.min(1.5, opts.maxScale ?? 1.0));
     this.minScale = Math.max(0.35, Math.min(this.maxScale, opts.minScale ?? 0.6));
@@ -156,7 +193,7 @@ export class GpuBudgetGovernor {
   }
 
   get level(): number { return this._level; }
-  get maxLevel(): number { return DEFAULT_LADDER.length - 1; }
+  get maxLevel(): number { return this.ladder.length - 1; }
   get emaMs(): number { return this._emaMs; }
   get source(): 'gpu' | 'frame' { return this._source; }
 
@@ -172,7 +209,17 @@ export class GpuBudgetGovernor {
     this.overSec = 0;
     this.underSec = 0;
     this.cooldown = this.cooldownSec;
+    this.futile = 0;
+    this.futileWait = FUTILE_SEC;
+    this.recoverWait = this.recoverWindowSec;
+    this.sinceRecover = -1;
     this.applyLevel(0, this._level !== 0, 'reset');
+  }
+
+  /** Stay at this level and time frames anew: what came before (another world, a pause) says nothing of what comes now. */
+  pause(): void {
+    this._emaMs = this.overSec = this.underSec = 0;
+    this.cooldown = this.cooldownSec;
   }
 
   /** Feed one frame's timing sample. Returns true if the budget level changed this frame. */
@@ -189,6 +236,11 @@ export class GpuBudgetGovernor {
 
     if (!this.enabled) return false;
 
+    this.futile = Math.max(0, this.futile - dtSec);
+    if (this.sinceRecover >= 0 && (this.sinceRecover += dtSec) > TOO_SOON_SEC) {
+      this.sinceRecover = -1;
+      this.recoverWait = this.recoverWindowSec;
+    }
     if (this.cooldown > 0) {
       this.cooldown -= dtSec;
       return false;
@@ -200,7 +252,21 @@ export class GpuBudgetGovernor {
     if (this._emaMs > hi) {
       this.overSec += dtSec;
       this.underSec = Math.max(0, this.underSec - dtSec * 2);
-      if (this.overSec >= this.degradeWindowSec && this._level < this.maxLevel) {
+      if (this.overSec < this.degradeWindowSec) return false;
+      const worthIt = this._emaMs / (1 - WORTH_IT);
+      if (this._level === this.maxLevel && this.effectLevels >= 0 && worthIt > this.beforeScaling) {
+        this.overSec = 0;
+        this.futile = this.futileWait;
+        this.futileWait = Math.min(this.futileWait * 2, FUTILE_SEC * 8);
+        this.recovers++;
+        this.applyLevel(worthIt > this.beforeEffects ? 0 : this.effectLevels, true, 'recover');
+        return true;
+      }
+      if (this._level < this.maxLevel && this.futile <= 0) {
+        if (this._level === 0) this.beforeEffects = this._emaMs;
+        if (this._level === this.effectLevels) this.beforeScaling = this._emaMs;
+        if (this.sinceRecover >= 0) this.recoverWait = Math.min(this.recoverWait * 2, this.recoverWindowSec * 16);
+        this.sinceRecover = -1;
         this.overSec = 0;
         this.underSec = 0;
         this.cooldown = this.cooldownSec;
@@ -211,7 +277,8 @@ export class GpuBudgetGovernor {
     } else if (this._emaMs < lo) {
       this.underSec += dtSec;
       this.overSec = Math.max(0, this.overSec - dtSec * 2);
-      if (this.underSec >= this.recoverWindowSec && this._level > 0) {
+      if (this.underSec >= this.recoverWait && this._level > 0) {
+        this.sinceRecover = 0;
         this.overSec = 0;
         this.underSec = 0;
         this.cooldown = this.cooldownSec;
@@ -244,7 +311,7 @@ export class GpuBudgetGovernor {
   private applyLevel(level: number, notify: boolean, reason: 'degrade' | 'recover' | 'reset'): void {
     const clamped = Math.max(0, Math.min(this.maxLevel, level));
     this._level = clamped;
-    const step = DEFAULT_LADDER[clamped];
+    const step = this.ladder[clamped];
     const span = Math.max(0, this.maxScale - this.minScale);
     const rawScale = this.maxScale - span * step.scaleDrop;
     const snapped = clamped === 0 ? this.maxScale : Math.round(rawScale / this.scaleStep) * this.scaleStep;

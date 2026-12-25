@@ -18,9 +18,10 @@
  */
 import * as THREE from 'three/webgpu';
 import { FramePacer, bindTapListeners, retryFetch, yieldToPaint } from '../../src/index';
-import { GamePipeline, holdShaderCaches } from '../../src/webgpu';
+import { GamePipeline, holdShaderCaches, tierFromUrlOrDevice } from '../../src/webgpu';
 import { bootCurbside, type CurbsideHost, type CurbsidePipelineOptions, type CurbsideSession } from './game';
 import { weatherPixelRatioCaps } from './roadmapWeather';
+import { PictureQuality, SMOOTH_MS } from './pictureQuality';
 import { PageScope } from './pageScope';
 import { StandbyPage } from './standbyPage';
 import { BootTimer } from './bootTimings';
@@ -78,8 +79,19 @@ let switching = false;
 /** The last places' leaving: what a crossing took (for probes). */
 const crossings: { from: string; to: string; how: string; taskMs: number; readyInMs: number; longestStepMs: number }[] = [];
 
+/** Which picture this machine gets (Settings, `?tier=`, or how it ran here). */
+const picture = new PictureQuality({
+  search: location.search,
+  home: tierFromUrlOrDevice(''),
+  pixels: () => innerWidth * innerHeight * devicePixelRatio ** 2,
+  storage: (() => {
+    try { return localStorage; } catch { return null; }
+  })(),
+});
+
 let audioContext: AudioContext | null = null;
 const services: PageServices = {
+  picture,
   audio: () => {
     const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     return (audioContext ??= AC ? scope.outside(() => new AC()) : null);
@@ -336,6 +348,7 @@ async function bootHere(map: string, from: GamePipeline | null, timer?: BootTime
   const session = await booted;
   now = { map, session, pipeline: pipeline! };
   await session.ready;
+  picture.playing();
 }
 
 /**
@@ -343,9 +356,13 @@ async function bootHere(map: string, from: GamePipeline | null, timer?: BootTime
  * close over nothing of the session (a closure shares its scope's context with its siblings).
  */
 function createPipeline(scene: THREE.Scene, camera: THREE.PerspectiveCamera, bloomStrength: number | undefined, bloomThreshold: boolean | undefined, toneMap: boolean, deferredLight: boolean, movers: boolean, renderer: CurbsidePipelineOptions['renderer']): Promise<GamePipeline> {
+  const tier = picture.start();
   return GamePipeline.create(scene, camera, {
+    tier,
+    // Whole frames, not the GPU's share of them: that is what the player sees, and timestamps cost some themselves.
+    ...(picture.adapts ? { governor: { enabled: tier !== 'phone', effectsFirst: true, targetMs: SMOOTH_MS, lowWatermark: 0.96, minScale: 0.6 } } : {}),
     // The renderer's own options (`?gputime`'s `trackTimestamp`): plain data, nothing of the session's.
-    ...(renderer ? { renderer: { ...renderer } } : {}),
+    ...(renderer || picture.adapts ? { renderer: { ...(picture.adapts ? { trackTimestamp: false } : {}), ...renderer } } : {}),
     maxPixelRatioByTier: weatherPixelRatioCaps(location.search),
     bloomStrength,
     bloomThreshold,

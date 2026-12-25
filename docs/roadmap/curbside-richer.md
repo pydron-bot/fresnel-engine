@@ -14,9 +14,9 @@ Anything marked **not measured** is a guess until someone measures it. Nothing h
 | Low | Nobody; choose it for a weak computer | The phone's look at a higher resolution. No new features. |
 | Medium | iPads | Today's look, smoothly. Small additions only: no new pass, no second drawing of the scene. GPU time **not measured** in the current game. |
 | High | Every other computer | The full Curbside, at 60 frames a second at 1280×720 on the Quadro P1000. **It does not hold that yet** (see below). |
-| Ultra | Nobody; it has to be chosen | Everything in High, sharper, with longer shadows and more lights. GPU time **not measured**. |
+| Ultra | Nobody; it has to be chosen | Everything in High, with calmer edges and more trees. GPU time **not measured**. |
 
-There is no level above Ultra. Nobody reaches Ultra by themselves today, so it should earn its name first.
+There is no level above Ultra. Nobody reaches Ultra by themselves, so it should earn its name first. A player chooses a level under Settings, Display; an address with `?tier=` still wins at the start.
 
 WebGL 2 keeps the painted clouds, the painted puddles and the neon streaks. It gets no 3D clouds and no traced reflections.
 
@@ -30,7 +30,13 @@ The game starts in the view from above. The sky is not drawn there, so clouds, s
 
 **2. Land the new sea and the boats, then draw the sea once.** Its surface is see-through and two-sided, so three.js draws it twice. *Correction:* compare steep waves from a low camera and from a boat first, on both renderers. Then measure the City harbour and Palmera again on a quiet machine: so far the sea's cost is only known to within about 1 ms.
 
-**3. A picture-quality choice, and an automatic pick.** Automatic, Low, Medium, High or Ultra in Settings. This comes before any added cost. *Corrections:*
+**3. A picture-quality choice, and an automatic pick. Built** (`pictureQuality.ts`, and `effectsFirst` in the engine's `GpuBudgetGovernor`). Automatic, Low, Medium, High or Ultra in Settings.
+- *Automatic* starts a computer on High and an iPad on Medium, times whole frames of play there, and at the next start goes one level down if that was not smooth: over 18.5 ms on average, or held smooth only by drawing under three quarters of the level's size. It goes up again when the window has become smaller or three weeks have passed. If the level below was no quicker, it goes back: then the processor or the display sets the pace. It never picks Ultra, and leaves a phone on its own level.
+- *Within a session* the governor keeps 60 pictures a second. It drops motion blur and far detail first and resolution last, down to 60%. What did not help, it gives back. It is the page's, so it survives a trip.
+- *A choice* takes effect when Settings closes, and belongs to the browser, not to the save. Settings says how fast a level ran only where it was measured there. After two starts on a level that never got to play, the next start uses the usual level.
+- A real card has **not** tried this. The thresholds come from the P1000's figures: at 1920×1080 High took it 17 to 31 ms.
+
+*The corrections it was built to:*
 - Time whole frames, processor and GPU, in the player's real window. A GPU-only test would pass a machine that already misses 60. Skip the first 8 frames, when faded effects run in full.
 - Let the pick go down to Medium, not only up. Use it at the next start, not at once.
 - What is set for Ultra must not follow a player down to Phone.
@@ -39,7 +45,7 @@ The game starts in the view from above. The sky is not drawn there, so clouds, s
 
 **4. The evening gets its sunset band.** The sky has one, but works it out from a light held at 24° or higher, so it almost never shows. *Corrections:* take both height and direction from the true sun, or the band jumps across the sky when the moon takes over. Start at about a third of full strength, and set band, clouds and Palmera's dusk separately. Check land against sky as well as sea against sky. Car paint takes the same horizon colours for a few uniforms. The reviews disagree on one point, for the owner to settle from pictures: draw the sun's disc at its true height, or leave it.
 
-**5. Better shadows and roads.** First, on its own: Low has shadows after loading and loses them when it is chosen in play. Then move the shadow box forward along the view, which is free, and filter the long flat road better. Fuller planting follows town by town, with a cost for each. Ultra may try a 4096 shadow map. *Correction:* a wider box also needs a deeper shadow camera and a new bias. No extra people until Ultra's processor time is known.
+**5. Better shadows and roads. Partly built.** Low keeps its shadows when it is chosen in play. On High and Ultra the shadow box stands 40 m further forward along the view, in whole texels so that edges do not crawl, and still covers 32 m behind the camera; roads are filtered 8 times instead of 4 (the P1000 took 0.03 and 0.07 ms for these). Motion blur on High now draws only what moves, 5 to 28 draws at speed, and does nothing at rest, which gives back 1.4 ms on a P1000 with the car parked. *Still to do:* fuller planting town by town, with a cost for each. Ultra may try a 4096 shadow map. *Correction:* a wider box also needs a deeper shadow camera and a new bias. No extra people until Ultra's processor time is known.
 
 **6. Neon and shop windows light walls, people and cars.** They join the half-size headlight pass, as few lights at first: 4 on High, 8 on Ultra. *Corrections:* the pavement already has painted pools of this light, so those fade by as much as the new light adds. The lights need their own switch, because today's pass stops when no headlight is on. Sirens and blasts already light the materials and must not count twice.
 
