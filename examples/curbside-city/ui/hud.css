@@ -908,9 +908,29 @@ body:is([data-device='touch'], [data-pad='on']) #talk-btn {
   }
 }
 
-/* Sideways there is nothing but glass above them. */
+/* What each takes beside itself: half way to its neighbour, 12 px where there is none, and up to the glass sideways,
+   where nothing else lies above them. */
+#topbar button { --near: 4px; }
+
+@media (max-aspect-ratio: 1/1) {
+  #topbar :is(#map-btn, .hud-pause, #talk-btn) { --tap-left: var(--near); }
+  #topbar :is(#view-btn, #map-btn), body[data-foot='1'] .hud-pause { --tap-right: var(--near); }
+}
+
 @media (min-aspect-ratio: 1/1) {
-  #topbar button { --tap-top: 60px; }
+  #topbar :is(#map-btn, .hud-pause, #talk-btn) { --tap-top: var(--near); }
+  #topbar :is(#view-btn, #map-btn), body[data-foot='1'] .hud-pause { --tap-bottom: var(--near); }
+  #topbar #view-btn { --tap-top: 60px; }
+}
+
+@media (min-aspect-ratio: 1/1) and (max-height: 570px) {
+  #topbar #map-btn { --tap-top: 60px; }
+  #topbar #view-btn, body[data-foot='1'] .hud-pause { --tap-right: var(--near); }
+  #topbar :is(#map-btn, #talk-btn) { --tap-left: var(--near); }
+  body[data-foot='0'] #topbar #map-btn { --tap-bottom: initial; }
+  /* Mirrored for the left hand. */
+  body[data-hand='left'] #topbar :is(#view-btn, .hud-pause) { --tap-right: initial; --tap-left: var(--near); }
+  body[data-hand='left'] #topbar :is(#map-btn, #talk-btn) { --tap-left: initial; --tap-right: var(--near); }
 }
 
 body:is([data-device='touch'], [data-pad='on']) :is(#radar-wrap, #vitals) {

@@ -138,7 +138,7 @@ const front = new ui.FrontDoor(
 front.pause.where = () => 'Neon Row · 9:48 pm · $12,480';
 front.pause.addButton('World map', 'globe', () => front.openWorldMap());
 for (const [label, icon] of [['Progress', 'medal'], ['Shop', 'bag'], ['Story & Modes', 'book'], ['Observe', 'eye']] as const) front.pause.addButton(label, icon, () => {});
-front.title.addStandardEntries({ onMyMaps: () => {}, onObserve: () => {} });
+front.title.addStandardEntries({ onMyMaps: () => {}, onObserve: { sub: 'Watch the city go by', activate: () => {}, shown: () => true } });
 front.title.addMode({ id: 'afterhours', label: 'After Hours', icon: 'moon', sub: 'Three night drives', onSelect: () => {} });
 front.title.addMode({ id: 'chaos', label: 'Chaos Run', icon: 'flame', sub: 'Two minutes, all points', onSelect: () => {} });
 

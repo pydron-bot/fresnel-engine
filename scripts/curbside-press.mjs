@@ -95,6 +95,8 @@ try {
       s.freshInsets();
       window.dispatchEvent(new Event('resize'));
     }, [side, foot, hand, mode]);
+    // The display fades in.
+    await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations === 1).map((a) => a.finish())));
     await frames();
     const where = `${name}, ${hand}-handed, ${mode}`;
     const buttons = await page.evaluate(() => [...document.querySelectorAll('#topbar button')].filter((el) => el.checkVisibility({ visibilityProperty: true })).map((el) => {
