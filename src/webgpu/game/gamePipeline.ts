@@ -100,6 +100,34 @@ export interface PrewarmResult {
 const performanceNow = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 /** Pipelines a paced prewarm has compiling at once, while another world is played. */
 const PACED_COMPILES = 2;
+/** A lit material's own pictures, each with the node that is used in its place when there is one. */
+const PICTURES = [
+  ['map', 'colorNode'], ['normalMap', 'normalNode'], ['roughnessMap', 'roughnessNode'], ['metalnessMap', 'metalnessNode'],
+  ['emissiveMap', 'emissiveNode'], ['aoMap', 'aoNode'], ['alphaMap', 'opacityNode'],
+] as const;
+
+/** The pictures (images and canvases, not data) the materials of what is visible in `scene` sample, each once. */
+export function drawnPictures(scene: THREE.Object3D): THREE.Texture[] {
+  const found = new Set<THREE.Texture>(), seen = new Set<THREE.Material>();
+  scene.traverseVisible((o) => {
+    const own = (o as THREE.Mesh).material;
+    for (const m of Array.isArray(own) ? own : own ? [own] : []) {
+      if (seen.has(m)) continue;
+      seen.add(m);
+      const at = m as unknown as Record<string, unknown>;
+      for (const [key, node] of PICTURES) {
+        const t = at[key] as THREE.Texture | null | undefined;
+        // (Version 0: nothing in it yet.)
+        if (!t?.isTexture || at[node] || !t.version || !t.image) continue;
+        const kind = t as { isDataTexture?: boolean; isRenderTargetTexture?: boolean; isDepthTexture?: boolean; isVideoTexture?: boolean };
+        if (kind.isDataTexture || kind.isRenderTargetTexture || kind.isDepthTexture || kind.isVideoTexture) continue;
+        found.add(t);
+      }
+    }
+  });
+  return [...found];
+}
+
 /**
  * 6.10.1: the main-thread budget of one prewarm record slice, ms. A record frame past it skips the rest of its objects
  * and records again after a yield (`recordFrame`), so no single task builds more than about this much: the page keeps
@@ -1179,8 +1207,21 @@ export class GamePipeline {
       if (opts.parallel !== false) {
         // Paced slices show every object from the first and go on where the last one stopped: one batch.
         const batches = opts.pace ? 1 : Math.max(1, Math.round(opts.batches ?? 6));
-        // What is ready is passed over: each slice goes on where the last one stopped.
-        const settled = opts.pace ? new WeakSet<object>() : null;
+        // The world's textures go up while the GPU process has nothing else to do: between pipelines that are being
+        // compiled, handing it a canvas or a picture waits for them (over a second of it on a Quadro P1000).
+        if (!opts.pace) {
+          const restore = this.forcePrewarmState(!!opts.includeHidden);
+          let maps: THREE.Texture[];
+          try { maps = drawnPictures(this.scene); } finally { restore(); }
+          let since = performanceNow();
+          for (const map of maps) {
+            if (this.disposed) break;
+            try { this.renderer.initTexture?.(map); } catch { /* It goes up when it is first drawn. */ }
+            if (performanceNow() - since < sliceMs) continue;
+            await yieldNow();
+            since = performanceNow();
+          }
+        }
         if (opts.pace) await yieldNow();
         if (opts.pace) for (const made of this.instanceCuller.twinSteps()) await yieldNow(made);
         // Nobody draws a waiting world in between: shown once for all its slices, not once for each.
@@ -1189,6 +1230,9 @@ export class GamePipeline {
         let counted = 0;
         let finished = 0;
         for (let b = 0; b < batches && !this.disposed; b++) {
+          // What is ready is passed over: each slice goes on where the last one stopped. Only within a batch, for a pass
+          // that is ready with this batch's objects still has the next one's to prepare.
+          const settled = new WeakSet<object>();
           // A batch records until a frame gets through within the slice budget, yielding between slices.
           for (let done = false; !done && !this.disposed; ) {
             const tb = performanceNow();
@@ -1300,11 +1344,12 @@ export class GamePipeline {
             const batches = 6;
             const promises: Promise<unknown>[] = [];
             for (let b = 0; b < batches && !this.disposed && gen === this.applyGen; b++) {
+              const settled = new WeakSet<object>();
               for (let done = false; !done && !this.disposed && gen === this.applyGen; ) {
                 const restore = this.forcePrewarmState(false, { batch: b, batches });
                 setPostPrewarming(true);
                 try {
-                  done = this.recordFrame(promises, RECORD_SLICE_MS);
+                  done = this.recordFrame(promises, RECORD_SLICE_MS, settled);
                 } finally {
                   setPostPrewarming(false);
                   restore();

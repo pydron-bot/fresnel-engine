@@ -254,12 +254,45 @@ function bakeMoonTextureUncached(width = 512, height = 256): THREE.DataTexture {
   const latOf = (j: number): number => -90 + ((j + 0.5) / height) * 180;
   const lonOf = (i: number): number => -180 + ((i + 0.5) / width) * 360;
   const toMare = distances(MARIA, 1.6, width, latOf, lonOf);
-  const toCrater = distances(craters, 1.3, width, latOf, lonOf);
+  // Scatter each crater only across its own lat/lon bounding box (~100x fewer great-circle checks).
+  const cAlbedo = new Float32Array(width * height);
+  const cRelief = new Float32Array(width * height);
+  const deg = Math.PI / 180;
+  for (let k = 0; k < craters.length; k++) {
+    const [clat, clon, cr] = craters[k];
+    const maxD = cr * 1.3;
+    const minCos = Math.cos(Math.min(180, maxD) * deg) - 1e-9;
+    const s2 = Math.sin(clat * deg), c2 = Math.cos(clat * deg);
+    const j0 = Math.max(0, Math.floor(((clat - maxD + 90) / 180) * height));
+    const j1 = Math.min(height - 1, Math.ceil(((clat + maxD + 90) / 180) * height));
+    const polar = Math.abs(clat) + maxD >= 89.5;
+    for (let j = j0; j <= j1; j++) {
+      const lat = latOf(j);
+      if (Math.abs(lat - clat) > maxD) continue;
+      const s1 = Math.sin(lat * deg), c1 = Math.cos(lat * deg);
+      const lonSpan = polar ? 180 : Math.min(180, maxD / Math.max(0.05, Math.cos(Math.max(Math.abs(lat), Math.abs(clat)) * deg)) + 1.5);
+      const rowOff = j * width;
+      const di = Math.ceil((lonSpan / 360) * width);
+      const ic = Math.floor(((clon + 180) / 360) * width);
+      const span = di * 2 + 1 >= width ? width : di * 2 + 1;
+      const iStart = span === width ? 0 : ic - di;
+      for (let s = 0; s < span; s++) {
+        const i = ((iStart + s) % width + width) % width;
+        const c = s1 * s2 + c1 * c2 * Math.cos((clon - lonOf(i)) * deg);
+        if (c < minCos) continue;
+        const d = Math.acos(Math.max(-1, Math.min(1, c))) / deg;
+        if (d > maxD) continue;
+        const t = d / cr;
+        const idx = rowOff + i;
+        cAlbedo[idx] += t < 0.8 ? -0.05 : 0.07 * (1 - Math.abs(t - 1) / 0.3);
+        cRelief[idx] += (t < 0.85 ? -0.25 : 0.2) * (1 - THREE.MathUtils.smoothstep(t, 0.9, 1.3));
+      }
+    }
+  }
   for (let j = 0; j < height; j++) {
     const lat = latOf(j);
     toMare.row(j);
-    toCrater.row(j);
-    const near = craters.flatMap(([clat, , cr], k) => (Math.abs(clat - lat) > cr * 1.3 ? [] : [k]));
+    const rowOff = j * width;
     for (let i = 0; i < width; i++) {
       const lon = lonOf(i);
       const nx = lon / 9, ny = lat / 9;
@@ -275,32 +308,29 @@ function bakeMoonTextureUncached(width = 512, height = 256): THREE.DataTexture {
       // Highland brightness and texture; maria darker, slightly mottled.
       const hi = 0.92 + (fbm(nx * 4, ny * 4, 4) - 0.5) * 0.22;
       const mo = 0.5 + (fbm(nx * 2.5 + 40, ny * 2.5, 3) - 0.5) * 0.14;
-      let albedo = hi + (mo - hi) * mare;
-      let relief = 0.5 + (fbm(nx * 9, ny * 9, 3) - 0.5) * 0.6 * (1 - mare * 0.7);
-      // Craters: darker floors, brighter rims (mostly in the highlands).
-      for (const k of near) {
-        const cr = craters[k][2];
-        const d = toCrater.to(k, i);
-        if (d > cr * 1.3) continue;
-        const t = d / cr, w = 1 - mare * 0.75;
-        albedo += (t < 0.8 ? -0.05 : 0.07 * (1 - Math.abs(t - 1) / 0.3)) * w;
-        relief += (t < 0.85 ? -0.25 : 0.2) * w * (1 - THREE.MathUtils.smoothstep(t, 0.9, 1.3));
-      }
-      // Ray systems.
-      RAYED.forEach(([clat, clon, cr, len, bright], ci) => {
+      const w = 1 - mare * 0.75;
+      let albedo = hi + (mo - hi) * mare + cAlbedo[rowOff + i] * w;
+      const relief = 0.5 + (fbm(nx * 9, ny * 9, 3) - 0.5) * 0.6 * (1 - mare * 0.7) + cRelief[rowOff + i] * w;
+      // Ray systems (skip far latitudes before spherical arc/atan2).
+      for (let ci = 0; ci < RAYED.length; ci++) {
+        const [clat, clon, cr, len, bright] = RAYED[ci];
+        const maxRay = len * 1.2;
+        if (Math.abs(lat - clat) > maxRay) continue;
         const [d, brg] = arc(clat, clon, lat, lon);
-        if (d > len * 1.2) return;
-        if (d < cr * 1.6) { albedo += bright * 1.2 * (1 - d / (cr * 1.6)); return; }
+        if (d > maxRay) continue;
+        if (d < cr * 1.6) { albedo += bright * 1.2 * (1 - d / (cr * 1.6)); continue; }
         let s = 0;
-        for (const a of rays[ci]) {
+        const rayAngles = rays[ci];
+        for (let ri = 0; ri < rayAngles.length; ri++) {
+          const a = rayAngles[ri];
           let da = Math.abs(brg - a);
           if (da > Math.PI) da = Math.PI * 2 - da;
-          const perp = Math.sin(Math.min(da, Math.PI / 2)) * d;
+          const perp = Math.sin(da > Math.PI / 2 ? Math.PI / 2 : da) * d;
           s = Math.max(s, Math.exp(-(perp * perp) / (0.25 + d * 0.035)) * (0.45 + 0.55 * hash(ci * 7 + a * 13)));
         }
         albedo += bright * 0.7 * s * Math.exp(-d / (len * 0.45)) * (0.4 + 0.9 * vnoise(d * 1.3, ci * 5 + brg * 3));
         albedo += bright * 0.35 * Math.exp(-(d - cr) / 1.5); // ejecta blanket
-      });
+      }
       const o = (j * width + i) * 4;
       data[o] = Math.round(Math.max(0, Math.min(1, albedo / 1.5)) * 255);
       data[o + 1] = Math.round(Math.max(0, Math.min(1, relief)) * 255);

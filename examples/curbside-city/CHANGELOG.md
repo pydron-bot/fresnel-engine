@@ -1,5 +1,9 @@
 # Curbside
 
+## [0.101.2] - 2026-12-25 — On the road sooner
+
+There is less to wait for before you drive, on phones and on High. On High at night, the shadows your headlights throw cost a little less.
+
 ## [0.101.1] - 2026-12-25 — Controls where your thumbs are
 
 The joystick comes up exactly under your thumb and at rest, except right at the edge of the screen. The pedals answer out to the edges of the screen, and the round buttons a little past their rims.
