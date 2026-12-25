@@ -897,7 +897,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
    * Installed before anything compiles.
    */
   const terrain = await inSteps(terrainSteps(cityData, leftoverGraph, leftoverField), rest);
-  const lift = terrain ? new WorldLift(terrain) : null;
+  const lift = terrain ? await inSteps(WorldLift.buildSteps(terrain), rest) : null;
   if (terrain) await rest('hills');
   // The roads over the water: their decks, rails, lamps and towers, and the feet the sea foams round.
   const causewayPlan = planCauseways(leftoverGraph, leftoverField, place.ground.ownCauseways ? (x, z) => (lift ? lift.height(x, z) - lift.ground(x, z) : 0) : null);
@@ -10937,6 +10937,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           const pack = await host.wait(tilePack);
           // A clear coat and glass that mirror the street, on every tier (`src/assets/carFinish.ts`).
           if (useCoachwork) finishCars(scene, worldLight);
+          await rest('finish cars');
           if (pack) finishes = applyStreetMaterials(scene, pack.tiles, { tier: pipeline.tier });
           untrackDownloads();
           timer.lap('wait for assets');
@@ -10950,6 +10951,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         boats?.showAll();
         causeways.showAll();
         addWorldLightTo(scene);
+        await rest('world light on scene');
         addWorldLightTo(weaponsPrewarm);
         for (const step of foliage?.prepareSteps(pipeline.renderer) ?? []) {
           const ready = step();
@@ -10958,6 +10960,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         }
         // Phase 6: the see-through cut in the City's buildings and Northridge's crowns, before they compile.
         applySeeThrough(currentMapId, [city.group, ...(cityNeon ? [cityNeon.group] : []), ...scene.children.filter((c) => c.name === 'curbside-visual-parity' || c.name === 'curbside-city-look' || c.name === 'curbside-foliage')]);
+        await rest('see-through cuts');
         lightWorldFromSky();
         // 6.9.0: the effects layer's flipbook atlases, so the prewarm draws (and uploads) them.
         await host.wait(loadFxAtlases());

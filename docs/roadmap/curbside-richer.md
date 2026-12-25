@@ -1,6 +1,6 @@
 # Curbside: a richer picture on stronger machines
 
-[Plan and priorities](../../plan.md) · [All walkthroughs](README.md) · [Game and rendering](curbside.md) · [`high` measured on a Quadro P1000](../benchmarks/CURBSIDE_NIGHT_REPORT.md)
+[Plan and priorities](../../plan.md) · [All walkthroughs](README.md) · [Game and rendering](curbside.md) · [`high` measured on a Quadro P1000](../benchmarks/CURBSIDE_NIGHT_REPORT.md) · [High and Ultra, pass by pass](../benchmarks/CURBSIDE_TIERS_REPORT.md)
 
 A computer has more to spend than a phone. This page says what each quality level should give, the steps that get it there, and what has to be true before each one ships. Two reviews went over the first draft. Where they changed a step, the corrected version is here.
 
@@ -13,8 +13,8 @@ Anything marked **not measured** is a guess until someone measures it. Nothing h
 | Phone | Phones | Its cost does not grow: at most 165 draws and 310,000 triangles, nothing compiled in play. It gets better looks only when they are free. |
 | Low | Nobody; choose it for a weak computer | The phone's look at a higher resolution. No new features. |
 | Medium | iPads | Today's look, smoothly. Small additions only: no new pass, no second drawing of the scene. GPU time **not measured** in the current game. |
-| High | Every other computer | The full Curbside, at 60 frames a second at 1280×720 on the Quadro P1000. **It does not hold that yet** (see below). |
-| Ultra | Nobody; it has to be chosen | Everything in High, sharper, with longer shadows and more lights. GPU time **not measured**. |
+| High | Every other computer | The full Curbside, at 60 frames a second at 1280×720 on the Quadro P1000. On a quiet machine it holds that from above; from behind the car it falls short (see below). |
+| Ultra | Nobody; it has to be chosen | Everything in High, sharper, with longer shadows and more lights. On the P1000 [it takes as long as High](../benchmarks/CURBSIDE_TIERS_REPORT.md), but only because it draws at 0.9 of the resolution. |
 
 There is no level above Ultra. Nobody reaches Ultra by themselves today, so it should earn its name first.
 
@@ -39,7 +39,7 @@ The game starts in the view from above. The sky is not drawn there, so clouds, s
 
 **4. The evening gets its sunset band.** The sky has one, but works it out from a light held at 24° or higher, so it almost never shows. *Corrections:* take both height and direction from the true sun, or the band jumps across the sky when the moon takes over. Start at about a third of full strength, and set band, clouds and Palmera's dusk separately. Check land against sky as well as sea against sky. Car paint takes the same horizon colours for a few uniforms. The reviews disagree on one point, for the owner to settle from pictures: draw the sun's disc at its true height, or leave it.
 
-**5. Better shadows and roads.** First, on its own: Low has shadows after loading and loses them when it is chosen in play. Then move the shadow box forward along the view, which is free, and filter the long flat road better. Fuller planting follows town by town, with a cost for each. Ultra may try a 4096 shadow map. *Correction:* a wider box also needs a deeper shadow camera and a new bias. No extra people until Ultra's processor time is known.
+**5. Better shadows and roads.** First, on its own: Low has shadows after loading and loses them when it is chosen in play. Then move the shadow box forward along the view and filter the long flat road better. Both are as good as free on the P1000: [0.03 ms for a box 40 m further on, 0.07 for 8-fold filtering](../benchmarks/CURBSIDE_TIERS_REPORT.md). Fuller planting follows town by town, with a cost for each. Ultra may try a 4096 shadow map. *Correction:* a wider box also needs a deeper shadow camera and a new bias. No extra people until Ultra's processor time is known.
 
 **6. Neon and shop windows light walls, people and cars.** They join the half-size headlight pass, as few lights at first: 4 on High, 8 on Ultra. *Corrections:* the pavement already has painted pools of this light, so those fade by as much as the new light adds. The lights need their own switch, because today's pass stops when no headlight is on. Sirens and blasts already light the materials and must not count twice.
 
@@ -76,10 +76,12 @@ The game starts in the view from above. The sky is not drawn there, so clouds, s
 
 ## Still to be measured
 
-- **Ultra: no GPU time, and no WebGPU picture on the P1000 since [it drew a black world there](../benchmarks/CURBSIDE_MATRIX_REPORT.md).** Whole-frame times taken later, on 9.0.0-rc.54, are in the [loading report](../benchmarks/CURBSIDE_LOADING_REPORT.md): 17 to 33 ms in the middle, on both renderers. It does not say whether the WebGPU ones drew properly. Ultra also needs one card clearly faster than a P1000.
-- **High is thin.** The City at night in rain took 13.21 ms of GPU time, 14.70 with shadows in the headlights, of the 16.7 a frame has. Both were taken before that code landed, and not measured again. In [pictures of clear nights](../benchmarks/curbside-night-gpu-shots/README.md) on rc.69 the game's own counter showed 54 frames a second in the City with 14.1 ms on the GPU, and 49 in Northpass with 12.8, so 4 to 8 ms go somewhere else. Find those first. [By day](../benchmarks/curbside-loading-shots/README.md) it showed 39 to 46, with no GPU time taken.
-- What step 1 saved, and what the neon now costs a phone. An idle reflection pass was once put at about 0.75 ms on High. Ultra's haze was never measured.
-- High at 1920×1080, which has 2.25 times the pixels. Every figure above is for 1280×720.
+- **Ultra on a faster card.** On the P1000 it is [measured by now](../benchmarks/CURBSIDE_TIERS_REPORT.md), on WebGPU at 1280×720 and 9.0.0-rc.72: 8.6 to 11.1 ms of GPU time from above and 11.0 to 14.6 from behind the car, against 8.5 to 11.3 and 10.7 to 15.6 for High. It ran without an error in the console, where it [once drew a black world](../benchmarks/CURBSIDE_MATRIX_REPORT.md); the report keeps no picture of it. No card clearly faster than a P1000 has been tried.
+- **High is thin in rain.** From behind the car the City at night in rain takes [15.6 ms of GPU time](../benchmarks/CURBSIDE_TIERS_REPORT.md) of the 16.7 a frame has, 11.0 from above. By day it takes 12.0 and 8.5.
+- **Where the other milliseconds went**: the report puts it down to [the processor's work](../benchmarks/CURBSIDE_TIERS_REPORT.md), 11 to 13 ms a frame from behind the car, and the older pictures were taken while the machine was busy with other jobs. On the quiet machine High shows 60 frames a second from above by day. From behind the car a frame takes 16.4 to 18.6 ms by day, and about 21 at night in rain.
+- What step 1 saved, taken again now that it is in. [Before it](../benchmarks/CURBSIDE_TIERS_REPORT.md), switching the reflections off saved High 0.84 ms by day and 0.47 at night in rain, so the 0.75 ms once given was a fair guess. Ultra's haze took 1.0 to 1.3 ms by day and 0.36 at night in rain. What the neon now costs a phone is **not measured**.
+- Motion blur costs High [1.4 ms even while the car is parked](../benchmarks/CURBSIDE_TIERS_REPORT.md). Of the features switched off one by one only ambient occlusion cost more by day, 1.6 ms. At night in rain the sun map's shadows cost about the same as motion blur.
+- 1920×1080 is [too much for a P1000](../benchmarks/CURBSIDE_TIERS_REPORT.md): 17 to 23 ms of GPU time from above and 20 to 32 from behind the car, on High and Ultra alike. The timer lost many of its samples there, so these can be off by 1 to 6 ms. Every other figure on this page is for 1280×720.
 - Medium, and WebGL 2 on every level, in the current game.
 - Any level on a real phone or tablet, for 15 minutes, with heat.
 

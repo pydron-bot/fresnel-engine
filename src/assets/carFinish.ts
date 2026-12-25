@@ -13,6 +13,7 @@ import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { CarPartMaterial, isPart, PART, partKind } from './carShading';
 import { fx } from '../webgpu/core/shaderfx';
+import { idOf } from '../webgpu/core/twinShape';
 
 /** TSL graphs mix node types; typed loosely, checked by building them on both backends. */
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -100,6 +101,8 @@ export function finishCar(m: CarPartMaterial, sky: CarSky): boolean {
   })();
   fx(m).add({
     id: CAR_FINISH,
+    // (`intact` has the roughness written in where no node says it.)
+    shape: `${idOf(sky.night)} ${idOf(sky.skyTint)} ${m.roughnessNode ? '' : m.roughness}`,
     slots: {
       // Glass is dark behind its reflections; the coat deepens the paint under it.
       color: (p: N) => vec4(p.rgb.mul(select(glass, float(0.55), select(paint, float(1).sub(intact.mul(0.12)), float(1)))), p.a),
