@@ -46,6 +46,7 @@ import { uniform } from 'three/tsl';
 import { WaterWakes, type WakeBody, type WakeKind, type WakeSpray } from '../../src/webgpu/water/waterWakes';
 import { islandWake, useIslandFoam, useIslandWake } from './island/ubTsl';
 import { placeFor } from './places/index';
+import { WakeSpraySheet } from './wakeSpray';
 
 /** The debug button's / `?rain=`'s modes; 'auto' hands the weather back to the cycle. */
 export type CurbsideWeatherMode = 'auto' | 'clear' | 'rain' | 'storm' | 'snow';
@@ -314,6 +315,8 @@ export interface Phase6Options {
   /** The map's seed (the steam vents' plan). */
   seed: number;
   tier: QualityTier;
+  /** Optional scene for the single-draw rooster-tail spray sheet (0 draws when dry). */
+  scene?: THREE.Scene;
   /** The shared soft particles (steam, splashes). */
   particles: SoftEmit;
   /** Is (x, z) on the sea or a lake (null: a map without island water)? */
@@ -359,6 +362,7 @@ export class CurbsidePhase6World {
   readonly steam: SteamVents;
   water: WaterDisturbers | null = null;
   wakes: WaterWakes | null = null;
+  spraySheet: WakeSpraySheet | null = null;
   /** This frame's bodies on the water (filled with {@link addBody} before {@link frame}). */
   readonly bodies: WaterBody[] = [];
   private readonly pool: WaterBody[] = [];
@@ -379,6 +383,7 @@ export class CurbsidePhase6World {
     this.tier = o.tier;
     this.floaters = (o.floaters ?? []).map((f, i) => ({ id: `float${i}`, vx: 0, vz: 0, near: false, ...f }));
     if (o.waterAt) this.buildWater(o.tier);
+    if (o.waterAt && o.scene) this.spraySheet = new WakeSpraySheet(o.scene, o.tier);
   }
 
   /** The meshes to prewarm (none: everything here draws through batches that already exist). */
@@ -412,8 +417,12 @@ export class CurbsidePhase6World {
 
   private readonly throwSpray = (s: WakeSpray): void => {
     this.drops++;
-    // Fine spray hangs in the air a moment; a big soft puff that fell into the water would show where it cuts it.
+    // Fine mist hangs in the air on the shared soft pool; directional sheets draw as fanned streaks (1 draw on water, 0 dry).
     const mist = s.grow > 0.2;
+    if (this.spraySheet && !mist) {
+      this.spraySheet.emit(s);
+      return;
+    }
     this.o.particles.emit({
       x: s.x, y: s.y, z: s.z, vx: s.vx, vy: s.vy, vz: s.vz,
       gravity: mist ? -1.4 : -9.8, drag: mist ? 2.8 : 0.75, life: s.life,
@@ -498,13 +507,16 @@ export class CurbsidePhase6World {
     islandWake.on.value = u.activeUniform.value;
     islandWake.foamCenter.value.copy(k.field.centre.value);
     islandWake.foamOn.value = k.field.calm ? 0 : 1;
+    this.spraySheet?.update(f.dt, f.windX, f.windZ, this.light, f.night);
   }
 
   dispose(): void {
     this.water?.dispose();
     this.wakes?.dispose();
+    this.spraySheet?.dispose();
     this.water = null;
     this.wakes = null;
+    this.spraySheet = null;
   }
 }
 
