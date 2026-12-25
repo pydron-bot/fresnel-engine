@@ -10,6 +10,10 @@
  * weather and the wanted level a star down; the mist holds a moment, then thins as they drive out of it. Mid-job the
  * same mist turns them round instead: they come out of it heading back in.
  *
+ * Since the places run on into each other (`travel/stretch.ts`), that is the fallback. The next place is got ready
+ * while the player drives toward it ({@link RoadAhead}); out past the cut, on the stretch of road both maps have, it
+ * takes over between two frames, the player still driving, the mist only standing round them.
+ *
  * Not ported: police coming in off the bridge behind an arrival (the port's police spawn round the player as ever),
  * and the hold waiting on the far map's models (the port's loader only lets play start once everything's in).
  */
@@ -34,10 +38,12 @@ import {
   type WorldId,
 } from './crossing';
 import { CrossingMist } from './crossingMist';
+import { FORGET_BEYOND, HAND_OVER_FROM, LONGEST_ROAD, NOW_AFTER, fogAt, stepBack, worthPreparing, type Need } from './travel/stretch';
 import { crossingRoads } from './crossing';
 import { graphFromMap } from './island/islandMap';
 import type { CityMapFile } from '../../src/kits/urban/index';
 import { placeFor } from './places/index';
+import { deckMoved } from './travel/deck';
 
 /** The mist closes this fast before the reload, s. */
 const CLOSE_TIME = 0.35;
@@ -47,6 +53,8 @@ const LEAVE_AFTER = 0.55;
 const HOLD_MIN = 0.6;
 /** Then thins to the bank's level over this, s. */
 const OPEN_TIME = 0.9;
+/** This near the way out, m, the next place is needed soon: more of each frame goes to it. */
+const SOON_WITHIN = 220;
 /** The "finish the job" line once per approach, within this of the cut, m. */
 const BUSY_NOTICE_AT = 70;
 
@@ -59,6 +67,37 @@ export interface CrossingPlayer {
   heading: number;
   /** Forward speed in the car, ground speed on foot, m/s. */
   speed: number;
+}
+
+/** Where a road leaves for another place, and which way: the point (x, z) and the way in or out (unit). */
+export interface Gate {
+  x: number;
+  z: number;
+  dx: number;
+  dz: number;
+}
+
+/** The next place, as the page gets it ready behind this one (`main.ts`). */
+export interface RoadAhead {
+  /** Start on `to`, or keep at it; whatever else was being got ready is let go. */
+  prepare(to: WorldId, need: Need): void;
+  /** They turned round for good. */
+  forget(): void;
+  /** Can't be: no memory for two places, or it failed. */
+  state(to: WorldId): 'closed' | 'preparing' | 'ready';
+  /**
+   * Go over, from this point of the road and this way out: the other place is on screen from the
+   * next frame. False if it can't (its road doesn't meet this one).
+   */
+  go(to: WorldId, at: Gate): boolean;
+}
+
+/** The gate `d` m from the cut of the road to `to` among `roads`, its way pointing in. */
+export function gateOf(roads: readonly CrossingRoad[], to: WorldId, d: number): Gate | null {
+  const road = roads.find((r) => r.to === to);
+  if (!road) return null;
+  const p = pointIn(road, d, 0);
+  return { x: p.x, z: p.z, dx: Math.sin(p.heading), dz: Math.cos(p.heading) };
 }
 
 /** What crosses with them (read once, at the crossing). */
@@ -93,6 +132,12 @@ export interface CrossingDeps {
   takeCar(car: HandoffCar | null): void;
   /** On arrival: everything else they brought (the stars already a star down). */
   restore(h: Handoff, stars: number): void;
+  /** Everything on the road (the player, the cars, the camera) moved (dx, dz), with no other sign of it. */
+  move?(dx: number, dz: number): void;
+  /** Is the view from behind the car or their eyes (not from above)? */
+  chase?(): boolean;
+  /** The next place, got ready on the way there. Without it, every crossing goes through the solid mist. */
+  road?: RoadAhead;
   /** Reload into `to` (the port's map switch: save, then `?map=`). */
   leave(to: WorldId): void;
   notice(text: string): void;
@@ -132,6 +177,18 @@ export class Crossing {
 
   constructor(private readonly d: CrossingDeps) {}
 
+  /** This map's linked roads. */
+  get roads(): readonly CrossingRoad[] {
+    return this.d.roads;
+  }
+
+  /** How long the player has been out on the stretch, s, and where they were a frame ago. */
+  private out = 0;
+  private wasX = NaN;
+  private wasZ = NaN;
+  /** The way in from which nothing more happens until they are off it again (they have just come that way). */
+  private from: WorldId | null = null;
+
   /** Crossing or arriving right now (the mist's up). */
   get busy(): boolean {
     return this.phase !== 'roam';
@@ -141,6 +198,50 @@ export class Crossing {
   get mist(): number {
     return this.level;
   }
+
+  /** Play came over on the road from `world`, and goes on: no mist to lift but the fog that stands there. */
+  goOn(world: WorldId): void {
+    this.phase = 'roam';
+    this.from = world;
+    this.out = 0;
+    this.level = this.bank(0);
+    this.d.mist.set(this.level);
+    this.d.mist.setNight(this.d.night());
+    this.d.mist.patch();
+  }
+
+  /** Is the fog up the stretch's (not a bank to drive into)? */
+  private stretch = false;
+  /** The stretch's air, for the 3D view: how much of it there is (0..1) and its colour (sRGB, 0..255). */
+  get air(): { level: number; colour: readonly [number, number, number] } | null {
+    return this.stretch && this.level > 0 ? { level: this.level, colour: this.d.mist.colour } : null;
+  }
+
+  /** The next place, worth getting ready for where the player is going (the nearest of them). */
+  private lookAhead(p: CrossingPlayer, dt: number): void {
+    const { road, roads } = this.d;
+    if (!road || !roads.length) return;
+    const vx = dt > 0 && !Number.isNaN(this.wasX) ? (p.x - this.wasX) / dt : 0;
+    const vz = dt > 0 && !Number.isNaN(this.wasZ) ? (p.z - this.wasZ) / dt : 0;
+    this.wasX = p.x;
+    this.wasZ = p.z;
+    let next: CrossingRoad | null = null;
+    let near = Infinity;
+    let nearest = Infinity;
+    for (const r of roads) {
+      const cut = (this.cuts[r.node] ??= pointIn(r, 0, 0));
+      const d = Math.hypot(cut.x - p.x, cut.z - p.z);
+      nearest = Math.min(nearest, d);
+      if (d >= near || !worthPreparing(p.x, p.z, vx, vz, cut.x, cut.z)) continue;
+      // Just come from there (and still on its road): only if they are going back.
+      if (r.to === this.from) continue;
+      near = d;
+      next = r;
+    }
+    if (next) road.prepare(next.to, near < SOON_WITHIN ? 'soon' : 'ahead');
+    else if (nearest > FORGET_BEYOND) road.forget();
+  }
+  private readonly cuts: Record<number, { x: number; z: number }> = {};
 
   /** Per frame, real time. */
   update(dt: number): void {
@@ -166,7 +267,7 @@ export class Crossing {
       }
       return;
     }
-    const want = this.bank();
+    const want = this.bank(dt);
     if (this.phase === 'opening') {
       // Thin from solid down to the bank's level where they are.
       const k = Math.min(1, this.t / OPEN_TIME);
@@ -180,7 +281,7 @@ export class Crossing {
    * The mist where the player is (0 off every linked road), and through it the crossing. Not while something's on
    * (a job, a race, a fare): the bridge waits, with a line saying so, and the mist turns them round.
    */
-  private bank(): number {
+  private bank(dt: number): number {
     const d = this.d;
     if (!d.playing()) return 0;
     const p = d.player(this.me);
@@ -193,14 +294,59 @@ export class Crossing {
         this.told = true;
         d.notice(`THE ${road.bridge ? 'BRIDGE' : 'ROAD'} TO ${d.name(road.to)} CAN WAIT · FINISH THIS FIRST`);
       }
-      if (s.d <= CROSS_AT && this.phase === 'roam') {
-        if (free) this.cross(road, s, p);
-        else this.turnBack(road, s, p);
+      const open = free && !!d.road && d.road.state(road.to) !== 'closed';
+      this.stretch = open || road.to === this.from;
+      if (d.road) d.mist.open(this.stretch, d.chase?.() ?? false);
+      if (this.phase !== 'roam') return mistAt(s.d);
+      if (road.to === this.from) {
+        // Coming in off the stretch: the fog thins behind them. Turned round on it, it is a way out like any other.
+        if (Math.sin(p.heading) * s.ox + Math.cos(p.heading) * s.oz > 0.3) this.from = null;
+        this.lookAhead(p, dt);
+        return fogAt(s.d);
       }
-      return mistAt(s.d);
+      if (!free) {
+        this.lookAhead(p, dt);
+        if (s.d <= CROSS_AT) this.turnBack(road, s, p);
+        return mistAt(s.d);
+      }
+      if (!open) {
+        this.lookAhead(p, dt);
+        if (s.d <= CROSS_AT) this.cross(road, s, p);
+        return mistAt(s.d);
+      }
+      // Already on this road out: don't let lookAhead pick another nearby link and drop this one.
+      this.wasX = p.x;
+      this.wasZ = p.z;
+      d.road!.prepare(road.to, this.out > NOW_AFTER ? 'now' : 'soon');
+      if (s.d <= HAND_OVER_FROM) this.onStretch(road, s, p, dt);
+      else this.out = 0;
+      return fogAt(s.d);
     }
-    this.told = false;
+    if (this.phase === 'roam') this.lookAhead(p, dt);
+    this.told = this.stretch = false;
+    this.from = null;
+    this.out = 0;
     return 0;
+  }
+
+  /** Out past the cut: over to the far side as soon as it is ready; until then the road goes on. */
+  private onStretch(road: CrossingRoad, s: RoadSpot, p: CrossingPlayer, dt: number): void {
+    const d = this.d;
+    this.out += dt;
+    if (d.road!.state(road.to) === 'ready') {
+      const at = pointIn(road, s.d, 0);
+      if (d.road!.go(road.to, { x: at.x, z: at.z, dx: s.ox, dz: s.oz })) return;
+      return this.cross(road, s, p);
+    }
+    if (this.out > LONGEST_ROAD) return this.cross(road, s, p);
+    const back = stepBack(s.d);
+    if (back > 0 && d.move) {
+      d.move(-s.ox * back, -s.oz * back);
+      const cut = gateOf(d.roads, road.to, 0)!;
+      deckMoved(cut, cut, -s.ox * back, -s.oz * back);
+      this.wasX -= s.ox * back;
+      this.wasZ -= s.oz * back;
+    }
   }
 
   /** Through the mist: hand the player over, close it, and go. */
@@ -233,6 +379,8 @@ export class Crossing {
     this.phase = 'leaving';
     this.t = 0;
     this.to = road.to;
+    this.stretch = false;
+    if (d.road) d.mist.open(false);
     d.mist.setNight(d.night());
     d.mist.card(`LEAVING ${d.name(d.world)}`, d.name(road.to));
   }

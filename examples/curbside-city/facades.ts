@@ -1,5 +1,6 @@
 import * as T from 'three/webgpu';
-import { attribute, materialColor, texture, uv, vec2 } from 'three/tsl';
+import { attribute, float, materialColor, mix, positionWorld, texture, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { powerAt, worldLight } from '../../src/kits/urban/index';
 import { shopWindows, windowStyle } from './shopWindows';
 import type { MapLotDef } from '../../src/world/cityMap';
 import type { PlanBuilding } from './cityPlan';
@@ -119,7 +120,9 @@ function lettering(panel: T.BufferGeometry, capacity: number) {
   material.name = 'street-signs';
   const at = uv();
   const u = at.x.mul(128).add(SIGN_EDGE).add(attribute<'float'>('signWord', 'float').mul(SIGN_CELL)).div(512);
-  material.colorNode = materialColor.mul(texture(map, vec2(u, at.y)));
+  // Lit from inside: in a power cut it is paint, and dark at night.
+  const glow = mix(mix(float(0.85), float(0.1), worldLight.night), float(1), powerAt(positionWorld.xz));
+  material.colorNode = materialColor.mul(texture(map, vec2(u, at.y))).mul(vec4(vec3(glow), 1));
   return { material, map, word };
 }
 

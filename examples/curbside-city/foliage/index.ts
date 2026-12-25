@@ -4,11 +4,11 @@
  * with the map.
  */
 import * as THREE from 'three/webgpu';
-import { FOLIAGE_BUDGETS, FoliageField, buildWind, type FoliageBudget, type FoliageStats, type WindField } from '../../../src/webgpu/index';
+import { FOLIAGE_BUDGETS, FoliageField, PaintedFoliageTiles, buildWind, type FoliageBudget, type FoliagePlant, type FoliageStats, type WindField } from '../../../src/webgpu/index';
 import { addWorldLight } from '../../../src/kits/urban/index';
-import type { QualityTier } from '../../../src/index';
+import { allAtOnce, type QualityTier, type Steps } from '../../../src/index';
 import type { ForestSolid } from '../island/forest';
-import { planFoliage, type FoliagePlan, type FoliageSite, type PlaceFoliage } from './plan';
+import { foliagePlanSteps, type FoliagePlan, type FoliageSite, type PlaceFoliage } from './plan';
 
 export * from './plan';
 
@@ -36,52 +36,68 @@ const budgetFor = (tier: QualityTier): FoliageBudget => FOLIAGE_BUDGETS[tier];
 const TONE = [1.3, 0.9, 1.25] as const;
 /** Its materials take the opening over the player in the overhead view by this name (`applySeeThrough`). */
 const MATERIAL = 'curbside-forest';
+/** One map's paintings serve the next: most of a place's plants grow in the others too. */
+const PAINTED = new PaintedFoliageTiles();
 
 export class CurbsideFoliage {
   readonly group = new THREE.Group();
   /** What this place planted besides the map's own: its trunks, boulders, logs and hedges. */
   readonly solids: readonly ForestSolid[];
-  private readonly plan: FoliagePlan;
   private readonly wind: WindField = buildWind();
   private readonly noBoat = new THREE.Vector4();
   private readonly sun = new THREE.Color();
-  private field: FoliageField;
+  private field!: FoliageField;
   /** The tier the field was made for. */
   private grown: QualityTier | null = null;
 
-  constructor(private readonly spec: PlaceFoliage, site: FoliageSite, private tier: QualityTier) {
+  private constructor(private readonly spec: PlaceFoliage, private readonly plan: FoliagePlan, private tier: QualityTier) {
     this.group.name = 'curbside-foliage';
-    this.plan = planFoliage(spec, site);
-    this.solids = this.plan.solids;
-    this.field = this.grow();
+    this.solids = plan.solids;
+  }
+
+  /** In small steps, so that it can grow while another map is being played. */
+  static *plant(spec: PlaceFoliage, site: FoliageSite, tier: QualityTier): Steps<CurbsideFoliage> {
+    const foliage = new CurbsideFoliage(spec, yield* foliagePlanSteps(spec, site), tier);
+    yield 'plants: the wind';
+    yield* foliage.grow();
+    return foliage;
   }
 
   get stats(): FoliageStats { return this.field.stats; }
+  /** Everything planted but the ground cover. */
+  get plants(): readonly FoliagePlant[] { return this.plan.plants; }
+  /** How far off trees are still drawn as trees, m. */
+  get reach(): number { return budgetFor(this.tier).far; }
 
-  private grow(): FoliageField {
+  private *grow(): Steps<void> {
     this.grown = this.tier;
-    const field = new FoliageField({
-      budget: budgetFor(this.tier), plants: this.plan.plants, kinds: this.plan.coverKinds, cover: this.plan.cover,
-      season: this.spec.season, wind: this.wind, dress: addWorldLight, name: MATERIAL,
+    const { cover } = this.plan, lush = this.tier === 'high' || this.tier === 'ultra' ? this.spec.lush ?? 1 : 1;
+    const field = yield* FoliageField.build({
+      budget: budgetFor(this.tier), plants: this.plan.plants, kinds: this.plan.coverKinds,
+      cover: cover && lush > 1 ? (x, z, side, density) => cover(x, z, side, density * lush) : cover, coverPerKind: Math.round(240 * lush),
+      season: this.spec.season, wind: this.wind, dress: addWorldLight, name: MATERIAL, painted: PAINTED,
     });
     field.tone(...(this.spec.tone ?? TONE));
     this.group.add(field.group);
-    return field;
+    this.field = field;
   }
 
   /**
-   * Another quality tier: the same plants, drawn to its budget. The next `prepare` changes over, so that until the
+   * Another quality tier: the same plants, drawn to its budget. The next `prepareSteps` changes over, so that until the
    * loading screen is up the old ones stand, and no frame shows trees without their pictures or compiles new materials.
    */
   setTier(tier: QualityTier): void { this.tier = tier; }
 
-  /** Behind the loading screen, before anything compiles: change to the tier asked for, and take the trees' pictures. */
-  prepare(renderer: THREE.WebGPURenderer): void {
+  /**
+   * Behind the loading screen, before anything compiles: change to the tier asked for, and take the trees' pictures,
+   * in steps that can go between the frames of the place on screen (each waited for before the next).
+   */
+  prepareSteps(renderer: THREE.WebGPURenderer): (() => void | Promise<void>)[] {
     if (this.tier !== this.grown) {
       this.field.dispose();
-      this.field = this.grow();
+      allAtOnce(this.grow());
     }
-    this.field.prepare(renderer);
+    return this.field.prepareSteps(renderer);
   }
 
   update(f: FoliageFrame): void {

@@ -14,7 +14,8 @@
  */
 import * as THREE from 'three/webgpu';
 import { abs, attribute, clamp, float, Fn, fract, floor, max, min, mix, mx_noise_float, positionLocal, positionWorld, select, sin, smoothstep, step, texture, uv, vec2, vec3, vec4, dot, length } from 'three/tsl';
-import { GROUND_FLOOR, wallLayout, getMapLotHeight, pixelGlyphRows, worldLight, type CityMapFile, type MapLotDef } from '../../src/kits/urban/index';
+import { allAtOnce, type Steps } from '../../src/index';
+import { GROUND_FLOOR, wallLayout, getMapLotHeight, pixelGlyphRows, powerAt, worldLight, type CityMapFile, type MapLotDef } from '../../src/kits/urban/index';
 import { islandEnv } from './island/ubTsl';
 import {
   AWNING_DEPTH,
@@ -173,7 +174,7 @@ function neonEmissive(): N {
     // A painted sign's neon fades in with the night (by day it shows its paint).
     const day = float(1).sub(smoothstep(0.25, 0.75, night));
     glowK.mulAssign(select(g.w.greaterThan(0.5), float(1).sub(day), float(1)));
-    return neon.mul(glowK).mul(float(0.12).add(night));
+    return neon.mul(glowK).mul(float(0.12).add(night)).mul(powerAt(wp.xz));
   })();
 }
 
@@ -437,7 +438,7 @@ function haloMaterial(): THREE.MeshBasicNodeMaterial {
     const a = max(float(1).sub(d), 0);
     // Subtle atmospheric scatter boost on wet/rainy nights (dry nights stay 1:1).
     const mistGain = float(1).add((islandEnv.wetness as N).mul(0.22)).add((islandEnv.rain as N).mul(0.18));
-    return vec4((attribute('aTint', 'vec3') as N).mul(a.mul(a)).mul(worldLight.night as N).mul(mistGain), 1);
+    return vec4((attribute('aTint', 'vec3') as N).mul(a.mul(a)).mul(worldLight.night as N).mul(mistGain).mul(powerAt(positionWorld.xz)), 1);
   })();
   return m;
 }
@@ -469,8 +470,12 @@ const flat = (x: number, y: number, z: number, sx: number, sz: number): THREE.Ma
  * Dress a map's city lots (null for a map with none). Everything sits on the roof the player sees: the rendered wall
  * height (`getMapLotHeight`: the port draws some districts taller than the map file).
  */
-export function buildCityNeon(map: CityMapFile): CityNeon | null {
+export const buildCityNeon = (map: CityMapFile): CityNeon | null => allAtOnce(cityNeonSteps(map));
+
+/** {@link buildCityNeon} in small steps. */
+export function* cityNeonSteps(map: CityMapFile): Steps<CityNeon | null> {
   const plan = planCity(map as unknown as PlanMap);
+  yield 'neon: planned';
   if (plan.buildings.length === 0) return null;
   const roofs: Item[] = [];
   const tubes: Item[] = [];
@@ -484,7 +489,8 @@ export function buildCityNeon(map: CityMapFile): CityNeon | null {
   let shopNeon = 0;
   let roofNeon = 0;
 
-  plan.buildings.forEach((b, i) => {
+  for (const [i, b] of plan.buildings.entries()) {
+    if (i % 60 === 59) yield 'neon: signs, awnings, ledges';
     const look = plan.looks[i];
     const lot = map.lots[b.lot] as MapLotDef;
     const h = getMapLotHeight(lot);
@@ -554,14 +560,17 @@ export function buildCityNeon(map: CityMapFile): CityNeon | null {
       roofNeon++;
       addRoofNeon(b, h, n, tubes, halos, sources);
     }
-  });
+  }
+  yield 'neon: signs, awnings, ledges';
 
   const unit = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
   const quad = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   const roofMesh = new Packed(quad.clone(), roofDetailMaterial(), roofs, true, 'curbside-city-roofs');
   const tubeMesh = new Packed(unit.clone(), tubeAndBillboardMaterial(), tubes, true, 'curbside-neon-tubes');
+  yield 'neon: tubes, roofs';
   const atlas = shopWordAtlas();
   const awningMesh = new Packed(unit.clone(), awningMaterial(atlas), awnings, true, 'curbside-awnings');
+  yield 'neon: awnings';
   const trimMesh = new Packed(unit.clone(), trimMaterial(), trims, true, 'curbside-building-trim');
   const contactMesh = new Packed(quad.clone(), contactMaterial(), contacts, false, 'curbside-building-contact');
   contactMesh.mesh.renderOrder = 0.5;

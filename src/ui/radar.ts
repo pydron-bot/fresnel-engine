@@ -22,6 +22,8 @@ export interface RadarBlip {
 /** The radar's colours; any left out keep the default look. */
 export interface RadarTheme {
   ground: string;
+  /** Lakes and rivers, when the radar is given any. */
+  water: string;
   rings: string;
   road: string;
   /** Under each road, a little wider: its edge. */
@@ -36,6 +38,7 @@ export interface RadarTheme {
 
 export const RADAR_THEME: Readonly<RadarTheme> = {
   ground: 'rgba(10, 15, 25, 0.86)',
+  water: 'rgba(56, 132, 168, 0.5)',
   rings: 'rgba(127, 216, 255, 0.12)',
   road: 'rgba(148, 163, 184, 0.38)',
   roadEdge: 'transparent',
@@ -97,6 +100,7 @@ export class MinimapRadar {
   worldRadius: number;
   headingUp: boolean;
   readonly theme: RadarTheme;
+  private readonly water: readonly (readonly (readonly number[])[])[];
 
   // Offscreen static road network cache (eliminates 545-road Canvas2D stroke + 1,250 allocs/frame!)
   private roadCache: HTMLCanvasElement | null = null;
@@ -116,12 +120,15 @@ export class MinimapRadar {
       theme?: Partial<RadarTheme>;
       /** Drop the built-in border, corner radius and shadow: the page's own CSS frames the canvas. */
       frameless?: boolean;
+      /** Outlines of lakes and rivers, as [x, z] corners, drawn under the roads. */
+      water?: readonly (readonly (readonly number[])[])[];
     } = {},
   ) {
     this.size = opts.size ?? 164;
     this.worldRadius = opts.worldRadius ?? 110;
     this.headingUp = opts.headingUp ?? true;
     this.theme = { ...RADAR_THEME, ...opts.theme };
+    this.water = opts.water ?? [];
 
     this.canvas = document.createElement('canvas');
     const ratio = opts.pixelRatio ?? 1;
@@ -162,6 +169,15 @@ export class MinimapRadar {
     if (!octx) return;
 
     const toPx = pxSize / span;
+    if (this.water.length) {
+      octx.fillStyle = this.theme.water;
+      octx.beginPath();
+      for (const shore of this.water) {
+        shore.forEach(([x, z], i) => (i ? octx.lineTo((x - minX) * toPx, (z - minZ) * toPx) : octx.moveTo((x - minX) * toPx, (z - minZ) * toPx)));
+        octx.closePath();
+      }
+      octx.fill();
+    }
     const width = Math.max(2.2, 6.2 * toPx);
     octx.lineCap = 'round';
     octx.beginPath();

@@ -176,6 +176,9 @@ export function buildAtmosphere(scene: THREE.Scene, noDepthLayer: number): Atmos
   const horizonColor = new THREE.Color(0.55, 0.48, 0.42);
   const zenithColor = new THREE.Color(0.14, 0.30, 0.65);
 
+  /** What {@link bakeSkyView} keeps of the air at each step of a row: how far, from the planet's middle, height, haze, then scattered, taken and let through (red, green, blue). */
+  const AIR = 13, air = new Float64Array(16 * AIR);
+
   function bakeSkyView(sunDir: THREE.Vector3, space: RayleighSpace, mieScale: number): void {
     const betaR = space === 'LMS' ? BETA_R_LMS : BETA_R_REC709;
     const betaMs = 0.003996 * mieScale;
@@ -189,6 +192,12 @@ export function buildAtmosphere(scene: THREE.Scene, noDepthLayer: number): Atmos
     const g = 0.78;
     const g2 = g * g;
     const sunPower = 18.0;
+    const cosAz = Math.cos(sunAz), sinAz = Math.sin(sunAz);
+    // Analytic isotropic multi-scattering approximation (Hillaire 2020) keeps dusk shadows & horizon luminous
+    const msFactor = 0.24 * (0.25 + 0.75 * Math.max(0, sunEl + 0.15));
+    // 6.13.2 twilight: with the sun low the multiple scattering follows the reddened sunlight and the Earth's
+    // shadow too (else it fills the sky an even grey-blue and drowns the orange horizon band); unchanged by day.
+    const tw = Math.max(0, Math.min(1, (0.1 - sunEl) / 0.2));
 
     for (let j = 0; j < SKY_H; j++) {
       // Non-linear elevation parameterization (Hillaire 2020): concentrates resolution near the horizon!
@@ -199,49 +208,53 @@ export function buildAtmosphere(scene: THREE.Scene, noDepthLayer: number): Atmos
       const sinEl = Math.sin(elev);
       const rayDist = Math.min(raySphereIntersect(camR, sinEl, R_ATMO), sinEl < -0.02 ? 26.0 : 1200.0);
 
+      // The air along a ray depends on its height alone: the same for the whole row.
+      const ds = rayDist / steps;
+      for (let s = 0; s < steps; s++) {
+        const t = (s + 0.35) * ds;
+        const rk = Math.sqrt(camR * camR + t * t + 2 * camR * t * sinEl);
+        const alt = Math.max(0, rk - R_PLANET);
+        const dR = Math.exp(-alt / H_RAYLEIGH), dM = Math.exp(-alt / H_MIE), dO = ozoneDensity(alt);
+        const o = s * AIR;
+        air[o] = t;
+        air[o + 1] = rk;
+        air[o + 2] = alt;
+        air[o + 3] = betaMs * dM;
+        for (let c = 0; c < 3; c++) {
+          const sig = betaR[c] * dR, ext = sig + betaMe * dM + BETA_OZONE[c] * dO;
+          air[o + 4 + c] = sig;
+          air[o + 7 + c] = Math.max(ext, 1e-6);
+          air[o + 10 + c] = Math.exp(-ext * ds);
+        }
+      }
+
       for (let i = 0; i < SKY_W; i++) {
         const az = ((i + 0.5) / SKY_W) * Math.PI * 2 - Math.PI;
         const dx = Math.cos(az) * cosEl;
         const dy = sinEl;
         const dz = Math.sin(az) * cosEl;
 
-        const cosTheta = dx * Math.cos(sunAz) * sunHoriz + dy * sunEl + dz * Math.sin(sunAz) * sunHoriz;
+        const cosTheta = dx * cosAz * sunHoriz + dy * sunEl + dz * sinAz * sunHoriz;
         const phaseR = (3 / (16 * Math.PI)) * (1 + cosTheta * cosTheta);
         const phaseM = (1 / (4 * Math.PI)) * ((1 - g2) / Math.pow(Math.max(0.02, 1 + g2 - 2 * g * cosTheta), 1.5));
 
         let lumR = 0, lumG = 0, lumB = 0;
         let trR = 1, trG = 1, trB = 1;
-        const ds = rayDist / steps;
 
-        for (let s = 0; s < steps; s++) {
-          const t = (s + 0.35) * ds;
-          const rk = Math.sqrt(camR * camR + t * t + 2 * camR * t * dy);
-          const alt = Math.max(0, rk - R_PLANET);
-          const dR = Math.exp(-alt / H_RAYLEIGH);
-          const dM = Math.exp(-alt / H_MIE);
-          const dO = ozoneDensity(alt);
-
-          const sigR0 = betaR[0] * dR, sigR1 = betaR[1] * dR, sigR2 = betaR[2] * dR;
-          const sigMs = betaMs * dM;
-          const ext0 = sigR0 + betaMe * dM + BETA_OZONE[0] * dO;
-          const ext1 = sigR1 + betaMe * dM + BETA_OZONE[1] * dO;
-          const ext2 = sigR2 + betaMe * dM + BETA_OZONE[2] * dO;
+        for (let o = 0; o < steps * AIR; o += AIR) {
+          const t = air[o], rk = air[o + 1], alt = air[o + 2], sigMs = air[o + 3];
+          const sigR0 = air[o + 4], sigR1 = air[o + 5], sigR2 = air[o + 6];
 
           // Local sun zenith cosine along curved Earth
           const localUpX = (t * dx) / rk;
           const localUpY = (camR + t * dy) / rk;
           const localUpZ = (t * dz) / rk;
-          const muS = localUpX * Math.cos(sunAz) * sunHoriz + localUpY * sunEl + localUpZ * Math.sin(sunAz) * sunHoriz;
+          const muS = localUpX * cosAz * sunHoriz + localUpY * sunEl + localUpZ * sinAz * sunHoriz;
 
           // Earth shadow check
           const earthShadow = muS > -0.14 ? Math.max(0, Math.min(1, (muS + 0.14) / 0.16)) : 0;
           sampleTrans(alt, muS, tSun);
-          // Analytic isotropic multi-scattering approximation (Hillaire 2020) keeps dusk shadows & horizon luminous
-          const msFactor = 0.24 * (0.25 + 0.75 * Math.max(0, sunEl + 0.15));
 
-          // 6.13.2 twilight: with the sun low the multiple scattering follows the reddened sunlight and the Earth's
-          // shadow too (else it fills the sky an even grey-blue and drowns the orange horizon band); unchanged by day.
-          const tw = Math.max(0, Math.min(1, (0.1 - sunEl) / 0.2));
           const msW0 = (0.35 + 0.65 * tSun[0]) * (1 - tw) + tSun[0] * (0.2 + 0.8 * earthShadow) * tw;
           const msW1 = (0.35 + 0.65 * tSun[1]) * (1 - tw) + tSun[1] * (0.2 + 0.8 * earthShadow) * tw;
           const msW2 = (0.35 + 0.65 * tSun[2]) * (1 - tw) + tSun[2] * (0.2 + 0.8 * earthShadow) * tw;
@@ -249,12 +262,10 @@ export function buildAtmosphere(scene: THREE.Scene, noDepthLayer: number): Atmos
           const s1 = (sigR1 * phaseR + sigMs * phaseM) * tSun[1] * earthShadow + (sigR1 + sigMs) * msFactor * msW1;
           const s2 = (sigR2 * phaseR + sigMs * phaseM) * tSun[2] * earthShadow + (sigR2 + sigMs) * msFactor * msW2;
 
-          const stepTr0 = Math.exp(-ext0 * ds);
-          const stepTr1 = Math.exp(-ext1 * ds);
-          const stepTr2 = Math.exp(-ext2 * ds);
-          lumR += trR * (s0 - s0 * stepTr0) / Math.max(ext0, 1e-6);
-          lumG += trG * (s1 - s1 * stepTr1) / Math.max(ext1, 1e-6);
-          lumB += trB * (s2 - s2 * stepTr2) / Math.max(ext2, 1e-6);
+          const stepTr0 = air[o + 10], stepTr1 = air[o + 11], stepTr2 = air[o + 12];
+          lumR += trR * (s0 - s0 * stepTr0) / air[o + 7];
+          lumG += trG * (s1 - s1 * stepTr1) / air[o + 8];
+          lumB += trB * (s2 - s2 * stepTr2) / air[o + 9];
           trR *= stepTr0; trG *= stepTr1; trB *= stepTr2;
         }
 

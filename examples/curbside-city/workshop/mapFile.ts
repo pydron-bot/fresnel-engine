@@ -1,4 +1,5 @@
 // Curbside 0.74.1 map reader, adapted to Fresnel. Validate imported maps before loading the game.
+import type { MapTerrain, MapTerrainSpan } from '../../../src/kits/urban/index';
 import { parseContent, type MapContent } from './mapContent';
 import { DISTRICTS, type District } from './mapContent';
 type RoadAccess = 'open' | 'closed' | 'pedestrian';
@@ -156,6 +157,9 @@ export const MAP_LIMITS = {
   polyPoints: 4000,
   fountains: 64,
   sprinklers: 256,
+  terrain: 40000,
+  spans: 16,
+  yards: 64,
 } as const;
 
 export type Pt = [number, number];
@@ -404,6 +408,8 @@ export interface MapFile {
   /** Cars parked at the start of a life. */
   parking: MapParking[];
   places: MapPlaces;
+  /** Hills (`island/terrain.ts`): heights in decimetres every `cell` m. Without it the map is flat. */
+  terrain?: MapTerrain;
   /** Activities and story (world/mapContent.ts); a map without any plays as free roam. */
   content: MapContent;
 }
@@ -824,6 +830,11 @@ export function parseMapFile(input: unknown): MapRead {
     places,
     content: parseContent(raw.content, problems),
   };
+  if (raw.terrain !== undefined) {
+    const t = readTerrain(raw.terrain);
+    if (typeof t === 'string') problems.push(`terrain: ${t}`);
+    else map.terrain = t;
+  }
   const ext = mapExtent(map);
   if (ext.maxX - ext.minX > MAP_MAX_EXTENT || ext.maxZ - ext.minZ > MAP_MAX_EXTENT) {
     return {
@@ -849,6 +860,38 @@ export function parseMapFile(input: unknown): MapRead {
     return !out;
   });
   return { map, problems };
+}
+
+/** The land's heights as read: all there, whole decimetres, no higher than a kilometre. */
+function readTerrain(v: unknown): MapTerrain | string {
+  if (!isObj(v)) return 'must be an object';
+  const { cell, minX, minZ, cols, rows, heights } = v;
+  if (!num(cell) || !num(minX) || !num(minZ) || !num(cols) || !num(rows)) return 'cell, minX, minZ, cols, rows must be numbers';
+  if (cell < 8 || cell > 64) return 'cell must be 8 to 64 m';
+  if (cols < 2 || rows < 2 || cols % 1 || rows % 1 || cols * rows > MAP_LIMITS.terrain) return `cols × rows must be whole, two of each at least, ${MAP_LIMITS.terrain} at most`;
+  if (!Array.isArray(heights) || heights.length !== cols * rows) return `needs ${cols * rows} heights`;
+  if (!heights.every((h) => num(h) && Math.abs(h) <= 10000)) return 'heights must be numbers, in decimetres';
+  const out: MapTerrain = { cell, minX, minZ, cols, rows, heights: heights.map((h: number) => Math.round(h)), ...(v.sea === true ? { sea: true } : {}) };
+  if (v.yards !== undefined) {
+    if (!Array.isArray(v.yards) || v.yards.length > MAP_LIMITS.yards) return `yards must be a list, ${MAP_LIMITS.yards} at most`;
+    const yards: { x: number; z: number; rot: number; w: number; d: number }[] = [];
+    for (const y of v.yards) {
+      if (!isObj(y) || !num(y.x) || !num(y.z) || !num(y.rot) || !num(y.w) || !num(y.d) || y.w <= 0 || y.d <= 0) return 'each yard needs x, z, rot, w and d';
+      yards.push({ x: y.x, z: y.z, rot: y.rot, w: y.w, d: y.d });
+    }
+    out.yards = yards;
+  }
+  if (v.spans === undefined) return out;
+  if (!Array.isArray(v.spans) || v.spans.length > MAP_LIMITS.spans) return `spans must be a list, ${MAP_LIMITS.spans} at most`;
+  const spans: MapTerrainSpan[] = [];
+  for (const s of v.spans) {
+    const pt = (p: unknown): p is Pt => Array.isArray(p) && p.length === 2 && num(p[0]) && num(p[1]);
+    if (!isObj(s) || typeof s.id !== 'string' || !pt(s.from) || !pt(s.to) || !num(s.width) || s.width < 1 || s.width > 60) return 'each span needs id, from, to and a width of 1 to 60 m';
+    if (s.y !== undefined && !pt(s.y)) return `span ${s.id}: y must be two heights, m`;
+    if (s.rise !== undefined && !(num(s.rise) && Math.abs(s.rise) <= 20)) return `span ${s.id}: rise must be 20 m at most`;
+    spans.push({ id: s.id, from: [s.from[0], s.from[1]], to: [s.to[0], s.to[1]], width: s.width, ...(s.y ? { y: [s.y[0], s.y[1]] } : {}), ...(s.rise ? { rise: s.rise as number } : {}) });
+  }
+  return { ...out, spans };
 }
 
 /** A deck as read: height in range, ramps (one number or [a, b]; default DECK_RAMP_PER_M × height) no steeper than DECK_STEEPEST. */

@@ -141,7 +141,12 @@ function ensureDebugStyles(): void {
   document.head.appendChild(style);
 }
 
-function queryGpuInfo(renderer: DiagnosticsPipeline['renderer']): { vendor: string; renderer: string; maxTex: number; maxAniso: number } {
+type GpuInfo = { vendor: string; renderer: string; maxTex: number; maxAniso: number };
+
+/** What a WebGL context said of itself: asking waits for all it was given to draw, and the answer never changes. */
+const askedOf = new WeakMap<WebGL2RenderingContext, GpuInfo>();
+
+function queryGpuInfo(renderer: DiagnosticsPipeline['renderer']): GpuInfo {
   try {
     const backend = renderer.backend as
       | { isWebGLBackend?: boolean; gl?: WebGL2RenderingContext; device?: { limits?: { maxTextureDimension2D?: number } } | null }
@@ -153,15 +158,19 @@ function queryGpuInfo(renderer: DiagnosticsPipeline['renderer']): { vendor: stri
       return { vendor: a?.vendor || 'WebGPU', renderer: name ? `WebGPU · ${name}` : 'WebGPU', maxTex: backend.device?.limits?.maxTextureDimension2D ?? 0, maxAniso: 16 };
     }
     const gl = (backend?.gl ?? renderer.getContext?.()) as WebGL2RenderingContext;
+    const known = askedOf.get(gl);
+    if (known) return known;
     const dbg = gl.getExtension('WEBGL_debug_renderer_info');
     const vendor = dbg ? String(gl.getParameter(dbg.UNMASKED_VENDOR_WEBGL) ?? 'unknown') : String(gl.getParameter(gl.VENDOR) ?? 'unknown');
     const gpu = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) ?? 'unknown') : String(gl.getParameter(gl.RENDERER) ?? 'unknown');
-    return {
+    const info = {
       vendor,
       renderer: gpu,
       maxTex: Number(gl.getParameter(gl.MAX_TEXTURE_SIZE) ?? 0),
       maxAniso: renderer.capabilities?.getMaxAnisotropy() ?? 16,
     };
+    askedOf.set(gl, info);
+    return info;
   } catch {
     return { vendor: 'unknown', renderer: 'unknown', maxTex: 0, maxAniso: 1 };
   }
@@ -192,7 +201,7 @@ export class DebugDiagnostics {
   readonly session: SessionRecorder | null;
   private readonly maxEntries: number;
   private readonly frameSamples: number[] = [];
-  private readonly gpuInfo: { vendor: string; renderer: string; maxTex: number; maxAniso: number };
+  private readonly gpuInfo: GpuInfo;
   private readonly cleanups: (() => void)[] = [];
   private readonly panel: HTMLDivElement | null = null;
   private readonly gridEl: HTMLDivElement | null = null;

@@ -16,6 +16,7 @@
  * ramps to the drawn roads the same way), so a car on a drawn gravel road is on gravel. `curved: true` reads the
  * original's centrelines instead (the 1:1 tests use it to pin the port against the original's own output).
  */
+import { allAtOnce, type Steps } from '../../src/index';
 import {
   bakeRuralField,
   isLandKind,
@@ -58,7 +59,10 @@ export interface CurbsideGround {
  * lead to a map in this build (the original's `mapIsland.ts` `liveLink`). `curved`: read the original's curved
  * centrelines (see the module docs; the game uses the drawn roads).
  */
-export function curbsideGroundFor(map: GroundMapSource, liveLink: (id: string) => boolean, curved = false): CurbsideGround | null {
+export const curbsideGroundFor = (map: GroundMapSource, liveLink: (id: string) => boolean, curved = false): CurbsideGround | null => allAtOnce(curbsideGroundSteps(map, liveLink, curved));
+
+/** {@link curbsideGroundFor} in small steps. */
+export function* curbsideGroundSteps(map: GroundMapSource, liveLink: (id: string) => boolean, curved = false): Steps<CurbsideGround | null> {
   const shapes = map.surfaces.map((s) => ({ kind: s.kind, poly: s.poly.flat() }));
   const source: RampMapSource = curved ? map : { ...map, roads: { ...map.roads, edges: map.roads.edges.map(({ via: _via, ...e }) => e) } };
   const lines = new Centrelines(source);
@@ -66,6 +70,7 @@ export function curbsideGroundFor(map: GroundMapSource, liveLink: (id: string) =
     map.roads.nodes,
     lines.edges.map((e) => ({ a: e.a, b: e.b, kind: e.kind, width: e.width, xs: e.xs, zs: e.zs, deck: e.deck })),
   );
+  yield 'loose ground: the roads';
   // The island's bounds (original `finishIsland`).
   let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
   const add = (x: number, z: number) => {
@@ -89,9 +94,11 @@ export function curbsideGroundFor(map: GroundMapSource, liveLink: (id: string) =
   const bounds = { minX: minX - 60, minZ: minZ - 60, maxX: maxX + 60, maxZ: maxZ + 60 };
   const field = bakeRuralField(shapes, bounds, RURAL_CELL);
   if (!field) return null;
+  yield 'loose ground: the land';
   // A city building keeps to a quarter turn (original `mapIsland.ts`).
   const lots = map.lots.map((l) => (l.style ? { ...l, rot: Math.round(l.rot / (Math.PI / 2)) * (Math.PI / 2) } : l));
   stampCountryGround(field, lots, roads.edges);
+  yield 'loose ground: lawns, verges';
   const sampler = surfaceSampler(roads, field);
   return sampler ? { sampler, roads, bounds } : null;
 }

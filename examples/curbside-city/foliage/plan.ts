@@ -3,6 +3,7 @@
  * and the map into plants and their trunks. Pure, and the same every time for the same map: tests pin it.
  */
 import { FOLIAGE_KINDS, type FoliageKindId, type FoliagePlant, type FoliageSeason } from '../../../src/webgpu/index';
+import { allAtOnce, type Steps } from '../../../src/core/steps';
 import type { CityMapFile, MapPropDef } from '../../../src/kits/urban/index';
 import { FOREST_KINDS, TREE_TRUNKS, UNDER_KINDS, keyedStream, type Forest, type ForestSolid } from '../island/forest';
 import { RURAL, coastDistance, ruralAt, sandDistance, type IslandField } from '../island/islandField';
@@ -26,8 +27,8 @@ export interface FoliageStandIn {
  */
 export type FoliageGround = string;
 export type FoliageOutline = readonly (readonly [number, number])[];
-/** Everywhere on some grounds, or inside outlines in metres. */
-export type FoliageArea = { on: readonly FoliageGround[] } | { inside: readonly FoliageOutline[] };
+/** Everywhere on some grounds, inside outlines in metres, or on some of the map's surfaces by their ids (they move with them in the Studio). */
+export type FoliageArea = { on: readonly FoliageGround[] } | { inside: readonly FoliageOutline[] } | { surfaces: readonly string[] };
 
 export interface FoliageWood {
   where: FoliageArea;
@@ -41,6 +42,9 @@ export interface FoliageWood {
   /** Metres from the kerb and from a wall (4 and 3). */
   road?: number;
   wall?: number;
+  /** On hills: nothing roots where the land is steeper than this (metres a metre), or higher than `below` m. */
+  slope?: number;
+  below?: number;
   /** Between the trees: ferns, shrubs, boulders, fallen logs, stumps. */
   under?: { every: number; gaps?: number; mix: FoliageMix };
 }
@@ -92,21 +96,31 @@ export interface PlaceFoliage {
   tone?: readonly [number, number, number];
   /** What stands for the plants in the map file and in `island/forest.ts`' woods. Those not named keep their models. */
   standIns: Readonly<Record<string, FoliageStandIn>>;
+  /** What grows in the map's planters, `raise` m off the ground, where the place's kit draws the tubs. Left out, planters keep their model. */
+  tubs?: FoliageStandIn & { raise: number };
   woods?: readonly FoliageWood[];
   rows?: readonly FoliageRow[];
   beds?: readonly FoliageBed[];
   gardens?: readonly FoliageGardens[];
   cover?: readonly FoliageCover[];
+  /** How many times the ground cover a computer that can take it (high, ultra) grows. Default 1. */
+  lush?: number;
+  /** Its woods stand on the map's own grounds, so they are kept, and follow, when the map is edited. */
+  wild?: boolean;
 }
 
 export interface FoliageSite {
-  map: Pick<CityMapFile, 'lots' | 'pads' | 'surfaces' | 'seed'> & Partial<Pick<CityMapFile, 'places' | 'content'>> & { parking?: readonly { x: number; z: number }[] };
+  map: Pick<CityMapFile, 'lots' | 'pads' | 'surfaces' | 'seed'> & Partial<Pick<CityMapFile, 'places' | 'content' | 'terrain'>> & { parking?: readonly { x: number; z: number }[] };
   /** Every prop placed, the map file's and the ones the game adds. */
   props: readonly MapPropDef[];
   graph: RoadGraph;
   field: IslandField;
   /** The country's woods (`scatterForest`). */
   forest?: Forest | null;
+  /** The land of a map in relief (`WorldLift`). */
+  land?: { height(x: number, z: number): number } | null;
+  /** What the place itself built (`PlaceKit`): where it stands, what it paved, and any land it laid over the map's. */
+  own?: { stands?: readonly { x: number; z: number; w: number; d: number; rot: number }[]; paved?(x: number, z: number): boolean; over?(x: number, z: number): number } | null;
 }
 
 export interface FoliagePlan {
@@ -125,9 +139,10 @@ const TAU = Math.PI * 2;
 
 /**
  * What a place grows on a map someone edited: its plants for the map's own, and its ground cover. The rest is laid out
- * for the published streets, and would put trees where the map's author put none.
+ * for the published streets, and would put trees where the map's author put none. Woods that go by the map's own
+ * grounds (`wild`) stay: they follow the edit.
  */
-export const editedFoliage = ({ rows: _rows, beds: _beds, gardens: _gardens, woods: _woods, ...rest }: PlaceFoliage): PlaceFoliage => rest;
+export const editedFoliage = ({ rows: _rows, beds: _beds, gardens: _gardens, woods, ...rest }: PlaceFoliage): PlaceFoliage => (rest.wild ? { ...rest, woods } : rest);
 
 /** Every spot the map's data names under `o`: where people wake, park, answer a phone or do a job. */
 function spots(o: unknown, out: { x: number; z: number }[] = []): { x: number; z: number }[] {
@@ -138,8 +153,12 @@ function spots(o: unknown, out: { x: number; z: number }[] = []): { x: number; z
   return out;
 }
 
+/** The middle lines of a map's footpaths: its surfaces called `trail-…`, each drawn as one side out and the other back. */
+export const trailLines = (surfaces: readonly { id?: string; poly: readonly (readonly number[])[] }[]): (readonly [number, number])[][] =>
+  surfaces.filter((s) => s.id?.startsWith('trail-')).map(({ poly }) => poly.slice(0, poly.length >> 1).map(([x, z], i) => { const [bx, bz] = poly[poly.length - 1 - i]; return [(x + bx) / 2, (z + bz) / 2] as const; }));
+
 /** The place's plant for a prop's kind, if it has one. */
-export const standsIn = (f: PlaceFoliage | undefined, kind: string): boolean => !!f && kind in f.standIns;
+export const standsIn = (f: PlaceFoliage | undefined, kind: string): boolean => !!f && (kind in f.standIns || (kind === 'planter' && !!f.tubs));
 
 export function groundAt(site: Pick<FoliageSite, 'map' | 'field'>, x: number, z: number): FoliageGround {
   const f = site.field;
@@ -163,7 +182,17 @@ function inOutline(p: FoliageOutline, x: number, z: number): boolean {
   }
   return inside;
 }
-const within = (site: FoliageSite, a: FoliageArea, x: number, z: number): boolean => ('on' in a ? a.on.includes(groundAt(site, x, z)) : a.inside.some((o) => inOutline(o, x, z)));
+/** An area's outlines, if it has them. */
+const outlines = (site: FoliageSite, a: FoliageArea): readonly FoliageOutline[] | null =>
+  'on' in a ? null : 'inside' in a ? a.inside : site.map.surfaces.filter((s) => a.surfaces.includes((s as { id?: string }).id ?? '')).map((s) => s.poly);
+const within = (site: FoliageSite, a: FoliageArea, x: number, z: number): boolean => {
+  if ('on' in a) return a.on.includes(groundAt(site, x, z)) && !site.own?.paved?.(x, z);
+  if (!outlines(site, a)!.some((o) => inOutline(o, x, z))) return false;
+  if ('inside' in a) return true;
+  // Not in the water that cuts through a wood, nor on its paths.
+  const on = groundAt(site, x, z);
+  return on !== 'sea' && (on !== 'dirt' || site.map.surfaces.some((s) => s.kind === 'dirt' && a.surfaces.includes((s as { id?: string }).id ?? '')));
+};
 
 /** A 0..1 swell across the land, for clearings and patches. */
 const swell = (x: number, z: number, size: number): number =>
@@ -185,12 +214,15 @@ export class Clearings {
   private readonly country: (kind: RoadKind) => boolean;
   constructor(private readonly site: FoliageSite) {
     this.country = (k) => k === 'highway' || k === 'gravel' || k === 'dirt' || k === 'causeway';
-    for (const b of [...site.map.lots, ...(site.map.pads ?? [])]) {
+    for (const b of [...site.map.lots, ...(site.map.pads ?? []), ...(site.map.terrain?.yards ?? []), ...(site.own?.stands ?? [])]) {
       const reach = Math.hypot(b.w, b.d) / 2 + 6;
       const box = { x: b.x, z: b.z, hx: b.w / 2, hz: b.d / 2, c: Math.cos(b.rot), s: Math.sin(b.rot) };
       this.each(b.x - reach, b.z - reach, b.x + reach, b.z + reach, (k) => { const l = this.boxes.get(k); if (l) l.push(box); else this.boxes.set(k, [box]); });
     }
     for (const p of site.props) this.stand(p.x, p.z, p.kind === 'hedge' ? 1 : p.kind === 'streetlamp' || p.kind === 'hydrant' ? 0.5 : 0.8);
+    for (const t of trailLines(site.map.surfaces as readonly { id?: string; poly: readonly (readonly number[])[] }[])) {
+      for (let i = 1; i < t.length; i++) for (let k = 0; k < 1; k += 0.125) this.stand(t[i - 1][0] + (t[i][0] - t[i - 1][0]) * k, t[i - 1][1] + (t[i][1] - t[i - 1][1]) * k, 1.2);
+    }
     // Room for a car, a fire engine's too.
     for (const p of [...spots(site.map.places), ...spots(site.map.parking), ...spots(site.map.content)]) this.stand(p.x, p.z, 2.6);
   }
@@ -244,10 +276,15 @@ function parkLawn(site: FoliageSite, x: number, z: number, room: number): boolea
   return true;
 }
 
-export function planFoliage(spec: PlaceFoliage, site: FoliageSite): FoliagePlan {
+export const planFoliage = (spec: PlaceFoliage, site: FoliageSite): FoliagePlan => allAtOnce(foliagePlanSteps(spec, site));
+
+/** {@link planFoliage} in small steps. */
+export function* foliagePlanSteps(spec: PlaceFoliage, site: FoliageSite): Steps<FoliagePlan> {
   const plants: FoliagePlant[] = [], solids: ForestSolid[] = [];
   const clear = new Clearings(site), seed = site.map.seed | 0;
+  yield 'plants: what stands in the way';
 
+  const laid = (x: number, z: number): number => site.own?.over?.(x, z) ?? 0;
   /** Plant one, and stand its trunk in the way. */
   const plant = (kind: FoliageKindId, x: number, z: number, y: number, turn: number, tall: number, roll: number, solid: boolean, tint?: number) => {
     const k = FOLIAGE_KINDS[kind], scale = tall / k.height;
@@ -260,19 +297,21 @@ export function planFoliage(spec: PlaceFoliage, site: FoliageSite): FoliagePlan 
   const range = (r: readonly [number, number] | undefined, kind: FoliageKindId, roll: number) => (r ? r[0] + (r[1] - r[0]) * roll : FOLIAGE_KINDS[kind].height * (0.78 + 0.44 * roll));
 
   // 1. The map's own plants, as this place grows them.
-  site.props.forEach((p, i) => {
-    const s = spec.standIns[p.kind];
-    if (!s) return;
+  for (const [i, p] of site.props.entries()) {
+    if (i % 128 === 127) yield "plants: the map's own";
+    const tub = p.kind === 'planter' ? spec.tubs : undefined, s = tub ?? spec.standIns[p.kind];
+    if (!s) continue;
     const rand = keyedStream(seed, 0x51a7, i, Math.round(p.x * 8)), kind = pick(s.mix, rand()), roll = rand(), k = FOLIAGE_KINDS[kind], size = p.scale ?? 1;
     const tall = range(s.tall, kind, roll) * size, tint = s.tints && s.tints[Math.floor(rand() * s.tints.length)];
     if (s.run) plants.push({ kind, x: p.x, y: 0, z: p.z, turn: p.heading ?? 0, scale: s.run[0] * size, tall: tall / k.height, deep: s.run[1] * size, seed: roll, ...(tint === undefined ? {} : { tint }) });
-    else plant(kind, p.x, p.z, 0, p.heading ?? rand() * TAU, tall, roll, false, tint);
-  });
+    else plant(kind, p.x, p.z, tub?.raise ?? 0, p.heading ?? rand() * TAU, tall, roll, false, tint);
+  }
 
   // 2. The country's woods: each stand as its own trees, on the trunks its colliders have.
   if (site.forest) {
     for (const [scatter, names] of [[site.forest.trees, FOREST_KINDS], [site.forest.under, UNDER_KINDS]] as const) {
       for (let i = 0; i < scatter.count; i++) {
+        if (i % 128 === 127) yield 'plants: the woods';
         const name = names[scatter.kind[i]], s = spec.standIns[name];
         if (!s) continue;
         const trunks = name.endsWith('_stand') ? TREE_TRUNKS[name]! : ONE;
@@ -289,14 +328,16 @@ export function planFoliage(spec: PlaceFoliage, site: FoliageSite): FoliagePlan 
   const b = site.field;
   const maxX = b.minX + b.cols * b.cell, maxZ = b.minZ + b.rows * b.cell;
   /** Every spot of a jittered grid over an area. */
-  const over = (where: FoliageArea, every: number, salt: number, f: (x: number, z: number, rand: () => number) => void) => {
+  const over = function* (where: FoliageArea, every: number, salt: number, f: (x: number, z: number, rand: () => number) => void): Steps<void> {
     let x0 = b.minX, z0 = b.minZ, x1 = maxX, z1 = maxZ;
-    if ('inside' in where) {
-      const all = where.inside.flat();
+    const all = outlines(site, where)?.flat();
+    if (all) {
+      if (!all.length) return;
       x0 = Math.min(...all.map((p) => p[0])); x1 = Math.max(...all.map((p) => p[0]));
       z0 = Math.min(...all.map((p) => p[1])); z1 = Math.max(...all.map((p) => p[1]));
     }
     for (let gz = Math.floor(z0 / every); gz <= z1 / every; gz++) {
+      yield 'plants: woods and beds';
       for (let gx = Math.floor(x0 / every); gx <= x1 / every; gx++) {
         const rand = keyedStream(seed, salt, gx, gz), x = (gx + rand()) * every, z = (gz + rand()) * every;
         if (within(site, where, x, z)) f(x, z, rand);
@@ -305,10 +346,11 @@ export function planFoliage(spec: PlaceFoliage, site: FoliageSite): FoliagePlan 
   };
 
   // 3. Rows along the kerbs, before the woods that keep clear of them.
-  (spec.rows ?? []).forEach((row, n) => {
+  for (const [n, row] of (spec.rows ?? []).entries()) {
     const at = { x: 0, z: 0, tx: 0, tz: 1 };
-    site.graph.edges.forEach((E, e) => {
-      if (!row.roads.includes(E.kind) || E.deck || E.access === 'closed') return;
+    for (const [e, E] of site.graph.edges.entries()) {
+      if (!row.roads.includes(E.kind) || E.deck || E.access === 'closed') continue;
+      yield 'plants: rows along the streets';
       const A = site.graph.nodes[E.a], B = site.graph.nodes[E.b];
       const from = A.radius + 7, to = E.length - B.radius - 7, count = Math.floor((to - from) / row.every);
       for (const side of row.back < 0 ? [0] : [-1, 1]) {
@@ -328,12 +370,12 @@ export function planFoliage(spec: PlaceFoliage, site: FoliageSite): FoliagePlan 
           }
         }
       }
-    });
-  });
+    }
+  }
 
   // 4. Beds and their hedges, and what grows along the walls.
-  (spec.beds ?? []).forEach((bed, n) => {
-    over({ inside: [bed.outline] }, bed.every, 0xbed + n * 7, (x, z, rand) => {
+  for (const [n, bed] of (spec.beds ?? []).entries()) {
+    yield* over({ inside: [bed.outline] }, bed.every, 0xbed + n * 7, (x, z, rand) => {
       const kind = pick(bed.mix, rand()), roll = rand();
       plant(kind, x, z, 0, rand() * TAU, range(undefined, kind, roll), roll, false, bed.tints && bed.tints[Math.floor(rand() * bed.tints.length)]);
     });
@@ -347,10 +389,11 @@ export function planFoliage(spec: PlaceFoliage, site: FoliageSite): FoliagePlan 
         solids.push({ shape: 'box', x: (ax + bx) / 2, z: (az + bz) / 2, hx: run / 2, hz: 0.3, heading: turn, h: bed.hedge! });
       });
     }
-  });
-  (spec.gardens ?? []).forEach((g, n) => {
-    site.map.lots.forEach((l, i) => {
-      if (!g.lots.includes(l.kind)) return;
+  }
+  for (const [n, g] of (spec.gardens ?? []).entries()) {
+    for (const [i, l] of site.map.lots.entries()) {
+      if (!g.lots.includes(l.kind)) continue;
+      yield 'plants: gardens';
       const rand = keyedStream(seed, 0x6a2d + n, i, 0), c = Math.cos(l.rot), s = Math.sin(l.rot);
       for (const [front, half, depth] of [[1, l.w / 2, l.d / 2], [-1, l.w / 2, l.d / 2], [2, l.d / 2, l.w / 2], [-2, l.d / 2, l.w / 2]] as const) {
         const count = Math.floor((half * 2) / g.every);
@@ -365,26 +408,39 @@ export function planFoliage(spec: PlaceFoliage, site: FoliageSite): FoliagePlan 
           clear.stand(x, z, 0.4);
         }
       }
-    });
-  });
+    }
+  }
 
   // 5. Woods.
-  (spec.woods ?? []).forEach((w, n) => {
+  for (const [n, w] of (spec.woods ?? []).entries()) {
     const open = (x: number, z: number, gaps: number, roll: number) => roll < gaps * (1 - (w.clumps ?? 0)) + gaps * (w.clumps ?? 0) * 2 * swell(x, z, 21);
-    over(w.where, w.every, 0x300d + n * 11, (x, z, rand) => {
+    /** Can a tree hold on here? */
+    const roots = (x: number, z: number): boolean => {
+      const land = site.land;
+      // (A hill laid over the land has its own lie.)
+      if (!land || (w.slope === undefined && w.below === undefined) || laid(x, z) > 0.4) return true;
+      if (land.height(x, z) > (w.below ?? Infinity) + (swell(x, z, 60) - 0.5) * 60) return false;
+      return Math.hypot(land.height(x + 3, z) - land.height(x - 3, z), land.height(x, z + 3) - land.height(x, z - 3)) / 6 <= (w.slope ?? Infinity);
+    };
+    yield* over(w.where, w.every, 0x300d + n * 11, (x, z, rand) => {
       const kind = pick(w.mix, rand()), roll = rand();
-      if (open(x, z, w.gaps ?? 0, rand()) || clear.road(x, z, 12) < (w.road ?? 4) || !clear.free(x, z, w.wall ?? 3, w.every * 0.42) || !parkLawn(site, x, z, 0.5)) return;
-      plant(kind, x, z, 0, rand() * TAU, range(w.tall, kind, roll), roll, true);
+      if (!roots(x, z) || open(x, z, w.gaps ?? 0, rand()) || clear.road(x, z, 12) < (w.road ?? 4) || !clear.free(x, z, w.wall ?? 3, w.every * 0.42) || !parkLawn(site, x, z, 0.5)) return;
+      // On a hill laid over a tunnel, not in the tunnel; low scrub only right over the road.
+      const y = laid(x, z);
+      if (y > 0.4 && clear.road(x, z, 12) < 9) return;
+      plant(kind, x, z, y, rand() * TAU, range(w.tall, kind, roll), roll, true);
     });
     const u = w.under;
     if (u) {
-      over(w.where, u.every, 0x3011 + n * 11, (x, z, rand) => {
+      yield* over(w.where, u.every, 0x3011 + n * 11, (x, z, rand) => {
         const kind = pick(u.mix, rand()), roll = rand(), reach = kind === 'fallenLog' ? 3 : 0.7;
-        if (rand() < (u.gaps ?? 0) || clear.road(x, z, 8) < 2 + reach || !clear.free(x, z, 1 + reach, reach) || !parkLawn(site, x, z, 0.3)) return;
-        plant(kind, x, z, 0, rand() * TAU, range(undefined, kind, roll), roll, FOLIAGE_KINDS[kind].trunk * FOLIAGE_KINDS[kind].height > 0.25);
+        if (rand() < (u.gaps ?? 0) || !roots(x, z) || clear.road(x, z, 8) < 2 + reach || !clear.free(x, z, 1 + reach, reach) || !parkLawn(site, x, z, 0.3)) return;
+        // Skip horizontal fallen logs on steep hillsides so neither end sticks out into thin air.
+        if (kind === 'fallenLog' && site.land && Math.hypot(site.land.height(x + 1, z) - site.land.height(x - 1, z), site.land.height(x, z + 1) - site.land.height(x, z - 1)) * 0.5 > 0.2) return;
+        plant(kind, x, z, laid(x, z), rand() * TAU, range(undefined, kind, roll), roll, FOLIAGE_KINDS[kind].trunk * FOLIAGE_KINDS[kind].height > 0.25);
       });
     }
-  });
+  }
 
   // 6. The cover: grown by the cell, never kept.
   const covers = spec.cover ?? [];
@@ -397,7 +453,7 @@ export function planFoliage(spec: PlaceFoliage, site: FoliageSite): FoliagePlan 
         if (c.patches && swell(x, z, 5.5) < 0.25 + 0.35 * c.patches * tall) continue;
         if (!within(site, c.where, x, z) || clear.road(x, z, 3) < 0.35 || !clear.free(x, z, 0.35, 0) || !parkLawn(site, x, z, 0.1)) continue;
         const kind = pick(c.mix, kindRoll), k = FOLIAGE_KINDS[kind], scale = (range(undefined, kind, tall)) / k.height;
-        out.push({ kind, x, y: 0, z, turn, scale, seed: roll });
+        out.push({ kind, x, y: laid(x, z), z, turn, scale, seed: roll });
       }
     });
     return out;

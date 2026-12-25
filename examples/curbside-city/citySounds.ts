@@ -56,12 +56,16 @@ const SPECS: Readonly<Record<string, SoundSpec>> = {
   gull: { gain: 0.8, near: 14, far: 90, max: 2, vary: 0.1 },
   bird: { gain: 0.7, near: 14, far: 90, max: 2, vary: 0.08 },
   owl: { gain: 0.7, near: 16, far: 100, max: 1, vary: 0.06 },
+  // A fair and a band (`resort.pack`).
+  organ: { gain: 0.9, near: 9, far: 85 },
+  band: { gain: 1.1, near: 10, far: 90 },
 };
 /** What is underfoot or under the wheels. */
 export type Footing = 'paved' | 'grass' | 'loose' | 'sand';
 const STEPS: Readonly<Record<Footing, string>> = { paved: 'step', grass: 'step_grass', loose: 'step_loose', sand: 'step_sand' };
 /** Where a street is: which air it has. */
 export type Place = 'city' | 'island' | 'country';
+export type HauntSound = 'organ' | 'band' | 'murmur' | 'bar_music';
 /** Decoded before they are wanted: a gunshot can't wait. */
 const READY = ['pistol', 'smg', 'shotgun', 'explosion', 'punch', 'crash_light', 'crash_mid', 'crash_heavy', 'glass', 'knock', 'horn', 'horn_truck', 'door', 'hurt', 'cash', 'pickup', 'step', 'scream', 'eng_idle', 'eng_mid', 'eng_high', 'skid', 'siren_police'];
 
@@ -155,6 +159,13 @@ export interface CityHeard {
   bar: { x: number; z: number } | null;
   /** 0 inland … 1 at the water's edge. */
   shore: number;
+  /** Running water: 0 … 1 at a stream's bank, and at the foot of a waterfall. */
+  brook: number;
+  falls: number;
+  /** The nearest campfire that is lit. */
+  hearth: { x: number; z: number } | null;
+  /** What goes on at the place's own haunts within hearing: a fair's organ, a band, tables full of people. */
+  haunts?: readonly { sound: HauntSound; x: number; z: number; gain: number }[];
   /** The car being driven: its engine's firing rate (Hz) and load, and how hard its tyres are sliding (m/s). */
   engine: { hz: number; load: number; diesel: boolean; slide: number; speed: number } | null;
   /** Metres a second on foot, 0 when not on the ground. */
@@ -187,8 +198,8 @@ export class CitySounds {
     return this.bus.isEnabled && this.bus.kit.has('siren_police');
   }
 
-  /** Fetch them once the game is up and sound is on. Voices follow the effects. */
-  load(url: (file: string) => string): void {
+  /** Fetch them once the game is up and sound is on. Voices follow the effects, and `own` (a place's own pack) comes last. */
+  load(url: (file: string) => string, own?: string): void {
     if (this.asked || !this.bus.isEnabled) return;
     this.asked = true;
     void this.bus.kit.load(url('sfx.pack')).then(async (ok) => {
@@ -196,6 +207,7 @@ export class CitySounds {
       await this.bus.kit.prepare(READY);
       await this.bus.kit.load(url('ambient.pack'));
       await this.bus.kit.load(url('voices.pack'));
+      if (own) await this.bus.kit.load(url(own));
     });
   }
 
@@ -249,7 +261,15 @@ export class CitySounds {
     const bed = h.place === 'island' && !kit.has('island_day') ? 'city' : h.place;
     if (day > 0.03) kit.loop('bed-day', bed + '_day', { gain: day * dry * 0.95 });
     if (h.night > 0.03) kit.loop('bed-night', bed + '_night', { gain: h.night * dry * 0.95 });
-    if (h.shore > 0.03) kit.loop('sea', 'sea', { gain: h.shore * 1.1 });
+    // The sea's surf; on a mountain lake only its lapping, under the streams.
+    const lap = h.shore * (h.place === 'country' ? 0.35 : 1.1) * (1 - h.falls);
+    if (lap > 0.03) kit.loop('sea', 'sea', { gain: lap });
+    if (h.brook > 0.03) kit.loop('brook', 'rain', { gain: h.brook * 0.55, rate: 1.25 });
+    if (h.falls > 0.02) {
+      kit.loop('falls', 'hose', { gain: h.falls * 0.95, rate: 0.55 });
+      kit.loop('falls-low', 'rain', { gain: h.falls * 1.1, rate: 0.5 });
+    }
+    if (h.hearth) kit.loop('hearth', 'fire', { x: h.hearth.x, z: h.hearth.z, gain: 0.5, rate: 1.2 });
     if (h.rain > 0.03) kit.loop('rain', 'rain', { gain: 0.25 + 0.9 * h.rain });
 
     if (h.gust > 0.5 && !this.thunderReady && kit.has('thunder')) {
@@ -301,6 +321,7 @@ export class CitySounds {
     }
     if (h.crowd && h.crowd.n >= 3) kit.loop('murmur', 'murmur', { x: h.crowd.x, z: h.crowd.z, gain: Math.min(1, 0.3 + h.crowd.n * 0.07) * dry });
     if (h.bar) kit.loop('bar', 'bar_music', { x: h.bar.x, z: h.bar.z });
+    for (const q of h.haunts ?? []) kit.loop('haunt-' + q.sound, q.sound, { x: q.x, z: q.z, gain: q.gain * dry });
     this.callIn -= h.dt;
     if (this.callIn > 0) return;
     this.callIn = 9 + this.random() * 22;

@@ -12,6 +12,7 @@ import { walkTo, type CityServices } from './cityServices';
 import { ROOM_TO_PASS, VERGE } from './laneTrack';
 import { face, passerBy, stand0, within } from './streetRows';
 import { placeFor } from './places/index';
+import { trailLines } from './foliage/plan';
 
 type Look = NonNullable<CharacterOutfit['look']>;
 const look = (o: Partial<Look>): Look => ({ hair: 0, hat: 0, back: 0, pattern: 0, ...o });
@@ -26,6 +27,13 @@ const BEACH: CharacterOutfit[] = [
   { shirt: 0xffd23f, pants: 0x3a86c8, shoes: 0x8a5a3c, hair: 0x15100d, skin: 0x8a5a3c },
 ];
 const CAMPER: CharacterOutfit = { shirt: 0x8a3b2e, pants: 0x3c4454, shoes: 0x3a2a1c, hair: 0x5a3a20, skin: 0xe0ac84, accent: 0xd9c08a };
+
+const HIKERS: CharacterOutfit[] = [
+  { shirt: 0xc8553d, pants: 0x4a4a3a, shoes: 0x4a2f1c, hair: 0x5a3a20, skin: 0xe0ac84, accent: 0x2f6f8f, look: look({ hat: 2, back: 1 }) },
+  { shirt: 0x3f7f8c, pants: 0x3a3d30, shoes: 0x3a2a1c, hair: 0x15100d, skin: 0x8a5a3c, accent: 0xe0a030, look: look({ hat: 0, back: 1 }) },
+];
+/** Grey shirt, green trousers, a flat hat. */
+const RANGER: CharacterOutfit = { shirt: 0x8d8f86, pants: 0x3d4a32, shoes: 0x2a1d14, hair: 0x3a2618, skin: 0xc98f66, accent: 0xb59a5e, look: look({ hat: 3 }) };
 
 const ORANGE = 0xf26a1b;
 const WHITE = 0xf2f2ee;
@@ -110,16 +118,27 @@ export class SceneProps {
 
 // --- Places --------------------------------------------------------------------------------------------------------
 
-export interface LifePlace { kind: 'stall' | 'camp' | 'picnic' | 'mill' | 'dock'; x: number; z: number; heading: number }
+export interface LifePlace {
+  kind: 'stall' | 'camp' | 'picnic' | 'mill' | 'dock' | 'trail' | 'ranger';
+  x: number;
+  z: number;
+  heading: number;
+  /** A walk's points, from this one to its end. */
+  way?: readonly (readonly [number, number])[];
+}
 
 /** The places a map file has for people to be at. */
-export function placesOf(map: { props?: { kind: string; x: number; z: number; heading?: number }[]; piers?: { x: number; z: number; rot?: number }[] }, id: CurbsideMapId): LifePlace[] {
+export function placesOf(map: { props?: { kind: string; x: number; z: number; heading?: number }[]; piers?: { x: number; z: number; rot?: number }[]; surfaces?: Parameters<typeof trailLines>[0] }, id: CurbsideMapId): LifePlace[] {
   const out: LifePlace[] = [];
   const KIND: Record<string, LifePlace['kind']> = {
     food_cart_hotdog: 'stall', food_cart_coffee: 'stall', fruit_stand: 'stall', campfire: 'camp', picnic_table: 'picnic', log_deck: 'mill', lumber_stack: 'mill',
   };
   for (const p of map.props ?? []) if (KIND[p.kind]) out.push({ kind: KIND[p.kind], x: p.x, z: p.z, heading: p.heading ?? 0 });
-  if (placeFor(id).life.docks) for (const p of map.piers ?? []) out.push({ kind: 'dock', x: p.x, z: p.z, heading: p.rot ?? 0 });
+  const { docks, posts = [] } = placeFor(id).life;
+  if (docks) for (const p of map.piers ?? []) out.push({ kind: 'dock', x: p.x, z: p.z, heading: p.rot ?? 0 });
+  // A walk is met at either end.
+  for (const t of trailLines(map.surfaces ?? [])) for (const way of [t, [...t].reverse()]) out.push({ kind: 'trail', x: way[0][0], z: way[0][1], heading: 0, way });
+  for (const p of posts) out.push({ kind: 'ranger', ...p });
   return out;
 }
 
@@ -130,6 +149,8 @@ const OPEN: Record<SpotKind, (h: number) => boolean> = {
   picnic: (h) => h > 10 && h < 19,
   mill: (h) => h > 6 && h < 18,
   dock: () => true,
+  trail: (h) => h > 6.5 && h < 19.5,
+  ranger: (h) => h > 7 && h < 20,
   angler: (h) => h > 5 && h < 21,
   beach: (h) => h > 9 && h < 18.8,
 };
@@ -148,6 +169,10 @@ interface Spot {
   toX: number;
   toZ: number;
   loaded: boolean;
+  /** Walkers: their points, which they make for (below nothing on the way back), and when they walk on. */
+  way: readonly (readonly [number, number])[];
+  leg: number;
+  rest: number;
 }
 
 interface Cone { x: number; z: number; vx: number; vz: number; tip: number }
@@ -189,6 +214,8 @@ export class PlaceLife {
     }
     for (let i = this.spots.length - 1; i >= 0; i--) {
       const s = this.spots[i];
+      // Walkers take their spot along with them.
+      if (s.kind === 'trail' && s.crew[0]) ({ x: s.x, z: s.z } = s.crew[0]);
       const d = Math.hypot(s.x - deps.playerX, s.z - deps.playerZ);
       s.crew = s.crew.filter((p) => {
         if (p.mode === 'walk') return true;
@@ -240,7 +267,7 @@ export class PlaceLife {
     else if (!deps.wet) this.waterside(deps, room, free);
   }
 
-  private add(kind: SpotKind, x: number, z: number, yaw: number, deps: CityLifeStepDeps, at: { x: number; z: number; outfit: CharacterOutfit | null }[], to = { x, z }): void {
+  private add(kind: SpotKind, x: number, z: number, yaw: number, deps: CityLifeStepDeps, at: { x: number; z: number; outfit: CharacterOutfit | null }[], to = { x, z }, way: Spot['way'] = []): void {
     const crew: SidewalkPed[] = [];
     for (const a of at) {
       if (!this.clear(a.x, a.z, deps)) continue;
@@ -250,7 +277,7 @@ export class PlaceLife {
       if (a.outfit) deps.pedModels[p.id]?.setOutfit(a.outfit);
       crew.push(p);
     }
-    if (crew.length > 0) this.spots.push({ kind, x, z, yaw, crew, queue: [], clock: 0, next: this.between(3, 9), toX: to.x, toZ: to.z, loaded: false });
+    if (crew.length > 0) this.spots.push({ kind, x, z, yaw, crew, queue: [], clock: 0, next: this.between(3, 9), toX: to.x, toZ: to.z, loaded: false, way, leg: 0, rest: 0 });
   }
 
   private staff(p: LifePlace, deps: CityLifeStepDeps, room: number): void {
@@ -261,6 +288,10 @@ export class PlaceLife {
       const s = Math.abs(off(1)) >= Math.abs(off(-1)) ? 1 : -1;
       const end = this.clear(p.x + fz * 1.35, p.z - fx * 1.35, deps) ? 1 : -1;
       this.add('stall', p.x, p.z, Math.atan2(fx * s, fz * s), deps, [{ x: p.x + fz * 1.35 * end, z: p.z - fx * 1.35 * end, outfit: VENDOR }]);
+    } else if (p.kind === 'trail') {
+      this.add('trail', p.x, p.z, 0, deps, HIKERS.slice(0, Math.min(room, 2)).map((outfit, k) => ({ x: p.x + k * 0.9, z: p.z + k * 0.5, outfit })), { x: p.x, z: p.z }, p.way);
+    } else if (p.kind === 'ranger') {
+      this.add('ranger', p.x, p.z, p.heading, deps, [{ x: p.x, z: p.z, outfit: RANGER }]);
     } else if (p.kind === 'camp' || p.kind === 'picnic') {
       const n = Math.min(room, p.kind === 'camp' ? 3 : 2);
       const from = this.rand() * Math.PI * 2;
@@ -337,8 +368,14 @@ export class PlaceLife {
       }
       return;
     }
+    if (s.kind === 'trail') return this.stepTrail(s, deps);
     s.crew.forEach((p, k) => {
-      if (s.kind === 'camp' || s.kind === 'picnic') {
+      if (s.kind === 'ranger') {
+        // Looks at whoever comes up.
+        stand0(p);
+        if (Math.hypot(deps.playerX - p.x, deps.playerZ - p.z) < 9) face(p, deps.playerX, deps.playerZ);
+        else p.yaw = s.yaw + Math.sin(s.clock * 0.21) * 0.7;
+      } else if (s.kind === 'camp' || s.kind === 'picnic') {
         stand0(p);
         face(p, s.x, s.z);
       } else if (s.kind === 'angler') {
@@ -361,6 +398,23 @@ export class PlaceLife {
     if (s.kind === 'angler') say(0)?.cheer(2);
     else if (s.kind !== 'beach') say(Math.floor(s.clock))?.hail(0.6);
     s.next = s.clock + (s.kind === 'camp' || s.kind === 'picnic' ? this.between(2.5, 6) : this.between(14, 32));
+  }
+
+  /** From point to point, one behind the other, with a breather and the view now and then; at the end, back again. */
+  private stepTrail(s: Spot, deps: CityLifeStepDeps): void {
+    const [first, second] = s.crew, [x, z] = s.way[Math.abs(s.leg)], resting = s.clock < s.rest;
+    if (resting) stand0(first);
+    else if (walkTo(first, x, z, 1.25, deps, 0.7) <= 0.7) {
+      if (s.leg === s.way.length - 1) s.leg = -s.leg;
+      s.leg++;
+      if (this.rand() < 0.3) s.rest = s.clock + this.between(3, 8);
+    }
+    if (!second) return;
+    if (Math.hypot(second.x - first.x, second.z - first.z) > 1.6) walkTo(second, first.x, first.z, 1.4, deps, 1.4);
+    else {
+      stand0(second);
+      if (resting) face(second, first.x, first.z);
+    }
   }
 
   /** Passers-by stop at the cart, are served one at a time, and walk on. */

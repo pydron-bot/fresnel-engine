@@ -42,6 +42,8 @@ export class CurbsideThreatIndicators {
     w: number,
     h: number,
     enabled: boolean,
+    /** How far the land there is drawn above the flat world the game plays in, m (hills). */
+    land?: (x: number, z: number) => number,
   ): void {
     let n = 0;
     if (enabled && w > 0 && h > 0) {
@@ -52,7 +54,7 @@ export class CurbsideThreatIndicators {
       for (let i = 0; i < threats.length && n < MAX_CHEVRONS; i++) {
         const t = threats[i];
         if (Math.abs(t.x - px) > RANGE || Math.abs(t.z - pz) > RANGE) continue;
-        this.p.set(t.x, 1, t.z).project(camera);
+        this.p.set(t.x, 1 + (land?.(t.x, t.z) ?? 0), t.z).project(camera);
         if (this.p.z < 1 && Math.abs(this.p.x) < 0.96 && Math.abs(this.p.y) < 0.94) continue;
         let dx = this.p.x * cx;
         let dy = -this.p.y * cy;

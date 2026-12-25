@@ -335,7 +335,8 @@ export class DistantLights {
       const ax = -(o.z - mz) / d, az = (o.x - mx) / d;
       const at = (across: number, y: number) => [o.x + ax * across, y, o.z + az * across];
       const b = o.w / 2, t = b * (1 - o.taper);
-      const [p, q, r, s] = [at(-b, -4), at(b, -4), at(t, o.h), at(-t, o.h)];
+      // Extend well below y = 0 so the clamped far-plane skirt never hovers above the ground/fog edge on low views.
+      const [p, q, r, s] = [at(-b, -120), at(b, -120), at(t, o.h), at(-t, o.h)];
       pos.push(...p, ...q, ...r, ...p, ...r, ...s);
     }
     const geo = new THREE.BufferGeometry();
@@ -350,9 +351,14 @@ export class DistantLights {
     mat.fog = false;
     mat.lights = false;
     keepSceneVelocity(mat);
-    mat.positionNode = this.drawn(positionGeometry).at;
+    const vAlt = varying(float(0), 'vOutlineY');
+    mat.positionNode = TSL.Fn(() => {
+      vAlt.assign(positionGeometry.y);
+      return this.drawn(positionGeometry).at;
+    })();
     mat.colorNode = this.u.haze;
-    mat.opacityNode = this.u.clear.mul(mix(float(0.42), float(1), this.u.night));
+    // Soften both the lower skirt into the fog band and the silhouette opacity so far ridges never read as floating black cutouts.
+    mat.opacityNode = this.u.clear.mul(mix(float(0.38), float(0.55), this.u.night)).mul(smoothstep(float(-6), float(18), vAlt));
     return mat;
   }
 
@@ -374,8 +380,8 @@ export class DistantLights {
     u.clear.value = clear;
     u.time.value = (u.time.value + dt) % 10000;
     u.pixel.value = (2 * Math.tan((camera.fov / camera.zoom) * (Math.PI / 360))) / Math.max(1, height);
-    // By day the far shore is the haze a shade deeper; at night it is nearly black on the sky's glow.
-    u.haze.value.copy(fog.color).multiplyScalar(0.62 - 0.5 * night);
+    // By day the far shore is the haze a shade deeper; at night it stays a dark hazy ridge rather than pitch black.
+    u.haze.value.copy(fog.color).multiplyScalar(0.62 - 0.24 * night);
     if (!lights.visible) return;
     this.traffic.step(dt);
     const eye = camera.position;

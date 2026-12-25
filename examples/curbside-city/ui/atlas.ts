@@ -43,10 +43,10 @@ export const ATLAS_SIZE = { width: 1000, height: 720 } as const;
 export const ATLAS_PLACES: readonly AtlasPlace[] = [
   { id: 'city', name: 'The City', about: 'Five districts, and all of them loud', route: '1', colour: '#ffc629', x: 215, y: 285, label: 'left', jobs: 25, packages: 40, races: 6 },
   { id: 'sterling', name: 'Port Sterling', about: 'Cranes, containers and twin bridges', route: '2', colour: '#ff9a3d', x: 330, y: 560, label: 'right', jobs: 2, packages: 5, races: 1 },
-  { id: 'palmera', name: 'Palmera', about: 'Neon hotels on a long beach', route: '3', colour: '#ff7eb6', x: 700, y: 612, label: 'right' },
+  { id: 'palmera', name: 'Palmera', about: 'Neon hotels on a long beach', route: '3', colour: '#ff7eb6', x: 700, y: 612, label: 'right', jobs: 3, packages: 24, races: 4 },
   { id: 'lowkey', name: 'Low Key', about: 'A palm island at the end of the causeway', route: '4', colour: '#4fe0c0', x: 560, y: 372, label: 'right', jobs: 3, packages: 10, races: 2 },
   { id: 'northridge', name: 'Northridge', about: 'Snow, a quarry and a ski lodge', route: '5', colour: '#8fd0ff', x: 688, y: 178, label: 'left', jobs: 3, packages: 11, races: 2 },
-  { id: 'northpass', name: 'Northpass', about: 'A national park in autumn', route: '6', colour: '#e8894a', x: 872, y: 92, label: 'below' },
+  { id: 'northpass', name: 'Northpass', about: 'A national park in autumn', route: '6', colour: '#e8894a', x: 872, y: 92, label: 'below', jobs: 3, packages: 20, races: 3 },
   { id: 'testlake', name: 'Test Lake', about: 'A quiet lake to try things out', route: 'T', colour: '#b9c1bd', x: 92, y: 620, label: 'below', sandbox: true },
 ];
 

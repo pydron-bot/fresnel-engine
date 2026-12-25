@@ -6,7 +6,7 @@
  *
  *   node scripts/bench.mjs [--page=curbside-city] [--backend=webgpu|webgl|both] [--tiers=phone,medium,high]
  *     [--scenarios=idle,drive] [--isolate] [--quick] [--no-warm] [--query=map=lowkey] [--out=DIR] [--port=4320]
- *     [--ci] [--budget=0] [--node-budget=N] [--timeout=900] [--dist=DIR] [--extra=webgpu:high:idle,…] [--viewport=640x360]
+ *     [--ci] [--budget=0] [--node-budget=N] [--load-builds=N] [--load-pipelines=N] [--timeout=900] [--dist=DIR] [--extra=webgpu:high:idle,…] [--viewport=640x360]
  *
  * --extra    more page loads after the main matrix, each `backend:tier:scenario+scenario` (e.g. `webgpu:high:idle`:
  *            the CI's high-tier pass — SSR, motion blur and the instancing velocity path the phone tier never builds).
@@ -14,6 +14,10 @@
  * --ci       exit 1 when a run compiles more than --budget pipelines (or builds more than --node-budget node
  *            materials, default --budget) after warm-up, rebuilds the post chain during play, reports 0 draws, logs a
  *            console error, or does not finish.
+ * --load-builds=N / --load-pipelines=N  (with --ci) also fail when more shaders are written (node builds), or more
+ *            pipelines compiled, from the page's start to the first measured frame: what a player waits for. They are
+ *            counts, so a slow machine does not change them. `--query=instanceTwins=check` fails where a reused shader
+ *            isn't the one three writes for the mesh (`src/webgpu/core/instanceTwins.ts`); it counts as it would without.
  * --draw-budget=N / --tri-budget=N  (with --ci) also fail when a phone-tier scenario's peak draws / triangles in any
  *            frame (every pass: shadows, pre-passes, post) go over N (v6.6.2: Curbside's phone budget, 165 / 310k,
  *            checked in the low views too: first person, hood, chase, explosions).
@@ -41,6 +45,8 @@ const budget = Number(args.budget ?? 0);
 const nodeBudget = Number(args['node-budget'] ?? budget);
 const drawBudget = args['draw-budget'] ? Number(args['draw-budget']) : Infinity;
 const triBudget = args['tri-budget'] ? Number(args['tri-budget']) : Infinity;
+const loadBuilds = args['load-builds'] ? Number(args['load-builds']) : Infinity;
+const loadPipelines = args['load-pipelines'] ? Number(args['load-pipelines']) : Infinity;
 const timeoutMs = Number(args.timeout ?? 900) * 1000;
 const ci = args.ci === 'true';
 const out = args.out ?? null;
@@ -91,7 +97,7 @@ async function runPage(backend, tier, names) {
   pg.on('console', (m) => {
     const t = m.text();
     if (IGNORE.some((r) => r.test(t))) return;
-    if (m.type() === 'error' || /validation error|WebGPU.*error|Shader.*error/i.test(t)) errors.push(`console: ${t.slice(0, 300)}`);
+    if (m.type() === 'error' || /validation error|WebGPU.*error|Shader.*error|^\[instanceTwins\] DIFFERENT/i.test(t)) errors.push(`console: ${t.slice(0, 300)}`);
   });
   const q = [
     `bench=${names ? names.join(',') : 'all'}`,
@@ -159,6 +165,8 @@ for (const [backend, tier, names] of plan) {
     const { totals } = report;
     console.log(`\n${label} (${seconds.toFixed(0)}s)\n${await textOf(report)}`);
     if (ci) {
+      if (report.load.nodeBuilds > loadBuilds) errors.push(`${report.load.nodeBuilds} shaders written while loading (budget ${loadBuilds})`);
+      if (report.load.pipelines > loadPipelines) errors.push(`${report.load.pipelines} pipelines compiled while loading (budget ${loadPipelines})`);
       for (const s of report.scenarios) {
         const p = s.afterWarmup.pipelines + s.afterWarmup.computePipelines;
         if (p > budget) errors.push(`${s.name}@${s.tier}: ${p} pipelines compiled after warm-up (budget ${budget}): ${s.afterWarmup.compiled.slice(0, 6).map((c) => c.label).join(', ')}`);
@@ -212,5 +220,5 @@ async function textOf(report) {
     const paused = s.paused?.count ? ` · paused (tab hidden) ${(s.paused.ms / 1000).toFixed(1)} s — not trustworthy` : '';
     return `  ${s.name.padEnd(8)} ${s.tier.padEnd(7)} frames ${String(s.frames).padStart(4)}${paused} · draws ${Math.round(s.draws.avg)} (peak ${s.draws.max}, ${Math.round(s.triangles.max / 1000)}k tris) · pipelines after warm-up ${String(p).padStart(3)} · node builds ${s.afterWarmup.nodeBuilds} · post rebuilds ${s.afterWarmup.postRebuilds} · hitches >50/250/1k ${s.hitches.over50}/${s.hitches.over250}/${s.hitches.over1000} · warm-up ${s.warmup.pipelines} pipes${worst}${compiled}${rebuilds}${s.errors.length ? `\n      errors: ${s.errors.join(' | ')}` : ''}`;
   });
-  return `${report.env.backend} · prewarm ${report.env.prewarm} · ${report.pass ? 'PASS' : 'FAIL'}\n${rows.join('\n')}`;
+  return `${report.env.backend} · prewarm ${report.env.prewarm} · ${report.pass ? 'PASS' : 'FAIL'} · loading: ${report.load.nodeBuilds} shaders written, ${report.load.pipelines} pipelines\n${rows.join('\n')}`;
 }

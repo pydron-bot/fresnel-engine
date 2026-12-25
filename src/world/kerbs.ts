@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { attribute, float, fract, fwidth, mix, positionWorld, smoothstep, vec4 } from 'three/tsl';
+import { allAtOnce, type Steps } from '../core/steps';
 import { fx } from '../webgpu/core/shaderfx';
 import { addWorldLight, worldNoise } from './worldLight';
 import { IndexBatch } from './indexBatch';
@@ -48,35 +49,77 @@ const FAR = 45;
 const FAR_OFF = 0.1;
 const FAR_DROP = 0.15;
 
-interface Square { pos: number[]; nrm: number[]; col: number[]; along: number[]; idx: number[]; far: number[] }
+/** A list of numbers that grows, a few at a time. */
+class Growing<A extends Float32Array | Uint32Array> {
+  length = 0;
+  constructor(private data: A) {}
+  /** Room for `n` more: write them from the index it gives. */
+  more(n: number): number {
+    const at = this.length;
+    this.length += n;
+    if (this.length > this.data.length) {
+      const wider = new (this.data.constructor as new (n: number) => A)(Math.max(this.length, this.data.length * 2));
+      wider.set(this.data);
+      this.data = wider;
+    }
+    return at;
+  }
+  get array(): A { return this.data; }
+  get used(): A { return this.data.subarray(0, this.length) as A; }
+}
+const floats = () => new Growing(new Float32Array(1536));
+const indices = () => new Growing(new Uint32Array(768));
 
-function buildSquares(lines: readonly KerbLine[], options: KerbOptions): Square[] {
+interface Square {
+  pos: Growing<Float32Array>;
+  nrm: Growing<Float32Array>;
+  col: Growing<Float32Array>;
+  along: Growing<Float32Array>;
+  idx: Growing<Uint32Array>;
+  far: Growing<Uint32Array>;
+  box: THREE.Box3;
+}
+
+function quad(idx: Growing<Uint32Array>, side: 1 | -1, a0: number, a1: number, b0: number, b1: number): void {
+  const at = idx.more(6), d = idx.array;
+  d[at] = a0;
+  d[at + 1] = side > 0 ? a1 : b0;
+  d[at + 2] = side > 0 ? b0 : a1;
+  d[at + 3] = a1;
+  d[at + 4] = side > 0 ? b1 : b0;
+  d[at + 5] = side > 0 ? b0 : b1;
+}
+
+function* buildSquares(lines: readonly KerbLine[], options: KerbOptions): Steps<Square[]> {
   const { pavement = 0.07, rise = 0.07, paint, chunk = 64 } = options;
   const stone = new THREE.Color(0xd6d2c6);
   const colour = new THREE.Color();
-  const squares = new Map<string, Square>();
+  const squares = new Map<number, Square>();
+  let since = 0;
 
   for (const { points, side } of lines) {
     if (points.length < 2) continue;
+    if ((since += points.length) > 200) {
+      since = 0;
+      yield 'kerb stones';
+    }
     let along = 0;
     // Mitred outward normals (toward the pavement) at each point.
-    const out = points.map((p, i) => {
+    const out = new Float64Array(points.length * 2);
+    for (let i = 0; i < points.length; i++) {
       const a = points[Math.max(0, i - 1)];
       const b = points[Math.min(points.length - 1, i + 1)];
       const d = Math.hypot(b.x - a.x, b.z - a.z) || 1;
-      return [(-(b.z - a.z) / d) * side, ((b.x - a.x) / d) * side] as const;
-    });
-    const quad = (idx: number[], a0: number, a1: number, b0: number, b1: number) => {
-      if (side > 0) idx.push(a0, a1, b0, a1, b1, b0);
-      else idx.push(a0, b0, a1, a1, b0, b1);
-    };
+      out[i * 2] = (-(b.z - a.z) / d) * side;
+      out[i * 2 + 1] = ((b.x - a.x) / d) * side;
+    }
     // The stretch a far quad stands for: its square and colour, its first point and that segment's first vertex.
     let run: { g: Square; paint: number; from: number; first: number; last: number; to: number } | null = null;
     const endRun = () => {
       if (!run) return;
       const { g, first, last } = run;
-      quad(g.far, first, first + 5, last + 2, last + 7);
-      quad(g.far, first + 8, first + 9, last + 10, last + 11);
+      quad(g.far, side, first, first + 5, last + 2, last + 7);
+      quad(g.far, side, first + 8, first + 9, last + 10, last + 11);
       run = null;
     };
     /** Can one straight stretch stand for the points `from` … `to`? */
@@ -101,30 +144,42 @@ function buildSquares(lines: readonly KerbLine[], options: KerbOptions): Square[
       if (length < 1e-4) continue;
       const mx = (a.x + b.x) / 2;
       const mz = (a.z + b.z) / 2;
-      const key = Math.floor(mx / chunk) + ',' + Math.floor(mz / chunk);
+      const key = Math.floor(mx / chunk) * 0x100000 + Math.floor(mz / chunk);
       let g = squares.get(key);
-      if (!g) squares.set(key, (g = { pos: [], nrm: [], col: [], along: [], idx: [], far: [] }));
+      if (!g) squares.set(key, (g = { pos: floats(), nrm: floats(), col: floats(), along: floats(), idx: indices(), far: indices(), box: new THREE.Box3() }));
       const painted = paint?.(mx, mz) ?? null;
       if (painted === null) colour.copy(stone);
       else colour.set(painted);
       const first = g.pos.length / 3;
+      const { min, max } = g.box;
       for (let k = 1; k < PROFILE.length; k++) {
-        const [o0, h0] = PROFILE[k - 1];
-        const [o1, h1] = PROFILE[k];
+        const o0 = PROFILE[k - 1][0], h0 = PROFILE[k - 1][1], o1 = PROFILE[k][0], h1 = PROFILE[k][1];
         const base = g.pos.length / 3;
-        for (const [p, n, s] of [[a, out[i - 1], along], [b, out[i], along + length]] as const) {
+        let at = g.pos.more(12), st = g.along.more(8);
+        g.nrm.more(12);
+        g.col.more(12);
+        const pos = g.pos.array, nrm = g.nrm.array, col = g.col.array, lengths = g.along.array;
+        for (let end = 0; end < 2; end++) {
+          const p = end ? b : a, n0 = out[(i - 1 + end) * 2], n1 = out[(i - 1 + end) * 2 + 1], s = end ? along + length : along;
           const up = rise * (1 - (p.drop ?? 0));
-          const y = (h: number) => (h === -1 ? 0 : pavement + 0.004 + up * h);
-          const dy = y(h1) - y(h0);
+          const y0 = h0 === -1 ? 0 : pavement + 0.004 + up * h0, y1 = h1 === -1 ? 0 : pavement + 0.004 + up * h1;
+          const dy = y1 - y0;
           const d = Math.hypot(dy, o1 - o0);
-          for (const [o, h] of [[o0, h0], [o1, h1]]) {
-            g.pos.push(p.x + n[0] * o, y(h), p.z + n[1] * o);
-            g.nrm.push((-n[0] * dy) / d, (o1 - o0) / d, (-n[1] * dy) / d);
-            g.col.push(colour.r, colour.g, colour.b);
-            g.along.push(s, k);
+          for (let edge = 0; edge < 2; edge++, at += 3, st += 2) {
+            const o = edge ? o1 : o0, x = p.x + n0 * o, y = edge ? y1 : y0, z = p.z + n1 * o;
+            pos[at] = x; pos[at + 1] = y; pos[at + 2] = z;
+            if (x < min.x) min.x = x;
+            if (y < min.y) min.y = y;
+            if (z < min.z) min.z = z;
+            if (x > max.x) max.x = x;
+            if (y > max.y) max.y = y;
+            if (z > max.z) max.z = z;
+            nrm[at] = (-n0 * dy) / d; nrm[at + 1] = (o1 - o0) / d; nrm[at + 2] = (-n1 * dy) / d;
+            col[at] = colour.r; col[at + 1] = colour.g; col[at + 2] = colour.b;
+            lengths[st] = s; lengths[st + 1] = k;
           }
         }
-        quad(g.idx, base, base + 1, base + 2, base + 3);
+        quad(g.idx, side, base, base + 1, base + 2, base + 3);
       }
       const hex = colour.getHex();
       if (run && run.g === g && run.paint === hex && run.to === i - 1 && straight(run.from, i)) {
@@ -141,20 +196,20 @@ function buildSquares(lines: readonly KerbLine[], options: KerbOptions): Square[
   return [...squares.values()];
 }
 
-function squareGeometry(g: Omit<Square, 'idx' | 'far'>): THREE.BufferGeometry {
+function squareGeometry(pos: Float32Array, nrm: Float32Array, col: Float32Array, along: Float32Array): THREE.BufferGeometry {
   const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(g.pos, 3));
-  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(g.nrm, 3));
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(g.col, 3));
-  geometry.setAttribute('aKerb', new THREE.Float32BufferAttribute(g.along, 2));
+  geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geometry.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+  geometry.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geometry.setAttribute('aKerb', new THREE.BufferAttribute(along, 2));
   return geometry;
 }
 
 /** Kerb geometry, one per occupied square. Pure: no material and no scene. */
 export function buildKerbGeometry(lines: readonly KerbLine[], options: KerbOptions = {}): THREE.BufferGeometry[] {
-  return buildSquares(lines, options).map((g) => {
-    const geometry = squareGeometry(g);
-    geometry.setIndex(g.idx);
+  return allAtOnce(buildSquares(lines, options)).map((g) => {
+    const geometry = squareGeometry(g.pos.used.slice(), g.nrm.used.slice(), g.col.used.slice(), g.along.used.slice());
+    geometry.setIndex([...g.idx.used]);
     geometry.computeBoundingSphere();
     return geometry;
   });
@@ -162,31 +217,53 @@ export function buildKerbGeometry(lines: readonly KerbLine[], options: KerbOptio
 
 /** The same as one batch: the squares in view, those further than {@link FAR} by their plain shape. */
 export function buildKerbBatch(lines: readonly KerbLine[], options: KerbOptions, material: THREE.Material): IndexBatch {
-  const squares = buildSquares(lines, options);
-  const all: Omit<Square, 'idx' | 'far'> = { pos: [], nrm: [], col: [], along: [] };
+  return allAtOnce(kerbBatchSteps(lines, options, material));
+}
+
+function* kerbBatchSteps(lines: readonly KerbLine[], options: KerbOptions, material: THREE.Material): Steps<IndexBatch> {
+  const squares = yield* buildSquares(lines, options);
+  yield 'kerb stones';
+  const vertices = squares.reduce((n, g) => n + g.pos.length / 3, 0);
+  const pos = new Float32Array(vertices * 3), nrm = new Float32Array(vertices * 3), col = new Float32Array(vertices * 3), along = new Float32Array(vertices * 2);
   const spheres = new Float32Array(squares.length * 4);
   const ranges = new Uint32Array(squares.length * 4);
   const index = new Uint32Array(squares.reduce((n, g) => n + g.idx.length + g.far.length, 0));
-  const box = new THREE.Box3();
   const sphere = new THREE.Sphere();
-  let at = 0;
-  squares.forEach((g, i) => {
-    box.setFromArray(g.pos).getBoundingSphere(sphere);
+  let at = 0, base = 0;
+  for (const [i, g] of squares.entries()) {
+    if (i % 16 === 15) yield 'kerb stones: one mesh';
+    g.box.getBoundingSphere(sphere);
     spheres.set([sphere.center.x, sphere.center.y, sphere.center.z, sphere.radius], i * 4);
-    const base = all.pos.length / 3;
-    for (const [j, list] of [g.idx, g.far].entries()) {
+    for (const [j, list] of [g.idx.used, g.far.used].entries()) {
       ranges.set([at, list.length], i * 4 + j * 2);
-      for (const v of list) index[at++] = base + v;
+      for (let k = 0; k < list.length; k++) index[at++] = base + list[k];
     }
-    for (const name of ['pos', 'nrm', 'col', 'along'] as const) for (const v of g[name]) all[name].push(v);
-  });
-  const batch = new IndexBatch(squareGeometry(all), material, squares.reduce((n, g) => n + g.idx.length, 0), FAR);
+    pos.set(g.pos.used, base * 3);
+    nrm.set(g.nrm.used, base * 3);
+    col.set(g.col.used, base * 3);
+    along.set(g.along.used, base * 2);
+    base += g.pos.length / 3;
+  }
+  yield 'kerb stones: one mesh';
+  const batch = new IndexBatch(squareGeometry(pos, nrm, col, along), material, squares.reduce((n, g) => n + g.idx.length, 0), FAR);
   batch.setItems(squares.length, spheres, ranges, index);
   return batch;
 }
 
 /** Kerbs ready to add to a scene: stone joints, tyre scuffs and grime, lit by the street lamps like the pavement. */
-export function createKerbs(lines: readonly KerbLine[], options: KerbOptions = {}) {
+export function createKerbs(lines: readonly KerbLine[], options: KerbOptions = {}): Kerbs {
+  return allAtOnce(kerbSteps(lines, options));
+}
+
+export interface Kerbs {
+  group: THREE.Group;
+  /** For `pipeline.instanceCuller.follow`: only the kerbs in view, and far ones by their plain shape. */
+  batch: IndexBatch;
+  dispose(): void;
+}
+
+/** {@link createKerbs} in small steps. */
+export function* kerbSteps(lines: readonly KerbLine[], options: KerbOptions = {}): Steps<Kerbs> {
   const material = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.86, metalness: 0 });
   material.name = 'fe-kerb';
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -210,7 +287,7 @@ export function createKerbs(lines: readonly KerbLine[], options: KerbOptions = {
   addWorldLight(material);
   const group = new THREE.Group();
   group.name = 'kerbs';
-  const batch = buildKerbBatch(lines, options, material);
+  const batch = yield* kerbBatchSteps(lines, options, material);
   batch.mesh.name = 'kerb-stones';
   batch.mesh.receiveShadow = true;
   // Everything until a view culls it.
@@ -218,7 +295,6 @@ export function createKerbs(lines: readonly KerbLine[], options: KerbOptions = {
   group.add(batch.mesh);
   return {
     group,
-    /** For `pipeline.instanceCuller.follow`: only the kerbs in view, and far ones by their plain shape. */
     batch,
     dispose() {
       group.removeFromParent();

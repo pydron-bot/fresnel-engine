@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { RoadGraph, TrafficSystem } from '../../src/kits/urban';
 import { VEHICLE_BODIES, VEHICLE_HEALTH, VEHICLE_SPECS } from '../../examples/curbside-city/vehicles';
 import type { VehicleArchetype } from '../../examples/curbside-city/economy';
-import { CURBSIDE_CITY_TRAFFIC, CURBSIDE_COUNTRY_TRAFFIC, CURBSIDE_PORT_TRAFFIC, TOWN_SERVICES } from '../../examples/curbside-city/trafficProfile';
+import { CURBSIDE_CITY_TRAFFIC, CURBSIDE_COUNTRY_TRAFFIC, CURBSIDE_PORT_TRAFFIC, CURBSIDE_RESORT_TRAFFIC, TOWN_SERVICES } from '../../examples/curbside-city/trafficProfile';
 
 const DT = 1 / 30;
 
@@ -22,14 +22,21 @@ async function jams(name: string, cars: number, metresPerCar: number): Promise<{
       seed: 11 + k,
       always: TOWN_SERVICES,
       metresPerCar,
-      profile: name === 'northridge' ? CURBSIDE_COUNTRY_TRAFFIC : name === 'sterling' ? CURBSIDE_PORT_TRAFFIC : CURBSIDE_CITY_TRAFFIC,
+      profile: name === 'northridge' || name === 'northpass' ? CURBSIDE_COUNTRY_TRAFFIC : name === 'sterling' ? CURBSIDE_PORT_TRAFFIC : name === 'palmera' ? CURBSIDE_RESORT_TRAFFIC : CURBSIDE_CITY_TRAFFIC,
       physics: {
         specFor: (a) => VEHICLE_SPECS[a as VehicleArchetype],
         bodyFor: (a) => VEHICLE_BODIES[a as VehicleArchetype],
         healthFor: (a) => VEHICLE_HEALTH[a as VehicleArchetype],
       },
     });
-    const eye = new THREE.Vector3(at.x + 14, 0, at.z + 14);
+    // Whoever looks on stands at a corner, off the roads: cars rightly wait for somebody who stands in one.
+    const off = ([x, z]: number[]) => Math.min(...graph.edges.map((e) => {
+      const p = graph.nodes[e.from], along = (x - p.x) * e.dx + (z - p.z) * e.dz;
+      return along < -e.roadWidth / 2 || along > e.length + e.roadWidth / 2 ? Infinity : Math.abs((x - p.x) * e.dz - (z - p.z) * e.dx) - e.roadWidth / 2;
+    }));
+    const corners = [[14, 14], [-14, 14], [14, -14], [-14, -14]].map(([x, z]) => [at.x + x, at.z + z]);
+    const [ex, ez] = corners.find((c) => off(c) > 2) ?? corners.reduce((a, b) => (off(b) > off(a) ? b : a));
+    const eye = new THREE.Vector3(ex, 0, ez);
     const still = new Map<number, number>();
     for (let t = 0; t < 120; t += DT) {
       traffic.update(DT, t, eye);

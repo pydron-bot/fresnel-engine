@@ -192,6 +192,19 @@ function transferVertexData(source: THREE.BufferGeometry, out: THREE.BufferGeome
   }
 }
 
+/** The first `size` components of every vertex, as `getX`…`getW` give them. */
+function values(attr: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, size: number): Float64Array {
+  const out = new Float64Array(attr.count * size);
+  for (let i = 0; i < attr.count; i++) {
+    const o = i * size;
+    out[o] = attr.getX(i);
+    if (size >= 2) out[o + 1] = attr.getY(i);
+    if (size >= 3) out[o + 2] = attr.getZ(i);
+    if (size >= 4) out[o + 3] = attr.getW(i);
+  }
+  return out;
+}
+
 /**
  * Fast deterministic vertex-clustering mesh simplifier.
  * Quantizes vertex positions onto a uniform 3D grid inside the geometry's bounding box, averages position,
@@ -227,6 +240,13 @@ export function simplifyGeometry(
   const startElem = Math.max(0, source.drawRange.start);
   const triCount = srcTris;
 
+  // Read once for all the grids tried below: normalized and interleaved values come out of their attribute slowly.
+  const count = posAttr.count;
+  const pos = values(posAttr, 3), nrm = nrmAttr ? values(nrmAttr, 3) : null, uv = uvAttr ? values(uvAttr, 2) : null;
+  const colour = colAttr ? values(colAttr, colAttr.itemSize) : null;
+  const corner = new Uint32Array(triCount * 3);
+  for (let i = 0; i < corner.length; i++) corner[i] = idx ? idx.getX(startElem + i) : startElem + i;
+
   const clusterAt = (cellsPerAxis: number): { tris: number[]; verts: Float32Array; norms: Float32Array | null; uvs: Float32Array | null; cols: Float32Array | null; colSize: number; vertCell: Int32Array } => {
     const invCell = cellsPerAxis / maxSpan;
     const ox = bb.min.x, oy = bb.min.y, oz = bb.min.z;
@@ -237,12 +257,12 @@ export function simplifyGeometry(
     const colSize = colAttr ? colAttr.itemSize : 0;
     const sumCol: number[] | null = colAttr ? [] : null;
     const counts: number[] = [];
-    const vertCell = new Int32Array(posAttr.count);
+    const vertCell = new Int32Array(count);
     const strideY = cellsPerAxis + 2;
     const strideZ = strideY * strideY;
 
-    for (let i = 0; i < posAttr.count; i++) {
-      const px = posAttr.getX(i), py = posAttr.getY(i), pz = posAttr.getZ(i);
+    for (let i = 0; i < count; i++) {
+      const px = pos[i * 3], py = pos[i * 3 + 1], pz = pos[i * 3 + 2];
       const gx = Math.min(cellsPerAxis, Math.max(0, Math.floor((px - ox) * invCell)));
       const gy = Math.min(cellsPerAxis, Math.max(0, Math.floor((py - oy) * invCell)));
       const gz = Math.min(cellsPerAxis, Math.max(0, Math.floor((pz - oz) * invCell)));
@@ -265,39 +285,34 @@ export function simplifyGeometry(
       sumPos[p3] += px;
       sumPos[p3 + 1] += py;
       sumPos[p3 + 2] += pz;
-      if (sumNrm && nrmAttr) {
-        sumNrm[p3] += nrmAttr.getX(i);
-        sumNrm[p3 + 1] += nrmAttr.getY(i);
-        sumNrm[p3 + 2] += nrmAttr.getZ(i);
+      if (sumNrm && nrm) {
+        sumNrm[p3] += nrm[i * 3];
+        sumNrm[p3 + 1] += nrm[i * 3 + 1];
+        sumNrm[p3 + 2] += nrm[i * 3 + 2];
       }
-      if (sumUv && uvAttr) {
+      if (sumUv && uv) {
         const p2 = cid * 2;
-        sumUv[p2] += uvAttr.getX(i);
-        sumUv[p2 + 1] += uvAttr.getY(i);
+        sumUv[p2] += uv[i * 2];
+        sumUv[p2 + 1] += uv[i * 2 + 1];
       }
-      if (sumCol && colAttr) {
+      if (sumCol && colour) {
         const pc = cid * colSize;
-        sumCol[pc] += colAttr.getX(i);
-        if (colSize >= 2) sumCol[pc + 1] += colAttr.getY(i);
-        if (colSize >= 3) sumCol[pc + 2] += colAttr.getZ(i);
-        if (colSize >= 4) sumCol[pc + 3] += colAttr.getW(i);
+        for (let c = 0; c < colSize; c++) sumCol[pc + c] += colour[i * colSize + c];
       }
     }
 
     const tris: number[] = [];
-    const seenTris = new Set<string>();
+    const seenTris = new Set<number | string>();
+    const cellCount = counts.length;
     for (let t = 0; t < triCount; t++) {
-      const e = startElem + t * 3;
-      const i0 = idx ? idx.getX(e) : e;
-      const i1 = idx ? idx.getX(e + 1) : e + 1;
-      const i2 = idx ? idx.getX(e + 2) : e + 2;
-      const c0 = vertCell[i0], c1 = vertCell[i1], c2 = vertCell[i2];
+      const c0 = vertCell[corner[t * 3]], c1 = vertCell[corner[t * 3 + 1]], c2 = vertCell[corner[t * 3 + 2]];
       if (c0 === c1 || c1 === c2 || c2 === c0) continue;
       // Deduplicate identical collapsed triangles (canonical cyclic min).
       let a = c0, b = c1, c = c2;
       if (b < a && b < c) { a = c1; b = c2; c = c0; }
       else if (c < a && c < b) { a = c2; b = c0; c = c1; }
-      const tKey = `${a},${b},${c}`;
+      // (Three cell numbers in one, as long as a double holds them.)
+      const tKey = cellCount < 200_000 ? (a * cellCount + b) * cellCount + c : `${a},${b},${c}`;
       if (seenTris.has(tKey)) continue;
       seenTris.add(tKey);
       tris.push(c0, c1, c2);

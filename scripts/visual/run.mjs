@@ -2,7 +2,7 @@
 /**
  * Compare fixed scenes with their approved pictures (after `npm run build:demo`).
  *
- *   npm run test:visual -- [--only=curbside-city,bay] [--backend=webgpu|webgl|both] [--shard=1/2]
+ *   npm run test:visual -- [--only=curbside-city,bay] [--skip=curbside-city-high] [--backend=webgpu|webgl|both] [--shard=1/2]
  *                          [--approve[=all]] [--out=visual-diffs] [--dist=dist-demo] [--keep=dir: every picture, as PNG]
  *
  * A picture that differs fails the run and leaves `<out>/<scene>-<renderer>.png`: approved, now and where they differ,
@@ -57,11 +57,17 @@ export async function open(browser, base, scene, backend, { before } = {}) {
 export async function shoot(page, shot, backend, { fault } = {}) {
   await reseed(page);
   if (shot.pose) await page.evaluate(shot.pose, shot.arg ?? null);
+  if (shot.until) {
+    // The frame that sees what `pose` asked for. What is built then draws random numbers, as many as there is to build.
+    await step(page, 1, 0);
+    await page.waitForFunction(shot.until, null, { polling: 250 });
+    await reseed(page);
+  }
   await redrawWith(page, shot.redraw);
   await fault?.(page);
   await step(page, shot.frames);
   await step(page, shot.settle ?? 4, 0);
-  const picture = await grab(page, WIDTH);
+  const picture = await grab(page, WIDTH, shot.moving ? 1000 / 60 : 0);
   // Pages fall back to WebGL 2 by themselves, and it looks the same: that would pass for a WebGPU picture.
   if (picture.backend !== backend) throw new Error(`${picture.backend} drew this, not ${backend}`);
   return picture;
@@ -151,9 +157,10 @@ async function main() {
     }),
   );
   const only = args.only?.split(',');
+  const skip = args.skip?.split(',') ?? [];
   const [part, parts] = (args.shard ?? '1/1').split('/').map(Number);
   const backends = !args.backend || args.backend === 'both' ? ['webgpu', 'webgl'] : [args.backend];
-  const pages = PAGES.filter((p) => !only || only.some((o) => p.name.startsWith(o))).filter((_, i) => i % parts === part - 1);
+  const pages = PAGES.filter((p) => !skip.includes(p.name) && (!only || only.some((o) => p.name.startsWith(o)))).filter((_, i) => i % parts === part - 1);
   if (!pages.length) throw new Error(`no scene matches --only=${args.only ?? ''} --shard=${args.shard ?? ''}`);
   const out = resolve(args.out ?? 'visual-diffs');
   const approve = args.approve !== undefined;
@@ -164,8 +171,8 @@ async function main() {
     failed++;
     console.log(`FAIL ${name}: ${why}`);
   };
-  /** The form pictures are approved in. */
-  const keep = (pictures, path, picture) => pictures.write(path, picture, 'image/webp', 0.86);
+  /** The form pictures are approved in; a shot that is `exact`, without loss. */
+  const keep = (pictures, path, picture, shot) => pictures.write(path, picture, 'image/webp', shot.exact ? 1 : 0.86);
   try {
     for (const backend of backends)
       for (const scene of pages) {
@@ -196,19 +203,19 @@ async function main() {
             } else if (approve) {
               if (result?.same && args.approve !== 'all') console.log(`ok   ${name}: ${numbers}, kept`);
               else {
-                await keep(pictures, path, now);
+                await keep(pictures, path, now, shot);
                 console.log(`new  ${name}: ${numbers}`);
               }
             } else if (!result) {
               mkdirSync(out, { recursive: true });
               await pictures.write(`${out}/${name}.png`, now);
-              await keep(pictures, `${out}/${name}.webp`, now);
+              await keep(pictures, `${out}/${name}.webp`, now, shot);
               fail(name, `${numbers}; see ${out}/${name}.png`);
             } else if (!result.same) {
               mkdirSync(out, { recursive: true });
               const { area, block } = { ...LIMITS, ...scene.limits };
               await pictures.sheet(`${out}/${name}.png`, `${name} · ${numbers} (limits ${percent(area)} and ${percent(block)})`, before, now, result);
-              await keep(pictures, `${out}/${name}.webp`, now);
+              await keep(pictures, `${out}/${name}.webp`, now, shot);
               fail(name, `${numbers}; see ${out}/${name}.png`);
             } else console.log(`ok   ${name}: ${numbers}`);
             if (args.keep) {

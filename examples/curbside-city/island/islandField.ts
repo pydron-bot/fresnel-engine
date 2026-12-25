@@ -7,6 +7,8 @@
  * reads them from a texture (render/island/islandGround.ts); the sim reads
  * `landAt`/`coastDistance` to know who's in the water. Pure data.
  */
+import { allAtOnce, type Steps } from '../../../src/core/steps';
+
 /** (The original's `world/lowKey.ts` and `world/mapFile.ts` pieces this needs.) */
 export type SurfaceKind = string;
 export interface GroundShape { kind: SurfaceKind; poly: ArrayLike<number>; depth?: number }
@@ -54,6 +56,11 @@ const INF = 1e20;
 const NO_SAND = -1000;
 
 export function bakeIslandField(shapes: readonly GroundShape[], bounds: { minX: number; minZ: number; maxX: number; maxZ: number }, cell = 2): IslandField {
+  return allAtOnce(islandFieldSteps(shapes, bounds, cell));
+}
+
+/** {@link bakeIslandField} in small steps. */
+export function* islandFieldSteps(shapes: readonly GroundShape[], bounds: { minX: number; minZ: number; maxX: number; maxZ: number }, cell = 2): Steps<IslandField> {
   const cols = Math.ceil((bounds.maxX - bounds.minX) / cell);
   const rows = Math.ceil((bounds.maxZ - bounds.minZ) / cell);
   const land = new Uint8Array(cols * rows);
@@ -61,29 +68,37 @@ export function bakeIslandField(shapes: readonly GroundShape[], bounds: { minX: 
   const urban = shapes.some((s) => isUrbanKind(s.kind)) ? new Uint8Array(cols * rows) : null;
   const rural = shapes.some((s) => isRuralKind(s.kind)) ? new Uint8Array(cols * rows) : null;
   // Painted in order: land raises ground (grass over any sand; a city ground over grass), sand covers the land under it, water clears all.
-  shapes.forEach((s, k) => {
-    const m = fill(s.poly, bounds.minX, bounds.minZ, cell, cols, rows);
-    const code = ruralCode(s.kind);
-    for (let i = 0; i < m.length; i++) {
-      if (!m[i]) continue;
-      if (landKind(s.kind)) {
-        land[i] = 1;
-        sandMask[i] = 0;
-        if (urban) urban[i] = isUrbanKind(s.kind) ? Math.min(255, k + 1) : 0;
-        if (rural) rural[i] = code;
+  let painted = 0;
+  for (const [k, s] of shapes.entries()) {
+    const code = ruralCode(s.kind), isLand = landKind(s.kind), under = isUrbanKind(s.kind) ? Math.min(255, k + 1) : 0;
+    eachRun(s.poly, bounds.minX, bounds.minZ, cell, cols, rows, (from, to) => {
+      painted += to - from;
+      if (isLand) {
+        land.fill(1, from, to);
+        sandMask.fill(0, from, to);
+        urban?.fill(under, from, to);
+        rural?.fill(code, from, to);
       } else if (s.kind === 'sand') {
-        sandMask[i] = land[i];
-        if (urban && land[i]) urban[i] = 0;
+        for (let i = from; i < to; i++) {
+          sandMask[i] = land[i];
+          if (urban && land[i]) urban[i] = 0;
+        }
       } else {
-        land[i] = sandMask[i] = 0;
-        if (urban) urban[i] = 0;
+        land.fill(0, from, to);
+        sandMask.fill(0, from, to);
+        urban?.fill(0, from, to);
       }
+    });
+    if ((painted += 2000) > 200_000) {
+      painted = 0;
+      yield 'the ground field: shapes';
     }
-  });
+  }
   if (urban) claimRectEdges(shapes, urban, bounds.minX, bounds.minZ, cell, cols, rows);
+  yield 'the ground field: shapes';
   // No sand anywhere (a city): one value for every cell, not a field of them.
-  const sand = sandMask.includes(1) ? signedDistance(sandMask, cols, rows, cell) : new Float32Array([NO_SAND]);
-  return { minX: bounds.minX, minZ: bounds.minZ, cell, cols, rows, coast: signedDistance(land, cols, rows, cell), sand, urban, rural };
+  const sand = sandMask.includes(1) ? yield* distanceSteps(sandMask, cols, rows, cell) : new Float32Array([NO_SAND]);
+  return { minX: bounds.minX, minZ: bounds.minZ, cell, cols, rows, coast: yield* distanceSteps(land, cols, rows, cell), sand, urban, rural };
 }
 
 /** Bilinear sample of a field at world (x, z); far outside the grid reads `outside`. */
@@ -154,12 +169,17 @@ function claimRectEdges(shapes: readonly GroundShape[], urban: Uint8Array, minX:
   });
 }
 
-/** 1 for cells whose centre is inside the polygon (even-odd scanline fill). */
-export function fill(poly: ArrayLike<number>, minX: number, minZ: number, cell: number, cols: number, rows: number): Uint8Array {
-  const out = new Uint8Array(cols * rows);
+/** Each run of cells (from, to) whose centres are inside the polygon (even-odd scanline fill), row by row. */
+export function eachRun(poly: ArrayLike<number>, minX: number, minZ: number, cell: number, cols: number, rows: number, run: (from: number, to: number) => void): void {
   const n = poly.length / 2;
+  let low = Infinity, high = -Infinity;
+  for (let i = 0; i < n; i++) {
+    low = Math.min(low, poly[i * 2 + 1]);
+    high = Math.max(high, poly[i * 2 + 1]);
+  }
   const xs: number[] = [];
-  for (let r = 0; r < rows; r++) {
+  const last = Math.min(rows - 1, Math.ceil((high - minZ) / cell));
+  for (let r = Math.max(0, Math.floor((low - minZ) / cell) - 1); r <= last; r++) {
     const z = minZ + (r + 0.5) * cell;
     xs.length = 0;
     for (let i = 0, j = n - 1; i < n; j = i++) {
@@ -173,23 +193,26 @@ export function fill(poly: ArrayLike<number>, minX: number, minZ: number, cell: 
     for (let k = 0; k + 1 < xs.length; k += 2) {
       const c0 = Math.max(0, Math.ceil((xs[k] - minX) / cell - 0.5));
       const c1 = Math.min(cols - 1, Math.floor((xs[k + 1] - minX) / cell - 0.5));
-      for (let c = c0; c <= c1; c++) out[r * cols + c] = 1;
+      if (c1 >= c0) run(r * cols + c0, r * cols + c1 + 1);
     }
   }
-  return out;
 }
 
 /** Signed distance (m) from a mask: + inside (to the nearest outside cell), − outside. */
-export function signedDistance(mask: Uint8Array, cols: number, rows: number, cell: number): Float32Array {
-  const toOut = edt(mask, cols, rows, 0);
-  const toIn = edt(mask, cols, rows, 1);
+export const signedDistance = (mask: Uint8Array, cols: number, rows: number, cell: number): Float32Array => allAtOnce(distanceSteps(mask, cols, rows, cell));
+
+/** Signed distance (m) from a mask, in small steps: + inside (to the nearest outside cell), − outside. */
+export function* distanceSteps(mask: Uint8Array, cols: number, rows: number, cell: number): Steps<Float32Array> {
+  const toOut = yield* edt(mask, cols, rows, 0);
+  const toIn = yield* edt(mask, cols, rows, 1);
   const out = new Float32Array(cols * rows);
   for (let i = 0; i < out.length; i++) out[i] = mask[i] ? (Math.sqrt(toOut[i]) - 0.5) * cell : -(Math.sqrt(toIn[i]) - 0.5) * cell;
+  yield 'the ground field: distances';
   return out;
 }
 
 /** Squared distance (in cells) from every cell to the nearest cell whose mask is `target` (Felzenszwalb & Huttenlocher). */
-function edt(mask: Uint8Array, cols: number, rows: number, target: number): Float64Array {
+function* edt(mask: Uint8Array, cols: number, rows: number, target: number): Steps<Float64Array> {
   const g = new Float64Array(cols * rows);
   for (let i = 0; i < g.length; i++) g[i] = mask[i] === target ? 0 : INF;
   const n = Math.max(cols, rows);
@@ -198,11 +221,13 @@ function edt(mask: Uint8Array, cols: number, rows: number, target: number): Floa
   const v = new Int32Array(n);
   const zz = new Float64Array(n + 1);
   for (let c = 0; c < cols; c++) {
+    if (c % 64 === 0) yield 'the ground field: distances';
     for (let r = 0; r < rows; r++) f[r] = g[r * cols + c];
     edt1(f, rows, d, v, zz);
     for (let r = 0; r < rows; r++) g[r * cols + c] = d[r];
   }
   for (let r = 0; r < rows; r++) {
+    if (r % 64 === 0) yield 'the ground field: distances';
     for (let c = 0; c < cols; c++) f[c] = g[r * cols + c];
     edt1(f, cols, d, v, zz);
     for (let c = 0; c < cols; c++) g[r * cols + c] = d[c];
