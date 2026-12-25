@@ -4,6 +4,7 @@ import { parseArgs } from 'node:util';
 import { readProjectArchive } from '../../../src/experimental/projectArchive';
 import { readProjectFiles } from '../../../src/experimental/projectFiles';
 import { PROJECT_LIMITS } from '../../../src/experimental/projectManifest';
+import missionPlayer from 'virtual:studio-mission';
 import player from 'virtual:studio-player';
 import { ComponentTypes } from '../../../src/experimental/components';
 import { builtins } from '../project/components';
@@ -78,7 +79,7 @@ async function run() {
   console.log(
     used.length + ' files · ' + used.reduce((n, v) => n + v.bytes, 0) + ' source bytes · ' + skipped + ' unused',
   );
-  const site = await buildSite(project.manifest.name, json, preset, player);
+  const site = await buildSite(project.manifest.name, json, preset, game.hasMission ? missionPlayer : player);
   const out = values.out ?? (preset.base === 'single' ? 'game.html' : 'game');
   if (out.endsWith(site.extension)) {
     await writeFile(out, new Uint8Array(await site.blob.arrayBuffer()), { flag: 'wx' });

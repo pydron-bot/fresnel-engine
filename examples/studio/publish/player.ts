@@ -4,6 +4,8 @@ import { mountHud } from '../../../src/ui/hudRuntime';
 import { SceneMusic } from '../../../tools/editor/music/playback';
 import { nodes } from '../shell/document';
 import { viewport } from '../shell/viewport';
+import { createMission, checkpoint } from '../mission/runtime';
+declare const __STUDIO_MISSION__: boolean;
 import type { Game } from './game';
 
 const el = (id: string) => document.getElementById(id)!;
@@ -45,9 +47,12 @@ async function boot() {
   }
   const limit = Number(cover.dataset.limit);
   const items = nodes(game.layout);
-  const finish = items.find((n) => n.parent === null && n.name === 'Finish');
+  const mission = __STUDIO_MISSION__ ? game.mission : undefined;
+  let director: ReturnType<typeof createMission> | undefined;
+  let blocked = false;
+  const finish = !mission && items.find((n) => n.parent === null && n.name === 'Finish');
   const car = items.some((n) => n.parent === null && n.drive);
-  tag.textContent = car ? 'TIME TRIAL' : 'ON FOOT';
+  tag.textContent = mission?.mission.title ?? (car ? 'TIME TRIAL' : 'ON FOOT');
   hint.textContent =
     (finish ? 'Reach the gold gate. ' : '') +
     (limit ? 'Time limit · ' + limit + ' s. ' : '') +
@@ -80,7 +85,8 @@ async function boot() {
     }
   }
   function controls() {
-    pad.hidden = menu || !playing;
+    hud.hidden = blocked;
+    pad.hidden = blocked || menu || !playing;
     hud.style.bottom = pad.hidden ? '0' : Math.ceil(innerHeight - pad.getBoundingClientRect().top + 6) + 'px';
   }
   window.addEventListener('resize', controls);
@@ -91,6 +97,9 @@ async function boot() {
     overlay = undefined;
     soundtrack();
     view.stop();
+    blocked = false;
+    director = undefined;
+    offerResume();
     controls();
     cover.hidden = false;
     tag.textContent = message;
@@ -129,6 +138,7 @@ async function boot() {
     button.onkeyup = button.onblur = () => press(false);
   }
   const update = (values: Record<string, number>) => {
+    if (director && blocked) return;
     overlay?.update(values);
     const { x, z, seconds } = values;
     if (scores.size) soundtrack(scores.get(tileKey(...tileAt(x, z))));
@@ -136,14 +146,39 @@ async function boot() {
       queueMicrotask(() => end('FINISH · ' + seconds + ' S'));
     else if (limit && seconds >= limit) queueMicrotask(() => end('TIME UP · ' + limit + ' S'));
   };
-  start.onclick = () => {
+  const resume = document.createElement('button');
+  function offerResume() {
+    resume.remove();
+    const save = __STUDIO_MISSION__ && mission ? checkpoint(mission, car) : undefined;
+    if (!save) return;
+    resume.textContent = 'Resume checkpoint';
+    resume.style.marginTop = '8px';
+    resume.onclick = () => begin(save);
+    start.after(resume);
+  }
+  offerResume();
+  start.onclick = () => begin();
+  function begin(save?: string) {
     try {
       playing = true;
       menu = false;
       cover.hidden = true;
       const score = 'tiles' in game.layout ? scores.get(tileKey(...tileAt(...game.layout.spawn))) : game.music;
-      soundtrack(score);
-      view.start(score, update, game.layout);
+      if (__STUDIO_MISSION__ && mission) {
+        const sound = (mission.mission.sound ??= { cues: [] });
+        sound.drive ??= score;
+        director = createMission(mission, save, {
+          controls(value) {
+            blocked = value;
+            controls();
+          },
+          pause: view.pause,
+          focus: () => canvas.focus(),
+          end,
+        });
+      } else soundtrack(score);
+      view.start(score, update, game.layout, director);
+      director?.music(music);
       controls();
       if (game.hud)
         overlay = mountHud(hud, game.hud, {
@@ -157,15 +192,17 @@ async function boot() {
           onAction: (widget, state) => {
             if (widget.binding === 'music') {
               music = !!state.music;
+              director?.music(music);
               void track?.pause(!music).catch(() => {});
             }
             if (widget.binding === 'vibration') vibration = !!state.vibration;
           },
         });
     } catch (e) {
+      end('PLAY STOPPED');
       failed(e);
     }
-  };
+  }
   start.focus();
 }
 if (document.querySelector('link[rel="manifest"]') && 'serviceWorker' in navigator)

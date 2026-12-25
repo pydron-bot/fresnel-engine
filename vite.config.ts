@@ -12,8 +12,8 @@ export default defineConfig({
   base: './',
   plugins: [{
     name: 'studio-player',
-    resolveId(id) { if (id === 'virtual:studio-player') return '\0' + id; },
-    load(id) { if (id === '\0virtual:studio-player') return playerModule(); },
+    resolveId(id) { if (id === 'virtual:studio-player' || id === 'virtual:studio-mission') return '\0' + id; },
+    load(id) { if (id === '\0virtual:studio-player') return playerModule(); if (id === '\0virtual:studio-mission') return playerModule(true); },
   }, {
     name: 'fresnel-studio-entry',
     transformIndexHtml: {

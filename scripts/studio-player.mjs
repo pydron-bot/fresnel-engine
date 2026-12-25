@@ -39,13 +39,13 @@ export const settings = {
   tsconfig: resolve('tsconfig.examples.json'),
   charset: 'ascii',
 };
-export async function playerModule() {
+export async function playerModule(mission = false) {
   const { outputFiles } = await build({
     ...settings,
     entryPoints: ['examples/studio/publish/player.ts'],
     write: false,
     format: 'iife',
-    define: { 'import.meta': '{}' },
+    define: { 'import.meta': '{}', __STUDIO_MISSION__: String(mission) },
     target: 'es2022',
   });
   const player = { script: outputFiles[0].text, icons: { '192.png': icon(192), '512.png': icon(512) } };

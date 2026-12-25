@@ -111,6 +111,30 @@ export class DirectorAudio {
     this.level = music;
     this.fx = sfx;
   }
+  private pan?: StereoPannerNode;
+  private distance?: GainNode;
+  private firstBar = 0;
+  /** The bar currently sounding, counted from the transport's start, not the scheduler's lookahead. */
+  bar() {
+    if (!this.music || !this.ctx || !this.score) return 0;
+    return (
+      this.firstBar +
+      Math.floor(Math.max(0, this.music.stepAt(this.ctx.currentTime)) / (this.score.barSteps ?? 16))
+    );
+  }
+  /** Camera-space offset in metres. Only spoken and effect cues share this bus. */
+  spatial(right: number, forward: number) {
+    const c = this.ctx;
+    if (!c || !this.output || !c.createStereoPanner) return;
+    if (!this.pan) {
+      this.pan = c.createStereoPanner();
+      this.distance = c.createGain();
+      this.pan.connect(this.distance).connect(this.output);
+    }
+    const r = Math.hypot(right, forward);
+    this.pan.pan.setTargetAtTime(right / Math.max(1, r), c.currentTime, 0.03);
+    this.distance!.gain.setTargetAtTime(1 / Math.max(1, r / 4), c.currentTime, 0.03);
+  }
   private ctx?: AudioContext;
   private output?: DynamicsCompressorNode;
   private unbind?: () => void;
@@ -143,7 +167,7 @@ export class DirectorAudio {
     }
   }
 
-  play(sound: DirectorSound, phase: DirectorPhase, seconds: number): string {
+  play(sound: DirectorSound, phase: DirectorPhase, seconds: number, startBar = 0): string {
     const caption = phase === 'intro' ? directorSubtitle(sound, seconds) : '';
     const c = this.ctx;
     if (!c || !this.output) return caption;
@@ -157,7 +181,10 @@ export class DirectorAudio {
       this.fading = this.music;
       this.fading?.stop(0.35);
       this.score = score;
-      this.music = score ? new ProceduralMusicEngine(c, this.output, () => score, this.level, 0.35) : undefined;
+      this.firstBar = startBar;
+      this.music = score
+        ? new ProceduralMusicEngine(c, this.output, () => score, this.level, 0.35, true, { startBar })
+        : undefined;
     }
     if (phase !== 'intro') {
       if (this.previous !== undefined) this.stopCues();
@@ -201,7 +228,7 @@ export class DirectorAudio {
     gain.gain.setValueAtTime(level, now + Math.max(0, length - 0.01));
     gain.gain.linearRampToValueAtTime(0, now + length);
     source.connect(gain);
-    gain.connect(this.output!);
+    gain.connect(this.pan ?? this.output!);
     source.onended = () => {
       this.voices.delete(source);
       source.disconnect();
@@ -226,6 +253,10 @@ export class DirectorAudio {
     this.stop();
     this.unbind?.();
     this.unbind = undefined;
+    this.pan?.disconnect();
+    this.distance?.disconnect();
+    this.pan = undefined;
+    this.distance = undefined;
     this.output?.disconnect();
     this.output = undefined;
     if (this.ctx) void this.ctx.close().catch(() => {});
