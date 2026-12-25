@@ -4664,6 +4664,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         const tz = at ? at.z : pz;
         mapOverPlay = true;
         if (travel) {
+          ashore();
           car.position.set(tx - 4, 0, tz);
           car.speed = 0;
           car.resetInterpolation();
@@ -5385,6 +5386,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     coldOpenCrashed = false;
     coldOpenEntered = false;
     coldOpen.start();
+    ashore();
     if (!onFoot) toggleOnFoot();
     const standAt = collision.resolveCircle(coldOpenPlan.stand.x, coldOpenPlan.stand.z, 0.52);
     player.position.set(standAt.x, citySurfaceHeight(standAt.x, standAt.z), standAt.z);
@@ -5710,8 +5712,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     // Respawn can be the last step before a render. Discard the sea offset immediately.
     playerSwimming = playerWading = wasPlayerSwimming = false;
     player.group.position.y = 0;
-    if (boats?.aboard) leaveBoat();
-    boarding?.stop();
+    ashore();
     if (!onFoot) toggleOnFoot();
     player.poseClip = null;
     player.ragdoll = false;
@@ -5766,7 +5767,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     if (!boat || !left) return;
     const to = thrown ? { ...thrown, yaw: Math.atan2(thrown.x - boat.hull.position.x, thrown.z - boat.hull.position.z), dry: false } : left;
     const seen = climb && boat.alive && !!boarding && !!playerModel;
-    if (seen) boarding!.leave(boat, playerModel!, { ...to, y: to.dry ? footHeight(to.x, to.z) : waterQuery ? standHeight(waterQuery, 0, to.x, to.z, 0) : 0 });
+    if (seen) boarding!.leave(boat, playerModel!, { ...to, y: to.dry ? footHeight(to.x, to.z) : (waterQuery ? standHeight(waterQuery, 0, to.x, to.z, 0) : 0) - (raisedAt?.(to.x, to.z) ?? 0) });
     player.dismount();
     player.position.set(to.x, to.dry ? footHeight(to.x, to.z) : 0, to.z);
     player.yaw = to.yaw;
@@ -5776,6 +5777,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     controls.setDriving(false);
     controls.resetActions();
     syncControlsUi();
+  }
+  /** Before the player is put somewhere else: off any boat, and done with climbing. */
+  function ashore(): void {
+    if (boats?.aboard) leaveBoat();
+    boarding?.stop();
   }
   /** The eyes of whoever sits at the helm. */
   const helmEye = (b: CurbsideBoats): THREE.Vector3 => hoodEyeAt.copy(boatModel(b.aboard!.kind).eye).applyMatrix4(b.seat.matrixWorld);
@@ -6862,6 +6868,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const NO_MOVE = { x: 0, y: 0, sprint: false };
   pipeline.setPhoneResolution(1);
   function warpTo(x: number, z: number, foot = false) {
+    ashore();
     if (foot && !onFoot) toggleOnFoot();
     else if (!foot && onFoot) toggleOnFoot();
     resetCarMotion(playerPhys);
@@ -6943,6 +6950,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       }
       if (lastSnap.ragdollPressed) {
         lastSnap.ragdollPressed = false;
+        ashore();
         if (!onFoot) toggleOnFoot();
         if (player.ragdoll) player.standUp();
         else {
@@ -10296,6 +10304,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         return { x: best.x, z: best.z, yaw: Math.atan2(-sides.dx, -sides.dz) };
       })(),
       teleport: (x: number, z: number, heading?: number) => {
+        ashore();
         car.position.set(x, 0, z);
         car.speed = 0;
         car.velY = 0;

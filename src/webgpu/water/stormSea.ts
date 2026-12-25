@@ -961,7 +961,7 @@ export function ringGrid(radius: number, around: number, rings: number, farFirst
       normal[o + 1] = 1;
     }
   }
-  // Slice by slice, so that a run of slices can be drawn alone (`drawSlices`).
+  // Slice by slice, so that a run of slices can be drawn alone (the mesh's `onBeforeRender`).
   const index: number[] = [];
   for (let a = 0; a < around; a++) {
     const n = (a + 1) % around;
