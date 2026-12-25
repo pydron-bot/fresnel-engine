@@ -10198,6 +10198,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       previewImpact: () => streetDamage.previewWall(camera, car.position.x, car.position.z),
       // Phase 6: the weather cycle and the world effects (steam, water bodies).
       curbsideWeather, storm, phase6, curbsideSea, causeways, boats, seaField,
+      /** The player is on the way into a boat or out of one. */
+      get climbing() { return boarding?.busy ?? false; },
       ...(localStorm ? { localWeather: {
         sample: localStorm.sample,
         seek: (seconds: number) => {
