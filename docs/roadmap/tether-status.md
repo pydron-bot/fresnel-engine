@@ -2,6 +2,38 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-25 — Job 44: `feat/curbside-gpu` (`586c8de7`) — All 7 places × 2 backends × 3 tiers (`42/42` clean), `60–109 fps` pure GPU, zero GPU leak across 10 crossings, floating beacons & Palmera spawn fixed
+
+Branched from **`origin/main`** (`77c93d57`, Curbside `0.100.0` / `9.0.0-rc.65`). Shared `src/` changes are in their own separate commits.
+
+### Commits (`feat/curbside-gpu`)
+- **`776b92f1`** (shared `src/webgpu/game/gamePipeline.ts`): only publish `globalThis.__fresnelPipeline` on live pipelines (`!from` and in `activate()`), delete it in `end()`, clear `onFatal`/`onLost` on retire, and route `createGpuRenderer`'s `onFatal` through `holder.live` so retired maps release their `180–265 MB` closure scope.
+- **`f25caa70`** (shared `src/world/cityMap.ts`): seat civic beacons flush on `lot.h + maxH * 0.5` instead of floating `+3.2 / +5.0 m` above building roofs.
+- **`2d79229d`** (shared `src/webgpu/post/post.ts`, `src/world/puddles.ts`): ported `feat/high-60` slim pre-pass, fast `BilateralAoNode`, and puddle early-out (**without** `.level(0)` on `worldLight.noise.sample` so `tests/curbsideNightSky.test.ts` passes `11/11` untouched).
+- **`d9314683`** (`examples/curbside-city/`):
+  - Fixed **`water: disturbers 128^2` GPU texture leak** (`+1 tex / +0.13 MB` per `NextPlace` prepare/drop even without `?fresneldev=1`): lazy `useIslandWake` binding inside `frame()` guarded by `bindWake !== false` (`!pipeline.isWaiting`), `resetIslandWake()` restoring the shared calm `1×1` wake, and `phase6.dispose()` called in `disposeDetail()`.
+  - Disabled floating civic beacons on Low Key (`places/lowkey.ts`: `beacons: false`).
+  - Collapsed `menuOpen` by default with `?play=1` and across `host.skipTitle` crossings (`game.ts:4482`, still toggleable via `Menu`/`H`).
+  - Fixed Palmera spawn camera blocked by motel portico (`places/palmera.ts`: `start: { x: -174, z: -30, heading: Math.PI }` on Ocean Parade, verified on WebGPU & WebGL 2).
+  - Ported `feat/high-60` top-down depth-writing `islandPaving` + lifted ground overlays + `prePassSkipColor` + frustum-culled far woods & lazy mountain base.
+- **`586c8de7`** (`docs/benchmarks/curbside-gpu-shots/`): `README.md` (full 42-config matrix, before/after `?gputime` table, 10-crossing leak table, fault checklist) + 3 inspected WebP sheets (`j44_fixes_before_after.webp`, `j44_places_webgpu_high.webp`, `j44_webgl_and_crossings.webp`).
+
+### Quadro P1000 verification (Chromium `153.0.8010.12`, driver `580.196.07`, host load `~9.9–12.0` on 6 cores)
+- **42/42 matrix (`origin/main` `77c93d57`, day/night/rain driving):** `0` console/page errors, `0%` black pixels, `0` in-play pipeline compiles on every WebGPU and WebGL 2 config (including `palmera`, `northpass`, and previously stuck WebGL 2 `northridge` `high`/`ultra`, now `22.6–23.1 s` boot). Re-verified WebGL 2 `high` after fixes on `city`, `lowkey`, `northpass`, `palmera` (`0` errors).
+- **Pure WebGPU `?gputime` (`high`, `1280×720`, Before → After):** every place already under `16.7 ms` on `origin/main` and faster after `feat/high-60` port:
+  - `city`: `14.42 → 12.69 ms` (`−1.73 ms`, `78.8 fps` GPU)
+  - `lowkey`: `11.43 → 9.94 ms` (`−1.49 ms`, `100.6 fps` GPU)
+  - `sterling`: `10.53 → 9.15 ms` (`−1.38 ms`, `109.3 fps` GPU)
+  - `northridge`: `11.73 → 10.06 ms` (`−1.67 ms`, `99.4 fps` GPU)
+  - `testlake`: `11.35 → 10.00 ms` (`−1.35 ms`, `100.0 fps` GPU)
+  - `palmera`: `11.25 → 11.15 ms` (`−0.10 ms`, `89.7 fps` GPU)
+  - `northpass`: `12.92 → 10.90 ms` (`−2.02 ms`, `91.7 fps` GPU)
+  *(Wall-clock `20–47 ms` during driving matrix came from host CPU contention `~10–12`; `high` is `~0.5–1.0 ms` slower than `ultra` on `city`/`lowkey` because `high` uses `SMAA` while `ultra` uses `TAA`.)*
+- **Prepare/drop leak test (`×3` mid-boot aborts + `city_ready` drop, `?fresneldev=1`, `window.gc()`):** exact zero GPU leak (`106 tex / 573 geos / 321.18 MB → 106 tex / 573 geos / 321.18 MB`), `samePipe: true`.
+- **10 sequential switches across all 7 places (WebGPU `high`):** `0` errors, `hudHidden: true` on `10/10`, handover `taskMs: 7.3–55.5 ms` (`readyInMs: 11.3–21.7 s`, `longestStepMs: 58.5–180.7 ms`). Returning to `lowkey` (`312.1 MB`), `northridge` (`363.0 MB`), and `city` (`405.0 MB`) hit the exact same `geos` / `tex` / `memMB` (`0.0 MB` GPU drift). `heapMB` plateaued flat around `594–612 MB` from switch #2 to #9. Also verified live road crossing `city → lowkey` (`taskMs: 82.6 ms`, `readyInMs: 35.6 s`, `longestStepMs: 166.5 ms`).
+- **Tests:** `npm run typecheck` PASS, `10/10` test files (`155/155` tests incl. `curbsideNightSky`, `curbsideTravel`, `curbsidePalmera`) PASS, `npx vite build` PASS (`16.48 s`).
+- **Honest open notes:** (1) Yellow/grey slab seen in Sterling/Northpass/Low Key lanes is the intentional stunt ramp/kicker (`kicker_lip`/`ramp_lip`); (2) `switchMap` with `skipTitle: true` resets camera to overhead instead of keeping chase view; (3) Northpass intersection has a small fallen bench/prop near the crosswalk in both before/after shots; (4) `seeThrough` Bayer dither on shopfront awnings when chase cam sits tightly behind them was not altered; (5) deeper JS-only profiling of rapid-abort `NextPlace` heap retention remains optional follow-up.
+
 ## 2026-12-25 — Job 43: `feat/curbside-sea` (`1c2e3013`) — Plants verified solid, phone storm wash, grey-green storm, pier collar channel, `52 m` sky dome, GLSL aurora fix, steady WebGL 2 & dry causeway crossings
 
 Merged **`origin/main`** (`77c93d57`, Curbside `0.100.0` / `9.0.0-rc.65`) cleanly (`2a2ff7cd`). Shared `src/` changes kept in their own separate commit (`11b1ed56`). Note: `origin/main` is still `9.0.0-rc.65`; will re-merge once `0.101.0` lands.
