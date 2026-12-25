@@ -2,6 +2,63 @@
 
 Newest first. For the lead; not part of the documentation. Jobs 1 and 2 are reported in this file on `feat/physics-world`.
 
+## Job 10: one branch for smoother roads between towns (2026-12-25)
+
+`feat/smooth-crossings`, from `origin/wip/rc75` (f656db3e), with `feat/town-worker` (fd13fb99) and `feat/curbside-smooth-roads-2` (40328a22) merged.
+
+**Ready to read: aa273353, but `high` is not measured** (see below). On that commit: 4,637 tests passed and 1 skipped, typecheck, `npm run build`, `test:package` and the offline check all pass. No test was loosened.
+
+**Job 11 has no result yet.** A probe that times the simulation's steps in the real page gave no figures within seven minutes, on a machine with a load of 20. It is not pushed.
+
+### How the two went together
+
+| Both had it | Now |
+|---|---|
+| The sea's coast, collars, deck mask, shelter | One copy, `seaCoastSteps` and `town/coast.ts`: in the worker, or in steps on the page. The other branch's number keys instead of texts are in it, and its rests within a row. |
+| `StormSea` in steps | `StormSea.buildSteps` stays, over the same `seaCoastSteps`. `new StormSea(opts)` does it at once, as before. |
+| `CurbsideSea.buildSteps` | Gone: the game always has the coast by then, and what is left of the constructor is short. |
+| Paving | One copy in `island/paving.ts`, with the other branch's shorter rests. |
+| Only one side had it | Kept: `buildLampFieldSteps`, boats and harbour, quays, murals, the crowd, the ground's textures, the bridges in steps. |
+
+**The bridges (point 3)** come in steps, from the other branch: each lamp, joint and foot finds its place once instead of once per length. That was the simpler way; the worker would have needed the `Mesher` as well. 216 ms at once became at most 12 ms.
+
+The distant lights behind roofs and the sinking car from rc.75 are untouched by both merges.
+
+### Tried
+
+- **Same bytes as rc.75.** A throwaway script ran rc.75's own code and this branch's on all seven places, `phone` and `high`: ground field, hills, bridges with their collision, lamp field, paving, sea coast and harbour. All 104 results were the same.
+- **Same bytes, kept as a test.** `tests/curbsideTownWorker.test.ts` now compares worker, at once, and steps that rest wherever they can, in all seven places; and the bridges in steps with those at once.
+- **Travel probe**, production build, `phone`, one run each:
+
+| | Work on the page | Longest single piece | Ready after |
+|---|---:|---:|---:|
+| City to Low Key | 11,955 → 9,992 ms | 456 → **168 ms** | 129 → 125 s |
+| Low Key to Palmera | 11,555 → 12,963 | 382 → **190** | 177 → **195** |
+
+  Palmera was ready 18 s **later**. Its ground, hills and bridges took 7 s less, but the warm-up took 25 s more and shader building 1.6 s more, in code this branch does not change. I take it for the busy machine, but one run can't prove that. Please have it repeated.
+
+- **Turning back, a lost GPU and `?instanceTwins=check`**, one drive with all three, `phone`: let go at 3 and 20 % before the first leg and at 28 and 20 % before the second, both legs then went by road, the GPU was taken away in Palmera and play went on in the same spot. The console stayed empty.
+- Nothing was compiled in play in either drive.
+- **Offline**: passes, with the worker from the cache.
+
+### Read as a reviewer
+
+No fault found that needed a change. What I looked at:
+
+- **A trip dropped in the middle of a step.** The generator just stays where it is. Nothing of it is in the scene yet, and nothing was uploaded, so there is nothing to free on the GPU. For the bridges a test checks the scene.
+- **Two towns at once.** I found nothing kept outside a call in the new steps: each has its own arrays, canvas and `CollisionWorld`.
+- **The crowd in groups of eight.** Same order and same dice, so the same people. Nobody asks for `pedModels` in between, because the place isn't live yet.
+- **Lamps by cell.** Right only while a lamp's reach is shorter than a cell. It is, and the comment says so. Checked with 3,000 scattered lamps besides the real ones.
+
+### Not done
+
+- **`high` was not measured**, neither before nor after: there was no time for a fair pair before I had to stop. The acceptance is open on that point.
+- Not on a real card.
+
+**Changelog text**
+
+> **Smoother roads between towns.** The next town's ground, hills, paving and sea are worked out beside the game, in a worker. Its bridges, boats, street lamps, quays, murals and people are built a little at a time.
+
 ## Job 9: the next town in a worker (2026-12-25)
 
 `feat/town-worker`, from `origin/wip/twins` (e9bf5cbf, later merged up to 764771a7). [Guide](beside-work.md).
