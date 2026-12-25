@@ -26,6 +26,9 @@ const LONG_MS = 16;
 /** A boot's steps (`BootTimer.lap` in game.ts). */
 const BOOT_LAPS = 40;
 
+/** More than fit in a frame's few milliseconds, however small they are. */
+const TURNS_A_SLICE = 2000;
+
 /** What the page gives every session alike. */
 export type PageServices = Pick<CurbsideHost, 'audio' | 'heard' | 'radio' | 'road' | 'switchMap'>;
 
@@ -144,13 +147,15 @@ export class NextPlace {
       while (this.turnHead < this.turns.length && !this.live && !this.gone) {
         const budget = await this.pacer.next();
         const start = performance.now();
+        // The count ends a slice whose clock stands still, as in the picture check: turns can ask for more turns.
+        let left = TURNS_A_SLICE;
         do {
           const fn = this.nextTurn();
           if (!fn) break;
           fn();
           await null;
           // Count dequeue, await-null microtask, and enter/leave overhead against the frame budget.
-        } while (this.turnHead < this.turns.length && !this.live && !this.gone && this.pacer.hasTime && performance.now() - start < budget);
+        } while (this.turnHead < this.turns.length && !this.live && !this.gone && this.pacer.hasTime && --left > 0 && performance.now() - start < budget);
       }
     } finally {
       this.taking = false;

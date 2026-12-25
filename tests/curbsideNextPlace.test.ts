@@ -242,4 +242,23 @@ describe('a map got ready behind the running one', () => {
     expect(seen.length).toBe(40);
     p.next.drop();
   });
+
+  it('with a clock that stands still, turns that ask for more turns still let the running game have its frames', async () => {
+    const p = place();
+    await frame();
+    let turns = 0, asking = true;
+    const again = (): void => {
+      turns++;
+      if (asking && turns < 100_000) void p.page.inTurn!(again);
+    };
+    // Two at a time: with one waiting, what a turn asks for has to wait as well.
+    void p.page.inTurn!(again);
+    void p.page.inTurn!(again);
+    for (const fn of frames.splice(0)) fn(now);
+    for (let i = 0; i < 2; i++) await new Promise((r) => setTimeout(r, 1));
+    expect(turns).toBeGreaterThan(0);
+    expect(turns).toBeLessThan(3000);
+    asking = false;
+    p.next.drop();
+  });
 });
