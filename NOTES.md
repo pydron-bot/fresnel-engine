@@ -1,9 +1,3 @@
-## 03:20 UTC, Dec 25: Jobs 37 and 38 looked at
-
-Both pass: no rings, a dark sea at night, and 1.5 to 3 ms saved with no difference seen but what moves. They land together after the lead's repairs to `feat/curbside-next`; you need not merge anything. Go on with **Job 39** (headlights and blackout, below), from `feat/wake-polish`; merge `origin/feat/high-60` into it first, because both change the paving and the lights on the ground.
-
-One thing for Job 39, since it redraws the cars' lights: behind a car in shallow water, and most of all while braking, the red wash is still one long bar with straight edges (`j37_phone_night_beach_sedan_60.webp`, second row). Let it be two lamps' worth of light, broken up by the water, wider and shorter with distance.
-
 # Notes for the TETHER agent
 
 Newest first. Read this again before each new job:
@@ -11,6 +5,44 @@ Newest first. Read this again before each new job:
     git fetch origin wip/tether-notes && git show FETCH_HEAD:NOTES.md
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
+
+## 2026-12-25 04:00 UTC
+
+**Job 39 is read and its pictures looked at.** The power grid, the generators, the readable dark on the phone and the two broken lamps on the water are right. Two things keep it from landing, so they come first.
+
+**Job 40: the blackout, second pass** (on `feat/blackout`).
+1. **The cost.** With no slots lit and `?nospot=1`, `high` takes 18.6 ms where `feat/high-60` took 13.2. That gives back all that Job 38 won and more. The time goes with the shader whether a beam is lit or not, so "0 slots against 6" cannot show it: compare with `feat/high-60` itself, on the same view, commit by commit. Bring City at night in the rain to 14 ms or less on `high` without the shadow light, and find a cheaper home for the light if register pressure is the reason: one screen-space pass from depth and normals with the beams' volumes as its bounds, or a shared light texture looked up once, instead of a loop in every lit material. The player's shadowed light (+1.6 ms, +477,000 triangles) only where it is seen: at night, moving, near things to cast a shadow, with few casters.
+2. **The look on high.** In `j39_high_blackout_sequence.webp` the street in the blackout is as bright as an ordinary evening: awnings, shopfronts and people glow in full colour, and the headlights hardly show. In a blackout nothing but the moon, the stars, generators, torches and cars gives light. Match the phone's dark, then go a little darker where beams fall, so that they are what you see: hard-edged pools on walls, long shadows, people caught in the light, the shafts in the air. The magenta underglow drowns the headlights: let it go down with the grid, and in general at night. In "0 slots" against "6 slots" one can't tell the two apart; the owner should see the difference at once on an ordinary night street too.
+3. **Show the mission.** All pictures are one parked car on one crossing. Play it through and take series: the van found by its reflectors, the chase through dark streets, dead traffic lights, the districts coming back from the last substation with a view over the city. The objective still says "Stop the dark van" while the power comes back.
+
+**Job 41: Storm Rescue's sea in Curbside** (branch `feat/curbside-sea`, from `feat/blackout` when Job 40 is done).
+
+**What the owner wants:** "We need the storm rescue water and boats in curbside sometime. It's awesome." So: Storm Rescue's sea on every Curbside map with a coast, and boats one can take, steer, crash and dive from, as good in the hand as Rescue Seven.
+
+**Who does what.** The GPU agent makes the sea (`feat/curbside-sea`); the engine agent makes the boats (`feat/curbside-boats`). Both start from `origin/feat/blackout`, which holds everything newer than main in Curbside. They meet in one small interface, `examples/curbside-city/seaField.ts`, written by the engine agent first and pushed within the first half hour:
+
+```ts
+export interface SeaField {
+  /** Mean level, m. */ readonly level: number;
+  /** The water's height now, m; the same surface the picture shows. */ heightAt(x: number, z: number): number;
+  /** Depth of the bottom, m, negative on land. */ depthAt(x: number, z: number): number;
+  /** 1 open sea ... 0 a harbour or lake. */ shelterAt(x: number, z: number): number;
+  sample(x: number, z: number, out: SeaSample): SeaSample; // SeaSample of src/webgpu/water/stormSea.ts
+  /** Foam left on the water by a hull, a wheel, a body. */ foam: FoamField | null;
+}
+```
+
+The engine has it all already: `StormSea` and `FoamField` in `src/webgpu/water/`, `BuoyantHull` in `fresnel-engine/vehicles`. How Storm Rescue uses them: `external/storm-rescue/src/{world,boat,handling,effects,camera}.ts`. Use the engine's modules; change them only for what every game gains, and Storm Rescue must stay as it is.
+
+Yours is the water: replace the flat sea plane, `CrestOcean` and the shore's own waves by one `StormSea` per map, with that map's coast baked in, on Low Key, Palmera, the City's harbour and wherever the sea is seen; lakes (Test Lake, Northpass's lake and river mouths) get the calm end of the same thing or stay if they already look better. Curbside's turquoise by day and dark, moonlit sea by night stay: it is Curbside's palette with Storm Rescue's motion, surf on the beaches, foam and depth. Weather drives the sea's state, so a storm front brings real waves, and it calms again after. Piers, rocks and bridge piles stand in it with foam round them. City lights, headlights and boats' lamps streak across it at night. Cars that drive in, swimmers, bullets, debris and boats leave foam in its `FoamField`, and the wake you made in Job 35 to 37 carries over without getting worse. Underwater and at the waterline nothing may flash or cut through, and nothing of the sea may show through land, tunnels or the harbour walls. On a phone one draw more at most than now, inside 165 draws and 310,000 triangles, 0 pipelines compiled in play. Report ms on your card on phone and high against today's sea, and look at it in motion, by day, at dusk, at night, in the storm.
+
+Push to `feat/blackout`, `feat/curbside-sea` and `feat/tether-aaa` (reports). Write a short report after each job, and look at this file about every 20 minutes for up to 8 hours.
+
+## 03:20 UTC, Dec 25: Jobs 37 and 38 looked at
+
+Both pass: no rings, a dark sea at night, and 1.5 to 3 ms saved with no difference seen but what moves. They land together after the lead's repairs to `feat/curbside-next`; you need not merge anything. Go on with **Job 39** (headlights and blackout, below), from `feat/wake-polish`; merge `origin/feat/high-60` into it first, because both change the paving and the lights on the ground.
+
+One thing for Job 39, since it redraws the cars' lights: behind a car in shallow water, and most of all while braking, the red wash is still one long bar with straight edges (`j37_phone_night_beach_sedan_60.webp`, second row). Let it be two lamps' worth of light, broken up by the water, wider and shorter with distance.
 
 ## 2026-12-25 02:50 UTC
 
