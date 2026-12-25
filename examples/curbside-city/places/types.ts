@@ -85,15 +85,30 @@ export interface PlaceGround {
   relief?: boolean;
   /** Some of its roads lie over one another beside their junctions (`islandPaving.ts`, `Builder.steps`). */
   roadsOverlap?: boolean;
+  /** Its builder makes the causeways (`PlaceKit`): decks, parapets, feet and lamps. */
+  ownCauseways?: boolean;
   /** Working docks: concrete slabs on the paving, ballast beside it and a grey-green channel. */
   quay?: boolean;
-  /** The offshore sea: how steep its chop is and its deep and shallow colours. */
-  sea: { chop: number; deep: number; shallow: number };
+  /** The offshore sea: how steep its chop is, its deep and shallow colours, and optional StormSea tuning. */
+  sea: {
+    chop: number;
+    deep: number;
+    shallow: number;
+    bottom?: number;
+    calmBase?: number;
+    waveScale?: number;
+    deepLerp?: number;
+    surfScale?: number;
+    facetScale?: number;
+    shelter?: number;
+  };
 }
 
 export interface PlaceBuildings {
   /** The place's own kit draws every lot and pier (`PlaceKit`): no walls, roofs, awnings or decks but its. */
   kit?: boolean;
+  /** Where the kit lays the planks of the map's piers, m; left out: where the map builder has them (`DECK_TOP`). */
+  deck?: number;
   /** City blocks: the map builder draws the lots (at their full heights), and cameras see through them. */
   blocks: boolean;
   /** Paints for the walls of plain lots (left out: the pastel set, or the country set on a country map). */
@@ -204,6 +219,8 @@ export interface PlaceKit {
   views?: readonly Pick<import('../../../src/world/indexBatch').IndexBatch, 'view'>[];
   /** The ground it built on: nothing is planted there. */
   stands?: readonly { x: number; z: number; w: number; d: number; rot: number }[];
+  /** Boats lying at its moorings, that never sail (`HarbourInput.berths`). */
+  berths?: readonly { x: number; z: number; w: number; d: number; rot: number }[];
   /** The ground it paved, where no lawn or wood grows. */
   paved?(x: number, z: number): boolean;
   /** What shines in a wet street or on the water: packed as the engine's `packNeonSources` packs them, and where it can be seen in them. */

@@ -75,6 +75,37 @@ describe('StormSea', () => {
     }
   });
 
+  it('draws every piece of water a camera sees, and leaves out much of what it does not', () => {
+    const around = 48, sea = new StormSea(), mesh = sea.createMesh({ radius: 300, around, rings: 20, detail: false, lamps: 0 });
+    sea.state = 0.2;
+    const g = mesh.geometry, p = g.attributes.position, idx = g.index!, all = idx.count / 2, v = new THREE.Vector3();
+    const camera = new THREE.PerspectiveCamera(50, 2, 0.1, 1000);
+    const draw = (x: number, y: number, z: number, tx: number, ty: number, tz: number) => {
+      camera.position.set(x, y, z);
+      camera.lookAt(tx, ty, tz);
+      camera.updateMatrixWorld();
+      sea.update(0.1, camera.position);
+      mesh.updateMatrixWorld();
+      mesh.onBeforeRender(null as never, null as never, camera, g, mesh.material as THREE.Material, null as never);
+      const { start, count } = g.drawRange, drawn = new Set<number>();
+      expect(start + count).toBeLessThanOrEqual(idx.count);
+      for (let i = start; i < start + count; i++) drawn.add(idx.getX(i));
+      for (let i = 1; i < p.count; i++) {
+        v.fromBufferAttribute(p, i).applyMatrix4(mesh.matrixWorld).project(camera);
+        if (Math.abs(v.x) < 1 && Math.abs(v.y) < 1 && v.z < 1) expect(drawn.has(i)).toBe(true);
+      }
+      return count / all;
+    };
+    for (let k = 0; k < 24; k++) {
+      const a = (k / 24) * Math.PI * 2;
+      expect(draw(40, 6, -30, 40 + Math.cos(a) * 20, 3, -30 + Math.sin(a) * 20)).toBeLessThan(0.6);
+    }
+    // Straight down, and at the surface of a storm, all of it.
+    expect(draw(0, 40, 0, 0.001, 0, 0)).toBe(1);
+    sea.state = 1;
+    expect(draw(0, 2, 0, 20, 1, 0)).toBe(1);
+  });
+
   it('covers the disc to its radius with upward faces', () => {
     const g = ringGrid(100, 24, 10);
     const p = g.attributes.position, idx = g.index!;

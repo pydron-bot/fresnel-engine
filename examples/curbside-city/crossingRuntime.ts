@@ -55,6 +55,9 @@ const HOLD_MIN = 0.6;
 const OPEN_TIME = 0.9;
 /** This near the way out, m, the next place is needed soon: more of each frame goes to it. */
 const SOON_WITHIN = 220;
+/** From this far off nobody sees a road's end, m; and how fast the view there shuts and opens, m/s. */
+const CLEAR = 1300;
+const OPENS = 260;
 /** The "finish the job" line once per approach, within this of the cut, m. */
 const BUSY_NOTICE_AT = 70;
 
@@ -86,10 +89,10 @@ export interface RoadAhead {
   /** Can't be: no memory for two places, or it failed. */
   state(to: WorldId): 'closed' | 'preparing' | 'ready';
   /**
-   * Go over, from this point of the road and this way out: the other place is on screen from the
+   * Go over, from this point of the road, `d` m from its cut, and this way out: the other place is on screen from the
    * next frame. False if it can't (its road doesn't meet this one).
    */
-  go(to: WorldId, at: Gate): boolean;
+  go(to: WorldId, at: Gate, d: number): boolean;
 }
 
 /** The gate `d` m from the cut of the road to `to` among `roads`, its way pointing in. */
@@ -212,6 +215,8 @@ export class Crossing {
 
   /** Is the fog up the stretch's (not a bank to drive into)? */
   private stretch = false;
+  /** How far ahead the road they are on stops in the water, m: what the air has to hide (Infinity off it). */
+  toEnd = Infinity;
   /** The stretch's air, for the 3D view: how much of it there is (0..1) and its colour (sRGB, 0..255). */
   get air(): { level: number; colour: readonly [number, number, number] } | null {
     return this.stretch && this.level > 0 ? { level: this.level, colour: this.d.mist.colour } : null;
@@ -243,9 +248,25 @@ export class Crossing {
   }
   private readonly cuts: Record<number, { x: number; z: number }> = {};
 
+  /** Eased, so that turning onto the road or off it doesn't shut or open the view in one frame. */
+  private lookOut(dt: number): void {
+    const p = this.d.player(this.me);
+    let end = CLEAR;
+    for (const road of this.d.roads) {
+      const s = road.bridge ? onRoad(road, p.x, p.z, this.far, CLEAR) : null;
+      if (s) end = Math.min(end, Math.max(0, s.d) + road.runOn);
+    }
+    const was = Math.min(this.toEnd, CLEAR), most = OPENS * dt;
+    // Where they are this near it (they have just come over, or been put there), there is nothing to ease.
+    this.toEnd = end < 420 ? end : was + Math.max(-most, Math.min(most, end - was));
+    if (this.toEnd >= CLEAR) this.toEnd = Infinity;
+  }
+  private readonly far: RoadSpot = { d: 0, lateral: 0, ox: 0, oz: 0 };
+
   /** Per frame, real time. */
   update(dt: number): void {
     const d = this.d;
+    this.lookOut(dt);
     this.t += dt;
     if (this.phase === 'leaving') {
       this.level = Math.min(1, this.level + dt / CLOSE_TIME);
@@ -335,7 +356,7 @@ export class Crossing {
     this.out += dt;
     if (d.road!.state(road.to) === 'ready') {
       const at = pointIn(road, s.d, 0);
-      if (d.road!.go(road.to, { x: at.x, z: at.z, dx: s.ox, dz: s.oz })) return;
+      if (d.road!.go(road.to, { x: at.x, z: at.z, dx: s.ox, dz: s.oz }, s.d)) return;
       return this.cross(road, s, p);
     }
     if (this.out > LONGEST_ROAD) return this.cross(road, s, p);

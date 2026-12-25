@@ -1,5 +1,34 @@
 # Changelog
 
+## 9.0.0-rc.74
+
+### Curbside 0.102.1: neon in wet streets
+
+- Neon streaks in the City's wet streets, and soft shadows under people in four towns, lay under the paving since its roads began to write depth on December 24. They lie above it again.
+- High and Ultra gave the streaks no wetness, so they had 1/22 of a phone's light in full rain. All levels use the street's wetness now.
+- Ultra's haze is off, and High and Ultra no longer build screen-space reflections, which had no surface to show in.
+- What richer pictures Curbside gets on stronger machines, and in what order: [the plan](docs/roadmap/curbside-richer.md).
+
+### Lights and shadows on the road
+
+- `NeonReflect.update` takes `near`, which smooths the grain and dims the light close to the camera. `CharacterBatch` takes `shadowLift`, the height of the soft shadows under people. Both are off by default.
+
+## 9.0.0-rc.73
+
+### Curbside 0.102.0: out on the water
+
+- Storm Rescue's sea and boats in Curbside: five boats to take in five towns, buoy races, rescues, a police launch, and waves that follow the weather. [What the sea costs](docs/benchmarks/CURBSIDE_SEA_REPORT.md).
+- Bridges between towns have decks, feet, lamps and rails that give way to a hard hit.
+- Finer roads, softer sun shadows and a dimmer glow under the player's car.
+
+### Sea, hills and people
+
+- `StormSea` can fade out softly at a shore (`softShore`) and draws only the part of the water each camera sees.
+- `WorldLift.release(camera)` puts the camera back before the game moves it, so a gliding camera keeps its height on slopes. Without it the camera sank uphill and rose downhill. `WorldLift.focus` takes `bare` for somebody below a bridge, and the camera no longer drops over the edge of a deck.
+- `CharacterActor.poseAs` puts a character in a given pose, such as at a helm.
+- `SidewalkCrowdSim` takes `spread`, which starts people apart from each other and off the middle line. Off by default.
+- `GameSky` has softer sun shadow edges.
+
 ## 9.0.0-rc.72
 
 ### Studio: work on one project together

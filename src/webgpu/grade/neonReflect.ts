@@ -6,7 +6,7 @@
  * corridors, and renders soft, view-dependent highlights in one additive instanced draw.
  */
 import * as THREE from 'three/webgpu';
-import { attribute, float, Fn, positionWorld, texture, uv, vec4 } from 'three/tsl';
+import { attribute, float, Fn, positionView, positionWorld, smoothstep, texture, uniform, uv, vec4 } from 'three/tsl';
 
 /** Floats per packed neon reflection source: `[x, z, height, length, r, g, b]` (linear RGB). */
 export const NEON_SOURCE_STRIDE = 7;
@@ -117,6 +117,9 @@ export class NeonReflectRenderer {
   readonly maxStreaks: number;
   private readonly colorAttr: THREE.InstancedBufferAttribute;
   private readonly grain = asphaltGrain();
+  /** `opts.near`: 1 / `within`, and `keep`. As they start here, nearness changes nothing. */
+  private readonly nearRate = uniform(1e6);
+  private readonly nearKeep = uniform(1);
   private readonly colors: Float32Array;
   private readonly glint: NeonGlint = { x: 0, z: 0, heading: 0, length: 0 };
   private readonly mat4 = new THREE.Matrix4();
@@ -152,7 +155,10 @@ export class NeonReflectRenderer {
       const lobe = float(1).sub(q.dot(q)).max(0);
       // Break up the reflection in road coordinates so the texture stays still as the car turns.
       const grain = texture(this.grain, positionWorld.xz.mul(1 / 12)).r;
-      const light = lobe.mul(lobe).mul(lobe).mul(grain.mul(0.54).add(0.25));
+      // 1 from `near.within` metres on: close by, a grain is a blotch many pixels wide, so only its mean (0.5) is left.
+      const far = smoothstep(0, 1, positionView.z.negate().mul(this.nearRate));
+      const rough = grain.sub(0.5).mul(far).add(0.5).mul(0.54).add(0.25);
+      const light = lobe.mul(lobe).mul(lobe).mul(rough).mul(far.oneMinus().mul(this.nearKeep.oneMinus()).oneMinus());
       return vec4(aCol.mul(light), 1.0);
     })();
 
@@ -183,12 +189,20 @@ export class NeonReflectRenderer {
       maxDist?: number;
       /** Ground elevation y (default 0.05). */
       y?: number;
+      /**
+       * Close to the camera several streaks lie over one another across much of the picture, and the grain in them grows
+       * into blotches: from `within` metres inwards the grain eases to a smooth sheen and the light to `keep` (0..1) of
+       * itself. Left out, a streak looks the same however near it is. Uniforms: changing it compiles nothing.
+       */
+      near?: { within: number; keep: number };
     },
   ): number {
     if (night < 0.05 || lookNeonReflect <= 0.001 || sources.length === 0) {
       this.mesh.count = 0;
       return 0;
     }
+    this.nearRate.value = opts?.near ? 1 / Math.max(1e-6, opts.near.within) : 1e6;
+    this.nearKeep.value = opts?.near?.keep ?? 1;
     const rain = THREE.MathUtils.clamp(wetness, 0, 1);
     const roadFn = opts?.isOnRoad ?? onGridRoad;
     const maxDistSq = (opts?.maxDist ?? 140) ** 2;

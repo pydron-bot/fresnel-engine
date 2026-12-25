@@ -9,7 +9,7 @@
  *     [--ci] [--budget=0] [--node-budget=N] [--load-builds=N] [--load-pipelines=N] [--timeout=900] [--dist=DIR] [--extra=webgpu:high:idle,…] [--viewport=640x360]
  *
  * --extra    more page loads after the main matrix, each `backend:tier:scenario+scenario` (e.g. `webgpu:high:idle`:
- *            the CI's high-tier pass — SSR, motion blur and the instancing velocity path the phone tier never builds).
+ *            the CI's high-tier pass — ambient occlusion, motion blur and the instancing velocity path the phone tier never builds).
  * --isolate  one page load per scenario × tier (no scenario inherits another's compiled pipelines; slower).
  * --ci       exit 1 when a run compiles more than --budget pipelines (or builds more than --node-budget node
  *            materials, default --budget) after warm-up, rebuilds the post chain during play, reports 0 draws, logs a

@@ -1,5 +1,25 @@
 # Curbside
 
+## [0.102.1] - 2026-12-25 — Neon in wet streets
+
+**Neon in wet streets.** In the City at night, signs shine in the wet road again. Since December 24 the paving had covered their light. High and Ultra now show it as strongly as a phone does.
+
+**People stand on their shadows again** in the City, Low Key, Test Lake and Port Sterling, for the same reason.
+
+**Ultra** is clear by day: a grey haze that nobody planned is gone. High and Ultra no longer prepare reflections that had nothing to show.
+
+## [0.102.0] - 2026-12-25 — Out on the water
+
+**Boats.** The coasts of Low Key, Palmera, Port Sterling, Test Lake and the City have boats to take: Rescue Seven from Storm Rescue, a speedboat, a jet ski, a fishing boat and the police launch. Climb aboard from a pier or out of the water, throw the crew off, and steer like a car. Race round the buoys or bring people ashore. Boats ride the waves, can be wrecked, and are still there when you come back. Jump off and yours stops nearby.
+
+**The sea.** The water from Storm Rescue lies around the towns: calm on a clear day, high and grey in a storm, dark at night. Swimmers go up and down with the waves. Far out, the sea slows your boat and tells you to turn back.
+
+**Roads over the water.** The bridges between towns have real decks, feet, lamps and rails. A rail holds a slow bump. Hit it hard enough and you go through, into the sea.
+
+**Closer up.** Roads show stones, tyre tracks and seams. Sun shadows have softer edges. The glow under your car is dimmer at night, so you see the road.
+
+**Fixed.** The camera keeps its height on hills and no longer drops under Palmera's piers. Whoever walks on a pier stands on its planks.
+
 ## [0.101.2] - 2026-12-25 — On the road sooner
 
 There is less to wait for before you drive, on phones and on High. On High at night, the shadows your headlights throw cost a little less.

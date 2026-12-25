@@ -61,8 +61,8 @@ export const palmera: CurbsidePlace = {
       fog.color.r *= 1 + 0.12 * night;
     },
   },
-  ground: { biome: null, bends: true, shapeRoads: true, sea: { chop: 0.5, deep: 0x07415c, shallow: 0x1fb0ac } },
-  buildings: { kit: true, blocks: false, walls: PASTELS, pitched: 'none', awnings: false, ownSpray: true },
+  ground: { biome: null, bends: true, shapeRoads: true, ownCauseways: true, sea: { chop: 0.5, deep: 0x07415c, shallow: 0x1fb0ac, bottom: 0xe3d3a1, calmBase: 0.10, waveScale: 0.92 } },
+  buildings: { kit: true, deck: 0.04, blocks: false, walls: PASTELS, pitched: 'none', awnings: false, ownSpray: true },
   streets: { traffic: CURBSIDE_RESORT_TRAFFIC, metresPerCar: 44, always: TOWN_SERVICES },
   life: {
     wild: false,
@@ -182,6 +182,8 @@ export const palmera: CurbsidePlace = {
     policeSteps: { x: 0.4, z: -120, heading: 1.5708 },
     hospitalSteps: { x: -76.4, z: 118, heading: -1.5708 },
   },
+  // Start on Ocean Parade itself rather than tucked under the motel portico (5.6 m from the wall, blocking chase cam).
+  start: { x: -174, z: -30, heading: Math.PI },
   exportBay: { x: -160, z: -550 },
   // The rails along the hill roads, SOL GAS and the rocks.
   forestProps: true,

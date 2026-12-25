@@ -11,6 +11,7 @@
  * Pure: distances are metres from the cut, negative out on the stretch.
  */
 
+import { REPEAT } from '../causewayPlan';
 import { onRoad, type CrossingRoad } from '../crossing';
 
 /** The next place starts getting ready when the player is this near the way to it, m, and coming its way... */
@@ -54,15 +55,33 @@ export function fogAt(d: number): number {
   return t * t * (3 - 2 * t);
 }
 
-/** The air on the stretch in place of the town's own, for the 3D view: `level` (0..1) of it, `near` and `far` in m. */
-export function stretchAir(fog: { near: number; far: number }, level: number): void {
+/**
+ * Where the player comes in on the far side, m from its cut, from `d` out on this one: whatever stands along the road
+ * every {@link REPEAT} m from the cut (lamps, joints, feet: `causewayPlan.ts`) is as far ahead of them as it was.
+ */
+export function comeInAt(d: number): number {
+  // Ahead of them by h: at d - h here, at y + h there; the lamps are a quarter of a repeat out from each cut.
+  const y = REPEAT / 2 - d, k = Math.round((COME_IN_AT - y) / REPEAT);
+  return y + k * REPEAT;
+}
+
+/**
+ * The air on the stretch in place of the town's own, for the 3D view: `level` (0..1) of it, `near` and `far` in m.
+ * `toEnd`: how far ahead the road stops in the water, m. The view is always shut before it.
+ */
+export function stretchAir(fog: { near: number; far: number }, level: number, toEnd = Infinity): void {
+  const shut = Math.max(AIR_FAR, toEnd * 0.94) / fog.far;
+  if (shut < 1) {
+    fog.near *= shut;
+    fog.far *= shut;
+  }
   const l = level * level;
   fog.near += (Math.min(fog.near, AIR_NEAR) - fog.near) * l;
   fog.far += (Math.min(fog.far, AIR_FAR) - fog.far) * l;
 }
 /** At its thickest: the car and the road before it are clear, and nothing past a few lengths, m. */
 const AIR_NEAR = 16;
-const AIR_FAR = 92;
+const AIR_FAR = 116;
 
 /** Should the place past the cut at (cx, cz) be got ready for a player at (x, z) going (vx, vz)? */
 export function worthPreparing(x: number, z: number, vx: number, vz: number, cx: number, cz: number): boolean {
