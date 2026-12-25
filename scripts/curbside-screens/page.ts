@@ -5,7 +5,7 @@
  */
 import page from '../../examples/curbside-city/index.html?raw';
 import * as THREE from 'three';
-import { AreaCardWidget, ScoreHudWidget, SettingsSheet, StampBanner, WantedHudWidget, blockBrowserGestures, createTouchTuning, emptyControlSource, invalidateSafeInsets, onTap, type NavCommand } from '../../src/index';
+import { AreaCardWidget, MenuNav, ScoreHudWidget, SettingsSheet, StampBanner, WantedHudWidget, blockBrowserGestures, createTouchTuning, emptyControlSource, invalidateSafeInsets, onTap, type NavCommand } from '../../src/index';
 import { ParityModalController, type CurbsideSettings } from '../../examples/curbside-city/parityUi';
 import { ALL_PERKS, SHOP_ITEMS, generateExportList, type PerkId } from '../../examples/curbside-city/economy';
 import { mountCurbsidePad } from '../../examples/curbside-city/controls/curbsidePad';
@@ -65,6 +65,9 @@ byId('map-btn').insertAdjacentHTML('afterbegin', ICONS.map ?? '');
 /** Which of the game's own buttons were tapped. */
 const taps: string[] = [];
 for (const b of byId('topbar').querySelectorAll('button')) onTap(b, () => taps.push(b.id || b.className));
+/** The menus' controls that were used, by finger, key or pad. */
+const activated: string[] = [];
+MenuNav.feedback = (event) => { if (event === 'activate') activated.push(event); };
 const radio = document.createElement('div');
 radio.id = 'radio';
 radio.hidden = true;
@@ -275,6 +278,6 @@ function behaviour(): string[] {
 }
 
 const names = Object.keys(SCREENS);
-(window as unknown as { screens: unknown }).screens = { names, behaviour, pad, out, taps, freshInsets: invalidateSafeInsets, show: (name: string) => { SCREENS[name](); paused = true; }, nav: (cmd: NavCommand) => { nav.push(cmd); front.update(); } };
+(window as unknown as { screens: unknown }).screens = { names, behaviour, pad, out, taps, activated, freshInsets: invalidateSafeInsets, show: (name: string) => { SCREENS[name](); paused = true; }, nav: (cmd: NavCommand) => { nav.push(cmd); front.update(); } };
 loader.hide();
 document.documentElement.dataset.ready = '1';
