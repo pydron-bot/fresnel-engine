@@ -27,25 +27,13 @@
 import * as THREE from 'three/webgpu';
 import { attribute, cameraViewMatrix, float, floor, Fn, min, modelWorldMatrix, modelWorldMatrixInverse, normalize, positionGeometry, positionLocal, positionPrevious, positionWorld, step, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { allAtOnce } from '../core/steps';
+import { gridHeight, LIFT_BLOCK, liftTexelSteps, type LiftGrid, type LiftTexels } from './liftGrid';
+export type { LiftGrid } from './liftGrid';
 
 /** TSL node graphs mix many node types; typed loosely, checked by building them on both backends. */
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
-/** Heights in metres on a grid: sample (c, r) stands at (minX + c * cell, minZ + r * cell). */
-export interface LiftGrid {
-  minX: number;
-  minZ: number;
-  cell: number;
-  cols: number;
-  rows: number;
-  /** What things stand on. */
-  heights: Float32Array;
-  /** The bare ground, where it isn't what things stand on (below a bridge). Default: the same. */
-  ground?: Float32Array;
-}
-
-/** Samples along each side of the blocks whose lowest and highest are kept, for culling. */
-const BLOCK = 16;
+const BLOCK = LIFT_BLOCK;
 /** Land that falls away faster than this from a bridge is its edge, m a metre. */
 const EDGE = 0.3;
 const KEY = 0x1f7;
@@ -53,9 +41,6 @@ const _dir = new THREE.Vector3(), _aim = new THREE.Vector3();
 
 interface NodeManagerLike { getCacheKey(scene: THREE.Scene, lights: unknown): number; liftKeys?: true }
 interface BuilderLike { scene?: THREE.Scene | null; renderer: { getMRT(): { has(name: string): boolean } | null } }
-
-/** The grid as the shaders read it, and the lowest and highest land of each block. */
-interface Encoded { texture: THREE.DataTexture; low: Float32Array; high: Float32Array; blockCols: number }
 
 export class WorldLift {
   readonly grid: LiftGrid;
@@ -74,65 +59,30 @@ export class WorldLift {
   private scene: THREE.Scene | null = null;
   private carried: { from: THREE.Vector3; facing: THREE.Quaternion; to: THREE.Vector3 } | null = null;
 
-  constructor(grid: LiftGrid);
-  constructor(grid: LiftGrid, encoded?: Encoded) {
+  /** `texels`: the grid as {@link liftTexelSteps} makes it, if that was done elsewhere. */
+  constructor(grid: LiftGrid, texels: LiftTexels = allAtOnce(liftTexelSteps(grid, Infinity))) {
+    if (grid.cols < 2 || grid.rows < 2 || grid.heights.length !== grid.cols * grid.rows || (grid.ground && grid.ground.length !== grid.heights.length)) throw Error('A WorldLift needs cols × rows heights, two of each at least.');
+    if (texels.texels.length !== grid.heights.length * 4) throw Error('Those texels are of another grid.');
     this.grid = grid;
-    const { texture, low, high, blockCols } = encoded ?? allAtOnce(WorldLift.encode(grid, Infinity));
-    this.texture = texture;
-    this.low = low;
-    this.high = high;
-    this.blockCols = blockCols;
+    this.texture = WorldLift.textureOf(grid, texels.texels);
+    this.low = texels.low;
+    this.high = texels.high;
+    this.blockCols = texels.blockCols;
   }
 
   /** The constructor in steps of about `sliceMs` ms, so that a large grid doesn't hold up a running frame. */
   static *buildSteps(grid: LiftGrid, sliceMs = 4): Generator<string, WorldLift, void> {
-    const encoded = yield* WorldLift.encode(grid, sliceMs);
-    return new (WorldLift as unknown as new (grid: LiftGrid, encoded: Encoded) => WorldLift)(grid, encoded);
+    return new WorldLift(grid, yield* liftTexelSteps(grid, sliceMs));
   }
 
-  private static *encode(grid: LiftGrid, sliceMs: number): Generator<string, Encoded, void> {
-    if (grid.cols < 2 || grid.rows < 2 || grid.heights.length !== grid.cols * grid.rows || (grid.ground && grid.ground.length !== grid.heights.length)) throw Error('A WorldLift needs cols × rows heights, two of each at least.');
-    const now = () => (typeof performance !== 'undefined' ? performance.now() : 0);
-    let since = now();
-    const { cols, rows, heights, ground = heights } = grid;
-    // Two halves of each height, whole metres and the rest: a half float alone steps 6 cm at 100 m.
-    const data = new Uint16Array(cols * rows * 4);
-    const put = (at: number, h: number) => {
-      const whole = Math.round(h);
-      data[at] = THREE.DataUtils.toHalfFloat(whole);
-      data[at + 1] = THREE.DataUtils.toHalfFloat(h - whole);
-    };
-    for (let i = 0; i < heights.length; i++) {
-      put(i * 4, heights[i]);
-      put(i * 4 + 2, ground[i]);
-      if ((i & 4095) === 4095 && now() - since >= sliceMs) { yield 'hills: lift'; since = now(); }
-    }
-    const texture = new THREE.DataTexture(data, cols, rows, THREE.RGBAFormat, THREE.HalfFloatType);
+  private static textureOf(grid: LiftGrid, texels: Uint16Array): THREE.DataTexture {
+    const texture = new THREE.DataTexture(texels, grid.cols, grid.rows, THREE.RGBAFormat, THREE.HalfFloatType);
     texture.name = 'world-lift';
     texture.minFilter = texture.magFilter = THREE.LinearFilter;
     texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
     texture.generateMipmaps = false;
     texture.needsUpdate = true;
-    const blockCols = Math.ceil((cols - 1) / BLOCK);
-    const blockRows = Math.ceil((rows - 1) / BLOCK);
-    const low = new Float32Array(blockCols * blockRows).fill(Infinity);
-    const high = new Float32Array(blockCols * blockRows).fill(-Infinity);
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const h = heights[r * cols + c];
-        // A sample on a block's edge belongs to both sides.
-        for (const br of r % BLOCK === 0 ? [r / BLOCK - 1, r / BLOCK] : [Math.floor(r / BLOCK)]) {
-          for (const bc of c % BLOCK === 0 ? [c / BLOCK - 1, c / BLOCK] : [Math.floor(c / BLOCK)]) {
-            if (br < 0 || bc < 0 || br >= blockRows || bc >= blockCols) continue;
-            const b = br * blockCols + bc;
-            low[b] = Math.min(low[b], h, ground[r * cols + c]);
-            high[b] = Math.max(high[b], h, ground[r * cols + c]);
-          }
-        }
-      }
-      if ((r & 15) === 15 && now() - since >= sliceMs) { yield 'hills: lift'; since = now(); }
-    }
-    return { texture, low, high, blockCols };
+    return texture;
   }
 
   /** The land's height at (x, z), m, as the shaders read it: between the samples in straight lines. */
@@ -146,13 +96,7 @@ export class WorldLift {
   }
 
   private read(heights: Float32Array, x: number, z: number): number {
-    const { minX, minZ, cell, cols, rows } = this.grid;
-    const fx = Math.min(cols - 1, Math.max(0, (x - minX) / cell)), fz = Math.min(rows - 1, Math.max(0, (z - minZ) / cell));
-    const c = Math.min(cols - 2, Math.floor(fx)), r = Math.min(rows - 2, Math.floor(fz));
-    const tx = fx - c, tz = fz - r, i = r * cols + c;
-    const a = heights[i] + (heights[i + 1] - heights[i]) * tx;
-    const b = heights[i + cols] + (heights[i + cols + 1] - heights[i + cols]) * tx;
-    return a + (b - a) * tz;
+    return gridHeight(this.grid, heights, x, z);
   }
 
   /** Where the land at (x, z) is drawn now, m: 0 under the focus. */

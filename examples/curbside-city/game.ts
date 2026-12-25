@@ -172,7 +172,10 @@ import { pierHeight, piersOf } from './harbour';
 import { BOAT_NAMES, CurbsideBoats } from './curbsideBoats';
 import { planIslandLandmarks } from './island/islandModels';
 import { islandBounds } from './island/islandGround';
-import { CurbsideSea, usesStormSea, type CurbsideSeaLamp } from './curbsideSea';
+import { coastInputOf, CurbsideSea, type CurbsideSeaLamp } from './curbsideSea';
+import { setPaving } from './island/paving';
+import { townWork } from './town/ahead';
+import { landInput, seaInput, TOWN_JOBS } from './town/plain';
 import { laybyDecks, planCauseways } from './causewayPlan';
 import { CurbsideCauseways, type CausewaysFrame } from './causeways';
 import { waterDepth, WAVES_REACH } from './island/waterline';
@@ -485,9 +488,8 @@ import { islandFlyer } from './island/ubTsl';
 import { Fireworks, Flyovers, ParkSpray, buildSearchlightHousings, drawSearchlights, planParkWater, planSearchlights, type ParkWaterMap } from './worldFx';
 import { CURBSIDE_AMBIENT, CURBSIDE_NEON_NEAR, CURBSIDE_VIGNETTE_CSS, curbsideBloomForNight, curbsideGradeExposure, curbsideLookSettings, CURBSIDE_RUNTIME_EFFECTS } from './curbsideLook';
 import { graphFromMap } from './island/islandMap';
-import { cliffWalls, hillPull, terrainSteps } from './island/terrain';
+import { cliffWalls, hillPull } from './island/terrain';
 import { createFarWoods, treesTo } from './island/mountainLand';
-import { mapFieldSteps } from './island/islandGround';
 import { addBarrierSolids, closedRoadBarrels } from './island/islandModels';
 import { createPowerLines, planMapPowerLines } from './island/powerLines';
 import { filterClutterForTier, mapClutterSteps } from './island/islandClutter';
@@ -522,6 +524,8 @@ export interface CurbsideHost {
   breathe(): Promise<void>;
   /** Wait for something from outside (a download). */
   wait<T>(p: PromiseLike<T>): Promise<T>;
+  /** Nobody wants this session any more: what goes on beside the page for it can stop. */
+  readonly gone?: AbortSignal;
   /** Between the slices of a warm-up behind another session, told what the last one did: how long the next may take, ms. */
   readonly pace?: (done?: string) => Promise<number>;
   /** Now, or behind another session, when this one goes on screen. */
@@ -673,6 +677,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     mapAsMade = await host.wait(fetch(`${curbsideAssetBase}maps/${currentMapId}.json?v=${CURBSIDE_VERSION}`).then((r) => r.json() as Promise<CityMapFile>));
     cityData = withLinks(mapAsMade);
   }
+  // Worked out beside the page while the renderer starts (`town/plain.ts`).
+  const landWanted = landInput(cityData, mapAsMade);
+  const landAhead = timer.span('beside the page: ground, hills', townWork().ask('land', landWanted, host.gone));
   const mapContent = (cityData as CityMapFile & { content?: MapContent }).content ?? {};
   const mapTitleLbl = document.getElementById('map-title-lbl');
   if (mapTitleLbl) mapTitleLbl.textContent = `CURBSIDE · ${custom?.name ?? currentMapMeta.name}`;
@@ -891,16 +898,21 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   await rest();
   const leftoverGraph = graphFromMap(cityData);
   await rest('the road graph');
-  const leftoverField = await inSteps(mapFieldSteps(cityData, leftoverGraph), rest);
+  const land = (await host.wait(landAhead)) ?? (await inSteps(TOWN_JOBS.land(landWanted), rest));
+  const leftoverField = land.field;
+  if (land.paving) setPaving(leftoverField, land.paving);
   /**
    * Hills (`island/terrain.ts`): the game plays on a flat map, and this raises everything drawn by the land under it.
    * Installed before anything compiles.
    */
-  const terrain = await inSteps(terrainSteps(cityData, leftoverGraph, leftoverField), rest);
-  const lift = terrain ? await inSteps(WorldLift.buildSteps(terrain), rest) : null;
+  const terrain = land.hills;
+  const lift = terrain && land.lift ? new WorldLift(terrain, land.lift) : null;
   if (terrain) await rest('hills');
   // The roads over the water: their decks, rails, lamps and towers, and the feet the sea foams round.
   const causewayPlan = planCauseways(leftoverGraph, leftoverField, place.ground.ownCauseways ? (x, z) => (lift ? lift.height(x, z) - lift.ground(x, z) : 0) : null);
+  const coastWanted = coastInputOf(currentMapId, cityData, pipeline.tier, leftoverField, terrain, causewayPlan.feet);
+  const seaWanted = coastWanted && seaInput({ ...coastWanted, map: cityData });
+  const seaAhead = seaWanted && timer.span('beside the page: the coast', townWork().ask('sea', seaWanted, host.gone));
   if (terrain && lift) {
     lift.install(scene, pipeline.renderer);
     cliffWalls(terrain, leftoverGraph, cityData.terrain?.spans).forEach((w, i) => collision.addBoxCenter(`cliff-${i}`, (w.minX + w.maxX) / 2, (w.minZ + w.maxZ) / 2, w.maxX - w.minX, w.maxZ - w.minZ, 'solid', 40));
@@ -919,7 +931,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const linked = mapAsMade !== cityData;
   const madeGraph = linked ? graphFromMap(mapAsMade) : leftoverGraph;
   if (linked) await rest('the road graph');
-  const madeField = linked ? await inSteps(mapFieldSteps(mapAsMade, madeGraph), rest) : leftoverField;
+  const madeField = land.madeField ?? leftoverField;
   const offLinks = linked ? clearOfLinks(currentMapId) : () => true;
   const allClutter = (await inSteps(mapClutterSteps(mapAsMade, madeGraph, madeField, mapPower.poles, mapPower.solids, leftoverGraph), rest)).filter((c) => offLinks(c.x, c.z));
   const activeClutter = filterClutterForTier(allClutter, pipeline.tier);
@@ -3582,8 +3594,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     const lx = farLamps[i], lz = farLamps[i + 1];
     seaLamps.push({ x: lx, y: citySurfaceHeight(lx, lz) + 6.2, z: lz });
   }
-  const curbsideSea: CurbsideSea | null = usesStormSea(currentMapId, cityData)
+  const coast = seaWanted && ((await host.wait(seaAhead!)) ?? (await inSteps(TOWN_JOBS.sea(seaWanted), rest)));
+  const curbsideSea: CurbsideSea | null = coast
     ? new CurbsideSea({
+        coast,
         mapId: currentMapId,
         map: cityData,
         graph: visualParity.island.graph,

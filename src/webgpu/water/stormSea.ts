@@ -24,6 +24,8 @@ import {
 import { fxHash } from '../core/shaderfx';
 import { tileFbm } from '../core/tex';
 import { rainRippleSlope } from './ripples';
+import { allAtOnce } from '../../core/steps';
+import { MAX_DEPTH, seaCoastSteps, type SeaCoast } from './seaCoast';
 import type { FoamField } from './foamField';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -65,6 +67,8 @@ export interface StormSeaOptions {
   coastSize?: number;
   /** Coast map cells per side (default 256). */
   coastResolution?: number;
+  /** The coast already worked out (`seaCoastSteps`), for example in a worker: `depthAt` and the others aren't asked then. */
+  coast?: SeaCoast;
   /**
    * Drop water vertices sitting inland (`depth < -0.2 m`) below surrounding ground/tunnels and render both sides
    * so underwater camera views never clip out or cut through terrain/walls (default `false`).
@@ -132,8 +136,6 @@ const G = 9.81;
 const TAU = Math.PI * 2;
 /** Depth (m) by which a wave has its full height. */
 const DEEP = 7;
-/** Deepest water the coast map tells apart, m. */
-const MAX_DEPTH = 24;
 const DETAIL_TILE = 256;
 
 const smooth = (a: number, b: number, x: number): number => {
@@ -311,38 +313,20 @@ export class StormSea {
     this.softShore = opts.softShore === true;
     this.facetScale = Math.max(0.1, opts.facetScale ?? 1);
     this.clipLand = opts.clipLand === true;
-    this.hasDeckMask = typeof opts.deckMaskAt === 'function';
+    this.hasDeckMask = opts.coast?.decks ?? typeof opts.deckMaskAt === 'function';
     const wind = opts.windAngle ?? 30;
     this.waves = (opts.waves ?? DEFAULT_SEA_WAVES).map((w) => {
       const a = THREE.MathUtils.degToRad(wind + w.angle);
       const k = TAU / Math.max(0.5, w.length);
       return { k, omega: Math.sqrt(G * k), dx: Math.cos(a), dz: Math.sin(a), length: w.length, calm: w.calm, storm: w.storm };
     });
-    this.coastSize = opts.coastSize ?? 1400;
-    this.res = opts.coastResolution ?? 256;
+    this.coastSize = opts.coast?.size ?? opts.coastSize ?? 1400;
+    this.res = opts.coast?.resolution ?? opts.coastResolution ?? 256;
     const n = this.res;
-    this.coast = new Float32Array(n * n * 2);
-    const half = new Uint16Array(n * n * 4);
-    const cell = this.coastSize / n;
-    for (let j = 0; j < n; j++) {
-      for (let i = 0; i < n; i++) {
-        const x = (i + 0.5) * cell - this.coastSize / 2;
-        const z = (j + 0.5) * cell - this.coastSize / 2;
-        const depth = opts.depthAt ? THREE.MathUtils.clamp(opts.depthAt(x, z), -8, MAX_DEPTH) : MAX_DEPTH;
-        const shelter = opts.shelterAt ? THREE.MathUtils.clamp(opts.shelterAt(x, z), 0, 1) : 1;
-        const collar = opts.collarAt ? THREE.MathUtils.clamp(opts.collarAt(x, z), 0, 1) : 0;
-        const deck = opts.deckMaskAt ? THREE.MathUtils.clamp(opts.deckMaskAt(x, z), 0, 1) : 1;
-        const o = j * n + i;
-        this.coast[o * 2] = depth;
-        this.coast[o * 2 + 1] = shelter;
-        half[o * 4] = THREE.DataUtils.toHalfFloat(depth);
-        half[o * 4 + 1] = THREE.DataUtils.toHalfFloat(shelter);
-        half[o * 4 + 2] = THREE.DataUtils.toHalfFloat(collar);
-        half[o * 4 + 3] = THREE.DataUtils.toHalfFloat(deck);
-      }
-    }
+    const coast = opts.coast ?? allAtOnce(seaCoastSteps({ size: this.coastSize, resolution: n, depthAt: opts.depthAt, shelterAt: opts.shelterAt, collarAt: opts.collarAt, deckMaskAt: opts.deckMaskAt }, Infinity));
+    this.coast = coast.cells;
     // Half floats filter linearly everywhere; 32-bit ones need an optional feature on both backends.
-    this.coastTexture = new THREE.DataTexture(half, n, n, THREE.RGBAFormat, THREE.HalfFloatType);
+    this.coastTexture = new THREE.DataTexture(coast.texels, n, n, THREE.RGBAFormat, THREE.HalfFloatType);
     this.coastTexture.name = 'sea: coast';
     this.coastTexture.minFilter = this.coastTexture.magFilter = THREE.LinearFilter;
     this.coastTexture.needsUpdate = true;
