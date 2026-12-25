@@ -498,6 +498,26 @@ describe('at random', () => {
     }
   }, 60000);
 
+  it('taken apart twice in one place, a prefab keeps siblings of the same order as they stood', async () => {
+    const { editor } = await garage(), at = {} as Record<'rack' | 'shop' | 'one' | 'two', string>;
+    await editor.edit('A rack', async (e) => {
+      const rack = await e.create('Rack'), shop = await e.create('Shop', 'Scenes');
+      at.rack = rack.id;
+      at.shop = shop.id;
+      const root = rack.add('Rack');
+      for (let i = 0; i < 12; i++) rack.add(`Hook ${i}`, { parent: root, order: 3 });
+      rack.add('Sign', { parent: root, order: 3.5 });
+      at.one = shop.place(rack.id, { name: 'One' });
+      at.two = shop.place(rack.id, { name: 'Two' });
+    });
+    const names = async () => (await editor.resolve(at.shop)).entities.map((e) => e.name), before = await names();
+    // The second one's hooks can't keep their ids: the first one's have them.
+    await editor.edit('Take the first apart', (e) => e.open(at.shop).unpack(at.one));
+    expect(await names()).toEqual(before);
+    await editor.edit('Take the second apart', (e) => e.open(at.shop).unpack(at.two));
+    expect(await names()).toEqual(before);
+  });
+
   it('extracting and unpacking never changes what a game gets', async () => {
     for (const seed of [5, 50, 500, 5000]) {
       const { editor, id, project } = await garage(), r = random(seed);
