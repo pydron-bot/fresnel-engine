@@ -3,6 +3,7 @@ export * from './capture';
 export * from './debris';
 export * from './glb';
 export * from './hierarchy';
+export * from './surfaceSnap';
 export * from './landscape';
 export * from './locomotion';
 export * from './motion';
