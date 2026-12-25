@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 15 · in progress · feat/studio-second-hour
+
+Started at dd365b7f. Using the final Job 14 captures for the baseline where the screen is unchanged. I will repeat the 360 × 740 touch and 1280 × 820 desktop routes and check the five fixes.
+
+The 20:50 entry names one new branch. I will use it for both jobs and this log unless the notes name another. Jobs 11 and 12 already brought the behavior compiler, consent, prefab fields and publishing into this base. Job 16 will extend those with the requested design first. The reviewed branches stay as they were.
+
 ## Job 14 · finished · feat/studio-first-hour
 
 [Ten before and after comparisons](studio-first-hour.md) · [the imported model in Play](studio-proof/first-hour/after/desktop-empty-play.png) · [phone menu](studio-proof/first-hour/after/phone-new.png).
