@@ -3561,7 +3561,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     seaLamps.push({ x: lx, y: citySurfaceHeight(lx, lz) + 6.2, z: lz });
   }
   const curbsideSea: CurbsideSea | null = usesStormSea(currentMapId, cityData)
-    ? new CurbsideSea({
+    ? await inSteps(CurbsideSea.build({
         mapId: currentMapId,
         map: cityData,
         graph: visualParity.island.graph,
@@ -3571,9 +3571,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         foam: phase6.wakes?.field ?? null,
         feet: causewayPlan.feet,
         lamps: seaLamps,
-      })
+      }), rest)
     : null;
-  await rest('the sea near the shore');
   /** The view behind the boat the player steers, and whether it was in use the frame before. */
   const boatView = new BoatChase(camera, (x, z) => curbsideSea?.field.heightAt(x, z) ?? 0, citySurfaceHeight);
   let boatViewOn = false;
