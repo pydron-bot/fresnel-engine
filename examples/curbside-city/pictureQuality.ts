@@ -134,6 +134,14 @@ export class PictureQuality {
     this.kept = this.read();
   }
 
+  /** This page's, on a machine that starts on `home`. */
+  static ofPage(home: QualityTier): PictureQuality {
+    const storage = (() => {
+      try { return localStorage; } catch { return null; }
+    })();
+    return new PictureQuality({ search: location.search, home, pixels: () => innerWidth * innerHeight * devicePixelRatio ** 2, storage });
+  }
+
   get choice(): QualityChoice {
     return this.kept.choice;
   }

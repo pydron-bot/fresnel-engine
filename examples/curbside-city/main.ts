@@ -80,14 +80,7 @@ let switching = false;
 const crossings: { from: string; to: string; how: string; taskMs: number; readyInMs: number; longestStepMs: number }[] = [];
 
 /** Which picture this machine gets (Settings, `?tier=`, or how it ran here). */
-const picture = new PictureQuality({
-  search: location.search,
-  home: tierFromUrlOrDevice(''),
-  pixels: () => innerWidth * innerHeight * devicePixelRatio ** 2,
-  storage: (() => {
-    try { return localStorage; } catch { return null; }
-  })(),
-});
+const picture = PictureQuality.ofPage(tierFromUrlOrDevice(''));
 
 let audioContext: AudioContext | null = null;
 const services: PageServices = {

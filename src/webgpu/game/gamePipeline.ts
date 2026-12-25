@@ -1799,6 +1799,8 @@ export class GamePipeline {
     f.focus = this.dofFocus;
     const govOn = !!this.governor?.enabled && !this.inInternalRender;
     f.ssrStrength = govOn ? this.ssrStrength * this.governor.budget.ssrScale : this.ssrStrength;
+    // (Without TAAU the canvas itself gets smaller, `resize`.)
+    f.renderScale = govOn ? this.governor.budget.renderScale : undefined;
     f.motionBlurStrength = govOn ? this.motionBlurStrength * this.governor.budget.motionBlurScale : this.motionBlurStrength;
     f.godRaysStrength = this.godRaysStrength;
     f.godRaysSpread = this.godRaysSpread;

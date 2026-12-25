@@ -95,6 +95,8 @@ export interface PostFrame {
   ssrStrength?: number;
   /** Runtime intensity of motion blur (0..1; default 1). Fades the compiled effect without rebuilding the chain. */
   motionBlurStrength?: number;
+  /** TAAU only: how large the scene is drawn before it is brought up to the canvas (default: the `renderScale` setting). */
+  renderScale?: number;
   /** Scale on the god rays (default 1; uniform only, no rebuild). */
   godRaysStrength?: number;
   /** Falloff of the god rays' source round the sun (default 28; lower: cloud gaps further from the sun cast shafts). */
@@ -2002,6 +2004,7 @@ export function buildPost(
 
   const sunNdc = new THREE.Vector3(), fwd = new THREE.Vector3(), fogA = new THREE.Color(), fogB = new THREE.Color();
   const toLast = new THREE.Matrix4();
+  let sceneScale: number | undefined;
   const ahead = new THREE.Vector3(), viewProj = new THREE.Matrix4(), lastViewProj = new THREE.Matrix4(), taauBufSize = new THREE.Vector2();
   let first = true;
   return {
@@ -2127,6 +2130,7 @@ export function buildPost(
         if (uMotion.value > 0 || warmingUp()) rt.viewport.set(0, 0, rt.width, rt.height);
         else rt.viewport.set(0, 0, 1, 1);
       }
+      sceneScale = f.renderScale;
       uSsrStrength.value = Math.max(0, Math.min(1, f.ssrStrength ?? 1));
       if (thresholdBloom) {
         // Threshold bloom: by day only the truly hot things bloom (sun glare on wet stone would smear everywhere);
@@ -2144,7 +2148,7 @@ export function buildPost(
       const savedM8 = camera.projectionMatrix.elements[8];
       const savedM9 = camera.projectionMatrix.elements[9];
       if (taauNode) {
-        const sc = Math.max(0.5, Math.min(1.0, Number(s.renderScale ?? 0.9)));
+        const sc = Math.max(0.5, Math.min(1.0, Number(sceneScale ?? s.renderScale ?? 0.9)));
         taauNode.setInternalScale(sc);
         scenePass.setResolutionScale(sc);
         prePass?.setResolutionScale(sc);
