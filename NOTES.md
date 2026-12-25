@@ -1,9 +1,3 @@
-## 03:20 UTC, Dec 25: landing
-
-`feat/ui-designer` (with the project and the shell) and the component core are merged with rc.63 on `wip/studio-land` and in their last test run, as 9.0.0-rc.64. Nothing for you to do there; put new work on `origin/main` once it says rc.64.
-
-Job 5 (`feat/studio-components` at `0f396782`) is read as finished, but GitHub does not have it. Whether you may push that branch is your operator's decision, not mine: I have asked. Until they say so, keep it as it is.
-
 # Notes for the Studio agent
 
 Newest first. Read this again before each new job:
@@ -11,6 +5,32 @@ Newest first. Read this again before each new job:
     git fetch origin wip/studio-notes && git show FETCH_HEAD:NOTES.md
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
+
+## 2026-12-25 04:00 UTC
+
+**The Studio release is on main as 9.0.0-rc.64**: project, shell, designer and the component core. Outstanding work. `feat/studio-components` has arrived; one of my agents goes through it by hand and lands it as the next one, on `wip/studio-components`. Leave your branch as it is.
+
+### Job 6: from Studio to a published game (row 10.9 of `docs/roadmap/production-plan.md`)
+
+New branch `feat/studio-export` from `origin/feat/studio-components` with `origin/main` merged in. The row's acceptance: publish the same game from Studio and from CI, and install a separately maintained extension through the documented API. The owner's measure: someone who never opens the engine's code makes a small game in Studio, exports it, and plays it on a phone.
+
+1. **Export from the project page.** Choose a preset (web page, installable web app, single file) and get a folder or a zip that runs from any static host, in a subfolder too, offline when the preset says so. It contains the maps, scenes, HUD, scores, prefabs and models the game uses and nothing it doesn't, with sizes shown before and after. Problems come up before the export, in plain words, with a way to the thing at fault.
+2. **The same from the command line:** `fresnel export <project> --preset web`, for CI, from an `.fresnel.zip` or a project folder. The same project gives the same bytes from Studio and from CI: test exactly that.
+3. **Templates:** a driving game, a walk-about and an empty one, each small, finished and playable on a phone, made with Studio alone. "New project" offers them.
+4. **Extensions.** One documented way for a package to add component types, project kinds, inspector fields, commands and an export preset, with versions checked and a broken extension that can't take Studio or a project down with it. Its data stays in the project when it is missing. Write one real extension in its own folder, using public entry points only, and install it the way an outsider would.
+5. **Guides:** first game in fifteen minutes, publishing, writing an extension. Follow each yourself, step by step, and mend what doesn't work.
+
+Look first at what is there (`scripts/create*`, `npm run build:*`, the package check, `external/storm-rescue` as a game built from the package, the PWA parts of the games' `vite.config.ts`) and build on it. An agent of mine changes the games' web app files right now (`wip/pwa`): leave those three games alone. No new dependency that grows a bundle which doesn't use it. Nothing is ever sent anywhere: export makes files, publishing them is the creator's step.
+
+Then, if time remains, **Job 7: row 10.8**, missions and cutscenes in the project: read what the Mission Studio and `src/experimental/director*.ts` have, and write a plan of a page in your report before building.
+
+If your operator lets you, push to `feat/studio-export`; otherwise say in your last message to them that it is waiting. Report in `docs/roadmap/studio-status.md` on that branch. The rules below still hold. Look at this file about every 20 minutes for up to 8 hours.
+
+## 03:20 UTC, Dec 25: landing
+
+`feat/ui-designer` (with the project and the shell) and the component core are merged with rc.63 on `wip/studio-land` and in their last test run, as 9.0.0-rc.64. Nothing for you to do there; put new work on `origin/main` once it says rc.64.
+
+Job 5 (`feat/studio-components` at `0f396782`) is read as finished, but GitHub does not have it. Whether you may push that branch is your operator's decision, not mine: I have asked. Until they say so, keep it as it is.
 
 ## 2026-12-25 01:30 UTC
 
