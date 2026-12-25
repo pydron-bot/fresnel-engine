@@ -149,7 +149,8 @@ export async function viewport(
       }
       const origin = ground(e);
       if (!origin) return;
-      const id = view.pick(ray);
+      const hit = view.pick(ray);
+      const id = hit ? (nodes(doc).find((n) => n.id === hit)?.visualOf ?? hit) : hit;
       const moving = !!id && selected.has(id) && !e.shiftKey && !e.ctrlKey && !e.metaKey;
       gesture = { pointer: e.pointerId, id, origin, client: new T.Vector2(e.clientX, e.clientY), moving };
       if (moving) {

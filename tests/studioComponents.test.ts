@@ -1,0 +1,71 @@
+import { expect, it } from 'vitest';
+import { EntityEditor, MemoryProjectBackend } from 'fresnel-engine/experimental';
+import { fleetWorkshop, studioTypes } from '../examples/studio/project/components';
+import { workspaceStore } from '../examples/studio/project/kinds';
+import { entityLayout } from '../examples/studio/shell/entityLayout';
+import { nodes, spec } from '../examples/studio/shell/document';
+import { encodeScene } from '../src/experimental/scene';
+
+async function fleet() {
+  const store = workspaceStore(new MemoryProjectBackend());
+  const project = await store.create('Fleet');
+  const editor = new EntityEditor(project, studioTypes);
+  let ids!: Awaited<ReturnType<typeof fleetWorkshop>>;
+  await editor.edit('Street', async (edit) => {
+    ids = await fleetWorkshop(edit, 'Street');
+  });
+  const scene = async () => nodes(entityLayout(await editor.resolve(ids.street)));
+  return { ...ids, editor, project, scene };
+}
+
+it('plays shared handling and body changes while preserving each patrol detail', async () => {
+  const { editor, scene, street, base, car, unit } = await fleet();
+  const initial = await scene();
+  const root = (await editor.resolve(base)).entities[0].path;
+  await editor.edit('Tune vehicle', (edit) => {
+    const doc = edit.open(base);
+    doc.set(root, 'vehicle.grip', 1.23);
+    doc.set(root, 'vehicle.wing', true);
+    doc.set(root, 'paint.color', '#ffcc11');
+  });
+  const layout = entityLayout(await editor.resolve(street));
+  expect(() => encodeScene(layout)).not.toThrow();
+  const all = nodes(layout);
+  for (const [id, color, beacons] of [
+    [car, '#ffcc11', 0],
+    [unit, '#1656b6', 2],
+  ] as const) {
+    const parts = all.filter((n) => n.visualOf === id);
+    expect(parts.find((n) => n.name === 'Wing')?.surface.color).toBe(color);
+    expect(parts.filter((n) => n.name === 'Beacon')).toHaveLength(beacons);
+    const drive = all.find((n) => n.id === id)!.drive!;
+    expect(drive.grip).toBe(1.23);
+    expect(spec(drive).latAccel).toBeGreaterThan(spec(initial.find((n) => n.id === id)!.drive!).latAccel);
+  }
+  expect((await editor.read(street)).entities).toHaveProperty(unit);
+  expect(Object.keys((await editor.read(street)).entities)).toHaveLength(2);
+});
+
+it('hands a change up one level and undoes both files together', async () => {
+  const { editor, project, street, police, unit, patrol, scene } = await fleet();
+  const bar = async () =>
+    (await editor.resolve(police)).entities.find((e) => e.path === patrol)!.components.equipment.bar;
+  await editor.edit('Change bar', (e) => e.open(street).set(unit, 'equipment.bar', 'amber'));
+  const before = await editor.read(street);
+  await editor.edit('Promote', (e) => e.open(street).apply(unit, 'equipment.bar'));
+  expect(await bar()).toBe('amber');
+  expect(await editor.read(street)).not.toEqual(before);
+  await project.undo();
+  expect(await bar()).toBe('patrol');
+  expect(await editor.read(street)).toEqual(before);
+  await project.redo();
+  expect(await bar()).toBe('amber');
+  expect((await scene()).find((n) => n.name === 'Beacon')?.surface.color).toBe('#ffad10');
+});
+
+it('refuses out-of-range edits without changing the scene or history', async () => {
+  const { editor, project, street, car } = await fleet();
+  const prior = project.commitId;
+  await expect(editor.edit('Tune', (e) => e.open(street).set(car, 'vehicle.grip', 1.4))).rejects.toThrow();
+  expect(project.commitId).toBe(prior);
+});
