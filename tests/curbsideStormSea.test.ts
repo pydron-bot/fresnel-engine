@@ -7,6 +7,7 @@ import { planCauseways } from '../examples/curbside-city/causewayPlan';
 import { bakeMapField } from '../examples/curbside-city/island/islandGround';
 import { graphFromMap } from '../examples/curbside-city/island/islandMap';
 import type { CityMapFile } from '../src/world/cityMap';
+import { allAtOnce } from '../src/index';
 import { compileNodeMaterial } from './fixtures/nodeShaders';
 
 const loadMap = (id: string): CityMapFile =>
@@ -65,6 +66,21 @@ describe('CurbsideSea map selection & SeaField contract', () => {
     const tris = p.around * (2 * p.rings - 1);
     expect(tris).toBeLessThan(12000);
     expect(p.detail).toBe(false);
+  });
+
+  it('made in steps, the coast is the same to the last bit', () => {
+    const map = loadMap('lowkey');
+    const graph = graphFromMap(map);
+    const field = bakeMapField(map, graph);
+    const { feet } = planCauseways(graph, field);
+    const make = () => ({ mapId: 'lowkey', map, graph, field, tier: 'phone', scene: new THREE.Scene(), foam: null, feet }) as const;
+    const coast = (s: CurbsideSea) => (s.sea as unknown as { coastTexture: THREE.DataTexture }).coastTexture.image.data as Uint16Array;
+    let steps = 0;
+    const whole = coast(new CurbsideSea(make()));
+    const inPieces = coast(allAtOnce((function* () { const it = CurbsideSea.build(make()); for (;;) { const r = it.next(); if (r.done) return r.value; steps++; yield r.value; } })()));
+    expect(steps).toBeGreaterThan(30);
+    expect(whole.some((v) => v !== whole[0])).toBe(true);
+    expect(Buffer.from(inPieces.buffer).equals(Buffer.from(whole.buffer))).toBe(true);
   });
 
   it('preserves Curbside turquoise day palette on Low Key & Palmera and wraps piers with non-negative collars', () => {

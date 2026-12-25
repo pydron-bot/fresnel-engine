@@ -6,6 +6,7 @@
  *  - E10: **Weather state machine** (`Manual / Clear / Overcast / Rain / Storm / Snow / Dynamic cycle`) driving clouds,
  *         wetness, wind, fog, snow cover (`uSnow`), and **optical double rainbow** scattering.
  */
+import type { Steps } from '../../core/steps';
 import * as THREE from 'three/webgpu';
 import {
   abs, atan, clamp, cos, dot, exp, float, Fn, max, mix, normalize, positionLocal, pow, sin, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4,
@@ -109,6 +110,12 @@ export interface AtmosphereSystem {
      */
     nightSky?: NightSkyUpdate;
   }): void;
+  /**
+   * What the first {@link update} would work out in one go (the light's way through the air, then the sky as it looks),
+   * a few rows at a time (`core/steps.ts`), for a sky made beside a running game. The update that follows with the same
+   * sun and weather finds it done; with others it works it out itself.
+   */
+  prepare(sky: { sunDir: THREE.Vector3; rayleighSpace: RayleighSpace; rain: number; snow: number; aerosol?: number }): Steps<void>;
   dispose(): void;
 }
 
@@ -128,11 +135,14 @@ export function buildAtmosphere(scene: THREE.Scene, noDepthLayer: number): Atmos
   let lastSunY = -99;
   let lastSunAz = -99;
 
-  function bakeTransmittance(space: RayleighSpace, mieScale: number): void {
+  const hazeOf = (rain: number, snow: number, aerosol = 1): number => (1.0 + rain * 1.45 + snow * 0.85) * Math.max(0.2, aerosol);
+
+  /** Rows `from` to `to` of what the air lets through. */
+  function bakeTransmittance(space: RayleighSpace, mieScale: number, from = 0, to = TRANS_H): void {
     const betaR = space === 'LMS' ? BETA_R_LMS : BETA_R_REC709;
     const betaM = 0.0044 * mieScale;
     const steps = 20;
-    for (let j = 0; j < TRANS_H; j++) {
+    for (let j = from; j < to; j++) {
       const h = (j / (TRANS_H - 1)) * (R_ATMO - R_PLANET);
       const r = R_PLANET + h;
       for (let i = 0; i < TRANS_W; i++) {
@@ -179,7 +189,8 @@ export function buildAtmosphere(scene: THREE.Scene, noDepthLayer: number): Atmos
   /** What {@link bakeSkyView} keeps of the air at each step of a row: how far, from the planet's middle, height, haze, then scattered, taken and let through (red, green, blue). */
   const AIR = 13, air = new Float64Array(16 * AIR);
 
-  function bakeSkyView(sunDir: THREE.Vector3, space: RayleighSpace, mieScale: number): void {
+  /** Rows `from` to `to` of the sky as it looks; with the last one it is in use. */
+  function bakeSkyView(sunDir: THREE.Vector3, space: RayleighSpace, mieScale: number, from = 0, to = SKY_H): void {
     const betaR = space === 'LMS' ? BETA_R_LMS : BETA_R_REC709;
     const betaMs = 0.003996 * mieScale;
     const betaMe = 0.004440 * mieScale;
@@ -199,7 +210,7 @@ export function buildAtmosphere(scene: THREE.Scene, noDepthLayer: number): Atmos
     // shadow too (else it fills the sky an even grey-blue and drowns the orange horizon band); unchanged by day.
     const tw = Math.max(0, Math.min(1, (0.1 - sunEl) / 0.2));
 
-    for (let j = 0; j < SKY_H; j++) {
+    for (let j = from; j < to; j++) {
       // Non-linear elevation parameterization (Hillaire 2020): concentrates resolution near the horizon!
       const v = (j + 0.5) / SKY_H;
       const l = v < 0.5 ? -Math.pow(1 - 2 * v, 2) : Math.pow(2 * v - 1, 2);
@@ -282,6 +293,8 @@ export function buildAtmosphere(scene: THREE.Scene, noDepthLayer: number): Atmos
         skyData[o + 3] = THREE.DataUtils.toHalfFloat(1);
       }
     }
+
+    if (to < SKY_H) return;
 
     // Extract representative horizon & zenith colours from the freshly baked LUT for fog & aerial perspective
     const hRow = Math.floor(SKY_H * 0.56) * SKY_W;
@@ -397,6 +410,9 @@ export function buildAtmosphere(scene: THREE.Scene, noDepthLayer: number): Atmos
   };
   let smoothedEv = 1.0;
 
+  /** Rows of each in one step: about a millisecond's work, or two. */
+  const TRANS_ROWS = 4, SKY_ROWS = 4;
+
   const sys: AtmosphereSystem = {
     skyMesh,
     sunDisc: uSunDisc,
@@ -465,7 +481,7 @@ export function buildAtmosphere(scene: THREE.Scene, noDepthLayer: number): Atmos
       uRainbow.value = weather.rainbow * (1 - night) * (1 - opts.underwater);
 
       // ---- E1: Re-bake Hillaire Transmittance & Sky-View LUTs only when parameters move
-      const mieScale = (1.0 + weather.rain * 1.45 + weather.snow * 0.85) * Math.max(0.2, opts.aerosol ?? 1);
+      const mieScale = hazeOf(weather.rain, weather.snow, opts.aerosol);
       const needTrans = rayleighSpace !== lastSpace || Math.abs(mieScale - lastMieScale) > 0.08;
       if (needTrans) {
         lastSpace = rayleighSpace;
@@ -516,6 +532,21 @@ export function buildAtmosphere(scene: THREE.Scene, noDepthLayer: number): Atmos
         smoothedEv = 1.0;
         sys.autoExposure = opts.manualExposure;
       }
+    },
+    *prepare({ sunDir, rayleighSpace, rain, snow, aerosol }) {
+      const haze = hazeOf(rain, snow, aerosol), sun = sunDir.clone();
+      for (let j = 0; j < TRANS_H; j += TRANS_ROWS) {
+        bakeTransmittance(rayleighSpace, haze, j, Math.min(TRANS_H, j + TRANS_ROWS));
+        yield 'the sky: its air';
+      }
+      for (let j = 0; j < SKY_H; j += SKY_ROWS) {
+        bakeSkyView(sun, rayleighSpace, haze, j, Math.min(SKY_H, j + SKY_ROWS));
+        yield 'the sky: its colours';
+      }
+      lastSpace = rayleighSpace;
+      lastMieScale = haze;
+      lastSunY = sun.y;
+      lastSunAz = Math.atan2(sun.z, sun.x);
     },
     dispose() {
       skyGeo.dispose();
