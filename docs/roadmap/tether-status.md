@@ -2,6 +2,45 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-25 — Job 38: `feat/high-60` (`09176ae4`) — Curbside `high` cuts `-1.50` to `-3.02 ms` GPU on Quadro P1000 (WebGPU + WebGL 2, zero loss)
+
+Branched **`feat/high-60`** from `origin/feat/curbside-next` (`adfcbce2`) and pushed 6 small commits (shared `src/` commits kept separate from `examples/`; `feat/curbside-next`, `main`, `sky.ts`, and `agxGrade.ts` untouched; no version bumps, no `CHANGELOG.md` edits, no GitHub CI runs). Measured on Quadro P1000 (`1280×720`, `tier=high`, `seed=17`, `view=chase`, Vulkan WebGPU timestamps + WebGL 2).
+
+> **Host load note:** Unrelated background CPU jobs ran throughout the session (`load average: 5.0–13.1` on 6 cores; final capture ran at `7.1–13.1`). WebGPU `timestampQueryPool` reports silicon GPU ms directly (`±0.03 ms`); wall-clock `fps`/`p50`/`p95` include CPU scheduling jitter under that contention.
+
+### WebGPU `high` GPU frame time (`ms`, `1280×720`, Quadro P1000)
+
+| View | Baseline (`adfcbce2`) | `568bdfab` (prePass+AO) | `7c5b7275`+`1d8aa3b0` (skipColor+paving Z) | `26d05a5d` (farWoods+mtn) | `bfb6abc7` (puddle+mip0) | Final `f10eee6d` (overlay+lift) | Saved |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `city_rain_night` | `15.04` | `14.85` (`-0.19`) | `13.27` (`-1.58`) | `13.27` (`0.00`) | `13.11` (`-0.16`) | **`13.21`** | **`-1.83 ms` (`-12.2%`)** |
+| `city_day_chase` | `14.14` | `14.07` (`-0.07`) | `12.66` (`-1.41`) | `12.59` (`-0.07`) | `12.42` (`-0.17`) | **`12.47`** | **`-1.67 ms` (`-11.8%`)** |
+| `northpass_day_chase` | `13.85` | `13.86` (`+0.01`) | `11.53` (`-2.33`) | `11.16` (`-0.37`) | `10.84` (`-0.32`) | **`10.83`** | **`-3.02 ms` (`-21.8%`)** |
+| `lowkey_day_chase` | `11.38` | `11.38` (`0.00`) | `10.04` (`-1.34`) | `10.05` (`+0.01`) | `9.87` (`-0.18`) | **`9.88`** | **`-1.50 ms` (`-13.2%`)** |
+| `palmera_day_chase` | `11.18` | `11.21` (`+0.03`) | `9.57` (`-1.64`) | `9.50` (`-0.07`) | `9.37` (`-0.13`) | **`9.34`** | **`-1.84 ms` (`-16.5%`)** |
+
+Pass breakdown (`baseline → f10eee6d`): `scenePass` (`r:3:7`) dropped `8.48→7.00` (City rain night), `7.72→6.29` (City day), `7.75→5.00` (Northpass, tris `1.59M→1.25M`), `5.58→4.23` (Low Key), `5.36→3.69` (Palmera); `prePass` (`r:1:4`) dropped `1.88→1.53`, `1.81→1.58`, `1.83→1.56`, `1.40→1.26`, `1.21→1.04`; `ShadowMap` unchanged (`0.84–1.11 ms`).
+
+### Commits (`feat/high-60`)
+1. **`568bdfab`** (shared `src/webgpu/post/post.ts`): `installPrePassSlim()` skips dead `emissiveNode`, `fogNode`, `aoMap`, and opt-in `prePassSkipColor` `colorNode` in the normals pre-pass; `BilateralAoNode` replaces 8 neighbor `getViewPosition(...).z` multiplies with `perspectiveDepthToViewZ` and skips the 4-tap neighbor loop on sky / beyond `60 m`.
+2. **`7c5b7275`** (`examples/curbside-city/island/`): opted `islandGround`, `islandPaving`, `cityGround`, and `mountainLand` into `prePassSkipColor` (shrank `curbside-paving-streets` pre-pass WGSL from `60,260 B` to zero noise/lamps).
+3. **`1d8aa3b0`** (`examples/curbside-city/island/islandLook.ts`, `islandPaving.ts`): set `island-ground` `renderOrder = 0.2`, `island-paving` `renderOrder = 0.15`, and reversed paving layers top-down with `depthWrite = true` + `LessDepth` (hide-test proved `no_ground` in City rain night dropped `-1.57 → -0.03 ms`, `no_paving` `-2.44 → -1.04 ms`, `no_ground` in Northpass `-3.52 → -0.70 ms`).
+4. **`26d05a5d`** (`examples/curbside-city/island/mountainLand.ts`, `islandGround.ts`, `game.ts`): static `4×4` frustum-culled grid for `farWoods` on `high`/`ultra` (`-340k` tris in Northpass, `phone`/`low` keep sorted single mesh) + lazy `mountainColour` base evaluation.
+5. **`bfb6abc7`** (shared `src/world/puddles.ts`, `src/world/worldLight.ts`): guarded `puddleOverlayNode` reflection/ripple work with `If(puddle.greaterThan(0.001), ...)` and sampled `worldLight.noise` (`generateMipmaps = false`) with `.level(0)`.
+6. **`f10eee6d`** (`examples/curbside-city/` visual-inspection catch & fix):
+   - Widened `K_JUNCTION` Y step (`+6 mm → +16 mm`) and `L_DECK` (`Y_PAVE + 0.01 → +0.025`) to remove a remaining white crosswalk sliver under the crossing grey car in `northpass_day_chase`.
+   - Full-size comparison against `adfcbce2` caught depth-writing paving (`0.066–0.095`) occluding Curbside's ground-hugging overlays (`0.018–0.085`: rear brake/underglow pools, taxi headlight cone, wet tail smear, shop halos, building contact AO, car contact shadows, skid ribbons, decals). Lifted those Curbside-only overlays cleanly above `paving` (`+0.05–0.06` / `carFx.ribbons.mesh.renderOrder = 0.35`, `carShadowMesh.renderOrder = 0.55`, zero-alloc `liftedGlows` shim in `carFx.ts`; shared `src/vfx/carLights.ts` and `src/vfx/groundRibbons.ts` untouched). Restoring all of them cost only `+0.05–0.10 ms` in The City and matched `adfcbce2` visually.
+7. **`09176ae4`** (`docs/benchmarks/high-60-shots/`): `README.md` + 8 matched WebP before/after, WebGL 2, and driving motion contact sheets (`~1.4 MB`).
+
+### Verification (`f10eee6d`)
+- `npm run typecheck`: PASS (`0` errors); `npx vitest run` (7 Curbside test suites): **7/7 files, 91/91 tests PASS**; `npx vite build`: PASS (`22.90s`).
+- **WebGL 2 `high` (`0` errors, all 5 views visually matched baseline, host load `7.9–13.1`):** `city_rain_night` `40.3 fps` (`16.8/33.4`), `city_day_chase` `41.8 fps` (`16.7/33.4`), `northpass_day_chase` `40.1 fps` (`16.8/33.4`), `lowkey_day_chase` `39.9 fps` (`33.2/33.4`), `palmera_day_chase` `44.9 fps` (`16.7/33.4`).
+- **Driving motion (`0` errors, `0` shader compiles in play):** `city_rain_night` WebGPU **`12.68 ms`**, `northpass_day` WebGPU **`10.13 ms`** (`102 km/h`), `lowkey_day` WebGPU **`10.00 ms`**, `northpass_day` WebGL 2 (`105 km/h`, crisp tire skid ribbons, zero Z-fighting).
+- **What stays too dear (kept intact):** post/AO/SMAA/bloom/late layer `~3.8–4.0 ms` fixed at `1280×720`; `ShadowMap` `0.84–1.11 ms` (all `147–165` traffic cars combined cost only `~0.19–0.20 ms` there); remaining `scenePass` City paving `~0.82 ms` / street fronts `~0.47 ms` and Northpass foliage `~1.01 ms` / ground `~0.70 ms`.
+- See `docs/benchmarks/high-60-shots/README.md` on **`feat/high-60`** for full tables and all 8 WebP contact sheets.
+
+### Next
+- Returning to the ~20-minute autonomous watch loop on `origin/wip/tether-notes` (`fa2cfebb`), `origin/main` (`1ef212a8` / `9.0.0-rc.61`), and live Curbside (`9.0.0-rc.61`) until `2026-12-25 07:30 UTC` if no new notes arrive.
+
 ## 2026-12-25 — Job 37: `feat/wake-polish` (`9949ef8b`) — merged `curbside-next`, night taillights, moonlit wake, confetti, night sand & 1-draw day spray
 
 Merged `origin/feat/curbside-next` (`adfcbce2`) into **`feat/wake-polish`** first (**`1c2cc6f9`**; 8 conflicts resolved keeping both sides across `citySounds.ts`, `curbsideWorld.ts`, `game.ts`, `islandGround.ts`, `islandLook.ts`, `islandModels.ts`, `sky.ts`, and `ubTsl.ts`; `38/38` touched tests passed immediately). `feat/curbside-next` was left untouched. No pushes to `main`, no version bumps, no `CHANGELOG.md` edits, no GitHub CI runs.
