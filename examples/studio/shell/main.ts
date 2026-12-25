@@ -825,7 +825,7 @@ async function boot() {
   el('sample').onclick = track;
   el('new').onclick = async () => {
     const kind = await choose('New document', '', [
-      { label: 'Test track', value: 'track', note: 'Drive a rally car' },
+      { label: 'Test track', value: 'track' },
       { label: 'Park walk', value: 'park', note: 'Animate a character and replace the bench' },
       { label: 'Blank scene', value: 'scene' },
       { label: 'Trail valley', value: 'world' },

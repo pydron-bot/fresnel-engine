@@ -112,7 +112,7 @@ export function projectsHome(status: (text: string) => void) {
       li.append(text, row);
       return li;
     });
-    if (!live.length) items.push(make('li', 'Projects you create here stay in this browser. Export a ZIP to keep a copy.', 'empty'));
+    if (!live.length) items.push(make('li', 'No projects yet. Projects stay in this browser. Export a ZIP to keep a copy.', 'empty'));
     const bin = all.filter((p) => p.deleted !== undefined);
     if (bin.length) {
       const li = make('li');
