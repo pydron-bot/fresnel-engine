@@ -144,10 +144,12 @@ def boat():
     m.tube([(0, 2.88, -2.31), (0, 3.2, -2.5)], 0.035, WHITE, 5)
     m.cyl(0.09, 0.09, 0.62, (0, 0.42, -2.75), STEEL, seg=8, rough=0.35)
     m.cyl(0.13, 0.13, 0.05, (0, 0.95, -2.75), STEEL, seg=8, rough=0.35)
-    # Aft benches (survivors sit here) and engine box
+    # Aft benches (survivors sit here) and engine box. The gap ahead of each bench is the way in over the tube, with a
+    # handrail on the corner of the wheelhouse to pull up on: GATE and HANDRAIL in src/boat.ts.
     for s in (1, -1):
-        m.box((0.42, 0.42, 1.7), (s * 0.86, 0.66, -1.75), 0x2B3947, bevel=0.03, rough=0.7)
-        m.box((0.44, 0.09, 1.66), (s * 0.86, 0.91, -1.75), 0xC74A18, bevel=0.03, rough=0.85)
+        m.box((0.42, 0.42, 1.5), (s * 0.86, 0.66, -1.85), 0x2B3947, bevel=0.03, rough=0.7)
+        m.box((0.44, 0.09, 1.46), (s * 0.86, 0.91, -1.85), 0xC74A18, bevel=0.03, rough=0.85)
+        m.tube([(s * 0.9, 0.98, -0.54), (s * 0.9, 1.0, -0.63), (s * 0.9, 1.72, -0.63), (s * 0.88, 1.74, -0.54)], 0.02, 0xE6E4DC, 5, 0.4)
     m.box((1.5, 0.5, 0.72), (0, 0.7, -3.72), 0xD9DAD5, bevel=0.05, rough=0.5)
     for x in (-0.45, -0.15, 0.15, 0.45):
         m.box((0.2, 0.012, 0.42), (x, 0.956, -3.72), 0x2A3036, rough=0.7)
