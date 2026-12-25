@@ -38,7 +38,7 @@ const index = (() => {
  * their model's materials, so without this every hidden tile and rebuilt model instance kept its
  * buffers alive.
  */
-function forget(root: T.Object3D) {
+export function forget(root: T.Object3D) {
   root.traverse((o) => (o as unknown as T.EventDispatcher<{ dispose: object }>).dispatchEvent({ type: 'dispose' }));
 }
 interface View {
@@ -210,7 +210,7 @@ export class WorldView {
     // Hold the models before building, so a model shared with another tile never unloads.
     this.hold(v, nodeAssets(v.tile.nodes));
     const residency = this.options.residency;
-    const missing = residency && ((id: string) => (residency.state(id) === 'failed' ? 'failed' : 'loading'));
+    const missing = (id: string) => (!residency || residency.state(id) === 'failed' ? 'failed' : 'loading');
     const made = new Map<string, T.Object3D>();
     for (const n of v.tile.nodes) {
       const obj = createObject(n, this.models, missing);

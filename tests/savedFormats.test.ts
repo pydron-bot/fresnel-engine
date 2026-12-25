@@ -24,6 +24,9 @@ import {
   writeStash,
   type WorldManifest,
 } from '../src/experimental/worldTiles';
+import { MemoryProjectBackend, PROJECT_FORMAT, projectUnpacker, readProjectArchive, readProjectManifest, unpackScene, unpackWorld, writeProjectArchive } from '../src/experimental/index';
+import { ENGINE_VERSION } from '../src/version';
+import { studioStore } from '../examples/studio/project/kinds';
 import { ARCHIVE_VERSION, exportWorld, importWorld, inspectArchive } from '../src/experimental/worldArchive';
 import { publishBundle, readBundle } from '../examples/studio/director/release';
 import { CurbsideDocument } from '../examples/studio/curbsideDocument';
@@ -61,6 +64,7 @@ class Memory implements StorageLike {
 
 /** The versions support.md claims to read → the file that proves each. */
 const READS: Record<string, Record<number, string[]>> = {
+  'Game project': { 1: ['game-project-v1.fresnel.zip'] },
   'Studio project': { 1: ['project-v1.json', 'scene-v1.json'], 2: ['project-v2.json'] },
   'Material preset': { 1: ['material-v1.json'] },
   World: { 1: ['world-v1.store.json.gz', 'world-v1-models.store.json.gz'] },
@@ -92,11 +96,47 @@ describe('support.md', () => {
   });
   it('is up to date with the versions the code writes', () => {
     const newest = (name: string) => Math.max(...Object.keys(READS[name]).map(Number));
+    expect(PROJECT_FORMAT).toBe('fresnel-manifest-v' + newest('Game project'));
     expect(newest('World archive')).toBe(ARCHIVE_VERSION);
     expect(newest('Curbside map')).toBe(MAP_VERSION);
     expect(newest('Curbside progress and shared wallet')).toBe(SAVE_VERSION);
     expect(WORLD_FORMAT).toBe('fresnel-world-v' + newest('World'));
     expect(json('project-v2.json').format).toBe(JSON.parse(exportProject(importProject(text('project-v1.json')))).format);
+  });
+});
+
+describe('Game project', () => {
+  const v1 = () => new Blob([readFileSync(file('game-project-v1.fresnel.zip'))]);
+  const store = () => studioStore(new MemoryProjectBackend());
+  it('opens with one document of every kind, and every reference as it was', async () => {
+    const s = store();
+    const p = await s.add(await readProjectArchive(v1(), { kinds: s.kinds }));
+    expect(p.manifest.name).toBe('Harbour Nights');
+    expect(new Set(Object.values(p.manifest.documents).map((d) => d.kind))).toEqual(new Set(s.kinds.documents.keys()));
+    expect(new Set(Object.values(p.manifest.assets).map((a) => a.kind))).toEqual(new Set(s.kinds.assets.keys()));
+    const references = await p.references();
+    expect(references.filter((r) => r.state === 'ok')).toHaveLength(10);
+    expect(references.filter((r) => r.state !== 'ok')).toMatchObject([{ kind: 'music', state: 'missing', name: 'Lost tune' }]);
+    // And back into what the editors save.
+    const of = (kind: string) => p.read<any>(Object.entries(p.manifest.documents).find(([, d]) => d.kind === kind)![0]);
+    const scene = await unpackScene(await of('scene'), projectUnpacker(p));
+    expect(scene.scene).toMatchObject({ nodes: json('project-v2.json').scene.nodes.map((n: { id: string }) => ({ id: n.id })), music: { name: 'Redline' } });
+    const world = await unpackWorld(await of('world'), projectUnpacker(p));
+    expect(world).toMatchObject({ name: 'Archive 2', assets: [{ entry: { bytes: 132 } }] });
+  });
+  it('is written the same way again', async () => {
+    const s = store();
+    const contents = await readProjectArchive(v1(), { kinds: s.kinds });
+    expect(contents.notes).toEqual([]);
+    const again = await readProjectArchive((await writeProjectArchive((await s.add(contents)).contents())).blob, { kinds: s.kinds });
+    const { engine, ...rest } = contents.manifest;
+    expect(again.manifest).toEqual({ ...rest, engine: { ...engine, saved: ENGINE_VERSION } });
+    for (const id of Object.keys(rest.documents)) expect(await again.text(id)).toBe(await contents.text(id));
+  });
+  it('refuses a newer one, and one that needs a newer engine', async () => {
+    const { manifest } = await readProjectArchive(v1());
+    expect(() => readProjectManifest(JSON.stringify({ ...manifest, format: 'fresnel-manifest-v2' }))).toThrow('newer Fresnel (version 2)');
+    expect(() => readProjectManifest(JSON.stringify({ ...manifest, engine: { min: '99.0.0', saved: '99.0.0' } }))).toThrow('needs Fresnel 99.0.0');
   });
 });
 
