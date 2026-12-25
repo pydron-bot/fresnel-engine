@@ -478,8 +478,8 @@ export class GamePipeline {
   private waiting = false;
   private lastRenderTs = 0;
   private unbindResize: () => void = () => {};
-  private readonly onFatal: (m: string) => void;
-  private readonly onLost: ((m: string) => void) | undefined;
+  private onFatal: (m: string) => void;
+  private onLost: ((m: string) => void) | undefined;
   private readonly overrides = new FrameOverrides<PostFrame>();
   private readonly frame: PostFrame = {
     dt: 0,
@@ -514,7 +514,7 @@ export class GamePipeline {
       trackTimestamp: wantTimestamps,
       ...(opts.renderer ?? {}),
       forceWebGL: (opts.backend ?? backendFromUrl()) === 'webgl',
-      onFatal,
+      onFatal: (m) => holder.live ? holder.live.onFatal(m) : onFatal(m),
       // Before the pipeline exists (a loss during the first awaits), `fail` is reached through the holder.
       onLost: (m) => holder.live ? holder.live.fail(m, false) : (holder.early ??= m),
     });
@@ -579,6 +579,9 @@ export class GamePipeline {
     this.waiting = false;
     this.slot?.adopt();
     this.shared.live = this;
+    if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('fresneldev')) {
+      (globalThis as { __fresnelPipeline?: GamePipeline }).__fresnelPipeline = this;
+    }
     // The GPU may have gone while no world was on screen: the last one retired, this one not up yet.
     if (this.shared.early) this.fail(this.shared.early, false);
     this.applyRendererSettings();
@@ -638,8 +641,12 @@ export class GamePipeline {
     if (this.slot && !this.slot.active) this.slot.run(end);
     else end();
     if (this.shared.live === this) this.shared.live = null;
+    const g = globalThis as { __fresnelPipeline?: GamePipeline };
+    if (g.__fresnelPipeline === this) delete g.__fresnelPipeline;
     const freed = free(steps);
-    // Nothing of the old world held through a pipeline someone still has.
+    // Nothing of the old world held through a pipeline someone still has (or through its error callbacks).
+    this.onFatal = () => {};
+    this.onLost = undefined;
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera();
     return freed;
@@ -722,8 +729,8 @@ export class GamePipeline {
         opts.governor?.onChange?.(budget, level, reason);
       },
     });
-    // `?fresneldev`: expose the pipeline to automation (profiling scripts toggle settings and read GPU pass times).
-    if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('fresneldev')) {
+    // `?fresneldev`: expose only the live pipeline (a forked background world takes it over in `activate()`).
+    if (!from && typeof location !== 'undefined' && new URLSearchParams(location.search).has('fresneldev')) {
       (globalThis as { __fresnelPipeline?: GamePipeline }).__fresnelPipeline = this;
     }
     this.scene = scene;

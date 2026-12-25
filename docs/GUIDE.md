@@ -1336,6 +1336,18 @@ speed of the hit. At night, `sea.setSpot(0 | 1, …)` lights the water with a se
 colour. To hide the line where a stormy sea meets the sky, create the pipeline with `settings: { horizonHaze: true }`
 and set `sky.horizonHaze` (0 to 1) and `sky.horizonHazeColor`.
 
+For a town by the sea, where people stand at the water's edge, `StormSea` takes these options as well. Left out, the
+sea looks and costs as before.
+
+- `softShore: true`: the edge runs up the sand and drains back, and the sand shows through the first half metre. It
+  needs a seabed drawn under it. `clipLand: true` drops the sea under the land, for a camera that can go below it.
+- `waveScale`, `surfScale`, `facetScale`: lower waves for a lake, a narrower band of surf, finer ripples for a low camera.
+- `collarAt(x, z)`: 0 to 1, foam round what stands in the water. `deckMaskAt(x, z)`: 0 under a road that lies close to
+  the water, so that no wave comes through it.
+- `sea.setFogRange({ near, far, away, toward, sunXZ })` follows a `THREE.Fog` and the sky's edge, `sea.setLevelOffset(y)`
+  a world that moves up and down (`WorldLift`), `sea.setStormSurge(m)` sends the wash further up a beach,
+  `sea.setSurfaceTone(reflection, foam)` dims both at night, and `sea.setFoam(field)` changes the foam field in play.
+
 `WaterWakes` covers whatever else gets wet: cars at the water's edge, hulls, swimmers, buoys. You give it the depth
 of the water and a list of bodies; it lays the foam (its `field` is a `FoamField`) and throws the spray to you. Where
 `depth` is 0 nothing happens, so a car with two wheels in the sea sprays on that side only.
@@ -1384,6 +1396,7 @@ ground.frustumCulled = false;
 scene.add(ground);
 
 const flat = cullOn(lift);                           // culling follows the land while this scene draws
+lift.release(camera);                                // each frame, before the game moves its camera
 lift.focus(player.x, player.z);                      // each frame: the land here is drawn at 0
 lift.carry(camera);                                  // the camera climbs with it, and stays out of the hillside
 renderer.render(scene, camera);
@@ -2498,6 +2511,8 @@ up onto a quay, say where hands, feet and hips are instead, on what, and when:
   moves.
 - **`HumanoidPuppet(rig, size)`** bends a rig to a stance: `pose(stance, dt)`. With `hold` 1 the hand is exactly there, and
   the body gives way to keep it so (`gave` says how far). `read(bone, stance)` takes the pose over from a clip.
+- **`CharacterActor.poseAs(rig)`** shows a player's own model as a puppet's rig stands, for one rendered frame: call it after
+  `interpolate`. The next `update` gives the body back to its clips.
 - **`HumanoidFrame`** is a thing to hold on to: `from(object)` or `set(position, quaternion)`, every frame.
 - **`HumanoidMove`** is a timed movement. `body`, `back`, `hand`, `foot`, `look` and `rest` write keys, each in a named
   frame, and `walk` plants steps through a list of `HumanoidWalkPoint`s. `sample(t, frames, puppet, stance)` works the stance out

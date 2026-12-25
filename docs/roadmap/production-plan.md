@@ -126,7 +126,19 @@ The manifest records schema version, engine compatibility, entry scene, dependen
 | 10.7 | Responsive UI designer, data binding, animation, localization, accessibility, touch and gamepad navigation | Build a HUD and settings menu. Preview portrait, landscape and safe areas. Flag overlapping touch targets. |
 | 10.8 · [built for one mission in a scene](studio-missions.md) | Shared actors, story branches, mission state, cameras, cinematics, spatial audio, mixer and adaptive music. Not yet: several missions in a row, missions in tiled worlds or component scenes, and actors that act, collide or fight. Curbside's campaigns keep their own editor. | Continue from a cutscene into play and restore actors, objectives and score state from a checkpoint. `npm run test:studio-missions` does this in an exported game. |
 | 10.9 · [built for scenes and worlds](studio-publishing.md) | Studio export presets, CLI builds, [extensions](studio-extensions.md), templates and [guides](studio-first-game.md). Not yet: games with code of their own, Curbside and TETHER maps, and extensions that bring more than settings, a component and a preset. | Publish the same game from Studio and CI. Install a separately maintained extension through the documented API. `npm run test:studio-export` compares the bytes and plays the results. |
+| Later 10.x · proposed | [Surface snapping](#surface-snapping) for one object or a whole selection, by mouse and by touch | Stand five crates on a sloping pier, a lamp on a wall and a sign on a roof in one minute, without typing a number. |
 | Later 10.x | Fresnel Graph over the same typed events: variables, conditions, loops, timers, reusable functions and breakpoints | Decided after Storm Rescue shows which rules creators can't write. Build a witnessed-offense rule, inspect severity, dispatch police and step through the search cooldown. |
+
+### Surface snapping
+
+Proposed on December 25, 2026, after comparing Studio with Godot 4.9 dev 1, which snaps several 3D objects to surfaces at once. Today the scene editor snaps to fixed steps (0.25 m, 15°, 0.1 scale). Worlds snaps to a grid, and its models stand on the terrain only, never on each other.
+
+1. **Drop to surface.** A button and a key put the selection down on whatever is under it: terrain, a model or a collider.
+2. **Slide along surfaces.** While an object is dragged it follows the surface under the pointer. It stands upright or leans with the surface, as the creator chooses. Its footprint touches, not its center, and it never lands on itself or its children.
+3. **Whole selections.** Each object finds its own surface, or the group moves as one and keeps its arrangement. Either way it is one undo step.
+4. **Corners and edges.** Faces, edges and corners of two objects meet when they come close, for walls, fences and roads.
+
+It works in scenes and in tiled worlds, across tile borders, together with the grid and with fingers on a phone. An object keeps its ID, its place in the tree and its prefab link. The surface search is one engine function with tests, which both editors call. It needs a limit on search time in the 256-tile stress world.
 
 ### Independent game test · Storm Rescue
 
@@ -154,6 +166,37 @@ Use repeatable scenes and side-by-side captures to judge quality, frame cost and
 | Characters | Skin, clothing, hair, facial animation, motion matching, procedural aiming and physical recovery. |
 | Effects and cameras | Visual particle authoring, cinematic rigs, exposure, lens controls and camera collision. |
 | Scale | Occlusion culling, hierarchical LOD, batching, streaming budgets and shader warm-up. |
+
+### More than one thread
+
+Proposed on December 25, 2026. Games simulate, prepare the next town, build shaders and draw on the browser's main thread, so one long task holds up the picture, touch and menus together. In the crossings measured on a Quadro P1000, most slow frames on the phone tier came from single shader builds of 40 to 101 ms. Some tools already work beside the page: Worlds prepares tiles, Studio merges projects and TETHER's map editor runs its trial matches in one.
+
+| Step | Work | Go on when |
+|---|---|---|
+| 1 · Measure | Split a frame into simulation, preparation, shader building and drawing on `phone`, `high` and `ultra`, while driving and while crossing between towns. | The table says which part is worth moving. |
+| 2 · Prepare in workers | Build a town's plain data there first: roads, buildings, planting, collision and [navigation tiles](navigation.md). Hand the buffers over instead of copying them, and upload a little each frame. | The next town is ready as soon as before, with fewer frames over 33 ms and the same pictures. |
+| 3 · Simulate in a worker | Traffic, crowds and police at a fixed step, a snapshot each step, the picture between two of them. | `npm run bench:sim` gives the same fingerprints as on the main thread, and the controls feel no later. |
+| 4 · Draw in a worker | A trial on the starter scene, then one game: the canvas moves to a worker (`OffscreenCanvas`), the page keeps touch, menus and sound. | Slow shader builds no longer hold up touch and menus. Building shaders would still delay the picture itself, so this does not replace making fewer and smaller ones. |
+
+- **Everything keeps working on one thread.** Browsers differ in what a worker may draw with, so test support on real devices, iPhones first. A game must not need it.
+- **Shared memory comes last.** It needs two response headers (COOP and COEP) that GitHub Pages does not let us set. The first three steps only hand buffers over.
+- **Risks to settle in the trial:** later input, a lost graphics device inside a worker, installed and offline play, two copies of the engine in memory on a phone, and tools that read the scene directly.
+
+Each step is a release of its own and can be the last one if the numbers don't justify the next.
+
+### Ray tracing trial
+
+Proposed on December 25, 2026, for **Ultra on WebGPU only**. As far as we know, no browser lets a page use a graphics card's ray tracing hardware yet, so rays are traced in compute shaders. The engine has such a tracer (`src/webgpu/compute/bvhRt.ts`) for the fixed plaza in Render Lab. Curbside is harder: cars, people and broken things move, and towns change while driving.
+
+It starts after wet streets reflect what is on the screen, because it only has to add what those reflections cannot show: things outside the picture or hidden behind others.
+
+1. **Lab.** A street block in Render Lab with simple stand-ins: boxes for buildings, a coarse shape for each car. Buildings go into a tree that is built once, in a worker if [that work](#more-than-one-thread) has landed. Moving things go into a small one that is renewed every frame.
+2. **One use first.** Reflections of nearby buildings and cars in wet streets and car paint, a ray or less per pixel at half resolution, only where the screen has no answer. Soft shadows from the sun come second, if there is time left in the frame.
+3. **Curbside, behind a switch.** The City at night in rain, standing, driving fast and crossing into the next town.
+
+**Keep it if** pictures and clips in motion look clearly better than the screen reflections alone, without sparkle or smearing, at 60 frames a second at 1920 × 1080 on a named card much stronger than a Quadro P1000. Nothing may compile in play, and loading may not take noticeably longer. **Otherwise** write down the numbers and stop there. All other levels and WebGL 2 stay as they are and never load it.
+
+If browsers open the hardware to pages, measure again before building more. A whole city drawn with ray tracing is not the aim.
 
 ### Proposed quality profiles
 

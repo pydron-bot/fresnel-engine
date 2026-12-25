@@ -57,7 +57,7 @@ interface Flock { x: number; z: number; birds: Bird[]; up: boolean; clock: numbe
 interface Board { shop: Shop; thing: Thing; flat: boolean }
 
 const NEAR = 58;
-const UMBRELLAS = [0x1d2230, 0x1d2230, 0x7a2430, 0x24507a, 0x2f6b4a, 0xd8a62a, 0xc94f7a, 0xf0efe8] as const;
+const UMBRELLAS = [0x1b2230, 0x252d3c, 0x5b232e, 0x1e3f5c, 0x264c3a, 0x6b562e, 0x3d3848, 0x8c8a86] as const;
 const COATS = [0x8d949c, 0x747c86, 0xa9aeb4, 0x5f666e, 0xd8d6d0, 0x8a6f5c] as const;
 /** Rain hard enough for an umbrella, 0..1. */
 const WET = 0.22;

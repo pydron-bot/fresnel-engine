@@ -53,6 +53,16 @@ describe('Sidewalk/Crosswalk Graph, CityMood & Pedestrian Combat AI', () => {
     expect(mood.densityAt(50, 0)).toBeLessThan(nightArts);
   });
 
+  it('spreads the first people out when asked, and only then uses the dice for it', () => {
+    const graph = RoadGraph.createGrid({ cols: 4, rows: 4, spacing: 64, roadWidth: 16 });
+    const nearest = (spread: boolean) => {
+      const p = new SidewalkCrowdSim(graph, 60, { seed: 2026, spread }).pedestrians;
+      return Math.min(...p.flatMap((a, i) => p.slice(i + 1).map((b) => Math.hypot(a.x - b.x, a.z - b.z))));
+    };
+    expect(nearest(true)).toBeGreaterThan(2);
+    expect(nearest(false)).toBeLessThan(2);
+  });
+
   it('simulates fighter punches, armed civilian shooting + weapon drops, car-dodge leaps, and 100 HP knockdowns', () => {
     const graph = RoadGraph.createGrid({ cols: 3, rows: 3, spacing: 64, roadWidth: 16 });
     const sim = new SidewalkCrowdSim(graph, 24, { seed: 2026 });

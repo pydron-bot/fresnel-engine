@@ -33,7 +33,7 @@ import { Passage } from './travel/passage';
 import { roomForTwo } from './travel/room';
 import type { Arrival } from './travel/carry';
 import { deckAsMade, deckMoved } from './travel/deck';
-import { COME_IN_AT } from './travel/stretch';
+import { comeInAt } from './travel/stretch';
 import { CURBSIDE_STANDALONE } from './curbsideRelease';
 import { fillHomeScreen } from '../../src/offline';
 
@@ -134,11 +134,11 @@ function letGo(): void {
 }
 
 /** By road, from `at` on this map's road (`RoadAhead.go`). */
-function go(to: string, at: Gate): boolean {
+function go(to: string, at: Gate, d: number): boolean {
   if (switching) return true;
   const place = next;
   if (!now || !place?.ready || place.map !== to) return false;
-  const gate = place.session!.gate(now.map, COME_IN_AT);
+  const gate = place.session!.gate(now.map, comeInAt(d));
   // The roads have to run the same way: the car, the cars round it and the camera go over as they are.
   if (!gate || gate.dx * at.dx + gate.dz * at.dz < 0.999) return false;
   switching = true;
