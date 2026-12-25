@@ -14,7 +14,7 @@ export default defineConfig({
         name: 'Storm Rescue',
         short_name: 'Storm Rescue',
         description: 'Take the lifeboat out into a rising storm and bring everyone home.',
-        id: './',
+        id: '/fresnel-engine/storm-rescue/', // its own path at the address: './' would be the address's root, shared with every game there
         start_url: './',
         scope: './',
         display: 'fullscreen',

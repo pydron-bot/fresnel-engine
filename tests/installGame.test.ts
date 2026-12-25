@@ -144,7 +144,7 @@ function jpeg(width: number, height: number): Uint8Array {
 describe('the manifest', () => {
   const icon = (src: string, sizes: string, purpose = 'any') => ({ src, sizes, type: 'image/png', purpose });
   const whole = {
-    name: 'My Game', short_name: 'My Game', description: 'A game.', id: './', start_url: './', scope: './', display: 'fullscreen', orientation: 'landscape', background_color: '#101820', theme_color: '#101820',
+    name: 'My Game', short_name: 'My Game', description: 'A game.', id: '/my-game/', start_url: './', scope: './', display: 'fullscreen', orientation: 'landscape', background_color: '#101820', theme_color: '#101820',
     icons: [icon('./180.png', '180x180'), icon('./192.png', '192x192'), icon('./512.png', '512x512'), icon('./mask.png', '512x512', 'maskable')],
     screenshots: [{ src: './shots/wide.jpg', sizes: '1280x720', type: 'image/jpeg', form_factor: 'wide' }],
   };
@@ -160,6 +160,8 @@ describe('the manifest', () => {
   it('is whole, or says what is missing', () => {
     expect(problems({})).toBe('');
     expect(problems({ id: undefined })).toBe('no id');
+    for (const id of ['./', '.', '../']) expect(problems({ id })).toMatch(/root of the address/);
+    for (const id of ['/', '/games/one/', 'one', 'https://example.com/one']) expect(problems({ id })).toBe('');
     expect(problems({ display: 'browser' })).toMatch(/opens in a browser tab/);
     expect(problems({ short_name: 'A very long name' })).toMatch(/12 letters/);
     expect(problems({ icons: whole.icons.slice(0, 3) })).toMatch(/maskable/);

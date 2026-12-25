@@ -1,5 +1,7 @@
 /* The title: the game goes by behind, the menu stands on the left like signs on a gantry. */
 #title.ui-overlay {
+  --signs-left: max(4vw, calc(var(--safe-l) + 1rem));
+  --signs-width: 24rem;
   z-index: 45;
   display: block;
   padding: 0;
@@ -29,9 +31,9 @@
 
 .title-main {
   position: absolute;
-  left: max(4vw, calc(var(--safe-l) + 1rem));
+  left: var(--signs-left);
   top: 50%;
-  width: 24rem;
+  width: var(--signs-width);
   max-width: calc(100% - 2rem - var(--safe-l) - var(--safe-r));
   max-height: calc(100% - max(0.6rem, var(--safe-t)) - max(0.6rem, var(--safe-b)));
   display: flex;
@@ -211,16 +213,24 @@
 .a2hs-text > b { display: block; font: 800 var(--t-lg) / 1 var(--display-font); }
 .a2hs-close { flex: none; width: 44px; height: 44px; padding: 12px; border: 0; color: inherit; background: none; cursor: pointer; }
 
-/* Beside the signs, not over them, and above the version. */
+/* Beside the signs, not over them, whatever a notch takes from the sides, and above the version. */
 @media (min-aspect-ratio: 1/1) {
-  .a2hs { left: auto; right: max(0.8rem, var(--safe-r)); bottom: calc(max(0.1rem, var(--safe-b)) + 3.1rem); max-width: min(30rem, 47vw); transform: none; }
+  .a2hs {
+    --edge: max(0.8rem, var(--safe-r));
+    left: auto;
+    right: var(--edge);
+    bottom: calc(max(0.1rem, var(--safe-b)) + 3.1rem);
+    max-width: min(30rem, calc(100% - var(--signs-left) - var(--signs-width) - 0.6rem - var(--edge)));
+    transform: none;
+  }
 }
 
 /* On its side a phone is short: the name gives up its height first, then the lines under the modes. */
 @media (max-height: 30rem) {
   .wordmark { font-size: min(5.2rem, 19vh); }
   .title-kerb { width: min(17.6rem, 64vh); height: 0.4rem; margin: 0.2rem 0 var(--s-1); }
-  .title-main { gap: 0.35rem; width: min(24rem, 50vw); }
+  #title.ui-overlay { --signs-width: min(24rem, 50vw); }
+  .title-main { gap: 0.35rem; }
   .title-play { min-height: 2.95rem; }
   .title-play b { font-size: var(--t-xl); }
   .title-mode small,

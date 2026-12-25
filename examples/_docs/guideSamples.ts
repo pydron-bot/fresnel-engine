@@ -990,7 +990,8 @@ export function offlinePlugin(version: string): OfflineAppPlugin {
     version,
     manifest: {
       name: 'My Game', short_name: 'My Game', description: 'What you do in it.',
-      id: './', start_url: './', scope: './', // never change these once somebody has installed the game
+      id: '/my-game/', // its path at your address
+      start_url: './', scope: './', // never change these three once somebody has installed the game
       display: 'fullscreen', orientation: 'landscape',
       background_color: '#0b1a26', theme_color: '#0b1a26', // the first colour the page draws
       icons: [

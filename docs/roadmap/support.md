@@ -43,15 +43,15 @@ The file holds the browser, GPU, screen size, page address, quality tier, timing
 | How fast and how exact the two physics solvers are | By hand: `npm run bench:physics` | One build machine, not a phone. [Figures](physics-world.md#the-comparison) |
 | People find a way over a tiled floor exactly when there is one, walk round each other, see, hear, remember, hide and decide, and all of it repeats to the bit | Checked: `npm test`, [without a renderer](../../tests/navigation.test.ts) | One kind of processor. No page shows it yet. [Limits and cost](navigation.md) |
 | What traffic, people, police and DMS characters cost the processor, by system | By hand: `npm run bench:sim` | One build machine, nothing drawn. [Figures](simulation-cost.md) compare two versions, not phones. |
-| Curbside, TETHER and Storm Rescue are whole apps: manifest, icons of the size they say, screenshots and iPhone tags. Installed side by side at one address, each starts without a network and draws, and none asks another server for anything | Checked: `npm run test:pwa` ([the checklist](../GUIDE.md#14-publish-a-game-that-plays-offline)) | Chromium on both renderers, after a restart of the browser. |
+| Curbside, TETHER and Storm Rescue are whole apps: manifest, icons of the size they say, screenshots and iPhone tags. Stored side by side at one address, each starts without a network and draws, and none asks another server for anything | Checked: `npm run test:pwa` ([the checklist](../GUIDE.md#14-publish-a-game-that-plays-offline)) | Chromium on both renderers, after a restart of the browser. |
 | An offline edition opens the newest downloaded release at the next launch, and a window that is already open keeps its own files. A first download that broke off goes on, a file the browser cleared is fetched again, and a full disk is said plainly | Checked: `npm run test:offline:update` and `npm run test:external` | Tiny releases around the real worker, and Storm Rescue with two releases, in Chromium. |
-| Each game offers its installation the way this browser does it, until it is installed or dismissed | Checked: [unit tests](../../tests/installGame.test.ts) | Browsers are told apart by the names they give themselves. |
+| Each game offers its installation the way this browser does it, until it is installed or dismissed. Its card covers no button, on a small iPhone or beside a notch | Checked: [unit tests](../../tests/installGame.test.ts), the card by `npm run test:pwa` | Browsers are told apart by the names they give themselves. The iPhone's window and notch are Chromium's imitation. |
 | Curbside and TETHER play offline: driving, road editing and a match against bots | Checked: `npm run test:curbside:offline`, `npm run test:tether:offline` | Chromium: Curbside on WebGPU, TETHER on WebGL 2. |
 | The original Curbside updates to this one in place, offline too, with its saves | Checked: `npm run test:curbside:upgrade`, from the original 0.74.2 | Chromium, WebGPU. The original site is still the one in use. |
 | A game built outside this repository, from the packed library, plays to the end on both renderers, plays offline, updates and rolls back with its checkpoint | Checked: `npm run test:external` ([what it does](external-game.md)) | Software rendering at 844×390. The game's own pilot sails it. Not on a device. |
 | Low Key, Northridge, Test Lake and Port Sterling: all three After Hours routes can be won and replayed. City, Low Key, Northridge and Test Lake: the landmark is in view at the start | Checked: `npm run test:curbside:regions`, `npm run test:curbside:landmarks` | WebGPU, `phone` tier. The check drives the first metres of a route, then is moved from gate to gate. |
 | Curbside's traffic never drives through the barriers of a closed road, and turns round before them | Checked: [unit tests](../../tests/curbsideBarriers.test.ts), every map with a closed road, and again with every road out closed | A minute of simulated traffic at each barrier, nothing drawn |
-| Opened from an iPhone's Home Screen, each of the three games fills the screen, upright and turned, starts with its own picture and opens without a network | The logic by [unit tests](../../tests/homeScreen.test.ts). iOS itself by hand, in the simulator of an iPhone 16 with iOS 26: added with Share, opened upright and sideways, and again with the network off | Not on an iPhone. The simulator often takes the graphics away, so there only Storm Rescue got to its title offline; Curbside and TETHER opened from their stored files. No check in CI opens a Home Screen app. |
+| Opened from an iPhone's Home Screen, each of the three games fills the screen, upright and turned, starts with its own picture and opens without a network | The logic by [unit tests](../../tests/homeScreen.test.ts). iOS itself by hand, in the simulator of an iPhone 16 with iOS 26: added with Share, opened upright and sideways, and again with the network off | Not on an iPhone. The simulator often takes the graphics away, so offline only Storm Rescue and TETHER got to their titles there; Curbside's page opened from its stored files and lost the graphics. No check in CI opens a Home Screen app. |
 | Sound starts on touch, and stops for pause and mute | Checked: `npm run test:curbside:sound` | Reads the signal, never listens. How it sounds, and any phone, need a person. |
 | Sound stops in the background and comes back after it or a phone call | Checked: `npm run test:curbside:phone`, `npm run test:tether:phone` (background). The interruption itself is only in [unit tests](../../tests/audioInterruption.test.ts). | A real call on an iPhone has not been tried |
 | Curbside's music is in key, evenly loud, unclipped and without gaps | Notes checked: [unit tests](../../tests/curbsideMusic.test.ts). Sound by hand: `npm run test:curbside:music` | Nobody has judged it by ear yet, and its cost on a phone is not measured |
@@ -97,13 +97,17 @@ A [unit test](../../tests/apiSurface.test.ts) fails when a supported export goes
 
 Reading and writing the files is checked by unit tests. So is that [crossing world tiles](../../tests/worldLaps.test.ts) gives back every geometry, material, texture and body on each lap, and that a [Director take](../../tests/directorPlayback.test.ts) looks the same at any frame rate. The browser checks run Chromium on WebGL 2, and WebGPU for Director and the campaign. Add `-- --webgpu` to a Scenes or Worlds check to run it on WebGPU by hand.
 
+## Known
+
+- Curbside and TETHER have the same `id` in their manifests, the root of the address, since their first releases. Chrome and Edge take them for one app: with one installed, the other counts as installed too, and installing it replaces the first. Both have their own icon and storage on an iPhone. Giving one of them its own `id` cures it; whoever has that game installed keeps it and is offered it once more.
+
 ## Left to a person
 
 CI draws in software and listens to nothing. These need a device, or ears:
 
 - How the games sound, and whether sound comes back after a call, on a phone.
 - Speed, heat and battery over 15 minutes: [measure a device](#measure-a-device).
-- Installing to the home screen, and starting offline from there, on a real iPhone and on Android. %SIM%
+- Installing to the home screen, and starting offline from there, on a real iPhone and on Android.
 - Safari on anything. Every browser check here is Chromium.
 - Bay's tour on `high`, which is too slow to draw in software: `FRESNEL_GPU=1 npm run test:tour`. CI runs it on `phone`.
 

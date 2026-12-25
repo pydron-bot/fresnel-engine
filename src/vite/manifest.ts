@@ -37,6 +37,8 @@ export function manifestProblems(manifest: WebManifest, read: (path: string) => 
   const found: string[] = [];
   const text = (key: string): string => (typeof manifest[key] === 'string' ? (manifest[key] as string) : '');
   for (const key of ['name', 'short_name', 'description', 'id', 'start_url', 'scope', 'display', 'background_color', 'theme_color', 'orientation']) if (!text(key)) found.push(`no ${key}`);
+  // Browsers read `id` from the root of the address, not from the game's folder.
+  if (/^\.{1,2}(\/\.{0,2})*$/.test(text('id'))) found.push(`id “${text('id')}” is the root of the address: every game there that says so is one app. Give the game’s own path, such as “/my-game/”`);
   if (text('short_name').length > 12) found.push(`short_name “${text('short_name')}” is cut off under an icon: 12 letters at most`);
   if (text('display') && !/^(fullscreen|standalone|minimal-ui)$/.test(text('display'))) found.push(`display “${text('display')}” opens in a browser tab`);
   if (manifest.prefer_related_applications) found.push('prefer_related_applications keeps browsers from offering the game');

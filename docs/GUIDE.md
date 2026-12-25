@@ -167,7 +167,8 @@ export default defineConfig({
       version: pkg.version,
       manifest: {
         name: 'My Game', short_name: 'My Game', description: 'What you do in it.',
-        id: './', start_url: './', scope: './', // never change these once somebody has installed the game
+        id: '/my-game/', // its path at your address
+        start_url: './', scope: './', // never change these three once somebody has installed the game
         display: 'fullscreen', orientation: 'landscape',
         background_color: '#0b1a26', theme_color: '#0b1a26', // the first colour the page draws
         icons: [
@@ -232,6 +233,7 @@ offer.onChange(() => showInstall(offer.way, offer.suggest));
 |---|---|
 | `name`, `short_name` (12 letters at most), `description` | the install dialog and under the icon |
 | `id`, `start_url`, `scope`, and an address that stays | the same app after every release: change one and players have two |
+| An `id` that no other game at the address has: `/my-game/`, not `./`, which is the address's root whatever folder the game is in | two games side by side: with one `id`, installing the second replaces the first in Chrome and Edge |
 | `display: 'fullscreen'`, `orientation`, `viewport-fit=cover` in the page | no browser bars, the way round you want, and the corners of a phone |
 | `background_color`, `theme_color` as the first colour drawn | no flash at launch |
 | Icons of 192 and 512 pixels, and a `maskable` one of 512 with its picture in the middle 80% | Android, Windows, macOS |

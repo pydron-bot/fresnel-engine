@@ -60,7 +60,7 @@ npm run build     # typechecks, then writes dist/
 npm run preview
 ```
 
-Upload `dist/` to any static host with HTTPS. After the first visit the game starts without a network, and the title screen says how much it has stored. **Install** there opens the browser's dialog or shows the steps. Never change `id`, `start_url` or `scope` in `vite.config.ts`, nor the address: players would have two games.
+Upload `dist/` to any static host with HTTPS. After the first visit the game starts without a network, and the title screen says how much it has stored. **Install** there opens the browser's dialog or shows the steps. Never change `id`, `start_url` or `scope` in `vite.config.ts`, nor the address: players would have two games. A game of your own needs an `id` of its own, too.
 
 For a new release, raise `version` in `package.json`, build and upload over the old files. Players keep playing the release they have; the new one starts the next time they open the game. To roll back, upload the old build again.
 

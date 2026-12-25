@@ -1109,6 +1109,18 @@ body.watching .hud .squad-badge {
   color: var(--dim);
   font-size: 12px;
 }
+/* Beside the briefing, which is as wide as this above: never over its buttons, whatever a notch takes from the sides. */
+@media (orientation: landscape) and (max-height: 710px) {
+  #install-card:not([hidden]) {
+    --briefing: min(55vw, 460px);
+    width: min(300px, calc(100vw - var(--safe-l) - var(--briefing) - 10px - var(--safe-r)));
+  }
+}
+@media (orientation: landscape) and (max-width: 740px) {
+  #install-card:not([hidden]) {
+    --briefing: 60vw;
+  }
+}
 @media (max-height: 520px) {
   #install-card:not([hidden]) {
     bottom: max(14px, env(safe-area-inset-bottom));

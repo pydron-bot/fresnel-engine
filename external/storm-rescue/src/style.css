@@ -101,7 +101,10 @@ h1 { font-size: clamp(44px, 9vw, 104px); line-height: 0.95; } h2 { font-size: cl
 #load-text { color: var(--dim); font-size: 14px; }
 .panel footer span:empty { display: none; }
 .panel footer { display: flex; gap: 18px; font-size: 13px; color: var(--dim); min-height: 18px; }
-#install-card { position: absolute; right: calc(var(--r) + 6px); bottom: calc(var(--b) + 6px); display: flex; gap: 4px; align-items: start; width: min(330px, 38vw); padding: 12px 6px 14px 18px; border-radius: 18px; border: 1px solid var(--line); background: rgb(8 24 34 / 0.86); font-size: 14.5px; }
+/* The buttons and the lines under them keep beside the card. */
+.panel[data-panel='title'] { --install: min(330px, 38vw); }
+.panel[data-panel='title']:has(#install-card:not([hidden])) :is(nav, footer, .keys) { max-width: calc(100vw - var(--l) - 5vw - var(--install) - var(--r) - 16px); }
+#install-card { position: absolute; right: calc(var(--r) + 6px); bottom: calc(var(--b) + 6px); display: flex; gap: 4px; align-items: start; width: var(--install); padding: 12px 6px 14px 18px; border-radius: 18px; border: 1px solid var(--line); background: rgb(8 24 34 / 0.86); font-size: 14.5px; }
 #install-card div > b { font: 600 19px/1.2 var(--head); } #install-card p { margin-top: 4px; color: rgb(244 239 226 / 0.88); } #install-card p b { color: var(--oil); white-space: nowrap; }
 #install-close { flex: none; width: 44px; height: 44px; margin-top: -8px; padding: 12px; border: 0; background: none; } #install-close svg { display: block; }
 .keys { display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 13px; color: var(--dim); } kbd { display: inline-block; min-width: 24px; padding: 2px 6px; margin-right: 4px; border: 1px solid rgb(244 239 226 / 0.4); border-radius: 6px; font: 650 11px/1.4 var(--ui), sans-serif; text-align: center; }
@@ -153,6 +156,7 @@ body[data-device='touch'] #radio-face { width: 46px; height: 46px; border-radius
 @media (max-width: 760px) { #instruments { top: calc(var(--t) + 56px); bottom: auto; width: 150px; padding: 8px 10px; gap: 3px; } #aboard span { width: 26px; height: 26px; } }
 @media (orientation: portrait) and (max-width: 720px) {
   #install-card { top: calc(var(--t) + 10px); bottom: auto; left: calc(var(--l) + 6px); width: auto; }
+  .panel[data-panel='title']:has(#install-card:not([hidden])) :is(nav, footer, .keys) { max-width: none; }
   #compass { left: calc(50% - 18px); width: calc(100vw - 204px); max-width: 240px; }
   #objective { top: calc(var(--t) + 148px); max-width: 88vw; width: max-content; font-size: 14px; }
   #chart, body[data-device='touch'] #chart { width: 92px; height: 92px; }
