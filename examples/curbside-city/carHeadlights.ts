@@ -14,6 +14,8 @@ import { islandEnv } from './island/ubTsl';
 
 /** Over the ground, m. */
 const LAMP_HEIGHT = 0.72;
+/** The night (0 to 1) from which on the sky takes nothing away from them. */
+const DARK_OUT = 0.92;
 /** Below this much power left in the city, high beams come on by themselves. */
 const DARK = 0.6;
 
@@ -157,8 +159,8 @@ export class CarHeadlights {
   end(dt: number, air: HeadlightAir): void {
     const shining = this.slots.end(dt);
     const glow = worldLight.cityGlow.value as number;
-    // Brighter to eyes used to the dark.
-    worldLight.headlightGain.value = 1.35 + 1.55 * (1 - glow);
+    // Brighter to eyes used to the dark, and little against a sky that still has light in it.
+    worldLight.headlightGain.value = (1.35 + 1.55 * (1 - glow)) * Math.min(1, this.night / DARK_OUT) ** 2;
     this.shadow.on = this.lit && this.night > 0.15;
     this.cones.update(this.slots, shining > 0 ? headlightCars(this.tier) : 0, { night: this.night, cityGlow: glow, ...air });
   }

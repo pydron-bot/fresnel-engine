@@ -119,6 +119,14 @@ describe('the cars’ headlights', () => {
     lights.dispose();
   });
 
+  it('are faint while the sky still has light in it, and full once it is dark', () => {
+    const lights = new CarHeadlights(new THREE.Scene());
+    const gain = (night: number): number => (frame(lights, night, 1), worldLight.headlightGain.value as number);
+    expect(gain(0.62)).toBeLessThan(gain(1) / 2);
+    expect(gain(0.92)).toBeCloseTo(gain(1), 6);
+    lights.dispose();
+  });
+
   it('throw shadows from the player’s on high, not on a phone', () => {
     const lights = new CarHeadlights(new THREE.Scene());
     lights.setTier('high');
