@@ -299,23 +299,23 @@ export class LensFlares implements LateLayer {
     m.fragmentNode = Fn(() => {
       const i = int(uv().x.mul(this.slots)).toVar();
       const aim = aims.element(i).toVar(), way = ways.element(i).toVar();
-      const spread = vec2(aim.w.div(this.uAspect), aim.w).toVar();
-      const open = float(0).toVar(), looked = float(0).toVar();
+      // Past the picture's edge there is nothing to look at: the edge nearest to it answers, over a wider piece.
+      const past = max(max(aim.x.sub(1), aim.x.negate()), max(aim.y.sub(1), aim.y.negate())).max(0);
+      const round = aim.w.add(past.mul(0.25)).toVar();
+      const spread = vec2(round.div(this.uAspect), round).toVar();
+      const middle = clamp(aim.xy, spread, vec2(1).sub(spread)).toVar();
+      const open = float(0).toVar();
       for (const [x, y] of LOOKS) {
-        const at = aim.xy.add(vec2(x, y).mul(spread)).toVar();
-        const inside = step(0, at.x).mul(step(at.x, 1)).mul(step(0, at.y)).mul(step(at.y, 1)).toVar();
+        const at = middle.add(vec2(x, y).mul(spread));
         const z = perspectiveDepthToViewZ(this.sceneDepth.sample(clamp(at, 0.0005, 0.9995)).r, this.uNear, this.uFar).negate();
         // (Written so that a depth of exactly 1, the sky, is in sight whatever the division makes of it.)
-        open.addAssign(select(z.lessThan(aim.z), float(0), inside));
-        looked.addAssign(inside);
+        open.addAssign(select(z.lessThan(aim.z), float(0), float(1)));
       }
-      let seen: N = open.div(max(looked, 1));
+      let seen: N = open.div(LOOKS.length);
       if (sky) seen = seen.mul(select(aim.z.greaterThanEqual(this.uFar.mul(SKY * 0.999)), clamp(sky(normalize(way.xyz.add(vec3(0, 1e-5, 0)))), 0, 1), float(1)));
       // A light that has just come starts from nothing, whatever its pixel held (its share is written 1 … 2).
       const fresh = step(1, way.w);
-      // Out of the picture there is nothing to look at: it keeps what it was.
-      const take = select(looked.lessThan(0.5), fresh, max(way.w, 0).min(1));
-      return vec4(vec3(clamp(seen, 0, 1).mul(mix(float(1), way.w.sub(1), fresh))), take);
+      return vec4(vec3(clamp(seen, 0, 1).mul(mix(float(1), way.w.sub(1), fresh))), clamp(way.w, 0, 1));
     })();
   }
 

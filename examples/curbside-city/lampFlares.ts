@@ -14,7 +14,8 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 /** Curbside's own, from the engine's: small and quick, for a car's length in front of you. */
 export const CURBSIDE_FLARES = {
-  sun: FLARES.sun,
+  /** Never lower than 24° here (its light is held there), so mostly just over the top of a driver's picture: it glares from there too. */
+  sun: { ...FLARES.sun, edge: 0.5 },
   headlight: FLARES.headlight,
   /** A car's red and blue: they flash, so a glow and no more. */
   siren: { ...FLARES.lamp, size: 0.13, glow: 0.16, core: 0.5, rays: 0.04, half: 26, reach: 110, radius: 0.25, clear: 0.9, above: [14, 34] },
