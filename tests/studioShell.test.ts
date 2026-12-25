@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import {
   DriveTest,
+  movedPositions,
   duplicate,
   nodes,
   provingGround,
@@ -10,8 +11,25 @@ import {
   carAt,
 } from '../examples/studio/shell/document';
 import { emptyTile } from '../src/experimental/worldTiles';
-import { encodeScene } from '../src/experimental/scene';
+import { worldMatrix } from '../src/experimental/hierarchy';
+import { box, encodeScene } from '../src/experimental/scene';
 import { GameProject, MemoryProjectBackend, ProjectStore } from '../src/experimental/projectStore';
+
+it('previews and applies a world-space move through a rotated, scaled parent exactly once', () => {
+  const parent = box('group'), child = box('wheel');
+  parent.rotation = [0, Math.SQRT1_2, 0, Math.SQRT1_2];
+  parent.scale = [2, 1, 2];
+  child.parent = parent.id;
+  const doc = { version: 1 as const, nodes: [parent, child] };
+  const start = worldMatrix(doc, child.id).elements;
+  const preview = movedPositions(doc, new Set([child.id]), 1, 0);
+  expect(worldMatrix(doc, child.id).elements).toEqual(start);
+  child.position = preview[0].position;
+  const end = worldMatrix(doc, child.id).elements;
+  expect(end[12] - start[12]).toBeCloseTo(1);
+  expect(end[14] - start[14]).toBeCloseTo(0);
+  expect(movedPositions(doc, new Set([child.id, parent.id]), 1, 0).map(({ n }) => n.id)).toEqual([parent.id]);
+});
 
 it('runs the real preset on a detached test drive', () => {
   const doc = provingGround(),

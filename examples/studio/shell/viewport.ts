@@ -8,7 +8,7 @@ import { inspectFrame } from '../../../tools/editor/inspector';
 import { LiveObjects, PlaySession } from '../../../tools/editor/play';
 import { ModelCatalog } from '../../../tools/editor/models';
 import { WorldView } from '../../../tools/editor/worldView';
-import { DriveTest, nodes, subtree, label, type Layout, type Item } from './document';
+import { DriveTest, movedPositions, nodes, subtree, label, type Layout, type Item } from './document';
 import { speed } from '../../../src/physics/arcadeVehicle';
 
 type Log = (message: string, id?: string, level?: 'error' | 'warning' | 'info') => void;
@@ -165,8 +165,8 @@ export async function viewport(
       if (!gesture?.moving || gesture.pointer !== e.pointerId) return;
       const delta = ground(e)?.sub(gesture.origin);
       if (!delta) return;
-      for (const n of nodes(doc))
-        if (n.parent === null && selected.has(n.id)) objects.get(n.id)?.position.fromArray(n.position).add(delta);
+      for (const { n, position } of movedPositions(doc, selected, delta.x, delta.z))
+        objects.get(n.id)?.position.fromArray(position);
       highlight();
     },
     { signal },

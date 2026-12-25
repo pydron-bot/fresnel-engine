@@ -150,8 +150,16 @@ export class StudioSync {
     const links = await this.links();
     const doc = documentOf(project.manifest, link.doc)!;
     const decide = (packed: Awaited<ReturnType<StudioSync['pack']>>) => {
-      if (!sameWork(link.identity, packed.identity)) return 'other work';
       if (packed.hash === link.hash || packed.hash === doc.hash) return 'same';
+      const old = link.identity.parts, next = packed.identity.parts;
+      // Clearing a scene or starting an unrelated campaign can reuse the same slot and title.
+      // Let the author decide whether these drafts should replace the original.
+      if (old?.length && next) {
+        if (!next.length && (doc.kind === 'scene' || doc.kind === 'world')) return 'conflict';
+        if (doc.kind === 'campaign' && link.identity.key === packed.identity.key && !next.some((id) => old.includes(id)))
+          return 'conflict';
+      }
+      if (!sameWork(link.identity, packed.identity)) return 'other work';
       return doc.hash === link.hash ? 'taken' : 'conflict';
     };
     const found: { state: ReturnType<typeof decide>; packed: Awaited<ReturnType<StudioSync['pack']>> }[] = [];

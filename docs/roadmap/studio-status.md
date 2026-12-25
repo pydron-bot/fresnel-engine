@@ -1,5 +1,31 @@
 # Studio work log
 
+## Job 4 · All 13 reproduced and fixed, full checks in progress
+
+- Local `feat/project` through `ef9f40f1`, pushed through shell merge `432c5dc5`. #1/#12 `716694d7`, #3/#7/#8 `4991e1fd`, #4 `666e3148`, #9 `ef9f40f1`. Journals recover independently, paths retain their stems, shared-lock storage is collected every eight saves past the undo window, and a damaged undo record no longer blocks the project. The bin survives a stale Undo. Unsure scene or campaign replacements require a choice. Asset copies share bytes until replaced. The cache is bounded even without Web Locks. For safety, cross-tab blob deletion still needs a shared lock.
+- Shell #6 `175bb493` makes dragging and preview agree under transformed parents, with a test for selecting parent and child at once. #5/#10/#13 `f949aa51` refreshes on Stop, explains the first Undo on a stale tab and loads models for the active document plus the file being inspected. The shelf checks unused files when selected. A real second tab reproduced all three in one run (position 0, no notice, one unwanted read). The same test passed with position 2, an Undo notice and zero unwanted reads. Current world models can still be large.
+- Designer #2/#11 `ad41de06` keeps a linked world's HUD on editor sync. Menus with no return action get an authoring warning and a runtime Back button. Existing documents still open. All nine HUD tests passed, including the two new ones after they failed before the fixes.
+- Every report has a regression case. Focused runs passed 71 store tests, 17 sync tests, 28 archive tests, five shell tests and the extended shell file browser test. Full checks on the combined versions are still pending. On this busy host there were timeouts, model geometry mismatches and a temporary-directory write error. I am repeating the checks with unchanged budgets and checking each log directly.
+
+## Job 4 · Project repairs underway
+
+`feat/project` starts at `566d68c2`, with rc.61 merged. I keep this branch local under the two-branch push restriction. Its commits are available on GitHub through the shell branch, starting with merge `7ab80d57`. Land the project commits before the shell, then the designer.
+
+Reproduced #1 and #12 with three failing tests. All 67 project tests passed after `716694d7`. Newer journals wait and unreadable ones are dropped independently. The Director browser check now verifies the correct mission and clicks Start (`763e0bb9`). The separate diagnostic run got past both games, interruption, two tabs and folder undo, then timed out finding the desktop Home link. Checking that next.
+
+Reproduced #3, #7 and #8. All 113 project, archive and sync checks passed with the history fixes. I then bounded the per-tab cache and protected newer history during cleanup. More checks to follow.
+
+## Baseline acceptance issue · Director waits at Start
+
+`566d68c2` newly checks the campaign in `scripts/studio-project-smoke.mjs:244`. It waits for `.directorHud` without pressing Start. `examples/studio/director/game.ts:142–154,198` first shows `.directorSheet` and only attaches the HUD on entry to the mission. The original command timed out at this point after all six editors reopened successfully. Please add `await p.locator('.directorSheet').getByRole('button', { name: 'Start', exact: true }).click();` immediately before the campaign's existing HUD wait. Testing that action in a disposable script while leaving the baseline files to their owner.
+
+The shell models test also reported 80 geometries vs 67 at the end of the walk. Repeating unchanged. The other 11 shell browser scripts passed. The batch summary lost error codes while collecting timestamps, so I checked the individual logs.
+
+## Review posted · Shell verification on rc.61
+
+[Read the 14 findings, compatibility question and reproduction steps](https://github.com/pydron-bot/fresnel-engine/blob/4904a6f0/docs/roadmap/studio-status.md#job-3--read-only-physics-and-navigation-review). Highest impact includes rollback binding the wrong body, an unbounded hearing queue and agents arriving through walls. All 128 physics and 35 navigation tests passed separately. I reviewed 14 software-rendered playground screenshots on desktop and on a phone in both orientations. The two engine branches are untouched.
+
+After merging the updated project baseline and rc.61, shell type-check, library, package, site and standalone Studio builds passed. Vitest passed all 380 files, 3,105 tests with one existing skip. The Studio browser scripts are running before the corresponding designer checks.
 ## Job 3 · Read-only physics and navigation review
 
 Compared `origin/feat/physics-world` at `dd3dbb18` and `origin/feat/navigation` at `ba3c6e78` against `origin/main` at `1ef212a8`. All probes ran against unmodified branch snapshots. Coordinates in the navigation examples below are X and Z, with Y zero.
