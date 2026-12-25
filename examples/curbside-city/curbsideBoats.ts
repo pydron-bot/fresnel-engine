@@ -35,8 +35,8 @@ const HURT = 0.35;
 /** Room for this many of a kind. */
 const MOST = 8;
 
-/** `wants`: it is after them now, not on its way home. `left`: seconds it still has to find them, before it has once. */
-interface Caller { crew: Helmsman; look: number; held: number; wants: boolean; left: number }
+/** `wants`: it is after them now, not on its way home. `left`: seconds it still has to find them, before it has once. `last`: seconds it goes on straight at them, once it could. */
+interface Caller { crew: Helmsman; look: number; held: number; wants: boolean; left: number; last: number }
 interface Afloat { x: number; z: number; speed: number }
 /** How far one is seen from the launch, over open water, m. */
 const IN_SIGHT = 120;
@@ -365,7 +365,7 @@ export class CurbsideBoats {
       // Past where one would see it appear, or as far off as that can be here.
       const from = this.launchSpot(who, Math.min(this.o.range + 10, 320));
       if (!from) return [null, false];
-      c = { crew: new Helmsman(fleet.add(kind, from.x, from.z, Math.atan2(who.x - from.x, who.z - from.z)), [], 1, false), look: 0, held: 0, wants: true, left: SENT };
+      c = { crew: new Helmsman(fleet.add(kind, from.x, from.z, Math.atan2(who.x - from.x, who.z - from.z)), [], 1, false), look: 0, held: 0, wants: true, left: SENT, last: 0 };
       this.crews.push(c.crew);
     }
     const b = c.crew.boat, p = b.hull.position;
@@ -388,8 +388,12 @@ export class CurbsideBoats {
     }
     const d = Math.hypot(who.x - p.x, who.z - p.z);
     c.left = d < IN_SIGHT ? 0 : c.left - dt;
+    c.last -= dt;
     if ((c.look -= dt) <= 0) {
-      const at = { x: who.x, z: who.z }, near = d < 60 && harbour.straight(p.x, p.z, at.x, at.z);
+      const at = { x: who.x, z: who.z };
+      if (d < 60 && harbour.straight(p.x, p.z, at.x, at.z)) c.last = 10;
+      // The last lengths may be shallow, or along a pier: turning back there it would go to and fro for ever.
+      const near = c.last > 9.9 || (c.last > 0 && d < 30);
       c.look = near ? 0.4 : 1.6;
       if (near) c.crew.follow([at]);
       else {

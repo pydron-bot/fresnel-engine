@@ -177,8 +177,8 @@ it('one star taken with the launch’s own boat lasts until the police get there
   expect(p.sees(at.x, at.z)).toBe(false);
 });
 
-it('comes round the pier between them', () => {
-  for (const [id, x, z] of [['lowkey', 148, -138], ['sterling', -260, 31], ['sterling', 234, -24], ['palmera', 328, -69], ['palmera', 298, -70]] as const) {
+it('comes round the pier between them, and up to a boat that ran aground', () => {
+  for (const [id, x, z] of [['lowkey', 148, -138], ['sterling', -260, 31], ['sterling', 234, -24], ['palmera', 328, -69], ['palmera', 298, -70], ['lowkey', 80, -121], ['sterling', -363, -61]] as const) {
     const p = place(id), b = p.fleet.add('speedboat', x, z, 0.7);
     p.board(b);
     let caught = false;

@@ -214,10 +214,10 @@ export class Harbour {
   /** Whether a boat gets from one place to another in a straight line. */
   straight(x: number, z: number, tx: number, tz: number): boolean {
     const n = Math.ceil(Math.hypot(tx - x, tz - z) / 2);
-    // The ends are where boats are already, alongside something perhaps.
+    // The ends are where boats are already, alongside something or aground perhaps.
     for (let i = 1; i < n; i++) {
       const px = x + ((tx - x) * i) / n, pz = z + ((tz - z) * i) / n, near = Math.min(i, n - i) * 2;
-      if (this.input.sea.depthAt(px, pz) < 0.9 || this.walls.resolveCircle(px, pz, Math.min(HALF_BEAM, near)).hit) return false;
+      if ((near > 14 && this.input.sea.depthAt(px, pz) < 0.9) || this.walls.resolveCircle(px, pz, Math.min(HALF_BEAM, near)).hit) return false;
     }
     return true;
   }
@@ -419,14 +419,16 @@ export class Helmsman {
     let off = course, slow = 1, giving = false;
     for (const o of fleet.boats) {
       if (o === boat || o === this.after) continue;
-      const ox = o.hull.position.x - h.position.x, oz = o.hull.position.z - h.position.z, room = (o.spec.hull.length + boat.spec.hull.length) / 2 + 5;
+      const ox = o.hull.position.x - h.position.x, oz = o.hull.position.z - h.position.z;
+      // One that lies still it can pass close by, and sees to it later.
+      const lies = Math.hypot(o.hull.velocity.x, o.hull.velocity.z) < 0.6, room = lies ? (o.spec.hull.length + boat.spec.hull.beam) / 2 + 2 : (o.spec.hull.length + boat.spec.hull.length) / 2 + 5, soon = lies ? 3.5 : AHEAD;
       // When and how near the two will pass if both go on like this.
       const vx = o.hull.velocity.x - h.velocity.x, vz = o.hull.velocity.z - h.velocity.z, vv = vx * vx + vz * vz, when = vv > 0.05 ? Math.max(0, -(ox * vx + oz * vz) / vv) : Math.hypot(ox, oz) < room ? 0 : AHEAD;
-      if (when >= AHEAD || Math.hypot(ox + vx * when, oz + vz * when) > room) continue;
+      if (when >= soon || Math.hypot(ox + vx * when, oz + vz * when) > room) continue;
       const side = wrap(Math.atan2(ox, oz) - h.yaw);
       if (Math.abs(side) > 1.9) continue;
       // To starboard, as the rule of the road has it, unless it already lies well to that side.
-      const hurry = 1 - when / AHEAD;
+      const hurry = 1 - when / soon;
       giving = true;
       off = (side < -0.7 ? 1 : -1) * (0.5 + 0.8 * hurry);
       slow = Math.min(slow, 1 - 0.6 * hurry);
