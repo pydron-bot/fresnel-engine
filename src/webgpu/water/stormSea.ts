@@ -21,6 +21,7 @@ import {
   cameraPosition, clamp, cos, dot, exp, float, floor, Fn, fract, frontFacing, If, length, max, min, mix, normalize, positionGeometry, pow, reflect, select, sin,
   smoothstep, sqrt, texture, uniform, uniformArray, varying, vec2, vec3, vec4,
 } from 'three/tsl';
+import { allAtOnce, type Steps } from '../../core/steps';
 import { fxHash } from '../core/shaderfx';
 import { tileFbm } from '../core/tex';
 import { rainRippleSlope } from './ripples';
@@ -234,6 +235,12 @@ interface Wave {
   storm: number;
 }
 
+/** The baked coast map shared by the CPU sampler and the GPU shader. */
+interface EncodedCoast {
+  coast: Float32Array;
+  coastTexture: THREE.DataTexture;
+}
+
 export class StormSea {
   readonly level: number;
   readonly waves: readonly Wave[];
@@ -302,7 +309,8 @@ export class StormSea {
   private lampPos: THREE.Vector4[] = [];
   private lampColor: THREE.Vector4[] = [];
 
-  constructor(opts: StormSeaOptions = {}) {
+  constructor(opts?: StormSeaOptions);
+  constructor(opts: StormSeaOptions = {}, encoded?: EncodedCoast) {
     this.level = opts.level ?? 0;
     this.steepness = THREE.MathUtils.clamp(opts.steepness ?? 0.72, 0, 1);
     this._waveScale = Math.max(0, opts.waveScale ?? 1);
@@ -320,32 +328,56 @@ export class StormSea {
     });
     this.coastSize = opts.coastSize ?? 1400;
     this.res = opts.coastResolution ?? 256;
-    const n = this.res;
-    this.coast = new Float32Array(n * n * 2);
+    const baked = encoded ?? allAtOnce(StormSea.encodeCoast(opts, this.coastSize, this.res, Infinity));
+    this.coast = baked.coast;
+    this.coastTexture = baked.coastTexture;
+  }
+
+  /** Build a StormSea in steps of about `sliceMs` ms so baking a large coast map never stalls a running frame. */
+  static *buildSteps(opts: StormSeaOptions = {}, sliceMs = 4): Steps<StormSea> {
+    const coastSize = opts.coastSize ?? 1400;
+    const res = opts.coastResolution ?? 256;
+    const baked = yield* StormSea.encodeCoast(opts, coastSize, res, sliceMs);
+    return new (StormSea as unknown as new (opts: StormSeaOptions, encoded: EncodedCoast) => StormSea)(opts, baked);
+  }
+
+  private static *encodeCoast(opts: StormSeaOptions, coastSize: number, n: number, sliceMs: number): Steps<EncodedCoast> {
+    const now = () => (typeof performance !== 'undefined' ? performance.now() : 0);
+    let since = now();
+    const coast = new Float32Array(n * n * 2);
     const half = new Uint16Array(n * n * 4);
-    const cell = this.coastSize / n;
+    const cell = coastSize / n;
     for (let j = 0; j < n; j++) {
       for (let i = 0; i < n; i++) {
-        const x = (i + 0.5) * cell - this.coastSize / 2;
-        const z = (j + 0.5) * cell - this.coastSize / 2;
+        const x = (i + 0.5) * cell - coastSize / 2;
+        const z = (j + 0.5) * cell - coastSize / 2;
         const depth = opts.depthAt ? THREE.MathUtils.clamp(opts.depthAt(x, z), -8, MAX_DEPTH) : MAX_DEPTH;
         const shelter = opts.shelterAt ? THREE.MathUtils.clamp(opts.shelterAt(x, z), 0, 1) : 1;
         const collar = opts.collarAt ? THREE.MathUtils.clamp(opts.collarAt(x, z), 0, 1) : 0;
         const deck = opts.deckMaskAt ? THREE.MathUtils.clamp(opts.deckMaskAt(x, z), 0, 1) : 1;
         const o = j * n + i;
-        this.coast[o * 2] = depth;
-        this.coast[o * 2 + 1] = shelter;
+        coast[o * 2] = depth;
+        coast[o * 2 + 1] = shelter;
         half[o * 4] = THREE.DataUtils.toHalfFloat(depth);
         half[o * 4 + 1] = THREE.DataUtils.toHalfFloat(shelter);
         half[o * 4 + 2] = THREE.DataUtils.toHalfFloat(collar);
         half[o * 4 + 3] = THREE.DataUtils.toHalfFloat(deck);
+        if ((i & 31) === 31 && now() - since >= sliceMs) {
+          yield 'sea: coast';
+          since = now();
+        }
+      }
+      if (now() - since >= sliceMs) {
+        yield 'sea: coast';
+        since = now();
       }
     }
     // Half floats filter linearly everywhere; 32-bit ones need an optional feature on both backends.
-    this.coastTexture = new THREE.DataTexture(half, n, n, THREE.RGBAFormat, THREE.HalfFloatType);
-    this.coastTexture.name = 'sea: coast';
-    this.coastTexture.minFilter = this.coastTexture.magFilter = THREE.LinearFilter;
-    this.coastTexture.needsUpdate = true;
+    const coastTexture = new THREE.DataTexture(half, n, n, THREE.RGBAFormat, THREE.HalfFloatType);
+    coastTexture.name = 'sea: coast';
+    coastTexture.minFilter = coastTexture.magFilter = THREE.LinearFilter;
+    coastTexture.needsUpdate = true;
+    return { coast, coastTexture };
   }
 
   /** 0 a calm evening … 1 a full storm. Ease it over seconds. */
