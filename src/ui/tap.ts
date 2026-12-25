@@ -409,6 +409,13 @@ function nearestHud(x: number, y: number, within: number): HTMLElement | null {
   return best;
 }
 
+/** Not under a sheet. */
+function uncovered(el: HTMLElement): boolean {
+  const r = el.getBoundingClientRect();
+  const top = document.elementFromPoint?.((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+  return !top || el.contains(top);
+}
+
 /** A thumb that went down beside a button pushes away: give it to what lies there, from where it went down. */
 function passOn(e: PointerEvent, from: { x: number; y: number }): void {
   const under = document.elementsFromPoint?.(from.x, from.y).find((el) => !el.closest(`.${HUD_CLASS}`));
@@ -472,7 +479,7 @@ export function bindTapListeners(): void {
     if (e.pointerType === 'mouse') return domTracker.releaseClick();
     if (!hudButtons?.length || !(e.target instanceof Element) || e.target.closest('button, a, input, [role="button"], .tbtn')) return;
     const el = nearestHud(e.clientX, e.clientY, STRAY_PX);
-    if (el) strays.set(e.pointerId, { el, x: e.clientX, y: e.clientY, t: eventTime(e) });
+    if (el && uncovered(el)) strays.set(e.pointerId, { el, x: e.clientX, y: e.clientY, t: eventTime(e) });
   }, { passive: true, capture: true });
   // After a tap the browser sends a mouse press as well, to whatever is there by then. On a sheet the tap has just
   // opened that can be a slider, which would jump to the finger (Curbside's Settings button set the music volume).

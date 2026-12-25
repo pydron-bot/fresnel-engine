@@ -192,6 +192,15 @@ try {
     });
     await page.screenshot({ path: `${shots}/${file}-felt.png` });
     await page.evaluate(() => document.getElementById('felt').remove());
+    // TEMPORARY, not for the repository: another place for the buttons.
+    for (const [k, css] of Object.entries({
+      row: "body[data-device='touch'] #topbar{display:flex!important;flex-direction:row!important}",
+      far: "body[data-device='touch'] .hud-pause{position:fixed!important;top:max(8px,var(--safe-t,0px));right:calc(var(--safe-r,0px) + 200px)}",
+    })) {
+      const tag = await page.addStyleTag({ content: css });
+      await page.screenshot({ path: `${shots}/${file}-proposal-${k}.png` });
+      await tag.evaluate((el) => el.remove());
+    }
   };
 
   // ---------------------------------------------------------------- menus, sheets and maps
