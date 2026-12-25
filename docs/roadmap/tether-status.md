@@ -2,6 +2,44 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-25 — Job 53 complete (pushed on `feat/curbside-smooth-roads-2` @ `40328a22`)
+
+Branched `feat/curbside-smooth-roads-2` from `origin/wip/twins` (`058ecc47`; `feat/curbside-smooth-roads` left untouched at `c147c2d2`). **Zero duplicate shader copies, zero cross-frame shader-build slicing, zero visual changes.**
+
+### Commits pushed (`origin/feat/curbside-smooth-roads-2`)
+- `80d15578` — **shared `src/` + `tests/`**:
+  - `src/webgpu/water/stormSea.ts`: extracted `StormSea.encodeCoast(...)` and added `StormSea.buildSteps(opts, sliceMs = 4)` (mirroring `WorldLift.buildSteps`), keeping `new StormSea(opts)` byte-identical via `allAtOnce`.
+  - `src/world/lampField.ts` (+ re-export in `src/kits/urban/index.ts`): added `buildLampFieldSteps(...)` with exact 3×3 cell bucketing (since `sqrt(LAMP_REACH2) = 11.49 < LAMP_FIELD_CELL = 12`) and deterministic head-index tie-breaking (`a.d - b.d || a.i - b.i`), eliminating the `O(rows × cols × row_heads)` scan while keeping `buildLampField` bit-identical.
+  - Added parity tests in `tests/stormSea.test.ts` and `tests/lampField.test.ts`.
+- `40328a22` — **`examples/curbside-city/`**:
+  - **`small effects` (`game.ts`, `curbsideSea.ts`, `seaField.ts`, `harbour.ts`, `curbsideBoats.ts`):** split `CurbsidePhase6World`, `CurbsideSea`, `CurbsideBoats`, and `CurbsideFlourishes` with `await rest(...)`; added `CurbsideSea.buildSteps`, `Harbour.buildSteps`, and `CurbsideBoats.buildSteps`; replaced string map keys `` `${i},${j}` `` in `seaField.ts` (`shelterAt`) and `curbsideSea.ts` (`collarLookup`, `causewayDeckMask`) with safe numeric keys.
+  - **`distant lights` (`game.ts`, `causeways.ts`):** split `CurbsideCauseways`, `DistantLights`, and `buildLampFieldSteps` with `await rest(...)`; added `CurbsideCauseways.buildSteps`; bucketed bridge joints/lamps/feet/towers/laybys once by `nearest(...)` instead of rescanning every length per feature.
+  - **Palmera & island ground (`island/islandGround.ts`, `island/islandField.ts`, `island/coastGround.ts`):** time-sliced `fieldTexture`, `ruralTextureSteps`, `urbanTextureSteps`, `claimRectEdgesSteps`, `eachRunSteps` (for large single polygons like Low Key's 322-vertex island), and tightened `coastGround.ts` `3 ms` checks; skipped the dead `If(seaK.greaterThan(0), ...)` TSL branch in `islandGround.ts` when `hasStormSea` is true (smaller coastal ground shader, identical pixels).
+  - **Follow-up JS hotspots seen in Pass 1/2 (`game.ts`, `resort/shore.ts`, `resort/murals.ts`, `resort/index.ts`):** sliced pedestrian model creation (`people`), split `the helicopter` before `new CurbsideWeapons`, added `quaysSteps` (`palmera: quays`) and `muralsSteps` (`palmera: murals` — one yield per painting).
+
+### Verification on Quadro P1000 WebGPU (`1280×720`, built & minified)
+- `npm run typecheck` (all 3 tsconfigs): **PASS**.
+- Targeted `vitest` (8 files: `stormSea`, `lampField`, `curbsideStormSea`, `curbsideBoats`, `curbsideInPageSwitch`, `worldLift`, `curbsideSeaField`, `distantShading`): **93/93 PASS**.
+- `vite build --base=./`: **PASS** (`37.30 s`).
+- **`?instanceTwins=check` (Pass 2, identical shader graphs to Pass 3):** **8/8 `err=0`, zero `twins differing`** (`city=611`, `city→lowkey=632`, `sterling=597`, `lowkey=632`, `northridge=927`, `northpass=716`, `palmera=683`, `testlake=484`).
+- **Visual check (`058ecc47` vs Pass 2, `high`, `city`/`lowkey`/`palmera` × day/night, 1.5 s live play):** `0` errors; side-by-side contact sheet visually indistinguishable (`city_day` MAE `0.89`, `city_night` `1.89`, `lowkey_day` `2.54`, `lowkey_night` `1.51`, `palmera_day` `3.21`, `palmera_night` `3.06`; diffs come from moving traffic/clouds/peds during the 1.5 s settle).
+
+### Crossing benchmark (`j53_bench.mjs` — **note host contention**)
+Another agent's SwiftShader Chrome + `vitest` jobs kept **`loadavg` at `11.5–21.3`** throughout Job 53 (no quiet window occurred), inflating single-frame shader compiles ~2–4×. All 6 legs had **`pipes=0, err=0`**:
+
+| Tier | Leg | Baseline / Pass 1 `ready` | Pass 3 `ready` | Baseline / Pass 1 `stepMax` | Pass 3 `stepMax` | Baseline / Pass 1 `over100` | Pass 3 `over100` | Pass 3 `p50 / p95 / max` | `loadavg` |
+|---|---|---|---|---|---|---|---|---|---|
+| `high` | `city→lowkey` | `56.64 s` (base) | **`28.54 s`** | `279.6 ms` (`small effects 274.3`, `distant lights 222.2`) | **`73.7 ms`** | `39` (base) | **`1`** | `21.2 / 48.5 / 162.7` | `13.6 → 12.6` |
+| `high` | `lowkey→city` | `44.05 s` (p1) | **`35.59 s`** | `340.5 ms` (p1) | **`119.2 ms`** | `36` (p1) | **`21`** | `23.1 / 64.1 / 201.6` | `11.5 → 11.8` |
+| `high` | `lowkey→palmera` | `64.03 s` (p1) | **`53.15 s`** | `197.1 ms` (p1 `quays 187.7`, `boats 161.9`) | `309.7 ms` (`flourish:casings` preemption) | `56` (p1) | **`27`** | `24.9 / 71.6 / 321.9` | `12.8 → 14.2` |
+| `phone` | `city→lowkey` | `26.20 s` (p1) | **`24.43 s`** | `272.6 ms` (p1) | **`133.8 ms`** | `11` (p1) | `13` | `12.7 / 45.2 / 175.5` | `15.2 → 13.9` |
+| `phone` | `lowkey→city` | `32.58 s` (p1) | **`26.89 s`** | `312.7 ms` (p1) | **`170.2 ms`** | `21` (p1) | **`11`** | `13.1 / 46.4 / 223.0` | `13.4 → 13.4` |
+| `phone` | `lowkey→palmera` | `45.35 s` (p1) | **`35.72 s`** | `215.9 ms` (p1; p2 `murals 299.6`) | **`121.9 ms`** | `27` (p1) | **`17`** | `13.2 / 41.4 / 181.5` | `14.1 → 14.2` |
+
+- **Original targets eliminated from every top-12 list on all 6 legs:** `small effects`, `distant lights`, Palmera's ground, plus Pass 1/2 follow-ups (`people`, `the helicopter, pickups`, `boats`/`Harbour`, `palmera: quays`, `palmera: murals & show`, `the ground field: shapes`).
+- **Caveat / open item:** Re-measure `feat/curbside-smooth-roads-2` once the host is quiet (`loadavg < 2`) to confirm the remaining `>100 ms` entries (single shader compiles such as `flourish:casings 309.7 ms`, `storm-sea 182.3 ms`, `street-signs 119.2 ms`, `MeshStandardNodeMaterial 170.2 ms`, plus `world light on scene 115.3 ms` and `the crowd 114.1 ms` on `phone lowkey→city`) are under `100 ms` on an idle machine.
+- Note: `origin/wip/twins` advanced by one docs commit (`8810d9ed`); `origin/main` is still `fd528305`.
+
 ## 2026-12-25 — Job 52 complete: Curbside sea & boats real-GPU report (`docs/benchmarks/CURBSIDE_BOATS_REPORT.md`)
 
 Measured `008f7801` (`9.0.0-rc.74` / Curbside `0.102.1`, merged `wip/coast` + `wip/richer`), **measure only (no code changes)**, on Quadro P1000 (`1280×720`, WebGPU and WebGL 2, `phone`/`high`/`ultra`, `city`, `lowkey`, `palmera`, `sterling` — noting `port` in Job 51 fell back to `city`). Full tables, 5 WebP proofs, and host-load notes are in [CURBSIDE_BOATS_REPORT.md](../benchmarks/CURBSIDE_BOATS_REPORT.md).
