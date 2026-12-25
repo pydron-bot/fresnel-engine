@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { VehicleFx } from '../../examples/tethered/src/client/vehiclefx.ts';
 import { mapToTS } from '../../examples/tethered/src/editor/codegen.ts';
-import { InstancedMesh, Matrix4, Scene, Box3 } from 'three/webgpu';
+import { InstancedMesh, Matrix4, Scene } from 'three/webgpu';
 import { ShutterField, riftLanes } from '../../examples/tethered/src/client/shutters.ts';
 import { buildMap, docFromMap } from '../../examples/tethered/src/editor/doc.ts';
 import { makeMap } from '../../examples/tethered/src/sim/map.ts';
@@ -71,12 +71,21 @@ describe('Rift Crossing', () => {
       fx = new VehicleFx(scene);
     const w = fresh();
     fx.update(w, 0, 0, () => {});
-    const [hammer, bike] = [...fx.roots()];
-    const bounds = (o: typeof bike) => new Box3().setFromObject(o);
-    expect(bounds(hammer).min.z - w.vehicles[0].pos.z).toBeLessThan(bounds(bike).min.z - w.vehicles[1].pos.z);
-    expect(scene.children).toHaveLength(6);
+    const pools = [...fx.roots()] as InstancedMesh[];
+    const pool = (name: string) => pools.find((p) => p.name === name)!;
+    const m = new Matrix4();
+    const minZ = (name: string, idx: number) => {
+      const p = pool(name);
+      p.geometry.computeBoundingBox();
+      p.getMatrixAt(idx, m);
+      return p.geometry.boundingBox!.clone().applyMatrix4(m).min.z;
+    };
+    expect(minZ('veh_hammer_dark', 0) - w.vehicles[0].pos.z).toBeLessThan(minZ('veh_bike_dark', 0) - w.vehicles[1].pos.z);
+    expect(fx.activeCount).toBe(6);
+    expect(pools.length).toBeGreaterThan(0);
     fx.clear();
-    expect(scene.children).toHaveLength(0);
+    expect(fx.activeCount).toBe(0);
+    expect([...fx.roots()]).toHaveLength(0);
   });
 
   it('shows gradual weapon damage, renders fragments and restores the barrier on the next match', () => {

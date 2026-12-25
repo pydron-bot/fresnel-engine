@@ -1,4 +1,5 @@
 /** What a project can hold: the kinds of document and asset, where each goes and how each is checked. */
+import { validateHud, type HudDocument } from '../ui/hudLayout';
 import { inspectGlb } from './glb';
 import { decodeMaterialPreset } from './materials';
 import { refuseNewer } from './formatVersion';
@@ -136,6 +137,15 @@ const materialKind: ProjectDocumentKind = {
   folder: 'Assets/Materials',
   extension: 'material.json',
   check: (data) => void decodeMaterialPreset(JSON.stringify(data)),
+};
+/** Opt in with new ProjectKinds().with(hudKind). Keep the v1 document set readable in older tools. */
+export const hudKind: ProjectDocumentKind = {
+  kind: 'hud',
+  label: 'interface',
+  folder: 'UI',
+  extension: 'hud.json',
+  check: validateHud,
+  describe: (d: HudDocument) => many(d.widgets.length, 'widget'),
 };
 export const projectDocumentKinds: readonly ProjectDocumentKind[] = [sceneKind, worldKind, prefabKind, campaignKind, musicKind, materialKind];
 

@@ -26,6 +26,7 @@ export function textField(title: string, value: string, write: (v: string) => vo
 }
 export function choice(title: string, options: [string, string][], value: string, write: (v: string) => void) {
   const input = make('select');
+  input.setAttribute('aria-label', title);
   for (const [id, name] of options) input.add(new Option(name, id));
   input.value = value;
   input.onchange = () => write(input.value);

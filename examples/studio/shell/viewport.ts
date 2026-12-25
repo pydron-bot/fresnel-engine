@@ -211,7 +211,18 @@ export async function viewport(
     play?.sim.keys.clear();
   };
   window.addEventListener('blur', clear, { signal });
-  function start(score?: import('../../../src/audio/musicTypes').MusicDef) {
+  let paused = false;
+  let elapsed = 0;
+  let report: ((values: Record<string, number>) => void) | undefined;
+  function pause(value: boolean) {
+    paused = value;
+    clear();
+    last = performance.now();
+  }
+  function start(score?: import('../../../src/audio/musicTypes').MusicDef, update?: typeof report) {
+    report = update;
+    elapsed = 0;
+    paused = false;
     cancel();
     controls.enabled = false;
     clear();
@@ -279,6 +290,8 @@ export async function viewport(
     log((auto ? 'Testing the bend · ' : 'Driving · ') + label(driver), driver.id);
   }
   function stop() {
+    report = undefined;
+    paused = false;
     overlay?.dispose();
     overlay = undefined;
     mounted?.dispose();
@@ -341,7 +354,7 @@ export async function viewport(
     if (fired && before !== fired.size) for (const id of [...fired].slice(before)) log('Rule triggered · ' + id, id);
   }
   function render(time: number) {
-    if (!dirty && activeScene === scene) return;
+    if (paused || (!dirty && activeScene === scene)) return;
     dirty = false;
     if (canvas.clientWidth === 0 || canvas.clientHeight === 0) return;
     if (width !== canvas.clientWidth || height !== canvas.clientHeight) {
@@ -358,7 +371,19 @@ export async function viewport(
       last = time;
       while (acc >= 1 / 60) {
         tick();
+        elapsed += 1 / 60;
         acc -= 1 / 60;
+      }
+      if (report) {
+        const v = drive ? speed(drive.state) : 0;
+        const position = drive?.state ?? walk?.player ?? activeCamera.position;
+        report({
+          speed: Math.round(v * 3.6),
+          pace: drive ? Math.round((100 * v) / drive.tuning.maxSpeed) : 0,
+          x: Math.round(position.x),
+          z: Math.round(position.z),
+          seconds: Math.floor(elapsed),
+        });
       }
       if (drive && body && driver) {
         const s = drive.state,
@@ -401,6 +426,7 @@ export async function viewport(
     models,
     backend,
     start,
+    pause,
     stop,
     inspect,
     restart,

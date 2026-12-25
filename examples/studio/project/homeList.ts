@@ -1,11 +1,11 @@
 /** Studio home's projects: make, open, rename, duplicate, export, import and delete them. */
 import { IndexedProjectBackend, type GameProject, type ProjectInfo } from 'fresnel-engine/experimental';
-import { studioStore } from './kinds';
+import { workspaceStore } from './kinds';
 import { canUseFolders, exportFile, importFile, openFolder, type Arrival } from './portable';
 import { ask, button, choose, make, pickFile, size, when } from './sheet';
 
 const el = (id: string) => document.getElementById(id)!;
-const store = studioStore(new IndexedProjectBackend());
+const store = workspaceStore(new IndexedProjectBackend());
 const pageOf = (id: string) => './project.html?id=' + id;
 
 export function projectsHome(status: (text: string) => void) {

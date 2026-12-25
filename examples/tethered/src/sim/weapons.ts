@@ -136,6 +136,22 @@ export const DUPLEX = {
   falloff: { start: 28, end: 62, min: 0.55 },
 };
 
+/**
+ * Arc Combo (UT shock-combo equivalent): shooting an airborne/resting EMP orb
+ * or Arc Mortar sticky charge with Rail, Coil Pistol, Pulse Carbine, or SMG
+ * triggers a wide electric detonation.
+ */
+export const ARC_COMBO = {
+  radius: 8.5,
+  damage: 115,
+  edge: 0.35,
+  knockback: 13,
+  armourStrip: 60,
+  scramble: 1.2,
+  hitRadius: 0.55,
+  minAge: 0.08,
+};
+
 /** Pulse Carbine: full-auto hitscan. Alt: EMP charge (bouncing grenade). */
 export const CARBINE = {
   refire: 0.1,
@@ -260,6 +276,6 @@ export const RULES = {
    * still kills outright. 1 = the per-weapon numbers as written.
    */
   damageScale: 0.85,
-  /** Your own explosives hurt you this much (no self-knockback: no rocket jumping). */
+  /** Your own explosives hurt you this much, and push you like anyone else: a Hydra at your feet is a jump that costs health. */
   selfDamage: 0.5,
 };

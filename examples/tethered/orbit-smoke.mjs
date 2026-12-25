@@ -72,6 +72,11 @@ try {
           skyline: r.skyline.group.children.length,
           beacon: r.beacon?.group.children.length,
           lights: r.flashLights.length,
+          points: (() => {
+            let n = 0;
+            r.scene.traverse((o) => (n += o.isPointLight ? 1 : 0));
+            return n;
+          })(),
           map: r.world.map.id,
           backend: p.backendName,
           tier: p.tier,
@@ -109,7 +114,9 @@ try {
         await page.screenshot({ path: dir + '/' + map + '-' + tier + '-vista.jpg', quality: 91 });
       }
       assert.equal(info.orbit, phone ? 2 : 4);
-      assert.equal(info.lights, phone ? 0 : 2);
+      assert.equal(info.lights, 16);
+      // A real point light costs every pixel, lit or not: flashes live in the clustered list, which skips those that are out.
+      assert.equal(info.points, 0);
       if (phone) assert.equal(info.skyline, 2);
       assert.equal(info.map, map);
       assert.equal(info.beacon, map === 'nightfall' ? 3 : undefined);

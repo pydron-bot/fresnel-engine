@@ -1,5 +1,5 @@
 /** What the two games add to a project: the kinds of document they own, and what they bring themselves. */
-import { ProjectKinds, ProjectStore, type ProjectBackend, type ProjectDocumentKind } from 'fresnel-engine/experimental';
+import { hudKind, ProjectKinds, ProjectStore, type ProjectBackend, type ProjectDocumentKind } from 'fresnel-engine/experimental';
 import { isPlaceId } from '../../curbside-city/places/ids';
 import { placeFor } from '../../curbside-city/places/index';
 import curbside from '../../curbside-city/release.json';
@@ -39,11 +39,14 @@ export const gameKinds: ProjectDocumentKind[] = [
 /** The game a kind of document needs. */
 export const gameOf: Record<string, 'curbside' | 'tether'> = { 'curbside-map': 'curbside', campaign: 'curbside', 'tether-map': 'tether', 'tether-session': 'tether' };
 
-export const studioStore = (backend: ProjectBackend) =>
+export const studioStore = (backend: ProjectBackend, ...extensions: ProjectDocumentKind[]) =>
   new ProjectStore(backend, {
-    kinds: new ProjectKinds().with(...gameKinds),
+    kinds: new ProjectKinds().with(...gameKinds, ...extensions),
     dependencies: {
       curbside: { version: curbside.version, name: (kind, name) => (kind === 'curbside-map' && isPlaceId(name) ? placeFor(name).names.full : undefined) },
       tether: { version: tether.version, name: () => undefined },
     },
   });
+
+/** Home, project files and the workspace must agree on every optional editor extension. */
+export const workspaceStore = (backend: ProjectBackend) => studioStore(backend, hudKind);

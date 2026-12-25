@@ -345,6 +345,23 @@ async function worlds(base) {
   await shot(page, 'world-moved');
   await saved();
 
+  step('worlds: a tap right after a quick flick counts');
+  // The browser took the flick for a scroll, and most taps on Save within the next moment for the finger that stops it.
+  await page.evaluate(() => {
+    window.saveTaps = 0;
+    document.getElementById('save').addEventListener('click', () => window.saveTaps++);
+  });
+  for (let i = 0; i < 6; i++) {
+    const far = [target[0] + 100 * (i % 2 ? -1 : 1), target[1] + 100];
+    await hand.down(target);
+    await hand.moves([target], [far], 4);
+    await hand.up();
+    await page.tap('#save');
+  }
+  await page.waitForFunction(() => window.saveTaps === 6, null, { timeout: 5_000 });
+  await page.evaluate(() => window.__world.lookAt(0, 0));
+  await saved();
+
   step('worlds: a damaged model changes nothing');
   const steady = await doc();
   for (const file of damaged) {

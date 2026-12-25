@@ -109,6 +109,7 @@ jobs:
             run: |
               npm run test:studio-shell
               npm run test:studio-shell-files
+              npm run test:studio-ui
           - name: world files and touch
             run: |
               npm run test:studio-portability
@@ -147,6 +148,7 @@ jobs:
               npm run test:curbside:studio
               npm run test:offline:update
               npm run test:scene
+              npm run test:lighting
           - name: director
             run: npm run test:director
           - name: campaign and sound
@@ -154,14 +156,15 @@ jobs:
               npm run test:curbside:campaign
               npm run test:curbside:sound
           - name: touch
-            run: npm run test:curbside:detail
+            run: |
+              npm run test:curbside:detail
+              npm run test:curbside:touch
           - name: every Curbside screen
             run: npm run test:curbside:screens
-          - name: phone TETHER
-            run: |
-              export TETHER_DIST=dist-demo/tether
-              npm run test:tether:phone -- --backend=webgl
-              npm run test:tether:phone -- --backend=webgpu
+          - name: phone TETHER, WebGL
+            run: TETHER_DIST=dist-demo/tether npm run test:tether:phone -- --backend=webgl
+          - name: phone TETHER, WebGPU
+            run: TETHER_DIST=dist-demo/tether npm run test:tether:phone -- --backend=webgpu
           - name: phone Curbside
             run: CURBSIDE_DIST=dist-demo/curbside npm run test:curbside:phone -- --backend=webgl --only=turned-while-loading,thumbs,rotation,background,loss
           - name: phone Curbside, from the title

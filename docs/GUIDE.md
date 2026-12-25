@@ -1092,7 +1092,10 @@ Original Curbside's control system, generalised (the Curbside demo uses it: `exa
   GAS ↔ BRAKE, the GAS + HAND band presses both), buttons (`press` counters, `hold`s, optional `dragAim`), modes,
   left-handed mirroring (`setLeftHanded`, mirrored to `body[data-hand]` for the HUD), safe-area insets, pointer
   capture with `pointercancel` / `lostpointercapture`, and haptics. `reset()` releases everything; a thumb still down
-  takes its stick back when it moves. The layout and look are CSS (`installControllerSkin(css)`); the engine's
+  takes its stick back when it moves. A finger whose release never reaches the page (a system gesture, an alert) is
+  noticed at the next touch anywhere, by the browser's own list of fingers, and lets go of what it held; one that
+  only rests keeps its control. Sticks are drawn clear of the controller's buttons, and of your own where
+  `avoid: () => document.querySelectorAll('…')` names them; the thumb is still read from where it went down. The layout and look are CSS (`installControllerSkin(css)`); the engine's
   `DEFAULT_CONTROLLER_SKIN` is neutral (six `vc-slot-*` button spots), a game ships its own. The layer covers the whole
   screen at `z-index: 10`: put your own buttons above it, and where a drag should still reach the canvas (a free
   camera), add `.touch-layer { pointer-events: none } .stick-zone, .pedal-pad { pointer-events: auto }`.
@@ -1476,6 +1479,28 @@ for (const h of splash ?? []) console.info(h.targetId, h.damage);
 Hitscan respects collider heights for colliders that have a `baseY` (§5.1). Rockets are swept, so they cannot
 tunnel through walls.
 
+### 5.5 `PhysicsWorld`: rigid bodies in 3D
+
+`createPhysicsWorld` (`fresnel-engine/experimental`) simulates boxes, spheres, capsules, convex hulls, height fields and
+meshes, with joints, casts, sensors, water and a walking character. It keeps `CollisionWorld` company, it doesn't replace
+it: use this one for things that tumble, stack, hang or float.
+
+```ts
+const world = createPhysicsWorld({ water: { heightAt: (x, _z, time) => 0.3 * Math.sin(x + time) - 2 } });
+world.addBody({ kind: 'static', shape: { kind: 'box', size: [40, 1, 40] }, position: [0, -0.5, 0] });
+const crate = world.addBody({ shape: { kind: 'box', size: [1, 1, 1] }, position: [0, 4, 0], hitImpulse: 200 });
+const walker = world.addCharacter({ position: [3, 0, 0] });
+world.on('hit', (e) => console.info('hit with', e.impulse, 'N·s'));
+
+// every frame:
+walker.walk(stick.x * 4, stick.y * 4);
+world.step(dt);
+world.pose(crate, mesh.position, mesh.quaternion);
+```
+
+The same calls run on Rapier with `await createRapierWorld(import('@dimforge/rapier3d-deterministic-compat'))`.
+[Physics world](roadmap/physics-world.md) compares the two and says when to pick which.
+
 ---
 
 ## 6. AI
@@ -1502,11 +1527,18 @@ for (const ev of traffic.consumeEvents()) console.info(ev);
 **`RoadGraph`** builds a road network with `createGrid(opts)`, or `fromNetwork(nodes, edges)` for map data. It has
 signalled junctions (`getSignalState`) and A* pathfinding on a binary heap. Empty graphs and dead ends are handled.
 `nearestLane` finds the carriageway at a place, and `edgesNear` every road within a distance, both without trying every road.
+Map data can shut a road: give an edge `access: 'closed'` or `'pedestrian'`, or a dead end `barrier: true` (without a
+`link` to another map). Such a road is in `graph.shut`, not in `graph.edges`: no route, lane, parking spot or new car is
+on it. The radar, the maps, the paving and the pavements read both lists. Placing the barriers and making them solid is up to the game.
 
 **`TrafficSystem`** drives cars along lanes:
 
 - **Driving:** corner slow-down, traffic signals, following-gap braking, junction arbitration (right-of-way),
   overtaking that checks oncoming traffic, and pulling over for sirens within 40 m.
+- **Where a road ends:** a car that meets a barrier or a dead end turns round in the road, one at a time, forwards and
+  back on full lock as its size and the road's width ask for. Few cars go up such a road, long ones none.
+- **Cars at the kerb:** on a road 13 m wide or less, a vehicle too wide for the room beside a parked car keeps nearer the
+  middle of the road as it passes.
 - **Data:** all of it comes from a **`TrafficProfile`**: archetypes, spawn mix, parkable set, paints and driver-trait
   tunings. `DEFAULT_TRAFFIC_PROFILE` is a neutral single-archetype profile; Curbside's is in
   `examples/curbside-city/trafficProfile.ts`.
@@ -1558,6 +1590,12 @@ for (const b of bots) {
 The other steering primitives are `steerSeek`, `steerArrive`, `steerFlee` and `steerPursuit`.
 
 ---
+
+### 6.3 Navigation mesh, senses and behaviour trees
+
+`NavMesh`, `NavAgents`, `Senses`, `findCover` and `BehaviorTree` (`fresnel-engine/experimental`) are for people who walk
+through a level with stairs, bridges and streamed tiles, look for somebody and decide what to do. Start with
+[Navigation and behaviour](roadmap/navigation.md). For cars keep the road graph, for a flat square `CrowdNavigation`.
 
 ## 7. Assets and animation
 
@@ -1780,7 +1818,7 @@ bench.start(
 | `TouchControls` | Virtual stick and action buttons (§3.5). |
 | `VirtualController`, `ActionInput` | The full virtual-controller system: floating sticks, point-to-steer, pedal pad, per-device bindings, tuning (§3.5). |
 | `EngineProfiler` | F3 (or `` ` ``) overlay: frame-time sparkline, FPS, draws and triangles from `pipeline.stats`, GPU memory, a photo-mode DoF toggle, and PNG capture (`captureSnapshot`). |
-| `DebugDiagnostics` | Collects console errors and frame p50/p95, and produces a clipboard or downloadable report: backend, device limits, draws, your `getState()`. With a `GamePipeline` it reads the raw frame intervals from `pipeline.perf` and also reports hitches (> 50 / 250 / 1000 ms) and pipelines compiled since start and after warm-up, with the worst hitches attributed (§11.3). |
+| `DebugDiagnostics` | Collects console errors and frame p50/p95, and produces a clipboard or downloadable report: backend, device limits, draws, your `getState()`. With a `GamePipeline` it reads the raw frame intervals from `pipeline.perf` and also reports hitches (> 50 / 250 / 1000 ms) and pipelines compiled since start and after warm-up, with the worst hitches attributed (§11.3), and what was found of the textures the lighting depends on (§11.7). |
 | `GameBenchmark` | **Benchmark mode** for games: scripted scenarios, warm-up / prewarm, hitches with attribution, pipelines compiled after warm-up, post rebuilds; overlay, report, `?bench` (§11.3). |
 | `BenchmarkRunner` | Legacy frame-time runner: warm-up plus measurement per scenario. Reports avg/1% low FPS, p50/p95/max ms and average draws, formatted by `formatBenchmarkTable`. |
 
@@ -2109,6 +2147,21 @@ per gap between changed uniforms: ~1,500 calls a frame in Render Lab, ~300 after
 the renderer options turns it off; `uniformUploadMerge.enabled` switches it live. `scripts/uniform-upload-check.mjs`
 measures it. Measure at a canvas size the GPU keeps up with: when the GPU is the bottleneck, the main thread waits
 inside these calls and their time is the GPU's.
+
+### 11.7 Textures the lighting depends on
+
+Every standard and physical material is lit through two textures: `scene.environment`, and a 16 × 16 table (`DFG_LUT`)
+three sends to the GPU once per page. If either holds nothing usable, those materials are drawn black, with no error.
+Safari can drop GPU work without saying so, so the engine looks:
+
+- `createGpuRenderer` reads the table back after it was sent and sends it again if it isn't there. Until then the
+  shaders use the table's average (`src/webgpu/core/dfgGuard.ts`).
+- `GameSky` and `buildProbe` bake each new environment into a spare target, read it back without waiting, and only then
+  copy it over the one in use (`src/webgpu/core/checkedEnvironment.ts`). So a re-bake shows a few frames after it was
+  asked for. A bad one is refused and made again. The very first is used at once, and wiped if it was bad.
+
+`pipeline.lighting` has the counts. The debug panel and a saved session show them, with each fault and when it
+happened. `npm run test:lighting` breaks both on purpose, on both renderers.
 
 ## 12. Migrating from 4.x / 5.0
 

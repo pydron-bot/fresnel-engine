@@ -6,6 +6,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { Fn, clamp, cubeTexture, max, positionLocal, select, vec3, vec4 } from 'three/tsl';
+import { CheckedEnvironment } from '../core/checkedEnvironment';
 import { holdShadows } from '../core/world';
 
 export interface Probe {
@@ -74,7 +75,7 @@ export function buildProbe(opts: ProbeOptions): Probe {
   // Default layer (opaque scene) plus the sky's layer; sprites and particles are hidden below.
   for (const c of cube.children as THREE.Camera[]) c.layers.enable(1);
   let pmrem: THREE.PMREMGenerator | null = null;
-  let envRT: THREE.RenderTarget | null = null;
+  let env: CheckedEnvironment | null = null;
   const origin = new THREE.Vector3();
   let captures = 0;
   let stage = 0; // 0..5 = draw face, 6 = run PMREM prefilter on its own frame (never stacked with a cube draw)
@@ -138,12 +139,16 @@ export function buildProbe(opts: ProbeOptions): Probe {
     }
   }
 
-  function filter(renderer: THREE.WebGPURenderer): void {
+  /** False while the last one is still being checked on the GPU (`now` doesn't wait for that). */
+  function filter(renderer: THREE.WebGPURenderer, now = false): boolean {
     pmrem ??= new THREE.PMREMGenerator(renderer);
-    // Prefilter into the same target each time (no allocation per refresh).
-    envRT = pmrem.fromCubemap(cubeRT.texture, envRT);
-    scene.environment = envRT.texture;
+    const filterInto = pmrem;
+    // Prefilter into the same two targets by turns (no allocation per refresh), one of them always the one in use.
+    env ??= new CheckedEnvironment(renderer, (into) => filterInto.fromCubemap(cubeRT.texture, into));
+    if (!env.bake(now)) return false;
+    scene.environment = env.texture;
     captures++;
+    return true;
   }
 
   return {
@@ -152,7 +157,7 @@ export function buildProbe(opts: ProbeOptions): Probe {
     get captures() { return captures; },
     bake(renderer, at) {
       draw(renderer, at, 0, 6);
-      filter(renderer);
+      filter(renderer, true);
       stage = 0;
       stepTick = 0;
       lastCapturePos.copy(at);
@@ -162,6 +167,7 @@ export function buildProbe(opts: ProbeOptions): Probe {
       const now = performance.now();
       // When stationary, hold the freshly baked probe for 550 ms before starting the next rolling refresh
       // (eliminates constant 7 ms PMREM stalls every 6 frames on static cameras while still catching drifting clouds/boat).
+      if (stage === 0 && env?.again) stage = 6; // The last one was no good: filter the same six faces again.
       if (stage === 0 && (request === false ||
           (request === undefined && at.distanceToSquared(lastCapturePos) < 0.12 && now - lastCaptureTime < 550))) {
         return;
@@ -174,20 +180,19 @@ export function buildProbe(opts: ProbeOptions): Probe {
         if (stage === 0) origin.copy(at);
         draw(renderer, origin, stage, stage + 1);
         stage++;
-      } else {
-        filter(renderer);
+      } else if (filter(renderer)) {
         stage = 0;
         lastCapturePos.copy(origin);
         lastCaptureTime = now;
       }
     },
     dispose() {
-      if (envRT && scene.environment === envRT.texture) scene.environment = null;
+      if (env && scene.environment === env.texture) scene.environment = null;
       clampGeometry.dispose();
       clampMat.dispose();
       rawRT.dispose();
       cubeRT.dispose();
-      envRT?.dispose();
+      env?.dispose();
       pmrem?.dispose();
     },
   };

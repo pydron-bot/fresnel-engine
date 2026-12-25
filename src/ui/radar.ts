@@ -165,8 +165,7 @@ export class MinimapRadar {
     const width = Math.max(2.2, 6.2 * toPx);
     octx.lineCap = 'round';
     octx.beginPath();
-    for (let i = 0; i < this.graph.edges.length; i++) {
-      const e = this.graph.edges[i];
+    for (const e of [...this.graph.edges, ...this.graph.shut]) {
       if (e.from > e.to) continue;
       const a = this.graph.nodes[e.from];
       const b = this.graph.nodes[e.to];
