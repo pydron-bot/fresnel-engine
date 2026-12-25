@@ -2,6 +2,123 @@
 
 Newest first. For the lead; not part of the documentation. Jobs 1 and 2 are reported in this file on `feat/physics-world`.
 
+## For 0.102.0: Palmera's piers (2026-12-25)
+
+**Take 638cc2f8.** It is one commit on `wip/coast` (282223e8), also contained in `feat/curbside-boats-next`. A place whose own kit draws the piers now says how high its planks lie (`buildings.deck`, 0.04 m in Palmera), and the player stands there and not at 0.75 m. The test builds the resort's decks and compares with their planks: it fails without the fix (0.75 against 0.04) and passes with it. Low Key and Sterling are tested as well. `curbsideHarbour`: 25 passed; typecheck passes. The whole suite has not run on that commit alone.
+
+## Job 7: boats in Curbside (2026-12-25)
+
+**Ready to be taken: 54181079** on `feat/curbside-boats-next`: `wip/coast` (282223e8) with everything below. 4,469 tests passed, none failed, 1 skipped; typecheck, `npm run build` and `npm run test:package` pass. It takes the place of 787db2a3. Job 7 is done with it.
+
+### Played through in the running game
+
+Software rendering, phone tier, a small window, driven through real key and gamepad events by a script. No page errors in any of them.
+
+- **A whole buoy race, by gamepad**, Low Key, WebGPU: seven gates in 65.8 s, won, $600.
+- **A whole rescue, by keys**, Low Key, WebGL 2: three people picked up and brought ashore in 74.2 s, $1,200.
+- **An arrest at sea**, Low Key, WebGPU: took the police launch, another came after it, lay alongside, "Busted", a fine of $125, free ashore without the boat.
+- **A crossing and back**: a speedboat left at another jetty in Low Key, by car to the City and back. On WebGPU it lay 0.11 m from where it was left, on WebGL 2 0.22 m, and could be taken again both times.
+- **Busiest harbour measured**: Palmera, 123 draws and 250,000 triangles (limits 165 and 310,000).
+
+Three faults came to light and are mended, each with a test:
+
+- Sailing past the race's buoy began the race, and then no rescue could begin for four minutes. A race is over now when somebody comes no nearer to the next gate for 25 s.
+- At sea the stars went out before the launch arrived, because only cars and officers counted as seeing you. The launch sees 120 m.
+- The launch, and the coastguard, circled whoever lay still. They slow down now and lie alongside.
+
+Not tried: a real phone or GPU, and nobody has listened to the engines.
+
+### After 16fdd0d2
+
+- **Mirror Lake** in Northpass has boats: found by its shape (`lakeOf`), its rivers count as land. Its four jetties are piers one can moor at, bump into and stand on (0.39 m); the canoes are solid. Tried in the game: aboard at a jetty, off onto its planks, aboard again, 14 m/s across the lake, no errors, 63 draws and 85,000 triangles at most.
+- **Traffic**: an angler who stops to fish for 40 s, a sailing boat (which can be taken like any other), somebody in a hurry, the coastguard on patrol: three on phones, four elsewhere, fewer on small waters. Test Lake has one, which touched nothing hard in ten minutes (test).
+- **Coastguard**: swim for 12 s where it is deeper than 8 m, not wanted, and a rescue boat comes. If you let it take you, it sets you down at the nearest mooring. Tried in Palmera from start to finish. On Low Key the shark is usually quicker; near a boat it keeps off.
+- **Boats on the big map**, with the starts of the race and the rescue; on the radar they are dots, as before.
+- **Palmera**: the yachts its kit moors are solid to our boats, and ours lie at the marina's jetties now, not at the pleasure pier, whose rail let nobody ashore. Tried in the game: one stands on the planks at 0.04 m.
+- Travelling from the map while at a helm leaves the boat first.
+
+What follows was written at 16fdd0d2 and still holds, except that the five failing tests pass now.
+
+### Boarding, new
+
+One now climbs into a boat and out of it, with the passages of `wip/boarding-merged`: along the pier and over the side, up or down as the boat lies; out of the water over the rail; back onto the pier; off the edge into the water. Hands and feet stay on the boat and the pier while both move. The game has the player aboard from the first moment, so an arrest, an explosion or a save on the way needs no care. The helm answers as soon as they hold on to nothing ashore: about 1.5 to 3.5 s.
+
+- `examples/curbside-city/boatBoarding.ts`, `tests/curbsideBoarding.test.ts`: five boats, both sides, pier and water, calm and swell; no hand, foot or hip jumps, and they end at the helm or where the game has them.
+- **For every game:** `CharacterActor.poseAs(rig)` in `src/physics/character.ts` shows the player as a `HumanoidPuppet` stands.
+- **A fault that was there before:** on a pier the player walked 0.75 m below the planks, with their legs hidden. They stand on them now (`pierHeight` in `harbour.ts`). Cars and pedestrians are as they were.
+- Seen in the game on Low Key with the rescue boat, jet ski, speedboat and fishing boat. The police launch only in tests. The jump into the water, too.
+- The cabins of the rescue boat, fishing boat and police launch are open aft and at the sides now, so one walks in and can be seen.
+
+### Rescue Seven, new
+
+She is the rescue boat now: her own model from Storm Rescue (`rescue_seven.glb`, a copy of `boat.glb`), drawn within 70 m in the boats' shared material; farther away, and until she is loaded, the simpler hull. One climbs over her tube and in through the wheelhouse door. Her windows are dark, as they are in Storm Rescue, so whoever steers her can't be seen. First person looks out ahead of the windscreen.
+
+Measured against `Handling` and `Rig` of Storm Rescue, flat water, before (without wind on our side) and now:
+
+| | Rescue Seven | before | now |
+|---|---:|---:|---:|
+| to 14 m/s | 4.45 s | 3.97 s | as hers |
+| top speed | 14.6 m/s | 15.0 | as hers |
+| after 10 s of full power | 16.1 m/s | 19.0 | as hers |
+| after 20 s of full power | 14.7 m/s | 19.0 | as hers |
+| turned in 2 s | 1.69 rad | 1.69 | as hers |
+| heel in that turn | 0.11 rad | 0.11 | as hers |
+
+- What was missing: the wind, which pushed nothing, and the sprint, which never ran out. It lasts 9 s and takes 16 s to come back, for every boat; the NOS button shows it. A boat nobody steers feels no wind, so it stays where it was left.
+- Glancing off a pier turns a hull as hard as hers now.
+- **The view** (`boatChase.ts`) is her chase camera, with its lag, its rise over waves, its opening lens, its heel and its shake, nearer for smaller boats. Looking round is the car's.
+- `tests/curbsideBoatFeel.test.ts` holds both to hers for a minute at the helm: under 1 m apart in a calm and a middling sea, under 3 m in a storm, heel within 0.02 rad, the camera within 2 cm. The slam is the same code with the same numbers; I haven't measured it apart.
+- Seen in the game on Low Key: 59 draws and 71,000 triangles at most on the phone tier.
+
+### People at sea, new
+
+- **Crews** (`boatCrew.ts`): somebody sits at the helm of every boat that sails, an officer in the police launch. They are bodies of the game's crowd, so no draw of their own, with random numbers of their own, so the crowd ashore stays the same.
+- **Overboard** (`overboard.ts`): take a boat from somebody and they go over the side, come up, wave and swim for the shore. A blow of 6 m/s on a jet ski or 10 m/s in the speedboat throws whoever steers over the bow, the player too; a cabin holds them. Nobody comes down where a hull is; on a pier or sand the player tumbles as after a car crash.
+- Those who wait to be picked up in the rescue are swimmers who wave.
+- **First person at the helm**: from the seat, the head turns as far as in a car.
+- Seen in the game on Low Key: a speedboat taken from its helmsman, a jet ski crashed so that the player landed on the pier and got up again, first person, all four other boats with crews: 92 draws and 93,000 triangles on the phone tier. Being thrown into the water was seen once, before the landing was made to keep clear of hulls; since then only in tests.
+- `tests/curbsideCrew.test.ts`, `tests/curbsideBoatsPlace.test.ts`.
+- A swimmer far out on Low Key is still food for the game's shark, thrown off or not.
+
+### Tried in the running game
+
+Software rendering, phone tier. No page errors in any of these.
+
+- **By touch, Low Key, the rescue boat:** ENTER, GAS (13 m/s after 9 s), the stick to both sides, BRAKE until it goes astern, let go. After a reload it lay within a few centimetres of where it was left. 38 to 47 draws and 58,000 triangles at most while aboard.
+- **By keys, the speedboat:** board, drive, turn, get off on Low Key, City, Port Sterling and Test Lake after the first merge, at most 86 draws and 136,000 triangles. On Test Lake it ran into something in the turn and lost 8 of 90 health. Palmera and WebGL 2 were tried before the merge, not since.
+
+### Not tried
+
+Nobody has listened to the engine sound. Also untried in the game: a gamepad, a whole race, a whole rescue, an arrest at sea, driving to another place and back with a boat left behind (only in tests), the busiest scene on a phone. The GPU agent has measured boats on a real GPU in its Job 42; the new parts have not been.
+
+### What is there
+
+- Five boats (rescue boat, speedboat, jet ski, fishing boat, police launch), each with its own numbers for `BuoyantHull`, built in code in Curbside's style. They bounce off piers and each other, run aground, take damage, burn and sink; moored ones pull at their ropes.
+- Traffic along lanes that keep clear of the coast, giving way to each other; a police launch that comes when one flees by sea; boats, buoys and people in the water on the radar.
+- A buoy race with a best time, and one job at sea: bringing people ashore.
+- A boat's state belongs to its place. A place built ahead takes up the save when it is entered.
+
+### Not finished
+
+- Boats on Northpass's lake; anglers, sails, a coastguard; boats on the big map.
+- Traffic on Test Lake, which is narrow, still bumps now and then.
+
+### Tests
+
+With Rescue Seven: 4,206 passed, 5 failed, 1 skipped. Typecheck passes. On the first merge, 150c7155, `npm run build` passes. **`npm run test:package` fails**: `fresnel-engine/urban` exports the blackout's names for headlights and the power grid (`HEADLIGHT_HALF_W`, `setCityGlow` and others), and `scripts/api/api.json` doesn't list them. `apiSurface` fails for the same reason. `npm run api` would list them; I left it, as that approves public names that aren't mine.
+
+The same five tests fail in this branch, and none of them comes from the boats. I have not changed them:
+
+- `apiSurface`, `storyLogic1to1` (26 jobs, 25 expected), `curbsideInPageSwitch`, `curbsideWorldFx1to1` (the firework's flash on the road at 0.11 m, 0.06 expected) and `curbsidePlaces` fail on `origin/feat/blackout` alone. `wip/curbside-rel` alone passes them all. In `curbsidePlaces`, nine lines compare a map's name, in `game.ts` for the blackout and in `curbsideSea.ts`.
+
+### For the GPU agent
+
+Your files are taken as they are in 1c2e3013; the aurora test passes with them. In `curbsideSea.ts` I made `windX` and `windZ` readable and added `state`, for the wind on the boats.
+
+### Changelog text
+
+> **Boats.** Every coast in Curbside now has boats to take: Rescue Seven from Storm Rescue, a speedboat, a jet ski, a fishing boat and the police launch. Climb aboard from a pier or out of the water, throw their crew off, steer like a car, race round the buoys or bring people ashore. They ride the waves, can be wrecked, and are still there when you come back.
+
 ## Job 4: review of `wip/project`, `feat/studio-shell` and `feat/ui-designer`
 
 Read at 566d68c, 542e4e5 and 4904a6f, and tried on 4904a6f, which holds the other two. Nothing there was changed. **Tried** means a small script outside the repository showed it on `MemoryProjectBackend` with `workspaceStore`. **Read** means I only followed the code. No browser was used for this.

@@ -101,7 +101,8 @@ describe('Curbside’s boats', () => {
       const b = fleet.add(kind, 0, 0, a);
       b.hull.velocity.set(Math.sin(a) * 26, 0, Math.cos(a) * 26);
       b.input = { throttle: 1, steer: 0, boost: true };
-      run(12, () => {
+      // Long enough for the slowest to get there.
+      run(Math.max(12, 170 / b.spec.hull.topSpeed), () => {
         for (const i of [0, 1, 2]) expect(b.hull.position.z + Math.cos(b.hull.yaw) * b.reach(i)).toBeLessThan(40.05);
       });
       expect(hits).toBeGreaterThan(0);

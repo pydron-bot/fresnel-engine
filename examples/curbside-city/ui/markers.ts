@@ -4,7 +4,7 @@
  */
 import { RADAR_LEGEND } from './types';
 
-export type MarkerKind = 'spray' | 'police' | 'hospital' | 'fire' | 'phone' | 'package' | 'race' | 'frenzy' | 'trouble' | 'road';
+export type MarkerKind = 'spray' | 'police' | 'hospital' | 'fire' | 'phone' | 'package' | 'race' | 'frenzy' | 'trouble' | 'road' | 'boat';
 
 export interface MarkerStyle {
   glyph: string;
@@ -27,6 +27,7 @@ export const MARKERS: Readonly<Record<MarkerKind, MarkerStyle>> = {
   fire: { glyph: 'F', shape: 'square', token: '--red', label: 'Fire station' },
   trouble: { glyph: '!', shape: 'dot', token: '--red', label: 'Something is happening' },
   road: { glyph: '→', shape: 'square', token: '--ink', label: 'Road out of town' },
+  boat: { glyph: 'B', shape: 'dot', token: '--green', label: 'A boat to take' },
 };
 
 export interface Marker {

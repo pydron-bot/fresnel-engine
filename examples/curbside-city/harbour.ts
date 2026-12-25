@@ -21,12 +21,12 @@ export interface HarbourInput {
   graph: Pick<RoadGraph, 'edges'>;
   sea: SeaField;
   bounds: HarbourBounds;
+  /** What else lies in the water, like boats that never sail (`CurbsidePlace.waterside`): nobody goes through it. */
+  solids?: readonly { x: number; z: number; w: number; d: number; rot: number }[];
   /** Boats the map itself puts somewhere. */
   boats: readonly { x: number; z: number; heading: number }[];
   /** Near whom at least a few must lie. */
   spawn: { x: number; z: number };
-  /** Boats that are part of the place and never sail (`PlaceKit.berths`): nobody goes through them. */
-  berths?: readonly { x: number; z: number; w: number; d: number; rot: number }[];
   /**
    * How far over the bare ground, here the water, whatever is at (x, z) is drawn, m: on a map in relief a quay, a pier
    * and a high bridge carry what is on them, and what comes near. 0 out on the water.
@@ -94,7 +94,7 @@ export class Harbour {
       const mid = (p.length - 1) / 2, s = Math.sin(p.rot), c = Math.cos(p.rot), x = p.x + s * mid, z = p.z + c * mid, half = keeps(x, z, s, c, p.length - 1, p.width / 2);
       this.walls.addOrientedBox(`pier-${i}`, x, z, half * 2, p.length + 1 + (half * 2 - p.width), p.rot, 'solid', 3, 0);
     });
-    (input.berths ?? []).forEach((o, i) => this.walls.addOrientedBox(`berth-${i}`, o.x, o.z, o.w, o.d, o.rot, 'solid', 3, 0));
+    input.solids?.forEach((o, i) => this.walls.addOrientedBox(`thing-${i}`, o.x, o.z, o.w, o.d, o.rot, 'solid', 3, 0));
     // Roads on the water lie low: nobody sails under them.
     graph.edges.forEach((e, k) => {
       for (let i = 1; i < e.xs.length; i++) {
@@ -247,6 +247,8 @@ export class Harbour {
     for (let i = 0; i < this.water.length; i++) if (this.water[i] === 1) cells.push(i);
     const out: { x: number; z: number }[][] = [];
     if (cells.length < 6) return out;
+    // On a small lake they would only be in each other's way.
+    count = Math.min(count, Math.max(1, Math.floor(cells.length / 28)));
     for (let k = 0; k < count; k++) {
       const a = this.middle(cells[Math.floor(((k + 0.5) / count) * cells.length * 0.45)]), b = this.middle(cells[Math.floor((0.55 + ((k + 0.5) / count) * 0.45) * cells.length)]);
       const way = this.route(a.x, a.z, b.x, b.z);
@@ -328,9 +330,14 @@ export class Helmsman {
   private step = 1;
   private stuck = 0;
   private astern = 0;
+  private rest = 0;
+  /** One it makes for and doesn't keep clear of. */
+  after: Boat | null = null;
+  /** No faster than this now, m/s: it goes astern to lose way. */
+  most = Infinity;
 
-  /** `round`: back again at the end; else it stops there. */
-  constructor(readonly boat: Boat, private way: readonly { x: number; z: number }[], private readonly pace: number, private readonly round = true) {}
+  /** `round`: back again at the end; else it stops there. `linger`: seconds it lies still now and then, to fish. */
+  constructor(readonly boat: Boat, private way: readonly { x: number; z: number }[], private readonly pace: number, private readonly round = true, private readonly linger = 0) {}
 
   get done(): boolean { return !this.round && this.at >= this.way.length; }
 
@@ -351,11 +358,18 @@ export class Helmsman {
     // A slow boat begins its turn early.
     if (Math.hypot(dx, dz) < 10 + Math.hypot(h.velocity.x, h.velocity.z) / boat.spec.hull.turnRate) {
       this.at += this.step;
+      if (this.linger && this.at % 4 === 0) this.rest = this.linger;
       if (this.round && (this.at < 0 || this.at >= this.way.length)) {
         this.step = -this.step;
         this.at += this.step * 2;
         this.at = Math.max(0, Math.min(this.way.length - 1, this.at));
       }
+    }
+    if (this.rest > 0) {
+      this.rest -= dt;
+      this.stuck = 0;
+      boat.input = { throttle: 0, steer: 0 };
+      return;
     }
     // Against something, it backs off for a while.
     const speed = Math.hypot(h.velocity.x, h.velocity.z);
@@ -372,7 +386,7 @@ export class Helmsman {
     const course = wrap(Math.atan2(dx, dz) - h.yaw);
     let off = course, slow = 1, giving = false;
     for (const o of fleet.boats) {
-      if (o === boat) continue;
+      if (o === boat || o === this.after) continue;
       const ox = o.hull.position.x - h.position.x, oz = o.hull.position.z - h.position.z, room = (o.spec.hull.length + boat.spec.hull.length) / 2 + 5;
       // When and how near the two will pass if both go on like this.
       const vx = o.hull.velocity.x - h.velocity.x, vz = o.hull.velocity.z - h.velocity.z, vv = vx * vx + vz * vz, when = vv > 0.05 ? Math.max(0, -(ox * vx + oz * vz) / vv) : Math.hypot(ox, oz) < room ? 0 : AHEAD;
@@ -397,6 +411,7 @@ export class Helmsman {
       }
     }
     const steer = Math.max(-1, Math.min(1, -off * 1.8));
-    boat.input = { throttle: this.pace * slow * (Math.abs(off) > 1 ? 0.45 : 1), steer };
+    const throttle = this.pace * slow * (Math.abs(off) > 1 ? 0.45 : 1);
+    boat.input = { throttle: h.speed > this.most + 0.8 ? -0.9 : h.speed > this.most ? 0 : throttle, steer };
   }
 }
