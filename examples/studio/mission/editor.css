@@ -185,3 +185,10 @@
   justify-self:end;
 }
 .storyEditor .missionGoal > .danger:disabled { display:none }
+
+@media (max-width: 480px) {
+  .storyEditor .row.replyRoute {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

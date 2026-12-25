@@ -2,16 +2,19 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { createServer } from 'vite';
+import { createServer, preview } from 'vite';
 import { launchGpuBrowser } from './headless-gpu.mjs';
 const root = process.env.ROADMAP_SHOTS;
 if (!root) throw Error('Set ROADMAP_SHOTS to a directory for the audit.');
 mkdirSync(root, { recursive: true });
-const host = await createServer({
-  configFile: 'vite.config.ts',
-  logLevel: 'error',
-  server: { hmr: false, host: '127.0.0.1', port: 0 },
-});
+const prod = process.argv.includes('--preview');
+const host = prod
+  ? await preview({ preview: { host: '127.0.0.1', port: 0 } })
+  : await createServer({
+      configFile: 'vite.config.ts',
+      logLevel: 'error',
+      server: { hmr: false, host: '127.0.0.1', port: 0 },
+    });
 let browser;
 async function audit(phone) {
   const device = phone ? 'phone' : 'desktop';
@@ -105,6 +108,14 @@ async function audit(phone) {
       await edit();
       await shot(key);
       if (key === 'empty') {
+        if (phone) await act('[data-for=tree]');
+        assert.equal(
+          await $('#rows')
+            .getByText(/Finish stripe \d/)
+            .count(),
+          8,
+        );
+        await shot('tree');
         if (phone) await act('[data-for=assets]');
         await shot('assets');
         const picked = page.waitForEvent('filechooser');
@@ -113,11 +124,11 @@ async function audit(phone) {
         const asset = $('#files button')
           .filter({ hasText: /trail-windmill/i })
           .first();
-        await asset.waitFor();
+        await asset.waitFor({ state: 'attached' });
         await ready();
-        await shot('imported');
-        await act(asset);
         await btn('Place in scene').waitFor();
+        await shot('imported');
+        assert.ok(await $('#fields img.modelPreview').isVisible());
         await shot('model');
         await act(btn('Place in scene'));
         await ready();
@@ -127,7 +138,35 @@ async function audit(phone) {
       }
       await act('#play');
       await $('#pad').waitFor();
+      if (key === 'drive')
+        assert.match(await $('.courseHint').innerText(), phone ? /Hold ↑.*steer/ : /W drive.*A D steer/);
+      if (key === 'walk') {
+        assert.match(await $('.courseHint').innerText(), /gold finish/);
+        await page.waitForTimeout(1400);
+        assert.match(await $('.gameHud').innerText(), /Trail · 0 s/);
+      }
       await shot(key + '-play');
+      if (key === 'walk') {
+        if (phone) {
+          const point = await btn('Forward').boundingBox();
+          const cdp = await page.context().newCDPSession(page);
+          await cdp.send('Input.dispatchTouchEvent', {
+            type: 'touchStart',
+            touchPoints: [{ x: point.x + 10, y: point.y + 10 }],
+          });
+          await $('.gameHud')
+            .getByText(/Trail · [1-9]/)
+            .waitFor();
+          await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+          await cdp.detach();
+        } else {
+          await page.keyboard.down('w');
+          await $('.gameHud')
+            .getByText(/Trail · [1-9]/)
+            .waitFor();
+          await page.keyboard.up('w');
+        }
+      }
       await act('#play');
       await ready();
       if (key === 'empty') {
@@ -142,13 +181,23 @@ async function audit(phone) {
     await shot('stories');
     await act(pass);
     await page.getByLabel('Branch on').first().waitFor();
+    assert.equal(
+      await page.getByLabel('Reply', { exact: true }).locator('option:checked').textContent(),
+      'Go straight through',
+    );
+    const labelFits = await page.getByLabel('Reply', { exact: true }).evaluate((select) => {
+      const measure = document.createElement('canvas').getContext('2d');
+      measure.font = getComputedStyle(select).font;
+      return measure.measureText(select.selectedOptions[0].text).width + 36 <= select.clientWidth;
+    });
+    assert.ok(labelFits, 'The reply is clipped');
     await shot('beacon');
     await act(btn('Play'));
     const frame = page.frameLocator('.missionPreview iframe');
     await act(frame.locator('#start'));
     await frame.getByRole('button', { name: 'Repair the relay' }).waitFor();
     await shot('choice');
-    await act(btn('Back to mission'));
+    await act(btn('Back to story'));
     await act(btn('Done'));
     await create('', 'Greenway');
     await edit();
@@ -173,7 +222,7 @@ async function audit(phone) {
   }
 }
 try {
-  await host.listen();
+  if (!prod) await host.listen();
   browser = await launchGpuBrowser();
   for (const phone of [true, false]) {
     const device = phone ? 'phone' : 'desktop';
@@ -181,5 +230,6 @@ try {
   }
 } finally {
   await browser?.close();
-  await host.close();
+  if (prod) host.httpServer.close();
+  else await host.close();
 }

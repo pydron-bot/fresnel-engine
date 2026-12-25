@@ -15,13 +15,17 @@ export async function stories(project: GameProject, existing?: string) {
   const files = list('studio-mission');
   let selected =
     existing ??
-    (await choose('Stories', 'A story links missions in one scene or world. Start with Beacon Pass to try two routes.', [
-      { label: 'Beacon Pass', note: 'Add a tiled world, a guide and three missions', value: 'sample' },
-      ...(files.length
-        ? [{ label: 'New story', note: 'Start with a mission in this project', value: 'new' }]
-        : []),
-      ...list(storyKind.kind),
-    ]));
+    (await choose(
+      'Stories',
+      'A story links missions in one scene or world. Start with Beacon Pass to try two routes.',
+      [
+        { label: 'Beacon Pass', note: 'Add a tiled world, a guide and three missions', value: 'sample' },
+        ...(files.length
+          ? [{ label: 'New story', note: 'Start with a mission in this project', value: 'new' }]
+          : []),
+        ...list(storyKind.kind),
+      ],
+    ));
   if (!selected) return;
   if (selected === 'sample') selected = await addPass(project);
   else if (selected === 'new') {
@@ -221,24 +225,28 @@ export async function stories(project: GameProject, existing?: string) {
           const exits = Array.from(replies, ([key, label]) => [String(key), label]);
           if (w.test === 'reply' && !replies.has(w.value))
             exits.unshift([String(w.value), 'Missing reply · edit mission']);
-          group.append(
-            row(
-              w.test === 'reply'
-                ? pick('Reply', String(w.value), exits, (v) => set((a) => (a.when!.value = Number(v))))
-                : input(
-                w.test === 'seconds' ? 'Seconds' : 'Total reward',
-                w.value,
-                (v) => set((a) => (a.when!.value = v)),
-              ),
-              pick('If matched, go to', w.then ?? '', later, (v) =>
-                set((a) => (a.when!.then = (v || null) as MissionRef | null)),
-              ),
+          const rule = row(
+            w.test === 'reply'
+              ? pick('Reply', String(w.value), exits, (v) => set((a) => (a.when!.value = Number(v))))
+              : input(w.test === 'seconds' ? 'Seconds' : 'Total reward', w.value, (v) =>
+                  set((a) => (a.when!.value = v)),
+                ),
+            pick('If matched, go to', w.then ?? '', later, (v) =>
+              set((a) => (a.when!.then = (v || null) as MissionRef | null)),
             ),
           );
-          const destination = (ref: MissionRef | null) => ref ? name(ref) : 'End story';
-          const match = w.test === 'reply' ? replies.get(w.value) ?? 'Missing reply'
-            : w.test === 'seconds' ? 'At most ' + w.value + ' s' : 'At least ' + w.value + ' total reward';
-          group.append(tag('small', match + ' → ' + destination(w.then) + ' · Otherwise → ' + destination(c.next)));
+          if (w.test === 'reply') rule.classList.add('replyRoute');
+          group.append(rule);
+          const destination = (ref: MissionRef | null) => (ref ? name(ref) : 'End story');
+          const match =
+            w.test === 'reply'
+              ? (replies.get(w.value) ?? 'Missing reply')
+              : w.test === 'seconds'
+                ? 'At most ' + w.value + ' s'
+                : 'At least ' + w.value + ' total reward';
+          group.append(
+            tag('small', match + ' → ' + destination(w.then) + ' · Otherwise → ' + destination(c.next)),
+          );
           if (w.test === 'reply' && !replies.size) group.append(tag('small', 'Add replies in Edit mission.'));
         }
       } else group.append(tag('small', 'End of story'));
