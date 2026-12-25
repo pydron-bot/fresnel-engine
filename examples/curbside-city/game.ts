@@ -310,7 +310,7 @@ import {
   type DogRunnerView,
   type RadarBlip,
   crunchOf,
-  buildLampField,
+  buildLampFieldSteps,
   lampHeads,
   useLampField,
   worldLight,
@@ -1018,7 +1018,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   await rest('the sky dome');
   // What lies past the fog at night: lamps, windows, traffic, the places the roads out lead to (`distantLights.ts`).
   // (After Hours' City has its own skyline.)
-  const causeways = new CurbsideCauseways({ scene, plan: causewayPlan, tier: pipeline.tier, collision, lift });
+  const causeways = await inSteps(CurbsideCauseways.buildSteps({ scene, plan: causewayPlan, tier: pipeline.tier, collision, lift }), rest);
+  await rest('distant lights: causeways');
   const farLamps = lampHeads([...(city.props?.lampPositions ?? []), ...causewayPlan.posts]);
   const distantLights = nightCity ? null : new DistantLights({
     map: distantMap(cityData),
@@ -1028,9 +1029,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     signColour: (name) => SIGNS.find((s) => s.name === name)?.colour,
   }, leftoverGraph, pipeline.tier === 'phone' || pipeline.tier === 'low');
   if (distantLights) scene.add(distantLights.group);
+  await rest('distant lights: glows');
   // v6.5.0 (1:1 original `LampField` + `ubStreetLight`): every street lamp's head into the lamp table, read by the
   // shaders of the ground, walls, props, cars and people at night (no lights, no draws; on from dusk to dawn).
-  const lampField = buildLampField(farLamps, city.bounds.minX, city.bounds.minZ, city.bounds.maxX, city.bounds.maxZ);
+  const lampField = await inSteps(buildLampFieldSteps(farLamps, city.bounds.minX, city.bounds.minZ, city.bounds.maxX, city.bounds.maxZ), rest);
   host.whenLive(() => useLampField(lampField));
   await rest('distant lights');
   // Walls and road also take the light bars' red / blue wash and the blasts' orange flash (original `cityMesh.ts`).
@@ -1608,7 +1610,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     return crowdRngState / 4294967296;
   };
   const activeStreetCitizens = new Set<number>();
-  const pedModels: CharacterModel[] = crowd.pedestrians.map((p) => {
+  const pedModels: CharacterModel[] = [];
+  for (let i = 0; i < crowd.pedestrians.length; i++) {
+    const p = crowd.pedestrians[i];
     const cit = citizenRoster.pickCitizenNear(p.x, p.z, sky.hour, activeStreetCitizens, nextCrowdRand);
     p.citizenId = cit.id;
     activeStreetCitizens.add(cit.id);
@@ -1616,8 +1620,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     m.root.position.set(p.x, citySurfaceHeight(p.x, p.z), p.z);
     m.root.rotation.y = p.yaw;
     scene.add(m.root);
-    return m;
-  });
+    pedModels.push(m);
+    if ((i & 7) === 7) await rest('people');
+  }
   /**
    * 6.9.0: pedestrians knocked down go down on the active ragdoll (`./pedRagdolls.ts`), within the tier's budget shared
    * with the player (who always comes first); past it the simple ragdoll, then the clip fall as before.
@@ -2805,6 +2810,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   gunnerAimGroup.position.y = 0.11;
   gunnerAimGroup.visible = false;
   scene.add(gunnerAimGroup);
+  await rest('the helicopter');
 
   // ---- Complete Curbside Arsenal & Combat System (Fists + 11 GLB Weapons + Projectiles + C4 + Stingers!)
   const weapons = new CurbsideWeapons({
@@ -3588,6 +3594,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     ...(depthAt && { depthAt }), floaters: visualParity.island.floaters,
     onSplash: (x, z, strength, kind) => audio.playSound('splash', 0, { x, z, gain: (kind === 'swimmer' ? 0.3 : 0.35) + 0.65 * strength, rate: kind === 'swimmer' ? 1.3 : 1.08 - 0.15 * strength }),
   });
+  await rest('water wakes and steam');
   // Storm Rescue's sea (`StormSea` + `FoamField`) on every coastal/flat-lake Curbside map (0 extra draws on water maps).
   const seaLamps: CurbsideSeaLamp[] = [];
   for (let i = 0; i < farLamps.length; i += 2) {
@@ -3609,6 +3616,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         lamps: seaLamps,
       })
     : null;
+  await rest('the sea');
   /** The view behind the boat the player steers, and whether it was in use the frame before. */
   const boatView = new BoatChase(camera, (x, z) => curbsideSea?.field.heightAt(x, z) ?? 0, citySurfaceHeight);
   let boatViewOn = false;
@@ -3630,7 +3638,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     return body;
   };
   // The boats on it (`curbsideBoats.ts`): moored ones to take, a little traffic, and the player at a helm.
-  const boats: CurbsideBoats | null = curbsideSea ? new CurbsideBoats({
+  const boats: CurbsideBoats | null = curbsideSea ? await inSteps(CurbsideBoats.buildSteps({
     scene,
     harbour: {
       map: cityData, graph: visualParity.island.graph, sea: curbsideSea.field, bounds: islandBounds(cityData, visualParity.island.graph),
@@ -3708,7 +3716,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       // Onto the pier, or the sand: no water to break it.
       player.triggerRagdoll(new THREE.Vector3(vx, vy, vz).normalize(), Math.hypot(vx, vz));
     },
-  }) : null;
+  }), rest) : null;
+  await rest('boats');
   const boatFrustum = new THREE.Frustum(), boatViewM = new THREE.Matrix4();
   const seaSpotOrigin = new THREE.Vector3();
   const seaSpotFwd = new THREE.Vector3();
@@ -3723,6 +3732,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     groundAt: citySurfaceHeight,
     waterAt: visualParity.waterAt,
   });
+  await rest('flourishes');
   const brakeScratch: { x: number; z: number; yaw: number; brake: number; rear: number; halfWidth: number; y: number }[] = [];
   const pedShadowScratch: PedShadowInput[] = [];
   // The midnight fireworks over downtown (`worldFx.ts`): streaks in the effects particles, flashes in the glows.

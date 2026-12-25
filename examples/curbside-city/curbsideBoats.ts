@@ -6,6 +6,7 @@
 import * as THREE from 'three/webgpu';
 import { attribute, uniform } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import type { Steps } from '../../src/core/steps';
 import type { SeaLamp } from '../../src/webgpu/water/stormSea';
 import { BOAT_SPECS, BoatFleet, SINK_SECONDS, type Boat, type BoatEvents, type BoatKind, type BoatSave } from './boats';
 import { BoatCrew, type CrewBody } from './boatCrew';
@@ -93,8 +94,15 @@ export class CurbsideBoats {
   private sprayTimer = 0;
   private readonly sprayRgb = { r: 0.90, g: 0.95, b: 0.98 };
 
-  constructor(private readonly o: CurbsideBoatsOptions) {
-    this.harbour = new Harbour(o.harbour);
+  /** Build CurbsideBoats in slices so Harbour water/road planning never stalls a crossing frame. */
+  static *buildSteps(o: CurbsideBoatsOptions, sliceMs = 4): Steps<CurbsideBoats> {
+    const harbour = yield* Harbour.buildSteps(o.harbour, sliceMs);
+    yield 'boats: harbour';
+    return new CurbsideBoats(o, harbour);
+  }
+
+  constructor(private readonly o: CurbsideBoatsOptions, readyHarbour?: Harbour) {
+    this.harbour = readyHarbour ?? new Harbour(o.harbour);
     this.fleet = new BoatFleet(this.harbour.world(this.wind), {
       ...o.events,
       hit: (b, speed, other) => {

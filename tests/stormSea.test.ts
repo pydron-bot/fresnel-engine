@@ -48,6 +48,33 @@ describe('StormSea', () => {
     expect(heights(sea, 2000, 0).max).toBeGreaterThan(1);
   });
 
+  it('builds the exact same coast map incrementally via StormSea.buildSteps', () => {
+    const opts = {
+      depthAt: (x: number, z: number) => Math.sin(x * 0.02) * 10 + Math.cos(z * 0.015) * 6,
+      shelterAt: (x: number, z: number) => 0.5 + 0.5 * Math.cos((x + z) * 0.01),
+      collarAt: (x: number, z: number) => (Math.hypot(x - 40, z + 30) < 12 ? 0.7 : 0),
+      deckMaskAt: (x: number) => (Math.abs(x) < 18 ? 0 : 1),
+      coastSize: 600,
+      coastResolution: 64,
+    };
+    const sync = new StormSea(opts);
+    const gen = StormSea.buildSteps(opts, 0);
+    let steps = 0;
+    let r = gen.next();
+    while (!r.done) {
+      steps++;
+      r = gen.next();
+    }
+    const stepped = r.value;
+    expect(steps).toBeGreaterThan(10);
+    expect((stepped as unknown as { coast: Float32Array }).coast).toEqual((sync as unknown as { coast: Float32Array }).coast);
+    const syncTex = (sync as unknown as { coastTexture: THREE.DataTexture }).coastTexture.image.data as Uint16Array;
+    const stepTex = (stepped as unknown as { coastTexture: THREE.DataTexture }).coastTexture.image.data as Uint16Array;
+    expect(stepTex).toEqual(syncTex);
+    sync.dispose();
+    stepped.dispose();
+  });
+
   it('gives a normal that matches the surface it reports', () => {
     const sea = new StormSea();
     sea.state = 0.8;

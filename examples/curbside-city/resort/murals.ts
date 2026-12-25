@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
+import { allAtOnce, type Steps } from '../../../src/core/steps';
 import { addWorldLight } from '../../../src/kits/urban/index';
 import type { MapLotDef } from '../../../src/kits/urban/index';
 import { islandEnv, type N } from '../island/ubTsl';
@@ -132,22 +133,28 @@ const PAINTINGS: readonly ((c: Ctx) => void)[] = [
 const ON: Readonly<Record<string, readonly (readonly [number, -1 | 1])[]>> = { 'EL MERCADO': [[2, -1], [0, 1]], 'TACOS EL REY': [[5, -1], [3, 1]], 'GALERIA MURO': [[4, 1], [1, -1]], 'NEON GARAGE': [[0, 1], [4, -1]] };
 
 export function murals(lots: readonly (Pick<MapLotDef, 'x' | 'z' | 'rot' | 'w' | 'd' | 'h'> & { sign?: string })[]): { mesh: THREE.Mesh; dispose(): void } | null {
+  return allAtOnce(muralsSteps(lots));
+}
+
+/** Sliced version of {@link murals} that yields after each of the six mural paintings. */
+export function* muralsSteps(lots: readonly (Pick<MapLotDef, 'x' | 'z' | 'rot' | 'w' | 'd' | 'h'> & { sign?: string })[]): Steps<{ mesh: THREE.Mesh; dispose(): void } | null> {
   const walls = lots.flatMap((l) => (ON[l.sign ?? ''] ?? []).map(([picture, side]) => ({ l, picture, side })));
   if (typeof document === 'undefined' || !walls.length) return null;
   const canvas = document.createElement('canvas');
   canvas.width = W * 2;
   canvas.height = H * 3;
   const ctx = canvas.getContext('2d')!;
-  PAINTINGS.forEach((paint, k) => {
+  for (let k = 0; k < PAINTINGS.length; k++) {
     ctx.save();
     ctx.translate((k % 2) * W, (k >> 1) * H);
     ctx.beginPath();
     ctx.rect(0, 0, W, H);
     ctx.clip();
-    paint(ctx);
+    PAINTINGS[k](ctx);
     for (let i = 0; i < 420; i++) { const a = Math.abs(Math.sin(i * 12.9898 + k) * 43758.5) % 1, b = Math.abs(Math.sin(i * 78.233 + k) * 12543.1) % 1; ctx.fillStyle = i % 3 ? 'rgba(250,240,224,.1)' : 'rgba(40,30,40,.07)'; ctx.fillRect(a * W, b * H, 3 + (i % 9) * 4, 1.5 + (i % 4)); }
     ctx.restore();
-  });
+    yield 'palmera: murals';
+  }
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;

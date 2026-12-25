@@ -34,9 +34,11 @@ const SEA_SIZE = 6000;
 const SEA_CELLS = 64;
 const WAVE_SPACING = 13.0;
 function* fieldTexture(f: IslandField): Steps<THREE.DataTexture> {
+  const now = () => (typeof performance !== 'undefined' ? performance.now() : 0);
+  let since = now();
   const data = new Uint16Array(f.cols * f.rows * 4);
   for (let i = 0; i < f.cols * f.rows; i++) {
-    if (i % 65536 === 65535) yield 'the ground';
+    if ((i & 4095) === 4095 && now() - since >= 3) { yield 'the ground'; since = now(); }
     data[i * 4] = THREE.DataUtils.toHalfFloat(Math.max(-200, Math.min(200, f.coast[i])));
     data[i * 4 + 1] = THREE.DataUtils.toHalfFloat(Math.max(-200, Math.min(200, f.sand.length === 1 ? f.sand[0] : f.sand[i])));
     data[i * 4 + 3] = THREE.DataUtils.toHalfFloat(1);
@@ -49,9 +51,12 @@ function* fieldTexture(f: IslandField): Steps<THREE.DataTexture> {
   return tex;
 }
 
-function ruralTexture(f: IslandField): THREE.DataTexture {
+function* ruralTextureSteps(f: IslandField): Steps<THREE.DataTexture> {
+  const now = () => (typeof performance !== 'undefined' ? performance.now() : 0);
+  let since = now();
   const data = new Uint8Array(f.cols * f.rows * 4);
   for (let i = 0; i < f.cols * f.rows; i++) {
+    if ((i & 16383) === 16383 && now() - since >= 3) { yield 'the ground'; since = now(); }
     data[i * 4] = f.rural![i];
     data[i * 4 + 3] = 255;
   }
@@ -123,9 +128,12 @@ export interface IslandGround {
 }
 
 /** Which field cells are a city ground (`IslandField.urban`), read unfiltered. */
-function urbanTexture(f: IslandField): THREE.DataTexture {
+function* urbanTextureSteps(f: IslandField): Steps<THREE.DataTexture> {
+  const now = () => (typeof performance !== 'undefined' ? performance.now() : 0);
+  let since = now();
   const data = new Uint8Array(f.cols * f.rows * 4);
   for (let i = 0; i < f.cols * f.rows; i++) {
+    if ((i & 16383) === 16383 && now() - since >= 3) { yield 'the ground'; since = now(); }
     data[i * 4] = f.urban![i] > 0 ? 255 : 0;
     data[i * 4 + 3] = 255;
   }
@@ -150,10 +158,10 @@ export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: str
 export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: string, cityAo: CityAo | null = null, made: IslandField | null = null, lift: WorldLift | null = null, hasStormSea = false): Steps<IslandGround> {
   const field = made ?? (yield* mapFieldSteps(map, graph));
   const tex = yield* fieldTexture(field);
-  const rural = field.rural ? ruralTexture(field) : null;
+  const rural = field.rural ? yield* ruralTextureSteps(field) : null;
   // By the sea in relief: this shader's water and sand on lifted ground, a resort's land between.
   const shore = lift && map.terrain?.sea ? yield* createCoastGroundSteps(map, field, lift) : null;
-  const urban = field.urban && !shore ? urbanTexture(field) : null;
+  const urban = field.urban && !shore ? yield* urbanTextureSteps(field) : null;
   yield 'the ground';
   const origin = vec2(field.minX, field.minZ);
   const fsize = vec2(field.cols * field.cell, field.rows * field.cell);
@@ -294,7 +302,8 @@ export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: str
         sheen.assign(wet.mul(0.35).add(fresh.mul(0.6)).mul(beach));
       });
       const sea = vec3(0).toVar();
-      If(seaK.greaterThan(0), () => {
+      if (!hasStormSea) {
+        If(seaK.greaterThan(0), () => {
         const off = coast.negate().toVar();
         const d = max(off, 0).mul(0.18).add(smoothstep(30, 65, off).mul(14)).toVar();
         // Off a quay it is deep at once: no sand shows through.
@@ -406,9 +415,11 @@ export function* islandGroundSteps(map: CityMapFile, graph: RoadGraph, tier: str
           const ns = normalize(n.add(vec3(rip.x, 0, rip.y).mul(0.35)));
           glow.addAssign(seaK.mul(calm).mul(vec3(1, 0.95, 0.85)).mul(ubGlint(spot, ns, 600)).mul(2.5));
         });
-      });
+        });
+      }
       glow.addAssign(float(1).sub(seaK).mul(sheen).mul(skyTint.mul(0.05).mul(day).add(vec3(1, 0.95, 0.85).mul(ubGlint(spot, vec3(0, 1, 0), 60)).mul(0.5))));
-      out.assign(mix(c, sea, seaK));
+      if (hasStormSea) out.assign(c);
+      else out.assign(mix(c, sea, seaK));
     });
     if (quay) {
       // Keep the working channel deep grey-green, including the wake at the waterline.

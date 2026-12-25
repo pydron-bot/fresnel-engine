@@ -21,10 +21,10 @@ import {
   cameraPosition, clamp, cos, dot, exp, float, floor, Fn, fract, frontFacing, If, length, max, min, mix, normalize, positionGeometry, pow, reflect, select, sin,
   smoothstep, sqrt, texture, uniform, uniformArray, varying, vec2, vec3, vec4,
 } from 'three/tsl';
+import { allAtOnce, type Steps } from '../../core/steps';
 import { fxHash } from '../core/shaderfx';
 import { tileFbm } from '../core/tex';
 import { rainRippleSlope } from './ripples';
-import { allAtOnce } from '../../core/steps';
 import { MAX_DEPTH, seaCoastSteps, type SeaCoast } from './seaCoast';
 import type { FoamField } from './foamField';
 
@@ -320,16 +320,24 @@ export class StormSea {
       const k = TAU / Math.max(0.5, w.length);
       return { k, omega: Math.sqrt(G * k), dx: Math.cos(a), dz: Math.sin(a), length: w.length, calm: w.calm, storm: w.storm };
     });
-    this.coastSize = opts.coast?.size ?? opts.coastSize ?? 1400;
-    this.res = opts.coast?.resolution ?? opts.coastResolution ?? 256;
-    const n = this.res;
-    const coast = opts.coast ?? allAtOnce(seaCoastSteps({ size: this.coastSize, resolution: n, depthAt: opts.depthAt, shelterAt: opts.shelterAt, collarAt: opts.collarAt, deckMaskAt: opts.deckMaskAt }, Infinity));
+    const coast = opts.coast ?? allAtOnce(StormSea.coastSteps(opts, Infinity));
+    this.coastSize = coast.size;
+    this.res = coast.resolution;
     this.coast = coast.cells;
     // Half floats filter linearly everywhere; 32-bit ones need an optional feature on both backends.
-    this.coastTexture = new THREE.DataTexture(coast.texels, n, n, THREE.RGBAFormat, THREE.HalfFloatType);
+    this.coastTexture = new THREE.DataTexture(coast.texels, this.res, this.res, THREE.RGBAFormat, THREE.HalfFloatType);
     this.coastTexture.name = 'sea: coast';
     this.coastTexture.minFilter = this.coastTexture.magFilter = THREE.LinearFilter;
     this.coastTexture.needsUpdate = true;
+  }
+
+  /** The constructor in steps of about `sliceMs` ms, so that a large coast doesn't hold up a running frame. */
+  static *buildSteps(opts: StormSeaOptions = {}, sliceMs = 4): Steps<StormSea> {
+    return new StormSea({ ...opts, coast: opts.coast ?? (yield* StormSea.coastSteps(opts, sliceMs)) });
+  }
+
+  private static coastSteps({ coastSize: size = 1400, coastResolution: resolution = 256, depthAt, shelterAt, collarAt, deckMaskAt }: StormSeaOptions, sliceMs: number): Steps<SeaCoast> {
+    return seaCoastSteps({ size, resolution, depthAt, shelterAt, collarAt, deckMaskAt }, sliceMs);
   }
 
   /** 0 a calm evening … 1 a full storm. Ease it over seconds. */

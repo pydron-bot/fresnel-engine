@@ -68,10 +68,12 @@ export function* islandFieldSteps(shapes: readonly GroundShape[], bounds: { minX
   const urban = shapes.some((s) => isUrbanKind(s.kind)) ? new Uint8Array(cols * rows) : null;
   const rural = shapes.some((s) => isRuralKind(s.kind)) ? new Uint8Array(cols * rows) : null;
   // Painted in order: land raises ground (grass over any sand; a city ground over grass), sand covers the land under it, water clears all.
+  const now = () => (typeof performance !== 'undefined' ? performance.now() : 0);
+  let since = now();
   let painted = 0;
   for (const [k, s] of shapes.entries()) {
     const code = ruralCode(s.kind), isLand = landKind(s.kind), under = isUrbanKind(s.kind) ? Math.min(255, k + 1) : 0;
-    eachRun(s.poly, bounds.minX, bounds.minZ, cell, cols, rows, (from, to) => {
+    const runs = eachRunSteps(s.poly, bounds.minX, bounds.minZ, cell, cols, rows, (from, to) => {
       painted += to - from;
       if (isLand) {
         land.fill(1, from, to);
@@ -88,13 +90,19 @@ export function* islandFieldSteps(shapes: readonly GroundShape[], bounds: { minX
         sandMask.fill(0, from, to);
         urban?.fill(0, from, to);
       }
-    });
-    if ((painted += 2000) > 200_000) {
+    }, 3);
+    for (let r = runs.next(); !r.done; r = runs.next()) {
+      painted = 0;
+      yield r.value;
+      since = now();
+    }
+    if ((painted += 2000) > 200_000 || now() - since >= 3) {
       painted = 0;
       yield 'the ground field: shapes';
+      since = now();
     }
   }
-  if (urban) claimRectEdges(shapes, urban, bounds.minX, bounds.minZ, cell, cols, rows);
+  if (urban) yield* claimRectEdgesSteps(shapes, urban, bounds.minX, bounds.minZ, cell, cols, rows);
   yield 'the ground field: shapes';
   // No sand anywhere (a city): one value for every cell, not a field of them.
   const sand = sandMask.includes(1) ? yield* distanceSteps(sandMask, cols, rows, cell) : new Float32Array([NO_SAND]);
@@ -145,9 +153,12 @@ export function sandDistance(f: IslandField, x: number, z: number): number {
  * the exact edge (render/island/islandGround.ts), and a cell whose centre
  * fell just outside would otherwise leave a strip of yard along that side.
  */
-function claimRectEdges(shapes: readonly GroundShape[], urban: Uint8Array, minX: number, minZ: number, cell: number, cols: number, rows: number): void {
-  shapes.forEach((s, k) => {
-    if (s.kind === 'paved' || !isUrbanKind(s.kind) || s.poly.length !== 8) return;
+function* claimRectEdgesSteps(shapes: readonly GroundShape[], urban: Uint8Array, minX: number, minZ: number, cell: number, cols: number, rows: number): Steps<void> {
+  const now = () => (typeof performance !== 'undefined' ? performance.now() : 0);
+  let since = now();
+  for (let k = 0; k < shapes.length; k++) {
+    const s = shapes[k];
+    if (s.kind === 'paved' || !isUrbanKind(s.kind) || s.poly.length !== 8) continue;
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
     for (let i = 0; i < 8; i += 2) {
       x0 = Math.min(x0, s.poly[i]);
@@ -155,7 +166,11 @@ function claimRectEdges(shapes: readonly GroundShape[], urban: Uint8Array, minX:
       z0 = Math.min(z0, s.poly[i + 1]);
       z1 = Math.max(z1, s.poly[i + 1]);
     }
-    for (let i = 0; i < 8; i += 2) if ((s.poly[i] !== x0 && s.poly[i] !== x1) || (s.poly[i + 1] !== z0 && s.poly[i + 1] !== z1)) return;
+    let aligned = true;
+    for (let i = 0; i < 8; i += 2) {
+      if ((s.poly[i] !== x0 && s.poly[i] !== x1) || (s.poly[i + 1] !== z0 && s.poly[i + 1] !== z1)) { aligned = false; break; }
+    }
+    if (!aligned) continue;
     const c0 = Math.max(0, Math.floor((x0 - minX) / cell));
     const c1 = Math.min(cols - 1, Math.ceil((x1 - minX) / cell) - 1);
     const r0 = Math.max(0, Math.floor((z0 - minZ) / cell));
@@ -165,12 +180,20 @@ function claimRectEdges(shapes: readonly GroundShape[], urban: Uint8Array, minX:
         const i = r * cols + c;
         if (urban[i] > 0 && shapes[urban[i] - 1].kind === 'paved') urban[i] = k + 1;
       }
+      if ((r & 15) === 15 && now() - since >= 3) { yield 'the ground field: shapes'; since = now(); }
     }
-  });
+    if (now() - since >= 3) { yield 'the ground field: shapes'; since = now(); }
+  }
 }
 
 /** Each run of cells (from, to) whose centres are inside the polygon (even-odd scanline fill), row by row. */
 export function eachRun(poly: ArrayLike<number>, minX: number, minZ: number, cell: number, cols: number, rows: number, run: (from: number, to: number) => void): void {
+  allAtOnce(eachRunSteps(poly, minX, minZ, cell, cols, rows, run, Infinity));
+}
+
+function* eachRunSteps(poly: ArrayLike<number>, minX: number, minZ: number, cell: number, cols: number, rows: number, run: (from: number, to: number) => void, sliceMs: number): Steps<void> {
+  const now = () => (typeof performance !== 'undefined' ? performance.now() : 0);
+  let since = now();
   const n = poly.length / 2;
   let low = Infinity, high = -Infinity;
   for (let i = 0; i < n; i++) {
@@ -194,6 +217,10 @@ export function eachRun(poly: ArrayLike<number>, minX: number, minZ: number, cel
       const c0 = Math.max(0, Math.ceil((xs[k] - minX) / cell - 0.5));
       const c1 = Math.min(cols - 1, Math.floor((xs[k + 1] - minX) / cell - 0.5));
       if (c1 >= c0) run(r * cols + c0, r * cols + c1 + 1);
+    }
+    if ((r & 15) === 15 && now() - since >= sliceMs) {
+      yield 'the ground field: shapes';
+      since = now();
     }
   }
 }

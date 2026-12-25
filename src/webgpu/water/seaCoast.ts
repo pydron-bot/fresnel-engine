@@ -43,10 +43,10 @@ export function* seaCoastSteps(o: SeaCoastOptions, sliceMs = 4): Steps<SeaCoast>
       texels[at * 4 + 1] = toHalfFloat(shelter);
       texels[at * 4 + 2] = toHalfFloat(o.collarAt ? clamp(o.collarAt(x, z), 0, 1) : 0);
       texels[at * 4 + 3] = toHalfFloat(o.deckMaskAt ? clamp(o.deckMaskAt(x, z), 0, 1) : 1);
-    }
-    if (now() - since >= sliceMs) {
-      yield 'the sea: its coast';
-      since = now();
+      if (((i & 31) === 31 || i === n - 1) && now() - since >= sliceMs) {
+        yield 'the sea: its coast';
+        since = now();
+      }
     }
   }
   return { size: o.size, resolution: n, cells, texels, decks: !!o.deckMaskAt };

@@ -32,7 +32,7 @@ export function* createCoastGroundSteps(map: CityMapFile, f: IslandField, lift: 
     data[i * 4 + 1] = Math.round(plan.open[i] * 255);
     data[i * 4 + 2] = plan.kind[i];
     data[i * 4 + 3] = 255;
-    if ((i & 16383) === 16383 && now() - since >= 4) { yield 'the ground'; since = now(); }
+    if ((i & 4095) === 4095 && now() - since >= 3) { yield 'the ground'; since = now(); }
   }
   const tex = new THREE.DataTexture(data, f.cols, f.rows, THREE.RGBAFormat, THREE.UnsignedByteType);
   tex.minFilter = tex.magFilter = THREE.LinearFilter;

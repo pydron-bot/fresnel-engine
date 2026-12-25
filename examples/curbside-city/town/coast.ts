@@ -56,8 +56,8 @@ export function planWaterCollars(
 function collarLookup(collars: readonly WaterCollar[]): ((x: number, z: number) => number) | null {
   if (collars.length === 0) return null;
   const cell = 16;
-  const buckets = new Map<string, WaterCollar[]>();
-  const keyOf = (cx: number, cz: number) => `${cx},${cz}`;
+  const buckets = new Map<number, WaterCollar[]>();
+  const keyOf = (cx: number, cz: number) => (cx + 32768) * 65536 + (cz + 32768);
   for (const c of collars) {
     const pad = c.r + 3.2;
     const x0 = Math.floor((c.x - pad) / cell), x1 = Math.floor((c.x + pad) / cell);
@@ -94,9 +94,9 @@ function collarLookup(collars: readonly WaterCollar[]): ((x: number, z: number) 
 function causewayDeckMask(graph: RoadGraph, field: IslandField, over: (x: number, z: number) => number): ((x: number, z: number) => number) | null {
   interface Seg { ax: number; az: number; bx: number; bz: number; hw: number }
   const cell = 32;
-  const buckets = new Map<string, Seg[]>();
+  const buckets = new Map<number, Seg[]>();
   const pad = 16;
-  const keyOf = (cx: number, cz: number) => `${cx},${cz}`;
+  const keyOf = (cx: number, cz: number) => (cx + 32768) * 65536 + (cz + 32768);
   let added = 0;
   for (let e = 0; e < graph.edges.length; e++) {
     const E = graph.edges[e];

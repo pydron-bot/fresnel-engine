@@ -2497,6 +2497,7 @@
     "breachUniforms": "value",
     "buildKerbGeometry": "function",
     "buildLampField": "function",
+    "buildLampFieldSteps": "function",
     "buildMountainReliefMesh": "function",
     "buildPixelWordQuads": "function",
     "buildSidewalkNetwork": "function",

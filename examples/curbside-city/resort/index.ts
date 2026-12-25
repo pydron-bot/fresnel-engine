@@ -15,10 +15,10 @@ import type { PlaceKit, PlaceKitContext } from '../places/types';
 import { buildLot, tub, type Built } from './deco';
 import { meshOf, resortMaterial } from './material';
 import { Mesher } from './mesher';
-import { bridges, decks, onWalk, quays, skyway, type Shore } from './shore';
+import { bridges, decks, onWalk, quaysSteps, skyway, type Shore } from './shore';
 import { hangSigns } from './signs';
 import { HULLS, moorings, resortLetters, resortScenes, resortSolids } from './layout';
-import { murals } from './murals';
+import { muralsSteps } from './murals';
 import { placePieces } from './pieces';
 import { fireworks, searchlights } from './show';
 
@@ -126,10 +126,11 @@ export function* buildResortSteps({ parent, map, tier, collision, lift, graph, f
 
   // Its edges with the water.
   const shore: Shore = { map, graph, field, land: lift, detail: !phone };
-  const parts: [string, (m: Mesher) => void][] = [['quays', (m) => { quays(m, shore); }], ['bridges', (m) => bridges(m, shore, solids)], ['skyway', (m) => { skyway(m, shore, solids); }], ['decks', (m) => decks(m, shore, solids)]];
+  const parts: [string, (m: Mesher) => Steps<unknown> | void][] = [['quays', (m) => quaysSteps(m, shore)], ['bridges', (m) => bridges(m, shore, solids)], ['skyway', (m) => { skyway(m, shore, solids); }], ['decks', (m) => decks(m, shore, solids)]];
   for (const [name, make] of parts) {
     const m = new Mesher();
-    make(m);
+    const res = make(m);
+    if (res) yield* res;
     m.split(name === 'skyway' ? 420 : 300).forEach((part) => add(part, `palmera-${name}`, name !== 'quays'));
     yield `palmera: ${name}`;
   }
@@ -140,7 +141,7 @@ export function* buildResortSteps({ parent, map, tier, collision, lift, graph, f
   const berths = moorings(map);
   const pieces = placePieces(group, scenes, berths, { plain, afloat, lit }, map, phone);
   yield 'palmera: kit';
-  const walls = murals(map.lots), beams = searchlights(lift), sparks = fireworks(phone ? 5 : tier === 'medium' ? 7 : 9, phone ? 64 : tier === 'medium' ? 110 : 180, lift);
+  const walls = yield* muralsSteps(map.lots), beams = searchlights(lift), sparks = fireworks(phone ? 5 : tier === 'medium' ? 7 : 9, phone ? 64 : tier === 'medium' ? 110 : 180, lift);
   if (walls) group.add(walls.mesh);
   group.add(beams, sparks.mesh);
   yield 'palmera: murals & show';

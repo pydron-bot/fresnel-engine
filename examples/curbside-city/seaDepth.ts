@@ -37,9 +37,9 @@ export function coastDepth(opts: CoastOptions): { depthAt(x: number, z: number):
   };
 
   /** Share of the directions from (x, z) with no land within FETCH: worked out once per grid point, when first asked. */
-  const known = new Map<string, number>();
+  const known = new Map<number, number>();
   const openness = (i: number, j: number): number => {
-    const key = `${i},${j}`;
+    const key = (i + 32768) * 65536 + (j + 32768);
     const have = known.get(key);
     if (have !== undefined) return have;
     const x = i * SHELTER_CELL, z = j * SHELTER_CELL;

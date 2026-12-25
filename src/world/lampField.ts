@@ -8,6 +8,8 @@
  * with no real lights and no extra draws. `fieldLampsNear` reads it on the CPU. Pure data, no three.js.
  */
 
+import { allAtOnce, type Steps } from '../core/steps';
+
 /** Height of the lamp head's underside, m (props.glb `streetlamp`: the `lamp` face at 5.87 m). */
 export const LAMP_HEIGHT = 5.87;
 /** How far the arm reaches out over the road, m (the model's head is 1.85 m out from the pole). */
@@ -43,38 +45,79 @@ export function lampHeads(posts: readonly { x: number; z: number; heading?: numb
 }
 
 export function buildLampField(heads: ArrayLike<number>, minX: number, minZ: number, maxX: number, maxZ: number): LampField {
+  return allAtOnce(buildLampFieldSteps(heads, minX, minZ, maxX, maxZ, Infinity));
+}
+
+/**
+ * {@link buildLampField} in slices of about `sliceMs` ms. Because `sqrt(LAMP_REACH2) < LAMP_FIELD_CELL`, any head that
+ * can light a cell sits in that cell or its 8 immediate neighbours (border padding catches heads just outside the map).
+ */
+export function* buildLampFieldSteps(
+  heads: ArrayLike<number>,
+  minX: number,
+  minZ: number,
+  maxX: number,
+  maxZ: number,
+  sliceMs = 4,
+): Steps<LampField> {
+  const now = () => (typeof performance !== 'undefined' ? performance.now() : 0);
+  let since = now();
   const cell = LAMP_FIELD_CELL;
   const cols = Math.max(1, Math.ceil((maxX - minX) / cell));
   const rows = Math.max(1, Math.ceil((maxZ - minZ) / cell));
+  const bCols = cols + 2;
+  const bRows = rows + 2;
+  const bCount = bCols * bRows;
+  const count = heads.length >> 1;
+  // Linked-list bucket table (zero per-cell array allocation).
+  const headOf = new Int32Array(bCount).fill(-1);
+  const nextOf = new Int32Array(count).fill(-1);
+  const REACH2 = LAMP_REACH2;
+  const REACH = Math.sqrt(REACH2);
+  for (let idx = 0; idx < count; idx++) {
+    const x = heads[idx * 2], z = heads[idx * 2 + 1];
+    if (x <= minX - REACH || x >= minX + cols * cell + REACH || z <= minZ - REACH || z >= minZ + rows * cell + REACH) continue;
+    const hc = Math.max(-1, Math.min(cols, Math.floor((x - minX) / cell)));
+    const hr = Math.max(-1, Math.min(rows, Math.floor((z - minZ) / cell)));
+    const b = (hr + 1) * bCols + (hc + 1);
+    nextOf[idx] = headOf[b];
+    headOf[b] = idx;
+  }
   const slots = new Float32Array(cols * rows * LAMP_FIELD_SLOTS * 2).fill(LAMP_FAR);
-  const found: Array<{ x: number; z: number; d: number }> = [];
-  const REACH = Math.sqrt(LAMP_REACH2);
-  const row: number[] = [];
+  const found: Array<{ x: number; z: number; d: number; i: number }> = [];
   for (let r = 0; r < rows; r++) {
     const z0 = minZ + r * cell;
-    // The heads near enough to this row of cells, in their order.
-    row.length = 0;
-    for (let i = 0; i < heads.length; i += 2) {
-      const dz = Math.max(z0 - heads[i + 1], 0, heads[i + 1] - (z0 + cell));
-      if (dz * dz < REACH * REACH) row.push(i);
-    }
     for (let c = 0; c < cols; c++) {
       const x0 = minX + c * cell;
       found.length = 0;
-      for (const i of row) {
-        const x = heads[i], z = heads[i + 1];
-        // Distance from the head to the cell's square.
-        const dx = Math.max(x0 - x, 0, x - (x0 + cell));
-        const dz = Math.max(z0 - z, 0, z - (z0 + cell));
-        if (dx * dx + dz * dz >= REACH * REACH) continue;
-        found.push({ x, z, d: Math.sqrt((x - (x0 + cell / 2)) ** 2 + (z - (z0 + cell / 2)) ** 2) });
+      for (let dr = 0; dr <= 2; dr++) {
+        const br = (r + dr) * bCols;
+        for (let dc = 0; dc <= 2; dc++) {
+          for (let idx = headOf[br + c + dc]; idx !== -1; idx = nextOf[idx]) {
+            const x = heads[idx * 2], z = heads[idx * 2 + 1];
+            const dx = Math.max(x0 - x, 0, x - (x0 + cell));
+            const dz = Math.max(z0 - z, 0, z - (z0 + cell));
+            if (dx * dx + dz * dz >= REACH2) continue;
+            found.push({ x, z, d: Math.sqrt((x - (x0 + cell / 2)) ** 2 + (z - (z0 + cell / 2)) ** 2), i: idx });
+          }
+        }
       }
-      found.sort((a, b) => a.d - b.d);
-      const o = (r * cols + c) * LAMP_FIELD_SLOTS * 2;
-      for (let k = 0; k < Math.min(found.length, LAMP_FIELD_SLOTS); k++) {
-        slots[o + k * 2] = found[k].x;
-        slots[o + k * 2 + 1] = found[k].z;
+      if (found.length) {
+        found.sort((a, b) => a.d - b.d || a.i - b.i);
+        const o = (r * cols + c) * LAMP_FIELD_SLOTS * 2;
+        for (let k = 0; k < Math.min(found.length, LAMP_FIELD_SLOTS); k++) {
+          slots[o + k * 2] = found[k].x;
+          slots[o + k * 2 + 1] = found[k].z;
+        }
       }
+      if ((c & 31) === 31 && now() - since >= sliceMs) {
+        yield 'distant lights: lamp field';
+        since = now();
+      }
+    }
+    if (now() - since >= sliceMs) {
+      yield 'distant lights: lamp field';
+      since = now();
     }
   }
   return { minX, minZ, cols, rows, slots };
