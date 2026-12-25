@@ -1,5 +1,13 @@
 # Studio work log
 
+## Job 6 · actual release build · 0c23dfaa
+
+Followed the three guides against a production Vite preview. The first run found a touch launch leaving keyboard focus on Stop. Fixed in 49463f6d and verified movement with W and D after a tap. Changed grip to 1.15, played, stopped, returned to files and checked the value inside the game. Removed Dashboard, tried to publish and used **Repair link → Bring it back**. Publishing worked again.
+
+I installed the current npm tarball outside the repository with Three.js 0.186.1, built Pit Kit there from its two author files and compared its descriptor to the example. Both that comparison and the CLI binary comparison passed. The browser downloaded identical bytes to that installed CLI with the edited driving game (1,578,608 bytes), PWA (1,580,116), offline standalone HTML (1,560,026) and the extension preset (1,578,635). Same project and preset required. Run `FRESNEL_CLI=/path/to/node_modules/.bin/fresnel node scripts/studio-export-smoke.mjs --preview` after building the site.
+
+Typecheck, library and site builds, package check and ten focused export/extension tests passed. Studio build, project, recovery and portability passed in the broader run, which continues. No workflows started here.
+
 ## Job 6 · playable exports and Pit Kit · verification in progress
 
 The project page and the installed `fresnel export` command share the player and site writer. The [first game](studio-first-game.md), [publishing](studio-publishing.md) and [extension](studio-extensions.md) guides accompany the work. The extension API is declarative and versioned. A package supplies its own fields, one component and settings kind, a command and a preset. The editor never imports package code.
