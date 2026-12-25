@@ -498,7 +498,7 @@ import { CrewVan } from './crewVan';
 import { BlackoutLook } from './blackoutLook';
 
 /** The renderer options a session asks for (the rest are the host's). */
-export type CurbsidePipelineOptions = Pick<GamePipelineOptions, 'renderer' | 'bloomStrength' | 'bloomThreshold' | 'toneMapNode' | 'deferredLightNode' | 'onFatal' | 'onLost'>;
+export type CurbsidePipelineOptions = Pick<GamePipelineOptions, 'renderer' | 'bloomStrength' | 'bloomThreshold' | 'toneMapNode' | 'deferredLightNode' | 'movers' | 'onFatal' | 'onLost'>;
 
 /** What a session needs from the page that outlives it (`main.ts`). */
 export interface CurbsideHost {
@@ -696,6 +696,16 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // WebGPU-native renderer + TSL post chain (three's WebGL 2 backend with `?backend=webgl`); `?tier=` picks the tier.
   // 6.18.0: the host's (`main.ts`): made for the first map, reset for each next one with its compiled pipelines kept.
   const headlights = new CarHeadlights(scene);
+  /**
+   * What motion blur draws again for its own motion: the traffic's batches, and whatever is marked `moves`. People on
+   * foot are left out: at a speed that blurs they stand still, and their batches don't know where a limb was.
+   */
+  const moving: THREE.Object3D[] = [];
+  const movers = (): readonly THREE.Object3D[] => {
+    moving.length = 0;
+    for (const o of scene.children) if (o.userData.moves || ((o as THREE.Mesh).material as THREE.Material | undefined)?.name?.startsWith('fe-glb-traffic')) moving.push(o);
+    return moving;
+  };
   const pipeline = await host.wait(host.pipeline(scene, camera, {
     // `?gputime`: GPU timestamp queries for profiling scripts (scripts/occlusion-probe.mjs); off in play.
     ...(urlParams.has('gputime') ? { renderer: { trackTimestamp: true } } : {}),
@@ -704,6 +714,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     toneMapNode: (hdr) => agxGradeNode(hdr, curbsideGrade),
     deferredLightNode: (depth, normal, projInv, camWorld, camPos) =>
       headlights.light(depth, normal, projInv, camWorld, camPos),
+    movers,
     onFatal: (m) => {
       document.body.insertAdjacentHTML('beforeend', `<pre class="curbside-fatal" style="position:fixed;inset:auto 10px 10px 10px;z-index:99;color:#fca5a5;white-space:pre-wrap;font-size:11px">${m}</pre>`);
     },
@@ -2598,6 +2609,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const footHeight = (x: number, z: number): number => Math.max(citySurfaceHeight(x, z), pierHeight(piers, x, z));
   const player = new CharacterActor(scene, footHeight, new THREE.Vector3(startPos.x, 0, startPos.z));
   player.group.visible = false;
+  car.group.userData.moves = player.group.userData.moves = true;
 
   // ---- Authentic 1:1 Curbside Police Force (10 Dynamic Vehicle Slots + 14 Rigged `cop.glb` Officers + 5★ Helicopter!)
   const policeForce = new CurbsidePoliceForce(10, 14);
@@ -2672,6 +2684,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     fallbackRoot.add(body, doors, cab, bl, br);
     g.add(fallbackRoot);
     g.visible = false;
+    g.userData.moves = true;
     scene.add(g);
 
     return {
@@ -2756,6 +2769,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   heliFallback.add(heliBody, heliTail, heliRotor, heliTailRotorFallback);
   heliGroup.add(heliFallback);
   heliGroup.visible = false;
+  heliGroup.userData.moves = true;
   scene.add(heliGroup);
 
   let heliGlbMainRotor: THREE.Object3D | null = null;

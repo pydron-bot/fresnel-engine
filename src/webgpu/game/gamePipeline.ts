@@ -338,6 +338,12 @@ export interface GamePipelineOptions {
    * Asked again whenever the post chain is built: return null where the materials have those lights themselves.
    */
   deferredLightNode?: PostOutputOptions['deferredLight'];
+  /**
+   * What moves by itself in the scene (vehicles, their riders): with it, motion blur draws only these again for their
+   * motion and takes the rest from the camera's, and does no work at all while its strength is 0
+   * (`PostOutputOptions.movers`). Everything else that moves is blurred as if it stood still.
+   */
+  movers?: PostOutputOptions['movers'];
   /** World description for height-aware effects (froxel fog ground, water). Default: a flat, dry world. */
   world?: WorldQuery;
   /** Optional Render Lab scene systems (GI probes, extra lights, VSM pages …) enabling their post features. */
@@ -366,7 +372,7 @@ export interface GamePipelineOptions {
 }
 
 /** What a {@link GamePipeline.fork} takes besides its world: a session's own look and what it hears of the GPU. */
-export type ForkOptions = Pick<GamePipelineOptions, 'settings' | 'exposure' | 'bloomStrength' | 'toneMapNode' | 'bloomThreshold' | 'deferredLightNode' | 'world' | 'deps' | 'onFatal' | 'onLost' | 'onApplyingChange' | 'maxPixelRatioByTier'>;
+export type ForkOptions = Pick<GamePipelineOptions, 'settings' | 'exposure' | 'bloomStrength' | 'toneMapNode' | 'bloomThreshold' | 'deferredLightNode' | 'movers' | 'world' | 'deps' | 'onFatal' | 'onLost' | 'onApplyingChange' | 'maxPixelRatioByTier'>;
 
 /** One turn of {@link GamePipeline.retireSlowly}, ms. */
 const RETIRE_SLICE_MS = 2;
@@ -742,7 +748,7 @@ export class GamePipeline {
     this.world = opts.world ?? createWorldQuery();
     this.deps = opts.deps ?? null;
     this.bloomStrength = opts.bloomStrength ?? 0.4;
-    this.output = { toneMap: opts.toneMapNode ?? null, bloomThreshold: opts.bloomThreshold === true, deferredLight: opts.deferredLightNode ?? null };
+    this.output = { toneMap: opts.toneMapNode ?? null, bloomThreshold: opts.bloomThreshold === true, deferredLight: opts.deferredLightNode ?? null, movers: opts.movers ?? null };
     Object.assign(this.userOverrides, opts.settings ?? {});
     this.settings = { ...DEFAULTS, ...PRESETS[TIER_PRESET[this._tier]], ...GAME_SETTING_OVERRIDES, ...this.userOverrides };
     if (opts.exposure !== undefined) this.settings.exposure = opts.exposure;

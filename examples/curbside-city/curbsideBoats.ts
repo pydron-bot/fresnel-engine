@@ -118,6 +118,7 @@ export class CurbsideBoats {
       mesh.frustumCulled = false;
       mesh.castShadow = o.shadows;
       mesh.receiveShadow = true;
+      mesh.userData.moves = true;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       o.scene.add(mesh);
       return mesh;
@@ -139,6 +140,7 @@ export class CurbsideBoats {
     this.marks.setColorAt(0, new THREE.Color(1, 1, 1));
     o.scene.add(this.marks);
     this.seat.name = 'curbside-boat-seat';
+    this.seat.userData.moves = true;
     o.scene.add(this.seat);
   }
 
