@@ -16,7 +16,7 @@
 
 /** The page has settled when its size has stood still this long (ms). */
 const SETTLED = 300;
-/** How often to try after a turn, a start or a return, should iOS not listen. */
+/** How often to try after a turn, a start or a return, each time after twice the wait: iOS may not listen while it opens a game. */
 const TRIES = 4;
 
 export interface ScreenSize {
@@ -76,7 +76,7 @@ export function fillHomeScreen(win: Window & typeof globalThis = window): void {
   // A game may drop the page's timers when it changes maps: nothing here waits for one to have run.
   const settle = (): void => {
     win.clearTimeout(timer);
-    timer = win.setTimeout(check, SETTLED);
+    timer = win.setTimeout(check, SETTLED * 2 ** tries);
   };
   const start = (): void => {
     tries = 0;
