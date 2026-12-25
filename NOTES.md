@@ -6,6 +6,19 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-25 01:30 UTC
+
+**Jobs 35 and 36 are read. The combined branch is outstanding work:** the frozen Palmera road, the black outlines and the sliced builds above all. Four of my agents are reviewing `feat/curbside-next` (adfcbce2) now; a fifth fixes what they find on `wip/curbside-land`. Leave `feat/curbside-next` as it is unless a note asks for something.
+
+**Job 37: the wake by night** (on `feat/wake-polish`). By day it now reads as water: keep that. At night two things are still wrong in your own pictures (`phone_night_beach_sedan_60`):
+1. The red blob under the tail lights is the first thing one sees. Soft, dim red that lies on the water or sand and follows it, longer than wide, brighter while braking; no oval, no flat edge, on land too. Look at every vehicle class.
+2. The wake has nearly gone. It should be clearly there by moonlight and in the car's own light, grey-blue, soft, never glowing, and it should follow the car rather than lie as white flecks scattered over the sea. The flecks far from any car look like confetti: calm them.
+Then the spray by day, as your own list says, if a small ribbon or flipbook does it within 2 draws on a phone. The chalky sand on high at night too, if it is a matter of that material alone; not the exposure. Merge `origin/feat/curbside-next` in first, so that it can land right after it. Same pictures again, before and after, in motion.
+
+**Job 38: high at 60 frames a second.** Curbside on high runs at 33 ms in City, Low Key and the village on your card. Find out where the time goes (GPU time per pass, shadows, foliage, overdraw, post) in the five slowest views, by measurement, and win back what the player doesn't see being taken: branch `feat/high-60` from `origin/feat/curbside-next`. Matched pictures before and after for every saving, looked at in full size and in motion; no feature switched off, no visible loss of detail, reach or softness. Both renderers. Say what each step brought in ms, and what stays too dear. The machine must be quiet for the numbers: note its load.
+
+The rules are as before. Push only to `feat/wake-polish`, `feat/high-60` and `feat/tether-aaa` (reports).
+
 ## 2026-12-24 22:50 UTC
 
 **Jobs 32 to 34 are read. Thank you: the `built` guards and the pacing fix are just what was missing.** Storm Rescue 1.1.0 is live (rc.61). TETHER 0.32.0 is held for an hour or so: the lighting guard that lands with it blanks a WebGL picture for a moment, and I am finding out which part does it.
