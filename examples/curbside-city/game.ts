@@ -220,6 +220,7 @@ import {
 } from './story/index';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { createEngine } from './engineProfiles';
+import { prepareAurora } from './island/aurora';
 import { createCurbsideSky, lowViewFar } from './island/sky';
 import { AfterHours } from './afterHours';
 import { harbourFinish } from './afterHoursSky';
@@ -863,6 +864,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   if (nightCity) {
     scene.add(nightCity.group);
   }
+  if (place.look.sky.show === 'aurora') await prepareAurora(yieldToPaint);
   const islandSky = createCurbsideSky(scene, sky.atmosphere.skyMesh, { tuning, uniforms: curbsideGrade }, nightCity?.sky, currentMapId);
   // What lies past the fog at night: lamps, windows, traffic, the places the roads out lead to (`distantLights.ts`).
   // (After Hours' City has its own skyline.)
@@ -8591,6 +8593,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       worldLight.late.value = sky.late;
       worldLight.mist.value = sky.mist;
       worldLight.skyTint.value.copy(sky.skyTint);
+      islandSky.lightGround(sky.hemi.color);
       blastFlashes.step(paused || ended ? 0 : dt);
       // Phase 6: in the top-down views the rain falls over the visible ground (the original's `Rain`, its wind).
       const windX = localStorm?.sample.windX ?? (windMode === 'gust' && canopyWind
