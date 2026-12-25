@@ -4,7 +4,8 @@ import { attribute, Fn, ivec2, mrt, normalView, OnAfterObjectUpdate, positionLoc
 import { shareInstanceBuilds, twinDifferences, twinState, type BuiltState } from '../src/webgpu/core/instanceTwins';
 import { fx } from '../src/webgpu/core/shaderfx';
 import { installStableShaderCode, stabilizeInstances } from '../src/webgpu/core/stableShaders';
-import { installPrePassSlim, installSsrProgramCacheKey } from '../src/webgpu/post/post';
+import { installSsrProgramCacheKey } from '../src/webgpu/post/post';
+import { installPrePassSlim } from '../src/webgpu/post/prePassSlim';
 import { declareTwinShape } from '../src/webgpu/core/twinShape';
 import { addSeeThrough, createSeeThroughUniforms } from '../src/render/seeThrough';
 import { finishCar } from '../src/assets/carFinish';
