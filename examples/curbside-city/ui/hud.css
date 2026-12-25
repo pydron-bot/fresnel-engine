@@ -925,11 +925,12 @@ body:is([data-device='touch'], [data-pad='on']) #talk-btn {
 
 @media (min-aspect-ratio: 1/1) and (max-height: 570px) {
   #topbar #map-btn { --tap-top: 60px; }
-  #topbar #view-btn, body[data-foot='1'] .hud-pause { --tap-right: var(--near); }
+  #topbar #view-btn { --tap-right: var(--near); }
+  body[data-foot='1'] .hud-pause { --tap-right: var(--near); --tap-bottom: initial; }
   #topbar :is(#map-btn, #talk-btn) { --tap-left: var(--near); }
   body[data-foot='0'] #topbar #map-btn { --tap-bottom: initial; }
   /* Mirrored for the left hand. */
-  body[data-hand='left'] #topbar :is(#view-btn, .hud-pause) { --tap-right: initial; --tap-left: var(--near); }
+  body[data-hand='left'] #topbar #view-btn, body[data-foot='1'][data-hand='left'] .hud-pause { --tap-right: initial; --tap-left: var(--near); }
   body[data-hand='left'] #topbar :is(#map-btn, #talk-btn) { --tap-left: initial; --tap-right: var(--near); }
 }
 
