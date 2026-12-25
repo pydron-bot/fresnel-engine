@@ -60,10 +60,10 @@ describe('the paving’s layers', () => {
   }, 60_000);
 
   // The paving writes depth: a streak of neon at the 5 cm it was made for lay under the road, and nobody saw it.
-  it.each(PLACE_IDS)('keeps the neon’s streaks over the streets of %s', (id) => {
-    const { g, b } = paving(id, false), y = g.getAttribute('position');
-    // Every layer but the last, the bridges, which rise out of the street.
-    const top = b.layers.slice(0, -1).flat().reduce((a, v) => Math.max(a, y.getY(v)), 0);
+  // (The City's; Palmera, the other town with neon, has hills: its paving is painted and hides nothing.)
+  it('keeps the neon’s streaks over every layer of the City’s streets', () => {
+    const y = paving('city', false).g.getAttribute('position');
+    const top = Array.from({ length: y.count }, (_, i) => y.getY(i)).reduce((a, b) => Math.max(a, b), 0);
     expect(top).toBeGreaterThan(0.05);
     expect(Y_STREET_LIGHT - top, `the top of the streets is at ${top}`).toBeGreaterThan(0.01);
     const game = readFileSync(resolve(ROOT, 'examples/curbside-city/game.ts'), 'utf8');
