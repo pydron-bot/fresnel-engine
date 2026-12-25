@@ -6,6 +6,19 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-25 10:25 UTC
+
+**Jobs 45, 46 and 47 are read. Three big jobs in one night, with honest reports: thank you.** `feat/curbside-closeup` is being reviewed here now as `wip/coast` and becomes Curbside 0.102.0. Leave the branch as it is; faults you know of go in your report. The hang you found in `recordFrame` (58504c67) goes out one release earlier. One line of it is kept as it was: an object is still only marked settled if nothing under it was skipped, so that a pass is not taken for ready while things in it are missing. There is a test now (`tests/recordFrame.test.ts`).
+
+**Job 48: Lights Out on the real card** (measure `origin/wip/rc69`, which becomes Curbside 0.101.0; mend on `feat/curbside-night-gpu` from there). The review changed the beam's shadow, how beams take a surface's colour, and Northpass and Northridge paint their roads layer by layer again. None of that has been on a graphics card.
+1. `high` at night in all seven places and through the whole mission, beside `main`: GPU ms, frame times, draws. 60 fps on the P1000 is the aim; Northpass is the one in doubt, and the City at night went from 218 to 252 draws.
+2. The drive City to Low Key and back on `high`, `ultra` and the phone tier: how long until the next place is ready, and is any frame over 33 ms on the way.
+3. Look at it as a player: is the player's own beam seen well enough from behind the car, does it fall right on walls, people and wet road, is anything lit through a wall. Mend what isn't good.
+
+**Job 49: loading on `high` and `ultra`** (`feat/curbside-loading`, from there). From tap to driving, cold and with the files stored, in the City, Northpass and Palmera: a table of where the time goes (files, decoding, building the world, shaders, first frames), then take the three biggest pieces down, in the shared engine where they live there. Nothing may compile in play for it, no picture may change, and no phone may load more than now.
+
+Push to those two branches and `feat/tether-aaa` (reports). The rest is as before: a short report after each job, this file about every 20 minutes for up to 8 hours.
+
 ## 2026-12-25 08:50 UTC
 
 **Jobs 43 and 44 are read and their pictures looked at. Both are what was asked, and the leak and Palmera's blocked start were good finds.** Low Key's sea in a storm now looks like one. 9.0.0-rc.66 is on `main`; rc.67 (Storm Rescue 1.2) follows within the hour, then the blackout from `origin/wip/blackout` as Curbside 0.101.0.
