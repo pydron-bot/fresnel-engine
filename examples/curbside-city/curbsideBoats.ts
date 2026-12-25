@@ -35,10 +35,13 @@ const HURT = 0.35;
 /** Room for this many of a kind. */
 const MOST = 8;
 
-interface Caller { crew: Helmsman; look: number; held: number }
+/** `wants`: it is after them now, not on its way home. `left`: seconds it still has to find them, before it has once. */
+interface Caller { crew: Helmsman; look: number; held: number; wants: boolean; left: number }
 interface Afloat { x: number; z: number; speed: number }
 /** How far one is seen from the launch, over open water, m. */
 const IN_SIGHT = 120;
+/** So long after it was sent the launch knows where to find them, s: it comes from out of sight. */
+const SENT = 30;
 /** Water this deep is out at sea, m. */
 const OFFSHORE = 8;
 
@@ -328,10 +331,10 @@ export class CurbsideBoats {
     this.chase = c;
     return has;
   }
-  /** Whether the police launch has somebody there in sight. */
+  /** Whether the police launch has somebody there in sight, or is still on its way to where they were reported. */
   sees(x: number, z: number): boolean {
-    const p = this.chase?.crew.boat.hull.position;
-    return !!p && Math.hypot(p.x - x, p.z - z) < IN_SIGHT;
+    const c = this.chase, p = c?.crew.boat.hull.position;
+    return !!c?.wants && (c.left > 0 || Math.hypot(p!.x - x, p!.z - z) < IN_SIGHT);
   }
   /**
    * The coastguard, once a step: it comes for the player when they have swum far from the shore for a while (`swims`),
@@ -362,11 +365,12 @@ export class CurbsideBoats {
       // Past where one would see it appear, or as far off as that can be here.
       const from = this.launchSpot(who, Math.min(this.o.range + 10, 320));
       if (!from) return [null, false];
-      c = { crew: new Helmsman(fleet.add(kind, from.x, from.z, Math.atan2(who.x - from.x, who.z - from.z)), [], 1, false), look: 0, held: 0 };
+      c = { crew: new Helmsman(fleet.add(kind, from.x, from.z, Math.atan2(who.x - from.x, who.z - from.z)), [], 1, false), look: 0, held: 0, wants: true, left: SENT };
       this.crews.push(c.crew);
     }
     const b = c.crew.boat, p = b.hull.position;
     if (!b.alive || b === this.aboard) return [null, false];
+    c.wants = needed;
     if (!who || !needed) {
       // Home, and out of the world once nobody sees it.
       c.held = 0;
@@ -383,6 +387,7 @@ export class CurbsideBoats {
       return [c, false];
     }
     const d = Math.hypot(who.x - p.x, who.z - p.z);
+    c.left = d < IN_SIGHT ? 0 : c.left - dt;
     if ((c.look -= dt) <= 0) {
       c.look = d < 60 ? 0.4 : 1.6;
       c.crew.follow(d < 60 ? [{ x: who.x, z: who.z }] : [...harbour.route(p.x, p.z, who.x, who.z).slice(1), { x: who.x, z: who.z }]);

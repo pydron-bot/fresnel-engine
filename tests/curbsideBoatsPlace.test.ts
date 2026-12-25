@@ -8,6 +8,7 @@ import { bakeMapField, islandBounds } from '../examples/curbside-city/island/isl
 import { coastDistance, sandDistance } from '../examples/curbside-city/island/islandField';
 import { graphFromMap } from '../examples/curbside-city/island/islandMap';
 import { coastalSea } from '../examples/curbside-city/seaField';
+import { WantedDirector } from '../examples/curbside-city/police';
 import type { CityMapFile } from '../src/world/cityMap';
 
 function place(id: string, saved?: unknown, thrown?: (b: Boat, vx: number, vy: number, vz: number) => void, scene = new Scene(), hit?: (speed: number) => void): CurbsideBoats {
@@ -153,6 +154,27 @@ describe('the police launch', () => {
     p.pursue(1 / 60, null, false);
     expect(p.sees(at.x, at.z)).toBe(false);
   });
+});
+
+it('one star taken with the launch’s own boat lasts until the police get there, from however far they come', () => {
+  const p = place('lowkey'), at = p.race!.gates[2], b = p.fleet.add('speedboat', at.x, at.z, 0.4), wanted = new WantedDirector();
+  p.board(b);
+  wanted.setHeatDirect(1, at.x, at.z);
+  let caught = -1, far = 0;
+  for (let i = 0; i < 60 * 60 && caught < 0 && wanted.stars; i++) {
+    const q = b.hull.position;
+    if (p.pursue(1 / 60, { x: q.x, z: q.z, speed: 0 }, true)) caught = i / 60;
+    const l = p.fleet.boats[p.fleet.boats.length - 1].hull.position;
+    if (!i) far = Math.hypot(l.x - q.x, l.z - q.z);
+    wanted.step(1 / 60, q.x, q.z, p.sees(q.x, q.z), false, 0, 'the sea', 'police launch');
+    p.step(1 / 60, { throttle: 0, steer: 0, boost: false });
+  }
+  expect(far).toBeGreaterThan(250);
+  expect(wanted.stars).toBe(1);
+  expect(caught).toBeGreaterThan(0);
+  // Ashore they are the business of others.
+  p.pursue(1 / 60, { x: at.x, z: at.z, speed: 0 }, false);
+  expect(p.sees(at.x, at.z)).toBe(false);
 });
 
 describe('a hard blow', () => {
