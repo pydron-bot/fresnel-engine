@@ -1,5 +1,4 @@
 import { choose } from '../project/sheet';
-import type { Item } from '../shell/document';
 import type { Binding } from './document';
 const memory = new Set<string>();
 const key = (project: string, b: Pick<Binding, 'revision' | 'ref'>) =>
@@ -11,7 +10,7 @@ export function allowed(id: string) {
     return memory.has(id);
   }
 }
-export async function permit(project: string, items: Item[]) {
+export async function permit(project: string, items: { behavior?: Pick<Binding, 'name' | 'revision' | 'ref'> }[]) {
   const pending = new Map<string, string>();
   for (const { behavior: b } of items)
     if (b) {

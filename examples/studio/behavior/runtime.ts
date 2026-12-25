@@ -138,13 +138,24 @@ export function tick(binding: Binding, frame: Frame): Output {
 export function playBehaviors(
   items: Item[],
   object: (id: string) => Object3D | undefined,
+  collision: import('../../../src/physics/collision').CollisionWorld,
   log: (s: string, id?: string, level?: 'error') => void,
 ) {
   const active = items.filter((n) => n.behavior || n.pickup);
   if (!active.length) return;
   const keys = new Set<string>();
+  function syncBarrier(item: Item, node: Object3D, raised: number) {
+    if (!item.barrier) return;
+    collision.remove(item.id);
+    if (raised >= 1.8) return;
+    const [width, height, depth] = item.barrier;
+    const at = node.getWorldPosition(new Vector3()),
+      dir = node.getWorldDirection(new Vector3());
+    collision.addOrientedBox(item.id, at.x, at.z, width, depth, Math.atan2(dir.x, dir.z), 'solid', height, at.y);
+  }
   const slots = active.map((item) => {
     const node = object(item.id)!;
+    syncBarrier(item, node, 0);
     return { item, node, y: node.position.y, heading: node.rotation.y, state: 0, failed: false, lift: 0 };
   });
   let time = 0,
@@ -180,8 +191,12 @@ export function playBehaviors(
         const out = tick(binding, { dt: 1 / 60, time, state: s.state, distance, keys });
         s.state = out.state;
         if (out.lift !== undefined) s.lift = out.lift;
+        const closed = node.position.y - s.y < 1.8,
+          angle = node.rotation.y;
         node.position.y += Math.max(-0.065, Math.min(0.065, s.y + s.lift - node.position.y));
         if (out.turn !== undefined) node.rotation.y = s.heading + (out.turn * Math.PI) / 180;
+        if (closed !== node.position.y - s.y < 1.8 || angle !== node.rotation.y)
+          syncBarrier(item, node, node.position.y - s.y);
         if (out.say && until - time <= 0.4) show(out.say, 0.35);
       } catch (e) {
         s.failed = true;

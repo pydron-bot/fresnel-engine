@@ -109,7 +109,7 @@ const open = (id: string) =>
   });
 
 /** Without an editor of their own: they open in the workspace. */
-const workspaceKinds = ['entities', 'hud', 'motion', 'model-setup'];
+const workspaceKinds = ['entities', 'hud', 'motion', 'model-setup', 'behavior'];
 const playable = ['curbside-map', 'tether-map', 'campaign'];
 const play = (id: string) =>
   act(async () => {
@@ -269,11 +269,15 @@ const GROUPS: [string, string[]][] = [
   ['Missions', ['campaign', 'studio-mission']],
   ['Scenes and prefabs', ['scene', 'entities', 'prefab']],
   ['Interfaces', ['hud']],
+  ['Behaviors', ['behavior']],
+  ['Motion and models', ['motion','model-setup']],
   ['Music', ['music']],
 ];
 
 function drawNotices() {
   const out: HTMLElement[] = [];
+  const code=Object.values(project.manifest.documents).filter(d=>d.kind==='behavior');
+  if(code.length)out.push(make('p','Project code · '+code.map(d=>d.name).join(', ')+'. Opening files does not run code. Play asks about each new version.','notice'));
   for (const text of notices) {
     const p = make('div', '', 'notice');
     p.append(make('p', text), button('OK', () => (notices.splice(notices.indexOf(text), 1), drawNotices()), 'Dismiss'));

@@ -8,7 +8,8 @@ import {
 } from 'fresnel-engine/experimental';
 import { studioTypes } from '../project/components';
 import { button, choose, make } from '../project/sheet';
-import { choice, line, numberField } from './fields';
+import {bucket,type Program} from '../behavior/document';
+import { choice, line, numberField, textField } from './fields';
 
 type Edit = (title: string, update: (doc: EntitiesEdit) => void) => void;
 /** A new value, or how to get it from the one there is when it is this change's turn. */
@@ -32,6 +33,7 @@ function control(f: Field, label: string, value: Json, manifest: ProjectManifest
     if (value && !options.some(([ref])=>ref===value)) options.push([String(value),'Missing file']);
     return choice(label,options,String(value??''),key=>write(key||null));
   }
+  if (f.kind === 'text') return textField(label,String(value),write);
   if (f.kind === 'number') return numberField(label, Number(value), write, f.whole ? 1 : 0.01, f.min, f.max);
   if (f.kind === 'choice')
     return choice(
@@ -102,6 +104,8 @@ export function componentFields(
   edit: Edit,
   closed: Set<string>,
   manifest: ProjectManifest,
+  programs: ReadonlyMap<string,Program>,
+  open:(id:string)=>void,
 ) {
   const { path, components } = entity;
   function transfer(target: string, label: string) {
@@ -167,6 +171,27 @@ export function componentFields(
     group.append(heading);
     if (added) group.append(transfer(name, label));
     for (const [key, f] of Object.entries(type.fields)) {
+      if(name==='behavior'&&f.kind==='map'){
+        const props=data[key] as Record<string,Json>;
+        const edits=changed?.[key] as Record<string,Json>|undefined;
+        const defaults=programs.get(String(data.script))?.defaults??{};
+        for(const [slot,initial] of Object.entries(defaults)){
+          if(bucket(initial)!==key)continue;
+          const at='behavior.'+key+'.'+slot;
+          const row=make('div','','property');
+          const has=Object.hasOwn(props,slot);
+          const value=has?props[slot]:initial;
+          row.append(control(f.item!,slot,value,manifest,next=>edit('Set '+slot,d=>{
+            const result=typeof next==='function'?next(value):next;
+            if(has)d.set(path,at,result);else d.addEntry(path,'behavior.'+key,slot,result);
+          })),make('small','Default '+display(initial)));
+          if(edits&&Object.hasOwn(edits,slot))row.append(make('small','Changed here','delta'),transfer(at,slot));
+          else if(has&&(!source||added))row.append(button('Use default',()=>edit('Default '+slot,d=>d.removeEntry(path,at)),'Default '+slot));
+          else if(source&&!added)row.append(make('small','From '+source));
+          group.append(row);
+        }
+        continue;
+      }
       const at = name + '.' + key,
         title = f.label ?? key,
         value = data[key];
@@ -194,6 +219,7 @@ export function componentFields(
       } else row.append(make('small', 'From ' + source));
       group.append(row);
     }
+    if(name==='behavior'&&data.script)group.append(button('Edit code',()=>open(String(data.script).split(':')[2])));
     if (!added)
       group.append(
         button(

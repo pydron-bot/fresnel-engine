@@ -84,7 +84,7 @@ export async function publish(project: GameProject, repair: (ref: ProjectRef) =>
         note: notes[p.base],
         value: p.id,
       })),
-      ...(game.hasBehaviors?[{label:'Single file with TypeScript source',value:'with-source',note:'Includes your readable code. Other exports leave it out.'}]:[]),
+      ...(game.hasBehaviors?[{label:'HTML with TypeScript source',value:'with-source',note:'Includes your readable code. Other exports leave it out.'}]:[]),
       ...(starts.length > 1 ? [{ label: 'Change start', value: 'change' }] : []),
     ],
   );

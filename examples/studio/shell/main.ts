@@ -425,6 +425,11 @@ async function boot() {
       });
       return;
     }
+    if(entry.kind==='behavior'){
+      const names=layout?nodes(layout).filter(n=>n.behavior?.ref===projectRef('behavior',id)).map(n=>n.name??n.id):[];
+      run(async()=>(await import('../behavior/editor')).editBehavior(p,id,undefined,names));
+      return;
+    }
     if (entry.kind === 'motion') {
       run(async () => (await import('../motion/editor')).editMotion(p, id));
       return;
@@ -530,7 +535,7 @@ async function boot() {
       b.title = title ?? 'Nothing here';
     }
     const entries = Object.entries(m.documents).filter(
-      ([, d]) => localKinds.includes(d.kind) || d.kind === 'motion' || sync.editorFor(d.kind),
+      ([, d]) => localKinds.includes(d.kind) || d.kind === 'motion' || d.kind==='behavior' || sync.editorFor(d.kind),
     );
     const local = entries.filter(([, d]) => localKinds.includes(d.kind));
     // A game that starts with a mission is edited here in the mission's own scene.
@@ -641,6 +646,20 @@ async function boot() {
   }).observe(el('pad'));
   let playHud: HudDocument | undefined, overlay: ReturnType<typeof mountHud> | undefined;
   let score: MusicDef | undefined, soundtrack: SceneMusic | undefined;
+  const liveCode=el<HTMLButtonElement>('liveCode');
+  liveCode.onclick=async()=>{
+    if(!playing||!layout)return;
+    const active=nodes(layout).filter(n=>n.behavior);
+    const refs=[...new Set(active.map(n=>n.behavior!.ref))];
+    const ref=refs.length===1?refs[0]:await choose('Edit in Play','Choose a behavior.',refs.map(r=>({value:r,label:p.manifest.documents[parseProjectRef(r)!.id].name})));
+    if(!ref)return;
+    try{
+      const objects=active.filter(n=>n.behavior!.ref===ref).map(n=>n.name??n.id);
+      const result=await (await import('../behavior/editor')).editBehavior(p,parseProjectRef(ref)!.id,view.replaceBehavior,objects);
+      if(result!==undefined){changedDuringPlay=true;log(result);warn(result);}
+    }catch(e){error(e);}
+    canvas.focus();
+  };
   function stop() {
     if (!playing) return;
     overlay?.dispose();
@@ -651,6 +670,7 @@ async function boot() {
     soundtrack?.dispose();
     soundtrack = undefined;
     playing = false;
+    liveCode.hidden=true;
     document.body.classList.remove('playing');
     play.textContent = '▶ Play';
     el('pad').hidden = true;
@@ -662,7 +682,7 @@ async function boot() {
     log('Stopped · returned to edit');
     play.focus();
   }
-  function start() {
+  async function start() {
     if (playing) {
       stop();
       return;
@@ -673,6 +693,13 @@ async function boot() {
     }
     if (!layout && !designer.active) return;
     try {
+      const approvedLayout=layout;
+      if(components.active&&components.codeIssue)throw Error(components.codeIssue);
+      if(components.active&&layout&&nodes(layout).some(n=>n.behavior)){
+        if(!await (await import('../behavior/permission')).permit(p.id,nodes(layout)))return;
+        if(pending||playing||approvedLayout!==layout)return;
+        liveCode.hidden=false;
+      }
       drawer();
       playing = true;
       play.textContent = '■ Stop';
@@ -683,7 +710,7 @@ async function boot() {
         log('Play interface');
         return;
       }
-      const car = view.start(score, playHud ? (values) => overlay?.update(values) : undefined);
+      const car = view.start(score, playHud ? (values) => overlay?.update(values) : undefined,undefined,undefined,components.active);
       if (score) {
         soundtrack = new SceneMusic(score);
         void soundtrack.pause(false).catch(error);
@@ -781,11 +808,15 @@ async function boot() {
       { label: 'HUD & menu', value: 'hud', note: 'Race display and settings' },
       { label: 'Blank interface', value: 'blank' },
       { label: 'Fleet workshop', value: 'fleet', note: 'Shared vehicle and police variant' },
+      { label: 'Key walk', value:'keygate',note:'A gate prefab, a key and editable TypeScript' },
+      { label: 'TypeScript behavior', value:'behavior',note:'Write a component in the project' },
       { label: 'Motion graph', value: 'motion', note: 'States, blends and imported clips' },
       { label: 'Park walk', value: 'park', note: 'Animate a character and replace the bench' },
       { label: 'Component scene', value: 'entities' },
     ]);
     if (kind === 'motion') return run(async () => (await import('../motion/editor')).editMotion(p));
+    if(kind==='keygate')return components.gate();
+    if(kind==='behavior')return run(async()=>(await import('../behavior/editor')).editBehavior(p));
     if (kind === 'park') return components.park();
     if (kind === 'fleet' || kind === 'entities') return components.create(kind === 'fleet');
     if (kind === 'hud' || kind === 'blank') {
@@ -941,7 +972,7 @@ async function boot() {
   if (import.meta.env.DEV && params.has('check')) Object.assign(window, { studioMemory: view.memory });
   const initial = current;
   run(pull);
-  if (['motion', 'model-setup'].includes(p.manifest.documents[initial]?.kind)) visit(initial);
+  if (['motion', 'model-setup','behavior'].includes(p.manifest.documents[initial]?.kind)) visit(initial);
 }
 boot().catch((e) => {
   warn(String(e));

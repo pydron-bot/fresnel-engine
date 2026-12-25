@@ -119,24 +119,24 @@ export function compile(source: string): Program {
     return inst;
   };
   const locals = new Set<string>();
-  const expression = (e: ts.Expression): string => {
+  const expression = (e: ts.Expression): void => {
     if (ts.isParenthesizedExpression(e)) return expression(e.expression);
     if (ts.isPropertyAccessExpression(e)) {
       const owner = e.expression.getText(),
         k = e.name.text;
       if (owner === 'fields' && Object.hasOwn(defaults, k)) {
         push(e, 'field', k);
-        return typeof defaults[k];
+        return;
       }
       if (owner === 'game' && ['time', 'dt', 'distance', 'state'].includes(k)) {
         push(e, k);
-        return 'number';
+        return;
       }
       return fail(e, 'Use a field or a supported game value.');
     }
     if (ts.isIdentifier(e) && locals.has(e.text)) {
       push(e, 'read', e.text);
-      return 'local';
+      return;
     }
     if (
       ts.isPrefixUnaryExpression(e) &&
@@ -144,7 +144,7 @@ export function compile(source: string): Program {
     ) {
       expression(e.operand);
       push(e, e.operator === ts.SyntaxKind.ExclamationToken ? 'not' : 'neg');
-      return 'result';
+      return;
     }
     if (ts.isBinaryExpression(e) && binary.includes(e.operatorToken.getText())) {
       const op = e.operatorToken.getText();
@@ -153,16 +153,16 @@ export function compile(source: string): Program {
       expression(e.right);
       if (branch) branch.arg = code.length;
       else push(e, op);
-      return 'result';
+      return;
     }
     if (ts.isCallExpression(e) && e.expression.getText() === 'game.hasKey' && e.arguments.length === 1) {
       expression(e.arguments[0]);
       push(e, 'hasKey');
-      return 'boolean';
+      return;
     }
     const v = literal(e);
     push(e, 'value', v);
-    return typeof v;
+    return;
   };
   function statement(s: ts.Statement): void {
     if (ts.isBlock(s)) {

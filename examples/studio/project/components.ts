@@ -30,6 +30,7 @@ export const builtins = new ComponentTypes([
   component('behavior', {
     label: 'Behavior',
     fields: {
+      barrier: field.boolean(false,{label:'Block walking',hint:'A block lets the player through once it rises 1.8 m.'}),
       script: field.ref('behavior', { label: 'TypeScript file' }),
       numbers: field.map(field.number(0)),
       flags: field.map(field.boolean(false)),

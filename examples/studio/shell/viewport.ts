@@ -308,7 +308,7 @@ export async function viewport(
       play = new PlaySession(copy, models, canvas);
       activeScene = play.scene;
       activeCamera = play.camera;
-      if(runBehaviors) behaviors=playBehaviors(nodes(copy),id=>play!.object(id),log);
+      if(runBehaviors) behaviors=playBehaviors(nodes(copy),id=>play!.object(id),play.sim.collision,log);
       if(cast) actors=cast.play(nodes(copy),id=>play!.object(id),activeScene,activeCamera);
     }
     if (driver) {
