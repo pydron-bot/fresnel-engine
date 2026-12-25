@@ -26,7 +26,7 @@ export function compile(source: string): Program {
 }
 function lower(source: string): Program {
   behaviorKind.check({ format: 'fresnel-behavior-v1', source });
-  if (source.split('\n').length > 500) throw Error('Line 501 · Use up to 500 lines.');
+  if (source.split(/\r\n|[\n\r\u2028\u2029]/).length > 500) throw Error('Line 501 · Use up to 500 lines.');
   const file = ts.createSourceFile('behavior.ts', source, ts.ScriptTarget.ES2022, true);
   const lib = ts.createSourceFile('game.d.ts', declarations, ts.ScriptTarget.ES2022);
   const line = (n: ts.Node) => file.getLineAndCharacterOfPosition(n.getStart(file)).line + 1;

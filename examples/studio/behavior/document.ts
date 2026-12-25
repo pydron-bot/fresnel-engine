@@ -64,13 +64,22 @@ export function compatible(before: Program, after: Program) {
     keys.every((k) => typeof before.defaults[k] === typeof after.defaults[k])
   );
 }
+// Read plain data only. A missing override falls back to the default for this instance.
+function own(data: unknown, key: string): unknown {
+  if (!data || typeof data !== 'object') return undefined;
+  const entry = Object.getOwnPropertyDescriptor(data, key);
+  if (entry && !('value' in entry)) throw Error('Use a plain value for ' + key + '.');
+  return entry?.value;
+}
 export function values(data: Record<string, unknown>, program: Program) {
   const result: Values = {};
   for (const [name, initial] of Object.entries(program.defaults)) {
-    const saved = (data[bucket(initial)] as Values | undefined)?.[name];
+    const saved = own(own(data, bucket(initial)), name);
     if (saved !== undefined) {
       if (typeof saved !== typeof initial) throw Error('Check the type of ' + name + '.');
-      result[name] = saved;
+      if (typeof saved === 'string' && saved.length > 160) throw Error('Use up to 160 characters for ' + name + '.');
+      if (typeof saved === 'number' && !Number.isFinite(saved)) throw Error('Use a finite number for ' + name + '.');
+      result[name] = saved as Value;
     }
   }
   return result;
