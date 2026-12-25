@@ -25,8 +25,10 @@ function describe({ symbol, declaration, name, kind }, checker) {
   if (kind === 'function') signature = signatures(type.getCallSignatures(), name);
   else if (kind === 'class') {
     const constructors = type.getConstructSignatures().filter((s) => !hidden(s.declaration));
-    signature = signatures(constructors, 'new ' + name) || 'class ' + name + '  // Use a factory';
     inspect(type, true);
+    const factory = fields.find(([line]) => /^static (create|attach|start|open)\(/.test(line));
+    signature =
+      signatures(constructors, 'new ' + name) || factory?.[0].replace(/^static /, name + '.') || 'class ' + name;
     inspect(checker.getDeclaredTypeOfSymbol(symbol), false);
   } else if (isType) {
     signature = ts.isTypeAliasDeclaration(declaration)

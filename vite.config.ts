@@ -11,6 +11,23 @@ export default defineConfig({
   root: 'examples',
   base: './',
   plugins: [{
+    name: 'reference-dev',
+    configureServer(server) {
+      let pages: Map<string, string> | undefined;
+      server.watcher.on('change', () => { pages = undefined; });
+      server.middlewares.use('/learn', async (req, res, next) => {
+        const key = req.url?.slice(1).split('?')[0] ?? '';
+        if (!/^[a-z]+\.json$|^first-release\.md$/.test(key)) return next();
+        try {
+          pages ??= await (await import('./scripts/learning/files.mjs')).learningFiles();
+          const data = pages.get(key);
+          if (!data) return next();
+          res.setHeader('Content-Type', key.endsWith('.json') ? 'application/json' : 'text/plain; charset=utf-8');
+          res.end(data);
+        } catch (error) { next(error); }
+      });
+    },
+  }, {
     name: 'studio-player',
     resolveId(id) { if (id === 'virtual:studio-player' || id === 'virtual:studio-mission') return '\0' + id; },
     load(id) { if (id === '\0virtual:studio-player') return playerModule(); if (id === '\0virtual:studio-mission') return playerModule(true); },
@@ -46,6 +63,7 @@ export default defineConfig({
   worker: { format: 'es' },
   resolve: {
     alias: [
+      { find: /^fresnel-engine\/offline$/, replacement: resolve(__dirname, 'src/offline/index.ts') },
       { find: "fresnel-engine/experimental", replacement: resolve(__dirname, "src/experimental/index.ts") },
       { find: /^fresnel-engine\/webgpu$/, replacement: resolve(__dirname, 'src/webgpu/index.ts') },
       { find: /^fresnel-engine\/urban$/, replacement: resolve(__dirname, 'src/kits/urban/index.ts') },

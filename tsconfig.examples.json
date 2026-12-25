@@ -20,5 +20,5 @@
       "fresnel-engine/vite": ["./src/vite/index.ts"]
     }
   },
-  "include": ["src/**/*.ts", "examples/**/*.ts", "tests/**/*.ts", "vite.config.ts", "vitest.config.ts"]
+  "include": ["src/**/*.ts", "examples/**/*.ts", "tests/**/*.ts", "vite.config.ts", "vite.learn.config.ts", "vitest.config.ts"]
 }
