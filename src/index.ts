@@ -299,6 +299,7 @@ export {
   type SessionSource,
   type Reading,
 } from './core/sessionReport';
+export type { LightingHealth } from './core/lightingHealth';
 export {
   BenchmarkRunner,
   computeBenchmarkStats,

@@ -1,5 +1,7 @@
 # Networking Prototype (Tracks 06 & 14)
 
+TETHER has servers of its own: [Quick play](tether-quick.md) for pairs, and a [shared server](tether-frontier.md#the-shared-server-in-testing) with snapshots, prediction and lag compensation that is still in testing.
+
 `src/experimental/replication.ts` adds transport-independent, bounded, acknowledged scene delta replication on top of the existing `SceneDocument` validator (`src/experimental/scene.ts`) and spatial `PropCells` interest sets (`src/experimental/propCells.ts`).
 
 Use the preview entry point `fresnel-engine/experimental` in a built package.

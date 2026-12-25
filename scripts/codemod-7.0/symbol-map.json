@@ -555,6 +555,7 @@
       "LifeCycleStateMachine": "fresnel-engine",
       "LifePhase": "fresnel-engine",
       "LifeTransitionEvent": "fresnel-engine",
+      "LightingHealth": "fresnel-engine",
       "LimbTarget": "fresnel-engine/characters",
       "LitCar": "fresnel-engine/vehicles",
       "LiveEvent": "fresnel-engine",

@@ -34,6 +34,7 @@ import { roomForTwo } from './travel/room';
 import type { Arrival } from './travel/carry';
 import { deckAsMade, deckMoved } from './travel/deck';
 import { COME_IN_AT } from './travel/stretch';
+import { fillHomeScreen } from './homeScreen';
 
 const MIST_ID = 'crossing-mist';
 /** URL settings for one map only (a debug look-at, a fixed hour or weather): not carried to the next. */
@@ -48,6 +49,8 @@ const held = new HeldInput();
 // The GLBs and map JSON every map asks for, kept by the page (`pageAssets.ts`): before any session wraps `fetch`.
 keepVersionedDownloads();
 separateLoads(THREE.DefaultLoadingManager, () => scope.session);
+// Every session's screen: also the page's.
+fillHomeScreen();
 /** The page's markup as index.html wrote it, before any session touched it: each next map starts from a copy. */
 const pristine = [...document.body.childNodes].filter((n) => !(n instanceof HTMLScriptElement) && (n as Element).id !== MIST_ID).map((n) => n.cloneNode(true));
 const attrsOf = (el: Element): [string, string][] => [...el.attributes].map((a) => [a.name, a.value]);

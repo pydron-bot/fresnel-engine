@@ -651,6 +651,7 @@ export class Assault {
 
   private startRound(w: World, round: number): void {
     this.resetRound(round);
+    w.clearSquadGear();
     for (const pk of w.pickups) {
       pk.available = true;
       pk.timer = 0;
