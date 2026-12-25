@@ -7,6 +7,11 @@
 - When a file fails to arrive, the games ask for it again, up to three more times, and go on with one that broke off from where it stopped. Before, one lost answer could leave people, weapons or props missing until the game was started again.
 - `retryFetch()` in `fresnel-engine` does it for any game: call it once before the first loader runs.
 
+### Lighter nights and crowds on phones
+
+- Only the stars that can show are drawn: none below the horizon, none that the city's glow or the moon drowns. That is half the triangles of the star field or fewer, with the same picture.
+- `CharacterLodOptions.near`: the most people drawn in full detail at once, the closest first. Curbside's phone tier has four, so a crowd round a crash stays within its budget.
+
 ### Studio: publish a game
 
 - **From project to game.** **Publish game** makes a web page, an installable app or a single HTML file. Three starters (a driving game, a walk and an empty field) get you there in fifteen minutes. [First game](docs/roadmap/studio-first-game.md).

@@ -570,11 +570,27 @@ export interface CharacterTemplate {
  * Distance LOD of a batch (a humanoid GLB's `lod` 0 / 1 parts): people within `distance` m of the eye draw the near
  * model, the rest the far one. `split`: near and far people in one frame each get their mesh (up to 2 draws per
  * body); off, the body draws all its people at one LOD — near when anyone is within `distance` (1 draw, as without
- * LODs: for draw-call-bound tiers). 10 % hysteresis either way.
+ * LODs: for draw-call-bound tiers). 10 % hysteresis either way. `near` (with `split`): the most people drawn near at
+ * once in all of a {@link CharacterBodies}, the closest first, so that a crowd round the camera costs no more than a few.
  */
 export interface CharacterLodOptions {
   distance: number;
   split: boolean;
+  near?: number;
+}
+
+const nearPeople: CharacterModel[] = [];
+/** Leave only the `most` closest of the people drawn near so; who was near before keeps the place against somebody up to 10 % closer. */
+function capNear(batches: readonly CharacterBatch[], most: number): void {
+  nearPeople.length = 0;
+  // A body without a far model has nothing else to show.
+  for (const b of batches) if (b.hasFarLod) for (const model of b.gathered) if (!model.lodFar) nearPeople.push(model);
+  if (nearPeople.length > most) {
+    const at = (m: CharacterModel) => m.lodDistance * (m.lodHeld ? 0.9 : 1);
+    nearPeople.sort((a, b) => at(a) - at(b));
+    for (let i = most; i < nearPeople.length; i++) nearPeople[i].lodFar = true;
+  }
+  nearPeople.length = 0;
 }
 
 export type CharacterTemplateInput = Omit<CharacterTemplate, 'bank' | 'runSpeed' | 'grip'> &
@@ -888,6 +904,13 @@ export class CharacterBatch {
    * would go with them.
    */
   flush(shadows?: ContactShadows, view?: CullBounds, eye?: THREE.Vector3Like, frustum?: THREE.Frustum): void {
+    this.gather(view, eye, frustum);
+    if (eye && this.lod?.near !== undefined) capNear([this], this.lod.near);
+    this.writeRows(shadows);
+  }
+
+  /** The first half of {@link flush}: who is shown, and at which LOD. */
+  gather(view?: CullBounds, eye?: THREE.Vector3Like, frustum?: THREE.Frustum): void {
     let live = 0;
     const shown = this.shown;
     shown.length = 0;
@@ -939,9 +962,20 @@ export class CharacterBatch {
       for (const model of shown) model.lodFar = this.farMode;
     } else {
       for (const model of shown) {
+        model.lodHeld = !model.lodFar;
         model.lodFar = model.lodFar ? model.lodDistance > lod.distance * 0.9 : model.lodDistance > lod.distance * 1.1;
       }
     }
+  }
+
+  /** The people {@link gather} found, this frame. */
+  get gathered(): readonly CharacterModel[] {
+    return this.shown;
+  }
+
+  /** The second half of {@link flush}: the rows, the matrices and the contact shadows of who {@link gather} found. */
+  writeRows(shadows?: ContactShadows): void {
+    const shown = this.shown;
     let nearRows = 0;
     for (const model of shown) if (!model.lodFar) nearRows++;
     let row = 0;
@@ -1180,6 +1214,8 @@ export class CharacterModel {
   readonly instanceMatrix = new THREE.Matrix4();
   /** Drawn with the far LOD this frame (set by `CharacterBatch.flush`). */
   lodFar = false;
+  /** Drawn near in the frame before (see `capNear`). */
+  lodHeld = false;
   /** Distance from the LOD eye at the last flush (m). */
   lodDistance = 0;
 
@@ -2027,7 +2063,10 @@ export class CharacterBodies {
     frustum?: THREE.Frustum,
   ): void {
     this.contactShadows.begin();
-    for (const b of this.batchList) b.flush(this.contactShadows, view, eye, frustum);
+    for (const b of this.batchList) b.gather(view, eye, frustum);
+    const near = this.batchList[0]?.lod?.near;
+    if (eye && near !== undefined) capNear(this.batchList, near);
+    for (const b of this.batchList) b.writeRows(this.contactShadows);
     this.heldWeapons.flush(this.batchList);
     if (appendExtraShadows) appendExtraShadows(this.contactShadows);
     this.contactShadows.end();

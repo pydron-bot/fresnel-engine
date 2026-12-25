@@ -131,10 +131,12 @@ export const CURBSIDE_CHARACTER_BODIES: Pick<CharacterBodiesOptions, 'bodies' | 
  * mesh (up to 2 draws a body), so only people actually close to the camera get the detailed model. Phone, low and
  * medium switch at 14 m, high and ultra at 22 m. (6.7.0 kept phone to one draw a body, which made everyone of a body
  * detailed while any one of them was within 14 m: in first person during a chain of explosions that peaked at 340k
- * triangles, over the phone budget; phone now has the draw headroom for the split.)
+ * triangles, over the phone budget; phone now has the draw headroom for the split.) On phones only the four closest are
+ * detailed (5,000 triangles each, 1,000 from afar): people gather round what happens in the street.
  */
+const LOD_PHONE: CharacterLodOptions = { distance: 14, split: true, near: 4 };
 const LOD_NEAR: CharacterLodOptions = { distance: 14, split: true };
 const LOD_SPLIT: CharacterLodOptions = { distance: 22, split: true };
 export function curbsideCharacterLod(tier: QualityTier): CharacterLodOptions {
-  return tier === 'high' || tier === 'ultra' ? LOD_SPLIT : LOD_NEAR;
+  return tier === 'high' || tier === 'ultra' ? LOD_SPLIT : tier === 'phone' ? LOD_PHONE : LOD_NEAR;
 }

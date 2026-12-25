@@ -371,6 +371,27 @@ const GAL = [
   [-0.867666149, -0.1980763734, 0.4559837762],
 ];
 
+/** How far (a chord on the unit sphere) the sky may turn before the stars over the horizon are picked again. */
+const STAR_PICK_SLACK = 0.05;
+
+/** The indices of the stars (unit vectors in `dir`) whose height along `up` is over `floor`, in their order, into `out`. */
+export function starsAbove(dir: ArrayLike<number>, up: { x: number; y: number; z: number }, floor: number, out: Uint16Array): number {
+  let n = 0;
+  for (let i = 0; i * 3 < dir.length; i++) if (dir[i * 3] * up.x + dir[i * 3 + 1] * up.y + dir[i * 3 + 2] * up.z > floor) out[n++] = i;
+  return n;
+}
+
+/**
+ * The magnitude from which no star shows anywhere over the horizon. It is the shader's own `limitingMag` with the darkest
+ * sky there can be: the least the lamps' glow (`skyglow`, a luminance) and the moon's (`moonGlow`) add in any direction,
+ * and nothing from the sky itself. A star is black from 0.18 past the limit on; the rest is for rounding.
+ */
+export function faintestStar(limitBase: number, skyglow: number, dome: boolean, moonGlow: number): number {
+  const dark = skyglow * (dome ? 0.45 : 1) + moonGlow * 6 * 0.0052;
+  const lg = Math.log10(Math.max(dark / 0.016, 1));
+  return limitBase - lg * 3.5 - Math.max(lg - 1, 0) * 4 + 0.23;
+}
+
 export function buildNightSky(skyViewTex: THREE.Texture, noDepthLayer: number): NightSkySystem {
   const moonTexture = bakeMoonTexture();
   const uMoonDir = uniform(new THREE.Vector3(0, 0.5, -0.86));
@@ -547,7 +568,6 @@ export function buildNightSky(skyViewTex: THREE.Texture, noDepthLayer: number): 
   const n = cat.mag.length;
   const pos = new Float32Array(n * 12), corner = new Float32Array(n * 8), color = new Float32Array(n * 12);
   const mag = new Float32Array(n * 4), seed = new Float32Array(n * 4);
-  const idx = new Uint32Array(n * 6);
   const rgb: [number, number, number] = [0, 0, 0];
   const CORNERS = [-1, -1, 1, -1, 1, 1, -1, 1];
   for (let i = 0; i < n; i++) {
@@ -564,7 +584,6 @@ export function buildNightSky(skyViewTex: THREE.Texture, noDepthLayer: number): 
       mag[v] = cat.mag[i];
       seed[v] = sd;
     }
-    idx.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3], i * 6);
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -574,7 +593,33 @@ export function buildNightSky(skyViewTex: THREE.Texture, noDepthLayer: number): 
   geo.setAttribute('starSeed', new THREE.BufferAttribute(seed, 1));
   geo.setAttribute('starTwinkle', new THREE.BufferAttribute(new Float32Array(n * 4).fill(1), 1));
   geo.setAttribute('starKind', new THREE.BufferAttribute(new Float32Array(n * 4), 1)); // 0 star, 1 planet
-  geo.setIndex(new THREE.BufferAttribute(idx, 1));
+  // Only the stars that can show are drawn (`pickStars`): on a dark night that is half of the whole sphere's.
+  const starIndex = new THREE.BufferAttribute(new Uint32Array(n * 6), 1);
+  starIndex.setUsage(THREE.DynamicDrawUsage);
+  geo.setIndex(starIndex);
+  geo.setDrawRange(0, 0);
+  const picked = new Uint16Array(n), pickedUp = new THREE.Vector3(9, 9, 9), upEq = new THREE.Vector3();
+  let pickedCount = 0;
+  /** Draw the stars over the horizon that the sky doesn't drown, for the rotation and the glow of this update. */
+  function pickStars(c: ArrayLike<number>): void {
+    upEq.set(c[1], c[4], c[7]); // the zenith among the stars
+    if (upEq.distanceTo(pickedUp) > STAR_PICK_SLACK) {
+      pickedUp.copy(upEq);
+      pickedCount = starsAbove(cat.dir, upEq, -0.01 - STAR_PICK_SLACK, picked);
+      const I = starIndex.array as Uint32Array;
+      for (let i = 0; i < pickedCount; i++) {
+        const v = picked[i] * 4, o = i * 6;
+        I[o] = v; I[o + 1] = v + 1; I[o + 2] = v + 2; I[o + 3] = v; I[o + 4] = v + 2; I[o + 5] = v + 3;
+      }
+      starIndex.needsUpdate = true;
+    }
+    const g = uGlowColor.value;
+    const faintest = faintestStar(uLimitBase.value, uSkyglow.value * (0.2126 * g.r + 0.7152 * g.g + 0.0722 * g.b), uDomeOn.value > 0, uMoonGlow.value);
+    // The catalogue, and so the pick, runs from the brightest to the faintest.
+    let lo = 0, hi = pickedCount;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (cat.mag[picked[mid]] < faintest) lo = mid + 1; else hi = mid; }
+    geo.setDrawRange(0, lo * 6);
+  }
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 2);
 
   const mat = new THREE.MeshBasicNodeMaterial({ depthWrite: false, depthTest: false, fog: false });
@@ -1001,6 +1046,8 @@ export function buildNightSky(skyViewTex: THREE.Texture, noDepthLayer: number): 
         (sys as { moonLight: number }).moonLight *= lunarLight;
         uMilkyWay.value *= 1 + (1 - lunarLight) * 1.5 * Math.min(1, bright * up01 * 1.3);
       }
+
+      if (stars.visible) pickStars(c);
 
       // ---- 6.19 planets: J2000 directions on the stars' rotation, re-uploaded only when something moved.
       const pl = p.planets ?? [];

@@ -4,7 +4,7 @@
  *
  *   ROADMAP_SHOTS=/some/dir node scripts/curbside-palmera.mjs [--webgpu] [--tier=high] [--only=pier,casino] [--meshes] [--budget]
  *
- * --meshes: say what the triangles of each view are (with --events, of the last of each four).
+ * --meshes: say what the triangles of each view are (with --events, of the two heaviest).
  * --budget: drive every road instead, and measure the ten heaviest views on it, and the police helicopter coming down in
  * the road (what happens in the street with the most draws of its own). Run it on the phone tier. --events: only that.
  * Serves the sources; no build needed. PALMERA_CACHE: where Vite keeps its work.
@@ -78,7 +78,8 @@ try {
     return { draws: s.draws, triangles: s.triangles };
   });
   /** What the triangles of the view are, by mesh. */
-  const meshes = () => page.evaluate(() => {
+  const meshes = () => page.evaluate(() => window.__meshes()), made = new Map();
+  if (has('meshes')) await page.evaluate(() => { window.__meshes = () => {
     const { scene, camera } = window.curbsideDemo, eye = camera.projectionMatrix.clone().multiply(camera.matrixWorldInverse), all = new Map();
     const seen = (o) => {
       if (!o.frustumCulled || !o.geometry.boundingSphere) return true;
@@ -92,7 +93,7 @@ try {
       at.draws++; at.triangles += Math.round(n); all.set(k, at);
     });
     return Object.fromEntries([...all].sort((a, b) => b[1].triangles - a[1].triangles).slice(0, 26));
-  });
+  }; });
   if (has('budget') || has('events')) {
     const { graphFromMap } = await server.ssrLoadModule(fileURLToPath(new URL('../examples/curbside-city/island/islandMap.ts', import.meta.url)));
     const map = JSON.parse(readFileSync(new URL('../examples/public/assets/curbside/maps/palmera.json', import.meta.url), 'utf8'));
@@ -148,12 +149,11 @@ try {
             d.teleport(x, z, a + Math.PI); d.setLook(a, 0.1); d.camRig.snap();
             for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
             const s = window.__fresnel.stats();
-            views.push({ x: Math.round(x), z: Math.round(z), turn: `helicopter ${k}`, draws: s.draws, triangles: s.triangles });
+            views.push({ x: Math.round(x), z: Math.round(z), turn: `helicopter ${k}`, draws: s.draws, triangles: s.triangles, meshes: window.__meshes?.() });
           }
           return views;
         }, seconds);
-        seen.push(...views);
-        if (has('meshes')) console.table(await meshes());
+        for (const { meshes: of, ...v } of views) { seen.push(v); if (of) made.set(v, of); }
       }
       await page.evaluate(() => window.curbsideDemo.events.stop());
     }
@@ -161,6 +161,7 @@ try {
     console.log('the helicopter:', Math.max(...seen.filter((v) => String(v.turn).startsWith('heli')).map((v) => v.draws)), 'draws at most');
     const worst = [...new Set([...[...seen].sort((a, b) => b.triangles - a.triangles).slice(0, 10), ...[...seen].sort((a, b) => b.draws - a.draws).slice(0, 10)])];
     console.table(worst);
+    for (const v of worst.filter((w) => made.has(w)).slice(0, 2)) { console.log(`${v.x}, ${v.z}, ${v.turn}: ${v.triangles}`); console.table(made.get(v)); }
     const compiled = await page.evaluate(() => window.__compiled);
     console.log(`${seen.length} views, ${compiled.length} pipelines compiled in play`, compiled);
     if (phone) assert.deepEqual(compiled, []);

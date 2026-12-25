@@ -12,7 +12,7 @@ import {
   buildHumanoid,
   buildHumanoidRig,
   CharacterActor,
-  CharacterBatch,
+  CharacterBatch, CharacterBodies,
   HUMANOID_BONES,
   HUMANOID_CLIP_DURATIONS,
   HUMANOID_PARENT,
@@ -417,6 +417,57 @@ describe('distance LODs', () => {
     batch.flush();
     expect([batch.mesh.count, batch.farMesh.count]).toEqual([2, 0]);
     batch.dispose();
+  });
+
+  it('`near`: only the closest few are drawn near, and two at about the same distance do not swap each frame', async () => {
+    const batch = await batchWith(true);
+    batch.lod = { distance: 20, split: true, near: 2 };
+    const scene = new THREE.Scene(), eye = new THREE.Vector3(0, 1.6, 0);
+    const people = [9, 4, 12, 6, 40].map((x) => {
+      const m = batch.create({});
+      m.root.position.set(x, 0, 0);
+      scene.add(m.root);
+      return m;
+    });
+    const near = () => people.map((m) => !m.lodFar);
+    batch.flush(undefined, undefined, eye);
+    expect(near()).toEqual([false, true, false, true, false]);
+    expect([batch.mesh.count, batch.farMesh.count]).toEqual([2, 3]);
+    expect(batch.farMesh.userData.crowdRowOffset).toBe(2);
+    // A little closer than one of them: the place is kept. Clearly closer: it changes hands.
+    people[0].root.position.set(5.9, 0, 0);
+    batch.flush(undefined, undefined, eye);
+    expect(near()).toEqual([false, true, false, true, false]);
+    people[0].root.position.set(5, 0, 0);
+    batch.flush(undefined, undefined, eye);
+    expect(near()).toEqual([true, true, false, false, false]);
+    // Fewer than that about: everybody within the distance.
+    for (const i of [0, 1]) people[i].root.position.set(60, 0, 0);
+    batch.flush(undefined, undefined, eye);
+    expect(near()).toEqual([false, false, true, true, false]);
+    // Without an eye there is no distance to go by: everyone near, as before.
+    batch.flush();
+    expect(near()).toEqual([true, true, true, true, true]);
+    batch.dispose();
+  });
+
+  it('`near` counts all the bodies together', async () => {
+    const scene = new THREE.Scene();
+    const bodies = new CharacterBodies(scene, '', { bodies: ['ped_slim', 'ped_stocky'], lod: { distance: 20, split: true, near: 3 } });
+    for (const batch of bodies.batchList) {
+      const { scene: model, animations } = await loadGlb(batch.kind);
+      batch.useModel(model, animations);
+    }
+    const people = [3, 5, 7, 9].flatMap((x) => (['ped_slim', 'ped_stocky'] as const).map((kind, i) => {
+      const m = bodies.batches[kind].create({});
+      m.root.position.set(x + i, 0, 0);
+      scene.add(m.root);
+      return m;
+    }));
+    bodies.flushAll(undefined, undefined, new THREE.Vector3(0, 1.6, 0));
+    expect(people.map((m) => !m.lodFar)).toEqual([true, true, true, false, false, false, false, false]);
+    expect(bodies.batchList.map((b) => [b.mesh.count, b.farMesh.count])).toEqual([[2, 2], [1, 3]]);
+    bodies.dispose();
   });
 
   it('one draw per body (split off): everyone near while anyone is close, else everyone far', async () => {
