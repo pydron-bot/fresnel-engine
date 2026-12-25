@@ -1,5 +1,9 @@
 # Curbside
 
+## [0.101.1] - 2026-12-25 — On the road sooner
+
+There is less to wait for before you drive, on phones and on High. On High at night, the shadows your headlights throw cost a little less.
+
 ## [0.101.0] - 2026-12-25 — Lights Out
 
 The power fails in the City, one district after the other, until only headlights are left. In **Lights Out** you stop a van that drives without lights, then switch on five substations before the time runs out. A payphone offers the job at night once side work is open. After that it is under Activities.

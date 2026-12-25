@@ -1,5 +1,19 @@
 # Changelog
 
+## 9.0.0-rc.70
+
+### Curbside 0.101.1: on the road sooner
+
+- Less to wait for before you drive: the sky is painted a fifth faster and shaders take about a tenth less work, on phones and on High. Measured in software rendering, three loads each; on a Quadro P1000 most loads were 0.3 to 3.5 s shorter.
+- On High at night the shadow map of your headlights has 3 to 24 % fewer triangles, by town, because what they cannot reach is left out.
+
+### Loading
+
+- `GamePipeline.prewarm` sends the pictures that are drawn to the GPU before it asks for the first pipeline, and goes over what is ready once a batch instead of once a slice of time. The same holds for a change of quality in play.
+- The cloud volumes, the moon and the leaf textures are the same bytes, made in less time.
+- The source of a shader build is hashed once, not once for every object that uses it.
+- `HeadlightShadow` leaves out batches with nothing in the lamps' cone, going by the size each instance is drawn at. Switched off, it no longer reads an old shadow map.
+
 ## 9.0.0-rc.69
 
 ### Curbside 0.101.0: Lights Out
