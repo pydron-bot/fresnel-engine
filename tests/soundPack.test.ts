@@ -65,6 +65,15 @@ describe('sound packs', () => {
     }
   });
 
+  it('Palmera’s own pack is a fair’s organ and a band, both looping, and small', () => {
+    const resort = parseSoundPack(file('resort.pack'));
+    expect(file('resort.pack').byteLength).toBeLessThan(230 * 1024);
+    expect([...resort.keys()].sort()).toEqual(['band', 'organ']);
+    // Whole bars: 48 beats at 144, 32 at 112.
+    expect(resort.get('organ')![0].loop).toBeCloseTo(20, 2);
+    expect(resort.get('band')![0].loop).toBeCloseTo((32 * 60) / 112, 2);
+  });
+
   it('refuses what is not a pack', () => {
     expect(() => parseSoundPack(new ArrayBuffer(20))).toThrow();
     expect(() => parseSoundPack(file('sfx.pack').slice(0, 5000))).toThrow();
@@ -129,7 +138,7 @@ describe('dispatch', () => {
     const kit = { has: (n: string) => voices.has(n), prepare: async () => {}, play: (n: string) => said.push(n), loop: () => true, frame() {} };
     const sounds = new CitySounds({ isEnabled: true, kit } as unknown as CurbsideAudioBus);
     const heard: CityHeard = {
-      dt: 0.5, x: 0, z: 0, dirX: 0, dirZ: 1, live: true, night: 0, rain: 0, gust: 0, place: 'city', footing: 'paved', trees: 0, crowd: null, bar: null, shore: 0, engine: null, walking: 0,
+      dt: 0.5, x: 0, z: 0, dirX: 0, dirZ: 1, live: true, night: 0, rain: 0, gust: 0, place: 'city', footing: 'paved', trees: 0, crowd: null, bar: null, shore: 0, brook: 0, falls: 0, hearth: null, engine: null, walking: 0,
       sirens: [], cars: [], alarms: [], fires: [], heli: null,
     };
     const hear = async (line: string): Promise<string[]> => {

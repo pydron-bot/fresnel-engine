@@ -50,6 +50,8 @@ describe('Curbside After Hours', () => {
     expect(sample(36, 1)).toBeLessThan(wet * 0.25);
     expect(sample(3, 2)).toBe(wet);
     expect(renderer.update(source, new THREE.Vector3(), 0, 1)).toBe(0);
+    // A sign with no power has nothing to reflect.
+    expect(renderer.update(source, new THREE.Vector3(0, 3, 0), 1, 1, 1, { isLit: () => false })).toBe(0);
     renderer.dispose();
   });
 

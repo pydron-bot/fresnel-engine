@@ -11,6 +11,7 @@ import { materialMetalness, materialRoughness, mix, positionLocal, texture, unif
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createCarDetailPbrMaps, createUrbanMetalPbrMaps, type PbrTextureSet } from './carPbrMaps';
+import { inSteps, type Rest, type Steps } from '../core/steps';
 import { fx } from '../webgpu/core/shaderfx';
 import { CarPartMaterial, carPartColor, PART, perPart, perPartEmissive, rollWheels, steerWheels } from './carShading';
 import { applyCarWear } from './carWear';
@@ -293,8 +294,9 @@ export class VehicleGlbLibrary {
    * Pass `{ strict: true }` to reject with a typed `VehicleGlbLoadError` instead.
    * `decalMaxSize` (6.17.4): scale the decal atlas down to at most this many pixels a side before upload (the
    * 2048×1536 atlas is 16 MB of GPU memory with its mips; 1024 is 4 MB, plenty at a phone's resolution).
+   * `rest`: called after each vehicle taken in; what it returns is waited for (a game being played goes on meanwhile).
    */
-  static async load(vehiclesGlbUrl: string, decalsUrl?: string, opts: { strict?: boolean; decalMaxSize?: number } = {}): Promise<VehicleGlbLibrary> {
+  static async load(vehiclesGlbUrl: string, decalsUrl?: string, opts: { strict?: boolean; decalMaxSize?: number; rest?: Rest } = {}): Promise<VehicleGlbLibrary> {
     const lib = new VehicleGlbLibrary();
     const gltfLoader = new GLTFLoader();
     const texLoader = new THREE.TextureLoader();
@@ -326,13 +328,18 @@ export class VehicleGlbLibrary {
     }
     lib.decals = decals;
 
-    for (const child of [...gltf.scene.children]) {
-      child.position.set(0, 0, 0);
-      lib.roots.set(child.name, child);
-      const geo = buildTaggedArchetypeGeometry(child);
-      if (geo) lib.instancedGeometries.set(child.name, geo);
-    }
+    await inSteps(lib.takeIn(gltf.scene), opts.rest);
     return lib;
+  }
+
+  private *takeIn(scene: THREE.Object3D): Steps<void> {
+    for (const child of [...scene.children]) {
+      child.position.set(0, 0, 0);
+      this.roots.set(child.name, child);
+      const geo = buildTaggedArchetypeGeometry(child);
+      if (geo) this.instancedGeometries.set(child.name, geo);
+      yield `models: ${child.name}`;
+    }
   }
 
   get archetypeNames(): string[] {

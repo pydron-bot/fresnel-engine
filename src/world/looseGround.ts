@@ -141,12 +141,18 @@ export interface RuralField {
   readonly rural: Uint8Array;
 }
 
-/** 1 for cells whose centre is inside the polygon (even-odd scanline fill; original `islandField.ts` `fill`). */
-export function fillPolygon(poly: ArrayLike<number>, minX: number, minZ: number, cell: number, cols: number, rows: number): Uint8Array {
-  const out = new Uint8Array(cols * rows);
+/** Calls `run(from, to)` for each run of cells whose centres are inside the polygon (even-odd scanline fill; original `islandField.ts` `fill`). */
+function eachRun(poly: ArrayLike<number>, minX: number, minZ: number, cell: number, cols: number, rows: number, run: (from: number, to: number) => void): void {
   const n = poly.length / 2;
   const xs: number[] = [];
-  for (let r = 0; r < rows; r++) {
+  let lo = Infinity, hi = -Infinity;
+  for (let i = 0; i < n; i++) {
+    lo = Math.min(lo, poly[i * 2 + 1]);
+    hi = Math.max(hi, poly[i * 2 + 1]);
+  }
+  // Only the rows it reaches.
+  const first = Math.max(0, Math.floor((lo - minZ) / cell) - 1), last = Math.min(rows - 1, Math.ceil((hi - minZ) / cell) + 1);
+  for (let r = first; r <= last; r++) {
     const z = minZ + (r + 0.5) * cell;
     xs.length = 0;
     for (let i = 0, j = n - 1; i < n; j = i++) {
@@ -160,9 +166,15 @@ export function fillPolygon(poly: ArrayLike<number>, minX: number, minZ: number,
     for (let k = 0; k + 1 < xs.length; k += 2) {
       const c0 = Math.max(0, Math.ceil((xs[k] - minX) / cell - 0.5));
       const c1 = Math.min(cols - 1, Math.floor((xs[k + 1] - minX) / cell - 0.5));
-      for (let c = c0; c <= c1; c++) out[r * cols + c] = 1;
+      if (c0 <= c1) run(r * cols + c0, r * cols + c1 + 1);
     }
   }
+}
+
+/** 1 for cells whose centre is inside the polygon. */
+export function fillPolygon(poly: ArrayLike<number>, minX: number, minZ: number, cell: number, cols: number, rows: number): Uint8Array {
+  const out = new Uint8Array(cols * rows);
+  eachRun(poly, minX, minZ, cell, cols, rows, (from, to) => out.fill(1, from, to));
   return out;
 }
 
@@ -182,9 +194,8 @@ export function bakeRuralField(
   const rural = new Uint8Array(cols * rows);
   for (const s of shapes) {
     if (!isLandKind(s.kind)) continue;
-    const m = fillPolygon(s.poly, bounds.minX, bounds.minZ, cell, cols, rows);
     const code = ruralCode(s.kind);
-    for (let i = 0; i < m.length; i++) if (m[i]) rural[i] = code;
+    eachRun(s.poly, bounds.minX, bounds.minZ, cell, cols, rows, (from, to) => rural.fill(code, from, to));
   }
   return { minX: bounds.minX, minZ: bounds.minZ, cell, cols, rows, rural };
 }

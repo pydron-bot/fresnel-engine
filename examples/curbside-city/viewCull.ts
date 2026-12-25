@@ -6,7 +6,7 @@ import * as THREE from 'three/webgpu';
  * as each must place its instances by their matrices alone (a batch whose shader moves them can't be tested).
  */
 export const VIEW_CULLED =
-  /^(StreetFronts |curbside-fracture-|fe-car-debris$|fresnel-debris$|flourish:(casings|ped-shadows)$|contactShadows$|held-weapons$|car-shadows$|driver-phones$|walkers-phones$|scene-(boxes|cones)$|dogs-|seagulls$|searchlight (bases|lamps)$|wildlife-)/;
+  /^(StreetFronts |curbside-fracture-|fe-car-debris$|fresnel-debris$|flourish:(casings|ped-shadows)$|contactShadows$|held-weapons$|car-shadows$|driver-phones$|walkers-phones$|scene-(boxes|cones)$|dogs-|seagulls$|searchlight (bases|lamps)$|wildlife-|event-(?!spout$))/;
 
 /** The triangles a coarser model must save in a frame to be worth its own draw. */
 export const LOD_WORTH_A_DRAW = 1500;

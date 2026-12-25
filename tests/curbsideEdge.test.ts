@@ -163,7 +163,8 @@ describe("the bridges: the original's buoys, its curve in the engine's road grap
 describe('the crossing between maps (6.10.1, 1:1 game/crossing.ts)', () => {
   for (const id of MAPS) {
     it(`${id}: its linked roads, their run-on, arrival and cut are the original's`, () => {
-      const got = roadsOf(id);
+      // (Its Northridge had no Northpass to go on to: that road was shut.)
+      const got = roadsOf(id).filter((r) => r.to !== 'northpass');
       const want = fixture[id].roads;
       expect(got.length).toBe(want.length);
       got.forEach((r, i) => {
@@ -182,10 +183,10 @@ describe('the crossing between maps (6.10.1, 1:1 game/crossing.ts)', () => {
     });
   }
 
-  it("the City's bridge goes to Low Key; Low Key's two go to the City and to Northridge; Northridge's pass road back", () => {
+  it("the City's bridge goes to Low Key; Low Key's two go to the City and to Northridge; Northridge's pass road back, and its road north to Northpass", () => {
     expect(roadsOf('city').map((r) => [r.to, r.bridge])).toEqual([['lowkey', true]]);
     expect(roadsOf('lowkey').map((r) => [r.to, r.bridge])).toEqual([['city', true], ['northridge', true]]);
-    expect(roadsOf('northridge').map((r) => [r.to, r.bridge])).toEqual([['lowkey', false]]);
+    expect(roadsOf('northridge').map((r) => [r.to, r.bridge])).toEqual([['lowkey', false], ['northpass', false]]);
     expect(roadsOf('testlake')).toEqual([]);
   });
 

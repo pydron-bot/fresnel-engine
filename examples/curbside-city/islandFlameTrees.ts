@@ -23,6 +23,8 @@ export function withFlameTrees<P extends FlameTreeProp>(map: RampMapSource & { l
     for (const e of lines.edges) {
       for (let i = 0; i + 1 < e.xs.length; i++) {
         const ax = e.xs[i], az = e.zs[i], dx = e.xs[i + 1] - ax, dz = e.zs[i + 1] - az;
+        // (Most roads are nowhere near.)
+        if (x < Math.min(ax, ax + dx) - 4.01 || x > Math.max(ax, ax + dx) + 4.01 || z < Math.min(az, az + dz) - 4.01 || z > Math.max(az, az + dz) + 4.01) continue;
         const l2 = dx * dx + dz * dz;
         const t = l2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)) : 0;
         const off = Math.hypot(ax + dx * t - x, az + dz * t - z);

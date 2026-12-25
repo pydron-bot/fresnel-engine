@@ -25,7 +25,8 @@ import { fx } from '../core/shaderfx';
 import { bayer4, hemiOctDecode } from './impostor';
 import type { WindField } from './wind';
 import type { Season } from './trees';
-import { dilateAlphaBleed, type BarkTextureSet, type FoliageAtlasSet } from './hyperTextures';
+import { allAtOnce, type Steps } from '../../core/steps';
+import { dilateAlphaBleed, hyperTexturePainters, type BarkTextureSet, type FoliageAtlasSet } from './hyperTextures';
 import { ignDither, selectTreeLod, type HyperCrossFadeMode, type HyperDebugMode, type HyperLodThresholds } from './hyperTrees';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -121,6 +122,8 @@ const UNDER_QUADS: Record<'sagebrush' | 'palmSkirt' | 'pinFlowers' | 'agave', [n
 };
 const LOD_COLORS = [0x22ee66, 0xffd426, 0xff7b1f, 0xee2244] as const;
 
+const { heightToNormal } = hyperTexturePainters;
+
 function clamp01(v: number): number { return v < 0 ? 0 : v > 1 ? 1 : v; }
 function lerp(a: number, b: number, t: number): number { return a + (b - a) * t; }
 function smoothstepCpu(e0: number, e1: number, x: number): number {
@@ -151,33 +154,12 @@ function mkTex(data: Uint8Array, size: number, name: string, srgb: boolean, repe
   return t;
 }
 
-function heightToNormal(height: Float32Array, size: number, strength: number, tile: boolean): Uint8Array {
-  const out = new Uint8Array(size * size * 4);
-  const at = (x: number, y: number) => {
-    const wx = tile ? ((x + size) % size) : Math.max(0, Math.min(size - 1, x));
-    const wy = tile ? ((y + size) % size) : Math.max(0, Math.min(size - 1, y));
-    return height[wy * size + wx];
-  };
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const nx = (at(x - 1, y) - at(x + 1, y)) * strength;
-      const ny = (at(x, y - 1) - at(x, y + 1)) * strength;
-      const inv = 1 / Math.hypot(nx, ny, 1);
-      const o = (y * size + x) * 4;
-      out[o] = Math.round((nx * inv * 0.5 + 0.5) * 255);
-      out[o + 1] = Math.round((ny * inv * 0.5 + 0.5) * 255);
-      out[o + 2] = Math.round((inv * 0.5 + 0.5) * 255);
-      out[o + 3] = 255;
-    }
-  }
-  return out;
-}
-
-function bakeBiomeBark(kind: 'palm' | 'pine' | 'snag', size: number): BarkTextureSet {
+function* bakeBiomeBark(kind: 'palm' | 'pine' | 'snag', size: number): Steps<BarkTextureSet> {
   const albedo = new Uint8Array(size * size * 4);
   const rough = new Uint8Array(size * size * 4);
   const height = new Float32Array(size * size);
   for (let y = 0; y < size; y++) {
+    if (y % 8 === 7) yield 'bark';
     const v = y / size;
     for (let x = 0; x < size; x++) {
       const u = x / size;
@@ -245,7 +227,7 @@ function paintLine(
       for (let dx = -ri; dx <= ri; dx++) {
         const px = Math.round(cx + dx);
         if (px < 0 || px >= size) continue;
-        const d = Math.hypot(dx, dy);
+        const d = Math.sqrt(dx * dx + dy * dy);
         if (d > r + 0.6) continue;
         const a = 1 - smoothstepCpu(Math.max(0, r - 0.5), r + 0.6, d);
         const idx = py * size + px, o = idx * 4;
@@ -262,10 +244,10 @@ function paintLine(
   }
 }
 
-function bakeBiomeTile(
+function* bakeBiomeTile(
   kind: 'palm' | 'fanPalm' | 'pine' | 'tropical' | 'sagebrush' | 'palmSkirt' | 'pinFlowers' | 'agave',
   size: number,
-): RawTile {
+): Steps<RawTile> {
   const alb = new Uint8Array(size * size * 4);
   const dat = new Uint8Array(size * size * 4);
   const hgt = new Float32Array(size * size);
@@ -278,6 +260,7 @@ function bakeBiomeTile(
     paintLine(alb, hgt, dat, size, cx, size * 0.02, cx, size * 0.94, size * 0.022, size * 0.005, dry ? [96, 72, 42] : [92, 108, 48], 0.15);
     const pairs = dry ? 20 : 28;
     for (let i = 0; i < pairs; i++) {
+      yield 'leaves';
       const t = 0.06 + (i / (pairs - 1)) * 0.88;
       const sy = t * size;
       const env = Math.sin(clamp01(t * 0.92 + 0.08) * Math.PI);
@@ -297,6 +280,7 @@ function bakeBiomeTile(
     const cx = size * 0.5, cy = size * 0.22;
     const rays = 19;
     for (let i = 0; i < rays; i++) {
+      yield 'leaves';
       const f = i / (rays - 1);
       const ang = -Math.PI * 0.44 + f * Math.PI * 0.88;
       const len = size * (0.68 - Math.abs(f - 0.5) * 0.28);
@@ -329,6 +313,7 @@ function bakeBiomeTile(
     paintLine(alb, hgt, dat, size, cx, size * 0.06, cx, size * 0.62, size * 0.018, size * 0.008, [58, 42, 30], 0.05);
     const shoots = 6;
     for (let s = 0; s < shoots; s++) {
+      yield 'leaves';
       const f = (s / (shoots - 1)) - 0.5;
       const sx = cx + f * size * 0.22;
       const sy = size * (0.28 + Math.abs(f) * 0.32);
@@ -349,6 +334,7 @@ function bakeBiomeTile(
   } else if (kind === 'tropical') {
     const cx = size * 0.5;
     for (let y = 0; y < size; y++) {
+      if (y % 32 === 31) yield 'leaves';
       const ly = y / size;
       for (let x = 0; x < size; x++) {
         const lx = (x / size - 0.5) * 2;
@@ -376,6 +362,7 @@ function bakeBiomeTile(
     const cx = size * 0.5;
     paintLine(alb, hgt, dat, size, cx, size * 0.04, cx + size * 0.03, size * 0.72, size * 0.016, size * 0.005, [76, 68, 56], 0.04);
     for (let b = 0; b < 9; b++) {
+      yield 'leaves';
       const t = 0.20 + (b / 8) * 0.62;
       const ang = (b % 2 === 0 ? 1 : -1) * (0.45 + rng() * 0.55);
       const len = size * (0.20 + rng() * 0.22);
@@ -403,6 +390,7 @@ function bakeBiomeTile(
     }
   } else {
     for (let y = 0; y < size; y++) {
+      if (y % 32 === 31) yield 'leaves';
       const t = y / size, w = (1 - Math.pow(t, 1.25)) * 0.42;
       for (let x = 0; x < size; x++) {
         const dx = Math.abs(x / size - 0.5);
@@ -417,7 +405,9 @@ function bakeBiomeTile(
       }
     }
   }
+  yield 'leaves';
   dilateAlphaBleed(alb, size, 12, 20);
+  yield 'edges';
   return { albedo: alb, normal: heightToNormal(hgt, size, 4.2, false), data: dat, size };
 }
 
@@ -438,12 +428,12 @@ function packQuad(tiles: [RawTile, RawTile, RawTile, RawTile], prefix: string): 
 }
 
 export function buildBiomeTextureLibrary(barkSize = 256, leafSize = 256): BiomeTextureLibrary {
-  const palmBark = bakeBiomeBark('palm', barkSize);
-  const pineBark = bakeBiomeBark('pine', barkSize);
-  const snagBark = bakeBiomeBark('snag', barkSize);
-  const leafAtlas = packQuad([bakeBiomeTile('palm', leafSize), bakeBiomeTile('fanPalm', leafSize), bakeBiomeTile('pine', leafSize), bakeBiomeTile('tropical', leafSize)], 'biome:leaf-atlas');
+  const palmBark = allAtOnce(bakeBiomeBark('palm', barkSize));
+  const pineBark = allAtOnce(bakeBiomeBark('pine', barkSize));
+  const snagBark = allAtOnce(bakeBiomeBark('snag', barkSize));
+  const leafAtlas = packQuad([allAtOnce(bakeBiomeTile('palm', leafSize)), allAtOnce(bakeBiomeTile('fanPalm', leafSize)), allAtOnce(bakeBiomeTile('pine', leafSize)), allAtOnce(bakeBiomeTile('tropical', leafSize))], 'biome:leaf-atlas');
   const uSize = Math.max(128, Math.round(leafSize * 0.75));
-  const underAtlas = packQuad([bakeBiomeTile('sagebrush', uSize), bakeBiomeTile('palmSkirt', uSize), bakeBiomeTile('pinFlowers', uSize), bakeBiomeTile('agave', uSize)], 'biome:under-atlas');
+  const underAtlas = packQuad([allAtOnce(bakeBiomeTile('sagebrush', uSize)), allAtOnce(bakeBiomeTile('palmSkirt', uSize)), allAtOnce(bakeBiomeTile('pinFlowers', uSize)), allAtOnce(bakeBiomeTile('agave', uSize))], 'biome:under-atlas');
   const allTextures = [
     palmBark.albedo, palmBark.normal, palmBark.roughness, pineBark.albedo, pineBark.normal, pineBark.roughness,
     snagBark.albedo, snagBark.normal, snagBark.roughness, leafAtlas.albedo, leafAtlas.normal, leafAtlas.data,

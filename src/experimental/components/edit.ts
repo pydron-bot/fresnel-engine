@@ -10,7 +10,7 @@ import {
   type ComponentMap, type EntitiesDocument, type Entity, type EntityChange, type InstanceEntity,
 } from './document';
 import { ADDED, ComponentError, fieldAt, fillGroup, isAdded, isRemoved, mapGroupEntities, overlayGroup, readSparse, REMOVED, type Field, type Json } from './fields';
-import { EntityResolver, prefabsIn, type EntityNode, type ResolvedEntities } from './resolve';
+import { comparePaths, EntityResolver, prefabsIn, type EntityNode, type ResolvedEntities } from './resolve';
 import { readComponent, type ComponentTypes } from './types';
 
 type Data = Record<string, Json>;
@@ -575,5 +575,29 @@ export class EntitiesEdit {
       return name ? name + rest.slice(top.length) : path;
     });
     for (const name of names.values()) if (isInstance(d.entities[name] ?? entityOf(this.doc, name)!)) for (const k of Object.keys((entityOf(this.doc, name) as InstanceEntity).changes)) this.tidy(k === ROOT ? name : `${name}/${k}`);
+    this.keepOrder(id, there, (path) => {
+      const rest = path.slice(id.length + 1), top = topOf(rest);
+      return (names.get(top) ?? top) + rest.slice(top.length);
+    });
+  }
+
+  /** Siblings with the same order come by their ids, and some below `id` have new ones now: say in numbers how they stood. */
+  private keepOrder(id: string, was: ReadonlyMap<string, EntityNode>, moved: (path: string) => string) {
+    const groups = new Map<string, string[]>();
+    for (const [path, n] of was) {
+      if (n.parent === null) continue;
+      const key = `${n.parent} ${n.order}`, group = groups.get(key);
+      if (group) group.push(path);
+      else groups.set(key, [path]);
+    }
+    for (const group of groups.values()) {
+      if (group.length < 2 || !group.some((p) => p.startsWith(id + '/'))) continue;
+      const now = group.sort(comparePaths).map((p) => (p.startsWith(id + '/') ? moved(p) : p));
+      if (now.every((p, i) => !i || comparePaths(now[i - 1], p) < 0)) continue;
+      const { parent, order } = was.get(group[0])!;
+      let next = order + 1;
+      for (const n of was.values()) if (n.parent === parent && n.order > order) next = Math.min(next, n.order);
+      now.forEach((p, i) => i && this.move(p, { order: order + ((next - order) * i) / now.length }));
+    }
   }
 }

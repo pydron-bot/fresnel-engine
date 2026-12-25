@@ -8,6 +8,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { abs, attribute, cameraPosition, clamp, cross, exp, float, Fn, length, min, mix, normalize, positionGeometry, positionWorld, select, smoothstep, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { SeededRandom } from '../core/random';
 import { billboardCorner, PointSpriteCloud } from './particles';
 import { keepSceneVelocity } from '../webgpu/post/velocity';
 
@@ -107,15 +108,17 @@ export class WeatherSystem {
 
   constructor(scene: THREE.Scene, rainDrops = 480, snowFlakes = 360, opts: WeatherOptions = {}) {
     const fine = (this.fine = opts.rainStyle === 'fine');
+    // Drops and flakes start in the same places each time: a picture of the rain can be taken again.
+    const random = new SeededRandom();
     this.rainCount = rainDrops;
     this.rainSeeds = new Float32Array(rainDrops * 3);
     this.rainPositions = new Float32Array(rainDrops * 4);
     this.rainPhase = new Float32Array(rainDrops);
     for (let i = 0; i < rainDrops; i++) {
-      this.rainSeeds[i * 3] = (Math.random() - 0.5) * this.rainBox;
-      this.rainSeeds[i * 3 + 1] = Math.random() * this.rainHeight;
-      this.rainSeeds[i * 3 + 2] = (Math.random() - 0.5) * this.rainBox;
-      this.rainPhase[i] = Math.random();
+      this.rainSeeds[i * 3] = (random.next() - 0.5) * this.rainBox;
+      this.rainSeeds[i * 3 + 1] = random.next() * this.rainHeight;
+      this.rainSeeds[i * 3 + 2] = (random.next() - 0.5) * this.rainBox;
+      this.rainPhase[i] = random.next();
     }
     this.rainGeo = new THREE.PlaneGeometry(1, 1);
     this.rainAttr = new THREE.InstancedBufferAttribute(this.rainPositions, 4).setUsage(THREE.DynamicDrawUsage);
@@ -172,9 +175,9 @@ export class WeatherSystem {
     this.snowCount = snowFlakes;
     this.snowSeeds = new Float32Array(snowFlakes * 3);
     for (let i = 0; i < snowFlakes; i++) {
-      this.snowSeeds[i * 3] = (Math.random() - 0.5) * this.rainBox;
-      this.snowSeeds[i * 3 + 1] = Math.random() * this.rainHeight;
-      this.snowSeeds[i * 3 + 2] = (Math.random() - 0.5) * this.rainBox;
+      this.snowSeeds[i * 3] = (random.next() - 0.5) * this.rainBox;
+      this.snowSeeds[i * 3 + 1] = random.next() * this.rainHeight;
+      this.snowSeeds[i * 3 + 2] = (random.next() - 0.5) * this.rainBox;
     }
     this.snow = new PointSpriteCloud(Math.max(1, snowFlakes), { color: 0xeff6ff, size: 0.075, opacity: 0 });
     this.snowPositions = this.snow.positions;

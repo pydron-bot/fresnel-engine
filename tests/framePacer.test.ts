@@ -1,0 +1,148 @@
+import { describe, expect, it } from 'vitest';
+import { FramePacer } from '../src/core/framePacer';
+
+/** A clock and a display: `frame()` moves on by one refresh and runs what waits for it. */
+function display(refreshMs = 16) {
+  let t = 0;
+  let queue: ((t: number) => void)[] = [];
+  const tasks: (() => void)[] = [];
+  const pacer = (o: { share?: number; maxMs?: number } = {}) => new FramePacer({ ...o, now: () => t, requestFrame: (fn) => queue.push(fn), afterFrame: (fn) => fn(), afterTask: (fn) => tasks.push(fn) });
+  return {
+    pacer,
+    work: (ms: number) => void (t += ms),
+    endTask: () => tasks.splice(0).forEach((fn) => fn()),
+    async frame() {
+      t = (Math.floor(t / refreshMs) + 1) * refreshMs;
+      const now = queue;
+      queue = [];
+      for (const fn of now) fn(t);
+      await Promise.resolve();
+      await Promise.resolve();
+    },
+  };
+}
+
+describe('FramePacer: work between the frames of a running game', () => {
+  it('takes no more than its share of the time, however long one step turns out', async () => {
+    const d = display();
+    const p = d.pacer({ share: 0.25 });
+    let steps = 0;
+    let worked = 0;
+    void (async () => {
+      for (;;) {
+        await p.next();
+        const ms = steps++ === 3 ? 90 : 4;
+        d.work(ms);
+        worked += ms;
+      }
+    })();
+    for (let i = 0; i < 400; i++) await d.frame();
+    expect(steps).toBeGreaterThan(50);
+    expect(worked / (400 * 16)).toBeLessThan(0.3);
+    expect(worked / (400 * 16)).toBeGreaterThan(0.18);
+    p.settle();
+    expect(p.stats.longestMs).toBe(90);
+  });
+
+  it('counts the work, not the waiting after it', async () => {
+    const d = display();
+    const p = d.pacer({ share: 0.5 });
+    const step = p.next();
+    await d.frame();
+    await step;
+    d.work(6);
+    d.endTask();
+    d.work(5000); // a download
+    p.begin();
+    d.work(9); // unpacked
+    p.pause();
+    d.work(400); // a frame of the game, before the step's end is noticed
+    d.endTask();
+    expect(p.stats).toMatchObject({ steps: 2, longestMs: 9, totalMs: 15, lastMs: 9 });
+  });
+
+  it('goes faster when hurried, and back', async () => {
+    const run = async (share: number | null) => {
+      const d = display();
+      const p = d.pacer({ share: 0.2 });
+      if (share) p.hurry(share);
+      let steps = 0;
+      void (async () => { for (;;) { await p.next(); steps++; d.work(12); } })();
+      for (let i = 0; i < 200; i++) await d.frame();
+      return steps;
+    };
+    expect(await run(0.8)).toBeGreaterThan((await run(null)) * 1.8);
+    const p = display().pacer({ share: 0.2 });
+    p.hurry(0.1);
+    expect(p.share).toBe(0.2);
+    p.hurry(0.9);
+    p.relax();
+    expect(p.share).toBe(0.2);
+  });
+
+  it('hands out longer steps where a frame takes so long that nobody would notice them', async () => {
+    const given = async (refreshMs: number) => {
+      const d = display(refreshMs);
+      const p = d.pacer({ share: 0.8, maxMs: 24 });
+      let last = 0;
+      void (async () => {
+        for (;;) d.work((last = await p.next()));
+      })();
+      for (let i = 0; i < 60; i++) await d.frame();
+      return last;
+    };
+    expect(await given(16)).toBeLessThan(16);
+    expect(await given(100)).toBe(24);
+    expect(await given(600)).toBeGreaterThan(60);
+    // (Longer than a second, again and again: no tab in the background.)
+    expect(await given(1800)).toBeGreaterThan(100);
+  });
+
+  it('gives each of two that wait at the same time a step of its own', async () => {
+    const d = display();
+    const p = d.pacer();
+    const got: string[] = [];
+    void p.next().then(() => got.push('one'));
+    void p.next().then(() => got.push('two'));
+    await d.frame();
+    expect(got).toEqual(['one']);
+    await d.frame();
+    expect(got).toEqual(['one', 'two']);
+  });
+
+  it('says whether the step has time for another piece, by the work done in it and not the waiting', async () => {
+    const d = display();
+    const p = d.pacer({ share: 0.5 });
+    expect([p.hasTime, p.spent]).toEqual([false, 0]);
+    const step = p.next();
+    await d.frame();
+    expect(await step).toBeGreaterThan(7);
+    d.work(4);
+    expect([p.hasTime, p.spent]).toEqual([true, 4]);
+    p.pause();
+    d.work(500);
+    expect([p.hasTime, p.spent]).toEqual([true, 4]);
+    p.begin();
+    d.work(6);
+    expect([p.hasTime, p.spent]).toEqual([false, 10]);
+    d.endTask();
+    expect([p.hasTime, p.spent]).toEqual([false, 0]);
+    // What starts by itself was given nothing: the next piece waits for a frame.
+    p.begin();
+    expect(p.hasTime).toBe(false);
+  });
+
+  it('gives the work up where it stands once stopped', async () => {
+    const d = display();
+    const p = d.pacer();
+    let went = 0;
+    void (async () => { for (;;) { await p.next(); went++; } })();
+    await d.frame();
+    await d.frame();
+    const at = went;
+    expect(at).toBeGreaterThan(0);
+    p.stop();
+    for (let i = 0; i < 5; i++) await d.frame();
+    expect(went).toBe(at);
+  });
+});

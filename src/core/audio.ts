@@ -16,6 +16,16 @@ export class AudioBus {
   /** 6.19: master level 0 … 2 (× the bus's own 0.32), e.g. a game's SFX volume setting. */
   private volume = 1;
   private unwatch: (() => void) | null = null;
+  private readonly shared: (() => AudioContext | null) | null;
+
+  /**
+   * `context`: play on a context of the caller's (made when sound is first turned on) in place of one of this bus's
+   * own, so that a game with a bus a level goes on sounding from one to the next: a browser only lets a new context
+   * sound after another touch. The bus never closes it: {@link fadeOut} the old level's, and turn the next one's on.
+   */
+  constructor(o: { context?: () => AudioContext | null } = {}) {
+    this.shared = o.context ?? null;
+  }
 
   get isEnabled(): boolean {
     return this.enabled;
@@ -55,11 +65,23 @@ export class AudioBus {
     if (this.enabled && this.master && this.ctx) this.master.gain.setTargetAtTime(0.32 * this.volume, this.ctx.currentTime, 0.05);
   }
 
+  /** Everything on the bus down to silence over `seconds`, for good: its game is over, another's bus takes its place. */
+  fadeOut(seconds = 0.4): void {
+    this.enabled = false;
+    if (this.master && this.ctx) {
+      const { gain } = this.master;
+      const t = this.ctx.currentTime;
+      gain.cancelScheduledValues(t);
+      gain.setValueAtTime(gain.value, t);
+      gain.linearRampToValueAtTime(0, t + seconds);
+    }
+  }
+
   private ensureInit(): void {
     if (this.ctx || typeof window === 'undefined') return;
     const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AC) return;
-    const ctx = new AC();
+    const ctx = this.shared ? this.shared() : AC ? new AC() : null;
+    if (!ctx) return;
     const master = ctx.createGain();
     master.gain.value = 0;
     master.connect(ctx.destination);
@@ -224,7 +246,8 @@ export class AudioBus {
   dispose(): void {
     this.unwatch?.();
     this.unwatch = null;
-    if (this.ctx) void this.ctx.close();
+    this.master?.disconnect();
+    if (this.ctx && !this.shared) void this.ctx.close();
     this.ctx = null;
     this.master = null;
     this.windGain = null;

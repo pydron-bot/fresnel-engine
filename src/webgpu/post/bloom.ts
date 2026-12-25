@@ -64,6 +64,7 @@ export class EnergyBloomNode extends THREE.TempNode {
   private lastW = 0;
   private lastH = 0;
   private lastFrameId = -1;
+  private built = false;
 
   /**
    * RDR2 and CoD:AW use 6–7 levels: 6 levels reach W/64 (soft wide glow across the frame) with lower iGPU bandwidth.
@@ -165,99 +166,102 @@ export class EnergyBloomNode extends THREE.TempNode {
   }
 
   setup(builder: THREE.NodeBuilder): N {
-    const shared = context((builder as N).getSharedContext());
-    if (this.copyMat) {
-      this.copyMat.contextNode = shared;
-      this.copyMat.fragmentNode = this.input;
-      this.copyMat.needsUpdate = true;
-    }
-
-    /** 13 taps in 5 overlapping 4-tap boxes (CoD:AW). Level 0 weights each tap once by 1/(1+luma) (Karis average)
-     *  and guards NaNs; deeper levels skip both since level 0 is already finite and energy-bounded. */
     const threshold = this.mode === 'threshold';
-    /** Soft knee threshold (Curbside's `softThreshold`): keeps what is over `threshold`, eased in over `knee`. */
-    const soft = (c: N): N => {
-      const br = max(c.r, max(c.g, c.b));
-      const rq0 = clamp(br.sub(this.threshold).add(this.knee), 0, this.knee.mul(2));
-      const rq = rq0.mul(rq0).div(max(this.knee.mul(4), 1e-4));
-      const w = max(rq, br.sub(this.threshold)).div(max(br, 1e-4));
-      return c.mul(max(w, 0));
-    };
-    const makeDown = (karis: boolean) => Fn(() => {
-      const tap = (x: number, y: number) => {
-        const at = uv().add(vec2(x, y).mul(this.texel));
-        const raw = (karis ? this.sampleSrc(at) : this.downTex.sample(at)).rgb;
-        if (karis && threshold) return soft(min(safe(raw), vec3(this.maxLuma))).toVar();
-        return (karis ? safe(raw) : raw).toVar();
-      };
-      const A = tap(-2, 2), B = tap(0, 2), C = tap(2, 2);
-      const D = tap(-1, 1), E = tap(1, 1);
-      const F = tap(-2, 0), G = tap(0, 0), H = tap(2, 0);
-      const I = tap(-1, -1), J = tap(1, -1);
-      const K = tap(-2, -2), L = tap(0, -2), M = tap(2, -2);
-      if (!karis) {
-        const c0 = D.add(E).add(I).add(J).mul(0.125);
-        const c1 = A.add(B).add(F).add(G);
-        const c2 = B.add(C).add(G).add(H);
-        const c3 = F.add(G).add(K).add(L);
-        const c4 = G.add(H).add(L).add(M);
-        return vec4(c0.add(c1.add(c2).add(c3).add(c4).mul(0.03125)), 1);
+    if (!this.built) {
+      this.built = true;
+      const shared = context((builder as N).getSharedContext());
+      if (this.copyMat) {
+        this.copyMat.contextNode = shared;
+        this.copyMat.fragmentNode = this.input;
+        this.copyMat.needsUpdate = true;
       }
-      // Curbside's pass: each 4-tap box averaged, then the boxes Karis-weighted (inner box 0.5, the four 0.125).
-      const kw = (c: N) => float(1).div(max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 0).add(1)).toVar();
-      if (threshold) {
-        const g0 = A.add(B).add(F).add(G).mul(0.25), g1 = B.add(C).add(G).add(H).mul(0.25);
-        const g2 = F.add(G).add(K).add(L).mul(0.25), g3 = G.add(H).add(L).add(M).mul(0.25);
-        const g4 = D.add(E).add(I).add(J).mul(0.25);
-        const w0 = kw(g0).mul(0.125), w1 = kw(g1).mul(0.125), w2 = kw(g2).mul(0.125), w3 = kw(g3).mul(0.125), w4 = kw(g4).mul(0.5);
-        const sum = g0.mul(w0).add(g1.mul(w1)).add(g2.mul(w2)).add(g3.mul(w3)).add(g4.mul(w4));
-        return vec4(sum.div(max(w0.add(w1).add(w2).add(w3).add(w4), 1e-5)), 1);
-      }
-      // Compute each tap's Karis weight once (shared taps B, F, G, H, L are reused across boxes).
-      const wA = kw(A), wB = kw(B), wC = kw(C);
-      const wD = kw(D), wE = kw(E);
-      const wF = kw(F), wG = kw(G), wH = kw(H);
-      const wI = kw(I), wJ = kw(J);
-      const wK = kw(K), wL = kw(L), wM = kw(M);
-      const box = (a: N, wa: N, b: N, wb: N, c: N, wc: N, d: N, wd: N): N =>
-        a.mul(wa).add(b.mul(wb)).add(c.mul(wc)).add(d.mul(wd)).div(wa.add(wb).add(wc).add(wd));
-      const c0 = box(D, wD, E, wE, I, wI, J, wJ);
-      const c1 = box(A, wA, B, wB, F, wF, G, wG);
-      const c2 = box(B, wB, C, wC, G, wG, H, wH);
-      const c3 = box(F, wF, G, wG, K, wK, L, wL);
-      const c4 = box(G, wG, H, wH, L, wL, M, wM);
-      return vec4(c0.mul(0.5).add(c1.add(c2).add(c3).add(c4).mul(0.125)), 1);
-    });
-    this.downKarisMat.contextNode = shared;
-    this.downKarisMat.fragmentNode = makeDown(true)();
-    this.downKarisMat.needsUpdate = true;
-    this.downMat.contextNode = shared;
-    this.downMat.fragmentNode = makeDown(false)();
-    this.downMat.needsUpdate = true;
-    const downBox = Fn(() => {
-      const s = (x: number, y: number) => this.downTex.sample(uv().add(vec2(x, y).mul(this.texel))).rgb;
-      return vec4(s(-1, -1).add(s(1, -1)).add(s(-1, 1)).add(s(1, 1)).mul(0.25), 1);
-    });
-    this.downBoxMat.contextNode = shared;
-    this.downBoxMat.fragmentNode = downBox();
-    this.downBoxMat.needsUpdate = true;
 
-    /** 3×3 tent, added (by blending) onto the next bigger level (threshold mode: its taps `radius` texels apart). */
-    const step = threshold ? this.texel.mul(this.radius) : this.texel;
-    const up = Fn(() => {
-      const s = (x: number, y: number) => this.upTex.sample(uv().add(vec2(x, y).mul(step))).rgb;
-      const c = s(0, 0).mul(4)
-        .add(s(-1, 0).add(s(1, 0)).add(s(0, -1)).add(s(0, 1)).mul(2))
-        .add(s(-1, -1)).add(s(1, -1)).add(s(-1, 1)).add(s(1, 1));
-      return vec4(c.div(16), 1);
-    });
-    Object.assign(this.upMat, {
-      blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
-      depthTest: false, depthWrite: false,
-    });
-    this.upMat.contextNode = shared;
-    this.upMat.fragmentNode = up();
-    this.upMat.needsUpdate = true;
+      /** 13 taps in 5 overlapping 4-tap boxes (CoD:AW). Level 0 weights each tap once by 1/(1+luma) (Karis average)
+       *  and guards NaNs; deeper levels skip both since level 0 is already finite and energy-bounded. */
+      /** Soft knee threshold (Curbside's `softThreshold`): keeps what is over `threshold`, eased in over `knee`. */
+      const soft = (c: N): N => {
+        const br = max(c.r, max(c.g, c.b));
+        const rq0 = clamp(br.sub(this.threshold).add(this.knee), 0, this.knee.mul(2));
+        const rq = rq0.mul(rq0).div(max(this.knee.mul(4), 1e-4));
+        const w = max(rq, br.sub(this.threshold)).div(max(br, 1e-4));
+        return c.mul(max(w, 0));
+      };
+      const makeDown = (karis: boolean) => Fn(() => {
+        const tap = (x: number, y: number) => {
+          const at = uv().add(vec2(x, y).mul(this.texel));
+          const raw = (karis ? this.sampleSrc(at) : this.downTex.sample(at)).rgb;
+          if (karis && threshold) return soft(min(safe(raw), vec3(this.maxLuma))).toVar();
+          return (karis ? safe(raw) : raw).toVar();
+        };
+        const A = tap(-2, 2), B = tap(0, 2), C = tap(2, 2);
+        const D = tap(-1, 1), E = tap(1, 1);
+        const F = tap(-2, 0), G = tap(0, 0), H = tap(2, 0);
+        const I = tap(-1, -1), J = tap(1, -1);
+        const K = tap(-2, -2), L = tap(0, -2), M = tap(2, -2);
+        if (!karis) {
+          const c0 = D.add(E).add(I).add(J).mul(0.125);
+          const c1 = A.add(B).add(F).add(G);
+          const c2 = B.add(C).add(G).add(H);
+          const c3 = F.add(G).add(K).add(L);
+          const c4 = G.add(H).add(L).add(M);
+          return vec4(c0.add(c1.add(c2).add(c3).add(c4).mul(0.03125)), 1);
+        }
+        // Curbside's pass: each 4-tap box averaged, then the boxes Karis-weighted (inner box 0.5, the four 0.125).
+        const kw = (c: N) => float(1).div(max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 0).add(1)).toVar();
+        if (threshold) {
+          const g0 = A.add(B).add(F).add(G).mul(0.25), g1 = B.add(C).add(G).add(H).mul(0.25);
+          const g2 = F.add(G).add(K).add(L).mul(0.25), g3 = G.add(H).add(L).add(M).mul(0.25);
+          const g4 = D.add(E).add(I).add(J).mul(0.25);
+          const w0 = kw(g0).mul(0.125), w1 = kw(g1).mul(0.125), w2 = kw(g2).mul(0.125), w3 = kw(g3).mul(0.125), w4 = kw(g4).mul(0.5);
+          const sum = g0.mul(w0).add(g1.mul(w1)).add(g2.mul(w2)).add(g3.mul(w3)).add(g4.mul(w4));
+          return vec4(sum.div(max(w0.add(w1).add(w2).add(w3).add(w4), 1e-5)), 1);
+        }
+        // Compute each tap's Karis weight once (shared taps B, F, G, H, L are reused across boxes).
+        const wA = kw(A), wB = kw(B), wC = kw(C);
+        const wD = kw(D), wE = kw(E);
+        const wF = kw(F), wG = kw(G), wH = kw(H);
+        const wI = kw(I), wJ = kw(J);
+        const wK = kw(K), wL = kw(L), wM = kw(M);
+        const box = (a: N, wa: N, b: N, wb: N, c: N, wc: N, d: N, wd: N): N =>
+          a.mul(wa).add(b.mul(wb)).add(c.mul(wc)).add(d.mul(wd)).div(wa.add(wb).add(wc).add(wd));
+        const c0 = box(D, wD, E, wE, I, wI, J, wJ);
+        const c1 = box(A, wA, B, wB, F, wF, G, wG);
+        const c2 = box(B, wB, C, wC, G, wG, H, wH);
+        const c3 = box(F, wF, G, wG, K, wK, L, wL);
+        const c4 = box(G, wG, H, wH, L, wL, M, wM);
+        return vec4(c0.mul(0.5).add(c1.add(c2).add(c3).add(c4).mul(0.125)), 1);
+      });
+      this.downKarisMat.contextNode = shared;
+      this.downKarisMat.fragmentNode = makeDown(true)();
+      this.downKarisMat.needsUpdate = true;
+      this.downMat.contextNode = shared;
+      this.downMat.fragmentNode = makeDown(false)();
+      this.downMat.needsUpdate = true;
+      const downBox = Fn(() => {
+        const s = (x: number, y: number) => this.downTex.sample(uv().add(vec2(x, y).mul(this.texel))).rgb;
+        return vec4(s(-1, -1).add(s(1, -1)).add(s(-1, 1)).add(s(1, 1)).mul(0.25), 1);
+      });
+      this.downBoxMat.contextNode = shared;
+      this.downBoxMat.fragmentNode = downBox();
+      this.downBoxMat.needsUpdate = true;
+
+      /** 3×3 tent, added (by blending) onto the next bigger level (threshold mode: its taps `radius` texels apart). */
+      const step = threshold ? this.texel.mul(this.radius) : this.texel;
+      const up = Fn(() => {
+        const s = (x: number, y: number) => this.upTex.sample(uv().add(vec2(x, y).mul(step))).rgb;
+        const c = s(0, 0).mul(4)
+          .add(s(-1, 0).add(s(1, 0)).add(s(0, -1)).add(s(0, 1)).mul(2))
+          .add(s(-1, -1)).add(s(1, -1)).add(s(-1, 1)).add(s(1, 1));
+        return vec4(c.div(16), 1);
+      });
+      Object.assign(this.upMat, {
+        blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
+        depthTest: false, depthWrite: false,
+      });
+      this.upMat.contextNode = shared;
+      this.upMat.fragmentNode = up();
+      this.upMat.needsUpdate = true;
+    }
 
     if (threshold) {
       // Curbside's composite: the frame plus the bloom at `strength`.

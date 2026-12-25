@@ -19,7 +19,8 @@ export interface BootStep {
 
 export interface BootRecord {
   map: string;
-  how: 'first' | 'crossing' | 'switch';
+  /** `ahead`: got ready behind the map being played (its times are stretched over that map's frames). */
+  how: 'first' | 'crossing' | 'switch' | 'ahead';
   steps: BootStep[];
   /** From the start to playable, ms. */
   total: number;
@@ -33,6 +34,13 @@ export class BootTimer {
   private readonly t0: number;
   private last: number;
   readonly record: BootRecord;
+  /** Told of each lap and each {@link did} (`travel/nextPlace.ts` counts by the name). */
+  onDone: ((what: string) => void) | null = null;
+
+  /** The laps so far. */
+  get laps(): number {
+    return this.record.steps.reduce((n, s) => n + (s.parallel ? 0 : 1), 0);
+  }
 
   constructor(map: string, how: BootRecord['how'], start = performance.now()) {
     this.t0 = start;
@@ -52,6 +60,12 @@ export class BootTimer {
     const t = performance.now();
     this.record.steps.push({ step, ms: t - this.last, at: t - this.t0 });
     this.last = t;
+    this.onDone?.(step);
+  }
+
+  /** A smaller piece of work just done, for whoever counts them: no line in the record. */
+  did(what: string): void {
+    this.onDone?.(what);
   }
 
   /** Time `p` as a step that runs alongside the laps (from now until it settles). */

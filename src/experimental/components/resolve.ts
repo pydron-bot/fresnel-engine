@@ -39,6 +39,9 @@ export interface ResolvedEntities {
 export const RESOLVED_LIMIT = 100_000;
 const DEPTH = 32;
 
+/** Which of two siblings with the same order comes first. */
+export const comparePaths = (p: string, q: string) => compare(p.slice(p.lastIndexOf('/') + 1), q.slice(q.lastIndexOf('/') + 1)) || compare(p, q);
+
 /** An entity with its sparse data, before the defaults. */
 export interface EntityNode {
   name: string;
@@ -72,7 +75,7 @@ export class EntityResolver {
     }
     const entities: ResolvedEntity[] = [];
     const visit = (parent: string | null): void => {
-      for (const [path, n] of (children.get(parent) ?? []).sort(([p, a], [q, b]) => a.order - b.order || compare(p.slice(p.lastIndexOf('/') + 1), q.slice(q.lastIndexOf('/') + 1)) || compare(p, q))) {
+      for (const [path, n] of (children.get(parent) ?? []).sort(([p, a], [q, b]) => a.order - b.order || comparePaths(p, q))) {
         entities.push({ path, name: n.name, parent, order: n.order, components: this.whole(path, n, nodes) });
         visit(path);
       }

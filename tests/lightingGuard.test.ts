@@ -135,7 +135,7 @@ describe('the environment in use', () => {
   };
 
   it('is replaced only by one that was found good, and stays the same texture', async () => {
-    const { env, copied } = setUp();
+    const { env, copied, renderer } = setUp();
     expect(env.bake()).toBe(true);
     const texture = env.texture;
     expect(env.bake()).toBe(false);
@@ -144,6 +144,9 @@ describe('the environment in use', () => {
     expect(copied).toEqual([]);
     await answer('broken');
     expect(copied).toEqual([]);
+    // A bake doesn't draw on every pixel: the next one there must not find what this one left between.
+    expect(renderer.setRenderTarget).toHaveBeenCalledWith(expect.objectContaining({ texture: expect.objectContaining({ name: 'target 2' }) }));
+    expect(renderer.clear).toHaveBeenCalledTimes(1);
     expect(env.again).toBe(true);
     expect(env.bake()).toBe(true);
     await answer('good');
@@ -164,6 +167,45 @@ describe('the environment in use', () => {
       await answer('broken');
     }
     expect(env.again).toBe(false);
+    expect(copied).toEqual([]);
+  });
+
+  it('is not touched by a bake drawn over some frames, until that one is whole and found good', async () => {
+    const { env, copied } = setUp();
+    const make = () => {
+      const t = new THREE.RenderTarget(1, 1);
+      t.texture.name = 'steps';
+      return t;
+    };
+    env.bake();
+    const texture = env.texture;
+    expect(env.begin(make)).toBe(null); // The first is still looked at.
+    await answer('good');
+    const into = env.begin(make);
+    expect(into!.texture).not.toBe(texture);
+    // Begun again before it is whole: the same one, and nobody has looked at half a bake.
+    expect(env.begin(make)).toBe(into);
+    expect(answers).toHaveLength(0);
+    expect(copied).toEqual([]);
+    env.finish();
+    expect(env.looking).toBe(true);
+    await answer('broken');
+    expect([copied.length, env.again]).toEqual([0, true]);
+    expect(env.begin(make)).toBe(into);
+    env.finish();
+    await answer('good');
+    expect(copied).toEqual(['steps>target 1']);
+    expect(env.texture).toBe(texture);
+    env.finish(); // Nothing was begun.
+    expect(answers).toHaveLength(0);
+  });
+
+  it('may be begun in steps from the start: the materials get its texture at once', async () => {
+    const { env, copied } = setUp();
+    const into = env.begin(() => new THREE.RenderTarget(1, 1));
+    expect(env.texture).toBe(into!.texture);
+    env.finish();
+    await answer('good');
     expect(copied).toEqual([]);
   });
 

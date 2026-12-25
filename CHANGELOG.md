@@ -1,5 +1,23 @@
 # Changelog
 
+## 9.0.0-rc.65
+
+### Curbside 0.100.0
+
+- Two new places, Northpass and Palmera, for seven in all. You drive from one to the next without a loading screen, and the towns have a life of their own. [What is new in the game](examples/curbside-city/CHANGELOG.md) · [Places](docs/curbside-places.md) · [Travel](docs/roadmap/curbside-travel.md) · [Living world](docs/curbside-events.md).
+
+### For games
+
+- `EventDirector` decides what unexpected thing happens next: rules, cooldowns, weights and what the player has seen. Nothing starts where it would spoil something else.
+- `Steps`, `inSteps`, `allAtOnce` and `FramePacer` build a world in small pieces beside a running game. The city, terrain, foliage, sky and shaders offer their builds this way.
+- `WorldSlot` keeps shared settings of one world apart from another's, so that two can exist at once. `GamePipeline.fork` makes a second session on the same canvas.
+- `WorldLift` draws a flat game's world as land in relief: roads, buildings, cars and people stand on hills, while the rules stay flat.
+- `addPowerCut`, `setPowerCut` and `powerAt` switch off lamps, windows and signs in part of a city.
+- Instanced meshes share their shader builds on both renderers, and a depth pass is built without lights, so a detailed city compiles far fewer programs.
+- Taking a prefab apart keeps its parts in the order they stood in, also when another copy was taken apart there before (experimental components).
+- WebGL 2: a lost context during a change of map is noticed, and a mesh's matrices are freed with the mesh.
+- The picture comparison is stricter for city streets, on every tier.
+
 ## 9.0.0-rc.64
 
 ### Studio: one project for a whole game

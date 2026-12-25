@@ -12,6 +12,7 @@ import { mountCurbsidePad } from '../../examples/curbside-city/controls/curbside
 import { CURBSIDE_BINDINGS } from '../../examples/curbside-city/controls/curbsideInput';
 import { ICONS } from '../../examples/curbside-city/controls/icons';
 import { CURBSIDE_MAPS, type CurbsideMapId } from '../../examples/curbside-city/livingCity';
+import { CATALOGUE } from '../../examples/curbside-city/events/catalogue';
 import { createCurbsideLoader } from '../../examples/curbside-city/loader';
 import { nightBrief } from '../../examples/curbside-city/nightBrief';
 import { NightCircuit } from '../../examples/curbside-city/nightCircuit';
@@ -201,6 +202,7 @@ const observe = new ObserveSandbox({
   getHour: () => 17.5, setHour: () => {}, getDayCycle: () => true, setDayCycle: () => {}, setWeather: () => {}, setWanted: () => {},
   getWanted: () => 0,
   teleportTargets: () => data.areas.slice(0, 5).map((a: { name: string }) => ({ label: ui.properName(a.name), x: 0, y: 18, z: 0 })), onScenario: () => {}, onExit: () => {},
+  events: () => CATALOGUE.map(({ id, title }) => ({ id, title })), onEvent: () => {},
 });
 const night = nightBrief(new NightCircuit({ getItem: () => null, setItem: () => {}, removeItem: () => {} }, map as CurbsideMapId), () => {}, () => {});
 

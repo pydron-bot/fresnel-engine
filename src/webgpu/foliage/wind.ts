@@ -25,6 +25,8 @@ export interface WindField {
   windAt(worldXZ: N): N;
   /** Uniform nodes for shaders that also need raw time or scalar strength. */
   uTime: N;
+  /** The time of the frame before: what sways by {@link uTime} was there then (its motion on screen). */
+  uTimeBefore?: N;
   uStrength: N;
   /** Point the breeze along `(x, z)` (any length but zero). It swings round over a second or so. */
   setDirection?(x: number, z: number): void;
@@ -76,6 +78,8 @@ export function buildWind(): WindField {
   const windNode = texture(windTex);
 
   const uTime = uniform(0);
+  const uTimeBefore = uniform(0);
+  let started = false;
   const uStrength = uniform(1);
   // Prevailing wind direction across the valley (matches lake fetch angle).
   const uDir = uniform(new THREE.Vector2(Math.cos(0.55), Math.sin(0.55)));
@@ -146,6 +150,7 @@ export function buildWind(): WindField {
   return {
     windAt,
     uTime,
+    uTimeBefore,
     uStrength,
     direction: uDir.value,
     setDirection(x, z) {
@@ -157,6 +162,8 @@ export function buildWind(): WindField {
       gustAge = 0;
     },
     update(dt, time, strength, camera, boatMotor) {
+      uTimeBefore.value = started ? uTime.value : time;
+      started = true;
       uTime.value = time;
       uStrength.value = Math.max(0, strength);
       const d = uDir.value, off = Math.atan2(d.x * towards.y - d.y * towards.x, d.dot(towards));

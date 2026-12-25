@@ -18,7 +18,7 @@ import { LivingCityDirector, type CityLifeStepDeps, type CurbsideMapId } from '.
 import { CurbsidePedAiRuntime } from '../../examples/curbside-city/pedestrianAiRuntime';
 import { placesOf } from '../../examples/curbside-city/placeLife';
 import { CurbsidePoliceForce } from '../../examples/curbside-city/police';
-import { CURBSIDE_CITY_TRAFFIC, CURBSIDE_COUNTRY_TRAFFIC, CURBSIDE_PORT_TRAFFIC, TOWN_SERVICES, VALLEY_SERVICES } from '../../examples/curbside-city/trafficProfile';
+import { CURBSIDE_CITY_TRAFFIC, CURBSIDE_COUNTRY_TRAFFIC, CURBSIDE_PORT_TRAFFIC, CURBSIDE_RESORT_TRAFFIC, TOWN_SERVICES, VALLEY_SERVICES } from '../../examples/curbside-city/trafficProfile';
 import { VEHICLE_BODIES, VEHICLE_HEALTH, VEHICLE_SPECS } from '../../examples/curbside-city/vehicles';
 
 const DT = 1 / 60;
@@ -127,7 +127,7 @@ interface TownOptions {
 function town(root: string, o: TownOptions): SimRun {
   const map = JSON.parse(readFileSync(`${root}/examples/public/assets/curbside/maps/${o.map}.json`, 'utf8'));
   const graph = RoadGraph.fromNetwork(map.roads.nodes, map.roads.edges);
-  const valley = o.map === 'northridge';
+  const valley = o.map === 'northridge' || o.map === 'northpass';
   const collision = new CollisionWorld(24);
   for (const l of map.lots ?? []) if (l.kind === 'building') collision.addOrientedBox(l.id, l.x, l.z, l.w, l.d, l.rot, 'building', l.h);
   const scene = new THREE.Scene();
@@ -136,7 +136,7 @@ function town(root: string, o: TownOptions): SimRun {
     parkedCount: o.parked,
     metresPerCar: o.map === 'city' ? 0 : 50,
     always: valley ? VALLEY_SERVICES : TOWN_SERVICES,
-    profile: valley ? CURBSIDE_COUNTRY_TRAFFIC : o.map === 'sterling' ? CURBSIDE_PORT_TRAFFIC : CURBSIDE_CITY_TRAFFIC,
+    profile: valley ? CURBSIDE_COUNTRY_TRAFFIC : o.map === 'sterling' ? CURBSIDE_PORT_TRAFFIC : o.map === 'palmera' ? CURBSIDE_RESORT_TRAFFIC : CURBSIDE_CITY_TRAFFIC,
     physics: {
       specFor: (a) => VEHICLE_SPECS[a as VehicleArchetype],
       bodyFor: (a) => VEHICLE_BODIES[a as VehicleArchetype],

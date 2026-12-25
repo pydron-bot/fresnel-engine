@@ -7,7 +7,7 @@ import { SURFACE, type CityMapFile } from '../src/kits/urban/index';
 
 const file = (id: string) => JSON.parse(readFileSync(`examples/public/assets/curbside/maps/${id}.json`, 'utf8')) as CityMapFile;
 const heard = (over: Partial<CityHeard> = {}): CityHeard => ({
-  dt: 0.1, x: 0, z: 0, dirX: 0, dirZ: 1, live: true, night: 0, rain: 0, gust: 0, place: 'city', footing: 'paved', trees: 0, crowd: null, bar: null,
+  dt: 0.1, x: 0, z: 0, dirX: 0, dirZ: 1, live: true, night: 0, rain: 0, gust: 0, place: 'city', footing: 'paved', trees: 0, crowd: null, bar: null, brook: 0, falls: 0, hearth: null,
   shore: 0, engine: null, walking: 0, sirens: [], cars: [], alarms: [], fires: [], heli: null, ...over,
 });
 const around = (id: string, ground: Partial<GroundLookups> = {}) => {
@@ -49,6 +49,26 @@ describe('what there is to hear', () => {
     for (let i = 0; i < 12; i++) at.update(h, 1, people, 11);
     expect(h.trees).toBeGreaterThan(0.4);
     expect(h.crowd?.n).toBe(3);
+  });
+});
+
+describe('a place’s haunts', () => {
+  it('Palmera’s organ turns on the pier until late, the band plays by night, and the café street talks', () => {
+    const { at } = around('palmera'), sounds = (x: number, z: number, hour: number) => { const h = heard({ x, z }); at.update(h, 1, [], hour); return h.haunts!.map((q) => q.sound).sort(); };
+    expect(sounds(-440, 60, 15)).toEqual(['murmur', 'organ']);
+    expect(sounds(-440, 60, 0.5)).toContain('organ');
+    expect(sounds(-440, 60, 5)).toEqual([]);
+    expect(sounds(-250, 150, 22)).toEqual(['band', 'murmur']);
+    expect(sounds(-250, 150, 15)).not.toContain('band');
+    expect(sounds(800, -420, 22)).toEqual([]);
+    // Wherever you stand among the tables they are round you, not off at the middle.
+    const h = heard({ x: -120, z: 178 });
+    at.update(h, 1, [], 12);
+    const tables = h.haunts!.find((q) => q.sound === 'murmur')!;
+    expect(Math.hypot(tables.x - h.x, tables.z - h.z)).toBeLessThan(0.5);
+    const p = player();
+    p.sounds.frame(h);
+    expect(p.loops).toContain('murmur');
   });
 });
 
