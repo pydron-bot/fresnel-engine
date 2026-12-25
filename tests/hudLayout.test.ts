@@ -1,3 +1,4 @@
+import { packMission, readMission, sampleMission } from '../examples/studio/mission/document';
 import { fleetWorkshop, studioTypes } from '../examples/studio/project/components';
 import { EntityEditor } from '../src/experimental/components';
 import { studioEditors } from '../examples/studio/project/editors';
@@ -165,6 +166,12 @@ it('keeps the original game project whole, then transports a HUD alongside all i
   await fleet.edit('Add vehicles', async (edit) => {
     street = (await fleetWorkshop(edit, 'Fleet workshop')).street;
   });
+  const scene = Object.keys(p.manifest.documents).find((key) => p.manifest.documents[key].kind === 'scene')!;
+  const mission = sampleMission(scene, await p.read(scene));
+  let route = '';
+  await p.commit('Add a mission', async (draft) => {
+    route = await draft.add('studio-mission', 'Relay', await packMission(draft, mission));
+  });
   const { blob } = await writeProjectArchive(p.contents());
   const other = workspaceStore(new MemoryProjectBackend());
   const saved = await other.add(await readProjectArchive(blob, { kinds: other.kinds }));
@@ -172,6 +179,7 @@ it('keeps the original game project whole, then transports a HUD alongside all i
     new Set(other.kinds.documents.keys()),
   );
   expect(await saved.read(id)).toEqual(doc);
+  expect(await readMission(saved, route)).toEqual(mission);
   const restored = await new EntityEditor(saved, studioTypes).resolve(street);
   expect(restored.issues).toEqual([]);
   expect(restored.entities[1].components.equipment.bar).toBe('patrol');
