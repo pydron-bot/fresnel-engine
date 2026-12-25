@@ -1,5 +1,18 @@
 # Changelog
 
+## 9.0.0-rc.65
+
+### Studio: components, prefabs and variants
+
+- **Edit them in the workspace.** Make a prefab from a selection, place it as often as you like, and change it once for every place. What a place changed itself stays, and can be reverted or handed to the prefab field by field. Prefabs go inside prefabs, and undo covers every file a step touched. The **Fleet workshop** sample has a shared car and its police variant to drive. [Try it](docs/roadmap/components.md#try-the-fleet-in-studio).
+- **When something is missing.** A deleted prefab that is still in use can be brought back. Components this Studio doesn't know are kept. A prefab can't be put inside itself, and a loop that two tabs made together can be taken apart. [What the tree and the inspector say](docs/roadmap/components.md#when-something-is-missing).
+- What is typed in the inspector stays there while a save or another tab redraws it, and is entered when the page goes to the background.
+
+### Components and prefabs (experimental)
+
+- `EntitiesEdit`: `has`, `isInstance`, and `rename(path, null)` to go by the prefab's name again.
+- `extract`, `apply` and `unpack` carry components the game doesn't know along with their version. A document from a newer version holds back only edits it could refer to.
+
 ## 9.0.0-rc.64
 
 ### Studio: one project for a whole game

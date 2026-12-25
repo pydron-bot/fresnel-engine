@@ -28,7 +28,7 @@ The tree marks an instance with **◈** and one without its prefab with **!**. *
 
 - **A deleted prefab that is still in use.** The instance is empty and keeps what was changed in it. **Bring it back** works while a step that can be undone still has it. Project files also offers another prefab in its place.
 - **A component this Studio doesn't know.** It is named and kept, also through **Make prefab** and **Unpack**. **Unpack** is refused when an instance changes a field of such a component.
-- **A document with a newer version of a component.** It isn't shown and can't be edited. The rest of the project works.
+- **A document with a newer version of a component.** It isn't shown and can't be edited. The rest of the project works, but **Make prefab** and **Unpack** are refused for what that document has an instance of.
 - **A prefab inside itself.** It can't be made in one tab. Two tabs or a merged file can make one together. Everything in it stays editable, so delete one of the two.
 - **A page that closes.** What is typed in a field is entered when the page goes to the background, and kept in the field when another save or tab redraws the inspector.
 
