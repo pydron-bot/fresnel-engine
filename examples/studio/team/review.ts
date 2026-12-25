@@ -13,6 +13,7 @@ import {
 import { ProjectKinds, hudKind } from '../../../src/experimental/projectKinds';
 import { sha256Hex } from '../../../src/experimental/worldAssets';
 import type { ProjectContents } from '../../../src/experimental/projectStore';
+import { libraryKind } from './catalog';
 import { missionKind, checkRoute, type MissionFile } from '../mission/document';
 import type { SceneDocument } from '../../../src/experimental/scene';
 import { studioTypes } from '../project/components';
@@ -99,7 +100,7 @@ export function compare(a: Snapshot, b: Snapshot) {
   return list;
 }
 
-const kinds = new ProjectKinds().with(hudKind, missionKind);
+const kinds = new ProjectKinds().with(hudKind, missionKind, libraryKind);
 export function inspect(result: Snapshot) {
   const m = result.manifest;
   const issues: string[] = [];

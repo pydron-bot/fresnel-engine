@@ -122,3 +122,61 @@ it('compares 5,000 changed objects within one second and merges concurrent edits
   expect(result.issues).toEqual([]);
   expect(result.changes).toHaveLength(5000);
 });
+
+import { packLibrary, updateLibrary, catalogs } from '../examples/studio/team/library';
+import { teamStore } from './helpers/team';
+it('shares prefab dependencies, components, a HUD and a score, previews updates and rolls them back', async () => {
+  const { base, theirs, police, car, mission } = await revisions();
+  const consumer = await teamStore().create('New project');
+  const roots = [
+    police,
+    ...Object.keys(base.manifest.documents).filter((id) =>
+      ['music', 'hud'].includes(base.manifest.documents[id].kind),
+    ),
+  ];
+  const pack = await packLibrary(await snapshot(base.contents()), roots, '1.0.0');
+  expect(pack.manifest.documents[car]).toBeTruthy();
+  expect(pack.manifest.documents[mission]).toBeUndefined();
+  const result = updateLibrary(await snapshot(consumer.contents()), pack);
+  expect(result.issues).toEqual([]);
+  await consumer.replace(contents(result.result, [base.contents()]), 'Install');
+  const one = await snapshot(consumer.contents());
+  const update = await packLibrary(await snapshot(theirs.contents()), roots, '2.0.0');
+  const review = updateLibrary(one, update);
+  expect(review.questions).toHaveLength(0);
+  expect(review.changes.some((c) => c.after === 'amber')).toBe(true);
+  expect(await snapshot(consumer.contents())).toEqual(one);
+  await consumer.replace(contents(review.result, [consumer.contents(), theirs.contents()]), 'Update');
+  expect(catalogs(await snapshot(consumer.contents()))[0].version).toBe('2.0.0');
+  await consumer.undo();
+  expect(await snapshot(consumer.contents())).toEqual(one);
+  expect(() =>
+    updateLibrary(one, {
+      ...update,
+      texts: { ...update.texts, [police]: '{}' },
+      manifest: {
+        ...update.manifest,
+        documents: {
+          ...update.manifest.documents,
+          [police]: { ...update.manifest.documents[police], hash: '0'.repeat(64) },
+        },
+      },
+    }),
+  ).toThrow(/changed/);
+});
+it('asks before overwriting locally edited library content', async () => {
+  const { base, ours, theirs, police } = await revisions();
+  const consumer = await teamStore().create('Local');
+  const pack = await packLibrary(await snapshot(base.contents()), [police], '1.0.0');
+  const installed = updateLibrary(await snapshot(consumer.contents()), pack);
+  await consumer.replace(contents(installed.result, []), 'Install');
+  await consumer.commit('Adjust', async (d) => d.write(police, await ours.read(police)));
+  const local = await snapshot(consumer.contents());
+  const upgrade = await packLibrary(await snapshot(theirs.contents()), [police], '1.1.0');
+  const review = updateLibrary(local, upgrade);
+  expect(review.questions).toHaveLength(1);
+  expect(review.result.texts[police]).toBe(local.texts[police]);
+  expect(updateLibrary(local, upgrade, { [review.questions[0].path]: 'theirs' }).result.texts[police]).toBe(
+    upgrade.texts[police],
+  );
+});
