@@ -1,5 +1,22 @@
 # Changelog
 
+## 9.0.0-rc.68
+
+### Curbside 0.100.2, TETHER 0.32.2, Storm Rescue 1.2.1: downloads try again
+
+- When a file fails to arrive, the games ask for it again, up to three more times, and go on with one that broke off from where it stopped. Before, one lost answer could leave people, weapons or props missing until the game was started again.
+- `retryFetch()` in `fresnel-engine` does it for any game: call it once before the first loader runs.
+
+### Animated people (experimental)
+
+- `Animator` plays state machines, blends and layers from plain data, and a change starts from the pose and speed of the last one, also in the middle of it. `AnimCharacter` ends a motion exactly on a spot, keeps hands and feet where they belong and rides on what moves. `retargetClip` takes motions of other skeletons. `AnimPhysics` hands the body to DMS and takes it back. [Guide and limits](docs/roadmap/animation.md).
+- A [page](https://deeek.org/fresnel-engine/features/animation/index.html) among the feature pages, and `npm run bench:animation`.
+
+### Models that come in again (experimental)
+
+- Export a changed model over the old one and keep its pivots, points, damage parts, materials and game settings, also when parts were renamed, moved, turned or mirrored. Where it had to guess, it says so. A build makes levels of detail and collision shapes again only for what changed. In code or with `npm run model`. [Guide and limits](docs/roadmap/model-import.md).
+- Damaged and oversized files are refused with a plain message.
+
 ## 9.0.0-rc.67
 
 ### Storm Rescue 1.2.0

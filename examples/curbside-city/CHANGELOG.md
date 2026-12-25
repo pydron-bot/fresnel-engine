@@ -1,5 +1,9 @@
 # Curbside
 
+## [0.100.2] - 2026-12-25 — Nothing missing after a bad connection
+
+A file that fails to arrive is asked for again, and a download that breaks off goes on where it stopped. Before, one lost answer could leave people, weapons or props missing until you started the game again.
+
 ## [0.100.1] - 2026-12-25 — Curbside as an app
 
 Curbside tells you how to install it. **Install** on the title screen opens your browser's dialog, or shows the steps on an iPhone, iPad or Mac. The title screen counts along while the game is saved, and the version history says when it is ready to play offline.
