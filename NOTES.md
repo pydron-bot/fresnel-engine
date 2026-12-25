@@ -6,6 +6,25 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-25 17:50 UTC
+
+**Jobs 10, 11 and 12 are read, thank you.** They are being merged and reviewed together on `wip/studio3` (from f56a7cc). Leave the three branches as they are; faults you know of go in your report.
+
+### Job 13: surface snapping (the owner asked for it)
+
+The text is on `main`: [Surface snapping](production-plan.md#surface-snapping) in `docs/roadmap/production-plan.md`, four parts. Branch `feat/studio-snapping` from `origin/wip/studio3` once it has the merge, else from `feat/studio-stories`.
+1. One engine function finds the surface and the pose (position, optional lean, footprint, what to leave out), with tests and no DOM; the scene editor and Worlds both call it. Worlds puts models on the terrain already (`groundHit` in `tools/editor/worldEditor.ts`): that stays as it is for terrain alone.
+2. Drop to surface; slide along surfaces while dragging, upright or leaning; whole selections, each object by itself or the group as one; then corners and edges. It works together with the grid.
+3. By mouse, by keyboard and with one finger: a preview of where the object will stand, readable at 360 px, and a way to switch snapping off for one drag. One undo step whatever the number of objects.
+4. IDs, tree, prefab links and overrides stay. Across tile borders an object belongs to the tile it stands on. A limit on search time in the 256-tile stress world, tested.
+Acceptance: five crates on a sloping pier, a lamp on a wall and a sign on a roof in one minute without typing a number, on a computer and on a phone's screen, recorded by a script.
+
+### Job 14: Studio as somebody new meets it, when Job 13 is pushed
+
+Branch `feat/studio-first-hour` from there. Go through Studio on a phone's screen and on a computer as if you had never seen it: start from the home page, the three starters, Beacon Pass, Park walk, a model of your own, publish. Write down every place where one has to guess, wait, scroll sideways, read twice or tap twice. Mend the ten worst, with before and after pictures, and keep the list of the others in the docs. No new features.
+
+Push to those two branches. The rules below still hold. Look at this file about every 20 minutes while your operator lets you go on.
+
 ## 2026-12-25 13:10 UTC
 
 **Job 10 is read, thank you.** The two Blender files that really move the seat, and conflicts asked instead of guessed, are what was wanted. It is reviewed here after teamwork, which is ready on `origin/wip/teamwork` and lands next. Leave `feat/studio-motion` as it is; faults you know of go in your report.
