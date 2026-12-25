@@ -107,6 +107,8 @@ export interface PlaceGround {
 export interface PlaceBuildings {
   /** The place's own kit draws every lot and pier (`PlaceKit`): no walls, roofs, awnings or decks but its. */
   kit?: boolean;
+  /** Where the kit lays the planks of the map's piers, m; left out: where the map builder has them (`DECK_TOP`). */
+  deck?: number;
   /** City blocks: the map builder draws the lots (at their full heights), and cameras see through them. */
   blocks: boolean;
   /** Paints for the walls of plain lots (left out: the pastel set, or the country set on a country map). */

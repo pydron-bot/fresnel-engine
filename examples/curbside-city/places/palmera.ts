@@ -62,7 +62,7 @@ export const palmera: CurbsidePlace = {
     },
   },
   ground: { biome: null, bends: true, shapeRoads: true, ownCauseways: true, sea: { chop: 0.5, deep: 0x07415c, shallow: 0x1fb0ac, bottom: 0xe3d3a1, calmBase: 0.10, waveScale: 0.92 } },
-  buildings: { kit: true, blocks: false, walls: PASTELS, pitched: 'none', awnings: false, ownSpray: true },
+  buildings: { kit: true, deck: 0.04, blocks: false, walls: PASTELS, pitched: 'none', awnings: false, ownSpray: true },
   streets: { traffic: CURBSIDE_RESORT_TRAFFIC, metresPerCar: 44, always: TOWN_SERVICES },
   life: {
     wild: false,

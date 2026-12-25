@@ -167,7 +167,7 @@ import { CurbsidePhase6World, CurbsideWeather, aimSeeThrough, applySeeThrough, r
 import { BoatBoarding } from './boatBoarding';
 import { BoatChase } from './boatChase';
 import { boatModel } from './boatModels';
-import { pierHeight } from './harbour';
+import { pierHeight, piersOf } from './harbour';
 import { BOAT_NAMES, CurbsideBoats } from './curbsideBoats';
 import { planIslandLandmarks } from './island/islandModels';
 import { islandBounds } from './island/islandGround';
@@ -2587,8 +2587,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const start = (custom ? undefined : place.start) ?? startPos;
   const car = new VehicleActor(scene, citySurfaceHeight, new THREE.Vector3(start.x, 0, start.z), -5);
   car.setPaintColor(0x0b6b66, 0.88);
+  const piers = piersOf(cityData, place.buildings.deck);
   /** What the player stands on: the street, or a pier's planks. */
-  const footHeight = (x: number, z: number): number => Math.max(citySurfaceHeight(x, z), pierHeight(cityData.piers ?? [], x, z));
+  const footHeight = (x: number, z: number): number => Math.max(citySurfaceHeight(x, z), pierHeight(piers, x, z));
   const player = new CharacterActor(scene, footHeight, new THREE.Vector3(startPos.x, 0, startPos.z));
   player.group.visible = false;
 
