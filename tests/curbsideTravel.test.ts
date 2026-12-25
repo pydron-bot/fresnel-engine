@@ -324,6 +324,22 @@ describe('the stretch between', () => {
     }
   });
 
+  it('Low Key: what is begun stays while its road is still ahead in the street, and goes once it lies behind or they are on the other', () => {
+    const out = roads.get('lowkey')!;
+    const to = (x: number, z: number, vx: number, vz: number, begun: string | null) => roadAhead(out, x, z, vx * 20, vz * 20, begun, null).road?.to;
+    // On the boulevard, 90 m before both mouths: straight on is the City.
+    for (const x of [-300, -340, -380]) {
+      const z = 22 - (x + 390) * 0.257;
+      expect(to(x, z, -0.968, 0.25, null)).toBe('city');
+      expect(to(x, z, -0.968, 0.25, 'palmera')).toBe('palmera');
+      expect(to(x, z, -0.968, 0.25, 'northridge')).toBe('city');
+    }
+    const bridge = out.find((r) => r.to === 'city')!, p = pointIn(bridge, 260, 0);
+    expect(to(p.x, p.z, -Math.sin(p.heading), -Math.cos(p.heading), 'palmera')).toBe('city');
+    // Home again on the boulevard: neither.
+    expect(to(-340, 9, 0.968, -0.25, 'palmera')).toBeUndefined();
+  });
+
   it('on every map, by the shortest way from anywhere to a way out, no place is changed for another in the street', () => {
     for (const [map, out] of roads) {
       const { t, over, graph } = town(map, 25);

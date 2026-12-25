@@ -6,6 +6,7 @@
  *   node scripts/curbside-beach.mjs [--routes=beach,inland] [--view=chase|overhead] [--rain] [--night] [--tier=phone]
  *     [--backend=webgpu|webgl] [--dir=DIR] [--page=/curbside-city/index.html] [--speed=22] [--seconds=N]
  *     [--profile] [--slow=16] [--list=12] [--json=FILE] [--budget]
+ *   node scripts/curbside-beach.mjs --map=city --cross=sterling [--from=750]
  *
  * The probe turns the page's frames over itself: each comes at the first 60 Hz tick after everything the last one left
  * to do is done, as on a phone whose main thread is busy, and `performance.now` runs with the work, not with the waits
@@ -19,8 +20,13 @@
  * build that wasn't minified (`npx vite build --config vite.curbside.config.ts --minify false --outDir DIR`, with
  * `--dir=DIR --page=/index.html`).
  * With --profile a frame's time is what the page's thread did in it; without, it includes any stall of the machine's.
- * --budget exits 1 when a pipeline is made in play, the phone's draws or triangles are passed, or a place is got ready
- * and thrown away on the way.
+ * --budget exits 1 when a pipeline is made in play, the phone's draws or triangles are passed, a place is got ready
+ * and thrown away on the way, or, where the route leaves the streets that lead to a bridge, a place is still built or
+ * one frame in twenty is over --slow.
+ *
+ * --cross drives out of town instead, straight on from `--from` m before the mouth of that road, and says how long the
+ * player was in the fog past the cut before the next place took over. There each frame lasts at least a real 1/60 s, so
+ * that downloads and workers have the time they'd have; what the GPU is waited for is still software's.
  */
 import { createServer } from 'node:http';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -42,13 +48,14 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 /** Corners of each way round, on the City's own roads (its streets run every 64 m, the outermost at ±512). */
 const ROUTES = {
   // From the middle of town to the sea, down the front past both bridges, round the corner and home.
-  beach: { pts: [[64, 64], [512, 64], [512, 512], [64, 512], [64, 256]] },
+  // (`quiet`: from this many metres on nobody is on the way out of town, and nothing is built.)
+  beach: { pts: [[64, 64], [512, 64], [512, 512], [64, 512], [64, 256]], quiet: 480 },
   // The same the other way round.
-  back: { pts: [[64, 256], [64, 512], [512, 512], [512, 64], [64, 64]] },
+  back: { pts: [[64, 256], [64, 512], [512, 512], [512, 64], [64, 64]], quiet: 0 },
   // The far fronts, which no bridge leaves.
-  north: { pts: [[64, -64], [64, -512], [-512, -512], [-512, -64], [-256, -64]] },
+  north: { pts: [[64, -64], [64, -512], [-512, -512], [-512, -64], [-256, -64]], quiet: 0 },
   // As far, never nearer the water than two blocks.
-  inland: { pts: [[-64, -64], [-384, -64], [-384, -384], [-128, -384], [-128, -128], [-384, -128], [-384, 192], [-256, 192]] },
+  inland: { pts: [[-64, -64], [-384, -64], [-384, -384], [-128, -384], [-128, -128], [-384, -128], [-384, 192], [-256, 192]], quiet: 0 },
   // On foot, over the front by the bridge and along it.
   walk: { pts: [[500, 0], [522, 20], [522, 120]], foot: true, speed: 6 },
   walkin: { pts: [[-64, 0], [-64, 120]], foot: true, speed: 6 },
@@ -145,7 +152,8 @@ function takeOver() {
     hold() { held = true; tick = now(); began = tick; waited = 0; },
     seed(k) { state = Math.imul(k, 2654435761) | 0; },
     /** One frame, and what it (and everything that has arrived meanwhile) leaves to do before the next. */
-    async frame(before) {
+    async frame(before, real) {
+      const start = now();
       tick = Math.max(tick + 1000 / 60, Math.ceil(clock() / (1000 / 60)) * (1000 / 60));
       began = now();
       waited = 0;
@@ -157,14 +165,28 @@ function takeOver() {
       // Twice round: a task the frame asked for, and one that task asked for.
       await new Promise((r) => post(r));
       await new Promise((r) => post(r));
-      return { frame: mid, after: now() - began - waited - mid, waited };
+      const after = now() - began - waited - mid;
+      if (real) {
+        const t = now();
+        while (now() - start < 1000 / 60) await new Promise((r) => later(r, 1));
+        waited += now() - t;
+      }
+      return { frame: mid, after, waited };
     },
   };
 }
 
 /** In the page: drive `route` and note every frame. */
-async function drive({ pts, foot, speed, seconds }) {
+async function drive({ pts, cross, from: before, foot, speed, seconds }) {
   const B = window.__beach;
+  let cut = Infinity;
+  if (cross) {
+    // Straight on to the road's mouth, and out along it: past its end the game itself moves everything back.
+    const { xs, zs, ds } = window.curbsideDemo.crossing.roads.find((r) => r.to === cross), n = xs.length - 1;
+    const len = Math.hypot(xs[n - 1] - xs[n], zs[n - 1] - zs[n]);
+    pts = [[xs[n] - ((xs[n - 1] - xs[n]) / len) * before, zs[n] - ((zs[n - 1] - zs[n]) / len) * before], ...Array.from(xs, (x, i) => [x, zs[i]]).reverse()];
+    cut = before + ds[n];
+  }
   const lane = foot ? 0 : 3.2;
   const seg = [];
   for (let i = 0; i + 1 < pts.length; i++) {
@@ -178,7 +200,7 @@ async function drive({ pts, foot, speed, seconds }) {
     const q = seg[k], next = seg[k + 1], prev = seg[k - 1];
     // Round the corners over 12 m.
     let { ox, oz } = q;
-    const R = foot ? 2 : 12;
+    const R = foot ? 2 : cross ? 0.01 : 12;
     if (next && q.len - s < R) { const f = 0.5 * (1 - (q.len - s) / R); ox += (next.ox - ox) * f; oz += (next.oz - oz) * f; }
     else if (prev && s < R) { const f = 0.5 * (1 - s / R); ox += (prev.ox - ox) * f; oz += (prev.oz - oz) * f; }
     const l = Math.hypot(ox, oz) || 1;
@@ -193,7 +215,12 @@ async function drive({ pts, foot, speed, seconds }) {
   const out = [];
   let s = 0, last = performance.now(), mark = { ...B.n }, heap = performance.memory?.usedJSHeapSize ?? 0;
   const log = demo.pipeline.perf;
+  let put = null, crossed = null;
   const step = (warm) => {
+    if (cross && put) {
+      const v = demo.playerPhys, back = (v.x - put.x) * put.ox + (v.z - put.z) * put.oz;
+      if (back < -40) s = Math.max(0, s + back);
+    }
     const t = performance.now(), dt = Math.min(0.1, (t - last) / 1000);
     last = t;
     if (!warm) s += dt * speed;
@@ -208,6 +235,7 @@ async function drive({ pts, foot, speed, seconds }) {
     demo.car.position.z = v.z = p.z;
     demo.car.yaw = v.heading = Math.atan2(p.ox, p.oz);
     v.vx = p.ox * sp; v.vz = p.oz * sp;
+    put = p;
     if (v.damage) v.damage.health = v.damage.maxHealth;
     // The lane ahead clear: this is about the road, not about rear-ending whoever is slow on it.
     for (const a of demo.traffic.agents) {
@@ -231,14 +259,24 @@ async function drive({ pts, foot, speed, seconds }) {
   ].filter(Boolean).join(', ');
   const town = [];
   let did = '';
-  while (s < total && (!seconds || performance.now() - from < seconds * 1000)) {
+  const here = page?.map;
+  if (cross) crossed = { began: null, cut: null, over: null, back: 0, how: '' };
+  while ((cross ? !crossed.over && (!crossed.cut || performance.now() - crossed.cut < 150_000) : s < total) && (!seconds || performance.now() - from < seconds * 1000)) {
     let p;
     const clock = performance.now();
     const t0 = B.now();
-    const r = await B.frame(() => { p = step(false); });
+    const r = await B.frame(() => { p = step(false); }, !!cross);
     const n = B.n, h = performance.memory?.usedJSHeapSize ?? 0, st = demo.pipeline.stats, next = page?.next ?? null;
     const f = { i: i++, at: Math.round(clock - from), real: t0, end: B.now(), s: Math.round(s), x: Math.round(p.x), z: Math.round(p.z), gap: performance.now() - clock, frame: r.frame, after: r.after, waited: r.waited, draws: st.draws, tris: Math.round(st.triangles), heap: h - heap, next: next ? `${next.map} ${next.state}` : '' };
     for (const k in n) f[k] = n[k] - mark[k];
+    f.steps = next?.stats.steps ?? 0;
+    if (crossed) {
+      const t = performance.now();
+      if (next && !crossed.began) crossed.began = t;
+      if (s >= cut && !crossed.cut) crossed.cut = t;
+      if (page.map !== here || page.switching) crossed.over = t;
+      crossed.how = page.map !== here ? 'on the road' : page.switching ? 'the old way' : '';
+    }
     if (B.big.length) f.big = B.big.splice(0);
     const now = next?.map ?? null;
     if (now !== was) { places.push({ s: f.s, x: f.x, z: f.z, at: f.at, from: was, to: now }); was = now; }
@@ -252,7 +290,8 @@ async function drive({ pts, foot, speed, seconds }) {
   }
   const work = page?.next?.work ?? {};
   const mem = demo.pipeline.renderer.info.memory;
-  return { frames: out, places, town, boots, state: page?.next?.state ?? null, pacer: page?.next?.stats ?? null, work, mb: Math.round((mem.total ?? 0) / 1048576), inPlay: log.warm ? log.sinceWarm().pipelines : null, compiled: log.compileLog.filter((c) => !c.async).slice(-6).map((c) => c.label), resolution: demo.pacing ?? null };
+  if (crossed) for (const k of ['began', 'cut', 'over']) crossed[k] = crossed[k] && (crossed[k] - from) / 1000;
+  return { crossed, frames: out, places, town, boots, state: page?.next?.state ?? null, pacer: page?.next?.stats ?? null, work, mb: Math.round((mem.total ?? 0) / 1048576), inPlay: log.warm ? log.sinceWarm().pipelines : null, compiled: log.compileLog.filter((c) => !c.async).slice(-6).map((c) => c.label), resolution: demo.pacing ?? null };
 }
 
 const q = (a, f) => (a.length ? [...a].sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * f))] : 0);
@@ -330,15 +369,15 @@ try {
   page.on('pageerror', (e) => { failed++; console.log(`pageerror: ${(e.stack ?? e.message).slice(0, 400)}`); });
   if (args.verbose) page.on('console', (m) => console.log(`[console] ${m.text().slice(0, 300)}`));
   await page.addInitScript(takeOver);
-  const params = new URLSearchParams({ map: 'city', play: '1', tier, hour: args.night ? '22' : '14', rain: args.rain ? '1' : '0', view, ...(backend === 'webgl' ? { backend: 'webgl' } : {}), ...Object.fromEntries(new URLSearchParams(args.query ?? '')) });
+  const params = new URLSearchParams({ map: args.map ?? 'city', play: '1', tier, hour: args.night ? '22' : '14', rain: args.rain ? '1' : '0', view, ...(backend === 'webgl' ? { backend: 'webgl' } : {}), ...Object.fromEntries(new URLSearchParams(args.query ?? '')) });
   await page.goto(`${base}?${params}`, { waitUntil: 'load', timeout: 120_000 });
   await page.waitForFunction(() => window.curbsideDemo?.loop?.isRunning && window.curbsidePage?.map, null, { timeout: 600_000, polling: 500 });
   await page.waitForTimeout(1500);
   await page.evaluate((view) => { window.__beach.hold(); window.curbsideDemo.setCameraMode(view); }, view);
   const cdp = await context.newCDPSession(page);
   await cdp.send('Performance.enable');
-  for (const name of (args.routes ?? 'beach,inland').split(',')) {
-    const route = ROUTES[name];
+  for (const name of args.cross ? [`to ${args.cross}`] : (args.routes ?? 'beach,inland').split(',')) {
+    const route = args.cross ? { cross: args.cross, from: Number(args.from ?? 750) } : ROUTES[name];
     // Between routes: nothing left over from the last one.
     await page.evaluate(() => window.curbsidePage.letGo?.());
     const metrics = async () => Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value]));
@@ -376,6 +415,10 @@ try {
     console.log(`  draws median ${q(frames.map((f) => f.draws), 0.5)}, most ${peak('draws').draws} at (${peak('draws').x}, ${peak('draws').z}); triangles median ${Math.round(q(frames.map((f) => f.tris), 0.5) / 1000)}k, most ${Math.round(peak('tris').tris / 1000)}k at (${peak('tris').x}, ${peak('tris').z})`);
     console.log(`  a frame: ${ms(sum('writes') / frames.length)} buffer writes, ${(sum('bytes') / frames.length / 1024).toFixed(0)} KB (most ${(peak('bytes').bytes / 1024).toFixed(0)} KB); pictures ${sum('pictures')} (${(sum('pictureBytes') / 1048576).toFixed(1)} MB); pipelines ${sum('pipelines')}, shaders ${sum('shaders')}, buffers ${sum('buffers')}, textures ${sum('textures')}, bind groups ${sum('binds')}; compiled in play ${r.inPlay}${r.inPlay ? ` (${r.compiled.join(' | ')})` : ''}`);
     console.log(`  garbage: ${(frames.reduce((s, f) => s + Math.max(0, f.heap), 0) / frames.length / 1024).toFixed(0)} KB a frame, collected ${frames.filter((f) => f.heap < -262144).length} times; layouts ${after.LayoutCount - before.LayoutCount}, styles ${after.RecalcStyleCount - before.RecalcStyleCount}; GPU memory ${r.mb} MB; resolution ${JSON.stringify(r.resolution)}`);
+    if (r.crossed) {
+      const { began, cut, over, how } = r.crossed, s = (x) => (x === null ? 'never' : `${x.toFixed(1)} s`);
+      console.log(`  CROSSING ${args.map ?? 'city'} to ${args.cross} at ${speed} m/s: begun at ${s(began)}, past the cut at ${s(cut)}, over there at ${s(over)} ${how}: ${over && cut ? `${Math.max(0, over - cut).toFixed(1)} s in the fog` : 'NOT OVER'}`);
+    }
     const getting = frames.filter((f) => f.next.endsWith('preparing'));
     const wg = getting.map((f) => f.frame + f.after), wo = frames.filter((f) => !f.next.endsWith('preparing')).map((f) => f.frame + f.after);
     console.log(`  another place got ready during ${getting.length} frames (${(getting.length / frames.length * 100).toFixed(0)}%): then median ${ms(q(wg, 0.5))}, 95% ${ms(q(wg, 0.95))}, over 33: ${wg.filter((w) => w > 33).length}; otherwise median ${ms(q(wo, 0.5))}, 95% ${ms(q(wo, 0.95))}, over 33: ${wo.filter((w) => w > 33).length}`);
@@ -417,6 +460,14 @@ try {
       if (tier === 'phone' && peak('tris').tris > 310_000) wrong.push(`${peak('tris').tris} triangles`);
       const thrown = r.places.filter((p) => p.from).length;
       if (thrown) wrong.push(`${thrown} times a place being got ready was thrown away`);
+      if (r.crossed && !r.crossed.over) wrong.push('never got there');
+      // Past the turn-off: what was begun is put aside (the step under way may end), and frames are short.
+      const quiet = route.quiet === undefined ? [] : frames.filter((f) => f.s >= route.quiet);
+      if (quiet.length) {
+        const steps = quiet.at(-1).steps - quiet[0].steps, late = q(quiet.map((f) => f.frame + f.after), 0.95);
+        if (steps > 3) wrong.push(`${steps} steps at another place with nobody on the way there`);
+        if (late > SLOW) wrong.push(`one frame in twenty over ${ms(late)} ms where nothing is to be built`);
+      }
       if (wrong.length) { failed++; console.log(`  FAILED: ${wrong.join('; ')}`); }
     }
   }
