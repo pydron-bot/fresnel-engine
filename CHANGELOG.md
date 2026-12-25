@@ -1,5 +1,30 @@
 # Changelog
 
+## 9.0.0-rc.66
+
+### Studio: components, prefabs and variants
+
+- **Edit them in the workspace.** Make a prefab from a selection, place it as often as you like, and change it once for every place. What a place changed itself stays, and can be reverted or handed to the prefab field by field. Prefabs go inside prefabs, and undo covers every file a step touched. The **Fleet workshop** sample has a shared car and its police variant to drive. [Try it](docs/roadmap/components.md#try-the-fleet-in-studio).
+- **When something is missing.** A deleted prefab that is still in use can be brought back. Components this Studio doesn't know are kept. A prefab can't be put inside itself, and a loop that two tabs made together can be taken apart. [What the tree and the inspector say](docs/roadmap/components.md#when-something-is-missing).
+- What is typed in the inspector stays there while a save or another tab redraws it, and is entered when the page goes to the background.
+
+### Components and prefabs (experimental)
+
+- `EntitiesEdit`: `has`, `isInstance`, and `rename(path, null)` to go by the prefab's name again.
+- `extract`, `apply` and `unpack` carry components the game doesn't know along with their version. A document from a newer version holds back only edits it could refer to.
+
+### Curbside 0.100.1, TETHER 0.32.1, Storm Rescue 1.1.2: whole apps
+
+- **Install them.** Each game says how it is installed in the browser it runs in: the browser's own dialog, Share and Add to Home Screen on an iPhone or iPad, Add to Dock in Safari on a Mac, or "open this page in Safari" inside another app. They have their own icons, pictures and launch screens.
+- **Offline.** A download that broke off goes on where it stopped, files the browser cleared are fetched again, and a full disk is said plainly. The games say when they are ready to play offline and how much they store. Fixed: "Saving for offline play" could stay for ever when the page was reloaded during the first download.
+- **On an iPhone's Home Screen** the games fill the whole screen, upright, turned or opened sideways.
+- TETHER is an app of its own to Chrome and Edge. It had the same identity as Curbside, and installing one replaced the other. If you installed TETHER before, the browser offers it once more.
+
+### For games that install
+
+- `InstallOffer`, `installSteps`, `fillHomeScreen`, `drawLaunchImages`, `watchOffline` and `offlineText` in `fresnel-engine/offline` do the same for any game. [Guide](docs/GUIDE.md#14-publish-a-game-that-plays-offline).
+- The Vite plugin says what a manifest is missing. `npm run test:pwa` installs the three games side by side and starts each without a network, on both renderers.
+
 ## 9.0.0-rc.65
 
 ### Curbside 0.100.0

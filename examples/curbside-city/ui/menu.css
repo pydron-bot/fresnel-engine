@@ -394,6 +394,11 @@ kbd.pad {
   color: var(--ink-dim);
 }
 
+.offline-state {
+  margin-bottom: var(--s-3);
+  color: var(--ink-dim);
+}
+
 /* --- Countdown --- */
 #countdown {
   position: fixed;

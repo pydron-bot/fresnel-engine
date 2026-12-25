@@ -2,7 +2,39 @@
 
 What a game's things are made of: entities with typed components, prefabs that many places share, and instances that keep what is different about them when the prefab changes. It is kept in a [project](studio-project.md), so saving, undo, two tabs and one-file export work as for everything else there.
 
-This is the core, in `fresnel-engine/experimental`. Studio has no page for it yet, and names may change until it does.
+Open the [Studio workspace](studio-shell.md) to edit these documents. The core API lives in `fresnel-engine/experimental` and may still change.
+
+## Try the fleet in Studio
+
+1. Create a project, choose **Edit in Studio**, then **＋** beside the document picker and **Fleet workshop**. The street places a road car and a police variant. Select a car in the tree or tap its body. On a phone, use **Tree** and **Inspect**.
+2. Choose **Shared vehicle** in the document picker. Under **Vehicle**, set **Grip** to 1.18 and turn **Rear wing** on. Under **Paint**, enter `#ffbf24` in the hex box. Enter or leave the field to save. Grip is limited to 0.75 through 1.3.
+3. Choose **Police variant**. **Changed here** lists the body colour and **Added here** marks the equipment. The variant inherits the grip and wing. **Open prefab** takes you back one level.
+4. Return to **Fleet workshop**, choose **Patrol car**, then **Play**. Look for two wings, a yellow road car and a blue patrol car with a light bar. Drive with the arrow pad or WASD. **Test turn** runs the same bend for each tune. **Stop** leaves the documents as you edited them.
+5. On the street, change the patrol car's grip to 0.91. **Revert** restores 1.18. Try 0.91 again and choose **Apply to prefab**. Confirm **Police variant** as the target. The street now follows the variant, while the shared car still has 1.18. **Undo** restores the variant and puts the street override back in one step. Ctrl or Command + Z also works outside a field.
+
+[Desktop inspector](studio-proof/comp-desk.png) · [Both vehicles in Play](studio-proof/comp-play.png) · [Phone inspector](studio-proof/comp-phone.png) · [Landscape Play](studio-proof/comp-sideways.png)
+
+## Make your own prefab
+
+Choose **Component scene** in the new document menu. Use **＋** in the tree to add a vehicle, block or empty entity. **Add child** puts a part under the selection. Positions are in metres relative to the parent. A root at zero rests on the ground. Enter coordinates directly or focus the canvas and move the selection with arrow keys. **Add component** offers the components the entity can still take.
+
+**Make prefab** moves the selection and its children to a file in `Prefabs/` and leaves a linked instance. Where the selection stood stays with the instance, and the prefab starts at zero. **Place prefab** offers other documents with one root, except those that already hold this one. It stands where the prefab says, or beside what is already there. Change its position in **Transform**. **Make variant** makes a prefab out of an instance, including the changes on that instance. **Unpack** detaches it one level. A prefab should keep one root, so new parts added inside a prefab file, or in a scene that is placed elsewhere, start as children.
+
+The inspector shows defaults and limits beside each control. Apply or revert an inherited field separately. A locally added or removed component moves as one change. A removed inherited child can be restored or its removal applied from the instance root. Local names are labels on the placement. Clear one to use the prefab's name again. Rename the source to change the names of placements without local labels.
+
+## When something is missing
+
+The tree marks an instance with **◈** and one without its prefab with **!**. **Things to look at**, at the top of the inspector, says what has no effect and opens it.
+
+- **A deleted prefab that is still in use.** The instance is empty and keeps what was changed in it. **Bring it back** works while a step that can be undone still has it. Project files also offers another prefab in its place.
+- **A component this Studio doesn't know.** It is named and kept, also through **Make prefab** and **Unpack**. **Unpack** is refused when an instance changes a field of such a component.
+- **A document with a newer version of a component.** It isn't shown and can't be edited. The rest of the project works, but **Make prefab** and **Unpack** are refused for what that document has an instance of.
+- **A prefab inside itself.** It can't be made in one tab. Two tabs or a merged file can make one together. Everything in it stays editable, so delete one of the two.
+- **A page that closes.** What is typed in a field is entered when the page goes to the background, and kept in the field when another save or tab redraws the inspector.
+
+Studio registers Vehicle, Paint, Equipment, Block and Transform in [the workspace component definitions](../../examples/studio/project/components.ts). Unknown component data stays in the file. The 3D view builds temporary geometry from the resolved values and only root vehicles can be driven. Ordinary scenes and tiled worlds keep their own existing formats. For a standalone project reader, add `entitiesKind(studioTypes)` and the project's other extensions to the same registry used by the store and archive reader.
+
+Run `npm test -- tests/studioComponents.test.ts` and `npm run test:studio-components`. The latter uses software WebGPU on desktop and WebGL 2 on a touch viewport, goes through the steps above, and then through [everything that can go wrong](../../scripts/studio-prefabs-smoke.mjs): quick hands, a killed page, two tabs, missing and unknown parts, and another browser. Set `ROADMAP_SHOTS` to a directory to capture the views.
 
 ## Use it
 
@@ -103,6 +135,6 @@ When a prefab loses something that an instance changed, the change stays in the 
 - 20,000 entities in a document, 100,000 with everything its prefabs bring, 32 prefabs deep.
 - What a prefab brings can change its order in an instance, but not its parent.
 - Two tabs that edit the same document at once get two versions of it, as for every document of a project.
-- There is no component for a place in space yet, so moving an entity under another says nothing about where it is.
+- The core leaves spatial meaning to the game. Studio uses a local position and heading in its Transform component.
 - `extract` and `unpack` can't follow links inside a component this game doesn't know.
 - `prefab` documents of the Worlds editor are another, older thing: loose objects to place many times, without instances.

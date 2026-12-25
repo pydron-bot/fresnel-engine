@@ -16,6 +16,11 @@ import {
 
 declare const __TETHER_RULES__: string;
 
+/** Why a server didn't answer: `server`, unless this device has no network at all. */
+export function noAnswer(server: string): string {
+  return navigator.onLine ? server : 'You are offline. Online play needs a connection; matches against bots do not.';
+}
+
 export interface TetherRoomOptions {
   url: string;
   name: string;
@@ -126,7 +131,7 @@ export function connectTetherRoom(options: TetherRoomOptions) {
       });
     socket.addEventListener('message', receive);
     socket.addEventListener('error', () => {
-      failure = 'Room server unavailable';
+      failure = noAnswer('Room server unavailable');
     });
     socket.addEventListener('close', (event) => {
       // The final authoritative frame can still be queued behind a slow phone renderer.

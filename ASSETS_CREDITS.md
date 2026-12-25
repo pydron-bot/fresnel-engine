@@ -67,6 +67,8 @@ Original meshes generated in Blender 5.2.3. The source scripts in `scripts/blend
 ### Fresnel Engine demos (made for this repository, MIT with it)
 
 - `exogenesis/*.glb`: Exo Genesis's procedural Blender models (added in v2.4.0, commit 0670cfd).
+- `tethered/screenshots/*`: pictures of TETHER for the browsers' install dialogs, taken from the game by
+  `scripts/install-screenshots.mjs`.
 - `tethered/*.glb`, `tethered/kit.json`, `tethered/tex/*`, `tethered/tex/half/*`, `tethered/icons/*`: Tethered's
   procedural Blender models, dressing kit metadata, surface PBR textures (full and half resolution) and app icons
   (models added in v2.0.0, commit 187f5f2; full game kit, textures and icons added in v7.43.0, commit ae29e27).

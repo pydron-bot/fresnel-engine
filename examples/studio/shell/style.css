@@ -280,7 +280,7 @@ canvas {
 #telemetry:empty {
   display: none;
 }
-#welcome {
+#view > .cover {
   position: absolute;
   inset: 0;
   display: grid;
@@ -590,7 +590,7 @@ body.playing #play {
   #toolbar {
     height: 46px;
   }
-  #welcome {
+  #view > .cover {
     padding: 8px;
   }
 }
@@ -598,4 +598,85 @@ body.playing #play {
   font-size: 12px;
   padding: 8px 10px;
   overflow-wrap: anywhere;
+}
+
+/* Component inspector */
+.component {
+  margin: 10px 0;
+  padding: 0 10px 6px;
+  background: #151b24;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.component summary {
+  padding: 12px 0;
+  min-height: 44px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.component summary small {
+  float: right;
+  font-weight: 500;
+  margin-top: 2px;
+}
+.property {
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  padding: 9px 0;
+}
+.property small {
+  display: block;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.component .flag {
+  width: 100%;
+  justify-content: space-between;
+  background: #273243;
+}
+#fields .delta {
+  color: #ffd481;
+  overflow-wrap: anywhere;
+}
+#fields .component .line button {
+  min-width: 80px;
+}
+#fields .component input[type='color'] {
+  flex: 0 0 50px;
+}
+#fields .component .number {
+  background: #0c111b;
+}
+#fields .component .quiet {
+  color: var(--weak);
+  font-size: 12px;
+  min-height: 44px;
+}
+#fields .issue {
+  display: block;
+  width: 100%;
+  padding: 10px 0;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--weak);
+}
+#fields section.component p {
+  margin: 4px 0 8px;
+}
+#fields section.component strong {
+  padding-top: 10px;
+  font-size: 14px;
+}
+#fields > details:not(.component) {
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+#fields > details:not(.component) > summary {
+  padding: 11px 0;
+  min-height: 44px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
 }

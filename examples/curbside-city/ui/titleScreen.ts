@@ -5,7 +5,8 @@
 import './tokens.css';
 import './menu.css';
 import './title.css';
-import { installOnTitle, offerInstall } from '../install';
+import { installSteps, installWay, offlineText, watchOffline, type InstallWay } from '../../../src/offline';
+import { installOffer } from '../install';
 import { placeList, type CurbsideMapId } from '../places/index';
 import { MenuNav, menuButton, onTap, textSetter, type NavItem, type Panel } from '../../../src/index';
 import { FRONT_DOOR_ICONS, type FrontDoorIconName } from './icons';
@@ -33,29 +34,13 @@ export interface InstallTipEnv {
   dismissed: boolean;
 }
 
-export const A2HS_TIP_KEY = 'curbside.a2hsTip';
 export const HUB_URL = 'https://deeek.org/';
 
-/** Pure 1:1 predicate matching `shouldOfferInstallTip()` in original `src/ui/titleScreen.ts:325-340`. */
+/** Show the steps for the Home Screen without being asked: `env` for a visitor described, else this one. */
 export function shouldOfferInstallTip(env?: InstallTipEnv): boolean {
-  if (env) {
-    const ios = /iPhone|iPad|iPod/.test(env.userAgent) || (/Macintosh/.test(env.userAgent) && env.maxTouchPoints > 1);
-    return ios && !env.standalone && !env.dismissed;
-  }
-  if (typeof navigator === 'undefined') return false;
-  const ua = navigator.userAgent;
-  const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
-  if (!ios) return false;
-  const standalone =
-    (navigator as Navigator & { standalone?: boolean }).standalone === true ||
-    (window.matchMedia?.('(display-mode: standalone)').matches ?? false) ||
-    (window.matchMedia?.('(display-mode: fullscreen)').matches ?? false);
-  if (standalone) return false;
-  try {
-    return localStorage.getItem(A2HS_TIP_KEY) !== 'dismissed';
-  } catch {
-    return true;
-  }
+  if (!env) return installOffer?.suggest ?? false;
+  const way = installWay({ userAgent: env.userAgent, touchPoints: env.maxTouchPoints, installed: env.standalone, prompt: false });
+  return (way === 'share' || way === 'safari') && !env.dismissed;
 }
 
 /** Pure helper for `pairModes()`: returns the index into `visibleFlags` that gets `.title-wide`, or `-1`. */
@@ -139,11 +124,11 @@ export class TitleScreen implements Panel {
         <div class="title-best" hidden>Best run <b></b></div>
       </div>
       <div class="title-row"></div>
-      <div class="title-foot"><span class="title-hints"></span><a class="title-hub" href="${HUB_URL}" tabindex="-1">deeek.org</a><button type="button" tabindex="-1" class="title-version">v${version}</button></div>
+      <div class="title-foot"><span class="title-hints"></span><span class="title-offline" role="status"></span><a class="title-hub" href="${HUB_URL}" tabindex="-1">deeek.org</a><button type="button" tabindex="-1" class="title-version">v${version}</button></div>
       <div class="title-caption" aria-hidden="true"><b></b><span></span></div>
       <div class="a2hs" hidden>
-        <span class="a2hs-icon">${FRONT_DOOR_ICONS.share}</span>
-        <span class="a2hs-text"><b>Play full screen</b>Tap <span class="inline-icon">${FRONT_DOOR_ICONS.share}</span> then <em>Add to Home Screen</em></span>
+        <span class="a2hs-icon">${FRONT_DOOR_ICONS.plusSquare}</span>
+        <span class="a2hs-text"><b>Install Curbside</b><span></span></span>
         <button type="button" class="a2hs-close" aria-label="Dismiss">${FRONT_DOOR_ICONS.close}</button>
       </div>`;
     parent.append(root);
@@ -197,12 +182,21 @@ export class TitleScreen implements Panel {
     });
 
     this.installBtn = menuButton('Install', { iconSvg: FRONT_DOOR_ICONS.plusSquare, className: 'small title-install' });
-    this.cleanups.push(installOnTitle(this.installBtn));
     row.append(this.installBtn);
     this.nav.add({
       el: this.installBtn,
-      activate: () => (opts.onInstall ?? offerInstall)(),
+      activate: () => {
+        if (opts.onInstall) opts.onInstall();
+        else if (installOffer?.way === 'prompt') void installOffer.install();
+        else if (installOffer?.way) this.showTip(installOffer.way);
+      },
     });
+    const syncInstall = () => (this.installBtn.hidden = !installOffer?.way);
+    syncInstall();
+    if (installOffer) this.cleanups.push(installOffer.onChange(syncInstall));
+    const offline = textSetter(root.querySelector<HTMLElement>('.title-offline')!);
+    // Only what a player about to leave the house needs to know: the version history has the rest.
+    this.cleanups.push(watchOffline((status) => offline(status.state === 'installing' || status.why === 'full' ? offlineText(status) : '')));
 
     this.nav.add({
       el: this.hubLink,
@@ -217,7 +211,7 @@ export class TitleScreen implements Panel {
 
     root.addEventListener('pointerdown', () => audio.unlock(), { capture: true });
     this.cleanups.push(onTap(root.querySelector<HTMLElement>('.a2hs-close')!, () => this.dismissTip()));
-    this.tip.hidden = !(opts.forceInstallTip ?? shouldOfferInstallTip());
+    this.setInstallTipVisible(opts.forceInstallTip ?? shouldOfferInstallTip());
     if (opts.onSettingsChange) {
       this.cleanups.push(opts.onSettingsChange(() => this.isOpen && this.refresh()));
     }
@@ -232,7 +226,13 @@ export class TitleScreen implements Panel {
   }
 
   setInstallTipVisible(visible: boolean): void {
-    this.tip.hidden = !visible;
+    if (visible) this.showTip(installOffer?.way ?? 'share');
+    else this.tip.hidden = true;
+  }
+
+  private showTip(way: InstallWay): void {
+    this.tip.querySelector('.a2hs-text span')!.innerHTML = installSteps(way);
+    this.tip.hidden = false;
   }
 
   setInstallAvailable(available: boolean): void {
@@ -399,11 +399,7 @@ export class TitleScreen implements Panel {
 
   private dismissTip(): void {
     this.tip.hidden = true;
-    try {
-      localStorage.setItem(A2HS_TIP_KEY, 'dismissed');
-    } catch {
-      // Blocked storage.
-    }
+    installOffer?.dismiss();
   }
 
   dispose(): void {

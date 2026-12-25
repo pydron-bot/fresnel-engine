@@ -17,7 +17,7 @@ The [check](../../scripts/external-game.mjs) runs on every push and pull request
 6. Publishes a second release with a new save format. It downloads behind the first, starts on the next launch and keeps the checkpoint.
 7. Puts the first release back, finds the checkpoint it left, then releases the second again and finds that one too.
 
-The site carries the same game at `/storm-rescue/`: `npm run build:storm-rescue` installs the packed engine in the same way and writes `dist-demo/storm-rescue`.
+The site carries the same game at `/storm-rescue/`: `npm run build:storm-rescue` installs the packed engine in the same way and writes `dist-demo/storm-rescue`, and `npm run test:pwa` installs it from there and starts it without a network before anything is published. No page links to it yet.
 
 The story, the chart and the boat are also [unit tested](../../tests/stormRescue.test.ts): both endings can be sailed without a browser, no line is too long for its box, and nobody is stranded where the boat can't float.
 
