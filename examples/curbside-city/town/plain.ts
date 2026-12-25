@@ -1,6 +1,6 @@
 /**
  * What a town is worked out from before any of it can be drawn, as plain numbers: its ground's distances to coast and
- * beach, its hills, and what the sea knows of its coast. Nothing here knows three.js or the page, so that a worker can
+ * beach, its hills, its paving, and what the sea knows of its coast. Nothing here knows three.js or the page, so that a worker can
  * do it while the player drives there (`town/ahead.ts`); without one the page does the same in small steps.
  */
 import type { CityMapFile } from '../../../src/kits/urban/index';
@@ -10,6 +10,7 @@ import type { SeaCoast } from '../../../src/webgpu/water/seaCoast';
 import type { IslandField } from '../island/islandField';
 import { graphFromMap } from '../island/islandMap';
 import { mapFieldSteps } from '../island/mapField';
+import { planPavingSteps, type CoastPaving } from '../island/paving';
 import { terrainSteps, type Terrain } from '../island/terrain';
 import { curbsideCoastSteps, standsInWater, type CoastInput } from './coast';
 
@@ -29,6 +30,8 @@ export interface Land {
   /** Null on a flat map. */
   hills: Terrain | null;
   lift: LiftTexels | null;
+  /** What is paved, in a town by the sea among hills (`island/coastGround.ts`). */
+  paving: CoastPaving | null;
 }
 export const landInput = (map: CityMapFile, asMade: CityMapFile): LandInput => ({ map: groundOf(map), asMade: asMade === map ? null : groundOf(asMade) });
 
@@ -36,11 +39,11 @@ function* landSteps({ map, asMade }: LandInput): Steps<Land> {
   const whole = map as CityMapFile, graph = graphFromMap(whole);
   yield 'the road graph';
   const field = yield* mapFieldSteps(whole, graph), hills = yield* terrainSteps(whole, graph, field);
-  const lift = hills && (yield* liftTexelSteps(hills));
-  if (!asMade) return { field, madeField: null, hills, lift };
+  const lift = hills && (yield* liftTexelSteps(hills)), paving = hills && map.terrain?.sea ? yield* planPavingSteps(whole, field) : null;
+  if (!asMade) return { field, madeField: null, hills, lift, paving };
   const made = asMade as CityMapFile, madeGraph = graphFromMap(made);
   yield 'the road graph';
-  return { field, madeField: yield* mapFieldSteps(made, madeGraph), hills, lift };
+  return { field, madeField: yield* mapFieldSteps(made, madeGraph), hills, lift, paving };
 }
 
 export type SeaInput = Omit<CoastInput, 'map'> & { map: Ground & Pick<CityMapFile, 'props'> };

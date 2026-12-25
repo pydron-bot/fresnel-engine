@@ -23,6 +23,8 @@ type FromWorker = { id: number; result?: unknown; ms?: number; failed?: string; 
 /** What a worker works before it listens again, and how often it says that it is still there, ms. */
 const TURN = 12;
 const ALIVE = 400;
+/** Now and then it waits for a timer and not for a message of its own: whatever the browser does first, it hears "stop". */
+const LISTEN = 100;
 
 interface Port { postMessage(message: unknown, transfer?: Transferable[]): void; onmessage: ((e: MessageEvent) => void) | null }
 
@@ -31,7 +33,15 @@ export function serveBeside(jobs: BesideJobs, port: Port = globalThis as unknown
   const stopped = new Set<number>(), open = new Set<number>();
   const breath = new MessageChannel(), waiting: (() => void)[] = [];
   breath.port1.onmessage = () => waiting.shift()?.();
+  let listened = 0;
   const rest = (): Promise<void> => new Promise((r) => {
+    if (performance.now() - listened > LISTEN) {
+      setTimeout(() => {
+        listened = performance.now();
+        r();
+      });
+      return;
+    }
     waiting.push(r);
     breath.port2.postMessage(0);
   });

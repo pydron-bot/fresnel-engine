@@ -9,6 +9,7 @@ import { planCauseways } from '../examples/curbside-city/causewayPlan';
 import { coastInputOf, usesStormSea } from '../examples/curbside-city/curbsideSea';
 import { graphFromMap } from '../examples/curbside-city/island/islandMap';
 import { bakeMapField } from '../examples/curbside-city/island/mapField';
+import { planPaving } from '../examples/curbside-city/island/paving';
 import { bakeTerrain } from '../examples/curbside-city/island/terrain';
 import { PLACE_IDS, placeFor } from '../examples/curbside-city/places/index';
 import { landInput, seaInput, TOWN_JOBS, type Land, type SeaInput } from '../examples/curbside-city/town/plain';
@@ -65,6 +66,8 @@ describe.each(PLACE_IDS)('%s', (id) => {
     const graph = graphFromMap(linked), field = bakeMapField(linked, graph);
     expect(digest(land.field)).toStrictEqual(digest(field));
     expect(digest(land.hills)).toStrictEqual(digest(bakeTerrain(linked, graph, field)));
+    expect(!!land.paving).toBe(id === 'palmera');
+    if (land.paving) expect(digest(land.paving)).toStrictEqual(digest(planPaving(linked, field)));
     if (linked !== asMade) expect(digest(land.madeField)).toStrictEqual(digest(bakeMapField(asMade, graphFromMap(asMade))));
     else expect(land.madeField).toBeNull();
   }, 60_000);

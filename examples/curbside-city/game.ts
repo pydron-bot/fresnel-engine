@@ -173,6 +173,7 @@ import { BOAT_NAMES, CurbsideBoats } from './curbsideBoats';
 import { planIslandLandmarks } from './island/islandModels';
 import { islandBounds } from './island/islandGround';
 import { coastInputOf, CurbsideSea, type CurbsideSeaLamp } from './curbsideSea';
+import { setPaving } from './island/paving';
 import { townWork } from './town/ahead';
 import { landInput, seaInput, TOWN_JOBS } from './town/plain';
 import { laybyDecks, planCauseways } from './causewayPlan';
@@ -899,6 +900,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   await rest('the road graph');
   const land = (await host.wait(landAhead)) ?? (await inSteps(TOWN_JOBS.land(landWanted), rest));
   const leftoverField = land.field;
+  if (land.paving) setPaving(leftoverField, land.paving);
   /**
    * Hills (`island/terrain.ts`): the game plays on a flat map, and this raises everything drawn by the land under it.
    * Installed before anything compiles.
