@@ -391,7 +391,7 @@ function createPipeline(scene: THREE.Scene, camera: THREE.PerspectiveCamera, blo
   replace: (to: string) => {
     if (switching || !now) return Promise.resolve();
     switching = true;
-    letGo();
+    letGo(true);
     return replace(to, 'switch');
   },
   crossings,
