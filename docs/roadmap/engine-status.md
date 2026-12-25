@@ -6,13 +6,20 @@ Newest first. For the lead; not part of the documentation. Jobs 1 and 2 are repo
 
 **Take 638cc2f8.** It is one commit on `wip/coast` (282223e8), also contained in `feat/curbside-boats-next`. A place whose own kit draws the piers now says how high its planks lie (`buildings.deck`, 0.04 m in Palmera), and the player stands there and not at 0.75 m. The test builds the resort's decks and compares with their planks: it fails without the fix (0.75 against 0.04) and passes with it. Low Key and Sterling are tested as well. `curbsideHarbour`: 25 passed; typecheck passes. The whole suite has not run on that commit alone.
 
-## Job 7: boats in Curbside (2026-12-25, in progress)
+## Job 7: boats in Curbside (2026-12-25)
 
-`feat/curbside-boats`, with `feat/blackout`, `feat/curbside-sea` (1c2e3013, its Job 43), `wip/curbside-rel` (e7201fbb) and the new boarding for Storm Rescue (58d38309) merged in, and `main` (rc.65). Reported here from now on, because `feat/animation` is to stay as it is. That branch got one more commit after eead8bb7, 96970f4b, before I had read that; it changes only this file.
+**Ready to be taken: 787db2a3** on `feat/curbside-boats-next`: `wip/coast` (282223e8) with everything below. 4,465 tests passed, none failed, 1 skipped; typecheck, `npm run build` and `npm run test:package` pass. Not done on it: the play-throughs (a whole race and rescue, an arrest at sea, a gamepad, a crossing and back), which come next. Everything was seen in software rendering on the phone tier only.
 
-**No commit is ready to land yet:** five tests fail that come from `feat/blackout` (below), and points 4 and 5 of the notes are open.
+### After 16fdd0d2
 
-**The first boat is ready to be looked at: the rescue boat.** On `?map=lowkey` two are moored. Go up to one, ENTER (E), then steer it like a car. It has its place in the game, its camera, wake, engine sound, damage and save.
+- **Mirror Lake** in Northpass has boats: found by its shape (`lakeOf`), its rivers count as land. Its four jetties are piers one can moor at, bump into and stand on (0.39 m); the canoes are solid. Tried in the game: aboard at a jetty, off onto its planks, aboard again, 14 m/s across the lake, no errors, 63 draws and 85,000 triangles at most.
+- **Traffic**: an angler who stops to fish for 40 s, a sailing boat (which can be taken like any other), somebody in a hurry, the coastguard on patrol: three on phones, four elsewhere, fewer on small waters. Test Lake has one, which touched nothing hard in ten minutes (test).
+- **Coastguard**: swim for 12 s where it is deeper than 8 m, not wanted, and a rescue boat comes. If you let it take you, it sets you down at the nearest mooring. Tried in Palmera from start to finish. On Low Key the shark is usually quicker; near a boat it keeps off.
+- **Boats on the big map**, with the starts of the race and the rescue; on the radar they are dots, as before.
+- **Palmera**: the yachts its kit moors are solid to our boats, and ours lie at the marina's jetties now, not at the pleasure pier, whose rail let nobody ashore. Tried in the game: one stands on the planks at 0.04 m.
+- Travelling from the map while at a helm leaves the boat first.
+
+What follows was written at 16fdd0d2 and still holds, except that the five failing tests pass now.
 
 ### Boarding, new
 
