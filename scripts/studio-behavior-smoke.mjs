@@ -1,0 +1,195 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { readFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { pathToFileURL } from 'node:url';
+import { createServer, preview } from 'vite';
+import { launchGpuBrowser } from './headless-gpu.mjs';
+const work = mkdtempSync(join(tmpdir(), 'behavior-'));
+const shots = process.env.ROADMAP_SHOTS;
+if (shots) mkdirSync(shots, { recursive: true });
+const prod = process.argv.includes('--preview');
+const host = prod
+  ? await preview({ preview: { host: '127.0.0.1', port: 0 } })
+  : await createServer({
+      cacheDir: 'node_modules/.vite-behavior',
+      server: { host: '127.0.0.1', port: 0, hmr: false },
+      logLevel: 'error',
+    });
+let browser;
+try {
+  if (!prod) await host.listen();
+  browser = await launchGpuBrowser();
+  for (const phone of [false, true]) {
+    const device = phone ? 'phone' : 'desktop';
+    const options = phone
+      ? { hasTouch: true, isMobile: true, viewport: { width: 390, height: 750 } }
+      : { viewport: { width: 1220, height: 790 } };
+    const page = await browser.newPage(options);
+    const errors = [];
+    page.setDefaultTimeout(35000);
+    page.on('pageerror', (e) => {
+      console.error(e.message);
+      errors.push(e.message);
+    });
+    page.on('console', (m) => {
+      if (m.type() === 'error') console.error(m.text().slice(0, 250));
+    });
+    const act = (el) => (typeof el === 'string' ? page.locator(el) : el)[phone ? 'tap' : 'click']();
+    const btn = (name) => page.getByRole('button', { name, exact: true });
+    const shot = async (label) => {
+      if (shots) await page.screenshot({ path: join(shots, 'behavior-' + device + '-' + label + '.png') });
+    };
+    const ready = () =>
+      page.waitForFunction(
+        () =>
+          document.querySelector('#saved')?.textContent === '✓ Saved' && !document.body.hasAttribute('aria-busy'),
+      );
+    const download = async (button, name) => {
+      const pending = page.waitForEvent('download');
+      await act(button);
+      await (await pending).saveAs(join(work, name));
+    };
+    const walk = async () => {
+      const opened = page.locator('output').filter({ hasText: 'Gate open' }).first();
+      const cdp = await page.context().newCDPSession(page);
+      const b = await btn('Forward').boundingBox();
+      if (phone)
+        await cdp.send('Input.dispatchTouchEvent', {
+          type: 'touchStart',
+          touchPoints: [{ x: b.x + b.width / 2, y: b.y + b.height / 2 }],
+        });
+      else await page.keyboard.down('w');
+      try {
+        await page
+          .locator('output')
+          .filter({ hasText: /Key · brass|Gate open/ })
+          .first()
+          .waitFor();
+      } finally {
+        if (phone) await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        else await page.keyboard.up('w');
+      }
+      await opened.waitFor();
+    };
+    try {
+      await page.goto(host.resolvedUrls.local[0] + 'studio/home.html');
+      await act('#project-new');
+      await page.getByLabel('Name', { exact: true }).fill('Overlook');
+      await page.getByLabel('Template', { exact: true }).selectOption('');
+      await act(btn('Create'));
+      await act(btn('Edit in Studio'));
+      await ready();
+      await act('#new');
+      await act(page.locator('dialog button', { hasText: 'Key walk' }));
+      await ready();
+      console.log(device, 'scene ready', await page.locator('#backend').innerText());
+      if (phone) await act('[data-for=inspector]');
+      const radius = page.getByLabel('radius', { exact: true });
+      assert.equal(await radius.inputValue(), '3.5');
+      await radius.fill('3.75');
+      await radius.press('Enter');
+      await ready();
+      assert.equal(await radius.inputValue(), '3.75');
+      await shot('override');
+      if (phone) await act(btn('Close Inspect'));
+      await page.locator('#docs').selectOption({ label: 'Key gate' });
+      const source = page.getByLabel('TypeScript source');
+      const original = await source.inputValue();
+      await page.context().setOffline(true);
+      const replace = (line) => original.slice(0, original.indexOf('  if (')) + line + '\n}';
+      await source.fill(replace('game.lift("red");'));
+      await act(btn('Save behavior'));
+      await page
+        .locator('dialog output')
+        .filter({ hasText: /Line 9.*number/ })
+        .waitFor();
+      await shot('wrong');
+      await source.fill(replace('while(true) {}'));
+      await act(btn('Save behavior'));
+      await ready();
+      await page.context().setOffline(false);
+      await act('#play');
+      await act(btn('Cancel'));
+      assert.equal(await page.locator('#pad').isVisible(), false);
+      await act('#play');
+      await act(btn('Allow and play'));
+      await page
+        .locator('output')
+        .filter({ hasText: /Key gate.*Gate.*Line 9.*loop/ })
+        .waitFor();
+      await shot('loop');
+      const update = async (text) => {
+        await act('#liveCode');
+        await source.fill(text);
+        await act(btn('Save behavior'));
+        await act(btn('Allow and play'));
+        await source.waitFor({ state: 'hidden' });
+      };
+      await page.context().setOffline(true);
+      await update(replace('throw new Error("Trouble");'));
+      await page
+        .locator('output')
+        .filter({ hasText: /Key gate.*Gate.*Line 9.*Trouble/ })
+        .waitFor();
+      await act('#liveCode');
+      await source.fill(replace('game.'));
+      await source.evaluate((e) => {
+        e.setSelectionRange(e.value.indexOf('game.') + 5, e.value.indexOf('game.') + 5);
+      });
+      await act(btn('Complete'));
+      await btn('game.lift(3)').waitFor();
+      await source.fill(original);
+      await shot('code');
+      await act(btn('Save behavior'));
+      await act(btn('Allow and play'));
+      await source.waitFor({ state: 'hidden' });
+      await walk();
+      await shot('fixed');
+      await page.context().setOffline(false);
+      console.log(device, 'fixed live');
+      await act('#play');
+      await ready();
+      await act('#play');
+      await page.locator('#pad').waitFor();
+      await act('#play');
+      await ready();
+      await act('#project');
+      await page.waitForURL('**/project.html?id=p-*');
+      await download(btn('Export'), device + '.zip');
+      await act(btn('Publish game'));
+      await act(page.locator('dialog button', { hasText: 'Single file' }));
+      await download('dialog button.primary', device + '.html');
+      const out = join(work, 'cli-' + device + '.html');
+      execFileSync(process.execPath, [
+        resolve('dist/cli.mjs'),
+        'export',
+        join(work, device + '.zip'),
+        '--preset',
+        'single',
+        '--out',
+        out,
+      ]);
+      const published = readFileSync(join(work, device + '.html'));
+      assert.ok(published.equals(readFileSync(out)), 'Studio and CLI outputs differ');
+      await page.goto(pathToFileURL(out).href);
+      await act('#start');
+      assert.ok(!published.includes('export function update(game'));
+      await walk();
+      await shot('published');
+      assert.deepEqual(errors, []);
+      console.log(device, 'published and played', published.length, 'identical bytes');
+    } catch (e) {
+      console.error((await page.locator('body').innerText()).slice(-900));
+      await shot('failure');
+      throw e;
+    } finally {
+      await page.close();
+    }
+  }
+} finally {
+  await browser?.close();
+  await host.close();
+  rmSync(work, { recursive: true, force: true });
+}

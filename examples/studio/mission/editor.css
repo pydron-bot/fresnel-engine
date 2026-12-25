@@ -162,3 +162,26 @@
     grid-column: 1/-1;
   }
 }
+.storyPath {
+  display:flex;
+  gap:6px;
+  flex-wrap:wrap;
+}
+.storyPath button {
+  color:var(--accent);
+  background:#163338;
+  border-color:#306266;
+  overflow-wrap:anywhere;
+}
+.storyEditor small {
+  color:#abc4d8;
+  line-height:1.5;
+  overflow-wrap:anywhere;
+}
+.storyEditor h2 { margin:0; align-self:center }
+.storyEditor .missionGoal > .danger {
+  background:none;
+  border-color:transparent;
+  justify-self:end;
+}
+.storyEditor .missionGoal > .danger:disabled { display:none }

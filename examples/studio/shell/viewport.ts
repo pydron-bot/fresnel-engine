@@ -1,3 +1,5 @@
+import {playBehaviors} from "../behavior/runtime";
+import type {Program} from "../behavior/document";
 import * as T from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { flatPatch, groundAt } from '../../../src/experimental/landscape';
@@ -18,6 +20,8 @@ export interface Direction {
     camera: T.PerspectiveCamera,
     pawn: import('../mission/session').Pawn,
     ground: (x: number, z: number) => number,
+    collision: WorldRuntime['collision'],
+    loaded: (x:number,z:number)=>boolean,
   ): void;
   blocked(): boolean;
   elapsed(): number;
@@ -48,6 +52,7 @@ export async function viewport(
   log: Log,
   select: (id: string, multi: boolean) => void,
   move: (x: number, z: number) => void,
+  cast?: typeof import('../motion/runtime').cast,
 ) {
   const renderer = new T.WebGPURenderer({
     canvas,
@@ -126,9 +131,14 @@ export async function viewport(
     controls.update();
     invalidate();
   }
+  let behaviors: ReturnType<typeof playBehaviors>;
+  let actors: ReturnType<NonNullable<typeof cast>['play']>;
+  const posed:(()=>void)[]=[];
+  function clearPoses(){for(const remove of posed.splice(0))remove();}
   function show(data: Layout, ids: Set<string>, reset: boolean) {
     doc = data;
     selected = ids;
+    clearPoses();
     view.dispose();
     scene.add(view.root);
     objects.clear();
@@ -141,6 +151,10 @@ export async function viewport(
     view.root.traverse((o) => {
       if (o.userData.node) objects.set(o.userData.node, o);
     });
+    if(cast)for(const n of nodes(doc)){
+      const parent=objects.get(n.id);
+      if(n.person&&parent)posed.push(cast.rest(n.person,parent));
+    }
     highlight();
     if (reset) focus();
   }
@@ -216,8 +230,9 @@ export async function viewport(
     'keydown',
     (e) => {
       if (activeScene === scene || e.ctrlKey || e.metaKey || e.altKey) return;
+      if(actors&&e.code==='KeyE'&&!e.repeat&&!paused&&!(e.target as Element).matches?.('input,textarea,select')){actors.use();e.preventDefault();return;}
       if (
-        ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code) &&
+        ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowLeft', 'ArrowRight', 'Space', 'ShiftLeft'].includes(e.code) &&
         e.target === canvas
       ) {
         key(e.code, true);
@@ -239,6 +254,7 @@ export async function viewport(
   let report: Report | undefined;
   function pause(value: boolean) {
     paused = value;
+    actors?.pause(value);
     direction?.pause(value);
     if (play) play.sim.paused = value || !!direction?.blocked();
     clear();
@@ -249,6 +265,7 @@ export async function viewport(
     update?: Report,
     game?: Layout,
     controller?: Direction,
+    runBehaviors=false,
   ) {
     // Published games have no edit graph. Start directly from the shipped document.
     if (game) {
@@ -293,6 +310,8 @@ export async function viewport(
       play = new PlaySession(copy, models, canvas);
       activeScene = play.scene;
       activeCamera = play.camera;
+      if(runBehaviors) behaviors=playBehaviors(nodes(copy),id=>play!.object(id),play.sim.collision,log);
+      if(cast) actors=cast.play(nodes(copy),id=>play!.object(id),activeScene,activeCamera,play.sim.collision);
     }
     if (driver) {
       body = play?.object(driver.id) ?? mounted!.instances.get(driver.id)!;
@@ -306,12 +325,21 @@ export async function viewport(
           : groundAt(doc.terrain, driver.position[0], driver.position[2]));
       restart(false);
     }
-    if (controller && play && !('tiles' in copy)) {
+    if (controller) {
       direction = controller;
-      direction.attach(activeScene, activeCamera, drive?.state ?? play.sim.player, (x, z) =>
-        groundAt(copy.terrain, x, z),
+      const pawn = drive?.state ?? walk?.player ?? play!.sim.player;
+      if (actors && !drive) {
+        const { x, y, z, yaw } = actors.body;
+        Object.assign(pawn, { x, y, z, yaw });
+      }
+      direction.attach(activeScene, activeCamera, pawn,
+        (x,z) => 'tiles' in copy ? groundInWorld(copy,x,z) : groundAt(copy.terrain,x,z),
+        walk?.collision ?? play!.sim.collision,
+        (x,z) => walk ? walk.ground(x,z)!==undefined : Math.max(Math.abs(x),Math.abs(z))<=20,
       );
-      play.sim.paused = direction.blocked();
+      if (walk && drive) walk.teleport(pawn.x,pawn.z);
+      if (actors && !('heading' in pawn)) actors.body.place(pawn);
+      if (play) play.sim.paused = direction.blocked();
     }
     canvas.focus();
     invalidate();
@@ -341,6 +369,8 @@ export async function viewport(
     mounted?.dispose();
     mounted = undefined;
     body = undefined;
+    behaviors?.dispose(); behaviors=undefined;
+    actors?.dispose(); actors=undefined;
     play?.dispose();
     walk?.dispose();
     worldView?.dispose();
@@ -395,6 +425,7 @@ export async function viewport(
     const fired = play.sim.rules?.fired;
     const before = fired?.size;
     play.sim.step();
+    actors?.step(keys);
     if (fired && before !== fired.size) for (const id of [...fired].slice(before)) log('Rule triggered · ' + id, id);
   }
   function render(time: number) {
@@ -417,17 +448,25 @@ export async function viewport(
       last = time;
       while (acc >= 1 / 60) {
         if (direction && play) play.sim.paused = direction.blocked();
-        if (direction?.blocked()) clear();
+        if (direction?.blocked()) {
+          clear();
+          walk?.step();
+        }
         else {
           tick();
+          behaviors?.step(drive?.state ?? actors?.body ?? play!.sim.player);
           elapsed += 1 / 60;
         }
-        direction?.step(1 / 60);
+        if (direction && play && actors && !drive) {
+          const { x, y, z, yaw } = actors.body;
+          Object.assign(play.sim.player, { x, y, z, yaw });
+        }
+        if (!walk || walk.ready) direction?.step(1 / 60);
         acc -= 1 / 60;
       }
       if (report) {
         const v = drive ? speed(drive.state) : 0;
-        const position = drive?.state ?? walk?.player ?? play?.sim.player ?? activeCamera.position;
+        const position = drive?.state ?? actors?.body ?? walk?.player ?? play?.sim.player ?? activeCamera.position;
         const seconds = direction?.elapsed() ?? elapsed;
         const readings = {
           speed: Math.round(v * 3.6),
@@ -461,7 +500,7 @@ export async function viewport(
           s.x.toFixed(3) +
           ' · Z ' +
           s.z.toFixed(3);
-      } else if (play) play.cameraPose();
+      } else if (play && !actors) play.cameraPose();
       else if (walk) {
         const p = walk.player;
         activeCamera.position.set(p.x, p.y + 1.6, p.z);
@@ -479,6 +518,7 @@ export async function viewport(
     mark,
     models,
     backend,
+    replaceBehavior:(ref:string,program:Program)=>behaviors?.replace(ref,program)??'Stop and play again to start this behavior.',
     start,
     pause,
     stop,
@@ -492,6 +532,7 @@ export async function viewport(
       resize.disconnect();
       controls.dispose();
       stop();
+      clearPoses();
       view.dispose();
       selection.dispose();
       grid.dispose();

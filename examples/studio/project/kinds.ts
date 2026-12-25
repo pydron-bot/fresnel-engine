@@ -1,6 +1,10 @@
 /** What a Studio project can hold, and what the two games bring to it. */
 import { gameKinds } from './gameKinds';
+import { behaviorKind } from '../behavior/document';
+import { motionKind } from '../motion/document';
+import { modelSetupKind } from '../../../src/experimental/imports';
 import { libraryKind } from '../team/catalog';
+import { storyKind } from '../mission/story';
 import { missionKind } from '../mission/document';
 import { studioTypes, studioExtensions } from './components';
 import { entitiesKind, hudKind, ProjectKinds, ProjectStore, type ProjectBackend, type ProjectDocumentKind } from 'fresnel-engine/experimental';
@@ -22,4 +26,4 @@ export const studioStore = (backend: ProjectBackend, ...extensions: ProjectDocum
   });
 
 /** Home, project files and the workspace must agree on every optional editor extension. */
-export const workspaceStore = (backend: ProjectBackend) => studioStore(backend, hudKind, missionKind, libraryKind, entitiesKind(studioTypes), ...studioExtensions.map((e) => e.document));
+export const workspaceStore = (backend: ProjectBackend) => studioStore(backend, hudKind, motionKind, behaviorKind, modelSetupKind, missionKind, storyKind, libraryKind, entitiesKind(studioTypes), ...studioExtensions.map((e) => e.document));

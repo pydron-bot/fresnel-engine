@@ -1,5 +1,90 @@
 # Studio work log
 
+## Job 12 · finished · feat/studio-stories
+
+[Try Beacon Pass](studio-stories.md) · [story editor](studio-proof/story-phone-graph.png) · [choice](studio-proof/story-phone-trial.png) · [guide](studio-proof/story-phone-guide.png) · [after crossing the seam](studio-proof/story-phone-seam.png).
+
+Through 86a10511 the final local run passed **4,307 tests in 458 files**, with one existing skip in tests/tethered/map.test.ts. All **21 Studio scripts**, type checks, library, package, site, learning and Studio checks passed. The all-document archive test now reopens the scripted prefab and Beacon Pass and confirms the starting story. The only merge after verification brings in the two Job 11 report entries.
+
+From an empty project, select **Stories → Beacon Pass**. Repair the relay for +300 or go straight through for +150. Both paths passed with reloads on desktop and phone-sized touch Chromium from the dev and built sites. Studio and the command line produced identical standalone games of 2,163,109 bytes in the final run. I inspected the captures. The navigation test also verifies the guide goes around a wall, faces a player who falls behind and continues when the player returns.
+
+A story links up to 64 distinct missions in one shared setting. Decisions use the last exit reply, elapsed mission time or total rewards. The guide uses a speed-driven motion graph and local navigation. The guide can fall behind a car or be blocked by an unloaded tile. Opening performers keep their shot tracks. One browser-local checkpoint holds the route, player, guide position and current mission. Outside objects and custom behavior state start fresh on reload. No physical device or hardware performance measurements.
+
+**Suggested release text** — Build branching stories in Studio with missions in scenes, component scenes and tiled worlds. Add a guide who leads the way and waits for the player. Try both routes in Beacon Pass, resume from one save and publish a standalone game.
+
+## Job 12 · production replay passed · feat/studio-stories
+
+[Guide](studio-stories.md) · [desktop editor](studio-proof/story-desktop-graph.png) · [touch editor](studio-proof/story-phone-graph.png) · [first choice](studio-proof/story-phone-trial.png) · [waiting](studio-proof/story-phone-guide.png) · [across the seam](studio-proof/story-phone-seam.png) · [finish approach](studio-proof/story-desktop-seam.png).
+
+On 7d460651 the type checks, library, package, site, learning and Studio builds and checks passed. I inspected the captures. The guide now fits the phone view and the finish stays clear. One replay missed the short walk between browser polls. The test now observes from before the choice and requires walking followed by waiting on both routes. On the built site both desktop and touch Chromium published 2,163,109 bytes matching the CLI, reloaded chapter 2 or 3 according to the reply, and completed with +300 or +150. These are software browser tests. The remaining full suites are still in progress.
+
+## Job 12 · checking · feat/studio-stories
+
+Project files → Stories → Beacon Pass creates an editable world, guide graph and three linked missions. The browser test published the first pass from an empty project in desktop and touch Chromium. Both played to +300 through the relay and +150 by the shortcut, with one save, a reload after the choice and identical HTML from Studio and the CLI in each case. All seven story tests passed, including navigation around a wall, a component scene with gate code and checkpoint validation.
+
+I found the guide clipped in portrait and too close to the camera near the finish. I moved the starting point in and the route to the side of the player. Team review and publish now use the same branch checks. The branch still needs the full verification run and a fresh look at both views. Job 11's checks continue on its branch.
+
+## Job 12 · starting · feat/studio-stories
+
+Starting at the Job 11 push 8561f59d. I will keep one setting per story so that following a branch can keep the player, camera and actors in place. A story references editable mission documents, chooses the next by a reply, time or reward, and saves the route and active checkpoint in one slot. Scenes, component scenes and tiled worlds will be selectable from Missions. The sample will cross a tile seam and use a graph-driven guide who waits for the player and walks by navigation. I will check both paths and a reload from the published game.
+
+## Job 11 · finished · feat/studio-behaviors
+
+[Guide and boundaries](studio-behaviors.md) · [prefab override](studio-proof/behavior-desktop-override.png) · [phone diagnostic](studio-proof/behavior-phone-wrong.png) · [loop stopped](studio-proof/behavior-phone-loop.png) · [live edit](studio-proof/behavior-phone-code.png) · [gate after publication](studio-proof/behavior-desktop-published.png).
+
+Through 73c398ed, all local checks passed. Final full run with one worker passed **4,300 tests in 457 files**, with one existing skip in tests/tethered/map.test.ts. All **20 Studio scripts**, type checks, engine build, package, site, learning and Studio checks passed. The two earlier unit failures are clear on a full rerun with the original limits. Desktop and phone-sized touch Chromium with software WebGPU passed both the dev and production gate workflows. The single-file game from each project matched the CLI at 1,649,751 bytes. No physical phone measurements.
+
+Merge 2582c2c3 took teamwork at 09626f53 and motion at 4ba8fb06. I kept the shared game kind registry, prefab and catalog checks and the motion graph and model registrations. The player keeps the character path and escaped trial data. Both branches’ tests stay, including the RC69 plugin manifest and full HTML check.
+
+The language is a restricted subset of TypeScript. A browser remembers its decision to allow a particular project, behavior and source revision. The player interprets bounded instructions with the documented game operations. This is an application restriction, with no independent security boundary. Changes to field names or types require restarting Play. Offline editing needs the page and compiler already loaded.
+
+**Suggested release text** — Write typed behaviors in Studio, override fields on prefabs, review source changes by line and repair a running game. Studio asks before running new code. Publish the same checked game from Studio or the CLI with source omitted by default.
+
+## Job 11 · browser checks passed · feat/studio-behaviors
+
+Through 5b212f43. All 20 Studio browser scripts passed locally, including both games in the cross-editor test, touch, interrupted saves, teamwork and code editing. The world rollback and Dry Dock checks needed standalone retries under load. The built site also passed the gate test on desktop and touch Chromium with software WebGPU, matching the CLI byte for byte on both. I reviewed the captures. Type checks, library, package, site, learning and Studio builds and checks passed.
+
+The initial full unit run passed 4,298 tests, skipped the existing one and reported two failures. The old all-document test built no behavior. I added a real scripted prefab and assertions on its restored source and resolved scene. The other was a five-second shader test timeout. All 12 tests in those two files then passed at the original limits. I will repeat the full suite on this tip.
+
+## Job 11 · checking · feat/studio-behaviors
+
+[Guide and limits](studio-behaviors.md) · [gate prefab](studio-proof/behavior-desktop-override.png) · [type error](studio-proof/behavior-phone-wrong.png) · [loop](studio-proof/behavior-phone-loop.png) · [live code](studio-proof/behavior-phone-code.png) · [published gate](studio-proof/behavior-desktop-published.png).
+
+Code through b8135324. Desktop and phone-sized touch Chromium passed the gate workflow. Both changed the radius override from 3.5 to 3.75, caught a type error offline, declined and later allowed a revision, stopped a loop and a throw, repaired the live program offline, and opened the gate with a key. The two published 1,649,751-byte files each matched the CLI for that project. Six focused tests passed, including variant fields and line-based source merging. Full branch checks are running.
+
+The project stores source in a behavior document. Strict TypeScript checks a restricted set of constructs against only the game declarations. The bounded interpreter runs compiled instructions. Permissions are local to this browser and keyed by project, behavior and source digest. Field names or types changing require restarting Play. The guide documents all exposed operations and the limits of this approach.
+
+## Job 11 · starting · feat/studio-behaviors
+
+Base 09626f53 with 4ba8fb06 merged. Kept teamwork’s game kinds, prefab conflict checks and catalog typing, both gate test sets, and the motion character player, escaped trial data, graph and model setup registrations. Kept the RC69 offline plugin example with a manifest and the full HTML argument in its regression test. The combined examples type-check.
+
+The editor will support a deliberately small TypeScript surface compiled to data, with line numbers and instruction limits. Code stays in the project, inspector values in the regular component and prefab system. A new source version needs approval before running. The acceptance scene will be an editable gate prefab and an instance, with a key to pick up.
+
+## Job 10 · finished · feat/studio-motion
+
+**Ready for review on RC69.** Base 5effced2 with 4957f608 merged. Code through 42d4dc70, guide at 1c004d2c. [Walkthrough](studio-motion.md) · [graph](studio-proof/motion-desktop-graph.png) · [landscape](studio-proof/motion-phone-landscape.png) · [new model](studio-proof/motion-phone-review.png) · [published desktop](studio-proof/motion-desktop-published.png) · [published phone](studio-proof/motion-phone-published.png).
+
+- From an empty project choose **Edit in Studio → ＋ → Park walk**. The scene, bench prefab, placed override, setup, model and motion graph are ordinary editable project items. Choose **Walk and sit** in the picker to edit the graph. Play, walk to the seat, get up, stop and drop the wider GLB on Park bench. On touch use **Assets → Park bench → Replace file**. Play again, then publish from the project page.
+- Model review compares previews and local positions, separates matches, estimates and questions, and preserves settings on missing parts. The two Blender files deliberately move the seat origin by 15 cm, rename its plank and change geometry. One undo restores the GLB and setup together. Tests check conflicting slats, stale reviews, settings, prefab and override, world seat position and the baked output.
+- The character uses the engine animator and a skinned humanoid. Preview can isolate a link and scrub in fixed ticks without changing game priority. Edit states, numeric blends, layers, conditions and parameters. Import named humanoid clips from GLB or BVH. Check the graph for unreachable states or missing clips. The same walker runs in Play and in the published game.
+- Choices and limits. The first character takes input. Seat approach assumes clear space and uses the point named `seat`, local +Z out. The supplied body and seat timing target a fixed bench. It does not pathfind around obstacles or fit arbitrary bodies. Model settings use local numeric coordinates. Imported motions use the Studio rig. The graph viewport uses WebGL, while the tested game and workspace used software WebGPU. The browser tests emulate touch and measure no device budget. No physical phone or discrete GPU was used.
+
+**Local results.** Typecheck, library build, package, site, Studio build, Learn and all 19 `test:studio*` scripts passed. The full suite passed 4,275 tests in 454 files with one existing skip in `tests/tethered/map.test.ts`. Learn checked 2,716 supported entries, executed 1,553 typed examples and indexed 3,525 exports. Both the development and production-preview motion checks passed, including the phone playback interrupted in the earlier run. Desktop 1220 × 790 and touch 390 × 750 each published a 1,994,131-byte single-file game identical to the CLI output for that same project. The landscape layout was checked at 750 × 390. All proof images reviewed locally.
+
+**Suggested release text** — Studio now edits character motion graphs, previews transitions and fits imported clips. Replace a model with a side-by-side review and keep its points, materials and prefab placements. Try Park walk, change the bench and publish a playable scene.
+
+## Job 10 · verifying · feat/studio-motion
+
+[Walkthrough](studio-motion.md) · [graph](studio-proof/motion-desktop-graph.png) · [landscape](studio-proof/motion-phone-landscape.png) · [reimport](studio-proof/motion-phone-review.png) · [new seat in Play](studio-proof/motion-phone-wide.png).
+
+Through 1c004d2c. Studio edits points and parts, reviews a GLB replacement in one undo step, edits and previews graphs and retargets clips. Park walk builds a scene with a separate prefab and an override. The same animation runs in Play and the single-file game. Local typecheck, build, package, site and eight motion tests passed. Desktop and touch Play both sat on the wider bench. For each project the browser and CLI produced matching 1,994,131-byte files. The browser process stopped with signal 15 during the final phone run. I am repeating the standalone check and running all the Studio scripts and the full suite. No device performance claim.
+
+## Job 10 · starting · feat/studio-motion
+
+Base 5effced2 with 4957f608 merged. RC69 has its own finish crossing fix that also handles rotation. Kept that implementation and both regression sets. The earlier branches stay unchanged.
+
+I will use model setups keyed by source asset, with a dry run for each replacement and one checked commit after review. Old models get a setup at that point. A motion document will drive the preview, a component scene in Play and the published game through the same animation code. Start with a small editable walking scene and a seat point on a replaceable bench, plus tools to build another graph, set conditions, preview a transition and bring in clips. The report here will include local checks, limits and phone and desktop views.
+
 ## Job 9 · finished · feat/learning
 
 **Land after 5e8ed6d5.** [Reference guide](learning.md) · [tutorial](first-release.md) · [desktop](studio-proof/learn-desktop.png) · [phone search](studio-proof/learn-results.png) · [entry](studio-proof/learn-detail.png) · [game](studio-proof/learn-trail.png).

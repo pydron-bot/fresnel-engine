@@ -1,0 +1,114 @@
+.behaviorDesk {
+  width: min(920px, 96vw);
+  height: min(740px, 94dvh);
+  max-width: none;
+  max-height: none;
+  box-sizing: border-box;
+  padding: 12px;
+  background: #101a27;
+  color: #ecf6fa;
+  border: 1px solid #455466;
+  border-radius: 16px;
+}
+.behaviorDesk[open] {
+  display: grid;
+  grid-template-rows: auto minmax(80px, 1fr) auto auto auto;
+  gap: 8px;
+}
+.behaviorDesk::backdrop {
+  background: #06111cdc;
+}
+.behaviorHead,
+.behaviorTips,
+.behaviorCode {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.behaviorHead strong,
+.behaviorHead small {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.behaviorHead strong:before {
+  content: 'TS';
+  color: #86d7fc;
+  font: 700 14px monospace;
+  padding: 5px;
+  background: #263c51;
+  border-radius: 4px;
+  margin-right: 10px;
+}
+.behaviorCode {
+  align-items: stretch;
+  border: 1px solid #334557;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #0a131f;
+}
+.behaviorDesk textarea,
+.behaviorDesk pre {
+  font:
+    16px/24px ui-monospace,
+    monospace;
+  white-space: pre;
+  margin: 0;
+  padding: 12px 6px;
+  box-sizing: border-box;
+  tab-size: 2;
+}
+.behaviorDesk pre {
+  overflow: hidden;
+  text-align: right;
+  min-width: 38px;
+  color: #8395ac;
+  background: #162335;
+  user-select: none;
+}
+.behaviorDesk textarea {
+  flex: 1;
+  min-width: 0;
+  resize: none;
+  overflow: auto;
+  touch-action: auto;
+  background: transparent;
+  color: #bdeeee;
+  border: 0;
+}
+.behaviorDesk textarea:focus {
+  outline: 2px solid #64cfbb;
+  outline-offset: -2px;
+}
+.behaviorTips {
+  overflow: auto;
+}
+.behaviorTips button {
+  flex: none;
+  color: #9ce6fc;
+}
+.behaviorDesk output {
+  display: block;
+  color: #85e7c9;
+  overflow: auto;
+  max-height: 18dvh;
+  overflow-wrap: anywhere;
+}
+.behaviorDesk output.bad {
+  color: #ffb294;
+  cursor: pointer;
+}
+@media (max-width: 640px), (max-height: 460px) {
+  .behaviorDesk {
+    width: 100vw;
+    height: 100dvh;
+    padding: 6px;
+    border-radius: 0;
+  }
+  .behaviorDesk button {
+    min-height: 44px;
+    padding: 4px 9px;
+  }
+}

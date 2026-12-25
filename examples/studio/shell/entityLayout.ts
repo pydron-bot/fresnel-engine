@@ -4,7 +4,7 @@ import type { ResolvedEntities } from 'fresnel-engine/experimental';
 import { block, carAt, type Drive, type Item } from './document';
 
 /** A transient scene for both the viewport and Play. Only the component data goes into the project. */
-export function entityLayout(resolved: ResolvedEntities): SceneDocument {
+export function entityLayout(resolved: ResolvedEntities, graphs?: ReadonlyMap<string, unknown>): SceneDocument {
   const nodes: Item[] = [];
   for (const { path, parent, name, components: c } of resolved.entities) {
     const position = (c.transform?.position as Triple | undefined) ?? [0, 0, 0];
@@ -22,6 +22,15 @@ export function entityLayout(resolved: ResolvedEntities): SceneDocument {
     nodes.push(root);
     const paint = String(c.paint?.color ?? '#a4b5c6');
     const parts: Item[] = [];
+    if (c.behavior?.barrier && c.block)root.barrier=c.block.size as Triple;
+    if (c.pickup) root.pickup={key:String(c.pickup.key),radius:Number(c.pickup.radius)};
+    if (c.walker?.graph) root.person = graphs?.get(String(c.walker.graph)) as Item['person'];
+    if (c.prop?.model) {
+      const prop = block('Model', [0, 0, 0], [1, 1, 1], paint);
+      prop.model = String(c.prop.model);
+      prop.seat = !!c.prop.seat;
+      parts.push(prop);
+    }
     if (c.vehicle) {
       root.drive = { preset: c.vehicle.preset as Drive['preset'], grip: Number(c.vehicle.grip) };
       parts.push(...carAt([0, 0, 0]).slice(1));
@@ -75,8 +84,16 @@ export function entityLayout(resolved: ResolvedEntities): SceneDocument {
   }
   // The neutral apron and its edge bands use the existing terrain mesh.
   const terrain = flatPatch();
+  const park = resolved.entities.some((e) => e.components.walker?.path);
   for (let i = 0; i < terrain.paint.length; i++) {
     const x = Math.abs((i % stride) - Math.floor(stride / 2));
+    if (park) {
+      const z = Math.floor(i / stride) - Math.floor(stride / 2);
+      const grass = Math.sin(i * 13.1) + Math.cos(x * 0.72 + z * 0.5) > 0;
+      terrain.paint[i] =
+        x <= 2 || (Math.abs(z + 1) <= 1 && x < 15) ? 0xb69c7b : x === 3 ? 0x967e5e : grass ? 0x608448 : 0x557943;
+      continue;
+    }
     terrain.paint[i] = x === 10 ? 0x7c5e25 : x < 10 ? 0x151c26 : 0x283640;
   }
   return { version: 1, nodes, terrain };

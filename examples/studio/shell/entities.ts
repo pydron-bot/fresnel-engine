@@ -15,6 +15,7 @@ import { extractPrefab, fleetWorkshop, studioTypes } from '../project/components
 import { ask, button, choose, make } from '../project/sheet';
 import { line, textField } from './fields';
 import { componentFields } from './componentFields';
+import { park } from '../motion/sample';
 import { entityLayout } from './entityLayout';
 import { issueLines, prefabName, type IssueLine } from './entityIssues';
 import { movedPositions, nodes } from './document';
@@ -23,6 +24,8 @@ type Target = { document?: string; select?: string };
 type Change = (edit: EntityEdit, target: Target) => void | Promise<void>;
 
 export class Components {
+  codeIssue='';
+  private programs=new Map<string,import('../behavior/document').Program>();
   private editor: EntityEditor;
   private doc!: EntitiesDocument;
   private resolved!: ResolvedEntities;
@@ -50,6 +53,8 @@ export class Components {
     this.editor = new EntityEditor(project, studioTypes);
   }
   async load(id: string) {
+    this.codeIssue='';
+    this.programs.clear();
     if (!id) {
       this.id = this.last = '';
       return;
@@ -59,7 +64,21 @@ export class Components {
     const resolved = await editor.resolve(id);
     const issues = await issueLines(project, editor, resolved, id);
     const users = new Set((await project.references()).filter((r) => r.target === id && r.from && r.from !== id).map((r) => r.from!));
-    const layout = entityLayout(resolved);
+    const graphs = new Map<string,unknown>();
+    for (const { components: c } of resolved.entities) {
+      const ref = String(c.walker?.graph);
+      const graph = parseProjectRef(ref);
+      if (graph && project.manifest.documents[graph.id]?.kind === 'motion' && !graphs.has(ref))
+        graphs.set(ref, await project.read(graph.id));
+    }
+    const layout = entityLayout(resolved,graphs);
+    if(resolved.entities.some(e=>e.components.behavior)){
+      try{
+        const {bind}=await import('../behavior/bind');
+        await bind(nodes(layout),resolved,project.manifest,async (_,k)=>project.read(k));
+      } catch(e){this.codeIssue=(e as Error).message; this.log(this.codeIssue,undefined,'error');}
+      for(const n of nodes(layout))if(n.behavior)this.programs.set(n.behavior.ref,n.behavior.program);
+    }
     const items = new Map(nodes(layout).map((n) => [n.id, n]));
     const instances = Object.entries(doc.entities).flatMap(([key, e]) => (isInstance(e) ? [{ key, e, prefab: parseProjectRef(e.prefab)!.id }] : []));
     const removed = new Map<string, string>(), lost = new Set<string>();
@@ -108,6 +127,22 @@ export class Components {
   /** `id`: the document to change, for a field that may outlast its place on the screen. */
   private edit(title: string, change: (d: EntitiesEdit, t: Target) => void | Promise<void>, id = this.id) {
     this.step(title, (edit, target) => change(edit.open(id), target));
+  }
+  gate(){
+    this.step('Create key walk',async(edit,target)=>{
+      const sample=await (await import('../behavior/sample')).keyGate(edit);
+      target.document=sample.scene;
+      target.select=sample.instance;
+    });
+  }
+  park() {
+    this.step('Create park walk',async (edit,t)=>{
+      const response=await fetch('../studio-samples/park-bench.glb');
+      if(!response.ok)throw Error('Could not load the park bench.');
+      const scene=await park(edit,await response.arrayBuffer());
+      t.document=scene.scene;
+      t.select=scene.character;
+    });
   }
   async create(sample: boolean) {
     const name = await ask('New component scene', 'Name', sample ? 'Fleet workshop' : 'Street', 'Create');
@@ -366,6 +401,9 @@ export class Components {
       instance ? (source ?? 'Missing prefab') : '',
       (title, change) => this.edit(title, change, id),
       this.closed,
+      this.project.manifest,
+      this.programs,
+      id=>this.visit(id),
     );
     panel.append(
       line(

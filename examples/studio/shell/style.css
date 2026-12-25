@@ -680,3 +680,5 @@ body.playing #play {
   font-weight: 600;
   cursor: pointer;
 }
+
+#files .dropModel { outline: 2px solid #56e2ca; background: #113733; }

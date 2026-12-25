@@ -109,7 +109,7 @@ const open = (id: string) =>
   });
 
 /** Without an editor of their own: they open in the workspace. */
-const workspaceKinds = ['entities', 'hud'];
+const workspaceKinds = ['entities', 'hud', 'motion', 'model-setup', 'behavior'];
 const playable = ['curbside-map', 'tether-map', 'campaign'];
 const play = (id: string) =>
   act(async () => {
@@ -146,9 +146,9 @@ async function menu(id: string) {
   const users = [...new Set(usedBy(id).map((r) => nameOf(r.from)))];
   const starts = project.manifest.entry && parseProjectRef(project.manifest.entry)?.id === id;
   const choices: Choice<string>[] = [{ label: 'Rename', value: 'rename' }];
-  if (isDocument) choices.push({ label: 'Duplicate', value: 'duplicate' });
+  if (isDocument && e.kind !== 'model-setup') choices.push({ label: 'Duplicate', value: 'duplicate' });
   choices.push({ label: 'Move to a folder', note: e.path, value: 'move' });
-  if (isDocument && playable.concat('scene', 'world', 'entities', 'studio-mission').includes(e.kind) && !starts) choices.push({ label: 'Start the game here', value: 'start' });
+  if (isDocument && playable.concat('scene', 'world', 'entities', 'studio-mission','studio-story').includes(e.kind) && !starts) choices.push({ label: 'Start the game here', value: 'start' });
   if (!isDocument) choices.push({ label: 'Replace the file', note: 'Everything that uses it gets the new one', value: 'replace' });
   choices.push({ label: 'Remove from the project', note: users.length ? `${listed(users)} will miss it` : 'You can undo it', value: 'remove', danger: true });
   const what = await choose(e.name, users.length ? `Used by ${listed(users)}.` : 'Nothing in the project uses it.', choices);
@@ -170,6 +170,7 @@ const extension = (kind: string) => (kind === 'audio' ? 'wav' : 'glb');
 async function replaceFile(id: string, kind: string) {
   const file = await pickFile('.' + extension(kind));
   if (!file) return;
+  if (kind === 'model') return act(async () => (await import('../motion/review')).replaceModel(project, id, file));
   const name = file.name.replace(/\.[^.]+$/, '');
   await act(() => commit(`New file for “${entryOf(project.manifest, id)?.name ?? name}”`, async (d) => d.replaceAsset(id, await file.arrayBuffer(), extension(kind), { kind, name })));
 }
@@ -265,14 +266,19 @@ const list = (...items: HTMLElement[]) => {
 };
 const GROUPS: [string, string[]][] = [
   ['Maps and worlds', ['curbside-map', 'tether-map', 'tether-session', 'world']],
+  ['Stories', ['studio-story']],
   ['Missions', ['campaign', 'studio-mission']],
   ['Scenes and prefabs', ['scene', 'entities', 'prefab']],
   ['Interfaces', ['hud']],
+  ['Behaviors', ['behavior']],
+  ['Motion and models', ['motion','model-setup']],
   ['Music', ['music']],
 ];
 
 function drawNotices() {
   const out: HTMLElement[] = [];
+  const code=Object.values(project.manifest.documents).filter(d=>d.kind==='behavior');
+  if(code.length)out.push(make('p','Project code · '+code.map(d=>d.name).join(', ')+'. Opening files does not run code. Play asks about each new version.','notice'));
   for (const text of notices) {
     const p = make('div', '', 'notice');
     p.append(make('p', text), button('OK', () => (notices.splice(notices.indexOf(text), 1), drawNotices()), 'Dismiss'));
@@ -292,6 +298,7 @@ const stepForward = () =>
     if (!what) return;
     return (await project.redo()) ? `Done again: ${what}` : 'Another tab changed this project just now. Look at it first, then redo.';
   });
+const stories = (id?:string) => act(async () => (await import('../mission/storyEditor')).stories(project,id));
 const missions = (id?: string) => act(async () => (await import('../mission/editor')).missions(project, id));
 async function publishGame() {
   // Finish the export check before the repair sheet starts its own project transaction.
@@ -312,6 +319,7 @@ function drawActions() {
     button('Edit in Studio', () => location.assign('./shell.html?id=' + project.id)),
     ...(start && first && playable.includes(first.kind) ? [button('Play', () => play(start.id), `Play ${first.name}`, 'primary')] : []),
     button('Missions', () => missions()),
+    button('Stories', () => stories()),
     button('Publish game', publishGame),
     button('Export', () => act(async () => `Exported as ${await exportFile(project)}.`)),
     undo,
@@ -372,6 +380,7 @@ async function drawContents() {
     for (const [id, d] of documents.filter(([, x]) => kinds.includes(x.kind))) {
       const ext = studioExtensions.find(e => e.document.kind === d.kind);
       const buttons = [
+        ...(d.kind === 'studio-story' ? [button('Edit', () => stories(id), 'Edit ' + d.name)] : []),
         ...(d.kind === 'studio-mission' ? [button('Edit', () => missions(id), 'Edit ' + d.name)] : []),
         ...(ext ? [button('Edit', () => act(async () => (await import('./extensionPanel')).settings(project, ext, id)), 'Edit ' + d.name)] : []),
         ...(sync.editorFor(d.kind) ? [button('Open', () => open(id), `Open ${d.name}`)] : workspaceKinds.includes(d.kind) ? [button('Open', () => location.assign(`./shell.html?id=${project.id}&doc=${id}`), `Open ${d.name}`)] : []),
@@ -443,6 +452,7 @@ async function start() {
   const mission = new URLSearchParams(location.search).get('mission');
   if (mission) history.replaceState(null, '', './project.html?id=' + id);
   if (mission && project.manifest.documents[mission]?.kind === 'studio-mission') void missions(mission);
+  if (mission && project.manifest.documents[mission]?.kind === 'studio-story') void stories(mission);
   const look = () => {
     if (!busy && !document.querySelector('dialog')) void act(async () => void (await pull()));
   };
