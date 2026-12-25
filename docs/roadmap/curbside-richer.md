@@ -26,7 +26,7 @@ The game starts in the view from above. The sky is not drawn there, so clouds, s
 
 ## Steps, in order
 
-**1. Put right what High and Ultra did wrong. Done.** Neon shines in wet City streets on every level again; in full rain High and Ultra had 1/22 of a phone's streaks. The screen-space reflections, which had nothing to reflect in, are no longer built. Ultra's unplanned grey haze is off. *Correction:* the draft also aimed the light shafts at the drawn sun. That would have made them weaker, and at 19:48 thrown them across to the moon. Shafts and sun stay as they are until step 4.
+**1. Put right what High and Ultra did wrong. Done.** Neon shines in wet City streets again. It had two faults: High and Ultra gave the streaks 1/22 of their light in full rain, and since 24 December they lay under the road on every level, phone included. Seeing them again costs a phone some pixels, **not measured**, and no draws. Close to a big sign a streak looks blotchy, like frost; whether to soften it is the owner's call. The screen-space reflections, which had nothing to reflect in, are no longer built. Ultra's unplanned grey haze is off. *Correction:* the draft also aimed the light shafts at the drawn sun. That would have made them weaker, and at 19:48 thrown them across to the moon. Shafts and sun stay as they are until step 4.
 
 **2. Land the new sea and the boats, then draw the sea once.** Its surface is see-through and two-sided, so three.js draws it twice. *Correction:* compare steep waves from a low camera and from a boat first, on both renderers. Then measure the City harbour and Palmera again on a quiet machine: so far the sea's cost is only known to within about 1 ms.
 
@@ -78,7 +78,7 @@ The game starts in the view from above. The sky is not drawn there, so clouds, s
 
 - **Ultra: nothing at all.** Its last runs on the P1000 drew a black world. That was reported fixed, but not timed since. It also needs one card clearly faster than a P1000.
 - **High is thin.** The City at night in rain took 13.21 ms of GPU time, 14.70 with shadows in the headlights, of the 16.7 a frame has. The game's own counter still showed 39 to 54 frames a second with 12.8 to 14.1 ms on the GPU, so 4 to 8 ms go somewhere else. Find those first.
-- What step 1 saved. An idle reflection pass was once put at about 0.75 ms on High. Ultra's haze was never measured.
+- What step 1 saved, and what the neon now costs a phone. An idle reflection pass was once put at about 0.75 ms on High. Ultra's haze was never measured.
 - High at 1920×1080, which has 2.25 times the pixels. Every figure above is for 1280×720.
 - Medium, and WebGL 2 on every level, in the current game.
 - Any level on a real phone or tablet, for 15 minutes, with heat.
