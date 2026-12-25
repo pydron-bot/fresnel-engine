@@ -16,7 +16,6 @@
 
 - `GamePipeline` takes a `ClusteredLightManager` with `attachClusteredLights()`, and `unhideFromPrePass()` undoes `hideFromPrePass()`. Preparing shaders no longer draws empty meshes.
 - `MusicDirector.resetCombat()` forgets the last match.
-- The Render Lab no longer shows an empty frame each time it changes its resolution.
 
 ### Curbside
 

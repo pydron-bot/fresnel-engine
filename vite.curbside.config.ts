@@ -25,8 +25,6 @@ function standalone(): Plugin {
           .replace(
             '<link rel="icon" href="data:," />',
             [
-              '<meta name="theme-color" content="#070a12" />',
-              '<meta name="apple-mobile-web-app-title" content="Curbside" />',
               '<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />',
               '<link rel="icon" sizes="32x32" href="./icons/favicon-32.png" />',
             ].join('\n    '),
@@ -43,6 +41,7 @@ function standalone(): Plugin {
       // game's maps, models and effects, including the WebP fallback.
       for (const [base, folder] of [
         [root, 'icons'],
+        [root, 'screenshots'],
         [publicDir, 'assets/curbside'],
         [publicDir, 'assets/vfx/sfxlab'],
         [publicDir, 'assets/render-lab/basis'],

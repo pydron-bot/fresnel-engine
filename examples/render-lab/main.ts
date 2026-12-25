@@ -324,8 +324,6 @@ const tour = buildTour(
 
 let post: Post | null = null;
 let scale = Number(s.renderScale);
-/** A new `scale` waits for the start of the next frame: a new size empties the canvas, and after the drawing it would be shown empty. */
-let resizeDue = false;
 let suppressPostRebuild = false;
 let resizeRebuildTimer = 0;
 let lastVpW = 0;
@@ -351,7 +349,6 @@ function resize(fromWindow = false): void {
   const vh = Math.max(1, Math.round(innerHeight));
   lastVpW = vw;
   lastVpH = vh;
-  resizeDue = false;
   renderer.setPixelRatio(pixelRatio());
   renderer.setSize(vw, vh, false);
   camera.aspect = vw / vh;
@@ -995,7 +992,7 @@ const bufSize = new THREE.Vector2();
 function frame(): void {
   if (Math.round(innerWidth) !== lastVpW || Math.round(innerHeight) !== lastVpH) {
     resize(true);
-  } else if (resizeDue) resize();
+  }
   const now = performance.now();
   const cpuStart = now;
   const realDt = (now - lastNow) / 1000; // for the stats: the clamped dt below would hide slow frames
@@ -1400,11 +1397,11 @@ function frame(): void {
     else if (ms < 13 && scale < target) next = Math.min(target, scale + 0.05);
     if (Math.abs(next - scale) > 1e-3) {
       scale = next;
-      resizeDue = true;
+      resize();
     }
   } else if (!s.dynRes && Math.abs(scale - Number(s.renderScale)) > 1e-3) {
     scale = Number(s.renderScale);
-    resizeDue = true;
+    resize();
   }
   bench?.afterRender();
   gpu.poll();
