@@ -1,5 +1,14 @@
 # Changelog
 
+## 9.0.0-rc.75
+
+### Touches after a turn, in games opened from an iPhone's Home Screen
+
+- After every turn, return and resize, `fillHomeScreen` has iOS work out again where the page is, by scrolling a page that stands still one pixel and back. iOS can draw the turned page in place and count its touches from an old scroll position (WebKit bugs 235684 and 254861 describe it). We have not seen the fault on a simulated iPhone, so this rests on WebKit's source. It never does so under a finger or with the keyboard up, and it leaves pages that scroll alone.
+- The page is taller than the screen only upright.
+- `homeScreenReport()` in `fresnel-engine/offline` says in one line what was put right, for a debug report.
+- Curbside is 0.102.2. Storm Rescue gets the same fix.
+
 ## 9.0.0-rc.74
 
 ### Curbside 0.102.1: neon in wet streets
