@@ -123,16 +123,17 @@ export class CheckedEnvironment {
       noteLighting(`the sky's environment was ${verdict} on the GPU: ${done}`);
     }
     if (take) this.publish();
-    else if (verdict === 'broken' && !this.spare) this.wipe();
+    // (Also the spare: a bake doesn't draw on every pixel, and what is left between would be found broken again.)
+    else if (verdict === 'broken') this.wipe(this.spare ?? this.live);
   }
 
   private publish(): void {
     if (this.spare && this.live) this.renderer.copyTextureToTexture(this.spare.texture, this.live.texture);
   }
 
-  private wipe(): void {
+  private wipe(target: THREE.RenderTarget | null): void {
     this.state = THREE.RendererUtils.resetRendererState(this.renderer, this.state);
-    this.renderer.setRenderTarget(this.live);
+    this.renderer.setRenderTarget(target);
     this.renderer.clear();
     THREE.RendererUtils.restoreRendererState(this.renderer, this.state);
   }

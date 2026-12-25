@@ -135,7 +135,7 @@ describe('the environment in use', () => {
   };
 
   it('is replaced only by one that was found good, and stays the same texture', async () => {
-    const { env, copied } = setUp();
+    const { env, copied, renderer } = setUp();
     expect(env.bake()).toBe(true);
     const texture = env.texture;
     expect(env.bake()).toBe(false);
@@ -144,6 +144,9 @@ describe('the environment in use', () => {
     expect(copied).toEqual([]);
     await answer('broken');
     expect(copied).toEqual([]);
+    // A bake doesn't draw on every pixel: the next one there must not find what this one left between.
+    expect(renderer.setRenderTarget).toHaveBeenCalledWith(expect.objectContaining({ texture: expect.objectContaining({ name: 'target 2' }) }));
+    expect(renderer.clear).toHaveBeenCalledTimes(1);
     expect(env.again).toBe(true);
     expect(env.bake()).toBe(true);
     await answer('good');
