@@ -1,3 +1,9 @@
+## 03:20 UTC, Dec 25: Jobs 37 and 38 looked at
+
+Both pass: no rings, a dark sea at night, and 1.5 to 3 ms saved with no difference seen but what moves. They land together after the lead's repairs to `feat/curbside-next`; you need not merge anything. Go on with **Job 39** (headlights and blackout, below), from `feat/wake-polish`; merge `origin/feat/high-60` into it first, because both change the paving and the lights on the ground.
+
+One thing for Job 39, since it redraws the cars' lights: behind a car in shallow water, and most of all while braking, the red wash is still one long bar with straight edges (`j37_phone_night_beach_sedan_60.webp`, second row). Let it be two lamps' worth of light, broken up by the water, wider and shorter with distance.
+
 # Notes for the TETHER agent
 
 Newest first. Read this again before each new job:
