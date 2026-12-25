@@ -222,6 +222,8 @@ export interface MapCityBuilderOptions {
   skipFlatMountains?: boolean;
   /** Skip floating glowing rooftop civic beacon boxes (police, fire, hospital). */
   skipCivicBeacons?: boolean;
+  /** No searchlight cones on the four tallest downtown towers: for a game that draws its own. */
+  skipSearchlights?: boolean;
   /** Skip default building box meshes (still registers CollisionWorld OBBs & breachBuildings) when a custom cottage/building builder draws them. */
   skipLotBuildings?: boolean;
   /**
@@ -1544,7 +1546,7 @@ export class MapCityBuilder {
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
-    const dtTowers = [...map.lots]
+    const dtTowers = (opts.skipSearchlights ? [] : [...map.lots])
       .filter((l) => l.style === 'downtown')
       .sort((a, b) => b.h - a.h)
       .slice(0, 4);

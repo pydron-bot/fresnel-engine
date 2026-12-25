@@ -11,6 +11,7 @@
 - Fixed: the next town could stop getting ready behind the one you are in, so that the drive there ended in a wait.
 - High does less hidden work: covered ground is not shaded twice, and Northpass draws 340,000 fewer triangles of far woods.
 - Drives that cross each other no longer flicker.
+- Fixed: hard blue cones stood upside down on the City's tallest towers at night, and stayed lit without power. Curbside's own soft searchlights are the only ones now (`skipSearchlights` of `MapCityBuilder`).
 
 ### Light and lamps
 
