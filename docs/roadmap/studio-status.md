@@ -1,5 +1,17 @@
 # Studio work log
 
+## Job 11 · finished · feat/studio-behaviors
+
+[Guide and boundaries](studio-behaviors.md) · [prefab override](studio-proof/behavior-desktop-override.png) · [phone diagnostic](studio-proof/behavior-phone-wrong.png) · [loop stopped](studio-proof/behavior-phone-loop.png) · [live edit](studio-proof/behavior-phone-code.png) · [gate after publication](studio-proof/behavior-desktop-published.png).
+
+Through 73c398ed, all local checks passed. Final full run with one worker passed **4,300 tests in 457 files**, with one existing skip in tests/tethered/map.test.ts. All **20 Studio scripts**, type checks, engine build, package, site, learning and Studio checks passed. The two earlier unit failures are clear on a full rerun with the original limits. Desktop and phone-sized touch Chromium with software WebGPU passed both the dev and production gate workflows. The single-file game from each project matched the CLI at 1,649,751 bytes. No physical phone measurements.
+
+Merge 2582c2c3 took teamwork at 09626f53 and motion at 4ba8fb06. I kept the shared game kind registry, prefab and catalog checks and the motion graph and model registrations. The player keeps the character path and escaped trial data. Both branches’ tests stay, including the RC69 plugin manifest and full HTML check.
+
+The language is a restricted subset of TypeScript. A browser remembers its decision to allow a particular project, behavior and source revision. The player interprets bounded instructions with the documented game operations. This is an application restriction, with no independent security boundary. Changes to field names or types require restarting Play. Offline editing needs the page and compiler already loaded.
+
+**Suggested release text** — Write typed behaviors in Studio, override fields on prefabs, review source changes by line and repair a running game. Studio asks before running new code. Publish the same checked game from Studio or the CLI with source omitted by default.
+
 ## Job 11 · browser checks passed · feat/studio-behaviors
 
 Through 5b212f43. All 20 Studio browser scripts passed locally, including both games in the cross-editor test, touch, interrupted saves, teamwork and code editing. The world rollback and Dry Dock checks needed standalone retries under load. The built site also passed the gate test on desktop and touch Chromium with software WebGPU, matching the CLI byte for byte on both. I reviewed the captures. Type checks, library, package, site, learning and Studio builds and checks passed.
