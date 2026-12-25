@@ -6,6 +6,10 @@ Newest first. For the lead; not part of the documentation. Jobs 1 and 2 are repo
 
 `feat/town-worker`, from `origin/wip/twins` (e9bf5cbf, later merged up to 764771a7). [Guide](beside-work.md).
 
+**Ready: e96f8d01.** On that commit: 4,552 tests passed and 1 skipped, typecheck, `npm run build`, `test:package` and the offline check all pass. No test was loosened.
+
+**In short:** the longest single piece of getting the next town ready is 33 to 55 % shorter in Low Key and 51 to 75 % shorter in Palmera. The longest that are left are shader builds, which a worker can't take, and the mesh of the bridges, which it could.
+
 ### 1. Measured first
 
 `scripts/travel-probe.mjs`, City to Low Key to Palmera, software rendering, `--own` (waits for the software GPU left out), with a CPU profile of each leg, dev server. The profile says who called what, so each millisecond on the main thread falls into one row:
@@ -43,7 +47,7 @@ Before (e9bf5cbf) and after, the same probe:
 | run 2 | 15,835 → 11,371 | 421 → **207** | 221 → 189 |
 | Low Key to Palmera, `high` | 21,569 → 18,321 | 590 → **234** | 806 → 695 |
 
-- The longest piece is shorter in every run, and what is longest now is mostly shader building. Palmera's calculation on the page went from 6.7 to 3.6 s and from 6.0 to 2.9 s (`phone`), and from 7.2 to 4.8 s (`high`).
+- The longest piece is shorter in every run, and what is longest now is mostly shader building, and the bridges on the way to Low Key. Palmera's calculation on the page went from 6.7 to 3.6 s and from 6.0 to 2.9 s (`phone`), and from 7.2 to 4.8 s (`high`).
 - Low Key gains little work on `phone`: run 1 shows none. The difference between two runs of the same code is as large as that, so only the longest piece is a safe gain there.
 - `high` ran once each, and the "before" one shared its first minutes with another probe of mine that I had left running by mistake. Don't rely on City to Low Key `high` for the seconds. The GPU agent's repeat should settle it.
 - Every leg went by road without a break, with nothing compiled in play.
@@ -66,6 +70,7 @@ Before (e9bf5cbf) and after, the same probe:
 - **Not on a real card**: that is the GPU agent's part. The page runs in software on a machine shared with others, so compare the columns with each other, not with a phone.
 - The next long calculation on the page is the mesh of the bridges (`CurbsideCauseways.build`, "distant lights" in the probe, about 180 ms at once). It makes typed arrays already, so it could be the next job, or go in steps.
 - Navigation and collision weren't worth it: neither shows among the pieces over 50 ms.
+- On the merged code (production build, `phone`) I drove both legs once more, just before the last small fix to the paving: longest piece 227 and 163 ms, ready after 116 and 179 s. There is no "before" for that build.
 - `wip/twins` moved on while I worked, so I merged it (764771a7). `worldLift.ts` and `coastGround.ts` met changes there and keep this branch's version, which does the same. The measurements are from before that merge, both sides on e9bf5cbf.
 
 **Changelog text**
