@@ -1,0 +1,188 @@
+# Studio work log
+
+## Job 4 · Verified and ready to land
+
+All thirteen findings reproduced, covered and fixed. The three tips below contain `origin/main` at `1ef212a8`. Land in this order, preserving ancestry.
+
+| Order | Commit | Full Vitest run | Studio browser scripts |
+| --- | --- | --- | --- |
+| 1 · Project baseline and repairs | `ef9f40f1` | 379 files, 3,110 passed | 11 passed |
+| 2 · Studio shell | `877b5360` | 380 files, 3,115 passed | 13 passed |
+| 3 · HUD and menu designer | `cef10924` | 381 files, 3,124 passed | 14 passed |
+
+Each suite has one existing skip. Each version passed local type-check, library build and package, site and standalone Studio builds. The earlier failures cleared when repeated in sequence with the original assertions, timeouts and budgets. Package verification used a disk-backed temporary directory. Both graphics paths used software rendering. The project repair tip is an ancestor of both published branches. Fetch the shell and use `git branch feat/project ef9f40f1` in a checkout that needs a local ref. The operator explicitly limited remote pushes to `feat/studio-shell` and `feat/ui-designer`. Job 5 will be a separate local branch and bundle under the same restriction.
+
+**Suggested changelog** · Studio can recover unaffected projects when a save is unreadable. Long sessions release obsolete versions, uncertain replacements ask first, and undo respects deleted projects. Edits made in another tab appear after Play. Drag nested objects in world space, copy model and sound files, and load shelf files as needed. Worlds keeps the assigned Play interface and touch menus always have a way back.
+
+## Job 4 · Integrated at `cef10924`
+
+The project commits through `ef9f40f1` are reachable from both branches. Shell code at `f949aa51`, then UI designer merge `cef10924`. All include main at `1ef212a8`. Both combined Studio builds passed type-check, package, library, demo site and standalone Studio. The integrated designer passed project, shell, shell files and UI browser tests. In particular the campaign title and Start click, both games, returning to Home after folder undo, changes from a second tab, shelf reads and the touch fallback for an empty menu passed.
+
+Final verification still running. In overlapping runs the project branch hit a DMS supervisor budget of 0.573 vs 0.49 ms, the Curbside editor open timed out and one crash test reported no rollback. The designer saw a storm test timeout and a model count mismatch. Repeating checks in sequence, unchanged. A temporary write failure during the package check cleared when repeated with a disk-backed temporary directory.
+
+## Job 4 · All 13 reproduced and fixed, full checks in progress
+
+- Local `feat/project` through `ef9f40f1`, pushed through shell merge `432c5dc5`. #1/#12 `716694d7`, #3/#7/#8 `4991e1fd`, #4 `666e3148`, #9 `ef9f40f1`. Journals recover independently, paths retain their stems, shared-lock storage is collected every eight saves past the undo window, and a damaged undo record no longer blocks the project. The bin survives a stale Undo. Unsure scene or campaign replacements require a choice. Asset copies share bytes until replaced. The cache is bounded even without Web Locks. For safety, cross-tab blob deletion still needs a shared lock.
+- Shell #6 `175bb493` makes dragging and preview agree under transformed parents, with a test for selecting parent and child at once. #5/#10/#13 `f949aa51` refreshes on Stop, explains the first Undo on a stale tab and loads models for the active document plus the file being inspected. The shelf checks unused files when selected. A real second tab reproduced all three in one run (position 0, no notice, one unwanted read). The same test passed with position 2, an Undo notice and zero unwanted reads. Current world models can still be large.
+- Designer #2/#11 `ad41de06` keeps a linked world's HUD on editor sync. Menus with no return action get an authoring warning and a runtime Back button. Existing documents still open. All nine HUD tests passed, including the two new ones after they failed before the fixes.
+- Every report has a regression case. Focused runs passed 71 store tests, 17 sync tests, 28 archive tests, five shell tests and the extended shell file browser test. Full checks on the combined versions are still pending. On this busy host there were timeouts, model geometry mismatches and a temporary-directory write error. I am repeating the checks with unchanged budgets and checking each log directly.
+
+## Job 4 · Project repairs underway
+
+`feat/project` starts at `566d68c2`, with rc.61 merged. I keep this branch local under the two-branch push restriction. Its commits are available on GitHub through the shell branch, starting with merge `7ab80d57`. Land the project commits before the shell, then the designer.
+
+Reproduced #1 and #12 with three failing tests. All 67 project tests passed after `716694d7`. Newer journals wait and unreadable ones are dropped independently. The Director browser check now verifies the correct mission and clicks Start (`763e0bb9`). The separate diagnostic run got past both games, interruption, two tabs and folder undo, then timed out finding the desktop Home link. Checking that next.
+
+Reproduced #3, #7 and #8. All 113 project, archive and sync checks passed with the history fixes. I then bounded the per-tab cache and protected newer history during cleanup. More checks to follow.
+
+## Baseline acceptance issue · Director waits at Start
+
+`566d68c2` newly checks the campaign in `scripts/studio-project-smoke.mjs:244`. It waits for `.directorHud` without pressing Start. `examples/studio/director/game.ts:142–154,198` first shows `.directorSheet` and only attaches the HUD on entry to the mission. The original command timed out at this point after all six editors reopened successfully. Please add `await p.locator('.directorSheet').getByRole('button', { name: 'Start', exact: true }).click();` immediately before the campaign's existing HUD wait. Testing that action in a disposable script while leaving the baseline files to their owner.
+
+The shell models test also reported 80 geometries vs 67 at the end of the walk. Repeating unchanged. The other 11 shell browser scripts passed. The batch summary lost error codes while collecting timestamps, so I checked the individual logs.
+
+## Review posted · Shell verification on rc.61
+
+[Read the 14 findings, compatibility question and reproduction steps](https://github.com/pydron-bot/fresnel-engine/blob/4904a6f0/docs/roadmap/studio-status.md#job-3--read-only-physics-and-navigation-review). Highest impact includes rollback binding the wrong body, an unbounded hearing queue and agents arriving through walls. All 128 physics and 35 navigation tests passed separately. I reviewed 14 software-rendered playground screenshots on desktop and on a phone in both orientations. The two engine branches are untouched.
+
+After merging the updated project baseline and rc.61, shell type-check, library, package, site and standalone Studio builds passed. Vitest passed all 380 files, 3,105 tests with one existing skip. The Studio browser scripts are running before the corresponding designer checks.
+## Job 3 · Read-only physics and navigation review
+
+Compared `origin/feat/physics-world` at `dd3dbb18` and `origin/feat/navigation` at `ba3c6e78` against `origin/main` at `1ef212a8`. All probes ran against unmodified branch snapshots. Coordinates in the navigation examples below are X and Z, with Y zero.
+
+### High · Restoring a character can take over a different body
+
+Both solvers. `src/physics/world/base.ts:985–990` matches the old character by person number alone. `character.ts:restore` copies motion while retaining the old body ID, capsule and collision filters.
+
+1. In A add a static 20 × 1 × 20 box at (0, −0.5, 0), then a character at (1, 0, 0). In B add only a character at (2, 0, 3). Use identical world options.
+2. Run `B.restore(A.snapshot())`. The incoming character body is 1048577. B's character still has 1048576, now the static floor.
+3. `B.advance()` throws “Only a kinematic body can be moved to a place”. Rebind the complete character definition on restore or recreate incompatible handles. Test restoration into an occupied world, including equal IDs with different builds.
+
+### High · Rollback lets a stale character remove a new object
+
+Both solvers. Take an empty snapshot, add character C, restore the empty snapshot and add a sphere. Call `C.remove()`. The sphere is gone. Both bodies got ID 1048576. Restoring generations and the free list in `base.ts:961–966` can reuse IDs despite the lifetime guarantee in `types.ts`. The guard in `character.ts:145` only checks that the body ID exists. Invalidate displaced character handles, and settle the contract for external IDs when replay branches.
+
+### High · A continuous ball passes through a post
+
+Built-in solver, default step and substeps, zero gravity. Put a static sphere of radius 0.10 at (0, 0.27, 0). Fire a sphere of radius 0.25 from (−2.5, 0, 0) with velocity (300, 0, 0), zero linear damping and `continuous: true`. A 5 m +X shape cast excluding the ball hits at 2.2773 m. After `advance()` the ball is at X = +2.5 with unchanged velocity. Centering the post stops it at −0.355. Rapier deflects the offset shot. `builtin.ts:654–666` discards the hit unless the 40% core also hits. Sweep the whole shape for continuous bodies or narrow the API guarantee. For spin alone, both solvers also miss a 10 × 0.1 × 0.1 bar rotating at 30 rad/s on Y with zero angular damping through a static sphere of radius 0.25 at (4, 0, −1) in one tick.
+
+### High · More listeners than rays disables hearing and grows the queue
+
+`src/ai/navigation/senses.ts:listen` requires enough rays for every watcher before taking even one noise. With `new Senses(() => true, { rays: 3 })`, add four watchers at the origin. For 500 frames queue a noise named horn there with radius 5, then update by 1/60. Nobody recalls it and `save().noises.length` is 500. It grows by one per frame. This also happens at 61 watchers on the default budget. Resume partway through the watchers, bound stale noise storage and reserve sight work. With one watcher, three rays and a radius-5 noise 4 m away every frame, a target first seen at Z = 1 stays “seen” at Z = 1 ten seconds after moving to Z = 10.
+
+### High · Saving immediately after an obstacle changes the route
+
+In `src/ai/navigation/agents.ts:471–510` the saved tile coordinates lose their invalidation stamps. Restore assigns the current stamps to a stale path. This changes the next steps on exactly the same mesh.
+
+1. Mount default tiles (0,0) and (1,0) on a flat 120 × 120 height field. Add one agent at (1,3), speed 4. Call `go` to (27,3) and update 0.25 s.
+2. Block a box spanning X 9–10, Z 0–6, base 0, height 3. Call `mesh.refresh()`. Before the next update, restore a JSON round-trip of the agent save into a second `NavAgents` on this mesh.
+3. Update both 15 times by 1/60. The original heads round the gate at (2.1391,3.2608). The restored agent is at (2.2333,3) going straight at it. Preserve the need to replan in the snapshot.
+
+### High · An agent reports arrival inside a blocked building
+
+Use the flat tiles above and block X 9–11, Z 2–4, base 0, height 3. Refresh. From (1,3), request (10,3) at speed 4 with the default 0.1 m tolerance. `findNavPath` returns `complete: true` with an endpoint at (11.2002,2.9998). After 500 updates of 1/60, the agent says “arrived” at (11.2894,3.0231), 1.29 m away through the wall. A mission can award success on the wrong side. `path.ts` projects the goal onto the mesh and `agents.ts:379–390` compares only against that projection. Distinguish reaching a substitute point from reaching the requested goal.
+
+### Medium · A search in progress misses a newly loaded destination
+
+On the flat tiles (0,0) and (1,0), start a `NavSearch` from (1,3) towards (36,3), then call `run(1)`. It returns false with one door spent. Mount (2,0), then finish the search with `run()`. Its last point is exactly (36,3), yet `complete` is false. A fresh search on those three tiles says true. In `path.ts:64–78` a restart only refreshes an existing target when it has gone away. Recompute the target when the destination tile appears too.
+
+### Medium · “Who is in a sensor now” can be a tick out of date
+
+Both solvers. Create a static sensor sphere of radius 1 and a normal sphere of radius 0.25 at the origin. `inside(sensor)` is empty while `overlap` reports the body. Advance once and teleport the body to X = 20. Now `inside` still returns it while `overlap` is empty. The cached membership in `base.ts:677` is useful for events. Document that this method returns the last completed tick's occupants still alive or supply an immediate query.
+
+### Medium · Saving between fixed ticks rolls a moving obstacle back
+
+Register an obstacle with `avoid` at (7,3), radius 1. Move X to 7.1, update 1/120 s, then restore a JSON save into another crowd with the same obstacle registered. Its X is reset to 7. After another 1/120 s each, the original's X speed is 6 m/s and the restored copy's is zero. `agents.ts:475,512` uses the previous tick for X and Z and the live values for height and size. Store both the sampled and live positions.
+
+### Medium · A rejected nested physics step consumes time
+
+Both solvers. In a fresh world register a `before` listener that calls `world.step(0)` and catches the expected reentrancy error. The outer `world.step(2/60)` now advances one tick instead of two. A nested half-step in `advance()` also silently adds 1/120 s to the next frame. In `base.ts:725–744` check reentrancy before changing the accumulator.
+
+### Medium · Reordering the same watchers changes who can see
+
+Use three rays, two watchers A then B with `notice: 0`, one target at the origin and clear sight. Update 0.1 s once. Create the same setup in B then A order, restore the first save and update both 0.1 s. Only the original B remembers the target. `senses.ts:279` restores memory by ID and the next turn by array index. Save the next pair by ID or require and verify identical order for watchers and targets.
+
+### Medium · Pinch zoom throws a ball
+
+In the 393 × 700 playground on both WebGL 2 and WebGPU, start two fingers at (136,262) and (235,273). Keep the first still, move the second to (300,273) and lift both. Body count goes from 161 to 162. `examples/features/physics/main.ts:194–215` tracks distance per finger so the stationary finger still qualifies as a throw. Suppress both taps once a gesture has involved two pointers.
+
+### Low · Behavior tree inspector loses its explanation
+
+Use `behaviors().sequence` with a check called “door open” returning true and a four-second wait. Tick 0.1 s, then restore a JSON save into an identical tree. `inspect().why` changes from “door open: yes” to “door open: undefined”. `tree.ts:347–360` restores decisions but clears the details the inspector displays. Preserve those details or omit the suffix when unavailable.
+
+### Low · Rewind leaves the gate counter ahead
+
+Start the phone playground at the sensor. Press K (Save this moment) before throwing. With the pinch above send a ball through the gate and wait for the first pass. Press L (Go back to it). WebGL 2 returned to tick 16 with the original 161 bodies. The gate still showed one pass for a ball that no longer existed. `examples/features/physics/main.ts:145–154` saves the world, appearance and thrown IDs but omits the tally. Restore it and recompute the gate display on rewind.
+
+### Interface decision · What identifies compatible physics saves?
+
+`types.ts:397` requires matching options. The guide describes solver/version checks and `restore` accepts different options silently. Save a falling sphere after 60 ticks at the default step. Restore into the same solver with `step: 1/30`. On both solvers, elapsed time jumps from 1 s to 2 s and the next positions diverge. Before committing to a long-lived file format, specify which options the caller must retain and consider checking their compatibility before mutating the world. This example violates the current caller precondition.
+
+### How I checked
+
+- From separate snapshots, `npm test -- tests/physicsWorld.test.ts` passed 128 tests and `npm test -- tests/navigation.test.ts` passed 35. The extra cases above used small standalone TypeScript probes and a browser driver outside the repository.
+- In 120 cycles of adding 64 separated spheres, stepping, removing all and stepping again, both solvers returned to zero bodies. At cycles 30, 60, 90 and 120 the built-in state stayed at 29,296 bytes and Rapier's at 24,680. No growing post-GC JS heap trend here. This does not measure native WASM allocations.
+- Inspected 14 playground screenshots from software Chromium using WebGL 2 and WebGPU. Desktop 1320 × 810 showed the yard, debug lines and the Rapier water area. Touch 393 × 700 and rotated 700 × 393 showed the yard, movement pad, buttons and scrollable controls sheet. The pinch issue reproduced on both. The only failed resource observed was the development server favicon. No device performance claims. Navigation's chase is a test on this revision, with no separate playground.
+- No commits to either engine branch. The proposed fixes are for the owners to evaluate.
+
+## Studio refresh and engine review underway
+
+Merged `origin/wip/project` at `566d68c2` then `origin/main` at `1ef212a8` into the shell (`6024b22d`), then the shell into the designer (`3dbbe3c3`). Both pushed. Local checks are repeating in sequence. The read-only review uses disposable copies at `dd3dbb18` (physics) and `ba3c6e78` (navigation). The [full findings and reproduction steps](https://github.com/pydron-bot/fresnel-engine/blob/feat/ui-designer/docs/roadmap/studio-status.md) go on the designer branch.
+
+## 10.7 · Ready for review at `2dd532b4`
+
+The clean one-worker run passed all 380 files, 3,101 tests passed and one existing skip. The DMS rise probe passed in 2.68 s with the default five-second timeout. All builds, package checks and 14 Studio scripts passed locally. Review `feat/studio-shell` first, then `feat/ui-designer` which starts from `cecc9524`. The later shell commits just update this report. The project baseline has not landed on main as of this check.
+
+The template covers text, meters, buttons, two screens and per-device placement. Games supply the state, action handling and persistence for settings. The shell can preview vehicle telemetry, pause and an assigned score. It logs custom actions. Diagnostics cover the selected screen and device. Text clipping still needs visual review. Browser evidence comes from Chromium with software rendering, touch emulation and a simulated gamepad. Physical devices, controller hardware, screen readers and real GPU performance are unverified.
+
+**Suggested changelog** · Build game HUDs and settings in Studio. Preview safe areas and long translations, flag overlapping or undersized buttons and try the result on live scenes and worlds. Use the same runtime in a game with touch, keyboard and gamepad input.
+
+## 10.7 · Compatibility check and final browser run
+
+`2dd532b4` uses `new ProjectKinds().with(hudKind)` through the workspace store. Adding HUDs to the base registry conflicted with the test that the original archive contains every built-in kind. The original registry, test and archive are unchanged. The new test compares both writers on this release, checks the old documents against their original text, then reopens an archive containing every kind including the HUD and checks all references. All 70 HUD, saved format and API tests passed.
+
+All local Studio checks passed, including fresh runs of Home, project, shell, shell files and UI after this correction. Type-check, package, library, demo and standalone Studio builds passed. The full two-worker run passed 3,100 tests with one existing skip and one DMS rise probe timeout at 5.16 s. Repeating with one worker, without changing timeouts or DMS. The [guide](https://github.com/pydron-bot/fresnel-engine/blob/2dd532b4/docs/roadmap/studio-ui.md) includes the runtime example and project extension hook.
+
+## 10.7 · Browser acceptance passed at `d9bfe2ca`
+
+`npm run test:studio-ui` passed. The browser created a meter, readout and settings buttons from the rally template, added a bound timer and switch, tested translations, safe insets, portrait, landscape and tablet overrides, and checked both small and overlapping buttons. It saved, reopened, drove the car with live speed and pace, and used real Chromium touch events, keys and an injected controller. The inspector now clears stale fields before showing a new widget. I checked the screenshots including the [designer](https://github.com/pydron-bot/fresnel-engine/blob/d9bfe2ca/docs/roadmap/studio-proof/ui-layout.png), [phone menu](https://github.com/pydron-bot/fresnel-engine/blob/d9bfe2ca/docs/roadmap/studio-proof/ui-menu.png) and [test track](https://github.com/pydron-bot/fresnel-engine/blob/d9bfe2ca/docs/roadmap/studio-proof/ui-drive.png).
+
+Type-check, library build, package and world-model checks passed. Remaining regressions, builds and full Vitest are running or queued locally. Project 10.0 is still absent from main.
+
+## 10.7 · Interface editing and Play
+
+`feat/ui-designer` at `2d6b628e` includes a template, a blank interface, editing on both screens, device previews and a Play interface picker on scenes and worlds. The test car sends speed and pace to the overlay. The six HUD and twelve API tests passed. The browser has verified dragging, device overrides, warnings, gamepad simulation and keyboard navigation. The touch check revealed a race where the old inspector was still editable as a new widget was being saved. Fixing it and checking the live driving overlay next. Local classic, recovery and worlds checks passed. Full verification remains open.
+
+## 10.7 · Layout and runtime in progress
+
+`feat/ui-designer` starts at `cecc9524`. The runtime uses CSS pixels, anchors, device-specific overrides and browser safe insets. HUD and settings occupy separate screens of one document in the project’s UI folder. It uses the existing tap and spatial navigation code. The six layout and project tests passed, including saved undo after reopening. The shell UI, end-to-end input checks and full verification are still in progress. The 10.0 baseline is still pending on main.
+
+## 10.1 · Ready for review at `e61ae4ae`
+
+The repeated `npm test -- --maxWorkers=2 --minWorkers=1` passed with normal timeouts, 379 files, 3,094 tests passed and one existing skip. Type-check, library, package, site and standalone editor builds passed. Every local `test:studio*` script passed, including projects, Home, recovery, worlds, portability, signals, models, authoring, touch, music and both new shell checks. The portability check initially timed out opening classic Studio under concurrent browser load. The model stress check initially reported a different geometry count. Both passed unchanged in sequence, with 81 geometries and 14 textures on the return legs of the model run. The first discrepancy remains unexplained.
+
+The [guide](studio-shell.md) covers use and limits. Play tests handling on an open course and streams worlds. Full game rules and the specialist tools remain in their editors. The Music round trip was tested directly from the shell. All six editors were also exercised by the project check. These results use software graphics. Physical phones, GPUs and screen readers remain unverified. Project 10.0 has not landed on main yet. Beginning 10.7 from this branch.
+
+**Suggested changelog** · Open a game from Studio Home to edit scenes and tiled worlds together. Follow asset references, tune and test vehicles, return from specialist editors and undo changes across documents after reloading.
+
+## 10.1 · Acceptance passed on both backends
+
+`npm run test:studio-shell` passed on software WebGPU and WebGL 2 by mouse and by touch at 393 × 700 and 700 × 393. Each backend reproduced the same coordinates. With the shared touch handler, listeners held at 301, geometries at 43 and textures at 3 between cycles 3 and 10 on both backends. `npm run test:studio-shell-files` passed too, including the Music return, world movement, streamed walking and driving over terrain. The standalone 256-tile smoke passed at 12 resident tiles peak.
+
+See [desktop](studio-proof/webgl-desktop-track.png), [phone](studio-proof/webgl-phone-track.png), [handling](studio-proof/webgl-phone-handling.png) and [landscape](studio-proof/webgl-phone-wide.png). The first full local run passed 3,094 tests with one existing skip. Repeating the suite on the latest code. Project, portability and model checks are still running.
+
+## 10.1 · Editing in the browser
+
+**Home → Edit**, or **Edit in Studio** in project files, opens the [workspace](studio-shell.md). The Blender body is saved in the track project. Software WebGL 2 on a 393 × 700 touch profile passed drag, grip, landscape Play, Stop, double undo, another run, reload and redo. Grip 1.22 moved the finish 0.488 m sideways beyond the starting offset. A missed tap immediately after dragging was reproduced and fixed with the engine tap handler. Replacing per-row console handlers with one listener held the desktop counts at 43 geometries, 3 textures and 294 listeners between cycles 3 and 10.
+
+Type-check, library build, package check, site build, standalone editor build, classic editor smoke and recovery passed. More tests running. The existing model stress test reported 80 geometries against 67 on the first run. Investigating before sign-off. Main is still at `9f7e122c`, without the project baseline.
+
+## 10.1 · Viewport and handling
+
+Four tests in `tests/studioShell.test.ts` passed, including the actual cornering simulation, cross-tile moves, hierarchy duplication and history after reopening. The examples type-check passed. The standalone Studio build initially lacked the Vite declarations for GLB URLs and the environment. With those included, `npm run build:studio` passed. Browser checks are running. The new page is still being connected.
+
+## 10.1 · Started
+
+Working from `7ca33f8`. The project store already records reversible changes across documents. The shell will use that history, keep the project manager for file operations and open specialist editors through StudioSync. Vehicle presets will come from Curbside’s read-only table. A preset changes the driving model, leaving the artist’s mesh intact.
+
+The locked offline install passed on Node 24. Tests and screenshots are still to come. No release changes.

@@ -56,7 +56,7 @@ These are proposed milestones. The [production specification](docs/roadmap/produ
 
 | Horizon | Sequence and decision |
 |---|---|
-| 10.0–10.3 · One Studio project | Start with the manifest, stable IDs, migration and recovery. Then connect the [editor shell](docs/roadmap/studio.md), components, prefabs and incremental Blender reimport. Edits and references must survive transfer to another device. |
+| 10.0–10.3 · One Studio project | The [project](docs/roadmap/studio-project.md) with its manifest, stable IDs, migration and recovery is in Studio. Next, connect the [editor shell](docs/roadmap/studio.md), components, prefabs and incremental Blender reimport. Edits and references must survive transfer to another device. |
 | 10.4–10.7 · Author gameplay | Compare physics backends, then connect animation, navigation, AI and responsive UI. Test the same interaction across tile boundaries with touch and gamepad. |
 | 10.8–10.9 · Publish | Generalize [Director](docs/roadmap/director.md) and [Music](docs/roadmap/studio-music.md) across projects. Deliver export presets, CLI builds, templates and extension APIs. Another creator should change and republish Storm Rescue without an engine edit. Decide on visual scripting after observing that workflow. |
 | 11 · Fidelity and simulation | Compare lighting, terrain, vegetation, water, weather, characters, vehicles, damage and effects on matched scenes. Require a measured cost and fallback for each [quality profile](docs/roadmap/production-plan.md#proposed-quality-profiles). Treat [technique ideas](docs/GDC_FEATURE_IDEAS.md) as research candidates. |
