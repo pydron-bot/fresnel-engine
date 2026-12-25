@@ -38,7 +38,7 @@ import { fillHomeScreen } from './homeScreen';
 
 const MIST_ID = 'crossing-mist';
 /** URL settings for one map only (a debug look-at, a fixed hour or weather): not carried to the next. */
-const PER_MAP_PARAMS = ['look', 'hour', 'rain', 'afterhours'];
+const PER_MAP_PARAMS = ['mission', 'look', 'hour', 'rain', 'afterhours'];
 /** The service worker's state on `<html>` outlives every session. */
 const KEEP_ATTRS = ['data-offline', 'data-update'];
 

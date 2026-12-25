@@ -305,7 +305,10 @@ export interface GamePipelineOptions {
    * is then the composite's gain as is, and {@link GamePipeline.setBloomThreshold} sets the threshold (uniforms).
    */
   bloomThreshold?: boolean;
-  /** Optional single screen-space deferred light pass run before bloom when depth & normal pre-pass buffers exist. */
+  /**
+   * Lights worked out once for the whole picture, on a tier with the normals pre-pass (`PostOutputOptions.deferredLight`).
+   * Asked again whenever the post chain is built: return null where the materials have those lights themselves.
+   */
   deferredLightNode?: PostOutputOptions['deferredLight'];
   /** World description for height-aware effects (froxel fog ground, water). Default: a flat, dry world. */
   world?: WorldQuery;

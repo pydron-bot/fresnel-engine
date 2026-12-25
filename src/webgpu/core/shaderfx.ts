@@ -109,6 +109,8 @@ export interface FeatureSet {
   add(feature: Feature): void;
   remove(id: string): void;
   has(id: string): boolean;
+  /** Build the slots again from the same features: one of them now writes other code. */
+  refresh(): void;
   ids(): string[];
   /** Which slots each feature fills, in order: `[['grass-wind', ['position']], …]`. */
   slots(): [string, Slot[]][];
@@ -177,6 +179,7 @@ export function fx(material: THREE.NodeMaterial): FeatureSet {
       if (i >= 0) { list.splice(i, 1); rebuild(); }
     },
     has: (id) => list.some((x) => x.id === id),
+    refresh: rebuild,
     ids: () => list.map((x) => x.id),
     slots: () => list.map((f) => [f.id, Object.keys(f.slots) as Slot[]]),
     features: () => list.slice(),

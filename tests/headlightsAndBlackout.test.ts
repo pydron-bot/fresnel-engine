@@ -167,6 +167,8 @@ describe('LightsOutController', () => {
     let vanReleased = 0;
     let rewardCash = 0;
     let rewardScore = 0;
+    let vanFree = true;
+    const failed: string[] = [];
     const grid = new PowerGridController({
       syncWorld: false,
       areas: CITY_SUBSTATIONS.map((s) => ({
@@ -181,10 +183,10 @@ describe('LightsOutController', () => {
       setBlackoutAudio: (on) => { blackoutAudio = on; },
       onCall: vi.fn(),
       onToast: vi.fn(),
-      onObjective: vi.fn(),
+      onFailed: (why) => { failed.push(why); },
       onReward: (c, s) => { rewardCash = c; rewardScore = s; },
-      onSpawnCrewVan: () => ({ ok: true, x: 185, z: 165 }),
-      onStepCrewVan: () => ({ x: 185, z: 165, hp: vanHp, stopped: vanHp <= 0, escaped: false }),
+      onSpawnCrewVan: () => vanFree,
+      onStepCrewVan: () => ({ x: 185, z: 165, hp: vanHp, stopped: vanHp <= 0 }),
       onReleaseCrewVan: () => { vanReleased++; },
     });
     return {
@@ -193,6 +195,8 @@ describe('LightsOutController', () => {
       getBlackoutAudio: () => blackoutAudio,
       setVanHp: (v: number) => { vanHp = v; },
       getVanReleased: () => vanReleased,
+      noVan: () => { vanFree = false; },
+      failed,
       getReward: () => ({ cash: rewardCash, score: rewardScore }),
     };
   }
@@ -242,6 +246,36 @@ describe('LightsOutController', () => {
     h.ctrl.retry();
     expect(h.ctrl.phase).toBe('restore');
     expect(h.getBlackoutAudio()).toBe(true);
+  });
+
+  it('runs out of time in the chase, and starts over with the van next time', () => {
+    const h = makeHarness();
+    h.ctrl.start();
+    for (let i = 0; i < 90; i++) h.ctrl.step(0.2, 0, 0);
+    expect(h.ctrl.snapshot().goal).toBe('Find the van without lights');
+    for (let i = 0; i < 700 && h.ctrl.active; i++) h.ctrl.step(0.2, 0, 0);
+    expect(h.failed).toEqual(['The van got away']);
+    expect(h.ctrl.lastExit).toBe('failed');
+    expect(h.getHour()).toBe(14.5);
+    expect(h.grid.isBlackout).toBe(false);
+    h.ctrl.retry();
+    expect(h.ctrl.phase).toBe('failing');
+  });
+
+  it('goes on to the substations when the town has no van to give', () => {
+    const h = makeHarness();
+    h.noVan();
+    h.ctrl.start();
+    for (let i = 0; i < 90; i++) h.ctrl.step(0.2, 0, 0);
+    expect(h.ctrl.phase).toBe('restore');
+    expect(h.ctrl.snapshot().target).toMatchObject({ id: CITY_SUBSTATIONS[0].id });
+  });
+
+  it('leaves everything alone when it ends without being on', () => {
+    const h = makeHarness();
+    h.ctrl.cleanup('mapChange');
+    expect(h.ctrl.lastExit).toBeNull();
+    expect(h.getVanReleased()).toBe(0);
   });
 
   it.each<LightsOutExit>(['passed', 'failed', 'left', 'arrested', 'wasted', 'mapChange', 'reload'])(

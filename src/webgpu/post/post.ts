@@ -125,7 +125,11 @@ export interface Post {
 export interface PostOutputOptions {
   toneMap?: ((hdr: any) => any) | null; // eslint-disable-line @typescript-eslint/no-explicit-any
   bloomThreshold?: boolean;
-  /** Optional half-res deferred light pass returning `vec4(beamRGB, wetSpecScalar)`, composited inline with zero register bloat on main passes. */
+  /**
+   * Lights worked out once for the whole picture, at half size, instead of in every material: given the normals
+   * pre-pass's depth and normals and the camera, `vec4(light, shine)`. The light falls on the surface's colour, guessed
+   * from the picture; the shine is added as it is. Not on a tier without that pre-pass, nor when it returns null.
+   */
   deferredLight?: ((depthTex: any, normalTex: any, uProjInv: any, uCamWorld: any, uCamPos: any) => any) | null; // eslint-disable-line @typescript-eslint/no-explicit-any
 }
 
@@ -224,6 +228,7 @@ function withoutClear<T>(node: T): T {
   return node;
 }
 
+/** {@link PostOutputOptions.deferredLight}, drawn at half the picture's size each frame. */
 class HalfResLightNode extends THREE.TempNode {
   static get type(): string { return 'HalfResLightNode'; }
   private readonly rt: THREE.RenderTarget;
@@ -233,7 +238,7 @@ class HalfResLightNode extends THREE.TempNode {
   private lastH = 0;
   private built = false;
 
-  constructor(private readonly buildNode: () => N) {
+  constructor(private readonly light: N) {
     super('vec4');
     this.rt = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
     this.rt.texture.minFilter = this.rt.texture.magFilter = THREE.LinearFilter;
@@ -265,7 +270,7 @@ class HalfResLightNode extends THREE.TempNode {
     if (!this.built) {
       this.built = true;
       this.mat.contextNode = context((builder as N).getSharedContext());
-      this.mat.fragmentNode = this.buildNode();
+      this.mat.fragmentNode = this.light;
       this.mat.needsUpdate = true;
     }
     return texture(this.rt.texture, screenUV);
@@ -1754,14 +1759,16 @@ export function buildPost(
     color = energyBloomNode as unknown as N;
   }
 
-  // ---- Optional half-res deferred screen-space light pass after bloom: zero register bloat on scenePass AND output pass!
-  if (outputOpts.deferredLight && final && flatPreDepth && flatPreNormal) {
-    const deferredBuild = outputOpts.deferredLight;
-    const hlNode = own(new HalfResLightNode(() => deferredBuild(flatPreDepth, flatPreNormal, uProjInv, uCamWorld, uCamPos)));
-    const hl = (hlNode as N).toVar();
-    const baseCol = vec4(color).toVar();
-    const albedoEst = clamp(baseCol.rgb.mul(2.4).add(vec3(0.12)), vec3(0.12), vec3(1.15));
-    color = vec4(baseCol.rgb.add(albedoEst.mul(hl.rgb)).add(vec3(0.95, 0.92, 0.86).mul(hl.a)), baseCol.a);
+  // ---- The game's own lights (`deferredLight`), after bloom: they don't bloom, and neither pass grows by their code.
+  const light = final && flatPreDepth && flatPreNormal ? outputOpts.deferredLight?.(flatPreDepth, flatPreNormal, uProjInv, uCamWorld, uCamPos) : null;
+  if (light) {
+    const hl = (own(new HalfResLightNode(light)) as N).toVar();
+    const lit = vec4(color).toVar();
+    // What the picture shows of the surface's colour: its hue, held back where there is little to see it by.
+    const most = max(max(lit.r, lit.g), lit.b).toVar();
+    const hue = mix(vec3(1), lit.rgb.div(most.add(0.01)), 0.6);
+    const albedo = hue.mul(clamp(most.mul(2.4).add(0.14), 0.14, 1.15));
+    color = vec4(lit.rgb.add(albedo.mul(hl.rgb)).add(vec3(0.95, 0.92, 0.86).mul(hl.a)), lit.a);
   }
 
   // ---- H3: Software VRS (Drobot Weber-Fechner contrast & depth-edge rate classifier + edge-aware reconstruction)
