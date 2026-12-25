@@ -29,9 +29,9 @@ export default defineConfig({
           { src: './icons/icon-maskable.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
         screenshots: [
-          { src: './screenshots/harbour.jpg', sizes: '1280x720', type: 'image/jpeg', form_factor: 'wide', label: 'Leaving Skarv harbour' },
+          { src: './screenshots/alongside.jpg', sizes: '1280x720', type: 'image/jpeg', form_factor: 'wide', label: 'Taking Ida aboard' },
           { src: './screenshots/storm.jpg', sizes: '1280x720', type: 'image/jpeg', form_factor: 'wide', label: 'Out in the storm' },
-          { src: './screenshots/phone-harbour.jpg', sizes: '1280x590', type: 'image/jpeg', form_factor: 'narrow', label: 'Leaving Skarv harbour' },
+          { src: './screenshots/phone-alongside.jpg', sizes: '1280x590', type: 'image/jpeg', form_factor: 'narrow', label: 'Taking Ida aboard' },
           { src: './screenshots/phone-storm.jpg', sizes: '1280x590', type: 'image/jpeg', form_factor: 'narrow', label: 'Out in the storm' },
         ],
       },

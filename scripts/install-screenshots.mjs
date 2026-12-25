@@ -63,7 +63,7 @@ const GAMES = {
       await page.click('#start');
       await page.waitForFunction(() => window.stormRescue.state.mode === 'play');
       await advance(26, true);
-      await shot('harbour');
+      await shot('alongside');
       const until = async (panel, stage) => {
         for (let i = 0; i < 90; i++) {
           if (await page.evaluate(([p, s]) => window.stormRescue.state.panel === p || window.stormRescue.state.stage === s, [panel, stage])) return;
