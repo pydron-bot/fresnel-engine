@@ -106,6 +106,9 @@ export function* islandLookSteps(map: CityMapFile, opts: IslandLookOptions = {})
 
   // The ground (`islandGround.ts`) on every map: land (the City's: its yards), sand, the sea or a lake, the country's grounds.
   const ground = yield* islandGroundSteps(map, graph, opts.tier ?? 'high', ao, opts.made?.field, opts.lift);
+  // After the opaque buildings, cars, kerbs and trees (0), so early-Z skips hidden ground pixels, and after the paving
+  // (0.15), which writes depth; still before the highway verge (0.5).
+  ground.mesh.renderOrder = 0.2;
   group.add(ground.mesh);
   disposables.push(ground);
   yield 'the ground';
@@ -132,8 +135,9 @@ export function* islandLookSteps(map: CityMapFile, opts: IslandLookOptions = {})
     land.polygonOffset = true;
     land.polygonOffsetUnits = 40;
   }
-  // After the ground (it writes no depth: each layer paints over the last, all over the ground).
-  paving.renderOrder = 1;
+  // Top-down layers with depth writes (islandPaving.ts) after buildings/cars/trees (0) and before the ground (0.2),
+  // so early-Z skips both paving layers underneath and the ground underneath roads and sidewalks.
+  paving.renderOrder = 0.15;
   group.add(paving);
   disposables.push(geo, ...mats);
   yield 'the paving: its materials';
