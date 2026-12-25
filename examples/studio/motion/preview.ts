@@ -13,7 +13,7 @@ import {
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { person } from './actor';
 import { button, make } from '../project/sheet';
-import { motions, type Layer, type Link, type MotionFile } from './document';
+import { stance, motions, type Layer, type Link, type MotionFile } from './document';
 
 /** Pause, orbit or scrub. Seeking restores the same pose and replays fixed ticks up to the selected time. */
 export function preview(root: HTMLElement) {
@@ -50,7 +50,7 @@ export function preview(root: HTMLElement) {
   rim.position.set(-2, 3, -4);
   const floor = new GridHelper(18, 36, 0x5c8894, 0x324855);
   const chair = new Mesh(new BoxGeometry(1.38, 0.09, 0.48), new MeshStandardMaterial({ color: 0xa1724f }));
-  chair.position.set(0, 0.425, 0);
+  chair.position.set(0, 0.425, -stance);
   scene.add(key, rim, new HemisphereLight(0xe4faff, 0x988994, 1.55), floor, chair);
   const renderer = new WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(1.5, devicePixelRatio));

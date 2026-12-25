@@ -96,7 +96,13 @@ export async function editMotion(project: GameProject, id?: string) {
   dialog.append(top, stage, side);
   document.body.append(dialog);
   dialog.showModal();
-  const live = preview(stage);
+  let live: ReturnType<typeof preview>;
+  try {
+    live = preview(stage);
+  } catch (e) {
+    dialog.remove();
+    throw e;
+  }
   function fault(e: unknown) {
     error.textContent = e instanceof Error ? e.message : String(e);
   }

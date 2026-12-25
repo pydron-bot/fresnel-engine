@@ -1,7 +1,7 @@
 import { Vector3, type Object3D, type PerspectiveCamera } from 'three';
 import type { Item } from '../shell/document';
 import { person, restPerson } from './actor';
-import { seatHeight, type MotionFile } from './document';
+import { stance, seatHeight, type MotionFile } from './document';
 
 type Spot = { x: number; y: number; z: number; yaw: number };
 export function seats(items: Item[], object: (id: string) => Object3D | undefined) {
@@ -24,17 +24,21 @@ export function seats(items: Item[], object: (id: string) => Object3D | undefine
 export function walker(file: MotionFile, from: Spot, places: Spot[]) {
   const actor = person(file),
     { body } = actor;
-  body.groundAt = () => from.y;
-  body.place(from);
-  actor.step(0);
+
   let mode: 'free' | 'approach' | 'align' | 'rest' | 'rise' = 'free',
     remaining = 0;
   let seat: Spot | undefined;
   const distance = (spot: Spot) => Math.hypot(spot.x - body.x, spot.z - body.z);
   const nearest = () =>
     places.reduce<Spot | undefined>((a, b) => (!a || distance(a) > distance(b) ? b : a), undefined);
-  const sit = typeof file.params.seated === 'boolean' && file.layers[0].transitions.some(t=>'seated' in t.when);
+  const sit =
+    typeof file.params.seated === 'boolean' && file.layers[0].transitions.some((t) => 'seated' in t.when);
   const speed = typeof file.params.speed === 'number';
+  body.groundAt = () => (mode === 'align' || mode === 'rest' || mode === 'rise' ? seat!.y : from.y);
+  body.place(from);
+  if (sit) actor.set('seated', false);
+  if (speed) actor.set('speed', 0);
+  actor.step(0);
   function action() {
     if (!sit) return '';
     if (mode === 'rest') return remaining > 0 ? 'Sitting…' : 'Get up';
@@ -47,7 +51,8 @@ export function walker(file: MotionFile, from: Spot, places: Spot[]) {
   function align() {
     mode = 'align';
     remaining = 0.56;
-    body.glide(seat!, remaining);
+    const { x, y, z, yaw } = seat!;
+    body.glide({ x: x + Math.sin(yaw) * stance, y, z: z + Math.cos(yaw) * stance, yaw }, remaining);
   }
   function use() {
     if (!sit) return;
@@ -75,9 +80,6 @@ export function walker(file: MotionFile, from: Spot, places: Spot[]) {
       body.feet = false;
       actor.set('seated', true);
     } else if (mode === 'rise' && !remaining) {
-      // The final pose stands in front of the seat. Keep the standing root there.
-      const { x, y, z, yaw } = seat!;
-      body.place({ x: x + Math.sin(yaw) * 0.41, y, z: z + Math.cos(yaw) * 0.41, yaw });
       mode = 'free';
       seat = undefined;
       body.feet = true;
@@ -102,6 +104,9 @@ export function walker(file: MotionFile, from: Spot, places: Spot[]) {
       else {
         body.yaw = Math.atan2(x, z);
         pace = 1.6;
+        // Match the path speed even with a borrowed walk that has no root travel.
+        const fraction = Math.min(1, (pace * dt) / Math.hypot(x, z));
+        body.glide({ x: body.x + x * fraction, z: body.z + z * fraction, yaw: body.yaw }, dt);
       }
     }
     if (speed) actor.set('speed', pace);
@@ -137,7 +142,7 @@ export const cast = {
     const control = document.createElement('button');
     control.type = 'button';
     control.style.cssText =
-      'position:absolute;z-index:5;left:50%;transform:translateX(-50%);bottom:calc(100px + env(safe-area-inset-bottom));background:#0c252ced;color:#a5ffe9;border:1px solid #7edbc9;padding:10px 16px;border-radius:24px;min-height:44px;font:600 15px system-ui;white-space:nowrap';
+      'position:absolute;z-index:5;right:max(14px,env(safe-area-inset-right));bottom:calc(100px + env(safe-area-inset-bottom));background:#0c252ced;color:#a5ffe9;border:1px solid #7edbc9;padding:10px 16px;border-radius:24px;min-height:44px;font:600 15px system-ui;white-space:nowrap';
     control.onclick = lead.use;
     (document.getElementById('pad')?.parentElement ?? document.body).append(control);
     const offset = new Vector3(),

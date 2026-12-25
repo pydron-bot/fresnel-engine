@@ -77,23 +77,24 @@ export function walkingGraph(): MotionFile {
   };
 }
 
-// The origin stays under the seat. The hips move back over the cushion while the feet stay on the path.
+// Keep one standing origin for all four states. The hips ease back while the feet stay on the path.
+export const stance = 0.41;
 function sitClips() {
   const poser = new HumanoidPoser(dims, []);
   function pose(drop: number, lean: number, reach: number): PoseKey {
     const hip = dims.hipY - (dims.hipY - seatHeight - 0.082) * drop;
     return {
-      root: [0, hip - dims.hipY, 0.41 * (1 - drop)],
+      root: [0, hip - dims.hipY, -stance * drop],
       rot: { spine: [lean, 0, 0], chest: [lean * 0.55, 0, 0], head: [-lean, 0, 0] },
       ik: {
-        legL: { target: [0.128, dims.ankle, 0.435], pole: [0.18, 0.1, 1], end: [0, 0, 0] },
-        legR: { target: [-0.128, dims.ankle, 0.462], pole: [-0.18, 0.1, 1], end: [0, 0, 0] },
+        legL: { target: [0.128, dims.ankle, 0.435 - stance], pole: [0.18, 0.1, 1], end: [0, 0, 0] },
+        legR: { target: [-0.128, dims.ankle, 0.462 - stance], pole: [-0.18, 0.1, 1], end: [0, 0, 0] },
         armL: {
-          target: [0.19, hip - 0.06 + 0.18 * drop + 0.07 * reach, 0.48 - 0.2 * drop + 0.18 * reach],
+          target: [0.19, hip - 0.06 + 0.18 * drop + 0.07 * reach, 0.48 - stance - 0.2 * drop + 0.18 * reach],
           pole: [0.62, -0.65, -0.4],
         },
         armR: {
-          target: [-0.19, hip - 0.06 + 0.18 * drop + 0.07 * reach, 0.45 - 0.2 * drop + 0.18 * reach],
+          target: [-0.19, hip - 0.06 + 0.18 * drop + 0.07 * reach, 0.45 - stance - 0.2 * drop + 0.18 * reach],
           pole: [-0.62, -0.65, -0.4],
         },
       },

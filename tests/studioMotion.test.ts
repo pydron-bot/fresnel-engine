@@ -72,6 +72,32 @@ it('reviews without mutation, carries a seat and material through a changed orig
   expect(p.manifest.assets[id].hash).toBe(original);
   expect(p.manifest.documents[setup].hash).toBe(prior);
 });
+it('does not commit a guess when two anonymous slats could take the same seat', async () => {
+  const { p, id, setup } = await project();
+  const old = p.manifest.assets[id].hash;
+  const bytes = bench();
+  // Replace a pair of named parts with two equally plausible unkeyed copies in the GLB JSON chunk.
+  const chunk = new Uint8Array(bytes, 20, new DataView(bytes).getUint32(12, true));
+  const doc = JSON.parse(new TextDecoder().decode(chunk));
+  const index = doc.nodes.findIndex((n: { name: string }) => n.name === 'Middle');
+  const copy = { ...doc.nodes[index], extras: undefined };
+  doc.nodes[index] = { ...copy, name: 'A' };
+  doc.nodes[0] = { ...copy, name: 'B' };
+  const json = new TextEncoder().encode(JSON.stringify(doc));
+  chunk.fill(32);
+  chunk.set(json);
+  const review = await reviewModel(p, id, 'twins.glb', bytes);
+  const [q] = review.review({}).plan!.questions;
+  expect(q.candidates.sort()).toEqual(['A', 'B']);
+  await expect(review.apply({})).rejects.toThrow(/destination/);
+  expect(p.manifest.assets[id].hash).toBe(old);
+  await review.apply({ [q.id]: 'B' });
+  const changed = await p.read<ModelSetup>(setup);
+  expect(changed.set.parts[partOf(changed, 'B')].points?.seat).toBeDefined();
+  await p.undo();
+  expect(p.manifest.assets[id].hash).toBe(old);
+});
+
 it('upgrades a plain GLB only on apply and rejects an outdated review', async () => {
   const { p, id } = await project(false);
   const old = await reviewModel(p, id, 'one.glb', bench(true));
@@ -121,10 +147,28 @@ it('walks to a point, sits level with the bench and stands again at 60 Hz', () =
   const hips = actor.model.getObjectByName('hips')!.getWorldPosition(new Vector3());
   expect(hips.y).toBeCloseTo(0.552, 2);
   expect(hips.z).toBeCloseTo(0, 2);
+  expect(actor.body.z).toBeCloseTo(0.41, 2);
   actor.use();
   run(2);
   expect(actor.animator.state()).toBe('Stride');
   expect(actor.body.z).toBeCloseTo(0.41, 2);
+  actor.dispose();
+});
+it('follows a rotated raised seat even with an in-place clip and holds the same origin through the rise', () => {
+  const graph = walkingGraph();
+  graph.layers[0].states.Stride.motion = 'Idle';
+  const actor = walker(graph, { x: 3, y: 0, z: 1, yaw: 0 }, [{ x: 0, y: 0.12, z: 1, yaw: Math.PI / 2 }]);
+  const keys = new Set<string>();
+  actor.use();
+  for (let i = 0; i < 300; i++) actor.step(1 / 60, keys);
+  expect(actor.action()).toBe('Get up');
+  const hips = actor.model.getObjectByName('hips')!.getWorldPosition(new Vector3());
+  expect(hips.distanceTo(new Vector3(0, 0.672, 1))).toBeLessThan(0.002);
+  actor.use();
+  for (let i = 0; i < 120; i++) {
+    actor.step(1 / 60, keys);
+    expect(actor.body.x).toBeCloseTo(0.41, 3);
+  }
   actor.dispose();
 });
 it('keeps a placed seat prefab and its override through a new GLB, publication and undo', async () => {
