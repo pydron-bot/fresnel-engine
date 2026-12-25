@@ -8,7 +8,7 @@
 import type { PhysicsShape } from '../../physics/world/types';
 import { convexHull } from '../../physics/world/hull';
 import { BuildSteps, hashBytes, type BuildCache } from './buildSteps';
-import { accessorBytes, apply, openGlb, partsOf, readAccessor, viewBytes, type GlbData, type GlbPart } from './glbData';
+import { accessorBytes, apply, materialNames, openGlb, partsOf, readAccessor, reading, viewBytes, type GlbData, type GlbPart } from './glbData';
 import type { CollisionShape, ImportJson, ModelSetup, PartPoint, Point } from './modelSetup';
 
 type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -56,7 +56,7 @@ export interface BuiltModel {
 }
 
 /** Raise a step's number when it gives something else for the same input. The whole model is made anew with any of them. */
-const STEPS = { model: 1, collision: 1, lod: 2, texture: 1 };
+const STEPS = { model: 2, collision: 2, lod: 2, texture: 1 };
 
 const FLOAT = 5126, SHORT = 5122, USHORT = 5123, UINT = 5125, BYTE = 5120, UBYTE = 5121;
 /** Extensions whose own data this builder knows how to carry over. */
@@ -139,7 +139,11 @@ function foreign(g: GlbData): string | null {
   return found && `the extension ${found} is not known here`;
 }
 
-const scaleOf = (p: GlbPart): Point => [0, 1, 2].map((c) => Math.hypot(p.at[c * 4], p.at[c * 4 + 1], p.at[c * 4 + 2])) as Point;
+/** As three.js takes a matrix apart: a mirrored part has its x the other way round. */
+const scaleOf = ({ at: m }: GlbPart): Point => {
+  const det = m[0] * (m[5] * m[10] - m[6] * m[9]) - m[4] * (m[1] * m[10] - m[2] * m[9]) + m[8] * (m[1] * m[6] - m[2] * m[5]);
+  return [0, 1, 2].map((c) => Math.hypot(m[c * 4], m[c * 4 + 1], m[c * 4 + 2]) * (det < 0 && !c ? -1 : 1)) as Point;
+};
 
 /** All corners of a mesh and its triangles as one list. Null when some of it can't be read. */
 function surfaceOf(g: GlbData, mesh: number): { points: Float32Array; indices: Uint32Array } | null {
@@ -213,7 +217,7 @@ const LEAST = 48;
 export async function buildModel(bytes: ArrayBuffer, setup: ModelSetup, options: BuildModelOptions): Promise<BuiltModel> {
   const steps = new BuildSteps(options.cache), { meshopt, textures } = options, sourceHash = await hashBytes(new Uint8Array(bytes));
   const { file: _, source: __, ...matters } = setup;
-  const whole = await steps.run('model', STEPS.model, { steps: STEPS, source: sourceHash, setup: matters, meshopt: !!(setup.build.meshopt && meshopt), textures: (setup.build.textures?.format && textures?.id) ?? null }, () => assemble(bytes, setup, steps, options));
+  const whole = await steps.run('model', STEPS.model, { steps: STEPS, source: sourceHash, setup: matters, meshopt: !!(setup.build.meshopt && meshopt), textures: (setup.build.textures?.format && textures?.id) ?? null }, () => reading(() => assemble(bytes, setup, steps, options)));
   const at = new DataView(whole).getUint32(0, true), told = JSON.parse(new TextDecoder().decode(new Uint8Array(whole, 4, at))) as Pick<BuiltModel, 'extras' | 'triangles' | 'issues'>;
   return { glb: whole.slice(4 + at), ...told, made: steps.made, kept: steps.kept, keys: [...steps.keys] };
 }
@@ -232,8 +236,9 @@ async function assemble(bytes: ArrayBuffer, setup: ModelSetup, steps: BuildSteps
 
   // ---- Materials: the file's, with what was set.
   const named = new Map(Object.entries(setup.materials).filter(([, m]) => !m.gone).map(([id, m]) => [m.name, id]));
+  const names = materialNames(g);
   (doc.materials ?? []).forEach((m: Obj, i: number) => {
-    const id = named.get(String(m.name ?? '').trim().slice(0, 1000) || `Material ${i + 1}`), look = id && set.materials[id];
+    const id = named.get(names[i]), look = id && set.materials[id];
     if (!look) return;
     const p = (m.pbrMetallicRoughness ??= {}), old = p.baseColorFactor ?? [1, 1, 1, 1];
     if (look.color || look.opacity !== undefined) p.baseColorFactor = [...(look.color ?? old.slice(0, 3)), look.opacity ?? old[3]];
@@ -257,6 +262,7 @@ async function assemble(bytes: ArrayBuffer, setup: ModelSetup, steps: BuildSteps
     const n = g.doc.nodes[p.node];
     if (n.skin !== undefined || n.extensions?.EXT_mesh_gpu_instancing) issues.push(`“${p.name}” is bent by bones or drawn many times, so its pivot stays where it is.`);
     else if (slides.has(p.node) || (n.children ?? []).some((c: number) => slides.has(c))) issues.push(`“${p.name}” or something on it slides in an animation, so its pivot stays where it is.`);
+    else if (n.camera !== undefined || n.extensions?.KHR_lights_punctual) issues.push(`“${p.name}” is also a lamp or a camera, so its pivot stays where it is.`);
     else pivots.set(p.node, pivot);
   }
 
@@ -274,7 +280,9 @@ async function assemble(bytes: ArrayBuffer, setup: ModelSetup, steps: BuildSteps
     const scale = scaleOf(p), pivot = pivots.get(p.node) ?? [0, 0, 0], hash = await hashBytes(u8(surface.points)), order = kind === 'mesh' ? await hashBytes(u8(surface.indices)) : '';
     const made = await steps.run('collision', STEPS.collision, { kind, hash, order, scale: scale.map(near), pivot }, async () => {
       const at = surface.points.map((v, i) => (v - pivot[i % 3]) * scale[i % 3]);
-      return new TextEncoder().encode(JSON.stringify(collisionShape(kind, at, surface.indices))).buffer as ArrayBuffer;
+      // Turned inside out by a mirror, triangles have to be wound the other way.
+      const faces = scale[0] < 0 ? surface.indices.map((_, i, all) => all[i - (i % 3) + 2 - (i % 3)]) : surface.indices;
+      return new TextEncoder().encode(JSON.stringify(collisionShape(kind, at, faces))).buffer as ArrayBuffer;
     });
     const shape = JSON.parse(new TextDecoder().decode(made)) as PhysicsShape | null;
     if (shape) collision.push({ part: id, name: p.name, shape });
@@ -317,7 +325,7 @@ async function assemble(bytes: ArrayBuffer, setup: ModelSetup, steps: BuildSteps
       if (n.skin !== undefined) bent.add(p.mesh);
       if (n.extensions?.EXT_mesh_gpu_instancing) many.add(p.mesh);
       if (set.parts[idOf(p)]?.lod === false) full.add(p.mesh);
-      size.set(p.mesh, Math.max(size.get(p.mesh) ?? 0, ...scaleOf(p)));
+      size.set(p.mesh, Math.max(size.get(p.mesh) ?? 0, ...scaleOf(p).map(Math.abs)));
     }
     const meshes: Obj[] = doc.meshes ?? [], count = meshes.length;
     for (let i = 0; i < count; i++) {
@@ -392,6 +400,8 @@ async function assemble(bytes: ArrayBuffer, setup: ModelSetup, steps: BuildSteps
       delete n.mesh;
       delete n.weights;
       n.children = [...(n.children ?? []), shown];
+      // What bends the surface follows it.
+      for (const a of doc.animations ?? []) for (const c of a.channels) if (c.target?.node === p.node && c.target.path === 'weights') c.target.node = shown;
     }
     const far = p.mesh === undefined ? undefined : levels.get(p.mesh);
     if (far) {

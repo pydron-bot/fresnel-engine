@@ -8,13 +8,11 @@
 import { formatVersion, refuseNewer } from '../formatVersion';
 import { parseProjectRef, type ProjectRef } from '../projectManifest';
 import type { ProjectDocumentKind } from '../projectKinds';
-import type { Matrix, Measure } from './glbData';
+import { MODEL_PARTS_LIMIT, MODEL_PATH_LIMIT, type Matrix, type Measure } from './glbData';
 
 export const MODEL_SETUP_KIND = 'model-setup';
 export const MODEL_SETUP_FORMAT = 'fresnel-model-setup-v1';
 const VERSION = 1;
-/** Parts in one model. */
-export const MODEL_PARTS_LIMIT = 5000;
 
 export type ImportJson = null | boolean | number | string | ImportJson[] | { [key: string]: ImportJson };
 export type Point = [number, number, number];
@@ -144,7 +142,7 @@ export function checkModelSetup(value: unknown): asserts value is ModelSetup {
   text(value.file, 'The file');
   if (!isObject(value.parts) || !isObject(value.materials)) return bad('The setup has no list of parts or materials');
   const { parts, materials } = value, set = only(value.set, ['parts', 'materials', 'data'], 'What was set');
-  if (Object.keys(parts).length > MODEL_PARTS_LIMIT) bad(`A model has at most ${MODEL_PARTS_LIMIT} parts`);
+  if (Object.values(parts).filter((p) => !(p as PartRecord | null)?.gone).length > MODEL_PARTS_LIMIT) bad(`A model has at most ${MODEL_PARTS_LIMIT} parts`);
   for (const [id, m] of Object.entries(materials)) {
     if (!ID.test(id)) bad(`“${id.slice(0, 40)}” is not a valid ID`);
     const r = only(m, ['name', 'look', 'gone'], 'A material');
@@ -155,7 +153,7 @@ export function checkModelSetup(value: unknown): asserts value is ModelSetup {
     if (!ID.test(id)) bad(`“${id.slice(0, 40)}” is not a valid ID`);
     const r = only(p, ['name', 'path', 'at', 'key', 'own', 'world', 'materials', 'gone'], 'A part');
     text(r.name, 'A part');
-    text(r.path, 'A part', 20_000);
+    text(r.path, 'A part', MODEL_PATH_LIMIT);
     numbers(r.at, 16, `The place of “${r.name}”`);
     for (const k of ['own', 'world']) if (r[k] !== undefined) checkMeasure(r[k], `The surface of “${r.name}”`);
     if (!Array.isArray(r.materials) || r.materials.some((m) => typeof m !== 'string' || !Object.hasOwn(materials, m))) bad(`“${r.name}” has a material the setup doesn’t know`);

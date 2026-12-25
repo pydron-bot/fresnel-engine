@@ -97,7 +97,7 @@ function tell(plan: ReimportPlan): void {
   const by = { key: 'its ID', path: 'its name', name: 'its name', shape: 'its shape', place: 'its place', answer: 'your answer' };
   for (const p of plan.parts) console.info(`  ${p.name}: ${p.what}${p.was ? `, was “${p.was}”` : ''}${p.by && p.what !== 'back' ? `, known by ${by[p.by]}` : ''}`);
   for (const m of plan.materials) console.info(`  material ${m.name}: ${m.what}${m.was ? `, was “${m.was}”` : ''}`);
-  for (const c of plan.carried) console.info(`  ${c.name}: ${c.setting} ${c.why === 'guess' ? 'may need a look, the part has another shape' : c.why === 'scale' ? 'was scaled with it' : 'stays on its spot, the origin was moved'}`);
+  for (const c of plan.carried) console.info(`  ${c.name}: ${c.setting} ${c.why === 'guess' ? 'may need a look, the part has another shape or was turned or mirrored' : c.why === 'scale' ? 'was scaled with it' : 'stays on its spot, the origin was moved'}`);
   for (const q of plan.questions) console.info(`  Which part is “${q.path}” now?\n${q.candidates.map((c) => `    --answer '${q.id}=${c}'`).join('\n')}\n    --answer '${q.id}=' if it is gone`);
 }
 

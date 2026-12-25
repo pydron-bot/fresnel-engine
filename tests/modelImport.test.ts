@@ -564,3 +564,158 @@ describe('in a project', () => {
     expect(project.commitId).toBe(before);
   });
 });
+
+describe('what goes wrong in real files', () => {
+  const S2 = Math.SQRT1_2, spin: [number, number, number, number] = [S2, 0, 0, S2];
+  it('keeps a spot on a round or square part whose rotation was applied', () => {
+    // A wheel that is the same all round, turned about its axle, and a block turned half round.
+    const turned = (applied: boolean): Part[] => [{ name: 'Car', shape: BODY, children: [
+      { name: 'wheel', at: [1, 0, 0], shape: WHEEL, ...(applied ? {} : { turn: spin }) },
+      { name: 'box', at: [-1, 0, 0], shape: HOOD, ...(applied ? {} : { turn: [0, 1, 0, 0] as [number, number, number, number] }) },
+    ] }];
+    let s = firstImport(glb(turned(false)), REF, 'x.glb');
+    for (const name of ['wheel', 'box']) s = setPart(s, partOf(s, name), { pivot: [0.1, 0, 0], points: { spring: { at: [0, 0.3, 0.1], turn: [0, 0, 0, 1] } } });
+    const plan = planReimport(s, glb(turned(true)));
+    for (const name of ['wheel', 'box']) {
+      const id = partOf(s, name), a = spots(s, id), b = spots(plan.setup, id);
+      close(b.pivot, a.pivot);
+      close(b.spring!, a.spring!);
+      expect(plan.carried.some((c) => c.id === id && c.setting === 'points.spring' && c.why === 'origin')).toBe(true);
+    }
+    // Turned by hand and not applied: its points go round with it, and the import says that it moved.
+    const back = planReimport(plan.setup, glb(turned(false)));
+    expect(back.setup.set.parts).toEqual(plan.setup.set.parts);
+    expect(back.parts.map((p) => [p.name, p.what])).toEqual([['wheel', 'moved'], ['box', 'moved']]);
+  });
+
+  it('keeps a spot when an origin moves by a few millimetres on a large part', () => {
+    let s = tuned();
+    s = setPart(s, partOf(s, 'Car'), { pivot: [0, 0, 1], points: { hook: { at: [0, 0, -2] } } });
+    const id = partOf(s, 'Car'), by: V3 = [0.004, 0, 0.004], at: V3 = [0.004, 0.7, 0.004], kids = car()[0].children!.map((c) => ({ ...c, at: c.at!.map((v, i) => v - by[i]) as V3 }));
+    const plan = planReimport(s, glb([{ ...car()[0], at, shape: moved(BODY, by.map((v) => -v) as V3), children: kids }], PAINTS));
+    close(spots(plan.setup, id).pivot, spots(s, id).pivot);
+    expect(plan.carried.find((c) => c.id === id)).toMatchObject({ setting: 'pivot', why: 'origin' });
+    // Moved by as little, with its origin: the numbers stay.
+    expect(planReimport(s, glb(car({ body: { at } }), PAINTS)).setup.set.parts[id]).toEqual(s.set.parts[id]);
+  });
+
+  it('carries a point’s direction over an applied mirror as a turn that is one', () => {
+    const horn: Shape = { points: [[0, 0, 0], [0.5, 0, 0], [0, 0.3, 0], [0, 0, 0.2]], faces: [[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]] };
+    let s = firstImport(glb([{ name: 'horn', scale: [-1, 1, 1], shape: horn }]), REF, 'x.glb');
+    const id = partOf(s, 'horn');
+    s = setPart(s, id, { points: { sound: { at: [0.5, 0, 0], turn: [0, 0, 0, 1] } } });
+    const { setup, carried } = planReimport(s, glb([{ name: 'horn', shape: { ...horn, points: horn.points.map(([x, y, z]) => [-x, y, z] as V3) } }])), p = setup.set.parts[id].points!.sound;
+    close(p.at, [-0.5, 0, 0]);
+    // Up and forward are what they were.
+    close(new Vector3(0, 1, 0).applyQuaternion(new Quaternion(...p.turn!)).toArray(), [0, 1, 0]);
+    close(new Vector3(0, 0, 1).applyQuaternion(new Quaternion(...p.turn!)).toArray(), [0, 0, 1]);
+    expect(carried).toMatchObject([{ setting: 'points.sound', why: 'guess' }]);
+  });
+
+  it('keeps two materials of one name apart', async () => {
+    const two = (): ArrayBuffer => glb([{ name: 'a', shape: BODY, paint: 'Red' }, { name: 'b', shape: HOOD, paint: 'Blue' }], { Red: { color: [1, 0, 0, 1] }, Blue: { color: [0, 0, 1, 1] } }, (d) => d.materials.forEach((m: { name: string }) => { m.name = 'Paint'; }));
+    let s = firstImport(two(), REF, 'x.glb');
+    s = setMaterial(s, materialOf(s, 'Paint'), { roughness: 0.1 });
+    s = setMaterial(s, materialOf(s, 'Paint (2)'), { roughness: 0.9 });
+    expect(planReimport(s, two())).toMatchObject({ same: true, materials: [] });
+    const { doc } = openGlb((await buildModel(two(), s, { cache: new MemoryBuildCache() })).glb);
+    expect(doc.materials.map((m: { pbrMetallicRoughness: object }) => m.pbrMetallicRoughness)).toMatchObject([{ baseColorFactor: [1, 0, 0, 1], roughnessFactor: 0.1 }, { baseColorFactor: [0, 0, 1, 1], roughnessFactor: 0.9 }]);
+  });
+
+  it('gives a mirrored part a mirrored collision shape', async () => {
+    const wedge: Shape = { points: [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]], faces: [[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]] };
+    for (const kind of ['hull', 'mesh', 'box'] as const) {
+      const file = glb([{ name: 'w', scale: [-2, 1, 1], shape: wedge }]), s = { ...firstImport(file, REF, 'x.glb'), build: { collision: kind } }, built = await buildModel(file, s, { cache: new MemoryBuildCache() });
+      const g = await load(built.glb), w = createPhysicsWorld(), part = g.scene.getObjectByName('w')!, turn = new Quaternion(), at = new Vector3();
+      g.scene.updateMatrixWorld(true);
+      part.matrixWorld.decompose(at, turn, new Vector3());
+      w.addBody({ kind: 'static', shape: built.extras.collision[0].shape, position: at.toArray(), rotation: turn.toArray() as [number, number, number, number] });
+      w.step(1 / 60);
+      expect(w.raycast([-0.4, 5, 0.1], [0, -1, 0], 10), kind).not.toBeNull();
+      expect(w.raycast([0.4, 5, 0.1], [0, -1, 0], 10), kind).toBeNull();
+    }
+  });
+
+  it('keeps faces moving and lamps shining from their place on a part with a pivot', async () => {
+    const file = glb([{ name: 'face', shape: WHEEL }, { name: 'lamp', at: [1, 0, 0], shape: HOOD }], {}, (d) => {
+      d.meshes[0].primitives[0].targets = [{ POSITION: d.meshes[0].primitives[0].attributes.POSITION }];
+      d.meshes[0].weights = [0];
+      const time = d.accessors.push({ ...d.accessors[0], type: 'SCALAR', count: 2, min: undefined, max: undefined }) - 1;
+      d.animations = [{ samplers: [{ input: time, output: time }], channels: [{ sampler: 0, target: { node: 0, path: 'weights' } }] }];
+      d.extensionsUsed = ['KHR_lights_punctual'];
+      d.extensions = { KHR_lights_punctual: { lights: [{ type: 'point' }] } };
+      d.nodes[1].extensions = { KHR_lights_punctual: { light: 0 } };
+    });
+    let s = firstImport(file, REF, 'x.glb');
+    for (const name of ['face', 'lamp']) s = setPart(s, partOf(s, name), { pivot: [0, 0.2, 0] });
+    const { doc } = openGlb((await buildModel(file, s, { cache: new MemoryBuildCache() })).glb), shows = doc.nodes[doc.animations[0].channels[0].target.node];
+    expect(shows.mesh).toBe(0);
+    const g = await load((await buildModel(file, s, { cache: new MemoryBuildCache() })).glb), light: Object3D[] = [];
+    g.scene.updateMatrixWorld(true);
+    g.scene.traverse((o) => { if ((o as { isLight?: boolean }).isLight) light.push(o); });
+    close(light[0].getWorldPosition(new Vector3()).toArray(), [1, 0, 0]);
+  });
+
+  it('refuses a file made to choke it, soon and in words', () => {
+    const big = (d: { nodes: object[]; scenes: { nodes: number[] }[] }): void => { for (let i = 1; i <= 20_000; i++) d.scenes[0].nodes.push(d.nodes.push({ mesh: 0 }) - 1); };
+    const files: [string, ArrayBuffer][] = [
+      ['many parts', glb([{ name: 'x', shape: BODY }], {}, big)],
+      ['a chain', glb([{ name: 'x', shape: BODY }], {}, (d) => { for (let i = 1; i < 30_000; i++) { d.nodes.push({}); d.nodes[i - 1].children = [i]; } })],
+      ['no stride', glb([{ name: 'x', shape: BODY }], {}, (d) => { d.bufferViews[0].byteStride = 0; d.accessors[0].count = 4e9; })],
+      ['a stride back', glb([{ name: 'x', shape: BODY }], {}, (d) => { d.bufferViews[0].byteStride = -12; })],
+      ['past its view', glb([{ name: 'x', shape: BODY }], {}, (d) => { d.accessors[0].count += 1; })],
+      ['no surface list', glb([{ name: 'x', shape: BODY }], {}, (d) => { delete d.meshes[0].primitives; })],
+      ['no attributes', glb([{ name: 'x', shape: BODY }], {}, (d) => { delete d.meshes[0].primitives[0].attributes; })],
+      ['a colour that is none', glb([{ name: 'x', shape: BODY, paint: 'P' }], { P: {} }, (d) => { d.materials[0].pbrMetallicRoughness.baseColorFactor = {}; })],
+    ];
+    for (const [what, file] of files) {
+      const start = performance.now();
+      let said: unknown;
+      try { firstImport(file, REF, 'x.glb'); } catch (e) { said = e; }
+      expect(said, what).toBeInstanceOf(Error);
+      expect(said, `${what}: ${String(said)}`).not.toBeInstanceOf(TypeError);
+      expect(said, `${what}: ${String(said)}`).not.toBeInstanceOf(RangeError);
+      expect(performance.now() - start, what).toBeLessThan(2000);
+    }
+  });
+
+  it('finds thousands of like parts again without running out of memory', () => {
+    const bolt = block(0.01, 0.01, 0.01), many = (parent: string): ArrayBuffer => glb([{ name: parent, children: Array.from({ length: 4900 }, (_, i): Part => ({ name: `bolt_${i}`, at: [i % 70, 0, Math.floor(i / 70)], shape: bolt })) }]);
+    let s = firstImport(many('Deck'), REF, 'x.glb');
+    for (let i = 0; i < 4900; i += 100) s = setPart(s, partOf(s, `bolt_${i}`), { data: { i } });
+    for (const parent of ['Deck', 'Floor']) {
+      const start = performance.now(), plan = planReimport(s, many(parent));
+      expect(plan.questions).toEqual([]);
+      // The empty the bolts hang under holds nothing to know it by.
+      expect(plan.parts.map((p) => p.what)).toEqual(parent === 'Deck' ? [] : ['added', 'gone']);
+      for (const [id, set] of Object.entries(plan.setup.set.parts)) expect(plan.setup.parts[id].name).toBe(`bolt_${(set.data as { i: number }).i}`);
+      expect(performance.now() - start).toBeLessThan(8000);
+    }
+    // All of them renamed and moved as well, and something set for each: questions, and nothing lost.
+    for (const id of Object.keys(s.parts)) s.set.parts[id] = { data: { id } };
+    const start = performance.now(), plan = planReimport(s, glb([{ name: 'Deck', children: Array.from({ length: 4900 }, (_, i): Part => ({ name: `nut_${i}`, at: [(i * 31) % 70, 3, Math.floor(i / 70)], shape: bolt })) }]));
+    expect(performance.now() - start).toBeLessThan(20_000);
+    expect(plan.setup.set).toEqual(s.set);
+    const told = new Set([...plan.questions, ...plan.parts].map((q) => q.id));
+    for (const [id, p] of Object.entries(plan.setup.parts)) if (p.gone) expect(told.has(id)).toBe(true);
+  }, 60_000);
+
+  it('starts from what another tab saved, and asks again when that raises a question', async () => {
+    const project = await new ProjectStore(new MemoryProjectBackend(), { kinds: new ProjectKinds().with(modelSetupKind) }).create('Harbour'), bolt = ball([0.05, 0.05, 0.05]);
+    const two = (a: string, b: string, y: number): ArrayBuffer => glb([{ name: 'Car', shape: BODY, children: [{ name: a, at: [0.3, y, 0], shape: bolt }, { name: b, at: [-0.3, y, 0], shape: bolt }] }]);
+    const { id } = await importModel(project, 'b.glb', two('left', 'right', 0.5)), fuse = async (p: typeof project): Promise<unknown> => p.commit('Fuse', async (d) => {
+      const s = await d.read(id) as ModelSetup;
+      await d.write(id, setPart(s, partOf(s, 'left'), { data: { fuse: 1 } }));
+    });
+    // This page was never told. What the other set must not end up in a copy.
+    await fuse((await project.store.open(project.id)).project);
+    expect(await importModel(project, 'b.glb', two('A', 'B', -0.9))).toMatchObject({ saved: false, conflicts: [], plan: { questions: [{ name: 'left' }] } });
+    await project.undo();
+    const [asks] = await Promise.all([importModel(project, 'b.glb', two('A', 'B', -0.9)), fuse(project)]);
+    // Whichever came first, what was set is there or asked about.
+    const now = await project.read<ModelSetup>(id);
+    expect(Object.values(now.set.parts)).toEqual([{ data: { fuse: 1 } }]);
+    expect(asks.saved || asks.plan!.questions.length > 0).toBe(true);
+    expect(Object.keys(project.manifest.documents)).toEqual([id]);
+  });
+});

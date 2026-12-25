@@ -33,15 +33,22 @@ export function viewBytes(g: GlbData, index: number): Uint8Array {
   return g.bin.subarray(v.byteOffset ?? 0, (v.byteOffset ?? 0) + v.byteLength);
 }
 
+/** Where an accessor's values lie, after checking that they do. */
+function layout(g: GlbData, index: number): { type: (typeof TYPES)[number]; size: number; count: number; stride: number; start: number } | null {
+  const a = g.doc.accessors?.[index], type = a && TYPES[a.componentType], size = a && COMPONENTS[a.type];
+  if (!type || !size || a.sparse || a.bufferView === undefined) return null;
+  const view = g.doc.bufferViews[a.bufferView], each = type.size * size, count = a.count ?? 0, stride = view.byteStride ?? each, offset = a.byteOffset ?? 0;
+  if (!Number.isInteger(stride) || stride < each || (count && offset + stride * (count - 1) + each > view.byteLength)) throw Error(`Accessor ${index} reads past the end of its data`);
+  return { type, size, count, stride, start: (view.byteOffset ?? 0) + offset };
+}
+
 /** An accessor's values, tightly packed; normalised ones as fractions. Null when they are compressed or sparse. */
 export function readAccessor(g: GlbData, index: number): { array: Float32Array | Uint32Array; size: number; count: number } | null {
-  const a = g.doc.accessors?.[index], type = a && TYPES[a.componentType], size = a && COMPONENTS[a.type];
-  if (!type || !size || a.sparse || a.bufferView === undefined || size > 4) return null;
-  const view = g.doc.bufferViews[a.bufferView];
-  if (view.extensions?.EXT_meshopt_compression || view.extensions?.KHR_meshopt_compression) return null;
-  const count = a.count ?? 0, stride = view.byteStride ?? type.size * size, start = (view.byteOffset ?? 0) + (a.byteOffset ?? 0);
-  if (count && start + stride * (count - 1) + type.size * size > g.bin.byteLength) throw Error(`Accessor ${index} reads past the end of the file`);
-  const whole = !a.normalized && a.componentType !== 5126, out = whole && size === 1 ? new Uint32Array(count) : new Float32Array(count * size);
+  const a = g.doc.accessors?.[index], view = a && g.doc.bufferViews?.[a.bufferView];
+  if (view?.extensions?.EXT_meshopt_compression || view?.extensions?.KHR_meshopt_compression) return null;
+  const at = layout(g, index);
+  if (!at || at.size > 4) return null;
+  const { type, size, count, stride, start } = at, whole = !a.normalized && a.componentType !== 5126, out = whole && size === 1 ? new Uint32Array(count) : new Float32Array(count * size);
   const data = new DataView(g.bin.buffer, g.bin.byteOffset, g.bin.byteLength);
   for (let i = 0; i < count; i++) for (let c = 0; c < size; c++) {
     const v = type.read(data, start + i * stride + c * type.size);
@@ -52,9 +59,10 @@ export function readAccessor(g: GlbData, index: number): { array: Float32Array |
 
 /** An accessor's own bytes, tightly packed. */
 export function accessorBytes(g: GlbData, index: number): Uint8Array {
-  const a = g.doc.accessors[index], type = TYPES[a.componentType], size = COMPONENTS[a.type] * type.size, view = g.doc.bufferViews[a.bufferView];
-  const stride = view.byteStride ?? size, start = (view.byteOffset ?? 0) + (a.byteOffset ?? 0), out = new Uint8Array(size * a.count);
-  for (let i = 0; i < a.count; i++) out.set(g.bin.subarray(start + i * stride, start + i * stride + size), i * size);
+  const at = layout(g, index);
+  if (!at) throw Error(`Accessor ${index} is of a kind glTF doesn’t have`);
+  const each = at.type.size * at.size, out = new Uint8Array(each * at.count);
+  for (let i = 0; i < at.count; i++) out.set(g.bin.subarray(at.start + i * at.stride, at.start + i * at.stride + each), i * each);
   return out;
 }
 
@@ -103,45 +111,48 @@ export interface Measure {
   spread: [number, number, number, number, number, number];
 }
 
+const PAIRS = [[0, 0], [1, 1], [2, 2], [0, 1], [0, 2], [1, 2]] as const;
+
 /** Measures the surface of a mesh, moved by `m`. Null without triangles that can be read. */
 export function measure(g: GlbData, mesh: number, m: Matrix = IDENTITY): Measure | null {
   const min: [number, number, number] = [Infinity, Infinity, Infinity], max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
   let area = 0;
-  const first = [0, 0, 0], second = [0, 0, 0, 0, 0, 0];
+  const first = [0, 0, 0], second = [0, 0, 0, 0, 0, 0], sum = [0, 0, 0];
   for (const p of g.doc.meshes[mesh].primitives ?? []) {
     if ((p.mode ?? 4) !== 4 || p.attributes?.POSITION === undefined || p.extensions?.KHR_draco_mesh_compression) continue;
     const pos = readAccessor(g, p.attributes.POSITION), index = p.indices === undefined ? null : readAccessor(g, p.indices);
     if (!pos || pos.size !== 3 || (p.indices !== undefined && !index)) continue;
-    const at = new Float64Array(pos.count * 3);
-    for (let i = 0; i < pos.count; i++) {
-      const v = apply(m, [pos.array[i * 3], pos.array[i * 3 + 1], pos.array[i * 3 + 2]]);
-      for (let k = 0; k < 3; k++) {
-        if (!Number.isFinite(v[k])) throw Error(`“${g.doc.meshes[mesh].name ?? 'A mesh'}” has a corner that is not a number`);
-        at[i * 3 + k] = v[k];
-      }
+    const at = new Float64Array(pos.count * 3), from = pos.array;
+    for (let i = 0; i < at.length; i += 3) for (let k = 0; k < 3; k++) {
+      const v = m[k] * from[i] + m[4 + k] * from[i + 1] + m[8 + k] * from[i + 2] + m[12 + k];
+      if (!Number.isFinite(v)) throw Error(`“${g.doc.meshes[mesh].name ?? 'A mesh'}” has a corner that is not a number`);
+      at[i + k] = v;
     }
     const n = index ? index.count : pos.count;
     for (let t = 0; t + 2 < n; t += 3) {
-      const [a, b, c] = [0, 1, 2].map((k) => (index ? index.array[t + k] : t + k) * 3);
+      const a = (index ? index.array[t] : t) * 3, b = (index ? index.array[t + 1] : t + 1) * 3, c = (index ? index.array[t + 2] : t + 2) * 3;
       if (Math.max(a, b, c) >= at.length) throw Error(`“${g.doc.meshes[mesh].name ?? 'A mesh'}” has a triangle with a corner that isn’t there`);
       const ux = at[b] - at[a], uy = at[b + 1] - at[a + 1], uz = at[b + 2] - at[a + 2], vx = at[c] - at[a], vy = at[c + 1] - at[a + 1], vz = at[c + 2] - at[a + 2];
       const s = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2;
       if (!(s > 0)) continue;
       area += s;
-      const sum = [0, 1, 2].map((k) => at[a + k] + at[b + k] + at[c + k]);
       for (let k = 0; k < 3; k++) {
+        const p = at[a + k], q = at[b + k], r = at[c + k];
+        sum[k] = p + q + r;
         first[k] += (s * sum[k]) / 3;
-        min[k] = Math.min(min[k], at[a + k], at[b + k], at[c + k]);
-        max[k] = Math.max(max[k], at[a + k], at[b + k], at[c + k]);
+        min[k] = Math.min(min[k], p, q, r);
+        max[k] = Math.max(max[k], p, q, r);
       }
       // The mean of a product over a triangle, from its corners and their sum.
-      const pair = (i: number, j: number): number => (s * (sum[i] * sum[j] + at[a + i] * at[a + j] + at[b + i] * at[b + j] + at[c + i] * at[c + j])) / 12;
-      [[0, 0], [1, 1], [2, 2], [0, 1], [0, 2], [1, 2]].forEach(([i, j], k) => { second[k] += pair(i, j); });
+      for (let k = 0; k < 6; k++) {
+        const i = PAIRS[k][0], j = PAIRS[k][1];
+        second[k] += (s * (sum[i] * sum[j] + at[a + i] * at[a + j] + at[b + i] * at[b + j] + at[c + i] * at[c + j])) / 12;
+      }
     }
   }
   if (!(area > 0)) return null;
   const center = first.map((v) => v / area) as [number, number, number];
-  const spread = [[0, 0], [1, 1], [2, 2], [0, 1], [0, 2], [1, 2]].map(([i, j], k) => second[k] / area - center[i] * center[j]) as Measure['spread'];
+  const spread = PAIRS.map(([i, j], k) => second[k] / area - center[i] * center[j]) as Measure['spread'];
   return { min, max, area, center, spread };
 }
 
@@ -175,31 +186,76 @@ export interface GlbPart {
   key?: string;
 }
 
-/** Every node of the file's scene, parents first, with a path no other has. */
+/** Parts in one model. */
+export const MODEL_PARTS_LIMIT = 5000;
+/** Triangles in one model, each as often as it is drawn. */
+export const MODEL_TRIANGLES_LIMIT = 20_000_000;
+/** Letters in a part's path. */
+export const MODEL_PATH_LIMIT = 20_000;
+
+/** Every node of the file's scene, parents first, with a path no other has. Refuses a file that is too much of anything. */
 export function partsOf(g: GlbData): GlbPart[] {
-  const nodes: Obj[] = g.doc.nodes ?? [], out: GlbPart[] = [], paths = new Set<string>(), measured = new Map<number, Measure | null>();
+  const nodes: Obj[] = g.doc.nodes ?? [], meshes: Obj[] = g.doc.meshes ?? [], out: GlbPart[] = [], paths = new Set<string>(), next = new Map<string, number>();
   const child = new Set(nodes.flatMap((n) => n.children ?? []));
   const roots: number[] = g.doc.scenes?.length ? g.doc.scenes[g.doc.scene ?? 0].nodes ?? [] : nodes.map((_, i) => i).filter((i) => !child.has(i));
-  const visit = (index: number, parent: GlbPart | null): void => {
-    const n = nodes[index], name = String(n.name ?? '').trim() || (n.mesh !== undefined && g.doc.meshes[n.mesh].name) || `Part ${index + 1}`;
-    let path = (parent ? parent.path + '/' : '') + name.replaceAll('/', '∕');
-    for (let i = 2; paths.has(path); i++) path = (parent ? parent.path + '/' : '') + `${name.replaceAll('/', '∕')} (${i})`;
+  const todo: [number, GlbPart | null][] = roots.map((r): [number, null] => [r, null]).reverse();
+  let corners = 0;
+  while (todo.length) {
+    if (out.length === MODEL_PARTS_LIMIT) throw Error(`The file has more than ${MODEL_PARTS_LIMIT} parts`);
+    const [index, parent] = todo.pop()!, n = nodes[index], name = String(n.name ?? '').trim() || (n.mesh !== undefined && meshes[n.mesh].name) || `Part ${index + 1}`;
+    const plain = (parent ? parent.path + '/' : '') + name.replaceAll('/', '∕');
+    if (plain.length > MODEL_PATH_LIMIT) throw Error(`“${name.slice(0, 40)}” hangs under too many others, or its name is too long`);
+    let path = plain, i = next.get(plain) ?? 2;
+    for (; paths.has(path); i++) path = `${plain} (${i})`;
+    next.set(plain, i);
     paths.add(path);
     const at = parent ? multiply(parent.at, nodeMatrix(n)) : nodeMatrix(n), key = n.extras?.fresnel_id;
     const part: GlbPart = { node: index, name, path, parent: parent?.node ?? null, at, materials: [], ...(typeof key === 'string' && key && { key }) };
     if (n.mesh !== undefined) {
+      const prims: Obj[] = meshes[n.mesh].primitives;
+      if (!Array.isArray(prims) || prims.some((p) => !p.attributes)) throw Error(`“${name.slice(0, 40)}” has a surface without corners`);
       part.mesh = n.mesh;
-      part.materials = [...new Set((g.doc.meshes[n.mesh].primitives as Obj[]).flatMap((p) => (p.material === undefined ? [] : [p.material as number])))];
-      if (!measured.has(n.mesh)) measured.set(n.mesh, measure(g, n.mesh));
-      const own = measured.get(n.mesh);
-      if (own) {
-        part.own = own;
-        part.world = measure(g, n.mesh, at) ?? own;
-      }
+      part.materials = [...new Set(prims.flatMap((p) => (p.material === undefined ? [] : [p.material as number])))];
+      for (const p of prims) corners += g.doc.accessors?.[p.indices ?? p.attributes.POSITION]?.count ?? 0;
     }
     out.push(part);
-    for (const c of n.children ?? []) visit(c, part);
-  };
-  for (const r of roots) visit(r, null);
+    for (const c of [...(n.children ?? [])].reverse()) todo.push([c, part]);
+  }
+  if (corners > MODEL_TRIANGLES_LIMIT * 3) throw Error(`The model has ${Math.round(corners / 3e6)} million triangles. The most is ${MODEL_TRIANGLES_LIMIT / 1e6} million.`);
+  const measured = new Map<number, Measure | null>();
+  for (const p of out) {
+    if (p.mesh === undefined) continue;
+    if (!measured.has(p.mesh)) measured.set(p.mesh, measure(g, p.mesh));
+    const own = measured.get(p.mesh);
+    if (!own) continue;
+    p.own = own;
+    p.world = measure(g, p.mesh, p.at) ?? own;
+  }
   return out;
+}
+
+/** What each material is called, with a number behind a name that was there before. */
+export function materialNames(g: GlbData): string[] {
+  const taken = new Set<string>(), next = new Map<string, number>();
+  return ((g.doc.materials ?? []) as Obj[]).map((m, index) => {
+    const plain = String(m.name ?? '').trim().slice(0, 1000) || `Material ${index + 1}`;
+    let name = plain, i = next.get(plain) ?? 2;
+    for (; taken.has(name); i++) name = `${plain} (${i})`;
+    next.set(plain, i);
+    taken.add(name);
+    return name;
+  });
+}
+
+/** Runs `read` over a file somebody brought. Where the file's own structure trips it, says that and not what tripped. */
+export function reading<T>(read: () => T): T {
+  const say = (e: unknown): never => {
+    throw e instanceof TypeError || e instanceof RangeError ? Error('The file is damaged: something in it is not what glTF says it is', { cause: e }) : e;
+  };
+  try {
+    const out = read();
+    return out instanceof Promise ? (out.catch(say) as T) : out;
+  } catch (e) {
+    return say(e);
+  }
 }

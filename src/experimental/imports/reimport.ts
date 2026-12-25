@@ -6,8 +6,8 @@
  */
 import { sameJson as same } from '../canonicalJson';
 import type { ProjectRef } from '../projectManifest';
-import { apply, invert, multiply, openGlb, partsOf, sameShape, sameSurface, type GlbData, type GlbPart, type Matrix, type Measure } from './glbData';
-import { checkModelSetup, DEFAULT_BUILD, MODEL_PARTS_LIMIT, MODEL_SETUP_FORMAT, type MaterialLook, type MaterialRecord, type ModelBuild, type ModelSetup, type PartRecord, type PartSettings, type Point } from './modelSetup';
+import { apply, invert, materialNames, MODEL_PARTS_LIMIT, multiply, nodeMatrix, openGlb, partsOf, reading, sameShape, sameSurface, type GlbData, type GlbPart, type Matrix, type Measure } from './glbData';
+import { checkModelSetup, DEFAULT_BUILD, MODEL_SETUP_FORMAT, type MaterialLook, type MaterialRecord, type ModelBuild, type ModelSetup, type PartRecord, type PartSettings, type Point } from './modelSetup';
 
 /** How a part was found again. */
 export type PartMatch = 'key' | 'path' | 'name' | 'shape' | 'place' | 'answer';
@@ -27,7 +27,7 @@ export interface CarriedSetting {
   setting: string;
   /**
    * `origin`: the part's origin or axes were changed, so the same spot has other numbers. `scale`: the part was
-   * scaled. `guess`: its shape is another one, so somebody should look.
+   * scaled. `guess`: its shape is another one or was mirrored, so somebody should look.
    */
   why: 'origin' | 'scale' | 'guess';
 }
@@ -76,7 +76,6 @@ function lookOf(m: Record<string, any>): MaterialLook { // eslint-disable-line @
     emissive: (m.emissiveFactor ?? [0, 0, 0]).map(limit) as Point, emissiveStrength: Math.max(0, round(glow)), doubleSided: !!m.doubleSided,
   };
 }
-const materialName = (m: Record<string, unknown>, i: number): string => String(m.name ?? '').trim().slice(0, 1000) || `Material ${i + 1}`;
 
 /** Names Blender numbers by itself. They change when something else is deleted, so they say little. */
 const numbered = (name: string): boolean => /\.\d{3,}$/.test(name);
@@ -121,14 +120,13 @@ const CLEAR = 0.5;
  * or null for none.
  */
 function match(known: [string, PartRecord][], now: readonly GlbPart[], cares: (id: string) => boolean, answers: Readonly<Record<string, string | null>>): { found: Map<string, { part: GlbPart; by: PartMatch }>; questions: PartQuestion[] } {
-  const found = new Map<string, { part: GlbPart; by: PartMatch }>(), used = new Set<GlbPart>(), questions: PartQuestion[] = [];
+  const found = new Map<string, { part: GlbPart; by: PartMatch }>(), used = new Set<GlbPart>(), records = new Map(known), byPath = new Map(now.map((p) => [p.path, p]));
   const settled = new Set<string>();
   for (const [id, path] of Object.entries(answers)) {
-    const record = known.find(([k]) => k === id);
-    if (!record) throw Error(`There is no part with the ID ${id} to answer for`);
+    if (!records.has(id)) throw Error(`There is no part with the ID ${id} to answer for`);
     settled.add(id);
     if (path === null) continue;
-    const part = now.find((p) => p.path === path);
+    const part = byPath.get(path);
     if (!part) throw Error(`The new file has no part “${path}”`);
     if (used.has(part)) throw Error(`“${path}” was given to two parts`);
     used.add(part);
@@ -137,21 +135,37 @@ function match(known: [string, PartRecord][], now: readonly GlbPart[], cares: (i
   let model = 0;
   for (const p of [...known.map(([, r]) => r), ...now]) if (p.world) model = Math.max(model, lengthOf(p.world), Math.hypot(...middle(p)));
   model ||= 1;
-  const open = known.filter(([id]) => !settled.has(id));
-  // Only parts that share a name, a shape or a place are compared.
-  const byName = new Map<string, GlbPart[]>(), byArea: { area: number; part: GlbPart }[] = [];
-  for (const p of now) {
-    byName.set(p.name, [...(byName.get(p.name) ?? []), p]);
-    if (p.own) byArea.push({ area: p.own.area, part: p }, { area: p.world!.area, part: p });
+  const byName = new Map<string, GlbPart[]>(), names = new Map<string, number>();
+  const put = <K>(m: Map<K, GlbPart[]>, k: K, p: GlbPart): void => {
+    const list = m.get(k);
+    if (list) list.push(p);
+    else m.set(k, [p]);
+  };
+  for (const p of now) put(byName, p.name, p);
+  for (const [, r] of known) names.set(r.name, (names.get(r.name) ?? 0) + 1);
+  // What has its path, or a name no other has, and is as it was where it was: nothing else could be likelier.
+  for (const [id, was] of known) {
+    if (settled.has(id) || was.key) continue;
+    const alone = names.get(was.name) === 1 ? byName.get(was.name) : undefined, part = byPath.get(was.path) ?? (alone?.length === 1 ? alone[0] : undefined), sure = part?.path === was.path ? 4 : 3;
+    if (!part || part.key || used.has(part)) continue;
+    const { score, by } = likeness(was, part, model);
+    if (score < (numbered(was.name) ? sure - 2 : sure) + (was.own ? 5.5 : 1.5)) continue;
+    used.add(part);
+    found.set(id, { part, by });
   }
+  const open = known.filter(([id]) => !settled.has(id) && !found.has(id));
+  // Only parts that share a name, a shape or a place are compared.
+  const byArea: { area: number; part: GlbPart }[] = [];
+  for (const p of now) if (p.own && !used.has(p)) byArea.push({ area: p.own.area, part: p }, { area: p.world!.area, part: p });
   byArea.sort((a, b) => a.area - b.area);
   const byKey = new Map(now.flatMap((p) => (p.key ? [[p.key, p] as const] : [])));
   const cell = (p: Point): string => p.map((v) => Math.round(v / (model * 0.05))).join();
   const near = new Map<string, GlbPart[]>();
-  for (const p of now) near.set(cell(middle(p)), [...(near.get(cell(middle(p))) ?? []), p]);
-  const pairs: { id: string; part: GlbPart; score: number; by: PartMatch }[] = [];
+  for (const p of now) if (!used.has(p)) put(near, cell(middle(p)), p);
+  const pairs: { id: string; part: GlbPart; score: number; by: PartMatch }[] = [], mine = new Map<string, typeof pairs>(), cut = new Set<string>();
   for (const [id, was] of open) {
-    const may = new Set<GlbPart>(byName.get(was.name) ?? []);
+    // Thousands of bolts are each as likely as the next. Some of them are enough to ask about.
+    const may = new Set<GlbPart>(byName.get(was.name) ?? []), most = cares(id) ? 400 : 50;
     if (was.key && byKey.has(was.key)) may.add(byKey.get(was.key)!);
     for (const area of was.own ? [was.own.area, was.world!.area] : []) {
       let lo = 0, hi = byArea.length;
@@ -160,32 +174,44 @@ function match(known: [string, PartRecord][], now: readonly GlbPart[], cares: (i
         if (byArea[mid].area < area * 0.99) lo = mid + 1;
         else hi = mid;
       }
-      for (let i = lo; i < byArea.length && byArea[i].area <= area * 1.01; i++) may.add(byArea[i].part);
+      for (let i = lo; i < byArea.length && byArea[i].area <= area * 1.01; i++) {
+        if (i === lo + most * 2) {
+          cut.add(id);
+          break;
+        }
+        may.add(byArea[i].part);
+      }
     }
     const [x, y, z] = middle(was).map((v) => Math.round(v / (model * 0.05)));
     for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) for (const p of near.get([x + dx, y + dy, z + dz].join()) ?? []) may.add(p);
+    const list: typeof pairs = [];
     for (const part of may) {
       if (used.has(part)) continue;
       const { score, by } = likeness(was, part, model);
-      if (score >= ENOUGH) pairs.push({ id, part, score, by });
+      if (score >= ENOUGH) list.push({ id, part, score, by });
     }
+    if (list.length > most) {
+      list.sort((a, b) => b.score - a.score || a.part.node - b.part.node).length = most;
+      cut.add(id);
+    }
+    mine.set(id, list);
+    for (const p of list) pairs.push(p);
   }
   const order = new Map(open.map(([id], i) => [id, i]));
   // Clear cases first, then parts somebody set something for: a part nobody cares about may not take one of several
   // look-alikes and so decide for those that matter.
   const turn = (p: { id: string; score: number }): number => (p.score >= CERTAIN ? 0 : cares(p.id) ? 1 : 2);
   pairs.sort((a, b) => turn(a) - turn(b) || b.score - a.score || order.get(a.id)! - order.get(b.id)! || a.part.node - b.part.node);
-  const asked = new Set<string>(), wanted = new Set<GlbPart>();
+  const wanted = new Set<GlbPart>(), asked = new Map<string, GlbPart[]>();
   for (const p of pairs) {
     if (found.has(p.id) || used.has(p.part) || asked.has(p.id) || (wanted.has(p.part) && turn(p) === 2)) continue;
-    if (p.by !== 'key' && p.by !== 'path') {
-      const rivals = pairs.filter((r) => r.id === p.id && r.part !== p.part && !used.has(r.part) && r.score > p.score - CLEAR);
-      // Several that look alike only matter to somebody who set something, or the wrong one would get it.
-      if (rivals.length && cares(p.id)) {
-        const was = known.find(([id]) => id === p.id)![1];
-        asked.add(p.id);
-        for (const r of [p, ...rivals]) wanted.add(r.part);
-        questions.push({ id: p.id, name: was.name, path: was.path, candidates: [p, ...rivals].map((r) => r.part.path) });
+    // Several that look alike only matter to somebody who set something, or the wrong one would get it.
+    if (p.by !== 'key' && p.by !== 'path' && cares(p.id)) {
+      const alike = mine.get(p.id)!.filter((r) => r.part !== p.part && !used.has(r.part) && r.score > p.score - CLEAR);
+      if (alike.length) {
+        const may = [p, ...alike.sort((a, b) => b.score - a.score || a.part.node - b.part.node)].map((r) => r.part);
+        for (const part of may) wanted.add(part);
+        asked.set(p.id, may);
         continue;
       }
     }
@@ -193,30 +219,54 @@ function match(known: [string, PartRecord][], now: readonly GlbPart[], cares: (i
     used.add(p.part);
   }
   // A candidate that went to another part meanwhile is none any more, and with one left there is no question.
+  const holders = new Map<GlbPart, number>();
+  const count = (parts: readonly GlbPart[], by: number): void => parts.forEach((p) => holders.set(p, (holders.get(p) ?? 0) + by));
+  for (const may of asked.values()) count(may, 1);
   for (let again = true; again;) {
     again = false;
-    for (const q of [...questions]) {
-      const left = q.candidates.filter((path) => !used.has(now.find((p) => p.path === path)!));
-      const shared = questions.some((o) => o !== q && o.candidates.some((c) => left.includes(c)));
-      if (left.length === 1 && !shared) {
-        const part = now.find((p) => p.path === left[0])!;
-        used.add(part);
-        found.set(q.id, { part, by: 'shape' });
-        questions.splice(questions.indexOf(q), 1);
+    for (const [id, may] of asked) {
+      const left = may.filter((p) => !used.has(p));
+      count(may, -1);
+      if (left.length === 1 && !holders.get(left[0]) && !cut.has(id)) {
+        used.add(left[0]);
+        found.set(id, { part: left[0], by: 'shape' });
+        asked.delete(id);
         again = true;
-      } else q.candidates = left;
+        continue;
+      }
+      count(left, 1);
+      asked.set(id, left);
     }
   }
-  return { found, questions: questions.filter((q) => q.candidates.length) };
+  const questions = [...asked].filter(([, may]) => may.length).map(([id, may]): PartQuestion => ({ id, name: records.get(id)!.name, path: records.get(id)!.path, candidates: may.map((p) => p.path) }));
+  return { found, questions };
 }
+
+const mirrors = (m: Matrix): boolean => m[0] * (m[5] * m[10] - m[6] * m[9]) - m[4] * (m[1] * m[10] - m[2] * m[9]) + m[8] * (m[1] * m[6] - m[2] * m[5]) < 0;
+/** Whether a part has another place than before, beyond what an export makes of the same one. */
+const differ = (a: Matrix, b: Matrix): boolean => a.some((v, i) => Math.abs(v - b[i]) > 1e-5);
 
 /** Where a spot in a part's old axes is in its new ones, and why the numbers changed. */
 export function carry(was: PartRecord, now: PartRecord): { move: (p: Point) => Point; scale: number; turn: Matrix | null; why: CarriedSetting['why'] | null } {
   const stay = { move: (p: Point): Point => p, scale: 1, turn: null, why: null };
-  if (!was.own || !now.own || !was.world || !now.world || sameSurface(was.own, now.own)) return stay;
-  const back = invert(now.at);
-  const inPlace = back && multiply(back, was.at);
-  if (inPlace && sameSurface(was.world, now.world)) return { move: (p) => apply(inPlace, p), scale: 1, turn: inPlace, why: 'origin' };
+  if (!was.own || !now.own || !was.world || !now.world) return stay;
+  const back = invert(now.at), inPlace = back && multiply(back, was.at), there = sameSurface(was.world, now.world);
+  if (sameSurface(was.own, now.own)) {
+    if (!inPlace || !differ(was.at, now.at)) return stay;
+    const a = was.own.center, b = now.own.center;
+    if (inPlace.every((v, i) => i > 11 || Math.abs(v - (i % 5 ? 0 : 1)) < 1e-3)) {
+      // Moved by so little that the measures don't tell. An origin that was moved takes the surface's numbers with it.
+      const off = [0, 1, 2].map((i) => b[i] - a[i]);
+      return there && Math.hypot(...off.map((v, i) => v - inPlace[12 + i])) < Math.hypot(...off) ? { move: (p) => apply(inPlace, p), scale: 1, turn: inPlace, why: 'origin' } : stay;
+    }
+    // Turned, and only the numbers show it, as with a wheel or a box: by hand, or its rotation was applied.
+    if (Math.abs(sameShape(was.world, now.world) - 1) > 2e-3) return stay;
+    if (now.at.some((v, i) => i < 12 && (i % 5 ? Math.abs(v) > 1e-4 : v <= 0))) return { ...stay, why: 'guess' };
+    const turn = [...inPlace], c = apply(turn, a);
+    if (!there) for (let i = 0; i < 3; i++) turn[12 + i] += b[i] - c[i];
+    return { move: (p) => apply(turn, p), scale: 1, turn, why: there ? 'origin' : 'guess' };
+  }
+  if (inPlace && there) return { move: (p) => apply(inPlace, p), scale: 1, turn: inPlace, why: 'origin' };
   const k = sameShape(was.own, now.own);
   if (k) {
     const a = was.own.center, b = now.own.center;
@@ -234,14 +284,17 @@ export function carry(was: PartRecord, now: PartRecord): { move: (p: Point) => P
   return spot ? { move: (p) => apply(inPlace, p), scale: 1, turn: inPlace, why: 'guess' } : { ...stay, why: 'guess' };
 }
 
-/** A turn seen from other axes. */
+/** A turn seen from other axes. Mirrored ones can't hold it whole: up and forward stay what they are. */
 function turned(q: readonly number[], m: Matrix): [number, number, number, number] {
-  // The rotation in `m`, without its scale.
-  const col = [0, 1, 2].map((c) => {
-    const v = [m[c * 4], m[c * 4 + 1], m[c * 4 + 2]], l = Math.hypot(...v) || 1;
+  const old = nodeMatrix({ rotation: q }), [, up, front] = [0, 1, 2].map((c) => {
+    const p = [old[c * 4], old[c * 4 + 1], old[c * 4 + 2]], v = [0, 1, 2].map((r) => m[r] * p[0] + m[4 + r] * p[1] + m[8 + r] * p[2]), l = Math.hypot(...v) || 1;
     return v.map((x) => x / l);
   });
-  const [[a, d, g], [b, e, h], [c, f, i]] = col, t = a + e + i;
+  const cross = (u: readonly number[], v: readonly number[]): number[] => {
+    const w = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...w) || 1;
+    return w.map((x) => x / l);
+  };
+  const side = cross(up, front), [a, d, g] = side, [b, e, h] = up, [c, f, i] = cross(side, up), t = a + e + i;
   let r: number[];
   if (t > 0) {
     const s = 2 * Math.sqrt(t + 1);
@@ -256,17 +309,16 @@ function turned(q: readonly number[], m: Matrix): [number, number, number, numbe
     const s = 2 * Math.sqrt(1 + i - a - e);
     r = [(c + g) / s, (f + h) / s, s / 4, (d - b) / s];
   }
-  const [x, y, z, w] = r, [px, py, pz, pw] = q;
-  const o = [w * px + x * pw + y * pz - z * py, w * py - x * pz + y * pw + z * px, w * pz + x * py - y * px + z * pw, w * pw - x * px - y * py - z * pz], l = Math.hypot(...o);
-  return o.map((v) => round(v / l)) as [number, number, number, number];
+  const l = Math.hypot(...r) * (r[3] < 0 ? -1 : 1);
+  return r.map((v) => round(v / l)) as [number, number, number, number];
 }
 
 function carrySettings(id: string, s: PartSettings, was: PartRecord, now: PartRecord, note: CarriedSetting[]): PartSettings {
   if (!s.pivot && !s.points) return s;
   const { move, turn, why } = carry(was, now);
   if (!why) return s;
-  const out = { ...s }, tell = (setting: string, before: Point, after: Point): void => {
-    if (why === 'guess' || !same(before, after)) note.push({ id, name: now.name, setting, why });
+  const out = { ...s }, mirrored = turn && mirrors(turn), tell = (setting: string, before: unknown, after: unknown, unsure = false): void => {
+    if (unsure || why === 'guess' || !same(before, after)) note.push({ id, name: now.name, setting, why: unsure ? 'guess' : why });
   };
   if (s.pivot) {
     out.pivot = tidy(move(s.pivot));
@@ -276,7 +328,7 @@ function carrySettings(id: string, s: PartSettings, was: PartRecord, now: PartRe
     out.points = {};
     for (const [name, p] of Object.entries(s.points)) {
       out.points[name] = { at: tidy(move(p.at)), ...(p.turn && { turn: turn ? turned(p.turn, turn) : p.turn }) };
-      tell(`points.${name}`, p.at, out.points[name].at);
+      tell(`points.${name}`, p, out.points[name], !!(mirrored && p.turn));
     }
   }
   return out;
@@ -284,7 +336,7 @@ function carrySettings(id: string, s: PartSettings, was: PartRecord, now: PartRe
 
 function readMaterials(g: GlbData, old: ModelSetup | null, usedBy: Map<number, Set<string>>): { ids: string[]; records: Record<string, MaterialRecord>; changes: ReimportPlan['materials'] } {
   const list = (g.doc.materials ?? []) as Record<string, any>[], known = Object.entries(old?.materials ?? {}), ids: (string | undefined)[] = list.map(() => undefined); // eslint-disable-line @typescript-eslint/no-explicit-any
-  const taken = new Set<string>(), names = list.map(materialName), looks = list.map(lookOf);
+  const taken = new Set<string>(), names = materialNames(g), looks = list.map(lookOf);
   const claim = (i: number, id: string): void => {
     ids[i] = id;
     taken.add(id);
@@ -329,17 +381,20 @@ const recordOf = (p: GlbPart, materials: string[]): PartRecord => ({
 });
 
 function read(bytes: ArrayBuffer): { g: GlbData; parts: GlbPart[] } {
-  const g = openGlb(bytes), parts = partsOf(g);
+  const g = openGlb(bytes), parts = partsOf(g), times = new Map<string, number>();
   if (!parts.length) throw Error('The file has no parts in its scene');
-  if (parts.length > MODEL_PARTS_LIMIT) throw Error(`The file has ${parts.length} parts. The most is ${MODEL_PARTS_LIMIT}.`);
-  const keys = parts.flatMap((p) => (p.key ? [p.key] : [])), twice = keys.find((k, i) => keys.indexOf(k) !== i);
+  if ((g.doc.materials?.length ?? 0) > MODEL_PARTS_LIMIT) throw Error(`The file has more than ${MODEL_PARTS_LIMIT} materials`);
+  for (const p of parts) if (p.key) times.set(p.key, (times.get(p.key) ?? 0) + 1);
   // Duplicating an object in Blender copies its properties. Then the ID says nothing.
-  if (twice !== undefined) for (const p of parts) if (keys.filter((k) => k === p.key).length > 1) delete p.key;
+  for (const p of parts) if (p.key && times.get(p.key)! > 1) delete p.key;
   return { g, parts };
 }
 
 /** The setup of a model that comes in for the first time. */
 export function firstImport(bytes: ArrayBuffer, source: ProjectRef<'model'>, file: string, build: ModelBuild = DEFAULT_BUILD): ModelSetup {
+  return reading(() => first(bytes, source, file, build));
+}
+function first(bytes: ArrayBuffer, source: ProjectRef<'model'>, file: string, build: ModelBuild): ModelSetup {
   const { g, parts } = read(bytes), { ids, records } = readMaterials(g, null, new Map()), known: Record<string, PartRecord> = {};
   for (const p of parts) known[idOf('n', p.key ?? p.path, (x) => Object.hasOwn(known, x))] = recordOf(p, ids);
   const setup: ModelSetup = { format: MODEL_SETUP_FORMAT, source, file, parts: known, materials: records, set: { parts: {}, materials: {}, data: {} }, build: structuredClone(build) };
@@ -352,6 +407,9 @@ export function firstImport(bytes: ArrayBuffer, source: ProjectRef<'model'>, fil
  * keep their settings and get them back when they return.
  */
 export function planReimport(old: ModelSetup, bytes: ArrayBuffer, options: { file?: string; answers?: Readonly<Record<string, string | null>> } = {}): ReimportPlan {
+  return reading(() => planned(old, bytes, options));
+}
+function planned(old: ModelSetup, bytes: ArrayBuffer, options: { file?: string; answers?: Readonly<Record<string, string | null>> }): ReimportPlan {
   const { g, parts } = read(bytes), known = Object.entries(old.parts), cares = (id: string): boolean => Object.hasOwn(old.set.parts, id);
   const { found, questions } = match(known, parts, cares, options.answers ?? {});
   const idAt = new Map<GlbPart, string>([...found].map(([id, f]) => [f.part, id]));
@@ -371,7 +429,7 @@ export function planReimport(old: ModelSetup, bytes: ArrayBuffer, options: { fil
     if (was.gone) notes.push({ id, name: now.name, what: 'back', by });
     if (was.name !== now.name) notes.push({ id, name: now.name, what: 'renamed', was: was.name, by });
     if (was.own && now.own ? !sameSurface(was.own, now.own) && !sameSurface(was.world!, now.world!) && !sameShape(was.own, now.own) : !!was.own !== !!now.own) notes.push({ id, name: now.name, what: 'reshaped' });
-    else if (was.world && now.world ? !sameSurface(was.world, now.world) : !same(was.at, now.at)) notes.push({ id, name: now.name, what: 'moved' });
+    else if (was.world && now.world ? !sameSurface(was.world, now.world) || (sameSurface(was.own!, now.own!) && differ(was.at, now.at) && carry(was, now).why !== 'origin') : !same(was.at, now.at)) notes.push({ id, name: now.name, what: 'moved' });
     if (!same(was.materials, now.materials)) notes.push({ id, name: now.name, what: 'materials' });
     if (cares(id)) set[id] = carrySettings(id, old.set.parts[id], was, now, carried);
   }

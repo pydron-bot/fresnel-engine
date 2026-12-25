@@ -1,6 +1,6 @@
 /** Models in a project: the file, its setup, and who uses what (`importModel`, `buildProjectModel`, `ProjectUses`). */
 import { parseProjectRef, ProjectError, projectRef, type ProjectManifest } from '../projectManifest';
-import type { GameProject, ProjectDraft } from '../projectStore';
+import type { GameProject, ProjectDraft, ProjectSave } from '../projectStore';
 import { sha256Hex } from '../worldAssets';
 import { buildModel, type BuildModelOptions, type BuiltModel } from './buildModel';
 import { MODEL_SETUP_KIND, type ModelSetup } from './modelSetup';
@@ -13,6 +13,8 @@ export interface ImportedModel {
   plan: ReimportPlan | null;
   /** False when the file is the one the project already has, or asks something first. */
   saved: boolean;
+  /** Documents another page saved in the same moment. Both versions are kept. */
+  conflicts: ProjectSave['conflicts'];
 }
 const nameOf = (file: string): string => file.replace(/^.*[\\/]/, '').replace(/\.glb$/i, '').trim().slice(0, 100) || 'Model';
 const setups = (m: Readonly<ProjectManifest>): [string, { name: string }][] => Object.entries(m.documents).filter(([, d]) => d.kind === MODEL_SETUP_KIND);
@@ -33,14 +35,16 @@ export async function setupForFile(project: GameProject, file: string): Promise<
  * questions nothing is saved unless `anyway` is set. Then the settings in question wait in the setup.
  */
 export async function importModel(project: GameProject, file: string, bytes: ArrayBuffer, options: { into?: string; asNew?: boolean; answers?: Readonly<Record<string, string | null>>; anyway?: boolean } = {}): Promise<ImportedModel> {
+  // What another page saved since counts too.
+  await project.refresh();
   const plain = file.replace(/^.*[\\/]/, ''), id = options.into ?? (options.asNew ? undefined : await setupForFile(project, plain));
   if (id === undefined) {
     let made = '';
-    await project.commit(`Imported ${nameOf(plain)}`, async (draft) => {
+    const { conflicts } = await project.commit(`Imported ${nameOf(plain)}`, async (draft) => {
       const asset = await draft.addAsset('model', nameOf(plain), bytes, 'glb');
       made = await draft.add(MODEL_SETUP_KIND, nameOf(plain), firstImport(bytes, projectRef('model', asset), plain));
     });
-    return { id: made, plan: null, saved: true };
+    return { id: made, plan: null, saved: true, conflicts };
   }
   if (project.manifest.documents[id]?.kind !== MODEL_SETUP_KIND) throw new ProjectError('That is not a model of this project.');
   const hash = await sha256Hex(bytes);
@@ -49,16 +53,19 @@ export async function importModel(project: GameProject, file: string, bytes: Arr
     return { plan: planReimport(setup, bytes, { file: plain, answers: options.answers }), asset, same: manifest.assets[asset]?.hash === hash };
   };
   const first = await look(await project.read<ModelSetup>(id), project.manifest);
-  if ((first.same && first.plan.same) || (first.plan.questions.length && !options.anyway)) return { id, plan: first.plan, saved: false };
-  let plan = first.plan;
-  await project.commit(`Imported ${project.manifest.documents[id].name} again`, async (draft: ProjectDraft) => {
-    // Another tab may have saved since: this step starts from what is there now.
+  const waits = (l: typeof first): boolean => (l.same && l.plan.same) || (l.plan.questions.length > 0 && !options.anyway);
+  let { plan } = first, saved = !waits(first);
+  if (!saved) return { id, plan, saved, conflicts: [] };
+  const { conflicts } = await project.commit(`Imported ${project.manifest.documents[id].name} again`, async (draft: ProjectDraft) => {
+    // Another change of this page may have been under way: this step starts from what is there now.
     const now = await look((await draft.read(id)) as ModelSetup, draft.manifest);
     plan = now.plan;
+    saved = !waits(now);
+    if (!saved) return;
     if (!now.same) await draft.replaceAsset(now.asset, bytes, 'glb', { kind: 'model', name: nameOf(plain) });
     await draft.write(id, plan.setup);
   });
-  return { id, plan, saved: true };
+  return { id, plan, saved, conflicts };
 }
 
 /** The file a game loads for a model, made anew where something changed. */

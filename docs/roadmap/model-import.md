@@ -43,7 +43,7 @@ export async function bring(project: GameProject, bytes: ArrayBuffer): Promise<A
 }
 ```
 
-An import is one step of the project: file and setup together, undone together. The file keeps its ID, so scenes that use it follow.
+An import is one step of the project: file and setup together, undone together. The file keeps its ID, so scenes that use it follow. If another page saved the setup in the same moment, both versions are kept and `conflicts` names them.
 
 ## What is kept
 
@@ -54,6 +54,7 @@ A `model-setup` document holds the parts the file had last, and apart from them 
 | moved, or has another shape | They go with it. |
 | had its origin moved, or its rotation applied | The numbers change, the spot doesn't. |
 | was scaled | Its points are scaled with it. |
+| looks the same turned, as a wheel or a box does, and was turned | They go round with it, or keep their spot when the rotation was applied. If the file doesn't tell which, the import says to have a look. |
 | has another shape and another origin | They stay where they were within it, and the import says to have a look. |
 | was renamed, or hangs under another part | It is found by its shape and place. |
 | is gone | They wait, and count again when it comes back. |
@@ -81,6 +82,7 @@ Smaller numbers need no decoder. `--meshopt` packs further, with the package `me
 - Only self-contained GLB files, as for all models of a project. There is no Blender add-on.
 - The command line has no picture encoder. Without one, a build says so and leaves pictures as they are.
 - A file with surfaces that are already compressed, or an extension this builder doesn't know, keeps its surfaces as they are. Materials, points and settings still work.
-- A pivot is left out, with a note, for a part bent by bones, drawn many times by an extension, or sliding in an animation.
-- Two parts of the same shape and place can't be told apart, and a mirrored one counts as another shape.
+- A pivot is left out, with a note, for a part bent by bones, drawn many times by an extension, sliding in an animation, or that is itself a lamp or a camera.
+- At most 5,000 parts, 5,000 materials and 20 million triangles, counted as often as they are drawn. A second material of the same name is called `Paint (2)`.
+- Two parts of the same shape and place can't be told apart, and a mirrored one counts as another shape. A point's turn on a part whose mirror was applied keeps up and forward, not left and right.
 - Coarser levels are chosen by your game; nothing switches them by itself yet.
