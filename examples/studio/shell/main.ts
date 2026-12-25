@@ -683,6 +683,7 @@ async function boot() {
     log('Stopped · returned to edit');
     play.focus();
   }
+  let asking = false;
   async function start() {
     if (playing) {
       stop();
@@ -697,7 +698,14 @@ async function boot() {
       const approvedLayout=layout;
       if(components.active&&components.codeIssue)throw Error(components.codeIssue);
       if(components.active&&layout&&nodes(layout).some(n=>n.behavior)){
-        if(!await (await import('../behavior/permission')).permit(p.id,nodes(layout)))return;
+        // A second tap on Play must not put a second question on top of the first.
+        if(asking)return;
+        asking=true;
+        try{
+          if(!await (await import('../behavior/permission')).permit(p.id,nodes(layout)))return;
+        }finally{
+          asking=false;
+        }
         if(pending||playing||approvedLayout!==layout)return;
         liveCode.hidden=false;
       }

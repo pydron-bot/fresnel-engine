@@ -23,6 +23,7 @@ import { buildSite, presets } from '../examples/studio/publish/site';
 import { setups } from '../examples/studio/motion/models';
 import { walkingGraph, checkMotion, seatHeight } from '../examples/studio/motion/document';
 import { readBvh } from '../examples/studio/motion/borrow';
+import { park } from '../examples/studio/motion/sample';
 import { walker } from '../examples/studio/motion/runtime';
 import { addPass } from '../examples/studio/mission/pass';
 import { Journey } from '../examples/studio/mission/journey';
@@ -283,6 +284,29 @@ it('merges any two sets of line edits into what each side wrote', () => {
     expect(mergeLines(text(base), text(l), text(base), never)).toBe(text(l));
     expect(mergeLines(text(base), text(base), text(r), never)).toBe(text(r));
     expect(mergeLines(text(base), text(l), text(l), never)).toBe(text(l));
+  }
+});
+
+it('takes each walkthrough back in one step, and publishes the same bytes from an export', async () => {
+  const p = await project();
+  const files = () => Promise.all(Object.keys(p.manifest.documents).sort().map(async (id) => [id, JSON.stringify(await p.read(id))]));
+  const start = await files();
+  const entry = p.manifest.entry;
+  for (const make of [
+    () => gate(p),
+    () => new EntityEditor(p, studioTypes).edit('Park', async (edit) => void (await park(edit, bench()))),
+    () => addPass(p),
+  ]) {
+    await make();
+    const after = await files();
+    expect(after.length).toBeGreaterThan(start.length);
+    const [copy] = await copies(p, 1);
+    expect((await prepareGame(copy.contents())).json).toBe((await prepareGame(p.contents())).json);
+    await p.undo();
+    expect([await files(), Object.keys(p.manifest.assets), p.manifest.entry]).toEqual([start, [], entry]);
+    await p.redo();
+    expect(await files()).toEqual(after);
+    await p.undo();
   }
 });
 
