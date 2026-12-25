@@ -20,13 +20,15 @@ const src = (f) => `${root}src/${f}`;
 
 /**
  * Curbside. `eye`/`at`: x, z, height over the ground. `sunward`: look toward the sky's disc, `turn` degrees off it.
- * `car`: this far in front of a car of the traffic, `side` m off its line. `need`: glare expected (false: none).
+ * `drive`: the game's own camera, the car turned toward it. `car`: this far in front of a car of the traffic, `side` m off its line. `need`: glare expected (false: none).
  */
 const CITY = {
   sun: { sunward: 10, hour: 18.3, need: true },
   'sun-house-1': { sunward: 14, hour: 18.3, slide: 0 },
   'sun-house-2': { sunward: 14, hour: 18.3, slide: 1 },
   'sun-house-3': { sunward: 14, hour: 18.3, slide: 2 },
+  'drive-sun': { drive: 'chase', hour: 18.3 },
+  'drive-sun-first': { drive: 'firstPerson', hour: 18.3 },
   noon: { sunward: 180, hour: 12.5, need: false },
   oncoming: { car: 13, side: 2.6, hour: 22, need: true },
   'oncoming-near': { car: 6.5, side: 2.2, hour: 22, need: true },
@@ -176,7 +178,8 @@ try {
       }
       if (view.eye) d.teleport(view.eye[0] + 6, view.eye[1] + 6, 0);
       if (view.sunward !== undefined && !view.eye) view.eye = [here.x + (view.slide ?? 0) * 7, here.z + (view.slide ?? 0) * 7, 1.4];
-      d.setCameraMode(view.above ? 'overhead' : 'chase');
+      d.setCameraMode(view.above ? 'overhead' : view.drive ?? 'chase');
+      if (view.drive) { await w.frames(2); const l = d.sky.skyState.lightDir; d.teleport(here.x, here.z, Math.atan2(l[0], l[2])); d.camRig.snap(); }
       w.view = view;
       await w.frames(view.dark ? 60 : 24);
     }, v);
