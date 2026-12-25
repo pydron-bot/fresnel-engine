@@ -2,6 +2,45 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-25 — Job 41: `feat/curbside-sea` (`2faa9b80`) — Storm Rescue's `StormSea` in Curbside, `WorldLift` Palmera fix, turquoise day / moonlit night, `SeaField` ready for boats
+
+Branched **`feat/curbside-sea`** from `origin/feat/blackout` (`eeb6a517`) and merged **`origin/feat/curbside-boats`** (`5ea999a8`, merge `6b241145`) for `examples/curbside-city/seaField.ts`. Shared `src/` changes kept in their own separate commit (`f114207d`), opt-in and defaulted so Storm Rescue is bit-for-bit unchanged. No pushes to `main`, `feat/curbside-boats`, or `wip/*`; no version bumps or `CHANGELOG.md` edits.
+
+### Commits (`feat/curbside-sea`)
+- **`f114207d`** (shared `src/webgpu/water/stormSea.ts`): opt-in `clipLand` (drops inland `depth < -0.2 m` vertices to `-4.0 m` + `DoubleSide` underwater underside tint), `waveScale`, `surfScale`, `setFogRange(...)` (linear horizon blend matching `islandSky`), `setFoam(field)` (zero-recompile tier swap), `setLevelOffset(offsetY)` (for `WorldLift` maps), and `setSurfaceTone(skyReflect, foamBright)`.
+- **`613bdbfb`** (`examples/curbside-city/`, `tests/curbsideStormSea.test.ts`): added `curbsideSea.ts` replacing `CrestOcean` and flat sea paint across **`city`**, **`lowkey`**, **`sterling`**, **`palmera`**, and **`testlake`** (`northridge` and `northpass` keep sloping `mountainWater`; `CrestOcean` removed everywhere). `islandGround.ts` (`hasStormSea: true`) keeps dry land, beach/wet sand, rock, wrack, and sheen while discarding `fd.x < -0.15` so wave troughs never clip or Z-fight. Pier pilings, bridge piles, and shore rocks clamp `depthAt` collars to `+0.14 m` for clinging foam at zero draw cost. Exposes live `SeaField` on `window.curbsideDemo.seaField`. Drives `sea.state` and `setRain` from weather, `setLamps` from `hasPower`-gated street/quay lamps plus 2 harbour boat lamps, `setSpot(0)` from player headlights, and `FoamField` from `CurbsidePhase6World.wakes` + bullet `onWaterHit` + explosion `splash`.
+- **`2faa9b80`** (`docs/benchmarks/curbside-sea-shots/`): `README.md` + 3 visually inspected WebP contact sheets (`j41_lowkey_moods.webp`, `j41_maps_day_night_storm.webp`, `j41_wake_phone_webgl.webp`).
+
+### Quadro P1000 results (`before` `eeb6a517` vs `after` Round 2, `0` compiles in play, `0` errors)
+
+| Case | Backend | Before ms | After ms | Draws (Before → After) | Tris (Before → After) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Low Key `phone` day | WebGPU | `10.7` | **`9.6`** (R1: `8.5`) | `89 → 93` (`+0` static; replaces `CrestOcean`) | `94.7k → 85.9k` |
+| Low Key `phone` night | WebGPU | `9.5` | **`8.9`** (R1: `8.3`) | `87 → 95` | `118.7k → 104.8k` |
+| Low Key `phone` storm | WebGPU | — | **`9.5`** | `84` | `88.6k` |
+| Low Key `high` day | WebGPU | `22.3` | **`19.6`** | `333 → 335` | `576.2k → 635.2k` |
+| Low Key `high` night | WebGPU | `24.6` | **`22.1`** (R1: `18.2`) | `256 → 258` | `526.2k → 569.8k` |
+| Low Key `high` storm | WebGPU | — | **`21.9`** | `309` | `669.0k` |
+| Palmera `phone` day (R1) | WebGPU | `8.7` | **`9.4`** | `120 → 121` (**`+1`**) | `204.6k → 214.7k` |
+| Palmera `high` day | WebGPU | — | **`24.3`** | `415` | `1031.5k` |
+| City harbour `phone` day (R1) | WebGPU | `12.2` | **`14.8`** | `78 → 79` (**`+1`**) | `139.5k → 149.8k` |
+| City harbour `high` day | WebGPU | — | **`33.1`** | `293` | `671.7k` |
+| Port Sterling `high` day | WebGPU | — | **`18.2`** | `257` | `654.8k` |
+| Test Lake `high` day | WebGPU | — | **`14.6`** | `240` | `547.0k` |
+| Low Key `phone` day (R1) | WebGL 2 | — | **`8.2`** | `93` | `86.0k` |
+| Low Key `high` day | WebGL 2 | — | **`21.1`** | `335` | `635.0k` |
+| Palmera `high` day | WebGL 2 | — | **`27.0`** | `415` | `1032.0k` |
+
+### Key visual findings & fixes
+- **Palmera `WorldLift` fix:** Round 1 lifted `StormSea` vertices up `+5.8 m` onto hills; fixed via `material.userData.unlifted = true` + `sea.setLevelOffset(-lift.base)` (verified exact lock `1.806`/`-1.806`, canal `1.600`/`-1.600`).
+- **Turquoise day / surf polish:** Round 1 noon ocean read pale lavender-washed with a wide milky beach surf band; added opt-in `surfScale` (`0.34` beaches, `0.52` quays, `0.25` Test Lake) and `setSurfaceTone(0.36 day → 0.88 night, 0.60 day → 0.81 storm)`.
+- **Underwater note:** looking up from `y = -0.55` renders a clean aqua wave underside with plain sky-fog below (no seabed mesh below `y = -0.55`), zero black cutouts or flashing; `y = 0.35` waterline is clean.
+- **Dynamic draw variance note:** `Low Key phone` replaced `CrestOcean` 1-for-1 (`+0` static draws); the `89 → 93` spread in Round 2 is dynamic traffic/shadow/prop culling variance (`≤ 165` draws, `≤ 310k` tris everywhere).
+- **Tests:** `npm run typecheck`, `npx vite build` (`17.67s`), and `6/6` vitest suites (`59/59`: `stormSea`, `curbsideStormSea`, `curbsideSeaField`, `curbsideSeaHorizon`, `waterWakes`, `dependencyRules`) all PASS.
+
+### Next
+- Polling `origin/wip/tether-notes` every 20 minutes for up to 8 hours (until `~2026-12-25 13:15 UTC` if no new notes arrive).
+
 ## 2026-12-25 — Job 40: `feat/blackout` (`eeb6a517`) — `HalfResLightNode` cuts `-5.00 ms` (`13.68 ms ≤ 14 ms`), darker `high` blackout, underglow dim, full mission series
 
 ### Root-cause bisect (`city_rain_night`, WebGPU `high`, `1280×720`, Quadro P1000)
