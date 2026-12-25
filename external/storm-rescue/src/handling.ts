@@ -1,16 +1,23 @@
 /** How Rescue Seven behaves: the hull, her engines and everything she can hit. No graphics, so a test can sail her. */
 import { BuoyantHull, type HullWater } from 'fresnel-engine/vehicles';
-import { contactAt, type Contact, type Spot } from './layout';
+import { contactAt, JETTY, type Contact, type Spot } from './layout';
 import { WIND } from './wind';
 
 const RADIUS = 1.45;
 /** Contact circles along the keel. */
 const PROBES = [3.1, 0, -3.1];
+/** How far past the end of the jetty her middle has to be to go round it, whichever way she lies. */
+const ROUND = 4.7;
 
 export interface Helm {
   throttle: number;
   steer: number;
   boost: boolean;
+}
+/** Somewhere to lie alongside; `out` is which way along x is clear water. */
+export interface Berth extends Spot {
+  yaw: number;
+  out: number;
 }
 export interface BoatEvents {
   slam(speed: number, x: number, z: number): void;
@@ -62,5 +69,34 @@ export class Handling {
       events.hit(speed);
       if (speed > 2.6) hull.health = Math.max(0, hull.health - (speed - 2) * 0.034);
     }
+  }
+
+  private towing = false;
+  private towX = 0;
+  private towZ = 0;
+  /** Bring her alongside, before {@link step}, for as long as she is to lie there. True once she does. */
+  moor(dt: number, to: Berth): boolean {
+    const { hull } = this, { position, velocity } = hull;
+    const turn = Math.atan2(Math.sin(to.yaw - hull.yaw), Math.cos(to.yaw - hull.yaw));
+    // From beyond the jetty's end: out to that side of it before she comes down along it.
+    const beyond = position.z > JETTY.z1 && (position.x - to.x) * to.out < 0;
+    const dz = (beyond ? Math.max(position.z, JETTY.z1 + ROUND) : to.z) - position.z;
+    // Square to the jetty first, a little off; then in.
+    const off = beyond || Math.abs(turn) > 0.22 || Math.abs(dz) > 2.5 ? 1.4 : 0;
+    const dx = to.x + to.out * off - position.x, d = Math.hypot(dx, dz), pace = Math.min(1.9, d * 0.9) / Math.max(1e-6, d), ease = 1 - Math.exp(-dt * 1.8);
+    if (!this.towing) {
+      this.towing = true;
+      this.towX = velocity.x;
+      this.towZ = velocity.z;
+    }
+    this.towX += (dx * pace - this.towX) * ease;
+    this.towZ += (dz * pace - this.towZ) * ease;
+    velocity.x = this.towX;
+    velocity.z = this.towZ;
+    hull.yawRate = Math.max(-0.6, Math.min(0.6, turn * 1.5));
+    return !off && d < 0.16 && Math.abs(turn) < 0.06;
+  }
+  castOff(): void {
+    this.towing = false;
   }
 }

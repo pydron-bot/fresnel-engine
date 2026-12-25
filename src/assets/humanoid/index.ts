@@ -1,7 +1,8 @@
 /**
  * Humanoid person model (`src/assets/humanoid/`): the standard skeleton (`rig.ts`), the stylised low-poly body with
- * near / far LODs and crowd variety parts (`body.ts`), IK posing (`pose.ts`), the 26 standard clips (`clips.ts`), a
- * Node-safe GLB writer (`glb.ts`) and the player-model helpers (`avatar.ts`). `buildHumanoid` ties them together:
+ * near / far LODs and crowd variety parts (`body.ts`), IK posing (`pose.ts`), the 26 standard clips (`clips.ts`), hands
+ * and feet on things that move (`stance.ts`, `moves.ts`, `climb.ts`, `afloat.ts`), a Node-safe GLB writer (`glb.ts`) and
+ * the player-model helpers (`avatar.ts`). `buildHumanoid` ties them together:
  * a game describes its bodies, a script writes the GLBs (Curbside: `npm run build:people`).
  */
 import * as THREE from 'three';
@@ -16,6 +17,14 @@ export * from './shapes';
 export * from './head';
 export * from './body';
 export * from './pose';
+export * from './stance';
+export {
+  HumanoidFrame, HumanoidMove, type HumanoidBodyFrame, type HumanoidFootKey, type HumanoidFrames, type HumanoidHandKey, type HumanoidPoint, type HumanoidWalk, type HumanoidWalkPoint,
+} from './moves';
+export {
+  dropIntoWater, hangOnLine, haulOut, moveAlongLine, sitDown, standUp, stepOver, stepUp, type ClimbLedge, type ClimbLine, type ClimbPassage, type ClimbRail, type ClimbSeat, type ClimbStyle,
+} from './climb';
+export * from './afloat';
 export * from './clips';
 export * from './glb';
 export * from './avatar';

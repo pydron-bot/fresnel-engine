@@ -313,19 +313,24 @@ interface Broadleaf extends Crown {
   fork: number;
   trunk: number;
   lean?: number;
-  /** How many of the lobes have a limb to them. */
+  /** How many of the lobes have a limb to them, close up: in a closed crown nobody sees the rest. */
   limbs: number;
+  /** An open crown, with sky between its lobes: each has its own limb off the trunk at every level, or it would float. */
+  open?: boolean;
   seed: number;
 }
 function broadleaf(t: Broadleaf, lod: FoliageLod): THREE.BufferGeometry {
   const s = new Sketch(t.seed), bow = t.lean ?? 0.12, shade = (y: number) => lerp(0.95, 0.5, Math.max(0, Math.min(1, (y - t.fork * 0.7) / (t.fork * 0.9))));
   const top: P3 = [bow, t.fork, bow * 0.4];
   s.tube(t.bark, lod === 0 ? [[0, -0.3, 0], [-bow * 0.4, t.fork * 0.42, bow * 0.3], top] : [[0, -0.3, 0], top], lod === 0 ? [t.trunk * 1.12, t.trunk * 0.86, t.trunk * 0.72] : [t.trunk * 1.12, t.trunk * 0.72], lod === 0 ? 9 : lod === 1 ? 6 : 4, { flare: lod === 0 ? 0.42 : 0.2, uTile: 2, vTile: 2.2, shade });
-  const limbs = lod === 0 ? t.limbs : lod === 1 ? Math.min(4, t.limbs) : Math.min(2, t.limbs);
+  const limbs = t.open ? t.lobes.length : lod === 0 ? t.limbs : lod === 1 ? Math.min(4, t.limbs) : Math.min(2, t.limbs);
   for (const l of t.lobes.slice(0, limbs)) {
-    const end: P3 = [l[0] * 0.86, l[1] - l[3] * 0.1, l[2] * 0.86], w = t.trunk * 0.44;
-    const bend: P3 = [lerp(top[0], end[0], 0.5), lerp(top[1], end[1], 0.5) - 0.12 * Math.hypot(end[0], end[2]), lerp(top[2], end[2], 0.5)];
-    s.tube(t.bark, lod === 0 ? [[top[0], top[1] - 0.25, top[2]], bend, end] : [[top[0], top[1] - 0.25, top[2]], end], lod === 0 ? [w, w * 0.7, w * 0.25] : [w, w * 0.3], lod === 0 ? 5 : 3, { uTile: 1, vTile: 2.2, bend: 0.4, shade });
+    const to = t.open ? 1.02 : 0.86, end: P3 = [l[0] * to, l[1] - l[3] * (t.open ? 0 : 0.1), l[2] * to], w = t.trunk * 0.44;
+    // Off the fork, or in an open crown off the trunk a little under the lobe.
+    const f = t.open ? Math.max(0.3, Math.min(1, (l[1] - 0.7) / t.fork)) : 1, from: P3 = [top[0] * f, top[1] * f - (f === 1 ? 0.25 : 0), top[2] * f];
+    const bend: P3 = [lerp(from[0], end[0], 0.5), lerp(t.open ? from[1] : top[1], end[1], 0.5) - (t.open ? 0.05 : 0.12) * Math.hypot(end[0], end[2]), lerp(from[2], end[2], 0.5)];
+    const r = t.open ? w * 0.72 : w;
+    s.tube(t.bark, lod === 0 ? [from, bend, end] : [from, end], lod === 0 ? [r, r * 0.7, r * 0.25] : [r, r * 0.3], lod === 0 ? 5 : 3, { uTile: 1, vTile: 2.2, bend: 0.4, shade });
   }
   crown(s, t, lod);
   return s.done();
@@ -536,7 +541,7 @@ const ENTRIES = {
   birch: tree({ leaves: 'deciduous', autumn: [0xe0a92e, 0xf0cc52], sway: 0.42, height: 11.6, radius: 3.2, trunk: 0.22, tiles: ['bark-birch', 'birch'], build: leafy({ bark: 'bark-birch', tile: 'birch', fork: 6.4, trunk: 0.22, limbs: 5, lean: 0.3, seed: 131, sprays: [9, 6, 3], size: 1.24, lobes: lobes(132, [[3, 1.5, 4.7, 1.25], [4, 1.6, 6.7, 1.45], [3, 1, 8.7, 1.4], [1, 0.2, 10.2, 1.3]]) }) }),
   aspen: tree({ leaves: 'deciduous', autumn: [0xf0b429, 0xffd95a], sway: 0.45, height: 12.4, radius: 2.5, trunk: 0.2, tiles: ['bark-aspen', 'birch'], build: leafy({ bark: 'bark-aspen', tile: 'birch', fork: 8.2, trunk: 0.2, limbs: 4, lean: 0.22, seed: 137, sprays: [9, 6, 3], size: 1.24, lobes: lobes(138, [[3, 1, 6, 1.15], [3, 1.2, 7.8, 1.3], [3, 0.8, 9.6, 1.25], [1, 0, 11.1, 1.15]]) }) }),
   flameTree: tree({ leaves: 'evergreen', bloom: [0xe8351d, 0xf2502a, 0xd92a1c], sway: 0.24, height: 7.4, radius: 5.4, trunk: 0.36, tiles: ['bark-oak', 'blossom', 'birch'], build: leafy({ bark: 'bark-oak', tile: 'blossom', also: ['birch', 0.3], fork: 2.2, trunk: 0.36, limbs: 6, seed: 139, sprays: [11, 7, 4], size: 1.2, lobes: lobes(140, [[6, 3.3, 5.3, 1.8, 0.55], [3, 1.4, 6.2, 1.9, 0.6]]) }) }),
-  pine: tree({ leaves: 'evergreen', sway: 0.3, height: 15.6, radius: 3.9, trunk: 0.36, tiles: ['bark-pine', 'pine'], build: leafy({ bark: 'bark-pine', tile: 'pine', fork: 12.6, trunk: 0.36, limbs: 9, lean: 0.3, seed: 149, sprays: [8, 5, 3], size: 1.3, lobes: lobes(150, [[3, 2.5, 7.4, 1.3, 0.55], [4, 2.4, 9.6, 1.5, 0.6], [4, 1.7, 11.8, 1.5, 0.65], [2, 0.7, 13.8, 1.4, 0.8]]) }) }),
+  pine: tree({ leaves: 'evergreen', sway: 0.3, height: 15.6, radius: 3.9, trunk: 0.36, tiles: ['bark-pine', 'pine'], build: leafy({ bark: 'bark-pine', tile: 'pine', fork: 12.6, trunk: 0.36, limbs: 13, open: true, lean: 0.3, seed: 149, sprays: [8, 5, 3], size: 1.3, lobes: lobes(150, [[3, 2.5, 7.4, 1.3, 0.55], [4, 2.4, 9.6, 1.5, 0.6], [4, 1.7, 11.8, 1.5, 0.65], [2, 0.7, 13.8, 1.4, 0.8]]) }) }),
   spruce: tree({ leaves: 'evergreen', sway: 0.22, height: 14.5, radius: 3.3, trunk: 0.34, tiles: ['bark-fir', 'bough'], build: boughs({ height: 14.5, reach: 3.1, skirt: 0.9, taper: 0.86, droop: 0.5, boughs: 74, trunk: 0.34, seed: 211 }) }),
   fir: tree({ leaves: 'evergreen', sway: 0.24, height: 15, radius: 2.8, trunk: 0.32, tiles: ['bark-fir', 'bough'], build: boughs({ height: 15, reach: 2.6, skirt: 1.7, taper: 0.78, droop: 0.3, boughs: 72, trunk: 0.32, seed: 311 }) }),
   firTall: tree({ leaves: 'evergreen', sway: 0.3, height: 23, radius: 3.2, trunk: 0.44, tiles: ['bark-pine', 'bough'], build: boughs({ height: 23, reach: 3, skirt: 6, taper: 0.7, droop: 0.42, boughs: 72, trunk: 0.44, seed: 733, bark: 'bark-pine' }) }),
