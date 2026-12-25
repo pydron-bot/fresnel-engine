@@ -6,6 +6,7 @@ import {
   selectTreeLod,
   type HyperLodThresholds,
 } from '../src/webgpu/foliage/hyperTrees';
+import { FOLIAGE_KINDS } from '../src/webgpu/foliage/foliageKinds';
 import { buildHyperTextureLibrary, dilateAlphaBleed } from '../src/webgpu/foliage/hyperTextures';
 import {
   buildFlowerClumpGeometry,
@@ -260,6 +261,22 @@ describe('hyper-foliage botanical geometry & LOD', () => {
         expect(checked, `${name}: sprays looked at`).toBeGreaterThan(30);
       }
       for (const g of [...pine.lod, pine.far]) g.dispose();
+    }
+  });
+
+  it('leaves no clump of an open crown without a branch to it', () => {
+    const tri = new THREE.Triangle(), near = new THREE.Vector3();
+    /** The clump furthest from any wood: how far the nearest corner or edge middle of a leaf triangle is from it, at worst. */
+    const loosest = (source: THREE.BufferGeometry, leaf: (g: THREE.BufferGeometry, i: number) => boolean): number => {
+      const g = source.index ? source.toNonIndexed() : source, pos = g.getAttribute('position');
+      const wood: THREE.Vector3[][] = [], leaves: THREE.Vector3[][] = [];
+      for (let i = 0; i < pos.count; i += 3) (leaf(g, i) ? leaves : wood).push([0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(pos, i + k)));
+      return Math.max(...leaves.map(([a, b, c]) => Math.min(...[a, b, c, a.clone().lerp(b, 0.5), b.clone().lerp(c, 0.5), c.clone().lerp(a, 0.5)]
+        .map((p) => Math.min(...wood.map(([d, e, f]) => tri.set(d, e, f).closestPointToPoint(p, near).distanceTo(p)))))));
+    };
+    for (const lod of [0, 1, 2] as const) {
+      expect(loosest(FOLIAGE_KINDS.pine.build(lod), (g, i) => g.getAttribute('aSkin').getW(i) > 0), `field pine ${lod}`).toBeLessThan(1.4);
+      expect(loosest(buildHyperSpeciesGeometry('birch').lod[lod], (g, i) => g.getAttribute('aFoliage').getX(i) > 0.5), `birch ${lod}`).toBeLessThan(1.4);
     }
   });
 
