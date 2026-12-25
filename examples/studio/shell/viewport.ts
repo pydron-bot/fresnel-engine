@@ -8,7 +8,7 @@ import { inspectFrame } from '../../../tools/editor/inspector';
 import { LiveObjects, PlaySession } from '../../../tools/editor/play';
 import { ModelCatalog } from '../../../tools/editor/models';
 import { WorldView } from '../../../tools/editor/worldView';
-import { DriveTest, movedPositions, nodes, subtree, label, type Layout, type Item } from './document';
+import { boundsOf, DriveTest, movedPositions, nodes, subtree, label, type Layout, type Item } from './document';
 import { speed } from '../../../src/physics/arcadeVehicle';
 
 type Log = (message: string, id?: string, level?: 'error' | 'warning' | 'info') => void;
@@ -84,11 +84,7 @@ export async function viewport(
   const resize = new ResizeObserver(invalidate);
   resize.observe(canvas);
   function highlight() {
-    selection.box.makeEmpty();
-    for (const id of selected) {
-      const obj = objects.get(id);
-      if (obj) selection.box.expandByObject(obj);
-    }
+    selection.box.copy(boundsOf(view.root, [...selected].flatMap((id) => objects.get(id) ?? [])));
     selection.visible = !selection.box.isEmpty();
     if (selection.visible) selection.box.expandByScalar(0.06);
     invalidate();

@@ -305,6 +305,72 @@ const cases = {
     assert.equal(await me.value('Body colour hex'), '#ef6235');
   },
 
+  async 'a prefab in a prefab passes changes on one level at a time'({ context }) {
+    const p = await project(context, yard), me = await hands(context, p.url);
+    await me.open('Car');
+    await me.row('Roof box');
+    await me.press('Make prefab');
+    await me.press('Create');
+    await me.ready();
+    await me.panel('inspector');
+    await me.press('Open prefab');
+    await me.ready();
+    await me.panel('inspector');
+    await me.set('Size X', '0.8');
+    await me.open('Street');
+    for (const nth of [0, 1]) {
+      await me.row('Roof box', nth);
+      assert.deepEqual([await me.value('Size X'), await me.value('Position Y')], ['0.8', '1.3']);
+    }
+    await me.row('Roof box', 0);
+    await me.set('Size Y', '0.6');
+    await me.shot('prefab-nested');
+    await me.press('Apply Size to prefab');
+    await me.page.getByText('Update Car?').waitFor();
+    await me.press('Apply change');
+    await me.ready();
+    await me.row('Roof box', 1);
+    assert.equal(await me.value('Size Y'), '0.6');
+    await me.open('Roof box prefab');
+    assert.equal(await me.value('Size Y'), '0.3');
+    await me.open('Car');
+    await me.row('Roof box');
+    await me.btn('Revert Size').waitFor();
+    await me.press('Undo');
+    await me.ready();
+    await me.open('Car');
+    await me.row('Roof box');
+    assert.equal(await me.value('Size Y'), '0.3');
+  },
+
+  async 'two tabs save the same scene at once, and both versions are there'({ context }) {
+    const p = await project(context, yard), me = await hands(context, p.url), other = await hands(context, p.url);
+    await me.row('One');
+    await other.row('Two');
+    // The other tab hears of nothing until it has made its own change.
+    await other.page.evaluate(() => {
+      window.held = navigator.locks.request('fresnel-project:' + new URLSearchParams(location.search).get('id'), () => new Promise((go) => (window.letGo = go)));
+    });
+    const change = (tab, name, value) =>
+      tab.page.evaluate(([name, value]) => {
+        const input = document.querySelector(`[aria-label="${name}"]`);
+        input.value = value;
+        input.dispatchEvent(new Event('change'));
+      }, [name, value]);
+    await change(me, 'Grip', '1.21');
+    await change(other, 'Grip', '0.81');
+    await me.page.waitForTimeout(400);
+    await other.page.evaluate(() => window.letGo());
+    await Promise.all([me.ready(), other.ready()]);
+    const warned = (await me.page.locator('#notice').innerText()) + (await other.page.locator('#notice').innerText());
+    assert.match(warned, /Both versions (were )?saved/);
+    const streets = await me.page.locator('#docs option').evaluateAll((all) => all.filter((o) => o.label.startsWith('Street')).map((o) => o.value));
+    assert.equal(streets.length, 2);
+    const grips = [];
+    for (const id of streets) for (const e of Object.values((await read(me, id)).entities)) grips.push(e.changes['.']?.components?.vehicle?.grip);
+    assert.deepEqual(grips.filter(Boolean).sort(), [0.81, 1.21]);
+  },
+
   async 'a reload in the middle loses nothing that was typed'({ context }) {
     const p = await project(context, yard), me = await hands(context, p.url);
     me.page.on('dialog', (d) => void d.accept());
