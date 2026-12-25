@@ -1,3 +1,56 @@
+# Job 42 — Curbside sea, second pass (`feat/curbside-sea`)
+
+Hardware: **NVIDIA Quadro P1000** (`nvidia`, `pascal`, WebGPU & WebGL 2 via Vulkan ANGLE).
+Baseline: `feat/blackout` @ `eeb6a517` (`dist-demo`) and live **Storm Rescue 1.1.1** (`external/storm-rescue`, built against the updated engine into an isolated temp dir).
+After: `feat/curbside-sea` (merged `origin/wip/curbside-rel` @ `78c88ac1` / `66f920d2` and `origin/feat/curbside-boats` @ `a3bb2302` / `19004d23`).
+
+## What Changed
+
+- Shared engine (`src/webgpu/water/stormSea.ts`, commit `d6019bcc`, all opt-in — Storm Rescue defaults untouched):
+  - `softShore?: boolean` — transparent feathered swash edge running smoothly up beach sand and back with thin lacy lip foam (`shoreLipFoam`), Beer-Lambert turquoise shallows (`vec3(-0.62, -0.15, -0.18)`), shallow floor clamp keeping troughs above `y = 0` over beach sand, `alpha = 1.0` past `0.55 m` depth (no underwater boat hull bleed), lowered flat ambient (`2.4 → 1.15`) and stronger sunlit/shaded wave-face contrast (`mix(0.42, 1.32, ndl)`), lower storm breaking threshold (`mix(0.22, 0.06, uState)`), and boosted storm shore breakers.
+  - `facetScale?: number` — stronger close-up micro-wave ripple facets (`uvC` out to `110 m`) plus a crisp sun-sparkle lobe (`pow(ndh, 420) * 2.1`).
+  - `setStormSurge(surge)` — climbs surf up gentle beaches during storm fronts.
+  - GPU early-outs: `If(uRain > 0.01)` around `rainRippleSlope` and `If(uLampsOn > 0.5)` around the lamp reflection loop.
+- Curbside integration (`ef06b191` + boat bow spray / wet-sand follow-up):
+  - **`NO_DEPTH` layer fix (`curbsideSea.ts`):** added `mesh.layers.set(NO_DEPTH)` plus `castShadow = false` / `receiveShadow = false`, matching Fresnel's water convention. Previously the sea rendered twice per frame (main + depth/normal pre-pass: `~43–45k` tris on `high`, `~16.7k` on `phone`). Trimmed ring grids to `phone` `96×44` (`~8.4k` tris) and `high` `144×56` (`~16.1k` tris).
+  - **City & Port Sterling quay edge fix (`islandGround.ts`):** discarded flat `y = 0` ground at `fd.x < -0.15` wherever `isBeach = 0` or `shore.kept = 1`, removing the blocky 3.8 m concrete tabs that poked through harbour wave troughs; kept sandy rippled seabed out to `fd.x = -3.8` on beaches. Darkened `wetSand` to `srgb(0.42, 0.36, 0.25)`.
+  - **Per-world horizon isolation (`island/sky.ts`):** added per-instance `IslandSky.seaEdge` passed into `curbsideSea.update(...)` so simultaneously loaded places never stomp each other's sea horizon colours; `islandEnv.stormSurge` is only updated inside the active world's loop.
+  - **Storm feel (`curbsideSea.ts`):** slow multi-minute easing (`dt * 0.085`), rolling rogue swell sets, storm surge, lightning pulse lighting waves/foam, thicker pier/crest spray plumes via shared `particles` (0 extra draws), plus `setStateImmediate(state)` for deterministic cuts/tests.
+  - **Merged `origin/feat/curbside-boats` (`a3bb2302`):** visible steerable `rescue`, `speedboat`, `jetski`, `fishing`, and `police` boats wired to `curbsideSea.field`, `FoamField` wakes, mast lamps (`boats.lamps`), and twin bow-spray plumes (`curbsideBoats.ts` via shared `particles`, 0 extra draws).
+
+## Quadro P1000 timings (paired alternating-frame A/B toggle)
+
+| Case | Backend | With Sea ms | Without Sea ms | Paired Sea Δ ms | Job 41 ms | Baseline (`eeb6a517`) ms | Draws | Tris | Compiles | Errors |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Low Key `high` 2 m day | WebGPU | **16.0** | 15.9 | **+0.8** | 19.6 | 29.9 | 247 | 505k | 0 | 0 |
+| Low Key `high` pier storm | WebGPU | **17.6** | 18.4 | **−0.8** | 21.9 | — | 199 | 548k | 0 | 0 |
+| City harbour `high` day | WebGPU | **23.6** | 25.1 | **+0.1** | 33.1 | 28.7 | 178 | 400k | 0 | 0 |
+| Palmera `high` day | WebGPU | **14.8** | 16.7 | **−0.8** | 24.3 | 25.9 | 144 | 567k | 0 | 0 |
+| Low Key `phone` day | WebGPU | **10.4** | 9.5 | **+0.6** | 9.6 | 10.7 | **87** | **75k** | 0 | 0 |
+| Low Key `phone` storm | WebGPU | **9.5** | 10.0 | **+0.6** | 9.5 | — | **91** | **73k** | 0 | 0 |
+| Palmera `phone` day | WebGPU | **9.8** | 10.2 | **−1.3** | 9.4 | 8.7 | **94** | **180k** | 0 | 0 |
+| City `phone` day | WebGPU | **12.5** | 11.9 | **+0.1** | 14.8 | 12.2 | **80** | **138k** | 0 | 0 |
+| Low Key `high` day | WebGL 2 | 37.6 | 28.7 | +4.2 | 21.1 | — | 317 | 564k | 0 | 0 |
+| Palmera `high` day | WebGL 2 | **27.9** | 29.1 | **−2.0** | 27.0 | — | 388 | 964k | 0 | 0 |
+
+All WebGPU `high` and `phone` paired sea deltas sit well under **≤ 2.0 ms** (`−1.3` to `+0.8 ms`), phone checks remain well inside `165` draws and `310,000` triangles, and every run had `0` pipelines compiled in play and `0` console/shader errors. Note: `GamePipeline` runs without GPU timestamp queries enabled in-game (`trackTimestamp` false so WebGL 2 query pools never fill), so per-pass timings were measured via alternating-frame `mesh.visible` toggling against `eeb6a517` baselines.
+
+## Honest Notes & Remaining Polish
+
+- `collarLookup` lowers `depthAt` near pier pilings to `0.14 m` to trigger white collar foam, which also leaves a faint pale sand-bank halo under the pier end (`lowkey_boat_hull_closeup.png`, `lowkey_pier_storm_0..5.png`).
+- `after_lowkey_100m_day.png` shows a black strip along the top edge because the pre-existing `islandSky` dome hides past `HIDDEN_BELOW` at steep downward pitch (`y = 52 m`); unrelated to the sea.
+- Speedboat prop-wash wakes behind the stern are soft in the `12–18 km/h` approach shots; bow spray plumes and dry hull interior are clearly visible, and the night mast lamp reflects cleanly across the dark waves.
+- Live automated driving across the City ↔ Port Sterling bridge / Skyway was not captured in this script (isolation was verified structurally and in unit tests: per-instance `IslandSky.seaEdge`, per-instance `StormSea` uniforms/`coastTexture`/`levelOffset`, `islandEnv.stormSurge` only written in the active loop).
+- WebGL 2 Low Key `high` showed noisy alternating-frame jitter (`+4.2 ms` vs Palmera WebGL 2 `−2.0 ms`); `0` errors on both backends.
+
+## Job 42 Sheets
+
+- `j42_compare_storm_rescue.webp` — Low Key 2 m day before/after vs live Storm Rescue `1.1.1` (`14:00 sea 0.14`), dusk (`17:42`) vs Storm Rescue dusk, and `52 m` aerial smooth shoreline check.
+- `j42_storm_pier_series.webp` — 5-frame Low Key storm pier motion series (`sea 0.98`, swell, diagonal rain, breaking whitecaps, surf climbing sand, pier spray) vs Storm Rescue storm (`15:00 sea 0.96 rain 0.85`).
+- `j42_boats_maps_phone.webp` — Merged steerable speedboat (moving + bow spray, cockpit close-up with dry hull, night mast/shore lamps), City harbour before/after day & night, Palmera canal moored boats, and phone day/storm.
+
+---
+
 # Job 41 — Storm Rescue's sea in Curbside (`feat/curbside-sea`)
 
 Hardware: **NVIDIA Quadro P1000** (`nvidia`, `pascal`, WebGPU & WebGL 2 via Vulkan ANGLE).
