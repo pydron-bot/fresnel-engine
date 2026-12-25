@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
-import { attribute, Fn, ivec2, OnAfterObjectUpdate, positionLocal, texture, uniform, vec3 } from 'three/tsl';
+import { attribute, Fn, ivec2, mrt, normalView, OnAfterObjectUpdate, positionLocal, texture, uniform, vec3 } from 'three/tsl';
 import { shareInstanceBuilds, twinCacheFor, twinDifferences, twinState, type BuiltState } from '../src/webgpu/core/instanceTwins';
 import { fx } from '../src/webgpu/core/shaderfx';
 import { installStableShaderCode, stabilizeInstances } from '../src/webgpu/core/stableShaders';
+import { installPrePassSlim, installSsrProgramCacheKey } from '../src/webgpu/post/post';
 import { buildNodeMaterial } from './fixtures/nodeShaders';
 
 class Binding {
@@ -461,16 +462,83 @@ describe('shareInstanceBuilds', () => {
     const hook = twinCacheFor(fakeRenderer)!;
     expect(hook).toBeDefined();
     const m1 = fresh(3);
-    const ro1 = { object: m1, material, getCacheKey: () => `main ${m1.uuid}` };
+    const ro1 = { object: m1, material, getCacheKey: () => `main ${m1.uuid}` } as never;
     const k1 = hook.keyOf(ro1);
     expect(hook.hasTwin(ro1)).toBe(false);
     const s1 = nodes.getForRender(ro1);
     hook.remember(ro1, s1, k1);
     const m2 = fresh(7);
-    const ro2 = { object: m2, material, getCacheKey: () => `main ${m2.uuid}` };
+    const ro2 = { object: m2, material, getCacheKey: () => `main ${m2.uuid}` } as never;
     expect(hook.hasTwin(ro2)).toBe(true);
     nodes.getForRender(ro2);
     expect(builds).toBe(1);
     expect(saved()).toBe(1);
+  });
+
+  it('produces identical WGSL for StaticDrawUsage vs DynamicDrawUsage (and separates on GLSL)', () => {
+    const a = fresh(6);
+    const b = fresh(6);
+    a.instanceMatrix.setUsage(THREE.StaticDrawUsage);
+    b.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    const sa = buildNodeMaterial(a, scene, camera, 'wgsl', { material });
+    const sb = buildNodeMaterial(b, scene, camera, 'wgsl', { material });
+    expect(sa.vertex).toBe(sb.vertex);
+    expect(sa.fragment).toBe(sb.fragment);
+  });
+
+  it('keeps prePassSkipColor separate even on declared twinShape materials when slimPrePass changes the shader', () => {
+    installPrePassSlim();
+    installSsrProgramCacheKey();
+    const slimMrt = mrt({ normalView });
+    (slimMrt as unknown as { userData: Record<string, unknown> }).userData = { slimPrePass: true, needAlbedo: false };
+    const make = (skip: boolean) => {
+      const m = new THREE.MeshStandardNodeMaterial();
+      m.userData.twinShape = 'test-psc';
+      if (skip) m.userData.prePassSkipColor = true;
+      const tint = uniform(new THREE.Color(0x4488cc));
+      m.colorNode = Fn(() => tint.mul(positionLocal.y.add(1.0)))() as any;
+      return m;
+    };
+    const mKeep = make(false);
+    const mSkip = make(true);
+    const sKeep = buildNodeMaterial(fresh(4), scene, camera, 'wgsl', { material: mKeep, mrt: slimMrt });
+    const sSkip = buildNodeMaterial(fresh(4), scene, camera, 'wgsl', { material: mSkip, mrt: slimMrt });
+    expect(sKeep.fragment).not.toBe(sSkip.fragment);
+    const r = renderer('wgsl');
+    r.draw(fresh(4), mKeep);
+    r.draw(fresh(8), mSkip);
+    expect(r.builds()).toBe(2);
+    // Matching prePassSkipColor still shares.
+    r.draw(fresh(9), make(true));
+    expect(r.builds()).toBe(2);
+    expect(r.saved()).toBe(1);
+    // Dynamic node reflectivity also prevents twinShape sharing.
+    const dynRefl = make(true);
+    dynRefl.userData.reflectivity = positionLocal.y;
+    r.draw(fresh(10), dynRefl);
+    expect(r.builds()).toBe(3);
+  });
+
+  it('exposes withLending on twinCacheFor so sliced builders keep last-frame matrix sharing', () => {
+    const fakeRenderer = {
+      _nodes: { nodeBuilderCache: new Map(), get: () => ({}), getForRenderCacheKey: (r: any) => r.getCacheKey(), getForRender: (r: any) => r },
+      _attributes: { delete() {} },
+      _geometries: { attributeCall: new WeakMap() },
+      backend: { isWebGPUBackend: true },
+    } as never;
+    shareInstanceBuilds(fakeRenderer);
+    const hook = twinCacheFor(fakeRenderer)!;
+    const m = fresh(5);
+    const ro = { object: m, material, getCacheKey: () => `v ${m.uuid}` };
+    const origClone = m.instanceMatrix.clone;
+    let first: unknown = null;
+    let second: unknown = null;
+    hook.withLending(ro as never, () => {
+      first = m.instanceMatrix.clone();
+      second = m.instanceMatrix.clone();
+    });
+    expect(first).toBe(second);
+    expect(first).not.toBe(m.instanceMatrix);
+    expect(m.instanceMatrix.clone).toBe(origClone);
   });
 });

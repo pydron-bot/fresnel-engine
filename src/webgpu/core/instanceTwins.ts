@@ -278,6 +278,9 @@ function materialShapeKey(material: THREE.Material): string | null {
   if (m.isShadowPassMaterial === true) return null;
   // Custom `setupFog` overrides (e.g. island-ground's sea horizon) change generated WGSL.
   if (Object.hasOwn(material, 'setupFog')) return null;
+  // Dynamic node `userData.reflectivity` alters the pre-pass shader (`ssrProgramCacheKey`).
+  const refl = ud.reflectivity as { isNode?: boolean } | undefined;
+  if (refl?.isNode === true) return null;
   // Plain node-less materials (no custom nodes except `emissiveNode` injected by `world-light`) share safely because
   // three binds standard properties via `materialReference(prop, type, null)` reading `frame.material` dynamically.
   if (!declared) {
@@ -320,6 +323,7 @@ function materialShapeKey(material: THREE.Material): string | null {
     ud.unlifted ? 1 : 0,
     ud.portMasonry ? 1 : 0,
     ud.quaySurface ? 1 : 0,
+    ud.prePassSkipColor ? 1 : 0,
     declared && declared !== 'fe-distant-lambert' && declared !== 'fe-distant-std' ? declared : material.customProgramCacheKey(),
     material.side,
     material.shadowSide ?? -1,
@@ -574,6 +578,7 @@ function goWith(renderer: Freeing): (mesh: THREE.InstancedMesh) => void {
 export interface TwinCacheHook {
   hasTwin(r: RenderObject): boolean;
   keyOf(r: RenderObject): string | null;
+  withLending<T>(r: RenderObject, fn: () => T): T;
   remember(r: RenderObject, state: BuiltState, key?: string | null): void;
 }
 const twinHooks = new WeakMap<object, TwinCacheHook>();
@@ -670,6 +675,11 @@ export function shareInstanceBuilds(renderer: THREE.WebGPURenderer, check?: (our
       if (!isWebGPUBackend || !eligible(r)) return null;
       stabilizeInstances(r.object);
       return twinKey(r, true);
+    },
+    withLending(r, fn) {
+      if (!isWebGPUBackend || !eligible(r)) return fn();
+      stabilizeInstances(r.object);
+      return lending(r.object, false, fn);
     },
     remember(r, s, preKey) {
       if (!isWebGPUBackend || !eligible(r)) return;

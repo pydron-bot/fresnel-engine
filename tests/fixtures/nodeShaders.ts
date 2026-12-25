@@ -97,7 +97,10 @@ export function buildNodeMaterial(
     const names = Object.keys(outputs);
     target = new THREE.RenderTarget(1, 1, { count: names.length });
     names.forEach((n, i) => { target!.textures[i].name = n; });
-    r.setMRT(mrt(outputs));
+    const builtMrt = mrt(outputs);
+    const ud = (opts.mrt as { isMRTNode?: boolean; userData?: Record<string, unknown> });
+    if (ud.isMRTNode && ud.userData) (builtMrt as { userData?: Record<string, unknown> }).userData = ud.userData;
+    r.setMRT(builtMrt);
     r.setRenderTarget(target);
   }
   try {

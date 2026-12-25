@@ -1660,7 +1660,7 @@ export class GamePipeline {
         for (;;) {
           let step;
           try {
-            step = p.gen.next();
+            step = twinHook ? twinHook.withLending(p.ro as never, () => p.gen.next()) : p.gen.next();
           } catch (e) {
             console.error('TSL:', e);
             const fallback = nodes._createNodeBuilder!(p.ro, new THREE.NodeMaterial());
