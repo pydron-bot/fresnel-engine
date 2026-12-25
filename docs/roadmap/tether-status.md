@@ -2,6 +2,48 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-25 — Job 45: `feat/curbside-coast` (`e7efff87`, code **`58504c67`**) — Ready for Curbside `0.102.0`
+
+Merged `origin/wip/blackout` (`5cdd6e95`, holding reviewed `feat/high-60`), `origin/feat/curbside-boats` (`16fdd0d2`, including `origin/feat/curbside-sea` `1c2e3013`), `origin/feat/curbside-gpu` (`586c8de7`), and `origin/main` (`09e6dbf7`, `9.0.0-rc.67` — merged cleanly with zero conflicts). Where `wip/blackout` and `feat/curbside-gpu` overlapped, `wip/blackout`'s reviewed code stayed.
+
+**Ready commit: `58504c67`** (docs/sheets commit `e7efff87`, same code). `docs/benchmarks/curbside-coast-shots/` has the full report and 5 inspected WebP sheets (`j45_phone_checks.webp`, `j45_high_7places.webp`, `j45_vis_day_diffs.webp`, `j45_vis_night_diffs.webp`, `j45_vis_high_diffs.webp`).
+
+### Fixes applied during merge & verification
+- **`83300976`** (merge of `origin/feat/curbside-gpu`): cleared two leftover conflict markers in `examples/curbside-city/island/sky.ts` from the `curbside-boats` merge; combined `wip/blackout` `WaterWakes`/`foam` with Job 44's lazy wake binding & reset (`ubTsl.ts`, `curbsidePhase6.ts`, `game.ts`).
+- **`cd33bf92`**: updated `curbsideSea` night headlight `seaSpot` in `game.ts` to read `CarHeadlights` (`headlights.high`, `lampsWorking`, `car.renderPosition`, `car.group.quaternion`); moved 7 map-id checks out of `curbsideSea.ts` onto `PlaceGround.sea` (`places/{types,lowkey,palmera,testlake}.ts`) so `tests/curbsidePlaces.test.ts` passes; narrowed `light` to `THREE.DirectionalLight` in `tests/curbsideCarHeadlights.test.ts`.
+- **`58504c67`** (shared `src/webgpu/game/gamePipeline.ts`): **fixed a real `city -> lowkey` switch hang** in `recordFrame`. It incremented `prepared` before `this._nodes.updateBefore(ro)`, so when an outer pass (post quad) exceeded a short paced `sliceMs` (`3 ms`) traversing already-settled objects, the first unsettled inner object hit `prepared > 0 && performanceNow() > deadline`, leaving `longest === 'none'` and returning `false` forever. Counting `completed` objects (settled after `updateBefore`) guarantees strict progress on every frame.
+
+### Tests & Build
+- `npm run typecheck` (all 3 tsconfigs): **PASS**
+- `npm test -- --maxWorkers=2`: **449 / 451 test files (4,283 / 4,285 tests) PASS, 2 skipped**. After `cd33bf92` & `58504c67`: `curbsidePlaces` **9/9**, `curbsideCarHeadlights` **15/15**, `curbsideNightSky` **11/11**, `curbsideNextPlace` **8/8**. Only remaining failure is `tests/tethered/landing.test.ts` (`starts with plain node...`), because this host runs Node `v20.20.2` without native `.ts` execution.
+- `npx vite build`: **PASS** (`17.76 s`).
+
+### Quadro P1000 Verification (WebGPU)
+- **Phone (`844×390`, budget `≤ 165` draws / `≤ 310,000` tris / `0` in-play compiles):**
+  - `sterling` harbour (day): **84d / 121,051t / 0 compiles**, `8.7 ms` wall med, 10 boats + Rescue Seven loaded, 0 errors.
+  - `city` harbour (day): **59d / 112,173t / 0 compiles**, `10.7 ms` wall med, 7 boats + Rescue Seven loaded, 0 errors.
+  - `lowkey` storm (`rain=1`): **57d / 68,201t / 0 compiles**, `9.7 ms` wall med, 10 boats + Rescue Seven loaded, 0 errors.
+  - `sterling` blackout + boats (`cityGlow=0.08`): **93d / 139,957t / 0 compiles**, `8.3 ms` wall med, 10 boats + Rescue Seven loaded, 0 errors.
+  - `city` blackout + boats (`cityGlow=0.08`): **66d / 134,715t / 0 compiles**, `12.0 ms` wall med, 7 boats + Rescue Seven loaded, 0 errors.
+- **High (`1280×720`, `?gputime=1`, merged vs `main` baseline from Job 44):**
+  - `city`: **13.68 ms** (`73.1 fps`) vs `14.42 ms` (`-0.74 ms`), 343d, 1,073k tris, 8 boats + Seven, 0 errors.
+  - `lowkey`: **11.41 ms** (`87.6 fps`) vs `11.43 ms` (`-0.02 ms`), 378d, 1,119k tris, 11 boats + Seven, 0 errors.
+  - `sterling`: **10.47 ms** (`95.5 fps`) vs `10.53 ms` (`-0.06 ms`), 322d, 873k tris, 11 boats + Seven, 0 errors.
+  - `northridge`: **11.70 ms** (`85.5 fps`) vs `11.73 ms` (`-0.03 ms`), 275d, 866k tris, 0 errors.
+  - `testlake`: **10.98 ms** (`91.1 fps`) vs `11.35 ms` (`-0.37 ms`), 318d, 925k tris, 8 boats + Seven, 0 errors.
+  - `palmera`: **12.38 ms** (`80.8 fps`) vs `11.25 ms` (`+1.13 ms`), 395d, 1,413k tris, 11 boats + Seven, 0 errors.
+  - `northpass`: **12.75 ms** (`78.4 fps`) vs `12.92 ms` (`-0.17 ms`), 344d, 1,097k tris, 0 errors.
+- **6-map switch & leak check (`city → lowkey → sterling → palmera → northridge → city`, `high` WebGPU):** `city` start `134 tex / 580 geos / 411.45 MB / heap 289.9 MB` → return `136 tex / 580 geos / 415.41 MB / heap 289.9 MB`, `hudHidden: true` on all 6, `0` errors (`high_city` cold start is `136 tex / 580 geos / 420.45 MB`).
+
+### Approved pictures (`scripts/visual/approved/` NOT modified)
+Ran all 48 Curbside shots (WebGPU + WebGL 2): **13 `ok`, 35 changed** (WebGPU and WebGL 2 match within `~0.1–0.5%` on every shot):
+- **`ok` (13):** `city-high-{velocity,normals,roughness}` (both), `northridge-high-{velocity,normals,roughness}` (both), `northpass-day-webgl`.
+- **Day (13 changed, `0.14–1.06%`):** minor `high-60` shading/specular shifts on car rear bumper, kerbs, `northridge` roof fascia, and `palmera`/`sterling` distant shoreline edge.
+- **Night (14 changed, `3.92–16.11%`):** intended `wip/blackout` look — reduced magenta underglow on all 7 maps, crisp forward headlight beams, richer lit building windows.
+- **High drive & wet-night (8 changed, `0.78–15.20%`):** `city-high-drive` (`0.83%`), `northridge-high-drive` (`0.79%`) minor paving/rim shifts; `city-high-wet-night` (`15.20%`), `northridge-high-wet-night` (`2.75%`) deferred headlights + toned-down underglow + wet reflections.
+
+Starting **Job 46** (roads over the water) on `feat/curbside-coast` next.
+
 ## 2026-12-25 — Job 44: `feat/curbside-gpu` (`586c8de7`) — All 7 places × 2 backends × 3 tiers (`42/42` clean), `60–109 fps` pure GPU, zero GPU leak across 10 crossings, floating beacons & Palmera spawn fixed
 
 Branched from **`origin/main`** (`77c93d57`, Curbside `0.100.0` / `9.0.0-rc.65`). Shared `src/` changes are in their own separate commits.
