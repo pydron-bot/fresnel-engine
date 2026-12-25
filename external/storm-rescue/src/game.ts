@@ -29,6 +29,10 @@ const STILL: Helm = { throttle: 0, steer: 0, boost: false };
 const BERTHS: Partial<Record<Stage, L.Spot>> = {
   ida: L.START, teeth: { x: 190, z: 440 }, home: L.TEETH_LANDING, choice: L.DROP_OFF, light: L.DROP_OFF, wreck: L.DROP_OFF, adrift: L.LIGHT_LANDING, edda: { x: 96, z: -420 },
 };
+/** The longest she lies at the steps: everybody is off well before. */
+const MOOR_SECONDS = 26;
+/** The longest she keeps her speed down for somebody who isn't over the side yet. */
+const WAIT_SECONDS = 8;
 type Mode = 'title' | 'play' | 'choice' | 'ending' | 'results';
 
 export class Game {
@@ -53,6 +57,11 @@ export class Game {
   private target: Hold | null = null;
   private readonly ndc = new THREE.Vector3();
   private readonly holdV = new THREE.Vector3();
+  /** Seconds left of lying at the steps while people get off. */
+  private mooring = 0;
+  private boardedAt = -Infinity;
+  /** When a picture was last made. */
+  private drawnAt = -Infinity;
 
   constructor(
     scene: THREE.Scene, readonly pipeline: GamePipeline, private readonly tier: Tier, kit: Kit, readonly world: World, private readonly saves: Saves,
@@ -65,6 +74,11 @@ export class Game {
       this.effects.splash(x, y, z, 0.88, this.boat.hull.velocity.x * 0.25, this.boat.hull.velocity.z * 0.25);
       if (Math.random() < 0.5) this.sound.splash(0.32);
     });
+    this.actors.onSplash = (x, y, z, k) => {
+      if (k > 0.2) this.effects.splash(x, y, z, 0.12 + k * 0.5);
+      if (k > 0.45) this.sound.splash(0.12 + k * 0.2);
+    };
+    this.actors.onDrip = (x, y, z) => this.effects.drip(x, y, z);
     this.world.sky.lightning.onStrike = (s) => this.sound.thunder(s.distance);
     this.world.jump(this.story.mood);
     this.boat.place(L.START, 0.5);
@@ -104,6 +118,8 @@ export class Game {
     this.world.setWreck(false);
     this.world.jump(this.story.mood);
     this.boat.place(L.START, 0.5);
+    this.actors.clear();
+    this.mooring = 0;
     this.actors.arrange(this.story);
     this.rig.set('title');
     this.sound.score('title', 2);
@@ -144,6 +160,8 @@ export class Game {
 
   private prepare(): void {
     this.life.settle();
+    this.actors.clear();
+    this.mooring = 0;
     this.later.length = 0;
     this.mode = 'play';
     this.ui.scene(false);
@@ -209,6 +227,7 @@ export class Game {
       this.world.jump(this.story.mood);
       this.world.lampOn = ending === 'light';
       this.boat.place(L.DROP_OFF, 0.02);
+      this.mooring = 0;
       this.actors.gather(ending === 'light' ? both.filter((id) => id !== 'edda') : both);
       this.rig.set(ending === 'light' ? 'dawnLight' : 'dawn');
       this.ui.scene(true);
@@ -246,7 +265,8 @@ export class Game {
         this.ui.objective(e.text);
         break;
       case 'boarded': {
-        this.actors.board(e.id, this.story.aboard.length - 1);
+        this.actors.board(e.id);
+        this.boardedAt = this.clock;
         this.ui.notice(`${person(e.id).name.split(' ')[0]} is aboard`, 'good');
         this.sound.chime('aboard');
         this.sound.aboard();
@@ -255,6 +275,7 @@ export class Game {
       }
       case 'ashore':
         this.actors.ashore(e.ids);
+        this.mooring = MOOR_SECONDS;
         this.landed = this.boat.hull.health;
         this.boat.hull.health = 1;
         this.hullWarned = false;
@@ -262,6 +283,7 @@ export class Game {
         this.ui.notice(`${e.ids.length} safe ashore`, 'good');
         break;
       case 'picked':
+        this.actors.picked(e.id);
         this.sound.chime('checkpoint');
         this.ui.notice(`Nordlys picked up ${person(e.id).name.split(' ')[0]}`, 'plain');
         break;
@@ -377,13 +399,15 @@ export class Game {
 
     const p = boat.hull.position;
     this.target = story.target(p);
-    let helm = STILL;
+    let helm = STILL, hands = false;
     if (this.mode === 'play') {
       const at = { x: p.x, z: p.z, yaw: boat.hull.yaw, speed: boat.hull.speed };
       const goal = this.target ?? story.holds[0] ?? null;
       helm = this.pilotOn ? this.pilot.steer(dt, at, goal, rogue !== null) : this.controls.helm(boat.hull, dt);
-      if (story.active && !this.pilotOn && Math.abs(helm.throttle) < 0.05) helm = this.keepStation(helm);
+      hands = Math.abs(helm.throttle) >= 0.05;
+      if (story.active && !this.pilotOn && !hands) helm = this.keepStation(helm);
     } else if (this.mode === 'choice' || this.mode === 'results' || this.mode === 'title') helm = { throttle: -Math.max(-1, Math.min(1, boat.hull.speed * 0.4)), steer: 0, boost: false };
+    helm = this.minding(dt, helm, hands);
     boat.step(dt, helm, world.now.sea, this.contacts, world.wreckGone < 0.3);
     if (this.mode === 'play' || this.mode === 'choice') {
       story.update(dt, { x: p.x, z: p.z, speed: boat.hull.speed, yaw: boat.hull.yaw });
@@ -404,6 +428,24 @@ export class Game {
       job.do();
       if (!this.later.length) break;
     }
+  }
+
+  /** People half out of the water, or on the steps: she waits for them, and lies where they can get off. */
+  private minding(dt: number, helm: Helm, hands: boolean): Helm {
+    const { story, actors } = this, { hull } = this.boat, { boarding } = actors;
+    // With nobody looking there is nothing to wait for.
+    if (this.clock - this.drawnAt > 0.5) return helm;
+    const drop = this.mode === 'play' && !this.pilotOn && story.active?.kind === 'drop' && Math.abs(hull.speed) < 2.4 && !hands;
+    this.mooring = Math.max(0, this.mooring - dt);
+    if (this.mooring > 0 && !boarding.leaving) this.mooring = 0;
+    if (this.mooring > 0 || drop) {
+      if (this.boat.moor(dt, boarding.berth({ x: hull.position.x, z: hull.position.z, yaw: hull.yaw }))) boarding.berthed = true;
+      return STILL;
+    }
+    this.boat.castOff();
+    boarding.berthed = false;
+    if (this.mode === 'play' && boarding.outside && this.clock - this.boardedAt < WAIT_SECONDS) return { ...helm, throttle: Math.min(0.25, helm.throttle), boost: false };
+    return helm;
   }
 
   /** Hands off beside somebody: the crew hold her there against the drift. */
@@ -441,6 +483,7 @@ export class Game {
   /** Everything in its place for a picture: all of `render` but the picture (also for the warm-up before the first one). */
   prepareFrame(dt: number, alpha: number, width: number, height: number): void {
     const { world, boat, story, rig } = this;
+    this.drawnAt = this.clock;
     // The sea is drawn at the same moment as the boat: between the last two steps.
     world.sea.time = this.simTime - STEP * (1 - alpha);
     const looking = this.mode === 'play' ? this.target : null;

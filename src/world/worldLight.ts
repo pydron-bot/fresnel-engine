@@ -334,7 +334,7 @@ const worldNoiseUvFn = Fn(([p]: [N]) => {
 
 /** Smooth value noise, 0..1 (tileable 256×256 bilinear fetch with cubic smoothstep): `ubNoise`. */
 export function worldNoise(p: N): N {
-  return worldLight.noise.sample(worldNoiseUvFn(vec2(p))).level(0).r;
+  return worldLight.noise.sample(worldNoiseUvFn(vec2(p))).r;
 }
 
 const worldFbmFn = Fn(([p]: [N]) => {

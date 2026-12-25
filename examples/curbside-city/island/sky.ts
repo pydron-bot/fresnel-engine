@@ -43,12 +43,15 @@ const LUT_N = 16;
 /** The night horizon's glow: as it reaches the screen where the sky is raw, and what the grade turns into the same. */
 const HORIZON_GLOW = { raw: [0.03, 0.055, 0.14], graded: [0.0029, 0.0049, 0.01] } as const;
 
+<<<<<<< HEAD
 /** The aurora's light, likewise. */
 const AURORA = { raw: 0.95, graded: 0.2 } as const;
 
 /** The stars', likewise: the grade lifts the faint ones, so at full light they all come out the same white. */
 const STARLIGHT = { raw: 1, graded: 0.3 } as const;
 
+=======
+>>>>>>> origin/feat/curbside-boats
 /** A low sun's band along the horizon. */
 const LOW_SUN = [1, 0.42, 0.12] as const;
 const LOW = new THREE.Color(...LOW_SUN);
@@ -71,9 +74,18 @@ function skylineWindows(angle: N, up: N, near: N): N {
   const awake = ubHash(vec2(floor(cell.x.div(9)), step(0.5, near).mul(7).add(3))).sub(0.6).mul(0.3);
   return warm.mul(step(mix(0.87, 0.8, near).sub(awake), h)).mul(pane).mul(TSL.fract(h.mul(91)).mul(0.45).add(0.2));
 }
+<<<<<<< HEAD
+=======
 
-/** The view's highest ray points down at least this steeply (y of a unit ray): the sky can't show. */
-const HIDDEN_BELOW = -0.1;
+/** The aurora's light, likewise. */
+const AURORA = { raw: 0.95, graded: 0.2 } as const;
+
+/** The stars', likewise: the grade lifts the faint ones, so at full light they all come out the same white. */
+const STARLIGHT = { raw: 1, graded: 0.3 } as const;
+>>>>>>> origin/feat/curbside-boats
+
+/** The view's highest ray points down at least this steeply (y of a unit ray): keep dome visible during aerial/jump/heli views. */
+const HIDDEN_BELOW = -0.55;
 /** The dome sits this share of the far plane out (inside it, so it's never clipped). */
 const DOME_AT = 0.92;
 /** The original's far plane, m (`cameraRig.ts`): the low views see this far, at least. */
@@ -81,6 +93,8 @@ const ORIGINAL_FAR = 400;
 
 export interface IslandSky {
   readonly mesh: THREE.Mesh;
+  /** Per-instance horizon edge colors for this world's sea (prevents two simultaneously loaded places bleeding into each other). */
+  readonly seaEdge: { away: THREE.Color; toward: THREE.Color; sun: THREE.Vector2 };
   /**
    * Centre on the camera, take the fog's colour and the key light's direction (toward the sun, or the moon at
    * night); call once the fog is set for the frame, before rendering.
@@ -336,8 +350,10 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
   mesh.renderOrder = -10;
   mesh.layers.set(NO_DEPTH);
   mesh.name = 'curbside-sky';
+  const seaEdge = { away: new THREE.Color(), toward: new THREE.Color(), sun: new THREE.Vector2(0, 1) };
   return {
     mesh,
+    seaEdge,
     update(camera, fog, lightDir, tier, storm) {
       if (storm) uStorm.value.set(storm.bank.x, storm.bank.z, storm.bank.much, storm.cloud);
       else uStorm.value.set(0, 1, 0, 0);
@@ -369,6 +385,9 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
       }
       h.light.value.copy(uSun.value);
       h.sun.value.set(lightDir[0], lightDir[2]).normalize();
+      seaEdge.away.copy(h.away.value);
+      seaEdge.toward.copy(h.toward.value);
+      seaEdge.sun.copy(h.sun.value);
       h.land.value.copy(fog.color);
       h.near.value = fog.near;
       h.reach.value = fog.far;

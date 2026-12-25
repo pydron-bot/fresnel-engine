@@ -28,6 +28,7 @@ import type { ViewFollower } from '../../src/webgpu/core/instanceCuller';
 import type { Relief } from './island/relief';
 import { coastDistance, sandDistance } from './island/islandField';
 import { waterAt as islandWaterAt } from './island/islandBuoys';
+import { usesStormSea } from './curbsideSea';
 import type { BarrierSolid } from './island/islandModels';
 import type { ForestSolid } from './island/forest';
 import { placeFor, type CurbsideMapId, type CurbsidePlace } from './places/index';
@@ -211,6 +212,7 @@ export function* enhanceCurbsideVisualParity(
     made,
     rest,
     lift: liftOf(scene),
+    hasStormSea: usesStormSea(mapId, data),
   });
   yield 'the woods: what stands in them';
   group.add(islandLook.group);
