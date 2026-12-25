@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 10 · verifying · feat/studio-motion
+
+[Walkthrough](studio-motion.md) · [graph](studio-proof/motion-desktop-graph.png) · [landscape](studio-proof/motion-phone-landscape.png) · [reimport](studio-proof/motion-phone-review.png) · [new seat in Play](studio-proof/motion-phone-wide.png).
+
+Through 1c004d2c. Studio edits points and parts, reviews a GLB replacement in one undo step, edits and previews graphs and retargets clips. Park walk builds a scene with a separate prefab and an override. The same animation runs in Play and the single-file game. Local typecheck, build, package, site and eight motion tests passed. Desktop and touch Play both sat on the wider bench. For each project the browser and CLI produced matching 1,994,131-byte files. The browser process stopped with signal 15 during the final phone run. I am repeating the standalone check and running all the Studio scripts and the full suite. No device performance claim.
+
 ## Job 10 · starting · feat/studio-motion
 
 Base 5effced2 with 4957f608 merged. RC69 has its own finish crossing fix that also handles rotation. Kept that implementation and both regression sets. The earlier branches stay unchanged.
