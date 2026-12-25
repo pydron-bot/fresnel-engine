@@ -184,6 +184,20 @@ Proposed on December 25, 2026. Games simulate, prepare the next town, build shad
 
 Each step is a release of its own and can be the last one if the numbers don't justify the next.
 
+### Ray tracing trial
+
+Proposed on December 25, 2026, for **Ultra on WebGPU only**. As far as we know, no browser lets a page use a graphics card's ray tracing hardware yet, so rays are traced in compute shaders. The engine has such a tracer (`src/webgpu/compute/bvhRt.ts`) for the fixed plaza in Render Lab. Curbside is harder: cars, people and broken things move, and towns change while driving.
+
+It starts after wet streets reflect what is on the screen, because it only has to add what those reflections cannot show: things outside the picture or hidden behind others.
+
+1. **Lab.** A street block in Render Lab with simple stand-ins: boxes for buildings, a coarse shape for each car. Buildings go into a tree that is built once, in a worker if [that work](#more-than-one-thread) has landed. Moving things go into a small one that is renewed every frame.
+2. **One use first.** Reflections of nearby buildings and cars in wet streets and car paint, a ray or less per pixel at half resolution, only where the screen has no answer. Soft shadows from the sun come second, if there is time left in the frame.
+3. **Curbside, behind a switch.** The City at night in rain, standing, driving fast and crossing into the next town.
+
+**Keep it if** pictures and clips in motion look clearly better than the screen reflections alone, without sparkle or smearing, at 60 frames a second at 1920 × 1080 on a named card much stronger than a Quadro P1000. Nothing may compile in play, and loading may not take noticeably longer. **Otherwise** write down the numbers and stop there. All other levels and WebGL 2 stay as they are and never load it.
+
+If browsers open the hardware to pages, measure again before building more. A whole city drawn with ray tracing is not the aim.
+
 ### Proposed quality profiles
 
 | Feature | Mobile Lite | Mobile High | Desktop | Ultra |
