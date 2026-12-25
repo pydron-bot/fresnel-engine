@@ -44,6 +44,9 @@ const HORIZON_GLOW = { raw: [0.03, 0.055, 0.14], graded: [0.0029, 0.0049, 0.01] 
 /** The aurora's light, likewise. */
 const AURORA = { raw: 0.95, graded: 0.2 } as const;
 
+/** The stars', likewise: the grade lifts the faint ones, so at full light they all come out the same white. */
+const STARLIGHT = { raw: 1, graded: 0.3 } as const;
+
 /** The view's highest ray points down at least this steeply (y of a unit ray): the sky can't show. */
 const HIDDEN_BELOW = -0.1;
 /** The dome sits this share of the far plane out (inside it, so it's never clipped). */
@@ -153,7 +156,7 @@ export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; unifor
     c.addAssign(disc.mul(smoothstep(0.9993, 0.9997, sd).mul(3).add(pow(sd, 60).mul(0.5).mul(float(1).sub(night.mul(0.7))))));
     // Stars, and the northern lights: by day neither is worked out. An overcast hides both.
     If(night.greaterThan(0), () => {
-      c.addAssign(starlight(d, time).mul(smoothstep(0, 0.25, up)).mul(night).mul(uStorm.w.mul(0.9).oneMinus()));
+      c.addAssign(starlight(d, time).mul(smoothstep(0, 0.25, up)).mul(night).mul(uStorm.w.mul(0.9).oneMinus()).mul(mix(STARLIGHT.graded, STARLIGHT.raw, uRaw)));
       if (aurora) c.addAssign(aurora.light(d, up));
     });
     // Compile only this region's sky into the existing dome, behind the moving cloud layer.
