@@ -1,5 +1,9 @@
 # Studio work log
 
+## Job 14 · first visit audit started · feat/studio-first-hour
+
+Base 130756e1 on the pushed snapping branch. I am tracing a fresh visit on 360 × 740 touch and 1280 × 820 desktop from Home through three templates, a file picker import of the trail windmill, a single-file game download, Beacon Pass and Park walk. The audit will keep the earlier screens and compare the same routes after the ten fixes. I am keeping the existing commands and file formats.
+
 ## Job 13 · implementation pushed, regression run in progress · feat/studio-snapping
 
 [Guide and controls](studio-snapping.md) · [preview](studio-proof/snap-desktop-scene-preview.png) · [Scene](studio-proof/snap-phone-scene-placed.png) · [Worlds](studio-proof/snap-phone-world-placed.png)
