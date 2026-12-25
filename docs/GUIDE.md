@@ -1,5 +1,7 @@
 # Fresnel Engine Developer Guide
 
+[First game from an empty folder](roadmap/first-release.md) · [Search the API offline and run examples](roadmap/learning.md)
+
 [Replay and runtime tools](roadmap/playback.md) · [Curbside driving, impact physics and campaign](roadmap/curbside.md) · [TETHER deployment, maps and controls](roadmap/tether.md) · [9.0 walkthrough](roadmap/release9.md) · [Support matrix](roadmap/support.md) · [Compiled examples](../tests/docs/release9.ts) · [Package integration](roadmap/packaging9.md)
 
 [Fresnel Bay](roadmap/bay.md) walks through a complete district and its [compiled example](../tests/docs/bay.ts). The [roadmap guide](roadmap/README.md) covers the editor, project files, performance traces, streaming, physics, procedural motion, multiplayer, game examples and DMS.

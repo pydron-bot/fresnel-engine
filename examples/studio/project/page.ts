@@ -316,6 +316,7 @@ function drawActions() {
     button('Export', () => act(async () => `Exported as ${await exportFile(project)}.`)),
     undo,
     redo,
+    button('Teamwork', () => act(async () => (await import('../team/panel')).teamwork(project))),
     button('Extensions', () => act(async () => (await import('./extensionPanel')).extensionPanel(project))),
     button('More', more),
   );

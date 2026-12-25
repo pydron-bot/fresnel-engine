@@ -103,6 +103,10 @@ jobs:
             run: |
               npm run test:studio-worlds
               npm run test:studio-models
+          - name: learning
+            run: |
+              npm run build
+              npm run test:learning
           - name: projects
             run: npm run test:studio-project
           - name: workspace

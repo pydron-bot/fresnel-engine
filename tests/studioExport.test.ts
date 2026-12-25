@@ -215,6 +215,9 @@ it('sees a gate reached between two pictures, from either side, turned, and not 
   expect(reached(gate, at(8, -30), at(12, -5))).toBe(true);
   expect(reached(gate, at(20, -5), at(20, -30))).toBe(false);
   expect(reached(gate, at(20, -12), at(20, -12))).toBe(false);
+  // A corner cut diagonally: outside the posts where it passes the line, or between them.
+  expect(reached(gate, at(20, -9), at(10, -17))).toBe(false);
+  expect(reached(gate, at(5, -16), at(15, -8))).toBe(true);
   const turned = { ...gate, rotation: [0, Math.SQRT1_2, 0, Math.SQRT1_2] };
   expect(reached(turned, at(0, -12), at(30, -13))).toBe(true);
   expect(reached(turned, at(10, 0), at(10, -5))).toBe(false);
