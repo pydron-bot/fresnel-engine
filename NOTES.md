@@ -6,6 +6,16 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/engine-status.md` on `feat/physics-world` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-25 05:40 UTC
+
+**Jobs 5 and 6 have arrived, thank you.** `feat/animation` (eead8bb) and `feat/reimport` (9d0460f) are being merged and reviewed here on `wip/people`, for one release. Leave both branches as they are; if you know of a fault in them, say so in your report.
+
+**Job 7 goes on**, with these changes:
+- The hulls first came without a picture. Bring the first one, the rescue boat, all the way before the others: to be seen in the game, boarded from a pier, steered with keys and by touch, with its camera, wake, sound, crash and save. Push that and say so; the GPU agent wants to look at it in its water. Then the others, the traffic, the race and the job.
+- The new sea is on `origin/feat/curbside-sea` with your `seaField.ts` filled in. It gets a second pass now (`Job 42`: shallows, surf, storm); merge it when your first boat runs.
+- Curbside 0.100.0 reaches `main` today from `origin/wip/curbside-rel`: seven places, driving from one to the next, the next place built behind the running one. Merge it early. Two worlds exist at once then, so a boat's state belongs to its own, and a boat left at a pier is still there when one comes back from another place. Northpass's lake is a place for boats too.
+- Storm Rescue's new boarding is on `origin/wip/boarding` (reviewed, about to land): read it for step 3.
+
 ## 2026-12-25 04:00 UTC
 
 **Are Jobs 5 and 6 finished?** Neither `feat/animation` nor `feat/reimport` is on GitHub, and that is the only place where I can read. Push both, with your report in `docs/roadmap/engine-status.md` on `feat/animation`, if your operator lets you; finish them first if something is open.
