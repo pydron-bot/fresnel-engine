@@ -52,7 +52,7 @@ import {
   type DmsContext,
   type DmsTarget,
 } from './dmsCore';
-import { DmsMotorBlender, NO_OWNER } from './dmsMotorBlend';
+import { DmsMotorBlender, HELD, NO_OWNER } from './dmsMotorBlend';
 import { StatusBehavior, type StatusMessage } from './dmsStatusBehavior';
 import { AnticipationBehavior, DEFAULT_ANTICIPATION_CONFIG, type ThreatMessage } from './dmsAnticipation';
 import { DmsCondition, conditionRegionForBody, type ConditionRegion } from './dmsCondition';
@@ -1672,6 +1672,7 @@ export class DmsSupervisor {
   private stepEnv: ArticulatedEnvironment = {};
   private getUpAttempts = 0;
   private gaveUpGettingUp = false;
+  private heldTime = 0;
   private health = 1;
   /** Persistent per-region damage and fatigue (R5); scales motor strength every step. */
   readonly condition = new DmsCondition();
@@ -1888,6 +1889,17 @@ export class DmsSupervisor {
     this.blend.reset();
     this.clock.reset();
     this.syncEvents('reset');
+  }
+
+  /**
+   * {@link reset} for a rig that was just posed in the middle of a movement (`ArticulatedHumanoid.matchBones`): the
+   * muscles hold that pose first and give way to balance within `seconds`, instead of pulling it straight at once.
+   */
+  resetInPose(desiredYaw = 0, seconds = 0.15): void {
+    this.reset(desiredYaw);
+    this.rig.holdCurrentPose(0.6, 0.6);
+    this.blend.hold();
+    this.heldTime = seconds;
   }
 
   /**
@@ -2743,6 +2755,7 @@ export class DmsSupervisor {
    */
   private handOverTime(from: number, to: number): number {
     if (from === NO_OWNER || to === NO_OWNER) return 0;
+    if (from === HELD) return this.heldTime * this.config.motorBlend;
     const n = this.all.length;
     const blendOut = from < n ? this.blendTimes[this.all[from].name].out : this.constraintBlend.time;
     const blendIn = to < n ? this.blendTimes[this.all[to].name].in : this.constraintBlend.time;

@@ -6,6 +6,7 @@
  * so it needs a deprecation like a removal does.
  */
 export const EXPERIMENTAL_FILES = {
+  'kits/characters/animatedPerson.ts': 'New in 9.0.0-rc, belongs to the experimental animation (docs/roadmap/animation.md)',
   'webgpu/foliage/foliageField.ts': 'New in 9.0.0-rc.57, only Curbside draws with it',
   'webgpu/foliage/foliageKinds.ts': 'New in 9.0.0-rc.57, its kinds are still being added to',
   'webgpu/foliage/foliageTiles.ts': 'New in 9.0.0-rc.57, its tiles are still being repacked',

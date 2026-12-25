@@ -30,6 +30,7 @@ import {
 } from 'three/tsl';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { bakeTrack, type BakedTrack } from '../animation/bakedTrack';
 import { HUMANOID_BLEND } from './humanoid/body';
 import { HUMANOID_BONES, HUMANOID_GRIP_R, HUMANOID_UPPER_BONES } from './humanoid/rig';
 
@@ -102,18 +103,10 @@ export interface CullBounds {
 // 1. Baked Zero-GC ClipBank, Pose & Layer (`characterAnim.ts`)
 // ============================================================================
 
+export { BAKE_FPS, bakeTrack, type BakedTrack } from '../animation/bakedTrack';
+
 /** Bones the upper-body layers (aim, shoot, punch, throw) drive: the humanoid rig's, and the legacy 8-bone rig's. */
 export const UPPER_BONES: readonly string[] = ['armR', 'armL', ...HUMANOID_UPPER_BONES];
-export const BAKE_FPS = 30;
-const MAX_STEP_ANGLE = (10 * Math.PI) / 180;
-
-export interface BakedTrack {
-  readonly dim: number;
-  readonly frames: number;
-  readonly step: number;
-  readonly values: Float32Array;
-}
-
 export interface ClipData {
   readonly name: string;
   readonly duration: number;
@@ -126,28 +119,6 @@ function splitTrack(t: THREE.KeyframeTrack): [string, string] {
   return [t.name.slice(0, dot), t.name.slice(dot + 1)];
 }
 
-function maxStepCos(v: Float32Array): number {
-  let worst = 1;
-  for (let i = 4; i < v.length; i += 4) {
-    const d = Math.abs(v[i] * v[i - 4] + v[i + 1] * v[i - 3] + v[i + 2] * v[i - 2] + v[i + 3] * v[i - 1]);
-    if (d < worst) worst = d;
-  }
-  return worst;
-}
-
-function evenKeys(t: THREE.KeyframeTrack, duration: number): boolean {
-  const k = t.times;
-  const n = k.length;
-  if (n < 2 || t.getInterpolation() !== THREE.InterpolateLinear || k[0] !== 0 || Math.abs(k[n - 1] - duration) > 1e-5) {
-    return false;
-  }
-  const gap = duration / (n - 1);
-  for (let i = 1; i < n; i++) {
-    if (Math.abs(k[i] - i * gap) > 1e-5) return false;
-  }
-  return true;
-}
-
 function constantAt(t: THREE.KeyframeTrack, rest: THREE.Vector3): boolean {
   const v = t.values;
   for (let i = 0; i + 2 < v.length; i += 3) {
@@ -156,27 +127,6 @@ function constantAt(t: THREE.KeyframeTrack, rest: THREE.Vector3): boolean {
     }
   }
   return true;
-}
-
-export function bakeTrack(t: THREE.KeyframeTrack, duration: number, dim: number): BakedTrack {
-  const sampler = (t as unknown as { createInterpolant(): THREE.Interpolant }).createInterpolant();
-  let frames = evenKeys(t, duration) ? t.times.length : Math.max(2, Math.ceil(duration * BAKE_FPS) + 1);
-  let step = 0;
-  let values: Float32Array;
-  for (let tries = 0; ; tries++) {
-    step = duration / (frames - 1);
-    values = new Float32Array(frames * dim);
-    for (let f = 0; f < frames; f++) {
-      const v = sampler.evaluate(Math.min(duration, f * step)) as unknown as ArrayLike<number>;
-      for (let c = 0; c < dim; c++) values[f * dim + c] = v[c];
-    }
-    if (dim !== 4 || tries >= 4 || maxStepCos(values) >= Math.cos(MAX_STEP_ANGLE / 2)) break;
-    frames = frames * 2 - 1;
-  }
-  for (let i = dim; i < values.length; i++) {
-    if (Math.abs(values[i] - values[i % dim]) > 1e-6) return { dim, frames, step, values };
-  }
-  return { dim, frames: 1, step, values: values.slice(0, dim) };
 }
 
 export class ClipBank {
