@@ -70,6 +70,7 @@ function checkFiles(game) {
   if (!tag('meta', 'name', 'viewport', 'content').includes('viewport-fit=cover')) problems.push('the page stays out of the corners of a phone: no viewport-fit=cover');
   if (tag('meta', 'name', 'theme-color', 'content') !== manifest.theme_color) problems.push('theme-color differs from the manifest');
   if (tag('meta', 'name', 'apple-mobile-web-app-title', 'content') !== manifest.short_name) problems.push('the name under an iPhone’s icon differs from the manifest');
+  if (tag('meta', 'name', 'apple-mobile-web-app-capable', 'content') !== 'yes') problems.push('an iPhone starts the game with a white screen: no apple-mobile-web-app-capable');
   tag('link', 'rel', 'manifest', 'href');
   const icon = tag('link', 'rel', 'apple-touch-icon', 'href');
   const size = pictureSize(read(icon.replace('./', '')) ?? new Uint8Array());

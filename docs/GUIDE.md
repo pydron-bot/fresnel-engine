@@ -210,7 +210,7 @@ Another build tool can write the worker itself with `offlineWorkerSource({ id, r
 ```ts
 import { drawLaunchImages, fillHomeScreen, InstallOffer, installSteps } from 'fresnel-engine/offline';
 
-fillHomeScreen(); // the strip an iPhone leaves free when a game opened upright is turned
+fillHomeScreen(); // the strips an iPhone leaves free when a game is turned, and under a see-through status bar
 void drawLaunchImages(); // the game's colour and icon while an iPhone opens it, instead of white
 
 const offer = new InstallOffer('my-game.install'); // as the page starts: browsers make their offer once
@@ -236,6 +236,7 @@ offer.onChange(() => showInstall(offer.way, offer.suggest));
 | `background_color`, `theme_color` as the first colour drawn | no flash at launch |
 | Icons of 192 and 512 pixels, and a `maskable` one of 512 with its picture in the middle 80% | Android, Windows, macOS |
 | A 180×180 icon without transparency | iPhone and iPad (`apple-touch-icon`, which the plugin adds) |
+| `apple-mobile-web-app-capable`, which the plugin adds | the launch picture on an iPhone, instead of a white screen |
 | `screenshots`, `form_factor` `wide` and `narrow`, not stored for offline play | Chrome's larger install dialog; optional |
 | Nothing fetched from another server, and plain words where a part needs a network | play without one |
 

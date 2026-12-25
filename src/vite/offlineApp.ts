@@ -52,6 +52,7 @@ export function offlineApp(opts: OfflineAppOptions): OfflineAppPlugin {
       };
       const icons = (manifest.icons as { src: string; sizes: string }[] | undefined) ?? [];
       add('meta', 'name', 'theme-color', 'content', manifest.theme_color);
+      add('meta', 'name', 'apple-mobile-web-app-capable', 'content', 'yes'); // iOS shows a launch picture (`drawLaunchImages`) only with it.
       add('meta', 'name', 'apple-mobile-web-app-title', 'content', manifest.short_name ?? manifest.name);
       add('link', 'rel', 'apple-touch-icon', 'href', icons.find((icon) => icon.sizes === '180x180')?.src);
       return tags;

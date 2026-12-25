@@ -170,8 +170,8 @@ describe('the manifest', () => {
   it('gives the page the tags an iPhone reads, unless it has its own', () => {
     const plugin = offlineApp({ id: 'my-game', version: '1.0.0', manifest: whole });
     const names = (html: string) => plugin.transformIndexHtml(html).map((tag) => tag.attrs.name ?? tag.attrs.rel);
-    expect(names('<head></head>')).toEqual(['manifest', 'theme-color', 'apple-mobile-web-app-title', 'apple-touch-icon']);
-    expect(names('<meta name="theme-color" content="#000"><link rel="apple-touch-icon" href="a.png">')).toEqual(['manifest', 'apple-mobile-web-app-title']);
+    expect(names('<head></head>')).toEqual(['manifest', 'theme-color', 'apple-mobile-web-app-capable', 'apple-mobile-web-app-title', 'apple-touch-icon']);
+    expect(names('<meta name="theme-color" content="#000"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="apple-touch-icon" href="a.png">')).toEqual(['manifest', 'apple-mobile-web-app-title']);
     expect(installScreenshots(whole)).toEqual(['shots/wide.jpg']);
   });
 });

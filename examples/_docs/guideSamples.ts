@@ -1008,7 +1008,7 @@ export function playOffline(showOffline: (text: string, updateReady: boolean) =>
 }
 
 export function onTheHomeScreen(showInstall: (way: InstallWay | null, suggest: boolean) => void): (way: InstallWay) => string {
-  fillHomeScreen(); // the strip an iPhone leaves free when a game opened upright is turned
+  fillHomeScreen(); // the strips an iPhone leaves free when a game is turned, and under a see-through status bar
   void drawLaunchImages(); // the game's colour and icon while an iPhone opens it, instead of white
   const offer = new InstallOffer('my-game.install'); // as the page starts: browsers make their offer once
   offer.onChange(() => showInstall(offer.way, offer.suggest));
