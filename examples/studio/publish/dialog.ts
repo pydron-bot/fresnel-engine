@@ -57,6 +57,8 @@ export async function publish(project: GameProject, repair: (ref: ProjectRef) =>
     if (choice === 'open') {
       if (error.document && m.documents[error.document]?.kind === 'studio-mission')
         await (await import('../mission/editor')).missions(project, error.document);
+      else if(error.document&&m.documents[error.document]?.kind==='studio-story')
+        await (await import('../mission/storyEditor')).stories(project,error.document);
       else edit(error.document);
     }
     if (choice === 'pick' && (await pick())) return publish(project, repair);

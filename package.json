@@ -90,6 +90,7 @@
     "test:studio-motion": "node scripts/build-studio-cli.mjs && node scripts/studio-motion-smoke.mjs",
     "test:studio-teamwork": "node scripts/build-studio-cli.mjs && node scripts/studio-team-smoke.mjs",
     "test:studio-missions": "node scripts/build-studio-cli.mjs && node scripts/studio-mission-smoke.mjs",
+    "test:studio-stories": "node scripts/build-studio-cli.mjs && node scripts/studio-story-smoke.mjs",
     "test:studio-export": "node scripts/build-studio-cli.mjs && node scripts/studio-export-smoke.mjs",
     "test:roadmap": "node scripts/roadmap-smoke.mjs",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.examples.json && tsc -p tools/editor",

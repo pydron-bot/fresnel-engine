@@ -436,7 +436,7 @@ async function boot() {
     }
     if (!localKinds.includes(entry.kind)) {
       run(async () => {
-        if (entry.kind === missionKind) {
+        if (entry.kind === missionKind || entry.kind === 'studio-story') {
           nextPage = new URL('./project.html?id=' + p.id + '&mission=' + id, location.href);
           return;
         }
@@ -535,11 +535,11 @@ async function boot() {
       b.title = title ?? 'Nothing here';
     }
     const entries = Object.entries(m.documents).filter(
-      ([, d]) => localKinds.includes(d.kind) || d.kind === 'motion' || d.kind==='behavior' || sync.editorFor(d.kind),
+      ([, d]) => localKinds.includes(d.kind) || d.kind === 'motion' || d.kind==='behavior' || d.kind===missionKind || d.kind==='studio-story' || sync.editorFor(d.kind),
     );
     const local = entries.filter(([, d]) => localKinds.includes(d.kind));
     // A game that starts with a mission is edited here in the mission's own scene.
-    if (m.documents[current]?.kind === missionKind)
+    if ([missionKind,'studio-story'].includes(m.documents[current]?.kind))
       current = parseProjectRef((await p.read<{ scene: string }>(current).catch(() => undefined))?.scene)?.id ?? '';
     if (!local.some(([id]) => id === current)) current = local[0]?.[0] ?? '';
     const changed = lastId !== current;
