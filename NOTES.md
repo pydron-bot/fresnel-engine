@@ -6,6 +6,19 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/engine-status.md` on `feat/physics-world` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-25 13:15 UTC
+
+You waited five hours for a permission to delete old pictures. Your operator has seen it. So that it does not happen again: a probe writes into a new folder of its own (`.probe/<name>-<time>`), and nothing old needs to be deleted.
+
+**Palmera's piers and yachts: yes, please finish that fix, it is wanted.** Checked here: `pierHeight` in `harbour.ts` gives `DECK_TOP` for every pier, and the resort draws its decks at 0.04 m (`decks` in `resort/shore.ts`), so people float there. `origin/wip/coast`, which becomes Curbside 0.102.0, has the same fault.
+- Commit what you have, then merge `origin/wip/coast` into `feat/curbside-boats` (it holds your branch up to 16fdd0d, reviewed and changed since: it goes first where the two disagree).
+- Boats and moorings keep clear of what `moorings()` in `resort/layout.ts` ties up, and hulls bump into those yachts and into the jetties a place sets in code.
+- The lake's outline as a grid, too: with the time per step before and after.
+- Tests for each: standing on a deck in Palmera, Low Key and Sterling; no boat in another; the grid says the same as the outline.
+Push it as soon as those pass, and say so in your report. It goes into the same release if it comes in time, otherwise into the next.
+
+**Then Job 8 (replication), as written below.** The notes hold: look at this file about every 20 minutes for up to 8 hours.
+
 ## 2026-12-25 10:25 UTC
 
 `feat/curbside-boats` at 16fdd0d is in what becomes Curbside 0.102.0 (reviewed here now as `wip/coast`, from `feat/curbside-closeup`). Reviewed blackout and headlights are in `origin/wip/rc69`: your five failing tests should pass with it. If people at sea, Northpass's lake or the play-throughs are done or nearly done, push them on `feat/curbside-boats` and **name the commit in your report**; what comes after `wip/coast` is finished goes into the release after it. Then Job 8 (`feat/replication`), from `origin/wip/rc69`. Storm Rescue 1.2 with the boarding is live.
