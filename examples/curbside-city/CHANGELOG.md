@@ -1,5 +1,17 @@
 # Curbside
 
+## [0.100.0] - 2026-12-25 — Northpass, Palmera, and the roads between
+
+Two new places. Northpass is a national park in the mountains: old forest, waterfalls, hot springs, a gorge bridge, a small town with shops and murals, and stars you can see. Palmera is a resort by the sea: pastel hotels, neon, a fairground with a big wheel, piers, canals and a long beach. Each has its own jobs, After Hours races, sounds and theme.
+
+The towns are joined by road. Drive out of one over a foggy bridge or through a pass, and you come out in the next, in the same car at the same speed with the same song, and with the police still behind you. The next place is built while you drive. Test Lake stays on its own.
+
+Things happen whether or not you look for them: a van robbery, a runaway truck, a burst water main, a carnival, an escaped ostrich, a waterspout, a fog bank and a car with nobody in it. Many can be joined, stopped or simply watched. The car radio reports what really happened, and people remember. To pick one and watch it from the air, choose **Observe** in the pause menu.
+
+The town's day shows more: boards put out at opening time, umbrellas, briefcases at rush hour, people filming trouble from a distance. The music follows what happens in the street and marks your arrival by road.
+
+Roads can climb hills now, distant land has shape, and the sun and sky light changes without a hitch.
+
 ## [0.99.36] - 2026-12-25 — Sticks that let go, and a new northern sky
 
 The sticks no longer get stuck: if the phone loses track of a finger, your next touch frees the stick. They also stay clear of the radar and the buttons. On phones the camera, map, pause and talk buttons now sit two by two.
