@@ -171,6 +171,8 @@ jobs:
             run: |
               npm run test:curbside:detail
               npm run test:curbside:touch
+              npm run test:curbside:press -- --only hud --sizes owner,home
+              npm run test:curbside:press -- --only menus --sizes owner
           - name: every Curbside screen
             run: npm run test:curbside:screens
           - name: phone TETHER, WebGL
@@ -178,7 +180,7 @@ jobs:
           - name: phone TETHER, WebGPU
             run: TETHER_DIST=dist-demo/tether npm run test:tether:phone -- --backend=webgpu
           - name: phone Curbside
-            run: CURBSIDE_DIST=dist-demo/curbside npm run test:curbside:phone -- --backend=webgl --only=turned-while-loading,thumbs,rotation,background,loss
+            run: CURBSIDE_DIST=dist-demo/curbside npm run test:curbside:phone -- --backend=webgl --only=turned-while-loading,thumbs,report,rotation,background,loss
           - name: phone Curbside, from the title
             run: CURBSIDE_DIST=dist-demo/curbside npm run test:curbside:phone -- --backend=webgpu --only=title
           - name: landmarks

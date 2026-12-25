@@ -11,9 +11,11 @@
 import { describeHitch, summarizeFrames, type HitchRecord } from '../core/frameStats';
 import type { PerfProbe } from '../webgpu/core/perfProbe';
 import { describeLighting, lightingNotes } from '../core/lightingHealth';
-import { SessionRecorder } from '../core/sessionReport';
+import { SessionRecorder, describeSpot, type SessionPlace } from '../core/sessionReport';
+import { safeInsets } from '../input/safeArea';
 import type { GpuTimer } from '../webgpu/core/timing';
 import { copyText, downloadText, shareFile } from './shareText';
+import { tapCounts, type TapCount } from './tap';
 
 /**
  * What the diagnostics read from a renderer facade: the engine's
@@ -59,6 +61,8 @@ export interface DebugDiagnosticsOptions {
   open?: boolean;
   maxEntries?: number;
   getState?: () => Record<string, unknown>;
+  /** Where the player is, for the report's slow moments and slow places. Asked once a second and on each long frame. */
+  where?: () => SessionPlace;
   onErrorCountChange?: (errorCount: number, warnCount: number) => void;
 }
 
@@ -181,6 +185,20 @@ function programCount(info: unknown): number {
   return (info as { programs?: unknown[] | null }).programs?.length ?? 0;
 }
 
+/** Presses that should have done something: not a list that was scrolled. */
+const lost = (t: TapCount): number => Object.values(t.lost).reduce((a, b) => a + b, 0) - (t.lost.scrolled ?? 0);
+/** The presses for the report: the display's own buttons always, then those of the menus with the most lost. */
+export function pressLines(counts: readonly TapCount[]): string[] {
+  if (!counts.length) return [];
+  const all = [...counts].sort((a, b) => lost(b) - lost(a));
+  return [
+    'presses (and those that did nothing, by why; fingers from the middle, px):',
+    ...[...all.filter((t) => t.display), ...all.filter((t) => !t.display).slice(0, 12)].map((t) => {
+      const why = Object.entries(t.lost).map(([k, n]) => `${k} ${n}${k === 'beside' ? ` at ${t.missX},${t.missY}` : ''}`).join(', ');
+      return `  ${t.control}: ${t.pressed}${why ? `, lost ${why}` : ''} (${t.offX},${t.offY})`;
+    }),
+  ];
+}
 const f1 = (v: number) => (Number.isFinite(v) ? v.toFixed(0) : '–');
 
 function formatArgs(args: unknown[]): string {
@@ -219,7 +237,10 @@ export class DebugDiagnostics {
     this.maxEntries = opts.maxEntries ?? 80;
     this.gpuInfo = queryGpuInfo(opts.pipeline.renderer);
     this.session = SessionRecorder.start(opts.appName, opts.version, opts.pipeline, this.gpuInfo);
-    if (this.session) this.cleanups.push(() => this.session?.dispose());
+    if (this.session) {
+      this.session.where = opts.where ?? null;
+      this.cleanups.push(() => this.session?.dispose());
+    }
 
     this.installHooks();
 
@@ -252,7 +273,7 @@ export class DebugDiagnostics {
 
       panel.querySelector('[data-act="copy"]')?.addEventListener('click', () => void this.copyReport());
       panel.querySelector('[data-act="dl"]')?.addEventListener('click', () => this.downloadReport());
-      panel.querySelector('[data-act="session"]')?.addEventListener('click', () => this.saveSession());
+      panel.querySelector('[data-act="session"]')?.addEventListener('click', () => void this.saveSession());
       panel.querySelector('[data-act="clear"]')?.addEventListener('click', () => this.clear());
       panel.querySelector('[data-act="close"]')?.addEventListener('click', () => this.setOpen(false));
 
@@ -347,12 +368,29 @@ export class DebugDiagnostics {
       `hitches: ${t.hitches.over50} >50ms · ${t.hitches.over250} >250ms · ${t.hitches.over1000} >1s since start (${t.frames} frames) · ${warm}: ${w.hitches.over50} / ${w.hitches.over250} / ${w.hitches.over1000}`,
       `compiles: ${t.pipelines + t.computePipelines} pipelines (${w.pipelines + w.computePipelines} ${warm}) · ${t.nodeBuilds} node builds (${w.nodeBuilds}) · post rebuilds ${t.postRebuilds} (${w.postRebuilds}) · resizes ${t.resizes} · uploads ${t.textures} tex / ${t.buffers} buf`,
     ];
+    const play = this.session?.report();
+    if (play?.spots?.length) lines.push('slow places in play, the worst first:', ...play.spots.slice(0, 8).map((s) => `  ${describeSpot(s)}`));
+    if (play?.slowest.length) {
+      lines.push('worst hitches in play:', ...play.slowest.slice(0, 12).map((s) => `  ${s}`));
+      return lines;
+    }
     const worst: HitchRecord[] = [...perf.hitches].sort((a, b) => b.intervalMs - a.intervalMs).slice(0, 5);
     if (worst.length) {
       lines.push('worst hitches (recent):');
       for (const h of worst) lines.push(`  ${describeHitch(h)}`);
     }
     return lines;
+  }
+
+  /** What fingers did: the page against the glass, and each control's presses, those that did nothing by why. */
+  private touchLines(): string[] {
+    if (typeof window === 'undefined' || !(navigator.maxTouchPoints > 0)) return [];
+    const s = safeInsets();
+    const v = window.visualViewport;
+    const lines = [
+      `page: ${window.innerWidth}×${window.innerHeight}, margins ${s.top} ${s.right} ${s.bottom} ${s.left}, scrolled ${Math.round(window.scrollX)},${Math.round(window.scrollY)}, seen from ${Math.round(v?.offsetLeft ?? 0)},${Math.round(v?.offsetTop ?? 0)} at ${(v?.scale ?? 1).toFixed(2)}×${(navigator as Navigator & { standalone?: boolean }).standalone ? ', from the Home Screen' : ''}`,
+    ];
+    return [...lines, ...pressLines(tapCounts())];
   }
 
   /** Build a complete copy-pasteable diagnostics report (plaintext summary + JSON snapshot). */
@@ -381,6 +419,7 @@ export class DebugDiagnostics {
       `tier: ${this.opts.pipeline.tier} · frame ${f.avgMs.toFixed(1)} ms (${f.fps.toFixed(1)} fps · p50 ${f.p50.toFixed(1)} · p95 ${f.p95.toFixed(1)} · max ${f.maxMs.toFixed(1)} · ${f.slow}/${f.count} >33ms)`,
       `render: ${stats.draws} draws · ${(stats.triangles / 1000).toFixed(1)}k tris · mem: ${info.memory.geometries} geos, ${info.memory.textures} tex, ${programCount(info)} progs`,
       ...this.perfLines(),
+      ...this.touchLines(),
       `lighting: ${describeLighting()}`,
       `errors: ${this._errorCount} · warnings: ${this._warnCount}`,
       `state: ${JSON.stringify(gameState)}`,
@@ -412,9 +451,15 @@ export class DebugDiagnostics {
     downloadText(`fresnel-debug-${Date.now()}.txt`, this.buildReport());
   }
 
-  /** Save the session as JSON: `node scripts/session-report.mjs <file>` reads it. */
-  saveSession(): void {
-    if (this.session) void shareFile(`fresnel-session-${Date.now()}.json`, JSON.stringify(this.session.report(), null, 1), 'application/json');
+  /**
+   * Share or save the session as JSON: `node scripts/session-report.mjs <file>` reads it. Resolves to what became of it.
+   * Call it straight from a `click`.
+   */
+  async saveSession(): Promise<'shared' | 'saved' | 'closed' | 'nothing'> {
+    if (!this.session) return 'nothing';
+    // The presses are kept in memory only, so they are in this file and never in the copy a lost session leaves behind.
+    const session = { ...this.session.report(), presses: tapCounts() };
+    return shareFile(`fresnel-session-${Date.now()}.json`, JSON.stringify(session, null, 1), 'application/json');
   }
 
   private perfGridHtml(): string {

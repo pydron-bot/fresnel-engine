@@ -70,6 +70,39 @@ describe('SessionRecorder', () => {
     rec.dispose();
   });
 
+  it('says where it was slow: the squares of the map with the most time in slow frames, and each long frame’s place', () => {
+    const d = device();
+    d.source.perf.warm = true;
+    const rec = SessionRecorder.start('Test', '1.0', d.source, { renderer: '' }, null)!;
+    d.run(5, 16);
+    expect(rec.report()).not.toHaveProperty('spots');
+    const at = { map: 'city', x: 10, z: 10, by: 'driving', 'km/h': 84.26, weather: 'rain' };
+    let asked = 0;
+    rec.where = () => (asked++, { ...at });
+    d.run(10, 16);
+    // Once a second, not once a frame.
+    expect(asked).toBeLessThanOrEqual(11);
+    // At the beach every tenth frame takes 60 ms.
+    Object.assign(at, { x: 1000, z: -500 });
+    for (let i = 0; i < 40; i++) {
+      d.run(0.144, 16);
+      d.hitch(60);
+      d.run(0.06, 60);
+    }
+    d.source.stats.draws = 150;
+    d.run(2, 16);
+    Object.assign(at, { x: 10, z: 10 });
+    d.run(3, 16);
+    const { spots, slowest } = rec.report();
+    expect(spots).toHaveLength(1);
+    expect(spots![0]).toMatchObject({ map: 'city', x: 992, z: -480, slow: 40, slowMs: 2400, max: 60, draws: 150, causes: { 'pipeline compile': 40 } });
+    expect(spots![0].frames).toBeGreaterThan(400);
+    expect(slowest[0]).toContain('city 1000,-500 · driving · km/h 84.3 · rain');
+    const text = review(rec.report()).lines.join('\n');
+    expect(text).toContain('city 992,-480: 40 of');
+    expect(text).toContain('pipeline compile 40×');
+  });
+
   it('finds the session that was cut short, and not the one that was closed', () => {
     const kept = new Memory();
     const play = (close: boolean): SessionReport => {

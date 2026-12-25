@@ -5,7 +5,7 @@
  */
 import page from '../../examples/curbside-city/index.html?raw';
 import * as THREE from 'three';
-import { AreaCardWidget, ScoreHudWidget, SettingsSheet, StampBanner, WantedHudWidget, blockBrowserGestures, createTouchTuning, emptyControlSource, invalidateSafeInsets, onTap, type NavCommand } from '../../src/index';
+import { AreaCardWidget, MenuNav, ScoreHudWidget, SettingsSheet, StampBanner, WantedHudWidget, blockBrowserGestures, createTouchTuning, emptyControlSource, invalidateSafeInsets, onTap, type NavCommand } from '../../src/index';
 import { ParityModalController, type CurbsideSettings } from '../../examples/curbside-city/parityUi';
 import { ALL_PERKS, SHOP_ITEMS, generateExportList, type PerkId } from '../../examples/curbside-city/economy';
 import { mountCurbsidePad } from '../../examples/curbside-city/controls/curbsidePad';
@@ -64,7 +64,10 @@ byId('topbar').append(pause);
 byId('map-btn').insertAdjacentHTML('afterbegin', ICONS.map ?? '');
 /** Which of the game's own buttons were tapped. */
 const taps: string[] = [];
-for (const b of byId('topbar').querySelectorAll('button')) onTap(b, () => taps.push(b.id || b.className));
+for (const b of byId('topbar').querySelectorAll('button')) onTap(b, () => taps.push(b.id || b.className), { hud: true });
+/** The menus' controls that were used, by finger, key or pad. */
+const activated: string[] = [];
+MenuNav.feedback = (event) => { if (event === 'activate') activated.push(event); };
 const radio = document.createElement('div');
 radio.id = 'radio';
 radio.hidden = true;
@@ -89,6 +92,8 @@ const sections = ui.settingsSections({
   testSound: () => {},
   practice: () => {},
   replayOpening: () => {},
+  copyReport: async () => 'Copied',
+  shareSession: async () => 'Saved',
   version: '9.0.0',
   openVersions: () => {},
 });
@@ -133,7 +138,7 @@ const front = new ui.FrontDoor(
 front.pause.where = () => 'Neon Row · 9:48 pm · $12,480';
 front.pause.addButton('World map', 'globe', () => front.openWorldMap());
 for (const [label, icon] of [['Progress', 'medal'], ['Shop', 'bag'], ['Story & Modes', 'book'], ['Observe', 'eye']] as const) front.pause.addButton(label, icon, () => {});
-front.title.addStandardEntries({ onMyMaps: () => {}, onObserve: () => {} });
+front.title.addStandardEntries({ onMyMaps: () => {}, onObserve: { sub: 'Watch the city go by', activate: () => {}, shown: () => true } });
 front.title.addMode({ id: 'afterhours', label: 'After Hours', icon: 'moon', sub: 'Three night drives', onSelect: () => {} });
 front.title.addMode({ id: 'chaos', label: 'Chaos Run', icon: 'flame', sub: 'Two minutes, all points', onSelect: () => {} });
 
@@ -275,6 +280,6 @@ function behaviour(): string[] {
 }
 
 const names = Object.keys(SCREENS);
-(window as unknown as { screens: unknown }).screens = { names, behaviour, pad, out, taps, freshInsets: invalidateSafeInsets, show: (name: string) => { SCREENS[name](); paused = true; }, nav: (cmd: NavCommand) => { nav.push(cmd); front.update(); } };
+(window as unknown as { screens: unknown }).screens = { names, behaviour, pad, out, taps, activated, freshInsets: invalidateSafeInsets, show: (name: string) => { SCREENS[name](); paused = true; }, nav: (cmd: NavCommand) => { nav.push(cmd); front.update(); } };
 loader.hide();
 document.documentElement.dataset.ready = '1';
