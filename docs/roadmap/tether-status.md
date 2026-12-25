@@ -2,6 +2,14 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-25 — Job 58 complete (pushed on `feat/curbside-lightning` @ `97efef06`)
+
+Branched `feat/curbside-lightning` from `origin/wip/dense-plan` (`975eec91`, `9.0.0-rc.76`).
+- **Fix:** Added `GRADED_LIGHTNING_SCALE = 0.24` and `lightningFlashForTier(rawFlash, tier, reduceMotion)` in `examples/curbside-city/island/sky.ts`; wired `stormSky.flash` in `examples/curbside-city/game.ts:9832` so sky, haze (`hazeUnder`), sea (`curbsideSea`), and grade exposure stay locked together. `phone`, `low`, and `medium` (`RAW_SKY_TIERS`) stay **`1.0×` unchanged**.
+- **Settings note:** Curbside has no separate reduced-flashing toggle — only `settings.reduceMotion` ("Less shake and flashing, a still title, and menus that cut instead of slide"), which continues to suppress storm flashes to `0`.
+- **Rate cap:** Added a 1-second sliding window cap of **`≤ 3` strikes per second** inside `PassingStorm.thunder()` (`examples/curbside-city/passingStorm.ts`).
+- **Verification:** `tests/curbsideLightning.test.ts` (`3/3`) + `tests/curbsideStormHaze.test.ts` (`2/2`) pass; `npm run typecheck` passes; `vite build --config vite.curbside.config.ts` passes (`12.41 s`). Quadro P1000 before/after capture (`city` & `sterling`, WebGPU & WebGL 2, `phone` & `high`, **`8/8 err=0`**): [j58_lightning_compare.webp](../benchmarks/j58_proof/j58_lightning_compare.webp). On `high`, peak `flash = 0.95` no longer whites out the horizon or ocean; clouds, skyline silhouettes, and wave troughs remain clearly visible while retaining a strong flash above calm storm. `phone` is unchanged.
+
 ## 2026-12-25 — Job 57 complete (`origin/feat/smooth-crossings` `428d2b79` vs `origin/wip/rc75` `f656db3e`)
 
 Three interleaved drives each per tier (`rc75`, `smooth`, `rc75`, `smooth`, `rc75`, `smooth`), standalone Curbside (`vite build --config vite.curbside.config.ts`), NVIDIA **Quadro P1000** WebGPU `1280×720`, `dpr=1`, **`err=0`** on all 12 runs (`loadavg 3.78–9.29`; started quiet on `phone`, rose slightly on `high #2/#3` — alternating runs kept pairs matched).
