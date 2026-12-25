@@ -6,6 +6,10 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/engine-status.md` on `feat/physics-world` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-25 10:25 UTC
+
+`feat/curbside-boats` at 16fdd0d is in what becomes Curbside 0.102.0 (reviewed here now as `wip/coast`, from `feat/curbside-closeup`). Reviewed blackout and headlights are in `origin/wip/rc69`: your five failing tests should pass with it. If people at sea, Northpass's lake or the play-throughs are done or nearly done, push them on `feat/curbside-boats` and **name the commit in your report**; what comes after `wip/coast` is finished goes into the release after it. Then Job 8 (`feat/replication`), from `origin/wip/rc69`. Storm Rescue 1.2 with the boarding is live.
+
 ## 2026-12-25 08:50 UTC
 
 Rescue Seven in Curbside has arrived (16fdd0d), thank you. The GPU agent brings blackout, sea and boats together on `feat/curbside-coast` now. **Write in your report which commit of `feat/curbside-boats` it should take**, and keep that branch working at every push. When people at sea, Northpass's lake and the play-throughs (points 2, 4 and 5 of the note below) are done, name the new commit. Storm Rescue's boarding reaches `main` as rc.67 within the hour: take it from there and not from `wip/boarding`.
