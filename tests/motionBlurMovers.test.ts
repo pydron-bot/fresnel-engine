@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { positionLocal } from 'three/tsl';
 import { buildPost } from '../src/webgpu/post/post';
-import { MoverVelocity, placeMaterial } from '../src/webgpu/post/velocity';
+import { MoverVelocity, placeGeometry, placeMaterial } from '../src/webgpu/post/velocity';
 import { createWorldQuery } from '../src/webgpu/core/world';
 import { DEFAULTS, PRESETS } from '../src/webgpu/core/features';
 import { GAME_SETTING_OVERRIDES } from '../src/webgpu/game/gamePipeline';
@@ -72,12 +72,11 @@ describe('motion of the movers', () => {
 });
 
 describe('what a mover is drawn with', () => {
-  it('is one material for all paints of a side', () => {
+  it('is one material for all paints', () => {
     const a = placeMaterial(new THREE.MeshStandardNodeMaterial({ color: 1 })), b = placeMaterial(new THREE.MeshPhysicalNodeMaterial({ color: 2, clearcoat: 1 }));
     expect(a).toBe(b);
-    const both = placeMaterial(new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }));
-    expect(both).not.toBe(a);
-    expect(both.side).toBe(THREE.DoubleSide);
+    expect(placeMaterial(new THREE.MeshStandardMaterial({ side: THREE.BackSide }))).toBe(a);
+    expect(a.side).toBe(THREE.DoubleSide);
   });
 
   it('is its own where that has holes, or moves the surface', () => {
@@ -86,6 +85,43 @@ describe('what a mover is drawn with', () => {
     dome.userData.unlifted = true;
     class Wheels extends THREE.MeshStandardNodeMaterial { setupPosition(b: THREE.NodeBuilder) { return super.setupPosition(b); } }
     for (const m of [holes, waves, dome, new Wheels()]) expect(placeMaterial(m)).toBe(m);
+  });
+});
+
+describe('the geometry a mover is drawn with', () => {
+  it('is its places alone, in the same buffers, and goes with it', () => {
+    const box = new THREE.BoxGeometry(), places = placeGeometry(box);
+    expect(Object.keys(places.attributes)).toEqual(['position']);
+    expect(places.attributes.position).toBe(box.attributes.position);
+    expect(places.index).toBe(box.index);
+    box.setDrawRange(0, 6);
+    expect(placeGeometry(box)).toBe(places);
+    expect(places.drawRange).toEqual({ start: 0, count: 6 });
+    let gone = 0;
+    places.addEventListener('dispose', () => { gone++; });
+    box.dispose();
+    expect(gone).toBe(1);
+    expect(placeGeometry(box)).not.toBe(places);
+  });
+
+  it('follows when the surface gets new points', () => {
+    const g = new THREE.BoxGeometry(), old = placeGeometry(g);
+    g.setAttribute('position', new THREE.BoxGeometry(2, 2, 2).attributes.position);
+    expect(placeGeometry(g)).not.toBe(old);
+    expect(placeGeometry(g).attributes.position).toBe(g.attributes.position);
+  });
+
+  it('is put back once it is drawn, with its shadows', () => {
+    const car = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardNodeMaterial()), spared = new THREE.Mesh(), whole = car.geometry;
+    car.receiveShadow = true;
+    const { r, now } = fakeRenderer(), seen: unknown[] = [];
+    now.cull = (o: THREE.Mesh) => { seen.push(o, o.geometry, o.receiveShadow); };
+    const motion = new MoverVelocity(new THREE.Scene(), new THREE.PerspectiveCamera(), () => [car, spared], () => 'none' as never, (o) => o === spared);
+    motion.due = true;
+    motion.render(r, true);
+    expect(seen).toEqual([car, placeGeometry(whole), false]);
+    expect(car.geometry).toBe(whole);
+    expect(car.receiveShadow).toBe(true);
   });
 });
 
