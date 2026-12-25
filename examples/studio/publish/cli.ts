@@ -52,15 +52,18 @@ async function source(path: string, strict = true) {
 const usage =
   'fresnel export <project folder or .fresnel.zip> --preset web|pwa|single [--out folder|game.zip|game.html] [--extension pack.studio.json]\n' +
   'fresnel diff <a> <b> [--json]\n' +
-  'fresnel merge <base> <ours> <theirs> [--pick /path=ours|theirs] [--out result.fresnel.zip | --driver] [--json]';
+  'fresnel merge <base> <ours> <theirs> [--pick /path=ours|theirs] [--rest ours|theirs] [--out result.fresnel.zip | --driver] [--json]';
 const brief = (v: unknown) => {
   const s = display(v);
   return s.length > 140 ? s.slice(0, 137) + '…' : s;
 };
+/** Names and texts are somebody else's. One line each, and nothing in them that a terminal would act on. */
+const plain = (line: string) => line.replace(/[\p{Cc}\p{Bidi_Control}]+/gu, ' ');
+const say = (line: string) => console.log(plain(line));
 const describe = (v: Change) => v.message + ' · ' + brief(v.before) + ' → ' + brief(v.after);
 async function review(
   paths: string[],
-  options: { json?: boolean; pick?: string[]; out?: string; driver?: boolean },
+  options: { json?: boolean; pick?: string[]; rest?: string; out?: string; driver?: boolean },
 ) {
   const [cmd, ...args] = paths;
   if (args.length !== (cmd === 'merge' ? 3 : 2) || (options.out && options.driver)) throw Error(usage);
@@ -68,7 +71,8 @@ async function review(
   const snapshots = await Promise.all(inputs.map(snapshot));
   if (cmd === 'diff') {
     const changes = compare(snapshots[0], snapshots[1]);
-    console.log(options.json ? JSON.stringify(changes) : changes.map(describe).join('\n') || 'No changes.');
+    if (options.json) console.log(JSON.stringify(changes));
+    else for (const line of changes.length ? changes.map(describe) : ['No changes.']) say(line);
     return;
   }
   const answers: Answers = Object.create(null);
@@ -77,16 +81,30 @@ async function review(
     if (!match) throw Error('Use --pick /path=ours or --pick /path=theirs.');
     answers[match[1]] = match[2] as 'ours' | 'theirs';
   }
-  const { result, questions, issues, changes, notes, left } = await merge(snapshots[0], snapshots[1], snapshots[2], answers);
-  for (const key of Object.keys(answers))
-    if (!questions.some((q) => q.path === key)) throw Error('No question for ' + key);
+  const picked = Object.keys(answers),
+    { rest } = options;
+  if (rest !== undefined && rest !== 'ours' && rest !== 'theirs') throw Error('Use --rest ours or --rest theirs.');
+  // One answer can settle a question that was asked before it. Only a path that never was one is a mistake.
+  const asked = picked.length ? (await merge(snapshots[0], snapshots[1], snapshots[2])).questions : [];
+  let review = await merge(snapshots[0], snapshots[1], snapshots[2], answers);
+  // An answer can lead to another question, such as a file that one side deleted and the other still uses.
+  for (let open; rest && (open = review.questions.filter((q) => !q.choice)).length; ) {
+    for (const q of open) answers[q.path] = rest;
+    review = await merge(snapshots[0], snapshots[1], snapshots[2], answers);
+  }
+  const { result, questions, issues, changes, notes, left } = review;
+  for (const key of picked)
+    if (![...asked, ...questions].some((q) => q.path === key)) throw Error('No question for ' + key);
   const open = questions.filter((q) => !q.choice);
   if (options.json) console.log(JSON.stringify({ changes, questions, issues, notes, left }));
   else {
-    for (const c of changes) console.log(describe(c));
-    for (const c of left) console.log(c.message + ' · deleted in ours, still in theirs');
-    for (const q of open) console.log(describe(q) + '\n  --pick ' + q.path + '=ours or =theirs');
-    for (const line of [...issues, ...notes]) console.log(line);
+    for (const c of changes) say(describe(c));
+    for (const c of left) say(c.message + ' · deleted in ours, still in theirs');
+    for (const q of open) {
+      say(describe(q));
+      say('  --pick ' + q.path + '=ours or =theirs');
+    }
+    for (const line of [...issues, ...notes]) say(line);
     console.log(changes.length + ' changes · ' + open.length + ' open questions · ' + issues.length + ' issues');
   }
   if (open.length || issues.length) {
@@ -118,6 +136,7 @@ async function run() {
       json: { type: 'boolean' },
       driver: { type: 'boolean' },
       pick: { type: 'string', multiple: true },
+      rest: { type: 'string' },
       extension: { type: 'string', multiple: true },
       preset: { type: 'string', default: 'web' },
       out: { type: 'string' },
@@ -170,6 +189,6 @@ async function run() {
   );
 }
 run().catch((error) => {
-  console.error(error.message);
+  console.error(['merge', 'diff'].includes(process.argv[2]) ? plain(error.message) : error.message);
   process.exitCode = ['merge', 'diff'].includes(process.argv[2]) ? 2 : 1;
 });

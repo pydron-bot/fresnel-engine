@@ -219,7 +219,8 @@ async function author(p: GameProject) {
 async function review(p: GameProject, operation: Operation, sources: ProjectContents[], commit: string) {
   const items = await Promise.all(sources.map(snapshot)),
     answers: Answers = {},
-    picked: string[] = [];
+    /** What each tap answered: one question, or all that were open. */
+    picked: string[][] = [];
   const ask = (choices: Answers) => compute({ operation, items, answers: choices });
   const library = operation === 'library' ? catalogs(items[1])[0] : undefined;
   const old = library && catalogs(items[0]).find((c) => c.source === library.source);
@@ -232,11 +233,12 @@ async function review(p: GameProject, operation: Operation, sources: ProjectCont
     const result = await ask(answers);
     const count = result.changes.length === 1 ? '1 change' : result.changes.length + ' changes';
     const canPlay = Object.values(result.result.manifest.documents).some((file) => playable.includes(file.kind));
-    const q = result.questions.find((item) => !item.choice);
-    const decision = await sheet<Side | 'back' | 'apply'>(
+    const open = result.questions.filter((item) => !item.choice);
+    const q = open.at(0);
+    const decision = await sheet<Side | { rest: Side } | 'back' | 'apply'>(
       caption,
       q
-        ? 'Question ' + (picked.length + 1) + ' of ' + result.questions.length
+        ? 'Question ' + (result.questions.length - open.length + 1) + ' of ' + result.questions.length
         : count,
       (box, done) => {
         box.classList.add('teamReview');
@@ -270,8 +272,13 @@ async function review(p: GameProject, operation: Operation, sources: ProjectCont
             buttons.append(wrap);
           }
           box.append(buttons);
-          if (result.questions.length > picked.length + 1)
+          if (open.length > 1) {
             box.append(make('small', 'Trial runs use this project for unanswered questions.'));
+            const rest = make('div', '', 'teamPair');
+            for (const side of ['ours', 'theirs'] as const)
+              rest.append(button('Use ' + side + ' for all ' + open.length, () => done({ rest: side })));
+            box.append(rest);
+          }
         } else {
           for (const line of [...result.issues, ...result.notes]) box.append(make('p', line, 'issue'));
           if (operation !== 'compare' && result.changes.length && !result.issues.length)
@@ -304,7 +311,7 @@ async function review(p: GameProject, operation: Operation, sources: ProjectCont
       continue;
     }
     if (decision === 'back') {
-      delete answers[picked.pop()!];
+      for (const path of picked.pop()!) delete answers[path];
       continue;
     }
     if (decision === 'apply') {
@@ -318,10 +325,9 @@ async function review(p: GameProject, operation: Operation, sources: ProjectCont
       if (saved.merged) return 'Another tab also saved. Check the files and any conflict copies.';
       return 'Applied ' + count + '. Undo restores the previous project.';
     }
-    if (q) {
-      answers[q.path] = decision;
-      picked.push(q.path);
-    }
+    const now = typeof decision === 'object' ? open : [q!];
+    for (const { path } of now) answers[path] = typeof decision === 'object' ? decision.rest : decision;
+    picked.push(now.map(({ path }) => path));
   }
 }
 

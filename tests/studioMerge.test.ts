@@ -126,6 +126,20 @@ it('keeps a file that one deleted and the other started to use, or says what wou
   }
 });
 
+it('says which file is still needed when an answer left it out', async () => {
+  const { base, ours, theirs, dock } = await town();
+  await ours.commit('Tidy', (d) => d.remove(dock));
+  await theirs.commit('Start', async (d) => {
+    await d.write(dock, scene('Crane', 'Rope'));
+    d.set({ entry: projectRef('scene', dock) });
+  });
+  const three = await all(base, ours, theirs),
+    path = '/documents/' + dock;
+  expect((await merge(three[0], three[1], three[2])).questions.map((q) => q.path)).toEqual([path]);
+  expect((await merge(three[0], three[1], three[2], { [path]: 'ours' })).issues).toEqual(['Project · Choose an existing start. One of your answers left out Dock.']);
+  await lands(await merge(three[0], three[1], three[2], { [path]: 'theirs' }), ours, [ours, theirs]);
+});
+
 it('takes a rename as one decision and keeps two new files of the same name apart', async () => {
   const { base, ours, theirs, yard } = await town();
   for (const [p, name, prop] of [[ours, 'Farm', 'Barn'], [theirs, 'Works', 'Crane']] as const)

@@ -59,12 +59,17 @@ function message(label: string, field: string, a: Value, b: Value) {
   if (b === undefined) return 'Removed ' + label;
   return label + ' changed';
 }
-/** Rows by what identifies them for good: an ID, or for a tile its place in the world. Undefined when a row has neither. */
+/** Rows by what identifies them for good: an ID, an arena's number, or for a tile its place in the world. Undefined when a row has none. */
 function idMap(values: Value[], key: string) {
   const map = new Map<string, Value>();
   for (const v of values) {
     if (!record(v)) return;
-    const id = key === 'tiles' && Number.isInteger(v.x) && Number.isInteger(v.z) ? v.x + '_' + v.z : v.id;
+    const id =
+      key === 'tiles' && Number.isInteger(v.x) && Number.isInteger(v.z)
+        ? v.x + '_' + v.z
+        : Number.isInteger(v.uid)
+          ? String(v.uid)
+          : v.id;
     if (typeof id !== 'string' || map.has(id)) return;
     map.set(id, v);
   }
@@ -83,6 +88,44 @@ function inPlace(before: Value[], after: Value[]) {
     const name = nameOf(v);
     return !rows.has(JSON.stringify(v)) && (name === undefined || name === nameOf(before[i]) || !names.has(name));
   });
+}
+/** Things that stand about on a Curbside map. They have no ID, and their order means nothing. */
+const loose = new Set(['props', 'parking', 'pads', 'piers', 'boats', 'slips']);
+/** How many more or fewer of each row `after` has. */
+function tally(before: Value[], after: Value[]) {
+  const count = new Map<string, number>();
+  for (const [rows, by] of [
+    [before, -1],
+    [after, 1],
+  ] as const)
+    for (const v of rows) count.set(JSON.stringify(v), (count.get(JSON.stringify(v)) ?? 0) + by);
+  return count;
+}
+/** Ours with what the other side put down and took away. Undefined when both touched the same thing. */
+function gather(b: Value[], l: Value[], r: Value[]) {
+  const [mine, other] = [tally(b, l), tally(b, r)];
+  const added = [...mine.values(), ...other.values()].some((n) => n > 0);
+  for (const [row, n] of mine)
+    if (n < 0 && other.get(row)! < 0) {
+      // Gone from both. If something new stands on either side, one of them may have moved it instead.
+      if (added) return;
+      other.set(row, Math.min(0, other.get(row)! - n));
+    }
+  // The same new thing on both sides is one thing.
+  for (const [row, n] of other) if (n > 0 && mine.get(row)! > 0) other.set(row, Math.max(0, n - mine.get(row)!));
+  const out = l.filter((v) => {
+    const n = other.get(JSON.stringify(v)) ?? 0;
+    if (n < 0) other.set(JSON.stringify(v), n + 1);
+    return n >= 0;
+  });
+  for (const v of r) {
+    const n = other.get(JSON.stringify(v)) ?? 0;
+    if (n > 0) {
+      out.push(v);
+      other.set(JSON.stringify(v), n - 1);
+    }
+  }
+  return out;
 }
 function itemName(key: string, i: number, v: Value) {
   const kind =
@@ -141,6 +184,17 @@ export function differences(before: Value, after: Value, label: string, path = '
         if (!same(from, to)) walk(from, to, name + ' · Order', pointer(p, 'order'), 'order');
         return;
       }
+      if (loose.has(key) && (a.length !== b.length || !inPlace(a, b))) {
+        // By its place in the list, every lamp after one that is gone would look changed.
+        for (const [row, n] of tally(a, b))
+          for (let i = 0; i < Math.abs(n); i++) {
+            const v = JSON.parse(row),
+              item = name + ' · ' + (nameOf(v) ?? v.kind ?? readable(key));
+            const at = pointer(p, String((n < 0 ? a : b).findIndex((x) => JSON.stringify(x) === row)));
+            walk(n < 0 ? v : undefined, n < 0 ? undefined : v, item, at, '');
+          }
+        return;
+      }
       if (a.some(record) || b.some(record)) {
         for (let i = 0; i < Math.max(a.length, b.length); i++)
           walk(a[i], b[i], name + ' · ' + itemName(key, i, b[i] ?? a[i]), pointer(p, String(i)), String(i));
@@ -153,9 +207,18 @@ export function differences(before: Value, after: Value, label: string, path = '
   return out;
 }
 
-/** Do not silently splice two different sets of numbered dialogue links into one graph. */
-function numberedChange(base: RecordValue, side: RecordValue) {
-  for (const key of ['goals', 'story']) {
+/** Lists whose rows are referred to by number, with everything that does. */
+const numbered = [
+  { lists: { goals: 'label', story: 'line' }, graph: ['story', 'goals'], at: 'route', label: 'Dialogue and destinations' },
+  { lists: { stages: 'name' }, graph: ['stages', 'gates', 'tubes', 'turrets', 'relays'], at: 'links', label: 'Stages, gates and bases' },
+];
+type Numbered = (typeof numbered)[number];
+/** What the numbers in this record mean. An arena that is still being built numbers its stages for good. */
+const numbering = (v: RecordValue) =>
+  Array.isArray(v.goals) ? numbered[0] : Array.isArray(v.stages) && Array.isArray(v.gates) && v.nextUid === undefined ? numbered[1] : undefined;
+/** Do not silently splice two different sets of numbered links into one graph. */
+function numberedChange(base: RecordValue, side: RecordValue, { lists }: Numbered) {
+  for (const [key, title] of Object.entries(lists)) {
     const a = base[key],
       b = side[key];
     if (!Array.isArray(a) || !Array.isArray(b)) {
@@ -163,14 +226,8 @@ function numberedChange(base: RecordValue, side: RecordValue) {
       continue;
     }
     if (a.length !== b.length) return true;
-    const labels = a.map((row) => (key === 'story' ? row.line : row.label));
-    if (
-      b.some((row, i) => {
-        const s = key === 'story' ? row.line : row.label;
-        return s !== labels[i] && labels.includes(s);
-      })
-    )
-      return true;
+    const labels = a.map((row) => row[title!]);
+    if (b.some((row, i) => row[title!] !== labels[i] && labels.includes(row[title!]))) return true;
   }
   return false;
 }
@@ -205,16 +262,20 @@ export function combine(
   function visit(b: Value, l: Value, r: Value, name: string, p: string, key: string): Value {
     if (same(l, r) || same(b, r)) return l;
     if (same(b, l)) return r;
+    // The next free number of an arena. The lower one would be handed out twice.
+    if (key === 'nextUid' && typeof l === 'number' && typeof r === 'number') return Math.max(l, r);
     if ((record(b) || b === undefined) && record(l) && record(r)) {
       // A new entity with the same ID or a new document with the same ID is one collision.
-      if (b === undefined && (/^[ade]-[a-z0-9]{16}$/.test(key) || ('id' in l && 'id' in r)))
+      // An arena's number may stand for another box by now, so a box is never put together from two.
+      if ((b === undefined && (/^[ade]-[a-z0-9]{16}$/.test(key) || ('id' in l && 'id' in r))) || 'uid' in l)
         return ask(b, l, r, name, p);
       const prior = b ?? {};
       const result: RecordValue = Object.create(null);
       let fields = keys(prior, l, r);
-      if (Array.isArray(prior.goals) && (numberedChange(prior, l) || numberedChange(prior, r))) {
+      const links = numbering(prior);
+      if (links && (numberedChange(prior, l, links) || numberedChange(prior, r, links))) {
         const graph = (a: RecordValue) =>
-          Object.fromEntries(['story', 'goals'].filter((k) => Object.hasOwn(a, k)).map((k) => [k, a[k]]));
+          Object.fromEntries(links.graph.filter((k) => Object.hasOwn(a, k)).map((k) => [k, a[k]]));
         const [a, x, y] = [prior, l, r].map(graph);
         Object.assign(
           result,
@@ -222,9 +283,9 @@ export function combine(
             ? x
             : same(a, x)
               ? y
-              : ask(a, x, y, name + ' · Dialogue and destinations', pointer(p, 'route')),
+              : ask(a, x, y, name + ' · ' + links.label, pointer(p, links.at)),
         );
-        fields = fields.filter((k) => k !== 'story' && k !== 'goals');
+        fields = fields.filter((k) => !links.graph.includes(k));
       }
       for (const k of fields) {
         const a = read(prior, k),
@@ -283,6 +344,8 @@ export function combine(
         }
         return out;
       }
+      const standing = loose.has(key) && gather(b, l, r);
+      if (standing) return standing;
       // A sculpted hill or painted ground is thousands of numbers. Where both changed the same ones, that is one question.
       if (b.length > 4 && b.length === l.length && b.length === r.length && b.every((v) => typeof v === 'number')) {
         const both = b.flatMap((v, i) => (l[i] !== v && r[i] !== v && l[i] !== r[i] ? [i] : []));

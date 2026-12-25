@@ -21,6 +21,8 @@ import { libraryKind, type Catalog } from './catalog';
 import { missionKind, checkRoute, type MissionFile } from '../mission/document';
 import type { SceneDocument } from '../../../src/experimental/scene';
 import { studioTypes } from '../project/components';
+import { gameKinds } from '../project/gameKinds';
+import type { EditorDoc } from '../../tethered/src/editor/doc.ts';
 import { parseProjectRef } from '../../../src/experimental/projectManifest';
 import { combine, differences, same, type Answers, type Question, type Change, type Side } from './fields';
 
@@ -134,7 +136,7 @@ export function compare(a: Snapshot, b: Snapshot) {
   return list;
 }
 
-const kinds = new ProjectKinds().with(hudKind, missionKind, libraryKind);
+const kinds = new ProjectKinds().with(...gameKinds, hudKind, missionKind, libraryKind);
 interface Problem {
   /** The document it is in, or null for the project itself. */
   doc: string | null;
@@ -363,9 +365,14 @@ export function settle(
     }
     if (asked.size > before) continue;
     const open = new Set(questions.filter((q) => !q.choice).map((q) => q.path));
+    // Left out by an answer, and still needed. Only another answer helps.
+    const explain = (p: Problem) => {
+      const name = p.target && asked.has(path(p.target)) && (entryOf(ours.manifest, p.target) ?? entryOf(theirs.manifest, p.target))?.name;
+      return p.text + (name && !entryOf(result.manifest, p.target!) ? ' One of your answers left out ' + name + '.' : '');
+    };
     return {
       notes,
-      issues: fresh.filter((p) => !open.has(path(p.target ?? p.doc ?? ''))).map((p) => p.text),
+      issues: [...new Set(fresh.filter((p) => !open.has(path(p.target ?? p.doc ?? ''))).map(explain))],
     };
   }
 }
@@ -401,6 +408,34 @@ function leftOut(theirs: Snapshot, result: Snapshot, questions: Question[]) {
     .map((c) => ({ ...c, message: 'Left out ' + c.label }))
     .sort((a, b) => (a.message < b.message ? -1 : 1));
 }
+/**
+ * An unfinished arena numbers what is in it, and two people who both went on from one version give the same numbers to
+ * different things. The incoming ones that collide move on to free numbers, with what refers to them.
+ */
+function renumber(base: EditorDoc, ours: EditorDoc, theirs: EditorDoc) {
+  const lists = ['boxes', 'spawns', 'pickups', 'pads', 'lamps', 'stages', 'gates'] as const;
+  const moved = new Map<number, number>();
+  let free = Math.max(ours.nextUid, theirs.nextUid);
+  // A gate that reads the same on both sides is another one when the stage it opens at is.
+  const refers = (v: { stages?: number[]; box?: number; opens?: number }) =>
+    [...(v.stages ?? []), v.box, v.opens].some((uid) => uid !== undefined && moved.has(uid));
+  for (let before = -1; before !== moved.size; ) {
+    before = moved.size;
+    for (const key of lists) {
+      const here = new Map((ours[key] ?? []).map((v) => [v.uid, v]));
+      for (const v of theirs[key] ?? [])
+        if (v.uid >= base.nextUid && !moved.has(v.uid) && here.has(v.uid) && (!same(here.get(v.uid), v) || refers(v as object)))
+          moved.set(v.uid, free++);
+    }
+  }
+  if (!moved.size) return;
+  const now = (uid: number) => moved.get(uid) ?? uid;
+  for (const key of lists) for (const v of theirs[key] ?? []) v.uid = now(v.uid);
+  for (const v of [...theirs.boxes, ...theirs.spawns]) if (v.stages) v.stages = v.stages.map(now);
+  for (const v of theirs.stages ?? []) v.box = now(v.box);
+  for (const v of theirs.gates ?? []) v.opens = now(v.opens);
+  theirs.nextUid = free;
+}
 export async function merge(
   base: Snapshot,
   ours: Snapshot,
@@ -433,6 +468,8 @@ export async function merge(
     }
     const path = '/documents/' + id;
     const [b, l, r] = together(inputs.map((p) => file(p, id)), path);
+    if (b && l && r && [b, l, r].every((x) => x.kind === 'tether-session'))
+      renumber(b.data as EditorDoc, l.data as EditorDoc, r.data as EditorDoc);
     const next = join(b, l, r, (l ?? r ?? b)!.name, path) as FileData | undefined;
     if (!next) {
       delete m.documents[id];

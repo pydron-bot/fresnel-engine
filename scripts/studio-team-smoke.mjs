@@ -86,6 +86,14 @@ try {
     assert.ok(readFileSync(join(work, 'ours.zip')).equals(intact), files.join(' '));
   }
   assert.match(run(['merge', 'base.zip', 'ours.zip', 'tidy.zip'], 1), /Police variant was changed in this project and deleted/);
+  // One switch for every open question, also for those that an answer leads to. Terminal codes in names stay text.
+  run(['merge', 'base.zip', 'ours.zip', 'tidy.zip', '--rest', 'sideways'], 2);
+  run(['merge', 'base.zip', 'untouched.zip', 'theirs.zip', '--rest', 'theirs', '--out', 'rest.zip']);
+  assert.deepEqual(JSON.parse(run(['diff', 'rest.zip', 'result.zip', '--json'])), []);
+  const loud = await teamStore().add(base.contents());
+  await loud.commit('Loud', (d) => d.add('scene', 'Loud', { version: 1, nodes: [{ ...box('n'), name: '\u001b[2JGone\nNo changes.' }] }));
+  await write('loud.zip', loud.contents());
+  assert.doesNotMatch(run(['diff', 'base.zip', 'loud.zip']), /\u001b|^No changes/m);
   console.log('Git driver preserves conflicted file. Resolved folder and archive agree.');
   const big = await teamStore().create('Grove');
   const nodes = Array.from({ length: 5000 }, (_, i) => ({ ...box('n' + i), name: 'Tree ' + i }));
@@ -97,6 +105,7 @@ try {
     ['forest', 0, 0],
     ['east', 2, 0],
     ['north', 0, -1],
+    ['west', -3, 0],
   ]) {
     await big.commit('Move', async (d) =>
       d.write(doc, { version: 1, nodes: nodes.map((n) => ({ ...n, position: [x, 0, z] })) }),
@@ -303,6 +312,21 @@ try {
       const frames = await page.evaluate(() => window.framesWhileMerging);
       console.log('5000-object merge, frames during review', frames);
       assert.ok(frames > 2);
+      await apply('Apply merge');
+      // Both moved every tree: one answer can settle all of it, and be taken back.
+      await act('Teamwork');
+      await choose('Merge into');
+      await archive('forest.zip');
+      await archive('west.zip');
+      await page.getByText('Question 1 of 5000', { exact: true }).waitFor();
+      await shot('many');
+      await act('Use ours');
+      await page.getByText('Question 2 of 5000', { exact: true }).waitFor();
+      await act('Use theirs for all 4999');
+      await page.getByText('4999 changes', { exact: true }).waitFor();
+      await act('Previous answer');
+      await page.getByText('Question 2 of 5000', { exact: true }).waitFor();
+      await act('Use theirs for all 4999');
       await apply('Apply merge');
     }
     assert.deepEqual(errors, []);
