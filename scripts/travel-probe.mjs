@@ -4,7 +4,7 @@
  *
  *   node scripts/travel-probe.mjs [--route=city,lowkey,city] [--backend=webgpu|webgl] [--tier=phone] [--shots=DIR]
  *     [--json=FILE] [--query='view=chase&…'] [--trace=FILE] [--profile=FILE] [--menu] [--old] [--laps=N] [--heap=DIR] [--turnback=0.2,0.6] [--stars=N] [--lose] [--save] [--dir=dist-demo] [--page=/curbside-city/index.html]
- *     [--url=http://host:port/curbside-city/index.html] [--own] [--share=0.05] [--pieces=N]
+ *     [--url=http://host:port/curbside-city/index.html] [--own] [--alone] [--share=0.05] [--pieces=N]
  *
  * For each leg of the route (default: every road, both ways) it drives the player's car out of town along the link,
  * the throttle key held from start to finish, the car kept in its lane. From
@@ -32,7 +32,8 @@
  * one long call among many short ones, which stands out alike on a fast machine and a slow one. With `--own` the page's
  * clocks stop while a call to the graphics API waits (over 3 ms): in software the browser's GPU process shares the
  * processor with the page, and a texture upload that takes half a millisecond with an idle GPU waits half a second for
- * it. What is left is the page's own work. The frames are still timed by the real clock.
+ * it. What is left is the page's own work. The frames are still timed by the real clock. `--alone`: the game's own
+ * workers can't start (a decoder's, from a blob, still can), so the page must do all of it.
  *
  * Headless Chromium draws in software (SwiftShader): the figures say whether it holds together and how the work is
  * split, not how fast a phone or a PC is.
@@ -284,6 +285,14 @@ try {
   }, [String(fn), arg]);
   await page.addInitScript(watch);
   if (args.own) await page.addInitScript(ownTimeOnly);
+  if (args.alone) await page.addInitScript(() => {
+    window.Worker = class extends Worker {
+      constructor(url, options) {
+        if (!String(url).startsWith('blob:')) throw new Error('No workers here (--alone).');
+        super(url, options);
+      }
+    };
+  });
   const q = new URLSearchParams({ map: route[0], play: '1', tier: args.tier ?? 'phone', ...(backend === 'webgl' ? { backend: 'webgl' } : {}), ...Object.fromEntries(new URLSearchParams(args.query ?? '')) });
   await page.goto(`${base}?${q}`, { waitUntil: 'load', timeout: 120_000 });
   await page.waitForFunction(() => window.curbsideDemo?.loop?.isRunning && window.curbsidePage?.map, null, { timeout: TIMEOUT, polling: 250 });
