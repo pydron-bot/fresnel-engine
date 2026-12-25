@@ -438,6 +438,30 @@ describe('versions', () => {
     await editor.edit('Old', (e) => e.open(id.car).set(id.root, 'car.speed', 60));
     await expect(editor.edit('Old', async (e) => void (await e.open(id.car).extract(id.wheel, 'W')))).rejects.toThrow('stay as they are');
   });
+  it('that are too new hold back only what they could refer to', async () => {
+    const { project, editor, id } = await garage();
+    const later = (entities: object, format = 'fresnel-entities-v1') => ({ format, versions: { car: 9 }, entities });
+    const kinds = project.store.kinds.documents, kind = kinds.get('entities')!;
+    kinds.set('entities', { ...kind, check() {} });
+    const add = async (name: string, doc: object) => {
+      let made = '';
+      await project.commit(name, async (d) => void (made = await d.add('entities', name, doc)));
+      return made;
+    };
+    const part = (e: EntitiesEdit) => e.extract(id.wheel, 'Wheel');
+    const truck = await add('Truck', later({ 'e-aaaaaaaaaaaaaaaa': { name: 'Truck', parent: null, order: 1, components: { car: { axles: 3 } } } }));
+    await editor.edit('Apart', async (e) => void (await part(e.open(id.car))));
+    expect((await editor.resolve(id.street)).issues).toEqual([]);
+    expect(JSON.parse(await project.text(truck)).entities['e-aaaaaaaaaaaaaaaa'].components.car).toEqual({ axles: 3 });
+    await project.undo();
+    // One that holds the police car holds the car as well.
+    await add('Yard', later({ 'e-bbbbbbbbbbbbbbbb': { parent: null, order: 1, prefab: projectRef(ENTITIES_KIND, id.police), changes: { '.': { components: { car: { axles: 3 } } } } } }));
+    await expect(editor.edit('Apart', async (e) => void (await part(e.open(id.car))))).rejects.toThrow('“Yard” can’t be read');
+    await project.undo();
+    // What a later format says can't be told at all.
+    await add('Unheard', later({}, 'fresnel-entities-v2'));
+    await expect(editor.edit('Apart', async (e) => void (await part(e.open(id.car))))).rejects.toThrow('“Unheard” can’t be read');
+  });
   it('keep what this game doesn’t know, word for word', async () => {
     const { editor, id, backend, project } = await garage(), few = new ComponentTypes([Paint]), store = new ProjectStore(backend, { kinds: new ProjectKinds().with(entitiesKind(few)) });
     const poor = new EntityEditor((await store.open(project.id)).project, few), was = await editor.read(id.street), r = await poor.resolve(id.street);
