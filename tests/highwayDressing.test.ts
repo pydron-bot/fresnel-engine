@@ -85,6 +85,27 @@ describe("Northridge's highway roadside", () => {
     d.dispose();
   });
 
+  it('lays no verge over a bridge or through a tunnel, where there is no land beside the road', () => {
+    const E = plan.roads.map((e) => g.edges[e]).reduce((a, b) => (b.length > a.length ? b : a)), i = Math.floor(E.xs.length / 2), j = i + 14;
+    const from: [number, number] = [E.xs[i], E.zs[i]], to: [number, number] = [E.xs[j], E.zs[j]], long = Math.hypot(to[0] - from[0], to[1] - from[1]);
+    const sides = (spans?: { id: string; from: [number, number]; to: [number, number]; width: number }[]) => {
+      const d = createHighwayDressing(g, plan, false, spans), geo = (d.group.getObjectByName('highway-verge') as THREE.Mesh).geometry, p = geo.attributes.position, mid = new THREE.Vector3();
+      let near = 0;
+      for (let t = 0; t < geo.index!.count; t += 3) {
+        mid.set(0, 0, 0);
+        for (let k = 0; k < 3; k++) mid.add(new THREE.Vector3().fromBufferAttribute(p as THREE.BufferAttribute, geo.index!.getX(t + k)));
+        mid.divideScalar(3);
+        const dx = mid.x - from[0], dz = mid.z - from[1], ux = (to[0] - from[0]) / long, uz = (to[1] - from[1]) / long, along = dx * ux + dz * uz;
+        // (The road bends a little: what flanks its ends may lean past them.)
+        if (along > 3 && along < long - 3 && Math.abs(dx * uz - dz * ux) < E.width / 2 + 6) near++;
+      }
+      d.dispose();
+      return near;
+    };
+    expect(sides()).toBeGreaterThan(4);
+    expect(sides([{ id: 'bridge', from, to, width: E.width + 20 }])).toBe(0);
+  });
+
   it("marks the highway's own junctions, not the town's, and changes nothing else in the paving", () => {
     const a = buildPavingGeometry(g, map.pads ?? [], false);
     const b = buildPavingGeometry(g, map.pads ?? [], false);

@@ -9,7 +9,7 @@ import { laneBack, laneEdge } from '../examples/curbside-city/island/roadGraph';
 import { NightCircuit } from '../examples/curbside-city/nightCircuit';
 import { regionalRoutes } from '../examples/curbside-city/regionalRoutes';
 
-for (const region of ['lowkey', 'northridge', 'testlake', 'sterling'] as const) {
+for (const region of ['lowkey', 'northridge', 'testlake', 'sterling', 'northpass', 'palmera'] as const) {
   describe(region + ' After Hours', () => {
     const map: CityMapFile & CrossingMap = JSON.parse(
       readFileSync('examples/public/assets/curbside/maps/' + region + '.json', 'utf8'),

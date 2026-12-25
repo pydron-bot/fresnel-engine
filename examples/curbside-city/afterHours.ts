@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
+import { materialColor, positionWorld, vec3, vec4 } from 'three/tsl';
 import type { QualityTier } from '../../src/index';
-import { lampHeads, worldLight } from '../../src/kits/urban/index';
+import { lampHeads, powerAt, worldLight } from '../../src/kits/urban/index';
 import type { PlanBuilding } from './cityPlan';
 import { harbourLights } from './afterHoursSky';
 
@@ -98,6 +99,7 @@ class Panels {
     g.setIndex(indices);
     g.setDrawRange(0, 0);
     const mat = new THREE.MeshBasicNodeMaterial({ map, vertexColors: true });
+    mat.colorNode = materialColor.mul(vec4(vec3(powerAt(positionWorld.xz)), 1));
     if (additive) {
       mat.transparent = true;
       mat.blending = THREE.AdditiveBlending;

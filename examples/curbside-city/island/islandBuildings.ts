@@ -12,6 +12,7 @@
  */
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
+import { allAtOnce, type Steps } from '../../../src/core/steps';
 import { addWorldLight, worldLight, type CityMapFile } from '../../../src/kits/urban/index';
 import { islandEnv, srgb, ubCloudShade, ubHash, ubNoise, type N } from './ubTsl';
 import { placeFor } from '../places/index';
@@ -166,7 +167,7 @@ function gablePrism(): { p: number[]; n: number[] } {
 }
 
 /** Boxes merged into one geometry; each vertex carries its local position and normal, size, facts and paints. */
-function mergeBoxes(list: readonly Box[], shape: { p: number[]; n: number[] }, roof: boolean, extra?: (b: Box) => number[]): THREE.BufferGeometry {
+function* mergeBoxes(list: readonly Box[], shape: { p: number[]; n: number[] }, roof: boolean, extra?: (b: Box) => number[]): Steps<THREE.BufferGeometry> {
   const vc = shape.p.length / 3;
   const total = vc * list.length;
   const pos = new Float32Array(total * 3), nrm = new Float32Array(total * 3);
@@ -179,7 +180,8 @@ function mergeBoxes(list: readonly Box[], shape: { p: number[]; n: number[] }, r
   const v = new THREE.Vector3(), nv = new THREE.Vector3(), col = new THREE.Color();
   const nm = new THREE.Matrix3();
   let k = 0;
-  for (const b of list) {
+  for (const [at, b] of list.entries()) {
+    if (at % 64 === 63) yield 'houses';
     q.setFromAxisAngle(up, b.rot);
     if (b.tilt) q.multiply(qt.setFromAxisAngle(side, b.tilt));
     m.compose(new THREE.Vector3(b.x, b.y, b.z), q, new THREE.Vector3(b.w, b.h, b.d));
@@ -721,18 +723,22 @@ function signMaterial(atlas: THREE.Texture, rows: number): THREE.MeshStandardNod
 }
 
 /** The island buildings for a map: walls, roofs and signs (three draws). */
-export function createIslandBuildings(map: Pick<CityMapFile, 'lots' | 'piers'> & { id?: string }, country: boolean): THREE.Group {
+export const createIslandBuildings = (map: Pick<CityMapFile, 'lots' | 'piers'> & { id?: string }, country: boolean): THREE.Group => allAtOnce(islandBuildingSteps(map, country));
+
+/** {@link createIslandBuildings} in small steps. */
+export function* islandBuildingSteps(map: Pick<CityMapFile, 'lots' | 'piers'> & { id?: string }, country: boolean): Steps<THREE.Group> {
   const root = new THREE.Group();
   root.name = 'island-buildings';
   const { boxes, gables, signs } = planIslandBuildings(map, country);
+  yield 'houses';
   if (boxes.length > 0) {
-    const walls = new THREE.Mesh(mergeBoxes(boxes, unitBox(), false), wallMaterial(country, !!placeFor(map.id).buildings.masonry));
+    const walls = new THREE.Mesh(yield* mergeBoxes(boxes, unitBox(), false), wallMaterial(country, !!placeFor(map.id).buildings.masonry));
     walls.name = 'island-walls';
     walls.castShadow = walls.receiveShadow = true;
     root.add(walls);
   }
   if (gables.length > 0) {
-    const roofs = new THREE.Mesh(mergeBoxes(gables, gablePrism(), true), roofMaterial(country));
+    const roofs = new THREE.Mesh(yield* mergeBoxes(gables, gablePrism(), true), roofMaterial(country));
     roofs.name = 'island-roofs';
     roofs.castShadow = roofs.receiveShadow = true;
     root.add(roofs);
@@ -740,7 +746,8 @@ export function createIslandBuildings(map: Pick<CityMapFile, 'lots' | 'piers'> &
   if (signs.length > 0 && typeof document !== 'undefined') {
     const rows = Math.max(...signs.map((g) => g.row)) + 1;
     const col = new THREE.Color();
-    const geo = mergeBoxes(signs, unitBox(), false, (b) => {
+    yield 'houses';
+    const geo = yield* mergeBoxes(signs, unitBox(), false, (b) => {
       col.set((b as SignBox).neon);
       return [(b as SignBox).row, col.r, col.g, col.b];
     });

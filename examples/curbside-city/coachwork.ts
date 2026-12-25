@@ -1,3 +1,4 @@
+import type { Rest } from '../../src/index';
 import { VehicleGlbLibrary } from '../../src/assets/vehicleGlb';
 import { ALL_VEHICLE_ARCHETYPES } from './vehicles';
 
@@ -75,10 +76,11 @@ export function weatherPlayerCar(group: THREE.Object3D, id: string) {
  * If an old cache returns an incomplete pack, the entire original fleet remains
  * available as a fallback, including seat anchors for the four ridden vehicles.
  */
-export async function loadFleet(useCoachwork: boolean, base: string, version: string, small: boolean) {
+export async function loadFleet(useCoachwork: boolean, base: string, version: string, small: boolean, rest?: Rest) {
   const read = (file: string) =>
     VehicleGlbLibrary.load(`${base}${file}.glb?v=${version}`, `${base}vehicle_decals.png?v=${version}`, {
       decalMaxSize: small ? 1024 : undefined,
+      rest,
     });
   if (useCoachwork) {
     try {

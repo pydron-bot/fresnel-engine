@@ -115,6 +115,7 @@ export class RefinedSSRNode extends THREE.TempNode {
   private state = undefined as unknown as THREE.RendererUtils.RendererState;
   /** Skipped last frame (`active` false): the history is stale when tracing resumes. */
   private idle = false;
+  private built = false;
 
   constructor(private readonly i: RefinedSSRInputs) {
     super('vec4');
@@ -164,12 +165,15 @@ export class RefinedSSRNode extends THREE.TempNode {
   }
 
   setup(builder: THREE.NodeBuilder): N {
-    const shared = context((builder as N).getSharedContext());
-    this.hiz.setup(shared);
-    if (this.history) this.history.setup(shared);
-    this.traceMat.contextNode = shared;
-    this.traceMat.fragmentNode = this.traceGraph();
-    this.traceMat.needsUpdate = true;
+    if (!this.built) {
+      this.built = true;
+      const shared = context((builder as N).getSharedContext());
+      this.hiz.setup(shared);
+      if (this.history) this.history.setup(shared);
+      this.traceMat.contextNode = shared;
+      this.traceMat.fragmentNode = this.traceGraph();
+      this.traceMat.needsUpdate = true;
+    }
     if (!this.history) return texture(this.trace.texture).sample(screenUV);
     const i = this.i, projInv = i.projInv;
     return Fn(() => {

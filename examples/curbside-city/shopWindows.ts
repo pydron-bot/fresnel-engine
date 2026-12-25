@@ -18,6 +18,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
+import { powerAt } from '../../src/kits/urban/index';
 import type { District } from './cityPlan';
 
 // The bottom row is cafe / florist. The upper row is records / workshop.
@@ -52,7 +53,9 @@ export function shopWindows(atlas: T.Texture, capacity: number) {
   const local = uv().sub(0.5).mul(vec2(0.86, 0.66)).add(0.5);
   const projected = local.sub(vec2(lateral, eye.y).mul(vec2(0.095, 0.16)).div(angle.add(0.42)));
   const tile = clamp(projected, 0.025, 0.975).mul(0.5).add(attribute('roomOffset', 'vec2'));
-  const inside = texture(atlas, tile).rgb.mul(night.mul(0.62).add(0.85));
+  // With the power out there is only the daylight in there.
+  const lit = mix(mix(float(0.55), float(0.06), night), float(1), powerAt(positionWorld.xz));
+  const inside = texture(atlas, tile).rgb.mul(night.mul(0.62).add(0.85)).mul(lit);
   const tint = mix(vec3(0.23, 0.39, 0.51), vec3(0.055, 0.093, 0.19), night);
   const glare = pow(float(1).sub(angle), 3).mul(0.62).add(0.07);
   const fog = smoothstep(42, 72, delta.length());

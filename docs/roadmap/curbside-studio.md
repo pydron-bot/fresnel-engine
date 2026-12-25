@@ -29,6 +29,75 @@ The original map layouts are preserved. Test Lake has new placements in its JSON
 
 After building the showcase, run `xvfb-run -a npm run test:curbside:wheels` on Linux with Vulkan support. The browser checks changing traffic and police wheel rotations on both backends and switches the 30 FPS cap on and off. Very distant vehicles use simplified models. For a manual check, choose Bus pursuit or Tow pursuit in Engine milestones. Drive to trigger the chase, release the accelerator on a straight and watch the gap behind the rear bumper. Compare the sedan on the same road. A deliberate ram can still cause an impact.
 
+### Northpass
+
+[Drive the park](https://deeek.org/fresnel-engine/curbside-city/index.html?play=1&view=chase&map=northpass) · [Edit the park](https://deeek.org/fresnel-engine/studio/curbside.html?map=northpass) · [After Hours](https://deeek.org/fresnel-engine/curbside-city/index.html?afterhours=1&map=northpass)
+
+A national park in early autumn. Drive there over Northridge's gorge bridge: the road goes on through the fog and into the park by its tunnel ([how](curbside-travel.md)). It is the first Curbside map with hills: see [Hills](../curbside-places.md#hills).
+
+| Go to | For |
+|---|---|
+| Mirror Lake | The lodge, its jetties and canoes |
+| The gorge | The arch bridge, and the falls from the pull-in at the end of Falls Road |
+| Lookout Ridge | Five legs of switchbacks, a race up them, and the whole park from the top |
+| The Old Grove | Cedars and firs up to 41 m tall, and a road through one of them |
+| Birch Flats, the burn, the larches | Woods of one kind each |
+| Eagle Creek | A sawmill nobody runs, its trestle and the last train |
+| Sulphur Flats | Hot springs. They steam most at dawn |
+| Main Street | Shops, the diner, gas, the ranger station (police), the clinic (hospital) and the motel |
+
+By day hikers walk the eight footpaths and rangers stand at the trailheads. Campfires burn from 16:00 to 01:30. Winifred, in the lookout, has three jobs. Four things happen only here ([events](../curbside-events.md)): elk crossing the road, a lost hiker, smoke below the lookout and, after 23:12, a train on the old line. To see one now, pause, open Observe and pick it under Street events.
+
+| To change | Edit |
+|---|---|
+| Land, roads, lots, props, jobs | `scripts/curbside-northpass-map.mjs`, which writes `maps/northpass.json`. An export from the Studio replaces that file, and the script would overwrite it |
+| Where the park's models stand | `parkLayout.ts` |
+| The models | `scripts/blender/curbside_park.py`, then `blender --background --factory-startup --python scripts/blender/curbside_park.py` |
+| Falls, steam, leaves, shafts of light, signs | `park.ts` |
+| Woods, sky, colour, contracts | `places/northpass.ts` |
+| Its events | `events/park.ts` |
+| The road from Northridge | `travel/links.ts`, and `WAY_IN` in the map's script for the land under it |
+
+After either script, run `node examples/replay/extract-regions.mjs` and `npx vitest run tests/curbsideNorthpass.test.ts`. The test checks the grades, the lake, the bridges' rails, that nothing stands in a road, and the kit's size.
+
+`npm run test:curbside:northpass` looks at 26 views without a build, by day, night and in rain. Add `-- --webgpu` for the other renderer, `-- --budget` for the heaviest views on every road, and `ROADMAP_SHOTS=<dir>` for pictures.
+
+### Palmera
+
+[Drive the front](https://deeek.org/fresnel-engine/curbside-city/index.html?play=1&view=chase&map=palmera) · [Edit the town](https://deeek.org/fresnel-engine/studio/curbside.html?map=palmera) · [After Hours](https://deeek.org/fresnel-engine/curbside-city/index.html?afterhours=1&map=palmera)
+
+A resort coast, on the Skyway between Port Sterling and Low Key. It is built around the evening: go at 19:00 and stay for the neon.
+
+| Go to | For |
+|---|---|
+| Ocean Parade | A mile of deco hotels, palms down the middle, café terraces and valets |
+| The beach | Six lifeguard towers, volleyball, surfers, a boardwalk, and a bandstand that plays from 19:00 |
+| The pier | A big wheel, a carousel and stalls over the water. Some nights there are fireworks |
+| The canals | Seven humpback bridges, villas and moored boats. Launches go round |
+| The marina | Five jetties of yachts, and the Yacht Club |
+| Casino Palmera | A fountain court, supercars on a good night, and searchlights |
+| El Mercado | Halls, murals and food trucks |
+| The gardens | A glasshouse in a jungle |
+| The hill | Modern villas on a winding road, and the whole bay at sunset from the top |
+
+Dolores, at the front desk, has three jobs. Five things happen here and nowhere else: a yacht slips its mooring, supercars gather outside the casino, a band draws a crowd, somebody robs the casino, and a valet hands over the wrong keys.
+
+| To change | Edit |
+|---|---|
+| Land, roads, lots, props, jobs | `scripts/curbside-palmera-map.mjs`, which writes `maps/palmera.json`. An export from the Studio replaces that file, and the script would overwrite it |
+| How a hotel, villa or hall is built | `resort/deco.ts`. A lot's size, `seed`, `roof` and `sign` pick the shape |
+| Quays, bridges, the pier, the Skyway | `resort/shore.ts` |
+| Where rides, boats, towers and trucks stand | `resort/layout.ts` |
+| The models | `scripts/blender/curbside_palmera.py`, then `blender --background --factory-startup --python scripts/blender/curbside_palmera.py` |
+| People on the sand and the boards | `resort/people.ts` |
+| Fireworks, searchlights, murals, signs | `resort/show.ts`, `resort/murals.ts`, `resort/signs.ts` |
+| Its events | `resort/events.ts` |
+| Planting, sky, colour, sounds, contracts | `places/palmera.ts` |
+
+After either script, run `node examples/replay/extract-regions.mjs` and `npx vitest run tests/curbsidePalmera.test.ts tests/curbsidePalmeraEvents.test.ts`. The first checks the grades, that boats float clear of each other, that nothing stands in a road, and the kit's size. The second takes part in its events; `curbsideEvents.test.ts` plays each to its end and cuts it short, as it does every place's.
+
+`npm run test:curbside:palmera` looks at the place without a build, at noon, sunset, night and in rain. Add `-- --webgpu` for the other renderer, `-- --tier=high` for another tier, `-- --only=parade-night,pier` for some views, `-- --budget` for the heaviest views on every road, and `ROADMAP_SHOTS=<dir>` for pictures.
+
 ### Port Sterling
 
 [Drive the port](https://deeek.org/fresnel-engine/curbside-city/index.html?play=1&view=chase&map=sterling) · [Edit the port](https://deeek.org/fresnel-engine/studio/curbside.html?map=sterling) · [After Hours](https://deeek.org/fresnel-engine/curbside-city/index.html?afterhours=1&map=sterling)

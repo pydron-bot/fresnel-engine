@@ -125,6 +125,9 @@ describe('what the music follows', () => {
     expect(tensionOf(0, 999, { race: true, job: null })).toBeGreaterThan(0.6);
     expect(tensionOf(0, 999, { race: false, job: 1 })).toBeGreaterThan(tensionOf(0, 999, { race: false, job: 0 }));
     expect(tensionOf(0, 999, calm, 0.3)).toBeCloseTo(0.3);
+    // What is going on in the street: more than nothing, less than a race.
+    expect(tensionOf(0, 999, { ...calm, event: 1 })).toBeGreaterThan(tensionOf(0, 999, { ...calm, event: 0.4 }));
+    expect(tensionOf(0, 999, { ...calm, event: 1 })).toBeLessThan(tensionOf(0, 999, { race: true, job: null }));
     expect(tensionOf(5, 5, { race: true, job: 1 }, 0.3)).toBe(1);
   });
 
@@ -249,6 +252,21 @@ describe('CurbsideAudioController', () => {
     // On the next bar in the new place: no stop by day there on the way.
     play(4, scene({ map: 'northpass', theme: 'northpass', rain: 0.8 }));
     expect(radio.playing.score).toBe('northpass-rain');
+  });
+
+  it('goes from one place to the next with its song playing over the change, and a phrase on arriving', () => {
+    const { ctx, radio, play } = setup();
+    play(5, scene(driving));
+    const song = radio.playing.radio;
+    radio.brace(3);
+    // Written far enough ahead that nothing is missing should the first frames over there be late.
+    const at = [...new Set(ctx.started.map((s) => s.at))].filter((t) => t >= ctx.currentTime).sort((a, b) => a - b);
+    expect(at.at(-1)! - ctx.currentTime).toBeGreaterThan(2);
+    expect(Math.max(...at.slice(1).map((t, i) => t - at[i]))).toBeLessThan(1.2);
+    radio.playSting('crossing');
+    expect(radio.stings).toEqual({ crossing: 1 });
+    play(1, scene({ ...driving, map: 'lowkey', theme: 'lowkey' }));
+    expect(radio.playing.radio).toBe(song);
   });
 
   it('names the song that is on, not the one readied to follow it', () => {

@@ -14,7 +14,7 @@ try {
   });
   await page.goto(base + 'studio/curbside.html?map=testlake');
   await page.locator('#catalog button').first().waitFor();
-  for (const id of ['city', 'lowkey', 'northridge', 'sterling', 'testlake']) {
+  for (const id of ['city', 'lowkey', 'northridge', 'sterling', 'northpass', 'palmera', 'testlake']) {
     await page.selectOption('#world', id);
     await page.waitForURL('**/curbside.html?map=' + id);
     if (id === 'city') {

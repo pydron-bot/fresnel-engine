@@ -1,5 +1,6 @@
 // Detail for the fixed quays in the published Sterling map, in metres.
 // Preserve the two causeway gaps and all eight pier approaches.
+import { allAtOnce, type Steps } from '../../src/index';
 import * as T from 'three/webgpu';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { stacks, cranes } from './sterling';
@@ -10,7 +11,10 @@ const aprons = [
   [158, 282],
 ];
 
-export function quayHardware() {
+export const quayHardware = () => allAtOnce(quaySteps());
+
+/** {@link quayHardware} in small steps. */
+export function* quaySteps(): Steps<T.BufferGeometry> {
   const pieces: T.BufferGeometry[] = [];
   const tire = new T.TorusGeometry(0.46, 0.16, 4, 10);
   const unit = new T.BoxGeometry();
@@ -44,6 +48,7 @@ export function quayHardware() {
           box(x + dx, 0.55, 50.56 * bank, 0.51, 0.12, 0.51, 0xffb439);
         }
       }
+      yield 'the quays: walls, fenders';
     }
   const geometry = mergeGeometries(pieces);
   for (const g of pieces) g.dispose();

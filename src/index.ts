@@ -5,6 +5,8 @@ export { ENGINE_VERSION } from './version';
 
 // Core Runtime
 export { EngineLoop, type EngineLoopOptions, type FrameProbe } from './core/loop';
+export { FramePacer, type FramePacerOptions } from './core/framePacer';
+export { allAtOnce, inSteps, named, type Rest, type Steps } from './core/steps';
 export { LoadProgress, trackFetchProgress, yieldToPaint, type LoadProgressState, type LoadStage } from './core/loadProgress';
 export {
   HITCH_THRESHOLDS_MS,
@@ -197,6 +199,7 @@ export {
 export * from './world/solarSystem';
 export * from './world/eclipses';
 export * from './world/meteors';
+export * from './world/eventDirector';
 export {
   SHADOW_MAX_HEIGHT,
   SHADOW_VIEW_MARGIN,
@@ -403,6 +406,7 @@ export {
   holdShaderCaches,
   freeWorld,
   logGpuUse,
+  WorldSlot,
   type ShaderCacheHold,
   type FreedWorld,
   type GpuUse,

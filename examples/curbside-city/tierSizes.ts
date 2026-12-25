@@ -55,3 +55,6 @@ export class PhoneWeatherBudget {
     return (this.current = this.budget.current);
   }
 }
+
+/** Plain crowns drawn past where trees are trees, on a map in relief (`island/mountainLand.ts`): one draw, ten triangles each on a phone's worth. */
+export const FAR_CROWNS: Readonly<Record<QualityTier, number>> = { phone: 2400, low: 3600, medium: 7000, high: 11000, ultra: 16000 };

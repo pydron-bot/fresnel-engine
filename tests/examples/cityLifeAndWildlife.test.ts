@@ -74,6 +74,25 @@ describe('Phase 5 (v4.9.0): Autonomous NPC City Life Scenes, Stray Dogs, Offshor
     expect(bit).toBe(true);
   });
 
+  it('keeps the herds out of the water: put on land, and turned back at the shore', () => {
+    const graph = RoadGraph.createGrid({ cols: 3, rows: 3, spacing: 50 });
+    // A lake over everything east of x = 500; the player drives along its shore.
+    const land = (x: number) => x < 500;
+    const wild = new WildlifeHerdSystem(new THREE.Scene(), graph, true, { species: NORTHRIDGE_SPECIES, stands: land });
+    let near = 0;
+    for (let i = 0; i < 3000; i++) {
+      const z = i * 0.3;
+      if (i % 200 === 0) wild.scareFromGunshot(440, z);
+      wild.update(0.05, 17.5, 0, { x: 470, z, yaw: 0, speed: 6, inCar: true }, () => 0);
+      for (const a of wild.animals) {
+        if (Math.hypot(a.x - 470, a.z - z) > 130) continue;
+        near++;
+        expect(land(a.x) || a.mode === 'fly', `${a.kind} at ${a.x.toFixed(1)} is in the lake`).toBe(true);
+      }
+    }
+    expect(near / 3000).toBeGreaterThan(15);
+  });
+
   it('dispatches physical Ambulance Medics for injured KO pedestrians & Mugging scenes with recoverable bags (zero wireframe markers)', () => {
     const scene = new THREE.Scene();
     const graph = RoadGraph.createGrid({ cols: 4, rows: 4, spacing: 48 });

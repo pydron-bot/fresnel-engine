@@ -27,6 +27,7 @@ export {
   type MapPlaceBay,
   type MapPropDef,
   type Pt2,
+  type MapTerrain, type MapTerrainSpan,
 } from '../../world/cityMap';
 export { PropInstancer, DYNAMIC_SPARE, type PropInstancerOptions } from '../../world/propInstancer';
 export {
@@ -38,6 +39,7 @@ export {
   sampleReliefHeight,
   sampleReliefInside,
   buildMountainReliefMesh,
+  mountainReliefSteps,
   type MountainReliefData,
   type MountainReliefMesh,
 } from '../../world/mountainRelief';
@@ -165,14 +167,22 @@ export {
   WORLD_LIGHT_FEATURE,
   OUT_LAMP_SLOTS,
   setLampsOut,
+  POWER_CELL,
+  setPowerCut,
+  hasPower,
+  addPowerCut,
+  powerAt,
   type WorldLightOptions,
 } from '../../world/worldLight';
+// Hills under a flat simulation
+export { WorldLift, cullOn, liftOf, liftedGroundGeometry, standingPosition, type LiftGrid, type LiftedGroundOptions } from '../../world/worldLift';
 // Windows with rooms behind them, and the sky's light on a world's materials
 export {
   FACADE_FEATURE,
   FRIEZE,
   GROUND_FLOOR,
   finishBuildings,
+  finishBuildingSteps,
   finishFacadeMaterial,
   layOutWalls,
   wallLayout,
@@ -180,7 +190,7 @@ export {
   type FacadeKind,
   type WallLayout,
 } from '../../world/facadeRooms';
-export { buildKerbGeometry, createKerbs, type KerbLine, type KerbOptions, type KerbPoint } from '../../world/kerbs';
+export { buildKerbGeometry, createKerbs, kerbSteps, type KerbLine, type KerbOptions, type KerbPoint, type Kerbs } from '../../world/kerbs';
 export { streetWear, type StreetWearInputs } from '../../world/streetWear';
 export { worldSkylight, WORLD_SKYLIGHT } from '../../world/skylight';
 export {
@@ -368,6 +378,7 @@ export {
   type TrafficAgent,
   type TrafficCall,
   type DispatchOptions,
+  type ArrivingCar,
   type TrafficPhysicsTables,
   type TrafficArchetype,
   type DriverTrait,

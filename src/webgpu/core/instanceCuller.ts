@@ -29,6 +29,8 @@
  *   Replacing an attribute or array rebuilds the twin on the next frame.
  */
 import * as THREE from 'three/webgpu';
+import type { Steps } from '../../core/steps';
+import { cullOn, liftOf, type WorldLift } from '../../world/worldLift';
 import { occlusionRole } from './occlusion';
 import {
   buildBoxProxyGeometry,
@@ -99,6 +101,8 @@ interface Stream {
 
 const _frustum = new THREE.Frustum();
 const _vp = new THREE.Matrix4();
+/** The frustum as a scene on hills needs it: over heights above the sea, not above the focus. */
+const _overLand = new THREE.Frustum();
 const _camPos = new THREE.Vector3();
 const _drawSize = new THREE.Vector2();
 
@@ -234,6 +238,7 @@ class CullBatch {
   private readonly sph: Float32Array;
   private sphCount = -1;
   private sphVersion = -1;
+  private sphLift: WorldLift | null = null;
   private readonly sphWorld = new THREE.Matrix4().set(NaN, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
   private readonly local = new THREE.Sphere();
   private readonly matSrc: THREE.InstancedBufferAttribute;
@@ -385,14 +390,15 @@ class CullBatch {
   }
 
   /** The frame's test and, when something changed, the copy. Returns whether it uploaded. */
-  update(frustum: THREE.Frustum, prewarming: boolean, camX: number, camY: number, camZ: number, focalY: number, lodEnabled: boolean): boolean {
+  update(frustum: THREE.Frustum, prewarming: boolean, camX: number, camY: number, camZ: number, focalY: number, lodEnabled: boolean, lift: WorldLift | null = null): boolean {
     const m = this.mesh;
     const n = Math.min(m.count, this.cap);
     m.updateWorldMatrix(false, false);
     const mw = m.matrixWorld;
     // Spheres: only when the instances or the batch moved.
     const mv = this.matSrc.version;
-    if (mv !== this.sphVersion || n !== this.sphCount || !mw.equals(this.sphWorld)) {
+    if (mv !== this.sphVersion || n !== this.sphCount || lift !== this.sphLift || !mw.equals(this.sphWorld)) {
+      this.sphLift = lift;
       this.sphVersion = mv;
       this.sphCount = n;
       this.sphWorld.copy(mw);
@@ -414,7 +420,15 @@ class CullBatch {
         s[q + 1] = w[1] * ix + w[5] * iy + w[9] * iz + w[13];
         s[q + 2] = w[2] * ix + w[6] * iy + w[10] * iz + w[14];
         s[q + 3] = lr * Math.sqrt(Math.max(sx, sy, sz)) * ws;
+        // On hills each stands on the land under it. Kept above the sea, not above the focus: the focus moves.
+        if (lift) s[q + 1] += lift.height(s[q], s[q + 2]);
       }
+    }
+    if (lift) {
+      _overLand.copy(frustum);
+      for (const p of _overLand.planes) p.constant -= p.normal.y * lift.base;
+      frustum = _overLand;
+      camY += lift.base;
     }
     const pl = frustum.planes;
     const p0 = pl[0], p1 = pl[1], p2 = pl[2], p3 = pl[3], p4 = pl[4], p5 = pl[5];
@@ -543,6 +557,9 @@ class CullBatch {
   }
 }
 
+/** The cullers of each renderer ({@link InstanceCuller}'s one hook asks them all). */
+const cullers = new WeakMap<object, Set<InstanceCuller>>();
+
 export class InstanceCuller {
   /** Off: every batch is drawn whole (an A/B switch; the twins stay built). */
   enabled = true;
@@ -566,18 +583,37 @@ export class InstanceCuller {
   private prewarming = false;
 
   constructor(private readonly renderer: THREE.WebGPURenderer) {
+    // One hook a renderer, asked for every culler on it: several worlds may share one renderer (`GamePipeline.fork`),
+    // and a hook of each one's own would leave a chain of them behind, one longer with every world.
+    const known = cullers.get(renderer);
+    if (known) {
+      known.add(this);
+      return;
+    }
+    const all = new Set<InstanceCuller>([this]);
+    cullers.set(renderer, all);
     type F = (...a: unknown[]) => void;
     const prev = renderer.getRenderObjectFunction() as F | null;
     renderer.setRenderObjectFunction(((object: THREE.Object3D, scene: unknown, camera: THREE.Camera, ...rest: unknown[]) => {
-      const r = this.roles.get(object);
-      if (r && !this.prewarming) {
-        const b = r.batch();
-        const culled = this.active && camera === this.camera && !!b?.ready;
-        if (r.role === 'orig' ? culled : !culled) return;
-      }
+      for (const c of all) if (c.skips(object, camera)) return;
       if (prev) prev(object, scene, camera, ...rest);
       else (renderer.renderObject as unknown as F)(object, scene, camera, ...rest);
     }) as never);
+  }
+
+  /** Is `object`, drawn by `camera`, the half of a batch this render leaves out? */
+  private skips(object: THREE.Object3D, camera: THREE.Camera): boolean {
+    const r = this.roles.get(object);
+    if (!r || this.prewarming) return false;
+    const b = r.batch();
+    const culled = this.active && camera === this.camera && !!b?.ready;
+    return r.role === 'orig' ? culled : !culled;
+  }
+
+  /** {@link dispose}, and never asked again: its world is gone. */
+  detach(): void {
+    this.dispose();
+    cullers.get(this.renderer)?.delete(this);
   }
 
   /**
@@ -669,6 +705,15 @@ export class InstanceCuller {
     return b;
   }
 
+  /** The hills the watched things stand on, if their scene has any (`worldLift.ts`). */
+  private sceneLift(): WorldLift | null {
+    let o: THREE.Object3D | null = null;
+    for (const w of this.watches) { o = w.root; break; }
+    if (!o) for (const mesh of this.batches.keys()) { o = mesh; break; }
+    while (o?.parent) o = o.parent;
+    return liftOf(o);
+  }
+
   /**
    * Cull for `camera`: call once a frame after the game has written its batches and placed the camera, right before
    * the frame renders (`GamePipeline` does). Until {@link end}, that camera draws the twins.
@@ -690,7 +735,10 @@ export class InstanceCuller {
     const cam = camera as unknown as { coordinateSystem?: number; reversedDepth?: boolean };
     (_frustum.setFromProjectionMatrix as (m: THREE.Matrix4, cs?: number, rev?: boolean) => THREE.Frustum)(_vp, cam.coordinateSystem ?? THREE.WebGLCoordinateSystem, !!cam.reversedDepth);
     _camPos.setFromMatrixPosition(camera.matrixWorld);
+    const lift = this.sceneLift();
+    const stop = cullOn(lift);
     for (const f of this.followers) f.view(_frustum, _camPos);
+    stop();
     let vpH = 720;
     if (typeof this.renderer.getDrawingBufferSize === 'function') {
       this.renderer.getDrawingBufferSize(_drawSize);
@@ -704,7 +752,7 @@ export class InstanceCuller {
       if (!b) continue;
       b.ready = false;
       if (!visibleInScene(mesh)) continue;
-      if (b.update(_frustum, false, _camPos.x, _camPos.y, _camPos.z, focalY, this.lodEnabled)) s.uploads++;
+      if (b.update(_frustum, false, _camPos.x, _camPos.y, _camPos.z, focalY, this.lodEnabled, lift)) s.uploads++;
       const n = Math.min(mesh.count, b.cap);
       s.batches++;
       s.instances += n;
@@ -722,6 +770,16 @@ export class InstanceCuller {
   /** The frame is drawn: from here every camera draws the originals again. */
   end(): void {
     this.active = false;
+  }
+
+  /** Make the twins {@link prewarm} needs, one batch a step: each simplifies its mesh for the distance. */
+  *twinSteps(): Steps<void> {
+    for (const w of this.watches) this.scan(w);
+    for (const [mesh, e] of [...this.batches]) {
+      if (e.batch || e.failed || !this.batches.has(mesh)) continue;
+      this.batchOf(mesh, e);
+      yield `instances for the distance: ${mesh.name || 'unnamed'}`;
+    }
   }
 
   /** Prewarm hook: twins drawable and drawn alongside the originals until the returned undo runs. */

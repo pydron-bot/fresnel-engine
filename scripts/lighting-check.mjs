@@ -50,11 +50,11 @@ function loseTable() {
 function spoilBakes(n) {
   const { sky, pipeline } = window.__fresnel;
   const { backend } = pipeline.renderer;
-  const bake = sky.pmrem.fromScene;
+  const look = sky.env.look;
   window.spoilt = 0;
-  sky.pmrem.fromScene = function (...a) {
-    const target = bake.apply(this, a);
-    if (window.spoilt >= n) return target;
+  // Between the last step of a bake and the look at it.
+  sky.env.look = function (target) {
+    if (window.spoilt >= n) return look.call(this, target);
     window.spoilt++;
     const { width, height } = target;
     const nan = new Uint16Array(width * height * 4).fill(0x7e00);
@@ -64,7 +64,7 @@ function spoilBakes(n) {
       backend.state.bindTexture(gl.TEXTURE_2D, backend.get(target.texture).textureGPU);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, width, height, gl.RGBA, gl.HALF_FLOAT, nan);
     }
-    return target;
+    return look.call(this, target);
   };
 }
 

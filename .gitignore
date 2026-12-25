@@ -12,3 +12,4 @@ dist-curbside/
 .takes/
 visual-diffs/
 visual-self/
+__pycache__/

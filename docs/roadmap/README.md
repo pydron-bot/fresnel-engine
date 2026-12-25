@@ -10,7 +10,7 @@ Choose a task here. The [support matrix](support.md) records which checks run in
 
 | Task | Walkthroughs |
 |---|---|
-| Start a project | [Studio home](studio.md) · [Editor handbook](../../tools/editor/README.md) · [Prefabs and rules](studio8.md) · [Signals](studio20.md) |
+| Start a project | [Studio home](studio.md) · [Projects](studio-project.md) · [Components and prefabs](components.md) · [Editor handbook](../../tools/editor/README.md) · [Prefabs and rules](studio8.md) · [Signals](studio20.md) |
 | Import and edit | [GLB catalog](assets.md) · [Materials](studio-materials.md) · [Physics inspection](physics.md) · [Curbside maps](curbside-studio.md) |
 | Build across tiles | [Worlds, models and archives](studio-worlds.md) · [Tab recovery](studio-recovery.md) · [Cell streaming](streaming.md) · [Amber Reach](stream21.md) |
 | Author and replay a sequence | [Director](director.md) · [Music](studio-music.md) · [Playback](playback.md) |
@@ -19,7 +19,7 @@ Choose a task here. The [support matrix](support.md) records which checks run in
 
 | Scene | Walkthroughs |
 |---|---|
-| Curbside | [Game and rendering](curbside.md) · [Driving](curbside-drive.md) · [Port Sterling](curbside-studio.md#port-sterling) · [After Hours](curbside-afterhours.md) · [Music](curbside-music.md) · [Offline and upgrades](curbside-standalone.md) |
+| Curbside | [Game and rendering](curbside.md) · [Driving](curbside-drive.md) · [Port Sterling](curbside-studio.md#port-sterling) · [Northpass](curbside-studio.md#northpass) · [Palmera](curbside-studio.md#palmera) · [Travelling between places](curbside-travel.md) · [After Hours](curbside-afterhours.md) · [Music](curbside-music.md) · [Offline and upgrades](curbside-standalone.md) |
 | TETHER | [Game](tether.md) · [Rift Crossing](tether-front.md) · [Movement](tether-traversal.md) · [Combat](tether-combat.md) · [Squads](tether-tactics.md) · [Dry dock](tether-dock.md) · [Orbit](tether-orbit.md) · [Quick play](tether-quick.md) · [The Frontier](tether-frontier.md) · [Offline](tether-standalone.md) |
 | Fresnel Bay | [District tour](bay.md) · [Waterfront](waterfront.md) · [Coast](bay-coast.md) · [Tiles](bay-tiles.md) · [Garage](bay-garage.md) · [Vehicles](bayCars.md) · [Traffic](bay-traffic.md) · [People](bay-people.md) · [Shared rooms](bay-session.md) |
 | Environment | [Coastal reflections](coast81.md) · [Sailboats](sailboats.md) · [Moonlight](moon.md) · [Rain](rain.md) · [Storms](stormFront.md) · [Highlands](highlands.md) · [Garden](garden.md) · [Market](marketDetail.md) · [Facades](facades.md) |

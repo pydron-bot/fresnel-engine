@@ -1,0 +1,73 @@
+/* --- A place's name on coming into it, as in a film (travel/placeTitle.ts): in the HUD's
+   place for area names (ui/hud.css), so it is clear of the radar and the thumbs in every layout --- */
+#place-title {
+  grid-area: area;
+  /* As wide as it likes, without making the columns below any wider: the buttons beside the radar stay put. */
+  width: 0;
+  white-space: nowrap;
+  color: var(--ink);
+  font-family: var(--display-font);
+  direction: ltr;
+  /* Read on pale fog as on the night: a soft shade of its own behind it. */
+  text-shadow: 0 1px 3px rgb(8 14 22 / 0.7), 0 1px 18px rgb(8 14 22 / 0.6), 0 0 44px rgb(8 14 22 / 0.45);
+  opacity: 0;
+}
+
+#place-title[hidden] {
+  display: none;
+}
+
+#place-title .kerb {
+  width: 5.8rem;
+  margin-bottom: var(--s-2);
+}
+
+#place-title b {
+  display: block;
+  font-size: var(--t-2xl);
+  font-weight: 800;
+  line-height: 1;
+}
+
+#place-title small {
+  display: block;
+  margin-top: var(--s-1);
+  font-family: var(--hud-font);
+  font-size: var(--t-md);
+  font-weight: 500;
+}
+
+#place-title.on {
+  animation: place-title 6.4s cubic-bezier(0.25, 0.6, 0.3, 1) both;
+}
+
+@keyframes place-title {
+  0% { opacity: 0; transform: translate3d(-10px, 0, 0); }
+  16% { opacity: 1; transform: none; }
+  76% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translate3d(6px, 0, 0); }
+}
+
+/* A street's name waits till the town's is read. */
+#place-title:not([hidden]) ~ .ui-area-card {
+  visibility: hidden;
+}
+
+/* With the radar on the right, it ends there. */
+body[data-device='touch'][data-hand='left'] #place-title {
+  display: grid;
+  justify-items: end;
+  justify-content: end;
+  text-align: right;
+}
+
+body[data-device='touch'][data-hand='left'] #place-title[hidden] {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  @keyframes place-title {
+    0%, 100% { opacity: 0; }
+    16%, 76% { opacity: 1; }
+  }
+}

@@ -14,6 +14,7 @@
  *  - Compact VRAM footprint (tracked via `vramBytes`, including mipmap ×1.33 estimate).
  */
 import * as THREE from 'three/webgpu';
+import { allAtOnce, type Steps } from '../../core/steps';
 import { hash2, tileFbm } from '../core/tex';
 
 export type HyperSpecies = 'oak' | 'birch' | 'spruce' | 'maple';
@@ -108,26 +109,22 @@ function makeDataTex(
   return tex;
 }
 
-/** Convert a scalar heightfield (0..1) into a seamless tangent-space normal RGBA8 buffer. */
+/** Convert a scalar heightfield (0..1) into a tangent-space normal RGBA8 buffer, seamless with `tile`. */
 function heightToNormal(height: Float32Array, size: number, strength: number, tile = true): Uint8Array {
   const out = new Uint8Array(size * size * 4);
-  const at = (x: number, y: number) => {
-    const wx = tile ? ((x + size) % size) : Math.max(0, Math.min(size - 1, x));
-    const wy = tile ? ((y + size) % size) : Math.max(0, Math.min(size - 1, y));
-    return height[wy * size + wx];
-  };
+  const last = size - 1;
   for (let y = 0; y < size; y++) {
+    const row = y * size;
+    const down = (y > 0 ? y - 1 : tile ? last : 0) * size, up = (y < last ? y + 1 : tile ? 0 : last) * size;
     for (let x = 0; x < size; x++) {
-      const hL = at(x - 1, y), hR = at(x + 1, y);
-      const hD = at(x, y - 1), hU = at(x, y + 1);
-      const nx = (hL - hR) * strength;
-      const ny = (hD - hU) * strength;
-      const nz = 1.0;
-      const inv = 1 / Math.hypot(nx, ny, nz);
-      const o = (y * size + x) * 4;
+      const left = x > 0 ? x - 1 : tile ? last : 0, right = x < last ? x + 1 : tile ? 0 : last;
+      const nx = (height[row + left] - height[row + right]) * strength;
+      const ny = (height[down + x] - height[up + x]) * strength;
+      const inv = 1 / Math.sqrt(nx * nx + ny * ny + 1);
+      const o = (row + x) * 4;
       out[o] = Math.round((nx * inv * 0.5 + 0.5) * 255);
       out[o + 1] = Math.round((ny * inv * 0.5 + 0.5) * 255);
-      out[o + 2] = Math.round((nz * inv * 0.5 + 0.5) * 255);
+      out[o + 2] = Math.round((inv * 0.5 + 0.5) * 255);
       out[o + 3] = 255;
     }
   }
@@ -139,55 +136,54 @@ function heightToNormal(height: Float32Array, size: number, strength: number, ti
  * over `iterations` 8-neighbour passes. Leaves alpha intact! Prevents dark fringes at all mip levels.
  */
 export function dilateAlphaBleed(rgba: Uint8Array, size: number, iterations = 12, threshold = 16): void {
-  const mask = new Uint8Array(size * size);
-  for (let i = 0; i < size * size; i++) mask[i] = rgba[i * 4 + 3] > threshold ? 1 : 0;
-  const nextMask = new Uint8Array(mask);
-  const tmp = new Uint8Array(rgba.length);
-  for (let it = 0; it < iterations; it++) {
-    tmp.set(rgba);
-    let filled = 0;
-    for (let y = 0; y < size; y++) {
-      for (let x = 0; x < size; x++) {
-        const idx = y * size + x;
-        if (mask[idx]) continue;
-        let r = 0, g = 0, b = 0, n = 0;
-        for (let dy = -1; dy <= 1; dy++) {
-          const ny = y + dy;
-          if (ny < 0 || ny >= size) continue;
-          for (let dx = -1; dx <= 1; dx++) {
-            const nx = x + dx;
-            if (nx < 0 || nx >= size || (dx === 0 && dy === 0)) continue;
-            const ni = ny * size + nx;
-            if (mask[ni]) {
-              r += rgba[ni * 4];
-              g += rgba[ni * 4 + 1];
-              b += rgba[ni * 4 + 2];
-              n++;
-            }
-          }
-        }
-        if (n > 0) {
-          tmp[idx * 4] = Math.round(r / n);
-          tmp[idx * 4 + 1] = Math.round(g / n);
-          tmp[idx * 4 + 2] = Math.round(b / n);
-          nextMask[idx] = 1;
-          filled++;
-        }
+  const EMPTY = 0, FULL = 1, ASKED = 2;
+  const state = new Uint8Array(size * size);
+  for (let i = 0; i < state.length; i++) state[i] = rgba[i * 4 + 3] > threshold ? FULL : EMPTY;
+  // Each pass fills the empty pixels beside full ones, so the next need only look beside those.
+  let ring: number[] = [], next: number[] = [];
+  const ask = (i: number, into: number[]) => {
+    const x = i % size, y = (i - x) / size;
+    for (let ny = Math.max(0, y - 1); ny <= Math.min(size - 1, y + 1); ny++) {
+      for (let nx = Math.max(0, x - 1); nx <= Math.min(size - 1, x + 1); nx++) {
+        const n = ny * size + nx;
+        if (state[n] === EMPTY) { state[n] = ASKED; into.push(n); }
       }
     }
-    rgba.set(tmp);
-    mask.set(nextMask);
-    if (filled === 0) break;
+  };
+  for (let i = 0; i < state.length; i++) if (state[i] === FULL) ask(i, ring);
+  for (let it = 0; it < iterations && ring.length; it++) {
+    for (const i of ring) {
+      const x = i % size, y = (i - x) / size;
+      let r = 0, g = 0, b = 0, n = 0;
+      for (let ny = Math.max(0, y - 1); ny <= Math.min(size - 1, y + 1); ny++) {
+        for (let nx = Math.max(0, x - 1); nx <= Math.min(size - 1, x + 1); nx++) {
+          const ni = ny * size + nx;
+          if (state[ni] !== FULL) continue;
+          r += rgba[ni * 4];
+          g += rgba[ni * 4 + 1];
+          b += rgba[ni * 4 + 2];
+          n++;
+        }
+      }
+      rgba[i * 4] = Math.round(r / n);
+      rgba[i * 4 + 1] = Math.round(g / n);
+      rgba[i * 4 + 2] = Math.round(b / n);
+    }
+    for (const i of ring) state[i] = FULL;
+    next.length = 0;
+    for (const i of ring) ask(i, next);
+    [ring, next] = [next, ring];
   }
 }
 
 /** Bake a seamless procedural bark texture set with rich crevice AO and tactile micro-grain. */
-function bakeBark(species: HyperSpecies, size: number): BarkTextureSet {
+function* bakeBark(species: HyperSpecies, size: number): Steps<BarkTextureSet> {
   const albedo = new Uint8Array(size * size * 4);
   const rough = new Uint8Array(size * size * 4);
   const height = new Float32Array(size * size);
 
   for (let y = 0; y < size; y++) {
+    if (y % 8 === 7) yield 'bark';
     const v = y / size;
     for (let x = 0; x < size; x++) {
       const u = x / size;
@@ -385,10 +381,24 @@ function drawLeaf(
 ): void {
   const ca = Math.cos(p.angle), sa = Math.sin(p.angle);
   const rad = Math.ceil(Math.max(p.length, p.width) * 1.18);
+  // No shape is wider than this, in half widths.
+  const wide = 1.25 * p.width;
   for (let dy = -rad; dy <= rad; dy++) {
     const py = Math.round(p.cy + dy);
     if (py < 1 || py >= size - 1) continue;
-    for (let dx = -rad; dx <= rad; dx++) {
+    // The part of the row between the leaf's two ends and its two sides (a pixel to spare).
+    let from = -rad, to = rad;
+    if (Math.abs(ca) > 1e-6) {
+      const a = (-0.1 * p.length - dy * sa) / ca, b = (1.05 * p.length - dy * sa) / ca;
+      from = Math.max(from, Math.floor(Math.min(a, b)) - 1);
+      to = Math.min(to, Math.ceil(Math.max(a, b)) + 1);
+    }
+    if (Math.abs(sa) > 1e-6) {
+      const a = (dy * ca - wide) / sa, b = (dy * ca + wide) / sa;
+      from = Math.max(from, Math.floor(Math.min(a, b)) - 1);
+      to = Math.min(to, Math.ceil(Math.max(a, b)) + 1);
+    }
+    for (let dx = from; dx <= to; dx++) {
       const px = Math.round(p.cx + dx);
       if (px < 1 || px >= size - 1) continue;
       const lx = (dx * ca + dy * sa) / p.length;
@@ -506,7 +516,7 @@ function drawTwig(
       for (let dx = -ri; dx <= ri; dx++) {
         const px = Math.round(cx + dx);
         if (px < 0 || px >= size) continue;
-        const d = Math.hypot(dx, dy);
+        const d = Math.sqrt(dx * dx + dy * dy);
         if (d > r + 0.8) continue;
         const a = smoothstep(r + 0.8, Math.max(0, r - 0.5), d);
         const idx = py * size + px;
@@ -676,7 +686,7 @@ function bakeFoliageTileRaw(species: HyperSpecies, size: number): RawAtlasTile {
 }
 
 /** Bake a 2×2 undergrowth tile (fern / shrub / flowers / groundcover). */
-function bakeUndergrowthTileRaw(kind: 'fern' | 'shrub' | 'flowers' | 'groundcover', size: number): RawAtlasTile {
+function* bakeUndergrowthTileRaw(kind: 'fern' | 'shrub' | 'flowers' | 'groundcover', size: number): Steps<RawAtlasTile> {
   const albedo = new Uint8Array(size * size * 4);
   const data = new Uint8Array(size * size * 4);
   const height = new Float32Array(size * size);
@@ -695,6 +705,7 @@ function bakeUndergrowthTileRaw(kind: 'fern' | 'shrub' | 'flowers' | 'groundcove
     drawTwig(albedo, height, data, size, cx, size * 0.03, cx, size * 0.94, size * 0.014, size * 0.004, [38, 62, 22]);
     const pinnae = 20;
     for (let p = 0; p < pinnae; p++) {
+      yield 'leaves';
       const t = 0.08 + (p / (pinnae - 1)) * 0.85;
       const py = t * size;
       const env = Math.sin(clamp01((t - 0.02) / 0.96) * Math.PI);
@@ -732,6 +743,7 @@ function bakeUndergrowthTileRaw(kind: 'fern' | 'shrub' | 'flowers' | 'groundcove
       const spread = layer === 0 ? 0.28 : layer === 1 ? 0.34 : 0.30;
       const ao = layer === 0 ? 0.38 : layer === 1 ? 0.70 : 0.98;
       for (let k = 0; k < count; k++) {
+        if (k % 4 === 3) yield 'leaves';
         const a = (k / count) * Math.PI * 2 + layer * 0.8 + (rng() - 0.5) * 0.5;
         const d = (0.06 + Math.sqrt(rng()) * 0.94) * spread * size;
         const len = size * (0.14 + rng() * 0.07) * (layer === 0 ? 1.15 : 0.94);
@@ -754,6 +766,7 @@ function bakeUndergrowthTileRaw(kind: 'fern' | 'shrub' | 'flowers' | 'groundcove
     const cx = size * 0.5, cy = size * 0.5;
     const heads = 5;
     for (let h = 0; h < heads; h++) {
+      yield 'leaves';
       const ha = (h / heads) * Math.PI * 2 + 0.3;
       const hd = h === 0 ? 0 : size * 0.22;
       const hx = cx + Math.cos(ha) * hd;
@@ -801,6 +814,7 @@ function bakeUndergrowthTileRaw(kind: 'fern' | 'shrub' | 'flowers' | 'groundcove
     // Low creeping clover / ivy groundcover patch
     const cx = size * 0.5, cy = size * 0.5;
     for (let k = 0; k < 28; k++) {
+      if (k % 2 === 1) yield 'leaves';
       const a = rng() * Math.PI * 2;
       const d = Math.sqrt(rng()) * size * 0.36;
       const px = cx + Math.cos(a) * d;
@@ -825,7 +839,9 @@ function bakeUndergrowthTileRaw(kind: 'fern' | 'shrub' | 'flowers' | 'groundcove
     }
   }
 
+  yield 'leaves';
   dilateAlphaBleed(albedo, size, 12, 20);
+  yield 'edges';
   return { albedo, normal: heightToNormal(height, size, 3.6, false), data, size };
 }
 
@@ -866,10 +882,10 @@ function estimateTexBytes(tex: THREE.DataTexture): number {
 /** Build the complete procedural botanical texture library for hyper-realistic, game-budget trees & undergrowth. */
 export function buildHyperTextureLibrary(barkSize = 256, leafSize = 256): HyperTextureLibrary {
   const bark: Record<HyperSpecies, BarkTextureSet> = {
-    oak: bakeBark('oak', barkSize),
-    birch: bakeBark('birch', barkSize),
-    spruce: bakeBark('spruce', barkSize),
-    maple: bakeBark('maple', barkSize),
+    oak: allAtOnce(bakeBark('oak', barkSize)),
+    birch: allAtOnce(bakeBark('birch', barkSize)),
+    spruce: allAtOnce(bakeBark('spruce', barkSize)),
+    maple: allAtOnce(bakeBark('maple', barkSize)),
   };
 
   // Bake raw tiles once, wrap individual per-species views AND pack into ONE shared 2×2 atlas!
@@ -893,10 +909,10 @@ export function buildHyperTextureLibrary(barkSize = 256, leafSize = 256): HyperT
   const foliageAtlas = packQuadAtlas([oakRaw, birchRaw, spruceRaw, mapleRaw], 'hyper:foliage-atlas');
 
   const uSize = Math.max(128, Math.round(leafSize * 0.75));
-  const fernRaw = bakeUndergrowthTileRaw('fern', uSize);
-  const shrubRaw = bakeUndergrowthTileRaw('shrub', uSize);
-  const flowerRaw = bakeUndergrowthTileRaw('flowers', uSize);
-  const cloverRaw = bakeUndergrowthTileRaw('groundcover', uSize);
+  const fernRaw = allAtOnce(bakeUndergrowthTileRaw('fern', uSize));
+  const shrubRaw = allAtOnce(bakeUndergrowthTileRaw('shrub', uSize));
+  const flowerRaw = allAtOnce(bakeUndergrowthTileRaw('flowers', uSize));
+  const cloverRaw = allAtOnce(bakeUndergrowthTileRaw('groundcover', uSize));
   const undergrowthAtlas = packQuadAtlas([fernRaw, shrubRaw, flowerRaw, cloverRaw], 'hyper:undergrowth-atlas');
   const fern = wrapRaw(fernRaw, 'hyper:fern');
   const floor = bakeForestFloor(barkSize);

@@ -1,12 +1,12 @@
-import { quayFinish, quayHardware } from './quayFinish';
+import { quayFinish, quaySteps } from './quayFinish';
 import { islandEnv } from './island/ubTsl';
 import { worldNoise } from '../../src/kits/urban/index';
 import { quaySigns } from './quaySigns';
 import * as T from 'three/webgpu';
 import { attribute, float, mix, positionLocal, texture, uniform, vec2 } from 'three/tsl';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { CollisionWorld } from '../../src/index';
+import { inSteps, type CollisionWorld, type Rest, type Steps } from '../../src/index';
 import { CURBSIDE_GAME_VERSION, curbsideAssetUrl } from './curbsideRelease';
 
 export const cranes = [
@@ -84,7 +84,7 @@ export function projectDockPaint(name: string, geo: T.BufferGeometry) {
 }
 
 // Fixed landmarks are tied to the published quay outlines, like district signs.
-export function buildHarbor(parent: T.Group, lots: Parameters<typeof dockShade>[0], collision?: CollisionWorld) {
+export function buildHarbor(parent: T.Group, lots: Parameters<typeof dockShade>[0], collision?: CollisionWorld, rest?: Rest) {
   const group = new T.Group();
   group.name = 'port-sterling';
   const night = uniform(0);
@@ -153,113 +153,122 @@ export function buildHarbor(parent: T.Group, lots: Parameters<typeof dockShade>[
     for (const resource of resources) resource.dispose();
     resources.clear();
   }
+  /** In small steps: the group is in the scene once all of it is there. */
+  function* takeIn([freight, kit]: [PromiseSettledResult<T.Texture>, PromiseSettledResult<GLTF>]): Steps<void> {
+    if (freight.status === 'fulfilled') {
+      const atlas = freight.value;
+      resources.add(atlas);
+      atlas.colorSpace = T.SRGBColorSpace;
+      atlas.anisotropy = 2;
+      steel.colorNode = mix(paint, texture(atlas, dock.xy).rgb, dock.z).mul(patina);
+      group.userData.freight = true;
+    } else {
+      steel.colorNode = paint.mul(patina);
+    }
+    if (kit.status === 'rejected') throw kit.reason;
+    const { scene } = kit.value;
+    const models = new Map<string, T.BufferGeometry>();
+    scene.traverse((obj) => {
+      if (!(obj as T.Mesh).isMesh) return;
+      const mesh = obj as T.Mesh;
+      for (const material of [mesh.material].flat()) material.dispose();
+      resources.add(mesh.geometry);
+      projectDockPaint(mesh.name, mesh.geometry);
+      models.set(mesh.name, mesh.geometry);
+    });
+    if (disposed) return clear();
+    yield 'the quays: their models';
+    const wall = yield* quaySteps();
+    projectDockPaint('Quay', wall);
+    const parts: T.BufferGeometry[] = [wall];
+    finish = quayFinish(stacks, cranes, lots);
+    resources.add(finish);
+    group.add(finish.group);
+    yield 'the quays: markings';
+    function place(name: string, x: number, y: number, z: number, rotate = false) {
+      const geo = models.get(name)!.clone();
+      if (rotate) geo.rotateY(Math.PI);
+      parts.push(geo.translate(x, y, z));
+    }
+    for (const [x, z] of cranes) {
+      place('Gantry', x, 0, z, z > 0);
+      for (const dx of [-5, 5]) for (const dz of [-5, 5]) solid(x + dx, z + dz, 2, 3, 19);
+    }
+    // Keep the silhouette in the static batch. Only submit corrugation and
+    // lock bars for nearby sections of either bank.
+    const ribs = new Map<number, T.BufferGeometry[]>();
+    for (const [i, { x, z, count }] of stacks.entries()) {
+      const key = Math.floor(x / 110) * 2 + Number(z > 0);
+      if (!ribs.has(key)) ribs.set(key, []);
+      for (let k = 0; k < count; k++) {
+        const finish = (i * 3 + k) % 5;
+        place('Box' + finish, x, 2.74 * k, z);
+        ribs.get(key)!.push(
+          models
+            .get('Ribs' + finish)!
+            .clone()
+            .translate(x, 2.74 * k, z),
+        );
+      }
+      solid(x, z, 12.1, 2.65, 2.74 * count);
+    }
+    yield 'the quays: containers';
+    for (const pieces of ribs.values()) {
+      const geometry = mergeGeometries(pieces);
+      for (const piece of pieces) piece.dispose();
+      geometry.computeBoundingBox();
+      const mesh = new T.Mesh(geometry, steel);
+      mesh.name = 'container-detail';
+      details.push(mesh);
+      resources.add(geometry);
+      group.add(mesh);
+      yield 'the quays: containers';
+    }
+    for (const z of [-21, 21]) place('Tower', -140, 0, z);
+    place('Freighter', 0, -0.4, -27);
+    for (const [name, x, z, w, d, h] of dockSites) {
+      place(name, x, 0, z);
+      solid(x, z, w, d, h);
+      if (name === 'Delivery') {
+        solid(x + 4.5, z, 3, 2, 1.45);
+        place('Dockhand', x + 5, 0, z + 1);
+      }
+    }
+    for (const x of [-225, -224, -222]) place('Dockhand', x, 0, -113.4);
+    const shade = dockShade(lots);
+    resources.add(shade);
+    group.add(shade.mesh);
+    const signs = quaySigns();
+    resources.add(signs);
+    group.add(signs.mesh);
+    yield 'the quays: signs, shade';
+    const quay = mergeGeometries(parts);
+    for (const geo of parts) geo.dispose();
+    resources.add(quay);
+    group.add(new T.Mesh(quay, steel));
+    brushes = new T.InstancedMesh(models.get('Broom')!, steel, 2);
+    parcels = new T.InstancedMesh(models.get('Parcel')!, steel, deliveries.length);
+    for (const batch of [brushes, parcels]) {
+      batch.frustumCulled = false;
+      resources.add(batch);
+      group.add(batch);
+    }
+    hooks = new T.InstancedMesh(models.get('Spreader')!, steel, cranes.length);
+    hooks.frustumCulled = false;
+    resources.add(hooks);
+    group.add(hooks);
+    update(0, 0, -245, -98);
+    // (Let go of between two steps.)
+    if (disposed) return clear();
+    parent.add(group);
+  }
   const ready = Promise.allSettled([
     new T.TextureLoader().loadAsync(
       curbsideAssetUrl('curbside/materials/freight.webp') + '?v=' + CURBSIDE_GAME_VERSION,
     ),
     new GLTFLoader().loadAsync(curbsideAssetUrl('curbside/harbor.glb') + '?v=' + CURBSIDE_GAME_VERSION),
   ])
-    .then(([freight, kit]) => {
-      if (freight.status === 'fulfilled') {
-        const atlas = freight.value;
-        resources.add(atlas);
-        atlas.colorSpace = T.SRGBColorSpace;
-        atlas.anisotropy = 2;
-        steel.colorNode = mix(paint, texture(atlas, dock.xy).rgb, dock.z).mul(patina);
-        group.userData.freight = true;
-      } else {
-        steel.colorNode = paint.mul(patina);
-      }
-      if (kit.status === 'rejected') throw kit.reason;
-      const { scene } = kit.value;
-      const models = new Map<string, T.BufferGeometry>();
-      scene.traverse((obj) => {
-        if (!(obj as T.Mesh).isMesh) return;
-        const mesh = obj as T.Mesh;
-        for (const material of [mesh.material].flat()) material.dispose();
-        resources.add(mesh.geometry);
-        projectDockPaint(mesh.name, mesh.geometry);
-        models.set(mesh.name, mesh.geometry);
-      });
-      if (disposed) return clear();
-      const wall = quayHardware();
-      projectDockPaint('Quay', wall);
-      const parts: T.BufferGeometry[] = [wall];
-      finish = quayFinish(stacks, cranes, lots);
-      resources.add(finish);
-      group.add(finish.group);
-      function place(name: string, x: number, y: number, z: number, rotate = false) {
-        const geo = models.get(name)!.clone();
-        if (rotate) geo.rotateY(Math.PI);
-        parts.push(geo.translate(x, y, z));
-      }
-      for (const [x, z] of cranes) {
-        place('Gantry', x, 0, z, z > 0);
-        for (const dx of [-5, 5]) for (const dz of [-5, 5]) solid(x + dx, z + dz, 2, 3, 19);
-      }
-      // Keep the silhouette in the static batch. Only submit corrugation and
-      // lock bars for nearby sections of either bank.
-      const ribs = new Map<number, T.BufferGeometry[]>();
-      for (const [i, { x, z, count }] of stacks.entries()) {
-        const key = Math.floor(x / 110) * 2 + Number(z > 0);
-        if (!ribs.has(key)) ribs.set(key, []);
-        for (let k = 0; k < count; k++) {
-          const finish = (i * 3 + k) % 5;
-          place('Box' + finish, x, 2.74 * k, z);
-          ribs.get(key)!.push(
-            models
-              .get('Ribs' + finish)!
-              .clone()
-              .translate(x, 2.74 * k, z),
-          );
-        }
-        solid(x, z, 12.1, 2.65, 2.74 * count);
-      }
-      for (const pieces of ribs.values()) {
-        const geometry = mergeGeometries(pieces);
-        for (const piece of pieces) piece.dispose();
-        geometry.computeBoundingBox();
-        const mesh = new T.Mesh(geometry, steel);
-        mesh.name = 'container-detail';
-        details.push(mesh);
-        resources.add(geometry);
-        group.add(mesh);
-      }
-      for (const z of [-21, 21]) place('Tower', -140, 0, z);
-      place('Freighter', 0, -0.4, -27);
-      for (const [name, x, z, w, d, h] of dockSites) {
-        place(name, x, 0, z);
-        solid(x, z, w, d, h);
-        if (name === 'Delivery') {
-          solid(x + 4.5, z, 3, 2, 1.45);
-          place('Dockhand', x + 5, 0, z + 1);
-        }
-      }
-      for (const x of [-225, -224, -222]) place('Dockhand', x, 0, -113.4);
-      const shade = dockShade(lots);
-      resources.add(shade);
-      group.add(shade.mesh);
-      const signs = quaySigns();
-      resources.add(signs);
-      group.add(signs.mesh);
-      const quay = mergeGeometries(parts);
-      for (const geo of parts) geo.dispose();
-      resources.add(quay);
-      group.add(new T.Mesh(quay, steel));
-      brushes = new T.InstancedMesh(models.get('Broom')!, steel, 2);
-      parcels = new T.InstancedMesh(models.get('Parcel')!, steel, deliveries.length);
-      for (const batch of [brushes, parcels]) {
-        batch.frustumCulled = false;
-        resources.add(batch);
-        group.add(batch);
-      }
-      hooks = new T.InstancedMesh(models.get('Spreader')!, steel, cranes.length);
-      hooks.frustumCulled = false;
-      resources.add(hooks);
-      group.add(hooks);
-      update(0, 0, -245, -98);
-      parent.add(group);
-    })
+    .then((loaded) => inSteps(takeIn(loaded), rest))
     .catch((error) => {
       clear();
       console.warn('Port Sterling dock kit unavailable', error);

@@ -78,6 +78,12 @@ export const AMBIENT = {
   owl: { text: 'owl hooting twice at night in a forest, clean, no crickets', seconds: 2.4, takes: 1, level: -23, fade: 0.4 },
 };
 
+/** Palmera's fair and its band (`resort.pack`), fetched there and nowhere else. Written in `curbside-tunes.mjs`, so they cost no credits. */
+export const RESORT = {
+  organ: { tune: 'organ', level: -21, kbps: 40 },
+  band: { tune: 'band', level: -20, kbps: 48 },
+};
+
 /** Dispatch, through a police radio: the narrow band, some grit, and squelch at each end is the game's to add. */
 const RADIO = 'highpass=f=420,lowpass=f=2900,acompressor=threshold=-24dB:ratio=8:attack=3:release=60:makeup=8,asoftclip=type=tanh:threshold=0.6';
 /** Stock ElevenLabs voices. */

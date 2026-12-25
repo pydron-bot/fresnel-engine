@@ -170,11 +170,11 @@ export async function step(page, frames, ms = 1000 / 60) {
 export const redrawWith = (page, fn) => page.evaluate(`void (window.__still.redraw = ${fn ? String(fn) : 'null'})`);
 
 /**
- * Draw one more frame without letting time pass, and read the scene's canvas from it, `width` pixels wide:
- * `{ data, width, height, backend }`, RGBA. The HUD is not in it.
+ * Draw one more frame without letting time pass (or `ms` of it), and read the scene's canvas from it, `width` pixels
+ * wide: `{ data, width, height, backend }`, RGBA. The HUD is not in it.
  */
-export async function grab(page, width) {
-  const picture = await page.evaluate((w) => window.__still.step(1, 0, w), width);
+export async function grab(page, width, ms = 0) {
+  const picture = await page.evaluate(([w, t]) => window.__still.step(1, t, w), [width, ms]);
   if (!picture) throw new Error('no 3D canvas on the page');
   return { ...picture, data: new Uint8ClampedArray(Buffer.from(picture.data, 'base64')) };
 }
