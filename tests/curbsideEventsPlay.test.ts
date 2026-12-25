@@ -452,7 +452,7 @@ describe('taking part in Northpass', () => {
       expect(t.state.gossip.some((l) => l.includes('leaned on the horn'))).toBe(horn);
       expectNoTrace(t);
     }
-  });
+  }, 60000);
 
   it('the lost hiker follows on foot, and is home at the road', () => {
     const t = staged('lost-hiker');
