@@ -2,6 +2,38 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-25 — Job 39: `feat/blackout` (`06dd9346`) — Real analytic headlights, blackout power grid, "LIGHTS OUT", and twin-lamp tail wash
+
+Branched **`feat/blackout`** from `origin/feat/wake-polish` (`9949ef8b`) and merged **`origin/feat/high-60`** (`09176ae4`, merge commit `85c0f95b`) first as instructed by the `03:20 UTC` note (keeping paving/ground lifts and wake polish intact). Also resolved the shallow-water red brake bar flagged in `j37_phone_night_beach_sedan_60.webp`. Shared `src/` commits kept separate from `examples/`/`tests/` and `docs/`; no pushes to `main`, `feat/curbside-next`, or `feat/high-60`; no version bumps or `CHANGELOG.md` edits.
+
+### Slot caps & Quadro P1000 cost (`city_rain_night`, WebGPU, `seed=17`, `hour=23.25`, `view=chase`)
+
+| Tier | Analytic slots | Air cones (1 draw) | Player `SpotLight` shadow | `0` slots | All slots full (low) | High beam | Delta (full vs `0`) | Draws | Tris | Compiles in play | Errs |
+| --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `high` (`1280×720`) | `6` | `≤ 12` | On (`512×512`) | `20.28 ms` (med `20.27`) | `20.24 ms` (med `20.24`) | `20.34 ms` | **`±0.04 ms`** | `378` / `375` | `1.48M` / `1.58M` | **`0`** | **`0`** |
+| `high` (`?nospot=1`) | `6` | `≤ 12` | Off | `18.60 ms` | `18.62 ms` | — | **`+0.02 ms`** | `324` | `999,896` | **`0`** | **`0`** |
+| `phone` (`844×390`) | `3` | `≤ 6` | Off | `3.92 ms` (med `3.90`) | `3.92 ms` (med `3.92`) | `3.92 ms` | **`+0.00 ms`** | **`109`–`113`** (`≤ 165`) | **`201,146`–`202,871`** (`≤ 310k`) | **`0`** | **`0`** |
+
+- `playerBeamSpot` (`high`/`ultra` only, off on `phone`): `+1.62 ms`, `+54` draws, `+477k` tris.
+- Honest pass breakdown note vs `feat/high-60` (`f10eee6d`, `13.21 ms`): `r:1:4` pre-pass (`1.50` vs `1.53 ms`) and `r:4:8` shadow (`1.10` vs `1.11 ms`) are unchanged. With `?nospot=1` and `hl0`, `r:3:7` (`scenePass`) reads `12.47 ms` vs `7.00 ms` (`+5.47 ms`), likely Pascal GP107 register pressure from `feHeadlightTerm`/`headlightWetStreak` inside every lit material's `emissiveNode` combined with `feat/wake-polish` shader additions (`islandGround.ts`). Hoisting `anyOutage` out of the `streetLight` inner loop and replacing `pow()` with multiplies shaved `~0.17 ms`.
+
+### Commits (`feat/blackout`)
+- **`0aa7d245`** (shared `src/`): analytic headlights in `src/world/worldLight.ts`, 4-way FIFO dead-signal fallback in `src/ai/traffic.ts`, exports in `src/kits/urban/index.ts`.
+- **`03733f54`** (shared `src/world/worldLight.ts`): pre-allocated `16×16 RGBAFormat` `powerGrid` texture (fixes cached WebGPU/WebGL 2 bind groups staying stuck on initial `1×1` white texture) + balanced low/high beam cut-off/gain.
+- **`9bc6b4b1`** (`examples/curbside-city/`, `tests/headlightsAndBlackout.test.ts`): `headlightCones.ts` (1 instanced draw, Storm Rescue–style volumetric cones hidden by day), `powerGrid.ts`, `lightsOut.ts` (`b1-lightsout` "LIGHTS OUT", `$6,000`, 4 acts, checkpoint, all 7 teardown exits), `story/curbsideJobs.ts`, `islandBuildings.ts`, `islandPaving.ts`, `sky.ts` (stars brighten when `cityGlow < 1`), `signalGlows.ts`, `districtLandmarks.ts`, `worldFx.ts`, `distantLights.ts`, `radioAudio.ts` (static, dying 60 Hz hum, transformer bang), `carFx.ts`, `game.ts` (`KeyL` high beams, phone torches, crew van reflectors, generator islands, distant dog barks, `power-cut` living-world hook).
+- **`85c0f95b`**: merge `origin/feat/high-60` (`09176ae4`).
+- **`6a0cae69`** (shared `src/vfx/glowSprites.ts`, `src/vfx/carLights.ts`, `src/world/worldLight.ts`): added `GLOW.tailWash = 7` (twin widening/shorter lamps with world-space ripple breakup, opt-in `twinTail` leaving default `GLOW.beam` 1:1 tests untouched), hoisted `anyOutage`, eliminated `pow()` in headlight loops.
+- **`5d5233c5`** (`examples/curbside-city/`, `tests/headlightsAndBlackout.test.ts`): scaled `sky.hemi`, `sky.sun`, `ambientFill`, per-material `envMapIntensity` (for `worldSkylight`'s `material.envMap`), `curbsideGrade` exposure, `shopWindows`, `facades`, and `districtLandmarks` so blackouts fall into deep moonlit navy readable on a phone; rebalanced `headlightGain`/`playerBeamSpot`; switched `curbsideFlourishes.addBrakeGlows` to `GLOW.tailWash` + staggered broken water ripple patches over `waterAt`.
+- **`06dd9346`** (`docs/benchmarks/blackout-shots/`): `README.md` + 4 visually inspected WebP contact sheets (`j39_high_ordinary_before_after.webp`, `j39_high_blackout_sequence.webp`, `j39_phone_before_blackout.webp`, `j39_phone_tailwash_water_wet.webp`).
+
+### Verification
+- `npm run typecheck`: PASS (`0` errors); `npx vitest run` (9 Curbside/carLights/blackout suites including updated `tests/headlightsAndBlackout.test.ts` `16/16`): **PASS** (`0` failures); `npx vite build`: PASS (`15.50s`).
+- End-to-end **`LIGHTS OUT`** playthrough on **WebGPU** (`364` draws, `1,313,000` tris) and **WebGL 2** (`365` draws, `1,312,978` tris): both hit `["failing","chase","restore","finale","passed"]`, `policeGen=1`, `hospitalGen=1`, `darkDowntown=0`, `score=5477`, `activeAfter=false`, `blackoutAfter=false`, `glowAfter=1`, `0` errors.
+- Shallow-water night `sedan` check (`lowkey`): zero long straight red brake bar; two soft broken-up red pools (`0` errors).
+
+### Next
+- Noting `origin/main` moved to **`bff7aa02` (`9.0.0-rc.64`)**; checking live Curbside release version and staying in the ~20-minute autonomous watch loop on `origin/wip/tether-notes` (`169c9561`).
+
 ## 2026-12-25 — Job 38: `feat/high-60` (`09176ae4`) — Curbside `high` cuts `-1.50` to `-3.02 ms` GPU on Quadro P1000 (WebGPU + WebGL 2, zero loss)
 
 Branched **`feat/high-60`** from `origin/feat/curbside-next` (`adfcbce2`) and pushed 6 small commits (shared `src/` commits kept separate from `examples/`; `feat/curbside-next`, `main`, `sky.ts`, and `agxGrade.ts` untouched; no version bumps, no `CHANGELOG.md` edits, no GitHub CI runs). Measured on Quadro P1000 (`1280×720`, `tier=high`, `seed=17`, `view=chase`, Vulkan WebGPU timestamps + WebGL 2).
