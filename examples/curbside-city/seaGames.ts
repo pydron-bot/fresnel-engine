@@ -16,6 +16,8 @@ const THERE = 11;
 const OFF_BOAT = 12;
 const PICK_UP = 6;
 const GENTLE = 4;
+/** Nobody races who comes no nearer to the next buoy for so long, s. */
+const IDLE = 25;
 
 const far = (a: Spot, b: Spot): number => Math.hypot(a.x - b.x, a.z - b.z);
 
@@ -57,6 +59,9 @@ abstract class SeaGame {
 
 export class BuoyRace extends SeaGame {
   private at = 0;
+  /** How near they have come to the next buoy, m, and when (`seconds`). */
+  private nearest = Infinity;
+  private since = 0;
   protected readonly limit = 240;
   constructor(readonly gates: readonly Spot[], private readonly best: () => number | undefined) {
     super(gates[0]);
@@ -64,10 +69,23 @@ export class BuoyRace extends SeaGame {
   get goals(): readonly Spot[] {
     return this.running ? [this.gates[this.at % this.gates.length]] : [this.start];
   }
-  protected begin(): void { this.at = 1; }
+  protected begin(): void {
+    this.at = 1;
+    this.nearest = Infinity;
+    this.since = 0;
+  }
   protected play(who: Sailor): SeaGameNews {
-    if (far(who, this.gates[this.at % this.gates.length]) > THERE) return {};
+    const d = far(who, this.gates[this.at % this.gates.length]);
+    if (d < this.nearest - 3) {
+      this.nearest = d;
+      this.since = this.seconds;
+    }
+    // They only sailed past the buoy, on their way to something else.
+    if (this.seconds - this.since > IDLE) return this.end('left');
+    if (d > THERE) return {};
     this.at++;
+    this.nearest = Infinity;
+    this.since = this.seconds;
     // Round, and through the first one again.
     if (this.at <= this.gates.length) return { gate: this.at - 1 };
     const best = this.best();
