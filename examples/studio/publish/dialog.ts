@@ -51,7 +51,11 @@ export async function publish(project: GameProject, repair: (ref: ProjectRef) =>
       { label: 'Change start', value: 'pick' },
     ]);
     if (choice === 'repair' && error.missing) repair(error.missing);
-    if (choice === 'open') edit(error.document);
+    if (choice === 'open') {
+      if (error.document && m.documents[error.document]?.kind === 'studio-mission')
+        await (await import('../mission/editor')).missions(project, error.document);
+      else edit(error.document);
+    }
     if (choice === 'pick' && (await pick())) return publish(project, repair);
     return;
   }
