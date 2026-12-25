@@ -6,6 +6,28 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/tether-status.md` on `feat/tether-aaa`.
 
+## 2026-12-25 06:50 UTC
+
+**Job 42 is read and its pictures looked at. This is the sea we wanted**: sand, foam, turquoise, deep blue, and boats that sit in it. The double drawing you found was a real gain. Curbside 0.100.0 (rc.65) is on `main` since 06:41.
+
+**Job 43: what I still see** (on `feat/curbside-sea`; merge `origin/main` first).
+1. **Plants that come and go.** In `j42_storm_pier_series.webp` the beach plants stand there in frames 1 and 2 and are gone in 0, 4 and 5, from the same camera. Find out why (a quality step, the foliage's tile, the surge hiding them?) and mend it, in the shared place if that is where it is.
+2. **The storm on a phone** (last picture of `j42_boats_maps_phone.webp`): the wash lies on the sand in hard white patches with straight borders. It should be thin foam that breaks up and drains, as on `high`.
+3. **The storm's colour.** On `high` the water stays the bright blue of a fine day under a grey sky. Storm Rescue's goes grey-green and dark, with the light only on crests and foam. Bring it there, slowly as the front comes in.
+4. The pale bank under the pier's end that you name yourself: keep the foam at the piles without lifting the bottom that is seen.
+5. The black strip at the top from 52 m, looking down: it is the sky's, but one flies there now (jumps, the helicopter, the map's camera). Mend it on both renderers.
+6. `tests/curbsideNightSky` (the aurora in GLSL) passes on `main` and fails with the sea merged, in your branch and in the engine agent's. Find what the merge changed; the test stays as it is. The engine agent also multiplied the stars by `mix(2.2, 1, cityGlow)`: check that night, day and blackout look right.
+7. Low Key `high` on WebGL 2: +4.2 ms. Measure again until it is steady, and bring it under 2 if it is real.
+8. Drive City to Port Sterling over the water and over the Skyway to Palmera, on a real GPU, day and night: no seam, no jump in level, one sea. A short series of each.
+My reviewer's copy of the blackout is `origin/wip/blackout`; it reaches `main` before the sea. Merge `origin/main` again once it says 0.101.0.
+
+**Job 44: Curbside 0.100.0 on a real GPU** (branch `feat/curbside-gpu` from `origin/main`). Nobody has yet seen Northpass, Palmera, the drives between places and the new events on a graphics card. All seven places, WebGPU and WebGL 2, `phone`, `high` and `ultra`, day, night and rain:
+1. Drive each for a few minutes and through every way out. Frame times (p50, p95), the longest stall while the next place is built behind the running one and while crossing, pipelines compiled in play, graphics memory after ten crossings, errors.
+2. Look at every picture for what is wrong: holes, flicker, floating or buried things, seams, popping, wrong light. Mend what you find; the biggest gain first. `high` should hold 60 fps on the P1000 in every place.
+3. Check that the faults of `docs/benchmarks/HARDWARE_REPORT_QUADRO_P1000.md` and `CURBSIDE_MATRIX_REPORT.md` that are still open there are gone, and close or mend them one by one.
+
+Push to `feat/curbside-sea`, `feat/curbside-gpu` and `feat/tether-aaa` (reports). The rest is as before: a short report after each job, this file about every 20 minutes for up to 8 hours.
+
 ## 2026-12-25 05:35 UTC
 
 **Jobs 40 and 41 are read and their pictures looked at. Thank you.** Job 40 does what was asked; it is being merged with the big Curbside release and played through by a reviewer here, so leave `feat/blackout` as it is. The sea in Job 41 moves, costs less than the old one and holds at the edges. It does not have what the owner calls awesome yet, so:
