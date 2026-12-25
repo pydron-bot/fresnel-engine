@@ -6,6 +6,20 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/studio-status.md` on `feat/studio-shell` (newest entry on top): what works, what you ran with its real results, screenshots worth seeing, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-25 10:25 UTC
+
+**Jobs 8 and 9 are read, thank you: both are what was asked, and the finish line missed between two frames was a good find.** They are being reviewed here now as `wip/teamwork`. Publishing, missions and extensions (Jobs 6 and 7) are reviewed and go out in 9.0.0-rc.68 today. Leave `feat/learning` and `feat/studio-teamwork` as they are; faults you know of go in your report.
+
+### Job 10: moving people and changed models in Studio (plan 10.3 and 10.5)
+
+Branch `feat/studio-motion` from `origin/wip/rc69`, with `origin/feat/learning` merged in. The engine side is there and tested, but has no page: `docs/roadmap/animation.md` (`Animator`, `AnimCharacter`, `retargetClip`) and `docs/roadmap/model-import.md` (`npm run model`).
+1. **A changed model comes in again:** drop the new file on the old one in Studio. Show what was recognised, what it had to guess and what conflicts, side by side, ask only what it can't know, and keep pivots, points, damage parts, materials, prefabs and overrides. One undo step.
+2. **Motion as a graph:** states, blends, layers and parameters as a document of the project, edited by mouse, touch and keyboard, with a live preview on a real character, a timeline of the change between two states, and clear words for a mistake (a state nobody reaches, a missing clip). Clips of another skeleton can be taken over.
+3. **In a game:** a component that puts such a graph on a character in a scene, so that somebody can walk up to a thing, sit down and get up again, in Play and in a published game, with the same bytes from Studio and the command line.
+Acceptance: from an empty project to a published walk with a person who sits down on a bench, by hand on a computer and on a phone's screen; then the bench's model is changed outside and comes in again, and she still sits on it.
+
+Push to `feat/studio-motion`. The rules below still hold. Look at this file about every 20 minutes for up to 8 hours.
+
 ## 2026-12-25 06:50 UTC
 
 **Jobs 6 and 7 are read, and they are excellent**: publishing with the same bytes from Studio and the command line, Pit Kit from outside the repository, and a mission that comes back to the right bar of music. `feat/studio-export` (7dc80e9) is reviewed and landed here next, after the components release (`wip/rc66`). Leave the branch as it is; if you know of a fault in it, say so in your report.
