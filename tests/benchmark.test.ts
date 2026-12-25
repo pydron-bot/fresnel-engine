@@ -98,6 +98,10 @@ describe('hitch attribution', () => {
     expect(hitchCause(hitch({ marks: ['explosion'] }))).toBe('mark:explosion');
     expect(hitchCause(hitch({ jsMs: 50, intervalMs: 60 }))).toBe('js');
     expect(hitchCause(hitch({}))).toBe('wait (gpu/os)');
+    // The next level built between two frames of this one is no wait for the GPU.
+    const built = hitch({ intervalMs: 279, jsMs: 8, waitMs: 271, behindMs: 260, behind: 'lowkey: world: sky' });
+    expect(hitchCause(built)).toBe('built behind');
+    expect(describeHitch(built)).toContain('built behind 260ms (lowkey: world: sky)');
     expect(hitchCause(hitch({ intervalMs: 400, longTaskMs: 300 }))).toBe('long task');
     expect(hitchCause(hitch({ intervalMs: 400, longTaskMs: 0.1 }))).toBe('wait (gpu/os)');
     expect(describeHitch(hitch({ postRebuilds: 1, rebuildReasons: ['motionBlur:enable'], rebuildMs: 40 }))).toContain('motionBlur:enable');

@@ -16,7 +16,7 @@ async function frame(): Promise<void> {
   for (let i = 0; i < 2; i++) await new Promise((r) => setTimeout(r, 1));
 }
 
-function place(boot: (h: CurbsideHost) => Promise<void> = async () => {}) {
+function place(boot: (h: CurbsideHost) => Promise<void> = async () => {}, perf?: object) {
   const page = {
     onEnter: null as (() => void) | null, onLeave: null as (() => void) | null, inTurn: null as (<T>(fn: () => T) => T | Promise<T>) | null,
     world: null, dropped: 0,
@@ -24,7 +24,7 @@ function place(boot: (h: CurbsideHost) => Promise<void> = async () => {}) {
     wait: <T>(p: Promise<T>) => p, drop() { this.dropped++; },
   };
   const nothing = {} as never;
-  const next = new NextPlace('city', null, page as unknown as StandbyPage, '', { fork: () => nothing } as never,
+  const next = new NextPlace('city', null, page as unknown as StandbyPage, '', { fork: () => nothing, perf } as never,
     { audio: nothing, heard: nothing, radio: nothing, road: { prepare: () => false, forget: () => {} } as never, switchMap: nothing } as never,
     (h) => boot(h).then(() => new Promise(() => {})));
   return { next, page };
@@ -97,6 +97,28 @@ describe('a map got ready behind the running one', () => {
     expect(p.next.work.get('roads')).toMatchObject({ ms: 5, times: 1 });
     expect(p.next.work.get('houses')).toMatchObject({ most: 30 });
     expect(p.next.work.get('after houses')).toMatchObject({ most: 21 });
+    p.next.drop();
+  });
+
+  it('put aside, it does nothing till they come back to its road; the running game’s frame probe hears of every step', async () => {
+    const behind: [number, string][] = [];
+    const p = place(async ({ rest }) => {
+      for (let i = 0; i < 40; i++) {
+        now += 5;
+        await rest!('houses');
+      }
+    }, { noteBehind: (ms: number, what: string) => void behind.push([ms, what]) });
+    for (let i = 0; i < 6; i++) await frame();
+    const had = p.next.work.get('houses')!.times;
+    expect(had).toBeGreaterThan(0);
+    expect(behind.length).toBeGreaterThan(0);
+    expect(behind[1]).toEqual([5, 'city: houses']);
+    p.next.rest();
+    for (let i = 0; i < 40; i++) await frame();
+    expect(p.next.work.get('houses')!.times).toBeLessThanOrEqual(had + 1);
+    p.next.hurry('ahead');
+    for (let i = 0; i < 60; i++) await frame();
+    expect(p.next.work.get('houses')!.times).toBeGreaterThan(had + 10);
     p.next.drop();
   });
 

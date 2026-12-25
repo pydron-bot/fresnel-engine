@@ -56,14 +56,18 @@ export class FramePacer {
   private readonly afterFrame: (fn: () => void) => void;
   private readonly afterTask: (fn: () => void) => void;
   private readonly baseShare: number;
+  private readonly baseMaxMs: number;
   private readonly onStep?: (ms: number) => void;
   /** Smoothed frame interval, ms. */
   private interval = 1000 / 60;
   private lastFrame = NaN;
   private lastWasLong = false;
-  /** When the frame under way began, and the shortest time from one to the next lately (the screen's own), ms. */
+  /** When the frame under way began, and how long one lasts by itself, without a step after it, ms. */
   private began = 0;
-  private tick = Infinity;
+  private tick = 1000 / 60;
+  /** How far into this frame the last step began, and ended, ms. */
+  private from = 0;
+  private until = 0;
   private held = false;
   /** Work done beyond what the frames so far allowed, ms. */
   private debt = 0;
@@ -84,7 +88,7 @@ export class FramePacer {
     this.share = this.baseShare = Math.max(0.02, Math.min(1, o.share ?? 0.3));
     this.onStep = o.onStep;
     this.minMs = o.minMs ?? 3;
-    this.maxMs = o.maxMs ?? 24;
+    this.maxMs = this.baseMaxMs = o.maxMs ?? 24;
     this.now = o.now ?? (() => performance.now());
     this.requestFrame = o.requestFrame ?? ((fn) => {
       // A hidden page gets no frames; the work still finishes.
@@ -103,8 +107,8 @@ export class FramePacer {
   }
 
   /**
-   * The work is needed soon: give it this share of the time from now on (never less than it had), and at most `maxMs`
-   * at once. Goes on with it if it was put aside.
+   * The work is needed soon: give it this share of the time from now on (never less than it had), at most `maxMs` at
+   * once (never less than `minMs`; default: as before). Goes on with work put aside by {@link hold}.
    */
   hurry(share: number, maxMs?: number): void {
     this.share = Math.max(this.baseShare, Math.min(1, share));
@@ -124,9 +128,10 @@ export class FramePacer {
     return this.held;
   }
 
-  /** Back to the share it started with. */
+  /** Back to the share and the longest step it started with. */
   relax(): void {
     this.share = this.baseShare;
+    this.maxMs = this.baseMaxMs;
   }
 
   /** Work starts now, for this task: one step more (or part of the one under way). */
@@ -152,6 +157,7 @@ export class FramePacer {
     this.taken = 0;
     this.given = 0;
     this.open = 0;
+    this.until = this.now() - this.began;
     this.debt += took;
     this.stats.steps++;
     this.stats.totalMs += took;
@@ -195,13 +201,17 @@ export class FramePacer {
     this.began = t;
     if (!Number.isNaN(this.lastFrame) && t > this.lastFrame) {
       const dt = t - this.lastFrame;
-      this.tick = Math.min(dt, this.tick * 1.005);
       const long = dt >= LONGEST;
+      // (A frame that would have been over in time but for the work says nothing about the game's own.)
+      const ours = this.from < this.tick * 0.9 && this.until >= this.tick * 0.9;
+      if (dt < this.tick) this.tick = dt;
+      else if (!long && !ours) this.tick += (dt - this.tick) * 0.2;
       if (!long || this.lastWasLong) this.interval += (Math.min(dt, LONGEST) - this.interval) * 0.2;
       this.lastWasLong = long;
       this.debt -= Math.min(dt, LONGEST) * this.share;
     }
     this.lastFrame = t;
+    this.from = this.until = 0;
     // Up to one frame's worth can be saved up: a rest isn't an excuse for a long step.
     const room = this.interval * this.share;
     if (this.debt < -room) this.debt = -room;
@@ -212,7 +222,8 @@ export class FramePacer {
       if (this.held) return;
       const resolve = this.waiting.shift();
       // What the game itself has left of this frame. (Over half a share they wait for the work, and not the other way.)
-      const left = this.share > WAITED_FOR || this.interval > SLOW_FRAME ? Infinity : this.tick * FULL - (this.now() - this.began);
+      this.from = this.now() - this.began;
+      const left = this.share > WAITED_FOR || this.interval > SLOW_FRAME ? Infinity : this.tick * FULL - this.from;
       this.begin();
       this.given = Math.max(this.minMs, Math.min(Math.max(this.maxMs, this.interval * SLOW_SHARE), room, left));
       resolve?.(this.given);
