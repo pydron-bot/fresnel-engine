@@ -438,6 +438,10 @@ async function start() {
   await pull();
   await draw();
   document.body.classList.add('ready');
+  // The workspace sends a mission here, to its editor.
+  const mission = new URLSearchParams(location.search).get('mission');
+  if (mission) history.replaceState(null, '', './project.html?id=' + id);
+  if (mission && project.manifest.documents[mission]?.kind === 'studio-mission') void missions(mission);
   const look = () => {
     if (!busy && !document.querySelector('dialog')) void act(async () => void (await pull()));
   };

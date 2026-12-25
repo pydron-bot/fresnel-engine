@@ -48,6 +48,7 @@ const canvas = el<HTMLCanvasElement>('canvas'),
 const play = el<HTMLButtonElement>('play'),
   search = el<HTMLInputElement>('search');
 delegateTaps(document.body);
+const missionKind = 'studio-mission';
 const localKinds = ['scene', 'world', 'hud', 'entities'];
 const narrow = matchMedia('(max-width:980px),(max-height:570px)');
 function drawer(id = '') {
@@ -418,6 +419,10 @@ async function boot() {
     drawer();
     if (!localKinds.includes(entry.kind)) {
       run(async () => {
+        if (entry.kind === missionKind) {
+          nextPage = new URL('./project.html?id=' + p.id + '&mission=' + id, location.href);
+          return;
+        }
         const r = await sync.open(p, id);
         if (!('url' in r)) throw Error('This editor has other changes. Open project files to review them.');
         const to = new URL(r.url, location.href);
@@ -516,6 +521,9 @@ async function boot() {
       ([, d]) => localKinds.includes(d.kind) || sync.editorFor(d.kind),
     );
     const local = entries.filter(([, d]) => localKinds.includes(d.kind));
+    // A game that starts with a mission is edited here in the mission's own scene.
+    if (m.documents[current]?.kind === missionKind)
+      current = parseProjectRef((await p.read<{ scene: string }>(current).catch(() => undefined))?.scene)?.id ?? '';
     if (!local.some(([id]) => id === current)) current = local[0]?.[0] ?? '';
     const changed = lastId !== current;
     lastId = current;

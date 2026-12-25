@@ -90,6 +90,33 @@ try {
   await act('Edit Last signal');
   await act('Story');
   assert.equal(await field('Reply 1').inputValue(), 'Get directions');
+  // The scene is edited in another tab while the mission has unsaved changes here. Both are kept.
+  await act('Objectives');
+  await fill('Reward', '326');
+  const tab = await context.newPage();
+  await tab.setViewportSize({ width: 1200, height: 760 });
+  await tab.goto(page.url().replace('project.html', 'shell.html'));
+  // The workspace opens the mission's own scene, not the first one of the project.
+  const marker = tab.locator('#rows button', { hasText: 'Marker' });
+  await marker.first().tap();
+  const markers = await marker.count();
+  await marker.first().press('Delete');
+  await tab.getByRole('button', { name: 'Delete objects' }).tap();
+  await tab.waitForFunction((n) => [...document.querySelectorAll('#rows button')].filter((b) => b.textContent.includes('Marker')).length < n, markers);
+  await tab.waitForFunction(() => document.getElementById('saved')?.textContent === '✓ Saved');
+  await tab.locator('#files button', { hasText: 'Last signal' }).tap();
+  await tab.getByRole('button', { name: 'Open document' }).tap();
+  await tab.getByRole('dialog', { name: 'Mission editor' }).waitFor();
+  assert.ok(!tab.url().includes('mission='));
+  await tab.close();
+  await fill('Reward', '325');
+  await fill('Mission title', 'Last signal of the night');
+  await act('Save');
+  await page.getByText('Saved in project', { exact: true }).waitFor();
+  await fill('Mission title', 'Last signal');
+  await act('Save');
+  await page.getByText('Saved in project', { exact: true }).waitFor();
+  console.log('Saved a mission whose scene changed in another tab');
   await act('Done');
   await save('source.fresnel.zip', () => act('Export'));
   await act('Publish game');
