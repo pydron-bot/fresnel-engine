@@ -24,4 +24,12 @@ describe('the haze under a storm', () => {
       expect(hueOf(fog.color), `${id} ${hour}`).toBeLessThan(hueOf(over) * 1.5);
     }
   });
+
+  it('is lit by lightning as the cloud over it is, and only under a cloud', () => {
+    const dark = new THREE.Color(0.012, 0.014, 0.028), lit = dark.clone(), clear = dark.clone();
+    hazeUnder(lit, 1, 1, 1);
+    hazeUnder(clear, 0, 1, 1);
+    expect(clear.equals(dark)).toBe(true);
+    for (const [k, light] of [['r', 0.42], ['g', 0.47], ['b', 0.66]] as const) expect(lit[k] - dark[k]).toBeCloseTo(light / 2, 5);
+  });
 });

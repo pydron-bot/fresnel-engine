@@ -9832,7 +9832,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           stormSky.flash = settings.reduceMotion ? 0 : storm.flash;
         }
         place.look.air?.(fog, sky);
-        hazeUnder(fog.color, stormSky.cloud, sky.night);
+        hazeUnder(fog.color, stormSky.cloud, sky.night, stormSky.flash);
         // Out between two places the air is neither's.
         const air = crossing.air;
         const stormDrive = Math.max(
