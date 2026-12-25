@@ -6,6 +6,8 @@ Start the showcase with `npm run dev` and open `/studio/home.html`. Make a proje
 
 The **＋** beside the document picker also opens [Fleet workshop and component scenes](components.md#try-the-fleet-in-studio) and the [HUD and menu designer](studio-ui.md).
 
+For motion graphs, a walking character and model replacement, try [Park walk](studio-motion.md).
+
 ## Try the handling loop
 
 1. From an empty project choose **Create test track**. The plus beside the document picker offers the same track, a blank scene and a nine-tile world.

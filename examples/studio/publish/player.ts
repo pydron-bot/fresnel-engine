@@ -5,6 +5,8 @@ import { SceneMusic } from '../../../tools/editor/music/playback';
 import { nodes } from '../shell/document';
 import { GRAPHICS_LOST, viewport, type Report } from '../shell/viewport';
 import { createMission, checkpoint } from '../mission/runtime';
+import { cast } from '../motion/runtime';
+declare const __STUDIO_MOTION__: boolean;
 declare const __STUDIO_MISSION__: boolean;
 import { installable } from './app';
 import { gamepad } from './gamepad';
@@ -48,6 +50,7 @@ async function boot() {
     },
     () => {},
     () => {},
+    __STUDIO_MOTION__ ? cast : undefined,
   );
   for (const [id, model] of Object.entries(game.models)) {
     await view.models.add(id, { name: model.name, data: decodeAsset(model.bytes) });

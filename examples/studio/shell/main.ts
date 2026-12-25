@@ -1,3 +1,4 @@
+import { cast } from '../motion/runtime';
 import { Components } from './entities';
 import { Designer } from './designer';
 import { rallyHud } from './hudSample';
@@ -124,7 +125,7 @@ async function boot() {
   };
   window.addEventListener('error', (e) => error(e.message));
   window.addEventListener('unhandledrejection', (e) => error(e.reason));
-  const view = await viewport(canvas, el('telemetry'), log, select, move);
+  const view = await viewport(canvas, el('telemetry'), log, select, move, cast);
   el('backend').textContent = view.backend;
   const shelf = new Shelf(
     p,
@@ -417,6 +418,17 @@ async function boot() {
     }
     enter();
     drawer();
+    if (entry.kind === 'model-setup') {
+      run(async () => {
+        const ref = (await p.read<{ source: string }>(id)).source;
+        await (await import('../motion/setup')).editSetup(p, parseProjectRef(ref)!.id);
+      });
+      return;
+    }
+    if (entry.kind === 'motion') {
+      run(async () => (await import('../motion/editor')).editMotion(p, id));
+      return;
+    }
     if (!localKinds.includes(entry.kind)) {
       run(async () => {
         if (entry.kind === missionKind) {
@@ -518,7 +530,7 @@ async function boot() {
       b.title = title ?? 'Nothing here';
     }
     const entries = Object.entries(m.documents).filter(
-      ([, d]) => localKinds.includes(d.kind) || sync.editorFor(d.kind),
+      ([, d]) => localKinds.includes(d.kind) || d.kind === 'motion' || sync.editorFor(d.kind),
     );
     const local = entries.filter(([, d]) => localKinds.includes(d.kind));
     // A game that starts with a mission is edited here in the mission's own scene.
@@ -769,8 +781,12 @@ async function boot() {
       { label: 'HUD & menu', value: 'hud', note: 'Race display and settings' },
       { label: 'Blank interface', value: 'blank' },
       { label: 'Fleet workshop', value: 'fleet', note: 'Shared vehicle and police variant' },
+      { label: 'Motion graph', value: 'motion', note: 'States, blends and imported clips' },
+      { label: 'Park walk', value: 'park', note: 'Animate a character and replace the bench' },
       { label: 'Component scene', value: 'entities' },
     ]);
+    if (kind === 'motion') return run(async () => (await import('../motion/editor')).editMotion(p));
+    if (kind === 'park') return components.park();
     if (kind === 'fleet' || kind === 'entities') return components.create(kind === 'fleet');
     if (kind === 'hud' || kind === 'blank') {
       const name = await ask('New interface', 'Name', kind === 'hud' ? 'Rally HUD' : 'Interface', 'Create');
@@ -923,7 +939,9 @@ async function boot() {
   });
   for (const _ of recovered) log('Recovered a project save');
   if (import.meta.env.DEV && params.has('check')) Object.assign(window, { studioMemory: view.memory });
+  const initial = current;
   run(pull);
+  if (['motion', 'model-setup'].includes(p.manifest.documents[initial]?.kind)) visit(initial);
 }
 boot().catch((e) => {
   warn(String(e));

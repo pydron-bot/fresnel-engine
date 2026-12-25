@@ -4,6 +4,8 @@
 
 A project holds a whole game: its maps, missions, scenes, worlds, scores, prefabs, models and recordings, and which of them uses which. The six editors keep working by themselves as before. A project takes in their work and hands it back.
 
+[Park walk](studio-motion.md) shows how a motion graph, a model setup and a character in a component scene travel together through export.
+
 ## Use it
 
 1. On Studio home, choose **New project**. Under **Not in this project yet** is everything this browser's editors hold. **Add all** copies it in and changes nothing in the editors.

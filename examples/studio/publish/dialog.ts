@@ -96,7 +96,7 @@ export async function publish(project: GameProject, repair: (ref: ProjectRef) =>
   const preset = item ? await extensionPreset(source, game, item) : presets.find((p) => p.id === answer)!;
   const { default: player } = game.hasMission
     ? await import('virtual:studio-mission')
-    : await import('virtual:studio-player');
+    : game.hasMotion ? await import('virtual:studio-motion') : await import('virtual:studio-player');
   const site = await buildSite(m, game.json, preset, player);
   const name = fileNameFor(m.name) + site.extension;
   const saved = await sheet<boolean>(

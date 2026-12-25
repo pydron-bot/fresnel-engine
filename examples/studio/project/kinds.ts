@@ -1,5 +1,7 @@
 /** What a Studio project can hold, and what the two games bring to it. */
 import { gameKinds } from './gameKinds';
+import { motionKind } from '../motion/document';
+import { modelSetupKind } from '../../../src/experimental/imports';
 import { libraryKind } from '../team/catalog';
 import { missionKind } from '../mission/document';
 import { studioTypes, studioExtensions } from './components';
@@ -22,4 +24,4 @@ export const studioStore = (backend: ProjectBackend, ...extensions: ProjectDocum
   });
 
 /** Home, project files and the workspace must agree on every optional editor extension. */
-export const workspaceStore = (backend: ProjectBackend) => studioStore(backend, hudKind, missionKind, libraryKind, entitiesKind(studioTypes), ...studioExtensions.map((e) => e.document));
+export const workspaceStore = (backend: ProjectBackend) => studioStore(backend, hudKind, motionKind, modelSetupKind, missionKind, libraryKind, entitiesKind(studioTypes), ...studioExtensions.map((e) => e.document));

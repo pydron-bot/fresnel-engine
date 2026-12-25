@@ -1,5 +1,36 @@
 # Studio work log
 
+## Job 11 · starting · feat/studio-behaviors
+
+Base 09626f53 with 4ba8fb06 merged. Kept teamwork’s game kinds, prefab conflict checks and catalog typing, both gate test sets, and the motion character player, escaped trial data, graph and model setup registrations. Kept the RC69 offline plugin example with a manifest and the full HTML argument in its regression test. The combined examples type-check.
+
+The editor will support a deliberately small TypeScript surface compiled to data, with line numbers and instruction limits. Code stays in the project, inspector values in the regular component and prefab system. A new source version needs approval before running. The acceptance scene will be an editable gate prefab and an instance, with a key to pick up.
+
+## Job 10 · finished · feat/studio-motion
+
+**Ready for review on RC69.** Base 5effced2 with 4957f608 merged. Code through 42d4dc70, guide at 1c004d2c. [Walkthrough](studio-motion.md) · [graph](studio-proof/motion-desktop-graph.png) · [landscape](studio-proof/motion-phone-landscape.png) · [new model](studio-proof/motion-phone-review.png) · [published desktop](studio-proof/motion-desktop-published.png) · [published phone](studio-proof/motion-phone-published.png).
+
+- From an empty project choose **Edit in Studio → ＋ → Park walk**. The scene, bench prefab, placed override, setup, model and motion graph are ordinary editable project items. Choose **Walk and sit** in the picker to edit the graph. Play, walk to the seat, get up, stop and drop the wider GLB on Park bench. On touch use **Assets → Park bench → Replace file**. Play again, then publish from the project page.
+- Model review compares previews and local positions, separates matches, estimates and questions, and preserves settings on missing parts. The two Blender files deliberately move the seat origin by 15 cm, rename its plank and change geometry. One undo restores the GLB and setup together. Tests check conflicting slats, stale reviews, settings, prefab and override, world seat position and the baked output.
+- The character uses the engine animator and a skinned humanoid. Preview can isolate a link and scrub in fixed ticks without changing game priority. Edit states, numeric blends, layers, conditions and parameters. Import named humanoid clips from GLB or BVH. Check the graph for unreachable states or missing clips. The same walker runs in Play and in the published game.
+- Choices and limits. The first character takes input. Seat approach assumes clear space and uses the point named `seat`, local +Z out. The supplied body and seat timing target a fixed bench. It does not pathfind around obstacles or fit arbitrary bodies. Model settings use local numeric coordinates. Imported motions use the Studio rig. The graph viewport uses WebGL, while the tested game and workspace used software WebGPU. The browser tests emulate touch and measure no device budget. No physical phone or discrete GPU was used.
+
+**Local results.** Typecheck, library build, package, site, Studio build, Learn and all 19 `test:studio*` scripts passed. The full suite passed 4,275 tests in 454 files with one existing skip in `tests/tethered/map.test.ts`. Learn checked 2,716 supported entries, executed 1,553 typed examples and indexed 3,525 exports. Both the development and production-preview motion checks passed, including the phone playback interrupted in the earlier run. Desktop 1220 × 790 and touch 390 × 750 each published a 1,994,131-byte single-file game identical to the CLI output for that same project. The landscape layout was checked at 750 × 390. All proof images reviewed locally.
+
+**Suggested release text** — Studio now edits character motion graphs, previews transitions and fits imported clips. Replace a model with a side-by-side review and keep its points, materials and prefab placements. Try Park walk, change the bench and publish a playable scene.
+
+## Job 10 · verifying · feat/studio-motion
+
+[Walkthrough](studio-motion.md) · [graph](studio-proof/motion-desktop-graph.png) · [landscape](studio-proof/motion-phone-landscape.png) · [reimport](studio-proof/motion-phone-review.png) · [new seat in Play](studio-proof/motion-phone-wide.png).
+
+Through 1c004d2c. Studio edits points and parts, reviews a GLB replacement in one undo step, edits and previews graphs and retargets clips. Park walk builds a scene with a separate prefab and an override. The same animation runs in Play and the single-file game. Local typecheck, build, package, site and eight motion tests passed. Desktop and touch Play both sat on the wider bench. For each project the browser and CLI produced matching 1,994,131-byte files. The browser process stopped with signal 15 during the final phone run. I am repeating the standalone check and running all the Studio scripts and the full suite. No device performance claim.
+
+## Job 10 · starting · feat/studio-motion
+
+Base 5effced2 with 4957f608 merged. RC69 has its own finish crossing fix that also handles rotation. Kept that implementation and both regression sets. The earlier branches stay unchanged.
+
+I will use model setups keyed by source asset, with a dry run for each replacement and one checked commit after review. Old models get a setup at that point. A motion document will drive the preview, a component scene in Play and the published game through the same animation code. Start with a small editable walking scene and a seat point on a replaceable bench, plus tools to build another graph, set conditions, preview a transition and bring in clips. The report here will include local checks, limits and phone and desktop views.
+
 ## Job 9 · finished · feat/learning
 
 **Land after 5e8ed6d5.** [Reference guide](learning.md) · [tutorial](first-release.md) · [desktop](studio-proof/learn-desktop.png) · [phone search](studio-proof/learn-results.png) · [entry](studio-proof/learn-detail.png) · [game](studio-proof/learn-trail.png).

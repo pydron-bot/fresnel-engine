@@ -86,6 +86,7 @@
     "test:studio-shell-files": "node scripts/studio-shell-files.mjs",
     "test:studio-ui": "node scripts/studio-ui-smoke.mjs",
     "test:studio-components": "node scripts/studio-components-smoke.mjs && node scripts/studio-prefabs-smoke.mjs",
+    "test:studio-motion": "node scripts/build-studio-cli.mjs && node scripts/studio-motion-smoke.mjs",
     "test:studio-teamwork": "node scripts/build-studio-cli.mjs && node scripts/studio-team-smoke.mjs",
     "test:studio-missions": "node scripts/build-studio-cli.mjs && node scripts/studio-mission-smoke.mjs",
     "test:studio-export": "node scripts/build-studio-cli.mjs && node scripts/studio-export-smoke.mjs",
