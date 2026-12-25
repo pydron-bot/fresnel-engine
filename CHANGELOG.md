@@ -1,5 +1,18 @@
 # Changelog
 
+## 9.0.0-rc.74
+
+### Curbside 0.102.1: neon in wet streets
+
+- Neon streaks in the City's wet streets, and soft shadows under people in four towns, lay under the paving since its roads began to write depth on December 24. They lie above it again.
+- High and Ultra gave the streaks no wetness, so they had 1/22 of a phone's light in full rain. All levels use the street's wetness now.
+- Ultra's haze is off, and High and Ultra no longer build screen-space reflections, which had no surface to show in.
+- What richer pictures Curbside gets on stronger machines, and in what order: [the plan](docs/roadmap/curbside-richer.md).
+
+### Lights and shadows on the road
+
+- `NeonReflect.update` takes `near`, which smooths the grain and dims the light close to the camera. `CharacterBatch` takes `shadowLift`, the height of the soft shadows under people. Both are off by default.
+
 ## 9.0.0-rc.73
 
 ### Curbside 0.102.0: out on the water

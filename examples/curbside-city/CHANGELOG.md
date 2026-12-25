@@ -1,5 +1,13 @@
 # Curbside
 
+## [0.102.1] - 2026-12-25 — Neon in wet streets
+
+**Neon in wet streets.** In the City at night, signs shine in the wet road again. Since December 24 the paving had covered their light. High and Ultra now show it as strongly as a phone does.
+
+**People stand on their shadows again** in the City, Low Key, Test Lake and Port Sterling, for the same reason.
+
+**Ultra** is clear by day: a grey haze that nobody planned is gone. High and Ultra no longer prepare reflections that had nothing to show.
+
 ## [0.102.0] - 2026-12-25 — Out on the water
 
 **Boats.** The coasts of Low Key, Palmera, Port Sterling, Test Lake and the City have boats to take: Rescue Seven from Storm Rescue, a speedboat, a jet ski, a fishing boat and the police launch. Climb aboard from a pier or out of the water, throw the crew off, and steer like a car. Race round the buoys or bring people ashore. Boats ride the waves, can be wrecked, and are still there when you come back. Jump off and yours stops nearby.
