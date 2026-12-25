@@ -192,6 +192,8 @@ woods.update(camera, options);
   required. `gameBudget: true` and a `lodBias` below 1 keep a phone inside its triangles; `impostors: false` drops the
   far trees altogether.
 - Texture size is the memory knob: `buildBiomeTextureLibrary(128, 128)` for a phone.
+- A pine's needles always lie along a branch that is drawn, at every level of detail, and one wind moves the whole tree:
+  trunk, then boughs, with their needles on them. `wind.setDirection(x, z)` says which way.
 - `update` sorts every tree, so a game with a slow camera can call it a few times a second.
 - Try every option live in the [foliage page](../examples/features/hyper-foliage/main.ts).
 

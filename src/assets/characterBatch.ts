@@ -1304,6 +1304,19 @@ export class CharacterModel {
     return true;
   }
 
+  /**
+   * A bone's world matrix as it was last drawn, into `out`; false until the body has loaded or if it has no such bone.
+   * Where a movement that takes over from the clips begins (`HumanoidPuppet.read`).
+   */
+  boneMatrix(name: string, out: THREE.Matrix4): boolean {
+    const bone = this.rig?.name === name ? this.rig : this.rig?.getObjectByName(name);
+    if (!bone) return false;
+    this.root.updateWorldMatrix(true, false);
+    this.body.updateMatrix();
+    out.multiplyMatrices(this.root.matrixWorld, this.body.matrix).multiply(bone.matrixWorld);
+    return true;
+  }
+
   /** Following a rig (`followRig`) now. */
   get following(): boolean {
     return this.follow !== null;

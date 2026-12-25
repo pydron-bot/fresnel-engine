@@ -174,6 +174,11 @@ export function shelterAt(x: number, z: number): number {
 export const START: Placed = { x: 20, z: 178, yaw: 0 };
 /** Where survivors step ashore: alongside the end of the jetty. */
 export const JETTY = { x: 30, z0: 140, z1: 200, deck: 1.55 };
+/** The planks' half width, and the steps up from a boat: each at the edge, `side` +1 facing east. Clear of tyres and lamps. */
+export const JETTY_HALF = 1.75;
+export const LANDINGS: readonly (Spot & { side: 1 | -1 })[] = [
+  { x: JETTY.x - JETTY_HALF, z: 182, side: -1 }, { x: JETTY.x - JETTY_HALF, z: 194, side: -1 }, { x: JETTY.x + JETTY_HALF, z: 194, side: 1 },
+];
 /** The walk down from the quay to the jetty. */
 export const GANGWAY = { x: 30, z0: 145.6, z1: 152.2 };
 export const DROP_OFF: Spot = { x: 23, z: 190 };
