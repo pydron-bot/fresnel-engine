@@ -22,7 +22,7 @@ export function checkpoint(data: MissionGame, car: boolean): { save?: string; st
   }
 }
 const css = `
-#mission{position:absolute;inset:0;pointer-events:none;display:flex;justify-content:center;align-items:end;padding:12px max(12px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+#mission{position:absolute;inset:0;pointer-events:none;display:flex;justify-content:center;align-items:end;padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
 #mission section{background:#0e2033ed;box-shadow:0 5px 26px #0003;border-radius:20px;border:1px solid #ffffff35;padding:13px;display:flex;align-items:center;gap:10px;max-width:34rem;overflow-wrap:anywhere}
 #mission section>*{min-width:0}
 #mission strong{color:var(--accent);display:block;font-size:.9em}
@@ -30,6 +30,7 @@ const css = `
 #mission button{padding:7px 14px;flex:none;pointer-events:auto}
 #mission button:active{background:var(--accent);color:#101c29}
 #mission[data-mode=play]{bottom:calc(max(12px,env(safe-area-inset-bottom)) + clamp(50px,15vh,78px) + 8px);padding-bottom:0}
+@media(orientation:landscape) and (max-height:500px){#mission[data-mode=play]{bottom:0;align-items:start}}
 #mission[data-mode=play] section{font-size:.88rem;padding:6px 7px 6px 14px}
 #mission[data-mode=play] strong{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 #mission[data-mode=story] section,#mission[data-mode=paused] section{pointer-events:auto;flex-direction:column;align-items:stretch;max-height:100%;overflow:auto;touch-action:pan-y;line-height:1.45}
@@ -94,6 +95,8 @@ export function createMission(
   const away = () => {
     if (document.visibilityState === 'hidden' && session.mode === 'play') store();
   };
+  // Its line grows and shrinks with the objective, and the scene's displays make room for it.
+  const fit = new ResizeObserver(() => host.controls(root.dataset.mode !== 'play'));
   function toggle() {
     ownPause = !ownPause;
     host.pause(ownPause);
@@ -193,6 +196,7 @@ export function createMission(
       scene.add(ring);
       ring.visible = false;
       document.body.append(root);
+      fit.observe(panel);
       document.addEventListener('visibilitychange', away);
       root.dataset.cast = String(session.cast.length);
       audio.unlock();
@@ -266,6 +270,7 @@ export function createMission(
     },
     dispose() {
       document.removeEventListener('visibilitychange', away);
+      fit.disconnect();
       stage?.dispose();
       audio.dispose();
       ring.removeFromParent();

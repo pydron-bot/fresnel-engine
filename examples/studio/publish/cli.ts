@@ -13,7 +13,9 @@ import { prepareGame, extensionPreset } from './game';
 import { buildSite, presets } from './site';
 
 async function source(path: string) {
-  const info = await lstat(path);
+  const info = await lstat(path).catch(() => {
+    throw Error('There is no project at “' + path + '”.');
+  });
   if (info.isFile()) {
     if (info.size > PROJECT_LIMITS.totalBytes) throw Error('Choose a project archive smaller than 1 GB.');
     return readProjectArchive(new Blob([new Uint8Array(await readFile(path))]));

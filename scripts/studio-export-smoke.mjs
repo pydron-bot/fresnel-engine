@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer as staticServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -83,6 +83,8 @@ try {
       cwd: work,
       stdio: 'inherit',
     });
+  const missing = spawnSync(process.execPath, [cli, 'export', 'nothing.zip'], { cwd: work, encoding: 'utf8' });
+  assert.deepEqual([missing.status, missing.stderr.trim()], [1, 'There is no project at “nothing.zip”.']);
   // One of the names tries to leave its place in the page, in a file name and in the manifest.
   for (const [key, preset, label, name] of [
     ['drive', 'web', 'Web page', 'Sunrise'],

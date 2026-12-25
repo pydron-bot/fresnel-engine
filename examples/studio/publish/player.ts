@@ -101,7 +101,11 @@ async function boot() {
   function controls() {
     hud.hidden = blocked;
     pad.hidden = blocked || menu || !playing;
-    hud.style.bottom = pad.hidden ? '0' : Math.ceil(innerHeight - pad.getBoundingClientRect().top + 6) + 'px';
+    // The scene's own displays stay above the controls, and above a mission's line where that is at the bottom.
+    let top = pad.hidden ? innerHeight : pad.getBoundingClientRect().top;
+    const line = document.querySelector('#mission[data-mode=play] section')?.getBoundingClientRect();
+    if (line?.height && line.top > innerHeight / 2) top = Math.min(top, line.top);
+    hud.style.bottom = top < innerHeight ? Math.ceil(innerHeight - top + 6) + 'px' : '0';
   }
   window.addEventListener('resize', controls);
   function end(message: string) {

@@ -102,7 +102,7 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
       used.push({ name: record.path, bytes: new TextEncoder().encode(text).length });
       for (const found of findProjectRefs(data)) if (!pending.has(found.ref)) pending.set(found.ref, id);
     } catch (e) {
-      throw new PublishError('Check “' + record.name + '”. ' + (e as Error).message, id);
+      throw new PublishError('Check “' + record.name + '”. ' + (e as Error).message, m.documents[id] ? id : from);
     }
   }
   const overrides = new Map<string, unknown>();

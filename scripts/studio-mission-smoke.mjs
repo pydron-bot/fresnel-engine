@@ -179,25 +179,23 @@ try {
   await other.goto(pathToFileURL(join(work, 'changed.html')).href + '?backend=webgl');
   await other.getByText('has changed since your checkpoint').waitFor();
   assert.equal(await other.getByRole('button', { name: 'Resume checkpoint' }).count(), 0);
-  const press = async (n) => {
-    await other.evaluate((n) => (pad.buttons[n].pressed = true), n);
-    await other.waitForTimeout(120);
-    await other.evaluate((n) => (pad.buttons[n].pressed = false), n);
-    await other.waitForTimeout(120);
+  // A pad is asked once a frame, and the first frames compile shaders: hold each button until the game has answered.
+  const press = async (n, answer) => {
+    await other.evaluate((n) => (window.pad.buttons[n].pressed = true), n);
+    await answer.waitFor();
+    await other.evaluate((n) => (window.pad.buttons[n].pressed = false), n);
+    await other.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   };
-  await press(0); // Play
-  await other.locator('#mission[data-mode=intro]').waitFor();
-  await press(13);
-  await press(0); // Skip
-  await other.locator('#mission[data-mode=story]').waitFor();
-  await press(13);
-  await press(13);
-  await press(0); // The second reply
-  await other.locator('#mission[data-goal="1"]').waitFor();
-  await press(9);
-  await other.locator('#mission[data-mode=paused]').waitFor();
-  await press(1);
-  await other.locator('#mission[data-mode=play]').waitFor();
+  const at = (state) => other.locator('#mission' + state);
+  const on = (name) => other.locator('#mission button:focus', { hasText: name });
+  await press(0, at('[data-mode=intro]')); // Play
+  await press(13, on('Skip'));
+  await press(0, at('[data-mode=story]'));
+  await press(13, on('Get directions'));
+  await press(13, on('Straight to the relay'));
+  await press(0, at('[data-goal="1"]'));
+  await press(9, at('[data-mode=paused]'));
+  await press(1, at('[data-mode=play]'));
   await other.close();
   await page.reload();
   await page.getByText('has changed since your checkpoint').waitFor();
@@ -238,7 +236,22 @@ try {
   await driveAct('Settings');
   await driveAct('Resume');
   assert.ok(await previewFrame.locator('canvas').evaluate((c) => c === document.activeElement));
-  await shot('drive');
+  // The scene's displays, the mission's line and the controls each have their own place, whichever way the phone is held.
+  for (const [name, width, height] of [['drive-sideways', 760, 390], ['drive', 390, 760]]) {
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(400);
+    await shot(name);
+    const boxes = await previewFrame.locator('#hud [data-widget], #mission section, #pad button').evaluateAll((all) =>
+      all.filter((el) => el.checkVisibility()).map((el) => {
+        const { left, top, right, bottom } = el.getBoundingClientRect();
+        return { is: el.dataset.widget ?? (el.getAttribute('aria-label') || 'line'), left, top, right, bottom };
+      }),
+    );
+    assert.ok(boxes.some((b) => b.is === 'line') && boxes.some((b) => b.is === 'speed') && boxes.length >= 8, JSON.stringify(boxes));
+    for (const a of boxes)
+      for (const b of boxes)
+        if (a !== b) assert.ok(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top, name + ': ' + a.is + ' covers ' + b.is);
+  }
   await page.keyboard.down('w');
   await previewFrame.getByText('COMPLETE · +250', { exact: true }).waitFor();
   await page.keyboard.up('w');
