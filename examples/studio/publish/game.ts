@@ -21,7 +21,12 @@ import { studioTypes } from '../project/components';
 import { nodes, spec, type Layout } from '../shell/document';
 import { entityLayout } from '../shell/entityLayout';
 
+import { checkRoute, missionKind, type MissionFile } from '../mission/document';
+import type { MissionGame } from '../mission/session';
+import { unpackCampaign } from '../../../src/experimental/projectPack';
+
 export interface Game {
+  mission?: MissionGame;
   name: string;
   layout: Layout;
   hud?: HudDocument;
@@ -37,17 +42,22 @@ export class PublishError extends Error {
     super(message);
   }
 }
-export const playable = ['scene', 'world', 'entities'];
-const kinds = new ProjectKinds().with(hudKind);
+export const playable = ['scene', 'world', 'entities', missionKind.kind];
+const kinds = new ProjectKinds().with(hudKind, missionKind);
 
 /** Traverse a single immutable snapshot. Resolve instances once, leaving no editor or history data in the game. */
 export async function prepareGame(source: ProjectContents, types: ComponentTypes = studioTypes) {
   const { manifest: m } = source;
   const start = parseProjectRef(m.entry);
   if (!start || !playable.includes(start.kind))
-    throw new PublishError('Choose a scene, world or component scene as the start of the game.', start?.id);
+    throw new PublishError(
+      'Choose a scene, world, mission or component scene as the start of the game.',
+      start?.id,
+    );
   const pending = new Map<ProjectRef, string | undefined>([[m.entry!, undefined]]);
   const documents = new Map<string, unknown>();
+  const recordings = new Map<ProjectRef, { name: string; data: ArrayBuffer }>();
+  const hashes = new Map<string, string>();
   const entities = new Map<string, EntitiesDocument>();
   const models: Game['models'] = Object.create(null);
   const used: { name: string; bytes: number }[] = [];
@@ -63,11 +73,13 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
       );
     }
     try {
-      if (kind === 'model') {
+      hashes.set(ref, record.hash);
+      if (kind === 'model' || kind === 'audio') {
         const data = await source.asset(id);
-        if ((await sha256Hex(data)) !== record.hash) throw Error('The model changed. Check it and try again.');
+        if ((await sha256Hex(data)) !== record.hash) throw Error('The asset changed. Check it and try again.');
         kinds.assets.get(kind)!.check!(data);
-        models[ref] = { name: record.name, bytes: encodeAsset(data) };
+        if (kind === 'audio') recordings.set(ref, { name: record.name, data });
+        else models[ref] = { name: record.name, bytes: encodeAsset(data) };
         used.push({ name: record.path, bytes: data.byteLength });
         continue;
       }
@@ -76,7 +88,7 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
       const data = JSON.parse(text);
       if (kind === 'entities') entities.set(id, readEntities(data, types));
       else {
-        if (!['scene', 'world', 'music', 'hud'].includes(kind))
+        if (!['scene', 'world', 'music', 'hud', missionKind.kind].includes(kind))
           throw Error('This file needs its own game player.');
         kinds.documents.get(kind)!.check(data);
       }
@@ -89,6 +101,7 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
   }
   const overrides = new Map<string, unknown>();
   let layout: Layout;
+  const file = start.kind === missionKind.kind ? (documents.get(m.entry!) as MissionFile) : undefined;
   if (start.kind === 'entities') {
     const resolved = new EntityResolver((id) => entities.get(id), types).resolve(start.id);
     const problem = resolved.issues[0];
@@ -109,7 +122,7 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
         for (const [name, data] of Object.entries(entity.components))
           if (name.includes('/') && !overrides.has(name)) overrides.set(name, data);
     layout = entityLayout(resolved);
-  } else layout = documents.get(projectRef(start.kind, start.id)) as Layout;
+  } else layout = documents.get(file?.scene ?? projectRef(start.kind, start.id)) as Layout;
   try {
     for (const item of nodes(layout)) if (item.drive) spec(item.drive);
     if (layout.hud && parseProjectRef(layout.hud)?.kind !== 'hud') throw Error('Choose a valid interface.');
@@ -130,11 +143,27 @@ export async function prepareGame(source: ProjectContents, types: ComponentTypes
     game.music = resolveMusic(layout.music);
     delete layout.music;
   }
+  if (file && !('tiles' in layout)) {
+    try {
+      const {
+        missions: [mission],
+      } = await unpackCampaign(file.script, {
+        document: async (ref) => documents.get(ref),
+        asset: async (ref) => recordings.get(ref)!,
+      });
+      checkRoute(mission, layout);
+      const revision = await hashText(canonicalJson([m.id, m.entry, Object.fromEntries(hashes)]));
+      game.mission = { revision, mission, mix: file.mix };
+    } catch (e) {
+      throw new PublishError((e as Error).message, start.id);
+    }
+  }
   delete layout.hud;
   // Stored project text and hand-edited folder JSON may use different key order or whitespace.
   const json = JSON.stringify(JSON.parse(canonicalJson(game))).replaceAll('<', '\\u003c');
   return {
     json,
+    hasMission: !!game.mission,
     used,
     overrides,
     skipped: Object.keys(m.documents).length + Object.keys(m.assets).length - used.length,
