@@ -1,11 +1,13 @@
+import { readFileSync } from 'node:fs';
 import { Object3D } from 'three';
-import { onDeck, tick } from '../examples/studio/behavior/runtime';
+import { SceneRuntime } from '../src/experimental/runtime';
+import { onDeck, playBehaviors, tick } from '../examples/studio/behavior/runtime';
 import { liftRide, liftSource } from '../examples/studio/behavior/lift';
 import { prepareGame } from '../examples/studio/publish/game';
 import { studioTypes } from '../examples/studio/project/components';
 import type { Item } from '../examples/studio/shell/document';
 import { EntityEditor } from 'fresnel-engine/experimental';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import {
   MemoryProjectBackend,
   readProjectArchive,
@@ -109,4 +111,59 @@ it('exports a lift with adjustable speed and height and preserves the script thr
   await p.undo();
   expect((await getDeck()).behavior!.values).toEqual({});
   expect((await p.read<{ source: string }>(ride.script)).source).toBe(liftSource);
+});
+
+it('carries the simulated player, releases them over the edge and returns to ground', async () => {
+  const p = await project();
+  const editor = new EntityEditor(p, studioTypes);
+  await editor.edit('Lift', async (edit) => {
+    await liftRide(edit);
+  });
+  const { layout } = JSON.parse((await prepareGame(p.contents())).json);
+  const sim = new SceneRuntime(layout);
+  const deck = new Object3D();
+  const item: Item = layout.nodes.find((n: Item) => n.behavior);
+  deck.position.fromArray(item.position);
+  const initial = deck.position.y;
+  const log = vi.fn();
+  vi.stubGlobal('document', {
+    createElement: () => ({ style: {}, setAttribute() {}, remove() {} }),
+    getElementById: () => null,
+    body: { append() {} },
+  });
+  try {
+    const runtime = playBehaviors([item], () => deck, sim.collision, log)!;
+    const walk = (steps: number) => {
+      for (let i = 0; i < steps; i++) {
+        sim.step();
+        runtime.step(sim.player, sim.player);
+      }
+    };
+    walk(60);
+    expect(deck.position.y).toBe(initial);
+    sim.keys.add('KeyW');
+    walk(75);
+    sim.keys.clear();
+    walk(125);
+    expect(deck.position.y).toBeCloseTo(initial + 3);
+    expect(sim.player.y).toBeCloseTo(deck.position.y + 0.18);
+    sim.keys.add('KeyD');
+    walk(60);
+    sim.keys.clear();
+    walk(145);
+    expect(sim.player.y).toBeCloseTo(-0.5);
+    expect(deck.position.y).toBeCloseTo(initial);
+    expect(log).not.toHaveBeenCalled();
+    runtime.dispose();
+  } finally {
+    sim.dispose();
+    vi.unstubAllGlobals();
+  }
+});
+
+it('checks the lift and gate examples in the guide with the same compiler as Play', () => {
+  const guide = readFileSync('docs/roadmap/studio-behaviors.md', 'utf8');
+  const examples = Array.from(guide.matchAll(/```ts\n([\s\S]*?)```/g), (match) => match[1]);
+  expect(examples.length).toBeGreaterThanOrEqual(2);
+  for (const source of examples) expect(compile(source).code.length).toBeGreaterThan(0);
 });
