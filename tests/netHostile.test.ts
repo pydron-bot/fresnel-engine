@@ -367,6 +367,30 @@ describe('the game around it', () => {
     s.run(30);
     expect(p.world.getComponent(p.client.entity!, Car)!.name).toBe('next');
   });
+  it('a move or a step may take others out of the game, in the middle of a tick', () => {
+    let kick = 0, asked = 0;
+    const s: Session = new Session({
+      move: (w, e, i, dt) => {
+        if (kick) s.server.kick(kick);
+        kick = 0;
+        move(w, e, i, dt);
+      },
+      interest: (p) => {
+        if (p.entity !== null) s.world.getComponent(p.entity, Car)!.speed += 0;
+        else asked++;
+        return 1;
+      },
+    });
+    const [a, b, c] = [s.join(), s.join(), s.join()];
+    s.run(30);
+    kick = 2;
+    s.run(5);
+    expect([a, b, c].map((p) => p.client.state)).toEqual(['playing', 'refused', 'playing']);
+    s.server.update(() => s.world.destroyEntity([...s.server.playing][1].entity!));
+    s.run(10);
+    expect(asked).toBeGreaterThan(0);
+    expect([a, b, c].map((p) => p.client.entity !== null)).toEqual([true, false, false]);
+  });
   it('options that make no sense say so', () => {
     for (const o of [{ tickRate: 0 }, { tickRate: 62.5 }, { sendEvery: 0 }, { maxBytes: NaN }]) expect(() => new Session(o)).toThrow('whole number');
   });

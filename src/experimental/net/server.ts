@@ -313,6 +313,10 @@ export class ReplicationServer<Input = any> {
     if (!this.players.delete(p.id)) return;
     if (!this.o.leave?.(p)) this.takeOut(p);
   }
+  /** Nobody steers what is no longer there. */
+  private letGo(p: Player): void {
+    if (p.entity !== null && !this.o.world.hasEntity(p.entity)) p.entity = null;
+  }
   private takeOut(p: Player): void {
     if (p.entity === null) return;
     this.remove(p.entity);
@@ -343,11 +347,14 @@ export class ReplicationServer<Input = any> {
       }
     }
     for (const p of [...this.players.values()]) {
-      if (p.entity !== null && !this.o.world.hasEntity(p.entity)) p.entity = null;
+      // Somebody's move may have cost somebody else their entity, or their place.
+      if (!this.players.has(p.id)) continue;
+      this.letGo(p);
       if (!p.line && (!p.met || this.tick - p.gone > (this.o.keepFor ?? 30) * this.tickRate)) this.end(p);
       else this.play(p, dt);
     }
     step?.(dt);
+    for (const p of this.players.values()) this.letGo(p);
     // Players are told by turns, so that no tick has all the work. Nobody's turn, and no shot that may ask: no need to look.
     const turn = [...this.players.values()].filter((p) => p.line && (this.tick + p.id) % (this.o.sendEvery ?? 3) === 0);
     if (turn.length || this.rewinds) for (const e of this.entries.values()) {
