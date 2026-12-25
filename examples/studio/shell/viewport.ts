@@ -471,7 +471,7 @@ export async function viewport(
         }
         else {
           tick();
-          behaviors?.step(drive?.state ?? actors?.body ?? play!.sim.player);
+          behaviors?.step(drive?.state ?? actors?.body ?? play!.sim.player, !drive && !actors ? play?.sim.player : undefined);
           if (waitingForWalk && ['KeyW', 'KeyA', 'KeyS', 'KeyD'].some((code) => keys.has(code))) waitingForWalk = false;
           if (!waitingForWalk) elapsed += 1 / 60;
         }

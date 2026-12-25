@@ -851,12 +851,14 @@ async function boot() {
       { label: 'HUD & menu', value: 'hud', note: 'Race display and settings' },
       { label: 'Blank interface', value: 'blank' },
       { label: 'Fleet workshop', value: 'fleet', note: 'Shared vehicle and police variant' },
+      { label: 'Lift ride', value: 'lift', note: 'Step on a platform and edit its script' },
       { label: 'Key walk', value:'keygate',note:'A gate prefab, a key and editable TypeScript' },
       { label: 'TypeScript behavior', value:'behavior',note:'Write a component in the project' },
       { label: 'Motion graph', value: 'motion', note: 'States, blends and imported clips' },
       { label: 'Component scene', value: 'entities' },
     ]);
     if (kind === 'motion') return run(async () => (await import('../motion/editor')).editMotion(p));
+    if (kind === 'lift') return components.lift();
     if(kind==='keygate')return components.gate();
     if(kind==='behavior')return run(async()=>(await import('../behavior/editor')).editBehavior(p));
     if (kind === 'park') return components.park();

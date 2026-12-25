@@ -46,6 +46,7 @@ export type Binding = {
 export const bucket = (v: Value) =>
   typeof v === 'number' ? 'numbers' : typeof v === 'boolean' ? 'flags' : 'words';
 export const api = [
+  ['standing', 'Are the walking player’s feet on top of this level block?'],
   ['distance', 'Distance from this object to the player, in metres'],
   ['dt', 'Seconds since the last step'],
   ['time', 'Seconds since Play started'],

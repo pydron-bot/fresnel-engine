@@ -128,6 +128,13 @@ export class Components {
   private edit(title: string, change: (d: EntitiesEdit, t: Target) => void | Promise<void>, id = this.id) {
     this.step(title, (edit, target) => change(edit.open(id), target));
   }
+  lift() {
+    this.step('Create lift ride', async (edit, target) => {
+      const sample = await (await import('../behavior/lift')).liftRide(edit);
+      target.document = sample.scene;
+      target.select = sample.deck;
+    });
+  }
   gate(){
     this.step('Create key walk',async(edit,target)=>{
       const sample=await (await import('../behavior/sample')).keyGate(edit);

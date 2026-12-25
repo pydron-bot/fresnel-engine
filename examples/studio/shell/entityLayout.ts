@@ -46,7 +46,9 @@ export function entityLayout(resolved: ResolvedEntities, graphs?: ReadonlyMap<st
     nodes.push(root);
     const paint = String(c.paint?.color ?? '#a4b5c6');
     const parts: Item[] = [];
-    if (c.behavior?.barrier && c.block)root.barrier=c.block.size as Triple;
+    if (c.behavior?.barrier && c.block) root.barrier = c.block.size as Triple;
+    else if (c.behavior && c.block && parent === null && !angle('pitch') && !angle('roll'))
+      root.platform = c.block.size as Triple;
     if (c.pickup) root.pickup={key:String(c.pickup.key),radius:Number(c.pickup.radius)};
     if (c.walker?.graph) root.person = graphs?.get(String(c.walker.graph)) as Item['person'];
     if (c.prop?.model) {
