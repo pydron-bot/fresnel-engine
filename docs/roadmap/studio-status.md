@@ -1,5 +1,9 @@
 # Studio work log
 
+## Job 12 · starting · feat/studio-stories
+
+Starting at the Job 11 push 8561f59d. I will keep one setting per story so that following a branch can keep the player, camera and actors in place. A story references editable mission documents, chooses the next by a reply, time or reward, and saves the route and active checkpoint in one slot. Scenes, component scenes and tiled worlds will be selectable from Missions. The sample will cross a tile seam and use a graph-driven guide who waits for the player and walks by navigation. I will check both paths and a reload from the published game.
+
 ## Job 11 · checking · feat/studio-behaviors
 
 [Guide and limits](studio-behaviors.md) · [gate prefab](studio-proof/behavior-desktop-override.png) · [type error](studio-proof/behavior-phone-wrong.png) · [loop](studio-proof/behavior-phone-loop.png) · [live code](studio-proof/behavior-phone-code.png) · [published gate](studio-proof/behavior-desktop-published.png).
