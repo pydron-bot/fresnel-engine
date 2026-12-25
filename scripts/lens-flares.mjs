@@ -140,6 +140,7 @@ try {
   const VIEWS = storm ? STORM : what === 'palmera' ? PALMERA : CITY;
   for (const [name, v] of Object.entries(VIEWS)) {
     if (only && !only.includes(name)) continue;
+    await page.evaluate((isStorm) => { if (isStorm) window.stormRescue.game.glare.share = 1; else window.curbsideDemo.flares.strength = 1; }, storm);
     if (storm) await page.evaluate(async (view) => {
       const w = window.__lens, g = window.stormRescue.game, { world, rig } = g, c = rig.camera;
       world.jump({ lightning: 0, ...view.mood });
