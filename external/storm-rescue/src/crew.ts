@@ -25,13 +25,13 @@ export class Crew {
     });
     const { x, z } = L.LIGHT_LANDING;
     this.platform = [stage(x + 2 - L.JETTY_HALF, z + 10.6, -Math.PI / 2, 1.9), stage(x + 2, z + 8, Math.PI, 1.3)];
-    this.gunwale = { frame: new HumanoidFrame(), half: 1.3, floor: -0.6, ground: (gx, gz) => this.deck(gx, gz) };
+    this.gunwale = { frame: new HumanoidFrame(), half: 1.5, floor: -0.6, ground: (gx, gz) => this.deck(gx, gz) };
   }
 
-  /** The Solveig's low side aft, where her crew wait: she lies over on the rock. */
+  /** The Solveig's low side between the net drum and the deckhouse, where her crew wait: she lies over on the rock. */
   private trawl(): void {
     const f = this.gunwale, yaw = L.TRAWLER.yaw;
-    f.frame.set(this.v.set(-2.62, 1.84, -5.4).applyMatrix4(this.wreck), this.q.setFromAxisAngle(UP, yaw - Math.PI / 2));
+    f.frame.set(this.v.set(-2.68, 1.82, -4.1).applyMatrix4(this.wreck), this.q.setFromAxisAngle(UP, yaw - Math.PI / 2));
     f.floor = this.deck(this.v.x + Math.cos(yaw) * 0.3, this.v.z - Math.sin(yaw) * 0.3) - this.v.y;
   }
   /** Straight up from (x, z) to the plane of her deck. */
@@ -65,7 +65,7 @@ export class Crew {
         else if (story.stage === 'adrift') boarding.adrift(p, h.x, h.z);
         else if (story.stage === 'wreck') {
           this.trawl();
-          const at = this.v.set(-0.95 + (i % 2) * 0.7, 1, -6.5 + i * 0.85).applyMatrix4(this.wreck);
+          const at = this.v.set(-1.75 + (i % 2) * 0.45, 1, -3.95 + i * 0.9).applyMatrix4(this.wreck);
           boarding.stand(p, at.x, this.deck(at.x, at.z), at.z, L.TRAWLER.yaw - Math.PI / 2, [this.gunwale]);
         } else if (story.stage === 'edda') boarding.stand(p, L.LIGHT_LANDING.x + 1.4, STAGE, L.LIGHT_LANDING.z + 8.9, -2, this.platform);
         else {
