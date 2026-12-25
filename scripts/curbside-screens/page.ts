@@ -5,7 +5,7 @@
  */
 import page from '../../examples/curbside-city/index.html?raw';
 import * as THREE from 'three';
-import { AreaCardWidget, ScoreHudWidget, SettingsSheet, StampBanner, WantedHudWidget, blockBrowserGestures, createTouchTuning, emptyControlSource, onTap, type NavCommand } from '../../src/index';
+import { AreaCardWidget, ScoreHudWidget, SettingsSheet, StampBanner, WantedHudWidget, blockBrowserGestures, createTouchTuning, emptyControlSource, invalidateSafeInsets, onTap, type NavCommand } from '../../src/index';
 import { ParityModalController, type CurbsideSettings } from '../../examples/curbside-city/parityUi';
 import { ALL_PERKS, SHOP_ITEMS, generateExportList, type PerkId } from '../../examples/curbside-city/economy';
 import { mountCurbsidePad } from '../../examples/curbside-city/controls/curbsidePad';
@@ -275,6 +275,6 @@ function behaviour(): string[] {
 }
 
 const names = Object.keys(SCREENS);
-(window as unknown as { screens: unknown }).screens = { names, behaviour, pad, out, taps, show: (name: string) => { SCREENS[name](); paused = true; }, nav: (cmd: NavCommand) => { nav.push(cmd); front.update(); } };
+(window as unknown as { screens: unknown }).screens = { names, behaviour, pad, out, taps, freshInsets: invalidateSafeInsets, show: (name: string) => { SCREENS[name](); paused = true; }, nav: (cmd: NavCommand) => { nav.push(cmd); front.update(); } };
 loader.hide();
 document.documentElement.dataset.ready = '1';

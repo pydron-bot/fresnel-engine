@@ -99,10 +99,10 @@ function phone() {
   const api = {
     out, pad, el, down, hit, hud,
     touchEvents: true,
-    press(x: number, y: number): Finger {
+    press(x: number, y: number, on = hit(x, y)): Finger {
       let touch = 0;
       while (down.some((d) => d.touch === touch)) touch++; // identifiers are used again
-      const f = { id: nextId++, touch, x, y, on: hit(x, y) };
+      const f = { id: nextId++, touch, x, y, on };
       down.push(f);
       send('pointerdown', f.on, f);
       if (api.touchEvents) send('touchstart', f.on, undefined, true, [f]);
@@ -301,25 +301,64 @@ describe('a release that comes some other way', () => {
   });
 });
 
-it('a stick held while the mode changes is drawn clear of a button the game shows later in that frame', () => {
-  p.pad.setMode('car');
-  const f = p.press(180, 150);
-  const at = () => p.el('stick-base').style.transform;
-  p.pad.setMode('foot');
-  const before = at();
-  p.el('door').box = [150, 120, 60, 60];
-  p.frame();
-  expect(at()).not.toBe(before);
-  const [x, y] = at().match(/-?[\d.]+(?=px)/g)!.map(Number);
-  expect(x <= 150 - 58 || x >= 210 + 58 || y <= 120 - 58 || y >= 180 + 58).toBe(true);
-  p.lift(f);
-  // Let go before the frame: nothing is drawn for a thumb that has gone.
-  const g = p.press(180, 150);
-  p.pad.setMode('car');
-  p.lift(g);
-  const rest = at();
-  p.frame();
-  expect(at()).toBe(rest);
+describe('a control answers where it is touched', () => {
+  const at = (name = 'stick-base') => p.el(name).style.transform.match(/-?[\d.]+(?=px)/g)!.map(Number);
+
+  it.each([['foot', 'left half'], ['car', 'left half']] as const)('the stick comes up under the thumb and at rest, %s, %s', (mode) => {
+    p.pad.setMode(mode);
+    for (let x = 40; x < W / 2; x += 35) {
+      for (let y = 40; y <= H - 36; y += 35) {
+        if (p.hit(x, y) !== p.el('stick-zone')) continue;
+        const f = p.press(x, y);
+        expect(at(), `${x},${y}`).toEqual([x, y]);
+        expect(p.held(), `${x},${y}`).toEqual(["stick-base"]);
+        p.lift(f);
+      }
+    }
+  });
+
+  it('stays under a thumb pushed up over the buttons, and is fainter there', () => {
+    const f = p.press(180, 300);
+    expect(p.el('stick-base').names.has('over')).toBe(false);
+    p.move(f, 180, 130);
+    expect(at()).toEqual([180, 130 + 58]);
+    p.el('door').box = [150, 120, 60, 60];
+    p.pad.setMode('car');
+    p.frame();
+    expect(at()).toEqual([180, 130 + 58]);
+    expect(p.el('stick-base').names.has('over')).toBe(true);
+    p.lift(f);
+    // Let go before the frame: nothing is drawn for a thumb that has gone.
+    const g = p.press(180, 250);
+    p.pad.setMode('foot');
+    p.lift(g);
+    const rest = at();
+    p.frame();
+    expect(at()).toEqual(rest);
+  });
+
+  it.each([false, true])('a pedal answers beside it, to the edges of the glass (left-handed: %s)', (left) => {
+    p.pad.setMode('car');
+    p.pad.setLeftHanded(left);
+    const mirror = (x: number) => (left ? W - x : x);
+    if (left) for (const n of ['pedal-pad', 'pedal-gas', 'pedal-brake', 'pedal-hand']) p.el(n).box[0] = W - p.el(n).box[0] - p.el(n).box[2];
+    const reach = p.el('pedal-pad').box;
+    const tap = (x: number, y: number) => {
+      const own = [...reach];
+      // What the skin's `.pedal-pad::before` adds.
+      p.el('pedal-pad').box = left ? [0, 189, 263, 204] : [589, 189, 263, 204];
+      const on = p.hit(mirror(x), y);
+      p.el('pedal-pad').box = own;
+      const f = p.press(mirror(x), y, on);
+      const got = [p.out.throttle, p.out.held.handbrake];
+      p.lift(f);
+      return got;
+    };
+    expect(tap(744, 330)).toEqual([1, false]);
+    for (const [x, y] of [[800, 330], [820, 340], [848, 320], [848, 390], [744, 388], [780, 390]]) expect(tap(x!, y!), `${x},${y}`).toEqual([1, false]);
+    expect(tap(630, 388)).toEqual([-1, false]);
+    expect(tap(785, 226)).toEqual([0, true]);
+  });
 });
 
 it('a thumb that rests keeps the stick through any number of other touches', () => {

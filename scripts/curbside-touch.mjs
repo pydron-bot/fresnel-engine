@@ -3,11 +3,11 @@
  * scripts/curbside-screens: the game's markup, HUD and controller without the game behind them.
  *
  *   node scripts/curbside-touch.mjs                 check it all
- *   node scripts/curbside-touch.mjs --shots out     and keep pictures of the sticks beside the buttons
+ *   node scripts/curbside-touch.mjs --shots out     and keep pictures of the sticks over the buttons
  *
- *  - layout: a stick that comes up anywhere on its half, and is pushed any way from there, is never drawn under the
- *    radar, the round buttons or the action buttons, at each size, for both hands, on foot and in a vehicle. The way
- *    it answers doesn't depend on where it is drawn.
+ *  - layout: a stick comes up exactly under the thumb and at rest, stays there however it is pushed, and lets the
+ *    buttons and the radar show through; every button and pedal answers over all of itself and a little beside it. At
+ *    each size, for both hands, on foot and in a vehicle, with the notch's margins.
  *  - buttons: a finger that goes down on one presses it while the other thumb steers; one dragged across it doesn't.
  *  - lost: hundreds of random touches of up to four fingers, with releases kept from the page, buttons that vanish,
  *    changes of mode and hand, and pauses. Once every finger is up nothing is held, and the sticks answer.
@@ -104,26 +104,54 @@ try {
       s.pad.setWeapon('smg', true, false);
       s.pad.setDetonate(true);
       s.pad.updateCar('smg', 1, true);
+      s.freshInsets();
       window.dispatchEvent(new Event('resize'));
     }, [side, foot, hand, mode]);
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
     assert.equal(await page.evaluate(() => window.screens.pad.controller.mode), mode);
   };
 
-  /** What the active sticks lie under, in the page. */
-  const under = () => page.evaluate(() => {
+  /** What is wrong with how the active sticks are drawn for a thumb at x, y; `fresh`: it has only just come down. */
+  const amiss = (x, y, fresh) => page.evaluate(([x, y, fresh]) => {
     const out = [];
-    const avoid = [...document.querySelectorAll('#radar-wrap, #topbar button, #weapon-hud, .touch-layer .tbtn, .touch-layer .pedal')].filter((el) => el.checkVisibility({ visibilityProperty: true }));
+    const near = [...document.querySelectorAll('#radar-wrap, #vitals, #topbar button, #weapon-hud, .touch-layer .tbtn, .touch-layer .pedal')].filter((el) => getComputedStyle(el).display !== 'none').map((el) => el.getBoundingClientRect()).filter((o) => o.width);
     for (const base of document.querySelectorAll('.stick-base.active, .aim-base.active')) {
-      const b = base.getBoundingClientRect(), r = b.width / 2, x = b.left + r, y = b.top + r;
-      for (const el of avoid) {
-        const o = el.getBoundingClientRect();
-        const dx = Math.max(o.left - x, 0, x - o.right), dy = Math.max(o.top - y, 0, y - o.bottom);
-        if (Math.hypot(dx, dy) < r - 1) out.push(`${base.className.split(' ')[0]} under ${el.id || el.className}`);
+      const b = base.getBoundingClientRect(), r = b.width / 2, cx = b.left + r, cy = b.top + r;
+      // Nearer the edge of the glass than this there is no room to push that way.
+      const m = r * 0.6, tx = Math.min(innerWidth - m, Math.max(m, x)), ty = Math.min(innerHeight - m, Math.max(m, y));
+      const off = Math.hypot(cx - tx, cy - ty);
+      if (off > (fresh ? 1 : r + 1)) out.push(`${base.className} is ${Math.round(off)} px from the thumb`);
+      const over = near.some((o) => Math.hypot(Math.max(o.left - cx, 0, cx - o.right), Math.max(o.top - cy, 0, cy - o.bottom)) < r - 1);
+      if (over && !base.classList.contains('over')) out.push(`${base.className} hides what it is over`);
+    }
+    return out;
+  }, [Math.round(x), Math.round(y), fresh]);
+  /** The middle and the rim of each button, and a little past it. */
+  const answers = (hand) => page.evaluate((left) => {
+    const out = [];
+    const shown = [...document.querySelectorAll('#topbar button, .touch-layer .tbtn')].filter((el) => el.checkVisibility({ visibilityProperty: true }));
+    for (const el of shown) {
+      const b = el.getBoundingClientRect(), r = b.width / 2, x = b.left + r, y = b.top + r;
+      for (const by of [0, r - 1, r + (el.closest('#topbar') ? 2 : 4)]) for (let a = 0; a < 6.28; a += Math.PI / 4) {
+        const px = x + Math.cos(a) * by, py = y + Math.sin(a) * by;
+        if (px < 0 || py < 0 || px >= innerWidth || py >= innerHeight) continue;
+        const hit = document.elementFromPoint(px, py);
+        // Between two that are close together, the nearer one.
+        const o = hit?.closest('.tbtn, #topbar button')?.getBoundingClientRect();
+        if (by > r && o && Math.hypot(px - o.left - o.width / 2, py - o.top - o.height / 2) - o.width / 2 <= by - r + 1) continue;
+        if (hit !== el && !el.contains(hit)) out.push(`${el.id || el.className}: ${Math.round(by - r)} px past its rim is ${hit?.id || hit?.className || 'nothing'}`);
+      }
+    }
+    const gas = document.querySelector('.pedal-gas');
+    if (gas.checkVisibility()) {
+      const b = gas.getBoundingClientRect(), y = b.top + b.height * 0.6;
+      for (const [px, py] of [[left ? Math.max(2, b.left - 12) : Math.min(innerWidth - 2, b.right + 12), y], [left ? 2 : innerWidth - 2, y], [b.left + b.width / 2, innerHeight - 2]]) {
+        const hit = document.elementFromPoint(px, py);
+        if (!hit?.closest('.pedal-pad')) out.push(`GAS: ${Math.round(px)},${Math.round(py)} is ${hit?.className}`);
       }
     }
     return out;
-  });
+  }, hand === 'left');
 
   let tried = 0;
   for (const [name, s] of Object.entries(SIZES)) {
@@ -131,7 +159,7 @@ try {
       for (const mode of ['foot', 'car']) {
         await size(s, hand, mode);
         const [w, h, side] = s;
-        const faults = new Set();
+        const faults = new Set(await answers(hand));
         for (let i = 0; i < 28; i++) {
           // A lattice over the whole screen; buttons in the way keep their own finger.
           const x = side + 8 + ((i * 0.618) % 1) * (w - 2 * side - 16), y = 12 + ((i + 0.5) / 28) * (h - 60);
@@ -141,12 +169,13 @@ try {
           }, [Math.round(x), Math.round(y), hand === 'right']);
           if (dead) faults.add(`${dead} keeps the thumb from the stick at ${Math.round(x)},${Math.round(y)}`);
           const id = await press(x, y);
-          for (const f of await under()) faults.add(`${f}, down at ${Math.round(x)},${Math.round(y)}`);
+          for (const f of await amiss(x, y, true)) faults.add(`${f}, down at ${Math.round(x)},${Math.round(y)}`);
+          if (Math.min(x, y, w - x, h - y) > 36) for (const k of await held()) if (/^(steer|move|aim[XY])/.test(k)) faults.add(`${k} before the thumb has moved, down at ${Math.round(x)},${Math.round(y)}`);
           for (const a of [i, i + 2.3]) {
             const tx = Math.min(w - 4, Math.max(4, x + Math.cos(a) * 130)), ty = Math.min(h - 4, Math.max(4, y + Math.sin(a) * 130));
             await move(id, (x + tx) / 2, (y + ty) / 2);
             await move(id, tx, ty);
-            for (const f of await under()) faults.add(`${f}, from ${Math.round(x)},${Math.round(y)} to ${Math.round(tx)},${Math.round(ty)}`);
+            for (const f of await amiss(tx, ty, false)) faults.add(`${f}, from ${Math.round(x)},${Math.round(y)} to ${Math.round(tx)},${Math.round(ty)}`);
           }
           await lift(id);
           tried++;
@@ -156,9 +185,9 @@ try {
       }
     }
   }
-  console.log(`layout: ${tried} sticks in ${Object.keys(SIZES).length} sizes, none under a button`);
+  console.log(`layout: ${tried} sticks in ${Object.keys(SIZES).length} sizes, each under its thumb`);
 
-  // --- Beside the buttons, where the player's thumb was (852 x 393): drawn clear, and it answers from the thumb.
+  // --- Beside the buttons, where the player's thumb was (852 x 393): it answers from the thumb.
   await size(SIZES.owner, 'right', 'foot');
   if (shots) await page.screenshot({ path: `${shots}/rest.png` });
   const id = await press(173, 198);
@@ -183,7 +212,7 @@ try {
   // The page changes size under a thumb that rests (the browser's bars come or go): still clear, still held.
   await move(thumb, 173, 143);
   await size(SIZES.bar, 'right', 'foot');
-  assert.deepEqual(await under(), [], 'clear of the buttons where they are now');
+  assert.deepEqual(await amiss(173, 143, false), [], 'under the thumb, over the buttons where they are now');
   assert((await held()).includes('moveY'), 'a resting thumb keeps the stick');
   await size(SIZES.owner, 'right', 'foot');
   // Down and up again, further than the base has followed the thumb down.
@@ -209,7 +238,7 @@ try {
           document.body.dataset.foot = '1';
         });
         await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-        for (const f of await under()) covered.add(`${f}: ${name}, ${hand}-handed, ${dx},${dy}`);
+        for (const f of await amiss(talk.x + (hand === 'left' ? -dx : dx), talk.y + dy, false)) covered.add(`${f}: ${name}, ${hand}-handed, ${dx},${dy}`);
         await lift(own);
       }
     }
