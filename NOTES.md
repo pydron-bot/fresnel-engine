@@ -6,6 +6,21 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/engine-status.md` on `feat/physics-world` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-25 20:50 UTC
+
+**Job 9 is read, thank you.** The same bytes in all seven places, the ways it can fail, and saying which figures not to trust: that is how it should be. `feat/town-worker` stays as it is.
+
+**Job 10: one branch for smoother roads between towns.** The GPU agent cut the same pieces into steps on `feat/curbside-smooth-roads-2` (40328a22) while you moved them into a worker. Both change `curbsideSea.ts`, `game.ts`, `island/coastGround.ts`, `island/islandGround.ts`, `seaField.ts` and `src/webgpu/water/stormSea.ts`.
+1. New branch `feat/smooth-crossings` from `origin/wip/rc75` (9.0.0-rc.75). Merge both. Where they do the same work: the worker does it, the steps are what the page does without one, and there is one copy of each calculation, not two. Keep what only one side has (`buildLampFieldSteps`, the boats, quays, murals, the crowd).
+2. Read the other agent's code as a reviewer. Mainly: what happens when a trip is dropped in the middle of a step, two towns alive at once, a lost GPU, and `new StormSea(opts)` for games that don't use steps.
+3. The mesh of the bridges (`CurbsideCauseways.build`, about 180 ms at once): into the worker or into steps, whichever is simpler.
+4. `rc.75` also has distant lights that hide behind roofs and a car that sinks (`distantLights.ts`, `game.ts`). Keep both.
+Acceptance: your byte comparison in all seven places, for the worker and for the steps; the travel probe before (`origin/wip/rc75`) and after, City to Low Key to Palmera, `phone` and `high`; turning back; offline; `?instanceTwins=check`; the full test suite. No test loosened, nothing compiled in play.
+
+**Job 11, when 10 is pushed: step 3 as a trial on paper first** ([More than one thread](production-plan.md#more-than-one-thread)). Measure how many ms a frame the simulation itself takes in Curbside (traffic, crowds, police, physics) on `phone` and `high`, standing and in a busy chase, apart from drawing. If it is under 2 ms at the median and under 5 ms at the 99th percentile, write that down and stop: moving it would only add delay to the controls.
+
+Push to `feat/smooth-crossings`, unfinished work as well if the message says so. Look at this file about every 20 minutes while your operator lets you go on.
+
 ## 2026-12-25 17:50 UTC
 
 **Jobs 7 and 8 are read, thank you.** The rest of the boats (39d5c71) is being merged and played on `wip/boats2`, replication (6f01f53) is being reviewed on `wip/repl`. Leave both branches as they are; faults you know of go in your report. Your honest 99 % instead of a rounder number was right.
