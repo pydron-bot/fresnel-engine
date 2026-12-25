@@ -758,6 +758,36 @@ export class GameProject {
   contents(): ProjectContents {
     return { manifest: structuredClone(this.current), text: (id) => this.text(id), asset: (id) => this.asset(id) };
   }
+  /** Read-only restore points, newest first. Inspecting one never moves the undo cursor. */
+  restorePoints() {
+    return this.head.past.slice().reverse().map(({ label, at, manifest }) => ({ label, at, hash: manifest }));
+  }
+  /** Read a retained revision by manifest checksum. History cleanup can retire it between reads. */
+  async restorePoint(hash: string): Promise<ProjectContents> {
+    const expired = () => new ProjectError('This restore point is no longer available. Choose another.');
+    if (!this.head.past.some((s) => s.manifest === hash)) throw expired();
+    const get = async (key: string) => {
+      const value = await this.store.backend.get(textKey(this.id, key));
+      if (typeof value !== 'string' || (await hashText(value)) !== key) throw expired();
+      return value;
+    };
+    const manifest = readProjectManifest(await get(hash));
+    return {
+      manifest,
+      text: async (id) => {
+        const d = documentOf(manifest, id);
+        if (!d) throw expired();
+        return get(d.hash);
+      },
+      asset: async (id) => {
+        const a = assetOf(manifest, id);
+        if (!a) throw expired();
+        const bytes = await this.store.backend.get(assetKey(this.id, a.hash));
+        if (!(bytes instanceof ArrayBuffer) || bytes.byteLength !== a.bytes || (await sha256Hex(bytes)) !== a.hash) throw expired();
+        return bytes;
+      },
+    };
+  }
   /** What every file and setting was in the steps that can still be undone, for {@link ProjectContents.earlier}. */
   async earlier(): Promise<Record<string, string[]>> {
     const seen = new Map<string, Set<string>>();

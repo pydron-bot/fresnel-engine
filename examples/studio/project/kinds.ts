@@ -1,4 +1,5 @@
 /** What the two games add to a project: the kinds of document they own, and what they bring themselves. */
+import { libraryKind } from '../team/catalog';
 import { missionKind } from '../mission/document';
 import { studioTypes, studioExtensions } from './components';
 import { entitiesKind, hudKind, ProjectKinds, ProjectStore, type ProjectBackend, type ProjectDocumentKind } from 'fresnel-engine/experimental';
@@ -51,4 +52,4 @@ export const studioStore = (backend: ProjectBackend, ...extensions: ProjectDocum
   });
 
 /** Home, project files and the workspace must agree on every optional editor extension. */
-export const workspaceStore = (backend: ProjectBackend) => studioStore(backend, hudKind, missionKind, entitiesKind(studioTypes), ...studioExtensions.map((e) => e.document));
+export const workspaceStore = (backend: ProjectBackend) => studioStore(backend, hudKind, missionKind, libraryKind, entitiesKind(studioTypes), ...studioExtensions.map((e) => e.document));

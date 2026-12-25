@@ -240,3 +240,11 @@ it('publishes a project that an earlier release saved, once it has a start', asy
   await p.commit('Start', (d) => d.set({ entry: projectRef('curbside-map', of('curbside-map')) }));
   await expect(prepareGame(p.contents())).rejects.toThrow(/Choose a scene/);
 });
+it('counts a fast drive across the gate between frames but misses outside the posts', () => {
+  const gate = { rotation: [0,0,0,1], position: [0, 1, -12], scale: [8, 1, 1] };
+  expect(reached(gate, { x: 0, z: -9 }, { x: 0, z: -17 })).toBe(true);
+  expect(reached(gate, { x: 5, z: -9 }, { x: 5, z: -17 })).toBe(false);
+  expect(reached(gate, { x: 10, z: -9 }, { x: 0, z: -17 })).toBe(false);
+  expect(reached(gate, { x: -5, z: -16 }, { x: 5, z: -8 })).toBe(true);
+  expect(reached(gate, { x: 0, z: -16 }, { x: 0, z: -16 })).toBe(false);
+});
