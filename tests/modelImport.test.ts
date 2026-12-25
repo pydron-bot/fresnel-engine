@@ -337,7 +337,8 @@ describe('building the file a game loads', () => {
     const boxes = (o: Object3D): Box3[] => {
       const out: Box3[] = [];
       o.traverse((m) => { if ((m as Mesh).isMesh) out.push(new Box3().setFromObject(m, true)); });
-      return out.sort((a, b) => a.min.x - b.min.x || a.min.z - b.min.z || a.min.y - b.min.y);
+      const key = (v: Box3): number => Math.round(v.min.x * 100) * 1e6 + Math.round(v.min.z * 100) * 1e3 + Math.round(v.min.y * 100);
+      return out.sort((a, b) => key(a) - key(b));
     };
     const a = boxes(old.scene), b = boxes(gltf.scene);
     expect(b).toHaveLength(a.length);
