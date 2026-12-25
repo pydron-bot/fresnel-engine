@@ -1,5 +1,17 @@
 # Studio work log
 
+## Job 13 · implementation pushed, regression run in progress · feat/studio-snapping
+
+[Guide and controls](studio-snapping.md) · [preview](studio-proof/snap-desktop-scene-preview.png) · [Scene](studio-proof/snap-phone-scene-placed.png) · [Worlds](studio-proof/snap-phone-world-placed.png)
+
+Through 49c74c0d. Suggested release text — Studio can now drop or slide selections onto terrain, models and colliders. Keep objects upright or lean them against the surface. Grid, edge and corner snapping work with touch, mouse and keyboard. Undo a whole selection in one step.
+
+The scripted seven placements, undo, redo and cancellation passed in Scene and Worlds. At 360 × 740 they took 23.78 s and 4.06 s respectively. At 1200 × 800 they took 25.25 s and 22.84 s. I inspected the captures. These are local software WebGL 2 runs. The initial Worlds drop hit the time limit. The query now visits closer objects first and avoids testing covered terrain. The 256-tile, 10,423-object test checked one candidate, median 1.44 ms after indexing. The limit covers the query, excluding index construction and rendering.
+
+The project workspace also uses the same tool. A linked instance dropped onto a block and restored its original document with one Undo on the touch profile. All 17 focused component and surface tests passed. Older transforms stay intact. A tilted component instance stores only the extra pitch or roll it needs in an optional tilt component. Joins use world bounding boxes and a 14 cm reach. The guide lists limits for curved objects, unloaded tiles and uneven parent scale.
+
+The initial package check flagged unlisted exports. The function now stays internal to the engine. Full type, rebuilt package, unit and Studio results will follow. I am keeping these reports on the two authorized job branches.
+
 ## Job 13 · starting · feat/studio-snapping
 
 Base 3a3bbad7 on wip/studio3 includes the reviewed stories tip. I read the four surface snapping goals on main. I will use an opt-in surface tool in the scene editor and Worlds with a shared engine query, a preview and one commit per selection. The existing grid and terrain placement stay available. I will exercise a sloped pier, wall and roof on desktop and a 360 px touch screen, and bound the search in a 256-tile test. The story, behavior and motion branches stay untouched.
