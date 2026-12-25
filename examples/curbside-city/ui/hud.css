@@ -878,6 +878,20 @@ body:is([data-device='touch'], [data-pad='on']) #topbar {
   justify-content: flex-start;
 }
 
+/* The talk button comes and goes: last, so that the pause button stays where it is. */
+body:is([data-device='touch'], [data-pad='on']) #talk-btn {
+  order: 1;
+}
+
+/* Low screens: two by two. In a column they reach down to where the thumb steers. */
+@media (min-aspect-ratio: 1/1) and (max-height: 570px) {
+  body:is([data-device='touch'], [data-pad='on']) #topbar {
+    display: grid;
+    grid-template-columns: 44px 44px;
+    align-content: start;
+  }
+}
+
 body:is([data-device='touch'], [data-pad='on']) :is(#radar-wrap, #vitals) {
   width: 6.4rem;
 }
@@ -950,7 +964,8 @@ body[data-device='touch'] :is(#toast, #scanner-bar, .act-goal) { font-size: var(
   body[data-device='touch'] #scanner-bar { align-self: flex-start; max-width: 13rem; }
   body[data-device='touch'][data-hand='left'] #scanner-bar { align-self: flex-end; }
   /* With larger text there is room for the news or the score, not both. */
-  html[data-text='larger'] body[data-device='touch'] #hud-stage:has(#activity:not([hidden]), .ui-stamp-banner:not([hidden]), #dialogue-bar > *) .hs-score { display: none; }
+  html:is([data-text='large'], [data-text='larger']) body[data-device='touch'] #hud-stage:has(#activity:not([hidden]), #act-prompt:not([hidden]), .ui-stamp-banner:not([hidden]), #dialogue-bar > *) .hs-score { display: none; }
+  html:is([data-text='large'], [data-text='larger']) body[data-device='touch'] #scanner-bar { max-width: 10rem; }
 }
 
 @media (max-width: 22rem) {

@@ -1,4 +1,4 @@
-# TETHER 0.31.3 · Orbital deployment
+# TETHER
 
 [Play Nightfall Array](https://deeek.org/fresnel-engine/tethered/index.html?map=nightfall) · [Standalone installation](https://deeek.org/fresnel-engine/tether/index.html) · [Map designer](https://deeek.org/fresnel-engine/tethered/editor.html)
 
@@ -12,11 +12,15 @@
 
 [0.31.0 · Quick play](tether-quick.md)
 
+[0.32.0 · The Frontier: orders, vehicles, the war](tether-frontier.md)
+
+[What was measured on an NVIDIA Quadro P1000](../benchmarks/HARDWARE_REPORT_QUADRO_P1000.md) · [Log of that work](tether-status.md)
+
 ## Phone display
 
 The default uses WebGPU when available with automatic WebGL 2 fallback. Open **Options → Renderer** to check the active backend or choose a different one. Changing it reloads the game. The arena's shaders are built behind the menu, so the first frame after **Deploy** has its picture ready. On every device the first frames after the menu are read back to check that something shows; iOS also refreshes the drawing buffer first. If the canvas stays blank, the renderer is built again once in the same match, then a notice offers **Refresh view** (try again) and **Reload in WebGL 2** (the phone tier).
 
-If the browser takes the GPU away, the match waits at the pause screen while a new renderer is built, and goes on from the same moment. An online match keeps running meanwhile. A second loss within 2.5 minutes shows a card instead: **Try again**, or **Restart in simple graphics**, which keeps the career and settings but not the match in progress. `npm run test:tether:phone` checks both, with rotation, two thumbs and the background, on Chromium's software GPU.
+If the browser takes the GPU away, the match waits at the pause screen while a new renderer is built, and goes on from the same moment. An online match keeps running meanwhile. A second loss within 2.5 minutes shows a card instead: **Try again**, or **Restart in simple graphics**, which keeps the career and settings but not the match in progress. `npm run test:tether:phone` checks both, with rotation, two thumbs, the background and every order on the tactical map, on Chromium's software GPU.
 
 [Watch Rift Crossing](https://deeek.org/fresnel-engine/tethered/index.html?map=rift&watch&seed=1) · [WebGL 2 compatibility link](https://deeek.org/fresnel-engine/tethered/index.html?map=rift&watch&seed=1&tier=phone&backend=webgl)
 
@@ -26,7 +30,7 @@ If the browser takes the GPU away, the match waits at the pause screen while a n
 2. Select Support, choose Duplex and pick a faction. Deploy. One tap on Fire queues a pair of carbine rounds. The ability button triggers a nearby healing and resupply pulse. The range lets you practise with the arsenal without recording a match.
 3. Drag the left stick to move and the open right side to look. The fire button also supports drag aiming. Options mirrors the controls for left-handed play. Use the pause button to release control. Desktop players can use the keyboard, mouse or a controller. Open Options for bindings.
 4. Follow the arrow to A. Stay inside the 7 m circle with no enemies present. Each second your team holds it earns one point regardless of how many allies stand there. Fractional progress survives contests. After 30 seconds move to B, then C, then back to A. Eliminations clear the site. First to 90 points wins, or the leading team wins at time. A tie is a draw.
-5. Finish the match. Open the rank badge to view XP, recent results and influence. Three net wins for one faction capture the sector. An opposing win pushes it back. Each full rank costs 1,000 XP. Progress uses localStorage on this device and origin. Clearing site data removes it. The log falls back to memory if writing fails. Watch and Range are unranked.
+5. Finish the match. Open the rank badge to view XP, recent results, daily orders and influence. Three net wins for one faction capture the sector. An opposing win pushes it back. [The war](tether-frontier.md#the-war) on the tactical map is counted apart. Each full rank costs 1,000 XP. Progress uses localStorage on this device and origin. Clearing site data removes it. The log falls back to memory if writing fails. Watch and Range are unranked.
 
 ## Authoring and simulation
 

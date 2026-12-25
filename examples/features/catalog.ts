@@ -506,6 +506,43 @@ const tel = actor.getRagdollTelemetry(); // muscleTone, braceWeight, headTuckWei
     ],
     keywords: ['ragdoll', 'active ragdoll', 'verlet', 'pbd', 'physics', 'humanoid', 'skeleton', 'muscles', 'pd', 'bracing', 'nbp', 'crowd', 'budget'],
   },
+  {
+    slug: 'physics',
+    title: 'Physics playground',
+    summary: 'One interface for rigid bodies, joints, casts, sensors, water and a walking character, on the engine’s own solver or on Rapier.',
+    area: 'Physics & Characters',
+    layer: 'core',
+    icon: '🧱',
+    tint: 'linear-gradient(135deg,#7a3a1c,#16515c)',
+    about: [
+      'Walk with <b>WASD</b> or the stick, <b>Space</b> jumps, drag to look round, and click or tap to throw a ball at a spot. <b>E</b> blasts away what is near. The numbers <b>1–7</b> take you to each part of the yard.',
+      'Everything here is written against <code>PhysicsWorld</code>: crates and a wrecking ball on a chain, a plank bridge on hinges, a sweeper with a motor, a lift on rails, a plate on springs, slopes of 20, 40 and 60 degrees, a moving platform and a turntable, a pool with waves, a gate that knows who is inside, a turning ray, a crate cast down to see where it would land, hills from a height field, a bowl from a mesh, and a curtain on its own layer that people walk through and balls don’t.',
+      'The <b>Solver</b> menu builds the same yard on <a href="https://rapier.rs" target="_blank" rel="noopener">Rapier</a>, which is downloaded only then. The <b>Debug view</b> draws shapes, joints and contacts: orange is awake, green asleep, blue moved by hand, violet a sensor.',
+      '<b>Save this moment</b> keeps a snapshot of the whole world. Going back to it gives the same bodies, joints, speeds and contacts to the last bit.',
+    ],
+    cost: [
+      ['Built-in solver', '48 KB (gzip) with the character, the debug view and the Rapier adapter'],
+      ['Rapier', '1.6 MB (gzip), an optional dependency that only games asking for it download'],
+      ['CPU', 'see the bar above for this yard; the comparison has the numbers for fourteen scenes'],
+      ['Debug view', '1 draw'],
+      ['Backends', 'runs on the CPU, the same on WebGPU and WebGL 2'],
+    ],
+    snippet: `const world = createPhysicsWorld();
+// or: await createRapierWorld(import('@dimforge/rapier3d-deterministic-compat'))
+world.addBody({ kind: 'static', shape: { kind: 'box', size: [40, 1, 40] }, position: [0, -0.5, 0] });
+const crate = world.addBody({ shape: { kind: 'box', size: [1, 1, 1] }, position: [0, 4, 0] });
+const walker = world.addCharacter({ position: [3, 0, 0] });
+
+// every frame:
+walker.walk(x, z);
+world.step(dt);
+world.pose(crate, mesh.position, mesh.quaternion);`,
+    docs: [
+      { label: 'The interface, and the two solvers compared', href: GH + 'docs/roadmap/physics-world.md' },
+      { label: 'Rapier’s licence (Apache 2.0)', href: '../../licenses/rapier.txt' },
+    ],
+    keywords: ['physics', 'rigid body', 'solver', 'rapier', 'joints', 'hinge', 'spring', 'motor', 'character controller', 'buoyancy', 'sensor', 'raycast', 'shape cast', 'snapshot', 'debug', 'stack'],
+  },
 ];
 
 export function featureBySlug(slug: string): FeatureInfo {

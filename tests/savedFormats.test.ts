@@ -41,6 +41,7 @@ import { readPilotLogin } from '../examples/tethered/src/client/quick';
 import { applyStoredTuning, loadPresets, savePresets } from '../examples/tethered/src/dev/presets';
 import { restoreAutosave } from '../examples/tethered/src/editor/autosave';
 import { STORAGE_KEY, loadStoredMaps, storeMap } from '../examples/tethered/src/editor/storage';
+import { loadCampaign, saveCampaign } from '../examples/tethered/src/sim/campaign';
 import { mapToData, parseMap } from '../examples/tethered/src/sim/mapio';
 import { resetTuning } from '../examples/tethered/src/sim/tuning';
 
@@ -74,7 +75,7 @@ const READS: Record<string, Record<number, string[]>> = {
   'Curbside progress and shared wallet': { 1: ['curbside-saves-v1-early.json', 'curbside-saves-v1.json'] },
   'Curbside backup file': { 1: ['curbside-profile-v1.json'] },
   'Music score': { 1: ['music-score-v1.json', 'music-mood-v1.json'] },
-  'TETHER maps, record, tuning and pilots': { 1: ['tether-saves-v1.json'] },
+  'TETHER maps, record, war, tuning and pilots': { 1: ['tether-saves-v1.json'] },
 };
 
 describe('support.md', () => {
@@ -570,6 +571,29 @@ describe('TETHER saves', () => {
     new Career(s).record(match(), 0);
     expect(JSON.parse(s.getItem(flight)!)).toMatchObject({ sorties: 13, wins: 8, kills: 67, sectors: { terminal: 3, foundry: -3 }, callsign: 'from a newer version' });
     expect([...s.data.keys()]).toEqual([flight]);
+  });
+  it('reads what 0.32 added to the record: points, looks and orders', () => {
+    const raw = saves[flight + ' (0.32)'];
+    const career = new Career(new Memory({ [flight]: raw }));
+    expect(career.book).toEqual(JSON.parse(raw));
+    expect(career.certPoints).toBe(3);
+  });
+  it('goes on with a stored war, and keeps a newer one before writing over it', () => {
+    const key = 'tether.campaign.v1';
+    const s = browser({ [key]: saves[key] });
+    const war = loadCampaign();
+    expect(war).toEqual(JSON.parse(saves[key]));
+    saveCampaign(war);
+    expect(JSON.parse(s.getItem(key)!)).toEqual(war);
+    expect(s.data.size).toBe(1);
+    for (const raw of [JSON.stringify({ version: 2, fronts: [] }), '{"version":1,"own']) {
+      const t = browser({ [key]: raw });
+      expect(loadCampaign().turn).toBe(1);
+      expect(t.getItem(key)).toBe(raw);
+      saveCampaign(loadCampaign());
+      expect(t.getItem(key + '.unreadable')).toBe(raw);
+      expect(loadCampaign().turn).toBe(1);
+    }
   });
   it('keeps a record it can’t read before the first result is written', () => {
     const newer = JSON.stringify({ version: 2, seasons: [{ xp: 5000 }] });

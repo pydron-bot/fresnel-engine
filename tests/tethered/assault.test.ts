@@ -167,7 +167,9 @@ describe('attack / defend', () => {
     const r = (attackers: number, stages: number, progress: number, time: number, done = false): RoundResult => ({ attackers, stages, progress, time, done });
     expect(stopwatchWinner(r(0, 1, 0.5, 300), r(1, 2, 0, 200, true))).toBe(1);
     expect(stopwatchWinner(r(0, 2, 0, 250, true), r(1, 2, 0, 260, true))).toBe(0);
+    expect(stopwatchWinner(r(0, 2, 0, 260, true), r(1, 2, 0, 250, true))).toBe(1);
     expect(stopwatchWinner(r(0, 1, 0.4, 540), r(1, 1, 0.2, 540))).toBe(0);
+    expect(stopwatchWinner(r(0, 1, 0.2, 540), r(1, 1, 0.4, 540))).toBe(1);
     expect(stopwatchWinner(r(0, 0, 0, 300), r(1, 0, 0, 300))).toBe(-1);
   });
 

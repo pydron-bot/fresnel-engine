@@ -18,7 +18,7 @@
 
 import { clamp, rayBox, type Box, type RayHit, type V3 } from './math.ts';
 
-export type VehicleKind = 'bike' | 'apc' | 'hammer';
+export type VehicleKind = 'bike' | 'apc' | 'hammer' | 'tank' | 'kestrel';
 
 /** Where a vehicle is built (GameMap.vehicles): one vehicle per pad. */
 export interface VehiclePad {
@@ -65,6 +65,10 @@ export interface Vehicle {
   leftAt: number;
   /** Throttle this tick (-1..1), for the engine sound and the thrusters' glow. */
   throttle: number;
+  /** Vertical throttle (-1..1) on airborne VTOLs (visual rotor/thruster glow). */
+  lift?: number;
+  /** Driver weapon cooldown (tank 120mm cannon / Kestrel chin flak). */
+  driverGunT?: number;
   dead: boolean;
 }
 
@@ -133,6 +137,21 @@ export interface VehicleTuning {
   /** How close (m) to the hull you must be to get in. */
   reach: number;
   gun?: VehicleGun;
+  /** Driver-fired primary weapon (Anvil 120mm cannon, Kestrel twin chin flak). */
+  driverGun?: {
+    refire: number;
+    speed?: number;
+    damage: number;
+    range: number;
+    spread: number;
+    kind: 'shell' | 'flak';
+    vsVehicle?: number;
+  };
+  /** Directional armour multipliers (Anvil MBT: strong front glacis, weak rear engine deck). */
+  directionalArmor?: { front: number; side: number; rear: number };
+  /** VTOL aircraft: Space/C climb & descend with auto-hover assist up to `maxAlt`. */
+  airborne?: boolean;
+  maxAlt?: number;
   /** Can deploy as a spawn point. */
   deploys?: boolean;
   /** Damage × taken while deployed (anchored, the spawn bay open). */
@@ -254,6 +273,121 @@ export const VEHICLES: Record<VehicleKind, VehicleTuning> = {
     },
     deploys: true,
     deployedMult: 1.8,
+  },
+  // Anvil MBT: slow heavy siege tank with sloped frontal armour, 120mm driver cannon and top MG/AT gunner.
+  tank: {
+    name: 'Anvil',
+    radius: 1.65,
+    height: 2.15,
+    length: 6.2,
+    width: 3.3,
+    hitHeight: 2.25,
+    health: 2400,
+    maxSpeed: 10,
+    reverse: 4.5,
+    accel: 4.5,
+    brake: 14,
+    coast: 2.4,
+    turn: 1.1,
+    turnFast: 0.72,
+    grip: 8,
+    seat: 0.7,
+    riderHeight: 1.25,
+    enclosed: true,
+    smallArms: 0.2,
+    blastMult: 1.15,
+    mineMult: 2.0,
+    directionalArmor: { front: 0.5, side: 1.0, rear: 1.85 },
+    ramSpeed: 5.5,
+    ramDamage: 16,
+    crashSpeed: 10,
+    crashDamage: 18,
+    wreckRadius: 9,
+    wreckDamage: 125,
+    respawn: 55,
+    abandon: 70,
+    reach: 3.8,
+    driverGun: {
+      refire: 1.65,
+      speed: 62,
+      damage: 120,
+      range: 220,
+      spread: 0.008,
+      kind: 'shell',
+    },
+    gun: {
+      seatUp: 1.85,
+      seatBack: 0.65,
+      muzzleUp: 2.75,
+      damage: 18,
+      headMult: 1.5,
+      refire: 0.14,
+      spread: 0.015,
+      range: 165,
+      vsVehicle: 2.5,
+      heatPer: 0.075,
+      cool: 0.3,
+      resume: 0.3,
+      turn: 4.2,
+    },
+  },
+  // Kestrel VTOL Gunship/Dropship: hover-thrust aircraft with auto-hover, chin flak & door gunner.
+  kestrel: {
+    name: 'Kestrel',
+    radius: 1.5,
+    height: 2.0,
+    length: 6.4,
+    width: 5.2,
+    hitHeight: 2.1,
+    health: 880,
+    maxSpeed: 28,
+    reverse: 10,
+    accel: 14,
+    brake: 20,
+    coast: 4.5,
+    turn: 2.2,
+    turnFast: 1.35,
+    grip: 5.5,
+    seat: 0.65,
+    riderHeight: 1.25,
+    enclosed: true,
+    airborne: true,
+    maxAlt: 26,
+    smallArms: 0.55,
+    blastMult: 1.45,
+    mineMult: 1.2,
+    ramSpeed: 12,
+    ramDamage: 8,
+    crashSpeed: 14,
+    crashDamage: 14,
+    wreckRadius: 7.5,
+    wreckDamage: 105,
+    respawn: 50,
+    abandon: 60,
+    reach: 3.8,
+    driverGun: {
+      refire: 0.12,
+      damage: 20,
+      range: 190,
+      spread: 0.018,
+      kind: 'flak',
+      vsVehicle: 1.8,
+    },
+    gun: {
+      seatUp: 1.2,
+      seatBack: 1.2,
+      muzzleUp: 1.5,
+      damage: 14,
+      headMult: 1.4,
+      refire: 0.13,
+      spread: 0.022,
+      range: 150,
+      vsVehicle: 1.5,
+      heatPer: 0.07,
+      cool: 0.32,
+      resume: 0.3,
+      turn: 4.5,
+    },
   },
 };
 

@@ -3,7 +3,18 @@
 // World runs locally for solo play and on a server later. The renderer reads
 // state and the per-tick `events` list.
 
-import { abilityCooldown, loadoutPrimary, usesDuplex, ROLE_TUNING, ROLES, type AbilityKind } from './roles.ts';
+import { abilityCooldown, loadoutPrimary, Role, usesDuplex, ROLE_TUNING, ROLES, type AbilityKind } from './roles.ts';
+import {
+  BEACON_HALF,
+  BEACON_HEIGHT,
+  QUICK_CHAT,
+  SCRAP_COSTS,
+  SCRAP_RULES,
+  squadIndexOf,
+  type SpawnBeacon,
+  type SpawnTarget,
+  type TacticalPing,
+} from './squad.ts';
 import { Assault, boxDist, OBJECTIVES, type AssaultEventKind, type BaseSystem } from './assault.ts';
 import { PICKUP_THROWABLE, PICKUP_WEAPON, type GameMap, type PickupDef, type PickupKind, type SpawnPoint } from './map.ts';
 import {
@@ -40,10 +51,11 @@ import {
 } from './physics.ts';
 import { planTraversal, stepTraversal, type Technique, type Traversal } from './traversal.ts';
 import { MatchStats, type AnnounceKind, type FeatKind } from './feats.ts';
-import { forwardOf, hullDistXZ, muzzleOf, rayVehicle, rightOf, seatsOf, tuningOf, vehicleBox, VEHICLES, type Vehicle } from './vehicles.ts';
+import { forwardOf, hullDistXZ, muzzleOf, rayVehicle, rightOf, seatsOf, tuningOf, vehicleBox, VEHICLES, type Vehicle, type VehicleKind } from './vehicles.ts';
 import { Rng } from './rng.ts';
 import {
   ADS,
+  ARC_COMBO,
   BLADE,
   CARBINE,
   DUPLEX,
@@ -111,6 +123,20 @@ export interface Input {
   ability?: boolean;
   /** Get on / off a vehicle (E), pressed this tick. */
   use?: boolean;
+  /** Contextual spot / ping (T), pressed this tick. */
+  ping?: boolean;
+  /** Deploy squad spawn beacon (N), pressed this tick. */
+  beacon?: boolean;
+  /** Request a Scrap vehicle call-in (kind). */
+  callVehicle?: VehicleKind;
+  /** Engineer nanite repair torch (R held when near a damaged friendly asset). */
+  repair?: boolean;
+  /** Quick-chat callout index (0..5 in QUICK_CHAT). */
+  quickChat?: number;
+  /** Preferred respawn mode (base, deployed Bastion, squad beacon, orbital drop pod). */
+  spawnTarget?: SpawnTarget;
+  /** World XZ target for orbital drop-pod insertion. */
+  dropPos?: V3;
 }
 
 /** Spread/bloom factor for a player's current ADS blend: 1 at the hip, `full` fully aimed. */
@@ -160,11 +186,20 @@ export type KillWeapon =
   | 'roadkill'
   | 'wreck'
   /** The Bastion APC's roof autocannon. */
-  | 'apcgun';
+  | 'apcgun'
+  /** Detonating an EMP orb or sticky charge with hitscan fire. */
+  | 'arcCombo'
+  /** Anvil 120mm main cannon, Kestrel twin chin flak, Orbital Drop Pod impact. */
+  | 'tankcannon'
+  | 'kestrelgun'
+  | 'droppod';
+
+/** How much of gravity pulls on a 120 mm shell. */
+export const SHELL_DROP = 0.35;
 
 /** Everything that bursts: projectiles, grenades, mines. */
-export type BlastKind = 'rocket' | 'emp' | 'mortar' | 'sticky' | 'shard' | 'overload' | 'haze' | 'mine' | 'wreck' | 'bigwreck';
-export type ProjectileKind = 'rocket' | 'emp' | 'mortar' | 'sticky' | 'shard' | 'overload' | 'haze';
+export type BlastKind = 'rocket' | 'emp' | 'mortar' | 'sticky' | 'shard' | 'overload' | 'haze' | 'mine' | 'wreck' | 'bigwreck' | 'arcCombo' | 'shell';
+export type ProjectileKind = 'rocket' | 'emp' | 'mortar' | 'sticky' | 'shard' | 'overload' | 'haze' | 'shell';
 
 /** Radius, damage, splash falloff, knockback and kill credit per blast kind (read at use: tunable). */
 export function blastOf(kind: BlastKind): { radius: number; damage: number; edge: number; knockback: number; kill: KillWeapon } {
@@ -189,6 +224,10 @@ export function blastOf(kind: BlastKind): { radius: number; damage: number; edge
       return { radius: VEHICLES.bike.wreckRadius, damage: VEHICLES.bike.wreckDamage, edge: 0.3, knockback: 9, kill: 'wreck' };
     case 'bigwreck':
       return { radius: VEHICLES.apc.wreckRadius, damage: VEHICLES.apc.wreckDamage, edge: 0.3, knockback: 12, kill: 'wreck' };
+    case 'arcCombo':
+      return { radius: ARC_COMBO.radius, damage: ARC_COMBO.damage, edge: ARC_COMBO.edge, knockback: ARC_COMBO.knockback, kill: 'arcCombo' };
+    case 'shell':
+      return { radius: 5.5, damage: VEHICLES.tank.driverGun!.damage, edge: 0.25, knockback: 14, kill: 'tankcannon' };
   }
 }
 
@@ -222,6 +261,7 @@ export interface Player {
   recoverT: number;
   dodging: boolean;
   wallDodged: boolean;
+  dodgeJumpReady?: boolean;
   slideT: number;
   slideCd: number;
   traversal: Traversal | null;
@@ -281,6 +321,15 @@ export interface Player {
   /** Vehicle id this frame is riding (-1 on foot) and its seat (0 driver, 1 gunner). Riding: no hand weapons, throwables or ability. */
   vehicle: number;
   seat: number;
+  /** Phase 4: Scrap economy, spawn beacon cooldown, orbital drop-pod state, repair beam target, spawn preference. */
+  scrap: number;
+  beaconCd: number;
+  spotCd: number;
+  dropPodT: number;
+  repairing: V3 | null;
+  repairAccum: number;
+  spawnTarget: SpawnTarget;
+  dropPos: V3 | null;
   /** Dev-panel cheats (src/dev/cheats.ts). Undefined for every normal frame. */
   cheat?: Cheats;
 }
@@ -396,7 +445,7 @@ export type GameEvent =
   | { type: 'plant'; p: number; pos: V3; wire: boolean }
   | { type: 'stick'; pos: V3; frame: number }
   | { type: 'blind'; p: number; amount: number }
-  | { type: 'hit'; attacker: number; victim: number; damage: number; head: boolean; kind: KillWeapon }
+  | { type: 'hit'; attacker: number; victim: number; damage: number; head: boolean; kind: KillWeapon; broke?: 'shield' | 'armour' }
   | { type: 'kill'; killer: number; victim: number; weapon: KillWeapon; head: boolean }
   | { type: 'pickup'; p: number; kind: PickupKind; pos: V3 }
   | { type: 'respawnPickup'; kind: PickupKind; pos: V3 }
@@ -422,6 +471,7 @@ export type GameEvent =
   | { type: 'deploy'; id: number; on: boolean }
   | { type: 'vehicleShot'; id: number; p: number; from: V3; to: V3 }
   | { type: 'matchEnd'; winner: number }
+  | { type: 'relay'; what: 'capture' | 'contest' | 'rotate'; team: number; index: number }
   // Attack / defend (assault.ts): objective moments, and hits on the generator.
   | { type: 'assault'; what: AssaultEventKind; team: number; stage: number; sys: number }
   /** A base turret fired (`sys` = index into Assault.systems). */
@@ -431,7 +481,15 @@ export type GameEvent =
   | { type: 'feat'; p: number; feat: FeatKind; n: number; other: number }
   | { type: 'announce'; what: AnnounceKind; team: number; n: number }
   // Bot radio chatter (radio.ts).
-  | { type: 'radio'; p: number; text: string };
+  | { type: 'radio'; p: number; text: string }
+  // Phase 4: squads, pings, beacons, repair beam, drop pods, Scrap vehicle call-ins.
+  | { type: 'ping'; ping: TacticalPing }
+  | { type: 'beacon'; id: number; p: number; pos: V3; what: 'deploy' | 'down' }
+  | { type: 'repair'; p: number; pos: V3; amount: number }
+  | { type: 'dropPod'; p: number; pos: V3; phase: 'start' | 'land' }
+  | { type: 'vehicleCall'; p: number; id: number; kind: VehicleKind; pos: V3 }
+  /** No room for the vehicle asked for: nothing was spent. */
+  | { type: 'vehicleDenied'; p: number; kind: VehicleKind };
 
 export interface MatchSettings {
   teamSize: number;
@@ -461,6 +519,12 @@ export class World {
   private vehiclesById = new Map<number, Vehicle>();
   /** Per vehicle pad: when it may build its next vehicle. */
   padReadyAt: number[] = [];
+  /** Phase 4: contextual team pings and destructible squad spawn beacons. */
+  pings: TacticalPing[] = [];
+  beacons: SpawnBeacon[] = [];
+  private repairEventT = 0;
+  /** How far out an aircraft can fly: the arena's own walls, all the way up. */
+  private readonly airspace: { minX: number; maxX: number; minZ: number; maxZ: number };
   pickups: Pickup[];
   events: GameEvent[] = [];
   score = [0, 0];
@@ -475,6 +539,8 @@ export class World {
    * spawn points (null = the usual pick), and frames that take no damage
    * (falling out of the map still kills). Unused in matches.
    */
+  /** Optional server-side lag-compensation wrapper per player tick (Phase 5 netcode). */
+  playerStepHook: ((p: Player, inp: Input, run: () => void) => void) | null = null;
   spawnHook: ((p: Player) => SpawnPoint | null) | null = null;
   readonly invulnerable = new Set<number>();
   /**
@@ -485,22 +551,42 @@ export class World {
   readonly assault: Assault | null;
   relay?: {x:number;y:number;z:number;index:number;owner:number;remaining:number};
   private relayTicks = [0,0];
+  /** The side that last took this relay, until it rotates or the other side takes it. */
+  private relayTaker = -1;
 
   /** Each uncontested second earns a point. Preserve fractional team progress
    * across contests, never award time to an empty or contested zone. */
   private stepRelay(){
    const points=this.map.relays!;
    const r=this.relay!;
+   const prevOwner=r.owner;
    const interval=30*60;
    const t=this.tick-1;
    const index=Math.floor(t/interval)%points.length;
-   if(r.index!==index)Object.assign(r,points[index],{index});
+   const rotated=r.index!==index;
+   if(rotated)Object.assign(r,points[index],{index});
    r.remaining=Math.ceil((interval-t%interval)/60);
    r.owner=-1;
    for(const p of this.players){
     if(!p.alive||Math.abs(p.pos.y-r.y)>3||(p.pos.x-r.x)**2+(p.pos.z-r.z)**2>49)continue;
-    if(r.owner!==-1 && r.owner!==p.team){r.owner=-2;return;}
+    if(r.owner!==-1 && r.owner!==p.team){r.owner=-2;break;}
     r.owner=p.team;
+   }
+   if(rotated){
+    this.relayTaker=-1;
+    this.events.push({type:'relay',what:'rotate',team:-1,index:r.index});
+   }else if(r.owner!==prevOwner){
+    if(r.owner===-2)this.events.push({type:'relay',what:'contest',team:-1,index:r.index});
+    else if(r.owner>=0&&r.owner!==this.relayTaker){
+     // Taken once per side: stepping out and back in is not another capture, and pays nothing.
+     this.relayTaker=r.owner;
+     this.events.push({type:'relay',what:'capture',team:r.owner,index:r.index});
+     for(const q of this.players){
+      if(q.alive&&q.team===r.owner&&Math.abs(q.pos.y-r.y)<=3&&(q.pos.x-r.x)**2+(q.pos.z-r.z)**2<=49){
+       q.scrap=Math.min(SCRAP_RULES.max,q.scrap+SCRAP_RULES.capture);
+      }
+     }
+    }
    }
    if(r.owner>=0&&++this.relayTicks[r.owner]===60){
     this.relayTicks[r.owner]=0;
@@ -524,6 +610,19 @@ export class World {
       closed: true, pass: -2, team: -1, kind: 'door',
     }));
     this.col.gates = this.assault?.gates ?? this.shutters;
+    const air = { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity };
+    const spread = (x0: number, x1: number, z0: number, z1: number) => {
+      air.minX = Math.min(air.minX, x0);
+      air.maxX = Math.max(air.maxX, x1);
+      air.minZ = Math.min(air.minZ, z0);
+      air.maxZ = Math.max(air.maxZ, z1);
+    };
+    for (const b of map.boxes) spread(b.min.x, b.max.x, b.min.z, b.max.z);
+    if (map.terrain) {
+      const t = map.terrain;
+      spread(t.x0, t.x0 + (t.nx - 1) * t.cell, t.z0, t.z0 + (t.nz - 1) * t.cell);
+    }
+    this.airspace = air;
     this.padReadyAt = (map.vehicles ?? []).map(() => 0);
     (map.vehicles ?? []).forEach((_, i) => this.buildVehicle(i));
   }
@@ -602,6 +701,14 @@ export class World {
       cloakT: 0,
       vehicle: -1,
       seat: 0,
+      scrap: SCRAP_RULES.start,
+      beaconCd: 0,
+      spotCd: 0,
+      dropPodT: 0,
+      repairing: null,
+      repairAccum: 0,
+      spawnTarget: 'auto',
+      dropPos: null,
     };
     this.players.push(p);
     this.spawn(p);
@@ -636,7 +743,9 @@ export class World {
       const p = this.players[(i + this.tick) % n];
       // Shield gates let their own side through.
       this.col.mover = p.team;
-      this.stepPlayer(p, inputs[p.id] ?? idleInput(p.yaw, p.pitch), dt);
+      const inp = inputs[p.id] ?? idleInput(p.yaw, p.pitch);
+      if (this.playerStepHook) this.playerStepHook(p, inp, () => this.stepPlayer(p, inp, dt));
+      else this.stepPlayer(p, inp, dt);
       this.col.mover = -1;
     }
     this.stepProjectiles(dt);
@@ -645,6 +754,8 @@ export class World {
     this.stepSentries(dt);
     if (this.assault) this.stepTurrets(dt);
     this.stepVehicles(dt);
+    this.stepBeacons();
+    this.stepPings();
     this.stepPickups(dt);
     if(this.relay)this.stepRelay();
     if (this.assault) this.assault.step(this, dt);
@@ -658,12 +769,31 @@ export class World {
     const points = this.assault ? this.assault.spawnPoints(p.team) : this.map.spawns[p.team];
     const enemies = this.players.filter((q) => q.alive && q.team !== p.team);
     let fixed = this.spawnHook?.(p) ?? null;
+    let dropping = false;
     // Rift's first operator per team starts within reach of the breach sled.
     if (!fixed && !p.bot && this.tick === 0 && this.map.id === 'rift' &&
         !this.players.some(q => q !== p && q.team === p.team && !q.bot))
       fixed = points[0];
-    // A deployed Bastion of the side: a forward spawn (always for a human, often for a bot).
-    if (!fixed && !this.assault) {
+    // Phase 4: honour explicit spawn selection (orbital drop pod, squad beacon, deployed Bastion, base).
+    // (No pods in attack / defend: they would land past gates that are still shut.)
+    if (!fixed && !this.assault && this.tick > 0 && p.spawnTarget === 'drop' && p.dropPos) {
+      const gx = this.clampDropCoord(p.dropPos.x, 'x');
+      const gz = this.clampDropCoord(p.dropPos.z, 'z');
+      const g = this.col.groundBelow({ x: gx, y: 120, z: gz }, 160);
+      if (g !== null) {
+        fixed = { pos: { x: gx, y: g + SCRAP_RULES.dropPodHeight, z: gz }, yaw: p.yaw };
+        dropping = true;
+      }
+    }
+    if (!fixed && (p.spawnTarget === 'beacon' || p.spawnTarget === 'auto')) {
+      const b = this.beacons.find((bn) => !bn.dead && bn.team === p.team && bn.squad === squadIndexOf(p))
+        ?? this.beacons.find((bn) => !bn.dead && bn.team === p.team);
+      if (b && (p.spawnTarget === 'beacon' || !p.bot)) {
+        fixed = { pos: this.besideBeacon(b), yaw: p.yaw };
+      }
+    }
+    // A deployed Bastion of the side: a forward spawn (for humans when auto/apc, often for bots).
+    if (!fixed && !this.assault && p.spawnTarget !== 'base') {
       const carriers = this.spawnVehicles(p.team);
       if (carriers.length && (!p.bot || this.rng.next() < 0.5)) {
         const v = carriers[Math.floor(this.rng.next() * carriers.length)];
@@ -745,6 +875,16 @@ export class World {
     p.scrambleT = 0;
     p.lastAttacker = -1;
     p.spawnT = this.time;
+    p.repairing = null;
+    if (dropping) {
+      p.dropPodT = 1;
+      p.onGround = false;
+      p.vel = { x: 0, y: -SCRAP_RULES.dropPodSpeed, z: 0 };
+      p.spawnTarget = 'auto';
+      this.events.push({ type: 'dropPod', p: p.id, pos: copy(p.pos), phase: 'start' });
+    } else {
+      p.dropPodT = 0;
+    }
     this.events.push({ type: 'spawn', p: p.id });
   }
 
@@ -752,12 +892,29 @@ export class World {
     p.prevPos.x = p.pos.x;
     p.prevPos.y = p.pos.y;
     p.prevPos.z = p.pos.z;
+    // Track tactical spawn preferences even while dead so players can pick Drop Pod / Beacon / APC on the M map.
+    if (inp.spawnTarget) p.spawnTarget = inp.spawnTarget;
+    if (inp.dropPos) p.dropPos = copy(inp.dropPos);
+    p.scrap = Math.min(SCRAP_RULES.max, p.scrap + SCRAP_RULES.passivePerSec * dt);
+    p.beaconCd = Math.max(0, p.beaconCd - dt);
+    p.spotCd = Math.max(0, p.spotCd - dt);
+    p.repairing = null;
     if (!p.alive) {
       if (this.time >= p.respawnAt) this.spawn(p);
       return;
     }
     p.yaw = inp.yaw;
     p.pitch = clamp(inp.pitch, -1.5, 1.5);
+    if (p.dropPodT > 0) {
+      this.stepDropPod(p, dt);
+      return;
+    }
+    if (inp.ping) this.performPing(p);
+    if (inp.quickChat !== undefined && inp.quickChat >= 0 && inp.quickChat < QUICK_CHAT.length) {
+      this.sendQuickChat(p, inp.quickChat);
+    }
+    if (inp.callVehicle) this.callVehicle(p, inp.callVehicle);
+    if (inp.beacon && p.vehicle < 0) this.placeBeacon(p);
     if (p.cheat) {
       this.applyCheats(p);
       if (p.cheat.noclip) {
@@ -795,7 +952,8 @@ export class World {
       return;
     }
 
-    this.stepWeapon(p, inp, dt);
+    const repairing = p.vehicle < 0 && !!inp.repair && this.stepRepair(p, dt);
+    this.stepWeapon(p, repairing ? { ...inp, reload: false } : inp, dt);
     this.stepThrow(p, inp, dt);
     this.stepAbility(p, inp, dt);
     p.prevAlt = inp.alt;
@@ -875,6 +1033,14 @@ export class World {
       p.jumpBufT = 0;
       p.airT = MOVE.coyoteTime;
       this.events.push({ type: 'jump', p: p.id });
+    } else if (p.jumpBufT > 0 && !p.onGround && p.dodging && p.dodgeJumpReady && p.dodgeCd > 0.13) {
+      // UT2004-style dodge-jump: jumping inside a ground dodge preserves and boosts burst momentum.
+      p.vel.x *= 1.12;
+      p.vel.z *= 1.12;
+      p.vel.y = Math.max(p.vel.y, MOVE.jump * 0.92);
+      p.dodgeJumpReady = false;
+      p.jumpBufT = 0;
+      this.events.push({ type: 'jump', p: p.id });
     }
 
     // Dodge (ground) and wall dodge (air, pushing off a wall).
@@ -893,6 +1059,7 @@ export class World {
         p.vel.y = MOVE.dodgeUp;
         p.onGround = false;
         p.dodging = true;
+        p.dodgeJumpReady = true;
         p.slideT = 0;
         p.airT = MOVE.coyoteTime;
         p.dodgeCd = 0.35;
@@ -902,6 +1069,7 @@ export class World {
         p.vel.z = dz * MOVE.wallDodge;
         p.vel.y = MOVE.wallDodgeUp;
         p.dodging = true;
+        p.dodgeJumpReady = false;
         p.wallDodged = true;
         p.dodgeCd = 0.35;
         this.events.push({ type: 'dodge', p: p.id, wall: true });
@@ -922,6 +1090,7 @@ export class World {
     if (!wasGround && p.onGround) {
       if (p.dodging) p.recoverT = MOVE.dodgeRecover;
       p.dodging = false;
+      p.dodgeJumpReady = false;
       p.wallDodged = false;
       if (vy < -6) this.events.push({ type: 'land', p: p.id, speed: -vy });
     }
@@ -1552,7 +1721,7 @@ export class World {
         mineHit = null;
       }
     }
-    // Enemy vehicles (and empty ones of no side) take hitscan fire, at a discount.
+    // Enemy vehicles (and empty ones of no side) take hitscan fire, at a discount (Rail gets AV bonus).
     let vehicleHit: Vehicle | null = null;
     for (const v of this.vehicles) {
       if (v.dead || v.team === p.team) continue;
@@ -1574,8 +1743,46 @@ export class World {
         sentryHit = null;
       }
     }
+    // Enemy spawn beacons take hitscan fire.
+    let beaconHit: SpawnBeacon | null = null;
+    for (const b of this.beacons) {
+      if (b.dead || b.team === p.team) continue;
+      const t = rayBoxT(fx, fy, fz, invX, invY, invZ, b.pos.x - BEACON_HALF, b.pos.y, b.pos.z - BEACON_HALF, b.pos.x + BEACON_HALF, b.pos.y + BEACON_HEIGHT, b.pos.z + BEACON_HALF, maxT);
+      if (t >= 0) {
+        maxT = t;
+        beaconHit = b;
+        victim = null;
+        mineHit = null;
+        sentryHit = null;
+        vehicleHit = null;
+      }
+    }
+    // Arc Combo: precision hitscan shots detonate airborne/resting EMP orbs or sticky charges.
+    let comboHit: Projectile | null = null;
+    if (weapon === W.Rail || weapon === W.Pistol || weapon === W.Carbine || weapon === W.Smg) {
+      const cr = ARC_COMBO.hitRadius;
+      for (const pr of this.projectiles) {
+        if (pr.dead || pr.age < ARC_COMBO.minAge || (pr.kind !== 'emp' && pr.kind !== 'sticky')) continue;
+        const t = rayBoxT(fx, fy, fz, invX, invY, invZ, pr.pos.x - cr, pr.pos.y - cr, pr.pos.z - cr, pr.pos.x + cr, pr.pos.y + cr, pr.pos.z + cr, maxT);
+        if (t >= 0) {
+          maxT = t;
+          comboHit = pr;
+          victim = null;
+          mineHit = null;
+          sentryHit = null;
+          vehicleHit = null;
+          beaconHit = null;
+        }
+      }
+    }
     const end = add(from, scale(dir, maxT));
     if (weapon >= 0) this.events.push({ type: 'tracer', p: p.id, from, to: end, weapon, alt });
+    if (comboHit) {
+      comboHit.dead = true;
+      this.blast(comboHit.pos, 'arcCombo', p, false);
+      this.events.push({ type: 'feat', p: p.id, feat: 'arcCombo', n: 1, other: -1 });
+      return { pos: end, wall: null, dist: already + maxT };
+    }
     const scaled = (dmg: number): number => {
       const travelled = already + maxT;
       if (!falloff || travelled <= falloff.start) return dmg;
@@ -1591,9 +1798,15 @@ export class World {
       this.damageSentry(sentryHit, scaled(damage), p);
       return { pos: end, wall: null, dist: already + maxT };
     }
+    if (beaconHit) {
+      this.events.push({ type: 'impact', pos: end, normal: scale(dir, -1), weapon });
+      this.damageBeacon(beaconHit, scaled(damage), p);
+      return { pos: end, wall: null, dist: already + maxT };
+    }
     if (vehicleHit) {
       this.events.push({ type: 'impact', pos: end, normal: scale(dir, -1), weapon });
-      this.damageVehicle(vehicleHit, scaled(damage) * tuningOf(vehicleHit).smallArms * this.traceVsVehicle, p);
+      const avMult = weapon === W.Rail ? 1.5 : 1;
+      this.damageVehicle(vehicleHit, scaled(damage) * tuningOf(vehicleHit).smallArms * this.traceVsVehicle * avMult, p, false, from);
       return { pos: end, wall: null, dist: already + maxT };
     }
     if (victim) {
@@ -1665,8 +1878,10 @@ export class World {
   damage(victim: Player, amount: number, attacker: Player | null, kind: KillWeapon, head: boolean, pierce = false): void {
     if (!victim.alive || amount <= 0) return;
     if (attacker && attacker !== victim && attacker.team === victim.team) return;
-    if (victim.cheat?.god || this.invulnerable.has(victim.id)) return;
+    if (victim.cheat?.god || victim.dropPodT > 0 || this.invulnerable.has(victim.id)) return;
     if (!pierce) amount *= RULES.damageScale;
+    const hadShield = victim.shield > 0;
+    const hadArmour = victim.armour > 0;
     let a = amount;
     if (pierce) {
       // skip the layers
@@ -1686,7 +1901,9 @@ export class World {
       victim.lastAttacker = attacker.id;
       victim.lastAttackT = this.time;
     }
-    this.events.push({ type: 'hit', attacker: attacker ? attacker.id : -1, victim: victim.id, damage: amount, head, kind });
+    const broke: 'shield' | 'armour' | undefined =
+      hadShield && victim.shield <= 0 ? 'shield' : hadArmour && victim.armour <= 0 ? 'armour' : undefined;
+    this.events.push({ type: 'hit', attacker: attacker ? attacker.id : -1, victim: victim.id, damage: amount, head, kind, ...(broke ? { broke } : {}) });
     if (victim.health <= 0) this.kill(victim, attacker, kind, head);
   }
 
@@ -1722,6 +1939,7 @@ export class World {
       // dev kill: no score change
     } else if (killer && killer !== victim) {
       killer.kills++;
+      killer.scrap = Math.min(SCRAP_RULES.max, killer.scrap + SCRAP_RULES.kill);
       // Attack / defend: kills don't move the team score (objectives do).
       if (!this.assault && !this.relay) this.score[killer.team]++;
     } else {
@@ -2022,6 +2240,8 @@ export class World {
       deployed: false,
       leftAt: this.time,
       throttle: 0,
+      lift: 0,
+      driverGunT: 0,
       dead: false,
     };
     this.vehicles.push(v);
@@ -2103,7 +2323,27 @@ export class World {
       this.vacate(p, null);
       return true;
     }
-    const spot = this.besideVehicle(v) ?? (force ? { ...p.pos } : null);
+    let spot = this.besideVehicle(v);
+    if (!spot && tuningOf(v).airborne) {
+      const T = tuningOf(v);
+      const r = rightOf(v.yaw);
+      const f = forwardOf(v.yaw);
+      const side = T.width / 2 + RADIUS + 0.35;
+      const end = T.length / 2 + RADIUS + 0.35;
+      for (const [ax, az] of [
+        [r.x * side, r.z * side],
+        [-r.x * side, -r.z * side],
+        [-f.x * end, -f.z * end],
+        [f.x * end, f.z * end],
+      ]) {
+        const at = { x: v.pos.x + ax, y: v.pos.y + 0.2, z: v.pos.z + az };
+        if (!this.col.overlaps(bodyBox(at, HEIGHT))) {
+          spot = at;
+          break;
+        }
+      }
+    }
+    if (!spot && force) spot = { ...p.pos };
     if (!spot) return false;
     this.vacate(p, v);
     p.pos = spot;
@@ -2169,6 +2409,7 @@ export class World {
         this.events.push({ type: 'deploy', id: v.id, on: v.deployed });
       }
       this.driveVehicle(v, v.deployed ? null : inp, dt);
+      if (!v.dead && tuningOf(v).driverGun) this.stepDriverGun(v, p, inp, dt);
     }
     if (v.dead) return;
     this.seatRider(p, v);
@@ -2208,11 +2449,64 @@ export class World {
     this.events.push({ type: 'vehicleShot', id: v.id, p: p.id, from, to: end.pos });
   }
 
+  /** Where a driver's gun is and points, for a driver looking this way. */
+  private driverLine(v: Vehicle, yaw: number, pitch: number): { from: V3; dir: V3 } {
+    const f = forwardOf(v.yaw);
+    const shell = tuningOf(v).driverGun?.kind === 'shell';
+    const out = shell ? 3.1 : 2.8;
+    return {
+      from: { x: v.pos.x + f.x * out, y: v.pos.y + (shell ? 1.85 : 0.85), z: v.pos.z + f.z * out },
+      dir: dirFromAngles(yaw, shell ? clamp(pitch, -0.18, 0.42) : clamp(pitch, -0.65, 0.35)),
+    };
+  }
+
+  /** Where the driver's gun would hit the arena, or null without one: the aiming mark, since the camera is behind the hull. */
+  driverAim(v: Vehicle, yaw: number, pitch: number): V3 | null {
+    const dg = tuningOf(v).driverGun;
+    if (!dg) return null;
+    const { from, dir } = this.driverLine(v, yaw, pitch);
+    if (dg.kind !== 'shell') return add(from, scale(dir, this.col.ray(from, dir, dg.range)?.t ?? dg.range));
+    const vel = scale(dir, dg.speed ?? 62);
+    let at = from;
+    for (let i = 0; i < 30; i++) {
+      vel.y -= MOVE.gravity * SHELL_DROP * 0.1;
+      const len = Math.hypot(vel.x, vel.y, vel.z);
+      const hit = this.col.ray(at, scale(vel, 1 / len), len * 0.1);
+      if (hit) return add(at, scale(vel, hit.t / len));
+      at = add(at, scale(vel, 0.1));
+    }
+    return at;
+  }
+
+  /** Driver weapon: Anvil 120mm cannon ('shell') or Kestrel twin chin flak hitscan. */
+  private stepDriverGun(v: Vehicle, p: Player, inp: Input, dt: number): void {
+    const dg = tuningOf(v).driverGun;
+    if (!dg) return;
+    v.driverGunT = Math.max(0, (v.driverGunT ?? 0) - dt);
+    if (!inp.fire || v.driverGunT > 0) return;
+    v.driverGunT = dg.refire;
+    const { from, dir: line } = this.driverLine(v, inp.yaw, inp.pitch);
+    const dir = this.spreadDir(line, dg.spread);
+    if (dg.kind === 'shell') {
+      const vel = scale(dir, dg.speed ?? 62);
+      this.projectiles.push({ id: this.nextProj++, kind: 'shell', owner: p.id, team: p.team, pos: from, prev: copy(from), vel, age: 0, dead: false, fuse: 0, alt: false });
+      p.lastFireT = this.time;
+      this.events.push({ type: 'vehicleShot', id: v.id, p: p.id, from, to: add(from, scale(dir, 14)) });
+    } else {
+      this.traceVsVehicle = dg.vsVehicle ?? 1.8;
+      const end = this.trace(p, from, dir, dg.range, dg.damage, 1.4, 'kestrelgun', 1, -1, false, undefined, 0);
+      this.traceVsVehicle = 1;
+      p.lastFireT = this.time;
+      this.events.push({ type: 'vehicleShot', id: v.id, p: p.id, from, to: end.pos });
+    }
+  }
+
   /**
    * One tick of vehicle motion. With a driver's input it steers towards where
    * they look and throttles on W / S; without, it coasts to a stop. Moves
    * through the Collider like a (wide) frame: slopes, steps, walls; the nose
-   * and tail of a long hull are checked too.
+   * and tail of a long hull are checked too. Airborne VTOLs hover & climb on
+   * Space / C with auto-hover assist and soft landing when unpiloted.
    */
   private driveVehicle(v: Vehicle, inp: Input | null, dt: number): void {
     const T = tuningOf(v);
@@ -2222,6 +2516,10 @@ export class World {
     v.prevYaw = v.yaw;
     const throttle = inp ? clamp(inp.mz, -1, 1) : 0;
     v.throttle = throttle;
+    if (T.airborne) {
+      this.driveAircraft(v, inp, dt);
+      return;
+    }
     let f = forwardOf(v.yaw);
     let r = rightOf(v.yaw);
     let fwd = v.vel.x * f.x + v.vel.z * f.z;
@@ -2311,6 +2609,79 @@ export class World {
     if (v.pos.y < this.map.killY) this.wreckVehicle(v, null);
   }
 
+  /** Kestrel VTOL flight: effortless auto-hover, Space/C altitude, A/D strafe, soft unpiloted descent. */
+  private driveAircraft(v: Vehicle, inp: Input | null, dt: number): void {
+    const T = tuningOf(v);
+    const maxAlt = T.maxAlt ?? 26;
+    const throttle = inp ? clamp(inp.mz, -1, 1) : 0;
+    const strafe = inp ? clamp(inp.mx, -1, 1) : 0;
+    const lift = inp ? (inp.jump ? 1 : 0) - (inp.crouch ? 1 : 0) : 0;
+    v.throttle = throttle;
+    v.lift = lift;
+    let f = forwardOf(v.yaw);
+    let r = rightOf(v.yaw);
+    if (inp) {
+      const diff = wrapAngle(inp.yaw - v.yaw);
+      const turn = clamp(diff, -T.turn * dt, T.turn * dt);
+      v.yaw = wrapAngle(v.yaw + turn);
+      f = forwardOf(v.yaw);
+      r = rightOf(v.yaw);
+      const wishX = f.x * throttle * T.maxSpeed + r.x * strafe * (T.maxSpeed * 0.65);
+      const wishZ = f.z * throttle * T.maxSpeed + r.z * strafe * (T.maxSpeed * 0.65);
+      const resp = Math.min(1, dt * (throttle !== 0 || strafe !== 0 ? 3.2 : 2.1));
+      v.vel.x += (wishX - v.vel.x) * resp;
+      v.vel.z += (wishZ - v.vel.z) * resp;
+      const bank = clamp((-turn / Math.max(1e-4, dt)) * 0.22 - strafe * 0.22, -0.42, 0.42);
+      v.roll += (bank - v.roll) * Math.min(1, dt * 6);
+    } else {
+      v.vel.x *= Math.max(0, 1 - dt * 2.5);
+      v.vel.z *= Math.max(0, 1 - dt * 2.5);
+      v.roll *= Math.max(0, 1 - dt * 4);
+    }
+    const groundY = this.col.groundBelow({ x: v.pos.x, y: v.pos.y + 3, z: v.pos.z }, 80) ?? 0;
+    const alt = v.pos.y - groundY;
+    if (inp) {
+      if (lift > 0) v.vel.y = Math.min(12, v.vel.y + 18 * dt);
+      else if (lift < 0) v.vel.y = Math.max(-12, v.vel.y - 18 * dt);
+      else v.vel.y *= Math.max(0, 1 - dt * 5.5); // auto-hover assist
+      if (alt > maxAlt && v.vel.y > 0) v.vel.y = 0;
+      if (alt > maxAlt - 3 && v.vel.y > 0) v.vel.y *= Math.max(0, (maxAlt - alt) / 3);
+    } else if (!v.onGround) {
+      v.vel.y = Math.max(-6, v.vel.y - 6 * dt); // auto-land gently instead of crashing
+    } else {
+      v.vel.y = 0;
+    }
+    const speed0 = Math.hypot(v.vel.x, v.vel.z);
+    this.col.mover = v.team;
+    const hitWall = this.col.move(v, dt);
+    this.col.mover = -1;
+    // The arena's walls go up for ever: over a low one there is nothing to stop it.
+    const air = this.airspace;
+    for (const [axis, lo, hi] of [
+      ['x', air.minX + T.radius, air.maxX - T.radius],
+      ['z', air.minZ + T.radius, air.maxZ - T.radius],
+    ] as const) {
+      if (v.pos[axis] < lo) {
+        v.pos[axis] = lo;
+        v.vel[axis] = Math.max(0, v.vel[axis]);
+      } else if (v.pos[axis] > hi) {
+        v.pos[axis] = hi;
+        v.vel[axis] = Math.min(0, v.vel[axis]);
+      }
+    }
+    if (v.pos.y > groundY + maxAlt) {
+      v.pos.y = groundY + maxAlt;
+      if (v.vel.y > 0) v.vel.y = 0;
+    }
+    const lost = speed0 - Math.hypot(v.vel.x, v.vel.z);
+    if (hitWall && lost > T.crashSpeed) this.damageVehicle(v, (lost - T.crashSpeed) * T.crashDamage, null, true);
+    if (v.dead) return;
+    const fwd = v.vel.x * f.x + v.vel.z * f.z;
+    const wantPitch = v.onGround ? 0 : clamp((-fwd / T.maxSpeed) * 0.24, -0.25, 0.22);
+    v.pitch += (wantPitch - v.pitch) * Math.min(1, dt * 8);
+    if (v.pos.y < this.map.killY) this.wreckVehicle(v, null);
+  }
+
   /** Run down enemy frames in the vehicle's path at speed. */
   private ram(v: Vehicle): void {
     const T = tuningOf(v);
@@ -2337,10 +2708,22 @@ export class World {
   }
 
   /** `crash`: the vehicle's own doing (a wall, a drop): never scores anyone, hurts its side too. */
-  damageVehicle(v: Vehicle, amount: number, by: Player | null, crash = false): void {
+  damageVehicle(v: Vehicle, amount: number, by: Player | null, crash = false, hitFrom?: V3): void {
     if (v.dead || amount <= 0) return;
     if (!crash && by && by.team === v.team && v.driver !== by.id) return;
-    const dmg = amount * (crash ? 1 : RULES.damageScale * (v.deployed ? (tuningOf(v).deployedMult ?? 1) : 1));
+    const T = tuningOf(v);
+    let armorMult = 1;
+    if (!crash && hitFrom && T.directionalArmor) {
+      const dx = hitFrom.x - v.pos.x;
+      const dz = hitFrom.z - v.pos.z;
+      const len = Math.hypot(dx, dz);
+      if (len > 0.2) {
+        const f = forwardOf(v.yaw);
+        const dotF = (dx * f.x + dz * f.z) / len;
+        armorMult = dotF > 0.45 ? T.directionalArmor.front : dotF < -0.45 ? T.directionalArmor.rear : T.directionalArmor.side;
+      }
+    }
+    const dmg = amount * armorMult * (crash ? 1 : RULES.damageScale * (v.deployed ? (T.deployedMult ?? 1) : 1));
     v.health -= dmg;
     this.events.push({ type: 'vehicleHit', id: v.id, attacker: by ? by.id : -1, damage: dmg });
     const crew = [v.driver, v.gunner].filter((i) => i >= 0).map((i) => this.players[i]);
@@ -2368,7 +2751,7 @@ export class World {
     const crew = [v.driver, v.gunner].filter((i) => i >= 0).map((i) => this.players[i]);
     v.driver = -1;
     v.gunner = -1;
-    this.padReadyAt[v.pad] = this.time + T.respawn;
+    if (v.pad >= 0) this.padReadyAt[v.pad] = this.time + T.respawn;
     this.events.push({ type: 'vehicleDown', id: v.id, pos: copy(v.pos), by: by ? by.id : -1 });
     for (const c of crew) {
       c.vehicle = -1;
@@ -2379,7 +2762,7 @@ export class World {
       // The crew always gets the full force of it (they're in it).
       if (by && c.team !== by.team) this.damage(c, T.wreckDamage, by, 'wreck', false);
     }
-    this.blast({ x: v.pos.x, y: v.pos.y + 0.6, z: v.pos.z }, v.kind === 'apc' ? 'bigwreck' : 'wreck', by);
+    this.blast({ x: v.pos.x, y: v.pos.y + 0.6, z: v.pos.z }, v.kind === 'apc' || v.kind === 'tank' || v.kind === 'kestrel' ? 'bigwreck' : 'wreck', by);
   }
 
   /** Deployed vehicles of a side that can take a spawn right now (no enemy frame close by). */
@@ -2417,11 +2800,17 @@ export class World {
         anyDead = true;
         continue;
       }
-      const pad = this.map.vehicles![v.pad];
-      if (v.gunner < 0 && !v.deployed && this.time - v.leftAt > tuningOf(v).abandon && distXZ(v.pos, pad.pos) > 6) {
+      if (v.pad >= 0) {
+        const pad = this.map.vehicles![v.pad];
+        if (v.gunner < 0 && !v.deployed && this.time - v.leftAt > tuningOf(v).abandon && distXZ(v.pos, pad.pos) > 6) {
+          v.dead = true;
+          anyDead = true;
+          this.padReadyAt[v.pad] = this.time + 3;
+          this.events.push({ type: 'vehicleGone', id: v.id });
+        }
+      } else if (v.gunner < 0 && !v.deployed && this.time - v.leftAt > tuningOf(v).abandon * 1.4) {
         v.dead = true;
         anyDead = true;
-        this.padReadyAt[v.pad] = this.time + 3;
         this.events.push({ type: 'vehicleGone', id: v.id });
       }
     }
@@ -2490,10 +2879,23 @@ export class World {
   }
 
   private moveProjectile(pr: Projectile, owner: Player | null, dt: number): void {
-    if (pr.kind !== 'rocket') pr.vel.y -= MOVE.gravity * dt;
+    if (pr.kind === 'shell') pr.vel.y -= MOVE.gravity * SHELL_DROP * dt;
+    else if (pr.kind !== 'rocket') pr.vel.y -= MOVE.gravity * dt;
     const stepLen = Math.hypot(pr.vel.x, pr.vel.y, pr.vel.z) * dt;
     if (stepLen < 1e-6) return;
     const d = norm(pr.vel);
+    // Proximity airburst flak: Hydra rockets and mortar rounds detonate near airborne Kestrels.
+    if (pr.kind === 'rocket' || pr.kind === 'mortar') {
+      for (const v of this.vehicles) {
+        if (v.dead || !tuningOf(v).airborne || v.onGround || v.team === pr.team) continue;
+        const vc = { x: v.pos.x, y: v.pos.y + tuningOf(v).height * 0.5, z: v.pos.z };
+        if (dist(pr.pos, vc) <= 3.2) {
+          this.blast(pr.pos, pr.kind, owner);
+          pr.dead = true;
+          return;
+        }
+      }
+    }
     const wall = this.col.ray(pr.pos, d, stepLen);
     let tHit = wall ? wall.t : stepLen;
     const px = pr.pos.x;
@@ -2530,8 +2932,8 @@ export class World {
     const at = add(pr.pos, scale(d, Math.max(0, tHit - 0.05)));
     const k = pr.kind;
     if (hitVehicle) {
-      // Rockets, mortar and EMP charges and stickies go off on the hull; grenades glance off.
-      if (k === 'rocket' || k === 'emp' || k === 'mortar' || k === 'sticky') {
+      // Rockets, shells, mortar and EMP charges and stickies go off on the hull; grenades glance off.
+      if (k === 'rocket' || k === 'shell' || k === 'emp' || k === 'mortar' || k === 'sticky') {
         this.blast(add(pr.pos, scale(d, tHit)), k, owner);
         pr.dead = true;
       } else {
@@ -2541,7 +2943,7 @@ export class World {
       return;
     }
     if (hitPlayer) {
-      if (k === 'rocket' || k === 'emp' || k === 'mortar') {
+      if (k === 'rocket' || k === 'shell' || k === 'emp' || k === 'mortar') {
         this.blast(add(pr.pos, scale(d, tHit)), k, owner);
         pr.dead = true;
       } else if (k === 'sticky') {
@@ -2561,8 +2963,8 @@ export class World {
       pr.pos = add(pr.pos, scale(pr.vel, dt));
       return;
     }
-    if (k === 'rocket') {
-      this.blast(at, 'rocket', owner);
+    if (k === 'rocket' || k === 'shell') {
+      this.blast(at, k, owner);
       pr.dead = true;
       return;
     }
@@ -2625,19 +3027,25 @@ export class World {
       if (dd > b.radius) continue;
       if (!this.col.clear(pos, this.center(q)) && !this.col.clear(pos, this.eye(q))) continue;
       const f = 1 - (1 - b.edge) * (dd / b.radius);
-      if (kind === 'emp') {
-        const e = CARBINE.emp;
+      if (kind === 'emp' || kind === 'arcCombo') {
+        const strip = kind === 'arcCombo' ? ARC_COMBO.armourStrip : CARBINE.emp.armourStrip;
+        const scram = kind === 'arcCombo' ? ARC_COMBO.scramble : CARBINE.emp.scramble;
         q.shield = 0;
-        q.armour = Math.max(0, q.armour - e.armourStrip);
-        q.scrambleT = Math.max(q.scrambleT, e.scramble * (self ? 0.5 : 1));
-      } else if (!self && b.knockback > 0) {
+        q.armour = Math.max(0, q.armour - strip);
+        q.scrambleT = Math.max(q.scrambleT, scram * (self ? 0.5 : 1));
+      }
+      if (kind !== 'emp' && b.knockback > 0) {
         const away = norm(sub(this.center(q), pos));
-        const k = b.knockback * f;
-        q.traversal = null;
-        q.vel.x += away.x * k;
-        q.vel.z += away.z * k;
-        q.vel.y += Math.max(0, away.y) * k + k * 0.35;
-        q.onGround = false;
+        const rocketJump = self && (kind === 'rocket' || kind === 'mortar' || kind === 'sticky');
+        if (!self || rocketJump) {
+          const k = b.knockback * f * (self ? 0.85 : 1);
+          q.traversal = null;
+          q.vel.x += away.x * k;
+          q.vel.z += away.z * k;
+          const lift = Math.max(0, away.y) * k + k * (self ? 0.45 : 0.35);
+          q.vel.y = self ? Math.min(MOVE.jump * 1.65, q.vel.y + lift) : q.vel.y + lift;
+          q.onGround = false;
+        }
       }
       this.damage(q, b.damage * f * (self ? RULES.selfDamage : 1), owner, b.kill, false);
     }
@@ -2657,7 +3065,16 @@ export class World {
       const f = 1 - (1 - b.edge) * (dd / b.radius);
       const T = tuningOf(v);
       const own = owner !== null && (v.driver === owner.id || v.gunner === owner.id);
-      this.damageVehicle(v, b.damage * f * (kind === 'mine' ? T.mineMult : T.blastMult) * (own ? RULES.selfDamage : 1), owner);
+      const avBonus = kind === 'rocket' || kind === 'shell' ? 1.5 : 1;
+      this.damageVehicle(v, b.damage * f * (kind === 'mine' ? T.mineMult : T.blastMult) * avBonus * (own ? RULES.selfDamage : 1), owner, false, pos);
+    }
+    // Enemy spawn beacons in the blast.
+    for (const bn of this.beacons) {
+      if (bn.dead || (owner && bn.team === owner.team)) continue;
+      const dd = dist(pos, { x: bn.pos.x, y: bn.pos.y + BEACON_HEIGHT * 0.5, z: bn.pos.z });
+      if (dd > b.radius) continue;
+      const f = 1 - (1 - b.edge) * (dd / b.radius);
+      this.damageBeacon(bn, b.damage * f, owner);
     }
     // Blasts set off Tripmines nearby.
     for (const m of this.mines) if (!m.dead && dist(m.pos, pos) < b.radius * 0.8 && this.col.clear(pos, add(m.pos, scale(m.normal, 0.1)))) this.detonateMine(m);
@@ -2719,6 +3136,439 @@ export class World {
     }
   }
 
+  // --------------------------------------------------- Phase 4: squads, repair, beacons, drop pods, Scrap
+
+  private clampDropCoord(v: number, axis: 'x' | 'z'): number {
+    const t = this.map.terrain;
+    if (t) {
+      const lo = (axis === 'x' ? t.x0 : t.z0) + 10;
+      const hi = (axis === 'x' ? t.x0 + (t.nx - 1) * t.cell : t.z0 + (t.nz - 1) * t.cell) - 10;
+      return clamp(v, lo, hi);
+    }
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (const sp of this.map.spawns) for (const s of sp) {
+      const c = axis === 'x' ? s.pos.x : s.pos.z;
+      lo = Math.min(lo, c);
+      hi = Math.max(hi, c);
+    }
+    const pad = Math.max(12, this.map.roamX * 0.6);
+    if (!Number.isFinite(lo)) return v;
+    return clamp(v, lo - 4, hi + 4) || clamp(v, -pad, pad);
+  }
+
+  private stepDropPod(p: Player, dt: number): void {
+    const groundY = this.col.groundBelow({ x: p.pos.x, y: p.pos.y + 1, z: p.pos.z }, 80);
+    p.vel.x = 0;
+    p.vel.z = 0;
+    p.vel.y = -SCRAP_RULES.dropPodSpeed;
+    p.pos.y += p.vel.y * dt;
+    if (groundY !== null && p.pos.y <= groundY + 0.05) {
+      p.pos.y = groundY + 0.02;
+      p.vel.y = 0;
+      p.onGround = true;
+      p.dropPodT = 0;
+      this.events.push({ type: 'dropPod', p: p.id, pos: copy(p.pos), phase: 'land' });
+      // Gentle shockwave push + damage right under the landing pod.
+      for (const q of this.players) {
+        if (!q.alive || q.id === p.id) continue;
+        const dd = dist(q.pos, p.pos);
+        if (dd > SCRAP_RULES.dropPodRadius) continue;
+        const away = norm(sub(add(q.pos, v3(0, 0.4, 0)), p.pos));
+        q.vel.x += away.x * 7;
+        q.vel.z += away.z * 7;
+        q.vel.y += 4;
+        q.onGround = false;
+        if (q.team !== p.team && dd < 3.4) {
+          this.damage(q, 110 * (1 - dd / 3.4), p, 'droppod', false);
+        }
+      }
+    } else if (p.pos.y < this.map.killY) {
+      p.dropPodT = 0;
+      this.kill(p, null, 'fall', false);
+    }
+  }
+
+  /** What this frame's nanite beam would mend right now: a damaged vehicle, Sentry or generator of its side in front of it. */
+  repairTarget(p: Player): { pos: V3; mend: (amount: number) => number; rate: number } | null {
+    if (!p.alive || p.vehicle >= 0 || (this.settings.roles && p.role !== Role.Engineer)) return null;
+    const eye = this.eye(p);
+    const look = dirFromAngles(p.yaw, p.pitch);
+    const maxR = SCRAP_RULES.repairRange;
+    const reach = (c: V3, r = maxR) => dist(eye, c) <= r && dot(look, norm(sub(c, eye))) >= 0.35;
+    // 1. Friendly damaged vehicle, nearest first.
+    let best: Vehicle | null = null;
+    let bestD = maxR;
+    for (const v of this.vehicles) {
+      if (v.dead || v.team !== p.team || v.health >= tuningOf(v).health) continue;
+      const c = { x: v.pos.x, y: v.pos.y + tuningOf(v).height * 0.55, z: v.pos.z };
+      const dd = dist(eye, c);
+      if (dd >= bestD || !reach(c)) continue;
+      best = v;
+      bestD = dd;
+    }
+    if (best) {
+      const v = best;
+      const T = tuningOf(v);
+      return {
+        pos: { x: v.pos.x, y: v.pos.y + T.height * 0.55, z: v.pos.z },
+        rate: SCRAP_RULES.repairVehicleRate,
+        mend: (n) => {
+          const gain = Math.min(T.health - v.health, n);
+          v.health += gain;
+          return gain;
+        },
+      };
+    }
+    // 2. Friendly damaged sentry.
+    for (const s of this.sentries) {
+      if (s.dead || s.team !== p.team || s.health >= ROLE_TUNING.sentry.health) continue;
+      const c = { x: s.pos.x, y: s.pos.y + SENTRY_HEAD * 0.8, z: s.pos.z };
+      if (!reach(c)) continue;
+      return {
+        pos: c,
+        rate: SCRAP_RULES.repairSentryRate,
+        mend: (n) => {
+          const gain = Math.min(ROLE_TUNING.sentry.health - s.health, n);
+          s.health += gain;
+          return gain;
+        },
+      };
+    }
+    // 3. Assault friendly damaged generator (defending team).
+    const a = this.assault;
+    if (a && !a.isAttacker(p.team) && a.objective.kind === 'generator' && a.genHealth < a.genMax && a.genHealth > 0) {
+      const b = a.objective.box;
+      const c = { x: (b.min.x + b.max.x) / 2, y: (b.min.y + b.max.y) / 2, z: (b.min.z + b.max.z) / 2 };
+      if (reach(c, maxR + 1)) {
+        return {
+          pos: c,
+          rate: SCRAP_RULES.repairGenRate,
+          mend: (n) => {
+            const gain = Math.min(a.genMax - a.genHealth, n);
+            a.genHealth += gain;
+            return gain;
+          },
+        };
+      }
+    }
+    return null;
+  }
+
+  /** Engineer nanite repair beam (R held near a damaged friendly vehicle, sentry or generator). */
+  stepRepair(p: Player, dt: number): boolean {
+    const at = this.repairTarget(p);
+    if (!at) return false;
+    this.finishRepair(p, at.pos, at.mend(at.rate * dt));
+    return true;
+  }
+
+  private finishRepair(p: Player, pos: V3, amount: number): void {
+    p.repairing = pos;
+    p.repairAccum += amount;
+    this.stats.of(p.id).repaired += amount;
+    if (p.repairAccum >= 100) {
+      const chunks = Math.floor(p.repairAccum / 100);
+      p.repairAccum -= chunks * 100;
+      p.scrap = Math.min(SCRAP_RULES.max, p.scrap + chunks * SCRAP_RULES.repairPer100);
+    }
+    if (this.time - this.repairEventT >= 0.14) {
+      this.repairEventT = this.time;
+      this.events.push({ type: 'repair', p: p.id, pos, amount });
+    }
+  }
+
+  /** Place a destructible squad spawn beacon (one active per squad). */
+  placeBeacon(p: Player): SpawnBeacon | null {
+    if (!p.alive || !p.onGround || p.beaconCd > 0) return null;
+    const f = forwardOf(p.yaw);
+    const at = { x: p.pos.x + f.x * 1.25, y: p.pos.y + 0.6, z: p.pos.z + f.z * 1.25 };
+    const g = this.col.groundBelow(at, 1.8);
+    if (g === null) return null;
+    const spot = { x: at.x, y: g, z: at.z };
+    if (this.col.overlaps({ min: { x: spot.x - BEACON_HALF, y: spot.y + 0.05, z: spot.z - BEACON_HALF }, max: { x: spot.x + BEACON_HALF, y: spot.y + BEACON_HEIGHT, z: spot.z + BEACON_HALF } })) return null;
+    const squad = squadIndexOf(p);
+    for (const b of this.beacons) if (!b.dead && b.team === p.team && b.squad === squad) b.dead = true;
+    const bn: SpawnBeacon = {
+      id: this.nextProj++,
+      team: p.team,
+      owner: p.id,
+      squad,
+      pos: spot,
+      health: SCRAP_RULES.beaconHp,
+      maxHealth: SCRAP_RULES.beaconHp,
+      born: this.time,
+      dead: false,
+    };
+    this.beacons.push(bn);
+    p.beaconCd = SCRAP_RULES.beaconCooldown;
+    this.events.push({ type: 'beacon', id: bn.id, p: p.id, pos: copy(spot), what: 'deploy' });
+    return bn;
+  }
+
+  damageBeacon(b: SpawnBeacon, amount: number, by: Player | null): void {
+    if (b.dead || amount <= 0) return;
+    if (by && by.team === b.team) return;
+    b.health -= amount * RULES.damageScale;
+    if (b.health <= 0) {
+      b.dead = true;
+      this.events.push({ type: 'beacon', id: b.id, p: by?.id ?? -1, pos: copy(b.pos), what: 'down' });
+    }
+  }
+
+  private stepBeacons(): void {
+    if (this.beacons.some((b) => b.dead)) this.beacons = this.beacons.filter((b) => !b.dead);
+  }
+
+  /** Contextual spot / ping (T): tags enemy frames, vehicles, objectives, or terrain. */
+  performPing(p: Player): TacticalPing | null {
+    if (!p.alive) return null;
+    const eye = this.eye(p);
+    const dir = dirFromAngles(p.yaw, p.pitch);
+    const range = 160;
+    const wall = this.col.ray(eye, dir, range);
+    let maxT = wall ? wall.t : range;
+    let kind: TacticalPing['kind'] = 'rally';
+    let label = 'RALLY';
+    let targetId = -1;
+    let hitEnemy = false;
+    // Check enemy frames.
+    for (const q of this.players) {
+      if (!q.alive || q.team === p.team || !this.hittable(q) || this.cloakedTo(q, eye)) continue;
+      const t = rayBoxT(eye.x, eye.y, eye.z, Math.abs(dir.x) < 1e-12 ? 0 : 1 / dir.x, Math.abs(dir.y) < 1e-12 ? 0 : 1 / dir.y, Math.abs(dir.z) < 1e-12 ? 0 : 1 / dir.z, q.pos.x - RADIUS - 0.35, q.pos.y, q.pos.z - RADIUS - 0.35, q.pos.x + RADIUS + 0.35, q.pos.y + q.height + 0.2, q.pos.z + RADIUS + 0.35, maxT);
+      if (t >= 0) {
+        maxT = t;
+        kind = 'enemy';
+        label = q.name.toUpperCase();
+        targetId = q.id;
+        hitEnemy = true;
+      }
+    }
+    // Check vehicles (friendly damaged -> repair, enemy -> vehicle).
+    for (const v of this.vehicles) {
+      if (v.dead) continue;
+      const h = rayVehicle(eye, dir, v, maxT, 0.4);
+      if (h) {
+        maxT = h.t;
+        targetId = v.id;
+        if (v.team === p.team && v.health < tuningOf(v).health * 0.9) {
+          kind = 'repair';
+          label = `REPAIR ${VEHICLES[v.kind].name.toUpperCase()}`;
+          hitEnemy = false;
+        } else if (v.team !== p.team) {
+          kind = 'vehicle';
+          label = `ENEMY ${VEHICLES[v.kind].name.toUpperCase()}`;
+          hitEnemy = true;
+        }
+      }
+    }
+    const pos = add(eye, scale(dir, maxT));
+    if (kind === 'rally' && this.relay && distXZ(pos, this.relay) < 10) {
+      kind = this.relay.owner === p.team ? 'defend' : 'attack';
+      label = `${kind.toUpperCase()} RELAY ${'ABC'[this.relay.index]}`;
+    } else if (kind === 'rally' && this.assault) {
+      const b = this.assault.objective.box;
+      const oc = { x: (b.min.x + b.max.x) / 2, y: b.max.y, z: (b.min.z + b.max.z) / 2 };
+      if (distXZ(pos, oc) < 10) {
+        kind = this.assault.isAttacker(p.team) ? 'attack' : 'defend';
+        label = `${kind.toUpperCase()} ${this.assault.objective.kind.toUpperCase()}`;
+      }
+    }
+    if (hitEnemy && p.spotCd <= 0) {
+      p.spotCd = SCRAP_RULES.spotCooldown;
+      p.scrap = Math.min(SCRAP_RULES.max, p.scrap + SCRAP_RULES.spot);
+    }
+    return this.addPing(p, kind, pos, label, targetId);
+  }
+
+  private addPing(p: Player, kind: TacticalPing['kind'], pos: V3, label: string, targetId = -1): TacticalPing {
+    // Replace this player's previous ping of the same kind, and refresh nearby same-team RALLY markers instead of stacking.
+    for (let i = this.pings.length - 1; i >= 0; i--) {
+      const existing = this.pings[i];
+      if (existing.team !== p.team) continue;
+      const sameSenderKind = existing.by === p.id && existing.kind === kind;
+      const nearbyRally = kind === 'rally' && existing.kind === 'rally' && distXZ(existing.pos, pos) < 15;
+      if (sameSenderKind || nearbyRally) this.pings.splice(i, 1);
+    }
+    const ping: TacticalPing = {
+      id: this.nextProj++,
+      team: p.team,
+      by: p.id,
+      kind,
+      pos: copy(pos),
+      label,
+      targetId,
+      born: this.time,
+      until: this.time + SCRAP_RULES.pingLife,
+    };
+    this.pings.push(ping);
+    // Cap active pings per team.
+    let count = 0;
+    for (let i = this.pings.length - 1; i >= 0; i--) {
+      if (this.pings[i].team === p.team && ++count > SCRAP_RULES.maxTeamPings) this.pings.splice(i, 1);
+    }
+    this.events.push({ type: 'ping', ping });
+    return ping;
+  }
+
+  private stepPings(): void {
+    if (this.pings.some((pg) => pg.until <= this.time)) {
+      this.pings = this.pings.filter((pg) => pg.until > this.time);
+    }
+  }
+
+  /** Room to stand next to a beacon (it can be up against a wall), or on the beacon itself. */
+  private besideBeacon(b: SpawnBeacon): V3 {
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      const x = b.pos.x + Math.cos(a) * 1.1;
+      const z = b.pos.z + Math.sin(a) * 1.1;
+      const g = this.col.groundBelow({ x, y: b.pos.y + 1.5, z }, 4);
+      if (g === null) continue;
+      const at = { x, y: g + 0.05, z };
+      if (!this.col.overlaps(bodyBox(at, HEIGHT)) && this.col.clear({ ...b.pos, y: b.pos.y + 1 }, { x, y: g + 1, z })) return at;
+    }
+    return { x: b.pos.x, y: b.pos.y + 0.05, z: b.pos.z };
+  }
+
+  /** A new round with the sides swapped: nothing the last one put up still stands. */
+  clearSquadGear(): void {
+    this.beacons = [];
+    this.pings = [];
+    for (const p of this.players) {
+      p.beaconCd = 0;
+      p.vehicle = -1;
+      p.seat = 0;
+    }
+    for (const v of this.vehicles) {
+      v.driver = v.gunner = -1;
+      v.leftAt = this.time;
+      v.deployed = false;
+      if (v.pad >= 0 || v.dead) continue;
+      v.dead = true;
+      this.events.push({ type: 'vehicleGone', id: v.id });
+    }
+  }
+
+  /** V-menu quick-chat callout: faction radio line + contextual ping at the caller. */
+  sendQuickChat(p: Player, index: number): void {
+    const def = QUICK_CHAT[index];
+    if (!def) return;
+    const text = def.radio[p.team] ?? def.radio[0];
+    this.events.push({ type: 'radio', p: p.id, text });
+    this.addPing(p, def.ping, { x: p.pos.x, y: p.pos.y + 1.4, z: p.pos.z }, def.label.toUpperCase());
+  }
+
+  /** Which vehicles Scrap can buy here: nothing that flies over the gates in attack / defend. */
+  canCall(kind: VehicleKind): boolean {
+    return !(this.assault && VEHICLES[kind].airborne);
+  }
+
+  /** Can a hull standing here, pointing this way, drive off (forwards or back) without hitting anything? */
+  private hullClear(kind: VehicleKind, at: V3, yaw: number): boolean {
+    const T = VEHICLES[kind];
+    const f = forwardOf(yaw);
+    const ends = Math.max(0, T.length / 2 - T.radius);
+    const run = 4;
+    const fits = (along: number, y: number): boolean => {
+      const c = { x: at.x + f.x * along, y: y + STEP + 0.05, z: at.z + f.z * along };
+      return !this.col.overlaps(bodyBox(c, Math.max(0.2, T.height - STEP - 0.05), T.radius + 0.1));
+    };
+    if (T.airborne) {
+      // Aircraft need the sky over the pad more than a lane in front of it.
+      const top = at.y + 9;
+      const r = Math.max(T.width, T.length) / 2;
+      return !this.col.overlaps({ min: { x: at.x - r, y: at.y + STEP + 0.05, z: at.z - r }, max: { x: at.x + r, y: top, z: at.z + r } });
+    }
+    // Standing half on a step, it would climb it and slide off again for ever.
+    if (this.col.overlaps(bodyBox(at, T.height, T.radius))) return false;
+    for (const dir of [1, -1]) {
+      let y = at.y;
+      let ok = fits(-dir * ends, y);
+      for (let d = 0; ok && d <= run + ends; d += 0.5) {
+        const g = this.col.groundBelow({ x: at.x + f.x * d * dir, y: y + 1.2, z: at.z + f.z * d * dir }, 2.4);
+        ok = g !== null && g - y < 0.6 && fits(d * dir, g);
+        if (g !== null) y = g;
+      }
+      if (ok) return true;
+    }
+    return false;
+  }
+
+  /** Requisition a vehicle using Scrap: at the nearest spot it can drive away from, by the caller or at the base. */
+  callVehicle(p: Player, kind: VehicleKind): Vehicle | null {
+    const cost = SCRAP_COSTS[kind];
+    if (!cost || p.scrap < cost || !p.alive || !this.canCall(kind)) return null;
+    const T = VEHICLES[kind];
+    const eye = this.eye(p);
+    const near: V3[] = [];
+    for (const away of [6, 9]) {
+      for (const turn of [0, 1, -1, 2, -2, 3, -3, 4]) {
+        const f = forwardOf(p.yaw + (turn * Math.PI) / 4);
+        near.push({ x: p.pos.x + f.x * away, y: p.pos.y + 1.2, z: p.pos.z + f.z * away });
+      }
+    }
+    // By the caller it must be in sight: never through a wall, or past a closed gate.
+    const candidates: V3[] = near.filter((c) => this.col.clear(eye, c));
+    const base = this.assault ? this.assault.spawnPoints(p.team) : this.map.spawns[p.team];
+    for (const sp of base) candidates.push({ x: sp.pos.x, y: sp.pos.y + 1.2, z: sp.pos.z });
+    for (const c of candidates) {
+      const g = this.col.groundBelow(c, 6);
+      if (g === null) continue;
+      const pos = { x: c.x, y: g + 0.05, z: c.z };
+      if (this.vehicles.some((v) => !v.dead && distXZ(v.pos, pos) < (T.length + tuningOf(v).length) * 0.55)) continue;
+      // Not on top of anyone.
+      if (this.players.some((q) => q.alive && q.vehicle < 0 && distXZ(q.pos, pos) < T.length / 2 + 0.6 && Math.abs(q.pos.y - pos.y) < 2)) continue;
+      let yaw = NaN;
+      for (const turn of [0, 1, -1, 2, -2, 3, -3, 4]) {
+        const y = wrapAngle(p.yaw + (turn * Math.PI) / 4);
+        if (!this.hullClear(kind, pos, y)) continue;
+        yaw = y;
+        break;
+      }
+      if (Number.isNaN(yaw)) continue;
+      p.scrap -= cost;
+      const v: Vehicle = {
+        id: this.nextProj++,
+        kind,
+        pad: -1,
+        team: p.team,
+        pos,
+        prevPos: copy(pos),
+        vel: v3(),
+        onGround: true,
+        height: T.height,
+        radius: T.radius,
+        yaw,
+        prevYaw: yaw,
+        pitch: 0,
+        roll: 0,
+        health: T.health,
+        driver: -1,
+        gunner: -1,
+        gunYaw: yaw,
+        gunPitch: 0,
+        gunT: 0,
+        heat: 0,
+        overheated: false,
+        deployed: false,
+        leftAt: this.time,
+        throttle: 0,
+        lift: 0,
+        driverGunT: 0,
+        dead: false,
+      };
+      this.vehicles.push(v);
+      this.vehiclesById.set(v.id, v);
+      this.events.push({ type: 'vehicleSpawn', id: v.id });
+      this.events.push({ type: 'vehicleCall', p: p.id, id: v.id, kind, pos: copy(pos) });
+      return v;
+    }
+    // Nowhere it could drive away from: keep the Scrap, and say so.
+    this.events.push({ type: 'vehicleDenied', p: p.id, kind });
+    return null;
+  }
+
   // ---------------------------------------------------------------- pickups
 
   private stepPickups(dt: number): void {
@@ -2735,7 +3585,7 @@ export class World {
       const py = pk.def.pos.y;
       const pz = pk.def.pos.z;
       for (const p of this.players) {
-        if (!p.alive) continue;
+        if (!p.alive || p.vehicle >= 0) continue;
         const dx = p.pos.x - px;
         if (dx > 1.1 || dx < -1.1) continue;
         const dz = p.pos.z - pz;

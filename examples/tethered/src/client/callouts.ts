@@ -44,6 +44,15 @@ export function weaponLabel(kind: string): string {
     sticky: 'Arc Mortar · sticky charge',
     shard: 'Shard Grenade',
     mine: 'Tripmine',
+    sentry: 'Sentry turret',
+    turret: 'Base turret',
+    roadkill: 'Vehicle ram',
+    wreck: 'Vehicle wreck',
+    apcgun: 'Bastion autocannon',
+    arcCombo: 'Arc Combo',
+    tankcannon: 'Anvil 120mm cannon',
+    kestrelgun: 'Kestrel chin flak',
+    droppod: 'Orbital drop pod',
   };
   return known[kind] ?? kind.charAt(0).toUpperCase() + kind.slice(1);
 }
@@ -69,6 +78,8 @@ function weight(f: FeatEvent): number {
       return 20;
     case 'headshot':
       return 15;
+    case 'arcCombo':
+      return 45;
   }
 }
 
@@ -92,6 +103,8 @@ function featText(w: World, p: Player, f: FeatEvent): [string, string] {
       return ['SPINE CUT', 'uplink severed from behind'];
     case 'headshot':
       return ['OPTICS POPPED', 'sensor package destroyed'];
+    case 'arcCombo':
+      return ['ARC COMBO', 'detonated charge mid-air'];
   }
 }
 
@@ -104,6 +117,7 @@ const FEED_TAG: Record<FeatEvent['feat'], (f: FeatEvent) => string> = {
   gravity: () => '',
   spine: () => '',
   headshot: () => '',
+  arcCombo: () => 'ARC COMBO',
 };
 
 /** 0..1: how close the match is to its end (drives the tension drone and timer). */
@@ -202,6 +216,11 @@ export class Callouts {
         this.announce(w, e);
       } else if (e.type === 'assault') {
         this.assault(w, e, viewId);
+      } else if (e.type === 'relay') {
+        const name = 'ABC'[e.index] ?? String(e.index + 1);
+        if (e.what === 'rotate') this.queueBanner(`RELAY ${name} ONLINE`, true);
+        else if (e.what === 'contest') this.queueBanner(`RELAY ${name} · CONTESTED`);
+        else if (e.team >= 0) this.queueBanner(`RELAY ${name} · <b class="t${e.team}">${TEAM_NAMES[e.team].toUpperCase()}</b>`);
       } else if (e.type === 'radio') {
         this.addRadio(w, w.players[e.p], e.text);
       } else if (e.type === 'kill' && e.victim === viewId && e.killer >= 0 && e.killer !== e.victim) {

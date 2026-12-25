@@ -6,6 +6,17 @@ The game shows these entries under **What's new**. The Fresnel library has its o
 
 Entry format: `## x.y.z — YYYY-MM-DD — Title`, then `- ` bullet lines (plain text, `**bold**` allowed).
 
+## 0.32.0 — 2026-12-24 — The Frontier
+
+- **Tactical map.** Press M or tap the small map to choose where you come back, call vehicles, place a squad beacon and send callouts. The match goes on behind it.
+- **Scrap** comes in by itself, and faster for eliminations, repairs, spotting and relays. It pays for vehicles, which arrive where they have room to drive away.
+- **The Kestrel** is an aircraft for two. The Anvil and the Kestrel show where the shot will hit.
+- **The war.** The eight arenas are sectors on one map. Win at the front line and the sector changes hands. Three orders a day pay XP and points for looks, never for strength.
+- **First sortie** teaches one thing at a time, for keys, touch or pad.
+- Keys can be changed. New palettes for colour-blind players, a crosshair editor, a music volume and a faster Classic pace for solo matches.
+- On a phone: less to draw, and readouts that no longer cover each other, upright or sideways.
+- The map designer places vehicle pads, shutters, relays and terrain where you are looking.
+
 ## 0.31.6 — 2026-12-24 — Updates that just start
 
 - The offline edition opens the newest version it has downloaded at every launch, even if another TETHER window is still open. That window keeps the version it started with.
