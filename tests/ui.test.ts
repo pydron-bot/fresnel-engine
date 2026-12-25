@@ -4,6 +4,7 @@ import {
   computeStickAxes,
   DebugDiagnostics,
 } from '../src/index';
+import { fillHomeScreen } from '../src/offline';
 import {
   MinimapRadar,
   RoadGraph,
@@ -144,6 +145,29 @@ describe('Fresnel Engine v0.8.0 — SaveStore & MinimapRadar projection', () => 
     dbg.clear();
     expect(dbg.errorCount).toBe(0);
     dbg.dispose();
+  });
+
+  it('says in a report from the Home Screen what became of the whole screen, and nothing about it anywhere else', () => {
+    const touch = (standalone: boolean) => {
+      const listen = () => {};
+      const doc = { querySelector: () => ({ content: 'width=device-width, viewport-fit=cover' }), createElement: () => ({ style: {} }), head: { append: listen }, documentElement: { style: {} }, body: null, addEventListener: listen, hidden: false };
+      const win = { document: doc, navigator: { maxTouchPoints: 5, standalone }, innerWidth: 852, innerHeight: 393, screen: { width: 393, height: 852 }, scrollX: 0, scrollY: 0, addEventListener: listen, setTimeout: () => 0, clearTimeout: listen };
+      vi.stubGlobal('window', win);
+      vi.stubGlobal('navigator', win.navigator);
+      fillHomeScreen(win as unknown as Window & typeof globalThis);
+    };
+    const pipeline = { tier: 'phone', stats: { draws: 1, triangles: 1 }, renderer: { info: { memory: { geometries: 0, textures: 0 } }, getContext: () => null } } as unknown as DiagnosticsPipeline;
+    try {
+      const dbg = new DebugDiagnostics({ appName: 'Test', version: '1.0.0', pipeline });
+      touch(true);
+      expect(dbg.buildReport()).toMatch(/^Home Screen: page 852x393, screen 393x852, .* 0 turns, .*$/m);
+      touch(false);
+      expect(dbg.buildReport()).toContain('page: 852×393');
+      expect(dbg.buildReport()).not.toContain('Home Screen');
+      dbg.dispose();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('asks a WebGL context about its GPU once, however many games run on it', () => {

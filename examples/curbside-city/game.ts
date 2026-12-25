@@ -438,6 +438,7 @@ import {
   WantedHudWidget,
   type NavCommand,
 } from '../../src/index';
+import { homeScreenReport } from '../../src/offline';
 import { NeonReflectRenderer, getMapLotHeight, onGridRoad, type MapLotDef } from '../../src/kits/urban/index';
 import { GLOW, SeededRandom } from '../../src/index';
 import {
@@ -4812,6 +4813,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       ramps: curbsideRamps.length,
       glb: glbModelsLoaded,
       propsGlb: city.props?.glbKindsLoaded ?? 0,
+      homeScreen: homeScreenReport(),
     }),
     where: () => {
       const at = onFoot ? player.position : car.position;

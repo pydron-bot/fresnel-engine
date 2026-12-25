@@ -22,7 +22,7 @@ const arg = (name) => { const i = process.argv.indexOf('--' + name); return i < 
 const only = arg('only').split(',').filter(Boolean), shots = arg('shots'), counting = process.argv.includes('--count');
 if (shots) mkdirSync(shots, { recursive: true });
 
-/** Name: width, height, safe area at the sides, at the bottom. */
+/** Name: width, height, safe area at the sides, at the bottom, and whether it is open from an iPhone's Home Screen. */
 const SIZES = {
   owner: [852, 393, 59, 21],
   small: [667, 375, 0, 0],
@@ -30,8 +30,10 @@ const SIZES = {
   tiny: [568, 320, 0, 0],
   tablet: [1180, 820, 0, 20],
   // From the Home Screen of a large iPhone, and with the status bar's height taken off the page.
-  home: [956, 440, 62, 20],
-  short: [852, 334, 59, 21],
+  home: [956, 440, 62, 20, true],
+  homeowner: [852, 393, 59, 21, true],
+  hometiny: [568, 320, 0, 0, true],
+  short: [852, 334, 59, 21, true],
 };
 const sizes = Object.entries(SIZES).filter(([n]) => !arg('sizes') || arg('sizes').split(',').includes(n));
 
@@ -87,17 +89,17 @@ try {
   };
 
   // ---------------------------------------------------------------- the driving display's own buttons
-  const hud = async ([name, [width, height, side, foot]], hand, mode) => {
+  const hud = async ([name, [width, height, side, foot, home]], hand, mode) => {
     await page.setViewportSize({ width, height });
-    await page.evaluate(([side, foot, hand, mode]) => {
-      for (const [k, v] of [['l', side], ['r', side], ['b', foot]]) document.documentElement.style.setProperty('--safe-' + k, v + 'px');
+    await page.evaluate(([side, foot, hand, mode, home]) => {
+      for (const [k, v] of [['l', side], ['r', side], ['b', foot]]) document.documentElement.style.setProperty('--safe-' + k, v + 'px'); document.documentElement.toggleAttribute('data-home-screen', !!home);
       const s = window.screens;
       s.show(mode === 'foot' ? 'hud-foot' : 'hud-car');
       document.body.dataset.foot = mode === 'foot' ? '1' : '0';
       s.pad.setLeftHanded(hand === 'left');
       s.freshInsets();
       window.dispatchEvent(new Event('resize'));
-    }, [side, foot, hand, mode]);
+    }, [side, foot, hand, mode, home]);
     // The display fades in.
     await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations === 1).map((a) => a.finish())));
     await frames();
@@ -214,7 +216,7 @@ try {
       if (later) wrong(`a release that never came: pressed ${later} at the next touch`);
       if (await page.evaluate(() => !!document.querySelector('#topbar .tap-pressed'))) wrong('a button whose release never came stays lit');
     }
-    if (shots && (name === 'owner' || name === 'small')) await picture(`hud-${name}-${hand}-${mode}`);
+    if (shots && ['owner', 'small', 'homeowner', 'hometiny'].includes(name)) await picture(`hud-${name}-${hand}-${mode}`);
   };
   const notes = [];
   /** The buttons as they are, and again with what each takes painted over it. */
@@ -242,11 +244,11 @@ try {
 
   // ---------------------------------------------------------------- menus, sheets and maps
   const MENUS = ['pause', 'settings', 'town', 'world', 'shop', 'title', 'versions', 'results'];
-  const menu = async ([name, [width, height, side, foot]], screen) => {
+  const menu = async ([name, [width, height, side, foot, home]], screen) => {
     await page.setViewportSize({ width, height });
     const open = async () => {
-      await page.evaluate(([screen, side, foot]) => {
-        for (const [k, v] of [['l', side], ['r', side], ['b', foot]]) document.documentElement.style.setProperty('--safe-' + k, v + 'px');
+      await page.evaluate(([screen, side, foot, home]) => {
+        for (const [k, v] of [['l', side], ['r', side], ['b', foot]]) document.documentElement.style.setProperty('--safe-' + k, v + 'px'); document.documentElement.toggleAttribute('data-home-screen', !!home);
         document.querySelectorAll('.ui-overlay').forEach((o) => { o.hidden = true; });
         window.screens.show(screen);
         document.querySelectorAll('.ui-overlay *').forEach((o) => { o.scrollTop = 0; });
@@ -342,13 +344,13 @@ try {
     await page.evaluate(() => [...document.body.children].at(-1).remove());
     console.log('runtime: a button made with mountHud');
   }
-  if (shots) for (const [name, [width, height, side, foot]] of sizes) {
+  if (shots) for (const [name, [width, height, side, foot, home]] of sizes) {
     // The rows of Settings that copy the performance report and save the session.
     await page.setViewportSize({ width, height });
-    await page.evaluate(([side, foot]) => {
-      for (const [k, v] of [['l', side], ['r', side], ['b', foot]]) document.documentElement.style.setProperty('--safe-' + k, v + 'px');
+    await page.evaluate(([side, foot, home]) => {
+      for (const [k, v] of [['l', side], ['r', side], ['b', foot]]) document.documentElement.style.setProperty('--safe-' + k, v + 'px'); document.documentElement.toggleAttribute('data-home-screen', !!home);
       window.screens.show('settings');
-    }, [side, foot]);
+    }, [side, foot, home]);
     const row = page.locator('[data-setting="report"] button');
     await row.scrollIntoViewIfNeeded();
     await row.tap();

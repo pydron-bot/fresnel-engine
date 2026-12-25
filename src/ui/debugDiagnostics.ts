@@ -13,6 +13,7 @@ import type { PerfProbe } from '../webgpu/core/perfProbe';
 import { describeLighting, lightingNotes } from '../core/lightingHealth';
 import { SessionRecorder, describeSpot, type SessionPlace } from '../core/sessionReport';
 import { safeInsets } from '../input/safeArea';
+import { homeScreenReport } from '../offline/homeScreen';
 import type { GpuTimer } from '../webgpu/core/timing';
 import { copyText, downloadText, shareFile } from './shareText';
 import { tapCounts, type TapCount } from './tap';
@@ -390,6 +391,8 @@ export class DebugDiagnostics {
     const lines = [
       `page: ${window.innerWidth}×${window.innerHeight}, margins ${s.top} ${s.right} ${s.bottom} ${s.left}, scrolled ${Math.round(window.scrollX)},${Math.round(window.scrollY)}, seen from ${Math.round(v?.offsetLeft ?? 0)},${Math.round(v?.offsetTop ?? 0)} at ${(v?.scale ?? 1).toFixed(2)}×${(navigator as Navigator & { standalone?: boolean }).standalone ? ', from the Home Screen' : ''}`,
     ];
+    const home = homeScreenReport();
+    if (home) lines.push(home);
     return [...lines, ...pressLines(tapCounts())];
   }
 

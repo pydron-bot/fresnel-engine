@@ -56,6 +56,9 @@ separateLoads(THREE.DefaultLoadingManager, () => scope.session);
 finishLoads(THREE.FileLoader as never, () => scope.nextPage);
 // iOS opens any page from its Home Screen. The game's own edition has done this already (`standalone/register.ts`).
 if (!CURBSIDE_STANDALONE) fillHomeScreen();
+// For the style sheet, which keeps the display clear of the glass's top edge there (`--edge-t` in `ui/tokens.css`).
+// Before the page's own state is noted below, so that every next map's page has it too.
+if ((navigator as Navigator & { standalone?: boolean }).standalone === true) document.documentElement.dataset.homeScreen = '';
 /** The page's markup as index.html wrote it, before any session touched it: each next map starts from a copy. */
 const pristine = [...document.body.childNodes].filter((n) => !(n instanceof HTMLScriptElement) && (n as Element).id !== MIST_ID).map((n) => n.cloneNode(true));
 const attrsOf = (el: Element): [string, string][] => [...el.attributes].map((a) => [a.name, a.value]);

@@ -96,6 +96,14 @@
   --danger: var(--red);
 }
 
+/* An iPhone gives a game opened from its Home Screen no touches along the very top of the glass when it is held sideways
+   (WebKit bug 261053: a tap at y = 12 is lost, one at y = 30 arrives). The page has no safe area there to say so. */
+@media (orientation: landscape) and (any-pointer: coarse) {
+  html[data-home-screen] {
+    --edge-t: max(20px, var(--safe-t));
+  }
+}
+
 /* 15 px on any phone, 17-18 px on a 1080p monitor, about 23 px on a 1600-line ultrawide, 28 px at 4K. */
 html {
   font-size: calc(clamp(15px, 6.8px + 1vh, 30px) * var(--text-scale, 1));
