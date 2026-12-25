@@ -139,6 +139,7 @@
     "bench:sim": "node scripts/sim-bench.mjs",
     "bench:physics": "vite-node scripts/physics-bench.ts --",
     "bench:navigation": "vite-node scripts/navigation-bench.ts",
+    "bench:animation": "vite-node scripts/animation-bench.ts",
     "bench:ci": "node scripts/bench.mjs --page=curbside-city --backend=both --tiers=phone --scenarios=idle,combat,chase,fpview,hoodview,chaseview,fpboom --extra=webgpu:high:idle --quick --ci --budget=0 --draw-budget=165 --tri-budget=310000",
     "version:sync": "node scripts/sync-version.mjs",
     "build:people": "vite-node scripts/build-people.ts",

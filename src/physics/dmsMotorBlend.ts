@@ -18,6 +18,8 @@ import type { ArticulatedHumanoid } from './articulatedBody';
 const SNAP = 8;
 /** No behavior has written this joint since the last reset. */
 export const NO_OWNER = -1;
+/** The joint holds the pose it was handed over in ({@link DmsMotorBlender.hold}). */
+export const HELD = -2;
 
 export class DmsMotorBlender {
   /** Owner of each joint this frame (sticky: kept until another writer changes the joint). */
@@ -63,6 +65,21 @@ export class DmsMotorBlender {
     this.prevOwner.fill(NO_OWNER);
     this.left.fill(0);
     this.hasLast = false;
+  }
+
+  /** Every motor holds what it holds now until a behavior writes it, and then eases over instead of jumping. */
+  hold(): void {
+    this.owner.fill(HELD);
+    this.prevOwner.fill(HELD);
+    this.left.fill(0);
+    this.rig.motors.forEach((m, i) => {
+      this.lastQuat[i].copy(m.targetQuat);
+      this.lastWorld[i] = m.worldSpace ? 1 : 0;
+      this.lastParentWorld[i] = m.driveParentWorld ? 1 : 0;
+      this.lastStrength[i] = m.strength;
+      this.lastDamping[i] = m.damping;
+    });
+    this.hasLast = true;
   }
 
   /** Joints currently blending. */
