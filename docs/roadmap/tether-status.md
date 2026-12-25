@@ -2,7 +2,52 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
-## 2026-12-25 — Job 50 (pushed WIP): `feat/curbside-smooth-roads` — widened twins, builder slicing, and native shader A/B
+## 2026-12-25 — Job 50 complete: `feat/curbside-smooth-roads` @ `c147c2d2` (merged `origin/wip/coast`, dropped duplicate native shaders & cross-frame slicer)
+
+Pushed final state of `feat/curbside-smooth-roads` (`c147c2d2`):
+- `6028dc54` — **shared `src/` + `tests/`**: keyed `ud.prePassSkipColor` and rejected dynamic node `ud.reflectivity` on declared `twinShape` materials; added `installPrePassSlim` export, `mrt.userData` support in `tests/fixtures/nodeShaders.ts`, and tests for WebGPU `usage` (identical WGSL) and `prePassSkipColor` separation under `slimPrePass` MRT.
+- `d5dff159` — **shared `src/` + `tests/`**: removed the cross-frame `NodeBuilder` stage slicer (`makeSteps`/`advancePending`/`twinCacheFor`/`withLending`) because it introduced **intermittent** `renderPipeline_MeshBasicNodeMaterial_2782: Binding doesn't exist in [BindGroupLayoutInternal` (`j50_pass9` high+phone, `j50_pass10_native` high) and **intermittent** `DIFFERENT flourish:ped-shadows (view culled)` (`object:5` vs `object:4` on `6028dc54` `city → lowkey`). Kept `scene.matrixWorldAutoUpdate = false` freeze during paced waiting prewarm, `if (skipped)` guard, widened `instanceTwins`, `DualWorldLightNode`, `stableShaders` deterministic uniform order, `WorldLift.buildSteps`/`drapeSteps`, and `FramePacer.hurry(share, maxMs)`.
+- `8bda5d9b` — **`examples/curbside-city/`**: dropped the 5 duplicate hand-written native shader files (`nativeNode.ts`, `cityGroundNative.ts`, `islandGroundNative.ts`, `islandWallsNative.ts`, `resortNative.ts`, `-2,706` lines) while keeping the 1-line `setShadowCut`/`prePassSkipColor` tags in `islandBuildings.ts` and `resort/material.ts`. Why:
+  1. `origin/wip/coast` already changed `islandGround.ts` (`hasStormSea`, `stormSurge`, `TSL.Discard`, `wetSand`, seabed ripples/caustics), proving two copies drift immediately (and `wip/richer` also touches paving/neon).
+  2. Pass 5 alone (no slicer, no native copies) already cut `over33` by **44%–69%** on `high` and **62%–71%** on `phone` on a quiet host.
+  3. Day/night visual diff of `4981e4ac` (node) vs `6028dc54` (native) across `city`, `lowkey`, `palmera`, `northpass` showed `city_night` MAE `0.34`, `northpass_day` `2.20`, `northpass_night` `2.93`, `city_day` `3.49`, `lowkey_night` `4.50`, `lowkey_day` `6.81`, `palmera_day` `11.22`, `palmera_night` `21.38` (`>16` = `40.9%` — mostly traffic/cloud motion plus warmer vs cooler lighting under the white arch in `palmera_night`).
+  - Note: `55169e2b`/`6028dc54` remain in branch history if ever revisited.
+- `c147c2d2` — **merged `origin/wip/coast` (`b320615c`)** with zero conflicts (also includes `origin/wip/load2` `8c311506` and `24daaa1f` benchmark fix, Curbside 0.102.0).
+
+### Verification on `c147c2d2`
+- `npm run typecheck` (all 3 tsconfigs): **PASS**.
+- Targeted `vitest` (12 files): **PASS** (`curbsidePavingLayers`, `instanceTwins` 24/24, `curbsideInPageSwitch`, `headlightsAndBlackout`, `curbsideBoats` 27/27, `recordFrame`, `framePacer`, `worldLift`, `worldLightDual`, `distantShading`, `curbsideStormSea`, `curbsideSeaField`).
+- `vite build --base=./`: **PASS** (`24.41 s`).
+- **`?instanceTwins=check` on Quadro P1000 WebGPU (all 7 places + `city → lowkey`):** **`diff=0`, `err=0` on 8/8** — `city=609`, `port=609`, `lowkey=630`, `northridge=925`, `northpass=715`, `palmera=681`, `lake=609`, **`city → lowkey = 1,239`**.
+- **Visual check (`origin/main` vs `c147c2d2`, `high` day):** `city` (walls & street cars), `lowkey` (walls), and `port` (harbour): `0` errors, walls/street cars/harbour match.
+
+### Crossings comparison (`over33Count` / `p95` / `max` / `readyMs` / `reused` / `errors`)
+| Run & load | `high city→lowkey` | `high lowkey→city` | `high lowkey→palmera` | `phone city→lowkey` | `phone lowkey→city` | `phone lowkey→palmera` |
+|---|---:|---:|---:|---:|---:|---:|
+| `wip/rc70` (quiet) | `157` / `44.2` / `98.3` / `18,732` / `515` / `0` | `185` / `45.0` / `105.7` / `23,455` / `482` / `0` | `189` / `46.7` / `214.4` / `27,153` / `558` / `0` | `58` / `33.5` / `67.6` / `13,927` / `216` / `0` | `66` / `32.2` / `73.8` / `17,718` / `236` / `0` | `74` / `29.1` / `170.1` / `22,222` / `247` / `0` |
+| `pass5` alone (quiet, no slicer/native) | `48` / `33.1` / `70.3` / `17,833` / `623` / `0` | `103` / `37.3` / `101.3` / `23,344` / `592` / `0` | `95` / `35.2` / `206.0` / `26,584` / `666` / `0` | `17` / `25.4` / `95.6` / `13,405` / `248` / `0` | `25` / `24.9` / `71.9` / `16,903` / `273` / `0` | `26` / `22.2` / `126.6` / `20,376` / `283` / `0` |
+| `ab_no_native` `4981e4ac` (`load=12.8–14.0`*) | `313` / `59.1` / `263.8` / `37,324` / `586` / `0` | `468` / `64.5` / `214.7` / `50,056` / `540` / `0` | `604` / `68.0` / `442.6` / `63,467` / `624` / `0` | `150` / `50.0` / `232.1` / `25,192` / `248` / `0` | `77` / `32.6` / `179.8` / `24,411` / `273` / `0` | `32` / `22.9` / `251.6` / `25,337` / `283` / `0` |
+| `ab_with_native` `55169e2b` (`load=12.8–14.0`*) | `142` / `41.4` / `118.3` / `27,211` / `586` / `0` | `242` / `47.5` / `150.4` / `36,118` / `540` / `0` | `345` / `51.6` / `238.7` / `47,882` / `624` / `0` | `57` / `33.7` / `154.2` / `19,998` / `248` / `0` | `123` / `38.6` / `134.4` / `28,112` / `273` / `0` | `99` / `33.3` / `154.4` / `32,000` / `283` / `0` |
+| **`c147c2d2` final (`load=6.16`*, 6-core host)** | **`111` / `41.6` / `253.4` / `22,327` / `630` / `0`** | **`149` / `41.9` / `284.9` / `27,707` / `609` / `0`** | **`156` / `41.1` / `253.5` / `33,338` / `681` / `0`** | **`40` / `30.3` / `175.1` / `16,240` / `247` / `0`** | **`39` / `27.7` / `215.2` / `18,583` / `278` / `0`** | **`42` / `23.7` / `235.7` / `26,648` / `288` / `0`** |
+
+`*` Host has 6 cores and another agent continuously ran single-worker `vitest` (`load=5.46–14.0`). All `c147c2d2` crossings had `pipelines: 0` (0 compiled in play) and `0` errors. **Top remaining `over33` pieces on `c147c2d2`** (good future targets without duplicating shaders): `fx atlases, see-through, lights` (~75%–80% of `over33` frames: `235–263 ms` `small effects`, `113–137 ms` `distant lights`) and `palmera` `222–226 ms` `the ground`.
+
+### 3-load cold & warm timings on `c147c2d2` (`load=5.46–6.18`*, 3 runs each, Quadro P1000 WebGPU)
+| Map / Tier | Cold median (runs) | Warm median (runs) | `reused` / `shared` / `pipes` | Cold xfer | `inPlayMax` |
+|---|---:|---:|---:|---:|---:|
+| `city high` | **`16,534 ms`** (`[16534, 16714, 16530]`) | **`15,540 ms`** (`[15273, 15540, 15960]`) | `609 / 39 / 282` | `22,208 KB` | `0` |
+| `northpass high` | **`15,780 ms`** (`[15780, 15978, 14296]`) | **`14,175 ms`** (`[14240, 14175, 12257]`) | `715 / 42 / 258` | `22,073 KB` | `0` |
+| `palmera high` | **`14,873 ms`** (`[14753, 15141, 14873]`) | **`13,256 ms`** (`[14307, 13256, 13191]`) | `681 / 39 / 255` | `22,068 KB` | `0` |
+| `city ultra` | **`14,975 ms`** (`[15201, 14975, 14942]`) | **`13,757 ms`** (`[13799, 13500, 13757]`) | `907 / 80 / 345` | `22,208 KB` | `0` |
+| `northpass ultra` | **`14,360 ms`** (`[14360, 14587, 14224]`) | **`13,093 ms`** (`[13106, 13093, 11915]`) | `1,058 / 82 / 325` | `22,073 KB` | `0` |
+| `palmera ultra` | **`14,121 ms`** (`[14222, 14121, 13961]`) | **`13,040 ms`** (`[13040, 13095, 12832]`) | `1,005 / 76 / 320` | `22,068 KB` | `0` |
+| `city phone` | **`12,203 ms`** (`[12218, 12174, 12203]`) | **`10,834 ms`** (`[10954, 10834, 10587]`) | `278 / 18 / 173` | `17,652 KB` | `0` |
+| `northpass phone` | **`12,007 ms`** (`[12733, 11365, 12007]`) | **`10,329 ms`** (`[9919, 10626, 10329]`) | `308 / 22 / 159` | `18,467 KB` | `0` |
+| `palmera phone` | **`12,748 ms`** (`[12911, 12748, 12628]`) | **`11,756 ms`** (`[11455, 11756, 11929]`) | `288 / 21 / 159` | `18,462 KB` | `0` |
+
+Note: `ultra` ran after background CPU contention dipped slightly, which is why `ultra` medians came out ~1.5 s faster than `high`. All 54 cold/warm loads compiled **`0` pipelines in play**. Next: **Job 51** (`docs/benchmarks/CURBSIDE_TIERS_REPORT.md` measuring `origin/main` @ `fd528305`).
+
+## 2026-12-25 — Job 50 (earlier WIP snapshot): `feat/curbside-smooth-roads` — widened twins, builder slicing, and native shader A/B
 
 Pushed `feat/curbside-smooth-roads` from `origin/wip/rc70` (`aa304d99`) in three separate commits:
 - `735a89b8` — **shared `src/` + `tests/`**: widened `instanceTwins` (plain node-less cross-UUID reuse, declared `twinShape`/`twinSlots`, `'car-coat'` only on declared shapes, WebGPU buffer `usage` ignored, live `referenceNode` tracking, `twinCacheFor` hook), `stableShaders._getBindGroup` alphabetical shared uniform order, `DualWorldLightNode` (native WGSL/GLSL single functions, preferring `GLSLNodeBuilder`), `distantShading`/`characterBatch`/`vehicleGlb`/`traffic` tags + `setShadowCut`/`prePassSkipColor`, `WorldLift.buildSteps`/`drapeSteps`, `FramePacer.hurry(share, maxMs)`, `gamePipeline` `matrixWorldAutoUpdate` freeze + cross-frame `NodeBuilder` stage-slicer (`['fragment','vertex','compute']` + `SavedRenderContext` + pre-captured `p.twinKey`), and unit tests (**49/49 pass** across `framePacer`, `worldLift`, `instanceTwins`, `recordFrame`, `worldLightDual`).
