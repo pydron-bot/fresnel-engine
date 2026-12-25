@@ -93,7 +93,7 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.examples.json && tsc -p tools/editor",
     "build": "vite build -c vite.lib.config.ts && node scripts/build-declarations.mjs && node scripts/build-studio-cli.mjs",
     "api": "node scripts/api/build.mjs",
-    "test:learning": "node scripts/learning/tutorial.mjs",
+    "test:learning": "node scripts/learning/tutorial.mjs && node scripts/learning/recipes.mjs",
     "test:package": "node scripts/check-package.mjs",
     "test:external": "node scripts/external-game.mjs",
     "test:playback": "node scripts/playback-smoke.mjs",
