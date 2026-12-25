@@ -2,6 +2,7 @@ import { roleByKey, ROLES } from './sim/roles.ts';
 import './style.css';
 import './lobby.css';
 import { detectDevice } from '../../../src/core/quality.ts';
+import { retryFetch } from '../../../src/core/retryFetch.ts';
 import { FirstPicture } from '../../../src/core/firstPicture.ts';
 import { RendererRecovery, recoveryStores, releaseGpu, showRendererLost } from '../../../src/core/rendererRecovery.ts';
 import { delegateTaps } from '../../../src/ui/tap.ts';
@@ -62,6 +63,9 @@ import { idleInput, TICK, type Input } from './sim/world.ts';
 
 declare const __BUILD__: string;
 declare const __VERSION__: string;
+
+// A download that fails or breaks off is tried again.
+retryFetch();
 
 const SEEN_KEY = 'tethered.seenVersion';
 function hasUnseenChanges(version: string): boolean {

@@ -17,7 +17,7 @@
  * and the next one boots under the crossing's solid mist or the passage.
  */
 import * as THREE from 'three/webgpu';
-import { FramePacer, bindTapListeners, yieldToPaint } from '../../src/index';
+import { FramePacer, bindTapListeners, retryFetch, yieldToPaint } from '../../src/index';
 import { GamePipeline, holdShaderCaches } from '../../src/webgpu';
 import { bootCurbside, type CurbsideHost, type CurbsidePipelineOptions, type CurbsideSession } from './game';
 import { weatherPixelRatioCaps } from './roadmapWeather';
@@ -47,6 +47,8 @@ const scope = new PageScope();
 // The menus' shared touch listeners, once for the page: bound inside a session, they'd go with it.
 bindTapListeners();
 const held = new HeldInput();
+// A download that fails or breaks off is tried again, below everything else that wraps `fetch`.
+retryFetch();
 // The GLBs and map JSON every map asks for, kept by the page (`pageAssets.ts`): before any session wraps `fetch`.
 keepVersionedDownloads();
 separateLoads(THREE.DefaultLoadingManager, () => scope.session);
