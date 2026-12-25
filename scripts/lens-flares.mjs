@@ -19,18 +19,17 @@ const root = fileURLToPath(new URL('..', import.meta.url)), storm = what === 'st
 const src = (f) => `${root}src/${f}`;
 
 /**
- * Curbside. `eye`/`at`: x, z, height over the ground. `sunward`: look toward the sky's disc, so many degrees off it;
- * without an `eye` from a street where neither cloud nor house hides it, or for a `slide` further to one side until a
- * house hides this share of it.
+ * Curbside. `eye`/`at`: x, z, height over the ground. `sunward`: look toward the sky's disc, so many degrees off it.
  * `drive`: the game's own camera, the car turned toward it. `car`: this far in front of a car of the traffic, `side` m off its line. `need`: glare expected (false: none).
  */
 const CITY = {
-  sun: { sunward: 10, hour: 18.3, need: true },
-  'sun-half': { sunward: 10, hour: 18.3, slide: 0.5 },
-  'sun-hidden': { sunward: 10, hour: 18.3, slide: 1 },
+  // One street: in the open, a house's edge over half of the sun, and behind the house.
+  sun: { eye: [61.4, -66, 1.7], sunward: 10, hour: 18.3, need: true },
+  'sun-half': { eye: [61.4, -61.3, 1.7], sunward: 10, hour: 18.3 },
+  'sun-hidden': { eye: [61.4, -57, 1.7], sunward: 10, hour: 18.3, need: false },
   'drive-sun': { drive: 'chase', hour: 18.3 },
   'drive-sun-first': { drive: 'firstPerson', hour: 18.3 },
-  noon: { sunward: 180, hour: 12.5, need: false },
+  noon: { eye: [61.4, -66, 1.7], sunward: 180, hour: 12.5, need: false },
   oncoming: { car: 13, side: 2.6, hour: 22, need: true },
   'oncoming-near': { car: 6.5, side: 2.2, hour: 22, need: true },
   'oncoming-rain': { car: 13, side: 2.6, hour: 22, weather: 'rain', need: true },
@@ -103,7 +102,6 @@ try {
         return { on: f.active, lights: quads.filter((q) => q.shape === 0).length, quads: f.drawn, most: Math.max(0, ...quads.map((q) => q.r)), coverage: +f.coverage.toFixed(3), draws: s.draws, triangles: s.triangles };
       },
       /** How much of each light in use the strip says is seen. */
-      pixel: async (slot) => { await w.seen(); return w.strip[slot]; },
       seen: async () => {
         const f = w.flares(), a = await pipeline.renderer.readRenderTargetPixelsAsync(f.strip, 0, 0, f.strip.width, 1), half = (h) => { const e = (h >> 10) & 31, m = h & 1023; return e ? 2 ** (e - 15) * (1 + m / 1024) : 2 ** -14 * (m / 1024); };
         w.strip = Array.from({ length: f.strip.width }, (_, s) => +(a instanceof Uint16Array ? half(a[s * 4]) : a[s * 4]).toFixed(3));
@@ -120,7 +118,7 @@ try {
     const own = d.camRig.update.bind(d.camRig), at = (x, z) => d.lift?.at(x, z) ?? 0, carry = d.lift?.carry.bind(d.lift);
     const place = (camera) => {
       const v = w.view;
-      if (!v || v.above || !(v.eye || v.car || v.sunward !== undefined)) return false;
+      if (!v || v.above || !(v.eye || v.car)) return false;
       let eye = v.eye, look = v.at;
       if (v.car) {
         const a = w.car.sim ?? w.car, s = Math.sin(a.yaw ?? a.heading), c = Math.cos(a.yaw ?? a.heading);
@@ -171,6 +169,9 @@ try {
       await w.frames(6);
     }, v);
     else await page.evaluate(async (view) => {
+      // Both pictures at the same moment, as good as.
+      const slow = () => { window.curbsideDemo.loop.timeScale = 0.02; };
+      window.curbsideDemo.loop.timeScale = 1;
       const d = window.curbsideDemo, w = window.__lens, car0 = () => d.car.position;
       d.setWeather(view.weather ?? 'clear');
       d.setTime(view.hour);
@@ -186,66 +187,29 @@ try {
           w.car = a;
           // The player beside it: the lights of cars far from them are not worked out.
           d.teleport(a.x + 7, a.z + 7, 0);
-          await w.frames(12);
+          await w.frames(view.dark ? 60 : 24);
           const f = w.flares();
           if (!view.need) break;
           const seen = await w.seen(), mine = Array.from({ length: f.drawn }, (_, i) => f.quadAt(i)).reduce((m, q) => (q.shape === 0 && q.r > (m?.r ?? 0.03) ? q : m), null);
-          if (mine && seen.length && w.strip[mine.slot] > 0.8) break;
+          if (mine && seen.length && w.strip[mine.slot] > 0.8) return slow();
         }
       }
       if (view.eye) d.teleport(view.eye[0] + 6, view.eye[1] + 6, 0);
       d.setCameraMode(view.above ? 'overhead' : view.drive ?? 'chase');
       if (view.drive) { await w.frames(2); const l = d.sky.skyState.lightDir; d.teleport(here.x, here.z, Math.atan2(l[0], l[2])); d.camRig.snap(); }
-      if (view.sunward !== undefined && !view.eye) {
-        // The sky's light is the strongest there is, so it has the first quad's slot.
-        const sky = async () => { await w.frames(9); const f = w.flares(), i = Array.from({ length: f.drawn }, (_, k) => k).find((k) => f.quadAt(k).slot === f.slotOf.get('sky')); return i === undefined ? 0 : w.pixel(f.slotOf.get('sky')); };
-        const look = async (x, z) => { view.eye = [x, z, 1.7]; d.setTime(view.hour); d.teleport(x, z, 0); return sky(); };
-        if (!w.open) {
-          // A street where the sun is in the open, and further along it a house in front of it: the first car's that has both.
-          for (const c of d.traffic.agents.filter((a) => !a.away && !a.parked).slice(0, 14)) {
-            const h = c.sim?.heading ?? c.yaw, on = { free: null, half: null, hidden: null };
-            const x0 = c.x, z0 = c.z;
-            for (let m = -48; m <= 48; m += 4) {
-              const eye = [x0 + Math.sin(h) * m, z0 + Math.cos(h) * m], s = await look(...eye);
-              if (s > 0.95) on.free ??= eye;
-              else if (s < 0.02) on.hidden ??= eye;
-              else if (s > 0.25 && s < 0.75) on.half ??= eye;
-            }
-            // Half behind an edge lasts a few centimetres: halve the way between the two.
-            if (on.free && on.hidden && !on.half) {
-              let [p, q] = [on.free, on.hidden];
-              for (let i = 0; i < 9 && !on.half; i++) {
-                const at = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], s = await look(...at);
-                if (s > 0.25 && s < 0.75) on.half = at;
-                else if (s >= 0.75) p = at;
-                else q = at;
-              }
-            }
-            if (on.free && (!w.open || on.hidden)) w.open = on;
-            if (on.free && on.hidden) break;
-          }
-          w.open ??= { free: [here.x, here.z] };
-        }
-        view.eye = [...((view.slide === 1 ? w.open.hidden : view.slide ? w.open.half : null) ?? w.open.free), 1.7];
-        d.setTime(view.hour);
-        d.teleport(view.eye[0], view.eye[1], 0);
-      }
       await w.frames(view.dark ? 60 : 24);
+      slow();
     }, v);
-    const files = [];
-    for (const on of [false, true]) {
+    let s;
+    for (const on of [true, false]) {
       await page.evaluate(async ([yes, isStorm]) => {
         const w = window.__lens, f = isStorm ? window.stormRescue.game.glare : window.curbsideDemo.flares;
         if (isStorm) f.share = yes ? 1 : 0; else f.strength = yes ? 1 : 0;
-        await w.frames(8);
+        await w.frames(yes ? 3 : 8);
       }, [on, storm]);
-      if (shots) {
-        const path = `${shots}/${what}-${name}-${backend}-${tier}-${on ? 'after' : 'before'}.png`;
-        files.push(path);
-        await page.screenshot({ path });
-      }
+      s ??= await page.evaluate(async () => ({ ...window.__lens.stats(), seen: await window.__lens.seen(), power: window.curbsideDemo?.powerGrid?.powerFraction(), eye: window.__lens.view?.eye?.map((n) => +n.toFixed(2)).join(' ') }));
+      if (shots) await page.screenshot({ path: `${shots}/${what}-${name}-${backend}-${tier}-${on ? 'after' : 'before'}.png` });
     }
-    const s = await page.evaluate(async () => ({ ...window.__lens.stats(), seen: await window.__lens.seen(), power: window.curbsideDemo?.powerGrid?.powerFraction(), eye: window.__lens.view?.eye?.map((n) => +n.toFixed(2)).join(' ') }));
     console.log(name, JSON.stringify(s));
     costs.push({ name, ...s, seen: s.seen.join(' ') });
     if (v.need === true && !(s.on && Math.max(...s.seen) > 0.05)) wrong.push(`${name}: no glare`);
