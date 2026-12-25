@@ -57,8 +57,6 @@ const OPEN_TIME = 0.9;
 const SOON_WITHIN = 220;
 /** They have to be on their way to a place this long before it is begun, s: not every bend that points to it for a moment. */
 const SURE_AFTER = 1;
-/** The first of a road out is the crossroads at its mouth, m: whoever only turns the corner there is still in the street. */
-const MOUTH = 16;
 /** From this far off nobody sees a road's end, m; and how fast the view there shuts and opens, m/s. */
 const CLEAR = 1300;
 const OPENS = 260;
@@ -246,11 +244,11 @@ export class Crossing {
     const to = (free ?? !this.d.busy()) && ahead.road ? ahead.road.to : null;
     this.sure = to === this.toward ? this.sure + dt : 0;
     this.toward = to;
-    if (to && (to === begun || this.sure >= SURE_AFTER)) road.prepare(to, ahead.street || ahead.left > ahead.road!.ds[ahead.road!.ds.length - 1] - MOUTH ? 'street' : ahead.left < SOON_WITHIN ? 'soon' : 'ahead');
+    if (to && (to === begun || this.sure >= SURE_AFTER)) road.prepare(to, !ahead.sure ? 'street' : ahead.left < SOON_WITHIN ? 'soon' : 'ahead');
     else if (!ahead.road && ahead.nearest > FORGET_BEYOND) road.forget();
     else road.rest();
   }
-  private readonly ahead: Ahead = { road: null, street: false, left: 0, nearest: 0 };
+  private readonly ahead: Ahead = { road: null, street: false, sure: false, left: 0, nearest: 0 };
   /** Where they have been making for since, and for how long, s. */
   private toward: WorldId | null = null;
   private sure = 0;

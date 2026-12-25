@@ -14,10 +14,13 @@ import type { StandbyPage } from '../standbyPage';
 import type { Arrival } from './carry';
 import type { Need } from './stretch';
 
-/** The part of each frame that goes to it, while there is time, when it is needed soon, and when they wait for it. */
-const SHARE: Record<Need, number> = { street: 0.25, ahead: 0.25, soon: 0.45, now: 0.8 };
+/**
+ * The part of each frame that goes to it: in the street, on the road out, near its end, and while they wait in the fog.
+ * Little where they may turn off again; past that, what it saves in frames it costs in fog.
+ */
+const SHARE: Record<Need, number> = { street: 0.25, ahead: 0.4, soon: 0.55, now: 0.8 };
 /** ...and the most of it at once, ms: the player is still driving. */
-const MAX_MS: Record<Need, number> = { street: 6, ahead: 6, soon: 8, now: 24 };
+const MAX_MS: Record<Need, number> = { street: 6, ahead: 8, soon: 12, now: 24 };
 
 /** A waiting place's sky is lit again after this much of the day, hours (about 5 degrees of the sun). */
 const SKY_HOURS = 0.33;
@@ -57,9 +60,9 @@ export class NextPlace {
     playing: GamePipeline,
     services: PageServices,
     boot: (host: CurbsideHost) => Promise<CurbsideSession>,
-    share = SHARE.ahead,
+    share = SHARE.street,
   ) {
-    this.pacer = new FramePacer({ share, maxMs: MAX_MS.ahead, onStep: (ms) => this.stepDone(ms) });
+    this.pacer = new FramePacer({ share, maxMs: MAX_MS.street, onStep: (ms) => this.stepDone(ms) });
     page.onEnter = () => this.pacer.begin();
     page.onLeave = () => this.pacer.pause();
     page.inTurn = (fn) => this.inTurn(fn);

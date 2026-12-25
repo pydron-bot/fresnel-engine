@@ -131,7 +131,7 @@ describe('a map got ready behind the running one', () => {
         await rest!('houses');
       }
     });
-    // At 25 frames a second a part of each would be 10, 18 and 32 ms.
+    // At 25 frames a second a part of each would be 10, 16, 22 and 32 ms.
     const most = async (need: 'street' | 'ahead' | 'soon' | 'now') => {
       p.next.hurry(need);
       for (let i = 0; i < 30; i++) {
@@ -143,8 +143,8 @@ describe('a map got ready behind the running one', () => {
     };
     bites.push(0);
     expect(await most('street')).toBe(6);
-    expect(await most('ahead')).toBe(6);
-    expect(await most('soon')).toBe(8);
+    expect(await most('ahead')).toBe(8);
+    expect(await most('soon')).toBe(12);
     expect(await most('now')).toBe(24);
     p.next.drop();
   });

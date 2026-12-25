@@ -30,6 +30,8 @@ const ALONG = 0.86;
 const LONE = 900;
 const LONE_WITHIN = 500;
 const LONE_TOWARD = 0.8;
+/** The first of a road out is the crossroads at its mouth, m: whoever only turns the corner there is still in the street. */
+const CROSSROADS = 16;
 /** A mouth still counts as somewhere ahead of them this far off their way (the cosine). */
 const STILL_AHEAD = 0.5;
 /** Two mouths this near each other are reached by the same streets, m (Low Key's to the City and to Palmera). */
@@ -55,7 +57,7 @@ export const STEP = 96;
 /** Where the player comes in on the far side, m from its cut: its town as far behind the fog as this one's. */
 export const COME_IN_AT = -60;
 /** This long out on the stretch and the far side not ready, s: from here on it comes before the frame rate. */
-export const NOW_AFTER = 12;
+export const NOW_AFTER = 4;
 /**
  * How long the road goes on for a place that isn't ready, s. Longer than giving up would take: the old way starts from
  * nothing, behind a card.
@@ -110,13 +112,18 @@ export interface WayOut {
   /** ...and from the road itself (0 on it). */
   off: number;
   coming: boolean;
+  /**
+   * They are past the street: on the road and off the crossroads at its mouth, or, where no other road out is near,
+   * straight before it.
+   */
+  sure: boolean;
   /** Not on it, and it may still be where they are going: its mouth is ahead, if not straight ahead. */
   maybe: boolean;
   /** How much of their way is the way the road leaves its mouth (the cosine, in the street before it). */
   along: number;
 }
 
-const noWay = (): WayOut => ({ left: 0, off: 0, coming: false, maybe: false, along: 0 });
+const noWay = (): WayOut => ({ left: 0, off: 0, coming: false, sure: false, maybe: false, along: 0 });
 
 /** Is a player at (x, z) going (vx, vz) on their way out by `road`? Allocation-free with `out`. */
 export function wayOut(road: CrossingRoad, x: number, z: number, vx: number, vz: number, out: WayOut = noWay(), alone = false): WayOut {
@@ -128,6 +135,7 @@ export function wayOut(road: CrossingRoad, x: number, z: number, vx: number, vz:
     out.left = Math.max(0, s.d);
     out.off = 0;
     out.maybe = false;
+    out.sure = s.d < ds[last] - CROSSROADS;
     out.along = toward;
     out.coming = toward > (s.d < PREPARE_NEAR ? -TOWARD : TOWARD);
     return out;
@@ -141,6 +149,7 @@ export function wayOut(road: CrossingRoad, x: number, z: number, vx: number, vz:
   out.maybe = out.off < PREPARE_WITHIN && ahead > STILL_AHEAD;
   // Ahead of them, the way the road leaves, and in the line of their driving.
   out.coming = out.off < PREPARE_WITHIN && ahead > 0 && out.along > ALONG && Math.abs(mx * vz - mz * vx) / v < MOUTH;
+  out.sure = alone && out.coming;
   if (alone && out.off < LONE_WITHIN && ahead > LONE_TOWARD) out.coming = out.maybe = true;
   return out;
 }
@@ -151,6 +160,8 @@ export interface Ahead {
   road: CrossingRoad | null;
   /** They are still in the street that leads to it. */
   street: boolean;
+  /** ...and past where they'd turn off ({@link WayOut.sure}). */
+  sure: boolean;
   /** How far they are from its cut by it, and from the nearest road out (0: on one), m. */
   left: number;
   nearest: number;
@@ -164,16 +175,16 @@ const mouths = (a: CrossingRoad, b: CrossingRoad): number => Math.hypot(a.xs[a.x
  * them and its place is already `begun`, that one: half a place thrown away costs more than the wrong half kept.
  * `not`: the road they have just come in by. Allocation-free with `out`.
  */
-export function roadAhead(roads: readonly CrossingRoad[], x: number, z: number, vx: number, vz: number, begun: WorldId | null, not: WorldId | null, out: Ahead = { road: null, street: false, left: 0, nearest: 0 }): Ahead {
+export function roadAhead(roads: readonly CrossingRoad[], x: number, z: number, vx: number, vz: number, begun: WorldId | null, not: WorldId | null, out: Ahead = { road: null, street: false, sure: false, left: 0, nearest: 0 }): Ahead {
   out.road = null;
-  out.street = false;
+  out.street = out.sure = false;
   out.left = out.nearest = Infinity;
   let kept: CrossingRoad | null = null, keptLeft = 0;
   for (const r of roads) {
     const w = wayOut(r, x, z, vx, vz, way, roads.every((q) => q === r || mouths(q, r) > LONE));
     out.nearest = Math.min(out.nearest, w.off);
     if (r.to === not) continue;
-    const { left, along, maybe } = w, street = w.off > 0;
+    const { left, along, maybe, sure } = w, street = w.off > 0;
     if (street && maybe && r.to === begun) {
       kept = r;
       keptLeft = left;
@@ -183,10 +194,12 @@ export function roadAhead(roads: readonly CrossingRoad[], x: number, z: number, 
     if (street && roads.some((q) => q !== r && q.to !== not && mouths(q, r) < BESIDE && wayOut(q, x, z, vx, vz, way).along > along)) continue;
     out.road = r;
     out.street = street;
+    out.sure = sure;
     out.left = left;
   }
   if (kept && out.street) {
     out.road = kept;
+    out.sure = false;
     out.left = keptLeft;
   }
   return out;

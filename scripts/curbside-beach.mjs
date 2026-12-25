@@ -254,7 +254,7 @@ async function drive({ pts, cross, from: before, foot, speed, seconds }) {
   const places = [];
   // What is going on in the town: the job or errand under way, the stars, the surprises, a panel that is open.
   const doing = () => [
-    document.body.dataset.scene, document.body.dataset.activity === '1' ? 'an activity' : '', demo.wantedDirector?.stars ? `${demo.wantedDirector.stars} stars` : '',
+    document.body.dataset.scene, demo.crossing?.d?.busy?.() ? 'a job on (the bridge turns them back)' : '', document.body.dataset.activity === '1' ? 'an activity' : '', demo.wantedDirector?.stars ? `${demo.wantedDirector.stars} stars` : '',
     ...(demo.events?.director?.live ?? []).map((l) => l.id), [...document.querySelectorAll('[role=dialog]')].filter((d) => d.offsetParent).map((d) => d.id || d.className).join(' '),
   ].filter(Boolean).join(', ');
   const town = [];
