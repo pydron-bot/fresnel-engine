@@ -2,6 +2,83 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-25 — Job 35: `feat/curbside-next` (`adfcbce2`), Northridge black skyline fix, `lowkey → palmera` hang fix & draft changelog
+
+Merged all four branches in order onto `origin/main` (`1ef212a8`, `9.0.0-rc.61`) on **`feat/curbside-next`** (pushed to `origin/feat/curbside-next`, no push to `main`, no version bumps, no `CHANGELOG.md` edits, no GitHub CI runs, `island/sky.ts` and `src/webgpu/grade/agxGrade.ts` untouched). Verified on Quadro P1000 (`FRESNEL_GPU=1`) with **`0` console/page errors**, **`0` compiled in play**, and phone budgets passing on `city`, `northpass`, and `palmera`.
+
+### Merge commits & conflict resolutions (`feat/curbside-next`)
+1. **`3ab31e1f`** — merged `origin/wip/travel` (`a795d476`), `0` conflicts. `typecheck` passed; `106/107` tests (`branchBuilds.test.ts` timed out under parallel load, then `3/3` passed solo).
+2. **`f73ad8a3`** — merged `origin/feat/curbside-turns` (`9745596c`), `3` conflicts resolved keeping both sides (`docs/roadmap/curbside-travel.md`, `scripts/travel-probe.mjs`, `src/vfx/weather.ts`). `typecheck` passed; `16/16` suites (`146/146` tests).
+3. **`4717cbe8`** — merged `origin/feat/northpass-polish` (`43188330`), `16` conflicts resolved keeping both sliced `Steps<T>` / `CARRIED_CARS` / `high` visual scenes and `WorldLift` / `events` / `northpass` (`.github/workflows/pages.yml`, `docs/roadmap/support.md`, `cityNeon.ts`, `curbsideWorld.ts`, `foliage/index.ts`, `foliage/plan.ts`, `places/types.ts`, `travel/carry.ts`, `scripts/visual/scenes.mjs`, `src/webgpu/core/instanceCuller.ts`, `src/world/cityMap.ts`, `game.ts`, `highwayDressing.ts`, `islandGround.ts`, `islandLook.ts`, `islandPaving.ts`); post-merge fix restored `crossingRoads` import in `game.ts` and migrated `traffic.bring` → `traffic.shift` in `carry.ts` & `tests/curbsideTravel.test.ts`. `typecheck` passed; `470/471` (`curbsideFoliage.test.ts` timed out under parallel load, then `14/14` passed solo).
+4. **`af9804b8`** — merged `origin/feat/palmera-polish` (`8f229d99`), `8` conflicts resolved keeping both sides (`docs/roadmap/support.md`, `curbsideWorld.ts`, `foliage/plan.ts`, `game.ts`, `islandGround.ts`, `islandLook.ts`, `mountainLand.ts`, `scripts/visual/scenes.mjs`); post-merge fix added `signedDistance` wrapper (`allAtOnce(distanceSteps(...))`) in `islandField.ts` for `coastGround.ts`. `typecheck` passed; `13/13` suites (`193/193` tests).
+
+### Additional fixes on `feat/curbside-next`
+- **`c51cc46b` — `fix(curbside): ground and soften distant-outlines silhouettes on horizon`**
+  - **Northridge black skyline object (no event running):** `distant-outlines` (`examples/curbside-city/distantLights.ts`) ended quads at `y = -4` (`fog = false`, `opacity = 1`, `u.haze = fog.color * 0.12` at night). Clamped to `camera.far * 0.9`, `y = -4` floated above the far-clipped ground horizon, drawing black cutouts across Northridge's skyline. Extended base skirt to `y = -120`, added `vOutlineY` smooth vertical fade (`-6..18`), lowered opacity to `mix(0.38, 0.55, night)`, and lifted night tint to `0.62 - 0.24 * night` (`0.38 × fog.color`). Verified `tests/curbsideDistantLights.test.ts` (`4/4`) and visually on Quadro P1000 (`0` errors). *(Note: tiny dark dots seen only in wide daytime sweeps were `ambient-crows`/`ambient-pigeons`.)*
+- **`70e94e49` — `fix(curbside): keep active outbound road when another link cut is nearby`**
+  - **Root cause of `lowkey → palmera` falling back to `ONE AFTER THE OTHER` (4/4 configs, always frozen at `15%`):** Low Key's link cut to Palmera is `(-750, -60)` and its City link cut (`n10` inward by `250 m`) lies within `PREPARE_NEAR` (`260 m`) south of it. Once driving west past `x = -750` (`toward = -1.0` for Palmera), `Crossing.lookAhead()` returned `false` for Palmera, picked `'city'` (`toward ≈ 0 > -0.35`), and called `road.prepare('city')` (dropping Palmera); `bank()` then immediately called `road.prepare('palmera')` on the same frame (dropping City and restarting Palmera from `0%`) until `LONGEST_ROAD` (`100 s`) expired.
+  - **Fix:** Check `onRoad` first in `Crossing.bank(dt)` and skip `lookAhead()` while already on an active outbound road (still keeping `this.wasX`/`this.wasZ` synced). Added regression test in `tests/curbsideTravel.test.ts` (`40/40` passed).
+- **`adfcbce2` — `perf(curbside): slice terrain, resort, and park builds and reuse lift grid`**
+  - Sliced `bakeTerrain` / `roadProfiles` / `meetSea` (`terrainSteps` in `island/terrain.ts`) and separated `'hills'` / `'cliff walls'` / `'power lines'` rests in `game.ts` (previously `sterling → palmera` ran `801–951 ms` labeled `'power lines'` and `northridge → northpass` `440–593 ms`).
+  - Reused `lift.grid` in `park.ts` (avoided a redundant second `bakeTerrain` on Northpass) and added `buildParkSteps` (`park.ts`) and `buildResortSteps` (`resort/index.ts`); allowed `CurbsidePlace.kit` to return `Steps<PlaceKit | null>` cleanly (`places/types.ts`, `palmera.ts`, `northpass.ts`, `curbsideWorld.ts`).
+  - Added a `StandbyPage` `document.body?.isConnected && window.curbsideDemo` wait guard in `scripts/curbside-northpass.mjs:95` (fixed a `TypeError` race when parked near Northridge's link road).
+  - Verified `typecheck` (`0` errors) and `framePacer` (`7/7`), `curbsideNorthpass` (`14/14`), `curbsidePalmera` (`16/16`), `curbsideTravel` (`40/40`).
+
+### Verification on Quadro P1000 (`FRESNEL_GPU=1`)
+> External host load from other jobs was high (`load average` `11–18.7` on 6 cores), elevating wall-clock `still`/`ready in` figures, while `--share=0.05` slice percentages stayed well below `5%`.
+
+- **Initial full 48-crossing route (`c51cc46b`):** `44/48` seamless, `0` console/page errors, `0` compiled in play on all `48` legs. Only `lowkey → palmera` fell back to `ONE AFTER THE OTHER` (`4/4`, fixed by `70e94e49`); `sterling → palmera` hit `5.5%` / `5.3%` and `northpass → northridge` `5.1%` (fixed by `adfcbce2`).
+- **Retest 28-crossing route (`adfcbce2`, `sterling,palmera,lowkey,northridge,northpass,northridge,lowkey,palmera`, `--share=0.05`):** **`28/28` seamless, `0` errors, `0` compiled in play, every leg `0.6%–2.5%` (`≤ 5%`).** *(On `webgpu phone` `lowkey → palmera` and `webgl high` `northridge → northpass`, `travel-probe.mjs` flagged `0 stings` solely due to its IPC race between separate `evaluate` calls on lines 363 and 371; the JSON `arrivals` counter incremented cleanly `1 → 2 → 3 → 4 → 5 → 6 → 7` on all 4 configs.)*
+
+| Config | Leg | `still` (ms) | `task` (ms) | `slice` ms (`%`) | `ready` | `arr` | `inPlay` |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `webgpu phone` | `sterling → palmera` | `350` *(was `1000`)* | `67` | `190/11665` (`1.6%`, *was `5.5%`*) | `32 s` | `1` | `0` |
+| `webgpu phone` | `palmera → lowkey` | `233` | `45` | `115/7950` (`1.4%`) | `26 s` | `2` | `0` |
+| `webgpu phone` | `lowkey → northridge` | `183` | `24` | `155/9874` (`1.6%`) | `26 s` | `3` | `0` |
+| `webgpu phone` | `northridge → northpass` | `233` | `38` | `142/9467` (`1.5%`, *was `4.0%`*) | `28 s` | `4` | `0` |
+| `webgpu phone` | `northpass → northridge` | `233` | `32` | `197/9731` (`2.0%`) | `28 s` | `5` | `0` |
+| `webgpu phone` | `northridge → lowkey` | `233` | `39` | `151/7234` (`2.1%`) | `19 s` | `6` | `0` |
+| `webgpu phone` | `lowkey → palmera` | `267` *(was `14083`)* | `28` | `247/10782` (`2.3%`) | `31 s` | `7` | `0` |
+| `webgl phone` | `sterling → palmera` | `267` *(was `883`)* | `96` | `235/15953` (`1.5%`, *was `5.3%`*) | `34 s` | `1` | `0` |
+| `webgl phone` | `palmera → lowkey` | `250` | `46` | `239/10526` (`2.3%`) | `26 s` | `2` | `0` |
+| `webgl phone` | `lowkey → northridge` | `217` | `38` | `161/10990` (`1.5%`) | `27 s` | `3` | `0` |
+| `webgl phone` | `northridge → northpass` | `183` | `35` | `159/11648` (`1.4%`, *was `3.7%`*) | `26 s` | `4` | `0` |
+| `webgl phone` | `northpass → northridge` | `200` *(was `550`)* | `41` | `87/9493` (`0.9%`, *was `5.1%`*) | `23 s` | `5` | `0` |
+| `webgl phone` | `northridge → lowkey` | `300` | `40` | `81/6998` (`1.2%`) | `17 s` | `6` | `0` |
+| `webgl phone` | `lowkey → palmera` | `233` *(was `12516`)* | `52` | `226/12221` (`1.8%`) | `28 s` | `7` | `0` |
+| `webgpu high` | `sterling → palmera` | `333` *(was `817`)* | `56` | `198/15982` (`1.2%`, *was `4.2%`*) | `46 s` | `1` | `0` |
+| `webgpu high` | `palmera → lowkey` | `250` | `54` | `118/11013` (`1.1%`) | `36 s` | `2` | `0` |
+| `webgpu high` | `lowkey → northridge` | `283` | `36` | `104/12466` (`0.8%`) | `31 s` | `3` | `0` |
+| `webgpu high` | `northridge → northpass` | `267` *(was `833`)* | `64` | `151/13288` (`1.1%`, *was `3.6%`*) | `41 s` | `4` | `0` |
+| `webgpu high` | `northpass → northridge` | `333` | `30` | `99/12525` (`0.8%`) | `43 s` | `5` | `0` |
+| `webgpu high` | `northridge → lowkey` | `333` | `30` | `83/9703` (`0.9%`) | `27 s` | `6` | `0` |
+| `webgpu high` | `lowkey → palmera` | `400` *(was `23816`)* | `37` | `354/14168` (`2.5%`) | `41 s` | `7` | `0` |
+| `webgl high` | `sterling → palmera` | `283` *(was `900`)* | `78` | `196/21720` (`0.9%`, *was `3.2%`*) | `49 s` | `1` | `0` |
+| `webgl high` | `palmera → lowkey` | `283` | `71` | `227/17958` (`1.3%`) | `46 s` | `2` | `0` |
+| `webgl high` | `lowkey → northridge` | `500` | `29` | `235/19362` (`1.2%`) | `45 s` | `3` | `0` |
+| `webgl high` | `northridge → northpass` | `267` | `55` | `123/19738` (`0.6%`) | `48 s` | `4` | `0` |
+| `webgl high` | `northpass → northridge` | `450` | `41` | `126/19124` (`0.7%`) | `49 s` | `5` | `0` |
+| `webgl high` | `northridge → lowkey` | `350` | `29` | `112/14944` (`0.7%`) | `38 s` | `6` | `0` |
+| `webgl high` | `lowkey → palmera` | `583` *(was `20433`)* | `30` | `313/21325` (`1.5%`) | `48 s` | `7` | `0` |
+
+- **Phone budgets (`≤ 165` draws, `≤ 310,000` tris, `0` compiled in play):**
+  - `city` (`bench.mjs`, 8 scenarios incl. `eventview`): WebGPU peak **`106` draws / `200k` tris** (PASS), WebGL peak **`117` draws / `199k` tris** (PASS), `0` compiled in play.
+  - `northpass` (`430` views): WebGPU peak **`117` draws / `182,890` tris**, WebGL peak **`111` draws / `190,678` tris**, `0` compiled in play.
+  - `palmera` (`512` views): WebGPU peak **`153` draws / `304,314` tris**, WebGL peak **`154` draws / `298,747` tris**, `0` compiled in play.
+
+### Draft changelog text (for coordinator — `CHANGELOG.md` and version numbers untouched)
+- **Seamless travel between places:** Drive across the bridges and mountain passes between the City, Port Sterling, Palmera, Low Key, Northridge, and Northpass without loading screens; the next place prepares in the background and hands over seamlessly mid-drive with your car, traffic, camera, weather, time of day, wanted level, and radio continuing uninterrupted.
+- **Two new places — Northpass & Palmera:** Explore Northpass's mountain park (lodge, lake, gorge arch bridge, pass tunnel, waterfall, hot springs, trails, and wildlife) and Palmera's coastal resort (pastel Art Deco hotels, Skyway causeways, canal bridges, pleasure pier, marina, Ferris wheel, fireworks, and beach crowds).
+- **World relief & dynamic events:** Added `WorldLift` terrain elevation for hilly and coastal maps, cliff collision walls, and live Curbside world events (`eventview` on phone within budget).
+- **Reliability & smoothness fixes:**
+  - Fixed five post-processing `OrthographicCamera` pipelines (`HizPyramid`, `TemporalHistory`, `RefinedSSRNode`, `EnergyBloomNode`, `BilateralAoNode`) recompiling synchronously during map handovers, and updated `FirstDraws` pacing to count synchronous CPU draw time on WebGL 2.
+  - Fixed `lowkey → palmera` falling back to the mist card when Low Key's nearby City link cut stole background preparation past the bridge cut.
+  - Sliced coastal/mountain terrain baking, Palmera resort block/shore building, and Northpass park building (reusing the baked lift grid) so every crossing slice stays well under `5%` of boot work.
+  - Fixed pitch-black distant skyline cutout silhouettes appearing above the far horizon on Northridge at night (`distant-outlines`).
+
+### Next
+- Executing **Job 36** (`feat/wake-polish` from `origin/wip/look` @ `a648a423`): before/after motion shots, worst-first wake & night-sea fixes (`island/sky.ts` untouched, `≤ 2` extra draws on phone).
+
 ## 2026-12-24 — Job 6 check: live Curbside bumped to `v9.0.0-rc.61` (`20/20` clean, `0` errors, `0` stalls)
 
 Report only (zero Curbside edits). Audited all 5 maps (`city`, `sterling`, `lowkey`, `northridge`, `testlake`) × `phone` & `high` × WebGPU & WebGL 2 (fresh browser profiles, Quadro P1000, `1.5 s` settle + `8 s` driving sample). Host load crept from `2.23` at start to `5.42` at completion on the 6-core machine, which likely explains part of the modest uniform bump in load times and `high` frame times vs `rc.60`.
