@@ -1,5 +1,13 @@
 # Studio work log
 
+## Job 7 · in verification · 6a7bd869
+
+**Try it** — Start in Project files with **Missions → Signal Ridge**. The [mission guide](studio-missions.md) covers both routes, opening shots, mixing, preview and checkpoint restore. See the [route editor](studio-proof/mission-route.png), [dialogue](studio-proof/mission-dialogue.png), [next objective](studio-proof/mission-handoff.png) and [driving preview](studio-proof/mission-drive.png).
+
+**Evidence so far** — 23 focused tests passed. The latest local Chromium walkthrough saved edits to all four panels, skipped to the last goal in preview and played the complete opening from the offline HTML. The CLI and Studio gave identical 1,650,332-byte files. The player restored the guide, car, walker, reply, goal, pressure music at bar 1 and a changed mixer level after page reload. Touch finished the mission for 325 points. A separate driving preview reached the relay after opening and closing Settings. That check caught the HUD taking focus away from driving. The fix and the focus assertion are in the branch. Full gates are running again after two interrupted local processes.
+
+**Scope** — One optional mission linked to a classic scene. Cast members stay visible at their last shot poses. They do not take on collision or AI. Checkpoint storage is local to this browser, with a separate preview slot. Changing the mission or its dependencies starts fresh. Unrelated scene rules and dynamic props restart. The current campaign editor and game releases stay unchanged.
+
 ## Job 7 · plan before implementation · row 10.8
 
 **What is already there.** Mission Studio has a Curbside map, its own project checkout, branching dialogue, an editable camera and cast timeline, recorded cues and three adaptive score slots. DirectorRun already checks objective geometry, action, hold, failure and time. The sequence samplers support cuts, easing and deterministic poses. DirectorAudio plays effects and voice clips. The game adapter reads a Curbside session and tears down its staged actors at handoff. DirectorProgress saves the mission, goal and elapsed time. Neither restores a Studio scene’s performers, player pose or music position.
