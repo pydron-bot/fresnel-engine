@@ -87,7 +87,7 @@ describe('the cars’ headlights', () => {
     expect(shadow.programs()).toBe(sun);
     Object.assign(sun.shadow, { shadowNode: { lights: [cascade] } });
     expect(shadow.programs()).toBe(cascade);
-    const material = (light: THREE.Light): unknown => (new THREE.ShadowNode(light, light.shadow!) as unknown as { getShadowMaterial(): unknown }).getShadowMaterial();
+    const material = (light: THREE.DirectionalLight): unknown => (new THREE.ShadowNode(light, light.shadow) as unknown as { getShadowMaterial(): unknown }).getShadowMaterial();
     const own = (shadow as unknown as { node: { getShadowMaterial(): unknown } }).node;
     expect(own.getShadowMaterial()).toBe(material(cascade));
     expect(own.getShadowMaterial()).not.toBe(material(sun));
