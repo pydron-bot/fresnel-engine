@@ -1,0 +1,327 @@
+/**
+ * Where boats are on a map and where they can go (`planHarbour`): what they bump into, who lies at which pier, the
+ * open water as a grid with ways through it, and helmsmen that follow them. Worked out from the map alone, the same
+ * every time.
+ */
+import { CollisionWorld } from '../../src/physics/collision';
+import type { CityMapFile } from '../../src/kits/urban/index';
+import { BOAT_SPECS, type Boat, type BoatContact, type BoatFleet, type BoatKind, type BoatWorld } from './boats';
+import type { SeaField } from './seaField';
+import type { RoadGraph } from './island/roadGraph';
+
+export interface Mooring { kind: BoatKind; x: number; z: number; yaw: number; paint: number }
+export interface HarbourBounds { minX: number; minZ: number; maxX: number; maxZ: number }
+export interface HarbourInput {
+  map: Pick<CityMapFile, 'piers'>;
+  graph: Pick<RoadGraph, 'edges'>;
+  sea: SeaField;
+  bounds: HarbourBounds;
+  /** Boats the map itself puts somewhere. */
+  boats: readonly { x: number; z: number; heading: number }[];
+  /** Near whom at least a few must lie. */
+  spawn: { x: number; z: number };
+}
+interface Pier { x: number; z: number; rot: number; length: number; width: number }
+
+/** Boats lie at most here on one map. */
+export const MOORINGS = 8;
+const KINDS: readonly BoatKind[] = ['speedboat', 'rescue', 'jetski', 'fishing', 'police'];
+/** The grid of open water, m, and how deep and clear it has to be. */
+const CELL = 24;
+const LANE_DEPTH = 2.2;
+const LANE_CLEAR = 9;
+/** The shortest way worth sailing up and down, m. */
+const SHORTEST = 120;
+
+export class Harbour {
+  readonly walls = new CollisionWorld();
+  readonly moorings: Mooring[] = [];
+  readonly cols: number;
+  readonly rows: number;
+  /** Per cell: 0 closed, else the number of the water it belongs to; the largest is 1. */
+  readonly water: Uint16Array;
+  private readonly from: Int32Array;
+
+  constructor(readonly input: HarbourInput) {
+    const { map, graph, sea, bounds: b } = input;
+    ((map.piers ?? []) as readonly Pier[]).forEach((p, i) => {
+      const mid = (p.length - 1) / 2;
+      this.walls.addOrientedBox(`pier-${i}`, p.x + Math.sin(p.rot) * mid, p.z + Math.cos(p.rot) * mid, p.width, p.length + 1, p.rot, 'solid', 3, 0);
+    });
+    // Roads on the water lie low: nobody sails under them.
+    graph.edges.forEach((e, k) => {
+      for (let i = 1; i < e.xs.length; i++) {
+        const ax = e.xs[i - 1], az = e.zs[i - 1], dx = e.xs[i] - ax, dz = e.zs[i] - az, l = Math.hypot(dx, dz);
+        if (l < 0.01 || Math.max(sea.depthAt(ax, az), sea.depthAt(ax + dx / 2, az + dz / 2), sea.depthAt(ax + dx, az + dz)) <= 0) continue;
+        this.walls.addOrientedBox(`road-${k}-${i}`, ax + dx / 2, az + dz / 2, e.width, l + 1, Math.atan2(dx, dz), 'solid', 3, 0);
+      }
+    });
+    this.cols = Math.max(1, Math.floor((b.maxX - b.minX) / CELL));
+    this.rows = Math.max(1, Math.floor((b.maxZ - b.minZ) / CELL));
+    this.water = new Uint16Array(this.cols * this.rows);
+    this.from = new Int32Array(this.water.length);
+    this.findWater();
+    this.moor();
+  }
+
+  /** For the fleet: solid things and the edge of the map. */
+  readonly solidAt = (x: number, z: number, r: number, out: BoatContact): boolean => {
+    const b = this.input.bounds, w = b.minX + r - x, e = x - b.maxX + r, n = b.minZ + r - z, s = z - b.maxZ + r, edge = Math.max(w, e, n, s);
+    if (edge > 0) {
+      out.nx = edge === w ? 1 : edge === e ? -1 : 0;
+      out.nz = out.nx ? 0 : edge === n ? 1 : -1;
+      out.depth = edge;
+      return true;
+    }
+    const hit = this.walls.resolveCircle(x, z, r);
+    if (!hit.hit) return false;
+    const dx = hit.x - x, dz = hit.z - z, d = Math.hypot(dx, dz);
+    if (!(d > 1e-9)) return false;
+    out.nx = dx / d;
+    out.nz = dz / d;
+    out.depth = d;
+    return true;
+  };
+
+  world(wind?: { x: number; z: number }): BoatWorld {
+    return { sea: this.input.sea, solidAt: this.solidAt, ...(wind && { wind }) };
+  }
+
+  cellAt(x: number, z: number): number {
+    const c = Math.floor((x - this.input.bounds.minX) / CELL), r = Math.floor((z - this.input.bounds.minZ) / CELL);
+    return c < 0 || r < 0 || c >= this.cols || r >= this.rows ? -1 : r * this.cols + c;
+  }
+  middle(cell: number): { x: number; z: number } {
+    return { x: this.input.bounds.minX + ((cell % this.cols) + 0.5) * CELL, z: this.input.bounds.minZ + (Math.floor(cell / this.cols) + 0.5) * CELL };
+  }
+
+  private findWater(): void {
+    const { sea } = this.input, open = new Uint8Array(this.water.length);
+    for (let i = 0; i < open.length; i++) {
+      const { x, z } = this.middle(i), c = i % this.cols, r = Math.floor(i / this.cols);
+      if (!c || !r || c === this.cols - 1 || r === this.rows - 1) continue;
+      let ok = !this.walls.resolveCircle(x, z, LANE_CLEAR).hit;
+      for (const [dx, dz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) ok &&= sea.depthAt(x + dx * LANE_CLEAR, z + dz * LANE_CLEAR) > LANE_DEPTH;
+      open[i] = ok ? 1 : 0;
+    }
+    const sizes: number[] = [0], list: number[] = [];
+    for (let i = 0; i < open.length; i++) {
+      if (!open[i] || this.water[i]) continue;
+      const id = sizes.length;
+      list.length = 0;
+      list.push(i);
+      this.water[i] = id;
+      for (let k = 0; k < list.length; k++) for (const n of this.around(list[k])) if (open[n] && !this.water[n]) {
+        this.water[n] = id;
+        list.push(n);
+      }
+      sizes.push(list.length);
+    }
+    const order = sizes.map((_, i) => i).slice(1).sort((a, b) => sizes[b] - sizes[a] || a - b), rank = new Map(order.map((id, i) => [id, i + 1]));
+    for (let i = 0; i < this.water.length; i++) if (this.water[i]) this.water[i] = rank.get(this.water[i])!;
+  }
+
+  private around(cell: number): number[] {
+    const c = cell % this.cols, out: number[] = [];
+    if (c > 0) out.push(cell - 1);
+    if (c < this.cols - 1) out.push(cell + 1);
+    if (cell >= this.cols) out.push(cell - this.cols);
+    if (cell < this.water.length - this.cols) out.push(cell + this.cols);
+    return out;
+  }
+
+  /** The open cell nearest to a place, within some 200 m, or −1. */
+  openNear(x: number, z: number): number {
+    let best = -1, d = 200 ** 2;
+    for (let i = 0; i < this.water.length; i++) {
+      if (!this.water[i]) continue;
+      const m = this.middle(i), e = (m.x - x) ** 2 + (m.z - z) ** 2;
+      if (e < d) {
+        d = e;
+        best = i;
+      }
+    }
+    return best;
+  }
+
+  /** The way by water from one place to another, corner by corner; empty when there is none. */
+  route(x: number, z: number, tx: number, tz: number): { x: number; z: number }[] {
+    const a = this.openNear(x, z), b = this.openNear(tx, tz);
+    if (a < 0 || b < 0 || this.water[a] !== this.water[b]) return [];
+    this.from.fill(-1);
+    this.from[b] = b;
+    const list = [b];
+    for (let k = 0; k < list.length && this.from[a] < 0; k++) for (const n of this.around(list[k])) if (this.water[n] && this.from[n] < 0) {
+      this.from[n] = list[k];
+      list.push(n);
+    }
+    const cells = [a];
+    while (cells[cells.length - 1] !== b) cells.push(this.from[cells[cells.length - 1]]);
+    // Straight on as far as the water is open.
+    const out = [this.middle(a)];
+    for (let i = 0; i < cells.length - 1;) {
+      let j = i + 1;
+      while (j + 1 < cells.length && j - i < 14 && this.clear(cells[i], cells[j + 1])) j++;
+      out.push(this.middle(cells[j]));
+      i = j;
+    }
+    return out;
+  }
+  private clear(a: number, b: number): boolean {
+    const p = this.middle(a), q = this.middle(b), n = Math.ceil(Math.hypot(q.x - p.x, q.z - p.z) / (CELL / 4));
+    for (let i = 0; i <= n; i++) {
+      const cell = this.cellAt(p.x + ((q.x - p.x) * i) / n, p.z + ((q.z - p.z) * i) / n);
+      if (cell < 0 || !this.water[cell]) return false;
+    }
+    return true;
+  }
+
+  /** Rounds for traffic: from one end of the largest water to the other, each a little elsewhere. */
+  lanes(count: number): { x: number; z: number }[][] {
+    const cells: number[] = [];
+    for (let i = 0; i < this.water.length; i++) if (this.water[i] === 1) cells.push(i);
+    const out: { x: number; z: number }[][] = [];
+    if (cells.length < 6) return out;
+    for (let k = 0; k < count; k++) {
+      const a = this.middle(cells[Math.floor(((k + 0.5) / count) * cells.length * 0.45)]), b = this.middle(cells[Math.floor((0.55 + ((k + 0.5) / count) * 0.45) * cells.length)]);
+      const way = this.route(a.x, a.z, b.x, b.z);
+      const long = way.reduce((n, p, i) => (i ? n + Math.hypot(p.x - way[i - 1].x, p.z - way[i - 1].z) : 0), 0);
+      // A pond is no place for traffic.
+      if (long > SHORTEST) out.push(way);
+    }
+    return out;
+  }
+
+  /** Whether a boat of a kind can lie somewhere, afloat and free of everything. */
+  fits(kind: BoatKind, x: number, z: number, yaw: number): boolean {
+    const { length, beam, draft } = BOAT_SPECS[kind].hull, { sea, bounds: b } = this.input;
+    if (x - length < b.minX || z - length < b.minZ || x + length > b.maxX || z + length > b.maxZ) return false;
+    for (const k of [-0.5, -0.25, 0, 0.25, 0.5]) {
+      const px = x + Math.sin(yaw) * length * k, pz = z + Math.cos(yaw) * length * k;
+      if (sea.depthAt(px, pz) < draft + 0.25 || this.walls.resolveCircle(px, pz, beam / 2 + 0.1).hit) return false;
+    }
+    return this.moorings.every((m) => Math.hypot(m.x - x, m.z - z) > (BOAT_SPECS[m.kind].hull.length + length) / 2 + 1);
+  }
+
+  /** Whether a boat can go straight on from there for some lengths. */
+  clearAhead(kind: BoatKind, x: number, z: number, yaw: number): boolean {
+    const { length, beam, draft } = BOAT_SPECS[kind].hull;
+    for (let d = length / 2; d <= length / 2 + 18; d += 2) {
+      const px = x + Math.sin(yaw) * d, pz = z + Math.cos(yaw) * d;
+      if (this.input.sea.depthAt(px, pz) < draft + 0.1 || this.walls.resolveCircle(px, pz, beam / 2).hit) return false;
+    }
+    return true;
+  }
+
+  private moor(): void {
+    const { map, boats, spawn, sea } = this.input;
+    const next = (): BoatKind => KINDS[this.moorings.length % KINDS.length];
+    const put = (x: number, z: number, yaw: number): boolean => {
+      const kind = next();
+      if (this.moorings.length >= MOORINGS || !this.fits(kind, x, z, yaw)) return false;
+      // Bow to open water, or nobody would get away from there.
+      const bow = this.clearAhead(kind, x, z, yaw) ? yaw : this.clearAhead(kind, x, z, yaw + Math.PI) ? yaw + Math.PI : null;
+      if (bow === null) return false;
+      this.moorings.push({ kind, x, z, yaw: wrap(bow), paint: this.moorings.length });
+      return true;
+    };
+    for (const b of boats) put(b.x, b.z, b.heading);
+    const piers = [...((map.piers ?? []) as readonly Pier[])].sort((a, b) => Math.hypot(a.x - spawn.x, a.z - spawn.z) - Math.hypot(b.x - spawn.x, b.z - spawn.z));
+    for (const p of piers) for (const side of [1, -1]) for (let d = p.length - 3; d > 4; d -= 7) {
+      const out = p.width / 2 + BOAT_SPECS[next()].hull.beam / 2 + 0.6;
+      if (put(p.x + Math.sin(p.rot) * d + Math.cos(p.rot) * out * side, p.z + Math.cos(p.rot) * d - Math.sin(p.rot) * out * side, p.rot)) break;
+    }
+    // No pier, or none with room: off the shore nearest to where people start, near enough to wade to.
+    for (let r = 20; r <= 900 && this.moorings.length < KINDS.length; r += 8) for (let a = 0; a < 48 && this.moorings.length < KINDS.length; a++) {
+      const x = spawn.x + Math.sin((a / 48) * 2 * Math.PI) * r, z = spawn.z + Math.cos((a / 48) * 2 * Math.PI) * r, d = sea.depthAt(x, z);
+      if (d < 0.6 || d > 2.6) continue;
+      const gx = sea.depthAt(x + 1, z) - sea.depthAt(x - 1, z), gz = sea.depthAt(x, z + 1) - sea.depthAt(x, z - 1);
+      put(x, z, Math.atan2(-gz, gx));
+    }
+  }
+}
+
+const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
+
+/** How far ahead a helmsman looks for others in the way, s. */
+const AHEAD = 9;
+
+const ahead: BoatContact = { nx: 0, nz: 0, depth: 0 };
+
+/** Steers a boat along a way, round whoever is in it. */
+export class Helmsman {
+  private at = 0;
+  private step = 1;
+  private stuck = 0;
+  private astern = 0;
+
+  /** `round`: back again at the end; else it stops there. */
+  constructor(readonly boat: Boat, private way: readonly { x: number; z: number }[], private readonly pace: number, private readonly round = true) {}
+
+  get done(): boolean { return !this.round && this.at >= this.way.length; }
+
+  follow(way: readonly { x: number; z: number }[]): void {
+    this.way = way;
+    this.at = 0;
+    this.step = 1;
+  }
+
+  update(dt: number, fleet: BoatFleet): void {
+    const { boat } = this, h = boat.hull;
+    if (!boat.alive || this.done || !this.way.length) {
+      boat.input = { throttle: 0, steer: 0 };
+      return;
+    }
+    const to = this.way[this.at], dx = to.x - h.position.x, dz = to.z - h.position.z;
+    // A slow boat begins its turn early.
+    if (Math.hypot(dx, dz) < 10 + Math.hypot(h.velocity.x, h.velocity.z) / boat.spec.hull.turnRate) {
+      this.at += this.step;
+      if (this.round && (this.at < 0 || this.at >= this.way.length)) {
+        this.step = -this.step;
+        this.at += this.step * 2;
+        this.at = Math.max(0, Math.min(this.way.length - 1, this.at));
+      }
+    }
+    // Against something, it backs off for a while.
+    const speed = Math.hypot(h.velocity.x, h.velocity.z);
+    this.stuck = speed < 0.7 ? this.stuck + dt : 0;
+    if (this.stuck > 4) {
+      this.stuck = 0;
+      this.astern = 3;
+    }
+    if (this.astern > 0) {
+      this.astern -= dt;
+      boat.input = { throttle: -1, steer: 0.6 };
+      return;
+    }
+    const course = wrap(Math.atan2(dx, dz) - h.yaw);
+    let off = course, slow = 1, giving = false;
+    for (const o of fleet.boats) {
+      if (o === boat) continue;
+      const ox = o.hull.position.x - h.position.x, oz = o.hull.position.z - h.position.z, room = (o.spec.hull.length + boat.spec.hull.length) / 2 + 5;
+      // When and how near the two will pass if both go on like this.
+      const vx = o.hull.velocity.x - h.velocity.x, vz = o.hull.velocity.z - h.velocity.z, vv = vx * vx + vz * vz, when = vv > 0.05 ? Math.max(0, -(ox * vx + oz * vz) / vv) : Math.hypot(ox, oz) < room ? 0 : AHEAD;
+      if (when >= AHEAD || Math.hypot(ox + vx * when, oz + vz * when) > room) continue;
+      const side = wrap(Math.atan2(ox, oz) - h.yaw);
+      if (Math.abs(side) > 1.9) continue;
+      // To starboard, as the rule of the road has it, unless it already lies well to that side.
+      const hurry = 1 - when / AHEAD;
+      giving = true;
+      off = (side < -0.7 ? 1 : -1) * (0.5 + 0.8 * hurry);
+      slow = Math.min(slow, 1 - 0.6 * hurry);
+    }
+    if (giving) {
+      // Not onto the shore to be polite: then it holds its course and all but stops.
+      const { sea, solidAt } = fleet.world, a = h.yaw + off, room = (d: number): boolean => {
+        const l = boat.spec.hull.length * 0.5 + d, x = h.position.x + Math.sin(a) * l, z = h.position.z + Math.cos(a) * l;
+        return sea.depthAt(x, z) > boat.spec.hull.draft + 0.6 && !solidAt(x, z, boat.radius + 1, ahead);
+      };
+      if (!room(5) || !room(5 + speed)) {
+        off = course;
+        slow = 0.15;
+      }
+    }
+    const steer = Math.max(-1, Math.min(1, -off * 1.8));
+    boat.input = { throttle: this.pace * slow * (Math.abs(off) > 1 ? 0.45 : 1), steer };
+  }
+}
