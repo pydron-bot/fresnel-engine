@@ -2127,6 +2127,10 @@ colours or none). On WebGL 2 the matrices are then vertex attributes, 4 or with 
 have; a shader with no room left is built once per mesh again. The normals pre-pass is built without lights.
 `?instanceTwins=0` turns the reuse off, and `=check` also builds every shader as three does and logs any difference.
 
+**Downloads that fail.** `retryFetch()`, called once before any loader runs, tries a GET to the page's own origin again
+when the server is busy or the connection is lost, and goes on with a download that broke off from the byte where it
+stopped. Waits of 0.4, 1.5 and 4 s by default. Textures loaded through an image element are not covered.
+
 **Loading progress.** `LoadProgress` (core) folds weighted stages into one bar (`begin`, `set(id, fraction, detail)`,
 `finish`, `onChange`); `trackFetchProgress(progress, stage, filter)` counts the bytes three's loaders fetch;
 `yieldToPaint()` lets the page repaint between long synchronous steps. Curbside (`examples/curbside-city/loader.ts`)
