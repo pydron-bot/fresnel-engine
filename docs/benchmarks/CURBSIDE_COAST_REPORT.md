@@ -79,12 +79,6 @@ Note: `high_city` cold start had `136 tex / 580 geos / 420.45 MB`; return is fla
 - `coastalSky.ts` `skylineStrip` uses `LinearFilter` on a 1024×1 `DataTexture`, giving sloped triangular tower silhouettes over the water in `phone_city_harbour` (addressed in Job 46).
 - `northpass` intersection still shows a small tipped green bench/dumpster near the crosswalk (`high_northpass`, candidate for Job 47).
 
-## Sheets
-- `j45_phone_checks.webp` — 5 phone checks on P1000.
-- `j45_high_7places.webp` — 7 high places on P1000.
-- `j45_vis_day_diffs.webp` — 7 WebGPU day diffs (`approved | now | diff`).
-- `j45_vis_night_diffs.webp` — 7 WebGPU night diffs (`approved | now | diff`).
-- `j45_vis_high_diffs.webp` — 4 WebGPU high diffs (`approved | now | diff`).
 
 ---
 
@@ -123,6 +117,3 @@ Note: `high_city` cold start had `136 tex / 580 geos / 420.45 MB`; return is fla
 ## Key Fix Found Visually
 - **Palmera Skyway missing asphalt (pre-existing):** `islandPaving` draws `painted` (`depthWrite: false`) on `WorldLift` terrain maps, so transparent `StormSea` (`renderOrder: -2`, `NO_DEPTH`) overwrote the Skyway asphalt after the opaque pass. The full-width `depthWrite: true` deck slab in `curbside-causeway-concrete` (`topY - 0.50`, below `islandPaving`) restores solid painted Skyway asphalt with yellow lane lines on both `high` and `phone`.
 
-## Sheets
-- `j46_causeways_high.webp` — before/after day, night, storm on `high`.
-- `j46_causeways_phone.webp` — before/after day & night on `phone`.

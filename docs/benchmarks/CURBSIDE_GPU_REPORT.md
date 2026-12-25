@@ -5,9 +5,6 @@
 - **Base:** `origin/main` @ `77c93d57` (`9.0.0-rc.65`)
 - **Host load note:** Unrelated background CPU work ran during the session (`load average: ~9.9–12.0` on 6 cores). Wall-clock `p50`/`p95` include CPU scheduling jitter under that contention; pure silicon WebGPU frame times were measured separately via `?gputime=1` (`timestampQueryPool`).
 
-![Before and after fixes](j44_fixes_before_after.webp)
-![WebGPU high across places](j44_places_webgpu_high.webp)
-![WebGL 2 parity and 10-crossing memory check](j44_webgl_and_crossings.webp)
 
 ---
 

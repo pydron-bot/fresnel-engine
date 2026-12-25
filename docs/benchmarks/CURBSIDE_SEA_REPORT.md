@@ -22,9 +22,6 @@ Merged `origin/main` (`77c93d57`, Curbside `0.100.0` / `9.0.0-rc.65`) cleanly wi
 
 ## Job 43 Sheets
 
-- `j43_fixes_sheet.webp` — Pier end close-up, grey-green storm colour, phone storm wash, `52 m` aerial WebGPU/WebGL 2, and City night stars.
-- `j43_plants_solid_series.webp` — Unmodified 6-frame Low Key pier storm series (`cover=2055, draws=27, tris=20396` across every frame).
-- `j43_crossings_dry.webp` — Bone-dry causeway crossings (`City → Sterling` day/night, `Skyway → Palmera` day/night) after `deckMaskAt`.
 
 ---
 
@@ -75,9 +72,6 @@ All WebGPU `high` and `phone` paired sea deltas sit well under **≤ 2.0 ms** (`
 
 ## Job 42 Sheets
 
-- `j42_compare_storm_rescue.webp` — Low Key 2 m day before/after vs live Storm Rescue `1.1.1` (`14:00 sea 0.14`), dusk (`17:42`) vs Storm Rescue dusk, and `52 m` aerial smooth shoreline check.
-- `j42_storm_pier_series.webp` — 5-frame Low Key storm pier motion series (`sea 0.98`, swell, diagonal rain, breaking whitecaps, surf climbing sand, pier spray) vs Storm Rescue storm (`15:00 sea 0.96 rain 0.85`).
-- `j42_boats_maps_phone.webp` — Merged steerable speedboat (moving + bow spray, cockpit close-up with dry hull, night mast/shore lamps), City harbour before/after day & night, Palmera canal moored boats, and phone day/storm.
 
 ---
 
@@ -133,8 +127,4 @@ Note on Round 1 → Round 2 fixes:
 - Palmera initially showed a raised sea wall because `WorldLift` lifted `StormSea` vertices onto the terrain (`+5.8 m`). Fixed with `material.userData.unlifted = true` and `sea.setLevelOffset(-lift.base)` (verified `liftBase = 1.806`, `seaY = -1.806`, canal `1.600` / `-1.600`).
 - Round 1 daytime turquoise looked pale/lavender-washed with a wide milky beach surf band. Added opt-in `surfScale` and `setSurfaceTone(skyReflect, foamBright)`, keeping Storm Rescue unchanged.
 
-## Sheets
 
-- `j41_lowkey_moods.webp` — Low Key before vs after day, dusk, night (headlights + moon), storm, and pier aerial view.
-- `j41_maps_day_night_storm.webp` — Palmera beach promenade + canal, City harbour day + night (headlight streak on waves), Port Sterling storm quay, Test Lake calm day.
-- `j41_wake_phone_webgl.webp` — Low Key sinking car + swimming wake/splash sequence, phone day/storm, waterline (`y = 0.35`), and Palmera WebGL 2 parity.

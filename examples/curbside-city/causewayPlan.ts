@@ -53,7 +53,10 @@ export interface Bridge {
   lamps: { x: number; z: number; /** Where its arm reaches, over the road. */ hx: number; hz: number; gull: boolean }[];
   towers: Along[];
   laybys: Layby[];
+  /** What it stands on, at its edges. */
+  feet: Foot[];
 }
+/** `feet`: all that stands in the water, the towers' and those of a place's own bridges too. */
 export interface CausewayPlan { bridges: Bridge[]; feet: Foot[]; /** The lamps' posts as `lampHeads` takes them: each one's light is over the road. */ posts: { x: number; z: number; heading: number }[] }
 
 /** The bridge and its lay-bys as a pier is given (`island/islandBuoys.ts`), for whoever asks where the water is. */
@@ -108,14 +111,16 @@ export function planCauseways(graph: RoadGraph, field: IslandField, own: ((x: nu
       if (!wet(mid.x, mid.z, 0) && !over(left) && !over(right)) continue;
       lengths.push({ a: p, b: q, left, right, rail: [!plain && !own && over(left), !plain && !own && over(right)] });
     }
+    const stands: Foot[] = [];
     const joints = steps(BENT).filter(on).map(at).filter((p) => wet(p.x, p.z));
     for (const [i, d] of steps(BENT).filter(on).entries()) {
       const p = at(d);
       if (!own) for (const s of [-1, 1]) {
         const g = edgeAt(p, d, s), o = half + g.out + 0.5, x = p.x - p.tz * o * s, z = p.z + p.tx * o * s;
-        if (wet(x, z, 1) && i) feet.push({ x, z, r: 1.3 });
+        if (wet(x, z, 1) && i) stands.push({ x, z, r: 1.3 });
       }
     }
+    feet.push(...stands);
     const lamps = plain || own ? [] : steps(LAMP, LAMP / 4).filter(on).flatMap((d, i) => [-1, 1].flatMap((s) => {
       const p = at(d), g = edgeAt(p, d, s), o = RAIL_OUT + 0.45;
       if (g.out || !wet(g.x + g.nx * o, g.z + g.nz * o)) return [];
@@ -142,7 +147,7 @@ export function planCauseways(graph: RoadGraph, field: IslandField, own: ((x: nu
         rods: [-7.4, -1.2, 5.8].map((u) => ({ x: m.x + m.tx * u + nx * rail, z: m.z + m.tz * u + nz * rail, rot: facing })),
       });
     }
-    bridges.push({ edge: e, width: E.width, plain, lengths, joints, lamps, towers, laybys });
+    bridges.push({ edge: e, width: E.width, plain, lengths, joints, lamps, towers, laybys, feet: stands });
   });
   return { bridges, feet, posts };
 }

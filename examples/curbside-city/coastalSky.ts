@@ -33,38 +33,33 @@ export class StreetClouds {
   }
 }
 
-// A 8 KiB circular height strip (2048x1, crisp NearestFilter towers + bridge spires).
-// Red and green hold the two shorelines in elevation, blue marks chimneys & tower beacons.
-// A place leaves its sightlines out to sea.
+// A 4 KiB circular height strip. Red and green hold the two shorelines in
+// elevation, blue marks chimneys. A place leaves its sightlines out to sea.
 export function skylineStrip(region: CurbsideMapId) {
   const { coast: standing, chimneys = false } = placeFor(region).look.sky.skyline!;
-  const widthPx = 2048;
-  const data = new Uint8Array(widthPx * 4);
+  const data = new Uint8Array(1024 * 4);
   let seed = 1287;
   const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
-  for (let i = 0; i < widthPx;) {
-    const a = (i * Math.PI) / (widthPx * 0.5);
+  for (let i = 0; i < 1024;) {
+    const a = (i * Math.PI) / 512;
     const district = Math.max(0, Math.cos(3 * a) * 0.6 + Math.sin(7 * a) * 0.25 + 0.5);
-    const far = 44 + 78 * district + random() * 54;
-    const close = 16 + random() * 42 + 28 * district;
-    const width = 6 + Math.floor(random() * 24);
-    const spire = random() > 0.88 && district > 0.45;
+    const far = 32 + 58 * district + random() * 42;
+    const close = 10 + random() * 31 + 18 * district;
+    const width = 4 + Math.floor(random() * 15);
     const chimney = chimneys && random() > 0.61;
-    for (let j = 0; j < width && i < widthPx; ++j, ++i) {
-      const angle = (i * Math.PI) / (widthPx * 0.5);
+    for (let j = 0; j < width && i < 1024; ++j, ++i) {
+      const angle = (i * Math.PI) / 512;
       const coast = standing(angle);
-      const stack = chimney && j < 3;
-      const needle = spire && j >= Math.floor(width * 0.4) && j <= Math.floor(width * 0.55);
-      data[4 * i] = Math.round((needle ? far * 1.24 : far) * coast);
-      data[4 * i + 1] = Math.round((stack ? 156 : close) * coast);
-      data[4 * i + 2] = (stack || needle) && coast > 0.55 ? 255 : 0;
+      const stack = chimney && j < 2;
+      data[4 * i] = Math.round(far * coast);
+      data[4 * i + 1] = Math.round((stack ? 142 : close) * coast);
+      data[4 * i + 2] = stack && coast > 0.6 ? 255 : 0;
       data[4 * i + 3] = 255;
     }
   }
-  const strip = new T.DataTexture(data, widthPx, 1);
+  const strip = new T.DataTexture(data, 1024, 1);
   strip.wrapS = T.RepeatWrapping;
-  // Crisp rectangular tower silhouettes (LinearFilter previously turned narrow towers into hazy pyramids).
-  strip.magFilter = strip.minFilter = T.NearestFilter;
+  strip.magFilter = strip.minFilter = T.LinearFilter;
   strip.needsUpdate = true;
   return strip;
 }

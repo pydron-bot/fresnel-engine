@@ -900,6 +900,9 @@ class CrowdStep {
   events: CrowdCombatEvent[] = [];
 }
 
+/** How far apart `spread` puts people, m. */
+const SPREAD_APART = 3.2;
+
 export class SidewalkCrowdSim {
   readonly pedestrians: SidewalkPed[] = [];
   readonly network: SidewalkNetwork;
@@ -940,6 +943,8 @@ export class SidewalkCrowdSim {
       districtLookup?: (x: number, z: number) => CrowdDistrictKind;
       /** District densities, temper odds & loot (defaults to the neutral `DEFAULT_CROWD_PROFILE`). */
       profile?: CrowdProfile;
+      /** Keep the first people 3 m apart and off the walk's middle line. */
+      spread?: boolean;
       /** Injectable RNG (e.g. `() => seeded.next()`); defaults to the internal LCG seeded by `seed`. */
       rng?: () => number;
     } = {},
@@ -951,41 +956,15 @@ export class SidewalkCrowdSim {
     this.mood = new CityMood(opts.districtLookup, 17, 0, this.profile);
 
     const n = Math.max(1, count);
-    const walks = this.network.walks;
-    const minSpace2 = 3.2 * 3.2;
     for (let i = 0; i < n; i++) {
-      let wIdx = walks.length > 0 ? Math.floor(this.rand() * walks.length) : 0;
-      let wk = walks[wIdx];
-      let ptIdx = wk ? Math.floor(this.rand() * wk.xs.length) : 0;
-      let x = wk ? wk.xs[ptIdx] : 0;
-      let z = wk ? wk.zs[ptIdx] : 0;
-      // Spread initial spawns across sidewalks (avoid clumping shoulder-to-shoulder at the same node).
-      for (let attempt = 0; attempt < 8 && wk; attempt++) {
-        let crowded = false;
-        for (let k = 0; k < this.pedestrians.length; k++) {
-          const other = this.pedestrians[k];
-          const dx = other.x - x, dz = other.z - z;
-          if (dx * dx + dz * dz < minSpace2) {
-            crowded = true;
-            break;
-          }
-        }
-        if (!crowded) break;
-        wIdx = Math.floor(this.rand() * walks.length);
-        wk = walks[wIdx];
-        ptIdx = wk ? Math.floor(this.rand() * wk.xs.length) : 0;
-        x = wk ? wk.xs[ptIdx] : 0;
-        z = wk ? wk.zs[ptIdx] : 0;
-      }
-      if (wk && wk.xs.length >= 2) {
-        const nextIdx = Math.min(wk.xs.length - 1, ptIdx + 1);
-        const prevIdx = Math.max(0, ptIdx - 1);
-        const tx = wk.xs[nextIdx] - wk.xs[prevIdx];
-        const tz = wk.zs[nextIdx] - wk.zs[prevIdx];
-        const tl = Math.hypot(tx, tz) || 1;
-        const side = (this.rand() - 0.5) * 0.85;
-        x += (-tz / tl) * side;
-        z += (tx / tl) * side;
+      let { wk, wIdx, ptIdx, x, z } = this.somewhere();
+      if (opts.spread && wk) {
+        // Not where somebody stands already, and not all on the walk's middle line.
+        for (let tries = 0; tries < 8 && this.pedestrians.some((o) => Math.hypot(o.x - x, o.z - z) < SPREAD_APART); tries++) ({ wk, wIdx, ptIdx, x, z } = this.somewhere());
+        const a = Math.max(0, ptIdx - 1), b = Math.min(wk.xs.length - 1, ptIdx + 1), tx = wk.xs[b] - wk.xs[a], tz = wk.zs[b] - wk.zs[a];
+        const aside = ((this.rand() - 0.5) * 0.85) / (Math.hypot(tx, tz) || 1);
+        x -= tz * aside;
+        z += tx * aside;
       }
       const dir: 1 | -1 = this.rand() < 0.5 ? 1 : -1;
       const pace = 0.45 + this.rand() * 0.28;
@@ -1077,6 +1056,14 @@ export class SidewalkCrowdSim {
     if (this.externalRng) return this.externalRng();
     this.rngState = (Math.imul(this.rngState, 1664525) + 1013904223) >>> 0;
     return this.rngState / 4294967296;
+  }
+
+  /** Any point of any walk. */
+  private somewhere() {
+    const { walks } = this.network;
+    const wIdx = walks.length > 0 ? Math.floor(this.rand() * walks.length) : 0, wk = walks[wIdx] as (typeof walks)[number] | undefined;
+    const ptIdx = wk ? Math.floor(this.rand() * wk.xs.length) : 0;
+    return { wk, wIdx, ptIdx, x: wk ? wk.xs[ptIdx] : 0, z: wk ? wk.zs[ptIdx] : 0 };
   }
 
   /** Seed initial clusters of 2–4 walkers around `(cx, cz)` at `[16, 62] m`. */

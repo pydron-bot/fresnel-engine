@@ -1560,6 +1560,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     blocked: (wx, wz) => collision.resolveCircle(wx, wz, 0.36).hit,
     districtLookup: (wx, wz) => classifyDistrictName(city.areaMap.lookup(wx, wz).name),
     profile: CURBSIDE_CROWD_PROFILE,
+    spread: true,
   });
   const missionCast = new MissionCast(traffic, crowd);
   let pedAi: CurbsidePedAiRuntime | null = new CurbsidePedAiRuntime(crowd, {

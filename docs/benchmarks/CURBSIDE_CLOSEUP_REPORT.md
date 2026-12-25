@@ -46,6 +46,3 @@ Branched from `feat/curbside-coast` (`430821d1`). Hardware: NVIDIA Quadro P1000 
 - Unit tests: `curbsideCarHeadlights` **15/15**, `curbsidePlaces` **9/9**, `curbsideCauseways` **3/3**, `curbsideNightSky` **11/11**, `curbsideTravel` **40/40**, plus all **9/9 `SidewalkCrowdSim` test suites (`74/74`)**: **PASS**.
 - `npx vite build`: **PASS** (`16.45 s`).
 
-## Sheets
-- `j47_moments_1_6.webp` — Moments 1–6 (`BEFORE | AFTER`).
-- `j47_moments_7_12.webp` — Moments 7–12 (`BEFORE | AFTER`).

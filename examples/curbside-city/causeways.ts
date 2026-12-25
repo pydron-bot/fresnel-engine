@@ -156,6 +156,8 @@ export class CurbsideCauseways {
         m.box(p.hx, tall + 0.32, p.hz, 0.36, 0.12, 0.95, DARK, 'metal', Math.atan2(p.hx - p.x, p.hz - p.z));
         flat(m, [[-0.15, -0.42], [0.15, -0.42], [0.15, 0.42], [-0.15, 0.42]].map(([u, v]) => { const a = Math.atan2(p.hx - p.x, p.hz - p.z), s = Math.sin(a), c = Math.cos(a); return [p.hx + u * c + v * s, tall + 0.3, p.hz - u * s + v * c] as [number, number, number]; }), -1, LAMP, 'lamp');
       }
+      // The feet's noses, out from under the deck.
+      for (const f of b.feet) if (nearest(b, f.x, f.z) === i) m.box(f.x, -2.2, f.z, 1.5, 2.36, 2, shade(CONCRETE, 0.82), 'stone', Math.atan2(l.b.x - l.a.x, l.b.z - l.a.z));
       for (const t of b.towers) if (here(t.x, t.z)) this.tower(m, t, b.width / 2, detail, over);
       for (const y of b.laybys) if (here(...middleOf(y))) for (const r of y.rods) {
         // A rod against the rail, its line out over the water, and a crate beside it.
@@ -165,12 +167,6 @@ export class CurbsideCauseways {
         m.box(r.x - 0.9 * c - s * 0.5, DECK_Y, r.z + 0.9 * s - c * 0.5, 0.5, 0.34, 0.36, r.x > r.z ? hex('#3d7f8f') : TIMBER, 'plank', r.rot + 0.3);
       }
     });
-    for (const f of this.o.plan.feet) {
-      if (f.r > 2 || !b.lengths.some((l) => Math.hypot(l.a.x - f.x, l.a.z - f.z) < b.width / 2 + 6)) continue;
-      const l = b.lengths[nearest(b, f.x, f.z)];
-      // The foot's nose, out from under the deck.
-      m.box(f.x, -2.2, f.z, 1.5, 2.36, 2, shade(CONCRETE, 0.82), 'stone', Math.atan2(l.b.x - l.a.x, l.b.z - l.a.z));
-    }
     close();
     for (const r of this.rails) if (r.id.startsWith(`causeway-${b.edge}-`)) this.wall(r);
   }
@@ -194,7 +190,7 @@ export class CurbsideCauseways {
       const n = detail ? 6 : 4;
       for (let k = 1; k <= n; k++) for (const way of [-1, 1]) {
         const a = leg(s, high * (0.42 + 0.54 * (k / n))), r = reach * (0.2 + 0.8 * (k / n)) * way, e = half + RAIL_OUT + 0.3;
-        m.bar(a, [t.x + nx * e * s + t.tx * r, 0.3, t.z + nz * e * s + t.tz * r], detail ? 0.15 : 0.2, STAY);
+        m.bar(a, [t.x + nx * e * s + t.tx * r, 0.3, t.z + nz * e * s + t.tz * r], detail ? 0.15 : 0.3, STAY);
       }
     }
     for (const [y, tall] of [[high * 0.38, 1.7], [high * 0.84, 2.3]] as const) {
