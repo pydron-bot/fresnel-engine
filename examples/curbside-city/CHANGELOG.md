@@ -1,5 +1,9 @@
 # Curbside
 
+## [0.102.2] - 2026-12-25 — Buttons where you press them
+
+**Buttons on an iPhone's Home Screen.** After the phone was turned upright and back, a press could land about one button's height below the button you touched. The game now lines its touches up again several times after every turn and every return to it. It waits while you are holding a stick or a pedal.
+
 ## [0.102.1] - 2026-12-25 — Neon in wet streets
 
 **Neon in wet streets.** In the City at night, signs shine in the wet road again. Since December 24 the paving had covered their light. High and Ultra now show it as strongly as a phone does.
