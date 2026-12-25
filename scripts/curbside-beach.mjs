@@ -24,7 +24,7 @@
  * and thrown away on the way, or, where the route leaves the streets that lead to a bridge, a place is still built or
  * one frame in twenty is over --slow.
  *
- * --cross drives out of town instead, straight on from `--from` m before the mouth of that road, and says how long the
+ * --cross drives out of town instead, by the town's own roads from about `--from` m before the mouth of that road, and says how long the
  * player was in the fog past the cut before the next place took over. There each frame lasts at least a real 1/60 s, so
  * that downloads and workers have the time they'd have; what the GPU is waited for is still software's.
  */
@@ -181,11 +181,32 @@ async function drive({ pts, cross, from: before, foot, speed, seconds }) {
   const B = window.__beach;
   let cut = Infinity;
   if (cross) {
-    // Straight on to the road's mouth, and out along it: past its end the game itself moves everything back.
-    const { xs, zs, ds } = window.curbsideDemo.crossing.roads.find((r) => r.to === cross), n = xs.length - 1;
-    const len = Math.hypot(xs[n - 1] - xs[n], zs[n - 1] - zs[n]);
-    pts = [[xs[n] - ((xs[n - 1] - xs[n]) / len) * before, zs[n] - ((zs[n - 1] - zs[n]) / len) * before], ...Array.from(xs, (x, i) => [x, zs[i]]).reverse()];
-    cut = before + ds[n];
+    // By the shortest way to the road's mouth, and out along it: past its end the game itself moves everything back.
+    const { crossing, traffic: { graph } } = window.curbsideDemo;
+    const { xs, zs, ds, node, edge } = crossing.roads.find((r) => r.to === cross);
+    const ways = crossing.roads.map((r) => r.edge), other = (q, k) => (q.a === k ? q.b : q.a);
+    const mouth = other(graph.edges[edge], node), far = new Map([[mouth, 0]]), via = new Map(), open = [mouth];
+    while (open.length) {
+      open.sort((a, b) => far.get(a) - far.get(b));
+      const k = open.shift();
+      for (const e of graph.nodes[k].edges) {
+        const q = graph.edges[e], o = other(q, k), d = far.get(k) + q.length;
+        if (ways.includes(e) || d >= (far.get(o) ?? Infinity)) continue;
+        far.set(o, d);
+        via.set(o, [q, k]);
+        open.push(o);
+      }
+    }
+    let k = [...far.keys()].reduce((a, b) => (Math.abs(far.get(b) - before) < Math.abs(far.get(a) - before) ? b : a));
+    cut = far.get(k) + ds[xs.length - 1];
+    pts = [];
+    while (k !== mouth) {
+      const [q, to] = via.get(k), line = Array.from(q.xs, (x, i) => [x, q.zs[i]]);
+      pts.push(...(q.a === k ? line : line.reverse()));
+      k = to;
+    }
+    pts.push(...Array.from(xs, (x, i) => [x, zs[i]]).reverse());
+    pts = pts.filter((p, i) => !i || Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) > 0.5);
   }
   const lane = foot ? 0 : 3.2;
   const seg = [];
@@ -254,7 +275,7 @@ async function drive({ pts, cross, from: before, foot, speed, seconds }) {
   const places = [];
   // What is going on in the town: the job or errand under way, the stars, the surprises, a panel that is open.
   const doing = () => [
-    document.body.dataset.scene, demo.crossing?.d?.busy?.() ? 'a job on (the bridge turns them back)' : '', document.body.dataset.activity === '1' ? 'an activity' : '', demo.wantedDirector?.stars ? `${demo.wantedDirector.stars} stars` : '',
+    document.body.dataset.scene, demo.crossing?.d?.playing?.() === false ? 'not in play (held, or hurt)' : '', demo.crossing?.d?.busy?.() ? 'a job on (the bridge turns them back)' : '', document.body.dataset.activity === '1' ? 'an activity' : '', demo.wantedDirector?.stars ? `${demo.wantedDirector.stars} stars` : '',
     ...(demo.events?.director?.live ?? []).map((l) => l.id), [...document.querySelectorAll('[role=dialog]')].filter((d) => d.offsetParent).map((d) => d.id || d.className).join(' '),
   ].filter(Boolean).join(', ');
   const town = [];

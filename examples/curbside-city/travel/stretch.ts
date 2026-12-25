@@ -30,6 +30,8 @@ const ALONG = 0.86;
 const LONE = 900;
 const LONE_WITHIN = 500;
 const LONE_TOWARD = 0.8;
+/** ...and from this far off they are as good as on it, m. */
+const LONE_SURE = 200;
 /** The first of a road out is the crossroads at its mouth, m: whoever only turns the corner there is still in the street. */
 const CROSSROADS = 16;
 /** A mouth still counts as somewhere ahead of them this far off their way (the cosine). */
@@ -114,7 +116,7 @@ export interface WayOut {
   coming: boolean;
   /**
    * They are past the street: on the road and off the crossroads at its mouth, or, where no other road out is near,
-   * straight before it.
+   * just before it.
    */
   sure: boolean;
   /** Not on it, and it may still be where they are going: its mouth is ahead, if not straight ahead. */
@@ -149,8 +151,8 @@ export function wayOut(road: CrossingRoad, x: number, z: number, vx: number, vz:
   out.maybe = out.off < PREPARE_WITHIN && ahead > STILL_AHEAD;
   // Ahead of them, the way the road leaves, and in the line of their driving.
   out.coming = out.off < PREPARE_WITHIN && ahead > 0 && out.along > ALONG && Math.abs(mx * vz - mz * vx) / v < MOUTH;
-  out.sure = alone && out.coming;
   if (alone && out.off < LONE_WITHIN && ahead > LONE_TOWARD) out.coming = out.maybe = true;
+  out.sure = alone && out.coming && out.off < LONE_SURE;
   return out;
 }
 

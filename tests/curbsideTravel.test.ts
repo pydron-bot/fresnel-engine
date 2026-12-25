@@ -382,11 +382,11 @@ describe('the stretch between', () => {
     expect(at('northridge', 'lowkey', 450)).toBe('lowkey');
     expect(at('northridge', 'northpass', 450)).toBe('northpass');
     expect(at('northpass', 'northridge', 450)).toBe('northridge');
-    // Straight before such a mouth there is nothing left to turn off to: from there on also its shaders.
+    // Just before such a mouth there is hardly anything left to turn off to: from there on also its shaders.
     const before = (map: string, to: string) => {
       const out = roads.get(map)!, r = out.find((q) => q.to === to)!, n = r.xs.length - 1, len = Math.hypot(r.xs[n - 1] - r.xs[n], r.zs[n - 1] - r.zs[n]);
       const ox = (r.xs[n - 1] - r.xs[n]) / len, oz = (r.zs[n - 1] - r.zs[n]) / len;
-      return roadAhead(out, r.xs[n] - ox * 200, r.zs[n] - oz * 200, ox * 20, oz * 20, null, null).sure;
+      return roadAhead(out, r.xs[n] - ox * 180, r.zs[n] - oz * 180, ox * 20, oz * 20, null, null).sure;
     };
     expect(before('northridge', 'lowkey')).toBe(true);
     expect(before('city', 'lowkey')).toBe(false);
