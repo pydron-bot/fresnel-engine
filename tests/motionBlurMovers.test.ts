@@ -72,7 +72,7 @@ describe('the post chain with movers', () => {
     const camera = new THREE.PerspectiveCamera();
     const post = buildPost(createWorldQuery(), new THREE.WebGPURenderer({ canvas: { style: {}, addEventListener() {} } as never }), new THREE.Scene(), camera,
       { ...DEFAULTS, ...PRESETS[preset], ...GAME_SETTING_OVERRIDES, volumetric: false, ssr: false, froxelFog: false, motionBlur: true, ...more } as never, undefined, null, null, undefined, movers ? { movers: () => [] } : {});
-    return { post, camera, motion: (post.nodes.movers ?? null) as MoverVelocity | null, all: (post.scenePass as unknown as { getMRT(): THREE.MRTNode | null }).getMRT()?.has('velocity') ?? false };
+    return { post, motion: (post.nodes.movers ?? null) as MoverVelocity | null, all: (post.scenePass as unknown as { getMRT(): THREE.MRTNode | null }).getMRT()?.has('velocity') ?? false };
   };
 
   it('leaves the scene out of it, where nothing else needs its motion', () => {
@@ -85,10 +85,10 @@ describe('the post chain with movers', () => {
   });
 
   it('is due with the first frame that blurs, and blurs from the one after', () => {
-    const { post, camera, motion } = chain('High', true);
+    const { post, motion } = chain('High', true);
     post.warmedUp();
     const frame = (motionBlurStrength: number) => {
-      post.update({ dt: 1 / 60, time: 0, focus: 20, night: 0, sunDir: new THREE.Vector3(0, 1, 0), sunColor: new THREE.Color(1, 1, 1), motionBlurStrength } as unknown as PostFrame, camera);
+      post.update({ dt: 1 / 60, time: 0, focus: 20, night: 0, sunDir: new THREE.Vector3(0, 1, 0), sunColor: new THREE.Color(1, 1, 1), motionBlurStrength } as unknown as PostFrame);
       const { due } = motion!;
       if (due) motion!.fresh = true;
       return { due, blurs: (post.nodes.motion as { value: number }).value > 0 };
