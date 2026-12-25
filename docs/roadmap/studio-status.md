@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 5 · Fleet project in progress
+
+The component page is on local `feat/studio-components`, starting at `f95ed3fa` with `origin/feat/components` at `3715f719` merged. The operator limited remote pushes to the shell and designer branches. I will keep the page separate and prepare a Git bundle for handoff.
+
+At `f05aa2e5` the fleet sample shares handling and bodywork between a civilian car and a police variant. Only the street owns the parking positions. The paint and equipment live on the variant. The examples TypeScript check and all three tests in `tests/studioComponents.test.ts` passed. They exercise Play scene construction, a two-document undo and redo, and an invalid grip edit. Page and browser checks are still in progress.
+
 ## Job 4 · Verified and ready to land
 
 All thirteen findings reproduced, covered and fixed. The three tips below contain `origin/main` at `1ef212a8`. Land in this order, preserving ancestry.
