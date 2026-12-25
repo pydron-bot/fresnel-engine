@@ -31,3 +31,20 @@ All wake, foam, and spray changes run inside the existing island ground shader a
 - **Bright red glow behind the sedan at night** (`phone_night_beach_sedan_60.webp`): this comes from the vehicle brake/taillight glow sprite, not the wake system.
 - **Faint diagonal flank shadow at `high` night** (`high_night_deep_bus_60_r1_vs_r2.webp`): much softer than Round 1's hard Mach rail, but a slight smooth shadow edge from the `WaterDisturbers` trough can still be glimpsed right beside the bus.
 - **Deep-water bus turns eject the player after ~1 s** (`playerSinking` rule), which cut `phone`/`high` `deep_bus_turn` shots after `f0–f1`.
+
+## Job 37 — Night Taillights, Moonlit Wake, Confetti, Night Sand & Day Spray (`feat/wake-polish`)
+
+Merged `origin/feat/curbside-next` (`1c2cc6f9`) first, then addressed every Job 37 item (`island/sky.ts` and `src/webgpu/grade/agxGrade.ts` untouched besides the merge-conflict resolution in `sky.ts` keeping both sides).
+
+| File | What it shows |
+| --- | --- |
+| `j37_phone_night_beach_sedan_60.webp` | `phone` night cruise (`f0–f3`, 60 km/h, `66` peak draws) & braking (`f0–f3`, `62` draws). Velvety grey-blue moonlit wake following the car, calm ocean with zero confetti flecks, soft elongated dim red brake wash (`GLOW.beam`, no oval blob or flat edge). |
+| `j37_phone_day_beach_sedan_60.webp` | `phone` day cruise (`f0–f3`, 60 km/h, `86` peak draws, `70` active `WakeSpraySheet` arcs). Fanned rooster-tail spray sheets visible beside the car over pale sunlit sand (`+1` draw wet, `0` draws dry). |
+| `j37_high_night_deep_bus_60.webp` | `high` night (`f0–f3`, 60 km/h, seated). Beach sand darkened at the material level (exposure untouched), calm moonlit sea with zero confetti, continuous grey-blue wake pouring behind the bus, soft dim red tail wash. |
+| `j37_phone_night_city_brake_classes.webp` | `phone` night City street (`bus`, `garbage_truck`, `scooter`, `cop_bike`). Elongated soft red brake wash scaled to each vehicle class's `CarDims` (`rear`, `halfWidth`) and `citySurfaceHeight` (`0` extra draws; `drySprayVis=false`). |
+
+### Notes
+- `WakeSpraySheet` adds `0` draws on dry land (`visible = false`, verified `drySprayVis=false` in City) and `1` instanced draw while actively spraying on water (`<= 2` phone allowance).
+- `brakePoolParams` uses `GLOW.beam` astern (`width >= 0.85`, `length >= 1.85 * width`, `gain = brake * (0.04 + 0.08 * night + 0.14 * wetness)`) for player, traffic, and police units.
+- Pre-existing unrelated note: `sports` cars on City streets still emit a pink chassis `drawUnderglow` disc, and `GLOW.cone` headlight pools end softly on the asphalt plane; neither was touched here.
+
