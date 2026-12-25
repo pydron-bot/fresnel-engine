@@ -2372,6 +2372,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
    * behind the loading screen (`prewarmCurbside`).
    */
   let curbsideFx = new CurbsideFx(pipeline.tier);
+  /** `?flares=`: the lens flares' strength, 0 for none. */
+  const flareStrength = Math.max(0, Number(urlParams.get('flares') ?? 1) || 0);
+  curbsideFx.flares.strength = flareStrength;
   pipeline.setLateLayer(curbsideFx.system);
   const fxAtlasBase = curbsideAssetUrl('vfx/sfxlab/');
   /** The current effects layer's atlases, loaded (once per layer) before a prewarm draws them. */
@@ -2395,6 +2398,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     if (curbsideFx.tier === t) return;
     curbsideFx.dispose();
     curbsideFx = new CurbsideFx(t);
+    curbsideFx.flares.strength = flareStrength;
     carDamageDeps.fx = curbsideFx;
     pipeline.setLateLayer(curbsideFx.system);
   }
@@ -3893,6 +3897,20 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
    * skid ribbons, smoke, dust, spray and lights this render frame, then each drawn car takes its body pose; the
    * player's engine and tyres follow their car. `dt` 0 while paused.
    */
+  /** The glare of this frame's lights on the lens (`lampFlares.ts`): the cars add theirs in `updateCarFx`, the sky its disc. */
+  function offerLampFlares(seen: number): void {
+    const { flares } = curbsideFx, night = sky.night;
+    flares.land = landAt ?? null;
+    carFx.flares = flares;
+    flares.begin(camera.position, curbsideGrade.u0.value.x, seen, Math.max(weather.rainIntensity, eventFog * 0.6), settings.reduceMotion === true);
+    if (seen <= 0) return;
+    flares.street(farLamps, citySurfaceHeight, hasPower, night, weather.rainIntensity);
+    boats?.eachLamp(camera.position, 160, (boat, at, ahead) => flares.boat(boat, at, night, ahead));
+    if (heliGroup.visible && !policeForce.heli.leaving) {
+      const { x, y, z } = heliGroup.position, { spotX, spotZ } = policeForce.heli;
+      flares.helicopter(heliGroup, x, y - 0.6, z, spotX, 0.1, spotZ, night);
+    }
+  }
   function updateCarFx(dt: number): void {
     carFx.begin();
     // The player's car (driven, or parked where they left it).
@@ -9644,6 +9662,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       rampMesh.update(simTime, sky.night, active.position.x, active.position.z);
       // v6.4.0 Curbside Phase 3: every car's body, marks, smoke, lights and the player's engine this frame.
       stepPhase6(paused || ended ? 0 : dt);
+      offerLampFlares(isOverheadNow ? 0 : firstPerson || hoodView ? 1.15 : 1);
       updateCarFx(paused || ended ? 0 : dt);
       particles.update(dt, 1.2, 0.5);
       if (parkSpray && sprayParticles) {
@@ -9873,6 +9892,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         if (!isOverheadNow && (air || crossing.toEnd < Infinity)) stretchAir(fog, air?.level ?? 0, crossing.toEnd);
         skySun.hidden = Math.max(stormSky.cloud, weather.rainIntensity, weather.snowIntensity);
         islandSky.update(camera, fog, ks.lightDir, pipeline.tier, stormSky, skySun);
+        curbsideFx.flares.sun(ks.lightDir, sky.sunColor, sky.night, Math.max(skySun.hidden, eventFog));
         const live = !paused && !ended;
         Object.assign(causewaysFrame, {
           dt: live ? dt : 0, time: simTime, night: sky.night, storm: stormDrive, eye: camera.position, far: isOverheadNow ? Infinity : fog.far,
@@ -10222,6 +10242,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   Object.assign(window, {
     curbsideDemo: {
       get foliage() { return foliage; },
+      get flares() { return curbsideFx.flares; },
       lift, waterQuery,
       scene, camera, pipeline, sky, city, cityNeon, graph, collision, traffic, crowd, particles, weather, car, player, radar, debugDiag,
       controls,

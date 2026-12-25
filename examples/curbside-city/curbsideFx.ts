@@ -21,6 +21,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { BlastPlume } from './blastPlume';
+import { CurbsideFlares } from './lampFlares';
 import {
   EffectsSystem,
   FxKind,
@@ -126,6 +127,8 @@ interface PoolRec {
 export class CurbsideFx implements CurbsideFxSink {
   readonly system: EffectsSystem;
   readonly tier: QualityTier;
+  /** The glare of the city's lights, in the same layer. */
+  readonly flares: CurbsideFlares;
   private readonly plume: BlastPlume;
   private readonly cars = new Map<object, CarFireRec>();
   private readonly pools = new Map<object, PoolRec>();
@@ -147,6 +150,7 @@ export class CurbsideFx implements CurbsideFxSink {
       flipbooks: { capacityPerKind: tier === 'phone' ? 16 : tier === 'low' ? 20 : 32, kinds: CURBSIDE_FLIPBOOK_KINDS },
     });
     this.system.fires.maxLights = 0;
+    this.flares = new CurbsideFlares(tier, this.system);
     this.plume = new BlastPlume(this.system.particles, this.system.settings.density);
   }
 

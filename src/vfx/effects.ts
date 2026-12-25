@@ -96,6 +96,8 @@ export interface LateLayerExtra {
   readonly drawCalls: number;
   update(dt: number, camera: THREE.Camera): void;
   forPrewarm(): () => void;
+  /** See `LateLayer.beforeDraw`. */
+  beforeDraw?(renderer: THREE.Renderer, prewarm: boolean): void;
   clear(): void;
   dispose(): void;
 }
@@ -172,6 +174,10 @@ export class EffectsSystem implements LateLayer {
     return () => {
       for (const u of undos) u();
     };
+  }
+
+  beforeDraw(renderer: THREE.Renderer, prewarm: boolean): void {
+    for (const e of this.extras) if (prewarm || e.active) e.beforeDraw?.(renderer, prewarm);
   }
 
   /** Wind the smoke drifts with (world m/s). */

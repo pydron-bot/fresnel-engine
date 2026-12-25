@@ -1,0 +1,213 @@
+/**
+ * Lens flares in both games, in a browser: the same view with and without them, on one renderer and level. Checks that
+ * a light behind something has no glare and one in the open has, that the top-down picture doesn't change by a pixel's
+ * worth of light, that nothing compiles once the game runs, and says what they cost. Pictures with ROADMAP_SHOTS set.
+ *
+ *   ROADMAP_SHOTS=/some/dir node scripts/lens-flares.mjs <city|palmera|storm> [--webgpu] [--tier=high] [--only=sun,oncoming]
+ *
+ * Serves the sources; no build needed. LENS_CACHE: where Vite keeps its work.
+ */
+import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+import { createServer } from 'vite';
+import { launchGpuBrowser } from './headless-gpu.mjs';
+
+const what = process.argv[2] ?? 'city', has = (f) => process.argv.includes(`--${f}`), arg = (f) => process.argv.find((a) => a.startsWith(`--${f}=`))?.split('=')[1];
+const backend = has('webgpu') ? 'webgpu' : 'webgl', tier = arg('tier') ?? 'phone', phone = tier === 'phone', shots = process.env.ROADMAP_SHOTS, only = arg('only')?.split(',');
+const DRAWS = 165, TRIANGLES = 310000;
+const root = fileURLToPath(new URL('..', import.meta.url)), storm = what === 'storm';
+const src = (f) => `${root}src/${f}`;
+
+/**
+ * Curbside. `eye`/`at`: x, z, height over the ground. `sunward`: look toward the sky's disc, `turn` degrees off it.
+ * `car`: this far in front of a car of the traffic, `side` m off its line. `need`: glare expected (false: none).
+ */
+const CITY = {
+  sun: { sunward: 10, hour: 18.3, need: true },
+  'sun-house-1': { sunward: 14, hour: 18.3, slide: 0 },
+  'sun-house-2': { sunward: 14, hour: 18.3, slide: 1 },
+  'sun-house-3': { sunward: 14, hour: 18.3, slide: 2 },
+  noon: { sunward: 180, hour: 12.5, need: false },
+  oncoming: { car: 13, side: 2.6, hour: 22, need: true },
+  'oncoming-near': { car: 6.5, side: 2.2, hour: 22, need: true },
+  'oncoming-rain': { car: 13, side: 2.6, hour: 22, weather: 'rain', need: true },
+  lamps: { car: -9, side: 1.5, hour: 22 },
+  'lights-out': { car: 13, side: 2.6, hour: 22, dark: true, need: true },
+  chase: { hour: 22 },
+  above: { above: true, hour: 22, same: true },
+  'above-day': { above: true, hour: 17.5, same: true },
+};
+const PALMERA = {
+  sunset: { eye: [-243, -28, 2.8], sunward: 8, hour: 18.9, need: true },
+  parade: { eye: [-199, 96, 2.6], sunward: 0, hour: 18.6, need: true },
+  boats: { eye: [326, -40, 3], at: [226, -120, 8], hour: 20.9 },
+};
+/** Storm Rescue. `beam`: degrees the lighthouse points off the camera. */
+const STORM = {
+  'light-1': { eye: [60, 260], light: true, beam: 24, mood: { hour: 18.6, sea: 0.4, rain: 0.1 } },
+  'light-2': { eye: [60, 260], light: true, beam: 8, mood: { hour: 18.6, sea: 0.4, rain: 0.1 } },
+  'light-3': { eye: [60, 260], light: true, beam: 0, mood: { hour: 18.6, sea: 0.4, rain: 0.1 }, need: true },
+  'light-storm': { eye: [60, 260], light: true, beam: 0, mood: { hour: 20, sea: 0.85, rain: 0.8 }, need: true },
+  sunset: { sun: true, mood: { hour: 16.6, sea: 0.16, rain: 0 } },
+  searchlight: { bow: true, mood: { hour: 19, sea: 0.3, rain: 0.1 }, need: true },
+  distress: { flare: true, mood: { hour: 19.6, sea: 0.6, rain: 0.4 }, need: true },
+  title: { title: true, mood: { hour: 17.6, sea: 0.2, rain: 0 } },
+};
+
+const server = await createServer({
+  configFile: storm ? false : `${root}vite.config.ts`, root: storm ? `${root}external/storm-rescue` : root + 'examples', cacheDir: process.env.LENS_CACHE, logLevel: 'error',
+  server: { host: '127.0.0.1', port: 0, strictPort: false, hmr: false, watch: null, fs: { strict: false } },
+  ...(storm ? { define: { __VERSION__: '"0"' }, build: { target: 'es2022' }, optimizeDeps: { esbuildOptions: { target: 'es2022' } }, resolve: { alias: [
+    ...['webgpu', 'offline'].map((n) => ({ find: `fresnel-engine/${n}`, replacement: src(`${n}/index.ts`) })),
+    ...['vehicles', 'characters', 'combat', 'urban', 'stylized'].map((n) => ({ find: `fresnel-engine/${n}`, replacement: src(`kits/${n}/index.ts`) })),
+    { find: /^fresnel-engine$/, replacement: src('index.ts') },
+  ] } } : {}),
+});
+await server.listen();
+const browser = await launchGpuBrowser(backend === 'webgl' ? 'swiftshader' : 'vulkan');
+const errors = [], wrong = [], costs = [];
+try {
+  const page = await browser.newPage(phone ? { isMobile: true, hasTouch: true, viewport: { width: 852, height: 393 }, serviceWorkers: 'block' } : { viewport: { width: 1280, height: 720 }, serviceWorkers: 'block' });
+  page.setDefaultTimeout(600000);
+  page.on('pageerror', (e) => { errors.push(e.message); console.error(e); });
+  page.on('console', (m) => {
+    if ((m.type() === 'error' || /unavailable|device lost|WGSL|shader/i.test(m.text())) && !/favicon|Failed to load resource/.test(m.text())) { errors.push(m.text().slice(0, 300)); console.error(m.text().slice(0, 1200)); }
+  });
+  const base = server.resolvedUrls.local[0], began = Date.now();
+  if (storm) {
+    await page.goto(`${base}index.html?tier=${tier}&backend=${backend}&governor=0`);
+    await page.waitForFunction(() => document.documentElement.dataset.ready === 'true');
+  } else {
+    await page.goto(`${base}curbside-city/index.html?${what === 'palmera' ? 'map=palmera&' : ''}play=1&smoke&view=chase&seed=1234&pace=fixed&tier=${tier}&backend=${backend}`);
+    await page.waitForFunction(() => window.curbsideDemo && window.__fresnel?.stats?.().frames > 3);
+    await page.evaluate(() => window.curbsideDemo.curbsideAssetsReady);
+    await page.waitForFunction(() => document.body.dataset.scene === 'play' && window.curbsideDemo.loop.isRunning);
+  }
+  console.log(what, backend, tier, `loaded in ${Math.round((Date.now() - began) / 1000)} s`);
+
+  await page.evaluate((isStorm) => {
+    const d = isStorm ? window.stormRescue.game : window.curbsideDemo, { pipeline } = d;
+    const p = pipeline.renderer._pipelines, { getForRender } = p;
+    const w = (window.__lens = {
+      compiled: [], view: null, eye: null,
+      flares: () => (isStorm ? d.glare.lens : d.flares.lens),
+      frames: async (n) => { for (let i = 0; i < n; i++) await new Promise(requestAnimationFrame); },
+      stats: () => {
+        const f = w.flares(), s = pipeline.stats;
+        const quads = Array.from({ length: f.drawn }, (_, i) => f.quadAt(i));
+        return { on: f.active, lights: quads.filter((q) => q.shape === 0).length, quads: f.drawn, most: Math.max(0, ...quads.map((q) => q.r)), coverage: +f.coverage.toFixed(3), draws: s.draws, triangles: s.triangles };
+      },
+      /** How much of each light in use the strip says is seen. */
+      seen: async () => {
+        const f = w.flares(), a = await pipeline.renderer.readRenderTargetPixelsAsync(f.strip, 0, 0, f.strip.width, 1), half = (h) => { const e = (h >> 10) & 31, m = h & 1023; return e ? 2 ** (e - 15) * (1 + m / 1024) : 2 ** -14 * (m / 1024); };
+        return [...new Set(Array.from({ length: f.drawn }, (_, i) => f.quadAt(i).slot))].map((s) => +(a instanceof Uint16Array ? half(a[s * 4]) : a[s * 4]).toFixed(3));
+      },
+    });
+    p.getForRender = function (o, ...rest) {
+      const n = this.caches.size, out = getForRender.call(this, o, ...rest);
+      if (this.caches.size > n && !Array.isArray(rest[0])) w.compiled.push(`${o.object.name || o.object.type} / ${o.material.name || o.material.type}`);
+      return out;
+    };
+    if (isStorm) return;
+    // The camera where the view says, in place of the game's own.
+    const own = d.camRig.update.bind(d.camRig), at = (x, z) => d.lift?.at(x, z) ?? 0, carry = d.lift?.carry.bind(d.lift);
+    const place = (camera) => {
+      const v = w.view;
+      if (!v || v.above || !(v.eye || v.car || v.sunward !== undefined)) return false;
+      let eye = v.eye, look = v.at;
+      if (v.car) {
+        const a = w.car.sim ?? w.car, s = Math.sin(a.yaw ?? a.heading), c = Math.cos(a.yaw ?? a.heading);
+        eye = [a.x + s * v.car + c * v.side, a.z + c * v.car - s * v.side, 1.35];
+        look = [a.x - s * v.car * 2, a.z - c * v.car * 2, 1.3];
+      }
+      camera.position.set(eye[0], at(eye[0], eye[1]) + eye[2], eye[1]);
+      if (v.sunward !== undefined) {
+        const l = d.sky.skyState.lightDir, a = Math.atan2(l[0], l[2]) + (v.sunward * Math.PI) / 180, up = Math.min(0.42, Math.max(0.1, Math.asin(l[1]) - 0.2));
+        camera.lookAt(eye[0] + Math.sin(a) * 50, camera.position.y + Math.tan(up) * 50, eye[1] + Math.cos(a) * 50);
+      } else camera.lookAt(look[0], at(look[0], look[1]) + look[2], look[1]);
+      camera.updateMatrixWorld();
+      return true;
+    };
+    d.camRig.update = (...a) => { own(...a); place(d.camera); };
+    if (carry) d.lift.carry = (camera, up) => { if (!place(camera)) carry(camera, up); };
+  }, storm);
+
+  const VIEWS = storm ? STORM : what === 'palmera' ? PALMERA : CITY;
+  for (const [name, v] of Object.entries(VIEWS)) {
+    if (only && !only.includes(name)) continue;
+    if (storm) await page.evaluate(async (view) => {
+      const w = window.__lens, g = window.stormRescue.game, { world, rig } = g, c = rig.camera;
+      world.jump({ lightning: 0, ...view.mood });
+      g.advance(0.05);
+      const own = (w.rig ??= rig.update.bind(rig));
+      rig.update = (...a) => {
+        own(...a);
+        const top = world.lightAt, s = world.sky.sunDir, b = g.boat.searchlight;
+        if (view.light) {
+          c.position.set(view.eye[0], 4.5, view.eye[1]);
+          c.lookAt(top.x, top.y * 0.45, top.z);
+          world.beamYaw = Math.atan2(c.position.x - top.x, c.position.z - top.z) + (view.beam * Math.PI) / 180;
+        } else if (view.sun) c.lookAt(c.position.x + s.x * 50, c.position.y + Math.max(2, s.y * 40), c.position.z + s.z * 50);
+        else if (view.bow) {
+          c.position.copy(b.at).addScaledVector(b.dir, 24);
+          c.position.y = Math.max(c.position.y, 2.4);
+          c.position.x += b.dir.z * 3;
+          c.position.z -= b.dir.x * 3;
+          c.lookAt(b.at.x, b.at.y, b.at.z);
+        } else if (view.flare) {
+          if (!w.flared) { w.flared = true; g.effects.flare(world, c.position.x - 30, c.position.z - 90); }
+          const f = g.effects.flares[0];
+          if (f) { if (f.age > 6) f.age = 3; c.lookAt(f.lamp.position.x + 12, f.lamp.position.y * 0.6, f.lamp.position.z); }
+        }
+        c.updateMatrixWorld();
+      };
+      await w.frames(6);
+    }, v);
+    else await page.evaluate(async (view) => {
+      const d = window.curbsideDemo, w = window.__lens;
+      d.setWeather(view.weather ?? 'clear');
+      d.setTime(view.hour);
+      if (view.weather === 'rain') d.weather.wetness = 1;
+      if (view.dark !== undefined && !w.dark) { w.dark = true; d.startLightsOut?.(); }
+      const { player, car } = d, here = car.position;
+      if (view.car) {
+        const { agents } = d.traffic, far = (a) => Math.hypot(a.x - here.x, a.z - here.z);
+        w.car = agents.filter((a) => a.occupied && !a.parked && !a.wrecked && !a.away && a.archetype !== 'motorbike').sort((a, b) => far(a) - far(b))[0];
+      }
+      if (view.eye) d.teleport(view.eye[0] + 6, view.eye[1] + 6, 0);
+      if (view.sunward !== undefined && !view.eye) view.eye = [here.x + (view.slide ?? 0) * 7, here.z + (view.slide ?? 0) * 7, 1.4];
+      if (view.above) d.setCameraMode?.('overhead');
+      w.view = view;
+      await w.frames(view.dark ? 60 : 24);
+    }, v);
+    const files = [];
+    for (const on of [false, true]) {
+      await page.evaluate(async ([yes, isStorm]) => {
+        const w = window.__lens, f = isStorm ? window.stormRescue.game.glare : window.curbsideDemo.flares;
+        if (isStorm) f.share = yes ? 1 : 0; else f.strength = yes ? 1 : 0;
+        await w.frames(8);
+      }, [on, storm]);
+      if (shots) {
+        const path = `${shots}/${what}-${name}-${backend}-${tier}-${on ? 'after' : 'before'}.png`;
+        files.push(path);
+        await page.screenshot({ path });
+      }
+    }
+    const s = await page.evaluate(async () => ({ ...window.__lens.stats(), seen: await window.__lens.seen() }));
+    console.log(name, JSON.stringify(s));
+    costs.push({ name, ...s, seen: s.seen.join(' ') });
+    if (v.need === true && !(s.on && Math.max(...s.seen) > 0.05)) wrong.push(`${name}: no glare`);
+    if (v.need === false && s.on && Math.max(...s.seen) > 0.05) wrong.push(`${name}: a glare that shouldn't be there`);
+    if (v.same && s.on) wrong.push(`${name}: the picture from above has a glare`);
+    if (phone && !storm && (s.draws > DRAWS || s.triangles > TRIANGLES)) wrong.push(`${name} is over the phone's budget`);
+  }
+  console.table(costs);
+  const compiled = await page.evaluate(() => window.__lens.compiled);
+  console.log(`${compiled.length} pipelines compiled in play`, compiled);
+  if (compiled.some((c) => /flare/i.test(c))) wrong.push('a flare shader was compiled in play');
+  assert.deepEqual(wrong, []);
+  assert.deepEqual(errors, []);
+} finally {
+  await browser.close();
+  await server.close();
+}

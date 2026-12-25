@@ -478,6 +478,16 @@ export class CurbsideBoats {
     });
   }
 
+  /** Every boat's lamp within `reach` of the eye, and which way she points if she has a searchlight: for their glare. */
+  eachLamp(eye: { x: number; z: number }, reach: number, tell: (boat: Boat, at: THREE.Vector3, ahead: number | null) => void): void {
+    for (const b of this.fleet.boats) {
+      const p = b.hull.renderPosition;
+      if (!b.alive || Math.hypot(p.x - eye.x, p.z - eye.z) > reach) continue;
+      b.hull.toWorld(this.v.copy(boatModel(b.kind).lamp), this.v);
+      tell(b, this.v, b.kind === 'rescue' || b.kind === 'police' ? b.hull.renderYaw : null);
+    }
+  }
+
   /** A boat in trouble smokes, and one that burns shows it: thicker, darker, and flames under it. */
   private smoke(b: Boat, spray: SoftEmit, night: number): void {
     const fire = b.burning >= 0, grey = (fire ? 0.1 : 0.42) * (1 - night * 0.55), { length } = b.spec.hull;

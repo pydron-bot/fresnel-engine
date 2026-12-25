@@ -6,6 +6,7 @@ import { Actors } from './actors';
 import { Boat } from './boat';
 import { Rig } from './camera';
 import { Effects } from './effects';
+import { Glare } from './flares';
 import type { Helm } from './handling';
 import type { Controls } from './input';
 import type { Kit } from './kit';
@@ -48,6 +49,9 @@ export class Game {
   private readonly actors: Actors;
   private readonly life: Life;
   private readonly effects: Effects;
+  readonly glare: Glare;
+  /** Less motion asked for, of the device or by turning the shake off: a glare without its rays and reflections. */
+  private calm = false;
   private readonly pilot = new Pilot();
   private simTime = 0;
   private danger = 0;
@@ -76,6 +80,7 @@ export class Game {
     this.boat = new Boat(scene, pipeline, kit, this.world);
     this.actors = new Actors(scene, kit, this.world, this.boat, base, version, tier.name === 'phone');
     this.effects = new Effects(scene, pipeline, tier);
+    this.glare = new Glare(pipeline, this.world, tier);
     this.life = new Life(scene, kit, this.world, (x, y, z) => {
       this.effects.splash(x, y, z, 0.88, this.boat.hull.velocity.x * 0.25, this.boat.hull.velocity.z * 0.25);
       if (Math.random() < 0.5) this.sound.splash(0.32);
@@ -102,6 +107,7 @@ export class Game {
   settings(s: Settings): void {
     this.sound.levels(s.music, s.effects);
     this.rig.shakeOn = s.shake;
+    this.calm = !s.shake || matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.controls.haptics.enabled = s.haptics;
     this.controls.pad.setLeftHanded(s.leftHanded);
     this.ui.settings(s);
@@ -511,6 +517,7 @@ export class Game {
     this.actors.update(dt, story);
     this.life.update(dt, boat);
     this.effects.update(dt, rig.camera, world, boat, height);
+    this.glare.update(dt, rig.camera, world, boat, this.calm);
     this.actors.draw(rig.camera);
   }
 
