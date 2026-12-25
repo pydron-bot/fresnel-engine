@@ -35,7 +35,7 @@ export interface Direction {
 export type Report = (values: Record<string, number>, at: { x: number; z: number; seconds: number }) => void;
 /** The browser took the graphics away, as a phone may while a game is out of sight. Only a fresh page gets them back. */
 export const GRAPHICS_LOST = 'The browser stopped the graphics. Load the page again.';
-type Log = (message: string, id?: string, level?: 'error' | 'warning' | 'info') => void;
+type Log = (message: string, id?: string, level?: 'error' | 'warning' | 'info', source?: 'behavior') => void;
 const sky = () => {
   const scene = new T.Scene();
   scene.background = new T.Color('#b4d5e7');
@@ -327,7 +327,9 @@ export async function viewport(
       play = new PlaySession(copy, models, canvas);
       activeScene = play.scene;
       activeCamera = play.camera;
-      if(runBehaviors) behaviors=playBehaviors(nodes(copy),id=>play!.object(id),play.sim.collision,log);
+      if (runBehaviors)
+        behaviors = playBehaviors(nodes(copy), (id) => play!.object(id), play.sim.collision,
+          (message, id, level) => log(message, id, level, 'behavior'));
       if(cast) actors=cast.play(nodes(copy),id=>play!.object(id),activeScene,activeCamera);
     }
     if (driver) {

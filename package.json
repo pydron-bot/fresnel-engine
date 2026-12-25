@@ -87,6 +87,7 @@
     "test:studio-ui": "node scripts/studio-ui-smoke.mjs",
     "test:studio-components": "node scripts/studio-components-smoke.mjs && node scripts/studio-prefabs-smoke.mjs",
     "export": "node scripts/build-studio-cli.mjs && node dist/cli.mjs export",
+    "test:studio-lift": "node scripts/build-studio-cli.mjs && node scripts/studio-lift-smoke.mjs",
     "test:studio-behaviors": "node scripts/build-studio-cli.mjs && node scripts/studio-behavior-smoke.mjs",
     "test:studio-motion": "node scripts/build-studio-cli.mjs && node scripts/studio-motion-smoke.mjs",
     "test:studio-teamwork": "node scripts/build-studio-cli.mjs && node scripts/studio-team-smoke.mjs",

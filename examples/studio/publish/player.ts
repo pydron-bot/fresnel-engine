@@ -45,8 +45,10 @@ async function boot() {
   const view = await viewport(
     canvas,
     document.createElement('output'),
-    (msg, _, level) => {
-      if (level === 'error') broken(msg);
+    (msg, _, level, source) => {
+      // A behavior failure already stops that instance and displays its source line.
+      // Stopping the viewport during this tick also tears down the other instances.
+      if (level === 'error' && source !== 'behavior') broken(msg);
     },
     () => {},
     () => {},
