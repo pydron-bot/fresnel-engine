@@ -5,6 +5,9 @@ import { quayProbe } from '../examples/bay/quayProbe';
 import { district } from '../examples/bay/district';
 import { coastLighting } from '../examples/bay/coast';
 
+// Each filtered environment is looked at on the GPU before it is used: here every one is good, a moment later.
+vi.mock('../src/webgpu/core/textureCheck', () => ({ checkTexture: async () => 'good' }));
+
 function recorder() {
   const result = new T.RenderTarget();
   vi.spyOn(T.PMREMGenerator.prototype, 'fromCubemap').mockReturnValue(result);
@@ -19,6 +22,7 @@ function recorder() {
     getActiveCubeFace: () => 2,
     getActiveMipmapLevel: () => 1,
     clear() {},
+    copyTextureToTexture() {},
     render(scene: T.Scene, camera: T.Camera) {
       at.push(camera.matrixWorld.elements[12]);
     },
@@ -26,6 +30,11 @@ function recorder() {
   return { renderer, xr, setRenderTarget, at };
 }
 afterEach(() => vi.restoreAllMocks());
+/** Answers from the GPU arrive between frames. */
+async function frame(draw: () => void) {
+  draw();
+  await new Promise((done) => setTimeout(done, 0));
+}
 
 describe('rolling environment lighting', () => {
   it('draws every face at the same point and waits for the filter before publishing', () => {
@@ -71,48 +80,48 @@ describe('rolling environment lighting', () => {
     expect(probe.captures).toBe(0);
     probe.dispose();
   });
-  it.each([false, true])('only refreshes on meaningful motion or weather changes (phone=%s)', (phone) => {
+  it.each([false, true])('only refreshes on meaningful motion or weather changes (phone=%s)', async (phone) => {
     const { renderer } = recorder();
     const light = coastLighting(),
       probe = quayProbe(district(), phone);
     const car = new T.Vector3(0, 1, 0);
     light.update(12, 0);
-    function run(live = true) {
-      for (let i = 0; i < 28; i++) probe.update(renderer, car, light, live);
+    async function run(live = true) {
+      for (let i = 0; i < 28; i++) await frame(() => probe.update(renderer, car, light, live));
     }
-    run();
+    await run();
     expect(probe.captures).toBe(1);
     car.x = 1;
-    run();
+    await run();
     expect(probe.captures).toBe(phone ? 1 : 2);
     car.x = 4;
-    run();
+    await run();
     expect(probe.position.x).toBe(4);
     const before = probe.captures;
     light.update(12, 0.6);
-    run(false);
+    await run(false);
     expect(probe.captures).toBe(before);
-    run();
+    await run();
     expect(probe.captures).toBe(before + 1);
     light.update(19, 0.6);
-    run();
+    await run();
     expect(probe.captures).toBe(before + 2);
     probe.dispose();
   });
-  it('paces phone reflections under load and resumes immediately when pressure clears', () => {
+  it('paces phone reflections under load and resumes immediately when pressure clears', async () => {
     const { renderer } = recorder();
     const light = coastLighting(),
       probe = quayProbe(district(), true),
       car = new T.Vector3();
     light.update(12, 0);
-    probe.update(renderer, car, light, true, 6);
+    await frame(() => probe.update(renderer, car, light, true, 6));
     car.x = 8;
-    for (let i = 0; i < 24; i++) probe.update(renderer, car, light, true, 6);
+    for (let i = 0; i < 24; i++) await frame(() => probe.update(renderer, car, light, true, 6));
     expect(probe.captures).toBe(1);
-    for (let i = 0; i < 24; i++) probe.update(renderer, car, light, true, 6);
+    for (let i = 0; i < 24; i++) await frame(() => probe.update(renderer, car, light, true, 6));
     expect(probe.captures).toBe(2);
     car.x = 16;
-    for (let i = 0; i < 24; i++) probe.update(renderer, car, light, true, 0);
+    for (let i = 0; i < 24; i++) await frame(() => probe.update(renderer, car, light, true, 0));
     expect(probe.position.x).toBe(16);
     probe.dispose();
   });

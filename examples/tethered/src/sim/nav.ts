@@ -6,7 +6,7 @@
 import type { GameMap } from './map.ts';
 import { heightAt } from './terrain.ts';
 import { distXZ, rayBoxT, type Box, type V3 } from './math.ts';
-import { accelerate, applyPads, bodyBox, Collider, HEIGHT, RADIUS, type Body, MOVE } from './physics.ts';
+import { accelerate, applyPads, bodyBox, Collider, HEIGHT, moveTerrainOnly, RADIUS, type Body, MOVE } from './physics.ts';
 
 export interface NavNode {
   pos: V3;
@@ -37,34 +37,113 @@ function onPad(map: GameMap, p: V3): boolean {
   return map.pads.some((pd) => p.x >= pd.zone.min.x && p.x <= pd.zone.max.x && p.z >= pd.zone.min.z && p.z <= pd.zone.max.z && p.y < 0.5);
 }
 
+// Reusable scratch body for walkTest (eliminates per-link allocations during nav build).
+const scratchBody: Body = { pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, onGround: true, height: HEIGHT };
+
+function corridorHasPad(map: GameMap, minX: number, maxX: number, minZ: number, maxZ: number, minY: number): boolean {
+  if (minY >= 0.5) return false;
+  const pads = map.pads;
+  for (let i = 0; i < pads.length; i++) {
+    const z = pads[i].zone;
+    if (maxX >= z.min.x && minX <= z.max.x && maxZ >= z.min.z && minZ <= z.max.z) return true;
+  }
+  return false;
+}
+
 /** Can a frame steering from a reach b? Returns travel time or -1. */
 export function walkTest(map: GameMap, col: Collider, a: V3, b: V3, jump = false): number {
-  const body: Body = { pos: { ...a }, vel: { x: 0, y: jump ? MOVE.jump : 0, z: 0 }, onGround: !jump, height: HEIGHT };
+  const pos = scratchBody.pos;
+  const vel = scratchBody.vel;
+  pos.x = a.x;
+  pos.y = a.y;
+  pos.z = a.z;
+  vel.x = 0;
+  vel.y = jump ? MOVE.jump : 0;
+  vel.z = 0;
+  scratchBody.onGround = !jump;
+  scratchBody.height = HEIGHT;
+
   const d0 = distXZ(a, b);
   const maxT = (d0 / MOVE.run) * 1.8 + 1.4 + Math.max(0, a.y - b.y) * 0.15;
+  const margin = RADIUS + 0.1;
+  const minX = Math.min(a.x, b.x) - margin;
+  const maxX = Math.max(a.x, b.x) + margin;
+  const minZ = Math.min(a.z, b.z) - margin;
+  const maxZ = Math.max(a.z, b.z) + margin;
+  const minY = Math.min(a.y, b.y) - 0.1;
+  const maxY = Math.max(a.y, b.y) + HEIGHT + 0.1;
+  const noPad = !jump && !corridorHasPad(map, minX, maxX, minZ, maxZ, minY);
+
+  // Exact flat-floor fast-path: zero grid queries, IEEE-754 identical to col.move.
+  if (noPad && a.y === b.y && col.flatFloorCovers(minX, minZ, maxX, maxZ, a.y, maxY)) {
+    const run = MOVE.run;
+    const grav = MOVE.gravity;
+    void grav;
+    for (let t = 0; t < maxT; t += SIM_DT) {
+      const dx = b.x - pos.x;
+      const dz = b.z - pos.z;
+      const dd = Math.hypot(dx, dz);
+      const sp = Math.min(run, dd * 4);
+      const wx = dd > 1e-3 ? (dx / dd) * sp : 0;
+      const wz = dd > 1e-3 ? (dz / dd) * sp : 0;
+      accelerate(scratchBody, wx, wz, SIM_DT, false);
+      pos.x += vel.x * SIM_DT;
+      pos.z += vel.z * SIM_DT;
+      if (Math.hypot(pos.x - b.x, pos.z - b.z) < 0.6) return t;
+      if (t > 0.6 && Math.hypot(pos.x - b.x, pos.z - b.z) > d0 + 1) return -1;
+    }
+    return -1;
+  }
+
+  // Exact terrain-only fast-path: skips box-grid scans when the corridor is clear of boxes and pads.
+  const terrain = map.terrain;
+  const terrainClear = terrain && noPad && !col.hasBoxInAABB(minX, minY, minZ, maxX, maxY, maxZ);
+
   let launched = false;
+  let stuck = 0;
   for (let t = 0; t < maxT; t += SIM_DT) {
-    const dx = b.x - body.pos.x;
-    const dz = b.z - body.pos.z;
+    const px = pos.x;
+    const py = pos.y;
+    const pz = pos.z;
+    const dx = b.x - px;
+    const dz = b.z - pz;
     const dd = Math.hypot(dx, dz);
     // Arrival steering: slow down near the target so drops don't overshoot.
     const sp = Math.min(MOVE.run, dd * 4);
     const wx = dd > 1e-3 ? (dx / dd) * sp : 0;
     const wz = dd > 1e-3 ? (dz / dd) * sp : 0;
-    accelerate(body, wx, wz, SIM_DT, false);
-    if (!body.onGround) body.vel.y -= MOVE.gravity * SIM_DT;
-    col.move(body, SIM_DT);
-    if (body.pos.y < map.killY) return -1;
+    accelerate(scratchBody, wx, wz, SIM_DT, false);
+    if (!scratchBody.onGround) vel.y -= MOVE.gravity * SIM_DT;
+    if (terrainClear) moveTerrainOnly(terrain, scratchBody, SIM_DT);
+    else col.move(scratchBody, SIM_DT);
+    if (pos.y < map.killY) return -1;
     // Height tolerance just over one step: on a staircase the frame stands on the next step up.
-    if (body.onGround && distXZ(body.pos, b) < 0.6 && Math.abs(body.pos.y - b.y) < 0.6) return t;
-    if (applyPads(map, body)) launched = true;
+    if (scratchBody.onGround && distXZ(pos, b) < 0.6 && Math.abs(pos.y - b.y) < 0.6) return t;
+    const didLaunch = !terrainClear && applyPads(map, scratchBody);
+    if (didLaunch) launched = true;
+    // Exact fixed-point exit: pinned stationary against geometry for 2 straight ticks with no pad launch.
+    if (!launched && !jump && !didLaunch && scratchBody.onGround && pos.x === px && pos.y === py && pos.z === pz && vel.x === 0 && vel.y === 0 && vel.z === 0) {
+      if (++stuck >= 2) return -1;
+    } else {
+      stuck = 0;
+    }
     // Gave up: stuck against something, not making progress.
-    if (!launched && !jump && body.onGround && t > 0.6 && distXZ(body.pos, b) > d0 + 1) return -1;
+    if (!launched && !jump && scratchBody.onGround && t > 0.6 && distXZ(pos, b) > d0 + 1) return -1;
   }
   return -1;
 }
 
-export function buildNav(map: GameMap, col = new Collider(map)): NavGraph {
+interface NavBuildState {
+  nodes: NavNode[];
+  grid: Map<number, number[]>;
+  nextIndex: number;
+  near: number[];
+}
+
+const CELL_N = 6;
+const cellKey = (cx: number, cz: number) => (cx + 1000) * 2000 + (cz + 1000);
+
+function initNavState(map: GameMap, col: Collider): NavBuildState {
   const nodes: NavNode[] = [];
   const seen = new Set<string>();
   const valid = (p: V3) => !col.overlaps(bodyBox({ x: p.x, y: p.y + 0.02, z: p.z }, HEIGHT - 0.05, 0.12));
@@ -100,9 +179,7 @@ export function buildNav(map: GameMap, col = new Collider(map)): NavGraph {
   for (const pd of map.pads) addNode({ x: (pd.zone.min.x + pd.zone.max.x) / 2, y: 0, z: (pd.zone.min.z + pd.zone.max.z) / 2 });
 
   // Bucket nodes into ground cells so each node only looks at nearby ones.
-  const CELL_N = 6;
   const grid = new Map<number, number[]>();
-  const cellKey = (cx: number, cz: number) => (cx + 1000) * 2000 + (cz + 1000);
   for (let i = 0; i < nodes.length; i++) {
     const n = nodes[i];
     const k = cellKey(Math.floor(n.pos.x / CELL_N), Math.floor(n.pos.z / CELL_N));
@@ -110,44 +187,49 @@ export function buildNav(map: GameMap, col = new Collider(map)): NavGraph {
     if (!list) grid.set(k, (list = []));
     list.push(i);
   }
-  const near: number[] = [];
-  for (let i = 0; i < nodes.length; i++) {
-    const a = nodes[i];
-    const r = a.pad ? 2 : 1; // pads reach 12 m, everything else 4.5 m
-    const cx = Math.floor(a.pos.x / CELL_N);
-    const cz = Math.floor(a.pos.z / CELL_N);
-    near.length = 0;
-    for (let ix = cx - r; ix <= cx + r; ix++) {
-      for (let iz = cz - r; iz <= cz + r; iz++) {
-        const list = grid.get(cellKey(ix, iz));
-        if (!list) continue;
-        for (let k = 0; k < list.length; k++) near.push(list[k]);
-      }
-    }
-    near.sort((x, y) => x - y);
-    for (let ni = 0; ni < near.length; ni++) {
-      const j = near[ni];
-      if (i === j) continue;
-      const b = nodes[j];
-      const dx = a.pos.x - b.pos.x;
-      const dz = a.pos.z - b.pos.z;
-      const h = Math.sqrt(dx * dx + dz * dz);
-      const dy = b.pos.y - a.pos.y;
-      // Up to 2 m: two grid nodes on a staircase can be that far apart in height.
-      let candidate = h <= 2.9 && dy <= 2;
-      if (!candidate && dy < -1 && h <= 4.5) candidate = true;
-      if (!candidate && a.pad && dy > 1 && h <= 12) candidate = true;
-      if (!candidate) continue;
-      const t = walkTest(map, col, a.pos, b.pos);
-      if (t >= 0) {
-        a.links.push({ to: j, cost: t + 0.05, jump: false });
-      } else if (dy > 0.3 && dy <= 1.2 && h <= 2.9) {
-        // Up onto something too tall to step: try a jump.
-        const tj = walkTest(map, col, a.pos, b.pos, true);
-        if (tj >= 0) a.links.push({ to: j, cost: tj + 0.25, jump: true });
-      }
+  return { nodes, grid, nextIndex: 0, near: [] };
+}
+
+function linkNode(map: GameMap, col: Collider, state: NavBuildState, i: number): void {
+  const { nodes, grid, near } = state;
+  const a = nodes[i];
+  const r = a.pad ? 2 : 1; // pads reach 12 m, everything else 4.5 m
+  const cx = Math.floor(a.pos.x / CELL_N);
+  const cz = Math.floor(a.pos.z / CELL_N);
+  near.length = 0;
+  for (let ix = cx - r; ix <= cx + r; ix++) {
+    for (let iz = cz - r; iz <= cz + r; iz++) {
+      const list = grid.get(cellKey(ix, iz));
+      if (!list) continue;
+      for (let k = 0; k < list.length; k++) near.push(list[k]);
     }
   }
+  near.sort((x, y) => x - y);
+  for (let ni = 0; ni < near.length; ni++) {
+    const j = near[ni];
+    if (i === j) continue;
+    const b = nodes[j];
+    const dx = a.pos.x - b.pos.x;
+    const dz = a.pos.z - b.pos.z;
+    const h = Math.sqrt(dx * dx + dz * dz);
+    const dy = b.pos.y - a.pos.y;
+    // Up to 2 m: two grid nodes on a staircase can be that far apart in height.
+    let candidate = h <= 2.9 && dy <= 2;
+    if (!candidate && dy < -1 && h <= 4.5) candidate = true;
+    if (!candidate && a.pad && dy > 1 && h <= 12) candidate = true;
+    if (!candidate) continue;
+    const t = walkTest(map, col, a.pos, b.pos);
+    if (t >= 0) {
+      a.links.push({ to: j, cost: t + 0.05, jump: false });
+    } else if (dy > 0.3 && dy <= 1.2 && h <= 2.9) {
+      // Up onto something too tall to step: try a jump.
+      const tj = walkTest(map, col, a.pos, b.pos, true);
+      if (tj >= 0) a.links.push({ to: j, cost: tj + 0.25, jump: true });
+    }
+  }
+}
+
+function finalizeNav(map: GameMap, nodes: NavNode[]): NavGraph {
   // Anything a frame can't get to from a spawn point is off-limits.
   const start = nearestNodeLinear(nodes, map.spawns[0][0].pos);
   const reach = new Uint8Array(nodes.length);
@@ -166,6 +248,32 @@ export function buildNav(map: GameMap, col = new Collider(map)): NavGraph {
   const g: NavGraph = { nodes };
   getAccel(g);
   return g;
+}
+
+export function buildNav(map: GameMap, col = new Collider(map)): NavGraph {
+  const state = initNavState(map, col);
+  for (let i = 0; i < state.nodes.length; i++) linkNode(map, col, state, i);
+  return finalizeNav(map, state.nodes);
+}
+
+/**
+ * Sliced equivalent of {@link buildNav} that yields periodically so loading screens keep animating.
+ * Produces the exact same graph as synchronous `buildNav`.
+ */
+export async function buildNavAsync(map: GameMap, col = new Collider(map), sliceMs = 12): Promise<NavGraph> {
+  const state = initNavState(map, col);
+  const yieldNow = () => new Promise<void>((r) => setTimeout(r, 0));
+  let t0 = performance.now();
+  await yieldNow();
+  t0 = performance.now();
+  for (let i = 0; i < state.nodes.length; i++) {
+    linkNode(map, col, state, i);
+    if ((i & 63) === 63 && performance.now() - t0 >= sliceMs) {
+      await yieldNow();
+      t0 = performance.now();
+    }
+  }
+  return finalizeNav(map, state.nodes);
 }
 
 const NAV_CELL = 8;

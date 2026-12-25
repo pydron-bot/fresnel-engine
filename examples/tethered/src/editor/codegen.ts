@@ -87,7 +87,7 @@ export function mapToTS(map: GameMap, id = map.id.replace(/^custom:/, '')): stri
     // Attack/defend: the stages and gates go across as data (the designer doesn't edit them yet).
     L.push(`  const assault: AssaultDef = ${JSON.stringify(map.assault)};`);
   }
-  const extra = (['relays', 'shutters', 'vehicles'] as const)
+  const extra = (['terrain', 'relays', 'shutters', 'vehicles'] as const)
     .map((key) => map[key] ? `, ${key}: ${JSON.stringify(map[key])}` : '')
     .join('');
   L.push(

@@ -223,7 +223,7 @@ export function parseMap(input: unknown): GameMap {
     map.vehicles = arr(v.vehicles, 'vehicles', MAX_ITEMS, true).map((raw, i) => {
       const p = `vehicles[${i}]`;
       if (!isObj(raw)) throw new MapFormatError(p, 'expected {kind, team, pos, yaw}');
-      if (raw.kind !== 'bike' && raw.kind !== 'apc' && raw.kind !== 'hammer') throw new MapFormatError(`${p}.kind`, 'unknown kind (one of bike, apc, hammer)');
+      if (raw.kind !== 'bike' && raw.kind !== 'apc' && raw.kind !== 'hammer' && raw.kind !== 'tank' && raw.kind !== 'kestrel') throw new MapFormatError(`${p}.kind`, 'unknown kind (one of bike, apc, hammer, tank, kestrel)');
       const team = num(raw.team, `${p}.team`, -1);
       if (team !== -1 && team !== 0 && team !== 1) throw new MapFormatError(`${p}.team`, 'expected -1 (neutral), 0 or 1');
       return { kind: raw.kind as VehicleKind, team, pos: vec(raw.pos, `${p}.pos`), yaw: num(raw.yaw, `${p}.yaw`, 0) };

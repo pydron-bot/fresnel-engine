@@ -1,5 +1,11 @@
 # Curbside
 
+## [0.99.35] - 2026-12-24 — Streets that stay lit, on the whole screen
+
+Streets, walls and cars could turn black on an iPhone until the game was opened again. The game now checks that the light for shiny surfaces reached the graphics chip and sends it again if it did not. Even then nothing is drawn black.
+
+Opened from an iPhone's Home Screen and turned, the game fills the whole screen. The black strip along the top is gone.
+
 ## [0.99.34] - 2026-12-24 — Music all over town
 
 Every song on the radio is now its own piece: 36 of them on nine stations, with verses, breakdowns and endings. Two stations are new: CALOR 101.7 plays Latin house and HIGH PASS 90.3 plays folk and ambient. Songs keep going while you are away, so you tune in part way through. The game remembers your station.

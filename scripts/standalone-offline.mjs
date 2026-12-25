@@ -27,8 +27,10 @@ export async function verifyOffline({
       return [path.slice(dir.length + 1).replaceAll('\\', '/'), path];
     }),
   );
+  // Everything but the worker itself and the pictures that only the browser's install dialog shows.
+  const shots = JSON.parse(readFileSync(join(dir, 'manifest.webmanifest'), 'utf8')).screenshots?.map((s) => s.src.replace('./', '')) ?? [];
   const expected = Array.from(paths.keys())
-    .filter((p) => p !== 'sw.js')
+    .filter((p) => p !== 'sw.js' && !shots.includes(p))
     .sort();
   const prefix = '/games/operators/' + id + '/';
   const mime = {

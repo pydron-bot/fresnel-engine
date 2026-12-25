@@ -1,5 +1,26 @@
 # Changelog
 
+## 9.0.0-rc.62
+
+### TETHER 0.32.0: The Frontier
+
+- Squad orders on a tactical map, vehicles you call in, a Kestrel to fly, and a war across the eight arenas. [How it plays](docs/roadmap/tether-frontier.md).
+
+### Lighting that can't be lost
+
+- Standard and physical materials no longer turn black when the browser loses three's table for shiny surfaces. An average stands in, and the table is read back and sent again. This guards against the likely cause of Curbside's black streets on an iPhone, which is not proven.
+- `GameSky` and the reflection probe check a new environment on the GPU before the materials get it. A broken one is refused and baked again.
+- `lightingHealth`, `GamePipeline.lighting`, the debug panel and the session report say what was found. `npm run test:lighting` makes the faults on purpose.
+
+### Pipeline and music
+
+- `GamePipeline` takes a `ClusteredLightManager` with `attachClusteredLights()`, and `unhideFromPrePass()` undoes `hideFromPrePass()`. Preparing shaders no longer draws empty meshes.
+- `MusicDirector.resetCombat()` forgets the last match.
+
+### Curbside
+
+- Opened from an iPhone's Home Screen and turned, it fills the whole screen.
+
 ## 9.0.0-rc.61
 
 ### Storm Rescue 1.1.0
