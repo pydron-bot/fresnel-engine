@@ -293,6 +293,14 @@ export class Boarding {
     return n;
   }
 
+  /** The most throttle she may have for them. `flee`: a sea is about to break, and a hand on the line will have to do. */
+  throttle(flee: boolean): number {
+    if (!this.outside) return 1;
+    if (!flee) return SLOW;
+    for (const p of this.people.values()) if (p.boarded && (p.doing === 'swim' || p.doing === 'astride')) return SLOW;
+    return 1;
+  }
+
   // ---------------------------------------------------------------- the way to the steps
   /** The steps the boat makes for, and where her middle and her heading go to lie there. */
   berth(boat: { x: number; z: number; yaw: number }): Berth {
@@ -878,6 +886,8 @@ export class Boarding {
 }
 
 const M = new THREE.Matrix4();
+/** Throttle a swimmer keeps up with. */
+const SLOW = 0.25;
 /** How far behind an edge they stop. */
 const STAND_BACK = 0.3;
 /** Her middle out from the jetty's planks when she lies at the steps. */

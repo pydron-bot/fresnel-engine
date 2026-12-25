@@ -59,6 +59,8 @@ export class Game {
   private readonly holdV = new THREE.Vector3();
   /** Seconds left of lying at the steps while people get off. */
   private mooring = 0;
+  /** Told, this time, why she doesn't answer the throttle yet. */
+  private askedToWait = false;
   private boardedAt = -Infinity;
   /** When a picture was last made. */
   private drawnAt = -Infinity;
@@ -276,6 +278,7 @@ export class Game {
       case 'ashore':
         this.actors.ashore(e.ids);
         this.mooring = MOOR_SECONDS;
+        this.askedToWait = false;
         this.landed = this.boat.hull.health;
         this.boat.hull.health = 1;
         this.hullWarned = false;
@@ -439,12 +442,17 @@ export class Game {
     this.mooring = Math.max(0, this.mooring - dt);
     if (this.mooring > 0 && !boarding.leaving) this.mooring = 0;
     if (this.mooring > 0 || drop) {
+      if (this.mode === 'play' && hands && !this.pilotOn && !this.askedToWait) {
+        this.askedToWait = true;
+        this.ui.notice('Wait until everyone is off');
+      }
       if (this.boat.moor(dt, boarding.berth({ x: hull.position.x, z: hull.position.z, yaw: hull.yaw }))) boarding.berthed = true;
       return STILL;
     }
     this.boat.castOff();
     boarding.castOff();
-    if (this.mode === 'play' && boarding.outside && this.clock - this.boardedAt < WAIT_SECONDS) return { ...helm, throttle: Math.min(0.25, helm.throttle), boost: false };
+    const most = this.mode === 'play' && this.clock - this.boardedAt < WAIT_SECONDS ? boarding.throttle(story.rogueIn !== null) : 1;
+    if (most < 1) return { ...helm, throttle: Math.min(most, helm.throttle), boost: false };
     return helm;
   }
 

@@ -205,7 +205,8 @@ function night(o: Options) {
     } else {
       boat.castOff();
       boarding.castOff();
-      if (boarding.outside && t - boardedAt < 8) helm = { ...helm, throttle: Math.min(0.25, helm.throttle), boost: false };
+      const most = t - boardedAt < 8 ? boarding.throttle(story.rogueIn !== null) : 1;
+      if (most < 1) helm = { ...helm, throttle: Math.min(most, helm.throttle), boost: false };
     }
     boat.step(STEP, helm, state, { slam: () => {}, hit: () => {} }, !wreckGone);
     story.update(STEP, at);
