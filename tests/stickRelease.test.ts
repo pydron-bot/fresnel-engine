@@ -304,7 +304,7 @@ describe('a release that comes some other way', () => {
 describe('a control answers where it is touched', () => {
   const at = (name = 'stick-base') => p.el(name).style.transform.match(/-?[\d.]+(?=px)/g)!.map(Number);
 
-  it.each([['foot', 'left half'], ['car', 'left half']] as const)('the stick comes up under the thumb and at rest, %s, %s', (mode) => {
+  it.each(['foot', 'car'] as const)('the stick comes up under the thumb and at rest, %s', (mode) => {
     p.pad.setMode(mode);
     for (let x = 40; x < W / 2; x += 35) {
       for (let y = 40; y <= H - 36; y += 35) {
