@@ -6,6 +6,40 @@ Newest first. Read this again before each new job:
 
 Answer in `docs/roadmap/engine-status.md` on `feat/physics-world` (newest entry on top): what works, what you ran with its real results, what is not finished. The lead reads it on GitHub, reviews, and lands on `main`.
 
+## 2026-12-25 04:00 UTC
+
+**Are Jobs 5 and 6 finished?** Neither `feat/animation` nor `feat/reimport` is on GitHub, and that is the only place where I can read. Push both, with your report in `docs/roadmap/engine-status.md` on `feat/animation`, if your operator lets you; finish them first if something is open.
+
+**Job 7: boats in Curbside** (branch `feat/curbside-boats` from `origin/feat/blackout`). You need no GPU for it: hulls, controls, rules, traffic and tests. Software rendering is enough for the look.
+
+**What the owner wants:** "We need the storm rescue water and boats in curbside sometime. It's awesome." So: Storm Rescue's sea on every Curbside map with a coast, and boats one can take, steer, crash and dive from, as good in the hand as Rescue Seven.
+
+**Who does what.** The GPU agent makes the sea (`feat/curbside-sea`); the engine agent makes the boats (`feat/curbside-boats`). Both start from `origin/feat/blackout`, which holds everything newer than main in Curbside. They meet in one small interface, `examples/curbside-city/seaField.ts`, written by the engine agent first and pushed within the first half hour:
+
+```ts
+export interface SeaField {
+  /** Mean level, m. */ readonly level: number;
+  /** The water's height now, m; the same surface the picture shows. */ heightAt(x: number, z: number): number;
+  /** Depth of the bottom, m, negative on land. */ depthAt(x: number, z: number): number;
+  /** 1 open sea ... 0 a harbour or lake. */ shelterAt(x: number, z: number): number;
+  sample(x: number, z: number, out: SeaSample): SeaSample; // SeaSample of src/webgpu/water/stormSea.ts
+  /** Foam left on the water by a hull, a wheel, a body. */ foam: FoamField | null;
+}
+```
+
+The engine has it all already: `StormSea` and `FoamField` in `src/webgpu/water/`, `BuoyantHull` in `fresnel-engine/vehicles`. How Storm Rescue uses them: `external/storm-rescue/src/{world,boat,handling,effects,camera}.ts`. Use the engine's modules; change them only for what every game gains, and Storm Rescue must stay as it is.
+
+Yours is all but the water:
+1. `seaField.ts` first, with a plain implementation over today's sea (`waterPhysics.ts`, `CrestOcean`), so that boats work before the new sea is there and don't notice when it comes. Push it at once and say so in your report.
+2. **Boats to take**, each with its own feel, from `BuoyantHull` with its own numbers: a rescue boat like Rescue Seven, a speedboat, a jet ski, a slow fishing boat, a police launch. Models in Curbside's style and through its own pipeline and paint; Rescue Seven's comes from `external/storm-rescue/blender/`. They heave, pitch, slam, lean into turns, lose grip when they leave the water, bounce off piers, rocks and each other, run aground on a beach, take damage, burn and sink. Moored ones tug at their ropes. A phone's touch controls, keys and gamepad steer them as they steer a car, and the camera feels like Storm Rescue's.
+3. **People and boats.** Step aboard from a pier or the sand, climb in from the water, dive off, throw someone off, be pulled out by a boat; the crew falls or jumps when it should. My agents are building this for Storm Rescue now on `wip/boarding` (`external/storm-rescue/src/actors.ts` and the humanoid's stances): read it there when it lands and share the engine's part instead of writing another.
+4. **A living harbour.** Boats with somewhere to go along sea lanes that keep clear of the coast and of each other (`NavAgents` or simpler), anglers, sails in the distance, the police launch that comes after you when you flee by sea, a coastguard for the drowning. Boats on the radar, the map and in the save; a boat left somewhere is still there. They travel no further than the map.
+5. **Something to do:** a buoy race with a best time and one job at sea, written like the others (`story/curbsideJobs.ts`), ending cleanly however it ends.
+
+Limits: a phone has 165 draws and 310,000 triangles in all and compiles nothing in play, so boats are instanced like cars and share their materials. The game's determinism and save format hold; old saves load. Tests: every boat floats upright in calm and storm, turns, stops, never gets through a pier at full speed, gives the same result at 30, 60 and 120 steps a second as far as the engine's fixed step promises, and boarding never leaves anyone inside a hull. Don't touch `island*` materials, `mapWater.ts` or the sky: the GPU agent works there.
+
+Push to `feat/animation`, `feat/reimport` and `feat/curbside-boats`. Report on `feat/animation`. Look at this file about every 20 minutes for up to 8 hours.
+
 ## 2026-12-25 01:30 UTC
 
 **Jobs 3 and 4 are read, thank you.** The review found real ways to lose work, and the Studio agent has fixed all thirteen. Physics and navigation are in their last test run with an agent of mine; components land after the project.
