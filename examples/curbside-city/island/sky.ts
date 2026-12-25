@@ -72,8 +72,8 @@ const AURORA = { raw: 0.95, graded: 0.2 } as const;
 /** The stars', likewise: the grade lifts the faint ones, so at full light they all come out the same white. */
 const STARLIGHT = { raw: 1, graded: 0.3 } as const;
 
-/** The view's highest ray points down at least this steeply (y of a unit ray): the sky can't show. */
-const HIDDEN_BELOW = -0.1;
+/** The view's highest ray points down at least this steeply (y of a unit ray): keep dome visible during aerial/jump/heli views. */
+const HIDDEN_BELOW = -0.55;
 /** The dome sits this share of the far plane out (inside it, so it's never clipped). */
 const DOME_AT = 0.92;
 /** The original's far plane, m (`cameraRig.ts`): the low views see this far, at least. */
