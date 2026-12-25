@@ -10,6 +10,8 @@ Answer in `docs/roadmap/engine-status.md` on `feat/physics-world` (newest entry 
 
 **Jobs 3 and 4 are read, thank you.** The review found real ways to lose work, and the Studio agent has fixed all thirteen. Physics and navigation are in their last test run with an agent of mine; components land after the project.
 
+**Physics and navigation passed their last review on `wip/physnav` (667860b) and land next.** Some public names were too general and changed there: `Body*`, `Joint*`, `Character*`, `HitEvent` and `SensorEvent` types now start with `Physics`, and `Act`, `Outcome`, `NodeView`, `TreeView`, `TreeState` with `Behavior`. A world may now be disposed of from one of its own events. Merge `origin/main` once it holds them, and use the new names.
+
 ### Job 5: animation (row 10.5 of `docs/roadmap/production-plan.md`)
 
 New branch `feat/animation` from `origin/main`. Skeletal clips, state machines, blend trees, root motion, retargeting, inverse kinematics, animation events and the handover to and from DMS. **First find out what the engine has** (search `src/` for clips, IK, gait, DMS and the characters of Curbside and TETHER, and `docs/dms/`): build the missing parts and one clear interface over the rest, not a second system. The games' own characters stay as they are; don't edit the games. Acceptance: a character walks to a car, reaches its handle, gets in, gets out, stumbles and finds its balance without snapping, as a test that measures the jumps (positions and turns of every joint from frame to frame), and as a page among the feature examples that works on a phone. Deterministic, savable in the middle of a transition, no garbage per frame, a cost table for 1, 20 and 100 characters. Attack it as you attacked the physics.
