@@ -148,3 +148,51 @@ export function coastalSea(opts: CoastalSeaOptions): SeaField {
     },
   };
 }
+
+type Outline = readonly (readonly [number, number])[];
+/** The one still lake of a map in relief, by its outline: the largest water that isn't a river; null without one. */
+export function lakeOf(map: { surfaces?: unknown }): Outline | null {
+  let best: Outline | null = null, most = 40000;
+  for (const s of (Array.isArray(map.surfaces) ? map.surfaces : []) as { kind?: string; poly?: Outline }[]) {
+    if (s.kind !== 'water' || !s.poly || s.poly.length < 3) continue;
+    let area = 0, round = 0;
+    s.poly.forEach(([x, z], i) => {
+      const [u, v] = s.poly![(i + 1) % s.poly!.length];
+      area += (x * v - u * z) / 2;
+      round += Math.hypot(u - x, v - z);
+    });
+    area = Math.abs(area);
+    // A river is long and thin.
+    if (area <= most || area / (round * round) < 0.03) continue;
+    most = area;
+    best = s.poly;
+  }
+  return best;
+}
+/**
+ * Signed distance to the outline, m: + on land, − on the lake. The rivers in and out of it count as land: they fall.
+ * Kept on a grid, worked out once: every hull asks it many times a step.
+ */
+export function lakeShore(poly: Outline): (x: number, z: number) => number {
+  const exact = (x: number, z: number): number => {
+    let near = Infinity, inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const [ax, az] = poly[i], [bx, bz] = poly[j], dx = bx - ax, dz = bz - az, l = dx * dx + dz * dz, t = l > 0 ? Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / l)) : 0;
+      near = Math.min(near, (x - ax - dx * t) ** 2 + (z - az - dz * t) ** 2);
+      if (az > z !== bz > z && x < (dx * (z - az)) / dz + ax) inside = !inside;
+    }
+    return inside ? -Math.sqrt(near) : Math.sqrt(near);
+  };
+  const xs = poly.map((p) => p[0]), zs = poly.map((p) => p[1]), x0 = Math.min(...xs) - LAKE_ROUND, z0 = Math.min(...zs) - LAKE_ROUND;
+  const cols = Math.ceil((Math.max(...xs) + LAKE_ROUND - x0) / LAKE_CELL) + 1, rows = Math.ceil((Math.max(...zs) + LAKE_ROUND - z0) / LAKE_CELL) + 1, grid = new Float32Array(cols * rows);
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) grid[r * cols + c] = exact(x0 + c * LAKE_CELL, z0 + r * LAKE_CELL);
+  return (x, z) => {
+    const u = (x - x0) / LAKE_CELL, v = (z - z0) / LAKE_CELL, c = Math.floor(u), r = Math.floor(v);
+    if (c < 0 || r < 0 || c >= cols - 1 || r >= rows - 1) return exact(x, z);
+    const i = r * cols + c, fu = u - c, fv = v - r;
+    return (grid[i] * (1 - fu) + grid[i + 1] * fu) * (1 - fv) + (grid[i + cols] * (1 - fu) + grid[i + cols + 1] * fu) * fv;
+  };
+}
+/** The grid's step, and how far round the lake it goes, m. */
+const LAKE_CELL = 4;
+const LAKE_ROUND = 24;

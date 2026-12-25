@@ -2,7 +2,7 @@ import type { AgxGradeTuning, SkyKey } from '../../../src/index';
 import { CURBSIDE_GRADE_TUNING, CURBSIDE_SKY_KEYS, rgb } from '../curbsideLook';
 import { PASTELS, TUB } from '../resort/deco';
 import { PALMERA_EVENTS } from '../resort/events';
-import { CAROUSEL, STAGE } from '../resort/layout';
+import { BERTHED, CAROUSEL, STAGE, moorings } from '../resort/layout';
 import { CURBSIDE_RESORT_TRAFFIC, TOWN_SERVICES } from '../trafficProfile';
 import type { CurbsidePlace } from './types';
 
@@ -185,5 +185,6 @@ export const palmera: CurbsidePlace = {
   exportBay: { x: -160, z: -550 },
   // The rails along the hill roads, SOL GAS and the rocks.
   forestProps: true,
+  waterside: (map) => ({ piers: [], deck: 0.04, solids: moorings(map).map((m) => ({ x: m.x, z: m.z, rot: m.rot, w: BERTHED[m.model][0], d: BERTHED[m.model][1] })) }),
   kit: () => import('../resort/index').then((m) => m.buildResortSteps),
 };

@@ -30,6 +30,9 @@ export const waterline = (z: number): number => -322 + 9 * Math.sin((z + 90) / 1
 /** A boat at its berth: `size` m long over all, for its lines and its bob. */
 export interface Mooring { model: 'Yacht' | 'Cruiser' | 'Sloop' | 'Launch'; x: number; z: number; rot: number }
 
+/** How wide and how long each is, m. */
+export const BERTHED: Readonly<Record<Mooring['model'], readonly [number, number]>> = { Yacht: [6.4, 27], Cruiser: [4.2, 14], Sloop: [3.1, 10.5], Launch: [2.2, 7.4] };
+
 /** The way the launches take: up one side of the long canal and down the other. */
 export const CANAL_ROUND: readonly (readonly [number, number])[] = [[113, -232], [113, 224], [120, 224], [120, -232]];
 

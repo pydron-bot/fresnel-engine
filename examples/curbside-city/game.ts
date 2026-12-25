@@ -166,8 +166,9 @@ import { CurbsideStorm, localStormMode, stormGrip, windForce } from './localStor
 import { CurbsidePhase6World, CurbsideWeather, aimSeeThrough, applySeeThrough, rainAfterSky, rainBeforeSky, seeThroughOn, sprayLight, type CurbsideWeatherMode } from './curbsidePhase6';
 import { BoatBoarding } from './boatBoarding';
 import { BoatChase } from './boatChase';
+import { coastalSea, lakeOf, lakeShore, type SeaField } from './seaField';
 import { boatModel } from './boatModels';
-import { pierHeight } from './harbour';
+import { pierHeight, type Pier } from './harbour';
 import { BOAT_NAMES, CurbsideBoats } from './curbsideBoats';
 import { planIslandLandmarks } from './island/islandModels';
 import { islandBounds } from './island/islandGround';
@@ -2640,8 +2641,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const start = (custom ? undefined : place.start) ?? startPos;
   const car = new VehicleActor(scene, citySurfaceHeight, new THREE.Vector3(start.x, 0, start.z), -5);
   car.setPaintColor(0x0b6b66, 0.88);
+  /** The place's own jetties, and every pier there is. */
+  const waterside = place.waterside?.(cityData, visualParity.island.graph);
+  const piers = [...((cityData.piers ?? []) as readonly Pier[]).map((p) => ({ ...p, ...(waterside?.deck !== undefined && { top: waterside.deck }) })), ...(waterside?.piers ?? [])];
   /** What the player stands on: the street, or a pier's planks. */
-  const footHeight = (x: number, z: number): number => Math.max(citySurfaceHeight(x, z), pierHeight(cityData.piers ?? [], x, z));
+  const footHeight = (x: number, z: number): number => Math.max(citySurfaceHeight(x, z), pierHeight(piers, x, z));
   const player = new CharacterActor(scene, footHeight, new THREE.Vector3(startPos.x, 0, startPos.z));
   player.group.visible = false;
 
@@ -3222,9 +3226,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     // A skeleton of their own to climb in and out of boats with.
     const climber = boats && charAssets.cloneSkinned(name);
     boarding = climber ? new BoatBoarding({ rig: climber, clips: charAssets.getAnimations(name) }, {
-      dry: dryAt, ground: footHeight, water: (x, z) => curbsideSea?.field.heightAt(x, z) ?? 0,
+      dry: dryAt, ground: footHeight, water: (x, z) => seaField?.heightAt(x, z) ?? 0,
     }, RIDE_HIP, (x, z) => {
-      curbsideSea?.splash(x, z, 0.6, 1);
+      splashAt(x, z, 0.6, 1);
       audio.playSound('splash', 0.45, { gain: 0.5, rate: 1.25 });
     }) : null;
     playerModel = sk;
@@ -3559,7 +3563,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // Task 37: 1:1 swimming in the sea & car sinking (`waterPhysics.ts`: original `src/systems/water.ts`).
   const waterQuery: WaterQuery | null = visualParity.waterAt && visualParity.shoreAt
     ? {
-        wet: (x, z, y = 0) => visualParity.waterAt!(x, z, y),
+        wet: (x, z, y = 0) => visualParity.waterAt!(x, z, y) && !(waterside && pierHeight(waterside.piers, x, z)),
         shore: (x, z) => visualParity.shoreAt!(x, z),
       }
     : null;
@@ -3614,20 +3618,32 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         lamps: seaLamps,
       })
     : null;
+  // A lake among hills has no sea of its own, only its level: the whole map is worked out flat and lifted when drawn.
+  const lake = !curbsideSea && lift ? lakeOf(cityData) : null;
+  let lakeClock = 0;
+  const seaField: SeaField | null = curbsideSea?.field ?? (lake ? {
+    ...coastalSea({ shoreAt: lakeShore(lake), time: () => lakeClock, chop: 0.02 }),
+    get foam() { return phase6.wakes?.field ?? null; },
+  } : null);
+  /** Something hits the water there. */
+  const splashAt = (x: number, z: number, strength: number, radius: number): void => {
+    if (curbsideSea) curbsideSea.splash(x, z, strength, radius);
+    else if (seaField && seaField.depthAt(x, z) > 0.05) seaField.foam?.patch({ x, z, radius, grow: radius * 1.15, life: 1.4, strength, churn: strength * 0.55 });
+  };
   /** The view behind the boat the player steers, and whether it was in use the frame before. */
-  const boatView = new BoatChase(camera, (x, z) => curbsideSea?.field.heightAt(x, z) ?? 0, citySurfaceHeight);
+  const boatView = new BoatChase(camera, (x, z) => seaField?.heightAt(x, z) ?? 0, citySurfaceHeight);
   let boatViewOn = false;
   let crewDice = 7919;
   const crewRand = (): number => (crewDice = (crewDice * 48271) % 2147483647) / 2147483647;
   // The boats on it (`curbsideBoats.ts`): moored ones to take, a little traffic, and the player at a helm.
-  const boats: CurbsideBoats | null = curbsideSea ? new CurbsideBoats({
+  const boats: CurbsideBoats | null = seaField ? new CurbsideBoats({
     scene,
     harbour: {
-      map: cityData, graph: visualParity.island.graph, sea: curbsideSea.field, bounds: islandBounds(cityData, visualParity.island.graph),
+      map: { piers }, ...(waterside?.solids && { solids: waterside.solids }), graph: visualParity.island.graph, sea: seaField, bounds: islandBounds(cityData, visualParity.island.graph),
       boats: planIslandLandmarks(cityData).filter((p) => p.kind.startsWith('boat_')), spawn: cityData.places.spawn ?? { x: 0, z: 0 },
     },
     saved: storySave.boats,
-    traffic: pipeline.tier === 'phone' ? 2 : 3,
+    traffic: pipeline.tier === 'phone' ? 3 : 4,
     range: pipeline.tier === 'phone' ? 160 : 420,
     shadows: pipeline.tier !== 'phone',
     record: { bestRace: () => storySave.raceTimes['sea-buoys'], rescued: () => storySave.seaRescued === true },
@@ -3649,7 +3665,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     },
     events: {
       slam: (b, speed, x, z) => {
-        curbsideSea.splash(x, z, Math.min(1, speed / 9), b.radius);
+        splashAt(x, z, Math.min(1, speed / 9), b.radius);
         if (b === boats?.aboard) {
           audio.playSound('splash', 0, { x, z, gain: Math.min(0.8, speed / 12), rate: 0.85 });
           if (!settings.reduceMotion) {
@@ -3669,7 +3685,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       burning: (b) => { if (b === boats?.aboard) showToast(`The ${BOAT_NAMES[b.kind]} is on fire. Get off!`); },
       sinking: (b) => {
         if (b === boats?.aboard) leaveBoat();
-        curbsideFx.blast('rocket', b.hull.position.x, curbsideSea.field.heightAt(b.hull.position.x, b.hull.position.z), b.hull.position.z, 6);
+        curbsideFx.blast('rocket', b.hull.position.x, seaField.heightAt(b.hull.position.x, b.hull.position.z), b.hull.position.z, 6);
         audio.playWeaponSfx('explosion', b.hull.position.x, b.hull.position.z);
       },
     },
@@ -3685,7 +3701,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         batch.rng = theirs;
         return m;
       },
-      splash: (x, z) => curbsideSea.splash(x, z, 0.6, 1),
+      splash: (x, z) => splashAt(x, z, 0.6, 1),
     },
     thrown: (_, vx, vy, vz) => {
       if (!boarding || !playerModel) return;
@@ -4679,12 +4695,15 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
   await rest('the radar');
   /** Everything marked on the maps that stays put, and the packages still to find. */
-  function placeMarkers(): Marker[] {
+  function placeMarkers(boatsToo = false): Marker[] {
     const { police, fire, hospital } = cityData.places;
     const out: Marker[] = SPRAY_BAYS.map((b) => ({ kind: 'spray', x: b.x, z: b.z }));
     if (police) out.push({ kind: 'police', x: police.x, z: police.z });
     if (fire) out.push({ kind: 'fire', x: fire.x, z: fire.z });
     if (hospital) out.push({ kind: 'hospital', x: hospital.x, z: hospital.z });
+    if (boatsToo) for (const b of boats?.free ?? []) out.push({ kind: 'boat', x: b.hull.position.x, z: b.hull.position.z, name: BOAT_NAMES[b.kind] });
+    if (boats?.race) out.push({ kind: 'race', ...boats.race.start, name: 'BUOY RACE' });
+    if (boats?.rescue) out.push({ kind: 'trouble', ...boats.rescue.start, name: 'PEOPLE IN THE WATER' });
     for (const p of payphoneDefs) out.push({ kind: 'phone', x: p.x, z: p.z });
     for (const r of raceDefs) if (r.points[0]) out.push({ kind: 'race', x: r.points[0][0], z: r.points[0][1], name: r.name });
     packageDefs.forEach((p, i) => {
@@ -4705,7 +4724,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       areas: cityData.areas,
       surfaces: cityData.surfaces,
       lots: cityData.lots,
-      markers: placeMarkers,
+      markers: () => placeMarkers(true),
       at: () => (onFoot ? player.position : car.position),
       onWorldMap: () => frontDoor.openWorldMap(),
       onOpen: () => {
@@ -4723,6 +4742,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         const tz = at ? at.z : pz;
         mapOverPlay = true;
         if (travel) {
+          if (boats?.aboard) leaveBoat();
+          boarding?.stop();
           car.position.set(tx - 4, 0, tz);
           car.speed = 0;
           car.resetInterpolation();
@@ -5776,7 +5797,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     player.yaw = to.yaw;
     player.resetPose();
     player.resetInterpolation();
-    if (!to.dry && !seen && !thrown) curbsideSea?.splash(to.x, to.z, 0.6, 1);
+    if (!to.dry && !seen && !thrown) splashAt(to.x, to.z, 0.6, 1);
     controls.setDriving(false);
     controls.resetActions();
     syncControlsUi();
@@ -7199,11 +7220,24 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           const c = custody || frontDoor.inTitle || boarding?.outside ? NO_PEDALS : controls.readVehicle(boatSim, dt);
           helm = { throttle: c.throttle, steer: c.steer, boost: 'boost' in c && !!c.boost };
         }
+        lakeClock += dt;
         boats.step(dt, helm);
         // By sea the police come in a launch.
         const afloat = boats.aboard ? boats.aboard.hull.position : playerSwimming ? player.position : null;
         const slow = boats.aboard ? Math.hypot(boatSim.vx, boatSim.vz) : 0;
         if (boats.pursue(dt, afloat && !custody ? { x: afloat.x, z: afloat.z, speed: slow } : null, wantedDirector.stars > 0) && !autoDemo) startArrest();
+        const swims = playerSwimming && !custody && !boarding?.busy && !autoDemo && !ended && playerHealth.alive && wantedDirector.stars === 0 ? { x: player.position.x, z: player.position.z, speed: Math.hypot(controls.readMove().x, controls.readMove().y) } : null;
+        if (boats.lookOut(dt, swims) && swims) {
+          const to = boats.ashore(swims, dryAt);
+          if (to) {
+            player.position.set(to.x, footHeight(to.x, to.z), to.z);
+            player.resetPose();
+            player.resetInterpolation();
+            camRig.snap();
+            cutFromBlack();
+            showToast('The coastguard brought you ashore');
+          }
+        }
       }
       const atHelm = boats?.aboard ?? null;
 
@@ -8908,7 +8942,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         onPlayChime: (n) => { if (settings.sfxVol > 0.05) audio.playChime(n); },
         swimmer: playerSwimming && playerHealth.alive ? { x: pPos.x, z: pPos.z } : null,
         offshore: playerSwimming && waterQuery ? -waterQuery.shore(pPos.x, pPos.z) : 0,
-        seaField: curbsideSea?.field ?? null,
+        seaField,
         onSharkBite: (sx, sz) => {
           townNews.note('shark', sx, sz);
           particles.burst({ x: sx, y: 0.2, z: sz, count: 28, speedMax: 7, colorStart: 0xef4444, colorEnd: 0x38bdf8, additive: true });
@@ -10146,7 +10180,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       get blastAge() { return blastAt < 0 ? -1 : simTime - blastAt; },
       previewImpact: () => streetDamage.previewWall(camera, car.position.x, car.position.z),
       // Phase 6: the weather cycle and the world effects (steam, water bodies).
-      curbsideWeather, storm, phase6, curbsideSea, boats, seaField: curbsideSea?.field ?? null,
+      curbsideWeather, storm, phase6, curbsideSea, boats, seaField,
       ...(localStorm ? { localWeather: {
         sample: localStorm.sample,
         seek: (seconds: number) => {

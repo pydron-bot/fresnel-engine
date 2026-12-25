@@ -7,7 +7,7 @@
 import { BuoyantHull, type HullInput, type HullSpec } from '../../src/physics/buoyantHull';
 import type { SeaField } from './seaField';
 
-export type BoatKind = 'rescue' | 'speedboat' | 'jetski' | 'fishing' | 'police';
+export type BoatKind = 'rescue' | 'speedboat' | 'jetski' | 'fishing' | 'police' | 'sail';
 
 export interface BoatSpec {
   readonly hull: HullSpec;
@@ -28,6 +28,8 @@ export const BOAT_SPECS: Readonly<Record<BoatKind, BoatSpec>> = {
   /** Slow, heavy, and nothing stops it soon. */
   fishing: { hull: { length: 12, beam: 4, draft: 0.95, topSpeed: 7.5, boostSpeed: 8.5, spoolUp: 4.2, turnRate: 0.42, stability: 0.75 }, mass: 17000, health: 220, seats: 4 },
   police: { hull: { length: 8.4, beam: 2.8, draft: 0.5, topSpeed: 19.5, boostSpeed: 24, spoolUp: 1.6, turnRate: 1.05, stability: 0.5 }, mass: 3400, health: 140, seats: 4 },
+  /** Under sail: unhurried, stiff, and slow to come round. */
+  sail: { hull: { length: 8.6, beam: 2.7, draft: 0.8, topSpeed: 5, boostSpeed: 5.6, spoolUp: 5, turnRate: 0.5, stability: 0.85 }, mass: 3200, health: 110, seats: 4 },
 };
 
 /** Something solid a hull touched: which way is out, and how deep it is in. */

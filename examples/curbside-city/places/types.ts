@@ -7,6 +7,8 @@ import type { CurbsideEvent } from '../events/types';
 import type { AgxGradeTuning, CollisionWorld, LifeCycleSpawns, QualityTier, Rest, SkyKey } from '../../../src/index';
 import type { CityMapFile, TrafficProfile } from '../../../src/kits/urban/index';
 import type { PlaceFoliage } from '../foliage/plan';
+import type { HarbourInput, Pier } from '../harbour';
+import type { RoadGraph } from '../island/roadGraph';
 import type { BarkBank } from '../citizensAndGangs';
 import type { HauntSound, Place as SoundPlace } from '../citySounds';
 import type { ScorePlace } from '../music/places';
@@ -260,5 +262,7 @@ export interface CurbsidePlace {
   weatheredLogs?: boolean;
   /** Low Key's flame trees among the yards' and medians' palms. */
   flameTrees?: boolean;
+  /** Piers and things afloat that its kit brings and the map file doesn't know. */
+  waterside?(map: CityMapFile, graph: RoadGraph): Pick<HarbourInput, 'solids'> & { piers: readonly Pier[]; /** Where the kit lays the planks of the map's own piers, m. */ deck?: number };
   kit?(): Promise<(ctx: PlaceKitContext) => PlaceKit | null | import('../../../src/index').Steps<PlaceKit | null>>;
 }

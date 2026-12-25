@@ -17,12 +17,15 @@ export interface HarbourInput {
   graph: Pick<RoadGraph, 'edges'>;
   sea: SeaField;
   bounds: HarbourBounds;
+  /** Other things in the water that a hull bumps into. */
+  solids?: readonly { x: number; z: number; w: number; d: number; rot: number }[];
   /** Boats the map itself puts somewhere. */
   boats: readonly { x: number; z: number; heading: number }[];
   /** Near whom at least a few must lie. */
   spawn: { x: number; z: number };
 }
-interface Pier { x: number; z: number; rot: number; length: number; width: number }
+/** `top`: how high its planks lie, if not where the maps' own piers have them. */
+export interface Pier { x: number; z: number; rot: number; length: number; width: number; top?: number }
 
 /** Boats lie at most here on one map. */
 export const MOORINGS = 8;
@@ -35,7 +38,7 @@ const LANE_CLEAR = 9;
 export function pierHeight(piers: readonly Pier[], x: number, z: number): number {
   for (const p of piers) {
     const s = Math.sin(p.rot), c = Math.cos(p.rot), along = (x - p.x) * s + (z - p.z) * c;
-    if (along > -1.7 && along < p.length && Math.abs((x - p.x) * c - (z - p.z) * s) <= p.width / 2) return DECK_TOP * Math.min(1, (along + 1.7) / 0.7);
+    if (along > -1.7 && along < p.length && Math.abs((x - p.x) * c - (z - p.z) * s) <= p.width / 2) return (p.top ?? DECK_TOP) * Math.min(1, (along + 1.7) / 0.7);
   }
   return 0;
 }
@@ -58,6 +61,7 @@ export class Harbour {
       const mid = (p.length - 1) / 2;
       this.walls.addOrientedBox(`pier-${i}`, p.x + Math.sin(p.rot) * mid, p.z + Math.cos(p.rot) * mid, p.width, p.length + 1, p.rot, 'solid', 3, 0);
     });
+    this.input.solids?.forEach((o, i) => this.walls.addOrientedBox(`thing-${i}`, o.x, o.z, o.w, o.d, o.rot, 'solid', 1, 0));
     // Roads on the water lie low: nobody sails under them.
     graph.edges.forEach((e, k) => {
       for (let i = 1; i < e.xs.length; i++) {
@@ -192,6 +196,8 @@ export class Harbour {
     for (let i = 0; i < this.water.length; i++) if (this.water[i] === 1) cells.push(i);
     const out: { x: number; z: number }[][] = [];
     if (cells.length < 6) return out;
+    // On a small lake they would only be in each other's way.
+    count = Math.min(count, Math.max(1, Math.floor(cells.length / 28)));
     for (let k = 0; k < count; k++) {
       const a = this.middle(cells[Math.floor(((k + 0.5) / count) * cells.length * 0.45)]), b = this.middle(cells[Math.floor((0.55 + ((k + 0.5) / count) * 0.45) * cells.length)]);
       const way = this.route(a.x, a.z, b.x, b.z);
@@ -264,9 +270,10 @@ export class Helmsman {
   private step = 1;
   private stuck = 0;
   private astern = 0;
+  private rest = 0;
 
-  /** `round`: back again at the end; else it stops there. */
-  constructor(readonly boat: Boat, private way: readonly { x: number; z: number }[], private readonly pace: number, private readonly round = true) {}
+  /** `round`: back again at the end; else it stops there. `linger`: seconds it lies still now and then, to fish. */
+  constructor(readonly boat: Boat, private way: readonly { x: number; z: number }[], private readonly pace: number, private readonly round = true, private readonly linger = 0) {}
 
   get done(): boolean { return !this.round && this.at >= this.way.length; }
 
@@ -287,11 +294,18 @@ export class Helmsman {
     // A slow boat begins its turn early.
     if (Math.hypot(dx, dz) < 10 + Math.hypot(h.velocity.x, h.velocity.z) / boat.spec.hull.turnRate) {
       this.at += this.step;
+      if (this.linger && this.at % 4 === 0) this.rest = this.linger;
       if (this.round && (this.at < 0 || this.at >= this.way.length)) {
         this.step = -this.step;
         this.at += this.step * 2;
         this.at = Math.max(0, Math.min(this.way.length - 1, this.at));
       }
+    }
+    if (this.rest > 0) {
+      this.rest -= dt;
+      this.stuck = 0;
+      boat.input = { throttle: 0, steer: 0 };
+      return;
     }
     // Against something, it backs off for a while.
     const speed = Math.hypot(h.velocity.x, h.velocity.z);

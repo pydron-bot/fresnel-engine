@@ -31,7 +31,7 @@ const rod = (color: number, r: number, h: number, x: number, y: number, z: numbe
 interface Lines { free: number; sheer: number; fine: number }
 const LINES: Readonly<Record<BoatKind, Lines>> = {
   rescue: { free: 0.85, sheer: 0.4, fine: 0.45 }, speedboat: { free: 0.62, sheer: 0.32, fine: 0.35 }, jetski: { free: 0.36, sheer: 0.2, fine: 0.4 },
-  fishing: { free: 1.05, sheer: 0.9, fine: 0.55 }, police: { free: 0.78, sheer: 0.34, fine: 0.45 },
+  fishing: { free: 1.05, sheer: 0.9, fine: 0.55 }, police: { free: 0.78, sheer: 0.34, fine: 0.45 }, sail: { free: 0.8, sheer: 0.3, fine: 0.3 },
 };
 function section(kind: BoatKind, t: number): { z: number; w: number; keel: number; rail: number } {
   const { length, beam, draft } = BOAT_SPECS[kind].hull, l = LINES[kind], bow = Math.max(0, (t - l.fine) / (1 - l.fine));
@@ -85,7 +85,26 @@ function cabin(kind: BoatKind, c: { wall: number; roof: number; w: number; from:
   ];
 }
 
-const WHITE = 0xe9edf0, DARK = 0x20262d, GLASS = 0x182a36, STEEL = 0x9aa5ad, ORANGE = 0xe0561c, WOOD = 0x8a6238;
+const WHITE = 0xe9edf0, DARK = 0x20262d, GLASS = 0x182a36, STEEL = 0x9aa5ad, ORANGE = 0xe0561c, WOOD = 0x8a6238, CANVAS = 0xf3ead6;
+
+/** A sail between tack, clew and head, bellied out to one side. */
+function cloth(color: number, tack: Corner, clew: Corner, head: Corner, belly: number): THREE.BufferGeometry {
+  const n = 6, at = (u: number, v: number): Corner => {
+    // u along the foot, v up the luff.
+    const w = u * (1 - v), out = belly * Math.sin(Math.PI * Math.min(1, u)) * Math.sin(Math.PI * Math.min(1, 0.15 + v * 0.85));
+    return [0, 1, 2].map((k) => tack[k] + (clew[k] - tack[k]) * w + (head[k] - tack[k]) * v + (k ? 0 : out)) as unknown as Corner;
+  }, pos: number[] = [];
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+    const [a, b, c, d] = [at(i / n, j / n), at((i + 1) / n, j / n), at((i + 1) / n, (j + 1) / n), at(i / n, (j + 1) / n)];
+    pos.push(...a, ...b, ...c);
+    if (j < n - 1) pos.push(...a, ...c, ...d);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return paint(g, color);
+}
+type Corner = readonly [number, number, number];
 
 const BUILD: Readonly<Record<BoatKind, () => Omit<BoatModel, 'geometry' | 'side' | 'eye'> & Partial<Pick<BoatModel, 'side' | 'eye'>> & { parts: THREE.BufferGeometry[] }>> = {
   rescue: () => ({
@@ -119,7 +138,7 @@ const BUILD: Readonly<Record<BoatKind, () => Omit<BoatModel, 'geometry' | 'side'
     parts: [
       ...hull('fishing', { bottom: 0x7b2418, side: 0x2c5b73, stripe: WHITE, deck: WOOD }),
       ...cabin('fishing', { wall: WHITE, roof: 0x2c5b73, w: 2.3, from: 0.5, to: 2.7, sill: 2.05, top: 2.85, helm: new THREE.Vector3(0, 1.75, 1.45) }), rod(WOOD, 0.09, 4, 0.8, 3.1, 0.3), box(WOOD, 0.09, 0.09, 3.2, 0.8, 3.4, -1.3, 0.32),
-      box(DARK, 1.5, 0.35, 1.6, 0, 1.2, -1.2), box(STEEL, 0.9, 0.6, 0.6, 0, 1.35, -3.6), ...[1, -1].map((s) => rod(ORANGE, 0.22, 0.4, s * 1.5, 1.3, -4.4, 8)),
+      box(DARK, 1.5, 0.35, 1.6, 0, 1.2, -1.2), box(STEEL, 0.9, 0.6, 0.6, 0, 1.35, -3.6), ...[1, -1].flatMap((s) => [rod(ORANGE, 0.22, 0.4, s * 1.5, 1.3, -4.4, 8), paint(new THREE.CylinderGeometry(0.015, 0.035, 3.4, 5).translate(0, 1.7, 0).rotateX(-0.95).rotateY(s * 0.35).translate(s * 1.2, 1.2, -5.5), DARK)]),
     ],
   }),
   police: () => ({
@@ -128,6 +147,15 @@ const BUILD: Readonly<Record<BoatKind, () => Omit<BoatModel, 'geometry' | 'side'
       ...hull('police', { bottom: DARK, side: WHITE, stripe: 0x1d3f8c, deck: 0x515a63 }),
       ...cabin('police', { wall: WHITE, roof: 0x1d3f8c, w: 1.8, from: -0.9, to: 1.3, sill: 1.48, top: 2.28, helm: new THREE.Vector3(0, 1.25, 0.2) }), box(0xd02020, 0.45, 0.16, 0.22, 0.3, 2.46, 0.3), box(0x2a6fe0, 0.45, 0.16, 0.22, -0.3, 2.46, 0.3), rod(STEEL, 0.04, 0.8, 0, 2.7, -0.6),
       ...[0.5, -0.5].map((x) => box(DARK, 0.45, 0.9, 0.55, x, 0.7, -4.3)),
+    ],
+  }),
+  sail: () => ({
+    helm: new THREE.Vector3(0, 1.3, -2.9), lamp: new THREE.Vector3(0, 10.4, 0.7), gate: -1.7, inside: [{ x: 0, z: -2.1 }],
+    parts: [
+      ...hull('sail', { bottom: 0x7b2418, side: WHITE, stripe: 0x1f4f7a, deck: WOOD }),
+      box(WHITE, 1.5, 0.45, 2.6, 0, 1.02, 0.9), box(GLASS, 1.54, 0.16, 1.9, 0, 1.08, 0.9), box(DARK, 1.5, 0.35, 0.5, 0, 0.98, -2.95), box(WOOD, 0.05, 0.6, 0.05, 0, 1.2, -2.35), box(WOOD, 0.6, 0.05, 0.05, 0, 1.5, -2.35),
+      rod(STEEL, 0.07, 9.6, 0, 5.5, 0.7), paint(new THREE.CylinderGeometry(0.05, 0.05, 4.2, 6).rotateX(Math.PI / 2 - 0.02).rotateY(0.2).translate(-0.42, 2.75, -1.35), STEEL),
+      cloth(CANVAS, [-0.02, 2.85, 0.62], [-0.82, 2.85, -3.35], [0, 10, 0.68], -0.4), cloth(CANVAS, [0, 1.25, 4], [-0.7, 1.75, 0.5], [0, 9.2, 0.75], -0.35),
     ],
   }),
 };
