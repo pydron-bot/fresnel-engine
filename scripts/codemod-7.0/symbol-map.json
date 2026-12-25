@@ -1823,6 +1823,7 @@
       "DEFAULT_AGX_GRADE_TUNING": "fresnel-engine/webgpu",
       "DEFAULT_OCEAN_CASCADES": "fresnel-engine/webgpu",
       "DEFAULT_SEA_WAVES": "fresnel-engine/webgpu",
+      "DeferredLight": "fresnel-engine/webgpu",
       "DeterminismAuditResult": "fresnel-engine/webgpu",
       "Diagnostics": "fresnel-engine/webgpu",
       "DistantMaterialOptions": "fresnel-engine/webgpu",

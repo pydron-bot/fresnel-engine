@@ -1,0 +1,197 @@
+import * as THREE from 'three/webgpu';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { TrafficAgent } from '../src/ai/traffic';
+import { addWorldLight, headlightMode, setCityGlow, setHeadlightMode, worldLight } from '../src/world/worldLight';
+import { BlackoutLook } from '../examples/curbside-city/blackoutLook';
+import { CarHeadlights, headlightCars, lampsWorking, type HeadlightCar } from '../examples/curbside-city/carHeadlights';
+import { CrewVan } from '../examples/curbside-city/crewVan';
+import { CITY_SUBSTATIONS } from '../examples/curbside-city/lightsOut';
+
+afterEach(() => {
+  setHeadlightMode('off');
+  setCityGlow(1);
+});
+
+const car = (key: object, x: number, z: number): HeadlightCar => ({ key, x, y: 0, z, front: 2, mask: 3, cool: 0, strength: 1 });
+const node = null as unknown as THREE.Node;
+
+describe('where the headlights are worked out', () => {
+  it('gives a game without them no code for them', () => {
+    expect(headlightMode()).toBe('off');
+  });
+
+  it('writes the lit materials anew only when they have the light themselves, before or after', () => {
+    const m = new THREE.MeshStandardNodeMaterial();
+    addWorldLight(m);
+    const written = (mode: Parameters<typeof setHeadlightMode>[0]): boolean => {
+      const was = m.version;
+      setHeadlightMode(mode);
+      return m.version !== was;
+    };
+    expect(written('deferred')).toBe(false);
+    expect(written('surface')).toBe(true);
+    expect(written('surface')).toBe(false);
+    expect(written('deferred')).toBe(true);
+  });
+
+  it('is one light for the whole picture on high, and the materials’ own on a phone', () => {
+    const lights = new CarHeadlights(new THREE.Scene());
+    lights.setTier('phone');
+    expect(headlightMode()).toBe('surface');
+    expect(lights.light(node, node, node, node, node)).toBeNull();
+    lights.setTier('high');
+    expect(headlightMode()).toBe('deferred');
+    lights.dispose();
+  });
+
+  it('adds no light to the scene, which would compile every material again', () => {
+    const scene = new THREE.Scene();
+    const lights = new CarHeadlights(scene);
+    let found = 0;
+    scene.traverse((o) => { if ((o as THREE.Light).isLight) found++; });
+    expect(found).toBe(0);
+    lights.dispose();
+  });
+});
+
+describe('the cars’ headlights', () => {
+  const air = { rain: 0, fog: 0, dust: 0 };
+  const frame = (lights: CarHeadlights, night: number, cars: number): void => {
+    lights.begin(0, 0, night);
+    lights.player(car(lights, 0, 0), new THREE.Quaternion());
+    for (let i = 1; i <= cars; i++) lights.other(car(keys[i], i * 5, 0), 0);
+    lights.end(1, air);
+  };
+  const keys = Array.from({ length: 12 }, () => ({}));
+
+  it('are the player’s and the nearest others’, three cars on a phone', () => {
+    const lights = new CarHeadlights(new THREE.Scene());
+    lights.setTier('phone');
+    frame(lights, 1, 10);
+    expect(headlightCars('phone')).toBe(3);
+    expect(lights.slots.slots.filter((s) => s.key).map((s) => s.key)).toEqual([lights, keys[1], keys[2]]);
+    // From the lamps, not from the car's middle.
+    expect(lights.slots.slots[0].z).toBeCloseTo(1.85);
+    lights.dispose();
+  });
+
+  it('go out by day', () => {
+    const lights = new CarHeadlights(new THREE.Scene());
+    lights.setTier('phone');
+    frame(lights, 0, 3);
+    expect(worldLight.headlightActive.value).toBe(0);
+    expect(lights.shadow.on).toBe(false);
+    lights.dispose();
+  });
+
+  it('throw shadows from the player’s on high, not on a phone', () => {
+    const lights = new CarHeadlights(new THREE.Scene());
+    lights.setTier('high');
+    frame(lights, 1, 1);
+    expect(lights.shadow.on).toBe(true);
+    lights.setTier('phone');
+    frame(lights, 1, 1);
+    expect(lights.shadow.on).toBe(false);
+    lights.dispose();
+  });
+
+  it('turn to high beams by themselves in the dark, unless the player chose', () => {
+    const lights = new CarHeadlights(new THREE.Scene());
+    expect(lights.high).toBe(false);
+    setCityGlow(0.1);
+    expect(lights.high).toBe(true);
+    expect(lights.toggle()).toBe(false);
+    setCityGlow(1);
+    expect(lights.high).toBe(false);
+    expect(lights.toggle()).toBe(true);
+    lights.dispose();
+  });
+
+  it('break with the car', () => {
+    expect(lampsWorking(100, false, 0)).toBe(3);
+    expect([1, 2]).toContain(lampsWorking(50, false, 0));
+    expect(lampsWorking(10, false, 0)).toBe(0);
+    expect(lampsWorking(100, true, 0)).toBe(0);
+  });
+});
+
+describe('the night without the city', () => {
+  it('takes the light, and gives all of it back', () => {
+    const scene = new THREE.Scene();
+    const fill = new THREE.AmbientLight(0xffffff, 0.1);
+    const glass = new THREE.MeshStandardMaterial({ envMapIntensity: 0.7 });
+    glass.envMap = new THREE.Texture();
+    scene.add(new THREE.Mesh(new THREE.BufferGeometry(), glass));
+    const sky = { hemi: new THREE.HemisphereLight(), sun: new THREE.DirectionalLight() };
+    const look = new BlackoutLook(scene, sky, fill);
+    const frame = (night: number): number => {
+      sky.hemi.intensity = sky.sun.intensity = 1;
+      return look.apply(night);
+    };
+    expect(frame(1)).toBe(0);
+    setCityGlow(0);
+    expect(frame(1)).toBe(1);
+    expect(sky.hemi.intensity).toBeLessThan(0.3);
+    expect(scene.environmentIntensity).toBeLessThan(0.3);
+    expect(glass.envMapIntensity).toBeLessThan(0.2);
+    // Not by day.
+    expect(frame(0)).toBe(0);
+    expect(frame(1)).toBe(1);
+    setCityGlow(1);
+    frame(1);
+    expect([sky.hemi.intensity, sky.sun.intensity, fill.intensity, scene.environmentIntensity, glass.envMapIntensity]).toEqual([1, 1, 0.1, 1, 0.7]);
+  });
+});
+
+describe('the van without lights', () => {
+  function town(free: string[]) {
+    const van = { x: 100, z: 0, hp: 140, maxHp: 140, wear: 0.5, speed: 12, paintHex: 5, panicTimer: 0, call: { onScene: false } } as unknown as TrafficAgent;
+    const sent: { x: number; z: number }[] = [];
+    let ended = 0;
+    const crew = new CrewVan({
+      dispatch: (kind: string) => (free.includes(kind) ? van : null),
+      redirect: (_a: TrafficAgent, x: number, z: number) => { sent.push({ x, z }); return true; },
+      endCall: () => { ended++; },
+      updateAgentPaint: () => {},
+    } as unknown as ConstructorParameters<typeof CrewVan>[0]);
+    return { crew, van, sent, ended: () => ended };
+  }
+
+  it('drives from place to place', () => {
+    const { crew, van, sent } = town(['van']);
+    expect(crew.start(CITY_SUBSTATIONS, { x: 0, z: 0 })).toBe(true);
+    expect(van.lightsOut).toBe(true);
+    expect(crew.step()).toBe(false);
+    expect(sent).toEqual([]);
+    van.x = CITY_SUBSTATIONS[0].x;
+    van.z = CITY_SUBSTATIONS[0].z;
+    crew.step();
+    expect(sent).toEqual([{ x: CITY_SUBSTATIONS[1].x, z: CITY_SUBSTATIONS[1].z }]);
+  });
+
+  it('is something else when no van is free, and nothing in an empty town', () => {
+    expect(town(['pickup']).crew.start(CITY_SUBSTATIONS, { x: 0, z: 0 })).toBe(true);
+    expect(town([]).crew.start(CITY_SUBSTATIONS, { x: 0, z: 0 })).toBe(false);
+  });
+
+  it('stops once it is hit hard enough, with its lights back on, and drives on when it is let go', () => {
+    const { crew, van, ended } = town(['van']);
+    crew.start(CITY_SUBSTATIONS, { x: 0, z: 0 });
+    van.hp = van.maxHp * 0.8;
+    expect(crew.step()).toBe(false);
+    expect(crew.health).toBeGreaterThan(0);
+    van.hp = van.maxHp * 0.5;
+    expect(crew.step()).toBe(true);
+    expect(crew.health).toBe(0);
+    expect([van.speed, van.lightsOut, van.hazards, van.sceneLocked]).toEqual([0, false, true, true]);
+    crew.release();
+    expect([crew.car, van.sceneLocked, ended()]).toEqual([null, false, 1]);
+  });
+
+  it('counts as stopped when the player drives off in it', () => {
+    const { crew, van } = town(['van']);
+    crew.start(CITY_SUBSTATIONS, { x: 0, z: 0 });
+    van.away = true;
+    expect(crew.step()).toBe(true);
+  });
+});
