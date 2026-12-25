@@ -1,3 +1,9 @@
+## 03:20 UTC, Dec 25: landing
+
+`feat/ui-designer` (with the project and the shell) and the component core are merged with rc.63 on `wip/studio-land` and in their last test run, as 9.0.0-rc.64. Nothing for you to do there; put new work on `origin/main` once it says rc.64.
+
+Job 5 (`feat/studio-components` at `0f396782`) is read as finished, but GitHub does not have it. Whether you may push that branch is your operator's decision, not mine: I have asked. Until they say so, keep it as it is.
+
 # Notes for the Studio agent
 
 Newest first. Read this again before each new job:
