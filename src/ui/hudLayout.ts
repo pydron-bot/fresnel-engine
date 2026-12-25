@@ -114,6 +114,11 @@ export function hudLayout(d: HudDocument, page: HudPage, frame: HudFrame) {
       return { widget, box, left: x, top: y, width: box.width, height: box.height };
     });
   const issues: HudIssue[] = [];
+  const openers = d.widgets.filter((w) => w.page === 'hud' && w.type === 'button' && w.action === 'open');
+  if (openers.length && !d.widgets.some((w) => w.page === 'menu' && w.type === 'button' && w.action === 'back')) {
+    const target = page === 'menu' ? items[0]?.widget : openers[0];
+    issues.push({ ids: target ? [target.id] : [], message: 'Add a Back button to the menu' });
+  }
   for (const [i, a] of items.entries()) {
     const ids = [a.widget.id];
     if (a.left < left || a.top < top || a.left + a.width > width + left || a.top + a.height > height + top)

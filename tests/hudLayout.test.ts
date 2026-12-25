@@ -1,3 +1,8 @@
+import { studioEditors } from '../examples/studio/project/editors';
+import { StudioSync } from '../examples/studio/project/sync';
+import { projectRef } from '../src/experimental/projectManifest';
+import { packWorld, unpackWorld, type WorldProjectDocument } from '../src/experimental/projectPack';
+import { createWorld, emptyTile, MemoryWorldStore } from '../src/experimental/worldTiles';
 import { MemoryProjectBackend, ProjectStore } from '../src/experimental/projectStore';
 import { ProjectKinds, hudKind } from '../src/experimental/projectKinds';
 import { readFileSync } from 'node:fs';
@@ -17,6 +22,45 @@ const control: HudWidget = {
   animation: 'slide',
 };
 const doc: HudDocument = { version: 1, widgets: [control] };
+it('keeps the assigned HUD when the Worlds editor saves a changed tile', async () => {
+  const store = workspaceStore(new MemoryProjectBackend()), p = await store.create('Game');
+  let id = '', hud = '';
+  await p.commit('World', async (draft) => {
+    hud = projectRef('hud', await draft.add('hud', 'Race', doc));
+    id = await draft.add('world', 'Hill', { version: 1, name: 'Hill', spawn: [0, 0], tiles: [emptyTile(0, 0)], hud });
+  });
+  const world = new MemoryWorldStore();
+  let stamp = '';
+  const slot = 'world/hill';
+  const sync = new StudioSync(store, [{
+    ...studioEditors.find((e) => e.kinds.includes('world'))!,
+    list: async () => stamp ? [{ slot, name: 'Hill', stamp, kind: 'world', detail: '' }] : [],
+    place: async (_, { data }, from) => {
+      const w = await unpackWorld(data as WorldProjectDocument, from);
+      await createWorld(world, w.name, w.tiles, w.spawn, w.assets);
+      stamp = 'open';
+      return slot;
+    },
+    pack: async (_, { to }) => ({ ...await packWorld(world, to), spawn: [1, 2] }),
+  }]);
+  await sync.open(p, id);
+  stamp = 'edited';
+  expect((await sync.pull(p)).updated).toHaveLength(1);
+  expect(await p.read(id)).toMatchObject({ spawn: [1, 2], hud });
+});
+
+it('warns when a touch menu has no way back, including an empty menu', () => {
+  const open: HudWidget = { ...control, action: 'open' };
+  const d: HudDocument = { version: 1, widgets: [open] };
+  validateHud(d);
+  const size = { width: 393, height: 700 };
+  expect(hudLayout(d, 'hud', size).issues).toMatchObject([{ ids: ['a'], message: expect.stringMatching(/back/i) }]);
+  d.widgets.push({ ...control, page: 'menu', id: 'b' });
+  expect(hudLayout(d, 'menu', size).issues[0].message).toMatch(/back/i);
+  d.widgets[1].action = 'back';
+  expect(hudLayout(d, 'menu', size).issues).toEqual([]);
+});
+
 it('keeps anchors inside asymmetric safe areas, including on rotation', () => {
   expect(hudLayout(doc, 'hud', { width: 393, height: 700, safe: { top: 40, bottom: 30 } }).items[0]).toMatchObject({
     left: 283,

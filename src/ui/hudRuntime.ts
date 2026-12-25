@@ -188,6 +188,17 @@ export function mountHud(host: HTMLElement, doc: HudDocument, options: HudOption
           { duration: 220, easing: 'ease-out' },
         );
     }
+    if (page === 'menu' && !options.design &&
+        !doc.widgets.some((w) => w.page === 'menu' && w.type === 'button' && w.action === 'back')) {
+      const back = document.createElement('button');
+      back.type = 'button';
+      back.textContent = 'Back';
+      back.style.cssText =
+        'position:absolute;z-index:1;top:calc(env(safe-area-inset-top) + 8px);right:calc(env(safe-area-inset-right) + 8px);min-width:64px;min-height:44px;color:white;background:#102236;border:1px solid #89a4c1;border-radius:10px;font:' + font;
+      root.append(back);
+      controls.push(back);
+      cleanup.push(onTap(back, () => navigate('back')), () => back.remove());
+    }
     place();
     refresh();
     options.onPage?.(page);

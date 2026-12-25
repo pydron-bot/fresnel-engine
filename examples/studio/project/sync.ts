@@ -157,7 +157,7 @@ export class StudioSync {
     const found: { state: ReturnType<typeof decide>; packed: Awaited<ReturnType<StudioSync['pack']>> }[] = [];
     await project.commit(`“${doc.name}” from the ${this.editorOf(w.slot).label} editor`, async (draft) => {
       const before = structuredClone(draft.manifest);
-      const packed = await this.pack(project, draft, w, links, link.embeds);
+      const packed = await this.pack(project, draft, w, links, link.embeds, link.doc);
       const state = decide(packed);
       found.push({ state, packed });
       if (state === 'taken') await draft.write(link.doc, packed.data);
@@ -167,7 +167,7 @@ export class StudioSync {
     if (state === 'same' || state === 'taken') await this.keep({ ...link, stamp: w.stamp, hash: packed.hash, embeds: packed.embeds, identity: packed.identity });
     return state;
   }
-  private async pack(project: GameProject, draft: ProjectDraft, w: EditorWork, links: ReadonlyMap<string, Link>, embeds: ProjectEmbeds = {}) {
+  private async pack(project: GameProject, draft: ProjectDraft, w: EditorWork, links: ReadonlyMap<string, Link>, embeds: ProjectEmbeds = {}, linkedDoc?: string) {
     const editor = this.editorOf(w.slot);
     const to = projectPacker(draft, embeds);
     const data = await editor.pack(w.slot, {
@@ -178,6 +178,11 @@ export class StudioSync {
         return d && projectRef(d.kind, l!.doc);
       },
     });
+    // Worlds stores tiles and spawn. Its editor never owns the project's Play interface.
+    if (linkedDoc && w.kind === 'world') {
+      const { hud } = (await draft.read(linkedDoc)) as { hud?: string };
+      if (hud) Object.assign(data as object, { hud });
+    }
     return { data, hash: await hashText(canonicalJson(data)), embeds: to.embeds, identity: editor.identity(data) };
   }
 
@@ -323,7 +328,7 @@ export class StudioSync {
       let packed!: Awaited<ReturnType<StudioSync['pack']>>;
       let id = link.doc;
       await project.commit(`“${doc.name}” from the ${conflict.editor} editor`, async (draft) => {
-        packed = await this.pack(project, draft, w, links, link.embeds);
+        packed = await this.pack(project, draft, w, links, link.embeds, link.doc);
         if (choice === 'both') {
           id = await draft.add(doc.kind, `${doc.name.slice(0, 70)} (${conflict.editor} editor)`, packed.data);
           draft.manifest.documents[id].copyOf = link.doc;

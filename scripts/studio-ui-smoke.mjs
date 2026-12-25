@@ -213,6 +213,20 @@ try {
   await page.click('#play');
   await speed.waitFor({ state: 'detached' });
   console.log('Project reference and live speed passed');
+  // Previously saved menus that have no Back action must still be escapable with a finger.
+  await page.setViewportSize({ width: 393, height: 700 });
+  await page.evaluate(async (url) => {
+    const { mountHud } = await import(url);
+    const host = document.createElement('div');
+    host.id = 'legacyMenu';
+    host.style.cssText = 'position:fixed;inset:0;z-index:10000';
+    document.body.append(host);
+    window.legacyHud = mountHud(host, { version: 1, widgets: [] }, { page: 'menu' });
+  }, '/@fs/' + process.cwd() + '/src/ui/hudRuntime.ts');
+  await page.locator('#legacyMenu').getByRole('button', { name: 'Back' }).tap();
+  await page.locator('#legacyMenu [data-page=hud]').waitFor({ state: 'attached' });
+  assert.equal(await page.locator('#legacyMenu button').count(), 0);
+  await page.evaluate(() => window.legacyHud.dispose());
   assert.deepEqual(errors, []);
   console.log('Touch, rotation and inspector passed');
 } finally {

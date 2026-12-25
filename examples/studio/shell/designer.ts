@@ -318,6 +318,10 @@ export class Designer {
     f.replaceChildren();
     const issues = hudLayout(this.doc!, this.page, this.frame).issues;
     for (const issue of issues.slice(0, 12)) {
+      if (!issue.ids.length) {
+        f.append(make('p', issue.message, 'warning'));
+        continue;
+      }
       const names = issue.ids.map((id) => this.labels.get(id));
       f.append(
         button(
