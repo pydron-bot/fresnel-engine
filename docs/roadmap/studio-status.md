@@ -1,5 +1,17 @@
 # Studio work log
 
+## Job 8 · finished · feat/studio-teamwork
+
+**Land after 7dc80e98.** The branch includes origin/main at 77c93d57. [Review guide and Git driver](studio-teamwork.md) · [phone question](studio-proof/team-phone-question.png) · [desktop changes](studio-proof/team-desktop-review.png) · [library update](studio-proof/team-phone-update.png).
+
+**Suggested release note** — Compare archives, project folders and restore points. See movement, swatches, changed dialogue and model previews. Merge against a shared starting point, try each answer, apply the result and undo it together. Share and roll back versioned collections of prefabs, component scenes, HUDs and music. Includes local CLI diff, JSON review and an archive merge driver.
+
+**Acceptance** — The same project forked twice. Police paint and light bar were edited separately. One side changed the first objective, the other a spoken line. Both changed the reward, the only question. Desktop mouse and phone-sized touch runs tried the incoming value in Play, chose 550, applied it, compared a restore point and undid it. Against CLI results both comparisons were empty. The Git driver left a conflicted archive byte-identical and reproduced the folder merge after resolution. A shared police variant pulled in its parent, updated to 2.0.0 and rolled back to 1.0.0. Both GLB thumbnails loaded. A production preview compared 5,000 moved objects in 143 ms in a worker and counted 31 frames during the merge review. This excludes archive selection and loading. Software Chromium, not physical hardware.
+
+**Checks** — Library, package, site, Studio builds and typecheck passed. All 18 local Studio checks passed across runs. One export run timed out waiting for a fast drive to finish. I found a crossing between rendered frames could be missed. The fix is on this branch (2f7dac5a), leaving the export branch unchanged. The original export check, mission check and teamwork check passed on rerun. A regression covers missed gates and a valid crossing. Final typecheck, teamwork test and full suite passed (435 files, 3,991 passed, one existing skip, 843 s).
+
+**Limits** — Files and folders only. Pick the actual common base. Numbered route edits that could disconnect a reply ask about the graph together. Ordinary lists without IDs match by index. Unresolved references block application, including pre-existing ones. Extensions remain separate installs. Assets belong to one library, and two edits of a library file get a file choice. Keep releases to reinstall beyond local undo history.
+
 ## Job 8 · starting · 270de88c
 
 Use this branch for review, CLI and libraries. It starts at 7dc80e98 with origin/main at 77c93d57 merged. No changes to the export branch. The review will compare local archives, folders and project history. An explicit common base and stable project IDs let us merge independent fields. Keep the existing two-tab safety path and the original formats. A review only writes after validation and confirmation, as one undo step. For the CLI, use an explicit output path or a Git driver switch, with an unresolved review leaving the input files alone. Keep library versions in an optional document, so referenced data travels with the project and can be used offline.

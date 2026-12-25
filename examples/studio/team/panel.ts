@@ -7,6 +7,7 @@ import { contents, snapshot, type Review } from './review';
 import { catalogs, shareable } from './library';
 import { display, type Change, type Answers, type Side } from './fields';
 import type { Operation, Request, Reply } from './worker';
+import { playable } from '../publish/game';
 import { tryGame } from './preview';
 import './team.css';
 
@@ -224,12 +225,14 @@ async function review(p: GameProject, operation: Operation, sources: ProjectCont
       : 'Compare projects';
   for (;;) {
     const result = await ask(answers);
+    const count = result.changes.length === 1 ? '1 change' : result.changes.length + ' changes';
+    const canPlay = Object.values(result.result.manifest.documents).some((file) => playable.includes(file.kind));
     const q = result.questions.find((item) => !item.choice);
     const decision = await sheet<Side | 'back' | 'apply'>(
       caption,
       q
         ? 'Question ' + (picked.length + 1) + ' of ' + result.questions.length
-        : result.changes.length + ' changes · ' + result.ms + ' ms',
+        : count + ' · ' + result.ms + ' ms',
       (box, done) => {
         box.classList.add('teamReview');
         const error = make('p', '', 'issue');
@@ -266,7 +269,7 @@ async function review(p: GameProject, operation: Operation, sources: ProjectCont
           if (result.issues.length) box.append(make('p', result.issues.join(' · '), 'issue'));
           if (operation !== 'compare' && result.changes.length && !result.issues.length)
             box.append(button(library ? 'Apply library' : 'Apply merge', () => done('apply'), '', 'primary'));
-          if (!result.issues.length) box.append(button('Try result', () => trial()));
+          if (canPlay && !result.issues.length) box.append(button('Try result', () => trial()));
         }
         if (picked.length) box.append(button('Previous answer', () => done('back')));
         box.append(error);
@@ -287,7 +290,7 @@ async function review(p: GameProject, operation: Operation, sources: ProjectCont
         library ? 'Apply library' : 'Merge projects',
       );
       if (saved.merged) return 'Another tab also saved. Check the files and any conflict copies.';
-      return 'Applied ' + result.changes.length + ' changes. Undo restores the previous project.';
+      return 'Applied ' + count + '. Undo restores the previous project.';
     }
     if (q) {
       answers[q.path] = decision;
