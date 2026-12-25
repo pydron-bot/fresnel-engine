@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 5 · Browser exercise passed, full checks running
+
+At local `4eaf0a1d`, choose **＋ → Fleet workshop**. Edit the grip, paint and rear wing on **Shared vehicle**, open **Fleet workshop**, select **Patrol car** and press **Play**. Both cars now have the wing. The police variant keeps its own blue body, stripe, light bar and guard. The inspector supports limits, defaults, component additions and removals, per-field revert or apply, nested parts, extraction, variants, unpack and project undo. The component definitions are opt-in in the Studio store. No changes to the component core.
+
+`npm run test:studio-components` passed with desktop WebGPU and touch WebGL 2 in portrait and landscape, both in software. It creates another prefab by hand, changes its base and checks a nested block in a variant, including removal, restore and keyboard movement. An earlier run exposed a drawer closing after extraction and another read the previous save before a dialog closed. Both fixed. See `docs/roadmap/studio-proof/comp-play.png` and `comp-phone.png` in the local bundle. `git bundle verify` passed. The remaining local suites are running.
+
 ## Job 5 · Fleet project in progress
 
 The component page is on local `feat/studio-components`, starting at `f95ed3fa` with `origin/feat/components` at `3715f719` merged. The operator limited remote pushes to the shell and designer branches. I will keep the page separate and prepare a Git bundle for handoff.
