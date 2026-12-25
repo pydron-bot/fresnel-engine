@@ -142,7 +142,17 @@ export function preview(root: HTMLElement) {
   return {
     load(file: MotionFile, l: Layer, selected: string, edge?: Link) {
       actor?.dispose();
-      actor = person(file);
+      // Isolate this link so another condition cannot send the preview elsewhere.
+      // Keep the other layers running, with the original document untouched.
+      const layers = file.layers.map((item) =>
+        item !== l
+          ? item
+          : {
+              ...item,
+              transitions: edge ? [{ ...edge, from: selected }] : [],
+            },
+      );
+      actor = person({ ...file, layers });
       scene.add(actor.model);
       const { body, animator } = actor;
       layer = l.name;
@@ -150,9 +160,9 @@ export function preview(root: HTMLElement) {
       expected = edge?.to ?? s.next ?? '';
       title.textContent = layer + '  /  ' + selected + (expected ? ' → ' + expected : '');
       const fade = edge?.fade ?? s.fade ?? 0.2;
-      frames = Math.max(180, Math.ceil((fade + 2) * 60));
-      scrub.max = String(frames);
       const begin = edge ? 0.5 : s.next && typeof s.motion === 'string' ? motions(file).get(s.motion).duration : 0;
+      frames = Math.max(180, Math.ceil((begin + Math.min(10, fade) + 1) * 60));
+      scrub.max = String(frames);
       rail.style.setProperty('--start', (100 * begin * 60) / frames + '%');
       rail.style.setProperty('--fade', (100 * fade * 60) / frames + '%');
       rail.hidden = !expected;

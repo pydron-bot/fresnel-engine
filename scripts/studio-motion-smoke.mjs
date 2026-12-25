@@ -91,12 +91,20 @@ try {
         await page.setViewportSize({ width: 750, height: 390 });
         await page.waitForTimeout(300);
         await shot('landscape');
+        const nav = await page.locator('.motionSide nav').boundingBox();
+        const fields = await page.locator('.motionFields').boundingBox();
+        assert.ok(nav.y + nav.height <= fields.y + 1, 'Graph tabs cover fields');
         await page.setViewportSize(options.viewport);
       }
       await act(btn('Transitions'));
       const fade = page.getByLabel('Fade 1 (s)', { exact: true });
       await fade.fill('0.32');
       await fade.press('Enter');
+      await act(btn('Add transition'));
+      assert.equal(await btn('Preview link 3').getAttribute('aria-pressed'), 'true');
+      await act(btn('Preview link 1'));
+      assert.equal(await btn('Preview link 1').getAttribute('aria-pressed'), 'true');
+      await act(btn('Undo graph edit'));
       await act(btn('Layers'));
       await act(btn('Add layer'));
       assert.equal(await page.getByLabel('Layer name').inputValue(), 'Upper body');
@@ -140,6 +148,12 @@ try {
       if (phone) {
         await act('[data-for=assets]');
         await act(tile);
+        await act(btn('Parts and points'));
+        assert.equal(await page.getByLabel('Point · seat Y', { exact: true }).inputValue(), '0.022');
+        await page.getByLabel('Damage group', { exact: true }).fill('planks');
+        await shot('setup');
+        await act(btn('Save setup'));
+        await ready();
         const pick = page.waitForEvent('filechooser');
         await act(btn('Replace file'));
         await (await pick).setFiles(replacement);
@@ -159,14 +173,24 @@ try {
         await tile.dispatchEvent('drop', { dataTransfer: transfer });
         await transfer.dispose();
       }
+      const changes = page.locator('.reviewModel summary');
+      await changes.waitFor();
+      await shot('review');
+      await act(changes);
       await page
         .locator('.reviewModel')
         .getByText(/matched by key/)
         .first()
         .waitFor();
-      await shot('review');
+      await act(changes);
       await act('.reviewModel .primary');
       await ready();
+      if (phone) {
+        await act(btn('Parts and points'));
+        assert.equal(await page.getByLabel('Damage group', { exact: true }).inputValue(), 'planks');
+        await act('.sheet .quiet');
+        await ready();
+      }
       await act('#play');
       await sit('wide');
       await act('#play');

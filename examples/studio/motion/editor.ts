@@ -77,6 +77,7 @@ export async function editMotion(project: GameProject, id?: string) {
     'Save graph',
     'primary',
   );
+  let showLink: Link | undefined;
   const history: { file: MotionFile; layer: number; selected: string }[] = [];
   const undo = button(
     'Undo',
@@ -154,12 +155,9 @@ export async function editMotion(project: GameProject, id?: string) {
     );
     try {
       checkMotion(file);
-      live.load(
-        file,
-        l,
-        selected,
-        l.transitions.find((t) => t.from === selected || t.from === '*'),
-      );
+      const outgoing = l.transitions.filter((t) => t.from === selected || t.from === '*');
+      if (!showLink || !outgoing.includes(showLink)) showLink = outgoing[0];
+      live.load(file, l, selected, showLink);
       error.textContent = isolated(file).join(' ');
       save.disabled = false;
     } catch (e) {
@@ -319,7 +317,9 @@ export async function editMotion(project: GameProject, id?: string) {
         make('small', 'Bring a humanoid motion from GLB or BVH. The fitted clip stays in this graph.'),
       );
     } else if (tab === 'Transitions') {
-      body.append(make('p', 'From ' + selected + ' · Preview changes the first condition at 0.50 s.'));
+      body.append(
+        make('p', 'From ' + selected + ' · Preview tests one link at 0.50 s. Play tests all links in order.'),
+      );
       const condition = (t: Link, key: string) => {
         t.when = { [key]: typeof file.params[key] === 'boolean' ? true : { above: 0 } };
       };
@@ -361,8 +361,18 @@ export async function editMotion(project: GameProject, id?: string) {
             l.transitions.unshift(t);
           }),
         );
-        first.disabled = l.transitions.find((x) => x.from === selected) === t;
+        first.disabled = l.transitions.find((x) => x.from === selected || x.from === '*') === t;
+        const testLink = button(
+          'Preview → ' + t.to,
+          () => {
+            showLink = t;
+            draw();
+          },
+          'Preview link ' + index,
+        );
+        testLink.setAttribute('aria-pressed', String(showLink === t));
         panel.append(
+          testLink,
           row(
             first,
             button('Delete link', () => update(() => l.transitions.splice(i, 1))),
@@ -377,6 +387,7 @@ export async function editMotion(project: GameProject, id?: string) {
             const t: Link = { from: selected, to: keys.find((k) => k !== selected)!, when: {}, fade: 0.2 };
             condition(t, params[0]);
             l.transitions.push(t);
+            showLink = t;
           }),
         'Add transition',
       );
