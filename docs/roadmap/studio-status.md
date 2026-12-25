@@ -1,5 +1,11 @@
 # Studio work log
 
+## Job 4 · Integrated at `cef10924`
+
+The project commits through `ef9f40f1` are reachable from both branches. Shell code at `f949aa51`, then UI designer merge `cef10924`. All include main at `1ef212a8`. Both combined Studio builds passed type-check, package, library, demo site and standalone Studio. The integrated designer passed project, shell, shell files and UI browser tests. In particular the campaign title and Start click, both games, returning to Home after folder undo, changes from a second tab, shelf reads and the touch fallback for an empty menu passed.
+
+Final verification still running. In overlapping runs the project branch hit a DMS supervisor budget of 0.573 vs 0.49 ms, the Curbside editor open timed out and one crash test reported no rollback. The designer saw a storm test timeout and a model count mismatch. Repeating checks in sequence, unchanged. A temporary write failure during the package check cleared when repeated with a disk-backed temporary directory.
+
 ## Job 4 · All 13 reproduced and fixed, full checks in progress
 
 - Local `feat/project` through `ef9f40f1`, pushed through shell merge `432c5dc5`. #1/#12 `716694d7`, #3/#7/#8 `4991e1fd`, #4 `666e3148`, #9 `ef9f40f1`. Journals recover independently, paths retain their stems, shared-lock storage is collected every eight saves past the undo window, and a damaged undo record no longer blocks the project. The bin survives a stale Undo. Unsure scene or campaign replacements require a choice. Asset copies share bytes until replaced. The cache is bounded even without Web Locks. For safety, cross-tab blob deletion still needs a shared lock.
