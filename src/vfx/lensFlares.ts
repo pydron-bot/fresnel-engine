@@ -34,7 +34,7 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  abs, attribute, clamp, dot, exp, float, Fn, fract, If, int, ivec2, length, max, mix, normalize, perspectiveDepthToViewZ, positionLocal, screenCoordinate, select, smoothstep, step,
+  abs, atan, attribute, clamp, dot, exp, float, Fn, fract, If, int, ivec2, length, max, mix, normalize, perspectiveDepthToViewZ, positionLocal, screenCoordinate, select, sin, smoothstep, step,
   textureLoad, uniform, uniformArray, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { QualityTier } from '../core/quality';
@@ -75,19 +75,19 @@ export interface FlareKind {
 }
 
 const LAMP: FlareKind = {
-  size: 0.1, glow: 0.12, core: 0.7, rays: 0.05, streak: 0, streakLength: 0, ghosts: 0, ghost: 0, half: 22, reach: 90, beam: null, above: [22, 48], radius: 0.16, clear: 0.7, edge: 0.05, fade: 0.1,
+  size: 0.1, glow: 0.12, core: 1.2, rays: 0.03, streak: 0, streakLength: 0, ghosts: 0, ghost: 0, half: 22, reach: 90, beam: null, above: [22, 48], radius: 0.16, clear: 0.7, edge: 0.05, fade: 0.1,
 };
 
 /** Kinds to start from: spread one and change what you like. */
 export const FLARES = {
   /** The sun, by its direction (`far`). The moon is the same with a tenth of the level. */
-  sun: { ...LAMP, size: 0.52, glow: 0.42, core: 5, rays: 0.16, ghosts: 4, ghost: 0.022, half: Infinity, reach: Infinity, above: [180, 180], radius: 0.012, clear: 0, edge: 0.22 },
+  sun: { ...LAMP, size: 0.52, glow: 0.42, core: 9, rays: 0.11, ghosts: 3, ghost: 0.02, half: Infinity, reach: Infinity, above: [180, 180], radius: 0.012, clear: 0, edge: 0.22 },
   /** A pair of headlights or one of them: only when it points at the camera. */
-  headlight: { ...LAMP, size: 0.17, glow: 0.3, core: 3, rays: 0.08, streak: 0.22, streakLength: 0.3, ghosts: 2, ghost: 0.012, half: 30, reach: 150, beam: [5, 34], above: [14, 34], radius: 0.11, clear: 0.9 },
+  headlight: { ...LAMP, size: 0.17, glow: 0.3, core: 5, rays: 0.07, streak: 0.09, streakLength: 0.24, ghosts: 2, ghost: 0.012, half: 30, reach: 150, beam: [5, 34], above: [14, 34], radius: 0.11, clear: 0.9 },
   /** A street lamp, a lantern, a boat's or harbour light. */
   lamp: LAMP,
   /** A searchlight, a lighthouse: a narrow beam that dazzles for a moment. */
-  spotlight: { ...LAMP, size: 0.36, glow: 0.4, core: 5, rays: 0.14, streak: 0.16, streakLength: 0.42, ghosts: 4, ghost: 0.02, half: 160, reach: 900, beam: [3, 20], above: [40, 65], radius: 0.4, clear: 1.6, edge: 0.12 },
+  spotlight: { ...LAMP, size: 0.36, glow: 0.4, core: 9, rays: 0.12, streak: 0.09, streakLength: 0.38, ghosts: 3, ghost: 0.018, half: 160, reach: 900, beam: [3, 20], above: [40, 65], radius: 0.4, clear: 1.6, edge: 0.12 },
 } as const satisfies Record<string, FlareKind>;
 
 /** One light this frame. The object may be the same one every time: its values are copied. */
@@ -146,8 +146,6 @@ const LOOKS = Array.from({ length: 12 }, (_, i) => {
   const r = Math.sqrt((i + 0.5) / 12), a = i * 2.39996;
   return [Math.cos(a) * r, Math.sin(a) * r] as const;
 });
-/** The rays: which way (radians), how thin, how long on one side and on the other. */
-const RAYS = [[0.32, 0.011, 0.85, 0.5], [1.13, 0.009, 0.42, 0.7], [1.72, 0.012, 0.6, 0.95], [2.51, 0.008, 0.75, 0.34]] as const;
 /** The reflections: where on the line (1 the light, 0 the middle), radius, strength, tint. */
 const GHOSTS = [
   [-0.42, 0.055, 1, 1, 0.86, 0.66], [-0.92, 0.12, 0.5, 0.82, 0.94, 1], [0.46, 0.028, 1.1, 0.9, 1, 0.92], [-1.35, 0.2, 0.32, 1, 0.9, 0.8], [-0.2, 0.018, 1.3, 0.86, 0.9, 1],
@@ -354,26 +352,25 @@ export class LensFlares implements LateLayer {
       If(shape.lessThan(0.5), () => {
         const r = r2.sqrt().toVar();
         const edge = rim.mul(rim).toVar();
-        // The glow of a lens: bright near the light, long and thin further out.
-        const glow = float(1).div(r2.mul(70).add(1)).add(exp(r.mul(-4.2)).mul(0.16)).mul(edge);
-        const core = exp(r2.mul(-520));
-        const ray = float(0).toVar();
-        for (const [a, thin, there, back] of RAYS) {
-          const along = p.x.mul(Math.cos(a)).add(p.y.mul(Math.sin(a))).toVar();
-          const off = p.y.mul(Math.cos(a)).sub(p.x.mul(Math.sin(a))).div(abs(along).mul(0.012).add(thin)).toVar();
-          const reach = select(along.greaterThan(0), float(there), float(back));
-          const fall = clamp(float(1).sub(abs(along).div(reach)), 0, 1);
-          ray.addAssign(exp(off.mul(off).negate()).mul(fall.mul(fall).mul(fall)));
-        }
+        // The glow of a lens: bright near the light, long and thin further out; its heart burns out into it without a rim.
+        const glow = float(0.9).div(r2.mul(90).add(1)).add(exp(r.mul(-4.2)).mul(0.16)).mul(edge);
+        const near = float(1).div(r2.mul(2600).add(1)).toVar();
+        const core = near.mul(near.sqrt()).add(float(0.02).div(r2.mul(300).add(1)).mul(edge));
+        // Rays as an eye or an old lens has them: many, thin, no two alike, none opposite another.
+        const a = atan(p.y, p.x.add(1e-5)).toVar();
+        const comb = (times: number, from: number): N => sin(a.mul(times).add(from)).mul(0.5).add(0.5);
+        const broad = comb(7, 0.9).mul(comb(13, 2.2)).toVar(), fine = comb(23, 0.4).mul(comb(9, 4.1)).toVar();
+        const reach = clamp(float(1).sub(r.div(broad.mul(0.48).add(fine.mul(0.32)).add(0.1))), 0, 1).toVar();
+        const ray = broad.mul(broad).mul(broad).add(fine.mul(fine).mul(fine).mul(0.8)).mul(reach).mul(reach).mul(clamp(r.mul(14), 0, 1));
         const white = max(max(light.r, light.g), light.b);
-        out.assign(light.mul(glow.add(ray.mul(vMore.z).mul(edge))).add(mix(light, vec3(white), 0.55).mul(core).mul(vMore.y)));
+        out.assign(light.mul(glow.add(ray.mul(vMore.z).mul(edge))).add(mix(light, vec3(white), 0.5).mul(core).mul(vMore.y)));
       }).ElseIf(shape.lessThan(1.5), () => {
         const fall = clamp(float(1).sub(abs(p.x)), 0, 1).toVar();
-        out.assign(light.mul(exp(p.y.mul(p.y).mul(-9))).mul(fall.mul(fall).mul(fall)).mul(clamp(float(1).sub(p.y.mul(p.y)), 0, 1)));
+        out.assign(light.mul(exp(p.y.mul(p.y).mul(-9))).mul(fall.mul(fall).mul(fall).mul(fall)).mul(clamp(float(1).sub(p.y.mul(p.y)), 0, 1)));
       }).Else(() => {
-        // A reflection: an even, soft disc, a little brighter toward its rim.
+        // A reflection: a disc without a rim, a little brighter further out.
         const r = length(p);
-        out.assign(light.mul(smoothstep(1, 0.72, r)).mul(r2.mul(0.5).add(0.5)));
+        out.assign(light.mul(smoothstep(1, 0.4, r)).mul(r2.mul(0.35).add(0.65)));
       });
       // A grain finer than a step of the screen's brightness: long faint slopes don't show as rings.
       const grain = fract(float(52.9829189).mul(fract(dot(screenCoordinate.xy, vec2(0.06711056, 0.00583715)))));

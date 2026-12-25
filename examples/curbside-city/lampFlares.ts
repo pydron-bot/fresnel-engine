@@ -18,9 +18,9 @@ export const CURBSIDE_FLARES = {
   sun: { ...FLARES.sun, edge: 0.5 },
   headlight: FLARES.headlight,
   /** A car's red and blue: they flash, so a glow and no more. */
-  siren: { ...FLARES.lamp, size: 0.13, glow: 0.16, core: 0.5, rays: 0.04, half: 26, reach: 110, radius: 0.25, clear: 0.9, above: [14, 34] },
+  siren: { ...FLARES.lamp, size: 0.13, glow: 0.16, core: 0.9, rays: 0.02, half: 26, reach: 110, radius: 0.25, clear: 0.9, above: [14, 34] },
   /** A street lamp: rain on the lens. */
-  street: { ...FLARES.lamp, size: 0.12, glow: 0.1, core: 0.35, half: 16, reach: 55, radius: 0.22, clear: 0.9 },
+  street: { ...FLARES.lamp, size: 0.12, glow: 0.1, core: 0.6, half: 16, reach: 55, radius: 0.22, clear: 0.9 },
   boat: { ...FLARES.lamp, half: 34, reach: 160, clear: 1.1 },
   searchlight: { ...FLARES.spotlight, size: 0.3, half: 70, reach: 260, beam: [4, 26] },
 } as const satisfies Record<string, FlareKind>;

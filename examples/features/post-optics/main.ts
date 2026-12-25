@@ -248,7 +248,7 @@ const lab = createLab('post-optics', [
   { kind: 'slider', id: 'flareSize', label: 'Glow size', min: 0.3, max: 2, step: 0.05, value: 1, unit: '×', onInput: (v) => { flareKinds.sun.size = FLARES.sun.size * v; flareKinds.lamp.size = FLARES.spotlight.size * v; } },
   { kind: 'slider', id: 'flareRays', label: 'Rays', min: 0, max: 3, step: 0.1, value: 1, unit: '×', onInput: (v) => { flareKinds.sun.rays = FLARES.sun.rays * v; flareKinds.lamp.rays = FLARES.spotlight.rays * v; } },
   { kind: 'slider', id: 'flareStreak', label: 'Streak', min: 0, max: 3, step: 0.1, value: 1, unit: '×', onInput: (v) => { flareKinds.lamp.streak = FLARES.spotlight.streak * v; } },
-  { kind: 'slider', id: 'flareGhosts', label: 'Reflections in the lens', min: 0, max: 5, step: 1, value: 4, onInput: (v) => { flareKinds.sun.ghosts = flareKinds.lamp.ghosts = v; } },
+  { kind: 'slider', id: 'flareGhosts', label: 'Reflections in the lens', min: 0, max: 5, step: 1, value: 3, onInput: (v) => { flareKinds.sun.ghosts = flareKinds.lamp.ghosts = v; } },
   { kind: 'toggle', id: 'sweep', label: 'The searchlight turns', value: true, onChange: (v) => { state.sweep = v; } },
   { kind: 'slider', id: 'beam', label: 'It points past the camera by', min: -60, max: 60, step: 1, value: 0, unit: '°', onInput: (v) => { state.beam = v; } },
   { kind: 'toggle', id: 'calm', label: 'As with reduced motion', value: matchMedia('(prefers-reduced-motion: reduce)').matches, onChange: (v) => { flares.calm = v; } },
