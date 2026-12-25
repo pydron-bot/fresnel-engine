@@ -33,6 +33,8 @@ const BERTHS: Partial<Record<Stage, L.Spot>> = {
 const MOOR_SECONDS = 26;
 /** The longest she keeps her speed down for somebody who isn't over the side yet. */
 const WAIT_SECONDS = 8;
+/** How long the last landing is watched before the night fades. */
+const LAST_LANDING = 11;
 type Mode = 'title' | 'play' | 'choice' | 'ending' | 'results';
 
 export class Game {
@@ -62,6 +64,8 @@ export class Game {
   /** Told, this time, why she doesn't answer the throttle yet. */
   private askedToWait = false;
   private boardedAt = -Infinity;
+  /** The weather of the last landing, kept while people get off; the story is already at dawn. */
+  private night: World['now'] | null = null;
   /** When a picture was last made. */
   private drawnAt = -Infinity;
 
@@ -122,6 +126,7 @@ export class Game {
     this.boat.place(L.START, 0.5);
     this.actors.clear();
     this.mooring = 0;
+    this.night = null;
     this.actors.arrange(this.story);
     this.rig.set('title');
     this.sound.score('title', 2);
@@ -164,6 +169,7 @@ export class Game {
     this.life.settle();
     this.actors.clear();
     this.mooring = 0;
+    this.night = null;
     this.later.length = 0;
     this.mode = 'play';
     this.ui.scene(false);
@@ -223,8 +229,13 @@ export class Game {
     this.sound.score('dawn', 4);
     this.ui.objective('');
     const both = [...this.story.saved, ...this.story.otherShip];
-    this.after(3.2, () => this.ui.fade(true));
-    this.after(4.6, () => {
+    // It stays night until the first of them are up on the jetty.
+    const dawn = LAST_LANDING;
+    this.night = { ...this.world.now };
+    this.after(3.2, () => this.ui.scene(true));
+    this.after(dawn, () => this.ui.fade(true));
+    this.after(dawn + 1.4, () => {
+      this.night = null;
       this.world.setWreck(true);
       this.world.jump(this.story.mood);
       this.world.lampOn = ending === 'light';
@@ -232,11 +243,10 @@ export class Game {
       this.mooring = 0;
       this.actors.gather(ending === 'light' ? both.filter((id) => id !== 'edda') : both);
       this.rig.set(ending === 'light' ? 'dawnLight' : 'dawn');
-      this.ui.scene(true);
       this.ui.fade(false);
     });
-    this.after(ending === 'light' ? 12 : 4.7, () => this.rig.set('dawn'));
-    this.after(ending === 'light' ? 18 : 12, () => {
+    this.after(dawn + (ending === 'light' ? 8.8 : 1.5), () => this.rig.set('dawn'));
+    this.after(dawn + (ending === 'light' ? 14.8 : 8.8), () => {
       this.mode = 'results';
       const picked = this.story.otherShip;
       const run = { people: this.story.saved.length, seconds: Math.round(this.story.elapsed) };
@@ -394,7 +404,7 @@ export class Game {
     this.clock += dt;
     const { story, boat, world } = this;
     world.sea.time = this.simTime;
-    world.simulate(dt, story.mood);
+    world.simulate(dt, this.night ?? story.mood);
     // A big set lifts the whole sea for a few seconds before it breaks.
     const rogue = story.rogueIn;
     const swell = rogue !== null && rogue < 3 && rogue > -5 ? 2.1 : 0;
