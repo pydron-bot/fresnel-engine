@@ -20,6 +20,8 @@ import { meshOf, resortMaterial } from './resort/material';
 const CONCRETE = hex('#b9b8b2'), COPING = hex('#d3d1c9'), SOFFIT = shade(CONCRETE, 0.55), STEEL = hex('#76808a'), DARK = hex('#33383d'), LAMP: Rgb = [1, 0.8, 0.52], PYLON = hex('#dcdcd6'), STAY = hex('#c3ccd4'), TIMBER = hex('#7d5c3c');
 /** Lengths of deck in one mesh. */
 const STRETCH = 28;
+/** A short low bridge is drawn from here on, m. */
+const LOW_FAR = 110;
 /** Pieces of broken barrier at most, and those of one length: two halves in the air, two ends left standing. */
 const PIECES = 24, EACH = 4;
 /** A broken barrier is whole again once the player is this far off, m. */
@@ -71,6 +73,8 @@ export class CurbsideCauseways {
   get broken(): number { return this.rails.reduce((n, r) => n + (r.pieces >= 0 ? 1 : 0), 0); }
   private readonly material: THREE.MeshStandardNodeMaterial;
   private readonly stretches: THREE.Mesh[] = [];
+  /** Those of short low bridges: slabs under the road, nothing to see from afar. */
+  private readonly low = new Set<THREE.Mesh>();
   private readonly rails: Rail[] = [];
   private readonly pieces: Piece[] = Array.from({ length: PIECES }, () => ({ on: false, still: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, turn: 0, wet: false }));
   private readonly pieceMesh: THREE.InstancedMesh | null = null;
@@ -122,6 +126,7 @@ export class CurbsideCauseways {
       mesh.receiveShadow = true;
       this.group.add(mesh);
       this.stretches.push(mesh);
+      if (b.plain) this.low.add(mesh);
       for (const { seg, from, to } of made) this.rails.push({ ...seg, mesh, at: from, index: m.index.slice(from, to), pieces: -1 });
       m = new Mesher();
       made = [];
@@ -290,7 +295,7 @@ export class CurbsideCauseways {
   update(f: CausewaysFrame, angler: (() => Angler) | null = null): void {
     for (const m of this.stretches) {
       const { center, radius } = m.geometry.boundingSphere!;
-      m.visible = Math.hypot(center.x - f.eye.x, center.z - f.eye.z) - radius < f.far;
+      m.visible = Math.hypot(center.x - f.eye.x, center.z - f.eye.z) - radius < Math.min(f.far, this.low.has(m) ? LOW_FAR : Infinity);
     }
     if ((this.look -= f.dt) <= 0) {
       this.look = 0.5;
