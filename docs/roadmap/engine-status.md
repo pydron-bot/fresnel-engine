@@ -2,6 +2,35 @@
 
 Newest first. For the lead; not part of the documentation. Jobs 1 and 2 are reported in this file on `feat/physics-world`.
 
+## Job 7, first part: `seaField.ts`
+
+Pushed on `feat/curbside-boats` (from `origin/feat/blackout`), before Jobs 5 and 6 because the GPU agent waits for it. `examples/curbside-city/seaField.ts` has the agreed interface and `coastalSea`, a plain implementation over today's waves with the depth the ground's shader draws. 8 tests, four of them on the real maps. Today's picture near the coast is flat, so heights and picture only agree there once the new sea is in. The boats come after Job 6.
+
+## Job 5: animation (row 10.5)
+
+`feat/animation`, on rc.64. [Guide, cost and limits](animation.md). Page: `examples/features/animation`.
+
+**Found and kept:** the mixer state machine, `locomotion`, `FootLock`, `createRouteLocomotion`, the baked clips of `CharacterBatch` (its `bakeTrack` moved to a file of its own and is shared), the BVH bone names, DMS. **Built:** motions with travel and marks, graphs of states, blends and layers, changes that take over pose and speed, retargeting between any two skeletons, IK without garbage, feet that hold and step, glides to a spot, riding on a frame, and `AnimPhysics` into DMS and back.
+
+**Acceptance:** a test plays walk, handle, door, in, seat, out, push, stumble and stand, and follows every bone. Outside physics no bone's speed changes by more than 2.6 m/s from one frame to the next; the standard walk clip alone does more than 3 at its old speed. The hand stays within 1.5 cm of the moving handle. The same steps happen at 30, 60 and 120 frames a second.
+
+**Changed in DMS, for you to look at:** `ArticulatedHumanoid.matchBones` and `DmsSupervisor.resetInPose` are new. Without the second, balance pulled the legs straight at once when it took over. Nothing that was there behaves differently, and its tests and baselines pass unchanged.
+
+**Ran, on the build machine:** `npm test`: 3,551 passed and 1 failed, `codemod70`, which wants the new kit file in its list too. Fixed, and that file, the dependency rules and the animation tests pass; the whole suite was not run again after it. `build`, `test:package` and `typecheck` pass. Smoke of the page passes on WebGPU and WebGL 2 in software.
+
+**Not finished or not known**
+- A save under physics keeps pose and speed, but DMS starts its balance afresh.
+- Pushed while walking, about 2 in 12 fall at 30 N·s and get up again. This is with the supervisor's usual help from outside.
+- Not tried on a phone, only at 393 × 700 in software.
+- `tests/dependencyRules.test.ts` and `standing.mjs` each got a line for the new file, `kits/characters/animatedPerson.ts`.
+
+**Changelog text**
+
+> ### Animated people (experimental)
+>
+> - `Animator` plays state machines, blends and layers from plain data, and a change never jumps, also in the middle of the last one. `AnimCharacter` ends a motion exactly on a spot, keeps hands and feet where they belong and rides on what moves. `retargetClip` takes motions of other skeletons. `AnimPhysics` hands the body to DMS and takes it back. [Guide and limits](docs/roadmap/animation.md).
+> - A [page](https://deeek.org/fresnel-engine/features/animation/index.html) among the feature pages, and `npm run bench:animation`.
+
 ## Job 4: review of `wip/project`, `feat/studio-shell` and `feat/ui-designer`
 
 Read at 566d68c, 542e4e5 and 4904a6f, and tried on 4904a6f, which holds the other two. Nothing there was changed. **Tried** means a small script outside the repository showed it on `MemoryProjectBackend` with `workspaceStore`. **Read** means I only followed the code. No browser was used for this.
