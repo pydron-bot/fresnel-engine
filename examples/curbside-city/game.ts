@@ -9217,6 +9217,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       const { renderPosition: feet } = player, climber = boarding?.update(paused || ended ? 0 : dt, onFoot && !boats?.aboard && !player.ragdoll && playerModel
         ? { x: feet.x, z: feet.z, yaw: player.renderYaw, speed: Math.abs(player.speed), swims: playerSwimming && playerHealth.alive, model: playerModel } : null);
       if (climber) player.poseAs(climber);
+      weapons.stow(climber !== null);
       const helmHull = boats?.aboard?.hull ?? null;
       if (boats && !paused && !ended) boats.sound(boats.aboard?.hull.position ?? player.position, (id, name, x, z, gain, rate) => { audio.kit.loop(id, name, { x, z, gain, rate }); });
       // (Under a bridge they are on the water, not on the deck over them.)

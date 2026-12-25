@@ -15,7 +15,7 @@ import { TERRAIN_CELL } from './terrain';
 import { islandEnv, islandWake, srgb, ubCloudShade, ubGlint, ubHash, ubNoise, type N } from './ubTsl';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const { attribute, cameraPosition, clamp, cos, dot, exp, float, floor, Fn, fract, If, Loop, max, min, mix, normalGeometry, normalize, normalLocal, positionGeometry, positionWorld, pow, select, sin, smoothstep, step, texture, uniform, varying, vec2, vec3, vec4 } = TSL as any;
+const { abs, attribute, cameraPosition, clamp, cos, dot, exp, float, floor, Fn, fract, If, Loop, max, min, mix, normalGeometry, normalize, normalLocal, positionGeometry, positionWorld, pow, select, sin, smoothstep, step, texture, uniform, varying, vec2, vec3, vec4 } = TSL as any;
 
 /** The woods' map: its cells, m. */
 const CANOPY_CELL = 12;
@@ -234,6 +234,13 @@ export function mountainWater(w: N, off: N, glow: N, o: MountainWaterOptions): N
   const lace = ubNoise(drift.mul(vec2(1.1, 1.1))).mul(0.55).add(ubNoise(drift.mul(3.1).add(3)).mul(0.45)).toVar();
   const steepness = smoothstep(0.03, 0.2, run).toVar();
   const foam = max(max(smoothstep(mix(0.86, 0.32, steepness), mix(1, 0.72, steepness), lace).mul(rough), wake.z.mul(0.9)), smoothstep(0.55, 0.8, lace).mul(rough).mul(float(1).sub(smoothstep(0.2, 2.2, off))).mul(0.7)).clamp(0, 1).toVar();
+  // What a boat or a swimmer leaves behind (`WaterWakes`): a broken net of it, thick at the stern and thinning out.
+  If(islandWake.foamOn.greaterThan(0), () => {
+    const to = abs(w.sub(islandWake.foamCenter)).toVar();
+    const left = (islandWake.foam.sample(w.div(islandWake.foamSpan)).level(0) as N).r.mul(float(1).sub(smoothstep(0.36, 0.48, max(to.x, to.y).div(islandWake.foamSpan)))).min(1).toVar();
+    const net = ubNoise(w.mul(2.1)).mul(0.55).add(ubNoise(w.mul(5.3).add(3)).mul(0.45));
+    foam.assign(max(foam, smoothstep(float(0.8).sub(left.mul(0.6)), float(1.05).sub(left.mul(0.6)), net).mul(smoothstep(0, 0.25, left)).mul(mix(0.9, 0.45, night))));
+  });
   body.assign(mix(body, srgb(0.9, 0.95, 0.96), foam.mul(0.9)));
   const calm = float(1).sub(foam);
   glow.addAssign(mirror.mul(fres).mul(calm).mul(mix(0.55, 1, still)));
