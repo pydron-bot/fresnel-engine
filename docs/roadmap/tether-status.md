@@ -2,6 +2,34 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-25 — Job 55 complete (`origin/wip/rc75` @ `f656db3e` verified on Quadro P1000)
+
+Tested unmodified standalone Curbside (`vite build --config vite.curbside.config.ts`) from `origin/wip/rc75` (`f656db3e`, `9.0.0-rc.75` / Curbside `0.102.2`) on NVIDIA **Quadro P1000** (`1280×720`, `dpr=1`, Chromium 153 / Dawn / Vulkan, `loadavg 7.6–9.0` at capture; wait fixed on `#cs-loader.done` so every frame is live in-world after shader compile).
+
+- **Proof sheets:** [j55_city_harbour.webp](../benchmarks/j55_proof/j55_city_harbour.webp) · [j55_sterling_bay.webp](../benchmarks/j55_proof/j55_sterling_bay.webp)
+- **Yellow bar (`city` harbour `storm-night`, WebGPU & WebGL 2, `phone` & `high`):** The blown-out bright yellow bar from Job 52 is **gone** on both renderers and both tiers; only a very faint speckled dotted line of distant dockside lamps remains on the horizon waterline (no solid glowing bar).
+- **Cyan band (`sterling` `storm-night`, WebGPU & WebGL 2, `phone` & `high`):** **Fixed (`100%` gone).** Storm waves blend smoothly into a slate-grey misty horizon beneath the dark storm sky on both renderers and tiers.
+- **Lightning flash (`flash = 0.92–0.95` forced peak, `city` & `sterling`, WebGPU & WebGL 2, `phone` & `high`):** Haze, clouds, skyline silhouettes, and sea waves all light together with **no dark horizon band** on either renderer or tier (`efe25c8f` verified).
+  - **Honest intensity note:** At forced near-peak `flash = 0.92–0.95`, **`high`** (both WebGPU and WebGL 2) washes the horizon and water to bright pale white/lavender — noticeably brighter/flatter than `phone` raw-sky (likely `FLASH_LIGHT` + bloom + the `+30%` exposure bump in `game.ts:9796`). Real distant strikes are dimmer (`0.30–0.88` scaled by distance), though a very close strike (`~350 m`) approaches `0.88` and will look hot on `high`.
+  - **Car sinking check (bonus):** The top-left HUD toast `"The car is sinking. You are in the sea"` fired cleanly when the car was placed at the shore edge (`6b077920`).
+- **WebGL 2 shader-error sweep (all 7 maps × `high`/`phone` on Quadro P1000):** **`14/14` `err=0`** (`city`, `sterling`, `lowkey`, `northridge`, `northpass`, `palmera`, `testlake`) — confirms `058ecc47` mended the world-light sampler GLSL compile error. Combined with the `8/8` `city`/`sterling` storm+flash checks, **`22/22` `err=0`**.
+- **WebGPU vs WebGL 2 parity:** Virtually identical visually across `city` and `sterling` on both `phone` and `high`.
+
+## 2026-12-25 — Job 54 complete (Cloud Lab 3D strip-renewed clouds pushed on `feat/sky-clouds` @ `dd2c65cc`)
+
+Full report with side-by-side proof sheets and strip numbers: **[docs/benchmarks/CLOUDS_REPORT.md](../benchmarks/CLOUDS_REPORT.md)**.
+
+- **Branch & commits (`origin/feat/sky-clouds`, branched from `origin/wip/rc75` @ `f656db3e`; stopped after Cloud Lab, no Curbside edits):**
+  - `55eee183` — **shared `src/` + `tests/`**: factored `createCloudUniforms` / `createCloudLayers` / `copyCloudUniforms` / `makeCloudFieldSamplers` in `src/webgpu/sky/clouds.ts` (zero behavior change); added standalone WebGPU-only `src/webgpu/sky/cachedSkyClouds.ts` (NOT re-exported from `src/webgpu/index.ts`, emitted as an isolated `16 KB` lazy chunk); added opt-in `shading: 'rich'` to `src/webgpu/sky/cloudSheet.ts` (default unchanged); added `GameSky.externalClouds`; added `tests/cachedSkyClouds.test.ts` (`6/6` pass, plus all 5 existing cloud suites pass).
+  - `dd2c65cc` — **`examples/cloud-lab/main.ts`**: added `painted`, `painted-rich`, `cached3d` (lazy-imported only on desktop WebGPU), and `volumetric` modes, `driver` height (`2.2 m` AGL), `noon`/`sunset`/`night`/`storm` presets, `clockScale`/`turn` switches, and hardware `timestamp-query` strip benchmarking.
+- **Quadro P1000 results (`1280×720`, `1024×256` triple-buffered `RGBA16F`, `24` balanced strips, `warpK = 4.5` → `63.3%` rows in `0°–25°`, `loadavg 11.8–18.9`):**
+  - **Noon:** **`0.427 ms` median / `0.602 ms` worst strip** (`10.52 ms` full picture, `0.40 s` @ 60 fps). Uniform ablation worst strip: `0.836 ms` (`+39%`).
+  - **Sunset:** **`0.453 ms` median / `0.662 ms` worst strip** (`11.16 ms` full picture). Uniform ablation worst strip: `0.831 ms` (`+26%`).
+  - **Storm:** **`0.202 ms` median / `0.393 ms` worst strip** (`5.30 ms` full picture).
+  - **Memory / compile:** **`6.00 MiB`** VRAM (`3 × 1024 × 256 × RGBA16F`), **`77.0 ms`** first compile (`2.4–3.7 ms` warm). **Meets `≤ 1.0 ms/frame` goal** with margin.
+- **Quality, seams & isolation:** Visually indistinguishable from live `volumetric` across all 4 moods; zero strips/tearing/jumps across `60×` sunset clock swap; seamless `±π` azimuth wrap (mild radial softness right at straight-up `88°–90°` zenith due to horizon row concentration); far mountain shadows & lake reflections match 1:1 with `lightMap` + `skyProbes` kept live (`~4–8 m` drift lag at `1×`; `~250–500 m` lag during `60×` time-lapse unless shadows read `getDisplayedState().time`). WebGL 2 & phone fall back cleanly to `painted` with **`cachedSkyLoaded: false`, `cachedChunkFetched: []`, `errors: []`**.
+- **Waiting for coordinator review before Curbside Step 10.**
+
 ## 2026-12-25 — Job 53 complete (pushed on `feat/curbside-smooth-roads-2` @ `40328a22`)
 
 Branched `feat/curbside-smooth-roads-2` from `origin/wip/twins` (`058ecc47`; `feat/curbside-smooth-roads` left untouched at `c147c2d2`). **Zero duplicate shader copies, zero cross-frame shader-build slicing, zero visual changes.**
