@@ -10594,7 +10594,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           frames: host.pace ? 0 : undefined,
           includeHidden: true,
           runtimeEffects: ['ssr', 'motionBlur'],
-          batches: 8,
+          batches: 1,
           sliceMs: firstPrewarm ? LOADING_SLICE_MS : RECORD_SLICE_MS,
           onProgress: (done, total, phase) => {
             if (phase === 'build') loadProgress.set('shaders', done / total, `${done} / ${total}`);
