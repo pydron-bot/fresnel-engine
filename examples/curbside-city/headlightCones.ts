@@ -91,7 +91,7 @@ export class HeadlightCones {
 
   /** Sync cones from active `HeadlightSlots` once per frame (0 draws by day or when empty). */
   update(slots: HeadlightSlots, maxCars: number, air: HeadlightAirState): number {
-    const airFactor = (0.016 + 0.032 * air.rain + 0.04 * air.fog + 0.022 * air.dust + 0.032 * (1 - air.cityGlow)) * air.night;
+    const airFactor = (0.022 + 0.036 * air.rain + 0.044 * air.fog + 0.024 * air.dust + 0.056 * (1 - air.cityGlow)) * air.night;
     this.level.value = airFactor;
     if (airFactor <= 0.004 || maxCars <= 0) {
       this.mesh.count = 0;

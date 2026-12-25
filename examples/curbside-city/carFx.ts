@@ -29,6 +29,7 @@ import {
   SURFACE,
   type Surface,
   type SirenSlots,
+  worldLight,
 } from '../../src/kits/urban/index';
 import {
   CarBodyMotion,
@@ -658,7 +659,7 @@ export class CurbsideCarFx {
   }
 
   private readonly look: import('../../src/vfx/carLights').CarLightLook = {
-    headlights: 0.48, underglow: 0.54, wetness: 0, twinTail: true,
+    headlights: 0.48, underglow: 0.22, wetness: 0, twinTail: true,
   };
 
   /** The shade each car keeps on the road under it. */
@@ -675,8 +676,13 @@ export class CurbsideCarFx {
     const beamFactor = mask === 0 ? 0 : mask < 3 ? 0.5 : 1;
     drawCarLights(glows, { dims: d, x: s.x, z: s.z, sin, cos, heading: s.heading, floor: fy, beams: night * lights * beamFactor, brake: c.charred ? 0 : rec.lights.brake, speed: rec.lights.speed, siren: c.siren && !c.charred, ownView: c.key === this.ownView }, time, night, this.look);
     this.shade.add(s.x, fy + 0.055, s.z, s.heading, d.halfWidth * 2, d.front + d.rear, s.y);
-    // A neon tube is lost in daylight.
-    if (rec.underglow >= 0 && !c.charred && night > 0.02) drawUnderglow(glows, rec.underglow, d, s.x, s.z, sin, cos, s.heading, fy, night, time, this.look);
+    // A neon tube is lost in daylight, and dims down with the grid during blackouts so headlights own the street.
+    if (rec.underglow >= 0 && !c.charred && night > 0.02) {
+      const prevUg = this.look.underglow;
+      this.look.underglow = prevUg * (0.14 + 0.86 * (worldLight.cityGlow.value as number));
+      drawUnderglow(glows, rec.underglow, d, s.x, s.z, sin, cos, s.heading, fy, night, time, this.look);
+      this.look.underglow = prevUg;
+    }
     if (c.charred) return;
     const reach = s.body?.reach ?? 2.3;
     const half = s.body?.halfWidth ?? 0.95;
