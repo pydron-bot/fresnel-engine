@@ -9,6 +9,9 @@
  *
  * `apple-mobile-web-app-status-bar-style` is no cure: it is read when the icon is added, so it misses every icon already
  * on a Home Screen, and a game opened sideways has the strip with it too, along the bottom.
+ *
+ * A game that is held upright and has `black-translucent` there is drawn under the status bar, and iOS then leaves the
+ * bar's height off the bottom, unless the page is as tall as the screen.
  */
 
 /** The page has settled when its size has stood still this long (ms). */
@@ -52,6 +55,8 @@ export function withoutViewportFit(content: string): string {
 export function fillHomeScreen(win: Window & typeof globalThis = window): void {
   const meta = win.document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
   if (!meta || (win.navigator as Navigator & { standalone?: boolean }).standalone !== true) return;
+  // Without `black-translucent`, and sideways, there is no inset at the top and this is the page's usual height.
+  win.document.documentElement.style.minHeight = 'calc(100% + env(safe-area-inset-top))';
   const content = meta.content;
   const bare = withoutViewportFit(content);
   let timer = 0;
