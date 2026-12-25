@@ -32,6 +32,19 @@ function harbour(o: { chop?: number; events?: BoatEvents; open?: boolean } = {})
 const speed = (b: Boat): number => Math.hypot(b.hull.velocity.x, b.hull.velocity.z);
 
 describe('Curbside’s boats', () => {
+  it.each(KINDS)('%s lies to near whoever jumped off it at speed', (kind) => {
+    const { fleet, run } = harbour({ open: true }), b = fleet.add(kind, 0, 0, 0);
+    b.manned = true;
+    b.input = { throttle: 1, steer: 0 };
+    run(12);
+    const from = b.hull.position.clone();
+    b.manned = false;
+    b.input = { throttle: 0, steer: 0 };
+    run(6);
+    expect(b.hull.position.distanceTo(from)).toBeLessThan(20);
+    expect(speed(b)).toBeLessThan(1.5);
+  });
+
   it.each(KINDS)('%s floats upright in calm and in storm', (kind) => {
     for (const chop of [0.1, 4]) {
       const { fleet, run, sea } = harbour({ chop, open: true }), b = fleet.add(kind, 0, 0, 0.4);

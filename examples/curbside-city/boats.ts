@@ -174,6 +174,12 @@ export class BoatFleet {
         continue;
       }
       hull.update(h, asked, sea, b.manned ? wind : undefined);
+      if (!b.manned && !b.input.throttle && !b.ropes && hull.wet > 0) {
+        // Nobody aboard: the engine is cut and she lies to, near whoever jumped.
+        const k = Math.exp(-1.1 * h);
+        hull.velocity.x *= k;
+        hull.velocity.z *= k;
+      }
       if (b.ropes) this.tug(b, h);
       if (hull.slam) {
         this.events.slam?.(b, hull.slam.speed, hull.slam.x, hull.slam.z);

@@ -3659,7 +3659,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       player.triggerRagdoll(new THREE.Vector3(vx, vy, vz).normalize(), Math.hypot(vx, vz));
     },
   }) : null;
-  const boatView = new THREE.Frustum(), boatViewM = new THREE.Matrix4();
+  const boatFrustum = new THREE.Frustum(), boatViewM = new THREE.Matrix4();
   const seaSpotOrigin = new THREE.Vector3();
   const seaSpotFwd = new THREE.Vector3();
   const seaSpotDir = new THREE.Vector3();
@@ -9155,7 +9155,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         boats.wind.x = curbsideSea.windX * blow;
         boats.wind.z = curbsideSea.windZ * blow;
       }
-      boats?.draw(paused || ended ? 0 : dt, camera.position, sky.night, particles, boatView.setFromProjectionMatrix(boatViewM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)));
+      boats?.draw(paused || ended ? 0 : dt, camera.position, sky.night, particles, boatFrustum.setFromProjectionMatrix(boatViewM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)));
       if (player.ragdoll) boarding?.stop();
       const climber = boarding?.update(paused || ended ? 0 : dt);
       if (climber) player.poseAs(climber);
