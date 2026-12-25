@@ -203,6 +203,8 @@ it('names a missing model and the file that needs it, and stops before a game no
   huge.manifest.assets[model].bytes = 201 << 20;
   huge.asset = () => Promise.reject(Error('read it all the same'));
   await expect(prepareGame(huge)).rejects.toThrow(/200 MB/);
+  // Studio offers to open what the error names. A model has no editor of its own, so it is the scene that holds it.
+  await expect(prepareGame(huge)).rejects.toMatchObject({ document: huge.manifest.entry!.split(':')[2] });
 });
 it('sees a gate reached between two pictures, from either side, turned, and not beside it', () => {
   const gate = { position: [10, 3, -12], scale: [8, 1, 1], rotation: [0, 0, 0, 1] };
