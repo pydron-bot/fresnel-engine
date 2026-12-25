@@ -6,7 +6,7 @@
  *   shared `GlowSprites` batch (**0 extra draw calls**):
  *   1. Front lens facing approaching traffic (`SIGNAL_LENS_Y = [5.78, 5.5, 5.22]`).
  *   2. Top disc at `y = 6.05` for the overhead camera.
- *   3. Subtle coloured pool on the road (`y = 0.08`, radius `5 m`) when `night > 0.05`.
+ *   3. Subtle coloured pool on the road (`y = 0.11`, radius `5 m`) when `night > 0.05`.
  */
 import { GLOW, type GlowSprites } from '../../../src/index';
 import type { Pose, RoadGraph } from './roadGraph';
@@ -160,7 +160,7 @@ export function createSignalGlows(
         glows.addFlat(h.x, 6.05, h.z, 0, 0.8, 0.8, r * lit, gg * lit, b * lit, GLOW.disc);
         emitted += 2;
         if (night > 0.05) {
-          glows.addFlat(h.x + h.fx * 2, 0.08, h.z + h.fz * 2, 0, 5, 5, r * night * 0.25, gg * night * 0.25, b * night * 0.25, GLOW.disc);
+          glows.addFlat(h.x + h.fx * 2, 0.11, h.z + h.fz * 2, 0, 5, 5, r * night * 0.25, gg * night * 0.25, b * night * 0.25, GLOW.disc);
           emitted += 1;
         }
       }

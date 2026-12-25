@@ -12,7 +12,7 @@
 import * as THREE from 'three/webgpu';
 import {
   abs, clamp, context, convertToTexture, cos, dFdx, dFdy, dot, exp, Fn, float, fract, getViewPosition, If, length, log2, Loop, max, min, mix, mrt, normalView, normalize,
-  output, pass, pow, renderOutput, screenUV, select, sin, smoothstep, step, texture, uniform, uv, vec2, vec3, vec4, velocity,
+  output, pass, perspectiveDepthToViewZ, pow, renderOutput, screenUV, select, sin, smoothstep, step, texture, uniform, uv, vec2, vec3, vec4, velocity,
 } from 'three/tsl';
 import { fxNoise } from '../core/shaderfx';
 import { ao } from 'three/examples/jsm/tsl/display/GTAONode.js';
@@ -239,6 +239,8 @@ class BilateralAoNode extends THREE.TempNode {
     private readonly depthTex: N,
     private readonly normalTex: N,
     private readonly uProjInv: N,
+    private readonly uNear: N,
+    private readonly uFar: N,
     private readonly uCamWorld: N,
     private readonly uUnderWater: N,
     private readonly waterY: number,
@@ -296,20 +298,22 @@ class BilateralAoNode extends THREE.TempNode {
         const sum = c0.mul(0.28).toVar();
         const wSum = float(0.28).toVar();
         const stepUv = vec2(this.texel.x.mul(dx), this.texel.y.mul(dy)).toVar();
-        for (const [k, gw] of [[-2, 0.12], [-1, 0.24], [1, 0.24], [2, 0.12]] as const) {
-          const p = clamp(p0.add(stepUv.mul(k)), 0.001, 0.999);
-          const rawS = srcTex.sample(p).level(float(0)).r;
-          const s = select(rawS.equal(rawS), clamp(rawS, 0.0, 1.0), float(1.0));
-          const d = this.depthTex.sample(p).r;
-          const n = this.normalTex.sample(p).level(float(0)).rgb;
-          const z = getViewPosition(p, select(d.greaterThanEqual(1), float(0.9999), d), this.uProjInv).z;
-          const dz = abs(z.sub(z0)).div(max(z0.negate().mul(0.06), 0.12));
-          const wD = exp(dz.mul(dz).negate());
-          const wN = pow(max(dot(n0, n), 0), 4.0);
-          const w = float(gw).mul(wD).mul(wN).mul(step(d, float(0.99999)));
-          sum.addAssign(s.mul(w));
-          wSum.addAssign(w);
-        }
+        If(d0.lessThan(0.9995).and(z0.negate().lessThan(60.0)), () => {
+          for (const [k, gw] of [[-2, 0.12], [-1, 0.24], [1, 0.24], [2, 0.12]] as const) {
+            const p = clamp(p0.add(stepUv.mul(k)), 0.001, 0.999);
+            const rawS = srcTex.sample(p).level(float(0)).r;
+            const s = select(rawS.equal(rawS), clamp(rawS, 0.0, 1.0), float(1.0));
+            const d = this.depthTex.sample(p).r;
+            const n = this.normalTex.sample(p).level(float(0)).rgb;
+            const z = perspectiveDepthToViewZ(select(d.greaterThanEqual(1), float(0.9999), d), this.uNear, this.uFar);
+            const dz = abs(z.sub(z0)).div(max(z0.negate().mul(0.06), 0.12));
+            const wD = exp(dz.mul(dz).negate());
+            const wN = pow(max(dot(n0, n), 0), 4.0);
+            const w = float(gw).mul(wD).mul(wN).mul(step(d, float(0.99999)));
+            sum.addAssign(s.mul(w));
+            wSum.addAssign(w);
+          }
+        });
         const rawOut = clamp(sum.div(max(wSum, 1e-4)), 0.18, 1.0);
         // Fade screen-space GTAO smoothly out over 30–60 m (worldAo covers macro terrain occlusion beyond 30 m;
         // at >60 m a 0.6 m GTAO radius is sub-pixel and 24-bit depth quantization causes dark distance bands!).
@@ -581,9 +585,83 @@ export function ssrSurfaceValues(m: SsrSurfaceMaterial, out: THREE.Vector3): THR
  * is compiled into the pre-pass shader and so must split the program. Constants and roughness are per-object uniforms.
  */
 export function ssrProgramCacheKey(m: THREE.Material): string {
+  const skip = m.userData?.prePassSkipColor === true ? '|psc' : '';
   const r = m.userData?.reflectivity as { isNode?: boolean; getCacheKey?(): number } | undefined;
-  if (!r || r.isNode !== true || constReflectivity(r) !== null || typeof r.getCacheKey !== 'function') return '';
-  return `|ssr${r.getCacheKey()}`;
+  if (!r || r.isNode !== true || constReflectivity(r) !== null || typeof r.getCacheKey !== 'function') return skip;
+  return `${skip}|ssr${r.getCacheKey()}`;
+}
+
+let prePassSlimInstalled = false;
+/**
+ * The normals pre-pass writes only `normalView` (+ optional `albedo` / `reflectivity`), yet three's `NodeMaterial`
+ * still evaluates `emissiveNode` (e.g. street-lamp loops), `fogNode`, `aoMap`, and — for opt-in opaque materials
+ * tagged `userData.prePassSkipColor = true` (no `Discard` in `colorNode`, no `roughnessNode` reading `colorNode`
+ * properties) — the entire `colorNode` (56 noise fetches on Curbside's ground, 35 on its paving) and throws them away.
+ * Only activates when `renderer.getMRT()` carries `slimPrePass`.
+ */
+function installPrePassSlim(): void {
+  if (prePassSlimInstalled) return;
+  prePassSlimInstalled = true;
+  type NMP = {
+    userData: Record<string, unknown>;
+    alphaTest: number;
+    alphaHash: boolean;
+    alphaTestNode: N;
+    opacityNode: N;
+    colorNode: N;
+    vertexColors: boolean;
+    map: THREE.Texture | null;
+    setupDiffuseColor(b: THREE.NodeBuilder): void;
+    setupAmbientOcclusion(b: THREE.NodeBuilder): N;
+    setupLighting(b: THREE.NodeBuilder): N;
+    setupFog(b: THREE.NodeBuilder, out: N): N;
+  };
+  const proto = THREE.NodeMaterial.prototype as unknown as NMP;
+  const slimMrt = (b: THREE.NodeBuilder): { slimPrePass?: boolean; needAlbedo?: boolean } | null => {
+    const m = (b as unknown as { renderer?: { getMRT?(): { userData?: { slimPrePass?: boolean; needAlbedo?: boolean } } | null } }).renderer?.getMRT?.();
+    return m?.userData?.slimPrePass ? m.userData : null;
+  };
+  const origDiffuse = proto.setupDiffuseColor;
+  proto.setupDiffuseColor = function (this: NMP, b: THREE.NodeBuilder): void {
+    const s = slimMrt(b);
+    if (
+      s && !s.needAlbedo
+      && this.userData?.prePassSkipColor === true
+      && !this.alphaTest && !this.alphaHash && !this.alphaTestNode && !this.opacityNode
+    ) {
+      const self = this as unknown as { colorNode: N; vertexColors: boolean; map: THREE.Texture | null };
+      const saved = self.colorNode;
+      const savedVc = self.vertexColors;
+      const savedMap = self.map;
+      self.colorNode = null;
+      self.vertexColors = false;
+      self.map = null;
+      try {
+        origDiffuse.call(this, b);
+      } finally {
+        self.colorNode = saved;
+        self.vertexColors = savedVc;
+        self.map = savedMap;
+      }
+      return;
+    }
+    origDiffuse.call(this, b);
+  };
+  const origAo = proto.setupAmbientOcclusion;
+  proto.setupAmbientOcclusion = function (this: NMP, b: THREE.NodeBuilder): N {
+    if (slimMrt(b)) return undefined;
+    return origAo.call(this, b);
+  };
+  const origLight = proto.setupLighting;
+  proto.setupLighting = function (this: NMP, b: THREE.NodeBuilder): N {
+    if (slimMrt(b)) return vec3(0);
+    return origLight.call(this, b);
+  };
+  const origFog = proto.setupFog;
+  proto.setupFog = function (this: NMP, b: THREE.NodeBuilder, out: N): N {
+    if (slimMrt(b)) return out;
+    return origFog.call(this, b, out);
+  };
 }
 
 let ssrCacheKeyInstalled = false;
@@ -831,7 +909,10 @@ export function buildPost(
       // GI tints its bounce by the surface's albedo: one 8-bit RGBA attachment (4 B a pixel) on the opaque pre-pass.
       if (giOn) pre.albedo = new SurfaceAlbedoNode();
       if (ssrOn || roughView) pre.reflectivity = new SurfaceSsrNode();
-      prePass.setMRT(mrt(pre));
+      const preMrt = mrt(pre);
+      (preMrt as unknown as { userData: { slimPrePass: boolean; needAlbedo: boolean } }).userData = { slimPrePass: true, needAlbedo: giOn };
+      installPrePassSlim();
+      prePass.setMRT(preMrt);
       // Nothing of the light is read from it: without lights its shaders are a fraction of the size, and one per
       // material whatever lamps and shadows there are. (An override material below has no lights of its own.)
       prePass.lighting = unlit();
@@ -884,7 +965,7 @@ export function buildPost(
   const uSunUv = uniform(new THREE.Vector2()), uGodCol = uniform(new THREE.Color()), uGodStrength = uniform(0), uAspect = uniform(1), uGodSpread = uniform(28);
   const uMotion = uniform(1), uTime = uniform(0), uFocus = uniform(20);
   const uSsrStrength = uniform(1);
-  const uNear = uniform(camera.near);
+  const uNear = uniform(camera.near), uFar = uniform(camera.far);
   const uVolMat = uniform(new THREE.Matrix4()), uVolStrength = uniform(0);
   const uUnderWater = uniform(0), uUnderDepth = uniform(0), uUnderNight = uniform(0);
   const uRain = uniform(0.35), uSnow = uniform(0), uWind = uniform(1), uFireIntensity = uniform(1);
@@ -975,7 +1056,7 @@ export function buildPost(
     aoNode.distanceExponent.value = 1;
     aoNode.thickness.value = 1;
     aoNode.scale.value = 1.2;
-    const aoValue = (own(new BilateralAoNode(aoNode.getTextureNode(), depthOf(), normal!, uProjInv, uCamWorld, uUnderWater, world.waterY)) as N).r;
+    const aoValue = (own(new BilateralAoNode(aoNode.getTextureNode(), depthOf(), normal!, uProjInv, uNear, uFar, uCamWorld, uUnderWater, world.waterY)) as N).r;
     if (view === 'AO only') {
       color = vec4(vec3(aoValue), 1);
     } else if (batchE?.gi) {
@@ -1828,6 +1909,7 @@ export function buildPost(
       uCamPos.value.copy(camera.position);
       uSunDir.value.copy(f.sunDir);
       uNear.value = camera.near;
+      uFar.value = camera.far;
       uAspect.value = camera.aspect;
       uTime.value = f.time;
       uFocus.value = f.focus;

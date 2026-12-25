@@ -498,8 +498,8 @@ export class CurbsideFlourishes {
       const v = vehicles[i];
       const p = brakePoolParams(v.x, v.z, v.yaw, v.brake, wetness, night, v.rear, v.halfWidth, v.y);
       if (!p) continue;
-      // Point beam astern (+Math.PI) so uv.y fades in softly under the tail and trails backward smoothly.
-      g.addFlat(p.backX, p.floorY + 0.04, p.backZ, v.yaw + Math.PI, p.width, p.length, p.r, p.g, p.b, beamShape);
+      // Point beam astern (+Math.PI) lifted above depth-writing paving so uv.y fades softly from the tail.
+      g.addFlat(p.backX, p.floorY + 0.095, p.backZ, v.yaw + Math.PI, p.width, p.length, p.r, p.g, p.b, beamShape);
     }
   }
 
