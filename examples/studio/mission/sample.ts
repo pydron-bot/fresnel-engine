@@ -17,8 +17,10 @@ export function ridge(): SceneDocument {
       const x = side * (6 + (i % 3) * 1.6);
       const y = 1 + (i % 4) * 0.4;
       nodes.push(
-        block('Pine trunk', [x, 0.4, z], [0.35, 1.8, 0.35], '#805741'),
-        block('Canopy', [x, 1 + y, z], [1.7, y * 2, 1.7], i % 2 ? '#266260' : '#2e8171'),
+        {
+          ...block('Cedar', [x, -0.5, z], [1.9, 1.7 + y, 1.9], i % 2 ? '#266260' : '#2e8171'),
+          prop: 'pine' as const,
+        },
         block('Marker', [side * 2.8, 0, z], [0.17, 1, 0.17], '#ffbd58'),
       );
     }
@@ -31,7 +33,17 @@ export function ridge(): SceneDocument {
           i % 2 ? '#edf5fd' : '#c54227',
         ),
       );
-      nodes.push(block('Brace', [0, i * 1.3 + 0.9, -10], [2.95 - i * 0.4, 0.13, 0.16], '#293e53'));
+      if (side < 0) nodes.push(block('Brace', [0, i * 1.3 + 0.9, -10], [2.95 - i * 0.4, 0.13, 0.16], '#293e53'));
+      const span = 2.8 - i * 0.42;
+      const brace = block(
+        'Diagonal',
+        [0, i * 1.3 + 0.2, -10 + side * 0.12],
+        [Math.hypot(span, 1.3), 0.08, 0.08],
+        '#324b61',
+      );
+      const angle = (side * Math.atan2(1.3, span)) / 2;
+      brace.rotation = [0, 0, Math.sin(angle), Math.cos(angle)];
+      nodes.push(brace);
     }
   }
   return { version: 1, spawn: [0, 5], nodes };

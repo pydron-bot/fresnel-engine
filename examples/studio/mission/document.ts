@@ -72,6 +72,8 @@ export function sampleMission(sceneId: string, scene: SceneDocument): MissionDat
   const direction = !car && z < 0 ? 1 : -1;
   const sequence = sampleSequence(x, z + direction * 5);
   sequence.actors[0].name = 'Guide';
+  // Park beside the route so both a walker and a car can pass the last shot.
+  for (const key of sequence.actors[1].keys) key.x = x + (car ? 3.5 : 1.85);
   const mission: DirectorMission = {
     id: 'signal',
     title: 'Last signal',

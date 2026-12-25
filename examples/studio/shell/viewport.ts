@@ -20,6 +20,7 @@ export interface Direction {
     ground: (x: number, z: number) => number,
   ): void;
   blocked(): boolean;
+  elapsed(): number;
   step(dt: number): void;
   render(): void;
   pause(value: boolean): void;
@@ -436,7 +437,7 @@ export async function viewport(
           pace: drive ? Math.round((100 * v) / drive.tuning.maxSpeed) : 0,
           x: Math.round(position.x),
           z: Math.round(position.z),
-          seconds: Math.floor(elapsed),
+          seconds: Math.floor(direction?.elapsed() ?? elapsed),
         });
       }
       if (drive && body && driver) {

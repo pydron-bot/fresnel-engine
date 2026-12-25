@@ -46,6 +46,7 @@ export class Session {
   skip() {
     if (this.mode !== 'intro') return;
     this.time = this.duration;
+    this.bar = 0;
     this.mode = this.dialogue ? 'story' : 'play';
   }
   choose(index: number) {
@@ -54,7 +55,9 @@ export class Session {
     this.replies.push(index);
     if (c.next !== null) this.line = c.next;
     else {
+      const phase = this.phase;
       this.run.index = c.start ?? 0;
+      if (this.phase !== phase) this.bar = 0;
       this.mode = 'play';
     }
   }

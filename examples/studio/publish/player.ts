@@ -45,9 +45,14 @@ async function boot() {
     await view.models.add(id, { name: model.name, data: decodeAsset(model.bytes) });
     delete game.models[id];
   }
-  const limit = Number(cover.dataset.limit);
+  const presetLimit = Number(cover.dataset.limit);
   const items = nodes(game.layout);
   const mission = __STUDIO_MISSION__ ? game.mission : undefined;
+  const limit = mission ? Math.min(mission.mission.seconds || Infinity, presetLimit || Infinity) : presetLimit;
+  if (mission && Number.isFinite(limit)) {
+    mission.mission.seconds = limit;
+    mission.revision += ':' + limit;
+  }
   let director: ReturnType<typeof createMission> | undefined;
   let blocked = false;
   const finish = !mission && items.find((n) => n.parent === null && n.name === 'Finish');
@@ -55,7 +60,7 @@ async function boot() {
   tag.textContent = mission?.mission.title ?? (car ? 'TIME TRIAL' : 'ON FOOT');
   hint.textContent =
     (finish ? 'Reach the gold gate. ' : '') +
-    (limit ? 'Time limit · ' + limit + ' s. ' : '') +
+    (limit && Number.isFinite(limit) ? 'Time limit · ' + limit + ' s. ' : '') +
     (car ? 'Hold ↑ to drive. Steer with ◀ and ▶.' : 'Hold ↑ to walk. Turn with ◀ and ▶.') +
     ' On a keyboard use W and S, ' +
     (car ? 'A and D.' : '← and →.');
@@ -144,7 +149,7 @@ async function boot() {
     if (scores.size) soundtrack(scores.get(tileKey(...tileAt(x, z))));
     if (finish && Math.abs(finish.position[0] - x) <= finish.scale[0] / 2 && Math.abs(finish.position[2] - z) <= 1)
       queueMicrotask(() => end('FINISH · ' + seconds + ' S'));
-    else if (limit && seconds >= limit) queueMicrotask(() => end('TIME UP · ' + limit + ' S'));
+    else if (!director && limit && seconds >= limit) queueMicrotask(() => end('TIME UP · ' + limit + ' S'));
   };
   const resume = document.createElement('button');
   function offerResume() {
@@ -187,7 +192,10 @@ async function boot() {
             menu = page === 'menu';
             controls();
             view.pause(menu);
-            if (!menu) canvas.focus();
+            // The HUD focuses its first button after onPage. Restore driving keys once that navigation finishes.
+            if (!menu) queueMicrotask(() => {
+              if (playing && !menu && !blocked) canvas.focus();
+            });
           },
           onAction: (widget, state) => {
             if (widget.binding === 'music') {

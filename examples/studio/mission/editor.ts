@@ -1,5 +1,5 @@
 import type { GameProject } from '../../../src/experimental/projectStore';
-import { parseProjectRef, projectRef } from '../../../src/experimental/projectManifest';
+import { findProjectRefs, parseProjectRef, projectRef } from '../../../src/experimental/projectManifest';
 import type { SceneDocument } from '../../../src/experimental/scene';
 import { sampleSequence } from '../../../src/experimental/directorSequence';
 import { sampleSound } from '../../../src/experimental/directorSound';
@@ -82,7 +82,14 @@ export async function missions(project: GameProject, existing?: string) {
   await editMission(project, id);
 }
 async function editMission(project: GameProject, id: string) {
-  let original = project.manifest.documents[id].hash;
+  const linkedHashes = async () => {
+    const refs = findProjectRefs(await project.read(id));
+    const { assets, documents } = project.manifest;
+    return [id, ...refs.map(({ ref }) => parseProjectRef(ref)!.id)]
+      .map((key) => (documents[key] ?? assets[key])?.hash)
+      .join('/');
+  };
+  let original = await linkedHashes();
   let data = await readMission(project, id),
     saved = data;
   const sceneId = parseProjectRef(data.scene)!.id;
@@ -169,13 +176,13 @@ async function editMission(project: GameProject, id: string) {
     stopSoundPreview();
     try {
       await project.refresh();
-      if (project.manifest.documents[id]?.hash !== original)
-        throw Error('This mission changed in another tab. Reopen it before editing.');
+      if ((await linkedHashes()) !== original)
+        throw Error('This mission or a linked file changed in another tab. Reopen it before editing.');
       checkRoute(data.mission, await project.read<SceneDocument>(sceneId));
       if (saved !== data) {
         const result = await project.commit('Edit mission', async (d) => d.write(id, await packMission(d, data)));
         if (result.conflicts.length) throw Error('Another tab saved first. Open your copy in Project files.');
-        original = project.manifest.documents[id].hash;
+        original = await linkedHashes();
         saved = data;
       }
       draw();

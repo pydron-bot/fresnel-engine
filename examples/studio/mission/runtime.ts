@@ -147,7 +147,8 @@ export function createMission(
   function score() {
     const { sound } = mission;
     if (!sound) return;
-    const source = session.mix.source && session.cast.find((a) => a.name === session.mix.source);
+    const source =
+      session.mode === 'intro' && session.mix.source && session.cast.find((a) => a.name === session.mix.source);
     if (source) {
       const v = camera.worldToLocal(new T.Vector3(source.x, ground(source.x, source.z) + 1, source.z));
       audio.spatial(v.x, -v.z);
@@ -189,6 +190,7 @@ export function createMission(
       enabled = value;
       levels();
     },
+    elapsed: () => session.run.elapsed,
     blocked: () => session.mode !== 'play',
     step(dt) {
       const before = session.run.index;
@@ -218,15 +220,17 @@ export function createMission(
       pose();
       score();
       const { run, pawn } = session;
-      root.dataset.phase = session.phase;
-      root.dataset.bar = String(session.bar);
+      if (root.dataset.phase !== session.phase) root.dataset.phase = session.phase;
+      if (root.dataset.bar !== String(session.bar)) root.dataset.bar = String(session.bar);
       if (session.mode !== 'play') return;
       const goal = run.goal!;
       ring.visible = true;
-      ring.position.set(goal.x, ground(goal.x, goal.z) + 0.06, goal.z);
+      ring.position.set(goal.x, ground(goal.x, goal.z) + 0.15, goal.z);
       ring.scale.setScalar(goal.radius);
-      root.dataset.goal = String(run.index);
-      const delta = camera.worldToLocal(new T.Vector3(goal.x, ring.position.y, goal.z));
+      if (root.dataset.goal !== String(run.index)) root.dataset.goal = String(run.index);
+      const delta = new T.Vector3(goal.x - pawn.x, 0, goal.z - pawn.z).applyQuaternion(
+        camera.quaternion.clone().invert(),
+      );
       const arrow = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'][
         (8 + Math.round((Math.atan2(delta.x, -delta.z) * 4) / Math.PI)) % 8
       ];
