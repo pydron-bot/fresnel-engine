@@ -2,6 +2,36 @@
 
 Newest first. Read alongside `origin/wip/tether-notes:NOTES.md`.
 
+## 2026-12-25 — Job 47: `feat/curbside-closeup` — 12 close-up moments audited, top 5 cross-game fixes landed
+
+Branched from `feat/curbside-coast` (`430821d1`). Shared `src/` changes are in their own separate commit. Full giveaway list, table, and before/after sheets (`j47_moments_1_6.webp`, `j47_moments_7_12.webp`) live in `docs/benchmarks/curbside-closeup-shots/`.
+
+### Top 5 fixes applied
+1. **Title screen & dev stats (`examples/curbside-city/game.ts`):** defaulted `menuOpen = false` on every screen so the dark dev HUD panel no longer sits open behind `"CURBSIDE"` + `"Drive"` on landing (still toggleable via `Menu`/`H`); hid raw dev stats (`draws · k tris · bldgs · cars · GLB`) from `#stats` unless `?fresneldev` is set.
+2. **Road surface richness (shared `src/world/streetWear.ts`):** twin tyre-path polish tracks per lane, stronger broad asphalt variation (`0.30 → 0.42`), extended mid-distance aggregate chip retention, and subtle hairline tar seams at 0 extra draws/textures.
+3. **Pedestrian spawn spacing (shared `src/ai/sidewalks.ts`):** `3.2 m` minimum initial spawn spacing (up to 8 tries) + `±0.42 m` lateral sidewalk stagger across `SidewalkCrowdSim` (eliminates rigid shoulder-to-shoulder sidewalk clumps on `lowkey`, `palmera`, `northpass`).
+4. **Rain-night look (`examples/curbside-city/carFx.ts`, `examples/curbside-city/events/everyday.ts`):** reduced base `underglow` (`0.22 → 0.09`) and grounded the rain umbrella palette (no garish pink/yellow/white plastic).
+5. **Softer shadows & rock/tunnel weathering (shared `src/webgpu/game/gameSky.ts`, `examples/curbside-city/island/islandModels.ts`):** `sun.shadow.radius = 2.6` (`bias = -0.0005`, `normalBias = 0.045`); coincident-vertex normal smoothing + subtle strata/crevice darkening on `mine_entrance`, `tunnel_portal`, `crag`, and `rock_*`.
+   - *Honest note on Northridge `12_town_edge`:* `mine_entrance` is noticeably darker and better grounded, though per-triangle material colors baked inside `forest.glb` still show subtle multi-tone facets (needs a GLB art pass to eliminate completely).
+
+### Verification (Quadro P1000, WebGPU `?gputime=1`, `1280×720`)
+- `typecheck` PASS; `5/5` Curbside suites (**78/78**) + `9/9` `SidewalkCrowdSim` suites (**74/74**) PASS; `vite build` PASS (`16.45 s`).
+- All 12 moments **`0` errors** and **flat/slightly faster GPU ms**:
+  - `01` starting off (`city high`): `13.88 → 13.70 ms`
+  - `02` crash (`city ultra`): `13.48 → 13.57 ms`
+  - `03` shop window (`city ultra`): `12.20 → 12.23 ms`
+  - `04` talking (`city high`): `13.41 → 13.21 ms`
+  - `05` police stop (`city high`): `14.19 → 14.13 ms`
+  - `06` rain night (`city ultra`): `15.62 → 15.44 ms`
+  - `07` golden hour (`lowkey high`): `11.86 → 11.93 ms`
+  - `08` beach (`palmera ultra`): `10.72 → 10.79 ms`
+  - `09` hill chase (`northpass high`): `13.32 → 12.87 ms`
+  - `10` title (`city high`): `12.91 → 13.02 ms`
+  - `11` pause menu (`city high`): `13.90 → 13.86 ms`
+  - `12` town edge (`northridge high`): `10.98 → 10.98 ms`
+
+All assigned jobs (45, 46, 47) are now pushed and reported. Polling `origin/wip/tether-notes` every 20 minutes for up to 8 hours.
+
 ## 2026-12-25 — Job 46: `feat/curbside-coast` — Roads over the water + Palmera Skyway asphalt fix
 
 Built on top of Job 45 (`e7efff87`) on `feat/curbside-coast`. Full details and before/after WebP sheets (`j46_causeways_high.webp`, `j46_causeways_phone.webp`) live in `docs/benchmarks/curbside-coast-shots/`.
