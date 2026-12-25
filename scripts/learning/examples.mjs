@@ -3,6 +3,40 @@ import ts from 'typescript';
 // Type-only exports disappear at runtime. Use actual literals or a checked property list
 // (e.g. columns for an inspector). Only the latter is a partial view of a record.
 const hand = {
+  EntityId: 'const ids = new Set<EntityId>([1, 2]);\nconsole.log(ids.has(2));',
+  Pt2: 'const point: Pt2 = [3, 4];\nconsole.log(Math.hypot(...point));',
+  Deg3: 'const angles: Deg3 = [0, 90, 0];\nconsole.log(angles.map(deg => deg * Math.PI / 180));',
+  VehicleState:
+    "import { createVehicleState, vehicleSpeed } from 'fresnel-engine/vehicles';\nconst car: VehicleState = createVehicleState(2, 4);\ncar.vz = 5;\nconsole.log(vehicleSpeed(car));",
+  VehicleControls:
+    'const drive: VehicleControls = { throttle: 1, steer: 0.1, handbrake: false };\nconsole.log(drive);',
+  SeaWave:
+    'const wave: SeaWave = { length: 12, calm: 0.1, storm: 0.6, angle: 0 };\nconsole.log(wave.storm - wave.calm);',
+  HullSpec:
+    "import { LIFEBOAT_HULL } from 'fresnel-engine/vehicles';\nconst boat: HullSpec = LIFEBOAT_HULL;\nconsole.log(boat.length / boat.beam);",
+  WeatherCycleOptions:
+    "import { DEFAULT_WEATHER_CYCLE_OPTIONS } from 'fresnel-engine';\nconst wet: WeatherCycleOptions = { ...DEFAULT_WEATHER_CYCLE_OPTIONS, rampIn: 10 };\nconsole.log(wet.rampIn);",
+  MapView2D:
+    'const map: MapView2D = { cx: 0, cz: 0, scale: 4, width: 320, height: 240 };\nconsole.log(map.width / map.scale);',
+  GridRoadOptions:
+    "import { RoadGraph } from 'fresnel-engine/urban';\nconst grid: GridRoadOptions = { cols: 3, rows: 3, spacing: 40 };\nconsole.log(RoadGraph.createGrid(grid).nodes.length);",
+  GamePipelineOptions:
+    "const phone: GamePipelineOptions = { tier: 'phone', backend: 'auto' };\nconsole.log(phone);",
+  GpuRendererOptions:
+    "const lowPower: GpuRendererOptions = { powerPreference: 'low-power' };\nconsole.log(lowPower);",
+  HumanoidDims:
+    "import { humanoidDims } from 'fresnel-engine/characters';\nconst dims: HumanoidDims = humanoidDims({ height: 1.7 });\nconsole.log(dims.hipY);",
+  PoseKey: 'const nod: PoseKey = { rot: { head: [15, 0, 0] } };\nconsole.log(nod.rot?.head);',
+  OfflineOptions:
+    "const options: OfflineOptions = { worker: './sw.js', scope: './' };\nconsole.log(options.scope);",
+  OfflineWorkerOptions:
+    "const site: OfflineWorkerOptions = { id: 'trail', revision: 'v1', files: ['index.html'] };\nconsole.log(site.files);",
+  OfflineStatus:
+    "const cached: OfflineStatus = { state: 'ready', updateReady: false };\nconsole.log(cached.state === 'ready');",
+  OfflineAppOptions:
+    "const app: OfflineAppOptions = { id: 'trail', version: '1', manifest: { name: 'Trail' } };\nconsole.log(app.manifest);",
+  OfflineAppPlugin:
+    "import { offlineApp } from 'fresnel-engine/vite';\nconst site: OfflineAppPlugin = offlineApp({ id: 'trail', version: '1', manifest: { name: 'Trail' } });\nconsole.log(site.transformIndexHtml());",
   Reading:
     "const values: Reading[] = [16, { unavailable: 'No timer' }];\nconsole.log(values.map(x => typeof x === 'number' ? x + ' ms' : x.unavailable));",
   EventHandler: 'const receive: EventHandler<number> = score => console.log(score);\nreceive(100);',
@@ -22,6 +56,8 @@ const hand = {
 function typed({ name, symbol, declaration }, checker) {
   if (Object.hasOwn(hand, name)) return hand[name];
   const type = checker.getDeclaredTypeOfSymbol(symbol);
+  if (type.flags & ts.TypeFlags.String)
+    return 'const tags = new Set<' + name + ">(['trail']);\nconsole.log(tags.has('trail'));";
   const literal = type.isUnion() ? type.types.find((t) => t.isLiteral()) : type;
   if (literal?.isLiteral())
     return 'const choice: ' + name + ' = ' + JSON.stringify(literal.value) + ';\nconsole.log(choice);';

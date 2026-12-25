@@ -13,12 +13,29 @@ const limits = [
   ],
   [/^experimental\//, 'Check the version when exchanging data. An older runtime can reject newer documents.'],
   [
-    /^audio\/|^vfx\/sfx/,
+    /^audio\/|^core\/audio|^vfx\/sfx/,
     'A browser can suspend audio until a user gesture. A scheduled sound does not guarantee audible output.',
   ],
   [
-    /^ui\/(mapProjection|worldMap)/,
+    /^ui\/(mapProjection|worldMap|radar)/,
     'The map projects the horizontal plane. It cannot separate roads at different heights.',
+  ],
+  [
+    /^ui\/(hudLayout|hudRuntime|hudScreens)/,
+    'HUD bindings depend on the values supplied by the game. Drawing a button does not implement its action.',
+  ],
+  [
+    /^ui\/(benchmark|profiler|debugDiagnostics)/,
+    'Timing changes with the browser, device and scene. Compare the same workload after warm-up.',
+  ],
+  [
+    /^ui\/settingsSheet/,
+    'Stored settings need validation on load. Provide defaults for missing or invalid values.',
+  ],
+  [/^input\/haptics/, 'Vibration and controller feedback depend on the device. Provide a visible cue as well.'],
+  [
+    /^input\/(stick|steer|pointSteering|pedalZones|aim)/,
+    'Control shaping depends on input units and coordinate orientation. Test the dead zone with the intended device.',
   ],
   [/^ui\/shareText/, 'Clipboard, downloads and sharing can be blocked. Offer a way to select the text by hand.'],
   [
@@ -82,6 +99,26 @@ const limits = [
     'Large atlases can exhaust phone memory. Share the material library and dispose of unused maps.',
   ],
   [
+    /^webgpu\/core\/(meshLod|occlusion|instanceCuller)/,
+    'Bounds must cover the whole object as it moves. Missing or stale bounds can hide visible geometry.',
+  ],
+  [
+    /^webgpu\/core\/assets/,
+    'Asset paths are resolved against the configured base URL. Hosting the engine does not install sample textures.',
+  ],
+  [
+    /^webgpu\/tools\//,
+    'Developer tools may change the workload. Confirm results on the target device with the same quality settings.',
+  ],
+  [
+    /^webgpu\/game\//,
+    'Scene resources belong to a specific renderer. Free the old scene before discarding its renderer.',
+  ],
+  [
+    /^webgpu\/core\/(world|timing|features|appInfo)/,
+    'Capabilities and settings are local to the current application. A setting can require additional scene data.',
+  ],
+  [
     /^webgpu\/|^render\//,
     'Shader nodes describe GPU work. They produce no pixels until connected to a material or pass and rendered with compatible inputs.',
   ],
@@ -89,6 +126,26 @@ const limits = [
   [
     /^combat\//,
     'Damage and hit queries depend on game-supplied state. Drawing a projectile does not run hit detection.',
+  ],
+  [
+    /^core\/(random|math2d)/,
+    'Reproducibility depends on identical input and call order. A different time step can change results.',
+  ],
+  [
+    /^core\/events/,
+    'Handlers run synchronously. Unsubscribe when the owner goes away to avoid duplicate responses.',
+  ],
+  [
+    /^core\/storage/,
+    'Browser storage can be disabled, full or cleared. Keep an independent copy of important saves.',
+  ],
+  [
+    /^core\/(quality|gpuGovernor)/,
+    'A quality tier is an initial choice. Check actual frame time before raising the rendering budget.',
+  ],
+  [
+    /^core\/(loop|steps|eventTime)/,
+    'Work on the main thread can delay input. Keep per-step work bounded and yield between large batches.',
   ],
   [
     /^core\/|^kits\//,
